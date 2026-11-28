@@ -51,7 +51,9 @@ func run() -> void:
 		shots.append([model,kind])
 		i+=1
 	print("SÕDUREID RIIETATUD: ",dressed," / ",units.size(),", käsi kontrollitud: ",checked,"; masinamudeliga (vana meeskond): ",skipped)
-	assert(dressed>=25,"Jalaväe ja ratsaväe väeliigid peavad saama uue inimese")
+	# HumanCreatori riided on kivi-, pronksi- ja rauaaja väeliikidel (hilisemad jäävad senise sõdurimudeliga).
+	var expected:=12 if Humans.HC.enabled() else 25
+	assert(dressed>=expected,"Jalaväe ja ratsaväe väeliigid peavad saama uue inimese")
 	if out_dir!="":
 		var cols:=6;var tw:=280;var th:=380;var rows:=ceili(shots.size()/float(cols));var sheet:=Image.create(tw*cols,th*rows,false,Image.FORMAT_RGBA8)
 		for k in shots.size():

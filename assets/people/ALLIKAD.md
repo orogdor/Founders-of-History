@@ -1,5 +1,9 @@
 # Inimeste varade allikad
 
+- `hc/base/*`, `hc/hair/*`: Quaternius – *Universal Base Characters* (CC0, vt `hc/LICENSE_Quaternius_CC0.txt`), muudetud HumanCreatoris (näo kuju, kolmnurkade arv, nahatekstuur).
+- `hc/outfits/*`: selle projekti jaoks tehtud riided ja programmiga maalitud tekstuurid (HumanCreator), vabalt kasutatavad.
+- `hc/animations/*.glb`: Quaternius Universal Animation Library 1 ja 2 (CC0), üle kantud skriptiga `tools/hc_anims.py`.
+
 - `bodies/*.glb`: MakeHumani/MPFB2 baaskeha (hm08), makro-sihtkujud (sugu, vanus, rass), MPFB2 `game_engine` luustik ja kaalud. Allikas: github.com/makehumancommunity/mpfb2, CC0.
 - Silmad: MakeHumani `high-poly` silmad ja `brown_eye.png`. Allikas: github.com/makehumancommunity/makehuman, CC0.
 - `clothes/*/*.glb`: **automaatsed proovirõivad**, mis on tehtud skriptiga `tools/mpfb_bodies.py` MakeHumani abivõrkudest (`helper-tights`, `helper-skirt`, `helper-hair`) ja kehapinnast. Need on ajutised ja tuleb asendada päris MPFB2 riietega (vt `INIMESED.md`).
