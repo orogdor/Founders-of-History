@@ -2,6 +2,7 @@ extends RefCounted
 ## Exterior joinery and masonry. Decorations follow the actual perimeter and
 ## openings, so editing a room never leaves trim floating at its old location.
 const Plan = preload("res://scripts/house_plan_geometry.gd")
+const WallJoints = preload("res://scripts/house_wall_joints.gd")
 static var unit_box := BoxMesh.new()
 
 const PROFILES := [
@@ -24,7 +25,7 @@ const PERIOD_PROFILES := [
 	{"foot":"boardConcrete","frame":"metalTrim","accent":"darkCladding","cornice":0.10},
 ]
 
-static func strip(batches: Dictionary, finish: String, a: Vector3, b: Vector3, height: float, depth: float) -> void:
+static func strip(batches: Dictionary, finish: String, a: Vector3, b: Vector3, height: float, depth: float, cut := Vector2.ZERO) -> void:
 	var direction := b-a
 	if direction.length_squared()<0.0001:
 		return
@@ -34,11 +35,22 @@ static func strip(batches: Dictionary, finish: String, a: Vector3, b: Vector3, h
 		batches[finish]=surface
 	var surface: SurfaceTool=batches[finish]
 	var basis := Basis(Vector3.UP,-atan2(direction.z,direction.x))
-	basis=Basis(basis.x*direction.length(),basis.y*height,basis.z*depth)
-	surface.append_from(unit_box,0,Transform3D(basis,(a+b)/2.0))
+	if cut.is_zero_approx():
+		basis=Basis(basis.x*direction.length(),basis.y*height,basis.z*depth)
+		surface.append_from(unit_box,0,Transform3D(basis,(a+b)/2.0))
+	else:
+		var box := BoxMesh.new()
+		box.size = Vector3(direction.length(), height, depth)
+		surface.append_from(WallJoints.miter_box(box, cut), 0, Transform3D(basis, (a + b) / 2.0))
 
-static func trim(batches: Dictionary, finish: String, a: Vector3,b: Vector3, y: float, height: float, depth: float, offset: Vector3) -> void:
-	strip(batches,finish,a+offset+Vector3.UP*y,b+offset+Vector3.UP*y,height,depth)
+static func trim(batches: Dictionary, finish: String, a: Vector3,b: Vector3, y: float, height: float, depth: float, offset: Vector3, ends := Vector2.ZERO) -> void:
+	var lift := offset + Vector3.UP * y
+	var join := WallJoints.safe_band_ends(a, b, offset, depth, ends) if not ends.is_zero_approx() else Vector2.ZERO
+	if join.is_zero_approx():
+		strip(batches, finish, a + lift, b + lift, height, depth)
+	else:
+		var band := WallJoints.offset_band(a, b, lift, join)
+		strip(batches, finish, band[0], band[1], height, depth, join * depth * 0.5)
 
 static func upright(batches: Dictionary, finish: String, at: Vector3, axis: Vector3,width: float,lo: float,hi: float,depth: float) -> void:
 	trim(batches,finish,at-axis*width/2.0,at+axis*width/2.0,(lo+hi)/2.0,hi-lo,depth,Vector3.ZERO)
@@ -62,6 +74,7 @@ static func build(target: Node3D, design: Dictionary, geometry: Dictionary, orig
 	var floor_band: bool=age>=1 and not design.get("upperLevel",false)
 	var ornament:=str(design.get("periodOrnament",""))
 	var detailed_windows: Dictionary={}
+	var corners := WallJoints.right_angles(geometry.walls)
 	var added_canopy := false
 	var kind := str(design.get("id","")).get_slice("@",0)
 	for edge in geometry.walls:
@@ -74,12 +87,13 @@ static func build(target: Node3D, design: Dictionary, geometry: Dictionary, orig
 		var a:=Vector3(edge.a.x-origin.x,0,edge.a.y-origin.y)/Plan.PX_PER_M
 		var b:=Vector3(edge.b.x-origin.x,0,edge.b.y-origin.y)/Plan.PX_PER_M
 		if delta.length()>36.0 and not curved:
+			var ends := WallJoints.band_ends(edge.a, edge.b, corners)
 			if period:
-				era_trim(batches,design,ornament,age,a,b,out,height)
+				era_trim(batches,design,ornament,age,a,b,out,height,ends)
 			if simple_roof and age>1:
-				trim(batches,profile.frame,a,b,height-0.055,float(profile.cornice),0.09,out*0.105)
+				trim(batches,profile.frame,a,b,height-0.055,float(profile.cornice),0.09,out*0.105,ends)
 				if age in [2,4]:
-					trim(batches,profile.accent,a,b,height-0.19,0.055,0.075,out*0.095)
+					trim(batches,profile.accent,a,b,height-0.19,0.055,0.075,out*0.095,ends)
 			if age in [3,4,5,6] and delta.length()>100.0:
 				for point in [a,b]:
 					upright(batches,profile.frame,point+out*0.098,(b-a).normalized(),0.18,0.16,height-0.12,0.12)
@@ -91,9 +105,10 @@ static func build(target: Node3D, design: Dictionary, geometry: Dictionary, orig
 				continue
 			if span.get("type","")!="door" and not design.get("upperLevel",false):
 				var plinth_height:=0.16 if age<=1 else 0.22 if age<=4 else 0.26
-				trim(batches,profile.foot,start,stop,plinth_height/2,plinth_height,0.13,out*0.085)
+				var ends := WallJoints.band_ends(span.a, span.b, corners)
+				trim(batches,profile.foot,start,stop,plinth_height/2,plinth_height,0.13,out*0.085,ends)
 				if floor_band and not curved:
-					trim(batches,profile.foot,start,stop,plinth_height+0.035,0.065,0.15,out*0.087)
+					trim(batches,profile.foot,start,stop,plinth_height+0.035,0.065,0.15,out*0.087,ends)
 			if not span.has("opening") or curved or length<0.18:
 				continue
 			var opening: Dictionary=span.opening
@@ -163,7 +178,7 @@ static func build(target: Node3D, design: Dictionary, geometry: Dictionary, orig
 
 
 
-static func era_trim(batches: Dictionary, design: Dictionary, ornament: String, age: int, a: Vector3,b: Vector3,out: Vector3,height: float) -> void:
+static func era_trim(batches: Dictionary, design: Dictionary, ornament: String, age: int, a: Vector3,b: Vector3,out: Vector3,height: float, ends: Vector2) -> void:
 	var axis:=(b-a).normalized()
 	var length:=a.distance_to(b)
 	var upper: bool=design.get("upperLevel",false)
@@ -172,9 +187,9 @@ static func era_trim(batches: Dictionary, design: Dictionary, ornament: String, 
 			if design.get("roofMat","") in ["reed","thatch"]:
 				return
 			var cap:=height-0.12
-			trim(batches,"aegeanRed",a,b,cap,0.22,0.10,out*0.10)
-			trim(batches,"aegeanFrieze",a,b,cap-0.19,0.14,0.09,out*0.101)
-			trim(batches,"aegeanSlab",a,b,cap-0.245,0.05,0.085,out*0.10)
+			trim(batches,"aegeanRed",a,b,cap,0.22,0.10,out*0.10,ends)
+			trim(batches,"aegeanFrieze",a,b,cap-0.19,0.14,0.09,out*0.101,ends)
+			trim(batches,"aegeanSlab",a,b,cap-0.245,0.05,0.085,out*0.10,ends)
 			if length>=1.6 and ornament=="aegeanCivic":
 				var count:=maxi(3,roundi(length/0.34))
 				for index in count:
@@ -183,8 +198,8 @@ static func era_trim(batches: Dictionary, design: Dictionary, ornament: String, 
 		2:
 			if length<0.8:
 				return
-			trim(batches,"romanTravertine",a,b,height-0.04,0.16,0.14,out*0.11)
-			trim(batches,"romanRed",a,b,height-0.18,0.09,0.08,out*0.098)
+			trim(batches,"romanTravertine",a,b,height-0.04,0.16,0.14,out*0.11,ends)
+			trim(batches,"romanRed",a,b,height-0.18,0.09,0.08,out*0.098,ends)
 			if ornament=="romanCivic" and length>=2.0:
 				var count:=maxi(3,roundi(length/0.34))
 				for index in count:
@@ -192,24 +207,24 @@ static func era_trim(batches: Dictionary, design: Dictionary, ornament: String, 
 					upright(batches,"romanStucco",value,axis,0.086,height-0.155,height-0.055,0.046)
 		3:
 			if ornament=="norse":
-				trim(batches,"norsePaint",a,b,height-0.10,0.21,0.14,out*0.113)
+				trim(batches,"norsePaint",a,b,height-0.10,0.21,0.14,out*0.113,ends)
 				if length>1.9:
 					var count:=maxi(1,floori((length-0.55)/1.45))
 					for index in range(1,count+1):
 						var at:=a.lerp(b,float(index)/(count+1))+out*0.13
 						upright(batches,"norseTimber",at,axis,0.14,0.15,height-0.16,0.19)
 			elif length>0.6:
-				trim(batches,"medievalMasonry",a,b,height-0.11,0.20,0.10,out*0.105)
+				trim(batches,"medievalMasonry",a,b,height-0.11,0.20,0.10,out*0.105,ends)
 		4:
 			var cornice: String="maritimePaint" if ornament=="dock" else "lappedPine"
-			trim(batches,cornice,a,b,height-0.12,0.23,0.11,out*0.11)
+			trim(batches,cornice,a,b,height-0.12,0.23,0.11,out*0.11,ends)
 			if upper:
-				trim(batches,cornice,a,b,0.095,0.17,0.12,out*0.107)
+				trim(batches,cornice,a,b,0.095,0.17,0.12,out*0.107,ends)
 		5:
-			trim(batches,"sootBrick",a,b,height-0.11,0.19,0.15,out*0.113)
+			trim(batches,"sootBrick",a,b,height-0.11,0.19,0.15,out*0.113,ends)
 			if ornament=="factory":
-				trim(batches,"castIron",a,b,height-0.245,0.045,0.08,out*0.099)
+				trim(batches,"castIron",a,b,height-0.245,0.045,0.08,out*0.099,ends)
 		6:
-			trim(batches,"metalTrim",a,b,height-0.07,0.12,0.085,out*0.10)
+			trim(batches,"metalTrim",a,b,height-0.07,0.12,0.085,out*0.10,ends)
 			if upper:
-				trim(batches,"boardConcrete",a,b,0.055,0.14,0.18,out*0.115)
+				trim(batches,"boardConcrete",a,b,0.055,0.14,0.18,out*0.115,ends)

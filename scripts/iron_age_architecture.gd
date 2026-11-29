@@ -3,6 +3,7 @@ const Kit=preload("res://scripts/iron_age_mesh.gd")
 const Geo=preload("res://scripts/house_plan_geometry.gd")
 const Facade=preload("res://scripts/house_facade_details.gd")
 const Mason=preload("res://scripts/bronze_home_structure.gd")
+const WallJoints=preload("res://scripts/house_wall_joints.gd")
 
 static func tiled_roof(model:Node3D,room:Dictionary,design:Dictionary,height:float) -> bool:
 	var form:String=design.get("roofForm","gable")
@@ -54,6 +55,7 @@ static func exterior(model:Node3D,design:Dictionary,geometry:Dictionary,height:f
 	if design.get("build","wall")=="open":return
 	var kit:=Kit.new()
 	kit.variation=model.texture_variant
+	var corners := WallJoints.right_angles(geometry.walls)
 	for edge in geometry.walls:
 		if edge.group!="outer":continue
 		var normal:=Facade.exterior(edge,geometry.floors)
@@ -69,24 +71,30 @@ static func exterior(model:Node3D,design:Dictionary,geometry:Dictionary,height:f
 			var finish:=str(span.finish)
 			if first.distance_squared_to(last)<.001 or finish not in ["romanStucco","romanTravertine","romanBrick","romanRed","romanMosaic"]:continue
 			var gap:String=span.get("type","")
+			var ends := WallJoints.band_ends(span.a, span.b, corners)
 			if gap!="door" and design.get("base","plinth")!="none" and not design.get("upperLevel",false):
 				var foundation:=out*.048+Vector3.UP*.127
-				kit.member(first+foundation,last+foundation,.254,.218,"ashlar")
+				facade_member(kit, first, last, foundation, ends, 0.254, 0.218, "ashlar")
 			if gap!="door" and finish=="romanStucco":
 				var dado:=out*.102+Vector3.UP*.43
-				kit.member(first+dado,last+dado,.42,.018,"redpaint")
-				kit.member(first+dado+Vector3.UP*.218,last+dado+Vector3.UP*.218,.023,.021,"ochre")
+				facade_member(kit, first, last, dado, ends, 0.42, 0.018, "redpaint")
+				facade_member(kit, first, last, dado + Vector3.UP * 0.218, ends, 0.023, 0.021, "ochre")
 			if finish in ["romanBrick","romanTravertine"] and y>1.3 and gap=="":
 				var bond:=out*.103+Vector3.UP*(y*.55)
-				kit.member(first+bond,last+bond,.093,.027,"brick")
+				facade_member(kit, first, last, bond, ends, 0.093, 0.027, "brick")
 			var cornice:=out*.016+Vector3.UP*(y-.055)
-			kit.member(first+cornice,last+cornice,.105,.275,"brick")
+			facade_member(kit, first, last, cornice, ends, 0.105, 0.275, "brick")
 			if gap=="window":
 				var sill:Vector2=Geo.window_span(2,span.opening.get("style",""))
 				var step:=out*.044+Vector3.UP*(sill.x-.05)
 				kit.member(first-axis*.064+step,last+axis*.064+step,.093,.31,"ashlar")
 	Kit.install(model,kit.meshes(),Vector3.ZERO,"RomanFacade")
 	porch(model,design,geometry,height)
+
+static func facade_member(kit: Kit, a: Vector3, b: Vector3, offset: Vector3, ends: Vector2, height: float, depth: float, finish: String) -> void:
+	var join := WallJoints.safe_band_ends(a, b, offset, depth, ends)
+	var band := WallJoints.offset_band(a, b, offset, join)
+	kit.member(band[0], band[1], height, depth, finish, join * depth * 0.5)
 
 static func porch(model:Node3D,design:Dictionary,geometry:Dictionary,height:float) -> void:
 	if design.get("porch","none")=="none" or design.get("upperLevel",false):return

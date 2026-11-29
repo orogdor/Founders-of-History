@@ -4,6 +4,7 @@ const Plan = preload("res://scripts/house_plan_geometry.gd")
 const Fence = preload("res://scripts/house_fence.gd")
 const Facade = preload("res://scripts/house_facade_details.gd")
 const Finishes = preload("res://scripts/bronze_home_materials.gd")
+const WallJoints = preload("res://scripts/house_wall_joints.gd")
 
 static func enabled(design: Dictionary) -> bool:
 	return design.get("periodOrnament", "") == "aegeanHousehold"
@@ -122,13 +123,14 @@ static func course(builder: SurfaceTool, mortar: SurfaceTool, a: Vector3, b: Vec
 
 # Build paint into the wall mesh. Coordinates stay in metres for adjacent
 # editable spans, so a moved opening always interrupts the same wear pattern.
-static func plaster_mesh(box: BoxMesh, pose: Transform3D, domestic_floor: bool) -> ArrayMesh:
+static func plaster_mesh(box: BoxMesh, pose: Transform3D, domestic_floor: bool, cut := Vector2.ZERO) -> ArrayMesh:
 	if domestic_floor:
 		box.subdivide_width = mini(64,ceili(box.size.x/0.17))
 		box.subdivide_height = mini(32,ceili(box.size.y/0.10))
 	var builder := SurfaceTool.new()
 	builder.begin(Mesh.PRIMITIVE_TRIANGLES)
-	builder.append_from(box,0,pose)
+	var source: Mesh = WallJoints.miter_box(box, cut) if not cut.is_zero_approx() else box
+	builder.append_from(source,0,pose)
 	var arrays := builder.commit_to_arrays()
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var colors := PackedColorArray()
@@ -191,6 +193,7 @@ static func exterior_details(model: Node3D, design: Dictionary, geometry: Dictio
 	# Paint boundaries must never split a continuous lintel or a stone course.
 	var trim_plan := design.duplicate()
 	trim_plan.wallFinishes = []
+	var corners := WallJoints.right_angles(geometry.walls)
 	for edge in geometry.walls:
 		if design.get("build","wall")=="open" and edge.group=="outer":
 			continue
@@ -204,7 +207,10 @@ static func exterior_details(model: Node3D, design: Dictionary, geometry: Dictio
 				window_reveal(reveals,a,b,outward)
 			if span.get("type","") != "door":
 				if edge.group=="outer" and not design.get("upperLevel",false) and design.get("base","plinth")!="none":
-					course(rocks,mortar,a+outward*0.118,b+outward*0.118,0.44,0.18,hash(span.a))
+					var ends := WallJoints.band_ends(span.a, span.b, corners)
+					var offset := outward * 0.118
+					var band := WallJoints.offset_band(a, b, offset, WallJoints.safe_band_ends(a, b, offset, 0.18, ends))
+					course(rocks, mortar, band[0], band[1], 0.44, 0.18, hash(span.a))
 			elif span.opening.get("style","") == "timberLintel":
 				var mid := (a+b)*0.5
 				var door_width := a.distance_to(b)
@@ -241,6 +247,22 @@ static func bar(builder: SurfaceTool, at: Vector3, axis: Vector3, forward: Vecto
 		quad(builder,face-x-z,face+x-z,face+x+z,face-x+z,y*sign_)
 		face = at+z*sign_
 		quad(builder,face-x-y,face+x-y,face+x+y,face-x+y,z*sign_)
+
+static func miter_bar(builder: SurfaceTool, at: Vector3, axis: Vector3, forward: Vector3, width: float, height: float, depth: float, cut: Vector2) -> void:
+	var side := forward * depth * 0.5
+	var start := at - axis * width * 0.5
+	var end := at + axis * width * 0.5
+	var a := start - side - axis * cut.x
+	var b := end - side - axis * cut.y
+	var c := end + side + axis * cut.y
+	var d := start + side + axis * cut.x
+	var up := Vector3.UP * height * 0.5
+	quad(builder, a + up, b + up, c + up, d + up, Vector3.UP)
+	quad(builder, a - up, b - up, c - up, d - up, Vector3.DOWN)
+	quad(builder, a - up, b - up, b + up, a + up, -forward)
+	quad(builder, c - up, d - up, d + up, c + up, forward)
+	quad(builder, d - up, a - up, a + up, d + up, -axis)
+	quad(builder, b - up, c - up, c + up, b + up, axis)
 
 # Add the short vertical face above an adjoining lower roof. It is a wall
 # even when the roof cover is hidden in the editor.

@@ -18,6 +18,7 @@ const DomesticYard=preload("res://scripts/house_domestic_yard.gd")
 const HomeMaterials=preload("res://scripts/bronze_home_materials.gd")
 const PeriodRoofs=preload("res://scripts/house_period_roofs.gd")
 const FacadeDetails=preload("res://scripts/house_facade_details.gd")
+const WallJoints=preload("res://scripts/house_wall_joints.gd")
 const ReedShader=preload("res://scripts/house_reed.gdshader")
 const PaintedMaterials=preload("res://scripts/painted_building_materials.gd")
 const PALETTE={"clay":"c18b54","weave":"a18353","stone":"a4a292","wood":"986741","bamboo":"9a805d","mudbrick":"c99b63","cutstone":"d3cab2","plank":"b5895a","brick":"b8573c","plaster":"efe7d3","halftimber":"ece2c9","hide":"b58d65","turf":"9a9462","stave":"c09872","minoanRed":"8e2a1d","minoanBlack":"1d1b1b","metal":"697476","cedarTrim":"713e2d","sageTrim":"3b5750","ironTrim":"3f494e","windowGlass":"729099","solarPanel":"284454","aegeanPottery":"a57655","counterInset":"493b30","glowingCoal":"89503c","machineGreen":"5c6354","machineYellow":"b99a53","darkRubber":"323332","labWhite":"a7b6b4","shippingBoard":"ab9575","windowWater":"36565b","rope":"927549","bellBronze":"a88255","paintedBronze":"b58d63","clockFace":"d3c5a7","clockInk":"403b35","landDirt":"504641","planterLeaf":"526743"}
@@ -156,30 +157,35 @@ func rebuild(design: Dictionary,variation:=0) -> void:
     add_child(ship)
  var opening_frames: Dictionary={}
  var partition_finish:="romanStucco" if not iron_family.is_empty() else "aegeanPlaster" if earthen_construction and design.get("wallStyle","")=="aegeanPlaster" else "weave"
+ var wall_spans := []
  for wall in geometry.walls:
   for span in Plan.split_wall(wall,design,partition_finish):
-   var top:float=height if span.group=="outer" else 1.23+lift
-   if earthen_construction or not iron_family.is_empty():
-    top=HomeStructure.wall_height(span,design.rooms,height)
-   if span.group=="outer" and design.get("build","wall")=="open":
-    if not span.has("opening") and str(design.get("roofForm","gable")) not in ["flat","pediment"]:add_open_posts(span,top,false)
-    continue
-   var style:=str(span.get("opening",{}).get("style",""))
-   if span.has("opening"):
-    var key: int=design.get("openings",[]).find(span.opening)
-    if key>=0:
-     if not opening_frames.has(key):opening_frames[key]={"opening":span.opening,"points":[],"curved":span.get("curved",false)}
-     opening_frames[key].points.append(span.a);opening_frames[key].points.append(span.b)
-     opening_frames[key].height=top
-   if span.get("type","")=="door":
-    var door_top:float=curved_doors[era] if span.get("curved",false) else doors[era]
-    door_top+=0.10 if style=="arched" else 0.08 if style in ["double","loadingDoor"] else 0.0
-    if style=="timberLintel":door_top=minf(1.78,top-0.13)
-    add_wall(span,door_top,top)
-   elif span.get("type","")=="window":
-    var win:=Plan.window_span(era,style)
-    add_wall(span,0,win.x);add_wall(span,win.y,top)
-   else:add_wall(span,0,top)
+   span.curved = wall.get("curved", false)
+   wall_spans.append(span)
+ WallJoints.join_walls(wall_spans, wall_thickness)
+ for span in wall_spans:
+  var top:float=height if span.group=="outer" else 1.23+lift
+  if earthen_construction or not iron_family.is_empty():
+   top=HomeStructure.wall_height(span,design.rooms,height)
+  if span.group=="outer" and design.get("build","wall")=="open":
+   if not span.has("opening") and str(design.get("roofForm","gable")) not in ["flat","pediment"]:add_open_posts(span,top,false)
+   continue
+  var style:=str(span.get("opening",{}).get("style",""))
+  if span.has("opening"):
+   var key: int=design.get("openings",[]).find(span.opening)
+   if key>=0:
+    if not opening_frames.has(key):opening_frames[key]={"opening":span.opening,"points":[],"curved":span.get("curved",false)}
+    opening_frames[key].points.append(span.a);opening_frames[key].points.append(span.b)
+    opening_frames[key].height=top
+  if span.get("type","")=="door":
+   var door_top:float=curved_doors[era] if span.get("curved",false) else doors[era]
+   door_top+=0.10 if style=="arched" else 0.08 if style in ["double","loadingDoor"] else 0.0
+   if style=="timberLintel":door_top=minf(1.78,top-0.13)
+   add_wall(span,door_top,top)
+  elif span.get("type","")=="window":
+   var win:=Plan.window_span(era,style)
+   add_wall(span,0,win.x);add_wall(span,win.y,top)
+  else:add_wall(span,0,top)
  for frame in opening_frames.values():add_opening(frame,era,frame.height if earthen_construction or not iron_family.is_empty() else height)
  if earthen_construction:
   if design.get("build","wall")!="open":
@@ -792,19 +798,32 @@ func add_floor(poly: PackedVector2Array,height:=0.008,gallery:=false) -> void:
   var p:=poly[i];surface.set_normal(Vector3.UP);surface.set_uv(p/Plan.PX_PER_M*0.54);surface.add_vertex(local(p,height))
  var node:=MeshInstance3D.new();node.name="HouseFloor";node.mesh=surface.commit();node.set_meta("upper_gallery",gallery);add_child(node)
 
+func wall_width(span: Dictionary) -> float:
+ return (0.28 if earthen_construction else 0.19) if span.group == "outer" else 0.115
+
+func wall_thickness(span: Dictionary) -> float:
+ return wall_width(span) * (0.37 if span.finish in ["wood", "stave", "bamboo", "weave"] else 1.0)
+
 func add_wall(span: Dictionary,low: float,high: float) -> void:
  if high<=low:return
  var a:=local(span.a);var b:=local(span.b);var delta:=b-a
  if delta.length()<0.016:return
- var style:=str(span.finish);var width:=0.19 if span.group=="outer" else 0.115
- if earthen_construction and span.group=="outer":width=0.28
- var mesh:=BoxMesh.new();mesh.size=Vector3(delta.length(),high-low,width*0.37 if style in ["wood","stave","bamboo","weave"] else width)
- var node:=MeshInstance3D.new();node.name="HouseWall";node.set_meta("period_static","wall");node.mesh=mesh;node.material_override=material_for(str(span.finish));node.position=(a+b)/2+Vector3(0,(low+high)/2,0);node.rotation.y=-atan2(delta.z,delta.x);add_child(node)
- if earthen_construction and style=="aegeanPlaster":
-  # Sample the plaster in house coordinates across each side of the opening.
-  # The editor keeps separate spans and the same texture origin as city batches.
-  node.mesh=HomeStructure.plaster_mesh(mesh,node.transform,span.group=="outer" and low<1.0)
-  node.transform=Transform3D.IDENTITY
+ var style:=str(span.finish);var width:=wall_width(span)
+ var box := BoxMesh.new()
+ box.size = Vector3(delta.length(), high - low, wall_thickness(span))
+ var cut: Vector2 = span.get("miter", Vector2.ZERO)
+ var node := MeshInstance3D.new()
+ node.name = "HouseWall"
+ node.set_meta("period_static", "wall")
+ node.material_override = material_for(style)
+ node.position = (a + b) / 2 + Vector3.UP * ((low + high) / 2)
+ node.rotation.y = -atan2(delta.z, delta.x)
+ if earthen_construction and style == "aegeanPlaster":
+  node.mesh = HomeStructure.plaster_mesh(box, node.transform, span.group == "outer" and low < 1.0, cut)
+  node.transform = Transform3D.IDENTITY
+ else:
+  node.mesh = WallJoints.miter_box(box, cut) if not cut.is_zero_approx() else box
+ add_child(node)
  if style=="wood":
   var rows:=maxi(1,roundi((high-low)/0.19));var row_height:float=(high-low)/rows
   for i in rows:

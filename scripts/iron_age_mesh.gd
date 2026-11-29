@@ -38,11 +38,14 @@ func builder(finish: String) -> SurfaceTool:
 	group[finish]=surface
 	return surface
 
-func member(a:Vector3,b:Vector3,height:float,depth:float,finish:String) -> void:
+func member(a:Vector3,b:Vector3,height:float,depth:float,finish:String,cut:=Vector2.ZERO) -> void:
 	var axis:=(b-a).normalized()
 	if axis.length_squared()<.99:return
 	var outward:=axis.cross(Vector3.UP).normalized()
-	Masonry.bar(builder(finish),(a+b)*.5,axis,outward,a.distance_to(b),height,depth)
+	if cut.is_zero_approx():
+		Masonry.bar(builder(finish),(a+b)*.5,axis,outward,a.distance_to(b),height,depth)
+	else:
+		Masonry.miter_bar(builder(finish), (a + b) * 0.5, axis, outward, a.distance_to(b), height, depth, cut)
 
 func barrel(a:Vector3,b:Vector3,radius:float,finish:String="tile") -> void:
 	var axis:=(b-a).normalized()

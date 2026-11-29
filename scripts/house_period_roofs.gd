@@ -2,6 +2,7 @@ extends RefCounted
 
 const Vapor=preload("res://scripts/period_vapor.gd")
 const Plan=preload("res://scripts/house_plan_geometry.gd")
+const WallJoints=preload("res://scripts/house_wall_joints.gd")
 
 static func build(model: Node3D, room: Dictionary, design: Dictionary, height: float) -> bool:
 	if room.get("type","")!="rect":
@@ -145,9 +146,16 @@ static func terrace(model: Node3D, design: Dictionary, center: Vector3,ax: Vecto
 		var a:Vector3=corners[index]
 		var b:Vector3=corners[(index+1)%4]
 		var mid:Vector3=(a+b)/2.0
-		var housing: MeshInstance3D=model.fixture_box(model,Vector3(a.distance_to(b),0.29,0.16),mid,"boardConcrete")
+		var wall := BoxMesh.new()
+		wall.size = Vector3(a.distance_to(b), 0.29, 0.16)
+		var housing: MeshInstance3D = model.fixture_mesh(model, WallJoints.miter_box(wall, Vector2(0.08, -0.08)), mid, "boardConcrete")
 		housing.rotation.y=-atan2(b.z-a.z,b.x-a.x)
-		along_roof(model,a+Vector3.UP*0.145,b+Vector3.UP*0.145,"metalTrim",0.09)
+		var cap := BoxMesh.new()
+		cap.size = Vector3(a.distance_to(b), 0.09, 0.09)
+		var cap_node: MeshInstance3D = model.fixture_mesh(model, WallJoints.miter_box(cap, Vector2(0.045, -0.045)), mid + Vector3.UP * 0.145, "metalTrim")
+		cap_node.rotation.y = housing.rotation.y
+		cap_node.name = "RoofTrim"
+		cap_node.set_meta("period_static", "trim")
 	if width>=2.9 and length>=4.0 and not design.get("upperLevel",false):
 		var at:=base-ax*length*0.21-az*width*0.15+Vector3.UP*0.18
 		var vent:MeshInstance3D=model.fixture_box(model,Vector3(0.81,0.39,0.68),at,"metalTrim")
