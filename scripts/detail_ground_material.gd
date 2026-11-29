@@ -2,7 +2,9 @@ extends RefCounted
 
 const SHADER=preload("res://scripts/ground_blend.gdshader")
 const PaintedMaterials=preload("res://scripts/painted_building_materials.gd")
-const FAMILIES=[PaintedMaterials.MEADOW,PaintedMaterials.FOREST,PaintedMaterials.SOIL,PaintedMaterials.STONE,PaintedMaterials.SAND]
+const FAMILIES=[PaintedMaterials.MEADOW,PaintedMaterials.FOREST,PaintedMaterials.SOIL,PaintedMaterials.SAND]
+const NATURE_ART := "res://assets/painted/nature/"
+const NATURE_FAMILIES := ["wild_grass", "limestone", "scree"]
 static var requested:=false
 static var requests: Dictionary={}
 static var textures: Dictionary={}
@@ -15,6 +17,9 @@ static func request_assets() -> void:
 	requested=true
 	for family in FAMILIES:
 		var path: String=PaintedMaterials.ROOT+family+"_atlas.png"
+		requests[family]={"path":path,"error":ResourceLoader.load_threaded_request(path,"Texture2D",false)}
+	for family: String in NATURE_FAMILIES:
+		var path := NATURE_ART + family + ".png"
 		requests[family]={"path":path,"error":ResourceLoader.load_threaded_request(path,"Texture2D",false)}
 
 static func poll() -> void:
@@ -52,6 +57,11 @@ static func make_material(color: Color,forest: float) -> ShaderMaterial:
 		var atlas: Texture2D=textures.get(family)
 		if atlas==null:atlas=PaintedMaterials.atlas(family)
 		material.set_shader_parameter("painted_"+family,atlas)
+	for family: String in NATURE_FAMILIES:
+		var pigment: Texture2D = textures.get(family)
+		if pigment == null:
+			pigment = load(NATURE_ART + family + ".png")
+		material.set_shader_parameter(family, pigment)
 	material.set_shader_parameter("forest_factor",forest);material.set_shader_parameter("base_color",color)
 	materials[key]=material;return material
 

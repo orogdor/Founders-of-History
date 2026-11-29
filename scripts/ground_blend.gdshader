@@ -5,8 +5,10 @@ render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 uniform sampler2D painted_meadow : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D painted_forest : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D painted_soil : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D painted_stone : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D painted_sand : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D wild_grass : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D limestone : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D scree : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float forest_factor = 0.0;
 uniform vec4 base_color : source_color = vec4(0.4,0.5,0.3,1.0);
 uniform vec4 sand_color : source_color = vec4(0.698,0.631,0.486,1.0);
@@ -22,12 +24,14 @@ instance uniform vec4 ground_ne : source_color = vec4(0.0);
 instance uniform vec4 ground_sw : source_color = vec4(0.0);
 instance uniform vec4 ground_se : source_color = vec4(0.0);
 varying float ground_height;
+varying float relief_height;
 varying float beach_wobble;
 varying vec2 tile_uv;
 varying float slope;
 
 void vertex() {
  ground_height=UV2.x;
+	 relief_height=VERTEX.y;
  beach_wobble=UV2.y;
  tile_uv=UV;
  slope=1.0-abs(NORMAL.y);
@@ -50,40 +54,46 @@ void fragment(){
  float brush=fractal(point*0.21+vec2(7.7,20.1));
  float fine=n(point*0.93+vec2(19.0,4.0));
  float woodland=local_ground.a*smoothstep(0.29,0.68,broad*0.48+brush*0.52);
- float bare=smoothstep(0.44,0.70,broad*0.57+brush*0.31+fine*0.11);
- bare=max(bare,smoothstep(0.10,0.38,slope)*0.83);
- float temperate=smoothstep(0.01,0.055,local_ground.g-local_ground.r)
-                 *(1.0-smoothstep(0.23,0.50,local_ground.b));
- float near_amount=(1.0-smoothstep(75.0,170.0,length(VERTEX)))*smoothstep(0.35,1.7,ground_height);
- vec3 deep=local_ground.rgb*vec3(0.62,0.79,0.79);
- vec3 sunny=local_ground.rgb*vec3(1.06,0.94,0.88);
+ float bare=smoothstep(0.55,0.79,broad*0.58+(1.0-brush)*0.32+fine*0.10);
+ float grassiness=local_ground.g-local_ground.r;
+ float temperate=smoothstep(-0.045,0.025,grassiness)
+                 *(1.0-smoothstep(0.30,0.54,local_ground.b));
+ float near_amount=(1.0-smoothstep(95.0,235.0,length(VERTEX)))*smoothstep(0.35,1.7,ground_height);
+ vec3 deep=local_ground.rgb*vec3(0.73,0.88,0.82);
+ vec3 sunny=local_ground.rgb*vec3(1.11,1.06,0.86);
  vec3 distant=mix(deep,sunny,smoothstep(0.18,0.78,broad));
  distant=mix(distant,vec3(0.175,0.127,0.081),bare*0.57*temperate);
  distant=mix(distant,vec3(0.082,0.095,0.051),woodland*0.55*temperate);
  distant*=0.94+0.12*brush+0.035*fine;
 
  vec4 ground=vec4(distant,0.5);
- if(near_amount>0.02 && temperate>0.02){
-  vec2 uv=point*0.36;
-  vec4 meadow=painted_regions(painted_meadow,uv,point/17.0);
-  meadow.rgb*=vec3(1.07,0.83,1.13)*(0.78+0.32*broad);
-  ground=mix(ground,meadow,temperate*0.91);
-  if(woodland>0.025){
-   vec4 forest=painted_regions(painted_forest,uv*0.86+vec2(1.4,0.2),point/19.0);
-   ground=mix(ground,forest,woodland*0.92);
+ if(near_amount>0.02){
+  vec2 uv=point*0.29;
+  if(temperate>0.025){
+   vec4 meadow=painted_regions(painted_meadow,uv,point/24.0);
+   vec4 grass=texture(wild_grass,uv*0.64+vec2(brush*0.38,broad*0.54));
+   meadow=mix(meadow,grass,0.37+0.38*brush);
+   meadow.rgb*=mix(vec3(0.86,0.96,0.96),vec3(1.05,1.03,0.98),broad);
+   ground=mix(ground,meadow,temperate*0.93);
+   if(woodland>0.025){
+    vec4 litter=painted_regions(painted_forest,uv*0.86+vec2(1.4,0.2),point/27.0);
+    ground=mix(ground,litter,woodland*0.70);
+   }
+  } else {
+   vec4 earth=painted_regions(painted_soil,uv,point/27.0);
+   ground=vec4(distant*(0.75+0.78*dot(earth.rgb,vec3(.30,.59,.11))),earth.a);
   }
-  if(bare>0.025){
-   vec4 earth=painted_regions(painted_soil,uv*0.75+vec2(0.8,1.2),point/21.0);
-   ground=mix(ground,earth,bare*0.92);
+  float rocky=smoothstep(0.09,0.28,slope+(brush-0.5)*0.10);
+  float gravel=bare*(0.36+0.64*smoothstep(0.42,0.68,brush));
+  if(gravel>0.025){
+   vec4 dirt=painted_regions(painted_soil,uv*0.73,point/27.0);
+   vec4 grit=texture(scree,uv*0.85+vec2(broad,brush));
+   ground=mix(ground,mix(dirt,grit,0.42),gravel*0.73);
   }
- } else if(near_amount>0.02) {
-  vec4 earth=painted_regions(painted_soil,point*0.43,point/21.0);
-  float rocky=smoothstep(0.18,0.58,slope);
-  if(rocky>0.02){
-   earth=mix(earth,painted_regions(painted_stone,point*0.34,point/23.0),rocky);
+  if(rocky>0.025){
+   vec4 rock=texture(limestone,vec2(point.x*.12+point.y*.067,relief_height*.42+point.y*.09));
+   ground=mix(ground,rock,rocky*0.87);
   }
-  float grain=dot(earth.rgb,vec3(0.30,0.59,0.11));
-  ground=vec4(distant*(0.86+0.51*grain),earth.a);
  }
  vec3 surface=mix(distant,ground.rgb,near_amount);
  float sand=1.0-smoothstep(0.4+beach_wobble,1.15+beach_wobble,ground_height);
@@ -97,7 +107,7 @@ void fragment(){
  }
  surface=mix(surface,wet_sand_color.rgb*0.55,(1.0-smoothstep(-0.05,0.35,ground_height))*0.55);
  ALBEDO=surface;
- NORMAL=painted_relief(VERTEX,NORMAL,relief,0.026);
+ NORMAL=painted_relief(VERTEX,NORMAL,relief,0.036);
  ROUGHNESS=mix(0.96,0.88,bare);
  SPECULAR=0.19;
 }

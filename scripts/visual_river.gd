@@ -147,6 +147,20 @@ static func height(heights: PackedFloat32Array,x: float,z: float,seed: int,river
 		return lerpf(base,shaped,coastal)
 	return base
 
+static func detail_relief(x: float, z: float, color_height: float, bank: Dictionary, seed: int) -> float:
+	var inland := Visual.smooth((color_height - 0.70) / 2.8)
+	if inland <= 0.0:
+		return 0.0
+	if not bank.is_empty():
+		inland *= Visual.smooth((float(bank.distance) - float(bank.width) * 1.8 - 3.0) / 12.0)
+	var roll := Visual.seeded_smooth(x / 25.0 + 59.1, z / 29.0 + 10.7, seed)
+	var swales := Visual.seeded_smooth(x / 12.5 + 31.0, z / 17.0 + 47.5, seed)
+	var bumps := Visual.seeded_smooth(x / 6.8 + 2.7, z / 8.0 + 19.4, seed)
+	var rise := Visual.smooth((roll * 0.72 + swales * 0.28 - 0.46) / 0.42)
+	var upland := Visual.smooth((color_height - 2.0) / 6.0)
+	var shelf := Visual.smooth((swales * 0.52 + bumps * 0.48 - 0.60) / 0.27)
+	return inland * ((roll - 0.50) * 1.85 + (swales - 0.5) * 1.48 + (bumps - 0.5) * 0.42 + rise * (2.65 + upland * 1.25) + shelf * 1.35)
+
 static func color_heights(cells: Array,heights: PackedFloat32Array,c: int,r: int,seed: int,graph: Dictionary) -> PackedVector4Array:
 	var river_segments:=segments(cells,heights,c,r,graph);var mouths:=mouths_near(cells,heights,c,r,seed,graph);var center:=Grid.center(c,r)
 	var values:=PackedVector4Array();values.resize(17*17)
@@ -162,6 +176,7 @@ static func color_heights(cells: Array,heights: PackedFloat32Array,c: int,r: int
 			var color_height: float=(elevation-0.7)*0.3
 			var wobble: float=(Terrain.seeded_smooth(x/9.0+41.3,z/9.0+7.9,seed)-0.5)*0.45
 			var geometry_height:=color_height+maxf(0.0,elevation-10.0)*0.9*Visual.mountain_mask(cells,x,z,seed) if elevation>10.0 else color_height
+			geometry_height += detail_relief(x,z,color_height,near,seed)
 			var sea_height:=color_height
 			if not river_segments.is_empty() or not mouths.is_empty():sea_height=(shore-0.7)*0.3
 			values[j*17+i]=Vector4(color_height,wobble,geometry_height,sea_height)

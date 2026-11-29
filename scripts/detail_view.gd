@@ -5,6 +5,7 @@ const Landscape = preload("res://scripts/detail_landscape.gd")
 const GroundMaterial = preload("res://scripts/detail_ground_material.gd")
 const DetailOcean = preload("res://scripts/detail_ocean.gd")
 const GroundCover = preload("res://scripts/detail_ground_cover.gd")
+const DetailNature = preload("res://scripts/detail_nature_models.gd")
 const WildlifeMotion = preload("res://scripts/wildlife_motion.gd")
 const VillageLife = preload("res://scripts/village_life.gd")
 const CityLights = preload("res://scripts/detail_lights.gd")
@@ -34,6 +35,7 @@ var resources: Array = []
 var world_data: Dictionary = {}
 var person: Node3D
 const TREE_REFERENCE_HEIGHTS=PaintedTrees.HEIGHTS
+const DETAIL_TREE_HEIGHTS := {"oak":10.8,"lime":11.7,"birch":12.4,"pine":13.6,"spruce":13.1,"palm":10.8}
 static var village_tree_meshes: Dictionary={}
 var tree_instances: Dictionary={}
 var tree_lod_levels: Dictionary={}
@@ -140,9 +142,8 @@ func display_height(x: float,z: float) -> float:
 	return Terrain.visual_rendered_height(heights,visual_heights,x,z)
 
 func add_ground_cover(biome: String,share:=1.0) -> void:
-	if biome in ["mountain","snow_mountain"]:return
 	ground_cover=Node3D.new();ground_cover.set_script(GroundCover);add_child(ground_cover)
-	ground_cover.setup(tree_cell.x,tree_cell.y,biome,heights,river_segments,share,visual_heights)
+	ground_cover.setup(tree_cell.x,tree_cell.y,biome,heights,river_segments,share,visual_heights,resources,tree_seed)
 
 func add_village_life(host: Node,id: String,team: int,nearby:=false) -> void:
 	if village_life!=null:village_life.queue_free()
@@ -705,11 +706,8 @@ static func village_tree_mesh(species: String,variant: int,level: String) -> Mes
 		var mesh:=first_mesh(model).mesh.duplicate() as ArrayMesh
 		for index in mesh.get_surface_count():
 			var original:=mesh.surface_get_material(index) as StandardMaterial3D
-			if original!=null and original.transparency!=BaseMaterial3D.TRANSPARENCY_DISABLED:
-				var leaves:=original.duplicate() as StandardMaterial3D
-				leaves.albedo_color=Color("bdc9ad")
-				leaves.cull_mode=BaseMaterial3D.CULL_DISABLED
-				mesh.surface_set_material(index,leaves)
+			if original!=null and original.albedo_texture!=null and original.transparency!=BaseMaterial3D.TRANSPARENCY_DISABLED:
+				mesh.surface_set_material(index,DetailNature.foliage(original,level,species))
 		village_tree_meshes[path]=mesh
 		model.free()
 	return village_tree_meshes[path]
@@ -747,7 +745,7 @@ func update_tree_lods(camera: Camera3D) -> void:
 			var center:=global_transform*(t.origin+Vector3.UP*height*0.5)
 			var pixels:=height*pixel_factor/maxf(1.0,camera.global_position.distance_to(center))
 			var previous:=int(states[i])
-			var level:=2 if pixels>(37.0 if previous==2 else 45.0) else 1 if pixels>(10.0 if previous==1 else 12.0) else 0
+			var level:=2 if pixels>(56.0 if previous==2 else 68.0) else 1 if pixels>(13.0 if previous==1 else 16.0) else 0
 			desired[i]=level;needed[["far","mid","near"][level]]=true
 		for level in needed:
 			var lod_key: String=str(key)+":"+str(level)
@@ -789,7 +787,7 @@ func sync_tree_instances(now: float,buildings: Array=[]) -> void:
 		var key: String=tree_groups[resource.id]
 		if not tree_instances.has(key):continue
 		var kind: String=key.split(":")[0]
-		var height:=9.0 if kind in ["pine","spruce"] else 10.0 if kind=="palm" else 7.0
+		var height:=detail_tree_height(kind,float(resource.id))
 		var transform:=tree_transform(resource,heights,now,visual_heights)
 		if tree_mountain or display_height(resource.x,resource.z)<0.5 or Landscape.near_water(Vector2(resource.x,resource.z),river_segments,1.55):transform=Transform3D(Basis().scaled(Vector3.ZERO),Vector3.ZERO)
 		transform.basis=Basis(Vector3.UP,float(resource.id)*0.39)*transform.basis.scaled(Vector3.ONE*(0.9*height/float(TREE_REFERENCE_HEIGHTS[kind])))
@@ -806,7 +804,7 @@ func sync_tree_instances(now: float,buildings: Array=[]) -> void:
 		var companion_transform:=Transform3D(Basis().scaled(Vector3.ZERO),Vector3.ZERO)
 		if not blocked:
 			var companion_kind: String=companion_key.split(":")[0]
-			var companion_height:=9.0 if companion_kind in ["pine","spruce"] else 10.0 if companion_kind=="palm" else 7.0
+			var companion_height:=detail_tree_height(companion_kind,float(companion.seed))
 			var growth: float=tree_transform(resource,heights,now,visual_heights).basis.get_scale().x
 			var size: float=float(companion.scale)*growth*companion_height/float(TREE_REFERENCE_HEIGHTS[companion_kind])
 			companion_transform=Transform3D(Basis(Vector3.UP,float(companion.seed)*0.39).scaled(Vector3.ONE*size),Vector3(companion.x,companion.y,companion.z))
@@ -835,10 +833,14 @@ func sync_forest_fill(buildings: Array,force:=false) -> void:
 		var transform:=Transform3D(Basis().scaled(Vector3.ZERO),Vector3.ZERO)
 		if not blocked:
 			var kind: String=key.split(":")[0]
-			var height:=9.0 if kind in ["pine","spruce"] else 10.0 if kind=="palm" else 7.0
+			var height:=detail_tree_height(kind,float(entry.id))
 			var scale:=0.9*height*float(entry.scale)/float(TREE_REFERENCE_HEIGHTS[kind])
 			transform=Transform3D(Basis(Vector3.UP,float(entry.id)*0.39).scaled(Vector3.ONE*scale),Vector3(entry.x,display_height(entry.x,entry.z),entry.z))
 		tree_instances[key].multimesh.set_instance_transform(int(entry.index),transform)
+
+static func detail_tree_height(kind: String, seed: float) -> float:
+	var height_roll := Forest.random_value(seed,17.0,0,78)
+	return float(DETAIL_TREE_HEIGHTS[kind])*lerpf(0.67,1.32,height_roll)
 
 func sync_removed_resources(world_resources: Array,now: float=0.0,buildings: Array=[]) -> void:
 	for resource in world_resources:
