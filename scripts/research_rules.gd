@@ -2,6 +2,9 @@ class_name ResearchRules
 extends RefCounted
 
 const DATA := preload("res://data/research.json")
+## Viimane avatud ajastu (2 = rauaaeg). Hilisemad ajastud on lukus, kuni nende inimeste riided ja
+## hooned on valmis; avamiseks tõsta see arv (kuni 6).
+const MAX_AGE := 2
 
 static func new_research() -> Dictionary:
 	return {"known": [], "active": null, "progress": {}, "completed": [], "queue": [], "paused": false, "boosted": [], "rate": 0.0}
@@ -16,6 +19,8 @@ static func tech_block(research: Dictionary, id: String) -> String:
 		return ""
 	var tech: Dictionary = techs[id]
 	var age: int = tech.age
+	if age > MAX_AGE:
+		return "Lukus: " + DATA.data.era_names[age] + " pole veel mängus avatud."
 	if age > 0 and DATA.data.era_ids[age] != id and DATA.data.era_ids[age] not in research.known:
 		return "Vajab ajastut: " + DATA.data.era_names[age]
 	var missing: Array[String] = []
