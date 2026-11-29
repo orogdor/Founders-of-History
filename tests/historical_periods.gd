@@ -99,14 +99,29 @@ func run() -> void:
 			if age==1 and texture=="roofs":
 				assert(atlas==Painted.atlas(Painted.SOIL))
 			else:
-				assert(atlas!=null and atlas.get_size()==Vector2(624,312))
+				assert(atlas != null and atlas.get_size() == Vector2(1664, 832))
 		for kind in ["transport","warship"]:
 			var ship:=Ships.visual(kind,0,age,0.04,3)
 			assert(ship!=null and ship.get_child_count()>3)
 			ship.free()
-		var street:=Paths.finish(age,4,"9e9585")
-		assert(street.albedo_texture!=null and street.heightmap_texture!=null)
-	assert(Paths.finish(0,3,"9e9585").albedo_texture==null)
+	for age in 7:
+		var street := Paths.finish(age, 4, 3)
+		for channel in ["albedo_map", "height_map", "shoulder_map", "shoulder_height_map"]:
+			assert(street.get_shader_parameter(channel) is Texture2D, "%d %s" % [age, channel])
+		assert(street.get_shader_parameter("height_map") != street.get_shader_parameter("shoulder_height_map"))
+		assert(float(street.get_shader_parameter("relief_metres")) > 0.0)
+		assert(float(street.get_shader_parameter("shoulder_relief")) > 0.0)
+	var dirt := Paths.finish(0, 3, 3)
+	assert(dirt.get_shader_parameter("albedo_map") == Painted.texture(Painted.SOIL, 3))
+	var strip := SurfaceTool.new()
+	strip.begin(Mesh.PRIMITIVE_TRIANGLES)
+	Paths.ribbon(strip, Vector2.ZERO, Vector2(4, 0), Vector2.DOWN, func(_x, _z): return 0.5, Vector2(225, 195), 0.045, 1.0, 0.06)
+	var strip_arrays := strip.commit().surface_get_arrays(0)
+	var strip_edges: PackedVector2Array = strip_arrays[Mesh.ARRAY_TEX_UV2]
+	assert(strip_edges.has(Vector2(-1, 1)) and strip_edges.has(Vector2(1, 1)))
+	var strip_points: PackedVector3Array = strip_arrays[Mesh.ARRAY_VERTEX]
+	assert(is_equal_approx(strip_points[2].y, 0.605) and is_equal_approx(strip_points[0].y, 0.545))
+	assert((strip_points[1] - strip_points[0]).cross(strip_points[2] - strip_points[0]).y < 0.0)
 	for work in ["rail","air"]:
 		var freight:=Node3D.new()
 		assert(Freight.freight(freight,work,5,1))
@@ -133,8 +148,9 @@ func run() -> void:
 	railway.free()
 	var spread:={}
 	for x in 8:
-		var walk:=Paths.finish(6,4,"555555",Paths.variant_at(Vector2i(x,4)))
-		spread[walk.heightmap_texture.resource_path]=true
+		var walk := Paths.finish(6, 4, Paths.variant_at(Vector2i(x, 4)))
+		var height: Texture2D = walk.get_shader_parameter("height_map")
+		spread[height.resource_path] = true
 	assert(spread.size()==8)
 	var b:={"type":"house","x":0.0,"z":0.0,"hp":100.0,"ready":true,"buildingRotationV228":0.4}
 	for age in range(1,7):

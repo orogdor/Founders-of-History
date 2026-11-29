@@ -1,20 +1,15 @@
 extends Node3D
 
 const Grid=preload("res://scripts/campaign_grid.gd")
-const Terrain=preload("res://scripts/detail_terrain.gd")
 const Roads=preload("res://scripts/world_roads.gd")
 const Landscape=preload("res://scripts/detail_landscape.gd")
 const LocalNav=preload("res://scripts/local_navigation.gd")
 const PeriodPath=preload("res://scripts/detail_period_path_materials.gd")
 const PeriodRail=preload("res://scripts/detail_period_rail.gd")
+const Painted=preload("res://scripts/painted_building_materials.gd")
 const WIDTHS:=[0.0,0.78,0.9,1.05,1.575]
-const COLORS:=["","716147","7e6b50","817767","8b8170","9a9182","858682","545a5a"]
-const APPEARANCES:=[[1,1,1,1],[1,2,2,2],[2,3,3,3],[2,3,4,4],[2,3,4,5],[3,6,6,5],[3,6,7,7]]
 const LINE_SPACING:=5.2
 const LINE_LENGTH:=2.4
-const ROMAN_TONES := [Color(1,1,1,0),Color(.82,.77,.70),Color.WHITE,Color.WHITE,Color.WHITE,Color(.82,.77,.70),Color(1,1,1,0)]
-const BRONZE_WIDTHS := [-1.16,-0.80,-0.47,0.0,0.47,0.80,1.16]
-const BRONZE_TONES := [Color(1,1,1,0),Color.WHITE,Color(0.80,0.76,0.71),Color.WHITE,Color(0.80,0.76,0.71),Color.WHITE,Color(1,1,1,0)]
 var host: Node
 var center:=Vector2i.ZERO
 var stamp: String=""
@@ -33,7 +28,9 @@ func _process(_delta: float) -> void:
 func rebuild() -> void:
 	for child in get_children():child.queue_free()
 	traffic_routes.clear()
-	var surfaces: Dictionary={};var heights: Dictionary={};var road_segments: Dictionary={}
+	var surfaces: Dictionary = {}
+	var road_segments: Dictionary = {}
+	var world_offset := Vector2(center) * Vector2(225, 195)
 	var lane_lines:=SurfaceTool.new()
 	lane_lines.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var edging:=SurfaceTool.new()
@@ -46,8 +43,8 @@ func rebuild() -> void:
 		if owner==null:owner=host.territory_allocation.get("territory",{}).get(str(edge.b.x)+":"+str(edge.b.y))
 		var team:=int(owner.team) if owner is Dictionary else 0
 		var age:=clampi(int(host.game.ages[team]),0,6)
-		var appearance: int=APPEARANCES[age][level-1]
-		var group:=Vector4i(age,appearance,0 if age==0 else level,0 if age==0 else PeriodPath.variant_at(edge.a))
+		var group := Vector3i(age, level, PeriodPath.variant_at(edge.a))
+		var edge_rise := 0.028 if age < 2 or level < 3 else 0.060
 		var route_key:=Roads.road_key({"c":edge.a.x,"r":edge.a.y},{"c":edge.b.x,"r":edge.b.y})
 		var traffic: Array=[]
 		for dr in range(-1,2):
@@ -66,43 +63,39 @@ func rebuild() -> void:
 					total_distance+=a.distance_to(b)
 					var part:=Landscape.clip(Vector3(a.x,0,a.y),Vector3(b.x,0,b.y))
 					if part.is_empty():continue
-					if not heights.has(key):heights[key]=Terrain.tile_heights(host.grid,at.x,at.y)
-					if not surfaces.has(group):
-						var surface:=SurfaceTool.new();surface.begin(Mesh.PRIMITIVE_TRIANGLES);surfaces[group]=surface
-					var left: Vector3=part[0];var right: Vector3=part[1]
-					var direction:=Vector2(right.x-left.x,right.z-left.z).normalized()
-					var normal: Vector2=Vector2(-direction.y,direction.x)*1.19*float(WIDTHS[level])*0.86
-					if not clear_segment(Vector2(left.x,left.z),Vector2(right.x,right.z),obstacles,normal.length()):continue
-					var tile_offset:=Vector2(dc*225,dr*195)
-					if age>0:
-						traffic.append([Vector2(left.x,left.z)+tile_offset,Vector2(right.x,right.z)+tile_offset])
-					if age==6 and level==4:
-						var first:=Vector2(left.x,left.z)
-						var second:=Vector2(right.x,right.z)
-						line_count+=mark_lane(lane_lines,first+tile_offset,second+tile_offset,distance_before+a.distance_to(first))
-					if not road_segments.has(key):road_segments[key]=[]
-					road_segments[key].append([Vector2(left.x,left.z),Vector2(right.x,right.z),normal.length()+2.0])
-					if age==2 and level>=3:
-						var start:=Vector2(left.x,left.z)
-						curb_count+=roadside_stones(edging,start+tile_offset,Vector2(right.x,right.z)+tile_offset,normal,distance_before+a.distance_to(start))
-					if age in [1,2]:
-						ancient_road_segment(surfaces[group],Vector2(left.x,left.z),Vector2(right.x,right.z),normal,tile_offset,Vector2(at)*Vector2(225,195),age==2 and level>=2)
+					var a_local := Vector2(part[0].x, part[0].z)
+					var b_local := Vector2(part[1].x, part[1].z)
+					if a_local.distance_squared_to(b_local) < 0.0001:
 						continue
-					var vertices: Array=[Vector2(left.x,left.z)-normal,Vector2(left.x,left.z)+normal,Vector2(right.x,right.z)+normal,Vector2(left.x,left.z)-normal,Vector2(right.x,right.z)+normal,Vector2(right.x,right.z)-normal]
-					for v in vertices:
-						var p: Vector2=v
-						var uv:=p+Vector2(at)*Vector2(225.0,195.0)
-						var mesh: SurfaceTool=surfaces[group]
-						if age>0:
-							mesh.set_uv(uv*0.48)
-							mesh.set_normal(Vector3.UP)
-						mesh.add_vertex(Vector3(p.x+dc*225,host.detail_rendered_height(p.x+dc*225,p.y+dr*195)+0.045,p.y+dr*195))
+					var direction := (b_local - a_local).normalized()
+					var normal := Vector2(-direction.y, direction.x) * 1.19 * float(WIDTHS[level]) * 0.86
+					if not clear_segment(a_local, b_local, obstacles, normal.length()):
+						continue
+					var tile_offset := Vector2(dc * 225, dr * 195)
+					var draw_start := a_local + tile_offset
+					var draw_finish := b_local + tile_offset
+					if age > 0:
+						traffic.append([draw_start, draw_finish])
+					if age == 6 and level == 4:
+						line_count += mark_lane(lane_lines, draw_start, draw_finish, distance_before + a.distance_to(a_local))
+					if not road_segments.has(key):
+						road_segments[key] = []
+					road_segments[key].append([a_local, b_local, normal.length() + 0.22])
+					if age == 2 and level >= 3:
+						curb_count += roadside_stones(edging, draw_start, draw_finish, normal * 0.88, distance_before + a.distance_to(a_local))
+					if not surfaces.has(group):
+						var surface := SurfaceTool.new()
+						surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+						surfaces[group] = surface
+					PeriodPath.ribbon(surfaces[group], draw_start, draw_finish, normal, host.detail_rendered_height, world_offset, 0.045, 1.0, edge_rise)
 		if not traffic.is_empty():
 			traffic_routes[route_key]=traffic
-	for surface_id: Vector4i in surfaces:
-		var node:=MeshInstance3D.new();node.mesh=surfaces[surface_id].commit()
-		var material:=PeriodPath.finish(surface_id.x,surface_id.z,COLORS[surface_id.y],surface_id.w)
-		node.material_override=material;add_child(node)
+	for surface_id: Vector3i in surfaces:
+		var node := MeshInstance3D.new()
+		node.mesh = surfaces[surface_id].commit()
+		node.material_override = PeriodPath.finish(surface_id.x, surface_id.y, surface_id.z)
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(node)
 	if curb_count>0:
 		var stones:=MeshInstance3D.new()
 		stones.name="RomanRoadKerbs"
@@ -111,8 +104,13 @@ func rebuild() -> void:
 		var limestone:=StandardMaterial3D.new()
 		limestone.vertex_color_use_as_albedo=true
 		limestone.cull_mode=BaseMaterial3D.CULL_DISABLED
-		limestone.roughness=.96
-		stones.material_override=limestone
+		limestone.uv1_triplanar = true
+		limestone.uv1_scale = Vector3.ONE * 0.63
+		var variant := PeriodPath.variant_at(center)
+		limestone.albedo_texture = Painted.texture("period_romanTravertine", variant)
+		Painted.apply_height(limestone, "period_romanTravertine", variant)
+		limestone.set_meta("painted_depth", 0.031)
+		stones.material_override = Painted.relief_material(limestone)
 		add_child(stones)
 	if line_count>0:
 		var lanes:=MeshInstance3D.new()
@@ -194,45 +192,28 @@ func roadside_stones(surface:SurfaceTool,a:Vector2,b:Vector2,normal:Vector2,rout
 			if finish-start<.10:continue
 			var back:=a+along*start+normal*(side*.90)
 			var front:=a+along*finish+normal*(side*.90)
-			var y_back:float=host.detail_rendered_height(back.x,back.y)+.10
-			var y_front:float=host.detail_rendered_height(front.x,front.y)+.10
+			var y_back:float=host.detail_rendered_height(back.x,back.y)+.16
+			var y_front:float=host.detail_rendered_height(front.x,front.y)+.16
 			var tint:=Color("a59e8e").darkened(.045*posmod(index,4))
 			var cross:=n*(side*width*.5)
 			var p:=Vector3(back.x-cross.x,y_back,back.y-cross.y)
 			var q:=Vector3(back.x+cross.x,y_back,back.y+cross.y)
 			var r:=Vector3(front.x+cross.x,y_front,front.y+cross.y)
 			var s:=Vector3(front.x-cross.x,y_front,front.y-cross.y)
-			for point in [p,q,r,p,r,s]:
+			var top := [p, q, r, p, r, s] if side < 0.0 else [p, r, q, p, s, r]
+			for point in top:
 				surface.set_normal(Vector3.UP)
 				surface.set_color(tint)
 				surface.add_vertex(point)
-			for point in [q,q-Vector3.UP*.095,r,r,q-Vector3.UP*.095,r-Vector3.UP*.095]:
+			var lower_q := q - Vector3.UP * 0.15
+			var lower_r := r - Vector3.UP * 0.15
+			var facing := [q, lower_q, r, r, lower_q, lower_r] if side < 0.0 else [q, r, lower_q, r, lower_r, lower_q]
+			for point in facing:
 				surface.set_normal(Vector3(n.x*side,0,n.y*side))
 				surface.set_color(tint.darkened(.15))
 				surface.add_vertex(point)
 			stones+=1
 	return stones
-
-func ancient_road_segment(surface: SurfaceTool, a: Vector2, b: Vector2, normal: Vector2, tile_offset: Vector2, world_offset: Vector2, paved: bool) -> void:
-	var positions := PackedVector3Array()
-	var uvs := PackedVector2Array()
-	for point: Vector2 in [a,b]:
-		var world := point + world_offset
-		for fraction: float in BRONZE_WIDTHS:
-			var phase := world.x*0.79 + world.y*0.43 + signf(fraction)*2.9
-			var uneven := sin(phase)*0.067 + sin(phase*2.19)*0.025
-			var local := point + normal*fraction*(1.0+absf(fraction)*uneven)
-			var p := local + tile_offset
-			var crown := .065*maxf(0.0,1.-absf(fraction)) if paved else 0.0
-			positions.append(Vector3(p.x,host.detail_rendered_height(p.x,p.y)+0.045+crown,p.y))
-			uvs.append((local+world_offset)*.41 if paved else (local+world_offset)*.48)
-	var count := BRONZE_WIDTHS.size()
-	for i in count-1:
-		for index: int in [i,i+1,count+i+1,i,count+i+1,count+i]:
-			surface.set_normal(Vector3.UP)
-			surface.set_uv(uvs[index])
-			surface.set_color(ROMAN_TONES[index%count] if paved else BRONZE_TONES[index%count])
-			surface.add_vertex(positions[index])
 
 func tile_obstacles(at: Vector2i) -> Array:
 	var result: Array=[]

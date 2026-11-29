@@ -1,0 +1,96 @@
+shader_type spatial;
+render_mode blend_mix, cull_disabled, diffuse_burley;
+
+#include "res://scripts/painted_relief.gdshaderinc"
+
+uniform sampler2D albedo_map : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D height_map : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D shoulder_map : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D shoulder_height_map : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform vec4 surface_color : source_color;
+uniform vec4 shoulder_color : source_color;
+uniform float surface_frequency;
+uniform float shoulder_frequency;
+uniform float relief_metres;
+uniform float surface_reflectance;
+uniform float shoulder_relief;
+uniform float shoulder_roughness;
+
+// Trace the height texture in view direction. Limit travel to preserve
+// legibility of the paving and to avoid unstable grazing-angle samples.
+vec2 relief_uv(sampler2D map, vec2 uv, vec2 dx, vec2 dy, vec2 travel) {
+	float previous = 1.0 - textureGrad(map, uv, dx, dy).r;
+	for (int i = 1; i <= 8; i++) {
+		float layer = float(i) * 0.125;
+		float next = 1.0 - textureGrad(map, uv - travel * layer, dx, dy).r - layer;
+		if (next <= 0.0) {
+			float weight = previous / max(previous - next, 0.00001);
+			return uv - travel * (layer - 0.125 * (1.0 - weight));
+		}
+		previous = next;
+	}
+	return uv - travel;
+}
+
+vec2 material_uv(sampler2D map, vec2 uv, vec2 dx, vec2 dy, vec2 slope, float depth) {
+	vec2 travel = (dx * slope.x + dy * slope.y) * depth;
+	float shift = length(travel);
+	if (shift < 0.002) {
+		return uv;
+	}
+	travel *= min(1.0, 0.062 / shift);
+	return relief_uv(map, uv, dx, dy, travel);
+}
+
+void fragment() {
+	vec2 world = UV;
+	vec3 normal = normalize(NORMAL);
+	float distance_to_camera = length(VERTEX);
+	float near_view = 1.0 - smoothstep(13.0, 38.0, distance_to_camera);
+	vec3 view_dx = dFdx(VERTEX);
+	vec3 view_dy = dFdy(VERTEX);
+	vec3 across_x = cross(view_dy, normal);
+	vec3 across_y = cross(normal, view_dx);
+	float area = dot(view_dx, across_x);
+	vec2 slope = vec2(0.0);
+	if (abs(area) > 0.0000001) {
+		float view_angle = max(abs(dot(VIEW, normal)), 0.28);
+		slope = vec2(dot(across_x, VIEW), dot(across_y, VIEW)) / (area * view_angle);
+	}
+
+	// The edge occupies a separate band on both sides. The junction discs
+	// fill crossings without drawing a circular border across the road.
+	float across = abs(UV2.x);
+	float sweep = sin(dot(world, vec2(0.67, 0.93))) * sin(dot(world, vec2(-0.31, 0.61)));
+	float chips = sin(dot(world, vec2(3.12, -2.38))) * sin(dot(world, vec2(1.36, 4.23)));
+	float edge = across + (sweep * 0.080 + chips * 0.033) * shoulder_roughness;
+	float bank = smoothstep(0.58, 0.72, edge) * UV2.y;
+	float crest = bank * (1.0 - smoothstep(0.82, 1.0, edge));
+
+	vec2 main_uv = world * surface_frequency;
+	vec2 main_dx = dFdx(main_uv);
+	vec2 main_dy = dFdy(main_uv);
+	vec2 edge_uv = world * shoulder_frequency + vec2(0.43, 0.71);
+	vec2 edge_dx = dFdx(edge_uv);
+	vec2 edge_dy = dFdy(edge_uv);
+	vec2 body_hit = material_uv(height_map, main_uv, main_dx, main_dy, slope, relief_metres * near_view * (1.0 - bank));
+	vec3 body = textureGrad(albedo_map, body_hit, main_dx, main_dy).rgb;
+	float body_height = textureGrad(height_map, main_uv, main_dx, main_dy).r;
+	float body_shading = mix(0.79, 1.06, smoothstep(0.16, 0.84, body_height));
+	vec3 road = mix(body, surface_color.rgb, 0.43) * body_shading * surface_reflectance;
+	float height = body_height * relief_metres;
+	if (bank > 0.001) {
+		vec2 edge_hit = material_uv(shoulder_height_map, edge_uv, edge_dx, edge_dy, slope, shoulder_relief * near_view);
+		vec3 rim = textureGrad(shoulder_map, edge_hit, edge_dx, edge_dy).rgb;
+		float rim_height = textureGrad(shoulder_height_map, edge_uv, edge_dx, edge_dy).r;
+		float rim_shading = mix(0.77, 1.09, smoothstep(0.13, 0.87, rim_height));
+		road = mix(road, mix(rim, shoulder_color.rgb, 0.54) * rim_shading * 0.70, bank);
+		height = mix(height, rim_height * shoulder_relief, bank) + crest * 0.041;
+	}
+	ALBEDO = road * (1.0 + sweep * 0.045);
+	ALPHA = (1.0 - smoothstep(0.86, 0.99, edge)) * (1.0 - smoothstep(0.94, 1.0, across));
+	float height_strength = 1.0 - smoothstep(35.0, 92.0, distance_to_camera);
+	NORMAL = painted_relief(VERTEX, normal, height, 0.64 * height_strength);
+	ROUGHNESS = 0.96;
+	SPECULAR = 0.13;
+}

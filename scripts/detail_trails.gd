@@ -1,9 +1,7 @@
 extends Node3D
 
-const Terrain=preload("res://scripts/detail_terrain.gd")
 const PeriodPath=preload("res://scripts/detail_period_path_materials.gd")
-const WIDTHS:=[0.0,0.78,0.9,1.05,1.575]
-const COLORS:=["","b09a73","bea982","9e9585","8f9291"]
+const HALF_WIDTHS := [0.0, 0.60, 0.70, 0.81, 1.22]
 const DIRECTIONS:=[Vector2i(1,0),Vector2i(0,1),Vector2i(1,1),Vector2i(-1,1)]
 var host: Node
 var center:=Vector2i.ZERO
@@ -43,14 +41,11 @@ func local_age() -> int:
 			return clampi(int(host.game.ages[int(city.team)]),0,6)
 	return 0
 
-func emit_vertex(surface: SurfaceTool, p: Vector2, y: float, age: int) -> void:
-	if age>0:
-		surface.set_uv((p+Vector2(center)*Vector2(225,195))*0.48)
-		surface.set_normal(Vector3.UP)
-	surface.add_vertex(Vector3(p.x,y,p.y))
-
 func rebuild(nav: RefCounted,age:=0) -> void:
 	for child in get_children():child.queue_free()
+	var world_offset := Vector2(center) * Vector2(225, 195)
+	var height_at: Callable = host.detail_root.display_height
+	var variant := PeriodPath.variant_at(center)
 	var spots: Array=[]
 	for key in nav.heat:
 		var index:=int(key)
@@ -67,15 +62,18 @@ func rebuild(nav: RefCounted,age:=0) -> void:
 		if not surfaces.has(rank):
 			var surface:=SurfaceTool.new();surface.begin(Mesh.PRIMITIVE_TRIANGLES);surfaces[rank]=surface
 		var surface: SurfaceTool=surfaces[rank]
-		var center_point:=Vector2(float(pos.x),float(pos.z));var radius: float=0.85*[0.0,0.82,1.06,1.26,1.5][rank]
-		var y: float=host.detail_root.display_height(center_point.x,center_point.y);var flat:=true
+		var center_point := Vector2(float(pos.x), float(pos.z))
+		var radius: float = HALF_WIDTHS[rank] * 0.84
+		var y: float=height_at.call(center_point.x,center_point.y);var flat:=true
 		for d in [Vector2(radius,0),Vector2(-radius,0),Vector2(0,radius),Vector2(0,-radius)]:
-			if absf(host.detail_root.display_height(center_point.x+d.x,center_point.y+d.y)-y)>0.045:flat=false;break
+			if absf(height_at.call(center_point.x+d.x,center_point.y+d.y)-y)>0.045:flat=false;break
 		if flat:
 			counts[rank]=int(counts.get(rank,0))+30
 			for i in 10:
 				var a:=TAU*i/10.0;var b:=TAU*(i+1)/10.0
-				for p in [center_point,center_point+Vector2(cos(a),sin(a))*radius,center_point+Vector2(cos(b),sin(b))*radius]:emit_vertex(surface,p,y+0.018,age)
+				PeriodPath.vertex(surface, center_point, y + 0.018, world_offset, 0.0, 0.0)
+				PeriodPath.vertex(surface, center_point + Vector2(cos(a), sin(a)) * radius, y + 0.018, world_offset, 1.0, 0.0)
+				PeriodPath.vertex(surface, center_point + Vector2(cos(b), sin(b)) * radius, y + 0.018, world_offset, 1.0, 0.0)
 		for direction in DIRECTIONS:
 			var other: int=nav.index(pos.x+direction.x,pos.z+direction.y)
 			if not ranks.has(other):continue
@@ -85,12 +83,12 @@ func rebuild(nav: RefCounted,age:=0) -> void:
 			if target==null:
 				target=SurfaceTool.new();target.begin(Mesh.PRIMITIVE_TRIANGLES);surfaces[use_level]=target
 			var end_point:=Vector2(float(end.x),float(end.z));var line:=end_point-center_point
-			var normal:=Vector2(-line.y,line.x).normalized()*1.19*float(WIDTHS[use_level])*0.65
+			var normal := Vector2(-line.y, line.x).normalized() * float(HALF_WIDTHS[use_level])
 			counts[use_level]=int(counts.get(use_level,0))+6
-			for p in [center_point-normal,center_point+normal,end_point+normal,center_point-normal,end_point+normal,end_point-normal]:
-				emit_vertex(target,p,host.detail_root.display_height(p.x,p.y)+0.02,age)
+			PeriodPath.ribbon(target, center_point, end_point, normal, height_at, world_offset, 0.02, 0.45 if use_level == 1 else 1.0)
 	for rank in surfaces:
 		if int(counts.get(rank,0))==0:continue
 		var node:=MeshInstance3D.new();node.mesh=surfaces[rank].commit()
-		var mat:=PeriodPath.finish(age,int(rank),COLORS[rank],PeriodPath.variant_at(center))
-		node.material_override=mat;add_child(node)
+		node.material_override = PeriodPath.finish(age, int(rank), variant)
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(node)
