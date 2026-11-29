@@ -7,6 +7,7 @@ const LocalNav=preload("res://scripts/local_navigation.gd")
 const PeriodPath=preload("res://scripts/detail_period_path_materials.gd")
 const PeriodRail=preload("res://scripts/detail_period_rail.gd")
 const Painted=preload("res://scripts/painted_building_materials.gd")
+const Junction=preload("res://scripts/detail_road_junction.gd")
 const WIDTHS:=[0.0,0.78,0.9,1.05,1.575]
 const LINE_SPACING:=5.2
 const LINE_LENGTH:=2.4
@@ -30,6 +31,8 @@ func rebuild() -> void:
 	traffic_routes.clear()
 	var surfaces: Dictionary = {}
 	var road_segments: Dictionary = {}
+	var draw_segments := []
+	var junctions := {}
 	var world_offset := Vector2(center) * Vector2(225, 195)
 	var lane_lines:=SurfaceTool.new()
 	lane_lines.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -43,7 +46,6 @@ func rebuild() -> void:
 		if owner==null:owner=host.territory_allocation.get("territory",{}).get(str(edge.b.x)+":"+str(edge.b.y))
 		var team:=int(owner.team) if owner is Dictionary else 0
 		var age:=clampi(int(host.game.ages[team]),0,6)
-		var group := Vector3i(age, level, PeriodPath.variant_at(edge.a))
 		var edge_rise := 0.028 if age < 2 or level < 3 else 0.060
 		var route_key:=Roads.road_key({"c":edge.a.x,"r":edge.a.y},{"c":edge.b.x,"r":edge.b.y})
 		var traffic: Array=[]
@@ -56,6 +58,9 @@ func rebuild() -> void:
 				if absi(at.y-edge.a.y)>2 and absi(at.y-edge.b.y)>2:continue
 				var tile_center:=Grid.center(at.x,at.y);var key:=str(at.x)+":"+str(at.y)
 				var obstacles:=tile_obstacles(at);var local_points:=local_road(edge.points,tile_center,obstacles,level)
+				var tile_offset := Vector2(dc * 225, dr * 195)
+				var group := Vector3i(age, level, PeriodPath.variant_at(at))
+				var tile_segments := []
 				var total_distance:=0.0
 				for i in range(local_points.size()-1):
 					var a: Vector2=local_points[i];var b: Vector2=local_points[i+1]
@@ -71,25 +76,51 @@ func rebuild() -> void:
 					var normal := Vector2(-direction.y, direction.x) * 1.19 * float(WIDTHS[level]) * 0.86
 					if not clear_segment(a_local, b_local, obstacles, normal.length()):
 						continue
-					var tile_offset := Vector2(dc * 225, dr * 195)
 					var draw_start := a_local + tile_offset
 					var draw_finish := b_local + tile_offset
 					if age > 0:
 						traffic.append([draw_start, draw_finish])
-					if age == 6 and level == 4:
-						line_count += mark_lane(lane_lines, draw_start, draw_finish, distance_before + a.distance_to(a_local))
 					if not road_segments.has(key):
 						road_segments[key] = []
 					road_segments[key].append([a_local, b_local, normal.length() + 0.22])
-					if age == 2 and level >= 3:
-						curb_count += roadside_stones(edging, draw_start, draw_finish, normal * 0.88, distance_before + a.distance_to(a_local))
-					if not surfaces.has(group):
-						var surface := SurfaceTool.new()
-						surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-						surfaces[group] = surface
-					PeriodPath.ribbon(surfaces[group], draw_start, draw_finish, normal, host.detail_rendered_height, world_offset, 0.045, 1.0, edge_rise)
+					var segment := {
+						"a": draw_start, "b": draw_finish, "width": normal.length(),
+						"across": normal, "rise": edge_rise, "shoulder": 1.0,
+						"group": group, "distance": distance_before + a.distance_to(a_local),
+					}
+					draw_segments.append(segment)
+					tile_segments.append(segment)
+				if at == edge.a:
+					add_branch(junctions, tile_offset, key, tile_segments, true)
+				elif at == edge.b:
+					tile_segments.reverse()
+					add_branch(junctions, tile_offset, key, tile_segments, false)
 		if not traffic.is_empty():
 			traffic_routes[route_key]=traffic
+	for anchor: Vector2 in junctions:
+		var junction: Dictionary = junctions[anchor]
+		var mouths := Junction.join(anchor, junction.branches)
+		if mouths.is_empty():
+			continue
+		var group: Vector3i = mouths[0].segment.group
+		for mouth: Dictionary in mouths:
+			var candidate: Vector3i = mouth.segment.group
+			if candidate.y > group.y:
+				group = candidate
+		Junction.fill(surface_for(surfaces, group), anchor, mouths, host.detail_rendered_height, world_offset, 0.045)
+		var cover_radius := 0.0
+		for mouth: Dictionary in mouths:
+			cover_radius = maxf(cover_radius, mouth.segment.width)
+		road_segments[junction.tile].append([Vector2.ZERO, Vector2.ZERO, cover_radius * 1.45])
+	for segment: Dictionary in draw_segments:
+		if segment.get("hidden", false):
+			continue
+		var group: Vector3i = segment.group
+		if group.x == 6 and group.y == 4:
+			line_count += mark_lane(lane_lines, segment.a, segment.b, segment.distance)
+		if group.x == 2 and group.y >= 3:
+			curb_count += roadside_stones(edging, segment.a, segment.b, segment.across * 0.88, segment.distance)
+		PeriodPath.ribbon(surface_for(surfaces, group), segment.a, segment.b, segment.across, host.detail_rendered_height, world_offset, 0.045, segment.shoulder, segment.rise)
 	for surface_id: Vector3i in surfaces:
 		var node := MeshInstance3D.new()
 		node.mesh = surfaces[surface_id].commit()
@@ -134,6 +165,28 @@ func rebuild() -> void:
 			tile.set_meta("road_segments",segments)
 			var nature: Node=tile.get_node_or_null("Nature")
 			if nature!=null and nature.ground_cover!=null:nature.ground_cover.set_roads(segments)
+
+
+func add_branch(junctions: Dictionary, anchor: Vector2, tile: String, segments: Array, forward: bool) -> void:
+	if segments.is_empty():
+		return
+	var first: Dictionary = segments[0]
+	var start: Vector2 = first.a if forward else first.b
+	var finish: Vector2 = first.b if forward else first.a
+	if not start.is_equal_approx(anchor):
+		return
+	if not junctions.has(anchor):
+		junctions[anchor] = {"tile": tile, "branches": []}
+	junctions[anchor].branches.append({"direction": (finish - start).normalized(), "segments": segments, "forward": forward})
+
+
+func surface_for(surfaces: Dictionary, group: Vector3i) -> SurfaceTool:
+	if not surfaces.has(group):
+		var surface := SurfaceTool.new()
+		surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+		surfaces[group] = surface
+	return surfaces[group]
+
 
 func traffic_pose(start: Dictionary,finish: Dictionary,at: Vector2) -> Dictionary:
 	var key:=Roads.road_key(start,finish)
