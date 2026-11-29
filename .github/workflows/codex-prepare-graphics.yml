@@ -25,7 +25,8 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install texture bake dependencies
-        run: python -m pip install --disable-pip-version-check --only-binary=:all: Pillow==13.0.0 numpy==2.3.5
+        run: |
+          python -m pip install --disable-pip-version-check --only-binary=:all: Pillow==13.0.0 numpy==2.3.5
       - name: Rebuild and verify the five original commits
         run: python transfer/.codex-graphics/rebuild.py game transfer/.codex-graphics/payload
       - name: Push the verified candidate branch
