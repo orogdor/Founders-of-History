@@ -1,6 +1,7 @@
 extends RefCounted
 
 const SHADER = preload("res://scripts/painted_tree.gdshader")
+const Painted = preload("res://scripts/painted_building_materials.gd")
 const HEIGHTS := {"oak":16.76573,"lime":20.28008,"birch":18.25661,"pine":18.16921,"spruce":18.09630,"palm":13.54984}
 const CROWNS := {
 	"oak": ["304a2e","5b7742","849b59"],
@@ -55,8 +56,8 @@ static func tree_material() -> ShaderMaterial:
 	if material == null:
 		material = ShaderMaterial.new()
 		material.shader = SHADER
-		material.set_shader_parameter("leaf_color",load("res://assets/painted/foliage.webp"))
-		material.set_shader_parameter("bark_color",load("res://assets/painted/wood.webp"))
+		material.set_shader_parameter("leaf_color", Painted.texture(Painted.FOLIAGE, 3))
+		material.set_shader_parameter("bark_color", Painted.texture(Painted.BARK, 3))
 	return material
 
 

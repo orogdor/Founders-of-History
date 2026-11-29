@@ -71,7 +71,7 @@ func tallest_mesh(node: Node3D, parent_transform:=Transform3D.IDENTITY) -> float
  return top
 
 func show_design(design: Dictionary) -> void:
- walk_design=design.duplicate(true);model.rebuild(design);set_roof_visible(roof_visible)
+ walk_design=design.duplicate(true);model.rebuild(design);PaintedMaterials.apply_relief(model);set_roof_visible(roof_visible)
  var definition:Dictionary=Catalog.data.catalog.get(str(design.get("id","")),{})
  coast_active=str(design.get("id",""))=="fisher" or definition.get("base","")=="fisher" or definition.get("coast",false)
  shore_depth=(548.0-PlanCollision.origin(design).y)/Plan.PX_PER_M

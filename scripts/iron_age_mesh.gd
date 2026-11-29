@@ -22,6 +22,7 @@ func builder(finish: String) -> SurfaceTool:
 			mat.roughness=0.74
 		if finish in ["water","racewater"]:
 			mat.normal_enabled=false
+			mat.heightmap_enabled=false
 			mat.roughness=0.24
 			mat.uv1_scale=Vector3.ONE*.21
 		if finish=="racewater":

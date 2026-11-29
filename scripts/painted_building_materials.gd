@@ -9,14 +9,26 @@ const WOOD := "wood"
 const STONE := "stone"
 const PLASTER := "plaster"
 const TILE := "tile"
+const EARTH := "earth"
+const WEAVE := "weave"
+const SAND := "sand"
+const BARK := "bark"
+const FOLIAGE := "foliage"
+const WATER := "water"
 const ROOT := "res://assets/painted/variants/"
 const STOCK_SOURCES = preload("res://data/painted_stock_sources.json")
 const WORLD_SHADER = preload("res://scripts/painted_world_building.gdshader")
+const RELIEF_SHADER = preload("res://scripts/painted_surface.gdshader")
+const DEPTH_METRES := {
+	REED: 0.027, WOOD: 0.012, STONE: 0.033, PLASTER: 0.007, TILE: 0.029,
+	EARTH: 0.013, WEAVE: 0.028, SAND: 0.005, "brick": 0.021, "linen": 0.004,
+}
 
 const FINISHES := {
 	"reed": REED, "thatch": REED, "wood": WOOD, "stave": WOOD,
 	"stone": STONE, "cyclopean": STONE, "plaster": PLASTER,
 	"prestigePlaster": PLASTER, "halftimber": PLASTER, "tile": TILE,
+	"weave": WEAVE, "mudbrick": "brick", "earth": EARTH, "bark": BARK,
 }
 
 # Stock GLBs share texture families. Match the imported texture's stable ID,
@@ -27,6 +39,7 @@ const STOCK_FINISHES := {
 	"98efe880": STONE, "62d19299": STONE, "a5aa04bc": STONE, "af9e91d4": STONE, "9825e2c4": STONE,
 	"995cbde2": PLASTER, "01d22606": PLASTER, "9f2e6892": PLASTER,
 	"8317a31e": TILE,
+	"ecccb9e5": WEAVE,
 }
 
 static var stock_materials: Dictionary = {}
@@ -57,10 +70,11 @@ static func atlas(family: String) -> Texture2D:
 
 static func apply_height(material: BaseMaterial3D, family: String, variant: int) -> void:
 	material.heightmap_texture = texture(family, variant, true)
-	material.heightmap_enabled = material.heightmap_texture != null
+	material.heightmap_enabled = material.heightmap_texture != null and not material.uv1_triplanar
 	material.heightmap_scale = 1.6 if family in [STONE, TILE, REED] else 0.85
 	material.heightmap_deep_parallax = false
-	if family.begins_with("period_") or family.begins_with("designer_") or family.begins_with("stock_") or family in [WOOD,STONE,PLASTER,REED,TILE,SOIL]:
+	material.set_meta("painted_depth", depth_for(family))
+	if family.begins_with("period_") or family.begins_with("designer_") or family.begins_with("stock_") or family in [WOOD,STONE,PLASTER,REED,TILE,SOIL,WEAVE,EARTH,BARK,"brick","linen","metal"]:
 		var name := "%s_%d_normal" % [family,posmod(variant,VARIANTS)]
 		if not textures.has(name):
 			textures[name]=load(ROOT+name+".png")
@@ -69,6 +83,52 @@ static func apply_height(material: BaseMaterial3D, family: String, variant: int)
 		material.normal_scale=0.9 if family in [REED,STONE,TILE] else 0.74
 		material.roughness=0.74 if family==TILE else 0.84 if family==WOOD else 0.91
 		material.metallic_specular=0.30 if family in [WOOD,TILE] else 0.23
+
+
+static func depth_for(family: String) -> float:
+	if DEPTH_METRES.has(family):
+		return float(DEPTH_METRES[family])
+	var name := family.to_lower()
+	if "plaster" in name or "stucco" in name or "lime" in name:
+		return DEPTH_METRES[PLASTER]
+	if "brick" in name or "masonry" in name or "stone" in name or "basalt" in name:
+		return DEPTH_METRES[STONE]
+	if "tile" in name or "shingle" in name:
+		return DEPTH_METRES[TILE]
+	return 0.012
+
+
+static func relief_material(source: BaseMaterial3D) -> ShaderMaterial:
+	var owner_id := source.get_instance_id()
+	if source.get_meta("painted_relief_owner", 0) == owner_id:
+		return source.get_meta("painted_relief_material") as ShaderMaterial
+	var material := ShaderMaterial.new()
+	material.shader = RELIEF_SHADER
+	material.set_shader_parameter("tint", source.albedo_color)
+	material.set_shader_parameter("albedo_map", source.albedo_texture)
+	material.set_shader_parameter("height_map", source.heightmap_texture)
+	material.set_shader_parameter("use_vertex_tint", source.vertex_color_use_as_albedo)
+	material.set_shader_parameter("texture_scale", source.uv1_scale)
+	material.set_shader_parameter("texture_offset", source.uv1_offset)
+	material.set_shader_parameter("triplanar", source.uv1_triplanar)
+	material.set_shader_parameter("material_roughness", source.roughness)
+	material.set_shader_parameter("depth_m", source.get_meta("painted_depth"))
+	source.set_meta("painted_relief_owner", owner_id)
+	source.set_meta("painted_relief_material", material)
+	return material
+
+
+static func apply_relief(node: Node) -> void:
+	if node is MeshInstance3D and node.mesh != null:
+		for slot in node.mesh.get_surface_count():
+			var source := node.get_active_material(slot) as BaseMaterial3D
+			if source == null or not source.has_meta("painted_depth") or source.heightmap_texture == null or source.albedo_texture == null:
+				continue
+			if source.emission_enabled or source.metallic > 0.15 or source.roughness < 0.68 or source.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+				continue
+			node.set_surface_override_material(slot, relief_material(source))
+	for child in node.get_children():
+		apply_relief(child)
 
 
 static func apply_stock(node: Node, variant := 0) -> void:
@@ -121,3 +181,7 @@ static func world_material() -> ShaderMaterial:
 		distant_material.shader = WORLD_SHADER
 		distant_material.set_shader_parameter("painted_grain", atlas(REED))
 	return distant_material
+
+
+static func add_water_texture(material: ShaderMaterial) -> void:
+	material.set_shader_parameter("painted_water", texture(WATER, 3))

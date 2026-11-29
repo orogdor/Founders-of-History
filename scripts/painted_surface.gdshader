@@ -1,0 +1,92 @@
+shader_type spatial;
+render_mode cull_disabled, diffuse_burley;
+
+#include "res://scripts/painted_relief.gdshaderinc"
+
+uniform sampler2D albedo_map : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D height_map : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform vec4 tint : source_color = vec4(1.0);
+uniform bool use_vertex_tint = false;
+uniform bool triplanar = false;
+uniform vec3 texture_scale = vec3(1.0);
+uniform vec3 texture_offset = vec3(0.0);
+uniform float material_roughness = 0.9;
+uniform float depth_m = 0.0;
+
+varying vec3 object_position;
+varying vec3 object_normal;
+
+void vertex() {
+	object_position = VERTEX;
+	object_normal = NORMAL;
+}
+
+float height_at(vec2 uv, vec2 gradient_x, vec2 gradient_y) {
+	return textureGrad(height_map, uv, gradient_x, gradient_y).r;
+}
+
+vec2 trace_height(vec2 uv, vec2 delta, vec2 gradient_x, vec2 gradient_y) {
+	float previous_gap = 1.0 - height_at(uv, gradient_x, gradient_y);
+	const float steps = 8.0;
+	for (int step = 1; step <= 8; step++) {
+		float layer = float(step) / steps;
+		float gap = 1.0 - height_at(uv - delta * layer, gradient_x, gradient_y) - layer;
+		if (gap <= 0.0) {
+			float fraction = previous_gap / max(previous_gap - gap, 0.00001);
+			return uv - delta * (layer - (1.0 - fraction) / steps);
+		}
+		previous_gap = gap;
+	}
+	return uv - delta;
+}
+
+vec4 sample_paint(vec2 uv, vec2 slope, float depth) {
+	vec2 gradient_x = dFdx(uv);
+	vec2 gradient_y = dFdy(uv);
+	if (depth <= 0.0) {
+		return vec4(textureGrad(albedo_map, uv, gradient_x, gradient_y).rgb, 0.5);
+	}
+	vec2 travel = (gradient_x * slope.x + gradient_y * slope.y) * depth;
+	travel *= min(1.0, 0.075 / max(length(travel), 0.00001));
+	float height = height_at(uv, gradient_x, gradient_y);
+	vec2 hit = length(travel) > 0.008 ? trace_height(uv, travel, gradient_x, gradient_y) : uv;
+	return vec4(textureGrad(albedo_map, hit, gradient_x, gradient_y).rgb, height);
+}
+
+void fragment() {
+	vec3 normal = normalize(NORMAL);
+	float distance_to_camera = length(VERTEX);
+	float depth = depth_m * (1.0 - smoothstep(15.0, 34.0, distance_to_camera));
+	vec3 view_x = dFdx(VERTEX);
+	vec3 view_y = dFdy(VERTEX);
+	vec3 basis_x = cross(view_y, normal);
+	vec3 basis_y = cross(normal, view_x);
+	float area = dot(view_x, basis_x);
+	vec2 slope = vec2(0.0);
+	if (abs(area) > 0.0000001) {
+		float view_angle = max(abs(dot(VIEW, normal)), 0.27);
+		slope = vec2(dot(basis_x, VIEW), dot(basis_y, VIEW)) / (area * view_angle);
+	}
+	vec4 painted;
+	if (triplanar) {
+		vec3 coords = object_position * texture_scale + texture_offset;
+		vec3 weights = pow(abs(normalize(object_normal)), vec3(4.0));
+		weights /= max(weights.x + weights.y + weights.z, 0.00001);
+		painted = sample_paint(vec2(coords.z, -coords.y), slope, depth) * weights.x;
+		painted += sample_paint(vec2(coords.x, coords.z), slope, depth) * weights.y;
+		painted += sample_paint(vec2(coords.x, -coords.y), slope, depth) * weights.z;
+	} else {
+		vec2 coords = UV * texture_scale.xy + texture_offset.xy;
+		painted = sample_paint(coords, slope, depth);
+	}
+	ALBEDO = painted.rgb * tint.rgb;
+	if (use_vertex_tint) {
+		ALBEDO *= COLOR.rgb;
+	}
+	if (depth > 0.0) {
+		NORMAL = painted_relief(VERTEX, normal, painted.a, depth * 0.78);
+		AO = mix(0.82, 1.0, smoothstep(0.04, 0.78, painted.a));
+	}
+	ROUGHNESS = material_roughness;
+	SPECULAR = 0.21;
+}

@@ -1,7 +1,9 @@
 shader_type spatial;
 render_mode cull_disabled, depth_draw_never;
+#include "res://scripts/painted_relief.gdshaderinc"
 
 uniform sampler2D ground_heights : filter_linear, repeat_disable;
+uniform sampler2D painted_water : source_color, filter_linear_mipmap, repeat_enable;
 uniform float grid_size=9.0;
 varying vec2 ground_position;
 float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
@@ -26,5 +28,8 @@ void fragment(){
  float rx=mix(n(p1+vec2(e,0.0)),n(p2+vec2(e,0.0)),blend)*0.6+mix(n(q1+vec2(e*2.5,0.0)),n(q2+vec2(e*2.5,0.0)),blend)*0.4;
  float rz=mix(n(p1+vec2(0.0,e)),n(p2+vec2(0.0,e)),blend)*0.6+mix(n(q1+vec2(0.0,e*2.5)),n(q2+vec2(0.0,e*2.5)),blend)*0.4;
  NORMAL=normalize(mat3(VIEW_MATRIX)*vec3(-(rx-ripple)/e*0.32,1.0,-(rz-ripple)/e*0.32));
+ vec4 pigment=texture(painted_water,ground_position*0.29+vec2(-TIME*0.018,TIME*0.009));
+ water=mix(water,pigment.rgb,.20*(1.0-shore*.65));
+ NORMAL=painted_relief(VERTEX,NORMAL,pigment.a,.022);
  ALBEDO=water;ROUGHNESS=0.14;METALLIC=0.02;ALPHA=(0.94-0.36*pow(shore,2.5))*smoothstep(0.0,0.08,depth);
 }

@@ -277,6 +277,12 @@ static func tint(mesh: MeshInstance3D,item: Dictionary,seed: int,id: String,team
 			copy.vertex_color_use_as_albedo=shaded
 			if woven and copy.albedo_texture==null:
 				copy.albedo_texture=preload("res://assets/bronze_home/linen.webp")
+				copy.heightmap_texture=preload("res://assets/bronze_home/linen_height.png")
+				copy.heightmap_enabled=true
+				copy.heightmap_scale=0.35
+				copy.normal_texture=preload("res://assets/bronze_home/linen_normal.png")
+				copy.normal_enabled=true
+				copy.normal_scale=0.38
 				copy.uv1_scale=Vector3(1.5,1.5,1.0)
 				copy.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 				copy.roughness=0.98

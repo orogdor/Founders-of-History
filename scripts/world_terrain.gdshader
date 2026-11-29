@@ -9,6 +9,7 @@ uniform sampler2D painted_meadow : source_color, filter_linear_mipmap, repeat_en
 uniform sampler2D painted_forest : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D painted_soil : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D painted_stone : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D painted_sand : source_color, filter_linear_mipmap, repeat_enable;
 float h149(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float n149(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(h149(i),h149(i+vec2(1.0,0.0)),f.x),mix(h149(i+vec2(0.0,1.0)),h149(i+vec2(1.0,1.0)),f.x),f.y);}
 float f149(vec2 p){return n149(p)*0.55+n149(p*2.07+17.3)*0.30+n149(p*4.31+41.9)*0.15;}
@@ -64,7 +65,11 @@ void fragment(){
  // The original coast blends over a finer terrain mesh; keep that soft
  // transition while the Godot mesh uses a coarser adaptive shoreline.
  float beach=(1.0-smoothstep(0.7,5.4,source_height))*0.40;
- col=mix(col,beach_color.rgb,beach);
+ if(beach>0.02){
+  vec4 sand=painted_regions(painted_sand,lp/125.0,lp/420.0);
+  col=mix(col,mix(beach_color.rgb,sand.rgb,.35),beach);
+  surface_height=mix(surface_height,sand.a,beach);
+ }
  float snow_line=118.0+broad*22.0;float snow=smoothstep(snow_line,snow_line+12.0,elev)*(1.0-smoothstep(0.40,0.68,slope+fine*0.1));
  col=mix(col,vec3(0.84,0.86,0.90)*(0.95+fine*0.06),snow);
  vec2 cw=lp*0.0035+vec2(TIME*0.010,TIME*0.004);float cloud=smoothstep(0.52,0.78,n149(cw)*0.65+n149(cw*2.3+4.0)*0.35);

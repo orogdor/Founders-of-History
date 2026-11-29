@@ -175,6 +175,7 @@ static func paint(mesh: MeshInstance3D,app: Dictionary,team:=-1) -> void:
 		if not mat is BaseMaterial3D:continue
 		var mname:=str(mat.resource_name)
 		var key:="";var color:=Color.WHITE;var tex: Texture2D=null
+		var finish_path := ""
 		if role=="skin":
 			color=tint(Color(str(app.skin)),SKIN_REF)*SKIN_GAIN;color.a=1.0;key="skin:%s" % app.skin
 		elif role=="hair":
@@ -182,7 +183,8 @@ static func paint(mesh: MeshInstance3D,app: Dictionary,team:=-1) -> void:
 		elif role=="keep" and OUTFIT_TEX.has(mname):
 			var vkey: String=OUTFIT_TEX_LINK.get(mname,mname)
 			var v:=int(app.tex.get(vkey,0))%int(OUTFIT_TEX[mname])
-			tex=texture(DIR+"outfits/textures/%s_%d.jpg" % [mname,v])
+			finish_path=DIR+"outfits/textures/%s_%d" % [mname,v]
+			tex=texture(finish_path+".jpg")
 			var sh:=snappedf(float(app.shade),0.02);color=Color(sh,sh,sh)
 			if team>=0 and mname in SHIELD_MATERIALS:
 				color=Color(str(TEAM_COLORS[clampi(team,0,TEAM_COLORS.size()-1)])).lerp(Color.WHITE,0.35)
@@ -191,7 +193,15 @@ static func paint(mesh: MeshInstance3D,app: Dictionary,team:=-1) -> void:
 		key="%d:%s" % [mat.get_instance_id(),key]
 		if not materials.has(key):
 			var copy: BaseMaterial3D=mat.duplicate();copy.albedo_color=color
-			if tex!=null:copy.albedo_texture=tex
+			if tex!=null:
+				copy.albedo_texture=tex
+				if copy.transparency==BaseMaterial3D.TRANSPARENCY_DISABLED:
+					copy.heightmap_texture=texture(finish_path+"_height.png")
+					copy.heightmap_enabled=copy.heightmap_texture!=null
+					copy.heightmap_scale=0.38
+					copy.normal_texture=texture(finish_path+"_normal.png")
+					copy.normal_enabled=copy.normal_texture!=null
+					copy.normal_scale=0.40
 			materials[key]=copy
 		mesh.set_surface_override_material(s,materials[key])
 

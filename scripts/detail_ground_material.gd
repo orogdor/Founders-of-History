@@ -2,7 +2,7 @@ extends RefCounted
 
 const SHADER=preload("res://scripts/ground_blend.gdshader")
 const PaintedMaterials=preload("res://scripts/painted_building_materials.gd")
-const FAMILIES=[PaintedMaterials.MEADOW,PaintedMaterials.FOREST,PaintedMaterials.SOIL,PaintedMaterials.STONE]
+const FAMILIES=[PaintedMaterials.MEADOW,PaintedMaterials.FOREST,PaintedMaterials.SOIL,PaintedMaterials.STONE,PaintedMaterials.SAND]
 static var requested:=false
 static var requests: Dictionary={}
 static var textures: Dictionary={}

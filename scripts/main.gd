@@ -396,9 +396,11 @@ func build_world() -> void:
 	ground.set_shader_parameter("painted_forest",PaintedMaterials.atlas(PaintedMaterials.FOREST))
 	ground.set_shader_parameter("painted_soil",PaintedMaterials.atlas(PaintedMaterials.SOIL))
 	ground.set_shader_parameter("painted_stone",PaintedMaterials.atlas(PaintedMaterials.STONE))
+	ground.set_shader_parameter("painted_sand",PaintedMaterials.atlas(PaintedMaterials.SAND))
 	mesh_instance.set_surface_override_material(0,ground)
 	if mesh.get_surface_count()>1:
 		var river:=ShaderMaterial.new();river.shader=load("res://scripts/world_river.gdshader")
+		PaintedMaterials.add_water_texture(river)
 		mesh_instance.set_surface_override_material(1,river)
 	if mesh.get_surface_count()>2:
 		var banks:=ShaderMaterial.new();banks.shader=load("res://scripts/world_river_banks.gdshader")
@@ -406,6 +408,7 @@ func build_world() -> void:
 	add_child(mesh_instance)
 	var ocean:=MeshInstance3D.new();ocean.mesh=WorldTerrain.build_ocean(mesh)
 	var water:=ShaderMaterial.new();water.shader=load("res://scripts/world_ocean.gdshader")
+	PaintedMaterials.add_water_texture(water)
 	ocean.material_override=water;mesh_instance.add_child(ocean)
 	if fog!=null:rebuild_fog_mesh();update_fog_symbols()
 
@@ -3085,7 +3088,7 @@ func refresh_world_rivers() -> void:
 	while mesh.get_surface_count()>1:mesh.surface_remove(mesh.get_surface_count()-1)
 	WorldRivers.add_surface(mesh,grid,world_height_samples,int(game.seed),world_river_graph)
 	if mesh.get_surface_count()>1:
-		var river:=ShaderMaterial.new();river.shader=load("res://scripts/world_river.gdshader");terrain.set_surface_override_material(1,river)
+		var river:=ShaderMaterial.new();river.shader=load("res://scripts/world_river.gdshader");PaintedMaterials.add_water_texture(river);terrain.set_surface_override_material(1,river)
 	if mesh.get_surface_count()>2:
 		var banks:=ShaderMaterial.new();banks.shader=load("res://scripts/world_river_banks.gdshader");terrain.set_surface_override_material(2,banks)
 

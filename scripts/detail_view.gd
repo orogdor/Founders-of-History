@@ -216,6 +216,7 @@ func create_designed_building(type: String,age: int,design: Dictionary={},tier:=
 	else:
 		return null
 	PaintedMaterials.apply_stock(raw,variation)
+	PaintedMaterials.apply_relief(raw)
 	if MODEL_FITS.data.has(id):
 		var fit: Dictionary=MODEL_FITS.data[id]
 		raw.scale=Vector3(fit.scale[0],fit.scale[1],fit.scale[2])

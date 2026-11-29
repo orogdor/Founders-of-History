@@ -1,5 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled, depth_draw_never;
+#include "res://scripts/painted_relief.gdshaderinc"
+uniform sampler2D painted_water : source_color, filter_linear_mipmap, repeat_enable;
 
 varying vec2 river_world;
 
@@ -12,7 +14,9 @@ void fragment() {
 	float wave = sin(river_world.x * 17.0 + river_world.y * 11.0 + TIME * 0.8);
 	wave += 0.45 * sin(river_world.x * 31.0 - river_world.y * 23.0 - TIME * 1.1);
 	vec3 water = mix(vec3(0.1216,0.2941,0.3333),vec3(0.3686,0.5176,0.4),pow(edge,2.2)*0.85);
-	ALBEDO = water * (0.97 + wave * 0.018);
+	vec4 pigment = texture(painted_water, river_world * 2.5 + vec2(-TIME * 0.022, TIME * 0.012));
+	ALBEDO = mix(water, pigment.rgb, 0.19) * (0.97 + wave * 0.018);
+	NORMAL = painted_relief(VERTEX, NORMAL, pigment.a, 0.004);
 	ALPHA = COLOR.a*(0.94-0.36*pow(edge,2.5));
 	ROUGHNESS = 0.14;
 	METALLIC = 0.02;

@@ -6,6 +6,7 @@ const Geography=preload("res://scripts/world_geography.gd")
 const Rivers=preload("res://scripts/world_rivers.gd")
 const VisualRiver=preload("res://scripts/visual_river.gd")
 const Visual=preload("res://scripts/visual_elevation.gd")
+const Painted=preload("res://scripts/painted_building_materials.gd")
 const HALF:=Vector2(112.5,97.5)
 
 static func clip(a: Vector3,b: Vector3,margin:=0.0) -> Array:
@@ -150,6 +151,7 @@ static func add_water(parent: Node3D,segments: Array,heights: Array,visual:=Pack
 		var bank:=MeshInstance3D.new();bank.mesh=surface.commit();bank.material_override=bank_material;parent.add_child(bank)
 	if not water.is_empty():
 		var water_material:=ShaderMaterial.new();water_material.shader=load("res://scripts/detail_river.gdshader")
+		Painted.add_water_texture(water_material)
 		var surface:=SurfaceTool.new();surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 		for vertex in water:
 			var d:=water_field(Vector2(vertex.x,vertex.z),segments)

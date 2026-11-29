@@ -1,5 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled;
+#include "res://scripts/painted_relief.gdshaderinc"
+uniform sampler2D painted_water : source_color, filter_linear_mipmap, repeat_enable;
 varying float land_height;
 varying vec2 map_position;
 float hash2(vec2 p) { vec2 q=fract(p*vec2(123.34,456.21));q+=dot(q,q+45.32);return fract(q.x*q.y); }
@@ -30,5 +32,8 @@ void fragment() {
  float rx=mix(noise2(a1+vec2(e,0.0)),noise2(a2+vec2(e,0.0)),blend)*.6+mix(noise2(b1+vec2(e*2.5,0.0)),noise2(b2+vec2(e*2.5,0.0)),blend)*.4;
  float rz=mix(noise2(a1+vec2(0.0,e)),noise2(a2+vec2(0.0,e)),blend)*.6+mix(noise2(b1+vec2(0.0,e*2.5)),noise2(b2+vec2(0.0,e*2.5)),blend)*.4;
  NORMAL=normalize(mat3(VIEW_MATRIX)*vec3(-(rx-ripple)/e*.32,1.0,-(rz-ripple)/e*.32));
+ vec4 pigment=texture(painted_water,map_position*0.046+vec2(-TIME*0.014,TIME*0.009));
+ water=mix(water,pigment.rgb,.17*(1.0-shore*.65));
+ NORMAL=painted_relief(VERTEX,NORMAL,pigment.a,.007);
  ALBEDO=water;ROUGHNESS=.14;METALLIC=.02;
 }

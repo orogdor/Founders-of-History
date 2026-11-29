@@ -5,7 +5,7 @@ const Detail = preload("res://scripts/detail_view.gd")
 const FloorPlan = preload("res://scripts/house_plan_model.gd")
 const Designs = preload("res://data/house_default_designs.json")
 const WorldModels = preload("res://scripts/world_city_layout.gd")
-const FAMILIES := ["meadow", "reed", "wood", "stone", "plaster", "tile", "forest", "soil"]
+const FAMILIES := ["meadow", "reed", "wood", "stone", "plaster", "tile", "forest", "soil", "earth", "weave", "sand", "bark", "foliage", "water", "brick", "linen", "hide", "metal"]
 
 
 func _initialize() -> void:
@@ -25,7 +25,7 @@ func run() -> void:
 		assert(paths.size() == 16)
 	assert(Painted.atlas(Painted.MEADOW).get_size() == Vector2(1664,832))
 	assert(Painted.atlas(Painted.REED).get_size() == Vector2(1664,832))
-	for family in [Painted.FOREST, Painted.SOIL, Painted.STONE]:
+	for family in [Painted.FOREST, Painted.SOIL, Painted.STONE, Painted.SAND, Painted.BARK, Painted.FOLIAGE, Painted.WATER]:
 		assert(Painted.atlas(family).get_size() == Vector2(1664,832))
 
 	var designer := FloorPlan.new()
@@ -60,13 +60,21 @@ func run() -> void:
 
 	var detail := Detail.new()
 	root.add_child(detail)
-	var hunter := detail.create_designed_building("hunter",0,{},1,3)
-	var roof := hunter.find_child("part_14",true,false) as MeshInstance3D
-	var material := roof.get_active_material(0) as BaseMaterial3D
-	assert(material.albedo_texture == Painted.texture(Painted.REED,3))
-	assert(material.heightmap_enabled and material.heightmap_texture == Painted.texture(Painted.REED,3,true))
-	assert(material.normal_enabled and material.normal_texture != null)
-	hunter.free()
+	var house := detail.create_designed_building("house",0,{},1,3)
+	var roof_found := false
+	for roof: MeshInstance3D in house.find_children("*", "MeshInstance3D", true, false):
+		for slot in roof.mesh.get_surface_count():
+			var material := roof.get_active_material(slot) as ShaderMaterial
+			if material != null and material.shader == Painted.RELIEF_SHADER and material.get_shader_parameter("albedo_map") == Painted.texture(Painted.REED,3):
+				roof_found = true
+				assert(material.get_shader_parameter("height_map") == Painted.texture(Painted.REED,3,true))
+	assert(roof_found, "The retextured stone-age dwelling needs visible reed relief")
+
+	var bronze := preload("res://scripts/bronze_home_materials.gd").get_finish("rubble",5)
+	var iron := preload("res://scripts/iron_age_materials.gd").get_finish("tile",2)
+	assert(bronze.albedo_texture == Painted.texture(Painted.STONE,5))
+	assert(iron.heightmap_texture == Painted.texture(Painted.TILE,2,true))
+	house.free()
 
 	var custom := FloorPlan.from_design(Designs.data.hunter,5)
 	var custom_roof := custom.find_child("RoofDeck",true,false) as MeshInstance3D

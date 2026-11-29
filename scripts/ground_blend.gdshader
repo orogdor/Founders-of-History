@@ -6,6 +6,7 @@ uniform sampler2D painted_meadow : source_color, filter_linear_mipmap_anisotropi
 uniform sampler2D painted_forest : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D painted_soil : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D painted_stone : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D painted_sand : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float forest_factor = 0.0;
 uniform vec4 base_color : source_color = vec4(0.4,0.5,0.3,1.0);
 uniform vec4 sand_color : source_color = vec4(0.698,0.631,0.486,1.0);
@@ -63,7 +64,7 @@ void fragment(){
 
  vec4 ground=vec4(distant,0.5);
  if(near_amount>0.02 && temperate>0.02){
-  vec2 uv=point*0.52;
+  vec2 uv=point*0.36;
   vec4 meadow=painted_regions(painted_meadow,uv,point/17.0);
   meadow.rgb*=vec3(1.07,0.83,1.13)*(0.78+0.32*broad);
   ground=mix(ground,meadow,temperate*0.91);
@@ -90,7 +91,7 @@ void fragment(){
  if(sand>0.01){
   float coastal_detail=1.0-smoothstep(55.0,130.0,length(VERTEX));
   vec4 grain=vec4(0.25,0.25,0.25,0.5);
-  if(coastal_detail>0.02){grain=painted_regions(painted_soil,point*0.85,point/14.0);}
+  if(coastal_detail>0.02){grain=painted_regions(painted_sand,point*0.59,point/17.0);}
   surface=mix(surface,sand_color.rgb*(0.65+(dot(grain.rgb,vec3(0.30,0.59,0.11))-0.25)*0.24*coastal_detail),sand);
   relief=mix(relief,mix(0.5,grain.a,coastal_detail*0.32),sand);
  }
