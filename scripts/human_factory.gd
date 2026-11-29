@@ -299,6 +299,10 @@ static func equip_job(model: Node3D,kind: String,era: int) -> Node3D:
 	if era>0:
 		var name:=tool_name(kind,era)
 		if not name.is_empty():tool=Equipment.attach(model,"hand_R",name)
+		if tool==null and model.has_meta("human_hc"):
+			# omi pronksi- ja rauaaja tööriistu veel pole: kiviaja tööriist metallist teraga
+			tool=Equipment.job(model,kind)
+			if tool!=null:Equipment.metal_head(tool,era)
 	if tool!=null:model.set_meta("job_tool",tool)
 	model.set_meta("job_kind",kind);model.set_meta("job_tool_era",era)
 	return tool

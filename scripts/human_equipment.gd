@@ -33,6 +33,21 @@ static func attach(model: Node,bone: String,kind: String,offset:=Vector3.ZERO) -
 		if kind=="stone_herder":prop.rotation.x=1.4
 	holder.add_child(prop);return prop
 
+## Kiviaja tööriista kivitera (glTF materjal "material_2") pronksiks (ajastu 1) või rauaks (2+).
+static var metals: Dictionary={}
+static func metal_head(prop: Node,era: int) -> void:
+	var key:="bronze" if era<=1 else "iron"
+	if not metals.has(key):
+		var m:=StandardMaterial3D.new();m.resource_name="metal_"+key
+		m.albedo_color=Color("a8743a") if key=="bronze" else Color("8a8d92")
+		m.metallic=0.85;m.roughness=0.38 if key=="bronze" else 0.45
+		metals[key]=m
+	for node in [prop]+prop.find_children("*","MeshInstance3D",true,false):
+		if not node is MeshInstance3D or node.mesh==null:continue
+		for s in node.mesh.get_surface_count():
+			var mat: Material=node.mesh.surface_get_material(s)
+			if mat!=null and str(mat.resource_name)=="material_2":node.set_surface_override_material(s,metals[key])
+
 static func job(model: Node,kind: String) -> Node3D:
 	var tool: String=WORK.get(kind,"stone_worker")
 	if kind=="pottery_kiln":return null

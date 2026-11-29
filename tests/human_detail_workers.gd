@@ -24,7 +24,7 @@ func run() -> void:
 		"w1":worker("lumber",-3.0,0.6,0.4,"chop"),"w2":worker("berries",-1.2,1.4,0.1,"gather"),"w3":worker("farm",0.8,1.0,-0.2,"gather"),
 		"w4":worker("well",2.4,0.8,-0.5,"",true),"w5":worker("market_woman",-0.2,2.6,0.0,""),"w6":worker("mason",3.6,-0.4,-0.9,"build")}},
 		"economy":{"cargo":[]}}
-	var shots:=[0,2,3,5,6] if out_dir!="" else [0,3,6]
+	var shots:=[0,1,2,3,5,6] if out_dir!="" else [0,1,2,3,6]
 	if out_dir!="":setup_scene(detail)
 	var label: Label=root.get_node_or_null("Ui/Label")
 	for era in shots:
@@ -39,7 +39,9 @@ func run() -> void:
 		assert(real==6,"Kõik töölised peavad olema uued inimesed (%d)" % real)
 		assert(eras_ok,"Ajastu vahetus peab jõudma kõigi tööliste riietesse")
 		var lumber: Node3D=detail.worker_models["w1"]
-		assert((era==0)==(lumber.has_meta("job_tool") and lumber.get_meta("job_tool").visible),"Kiviaja kirves ainult kiviajal (teiste ajastute tööriistu veel pole)")
+		var has_tool: bool=lumber.has_meta("job_tool") and lumber.get_meta("job_tool").visible
+		if Humans.HC.enabled() and era<=2:assert(has_tool,"Kivi-, pronksi- ja rauaajal peab raiduril kirves olema")
+		elif not Humans.HC.enabled():assert((era==0)==has_tool,"Kiviaja kirves ainult kiviajal (teiste ajastute tööriistu veel pole)")
 		if out_dir!="":
 			if label!=null:label.text=str(Humans.config().eras[era].name)+" · mängu detailvaate töölised"
 			await process_frame;await process_frame

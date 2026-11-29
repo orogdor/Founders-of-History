@@ -47,13 +47,15 @@ const HAIR_REF:=Color(0.556,0.560,0.546)
 ## Mängu valgus (ACES) teeb naha heledamaks kui HumanCreatoris: toon veidi tumedamaks.
 const SKIN_GAIN:=0.8
 const SKIN_TONES:=["#dcae8d","#d9a988","#cf9c7b","#c48d6a","#b57d5c","#a8704f","#8a5538"]
-const HAIR_COLORS:=["#151110","#2a1d15","#3f2a1c","#5c3f27","#7d5a36","#a8814e","#d2b27a","#7a2f16","#a3471f","#8c8c8c","#d6d6d2"]
+const HAIR_GAIN:=0.8
+const HAIR_COLORS:=["#151110","#2a1d15","#3f2a1c","#5c3f27","#7d5a36","#a8814e","#c9a66c","#7a2f16","#a3471f","#8c8c8c","#cfcfca"]
 
 static var scenes: Dictionary={}
 static var textures: Dictionary={}
 static var materials: Dictionary={}
 
 static func enabled() -> bool:
+	if OS.get_environment("FOH_NO_HC")!="":return false   # võrdluseks vana MPFB2 süsteemiga
 	return ResourceLoader.exists(base_path("male")) and ResourceLoader.exists(base_path("female"))
 
 static func base_path(sex: String) -> String:
@@ -176,7 +178,7 @@ static func paint(mesh: MeshInstance3D,app: Dictionary,team:=-1) -> void:
 		if role=="skin":
 			color=tint(Color(str(app.skin)),SKIN_REF)*SKIN_GAIN;color.a=1.0;key="skin:%s" % app.skin
 		elif role=="hair":
-			color=tint(Color(str(app.hair)),HAIR_REF);key="hair:%s" % app.hair
+			color=tint(Color(str(app.hair)),HAIR_REF)*HAIR_GAIN;color.a=1.0;key="hair:%s" % app.hair
 		elif role=="keep" and OUTFIT_TEX.has(mname):
 			var vkey: String=OUTFIT_TEX_LINK.get(mname,mname)
 			var v:=int(app.tex.get(vkey,0))%int(OUTFIT_TEX[mname])

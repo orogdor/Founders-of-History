@@ -36,7 +36,7 @@ func run() -> void:
 		dressed+=1
 		var ap:AnimationPlayer=factory.animation_player(model)
 		var anim:="attack" if ap!=null and ap.has_animation("attack") else ""
-		if ap!=null and info.animated and anim!="":ap.play(anim);ap.seek(0.35,true);model.set_meta("soldier_anim",anim)
+		if ap!=null and info.animated and anim!="":ap.play(anim);ap.seek(0.35,true);ap.speed_scale=0.0;model.set_meta("soldier_anim",anim)   # kaader paigal: kontroll ei sõltu kaadrite kiirusest
 		elif not info.animated:preload("res://scripts/human_motion.gd").new().apply(model,1.0,false,"train");model.set_meta("soldier_anim","attack")
 		await process_frame
 		Humans.follow_soldier(model)
