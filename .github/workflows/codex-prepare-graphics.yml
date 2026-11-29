@@ -1,0 +1,33 @@
+name: Prepare verified graphics update
+
+on:
+  push:
+    branches: [codex/graphics-staging-493b766]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  reconstruct:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: transfer
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: game
+          ref: 11f3ecadef046e0a0024a0810d499cb922e1092d
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install texture bake dependencies
+        run: python -m pip install --disable-pip-version-check --only-binary=:all: Pillow==13.0.0 numpy==2.3.5
+      - name: Rebuild and verify the five original commits
+        run: python transfer/.codex-graphics/rebuild.py game transfer/.codex-graphics/payload
+      - name: Push the verified candidate branch
+        working-directory: game
+        run: git push origin 493b766c85f10929b2f7b6b4d3fedf0378a23a9e:refs/heads/codex/graphics-493b766
