@@ -36,7 +36,7 @@ func run() -> void:
 		dressed+=1
 		var ap:AnimationPlayer=factory.animation_player(model)
 		var anim:="attack" if ap!=null and ap.has_animation("attack") else ""
-		if ap!=null and info.animated and anim!="":ap.play(anim);ap.seek(0.35,true);model.set_meta("soldier_anim",anim)
+		if ap!=null and info.animated and anim!="":ap.play(anim);ap.seek(0.35,true);ap.speed_scale=0.0;model.set_meta("soldier_anim",anim)   # kaader paigal: kontroll ei sõltu kaadrite kiirusest
 		elif not info.animated:preload("res://scripts/human_motion.gd").new().apply(model,1.0,false,"train");model.set_meta("soldier_anim","attack")
 		await process_frame
 		Humans.follow_soldier(model)
@@ -51,7 +51,9 @@ func run() -> void:
 		shots.append([model,kind])
 		i+=1
 	print("SÕDUREID RIIETATUD: ",dressed," / ",units.size(),", käsi kontrollitud: ",checked,"; masinamudeliga (vana meeskond): ",skipped)
-	assert(dressed>=25,"Jalaväe ja ratsaväe väeliigid peavad saama uue inimese")
+	# HumanCreatori riided on kivi-, pronksi- ja rauaaja väeliikidel (hilisemad jäävad senise sõdurimudeliga).
+	var expected:=12 if Humans.HC.enabled() else 25
+	assert(dressed>=expected,"Jalaväe ja ratsaväe väeliigid peavad saama uue inimese")
 	if out_dir!="":
 		var cols:=6;var tw:=280;var th:=380;var rows:=ceili(shots.size()/float(cols));var sheet:=Image.create(tw*cols,th*rows,false,Image.FORMAT_RGBA8)
 		for k in shots.size():

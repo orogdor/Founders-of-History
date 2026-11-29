@@ -13,6 +13,9 @@ const PERIOD_ATTIRE=preload("res://data/period_attire.json")
 const Rig=preload("res://scripts/human_rig.gd")
 const Equipment=preload("res://scripts/human_equipment.gd")
 const Clips=preload("res://scripts/human_clips.gd")
+## HumanCreatori inimesed (Quaterniuse keha + ise tehtud ajastu riided). Kui failid on olemas, kasutatakse neid
+## MPFB2 kehade asemel; vt scripts/hc_body.gd.
+const HC=preload("res://scripts/hc_body.gd")
 const FALLBACK=preload("res://assets/people/human_far.glb")
 const DATA_PATH:="res://data/human_outfits.json"
 ## Mängu kutsujad skaleerivad inimese 1,66-ga (vana mudel on umbes 1 ühik pikk).
@@ -54,6 +57,9 @@ static func size_factor(model: Node) -> float:
 	return 1.0
 
 static func create(body: String,era:=0,job:="",seed:=0,team:=-1,unit:="") -> Node3D:
+	if HC.enabled():
+		var made:=create_hc(body,era,job,seed,team,unit)
+		if made!=null:return made
 	var cfg: Dictionary=config().get("bodies",{}).get(body,{})
 	var scene:=packed(str(cfg.get("scene","")))
 	var root: Node3D=null
@@ -77,6 +83,25 @@ static func create(body: String,era:=0,job:="",seed:=0,team:=-1,unit:="") -> Nod
 	if team>=0:root.set_meta("human_team",team)
 	if unit!="" and is_real(root):root.set_meta("human_unit",unit)
 	if bool(cfg.get("child",body in ["boy","girl"])):root.set_meta("human_child",true)
+	dress(root,era,job)
+	return root
+
+## HumanCreatori inimene: sama sõlmepuu nagu MPFB2 kehal (Human -> Body -> Armature/Skeleton3D).
+static func create_hc(body: String,era: int,job: String,seed: int,team: int,unit: String) -> Node3D:
+	var model:=HC.build(body,seed,CALLER_SCALE,unit!="")
+	if model==null:return null
+	var root:=Node3D.new();root.name="Human";root.add_child(model)
+	var rig: Variant=Rig.build(Rig.find_skeleton(model),root,{})
+	if rig==null:
+		root.free();return null
+	root.set_meta("human_real",true);root.set_meta("human_hc",true);root.set_meta("human_zones",{})
+	if unit=="":
+		var player:=Clips.attach(model,HC.anim_path(HC.sex_of(body)))
+		if player!=null:root.set_meta("human_player",player)
+	root.set_meta("human_body",body);root.set_meta("human_seed",seed)
+	if team>=0:root.set_meta("human_team",team)
+	if unit!="":root.set_meta("human_unit",unit)
+	if HC.is_child(body):root.set_meta("human_child",true)
 	dress(root,era,job)
 	return root
 
@@ -182,6 +207,13 @@ static func team_color(team: int) -> Color:
 static func dress(root: Node3D,era: int,job:="") -> void:
 	root.set_meta("human_era",era);root.set_meta("human_job",job)
 	if not is_real(root):return
+	if root.has_meta("human_hc"):
+		var model: Node3D=root.get_node("Body")
+		if root.has_meta("human_unit"):
+			HC.dress(model,str(HC.UNIT_OUTFITS.get(str(root.get_meta("human_unit")),"")),false,int(root.get_meta("human_team",-1)))
+		else:
+			HC.dress(model,HC.era_outfit(model.get_meta("hc_app"),era))
+		return
 	var skeleton:=Rig.find_skeleton(root)
 	for node in root.get_meta("human_garments",[]):
 		if is_instance_valid(node):
@@ -267,6 +299,10 @@ static func equip_job(model: Node3D,kind: String,era: int) -> Node3D:
 	if era>0:
 		var name:=tool_name(kind,era)
 		if not name.is_empty():tool=Equipment.attach(model,"hand_R",name)
+		if tool==null and model.has_meta("human_hc"):
+			# omi pronksi- ja rauaaja tööriistu veel pole: kiviaja tööriist metallist teraga
+			tool=Equipment.job(model,kind)
+			if tool!=null:Equipment.metal_head(tool,era)
 	if tool!=null:model.set_meta("job_tool",tool)
 	model.set_meta("job_kind",kind);model.set_meta("job_tool_era",era)
 	return tool
@@ -301,6 +337,8 @@ const SOLDIER_STAND_HEIGHT:=0.96
 ## sõduri luustikku ja animatsioone. Relvad, kilbid ja hobune jäävad sõdurimudelist.
 static func dress_soldier(model: Node3D,kind: String,team: int,seed: int,model_scale:=1.0) -> bool:
 	if not config().get("units",{}).has(kind):return false
+	# HumanCreatori riided on kivi-, pronksi- ja rauaaja väeliikidel; hilisemad jäävad senise sõdurimudeliga.
+	if HC.enabled() and not HC.UNIT_OUTFITS.has(kind):return false
 	var source:=Rig.find_skeleton(model)
 	if source==null:return false
 	var old_bodies: Array=[]
@@ -316,6 +354,7 @@ static func dress_soldier(model: Node3D,kind: String,team: int,seed: int,model_s
 		human.free();return false
 	human.name="SoldierHuman";human.scale=Vector3.ONE*(CALLER_SCALE/maxf(model_scale,0.001))
 	model.add_child(human)
+	if human.has_meta("human_hc") and not kind in MOUNTED:fit_soldier_height(model,source,human)
 	for node in all_children(human):
 		if node is GeometryInstance3D:node.visibility_range_end=SOLDIER_DETAIL_DISTANCE;node.visibility_range_end_margin=3.0
 	for body in old_bodies:
@@ -329,10 +368,30 @@ static func dress_soldier(model: Node3D,kind: String,team: int,seed: int,model_s
 	model.set_meta("soldier_kind",kind)
 	if not kind in MOUNTED:
 		# jalad liigutusteegist (sammud, labajalad); ülakeha ja relvad sõduri enda liigutusest
-		var player:=Clips.attach(human.get_node("Body"),"man")
+		var player:=Clips.attach(human.get_node("Body"),HC.anim_path("male") if human.has_meta("human_hc") else "man")
 		if player!=null:model.set_meta("soldier_player",player);model.set_meta("soldier_motion",load("res://scripts/human_motion.gd").new())
 	follow_soldier(model)
 	return true
+
+## HumanCreatori keha: õlgade kõrgus sõduri luustiku järgi (käed jõuavad relvani).
+static func fit_soldier_height(model: Node3D,source: Skeleton3D,human: Node3D) -> void:
+	var target:=Rig.find_skeleton(human)
+	var sb:=-1
+	for n in ["upperArm_R","upperarm_r","upperArm_L"]:
+		sb=source.find_bone(n)
+		if sb>=0:break
+	var tb:=target.find_bone("upperarm_r")
+	if sb<0 or tb<0:return
+	var ys:=(relative(source,model)*source.get_bone_global_rest(sb).origin).y
+	var yt:=(relative(target,model)*target.get_bone_global_rest(tb).origin).y
+	if ys>0.01 and yt>0.01:human.scale*=clampf(ys/yt,0.85,1.15)
+
+static func relative(node: Node,top: Node) -> Transform3D:
+	var t:=Transform3D.IDENTITY
+	while node!=null and node!=top:
+		if node is Node3D:t=(node as Node3D).transform*t
+		node=node.get_parent()
+	return t
 
 const MOUNTED:=["bronze_cavalry","cavalry","knight","heavy_cavalry","cuirassier","dragoon","chariot"]
 const LEG_BONES:=["thigh_L","shin_L","foot_L","thigh_R","shin_R","foot_R"]

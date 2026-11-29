@@ -21,7 +21,7 @@ const BLEND:=0.3
 static func library(body: String) -> AnimationLibrary:
 	if libraries.has(body):return libraries[body]
 	var lib: AnimationLibrary=null
-	var path:="res://assets/people/animations/%s.glb" % body
+	var path:=body if body.begins_with("res://") else "res://assets/people/animations/%s.glb" % body
 	if ResourceLoader.exists(path):
 		var scene: Node=(load(path) as PackedScene).instantiate()
 		var player: AnimationPlayer=scene.find_child("AnimationPlayer",true,false)
@@ -33,6 +33,7 @@ static func library(body: String) -> AnimationLibrary:
 	libraries[body]=lib
 	return lib
 
+## body: keha nimi (man, woman, ...) või liigutusteegi faili tee (res://...).
 ## Lisab kehale AnimationPlayeri (aega juhib HumanMotion mänguaja järgi). Tagastab null, kui teeki pole.
 static func attach(model: Node3D,body: String) -> AnimationPlayer:
 	var lib:=library(body)

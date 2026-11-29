@@ -1,5 +1,30 @@
 # Inimesed: kehad, riided ja ajastud
 
+## HumanCreatori inimesed (praegu kasutusel)
+
+Mängu inimesed tulevad nüüd HumanCreatorist: Quaterniuse baaskeha (CC0, Warcrafti-laadne nägu, alla 5000 kolmnurga koos riietega), kulmud, soengud, habe ja ise tehtud ajastu riided samal luustikul. Kood: `scripts/hc_body.gd`; `scripts/human_factory.gd` kasutab seda automaatselt, kui failid `assets/people/hc/base/base_male.glb` ja `base_female.glb` on olemas (muidu jääb kehtima allpool kirjeldatud MPFB2 süsteem).
+
+- Kehad: `assets/people/hc/base/` (mees, naine; laps = sama keha 0,62 korda väiksem ja suurema peaga)
+- Soengud ja habe: `assets/people/hc/hair/`
+- Riided: `assets/people/hc/outfits/<riietus>_<sugu>.glb`, tekstuurivariandid `outfits/textures/<materjal>_<n>.jpg`. Riidefailis on `BodyCut`, keha, mille riiete alla jäävad kolmnurgad on eemaldatud (nahk ei paista läbi).
+- Liigutused: `assets/people/hc/animations/hc_<sugu>.glb` – sama Quaterniuse liigutusteek, mis MPFB2 kehadel, üle kantud skriptiga `python3 tools/hc_anims.py .`
+- Välimus (pikkus, kehaehitus, nahk, juuksed, soeng, habe, riiete tekstuurivariandid) valitakse inimese seemne järgi püsivalt.
+
+Ajastute riided (`ERA_OUTFITS` failis `hc_body.gd`):
+
+| Ajastu | Mees | Naine |
+|---|---|---|
+| Kiviaeg | karusnahast kütiriided | karusnahast kütiriided |
+| Pronksiaeg | villane kuub, nöörseelik/villane seelik, pronksketas | pronksiaja riided või Vana-Kreeka pikk kleit |
+| Rauaaeg | kuub ja mähistega püksid | särk, villane seelik, põll ja sõba |
+| Keskaeg ja hilisemad | (riideid veel pole: alusriided) | (riideid veel pole: alusriided) |
+
+Sõdurid (`UNIT_OUTFITS`): kiviaja väeliigid kütiriietes, pronksiodamees ja vankrisõdur Kreeka raskes varustuses, pronkskirvemees Kreeka kerges varustuses, pronksiaja vibukütt pronksiaja riietes, rauaaja jalavägi ja ratsavägi rõngassärgi ja kiivriga, ülejäänud rauaaja väeliigid kerges varustuses. Relvad, kilbid ja hobused tulevad endiselt sõdurimudelist. Keskaja ja hilisemate väeliikide jaoks riideid veel pole, seega jääb neil senine sõdurimudel.
+
+Proovipilt: `godot --path . --resolution 1600x900 -s tests/hc_showcase.gd -- pilt.png <ajastu 0-6>`
+
+## MPFB2 süsteem (varu)
+
 Süsteem asub failides `scripts/human_factory.gd` (kehad, riided, tööriistad), `scripts/human_rig.gd` (luustiku sobitus) ja `data/human_outfits.json` (riidekomplektid). Kuni MPFB2 kehasid pole, kasutab mäng edasi vana mudelit `human_far.glb`; uued failid hakkavad kehtima kohe, kui need on õiges kohas.
 
 ## Failide asukohad

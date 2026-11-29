@@ -38,6 +38,13 @@ func setup(owner: Node,id: String,tile: Vector2i,tile_heights: Array,owner_team:
 		var motion:=Motion.new();motion.phase=float(i)*0.17
 		actors.append({"index":i,"root":root,"figure":figure,"basket":basket,"motion":motion,"position":p,"path":[],"pathKey":"","activity":"home"})
 
+## Ajastu vahetus jõuab ka elanike riietesse (set_era muudab midagi ainult siis, kui ajastu muutus).
+func sync_era() -> void:
+	if team<0 or not ("game" in host) or not host.game is Dictionary or not host.game.has("ages") or team>=host.game.ages.size():return
+	var era:=int(host.game.ages[team])
+	for actor in actors:
+		if Humans.is_real(actor.figure):Humans.set_era(actor.figure,era)
+
 static func time_period(time: float) -> String:
 	var hour:=fposmod(8.0+time/60.0,24.0)
 	return "night" if hour>=21 or hour<6 else "morning" if hour<9 else "day" if hour<17 else "evening"
@@ -78,6 +85,7 @@ static func destination(id: String,index: int,action: String,time: float) -> Vec
 
 func _process(delta: float) -> void:
 	if host==null or host.paused or host.simulation_paused or host.menu_open or not host.detail_mode:return
+	sync_era()
 	var time:=float(host.game.time);var threat:=false
 	for army in host.game.get("armies",[]):
 		if int(army.team)!=0 and int(army.team)!=team and int(army.c)==site_tile.x and int(army.r)==site_tile.y and float(army.get("hp",1))!=0:threat=true;break
