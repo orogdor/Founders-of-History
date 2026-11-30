@@ -6,7 +6,8 @@ uniform sampler2D painted_meadow : source_color, filter_linear_mipmap_anisotropi
 uniform sampler2D painted_forest : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D painted_soil : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D painted_sand : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D painted_stone : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D wild_grass : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D limestone : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D scree : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float forest_factor = 0.0;
 uniform vec4 base_color : source_color = vec4(0.4,0.5,0.3,1.0);
@@ -70,8 +71,8 @@ void fragment(){
   vec2 uv=point*0.29;
   if(temperate>0.025){
    vec4 meadow=painted_regions(painted_meadow,uv,point/24.0);
-   // Keep broad biome colour visible between the grass clumps.
-   meadow.rgb=mix(meadow.rgb,distant,0.19);
+   vec4 grass=texture(wild_grass,uv*0.64+vec2(brush*0.38,broad*0.54));
+   meadow=mix(meadow,grass,0.37+0.38*brush);
    meadow.rgb*=mix(vec3(0.86,0.96,0.96),vec3(1.05,1.03,0.98),broad);
    ground=mix(ground,meadow,temperate*0.93);
    if(woodland>0.025){
@@ -80,7 +81,7 @@ void fragment(){
    }
   } else {
    vec4 earth=painted_regions(painted_soil,uv,point/27.0);
-   ground=vec4(mix(distant*(0.78+0.60*dot(earth.rgb,vec3(.30,.59,.11))),earth.rgb,0.18),earth.a);
+   ground=vec4(distant*(0.75+0.78*dot(earth.rgb,vec3(.30,.59,.11))),earth.a);
   }
   float rocky=smoothstep(0.09,0.28,slope+(brush-0.5)*0.10);
   float gravel=bare*(0.36+0.64*smoothstep(0.42,0.68,brush));
@@ -90,7 +91,7 @@ void fragment(){
    ground=mix(ground,mix(dirt,grit,0.42),gravel*0.73);
   }
   if(rocky>0.025){
-   vec4 rock=painted_regions(painted_stone,vec2(point.x*.12+point.y*.067,relief_height*.42+point.y*.09),point/31.0);
+   vec4 rock=texture(limestone,vec2(point.x*.12+point.y*.067,relief_height*.42+point.y*.09));
    ground=mix(ground,rock,rocky*0.87);
   }
  }

@@ -17,12 +17,14 @@ func run() -> void:
 	while scene.generation_thread != null: await process_frame
 	var world: ShaderMaterial = scene.terrain.get_surface_override_material(0)
 	var ground: ShaderMaterial = Ground.make_material(Color("779649"), 0.8)
-	for family in Ground.TERRAIN_ATLASES:
+	for family in scene.WORLD_TERRAIN_ATLASES:
 		var atlas: Texture2D = world.get_shader_parameter("painted_" + family)
-		assert(atlas != null and atlas == ground.get_shader_parameter("painted_" + family))
-		assert(atlas.get_size() == Vector2(1664,832))
-		assert(atlas.resource_path == Ground.TERRAIN_ATLASES[family])
-		print("SHARED_TERRAIN ",family," ",atlas.resource_path)
+		assert(atlas.resource_path == scene.WORLD_TERRAIN_ATLASES[family])
+	for family in Ground.FAMILIES:
+		assert(ground.get_shader_parameter("painted_" + family).resource_path == Ground.PaintedMaterials.ROOT + family + "_atlas.png")
+	for family in ["wild_grass","limestone","scree"]:
+		assert(ground.get_shader_parameter(family).resource_path == Ground.NATURE_ART + family + ".png")
+	print("WORLD_AND_DETAIL_TEXTURES_OK")
 	scene.zoom = 20.0
 	scene.update_camera()
 	if not scene.reveal_all: scene.toggle_fog()
