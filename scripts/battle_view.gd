@@ -246,6 +246,10 @@ func animate_model(key: String,man: Dictionary,unit: Dictionary) -> void:
  if dog!=null:dog.pose(float(battle.elapsed),man.get("moving",false))
 
 func correct_soldier_materials(node: Node,team: int) -> void:
+ _correct_soldier_materials(node,team)
+ preload("res://scripts/character_paint.gd").paint_marker(node)
+
+func _correct_soldier_materials(node: Node,team: int) -> void:
  if node is MeshInstance3D and node.mesh!=null:
   for surface in node.mesh.get_surface_count():
    var mesh_key:=str(node.mesh.get_instance_id())+":"+str(surface)
@@ -263,7 +267,7 @@ func correct_soldier_materials(node: Node,team: int) -> void:
     if faction:material.albedo_color=preload("res://scripts/match_setup.gd").tint(team)
     soldier_materials[key]=material
    node.set_surface_override_material(surface,soldier_materials[key])
- for child in node.get_children():correct_soldier_materials(child,team)
+ for child in node.get_children():_correct_soldier_materials(child,team)
 
 func add_faction_strip(model: Node3D,team: int) -> void:
  var skeleton:=Motion.find_skeleton(model)

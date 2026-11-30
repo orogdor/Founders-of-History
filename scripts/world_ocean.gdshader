@@ -23,7 +23,7 @@ void fragment() {
  vec2 a1=(map_position-o1)*.45,a2=(map_position-o2)*.45+5.3;
  vec2 b1=(map_position-o1*1.6)*1.15+7.1,b2=(map_position-o2*1.6)*1.15+2.9;
  float r1=mix(noise2(a1),noise2(a2),blend),r2=mix(noise2(b1),noise2(b2),blend),ripple=r1*.6+r2*.4;
- vec3 deep=vec3(.1216,.2941,.3333),shallow=vec3(.3686,.5176,.4);
+ vec3 deep=vec3(.035,.155,.255),shallow=vec3(.12,.53,.48);
  vec3 water=mix(deep,shallow,pow(shore,2.2)*.85)*(.97+.03*sin(map_position.x*.11+map_position.y*.07));
  water*=.98+(ripple-.5)*.10;
  water+=vec3(.045,.055,.06)*smoothstep(.8,.96,r2)*(1.0-shore*.7);
@@ -33,7 +33,11 @@ void fragment() {
  float rz=mix(noise2(a1+vec2(0.0,e)),noise2(a2+vec2(0.0,e)),blend)*.6+mix(noise2(b1+vec2(0.0,e*2.5)),noise2(b2+vec2(0.0,e*2.5)),blend)*.4;
  NORMAL=normalize(mat3(VIEW_MATRIX)*vec3(-(rx-ripple)/e*.32,1.0,-(rz-ripple)/e*.32));
  vec4 pigment=texture(painted_water,map_position*0.046+vec2(-TIME*0.014,TIME*0.009));
- water=mix(water,pigment.rgb,.17*(1.0-shore*.65));
+ float pigment_value=dot(pigment.rgb,vec3(.24,.59,.17));
+ water=mix(water,pigment.rgb,.23)*(0.90+0.25*smoothstep(.1,.46,pigment_value));
+ float stroke=noise2(map_position*vec2(.022,.07)+vec2(-TIME*.04,0.0));
+ float strand=1.0-smoothstep(.07,.31,abs(depth-(1.1+stroke*0.95)));
+ water=mix(water,vec3(.55,.81,.72),strand*smoothstep(.23,.70,stroke)*.65);
  NORMAL=painted_relief(VERTEX,NORMAL,pigment.a,.007);
- ALBEDO=water;ROUGHNESS=.14;METALLIC=.02;
+ ALBEDO=water;ROUGHNESS=.70;METALLIC=0.0;
 }

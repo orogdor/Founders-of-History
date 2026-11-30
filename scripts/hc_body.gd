@@ -11,6 +11,7 @@ extends RefCounted
 ## Võrkude nimed: "Helmet" peidab juuksed, habeme ja kulmud; "Hat" peidab soengu (habe jääb);
 ## "Shield" on kilp vasakul käel (ainult sõduritel nähtav).
 
+const Paint=preload("res://scripts/character_paint.gd")
 const DIR:="res://assets/people/hc/"
 const CHILD_SCALE:=0.62
 const CHILD_HEAD:=1.28
@@ -192,17 +193,19 @@ static func paint(mesh: MeshInstance3D,app: Dictionary,team:=-1) -> void:
 		else:continue
 		key="%d:%s" % [mat.get_instance_id(),key]
 		if not materials.has(key):
-			var copy: BaseMaterial3D=mat.duplicate();copy.albedo_color=color
 			if tex!=null:
-				copy.albedo_texture=tex
-				if copy.transparency==BaseMaterial3D.TRANSPARENCY_DISABLED:
-					copy.heightmap_texture=texture(finish_path+"_height.png")
-					copy.heightmap_enabled=copy.heightmap_texture!=null
-					copy.heightmap_scale=0.38
-					copy.normal_texture=texture(finish_path+"_normal.png")
-					copy.normal_enabled=copy.normal_texture!=null
-					copy.normal_scale=0.40
-			materials[key]=copy
+				var variant:=int(app.tex.get(OUTFIT_TEX_LINK.get(mname,mname),0))
+				materials[key]=Paint.garment(mname,tex,texture(finish_path+"_height.png"),color,variant)
+			else:
+				var copy: BaseMaterial3D=mat.duplicate()
+				copy.albedo_color=color
+				copy.diffuse_mode=BaseMaterial3D.DIFFUSE_TOON
+				copy.roughness=0.92
+				copy.metallic_specular=0.19
+				if role=="skin":
+					copy.albedo_texture=Paint.SKIN[app.sex]
+					copy.normal_scale=0.25
+				materials[key]=copy
 		mesh.set_surface_override_material(s,materials[key])
 
 

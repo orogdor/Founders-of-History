@@ -39,7 +39,9 @@ void fragment(){
     ? painted_regions(painted_forest,lp/110.0,lp/435.0)
     : painted_regions(painted_meadow,lp/138.0,lp/420.0);
   float brush=dot(paint.rgb,vec3(0.30,0.59,0.11));
-  land=mix(land,land*(0.91+brush*0.36)+(paint.rgb-land)*0.24,grassy);
+  float daylight=smoothstep(0.10,0.46,brush);
+  vec3 ground=mix(land*vec3(0.66,0.77,0.89),land*vec3(1.35,1.20,0.88),daylight);
+  land=mix(land,mix(ground,paint.rgb,0.56),grassy);
   surface_height=mix(surface_height,paint.a,grassy);
  }
  float heath=smoothstep(0.62,0.80,n149(lp*0.034+8.0));land=mix(land,land*vec3(0.94,0.90,0.97),heath*grassy*0.25);
@@ -54,18 +56,18 @@ void fragment(){
  float exposed=max((0.30+0.70*earth)*(1.0-grassy),scree);
  if(exposed>0.05){
   vec4 dirt=painted_regions(painted_soil,lp/115.0,lp/405.0);
-  land=mix(land,mix(land,dirt.rgb,0.17)*(0.91+dot(dirt.rgb,vec3(0.30,0.59,0.11))*0.32),exposed);
+  land=mix(land,mix(land,dirt.rgb,0.47)*(0.91+dot(dirt.rgb,vec3(0.30,0.59,0.11))*0.32),exposed);
   surface_height=mix(surface_height,dirt.a,exposed);
  }
  if(rock>0.05){
   vec4 stone=painted_regions(painted_stone,lp/92.0,lp/385.0);
-  rock_col=mix(rock_col,stone.rgb,0.44);
+  rock_col=mix(rock_col,stone.rgb,0.72);
   surface_height=mix(surface_height,stone.a,rock);
  }
- vec3 col=mix(land,vec3(0.34,0.32,0.29)*(0.88+fine*0.2),scree*0.75);col=mix(col,rock_col,rock);
+ vec3 col=mix(land,mix(land,vec3(0.31,0.27,0.25),0.37)*(0.90+mid*0.16),scree*0.75);col=mix(col,rock_col,rock);
  // The original coast blends over a finer terrain mesh; keep that soft
  // transition while the Godot mesh uses a coarser adaptive shoreline.
- float beach=(1.0-smoothstep(0.7,5.4,source_height))*0.40;
+ float beach=(1.0-smoothstep(0.7,5.8,source_height))*0.69;
  if(beach>0.02){
   vec4 sand=painted_regions(painted_sand,lp/125.0,lp/420.0);
   col=mix(col,mix(beach_color.rgb,sand.rgb,.35),beach);

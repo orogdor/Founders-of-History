@@ -1,0 +1,47 @@
+extends RefCounted
+
+const ROOT:="res://assets/painted/people/"
+const CLOTH_SHADER=preload("res://scripts/character_cloth.gdshader")
+const SWATCHES:={
+	"fur":preload(ROOT+"fur.webp"),"leather":preload(ROOT+"leather.webp"),
+	"cloth":preload(ROOT+"cloth.webp"),"metal":preload(ROOT+"metal.webp")
+}
+const SKIN:={"male":preload(ROOT+"skin_male.webp"),"female":preload(ROOT+"skin_female.webp")}
+const MARKERS:={
+	"human_far_0":preload(ROOT+"human_far.webp"),"spearman_v262_0":preload(ROOT+"spearman_v262.webp"),
+	"axeman_v262_0":preload(ROOT+"axeman_v262.webp"),"slinger_v262_0":preload(ROOT+"slinger_v262.webp")
+}
+static var marker_materials: Dictionary={}
+
+static func garment(name: String,pattern: Texture2D,height: Texture2D,tint: Color,variant: int) -> ShaderMaterial:
+	var family:="cloth"
+	if name in ["fur","fur_light"]:family="fur"
+	elif name in ["leather","boot","shoe","pteruges","pelte","aspis","shield_round"]:family="leather"
+	elif name in ["iron","mail","bronze","bronze_armor","bronze_disc","spiral"]:family="metal"
+	var material:=ShaderMaterial.new()
+	material.shader=CLOTH_SHADER
+	material.set_shader_parameter("pigment",SWATCHES[family])
+	material.set_shader_parameter("pattern",pattern)
+	material.set_shader_parameter("pattern_height",height)
+	material.set_shader_parameter("dye",tint)
+	material.set_shader_parameter("offset",Vector2(variant*0.31,variant*0.19))
+	material.set_shader_parameter("brush_scale",2.1 if family=="fur" else 1.35)
+	material.set_shader_parameter("metal_finish",1.0 if family=="metal" else 0.0)
+	material.set_shader_parameter("pattern_weight",0.68 if name in ["trim","linen_hem","wool_hem","mail","aspis","shield_round"] else 0.22)
+	return material
+
+static func paint_marker(node: Node) -> void:
+	if node is MeshInstance3D and node.mesh!=null:
+		for surface in node.mesh.get_surface_count():
+			var original: Material=node.get_active_material(surface)
+			if not original is BaseMaterial3D or original.albedo_texture==null:continue
+			var original_name: String=original.albedo_texture.resource_path.get_file().get_basename()
+			if not MARKERS.has(original_name):continue
+			if not marker_materials.has(original):
+				var copy: BaseMaterial3D=original.duplicate()
+				copy.albedo_texture=MARKERS[original_name]
+				copy.diffuse_mode=BaseMaterial3D.DIFFUSE_TOON
+				copy.roughness=0.93
+				marker_materials[original]=copy
+			node.set_surface_override_material(surface,marker_materials[original])
+	for child in node.get_children():paint_marker(child)

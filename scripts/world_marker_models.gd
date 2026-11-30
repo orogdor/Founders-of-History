@@ -21,6 +21,7 @@ static func add_people(parent: Node3D,kind: String,team:=0,upgrade:=0) -> void:
 		var scene: PackedScene=WARRIORS[i] if kind=="army" else WARRIORS[0] if kind=="settler" and i==4 else HUMAN
 		var body: Node3D=scene.instantiate()
 		if scene!=HUMAN:apply_colors(body)
+		preload("res://scripts/character_paint.gd").paint_marker(body)
 		body.position=Vector3(positions[i].x,0,positions[i].y)*(3 if kind=="army" and upgrade>0 else 1)
 		body.scale=Vector3.ONE*(1.66*(0.38 if kind=="settler" else 0.48 if kind=="caravan" else (0.16 if kind=="scout" else 0.1333)*(1 if upgrade==0 else 3)))
 		parent.add_child(body)

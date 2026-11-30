@@ -64,10 +64,10 @@ const WebHud = preload("res://scripts/web_hud.gd")
 const WorldVegetation = preload("res://scripts/world_vegetation.gd")
 const PaintedMaterials = preload("res://scripts/painted_building_materials.gd")
 const WORLD_TERRAIN_ATLASES := {
-	"meadow": DetailGroundMaterial.NATURE_ART + "meadow_paint.webp",
-	"forest": DetailGroundMaterial.NATURE_ART + "forest_paint.webp",
-	"soil": DetailGroundMaterial.NATURE_ART + "soil_paint.webp",
-	"stone": DetailGroundMaterial.NATURE_ART + "outcrop_paint.webp",
+	"meadow": "res://assets/painted/campaign/meadow.webp",
+	"forest": "res://assets/painted/campaign/forest.webp",
+	"soil": "res://assets/painted/campaign/soil.webp",
+	"stone": "res://assets/painted/campaign/stone.webp",
 	"sand": PaintedMaterials.ROOT + "sand_atlas.png",
 }
 const WorldTerrain = preload("res://scripts/world_terrain.gd")
