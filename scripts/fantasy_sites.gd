@@ -5,9 +5,7 @@ const Grid=preload("res://scripts/campaign_grid.gd")
 const Terrain=preload("res://scripts/world_terrain.gd")
 const Detail=preload("res://scripts/detail_terrain.gd")
 const Campaign=preload("res://scripts/campaign_state.gd")
-const Diplomacy=preload("res://scripts/diplomacy_rules.gd")
-const Discoveries=preload("res://scripts/world_discoveries.gd")
-const NAMES={"cave":"Uduoru kosekäik","tower":"Uduoru märgutorn","amber":"Merevaigumets","market":"Rändrahva jõeturg","bones":"Hiiglase kivistunud luustik","marsh":"Virvatulede soo"}
+const NAMES={"amber":"Merevaigumets","market":"Rändrahva jõeturg","bones":"Hiiglase kivistunud luustik","marsh":"Virvatulede soo"}
 const SCALE:=Vector2(4.5,3.9)
 const OVERVIEW_SCALE:=.024
 var host:Node
@@ -20,8 +18,6 @@ var note:Label
 var buttons:HFlowContainer
 var ui_stamp:=""
 var visual_stamp:Array=[]
-var watch_clock:=0.
-var warned:Dictionary={}
 
 func bind_world(owner_node:Node) -> void:
 	host=owner_node
@@ -29,18 +25,21 @@ func bind_world(owner_node:Node) -> void:
 		remove_child(child)
 		child.queue_free()
 	if not host.game.has("fantasySites"):host.game.fantasySites=Atlas.plan(host)
+	# Older saves attached a spring cascade to a constructed cave. Keep that
+	# waterfall in place and retire both entrances and the valley beacons.
 	rows=host.game.fantasySites
-	tiles.clear();warned.clear();visual_stamp.clear();ui_stamp=""
+	for i in range(rows.size()-1,-1,-1):
+		var site:Dictionary=rows[i]
+		if site.kind=="cave" and site.has("spring"):
+			var spring:=Atlas.site("waterfall",Atlas.tile(site),Vector2(site.x,site.z))
+			for key in ["id","yaw","spring","level"]:spring[key]=site[key]
+			rows[i]=spring
+		elif site.kind in ["tower","cave"]:
+			rows.remove_at(i)
+	tiles.clear();visual_stamp.clear();ui_stamp=""
 	for site:Dictionary in rows:
 		register(site,site,0)
 		if site.has("alternate"):register(site,site.alternate,1)
-		if site.kind=="cave":
-			var upper:=Atlas.tile(site.exit)
-			var direction:=Vector2(Atlas.tile(site)-upper).normalized()
-			var mouth:=Grid.center(upper.x,upper.y)+direction*15.
-			var anchor:=Atlas.site("cave",upper,mouth)
-			anchor.yaw=atan2(direction.x,direction.y)
-			register(site,anchor,2)
 	refresh()
 
 func register(site:Dictionary,anchor:Dictionary,slot:int) -> void:
@@ -51,7 +50,6 @@ func register(site:Dictionary,anchor:Dictionary,slot:int) -> void:
 	add_model(self,record,false,[],PackedVector4Array())
 
 func active(site:Dictionary,slot:int) -> bool:
-	if slot==2:return true
 	return slot==(floori(float(host.game.get("time",0))/180.)%2 if site.has("alternate") else 0)
 
 func attach_detail(parent:Node3D,p:Vector2i,heights:Array,visual:PackedVector4Array) -> void:
@@ -135,16 +133,12 @@ func _process(delta:float) -> void:
 	if not is_instance_valid(host) or host.game.is_empty():return
 	clock+=delta
 	if clock<.4:return
-	watch_clock+=clock
 	clock=0.
 	var hour:float=host.daylight_hour()
 	var stamp:=[floori(float(host.game.get("time",0))/180.),hour<6.0 or hour>=18.0,host.game.get("visionRevision",0),host.detail_mode,host.battle_view!=null,host.reveal_all]
 	if stamp!=visual_stamp:
 		visual_stamp=stamp;refresh()
 	refresh_ui()
-	if watch_clock>=2.0 and not host.menu_open and not host.paused and not host.simulation_paused:
-		watch_clock=0.
-		watch_valley()
 
 func where(site:Dictionary) -> Dictionary:
 	return site.alternate if site.has("alternate") and not active(site,0) else site
@@ -182,17 +176,17 @@ func storage(actor:Dictionary) -> Dictionary:
 
 func tile_site(p:Vector2i) -> Dictionary:
 	for record:Dictionary in tiles.get(p,[]):
-		if active(record.site,record.slot):return record.site
+		if record.site.kind!="waterfall" and active(record.site,record.slot):return record.site
 	return {}
 
 func glades(p:Vector2i,overview:=false) -> Array:
 	var result:Array=[]
 	for record:Dictionary in tiles.get(p,[]):
 		var anchor:Dictionary=record.anchor
-		var radius:float={"tower":2.4,"market":4.3,"bones":5.2,"amber":4.5,"marsh":4.8}.get(record.site.kind,1.5)
+		var radius:float={"market":4.3,"bones":5.2,"amber":4.5,"marsh":4.8}.get(record.site.kind,1.5)
 		if overview:
 			# Reserve the projected footprint plus the overhang of neighboring tree crowns.
-			radius={"tower":8.,"market":14.,"bones":15.5,"amber":14.,"marsh":14.,"cave":8.5}[record.site.kind]
+			radius={"market":14.,"bones":15.5,"amber":14.,"marsh":14.,"waterfall":8.5}[record.site.kind]
 		result.append(Vector3(anchor.x,radius,anchor.z))
 	return result
 
@@ -212,8 +206,6 @@ func install_ui(parent:Node) -> void:
 
 func actions(site:Dictionary) -> Dictionary:
 	match site.kind:
-		"cave":return {"travel":"Läbi salakäik","guard":"Valva sissepääsu"}
-		"tower":return {} if site.get("lit",false) else {"light":"Taasta ja süüta"}
 		"amber":return {"gather":"Kogu merevaiku"}
 		"market":return {"sell":"Müü 1 merevaik · 8 kulda","ford":"Osta koolme asukoht · 2 kulda"}
 		"marsh":return {"travel":"Kasuta soorada" if site.get("guided",false) else "Palka teejuht · 2 kulda"}
@@ -221,12 +213,10 @@ func actions(site:Dictionary) -> Dictionary:
 
 func hint(site:Dictionary) -> String:
 	match site.kind:
-		"tower":return "Märgutuli põleb." if site.get("lit",false) else "Pronksiajast · 12 puitu ja 8 kivi"
 		"amber":return "Järgmine korje %d s pärast"%ceili(site.harvest+180.-float(host.game.time)) if site.has("harvest") and float(host.game.time)<site.harvest+180. else "Vaiku saab jõeturul vahetada."
 		"bones":return "Ribide varjus tabanud lask teeb 35% vähem kahju."
 		"market":return "Laager liigub iga kolme mänguminuti järel."
 		"marsh":return "Virvatuled süttivad hämaras."
-		"cave":return "Käik ühendab oru ja nõlva. Valvama saab jääda vägi."
 	return ""
 
 func refresh_ui() -> void:
@@ -281,16 +271,6 @@ func act(site:Dictionary,id:String) -> String:
 			if ford.is_empty():return "Kaupmehel pole sulle uut koolmekohta näidata."
 			stock.gold-=2;Campaign.reveal(host.game,0,ford.c,ford.r,1);host.refresh_fog()
 			return "Koolmekoht on kaardil, ruudul %d:%d."%[int(ford.c)+1,int(ford.r)+1]
-		"light":
-			if int(host.game.ages[0])<1:return "Torni saab taastada pronksiajast."
-			if float(stock.get("wood",0))<12 or float(stock.get("stone",0))<8:return "Taastamiseks on vaja 12 puitu ja 8 kivi."
-			stock.wood-=12;stock.stone-=8;site.lit=true
-			Campaign.reveal(host.game,0,int(site.c),int(site.r),3);host.refresh_fog()
-			return "Märgutuli põleb. Kaks taastatud torni hoiatavad läheneva vaenlase eest."
-		"guard":
-			if not host.game.armies.has(actor):return "Valvamiseks too kohale vägi ja vali see."
-			actor.stance="hold";actor.autoExplore=false;site.guard=int(actor.id)
-			return "Vägi valvab kosekäiku, kuni ta siit lahkub."
 		"travel":
 			if site.kind=="marsh" and not site.get("guided",false):
 				if float(stock.get("gold",0))<2:return "Sootee leidmiseks vajab teejuht 2 kulda."
@@ -305,29 +285,6 @@ func act(site:Dictionary,id:String) -> String:
 			if host.detail_mode:host.toggle_detail()
 			return "Teekond algas. Siht on ruut %d:%d."%[int(target.c)+1,int(target.r)+1]
 	return ""
-
-func watch_valley() -> void:
-	var lit:Array=[]
-	var guard:Dictionary={}
-	for site:Dictionary in rows:
-		if site.get("lit",false):lit.append(site)
-		if site.has("guard"):
-			for army:Dictionary in host.game.armies:
-				if int(army.team)==0 and int(army.id)==int(site.guard) and army.get("embarked")==null and Atlas.tile(army).distance_squared_to(Atlas.tile(site))<=1 and host.army_has_units(army):guard=site;break
-	var threats:Dictionary={}
-	if lit.size()>=2 or not guard.is_empty():
-		for army:Dictionary in host.game.armies:
-			if int(army.team)==0 or not Diplomacy.at_war(host.game,0,int(army.team)) or army.get("embarked")!=null:continue
-			var p:=Atlas.tile(army)
-			var nearby:=not guard.is_empty() and Atlas.tile(guard).distance_squared_to(p)<=2
-			for tower:Dictionary in lit:
-				if lit.size()>=2 and Atlas.tile(tower).distance_squared_to(p)<=25:nearby=true
-			if not nearby or not host.army_has_units(army):continue
-			var key:="%s:%s"%[army.team,army.id];threats[key]=true
-			if not warned.has(key):
-				Campaign.reveal(host.game,0,p.x,p.y,1);host.refresh_fog()
-				host.update_status("Uduoru valve nägi vaenlase väge ruudul %d:%d."%[p.x+1,p.y+1])
-	warned=threats
 
 func set_battle_cover(battle:Dictionary) -> void:
 	battle.erase("ribShelter")
