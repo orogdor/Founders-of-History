@@ -80,6 +80,7 @@ const DATA_PATH := "res://data/world_12345.json"
 const CELL_SIZE := 2.0
 var world_height_samples: PackedFloat32Array
 var world_base_mesh_samples: Variant
+var fantasy_sites:=preload("res://scripts/fantasy_sites.gd").new()
 var cliff_ground:=preload("res://scripts/cliff_ground.gd").new()
 var world_mesh_samples: Variant
 var world_river_graph: Dictionary={}
@@ -428,6 +429,8 @@ func build_world() -> void:
 	var water:=ShaderMaterial.new();water.shader=load("res://scripts/world_ocean.gdshader")
 	PaintedMaterials.add_water_texture(water)
 	ocean.material_override=water;mesh_instance.add_child(ocean)
+	if fantasy_sites.get_parent()==null:add_child(fantasy_sites)
+	fantasy_sites.bind_world(self)
 	if fog!=null:
 		if fog_image.get_size()!=Vector2i(Grid.COLS,Grid.ROWS):
 			fog.queue_free()
@@ -1586,6 +1589,7 @@ func build_ui() -> void:
 	game_hud=hud
 	hud.host=self;hud.legacy_panel=panel;hud.minimap=minimap
 	layer.add_child(hud)
+	fantasy_sites.install_ui(layer)
 	layer.move_child(panel,layer.get_child_count()-1)
 	panel.visible=false
 	var loading_layer:=CanvasLayer.new();loading_layer.layer=30;add_child(loading_layer)
@@ -2012,6 +2016,9 @@ func show_tile_info(tile: Vector2i) -> void:
 	if not reveal_all and not game.explored[0].has(str(tile.x)+":"+str(tile.y)):
 		update_status("Ruut %d:%d · avastamata ala." % [tile.x+1,tile.y+1]);return
 	var cell: Dictionary=grid[tile.y*Grid.COLS+tile.x]
+	var landmark:=fantasy_sites.tile_site(tile)
+	if not landmark.is_empty():
+		update_status("%s · ava ruudu detailkaart."%fantasy_sites.NAMES[landmark.kind]);return
 	if cell.land:city_cell_data({"c":tile.x,"r":tile.y})
 	var resources:=PackedStringArray()
 	for kind in cell.get("deposits",{}):
@@ -3249,6 +3256,7 @@ func detail_landscape_for(parent: Node3D,c: int,r: int,heights: Array,visual: Pa
 			detail_landscape_cache.erase(oldest)
 	if parent==null:return entry.segments
 	if world_vegetation!=null:world_vegetation.add_detail_landforms(parent,c,r,heights,visual)
+	fantasy_sites.attach_detail(parent,Vector2i(c,r),heights,visual)
 	var copy: Node=entry.root.duplicate()
 	if copy!=null:
 		parent.add_child(copy)
@@ -3425,6 +3433,7 @@ func apply_loaded_game() -> void:
 			tempo_select.select(i);break
 	if not game.has("strategyPacingV125"):game.strategyPacingV125=true
 	if not game.has("landmarks"):game.landmarks=Discoveries.create_landmarks(grid,int(game.seed),starts)
+	fantasy_sites.bind_world(self)
 	landmark_stamp=""
 	settler_local_navs.clear()
 	active_city_index=0;city_select_stamp=""
@@ -4519,6 +4528,7 @@ func city_has_river(city: Dictionary) -> bool:
 
 
 func create_field_battle_navigation(battle: Dictionary) -> Variant:
+	fantasy_sites.set_battle_cover(battle)
 	battle_nav=BattleNavigation.new(self,battle)
 	return battle_nav
 
@@ -4631,6 +4641,7 @@ func close_battle_view() -> void:
 
 func restore_field_battle() -> void:
 	var battle: Dictionary=game.battle
+	fantasy_sites.set_battle_cover(battle)
 	battle_nav=BattleNavigation.new(self,battle);battle_sim=BattleSimulation.new();battle_sim.game_state=game
 	var player_involved:=false
 	for unit in battle.get("squads",[]):
