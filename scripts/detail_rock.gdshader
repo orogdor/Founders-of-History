@@ -4,6 +4,7 @@ render_mode diffuse_burley;
 
 uniform sampler2D limestone : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D moss : source_color, filter_linear_mipmap, repeat_enable;
+uniform bool object_paint = false;
 varying vec3 world_position;
 varying vec3 stone_normal;
 varying vec3 local_position;
@@ -15,16 +16,23 @@ void vertex() {
 }
 
 void fragment() {
+	vec3 p = object_paint ? local_position * 3.2 : world_position;
 	vec3 face = abs(stone_normal);
-	vec2 ledge_uv = vec2(world_position.x * step(0.39, face.z) + world_position.z * step(0.39, face.x), -world_position.y);
+	vec2 ledge_uv = vec2(p.x * step(0.39, face.z) + p.z * step(0.39, face.x), -p.y);
 	vec4 cliff = texture(limestone, ledge_uv * 0.42);
-	vec4 surface = texture(limestone, world_position.xz * 0.32);
+	vec4 surface = texture(limestone, p.xz * 0.32);
 	vec4 rock = mix(cliff, surface, smoothstep(0.38, 0.83, face.y));
-	float moss_height = texture(moss, world_position.xz * 0.31).a;
+	float moss_height = texture(moss, p.xz * 0.31).a;
 	float moss_cover = smoothstep(0.61, 0.88, moss_height + stone_normal.y * 0.20) * smoothstep(0.08, 0.82, stone_normal.y);
 	vec3 green_stone = rock.rgb * vec3(0.74, 0.90, 0.58);
 	float footing = 0.72 + 0.28 * smoothstep(-0.16, 0.60, local_position.y);
 	ALBEDO = mix(rock.rgb, green_stone, moss_cover * 0.83) * footing;
+	if (object_paint) {
+		float light = dot(rock.rgb,vec3(.27,.58,.15));
+		float stratum = sin(local_position.y * 16.0 + local_position.x * 2.6 + sin(local_position.z * 3.7));
+		vec3 stone = mix(vec3(.12,.115,.105),vec3(.38,.37,.31),smoothstep(.10,.74,light + .065 * stratum));
+		ALBEDO = mix(stone,stone*vec3(.78,.93,.62),moss_cover*.64)*footing;
+	}
 	NORMAL = painted_relief(VERTEX, NORMAL, mix(rock.a, moss_height, moss_cover * 0.25), 0.043);
 	ROUGHNESS = 0.91;
 	SPECULAR = 0.18;

@@ -3225,6 +3225,7 @@ func detail_landscape_for(parent: Node3D,c: int,r: int,heights: Array,visual: Pa
 			if is_instance_valid(item.root):item.root.free()
 			detail_landscape_cache.erase(oldest)
 	if parent==null:return entry.segments
+	if world_vegetation!=null:world_vegetation.add_detail_landforms(parent,c,r,heights,visual)
 	var copy: Node=entry.root.duplicate()
 	if copy!=null:
 		parent.add_child(copy)
