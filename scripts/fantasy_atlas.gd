@@ -40,9 +40,9 @@ static func site(kind:String,p:Vector2i,at:Vector2) -> Dictionary:
 
 # Some small worlds have flowing rivers but no decorative cascade. Select a
 # sloping bank on the sampled channel for the valley spring in that case.
-static func spring_cave(host:Node,start:Vector2i,blocked:Dictionary) -> Dictionary:
+static func valley_spring(host:Node,start:Vector2i,blocked:Dictionary) -> Dictionary:
 	var best:=-INF
-	var cave:Dictionary={}
+	var waterfall:Dictionary={}
 	for source:Dictionary in host.world_river_graph.sources:
 		if source.get("bridge",false) or source.get("ford",false):continue
 		var channel:=Rivers.sample(host.grid,host.world_height_samples,source,host.world_river_graph)
@@ -53,21 +53,18 @@ static func spring_cave(host:Node,start:Vector2i,blocked:Dictionary) -> Dictiona
 		for side:float in [-1,1]:
 			var front:=flow.orthogonal()*side
 			var bank:=stream-front*width
-			var mouth:=bank+front*2.0+front.orthogonal()*2.9
-			var owner:Variant=Grid.cell_at(mouth.x,mouth.y)
+			var owner:Variant=Grid.cell_at(bank.x,bank.y)
 			if owner==null or blocked.has(owner) or not host.grid[owner.y*Grid.COLS+owner.x].land:continue
 			var bluff:=bank-front*14.0
 			var rise:=Rivers.Terrain.height_at(host.world_height_samples,bluff.x,bluff.y)-Rivers.Terrain.height_at(host.world_height_samples,stream.x,stream.y)
 			var score:=rise-.08*Vector2(start-owner).length()
 			if score<=best:continue
-			var route:=crossing(host,owner)
-			if route.is_empty():continue
-			cave=site("cave",owner,mouth);cave.merge(route)
-			cave.yaw=atan2(front.x,front.y)
-			cave.level={"x":stream.x,"z":stream.y,"width":width}
-			cave.spring={"x":bank.x,"z":bank.y}
+			waterfall=site("waterfall",owner,bank)
+			waterfall.yaw=atan2(front.x,front.y)
+			waterfall.level={"x":stream.x,"z":stream.y,"width":width}
+			waterfall.spring={"x":bank.x,"z":bank.y}
 			best=score
-	return cave
+	return waterfall
 
 static func plan(host:Node) -> Array:
 	var sites:Array=[]
@@ -78,37 +75,26 @@ static func plan(host:Node) -> Array:
 	var valley:=start
 	var layout:=Layout.new()
 	var best:=INF
-	var cave:Dictionary={}
 	for source:Dictionary in host.world_river_graph.sources:
 		var p:=tile(source)
 		var distance:=Vector2(p-start).length_squared()
 		if distance>=best:continue
 		for fall:Dictionary in layout.local_features(host,p.x,p.y,true):
-			if fall.kind!="cascade":continue
-			var front:=Vector2(sin(fall.yaw),cos(fall.yaw))
-			var mouth:Vector2=fall.at+front*fall.size.z*.29+front.orthogonal()*fall.size.x*.37
-			var owner:Variant=Grid.cell_at(mouth.x,mouth.y)
-			if owner==null or blocked.has(owner) or not host.grid[owner.y*Grid.COLS+owner.x].land:continue
-			var route:=crossing(host,owner)
-			if route.is_empty():continue
-			cave=site("cave",owner,mouth)
-			cave.merge(route)
-			cave.yaw=fall.yaw
-			cave.level={"x":fall.stream.x,"z":fall.stream.y,"width":fall.water_width}
-			valley=owner;best=distance
-	if cave.is_empty():cave=spring_cave(host,start,blocked)
-	if not cave.is_empty():
-		valley=tile(cave)
-		sites.append(cave)
-		blocked[valley]=true
-		blocked[tile(cave.exit)]=true
+			if fall.kind=="cascade":
+				valley=p
+				best=distance
+				break
+	if best==INF:
+		var spring:=valley_spring(host,start,blocked)
+		if not spring.is_empty():
+			sites.append(spring)
+			valley=tile(spring)
+	if best<INF or not sites.is_empty():blocked[valley]=true
 	var market:Dictionary={}
-	var first_tower:Dictionary={}
-	for kind:String in ["tower","tower","amber","market","mooring","bones","marsh"]:
+	for kind:String in ["amber","market","mooring","bones","marsh"]:
 		var anchor:=start if kind=="amber" else valley
 		if kind=="mooring" and market.is_empty():continue
 		if kind=="mooring":anchor=tile(market)
-		if kind=="tower" and not first_tower.is_empty():anchor=tile(first_tower)
 		var score:=INF
 		var choice:Dictionary={}
 		for i in host.grid.size():
@@ -119,12 +105,6 @@ static func plan(host:Node) -> Array:
 			var d:=Vector2(p-anchor).length()
 			var rank:=d+Geo.noise(p.x+21,p.y-13,int(host.game.seed))*3.
 			match kind:
-				"tower":
-					if not first_tower.is_empty() and (d<3. or d>12.):continue
-					if cell.h<7 or cell.get("river",false):continue
-					rank-=minf(24,cell.h)*.24
-					if not first_tower.is_empty() and not cave.is_empty():
-						if Vector2(p-valley).dot(Vector2(tile(first_tower)-valley))>0:rank+=9.
 				"amber":
 					if not Geo.traversable(cell):continue
 					if d<2:continue
@@ -165,7 +145,6 @@ static func plan(host:Node) -> Array:
 		blocked[tile(choice)]=true
 		if kind=="mooring":market["alternate"]=choice;continue
 		if kind=="market":market=choice
-		if kind=="tower" and first_tower.is_empty():first_tower=choice
 		sites.append(choice)
 	for i in sites.size():sites[i]["id"]=str(sites[i].kind)+"-"+str(i)
 	return sites

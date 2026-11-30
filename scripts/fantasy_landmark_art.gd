@@ -81,17 +81,6 @@ func stone(p:Vector3,size:Vector3,color:Color) -> void:
 				quad(row[i],row[k],rings[j-1][k],rings[j-1][i],color.darkened(.07*(3-j)+rng.randf_range(0,.1)))
 	for i in 8:tri(rings[3][(i+1)%8],rings[3][i],p+Vector3.UP*size.y,color.lightened(.07))
 
-func masonry(angle:float,extent:float,h:float,high:float,tone:Color) -> void:
-	var a:=Vector3(cos(angle),0,sin(angle))
-	var b:=Vector3(cos(angle+extent),0,sin(angle+extent))
-	var y:=Vector3.UP*h+Vector3(h*.075,0,0)
-	var up:=Vector3(.075,1,0)*high
-	var r:=4.6-.055*h
-	quad(y+a*r+up,y+b*r+up,y+b*r,y+a*r,tone)
-	quad(y+b*(r-1.0)+up,y+a*(r-1.0)+up,y+a*(r-1.0),y+b*(r-1.0),tone.darkened(.28))
-	quad(y+a*(r-1.0)+up,y+b*(r-1.0)+up,y+b*r+up,y+a*r+up,tone.lightened(.12))
-	quad(y+a*r,y+a*r+up,y+a*(r-1.0)+up,y+a*(r-1.0),tone.darkened(.16))
-
 # A continuous skin with elliptical sections. The section normal follows the
 # curve so chipped ribs, tusks and flames keep their silhouette from the side.
 func sweep(path:Array[Vector3],radii:Array[float],color:Color,sides:=8,depth:=1.0) -> void:
@@ -149,49 +138,6 @@ func pool_patch(rx:float,rz:float,phase:float,inner:bool) -> void:
 
 func draw(kind:String,detail:bool) -> void:
 	match kind:
-		"tower":
-			begin()
-			for j in 10:
-				for i in 13:
-					var a:=TAU*(i+.48*(j%2))/13.0
-					if (j<4 and absf(wrapf(a-1.4,-PI,PI))<.56) or (j>6 and sin(a+.8)>.55-.12*(j-7)):continue
-					if j==9 and i%3==0:continue
-					masonry(a,.47,j*1.35,1.32,Color("85816d").lerp(Color("55684f"),rng.randf()*.65))
-			for k in 6:
-				var a:=k*TAU/6.
-				var at:=Vector3(cos(a)*4.45,0,sin(a)*4.45)
-				if k!=1:stone(at+Vector3.UP*.95,Vector3(1.85,1.8,1.5),Color("83917a"))
-			for i in 5:
-				var a:=TAU*i/5.+.32
-				if absf(wrapf(a-1.4,-PI,PI))<.55:continue
-				var out:=Vector3(cos(a),0,sin(a))
-				sweep([out*5.25-Vector3.UP*.4,out*5.+Vector3.UP*2.7,out*4.32+Vector3.UP*6.8],[1.28,1.05,.72],Color("898976"),6,.83)
-			begin(Vector2.ZERO,"wood")
-			# A raised basket and its three braced supports remain visible when unlit.
-			for i in 3:
-				var a:=TAU*i/3.
-				var foot:=Vector3(cos(a)*2.9+1,9.7,sin(a)*2.9)
-				limb(foot,Vector3(1+cos(a)*1.5,15,sin(a)*1.5),.34,.23,Color("584633"))
-				limb(Vector3(1+cos(a)*1.8,14.95,sin(a)*1.8),Vector3(1-cos(a)*1.8,15.7,-sin(a)*1.8),.32,.30,Color("63452f"))
-			limb(Vector3(1,14.1,0),Vector3(1,15.1,0),1.25,2.1,Color("594e44"),11)
-			var flag:=Vector3(3.1,12.5,2.6)
-			limb(flag-Vector3.UP*4.,flag+Vector3.UP*.42,.16,.12,Color("8a673b"))
-			limb(flag,flag+Vector3(3.7,0,.1),.13,.10,Color("a67d48"))
-			begin(Vector2.ZERO,"linen")
-			for i in 5:
-				var a:=i/5.
-				var b:=(i+1)/5.
-				var top:=flag+Vector3(a*3.55,-.15*sin(PI*a),sin(a*5.)*.46)
-				var end:=flag+Vector3(b*3.55,-.15*sin(PI*b),sin(b*5.)*.46)
-				var drop:=Vector3.DOWN*(2.+1.9*sin(a*PI))
-				var next:=Vector3.DOWN*(2.+1.9*sin(b*PI))
-				quad(top,end,end+next,top+drop,Color("438581"))
-				quad(top+drop*.78,end+next*.78,end+next*.90,top+drop*.90,Color("d8b274"))
-			begin(Vector2.ZERO,"fire")
-			for i in 7:
-				var p:=Vector3(1+cos(i*2.4)*.95,15.1,sin(i*2.4)*.92)
-				var h:=2.8+1.4*cos(i*2.2)
-				sweep([p,p+Vector3(.1,h*.31,.1),p+Vector3(-.25,h*.66,.23),p+Vector3(.36,h,.03)],[.62,.76,.35,.035],Color("f49e35") if i%2 else Color("f56530"),6,.77)
 		"amber":
 			for i in (8 if detail else 4):
 				var at:=Vector2(cos(i*2.39),sin(i*2.39))*sqrt(i)*6.7
@@ -366,34 +312,4 @@ func draw(kind:String,detail:bool) -> void:
 					for k in 3:
 						var m:=p+Vector3(.64*cos(k*2.+j),.32*k-.68,.59*sin(k*2.+j))
 						stone(m,Vector3(.105,.14,.10),Color("cadfa3"))
-		"cave":
-			begin(Vector2.ZERO,"slate")
-			var sections:=12 if detail else 8
-			for i in sections:
-				var a:=PI*i/sections
-				var b:=PI*(i+1)/sections
-				var l:=Vector3(cos(a)*4.35,sin(a)*6.15-.25,8.0)
-				var r:=Vector3(cos(b)*4.35,sin(b)*6.15-.25,8.0)
-				var back_l:=l*Vector3(.66,.79,1.)+Vector3(0,.15,-2.9)
-				var back_r:=r*Vector3(.66,.79,1.)+Vector3(0,.15,-2.9)
-				quad(l,r,back_r,back_l,Color("4a6267"))
-				tri(Vector3(0,1.3,4.95),back_l,back_r,Color("22343b"))
-				var crown_l:=l*Vector3(1.38,1.23,1.)+Vector3(-.16,.45,-.58)
-				var crown_r:=r*Vector3(1.38,1.23,1.)+Vector3(-.16,.45,-.58)
-				quad(l,r,crown_r,crown_l,Color("858880").darkened(.10*(i%3)))
-				quad(crown_l,crown_r,crown_r+Vector3.FORWARD*8.9,crown_l+Vector3.FORWARD*8.9,Color("71766c"))
-			for side:float in [-1,1]:
-				stone(Vector3(side*5.5,1.05,4.65),Vector3(2.45,3.1,4.65),Color("7d8580"))
-			for j in 4:
-				stone(Vector3(cos(j)*1.18,.13,j*1.35+6.35),Vector3(1.75,.29,1.05),Color("87918a"))
-			begin(Vector2.ZERO,"rune")
-			for j in (6 if detail else 3):
-				var p:=Vector3(4.5+.68*cos(j*2.4),.15+.16*(j%3),8.6+sin(j)*.68)
-				var v:=Vector3(cos(j)*.35,1.0+.92*absf(sin(j)),sin(j)*.37)
-				sweep([p,p+v*.74,p+v],[.18,.21,.012],Color("6bbeb9").lerp(Color("b4d7b9"),j/7.),5)
-			for i in 3:
-				var a:=.63+.44*i
-				var p:=Vector3(cos(a)*4.78,sin(a)*6.54,7.90)
-				limb(p,p+Vector3(-.22,.44,.03),.105,.075,Color("85cfc7"),4)
-				limb(p,p+Vector3(.29,.25,.03),.09,.06,Color("85cfc7"),4)
 	finish()

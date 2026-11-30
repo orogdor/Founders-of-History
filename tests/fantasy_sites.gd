@@ -15,8 +15,8 @@ func run() -> void:
 	var fantasy=scene.fantasy_sites
 	var sites:Dictionary={}
 	for site:Dictionary in fantasy.rows:sites[site.kind]=site
-	check(sites.size()==6,"Missing a landmark family on the default campaign")
-	if sites.size()!=6:scene.free();quit(1);return
+	check(sites.size()==4,"Missing a landmark family on the default campaign")
+	if sites.size()!=4:scene.free();quit(1);return
 	var person:Dictionary=scene.game.settlers[0]
 	person.path=[];person.cargo={"gold":4,"stone":22,"wood":30}
 	var stock:Dictionary=person.cargo
@@ -35,20 +35,13 @@ func run() -> void:
 	check(market.has("alternate"),"Missing second market mooring")
 	scene.game.time=181.
 	check(Atlas.tile(fantasy.where(market))!=Atlas.tile(market),"Market did not migrate")
-	var tower:Dictionary=sites.tower
-	person.c=tower.c;person.r=tower.r
-	fantasy.act(tower,"light")
-	check(not tower.get("lit",false),"Stone Age tower restoration")
-	scene.game.ages[0]=1;fantasy.act(tower,"light");fantasy.act(tower,"light")
-	check(tower.get("lit",false) and stock.wood==18 and stock.stone==14,"Tower restoration cost or repeat")
-	for kind:String in ["cave","marsh"]:
-		var site:Dictionary=sites[kind]
-		person.c=site.entry.c;person.r=site.entry.r;person.path=[]
-		fantasy.act(site,"travel")
-		check(person.path.size()==1 and person.path[0].get("fantasyPassage",false) and Atlas.tile(person.path[0])==Atlas.tile(site.exit),"Missing passage through "+kind)
-		person.c=site.exit.c;person.r=site.exit.r;person.path=[]
-		fantasy.act(site,"travel")
-		check(person.path.size()==1 and Atlas.tile(person.path[0])==Atlas.tile(site.entry),"Missing return path through "+kind)
+	var site:Dictionary=sites.marsh
+	person.c=site.entry.c;person.r=site.entry.r;person.path=[]
+	fantasy.act(site,"travel")
+	check(person.path.size()==1 and person.path[0].get("fantasyPassage",false) and Atlas.tile(person.path[0])==Atlas.tile(site.exit),"Missing passage through marsh")
+	person.c=site.exit.c;person.r=site.exit.r;person.path=[]
+	fantasy.act(site,"travel")
+	check(person.path.size()==1 and Atlas.tile(person.path[0])==Atlas.tile(site.entry),"Missing return path through marsh")
 	check(stock.gold==10,"The guide must be paid once")
 	var man={"hp":100.,"x":1.,"z":2.}
 	var target={"m":man,"u":{"hp":100.,"team":0}}
@@ -57,35 +50,23 @@ func run() -> void:
 	check(is_equal_approx(Projectiles.damage_man(battle,null,target,10.,false,"arrow"),6.5),"Ribs did not protect a soldier")
 	man.x=22.;check(is_equal_approx(Projectiles.damage_man(battle,null,target,10.,false,"arrow"),10.),"Cover extends outside ribs")
 	person.path=[]
-	# The second tower enables warnings only while a hostile army is in range.
-	for other:Dictionary in fantasy.rows:
-		if other.kind=="tower" and not other.get("lit",false):
-			person.c=other.c;person.r=other.r
-			fantasy.act(other,"light")
-	var foe:Dictionary={"team":1,"id":6377,"c":tower.c,"r":tower.r,"path":[]}
-	scene.game.armies.append(foe)
-	scene.game.units.append({"team":1,"id":6377,"armyId":6377,"hp":100,"kind":"scout"})
-	scene.game.peaceUntilV276=0
-	preload("res://scripts/diplomacy_rules.gd").set_relation(scene.game,0,1,"war")
-	fantasy.watch_valley()
-	check(fantasy.warned.has("1:6377"),"Two beacons did not detect a hostile army")
-	var old_events:int=scene.game.events.size()
-	fantasy.watch_valley()
-	check(scene.game.events.size()==old_events,"Beacon warning repeats for a stationary army")
 	person.c=0;person.r=0
 	check(fantasy.visit_party(amber).is_empty(),"Remote party can harvest amber")
-	scene.game.armies.erase(foe)
-	scene.game.units.pop_back()
+	# Write a legacy campaign with both kinds of cave and a lit watchtower.
+	var fall:Dictionary={"id":"cave-0","kind":"cave","c":3,"r":4,"x":1.0,"z":2.0,"yaw":0.0,"level":{"x":1.0,"z":2.0,"width":1.0},"spring":{"x":1.1,"z":2.2}}
+	scene.game.fantasySites.append_array([fall,{"kind":"cave"},{"kind":"tower","lit":true}])
 	var save_file:="user://fantasy_sites_test_%d.json"%OS.get_process_id()
 	check(scene.save_partial(true,save_file),"Campaign save failed")
-	var restored:Variant=JSON.parse_string(FileAccess.get_file_as_string(save_file)).game.fantasySites
+	scene.load_partial(save_file)
+	check(scene.generation_thread!=null,"Legacy save was rejected")
+	while scene.generation_thread!=null:await process_frame
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_file))
-	scene.game.fantasySites=restored;fantasy.bind_world(scene)
-	check(fantasy.rows.size()==7,"Lost landmark after reload")
-	var lit:=false;var guide:=false
-	for site:Dictionary in fantasy.rows:
-		lit=lit or site.get("lit",false)
-		guide=guide or site.get("guided",false)
-	check(lit and guide,"Lost purchased landmark state")
+	check(fantasy.rows.size()==5,"Legacy migration lost a natural site or retained an entrance or tower")
+	var spring:Dictionary=fantasy.rows[-1]
+	check(spring.kind=="waterfall" and spring.spring==fall.spring and spring.level==fall.level,"Lost the spring waterfall")
+	check(fantasy.tile_site(Atlas.tile(spring)).is_empty(),"Waterfall offers a passage action")
+	check(fantasy.tile_site(Atlas.tile(sites.marsh)).get("guided",false),"Lost purchased marsh guide")
+	fantasy.bind_world(scene)
+	check(fantasy.rows.size()==5,"Repeated load duplicated a waterfall")
 	print("FANTASY SITES ",sites.keys()," errors ",errors.size())
 	scene.free();quit(0 if errors.is_empty() else 1)
