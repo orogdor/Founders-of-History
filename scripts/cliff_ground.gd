@@ -1,0 +1,77 @@
+extends RefCounted
+
+const Grid=preload("res://scripts/campaign_grid.gd")
+const Layout=preload("res://scripts/landform_layout.gd")
+const Terrain=preload("res://scripts/world_terrain.gd")
+const CELL:=float(Grid.TILE)/Terrain.SUBDIVISIONS
+var buckets:Dictionary={}
+var rims:Dictionary={}
+var river_sources:Dictionary={}
+
+func bucket(p:Vector2) -> Vector2i:
+	return Vector2i(((p-Vector2(Grid.ORIGIN_X,Grid.ORIGIN_Z))/CELL).floor())
+
+func rebuild(host:Node) -> void:
+	buckets.clear()
+	rims.clear()
+	river_sources.clear()
+	var layout:=Layout.new()
+	for cell:Dictionary in host.grid:
+		if not cell.land:continue
+		for item:Dictionary in layout.generate(host,cell.c,cell.r,true):
+			if item.kind=="cascade" or item.get("setting","")=="gorge":
+				river_sources[Vector2i(cell.c,cell.r)]=true
+			if item.kind=="outcrop":
+				index_span(item.a,item.b,item.across,item.size.x,item.crest_a,item.crest_b)
+			elif item.kind=="cascade":
+				var front:=Vector2(sin(item.yaw),cos(item.yaw))
+				var tangent:=front.orthogonal()
+				var previous:=Vector2.ZERO
+				var previous_h:=0.
+				for i in 13:
+					var x:=lerpf(-2.9,3.35,float(i)/12.)
+					var taper:=smoothstep(-2.9,-1.48,x)*smoothstep(-3.35,-1.82,-x)
+					var lip:=1.03+.083*sin(x*2.7+.3*item.variant)+.029*sin(x*5.7+item.variant)
+					var h:float=item.size.y*lip*taper
+					# Leave a setback beneath the spring. Even the coarser
+					# atlas triangles should stay behind the falling water.
+					var setback:=.82+.14*absf(x)+.25*exp(-pow(x/.31,2.))
+					var p:Vector2=item.at+tangent*x*item.size.x-front*setback*item.size.z
+					if i>0:index_span(previous,p,front,item.size.z*.8,previous_h,h)
+					previous=p
+					previous_h=h
+
+func index_span(a:Vector2,b:Vector2,front:Vector2,width:float,h0:float,h1:float) -> void:
+	var direction:=b-a
+	var determinant:=direction.cross(front)
+	if absf(determinant)<.01:return
+	var depth:=maxf(23.,width*5.8)
+	var bounds:=Rect2(a,Vector2.ZERO).expand(b).expand(a-front*depth).expand(b-front*depth).grow(width+2.)
+	var span:={"a":a,"axis":direction,"front":front,"inv_det":1./determinant,
+		"width":width,"depth":depth,"h0":h0,"h1":h1}
+	var rim:=Rect2(a,Vector2.ZERO).expand(b).grow(width+2.)
+	var first:=bucket(bounds.position)
+	var last:=bucket(bounds.end)
+	for z in range(first.y,last.y+1):
+		for x in range(first.x,last.x+1):
+			var key:=Vector2i(x,z)
+			if not buckets.has(key):buckets[key]=[]
+			buckets[key].append(span)
+			if rim.intersects(Rect2(Vector2(Grid.ORIGIN_X,Grid.ORIGIN_Z)+Vector2(key)*CELL,Vector2.ONE*CELL)):
+				rims[key]=true
+
+# The bedrock face points to positive d. Its landward shoulder is part of
+# the terrain mesh and fades gently into the hinterland. Overlaps take max.
+func lift(p:Vector2) -> float:
+	var key:=bucket(p)
+	if not buckets.has(key):return 0.
+	var height:=0.
+	for span:Dictionary in buckets[key]:
+		var delta:Vector2=p-span.a
+		var t:float=delta.cross(span.front)*span.inv_det
+		if t<-.001 or t>1.001:continue
+		var d:float=Vector2(span.axis).cross(delta)*span.inv_det
+		var w:float=span.width
+		var apron:=smoothstep(-span.depth,-w*1.35,d)*(1.-smoothstep(w*.17,w*.70,d))
+		height=maxf(height,(lerpf(span.h0,span.h1,clampf(t,0.,1.))+.55)*apron)
+	return height
