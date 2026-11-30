@@ -2,16 +2,18 @@ extends RefCounted
 
 const Nature=preload("res://scripts/detail_nature_models.gd")
 const Water=preload("res://scripts/landform_water.gdshader")
-const KINDS:=["outcrop","sea_arch","rock","cascade","reeds","pool","meadow"]
+const KINDS:=["outcrop","sea_arch","talus","rock","cascade","reeds","pool","meadow"]
 static var library: Dictionary={}
 static var finishes: Dictionary={}
 
 static func finish(kind:String) -> Material:
 	if finishes.has(kind):return finishes[kind]
 	var mat: Material
-	if kind=="cliff":
+	if kind in ["cliff","coastal_cliff","wet_cliff"]:
 		var stone:=ShaderMaterial.new()
 		stone.shader=preload("res://scripts/cliff_paint.gdshader")
+		stone.set_shader_parameter("shore",kind=="coastal_cliff")
+		stone.set_shader_parameter("spring",kind=="wet_cliff")
 		stone.set_shader_parameter("strata",preload("res://assets/painted/nature/limestone.png"))
 		stone.set_shader_parameter("turf",preload("res://assets/painted/nature/wild_grass.png"))
 		mat=stone
@@ -46,8 +48,11 @@ static func make(kind:String,variant:=0,detail:=false) -> ArrayMesh:
 	if kind=="outcrop":
 		st.set_material(finish("cliff"))
 		escarpment(st,variant,detail)
-	elif kind=="sea_arch":
+	elif kind=="talus":
 		st.set_material(finish("cliff"))
+		fallen_slab(st,variant,detail)
+	elif kind=="sea_arch":
+		st.set_material(finish("coastal_cliff"))
 		sea_arch(st,variant,detail)
 	elif kind=="rock":
 		var role:="boulder"
@@ -98,7 +103,9 @@ static func escarpment(st:SurfaceTool,variant:int,detail:bool) -> void:
 			var fracture:=maxf(0.0,1.0-absf(fault)/.098)
 			var notch:=maxf(0.0,1.0-absf(t-.76+.05*variant)/.17)
 			var exposed:=1.-smoothstep(8.,12.,float(j))
-			var x:=layer.x+envelope*(rough*.26-fracture*.62-notch*.17+sin(j*3.4+variant)*.07)
+			var toe:=smoothstep(.24,1.15,-layer.y)
+			var buttress:=.27*toe*(.4+.6*cos(t*12.+variant))
+			var x:=layer.x+envelope*(rough*.21-fracture*.33-notch*.13+buttress+sin(j*3.4+variant)*.035)
 			var y:=layer.y+envelope*(rough*.048+sin(t*8+layer.y*3)*.024-exposed*(.14*fracture+.065*notch))
 			row.append(Vector3(x,y,z))
 		if i>0:
@@ -124,8 +131,10 @@ static func sea_arch(st:SurfaceTool,v:int,detail:bool) -> void:
 	for i in range(spans+1):
 		var t:=float(i)/spans
 		var z:=lerpf(-.45,1.94,t)
-		var opening:=1.-pow(absf((z-1.10)/.43),2.25)
-		var soffit:=lerpf(-.52,.46,smoothstep(-.46,1.08,opening))+.032*sin(9.*z+v)
+		var reach:=(z-1.10)/(.54 if z<1.10 else .42)
+		var opening:=1.-reach*reach
+		var soffit:=-.12+.72*sqrt(maxf(0.,opening))-.40*smoothstep(0.,.75,-opening)
+		soffit+=.035*sin(8.7*z+v)-.05*reach*exp(-reach*reach)
 		var nose:=smoothstep(1.63,2.01,z)
 		var crown:=1.-.21*t-.62*nose+.042*sin(5.1*z+v)
 		var width:=(1.-.47*t)*(.95+.09*sin(5*z+v))
@@ -145,8 +154,15 @@ static func sea_arch(st:SurfaceTool,v:int,detail:bool) -> void:
 				var lower:Vector2=profile[k]
 				var upper:Vector2=profile[k+inward]
 				radius=lerpf(lower.x,upper.x,clampf(inverse_lerp(lower.y,upper.y,(inner+.52)/(crown+.52)),0.,1.))
-			var x:=radius*width*(1.+.037*sin(z*17.+maxf(level,inner)*2.+v))+.19*sin(z*1.9+v)
-			row.append(Vector3(x,maxf(inner,level),z))
+			var cut_y:=maxf(inner,level)
+			# Surf undercuts the foot. A tilted joint interrupts the outer pier
+			# above the waterline and continues over the flank of the arch.
+			var surf_cut:=.12*exp(-pow((cut_y-.12)/.12,2.))
+			var fissure:=.10*exp(-pow((z-1.62-cut_y*.13)/.055,2.))
+			radius*=1.-surf_cut-fissure
+			var x:=radius*width*(1.+.037*sin(z*17.+cut_y*2.+v))+.19*sin(z*1.9+v)
+			var lip:=smoothstep(.72,.98,layer.y)*(.032*sin(z*7.1+v)+.027*sin(3.2*z+4.*layer.x))
+			row.append(Vector3(x,cut_y+lip,z))
 		if i>0:
 			for j in range(row.size()):
 				var k:=(j+1)%row.size()
@@ -158,6 +174,32 @@ static func sea_arch(st:SurfaceTool,v:int,detail:bool) -> void:
 				var tint:=Color("837967");tint.a=.02
 				face(st,row[0],row[j],row[j+1],tint)
 		previous=row
+
+# Broken bedding planes make low, tilted slabs with chipped corners.
+static func fallen_slab(st:SurfaceTool,v:int,detail:bool) -> void:
+	var outline:=[Vector2(-.83,-.47),Vector2(-.28,-.85),Vector2(.48,-.78),
+		Vector2(.98,-.25),Vector2(.71,.55),Vector2(.16,.88),Vector2(-.81,.68)]
+	var previous:Array[Vector3]=[]
+	var levels:=[Vector2(-.40,.75),Vector2(.12,1.),Vector2(.65,.94),Vector2(.83,.73)]
+	if not detail:levels.remove_at(2)
+	for layer:Vector2 in levels:
+		var row:Array[Vector3]=[]
+		for k in outline.size():
+			var base:Vector2=outline[k]
+			var p:=base*layer.y*(1.+.14*sin(k*2.65+v*1.73))
+			row.append(Vector3(p.x,layer.x+.18*p.x-.21*p.y+.055*sin(k+v),p.y))
+		if not previous.is_empty():
+			for k in row.size():
+				var n:=(k+1)%row.size()
+				var tint:=Color("928a78").lightened(.12*sin(k*2.6+v))
+				tint.a=.035
+				paint_quad(st,previous[k],row[k],row[n],previous[n],tint)
+		previous=row
+	var top:=Vector3(-.12,.88,.18)
+	for k in previous.size():
+		var ink:=Color("a9a38d")
+		ink.a=.29+.13*sin(k+v)
+		face(st,top,previous[(k+1)%previous.size()],previous[k],ink)
 
 static func pool(st:SurfaceTool,variant:int,detail:bool) -> void:
 	var count:=48 if detail else 24
@@ -180,7 +222,7 @@ static func bank(angle:float,variant:int) -> Vector3:
 # The waterfall faces local +Z, toward the river. Its crown is a spring
 # recessed between fractured buttresses. The solid sill and water share a lip.
 static func cascade_rock(st:SurfaceTool,v:int,detail:bool) -> void:
-	st.set_material(finish("cliff"))
+	st.set_material(finish("wet_cliff"))
 	# A wet spine undercuts the lip and changes width down the face.
 	# Its crown is just under the spring and its foot sits under the splash.
 	var apron:Array[Vector3]=[]
@@ -201,42 +243,68 @@ static func cascade_rock(st:SurfaceTool,v:int,detail:bool) -> void:
 		paint_quad(st,apron[k],apron[k]+back,apron[k+1]+back,apron[k+1],wet)
 	# One continuous table of rock feeds the spring. The brow retreats into
 	# a notch at the water lip and both wings descend into the riverbank.
-	var prev:Array[Vector3]=[]
+	var wall:Array[PackedVector3Array]=[]
 	var steps:=80 if detail else 40
-	var levels:=[Vector2(.50,-.65),Vector2(.41,.09),Vector2(.24,.22),
-		Vector2(.19,.41),Vector2(.25,.45),Vector2(.11,.52),Vector2(.09,.71),
-		Vector2(.14,.74),Vector2(.075,.96),Vector2(-.11,1.),Vector2(-.50,.95),
-		Vector2(-.83,.77),Vector2(-1.08,-.40)]
+	var tiers:=22 if detail else 12
 	for i in range(steps+1):
 		var x:=lerpf(-2.9,3.35,float(i)/steps)
 		var taper:=smoothstep(-2.9,-1.48,x)*smoothstep(-3.35,-1.82,-x)
 		var slit:=exp(-pow(x/.22,2))
 		var ledge:=sin(x*2.7+.3*v)*.083+sin(x*5.7+v)*.029
 		var brow:=(1.03+ledge-.08*slit)*taper-.14*(1.-taper)
-		var row:Array[Vector3]=[]
-		for j in levels.size():
-			var layer:Vector2=levels[j]
-			var grain:=x+.052*layer.y+.026*sin(x*3.+layer.y)
-			var joint:=pow(maxf(0.,cos(grain*12.+sin(grain*3.)+v)),7.)
-			var relief:=(.15*sin(x*3.1)+.07*sin(x*7.+.4*v)-.105*joint)*(1.-slit)
-			var z:=layer.x+relief-.48*slit-.10*absf(x)+.04*sin(x*2.4+layer.y*3)
-			var y:=minf(layer.y,0.)+maxf(layer.y,0.)*brow
-			row.append(Vector3(x,y,z))
-		if i>0:
-			for j in range(row.size()-1):
-				var color:=Color("867c67").lerp(Color("ac9f85"),.45+.30*sin(j*2.1+x*.53))
-				if j in [3,6]:color=color.darkened(.24)
-				color=color.darkened(.23*slit)
-				color.a=smoothstep(7.5,9.3,float(j))
-				paint_quad(st,prev[j],row[j],row[j+1],prev[j+1],color)
-		prev=row
-	var chips:=10 if detail else 6
-	for i in chips:
-		var side:=1.0 if i%2==0 else -1.0
-		var x:=side*(.29+.7*fposmod(i*.618+v*.23,1))
-		var z:=.29+.33*fposmod(i*.414+v*.13,1)
-		var size:=.11+.10*fposmod(i*.73,1)
-		spur(st,Vector2(x,z),Vector2(size,size*.74),.05+size*.67,i+41,false)
+		var row:=PackedVector3Array()
+		for j in range(tiers+1):
+			var t:=float(j)/tiers
+			var h:=lerpf(-.45,brow,t)
+			var cut:=x+.085*h+.052*sin(x*2.3+h*4.1)
+			var fault:=pow(maxf(0.,cos(cut*9.+1.2*sin(cut*2.1)+v)),5.)
+			var ribs:=.105*sin(cut*3.1)+.075*sin(cut*6.7+v)-.14*fault
+			var toe:=1.-smoothstep(.07,.38,h)
+			var z:=.045+.31*(1.-t)+toe*(.11+.13*cos(x*3.5))
+			z+=ribs*(1.-slit)-.52*slit-.10*absf(x)
+			# The resistant beds pinch out laterally, leaving separate shelves.
+			var dip:=.052*sin(x*2.1)+.028*x
+			var shelf:=smoothstep(.18,.88,cos(x*2.8+v))
+			z+=.12*shelf*exp(-pow((h-.39-dip)/.073,2))
+			z+=.092*(1.-shelf)*exp(-pow((h-.71+.041*sin(x*3.))/.055,2))
+			row.append(Vector3(x,h,z))
+		var edge:=row[-1]
+		row.append(edge+Vector3(0,.016,-.17))
+		row.append(Vector3(x,brow*.95,edge.z-.69))
+		row.append(Vector3(x,-.45,edge.z-1.42))
+		wall.append(row)
+	# Average tangents along the exposed face so narrow joints catch light
+	# without a hard lighting break at each tessellation row.
+	var normals:Array[PackedVector3Array]=[]
+	for i in wall.size():
+		var column:=PackedVector3Array()
+		for j in wall[i].size():
+			var dx:=wall[mini(i+1,steps)][j]-wall[maxi(i-1,0)][j]
+			var dy:=wall[i][mini(j+1,wall[i].size()-1)]-wall[i][maxi(0,j-1)]
+			column.append(dx.cross(dy).normalized())
+		normals.append(column)
+	for i in steps:
+		for j in wall[i].size()-1:
+			var shade:=Color("9b927f")
+			shade.a=smoothstep(tiers-.3,tiers+1.5,float(j))*.76
+			st.set_color(shade.srgb_to_linear())
+			for k:Vector2i in [Vector2i(i,j),Vector2i(i+1,j+1),Vector2i(i+1,j),
+					Vector2i(i,j),Vector2i(i,j+1),Vector2i(i+1,j+1)]:
+				st.set_normal(normals[k.x][k.y])
+				st.set_uv(Vector2.ZERO)
+				st.add_vertex(wall[k.x][k.y])
+	# Broken slabs below the falls nest in two uneven banks of scree. Keep
+	# the central plunge pool clear, with the largest fragments close to rock.
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=17341+v*9127
+	for i in (17 if detail else 8):
+		var side:float=-1. if i%2==0 else 1.
+		var size:=rng.randf_range(.15,.31) if i<6 else rng.randf_range(.048,.15)
+		var x:=side*rng.randf_range(.39,1.56)
+		var z:=rng.randf_range(.17,.43)+(.25-size)*.85
+		var point:=Vector3(x,.015 if i<6 else -.012,z)
+		var basis:=Basis(Vector3.UP,rng.randf()*TAU).scaled_local(Vector3(size,size*.52,size*.81))
+		st.append_from(make("talus",i%3,detail),0,Transform3D(basis,point))
 
 static func paint_quad(st:SurfaceTool,a:Vector3,b:Vector3,c:Vector3,d:Vector3,tint:Color) -> void:
 	var n:=(b-a).cross(c-a)
@@ -246,44 +314,6 @@ static func paint_quad(st:SurfaceTool,a:Vector3,b:Vector3,c:Vector3,d:Vector3,ti
 	for p:Vector3 in [a,b,c,d]:
 		uv.append(Vector2(p.dot(shift),p.y+.40*p.z))
 	face(st,a,b,c,tint,uv[0],uv[1],uv[2]);face(st,a,c,d,tint,uv[0],uv[2],uv[3])
-
-static func spur(st:SurfaceTool,at:Vector2,radius:Vector2,height:float,id:int,detail:bool) -> void:
-	var sides:=10 if detail else 8
-	var layers:=[Vector2(-.85,1.21),Vector2(.12,1.07),Vector2(.44,.94),Vector2(.49,.85),Vector2(.53,.93),Vector2(.85,.76),Vector2(1.,.57)]
-	var previous:Array[Vector3]=[]
-	for j in layers.size():
-		var ring:Array[Vector3]=[]
-		var level:Vector2=layers[j]
-		for k in sides:
-			var a:=TAU*k/sides+.21*sin(id*3.17)+.080*sin(k*7.7+id)
-			var cut:=.86+.15*cos(a*3+id*.53)+.07*sin(a*5-id)
-			var joint:=.11*sin(id+4*a)*sin(PI*clampf(level.x,0,1))
-			var x:=cos(a)*cut*level.y
-			var z:=sin(a)*cut*level.y
-			var tip:=height*(level.x+maxf(level.x,0)*(.14*x+.072*sin(a*2.0+id)+.032*sin(a*4.0-id)))
-			ring.append(Vector3(at.x+radius.x*(x+(.12+.16*sin(id))*level.x+joint),tip,at.y+radius.y*(z-.24*level.x+joint*.48)))
-		if j>0:
-			for k in sides:
-				var next:=(k+1)%sides
-				var foot:=Color("605b53").lerp(Color("a49985"),.45+.32*cos(k*2.3+id*.9))
-				var color:=foot.lightened(.07*j) if j>=4 else foot
-				if j==3:color=foot.darkened(.14)
-				color.a=.11 if j>=5 else .02
-				paint_quad(st,previous[k],ring[k],ring[next],previous[next],color)
-		previous=ring
-	var crown:=Vector3(at.x+(.10+.22*sin(id))*radius.x,height*(1.025+.09*cos(id)),at.y-.16*radius.y)
-	for k in sides:
-		var tint:=Color("aaa38c").lerp(Color("81905c"),.41+.34*sin(id+k*.65))
-		tint.a=.50+.32*sin(k*1.25+id)
-		face(st,crown,previous[(k+1)%sides],previous[k],tint)
-	if detail and height>.5:
-		# Narrow weathered joints descending from selected crown notches.
-		for k in [1,3]:
-			var p:=previous[k]
-			var out:=Vector3((p.x-at.x)/radius.x,0,(p.z-at.y)/radius.y).normalized()
-			var split:=p+out*.005
-			var base:=split+out*radius.x*.105-Vector3.UP*height*.22
-			face(st,split,base,base+Vector3(.009,0,.004),Color("5f615400"))
 
 static func cascade(st:SurfaceTool,variant:int,detail:bool) -> void:
 	var edges:=12 if detail else 8

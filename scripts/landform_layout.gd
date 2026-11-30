@@ -96,6 +96,7 @@ func generate(host:Node,c:int,r:int,cliffs_only:=false) -> Array:
 				var p:=a+normal*(float(points[i].width)+0.4)*(1.0 if roll<0.25 else -1.0)
 				part(rows,"reeds",p,Vector3(3.0,2.1,2.1),yaw+i,i)
 	elif roll<.26 and add_headland(rows,host,c,r,roll,yaw):
+		if not cliffs_only:add_rockfall(rows,host,Vector2i(c,r),seed_value)
 		return rows
 	elif (cell.mountain or cell.h>34) and roll<0.19:
 		add_ridge(rows,center,axis,across,yaw,roll,c+r)
@@ -127,7 +128,28 @@ func generate(host:Node,c:int,r:int,cliffs_only:=false) -> Array:
 		for i in 5:
 			var p:=center+axis*(i-2)*3.7+across*sin(i+yaw)*2.2
 			part(rows,"rock",p,Vector3(2.1+i*0.3,1+i*0.22,2.3),yaw+i,i)
+	if not cliffs_only:add_rockfall(rows,host,Vector2i(c,r),seed_value)
 	return rows
+
+static func add_rockfall(rows:Array,host:Node,source:Vector2i,seed_value:int) -> void:
+	for i in rows.size():
+		var bank:Dictionary=rows[i]
+		if bank.kind!="outcrop" or minf(bank.crest_a,bank.crest_b)<2.6:continue
+		var rng:=RandomNumberGenerator.new()
+		rng.seed=hash(Vector3i(source.x,source.y,seed_value))+i*57203
+		if rng.randf()>.45:continue
+		var tangent:Vector2=(bank.b-bank.a).normalized()
+		var outward:Vector2=bank.across
+		var foot:Vector2=bank.at+outward*(bank.size.x*1.14)+tangent*rng.randf_range(-2.,2.)
+		for j in rng.randi_range(3,6):
+			var size:=rng.randf_range(1.05,1.85) if j==0 else rng.randf_range(.27,.93)
+			var p:=foot+tangent*rng.randf_range(-3.,3.)+outward*rng.randf_range(.05,2.4)
+			var tile:Variant=Grid.cell_at(p.x,p.y)
+			if tile==null:continue
+			part(rows,"talus",p,Vector3(size,size*rng.randf_range(.38,.76),size*rng.randf_range(.57,1.)),rng.randf()*TAU,rng.randi_range(0,2))
+			if bank.setting=="coast":
+				rows.back()["setting"]="coast"
+				if not host.grid[tile.y*Grid.COLS+tile.x].land:rows.back()["shore_owner"]=source
 
 # Each span stores both crest endpoints. Adjacent owners share the exact same
 # cross section, including where a ridge passes into another streamed tile.
