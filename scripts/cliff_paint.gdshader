@@ -20,8 +20,12 @@ void fragment() {
 	vec3 rock=stone*mix(vec3(.64,.68,.71),vec3(1.13,1.08,.97),clamp(dot(COLOR.rgb,vec3(.30,.53,.17))*2.35,0.,1.));
 	vec4 grass=texture(turf,top*.88+cut.r*.073);
 	float cover=smoothstep(.29,.70,COLOR.a+(grass.a-.47)*.44+(cut.a-.5)*.49);
-	vec3 cap=mix(vec3(dot(grass.rgb,vec3(.32,.54,.14))),grass.rgb,.58)*vec3(.69,.66,.54);
-	ALBEDO=mix(rock*vec3(.68,.72,.74),cap,cover*.86);
+	float bedding=bed.y*9.5+cut.r*.38+.15*sin(bed.x*2.7+bed.z*2.1);
+	float joint=1.-smoothstep(.012,.105,abs(fract(bedding)-.5));
+	float seam=joint*(.3+.7*smoothstep(.03,.52,value))*(1.-axis.y);
+	rock*=1.-seam*.31;
+	vec3 cap=mix(vec3(dot(grass.rgb,vec3(.32,.54,.14))),grass.rgb,.69)*vec3(.79,.83,.62);
+	ALBEDO=mix(rock*vec3(.68,.72,.74),cap,cover*.95);
 	ROUGHNESS=.93;
 	SPECULAR=.13;
 }

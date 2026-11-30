@@ -2,7 +2,7 @@ extends RefCounted
 
 const Nature=preload("res://scripts/detail_nature_models.gd")
 const Water=preload("res://scripts/landform_water.gdshader")
-const KINDS:=["outcrop","rock","cascade","reeds","pool","meadow"]
+const KINDS:=["outcrop","sea_arch","rock","cascade","reeds","pool","meadow"]
 static var library: Dictionary={}
 static var finishes: Dictionary={}
 
@@ -46,6 +46,9 @@ static func make(kind:String,variant:=0,detail:=false) -> ArrayMesh:
 	if kind=="outcrop":
 		st.set_material(finish("cliff"))
 		escarpment(st,variant,detail)
+	elif kind=="sea_arch":
+		st.set_material(finish("cliff"))
+		sea_arch(st,variant,detail)
 	elif kind=="rock":
 		var role:="boulder"
 		var base:=Nature.rock_mesh(role,variant)
@@ -80,7 +83,7 @@ static func make(kind:String,variant:=0,detail:=false) -> ArrayMesh:
 # Side A is the exposed rock face. The opposite bank slopes back into soil.
 static func escarpment(st:SurfaceTool,variant:int,detail:bool) -> void:
 	var spans:=32 if detail else 16
-	var profile:=[Vector2(1.15,-2.8),Vector2(.94,-.66),Vector2(.83,-.44),Vector2(.79,-.415),Vector2(.87,-.385),Vector2(.71,-.22),Vector2(.68,-.195),Vector2(.75,-.175),Vector2(.61,-.045),Vector2(.43,0),Vector2(.05,.024),Vector2(-.43,-.09),Vector2(-1.08,-.42),Vector2(-1.9,-1.7)]
+	var profile:=[Vector2(1.15,-2.8),Vector2(.94,-.66),Vector2(.83,-.44),Vector2(.79,-.415),Vector2(.87,-.385),Vector2(.71,-.22),Vector2(.68,-.195),Vector2(.75,-.175),Vector2(.61,-.045),Vector2(.48,0),Vector2(-.30,.025),Vector2(-1.28,.018),Vector2(-2.2,-.20),Vector2(-3.55,-1.68)]
 	var paints:=["615b50","948a71","686251","b5a684","938775","695f54","c2b199","a99982","c3b598","aaac7b","889162","777f50","676e46"]
 	var prior:Array[Vector3]=[]
 	for i in range(spans+1):
@@ -94,19 +97,67 @@ static func escarpment(st:SurfaceTool,variant:int,detail:bool) -> void:
 			var fault:=t-(.28+.17*variant+.065*layer.y)
 			var fracture:=maxf(0.0,1.0-absf(fault)/.098)
 			var notch:=maxf(0.0,1.0-absf(t-.76+.05*variant)/.17)
+			var exposed:=1.-smoothstep(8.,12.,float(j))
 			var x:=layer.x+envelope*(rough*.26-fracture*.62-notch*.17+sin(j*3.4+variant)*.07)
-			var y:=layer.y+envelope*(rough*.095+sin(t*8+layer.y*3)*.057-.42*fracture-.14*notch)
+			var y:=layer.y+envelope*(rough*.048+sin(t*8+layer.y*3)*.024-exposed*(.14*fracture+.065*notch))
 			row.append(Vector3(x,y,z))
 		if i>0:
 			for j in row.size()-1:
 				var tint:=Color(paints[j]).darkened(.065*maxf(0,rough))
-				tint.a=clampf((j-8.3)/3.2,0,.98)
+				tint.a=clampf((j-7.9)/1.8,0,.99)
 				var a:=prior[j];var b:=row[j];var c:=row[j+1];var d:=prior[j+1]
 				var uv_a:=Vector2(a.z,a.y-a.x*.28);var uv_b:=Vector2(b.z,b.y-b.x*.28)
 				var uv_c:=Vector2(c.z,c.y-c.x*.28);var uv_d:=Vector2(d.z,d.y-d.x*.28)
 				face(st,a,c,b,tint,uv_a,uv_c,uv_b)
 				face(st,a,d,c,tint,uv_a,uv_d,uv_c)
 		prior=row
+
+# An eroded headland projecting along +Z. The vault is actually open on both
+# sides. Each section runs from one wet foot across the crown to the other.
+static func sea_arch(st:SurfaceTool,v:int,detail:bool) -> void:
+	var spans:=48 if detail else 24
+	var previous:Array[Vector3]=[]
+	var profile:=[Vector2(-.86,0.),Vector2(-.97,.18),Vector2(-.83,.24),
+		Vector2(-.90,.46),Vector2(-.75,.52),Vector2(-.71,.89),Vector2(-.51,1.),
+		Vector2(.18,1.025),Vector2(.62,.95),Vector2(.81,.75),Vector2(.74,.67),
+		Vector2(.90,.54),Vector2(.87,.29),Vector2(1.,.22),Vector2(.89,0.)]
+	for i in range(spans+1):
+		var t:=float(i)/spans
+		var z:=lerpf(-.45,1.94,t)
+		var opening:=1.-pow(absf((z-1.10)/.43),2.25)
+		var soffit:=lerpf(-.52,.46,smoothstep(-.46,1.08,opening))+.032*sin(9.*z+v)
+		var nose:=smoothstep(1.63,2.01,z)
+		var crown:=1.-.21*t-.62*nose+.042*sin(5.1*z+v)
+		var width:=(1.-.47*t)*(.95+.09*sin(5*z+v))
+		var row:Array[Vector3]=[]
+		for j in profile.size():
+			var layer:Vector2=profile[j]
+			var inner:=soffit+.048*layer.x+.025*sin(8.*z+layer.x*2.)
+			# Cut the vault through already-bedded rock. Exposed seams keep
+			# their elevation across the opening instead of tracing its roof.
+			var level:=lerpf(-.52,crown,layer.y)
+			var radius:=layer.x
+			if level<inner:
+				var inward:=1 if j<7 else -1
+				var k:=j
+				while profile[k+inward].y<(inner+.52)/(crown+.52):
+					k+=inward
+				var lower:Vector2=profile[k]
+				var upper:Vector2=profile[k+inward]
+				radius=lerpf(lower.x,upper.x,clampf(inverse_lerp(lower.y,upper.y,(inner+.52)/(crown+.52)),0.,1.))
+			var x:=radius*width*(1.+.037*sin(z*17.+maxf(level,inner)*2.+v))+.19*sin(z*1.9+v)
+			row.append(Vector3(x,maxf(inner,level),z))
+		if i>0:
+			for j in range(row.size()):
+				var k:=(j+1)%row.size()
+				var color:=Color("b1a184") if j<row.size()-1 else Color("4a4b46")
+				color.a=.86 if j in [6,7] else .06
+				paint_quad(st,previous[j],row[j],row[k],previous[k],color)
+		if i in [0,spans]:
+			for j in range(1,row.size()-1):
+				var tint:=Color("837967");tint.a=.02
+				face(st,row[0],row[j],row[j+1],tint)
+		previous=row
 
 static func pool(st:SurfaceTool,variant:int,detail:bool) -> void:
 	var count:=48 if detail else 24
@@ -148,21 +199,37 @@ static func cascade_rock(st:SurfaceTool,v:int,detail:bool) -> void:
 		var back:=Vector3(0,-.005,-.55)
 		var wet:=Color("747967");wet.a=.14
 		paint_quad(st,apron[k],apron[k]+back,apron[k+1]+back,apron[k+1],wet)
-	# Overlapping fins have distinct tips and recessed breaks between them.
-	var fins:=[
-		[Vector2(-1.01,-.21),Vector2(.42,.52),.55],
-		[Vector2(-.76,-.22),Vector2(.43,.64),.94],
-		[Vector2(-.48,-.16),Vector2(.37,.54),1.23],
-		[Vector2(-.27,-.28),Vector2(.23,.45),1.09],
-		[Vector2(.28,-.33),Vector2(.23,.47),1.18],
-		[Vector2(.55,-.18),Vector2(.38,.60),1.31],
-		[Vector2(.84,-.24),Vector2(.42,.55),.91],
-		[Vector2(1.11,-.32),Vector2(.41,.44),.60],
-		[Vector2(-.53,.26),Vector2(.29,.30),.52],
-		[Vector2(.48,.23),Vector2(.26,.26),.65]]
-	for i in fins.size():
-		var f:Array=fins[i]
-		spur(st,f[0],f[1],f[2],i+v*11,detail)
+	# One continuous table of rock feeds the spring. The brow retreats into
+	# a notch at the water lip and both wings descend into the riverbank.
+	var prev:Array[Vector3]=[]
+	var steps:=80 if detail else 40
+	var levels:=[Vector2(.50,-.65),Vector2(.41,.09),Vector2(.24,.22),
+		Vector2(.19,.41),Vector2(.25,.45),Vector2(.11,.52),Vector2(.09,.71),
+		Vector2(.14,.74),Vector2(.075,.96),Vector2(-.11,1.),Vector2(-.68,1.02),
+		Vector2(-1.16,.83),Vector2(-1.78,-.40)]
+	for i in range(steps+1):
+		var x:=lerpf(-2.9,3.35,float(i)/steps)
+		var taper:=smoothstep(-2.9,-1.48,x)*smoothstep(-3.35,-1.82,-x)
+		var slit:=exp(-pow(x/.22,2))
+		var ledge:=sin(x*2.7+.3*v)*.083+sin(x*5.7+v)*.029
+		var brow:=(1.03+ledge-.08*slit)*taper-.14*(1.-taper)
+		var row:Array[Vector3]=[]
+		for j in levels.size():
+			var layer:Vector2=levels[j]
+			var grain:=x+.052*layer.y+.026*sin(x*3.+layer.y)
+			var joint:=pow(maxf(0.,cos(grain*12.+sin(grain*3.)+v)),7.)
+			var relief:=(.15*sin(x*3.1)+.07*sin(x*7.+.4*v)-.105*joint)*(1.-slit)
+			var z:=layer.x+relief-.48*slit-.10*absf(x)+.04*sin(x*2.4+layer.y*3)
+			var y:=minf(layer.y,0.)+maxf(layer.y,0.)*brow
+			row.append(Vector3(x,y,z))
+		if i>0:
+			for j in range(row.size()-1):
+				var color:=Color("867c67").lerp(Color("ac9f85"),.45+.30*sin(j*2.1+x*.53))
+				if j in [3,6]:color=color.darkened(.24)
+				color=color.darkened(.23*slit)
+				color.a=smoothstep(7.5,9.3,float(j))
+				paint_quad(st,prev[j],row[j],row[j+1],prev[j+1],color)
+		prev=row
 	var chips:=10 if detail else 6
 	for i in chips:
 		var side:=1.0 if i%2==0 else -1.0

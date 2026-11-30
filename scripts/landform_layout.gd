@@ -56,7 +56,7 @@ func for_tile(host:Node,c:int,r:int) -> Array:
 				else:eviction_keys.append(key)
 				sources[key]=generate(host,x,z)
 			for item:Dictionary in sources[key]:
-				if Grid.cell_at(item.at.x,item.at.y)==Vector2i(c,r):result.append(item)
+				if item.get("shore_owner",Grid.cell_at(item.at.x,item.at.y))==Vector2i(c,r):result.append(item)
 	return result
 
 func generate(host:Node,c:int,r:int) -> Array:
@@ -72,6 +72,8 @@ func generate(host:Node,c:int,r:int) -> Array:
 	var across:=axis.orthogonal()
 	if cell.get("riverTo") is Dictionary and cell.get("river",false) and roll<0.52:
 		var points:=Rivers.sample(host.grid,host.world_height_samples,cell,host.world_river_graph,12)
+		if roll>.31 and float(cell.h)>7.0 and not cell.get("ford",false) and not cell.get("bridge",false):
+			add_gorge(rows,points,c+r)
 		var made_fall:=false
 		for i in range(1,points.size()-1,2):
 			var a:=Vector2(points[i].x,points[i].z)
@@ -93,10 +95,12 @@ func generate(host:Node,c:int,r:int) -> Array:
 			elif cell.h<28:
 				var p:=a+normal*(float(points[i].width)+0.4)*(1.0 if roll<0.25 else -1.0)
 				part(rows,"reeds",p,Vector3(3.0,2.1,2.1),yaw+i,i)
+	elif roll<.26 and add_headland(rows,host,c,r,roll,yaw):
+		return rows
 	elif (cell.mountain or cell.h>34) and roll<0.19:
 		add_ridge(rows,center,axis,across,yaw,roll,c+r)
 		if roll<0.075:
-			add_ridge(rows,center+across*17.0,axis,-across,yaw+1.6,roll+0.58,c-r)
+			add_ridge(rows,center-across*22.0,axis,across,yaw+1.6,roll+0.58,c-r)
 	elif cell.h>2.5 and cell.h<18 and float(host.moisture[index])>0.56 and roll<0.098:
 		var offsets:=[Vector2(-30,4),Vector2(-9,-2),Vector2(12,5),Vector2(30,12),Vector2(4,17)]
 		for i in offsets.size():
@@ -129,7 +133,7 @@ func generate(host:Node,c:int,r:int) -> Array:
 static func add_ridge(rows:Array,center:Vector2,axis:Vector2,across:Vector2,phase:float,roll:float,salt:int) -> void:
 	var points:Array[Vector2]=[]
 	var crests:Array[float]=[]
-	var width:=4.7+1.9*sin(phase)*sin(phase)
+	var width:=5.6+2.2*sin(phase)*sin(phase)
 	for j in 9:
 		var t:=float(j)/8.0
 		var along:=lerpf(-40,40,t)
@@ -137,9 +141,78 @@ static func add_ridge(rows:Array,center:Vector2,axis:Vector2,across:Vector2,phas
 		points.append(center+axis*along+across*bend)
 		var outline:=pow(maxf(0.0,sin(PI*t)),.64)
 		crests.append(lerpf(-1.3,5.5+3.1*pow(sin(phase+t*5),2),outline))
-	for j in 8:
-		var mid:=points[j].lerp(points[j+1],.5)
-		part(rows,"outcrop",mid,Vector3(width,8,1),atan2(axis.x,axis.y),salt+j)
-		rows.back().merge({"a":points[j],"b":points[j+1],"crest_a":crests[j],"crest_b":crests[j+1],"across":across})
-		if posmod(j+salt,3)==0 and j>0 and j<7:
+	append_bank(rows,points,crests,across,width,salt,"terrace")
+	for j in range(1,7):
+		if posmod(j+salt,3)==0:
+			var mid:=points[j].lerp(points[j+1],.5)
 			part(rows,"rock",mid+across*(width+2.7),Vector3(1.7+roll,1.3,2.1),phase+j,j)
+
+static func append_bank(rows:Array,points:Array[Vector2],crests:Array[float],across:Vector2,width:float,salt:int,setting:String) -> void:
+	# Keep each instance right-handed. Mirroring a lit MultiMesh flips the
+	# turf normals on one gorge wall in the compatibility renderer.
+	if across.cross(points[-1]-points[0])<0.:
+		points=points.duplicate()
+		crests=crests.duplicate()
+		points.reverse()
+		crests.reverse()
+	for j in range(points.size()-1):
+		var mid:=points[j].lerp(points[j+1],.5)
+		part(rows,"outcrop",mid,Vector3(width,8,1),across.angle(),salt+j)
+		rows.back().merge({"a":points[j],"b":points[j+1],"crest_a":crests[j],"crest_b":crests[j+1],"across":across,"setting":setting})
+
+# Both walls follow the same sampled channel, with room for its variable width.
+static func add_gorge(rows:Array,channel:Array,salt:int) -> void:
+	if channel.size()<5:return
+	var start:=Vector2(channel[0].x,channel[0].z)
+	var end:=Vector2(channel[-1].x,channel[-1].z)
+	var normal:=(end-start).normalized().orthogonal()
+	if normal.length_squared()<.9:return
+	for side:float in [-1,1]:
+		var points:Array[Vector2]=[]
+		var crests:Array[float]=[]
+		for j in range(0,channel.size(),2):
+			var sample:Dictionary=channel[j]
+			var t:=float(j)/(channel.size()-1)
+			var bend:=1.6*sin(7.*t+salt+side)
+			points.append(Vector2(sample.x,sample.z)+normal*side*(sample.width+6.6+bend))
+			crests.append(-1.1+smoothstep(.0,.32,t)*smoothstep(.0,.28,1.-t)*(8.4+2.2*sin(4*t+side)))
+		append_bank(rows,points,crests,-normal*side,3.8,salt+int(side),"gorge")
+
+# Trace the shore at several stations; a sea arch grows out from the middle
+# of some headlands. Both the rock and the opening are three-dimensional.
+static func add_headland(rows:Array,host:Node,c:int,r:int,roll:float,phase:float) -> bool:
+	var center:=Grid.center(c,r)
+	var sea_dir:=Vector2.ZERO
+	for dir:Vector2i in Grid.DIRECTIONS:
+		var tile:=Vector2i(c,r)+dir
+		if tile.x>=0 and tile.x<Grid.COLS and tile.y>=0 and tile.y<Grid.ROWS and not host.grid[tile.y*Grid.COLS+tile.x].land:
+			sea_dir+=Vector2(dir)
+	if sea_dir.length_squared()<.5:return false
+	sea_dir=sea_dir.normalized()
+	var along:=sea_dir.orthogonal()
+	var points:Array[Vector2]=[]
+	var crests:Array[float]=[]
+	for j in 9:
+		var t:=float(j)/8
+		var station:=center+along*(t-.5)*68
+		var dry:=station-sea_dir*22.
+		var wet:=station+sea_dir*55.
+		if Terrain.height_at(host.world_height_samples,dry.x,dry.y)<1. or Terrain.height_at(host.world_height_samples,wet.x,wet.y)>1.:return false
+		for i in 7:
+			var mid:=dry.lerp(wet,.5)
+			if Terrain.height_at(host.world_height_samples,mid.x,mid.y)>1.:dry=mid
+			else:wet=mid
+		points.append(dry-sea_dir*5.5)
+		crests.append(-1.5+smoothstep(.0,.28,t)*smoothstep(.0,.32,1.-t)*(9.+2.8*sin(t*5+phase)))
+	append_bank(rows,points,crests,sea_dir,5.1,c+r,"coast")
+	if roll<.12:
+		var origin:=points[4]
+		part(rows,"sea_arch",origin,Vector3(6,crests[4],12),atan2(sea_dir.x,sea_dir.y),c+r)
+		rows.back()["setting"]="coast"
+	# A shoreline can lie inside a sea-classified campaign tile. Keep those
+	# segments with the source headland so the visible wall stays continuous.
+	for item:Dictionary in rows:
+		var tile:Variant=Grid.cell_at(item.at.x,item.at.y)
+		if tile==null or not host.grid[tile.y*Grid.COLS+tile.x].land:
+			item["shore_owner"]=Vector2i(c,r)
+	return true

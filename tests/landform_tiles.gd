@@ -22,7 +22,7 @@ func run():
 		var rows:Array=veg.layout.generate(scene,c,r)
 		var tiles:Dictionary={}
 		for row:Dictionary in rows:
-			var tile:Variant=Grid.cell_at(row.at.x,row.at.y)
+			var tile:Variant=row.get("shore_owner",Grid.cell_at(row.at.x,row.at.y))
 			if tile==null or not scene.grid[tile.y*Grid.COLS+tile.x].land:continue
 			if not veg.visible_parts(tile.x,tile.y).has(row):continue
 			if not found.has(row.kind):found[row.kind]=tile
@@ -63,10 +63,12 @@ func run():
 		if item.kind!="outcrop":continue
 		for tile:Vector2i in owners:
 			if veg.layout.for_tile(scene,tile.x,tile.y).has(item):count+=1
-		var owner:Variant=Grid.cell_at(item.at.x,item.at.y)
+		var owner:Variant=item.get("shore_owner",Grid.cell_at(item.at.x,item.at.y))
 		if owner in owners:check(count==1,"Duplicate or missing cross-tile piece")
 	check_ridge_seams(scene,veg,crossing)
 	check_falling_water()
+	check_arch_opening()
+	check_gorge_banks(veg.layout)
 	print("LANDFORMS ",found," cross-tile ridge ",owners," errors ",problems.size())
 	scene.free();quit(0 if problems.is_empty() else 1)
 
@@ -110,3 +112,27 @@ func check_falling_water() -> void:
 			if p.y>.32 and p.y<.76:mid_width=maxf(mid_width,absf(p.x-.026)*2.0)
 		check(mid_width>0.1 and mid_width<.24 and top-foot>.90,"Waterfall lost its narrow vertical silhouette")
 		check(mesh.get_surface_count()==2 and mesh.get_aabb().size.x>1.8,"Missing solid cliff shoulders")
+
+func check_arch_opening() -> void:
+	for detail in [false,true]:
+		for v in 3:
+			var faces:=Art.make("sea_arch",v,detail).get_faces()
+			for z:float in [.26,1.10,1.73]:
+				var hits:=0
+				var start:=Vector3(-2,.17,z)
+				var end:=Vector3(2,.17,z)
+				for i in range(0,faces.size(),3):
+					if Geometry3D.segment_intersects_triangle(start,end,faces[i],faces[i+1],faces[i+2])!=null:
+						hits+=1
+				check(hits==0 if z==1.10 else hits>=2,"Sea arch lost its opening or foot")
+
+func check_gorge_banks(layout:RefCounted) -> void:
+	var river:Array=[]
+	for i in 13:river.append({"x":i*4.,"z":0.,"width":4.})
+	var banks:Array=[]
+	layout.add_gorge(banks,river,13)
+	check(banks.size()==12,"River gorge lacks a bank")
+	for item:Dictionary in banks:
+		var toward_channel:=Vector2(item.at.x,0)-Vector2(item.at)
+		check(toward_channel.dot(item.across)>4.,"Gorge faces away from the water")
+		check(Vector2(item.across).cross(Vector2(item.b)-Vector2(item.a))>0.,"Gorge cap has inverted lighting")

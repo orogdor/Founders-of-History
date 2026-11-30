@@ -366,7 +366,7 @@ func visible_parts(c:int,r:int) -> Array:
 	var result:Array=[]
 	for item:Dictionary in layout.for_tile(host,c,r):
 		var p:Vector2=item.at
-		if not near_town(p) and Terrain.mesh_elevation(host.world_mesh_samples,p.x,p.y)>0.025:
+		if not near_town(p) and (item.get("setting","")=="coast" or Terrain.mesh_elevation(host.world_mesh_samples,p.x,p.y)>0.025):
 			result.append(item)
 	return result
 
@@ -409,6 +409,8 @@ func add_detail_landforms(parent:Node3D,c:int,r:int,heights:Array,visual:PackedV
 			var bh:=detail_ground_at(item.b,center,heights,visual)
 			var ridge:=ridge_transform(item,Landforms.DETAIL_XZ,3.8,ah,bh)
 			frame=ridge.basis;y=ridge.origin.y
+		elif item.kind=="sea_arch":
+			frame.y.y=size.y*3.8
 		elif item.kind=="cascade":
 			frame.y.y=size.y*3.8
 			y=stream_level(item.stream,item.water_width)+.12
