@@ -22,7 +22,7 @@ static func advance_settler(entity: Dictionary, dt: float, migration_active: boo
 	var from := Vector2i(int(entity.c), int(entity.r))
 	var first: Dictionary = entity.path[0]
 	var initial_road: float=float(road_boost.call(entity,first)) if road_boost.is_valid() else 1.0
-	rescale_travel(entity, duration(from, Vector2i(int(first.c), int(first.r)), speed,initial_road))
+	rescale_travel(entity, duration(from, Vector2i(int(first.c), int(first.r)), speed,2.4 if first.get("fantasyPassage",false) else initial_road))
 	entity.travelClock = float(entity.get("travelClock", 0.0)) + dt
 	for step in 6:
 		if entity.path.is_empty(): break
@@ -30,7 +30,7 @@ static func advance_settler(entity: Dictionary, dt: float, migration_active: boo
 		from = Vector2i(int(entity.c), int(entity.r))
 		var target := Vector2i(int(next.c), int(next.r))
 		var road: float=float(road_boost.call(entity,next)) if road_boost.is_valid() else 1.0
-		var travel_duration := duration(from, target, speed,road)
+		var travel_duration := duration(from, target, speed,2.4 if next.get("fantasyPassage",false) else road)
 		entity.travelDuration = travel_duration
 		if entity.travelClock + 0.0000001 < travel_duration: break
 		entity.travelClock = maxf(0.0, entity.travelClock - travel_duration)
@@ -54,7 +54,7 @@ static func advance_army(state: Dictionary,army: Dictionary,dt: float,migration_
 	var speed:=3.0*(7.5 if migration_active else 1.0)*multiplier
 	var first: Dictionary=army.path[0]
 	var initial_road: float=float(road_boost.call(army,first)) if road_boost.is_valid() else 1.0
-	rescale_travel(army,duration(Vector2i(int(army.c),int(army.r)),Vector2i(int(first.c),int(first.r)),speed,initial_road))
+	rescale_travel(army,duration(Vector2i(int(army.c),int(army.r)),Vector2i(int(first.c),int(first.r)),speed,2.4 if first.get("fantasyPassage",false) else initial_road))
 	army.travelClock=float(army.get("travelClock",0))+dt
 	for step in 6:
 		if army.path.is_empty():break
@@ -62,7 +62,7 @@ static func advance_army(state: Dictionary,army: Dictionary,dt: float,migration_
 		if not can_traverse.call(army.team,next):army.path=[];army.travelClock=0.0;break
 		var from:=Vector2i(int(army.c),int(army.r));var target:=Vector2i(int(next.c),int(next.r))
 		var road: float=float(road_boost.call(army,next)) if road_boost.is_valid() else 1.0
-		var travel_duration:=duration(from,target,speed,road);army.travelDuration=travel_duration
+		var travel_duration:=duration(from,target,speed,2.4 if next.get("fantasyPassage",false) else road);army.travelDuration=travel_duration
 		if float(army.travelClock)+0.0000001<travel_duration:break
 		army.travelClock=maxf(0,float(army.travelClock)-travel_duration)
 		army.c=target.x;army.r=target.y;army.path.pop_front()

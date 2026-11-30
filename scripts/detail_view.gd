@@ -139,6 +139,7 @@ func build(cells: Array, c: int, r: int, terrain_color: Color, biome: String, se
 	if ResourceLoader.exists(bag_path):
 		var bag: Node3D=load(bag_path).instantiate();bag.position=Vector3(0,0.91,-0.3)/1.66;bag.scale=Vector3.ONE/1.66;person.add_child(bag)
 	landscape_glades=preload("res://scripts/landform_layout.gd").glades(cells,c,r,seed)
+	if host!=null and host.has_method("detail_landscape_for"):landscape_glades.append_array(host.fantasy_sites.glades(Vector2i(c,r)))
 	add_nature(biome)
 	if cells[r*Terrain.Grid.COLS+c].land:add_ground_cover(biome)
 

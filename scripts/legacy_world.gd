@@ -89,5 +89,20 @@ static func legacy_rivers(cells:Array,seed:int,starts:Array)->void:
    if not cell.land or near:continue
    cell.river=true;cell.riverDir=river_direction(path[maxi(0,i-1)],path[mini(path.size()-1,i+1)])
    if not cell.get("ford",false) and (i%8==floori(Geography.noise(cell.c+91,cell.r+13,seed)*4)+3 or i==path.size()-2):cell.ford=true
+  # Expose the traced downstream reach to the shared river renderer and
+  # riverbank landmarks. Keep fords and migration clearings on the old grid.
+  for i in path.size():
+   var source_cell:Dictionary=path[i]
+   if not source_cell.get("river",false) or source_cell.has("riverTo"):continue
+   var outlet:Dictionary={}
+   if i+1<path.size():
+    var downstream:Dictionary=path[i+1]
+    if downstream.get("river",false) and float(downstream.h)<float(source_cell.h):outlet=downstream
+   else:
+    for dir:Vector2i in Grid.DIRECTIONS:
+     var p:=Vector2i(source_cell.c,source_cell.r)+dir
+     if p.x<0 or p.x>=Grid.COLS or p.y<0 or p.y>=Grid.ROWS:continue
+     if not cells[p.y*Grid.COLS+p.x].land:outlet=cells[p.y*Grid.COLS+p.x];break
+   if not outlet.is_empty():source_cell.riverTo={"c":outlet.c,"r":outlet.r}
  for cell in cells:
   if cell.get("river",false) and cell.mountain:cell.ford=false

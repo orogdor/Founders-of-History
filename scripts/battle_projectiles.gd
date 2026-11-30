@@ -26,6 +26,9 @@ static func damage_man(battle: Dictionary,attacker: Variant,target: Dictionary,a
   if splash:shot="stone"
   else:shot=actor.m.get("projectile",actor.u.get("projectile"))
  amount*=Siege.cover(actor,target,shot)
+ if battle.has("ribShelter") and shot!=null and str(shot)!="":
+  var shelter:Dictionary=battle.ribShelter
+  if absf(float(target.m.x)-shelter.x)<8. and absf(float(target.m.z)-shelter.z)<13.:amount*=0.65
  var man: Dictionary=target.m;var unit: Dictionary=target.u;var before:=float(man.hp)
  man.hp=maxf(0,before-amount);man.hitTime=battle.elapsed;var hit:=before-float(man.hp)
  if attacker is Dictionary:

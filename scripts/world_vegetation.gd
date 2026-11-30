@@ -256,6 +256,7 @@ func build_chunk(key: String,serial: int) -> void:
 			var center:=Grid.center(c,r)
 			add_landscape(sets,c,r)
 			var clearings:=Landforms.glades(host.grid,c,r,seed_value)
+			clearings.append_array(host.fantasy_sites.glades(Vector2i(c,r)))
 			if cell.mountain:continue
 			var biome: String=host.visual_biome(index)
 			var probability:=Scatter.probability(biome,spacing,0.60)
