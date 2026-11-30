@@ -2,9 +2,16 @@ extends RefCounted
 
 const SHADER=preload("res://scripts/ground_blend.gdshader")
 const PaintedMaterials=preload("res://scripts/painted_building_materials.gd")
-const FAMILIES=[PaintedMaterials.MEADOW,PaintedMaterials.FOREST,PaintedMaterials.SOIL,PaintedMaterials.SAND]
 const NATURE_ART := "res://assets/painted/nature/"
-const NATURE_FAMILIES := ["wild_grass", "limestone", "scree"]
+# Both zoom levels share the same eight colour/height variants for each biome.
+const TERRAIN_ATLASES := {
+	"meadow": NATURE_ART + "meadow_paint.webp",
+	"forest": NATURE_ART + "forest_paint.webp",
+	"soil": NATURE_ART + "soil_paint.webp",
+	"stone": NATURE_ART + "outcrop_paint.webp",
+	"sand": PaintedMaterials.ROOT + "sand_atlas.png",
+}
+const NATURE_FAMILIES := ["scree"]
 static var requested:=false
 static var requests: Dictionary={}
 static var textures: Dictionary={}
@@ -15,8 +22,8 @@ static var materials: Dictionary={}
 static func request_assets() -> void:
 	if requested:return
 	requested=true
-	for family in FAMILIES:
-		var path: String=PaintedMaterials.ROOT+family+"_atlas.png"
+	for family in TERRAIN_ATLASES:
+		var path: String=TERRAIN_ATLASES[family]
 		requests[family]={"path":path,"error":ResourceLoader.load_threaded_request(path,"Texture2D",false)}
 	for family: String in NATURE_FAMILIES:
 		var path := NATURE_ART + family + ".png"
@@ -53,9 +60,9 @@ static func make_material(color: Color,forest: float) -> ShaderMaterial:
 	var key:=color.to_html()+":"+str(forest)
 	if materials.has(key):return materials[key]
 	var material:=ShaderMaterial.new();material.shader=SHADER
-	for family in FAMILIES:
+	for family in TERRAIN_ATLASES:
 		var atlas: Texture2D=textures.get(family)
-		if atlas==null:atlas=PaintedMaterials.atlas(family)
+		if atlas==null:atlas=load(TERRAIN_ATLASES[family])
 		material.set_shader_parameter("painted_"+family,atlas)
 	for family: String in NATURE_FAMILIES:
 		var pigment: Texture2D = textures.get(family)

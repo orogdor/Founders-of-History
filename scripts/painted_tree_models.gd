@@ -56,8 +56,8 @@ static func tree_material() -> ShaderMaterial:
 	if material == null:
 		material = ShaderMaterial.new()
 		material.shader = SHADER
-		material.set_shader_parameter("leaf_color", Painted.texture(Painted.FOLIAGE, 3))
-		material.set_shader_parameter("bark_color", Painted.texture(Painted.BARK, 3))
+		material.set_shader_parameter("leaf_color", Painted.atlas(Painted.FOLIAGE))
+		material.set_shader_parameter("bark_color", Painted.atlas(Painted.BARK))
 	return material
 
 

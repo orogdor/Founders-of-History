@@ -20,7 +20,8 @@ void fragment() {
 	float grading = 0.86 + 0.30 * pigment.a;
 	vec3 colour = mix(leaves.rgb, leaves.rgb * vec3(0.96, 0.94, 0.70) + pigment.rgb * 0.15, 0.48);
 	float light = dot(colour, vec3(0.26,0.61,0.13));
-	ALBEDO = mix(vec3(light), colour, 0.73) * grading * species_tint.rgb * vec3(0.95, 0.90, 0.95);
+	vec3 leaf_tone = mix(vec3(0.79, 0.91, 0.96), vec3(1.12, 1.05, 0.88), smoothstep(0.07, 0.52, light));
+	ALBEDO = mix(vec3(light), colour, 0.91) * grading * species_tint.rgb * leaf_tone;
 	vec3 up = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 	NORMAL = normalize(mix(NORMAL, up, 0.38));
 	BACKLIGHT = ALBEDO * 0.16;

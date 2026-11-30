@@ -39,7 +39,7 @@ void fragment(){
     ? painted_regions(painted_forest,lp/110.0,lp/435.0)
     : painted_regions(painted_meadow,lp/138.0,lp/420.0);
   float brush=dot(paint.rgb,vec3(0.30,0.59,0.11));
-  land*=mix(1.0,0.91+brush*0.43+(paint.a-0.5)*0.05,grassy);
+  land=mix(land,land*(0.91+brush*0.36)+(paint.rgb-land)*0.24,grassy);
   surface_height=mix(surface_height,paint.a,grassy);
  }
  float heath=smoothstep(0.62,0.80,n149(lp*0.034+8.0));land=mix(land,land*vec3(0.94,0.90,0.97),heath*grassy*0.25);
@@ -51,15 +51,15 @@ void fragment(){
  rock_col=mix(rock_col,vec3(0.20,0.23,0.17),smoothstep(0.55,0.80,n149(lp*0.07+9.0))*(1.0-smoothstep(0.45,0.75,slope))*0.55);
  rock_col*=0.80+0.20*smoothstep(0.15,0.55,fissure);rock_col=mix(rock_col,rock_col*vec3(0.98,0.92,0.84),smoothstep(0.55,0.85,mid)*0.6);
  float scree=smoothstep(rock_at-0.20,rock_at-0.06,slope)*(1.0-rock)*smoothstep(26.0,44.0,elev);
- float exposed=max(earth*(1.0-grassy),scree);
+ float exposed=max((0.30+0.70*earth)*(1.0-grassy),scree);
  if(exposed>0.05){
   vec4 dirt=painted_regions(painted_soil,lp/115.0,lp/405.0);
-  land*=mix(1.0,0.89+dot(dirt.rgb,vec3(0.30,0.59,0.11))*0.42,exposed);
+  land=mix(land,mix(land,dirt.rgb,0.17)*(0.91+dot(dirt.rgb,vec3(0.30,0.59,0.11))*0.32),exposed);
   surface_height=mix(surface_height,dirt.a,exposed);
  }
  if(rock>0.05){
   vec4 stone=painted_regions(painted_stone,lp/92.0,lp/385.0);
-  rock_col*=0.86+dot(stone.rgb,vec3(0.30,0.59,0.11))*0.37;
+  rock_col=mix(rock_col,stone.rgb,0.44);
   surface_height=mix(surface_height,stone.a,rock);
  }
  vec3 col=mix(land,vec3(0.34,0.32,0.29)*(0.88+fine*0.2),scree*0.75);col=mix(col,rock_col,rock);
@@ -75,5 +75,5 @@ void fragment(){
  col=mix(col,vec3(0.84,0.86,0.90)*(0.95+fine*0.06),snow);
  vec2 cw=lp*0.0035+vec2(TIME*0.010,TIME*0.004);float cloud=smoothstep(0.52,0.78,n149(cw)*0.65+n149(cw*2.3+4.0)*0.35);
  NORMAL=painted_relief(VERTEX,NORMAL,surface_height,0.007);
- ALBEDO=col*(1.0-cloud*0.16)+vec3(0.035,0.012,0.035)+rock*vec3(0.06);ROUGHNESS=1.0;METALLIC=0.0;
+ ALBEDO=col*(1.0-cloud*0.13);ROUGHNESS=1.0;METALLIC=0.0;
 }

@@ -399,11 +399,8 @@ func build_world() -> void:
 	var mesh_instance:=MeshInstance3D.new();terrain=mesh_instance;mesh_instance.mesh=mesh
 	var ground:=ShaderMaterial.new();ground.shader=load("res://scripts/world_terrain.gdshader")
 	ground.set_shader_parameter("world_center",Vector2(Grid.WORLD_CENTER_X,Grid.WORLD_CENTER_Z))
-	ground.set_shader_parameter("painted_meadow",PaintedMaterials.atlas(PaintedMaterials.MEADOW))
-	ground.set_shader_parameter("painted_forest",PaintedMaterials.atlas(PaintedMaterials.FOREST))
-	ground.set_shader_parameter("painted_soil",PaintedMaterials.atlas(PaintedMaterials.SOIL))
-	ground.set_shader_parameter("painted_stone",PaintedMaterials.atlas(PaintedMaterials.STONE))
-	ground.set_shader_parameter("painted_sand",PaintedMaterials.atlas(PaintedMaterials.SAND))
+	for family in DetailGroundMaterial.TERRAIN_ATLASES:
+		ground.set_shader_parameter("painted_" + family, load(DetailGroundMaterial.TERRAIN_ATLASES[family]))
 	mesh_instance.set_surface_override_material(0,ground)
 	if mesh.get_surface_count()>1:
 		var river:=ShaderMaterial.new();river.shader=load("res://scripts/world_river.gdshader")

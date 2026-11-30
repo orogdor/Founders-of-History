@@ -48,9 +48,8 @@ vec4 sample_paint(vec2 uv, vec2 slope, float depth) {
 	}
 	vec2 travel = (gradient_x * slope.x + gradient_y * slope.y) * depth;
 	travel *= min(1.0, 0.075 / max(length(travel), 0.00001));
-	float height = height_at(uv, gradient_x, gradient_y);
 	vec2 hit = length(travel) > 0.008 ? trace_height(uv, travel, gradient_x, gradient_y) : uv;
-	return vec4(textureGrad(albedo_map, hit, gradient_x, gradient_y).rgb, height);
+	return vec4(textureGrad(albedo_map, hit, gradient_x, gradient_y).rgb, height_at(hit, gradient_x, gradient_y));
 }
 
 void fragment() {
