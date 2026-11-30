@@ -65,5 +65,48 @@ func run():
 			if veg.layout.for_tile(scene,tile.x,tile.y).has(item):count+=1
 		var owner:Variant=Grid.cell_at(item.at.x,item.at.y)
 		if owner in owners:check(count==1,"Duplicate or missing cross-tile piece")
+	check_ridge_seams(scene,veg,crossing)
+	check_falling_water()
 	print("LANDFORMS ",found," cross-tile ridge ",owners," errors ",problems.size())
 	scene.free();quit(0 if problems.is_empty() else 1)
+
+func ridge_end(mesh:Mesh,z:float) -> Array[Vector3]:
+	var edge:Array[Vector3]=[]
+	for p:Vector3 in mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+		if is_equal_approx(p.z,z) and not edge.has(p):edge.append(p)
+	edge.sort_custom(func(a,b):return a.y<b.y)
+	return edge
+
+func check_ridge_seams(scene:Node,veg:Node,rows:Array) -> void:
+	var joined:=0
+	var terrain=preload("res://scripts/world_terrain.gd")
+	for a:Dictionary in rows:
+		if a.kind!="outcrop":continue
+		for b:Dictionary in rows:
+			if b.kind!="outcrop" or not a.b.is_equal_approx(b.a):continue
+			var h0:float=terrain.mesh_elevation(scene.world_mesh_samples,a.a.x,a.a.y)
+			var h1:float=terrain.mesh_elevation(scene.world_mesh_samples,a.b.x,a.b.y)
+			var h2:float=terrain.mesh_elevation(scene.world_mesh_samples,b.b.x,b.b.y)
+			var left:Transform3D=veg.ridge_transform(a,Vector2.ONE*.04,.04,h0,h1)
+			var right:Transform3D=veg.ridge_transform(b,Vector2.ONE*.04,.04,h1,h2)
+			var row_a:=ridge_end(Art.make("outcrop",a.variant,false),1.0)
+			var row_b:=ridge_end(Art.make("outcrop",b.variant,true),-1.0)
+			check(row_a.size()==row_b.size() and row_a.size()>6,"Incomplete cliff cross section")
+			var offset:Vector2=(a.at-b.at)*.04
+			for i in mini(row_a.size(),row_b.size()):
+				check((left*row_a[i]+Vector3(offset.x,0,offset.y)).distance_to(right*row_b[i])<0.0002,"Visible split at tile or LOD boundary")
+			joined+=1
+	check(joined>=3,"No contiguous ridge checked")
+
+func check_falling_water() -> void:
+	for detail in [false,true]:
+		var mesh:=Art.make("cascade",1,detail)
+		var water:=mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array
+		var mid_width:=0.0
+		var top:=-INF
+		var foot:=INF
+		for p in water:
+			top=maxf(top,p.y);foot=minf(foot,p.y)
+			if p.y>.32 and p.y<.76:mid_width=maxf(mid_width,absf(p.x-.026)*2.0)
+		check(mid_width>0.1 and mid_width<.24 and top-foot>.90,"Waterfall lost its narrow vertical silhouette")
+		check(mesh.get_surface_count()==2 and mesh.get_aabb().size.x>1.8,"Missing solid cliff shoulders")

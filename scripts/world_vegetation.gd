@@ -376,9 +376,14 @@ func add_landscape(sets:Dictionary,c:int,r:int) -> void:
 		var size:Vector3=item.size*SCALE
 		var frame:=Basis(Vector3.UP,item.yaw).scaled_local(size)
 		var y:=Terrain.mesh_elevation(host.world_mesh_samples,p.x,p.y)
-		if item.kind=="cascade":
-			var normal:=Vector2(cos(item.yaw),-sin(item.yaw))*float(item.size.x)/1.75
-			y=(Terrain.mesh_elevation(host.world_mesh_samples,p.x+normal.x,p.y+normal.y)+Terrain.mesh_elevation(host.world_mesh_samples,p.x-normal.x,p.y-normal.y))*.5+0.11-size.y
+		if item.kind=="outcrop":
+			var ah:=Terrain.mesh_elevation(host.world_mesh_samples,item.a.x,item.a.y)
+			var bh:=Terrain.mesh_elevation(host.world_mesh_samples,item.b.x,item.b.y)
+			var ridge:=ridge_transform(item,Vector2.ONE*SCALE,SCALE,ah,bh)
+			frame=ridge.basis;y=ridge.origin.y
+		elif item.kind=="cascade":
+			var stream:Vector2=item.stream
+			y=Terrain.mesh_elevation(host.world_mesh_samples,stream.x,stream.y)+.095
 		elif item.kind=="pool":
 			var slope:=Vector2(Terrain.mesh_elevation(host.world_mesh_samples,p.x+1,p.y)-Terrain.mesh_elevation(host.world_mesh_samples,p.x-1,p.y),Terrain.mesh_elevation(host.world_mesh_samples,p.x,p.y+1)-Terrain.mesh_elevation(host.world_mesh_samples,p.x,p.y-1))/(2*SCALE)
 			frame.x.y=slope.dot(Vector2(frame.x.x,frame.x.z));frame.z.y=slope.dot(Vector2(frame.z.x,frame.z.z))
@@ -399,14 +404,14 @@ func add_detail_landforms(parent:Node3D,c:int,r:int,heights:Array,visual:PackedV
 		var size:Vector3=item.size
 		var frame:=Basis.from_scale(Vector3(4.5,1.0,3.9))*Basis(Vector3.UP,item.yaw).scaled_local(size)
 		var y:=LocalTerrain.visual_rendered_height(heights,visual,local.x,local.y)
-		if item.kind=="outcrop":frame.y.y*=2.35
-		if item.kind=="cascade":
-			var end:=p+Vector2(sin(item.yaw),cos(item.yaw))*size.z
-			var width:=size.x/1.75
-			var foot:=stream_level(end,width)
-			var lip:=stream_level(p,width)
-			frame.y.y=maxf(.55,lip-foot)
-			y=foot+.07
+		if item.kind=="outcrop":
+			var ah:=detail_ground_at(item.a,center,heights,visual)
+			var bh:=detail_ground_at(item.b,center,heights,visual)
+			var ridge:=ridge_transform(item,Landforms.DETAIL_XZ,3.8,ah,bh)
+			frame=ridge.basis;y=ridge.origin.y
+		elif item.kind=="cascade":
+			frame.y.y=size.y*3.8
+			y=stream_level(item.stream,item.water_width)+.12
 		elif item.kind=="pool":
 			key+="/%d" % shaped_pools.size()
 			shaped_pools[key]=fit_pool(Art.make("pool",item.variant,true),frame,local,y,center,heights,visual)
@@ -455,3 +460,22 @@ func fit_pool(source:ArrayMesh,frame:Basis,local:Vector2,ground:float,center:Vec
 	arrays[Mesh.ARRAY_VERTEX]=vertices
 	var mesh:=ArrayMesh.new();mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays);mesh.surface_set_material(0,source.surface_get_material(0))
 	return mesh
+
+# Local z=-1 and z=1 map to the two shared crest points. Across is fixed for
+# the whole ridge, so both faces and the turf cap meet at every tile boundary.
+func ridge_transform(item:Dictionary,xz:Vector2,y_scale:float,ah:float,bh:float) -> Transform3D:
+	var across:Vector2=item.across*xz*float(item.size.x)
+	var span:Vector2=(item.b-item.a)*xz*.5
+	var start_y:=ah+float(item.crest_a)*y_scale
+	var end_y:=bh+float(item.crest_b)*y_scale
+	var basis:=Basis(Vector3(across.x,0,across.y),Vector3.UP*float(item.size.y)*y_scale,Vector3(span.x,(end_y-start_y)*.5,span.y))
+	return Transform3D(basis,Vector3.UP*(start_y+end_y)*.5)
+
+func detail_ground_at(at:Vector2,center:Vector2,heights:Array,visual:PackedVector4Array) -> float:
+	var p:Vector2=(at-center)*Landforms.DETAIL_XZ
+	if absf(p.x)<=112.5 and absf(p.y)<=97.5:
+		return LocalTerrain.visual_rendered_height(heights,visual,p.x,p.y)
+	var tile:Variant=Grid.cell_at(at.x,at.y)
+	if tile==null:return LocalTerrain.visual_rendered_height(heights,visual,p.x,p.y)
+	p=(at-Grid.center(tile.x,tile.y))*Landforms.DETAIL_XZ
+	return LocalTerrain.visual_rendered_height(LocalTerrain.tile_heights(host.grid,tile.x,tile.y),host.detail_visual_for(tile.x,tile.y),p.x,p.y)
