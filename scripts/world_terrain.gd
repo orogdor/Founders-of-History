@@ -233,11 +233,13 @@ static func refine_coasts(mesh: ArrayMesh,cells: Array,heights: PackedFloat32Arr
 				if changed.has(idx):continue
 				changed[idx]=true
 				var p:=Vector2(Grid.ORIGIN_X,Grid.ORIGIN_Z)+Vector2(corner)*(50./SUBDIVISIONS)
-				vertices[idx].y+=shelves.lift(p)*.04
-				normals[idx]=shelf_normal(shelves,p,normals[idx])
+				var profile:Vector3=shelves.terrace_sample(p)
+				vertices[idx].y+=shelf_delta(shelves,base,p,profile)
+				uv[idx].y=profile.z
+				normals[idx]=shelf_normal(shelves,base,p,normals[idx])
 	var raw:=base.duplicate()
 	for item in context.extra:
-		vertices.append(item.position);vertex_colors.append(item.color);normals.append(item.normal);uv.append(Vector2(item.height,0));raw.append(item.height)
+		vertices.append(item.position);vertex_colors.append(item.color);normals.append(item.normal);uv.append(Vector2(item.height,item.face));raw.append(item.height)
 	var sampled: Dictionary={};var step:=2.0/SUBDIVISIONS
 	for key in special:
 		var c:=int(key)%cols;var r:=floori(float(key)/cols);var ox: float=float(c)*step-Grid.COLS;var oz: float=float(r)*step-Grid.ROWS
@@ -283,21 +285,31 @@ static func coast_vertex(context: Dictionary,gx: int,gz: int) -> int:
 		normal=Vector3(l-r,2.0/SUBDIVISIONS,t-b).normalized()
 		tint=sample_color(context.cells,context.colors,x,z,h,int(context.seed))
 	var y:=maxf(0.,(h-.7)*.04)
+	var profile:=Vector3.ZERO
 	if context.shelves!=null:
 		var at:=Vector2(x,z)
-		y+=context.shelves.lift(at)*.04
-		normal=shelf_normal(context.shelves,at,normal)
+		profile=context.shelves.terrace_sample(at)
+		y+=shelf_delta(context.shelves,context.base,at,profile)
+		normal=shelf_normal(context.shelves,context.base,at,normal)
 	var position:=Vector3(float(gx)*.25/SUBDIVISIONS-Grid.COLS,y,float(gz)*.25/SUBDIVISIONS-Grid.ROWS)
 	var index: int=context.vertices.size()+context.extra.size()
-	context.extra.append({"position":position,"height":h,"normal":normal,"color":tint})
+	context.extra.append({"position":position,"height":h,"face":profile.z,"normal":normal,"color":tint})
 	context.cache[key]=index
 	return index
 
 
-static func shelf_normal(shelves:RefCounted,at:Vector2,normal:Vector3) -> Vector3:
-	var grad_x:float=(shelves.lift(at+Vector2.RIGHT)-shelves.lift(at-Vector2.RIGHT))*.5
-	var grad_z:float=(shelves.lift(at+Vector2.DOWN)-shelves.lift(at-Vector2.DOWN))*.5
-	return (normal/normal.y-Vector3(grad_x,0,grad_z)).normalized()
+static func shelf_delta(shelves:RefCounted,base:PackedFloat32Array,p:Vector2,profile:Vector3) -> float:
+	var delta:float=shelves.lift(p)*.04
+	if profile.x!=0. or profile.y!=0.:
+		delta+=mesh_elevation(base,p.x+profile.x,p.y+profile.y)-mesh_elevation(base,p.x,p.y)
+	return delta
+
+static func shelf_normal(shelves:RefCounted,base:PackedFloat32Array,at:Vector2,normal:Vector3) -> Vector3:
+	var left:=at-Vector2.RIGHT;var right:=at+Vector2.RIGHT
+	var up:=at-Vector2.DOWN;var down:=at+Vector2.DOWN
+	var dx:=shelf_delta(shelves,base,right,shelves.terrace_sample(right))-shelf_delta(shelves,base,left,shelves.terrace_sample(left))
+	var dz:=shelf_delta(shelves,base,down,shelves.terrace_sample(down))-shelf_delta(shelves,base,up,shelves.terrace_sample(up))
+	return (normal/normal.y-Vector3(dx,0,dz)/.08).normalized()
 
 static func build_ocean(terrain: ArrayMesh) -> ArrayMesh:
 	var source: Array=terrain.surface_get_arrays(0)

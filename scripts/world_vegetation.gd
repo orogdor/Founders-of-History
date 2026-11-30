@@ -367,6 +367,7 @@ func visible_parts(c:int,r:int) -> Array:
 	var result:Array=[]
 	for item:Dictionary in layout.for_tile(host,c,r):
 		var p:Vector2=item.at
+		if item.kind=="outcrop" and item.setting in ["terrace","gorge"]:continue
 		if not near_town(p) and (item.get("setting","")=="coast" or Terrain.mesh_elevation(host.world_mesh_samples,p.x,p.y)>0.025):
 			result.append(item)
 	return result

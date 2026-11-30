@@ -7,6 +7,7 @@ const CELL:=float(Grid.TILE)/Terrain.SUBDIVISIONS
 var belts:=preload("res://scripts/escarpment_belts.gd").new()
 var buckets:Dictionary={}
 var rims:Dictionary={}
+var terraces:Dictionary={}
 var river_sources:Dictionary={}
 
 func bucket(p:Vector2) -> Vector2i:
@@ -15,6 +16,7 @@ func bucket(p:Vector2) -> Vector2i:
 func rebuild(host:Node) -> void:
 	buckets.clear()
 	rims.clear()
+	terraces.clear()
 	river_sources.clear()
 	belts.rebuild(host)
 	for index:int in belts.sensitive_sources:
@@ -27,7 +29,7 @@ func rebuild(host:Node) -> void:
 			if item.kind=="cascade" or item.get("setting","")=="gorge":
 				river_sources[Vector2i(cell.c,cell.r)]=true
 			if item.kind=="outcrop":
-				index_span(item.a,item.b,item.across,item.size.x,item.crest_a,item.crest_b)
+				index_span(item.a,item.b,item.across,item.size.x,item.crest_a,item.crest_b,item.setting in ["terrace","gorge"])
 			elif item.kind=="cascade":
 				var front:=Vector2(sin(item.yaw),cos(item.yaw))
 				var tangent:=front.orthogonal()
@@ -46,12 +48,14 @@ func rebuild(host:Node) -> void:
 					previous=p
 					previous_h=h
 
-func index_span(a:Vector2,b:Vector2,front:Vector2,width:float,h0:float,h1:float) -> void:
+func index_span(a:Vector2,b:Vector2,front:Vector2,width:float,h0:float,h1:float,terrain_step:=false) -> void:
 	var direction:=b-a
 	var determinant:=direction.cross(front)
 	if absf(determinant)<.01:return
-	var depth:=maxf(23.,width*5.8)
+	var depth:=maxf(23.,width*5.8) if not terrain_step else width*4.5
 	var bounds:=Rect2(a,Vector2.ZERO).expand(b).expand(a-front*depth).expand(b-front*depth).grow(width+2.)
+	if terrain_step:
+		bounds=bounds.expand(a+front*depth).expand(b+front*depth)
 	var span:={"a":a,"axis":direction,"front":front,"inv_det":1./determinant,
 		"width":width,"depth":depth,"h0":h0,"h1":h1}
 	var rim:=Rect2(a,Vector2.ZERO).expand(b).grow(width+2.)
@@ -61,7 +65,10 @@ func index_span(a:Vector2,b:Vector2,front:Vector2,width:float,h0:float,h1:float)
 		for x in range(first.x,last.x+1):
 			var key:=Vector2i(x,z)
 			if not buckets.has(key):buckets[key]=[]
-			buckets[key].append(span)
+			if terrain_step:
+				if not terraces.has(key):terraces[key]=[]
+				terraces[key].append(span)
+			else:buckets[key].append(span)
 			if rim.intersects(Rect2(Vector2(Grid.ORIGIN_X,Grid.ORIGIN_Z)+Vector2(key)*CELL,Vector2.ONE*CELL)):
 				rims[key]=true
 
@@ -81,3 +88,31 @@ func lift(p:Vector2) -> float:
 		height=maxf(height,(lerpf(span.h0,span.h1,clampf(t,0.,1.))+.55)*apron)
 	if height>0.:height*=smoothstep(0.,3.0,belts.clearance(p))
 	return height
+
+# Preserve the two elevations already present on either side of the escarpment.
+# Sample farther inland above the lip and farther downhill below the toe. The
+# interval between the two seats is compressed into the face of the ground mesh.
+# xy is the sampling displacement in atlas units, z selects exposed rock paint.
+func terrace_sample(p:Vector2) -> Vector3:
+	var key:=bucket(p)
+	if not terraces.has(key):return Vector3.ZERO
+	var step:=Vector3.ZERO
+	var nearest:=INF
+	for span:Dictionary in terraces[key]:
+		var delta:Vector2=p-span.a
+		var t:float=delta.cross(span.front)*span.inv_det
+		if t<-.00001 or t>1.00001:continue
+		var d:float=Vector2(span.axis).cross(delta)*span.inv_det
+		var distance:=absf(d)
+		if distance>=span.depth or distance>=nearest:continue
+		var strength:=smoothstep(.0,4.,lerpf(span.h0,span.h1,clampf(t,0.,1.)))
+		if strength<=0.:continue
+		var transition:=smoothstep(-2.,2.,d)
+		var offset:float=(lerpf(-span.depth,span.depth,transition)-d)*strength
+		var clearance:=maxf(0.,belts.clearance(p)-1.)
+		offset=clampf(offset,-clearance,clearance)
+		var shift:Vector2=span.front*offset
+		var face:=strength*(1.-smoothstep(2.,6.,distance))*smoothstep(0.,3.,clearance)
+		step=Vector3(shift.x,shift.y,face)
+		nearest=distance
+	return step

@@ -89,7 +89,7 @@ static func visual_rendered_height(heights: Array,values: PackedVector4Array,x: 
 	var a:=visual_sample(values,x0,z0).z;var b:=visual_sample(values,x1,z0).z;var c:=visual_sample(values,x0,z1).z;var d:=visual_sample(values,x1,z1).z
 	return a+u*(b-a)+v*(c-a) if u+v<=1.0 else d+(1-u)*(c-d)+(1-v)*(b-d)
 
-static func build_mesh(heights: Array,uv_offset:=Vector2.ZERO,color_heights:=PackedVector4Array()) -> ArrayMesh:
+static func build_mesh(heights: Array,uv_offset:=Vector2.ZERO,color_heights:=PackedVector4Array(),face_mask:=PackedFloat32Array()) -> ArrayMesh:
 	var size:=MESH_DIVISIONS+1;var points:=PackedVector3Array();points.resize(size*size)
 	for j in size:
 		for i in size:
@@ -100,13 +100,17 @@ static func build_mesh(heights: Array,uv_offset:=Vector2.ZERO,color_heights:=Pac
 		for i in MESH_DIVISIONS:
 			var a:=j*size+i;var b:=a+1;var c:=a+size;var d:=c+1
 			for index in [a,b,c,b,d,c]:
-				var vertex:=points[index];surface.set_color(Color.WHITE);surface.set_uv(Vector2(vertex.x,vertex.z)+uv_offset)
+				var vertex:=points[index];surface.set_color(Color(1,1,1,0));surface.set_uv(Vector2(vertex.x,vertex.z)+uv_offset)
 				var color_data:=Vector2(vertex.y,0)
 				if color_heights.size()==17*17:
 					var px: int=int(index)%size;var pz:=floori(float(index)/size);var x0:=mini(15,px/2);var z0:=mini(15,pz/2)
 					var u:=float(px-x0*2)*0.5;var v:=float(pz-z0*2)*0.5
 					var sample: Vector4=color_heights[z0*17+x0].lerp(color_heights[z0*17+x0+1],u).lerp(color_heights[(z0+1)*17+x0].lerp(color_heights[(z0+1)*17+x0+1],u),v)
 					color_data=Vector2(sample.x,sample.y)
+					if face_mask.size()==289:
+						var at:=z0*17+x0
+						var mask:=lerpf(lerpf(face_mask[at],face_mask[at+1],u),lerpf(face_mask[at+17],face_mask[at+18],u),v)
+						surface.set_color(Color(1.,1.,1.,mask))
 				surface.set_uv2(color_data);surface.add_vertex(vertex)
 	surface.index();surface.generate_normals();surface.generate_tangents()
 	return surface.commit()

@@ -71,6 +71,7 @@ func run():
 	check_arch_opening()
 	check_gorge_banks(veg.layout)
 	check_escarpments(scene)
+	check_terrace_profile(scene)
 	print("LANDFORMS ",found," cross-tile ridge ",owners," errors ",problems.size())
 	scene.free();quit(0 if problems.is_empty() else 1)
 
@@ -200,5 +201,46 @@ func check_escarpments(scene:Node) -> void:
 	check(not belts.crossings.is_empty(),"No river cuts a regional escarpment")
 	for hit:Dictionary in belts.crossings.values():
 		check(belts.clearance(hit.at)<0.0,"Gorge placed outside the channel")
+		check(scene.cliff_ground.terrace_sample(hit.at)==Vector3.ZERO,"Terrace crosses the riverbed")
 		check(is_zero_approx(scene.cliff_ground.lift(hit.at)),"Raised terrain blocks the river")
 	print("ESCARPMENTS ",tiles_by_belt.size()," longest (tiles) ",longest," river cuts ",belts.crossings.size())
+
+
+func check_terrace_profile(scene:Node) -> void:
+	var shelf:=preload("res://scripts/cliff_ground.gd").new()
+	shelf.index_span(Vector2(0,-25),Vector2(0,25),Vector2.RIGHT,4.6,8.,8.,true)
+	# On a downhill plane h=-x the two benches must meet a single downward face.
+	var previous:=INF
+	for x in range(-46,47):
+		var point:=Vector2(x,0.)
+		var sample:=shelf.terrace_sample(point)
+		var height:=-point.x-sample.x
+		check(height<=previous+.001,"A second slope created a freestanding ridge")
+		previous=height
+		if x in [-16,-5,5,16]:
+			check(absf(absf(height)-20.7)<.001,"Ground fails to reach the lip or the toe")
+		if absi(x)>21:check(sample==Vector3.ZERO,"Terrace changes distant terrain")
+		check(is_zero_approx(shelf.lift(point)),"A separate bump remains under the terrace")
+	var tile:=Vector2i(104,85)
+	var wall:Dictionary={}
+	for row:Dictionary in scene.world_vegetation.layout.for_tile(scene,tile.x,tile.y):
+		if row.kind=="outcrop" and row.setting=="terrace" and (wall.is_empty() or row.crest_a>wall.crest_a):
+			wall=row
+	check(not wall.is_empty(),"Regression tile lacks its inland escarpment")
+	if wall.is_empty():return
+	var section:Array[Vector2]=[]
+	for offset in [-12,-6,6,12]:
+		var at:Vector2=wall.at+wall.across*offset
+		var cell:Vector2i=Grid.cell_at(at.x,at.y)
+		var local:Vector2=(at-Grid.center(cell.x,cell.y))*Vector2(4.5,3.9)
+		var ground:PackedVector4Array=scene.detail_visual_for(cell.x,cell.y)
+		var close:=Terrain.visual_rendered_height([],ground,local.x,local.y)
+		var overview:=preload("res://scripts/world_terrain.gd").mesh_elevation(scene.world_mesh_samples,at.x,at.y)
+		section.append(Vector2(close,overview))
+	for view in 2:
+		var drop:=section[1][view]-section[2][view]
+		check(drop>0.1,"The cliff must connect higher ground to lower ground in both views")
+		check(absf(section[0][view]-section[1][view])<drop*.1,"The upper terrace falls away behind the rim")
+		check(absf(section[2][view]-section[3][view])<drop*.1,"The cliff toe does not meet the lower terrace")
+	for row:Dictionary in scene.world_vegetation.visible_parts(tile.x,tile.y):
+		check(row.kind!="outcrop" or row.setting!="terrace","Freestanding terrace mesh on tile 105,86")

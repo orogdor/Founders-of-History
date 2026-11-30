@@ -76,6 +76,14 @@ void fragment(){
   col=mix(col,mix(beach_color.rgb,sand.rgb,.35),beach);
   surface_height=mix(surface_height,sand.a,beach);
  }
+ vec3 geometric=cross(dFdx(terrain_pos),dFdy(terrain_pos));
+ float steep=1.0-abs(geometric.y)/max(length(geometric),0.00001);
+ float exposure=UV.y*smoothstep(0.09,0.36,max(slope,steep));
+ if(exposure>0.001){
+  vec2 strata=vec2(dot(lp,vec2(0.034,0.023)),-elev*0.036);
+  vec3 face_color=mix(vec3(0.25,0.24,0.20),texture(painted_stone,strata).rgb,0.42);
+  col=mix(col,face_color*(0.78+0.29*mid),exposure);
+ }
  float snow_line=118.0+broad*22.0;float snow=smoothstep(snow_line,snow_line+12.0,elev)*(1.0-smoothstep(0.40,0.68,slope+fine*0.1));
  col=mix(col,vec3(0.84,0.86,0.90)*(0.95+fine*0.06),snow);
  vec2 cw=lp*0.0035+vec2(TIME*0.010,TIME*0.004);float cloud=smoothstep(0.52,0.78,n149(cw)*0.65+n149(cw*2.3+4.0)*0.35);
