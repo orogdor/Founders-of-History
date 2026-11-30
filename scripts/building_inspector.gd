@@ -162,7 +162,7 @@ func refresh() -> void:
 	worker_row.visible=needed>0 and b.type!="hall"
 	worker_limit.set_block_signals(true);worker_limit.max_value=needed;worker_limit.set_value_no_signal(0 if disabled else clampf(limit,0,needed));worker_limit.set_block_signals(false)
 	toggle.visible=b.type!="hall";toggle.text=("▶ Jätka tööd" if disabled else "Ⅱ Peata töö") if ready else ("▶ Jätka ehitust" if disabled else "Ⅱ Peata ehitus")
-	remove.visible=b.type!="hall";rotate.disabled=b.type in ["bridge","fisher","harbor"]
+	remove.visible=b.type!="hall";rotate.disabled=b.type in ["bridge","fisher","harbor","dock"]
 	var guards:=Fortifications.guards(host.game,city,b) if b.type in Fortifications.WALL_TYPES else []
 	station_guard.visible=b.type in Fortifications.WALL_TYPES and ready and not disabled and int(city.team)==0
 	release_guard.visible=station_guard.visible and not guards.is_empty()

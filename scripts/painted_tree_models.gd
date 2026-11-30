@@ -38,9 +38,14 @@ static func mesh_for(kind: String, variant: int, level: String) -> Mesh:
 		var b := float(index+1) / number_of_stem_sections
 		var start := Vector3.UP * stem_height * a * top + lean * a * a
 		var end := Vector3.UP * stem_height * b * top + lean * b * b
-		var start_radius := radius * lerpf(1.19,0.22,a)
-		var end_radius := radius * lerpf(1.19,0.22,b)
+		var start_radius := radius * (lerpf(1.07,0.22,a)+0.56*exp(-16.0*a))
+		var end_radius := radius * (lerpf(1.07,0.22,b)+0.56*exp(-16.0*b))
 		branch(builder,start,end,start_radius,end_radius,sides,trunk)
+	if level!="far" and kind in ["oak","lime","pine","spruce"]:
+		for i in 5:
+			var angle:=TAU*i/5.0+variant*0.71
+			var ray:=Vector3(cos(angle),0,sin(angle))
+			branch(builder,Vector3.UP*radius*1.3+ray*radius*0.58,ray*radius*(1.8+0.38*sin(i*2.8))-Vector3.UP*radius*0.19,radius*0.63,radius*0.12,5,trunk)
 	if kind == "palm":
 		palm_crown(builder,Vector3.UP * stem_height * top + lean,stem_height,variant,level,palette)
 	elif kind in ["spruce","pine"]:
@@ -201,7 +206,17 @@ static func branch(out: SurfaceTool,start: Vector3,end: Vector3,lower: float,upp
 		var b := right*cos(next)+front*sin(next)
 		var textured := tint.darkened(0.13*(0.5+0.5*sin(angle*3.0)))
 		textured.a=0.0
-		quad(out,start+a*lower,start+b*lower,end+a*upper,end+b*upper,(a+b).normalized(),textured,false)
+		var corners:=[start+a*lower,start+b*lower,end+a*upper,end+b*upper]
+		var normals:=[a,b,a,b]
+		var distances:=[start.y,start.y,end.y,end.y]
+		var winding:=[0,1,2,2,1,3]
+		if (corners[2]-corners[0]).cross(corners[1]-corners[0]).dot(a+b)<0:
+			winding=[0,2,1,2,3,1]
+		for k: int in winding:
+			out.set_normal(normals[k])
+			out.set_color(textured.srgb_to_linear())
+			out.set_uv(Vector2(float(index+k%2)/sides,distances[k]))
+			out.add_vertex(corners[k])
 
 
 static func quad(out: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,d: Vector3,normal: Vector3,tint: Color,leaf: bool) -> void:

@@ -27,10 +27,11 @@ void fragment() {
 		ROUGHNESS = 0.92;
 		SPECULAR = 0.22;
 	} else {
-		vec4 bark = painted_atlas_sample(bark_color, vec2(side.x * 1.1, -side.y * 0.29), paint_variant);
+		vec4 bark = painted_atlas_sample(bark_color, vec2(UV.x * 2.0, -UV.y * 0.18), paint_variant);
 		float brush = dot(bark.rgb, vec3(0.30, 0.59, 0.11));
-		ALBEDO = COLOR.rgb * (0.74 + 0.79 * brush);
-		NORMAL = painted_relief(VERTEX,NORMAL,bark.a,0.034);
+		float ridges = smoothstep(0.07, 0.43, brush);
+		ALBEDO = COLOR.rgb * mix(vec3(0.71,0.73,0.76),vec3(1.30,1.19,1.06),ridges);
+		NORMAL = painted_relief(VERTEX,NORMAL,bark.a,0.017);
 		ROUGHNESS = 0.91;
 		SPECULAR = 0.18;
 	}

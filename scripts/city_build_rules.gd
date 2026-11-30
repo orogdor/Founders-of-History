@@ -22,8 +22,8 @@ static func urban_rule(state: Dictionary, city: Dictionary, cell: Dictionary, ty
 		if not farm_ready:return "Ehita samale ruudule kõigepealt valmis põllutalu."
 	if type == "bridge" and not cell.get("river",false): return "Silda saab ehitada ainult jõeruudule."
 	if type == "bridge" and cell.get("bridge",false): return "Sellel ruudul on sild juba olemas."
-	if type == "harbor" and not is_coast: return "Sadam vajab rannikuruutu, mille kõrval on meri."
-	if type == "fisher" and not is_coast: return "Kalamehe onni saab ehitada ainult päris mererannale."
+	if type=="harbor" and not is_coast:return "Sadam vajab mereühendusega rannikuruutu."
+	if type in ["dock","fisher"] and not (is_coast or near_river or cell.get("river",false)): return "Ehitis vajab lähedale merd või jõge."
 	if type == "watermill" and not near_river and not cell.get("river",false): return "Vesiveski vajab jõge samal või naaberruudul."
 	if type == "windmill" and not cell.get("deposits",{}).get("grain",false): return "Tuuleveski vajab avatud viljakat maad."
 	var tech: String = Research.DATA.data.build_tech.get(type,"")

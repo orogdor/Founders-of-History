@@ -32,16 +32,19 @@ void fragment(){
  float meadow=n149(lp*0.094+3.0)*0.6+n149(lp*0.23+7.0)*0.4;
  vec3 lush=land*vec3(0.84,1.0,0.82),dry=land*vec3(1.13,1.05,0.76)+vec3(0.035,0.02,0.0);
  land=mix(land,mix(lush,dry,smoothstep(0.38,0.74,meadow)),grassy*0.7);
+ // Bend the paint coordinates over whole valleys. Cell boundaries no longer
+ // line up with the swatches, even on uninterrupted grassland.
+ vec2 pigment_uv=lp+vec2(n149(lp*0.0041+19.0),n149(lp*0.0037-8.0))*68.0;
  float surface_height=0.5;
  if(grassy>0.02){
   float shade=1.0-smoothstep(0.09,0.20,land.g);
   vec4 paint=shade>0.55
-    ? painted_regions(painted_forest,lp/110.0,lp/435.0)
-    : painted_regions(painted_meadow,lp/138.0,lp/420.0);
+    ? painted_regions(painted_forest,pigment_uv/110.0,lp/435.0)
+    : painted_regions(painted_meadow,pigment_uv/138.0,lp/420.0);
   float brush=dot(paint.rgb,vec3(0.30,0.59,0.11));
   float daylight=smoothstep(0.10,0.46,brush);
   vec3 ground=mix(land*vec3(0.66,0.77,0.89),land*vec3(1.35,1.20,0.88),daylight);
-  land=mix(land,mix(ground,paint.rgb,0.56),grassy);
+  land=mix(land,mix(ground,paint.rgb,0.24),grassy);
   surface_height=mix(surface_height,paint.a,grassy);
  }
  float heath=smoothstep(0.62,0.80,n149(lp*0.034+8.0));land=mix(land,land*vec3(0.94,0.90,0.97),heath*grassy*0.25);
@@ -55,12 +58,12 @@ void fragment(){
  float scree=smoothstep(rock_at-0.20,rock_at-0.06,slope)*(1.0-rock)*smoothstep(26.0,44.0,elev);
  float exposed=max((0.30+0.70*earth)*(1.0-grassy),scree);
  if(exposed>0.05){
-  vec4 dirt=painted_regions(painted_soil,lp/115.0,lp/405.0);
+  vec4 dirt=painted_regions(painted_soil,pigment_uv/115.0,lp/405.0);
   land=mix(land,mix(land,dirt.rgb,0.47)*(0.91+dot(dirt.rgb,vec3(0.30,0.59,0.11))*0.32),exposed);
   surface_height=mix(surface_height,dirt.a,exposed);
  }
  if(rock>0.05){
-  vec4 stone=painted_regions(painted_stone,lp/92.0,lp/385.0);
+  vec4 stone=painted_regions(painted_stone,pigment_uv/92.0,lp/385.0);
   rock_col=mix(rock_col,stone.rgb,0.72);
   surface_height=mix(surface_height,stone.a,rock);
  }
@@ -69,7 +72,7 @@ void fragment(){
  // transition while the Godot mesh uses a coarser adaptive shoreline.
  float beach=(1.0-smoothstep(0.7,5.8,source_height))*0.69;
  if(beach>0.02){
-  vec4 sand=painted_regions(painted_sand,lp/125.0,lp/420.0);
+  vec4 sand=painted_regions(painted_sand,pigment_uv/125.0,lp/420.0);
   col=mix(col,mix(beach_color.rgb,sand.rgb,.35),beach);
   surface_height=mix(surface_height,sand.a,beach);
  }
@@ -77,5 +80,7 @@ void fragment(){
  col=mix(col,vec3(0.84,0.86,0.90)*(0.95+fine*0.06),snow);
  vec2 cw=lp*0.0035+vec2(TIME*0.010,TIME*0.004);float cloud=smoothstep(0.52,0.78,n149(cw)*0.65+n149(cw*2.3+4.0)*0.35);
  NORMAL=painted_relief(VERTEX,NORMAL,surface_height,0.007);
- ALBEDO=col*(1.0-cloud*0.13);ROUGHNESS=1.0;METALLIC=0.0;
+ float luminance=dot(col,vec3(0.25,0.62,0.13));
+ col=mix(vec3(luminance)*vec3(1.035,1.01,0.94),col,0.72);
+ ALBEDO=col*(1.0-cloud*0.10);ROUGHNESS=1.0;METALLIC=0.0;
 }

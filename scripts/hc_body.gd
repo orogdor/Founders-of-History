@@ -193,7 +193,13 @@ static func paint(mesh: MeshInstance3D,app: Dictionary,team:=-1) -> void:
 		else:continue
 		key="%d:%s" % [mat.get_instance_id(),key]
 		if not materials.has(key):
-			if tex!=null:
+			if role=="skin":
+				var painted_skin:=ShaderMaterial.new()
+				painted_skin.shader=Paint.SKIN_SHADER
+				painted_skin.set_shader_parameter("skin_map",Paint.SKIN[app.sex])
+				painted_skin.set_shader_parameter("complexion",color)
+				materials[key]=painted_skin
+			elif tex!=null:
 				var variant:=int(app.tex.get(OUTFIT_TEX_LINK.get(mname,mname),0))
 				materials[key]=Paint.garment(mname,tex,texture(finish_path+"_height.png"),color,variant)
 			else:
@@ -202,9 +208,6 @@ static func paint(mesh: MeshInstance3D,app: Dictionary,team:=-1) -> void:
 				copy.diffuse_mode=BaseMaterial3D.DIFFUSE_TOON
 				copy.roughness=0.92
 				copy.metallic_specular=0.19
-				if role=="skin":
-					copy.albedo_texture=Paint.SKIN[app.sex]
-					copy.normal_scale=0.25
 				materials[key]=copy
 		mesh.set_surface_override_material(s,materials[key])
 

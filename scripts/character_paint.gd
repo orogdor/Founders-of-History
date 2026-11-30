@@ -1,6 +1,7 @@
 extends RefCounted
 
 const ROOT:="res://assets/painted/people/"
+const SKIN_SHADER=preload("res://scripts/painted_skin.gdshader")
 const CLOTH_SHADER=preload("res://scripts/character_cloth.gdshader")
 const SWATCHES:={
 	"fur":preload(ROOT+"fur.webp"),"leather":preload(ROOT+"leather.webp"),

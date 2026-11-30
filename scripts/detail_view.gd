@@ -197,13 +197,21 @@ static func building_design_id(type: String,age: int,design: Dictionary,tier:=1)
 	var id := designer_id(type,maxi(int(BUILD_RULES.data.age.get(type,0)),age))
 	return "palisade-tier2" if id=="palisade" and tier==2 else id
 
-func create_designed_building(type: String,age: int,design: Dictionary={},tier:=1,variation:=0) -> Node3D:
+func create_designed_building(type: String,age: int,design: Dictionary={},tier:=1,variation:=0,inland_coast:=false) -> Node3D:
+	if type=="dock":
+		var dock:=MeshInstance3D.new()
+		dock.mesh=preload("res://scripts/shore_dock.gd").mesh()
+		return dock
 	var id := building_design_id(type,age,design,tier)
 	if id.is_empty():
 		return null
 	var file := "res://assets/buildings/"+id+".glb"
 	var raw: Node3D
-	if saved_design_id(type, design)==id:
+	if inland_coast and type in ["fisher","harbor"]:
+		var land_plan: Dictionary=(design if saved_design_id(type,design)==id else Period.get_plan(id)).duplicate(true)
+		land_plan.inlandCoast=true
+		raw=HousePlanModel.from_design(land_plan,variation,true)
+	elif saved_design_id(type, design)==id:
 		raw=HousePlanModel.from_design(design,variation,true)
 	elif id=="hunter" or Period.age_of(id)>0:
 		raw=HousePlanModel.from_design(Period.get_plan(id),variation,true)
@@ -520,7 +528,7 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 		clear_area(b.x,b.z,LocalNavigation.clearance(b))
 		var y := display_height(b.x,b.z)
 		var variation:=PaintedMaterials.variant_at(tree_cell,Vector2(b.x,b.z),b.type)
-		var model := create_designed_building(b.type,age,b.get("houseDesignV354",{}),int(b.get("woodFortTierV1757",1)),variation)
+		var model := create_designed_building(b.type,age,b.get("houseDesignV354",{}),int(b.get("woodFortTierV1757",1)),variation,b.get("inlandCoast",false))
 		if model==null:
 			continue
 		if b.type=="field":

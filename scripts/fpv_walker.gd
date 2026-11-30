@@ -147,7 +147,7 @@ func pier_height(x: float,z: float) -> Variant:
 		for city in contexts:
 			if int(city.c)!=at.x or int(city.r)!=at.y:continue
 			for building in city.economy.buildings:
-				if building.get("type","") not in ["fisher","harbor"] or not building.get("ready",false) or float(building.get("hp",0))<=0:continue
+				if building.get("type","") not in ["fisher","harbor","dock"] or not building.get("ready",false) or float(building.get("hp",0))<=0:continue
 				var bx:=float(building.x)+dc*225.0;var bz:=float(building.z)+dr*195.0
 				if absf(x-bx)>35 or absf(z-bz)>35:continue
 				var surface: Variant=HouseCollision.pier_surface(host.detail_root,building,Period.campaign_age(host.game,int(city.team)),x,z,Vector2(dc*225.0,dr*195.0))
@@ -178,7 +178,7 @@ func blocked(x: float,z: float) -> bool:
 	for city in contexts:
 		if int(city.c)!=at.x or int(city.r)!=at.y:continue
 		for b in city.economy.buildings:
-			if b.get("virtual",false) or float(b.get("hp",0))<=0 or b.type in ["bridge","field","pasture","road"]:continue
+			if b.get("virtual",false) or float(b.get("hp",0))<=0 or b.type in ["dock","bridge","field","pasture","road"]:continue
 			var bounds: Variant=Navigation.clearance(b)
 			if bounds!=null:
 				var early:float=maxf(float(bounds.rx),float(bounds.rz))*2.0+35.0
