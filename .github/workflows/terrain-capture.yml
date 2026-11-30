@@ -1,0 +1,42 @@
+name: Terrain paint render check
+on:
+  push:
+    branches: [codex/terrain-paint-render-v15]
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install matching Godot and virtual display
+        run: |
+          curl -fsSL --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o /tmp/editor.zip
+          unzip -q /tmp/editor.zip -d /tmp/editor
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+      - name: Import the game
+        run: /tmp/editor/Godot* --headless --editor --path . --import > /tmp/terrain-import.log 2>&1
+      - name: Render the world, lumberjack and clothing in motion
+        env:
+          CAPTURE_DIR: /tmp/terrain-paint
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          mkdir -p "$CAPTURE_DIR"
+          set -o pipefail
+          xvfb-run -a -s '-screen 0 1280x800x24' timeout 600 /tmp/editor/Godot* --path . --audio-driver Dummy --fixed-fps 30 --resolution 1056x660 --rendering-method gl_compatibility --script res://tests/terrain_capture.gd 2>&1 | tee /tmp/terrain-render.log
+          grep -q TERRAIN_PLAYTEST_OK /tmp/terrain-render.log
+          for view in world detail chop carry edge; do test -s "$CAPTURE_DIR/$view.png"; done
+          xvfb-run -a -s '-screen 0 1280x800x24' timeout 180 /tmp/editor/Godot* --path . --audio-driver Dummy --fixed-fps 30 --resolution 800x500 --rendering-method gl_compatibility --script res://tests/garment_capture.gd 2>&1 | tee -a /tmp/terrain-render.log
+          grep -q POSE_RENDER_OK /tmp/terrain-render.log
+          test -s "$CAPTURE_DIR/pose_47.png"
+          ! grep -E 'SCRIPT ERROR|SHADER ERROR|Shader compilation failed' /tmp/terrain-render.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: terrain-render
+          path: |
+            /tmp/terrain-paint/*.png
+            /tmp/terrain-render.log
+          retention-days: 7
