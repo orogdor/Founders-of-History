@@ -9,6 +9,7 @@ const Diplomacy=preload("res://scripts/diplomacy_rules.gd")
 const Discoveries=preload("res://scripts/world_discoveries.gd")
 const NAMES={"cave":"Uduoru kosekäik","tower":"Uduoru märgutorn","amber":"Merevaigumets","market":"Rändrahva jõeturg","bones":"Hiiglase kivistunud luustik","marsh":"Virvatulede soo"}
 const SCALE:=Vector2(4.5,3.9)
+const OVERVIEW_SCALE:=.024
 var host:Node
 var rows:Array=[]
 var tiles:Dictionary={}
@@ -84,9 +85,10 @@ func add_model(parent:Node3D,record:Dictionary,detail:bool,heights:Array,visual:
 				mesh.position.y=host.world_vegetation.stream_level(Vector2(site.level.x,site.level.z),site.level.width)+.25
 			elif boat:mesh.position.y=host.world_vegetation.stream_level(coord,anchor.boat.width)+.2
 		else:
-			var map:=((coord if boat else at)-Vector2(Grid.WORLD_CENTER_X,Grid.WORLD_CENTER_Z))*.04+offset*.018
-			mesh.position=Vector3(map.x,Terrain.mesh_elevation(host.world_mesh_samples,coord.x,coord.y)+.018,map.y)
-			mesh.scale=Vector3.ONE*.018
+			var map:=((coord if boat else at)-Vector2(Grid.WORLD_CENTER_X,Grid.WORLD_CENTER_Z))*.04+offset*OVERVIEW_SCALE
+			var ground:=map/.04+Vector2(Grid.WORLD_CENTER_X,Grid.WORLD_CENTER_Z)
+			mesh.position=Vector3(map.x,Terrain.mesh_elevation(host.world_mesh_samples,ground.x,ground.y)+.018,map.y)
+			mesh.scale=Vector3.ONE*OVERVIEW_SCALE
 		mesh.rotation.y=yaw
 		root.add_child(mesh)
 		if piece.layer in ["fire","wisps"]:
@@ -183,11 +185,14 @@ func tile_site(p:Vector2i) -> Dictionary:
 		if active(record.site,record.slot):return record.site
 	return {}
 
-func glades(p:Vector2i) -> Array:
+func glades(p:Vector2i,overview:=false) -> Array:
 	var result:Array=[]
 	for record:Dictionary in tiles.get(p,[]):
 		var anchor:Dictionary=record.anchor
 		var radius:float={"tower":2.4,"market":4.3,"bones":5.2,"amber":4.5,"marsh":4.8}.get(record.site.kind,1.5)
+		if overview:
+			# Reserve the projected footprint plus the overhang of neighboring tree crowns.
+			radius={"tower":8.,"market":14.,"bones":15.5,"amber":14.,"marsh":14.,"cave":8.5}[record.site.kind]
 		result.append(Vector3(anchor.x,radius,anchor.z))
 	return result
 
