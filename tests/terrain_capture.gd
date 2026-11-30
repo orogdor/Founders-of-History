@@ -26,14 +26,29 @@ func run() -> void:
 	scene.zoom = 20.0
 	scene.update_camera()
 	if not scene.reveal_all: scene.toggle_fog()
-	for frame in 45: await process_frame
+	for frame in 240:
+		await process_frame
+		if frame > 45 and scene.world_vegetation.chunks.size() >= 5: break
 	await capture("world")
 	scene.toggle_detail()
 	assert(scene.detail_mode)
 	scene.zoom = 40.0
 	scene.update_camera()
-	for frame in 60: await process_frame
+	await process_frame
+	await process_frame
+	var deadline := Time.get_ticks_msec() + 180000
+	while scene.detail_loading_overlay.visible or not Ground.requests.is_empty() or not Ground.waiting.is_empty():
+		await process_frame
+		if Time.get_ticks_msec() > deadline:
+			push_error("Detail terrain was not ready in time")
+			quit(1)
+			return
+	for frame in 8: await process_frame
 	await capture("detail")
+	scene.zoom = 22.0
+	scene.update_camera()
+	for frame in 8: await process_frame
+	await capture("detail-near")
 	print("TERRAIN_PLAYTEST_OK")
 	quit()
 
