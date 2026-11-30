@@ -105,6 +105,11 @@ func show_entry(key: String,kind: String,team: int,pose: Dictionary,unit: Dictio
  var entry: Variant=entries.get(key)
  if entry!=null and (entry.stamp!=stamp or int(entry.team)!=team):entry.root.queue_free();entries.erase(key);entry=null
  if entry==null:entry=create_entry(key,kind,team,unit)
+ var pos:=Vector2(x,z)
+ var distance:=pos.distance_to(entry.get("last_point",pos))
+ if distance>8.0:distance=0.0
+ var dt:=maxf(0.0,float(host.elapsed)-float(entry.get("last_time",host.elapsed)))
+ entry.last_point=pos;entry.last_time=host.elapsed
  entry.root.visible=true;entry.root.position=Vector3(x,0.25 if kind=="boat" else y+float(pose.get("elevation",0)),z);entry.root.rotation.y=heading
  entry.root.set_meta("alive",true)
  var label:Variant=entry.root.get_node_or_null("ScoutName")
@@ -113,15 +118,16 @@ func show_entry(key: String,kind: String,team: int,pose: Dictionary,unit: Dictio
   label.visible=host.graphics_soldier_names and not near_camera
  for person in entry.people:
   var motion:Variant=person.get_meta("traveller_motion") if person.has_meta("traveller_motion") else null
-  if motion!=null:motion.apply(person,float(host.elapsed),bool(pose.moving))
+  if motion!=null:motion.apply(person,float(host.elapsed),bool(pose.moving),"",1.0,distance)
   var animator:Variant=person.get_meta("traveller_animation") if person.has_meta("traveller_animation") else null
   if animator!=null:
    var name: String="walk" if pose.moving and animator.has_animation("walk") else "idle"
-   if animator.has_animation(name) and animator.current_animation!=name:animator.play(name)
+   if animator.has_animation(name):
+    if animator.current_animation!=name:animator.play(name)
+    animator.speed_scale=clampf(distance*animator.current_animation_length/(Motion.STRIDE_METRES*maxf(dt,0.001)),0,5) if name=="walk" else 1.0
   if Humans.is_dressed_soldier(person):
    person.set_meta("soldier_anim","walk" if pose.moving else "idle")
-   var now:=float(host.elapsed);var dt:=clampf(now-float(person.get_meta("follow_time",now)),0.0,0.25);person.set_meta("follow_time",now)
-   Humans.follow_soldier(person,dt)
+   Humans.follow_soldier(person,dt,distance if pose.moving else -1.0)
 
 func sync() -> void:
  if host==null or not host.detail_mode:return

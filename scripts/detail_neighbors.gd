@@ -14,11 +14,16 @@ const VisualRiver=preload("res://scripts/visual_river.gd")
 var host_node: Node
 var pending: Array=[]
 var frame_wait:=0
+var center_tile:=Vector2i.ZERO
+var warmed: Dictionary={}
+var last_target:=Vector2.ZERO
+var heading:=Vector2.ZERO
 var worker: Thread
 var active_item: Dictionary={}
 
 func setup(host: Node,center: Vector2i) -> void:
 	host_node=host
+	center_tile=center
 	for dr in range(-1,2):
 		for dc in range(-1,2):
 			if dc==0 and dr==0:continue
@@ -43,22 +48,39 @@ func setup(host: Node,center: Vector2i) -> void:
 			ground.set_instance_shader_parameter("blend_neighbours",true);tile.add_child(ground)
 			var water:=MeshInstance3D.new();var plane:=PlaneMesh.new();plane.size=Vector2(225,195);water.mesh=plane;water.material_override=host.detail_ocean_for(c,r,heights,color_heights);tile.add_child(water)
 			tile.set_meta("river_segments",host.detail_landscape_for(tile,c,r,heights,color_heights))
-			if not add_known_nature(host,tile,Vector2i(c,r),heights,index) and (host.grid[index].land or host.grid[index].get("deposits",{}).get("fish",false)):
+			if host.grid[index].land or host.grid[index].get("deposits",{}).get("fish",false) or host.game.get("tileWorlds",{}).has("%d:%d" % [c,r]):
 				pending.append({"tile":tile,"at":Vector2i(c,r),"heights":heights,"index":index})
 
 func _process(_delta: float) -> void:
 	if host_node==null:return
+	var target:=Vector2(host_node.camera_target.x,host_node.camera_target.z)
+	var motion:=target-last_target
+	if motion.length_squared()>0.005:heading=motion.normalized()
+	last_target=target
+	if is_instance_valid(host_node.detail_root) and get_parent()==host_node.detail_root:prewarm_edge(target)
 	if worker!=null:
 		if worker.is_alive():return
 		var generated: Dictionary=worker.wait_to_finish();worker=null
 		if not active_item.is_empty() and is_instance_valid(active_item.tile):
+			host_node.keep_detail_preview(active_item.preview_key,generated)
 			add_known_nature(host_node,active_item.tile,active_item.at,active_item.heights,int(active_item.index),generated)
 		active_item={}
 	if pending.is_empty():return
 	frame_wait+=1
 	if frame_wait<3:return
 	frame_wait=0
-	active_item=pending.pop_front();var at: Vector2i=active_item.at
+	var lead:=target+heading*65.0
+	var best:=0
+	for i in range(1,pending.size()):
+		var candidate: Vector3=pending[i].tile.position
+		var current: Vector3=pending[best].tile.position
+		if lead.distance_squared_to(Vector2(candidate.x,candidate.z))<lead.distance_squared_to(Vector2(current.x,current.z)):best=i
+	active_item=pending.pop_at(best);var at: Vector2i=active_item.at
+	active_item.preview_key=host_node.preview_key(at.x,at.y)
+	var preview: Dictionary=host_node.detail_world_previews.get(active_item.preview_key,{})
+	if add_known_nature(host_node,active_item.tile,at,active_item.heights,active_item.index,preview):
+		active_item={}
+		return
 	if not is_instance_valid(active_item.tile):active_item={};return
 	var cell: Dictionary=host_node.city_cell_data({"c":at.x,"r":at.y}).duplicate(true)
 	# The worker only samples the nearby terrain; snapshot those dictionaries so
@@ -70,6 +92,28 @@ func _process(_delta: float) -> void:
 	worker=Thread.new()
 	var error:=worker.start(func():return DetailWorld.create(cells,cell,biome,seed))
 	if error!=OK:worker=null;add_known_nature(host_node,active_item.tile,at,active_item.heights,int(active_item.index),DetailWorld.create(cells,cell,biome,seed));active_item={}
+
+# Spread the newly exposed outer strip across frames before a camera crossing.
+func prewarm_edge(target: Vector2) -> void:
+	var direction:=Vector2i(signi(roundi(target.x)) if absf(target.x)>55 else 0,signi(roundi(target.y)) if absf(target.y)>48 else 0)
+	if direction==Vector2i.ZERO:return
+	var next:=center_tile+direction
+	for dz in [0,-1,1]:
+		for dx in [0,-1,1]:
+			var at:=next+Vector2i(dx,dz)
+			if absi(at.x-center_tile.x)<=1 and absi(at.y-center_tile.y)<=1:continue
+			if at.x<0 or at.y<0 or at.x>=Grid.COLS or at.y>=Grid.ROWS:continue
+			if not host_node.reveal_all and not host_node.game.explored[0].has("%d:%d" % [at.x,at.y]):continue
+			var stage:=int(warmed.get(at,0))
+			if stage>=4:continue
+			var heights:=Terrain.tile_heights(host_node.grid,at.x,at.y)
+			var visual: PackedVector4Array=host_node.detail_visual_for(at.x,at.y)
+			match stage:
+				1:host_node.detail_mesh_for(at.x,at.y,heights,visual)
+				2:host_node.detail_ocean_for(at.x,at.y,heights,visual)
+				3:host_node.detail_landscape_for(null,at.x,at.y,heights,visual)
+			warmed[at]=stage+1
+			return
 
 func _exit_tree() -> void:
 	if worker!=null:worker.wait_to_finish();worker=null

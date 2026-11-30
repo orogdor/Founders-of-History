@@ -17,6 +17,10 @@ static func value(x: float,z: float) -> float:
 static func clump(x: float,z: float) -> float:
 	return value(x/20.0+13.7,z/20.0+5.1)*0.7+value(x/7.0+91.3,z/7.0+47.9)*0.3
 
+# Continuous across detail-tile boundaries, including for the undergrowth pass.
+static func canopy(x: float,z: float,seed: int) -> float:
+	return clump(x+posmod(seed,317),z+posmod(seed,193))
+
 static func tree_keep(x: float,z: float,forest: bool) -> float:
 	var n:=clump(x,z)
 	return clampf(0.15+1.25*n,0,1) if forest else clampf((n-0.42)*2.6,0,1)

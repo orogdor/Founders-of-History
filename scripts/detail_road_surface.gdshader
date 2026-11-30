@@ -11,6 +11,7 @@ uniform vec4 surface_color : source_color;
 uniform vec4 shoulder_color : source_color;
 uniform float surface_frequency;
 uniform float shoulder_frequency;
+uniform bool dirt_track = false;
 uniform float relief_metres;
 uniform float surface_reflectance;
 uniform float shoulder_relief;
@@ -89,6 +90,11 @@ void fragment() {
 	}
 	ALBEDO = road * (1.0 + sweep * 0.045);
 	ALPHA = (1.0 - smoothstep(0.86, 0.99, edge)) * (1.0 - smoothstep(0.94, 1.0, across));
+	if (dirt_track) {
+		float grass = smoothstep(-0.18,0.57,sweep + chips * 0.18);
+		float ridge = 1.0 - smoothstep(0.08,0.30,across);
+		ALPHA *= 1.0 - grass * (0.74 * ridge + 0.45 * bank) * UV2.y;
+	}
 	float height_strength = 1.0 - smoothstep(35.0, 92.0, distance_to_camera);
 	NORMAL = painted_relief(VERTEX, normal, height, 0.64 * height_strength);
 	ROUGHNESS = 0.96;

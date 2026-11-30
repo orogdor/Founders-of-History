@@ -286,6 +286,7 @@ var detail_inspection := false
 var world_camera_target := Vector3.ZERO
 var world_zoom := 31.1
 var detail_pick_heights: Dictionary={}
+var detail_world_previews: Dictionary={}
 var detail_visual_cache: Dictionary={}
 var detail_landscape_cache: Dictionary={}
 var detail_mesh_cache: Dictionary={}
@@ -391,7 +392,7 @@ func terrain_color(i: int) -> Color:
 func build_world() -> void:
 	river_navigation_cache.clear()
 	detail_pick_heights.clear()
-	detail_visual_cache.clear()
+	detail_world_previews.clear();detail_visual_cache.clear()
 	clear_detail_landscape_cache()
 	detail_mesh_cache.clear()
 	detail_ocean_cache.clear()
@@ -2240,7 +2241,7 @@ func _process(delta: float) -> void:
 		if nav==null:continue
 		nav.trail_time=elapsed
 		var selected_person: bool=int(person.team)==0 and (not city_created or settler_mode) and int(person.id)==int(settler.id)
-		if nav.move(person,person.localTarget,delta,3.0):
+		if nav.move(person,person.localTarget,delta,3.0,false,true):
 			person.localTarget=null
 			if selected_person:
 				site_position=Vector2(roundf(person.x),roundf(person.z))
@@ -2342,6 +2343,7 @@ func _process(delta: float) -> void:
 						if int(worker.c)==int(city.c) and int(worker.r)==int(city.r):displayed.builderAgents.append(worker)
 				detail_root.update_builder(displayed,elapsed,int(game.ages[int(city.team)]))
 				detail_root.update_trainer(city,elapsed,int(game.ages[int(city.team)]))
+				detail_root.play_deliveries(production.delivery_points)
 				detail_root.update_workers(city,elapsed,int(game.ages[int(city.team)]))
 				detail_root.update_wildlife(city,elapsed,city_delta,nav)
 				detail_root.update_building_animations(elapsed)
@@ -2351,6 +2353,7 @@ func _process(delta: float) -> void:
 					var age:=int(game.ages[int(city.team)])
 					visible_view.update_builder(city,elapsed,age)
 					visible_view.update_trainer(city,elapsed,age)
+					visible_view.play_deliveries(production.delivery_points)
 					visible_view.update_workers(city,elapsed,age)
 					visible_view.update_building_animations(elapsed)
 					if changed:visible_view.sync_removed_resources(city.world.resources,elapsed,city.economy.buildings)
@@ -2637,7 +2640,7 @@ func open_selected_tile() -> void:
 			break
 	if not observed_city.is_empty():tile_world=observed_city.world
 	else:
-		if not game.tileWorlds.has(key):game.tileWorlds[key]=DetailWorldScript.create(grid,city_cell_data({"c":selected.x,"r":selected.y}),visual_biome(index),int(game.seed))
+		if not game.tileWorlds.has(key):game.tileWorlds[key]=open_detail_world(city_cell_data({"c":selected.x,"r":selected.y}),index)
 		tile_world=game.tileWorlds[key]
 	DetailWorldScript.ensure_sea_fish(tile_world,grid[index],int(game.seed))
 	if not observed_village.is_empty():tile_world=tile_world.duplicate(true)
@@ -2664,7 +2667,7 @@ func open_selected_tile() -> void:
 	update_camera();update_army_markers();update_city_markers();update_landmark_markers();update_raid_markers();update_merchant_markers();update_ship_markers();update_other_settler_markers();update_world_roads();update_territory_visual()
 	update_status("Ruut %d:%d · detailkaart." % [selected.x+1,selected.y+1])
 
-func toggle_detail() -> void:
+func toggle_detail(crossing_to_neighbor:=false) -> void:
 	if battle_view!=null:
 		if game.battle.get("result")!=null:close_battle_view()
 		return
@@ -2693,7 +2696,7 @@ func toggle_detail() -> void:
 			if not game.tileWorlds.has(key):
 				var temp_city={"c":player.x,"r":player.y}
 				var cell:=city_cell_data(temp_city)
-				game.tileWorlds[key]=DetailWorldScript.create(grid,cell,visual_biome(index),int(game.seed))
+				game.tileWorlds[key]=open_detail_world(cell,index)
 			tile_world=game.tileWorlds[key]
 		detail_root.build(grid,player.x,player.y,terrain_color(index),visual_biome(index),int(game.seed),forest_core,tile_world,float(heat[index]),float(moisture[index]),world_height_samples,world_river_graph)
 		attach_detail_neighbors(player)
@@ -2733,7 +2736,7 @@ func toggle_detail() -> void:
 		detail_district={}
 		if selected_entity=="detail_unit":selected_entity="army" if selected_army()!=null else "city"
 		detail_unit_source=-1;detail_unit_order=false
-		if city_created and not settler_mode:prepare_city_navigation(game.cities[active_city_index])
+		if not crossing_to_neighbor and city_created and not settler_mode:prepare_city_navigation(game.cities[active_city_index])
 		terrain.visible = true
 		fog.visible = not reveal_all
 		marker.visible = true
@@ -2747,6 +2750,7 @@ func toggle_detail() -> void:
 		zoom = world_zoom
 		detail_button.text = "Ava linna detailkaart" if city_created and not settler_mode else "Ava asuniku detailkaart"
 		update_status("Vali asunikule sihtkoht." if not city_created or settler_mode else "Vali vägi ja selle sihtkoht.")
+	if crossing_to_neighbor:return
 	update_camera()
 	update_marker()
 	update_army_markers()
@@ -2854,7 +2858,7 @@ func transition_detail_tile(next: Vector2i,delta: Vector2i) -> bool:
 	var old_center: Vector2i=selected if detail_inspection else player
 	var previous_target:=camera_target;var previous_zoom:=zoom
 	var saved_world_target:=world_camera_target;var saved_world_zoom:=world_zoom
-	toggle_detail();selected=next;open_selected_tile()
+	toggle_detail(true);selected=next;open_selected_tile()
 	if not detail_mode:
 		selected=old_center;open_selected_tile()
 		if detail_mode:camera_target=previous_target;zoom=previous_zoom;update_camera()
@@ -2926,6 +2930,7 @@ func order_detail_unit(point: Vector2) -> void:
 	var goal:Variant=nav.nearest({"x":point.x,"z":point.y},6)
 	if goal==null or nav.route(deployment,goal)==null:update_status("Üksus ei pääse sellesse kohta.");return
 	deployment.target=goal;deployment.manualOrder=true;detail_unit_order=false
+	detail_root.Feedback.order(detail_root,Vector2(goal.x,goal.z))
 	for army in game.armies:
 		if int(army.team)==int(unit.team) and int(army.get("id",0))==int(unit.get("armyId",0)):
 			army.path=[];army.autoExplore=false
@@ -2983,6 +2988,7 @@ func select_detail_position(screen: Vector2,force_move:=false) -> void:
 		update_status("Asunik ei leia sellesse kohta teed.")
 		return
 	settler.localTarget = target
+	detail_root.Feedback.order(detail_root,Vector2(target.x,target.z))
 	update_status("Asunik liigub valitud kohta.")
 
 func select_building_at(point: Vector2) -> bool:
@@ -3040,6 +3046,7 @@ func change_selected_worker_limit(value: float) -> void:
 	building.workerLimit=value
 	building.disabled=value==0
 	Labor.allocate(game,game.cities[active_city_index])
+	detail_root.Feedback.order(detail_root,Vector2(building.x,building.z))
 	update_selected_building()
 
 func toggle_selected_building() -> void:
@@ -3134,7 +3141,7 @@ func refresh_after_bridge() -> void:
 	world_height_samples=WorldTerrain.samples(grid)
 	world_river_graph=WorldRivers.prepare(grid,int(game.seed))
 	refresh_world_rivers()
-	river_navigation_cache.clear();detail_pick_heights.clear();detail_visual_cache.clear();detail_mesh_cache.clear();detail_ocean_cache.clear();clear_detail_landscape_cache()
+	river_navigation_cache.clear();detail_pick_heights.clear();detail_world_previews.clear();detail_visual_cache.clear();detail_mesh_cache.clear();detail_ocean_cache.clear();clear_detail_landscape_cache()
 	city_runtimes.clear();district_agents.clear();detail_unit_navs.clear();settler_local_navs.clear();merchant_path_cache.clear();bridge_access_cache.clear()
 	if city_created and not settler_mode:prepare_city_navigation(game.cities[active_city_index])
 	if game_hud!=null and game_hud.minimap!=null:game_hud.minimap.base_seed=null;game_hud.minimap.fog_stamp=""
@@ -3155,6 +3162,22 @@ func river_navigation_for(c: int,r: int,tile_heights: Array) -> RefCounted:
 	var nav:=RiverNavigation.new();nav.setup(segments,bool(grid[r*Grid.COLS+c].get("bridge",false)))
 	river_navigation_cache[key]=nav
 	return nav
+
+func preview_key(c: int,r: int) -> String:
+	return "%d:%d:%d:%d:%d" % [game.seed,c,r,game.get("terrainRevision",0),game.get("crossingRevision",0)]
+
+func keep_detail_preview(key: String,world: Dictionary) -> void:
+	if world.is_empty():return
+	detail_world_previews[key]=world
+	while detail_world_previews.size()>16:detail_world_previews.erase(detail_world_previews.keys()[0])
+
+func open_detail_world(cell: Dictionary,index: int) -> Dictionary:
+	var key:=preview_key(int(cell.c),int(cell.r))
+	if detail_world_previews.has(key):
+		var ready: Dictionary=detail_world_previews[key]
+		detail_world_previews.erase(key)
+		return ready
+	return DetailWorldScript.create(grid,cell,visual_biome(index),int(game.seed))
 
 func detail_visual_for(c: int,r: int) -> PackedVector4Array:
 	var key: String="%d:%d:%d:%d" % [c,r,int(game.get("crossingRevision",0)),int(game.get("terrainRevision",0))]
@@ -3207,6 +3230,7 @@ func detail_landscape_for(parent: Node3D,c: int,r: int,heights: Array,visual: Pa
 			var oldest: Variant=detail_landscape_cache.keys()[0];var item: Dictionary=detail_landscape_cache[oldest]
 			if is_instance_valid(item.root):item.root.free()
 			detail_landscape_cache.erase(oldest)
+	if parent==null:return entry.segments
 	var copy: Node=entry.root.duplicate()
 	if copy!=null:
 		parent.add_child(copy)
@@ -3218,34 +3242,23 @@ func detail_landscape_for(parent: Node3D,c: int,r: int,heights: Array,visual: Pa
 	return entry.segments
 
 func prepare_local_navigation() -> void:
-	var tile_heights: Array = detail_root.heights.duplicate()
-	var cell: Dictionary = grid[player.y*Grid.COLS+player.x]
-	var coast := false
-	for d in [Vector2i(1,0),Vector2i(-1,0),Vector2i(0,1),Vector2i(0,-1)]:
-		var c: int = player.x+d.x;var r: int = player.y+d.y
-		if c>=0 and c<Grid.COLS and r>=0 and r<Grid.ROWS and not grid[r*Grid.COLS+c].land: coast=true
-	var min_x := -132 if coast or cell.mountain else -109
-	var min_z := -117 if coast or cell.mountain else -94
-	var w := 265 if coast or cell.mountain else 219
-	var h := 235 if coast or cell.mountain else 189
-	var river:=river_navigation_for(player.x,player.y,tile_heights)
-	var visual: PackedVector4Array=detail_root.visual_heights
-	local_nav = LocalNav.new(min_x,min_z,w,h,func(x,z): return DetailTerrainScript.detail_height(tile_heights,x,z)>0.2 and DetailTerrainScript.visual_sample(visual,x,z).z>0.05 and river.passable(x,z))
-	local_nav.bind_world(detail_root.world_data)
-	local_nav.rebuild([],detail_root.resources)
-	settler_local_navs[str(int(settler.id))]=local_nav
+	local_nav=ensure_settler_navigation(settler)
+	if local_nav==null:return
 	var initial: Variant = local_nav.nearest(settler,80)
 	if initial != null and settler.get("localTarget")==null:
 		settler.x=initial.x;settler.z=initial.z
-		detail_root.person.position=Vector3(settler.x,maxf(0,detail_root.display_height(settler.x,settler.z)),settler.z)
+	detail_root.person.position=Vector3(settler.x,maxf(0,detail_root.display_height(settler.x,settler.z)),settler.z)
 
 func ensure_settler_navigation(person: Dictionary) -> Variant:
 	var id:=str(int(person.id))
-	if settler_local_navs.has(id):return settler_local_navs[id]
 	var c:=int(person.c);var r:=int(person.r)
 	if c<0 or c>=Grid.COLS or r<0 or r>=Grid.ROWS:return null
 	var key:=str(c)+":"+str(r)
 	if not game.has("tileWorlds") or not game.tileWorlds.has(key):return null
+	var world: Dictionary=game.tileWorlds[key]
+	var cached: LocalNavigation=settler_local_navs.get(id)
+	var revision:=int(world.get("revision",0))
+	if cached!=null and is_same(cached.trail_world,world) and int(cached.get_meta("world_revision",-1))==revision:return cached
 	var heights:=DetailTerrainScript.tile_heights(grid,c,r)
 	var coast: bool=is_coast(c,r) or bool(grid[r*Grid.COLS+c].mountain)
 	var min_x: int=-132 if coast else -109;var min_z: int=-117 if coast else -94
@@ -3256,6 +3269,7 @@ func ensure_settler_navigation(person: Dictionary) -> Variant:
 	var nav:=LocalNav.new(min_x,min_z,w,h,func(x,z):return DetailTerrainScript.detail_height(copy,x,z)>0.2 and DetailTerrainScript.visual_sample(visual,x,z).z>0.05 and river.passable(x,z))
 	nav.bind_world(game.tileWorlds[key])
 	nav.rebuild([],game.tileWorlds[key].resources)
+	nav.set_meta("world_revision",revision)
 	settler_local_navs[id]=nav
 	return nav
 
@@ -3713,7 +3727,11 @@ func change_basic_labor(value: float,key: String) -> void:
 	if not city_created:return
 	var city: Dictionary=game.cities[active_city_index]
 	if not city.has("basicJobs"):city.basicJobs={"berries":1,"wood":1,"stone":1}
-	city.basicJobs[key]=snappedf(value,0.25)
+	var limit_value:=snappedf(value,0.25)
+	if detail_mode and not detail_inspection and not settler_mode and limit_value!=float(city.basicJobs.get(key,0)):
+		var at: Dictionary=city.world.get("workers",{}).get("basic:"+key,city.economy.buildings[0])
+		detail_root.Feedback.order(detail_root,Vector2(at.x,at.z))
+	city.basicJobs[key]=limit_value
 	Labor.allocate(game,city)
 	refresh_basic_labor()
 
@@ -4772,6 +4790,7 @@ func tick_city_districts(parent: Dictionary,delta: float,production_dt: float,ba
 			for worker in parent.get("builderAgents",[]):
 				if int(worker.c)==int(district.c) and int(worker.r)==int(district.r):visible.builderAgents.append(worker)
 			visible.trainingAgent=parent.get("trainingAgent");view.update_trainer(visible,elapsed,int(game.ages[int(parent.team)]))
+			view.play_deliveries(runtime.production.delivery_points)
 			view.update_builder(visible,elapsed,int(game.ages[int(parent.team)]));view.update_workers(district,elapsed,int(game.ages[int(parent.team)]));view.update_building_animations(elapsed)
 			if changed:view.sync_removed_resources(district.world.resources,elapsed,district.economy.buildings)
 			var stamp:=visible_city_building_stamp(district)

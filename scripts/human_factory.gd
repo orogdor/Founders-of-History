@@ -413,7 +413,7 @@ static func soldier_clip(kind: String,state: String,seed: int) -> String:
 
 ## Kannab sõduri luustiku hetkeasendi inimesele. Kutsu igal kaadril lähedal olevatele sõduritele.
 ## dt: mänguaja samm liigutusteegi klipi jaoks (0 pausi ajal).
-static func follow_soldier(model: Node3D,dt:=0.0) -> void:
+static func follow_soldier(model: Node3D,dt:=0.0,metres: float=-1.0) -> void:
 	var source: Skeleton3D=model.get_meta("soldier_source")
 	var rig: Variant=model.get_meta("soldier_rig")
 	if not is_instance_valid(source) or rig==null:return
@@ -425,7 +425,7 @@ static func follow_soldier(model: Node3D,dt:=0.0) -> void:
 			var first:=str(player.current_animation)==""
 			player.play(clip,0.0 if first else 0.2)
 			if first:player.seek(fposmod(float(stable_hash(str(model.get_instance_id()))%100)*0.037,player.current_animation_length),true)
-		player.advance(dt)
+		player.advance(metres*player.current_animation_length/preload("res://scripts/human_motion.gd").STRIDE_METRES if metres>=0 else dt)
 		if not gear:return   # relvi pole (nt maakuulaja): kogu keha liigutusteegist
 		var sk: Skeleton3D=rig.skeleton
 		for name in SOLDIER_REST_BONES:

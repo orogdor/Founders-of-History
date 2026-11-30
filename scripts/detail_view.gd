@@ -43,6 +43,8 @@ var tree_lod_dirty:=true
 var tree_lod_timer:=0.0
 var tree_lod_camera:=Vector3(INF,INF,INF)
 var tree_lod_view_height:=0.0
+const Feedback=preload("res://scripts/detail_feedback.gd")
+var last_felling: Dictionary={}
 var tree_groups: Dictionary={}
 var tree_companions: Dictionary={}
 var tree_cell:=Vector2i.ZERO
@@ -284,7 +286,9 @@ func add_nature(biome: String) -> void:
 		var x: float=resource.x;var z: float=resource.z
 		var y:=display_height(x,z)
 		var t:=Transform3D(Basis.IDENTITY,Vector3(x,y,z))
-		if resource.kind=="tree":register_tree(resource)
+		if resource.kind=="tree":
+			register_tree(resource)
+			last_felling[resource.id]=bool(resource.get("removed",false))
 		else:rocks.append(t)
 	add_instances(ROCK,rocks)
 	sync_tree_instances(0.0)
@@ -723,6 +727,7 @@ func ensure_tree_group(key: String) -> void:
 func update_tree_lods(camera: Camera3D) -> void:
 	var view_height:=get_viewport().get_visible_rect().size.y
 	if not tree_lod_dirty and tree_lod_camera.is_equal_approx(camera.global_position) and is_equal_approx(tree_lod_view_height,view_height):return
+	var refresh:=tree_lod_dirty
 	tree_lod_camera=camera.global_position;tree_lod_view_height=view_height;tree_lod_dirty=false
 	var hidden:=Transform3D(Basis().scaled(Vector3.ZERO),Vector3.ZERO)
 	var pixel_factor:=view_height/(2.0*tan(deg_to_rad(camera.fov*0.5)))
@@ -732,18 +737,22 @@ func update_tree_lods(camera: Camera3D) -> void:
 		var count:=source.instance_count
 		var kind: String=key.split(":")[0]
 		var states: PackedByteArray=tree_lod_levels.get(key,PackedByteArray())
+		var rebuild:=refresh or states.size()!=count
 		if states.size()!=count:states.resize(count)
 		var desired:=PackedByteArray();desired.resize(count)
 		var needed: Dictionary={"mid":true}
 		for existing_level in ["far","mid","near"]:
 			var existing_key: String=str(key)+":"+existing_level
-			if tree_instances.has(existing_key) and tree_instances[existing_key].multimesh.instance_count!=count:tree_instances[existing_key].multimesh.instance_count=count
+			if tree_instances.has(existing_key) and tree_instances[existing_key].multimesh.instance_count!=count:
+				tree_instances[existing_key].multimesh.instance_count=count
+				rebuild=true
 		for i in count:
 			var t:=source.get_instance_transform(i)
 			var height:=float(TREE_REFERENCE_HEIGHTS[kind])*t.basis.get_scale().y
 			if height<0.001:desired[i]=1;continue
 			var center:=global_transform*(t.origin+Vector3.UP*height*0.5)
 			var pixels:=height*pixel_factor/maxf(1.0,camera.global_position.distance_to(center))
+			pixels*=0.94+0.12*fposmod(t.origin.x*0.731+t.origin.z*0.493,1.0)
 			var previous:=int(states[i])
 			var level:=2 if pixels>(56.0 if previous==2 else 68.0) else 1 if pixels>(13.0 if previous==1 else 16.0) else 0
 			desired[i]=level;needed[["far","mid","near"][level]]=true
@@ -752,12 +761,13 @@ func update_tree_lods(camera: Camera3D) -> void:
 			ensure_tree_group(lod_key)
 			if not tree_instances.has(lod_key):tree_lod_dirty=true;continue
 			var mesh: MultiMesh=tree_instances[lod_key].multimesh
-			if mesh.instance_count!=count:mesh.instance_count=count
+			if mesh.instance_count!=count:mesh.instance_count=count;rebuild=true
 		if not tree_instances.has(str(key)+":mid"):tree_lod_dirty=true;continue
 		for i in count:
 			var level: int=desired[i]
 			var chosen: String=["far","mid","near"][level]
 			if not tree_instances.has(str(key)+":"+chosen):chosen="mid";level=1
+			if not rebuild and states[i]==level:continue
 			var source_transform:=source.get_instance_transform(i)
 			for option in ["far","mid","near"]:
 				var lod_key: String=str(key)+":"+option
@@ -853,7 +863,17 @@ func sync_removed_resources(world_resources: Array,now: float=0.0,buildings: Arr
 			for building in buildings:
 				if int(building.get("depositId",-1))==int(resource.id) and float(building.get("hp",0))>0:occupied=true;break
 			deposit_models[resource.id].visible=not resource.get("removed",false) and float(resource.get("amount",0))>0 and not occupied
-		if resource.kind=="tree":register_tree(resource)
+		if resource.kind=="tree":
+			register_tree(resource)
+			var cut: bool=resource.get("removed",false) and float(resource.get("amount",0))<=0 and not resource.get("cleared",false)
+			if cut and last_felling.get(resource.id,true)==false and tree_groups.has(resource.id):
+				var group: String=tree_groups[resource.id]
+				var parts:=group.split(":")
+				var height:=detail_tree_height(parts[0],float(resource.id))
+				var size:=0.9*height/float(TREE_REFERENCE_HEIGHTS[parts[0]])
+				var pos:=Vector3(resource.x,display_height(resource.x,resource.z),resource.z)
+				Feedback.fell(self,village_tree_mesh(parts[0],int(parts[1]),"mid"),pos,size,float(resource.id)*0.39)
+			last_felling[resource.id]=cut
 		if resource.kind=="game":
 			ensure_animal(resource)
 			if visible_animals.has(resource.id):visible_animals[resource.id].visible=not resource.get("removed",false) and float(resource.get("amount",0))>0 and not nature_hidden(resource)
@@ -862,7 +882,8 @@ func sync_removed_resources(world_resources: Array,now: float=0.0,buildings: Arr
 func animate_settler(actor: Dictionary,time: float) -> void:
 	if person!=null and person.visible:
 		person.rotation.y=float(actor.get("heading",0))
-		person_motion.apply(person,time,actor.get("moving",false))
+		var distance:=person_motion.distance_at(Vector2(float(actor.x),float(actor.z)))
+		person_motion.apply(person,time,actor.get("localTarget")!=null and (actor.get("moving",false) or distance>0.001),"",1.0,distance)
 
 func update_wildlife(city: Dictionary,time: float,delta: float,nav: Variant,extra_people: Array=[]) -> void:
 	var people: Array=extra_people.duplicate();var hunters: Dictionary={}
@@ -882,6 +903,9 @@ func update_wildlife(city: Dictionary,time: float,delta: float,nav: Variant,extr
 		var y:=display_height(state.x,state.z)
 		animal.position=Vector3(state.x,y+(0.35 if state.lying else absf(sin(time*9+float(resource.id)))*0.35 if state.running else 0),state.z)
 		animal.rotation=Vector3(PI*0.46 if state.lying else 0,float(state.heading)-PI/2,(-0.18-0.06*sin(time*0.9+float(resource.id))) if state.grazing else 0.08*sin(time*9+float(resource.id)) if state.running else 0)
+
+func play_deliveries(points: Array[Vector2]) -> void:
+	for at in points:Feedback.work_sound(self,Vector3(at.x,display_height(at.x,at.y),at.y),"delivery")
 
 func update_workers(city: Dictionary,time: float,age:=0) -> void:
 	var workers: Dictionary=city.world.get("workers",{})
@@ -911,12 +935,16 @@ func update_workers(city: Dictionary,time: float,age:=0) -> void:
 		var action: String="carry" if float(worker.get("carried",0))>0 else (str(worker.get("action","")) if worker.get("working",false) else "")
 		Humans.set_era(model,age)
 		if model.has_meta("job_tool"):model.get_meta("job_tool").visible=Humans.tool_visible(model,age)
+		if model.has_meta("job_tool") and action=="carry":model.get_meta("job_tool").visible=false
 		if model.has_meta("job_load"):model.get_meta("job_load").visible=action=="carry" and worker.kind!="fisher"
 		if model.has_meta("catch"):model.get_meta("catch").visible=action=="carry"
 		if age==0 and worker.kind=="hunter" and worker.get("phase","")=="out" and worker.get("resourceId")!=null:
 			for prey in resources:
 				if int(prey.id)==int(worker.resourceId) and Vector2(float(prey.x)-float(worker.x),float(prey.z)-float(worker.z)).length()<14:action="stalk";break
-		worker_motions[key].apply(model,time,worker.get("moving",false),action,float(worker.get("workRate",1)))
+		var motion: HumanMotion=worker_motions[key]
+		var distance:=motion.distance_at(Vector2(worker.x,worker.z))
+		motion.apply(model,time,worker.get("moving",false),action,float(worker.get("workRate",1)),distance)
+		if model.visible and motion.impact:Feedback.work_sound(self,model.position,"chop" if action=="chop" else "stone")
 	var active_cargo: Dictionary={}
 	for cargo in city.economy.cargo:
 		var key: String="cargo:"+str(int(cargo.get("portCargoId",city.economy.cargo.find(cargo))))
@@ -935,7 +963,7 @@ func update_workers(city: Dictionary,time: float,age:=0) -> void:
 		if model.has_meta("job_tool"):model.get_meta("job_tool").visible=Humans.tool_visible(model,age)
 		model.position=Vector3(cargo.x,display_height(cargo.x,cargo.z),cargo.z)
 		model.rotation.y=float(cargo.get("heading",0));model.visible=true
-		worker_motions[key].apply(model,time,cargo.get("moving",false),"carry")
+		worker_motions[key].apply(model,time,cargo.get("moving",false),"carry",1.0,worker_motions[key].distance_at(Vector2(cargo.x,cargo.z)))
 	for key in worker_models.keys():
 		if str(key).begins_with("cargo:") and not active_cargo.has(key):
 			worker_models[key].queue_free();worker_models.erase(key);worker_motions.erase(key)

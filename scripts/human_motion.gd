@@ -10,6 +10,21 @@ var motion_work: Variant=null
 var work_clock: Variant=null
 var phase:=0.0
 var current_clip:=""
+const STRIDE_METRES:=2.45
+var previous_point: Variant=null
+var stride_phase:=0.0
+var impact:=false
+var previous_contact:=-1.0
+
+func distance_at(point: Vector2) -> float:
+	var distance:=0.0
+	if previous_point!=null:distance=point.distance_to(previous_point)
+	previous_point=point
+	return distance if distance<8.0 else 0.0
+
+func contact(unit_phase: float) -> void:
+	impact=previous_contact>=0.0 and previous_contact<0.60 and unit_phase>=0.60
+	previous_contact=unit_phase
 
 static func smooth_ease(a: float,b: float,t: float) -> float:
 	var x:=clampf((t-a)/(b-a),0,1)
@@ -22,7 +37,7 @@ static func point(poses: Dictionary,name: String,x: float,y:=0.0,z:=0.0,weight:=
 	var old: Vector3=poses[name]
 	poses[name]=old.lerp(Vector3(x,y,z),weight)
 
-func calculate(time: float,moving: bool,action: String="",work_rate:=1.0) -> Dictionary:
+func calculate(time: float,moving: bool,action: String="",work_rate:=1.0,metres: float=-1.0) -> Dictionary:
 	var t:=time+phase
 	var dt:=1.0/30.0 if last_time==null else clampf(time-float(last_time),0,0.12)
 	last_time=time
@@ -43,19 +58,22 @@ func calculate(time: float,moving: bool,action: String="",work_rate:=1.0) -> Dic
 	point(poses,"upperArm_L",-0.11,0,0.08);point(poses,"upperArm_R",-0.11,0,-0.08)
 	point(poses,"forearm_L",-0.23);point(poses,"forearm_R",-0.23)
 	var hip_y:=0.50+0.004*breath
-	var stride:=sin(t*7.6)
-	var lift_l:=maxf(0,sin(t*7.6+1.05));var lift_r:=maxf(0,sin(t*7.6+1.05+PI))
+	if metres>=0.0:stride_phase=fposmod(stride_phase+metres*TAU/STRIDE_METRES,TAU)
+	var angle:=t*7.6 if metres<0.0 else phase+stride_phase
+	var stride:=sin(angle)
+	var lift_l:=maxf(0,sin(angle+1.05));var lift_r:=maxf(0,sin(angle+1.05+PI))
 	point(poses,"thigh_L",-0.56*stride,0,0.027,locomotion);point(poses,"thigh_R",0.56*stride,0,-0.027,locomotion)
 	point(poses,"shin_L",0.66*lift_l,0,0,locomotion);point(poses,"shin_R",0.66*lift_r,0,0,locomotion)
 	point(poses,"foot_L",-0.23*lift_l+0.12*maxf(0,-stride),0,0,locomotion);point(poses,"foot_R",-0.23*lift_r+0.12*maxf(0,stride),0,0,locomotion)
 	point(poses,"upperArm_L",0.42*stride,0,0.08,locomotion);point(poses,"upperArm_R",-0.42*stride,0,-0.08,locomotion)
 	point(poses,"forearm_L",-0.30-0.12*lift_l,0,0,locomotion);point(poses,"forearm_R",-0.30-0.12*lift_r,0,0,locomotion)
 	point(poses,"spine",0.075,0.045*stride,0.028*stride,locomotion);point(poses,"chest",0.01,-0.055*stride,0,locomotion);point(poses,"head",-0.03,-0.025*stride,0,locomotion)
-	hip_y+=locomotion*(0.007+0.012*(1-cos(t*15.2))*0.5)
+	hip_y+=locomotion*(0.007+0.012*(1-cos(angle*2.0))*0.5)
 	if work>0.0001 and action in ["mine","chop","forge","build","work","saw","mill","train"]:
 		var mining:=action=="mine";var chopping:=action in ["chop","forge"]
 		var duration:=1.85 if mining else (1.45 if chopping else 1.12)
 		var u:=fposmod((work_t+phase*0.06)/duration,1.0)
+		if action in ["chop","mine"]:contact(u)
 		var wind:=smooth_ease(0.04,0.43,u)*(1-smooth_ease(0.45,0.62,u))
 		var strike:=smooth_ease(0.44,0.61,u)*(1-smooth_ease(0.63,0.90,u))
 		var reach:=1.0 if mining else (0.9 if chopping else 0.55)
@@ -158,14 +176,16 @@ static func find_skeleton(node: Node) -> Skeleton3D:
 		if result!=null:return result
 	return null
 
-func apply(model: Node,time: float,moving: bool,action: String="",work_rate:=1.0) -> void:
+func apply(model: Node,time: float,moving: bool,action: String="",work_rate:=1.0,metres: float=-1.0) -> void:
+	impact=false
+	if moving or action not in ["chop","mine"]:previous_contact=-1.0
 	var skeleton:=find_skeleton(model)
 	if skeleton==null:return
 	if model.has_meta("human_player"):
 		var player: Variant=model.get_meta("human_player")
 		if is_instance_valid(player):
-			play_clip(model,player,time,moving,action,work_rate);return
-	var result:=calculate(time,moving,action,work_rate)
+			play_clip(model,player,time,moving,action,work_rate,metres);return
+	var result:=calculate(time,moving,action,work_rate,metres)
 	if skeleton.has_meta("human_rig"):
 		skeleton.get_meta("human_rig").apply_pose(result);return
 	for name in BONES:
@@ -177,7 +197,7 @@ func apply(model: Node,time: float,moving: bool,action: String="",work_rate:=1.0
 
 
 ## Liigutusteegi klipp: valik tegevuse järgi, sujuv üleminek, aeg mänguajast (paus peatab liigutuse).
-func play_clip(model: Node,player: AnimationPlayer,time: float,moving: bool,action: String,work_rate: float) -> void:
+func play_clip(model: Node,player: AnimationPlayer,time: float,moving: bool,action: String,work_rate: float,metres: float=-1.0) -> void:
 	var dt:=0.0 if last_time==null else clampf(time-float(last_time),0,0.25)
 	last_time=time
 	var seed:=int(model.get_meta("human_seed",0))+int(phase*1000.0)
@@ -190,4 +210,8 @@ func play_clip(model: Node,player: AnimationPlayer,time: float,moving: bool,acti
 		current_clip=clip
 	var speed:=1.0
 	if not moving and not action.is_empty():speed=clampf(work_rate,0.6,1.6)
-	player.advance(dt*speed)
+	var advance:=dt*speed
+	if moving and metres>=0:advance=metres*player.current_animation_length/STRIDE_METRES
+	player.advance(advance)
+	if not moving and action in ["chop","mine"] and clip=="chop":
+		contact(player.current_animation_position/maxf(0.001,player.current_animation_length))

@@ -51,6 +51,7 @@ static func finish(age: int, rank: int, variant: int) -> ShaderMaterial:
 	material.set_shader_parameter("shoulder_frequency", shoulder[2])
 	material.set_shader_parameter("shoulder_relief", shoulder[3])
 	material.set_shader_parameter("shoulder_roughness", shoulder[4])
+	material.set_shader_parameter("dirt_track",family==Painted.SOIL)
 	materials[key] = material
 	return material
 

@@ -19,6 +19,9 @@ var current:=0
 var blockers: Array=[]
 var deposits: Array[Vector2]=[]
 var standing_trees: Array[Vector2]=[]
+const Scatter=preload("res://scripts/forest_scatter.gd")
+var tile_origin:=Vector2.ZERO
+var forest_seed:=0
 var woods:=false
 var arid:=false
 var cold:=false
@@ -60,6 +63,7 @@ static func first_mesh(node: Node) -> MeshInstance3D:
 	return null
 
 func setup(c: int,r: int,visual_biome: String,tile_heights: Array,water: Array,share:=1.0,visual:=PackedVector4Array(),resources: Array=[],world_seed:=0) -> void:
+	tile_origin=Vector2(c*225,r*195);forest_seed=world_seed
 	seed_value=posmod(c*193+r*337+world_seed,20000);biome=visual_biome.trim_prefix("coastal_")
 	heights=tile_heights;visual_heights=visual;river_segments=water;fraction=share
 	for resource: Dictionary in resources:
@@ -135,6 +139,11 @@ func _process(_delta: float) -> void:
 		multi.set_instance_color(n,Color(tint,tint,tint,1));job.points.append(point);job.transforms.append(transform);job.radii.append(radius);job.count=n+1;multi.visible_instance_count=n+1
 
 func chance(name: String,x: float,z: float,meadow: float,variant: int) -> float:
+	if woods and name in ["shrub","fern","tall"]:
+		var canopy:=Scatter.canopy(tile_origin.x+x,tile_origin.y+z,forest_seed)
+		if name=="shrub":return 0.12+0.85*(1.0-smoothstep(0.02,0.20,absf(canopy-0.42)))
+		if name=="fern":return 0.15+0.82*smoothstep(0.39,0.67,canopy)
+		return 0.08+0.9*(1.0-smoothstep(0.27,0.55,canopy))
 	var stony:=fbm(x/30,z/30,seed_value+47)
 	match name:
 		"grass":return 0.28+meadow*0.90

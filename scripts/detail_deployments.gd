@@ -30,5 +30,5 @@ static func tick(state: Dictionary,dt: float,nav_for: Callable) -> void:
    if nav==null:continue
    var speed:float=Econ.DATA.data.troops.get(unit.kind,{}).get("speed",2.5)
    var target:Dictionary=point.target
-   if nav.move(point,target,dt,speed,false):point.target=null;point.moving=false
+   if nav.move(point,target,dt,speed,false,true):point.target=null;point.moving=false
    if unit.kind=="scout" and point.get("scoutDetailActiveV240",false):army.scoutDetailPoseV240={"c":tile.x,"r":tile.y,"x":point.x,"z":point.z}

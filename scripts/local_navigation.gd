@@ -307,7 +307,7 @@ func record_traffic(from: Dictionary,to: Dictionary,weight := 1.0) -> void:
 		heat_last[key] = trail_time
 	if not trail_world.is_empty():trail_world.trailChanges=float(trail_world.get("trailChanges",0))+distance*maxf(0,weight)
 
-func move(agent: Dictionary,target: Dictionary,dt: float,speed := 3.0,citizen := false) -> bool:
+func move(agent: Dictionary,target: Dictionary,dt: float,speed := 3.0,citizen := false,turn_first := false) -> bool:
 	agent.moving=false
 	if target.is_empty() or dt<=0:return false
 	if not is_open(agent.x,agent.z):
@@ -334,11 +334,20 @@ func move(agent: Dictionary,target: Dictionary,dt: float,speed := 3.0,citizen :=
 		if d<0.015:cached_path.pop_front();continue
 		var k := index(agent.x,agent.z)
 		var boost := road_boost(k) if k>=0 else 1.0
+		var facing:=atan2(p.x-agent.x,p.z-agent.z)
+		if turn_first:
+			var current:=float(agent.get("heading",0.0))
+			var turn:=angle_difference(current,facing)
+			if absf(turn)>0.12:
+				var seconds:=minf(remaining,absf(turn)/5.6)
+				agent.heading=rotate_toward(current,facing,seconds*5.6)
+				remaining-=seconds
+				if remaining<=0.000001:break
 		var step := minf(d,speed*remaining*boost)
 		var next := {"x":agent.x+(p.x-agent.x)/d*step,"z":agent.z+(p.z-agent.z)/d*step}
 		if not clear_line(agent,next):cached_goal="";cached_path.clear();break
 		record_traffic(agent,next)
-		agent.heading=atan2(p.x-agent.x,p.z-agent.z)
+		agent.heading=facing
 		agent.x=next.x;agent.z=next.z
 		remaining-=step/(speed*boost)
 		agent.moving=true

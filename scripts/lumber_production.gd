@@ -9,6 +9,7 @@ const Fisheries=preload("res://scripts/fishery.gd")
 const Bonuses=preload("res://scripts/production_bonuses.gd")
 const FarmingScript=preload("res://scripts/farming.gd")
 const ForestryScript=preload("res://scripts/forestry.gd")
+var delivery_points: Array[Vector2]=[]
 var farm_sim=FarmingScript.new()
 var worker_navs: Dictionary={}
 var cargo_navs: Dictionary={}
@@ -48,6 +49,7 @@ static func tick_resources(state: Dictionary,world: Dictionary,buildings: Array,
 	return changed
 
 func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cells: Array,basic_dt: float=-1.0) -> bool:
+	delivery_points.clear()
 	var changed:=false
 	var world: Dictionary=city.world
 	var economy: Dictionary=city.economy
@@ -286,7 +288,9 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 			var unloaded:=minf(float(cargo.amount),free)
 			realm.resources[key]=float(realm.resources.get(key,0))+unloaded
 			cargo.amount-=unloaded
-			if unloaded>0:record_delivery(realm,economy.time,key,unloaded);changed=true
+			if unloaded>0:
+				record_delivery(realm,economy.time,key,unloaded)
+				delivery_points.append(Vector2(cargo.x,cargo.z));changed=true
 			if cargo.amount<=0.00001:economy.cargo.erase(cargo);cargo_navs.erase(id)
 			else:cargo.status="Ladu täis"
 	return changed
@@ -316,6 +320,8 @@ func tick_basic(city: Dictionary,base: LocalNavigation,assigned: Dictionary,dt: 
 			var delivered:=minf(amount,free)
 			stock[key]=float(stock.get(key,0))+delivered
 			record_delivery(economy.realms[city.team],economy.time,key,delivered)
+			var worker: Dictionary=world.workers[basic.workerKey]
+			delivery_points.append(Vector2(worker.x,worker.z))
 			changed=true
 	return changed
 
