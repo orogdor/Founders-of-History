@@ -164,52 +164,77 @@ static func build(cells: Array,heights: PackedFloat32Array,colors: PackedColorAr
 	mesh.set_meta("atlas_heights",sampled_heights)
 	return refine_coasts(mesh,cells,heights,colors,seed,mask) if adaptive else mesh
 
-# Refine only the coarse quads crossed by sea level. Neighbouring quads add
-# matching edge vertices so there are no cracks where the two densities meet.
-static func refine_coasts(mesh: ArrayMesh,cells: Array,heights: PackedFloat32Array,colors: PackedColorArray,seed:=0,mask:=PackedByteArray()) -> ArrayMesh:
+# Sea crossings and the backs of cliffs use half steps, the exposed rims
+# use quarter steps. Adjacent quads share every boundary vertex.
+static func refine_coasts(mesh: ArrayMesh,cells: Array,heights: PackedFloat32Array,colors: PackedColorArray,seed:=0,mask:=PackedByteArray(),shelves:RefCounted=null) -> ArrayMesh:
 	var width:=Grid.COLS*SUBDIVISIONS+1;var depth:=Grid.ROWS*SUBDIVISIONS+1
 	var cols:=width-1;var rows:=depth-1;var base: PackedFloat32Array=mesh.get_meta("atlas_heights")
 	var arrays: Array=mesh.surface_get_arrays(0)
-	var context: Dictionary={"width":width,"heights":heights,"cells":cells,"colors":colors,"seed":seed,"mask":mask,"vertices":arrays[Mesh.ARRAY_VERTEX],"extra":[],"cache":{}}
+	var context: Dictionary={"width":width,"heights":heights,"cells":cells,"colors":colors,"seed":seed,"mask":mask,"vertices":arrays[Mesh.ARRAY_VERTEX],"extra":[],"cache":{},"shelves":shelves,"base":base,"normals":arrays[Mesh.ARRAY_NORMAL],"tints":arrays[Mesh.ARRAY_COLOR]}
 	var flags:=PackedByteArray();flags.resize(cols*rows)
 	for r in rows:
 		for c in cols:
 			var a:=r*width+c;var low:=minf(minf(base[a],base[a+1]),minf(base[a+width],base[a+width+1]))
 			var high:=maxf(maxf(base[a],base[a+1]),maxf(base[a+width],base[a+width+1]))
 			if low<0.72 and high>0.72:flags[r*cols+c]=1
-	var indices:=PackedInt32Array();var special: Dictionary={}
+	if shelves!=null:
+		for key:Vector2i in shelves.buckets:
+			if key.x>=0 and key.x<cols and key.y>=0 and key.y<rows:flags[key.y*cols+key.x]=2 if shelves.rims.has(key) else 1
+	var indices:=PackedInt32Array()
+	var special:Dictionary={}
 	for r in rows:
 		for c in cols:
-			var key:=r*cols+c;var refined:=flags[key]!=0
-			var left:=c>0 and flags[key-1]!=0;var bottom:=r+1<rows and flags[key+cols]!=0
-			var right:=c+1<cols and flags[key+1]!=0;var top:=r>0 and flags[key-cols]!=0
-			if not refined and not (left or bottom or right or top):
-				var a:=r*width+c;var b:=a+1;var d:=a+width;var e:=d+1
-				indices.append_array(PackedInt32Array([a,d,b,b,d,e]));continue
+			var key:=r*cols+c
+			var resolution:=1<<flags[key]
+			var edges:=[1<<flags[key-1] if c>0 else 1,1<<flags[key+cols] if r+1<rows else 1,
+				1<<flags[key+1] if c+1<cols else 1,1<<flags[key-cols] if r>0 else 1]
+			if resolution==1 and edges.max()==1:
+				var a:=r*width+c
+				indices.append_array(PackedInt32Array([a,a+width,a+1,a+1,a+width,a+width+1]))
+				continue
 			var local:=PackedInt32Array()
-			if refined:
-				for j in 2:
-					for i in 2:
-						var gx:=c*2+i;var gz:=r*2+j
-						var a:=coast_vertex(context,gx,gz);var b:=coast_vertex(context,gx+1,gz)
-						var d:=coast_vertex(context,gx,gz+1);var e:=coast_vertex(context,gx+1,gz+1)
+			var step:=8/resolution
+			for j in resolution:
+				for i in resolution:
+					var gx:=8*c+i*step
+					var gz:=8*r+j*step
+					var cuts:=[maxi(1,edges[0]/resolution) if i==0 else 1,
+						maxi(1,edges[1]/resolution) if j==resolution-1 else 1,
+						maxi(1,edges[2]/resolution) if i==resolution-1 else 1,
+						maxi(1,edges[3]/resolution) if j==0 else 1]
+					var a:=coast_vertex(context,gx,gz)
+					var b:=coast_vertex(context,gx+step,gz)
+					var d:=coast_vertex(context,gx,gz+step)
+					var e:=coast_vertex(context,gx+step,gz+step)
+					if cuts.max()==1:
 						local.append_array(PackedInt32Array([a,d,b,b,d,e]))
-			else:
-				var gx:=c*2;var gz:=r*2;var ring: Array[Vector2i]=[Vector2i(gx,gz)]
-				if left:ring.append(Vector2i(gx,gz+1))
-				ring.append(Vector2i(gx,gz+2))
-				if bottom:ring.append(Vector2i(gx+1,gz+2))
-				ring.append(Vector2i(gx+2,gz+2))
-				if right:ring.append(Vector2i(gx+2,gz+1))
-				ring.append(Vector2i(gx+2,gz))
-				if top:ring.append(Vector2i(gx+1,gz))
-				var center:=coast_vertex(context,gx+1,gz+1)
-				for i in ring.size():
-					var p: Vector2i=ring[i];var q: Vector2i=ring[(i+1)%ring.size()]
-					local.append_array(PackedInt32Array([center,coast_vertex(context,p.x,p.y),coast_vertex(context,q.x,q.y)]))
-			indices.append_array(local);special[key]=local
+						continue
+					# Stitch unlike resolutions along their shared edge.
+					var corners:=[Vector2i(gx,gz),Vector2i(gx,gz+step),Vector2i(gx+step,gz+step),Vector2i(gx+step,gz)]
+					var mid:=coast_vertex(context,gx+step/2,gz+step/2)
+					for side in 4:
+						var first:Vector2i=corners[side]
+						var last:Vector2i=corners[(side+1)%4]
+						var stride:Vector2i=(last-first)/int(cuts[side])
+						for n in int(cuts[side]):
+							var left:=first+stride*n
+							var right:=left+stride
+							local.append_array(PackedInt32Array([mid,coast_vertex(context,left.x,left.y),coast_vertex(context,right.x,right.y)]))
+			indices.append_array(local)
+			special[key]=local
 	var vertices: PackedVector3Array=arrays[Mesh.ARRAY_VERTEX];var vertex_colors: PackedColorArray=arrays[Mesh.ARRAY_COLOR]
 	var normals: PackedVector3Array=arrays[Mesh.ARRAY_NORMAL];var uv: PackedVector2Array=arrays[Mesh.ARRAY_TEX_UV]
+	if shelves!=null:
+		var changed:Dictionary={}
+		for key:Vector2i in shelves.buckets:
+			for corner:Vector2i in [key,key+Vector2i.RIGHT,key+Vector2i.DOWN,key+Vector2i.ONE]:
+				if corner.x<0 or corner.x>=width or corner.y<0 or corner.y>=depth:continue
+				var idx:=corner.y*width+corner.x
+				if changed.has(idx):continue
+				changed[idx]=true
+				var p:=Vector2(Grid.ORIGIN_X,Grid.ORIGIN_Z)+Vector2(corner)*(50./SUBDIVISIONS)
+				vertices[idx].y+=shelves.lift(p)*.04
+				normals[idx]=shelf_normal(shelves,p,normals[idx])
 	var raw:=base.duplicate()
 	for item in context.extra:
 		vertices.append(item.position);vertex_colors.append(item.color);normals.append(item.normal);uv.append(Vector2(item.height,0));raw.append(item.height)
@@ -228,21 +253,51 @@ static func refine_coasts(mesh: ArrayMesh,cells: Array,heights: PackedFloat32Arr
 
 static func coast_vertex(context: Dictionary,gx: int,gz: int) -> int:
 	var width:=int(context.width)
-	if gx%2==0 and gz%2==0:return (gz/2)*width+gx/2
-	var key:=gz*(width*2-1)+gx
+	if gx%8==0 and gz%8==0:return (gz/8)*width+gx/8
+	var key:=gz*((width-1)*8+1)+gx
 	if context.cache.has(key):return int(context.cache[key])
-	var x: float=Grid.ORIGIN_X+float(gx)*25.0/SUBDIVISIONS;var z: float=Grid.ORIGIN_Z+float(gz)*25.0/SUBDIVISIONS
-	var h:=coast_height(context.heights,x,z,int(context.seed),context.mask);var y:=maxf(0.0,(h-0.7)*0.04)
-	var delta:=25.0/SUBDIVISIONS
-	var l:=maxf(0.0,(coast_height(context.heights,x-delta,z,int(context.seed),context.mask)-0.7)*0.04);var r:=maxf(0.0,(coast_height(context.heights,x+delta,z,int(context.seed),context.mask)-0.7)*0.04)
-	var t:=maxf(0.0,(coast_height(context.heights,x,z-delta,int(context.seed),context.mask)-0.7)*0.04);var b:=maxf(0.0,(coast_height(context.heights,x,z+delta,int(context.seed),context.mask)-0.7)*0.04)
-	var normal:=Vector3(l-r,2.0/SUBDIVISIONS,t-b).normalized()
-	var position:=Vector3(float(gx)/SUBDIVISIONS-Grid.COLS,y,float(gz)/SUBDIVISIONS-Grid.ROWS)
+	var x: float=Grid.ORIGIN_X+float(gx)*6.25/SUBDIVISIONS;var z: float=Grid.ORIGIN_Z+float(gz)*6.25/SUBDIVISIONS
+	var col:=mini(gx/8,width-2)
+	var row:=mini(gz/8,Grid.ROWS*SUBDIVISIONS-1)
+	var a:=row*width+col
+	var ids:=[a,a+1,a+width,a+width+1]
+	var lo:=minf(minf(context.base[ids[0]],context.base[ids[1]]),minf(context.base[ids[2]],context.base[ids[3]]))
+	var h:float
+	var normal:Vector3
+	var tint:Color
+	if context.shelves!=null and lo>5.0:
+		# Refined inland vertices inherit the original terrain triangle, so the
+		# shelf is the only change to its height and pigment.
+		var u:=float(gx-col*8)/8.
+		var v:=float(gz-row*8)/8.
+		var weights:=Vector3(1.-u-v,u,v) if u+v<=1. else Vector3(u+v-1.,1.-v,1.-u)
+		var origin:int=ids[0] if u+v<=1. else ids[3]
+		h=context.base[origin]*weights.x+context.base[ids[1]]*weights.y+context.base[ids[2]]*weights.z
+		normal=(context.normals[origin]*weights.x+context.normals[ids[1]]*weights.y+context.normals[ids[2]]*weights.z).normalized()
+		tint=context.tints[origin]*weights.x+context.tints[ids[1]]*weights.y+context.tints[ids[2]]*weights.z
+	else:
+		h=coast_height(context.heights,x,z,int(context.seed),context.mask)
+		var delta:=25.0/SUBDIVISIONS
+		var l:=maxf(0.0,(coast_height(context.heights,x-delta,z,int(context.seed),context.mask)-0.7)*0.04);var r:=maxf(0.0,(coast_height(context.heights,x+delta,z,int(context.seed),context.mask)-0.7)*0.04)
+		var t:=maxf(0.0,(coast_height(context.heights,x,z-delta,int(context.seed),context.mask)-0.7)*0.04);var b:=maxf(0.0,(coast_height(context.heights,x,z+delta,int(context.seed),context.mask)-0.7)*0.04)
+		normal=Vector3(l-r,2.0/SUBDIVISIONS,t-b).normalized()
+		tint=sample_color(context.cells,context.colors,x,z,h,int(context.seed))
+	var y:=maxf(0.,(h-.7)*.04)
+	if context.shelves!=null:
+		var at:=Vector2(x,z)
+		y+=context.shelves.lift(at)*.04
+		normal=shelf_normal(context.shelves,at,normal)
+	var position:=Vector3(float(gx)*.25/SUBDIVISIONS-Grid.COLS,y,float(gz)*.25/SUBDIVISIONS-Grid.ROWS)
 	var index: int=context.vertices.size()+context.extra.size()
-	context.extra.append({"position":position,"height":h,"normal":normal,"color":sample_color(context.cells,context.colors,x,z,h,int(context.seed))})
+	context.extra.append({"position":position,"height":h,"normal":normal,"color":tint})
 	context.cache[key]=index
 	return index
 
+
+static func shelf_normal(shelves:RefCounted,at:Vector2,normal:Vector3) -> Vector3:
+	var grad_x:float=(shelves.lift(at+Vector2.RIGHT)-shelves.lift(at-Vector2.RIGHT))*.5
+	var grad_z:float=(shelves.lift(at+Vector2.DOWN)-shelves.lift(at-Vector2.DOWN))*.5
+	return (normal/normal.y-Vector3(grad_x,0,grad_z)).normalized()
 
 static func build_ocean(terrain: ArrayMesh) -> ArrayMesh:
 	var source: Array=terrain.surface_get_arrays(0)

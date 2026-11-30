@@ -83,7 +83,7 @@ static func make(kind:String,variant:=0,detail:=false) -> ArrayMesh:
 # Side A is the exposed rock face. The opposite bank slopes back into soil.
 static func escarpment(st:SurfaceTool,variant:int,detail:bool) -> void:
 	var spans:=32 if detail else 16
-	var profile:=[Vector2(1.15,-2.8),Vector2(.94,-.66),Vector2(.83,-.44),Vector2(.79,-.415),Vector2(.87,-.385),Vector2(.71,-.22),Vector2(.68,-.195),Vector2(.75,-.175),Vector2(.61,-.045),Vector2(.48,0),Vector2(-.30,.025),Vector2(-1.28,.018),Vector2(-2.2,-.20),Vector2(-3.55,-1.68)]
+	var profile:=[Vector2(1.15,-2.8),Vector2(.94,-.66),Vector2(.83,-.44),Vector2(.79,-.415),Vector2(.87,-.385),Vector2(.71,-.22),Vector2(.68,-.195),Vector2(.75,-.175),Vector2(.61,-.045),Vector2(.48,0),Vector2(-.26,-.09),Vector2(-.66,-.24),Vector2(-.96,-.55),Vector2(-1.28,-1.2)]
 	var paints:=["615b50","948a71","686251","b5a684","938775","695f54","c2b199","a99982","c3b598","aaac7b","889162","777f50","676e46"]
 	var prior:Array[Vector3]=[]
 	for i in range(spans+1):
@@ -104,7 +104,7 @@ static func escarpment(st:SurfaceTool,variant:int,detail:bool) -> void:
 		if i>0:
 			for j in row.size()-1:
 				var tint:=Color(paints[j]).darkened(.065*maxf(0,rough))
-				tint.a=clampf((j-7.9)/1.8,0,.99)
+				tint.a=clampf((j-8.6)/2.8,0,.64)
 				var a:=prior[j];var b:=row[j];var c:=row[j+1];var d:=prior[j+1]
 				var uv_a:=Vector2(a.z,a.y-a.x*.28);var uv_b:=Vector2(b.z,b.y-b.x*.28)
 				var uv_c:=Vector2(c.z,c.y-c.x*.28);var uv_d:=Vector2(d.z,d.y-d.x*.28)
@@ -205,8 +205,8 @@ static func cascade_rock(st:SurfaceTool,v:int,detail:bool) -> void:
 	var steps:=80 if detail else 40
 	var levels:=[Vector2(.50,-.65),Vector2(.41,.09),Vector2(.24,.22),
 		Vector2(.19,.41),Vector2(.25,.45),Vector2(.11,.52),Vector2(.09,.71),
-		Vector2(.14,.74),Vector2(.075,.96),Vector2(-.11,1.),Vector2(-.68,1.02),
-		Vector2(-1.16,.83),Vector2(-1.78,-.40)]
+		Vector2(.14,.74),Vector2(.075,.96),Vector2(-.11,1.),Vector2(-.50,.95),
+		Vector2(-.83,.77),Vector2(-1.08,-.40)]
 	for i in range(steps+1):
 		var x:=lerpf(-2.9,3.35,float(i)/steps)
 		var taper:=smoothstep(-2.9,-1.48,x)*smoothstep(-3.35,-1.82,-x)

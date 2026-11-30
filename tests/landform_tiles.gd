@@ -66,6 +66,7 @@ func run():
 		var owner:Variant=item.get("shore_owner",Grid.cell_at(item.at.x,item.at.y))
 		if owner in owners:check(count==1,"Duplicate or missing cross-tile piece")
 	check_ridge_seams(scene,veg,crossing)
+	check_cliff_ground(scene,crossing)
 	check_falling_water()
 	check_arch_opening()
 	check_gorge_banks(veg.layout)
@@ -86,9 +87,9 @@ func check_ridge_seams(scene:Node,veg:Node,rows:Array) -> void:
 		if a.kind!="outcrop":continue
 		for b:Dictionary in rows:
 			if b.kind!="outcrop" or not a.b.is_equal_approx(b.a):continue
-			var h0:float=terrain.mesh_elevation(scene.world_mesh_samples,a.a.x,a.a.y)
-			var h1:float=terrain.mesh_elevation(scene.world_mesh_samples,a.b.x,a.b.y)
-			var h2:float=terrain.mesh_elevation(scene.world_mesh_samples,b.b.x,b.b.y)
+			var h0:float=terrain.mesh_elevation(scene.world_base_mesh_samples,a.a.x,a.a.y)
+			var h1:float=terrain.mesh_elevation(scene.world_base_mesh_samples,a.b.x,a.b.y)
+			var h2:float=terrain.mesh_elevation(scene.world_base_mesh_samples,b.b.x,b.b.y)
 			var left:Transform3D=veg.ridge_transform(a,Vector2.ONE*.04,.04,h0,h1)
 			var right:Transform3D=veg.ridge_transform(b,Vector2.ONE*.04,.04,h1,h2)
 			var row_a:=ridge_end(Art.make("outcrop",a.variant,false),1.0)
@@ -136,3 +137,47 @@ func check_gorge_banks(layout:RefCounted) -> void:
 		var toward_channel:=Vector2(item.at.x,0)-Vector2(item.at)
 		check(toward_channel.dot(item.across)>4.,"Gorge faces away from the water")
 		check(Vector2(item.across).cross(Vector2(item.b)-Vector2(item.a))>0.,"Gorge cap has inverted lighting")
+
+func check_cliff_ground(scene:Node,rows:Array) -> void:
+	var world=preload("res://scripts/world_terrain.gd")
+	var checked:=0
+	for span:Dictionary in rows:
+		if span.kind!="outcrop" or minf(span.crest_a,span.crest_b)<4.:continue
+		var point:Vector2=span.at-span.across*span.size.x*.85
+		var tile:Variant=Grid.cell_at(point.x,point.y)
+		if tile==null:continue
+		var local:Vector2=(point-Grid.center(tile.x,tile.y))*Vector2(4.5,3.9)
+		var heights:=Terrain.tile_heights(scene.grid,tile.x,tile.y)
+		var base:=Terrain.visual_rendered_height(heights,scene.detail_visual_for(tile.x,tile.y,true),local.x,local.y)
+		var top:=Terrain.visual_rendered_height(heights,scene.detail_visual_for(tile.x,tile.y),local.x,local.y)
+		var crest:=float(span.crest_a+span.crest_b)*.5
+		check(top-base>=crest*3.8*.84,"Detail ground falls below the landward cliff rim")
+		var atlas:float=world.mesh_elevation(scene.world_mesh_samples,point.x,point.y)
+		var old:float=world.mesh_elevation(scene.world_base_mesh_samples,point.x,point.y)
+		check(atlas-old>=crest*.04*.65,"Atlas ground falls below the landward cliff rim")
+		checked+=1
+	check(checked>0,"No exposed cliff rim sampled")
+	var border_checks:=0
+	var seen:Dictionary={}
+	for span:Dictionary in rows:
+		if span.kind!="outcrop":continue
+		var owner:Variant=span.get("shore_owner",Grid.cell_at(span.at.x,span.at.y))
+		if owner==null or seen.has(owner):continue
+		seen[owner]=true
+		for side in [Vector2i.RIGHT,Vector2i.DOWN,Vector2i.LEFT,Vector2i.UP]:
+			var next:Vector2i=owner+side
+			if next.x<0 or next.y<0 or next.x>=Grid.COLS or next.y>=Grid.ROWS:continue
+			var ground:PackedVector4Array=scene.detail_visual_for(owner.x,owner.y)
+			var bed:PackedVector4Array=scene.detail_visual_for(owner.x,owner.y,true)
+			var other:PackedVector4Array=scene.detail_visual_for(next.x,next.y)
+			var other_bed:PackedVector4Array=scene.detail_visual_for(next.x,next.y,true)
+			for k in 17:
+				var pos:=Vector2i(16 if side.x>0 else 0,k) if side.x!=0 else Vector2i(k,16 if side.y>0 else 0)
+				var opp:Vector2i=pos-side*16
+				var idx:=pos.y*17+pos.x
+				var j:=opp.y*17+opp.x
+				var raised:=ground[idx].z-bed[idx].z
+				if raised<1.:continue
+				check(absf(raised-(other[j].z-other_bed[j].z))<.001,"Shelf height changes at tile border")
+				border_checks+=1
+	check(border_checks>0,"No raised terrain tested across a tile border")

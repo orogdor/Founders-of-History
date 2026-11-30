@@ -59,7 +59,7 @@ func for_tile(host:Node,c:int,r:int) -> Array:
 				if item.get("shore_owner",Grid.cell_at(item.at.x,item.at.y))==Vector2i(c,r):result.append(item)
 	return result
 
-func generate(host:Node,c:int,r:int) -> Array:
+func generate(host:Node,c:int,r:int,cliffs_only:=false) -> Array:
 	var rows:Array=[]
 	var index:=r*Grid.COLS+c
 	var cell:Dictionary=host.grid[index]
@@ -79,14 +79,14 @@ func generate(host:Node,c:int,r:int) -> Array:
 			var a:=Vector2(points[i].x,points[i].z)
 			var b:=Vector2(points[i+1].x,points[i+1].z)
 			var flow:=b-a
-			var drop:=Terrain.mesh_elevation(host.world_mesh_samples,a.x,a.y)-Terrain.mesh_elevation(host.world_mesh_samples,b.x,b.y)
+			var drop:=Terrain.mesh_elevation(host.world_base_mesh_samples,a.x,a.y)-Terrain.mesh_elevation(host.world_base_mesh_samples,b.x,b.y)
 			if flow.length_squared()<0.01:continue
 			var normal:=flow.normalized().orthogonal()
 			if drop>0.045 and not made_fall and not cell.get("ford",false) and not cell.get("bridge",false):
 				var width:=float(points[i].width)
 				var left:=a+normal*(width+2.5)
 				var right:=a-normal*(width+2.5)
-				var uphill:=normal if Terrain.mesh_elevation(host.world_mesh_samples,left.x,left.y)>Terrain.mesh_elevation(host.world_mesh_samples,right.x,right.y) else -normal
+				var uphill:=normal if Terrain.mesh_elevation(host.world_base_mesh_samples,left.x,left.y)>Terrain.mesh_elevation(host.world_base_mesh_samples,right.x,right.y) else -normal
 				var bank:=a+uphill*width*.90
 				var reach:=clampf(width*1.6,6.2,10.5)
 				part(rows,"cascade",bank,Vector3(reach,reach*1.58,reach*.83),atan2(-uphill.x,-uphill.y),i)
@@ -101,14 +101,15 @@ func generate(host:Node,c:int,r:int) -> Array:
 		add_ridge(rows,center,axis,across,yaw,roll,c+r)
 		if roll<0.075:
 			add_ridge(rows,center-across*22.0,axis,across,yaw+1.6,roll+0.58,c-r)
+	elif cliffs_only:return rows
 	elif cell.h>2.5 and cell.h<18 and float(host.moisture[index])>0.56 and roll<0.098:
 		var offsets:=[Vector2(-30,4),Vector2(-9,-2),Vector2(12,5),Vector2(30,12),Vector2(4,17)]
 		for i in offsets.size():
 			var noise:=Geography.noise(c+i*13,r+i*17,seed_value)
 			var off:Vector2=offsets[i]
 			var p:=center+axis*(off.x+4*noise)+across*(off.y+5*sin(yaw+i*1.3))
-			var y:=Terrain.mesh_elevation(host.world_mesh_samples,p.x,p.y)
-			var rim:=Terrain.mesh_elevation(host.world_mesh_samples,p.x+3,p.y+3)
+			var y:=Terrain.mesh_elevation(host.world_base_mesh_samples,p.x,p.y)
+			var rim:=Terrain.mesh_elevation(host.world_base_mesh_samples,p.x+3,p.y+3)
 			if y<0.04 or absf(rim-y)>0.04:continue
 			var width:float=[4.1,8.3,6.6,3.0,2.7][i]*(.8+.46*noise)
 			var length:float=[9.4,14.2,12.6,7.2,4.0][i]

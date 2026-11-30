@@ -79,10 +79,13 @@ const Discoveries = preload("res://scripts/world_discoveries.gd")
 const DATA_PATH := "res://data/world_12345.json"
 const CELL_SIZE := 2.0
 var world_height_samples: PackedFloat32Array
+var world_base_mesh_samples: Variant
+var cliff_ground:=preload("res://scripts/cliff_ground.gd").new()
 var world_mesh_samples: Variant
 var world_river_graph: Dictionary={}
 var river_navigation_cache: Dictionary={}
 var bridge_refresh_pending:=false
+var bridge_changes_cliff:=false
 var bridge_access_cache: Dictionary={}
 var sea_distances: PackedInt32Array
 var heights: Variant
@@ -400,9 +403,12 @@ func build_world() -> void:
 	world_height_samples=WorldTerrain.samples(grid)
 	var colors:=PackedColorArray();colors.resize(grid.size())
 	for i in colors.size():colors[i]=terrain_color(i)
-	var mesh:=WorldTerrain.build(grid,world_height_samples,colors,true,int(game.seed))
-	world_mesh_samples=mesh.get_meta("atlas_sampler",mesh.get_meta("atlas_heights",PackedFloat32Array()))
+	var coarse:=WorldTerrain.build(grid,world_height_samples,colors,false,int(game.seed))
+	world_base_mesh_samples=coarse.get_meta("atlas_heights")
 	world_river_graph=WorldRivers.prepare(grid,int(game.seed))
+	cliff_ground.rebuild(self)
+	var mesh:=WorldTerrain.refine_coasts(coarse,grid,world_height_samples,colors,int(game.seed),WorldTerrain.coast_mask(grid),cliff_ground)
+	world_mesh_samples=mesh.get_meta("atlas_sampler")
 	WorldRivers.add_surface(mesh,grid,world_height_samples,int(game.seed),world_river_graph)
 	var mesh_instance:=MeshInstance3D.new();terrain=mesh_instance;mesh_instance.mesh=mesh
 	var ground:=ShaderMaterial.new();ground.shader=load("res://scripts/world_terrain.gdshader")
@@ -3114,6 +3120,9 @@ func activate_city_bridge(city:Dictionary) -> bool:
 	for building in city.economy.buildings:
 		if building.get("type","")=="bridge" and building.get("ready",false) and float(building.get("hp",0))>0:
 			cell.bridge=true;game.crossingRevision=int(game.get("crossingRevision",0))+1
+			for rz in range(r-1,r+2):
+				for cx in range(c-1,c+2):
+					if cliff_ground.river_sources.has(Vector2i(cx,rz)):bridge_changes_cliff=true
 			if not bridge_refresh_pending:bridge_refresh_pending=true;call_deferred("refresh_after_bridge")
 			return true
 	return false
@@ -3132,9 +3141,15 @@ func refresh_after_bridge() -> void:
 	bridge_refresh_pending=false
 	if generation_thread!=null or game.is_empty():return
 	clear_territory_layers()
-	world_height_samples=WorldTerrain.samples(grid)
-	world_river_graph=WorldRivers.prepare(grid,int(game.seed))
-	refresh_world_rivers()
+	if bridge_changes_cliff:
+		bridge_changes_cliff=false
+		terrain.queue_free()
+		build_world()
+		if world_vegetation!=null:world_vegetation.reset_chunks()
+	else:
+		world_height_samples=WorldTerrain.samples(grid)
+		world_river_graph=WorldRivers.prepare(grid,int(game.seed))
+		refresh_world_rivers()
 	river_navigation_cache.clear();detail_pick_heights.clear();detail_world_previews.clear();detail_visual_cache.clear();detail_mesh_cache.clear();detail_ocean_cache.clear();clear_detail_landscape_cache()
 	city_runtimes.clear();district_agents.clear();detail_unit_navs.clear();settler_local_navs.clear();merchant_path_cache.clear();bridge_access_cache.clear()
 	if city_created and not settler_mode:prepare_city_navigation(game.cities[active_city_index])
@@ -3173,16 +3188,24 @@ func open_detail_world(cell: Dictionary,index: int) -> Dictionary:
 		return ready
 	return DetailWorldScript.create(grid,cell,visual_biome(index),int(game.seed))
 
-func detail_visual_for(c: int,r: int) -> PackedVector4Array:
+func detail_visual_for(c: int,r: int,bedrock:=false) -> PackedVector4Array:
 	var key: String="%d:%d:%d:%d" % [c,r,int(game.get("crossingRevision",0)),int(game.get("terrainRevision",0))]
 	if detail_visual_cache.has(key):
-		var cached: PackedVector4Array=detail_visual_cache[key]
+		var cached: Dictionary=detail_visual_cache[key]
 		detail_visual_cache.erase(key);detail_visual_cache[key]=cached
-		return cached
+		return cached.bed if bedrock else cached.ground
 	var values:=VisualRiver.color_heights(grid,world_height_samples,c,r,int(game.seed),world_river_graph)
-	detail_visual_cache[key]=values
+	var bed:=values.duplicate()
+	var origin:=Grid.center(c,r)-Vector2(25,25)
+	for j in 17:
+		for i in 17:
+			var idx:=j*17+i
+			var sample:=values[idx]
+			sample.z+=3.8*cliff_ground.lift(origin+Vector2(i,j)*(50./16.))
+			values[idx]=sample
+	detail_visual_cache[key]={"bed":bed,"ground":values}
 	while detail_visual_cache.size()>100:detail_visual_cache.erase(detail_visual_cache.keys()[0])
-	return values
+	return bed if bedrock else values
 
 func detail_mesh_for(c: int,r: int,heights: Array,visual: PackedVector4Array) -> ArrayMesh:
 	var key: String="%d:%d:%d:%d" % [c,r,int(game.get("crossingRevision",0)),int(game.get("terrainRevision",0))]

@@ -377,10 +377,12 @@ func add_landscape(sets:Dictionary,c:int,r:int) -> void:
 		var frame:=Basis(Vector3.UP,item.yaw).scaled_local(size)
 		var y:=Terrain.mesh_elevation(host.world_mesh_samples,p.x,p.y)
 		if item.kind=="outcrop":
-			var ah:=Terrain.mesh_elevation(host.world_mesh_samples,item.a.x,item.a.y)
-			var bh:=Terrain.mesh_elevation(host.world_mesh_samples,item.b.x,item.b.y)
+			var ah:=Terrain.mesh_elevation(host.world_base_mesh_samples,item.a.x,item.a.y)
+			var bh:=Terrain.mesh_elevation(host.world_base_mesh_samples,item.b.x,item.b.y)
 			var ridge:=ridge_transform(item,Vector2.ONE*SCALE,SCALE,ah,bh)
 			frame=ridge.basis;y=ridge.origin.y
+		elif item.kind=="sea_arch":
+			y=Terrain.mesh_elevation(host.world_base_mesh_samples,p.x,p.y)
 		elif item.kind=="cascade":
 			var stream:Vector2=item.stream
 			y=Terrain.mesh_elevation(host.world_mesh_samples,stream.x,stream.y)+.095
@@ -397,6 +399,7 @@ func add_detail_landforms(parent:Node3D,c:int,r:int,heights:Array,visual:PackedV
 	var batches:Dictionary={}
 	var shaped_pools:Dictionary={}
 	var footprints:Array=[]
+	var bed:=PackedVector4Array()
 	for item:Dictionary in visible_parts(c,r):
 		var p:Vector2=item.at
 		var local:Vector2=(p-center)*Landforms.DETAIL_XZ
@@ -404,12 +407,15 @@ func add_detail_landforms(parent:Node3D,c:int,r:int,heights:Array,visual:PackedV
 		var size:Vector3=item.size
 		var frame:=Basis.from_scale(Vector3(4.5,1.0,3.9))*Basis(Vector3.UP,item.yaw).scaled_local(size)
 		var y:=LocalTerrain.visual_rendered_height(heights,visual,local.x,local.y)
+		if bed.is_empty() and item.kind in ["outcrop","sea_arch"]:
+			bed=host.detail_visual_for(c,r,true)
 		if item.kind=="outcrop":
-			var ah:=detail_ground_at(item.a,center,heights,visual)
-			var bh:=detail_ground_at(item.b,center,heights,visual)
+			var ah:=detail_ground_at(item.a,center,heights,bed)
+			var bh:=detail_ground_at(item.b,center,heights,bed)
 			var ridge:=ridge_transform(item,Landforms.DETAIL_XZ,3.8,ah,bh)
 			frame=ridge.basis;y=ridge.origin.y
 		elif item.kind=="sea_arch":
+			y=detail_ground_at(p,center,heights,bed)
 			frame.y.y=size.y*3.8
 		elif item.kind=="cascade":
 			frame.y.y=size.y*3.8
@@ -475,9 +481,10 @@ func ridge_transform(item:Dictionary,xz:Vector2,y_scale:float,ah:float,bh:float)
 
 func detail_ground_at(at:Vector2,center:Vector2,heights:Array,visual:PackedVector4Array) -> float:
 	var p:Vector2=(at-center)*Landforms.DETAIL_XZ
-	if absf(p.x)<=112.5 and absf(p.y)<=97.5:
-		return LocalTerrain.visual_rendered_height(heights,visual,p.x,p.y)
-	var tile:Variant=Grid.cell_at(at.x,at.y)
-	if tile==null:return LocalTerrain.visual_rendered_height(heights,visual,p.x,p.y)
-	p=(at-Grid.center(tile.x,tile.y))*Landforms.DETAIL_XZ
-	return LocalTerrain.visual_rendered_height(LocalTerrain.tile_heights(host.grid,tile.x,tile.y),host.detail_visual_for(tile.x,tile.y),p.x,p.y)
+	if absf(p.x)>112.5 or absf(p.y)>97.5:
+		var tile:Variant=Grid.cell_at(at.x,at.y)
+		if tile!=null:
+			p=(at-Grid.center(tile.x,tile.y))*Landforms.DETAIL_XZ
+			heights=LocalTerrain.tile_heights(host.grid,tile.x,tile.y)
+			visual=host.detail_visual_for(tile.x,tile.y,true)
+	return LocalTerrain.visual_rendered_height(heights,visual,p.x,p.y)
