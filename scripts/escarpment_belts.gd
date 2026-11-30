@@ -105,7 +105,12 @@ func build_belt(host: Node,seed_tile: Vector2i,occupied: Dictionary) -> void:
 		crests.append(lerpf(-1.1,clampf(relief*0.68,3.2,12.5),taper))
 	var spans: Array = []
 	var salt := seed_tile.y*Grid.COLS+seed_tile.x
-	Layout.append_bank(spans,points,crests,front,4.6,salt,"terrace")
+	# Reserve and cross rivers using the traced contour. Weathering only
+	# reshapes exposed rock on tall, dry slopes.
+	var rim: Array[Vector2] = points.duplicate()
+	if rim.size()>=30 and crests.max()>9.0:
+		weather_upland_rim(host,rim,crests,front,hash(Vector3i(seed_tile.x,seed_tile.y,host.game.seed)))
+	Layout.append_bank(spans,rim,crests,front,4.6,salt,"terrace")
 	for span: Dictionary in spans:
 		span["belt"]=seed_tile
 		for segment: Dictionary in channels.get(bin_at(span.at),[]):
@@ -122,6 +127,33 @@ func build_belt(host: Node,seed_tile: Vector2i,occupied: Dictionary) -> void:
 	for p: Vector2 in points:
 		var owner: Vector2i = Grid.cell_at(p.x,p.y)
 		occupied[owner]=true
+
+# Alternating resistant shelves and soil-filled gullies share one bedrock
+# contour. The recesses are asymmetric and independent of tile boundaries.
+func weather_upland_rim(host: Node,rim: Array[Vector2],crests: Array[float],front: Vector2,seed_value: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed=seed_value
+	var erosion := PackedFloat32Array()
+	erosion.resize(rim.size())
+	var center := rng.randf_range(3.0,7.0)
+	while center<rim.size()-1:
+		var left := rng.randf_range(1.7,4.8)
+		var right := rng.randf_range(2.2,5.1)
+		for j in range(maxi(0,floori(center-left)),mini(rim.size(),ceili(center+right)+1)):
+			var distance := (center-j)/left if j<center else (j-center)/right
+			erosion[j]=maxf(erosion[j],1.0-smoothstep(0.13,1.0,distance))
+		center+=right+rng.randf_range(3.2,8.5)
+	for j in range(1,rim.size()-1):
+		var p := rim[j]
+		var strength := smoothstep(3.5,8.0,crests[j])*smoothstep(14.0,24.0,clearance(p))
+		if strength<=0.0:continue
+		var exposed := 1.0-erosion[j]
+		var new_point := p+front*(lerpf(-9.0,2.4,exposed)+rng.randf_range(-1.3,1.3))*strength
+		var tile: Variant = Grid.cell_at(new_point.x,new_point.y)
+		if tile==null or not host.grid[tile.y*Grid.COLS+tile.x].land:continue
+		rim[j]=new_point
+		var crest := lerpf(-2.2,crests[j]*rng.randf_range(.76,1.0),exposed)
+		crests[j]=lerpf(crests[j],crest,strength)
 
 func store_span(host: Node,span: Dictionary) -> void:
 	var owner: Variant = Grid.cell_at(span.at.x,span.at.y)
