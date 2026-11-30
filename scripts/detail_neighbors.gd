@@ -135,9 +135,11 @@ func add_known_nature(host: Node,tile: Node3D,at: Vector2i,heights: Array,index:
 	DetailWorld.ensure_sea_fish(world,host.grid[index],int(host.game.seed))
 	if city!=null or village!=null:world=world.duplicate(true)
 	var nature=Detail.new();nature.name="Nature";nature.heights=heights;nature.visual_heights=tile.get_meta("visual_heights",PackedVector4Array());nature.resources=world.resources;nature.world_data=world
+	nature.set_meta("wetland_footprints",tile.get_meta("wetland_footprints",[]))
 	nature.river_segments=tile.get_meta("river_segments",[])
 	nature.tree_biome=host.visual_biome(index);nature.tree_temperature=float(host.heat[index]);nature.tree_moisture=float(host.moisture[index]);nature.tree_cell=at;nature.tree_river=bool(host.grid[index].get("river",false))
 	nature.tree_seed=int(host.game.seed);nature.tree_mountain=bool(host.grid[index].get("mountain",false))
+	nature.landscape_glades=preload("res://scripts/landform_layout.gd").glades(host.grid,at.x,at.y,int(host.game.seed))
 	tile.add_child(nature);nature.add_nature(nature.tree_biome)
 	if host.grid[index].land:
 		nature.add_ground_cover(nature.tree_biome,0.12)

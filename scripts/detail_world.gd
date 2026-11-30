@@ -10,6 +10,7 @@ static func create(cells: Array,cell: Dictionary,visual_biome: String,seed: int)
 	var imported:bool=cell.get("webGeneratedV331",false)
 	var legacy_biome:=str(cell.get("biome","plains")) if cell.get("legacyBiomeV250",false) else ""
 	var raw:Array=cell.get("detail",{}).get("resources",[]) if imported else Terrain.raw_resources(c,r,visual_biome,heights,seed,legacy_biome)
+	var clearings:=preload("res://scripts/landform_layout.gd").glades(cells,c,r,seed)
 	var picked: Array=[]
 	if imported:
 		for item in raw:
@@ -38,6 +39,7 @@ static func create(cells: Array,cell: Dictionary,visual_biome: String,seed: int)
 	for item in picked:
 		var kind:=int(item[0]);var x: float=item[1];var z: float=item[2]
 		var dry:=kind>=3 or Terrain.atlas_height(cells,wx+x/4.5,wz+z/3.9)>tree_line
+		if kind==0 and preload("res://scripts/landform_layout.gd").in_glade(Vector2(wx+x/4.5,wz+z/3.9),clearings):dry=false
 		resources.append({"id":resources.size(),"kind":["tree","stone","ore","game","fish"][kind],"x":x,"z":z,"amount":96 if kind>=3 else (420 if kind>0 else 32),"removed":not dry,"cleared":not dry})
 	var world: Dictionary={"resources":resources,"heat":{},"revision":0,"foodResourcesVersion":1}
 	var mineral_cell: Dictionary={"c":c,"r":r,"detail":{"heights":heights},"deposits":cell.deposits}

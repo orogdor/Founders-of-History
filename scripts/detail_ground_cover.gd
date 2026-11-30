@@ -10,6 +10,7 @@ static var meshes: Dictionary={}
 var heights: Array=[]
 var visual_heights:=PackedVector4Array()
 var river_segments: Array=[]
+var wetland_footprints:Array=[]
 var road_segments: Array=[]
 var biome: String="grassland"
 var seed_value:=0
@@ -194,6 +195,9 @@ func near_tree(point: Vector2, radius: float) -> bool:
 func blocked(point: Vector2,padding:=0.0) -> bool:
 	if absf(point.x)+padding>112.5 or absf(point.y)+padding>97.5:return true
 	if Landscape.near_water(point,river_segments,1.35,padding):return true
+	for pond:Dictionary in wetland_footprints:
+		var relative:Vector2=((point-pond.position)/Vector2(4.5,3.9)).rotated(float(pond.yaw))
+		if (relative/(pond.size+Vector2.ONE*padding/4.2)).length_squared()<0.8:return true
 	for segment in road_segments:
 		var a: Vector2=segment[0];var end: Vector2=segment[1];var radius:=float(segment[2])+padding
 		if point.x<minf(a.x,end.x)-radius or point.x>maxf(a.x,end.x)+radius or point.y<minf(a.y,end.y)-radius or point.y>maxf(a.y,end.y)+radius:continue

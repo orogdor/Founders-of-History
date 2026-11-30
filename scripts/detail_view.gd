@@ -69,6 +69,7 @@ var pending_nature: Dictionary={}
 var tree_pending:=false
 var tree_sync_time:=0.0
 var tree_sync_buildings: Array=[]
+var landscape_glades:Array=[]
 var forest_fill: RefCounted
 var fill_trees: Array=[]
 var fill_stamp: String=""
@@ -137,6 +138,7 @@ func build(cells: Array, c: int, r: int, terrain_color: Color, biome: String, se
 	var bag_path:="res://assets/people/equipment/load_settler.glb"
 	if ResourceLoader.exists(bag_path):
 		var bag: Node3D=load(bag_path).instantiate();bag.position=Vector3(0,0.91,-0.3)/1.66;bag.scale=Vector3.ONE/1.66;person.add_child(bag)
+	landscape_glades=preload("res://scripts/landform_layout.gd").glades(cells,c,r,seed)
 	add_nature(biome)
 	if cells[r*Terrain.Grid.COLS+c].land:add_ground_cover(biome)
 
@@ -145,6 +147,7 @@ func display_height(x: float,z: float) -> float:
 
 func add_ground_cover(biome: String,share:=1.0) -> void:
 	ground_cover=Node3D.new();ground_cover.set_script(GroundCover);add_child(ground_cover)
+	ground_cover.wetland_footprints=get_meta("wetland_footprints",[])
 	ground_cover.setup(tree_cell.x,tree_cell.y,biome,heights,river_segments,share,visual_heights,resources,tree_seed)
 
 func add_village_life(host: Node,id: String,team: int,nearby:=false) -> void:
@@ -676,6 +679,8 @@ func process_forest_fill() -> void:
 		forest_fill.step(budget);fill_frame_work+=budget
 	if not forest_fill.done:return
 	for entry in forest_fill.rows:
+		var atlas:=Terrain.Grid.center(tree_cell.x,tree_cell.y)+Vector2(entry.x,entry.z)/Vector2(4.5,3.9)
+		if preload("res://scripts/landform_layout.gd").in_glade(atlas,landscape_glades):continue
 		var key:=tree_key({"id":entry.id})
 		if key.is_empty():continue
 		var kind: String=key.split(":")[0]
