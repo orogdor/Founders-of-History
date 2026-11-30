@@ -28,8 +28,10 @@ varying float relief_height;
 varying float beach_wobble;
 varying vec2 tile_uv;
 varying float slope;
+varying float scarp_band;
 
 void vertex() {
+ scarp_band=COLOR.a;
  ground_height=UV2.x;
 	 relief_height=VERTEX.y;
  beach_wobble=UV2.y;
@@ -106,6 +108,17 @@ void fragment(){
   relief=mix(relief,mix(0.5,grain.a,coastal_detail*0.32),sand);
  }
  surface=mix(surface,wet_sand_color.rgb*0.55,(1.0-smoothstep(-0.05,0.35,ground_height))*0.55);
+ vec3 bed=vec3(tile_uv.x,relief_height,tile_uv.y);
+ vec3 geometric=cross(dFdx(bed),dFdy(bed));
+ float steep=1.0-abs(geometric.y)/max(length(geometric),0.00001);
+ float face=scarp_band*smoothstep(0.055,0.28,max(slope,steep));
+ if(face>0.001){
+  vec2 strata=vec2(dot(point,vec2(0.018,0.013)),-relief_height*0.023);
+  strata+=vec2(fractal(strata*0.46+7.0),fractal(strata*0.62))*0.33;
+  vec3 stone=texture(limestone,strata).rgb;
+  stone=mix(stone,texture(limestone,strata*0.44+vec2(0.52,0.18)).rgb,0.37);
+  surface=mix(surface,stone*vec3(0.88,0.88,0.81),face);
+ }
  ALBEDO=surface;
  NORMAL=painted_relief(VERTEX,NORMAL,relief,0.036);
  ROUGHNESS=mix(0.96,0.88,bare);

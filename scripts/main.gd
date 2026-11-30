@@ -3203,14 +3203,26 @@ func detail_visual_for(c: int,r: int,bedrock:=false) -> PackedVector4Array:
 		return cached.bed if bedrock else cached.ground
 	var values:=VisualRiver.color_heights(grid,world_height_samples,c,r,int(game.seed),world_river_graph)
 	var bed:=values.duplicate()
+	var beds:Dictionary={Vector2i(c,r):bed}
+	var exposure:=PackedFloat32Array();exposure.resize(17*17)
 	var origin:=Grid.center(c,r)-Vector2(25,25)
 	for j in 17:
 		for i in 17:
 			var idx:=j*17+i
 			var sample:=values[idx]
-			sample.z+=3.8*cliff_ground.lift(origin+Vector2(i,j)*(50./16.))
+			var point:=origin+Vector2(i,j)*(50./16.)
+			var profile:=cliff_ground.terrace_sample(point)
+			exposure[idx]=profile.z
+			if profile.x!=0. or profile.y!=0.:
+				var at:=point+Vector2(profile.x,profile.y)
+				var tile:Variant=Grid.cell_at(at.x,at.y)
+				if tile!=null:
+					if not beds.has(tile):beds[tile]=VisualRiver.color_heights(grid,world_height_samples,tile.x,tile.y,int(game.seed),world_river_graph)
+					var local:Vector2=(at-Grid.center(tile.x,tile.y))*Vector2(4.5,3.9)
+					sample.z=DetailTerrainScript.visual_sample(beds[tile],local.x,local.y).z
+			sample.z+=3.8*cliff_ground.lift(point)
 			values[idx]=sample
-	detail_visual_cache[key]={"bed":bed,"ground":values}
+	detail_visual_cache[key]={"bed":bed,"ground":values,"face":exposure}
 	while detail_visual_cache.size()>100:detail_visual_cache.erase(detail_visual_cache.keys()[0])
 	return bed if bedrock else values
 
@@ -3220,7 +3232,8 @@ func detail_mesh_for(c: int,r: int,heights: Array,visual: PackedVector4Array) ->
 		var cached: ArrayMesh=detail_mesh_cache[key]
 		detail_mesh_cache.erase(key);detail_mesh_cache[key]=cached
 		return cached
-	var mesh:=DetailTerrainScript.build_mesh(heights,Vector2.ZERO,visual)
+	var face:PackedFloat32Array=detail_visual_cache.get(key,{}).get("face",PackedFloat32Array())
+	var mesh:=DetailTerrainScript.build_mesh(heights,Vector2.ZERO,visual,face)
 	detail_mesh_cache[key]=mesh
 	while detail_mesh_cache.size()>60:detail_mesh_cache.erase(detail_mesh_cache.keys()[0])
 	return mesh
