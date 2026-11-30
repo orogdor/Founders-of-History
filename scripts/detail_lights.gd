@@ -121,7 +121,7 @@ func _process(delta: float) -> void:
 	if city.is_empty():return
 	if update_clock>=1.0 or stamp.is_empty():
 		update_clock=0
-		var age:=int(host.game.ages[clampi(int(city.team),0,3)])
+		var age:=int(host.game.ages[int(city.team)])
 		var building_stamp: Array=[]
 		for b in city.economy.buildings:building_stamp.append([b.get("type"),b.get("x"),b.get("z"),b.get("buildingRotationV228"),b.get("wallAxis"),b.get("ready"),float(b.get("hp",0))>0,hash(b.get("houseDesignV354",{}))])
 		var next:=str(age)+str(building_stamp)

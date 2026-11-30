@@ -26,6 +26,23 @@ var performance_label: Label
 var performance_clock:=0.0
 var update_label: Label
 const SETTINGS_PATH:="user://kuningriigid_godot_settings.cfg"
+const Setup = preload("res://scripts/match_setup.gd")
+var at_title := true
+var heading: Label
+var back_button: Button
+var home: GridContainer
+var new_tile: Button
+var title_tile: Button
+var exit_tile: Button
+var quit_dialog: ConfirmationDialog
+var background_art: TextureRect
+var veil: ColorRect
+var size_choice: OptionButton
+var opponents: OptionButton
+var banners: Array[OptionButton] = []
+var banner_rows: Array[Control] = []
+var controls_body: VBoxContainer
+var active_page: Control
 var was_loading:=false
 
 func _ready() -> void:
@@ -34,7 +51,8 @@ func _ready() -> void:
 	var background:=TextureRect.new();background.texture=load("res://assets/ui/ui-art-v304_chronicle.webp")
 	background.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;background.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);add_child(background)
-	var shade:=ColorRect.new();shade.color=Color("06101b");shade.color.a=0.82
+	background_art=background
+	var shade:=ColorRect.new();veil=shade;shade.color=Color("06101b");shade.color.a=0.82
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);add_child(shade)
 	var center:=CenterContainer.new();center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);add_child(center)
 	menu_card=PanelContainer.new();center.add_child(menu_card)
@@ -50,9 +68,8 @@ func _ready() -> void:
 	var cover_text:=VBoxContainer.new();cover_text.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
 	cover_text.offset_left=30;cover_text.offset_top=-70;cover_text.offset_right=430;cover_text.offset_bottom=120
 	cover_text.add_theme_constant_override("separation",12);menu_cover.add_child(cover_text)
-	add_label(cover_text,"ÜKS MAAILM. SINU KUNINGRIIK.",11,Color("e4c384"))
 	add_label(cover_text,"Founders of History",32,Color("fff0cc"))
-	var cover_caption:=add_label(cover_text,"Esimesest asulast uue ajastuni.\nIga avastus muudab maailma.",16,Color("e9dfce"));cover_caption.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+
 	var scroll:=ScrollContainer.new();menu_scroll=scroll;scroll.size_flags_horizontal=Control.SIZE_EXPAND_FILL;scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;columns.add_child(scroll)
 	var frame:=PanelContainer.new();menu_frame=frame;frame.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -60,19 +77,50 @@ func _ready() -> void:
 	panel.content_margin_left=18;panel.content_margin_right=28;panel.content_margin_top=24;panel.content_margin_bottom=20
 	frame.add_theme_stylebox_override("panel",panel);scroll.add_child(frame)
 	var content:=VBoxContainer.new();content.add_theme_constant_override("separation",10);frame.add_child(content)
-	add_label(content,"FOUNDERS OF HISTORY · VAHEVERSIOON",11,Color("d6ba7c"))
-	var introduction:=add_label(content,"Ehita oma tsivilisatsioon, avasta maailma ja juhi oma rahvast läbi seitsme ajastu.",14,Color("dde6dc"))
-	introduction.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	continue_button=add_button(content,"Jätka praegust mängu",close_menu,true)
-	menu_status=add_label(content,"",11,Color("e5d8a8"))
-	var expand_world:=add_section(content,"▸ Uus mäng",func():world_body.visible=not world_body.visible)
-	expand_world.tooltip_text="Uue maailma seaded"
+	heading=add_label(content,"Peamenüü",24,Color("f4dfae"))
+	back_button=add_button(content,"Tagasi",show_home)
+	icon_for(back_button,"v263_cmd_map")
+	menu_status=add_label(content,"",12,Color("d9c49a"))
+	home=GridContainer.new();home.columns=2;home.add_theme_constant_override("h_separation",8);home.add_theme_constant_override("v_separation",8);content.add_child(home)
+	continue_button=tile("Jätka","v306_play",close_menu)
+	new_tile=tile("Uus mäng","v263_cmd_explore",func():show_page(world_body,"Uus mäng"))
+	tile("Salvestused","v306_card_journal",func():refresh_slots();show_page(saves_body,"Salvestused"))
+	tile("Seaded","v306_settings",func():show_page(options_body,"Seaded"))
+	title_tile=tile("Peamenüü","v263_bld_hall",func():open_menu(true))
+	quit_dialog=ConfirmationDialog.new()
+	quit_dialog.title="Välju mängust"
+	quit_dialog.dialog_text="Kas soovid mängu sulgeda?"
+	quit_dialog.ok_button_text="Välju"
+	quit_dialog.cancel_button_text="Tagasi"
+	quit_dialog.confirmed.connect(func():get_tree().quit())
+	add_child(quit_dialog)
+	exit_tile=tile("Välju mängust","v303_action_stop",func():quit_dialog.popup_centered())
 	world_body=VBoxContainer.new();world_body.add_theme_constant_override("separation",6);content.add_child(world_body);world_body.visible=false
 	add_label(world_body,"Maailma tüüp",13,Color("d9e4d8"))
 	world_type=OptionButton.new();world_type.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	for entry in [["Loogiline maailm: laamad ja kliima","tectonic"],["Juhuslikud 2–4 kontinenti","continents"],["Suur manner rannikutega","inland"]]:
 		world_type.add_item(entry[0]);world_type.set_item_metadata(world_type.item_count-1,entry[1])
 	world_body.add_child(world_type)
+	size_choice=choice(world_body,"Kaardi suurus",["Väike · 132 × 99","Keskmine · 176 × 132","Suur · 220 × 165"],2)
+	opponents=choice(world_body,"Arvutivastaseid",["1","2","3","4","5"],2)
+	for team in 6:
+		var row:=HBoxContainer.new()
+		world_body.add_child(row)
+		banner_rows.append(row)
+		var label:=add_label(row,("Sina" if team==0 else "Vastane %d" % team)+" · "+Setup.NATIONS[team],13,Color("e8decb"))
+		label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		var picker:=OptionButton.new()
+		var color_names:=["Türkiis","Punane","Lilla","Kuldne","Sinine","Roheline","Roosa","Elevandiluu"]
+		for i in Setup.PALETTE.size():
+			var swatch:=GradientTexture2D.new()
+			swatch.width=24;swatch.height=16
+			swatch.gradient=Gradient.new()
+			swatch.gradient.colors=PackedColorArray([Color(Setup.PALETTE[i]),Color(Setup.PALETTE[i])])
+			picker.add_icon_item(swatch,color_names[i])
+		picker.select(team);row.add_child(picker);banners.append(picker)
+		picker.item_selected.connect(change_banner.bind(team))
+	opponents.item_selected.connect(func(_index):refresh_banners())
+	refresh_banners()
 	add_label(world_body,"Raskus",13,Color("d9e4d8"))
 	difficulty=OptionButton.new();difficulty.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	for entry in [["Lihtne","easy"],["Tavaline","normal"],["Raske","hard"]]:
@@ -87,11 +135,8 @@ func _ready() -> void:
 	seed=LineEdit.new();seed.placeholder_text="Jäta tühjaks juhusliku maailma jaoks";seed.max_length=40;world_body.add_child(seed)
 	var note:=add_label(world_body,"Alustad asuniku ja kolme töölisega. Eelmisest salvestusest tehakse võimalusel varukoopia.",12,Color("adbfaf"));note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	add_button(world_body,"Uus mäng · loo maailm",start_new)
-	var utilities:=HBoxContainer.new();utilities.add_theme_constant_override("separation",7);content.add_child(utilities)
-	reveal_button=add_button(utilities,"",toggle_reveal);reveal_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	var controls:=add_button(utilities,"⚙ Mängu juhtpaneel",open_controls);controls.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	add_section(content,"▸ ⚙ Valikud",func():options_body.visible=not options_body.visible)
 	options_body=VBoxContainer.new();content.add_child(options_body);options_body.visible=false
+	add_graphics_option("volume","Helitugevus",[["Vaigistatud",0],["25%",25],["50%",50],["75%",75],["100%",100]])
 	add_label(options_body,"Kasutajaliidese suurus",13,Color("d9e4d8"))
 	scale_select=OptionButton.new();scale_select.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	for percent in [70,80,90,100,110,125,150]:
@@ -109,7 +154,13 @@ func _ready() -> void:
 	add_graphics_option("performance","Jõudlusnäidik",[["Väljas",false],["Sees",true]])
 	create_performance_overlay()
 	load_graphics_settings()
-	add_section(content,"▸ Salvestused",func():saves_body.visible=not saves_body.visible)
+	controls_body=VBoxContainer.new();options_body.add_child(controls_body)
+	add_label(controls_body,"Juhtimine",17,Color("e4c384"))
+	add_label(controls_body,"Tühik · paus     G · kaardivaade     F · keskenda",13,Color("d9e4d8"))
+	reveal_button=add_button(controls_body,"",toggle_reveal)
+	icon_for(reveal_button,"v263_cmd_map")
+	var controls:=add_button(controls_body,"Mängu juhtpaneel",open_controls)
+	icon_for(controls,"v306_settings")
 	saves_body=VBoxContainer.new();content.add_child(saves_body);saves_body.visible=false
 	add_button(saves_body,"Salvesta mäng",save_game)
 	add_button(saves_body,"Laadi automaatsalvestus",load_game)
@@ -124,11 +175,9 @@ func _ready() -> void:
 	import_dialog.file_selected.connect(import_game);add_child(import_dialog)
 	var updates: Node=get_node_or_null("/root/GameUpdates")
 	if updates!=null:
-		add_button(content,"Kontrolli uuendusi",updates.check)
-		update_label=add_label(content,updates.status,12,Color("d9e4d8"));update_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		add_button(options_body,"Kontrolli uuendusi",updates.check)
+		update_label=add_label(options_body,updates.status,12,Color("d9e4d8"));update_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 		updates.status_changed.connect(func(value):update_label.text=value)
-	add_button(content,"⏻ Sulge mäng",func():get_tree().quit())
-	var footer:=add_label(content,"60 mängusekundit = 1 käik. Menüü ja pausi ajal mäng seisab.",11,Color("aabeb1"));footer.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	var theme:=Theme.new();theme.default_font_size=14
 	if hud.ui_font!=null:theme.default_font=hud.ui_font
 	for type in ["Button","OptionButton"]:
@@ -145,9 +194,9 @@ func _ready() -> void:
 
 func layout_menu() -> void:
 	var viewport:=get_viewport_rect().size
-	var width:=maxf(240.0,minf(1060.0,viewport.x-32.0));var height:=maxf(180.0,viewport.y-48.0)
+	var width:=maxf(240.0,minf(1060.0 if at_title else 460.0,viewport.x-32.0));var height:=maxf(180.0,minf(viewport.y-48.0, 350.0 if not at_title and active_page==null else viewport.y))
 	menu_card.custom_minimum_size=Vector2(width,height);menu_card.size=menu_card.custom_minimum_size
-	menu_cover.visible=viewport.x>=800
+	menu_cover.visible=at_title and viewport.x>=800
 	menu_scroll.custom_minimum_size=Vector2.ZERO
 	menu_frame.custom_minimum_size.x=maxf(180.0,(width-20.0)/(2.0 if menu_cover.visible else 1.0)-14.0)
 
@@ -157,27 +206,79 @@ func add_label(parent: Node,text: String,font_size: int,color: Color) -> Label:
 
 func add_button(parent: Node,text: String,action: Callable,primary:=false) -> Button:
 	var button:=Button.new();button.text=text;button.custom_minimum_size.y=45;button.pressed.connect(action);parent.add_child(button)
+	if text.begins_with("Salvesta") or text.begins_with("Laadi") or "salvestus" in text:
+		icon_for(button,"v306_card_journal")
+	elif text.begins_with("Uus mäng"):icon_for(button,"v306_play")
 	if primary:
 		var gold:=StyleBoxFlat.new();gold.bg_color=Color("d7b571");gold.border_color=Color("f7df9c");gold.set_border_width_all(1);gold.set_corner_radius_all(3)
 		for state in ["normal","hover","pressed"]:button.add_theme_stylebox_override(state,gold)
 		button.add_theme_color_override("font_color",Color("21180c"));button.add_theme_color_override("font_hover_color",Color("21180c"))
 	return button
 
-func add_section(parent: Node,text: String,action: Callable) -> Button:
-	var button:=add_button(parent,text,action);button.alignment=HORIZONTAL_ALIGNMENT_LEFT
-	var box:=StyleBoxFlat.new();box.bg_color=Color(0,0,0,0);box.border_color=Color(0.67,0.52,0.29,0.42);box.border_width_top=1
-	box.content_margin_left=0;box.content_margin_right=0;box.content_margin_top=10;box.content_margin_bottom=10
-	for state in ["normal","hover","pressed","focus"]:button.add_theme_stylebox_override(state,box)
+func icon_for(button: Button,key: String) -> void:
+	button.icon=load("res://assets/ui/ui-art-"+key+".webp")
+	button.expand_icon=true
+	button.add_theme_constant_override("icon_max_width",34)
+
+func tile(caption: String,key: String,action: Callable) -> Button:
+	var button:=add_button(home,caption,action)
+	button.tooltip_text=caption
+	button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	button.custom_minimum_size=Vector2(0,76)
+	button.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP
+	button.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	icon_for(button,key)
+	button.add_theme_constant_override("icon_max_width",54)
 	return button
 
-func open_menu() -> void:
+func choice(parent: Control,caption: String,items: Array,selected: int) -> OptionButton:
+	add_label(parent,caption,13,Color("d9e4d8"))
+	var button:=OptionButton.new()
+	for item in items:button.add_item(item)
+	button.select(selected);parent.add_child(button)
+	return button
+
+func change_banner(index: int,team: int) -> void:
+	var previous:int=banners[team].get_meta("previous",team)
+	if previous==index:return
+	for other in banners.size():
+		if other!=team and banners[other].selected==index:
+			banners[other].select(previous)
+			banners[other].set_meta("previous",previous)
+			break
+	banners[team].set_meta("previous",index)
+
+func refresh_banners() -> void:
+	for team in banner_rows.size():
+		banner_rows[team].visible=team<=opponents.selected+1
+
+func show_page(page: Control,title: String) -> void:
+	active_page=page
+	for item in [world_body,saves_body,options_body]:item.visible=item==page
+	home.visible=page==null;back_button.visible=page!=null
+	heading.text=title
+	menu_scroll.scroll_vertical=0
+	layout_menu()
+
+func show_home() -> void:
+	new_tile.visible=at_title
+	exit_tile.visible=at_title
+	title_tile.visible=not at_title
+	controls_body.visible=not at_title
+	background_art.visible=at_title
+	veil.color=Color(0.02,0.04,0.06,0.80 if at_title else 0.42)
+	show_page(null,"Peamenüü" if at_title else "Mäng pausil")
+
+func open_menu(title_screen:=false) -> void:
+	at_title=title_screen
+	show_home()
 	seed.text=host.seed_input.text;tempo.select(host.tempo_select.selected)
 	for i in world_type.item_count:
 		if world_type.get_item_metadata(i)==host.game.get("type","tectonic"):world_type.select(i);break
 	for i in difficulty.item_count:
 		if difficulty.get_item_metadata(i)==host.game.get("difficulty","normal"):difficulty.select(i);break
-	menu_status.text="Praegune maailm · seeme "+str(host.game.get("seed",""))
-	update_reveal();refresh_slots();hud.legacy_panel.visible=false;visible=true;host.menu_open=true
+	menu_status.text=("Käik %d" % (floori(float(host.game.get("time",0))/60.0)+1)) if not at_title else ""
+	update_reveal();hud.legacy_panel.visible=false;visible=true;host.menu_open=true
 
 func _process(_delta: float) -> void:
 	if performance_label!=null and performance_label.visible:
@@ -204,6 +305,10 @@ func update_reveal() -> void:
 func start_new() -> void:
 	if host.generation_thread!=null:menu_status.text="Oota, kuni maailma laadimine lõpeb.";return
 	host.seed_input.text=seed.text;host.tempo_select.select(tempo.selected)
+	host.pending_size=size_choice.selected
+	host.pending_teams=opponents.selected+2
+	host.pending_colors=[]
+	for banner in banners:host.pending_colors.append(Setup.PALETTE[banner.selected])
 	host.pending_difficulty=str(difficulty.get_item_metadata(difficulty.selected))
 	host.pending_world_type=str(world_type.get_item_metadata(world_type.selected))
 	close_menu();host.start_generation()
@@ -227,7 +332,7 @@ func add_graphics_option(key: String,label_text: String,choices: Array) -> void:
 
 func load_graphics_settings() -> void:
 	var config:=ConfigFile.new();config.load(SETTINGS_PATH)
-	var defaults={"display":"windowed","resolution":100,"antialias":0,"fps":60,"shadows":true,"names":true,"daylight":"dynamic","ambient":"normal","performance":false}
+	var defaults={"display":"windowed","resolution":100,"antialias":0,"fps":60,"shadows":true,"names":true,"daylight":"dynamic","ambient":"normal","performance":false,"volume":100}
 	for key in defaults:
 		var option:OptionButton=graphics_controls[key];var value:Variant=config.get_value("graphics",key,defaults[key]);var found:=false
 		for i in option.item_count:
@@ -241,6 +346,8 @@ func apply_graphics_settings(save: bool) -> void:
 	var selected={}
 	for key in graphics_controls:
 		var option:OptionButton=graphics_controls[key];selected[key]=option.get_item_metadata(option.selected)
+	AudioServer.set_bus_mute(0,int(selected.volume)==0)
+	AudioServer.set_bus_volume_db(0,linear_to_db(maxf(0.001,float(selected.volume)/100.0)))
 	Engine.max_fps=int(selected.fps);host.graphics_shadows=bool(selected.shadows);host.graphics_soldier_names=bool(selected.names)
 	get_viewport().scaling_3d_scale=float(selected.resolution)/100.0
 	get_viewport().msaa_3d=Viewport.MSAA_4X if int(selected.antialias)==4 else Viewport.MSAA_2X if int(selected.antialias)==2 else Viewport.MSAA_DISABLED
@@ -296,8 +403,14 @@ func open_controls() -> void:
 	close_menu();hud.legacy_panel.visible=true
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if visible and event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:
-		close_menu();get_viewport().set_input_as_handled()
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE:
+		if visible:
+			if active_page!=null:show_home()
+			else:close_menu()
+		elif not host.build_placement_mode and host.generation_thread==null and not hud.legacy_panel.visible and not hud.dock_menu.visible and not hud.research_screen.visible:
+			open_menu()
+		else:return
+		get_viewport().set_input_as_handled()
 
 func create_performance_overlay() -> void:
 	performance_layer=CanvasLayer.new();performance_layer.layer=30;host.add_child(performance_layer)

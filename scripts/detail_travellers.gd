@@ -90,7 +90,7 @@ func create_entry(key: String,kind: String,team: int,unit: Dictionary={}) -> Dic
    var material:=StandardMaterial3D.new();material.albedo_color=Color("8b6a44");cart.material_override=material;root.add_child(cart)
  if kind=="army" and unit.get("kind","")=="scout":
   var label:=Label3D.new();label.name="ScoutName";label.text="Avastaja";label.position.y=2.8;label.billboard=BaseMaterial3D.BILLBOARD_ENABLED;label.font_size=44;label.pixel_size=0.018
-  label.modulate=Color(["f6d88b","dca58a","c4aff5","d7be73"][clampi(team,0,3)]);label.outline_size=8;root.add_child(label)
+  label.modulate=preload("res://scripts/match_setup.gd").tint(team);label.outline_size=8;root.add_child(label)
   var ring:=MeshInstance3D.new();ring.name="ScoutRing";var ring_mesh:=TorusMesh.new();ring_mesh.inner_radius=1.25;ring_mesh.outer_radius=1.55;ring_mesh.rings=24;ring.mesh=ring_mesh;ring.position.y=0.13
   var material:=StandardMaterial3D.new();material.albedo_color=label.modulate;material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;ring.material_override=material;root.add_child(ring)
  var entry={"root":root,"people":people,"kind":kind,"team":team,"stamp":visual_stamp(kind,team,unit)};entries[key]=entry;return entry

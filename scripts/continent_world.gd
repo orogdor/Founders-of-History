@@ -50,9 +50,9 @@ static func tile_distance(a:Dictionary,b:Dictionary)->float:
  return sqrt(pow(float(a.c)-float(b.c),2)+pow(float(a.r)-float(b.r),2))
 static func choose_starts(polygons:Array,centers:Array)->Array:
  var candidates:=[]
- for r in range(5,Grid.ROWS-5,2):
-  for c in range(5,Grid.COLS-5,2):
-   var u:float=(c+0.5)/Grid.COLS;var v:float=(r+0.5)/Grid.ROWS;var interior:=-1.0
+ for r in range(5,Grid.BASE_ROWS-5,2):
+  for c in range(5,Grid.BASE_COLS-5,2):
+   var u:float=(c+0.5)/Grid.BASE_COLS;var v:float=(r+0.5)/Grid.BASE_ROWS;var interior:=-1.0
    for poly in polygons:interior=maxf(interior,signed_distance(u,v,poly))
    if interior>0.029:candidates.append({"c":c,"r":r,"interior":interior})
  var selected:=[]
@@ -64,14 +64,14 @@ static func choose_starts(polygons:Array,centers:Array)->Array:
    if nearest<28:continue
    var target:Variant=centers[0] if team==0 else centers[1] if team==1 and centers.size()>1 else null
    var center_distance:=0.0
-   if target!=null:center_distance=sqrt(pow((float(p.c)+0.5)/Grid.COLS-float(target.x),2)+pow((float(p.r)+0.5)/Grid.ROWS-float(target.y),2))
+   if target!=null:center_distance=sqrt(pow((float(p.c)+0.5)/Grid.BASE_COLS-float(target.x),2)+pow((float(p.r)+0.5)/Grid.BASE_ROWS-float(target.y),2))
    var score:float=-center_distance*75+float(p.interior)*20 if team==0 else -center_distance*100+float(p.interior)*25 if team==1 and target!=null else nearest+float(p.interior)*35
    if score>best_score:best=p;best_score=score
   if best==null:return []
   selected.append({"c":best.c,"r":best.r})
  return selected
 func continent_height(data:Dictionary,c:int,r:int)->float:
- var u:float=(c+0.5)/Grid.COLS;var v:float=(r+0.5)/Grid.ROWS;var coast:=-1.0
+ var u:float=(c+0.5)/Grid.BASE_COLS;var v:float=(r+0.5)/Grid.BASE_ROWS;var coast:=-1.0
  for poly in data.polygons:coast=maxf(coast,signed_distance(u,v,poly))
  coast+=(smooth(u*78+19,v*78+271)-0.5)*0.014+(smooth(u*190+91,v*190+41)-0.5)*0.0035
  if coast<=0:return maxf(-35,coast*900)
@@ -85,10 +85,10 @@ func continent_height(data:Dictionary,c:int,r:int)->float:
  return base+rockiness*mountain*(ridge*19+micro*7)+clampf(coast*120,0,1)*orogeny*(13+ridged*23)
 func generate()->Dictionary:
  var data:=layout();var heights:=PackedFloat32Array();var lat:=PackedFloat32Array();var heat:=PackedFloat32Array();var moisture:=PackedFloat32Array()
- heights.resize(Grid.COLS*Grid.ROWS);lat.resize(heights.size());heat.resize(heights.size());moisture.resize(heights.size())
- for r in Grid.ROWS:
-  for c in Grid.COLS:
-   var i:=r*Grid.COLS+c;heights[i]=continent_height(data,c,r);lat[i]=absf((r+0.5)/Grid.ROWS-0.5)*2
+ heights.resize(Grid.BASE_COLS*Grid.BASE_ROWS);lat.resize(heights.size());heat.resize(heights.size());moisture.resize(heights.size())
+ for r in Grid.BASE_ROWS:
+  for c in Grid.BASE_COLS:
+   var i:=r*Grid.BASE_COLS+c;heights[i]=continent_height(data,c,r);lat[i]=absf((r+0.5)/Grid.BASE_ROWS-0.5)*2
    heat[i]=clampf(1-float(lat[i])*0.92+(Geography.noise(c+417,r+73,seed)-0.5)*0.18,0,1)
    moisture[i]=clampf(smooth(c/13.0+17,r/13.0+71)*0.6+smooth(c/41.0+53,r/41.0+11)*0.4,0,1)
  return {"seed":seed,"heights":heights,"lat":lat,"heat":heat,"moisture":moisture,"starts":data.starts,"world_type":"continents","layout":data}

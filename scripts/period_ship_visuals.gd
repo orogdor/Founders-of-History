@@ -8,7 +8,6 @@ const Painted=preload("res://scripts/painted_building_materials.gd")
 const CLOTH := ["d9c7a1","d7c7ab","e5d4a9","c3ad88","e1d1ae","a89e84","c6d3d4"]
 const HULL := ["","period_aegeanRed","period_navalPlank","period_norseTimber","period_lappedPine","period_castIron","period_metalTrim"]
 const TRIM := ["","bd9a61","a55243","a8644b","d3ab72","b7a58b","d2793f"]
-const FLAGS := ["3f7c8b","a65040","695379","a58a49"]
 static var surfaces: Dictionary={}
 
 static func material(tint: Color, family: String="",variant:=0) -> StandardMaterial3D:
@@ -119,7 +118,7 @@ static func sail(parent: Node3D, z: float,y: float,width: float,height: float,ag
 	sail_surface.generate_normals()
 	part(parent,sail_surface.commit(),BronzeFinishes.get_finish("linen",variant) if age in [1,2] else material(Color(CLOTH[age]),"period_khakiCanvas",variant))
 	band.generate_normals()
-	part(parent,band.commit(),material(Color(FLAGS[team]),"period_khakiCanvas",variant))
+	part(parent,band.commit(),material(preload("res://scripts/match_setup.gd").tint(team),"period_khakiCanvas",variant))
 	var left: Vector3=sample.call(0.0,0.0)
 	var right: Vector3=sample.call(1.0,0.0)
 	spar(parent,left-Vector3.RIGHT*0.4,right+Vector3.RIGHT*0.4,0.17,"6b5745")
@@ -133,7 +132,6 @@ static func visual(kind: String,team: int,age: int,world_scale:=0.04,variant:=0)
 	root.name="PeriodShip"
 	root.scale=Vector3.ONE*world_scale
 	age=clampi(age,1,6)
-	team=clampi(team,0,3)
 	var length: float=[0,24,27,27,31,29,31][age]
 	var width: float=[0,3.4,4.2,3.8,5.3,5.4,5.9][age]
 	var depth: float=[0,2.6,3.2,2.25,4.4,3.65,3.95][age]

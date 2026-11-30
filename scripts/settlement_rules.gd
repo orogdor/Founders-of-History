@@ -42,7 +42,7 @@ static func found_city(state: Dictionary, settler: Dictionary, world: Dictionary
 		names.append(city.name)
 		if city.team == settler.team: city_number += 1
 	next_id += 1
-	var economy := Economy.initial_state(state.seed)
+	var economy := Economy.initial_state(state.seed,str(state.get("type","continents")),state.get("ages",[0,0,0,0]).size())
 	economy.settlers = []
 	var team: int = settler.team
 	var stock: Dictionary = Economy.DATA.data.start.duplicate(true)

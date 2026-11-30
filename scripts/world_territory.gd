@@ -3,8 +3,6 @@ extends RefCounted
 
 const Grid=preload("res://scripts/campaign_grid.gd")
 const Terrain=preload("res://scripts/world_terrain.gd")
-const TEAM_COLORS=["69d4c3","e77e64","ac87e2","ead06b"]
-const COUNTY_COLORS=["b6ce75","dba082","bca3d6","dfcc87"]
 
 static func smooth(x: float) -> float:
 	var t:=clampf(x,0,1)
@@ -56,7 +54,7 @@ static func rebuild(parent: Node3D,owned: Dictionary,urban: Dictionary,explored:
 	var teams:={}
 	for key in owned:
 		if not reveal_all and not explored.has(key):continue
-		var city: Dictionary=owned[key];var team:=clampi(int(city.team),0,3)
+		var city: Dictionary=owned[key];var team:=int(city.team)
 		if not teams.has(team):teams[team]={}
 		teams[team][key]=true
 		var rural: bool=not urban.get(str(int(city.id)),{}).has(key)
@@ -71,10 +69,10 @@ static func rebuild(parent: Node3D,owned: Dictionary,urban: Dictionary,explored:
 		var layer:=changed_layer(parent,previous,name,groups[name])
 		if layer==null:continue
 		var parts:=str(name).split(":");var team:=int(parts[0]);var rural:=int(parts[1])==1
-		fill(layer,groups[name],heights,Color(COUNTY_COLORS[team] if rural else TEAM_COLORS[team]),0.07 if rural else 0.11,mesh_samples)
+		fill(layer,groups[name],heights,preload("res://scripts/match_setup.gd").tint(team).darkened(0.18 if rural else 0.0),0.07 if rural else 0.11,mesh_samples)
 	for team in teams:
 		var layer:=changed_layer(parent,previous,"border:"+str(team),teams[team])
-		if layer!=null:border(layer,teams[team],heights,Color(TEAM_COLORS[team]),mesh_samples)
+		if layer!=null:border(layer,teams[team],heights,preload("res://scripts/match_setup.gd").tint(team),mesh_samples)
 	for layer in previous.values():
 		parent.remove_child(layer);layer.queue_free()
 

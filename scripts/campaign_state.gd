@@ -10,7 +10,7 @@ static func create_game(seed: int, starts: Array,world_type:="tectonic") -> Dict
 	var units: Array = []
 	var armies: Array = []
 	var explored: Array = []
-	for team in 4:
+	for team in starts.size():
 		var p: Dictionary = starts[team]
 		research.append(Research.new_research())
 		ages.append(0)
@@ -18,11 +18,11 @@ static func create_game(seed: int, starts: Array,world_type:="tectonic") -> Dict
 		units.append({"kind":"scout","team":team,"hp":int(Economy.DATA.data.troops.scout.hp),"morale":100})
 		armies.append({"team":team,"c":int(p.c),"r":int(p.r),"path":[]})
 		explored.append({})
-	return {"version":4,"unitBalanceVersion":99,"roadKeyCols":220,"hydrologyVersion":2,"tempo":"normal","strategyPacingV125":true,"researchBalanceVersion":2,"mapExpansionVersion":2,"worldScaleVersion":2,"geographyVersion":0 if world_type=="inland" else 4 if world_type=="continents" else 7,"coastalStartsVersion":1,"seed":seed,"type":world_type,"difficulty":"normal","time":0,"research":research,"ages":ages,"cities":[],"settlers":settlers,"nextSettler":4,"units":units,"explorerVersion":1,"armies":armies,"deployments":{},"explored":explored,"visionClock":0,"clock":0,"battle":null,"winner":null,"lakeOutletsV275":true,"naturalShoreV278":true}
+	return {"version":4,"unitBalanceVersion":99,"roadKeyCols":CampaignGrid.COLS,"hydrologyVersion":2,"tempo":"normal","strategyPacingV125":true,"researchBalanceVersion":2,"mapExpansionVersion":2,"worldScaleVersion":2,"geographyVersion":0 if world_type=="inland" else 4 if world_type=="continents" else 7,"coastalStartsVersion":1,"seed":seed,"type":world_type,"difficulty":"normal","time":0,"research":research,"ages":ages,"cities":[],"settlers":settlers,"nextSettler":starts.size(),"units":units,"explorerVersion":1,"armies":armies,"deployments":{},"explored":explored,"visionClock":0,"clock":0,"battle":null,"winner":null,"lakeOutletsV275":true,"naturalShoreV278":true}
 
 static func apply_coastal_starts(state: Dictionary, coastal: Array) -> void:
 	state.coastalStartPositions = coastal.duplicate(true)
-	for team in 4:
+	for team in coastal.size():
 		var p: Dictionary = coastal[team]
 		var a: Dictionary = state.settlers[team]
 		var army: Dictionary = state.armies[team]
@@ -34,7 +34,7 @@ static func reveal(state: Dictionary, team: int, c: int, r: int, radius := 2) ->
 		for dc in range(-radius,radius+1):
 			var x := c+dc
 			var y := r+dr
-			if x < 0 or x >= 220 or y < 0 or y >= 165 or abs(dc)+abs(dr) > radius+1: continue
+			if x < 0 or x >= CampaignGrid.COLS or y < 0 or y >= CampaignGrid.ROWS or abs(dc)+abs(dr) > radius+1: continue
 			var key := str(x)+":"+str(y)
 			if not state.explored[team].has(key):
 				state.explored[team][key] = 1

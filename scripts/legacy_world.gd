@@ -9,7 +9,7 @@ func smooth(x:float,z:float)->float:
  var a:=lerpf(Geography.noise(i,j,seed),Geography.noise(i+1,j,seed),u);var b:=lerpf(Geography.noise(i,j+1,seed),Geography.noise(i+1,j+1,seed),u)
  return lerpf(a,b,v)
 func inland_height(c:int,r:int)->float:
- var x:float=-650+(c+0.5)*50;var z:float=-550+(r+0.5)*50;var width:=Grid.COLS*50.0;var depth:=Grid.ROWS*50.0
+ var x:float=-650+(c+0.5)*50;var z:float=-550+(r+0.5)*50;var width:=Grid.BASE_COLS*50.0;var depth:=Grid.BASE_ROWS*50.0
  var e:=smooth(x/180+300,z/180+200)*0.65+smooth(x/70+800,z/70+900)*0.35-0.48
  e-=maxf(0,maxf(absf(x-(-650+width/2))/(width/2),absf(z-(-550+depth/2))/(depth/2))-0.7)*1.2
  e=maxf(0.05,e)
@@ -18,11 +18,11 @@ func inland_height(c:int,r:int)->float:
  return e*95
 func generate()->Dictionary:
  var heights:=PackedFloat32Array();var lat:=PackedFloat32Array();var heat:=PackedFloat32Array();var moisture:=PackedFloat32Array()
- heights.resize(Grid.COLS*Grid.ROWS);lat.resize(heights.size());heat.resize(heights.size());moisture.resize(heights.size())
- for r in Grid.ROWS:
-  for c in Grid.COLS:
-   var i:=r*Grid.COLS+c;heights[i]=inland_height(c,r)
-   lat[i]=absf((r+0.5)/Grid.ROWS-0.5)*2
+ heights.resize(Grid.BASE_COLS*Grid.BASE_ROWS);lat.resize(heights.size());heat.resize(heights.size());moisture.resize(heights.size())
+ for r in Grid.BASE_ROWS:
+  for c in Grid.BASE_COLS:
+   var i:=r*Grid.BASE_COLS+c;heights[i]=inland_height(c,r)
+   lat[i]=absf((r+0.5)/Grid.BASE_ROWS-0.5)*2
    heat[i]=clampf(1-float(lat[i])*0.92+(Geography.noise(c+417,r+73,seed)-0.5)*0.18,0,1)
    moisture[i]=clampf(smooth(c/13.0+17,r/13.0+71)*0.6+smooth(c/41.0+53,r/41.0+11)*0.4,0,1)
  return {"seed":seed,"heights":heights,"lat":lat,"heat":heat,"moisture":moisture,"starts":STARTS.duplicate(true),"world_type":"inland"}

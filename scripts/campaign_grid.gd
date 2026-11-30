@@ -2,16 +2,26 @@ class_name CampaignGrid
 extends RefCounted
 
 # Port of campaign.js, lines 11-15 (source revision recorded in PORT_STATUS.md).
-const COLS := 220
-const ROWS := 165
+const BASE_COLS := 220
+const BASE_ROWS := 165
+static var COLS := BASE_COLS
+static var ROWS := BASE_ROWS
 const TILE := 50
 const ORIGIN_X := -650
 const ORIGIN_Z := -550
-const WORLD_WIDTH := COLS * TILE
-const WORLD_DEPTH := ROWS * TILE
-const WORLD_CENTER_X := ORIGIN_X + WORLD_WIDTH / 2.0
-const WORLD_CENTER_Z := ORIGIN_Z + WORLD_DEPTH / 2.0
+static var WORLD_WIDTH := COLS * TILE
+static var WORLD_DEPTH := ROWS * TILE
+static var WORLD_CENTER_X := ORIGIN_X + WORLD_WIDTH / 2.0
+static var WORLD_CENTER_Z := ORIGIN_Z + WORLD_DEPTH / 2.0
 const DIRECTIONS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+
+static func set_size(size: Vector2i) -> void:
+	COLS=size.x
+	ROWS=size.y
+	WORLD_WIDTH=COLS*TILE
+	WORLD_DEPTH=ROWS*TILE
+	WORLD_CENTER_X=ORIGIN_X+WORLD_WIDTH/2.0
+	WORLD_CENTER_Z=ORIGIN_Z+WORLD_DEPTH/2.0
 
 static func center(c: int, r: int) -> Vector2:
 	return Vector2(ORIGIN_X + (c + 0.5) * TILE, ORIGIN_Z + (r + 0.5) * TILE)

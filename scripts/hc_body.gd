@@ -187,7 +187,7 @@ static func paint(mesh: MeshInstance3D,app: Dictionary,team:=-1) -> void:
 			tex=texture(finish_path+".jpg")
 			var sh:=snappedf(float(app.shade),0.02);color=Color(sh,sh,sh)
 			if team>=0 and mname in SHIELD_MATERIALS:
-				color=Color(str(TEAM_COLORS[clampi(team,0,TEAM_COLORS.size()-1)])).lerp(Color.WHITE,0.35)
+				color=preload("res://scripts/match_setup.gd").tint(team).lerp(Color.WHITE,0.35)
 			key="%s:%d:%s" % [mname,v,color.to_html(false)]
 		else:continue
 		key="%d:%s" % [mat.get_instance_id(),key]
@@ -205,7 +205,6 @@ static func paint(mesh: MeshInstance3D,app: Dictionary,team:=-1) -> void:
 			materials[key]=copy
 		mesh.set_surface_override_material(s,materials[key])
 
-const TEAM_COLORS:=["276bd1","c43d43","9271ce","d2a12e"]
 
 static func texture(path: String) -> Texture2D:
 	if not textures.has(path):textures[path]=load(path) if ResourceLoader.exists(path) else null

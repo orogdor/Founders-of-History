@@ -159,7 +159,7 @@ func draw_detail_city_banner() -> void:
 	draw_style_box(city_banner,rect)
 	var x:=rect.position.x;var y:=rect.position.y
 	var shield:=PackedVector2Array([Vector2(x+9*scale,y+6*scale),Vector2(x+22*scale,y+6*scale),Vector2(x+22*scale,y+16*scale),Vector2(x+15.5*scale,y+23*scale),Vector2(x+9*scale,y+16*scale)])
-	draw_colored_polygon(shield,Color(["4f9a92","c0634a","8a6cc0","c9a43a"][clampi(int(city.team),0,3)]));draw_polyline(shield+PackedVector2Array([shield[0]]),Color("f4dfaa"),scale)
+	draw_colored_polygon(shield,preload("res://scripts/match_setup.gd").tint(int(city.team)));draw_polyline(shield+PackedVector2Array([shield[0]]),Color("f4dfaa"),scale)
 	var font: Font=host.game_hud.ui_bold if host.game_hud.ui_bold!=null else get_theme_default_font()
 	var font_size:=maxi(9,roundi(14*scale));var name:=str(city.get("name","Linn"));var population:=str(floori(float(city.economy.realms[city.team].pop)))
 	draw_string(font,Vector2(x+28*scale,y+19*scale),name,HORIZONTAL_ALIGNMENT_LEFT,110*scale,font_size,Color("f4ead2"))
@@ -183,7 +183,7 @@ func draw_city_banners() -> void:
 		var rect:=Rect2(anchor.x-width/2,anchor.y-height,width,height)
 		draw_style_box(city_banner,rect)
 		var shield:=Rect2(rect.position+Vector2(8,6)*scale,Vector2(12,14)*scale)
-		draw_rect(shield,Color(["4f9a92","c0634a","8a6cc0","c9a43a"][clampi(int(city.team),0,3)]))
+		draw_rect(shield,preload("res://scripts/match_setup.gd").tint(int(city.team)))
 		draw_string(get_theme_default_font(),rect.position+Vector2(25,19)*scale,name,HORIZONTAL_ALIGNMENT_LEFT,width-pop_width-47*scale,font_size,Color("f4ead2"))
 		draw_string(get_theme_default_font(),rect.position+Vector2(width-pop_width-8*scale,19*scale),population,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size,Color("e6c77e"))
 

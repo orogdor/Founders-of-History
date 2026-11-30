@@ -120,7 +120,7 @@ static func scout(state: Dictionary,team: int,can_traverse: Callable,find_path: 
  for dr in range(-7,8,2):
   for dc in range(-7,8,2):
    var c:=int(strongest.c)+dc;var r:=int(strongest.r)+dr;var p={"c":c,"r":r}
-   if c<0 or c>=220 or r<0 or r>=165 or state.explored[team].has(str(c)+":"+str(r)) or not can_traverse.call(p):continue
+   if c<0 or c>=CampaignGrid.COLS or r<0 or r>=CampaignGrid.ROWS or state.explored[team].has(str(c)+":"+str(r)) or not can_traverse.call(p):continue
    options.append({"c":c,"r":r,"dist":absi(dc)+absi(dr),"order":order});order+=1
  options.sort_custom(func(a,b):return a.order<b.order if a.dist==b.dist else a.dist<b.dist)
  for i in mini(12,options.size()):

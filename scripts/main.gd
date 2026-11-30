@@ -158,6 +158,10 @@ var seed_input: LineEdit
 var tempo_select: OptionButton
 var pending_tempo := "normal"
 var pending_difficulty := "normal"
+const Setup = preload("res://scripts/match_setup.gd")
+var pending_size := 2
+var pending_teams := 4
+var pending_colors: Array = Setup.PALETTE.duplicate()
 var pending_world_type := "tectonic"
 var generate_button: Button
 var generation_thread: Thread
@@ -281,6 +285,8 @@ var detail_mesh_cache: Dictionary={}
 var detail_ocean_cache: Dictionary={}
 
 func _ready() -> void:
+	Grid.set_size(Setup.SIZES[2])
+	Setup.set_colors([])
 	DetailView.request_nature_assets()
 	DetailGroundMaterial.request_assets()
 	var settings:=ConfigFile.new()
@@ -333,7 +339,7 @@ func open_initial_menu() -> void:
 	if get_tree().current_scene!=self:return
 	var had_save:=FileAccess.file_exists(SAVE_FILE) or FileAccess.file_exists(SAVE_FILE+".bak")
 	if had_save:load_partial()
-	if game_hud!=null and game_hud.game_menu!=null:game_hud.game_menu.open_menu()
+	if game_hud!=null and game_hud.game_menu!=null:game_hud.game_menu.open_menu(true)
 	if had_save and generation_thread==null and game_hud!=null and game_hud.game_menu!=null:
 		autosave_suspended=true
 		game_hud.game_menu.menu_status.text="Automaatset salvestust ei saanud taastada. Kontrolli salvestusi enne uue mängu alustamist."
@@ -392,6 +398,7 @@ func build_world() -> void:
 	WorldRivers.add_surface(mesh,grid,world_height_samples,int(game.seed),world_river_graph)
 	var mesh_instance:=MeshInstance3D.new();terrain=mesh_instance;mesh_instance.mesh=mesh
 	var ground:=ShaderMaterial.new();ground.shader=load("res://scripts/world_terrain.gdshader")
+	ground.set_shader_parameter("world_center",Vector2(Grid.WORLD_CENTER_X,Grid.WORLD_CENTER_Z))
 	ground.set_shader_parameter("painted_meadow",PaintedMaterials.atlas(PaintedMaterials.MEADOW))
 	ground.set_shader_parameter("painted_forest",PaintedMaterials.atlas(PaintedMaterials.FOREST))
 	ground.set_shader_parameter("painted_soil",PaintedMaterials.atlas(PaintedMaterials.SOIL))
@@ -410,7 +417,13 @@ func build_world() -> void:
 	var water:=ShaderMaterial.new();water.shader=load("res://scripts/world_ocean.gdshader")
 	PaintedMaterials.add_water_texture(water)
 	ocean.material_override=water;mesh_instance.add_child(ocean)
-	if fog!=null:rebuild_fog_mesh();update_fog_symbols()
+	if fog!=null:
+		if fog_image.get_size()!=Vector2i(Grid.COLS,Grid.ROWS):
+			fog.queue_free()
+			build_fog()
+		else:
+			rebuild_fog_mesh()
+			update_fog_symbols()
 
 func build_environment() -> void:
 	var env := WorldEnvironment.new()
@@ -1587,7 +1600,7 @@ func update_status(message: String) -> void:
 	status.text = "%s: %d, %d  |  %s" % [subject,location.x,location.y,message]
 
 func _unhandled_input(event: InputEvent) -> void:
-	if is_instance_valid(house_designer_layer):return
+	if menu_open or is_instance_valid(house_designer_layer):return
 	if is_instance_valid(fpv_walker) and fpv_walker.handle_input(event):get_viewport().set_input_as_handled();return
 	if battle_view!=null:
 		if event is InputEventKey and event.pressed and not event.echo:
@@ -2171,7 +2184,7 @@ func _process(delta: float) -> void:
 		else:detail_loading_overlay.visible=false
 		detail_loading_previous=detail_mode
 	if is_instance_valid(building_preview) and (not build_placement_mode or not detail_mode or not city_created or settler_mode):clear_building_preview()
-	if is_instance_valid(fpv_walker):fpv_walker.update(delta)
+	if not menu_open and is_instance_valid(fpv_walker):fpv_walker.update(delta)
 	if not is_instance_valid(fpv_walker) or not fpv_walker.active:
 		update_camera_keys(delta)
 		follow_detail_camera()
@@ -2254,7 +2267,7 @@ func _process(delta: float) -> void:
 	# During the migration rival settlers must plan before any city exists.
 	if game.cities.is_empty() and float(game.time)-float(game.get("lastAIResearchPlan",0))>=12.0:
 		game.lastAIResearchPlan=game.time
-		for team in [1,2,3]:manage_ai_settlers(team)
+		for team in range(1,game.ages.size()):manage_ai_settlers(team)
 	if not game.cities.is_empty():
 		for city in scheduled_cities(delta):
 			var city_delta:=minf(float(city.pendingSimulationSeconds),maxf(delta,BACKGROUND_CITY_INTERVAL))
@@ -2356,7 +2369,7 @@ func _process(delta: float) -> void:
 		ArmyRecovery.tick(game,delta)
 		if float(game.time)-float(game.get("lastAIResearchPlan",0))>=12.0:
 			game.lastAIResearchPlan=game.time
-			for team in [1,2,3]:
+			for team in range(1,game.ages.size()):
 				var coastal:=ai_has_coastal_county(team)
 				AIResearch.plan(game,team,coastal)
 				manage_ai_settlers(team)
@@ -2444,32 +2457,47 @@ func start_generation() -> void:
 	generate_button.disabled = true
 	update_status("Maailma loomine käib…")
 	generation_thread = Thread.new()
-	generation_thread.start(Callable(self, "generate_worker").bind(world_seed,{},pending_world_type))
+	generation_thread.start(Callable(self, "generate_worker").bind(world_seed,{},pending_world_type,pending_size,pending_teams))
 
-func generate_worker(value: int,restored: Dictionary={},world_type:="tectonic") -> void:
+func generate_worker(value: int,restored: Dictionary={},world_type:="tectonic", size_index:=2, team_count:=4) -> void:
 	if restored.get("generatedWorldV331") is Dictionary and restored.generatedWorldV331.get("payload") is String:
 		var imported:=WebSave.world(restored)
 		if imported.has("error"):call_deferred("generation_failed",str(imported.error));return
 		call_deferred("finish_generation",imported);return
-	if not restored.is_empty():world_type=str(restored.get("type","tectonic"))
+	if not restored.is_empty():
+		world_type=str(restored.get("type","tectonic"))
+		size_index=clampi(int(restored.get("mapSizeIndex",2)),0,2)
+		team_count=restored.ages.size()
+	var dimensions: Vector2i=Setup.SIZES[size_index]
 	var data:Dictionary
 	if world_type=="inland":data=preload("res://scripts/legacy_world.gd").new(value).generate()
 	elif world_type=="continents":data=preload("res://scripts/continent_world.gd").new(value).generate()
 	else:data=WorldGenerator.new(value).generate()
-	data.coastal_starts = Coastal.choose(Grid.COLS,Grid.ROWS,data.heights,data.starts)
-	if data.coastal_starts.size() != 4:
-		call_deferred("generation_failed", "Selle seemnega ei leitud nelja sobivat ranniku alguskohta.")
+	Setup.resize_world(data,dimensions)
+	data.mapSizeIndex=size_index
+	var spacing:=28.0*dimensions.x/Grid.BASE_COLS
+	data.coastal_starts=Coastal.choose(dimensions.x,dimensions.y,data.heights,data.starts,spacing,team_count)
+	if data.coastal_starts.size()!=team_count:
+		data.coastal_starts=Coastal.choose(dimensions.x,dimensions.y,data.heights,data.starts,spacing*0.5,team_count)
+	if data.coastal_starts.size()!=team_count:
+		call_deferred("generation_failed","Sobivaid alguskohti ei leitud. Proovi teist seemet.")
 		return
-	data.heights = preload("res://scripts/legacy_world.gd").plateau(data.heights,data.coastal_starts) if world_type=="inland" else Coastal.apply_plateaus(data.heights,Grid.COLS,Grid.ROWS,data.coastal_starts)
-	data.grid = prepare_geography(data.heights,value,data.coastal_starts,world_type)
+	if dimensions==Vector2i(Grid.COLS,Grid.ROWS):
+		finish_geography(data,value,world_type)
 	data.world_type=world_type
 	call_deferred("finish_generation", data)
+
+static func finish_geography(data: Dictionary,value: int,world_type: String) -> void:
+	data.heights = preload("res://scripts/legacy_world.gd").plateau(data.heights,data.coastal_starts) if world_type=="inland" else Coastal.apply_plateaus(data.heights,Grid.COLS,Grid.ROWS,data.coastal_starts)
+	data.grid = prepare_geography(data.heights,value,data.coastal_starts,world_type)
 
 func finish_generation(data: Dictionary) -> void:
 	background_city_cursor=0;city_marker_clock=0.0
 	generation_thread.wait_to_finish()
 	generation_thread = null
 	outer_ring_surveys.clear()
+	Grid.set_size(Setup.SIZES[int(data.get("mapSizeIndex",2))])
+	if not data.has("grid"):finish_geography(data,int(data.seed),str(data.world_type))
 	heights = data.heights
 	heat = data.heat
 	moisture = data.moisture
@@ -2479,8 +2507,11 @@ func finish_generation(data: Dictionary) -> void:
 	sea_distances=PackedInt32Array()
 	player = Vector2i(int(starts[0].c), int(starts[0].r))
 	selected=player;settler_command_mode=false
-	game = Campaign.create_game(int(data.seed),data.starts,str(data.get("world_type","tectonic")))
+	game = Campaign.create_game(int(data.seed),starts,str(data.get("world_type","tectonic")))
 	game.tempo=pending_tempo
+	game.mapSizeIndex=int(data.get("mapSizeIndex",2))
+	game.teamColors=pending_colors.duplicate() if pending_load.is_empty() else pending_load.game.get("teamColors",Setup.PALETTE).duplicate()
+	Setup.set_colors(game.teamColors)
 	game.difficulty=pending_difficulty
 	game.seedInputText=seed_input.text.strip_edges()
 	Campaign.apply_coastal_starts(game,starts)
@@ -3897,7 +3928,11 @@ func valid_partial_save(data: Variant) -> bool:
 	if not is_finite(float(saved.time)) or saved.time<0:return false
 	for key in ["settlers","cities","research","ages","explored"]:
 		if not saved.get(key) is Array:return false
-	if saved.research.size()!=4 or saved.ages.size()!=4 or saved.explored.size()!=4:return false
+	var teams:int=saved.ages.size()
+	var size_index:=int(saved.get("mapSizeIndex",2))
+	if size_index<0 or size_index>=Setup.SIZES.size():return false
+	var dims:Vector2i=Setup.SIZES[size_index]
+	if teams<2 or teams>6 or saved.research.size()!=teams or saved.explored.size()!=teams:return false
 	for r in saved.research:
 		if not r is Dictionary or not r.get("known") is Array or not r.get("progress") is Dictionary or not r.get("queue") is Array:return false
 	if not data.get("city_created",false) is bool:return false
@@ -3908,7 +3943,7 @@ func valid_partial_save(data: Variant) -> bool:
 			if not city is Dictionary or not city.get("economy") is Dictionary or not city.get("world") is Dictionary:return false
 			if not city.has("id") or not city.has("team") or not city.has("c") or not city.has("r"):return false
 			var team:=int(city.team);var c:=int(city.c);var r:=int(city.r)
-			if team<0 or team>=4 or c<0 or c>=Grid.COLS or r<0 or r>=Grid.ROWS:return false
+			if team<0 or team>=teams or c<0 or c>=dims.x or r<0 or r>=dims.y:return false
 			if not city.economy.get("realms") is Array or city.economy.realms.size()<=team or not city.economy.get("buildings") is Array or not city.economy.get("cargo") is Array:return false
 			if not city.world.get("resources") is Array or not city.economy.realms[team] is Dictionary:return false
 			if not city.economy.realms[team].get("resources") is Dictionary:return false

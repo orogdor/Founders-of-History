@@ -330,8 +330,8 @@ func enter_city(index: int) -> void:
 	if not host.detail_mode:host.toggle_detail()
 
 func populate_diplomacy() -> void:
-	var names: Array=["Eesti","Soome","Rootsi","Norra"]
-	for team in [1,2,3]:
+	var names: Array=preload("res://scripts/match_setup.gd").NATIONS
+	for team in range(1,host.game.ages.size()):
 		var town_count:=0;var population:=0
 		for city in host.game.cities:
 			if int(city.team)==team:town_count+=1;population+=floori(float(city.economy.realms[team].pop))

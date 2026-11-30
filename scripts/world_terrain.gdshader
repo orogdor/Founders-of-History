@@ -13,8 +13,9 @@ uniform sampler2D painted_sand : source_color, filter_linear_mipmap, repeat_enab
 float h149(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float n149(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(h149(i),h149(i+vec2(1.0,0.0)),f.x),mix(h149(i+vec2(0.0,1.0)),h149(i+vec2(1.0,1.0)),f.x),f.y);}
 float f149(vec2 p){return n149(p)*0.55+n149(p*2.07+17.3)*0.30+n149(p*4.31+41.9)*0.15;}
+uniform vec2 world_center=vec2(4850.0,3575.0);
 void vertex(){
- terrain_pos=vec3(VERTEX.x*25.0+4850.0,VERTEX.y/0.04+0.7,VERTEX.z*25.0+3575.0);
+ terrain_pos=vec3(VERTEX.x*25.0+world_center.x,VERTEX.y/0.04+0.7,VERTEX.z*25.0+world_center.y);
  terrain_normal=normalize(NORMAL);
  source_height=UV.x;
 }

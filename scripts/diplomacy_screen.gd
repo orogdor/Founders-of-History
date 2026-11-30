@@ -21,11 +21,11 @@ func rebuild(message: String="") -> void:
  var image:=TextureRect.new();image.texture=load("res://assets/ui/ui-art-v306_card_diplomacy.webp")
  image.custom_minimum_size=Vector2(0,100);image.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;image.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;body.add_child(image)
  var intro:=Label.new();intro.text="Sinu kuningriigi suhted teiste rahvastega.";body.add_child(intro)
- for team in [1,2,3]:
+ for team in range(1,host.game.ages.size()):
   var cities:=0;var population:=0
   for city in host.game.cities:
    if int(city.team)==team:cities+=1;population+=floori(float(city.economy.realms[team].pop))
-  var names: Array=["Eesti","Soome","Rootsi","Norra"]
+  var names: Array=preload("res://scripts/match_setup.gd").NATIONS
   var name: String=names[team]
   var current:=Rules.relation(host.game,0,team)
   var label:=Label.new();label.text="%s · %d elanikku · %d linna · %s" % [name,population,cities,{"friendly":"sõprus","neutral":"neutraalne","war":"sõda"}.get(current,current)]

@@ -132,7 +132,7 @@ static func freight(parent: Node3D,kind: String,age: int,team: int) -> bool:
 	shell.name="PeriodFreight"
 	shell.scale=Vector3.ONE*0.48
 	parent.add_child(shell)
-	var trim:=Forms.material(Color(["476273","8e6252","726783","937b49"][clampi(team,0,3)]))
+	var trim:=Forms.material(preload("res://scripts/match_setup.gd").tint(team))
 	var iron:=Forms.material(Color("484c47"),"period_castIron",team)
 	var glass:=Forms.material(Color("688898"))
 	var pale:=Forms.material(Color("b6bdba"))

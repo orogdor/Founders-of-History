@@ -19,8 +19,6 @@ const Humans=preload("res://scripts/human_factory.gd")
 const WARRIOR_FILES={"spearman":"spearman_v262","axeman":"axeman_v262","slinger":"slinger_v262","stone_guard":"axeman_v262"}
 const HUMAN=preload("res://assets/people/human_far.glb")
 const WARRIORS={"spearman":preload("res://assets/people/spearman_v262.glb"),"axeman":preload("res://assets/people/axeman_v262.glb"),"slinger":preload("res://assets/people/slinger_v262.glb"),"stone_guard":preload("res://assets/people/axeman_v262.glb")}
-const TEAM_COLORS=[Color("eed36f"),Color("e98669"),Color("ad91e3"),Color("e9b74f")]
-const FACTION_COLORS=[Color("276bd1"),Color("c43d43"),Color("9271ce"),Color("d2a12e")]
 var host: Node
 var battle: Dictionary
 var tiles: Dictionary={}
@@ -262,7 +260,7 @@ func correct_soldier_materials(node: Node,team: int) -> void:
    if not soldier_materials.has(key):
     var material: BaseMaterial3D=original.duplicate()
     if soldier_color_surfaces[mesh_key]:material.vertex_color_use_as_albedo=true
-    if faction:material.albedo_color=FACTION_COLORS[clampi(team,0,3)]
+    if faction:material.albedo_color=preload("res://scripts/match_setup.gd").tint(team)
     soldier_materials[key]=material
    node.set_surface_override_material(surface,soldier_materials[key])
  for child in node.get_children():correct_soldier_materials(child,team)
@@ -273,7 +271,7 @@ func add_faction_strip(model: Node3D,team: int) -> void:
  var attachment:=BoneAttachment3D.new();attachment.bone_name="chest";skeleton.add_child(attachment)
  var ribbon:=MeshInstance3D.new();var shape:=BoxMesh.new();shape.size=Vector3(0.11,0.14,0.012);ribbon.mesh=shape;ribbon.position=Vector3(0.10,-0.09,0.125);ribbon.rotation.z=-0.12
  if not faction_materials.has(team):
-  var material:=StandardMaterial3D.new();material.albedo_color=FACTION_COLORS[clampi(team,0,3)];material.roughness=0.9;faction_materials[team]=material
+  var material:=StandardMaterial3D.new();material.albedo_color=preload("res://scripts/match_setup.gd").tint(team);material.roughness=0.9;faction_materials[team]=material
  ribbon.material_override=faction_materials[team];attachment.add_child(ribbon)
 
 func sync_siege_models() -> void:
@@ -345,7 +343,7 @@ func sync_models() -> void:
   var id: String=str(int(unit.team))+":"+str(int(unit.source));visible_markers[id]=true
   if not markers.has(id):
    var ring:=MeshInstance3D.new();var mesh:=TorusMesh.new();mesh.inner_radius=2.4;mesh.outer_radius=2.7;ring.mesh=mesh
-   var mat:=StandardMaterial3D.new();mat.albedo_color=TEAM_COLORS[clampi(int(unit.team),0,3)];mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;ring.material_override=mat;add_child(ring);markers[id]=ring
+   var mat:=StandardMaterial3D.new();mat.albedo_color=preload("res://scripts/match_setup.gd").tint(int(unit.team));mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;ring.material_override=mat;add_child(ring);markers[id]=ring
   markers[id].position=Vector3(unit.x,ground(unit.x,unit.z)+0.15,unit.z)
   markers[id].visible=float(unit.hp)>0
   markers[id].scale=Vector3.ONE*(1.35 if int(unit.team)==0 and int(unit.source)==selected_source else 1.0)
