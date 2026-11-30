@@ -414,6 +414,8 @@ func add_detail_landforms(parent:Node3D,c:int,r:int,heights:Array,visual:PackedV
 			var bh:=detail_ground_at(item.b,center,heights,bed)
 			var ridge:=ridge_transform(item,Landforms.DETAIL_XZ,3.8,ah,bh)
 			frame=ridge.basis;y=ridge.origin.y
+		elif item.kind=="talus":
+			frame.y.y=size.y*3.8
 		elif item.kind=="sea_arch":
 			y=detail_ground_at(p,center,heights,bed)
 			frame.y.y=size.y*3.8

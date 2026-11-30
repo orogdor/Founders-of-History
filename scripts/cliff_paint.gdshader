@@ -1,31 +1,57 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley;
+#include "res://scripts/painted_relief.gdshaderinc"
 uniform sampler2D strata : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D turf : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-varying vec3 bed;
-varying vec3 object_normal;
+uniform bool shore=false;
+uniform bool spring=false;
+varying float relief_scale;
+varying vec3 local_rock;
+varying vec3 stone_pos;
+varying vec3 stone_normal;
 void vertex() {
-	bed=VERTEX;
-	object_normal=NORMAL;
+	local_rock=VERTEX;
+	vec3 pos=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
+	// In detail view the tile origin moves in 50-atlas-unit increments.
+	// All horizontal paint frequencies are integral multiples of 1/50.
+	bool overview=max(length(MODEL_MATRIX[0].xyz),length(MODEL_MATRIX[1].xyz))<.9;
+	relief_scale=overview?.0015:.14;
+	stone_pos=pos/(overview?vec3(.04):vec3(4.5,3.8,3.9));
+	stone_normal=normalize(MODEL_NORMAL_MATRIX*NORMAL);
 }
 void fragment() {
-	vec3 axis=pow(abs(normalize(object_normal)),vec3(3.0));
+	vec3 n=normalize(stone_normal);
+	vec3 axis=pow(abs(n),vec3(3.));
 	axis/=max(.001,axis.x+axis.y+axis.z);
-	vec2 side=vec2(bed.z*1.12,-bed.y*1.55+bed.z*.095);
-	vec2 front=vec2(bed.x*1.08,-bed.y*1.55-bed.x*.11);
-	vec2 top=bed.xz*1.26;
-	vec4 cut=texture(strata,side)*axis.x+texture(strata,front+vec2(.31,.17))*axis.z+texture(strata,top+vec2(.23,.41))*axis.y;
+	vec3 p=stone_pos;
+	vec4 macro=texture(strata,p.xz*.04+vec2(.31,.73));
+	vec2 warp=(macro.rg-vec2(.33))*.32;
+	vec2 side=vec2(p.z*.12,-p.y*.23)+warp;
+	vec2 front=vec2(p.x*.12,-p.y*.23)+warp.yx;
+	vec2 top=p.xz*.14+warp;
+	vec4 cut=texture(strata,side)*axis.x+texture(strata,front+vec2(.31,.17))*axis.z+texture(strata,top)*axis.y;
 	float value=dot(cut.rgb,vec3(.27,.58,.15));
-	vec3 stone=mix(vec3(value),cut.rgb,.76)*(.65+.38*smoothstep(.03,.46,value));
-	vec3 rock=stone*mix(vec3(.64,.68,.71),vec3(1.13,1.08,.97),clamp(dot(COLOR.rgb,vec3(.30,.53,.17))*2.35,0.,1.));
-	vec4 grass=texture(turf,top*.88+cut.r*.073);
-	float cover=smoothstep(.29,.70,COLOR.a+(grass.a-.47)*.44+(cut.a-.5)*.49);
-	float bedding=bed.y*9.5+cut.r*.38+.15*sin(bed.x*2.7+bed.z*2.1);
-	float joint=1.-smoothstep(.012,.105,abs(fract(bedding)-.5));
-	float seam=joint*(.3+.7*smoothstep(.03,.52,value))*(1.-axis.y);
-	rock*=1.-seam*.31;
-	vec3 cap=mix(vec3(dot(grass.rgb,vec3(.32,.54,.14))),grass.rgb,.69)*vec3(.79,.83,.62);
-	ALBEDO=mix(rock*vec3(.68,.72,.74),cap,cover*.95);
-	ROUGHNESS=.93;
-	SPECULAR=.13;
+	float pigment=clamp(.17+.85*value+.34*(macro.g-.30),0.,1.);
+	vec3 stone=mix(vec3(.07,.079,.081),vec3(.41,.405,.36),pigment);
+	stone=mix(stone,cut.rgb*vec3(.78,.80,.77),.44);
+	stone*=mix(.64,1.28,smoothstep(.06,.48,value));
+	float brush=dot(COLOR.rgb,vec3(.30,.53,.17));
+	stone*=mix(.76,1.06,smoothstep(.05,.46,brush));
+	float layer=p.y*.56+warp.x*.92+.12*sin(6.28318*(p.x+p.z)*.04);
+	float seam=1.-smoothstep(.025,.15,abs(fract(layer)-.48));
+	stone*=1.-seam*(1.-axis.y)*(.08+.17*smoothstep(.18,.55,cut.a));
+	vec4 grass=texture(turf,top+vec2(.17,.61));
+	float ledge=smoothstep(.25,.79,n.y);
+	float pocket=smoothstep(.35,.68,macro.a*.65+grass.a*.35);
+	float moss=ledge*pocket*(.13+.49*smoothstep(.14,.78,COLOR.a));
+	vec3 lichen=mix(vec3(.14,.155,.086),grass.rgb*.53,.48);
+	stone=mix(stone,lichen,moss);
+	float wet=0.;
+	if (shore) wet=1.-smoothstep(-.05,.21,local_rock.y+warp.x*.29);
+	if (spring) wet=(1.-smoothstep(.13,.74,abs(local_rock.x)+warp.y*.55))*(1.-smoothstep(.89,1.06,local_rock.y));
+	ALBEDO=mix(stone,stone*vec3(.44,.55,.55),wet*.84);
+	vec3 chipped=painted_relief(VERTEX,NORMAL,cut.a-seam*.055,relief_scale);
+	NORMAL=normalize(mix(NORMAL,chipped,.42));
+	ROUGHNESS=mix(.92,.56,wet);
+	SPECULAR=mix(.14,.26,wet);
 }
