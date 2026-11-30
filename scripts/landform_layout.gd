@@ -81,25 +81,22 @@ func generate(host:Node,c:int,r:int) -> Array:
 			if flow.length_squared()<0.01:continue
 			var normal:=flow.normalized().orthogonal()
 			if drop>0.045 and not made_fall and not cell.get("ford",false) and not cell.get("bridge",false):
-				part(rows,"cascade",a,Vector3(float(points[i].width)*1.75,drop/0.04,flow.length()),atan2(flow.x,flow.y),i)
-				for bank_side:float in [-1,1]:
-					var shoulder:=a+normal*bank_side*float(points[i].width)*.91
-					part(rows,"rock",shoulder,Vector3(1.6,1.3,1.9),yaw+bank_side,i)
+				var width:=float(points[i].width)
+				var left:=a+normal*(width+2.5)
+				var right:=a-normal*(width+2.5)
+				var uphill:=normal if Terrain.mesh_elevation(host.world_mesh_samples,left.x,left.y)>Terrain.mesh_elevation(host.world_mesh_samples,right.x,right.y) else -normal
+				var bank:=a+uphill*width*.90
+				var reach:=clampf(width*1.6,6.2,10.5)
+				part(rows,"cascade",bank,Vector3(reach,reach*1.58,reach*.83),atan2(-uphill.x,-uphill.y),i)
+				rows.back().merge({"stream":a,"water_width":width})
 				made_fall=true
 			elif cell.h<28:
 				var p:=a+normal*(float(points[i].width)+0.4)*(1.0 if roll<0.25 else -1.0)
 				part(rows,"reeds",p,Vector3(3.0,2.1,2.1),yaw+i,i)
 	elif (cell.mountain or cell.h>34) and roll<0.19:
-		# Two winding escarpments frame a cleft; the long axis spans up to three cells.
-		for i in range(-4,5):
-			var bend:=sin(i*0.72+yaw)
-			var noise:=Geography.noise(c+i*7,r+i*3,seed_value)
-			var p:=center+axis*(i*9.5+3.0*noise)+across*(bend*5.2+noise*2.7)
-			var high:=1.0-absf(i)/6.0
-			part(rows,"outcrop",p,Vector3(3.4+high*3.1+noise*1.6,2.1+high*(3.3+3.1*noise),4.3+noise*4.5),yaw+0.43*bend,i+c)
-			if roll<0.075:
-				part(rows,"outcrop",p+across*(13.0+2.0*bend),Vector3(4.7,3.3+high*3,6.6),yaw+0.4-bend*0.22,i+r)
-			part(rows,"rock",p-across*(5.2+high),Vector3(2.2,1.3,1.9),yaw+i,i+r)
+		add_ridge(rows,center,axis,across,yaw,roll,c+r)
+		if roll<0.075:
+			add_ridge(rows,center+across*17.0,axis,-across,yaw+1.6,roll+0.58,c-r)
 	elif cell.h>2.5 and cell.h<18 and float(host.moisture[index])>0.56 and roll<0.098:
 		var offsets:=[Vector2(-30,4),Vector2(-9,-2),Vector2(12,5),Vector2(30,12),Vector2(4,17)]
 		for i in offsets.size():
@@ -126,3 +123,23 @@ func generate(host:Node,c:int,r:int) -> Array:
 			var p:=center+axis*(i-2)*3.7+across*sin(i+yaw)*2.2
 			part(rows,"rock",p,Vector3(2.1+i*0.3,1+i*0.22,2.3),yaw+i,i)
 	return rows
+
+# Each span stores both crest endpoints. Adjacent owners share the exact same
+# cross section, including where a ridge passes into another streamed tile.
+static func add_ridge(rows:Array,center:Vector2,axis:Vector2,across:Vector2,phase:float,roll:float,salt:int) -> void:
+	var points:Array[Vector2]=[]
+	var crests:Array[float]=[]
+	var width:=4.7+1.9*sin(phase)*sin(phase)
+	for j in 9:
+		var t:=float(j)/8.0
+		var along:=lerpf(-40,40,t)
+		var bend:=sin(along*.066+phase)*5.5+sin(along*.143-phase)*1.8
+		points.append(center+axis*along+across*bend)
+		var outline:=pow(maxf(0.0,sin(PI*t)),.64)
+		crests.append(lerpf(-1.3,5.5+3.1*pow(sin(phase+t*5),2),outline))
+	for j in 8:
+		var mid:=points[j].lerp(points[j+1],.5)
+		part(rows,"outcrop",mid,Vector3(width,8,1),atan2(axis.x,axis.y),salt+j)
+		rows.back().merge({"a":points[j],"b":points[j+1],"crest_a":crests[j],"crest_b":crests[j+1],"across":across})
+		if posmod(j+salt,3)==0 and j>0 and j<7:
+			part(rows,"rock",mid+across*(width+2.7),Vector3(1.7+roll,1.3,2.1),phase+j,j)

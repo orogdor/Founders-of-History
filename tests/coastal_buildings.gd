@@ -34,6 +34,6 @@ func _initialize() -> void:
 	assert(Collision.pier_surface(null,dock,0,-5,3)==null)
 	assert(Deck.mesh().get_aabb().size.z>=12)
 	for kind in ["reeds","pool","outcrop","cascade"]:
-		assert(Landmarks.make(kind).get_surface_count()==1)
+		assert(Landmarks.make(kind).get_surface_count()==(2 if kind=="cascade" else 1))
 	print("COASTAL_BUILDINGS_OK")
 	quit()
