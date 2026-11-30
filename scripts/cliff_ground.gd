@@ -4,6 +4,7 @@ const Grid=preload("res://scripts/campaign_grid.gd")
 const Layout=preload("res://scripts/landform_layout.gd")
 const Terrain=preload("res://scripts/world_terrain.gd")
 const CELL:=float(Grid.TILE)/Terrain.SUBDIVISIONS
+var belts:=preload("res://scripts/escarpment_belts.gd").new()
 var buckets:Dictionary={}
 var rims:Dictionary={}
 var river_sources:Dictionary={}
@@ -15,6 +16,10 @@ func rebuild(host:Node) -> void:
 	buckets.clear()
 	rims.clear()
 	river_sources.clear()
+	belts.rebuild(host)
+	for index:int in belts.sensitive_sources:
+		var source:Dictionary=host.grid[index]
+		river_sources[Vector2i(source.c,source.r)]=true
 	var layout:=Layout.new()
 	for cell:Dictionary in host.grid:
 		if not cell.land:continue
@@ -74,4 +79,5 @@ func lift(p:Vector2) -> float:
 		var w:float=span.width
 		var apron:=smoothstep(-span.depth,-w*1.35,d)*(1.-smoothstep(w*.17,w*.70,d))
 		height=maxf(height,(lerpf(span.h0,span.h1,clampf(t,0.,1.))+.55)*apron)
+	if height>0.:height*=smoothstep(0.,3.0,belts.clearance(p))
 	return height

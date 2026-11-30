@@ -70,6 +70,7 @@ func run():
 	check_falling_water()
 	check_arch_opening()
 	check_gorge_banks(veg.layout)
+	check_escarpments(scene)
 	print("LANDFORMS ",found," cross-tile ridge ",owners," errors ",problems.size())
 	scene.free();quit(0 if problems.is_empty() else 1)
 
@@ -181,3 +182,23 @@ func check_cliff_ground(scene:Node,rows:Array) -> void:
 				check(absf(raised-(other[j].z-other_bed[j].z))<.001,"Shelf height changes at tile border")
 				border_checks+=1
 	check(border_checks>0,"No raised terrain tested across a tile border")
+
+func check_escarpments(scene:Node) -> void:
+	var belts=scene.cliff_ground.belts
+	var tiles_by_belt:Dictionary={}
+	for owner:Vector2i in belts.by_tile:
+		for span:Dictionary in belts.by_tile[owner]:
+			check(Grid.cell_at(span.at.x,span.at.y)==owner,"Wrong cliff tile owner")
+			for point:Vector2 in [span.a,span.at,span.b]:
+				check(belts.clearance(point)>span.size.x,"Rock extends into a river channel")
+			if not span.has("belt"):continue
+			if not tiles_by_belt.has(span.belt):tiles_by_belt[span.belt]={}
+			tiles_by_belt[span.belt][owner]=true
+	var longest:=0
+	for tiles:Dictionary in tiles_by_belt.values():longest=maxi(longest,tiles.size())
+	check(longest>=6,"No regional escarpment longer than five tiles")
+	check(not belts.crossings.is_empty(),"No river cuts a regional escarpment")
+	for hit:Dictionary in belts.crossings.values():
+		check(belts.clearance(hit.at)<0.0,"Gorge placed outside the channel")
+		check(is_zero_approx(scene.cliff_ground.lift(hit.at)),"Raised terrain blocks the river")
+	print("ESCARPMENTS ",tiles_by_belt.size()," longest (tiles) ",longest," river cuts ",belts.crossings.size())

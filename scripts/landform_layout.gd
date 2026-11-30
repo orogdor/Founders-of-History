@@ -60,6 +60,12 @@ func for_tile(host:Node,c:int,r:int) -> Array:
 	return result
 
 func generate(host:Node,c:int,r:int,cliffs_only:=false) -> Array:
+	var rows:=local_features(host,c,r,cliffs_only)
+	rows.append_array(host.cliff_ground.belts.by_tile.get(Vector2i(c,r),[]))
+	if not cliffs_only:add_rockfall(rows,host,Vector2i(c,r),int(host.game.seed))
+	return rows
+
+func local_features(host:Node,c:int,r:int,cliffs_only:bool) -> Array:
 	var rows:Array=[]
 	var index:=r*Grid.COLS+c
 	var cell:Dictionary=host.grid[index]
@@ -72,8 +78,6 @@ func generate(host:Node,c:int,r:int,cliffs_only:=false) -> Array:
 	var across:=axis.orthogonal()
 	if cell.get("riverTo") is Dictionary and cell.get("river",false) and roll<0.52:
 		var points:=Rivers.sample(host.grid,host.world_height_samples,cell,host.world_river_graph,12)
-		if roll>.31 and float(cell.h)>7.0 and not cell.get("ford",false) and not cell.get("bridge",false):
-			add_gorge(rows,points,c+r)
 		var made_fall:=false
 		for i in range(1,points.size()-1,2):
 			var a:=Vector2(points[i].x,points[i].z)
@@ -96,12 +100,7 @@ func generate(host:Node,c:int,r:int,cliffs_only:=false) -> Array:
 				var p:=a+normal*(float(points[i].width)+0.4)*(1.0 if roll<0.25 else -1.0)
 				part(rows,"reeds",p,Vector3(3.0,2.1,2.1),yaw+i,i)
 	elif roll<.26 and add_headland(rows,host,c,r,roll,yaw):
-		if not cliffs_only:add_rockfall(rows,host,Vector2i(c,r),seed_value)
 		return rows
-	elif (cell.mountain or cell.h>34) and roll<0.19:
-		add_ridge(rows,center,axis,across,yaw,roll,c+r)
-		if roll<0.075:
-			add_ridge(rows,center-across*22.0,axis,across,yaw+1.6,roll+0.58,c-r)
 	elif cliffs_only:return rows
 	elif cell.h>2.5 and cell.h<18 and float(host.moisture[index])>0.56 and roll<0.098:
 		var offsets:=[Vector2(-30,4),Vector2(-9,-2),Vector2(12,5),Vector2(30,12),Vector2(4,17)]
@@ -128,7 +127,6 @@ func generate(host:Node,c:int,r:int,cliffs_only:=false) -> Array:
 		for i in 5:
 			var p:=center+axis*(i-2)*3.7+across*sin(i+yaw)*2.2
 			part(rows,"rock",p,Vector3(2.1+i*0.3,1+i*0.22,2.3),yaw+i,i)
-	if not cliffs_only:add_rockfall(rows,host,Vector2i(c,r),seed_value)
 	return rows
 
 static func add_rockfall(rows:Array,host:Node,source:Vector2i,seed_value:int) -> void:
@@ -145,7 +143,7 @@ static func add_rockfall(rows:Array,host:Node,source:Vector2i,seed_value:int) ->
 			var size:=rng.randf_range(1.05,1.85) if j==0 else rng.randf_range(.27,.93)
 			var p:=foot+tangent*rng.randf_range(-3.,3.)+outward*rng.randf_range(.05,2.4)
 			var tile:Variant=Grid.cell_at(p.x,p.y)
-			if tile==null:continue
+			if tile==null or host.cliff_ground.belts.clearance(p)<size:continue
 			part(rows,"talus",p,Vector3(size,size*rng.randf_range(.38,.76),size*rng.randf_range(.57,1.)),rng.randf()*TAU,rng.randi_range(0,2))
 			if bank.setting=="coast":
 				rows.back()["setting"]="coast"
@@ -153,23 +151,6 @@ static func add_rockfall(rows:Array,host:Node,source:Vector2i,seed_value:int) ->
 
 # Each span stores both crest endpoints. Adjacent owners share the exact same
 # cross section, including where a ridge passes into another streamed tile.
-static func add_ridge(rows:Array,center:Vector2,axis:Vector2,across:Vector2,phase:float,roll:float,salt:int) -> void:
-	var points:Array[Vector2]=[]
-	var crests:Array[float]=[]
-	var width:=5.6+2.2*sin(phase)*sin(phase)
-	for j in 9:
-		var t:=float(j)/8.0
-		var along:=lerpf(-40,40,t)
-		var bend:=sin(along*.066+phase)*5.5+sin(along*.143-phase)*1.8
-		points.append(center+axis*along+across*bend)
-		var outline:=pow(maxf(0.0,sin(PI*t)),.64)
-		crests.append(lerpf(-1.3,5.5+3.1*pow(sin(phase+t*5),2),outline))
-	append_bank(rows,points,crests,across,width,salt,"terrace")
-	for j in range(1,7):
-		if posmod(j+salt,3)==0:
-			var mid:=points[j].lerp(points[j+1],.5)
-			part(rows,"rock",mid+across*(width+2.7),Vector3(1.7+roll,1.3,2.1),phase+j,j)
-
 static func append_bank(rows:Array,points:Array[Vector2],crests:Array[float],across:Vector2,width:float,salt:int,setting:String) -> void:
 	# Keep each instance right-handed. Mirroring a lit MultiMesh flips the
 	# turf normals on one gorge wall in the compatibility renderer.
@@ -184,7 +165,7 @@ static func append_bank(rows:Array,points:Array[Vector2],crests:Array[float],acr
 		rows.back().merge({"a":points[j],"b":points[j+1],"crest_a":crests[j],"crest_b":crests[j+1],"across":across,"setting":setting})
 
 # Both walls follow the same sampled channel, with room for its variable width.
-static func add_gorge(rows:Array,channel:Array,salt:int) -> void:
+static func add_gorge(rows:Array,channel:Array,salt:int,relief:=8.4) -> void:
 	if channel.size()<5:return
 	var start:=Vector2(channel[0].x,channel[0].z)
 	var end:=Vector2(channel[-1].x,channel[-1].z)
@@ -196,9 +177,12 @@ static func add_gorge(rows:Array,channel:Array,salt:int) -> void:
 		for j in range(0,channel.size(),2):
 			var sample:Dictionary=channel[j]
 			var t:=float(j)/(channel.size()-1)
-			var bend:=1.6*sin(7.*t+salt+side)
-			points.append(Vector2(sample.x,sample.z)+normal*side*(sample.width+6.6+bend))
-			crests.append(-1.1+smoothstep(.0,.32,t)*smoothstep(.0,.28,1.-t)*(8.4+2.2*sin(4*t+side)))
+			var before:Dictionary=channel[maxi(0,j-1)]
+			var after:Dictionary=channel[mini(channel.size()-1,j+1)]
+			var local_normal:=Vector2(after.x-before.x,after.z-before.z).normalized().orthogonal()
+			var bend:=1.1*sin(7.*t+salt+side)
+			points.append(Vector2(sample.x,sample.z)+local_normal*side*(sample.width+8.8+bend))
+			crests.append(-1.1+smoothstep(.0,.32,t)*smoothstep(.0,.28,1.-t)*relief*(1.0+.22*sin(4*t+side)))
 		append_bank(rows,points,crests,-normal*side,3.8,salt+int(side),"gorge")
 
 # Trace the shore at several stations; a sea arch grows out from the middle
