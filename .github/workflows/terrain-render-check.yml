@@ -28,6 +28,7 @@ jobs:
           xvfb-run -a -s '-screen 0 1280x800x24' timeout 600 /tmp/editor/Godot* --path . --audio-driver Dummy --resolution 1100x700 --rendering-method gl_compatibility --script res://tests/terrain_capture.gd 2>&1 | tee /tmp/terrain-render.log
           grep -q TERRAIN_PLAYTEST_OK /tmp/terrain-render.log
           test -s "$CAPTURE_DIR/world.png" && test -s "$CAPTURE_DIR/detail.png"
+          ! cmp -s "$CAPTURE_DIR/world.png" "$CAPTURE_DIR/detail.png"
           ! grep -E 'SHADER ERROR|Shader compilation failed' /tmp/terrain-render.log
       - uses: actions/upload-artifact@v4
         if: always()
