@@ -49,8 +49,8 @@ static func foliage(original: StandardMaterial3D, level: String, species: String
 	material.set_shader_parameter("cutoff", 0.36 if level == "near" else 0.29)
 	material.set_shader_parameter("leaf_paint", leaf_paint)
 	var species_tint: Color = {
-		"oak": Color("eddfbd"), "lime": Color("f1ebba"), "birch": Color("f1edb2"),
-		"spruce": Color("cae0d4"), "pine": Color("dae4c8"), "palm": Color("dceba9"),
+		"oak": Color("889c63"), "lime": Color("9ba967"), "birch": Color("a4b371"),
+		"spruce": Color("698d80"), "pine": Color("81976d"), "palm": Color("8ea465"),
 	}.get(species, Color.WHITE)
 	material.set_shader_parameter("species_tint", species_tint)
 	return material
