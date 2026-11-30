@@ -14,11 +14,24 @@ func run() -> void:
 			var painted_clothes := 0
 			var painted_skin := false
 			for node in human.find_children("*","MeshInstance3D",true,false):
+				if age==0 and node.name=="BodyCut":
+					var arrays: Array=node.mesh.surface_get_arrays(0)
+					var vertices: PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+					var left:=0
+					var right:=0
+					for vertex in vertices:
+						if vertex.y>0.81 and vertex.y<0.95:
+							if vertex.x<0:left+=1
+							else:right+=1
+					if mini(left,right)<12:
+						push_error("Stone Age upper leg missing under hem: "+str(body))
+						quit(1)
+						return
 				for surface in node.mesh.get_surface_count():
 					var mat: Material = node.get_active_material(surface)
 					if mat is ShaderMaterial and mat.shader == Paint.CLOTH_SHADER:
 						painted_clothes += 1
-					if mat is BaseMaterial3D and mat.albedo_texture in Paint.SKIN.values():
+					if mat is ShaderMaterial and mat.shader == Paint.SKIN_SHADER and mat.get_shader_parameter("skin_map") in Paint.SKIN.values():
 						painted_skin = true
 			human.free()
 			if painted_clothes < 2 or not painted_skin:

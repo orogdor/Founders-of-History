@@ -144,7 +144,7 @@ func rebuild(design: Dictionary,variation:=0) -> void:
   if not earthen_construction or fence.kind!="stoneLine":add_fence(fence,fence_index,stair)
   fence_index+=1
  if not stair.is_empty():add_defense_stair(stair)
- if design.get("pier") is Dictionary:
+ if design.get("pier") is Dictionary and not design.get("inlandCoast",false):
   add_pier(design.pier,str(design.get("id","")).get_slice("@",0)=="harbor" and (bronze_family=="dock" or design.get("bronzeStyle",false)))
   if age==4 and str(design.get("id","")).begins_with("harbor"):
    var dock_start:=local(Plan.point(design.pier.a))

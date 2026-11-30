@@ -1062,7 +1062,7 @@ func update_city_markers() -> void:
 					icon.add_child(model)
 				else:
 					var variant:=PaintedMaterials.variant_at(at,Vector2(first.x,first.z),first.type)
-					var factory:=DetailView.new();var visual:Node3D=factory.create_designed_building(str(first.type),age,first.get("houseDesignV354",{}),int(first.get("woodFortTierV1757",1)),variant);factory.free()
+					var factory:=DetailView.new();var visual:Node3D=factory.create_designed_building(str(first.type),age,first.get("houseDesignV354",{}),int(first.get("woodFortTierV1757",1)),variant,first.get("inlandCoast",false));factory.free()
 					if visual!=null:visual.scale=Vector3.ONE*0.1;icon.add_child(visual)
 				icon.set_meta("district_stamp",stamp)
 			var position:=cell_position(at)+Vector3(1,0,1);icon.position=position+Vector3(0,world_marker_height(position),0);icon.set_meta("tile",at)
@@ -1523,7 +1523,7 @@ func build_ui() -> void:
 	build_row.add_child(build_primary)
 	build_select = OptionButton.new()
 	build_select.custom_minimum_size.x = 220
-	for type in ["lumber","house","quarry","hunter","fisher","well","study","farm","field","saw","mill","bakery","warehouse","cellar","forester","claypit","coppermine","tinmine","mine","gem_mine","pottery_kiln","mason","bronze_foundry","cartwright","road_depot","coal","smelter","smith","scriptorium","library","academy","vegetable_garden","orchard","dairy","spice_garden","coffee_farm","flax_farm","silk_farm","dye_garden","cocoa_farm","rubber_farm","weaver","jeweler","silk_weaver","perfumery","chocolatier","electronics_factory","barracks","archery","harbor","market","pasture","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory","printer","nitrate","powdermill","steelworks","engineworks","oilwell","refinery","powerplant","autofactory","watermill","windmill","guildhall","master_workshop","armor_workshop","infirmary","trade_yard","inn","railstation","airfield","stable","crossbow_range","siegeworkshop","bridge","palisade","stonewall","reinforced_wall","woodgate","gatehouse","watchtower","stonetower","keep"]:
+	for type in ["lumber","house","quarry","hunter","fisher","dock","well","study","farm","field","saw","mill","bakery","warehouse","cellar","forester","claypit","coppermine","tinmine","mine","gem_mine","pottery_kiln","mason","bronze_foundry","cartwright","road_depot","coal","smelter","smith","scriptorium","library","academy","vegetable_garden","orchard","dairy","spice_garden","coffee_farm","flax_farm","silk_farm","dye_garden","cocoa_farm","rubber_farm","weaver","jeweler","silk_weaver","perfumery","chocolatier","electronics_factory","barracks","archery","harbor","market","pasture","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory","printer","nitrate","powdermill","steelworks","engineworks","oilwell","refinery","powerplant","autofactory","watermill","windmill","guildhall","master_workshop","armor_workshop","infirmary","trade_yard","inn","railstation","airfield","stable","crossbow_range","siegeworkshop","bridge","palisade","stonewall","reinforced_wall","woodgate","gatehouse","watchtower","stonetower","keep"]:
 		var label: String=Economy.DATA.data.buildings[type].name
 		build_select.add_item(label)
 		build_select.set_item_metadata(build_select.item_count-1,type)
@@ -1790,21 +1790,15 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2) -> Di
 		if existing.type=="field" and float(existing.get("hp",0))>0 and FarmingRules.field_contains(existing,{"x":requested.x,"z":requested.y},17 if type=="market" else 6):
 			return {"error":"Hoone ei mahu põllule. Vali koht põllu kõrval.","point":requested}
 	var target:=requested;var coast: Dictionary={};var deposit_id: int=-1
-	if type in ["fisher","harbor"]:
-		coast=shore_placement(city,type,target,city_heights)
+	if type in ["fisher","harbor","dock"]:
+		coast=shore_placement(city,type,target,city_heights,float(build_angle) if build_angle!=null else 0.0)
 		if coast.has("error"):return {"error":coast.error,"point":requested}
 		target=Vector2(coast.p.x,coast.p.z)
 	if MineralSites.TYPES.has(type):
 		var deposit:=MineralSites.placement(city.world,type,{"x":target.x,"z":target.y},city.economy.buildings)
 		if deposit.has("error"):return {"error":deposit.error,"point":target}
 		target=Vector2(deposit.p.x,deposit.p.z);deposit_id=int(deposit.depositId)
-	if not coast.is_empty() and build_angle!=null and coast.has("landEntry"):
-		var angle:=float(build_angle)-float(coast.get("shoreAngle",0.0));var c:=cos(angle);var s:=sin(angle)
-		var dx: float=coast.landEntry.x-target.x;var dz: float=coast.landEntry.z-target.y
-		var entry: Dictionary={"x":target.x+dx*c+dz*s,"z":target.y-dx*s+dz*c}
-		if not build_terrain_passable(entry.x,entry.z,city.team):return {"error":"Pööratud rannahoone sissepääs vajab kuiva maad.","point":target}
-		coast.landEntry=entry
-	if coast.is_empty():
+	if not coast.has("shoreAngle"):
 		var angle:=float(build_angle) if build_angle!=null else 0.0
 		var c:=cos(angle);var s:=sin(angle);var levels: Array=[]
 		var xs: Array=[-10.0,0.0,10.0] if type=="market" else [-3.0,0.0,3.0]
@@ -1818,9 +1812,9 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2) -> Di
 	var candidate: Dictionary={"type":type,"x":target.x,"z":target.y,"team":city.team}
 	if not attachment.is_empty():candidate.buildingRotationV228=attachment.angle
 	if coast.has("landEntry"):candidate.landEntry=coast.landEntry
-	if build_angle!=null:candidate.buildingRotationV228=float(build_angle);candidate.freeRotationV243=true
-	elif not coast.is_empty():candidate.shoreAngle=coast.get("shoreAngle",0.0)
-	if not coast.is_empty() and city_nav!=null:
+	if build_angle!=null and type!="dock":candidate.buildingRotationV228=float(build_angle);candidate.freeRotationV243=true
+	elif coast.has("shoreAngle"):candidate.shoreAngle=coast.get("shoreAngle",0.0)
+	if coast.has("landEntry") and city_nav!=null:
 		var hall: Dictionary={}
 		for building in city.economy.buildings:
 			if building.type=="hall" and float(building.get("hp",0))>0:hall=building;break
@@ -1839,7 +1833,7 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2) -> Di
 			if absf(float(other.x)-target.x)<(float(existing.rx)+float(footprint.rx))*factor+margin and absf(float(other.z)-target.y)<(float(existing.rz)+float(footprint.rz))*factor+margin:
 				return {"error":"Hoone sulgeks sissepääsu või töötaja tagasitee. Jäta majade vahele läbipääs.","point":target}
 	var passable: Callable=build_terrain_passable
-	if not coast.is_empty():passable=func(_x,_z,_team):return true
+	if type=="dock":passable=func(_x,_z,_team):return true
 	var result:=Economy.build_rule(city.economy,city.team,type,target,passable,build_site_clear,true)
 	if not result.has("error") and city_nav!=null and not city_nav.preserves_access(candidate,city.economy.buildings,city.world.get("workers",{}),city.economy.get("cargo",[])):
 		result={"error":"Hoone sulgeks sissepääsu või töötaja tagasitee. Jäta majade vahele läbipääs."}
@@ -1859,7 +1853,7 @@ func update_building_preview(screen: Vector2) -> void:
 	var city: Dictionary=current_build_context()
 	if not is_instance_valid(building_preview) or building_preview_type!=type:
 		clear_building_preview()
-		building_preview=detail_root.create_designed_building(type,DetailView.Period.campaign_age(game,int(city.team)),game.get("houseDesignTemplatesV354",{}).get(type,{}))
+		building_preview=detail_root.create_designed_building(type,DetailView.Period.campaign_age(game,int(city.team)),game.get("houseDesignTemplatesV354",{}).get(type,{}),1,0,type in ["harbor","fisher"])
 		if building_preview==null:return
 		building_preview_type=type;detail_root.add_child(building_preview)
 	var requested:=Vector2(roundf(hit.x/2.0)*2.0,roundf(hit.z/2.0)*2.0)
@@ -1870,7 +1864,7 @@ func update_building_preview(screen: Vector2) -> void:
 	var elevation: float=detail_root.display_height(point.x,point.y)
 	if coast.has("baseY"):elevation=elevation+float(coast.baseY)-ground if coast.get("riverBankV276",false) else float(coast.baseY)
 	building_preview.position=Vector3(point.x,elevation+0.12,point.y)
-	var placement_yaw:=float(build_angle) if build_angle!=null else float(coast.get("shoreAngle",0.0))
+	var placement_yaw:=float(build_angle) if build_angle!=null and type!="dock" else float(coast.get("shoreAngle",0.0))
 	if build_angle==null and not check.get("attachment",{}).is_empty():placement_yaw=check.attachment.angle
 	building_preview.set_meta("placement_yaw",placement_yaw)
 	building_preview.rotation.y=placement_yaw+float(building_preview.get_meta("coast_art_yaw",0.0)) if coast.has("shoreAngle") else placement_yaw
@@ -3906,7 +3900,7 @@ func place_city_building() -> void:
 		if check.has("error"):update_status(check.error);return
 		target=check.point;coast_placement=check.coast;deposit_id=check.deposit_id;attachment=check.attachment
 	var passable: Callable=build_terrain_passable
-	if not coast_placement.is_empty():passable=func(_x,_z,_team):return true
+	if type=="dock":passable=func(_x,_z,_team):return true
 	var economy:Dictionary=city.economy
 	if city.has("districtOf"):
 		economy=DistrictContexts.build_economy(game.cities[active_city_index],city)
@@ -3916,9 +3910,9 @@ func place_city_building() -> void:
 	var design:Dictionary=game.get("houseDesignTemplatesV354",{}).get(type,{})
 	if not DetailView.saved_design_id(type,design).is_empty():result.building.houseDesignV354=design.duplicate(true)
 	if not coast_placement.is_empty():
-		for key in ["shoreAngle","landEntry","baseY","riverBankV276"]:
+		for key in ["shoreAngle","landEntry","baseY","riverBankV276","inlandCoast"]:
 			if coast_placement.has(key):result.building[key]=coast_placement[key]
-	if build_angle!=null:
+	if build_angle!=null and type!="dock":
 		result.building.buildingRotationV228=float(build_angle);result.building.freeRotationV243=true
 	elif not attachment.is_empty():result.building.buildingRotationV228=attachment.angle
 	if type=="field":
@@ -4170,13 +4164,13 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 			if coast_data.has("error"):continue
 			target=Vector2(coast_data.p.x,coast_data.p.z)
 			if absf(target.x)>112.5 or absf(target.y)>97.5:continue
-			placement_passable=func(_x,_z,_team):return true
+			if coast_data.has("shoreAngle"):placement_passable=func(_x,_z,_team):return true
 		var global_building={"type":type,"x":target.x+(int(city.c)-int(parent.c))*225.0,"z":target.y+(int(city.r)-int(parent.r))*195.0}
 		if int(game.ages[team])==0 and AIStoneDefenses.crosses_ring(global_building,parent.get("stoneDefensePlanV166",parent.get("stoneDefenseReserveV168")),1.8):continue
 		var check:=Economy.build_rule(build_economy,team,type,target,placement_passable,clear,true)
 		if check.has("error"):continue
 		var proposed={"type":type,"x":target.x,"z":target.y}
-		if coast_type:proposed.landEntry=coast_data.landEntry
+		if coast_data.has("landEntry"):proposed.landEntry=coast_data.landEntry
 		if not nav.preserves_access(proposed,city.economy.buildings,city.world.get("workers",{}),city.economy.get("cargo",[])):continue
 		var entry: Variant=nav.nearest(LocalNav.door(proposed),9)
 		if entry==null or not nav.reachable(depot,entry):continue
@@ -4194,7 +4188,7 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 		if result.has("error"):continue
 		city.economy.buildings.append(result.building)
 		if coast_type:
-				for key in ["shoreAngle","landEntry","baseY","riverBankV276"]:
+				for key in ["shoreAngle","landEntry","baseY","riverBankV276","inlandCoast"]:
 					if coast_data.has(key):result.building[key]=coast_data[key]
 		if Minerals.TYPES.has(type):
 			var deposit:=Minerals.placement(city.world,type,{"x":target.x,"z":target.y},[])
@@ -4270,14 +4264,16 @@ func ai_field_site(city: Dictionary,runtime: Dictionary,farm: Variant=null,paren
 		if hi-lo<=1.8:return p
 	return null
 
-func shore_placement(city: Dictionary,type: String,p: Vector2,heights: Array) -> Dictionary:
+func shore_placement(city: Dictionary,type: String,p: Vector2,heights: Array,angle:=0.0) -> Dictionary:
 	var visual:=detail_visual_for(int(city.c),int(city.r))
 	var surface=func(x,z):return DetailTerrainScript.visual_sample(visual,x,z).z
 	var detail=func(x,z):return DetailTerrainScript.detail_height(heights,x,z)
 	var ocean=func(x,z):return DetailTerrainScript.visual_sample(visual,x,z).w<0.0
+	var river:=river_navigation_for(int(city.c),int(city.r),heights)
+	if type in ["fisher","harbor"]:
+		return ShorePlacement.inland(type,p,surface,detail,ocean,river.nearest,angle)
 	var sea:=ShorePlacement.sea(type,p,surface,detail,ocean)
 	if not sea.has("error"):return sea
-	var river:=river_navigation_for(int(city.c),int(city.r),heights)
 	var bank:=ShorePlacement.river(type,p,surface,detail,river.nearest)
 	return sea if bank.has("error") else bank
 
@@ -4730,7 +4726,7 @@ func district_is_county(ctx: Dictionary) -> bool:
 
 func district_county_rule(ctx: Dictionary,type: String) -> String:
 	if not district_is_county(ctx):return ""
-	var allowed:=["field","farm","pasture","hunter","fisher","lumber","forester","quarry","mine","coal","coppermine","tinmine","claypit","oilwell","well","bridge","harbor","road_depot","windmill","watermill","palisade","woodgate","stonewall","reinforced_wall","gatehouse","watchtower","stonetower"]
+	var allowed:=["field","farm","pasture","hunter","fisher","lumber","forester","quarry","mine","coal","coppermine","tinmine","claypit","oilwell","well","bridge","harbor","dock","road_depot","windmill","watermill","palisade","woodgate","stonewall","reinforced_wall","gatehouse","watchtower","stonetower"]
 	for building_type in CityRules.DATA.data.good_buildings:
 		if CityRules.DATA.data.good_buildings[building_type].get("deposit")!=null:allowed.append(building_type)
 	if type not in allowed:return "Maakonnas saab ehitada ainult maa tootmis- ja taristuhooneid. Elamud ja linnahooned ehita linna alale."

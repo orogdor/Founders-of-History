@@ -44,6 +44,8 @@ func _ready() -> void:
 			var key: String=kind+":"+str(variant)
 			meshes[key]=PaintedTrees.mesh_for(kind,variant,"mid")
 			meshes[key+":far"]=PaintedTrees.mesh_for(kind,variant,"far")
+	for kind in ["outcrop","cascade","reeds","pool"]:
+		meshes[kind]=preload("res://scripts/world_nature_meshes.gd").make(kind)
 	for kind in ["cactus","rock","shrub"]:
 		var model: Node=load("res://assets/world/atlas_"+kind+".glb").instantiate()
 		var item:=first_mesh(model)
@@ -243,12 +245,14 @@ func build_chunk(key: String,serial: int) -> void:
 					building_chunk=false;building_key="";camera_stamp="";return
 			if not host.reveal_all and not host.game.explored[0].has(str(c)+":"+str(r)):continue
 			var index:=r*Grid.COLS+c;var cell: Dictionary=host.grid[index]
-			if not cell.land or cell.mountain:continue
+			if not cell.land:continue
+			var center:=Grid.center(c,r)
+			var clearing:=add_landscape(sets,cell,center,index)
+			if cell.mountain:continue
 			var biome: String=host.visual_biome(index)
 			var probability:=Scatter.probability(biome,spacing,0.60)
 			if probability<=0:continue
 			var forest: bool=biome in ["forest","jungle","taiga"]
-			var center:=Grid.center(c,r)
 			var min_x:=center.x-25;var min_z:=center.y-25
 			add_small_nature(sets,biome,cell,center)
 			var gx0:=floori(min_x/spacing);var gx1:=floori((min_x+50)/spacing)
@@ -256,6 +260,7 @@ func build_chunk(key: String,serial: int) -> void:
 			for gz in range(gz0,gz1+1):
 				for gx in range(gx0,gx1+1):
 					var p:=Scatter.candidate(gx,gz,spacing,seed_value)
+					if clearing and p.distance_squared_to(center)<150.0:continue
 					if p.x<min_x or p.x>=min_x+50 or p.y<min_z or p.y>=min_z+50:continue
 					if Scatter.random_value(gx,gz,seed_value,33)>probability:continue
 					var ground_height:=Terrain.height_at(host.world_height_samples,p.x,p.y)
@@ -290,6 +295,7 @@ func build_chunk(key: String,serial: int) -> void:
 			for gz in range(floori(min_z/stand_spacing),floori((min_z+50)/stand_spacing)+1):
 				for gx in range(floori(min_x/stand_spacing),floori((min_x+50)/stand_spacing)+1):
 					var p:=Scatter.candidate(gx,gz,stand_spacing,seed_value,71)
+					if clearing and p.distance_squared_to(center)<150.0:continue
 					if p.x<min_x or p.x>=min_x+50 or p.y<min_z or p.y>=min_z+50:continue
 					if Scatter.random_value(gx,gz,seed_value,73)>Scatter.tree_keep(p.x,p.y,true):continue
 					if Terrain.height_at(host.world_height_samples,p.x,p.y)<2.5 or near_river(p,c,r,5.0) or near_town(p):continue
@@ -346,3 +352,58 @@ func append_small_nature(sets: Dictionary,kind: String,p: Vector2,model_scale: f
 	if not sets.has(kind) or near_town(p):return
 	var position:=Vector3((p.x-Grid.WORLD_CENTER_X)*SCALE,Terrain.mesh_elevation(host.world_mesh_samples,p.x,p.y),(p.y-Grid.WORLD_CENTER_Z)*SCALE)
 	sets[kind].append({"transform":Transform3D(Basis(Vector3.UP,rotation).scaled(Vector3.ONE*model_scale),position),"color":tint})
+
+# Place a small number of related details together, using the same seed and
+# explored-cell filter as the trees. All instances reuse the chunk's meshes.
+func add_landscape(sets: Dictionary,cell: Dictionary,center: Vector2,index: int) -> bool:
+	var c:=int(cell.c);var r:=int(cell.r)
+	var roll:=Geography.noise(c+527,r-183,seed_value)
+	var angle:=Geography.noise(c-91,r+63,seed_value)*TAU
+	var spine:=Vector2(cos(angle),sin(angle))
+	var side:=spine.orthogonal()
+	var h:=float(cell.h)
+	if cell.get("river",false) and cell.get("riverTo") is Dictionary and roll<0.47:
+		if river_graph.is_empty():river_graph=Rivers.prepare(host.grid,seed_value)
+		var points:=Rivers.sample(host.grid,host.world_height_samples,cell,river_graph,8)
+		var placed_fall:=false
+		for i in range(1,points.size()-1,2):
+			var a:=Vector2(points[i].x,points[i].z)
+			var b:=Vector2(points[i+1].x,points[i+1].z)
+			var flow:=b-a
+			if flow.length_squared()<0.01:continue
+			var rise:=Terrain.mesh_elevation(host.world_mesh_samples,a.x,a.y)-Terrain.mesh_elevation(host.world_mesh_samples,b.x,b.y)
+			if rise>0.09 and not placed_fall and not near_town(a) and not cell.get("ford",false) and not cell.get("bridge",false):
+				var frame:=Basis(Vector3.UP,atan2(flow.x,flow.y)).scaled_local(Vector3(minf(7,points[i].width)*SCALE,rise,flow.length()*SCALE))
+				var bottom:=Terrain.mesh_elevation(host.world_mesh_samples,b.x,b.y)
+				sets.cascade.append({"transform":Transform3D(frame,Vector3((a.x-Grid.WORLD_CENTER_X)*SCALE,bottom+0.083,(a.y-Grid.WORLD_CENTER_Z)*SCALE)),"color":Color.WHITE})
+				placed_fall=true
+			elif h<28.0:
+				var bank:=a+flow.normalized().orthogonal()*(float(points[i].width)+0.5)*(1.0 if roll<0.25 else -1.0)
+				append_small_nature(sets,"reeds",bank,(2.2+roll)*SCALE,angle,Color.WHITE)
+	elif (cell.mountain or h>34) and roll<0.28:
+		# A broken escarpment. Paired scarps leave a narrow rocky cleft.
+		for i in 3:
+			var p:=center+spine*(i-1)*5.5+side*sin(angle+i)
+			landscape_instance(sets,"outcrop",p,Vector3(5.6,3.4+i*0.74,4.5),angle+i*0.34)
+			if roll<0.08:
+				landscape_instance(sets,"outcrop",p+side*(8.7+i),Vector3(5.1,4.0-i*0.5,3.4),angle-0.42)
+	elif h>2.5 and h<18 and float(host.moisture[index])>0.56 and roll<0.14:
+		for i in 3:
+			var p:=center+spine*(i-1)*5.2+side*sin(angle+i)*2.0
+			var y:=Terrain.mesh_elevation(host.world_mesh_samples,p.x,p.y)
+			var rim:=Terrain.mesh_elevation(host.world_mesh_samples,p.x+4.0,p.y+2.0)
+			if y>0.06 and absf(rim-y)<0.025:
+				landscape_instance(sets,"pool",p,Vector3(4.8,1,2.8),angle,0.012)
+				append_small_nature(sets,"reeds",p+side*1.8,2.4*SCALE,angle+i,Color.WHITE)
+	elif roll>0.93 and h>3.0:
+		for i in 3:
+			var p:=center+spine*(i-1)*3.3+side*sin(i+angle)*1.7
+			append_small_nature(sets,"rock",p,(1.6+roll+i*0.7)*SCALE,angle+i,Color("c1bba8"))
+	return roll>0.85 and not cell.get("river",false)
+
+func landscape_instance(sets: Dictionary,kind: String,p: Vector2,size: Vector3,angle: float,lift:=0.0) -> void:
+	if near_town(p):return
+	var y:=Terrain.mesh_elevation(host.world_mesh_samples,p.x,p.y)
+	if y<=0:return
+	var at:=Vector3((p.x-Grid.WORLD_CENTER_X)*SCALE,y+lift,(p.y-Grid.WORLD_CENTER_Z)*SCALE)
+	sets[kind].append({"transform":Transform3D(Basis(Vector3.UP,angle).scaled_local(size*SCALE),at),"color":Color.WHITE})

@@ -17,7 +17,7 @@ const CATEGORY_TYPES:={
 	"resources":"lumber forester saw quarry mason claypit pottery_kiln mine coal smelter smith coppermine tinmine bronze_foundry steelworks oilwell refinery nitrate powdermill engineworks master_workshop",
 	"military":"barracks archery crossbow_range stable armorer armor_workshop palisade watchtower stonewall stonetower reinforced_wall gatehouse castle keep siegeworkshop harbor",
 	"science":"library school public_school high_school study scriptorium academy university printer observatory monastery chapel polytechnic laboratory",
-	"services":"bridge road_depot cartwright guildhall trade_yard tavern inn infirmary railstation powerplant autofactory airfield"
+	"services":"dock bridge road_depot cartwright guildhall trade_yard tavern inn infirmary railstation powerplant autofactory airfield"
 }
 var host: Node
 var hud: Control
@@ -444,7 +444,7 @@ func populate_buildings(filter: String) -> void:
 		var cost_line:=", ".join(cost) if not cost.is_empty() else "Tasuta"
 		var subtitle: String=cost_line+("\n"+rule if not rule.is_empty() else "\nPuuduvad materjalid" if not can_pay else "")
 		var designer_id: String=host.house_designer_id(type,city)
-		var local_art:=Period.portrait_path(designer_id)
+		var local_art:="tech/harbor_cranes" if type=="dock" else Period.portrait_path(designer_id)
 		if local_art.is_empty():
 			local_art="bld_"+type
 			if not ResourceLoader.exists(UI+"ui-art-v263_"+local_art+".webp"):

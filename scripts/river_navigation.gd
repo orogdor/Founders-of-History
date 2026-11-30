@@ -11,7 +11,7 @@ func setup(segments: Array,has_bridge: bool) -> void:
 		var a:=Vector2(a_local.x/4.5,a_local.y/3.9);var b:=Vector2(b_local.x/4.5,b_local.y/3.9)
 		var wa:=float(segment[2])/4.2;var wb:=float(segment[3])/4.2
 		# Placement also looks for a river up to six world units from its bank.
-		var radius:=maxf(wa,wb)+6.5
+		var radius:=maxf(wa,wb)+9.0
 		var item: Array=[a,b,wa,wb,segment[4] if segment.size()>4 else {}]
 		for z in range(floori((minf(a.y,b.y)-radius)/BUCKET),floori((maxf(a.y,b.y)+radius)/BUCKET)+1):
 			for x in range(floori((minf(a.x,b.x)-radius)/BUCKET),floori((maxf(a.x,b.x)+radius)/BUCKET)+1):

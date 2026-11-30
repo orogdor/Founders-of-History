@@ -19,7 +19,7 @@ static func overlaps(a: Dictionary,ar: Variant,b: Dictionary,br: Variant) -> boo
 
 static func rotate(state: Dictionary,city: Dictionary,building: Dictionary,passable: Callable) -> Dictionary:
 	if not valid(state,city,building):return {"error":"Vali oma linna hoone."}
-	if building.type in ["bridge","fisher","harbor"] or building.has("landEntry") or building.has("accessEntry"):return {"error":"Selle ehitise asend sõltub maastikust või põllu kujust."}
+	if building.type in ["bridge","dock","fisher","harbor"] or building.has("landEntry") or building.has("accessEntry"):return {"error":"Selle ehitise asend sõltub maastikust või põllu kujust."}
 	if building.get("wallUpgradeV184")!=null:return {"error":"Oota müüri uuendamise lõppu."}
 	if state.has("units") and not Fortifications.guards(state,city,building).is_empty():return {"error":"Kutsu esmalt müüril olevad sõdurid tagasi."}
 	var candidate:=building.duplicate(true);var old: Variant=Nav.clearance(building)

@@ -44,7 +44,12 @@ static func reach(detail: Node,building: Dictionary,age: int) -> float:
 # Returns the original designer's deck height relative to the building base.
 static func pier_surface(detail: Node,building: Dictionary,age: int,x: float,z: float,offset: Vector2=Vector2.ZERO) -> Variant:
  var type:=str(building.get("type",""))
- if type not in ["fisher","harbor"] or not building.get("ready",false):return null
+ if not building.get("ready",false) or building.get("inlandCoast",false):return null
+ if type=="dock":
+  var pier=preload("res://scripts/shore_dock.gd")
+  var point:=(Vector2(x,z)-offset-Vector2(building.x,building.z)).rotated(float(building.get("shoreAngle",0.0)))
+  return pier.DECK_HEIGHT if absf(point.x)<=pier.HALF_WIDTH and absf(point.y)<=pier.HALF_LENGTH else null
+ if type not in ["fisher","harbor"]:return null
  var design: Dictionary=building.get("houseDesignV354",{})
  var id: String=detail.building_design_id(type,age,design)
  if not Defaults.data.has(id) or not FITS.data.has(id):return null

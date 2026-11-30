@@ -55,6 +55,8 @@ static func layout(buildings: Array, age := 0) -> Dictionary:
 		if absf(x)>limit or absf(z)>limit:
 			var f:=minf(1,minf(limit/maxf(0.000001,absf(x)),limit/maxf(0.000001,absf(z))))
 			x*=f;z*=f
+		if b.type=="dock":
+			x=float(b.x)/4.5;z=float(b.z)/3.9;size=12.0/4.2
 		list.append({"building":b,"x":x,"z":z,"size":size})
 	return {"scale":factor,"list":list}
 
@@ -112,14 +114,27 @@ static func build(buildings: Array,origin: Vector3,height: Callable,tile:=Vector
 			name += ":" + JSON.stringify(saved)
 			plans[name] = saved
 			kinds[name] = str(b.type)
+		if b.get("inlandCoast",false):
+			if age in [1,2]:
+				var plan:Dictionary=plans.get(name,Styles.get_plan(Styles.designer_id(b.type,age))).duplicate()
+				plan.pier=null
+				name += "_inland"
+				plans[name]=plan
+				kinds[name]=str(b.type)
+			elif age==0:
+				name="hunter" if b.type=="fisher" else "lumber"
+			else:
+				name="works" if b.type=="harbor" else "home"
+		if b.type=="dock":name="shore_pier"
 		if not groups.has(name):groups[name]=[]
 		groups[name].append(item)
 	for name in groups:
-		var mesh:=PeriodLod.site_mesh(plans[name],kinds[name],age) if plans.has(name) else get_mesh(name) if age==0 else PeriodLod.mesh(clampi(age,1,6),name)
+		var mesh:=preload("res://scripts/shore_dock.gd").mesh() if name=="shore_pier" else PeriodLod.site_mesh(plans[name],kinds[name],age) if plans.has(name) else get_mesh(name) if age==0 else PeriodLod.mesh(clampi(age,1,6),name)
 		if mesh==null:continue
 		var bounds:=mesh.get_aabb();var divisor:=maxf(maxf(bounds.size.x,bounds.size.z),0.000001)
 		if age==2 and groups[name][0].building.type=="watchtower":divisor=maxf(divisor,bounds.size.y*.66)
 		var center:=Vector3(bounds.position.x+bounds.size.x/2.0,bounds.position.y,bounds.position.z+bounds.size.z/2.0)
+		if name=="shore_pier":center.y=0.0
 		var batch:=MultiMesh.new();batch.transform_format=MultiMesh.TRANSFORM_3D;batch.use_custom_data=true
 		# On the Compatibility renderer an explicit white instance color keeps
 		# this mesh's painted plaster, earth and timber vertex colors visible.
