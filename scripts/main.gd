@@ -63,6 +63,13 @@ const WorldMinimap = preload("res://scripts/world_minimap.gd")
 const WebHud = preload("res://scripts/web_hud.gd")
 const WorldVegetation = preload("res://scripts/world_vegetation.gd")
 const PaintedMaterials = preload("res://scripts/painted_building_materials.gd")
+const WORLD_TERRAIN_ATLASES := {
+	"meadow": DetailGroundMaterial.NATURE_ART + "meadow_paint.webp",
+	"forest": DetailGroundMaterial.NATURE_ART + "forest_paint.webp",
+	"soil": DetailGroundMaterial.NATURE_ART + "soil_paint.webp",
+	"stone": DetailGroundMaterial.NATURE_ART + "outcrop_paint.webp",
+	"sand": PaintedMaterials.ROOT + "sand_atlas.png",
+}
 const WorldTerrain = preload("res://scripts/world_terrain.gd")
 const WorldTerritory = preload("res://scripts/world_territory.gd")
 const WorldRivers = preload("res://scripts/world_rivers.gd")
@@ -399,8 +406,8 @@ func build_world() -> void:
 	var mesh_instance:=MeshInstance3D.new();terrain=mesh_instance;mesh_instance.mesh=mesh
 	var ground:=ShaderMaterial.new();ground.shader=load("res://scripts/world_terrain.gdshader")
 	ground.set_shader_parameter("world_center",Vector2(Grid.WORLD_CENTER_X,Grid.WORLD_CENTER_Z))
-	for family in DetailGroundMaterial.TERRAIN_ATLASES:
-		ground.set_shader_parameter("painted_" + family, load(DetailGroundMaterial.TERRAIN_ATLASES[family]))
+	for family in WORLD_TERRAIN_ATLASES:
+		ground.set_shader_parameter("painted_" + family, load(WORLD_TERRAIN_ATLASES[family]))
 	mesh_instance.set_surface_override_material(0,ground)
 	if mesh.get_surface_count()>1:
 		var river:=ShaderMaterial.new();river.shader=load("res://scripts/world_river.gdshader")
