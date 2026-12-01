@@ -15,6 +15,7 @@ const Discoveries=preload("res://scripts/world_discoveries.gd")
 const Landforms=preload("res://scripts/landform_layout.gd")
 const Art=preload("res://scripts/world_nature_meshes.gd")
 const LocalTerrain=preload("res://scripts/detail_terrain.gd")
+const DetailLandscape=preload("res://scripts/detail_landscape.gd")
 const Visual=preload("res://scripts/visual_elevation.gd")
 var layout:=Landforms.new()
 const CHUNK:=8
@@ -294,6 +295,7 @@ func build_chunk(key: String,serial: int) -> void:
 					if not meshes.has(mesh_key):continue
 					var size: float=(3.8+k*4.2)*0.45*(1.2 if forest else 1.0)/(1.25 if tree_kind=="cactus" else 1.7 if tree_kind in ["pine","spruce"] else 1.6 if tree_kind=="birch" else 1.45)*SCALE
 					var position:=Vector3((p.x-Grid.WORLD_CENTER_X)*SCALE,Terrain.mesh_elevation(host.world_mesh_samples,p.x,p.y),(p.y-Grid.WORLD_CENTER_Z)*SCALE)
+					if position.y<=Terrain.OCEAN_Y:continue
 					var model_scale: float=size if tree_kind=="cactus" else size*float(TREE_HEIGHTS[tree_kind])/float(REFERENCE_HEIGHTS[tree_kind])
 					var rotation:=Basis(Vector3.UP,k*6.28).scaled(Vector3.ONE*model_scale)
 					var tint:=Color(TINTS[floori(Scatter.random_value(gx,gz,seed_value,37)*TINTS.size())%TINTS.size()])
@@ -316,6 +318,7 @@ func build_chunk(key: String,serial: int) -> void:
 					var size: float=(5.6 if tree_kind in ["pine","spruce"] else 5.2 if tree_kind=="birch" else 4.6)*(0.65+Scatter.random_value(gx,gz,seed_value,74)*0.5)*SCALE
 					var model_scale: float=size*float(TREE_HEIGHTS[tree_kind])/float(REFERENCE_HEIGHTS[tree_kind])
 					var position:=Vector3((p.x-Grid.WORLD_CENTER_X)*SCALE,Terrain.mesh_elevation(host.world_mesh_samples,p.x,p.y),(p.y-Grid.WORLD_CENTER_Z)*SCALE)
+					if position.y<=Terrain.OCEAN_Y:continue
 					var rotation:=Basis(Vector3.UP,Geography.noise(p.x*0.13,p.y*0.17,seed_value)*TAU).scaled(Vector3.ONE*model_scale)
 					sets[mesh_key].append({"transform":Transform3D(rotation,position),"color":Color.WHITE})
 	if initial_vision!=visibility_stamp(key):
@@ -424,6 +427,14 @@ func add_detail_landforms(parent:Node3D,c:int,r:int,heights:Array,visual:PackedV
 		elif item.kind=="cascade":
 			frame.y.y=size.y*3.8
 			y=stream_level(item.stream,item.water_width)+.12
+			if item.get("spring",false):
+				var ground_at:=func(point:Vector3) -> float:
+					var atlas:=center+Vector2(point.x,point.z)/Landforms.DETAIL_XZ
+					return detail_ground_at(atlas,center,heights,visual,false)
+				var headwater:=MeshInstance3D.new()
+				headwater.name="CascadeHeadwater"
+				headwater.mesh=Art.spring_stream(Transform3D(frame,Vector3(local.x,y,local.y)),ground_at,DetailLandscape.river_material())
+				parent.add_child(headwater)
 		elif item.kind=="pool":
 			key+="/%d" % shaped_pools.size()
 			shaped_pools[key]=fit_pool(Art.make("pool",item.variant,true),frame,local,y,center,heights,visual)
@@ -483,12 +494,12 @@ func ridge_transform(item:Dictionary,xz:Vector2,y_scale:float,ah:float,bh:float)
 	var basis:=Basis(Vector3(across.x,0,across.y),Vector3.UP*float(item.size.y)*y_scale,Vector3(span.x,(end_y-start_y)*.5,span.y))
 	return Transform3D(basis,Vector3.UP*(start_y+end_y)*.5)
 
-func detail_ground_at(at:Vector2,center:Vector2,heights:Array,visual:PackedVector4Array) -> float:
+func detail_ground_at(at:Vector2,center:Vector2,heights:Array,visual:PackedVector4Array,bedrock:=true) -> float:
 	var p:Vector2=(at-center)*Landforms.DETAIL_XZ
 	if absf(p.x)>112.5 or absf(p.y)>97.5:
 		var tile:Variant=Grid.cell_at(at.x,at.y)
 		if tile!=null:
 			p=(at-Grid.center(tile.x,tile.y))*Landforms.DETAIL_XZ
 			heights=LocalTerrain.tile_heights(host.grid,tile.x,tile.y)
-			visual=host.detail_visual_for(tile.x,tile.y,true)
+			visual=host.detail_visual_for(tile.x,tile.y,bedrock)
 	return LocalTerrain.visual_rendered_height(heights,visual,p.x,p.y)

@@ -8,6 +8,7 @@ const Visual=preload("res://scripts/visual_elevation.gd")
 const SUBDIVISIONS:=3
 const STRIP_ROWS := 12
 const COAST_PATCH_SIZE := 1024
+const OCEAN_Y:=0.018
 const WATER:=Color("315d70")
 const SHORE:=Color("b5a578")
 static var light_sand := Color("dfcea0").srgb_to_linear()
@@ -226,10 +227,12 @@ static func refine_coasts(mesh: ArrayMesh,cells: Array,heights: PackedFloat32Arr
 		for c in cols:
 			var a:=r*width+c;var low:=minf(minf(base[a],base[a+1]),minf(base[a+width],base[a+width+1]))
 			var high:=maxf(maxf(base[a],base[a+1]),maxf(base[a+width],base[a+width+1]))
-			if low<0.72 and high>0.72:flags[r*cols+c]=1
+			if low<0.72 and high>0.72:flags[r*cols+c]=2
 	if shelves!=null:
 		for key:Vector2i in shelves.buckets:
-			if key.x>=0 and key.x<cols and key.y>=0 and key.y<rows:flags[key.y*cols+key.x]=2 if shelves.rims.has(key) else 1
+			if key.x>=0 and key.x<cols and key.y>=0 and key.y<rows:
+				var index:=key.y*cols+key.x
+				flags[index]=maxi(flags[index],2 if shelves.rims.has(key) else 1)
 	var indices:=PackedInt32Array()
 	var special:Dictionary={}
 	for r in rows:
@@ -399,16 +402,16 @@ static func build_ocean(terrain: ArrayMesh) -> ArrayMesh:
 	var heights: PackedFloat32Array=terrain.get_meta("atlas_heights")
 	var vertices: PackedVector3Array=source[Mesh.ARRAY_VERTEX]
 	var old_indices: PackedInt32Array=source[Mesh.ARRAY_INDEX]
-	var colors:=PackedColorArray();colors.resize(vertices.size())
+	var shore_heights:=PackedVector2Array();shore_heights.resize(vertices.size())
 	var normals:=PackedVector3Array();normals.resize(vertices.size())
 	for i in vertices.size():
-		vertices[i].y=0.018;colors[i]=Color(clampf((heights[i]+80.0)/160.0,0,1),0,0,1);normals[i]=Vector3.UP
+		vertices[i].y=OCEAN_Y;shore_heights[i]=Vector2(heights[i],0);normals[i]=Vector3.UP
 	var indices:=PackedInt32Array()
 	for i in range(0,old_indices.size(),3):
 		var a:=old_indices[i];var b:=old_indices[i+1];var c:=old_indices[i+2]
-		if minf(heights[a],minf(heights[b],heights[c]))<=0.7:
+		if minf(heights[a],minf(heights[b],heights[c]))<=0.72:
 			indices.append(a);indices.append(b);indices.append(c)
 	var arrays:=[];arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX]=vertices;arrays[Mesh.ARRAY_COLOR]=colors;arrays[Mesh.ARRAY_NORMAL]=normals;arrays[Mesh.ARRAY_INDEX]=indices
+	arrays[Mesh.ARRAY_VERTEX]=vertices;arrays[Mesh.ARRAY_TEX_UV]=shore_heights;arrays[Mesh.ARRAY_NORMAL]=normals;arrays[Mesh.ARRAY_INDEX]=indices
 	var mesh:=ArrayMesh.new();mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 	return mesh

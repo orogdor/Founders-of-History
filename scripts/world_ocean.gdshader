@@ -10,7 +10,8 @@ float noise2(vec2 p) {
  return mix(mix(hash2(i),hash2(i+vec2(1,0)),f.x),mix(hash2(i+vec2(0,1)),hash2(i+vec2(1,1)),f.x),f.y);
 }
 void vertex() {
- land_height=COLOR.r*160.0-80.0;
+ // Mesh colors are quantized. Keep the shoreline elevation in a float UV.
+ land_height=UV.x;
  map_position=(MODEL_MATRIX*vec4(VERTEX,1.0)).xz*25.0;
 }
 void fragment() {

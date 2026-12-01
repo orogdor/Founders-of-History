@@ -42,7 +42,9 @@ func run():
 		veg.add_detail_landforms(parent,tile.x,tile.y,Terrain.tile_heights(scene.grid,tile.x,tile.y),scene.detail_visual_for(tile.x,tile.y))
 		var tally:=0
 		var counts:Dictionary={}
-		for node:MultiMeshInstance3D in parent.get_children():
+		for child in parent.get_children():
+			var node:=child as MultiMeshInstance3D
+			if node==null:continue
 			var key:String=node.get_meta("landform_key")
 			var first:int=counts.get(key,0)
 			counts[key]=first+node.multimesh.instance_count

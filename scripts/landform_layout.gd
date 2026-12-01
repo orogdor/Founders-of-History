@@ -85,16 +85,25 @@ func local_features(host:Node,c:int,r:int,cliffs_only:bool) -> Array:
 			var flow:=b-a
 			var drop:=Terrain.mesh_elevation(host.world_base_mesh_samples,a.x,a.y)-Terrain.mesh_elevation(host.world_base_mesh_samples,b.x,b.y)
 			if flow.length_squared()<0.01:continue
-			var normal:=flow.normalized().orthogonal()
+			var downstream:=flow.normalized()
+			var normal:=downstream.orthogonal()
 			if drop>0.045 and not made_fall and not cell.get("ford",false) and not cell.get("bridge",false):
 				var width:=float(points[i].width)
-				var left:=a+normal*(width+2.5)
-				var right:=a-normal*(width+2.5)
-				var uphill:=normal if Terrain.mesh_elevation(host.world_base_mesh_samples,left.x,left.y)>Terrain.mesh_elevation(host.world_base_mesh_samples,right.x,right.y) else -normal
-				var bank:=a+uphill*width*.90
 				var reach:=clampf(width*1.6,6.2,10.5)
-				part(rows,"cascade",bank,Vector3(reach,reach*1.58,reach*.83),atan2(-uphill.x,-uphill.y),i)
-				rows.back().merge({"stream":a,"water_width":width})
+				var size:=Vector3(reach,reach*1.58,reach*.83)
+				# A spring falls into the head of the outgoing reach. Keep the
+				# side-bank cascades along rivers fed by another upstream tile.
+				var spring:bool=not host.world_river_graph.incoming.has(index)
+				var front:=downstream
+				var origin:=a-front*(size.z*0.34)-normal*(size.x*0.026)
+				if not spring:
+					var left:=a+normal*(width+2.5)
+					var right:=a-normal*(width+2.5)
+					var uphill:=normal if Terrain.mesh_elevation(host.world_base_mesh_samples,left.x,left.y)>Terrain.mesh_elevation(host.world_base_mesh_samples,right.x,right.y) else -normal
+					origin=a+uphill*width*.90
+					front=-uphill
+				part(rows,"cascade",origin,size,atan2(front.x,front.y),i)
+				rows.back().merge({"stream":a,"water_width":width,"spring":spring})
 				made_fall=true
 			elif cell.h<28:
 				var p:=a+normal*(float(points[i].width)+0.4)*(1.0 if roll<0.25 else -1.0)

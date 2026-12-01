@@ -2,6 +2,7 @@ extends Control
 
 const GAME_SCENE := "res://main.tscn"
 const COVER := preload("res://assets/ui/ui-art-v304_chronicle.webp")
+const RendererSettings := preload("res://scripts/renderer_settings.gd")
 
 var status: Label
 var progress_bar: ProgressBar
@@ -9,6 +10,7 @@ var retry: Button
 var loading_progress: Array = []
 
 func _ready() -> void:
+	set_process(false)
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var image := TextureRect.new()
 	image.texture = COVER
@@ -56,7 +58,11 @@ func _ready() -> void:
 	retry.text = "Proovi uuesti"
 	retry.pressed.connect(load_game)
 	layout.add_child(retry)
-	load_game()
+	start_boot.call_deferred()
+
+func start_boot() -> void:
+	if not RendererSettings.startup(get_tree()):
+		load_game()
 
 func load_game() -> void:
 	retry.hide()

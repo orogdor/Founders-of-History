@@ -150,14 +150,18 @@ static func add_water(parent: Node3D,segments: Array,heights: Array,visual:=Pack
 		var bank_material:=material(Color("6e6a4c"),1.0);bank_material.vertex_color_use_as_albedo=true
 		var bank:=MeshInstance3D.new();bank.mesh=surface.commit();bank.material_override=bank_material;parent.add_child(bank)
 	if not water.is_empty():
-		var water_material:=ShaderMaterial.new();water_material.shader=load("res://scripts/detail_river.gdshader")
-		Painted.add_water_texture(water_material)
 		var surface:=SurfaceTool.new();surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 		for vertex in water:
 			var d:=water_field(Vector2(vertex.x,vertex.z),segments)
 			var width:=maxf(0.001,(d.x-d.y)/0.4);var edge:=clampf(1.0+d.x/width,0.0,1.0)
 			surface.set_color(Color(edge,0,0,d.z));surface.set_normal(Vector3.UP);surface.add_vertex(vertex)
-		var stream:=MeshInstance3D.new();stream.mesh=surface.commit();stream.material_override=water_material;parent.add_child(stream)
+		var stream:=MeshInstance3D.new();stream.mesh=surface.commit();stream.material_override=river_material();parent.add_child(stream)
+
+static func river_material() -> ShaderMaterial:
+	var water:=ShaderMaterial.new()
+	water.shader=preload("res://scripts/detail_river.gdshader")
+	Painted.add_water_texture(water)
+	return water
 
 static func add_crossing(parent: Node3D,points: Array,heights: Array,bridge: bool,visual:=PackedVector4Array(),tile:=Vector2i(-1,-1)) -> void:
 	var path: String="res://assets/world/crossings/bridge.glb" if bridge else "res://assets/world/crossings/ford.glb"

@@ -160,6 +160,9 @@ var menu_open := false
 var simulation_pause_button: Button
 var elapsed := 0.0
 const BACKGROUND_CITY_INTERVAL := 0.25
+const BACKGROUND_ECONOMY_INTERVAL := 0.5
+var background_city_credit := 0.0
+var resident_simulation := preload("res://scripts/settlement_residents.gd").new()
 var background_city_cursor := 0
 var city_marker_clock := 0.0
 var settler: Dictionary = {}
@@ -2254,7 +2257,10 @@ func scheduled_cities(delta: float) -> Array:
 	if not focused.is_empty():scheduled.append(focused)
 	var count:=cities.size()-scheduled.size()
 	if count==0:return scheduled
-	var quota:=clampi(ceili(count*delta/BACKGROUND_CITY_INTERVAL),1,count)
+	background_city_credit=minf(count,background_city_credit+count*delta/BACKGROUND_ECONOMY_INTERVAL)
+	var quota:=floori(background_city_credit)
+	background_city_credit-=quota
+	if quota==0:return scheduled
 	for i in cities.size():
 		background_city_cursor%=cities.size()
 		var city: Dictionary=cities[background_city_cursor]
@@ -2304,7 +2310,9 @@ func _process(delta: float) -> void:
 				paused=true;marker.visible=false;update_status("Asunik hukkus laeva uppumisel.")
 		if selected_entity=="ship" and (selected_ship()==null or float(selected_ship().get("hp",0))<=0):
 			selected_entity="city" if city_created and not settler_mode else "settler";ship_command_mode=false
-	for message in Raids.tick(game,delta,Diplomacy.peace(game)):update_status(message.text)
+	var peace:=Diplomacy.peace(game)
+	for message in Raids.tick(game,delta,peace):update_status(message.text)
+	resident_simulation.tick(game,delta,peace,city_runtimes)
 	if migration_active():follow_migration_band()
 	else:end_migration()
 	# Reserve at most one newly founded rival city per frame. Its building
@@ -2363,7 +2371,7 @@ func _process(delta: float) -> void:
 		for team in range(1,game.ages.size()):manage_ai_settlers(team)
 	if not game.cities.is_empty():
 		for city in scheduled_cities(delta):
-			var city_delta:=minf(float(city.pendingSimulationSeconds),maxf(delta,BACKGROUND_CITY_INTERVAL))
+			var city_delta:=minf(float(city.pendingSimulationSeconds),maxf(delta,BACKGROUND_ECONOMY_INTERVAL*2))
 			city.pendingSimulationSeconds-=city_delta
 			var runtime:=ensure_city_runtime(city)
 			var nav: LocalNavigation=runtime.nav
@@ -2587,7 +2595,8 @@ static func finish_geography(data: Dictionary,value: int,world_type: String) -> 
 	data.grid = prepare_geography(data.heights,value,data.coastal_starts,world_type)
 
 func finish_generation(data: Dictionary) -> void:
-	background_city_cursor=0;city_marker_clock=0.0
+	background_city_cursor=0;city_marker_clock=0.0;background_city_credit=0.0
+	resident_simulation=preload("res://scripts/settlement_residents.gd").new()
 	generation_thread.wait_to_finish()
 	generation_thread = null
 	outer_ring_surveys.clear()
@@ -3520,7 +3529,8 @@ func load_partial(destination: String=SAVE_FILE) -> void:
 	generation_thread.start(Callable(self,"generate_worker").bind(int(data.game.seed),data.game))
 
 func apply_loaded_game() -> void:
-	background_city_cursor=0;city_marker_clock=0.0
+	background_city_cursor=0;city_marker_clock=0.0;background_city_credit=0.0
+	resident_simulation=preload("res://scripts/settlement_residents.gd").new()
 	var data := pending_load
 	pending_load = {}
 	autosave_suspended=false

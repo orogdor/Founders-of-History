@@ -10,6 +10,9 @@ const GUARD=preload("res://assets/people/spearman_v262.glb")
 const Humans=preload("res://scripts/human_factory.gd")
 const HOMES:=[Vector2(-15,-15),Vector2(14,-16),Vector2(0,16),Vector2(-17,13),Vector2(17,12),Vector2(-9,18),Vector2(19,-3),Vector2(-21,0),Vector2(9,-17),Vector2(5,19)]
 const ACTIONS:={"chat":"talk","work":"build","carry":"carry","sit":"sit","rest":"sit","eat":"eat","play":"play","celebrate":"play","guard":"guard"}
+const Residents = preload("res://scripts/settlement_residents.gd")
+const Diplomacy = preload("res://scripts/diplomacy_rules.gd")
+var site: Dictionary = {}
 var host: Node
 var heights: Array=[]
 var visual_heights:=PackedVector4Array()
@@ -21,6 +24,13 @@ var cursor:=0
 
 func setup(owner: Node,id: String,tile: Vector2i,tile_heights: Array,owner_team: int,nearby:=false,visual:=PackedVector4Array()) -> void:
 	host=owner;site_id=id;site_tile=tile;heights=tile_heights;visual_heights=visual;team=owner_team
+	if "game" in host and host.game is Dictionary:
+		var places: Array = host.game.get("cities", []) if id.begins_with("city:") else host.game.get("landmarks", [])
+		for candidate in places:
+			if int(candidate.c)==tile.x and int(candidate.r)==tile.y and (candidate.has("economy") or candidate.get("kind")=="village"):
+				site=candidate
+				Residents.prepare(site,float(host.game.get("time",0)))
+				break
 	var era:=0
 	if team>=0 and host!=null and "game" in host and host.game is Dictionary and host.game.has("ages") and team<host.game.ages.size():era=int(host.game.ages[team])
 	for i in (2 if nearby else 6):
@@ -34,7 +44,12 @@ func setup(owner: Node,id: String,tile: Vector2i,tile_heights: Array,owner_team:
 		figure.scale=Vector3.ONE*(1.66*size);root.add_child(figure)
 		var basket:=Equipment.attach(figure,"hand_L","load_basket",Vector3(0,-0.04,0.04))
 		if basket!=null:basket.visible=false
-		var p: Vector2=HOMES[i%HOMES.size()];root.position=Vector3(p.x,Terrain.visual_rendered_height(heights,visual_heights,p.x,p.y),p.y)
+		var p: Vector2=HOMES[i%HOMES.size()]
+		if not site.is_empty():
+			var people: Array=site.residentLife.people
+			root.visible=i<people.size()
+			if root.visible:p=Vector2(people[i].x,people[i].z)
+		root.position=Vector3(p.x,Terrain.visual_rendered_height(heights,visual_heights,p.x,p.y),p.y)
 		var motion:=Motion.new();motion.phase=float(i)*0.17
 		actors.append({"index":i,"root":root,"figure":figure,"basket":basket,"motion":motion,"position":p,"path":[],"pathKey":"","activity":"home"})
 
@@ -84,7 +99,7 @@ static func destination(id: String,index: int,action: String,time: float) -> Vec
 	return Vector2(28*cos(seed%11+phase*0.35),24*sin(seed%11+phase*0.35))
 
 func _process(delta: float) -> void:
-	if host==null or host.paused or host.simulation_paused or host.menu_open or not host.detail_mode:return
+	if not is_visible_in_tree() or host==null or host.paused or host.simulation_paused or host.menu_open or not host.detail_mode:return
 	sync_era()
 	var time:=float(host.game.time);var threat:=false
 	for army in host.game.get("armies",[]):
@@ -94,8 +109,26 @@ func _process(delta: float) -> void:
 	elif site_id.begins_with("city:"):
 		var runtime: Dictionary=host.city_runtimes.get(site_id.trim_prefix("city:"),{})
 		nav=runtime.get("nav")
+	var tracks := []
+	if not site.is_empty() and not Diplomacy.peace(host.game):
+		tracks = Residents.local_tracks(host.game,site,time-delta-0.25,time)
 	for actor in actors:
-		var i:=int(actor.index);var act:=activity(site_id,i,time,threat);var goal:=destination(site_id,i,act,time)
+		var i:=int(actor.index)
+		var person: Dictionary = {}
+		var act: String
+		var goal: Vector2
+		if not site.is_empty():
+			if i>=site.residentLife.people.size():
+				actor.root.visible=false
+				continue
+			person=site.residentLife.people[i]
+			var plan:=Residents.routine(person,site.residentLife,time)
+			act="panic" if threat else str(plan.activity)
+			goal=Residents.point(site.residentLife.homes[int(person.id)%site.residentLife.homes.size()]) if threat else Vector2(plan.goal)
+			actor.position=Vector2(person.x,person.z)
+		else:
+			act=activity(site_id,i,time,threat)
+			goal=destination(site_id,i,act,time)
 		var p: Vector2=actor.position;var key:=str(roundi(goal.x*2))+":"+str(roundi(goal.y*2))
 		if actor.pathKey!=key and (nav==null or cursor==i):
 			actor.pathKey=key;var target:=goal
@@ -110,7 +143,15 @@ func _process(delta: float) -> void:
 		while path.size()>1 and p.distance_to(Vector2(path[0].x,path[0].z))<0.35:path.pop_front()
 		var target: Vector2=Vector2(path[0].x,path[0].z) if not path.is_empty() else p
 		var distance:=p.distance_to(target);var speed:=5.5 if act=="panic" else 3.0 if act=="play" else 1.8 if act=="patrol" else 2.1
-		if distance>0.05:p=p.lerp(target,minf(distance,minf(0.2,delta)*speed)/distance)
+		var dt:=delta if person.is_empty() else maxf(0.0,time-float(person.at))
+		if distance>0.05:p=p.move_toward(target,minf(0.2,dt)*speed)
+		if not person.is_empty():
+			var walking:=p.distance_squared_to(actor.get("goal",goal))>1.0 and act!="panic"
+			Residents.travel(host.game,site,person,p,time,tracks,"walk" if walking else act)
+			person.detailAt=time
+			person.erase("route")
+			p=Vector2(person.x,person.z)
+			if person.activity=="panic":act="panic"
 		actor.position=p;actor.activity=act
 		var remaining:=p.distance_to(actor.get("goal",goal));var moving:=remaining>0.35 and not path.is_empty()
 		var root: Node3D=actor.root;root.position=Vector3(p.x,Terrain.visual_rendered_height(heights,visual_heights,p.x,p.y),p.y)

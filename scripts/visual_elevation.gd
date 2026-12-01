@@ -36,6 +36,9 @@ static func smooth_atlas(heights: PackedFloat32Array,x: float,z: float) -> float
 
 static func base(heights: PackedFloat32Array,x: float,z: float,seed: int) -> float:
 	var h:=smooth_atlas(heights,x,z)
+	var coast_weight:=1.0-smooth((absf(h-0.72)-2.5)/4.5)
+	if coast_weight>0.0:
+		h=lerpf(h,rounded_coast(heights,x,z,h),coast_weight)
 	var sub:=maxf(0.0,0.72-h)
 	var ocean_floor:=2.5*smooth(sub/7.0)+sub*0.10 if sub>0 else 0.0
 	var lowland:=smooth((h-2.5)/5.0)*(1.0-smooth((h-22.0)/14.0))
@@ -53,6 +56,20 @@ static func base(heights: PackedFloat32Array,x: float,z: float,seed: int) -> flo
 		var scarp:=smooth((r2-0.55)/0.18)*(6.0+10.0*r1)
 		relief=steep*(18.0+50.0*r1+30.0*r2*(0.35+0.65*r1)+9.0*r3*(0.4+0.6*r2)+scarp)
 	return h+roll+relief-ocean_floor
+
+# Round corners inherited from the campaign's square cells. Sample the
+# underlying elevations before the seabed and terrain relief are applied.
+static func rounded_coast(heights:PackedFloat32Array,x:float,z:float,center:float) -> float:
+	const RADIUS:=24.0
+	var sum:=4.0*center
+	for dz in [-RADIUS,0.0,RADIUS]:
+		for dx in [-RADIUS,0.0,RADIUS]:
+			if dx==0.0 and dz==0.0:continue
+			var weight:=2.0 if dx==0.0 or dz==0.0 else 1.0
+			# Limit the influence of nearby high ground and the deep seabed.
+			var height:=clampf(atlas(heights,x+dx,z+dz),center-12.0,center+12.0)
+			sum+=weight*height
+	return sum/16.0
 
 static func mountain_at(cells: Array,c: int,r: int) -> float:
 	if c<0 or r<0 or c>=Grid.COLS or r>=Grid.ROWS:return 0.0

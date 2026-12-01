@@ -19,13 +19,17 @@ var export_dialog: FileDialog
 var import_dialog: FileDialog
 var options_body: VBoxContainer
 var scale_select: OptionButton
+var renderer_select: OptionButton
+var renderer_apply: Button
+var resumed_world := false
 var continue_button: Button
 var graphics_controls: Dictionary={}
 var performance_layer: CanvasLayer
 var performance_label: Label
 var performance_clock:=0.0
 var update_label: Label
-const SETTINGS_PATH:="user://kuningriigid_godot_settings.cfg"
+const RendererSettings := preload("res://scripts/renderer_settings.gd")
+const SETTINGS_PATH := RendererSettings.SETTINGS_PATH
 const Setup = preload("res://scripts/match_setup.gd")
 var at_title := true
 var heading: Label
@@ -163,6 +167,8 @@ func _ready() -> void:
 		if absf(float(percent)/100.0-hud.user_ui_scale)<0.001:scale_select.select(scale_select.item_count-1)
 	scale_select.item_selected.connect(change_ui_scale);options_body.add_child(scale_select)
 	add_graphics_option("display","Kuvarežiim",[["Aken","windowed"],["Täisekraan","fullscreen"],["Ääristeta täisekraan","borderless"]])
+	if RendererSettings.available():
+		add_renderer_options()
 	add_graphics_option("resolution","Resolutsiooniskaala",[["50%",50],["70%",70],["75%",75],["85%",85],["100%",100],["125%",125],["150%",150]])
 	add_graphics_option("antialias","Servade silumine",[["Väljas",0],["MSAA 2×",2],["MSAA 4×",4]])
 	add_graphics_option("fps","FPS piirang",[["30 FPS",30],["60 FPS",60],["120 FPS",120],["Piiramata",0]])
@@ -307,6 +313,8 @@ func open_menu(title_screen:=false) -> void:
 	for i in difficulty.item_count:
 		if difficulty.get_item_metadata(i)==host.game.get("difficulty","normal"):difficulty.select(i);break
 	show_status(("Käik %d" % (floori(float(host.game.get("time",0))/60.0)+1)) if not at_title else "")
+	if at_title and get_tree().has_meta("renderer_notice"):
+		show_status(str(get_tree().get_meta("renderer_notice")))
 	update_reveal();hud.legacy_panel.visible=false;visible=true;host.menu_open=true
 
 func _process(_delta: float) -> void:
@@ -328,6 +336,7 @@ func show_status(message: String) -> void:
 	menu_status.visible=not message.is_empty()
 
 func close_menu() -> void:
+	resumed_world=true
 	visible=false;host.menu_open=false
 
 func toggle_reveal() -> void:
@@ -355,6 +364,36 @@ func load_game() -> void:
 
 func change_ui_scale(index: int) -> void:
 	hud.set_user_ui_scale(float(scale_select.get_item_metadata(index))/100.0)
+
+func add_renderer_options() -> void:
+	var active := RendererSettings.active()
+	var driver_names := {RendererSettings.VULKAN:"Vulkan", RendererSettings.OPENGL:"OpenGL", "d3d12":"Direct3D 12"}
+	add_label(options_body,"Renderdusrežiim · praegu " + str(driver_names.get(active,active)),13,Color("d9e4d8"))
+	renderer_select=OptionButton.new()
+	renderer_select.tooltip_text=RenderingServer.get_video_adapter_name()
+	renderer_select.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	renderer_select.add_item("OpenGL")
+	renderer_select.set_item_metadata(0,RendererSettings.OPENGL)
+	renderer_select.add_item("Vulkan")
+	renderer_select.set_item_metadata(1,RendererSettings.VULKAN)
+	renderer_select.select(1 if active == RendererSettings.VULKAN else 0)
+	options_body.add_child(renderer_select)
+	renderer_apply=add_button(options_body,"Rakenda ja taaskäivita",apply_renderer)
+	renderer_apply.visible=renderer_select.get_selected_metadata()!=active
+	renderer_select.item_selected.connect(func(index):
+		renderer_apply.visible=renderer_select.get_item_metadata(index)!=active)
+	RenderingServer.frame_post_draw.connect(RendererSettings.confirm_startup,CONNECT_ONE_SHOT)
+
+func apply_renderer() -> void:
+	if host.generation_thread!=null or host.battle_view!=null:
+		show_status("Lõpeta laadimine või lahing enne renderdusrežiimi vahetamist.")
+		return
+	if resumed_world and not host.save_partial():
+		show_status("Mängu ei saanud enne taaskäivitust salvestada.")
+		return
+	var desired: String=renderer_select.get_selected_metadata()
+	if RendererSettings.restart(get_tree(),desired)!=OK:
+		show_status("Renderdusrežiimi seadistust ei saanud salvestada.")
 
 func add_graphics_option(key: String,label_text: String,choices: Array) -> void:
 	add_label(options_body,label_text,13,Color("d9e4d8"))

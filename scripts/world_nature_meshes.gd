@@ -251,7 +251,8 @@ static func cascade_rock(st:SurfaceTool,v:int,detail:bool) -> void:
 		var taper:=smoothstep(-2.9,-1.48,x)*smoothstep(-3.35,-1.82,-x)
 		var slit:=exp(-pow(x/.22,2))
 		var ledge:=sin(x*2.7+.3*v)*.083+sin(x*5.7+v)*.029
-		var brow:=(1.03+ledge-.08*slit)*taper-.14*(1.-taper)
+		var channel:=exp(-pow((x-.026)/.24,2.))
+		var brow:=(1.03+ledge-.16*channel)*taper-.14*(1.-taper)
 		var row:=PackedVector3Array()
 		for j in range(tiers+1):
 			var t:=float(j)/tiers
@@ -314,6 +315,67 @@ static func paint_quad(st:SurfaceTool,a:Vector3,b:Vector3,c:Vector3,d:Vector3,ti
 	for p:Vector3 in [a,b,c,d]:
 		uv.append(Vector2(p.dot(shift),p.y+.40*p.z))
 	face(st,a,b,c,tint,uv[0],uv[1],uv[2]);face(st,a,c,d,tint,uv[0],uv[2],uv[3])
+
+# Join a spring on the upper shoulder to the lip of the falls. The submerged
+# rock bed spans the gap between the terrain and the crown of the cliff mesh.
+static func spring_stream(frame:Transform3D,ground_at:Callable,material:Material) -> ArrayMesh:
+	var water:=SurfaceTool.new()
+	water.begin(Mesh.PRIMITIVE_TRIANGLES)
+	water.set_material(material)
+	var stone:=SurfaceTool.new()
+	stone.begin(Mesh.PRIMITIVE_TRIANGLES)
+	stone.set_material(finish("wet_cliff"))
+	var previous_water:=PackedVector3Array()
+	var previous_bed:=PackedVector3Array()
+	# Cross-valley offset, downstream offset, and half-width, in cliff mesh units.
+	var bends:=[Vector3(-.26,-2.62,.018),Vector3(-.33,-2.35,.20),Vector3(-.29,-2.08,.24),
+		Vector3(-.19,-1.80,.16),Vector3(-.05,-1.52,.18),Vector3(.06,-1.20,.15),
+		Vector3(.08,-.94,.13),Vector3(.057,-.70,.115),Vector3(.026,-.49,.082),
+		Vector3(.026,-.18,.065)]
+	var path:=PackedVector3Array()
+	for i in bends.size()-1:
+		for j in 3:
+			path.append(bends[i].lerp(bends[i+1],float(j)/3.))
+	path.append(bends[-1])
+	var lip:float=(frame*Vector3(.026,.973,-.42)).y
+	var last_level:=lip
+	var levels:=PackedFloat32Array()
+	levels.resize(path.size())
+	for i in range(path.size()-1,-1,-1):
+		var section:Vector3=path[i]
+		if section.y<-.50:
+			var point:=frame*Vector3(section.x,.973,section.y)
+			var wing:Vector3=frame.basis.x*section.z*.8
+			var ground:=maxf(ground_at.call(point),maxf(ground_at.call(point-wing),ground_at.call(point+wing)))
+			last_level=maxf(last_level,ground+.34)
+		levels[i]=last_level
+	for i in path.size():
+		var section:Vector3=path[i]
+		var row:=PackedVector3Array()
+		var bed:=PackedVector3Array()
+		for side in [-1,0,1]:
+			var point:=frame*Vector3(section.x+side*section.z,.973,section.y)
+			point.y=levels[i]
+			row.append(point)
+		for across in [-1.0,-.52,.52,1.0]:
+			var shoulder:float=section.z+.16
+			var point:=frame*Vector3(section.x+across*shoulder,.973,section.y)
+			point.y=levels[i]-.24 if absf(across)<1. else minf(ground_at.call(point)-.18,levels[i]-.12)
+			bed.append(point)
+		if i>0:
+			for j in [0,1,3,3,1,4,1,2,4,4,2,5]:
+				var point:=previous_water[j] if j<3 else row[j-3]
+				var edge:=0. if j%3==1 else 1.
+				water.set_color(Color(edge,0,0,1))
+				water.set_normal(Vector3.UP)
+				water.add_vertex(point)
+			for j in 3:
+				paint_quad(stone,previous_bed[j],bed[j],bed[j+1],previous_bed[j+1],Color("6d7569"))
+		previous_water=row
+		previous_bed=bed
+	var mesh:=water.commit()
+	stone.commit(mesh)
+	return mesh
 
 static func cascade(st:SurfaceTool,variant:int,detail:bool) -> void:
 	var edges:=12 if detail else 8

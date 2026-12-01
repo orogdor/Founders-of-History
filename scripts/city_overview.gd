@@ -10,6 +10,8 @@ var grid: GridContainer
 var cards: Dictionary={}
 var alerts: Label
 var detail_toggle: Button
+var resident_row: HBoxContainer
+var resident_selection: SpinBox
 var details: RichTextLabel
 var refresh_clock:=0.0
 var trade_button: Button
@@ -24,6 +26,10 @@ func _ready() -> void:
  for item in [["population","👥","Elanikud"],["food","🍞","Toit"],["water","💧","Vesi"],["workers","⚒","Töölised"],["productivity","★","Tootlikkus"],["trade","⇄","Kaubandus"]]:make_card(item[0],item[1],item[2])
  alerts=Label.new();alerts.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;alerts.add_theme_color_override("font_color",Color("f2ca8a"));body.add_child(alerts)
  detail_toggle=Button.new();detail_toggle.text="▸ Linna üksikasjad";detail_toggle.alignment=HORIZONTAL_ALIGNMENT_LEFT;detail_toggle.pressed.connect(toggle_details);body.add_child(detail_toggle)
+ resident_row=HBoxContainer.new();resident_row.visible=false;body.add_child(resident_row)
+ var resident_label:=Label.new();resident_label.text="Vaata elanikku";resident_row.add_child(resident_label)
+ resident_selection=SpinBox.new();resident_selection.min_value=1;resident_selection.max_value=1;resident_selection.step=1;resident_row.add_child(resident_selection)
+ resident_selection.value_changed.connect(func(_value):refresh())
  details=RichTextLabel.new();details.fit_content=true;details.visible=false;details.scroll_active=false;details.add_theme_color_override("default_color",Color("e6d4aa"));body.add_child(details)
  var row:=HBoxContainer.new();row.add_theme_constant_override("separation",6);body.add_child(row)
  for item in [["Ehita",func():hide();host.game_hud.dock_menu.open_menu("build")],["Varud",func():hide();host.show_resource_details()],["Töölised",func():hide();host.show_basic_labor()],["Värbamine",func():hide();host.show_training()]]:
@@ -63,6 +69,7 @@ func open_screen() -> void:
 
 func toggle_details() -> void:
  details.visible=not details.visible
+ refresh()
  detail_toggle.text=("▾ " if details.visible else "▸ ")+"Linna üksikasjad"
 
 func toggle_city_trade() -> void:
@@ -123,4 +130,22 @@ func refresh() -> void:
   if not b.get("ready",false) and float(b.get("hp",0))>0:unfinished+=1
  var lines:=PackedStringArray(["Ehitusjärjekorras: %d / 12" % unfinished,"Linna ulatus: %d × %d%s" % [extent,extent," · kasv %s elaniku juures" % str(next) if next!=null else " · suurim"],"Vajadused: toitu %d / %d · luksuskaupu %d / %d" % [needs.foods.size(),int(needs.need.food),needs.luxuries.size(),int(needs.need.luxury)]])
  if float(realm.get("marketFoodBonusV137",0))>0:lines.append("Turu toiduvalik: %d liiki · kasv +%d%%" % [int(realm.get("marketFoodVarietiesV137",0)),roundi(float(realm.marketFoodBonusV137)*100)])
+ var life: Dictionary=city.get("residentLife",{})
+ resident_row.visible=details.visible and not life.get("people",[]).is_empty()
+ if not life.is_empty():
+  var counts: Dictionary={}
+  for person in life.people:
+   var key:=str(person.activity)
+   counts[key]=int(counts.get(key,0))+1
+  lines.append("Elanike päevakava · tööl %d · teel %d · kodus %d · vabal ajal %d · varjul %d" % [counts.get("work",0),counts.get("walk",0),int(counts.get("home",0))+int(counts.get("eat",0))+int(counts.get("sleep",0)),counts.get("chat",0),counts.get("panic",0)])
+  if resident_row.visible:
+   resident_selection.max_value=life.people.size()
+   var person: Dictionary=life.people[clampi(int(resident_selection.value)-1,0,life.people.size()-1)]
+   var home: Array=life.homes[int(person.id)%life.homes.size()]
+   var job: Array=life.jobs[int(person.id)%life.jobs.size()]
+   var activities:={"home":"kodus","sleep":"magab","eat":"sööb","walk":"teel","work":"tööl","chat":"vaba aeg","panic":"otsib varju"}
+   lines.append("Elanik %d · %s · asukoht (%d, %d) m\nKodu (%d, %d) m · töökoht (%d, %d) m" % [int(person.id)+1,activities.get(person.activity,person.activity),roundi(person.x),roundi(person.z),int(home[0]),int(home[1]),int(job[0]),int(job[1])])
+  if life.has("lastEncounter"):
+   var encounter: Dictionary=life.lastEncounter
+   lines.append("Viimane teekohtumine · elanik %d · %s · (%d, %d) m" % [int(encounter.resident)+1,encounter.result,int(encounter.x),int(encounter.z)])
  details.text="\n".join(lines)

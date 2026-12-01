@@ -21,6 +21,10 @@ static func defence(state: Dictionary,town: Dictionary,age: int) -> Dictionary:
 static func tick(state: Dictionary,dt: float,peace: bool) -> Array:
 	var messages: Array=[]
 	if not state.has("raidsV276"):state.raidsV276=[]
+	if state.has("residentRaidTail"):
+		var tail: Array = state.residentRaidTail
+		while not tail.is_empty() and float(tail[0].get("retired",0))+6 < float(state.time):
+			tail.pop_front()
 	if peace:return messages
 	for landmark in state.get("landmarks",[]):
 		if Discoveries.village_type(landmark)!="raiders" or landmark.get("destroyedV276",false):continue
@@ -50,6 +54,9 @@ static func tick(state: Dictionary,dt: float,peace: bool) -> Array:
 		for city in state.cities:
 			if city.id==raid.to:town=city;break
 		if town.is_empty():continue
+		raid.tc=town.c;raid.tr=town.r;raid.retired=state.time
+		if not state.has("residentRaidTail"):state.residentRaidTail=[]
+		state.residentRaidTail.append(raid)
 		var age:=int(raid.get("age",0));var guard:=defence(state,town,age)
 		if guard.full:
 			if int(town.team)==0:messages.append({"text":"Röövsalk löödi "+str(town.name)+" juures tagasi."})

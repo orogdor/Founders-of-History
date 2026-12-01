@@ -28,4 +28,7 @@ window/size/viewport_height=720
 [rendering]
 
 renderer/rendering_method="gl_compatibility"
+rendering_device/driver.windows="vulkan"
+rendering_device/fallback_to_d3d12=false
+rendering_device/fallback_to_opengl3=true
 textures/vram_compression/import_etc2_astc=true
