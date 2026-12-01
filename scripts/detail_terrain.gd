@@ -41,6 +41,20 @@ static func atlas_height(cells: Array, x: float, z: float, natural_shore := true
 	u = u*u*(3-2*u); v = v*v*(3-2*v)
 	return (sample(cells,c,r)*(1-u)+sample(cells,c+1,r)*u)*(1-v)+(sample(cells,c,r+1)*(1-u)+sample(cells,c+1,r+1)*u)*v
 
+static func tile_has_coast(cells: Array, c: int, r: int) -> bool:
+	var center: Dictionary = cells[r*Grid.COLS+c]
+	if center.get("webGeneratedV331",false):
+		var imported: Array = center.get("detail",{}).get("heights",[])
+		if imported.size() == 81:return imported.min()<0 and imported.max()>0
+	# Shore warp moves a sample by at most 11 atlas units on a 50-unit tile.
+	# Its four interpolation points therefore stay within the surrounding 3x3.
+	for row in range(r-1,r+2):
+		for col in range(c-1,c+2):
+			if col<0 or row<0 or col>=Grid.COLS or row>=Grid.ROWS or not cells[row*Grid.COLS+col].land:
+				var sampled := tile_heights(cells,c,r)
+				return sampled.min()<0 and sampled.max()>0
+	return false
+
 static func tile_heights(cells: Array, c: int, r: int) -> Array:
 	var index:=r*Grid.COLS+c
 	if index>=0 and index<cells.size():
@@ -70,6 +84,17 @@ static func walkable_mask(heights: Array, visual: PackedVector4Array, x: int, z:
 	result.resize(width * depth)
 	if visual.size() != 17 * 17:
 		return result
+	# Every interpolated point is dry when every corner clears both thresholds.
+	# Leave a margin for float interpolation at the waterline.
+	if (river == null or river.buckets.is_empty()) and (heights.size() != 81 or float(heights.min()) > 0.201):
+		var dry := true
+		for point in visual:
+			if point.z <= 0.051:
+				dry = false
+				break
+		if dry:
+			result.fill(1)
+			return result
 	var detail_x := PackedInt32Array()
 	var detail_fraction := PackedFloat64Array()
 	var visual_x := PackedInt32Array()

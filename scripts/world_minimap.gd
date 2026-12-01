@@ -10,6 +10,7 @@ var base_image: Image
 var base_seed = null
 var fog_stamp := ""
 var refresh_clock := 0.0
+var last_drawing: Array = []
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -22,7 +23,30 @@ func _process(delta: float) -> void:
 	if refresh_clock >= 0.75 or map_texture == null:
 		refresh_clock = 0.0
 		refresh_map()
-	queue_redraw()
+	# Road levels can decay continuously. Without roads, Godot can retain the
+	# drawing commands until a visible marker, the atlas or camera changes.
+	var roads: bool = not host.game.get("worldRoads",{}).is_empty() or not host.game.get("railEdges",{}).is_empty()
+	if roads:
+		last_drawing.clear()
+		queue_redraw()
+		return
+	var markers := PackedInt32Array()
+	for landmark in host.game.get("landmarks",[]):
+		markers.append(int(landmark.c)); markers.append(int(landmark.r))
+		markers.append(1 if landmark.get("claimedBy")!=null else 2 if landmark.kind=="village" else 3)
+	markers.append(-1)
+	for city in host.game.get("cities",[]):
+		markers.append(int(city.c)); markers.append(int(city.r)); markers.append(int(city.team))
+	markers.append(-1)
+	for person in host.game.get("settlers",[]):
+		if int(person.team)==0 and person.get("embarked")==null:
+			markers.append(int(person.c)); markers.append(int(person.r))
+	var drawing := [map_texture, markers, host.game.get("visionRevision",0), host.reveal_all, host.selected,
+		host.detail_mode, host.camera_target, host.zoom, host.camera.fov, size, get_viewport_rect().size,
+		Grid.COLS, Grid.ROWS, circular, preload("res://scripts/match_setup.gd").colors.duplicate()]
+	if drawing != last_drawing:
+		last_drawing = drawing
+		queue_redraw()
 
 func refresh_map() -> void:
 	var seed = host.game.get("seed",0)

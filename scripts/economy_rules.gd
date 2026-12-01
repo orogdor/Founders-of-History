@@ -46,10 +46,16 @@ static func spend_resources(stock: Dictionary, cost: Dictionary) -> void:
 	if cost.has("bread") and float(cost.bread) != 0: take_food(stock,float(cost.bread))
 
 static func storage_limit(buildings: Array, key: String) -> float:
+	return storage_limit_for_counts(storage_counts(buildings), key)
+
+static func storage_counts(buildings: Array) -> Dictionary:
 	var counts := {}
 	for b in buildings:
-		if b.get("ready",false) and float(b.get("hp",0)) > 0 and not b.get("virtual",false):
-			counts[b.type] = counts.get(b.type,0)+1
+		if b.get("ready",false) and float(b.get("hp",0)) > 0 and not b.get("virtual",false) and b.get("type","") in ["hall","cellar","pottery_kiln","warehouse"]:
+			counts[b.type] = int(counts.get(b.type,0))+1
+	return counts
+
+static func storage_limit_for_counts(counts: Dictionary, key: String) -> float:
 	var halls := maxi(1,int(counts.get("hall",0)))
 	if key == "gold": return INF
 	if key == "power": return 100.0

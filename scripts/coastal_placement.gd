@@ -53,7 +53,23 @@ static func sea(type: String,p: Vector2,surface: Callable,detail: Callable,ocean
  return {"p":{"x":q.x,"z":q.y},"shoreAngle":atan2(inland.x,inland.y),"landEntry":{"x":entry.x,"z":entry.y},"baseY":0.22}
 
 # The house stays at the chosen position. Only the separate pier snaps to the bank.
-static func inland(type: String,p: Vector2,surface: Callable,detail: Callable,ocean: Callable,nearest: Callable,angle: float) -> Dictionary:
+# Bilinear interpolation cannot create negative sea height when all four
+# corners are dry. Include a whole sample interval and the longest search ray.
+static func sea_search_bounds(visual: PackedVector4Array) -> Rect2:
+ var low := Vector2i(17,17)
+ var high := Vector2i(-1,-1)
+ for z in 17:
+  for x in 17:
+   if visual[z*17+x].w <= 0.0001:
+    low = low.min(Vector2i(x,z))
+    high = high.max(Vector2i(x,z))
+ if high.x < 0:return Rect2()
+ var spacing := Vector2(225.0,195.0)/16.0
+ var from := (Vector2(low)-Vector2.ONE)*spacing-Vector2(112.5,97.5)
+ var to := (Vector2(high)+Vector2.ONE)*spacing-Vector2(112.5,97.5)
+ return Rect2(from,to-from).grow(32.01)
+
+static func inland(type: String,p: Vector2,surface: Callable,detail: Callable,ocean: Callable,nearest: Callable,angle: float, sea_possible := true) -> Dictionary:
  var half:=Vector2(5.3,8.3) if type=="harbor" else Vector2(4.9,4.6)
  var low:=INF
  var high:=-INF
@@ -71,7 +87,7 @@ static func inland(type: String,p: Vector2,surface: Callable,detail: Callable,oc
  var near_water:=false
  if type=="fisher":
   near_water=(float(bank.distance)-float(bank.width))*4.2<=32.0
- if not near_water:
+ if not near_water and sea_possible:
   for direction in 16:
    var ray:=Vector2.RIGHT.rotated(TAU*direction/16.0)
    for distance in [12.0,22.0,32.0]:

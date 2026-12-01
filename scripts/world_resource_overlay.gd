@@ -174,12 +174,12 @@ func draw_city_banners() -> void:
 	var scale:=clampf(get_viewport_rect().size.y/941.0,0.65,1.4)
 	var font_size:=maxi(10,roundi(15*scale))
 	for city in host.game.get("cities",[]):
-		if int(city.team)!=0 and not Campaign.visible_now(host.game,0,city):continue
 		var point: Vector3=host.cell_position(Vector2i(int(city.c),int(city.r)))+Vector3(1,0,-0.08)
 		point.y=host.world_marker_height(point)+1.36
 		if host.camera.is_position_behind(point):continue
 		var anchor: Vector2=host.camera.unproject_position(point)
 		if anchor.x < -100 or anchor.y < -50 or anchor.x > size.x+100 or anchor.y > size.y+50:continue
+		if int(city.team)!=0 and not Campaign.visible_now(host.game,0,city):continue
 		var name:=str(city.get("name","Linn"));var population:=str(floori(float(city.economy.realms[city.team].pop)))
 		var name_width:=get_theme_default_font().get_string_size(name,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x
 		var pop_width:=get_theme_default_font().get_string_size(population,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x

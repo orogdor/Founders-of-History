@@ -284,23 +284,58 @@ func rebuild(buildings: Array,resources: Array) -> void:
 # Preserve the routes that already connect the hall to building doors, workers
 # carrying goods and cargo. The baseline components are reused until rebuild.
 func label_access_components() -> void:
-	var count := mask.size()
-	if access_components.size()==count:return
-	access_components.resize(count);access_components.fill(0)
-	var queue:=PackedInt32Array();queue.resize(count);var label:=0
-	for start in count:
-		if mask[start]==0 or access_components[start]!=0:continue
-		label+=1;var head:=0;var tail:=1;queue[0]=start;access_components[start]=label
-		while head<tail:
-			var k:=queue[head];head+=1;var x:=k%width
-			if x>0 and mask[k-1]!=0 and access_components[k-1]==0:
-				access_components[k-1]=label;queue[tail]=k-1;tail+=1
-			if x+1<width and mask[k+1]!=0 and access_components[k+1]==0:
-				access_components[k+1]=label;queue[tail]=k+1;tail+=1
-			if k>=width and mask[k-width]!=0 and access_components[k-width]==0:
-				access_components[k-width]=label;queue[tail]=k-width;tail+=1
-			if k+width<count and mask[k+width]!=0 and access_components[k+width]==0:
-				access_components[k+width]=label;queue[tail]=k+width;tail+=1
+	if access_components.size() == mask.size():return
+	# All cells in an open horizontal run are connected. Between consecutive
+	# rows, only runs with at least one overlapping column can connect.
+	var parents := PackedInt32Array([0])
+	var runs: Array[Vector3i] = []
+	var previous_start := 0
+	var previous_end := 0
+	for z in height:
+		var row := mask.slice(z*width,(z+1)*width)
+		var previous := previous_start
+		var x := 0
+		while x < width:
+			if row[x] == 0:
+				x += 1
+				continue
+			var end := row.find(0,x)
+			if end == -1:end = width
+			var id := parents.size()
+			parents.append(id)
+			while previous < previous_end and runs[previous].y <= (z-1)*width+x:
+				previous += 1
+			var i := previous
+			while i < previous_end and runs[i].x < (z-1)*width+end:
+				var root := runs[i].z
+				while parents[root] != root:
+					parents[root] = parents[parents[root]]
+					root = parents[root]
+				var joined := mini(parents[id],root)
+				parents[root] = joined
+				parents[parents[id]] = joined
+				parents[id] = joined
+				i += 1
+			runs.append(Vector3i(z*width+x,z*width+end,id))
+			x = end
+		previous_start = previous_end
+		previous_end = runs.size()
+	# Parent IDs always decrease. Resolve and number roots in scan order,
+	# preserving the original flood fill's component numbers.
+	var labels := PackedInt32Array()
+	labels.resize(parents.size())
+	access_components.resize(mask.size())
+	access_components.fill(0)
+	var count := 0
+	for run in runs:
+		var id := run.z
+		if parents[id] == id:
+			count += 1
+			labels[id] = count
+		else:
+			labels[id] = labels[parents[id]]
+		for x in range(run.x,run.y):
+			access_components[x] = labels[id]
 
 func reachable(from: Dictionary,to: Dictionary) -> bool:
 	var a:=index(from.x,from.z);var b:=index(to.x,to.z)

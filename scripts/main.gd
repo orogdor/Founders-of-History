@@ -3974,8 +3974,7 @@ func city_cell_data(city: Dictionary) -> Dictionary:
 	var wood:=basic_forest or n>0.35 or start if int(game.get("geographyVersion",7))<7 else biome in ["forest","jungle","taiga","lush_river","grassland"] or (biome=="steppe" and n>0.35) or start
 	var stone: bool = cell.h>16 or n<0.3 or start
 	if not cell.has("detailCoastPort"):
-		var h:=DetailTerrainScript.tile_heights(grid,c,r)
-		cell.detailCoastPort=h.min()<0 and h.max()>0
+		cell.detailCoastPort=DetailTerrainScript.tile_has_coast(grid,c,r)
 	var water: bool = start or cell.detailCoastPort or cell.get("river",false) or Geography.noise(c+19,r+29,int(game.seed))>0.58
 	var game_resource:=start or (wood and Geography.noise(c+731,r+85,int(game.seed))>0.28)
 	var ore: bool=cell.h>16 and Geography.noise(c,r+883,int(game.seed))>0.35
@@ -4330,7 +4329,11 @@ func tick_ai_build(city: Dictionary,runtime: Dictionary) -> void:
 		if type=="house":
 			var plan:Variant=city.get("stoneDefensePlanV166",city.get("defensePlanV139",{}));var outline:Array=plan.get("outlineV176",[]) if plan is Dictionary else []
 			var phase:=HistoricUrban.growth_phase(city,int(game.ages[int(city.team)]),outline)
-			ordered.sort_custom(func(a,b):return HistoricUrban.context_score(city,a,phase,85.0 if a.get("expandV138",false) else ai_housing_context_rank(city,a))<HistoricUrban.context_score(city,b,phase,85.0 if b.get("expandV138",false) else ai_housing_context_rank(city,b)))
+			var scores: Dictionary = {}
+			for ctx in ordered:
+				var base := 85.0 if ctx.get("expandV138",false) else ai_housing_context_rank(city,ctx)
+				scores[Vector2i(ctx.c,ctx.r)] = HistoricUrban.context_score(city,ctx,phase,base)
+			ordered.sort_custom(func(a,b):return scores[Vector2i(a.c,a.r)] < scores[Vector2i(b.c,b.r)])
 		else:ordered.sort_custom(func(a,b):return pow(float(a.c-city.c),2)+pow(float(a.r-city.r),2)<pow(float(b.c-city.c),2)+pow(float(b.r-city.r),2))
 		var zones: Array=[-1]
 		if type=="house" and city.get("outerRingDiagnosticV184",{}).get("reason","")=="complete" and HistoricUrban.protected_housing_zone(city,Vector2.ZERO)>=0:zones=[0,1]
@@ -4358,8 +4361,14 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 	var build_economy:=DistrictContexts.build_economy(parent,city)
 	var heights: Array=runtime.heights;var nav: LocalNavigation=runtime.nav;var team:=int(city.team);var positions: Array=[]
 	var coast_type: bool=type in ["fisher","harbor"]
+	var sea_bounds := Rect2()
+	var shore_river: RefCounted
 	var existing_streets:=TownStreets.worn_index(nav,float(game.time)) if type in TownStreets.TRAIL_PROTECTED else {}
 	if coast_type:
+		sea_bounds = ShorePlacement.sea_search_bounds(detail_visual_for(int(city.c),int(city.r)))
+		shore_river = river_navigation_for(int(city.c),int(city.r),heights)
+		if not sea_bounds.has_area() and (type == "harbor" or shore_river.buckets.is_empty()):
+			return false
 		for x in range(-108,109,6):
 			for z in range(-96,97,6):positions.append(Vector2(x,z))
 	elif Minerals.TYPES.has(type):
@@ -4404,7 +4413,12 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 		var coast_data: Dictionary={}
 		var placement_passable: Callable=passable
 		if coast_type:
-			coast_data=shore_placement(city,type,target,heights)
+			var sea_possible := sea_bounds.has_point(target)
+			if not sea_possible:
+				if type == "harbor" or shore_river.buckets.is_empty():continue
+				var bank: Dictionary = shore_river.nearest(target.x,target.y)
+				if (float(bank.distance)-float(bank.width))*4.2 > 32.0:continue
+			coast_data=shore_placement(city,type,target,heights,0.0,sea_possible)
 			if coast_data.has("error"):continue
 			target=Vector2(coast_data.p.x,coast_data.p.z)
 			if absf(target.x)>112.5 or absf(target.y)>97.5:continue
@@ -4508,14 +4522,14 @@ func ai_field_site(city: Dictionary,runtime: Dictionary,farm: Variant=null,paren
 		if hi-lo<=1.8:return p
 	return null
 
-func shore_placement(city: Dictionary,type: String,p: Vector2,heights: Array,angle:=0.0) -> Dictionary:
+func shore_placement(city: Dictionary,type: String,p: Vector2,heights: Array,angle:=0.0,sea_possible:=true) -> Dictionary:
 	var visual:=detail_visual_for(int(city.c),int(city.r))
 	var surface=func(x,z):return DetailTerrainScript.visual_sample(visual,x,z).z
 	var detail=func(x,z):return DetailTerrainScript.detail_height(heights,x,z)
 	var ocean=func(x,z):return DetailTerrainScript.visual_sample(visual,x,z).w<0.0
 	var river:=river_navigation_for(int(city.c),int(city.r),heights)
 	if type in ["fisher","harbor"]:
-		return ShorePlacement.inland(type,p,surface,detail,ocean,river.nearest,angle)
+		return ShorePlacement.inland(type,p,surface,detail,ocean,river.nearest,angle,sea_possible)
 	var sea:=ShorePlacement.sea(type,p,surface,detail,ocean)
 	if not sea.has("error"):return sea
 	var bank:=ShorePlacement.river(type,p,surface,detail,river.nearest)

@@ -99,31 +99,47 @@ static func research_cost(state: Dictionary, tech: Dictionary) -> float:
 	return float(tech.get("turns", 0.0)) * 10.0 * factor * age_factor
 
 static func city_science(city: Dictionary, known: Array = []) -> Dictionary:
-	var team: int = city.team
-	var realms: Array = city.get("economy", {}).get("realms", [])
-	var base := 0.0
-	if team >= 0 and team < realms.size():
-		base = maxf(0.0, float(realms[team].get("pop", 0.0)))
-	var contexts: Array = [city]
-	contexts.append_array(city.get("districts", {}).values())
-	var institutions := 0
-	for context in contexts:
-		for building in context.get("economy", {}).get("buildings", []):
-			if not building.get("virtual", false) and building.get("type", "") in EDUCATION_TYPES and building.get("ready", false) and not building.get("disabled", false) and float(building.get("hp", 0.0)) > 0:
-				institutions += 1
+	var base := science_population(city)
+	var institutions := education_count(city)
 	var education_multiplier := pow(1.5, institutions)
-	var discovery_multiplier := 1.0
-	for id in KNOWLEDGE_BONUSES:
-		if id in known:
-			discovery_multiplier += KNOWLEDGE_BONUSES[id]
+	var discovery_multiplier := knowledge_multiplier(known)
 	return {"base": base, "institutions": institutions, "educationMultiplier": education_multiplier, "discoveryMultiplier": discovery_multiplier, "buildings": base * (education_multiplier - 1.0), "discoveries": base * education_multiplier * (discovery_multiplier - 1.0), "total": base * education_multiplier * discovery_multiplier}
 
-static func science_rate(state: Dictionary, team: int) -> float:
-	var known: Array = state.research[team].get("known", [])
+static func science_population(city: Dictionary) -> float:
+	var team: int = city.team
+	var realms: Array = city.get("economy", {}).get("realms", [])
+	return maxf(0.0,float(realms[team].get("pop",0))) if team >= 0 and team < realms.size() else 0.0
+
+static func knowledge_multiplier(known: Array) -> float:
+	var multiplier := 1.0
+	for id in KNOWLEDGE_BONUSES:
+		if id in known:multiplier += KNOWLEDGE_BONUSES[id]
+	return multiplier
+
+static func education_count(city: Dictionary, building_kinds: Variant = null) -> int:
+	var institutions := 0
+	var contexts := [city]
+	contexts.append_array(city.get("districts",{}).values())
+	for context in contexts:
+		for building in context.get("economy",{}).get("buildings",[]):
+			if building.get("virtual",false) or not building.get("ready",false) or float(building.get("hp",0)) <= 0:continue
+			var kind: Variant = building.get("type","")
+			if building_kinds != null:building_kinds[kind] = true
+			if kind in EDUCATION_TYPES and not building.get("disabled",false):institutions += 1
+	return institutions
+
+static func science_rate(state: Dictionary, team: int, facts: Variant = null) -> float:
+	var multiplier := knowledge_multiplier(state.research[team].get("known",[]))
 	var total := 0.0
-	for city in state.get("cities", []):
-		if city.team == team:
-			total += city_science(city, known).total
+	var kinds: Variant = null
+	if facts != null:
+		facts.cities = []
+		facts.buildings = {}
+		kinds = facts.buildings
+	for city in state.get("cities",[]):
+		if city.team != team:continue
+		if facts != null:facts.cities.append(city)
+		total += science_population(city) * pow(1.5,education_count(city,kinds)) * multiplier
 	return total
 
 const EUREKAS := ["hunting", "fishing", "forestry", "bronze", "settlement", "woodworking", "shipbuilding", "agriculture", "milling", "iron", "smelting", "navigation", "civics", "horsemanship", "printing", "steelmaking", "steam_engine", "electricity", "combustion"]
@@ -175,9 +191,9 @@ static func tick_research(state: Dictionary, dt: float) -> Array:
 		var research: Dictionary = state.research[team]
 		if not research.has("queue"): research.queue = []
 		if not research.has("boosted"): research.boosted = []
-		research.rate = science_rate(state, team)
+		var team_facts: Dictionary = {}
+		research.rate = science_rate(state, team, null if research.paused else team_facts)
 		if not research.paused and research.rate > 0:
-			var team_facts: Dictionary = {}
 			for id in EUREKAS:
 				if id in research.known or id in research.boosted or not discovery_unlocked(state, team, id, team_facts):
 					continue

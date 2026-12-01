@@ -8,6 +8,14 @@ const Needs=preload("res://scripts/city_needs.gd")
 # soldiers remain fallen; battle initialization distributes health among the
 # surviving members, as in the original campaign.
 static func tick(state: Dictionary,dt: float) -> void:
+	var wounded := false
+	for unit in state.units:
+		if float(unit.get("hp",0)) <= 0:continue
+		var definition: Dictionary = Economy.DATA.data.troops.get(unit.kind,{})
+		if float(unit.hp) < float(unit.get("maxHp",definition.get("hp",unit.hp))):
+			wounded = true
+			break
+	if not wounded:return
 	if state.get("battle")==null or state.battle.get("result")!=null:tick_infirmaries(state,dt)
 	if state.get("battle")!=null:return
 	for unit in state.units:
