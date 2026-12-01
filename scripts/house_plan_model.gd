@@ -132,11 +132,12 @@ func rebuild(design: Dictionary,variation:=0) -> void:
  var lifts:=[0.0,0.67,0.87];var doors:=[1.32,1.45,1.60];var curved_doors:=[1.53,1.50,1.62]
  var lift:float=lifts[era];lift+=(0.88+lift)*(float(design.get("wallScale",100))/100-1.0)
  var height:=0.88+lift
+ if int(design.get("romanCourtyardVariant",0))==2:IronArchitecture.domestic_details(self,design,height)
  if not design.get("upperLevel",false):
   if design.get("yard") is Array:add_yard(design.yard,design,era)
   if design.get("plot") is Array and not design.get("field") is Dictionary and not design.get("yard") is Array:add_yard(design.plot,design,era)
   if (earthen_construction or not iron_family.is_empty()) and design.get("yard") is Array:DomesticYard.add_path(self,design)
-  if iron_family=="house":IronArchitecture.court(self,design,geometry)
+  if iron_family=="house" and (int(design.get("romanCourtyardVariant",0))!=2 or int(design.siteShape)==1):IronArchitecture.court(self,design,geometry)
  for floor in geometry.floors:add_floor(floor)
  if design.get("field") is Dictionary and design.get("plot") is Array:add_field(design.plot,design.field)
  var fence_index:=0;var stair:=Fence.wall_stair_plan(design)
@@ -194,7 +195,8 @@ func rebuild(design: Dictionary,variation:=0) -> void:
   if not bronze_family.is_empty():BronzeSites.entrance(self,design,geometry,height)
  elif not iron_family.is_empty():
   if design.get("build","wall")!="open":HomeStructure.fill_height_changes(self,design,height)
-  IronArchitecture.exterior(self,design,geometry,height)
+  if int(design.get("romanCourtyardVariant",0))!=2 or int(design.siteShape)!=0:
+   IronArchitecture.exterior(self,design,geometry,height)
  else:FacadeDetails.build(self,design,geometry,origin,age,height)
  if age>=4:PeriodProps.porch(self,design,height,geometry)
  if age==3 and design.get("periodOrnament","")=="norse":
@@ -513,6 +515,7 @@ func add_opening(frame: Dictionary,era: int,wall_height: float) -> void:
  var frame_finish: String="metalTrim" if style=="pictureWindow" else "wood"
  for endpoint in [first,last]:add_pole(endpoint+Vector3.UP*bottom,endpoint+Vector3.UP*top,radius,frame_finish)
  if iron_family.is_empty() or style!="arched":add_pole(first+Vector3.UP*top,last+Vector3.UP*top,radius,frame_finish)
+ if style=="tabernaFront":return
  var axis: Vector3=(last-first).normalized();var side:=Vector3(-axis.z,0,axis.x);var leaf_height:=top-bottom-0.04
  if door:
   if style=="loadingDoor":

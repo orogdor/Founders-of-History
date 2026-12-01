@@ -199,6 +199,62 @@ static func door_arch(model:Node3D,first:Vector3,last:Vector3,top:float) -> void
 			Mason.bar(kit.builder(finish),pos+Vector3.UP*((j+.5)*spring/n),axis,out,.106,spring/n-.008,.236)
 	Kit.install(model,kit.meshes(),Vector3.ZERO,"RomanDoorArch")
 
+# The atrium opens over its impluvium. The peristyle has a wider opening and
+# column-supported eaves around its planted court.
+static func domestic_details(model: Node3D,design: Dictionary,height: float) -> void:
+	var shape:=int(design.siteShape)
+	var kit:=Kit.new()
+	kit.variation=model.texture_variant
+	if shape==0 and not design.get("rooms",[]).is_empty():
+		var room: Dictionary=design.rooms[0]
+		var floor:=Geo.room_polygon(room)
+		for i in floor.size():
+			var first:Vector3=model.local(floor[i])
+			var last:Vector3=model.local(floor[(i+1)%floor.size()])
+			var normal:Vector3=Vector3.UP.cross(last-first).normalized()
+			first+=normal*0.155;last+=normal*0.155
+			kit.member(first+Vector3.UP*(height-0.05),last+Vector3.UP*(height-0.05),0.11,0.12,"wood")
+			var count:=maxi(2,roundi(first.distance_to(last)/1.15))
+			for j in count:
+				var p:=first.lerp(last,float(j)/count)
+				var blocked:=false
+				for opening in design.openings:
+					var op:Vector3=model.local(Geo.point(opening.point))
+					if Vector2(op.x-p.x,op.z-p.z).length()<(0.94 if opening.style=="tabernaFront" else 0.44):blocked=true;break
+				if not blocked:kit.beam(p,p+Vector3.UP*height,0.085,"wood",0.085,4)
+	if not design.get("upperLevel",false):
+		var yard:Array=design.yard if design.get("yard") is Array else []
+		for i in yard.size():
+			var a:Vector3=model.local(Geo.point(yard[i]))
+			var b:Vector3=model.local(Geo.point(yard[(i+1)%yard.size()]))
+			var h:=0.30 if shape==0 else 0.47
+			if i==2:
+				kit.member(a+Vector3.UP*h/2,a.lerp(b,0.42)+Vector3.UP*h/2,h,0.13,"ashlar")
+				a=a.lerp(b,0.59)
+			kit.member(a+Vector3.UP*h/2,b+Vector3.UP*h/2,h,0.13,"ashlar")
+		Kit.install(model,kit.meshes(),Vector3.ZERO,"CourtBoundaryAndFraming")
+		if design.has("courtRoof"):
+			var ring:Array=design.courtRoof
+			var outside:=Geo.room_polygon({"type":"rect","a":{"x":ring[0],"y":ring[1]},"b":{"x":ring[2],"y":ring[3]}})
+			var inside:=Geo.room_polygon({"type":"rect","a":{"x":ring[4],"y":ring[5]},"b":{"x":ring[6],"y":ring[7]}})
+			var cover:=Kit.new()
+			var posts:=Kit.new()
+			var eave:=height-0.15
+			for i in 4:
+				var j:=(i+1)%4
+				var a:Vector3=model.local(inside[i]);var b:Vector3=model.local(inside[j])
+				cover.tiled_plane(a+Vector3.UP*eave,b+Vector3.UP*eave,model.local(outside[j],height+0.20),model.local(outside[i],height+0.20))
+				posts.member(a+Vector3.UP*(eave-0.06),b+Vector3.UP*(eave-0.06),0.12,0.13,"wood")
+				if shape==2:
+					var spans:=maxi(1,roundi(a.distance_to(b)/1.55))
+					for k in spans:posts.pillar(a.lerp(b,float(k)/spans),eave-0.12,"ionic")
+			Kit.install(model,posts.meshes(),Vector3.ZERO,"CourtSupports")
+			var first_child:=model.get_child_count()
+			Kit.install(model,cover.meshes(),Vector3.ZERO,"CourtRoof")
+			for i in range(first_child,model.get_child_count()):model.get_child(i).set_meta("house_roof",true)
+	else:
+		Kit.install(model,kit.meshes(),Vector3.ZERO,"UpperTimberFrame")
+
 static func court(model:Node3D,design:Dictionary,geometry:Dictionary) -> void:
 	if not design.get("yard") is Array or design.get("upperLevel",false):return
 	var lo:=Vector2(INF,INF)

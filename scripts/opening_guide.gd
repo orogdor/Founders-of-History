@@ -305,7 +305,8 @@ func show_placement() -> void:
 	var city: Dictionary = host.current_build_context()
 	var wall: bool = host.wall_drawing_active()
 	var segments := maxi(1, int(host.wall_preview_segments))
-	var cost: Dictionary = host.wall_cost(type, segments) if wall else host.placement_cost(city,type)
+	var preview_house: Dictionary=host.preview_site_cache.get("check",{}).get("house",{}) if type=="house" else {}
+	var cost: Dictionary = host.wall_cost(type, segments) if wall else host.placement_cost(city,type,int(preview_house.get("shape",-1)))
 	var stock: Dictionary = city.economy.realms[city.team].resources
 	var missing := BuildFeedback.shortage(stock, cost)
 	host.refresh_preview_materials(missing.is_empty())
@@ -326,7 +327,9 @@ func show_placement() -> void:
 	if not missing.is_empty():
 		price += "\nPuudu · " + BuildFeedback.format(missing)
 	if type=="house":
-		title_text += " · " + str(host.HouseSites.MODES[host.house_mode])
+		title_text += " · " + host.house_mode_name(city)
+		if host.house_mode==0 and host.house_designer_id(type,city)=="house@2" and preview_house.has("shape"):
+			title_text += " · " + str(host.HouseSites.ROMAN_NAMES[int(preview_house.shape)+1])
 		if host.house_mode==host.HouseSites.MANUAL and not host.manual_house_ready:
 			hint="Klõpsa krundil, et avada majaplaani joonistamine."
 		set_buttons("‹ Eelmine",host.cycle_house_mode.bind(-1),"Järgmine ›",host.cycle_house_mode.bind(1))

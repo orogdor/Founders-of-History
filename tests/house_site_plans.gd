@@ -15,6 +15,16 @@ func _initialize() -> void:
 	assert(Sites.recipe({"wood":4,"stone":8})==1)
 	assert(Sites.recipe({"wood":4,"clay":12})==2)
 	assert(Sites.recipe({"plank":16})==3)
+	var rich:={"wood":80,"stone":80,"clay":80,"cutstone":20}
+	var poor:={"wood":2,"plank":5,"clay":5}
+	assert(Sites.roman_cost(0,poor)=={"wood":2,"plank":5,"clay":5})
+	var meadow:=LocalNavigation.new(-20,-20,41,41,func(_x,_z):return true)
+	assert(Sites.choose("house@2",0,Vector2.ZERO,0,9,meadow,[],[],rich).shape==1)
+	assert(Sites.choose("house@2",0,Vector2.ZERO,0,9,meadow,[],[],poor).shape==0)
+	assert(Sites.choose("house@2",3,Vector2.ZERO,0,9,meadow,[],[],rich).shape==2)
+	var narrow:=LocalNavigation.new(-20,-20,41,41,func(x,_z):return abs(x)<=4)
+	var fallback:=Sites.choose("house@2",0,Vector2.ZERO,0,9,narrow,[],[],rich)
+	assert(not fallback.has("error") and fallback.shape==0)
 	var factory := Detail.new()
 	for age in 7:
 		var id := Detail.designer_id("house",age)
@@ -22,9 +32,8 @@ func _initialize() -> void:
 		for shape in 3:
 			var design := Sites.design(id,shape,age%4)
 			if age==2:
-				assert(design.ironFamily=="house" and design.rooms.size()==3 and design.roofMat=="romanTile")
-				var wing_difference:=float(design.rooms[1].b.y)-float(design.rooms[2].b.y)
-				assert(signf(wing_difference)==[0,1,-1][shape])
+				assert(design.ironFamily=="house" and design.roofMat=="romanTile")
+				assert(design.has("upper")== (shape!=1))
 				var bound:=Sites.boundary(shape,id).duplicate()
 				var placed:=Sites.parcel(id,shape,Vector2(9,8),PI/2)
 				assert(bound==Sites.boundary(shape,id) and bound!=placed)
@@ -37,9 +46,19 @@ func _initialize() -> void:
 				floor_area += Sites.area(Array(Plan.room_polygon(room)))*fit*fit
 			var yard := []
 			for p in design.yard:yard.append((Plan.point(p)-Vector2(480,312))*fit)
-			assert(absf(Sites.area(yard)-floor_area-Sites.YARD_AREA)<0.001)
+			if age==2:
+				var covered:=floor_area
+				if design.has("courtRoof"):
+					var ring: Array=design.courtRoof
+					covered+=((ring[2]-ring[0])*(ring[3]-ring[1])-(ring[6]-ring[4])*(ring[7]-ring[5]))*fit*fit
+				var outdoor:=Sites.area(yard)-covered
+				assert(outdoor>Sites.YARD_AREA and outdoor>covered)
+				print("ROMAN_AREA ",shape," covered=",covered," open=",outdoor)
+			else:assert(absf(Sites.area(yard)-floor_area-Sites.YARD_AREA)<0.001)
 			var model := factory.create_designed_building("house",age,design)
 			assert(model!=null and model.find_child("RoofDeck*",true,false)!=null)
+			if age==2:
+				assert((model.find_child("SecondStorey",true,false)!=null)==(shape!=1))
 			model.free()
 	factory.free()
 	Detail.HousePlanModel.clear_cache()

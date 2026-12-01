@@ -1,0 +1,157 @@
+[
+  {
+
+    "reference": "https://ercolano.cultura.gov.it/herculaneum-following-restoration-the-house-with-the-mosaic-atrium-and-the-wattle-and-daub-house-reopen-to-the-public/?lang=en",    "rooms": [
+      [345, 175, 605, 355]
+    ],
+    "doors": [
+      [491, 355]
+    ],
+    "windows": [
+      [405, 355],
+      [550, 175]
+    ],
+    "yard": [265, 88, 675, 560],
+    "wall": "romanStucco",
+    "base": "none",
+    "rise": 64,
+    "height": 109,
+    "roof": "gable",
+    "props": [
+      ["romanTaberna", 471, 343],
+      ["jar", 560, 300],
+      ["vegBed", 380, 446],
+      ["vegBed", 493, 447],
+      ["jar", 584, 425]
+    ],
+    "upper": {
+      "rooms": [
+        [345, 175, 605, 355]
+      ],
+      "doors": [
+        [605, 245]
+      ],
+      "windows": [
+        [412, 355],
+        [540, 355],
+        [463, 175]
+      ],
+      "props": [
+        ["bed", 416, 229],
+        ["chest", 551, 216]
+      ],
+      "stairs": [
+        [616, 445],
+        [605, 245]
+      ],
+      "wall": "romanStucco",
+      "height": 98
+    }
+  },
+  {
+
+    "reference": "https://pompeiisites.org/en/pompeii-map/analysis/roman-housing/",    "rooms": [
+      [258, 141, 702, 250],
+      [258, 250, 365, 409],
+      [595, 250, 702, 409],
+      [258, 409, 702, 473]
+    ],
+    "doors": [
+      [486, 473],
+      [486, 409],
+      [480, 250],
+      [365, 326],
+      [595, 327]
+    ],
+    "windows": [
+      [345, 141],
+      [619, 141],
+      [304, 473],
+      [654, 473]
+    ],
+    "yard": [161, 35, 800, 606],
+    "roof": "hip",
+    "wall": "romanStucco",
+    "height": 119,
+    "rise": 79,
+    "base": "plinth",
+    "ring": [365, 250, 595, 409, 427, 291, 533, 367],
+    "props": [
+      ["romanBasin", 480, 329],
+      ["table", 480, 191],
+      ["bed", 308, 298],
+      ["jar", 654, 335],
+      ["fruitTree", 284, 71],
+      ["vegBed", 463, 75],
+      ["vegBed", 605, 76],
+      ["bench", 720, 498]
+    ]
+  },
+  {
+
+    "reference": "https://pompeiisites.org/en/archaeological-site/house-of-the-vettii/",    "rooms": [
+      [130, 138, 830, 234],
+      [130, 234, 244, 464],
+      [716, 234, 830, 464],
+      [130, 464, 830, 539]
+    ],
+    "doors": [
+      [488, 539],
+      [488, 464],
+      [477, 234],
+      [244, 358],
+      [716, 358]
+    ],
+    "windows": [
+      [254, 138],
+      [480, 138],
+      [675, 138],
+      [283, 539],
+      [674, 539]
+    ],
+    "yard": [32, 12, 927, 615],
+    "roof": "hip",
+    "wall": "romanStucco",
+    "height": 137,
+    "rise": 83,
+    "base": "plinth",
+    "ring": [244, 234, 716, 464, 284, 269, 676, 430],
+    "props": [
+      ["fruitTree", 370, 344],
+      ["fruitTree", 575, 344],
+      ["romanBasin", 480, 346],
+      ["vegBed", 280, 68],
+      ["vegBed", 420, 68],
+      ["vegBed", 580, 68],
+      ["bench", 687, 71],
+      ["table", 488, 185],
+      ["jar", 191, 348],
+      ["bed", 777, 320],
+      ["jar", 793, 486]
+    ],
+    "upper": {
+      "rooms": [
+        [130, 138, 830, 234]
+      ],
+      "doors": [
+        [365, 234]
+      ],
+      "windows": [
+        [256, 234],
+        [661, 234],
+        [385, 138],
+        [572, 138]
+      ],
+      "props": [
+        ["bed", 244, 181],
+        ["chest", 691, 186]
+      ],
+      "stairs": [
+        [530, 158],
+        [365, 234]
+      ],
+      "height": 103,
+      "wall": "romanStucco"
+    }
+  }
+]

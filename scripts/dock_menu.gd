@@ -472,7 +472,7 @@ func refresh_build_card(city: Dictionary, entry: Dictionary) -> void:
 	if card.tooltip_text != tooltip:card.tooltip_text = tooltip
 	if detail.text != subtitle:detail.text = subtitle
 	if entry.has("mode_label"):
-		entry.mode_label.text=host.HouseSites.MODES[host.house_mode]
+		entry.mode_label.text=host.house_mode_name(city)
 		var preview: Control = entry.preview
 		preview.visible=host.house_mode in [1,2,3]
 		if preview.visible:
@@ -480,6 +480,7 @@ func refresh_build_card(city: Dictionary, entry: Dictionary) -> void:
 			var plan_id: String=host.house_designer_id("house",city)
 			if preview.shape!=host.house_mode-1 or preview.material_index!=material_index or preview.plan_id!=plan_id:
 				preview.shape=host.house_mode-1;preview.material_index=material_index
+				preview.roman_floors=host.HouseSites.roman_layout(preview.shape).floors if plan_id=="house@2" else []
 				preview.plan_id=plan_id;preview.floor_outline=host.HouseSites.footprint(preview.shape,plan_id)
 				preview.yard=host.HouseSites.boundary(preview.shape,plan_id);preview.queue_redraw()
 
@@ -537,7 +538,7 @@ func populate_buildings(filter: String) -> void:
 			for direction in [-1,1]:
 				if direction==1:
 					var label:=Button.new()
-					label.text=host.HouseSites.MODES[host.house_mode]
+					label.text=host.house_mode_name(city)
 					label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 					label.add_theme_font_size_override("font_size",11)
 					label.pressed.connect(choose_building.bind(i))

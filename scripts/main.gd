@@ -249,9 +249,15 @@ const HouseSites = preload("res://scripts/house_site_plans.gd")
 var house_mode := 0
 var manual_house_ready := false
 
-func placement_cost(city: Dictionary,type: String) -> Dictionary:
+func house_mode_name(city: Dictionary) -> String:
+	return HouseSites.ROMAN_NAMES[house_mode] if house_designer_id("house",city)=="house@2" else HouseSites.MODES[house_mode]
+
+func placement_cost(city: Dictionary,type: String,shape := -1) -> Dictionary:
 	if type=="house" and house_mode!=HouseSites.MANUAL and not city.is_empty():
-		return HouseSites.RECIPES[HouseSites.recipe(city.economy.realms[city.team].resources)]
+		var stock: Dictionary=city.economy.realms[city.team].resources
+		if house_designer_id(type,city)=="house@2":
+			return HouseSites.roman_cost(shape if shape>=0 else HouseSites.preferred_roman(house_mode,stock),stock)
+		return HouseSites.RECIPES[HouseSites.recipe(stock)]
 	return BuildFeedback.cost_for(type)
 
 func cycle_house_mode(direction: int) -> void:
@@ -1920,7 +1926,7 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2) -> Di
 	var house_choice: Dictionary = {}
 	if type=="house" and house_mode!=HouseSites.MANUAL:
 		var id := house_designer_id(type,city)
-		house_choice = HouseSites.choose(id,house_mode,requested,build_angle,int(game.seed),city_nav,city.economy.buildings,city_heights)
+		house_choice = HouseSites.choose(id,house_mode,requested,build_angle,int(game.seed),city_nav,city.economy.buildings,city_heights,city.economy.realms[city.team].resources)
 		if house_choice.has("error"):return {"point":requested,"error":house_choice.error,"house":house_choice}
 	var target:=requested;var coast: Dictionary={};var deposit_id: int=-1
 	if type in ["fisher","harbor","dock"]:
@@ -1968,10 +1974,11 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2) -> Di
 				return {"error":"Hoone sulgeks sissepääsu või töötaja tagasitee. Jäta majade vahele läbipääs.","point":target}
 	var passable: Callable=build_terrain_passable
 	if type=="dock":passable=func(_x,_z,_team):return true
-	var missing := BuildFeedback.shortage(city.economy.realms[city.team].resources, placement_cost(city,type))
+	var site_cost:=placement_cost(city,type,int(house_choice.get("shape",-1)))
+	var missing := BuildFeedback.shortage(city.economy.realms[city.team].resources, site_cost)
 	if not missing.is_empty():
-		return {"error":"Puudu: " + BuildFeedback.format(missing), "point":target, "coast":coast, "deposit_id":deposit_id, "attachment":attachment}
-	var result:=Economy.build_rule(city.economy,city.team,type,target,passable,build_site_clear,true,placement_cost(city,type))
+		return {"error":"Puudu: " + BuildFeedback.format(missing), "point":target, "coast":coast, "deposit_id":deposit_id, "attachment":attachment,"house":house_choice}
+	var result:=Economy.build_rule(city.economy,city.team,type,target,passable,build_site_clear,true,site_cost)
 	if not result.has("error") and city_nav!=null and not city_nav.preserves_access(candidate,city.economy.buildings,city.world.get("workers",{}),city.economy.get("cargo",[])):
 		result={"error":"Hoone sulgeks sissepääsu või töötaja tagasitee. Jäta majade vahele läbipääs."}
 	result.house=house_choice;result.point=target;result.coast=coast;result.deposit_id=deposit_id;result.attachment=attachment
@@ -1991,13 +1998,14 @@ func update_building_preview(screen: Vector2) -> void:
 	var city: Dictionary=current_build_context()
 	var requested:=Vector2(roundf(hit.x/2.0)*2.0,roundf(hit.z/2.0)*2.0)
 	var material_index := HouseSites.recipe(city.economy.realms[city.team].resources) if type=="house" and house_mode!=HouseSites.MANUAL else -1
-	var site_key := [city.id, city.c, city.r, type, requested, build_angle, house_mode, material_index, city_nav.revision if city_nav != null else -1]
+	var preferred := HouseSites.preferred_roman(house_mode,city.economy.realms[city.team].resources) if material_index>=0 else -1
+	var site_key := [city.id, city.c, city.r, type, requested, build_angle, house_mode, material_index, preferred, city_nav.revision if city_nav != null else -1]
 	var now := Time.get_ticks_msec()
 	if preview_site_cache.get("key") != site_key or now >= int(preview_site_cache.get("expires", 0)):
 		preview_site_cache = {"key":site_key, "expires":now + 180, "check":building_site_check(city, type, requested)}
 	var check: Dictionary = preview_site_cache.check
 	var house: Dictionary = check.get("house",{})
-	var shape := int(house.get("shape",maxi(0,house_mode-1))) if material_index>=0 else -1
+	var shape := int(house.get("shape",preferred)) if material_index>=0 else -1
 	var age := DetailView.Period.campaign_age(game,int(city.team))
 	var model_key := [type,age,shape,material_index]
 	if not is_instance_valid(building_preview) or building_preview.get_meta("model_key",[])!=model_key:
@@ -4157,6 +4165,7 @@ func place_city_building() -> void:
 		var check:=building_site_check(city,type,target)
 		if check.has("error"):update_status(check.error);return
 		house_choice=check.get("house",{})
+		cost=placement_cost(city,type,int(house_choice.get("shape",-1)))
 		target=check.point;coast_placement=check.coast;deposit_id=check.deposit_id;attachment=check.attachment
 	var passable: Callable=build_terrain_passable
 	if type=="dock":passable=func(_x,_z,_team):return true
