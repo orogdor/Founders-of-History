@@ -11,9 +11,9 @@ func _initialize() -> void:
 			var mid := Trees.mesh_for(kind,variant,"mid") as ArrayMesh
 			var far := Trees.mesh_for(kind,variant,"far") as ArrayMesh
 			assert(near == Trees.mesh_for(kind,variant,"near"))
-			var near_count := near.surface_get_array_len(0)/3
-			var mid_count := mid.surface_get_array_len(0)/3
-			var far_count := far.surface_get_array_len(0)/3
+			var near_count := near.surface_get_array_index_len(0)/3
+			var mid_count := mid.surface_get_array_index_len(0)/3
+			var far_count := far.surface_get_array_index_len(0)/3
 			assert(near.get_surface_count()==1 and mid.get_surface_count()==1 and far.get_surface_count()==1)
 			assert(near_count>mid_count and mid_count>far_count)
 			assert(near_count<=1400 and mid_count<=380 and far_count<=110)

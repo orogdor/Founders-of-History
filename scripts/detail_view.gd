@@ -5,7 +5,6 @@ const Landscape = preload("res://scripts/detail_landscape.gd")
 const GroundMaterial = preload("res://scripts/detail_ground_material.gd")
 const DetailOcean = preload("res://scripts/detail_ocean.gd")
 const GroundCover = preload("res://scripts/detail_ground_cover.gd")
-const DetailNature = preload("res://scripts/detail_nature_models.gd")
 const WildlifeMotion = preload("res://scripts/wildlife_motion.gd")
 const VillageLife = preload("res://scripts/village_life.gd")
 const CityLights = preload("res://scripts/detail_lights.gd")
@@ -39,7 +38,6 @@ const DETAIL_TREE_HEIGHTS := {"oak":10.8,"lime":11.7,"birch":12.4,"pine":13.6,"s
 const TREE_DETAIL_LEVELS := ["far", "mid", "near"]
 const TREE_HIDDEN := 255
 const HIDDEN_TREE_TRANSFORM := Transform3D(Basis(Vector3.ZERO,Vector3.ZERO,Vector3.ZERO),Vector3.ZERO)
-static var village_tree_meshes: Dictionary={}
 var tree_transforms: Dictionary={}
 var tree_instances: Dictionary={}
 var tree_lod_levels: Dictionary={}
@@ -748,18 +746,7 @@ func register_tree(resource: Dictionary) -> void:
 	tree_companions[resource.id]={"key":companion_key,"index":companion_index,"seed":companion_seed,"x":x,"z":z,"y":y,"scale":0.66+random*0.12}
 
 static func village_tree_mesh(species: String,variant: int,level: String) -> Mesh:
-	var path:="res://assets/sapling-trees/%s_%02d/%s.glb" % [species,variant+1,level]
-	if not village_tree_meshes.has(path):
-		var scene:=load(path) as PackedScene
-		var model:=scene.instantiate()
-		var mesh:=first_mesh(model).mesh.duplicate() as ArrayMesh
-		for index in mesh.get_surface_count():
-			var original:=mesh.surface_get_material(index) as StandardMaterial3D
-			if original!=null and original.albedo_texture!=null and original.transparency!=BaseMaterial3D.TRANSPARENCY_DISABLED:
-				mesh.surface_set_material(index,DetailNature.foliage(original,level,species))
-		village_tree_meshes[path]=mesh
-		model.free()
-	return village_tree_meshes[path]
+	return PaintedTrees.mesh_for(species,variant,level)
 
 func ensure_tree_group(key: String) -> void:
 	if tree_instances.has(key):return

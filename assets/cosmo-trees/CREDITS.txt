@@ -1,0 +1,6 @@
+Tree forms were baked with Cosmo Tree Gen v1.1.1 (CosmonautFrog, MIT).
+https://github.com/FrogCosmonaut/cosmo_tree_gen/tree/v1.1.1
+Leaf and needle images are from the project's CC0 vegetation texture collection.
+https://opengameart.org/content/60-cc0-vegetation-textures
+The game uses six species-specific adaptations and five seeds per species.
+The reproducible bake script is tools/cosmo/bake.gd.
