@@ -477,9 +477,11 @@ func refresh_build_card(city: Dictionary, entry: Dictionary) -> void:
 		preview.visible=host.house_mode in [1,2,3]
 		if preview.visible:
 			var material_index: int = host.HouseSites.recipe(city.economy.realms[city.team].resources)
-			if preview.shape!=host.house_mode-1 or preview.material_index!=material_index:
+			var plan_id: String=host.house_designer_id("house",city)
+			if preview.shape!=host.house_mode-1 or preview.material_index!=material_index or preview.plan_id!=plan_id:
 				preview.shape=host.house_mode-1;preview.material_index=material_index
-				preview.yard=host.HouseSites.boundary(preview.shape);preview.queue_redraw()
+				preview.plan_id=plan_id;preview.floor_outline=host.HouseSites.footprint(preview.shape,plan_id)
+				preview.yard=host.HouseSites.boundary(preview.shape,plan_id);preview.queue_redraw()
 
 func populate_buildings(filter: String) -> void:
 	var city: Dictionary=host.current_build_context()

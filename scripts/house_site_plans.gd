@@ -23,6 +23,8 @@ const LOTS := [
 class CardPreview extends Control:
 	var shape := -1
 	var yard := PackedVector2Array()
+	var floor_outline := PackedVector2Array()
+	var plan_id := ""
 	var material_index := 0
 
 	func _draw() -> void:
@@ -35,7 +37,7 @@ class CardPreview extends Control:
 		draw_colored_polygon(garden,Color("98a678"))
 		garden.append(garden[0]);draw_polyline(garden,Color("67734e"),1.5,true)
 		var house := PackedVector2Array()
-		for p in OUTLINES[shape]:house.append(center+p*factor)
+		for p in floor_outline:house.append(center+p*factor)
 		draw_colored_polygon(house,[Color("926d47"),Color("9d998e"),Color("b87953"),Color("a57f51")][material_index])
 		house.append(house[0]);draw_polyline(house,Color("493b31"),2.0,true)
 
@@ -63,7 +65,65 @@ static func area(points: Array) -> float:
 		twice += points[i].cross(points[(i+1)%points.size()])
 	return absf(twice)*0.5
 
-static func boundary(shape: int) -> PackedVector2Array:
+# Retain a plan per Roman variant so testing a cursor position only reads polygons.
+static var roman_layouts := {}
+static func roman_layout(shape: int) -> Dictionary:
+	if roman_layouts.has(shape):return roman_layouts[shape]
+	var plan := Period.get_plan("house@2").duplicate(true)
+	var side := float([0,1,-1][shape])
+	var rear: Dictionary = plan.rooms[0]
+	var join_z := float(rear.b.y)
+	var x_mid := (float(rear.a.x)+float(rear.b.x))*0.5
+	var wing_depth := float(plan.rooms[1].b.y)-join_z
+	var transform_point := func(point: Dictionary):
+		var across := clampf((x_mid-float(point.x))/70.0,-1.0,1.0)
+		var front := maxf(0.0,(float(point.y)-join_z)/wing_depth)
+		point.y = join_z+(float(point.y)-join_z)*0.84 + side*across*front*24.0
+		point.x = x_mid+(float(point.x)-x_mid)*0.84
+	for collection in [plan.rooms,plan.inner,plan.openings,plan.items]:
+		for item in collection:
+			for key in ["a","b","point"]:
+				if item.has(key):transform_point.call(item[key])
+	for opening in plan.openings:
+		if opening.type=="door" and opening.group=="outer" and is_equal_approx(opening.point.y,join_z):
+			opening.point.x+=side*24.0
+	for prop in plan.items:
+		if prop.type=="romanBasin":prop.point.x-=side*15.0
+	var left: Dictionary=plan.rooms[1]
+	var right: Dictionary=plan.rooms[2]
+	var corners := [Geometry.point(rear.a),Vector2(rear.b.x,rear.a.y),Geometry.point(right.b),
+		Vector2(right.a.x,right.b.y),Geometry.point(right.a),Vector2(left.b.x,left.a.y),
+		Geometry.point(left.b),Vector2(left.a.x,left.b.y)]
+	var origin := (Geometry.point(rear.a)+Vector2(right.b.x,maxf(left.b.y,right.b.y)))*0.5
+	var scale := float(Fits.data["house@2"].scale[0])/Geometry.PX_PER_M
+	var outline := PackedVector2Array()
+	for corner: Vector2 in corners:outline.append((corner-origin)*scale)
+	var bounds := Rect2(outline[0],Vector2.ZERO)
+	for corner in outline:bounds=bounds.expand(corner)
+	var w:=bounds.size.x*0.5
+	var h:=bounds.size.y*0.5
+	var cut:=0.24+0.12*side
+	var lot: Array=[Vector2(-w,-h),Vector2(w-cut,-h),Vector2(w,-h+cut),
+		Vector2(w,h),Vector2(-w+cut,h),Vector2(-w,h-cut)]
+	var factor:=sqrt((area(Array(outline))+YARD_AREA)/area(lot))
+	var yard:=PackedVector2Array()
+	plan.yard=[]
+	for p: Vector2 in lot:
+		var local_point:=p*factor
+		yard.append(local_point)
+		var pixel:=origin+local_point/scale
+		plan.yard.append({"x":pixel.x,"y":pixel.y})
+	plan.romanCourtyardVariant=1
+	plan.siteShape=shape
+	var layout := {"plan":plan,"outline":outline,"yard":yard}
+	roman_layouts[shape]=layout
+	return layout
+
+static func footprint(shape: int,id: String) -> PackedVector2Array:
+	return roman_layout(shape).outline if id=="house@2" else PackedVector2Array(OUTLINES[shape])
+
+static func boundary(shape: int,id: String="") -> PackedVector2Array:
+	if id=="house@2":return roman_layout(shape).yard
 	var polygon := PackedVector2Array(LOTS[shape])
 	var factor := sqrt((YARD_AREA+area(OUTLINES[shape]))/area(LOTS[shape]))
 	for i in polygon.size():polygon[i] *= factor
@@ -73,6 +133,13 @@ static func plan_point(point: Vector2, scale: float) -> Dictionary:
 	return {"x":480.0+point.x*Geometry.PX_PER_M/scale,"y":312.0+point.y*Geometry.PX_PER_M/scale}
 
 static func design(id: String, shape: int, material: int) -> Dictionary:
+	if id=="house@2":
+		var roman: Dictionary=roman_layout(shape).plan.duplicate(true)
+		roman.siteMaterial=material
+		var wing: Dictionary=roman.rooms[2]
+		roman.wallFinishes=[{"group":"outer","a":{"x":wing.a.x,"y":wing.b.y},"b":wing.b.duplicate(),
+			"finish":["wood","romanTravertine","romanBrick","plank"][material]}]
+		return roman
 	var scale := float(Fits.data[id].scale[0])
 	var rooms := []
 	if shape == 2:
@@ -97,9 +164,9 @@ static func design(id: String, shape: int, material: int) -> Dictionary:
 		"items":[{"type":"bed","point":plan_point(Vector2(-1.1,-0.5),scale)},{"type":"basket","point":plan_point(door+Vector2(0.7,0.5),scale)}],
 		"siteShape":shape,"siteMaterial":material}
 
-static func parcel(id: String, shape: int, position: Vector2, yaw: float) -> PackedVector2Array:
+static func parcel(id: String, shape: int, position: Vector2, yaw: float, legacy := false) -> PackedVector2Array:
 	var offset: Array = Fits.data[id].offset
-	var outline := boundary(shape)
+	var outline := boundary(shape,"" if legacy else id).duplicate()
 	for i in outline.size():outline[i] = position+(outline[i]+Vector2(offset[0],offset[2])).rotated(-yaw)
 	return outline
 
@@ -119,7 +186,7 @@ static func level_house(shape: int, id: String, position: Vector2, yaw: float, h
 	var low := INF
 	var high := -INF
 	var offset: Array = Fits.data[id].offset
-	for corner in OUTLINES[shape]:
+	for corner in footprint(shape,id):
 		var at: Vector2 = position+(corner+Vector2(offset[0],offset[2])).rotated(-yaw)
 		var h := Terrain.detail_height(heights,at.x,at.y)
 		low=minf(low,h);high=maxf(high,h)
@@ -133,7 +200,7 @@ static func choose(id: String, mode: int, position: Vector2, angle: Variant, see
 		if not old.has("siteShape") or float(b.get("hp",0))<=0:continue
 		var center := Vector2(b.x,b.z)
 		if center.distance_squared_to(position)<144:
-			neighbors.append(parcel(old.id,int(old.siteShape),center,float(b.get("buildingRotationV228",0))))
+			neighbors.append(parcel(old.id,int(old.siteShape),center,float(b.get("buildingRotationV228",0)),not old.has("romanCourtyardVariant")))
 	var first_yaw := float(angle) if angle!=null else 0.0
 	for i in (3 if mode==0 else 1):
 		var shape := (start+i)%3

@@ -21,6 +21,17 @@ func _initialize() -> void:
 		var fit := float(Detail.MODEL_FITS.data[id].scale[0])/Plan.PX_PER_M
 		for shape in 3:
 			var design := Sites.design(id,shape,age%4)
+			if age==2:
+				assert(design.ironFamily=="house" and design.rooms.size()==3 and design.roofMat=="romanTile")
+				var wing_difference:=float(design.rooms[1].b.y)-float(design.rooms[2].b.y)
+				assert(signf(wing_difference)==[0,1,-1][shape])
+				var bound:=Sites.boundary(shape,id).duplicate()
+				var placed:=Sites.parcel(id,shape,Vector2(9,8),PI/2)
+				assert(bound==Sites.boundary(shape,id) and bound!=placed)
+				var origin:=Detail.HousePlanModel.PlanCollision.origin(design)
+				for i in bound.size():
+					assert(bound[i].distance_to((Plan.point(design.yard[i])-origin)*fit)<0.001)
+				assert(Sites.parcel(id,shape,Vector2.ZERO,0,true)!=Sites.parcel(id,shape,Vector2.ZERO,0))
 			var floor_area := 0.0
 			for room in design.rooms:
 				floor_area += Sites.area(Array(Plan.room_polygon(room)))*fit*fit
