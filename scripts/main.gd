@@ -575,7 +575,7 @@ func build_marker() -> void:
 
 func refresh_visibility() -> void:
 	var previous_revision:=int(game.get("visionRevision",0))
-	if city_created:refresh_city_territory()
+	refresh_city_territory()
 	for army in game.get("armies",[]):Campaign.reveal(game,int(army.team),int(army.c),int(army.r),2)
 	for person in game.get("settlers",[]):
 		if person.get("embarked")==null:Campaign.reveal(game,int(person.team),int(person.c),int(person.r),2)
@@ -584,7 +584,6 @@ func refresh_visibility() -> void:
 	if int(game.get("visionRevision",0))!=previous_revision:refresh_fog()
 
 func refresh_city_territory() -> void:
-	if game.get("cities",[]).is_empty():return
 	var parts: Array[String]=[]
 	for city in game.cities:
 		var realm: Dictionary=city.economy.realms[city.team]
@@ -596,16 +595,27 @@ func refresh_city_territory() -> void:
 				if not building.get("virtual",false) and float(building.get("hp",0))>0:developed.append(str(key));break
 		developed.sort()
 		parts.append("%s:%s:%s:%s:%s:%s:%s" % [city.id,city.team,city.c,city.r,city.radius,realm.pop,",".join(developed)])
-	var stamp:=str(game.get("seed",0))+"|"+"|".join(parts)
+	var county_stamp:=str(game.get("seed",0))+"|"+"|".join(parts)
+	parts.clear()
+	var villages: Array = []
+	for landmark in game.get("landmarks",[]):
+		if landmark.get("kind")=="village" and landmark.get("claimedBy")!=null and not landmark.get("destroyedV276",false):
+			villages.append(landmark)
+			parts.append("v%d,%d,%d" % [int(landmark.c),int(landmark.r),int(landmark.claimedBy)])
+	var stamp:=county_stamp+"|"+"|".join(parts)
 	if stamp==territory_stamp:return
+	var recalculate_counties:bool=territory_stamp.is_empty() or territory_allocation.get("county_stamp","")!=county_stamp
 	territory_stamp=stamp
 	var cell_at=func(p):
 		var c:=int(p.c);var r:=int(p.r)
 		return grid[r*Grid.COLS+c] if c>=0 and c<Grid.COLS and r>=0 and r<Grid.ROWS else null
-	territory_allocation=CityTerritory.allocate_territory(game.cities,cell_at,func(city):return city.radius)
+	if recalculate_counties:
+		territory_allocation=CityTerritory.allocate_territory(game.cities,cell_at,func(city):return city.radius)
+		territory_allocation.county_stamp=county_stamp
 	var previous_revision:=int(game.get("visionRevision",0))
-	for key in territory_allocation.territory:
-		var city: Dictionary=territory_allocation.territory[key]
+	territory_allocation.national=CityTerritory.national_territory(territory_allocation.territory,villages,cell_at)
+	for key in territory_allocation.national:
+		var city: Dictionary=territory_allocation.national[key]
 		var coords:=str(key).split(":")
 		Campaign.reveal(game,int(city.team),int(coords[0]),int(coords[1]),0)
 	for city in game.cities:Campaign.reveal(game,int(city.team),int(city.c),int(city.r),maxi(2,int(city.radius)))
@@ -619,12 +629,12 @@ func clear_territory_layers() -> void:
 
 func update_territory_visual() -> void:
 	if territory_root==null:return
-	territory_root.visible=city_created and not detail_mode
+	territory_root.visible=not detail_mode and not territory_allocation.get("national",{}).is_empty()
 	if not territory_root.visible:return
 	var stamp: String=territory_stamp+":"+str(game.get("visionRevision",0))+":"+str(reveal_all)
 	if stamp==territory_visual_stamp:return
 	territory_visual_stamp=stamp
-	WorldTerritory.rebuild(territory_root,territory_allocation.get("territory",{}),territory_allocation.get("urban",{}),game.explored[0],reveal_all,world_height_samples,world_mesh_samples)
+	WorldTerritory.rebuild(territory_root,territory_allocation.get("national",{}),territory_allocation.get("urban",{}),game.explored[0],reveal_all,world_height_samples,world_mesh_samples)
 
 func update_world_roads() -> void:
 	if road_root==null:return
@@ -813,12 +823,13 @@ func tick_auto_explore(delta: float) -> void:
 		else:army.waitingStamp=stamp
 	for ship in game.get("ships",[]):
 		if int(ship.team)==0 and ship.kind=="transport" and float(ship.hp)>0:
-			NavalExploration.tick_player(game,grid,ensure_sea_distances(),army_can_traverse,merchant_land_path,territory_allocation.get("territory",{}));break
+			NavalExploration.tick_player(game,grid,ensure_sea_distances(),army_can_traverse,merchant_land_path,territory_allocation.get("national",{}));break
 
 func collect_discovery(team: int,position: Dictionary) -> void:
 	var result:=Discoveries.collect(game,team,position)
 	if result.has("text"):
 		landmark_stamp=""
+		if result.landmark.kind=="village":refresh_city_territory()
 		if team==0:update_status(result.text)
 func army_can_traverse(p: Dictionary) -> bool:
 	var c:=int(p.c);var r:=int(p.r)
@@ -2483,7 +2494,7 @@ func _process(delta: float) -> void:
 				AIMilitary.plan_war(game,team)
 				AIMilitary.scout(game,team,army_can_traverse,merchant_land_path,func(t,p):return Campaign.visible_now(game,t,p))
 				AIMilitary.plan_attack(game,team,merchant_land_path)
-				if "shipbuilding" in game.research[team].known:AINavy.plan(game,team,grid,ensure_sea_distances(),army_can_traverse,merchant_land_path,territory_allocation.get("territory",{}),prepare_ai_settlement_cell,ai_sea_site_ok)
+				if "shipbuilding" in game.research[team].known:AINavy.plan(game,team,grid,ensure_sea_distances(),army_can_traverse,merchant_land_path,territory_allocation.get("national",{}),prepare_ai_settlement_cell,ai_sea_site_ok)
 			for town in game.cities:
 				if int(town.team)>0 and not town.get("reservePendingV168",false):town.ruralPlanDue=true
 		var previous_age:=DetailView.Period.campaign_age(game,0)
@@ -2775,8 +2786,8 @@ func toggle_detail(crossing_to_neighbor:=false) -> void:
 			update_status("Oota asuniku saabumist.")
 			return
 		if settler_mode:refresh_city_territory()
-		if settler_mode and territory_allocation.get("territory",{}).has(str(int(settler.c))+":"+str(int(settler.r))):
-			update_status("See ruut kuulub olemasolevale linnale. Vali uus vaba ruut.")
+		if settler_mode and territory_allocation.get("national",{}).has(str(int(settler.c))+":"+str(int(settler.r))):
+			update_status("See ruut on juba riigi valduses. Vali uus vaba ruut.")
 			return
 		world_camera_target = camera_target
 		world_zoom = zoom
@@ -2873,9 +2884,9 @@ func select_city_site() -> void:
 	var occupied:=false
 	for city in game.cities:
 		if int(city.c)==int(settler.c) and int(city.r)==int(settler.r):occupied=true;break
-	if city_created:refresh_city_territory()
+	refresh_city_territory()
 	var tile_key:=str(int(settler.c))+":"+str(int(settler.r))
-	var territory_owned: bool=territory_allocation.get("territory",{}).has(tile_key)
+	var territory_owned: bool=territory_allocation.get("national",{}).has(tile_key)
 	var error := Settlement.site_rule(settler,site_position,game.cities,occupied,territory_owned,local_dry,detail_root.resources)
 	if error != "":
 		update_status(error + " Vali hiirega teine koht detailkaardil.")
@@ -4491,7 +4502,7 @@ func manage_ai_settlers(team: int) -> void:
 			person.landed=true;person.localTarget=null;person.erase("aiSettlementGoal")
 		if person.get("localTarget")!=null:continue
 		var c:=int(person.c);var r:=int(person.r);var key:=str(c)+":"+str(r)
-		if territory_allocation.get("territory",{}).has(key):
+		if territory_allocation.get("national",{}).has(key):
 			if not person.has("aiRejectedSites"):person.aiRejectedSites=[]
 			if key not in person.aiRejectedSites:person.aiRejectedSites.append(key)
 			person.landed=false;continue
@@ -4537,7 +4548,7 @@ func choose_ai_settlement_tile(person: Dictionary) -> Variant:
 	for r in range(maxi(0,r0-span),mini(Grid.ROWS-1,r0+span)+1):
 		for c in range(maxi(0,c0-span),mini(Grid.COLS-1,c0+span)+1):
 			var d:=absi(c-c0)+absi(r-r0);var key:=str(c)+":"+str(r);var cell: Dictionary=grid[r*Grid.COLS+c]
-			if d>span or not cell.land or cell.mountain or territory_allocation.get("territory",{}).has(key) or key in person.get("aiRejectedSites",[]):continue
+			if d>span or not cell.land or cell.mountain or territory_allocation.get("national",{}).has(key) or key in person.get("aiRejectedSites",[]):continue
 			var near:=999
 			for city in game.cities:near=mini(near,maxi(absi(c-int(city.c)),absi(r-int(city.r))))
 			if near<Settlement.AI_SPACING:continue
@@ -4567,7 +4578,7 @@ func ai_first_village_survey(person: Dictionary,target: Dictionary,tile: Diction
 	var c:=int(tile.c);var r:=int(tile.r)
 	if c<0 or r<0 or c>=Grid.COLS or r>=Grid.ROWS:return null
 	var key:=str(c)+":"+str(r);var cell:Dictionary=grid[r*Grid.COLS+c]
-	if not cell.land or cell.mountain or territory_allocation.get("territory",{}).has(key):return null
+	if not cell.land or cell.mountain or territory_allocation.get("national",{}).has(key):return null
 	prepare_ai_settlement_cell(cell)
 	if not cell.deposits.get("wood",false) or not cell.deposits.get("stone",false):return null
 	var path:Variant=merchant_land_path(person,tile,int(person.team))

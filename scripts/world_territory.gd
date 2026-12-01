@@ -23,27 +23,49 @@ static func point(heights: PackedFloat32Array,x: float,z: float,lift: float,mesh
 	var height:=Terrain.mesh_elevation(mesh_samples,world_x,world_z) if mesh_samples!=null else Terrain.elevation(heights,world_x,world_z)
 	return Vector3((x-Grid.COLS/2.0)*2.0,height+lift,(z-Grid.ROWS/2.0)*2.0)
 
-static func add_vertex(surface: SurfaceTool,heights: PackedFloat32Array,x: float,z: float,alpha: float,mesh_samples: Variant=null) -> void:
-	surface.set_color(Color(1,1,1,alpha));surface.add_vertex(point(heights,x,z,0.055,mesh_samples))
-
 static func fill(parent: Node3D,cells: Dictionary,heights: PackedFloat32Array,color: Color,opacity: float,mesh_samples: Variant=null) -> void:
 	if cells.is_empty():return
-	var bounds:=Rect2i(99999,99999,0,0);var max_c:=-1;var max_r:=-1
+	var occupied:Dictionary={}
+	var lo:=Vector2i(Grid.COLS,Grid.ROWS);var hi:=Vector2i.ZERO
 	for key in cells:
-		var p:=str(key).split(":");var c:=int(p[0]);var r:=int(p[1])
-		bounds.position.x=mini(bounds.position.x,c);bounds.position.y=mini(bounds.position.y,r);max_c=maxi(max_c,c);max_r=maxi(max_r,r)
-	var step:=0.2;var surface:=SurfaceTool.new();surface.begin(Mesh.PRIMITIVE_TRIANGLES);var triangles:=0
-	for iz in range((max_r-bounds.position.y+3)*5):
-		var z:=float(bounds.position.y-1)+iz*step
-		for ix in range((max_c-bounds.position.x+3)*5):
-			var x:=float(bounds.position.x-1)+ix*step
-			var values:=[field(cells,x,z),field(cells,x+step,z),field(cells,x,z+step),field(cells,x+step,z+step)]
-			if values.max()<0.42:continue
-			for k in [0,2,1,1,2,3]:
-				add_vertex(surface,heights,x+(k%2)*step,z+floori(float(k)/2)*step,smooth((values[k]-0.40)/0.20),mesh_samples)
-			triangles+=2
-	if triangles==0:return
-	var mesh:=MeshInstance3D.new();mesh.mesh=surface.commit()
+		var pair:=str(key).split(":")
+		var tile:=Vector2i(int(pair[0]),int(pair[1]))
+		occupied[tile]=true
+		lo=lo.min(tile);hi=hi.max(tile)
+	# Align the fill with the actual terrain triangles and share vertices at
+	# triangle edges. The interpolated ownership field still softens the coast.
+	var divisions:=Terrain.SUBDIVISIONS
+	var origin:=lo-Vector2i.ONE
+	var extent:=(hi-lo+Vector2i(3,3))*divisions+Vector2i.ONE
+	var values:=PackedFloat32Array();values.resize(extent.x*extent.y)
+	var vertex_ids:=PackedInt32Array();vertex_ids.resize(values.size());vertex_ids.fill(-1)
+	var positions:=PackedVector3Array();var colors:=PackedColorArray();var indices:=PackedInt32Array()
+	for iz in extent.y:
+		var z:=origin.y+float(iz)/divisions-0.5
+		var r:=floori(z);var v:=smooth(z-r)
+		for ix in extent.x:
+			var x:=origin.x+float(ix)/divisions-0.5
+			var c:=floori(x);var u:=smooth(x-c)
+			var north:=lerpf(float(occupied.has(Vector2i(c,r))),float(occupied.has(Vector2i(c+1,r))),u)
+			var south:=lerpf(float(occupied.has(Vector2i(c,r+1))),float(occupied.has(Vector2i(c+1,r+1))),u)
+			values[iz*extent.x+ix]=lerpf(north,south,v)
+	for iz in extent.y-1:
+		for ix in extent.x-1:
+			var a:=iz*extent.x+ix;var b:=a+1;var c:=a+extent.x;var d:=c+1
+			if maxf(maxf(values[a],values[b]),maxf(values[c],values[d]))<0.42:continue
+			for sample:int in [a,c,b,b,c,d]:
+				if vertex_ids[sample]<0:
+					vertex_ids[sample]=positions.size()
+					var x:=origin.x+float(sample%extent.x)/divisions
+					var z:=origin.y+float(floori(float(sample)/extent.x))/divisions
+					positions.append(point(heights,x,z,0.055,mesh_samples))
+					colors.append(Color(1,1,1,smooth((values[sample]-0.40)/0.20)))
+				indices.append(vertex_ids[sample])
+	if indices.is_empty():return
+	var arrays:=[];arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX]=positions;arrays[Mesh.ARRAY_COLOR]=colors;arrays[Mesh.ARRAY_INDEX]=indices
+	var geometry:=ArrayMesh.new();geometry.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	var mesh:=MeshInstance3D.new();mesh.mesh=geometry
 	var mat:=StandardMaterial3D.new();mat.albedo_color=color;mat.albedo_color.a=opacity
 	mat.vertex_color_use_as_albedo=true;mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;mat.cull_mode=BaseMaterial3D.CULL_DISABLED

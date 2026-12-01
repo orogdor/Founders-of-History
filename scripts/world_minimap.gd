@@ -56,7 +56,7 @@ func refresh_map() -> void:
 						elif cell.mountain:
 							image.set_pixel(c*2,r*2+1,ink);image.set_pixel(c*2+1,r*2,ink)
 						else:image.set_pixel(c*2+1,r*2+1,ink)
-	var owned: Dictionary=host.territory_allocation.get("territory",{})
+	var owned: Dictionary=host.territory_allocation.get("national",{})
 	var urban: Dictionary=host.territory_allocation.get("urban",{})
 	for key in owned:
 		if not host.reveal_all and not host.game.explored[0].has(key):continue

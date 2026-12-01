@@ -8,7 +8,7 @@ const AI_SPACING := 9
 static func site_rule(settler: Dictionary, point: Vector2, cities: Array, occupied: bool, territory_owned: bool, passable: Callable, resources: Array) -> String:
 	if not settler.get("landed",false) or not settler.get("path",[]).is_empty(): return "Ava esmalt asuniku detailkaart."
 	if occupied: return "Sellel ruudul on juba linn."
-	if territory_owned: return "See ruut kuulub olemasoleva linna alasse."
+	if territory_owned: return "See ruut on juba riigi valduses."
 	var spacing := AI_SPACING if settler.team > 0 else PLAYER_SPACING
 	for city in cities:
 		if maxi(abs(int(city.c)-int(settler.c)),abs(int(city.r)-int(settler.r))) < spacing:

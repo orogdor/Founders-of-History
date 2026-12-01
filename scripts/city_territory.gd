@@ -31,31 +31,36 @@ static func urban_tile(city: Dictionary,p: Dictionary,radius: float) -> bool:
  return sqrt(dx*dx+dz*dz)<=(radius+0.28)*contour
 
 static func county_tile_limit(radius: float) -> int:
- return 3*int(pow(city_extent(radius),2))
+ return 6*int(pow(city_extent(radius),2))
 
 static func county_search_radius(radius: float) -> int:
- return ceili((sqrt(3.0)*city_extent(radius)-1.0)/2.0)
+ return ceili((sqrt(float(county_tile_limit(radius)))-1.0)/2.0)
 
 static func county_footprint(city: Dictionary,radius: float,cell_at: Callable) -> Array:
- var span:=county_search_radius(radius);var queue: Array=[{"c":city.c,"r":city.r}];var seen: Dictionary={};var tiles: Array=[];var cursor:=0
+ var span:=county_search_radius(radius)
+ var side:=2*span+1
+ var queue:Array[Vector2i]=[Vector2i.ZERO]
+ var seen:Dictionary={Vector2i.ZERO:true}
+ var ranked:Array=[]
+ var cursor:=0
  while cursor<queue.size():
-  var p: Dictionary=queue[cursor];cursor+=1
-  var key:=str(int(p.c))+":"+str(int(p.r))
-  if seen.has(key) or maxi(absi(int(p.c-city.c)),absi(int(p.r-city.r)))>span:continue
-  seen[key]=true
-  var cell: Variant=cell_at.call(p)
+  var offset:=queue[cursor];cursor+=1
+  var p:={"c":int(city.c)+offset.x,"r":int(city.r)+offset.y}
+  var cell:Variant=cell_at.call(p)
   if cell==null:continue
-  tiles.append(p)
+  # The sort order is urban first, then distance, row and column.
+  var priority:=offset.length_squared()+(0 if urban_tile(city,p,radius) else side*side)
+  ranked.append([((priority*side+offset.y+span)*side+offset.x+span),p])
   if not cell.land:continue
-  for direction in ADJACENT:queue.append({"c":int(p.c)+direction.x,"r":int(p.r)+direction.y})
- tiles.sort_custom(func(a,b):
-  var au:=urban_tile(city,a,radius);var bu:=urban_tile(city,b,radius)
-  if au!=bu:return au
-  var ad:=pow(float(a.c-city.c),2)+pow(float(a.r-city.r),2);var bd:=pow(float(b.c-city.c),2)+pow(float(b.r-city.r),2)
-  if ad!=bd:return ad<bd
-  if a.r!=b.r:return a.r<b.r
-  return a.c<b.c)
- return tiles.slice(0,mini(tiles.size(),county_tile_limit(radius)))
+  for direction in ADJACENT:
+   var neighbor:=offset+direction
+   if absi(neighbor.x)>span or absi(neighbor.y)>span or seen.has(neighbor):continue
+   seen[neighbor]=true
+   queue.append(neighbor)
+ ranked.sort_custom(func(a,b):return a[0]<b[0])
+ var tiles:Array=[]
+ for index in mini(ranked.size(),county_tile_limit(radius)):tiles.append(ranked[index][1])
+ return tiles
 
 static func urban_expansion_fits(city: Dictionary,tiles: Array) -> bool:
  var lo_c:=int(city.c);var hi_c:=lo_c;var lo_r:=int(city.r);var hi_r:=lo_r
@@ -91,9 +96,11 @@ static func allocate_territory(input_cities: Array,cell_at: Callable,radius_of: 
  cities.sort_custom(func(a,b):return int(a.id)<int(b.id))
  var territory: Dictionary={};var urban: Dictionary={};var reserved: Dictionary={};var baseline: Dictionary={};var counts: Dictionary={}
  for city in cities:urban[str(int(city.id))]={};counts[str(int(city.id))]=0
+ var claimed_points:Dictionary={}
+ for city in cities:claimed_points[str(int(city.id))]=[]
  var claim=func(city,p):
   var key:=key_of(p);var id:=str(int(city.id))
-  if not territory.has(key):territory[key]=city;counts[id]=int(counts[id])+1
+  if not territory.has(key):territory[key]=city;counts[id]=int(counts[id])+1;claimed_points[id].append(p)
  for city in cities:
   reserved[key_of(city)]=city
   for key in city.get("districts",{}):
@@ -141,11 +148,11 @@ static func allocate_territory(input_cities: Array,cell_at: Callable,radius_of: 
   for dr in range(-6,7):
    for dc in range(-6,7):
     if urban_tile(city,{"c":city.c+dc,"r":city.r+dr},radius):target+=1
-  _fill(city,target,true,cell_at,radius_of,territory,urban,counts,allowed,claim)
- for city in order:_fill(city,county_tile_limit(float(radius_of.call(city))),false,cell_at,radius_of,territory,urban,counts,allowed,claim)
+  _fill(city,target,true,cell_at,radius_of,territory,urban,counts,claimed_points,allowed,claim)
+ for city in order:_fill(city,county_tile_limit(float(radius_of.call(city))),false,cell_at,radius_of,territory,urban,counts,claimed_points,allowed,claim)
  return {"territory":territory,"urban":urban}
 
-static func _fill(city: Dictionary,target: int,is_urban: bool,cell_at: Callable,radius_of: Callable,territory: Dictionary,urban: Dictionary,counts: Dictionary,allowed: Callable,claim: Callable) -> void:
+static func _fill(city: Dictionary,target: int,is_urban: bool,cell_at: Callable,radius_of: Callable,territory: Dictionary,urban: Dictionary,counts: Dictionary,claimed_points: Dictionary,allowed: Callable,claim: Callable) -> void:
  var min_c:=int(city.c);var max_c:=min_c;var min_r:=int(city.r);var max_r:=min_r
  var radius: float=radius_of.call(city);var city_id:=str(int(city.id));var urban_set: Dictionary=urban[city_id]
  var front:=Frontier.new();var span:=county_search_radius(radius)+ceili(radius/2)+2
@@ -155,9 +162,7 @@ static func _fill(city: Dictionary,target: int,is_urban: bool,cell_at: Callable,
   front.push(p,(10000.0 if is_urban and not urban_tile(city,p,radius) else 0.0)+squared_distance(city,p)+(p.r-city.r)*0.0001+(p.c-city.c)*0.00001)
  enqueue.call(city)
  if not is_urban:
-  for key in territory:
-   if territory[key].id==city.id:
-    var parts:=str(key).split(":");enqueue.call({"c":int(parts[0]),"r":int(parts[1])})
+  for p in claimed_points[city_id]:enqueue.call(p)
  while front.size()>0 and (urban_set.size()<target if is_urban else int(counts[city_id])<target):
   var p: Dictionary=front.pop();var cell: Variant=cell_at.call(p)
   if cell==null or (is_urban and cell.get("mountain",false)) or not allowed.call(city,p):continue
@@ -174,3 +179,29 @@ static func _fill(city: Dictionary,target: int,is_urban: bool,cell_at: Callable,
   if is_urban:
    urban_set[key_of(p)]=true;min_c=mini(min_c,int(p.c));max_c=maxi(max_c,int(p.c));min_r=mini(min_r,int(p.r));max_r=maxi(max_r,int(p.r))
   for direction in ADJACENT:enqueue.call({"c":int(p.c)+direction.x,"r":int(p.r)+direction.y})
+
+# Political ownership includes the small rural footprint of each claimed village.
+# City jurisdiction remains authoritative for buildings and developed districts.
+static func national_territory(counties: Dictionary, villages: Array, cell_at: Callable) -> Dictionary:
+ var national := counties.duplicate()
+ var active := []
+ for village in villages:
+  if village.get("kind") != "village" or village.get("claimedBy") == null or village.get("destroyedV276", false):continue
+  var cell: Variant = cell_at.call(village)
+  if cell == null or not cell.land:continue
+  var team := int(village.claimedBy)
+  var center := key_of(village)
+  if counties.has(center) and int(counties[center].team) != team:continue
+  active.append({"team":team,"c":int(village.c),"r":int(village.r),"id":-1-int(village.r)*CampaignGrid.COLS-int(village.c)})
+ active.sort_custom(func(a,b):return int(a.id)>int(b.id))
+ for site in active:
+  var center := key_of(site)
+  if not national.has(center):national[center]=site
+ for site in active:
+  for direction in ADJACENT:
+   var p := {"c":int(site.c)+direction.x,"r":int(site.r)+direction.y}
+   var key := key_of(p)
+   if national.has(key):continue
+   var cell: Variant = cell_at.call(p)
+   if cell != null and cell.land:national[key]=site
+ return national
