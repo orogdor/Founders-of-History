@@ -13,12 +13,16 @@ func tick(state: Dictionary,city: Dictionary,dt: float,context_at: Callable,nav_
   if not ctx.world.has("workers"):ctx.world.workers={}
   for b in ctx.economy.buildings:
    if b.type=="house" and b.get("ready",false) and float(b.get("hp",0))>0:houses.append({"ctx":ctx,"building":b})
-   if b.type=="market" and b.get("ready",false) and not b.get("disabled",false) and float(b.get("hp",0))>0 and float(b.get("assigned",1))>0.01:markets.append({"ctx":ctx,"building":b})
+   if b.type in ["market","merchant_house"] and b.get("ready",false) and not b.get("virtual",false) and not b.get("disabled",false) and float(b.get("hp",0))>0 and float(b.get("assigned",0 if b.type=="merchant_house" else 1))>0.01:markets.append({"ctx":ctx,"building":b})
  if markets.is_empty():
+  var returning := false
   for ctx in contexts:
    for id in ctx.world.workers:
-    if str(id).begins_with("shopper:"):ctx.world.workers[id].visible=false;ctx.world.workers[id].moving=false
-  return
+    if not str(id).begins_with("shopper:"):continue
+    var shopper: Dictionary = ctx.world.workers[id]
+    if shopper.get("shoppingPhase")=="home" and float(shopper.get("carried",0))>0:returning=true
+    else:shopper.visible=false;shopper.moving=false
+  if not returning:return
  var stock: Dictionary=city.economy.realms[city.team].resources
  for index in mini(64,houses.size()):
   var home: Dictionary=houses[index].ctx;var house: Dictionary=houses[index].building
@@ -26,6 +30,7 @@ func tick(state: Dictionary,city: Dictionary,dt: float,context_at: Callable,nav_
   var worker: Variant=null
   for ctx in contexts:
    if ctx.world.workers.has(id):worker=ctx.world.workers[id];break
+  if markets.is_empty() and (worker==null or float(worker.get("carried",0))<=0):continue
   if worker==null:
    var initial: Dictionary={"workerKey":id};var nav: LocalNavigation=nav_for.call(home,initial)
    var point: Variant=nav.nearest(Nav.door(house))
@@ -46,12 +51,17 @@ func tick(state: Dictionary,city: Dictionary,dt: float,context_at: Callable,nav_
     var nav: LocalNavigation=nav_for.call(home,worker);nav.move(worker,Nav.door(house),dt,3.0,true)
    Travelers.attach(city,worker,context_at);continue
   var ordered:=markets.duplicate()
-  ordered.sort_custom(func(a,b):return absi(int(a.ctx.c)-int(home.c))+absi(int(a.ctx.r)-int(home.r))<absi(int(b.ctx.c)-int(home.c))+absi(int(b.ctx.r)-int(home.r)))
+  ordered.sort_custom(func(a,b):
+   var da:=absi(int(a.ctx.c)-int(home.c))+absi(int(a.ctx.r)-int(home.r))
+   var db:=absi(int(b.ctx.c)-int(home.c))+absi(int(b.ctx.r)-int(home.r))
+   if da!=db:return da<db
+   var origin:=Vector2(house.x,house.z)
+   return origin.distance_squared_to(Vector2(a.building.x,a.building.z))<origin.distance_squared_to(Vector2(b.building.x,b.building.z)))
   var market: Variant=null
   for choice in ordered:
    if is_same(choice.ctx,home) or path_for.call(worker,choice.ctx,int(worker.team))!=null:market=choice;break
   if market==null:worker.status="Tee turule puudub";Travelers.attach(city,worker,context_at);continue
-  worker.status="Läheb turule söögi järele"
+  worker.status="Läheb kaupmehe juurde" if market.building.type=="merchant_house" else "Läheb turule söögi järele"
   if not Travelers.travel(state,worker,market.ctx,dt,context_at,nav_for,path_for):Travelers.attach(city,worker,context_at);continue
   var nav: LocalNavigation=nav_for.call(market.ctx,worker)
   if not nav.move(worker,Nav.door(market.building),dt,3.0,true):Travelers.attach(city,worker,context_at);continue

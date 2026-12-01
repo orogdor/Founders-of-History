@@ -110,10 +110,20 @@ static func pay_visit(state: Dictionary,cargo: Dictionary,city: Dictionary) -> v
 	if not cargo.has("fees"):cargo.fees=[]
 	cargo.fees.append({"city":city.id,"time":state.time,"goods":paid})
 
+# Ordinary dispatches are limited per trading partner. Each staffed shop adds
+# one export slot shared by all partners of its city, including its districts.
+static func staffed_shops(city: Dictionary) -> int:
+	var count := 0
+	for shop in buildings(city):
+		if shop.type=="merchant_house" and shop.get("ready",false) and float(shop.get("hp",0))>0 and not shop.get("disabled",false) and not shop.get("virtual",false) and float(shop.get("assigned",0))>0.01:
+			count += 1
+	return count
+
 static func plan(state: Dictionary,find_path: Callable,cells: Array=[],distances: PackedInt32Array=PackedInt32Array()) -> int:
 	if not state.has("shipments"):state.shipments=[]
 	if not state.has("nextShipment"):state.nextShipment=0
 	var towns: Array=[];var count:=0
+	var shop_slots := {}
 	for city in state.cities:
 		if not city.get("tradeDisabled",false):towns.append(city)
 	for destination in towns:
@@ -134,10 +144,15 @@ static func plan(state: Dictionary,find_path: Callable,cells: Array=[],distances
 		for entry in sources:
 			var from: Dictionary=entry.city
 			if from.id==destination.id or not Diplomacy.merchant_access(state,int(destination.team),from):continue
-			var dispatched:=false
+			var ordinary_busy := false
+			var shops_busy := 0
 			for cargo in state.shipments:
-				if cargo.from==from.id and cargo.team==destination.team:dispatched=true;break
-			if dispatched:continue
+				if cargo.from!=from.id:continue
+				if cargo.get("merchantHouseExport",false):shops_busy+=1
+				elif cargo.team==destination.team:ordinary_busy=true
+			if ordinary_busy:
+				if not shop_slots.has(from.id):shop_slots[from.id]=staffed_shops(from)
+				if shops_busy>=int(shop_slots[from.id]):continue
 			var src:=city_stock(from);var reserve:=demand(state,from);var goods: Dictionary={};var room:=40.0
 			var budget:=INF if from.team==destination.team else float(dst.get("gold",0))
 			for rank in ranked:
@@ -158,6 +173,7 @@ static func plan(state: Dictionary,find_path: Callable,cells: Array=[],distances
 			if from.team!=destination.team:dst.gold=float(dst.get("gold",0))-cost;src.gold=float(src.get("gold",0))+cost
 			for key in goods:src[key]=float(src.get(key,0))-float(goods[key])
 			var cargo={"id":state.nextShipment,"merchantV87":true,"team":destination.team,"from":from.id,"to":destination.id,"c":from.c,"r":from.r,"goods":goods,"legs":legs,"leg":0,"path":legs[0].path.duplicate(true),"mode":legs[0].mode,"rangeLeft":SEA_RANGE if legs[0].mode=="sea" else ROAD_RANGE,"startedAt":state.time,"travelClock":0,"fees":[],"status":"Teel"}
+			if ordinary_busy:cargo.merchantHouseExport=true
 			state.nextShipment=int(state.nextShipment)+1;pay_visit(state,cargo,from);state.shipments.append(cargo);count+=1;break
 	return count
 

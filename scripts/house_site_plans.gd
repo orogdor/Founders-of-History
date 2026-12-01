@@ -99,7 +99,6 @@ static func roman_layout(shape: int) -> Dictionary:
 	var plan:=Period.get_plan("house@2").duplicate(true)
 	Recipe.set_rooms(plan,spec,"plank" if shape==0 else "arched","lattice")
 	Recipe.set_yard_and_items(plan,spec)
-	if shape==0:plan.openings[0].style="tabernaFront"
 	plan.wallStyle=spec.wall;plan.wallScale=spec.height;plan.roofForm=spec.roof;plan.roofHeight=spec.rise
 	if spec.has("ring"):plan.courtRoof=spec.ring.duplicate()
 	plan.base=spec.base;plan.porch="none";plan.romanCourtyardVariant=2;plan.siteShape=shape
@@ -124,6 +123,21 @@ static func roman_layout(shape: int) -> Dictionary:
 	var layout:={"plan":plan,"outline":corners,"floors":floors,"yard":yard}
 	roman_layouts[shape]=layout
 	return layout
+
+# Update only exact copies of the former automatic house. A player's edited
+# shopfront or furniture is part of their saved design.
+static var former_shopfront := {}
+static func update_old_shopfronts(city: Dictionary) -> void:
+	var contexts := [city]
+	contexts.append_array(city.get("districts",{}).values())
+	if former_shopfront.is_empty():
+		former_shopfront=JSON.parse_string(JSON.stringify(Period.get_plan("merchant_house")))
+		former_shopfront.id="house@2"
+	for context in contexts:
+		for building in context.economy.buildings:
+			var design: Dictionary = building.get("houseDesignV354",{})
+			if building.type=="house" and design.get("id","")=="house@2" and design.get("siteShape",-1)==0 and design==former_shopfront:
+				building.houseDesignV354=roman_layout(0).plan.duplicate(true)
 
 static func footprint(shape: int,id: String) -> PackedVector2Array:
 	return roman_layout(shape).outline if id=="house@2" else PackedVector2Array(OUTLINES[shape])
@@ -206,7 +220,7 @@ static func choose(id: String, mode: int, position: Vector2, angle: Variant, see
 		var center := Vector2(b.x,b.z)
 		if center.distance_squared_to(position)>900:continue
 		var yaw:=float(b.get("buildingRotationV228",0))
-		if old.id=="house@2" and old.get("romanCourtyardVariant",0)!=2 and old.get("yard") is Array:
+		if old.get("yard") is Array and (old.id=="merchant_house" or (old.id=="house@2" and old.get("romanCourtyardVariant",0)!=2)):
 			var poly:=PackedVector2Array()
 			var origin:=Collision.origin(old)
 			var fit: Dictionary=Fits.data[old.id]

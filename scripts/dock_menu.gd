@@ -18,7 +18,7 @@ const CATEGORY_TYPES:={
 	"resources":"lumber forester saw quarry mason claypit pottery_kiln mine coal smelter smith coppermine tinmine bronze_foundry steelworks oilwell refinery nitrate powdermill engineworks master_workshop",
 	"military":"barracks archery crossbow_range stable armorer armor_workshop palisade watchtower stonewall stonetower reinforced_wall gatehouse castle keep siegeworkshop harbor",
 	"science":"library school public_school high_school study scriptorium academy university printer observatory monastery chapel polytechnic laboratory",
-	"services":"dock bridge road_depot cartwright guildhall trade_yard tavern inn infirmary railstation powerplant autofactory airfield"
+	"services":"dock bridge road_depot cartwright guildhall merchant_house trade_yard tavern inn infirmary railstation powerplant autofactory airfield"
 }
 var host: Node
 var hud: Control
@@ -469,6 +469,8 @@ func refresh_build_card(city: Dictionary, entry: Dictionary) -> void:
 	var detail: Label = entry.detail
 	card.disabled = not rule.is_empty()
 	var tooltip: String = entry.name + " · " + subtitle + extra
+	var service: String = Economy.DATA.data.buildings[entry.type].get("service","")
+	if not service.is_empty():tooltip += "\n" + service
 	if card.tooltip_text != tooltip:card.tooltip_text = tooltip
 	if detail.text != subtitle:detail.text = subtitle
 	if entry.has("mode_label"):

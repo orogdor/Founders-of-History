@@ -18,7 +18,7 @@
     "height": 109,
     "roof": "gable",
     "props": [
-      ["romanTaberna", 471, 343],
+      ["table", 442, 262],
       ["jar", 560, 300],
       ["vegBed", 380, 446],
       ["vegBed", 493, 447],

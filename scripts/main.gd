@@ -1617,7 +1617,7 @@ func build_ui() -> void:
 	build_row.add_child(build_primary)
 	build_select = OptionButton.new()
 	build_select.custom_minimum_size.x = 220
-	for type in ["lumber","house","quarry","hunter","fisher","dock","well","study","farm","field","saw","mill","bakery","warehouse","cellar","forester","claypit","coppermine","tinmine","mine","gem_mine","pottery_kiln","mason","bronze_foundry","cartwright","road_depot","coal","smelter","smith","scriptorium","library","academy","vegetable_garden","orchard","dairy","spice_garden","coffee_farm","flax_farm","silk_farm","dye_garden","cocoa_farm","rubber_farm","weaver","jeweler","silk_weaver","perfumery","chocolatier","electronics_factory","barracks","archery","harbor","market","pasture","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory","printer","nitrate","powdermill","steelworks","engineworks","oilwell","refinery","powerplant","autofactory","watermill","windmill","guildhall","master_workshop","armor_workshop","infirmary","trade_yard","inn","railstation","airfield","stable","crossbow_range","siegeworkshop","bridge","palisade","stonewall","reinforced_wall","woodgate","gatehouse","watchtower","stonetower","keep"]:
+	for type in ["lumber","house","quarry","hunter","fisher","dock","well","study","farm","field","saw","mill","bakery","warehouse","cellar","forester","claypit","coppermine","tinmine","mine","gem_mine","pottery_kiln","mason","bronze_foundry","cartwright","road_depot","coal","smelter","smith","scriptorium","library","academy","vegetable_garden","orchard","dairy","spice_garden","coffee_farm","flax_farm","silk_farm","dye_garden","cocoa_farm","rubber_farm","weaver","jeweler","silk_weaver","perfumery","chocolatier","electronics_factory","barracks","archery","harbor","market","merchant_house","pasture","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory","printer","nitrate","powdermill","steelworks","engineworks","oilwell","refinery","powerplant","autofactory","watermill","windmill","guildhall","master_workshop","armor_workshop","infirmary","trade_yard","inn","railstation","airfield","stable","crossbow_range","siegeworkshop","bridge","palisade","stonewall","reinforced_wall","woodgate","gatehouse","watchtower","stonetower","keep"]:
 		var label: String=Economy.DATA.data.buildings[type].name
 		build_select.add_item(label)
 		build_select.set_item_metadata(build_select.item_count-1,type)
@@ -1924,9 +1924,10 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2) -> Di
 		if existing.type=="field" and float(existing.get("hp",0))>0 and FarmingRules.field_contains(existing,{"x":requested.x,"z":requested.y},17 if type=="market" else 6):
 			return {"error":"Hoone ei mahu põllule. Vali koht põllu kõrval.","point":requested}
 	var house_choice: Dictionary = {}
-	if type=="house" and house_mode!=HouseSites.MANUAL:
-		var id := house_designer_id(type,city)
-		house_choice = HouseSites.choose(id,house_mode,requested,build_angle,int(game.seed),city_nav,city.economy.buildings,city_heights,city.economy.realms[city.team].resources)
+	if type=="merchant_house" or (type=="house" and house_mode!=HouseSites.MANUAL):
+		var id := "house@2" if type=="merchant_house" else house_designer_id(type,city)
+		var mode := 1 if type=="merchant_house" else house_mode
+		house_choice = HouseSites.choose(id,mode,requested,build_angle,int(game.seed),city_nav,city.economy.buildings,city_heights,city.economy.realms[city.team].resources)
 		if house_choice.has("error"):return {"point":requested,"error":house_choice.error,"house":house_choice}
 	var target:=requested;var coast: Dictionary={};var deposit_id: int=-1
 	if type in ["fisher","harbor","dock"]:
@@ -3617,7 +3618,9 @@ func apply_loaded_game() -> void:
 	pending_load = {}
 	autosave_suspended=false
 	game = data.game
-	for city in game.get("cities",[]):DistrictContexts.restore(city)
+	for city in game.get("cities",[]):
+		DistrictContexts.restore(city)
+		HouseSites.update_old_shopfronts(city)
 	district_agents.clear();detail_district={}
 	seed_input.text=str(game.get("seedInputText",""))
 	for i in tempo_select.item_count:
@@ -4173,7 +4176,9 @@ func place_city_building() -> void:
 	if city.has("districtOf"):
 		economy=DistrictContexts.build_economy(game.cities[active_city_index],city)
 	var design:Dictionary=game.get("houseDesignTemplatesV354",{}).get(type,{})
-	if not house_choice.is_empty():
+	if type=="merchant_house" and design.is_empty():
+		design=DetailView.Period.get_plan(type)
+	elif type=="house" and not house_choice.is_empty():
 		design=HouseSites.design(house_designer_id(type,city),house_choice.shape,HouseSites.recipe(city.economy.realms[city.team].resources))
 	var result:=Economy.place_building(economy,0,type,target,passable,build_site_clear,true,cost)
 	if result.has("error"):update_status(result.error);return

@@ -43,7 +43,7 @@ static func connections(buildings: Array) -> Array:
   for j in mini(2,sorted.size()):add_link(links,seen,sites,i,int(sorted[j].index),"nearby")
  var hubs:=[]
  for i in sites.size():
-  if sites[i].type in ["hall","market","well","inn","trade_yard"]:hubs.append(i)
+  if sites[i].type in ["hall","market","well","inn","merchant_house","trade_yard"]:hubs.append(i)
  for i in sites.size():
   if sites[i].type not in ["house","warehouse","barracks"]:continue
   var sorted:=[]

@@ -141,7 +141,7 @@ func refresh() -> void:
 	var default_efficiency:=1.0 if assigned>=limit or limit<=0 else assigned/limit
 	set_value("efficiency","%d%%" % roundi(clampf(float(b.get("efficiency",default_efficiency))*100,0,100)))
 	var out: String=definition.get("out","")
-	set_value("production","%.0f %s" % [float(definition.get("rate",0)),str(Economy.DATA.data.resource_names.get(out,out))] if not out.is_empty() else "—")
+	set_value("production","%.0f %s" % [float(definition.get("rate",0)),str(Economy.DATA.data.resource_names.get(out,out))] if not out.is_empty() else definition.get("service","—"))
 	set_value("input",format_resources(definition.get("input",{})));set_value("cost",format_resources(definition.get("cost",{})))
 	if educational:
 		var science:=Research.city_science(city,host.game.research[city.team].known)
