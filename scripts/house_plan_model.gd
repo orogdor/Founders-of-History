@@ -886,8 +886,28 @@ func add_woven_wall(a: Vector3,b: Vector3,low: float,high: float,width: float,en
 
 # The roof surface and reed courses follow the source designer's sampling;
 # vents and finer era-specific roof details remain to be ported.
+# A convex free-form room can carry a hipped roof with one face per outer wall.
+func add_hipped_polygon(room: Dictionary, design: Dictionary, lift: float) -> void:
+ var outline:=Plan.room_polygon(room)
+ var center:=roof_center(outline)
+ var rim:=PackedVector3Array()
+ var wall_top:=0.88+lift
+ for p in outline:
+  rim.append(local(p+(p-center).normalized()*17.0,wall_top+0.035))
+ var peak:=local(center,wall_top+float(design.get("roofHeight",100))/100.0)
+ var cover:=SurfaceTool.new()
+ cover.begin(Mesh.PRIMITIVE_TRIANGLES)
+ cover.set_material(roof_surface_material())
+ for i in rim.size():
+  roof_panel(cover,rim[i],rim[(i+1)%rim.size()],peak,peak)
+ cover.generate_normals()
+ var deck:=MeshInstance3D.new()
+ deck.name="RoofDeck";deck.mesh=cover.commit();add_child(deck)
+
 func add_roof(room: Dictionary,design: Dictionary,lift: float,walls: Array,era: int) -> void:
  var roof_form:=str(design.get("roofForm","gable"))
+ if room.type=="free" and roof_form=="hip" and int(design.get("siteShape",-1))==1:
+  add_hipped_polygon(room,design,lift);return
  if roof_form=="terrace":add_terrace_roof(room,design,lift);return
  if roof_form in ["flat","pediment"]:
   add_classical_roof(room,design,lift,roof_form);return

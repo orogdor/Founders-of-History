@@ -455,7 +455,7 @@ func refresh_build_cards(city: Dictionary) -> void:
 		refresh_build_card(city, entry)
 
 func refresh_build_card(city: Dictionary, entry: Dictionary) -> void:
-	var cost: Dictionary = entry.cost
+	var cost: Dictionary = host.placement_cost(city,"house") if entry.type=="house" else entry.cost
 	var rule: String = host.city_build_error(city, entry.type)
 	var missing := BuildFeedback.shortage(city.economy.realms[city.team].resources, cost)
 	var subtitle := BuildFeedback.cost_line(cost)
@@ -471,6 +471,15 @@ func refresh_build_card(city: Dictionary, entry: Dictionary) -> void:
 	var tooltip: String = entry.name + " · " + subtitle + extra
 	if card.tooltip_text != tooltip:card.tooltip_text = tooltip
 	if detail.text != subtitle:detail.text = subtitle
+	if entry.has("mode_label"):
+		entry.mode_label.text=host.HouseSites.MODES[host.house_mode]
+		var preview: Control = entry.preview
+		preview.visible=host.house_mode in [1,2,3]
+		if preview.visible:
+			var material_index: int = host.HouseSites.recipe(city.economy.realms[city.team].resources)
+			if preview.shape!=host.house_mode-1 or preview.material_index!=material_index:
+				preview.shape=host.house_mode-1;preview.material_index=material_index
+				preview.yard=host.HouseSites.boundary(preview.shape);preview.queue_redraw()
 
 func populate_buildings(filter: String) -> void:
 	var city: Dictionary=host.current_build_context()
@@ -511,12 +520,43 @@ func populate_buildings(filter: String) -> void:
 		var entry := {"card":card, "detail":card.get_child(3), "type":type, "name":str(definition.name), "cost":cost}
 		build_card_entries.append(entry)
 		refresh_build_card(city, entry)
-		if not designer_id.is_empty():
+		if type=="house":
+			var preview: Control = host.HouseSites.CardPreview.new()
+			preview.mouse_filter=Control.MOUSE_FILTER_IGNORE
+			var art: Control = card.get_child(0)
+			art.add_child(preview);preview.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			entry.preview=preview
+			var choices:=HBoxContainer.new()
+			choices.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+			choices.offset_top=3;choices.offset_left=2;choices.offset_right=-2
+			choices.add_theme_constant_override("separation",0)
+			choices.mouse_filter=Control.MOUSE_FILTER_IGNORE
+			card.add_child(choices)
+			for direction in [-1,1]:
+				if direction==1:
+					var label:=Button.new()
+					label.text=host.HouseSites.MODES[host.house_mode]
+					label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+					label.add_theme_font_size_override("font_size",11)
+					label.pressed.connect(choose_building.bind(i))
+					choices.add_child(label);entry.mode_label=label
+				var arrow:=Button.new()
+				arrow.text="‹" if direction<0 else "›"
+				arrow.custom_minimum_size=Vector2(24,28)
+				arrow.tooltip_text="Eelmine majaplaan" if direction<0 else "Järgmine majaplaan"
+				arrow.pressed.connect(cycle_house_card.bind(direction))
+				choices.add_child(arrow)
+			refresh_build_card(city,entry)
+		elif not designer_id.is_empty():
 			var design:=Button.new();design.text="✎";design.tooltip_text="Kujunda uute hoonete plaan";design.set_anchors_preset(Control.PRESET_TOP_RIGHT);design.position=Vector2(-25,2);design.custom_minimum_size=Vector2(23,23);design.pressed.connect(host.open_type_house_designer.bind(type,i));card.add_child(design)
 		visible_count+=1
 	if visible_count==0:
 		var empty:=Label.new();empty.text="Ehitisi ei leitud."
 		empty.add_theme_font_size_override("font_size",14);row.add_child(empty)
+
+func cycle_house_card(direction: int) -> void:
+	host.cycle_house_mode(direction)
+	refresh_build_cards(host.current_build_context())
 
 func search_changed(_value: String) -> void:
 	if not refreshing:rebuild()
@@ -527,14 +567,14 @@ func choose_building_type(type: String) -> void:
 			choose_building(index, false)
 			return
 
-func choose_building(index: int, request_import := true) -> void:
+func choose_building(index: int, request_import := true, from_designer := false) -> void:
 	var city: Dictionary=host.current_build_context()
 	if city.is_empty() or host.settler_mode:
 		return
 	var type: String=host.build_select.get_item_metadata(index)
 	var rule: String = host.city_build_error(city, type)
 	if not rule.is_empty():host.update_status(rule);return
-	var cost := BuildFeedback.cost_for(type)
+	var cost: Dictionary = host.placement_cost(city,type)
 	var missing := BuildFeedback.shortage(city.economy.realms[city.team].resources, cost)
 	if not missing.is_empty():
 		if not request_import:
@@ -548,6 +588,11 @@ func choose_building(index: int, request_import := true) -> void:
 		host.toggle_detail()
 		if not host.can_build_on_detail():return
 	if visible:close_menu()
+	if type=="house" and not from_designer:
+		host.manual_house_ready=false
+		if host.house_mode==host.HouseSites.MANUAL:
+			host.open_type_house_designer(type,index)
+			return
 	host.build_select.select(index);host.update_field_controls(index)
 	host.clear_building_preview();host.build_angle=null;host.build_placement_mode=true
 	host.update_status("Klõpsa ühe vallilõigu jaoks või lohista pikem vall · C muudab kuju, T taset." if type in ["palisade","stonewall","reinforced_wall"] else "Klõpsa vallile torni kinnitamiseks või vali vaba ehituskoht." if type in ["watchtower","stonetower"] else "Vali detailkaardil ehituskoht · Ctrl + hiireratas pöörab." if type!="field" else "Lohista detailkaardile põllu ala · Ctrl + hiireratas pöörab.")

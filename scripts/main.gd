@@ -245,6 +245,20 @@ var training_status: Label
 var recruitment_info: Label
 var city_heights: Array = []
 var build_position := Vector2.ZERO
+const HouseSites = preload("res://scripts/house_site_plans.gd")
+var house_mode := 0
+var manual_house_ready := false
+
+func placement_cost(city: Dictionary,type: String) -> Dictionary:
+	if type=="house" and house_mode!=HouseSites.MANUAL and not city.is_empty():
+		return HouseSites.RECIPES[HouseSites.recipe(city.economy.realms[city.team].resources)]
+	return BuildFeedback.cost_for(type)
+
+func cycle_house_mode(direction: int) -> void:
+	house_mode = posmod(house_mode+direction,HouseSites.MODES.size())
+	manual_house_ready = false
+	clear_building_preview()
+
 var build_angle: Variant=null
 var building_preview: Node3D
 var building_preview_type := ""
@@ -1903,6 +1917,11 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2) -> Di
 	for existing in city.economy.buildings:
 		if existing.type=="field" and float(existing.get("hp",0))>0 and FarmingRules.field_contains(existing,{"x":requested.x,"z":requested.y},17 if type=="market" else 6):
 			return {"error":"Hoone ei mahu põllule. Vali koht põllu kõrval.","point":requested}
+	var house_choice: Dictionary = {}
+	if type=="house" and house_mode!=HouseSites.MANUAL:
+		var id := house_designer_id(type,city)
+		house_choice = HouseSites.choose(id,house_mode,requested,build_angle,int(game.seed),city_nav,city.economy.buildings,city_heights)
+		if house_choice.has("error"):return {"point":requested,"error":house_choice.error,"house":house_choice}
 	var target:=requested;var coast: Dictionary={};var deposit_id: int=-1
 	if type in ["fisher","harbor","dock"]:
 		coast=shore_placement(city,type,target,city_heights,float(build_angle) if build_angle!=null else 0.0)
@@ -1913,7 +1932,7 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2) -> Di
 		if deposit.has("error"):return {"error":deposit.error,"point":target}
 		target=Vector2(deposit.p.x,deposit.p.z);deposit_id=int(deposit.depositId)
 	if not coast.has("shoreAngle"):
-		var angle:=float(build_angle) if build_angle!=null else 0.0
+		var angle:=float(house_choice.get("yaw",float(build_angle) if build_angle!=null else 0.0))
 		var c:=cos(angle);var s:=sin(angle);var levels: Array=[]
 		var xs: Array=[-10.0,0.0,10.0] if type=="market" else [-3.0,0.0,3.0]
 		var zs: Array=[-9.0,0.0,9.0] if type=="market" else [-2.8,0.0,2.8]
@@ -1924,6 +1943,7 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2) -> Di
 				if dx!=0 and dz!=0:levels.append(DetailTerrainScript.detail_height(city_heights,x,z))
 		if float(levels.max())-float(levels.min())>1.8:return {"error":"Maapind on hoone jaoks liiga järsk.","point":target}
 	var candidate: Dictionary={"type":type,"x":target.x,"z":target.y,"team":city.team}
+	if not house_choice.is_empty():candidate.buildingRotationV228=house_choice.yaw
 	if not attachment.is_empty():candidate.buildingRotationV228=attachment.angle
 	if coast.has("landEntry"):candidate.landEntry=coast.landEntry
 	if build_angle!=null and type!="dock":candidate.buildingRotationV228=float(build_angle);candidate.freeRotationV243=true
@@ -1948,13 +1968,13 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2) -> Di
 				return {"error":"Hoone sulgeks sissepääsu või töötaja tagasitee. Jäta majade vahele läbipääs.","point":target}
 	var passable: Callable=build_terrain_passable
 	if type=="dock":passable=func(_x,_z,_team):return true
-	var missing := BuildFeedback.shortage(city.economy.realms[city.team].resources, BuildFeedback.cost_for(type))
+	var missing := BuildFeedback.shortage(city.economy.realms[city.team].resources, placement_cost(city,type))
 	if not missing.is_empty():
 		return {"error":"Puudu: " + BuildFeedback.format(missing), "point":target, "coast":coast, "deposit_id":deposit_id, "attachment":attachment}
-	var result:=Economy.build_rule(city.economy,city.team,type,target,passable,build_site_clear,true)
+	var result:=Economy.build_rule(city.economy,city.team,type,target,passable,build_site_clear,true,placement_cost(city,type))
 	if not result.has("error") and city_nav!=null and not city_nav.preserves_access(candidate,city.economy.buildings,city.world.get("workers",{}),city.economy.get("cargo",[])):
 		result={"error":"Hoone sulgeks sissepääsu või töötaja tagasitee. Jäta majade vahele läbipääs."}
-	result.point=target;result.coast=coast;result.deposit_id=deposit_id;result.attachment=attachment
+	result.house=house_choice;result.point=target;result.coast=coast;result.deposit_id=deposit_id;result.attachment=attachment
 	return result
 
 func update_building_preview(screen: Vector2) -> void:
@@ -1969,17 +1989,24 @@ func update_building_preview(screen: Vector2) -> void:
 		show_wall_preview(single_wall_points(Vector2(hit.x,hit.z)))
 		return
 	var city: Dictionary=current_build_context()
-	if not is_instance_valid(building_preview) or building_preview_type!=type:
-		clear_building_preview()
-		building_preview=detail_root.create_designed_building(type,DetailView.Period.campaign_age(game,int(city.team)),game.get("houseDesignTemplatesV354",{}).get(type,{}),1,0,type in ["harbor","fisher"])
-		if building_preview==null:return
-		building_preview_type=type;detail_root.add_child(building_preview)
 	var requested:=Vector2(roundf(hit.x/2.0)*2.0,roundf(hit.z/2.0)*2.0)
-	var site_key := [city.id, city.c, city.r, type, requested, build_angle, city_nav.revision if city_nav != null else -1]
+	var material_index := HouseSites.recipe(city.economy.realms[city.team].resources) if type=="house" and house_mode!=HouseSites.MANUAL else -1
+	var site_key := [city.id, city.c, city.r, type, requested, build_angle, house_mode, material_index, city_nav.revision if city_nav != null else -1]
 	var now := Time.get_ticks_msec()
 	if preview_site_cache.get("key") != site_key or now >= int(preview_site_cache.get("expires", 0)):
 		preview_site_cache = {"key":site_key, "expires":now + 180, "check":building_site_check(city, type, requested)}
 	var check: Dictionary = preview_site_cache.check
+	var house: Dictionary = check.get("house",{})
+	var shape := int(house.get("shape",maxi(0,house_mode-1))) if material_index>=0 else -1
+	var age := DetailView.Period.campaign_age(game,int(city.team))
+	var model_key := [type,age,shape,material_index]
+	if not is_instance_valid(building_preview) or building_preview.get_meta("model_key",[])!=model_key:
+		if is_instance_valid(building_preview):building_preview.queue_free()
+		var design: Dictionary = HouseSites.design(house_designer_id(type,city),shape,material_index) if material_index>=0 else game.get("houseDesignTemplatesV354",{}).get(type,{})
+		building_preview=detail_root.create_designed_building(type,age,design,1,0,type in ["harbor","fisher"])
+		if building_preview==null:return
+		building_preview_type=type;detail_root.add_child(building_preview)
+		building_preview.set_meta("model_key",model_key)
 	var point: Vector2=check.point
 	var coast: Dictionary=check.get("coast",{})
 	var ground: float=DetailTerrainScript.detail_height(city_heights,point.x,point.y)
@@ -1987,6 +2014,7 @@ func update_building_preview(screen: Vector2) -> void:
 	if coast.has("baseY"):elevation=elevation+float(coast.baseY)-ground if coast.get("riverBankV276",false) else float(coast.baseY)
 	building_preview.position=Vector3(point.x,elevation+0.12,point.y)
 	var placement_yaw:=float(build_angle) if build_angle!=null and type!="dock" else float(coast.get("shoreAngle",0.0))
+	if not house.is_empty():placement_yaw=house.yaw
 	if build_angle==null and not check.get("attachment",{}).is_empty():placement_yaw=check.attachment.angle
 	building_preview.set_meta("placement_yaw",placement_yaw)
 	building_preview.rotation.y=placement_yaw+float(building_preview.get_meta("coast_art_yaw",0.0)) if coast.has("shoreAngle") else placement_yaw
@@ -4074,7 +4102,7 @@ func build_site_clear(x: float,z: float,type: String,_team: int) -> bool:
 func refresh_build_info() -> void:
 	if build_info==null or build_select==null or build_select.item_count==0:return
 	var type: String=build_select.get_item_metadata(build_select.selected)
-	var cost := BuildFeedback.cost_for(type)
+	var cost := placement_cost(current_build_context(),type)
 	var text := "Hind · " + BuildFeedback.cost_line(cost)
 	var city := current_build_context()
 	if not city.is_empty():
@@ -4098,9 +4126,14 @@ func place_city_building() -> void:
 	if not city_created or settler_mode or not can_build_on_detail() or build_select.item_count==0:return
 	var city: Dictionary=current_build_context()
 	var type: String=build_select.get_item_metadata(build_select.selected)
+	if type=="house" and house_mode==HouseSites.MANUAL and not manual_house_ready:
+		open_type_house_designer(type,build_select.selected)
+		return
+	var house_choice: Dictionary = {}
+	var cost := placement_cost(city,type)
 	var error := city_build_error(city, type)
 	if not error.is_empty():update_status(error);return
-	var missing := BuildFeedback.shortage(city.economy.realms[city.team].resources, BuildFeedback.cost_for(type))
+	var missing := BuildFeedback.shortage(city.economy.realms[city.team].resources, cost)
 	if not missing.is_empty():update_status("Puudu: " + BuildFeedback.format(missing));return
 	if type=="bridge":
 		var access: Variant=bridge_worksite(city)
@@ -4123,22 +4156,27 @@ func place_city_building() -> void:
 	else:
 		var check:=building_site_check(city,type,target)
 		if check.has("error"):update_status(check.error);return
+		house_choice=check.get("house",{})
 		target=check.point;coast_placement=check.coast;deposit_id=check.deposit_id;attachment=check.attachment
 	var passable: Callable=build_terrain_passable
 	if type=="dock":passable=func(_x,_z,_team):return true
 	var economy:Dictionary=city.economy
 	if city.has("districtOf"):
 		economy=DistrictContexts.build_economy(game.cities[active_city_index],city)
-	var result:=Economy.place_building(economy,0,type,target,passable,build_site_clear,true)
+	var design:Dictionary=game.get("houseDesignTemplatesV354",{}).get(type,{})
+	if not house_choice.is_empty():
+		design=HouseSites.design(house_designer_id(type,city),house_choice.shape,HouseSites.recipe(city.economy.realms[city.team].resources))
+	var result:=Economy.place_building(economy,0,type,target,passable,build_site_clear,true,cost)
 	if result.has("error"):update_status(result.error);return
 	if city.has("districtOf"):city.economy.buildings.append(result.building)
-	var design:Dictionary=game.get("houseDesignTemplatesV354",{}).get(type,{})
 	if not DetailView.saved_design_id(type,design).is_empty():result.building.houseDesignV354=design.duplicate(true)
 	if not coast_placement.is_empty():
 		for key in ["shoreAngle","landEntry","baseY","riverBankV276","inlandCoast"]:
 			if coast_placement.has(key):result.building[key]=coast_placement[key]
 	if build_angle!=null and type!="dock":
 		result.building.buildingRotationV228=float(build_angle);result.building.freeRotationV243=true
+	elif not house_choice.is_empty():
+		result.building.buildingRotationV228=house_choice.yaw;result.building.freeRotationV243=true
 	elif not attachment.is_empty():result.building.buildingRotationV228=attachment.angle
 	if type=="field":
 		result.building.width=field.width;result.building.depth=field.depth
@@ -4904,7 +4942,9 @@ func open_type_house_designer(type: String,index: int) -> void:
 		if house_design_is_default(design):game.houseDesignTemplatesV354.erase(type)
 		else:game.houseDesignTemplatesV354[type]=design.duplicate(true)
 		if can_build_on_detail():
-			game_hud.dock_menu.choose_building(index)
+			if type=="house":
+				house_mode=HouseSites.MANUAL;manual_house_ready=true
+			game_hud.dock_menu.choose_building(index,true,true)
 			if build_placement_mode:update_status("Kujundus salvestatud. Vali uue hoone asukoht.")
 		else:update_status("Kujundus salvestatud. Ava detailkaart, et uus hoone paigutada.")
 	)

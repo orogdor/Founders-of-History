@@ -100,12 +100,13 @@ static func requirement(state: Dictionary, team: int, type: String) -> String:
 		if not ready(state,team,id): missing.append(definitions[id].name)
 	return "Vaja: "+", ".join(missing) if not missing.is_empty() else ""
 
-static func build_rule(state: Dictionary, team: int, type: String, at: Vector2, passable: Callable, can_build: Callable = Callable(), unlimited_range := false) -> Dictionary:
+static func build_rule(state: Dictionary, team: int, type: String, at: Vector2, passable: Callable, can_build: Callable = Callable(), unlimited_range := false, cost_override: Dictionary = {}) -> Dictionary:
 	var definitions: Dictionary = DATA.data.buildings
 	if not definitions.has(type) or type == "hall": return {"error":"Seda hoonet ei saa ehitada."}
 	var locked := requirement(state,team,type)
 	if not locked.is_empty(): return {"error":locked}
-	if not can_afford(state.realms[team].resources,definitions[type].cost): return {"error":"Ehitusmaterjale ei jätku."}
+	var cost: Dictionary = cost_override if not cost_override.is_empty() else definitions[type].cost
+	if not can_afford(state.realms[team].resources,cost): return {"error":"Ehitusmaterjale ei jätku."}
 	var unfinished := 0
 	for b in state.buildings:
 		if b.team == team and not b.get("ready",false): unfinished += 1
@@ -130,24 +131,25 @@ static func build_rule(state: Dictionary, team: int, type: String, at: Vector2, 
 	if not links.is_empty(): return {"parent":links[0].index}
 	return {"error":"Puudub teeühendus oma valmis hoonega (kuni 13 sammu)."}
 
-static func place_building(state: Dictionary, team: int, type: String, at: Vector2, passable: Callable, can_build: Callable = Callable(), unlimited_range := false) -> Dictionary:
-	var check := build_rule(state,team,type,at,passable,can_build,unlimited_range)
+static func place_building(state: Dictionary, team: int, type: String, at: Vector2, passable: Callable, can_build: Callable = Callable(), unlimited_range := false, cost_override: Dictionary = {}) -> Dictionary:
+	var check := build_rule(state,team,type,at,passable,can_build,unlimited_range,cost_override)
 	if check.has("error"): return check
 	var definition: Dictionary = DATA.data.buildings[type]
 	var stock: Dictionary = state.realms[team].resources
-	var reservation: Dictionary = definition.cost.duplicate()
-	if definition.cost.has("bread"):
+	var cost: Dictionary = cost_override if not cost_override.is_empty() else definition.cost
+	var reservation: Dictionary = cost.duplicate()
+	if cost.has("bread"):
 		var original := stock.duplicate()
-		spend_resources(stock, definition.cost)
+		spend_resources(stock, cost)
 		# A meal cost can reserve several different foods. Refund the supplies actually used.
 		reservation.erase("bread")
 		for key in DATA.data.food_keys:
 			var consumed := float(original.get(key, 0.0)) - float(stock.get(key, 0.0))
 			if consumed > 0.0:reservation[key] = consumed
 	else:
-		spend_resources(stock, definition.cost)
+		spend_resources(stock, cost)
 	var total := 0.0
-	for value in definition.cost.values(): total += float(value)
+	for value in cost.values(): total += float(value)
 	var building := {"type":type,"x":at.x,"z":at.y,"team":team,"hp":350,"ready":false,"progress":0,"parent":check.parent,"timer":0,"materialsRemaining":total,"materialsTotal":total,"constructionReservation":reservation}
 	state.buildings.append(building)
 	var logs: Array = state.realms[team].log

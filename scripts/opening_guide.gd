@@ -305,7 +305,7 @@ func show_placement() -> void:
 	var city: Dictionary = host.current_build_context()
 	var wall: bool = host.wall_drawing_active()
 	var segments := maxi(1, int(host.wall_preview_segments))
-	var cost: Dictionary = host.wall_cost(type, segments) if wall else BuildFeedback.cost_for(type)
+	var cost: Dictionary = host.wall_cost(type, segments) if wall else host.placement_cost(city,type)
 	var stock: Dictionary = city.economy.realms[city.team].resources
 	var missing := BuildFeedback.shortage(stock, cost)
 	host.refresh_preview_materials(missing.is_empty())
@@ -325,8 +325,13 @@ func show_placement() -> void:
 	var price := ("Hind %d lõigule · " % segments if wall else "Hind · ") + BuildFeedback.cost_line(cost)
 	if not missing.is_empty():
 		price += "\nPuudu · " + BuildFeedback.format(missing)
+	if type=="house":
+		title_text += " · " + str(host.HouseSites.MODES[host.house_mode])
+		if host.house_mode==host.HouseSites.MANUAL and not host.manual_house_ready:
+			hint="Klõpsa krundil, et avada majaplaani joonistamine."
+		set_buttons("‹ Eelmine",host.cycle_house_mode.bind(-1),"Järgmine ›",host.cycle_house_mode.bind(1))
+	else:set_buttons("", Callable(), "", Callable())
 	set_panel(title_text, hint, price, false)
-	set_buttons("", Callable(), "", Callable())
 
 func set_panel(heading: String, description: String, summary: String, close := true) -> void:
 	if title.text != heading:title.text = heading
