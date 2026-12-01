@@ -150,12 +150,16 @@ func draw_detail_city_banner() -> void:
 	for building in city.economy.buildings:
 		if building.type=="hall" and not building.get("virtual",false) and float(building.get("hp",0))>0:hall=building;break
 	if hall==null:return
-	var point:=Vector3(float(hall.x),host.detail_root.display_height(hall.x,hall.z)+26.0,float(hall.z)-14.0)
+	var lift:=minf(26.0,float(host.zoom)*0.17)
+	var setback:=minf(14.0,float(host.zoom)*0.09)
+	var point:=Vector3(float(hall.x),host.detail_root.display_height(hall.x,hall.z)+lift,float(hall.z)-setback)
 	if host.camera.is_position_behind(point):return
 	var anchor: Vector2=host.camera.unproject_position(point)
 	var scale:=clampf(get_viewport_rect().size.y/720.0,0.5,2.0);var width:=186.0*scale;var height:=29.0*scale
 	var rect:=Rect2(anchor.x-width/2,anchor.y-height,width,height)
-	if not Rect2(Vector2.ZERO,size).intersects(rect):return
+	var header: Control=host.game_hud.elements.get("header")
+	var top:=maxf(0.0,header.get_rect().end.y) if header!=null else 0.0
+	if rect.position.y<top or not Rect2(Vector2.ZERO,size).intersects(rect):return
 	draw_style_box(city_banner,rect)
 	var x:=rect.position.x;var y:=rect.position.y
 	var shield:=PackedVector2Array([Vector2(x+9*scale,y+6*scale),Vector2(x+22*scale,y+6*scale),Vector2(x+22*scale,y+16*scale),Vector2(x+15.5*scale,y+23*scale),Vector2(x+9*scale,y+16*scale)])

@@ -13,6 +13,7 @@ import (
 const (
 	gameEXE       = "Founders-of-History.exe"
 	gamePCK       = "Founders-of-History.pck"
+	terrainDLL    = "libterrain.windows.release.x86_64.dll"
 	manifestFile  = "auto-update.json"
 	repositoryURL = "https://github.com/orogdor/Founders-of-History"
 	channelURL    = "https://raw.githubusercontent.com/orogdor/Founders-of-History/windows-launcher-channel/" + manifestFile
@@ -32,11 +33,25 @@ type asset struct {
 }
 
 type manifest struct {
-	Schema   int    `json:"schema"`
-	Revision int    `json:"revision"`
-	Commit   string `json:"commit"`
-	EXE      asset  `json:"exe"`
-	PCK      asset  `json:"pck"`
+	Schema    int    `json:"schema"`
+	Revision  int    `json:"revision"`
+	Commit    string `json:"commit"`
+	EXE       asset  `json:"exe"`
+	PCK       asset  `json:"pck"`
+	Terrain3D *asset `json:"terrain3d,omitempty"`
+}
+
+type releaseFile struct {
+	name  string
+	asset asset
+}
+
+func (m manifest) files() []releaseFile {
+	files := []releaseFile{{gameEXE, m.EXE}, {gamePCK, m.PCK}}
+	if m.Terrain3D != nil {
+		files = append(files, releaseFile{terrainDLL, *m.Terrain3D})
+	}
+	return files
 }
 
 func (m manifest) tag() string {
@@ -78,7 +93,8 @@ func readManifest(r io.Reader) (manifest, error) {
 	if m.Schema != 1 || m.Revision <= 0 || !validHash(m.Commit, 40) {
 		return m, fmt.Errorf("invalid update version")
 	}
-	for _, a := range []asset{m.EXE, m.PCK} {
+	for _, file := range m.files() {
+		a := file.asset
 		if a.Size <= 0 || a.Size > maxAssetSize || !validHash(a.Hash, 64) {
 			return m, fmt.Errorf("invalid update file")
 		}

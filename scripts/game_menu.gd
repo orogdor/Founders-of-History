@@ -11,7 +11,7 @@ var world_body: VBoxContainer
 var saves_body: VBoxContainer
 var menu_status: Label
 var menu_scroll: ScrollContainer
-var menu_frame: PanelContainer
+var menu_pages: MarginContainer
 var menu_card: PanelContainer
 var menu_cover: Control
 var slots: VBoxContainer
@@ -30,6 +30,7 @@ const Setup = preload("res://scripts/match_setup.gd")
 var at_title := true
 var heading: Label
 var back_button: Button
+var create_world_button: Button
 var home: GridContainer
 var new_tile: Button
 var title_tile: Button
@@ -70,17 +71,36 @@ func _ready() -> void:
 	cover_text.add_theme_constant_override("separation",12);menu_cover.add_child(cover_text)
 	add_label(cover_text,"Founders of History",32,Color("fff0cc"))
 
-	var scroll:=ScrollContainer.new();menu_scroll=scroll;scroll.size_flags_horizontal=Control.SIZE_EXPAND_FILL;scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;columns.add_child(scroll)
-	var frame:=PanelContainer.new();menu_frame=frame;frame.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	var panel:=StyleBoxFlat.new();panel.bg_color=Color(0.02,0.06,0.10,0.1)
-	panel.content_margin_left=18;panel.content_margin_right=28;panel.content_margin_top=24;panel.content_margin_bottom=20
-	frame.add_theme_stylebox_override("panel",panel);scroll.add_child(frame)
-	var content:=VBoxContainer.new();content.add_theme_constant_override("separation",10);frame.add_child(content)
-	heading=add_label(content,"Peamenüü",24,Color("f4dfae"))
-	back_button=add_button(content,"Tagasi",show_home)
+	menu_pages=MarginContainer.new()
+	menu_pages.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	menu_pages.add_theme_constant_override("margin_top",50)
+	menu_pages.add_theme_constant_override("margin_bottom",50)
+	columns.add_child(menu_pages)
+	var page_layout:=VBoxContainer.new()
+	page_layout.add_theme_constant_override("separation",8)
+	menu_pages.add_child(page_layout)
+	var page_header:=HBoxContainer.new()
+	page_layout.add_child(page_header)
+	heading=add_label(page_header,"Peamenüü",24,Color("f4dfae"))
+	heading.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	back_button=add_button(page_header,"Tagasi",show_home)
 	icon_for(back_button,"v263_cmd_map")
-	menu_status=add_label(content,"",12,Color("d9c49a"))
+	var scroll:=ScrollContainer.new()
+	menu_scroll=scroll
+	scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus=true
+	page_layout.add_child(scroll)
+	var content:=VBoxContainer.new()
+	content.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	content.add_theme_constant_override("separation",10)
+	scroll.add_child(content)
+	menu_status=add_label(page_layout,"",12,Color("d9c49a"))
+	menu_status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	menu_status.hide()
+	create_world_button=add_button(page_layout,"Loo maailm",start_new,true)
+	icon_for(create_world_button,"v306_play")
+	create_world_button.hide()
 	home=GridContainer.new();home.columns=2;home.add_theme_constant_override("h_separation",8);home.add_theme_constant_override("v_separation",8);content.add_child(home)
 	continue_button=tile("Jätka","v306_play",close_menu)
 	new_tile=tile("Uus mäng","v263_cmd_explore",func():show_page(world_body,"Uus mäng"))
@@ -134,7 +154,6 @@ func _ready() -> void:
 	add_label(world_body,"Maailma seeme (soovi korral)",13,Color("d9e4d8"))
 	seed=LineEdit.new();seed.placeholder_text="Jäta tühjaks juhusliku maailma jaoks";seed.max_length=40;world_body.add_child(seed)
 	var note:=add_label(world_body,"Alustad asuniku ja kolme töölisega. Eelmisest salvestusest tehakse võimalusel varukoopia.",12,Color("adbfaf"));note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	add_button(world_body,"Uus mäng · loo maailm",start_new)
 	options_body=VBoxContainer.new();content.add_child(options_body);options_body.visible=false
 	add_graphics_option("volume","Helitugevus",[["Vaigistatud",0],["25%",25],["50%",50],["75%",75],["100%",100]])
 	add_label(options_body,"Kasutajaliidese suurus",13,Color("d9e4d8"))
@@ -152,6 +171,9 @@ func _ready() -> void:
 	add_graphics_option("daylight","Päevaaeg",[["24 h tsükkel","dynamic"],["Keskpäev","day"],["Õhtu","evening"],["Öö","night"]])
 	add_graphics_option("ambient","Üldvalguse heledus",[["Tumedam","low"],["Tavaline","normal"],["Heledam","bright"]])
 	add_graphics_option("performance","Jõudlusnäidik",[["Väljas",false],["Sees",true]])
+	if host.TerrainSurface.available():
+		add_graphics_option("terrain3d", "Maastiku renderdus", [["Tavaline", false], ["Terrain3D (katsetus)", true]])
+		graphics_controls.terrain3d.tooltip_text = "Terrain3D valmistab maastiku taustal ette ja kuvab selle valmimisel."
 	create_performance_overlay()
 	load_graphics_settings()
 	controls_body=VBoxContainer.new();options_body.add_child(controls_body)
@@ -169,7 +191,7 @@ func _ready() -> void:
 	add_button(saves_body,"↑ Impordi veebi või Godoti salvestus (.json)",func():import_dialog.popup_centered_ratio(0.8))
 	export_dialog=FileDialog.new();export_dialog.access=FileDialog.ACCESS_FILESYSTEM
 	export_dialog.file_mode=FileDialog.FILE_MODE_SAVE_FILE;export_dialog.add_filter("*.json ; JSON-fail")
-	export_dialog.current_file="Kuningriigid_Godot.json";export_dialog.file_selected.connect(export_game);add_child(export_dialog)
+	export_dialog.current_file="Founders-of-History.json";export_dialog.file_selected.connect(export_game);add_child(export_dialog)
 	import_dialog=FileDialog.new();import_dialog.access=FileDialog.ACCESS_FILESYSTEM
 	import_dialog.file_mode=FileDialog.FILE_MODE_OPEN_FILE;import_dialog.add_filter("*.json ; JSON-fail")
 	import_dialog.file_selected.connect(import_game);add_child(import_dialog)
@@ -188,7 +210,7 @@ func _ready() -> void:
 			box.content_margin_left=12;box.content_margin_right=12;box.content_margin_top=8;box.content_margin_bottom=8
 			theme.set_stylebox(state,type,box)
 		theme.set_color("font_color",type,Color("f4e3b7"));theme.set_color("font_hover_color",type,Color.WHITE)
-	frame.theme=theme
+	menu_pages.theme=theme
 	get_viewport().size_changed.connect(layout_menu)
 	layout_menu()
 
@@ -197,8 +219,11 @@ func layout_menu() -> void:
 	var width:=maxf(240.0,minf(1060.0 if at_title else 460.0,viewport.x-32.0));var height:=maxf(180.0,minf(viewport.y-48.0, 350.0 if not at_title and active_page==null else viewport.y))
 	menu_card.custom_minimum_size=Vector2(width,height);menu_card.size=menu_card.custom_minimum_size
 	menu_cover.visible=at_title and viewport.x>=800
-	menu_scroll.custom_minimum_size=Vector2.ZERO
-	menu_frame.custom_minimum_size.x=maxf(180.0,(width-20.0)/(2.0 if menu_cover.visible else 1.0)-14.0)
+	var edge:=43 if viewport.x>=400 else 22
+	menu_pages.add_theme_constant_override("margin_left",22 if menu_cover.visible else edge)
+	menu_pages.add_theme_constant_override("margin_right",edge)
+	home.columns=1 if width<340 else 2
+	if at_title and active_page==null:heading.text="Peamenüü" if menu_cover.visible else "Founders of History"
 
 func add_label(parent: Node,text: String,font_size: int,color: Color) -> Label:
 	var label:=Label.new();label.text=text;label.add_theme_font_size_override("font_size",font_size)
@@ -211,8 +236,11 @@ func add_button(parent: Node,text: String,action: Callable,primary:=false) -> Bu
 	elif text.begins_with("Uus mäng"):icon_for(button,"v306_play")
 	if primary:
 		var gold:=StyleBoxFlat.new();gold.bg_color=Color("d7b571");gold.border_color=Color("f7df9c");gold.set_border_width_all(1);gold.set_corner_radius_all(3)
-		for state in ["normal","hover","pressed"]:button.add_theme_stylebox_override(state,gold)
-		button.add_theme_color_override("font_color",Color("21180c"));button.add_theme_color_override("font_hover_color",Color("21180c"))
+		var gold_hover:=gold.duplicate();gold_hover.bg_color=Color("e6c789")
+		button.add_theme_stylebox_override("normal",gold)
+		for state in ["hover","pressed","hover_pressed"]:button.add_theme_stylebox_override(state,gold_hover)
+		for state in ["font_color","font_hover_color","font_hover_pressed_color","font_pressed_color","font_focus_color"]:
+			button.add_theme_color_override(state,Color("21180c"))
 	return button
 
 func icon_for(button: Button,key: String) -> void:
@@ -256,6 +284,7 @@ func show_page(page: Control,title: String) -> void:
 	active_page=page
 	for item in [world_body,saves_body,options_body]:item.visible=item==page
 	home.visible=page==null;back_button.visible=page!=null
+	create_world_button.visible=page==world_body
 	heading.text=title
 	menu_scroll.scroll_vertical=0
 	layout_menu()
@@ -277,7 +306,7 @@ func open_menu(title_screen:=false) -> void:
 		if world_type.get_item_metadata(i)==host.game.get("type","tectonic"):world_type.select(i);break
 	for i in difficulty.item_count:
 		if difficulty.get_item_metadata(i)==host.game.get("difficulty","normal"):difficulty.select(i);break
-	menu_status.text=("Käik %d" % (floori(float(host.game.get("time",0))/60.0)+1)) if not at_title else ""
+	show_status(("Käik %d" % (floori(float(host.game.get("time",0))/60.0)+1)) if not at_title else "")
 	update_reveal();hud.legacy_panel.visible=false;visible=true;host.menu_open=true
 
 func _process(_delta: float) -> void:
@@ -289,9 +318,14 @@ func _process(_delta: float) -> void:
 	if not visible:return
 	var loading: bool=host.generation_thread!=null
 	continue_button.disabled=loading
-	if loading:menu_status.text="Salvestatud maailma laadimine käib…" if not host.pending_load.is_empty() else "Maailma loomine käib…"
-	elif was_loading:menu_status.text="Praegune maailm · seeme "+str(host.game.get("seed",""));seed.text=host.seed_input.text
+	create_world_button.disabled=loading
+	if loading:show_status("Salvestatud maailma laadimine käib…" if not host.pending_load.is_empty() else "Maailma loomine käib…")
+	elif was_loading:show_status("Praegune maailm · seeme "+str(host.game.get("seed","")));seed.text=host.seed_input.text
 	was_loading=loading
+
+func show_status(message: String) -> void:
+	menu_status.text=message
+	menu_status.visible=not message.is_empty()
 
 func close_menu() -> void:
 	visible=false;host.menu_open=false
@@ -303,7 +337,7 @@ func update_reveal() -> void:
 	reveal_button.text="🗺 Kogu kaart: "+("sees" if host.reveal_all else "väljas")
 
 func start_new() -> void:
-	if host.generation_thread!=null:menu_status.text="Oota, kuni maailma laadimine lõpeb.";return
+	if host.generation_thread!=null:show_status("Oota, kuni maailma laadimine lõpeb.");return
 	host.seed_input.text=seed.text;host.tempo_select.select(tempo.selected)
 	host.pending_size=size_choice.selected
 	host.pending_teams=opponents.selected+2
@@ -314,7 +348,7 @@ func start_new() -> void:
 	close_menu();host.start_generation()
 
 func save_game() -> void:
-	menu_status.text="Mäng salvestatud." if host.save_partial() else "Salvestamine ebaõnnestus."
+	show_status("Mäng salvestatud." if host.save_partial() else "Salvestamine ebaõnnestus.")
 
 func load_game() -> void:
 	close_menu();host.load_partial()
@@ -332,8 +366,10 @@ func add_graphics_option(key: String,label_text: String,choices: Array) -> void:
 
 func load_graphics_settings() -> void:
 	var config:=ConfigFile.new();config.load(SETTINGS_PATH)
-	var defaults={"display":"windowed","resolution":100,"antialias":0,"fps":60,"shadows":true,"names":true,"daylight":"dynamic","ambient":"normal","performance":false,"volume":100}
+	var defaults={"display":"windowed","resolution":100,"antialias":0,"fps":60,"shadows":true,"names":true,"daylight":"dynamic","ambient":"normal","performance":false,"volume":100,"terrain3d":false}
 	for key in defaults:
+		if not graphics_controls.has(key):
+			continue
 		var option:OptionButton=graphics_controls[key];var value:Variant=config.get_value("graphics",key,defaults[key]);var found:=false
 		for i in option.item_count:
 			if option.get_item_metadata(i)==value:option.select(i);found=true;break
@@ -357,6 +393,8 @@ func apply_graphics_settings(save: bool) -> void:
 	if DisplayServer.window_get_mode()!=mode:DisplayServer.window_set_mode(mode)
 	host.graphics_daylight=str(selected.daylight);host.graphics_ambient=str(selected.ambient);host.update_daylight()
 	if performance_label!=null:performance_label.visible=bool(selected.performance)
+	if host.terrain3d_controller != null:
+		host.terrain3d_controller.set_enabled(bool(selected.get("terrain3d", false)))
 	if save:
 		var config:=ConfigFile.new();config.load(SETTINGS_PATH)
 		for key in selected:config.set_value("graphics",key,selected[key])
@@ -383,20 +421,20 @@ func refresh_slots() -> void:
 		var load_button:=add_button(row,"Laadi",load_slot.bind(index));load_button.disabled=not valid
 
 func save_slot(index: int) -> void:
-	if host.save_partial(false,slot_path(index)):menu_status.text="Salvestatud kohta %d." % index
-	else:menu_status.text="Salvestamine ebaõnnestus."
+	if host.save_partial(false,slot_path(index)):show_status("Salvestatud kohta %d." % index)
+	else:show_status("Salvestamine ebaõnnestus.")
 	refresh_slots()
 
 func load_slot(index: int) -> void:
 	close_menu();host.load_partial(slot_path(index))
 
 func export_game(path: String) -> void:
-	menu_status.text="Salvestus eksporditud." if host.save_partial(false,path) else "Eksport ebaõnnestus."
+	show_status("Salvestus eksporditud." if host.save_partial(false,path) else "Eksport ebaõnnestus.")
 
 func import_game(path: String) -> void:
 	var data: Variant=host.normalize_saved_game(host.read_partial_json(path))
 	if not host.valid_partial_save(data):
-		menu_status.text="Salvestus ei sobi, kaasatud maailm puudub või lahing on pooleli.";return
+		show_status("Salvestus ei sobi, kaasatud maailm puudub või lahing on pooleli.");return
 	close_menu();host.load_partial(path)
 
 func open_controls() -> void:

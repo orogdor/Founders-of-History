@@ -1,5 +1,6 @@
 extends PanelContainer
 
+const BuildFeedback = preload("res://scripts/build_feedback.gd")
 const Economy=preload("res://scripts/economy_rules.gd")
 const Research=preload("res://scripts/research_rules.gd")
 const Labor=preload("res://scripts/labor_allocation.gd")
@@ -41,7 +42,7 @@ func _ready() -> void:
 	var close:=Button.new();close.text="✕";close.custom_minimum_size=Vector2(40,40);close.tooltip_text="Sulge hoone info";close.pressed.connect(dismiss);header.add_child(close)
 	caption=Label.new();caption.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;caption.add_theme_font_size_override("font_size",11);body.add_child(caption)
 	var list:=VBoxContainer.new();list.add_theme_constant_override("separation",0);body.add_child(list)
-	for pair in [["status","Seisund"],["hp","Seisukord"],["workers","Töölised"],["efficiency","Tõhusus"],["production","Toodang / töötsükkel"],["input","Kuluvad ressursid / tsükkel"],["cost","Ehitamise maksumus"],["science_base","Linna baasteadus"],["science_institutions","Haridusasutused"],["science_bonus","Avastuste boonus"],["science_total","Linna teadus kokku"],["technology","Avastamine"],["progress","Ehitusjärgus"],["remaining","Materjale puudu"],["research_activity","Teadustöö aktiivsus"]]:
+	for pair in [["status","Seisund"],["hp","Seisukord"],["workers","Töölised"],["efficiency","Tõhusus"],["production","Toodang / töötsükkel"],["input","Kuluvad ressursid / tsükkel"],["cost","Ehitamise maksumus"],["science_base","Linna baasteadus"],["science_institutions","Haridusasutused"],["science_bonus","Avastuste boonus"],["science_total","Linna teadus kokku"],["technology","Avastamine"],["progress","Ehitusjärgus"],["remaining","Materjali platsile viia"],["research_activity","Teadustöö aktiivsus"]]:
 		var item:=PanelContainer.new();var line:=StyleBoxFlat.new();line.bg_color=Color.TRANSPARENT;line.border_color=Color(0.84,0.74,0.50,0.17);line.border_width_bottom=1;line.content_margin_top=5;line.content_margin_bottom=5
 		item.add_theme_stylebox_override("panel",line);list.add_child(item)
 		var row:=HBoxContainer.new();row.add_theme_constant_override("separation",8);item.add_child(row)
@@ -163,6 +164,9 @@ func refresh() -> void:
 	worker_limit.set_block_signals(true);worker_limit.max_value=needed;worker_limit.set_value_no_signal(0 if disabled else clampf(limit,0,needed));worker_limit.set_block_signals(false)
 	toggle.visible=b.type!="hall";toggle.text=("▶ Jätka tööd" if disabled else "Ⅱ Peata töö") if ready else ("▶ Jätka ehitust" if disabled else "Ⅱ Peata ehitus")
 	remove.visible=b.type!="hall";rotate.disabled=b.type in ["bridge","fisher","harbor","dock"]
+	remove.text = "Tühista ehitus" if not ready else "Lammuta hoone"
+	var unused := BuildingOperations.unused_construction_materials(b)
+	remove.tooltip_text = "Tagastatakse: " + BuildFeedback.format(unused) if not unused.is_empty() else ""
 	var guards:=Fortifications.guards(host.game,city,b) if b.type in Fortifications.WALL_TYPES else []
 	station_guard.visible=b.type in Fortifications.WALL_TYPES and ready and not disabled and int(city.team)==0
 	release_guard.visible=station_guard.visible and not guards.is_empty()
@@ -192,9 +196,26 @@ func rotate_building() -> void:
 func upgrade_house() -> void:
 	host.upgrade_selected_house();refresh()
 
+var pending_removal: Variant
+
 func request_removal() -> void:
-	if selected()!=null:confirm_remove.popup_centered()
+	var building: Variant = selected()
+	if building == null:
+		return
+	pending_removal = building
+	var name: String = Economy.DATA.data.buildings[building.type].name
+	var ready: bool = building.get("ready", false)
+	var refund := BuildingOperations.unused_construction_materials(building)
+	confirm_remove.title = "Lammuta hoone" if ready else "Tühista ehitus"
+	confirm_remove.ok_button_text = "Lammuta" if ready else "Tühista ehitus"
+	confirm_remove.dialog_text = ("Kas lammutada %s?" if ready else "Kas tühistada ehitus „%s“?") % name
+	if not refund.is_empty():
+		confirm_remove.dialog_text += "\nTagastatakse: " + BuildFeedback.format(refund) + "."
+	confirm_remove.popup_centered()
 
 func remove_building() -> void:
-	host.remove_selected_building();visible=false
+	if pending_removal != null and is_same(selected(), pending_removal):
+		host.remove_selected_building()
+		visible = false
+	pending_removal = null
 

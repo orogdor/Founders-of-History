@@ -4,6 +4,8 @@ const Economy=preload("res://scripts/economy_rules.gd")
 const Roads=preload("res://scripts/world_roads.gd")
 const Grid=preload("res://scripts/campaign_grid.gd")
 const Builder=preload("res://scripts/builder_sim.gd")
+const TRAFFIC_BUCKET := 16.0
+const WALL_TRAFFIC_RADIUS := 12.0
 
 # roadCrossesWallV177: strong traffic must span or approach the wall.
 static func road_crosses(wall: Dictionary,roads: Array) -> bool:
@@ -15,18 +17,21 @@ static func road_crosses(wall: Dictionary,roads: Array) -> bool:
   if absf(along)>3.5 or absf(across)<2.5 or absf(across)>11:continue
   if across<0:left=true;near_left=near_left or absf(across)<=5;far_left=far_left or absf(across)>=7
   else:right=true;near_right=near_right or across<=5;far_right=far_right or across>=7
- return (left and right) or (near_left and far_left) or (near_right and far_right)
+  if (left and right) or (near_left and far_left) or (near_right and far_right):return true
+ return false
 
-static func traffic(state: Dictionary,city: Dictionary,runtime_for: Callable) -> Array:
+static func traffic(state: Dictionary,city: Dictionary,runtime_for: Callable,minimum_strength:=4.0) -> Array:
  var result:=[];var contexts:=District.contexts(city)
  for ctx in contexts:
-  if ctx.world.get("heat",{}).is_empty():continue
+  var heat: Dictionary=ctx.world.get("heat",{})
+  if not heat.values().any(func(strength):return float(strength)>=minimum_strength):continue
   var nav:LocalNavigation=runtime_for.call(ctx).nav;nav.trail_time=float(state.time)
   for key in nav.heat:
+   if float(nav.heat[key])<minimum_strength:continue
    var idx:=int(key)
    if idx<0 or idx>=nav.mask.size():continue
    var strength:=nav.road_strength(idx)
-   if strength<4:continue
+   if strength<minimum_strength:continue
    var p:=nav.point(idx)
    result.append({"x":float(p.x)+(int(ctx.c)-int(city.c))*225.0,"z":float(p.z)+(int(ctx.r)-int(city.r))*195.0,"strength":strength})
  var center:=Grid.center(int(city.c),int(city.r))
@@ -44,6 +49,22 @@ static func traffic(state: Dictionary,city: Dictionary,runtime_for: Callable) ->
     var p:=aa.lerp(bb,float(j)/n);result.append({"x":p.x,"z":p.y,"strength":maxi(13,int(edge.level)*25),"worldRoad":true})
  return result
 
+static func traffic_buckets(roads: Array) -> Dictionary:
+ var bins := {}
+ for road in roads:
+  var key := Vector2i(floori(road.x/TRAFFIC_BUCKET),floori(road.z/TRAFFIC_BUCKET))
+  if not bins.has(key):bins[key]=[]
+  bins[key].append(road)
+ return bins
+
+static func nearby_traffic(bins: Dictionary,wall: Dictionary) -> Array:
+ var near := []
+ var first := Vector2i(floori((wall.x-WALL_TRAFFIC_RADIUS)/TRAFFIC_BUCKET),floori((wall.z-WALL_TRAFFIC_RADIUS)/TRAFFIC_BUCKET))
+ var last := Vector2i(floori((wall.x+WALL_TRAFFIC_RADIUS)/TRAFFIC_BUCKET),floori((wall.z+WALL_TRAFFIC_RADIUS)/TRAFFIC_BUCKET))
+ for z in range(first.y,last.y+1):
+  for x in range(first.x,last.x+1):near.append_array(bins.get(Vector2i(x,z),[]))
+ return near
+
 static func tick(state: Dictionary,city: Dictionary,runtime_for: Callable,rule: Callable) -> bool:
  if float(state.time)<float(city.get("nextRoadGateV177",0)):return false
  city.nextRoadGateV177=float(state.time)+24
@@ -53,7 +74,7 @@ static func tick(state: Dictionary,city: Dictionary,runtime_for: Callable,rule: 
    if b.type in ["palisade","stonewall","reinforced_wall"] and b.get("ready",false) and float(b.get("hp",0))>0:has_wall=true;break
   if has_wall:break
  if not has_wall:return false
- var roads:=traffic(state,city,runtime_for)
+ var roads:=traffic_buckets(traffic(state,city,runtime_for,13.0))
  if roads.is_empty():return false
  var gates:=[]
  for ctx in contexts:
@@ -63,7 +84,7 @@ static func tick(state: Dictionary,city: Dictionary,runtime_for: Callable,rule: 
   for wall in ctx.economy.buildings:
    if wall.type not in ["palisade","stonewall","reinforced_wall"] or not wall.get("ready",false) or float(wall.get("hp",0))<=0:continue
    var shifted:Dictionary=wall.duplicate();shifted.x=float(wall.x)+(int(ctx.c)-int(city.c))*225.0;shifted.z=float(wall.z)+(int(ctx.r)-int(city.r))*195.0
-   if not road_crosses(shifted,roads):continue
+   if not road_crosses(shifted,nearby_traffic(roads,shifted)):continue
    var close:=false
    for gate in gates:
     if gate.distance_to(Vector2(shifted.x,shifted.z))<22:close=true;break

@@ -18,9 +18,9 @@ func TestInstallUpdateAndFailedDownload(t *testing.T) {
 	exe := []byte("Windows game executable")
 	oldPCK := []byte("unchanged beforeOLDunchanged after")
 	newPCK := []byte("unchanged beforeNEW DATAunchanged after")
-	first := manifest{1, 1, strings.Repeat("a", 40), testAsset(exe), testAsset(oldPCK[:16], oldPCK[16:19], oldPCK[19:])}
-	second := manifest{1, 2, strings.Repeat("b", 40), testAsset(exe), testAsset(newPCK[:16], newPCK[16:24], newPCK[24:])}
-	bad := manifest{1, 3, strings.Repeat("c", 40), testAsset(exe), testAsset([]byte("expected package"))}
+	first := manifest{1, 1, strings.Repeat("a", 40), testAsset(exe), testAsset(oldPCK[:16], oldPCK[16:19], oldPCK[19:]), nil}
+	second := manifest{1, 2, strings.Repeat("b", 40), testAsset(exe), testAsset(newPCK[:16], newPCK[16:24], newPCK[24:]), nil}
+	bad := manifest{1, 3, strings.Repeat("c", 40), testAsset(exe), testAsset([]byte("expected package")), nil}
 
 	requests := make(chan string, 10)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -76,6 +76,50 @@ func TestInstallUpdateAndFailedDownload(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join(versions[0].path, gamePCK))
 	if err != nil || !bytes.Equal(data, newPCK) {
 		t.Fatalf("installed PCK: %q, %v", data, err)
+	}
+}
+
+func TestRepairsSameBuildWithoutTerrainLibrary(t *testing.T) {
+	exe := []byte("game executable")
+	pck := []byte("game assets")
+	dll := []byte("Terrain3D library")
+	legacy := manifest{Schema: 1, Revision: 7, Commit: strings.Repeat("d", 40), EXE: testAsset(exe), PCK: testAsset(pck)}
+	current := legacy
+	library := testAsset(dll)
+	current.Terrain3D = &library
+	files := map[string][]byte{gameEXE: exe, gamePCK: pck, terrainDLL: dll}
+	requests := make(chan string, 8)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		name := filepath.Base(r.URL.Path)
+		requests <- name
+		http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(files[name]))
+	}))
+	defer server.Close()
+	d := downloader{client: &http.Client{Transport: testTransport{server: server.URL}}, progress: func(string, int64, int64) {}}
+	root := t.TempDir()
+	upgrade := func(m manifest) {
+		t.Helper()
+		if err := updateAndLaunch(root, true, func() (manifest, error) { return m, nil }, d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	upgrade(legacy)
+	if len(requests) != 2 {
+		t.Fatalf("legacy install downloaded %d files", len(requests))
+	}
+	<-requests
+	<-requests
+	upgrade(current)
+	if len(requests) != 1 || <-requests != terrainDLL {
+		t.Fatal("same-revision repair should download only the new library")
+	}
+	upgrade(current)
+	if len(requests) != 0 {
+		t.Fatal("complete installation should not redownload any files")
+	}
+	versions := installedVersions(root)
+	if len(versions) != 1 || versions[0].info.Terrain3D == nil {
+		t.Fatalf("missing repaired installation: %v", versions)
 	}
 }
 

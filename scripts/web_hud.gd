@@ -34,6 +34,8 @@ var stores_panel: PanelContainer
 var stores_body: VBoxContainer
 var stores_kind: String=""
 var stores_clock:=0.0
+var stores_values: Dictionary={}
+const HEADER_STOCK := [["gold","Kuld",0.166],["food","Toit",0.222],["wood","Puit",0.278],["stone","Kivi",0.334]]
 var tile_panel: PanelContainer
 var tile_title: Label
 var tile_present: Label
@@ -42,6 +44,9 @@ var resource_details_open:=false
 var tile_clock:=0.0
 var ui_font: SystemFont
 var ui_bold: SystemFont
+
+const OpeningGuide = preload("res://scripts/opening_guide.gd")
+var opening_guide: PanelContainer
 
 func _ready() -> void:
 	ui_font=SystemFont.new();ui_font.font_names=PackedStringArray(["Georgia","Times New Roman","serif"])
@@ -76,8 +81,7 @@ func _ready() -> void:
 	journal_dialog=AcceptDialog.new();journal_dialog.title="Kuningriigi päevik";journal_dialog.theme=legacy_panel.theme
 	journal_dialog.size=Vector2i(560,500);add_child(journal_dialog)
 	journal_dialog.get_ok_button().text="Sulge"
-	var journal_panel:=StyleBoxTexture.new();journal_panel.texture=art("ui-art-v304_panel")
-	journal_panel.texture_margin_left=70;journal_panel.texture_margin_right=70;journal_panel.texture_margin_top=50;journal_panel.texture_margin_bottom=50
+	var journal_panel:=menu_box(Color("102333"),Color("a7874c"))
 	journal_panel.content_margin_left=18;journal_panel.content_margin_right=18;journal_panel.content_margin_top=18;journal_panel.content_margin_bottom=18
 	journal_dialog.add_theme_stylebox_override("panel",journal_panel)
 	journal_text=RichTextLabel.new();journal_text.fit_content=false
@@ -85,8 +89,7 @@ func _ready() -> void:
 	diplomacy_screen=AcceptDialog.new();diplomacy_screen.set_script(DiplomacyScreen);diplomacy_screen.host=host;diplomacy_screen.theme=legacy_panel.theme;add_child(diplomacy_screen)
 	city_overview=AcceptDialog.new();city_overview.set_script(CityOverview);city_overview.host=host;add_child(city_overview)
 	stores_panel=PanelContainer.new();stores_panel.visible=false;stores_panel.mouse_filter=Control.MOUSE_FILTER_STOP
-	var stores_style:=StyleBoxTexture.new();stores_style.texture=art("ui-art-v304_panel")
-	stores_style.texture_margin_left=70;stores_style.texture_margin_right=70;stores_style.texture_margin_top=50;stores_style.texture_margin_bottom=50
+	var stores_style:=menu_box(Color("102333"),Color("a7874c"))
 	stores_style.content_margin_left=18;stores_style.content_margin_right=18;stores_style.content_margin_top=14;stores_style.content_margin_bottom=18
 	stores_panel.add_theme_stylebox_override("panel",stores_style);stores_panel.theme=legacy_panel.theme;add_child(stores_panel)
 	stores_body=VBoxContainer.new();stores_panel.add_child(stores_body)
@@ -98,6 +101,10 @@ func _ready() -> void:
 	tile_title=Label.new();tile_body.add_child(tile_title)
 	tile_present=Label.new();tile_present.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;tile_present.add_theme_color_override("font_color",Color("a8d9a7"));tile_body.add_child(tile_present)
 	tile_missing=Label.new();tile_missing.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;tile_missing.add_theme_color_override("font_color",Color("e6b184"));tile_body.add_child(tile_missing)
+	opening_guide = OpeningGuide.new()
+	opening_guide.host = host
+	opening_guide.hud = self
+	add_child(opening_guide)
 	get_viewport().size_changed.connect(layout)
 	layout()
 
@@ -121,7 +128,7 @@ func text_item(name: String, content: String, font_size: int, color := Color("f5
 	node.add_theme_color_override("font_color",color)
 	node.set_meta("base_font_size",font_size)
 	node.add_theme_font_size_override("font_size",font_size)
-	if name in ["world_title","research_title","research_name","selection_name"]:node.add_theme_font_override("font",ui_bold)
+	if name in ["world_title","research_name","selection_name"]:node.add_theme_font_override("font",ui_bold)
 	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(node);elements[name] = node;labels[name] = node
 	return node
@@ -179,38 +186,54 @@ func hotspot(name: String, description: String, action: Callable) -> void:
 	node.pressed.connect(action)
 	add_child(node);elements[name]=node
 
+func circular_texture(radius: float) -> ShaderMaterial:
+	var shader:=Shader.new()
+	shader.code="shader_type canvas_item; uniform float radius; void fragment(){ if (distance(UV,vec2(0.5))>radius) discard; }"
+	var material:=ShaderMaterial.new()
+	material.shader=shader;material.set_shader_parameter("radius",radius)
+	return material
+
 func build_hud() -> void:
 	picture("header","ui-art-v302_header")
-	picture("brand","ui-art-v291_header_brand")
-	for pair in [["gold","res_gold"],["food","res_food"],["stone","res_stone"],["population","res_population"],["science","cmd_research"]]:
+	var shield:=TextureRect.new()
+	shield.texture=preload("res://assets/ui/founders_shield.tres")
+	shield.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	shield.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	shield.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	add_child(shield);elements["brand_shield"]=shield
+	var brand:=text_item("brand_name","Founders of History",17)
+	brand.add_theme_font_override("font",ui_bold)
+	brand.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+	for pair in [["gold","res_gold"],["food","res_food"],["wood","res_wood"],["stone","res_stone"],["population","res_population"],["science","cmd_research"]]:
 		picture(pair[0]+"_icon","ui-art-v263_"+pair[1])
-		text_item(pair[0]+"_value","0",18)
+		var value:=text_item(pair[0]+"_value","0",18)
+		value.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 	text_item("world_title","Maailmakaart",26)
 	text_item("clock","08:00",16)
 	var hint:=text_item("status_line","",15)
 	hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	hotspot("world_toggle","Vaheta kaardivaadet",func():host.toggle_detail())
-	for key in ["gold","food","stone"]:hotspot(key+"_button","Kuningriigi varud",open_stores.bind(key))
+	for stock in HEADER_STOCK:hotspot(stock[0]+"_button",stock[1],open_stores.bind(stock[0]))
 	hotspot("population_button","Linnad ja asunikud",func():stores_panel.visible=false;dock_menu.open_menu("cities"))
 	hotspot("science_button","Uurimine",open_research)
 	image_button("pause","ui-art-v306_pause","Peata mäng",func():host.toggle_simulation_pause())
 	image_button("settings","ui-art-v306_settings","Menüü ja mängu seaded",toggle_menu)
 	picture("research_frame","ui-art-v302_research")
-	image_button("research_icon","ui-art-v263_cmd_research","Uurimine",open_research)
-	text_item("research_title","Avastus:",14,Color("24170c"))
+	var research_icon:=image_button("research_icon","ui-art-v263_cmd_research","Uurimine",open_research)
+	research_icon.material=circular_texture(0.46)
 	var research_name:=text_item("research_name","Vali uurimus",15,Color("24170c"))
 	research_name.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	research_name.max_lines_visible=2
 	var progress:=ProgressBar.new()
 	progress.show_percentage=false;progress.min_value=0;progress.max_value=100
 	progress.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	progress.add_theme_stylebox_override("background",menu_box(Color("43351d"),Color("43351d")))
 	progress.add_theme_stylebox_override("fill",menu_box(Color("c6a558"),Color("c6a558")))
 	add_child(progress);elements["research_progress"]=progress
+	var queue_mask:=circular_texture(0.43)
 	for i in 4:
 		var slot:=image_button("research_queue_"+str(i),"ui-art-v263_cmd_research","Ava uurimiste järjekord",open_research)
-		var mask:=Shader.new()
-		mask.code="shader_type canvas_item; void fragment(){ if (distance(UV, vec2(0.5)) > 0.43) discard; COLOR *= texture(TEXTURE, UV); }"
-		var material:=ShaderMaterial.new();material.shader=mask;slot.material=material
+		slot.material=queue_mask
 		var plus:=Label.new();plus.text="+";plus.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;plus.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 		plus.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);plus.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		plus.add_theme_color_override("font_color",Color("f5d790"));plus.add_theme_color_override("font_shadow_color",Color.BLACK);plus.add_theme_constant_override("shadow_offset_y",1)
@@ -245,25 +268,32 @@ func build_hud() -> void:
 	text_item("selection_name","Asunik",19,Color("24170c"))
 	for i in 4:image_button("action_"+str(i),"ui-art-v303_action_focus","Valitud üksuse tegevus",context_action.bind(i))
 
-func place(name: String, x: float, y: float, w: float, h: float) -> void:
+func place(name: String, x: float, y: float, w: float, h: float, fit := 1.0) -> void:
 	var node: Control = elements[name]
-	node.position=Vector2(x,y)*ui_scale
-	node.size=Vector2(w,h)*ui_scale
+	node.position=Vector2(x,y)*ui_scale*fit
+	node.size=Vector2(w,h)*ui_scale*fit
 
 func layout() -> void:
 	if elements.is_empty():return
 	var viewport := get_viewport_rect().size
 	ui_scale=minf(viewport.x/1672.0,viewport.y/941.0)*user_ui_scale
-	var bottom:=viewport.y/ui_scale
 	var right:=viewport.x/ui_scale
 	place("header",0,-13,right,78)
-	place("brand",0,-2,263,65)
-	for row in [["gold",right*0.1663],["food",right*0.2542],["stone",right*0.3337],["population",right*0.6280],["science",right*0.7195]]:
+	place("brand_shield",right*0.025,4,right*0.029,51)
+	place("brand_name",right*0.056,4,right*0.106,43)
+	var header_font_scale:=minf(ui_scale,viewport.x/1672.0)
+	var stock_icon_width:=minf(32.0,right*0.023)
+	for stock in HEADER_STOCK:
+		var x: float = right*stock[2]
+		place(stock[0]+"_icon",x,8,stock_icon_width,stock_icon_width)
+		place(stock[0]+"_value",x+stock_icon_width+3,6,right*0.054-stock_icon_width-3,40)
+		place(stock[0]+"_button",x,5,right*0.056,43)
+	for row in [["population",right*0.6280],["science",right*0.7195]]:
 		place(row[0]+"_icon",row[1],6,30,32)
 		place(row[0]+"_value",row[1]+34,6,80,40)
+		place(row[0]+"_button",row[1],6,115,40)
 	place("world_title",right*0.396,2,right*0.211,45)
 	place("world_toggle",right*0.396,2,right*0.211,45)
-	for row in [["gold",right*0.1663],["food",right*0.2542],["stone",right*0.3337],["population",right*0.6280],["science",right*0.7195]]:place(row[0]+"_button",row[1],6,115,40)
 	place("clock",right*0.824,5,100,40)
 	place("status_line",right*0.30,62,right*0.40,42)
 	place("walk",265,60,90,36)
@@ -272,48 +302,64 @@ func layout() -> void:
 	place("pause",right*0.91,4,48,45)
 	place("settings",right*0.952,4,42,43)
 	place("research_frame",7,54,248,356)
-	place("research_icon",65,80,135,135)
-	place("research_title",46,177,170,20)
-	place("research_name",42,196,178,35)
+	place("research_icon",70,67,124,124)
+	place("research_name",42,191,178,40)
 	place("research_progress",69,253,124,4)
 	for i in 4:place("research_queue_"+str(i),[5.0,45.0,101.0,160.0][i],[225.0,257.0,268.0,257.0][i],54,53)
 	place("research_all",205,228,47,53)
 	for i in 4:
 		var plus: Label=elements["research_queue_plus_"+str(i)]
 		plus.add_theme_font_size_override("font_size",maxi(10,roundi(25*ui_scale)))
-	place("footer",0,bottom-44,right,44)
-	place("map_frame",0,bottom-401,344,376)
-	place("minimap",28.2,bottom-307.4,232,232)
-	place("zoom_in",115,bottom-378,62,64)
-	place("zoom_out",172,bottom-367,62,64)
-	place("center",230,bottom-341,62,64)
-	place("layers",267,bottom-281,62,64)
-	place("resource_layer",267,bottom-209,62,64)
-	place("map_switch",26,bottom-375,73,72)
-	var left:=354.0;var available:=maxf(0.0,right-354.0-374.0);var gap:=8.0
-	var card_width: float=maxf(1.0,(available-gap*5.0)/6.0)
-	place("dock_background",312,bottom-70-card_width*1.5,maxf(0,right-649),card_width*1.5+28)
-	for i in 6:
-		var key: String=["cities","build","armies","trade","diplomacy","journal"][i]
-		place("card_"+key,left+i*(card_width+gap),bottom-56-card_width*1.5,card_width,card_width*1.5)
-	place("selection_frame",right-384,bottom-408,384,386)
-	place("selection_info",right-180,bottom-385,63,62)
-	place("selection_menu",right-111,bottom-389,65,69)
-	place("portrait",right-273,bottom-311,226,185)
-	place("selection_name",right-273,bottom-128,226,47)
-	place("action_0",right-363,bottom-281,77,77)
-	place("action_1",right-323,bottom-343,77,77)
-	place("action_2",right-259,bottom-383,77,77)
-	place("action_3",right-363,bottom-200,77,77)
 	for label in labels.values():
 		label.add_theme_font_size_override("font_size",maxi(9,roundi(float(label.get_meta("base_font_size"))*ui_scale)))
-	if dock_menu!=null:dock_menu.set_geometry(Vector2(left,bottom-56-card_width*1.5)*ui_scale,Vector2(available,card_width*1.5)*ui_scale,Vector2(card_width,card_width*1.5)*ui_scale)
+	var brand: Label=labels["brand_name"]
+	brand.add_theme_font_size_override("font_size",maxi(8,floori(17*header_font_scale)))
+	for stock in HEADER_STOCK:
+		labels[stock[0]+"_value"].add_theme_font_size_override("font_size",maxi(9,roundi(18*header_font_scale)))
+	layout_bottom(viewport)
+	if opening_guide != null:opening_guide.relayout(viewport, ui_scale)
 	if stores_panel!=null and stores_panel.visible:position_stores()
 	if tile_panel!=null:
 		var tile_width:=minf(340.0*ui_scale,maxf(180.0,viewport.x*0.40))
 		tile_panel.position=Vector2(viewport.x-tile_width-10.0,60.0*ui_scale);tile_panel.custom_minimum_size=Vector2(tile_width,0);tile_panel.size=Vector2(tile_width,0)
 		if tile_present!=null:tile_present.custom_minimum_size.x=tile_width-25
 		if tile_missing!=null:tile_missing.custom_minimum_size.x=tile_width-25
+
+func layout_bottom(viewport: Vector2) -> void:
+	# Preserve room for all six command cards as the preference enlarges the HUD.
+	var scale_fit:=minf(ui_scale,minf(viewport.x/1560.0,viewport.y/850.0))
+	var ratio:=scale_fit/ui_scale
+	var right:=viewport.x/scale_fit
+	var bottom:=viewport.y/scale_fit
+	place("footer",0,bottom-44,right,44,ratio)
+	place("map_frame",0,bottom-401,344,376,ratio)
+	place("minimap",28.2,bottom-307.4,232,232,ratio)
+	place("zoom_in",115,bottom-378,62,64,ratio)
+	place("zoom_out",172,bottom-367,62,64,ratio)
+	place("center",230,bottom-341,62,64,ratio)
+	place("layers",267,bottom-281,62,64,ratio)
+	place("resource_layer",267,bottom-209,62,64,ratio)
+	place("map_switch",26,bottom-375,73,72,ratio)
+	var left:=354.0;var available:=right-left-374.0;var gap:=8.0
+	var card_width: float=(available-gap*5.0)/6.0
+	var card_height:=card_width*1.5
+	var card_y:=bottom-56-card_height
+	place("dock_background",312,card_y-14,right-649,card_height+28,ratio)
+	for i in 6:
+		var key: String=["cities","build","armies","trade","diplomacy","journal"][i]
+		place("card_"+key,left+i*(card_width+gap),card_y,card_width,card_height,ratio)
+	place("selection_frame",right-384,bottom-408,384,386,ratio)
+	place("selection_info",right-180,bottom-385,63,62,ratio)
+	place("selection_menu",right-111,bottom-389,65,69,ratio)
+	place("portrait",right-273,bottom-311,226,185,ratio)
+	place("selection_name",right-273,bottom-128,226,47,ratio)
+	labels["selection_name"].add_theme_font_size_override("font_size",maxi(9,roundi(19*scale_fit)))
+	place("action_0",right-363,bottom-281,77,77,ratio)
+	place("action_1",right-323,bottom-343,77,77,ratio)
+	place("action_2",right-259,bottom-383,77,77,ratio)
+	place("action_3",right-363,bottom-200,77,77,ratio)
+	if dock_menu!=null:
+		dock_menu.set_geometry(Vector2(left,card_y)*scale_fit,Vector2(available,card_height)*scale_fit,Vector2(card_width,card_height)*scale_fit)
 
 func toggle_resource_layer() -> void:
 	var automatic: bool=host.selected_entity=="settler" and (not host.city_created or host.settler_mode)
@@ -344,6 +390,7 @@ func refresh_tile_resources() -> void:
 
 func open_stores(kind: String) -> void:
 	if stores_panel.visible and stores_kind==kind:stores_panel.visible=false;return
+	stores_values.clear()
 	stores_kind=kind;stores_panel.visible=true;refresh_stores();position_stores()
 
 func position_stores() -> void:
@@ -354,15 +401,21 @@ func position_stores() -> void:
 	stores_panel.size=Vector2(width,0)
 
 func refresh_stores() -> void:
-	for child in stores_body.get_children():stores_body.remove_child(child);child.queue_free()
-	var header:=HBoxContainer.new();stores_body.add_child(header)
-	var title:=Label.new();title.text="Kuningriigi varud";title.size_flags_horizontal=Control.SIZE_EXPAND_FILL;title.add_theme_font_size_override("font_size",maxi(12,roundi(19*ui_scale)));header.add_child(title)
-	var close:=Button.new();close.text="×";close.pressed.connect(func():stores_panel.visible=false);header.add_child(close)
-	var keys: Array=["bread","water","grain","fish","meat","flour"] if stores_kind=="food" else ["gold","pottery","cloth","wine","jewelry","spices"] if stores_kind=="gold" else ["wood","stone","plank","clay","cutstone","ore","iron","bronze","steel"]
-	var stock: Dictionary={}
-	if host.city_created:stock=host.game.cities[host.active_city_index].economy.realms[0].resources
+	var candidates: Array=["bread","water","grain","fish","meat","flour"] if stores_kind=="food" else ["gold","pottery","cloth","wine","jewelry","spices"] if stores_kind=="gold" else ["wood","stone","plank","clay","cutstone","ore","iron","bronze","steel"]
+	var stock: Dictionary=host.game.cities[host.active_city_index].economy.realms[0].resources if host.city_created else host.settler.get("cargo",{})
+	var keys: Array=candidates.filter(func(key):return key in ["bread","water","wood","stone","plank","gold"] or float(stock.get(key,0))>0)
+	if keys!=stores_values.keys():rebuild_stores(keys)
 	for key in keys:
-		if key not in ["bread","water","wood","stone","plank","gold"] and float(stock.get(key,0))<=0:continue
+		var amount:=CityNeeds.food_total(stock) if key=="bread" else float(stock.get(key,0))
+		stores_values[key].text=str(floori(amount))
+
+func rebuild_stores(keys: Array) -> void:
+	for child in stores_body.get_children():stores_body.remove_child(child);child.queue_free()
+	stores_values.clear()
+	var header:=HBoxContainer.new();stores_body.add_child(header)
+	var title:=Label.new();title.text="Linna varud" if host.city_created else "Asuniku varud";title.size_flags_horizontal=Control.SIZE_EXPAND_FILL;title.add_theme_font_size_override("font_size",maxi(12,roundi(19*ui_scale)));header.add_child(title)
+	var close:=Button.new();close.text="×";close.pressed.connect(func():stores_panel.visible=false);header.add_child(close)
+	for key in keys:
 		var row:=HBoxContainer.new();row.add_theme_constant_override("separation",7);stores_body.add_child(row)
 		var image:=TextureRect.new();image.custom_minimum_size=Vector2.ONE*maxf(22.0,28.0*ui_scale);image.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;image.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		var art_key: String={"bread":"food","ore":"iron"}.get(key,key)
@@ -374,9 +427,7 @@ func refresh_stores() -> void:
 		row.add_child(image)
 		var label:=Label.new();label.text="Toit" if key=="bread" else str(Economy.DATA.data.resource_names.get(key,key));label.size_flags_horizontal=Control.SIZE_EXPAND_FILL;row.add_child(label)
 		var value:=Label.new()
-		var amount:=CityNeeds.food_total(stock) if key=="bread" else float(stock.get(key,100 if key=="wood" else 55 if key=="stone" else 0))
-		if not host.city_created and key=="bread":amount=40
-		value.text=str(floori(amount));row.add_child(value)
+		row.add_child(value);stores_values[key]=value
 	legacy_panel.position=Vector2(260,77)*ui_scale
 	legacy_panel.size.x=430*ui_scale
 
@@ -567,9 +618,13 @@ func _process(delta: float) -> void:
 		stock=realm.resources
 		for city in host.game.cities:
 			if int(city.team)==0:pop+=float(city.economy.realms[0].pop)
-	labels.gold_value.text=str(floori(float(stock.get("gold",0))))
-	labels.food_value.text=str(floori(CityNeeds.food_total(stock)) if host.city_created else 40)
-	labels.stone_value.text=str(floori(float(stock.get("stone",0))) if host.city_created else 55)
+	var supplies: Dictionary = stock if host.city_created else host.settler.get("cargo", {})
+	for item in HEADER_STOCK:
+		var key: String=item[0]
+		var amount:=CityNeeds.food_total(supplies) if key=="food" else float(supplies.get(key,0))
+		var caption:=str(floori(amount)) if not supplies.is_empty() else "–"
+		labels[key+"_value"].text=caption
+		elements[key+"_button"].tooltip_text=item[1]+" · "+caption
 	labels.population_value.text=str(floori(pop))
 	labels.science_value.text="%.1f" % ResearchRules.science_rate(host.game,0)
 	labels.world_title.text="Detailkaart" if host.detail_mode else "Maailmakaart"

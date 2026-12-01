@@ -36,7 +36,11 @@ var world_data: Dictionary = {}
 var person: Node3D
 const TREE_REFERENCE_HEIGHTS=PaintedTrees.HEIGHTS
 const DETAIL_TREE_HEIGHTS := {"oak":10.8,"lime":11.7,"birch":12.4,"pine":13.6,"spruce":13.1,"palm":10.8}
+const TREE_DETAIL_LEVELS := ["far", "mid", "near"]
+const TREE_HIDDEN := 255
+const HIDDEN_TREE_TRANSFORM := Transform3D(Basis(Vector3.ZERO,Vector3.ZERO,Vector3.ZERO),Vector3.ZERO)
 static var village_tree_meshes: Dictionary={}
+var tree_transforms: Dictionary={}
 var tree_instances: Dictionary={}
 var tree_lod_levels: Dictionary={}
 var tree_lod_dirty:=true
@@ -83,7 +87,8 @@ var deposit_models: Dictionary = {}
 var fish_models: Dictionary={}
 var worker_models: Dictionary = {}
 var worker_motions: Dictionary = {}
-var vertex_materials: Dictionary = {}
+static var vertex_materials: Dictionary = {}
+static var baked_buildings: Dictionary = {}
 var vertex_color_surfaces: Dictionary = {}
 var building_root: Node3D
 var period_building_ground: Array[PackedVector2Array] = []
@@ -211,6 +216,7 @@ func create_designed_building(type: String,age: int,design: Dictionary={},tier:=
 		return null
 	var file := "res://assets/buildings/"+id+".glb"
 	var raw: Node3D
+	var painted := false
 	if inland_coast and type in ["fisher","harbor"]:
 		var land_plan: Dictionary=(design if saved_design_id(type,design)==id else Period.get_plan(id)).duplicate(true)
 		land_plan.inlandCoast=true
@@ -220,18 +226,15 @@ func create_designed_building(type: String,age: int,design: Dictionary={},tier:=
 	elif id=="hunter" or Period.age_of(id)>0:
 		raw=HousePlanModel.from_design(Period.get_plan(id),variation,true)
 	elif ResourceLoader.exists(file):
-		raw=load(file).instantiate()
-		apply_vertex_colors(raw)
-		if HOUSE_DESIGNS.data.has(id):
-			var facade:=HousePlanModel.new()
-			facade.add_facade_to_baked_design(HOUSE_DESIGNS.data[id],variation)
-			raw.add_child(facade)
+		raw=instantiate_baked_building(id,file,variation)
+		painted=true
 	elif HOUSE_DESIGNS.data.has(id):
 		raw=HousePlanModel.from_design(Period.get_plan(id),variation,true)
 	else:
 		return null
-	PaintedMaterials.apply_stock(raw,variation)
-	PaintedMaterials.apply_relief(raw)
+	if not painted:
+		PaintedMaterials.apply_stock(raw,variation)
+		PaintedMaterials.apply_relief(raw)
 	if MODEL_FITS.data.has(id):
 		var fit: Dictionary=MODEL_FITS.data[id]
 		raw.scale=Vector3(fit.scale[0],fit.scale[1],fit.scale[2])
@@ -255,6 +258,33 @@ func create_designed_building(type: String,age: int,design: Dictionary={},tier:=
 		wrapper.set_meta("coast_art_yaw",Period.coast_yaw(visual_plan))
 	wrapper.add_child(raw)
 	return wrapper
+
+func instantiate_baked_building(id: String, file: String, variation: int) -> Node3D:
+	var key := id + ":" + str(variation)
+	if baked_buildings.has(key):
+		var cached: PackedScene = baked_buildings[key]
+		baked_buildings.erase(key)
+		baked_buildings[key]=cached
+		return cached.instantiate()
+	var raw: Node3D=load(file).instantiate()
+	apply_vertex_colors(raw)
+	if HOUSE_DESIGNS.data.has(id):
+		var facade:=HousePlanModel.new()
+		facade.add_facade_to_baked_design(HOUSE_DESIGNS.data[id],variation)
+		raw.add_child(facade)
+	PaintedMaterials.apply_stock(raw,variation)
+	PaintedMaterials.apply_relief(raw)
+	# Keep the fitted materials and generated facade with the imported model.
+	for child in raw.find_children("*","",true,false):child.owner=raw
+	var scene:=PackedScene.new()
+	if scene.pack(raw)==OK:
+		baked_buildings[key]=scene
+		if baked_buildings.size()>32:baked_buildings.erase(baked_buildings.keys()[0])
+	return raw
+
+static func clear_baked_buildings() -> void:
+	baked_buildings.clear()
+	vertex_materials.clear()
 
 # Designed yards follow the rendered terrain instead of clipping into slopes.
 # Duplicate the mesh because cached designs can be reused at different sites.
@@ -733,106 +763,110 @@ static func village_tree_mesh(species: String,variant: int,level: String) -> Mes
 func ensure_tree_group(key: String) -> void:
 	if tree_instances.has(key):return
 	var parts:=key.split(":")
-	var level: String=parts[2] if parts.size()>2 else "mid"
-	var mesh:=village_tree_mesh(parts[0],int(parts[1]),level)
+	var mesh:=village_tree_mesh(parts[0],int(parts[1]),parts[2])
 	var multi:=MultiMesh.new();multi.transform_format=MultiMesh.TRANSFORM_3D;multi.mesh=mesh
-	var node:=MultiMeshInstance3D.new();node.multimesh=multi;node.visible=parts.size()>2;add_child(node);tree_instances[key]=node
+	var node:=MultiMeshInstance3D.new();node.multimesh=multi;add_child(node);tree_instances[key]=node
 
 func update_tree_lods(camera: Camera3D) -> void:
 	var view_height:=get_viewport().get_visible_rect().size.y
 	if not tree_lod_dirty and tree_lod_camera.is_equal_approx(camera.global_position) and is_equal_approx(tree_lod_view_height,view_height):return
 	var refresh:=tree_lod_dirty
 	tree_lod_camera=camera.global_position;tree_lod_view_height=view_height;tree_lod_dirty=false
-	var hidden:=Transform3D(Basis().scaled(Vector3.ZERO),Vector3.ZERO)
 	var pixel_factor:=view_height/(2.0*tan(deg_to_rad(camera.fov*0.5)))
-	for key in tree_counts:
-		if not tree_instances.has(key):continue
-		var source: MultiMesh=tree_instances[key].multimesh
-		var count:=source.instance_count
-		var kind: String=key.split(":")[0]
+	var camera_position:=camera.global_position
+	var to_world:=global_transform
+	for key in tree_transforms:
+		var source: Array=tree_transforms[key]
+		var count:=source.size()
+		var reference_height:=float(TREE_REFERENCE_HEIGHTS[key.get_slice(":",0)])
 		var states: PackedByteArray=tree_lod_levels.get(key,PackedByteArray())
-		var rebuild:=refresh or states.size()!=count
-		if states.size()!=count:states.resize(count)
-		var desired:=PackedByteArray();desired.resize(count)
-		var needed: Dictionary={"mid":true}
-		for existing_level in ["far","mid","near"]:
-			var existing_key: String=str(key)+":"+existing_level
-			if tree_instances.has(existing_key) and tree_instances[existing_key].multimesh.instance_count!=count:
-				tree_instances[existing_key].multimesh.instance_count=count
-				rebuild=true
+		var changed:=refresh or states.size()!=count
+		states.resize(count)
+		var groups: Array = [[], [], []]
 		for i in count:
-			var t:=source.get_instance_transform(i)
-			var height:=float(TREE_REFERENCE_HEIGHTS[kind])*t.basis.get_scale().y
-			if height<0.001:desired[i]=1;continue
-			var center:=global_transform*(t.origin+Vector3.UP*height*0.5)
-			var pixels:=height*pixel_factor/maxf(1.0,camera.global_position.distance_to(center))
-			pixels*=0.94+0.12*fposmod(t.origin.x*0.731+t.origin.z*0.493,1.0)
+			var t: Transform3D=source[i]
+			var height:=reference_height*t.basis.get_scale().y
 			var previous:=int(states[i])
-			var level:=2 if pixels>(56.0 if previous==2 else 68.0) else 1 if pixels>(13.0 if previous==1 else 16.0) else 0
-			desired[i]=level;needed[["far","mid","near"][level]]=true
-		for level in needed:
-			var lod_key: String=str(key)+":"+str(level)
-			ensure_tree_group(lod_key)
-			if not tree_instances.has(lod_key):tree_lod_dirty=true;continue
-			var mesh: MultiMesh=tree_instances[lod_key].multimesh
-			if mesh.instance_count!=count:mesh.instance_count=count;rebuild=true
-		if not tree_instances.has(str(key)+":mid"):tree_lod_dirty=true;continue
-		for i in count:
-			var level: int=desired[i]
-			var chosen: String=["far","mid","near"][level]
-			if not tree_instances.has(str(key)+":"+chosen):chosen="mid";level=1
-			if not rebuild and states[i]==level:continue
-			var source_transform:=source.get_instance_transform(i)
-			for option in ["far","mid","near"]:
-				var lod_key: String=str(key)+":"+option
-				if tree_instances.has(lod_key):tree_instances[lod_key].multimesh.set_instance_transform(i,source_transform if option==chosen else hidden)
+			var level := TREE_HIDDEN
+			if height>=0.001:
+				var center:=to_world*(t.origin+Vector3.UP*height*0.5)
+				var pixels:=height*pixel_factor/maxf(1.0,camera_position.distance_to(center))
+				pixels*=0.94+0.12*fposmod(t.origin.x*0.731+t.origin.z*0.493,1.0)
+				level=2 if pixels>(56.0 if previous==2 else 68.0) else 1 if pixels>(13.0 if previous==1 else 16.0) else 0
+				groups[level].append(t)
+			changed=changed or level!=previous
 			states[i]=level
+		if not changed:continue
+		for level in TREE_DETAIL_LEVELS.size():
+			var transforms: Array=groups[level]
+			var lod_key: String=str(key)+":"+TREE_DETAIL_LEVELS[level]
+			if transforms.is_empty():
+				if tree_instances.has(lod_key):tree_instances[lod_key].multimesh.visible_instance_count=0
+				continue
+			ensure_tree_group(lod_key)
+			var mesh: MultiMesh=tree_instances[lod_key].multimesh
+			# Retain a little capacity for camera movement and submit only the
+			# transforms that belong to this level of detail.
+			if mesh.instance_count<transforms.size():
+				mesh.instance_count=mini(count,maxi(transforms.size(),16)*2)
+			for i in transforms.size():mesh.set_instance_transform(i,transforms[i])
+			mesh.visible_instance_count=transforms.size()
 		tree_lod_levels[key]=states
 
 func hide_tree(id: Variant) -> void:
-	tree_lod_dirty=true
 	var key: String=tree_groups.get(id,"")
-	if tree_instances.has(key):tree_instances[key].multimesh.set_instance_transform(int(tree_indices[id]),Transform3D(Basis().scaled(Vector3.ZERO),Vector3.ZERO))
+	if tree_transforms.has(key):set_tree_transform(key,int(tree_indices[id]),HIDDEN_TREE_TRANSFORM)
 	if tree_companions.has(id):
 		var companion: Dictionary=tree_companions[id]
-		if tree_instances.has(companion.key):tree_instances[companion.key].multimesh.set_instance_transform(int(companion.index),Transform3D(Basis().scaled(Vector3.ZERO),Vector3.ZERO))
+		if tree_transforms.has(companion.key):set_tree_transform(companion.key,int(companion.index),HIDDEN_TREE_TRANSFORM)
+
+func set_tree_transform(key: String,index: int,transform: Transform3D) -> void:
+	var transforms: Array=tree_transforms[key]
+	if transforms[index]==transform:return
+	transforms[index]=transform
+	tree_lod_dirty=true
 
 func sync_tree_instances(now: float,buildings: Array=[]) -> void:
-	tree_sync_time=now;tree_sync_buildings=buildings;tree_pending=false;tree_lod_dirty=true
+	tree_sync_time=now;tree_sync_buildings=buildings;tree_pending=false
 	var resized:=false
 	for key in tree_counts:
-		ensure_tree_group(key)
-		if not tree_instances.has(key):tree_pending=true;continue
-		if tree_instances.has(key) and tree_instances[key].multimesh.instance_count!=int(tree_counts[key]):
-			tree_instances[key].multimesh.instance_count=int(tree_counts[key])
-			resized=true
+		var transforms: Array=tree_transforms.get(key,[])
+		var previous_count:=transforms.size()
+		var count:=int(tree_counts[key])
+		if previous_count==count:continue
+		transforms.resize(count)
+		for i in range(previous_count,count):transforms[i]=HIDDEN_TREE_TRANSFORM
+		tree_transforms[key]=transforms
+		resized=true;tree_lod_dirty=true
+	var companion_obstacles: Array[Vector4]=[]
+	if not tree_companions.is_empty():
+		for building in buildings:
+			if building.get("virtual",false) or float(building.get("hp",0))<=0:continue
+			var clearance: Variant={"rx":float(building.get("width",16))/2.0,"rz":float(building.get("depth",16))/2.0} if building.type=="field" else LocalNavigation.clearance(building)
+			if clearance!=null:companion_obstacles.append(Vector4(building.x,building.z,float(clearance.rx)+5.0,float(clearance.rz)+5.0))
 	for resource in resources:
 		if resource.kind!="tree" or not tree_indices.has(resource.id):continue
 		var key: String=tree_groups[resource.id]
-		if not tree_instances.has(key):continue
 		var kind: String=key.split(":")[0]
 		var height:=detail_tree_height(kind,float(resource.id))
 		var transform:=tree_transform(resource,heights,now,visual_heights)
-		if tree_mountain or display_height(resource.x,resource.z)<0.5 or Landscape.near_water(Vector2(resource.x,resource.z),river_segments,1.55):transform=Transform3D(Basis().scaled(Vector3.ZERO),Vector3.ZERO)
+		var growth:=transform.basis.get_scale().x
+		if tree_mountain or transform.origin.y<0.5 or Landscape.near_water(Vector2(resource.x,resource.z),river_segments,1.55):transform=HIDDEN_TREE_TRANSFORM
 		transform.basis=Basis(Vector3.UP,float(resource.id)*0.39)*transform.basis.scaled(Vector3.ONE*(0.9*height/float(TREE_REFERENCE_HEIGHTS[kind])))
-		tree_instances[key].multimesh.set_instance_transform(int(tree_indices[resource.id]),transform)
+		set_tree_transform(key,int(tree_indices[resource.id]),transform)
 		if not tree_companions.has(resource.id):continue
 		var companion: Dictionary=tree_companions[resource.id];var companion_key: String=companion.key
-		if not tree_instances.has(companion_key):continue
 		var blocked: bool=tree_mountain or float(companion.y)<0.5 or resource.get("removed",false) or Landscape.near_water(Vector2(companion.x,companion.z),river_segments,1.55)
 		if not blocked:
-			for building in buildings:
-				if building.get("virtual",false) or float(building.get("hp",0))<=0:continue
-				var clearance: Variant={"rx":float(building.get("width",16))/2.0,"rz":float(building.get("depth",16))/2.0} if building.type=="field" else LocalNavigation.clearance(building)
-				if clearance!=null and absf(float(companion.x)-float(building.x))<float(clearance.rx)+5.0 and absf(float(companion.z)-float(building.z))<float(clearance.rz)+5.0:blocked=true;break
-		var companion_transform:=Transform3D(Basis().scaled(Vector3.ZERO),Vector3.ZERO)
+			for obstacle in companion_obstacles:
+				if absf(float(companion.x)-obstacle.x)<obstacle.z and absf(float(companion.z)-obstacle.y)<obstacle.w:blocked=true;break
+		var companion_transform:=HIDDEN_TREE_TRANSFORM
 		if not blocked:
 			var companion_kind: String=companion_key.split(":")[0]
 			var companion_height:=detail_tree_height(companion_kind,float(companion.seed))
-			var growth: float=tree_transform(resource,heights,now,visual_heights).basis.get_scale().x
 			var size: float=float(companion.scale)*growth*companion_height/float(TREE_REFERENCE_HEIGHTS[companion_kind])
 			companion_transform=Transform3D(Basis(Vector3.UP,float(companion.seed)*0.39).scaled(Vector3.ONE*size),Vector3(companion.x,companion.y,companion.z))
-		tree_instances[companion_key].multimesh.set_instance_transform(int(companion.index),companion_transform)
+		set_tree_transform(companion_key,int(companion.index),companion_transform)
 	if not fill_trees.is_empty():sync_forest_fill(buildings,resized)
 
 func sync_forest_fill(buildings: Array,force:=false) -> void:
@@ -848,19 +882,18 @@ func sync_forest_fill(buildings: Array,force:=false) -> void:
 	fill_stamp=stamp
 	for entry in fill_trees:
 		var key: String=entry.key
-		if not tree_instances.has(key):continue
 		var owner: Dictionary=entry.owner
 		var blocked: bool=owner.get("removed",false) or float(owner.get("amount",0))<=0
 		if not blocked:
 			for box in footprints:
 				if absf(float(entry.x)-box[0])<box[2] and absf(float(entry.z)-box[1])<box[3]:blocked=true;break
-		var transform:=Transform3D(Basis().scaled(Vector3.ZERO),Vector3.ZERO)
+		var transform:=HIDDEN_TREE_TRANSFORM
 		if not blocked:
 			var kind: String=key.split(":")[0]
 			var height:=detail_tree_height(kind,float(entry.id))
 			var scale:=0.9*height*float(entry.scale)/float(TREE_REFERENCE_HEIGHTS[kind])
 			transform=Transform3D(Basis(Vector3.UP,float(entry.id)*0.39).scaled(Vector3.ONE*scale),Vector3(entry.x,display_height(entry.x,entry.z),entry.z))
-		tree_instances[key].multimesh.set_instance_transform(int(entry.index),transform)
+		set_tree_transform(key,int(entry.index),transform)
 
 static func detail_tree_height(kind: String, seed: float) -> float:
 	var height_roll := Forest.random_value(seed,17.0,0,78)

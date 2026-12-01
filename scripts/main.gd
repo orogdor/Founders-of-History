@@ -44,6 +44,7 @@ const Economy = preload("res://scripts/economy_rules.gd")
 const LocalNav = preload("res://scripts/local_navigation.gd")
 const CityRules = preload("res://scripts/city_build_rules.gd")
 const BuildingOperations = preload("res://scripts/building_operations.gd")
+const BuildFeedback = preload("res://scripts/build_feedback.gd")
 const Builder = preload("res://scripts/builder_sim.gd")
 const Lumber = preload("res://scripts/lumber_production.gd")
 const DetailWorldScript = preload("res://scripts/detail_world.gd")
@@ -71,6 +72,8 @@ const WORLD_TERRAIN_ATLASES := {
 	"sand": PaintedMaterials.ROOT + "sand_atlas.png",
 }
 const WorldTerrain = preload("res://scripts/world_terrain.gd")
+const Terrain3DController = preload("res://scripts/terrain3d_controller.gd")
+const TerrainSurface = preload("res://scripts/terrain_surface.gd")
 const WorldTerritory = preload("res://scripts/world_territory.gd")
 const WorldRivers = preload("res://scripts/world_rivers.gd")
 const WorldMarkerModels = preload("res://scripts/world_marker_models.gd")
@@ -123,6 +126,8 @@ var ship_markers: Dictionary={}
 var merchant_root: Node3D
 var merchant_markers: Dictionary={}
 var merchant_path_cache: Dictionary={}
+var merchant_land_regions:=PackedInt32Array()
+var merchant_route_revision:=Vector2i(-1,-1)
 var raid_root: Node3D
 var raid_markers: Dictionary={}
 var landmark_root: Node3D
@@ -160,6 +165,7 @@ var city_marker_clock := 0.0
 var settler: Dictionary = {}
 var game: Dictionary = {}
 var terrain: MeshInstance3D
+var terrain3d_controller: Node3D
 var fog: MeshInstance3D
 var fog_image: Image
 var fog_texture: ImageTexture
@@ -180,7 +186,7 @@ var battle_nav: Variant=null
 var battle_sim: Variant=null
 var battle_view: Node3D=null
 var detail_root: Node3D
-var detail_loading_overlay: ColorRect
+var detail_loading_overlay: PanelContainer
 var detail_loading_initial:=false
 var detail_loading_previous:=false
 var detail_loading_seconds:=0.0
@@ -299,8 +305,9 @@ var detail_ocean_cache: Dictionary={}
 func _ready() -> void:
 	Grid.set_size(Setup.SIZES[2])
 	Setup.set_colors([])
-	DetailView.request_nature_assets()
-	DetailGroundMaterial.request_assets()
+	if DisplayServer.get_name()!="headless":
+		DetailView.request_nature_assets()
+		DetailGroundMaterial.request_assets()
 	var settings:=ConfigFile.new()
 	if settings.load("user://kuningriigid_godot_settings.cfg")==OK:reveal_all=bool(settings.get_value("interface","reveal_all",false))
 	var raw := FileAccess.get_file_as_string(DATA_PATH)
@@ -341,6 +348,9 @@ func _ready() -> void:
 	build_environment()
 	build_camera()
 	build_marker()
+	terrain3d_controller = Terrain3DController.new()
+	terrain3d_controller.host = self
+	add_child(terrain3d_controller)
 	build_ui()
 	fpv_walker=preload("res://scripts/fpv_walker.gd").new();fpv_walker.host=self;add_child(fpv_walker)
 	update_camera()
@@ -354,7 +364,7 @@ func open_initial_menu() -> void:
 	if game_hud!=null and game_hud.game_menu!=null:game_hud.game_menu.open_menu(true)
 	if had_save and generation_thread==null and game_hud!=null and game_hud.game_menu!=null:
 		autosave_suspended=true
-		game_hud.game_menu.menu_status.text="Automaatset salvestust ei saanud taastada. Kontrolli salvestusi enne uue mängu alustamist."
+		game_hud.game_menu.show_status("Automaatset salvestust ei saanud taastada. Kontrolli salvestusi enne uue mängu alustamist.")
 
 func cell_position(p: Vector2i) -> Vector3:
 	return Vector3((p.x - Grid.COLS / 2.0) * CELL_SIZE, 0, (p.y - Grid.ROWS / 2.0) * CELL_SIZE)
@@ -404,11 +414,12 @@ func build_world() -> void:
 	world_height_samples=WorldTerrain.samples(grid)
 	var colors:=PackedColorArray();colors.resize(grid.size())
 	for i in colors.size():colors[i]=terrain_color(i)
-	var coarse:=WorldTerrain.build(grid,world_height_samples,colors,false,int(game.seed))
+	var coast:=WorldTerrain.coast_mask(grid)
+	var coarse:=WorldTerrain.build(grid,world_height_samples,colors,false,int(game.seed),coast)
 	world_base_mesh_samples=coarse.get_meta("atlas_heights")
 	world_river_graph=WorldRivers.prepare(grid,int(game.seed))
 	cliff_ground.rebuild(self)
-	var mesh:=WorldTerrain.refine_coasts(coarse,grid,world_height_samples,colors,int(game.seed),WorldTerrain.coast_mask(grid),cliff_ground)
+	var mesh:=WorldTerrain.refine_coasts(coarse,grid,world_height_samples,colors,int(game.seed),coast,cliff_ground)
 	world_mesh_samples=mesh.get_meta("atlas_sampler")
 	WorldRivers.add_surface(mesh,grid,world_height_samples,int(game.seed),world_river_graph)
 	var mesh_instance:=MeshInstance3D.new();terrain=mesh_instance;mesh_instance.mesh=mesh
@@ -502,9 +513,18 @@ func build_camera() -> void:
 	camera.current = true
 
 func update_camera() -> void:
-	if world_environment!=null:
-		world_environment.environment.fog_enabled=detail_mode or battle_view!=null
-	if is_instance_valid(fpv_walker) and fpv_walker.active:fpv_walker.apply_camera();return
+	var walking: bool = is_instance_valid(fpv_walker) and fpv_walker.active
+	if world_environment != null:
+		var environment := world_environment.environment
+		environment.fog_enabled = detail_mode or battle_view != null
+		# Measure haze from the part of the detail map the strategy camera is looking at.
+		# Walking and battles keep their existing near-field atmospheric depth.
+		var strategy_detail := detail_mode and battle_view == null and not walking
+		var focus_distance := zoom / (2.0 * tan(deg_to_rad(camera.fov / 2.0))) if strategy_detail else 0.0
+		environment.fog_density = 0.30 if strategy_detail else 0.36
+		environment.fog_depth_begin = maxf(42.0, focus_distance * 1.06)
+		environment.fog_depth_end = maxf(210.0, focus_distance * 1.65)
+	if walking:fpv_walker.apply_camera();return
 	camera.size = zoom
 	if sunlight!=null:
 		var elevation:=sin((daylight_hour()-6.0)*PI/12.0)
@@ -1133,9 +1153,22 @@ func update_landmark_glow() -> void:
 		var tile: Vector2i=icon.get_meta("tile",Vector2i.ZERO)
 		glow.modulate=Color(1.0,0.70,0.36,minf(0.9,torch*0.85*(0.9+0.1*sin(elapsed*3.1+tile.x))))
 func merchant_land_path(from: Dictionary,to: Dictionary,team: int) -> Variant:
-	var key: String="%s:%s:%s:%s:%s:%s" % [game.seed,game.get("crossingRevision",0),team,from.c,from.r,str(to.c)+":"+str(to.r)]
+	var start := Vector2i(int(from.c),int(from.r))
+	var goal := Vector2i(int(to.c),int(to.r))
+	var bounds := Rect2i(0,0,Grid.COLS,Grid.ROWS)
+	if not bounds.has_point(start) or not bounds.has_point(goal) or grid.size()!=Grid.COLS*Grid.ROWS:return null
+	var revision := Vector2i(int(game.get("crossingRevision",0)),int(game.get("terrainRevision",0)))
+	if revision!=merchant_route_revision or merchant_land_regions.size()!=grid.size():
+		merchant_land_regions=Geography.components(grid).flags
+		merchant_route_revision=revision
+		merchant_path_cache.clear()
+	var source_region:=merchant_land_regions[start.y*Grid.COLS+start.x]
+	var goal_region:=merchant_land_regions[goal.y*Grid.COLS+goal.x]
+	# A unit can leave an occupied start cell after the ground beneath it changes.
+	if goal_region<0 or (source_region>=0 and source_region!=goal_region):return null
+	var key: String="%d:%d:%d:%d:%d" % [team,start.x,start.y,goal.x,goal.y]
 	if merchant_path_cache.has(key):return merchant_path_cache[key].path.duplicate(true) if merchant_path_cache[key].found else null
-	var cells: Variant=Grid.find_path(grid,Vector2i(int(from.c),int(from.r)),Vector2i(int(to.c),int(to.r)),Geography.traversable_cell)
+	var cells: Variant=Grid.find_path(grid,start,goal,Geography.traversable_cell)
 	if cells==null:merchant_path_cache[key]={"found":false};return null
 	var path: Array=[]
 	for cell in cells:path.append({"c":cell.x,"r":cell.y})
@@ -1592,17 +1625,37 @@ func build_ui() -> void:
 	fantasy_sites.install_ui(layer)
 	layer.move_child(panel,layer.get_child_count()-1)
 	panel.visible=false
-	var loading_layer:=CanvasLayer.new();loading_layer.layer=30;add_child(loading_layer)
-	detail_loading_overlay=ColorRect.new();detail_loading_overlay.color=Color(0.03,0.06,0.09,0.96);detail_loading_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);detail_loading_overlay.visible=false;loading_layer.add_child(detail_loading_overlay)
-	var loading_text:=Label.new();loading_text.text="Detailkaardi maastik ja mets laadivad…";loading_text.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;loading_text.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;loading_text.add_theme_font_size_override("font_size",24);loading_text.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);detail_loading_overlay.add_child(loading_text)
+	var loading_layer := CanvasLayer.new()
+	loading_layer.layer = 30
+	add_child(loading_layer)
+	detail_loading_overlay = PanelContainer.new()
+	detail_loading_overlay.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	detail_loading_overlay.offset_left = -103.0
+	detail_loading_overlay.offset_right = 103.0
+	detail_loading_overlay.offset_top = 92.0
+	detail_loading_overlay.offset_bottom = 120.0
+	detail_loading_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	detail_loading_overlay.hide()
+	var loading_style := StyleBoxFlat.new()
+	loading_style.bg_color = Color("152735e6")
+	loading_style.border_color = Color("ad884b")
+	loading_style.set_border_width_all(1)
+	loading_style.set_corner_radius_all(7)
+	detail_loading_overlay.add_theme_stylebox_override("panel", loading_style)
+	loading_layer.add_child(detail_loading_overlay)
+	var loading_text := Label.new()
+	loading_text.text = "Mets laadib…"
+	loading_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	loading_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	detail_loading_overlay.add_child(loading_text)
 
 func toggle_simulation_pause() -> void:
 	simulation_paused=not simulation_paused
 	simulation_pause_button.text="Jätka mängu" if simulation_paused else "Peata mäng"
 	update_status("Mäng on peatatud." if simulation_paused else "Mäng jätkub.")
 
-func update_status(message: String) -> void:
-	if not game.is_empty():
+func update_status(message: String, record := true) -> void:
+	if record and not game.is_empty():
 		if not game.has("events"):game.events=[]
 		if game.events.is_empty() or str(game.events.back().get("text",""))!=message:
 			game.events.append({"time":float(game.get("time",0)),"text":message})
@@ -1756,12 +1809,18 @@ func detail_rendered_height(x: float,z: float) -> float:
 				if child.get_meta("coords",Vector2i(-1,-1))==tile:visual=child.get_meta("visual_heights",PackedVector4Array());break
 	return DetailTerrainScript.visual_rendered_height(heights,visual,x-dc*225.0,z-dr*195.0)
 
+var preview_site_cache: Dictionary = {}
+var preview_cursor:=Vector2.ZERO
+var preview_has_materials:=true
+
 func clear_building_preview() -> void:
+	preview_site_cache.clear()
 	if is_instance_valid(building_preview):building_preview.queue_free()
 	building_preview=null;building_preview_type="";building_preview_error=""
 
 func cancel_build_placement() -> void:
 	build_placement_mode=false;field_drag_start=null;wall_stroke=[];clear_wall_preview()
+	preview_has_materials=true
 	if is_instance_valid(field_preview):field_preview.queue_free()
 	field_preview=null;clear_building_preview()
 
@@ -1779,7 +1838,22 @@ func tint_building_preview(node: Node,material: Material) -> void:
 	if node is MeshInstance3D:node.material_override=material
 	for child in node.get_children():tint_building_preview(child,material)
 
+func refresh_preview_materials(affordable: bool) -> void:
+	if preview_has_materials==affordable:return
+	preview_has_materials=affordable
+	preview_site_cache.clear()
+	if is_instance_valid(field_preview):update_field_preview(preview_cursor)
+	elif not wall_stroke.is_empty():show_wall_preview(wall_points_rotated(wall_stroke))
+	elif is_instance_valid(building_preview) or is_instance_valid(wall_preview):update_building_preview(preview_cursor)
+
 # The same checks and snapped position are used by both the ghost and placement.
+func city_build_error(city: Dictionary, type: String) -> String:
+	var county_error := district_county_rule(city, type)
+	if not county_error.is_empty():
+		return county_error
+	var districts := district_buildings(city) if city.has("districtOf") else []
+	return CityRules.urban_rule(game, city, city_cell_data(city), type, is_coast(int(city.c), int(city.r)), city_has_river(city), districts)
+
 func building_site_check(city: Dictionary,type: String,requested: Vector2) -> Dictionary:
 	var attachment:=WallDraw.tower_site(type,requested,city.economy.buildings,int(city.team))
 	if not attachment.is_empty():requested=attachment.point
@@ -1787,9 +1861,7 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2) -> Di
 		var parent:Dictionary=game.cities[active_city_index]
 		var offset:=Vector2((int(city.c)-int(parent.c))*225.0,(int(city.r)-int(parent.r))*195.0)
 		if OuterRingSurvey.blocks_future_wall(parent,requested,type,offset):return {"error":"Planeeritud linnamüüri koridor peab jääma ehitistest vabaks.","point":requested}
-	var rural_error:=district_county_rule(city,type)
-	if not rural_error.is_empty():return {"error":rural_error,"point":requested}
-	var error:=CityRules.urban_rule(game,city,city_cell_data(city),type,is_coast(int(city.c),int(city.r)),city_has_river(city),DistrictContexts.all_buildings(game.cities[active_city_index]) if city.has("districtOf") else [])
+	var error := city_build_error(city, type)
 	if not error.is_empty():return {"error":error,"point":requested}
 	if type=="bridge":
 		var check:=BridgeRules.preview(city,grid[int(city.r)*Grid.COLS+int(city.c)],build_angle)
@@ -1844,6 +1916,9 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2) -> Di
 				return {"error":"Hoone sulgeks sissepääsu või töötaja tagasitee. Jäta majade vahele läbipääs.","point":target}
 	var passable: Callable=build_terrain_passable
 	if type=="dock":passable=func(_x,_z,_team):return true
+	var missing := BuildFeedback.shortage(city.economy.realms[city.team].resources, BuildFeedback.cost_for(type))
+	if not missing.is_empty():
+		return {"error":"Puudu: " + BuildFeedback.format(missing), "point":target, "coast":coast, "deposit_id":deposit_id, "attachment":attachment}
 	var result:=Economy.build_rule(city.economy,city.team,type,target,passable,build_site_clear,true)
 	if not result.has("error") and city_nav!=null and not city_nav.preserves_access(candidate,city.economy.buildings,city.world.get("workers",{}),city.economy.get("cargo",[])):
 		result={"error":"Hoone sulgeks sissepääsu või töötaja tagasitee. Jäta majade vahele läbipääs."}
@@ -1852,6 +1927,7 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2) -> Di
 
 func update_building_preview(screen: Vector2) -> void:
 	if not city_created or settler_mode or not is_instance_valid(detail_root) or build_select.item_count==0:return
+	preview_cursor=screen
 	var type: String=build_select.get_item_metadata(build_select.selected)
 	if type=="field":clear_building_preview();return
 	var hit: Variant=detail_point(screen)
@@ -1867,7 +1943,11 @@ func update_building_preview(screen: Vector2) -> void:
 		if building_preview==null:return
 		building_preview_type=type;detail_root.add_child(building_preview)
 	var requested:=Vector2(roundf(hit.x/2.0)*2.0,roundf(hit.z/2.0)*2.0)
-	var check:=building_site_check(city,type,requested)
+	var site_key := [city.id, city.c, city.r, type, requested, build_angle, city_nav.revision if city_nav != null else -1]
+	var now := Time.get_ticks_msec()
+	if preview_site_cache.get("key") != site_key or now >= int(preview_site_cache.get("expires", 0)):
+		preview_site_cache = {"key":site_key, "expires":now + 180, "check":building_site_check(city, type, requested)}
+	var check: Dictionary = preview_site_cache.check
 	var point: Vector2=check.point
 	var coast: Dictionary=check.get("coast",{})
 	var ground: float=DetailTerrainScript.detail_height(city_heights,point.x,point.y)
@@ -1884,9 +1964,10 @@ func update_building_preview(screen: Vector2) -> void:
 		var material:=StandardMaterial3D.new();material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 		material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA;material.albedo_color=Color(0.75,0.3,0.24,0.56) if not error.is_empty() else Color(0.48,0.78,0.36,0.56)
 		tint_building_preview(building_preview,material);building_preview.set_meta("preview_material",true)
-		update_status(error if not error.is_empty() else Economy.DATA.data.buildings[type].name+" · sobiv koht")
+		update_status(error if not error.is_empty() else Economy.DATA.data.buildings[type].name+" · sobiv koht", false)
 
 func update_field_preview(screen: Vector2) -> void:
+	preview_cursor=screen
 	var end: Variant=detail_point(screen)
 	if end==null or field_drag_start==null or screen.distance_to(field_drag_screen)<4:return
 	var area:=FarmingRules.field_rect(field_drag_start,end)
@@ -1905,7 +1986,7 @@ func update_field_preview(screen: Vector2) -> void:
 	material.albedo_color=Color(0.75,0.3,0.24,0.48) if not error.is_empty() else Color(0.4,0.82,0.24,0.4)
 	if error!=building_preview_error:
 		building_preview_error=error
-		update_status(error if not error.is_empty() else "Põld · sobiv koht")
+		update_status(error if not error.is_empty() else "Põld · sobiv koht", false)
 
 func field_site_error(city: Dictionary,field: Dictionary) -> String:
 	if city_created and active_city_index>=0 and active_city_index<game.cities.size():
@@ -2545,7 +2626,7 @@ func finish_generation(data: Dictionary) -> void:
 	if settler_row!=null:settler_row.visible=false
 	active_city_index=0;city_select_stamp=""
 	if city_row!=null:city_row.visible=false
-	city_runtimes.clear();district_agents.clear();detail_unit_navs.clear();merchant_path_cache.clear()
+	city_runtimes.clear();district_agents.clear();detail_unit_navs.clear();merchant_path_cache.clear();merchant_land_regions.clear()
 	army_command_mode=false
 	if army_row!=null:army_row.visible=false
 	autosave_clock=0.0;autosave_pending=false
@@ -2582,6 +2663,7 @@ func _exit_tree() -> void:
 	if generation_thread != null and generation_thread.is_started():
 		generation_thread.wait_to_finish()
 	clear_detail_landscape_cache()
+	DetailView.clear_baked_buildings()
 	DetailView.HousePlanModel.clear_cache()
 	DetailView.finish_asset_requests()
 	DetailGroundMaterial.finish_requests()
@@ -3104,7 +3186,12 @@ func remove_selected_building() -> void:
 	Labor.allocate(game,game.cities[active_city_index])
 	detail_root.sync_buildings(city,DetailView.Period.campaign_age(game,int(city.team)))
 	detail_root.sync_removed_resources(city.world.resources,elapsed,buildings)
-	update_selected_building();update_resources_status();update_status("Hoone kustutatud.")
+	update_selected_building();update_resources_status()
+	var refund: Dictionary = result.refund
+	if not refund.is_empty():
+		update_status("Ehitus tühistatud. Tagastatud: " + BuildFeedback.format(refund) + ".")
+	else:
+		update_status("Hoone lammutatud." if building.get("ready", false) else "Ehitus tühistatud.")
 
 func bridge_worksite(city: Dictionary) -> Variant:
 	if city_nav==null:return null
@@ -3158,7 +3245,7 @@ func refresh_after_bridge() -> void:
 		world_river_graph=WorldRivers.prepare(grid,int(game.seed))
 		refresh_world_rivers()
 	river_navigation_cache.clear();detail_pick_heights.clear();detail_world_previews.clear();detail_visual_cache.clear();detail_mesh_cache.clear();detail_ocean_cache.clear();clear_detail_landscape_cache()
-	city_runtimes.clear();district_agents.clear();detail_unit_navs.clear();settler_local_navs.clear();merchant_path_cache.clear();bridge_access_cache.clear()
+	city_runtimes.clear();district_agents.clear();detail_unit_navs.clear();settler_local_navs.clear();merchant_path_cache.clear();merchant_land_regions.clear();bridge_access_cache.clear()
 	if city_created and not settler_mode:prepare_city_navigation(game.cities[active_city_index])
 	if game_hud!=null and game_hud.minimap!=null:game_hud.minimap.base_seed=null;game_hud.minimap.fog_stamp=""
 	if detail_mode and battle_view==null:
@@ -3450,7 +3537,7 @@ func apply_loaded_game() -> void:
 	landmark_stamp=""
 	settler_local_navs.clear()
 	active_city_index=0;city_select_stamp=""
-	city_runtimes.clear();district_agents.clear();detail_unit_navs.clear();merchant_path_cache.clear()
+	city_runtimes.clear();district_agents.clear();detail_unit_navs.clear();merchant_path_cache.clear();merchant_land_regions.clear()
 	road_visual_stamp=""
 	territory_stamp="";territory_visual_stamp="";territory_allocation={}
 	city_created = data.get("city_created",false)
@@ -3856,10 +3943,10 @@ func ensure_city_runtime(city: Dictionary) -> Dictionary:
 			min_x=-109;min_z=-94;w=219;h=189
 		elif int(bounds.get("minX",0)) == -132 and int(bounds.get("minZ",0)) == -117 and int(bounds.get("w",0)) == 265 and int(bounds.get("h",0)) == 235:
 			min_x=-132;min_z=-117;w=265;h=235
-	var heights_copy:=heights.duplicate()
 	var river:=river_navigation_for(int(city.c),int(city.r),heights)
 	var visual:=detail_visual_for(int(city.c),int(city.r))
-	var nav:=LocalNav.new(min_x,min_z,w,h,func(x,z):return DetailTerrainScript.detail_height(heights_copy,x,z)>0.2 and DetailTerrainScript.visual_sample(visual,x,z).z>0.05 and river.passable(x,z))
+	var walkable := DetailTerrainScript.walkable_mask(heights, visual, min_x, min_z, w, h, river)
+	var nav := LocalNav.from_base_mask(min_x, min_z, w, h, walkable)
 	nav.bind_world(city.world)
 	nav.rebuild(city.economy.buildings,city.world.resources)
 	var production:=Lumber.new()
@@ -3895,17 +3982,17 @@ func build_site_clear(x: float,z: float,type: String,_team: int) -> bool:
 func refresh_build_info() -> void:
 	if build_info==null or build_select==null or build_select.item_count==0:return
 	var type: String=build_select.get_item_metadata(build_select.selected)
-	var definition: Dictionary=Economy.DATA.data.buildings[type]
-	var costs: Array[String]=[]
-	for key in definition.get("cost",{}):
-		costs.append("%s %.0f" % [Economy.DATA.data.resource_names.get(key,key),float(definition.cost[key])])
-	var text: String="Maksumus: "+(", ".join(costs) if not costs.is_empty() else "tasuta")
-	if city_created:
-		var city: Dictionary=game.cities[active_city_index]
-		var rule:=CityRules.urban_rule(game,city,city_cell_data(city),type,is_coast(int(city.c),int(city.r)),city_has_river(city))
-		if not rule.is_empty():text+=" · "+rule
-		elif not Economy.can_afford(city.economy.realms[city.team].resources,definition.get("cost",{})):text+=" · Materjale ei jätku"
-	build_info.text=text
+	var cost := BuildFeedback.cost_for(type)
+	var text := "Hind · " + BuildFeedback.cost_line(cost)
+	var city := current_build_context()
+	if not city.is_empty():
+		var rule := city_build_error(city, type)
+		if not rule.is_empty():
+			text += " · " + rule
+		var missing := BuildFeedback.shortage(city.economy.realms[city.team].resources, cost)
+		if not missing.is_empty():
+			text += " · Puudu " + BuildFeedback.format(missing)
+	build_info.text = text
 
 func update_field_controls(index: int) -> void:
 	refresh_build_info()
@@ -3919,10 +4006,10 @@ func place_city_building() -> void:
 	if not city_created or settler_mode or not can_build_on_detail() or build_select.item_count==0:return
 	var city: Dictionary=current_build_context()
 	var type: String=build_select.get_item_metadata(build_select.selected)
-	var rural_error:=district_county_rule(city,type)
-	if not rural_error.is_empty():update_status(rural_error);return
-	var error:=CityRules.urban_rule(game,city,city_cell_data(city),type,is_coast(int(city.c),int(city.r)),city_has_river(city),DistrictContexts.all_buildings(game.cities[active_city_index]) if city.has("districtOf") else [])
+	var error := city_build_error(city, type)
 	if not error.is_empty():update_status(error);return
+	var missing := BuildFeedback.shortage(city.economy.realms[city.team].resources, BuildFeedback.cost_for(type))
+	if not missing.is_empty():update_status("Puudu: " + BuildFeedback.format(missing));return
 	if type=="bridge":
 		var access: Variant=bridge_worksite(city)
 		if access==null:update_status("Ehitaja ei pääse jõe kaldale.");return
@@ -4186,12 +4273,17 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 		var options={"age":int(game.ages[team]),"nearCliff":near_cliff,"feature":feature}
 		positions=HistoricUrban.plots(city,parent,type,int(game.seed)+int(parent.id)*31,int(game.ages[team])==0,existing_streets,options)
 	var passable=func(x,z,_team):return DetailTerrainScript.detail_height(heights,x,z)>0.2
-	var clear=func(x,z,kind,_team):
-		for resource in city.world.resources:
-			if resource.kind in ["tree","berry","game","fish"] or resource.get("removed",false):continue
-			if Minerals.TYPES.get(kind,"")==resource.kind and resource.get("depositSite",false):continue
-			var distance: float=10 if resource.get("depositSite",false) else 4.5
-			if absf(resource.x-x)<distance and absf(resource.z-z)<distance:return false
+	var fixed_obstacles: Array[Dictionary] = []
+	var target_mineral: String = Minerals.TYPES.get(type, "")
+	for resource in city.world.resources:
+		if resource.kind in ["tree","berry","game","fish"] or resource.get("removed",false):continue
+		var deposit: bool = resource.get("depositSite",false)
+		if deposit and target_mineral==resource.kind:continue
+		fixed_obstacles.append(resource)
+	var clear=func(x,z,_kind,_team):
+		for obstacle in fixed_obstacles:
+			var radius := 10.0 if obstacle.get("depositSite",false) else 4.5
+			if absf(obstacle.x-x)<radius and absf(obstacle.z-z)<radius:return false
 		return true
 	var depot: Variant=nav.nearest(LocalNav.door(city.economy.buildings[0]),9)
 	if depot==null:return false
@@ -4853,7 +4945,10 @@ func toggle_wall_tier() -> void:
 	if not wall_drawing_active() or build_select.get_item_metadata(build_select.selected)!="palisade":return
 	wall_tier=2 if wall_tier==1 else 1;update_status("Palissaadi tase %d · lohista kaardil." % wall_tier)
 
+var wall_preview_segments := 0
+
 func clear_wall_preview() -> void:
+	wall_preview_segments = 0
 	if is_instance_valid(wall_preview):wall_preview.queue_free()
 	wall_preview=null
 
@@ -4897,15 +4992,22 @@ func show_wall_preview(points: Array) -> void:
 	clear_wall_preview()
 	if points.size()<2:return
 	var result:=WallDraw.plan(points,wall_shape,10,wall_terrain_passable)
-	var mesh:=ImmediateMesh.new();var material:=StandardMaterial3D.new();material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;material.albedo_color=Color("e65555") if result.has("error") else Color("78d48b")
+	building_preview_error = str(result.get("error", ""))
+	wall_preview_segments = result.get("segments", []).size()
+	if building_preview_error.is_empty():
+		var type: String = build_select.get_item_metadata(build_select.selected)
+		var context := current_build_context()
+		var missing := BuildFeedback.shortage(context.economy.realms[context.team].resources, wall_cost(type, wall_preview_segments))
+		if not missing.is_empty():building_preview_error = "Puudu: " + BuildFeedback.format(missing)
+	var mesh:=ImmediateMesh.new();var material:=StandardMaterial3D.new();material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;material.albedo_color=Color("e65555") if not building_preview_error.is_empty() else Color("78d48b")
 	mesh.surface_begin(Mesh.PRIMITIVE_LINE_STRIP,material)
 	var curve:Array=result.get("curve",[])
 	if curve.is_empty():
 		for p in points:curve.append(Vector2(p.x,p.z))
 	for p in curve:mesh.surface_add_vertex(Vector3(p.x,detail_rendered_height(p.x,p.y)+0.2,p.y))
 	mesh.surface_end();wall_preview=MeshInstance3D.new();wall_preview.mesh=mesh;detail_root.add_child(wall_preview)
-	if result.has("error"):update_status(result.error)
-	else:update_status("Müür: %d lõiku · %s · C muudab kuju, T taset." % [result.segments.size(),"kumer" if wall_shape=="curved" else "sirge"])
+	if not building_preview_error.is_empty():update_status(building_preview_error, false)
+	else:update_status("Müür: %d lõiku · %s · C muudab kuju, T taset." % [wall_preview_segments,"kumer" if wall_shape=="curved" else "sirge"], false)
 
 func finish_wall_stroke(screen: Vector2) -> void:
 	var p:Variant=detail_point(screen)
@@ -4921,6 +5023,14 @@ func finish_wall_stroke(screen: Vector2) -> void:
 	build_placement_mode=false;clear_building_preview();update_resources_status();update_status("Ehitus algas: %d müürilõiku." % result.segments.size())
 
 
+func wall_cost(type: String, count: int) -> Dictionary:
+	var cost: Dictionary = BuildFeedback.cost_for(type).duplicate()
+	if type == "palisade" and wall_tier == 2:
+		cost.wood = 12
+		cost.stone = 2
+	for key in cost:cost[key] = float(cost[key]) * count
+	return cost
+
 func place_wall_segments(type: String,segments: Array) -> Dictionary:
 	if segments.is_empty() or type not in ["palisade","stonewall","reinforced_wall"]:return {"error":"Vali müüri lõigud."}
 	var parent:Dictionary=game.cities[active_city_index];var team:=int(parent.team);var all:=DistrictContexts.all_buildings(parent);var pending:=0
@@ -4928,11 +5038,11 @@ func place_wall_segments(type: String,segments: Array) -> Dictionary:
 		if not b.get("ready",false) and float(b.get("hp",0))>0:pending+=1
 		elif b.get("wallUpgradeV184")!=null:pending+=1
 	if pending+segments.size()>12:return {"error":"Ehitusjärjekorras pole piisavalt kohti: %d vaba." % maxi(0,12-pending)}
-	var definition:Dictionary=Economy.DATA.data.buildings[type];var cost:Dictionary=definition.cost.duplicate(true)
-	if type=="palisade" and wall_tier==2:cost.wood=12;cost.stone=2
-	var total_cost:Dictionary={}
-	for key in cost:total_cost[key]=float(cost[key])*segments.size()
-	if not Economy.can_afford(parent.economy.realms[team].resources,total_cost):return {"error":"Müüri jaoks ei jätku materjale."}
+	var definition: Dictionary = Economy.DATA.data.buildings[type]
+	var cost := wall_cost(type, 1)
+	var total_cost := wall_cost(type, segments.size())
+	var missing := BuildFeedback.shortage(parent.economy.realms[team].resources, total_cost)
+	if not missing.is_empty():return {"error":"Müüri jaoks puudu: " + BuildFeedback.format(missing)}
 	var center:Vector2i=selected if detail_inspection else player;var prepared:=[];var additions:Dictionary={}
 	for i in segments.size():
 		var part:Dictionary=segments[i];var dc:=floori((float(part.x)+112.5)/225.0);var dr:=floori((float(part.z)+97.5)/195.0);var tile:=center+Vector2i(dc,dr)
@@ -4991,9 +5101,9 @@ func place_wall_segments(type: String,segments: Array) -> Dictionary:
 func ai_defense_terrain(city: Dictionary,x: float,z: float,cache: Dictionary) -> Dictionary:
 	var dc:=floori((x+112.5)/225.0);var dr:=floori((z+97.5)/195.0);var c:=int(city.c)+dc;var r:=int(city.r)+dr
 	if c<0 or r<0 or c>=Grid.COLS or r>=Grid.ROWS:return {"passable":false,"kind":"edge","height":0.0}
-	var key:=str(c)+":"+str(r);var data:Variant=cache.get(key)
+	var key:=Vector2i(c,r);var data:Variant=cache.get(key)
 	if data==null:
-		var cell:Dictionary=grid[r*Grid.COLS+c];var owner:Variant=territory_allocation.get("territory",{}).get(key)
+		var cell:Dictionary=grid[r*Grid.COLS+c];var owner:Variant=territory_allocation.get("territory",{}).get(str(c)+":"+str(r))
 		var owned:=dc==0 and dr==0 or (owner is Dictionary and int(owner.id)==int(city.id))
 		var heights:Array=DetailTerrainScript.tile_heights(grid,c,r);var river:Variant=river_navigation_for(c,r,heights)
 		data={"cell":cell,"owned":owned,"heights":heights,"river":river};cache[key]=data
@@ -5072,7 +5182,7 @@ func ai_outer_survey_step(city:Dictionary) -> void:
 		city.outerRingDiagnosticV184={"reason":"no-viable-outer-site","failures":city.outerRingSurveyFailuresV188,"at":game.time}
 
 func ai_natural_defense(city: Dictionary,runtime: Dictionary,reserve_only:=false) -> Variant:
-	var cache:Dictionary={};var center_key:=str(int(city.c))+":"+str(int(city.r))
+	var cache:Dictionary={};var center_key:=Vector2i(int(city.c),int(city.r))
 	cache[center_key]={"cell":grid[int(city.r)*Grid.COLS+int(city.c)],"owned":true,"heights":runtime.heights,"river":river_navigation_for(int(city.c),int(city.r),runtime.heights)}
 	var passable=func(x,z):return ai_defense_terrain(city,x,z,cache).passable
 	var feature=func(x,z):return ai_defense_terrain(city,x,z,cache).kind
@@ -5126,21 +5236,26 @@ func plan_ai_rural(parent: Dictionary) -> void:
 		for tile in tiles:
 			var cell:=city_cell_data(tile)
 			if not cell.land or cell.get("mountain",false):continue
+			var coastal:=is_coast(int(tile.c),int(tile.r))
 			if deposit=="coast":
-				if not is_coast(int(tile.c),int(tile.r)):continue
+				if not coastal:continue
 			elif not cell.get("deposits",{}).get(deposit,false):continue
-			if merchant_land_path(parent,tile,team)==null:continue
-			var ctx:Variant=district_context_at(parent,Vector2i(int(tile.c),int(tile.r)),true)
-			if ctx==null:continue
+			var at:=Vector2i(int(tile.c),int(tile.r))
+			var ctx:Variant=DistrictContexts.existing(parent,at)
+			var rule_context: Dictionary=ctx if ctx is Dictionary else parent
+			if not CityRules.urban_rule(game,rule_context,cell,type,coastal,city_has_river(tile),all).is_empty():continue
 			var duplicate:=false;var local_count:=0
-			for b in ctx.economy.buildings:
-				if b.get("virtual",false) or float(b.get("hp",0))<=0:continue
-				local_count+=1
-				if b.type==type:duplicate=true
+			if ctx is Dictionary:
+				for b in ctx.economy.buildings:
+					if b.get("virtual",false) or float(b.get("hp",0))<=0:continue
+					local_count+=1
+					if b.type==type:duplicate=true
 			if duplicate:continue
 			var urban:Dictionary=territory_allocation.get("urban",{}).get(str(int(parent.id)),{})
-			if type=="farm" and not urban.has(DistrictContexts.key(Vector2i(int(ctx.c),int(ctx.r)))) and local_count>=2:continue
-			if not CityRules.urban_rule(game,ctx,cell,type,is_coast(int(ctx.c),int(ctx.r)),city_has_river(ctx),all).is_empty():continue
+			if type=="farm" and not urban.has(DistrictContexts.key(at)) and local_count>=2:continue
+			if merchant_land_path(parent,tile,team)==null:continue
+			if ctx==null:ctx=district_context_at(parent,at,true)
+			if ctx==null:continue
 			if place_ai_building(ctx,ensure_city_runtime(ctx),type,parent):
 				pending+=1;all=DistrictContexts.all_buildings(parent);break
 		if pending>=2:break

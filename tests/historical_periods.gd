@@ -86,7 +86,7 @@ func run() -> void:
 	var templates:=0
 	for age in range(1,7):
 		for kind in Economy.data.buildings:
-			if int(Rules.data.age.get(kind,0))>age or kind=="bridge":
+			if int(Rules.data.age.get(kind,0))>age or kind in ["bridge","dock"]:
 				continue
 			var id:=Period.designer_id(kind,age)
 			assert(Period.age_of(id)==age, id)

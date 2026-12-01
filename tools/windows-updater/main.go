@@ -34,8 +34,7 @@ func installedVersions(root string) []installation {
 		}
 		info, err := readManifest(file)
 		file.Close()
-		if err == nil && info.dirName() == entry.Name() &&
-			sizeMatches(dir, gameEXE, info.EXE) && sizeMatches(dir, gamePCK, info.PCK) {
+		if err == nil && info.dirName() == entry.Name() && filesPresent(dir, info) {
 			versions = append(versions, installation{dir, info})
 		}
 	}
@@ -47,23 +46,29 @@ func sizeMatches(dir, name string, a asset) bool {
 	return err == nil && info.Mode().IsRegular() && info.Size() == a.Size
 }
 
+func filesPresent(dir string, info manifest) bool {
+	for _, file := range info.files() {
+		if !sizeMatches(dir, file.name, file.asset) {
+			return false
+		}
+	}
+	return true
+}
+
 func install(root string, active installation, target manifest, d downloader) (installation, error) {
 	stage, err := os.MkdirTemp(root, ".download-")
 	if err != nil {
 		return active, err
 	}
 	defer os.RemoveAll(stage)
-	for _, gameFile := range []struct {
-		name     string
-		previous asset
-		next     asset
-	}{
-		{gameEXE, active.info.EXE, target.EXE},
-		{gamePCK, active.info.PCK, target.PCK},
-	} {
-		oldPath := filepath.Join(active.path, gameFile.name)
-		path := filepath.Join(stage, gameFile.name)
-		if err := d.writeAsset(path, gameFile.name, target.url(gameFile.name), gameFile.next, oldPath, gameFile.previous); err != nil {
+	previous := make(map[string]asset)
+	for _, file := range active.info.files() {
+		previous[file.name] = file.asset
+	}
+	for _, file := range target.files() {
+		oldPath := filepath.Join(active.path, file.name)
+		path := filepath.Join(stage, file.name)
+		if err := d.writeAsset(path, file.name, target.url(file.name), file.asset, oldPath, previous[file.name]); err != nil {
 			return active, err
 		}
 	}
@@ -76,14 +81,38 @@ func install(root string, active installation, target manifest, d downloader) (i
 		return active, err
 	}
 	final := filepath.Join(root, target.dirName())
-	// A previous copy with the same name can exist if a game file was removed.
-	if err := os.RemoveAll(final); err != nil {
-		return active, err
-	}
-	if err := os.Rename(stage, final); err != nil {
+	if err := replaceInstallation(stage, final); err != nil {
 		return active, err
 	}
 	return installation{final, target}, nil
+}
+
+// A same-revision repair may replace an installation made by an older updater.
+// Keep that copy until the staged replacement has been moved into place.
+func replaceInstallation(stage, final string) error {
+	if _, err := os.Stat(final); errors.Is(err, os.ErrNotExist) {
+		return os.Rename(stage, final)
+	} else if err != nil {
+		return err
+	}
+	backup, err := os.MkdirTemp(filepath.Dir(final), ".previous-")
+	if err != nil {
+		return err
+	}
+	previous := filepath.Join(backup, "game")
+	if err := os.Rename(final, previous); err != nil {
+		os.Remove(backup)
+		return err
+	}
+	if err := os.Rename(stage, final); err != nil {
+		if restoreErr := os.Rename(previous, final); restoreErr != nil {
+			return errors.Join(err, fmt.Errorf("previous installation is at %s: %w", previous, restoreErr))
+		}
+		os.Remove(backup)
+		return err
+	}
+	os.RemoveAll(backup)
+	return nil
 }
 
 func progress(name string, written, total int64) {
@@ -127,7 +156,9 @@ func updateAndLaunch(root string, updateOnly bool, getLatest func() (manifest, e
 
 	fmt.Println("Checking for the latest Founders of History build...")
 	latest, err := getLatest()
-	if err == nil && latest.Revision > active.info.Revision {
+	missingLibrary := latest.Revision == active.info.Revision && latest.Terrain3D != nil &&
+		!sizeMatches(active.path, terrainDLL, *latest.Terrain3D)
+	if err == nil && (latest.Revision > active.info.Revision || missingLibrary) {
 		fmt.Printf("Installing build %d (%s).\n", latest.Revision, latest.Commit[:8])
 		active, err = install(root, active, latest, d)
 	}
@@ -170,7 +201,14 @@ func buildManifest(args []string) error {
 	if err != nil {
 		return err
 	}
-	return json.NewEncoder(os.Stdout).Encode(manifest{Schema: 1, Revision: revision, Commit: args[2], EXE: exe, PCK: pck})
+	result := manifest{Schema: 1, Revision: revision, Commit: args[2], EXE: exe, PCK: pck}
+	library, err := indexFile(filepath.Join(args[0], terrainDLL))
+	if err == nil {
+		result.Terrain3D = &library
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return json.NewEncoder(os.Stdout).Encode(result)
 }
 
 func main() {

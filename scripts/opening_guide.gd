@@ -1,0 +1,346 @@
+extends PanelContainer
+
+const BuildFeedback = preload("res://scripts/build_feedback.gd")
+const CityNeeds = preload("res://scripts/city_needs.gd")
+const Economy = preload("res://scripts/economy_rules.gd")
+const Research = preload("res://scripts/research_rules.gd")
+const FOOD_BUILDINGS := ["hunter", "fisher", "farm", "pasture", "vegetable_garden", "orchard"]
+const FIRST_FOOD_CHOICES := ["hunter", "fisher"]
+
+var host: Node3D
+var hud: Control
+var rows: VBoxContainer
+var title: Label
+var explanation: Label
+var stocks: Label
+var primary: Button
+var secondary: Button
+var dismiss: Button
+var actions: BoxContainer
+var layout_width := 280.0
+var menu_phase := ""
+var refresh_elapsed := 0.0
+var primary_action: Callable
+var secondary_action: Callable
+
+func _ready() -> void:
+	hide()
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	var frame := StyleBoxFlat.new()
+	frame.bg_color = Color("152735ee")
+	frame.border_color = Color("ad884b")
+	frame.set_border_width_all(1)
+	frame.set_corner_radius_all(7)
+	frame.content_margin_left = 12
+	frame.content_margin_right = 12
+	frame.content_margin_top = 9
+	frame.content_margin_bottom = 10
+	add_theme_stylebox_override("panel", frame)
+	rows = VBoxContainer.new()
+	rows.add_theme_constant_override("separation", 6)
+	add_child(rows)
+	var heading := HBoxContainer.new()
+	rows.add_child(heading)
+	title = make_label(Color("f6dfac"))
+	title.add_theme_font_override("font", hud.ui_bold)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	heading.add_child(title)
+	dismiss = Button.new()
+	dismiss.text = "×"
+	dismiss.tooltip_text = "Peida algusjuhis selleks mänguks"
+	dismiss.pressed.connect(func():host.game.openingGuideDismissed=true;hide())
+	heading.add_child(dismiss)
+	explanation = make_label(Color("eceee6"))
+	rows.add_child(explanation)
+	stocks = make_label(Color("f5d992"))
+	rows.add_child(stocks)
+	actions = BoxContainer.new()
+	actions.add_theme_constant_override("separation", 6)
+	rows.add_child(actions)
+	primary = make_button()
+	primary.pressed.connect(func():if primary_action.is_valid():primary_action.call())
+	actions.add_child(primary)
+	secondary = make_button()
+	secondary.pressed.connect(func():if secondary_action.is_valid():secondary_action.call())
+	actions.add_child(secondary)
+
+func make_label(color: Color) -> Label:
+	var label := Label.new()
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.add_theme_color_override("font_color", color)
+	return label
+
+func make_button() -> Button:
+	var button := Button.new()
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.custom_minimum_size.y = 31.0
+	button.add_theme_color_override("font_color", Color("f6dfac"))
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("294051")
+	style.border_color = Color("957a50")
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(5)
+	style.content_margin_left = 6
+	style.content_margin_right = 6
+	button.add_theme_stylebox_override("normal", style)
+	var hover := style.duplicate()
+	hover.bg_color = Color("36566d")
+	button.add_theme_stylebox_override("hover", hover)
+	button.add_theme_stylebox_override("pressed", hover)
+	return button
+
+func relayout(viewport: Vector2, scale: float) -> void:
+	layout_width = minf(350.0 * maxf(0.86, scale), viewport.x * 0.43)
+	rows.custom_minimum_size.x = layout_width - 24.0
+	actions.vertical = layout_width < 260.0
+	position = Vector2(viewport.x - layout_width - 12.0, maxf(56.0, 68.0 * scale))
+	size = Vector2(layout_width, 0.0)
+	var body_size := clampi(roundi(16.0 * scale), 13, 21)
+	for label in [explanation, stocks, primary, secondary]:
+		label.add_theme_font_size_override("font_size", body_size)
+	title.add_theme_font_size_override("font_size", body_size + 2)
+
+func _process(delta: float) -> void:
+	if host.game.is_empty() or host.menu_open or host.battle_view != null or is_instance_valid(host.house_designer_layer) or (is_instance_valid(host.fpv_walker) and host.fpv_walker.active) or hud.research_screen.visible or hud.diplomacy_screen.visible or hud.journal_dialog.visible or hud.stores_panel.visible:
+		hide()
+		return
+	if host.build_placement_mode and host.city_created and host.can_build_on_detail():
+		show_placement()
+		return
+	if host.game.get("openingGuideDismissed", false) or hud.tile_panel.visible or hud.dock_menu.visible or hud.building_inspector.visible:
+		hide()
+		return
+	refresh_elapsed += delta
+	if refresh_elapsed < 0.20 and visible and menu_phase != "placement":
+		return
+	refresh_elapsed = 0.0
+	if host.migration_active() and not host.city_created:
+		show_migration()
+		return
+	var city: Dictionary = host.current_build_context()
+	if city.is_empty() or city.has("districtOf") or int(city.team) != 0 or int(host.game.ages[0]) > 0 or float(host.game.time) - float(city.get("foundedAt", -900.0)) >= 720.0:
+		hide()
+		return
+	var first_city: Variant = null
+	for candidate in host.game.cities:
+		if int(candidate.team) == 0:
+			first_city = candidate
+			break
+	if first_city == null or int(first_city.id) != int(city.id):
+		hide()
+		return
+	show_settlement(city)
+
+func show_migration() -> void:
+	menu_phase = "migration"
+	var chosen: bool = host.settler.has("chosenSiteV274")
+	var seconds := maxi(0, ceili(float(host.game.migrationV274.until) - float(host.game.time)))
+	var tip := "Linnakoht on valitud. Asula rajatakse rahvasterände lõpus." if chosen else "Leia kuiv linnakoht, mille lähedal on vett, metsa ja kivi."
+	set_panel("Raja esimene asula", tip, "Rahvasterännet jäänud %d s" % seconds)
+	if host.detail_mode and not host.detail_inspection:
+		set_buttons("Kinnita linnakoht", host.select_city_site, "", Callable())
+	else:
+		set_buttons("Ava asuniku kaart", open_settler_map, "", Callable())
+
+func open_settler_map() -> void:
+	if host.detail_inspection:
+		host.toggle_detail()
+	if not host.detail_mode:
+		host.toggle_detail()
+
+func show_settlement(city: Dictionary) -> void:
+	menu_phase = "settlement"
+	var realm: Dictionary = city.economy.realms[0]
+	var food := find_building(city, FOOD_BUILDINGS)
+	var lumber := find_building(city, ["lumber"])
+	var house := find_building(city, ["house"])
+	var stock_line := "Toit %.0f · puit %.0f · elanikke %d" % [CityNeeds.food_total(realm.resources), float(realm.resources.get("wood", 0)), floori(float(realm.pop))]
+	var food_ready := operational(food)
+	var lumber_ready := operational(lumber)
+	var house_ready := operational(house)
+	if food_ready and lumber_ready and house_ready:
+		hide()
+		return
+	var suggested := first_food_choice(city)
+	var active := food if not food.is_empty() and not food_ready else lumber if not lumber.is_empty() and not lumber_ready else {}
+	if not active.is_empty() and not active.get("ready", false):
+		set_panel("Esimene asula", construction_status(active), stock_line)
+		set_buttons("Ava ehitusplats", inspect_job.bind(active), "Korjajad", host.show_basic_labor)
+		return
+	if food_ready:
+		var output: String = Economy.DATA.data.buildings[food.type].get("out", "")
+		var food_name: String = Economy.DATA.data.resource_names.get(output, output)
+		var delivery: float = host.labor_delivered_per_minute(realm, float(city.economy.time), output) if not output.is_empty() else 0.0
+		var production := "%s valmis. Laos %s %.1f." % [Economy.DATA.data.buildings[food.type].name, food_name.to_lower(), float(realm.resources.get(output, 0))]
+		if delivery > 0.0:
+			production += " Viimase 5 min keskmine vedu %.1f minutis." % delivery
+		if not str(food.get("status", "")).is_empty():
+			production += " " + str(food.status) + "."
+		set_panel("Esimene toiduallikas", production, stock_line)
+		if not house_ready:
+			if house.is_empty():
+				set_buttons("Ehita elamu", start_build.bind("house"), "", Callable())
+			else:
+				set_buttons("Ava elamu ehitus", inspect_job.bind(house), "", Callable())
+		else:
+			set_buttons("Varu puitu", start_build.bind("lumber"), "Korjajad", host.show_basic_labor)
+		return
+	if not food.is_empty() and food.get("disabled", false):
+		set_panel("Esimene toiduallikas", "Toiduhoone töö on peatatud. Jätkamiseks ava hoone ja määra töötajad.", stock_line)
+		set_buttons("Ava toiduhoone", inspect_job.bind(food), "Korjajad", host.show_basic_labor)
+		return
+	if suggested.is_empty():
+		set_panel("Esimene asula", "Määra korjajad marju ja puitu tooma. Sellest piisab alustamiseks ka sobiva jahimaa või püügikoha puudumisel.", stock_line)
+		set_buttons("Ava korjajad", host.show_basic_labor, "Varu puitu" if not lumber_ready else "", start_build.bind("lumber"))
+		return
+	var research: Dictionary = host.game.research[0]
+	var technology: String = Research.DATA.data.build_tech.get(suggested, "")
+	var lumber_shortfall := float(BuildFeedback.shortage(realm.resources, BuildFeedback.cost_for("lumber")).get("wood", 0.0))
+	if not technology.is_empty() and technology not in research.known:
+		show_food_research(suggested, technology, research, stock_line, lumber_ready, lumber_shortfall)
+		return
+	if lumber_ready:
+		set_panel("Esimene asula", "Metsamaja töötab. Lisa toit, et asula kasv saaks jätkuda.", stock_line)
+		set_buttons("Kindlusta toit", start_build.bind(suggested), "Korjajad", host.show_basic_labor)
+		return
+	var food_label: String = Economy.DATA.data.buildings[suggested].name
+	var food_shortfall := float(BuildFeedback.shortage(realm.resources, BuildFeedback.cost_for(suggested)).get("wood", 0.0))
+	if food_shortfall>0.0 and lumber_shortfall>0.0:
+		set_panel("Kogu ehituspuitu", "Järgmise hoone jaoks on puudu vähemalt %d puitu. Määra korjajad puitu ja marju tooma." % ceili(minf(food_shortfall,lumber_shortfall)), stock_line)
+		set_buttons("Ava korjajad", host.show_basic_labor, "", Callable())
+		return
+	var wood_tip := "Metsamaja jaoks on puudu %d puitu." % ceili(lumber_shortfall) if lumber_shortfall>0.0 else "Metsamaja toob järgnevateks ehitusteks puitu."
+	set_panel("Esimene asula", "%s kindlustab toidu. %s" % [food_label,wood_tip], stock_line)
+	set_buttons("Kindlusta toit", start_build.bind(suggested), "Korjajad" if lumber_shortfall>0.0 else "Varu puitu", host.show_basic_labor if lumber_shortfall>0.0 else start_build.bind("lumber"))
+
+func find_building(city: Dictionary, types: Array) -> Dictionary:
+	for building in city.economy.buildings:
+		if building.type in types and not building.get("virtual", false) and float(building.get("hp", 0.0)) > 0.0:
+			return building
+	return {}
+
+func operational(building: Dictionary) -> bool:
+	return building.get("ready", false) and not building.get("disabled", false)
+
+func first_food_choice(city: Dictionary) -> String:
+	var cell: Dictionary = host.city_cell_data(city)
+	var nearby_game: bool = city.world.resources.any(func(resource):return resource.kind == "game" and not resource.get("removed", false))
+	for type in FIRST_FOOD_CHOICES:
+		if type == "hunter" and (not nearby_game or not cell.get("deposits", {}).get("game", false)):
+			continue
+		if type == "fisher" and not (cell.get("river", false) or host.is_coast(int(city.c), int(city.r)) or host.city_has_river(city)):
+			continue
+		if host.city_build_error(city, type).is_empty():
+			return type
+		var technology: String = Research.DATA.data.build_tech.get(type, "")
+		if not technology.is_empty() and Research.tech_block(host.game.research[0], technology).is_empty():
+			return type
+	return ""
+
+func show_food_research(building: String, technology: String, research: Dictionary, stock_line: String, lumber_ready: bool, lumber_shortfall: float) -> void:
+	var tech: Dictionary = Research.DATA.data.techs[technology]
+	var name: String = Economy.DATA.data.buildings[building].name
+	var description := "%s avab hoone %s. Korjajad saavad seni marju tuua." % [tech.name, name.to_lower()]
+	var action_text := "Uuri jahti" if technology == "hunting" else "Uuri kalapüüki"
+	var action := queue_food_research.bind(technology)
+	if research.active == technology:
+		var target := maxf(1.0, Research.research_cost(host.game, tech))
+		var percent := roundi(100.0 * clampf(float(research.progress.get(technology, 0.0)) / target, 0.0, 1.0))
+		description = "%s avab hoone %s. Uuritud %d%%." % [tech.name, name.to_lower(), percent]
+		action_text = "Jätka uurimist" if research.paused else "Korjajad"
+		action = host.toggle_research_pause if research.paused else host.show_basic_labor
+	elif technology in research.queue:
+		description = "%s on uurimisjärjekorras. Korjajad saavad seni marju tuua." % tech.name
+		action_text = "Ava uurimused"
+		action = hud.open_research
+	var wood_action := "Varu puitu" if not lumber_ready else ""
+	var collect := start_build.bind("lumber")
+	if not lumber_ready:
+		if lumber_shortfall>0.0:
+			description += " Metsamaja jaoks on veel vaja %d puitu." % ceili(lumber_shortfall)
+			wood_action = "Ava korjajad" if action_text!="Korjajad" else ""
+			collect = host.show_basic_labor
+		else:
+			description += " Metsamaja saab vahepeal valmis ehitada."
+	set_panel("Esimene toiduallikas", description, stock_line)
+	set_buttons(action_text, action, wood_action, collect)
+
+func queue_food_research(technology: String) -> void:
+	var result := Research.queue_research(host.game, 0, technology)
+	if result.has("error"):
+		host.update_status(str(result.error))
+		return
+	host.refresh_research_options()
+	host.update_research_status()
+	host.update_status("Uurimisteema: " + str(Research.DATA.data.techs[technology].name))
+
+func construction_status(building: Dictionary) -> String:
+	var name: String = Economy.DATA.data.buildings[building.type].name
+	if building.get("disabled", false):
+		return "%s. Ehitus on peatatud." % name
+	var remaining := float(building.get("materialsRemaining", 0.0))
+	if remaining > 0.0:
+		return "%s. Ehitusplatsile on veel viia %.0f ühikut materjali." % [name, remaining]
+	var duration := float(building.get("buildTimeV1757", Economy.DATA.data.buildings[building.type].time)) * Economy.tempo_factor(host.game)
+	return "%s. Ehitusest on valmis %d%%." % [name, roundi(clampf(float(building.get("progress", 0.0)) / maxf(1.0, duration), 0.0, 1.0) * 100.0)]
+
+func start_build(type: String) -> void:
+	hud.dock_menu.choose_building_type(type)
+
+func inspect_job(building: Dictionary) -> void:
+	if not host.detail_mode:
+		host.toggle_detail()
+	if not host.can_build_on_detail():
+		return
+	var index: int = host.current_build_context().economy.buildings.find(building)
+	if index >= 0:
+		host.select_building_index(index)
+		host.camera_target = Vector3(building.x, 0.0, building.z)
+		host.update_camera()
+		hud.building_inspector.show_selected()
+
+func show_placement() -> void:
+	menu_phase = "placement"
+	var type: String = host.build_select.get_item_metadata(host.build_select.selected)
+	var city: Dictionary = host.current_build_context()
+	var wall: bool = host.wall_drawing_active()
+	var segments := maxi(1, int(host.wall_preview_segments))
+	var cost: Dictionary = host.wall_cost(type, segments) if wall else BuildFeedback.cost_for(type)
+	var stock: Dictionary = city.economy.realms[city.team].resources
+	var missing := BuildFeedback.shortage(stock, cost)
+	host.refresh_preview_materials(missing.is_empty())
+	var title_text: String = Economy.DATA.data.buildings[type].name
+	var hint: String = host.building_preview_error
+	if not missing.is_empty() and (hint.is_empty() or hint.begins_with("Puudu:")):
+		hint = "Ehitusmaterjale ei jätku."
+	if hint.is_empty():
+		if wall:
+			hint = "Klõpsa ühe lõigu jaoks või lohista pikem müür."
+		elif type == "field":
+			hint = "Lohista põllu ala kaardile."
+		elif is_instance_valid(host.building_preview):
+			hint = "Sobiv koht. Klõpsa ehitamiseks või vajuta Esc tühistamiseks."
+		else:
+			hint = "Vali kaardil ehituskoht. Esc tühistab."
+	var price := ("Hind %d lõigule · " % segments if wall else "Hind · ") + BuildFeedback.cost_line(cost)
+	if not missing.is_empty():
+		price += "\nPuudu · " + BuildFeedback.format(missing)
+	set_panel(title_text, hint, price, false)
+	set_buttons("", Callable(), "", Callable())
+
+func set_panel(heading: String, description: String, summary: String, close := true) -> void:
+	if title.text != heading:title.text = heading
+	if explanation.text != description:explanation.text = description
+	if stocks.text != summary:stocks.text = summary
+	dismiss.visible = close
+	show()
+
+func set_buttons(a: String, action_a: Callable, b: String, action_b: Callable) -> void:
+	primary_action = action_a
+	secondary_action = action_b
+	primary.visible = not a.is_empty()
+	secondary.visible = not b.is_empty()
+	if primary.text != a:primary.text = a
+	if secondary.text != b:secondary.text = b
+	actions.visible = primary.visible or secondary.visible
+	size = Vector2(layout_width, 0.0)

@@ -85,14 +85,21 @@ jobs:
           game="$RUNNER_TEMP/game"
           gh run download "$run_id" --name Founders-of-History-Windows --dir "$game"
           "$RUNNER_TEMP/windows-packager" manifest "$game" "$revision" "$source" > "$RUNNER_TEMP/$manifest"
+          files=(Founders-of-History.exe Founders-of-History.pck)
+          terrain=libterrain.windows.release.x86_64.dll
+          if [ -f "$game/$terrain" ]; then
+            files+=("$terrain")
+          fi
           if ! gh release view "$tag" --json tagName >/dev/null 2>&1; then
-            gh release create "$tag" "$game/Founders-of-History.exe" "$game/Founders-of-History.pck" \
+            assets=()
+            for name in "${files[@]}"; do assets+=("$game/$name"); done
+            gh release create "$tag" "${assets[@]}" \
               --target "$source" --latest=false \
               --title "Founders of History for Windows · build $revision" \
               --notes "Automatic game build from main ($source). Run Founders-of-History-Updater.exe for installation and future updates."
           fi
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq '.assets[] | [.name, .size, .digest] | @tsv' > "$RUNNER_TEMP/release-assets.tsv"
-          for name in Founders-of-History.exe Founders-of-History.pck; do
+          for name in "${files[@]}"; do
             size=$(stat -c%s "$game/$name")
             sha=$(sha256sum "$game/$name" | cut -d' ' -f1)
             awk -F '\t' -v name="$name" -v size="$size" -v digest="sha256:$sha" \

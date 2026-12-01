@@ -47,6 +47,8 @@ var selection: OptionButton
 var craft: HFlowContainer
 var formation: OptionButton
 var mode: OptionButton
+var halt_button: Button
+var pause_button: Button
 var retreat: Button
 var close_button: Button
 var animation_clock:=0.0
@@ -132,18 +134,22 @@ func build_border() -> void:
 func build_ui() -> void:
  layer=CanvasLayer.new();layer.layer=20;add_child(layer)
  panel=PanelContainer.new();panel.position=Vector2(12,12);panel.custom_minimum_size=Vector2(370,0)
- var box:=StyleBoxTexture.new();box.texture=load("res://assets/ui/ui-art-v304_panel.webp");box.texture_margin_left=70;box.texture_margin_right=70;box.texture_margin_top=50;box.texture_margin_bottom=50;box.content_margin_left=20;box.content_margin_right=20;box.content_margin_top=18;box.content_margin_bottom=34;panel.add_theme_stylebox_override("panel",box);layer.add_child(panel)
+ var box:=StyleBoxFlat.new();box.bg_color=Color(0.055,0.12,0.17,0.97)
+ box.border_color=Color("aa894d");box.set_border_width_all(1);box.set_corner_radius_all(8)
+ box.content_margin_left=14;box.content_margin_right=14;box.content_margin_top=12;box.content_margin_bottom=12
+ panel.add_theme_stylebox_override("panel",box);layer.add_child(panel)
  var body:=VBoxContainer.new();body.add_theme_constant_override("separation",7);panel.add_child(body)
- var title:=Label.new();title.text="LINNA PIIRAMINE" if battle.get("fortress") is Dictionary else "LAHING";title.add_theme_font_size_override("font_size",20);title.add_theme_color_override("font_color",Color("f6dfa9"));body.add_child(title)
+ var title:=Label.new();title.text="Linna piiramine" if battle.get("fortress") is Dictionary else "Lahing";title.add_theme_font_size_override("font_size",20);title.add_theme_color_override("font_color",Color("f6dfa9"));body.add_child(title)
  info=Label.new();info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;body.add_child(info)
  selection=OptionButton.new();selection.item_selected.connect(select_squad);body.add_child(selection)
  var row:=HBoxContainer.new();body.add_child(row)
  formation=OptionButton.new();formation.size_flags_horizontal=Control.SIZE_EXPAND_FILL;formation.item_selected.connect(select_formation);row.add_child(formation)
  mode=OptionButton.new();mode.add_item("Automaatne");mode.add_item("Manuaalne");mode.item_selected.connect(select_mode);row.add_child(mode)
  var commands:=HBoxContainer.new();body.add_child(commands)
- var stop:=Button.new();stop.text="Peata üksus";stop.pressed.connect(stop_squad);commands.add_child(stop)
- var pause:=Button.new();pause.text="Peata / jätka";pause.pressed.connect(func():host.toggle_simulation_pause());commands.add_child(pause)
- retreat=Button.new();retreat.text="Tagane armeega";retreat.pressed.connect(withdraw);commands.add_child(retreat)
+ halt_button=Button.new();halt_button.text="Peata salk";halt_button.pressed.connect(stop_squad);commands.add_child(halt_button)
+ pause_button=Button.new();pause_button.text="Peata lahing";pause_button.pressed.connect(func():host.toggle_simulation_pause();refresh_ui());commands.add_child(pause_button)
+ retreat=Button.new();retreat.text="Tagane";retreat.tooltip_text="Vii valitud salga armee lahingust välja";retreat.pressed.connect(withdraw);commands.add_child(retreat)
+ for button in [halt_button,pause_button,retreat]:button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  craft=HFlowContainer.new();craft.add_theme_constant_override("h_separation",4);body.add_child(craft)
  for kind in ["ladder","tower","ram","sap","camp"]:
   var button:=Button.new();button.text=str(Assault.SPECS[kind].name)+" · "+str(Assault.SPECS[kind].wood)+" puitu"
@@ -152,7 +158,7 @@ func build_ui() -> void:
  var save:=Button.new();save.text="Salvesta mäng";save.size_flags_horizontal=Control.SIZE_EXPAND_FILL;save.pressed.connect(func():host.save_partial());files.add_child(save)
  var load_button:=Button.new();load_button.text="Laadi mäng";load_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL;load_button.pressed.connect(func():host.load_partial());files.add_child(load_button)
  close_button=Button.new();close_button.text="Tagasi maailmakaardile";close_button.pressed.connect(func():host.close_battle_view());body.add_child(close_button)
- status=Label.new();status.text="Vali oma salk. Vasakklõps valib, paremklõps annab liikumiskäsu.";status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;status.custom_minimum_size.x=350;body.add_child(status)
+ status=Label.new();status.text="Vasakklõps valib salga. Paremklõps annab liikumiskäsu.";status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;body.add_child(status)
 
 func start_siege_craft(kind: String) -> void:
  var unit: Variant=current_squad()
@@ -404,7 +410,7 @@ func refresh_ui() -> void:
    if float(man.hp)>0 and not man.get("escaped",false):
     if int(unit.team)==0:own+=1
     else:enemy+=1
- info.text=("Võit!" if battle.get("result")=="victory" else "Armee taganes." if battle.get("result")=="retreat" else "Lahing kaotatud." if battle.get("result")!=null else "Mehi %d vs %d · reservis %d" % [own,enemy,int(battle.get("reserveMen",0))])
+ info.text=("Võit!" if battle.get("result")=="victory" else "Armee taganes." if battle.get("result")=="retreat" else "Lahing kaotatud." if battle.get("result")!=null else "Sinu väed %d · Vastane %d · Reserv %d" % [own,enemy,int(battle.get("reserveMen",0))])
  if battle.get("fortress") is Dictionary:
   var fort: Dictionary=battle.fortress
   info.text+=" · Kindlus %d / %d" % [ceili(maxf(0,float(fort.hp))),ceili(float(fort.maxHp))]
@@ -425,6 +431,9 @@ func refresh_ui() -> void:
  var unit=current_squad();craft.visible=battle.get("fortress") is Dictionary and unit!=null and int(unit.team)!=int(battle.fortress.team) and battle.get("result")==null
  selection.disabled=ids.is_empty() or battle.get("result")!=null
  retreat.disabled=unit==null or battle.get("result")!=null
+ halt_button.disabled=retreat.disabled or unit.get("routing",false)
+ pause_button.disabled=battle.get("result")!=null
+ pause_button.text="Jätka lahingut" if host.simulation_paused else "Peata lahing"
  close_button.visible=battle.get("result")!=null
  mode.disabled=unit==null or battle.get("result")!=null;formation.disabled=mode.disabled
  if unit!=null:

@@ -128,10 +128,21 @@ static func place_building(state: Dictionary, team: int, type: String, at: Vecto
 	var check := build_rule(state,team,type,at,passable,can_build,unlimited_range)
 	if check.has("error"): return check
 	var definition: Dictionary = DATA.data.buildings[type]
-	spend_resources(state.realms[team].resources,definition.cost)
+	var stock: Dictionary = state.realms[team].resources
+	var reservation: Dictionary = definition.cost.duplicate()
+	if definition.cost.has("bread"):
+		var original := stock.duplicate()
+		spend_resources(stock, definition.cost)
+		# A meal cost can reserve several different foods. Refund the supplies actually used.
+		reservation.erase("bread")
+		for key in DATA.data.food_keys:
+			var consumed := float(original.get(key, 0.0)) - float(stock.get(key, 0.0))
+			if consumed > 0.0:reservation[key] = consumed
+	else:
+		spend_resources(stock, definition.cost)
 	var total := 0.0
 	for value in definition.cost.values(): total += float(value)
-	var building := {"type":type,"x":at.x,"z":at.y,"team":team,"hp":350,"ready":false,"progress":0,"parent":check.parent,"timer":0,"materialsRemaining":total,"materialsTotal":total}
+	var building := {"type":type,"x":at.x,"z":at.y,"team":team,"hp":350,"ready":false,"progress":0,"parent":check.parent,"timer":0,"materialsRemaining":total,"materialsTotal":total,"constructionReservation":reservation}
 	state.buildings.append(building)
 	var logs: Array = state.realms[team].log
 	logs.append({"time":floori(state.time),"text":"Ehitus: "+definition.name})

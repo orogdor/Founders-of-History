@@ -3,6 +3,10 @@ extends RefCounted
 const Walls=preload("res://scripts/wall_draw.gd")
 const Heap=preload("res://scripts/min_priority_queue.gd")
 const DIRS := [Vector2i(1,0),Vector2i(-1,0),Vector2i(0,1),Vector2i(0,-1),Vector2i(1,1),Vector2i(1,-1),Vector2i(-1,1),Vector2i(-1,-1)]
+const DIAGONAL_COST := 1.4142135623730951
+const MAX_ROAD_BOOST := 1.65
+const ROAD_SPEEDS := [1.0, 1.5, MAX_ROAD_BOOST]
+const ROAD_MISSING_DATE := 4
 var min_x: int
 var min_z: int
 var width: int
@@ -22,13 +26,21 @@ func bind_world(world: Dictionary) -> void:
 	if not world.has("heatLast"):world.heatLast={}
 	heat=world.heat;heat_last=world.heatLast
 
-func _init(x: int,z: int,w: int,h: int,passable: Callable) -> void:
+func _init(x: int,z: int,w: int,h: int,passable: Callable = Callable()) -> void:
 	min_x=x;min_z=z;width=w;height=h
+	if not passable.is_valid():
+		return
 	mask.resize(w*h)
 	for j in h:
 		for i in w:
 			mask[j*w+i] = 1 if passable.call(i+min_x,j+min_z) else 0
 	base=mask.duplicate()
+
+static func from_base_mask(x: int, z: int, width: int, height: int, cells: PackedByteArray) -> LocalNavigation:
+	var nav := LocalNavigation.new(x, z, width, height)
+	nav.base = cells.duplicate()
+	nav.mask = cells
+	return nav
 
 func index(x: float,z: float) -> int:
 	var xx := floori(x+0.5)-min_x
@@ -80,13 +92,17 @@ func road_strength(i: int) -> float:
 	var h: float = heat.get(key,0)
 	if h==0:return 0.0
 	if not heat_last.has(key):heat_last[key]=trail_time;return h
-	var elapsed := maxf(0,trail_time-float(heat_last[key]))
+	return decay_road_strength(h, maxf(0,trail_time-float(heat_last[key])))
+
+static func decay_road_strength(h: float, elapsed: float) -> float:
 	var rate := 0.0012 if h>=64 else (0.0028 if h>=30 else (0.006 if h>=13 else (0.009 if h>=4 else 0.013)))
 	return maxf(0,h-rate*elapsed)
 
 func road_boost(i: int) -> float:
-	var h := road_strength(i)
-	return 1.65 if h>=64 else (1.5 if h>=4 else 1.0)
+	return ROAD_SPEEDS[road_level(road_strength(i))]
+
+static func road_level(strength: float) -> int:
+	return 2 if strength>=64 else (1 if strength>=4 else 0)
 
 func route(from: Dictionary,to: Dictionary,prefer_roads := true) -> Variant:
 	var a: Variant = nearest(from)
@@ -95,6 +111,30 @@ func route(from: Dictionary,to: Dictionary,prefer_roads := true) -> Variant:
 	var start := index(a.x,a.z)
 	var goal := index(b.x,b.z)
 	if start==goal:return [b]
+	if access_components.size() == mask.size() and access_components[start] != access_components[goal]:
+		return null
+	var use_roads := prefer_roads and not heat.is_empty()
+	var road_cells := PackedByteArray()
+	var fastest := 0
+	if use_roads:
+		road_cells.resize(mask.size())
+		for key in heat:
+			var cell := int(key)
+			if cell<0 or cell>=mask.size() or mask[cell]==0:continue
+			var strength := float(heat[key])
+			if strength<=0:continue
+			var undated := not heat_last.has(key)
+			if not undated and strength>=4.0:
+				strength = decay_road_strength(strength,maxf(0,trail_time-float(heat_last[key])))
+			var level := road_level(strength)
+			# Old maps can have traffic before timestamps were saved. Start the
+			# decay only if the search reaches that cell, as road_boost would.
+			road_cells[cell] = level | (ROAD_MISSING_DATE if undated else 0)
+			fastest = maxi(fastest,level)
+	var inverse_speed := [1.0, 1.0 / ROAD_SPEEDS[1], 1.0 / ROAD_SPEEDS[2]]
+	var heuristic_scale: float = inverse_speed[fastest]
+	var goal_x := goal % width
+	var goal_z := floori(float(goal) / width)
 	var costs := PackedFloat32Array();costs.resize(mask.size());costs.fill(INF)
 	var previous := PackedInt32Array();previous.resize(mask.size());previous.fill(-1)
 	var closed := PackedByteArray();closed.resize(mask.size());closed.fill(0)
@@ -110,16 +150,32 @@ func route(from: Dictionary,to: Dictionary,prefer_roads := true) -> Variant:
 			out.append(a);out.reverse();return out
 		closed[k]=1
 		var x := k%width;var z := floori(float(k)/width)
-		for d in DIRS:
-			var xx: int = x+d.x;var zz: int = z+d.y
-			if xx<0 or xx>=width or zz<0 or zz>=height:continue
-			var j := zz*width+xx
-			if mask[j]==0 or closed[j]!=0 or (d.x!=0 and d.y!=0 and (mask[z*width+xx]==0 or mask[zz*width+x]==0)):continue
-			var score: float = costs[k]+sqrt(d.x*d.x+d.y*d.y)*(1.0/road_boost(j) if prefer_roads else 1.0)
-			if score<costs[j]:
-				costs[j]=score;previous[j]=k
-				var dx := xx-(goal%width);var dz := zz-floori(float(goal)/width)
-				heap.push(score+0.45*sqrt(dx*dx+dz*dz),j)
+		var current_cost := float(costs[k])
+		for direction: Vector2i in DIRS:
+			var xx := x + direction.x
+			var zz := z + direction.y
+			if xx < 0 or xx >= width or zz < 0 or zz >= height:continue
+			var next := zz * width + xx
+			var diagonal := direction.x != 0 and direction.y != 0
+			if mask[next] == 0 or closed[next] != 0 or (diagonal and (mask[z * width + xx] == 0 or mask[zz * width + x] == 0)):continue
+			var step := DIAGONAL_COST if diagonal else 1.0
+			if use_roads:
+				var flags := int(road_cells[next])
+				if flags != 0:
+					var level := flags & 3
+					if flags & ROAD_MISSING_DATE:
+						heat_last[str(next)] = trail_time
+						road_cells[next] = level
+					step *= inverse_speed[level]
+			var score := current_cost + step
+			if score < costs[next]:
+				costs[next] = score
+				previous[next] = k
+				var dx := absi(xx - goal_x)
+				var dz := absi(zz - goal_z)
+				# A diagonal grid cannot beat octile distance, discounted by the fastest road.
+				var lower_bound := maxi(dx, dz) + (DIAGONAL_COST - 1.0) * mini(dx, dz)
+				heap.push(score + lower_bound * heuristic_scale, next)
 	return null
 
 
@@ -176,9 +232,7 @@ func paint(x: float,z: float,rx: float,rz: float,circle: bool) -> void:
 			if i>=0:mask[i]=0
 
 func rebuild(buildings: Array,resources: Array) -> void:
-	revision+=1
-	cached_goal="";cached_path.clear()
-	access_components=PackedInt32Array()
+	var previous_mask:=mask
 	mask=base.duplicate()
 	for b in buildings:
 		if b.get("virtual",false) or float(b.get("hp",1))<=0:continue
@@ -220,27 +274,50 @@ func rebuild(buildings: Array,resources: Array) -> void:
 		if cell_index<0 or cell_index>=mask.size() or mask[cell_index]!=1:
 			heat.erase(key);heat_last.erase(key);buried+=1
 	if buried>0 and not trail_world.is_empty():trail_world.trailChanges=float(trail_world.get("trailChanges",0))+1.0
+	# Construction completion often keeps the same collision footprint.
+	# Replanning every active worker is only necessary if access changed.
+	if mask!=previous_mask:
+		revision+=1
+		cached_goal="";cached_path.clear()
+		access_components=PackedInt32Array()
 
 # Preserve the routes that already connect the hall to building doors, workers
 # carrying goods and cargo. The baseline components are reused until rebuild.
 func label_access_components() -> void:
-	if access_components.size()==mask.size():return
-	access_components.resize(mask.size());access_components.fill(0)
-	var queue:=PackedInt32Array();queue.resize(mask.size());var label:=0
-	for start in mask.size():
+	var count := mask.size()
+	if access_components.size()==count:return
+	access_components.resize(count);access_components.fill(0)
+	var queue:=PackedInt32Array();queue.resize(count);var label:=0
+	for start in count:
 		if mask[start]==0 or access_components[start]!=0:continue
 		label+=1;var head:=0;var tail:=1;queue[0]=start;access_components[start]=label
 		while head<tail:
 			var k:=queue[head];head+=1;var x:=k%width
-			for next in [k-1 if x>0 else -1,k+1 if x+1<width else -1,k-width if k>=width else -1,k+width if k+width<mask.size() else -1]:
-				if next>=0 and mask[next]!=0 and access_components[next]==0:
-					access_components[next]=label;queue[tail]=next;tail+=1
+			if x>0 and mask[k-1]!=0 and access_components[k-1]==0:
+				access_components[k-1]=label;queue[tail]=k-1;tail+=1
+			if x+1<width and mask[k+1]!=0 and access_components[k+1]==0:
+				access_components[k+1]=label;queue[tail]=k+1;tail+=1
+			if k>=width and mask[k-width]!=0 and access_components[k-width]==0:
+				access_components[k-width]=label;queue[tail]=k-width;tail+=1
+			if k+width<count and mask[k+width]!=0 and access_components[k+width]==0:
+				access_components[k+width]=label;queue[tail]=k+width;tail+=1
 
 func reachable(from: Dictionary,to: Dictionary) -> bool:
 	var a:=index(from.x,from.z);var b:=index(to.x,to.z)
 	if a<0 or b<0 or mask[a]==0 or mask[b]==0:return false
 	label_access_components()
 	return access_components[a]!=0 and access_components[a]==access_components[b]
+
+func open_perimeter(rect: Rect2i) -> bool:
+	if not rect.has_area():return false
+	var low := rect.position - Vector2i(min_x,min_z) - Vector2i.ONE
+	var high := rect.end - Vector2i(min_x,min_z)
+	if low.x<0 or low.y<0 or high.x>=width or high.y>=height:return false
+	for x in range(low.x,high.x+1):
+		if mask[low.y*width+x]==0 or mask[high.y*width+x]==0:return false
+	for z in range(low.y+1,high.y):
+		if mask[z*width+low.x]==0 or mask[z*width+high.x]==0:return false
+	return true
 
 func preserves_access(candidate: Dictionary,buildings: Array,workers: Dictionary,cargo: Array) -> bool:
 	var bounds: Variant=clearance(candidate)
@@ -259,6 +336,16 @@ func preserves_access(candidate: Dictionary,buildings: Array,workers: Dictionary
 		if item is Dictionary and item.has("x") and item.has("z"):anchors.append(item)
 	if anchors.size()==1:
 		return absf(float(from.x)-float(candidate.x))>bounds.rx or absf(float(from.z)-float(candidate.z))>bounds.rz
+	var first := Vector2i(ceili(float(candidate.x)-bounds.rx),ceili(float(candidate.z)-bounds.rz))
+	var last := Vector2i(floori(float(candidate.x)+bounds.rx),floori(float(candidate.z)+bounds.rz))
+	var footprint := Rect2i(first,last-first+Vector2i.ONE)
+	if not footprint.has_point(Vector2i(from.x,from.z)) and open_perimeter(footprint):
+		# A closed ring of open cells can carry every crossing path around
+		# the footprint, provided none of the endpoints is inside it.
+		var covered := anchors.any(func(anchor):
+			var p: Variant=nearest(anchor)
+			return p!=null and footprint.has_point(Vector2i(p.x,p.z)))
+		if not covered:return true
 	label_access_components()
 	var start:=index(from.x,from.z);var baseline:=access_components[start];var targets: Dictionary={}
 	for anchor in anchors:
@@ -267,19 +354,26 @@ func preserves_access(candidate: Dictionary,buildings: Array,workers: Dictionary
 		var id:=index(p.x,p.z)
 		if access_components[id]==baseline:targets[id]=true
 	var blocked:=mask.duplicate()
-	for z in range(floori(float(candidate.z)-bounds.rz),ceili(float(candidate.z)+bounds.rz)+1):
-		for x in range(floori(float(candidate.x)-bounds.rx),ceili(float(candidate.x)+bounds.rx)+1):
-			if absf(x-float(candidate.x))<=bounds.rx and absf(z-float(candidate.z))<=bounds.rz:
-				var at:=index(x,z)
-				if at>=0:blocked[at]=0
+	var clipped := footprint.intersection(Rect2i(min_x,min_z,width,height))
+	for z in range(clipped.position.y,clipped.end.y):
+		var row := (z-min_z)*width-min_x
+		for x in range(clipped.position.x,clipped.end.x):blocked[row+x]=0
 	if blocked[start]==0:return false
+	for target in targets:
+		if blocked[target] == 0:return false
 	var queue:=PackedInt32Array();queue.resize(mask.size());var seen:=PackedByteArray();seen.resize(mask.size())
 	var head:=0;var tail:=1;queue[0]=start;seen[start]=1;targets.erase(start)
+	var count := mask.size()
 	while head<tail and not targets.is_empty():
 		var k:=queue[head];head+=1;var x:=k%width
-		for next in [k-1 if x>0 else -1,k+1 if x+1<width else -1,k-width if k>=width else -1,k+width if k+width<mask.size() else -1]:
-			if next>=0 and blocked[next]!=0 and seen[next]==0:
-				seen[next]=1;queue[tail]=next;tail+=1;targets.erase(next)
+		if x>0 and blocked[k-1]!=0 and seen[k-1]==0:
+			seen[k-1]=1;queue[tail]=k-1;tail+=1;targets.erase(k-1)
+		if x+1<width and blocked[k+1]!=0 and seen[k+1]==0:
+			seen[k+1]=1;queue[tail]=k+1;tail+=1;targets.erase(k+1)
+		if k>=width and blocked[k-width]!=0 and seen[k-width]==0:
+			seen[k-width]=1;queue[tail]=k-width;tail+=1;targets.erase(k-width)
+		if k+width<count and blocked[k+width]!=0 and seen[k+width]==0:
+			seen[k+width]=1;queue[tail]=k+width;tail+=1;targets.erase(k+width)
 	return targets.is_empty()
 
 var cached_goal := ""
@@ -356,7 +450,9 @@ func move(agent: Dictionary,target: Dictionary,dt: float,speed := 3.0,citizen :=
 
 
 func clone_for_agent() -> LocalNavigation:
-	var copy=LocalNavigation.new(min_x,min_z,width,height,func(_x,_z):return true)
+	# Both masks already describe this tile. Rebuilding an all-open temporary
+	# grid here does one callable invocation per cell for every worker clone.
+	var copy := LocalNavigation.new(min_x,min_z,width,height)
 	copy.base=base.duplicate();copy.mask=mask.duplicate()
 	copy.heat=heat;copy.heat_last=heat_last;copy.trail_time=trail_time
 	copy.trail_world=trail_world

@@ -74,21 +74,25 @@ static func plan(city:Dictionary,buildings:Array,seed:int,passable:Callable,feat
  var core:Array=[hall];core.append_array(homes.slice(0,ceili(homes.size()*0.9)))
  var phase:=hash_(seed,1)*TAU;var base_x:=48+hash_(seed,2)*7;var base_z:=43+hash_(seed,3)*8
  var range_x:=112.5*(24 if wide else 1);var range_z:=97.5*(24 if wide else 1);var anchor:Variant=null
+ var rays:=[]
  for i in 32:
   var a:=i*TAU/32;var base:=radius(a,origin,core,base_x,base_z,phase,extra);var limit:=ray_limit(a,origin,range_x,range_z)
   var hit:Variant=barrier(origin,a,minf(base+64,limit+3),passable,feature)
+  rays.append({"radius":base,"limit":limit,"barrier":hit})
   if hit==null or hit.r<24:continue
   var score:float=hit.r+(-14 if hit.kind=="mountain" else 0)
   if anchor==null or score<float(anchor.score):anchor={"r":hit.r,"kind":hit.kind,"angle":a,"score":score}
  var points:=[]
  for i in 32:
-  var angle:=i*TAU/32;var base:=radius(angle,origin,core,base_x,base_z,phase,extra);var limit:=ray_limit(angle,origin,range_x,range_z);var r:=minf(base,limit-5)
+  var angle:=i*TAU/32;var ray:Dictionary=rays[i];var base:float=ray.radius;var limit:float=ray.limit
+  var r:=minf(base,limit-5)
   if r<24:return null
-  if anchor!=null and angle_distance(angle,float(anchor.angle))<PI*0.39:
-   var hit:Variant=barrier(origin,angle,minf(base+64,limit+3),passable,feature)
-   if hit!=null and hit.kind=="mountain":r=minf(maxf(base,float(hit.r)+3),limit+3)
-  var stop:Variant=barrier(origin,angle,minf(r+2,limit+1),passable,feature)
-  if stop!=null and stop.kind!="mountain":r=minf(r,float(stop.r)-6)
+  # A shorter scan sees the same first obstacle if it reaches that far.
+  var hit:Variant=ray.barrier
+  if hit!=null:
+   if hit.kind=="mountain":
+    if anchor!=null and angle_distance(angle,float(anchor.angle))<PI*0.39:r=minf(maxf(base,float(hit.r)+3),limit+3)
+   elif float(hit.r)<=minf(r+2,limit+1):r=minf(r,float(hit.r)-6)
   points.append(origin+Vector2(cos(angle),sin(angle))*r)
  var ranked:=[]
  for i in points.size():

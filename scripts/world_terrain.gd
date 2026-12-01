@@ -6,8 +6,12 @@ const Detail=preload("res://scripts/detail_terrain.gd")
 const Geography=preload("res://scripts/world_geography.gd")
 const Visual=preload("res://scripts/visual_elevation.gd")
 const SUBDIVISIONS:=3
+const STRIP_ROWS := 12
+const COAST_PATCH_SIZE := 1024
 const WATER:=Color("315d70")
 const SHORE:=Color("b5a578")
+static var light_sand := Color("dfcea0").srgb_to_linear()
+static var default_ground := Color("92a365").srgb_to_linear()
 
 static func samples(cells: Array) -> PackedFloat32Array:
 	var result:=PackedFloat32Array();result.resize(cells.size())
@@ -77,7 +81,12 @@ static func seeded_smooth(x: float,z: float,seed: int) -> float:
 	u=u*u*(3.0-2.0*u);v=v*v*(3.0-2.0*v)
 	return (Geography.noise(i,j,seed)*(1.0-u)+Geography.noise(i+1,j,seed)*u)*(1.0-v)+(Geography.noise(i,j+1,seed)*(1.0-u)+Geography.noise(i+1,j+1,seed)*u)*v
 
-static func sample_color(cells: Array,colors: PackedColorArray,x: float,z: float,height: float,seed:=0) -> Color:
+static func linear_terrain_colors(colors: PackedColorArray) -> PackedColorArray:
+	var prepared := colors.duplicate()
+	for i in prepared.size():prepared[i]=colors[i].srgb_to_linear()
+	return prepared
+
+static func sample_color(cells: Array,linear_colors: PackedColorArray,x: float,z: float,height: float,seed:=0) -> Color:
 	if height<=0.7:return WATER
 	var wx:=x+(seeded_smooth(x/41.0+5.3,z/41.0+9.1,seed)-0.5)*46.0+(seeded_smooth(x/13.0+71.0,z/13.0+33.0,seed)-0.5)*12.0
 	var wz:=z+(seeded_smooth(x/41.0+41.7,z/41.0+3.9,seed)-0.5)*46.0+(seeded_smooth(x/13.0+19.0,z/13.0+87.0,seed)-0.5)*12.0
@@ -91,27 +100,36 @@ static func sample_color(cells: Array,colors: PackedColorArray,x: float,z: float
 			var index:=rr*Grid.COLS+cc
 			if not cells[index].land:continue
 			var w: float=(u if i==1 else 1-u)*(v if j==1 else 1-v)
-			var linear:=colors[index].srgb_to_linear()
+			var linear:=linear_colors[index]
 			red+=linear.r*w;green+=linear.g*w;blue+=linear.b*w;weight+=w
-	var fallback_c:=clampi(floori((x-Grid.ORIGIN_X)/50.0),0,Grid.COLS-1);var fallback_r:=clampi(floori((z-Grid.ORIGIN_Z)/50.0),0,Grid.ROWS-1)
-	var fallback_index:=fallback_r*Grid.COLS+fallback_c
-	var fallback_color: Color=colors[fallback_index] if cells[fallback_index].land else Color("92a365")
-	var ground:=Color(red/weight,green/weight,blue/weight) if weight>0.000001 else fallback_color.srgb_to_linear()
-	if height<3.4:ground=ground.lerp(Color("dfcea0").srgb_to_linear(),clampf((3.4-height)/1.6,0,1)*0.85)
+	var ground := default_ground
+	if weight>0.000001:
+		ground=Color(red/weight,green/weight,blue/weight)
+	else:
+		var fallback_c:=clampi(floori((x-Grid.ORIGIN_X)/50.0),0,Grid.COLS-1);var fallback_r:=clampi(floori((z-Grid.ORIGIN_Z)/50.0),0,Grid.ROWS-1)
+		var fallback_index:=fallback_r*Grid.COLS+fallback_c
+		if cells[fallback_index].land:ground=linear_colors[fallback_index]
+	if height<3.4:ground=ground.lerp(light_sand,clampf((3.4-height)/1.6,0,1)*0.85)
 	ground*=0.92+seeded_smooth(x/17.0+20.0,z/17.0+30.0,seed)*0.14
 	return ground.linear_to_srgb()
 
 static func coast_mask(cells: Array) -> PackedByteArray:
 	var mask:=PackedByteArray();mask.resize(cells.size())
+	var stride:=Grid.COLS+1
+	var land_counts:=PackedInt32Array();land_counts.resize(stride*(Grid.ROWS+1))
 	for r in Grid.ROWS:
+		var count:=0
 		for c in Grid.COLS:
-			var land: bool=cells[r*Grid.COLS+c].land
-			for dz in range(-2,3):
-				if mask[r*Grid.COLS+c]:break
-				for dx in range(-2,3):
-					var x:=c+dx;var z:=r+dz
-					if x>=0 and x<Grid.COLS and z>=0 and z<Grid.ROWS and bool(cells[z*Grid.COLS+x].land)!=land:
-						mask[r*Grid.COLS+c]=1;break
+			count+=int(cells[r*Grid.COLS+c].land)
+			land_counts[(r+1)*stride+c+1]=land_counts[r*stride+c+1]+count
+	for r in Grid.ROWS:
+		var top:=maxi(0,r-2)
+		var bottom:=mini(Grid.ROWS,r+3)
+		for c in Grid.COLS:
+			var left:=maxi(0,c-2)
+			var right:=mini(Grid.COLS,c+3)
+			var land:=land_counts[bottom*stride+right]-land_counts[bottom*stride+left]-land_counts[top*stride+right]+land_counts[top*stride+left]
+			if land>0 and land<(bottom-top)*(right-left):mask[r*Grid.COLS+c]=1
 	return mask
 
 static func coast_height(heights: PackedFloat32Array,x: float,z: float,seed: int,mask: PackedByteArray) -> float:
@@ -124,26 +142,22 @@ static func coast_height(heights: PackedFloat32Array,x: float,z: float,seed: int
 	var average:=(Visual.base(heights,x+radius,z,seed)+Visual.base(heights,x-radius,z,seed)+Visual.base(heights,x,z+radius,seed)+Visual.base(heights,x,z-radius,seed))*0.25
 	return lerpf(h,average,minf(1.0,(h-34.0)/20.0)*0.55)
 
-static func build(cells: Array,heights: PackedFloat32Array,colors: PackedColorArray,adaptive:=true,seed:=0) -> ArrayMesh:
+static func build(cells: Array,heights: PackedFloat32Array,colors: PackedColorArray,adaptive:=true,seed:=0,prepared_mask:=PackedByteArray()) -> ArrayMesh:
 	var width:=Grid.COLS*SUBDIVISIONS+1;var depth:=Grid.ROWS*SUBDIVISIONS+1
-	var mask:=coast_mask(cells)
+	var mask:=coast_mask(cells) if prepared_mask.is_empty() else prepared_mask
+	var linear_colors:=linear_terrain_colors(colors)
 	var count:=width*depth
-	var vertices:=PackedVector3Array();vertices.resize(count)
-	var vertex_colors:=PackedColorArray();vertex_colors.resize(count)
-	var elevation_uv:=PackedVector2Array();elevation_uv.resize(count)
-	var sampled_heights:=PackedFloat32Array();sampled_heights.resize(count)
+	var vertices:=PackedVector3Array()
+	var vertex_colors:=PackedColorArray()
+	var elevation_uv:=PackedVector2Array()
+	var sampled_heights:=PackedFloat32Array()
 	var normals:=PackedVector3Array();normals.resize(count)
 	var step:=2.0/SUBDIVISIONS
-	for r in depth:
-		var z: float=Grid.ORIGIN_Z+float(r)*50.0/SUBDIVISIONS
-		for c in width:
-			var x: float=Grid.ORIGIN_X+float(c)*50.0/SUBDIVISIONS
-			var h:=coast_height(heights,x,z,seed,mask)
-			var i:=r*width+c
-			sampled_heights[i]=h
-			elevation_uv[i]=Vector2(h,0)
-			vertices[i]=Vector3((float(c)/SUBDIVISIONS-Grid.COLS/2.0)*2.0,maxf(0.0,(h-0.7)*0.04),(float(r)/SUBDIVISIONS-Grid.ROWS/2.0)*2.0)
-			vertex_colors[i]=sample_color(cells,colors,x,z,h,seed)
+	var strips: Array=[];strips.resize(ceili(float(depth)/STRIP_ROWS))
+	var build_strip:=sample_strip.bind(strips,cells,heights,linear_colors,mask,seed,width,depth)
+	compute_batches(build_strip,strips.size())
+	for strip in strips:
+		vertices.append_array(strip[0]);vertex_colors.append_array(strip[1]);elevation_uv.append_array(strip[2]);sampled_heights.append_array(strip[3])
 	for r in depth:
 		for c in width:
 			var left: float=vertices[r*width+maxi(c-1,0)].y
@@ -164,13 +178,49 @@ static func build(cells: Array,heights: PackedFloat32Array,colors: PackedColorAr
 	mesh.set_meta("atlas_heights",sampled_heights)
 	return refine_coasts(mesh,cells,heights,colors,seed,mask) if adaptive else mesh
 
+static func compute_batches(sample: Callable, count: int) -> void:
+	# Jobs write only to their own slot in a pre-sized array. The scene and
+	# GPU resources are assembled on the main thread in the original order.
+	var threads:=mini(OS.get_processor_count()-1,6)
+	if threads<2 or count<2 or OS.has_feature("web"):
+		for index in count:sample.call(index)
+		return
+	var task:=WorkerThreadPool.add_group_task(sample,count,threads,true,"World terrain sampling")
+	WorkerThreadPool.wait_for_group_task_completion(task)
+
+static func sample_strip(strip: int, output: Array, cells: Array, heights: PackedFloat32Array, colors: PackedColorArray, mask: PackedByteArray, seed: int, width: int, depth: int) -> void:
+	var start:=strip*STRIP_ROWS
+	var rows:=mini(STRIP_ROWS,depth-start)
+	var count:=rows*width
+	var vertices:=PackedVector3Array();vertices.resize(count)
+	var tints:=PackedColorArray();tints.resize(count)
+	var uv:=PackedVector2Array();uv.resize(count)
+	var elevations:=PackedFloat32Array();elevations.resize(count)
+	for row in rows:
+		var r:=start+row
+		var z: float=Grid.ORIGIN_Z+float(r)*50.0/SUBDIVISIONS
+		for c in width:
+			var x: float=Grid.ORIGIN_X+float(c)*50.0/SUBDIVISIONS
+			var h:=coast_height(heights,x,z,seed,mask)
+			var i:=row*width+c
+			elevations[i]=h
+			uv[i]=Vector2(h,0)
+			vertices[i]=Vector3((float(c)/SUBDIVISIONS-Grid.COLS/2.0)*2.0,maxf(0.0,(h-0.7)*0.04),(float(r)/SUBDIVISIONS-Grid.ROWS/2.0)*2.0)
+			tints[i]=sample_color(cells,colors,x,z,h,seed)
+	output[strip]=[vertices,tints,uv,elevations]
+
 # Sea crossings and the backs of cliffs use half steps, the exposed rims
 # use quarter steps. Adjacent quads share every boundary vertex.
 static func refine_coasts(mesh: ArrayMesh,cells: Array,heights: PackedFloat32Array,colors: PackedColorArray,seed:=0,mask:=PackedByteArray(),shelves:RefCounted=null) -> ArrayMesh:
 	var width:=Grid.COLS*SUBDIVISIONS+1;var depth:=Grid.ROWS*SUBDIVISIONS+1
 	var cols:=width-1;var rows:=depth-1;var base: PackedFloat32Array=mesh.get_meta("atlas_heights")
 	var arrays: Array=mesh.surface_get_arrays(0)
-	var context: Dictionary={"width":width,"heights":heights,"cells":cells,"colors":colors,"seed":seed,"mask":mask,"vertices":arrays[Mesh.ARRAY_VERTEX],"extra":[],"cache":{},"shelves":shelves,"base":base,"normals":arrays[Mesh.ARRAY_NORMAL],"tints":arrays[Mesh.ARRAY_COLOR]}
+	var context: Dictionary={
+		"width":width, "heights":heights, "cells":cells, "linear_colors":linear_terrain_colors(colors),
+		"seed":seed, "mask":mask, "base_count":width*depth, "points":[], "cache":{},
+		"height_stride":cols*8+9, "shelves":shelves, "base":base,
+		"normals":arrays[Mesh.ARRAY_NORMAL], "tints":arrays[Mesh.ARRAY_COLOR],
+	}
 	var flags:=PackedByteArray();flags.resize(cols*rows)
 	for r in rows:
 		for c in cols:
@@ -222,6 +272,8 @@ static func refine_coasts(mesh: ArrayMesh,cells: Array,heights: PackedFloat32Arr
 							local.append_array(PackedInt32Array([mid,coast_vertex(context,left.x,left.y),coast_vertex(context,right.x,right.y)]))
 			indices.append_array(local)
 			special[key]=local
+	var patches: Array=[];patches.resize(ceili(float(context.points.size())/COAST_PATCH_SIZE))
+	compute_batches(sample_coast_patch.bind(patches,context),patches.size())
 	var vertices: PackedVector3Array=arrays[Mesh.ARRAY_VERTEX];var vertex_colors: PackedColorArray=arrays[Mesh.ARRAY_COLOR]
 	var normals: PackedVector3Array=arrays[Mesh.ARRAY_NORMAL];var uv: PackedVector2Array=arrays[Mesh.ARRAY_TEX_UV]
 	if shelves!=null:
@@ -238,8 +290,8 @@ static func refine_coasts(mesh: ArrayMesh,cells: Array,heights: PackedFloat32Arr
 				uv[idx].y=profile.z
 				normals[idx]=shelf_normal(shelves,base,p,normals[idx])
 	var raw:=base.duplicate()
-	for item in context.extra:
-		vertices.append(item.position);vertex_colors.append(item.color);normals.append(item.normal);uv.append(Vector2(item.height,item.face));raw.append(item.height)
+	for patch in patches:
+		vertices.append_array(patch[0]);vertex_colors.append_array(patch[1]);normals.append_array(patch[2]);uv.append_array(patch[3]);raw.append_array(patch[4])
 	var sampled: Dictionary={};var step:=2.0/SUBDIVISIONS
 	for key in special:
 		var c:=int(key)%cols;var r:=floori(float(key)/cols);var ox: float=float(c)*step-Grid.COLS;var oz: float=float(r)*step-Grid.ROWS
@@ -253,11 +305,43 @@ static func refine_coasts(mesh: ArrayMesh,cells: Array,heights: PackedFloat32Arr
 	result.set_meta("atlas_heights",raw);result.set_meta("atlas_sampler",{"base":base,"cells":sampled})
 	return result
 
+static func refined_height(context: Dictionary,gx: int,gz: int) -> float:
+	var key: int=(gz+4)*context.height_stride+gx+4
+	var heights: Dictionary=context.height_cache
+	if heights.has(key):return heights[key]
+	var x := Grid.ORIGIN_X+float(gx)*6.25/SUBDIVISIONS
+	var z := Grid.ORIGIN_Z+float(gz)*6.25/SUBDIVISIONS
+	var height:=coast_height(context.heights,x,z,int(context.seed),context.mask)
+	heights[key]=height
+	return height
+
 static func coast_vertex(context: Dictionary,gx: int,gz: int) -> int:
 	var width:=int(context.width)
 	if gx%8==0 and gz%8==0:return (gz/8)*width+gx/8
 	var key:=gz*((width-1)*8+1)+gx
 	if context.cache.has(key):return int(context.cache[key])
+	var index: int=context.base_count+context.points.size()
+	context.points.append(Vector2i(gx,gz))
+	context.cache[key]=index
+	return index
+
+static func sample_coast_patch(patch: int, output: Array, input: Dictionary) -> void:
+	var context:=input.duplicate()
+	context.height_cache={}
+	var vertices:=PackedVector3Array()
+	var tints:=PackedColorArray()
+	var normals:=PackedVector3Array()
+	var uv:=PackedVector2Array()
+	var elevations:=PackedFloat32Array()
+	var start:=patch*COAST_PATCH_SIZE
+	for index in range(start,mini(start+COAST_PATCH_SIZE,input.points.size())):
+		var point: Vector2i=input.points[index]
+		var sample:=sample_coast_vertex(context,point.x,point.y)
+		vertices.append(sample.position);tints.append(sample.color);normals.append(sample.normal);uv.append(Vector2(sample.height,sample.face));elevations.append(sample.height)
+	output[patch]=[vertices,tints,normals,uv,elevations]
+
+static func sample_coast_vertex(context: Dictionary,gx: int,gz: int) -> Dictionary:
+	var width:=int(context.width)
 	var x: float=Grid.ORIGIN_X+float(gx)*6.25/SUBDIVISIONS;var z: float=Grid.ORIGIN_Z+float(gz)*6.25/SUBDIVISIONS
 	var col:=mini(gx/8,width-2)
 	var row:=mini(gz/8,Grid.ROWS*SUBDIVISIONS-1)
@@ -278,12 +362,14 @@ static func coast_vertex(context: Dictionary,gx: int,gz: int) -> int:
 		normal=(context.normals[origin]*weights.x+context.normals[ids[1]]*weights.y+context.normals[ids[2]]*weights.z).normalized()
 		tint=context.tints[origin]*weights.x+context.tints[ids[1]]*weights.y+context.tints[ids[2]]*weights.z
 	else:
-		h=coast_height(context.heights,x,z,int(context.seed),context.mask)
-		var delta:=25.0/SUBDIVISIONS
-		var l:=maxf(0.0,(coast_height(context.heights,x-delta,z,int(context.seed),context.mask)-0.7)*0.04);var r:=maxf(0.0,(coast_height(context.heights,x+delta,z,int(context.seed),context.mask)-0.7)*0.04)
-		var t:=maxf(0.0,(coast_height(context.heights,x,z-delta,int(context.seed),context.mask)-0.7)*0.04);var b:=maxf(0.0,(coast_height(context.heights,x,z+delta,int(context.seed),context.mask)-0.7)*0.04)
+		# Adjacent normals reuse these four terrain samples on the refinement grid.
+		h=refined_height(context,gx,gz)
+		var l:=maxf(0.0,(refined_height(context,gx-4,gz)-0.7)*0.04)
+		var r:=maxf(0.0,(refined_height(context,gx+4,gz)-0.7)*0.04)
+		var t:=maxf(0.0,(refined_height(context,gx,gz-4)-0.7)*0.04)
+		var b:=maxf(0.0,(refined_height(context,gx,gz+4)-0.7)*0.04)
 		normal=Vector3(l-r,2.0/SUBDIVISIONS,t-b).normalized()
-		tint=sample_color(context.cells,context.colors,x,z,h,int(context.seed))
+		tint=sample_color(context.cells,context.linear_colors,x,z,h,int(context.seed))
 	var y:=maxf(0.,(h-.7)*.04)
 	var profile:=Vector3.ZERO
 	if context.shelves!=null:
@@ -292,10 +378,7 @@ static func coast_vertex(context: Dictionary,gx: int,gz: int) -> int:
 		y+=shelf_delta(context.shelves,context.base,at,profile)
 		normal=shelf_normal(context.shelves,context.base,at,normal)
 	var position:=Vector3(float(gx)*.25/SUBDIVISIONS-Grid.COLS,y,float(gz)*.25/SUBDIVISIONS-Grid.ROWS)
-	var index: int=context.vertices.size()+context.extra.size()
-	context.extra.append({"position":position,"height":h,"face":profile.z,"normal":normal,"color":tint})
-	context.cache[key]=index
-	return index
+	return {"position":position,"height":h,"face":profile.z,"normal":normal,"color":tint}
 
 
 static func shelf_delta(shelves:RefCounted,base:PackedFloat32Array,p:Vector2,profile:Vector3) -> float:

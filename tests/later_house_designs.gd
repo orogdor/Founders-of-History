@@ -27,7 +27,12 @@ func run() -> void:
 			if kind=="bridge" or int(Rules.data.age.get(kind,0))>age:
 				continue
 			var id := Detail.designer_id(kind,age)
-			assert(id == "%s@%d" % [kind,age])
+			if kind=="dock":
+				var dock:=detail.create_designed_building(kind,age) as MeshInstance3D
+				assert(id.is_empty() and dock!=null and dock.mesh!=null, "The shore dock needs its built-in deck model")
+				dock.free()
+				continue
+			assert(id == "%s@%d" % [kind,age], "%s uses plan ‘%s’ in era %d" % [kind,id,age])
 			assert(panel.catalogue_buttons.has(id), id)
 			var model := detail.create_designed_building(kind,age)
 			assert(model != null and model.get_child(0).get_script() == Model, id)

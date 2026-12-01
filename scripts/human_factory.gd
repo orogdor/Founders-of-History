@@ -417,16 +417,16 @@ static func follow_soldier(model: Node3D,dt:=0.0,metres: float=-1.0) -> void:
 	var source: Skeleton3D=model.get_meta("soldier_source")
 	var rig: Variant=model.get_meta("soldier_rig")
 	if not is_instance_valid(source) or rig==null:return
-	var player: Variant=model.get_meta("soldier_player",null)
-	var gear:=model.find_child("SoldierGear",true,false)!=null
-	if player!=null and is_instance_valid(player):
+	var player: Variant=model.get_meta("soldier_player") if model.has_meta("soldier_player") else null
+	var has_player:=is_instance_valid(player)
+	if has_player:
 		var clip:=soldier_clip(str(model.get_meta("soldier_kind","")),str(model.get_meta("soldier_anim","idle")),stable_hash(str(model.get_instance_id())))
 		if player.current_animation!=clip:
 			var first:=str(player.current_animation)==""
 			player.play(clip,0.0 if first else 0.2)
 			if first:player.seek(fposmod(float(stable_hash(str(model.get_instance_id()))%100)*0.037,player.current_animation_length),true)
 		player.advance(metres*player.current_animation_length/preload("res://scripts/human_motion.gd").STRIDE_METRES if metres>=0 else dt)
-		if not gear:return   # relvi pole (nt maakuulaja): kogu keha liigutusteegist
+		if model.find_child("SoldierGear",true,false)==null:return   # relvi pole (nt maakuulaja): kogu keha liigutusteegist
 		var sk: Skeleton3D=rig.skeleton
 		for name in SOLDIER_REST_BONES:
 			var b:=sk.find_bone(name)
@@ -439,7 +439,7 @@ static func follow_soldier(model: Node3D,dt:=0.0,metres: float=-1.0) -> void:
 	var hi: int=model.get_meta("soldier_hips")
 	var p:=source.get_bone_global_pose(hi).origin if hi>=0 else Vector3.ZERO
 	var offset:=(p-Vector3(0,Rig.REFERENCE_HIP_HEIGHT,0)) if bool(model.get_meta("soldier_old_rig")) else (p-Vector3(0,SOLDIER_STAND_HEIGHT,0))*(Rig.REFERENCE_HIP_HEIGHT/SOLDIER_STAND_HEIGHT)
-	rig.apply_global(delta,offset,LEG_BONES if player!=null and is_instance_valid(player) else [])
+	rig.apply_global(delta,offset,LEG_BONES if has_player else [])
 
 ## Kindlate esemetega inimene (proovipildid, kujundaja).
 static func create_with_items(body: String,ids: Array,seed:=0,team:=-1) -> Node3D:

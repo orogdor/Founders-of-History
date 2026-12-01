@@ -88,7 +88,7 @@ var more_actions_button: Button
 var walk_pad: GridContainer
 var walk_pad_buttons: Dictionary={}
 var layout_ref: VBoxContainer
-var header_brand: TextureRect
+var header_brand: Label
 var resource_strip: HBoxContainer
 var resource_widgets: Dictionary={}
 var category_scroll: ScrollContainer
@@ -129,6 +129,7 @@ var ledger_header_button: Button
 var ledger_portrait: TextureRect
 var ledger_name: Label
 var ledger_kind: Label
+var ledger_toggle_mark: Label
 var ledger_description: Label
 var ledger_expanded:=true
 var ledger_small_mode:=false
@@ -144,7 +145,9 @@ func _ready() -> void:
  var header:=PanelContainer.new();header.custom_minimum_size.y=50;var header_style:=StyleBoxTexture.new();header_style.texture=load("res://assets/house_designer/web-header-art.webp");header_style.content_margin_left=5;header_style.content_margin_right=8;header_style.content_margin_top=3;header_style.content_margin_bottom=7;header.add_theme_stylebox_override("panel",header_style);layout.add_child(header)
  var top:=HFlowContainer.new();top.add_theme_constant_override("h_separation",4);header.add_child(top)
  var actions:=HFlowContainer.new();more_actions=actions;actions.add_theme_constant_override("h_separation",4);actions.visible=false;layout.add_child(actions)
- header_brand=TextureRect.new();header_brand.texture=load("res://assets/house_designer/web-brand-art.webp");header_brand.custom_minimum_size=Vector2(130,36);header_brand.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;header_brand.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;top.add_child(header_brand)
+ var brand_group:=HBoxContainer.new();brand_group.add_theme_constant_override("separation",5);top.add_child(brand_group)
+ var shield:=TextureRect.new();shield.texture=preload("res://assets/ui/founders_shield.tres");shield.custom_minimum_size=Vector2(32,32);shield.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;shield.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;brand_group.add_child(shield)
+ header_brand=Label.new();header_brand.text="Founders of History";header_brand.add_theme_color_override("font_color",Color("f0d79d"));header_brand.mouse_filter=Control.MOUSE_FILTER_IGNORE;brand_group.add_child(header_brand)
  title_label=Label.new();title_label.add_theme_color_override("font_color",Color("f0d79d"));title_label.add_theme_font_size_override("font_size",18);title_label.mouse_filter=Control.MOUSE_FILTER_IGNORE;var title_center:=CenterContainer.new();title_center.mouse_filter=Control.MOUSE_FILTER_IGNORE;header.add_child(title_center);title_center.add_child(title_label)
  measurements=Label.new();top.add_child(measurements)
  estimate_label=Label.new();estimate_label.tooltip_text="Kujundaja materjalihinnang";estimate_label.visible=false;top.add_child(estimate_label)
@@ -184,14 +187,19 @@ func _ready() -> void:
  var floor_bar:=HBoxContainer.new();floor_bar_ref=floor_bar;floor_bar.set_anchors_preset(Control.PRESET_CENTER_TOP);floor_bar.offset_left=-145;floor_bar.offset_right=145;floor_bar.offset_top=12;floor_bar.offset_bottom=52;stage.add_child(floor_bar)
  floor_bar.alignment=BoxContainer.ALIGNMENT_CENTER
  for button in [floor_one,floor_two,floor_add,floor_copy_button,floor_remove_button]:button.reparent(floor_bar);style_floor_button(button)
- ledger=PanelContainer.new();ledger.position=Vector2(12,12);ledger.custom_minimum_size=Vector2(190,0);ledger.add_theme_stylebox_override("panel",editor_panel_style());stage.add_child(ledger)
+ ledger=PanelContainer.new();ledger.position=Vector2(12,12);ledger.custom_minimum_size=Vector2(190,0);stage.add_child(ledger)
+ var ledger_style:=StyleBoxFlat.new();ledger_style.bg_color=Color("102337");ledger_style.border_color=Color("a18452");ledger_style.set_border_width_all(1);ledger_style.set_corner_radius_all(7)
+ ledger_style.content_margin_left=12;ledger_style.content_margin_right=12;ledger_style.content_margin_top=10;ledger_style.content_margin_bottom=10
+ ledger.add_theme_stylebox_override("panel",ledger_style)
  var ledger_content:=VBoxContainer.new();ledger.add_child(ledger_content)
  ledger_header_button=Button.new();ledger_header_button.flat=true;ledger_header_button.pressed.connect(func():ledger_expanded=not ledger_expanded;refresh_ledger());ledger_content.add_child(ledger_header_button)
  var ledger_head:=HBoxContainer.new();ledger_head.mouse_filter=Control.MOUSE_FILTER_IGNORE;ledger_header_button.add_child(ledger_head);ledger_head.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  ledger_portrait=TextureRect.new();ledger_portrait.custom_minimum_size=Vector2(42,42);ledger_portrait.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;ledger_portrait.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED;ledger_portrait.mouse_filter=Control.MOUSE_FILTER_IGNORE;ledger_head.add_child(ledger_portrait)
  var ledger_titles:=VBoxContainer.new();ledger_titles.size_flags_horizontal=Control.SIZE_EXPAND_FILL;ledger_titles.mouse_filter=Control.MOUSE_FILTER_IGNORE;ledger_head.add_child(ledger_titles)
  ledger_name=Label.new();ledger_name.add_theme_color_override("font_color",Color("f0d18a"));ledger_name.add_theme_font_size_override("font_size",16);ledger_titles.add_child(ledger_name)
+ ledger_name.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
  ledger_kind=Label.new();ledger_kind.add_theme_color_override("font_color",Color("bfa676"));ledger_kind.add_theme_font_size_override("font_size",11);ledger_titles.add_child(ledger_kind)
+ ledger_toggle_mark=Label.new();ledger_toggle_mark.add_theme_color_override("font_color",Color("f0d18a"));ledger_toggle_mark.mouse_filter=Control.MOUSE_FILTER_IGNORE;ledger_head.add_child(ledger_toggle_mark)
  ledger_header_button.custom_minimum_size.y=46
  ledger_body=VBoxContainer.new();ledger_body.size_flags_vertical=Control.SIZE_EXPAND_FILL;ledger_content.add_child(ledger_body)
  ledger_description=Label.new();ledger_description.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;ledger_description.add_theme_color_override("font_color",Color("e2d3b0"));ledger_description.add_theme_font_size_override("font_size",12);ledger_body.add_child(ledger_description)
@@ -309,6 +317,8 @@ func refresh_ledger() -> void:
  if not is_instance_valid(ledger_body):return
  ledger_body.visible=ledger_expanded
  ledger_description.visible=ledger_expanded and not ledger_small_mode
+ ledger_toggle_mark.text="−" if ledger_expanded else "+"
+ ledger_header_button.tooltip_text="Peida hoone ülevaade" if ledger_expanded else "Ava hoone ülevaade"
  fit_ledger.call_deferred()
 
 func style_web_button(button: Button) -> void:
@@ -788,7 +798,10 @@ func fit_ledger() -> void:
  if not ledger_expanded:
   ledger.size=Vector2(190 if ledger_small_mode else 230,68);return
  var needed:=ledger_text.get_combined_minimum_size().y+ledger_description.get_combined_minimum_size().y+100
- ledger.size=Vector2(190 if ledger_small_mode else 230,minf(460,minf(maxf(150,needed),maxf(150,stage_ref.size.y-24))))
+ var available:=stage_ref.size.y-24
+ if is_instance_valid(map_overlay):
+  available=minf(available,map_overlay.get_global_rect().position.y-ledger.get_global_rect().position.y-8)
+ ledger.size=Vector2(190 if ledger_small_mode else 230,minf(460,minf(maxf(126,needed),maxf(126,available))))
 
 func update_stage_layout() -> void:
  if not is_instance_valid(stage_ref) or not is_instance_valid(mini_frame):return
@@ -804,7 +817,8 @@ func update_stage_layout() -> void:
  for key in resource_widgets:
   resource_widgets[key].icon.custom_minimum_size=Vector2(16,16) if compact else Vector2(22,22)
   resource_widgets[key].label.add_theme_font_size_override("font_size",11 if compact else 13)
- header_brand.custom_minimum_size.x=110 if narrow else 150
+ header_brand.add_theme_font_size_override("font_size",12 if narrow else 15)
+ header_brand.visible=not compact
  layout_web_hud(narrow);fit_ledger()
 
 func design_checklist(design: Dictionary) -> Array:

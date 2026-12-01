@@ -10,6 +10,12 @@ Mängu sisuuenduste kanal saab alla laadida versioonile 0.1.0 sobiva Windowsi v�
 
 Mängu juhised ja senine tööjärg: `ALUSTA_SIIST.txt` ja `PORT_STATUS.md`.
 
+## Terrain3D maastik
+
+Windowsis ja Linuxis saab graafikaseadetes valida **Maastiku renderdus → Terrain3D (katsetus)**. Mäng valmistab maailmakaardi ja avatud detailkaardi kõrguskaardid taustal ette. Jõed, vesi ja olemasolevad kaardielemendid joonistatakse nende peale. Ehitus ja liikumine kasutavad ka edaspidi mängu maastikuandmeid.
+
+Windowsis hoia `libterrain.windows.release.x86_64.dll` mängu EXE ja PCK kõrval. Värske Windowsi uuendaja haldab ka seda faili. Terrain3D lisamoodul on Godoti redaktoris lubatav menüüst **Project → Project Settings → Plugins**.
+
 ## Väljalase ja Androidi allkirjastus
 
 Püsiva allkirjaga APK ja Windowsi pakkimise ning sisuuenduse avaldamise töövoog käivitub `godot-content-*` sildi lisamisel. Enne selle kasutamist tuleb hoidla Actionsi saladustesse lisada `GODOT_ANDROID_KEYSTORE_BASE64` (keystore'i fail base64-na), `GODOT_ANDROID_KEY_ALIAS` ja `GODOT_ANDROID_KEY_PASSWORD`. Keystore'i ja võtme parool peavad Godotis olema samad. Sama võti tuleb säilitada kõigi järgnevate APK-väljalasete jaoks. Töövoog katkestab enne avaldamist, kui need saladused puuduvad; prooviversioonide ajutine võti ei sobi pärisväljalasete uuendamiseks.

@@ -93,6 +93,30 @@ static func upgrade_house(state: Dictionary,city: Dictionary,building: Dictionar
 	Economy.spend_resources(stock,plan.cost);building.houseUpgradeLevelV218=1
 	return {"upgrade":true,"cost":plan.cost,"capacityMultiplier":2}
 
+static func unused_construction_materials(building: Dictionary) -> Dictionary:
+	if building.get("ready", false):
+		return {}
+	var total := float(building.get("materialsTotal", 0.0))
+	var remaining := float(building.get("materialsRemaining", 0.0))
+	if total <= 0.0 or remaining <= 0.0:
+		return {}
+	var cost: Dictionary = building.get("constructionReservation", {})
+	if cost.is_empty():
+		# Older ordinary construction deducted the catalogue cost up front. Custom
+		# fortifications and meal costs cannot be reconstructed from their total.
+		if building.type in Fortifications.WALL_TYPES or building.get("virtual", false):
+			return {}
+		cost = Economy.DATA.data.buildings.get(building.type, {}).get("cost", {})
+		var known_total := 0.0
+		for value in cost.values():known_total += float(value)
+		if cost.has("bread") or not is_equal_approx(total, known_total):
+			return {}
+	var refund := {}
+	var fraction := clampf(remaining / total, 0.0, 1.0)
+	for key in cost:
+		if float(cost[key]) > 0.0:refund[key] = float(cost[key]) * fraction
+	return refund
+
 static func remove(state: Dictionary,city: Dictionary,building: Dictionary) -> Dictionary:
 	if not valid(state,city,building) or building.type=="hall":return {"error":"Peahoonet ei saa kustutada."}
 	if state.has("units") and not Fortifications.guards(state,city,building).is_empty():return {"error":"Kutsu esmalt müüril olevad sõdurid tagasi."}
@@ -101,7 +125,11 @@ static func remove(state: Dictionary,city: Dictionary,building: Dictionary) -> D
 	for i in buildings.size():
 		if is_same(buildings[i],building):removed=i;break
 	if removed<0:return {"error":"Vali oma linna hoone."}
+	var refund := unused_construction_materials(building)
 	buildings.remove_at(removed)
+	if not refund.is_empty():
+		var stock: Dictionary = city.economy.realms[city.team].resources
+		for key in refund:stock[key] = float(stock.get(key, 0.0)) + float(refund[key])
 	var hall: int=-1
 	for i in buildings.size():
 		if buildings[i].type=="hall" and int(buildings[i].team)==int(city.team):hall=i;break
@@ -132,7 +160,7 @@ static func remove(state: Dictionary,city: Dictionary,building: Dictionary) -> D
 		remapped[prefix+part+suffix]=value
 	city.world.workers=remapped
 	city.world.revision=int(city.world.get("revision",0))+1
-	return {"ok":true}
+	return {"ok":true,"refund":refund}
 
 
 # Upgrade costs and times follow wallUpgradeOptionsV184 and wood-fort-levels-v1757.
