@@ -84,7 +84,8 @@ const CELL_SIZE := 2.0
 var world_height_samples: PackedFloat32Array
 var world_base_mesh_samples: Variant
 var fantasy_sites:=preload("res://scripts/fantasy_sites.gd").new()
-var cliff_ground:=preload("res://scripts/cliff_ground.gd").new()
+const CliffGround = preload("res://scripts/cliff_ground.gd")
+var cliff_ground := CliffGround.new()
 var world_mesh_samples: Variant
 var world_river_graph: Dictionary={}
 var river_navigation_cache: Dictionary={}
@@ -235,6 +236,7 @@ var city_river_nav: RefCounted
 var lumber_sim: RefCounted
 var training_sim: RefCounted
 var city_runtimes: Dictionary={}
+var prepared_city_terrain: Dictionary = {}
 var training_dialog: AcceptDialog
 var unit_select: OptionButton
 var grade_select: OptionButton
@@ -406,7 +408,8 @@ func terrain_color(i: int) -> Color:
 	var forest: bool=cell.land and is_forest_core(i)
 	return Color(wooded[biome] if forest and wooded.has(biome) else palette[biome])
 
-func build_world() -> void:
+func build_world(saved_world: Dictionary = {}) -> void:
+	prepared_city_terrain.clear()
 	river_navigation_cache.clear()
 	detail_pick_heights.clear()
 	detail_world_previews.clear();detail_visual_cache.clear()
@@ -422,9 +425,24 @@ func build_world() -> void:
 	world_base_mesh_samples=coarse.get_meta("atlas_heights")
 	world_river_graph=WorldRivers.prepare(grid,int(game.seed))
 	cliff_ground.rebuild(self)
+	var tiles: Array = saved_city_terrain_jobs(saved_world.get("cities", []))
+	var terrain_task := -1
+	if not tiles.is_empty():
+		# River splines and mouths are memoized. Workers own their caches and only
+		# read the atlas and cliff geometry while the main thread builds its mesh.
+		var topology := world_river_graph.duplicate()
+		topology.erase("sample_cache")
+		topology.erase("visual_mouth_cache")
+		var sample_tile := prepare_saved_city_tile.bind(tiles, grid, world_height_samples, int(game.seed), topology, cliff_ground)
+		terrain_task = WorkerThreadPool.add_group_task(sample_tile, tiles.size(), mini(4, tiles.size()))
 	var mesh:=WorldTerrain.refine_coasts(coarse,grid,world_height_samples,colors,int(game.seed),coast,cliff_ground)
 	world_mesh_samples=mesh.get_meta("atlas_sampler")
 	WorldRivers.add_surface(mesh,grid,world_height_samples,int(game.seed),world_river_graph)
+	if terrain_task != -1:
+		WorkerThreadPool.wait_for_group_task_completion(terrain_task)
+		for tile: Dictionary in tiles:
+			if tile.has("mask"):
+				prepared_city_terrain[detail_surface_key(tile.cell.x, tile.cell.y, saved_world)] = tile
 	var mesh_instance:=MeshInstance3D.new();terrain=mesh_instance;mesh_instance.mesh=mesh
 	var ground:=ShaderMaterial.new();ground.shader=load("res://scripts/world_terrain.gdshader")
 	ground.set_shader_parameter("world_center",Vector2(Grid.WORLD_CENTER_X,Grid.WORLD_CENTER_Z))
@@ -2666,7 +2684,7 @@ func finish_generation(data: Dictionary) -> void:
 	elapsed = 0.0
 	terrain.queue_free()
 	if not pending_load.is_empty():BridgeRules.restore(grid,pending_load.game.get("cities",[]))
-	build_world()
+	build_world(pending_load.get("game", {}))
 	refresh_fog()
 	camera_target = cell_position(player)+Vector3(1,0,1)
 	update_camera()
@@ -3233,6 +3251,7 @@ func activate_city_bridge(city:Dictionary) -> bool:
 	if cell.get("bridge",false):return false
 	for building in city.economy.buildings:
 		if building.get("type","")=="bridge" and building.get("ready",false) and float(building.get("hp",0))>0:
+			prepared_city_terrain.clear()
 			cell.bridge=true;game.crossingRevision=int(game.get("crossingRevision",0))+1
 			for rz in range(r-1,r+2):
 				for cx in range(c-1,c+2):
@@ -3281,9 +3300,14 @@ func refresh_after_bridge() -> void:
 func river_navigation_for(c: int,r: int,tile_heights: Array) -> RefCounted:
 	var key:=str(c)+":"+str(r)
 	if river_navigation_cache.has(key):return river_navigation_cache[key]
-	var segments:=DetailLandscape.build(null,grid,c,r,tile_heights,int(game.seed),world_height_samples,world_river_graph,false)
-	var nav:=RiverNavigation.new();nav.setup(segments,bool(grid[r*Grid.COLS+c].get("bridge",false)))
+	var nav := sample_city_river(grid, world_height_samples, world_river_graph, int(game.seed), c, r, tile_heights)
 	river_navigation_cache[key]=nav
+	return nav
+
+static func sample_city_river(cells: Array, samples: PackedFloat32Array, graph: Dictionary, world_seed: int, c: int, r: int, tile_heights: Array) -> RefCounted:
+	var segments := DetailLandscape.build(null, cells, c, r, tile_heights, world_seed, samples, graph, false)
+	var nav := RiverNavigation.new()
+	nav.setup(segments, bool(cells[r * Grid.COLS + c].get("bridge", false)))
 	return nav
 
 func preview_key(c: int,r: int) -> String:
@@ -3302,13 +3326,26 @@ func open_detail_world(cell: Dictionary,index: int) -> Dictionary:
 		return ready
 	return DetailWorldScript.create(grid,cell,visual_biome(index),int(game.seed))
 
+static func detail_surface_key(c: int, r: int, state: Dictionary) -> String:
+	return "%d:%d:%d:%d" % [c, r, int(state.get("crossingRevision", 0)), int(state.get("terrainRevision", 0))]
+
 func detail_visual_for(c: int,r: int,bedrock:=false) -> PackedVector4Array:
-	var key: String="%d:%d:%d:%d" % [c,r,int(game.get("crossingRevision",0)),int(game.get("terrainRevision",0))]
+	var key := detail_surface_key(c, r, game)
 	if detail_visual_cache.has(key):
 		var cached: Dictionary=detail_visual_cache[key]
 		detail_visual_cache.erase(key);detail_visual_cache[key]=cached
 		return cached.bed if bedrock else cached.ground
-	var values:=VisualRiver.color_heights(grid,world_height_samples,c,r,int(game.seed),world_river_graph)
+	var tile := sample_detail_visual(grid, world_height_samples, c, r, int(game.seed), world_river_graph, cliff_ground)
+	cache_detail_visual(key, tile)
+	return tile.bed if bedrock else tile.ground
+
+func cache_detail_visual(key: String, tile: Dictionary) -> void:
+	detail_visual_cache[key] = tile
+	while detail_visual_cache.size() > 100:
+		detail_visual_cache.erase(detail_visual_cache.keys()[0])
+
+static func sample_detail_visual(cells: Array, samples: PackedFloat32Array, c: int, r: int, world_seed: int, graph: Dictionary, cliffs: CliffGround) -> Dictionary:
+	var values:=VisualRiver.color_heights(cells,samples,c,r,world_seed,graph)
 	var bed:=values.duplicate()
 	var beds:Dictionary={Vector2i(c,r):bed}
 	var exposure:=PackedFloat32Array();exposure.resize(17*17)
@@ -3318,23 +3355,21 @@ func detail_visual_for(c: int,r: int,bedrock:=false) -> PackedVector4Array:
 			var idx:=j*17+i
 			var sample:=values[idx]
 			var point:=origin+Vector2(i,j)*(50./16.)
-			var profile:=cliff_ground.terrace_sample(point)
+			var profile:=cliffs.terrace_sample(point)
 			exposure[idx]=profile.z
 			if profile.x!=0. or profile.y!=0.:
 				var at:=point+Vector2(profile.x,profile.y)
 				var tile:Variant=Grid.cell_at(at.x,at.y)
 				if tile!=null:
-					if not beds.has(tile):beds[tile]=VisualRiver.color_heights(grid,world_height_samples,tile.x,tile.y,int(game.seed),world_river_graph)
+					if not beds.has(tile):beds[tile]=VisualRiver.color_heights(cells,samples,tile.x,tile.y,world_seed,graph)
 					var local:Vector2=(at-Grid.center(tile.x,tile.y))*Vector2(4.5,3.9)
 					sample.z=DetailTerrainScript.visual_sample(beds[tile],local.x,local.y).z
-			sample.z+=3.8*cliff_ground.lift(point)
+			sample.z+=3.8*cliffs.lift(point)
 			values[idx]=sample
-	detail_visual_cache[key]={"bed":bed,"ground":values,"face":exposure}
-	while detail_visual_cache.size()>100:detail_visual_cache.erase(detail_visual_cache.keys()[0])
-	return bed if bedrock else values
+	return {"bed": bed, "ground": values, "face": exposure}
 
 func detail_mesh_for(c: int,r: int,heights: Array,visual: PackedVector4Array) -> ArrayMesh:
-	var key: String="%d:%d:%d:%d" % [c,r,int(game.get("crossingRevision",0)),int(game.get("terrainRevision",0))]
+	var key := detail_surface_key(c, r, game)
 	if detail_mesh_cache.has(key):
 		var cached: ArrayMesh=detail_mesh_cache[key]
 		detail_mesh_cache.erase(key);detail_mesh_cache[key]=cached
@@ -3346,7 +3381,7 @@ func detail_mesh_for(c: int,r: int,heights: Array,visual: PackedVector4Array) ->
 	return mesh
 
 func detail_ocean_for(c: int,r: int,heights: Array,visual: PackedVector4Array) -> ShaderMaterial:
-	var key: String="%d:%d:%d:%d" % [c,r,int(game.get("crossingRevision",0)),int(game.get("terrainRevision",0))]
+	var key := detail_surface_key(c, r, game)
 	if detail_ocean_cache.has(key):
 		var cached: ShaderMaterial=detail_ocean_cache[key]
 		detail_ocean_cache.erase(key);detail_ocean_cache[key]=cached
@@ -3361,7 +3396,7 @@ func clear_detail_landscape_cache() -> void:
 	detail_landscape_cache.clear()
 
 func detail_landscape_for(parent: Node3D,c: int,r: int,heights: Array,visual: PackedVector4Array) -> Array:
-	var key: String="%d:%d:%d:%d" % [c,r,int(game.get("crossingRevision",0)),int(game.get("terrainRevision",0))]
+	var key := detail_surface_key(c, r, game)
 	var entry: Dictionary
 	if detail_landscape_cache.has(key):
 		entry=detail_landscape_cache[key]
@@ -3948,26 +3983,63 @@ func city_cell_data(city: Dictionary) -> Dictionary:
 	for kind in base_deposits:cell.deposits[kind]=base_deposits[kind]
 	return cell
 
+func city_navigation_bounds(city: Dictionary) -> Rect2i:
+	# Trail indices use the bounds recorded in the save, including older web saves.
+	const INLAND := Rect2i(-109, -94, 219, 189)
+	const COAST := Rect2i(-132, -117, 265, 235)
+	var saved: Variant = city.get("world", {}).get("navBounds")
+	if saved is Dictionary:
+		var bounds := Rect2i(int(saved.get("minX", 0)), int(saved.get("minZ", 0)), int(saved.get("w", 0)), int(saved.get("h", 0)))
+		if bounds == INLAND or bounds == COAST:
+			return bounds
+	return COAST if is_coast(int(city.c), int(city.r)) else INLAND
+
+func saved_city_terrain_jobs(cities: Array) -> Array:
+	var tiles: Dictionary = {}
+	for city: Dictionary in cities:
+		for context: Dictionary in DistrictContexts.contexts(city):
+			var cell := Vector2i(int(context.c), int(context.r))
+			if not tiles.has(cell) and cell.x >= 0 and cell.x < Grid.COLS and cell.y >= 0 and cell.y < Grid.ROWS:
+				tiles[cell] = {"cell": cell, "bounds": city_navigation_bounds(context)}
+	return tiles.values()
+
+static func prepare_saved_city_tile(index: int, tiles: Array, cells: Array, samples: PackedFloat32Array, world_seed: int, topology: Dictionary, cliffs: CliffGround) -> void:
+	var tile: Dictionary = tiles[index]
+	var cell: Vector2i = tile.cell
+	var bounds: Rect2i = tile.bounds
+	var graph := topology.duplicate()
+	tile.heights = DetailTerrainScript.tile_heights(cells, cell.x, cell.y)
+	tile.visual = sample_detail_visual(cells, samples, cell.x, cell.y, world_seed, graph, cliffs)
+	tile.river = sample_city_river(cells, samples, graph, world_seed, cell.x, cell.y, tile.heights)
+	tile.mask = DetailTerrainScript.walkable_mask(tile.heights, tile.visual.ground, bounds.position.x, bounds.position.y, bounds.size.x, bounds.size.y, tile.river)
+
 func ensure_city_runtime(city: Dictionary) -> Dictionary:
 	var key:=str(int(city.id))+(":"+str(int(city.c))+":"+str(int(city.r)) if city.has("districtOf") else "")
 	if city_runtimes.has(key):return city_runtimes[key]
-	var heights:=DetailTerrainScript.tile_heights(grid,int(city.c),int(city.r))
-	var coast:=is_coast(int(city.c),int(city.r))
-	var min_x: int=-132 if coast else -109
-	var min_z: int=-117 if coast else -94
-	var w: int=265 if coast else 219
-	var h: int=235 if coast else 189
-	# Existing trail indices are relative to the bounds saved by the web game.
-	var bounds: Variant=city.world.get("navBounds")
-	if bounds is Dictionary:
-		if int(bounds.get("minX",0)) == -109 and int(bounds.get("minZ",0)) == -94 and int(bounds.get("w",0)) == 219 and int(bounds.get("h",0)) == 189:
-			min_x=-109;min_z=-94;w=219;h=189
-		elif int(bounds.get("minX",0)) == -132 and int(bounds.get("minZ",0)) == -117 and int(bounds.get("w",0)) == 265 and int(bounds.get("h",0)) == 235:
-			min_x=-132;min_z=-117;w=265;h=235
-	var river:=river_navigation_for(int(city.c),int(city.r),heights)
-	var visual:=detail_visual_for(int(city.c),int(city.r))
-	var walkable := DetailTerrainScript.walkable_mask(heights, visual, min_x, min_z, w, h, river)
-	var nav := LocalNav.from_base_mask(min_x, min_z, w, h, walkable)
+	var cell := Vector2i(int(city.c), int(city.r))
+	var bounds := city_navigation_bounds(city)
+	var surface_key := detail_surface_key(cell.x, cell.y, game)
+	var prepared: Dictionary = prepared_city_terrain.get(surface_key, {})
+	var heights: Array
+	var visual: PackedVector4Array
+	var river: RefCounted
+	var walkable: PackedByteArray
+	if not prepared.is_empty():
+		prepared_city_terrain.erase(surface_key)
+		heights = prepared.heights
+		visual = prepared.visual.ground
+		river = prepared.river
+		river_navigation_cache["%d:%d" % [cell.x, cell.y]] = river
+		cache_detail_visual(surface_key, prepared.visual)
+		if prepared.bounds == bounds:
+			walkable = prepared.mask
+	else:
+		heights = DetailTerrainScript.tile_heights(grid, cell.x, cell.y)
+		visual = detail_visual_for(cell.x, cell.y)
+		river = river_navigation_for(cell.x, cell.y, heights)
+	if walkable.is_empty():
+		walkable = DetailTerrainScript.walkable_mask(heights, visual, bounds.position.x, bounds.position.y, bounds.size.x, bounds.size.y, river)
+	var nav := LocalNav.from_base_mask(bounds.position.x, bounds.position.y, bounds.size.x, bounds.size.y, walkable)
 	nav.bind_world(city.world)
 	nav.rebuild(city.economy.buildings,city.world.resources)
 	var production:=Lumber.new()
