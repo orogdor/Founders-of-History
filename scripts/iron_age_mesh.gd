@@ -2,7 +2,7 @@ extends "res://scripts/bronze_worksite_visuals.gd"
 ## Batched architectural members and fittings. Rectangular tegulae and their
 ## overlapping half-round cover tiles share a single tinted ceramic surface.
 const IronFinish = preload("res://scripts/iron_age_materials.gd")
-const SOURCES := {"lime":"lime","brick":"brick","tile":"tile","ashlar":"stone","redpaint":"lime","ochre":"lime","iron":"stone","water":"lime","racewater":"lime","leaf":"lime","fruit":"lime","blackwood":"wood","sand":"stone"}
+const SOURCES := {"lime":"lime","boards":"boards","brick":"brick","tile":"tile","ashlar":"stone","redpaint":"lime","ochre":"lime","iron":"stone","water":"lime","racewater":"lime","leaf":"lime","fruit":"lime","blackwood":"wood","sand":"stone"}
 static var finishes: Dictionary = {}
 
 func builder(finish: String) -> SurfaceTool:

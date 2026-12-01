@@ -28,6 +28,7 @@ func run() -> void:
 		var design := Period.get_plan(id)
 		check(Period.Defaults.data[id] == original, id + " modified the original plan")
 		check(design.get("periodStyle") == 2 and design.has("ironFamily"), id + " missing Iron Age design")
+		check(design.get("wallStyle") != "romanBrick", id + " has an exposed stock brick facade")
 		if design.ironFamily != "fort" and not design.rooms.is_empty():
 			check(design.roofMat == "romanTile", id + " lost tiled roof")
 		var walls: Array = Plan.plan_geometry(design).walls
@@ -49,6 +50,19 @@ func run() -> void:
 	check(count == 54, "Wrong Iron Age catalogue size")
 	var home := Period.get_plan("house@2")
 	check(home.rooms.size() == 3 and item_count(home,"romanBasin") == 1 and item_count(home,"romanColumn") == 4, "Open atrium house")
+	var smithy := Period.get_plan("smith")
+	var smith_model := Model.new()
+	smith_model.rebuild(smithy)
+	check(smith_model.find_child("RomanShedRoof*",true,false)!=null, "Smithy is missing its sloping workshop roof")
+	var bays: Array = smithy.openings.filter(func(cut): return cut.style == "workBay")
+	check(bays.size() == 3, "Smithy needs clear working bays")
+	for cut in bays:
+		var walls: Array = Plan.plan_geometry(smithy).walls
+		var edge: Dictionary = Plan.nearest_wall(Plan.point(cut.point),walls,2.0).edge
+		check(Plan.opening_width(cut,edge) > Plan.PX_PER_M * 1.5, "Work bay is too narrow")
+	smith_model.free()
+	var granary := Period.get_plan("warehouse@2")
+	check(granary.rooms.size() == 2 and Plan.granary_supports(granary).size() >= 8, "Granary ranges lack buttresses")
 	var market := Period.get_plan("market@2")
 	check(item_count(market,"stall") == 4 and item_count(market,"romanTaberna") == 2, "Market courts")
 	for item in market.items:

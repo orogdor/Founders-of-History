@@ -155,6 +155,9 @@ static func shelter_shape(run: Array) -> bool:
  return minf(left,minf(back,right))>=35 and minf(left,right)/maxf(left,right)>0.68 and absf(x.dot(y)/(left*back))<0.20 and absf(z.dot(y)/(right*back))<0.20 and x.dot(z)/(left*right)<-0.92
 
 static func opening_width(opening: Dictionary,edge: Dictionary) -> float:
+ if opening.get("style","")=="workBay":
+  var length:float=edge.a.distance_to(edge.b)
+  return minf(142.0,length*0.83)
  var widths:Dictionary={"tabernaFront":128.0,"timberLintel":76.0,"hide":40.0,"wattle":40.0,"plank":42.0,"double":64.0,"arched":46.0,"mycenaean":44.0,"greek":42.0,"hole":24.0,"shutter":30.0,"slit":12.0,"lattice":34.0,"archwin":34.0,"factoryWindow":72.0,"glazed":78.0,"sash":46.0,"loadingDoor":102.0,"pictureWindow":146.0}
  var fallback:=42.0 if opening.get("type","")=="door" else 30.0
  return minf(float(widths.get(opening.get("style",""),fallback)),edge.a.distance_to(edge.b)*0.72)
@@ -197,4 +200,33 @@ static func split_wall(edge: Dictionary,design: Dictionary,inner_finish:="weave"
   for finish in finishes:
    if finish.from<=middle and finish.to>=middle and not str(finish.finish).is_empty():item.finish=finish.finish
   result.append(item)
+ return result
+
+# Low eave first, high wall last, in plan coordinates. Both renderers use the same roof outline.
+static func shed_outline(room: Dictionary) -> PackedVector2Array:
+ var rect := Rect2(point(room.a), point(room.b) - point(room.a)).abs()
+ var nw := rect.position
+ var ne := Vector2(rect.end.x, nw.y)
+ var se := rect.end
+ var sw := Vector2(nw.x, se.y)
+ match room.shedHigh:
+  "north": return PackedVector2Array([sw,se,ne,nw])
+  "south": return PackedVector2Array([ne,nw,sw,se])
+  "west": return PackedVector2Array([se,ne,nw,sw])
+  _: return PackedVector2Array([nw,sw,se,ne])
+
+# Paired granary buttresses follow the long side walls, leaving openings clear.
+static func granary_supports(plan: Dictionary) -> Array:
+ var result := []
+ for edge in plan_geometry(plan).walls:
+  if edge.group != "outer" or not is_equal_approx(edge.a.x, edge.b.x):
+   continue
+  for span in split_wall(edge, plan):
+   if span.has("type"): continue
+   var length: float = span.a.distance_to(span.b) / PX_PER_M
+   if length < 1.25: continue
+   var count := maxi(1, roundi(length / 1.15))
+   for i in count:
+    var p: Vector2 = span.a.lerp(span.b, (i + 0.5) / count)
+    result.append(p)
  return result

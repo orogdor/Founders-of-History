@@ -42,7 +42,8 @@ func material_for(style: String) -> StandardMaterial3D:
  if not iron_family.is_empty():
   var finish_name:String={"romanStucco":"lime","romanTile":"tile","romanBrick":"brick","romanTravertine":"stone","cutstone":"stone","stone":"stone","marble":"stone"}.get(style,"")
   if not finish_name.is_empty():return IronMaterials.get_finish(finish_name,texture_variant)
-  if style in ["wood","plank"]:return HomeMaterials.get_finish("wood",texture_variant)
+  if style=="plank":return IronMaterials.get_finish("boards",texture_variant)
+  if style=="wood":return HomeMaterials.get_finish("wood",texture_variant)
  if bronze_family=="fort" and style in ["stone","cutstone","aegeanStone","cyclopean"]:
   return HomeMaterials.get_finish("rubble",texture_variant)
  if not bronze_family.is_empty() and style in ["wood","plank","stave","cedarTrim","rope"]:
@@ -182,6 +183,7 @@ func rebuild(design: Dictionary,variation:=0) -> void:
    var door_top:float=curved_doors[era] if span.get("curved",false) else doors[era]
    door_top+=0.10 if style=="arched" else 0.08 if style in ["double","loadingDoor"] else 0.0
    if style=="timberLintel":door_top=minf(1.78,top-0.13)
+   if style=="workBay":door_top=top-0.16
    add_wall(span,door_top,top)
   elif span.get("type","")=="window":
    var win:=Plan.window_span(era,style)
@@ -511,6 +513,12 @@ func add_opening(frame: Dictionary,era: int,wall_height: float) -> void:
   var span:=Plan.window_span(era,style)
   bottom=span.x;top=span.y
  if top<=bottom:return
+ if style=="workBay":
+  top=wall_height-0.16
+  fence_box(first,last,top-0.08,0.16,0.23,"wood")
+  for jamb in [first,last]:
+   add_pole(jamb,jamb+Vector3.UP*top,0.079,"wood")
+  return
  var radius:=0.049 if door else 0.032
  var frame_finish: String="metalTrim" if style=="pictureWindow" else "wood"
  for endpoint in [first,last]:add_pole(endpoint+Vector3.UP*bottom,endpoint+Vector3.UP*top,radius,frame_finish)
@@ -796,7 +804,12 @@ func add_floor(poly: PackedVector2Array,height:=0.008,gallery:=false) -> void:
  var triangles:=Geometry2D.triangulate_polygon(poly)
  if triangles.is_empty():return
  var surface:=SurfaceTool.new();surface.begin(Mesh.PRIMITIVE_TRIANGLES)
- surface.set_material(HomeMaterials.get_finish("earth",texture_variant) if earthen_construction else material_for(Period.ROOM_FLOORS[clampi(design_period,0,6)]))
+ if earthen_construction:
+  surface.set_material(HomeMaterials.get_finish("earth",texture_variant))
+ elif not iron_family.is_empty() and iron_family not in ["house","trade","civic","scribe"]:
+  surface.set_material(IronMaterials.get_finish("clayFloor",texture_variant))
+ else:
+  surface.set_material(material_for(Period.ROOM_FLOORS[clampi(design_period,0,6)]))
  for i in triangles:
   var p:=poly[i];surface.set_normal(Vector3.UP);surface.set_uv(p/Plan.PX_PER_M*0.54);surface.add_vertex(local(p,height))
  var node:=MeshInstance3D.new();node.name="HouseFloor";node.mesh=surface.commit();node.set_meta("upper_gallery",gallery);add_child(node)

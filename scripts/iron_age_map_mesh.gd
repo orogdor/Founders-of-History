@@ -26,12 +26,20 @@ func add_storey(plan: Dictionary, lift: float) -> void:
 		if plan.get("build","wall")=="open":
 			for corner in outline: post(corner,lift,top-lift,0.20)
 		else:
-			prism(outline,lift,top,color)
-			prism(expand(outline,0.028),lift,lift+minf(top-lift,.28),ASHLAR)
-			if top-lift>1.0 and color==LIME:
-				prism(expand(outline,0.014),lift+.27,lift+minf(.80,height*.32),DADO,2)
-			if top-lift>1.4:
-				prism(expand(outline,0.036),top-.17,top-.05,BRICK if color!=WOOD else ASHLAR,2)
+			var bays := []
+			for cut in plan.get("openings",[]):
+				if cut.get("style","") != "workBay": continue
+				var match_ := Plan.nearest_wall(Plan.point(cut.point),Plan.edges(raw),1.5)
+				if not match_.is_empty(): bays.append(cut)
+			if not bays.is_empty():
+				workshop_walls(raw,bays,lift,top,color)
+			else:
+				prism(outline,lift,top,color)
+				prism(expand(outline,0.028),lift,lift+minf(top-lift,.28),ASHLAR)
+				if top-lift>1.0 and color==LIME and plan.get("ironFamily","") in ["house","civic","scribe","trade"]:
+					prism(expand(outline,0.014),lift+.27,lift+minf(.80,height*.32),DADO,2)
+				if top-lift>1.4:
+					prism(expand(outline,0.036),top-.17,top-.05,WOOD if color==WOOD else ASHLAR,2)
 		var overlapped := false
 		if is_zero_approx(lift) and plan.get("upper") is Dictionary:
 			for upper_room in plan.upper.get("rooms",[]):
@@ -48,6 +56,20 @@ func add_storey(plan: Dictionary, lift: float) -> void:
 					rail(edge.a.lerp(edge.b,(n+.08)/count),edge.a.lerp(edge.b,(n+.60)/count),.23,top+.12,.35,ASHLAR)
 		elif cover in ["flat","terrace","roofTerrace","earthenShed"]:
 			shed(roof,top,roof_tint,.03 if cover=="earthenShed" else 0.)
+		elif room.has("shedHigh") and room.type=="rect" and cover in ["gable","hip","pediment"] and roof_mat in ["tile","romanTile"]:
+			var points:=Plan.shed_outline(room)
+			var a:=v(points[0]/Plan.PX_PER_M,top)
+			var b:=v(points[1]/Plan.PX_PER_M,top)
+			var c:=v(points[2]/Plan.PX_PER_M,top)
+			var d:=v(points[3]/Plan.PX_PER_M,top)
+			var rise:=Vector3.UP*minf(0.72,a.distance_to(d)*0.24)
+			var gable:=(b-a).normalized()
+			face(a,d,d+rise,-gable,color,0)
+			face(b,c,c+rise,gable,color,0)
+			panel(d,c,c+rise,d+rise,(d-a).normalized(),color,0)
+			var run:=(d-a).normalized()*0.13
+			var lip:=gable*0.14
+			panel(a-lip-run,b+lip-run,c+lip+run+rise,d-lip+run+rise,Vector3.UP,roof_tint,1)
 		elif room.type=="rect":
 			var box:=Rect2(roof[0],Vector2.ZERO)
 			for p in roof: box=box.expand(p)
@@ -70,7 +92,23 @@ func add_storey(plan: Dictionary, lift: float) -> void:
 			for part in Plan.split_wall(edge,plan):
 				if part.has("type") or part.finish==facade:continue
 				rail(part.a/Plan.PX_PER_M,part.b/Plan.PX_PER_M,.10,lift+.04,height-.08,wall_color(part.finish))
+	if plan.get("buttresses",false):
+		for point: Vector2 in Plan.granary_supports(plan):
+			prism(rect(point/Plan.PX_PER_M,0.75,0.34),lift,lift+1.04,ASHLAR)
+			prism(rect(point/Plan.PX_PER_M,0.51,0.31),lift+1.04,lift+1.66,ASHLAR)
 	add_openings(plan,lift)
+
+func workshop_walls(outline: PackedVector2Array,bays: Array,lift: float,top: float,color: Color) -> void:
+	var plan := {"openings":bays}
+	for edge in Plan.edges(outline):
+		edge.group = "outer"
+		for span in Plan.split_wall(edge,plan):
+			var a: Vector2 = span.a/Plan.PX_PER_M
+			var b: Vector2 = span.b/Plan.PX_PER_M
+			if span.has("type"):
+				rail(a,b,0.20,top-0.18,0.18,WOOD)
+			else:
+				rail(a,b,0.18,lift,top-lift,color)
 
 func wall_color(finish:String) -> Color:
 	match finish:
@@ -102,6 +140,7 @@ func tiled_roof(box: Rect2, height: float, rise: float, tint: Color, hip: bool, 
 	rail(ridge_a,ridge_b,.15,height+rise-.045,.09,tint.lightened(.10))
 
 func draw_opening(c: Vector2, axis: Vector2, width: float, base: float, top: float, door: bool, style: String) -> void:
+	if style=="workBay": return
 	var half:=width*.5
 	if not door:
 		rail(c-axis*half,c+axis*half,.075,base,top-base,OPENING)

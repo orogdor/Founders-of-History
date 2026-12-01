@@ -13,6 +13,10 @@ static func apply(plan: Dictionary, kind: String) -> void:
 	var window_style := str(recipe.get("window", "lattice"))
 	if recipe.has("rooms"):
 		Recipe.set_rooms(plan, recipe, door_style, window_style)
+		for position: Array in recipe.get("workBays", []):
+			plan.openings.append(Recipe.opening("door", Recipe.point(position[0], position[1]), "outer", "workBay", window_style))
+		if recipe.get("buttresses", false):
+			plan.buttresses = true
 		plan.erase("upper")
 		plan.roofForm = recipe.roof
 		plan.roofMat = "romanTile"

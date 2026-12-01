@@ -21,6 +21,8 @@ static func set_rooms(plan: Dictionary, recipe: Dictionary, outer_door: String, 
 			var room := {"type":"rect", "a":point(dimensions[0], dimensions[1]), "b":point(dimensions[2], dimensions[3])}
 			if dimensions.size() > 4:
 				room.heightFactor = dimensions[4]
+			if dimensions.size() > 5:
+				room.shedHigh = dimensions[5]
 			plan.rooms.append(room)
 	for kind: String in ["door", "window"]:
 		for coords: Array in recipe.get(kind + "s", []):

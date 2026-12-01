@@ -11,6 +11,9 @@ static func tiled_roof(model:Node3D,room:Dictionary,design:Dictionary,height:flo
 	var a:Vector3=model.local(Geo.point(room.a))
 	var b:Vector3=model.local(Geo.point(room.b))
 	var tall:=Mason.room_height(room,height)
+	if room.has("shedHigh"):
+		shed_roof(model,room,design,tall)
+		return true
 	var rotate:=absf(b.x-a.x)<absf(b.z-a.z)
 	var length:=maxf(absf(a.x-b.x),absf(a.z-b.z))+.34
 	var width:=minf(absf(a.x-b.x),absf(a.z-b.z))+.42
@@ -32,13 +35,13 @@ static func tiled_roof(model:Node3D,room:Dictionary,design:Dictionary,height:flo
 	for side:int in [-1,1]:
 		var x:=hx*side
 		var gable:=Vector3(x,eave,0)
-		kit.member(Vector3(x,eave-.075,-hz),Vector3(x,eave-.075,hz),.15,.10,"brick")
+		kit.member(Vector3(x,eave-.075,-hz),Vector3(x,eave-.075,hz),.15,.10,"wood")
 		if form=="hip":
 			var peak:=right if side==1 else left
 			kit.tiled_plane(gable+Vector3.BACK*hz,gable+Vector3.FORWARD*hz,peak,peak)
 			for z:float in [-hz,hz]:kit.ridge(Vector3(x,eave+.035,z),peak+Vector3.UP*.044,.074)
 		else:
-			var panel:=kit.builder("lime" if design.get("wallStyle","")=="romanStucco" else "brick")
+			var panel:=kit.builder(gable_finish(design))
 			var end:=Vector3(side*(hx-.16),eave,0)
 			Mason.triangle(panel,end+Vector3.FORWARD*(hz-.17),end+Vector3.BACK*(hz-.17),end+Vector3.UP*(h-.05),Vector3.RIGHT*side)
 			if form=="pediment":
@@ -50,6 +53,36 @@ static func tiled_roof(model:Node3D,room:Dictionary,design:Dictionary,height:flo
 	kit.ridge(left+Vector3.UP*.05,right+Vector3.UP*.05)
 	Kit.install(model,kit.meshes(),(a+b)*.5,"RoofDeck",PI*.5 if rotate else 0.0)
 	return true
+
+static func gable_finish(design: Dictionary) -> String:
+	match design.get("wallStyle","romanStucco"):
+		"romanTravertine": return "ashlar"
+		"plank": return "boards"
+		"wood": return "wood"
+		"romanBrick": return "brick"
+	return "lime"
+
+static func shed_roof(model: Node3D, room: Dictionary, design: Dictionary, height: float) -> void:
+	var outline := Geo.shed_outline(room)
+	var a: Vector3 = model.local(outline[0],height)
+	var b: Vector3 = model.local(outline[1],height)
+	var c: Vector3 = model.local(outline[2],height)
+	var d: Vector3 = model.local(outline[3],height)
+	var rise := Vector3.UP * minf(0.72,a.distance_to(d)*0.24)
+	var across := (b-a).normalized()
+	var uphill := (d-a).normalized()
+	var kit := Kit.new()
+	kit.variation = model.texture_variant
+	var wall := kit.builder(gable_finish(design))
+	Mason.triangle(wall,a,d,d+rise,-across)
+	Mason.triangle(wall,b,c,c+rise,across)
+	Mason.quad(wall,d,c,c+rise,d+rise,uphill)
+	var overhang := across*0.14
+	var lip := uphill*0.13
+	var eave := Vector3.UP*0.06
+	kit.tiled_plane(a-overhang-lip+eave,b+overhang-lip+eave,c+overhang+lip+rise+eave,d-overhang+lip+rise+eave)
+	kit.member(a-overhang-lip,b+overhang-lip,0.12,0.11,"wood")
+	Kit.install(model,kit.meshes(),Vector3.ZERO,"RomanShedRoof")
 
 static func exterior(model:Node3D,design:Dictionary,geometry:Dictionary,height:float) -> void:
 	if design.get("build","wall")=="open":return
@@ -75,19 +108,24 @@ static func exterior(model:Node3D,design:Dictionary,geometry:Dictionary,height:f
 			if gap!="door" and design.get("base","plinth")!="none" and not design.get("upperLevel",false):
 				var foundation:=out*.048+Vector3.UP*.127
 				facade_member(kit, first, last, foundation, ends, 0.254, 0.218, "ashlar")
-			if gap!="door" and finish=="romanStucco":
+			if gap!="door" and finish=="romanStucco" and design.ironFamily in ["house","civic","scribe","trade"]:
 				var dado:=out*.102+Vector3.UP*.43
 				facade_member(kit, first, last, dado, ends, 0.42, 0.018, "redpaint")
 				facade_member(kit, first, last, dado + Vector3.UP * 0.218, ends, 0.023, 0.021, "ochre")
-			if finish in ["romanBrick","romanTravertine"] and y>1.3 and gap=="":
+			if finish == "romanBrick" and y>1.3 and gap=="":
 				var bond:=out*.103+Vector3.UP*(y*.55)
 				facade_member(kit, first, last, bond, ends, 0.093, 0.027, "brick")
 			var cornice:=out*.016+Vector3.UP*(y-.055)
-			facade_member(kit, first, last, cornice, ends, 0.105, 0.275, "brick")
+			facade_member(kit, first, last, cornice, ends, 0.105, 0.275, "wood" if design.ironFamily in ["craft","forge","farm","wood","dock","kiln"] else "ashlar")
 			if gap=="window":
 				var sill:Vector2=Geo.window_span(2,span.opening.get("style",""))
 				var step:=out*.044+Vector3.UP*(sill.x-.05)
 				kit.member(first-axis*.064+step,last+axis*.064+step,.093,.31,"ashlar")
+	if design.get("buttresses",false):
+		for point: Vector2 in Geo.granary_supports(design):
+			var foot: Vector3 = model.local(point)
+			kit.block(foot+Vector3.UP*0.52,Vector3(0.75,1.04,0.34),"ashlar")
+			kit.block(foot+Vector3.UP*1.35,Vector3(0.51,0.62,0.31),"ashlar")
 	Kit.install(model,kit.meshes(),Vector3.ZERO,"RomanFacade")
 	porch(model,design,geometry,height)
 

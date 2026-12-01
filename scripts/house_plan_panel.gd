@@ -470,6 +470,8 @@ func select_category(id: String) -> void:
 
 func opening_styles(tool: String) -> Array:
  if tool=="window":return Catalog.data.WINDOW_STYLES
+ if canvas.design.get("periodStyle",0)==2:
+  return Catalog.data.DOOR_STYLES+[["workBay","Avatud töölaht",2]]
  if Period.BronzePlans.uses_earthen_building(canvas.design):
   return Catalog.data.DOOR_STYLES+[["timberLintel","Puitsillusega ukseava",1]]
  return Catalog.data.DOOR_STYLES
