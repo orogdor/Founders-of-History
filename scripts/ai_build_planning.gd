@@ -30,7 +30,9 @@ static func foundation_needs(state: Dictionary,city: Dictionary,build_rule: Call
  return result
 
 static func reserves_foundation(state: Dictionary,city: Dictionary,type: String,build_rule: Callable) -> bool:
- var missing:=foundation_needs(state,city,build_rule)
+ return reserves_needed_foundation(state,city,type,foundation_needs(state,city,build_rule))
+
+static func reserves_needed_foundation(state: Dictionary,city: Dictionary,type: String,missing: Array) -> bool:
  if missing.is_empty() or type in missing:return false
  var team:=int(city.team);var realm: Dictionary=city.economy.realms[team];var buildings: Array=city.economy.buildings;var stock: Dictionary=realm.resources
  var houses:=0;var market:=false;var any_market:=false
@@ -68,6 +70,7 @@ const DEFENSE=["palisade","woodgate","stonewall","reinforced_wall","gatehouse","
 const SUPPORTED=["house","lumber","quarry","well","hunter","fisher","farm","saw","mill","bakery","warehouse","cellar","forester","claypit","pottery_kiln","mason","coppermine","tinmine","bronze_foundry","cartwright","road_depot","coal","mine","smelter","smith","study","scriptorium","library","academy","barracks","archery","vegetable_garden","orchard","flax_farm","weaver","jeweler","harbor","market","pasture","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory","printer","nitrate","powdermill","steelworks","engineworks","oilwell","refinery","powerplant","autofactory","watermill","windmill","guildhall","master_workshop","armor_workshop","infirmary","trade_yard","inn","railstation","airfield","stable","crossbow_range","siegeworkshop","gem_mine","dairy","spice_garden","coffee_farm","silk_farm","dye_garden","cocoa_farm","rubber_farm","silk_weaver","perfumery","chocolatier","electronics_factory"]
 var plan_state: Dictionary
 var plan_city: Dictionary
+var plan_foundation: Array=[]
 var plan_rule: Callable
 var plan_excluded: Array
 var candidates: Array
@@ -106,7 +109,7 @@ func add_candidate(type: String,priority: float,reason: String) -> void:
     if not Economy.ready(plan_city.economy,team,dep):add_candidate(dep,priority+0.5,"Eeltingimus: "+type)
    visiting.erase(type)
   return
- if reserves_foundation(plan_state,plan_city,type,plan_rule):return
+ if reserves_needed_foundation(plan_state,plan_city,type,plan_foundation):return
  var wait: Variant=plan_state.research[team].get("ageWait");var gaps: Dictionary=Era.age_deficit(plan_state,team,str(wait.id)) if wait is Dictionary else {}
  var critical=["lumber","quarry","well","hunter","fisher","farm","saw","mill","bakery","mine","coal","smelter","house","warehouse","cellar","forester","claypit","pottery_kiln","mason","coppermine","tinmine","bronze_foundry","cartwright","study","scriptorium","market","gem_mine","oilwell","nitrate","powdermill","steelworks","engineworks","refinery"]
  if not gaps.is_empty() and type not in critical and type not in ["barracks","archery","harbor","armor_workshop","trade_yard","inn","stable","crossbow_range","siegeworkshop"]:return
@@ -126,8 +129,8 @@ func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Ar
  for town in state.cities:
   if int(town.team)==team:city_count+=1
  var wait: Variant=science.get("ageWait");var gaps: Dictionary=Era.age_deficit(state,team,str(wait.id)) if wait is Dictionary else {};var missing:=not gaps.is_empty();var capacity:=4+homes*1.5
- var foundation:=foundation_needs(state,city,build_rule)
- for i in foundation.size():add_candidate(foundation[i],220-i,"Linna põhiehitis")
+ plan_foundation=foundation_needs(state,city,build_rule)
+ for i in plan_foundation.size():add_candidate(plan_foundation[i],220-i,"Linna põhiehitis")
  if pop>=5 and float(stock.get("wood",0))>=35:add_candidate("fisher",250,"Ranniku kalapüük mitmekesistab toitu")
  var resource_types={"wood":"lumber","stone":"quarry","ore":"mine","copper":"coppermine","tin":"tinmine","clay":"claypit","oil":"oilwell","water":"well","grain":"farm","game":"hunter","fish":"fisher"}
  for type in BuildData.data.good_buildings:

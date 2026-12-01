@@ -129,27 +129,33 @@ static func science_rate(state: Dictionary, team: int) -> float:
 const EUREKAS := ["hunting", "fishing", "forestry", "bronze", "settlement", "woodworking", "shipbuilding", "agriculture", "milling", "iron", "smelting", "navigation", "civics", "horsemanship", "printing", "steelmaking", "steam_engine", "electricity", "combustion"]
 const BUILDING_DISCOVERIES := {"forestry": ["lumber"], "bronze": ["lumber", "quarry"], "woodworking": ["lumber", "house"], "shipbuilding": ["lumber", "fisher"], "milling": ["farm"], "smelting": ["mine"], "navigation": ["harbor"], "horsemanship": ["pasture", "stable"], "printing": ["university"], "steelmaking": ["smelter"], "steam_engine": ["steelworks"], "electricity": ["engineworks"], "combustion": ["refinery"]}
 
-static func discovery_unlocked(state: Dictionary, team: int, id: String) -> bool:
-	var cities: Array = []
-	for city in state.get("cities", []):
-		if city.team == team:
-			cities.append(city)
+static func discovery_unlocked(state: Dictionary, team: int, id: String, team_facts: Dictionary = {}) -> bool:
+	# The caller can share this snapshot across discoveries for one team's current tick.
+	if not team_facts.has("cities"):
+		var team_cities: Array = []
+		for city in state.get("cities", []):
+			if city.team == team:
+				team_cities.append(city)
+		team_facts.cities = team_cities
+	var cities: Array = team_facts.cities
 	if id == "settlement":
 		var explored: Array = state.get("explored", [])
 		return team < explored.size() and explored[team].size() >= 45
 	if id == "civics":
 		return cities.size() >= 2
 	if BUILDING_DISCOVERIES.has(id):
-		for kind in BUILDING_DISCOVERIES[id]:
-			var found := false
+		if not team_facts.has("buildings"):
+			var kinds: Dictionary = {}
 			for city in cities:
 				var contexts: Array = [city]
 				contexts.append_array(city.get("districts", {}).values())
 				for ctx in contexts:
-					for b in ctx.get("economy", {}).get("buildings", []):
-						if not b.get("virtual", false) and b.get("type") == kind and b.get("ready", false) and float(b.get("hp", 0)) > 0:
-							found = true
-			if not found:
+					for building in ctx.get("economy", {}).get("buildings", []):
+						if not building.get("virtual", false) and building.get("ready", false) and float(building.get("hp", 0)) > 0:
+							kinds[building.get("type", "")] = true
+			team_facts.buildings = kinds
+		for kind in BUILDING_DISCOVERIES[id]:
+			if not team_facts.buildings.has(kind):
 				return false
 		return true
 	var resource_kind: String = {"hunting": "game", "fishing": "fish", "agriculture": "berry", "iron": "ore"}.get(id, "")
@@ -171,8 +177,9 @@ static func tick_research(state: Dictionary, dt: float) -> Array:
 		if not research.has("boosted"): research.boosted = []
 		research.rate = science_rate(state, team)
 		if not research.paused and research.rate > 0:
+			var team_facts: Dictionary = {}
 			for id in EUREKAS:
-				if id in research.known or id in research.boosted or not discovery_unlocked(state, team, id):
+				if id in research.known or id in research.boosted or not discovery_unlocked(state, team, id, team_facts):
 					continue
 				var cost := research_cost(state, DATA.data.techs[id])
 				research.progress[id] = minf(cost, float(research.progress.get(id, 0)) + cost * 0.35)

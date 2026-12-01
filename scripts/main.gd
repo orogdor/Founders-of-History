@@ -4226,16 +4226,29 @@ func tick_ai_build(city: Dictionary,runtime: Dictionary) -> void:
 		if float(city.aiPlacementRetry[type])>float(game.time):excluded.append(type)
 	var contexts:=ai_urban_contexts(city)
 	var buildings:=DistrictContexts.all_buildings(city)
+	# A choose() pass scores many alternatives against the same city and terrain.
+	# Share tile facts lazily; retrying after placement gets fresh rule answers.
+	var tile_facts:Dictionary={}
+	var rule_answers:Dictionary={}
 	var rule=func(type):
+		if rule_answers.has(type):return rule_answers[type]
 		var first_error: String=""
 		for ctx in contexts:
-			var error:=CityRules.urban_rule(game,ctx,city_cell_data(ctx),type,is_coast(int(ctx.c),int(ctx.r)),city_has_river(ctx),buildings)
-			if error.is_empty():return ""
+			var tile:=Vector2i(int(ctx.c),int(ctx.r))
+			if not tile_facts.has(tile):
+				tile_facts[tile]=[city_cell_data(ctx),is_coast(tile.x,tile.y),city_has_river(ctx)]
+			var facts:Array=tile_facts[tile]
+			var error:=CityRules.urban_rule(game,ctx,facts[0],type,facts[1],facts[2],buildings)
+			if error.is_empty():
+				rule_answers[type]=""
+				return ""
 			if first_error.is_empty():first_error=error
+		rule_answers[type]=first_error
 		return first_error
 	var plan_city: Dictionary=city.duplicate();plan_city.economy=city.economy.duplicate();plan_city.economy.buildings=buildings
 	var planner:=AIBuild.new()
 	for attempt in 6:
+		rule_answers.clear()
 		var decision: Variant=planner.choose(game,plan_city,rule,excluded)
 		if plan_city.has("aiImportRequestsV128"):city.aiImportRequestsV128=plan_city.aiImportRequestsV128
 		if decision==null:return
