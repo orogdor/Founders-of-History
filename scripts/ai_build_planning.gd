@@ -2,6 +2,7 @@ class_name AIBuildPlanning
 extends RefCounted
 
 const Economy=preload("res://scripts/economy_rules.gd")
+const HouseSites=preload("res://scripts/house_site_plans.gd")
 const Era=preload("res://scripts/era_economy.gd")
 const Needs=preload("res://scripts/city_needs.gd")
 const Availability=preload("res://scripts/era_availability.gd")
@@ -97,11 +98,13 @@ func add_candidate(type: String,priority: float,reason: String) -> void:
  if type in ["quarry","lumber","hunter","fisher","well","farm"] and count>=(3 if type in ["hunter","fisher","farm"] and float(realm.pop)>=18 else 2):return
  if type=="harbor" and count>0:return
  var rule:=str(plan_rule.call(type))
- if not rule.is_empty() or pending>=12 or not Economy.can_afford(stock,Economy.DATA.data.buildings[type].cost):
+ var cost: Dictionary=Economy.DATA.data.buildings[type].cost
+ if type=="house" and age==2:cost=HouseSites.roman_cost(HouseSites.preferred_roman(0,stock),stock)
+ if not rule.is_empty() or pending>=12 or not Economy.can_afford(stock,cost):
   if rule.is_empty():
    if not plan_city.has("aiImportRequestsV128"):plan_city.aiImportRequestsV128={}
-   for key in Economy.DATA.data.buildings[type].cost:
-    var n: float=Economy.DATA.data.buildings[type].cost[key]
+   for key in cost:
+    var n: float=cost[key]
     if float(stock.get(key,0))<n+4:plan_city.aiImportRequestsV128[key]=maxf(float(plan_city.aiImportRequestsV128.get(key,0)),n+4)
   if not visiting.has(type):
    visiting[type]=true

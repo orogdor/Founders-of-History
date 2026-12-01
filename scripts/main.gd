@@ -4477,9 +4477,17 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 			if coast_data.has("shoreAngle"):placement_passable=func(_x,_z,_team):return true
 		var global_building={"type":type,"x":target.x+(int(city.c)-int(parent.c))*225.0,"z":target.y+(int(city.r)-int(parent.r))*195.0}
 		if int(game.ages[team])==0 and AIStoneDefenses.crosses_ring(global_building,parent.get("stoneDefensePlanV166",parent.get("stoneDefenseReserveV168")),1.8):continue
-		var check:=Economy.build_rule(build_economy,team,type,target,placement_passable,clear,true)
+		var house_choice: Dictionary={}
+		var site_cost: Dictionary={}
+		if type=="house" and int(game.ages[team])==2:
+			var stock: Dictionary=build_economy.realms[team].resources
+			house_choice=HouseSites.choose("house@2",0,target,null,int(game.seed),nav,city.economy.buildings,heights,stock)
+			if house_choice.has("error"):continue
+			site_cost=HouseSites.roman_cost(int(house_choice.shape),stock)
+		var check:=Economy.build_rule(build_economy,team,type,target,placement_passable,clear,true,site_cost)
 		if check.has("error"):continue
 		var proposed={"type":type,"x":target.x,"z":target.y}
+		if not house_choice.is_empty():proposed.buildingRotationV228=house_choice.yaw
 		if coast_data.has("landEntry"):proposed.landEntry=coast_data.landEntry
 		if not nav.preserves_access(proposed,city.economy.buildings,city.world.get("workers",{}),city.economy.get("cargo",[])):continue
 		var entry: Variant=nav.nearest(LocalNav.door(proposed),9)
@@ -4494,8 +4502,12 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 				if goal!=null and nav.reachable(entry,goal):accessible=true;break
 			if not accessible:continue
 		if preview_only:return true
-		var result:=Economy.place_building(build_economy,team,type,target,placement_passable,clear,true)
+		var result:=Economy.place_building(build_economy,team,type,target,placement_passable,clear,true,site_cost)
 		if result.has("error"):continue
+		if not house_choice.is_empty():
+			result.building.houseDesignV354=HouseSites.design("house@2",int(house_choice.shape),HouseSites.recipe(build_economy.realms[team].resources))
+			result.building.buildingRotationV228=house_choice.yaw
+			result.building.freeRotationV243=true
 		city.economy.buildings.append(result.building)
 		if coast_type:
 				for key in ["shoreAngle","landEntry","baseY","riverBankV276","inlandCoast"]:

@@ -61,7 +61,7 @@ static func surface_for(age: int, rank: int) -> String:
 		return Painted.SOIL
 	match age:
 		1: return "period_aegeanGravel"
-		2: return "period_romanBasalt"
+		2: return "period_aegeanGravel"
 		3, 5: return "period_pavingSetts" if rank >= 3 else Painted.SOIL
 		4: return "period_pavingSetts"
 		6: return "period_asphalt" if rank >= 3 else "period_pavingSetts"
