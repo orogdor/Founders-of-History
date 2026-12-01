@@ -37,7 +37,7 @@ var touch_stick:Panel
 var touch_knob:Panel
 
 func _ready() -> void:
-	model=Human.instantiate();model.name="FirstPersonWalker";model.scale=Vector3.ONE*1.66;model.visible=false;add_child(model)
+	model=Human.instantiate();preload("res://scripts/character_paint.gd").paint_marker(model);model.name="FirstPersonWalker";model.scale=Vector3.ONE*1.66;model.visible=false;add_child(model)
 	overlay=CanvasLayer.new();overlay.layer=20;add_child(overlay)
 	bar=Control.new();bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);bar.mouse_filter=Control.MOUSE_FILTER_IGNORE;bar.visible=false;overlay.add_child(bar)
 	var cross:=Label.new();cross.text="+";cross.add_theme_font_size_override("font_size",24);cross.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;cross.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;cross.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);cross.mouse_filter=Control.MOUSE_FILTER_IGNORE;bar.add_child(cross)
@@ -94,9 +94,16 @@ func exit_walking() -> void:
 func sync_model() -> void:
 	model.position=pos;model.rotation.y=yaw+PI;model.visible=placed and not active and host.detail_mode and tile==current_tile()
 
+# The menu handles keys before _unhandled_input and a focused control can consume Esc.
+func _input(event: InputEvent) -> void:
+	if not (active or placing) or not event is InputEventKey: return
+	if not event.pressed or event.echo or event.keycode!=KEY_ESCAPE: return
+	get_viewport().set_input_as_handled()
+	if active: exit_walking()
+	else: cancel_placing()
+
 func handle_input(event: InputEvent) -> bool:
 	if placing:
-		if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:cancel_placing();return true
 		if event is InputEventScreenTouch and event.pressed:
 			var p: Variant=host.detail_point(event.position)
 			if p!=null:place_at(float(p.x),float(p.z))
@@ -127,7 +134,6 @@ func handle_input(event: InputEvent) -> bool:
 		return true
 	if event is InputEventKey:
 		if event.pressed and not event.echo:
-			if event.keycode==KEY_ESCAPE:exit_walking();return true
 			if event.keycode==KEY_TAB:
 				Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE if Input.mouse_mode==Input.MOUSE_MODE_CAPTURED else Input.MOUSE_MODE_CAPTURED);return true
 			if event.keycode==KEY_SPACE and not airborne:vertical_speed=1.66*3.1;airborne=true

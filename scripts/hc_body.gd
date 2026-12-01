@@ -43,7 +43,6 @@ const OUTFIT_TEX:={
 const OUTFIT_TEX_LINK:={"wool_hem":"wool","bronze_disc":"bronze","linen_hem":"linen"}
 const SHIELD_MATERIALS:=["shield_round","aspis"]
 ## Tekstuuride keskmine värv: soovitud naha-/juuksevärv jagatakse sellega.
-const SKIN_REF:=Color(0.657,0.472,0.342)
 const HAIR_REF:=Color(0.556,0.560,0.546)
 ## Mängu valgus (ACES) teeb naha heledamaks kui HumanCreatoris: toon veidi tumedamaks.
 const SKIN_GAIN:=0.8
@@ -178,7 +177,7 @@ static func paint(mesh: MeshInstance3D,app: Dictionary,team:=-1) -> void:
 		var key:="";var color:=Color.WHITE;var tex: Texture2D=null
 		var finish_path := ""
 		if role=="skin":
-			color=tint(Color(str(app.skin)),SKIN_REF)*SKIN_GAIN;color.a=1.0;key="skin:%s" % app.skin
+			color=Color(str(app.skin))*SKIN_GAIN;color.a=1.0;key="skin:%s" % app.skin
 		elif role=="hair":
 			color=tint(Color(str(app.hair)),HAIR_REF)*HAIR_GAIN;color.a=1.0;key="hair:%s" % app.hair
 		elif role=="keep" and OUTFIT_TEX.has(mname):
@@ -198,6 +197,7 @@ static func paint(mesh: MeshInstance3D,app: Dictionary,team:=-1) -> void:
 				painted_skin.shader=Paint.SKIN_SHADER
 				painted_skin.set_shader_parameter("skin_map",Paint.SKIN[app.sex])
 				painted_skin.set_shader_parameter("complexion",color)
+				painted_skin.set_shader_parameter("brush",Paint.SWATCHES.cloth)
 				materials[key]=painted_skin
 			elif tex!=null:
 				var variant:=int(app.tex.get(OUTFIT_TEX_LINK.get(mname,mname),0))

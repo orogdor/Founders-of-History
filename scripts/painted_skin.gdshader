@@ -1,16 +1,18 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_disabled;
-uniform sampler2D skin_map : source_color, filter_linear_mipmap;
+
+uniform sampler2D skin_map : source_color, filter_linear_mipmap_anisotropic;
+uniform sampler2D brush : filter_linear_mipmap, repeat_enable;
 uniform vec4 complexion : source_color = vec4(1.0);
+// Midtone of the UV painting, expressed in the same color space as the sampled pigment.
+uniform vec4 atlas_midtone : source_color = vec4(0.75, 0.53, 0.34, 1.0);
 
 void fragment() {
 	vec3 pigment = texture(skin_map, UV).rgb;
-	float value = dot(pigment, vec3(0.32, 0.55, 0.13));
-	// Overlapping washes preserve the eyes, lips and muscle planes in the UV painting.
-	float middle = smoothstep(0.065, 0.25, value);
-	float light = smoothstep(0.25, 0.48, value);
-	vec3 wash = mix(vec3(0.14, 0.065, 0.058), vec3(0.50, 0.265, 0.15), middle);
-	wash = mix(wash, vec3(0.74, 0.49, 0.29), light);
-	ALBEDO = mix(pigment, wash, 0.70) * complexion.rgb;
-	ROUGHNESS = 0.98;
+	vec3 detail = pigment / atlas_midtone.rgb;
+	// Keep the painted lips and facial planes, with softer ochre highlights.
+	vec3 wash = mix(vec3(1.0), clamp(detail, vec3(0.10), vec3(1.62)), 0.78);
+	float bristle = texture(brush, UV * 2.8).a - 0.5;
+	ALBEDO = complexion.rgb * wash * (1.0 + bristle * 0.075);
+	ROUGHNESS = 0.96;
 }

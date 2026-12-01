@@ -2506,7 +2506,7 @@ func _process(delta: float) -> void:
 				detail_root.update_builder(displayed,elapsed,int(game.ages[int(city.team)]))
 				detail_root.update_trainer(city,elapsed,int(game.ages[int(city.team)]))
 				detail_root.play_deliveries(production.delivery_points)
-				detail_root.update_workers(city,elapsed,int(game.ages[int(city.team)]))
+				detail_root.update_workers(city,elapsed,int(game.ages[int(city.team)]),nav)
 				detail_root.update_wildlife(city,elapsed,city_delta,nav)
 				detail_root.update_building_animations(elapsed)
 			if detail_mode and not active:
@@ -2516,7 +2516,7 @@ func _process(delta: float) -> void:
 					visible_view.update_builder(city,elapsed,age)
 					visible_view.update_trainer(city,elapsed,age)
 					visible_view.play_deliveries(production.delivery_points)
-					visible_view.update_workers(city,elapsed,age)
+					visible_view.update_workers(city,elapsed,age,nav)
 					visible_view.update_building_animations(elapsed)
 					if changed:visible_view.sync_removed_resources(city.world.resources,elapsed,city.economy.buildings)
 					var stamp:=visible_city_building_stamp(city)
@@ -5113,7 +5113,7 @@ func tick_city_districts(parent: Dictionary,delta: float,production_dt: float,ba
 				if int(worker.c)==int(district.c) and int(worker.r)==int(district.r):visible.builderAgents.append(worker)
 			visible.trainingAgent=parent.get("trainingAgent");view.update_trainer(visible,elapsed,int(game.ages[int(parent.team)]))
 			view.play_deliveries(runtime.production.delivery_points)
-			view.update_builder(visible,elapsed,int(game.ages[int(parent.team)]));view.update_workers(district,elapsed,int(game.ages[int(parent.team)]));view.update_building_animations(elapsed)
+			view.update_builder(visible,elapsed,int(game.ages[int(parent.team)]));view.update_workers(district,elapsed,int(game.ages[int(parent.team)]),nav);view.update_building_animations(elapsed)
 			if changed:view.sync_removed_resources(district.world.resources,elapsed,district.economy.buildings)
 			var stamp:=visible_city_building_stamp(district)
 			if int(view.get_meta("district_building_stamp",-1))!=stamp:

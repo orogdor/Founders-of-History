@@ -78,7 +78,9 @@ static func create(body: String,era:=0,job:="",seed:=0,team:=-1,unit:="") -> Nod
 			if unit=="":
 				var player:=Clips.attach(model,body)
 				if player!=null:root.set_meta("human_player",player)
-	if root==null:root=FALLBACK.instantiate()
+	if root==null:
+		root=FALLBACK.instantiate()
+		preload("res://scripts/character_paint.gd").paint_marker(root)
 	root.set_meta("human_body",body);root.set_meta("human_seed",seed)
 	if team>=0:root.set_meta("human_team",team)
 	if unit!="" and is_real(root):root.set_meta("human_unit",unit)

@@ -20,6 +20,7 @@ var site_id: String=""
 var site_tile:=Vector2i.ZERO
 var team: int=-1
 var actors: Array=[]
+var spacing := preload("res://scripts/person_spacing.gd").new()
 var cursor:=0
 
 func setup(owner: Node,id: String,tile: Vector2i,tile_heights: Array,owner_team: int,nearby:=false,visual:=PackedVector4Array()) -> void:
@@ -36,7 +37,9 @@ func setup(owner: Node,id: String,tile: Vector2i,tile_heights: Array,owner_team:
 	for i in (2 if nearby else 6):
 		var root:=Node3D.new();add_child(root)
 		var figure: Node3D
-		if i==0:figure=GUARD.instantiate();MarkerModels.apply_colors(figure)
+		if i==0:
+			figure=GUARD.instantiate();MarkerModels.apply_colors(figure)
+			preload("res://scripts/character_paint.gd").paint_marker(figure)
 		else:
 			var key:="%s:%d" % [id,i]
 			figure=Humans.create(Humans.pick_body(key,"",i==3),era,"",Humans.stable_hash(key))
@@ -112,6 +115,8 @@ func _process(delta: float) -> void:
 	var tracks := []
 	if not site.is_empty() and not Diplomacy.peace(host.game):
 		tracks = Residents.local_tracks(host.game,site,time-delta-0.25,time)
+	var neighbors = get_parent().get("people_spacing")
+	spacing.cells.clear()
 	for actor in actors:
 		var i:=int(actor.index)
 		var person: Dictionary = {}
@@ -154,9 +159,14 @@ func _process(delta: float) -> void:
 			if person.activity=="panic":act="panic"
 		actor.position=p;actor.activity=act
 		var remaining:=p.distance_to(actor.get("goal",goal));var moving:=remaining>0.35 and not path.is_empty()
-		var root: Node3D=actor.root;root.position=Vector3(p.x,Terrain.visual_rendered_height(heights,visual_heights,p.x,p.y),p.y)
+		var root: Node3D=actor.root
 		if distance>0.1:root.rotation.y=atan2(target.x-p.x,target.y-p.y)
 		root.visible=not (act=="sleep" and remaining<0.8)
+		if root.visible:
+			var offset: Vector2=actor.get("standingOffset",Vector2.ZERO)
+			var shown := spacing.claim(p,str(i),p+offset,nav,neighbors)
+			actor.standingOffset=shown-p
+			root.position=Vector3(shown.x,Terrain.visual_rendered_height(heights,visual_heights,shown.x,shown.y),shown.y)
 		if actor.basket!=null:actor.basket.visible=act=="carry"
 		actor.motion.apply(actor.figure,time,moving,str(ACTIONS.get(act,"")))
 	cursor=(cursor+1)%maxi(1,actors.size())

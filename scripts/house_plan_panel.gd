@@ -957,6 +957,12 @@ func toggle_walk() -> void:
   preview.visible=true;canvas.visible=false;status.visible=false;dock_panel.visible=false;roof_overlay.visible=false;mini_preview.visible=false;mini_plan.visible=true;mini_title_label.text="Plaan";preview.show_design(canvas.design)
  if preview.start_walking(canvas.active_floor,canvas.current_plan()):walk_button.text="Lõpeta kõndimine";status.text="WASD liigub, Shift jookseb, hiirega lohistades vaatad ringi.";refresh_web_view()
 
+func _input(event: InputEvent) -> void:
+ if not is_visible_in_tree() or preview==null or not preview.walking:return
+ if event is InputEventKey and event.keycode==KEY_ESCAPE and event.pressed and not event.echo:
+  toggle_walk()
+  get_viewport().set_input_as_handled()
+
 func _unhandled_key_input(event: InputEvent) -> void:
  if not event is InputEventKey or not event.pressed or event.echo:return
  if event.keycode==KEY_ESCAPE:

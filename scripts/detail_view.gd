@@ -85,6 +85,7 @@ var berry_models: Dictionary = {}
 var nature_lod_timer:=0.0
 var deposit_models: Dictionary = {}
 var fish_models: Dictionary={}
+var people_spacing := preload("res://scripts/person_spacing.gd").new()
 var worker_models: Dictionary = {}
 var worker_motions: Dictionary = {}
 static var vertex_materials: Dictionary = {}
@@ -954,7 +955,21 @@ func update_wildlife(city: Dictionary,time: float,delta: float,nav: Variant,extr
 func play_deliveries(points: Array[Vector2]) -> void:
 	for at in points:Feedback.work_sound(self,Vector3(at.x,display_height(at.x,at.y),at.y),"delivery")
 
-func update_workers(city: Dictionary,time: float,age:=0) -> void:
+func place_visible_person(model: Node3D, at: Vector2, key: String, nav) -> void:
+	if model.visible:
+		var offset: Vector2 = model.get_meta("standing_offset",Vector2.ZERO)
+		var shown := people_spacing.claim(at,key,at+offset,nav)
+		model.set_meta("standing_offset",shown-at)
+		at = shown
+	model.position = Vector3(at.x,display_height(at.x,at.y),at.y)
+
+func update_workers(city: Dictionary,time: float,age:=0,nav=null) -> void:
+	people_spacing.cells.clear()
+	for i in builder_people.size():
+		var person := builder_people[i]
+		if person.visible: place_visible_person(person,Vector2(person.position.x,person.position.z),"builder:"+str(i),nav)
+	if trainer_person!=null and trainer_person.visible:
+		place_visible_person(trainer_person,Vector2(trainer_person.position.x,trainer_person.position.z),"trainer",nav)
 	var workers: Dictionary=city.world.get("workers",{})
 	for key in worker_models:
 		worker_models[key].visible=false
@@ -976,9 +991,9 @@ func update_workers(city: Dictionary,time: float,age:=0) -> void:
 					var fish: Node3D=load(fish_path).instantiate();fish.scale=Vector3.ONE*(0.35*0.6/0.990886/1.66)
 					fish.position=Vector3(0,1.0,0.4)/1.66;fish.visible=false;model.add_child(fish);model.set_meta("catch",fish)
 		var model: Node3D=worker_models[key]
-		model.position=Vector3(worker.x,display_height(worker.x,worker.z),worker.z)
 		model.rotation.y=float(worker.get("heading",0))
 		model.visible=worker.get("visible",true)
+		place_visible_person(model,Vector2(worker.x,worker.z),str(key),nav)
 		var action: String="carry" if float(worker.get("carried",0))>0 else (str(worker.get("action","")) if worker.get("working",false) else "")
 		Humans.set_era(model,age)
 		if model.has_meta("job_tool"):model.get_meta("job_tool").visible=Humans.tool_visible(model,age)
@@ -1008,8 +1023,8 @@ func update_workers(city: Dictionary,time: float,age:=0) -> void:
 		var model: Node3D=worker_models[key]
 		Humans.set_era(model,age)
 		if model.has_meta("job_tool"):model.get_meta("job_tool").visible=Humans.tool_visible(model,age)
-		model.position=Vector3(cargo.x,display_height(cargo.x,cargo.z),cargo.z)
 		model.rotation.y=float(cargo.get("heading",0));model.visible=true
+		place_visible_person(model,Vector2(cargo.x,cargo.z),key,nav)
 		worker_motions[key].apply(model,time,cargo.get("moving",false),"carry",1.0,worker_motions[key].distance_at(Vector2(cargo.x,cargo.z)))
 	for key in worker_models.keys():
 		if str(key).begins_with("cargo:") and not active_cargo.has(key):
