@@ -9,7 +9,7 @@ const ONCE:=["death","sit_down","sit_up","get_up","hit","hit_back"]
 ## Mängu tegevus -> klipp (seistes). Mitu valikut: inimene saab oma seemne järgi ühe.
 const WORK:={
 	"chop":["chop"],"forge":["chop"],"saw":["chop"],"mill":["chop"],"mine":["chop"],
-	"build":["fix_kneel","interact"],"work":["interact"],
+	"build":["fix_kneel","interact"],"work":["interact"],"trade":["interact"],
 	"gather":["harvest"],"plant":["plant"],"farm":["plant","harvest"],"water":["water"],
 	"fishing":["hold_up"],"hunt":["throw"],"study":["talk"],"herd":["hold_up"],
 	"sit":["crouch"],"eat":["eat"],"play":["dance"],"guard":["idle_arms"],"talk":["talk"],"dig":["harvest"],

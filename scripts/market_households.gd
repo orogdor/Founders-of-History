@@ -4,6 +4,7 @@ const Nav=preload("res://scripts/local_navigation.gd")
 const Econ=preload("res://scripts/economy_rules.gd")
 const District=preload("res://scripts/district_context.gd")
 const Travelers=preload("res://scripts/district_builders.gd")
+const HANDOVER_SECONDS := 0.8
 
 # A household may fetch supplies from a market on a different city tile.
 func tick(state: Dictionary,city: Dictionary,dt: float,context_at: Callable,nav_for: Callable,path_for: Callable) -> void:
@@ -21,7 +22,9 @@ func tick(state: Dictionary,city: Dictionary,dt: float,context_at: Callable,nav_
     if not str(id).begins_with("shopper:"):continue
     var shopper: Dictionary = ctx.world.workers[id]
     if shopper.get("shoppingPhase")=="home" and float(shopper.get("carried",0))>0:returning=true
-    else:shopper.visible=false;shopper.moving=false
+    else:
+     clear_handover(shopper)
+     shopper.visible=false;shopper.moving=false
   if not returning:return
  var stock: Dictionary=city.economy.realms[city.team].resources
  for index in mini(64,houses.size()):
@@ -46,6 +49,7 @@ func tick(state: Dictionary,city: Dictionary,dt: float,context_at: Callable,nav_
      worker.carried=0;worker.breadLoad=0;worker.waterLoad=0;worker.shoppingPhase="market";worker.status="Viis söögi koju"
    Travelers.attach(city,worker,context_at);continue
   if float(house.get("foodHeld",0))>=5 and float(house.get("waterHeld",0))>=3:
+   clear_handover(worker)
    worker.status="Kodus";worker.carried=0
    if Travelers.travel(state,worker,home,dt,context_at,nav_for,path_for):
     var nav: LocalNavigation=nav_for.call(home,worker);nav.move(worker,Nav.door(house),dt,3.0,true)
@@ -60,14 +64,51 @@ func tick(state: Dictionary,city: Dictionary,dt: float,context_at: Callable,nav_
   var market: Variant=null
   for choice in ordered:
    if is_same(choice.ctx,home) or path_for.call(worker,choice.ctx,int(worker.team))!=null:market=choice;break
-  if market==null:worker.status="Tee turule puudub";Travelers.attach(city,worker,context_at);continue
+  if market==null:
+   clear_handover(worker)
+   worker.status="Tee turule puudub";Travelers.attach(city,worker,context_at);continue
   worker.status="Läheb kaupmehe juurde" if market.building.type=="merchant_house" else "Läheb turule söögi järele"
-  if not Travelers.travel(state,worker,market.ctx,dt,context_at,nav_for,path_for):Travelers.attach(city,worker,context_at);continue
+  if not Travelers.travel(state,worker,market.ctx,dt,context_at,nav_for,path_for):
+   clear_handover(worker)
+   Travelers.attach(city,worker,context_at);continue
   var nav: LocalNavigation=nav_for.call(market.ctx,worker)
-  if not nav.move(worker,Nav.door(market.building),dt,3.0,true):Travelers.attach(city,worker,context_at);continue
+  if not nav.move(worker,Nav.door(market.building),dt,3.0,true):
+   clear_handover(worker)
+   Travelers.attach(city,worker,context_at);continue
   var food_need:=minf(3,maxf(0,5-float(house.get("foodHeld",0))))
   var water_load:=minf(2,minf(maxf(0,4-float(house.get("waterHeld",0))),float(stock.get("water",0))))
+  var food_available := food_need > 0.0 and Econ.DATA.data.food_keys.any(func(key):return float(stock.get(key,0))>0.0)
+  if not food_available and water_load<0.01:
+   clear_handover(worker)
+   worker.status="Turul puudub toit ja vesi";Travelers.attach(city,worker,context_at);continue
+  if not hand_over(worker,market,dt):
+   Travelers.attach(city,worker,context_at);continue
+  clear_handover(worker)
   var food_load:=Econ.take_food(stock,food_need)
   if food_load<0.01 and water_load<0.01:worker.status="Turul puudub toit ja vesi";Travelers.attach(city,worker,context_at);continue
   stock.water=float(stock.get("water",0))-water_load;worker.breadLoad=food_load;worker.waterLoad=water_load;worker.carried=food_load+water_load;worker.shoppingPhase="home";worker.status="Ostis toidu ja vee"
   Travelers.attach(city,worker,context_at)
+
+
+static func clear_handover(worker: Dictionary) -> void:
+ worker.erase("marketHandover")
+ worker.erase("marketHandoverTime")
+
+
+static func hand_over(worker: Dictionary, market: Dictionary, dt: float) -> bool:
+ var building: Dictionary = market.building
+ var context: Dictionary = market.ctx
+ var site := "%d:%d:%s:%s:%s" % [int(context.c),int(context.r),building.type,str(building.x),str(building.z)]
+ if worker.get("marketHandover","") != site:
+  worker.marketHandover = site
+  worker.marketHandoverTime = 0.0
+ else:
+  worker.marketHandoverTime = float(worker.get("marketHandoverTime",0.0)) + dt
+ if float(worker.marketHandoverTime) >= HANDOVER_SECONDS:
+  return true
+ worker.moving = false
+ worker.working = true
+ worker.action = "trade"
+ worker.heading = atan2(float(building.x)-float(worker.x),float(building.z)-float(worker.z))
+ worker.status = "Võtab kaupmehelt kauba vastu" if building.type=="merchant_house" else "Võtab turul kauba vastu"
+ return false

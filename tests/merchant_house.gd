@@ -57,6 +57,16 @@ func _initialize() -> void:
 	var nav:=LocalNavigation.new(-24,-24,49,49,func(_x,_z):return true)
 	var local:=func(_tile):return source
 	var get_nav:=func(_city,_person):return nav
+	var buyer: Dictionary = {}
+	for i in 200:
+		shoppers.tick(state,source,0.2,local,get_nav,destination)
+		if not source.world.workers.is_empty():buyer=source.world.workers.values()[0]
+		if buyer.get("action")=="trade":break
+	check(buyer.get("action")=="trade" and stock.bread==3 and stock.water==2,"Handover did not precede the purchase")
+	shop.disabled=true
+	shoppers.tick(state,source,0.2,local,get_nav,destination)
+	check(not buyer.has("marketHandover") and stock.bread==3 and stock.water==2,"Closed shop completed a pending purchase")
+	shop.disabled=false
 	for i in 200:
 		shoppers.tick(state,source,0.2,local,get_nav,destination)
 		if stock.bread==0:break
