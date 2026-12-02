@@ -28,10 +28,12 @@ func setup(owner: Node,id: String,tile: Vector2i,tile_heights: Array,owner_team:
 	if "game" in host and host.game is Dictionary:
 		var places: Array = host.game.get("cities", []) if id.begins_with("city:") else host.game.get("landmarks", [])
 		for candidate in places:
-			if int(candidate.c)==tile.x and int(candidate.r)==tile.y and (candidate.has("economy") or candidate.get("kind")=="village"):
+			var candidate_id: String=("city:" if id.begins_with("city:") else "landmark:")+str(candidate.id)
+			if candidate_id==id and int(candidate.c)==tile.x and int(candidate.r)==tile.y:
 				site=candidate
 				Residents.prepare(site,float(host.game.get("time",0)))
 				break
+	if site.is_empty():return
 	var era:=0
 	if team>=0 and host!=null and "game" in host and host.game is Dictionary and host.game.has("ages") and team<host.game.ages.size():era=int(host.game.ages[team])
 	for i in (2 if nearby else 6):
@@ -52,7 +54,9 @@ func setup(owner: Node,id: String,tile: Vector2i,tile_heights: Array,owner_team:
 			var people: Array=site.residentLife.people
 			root.visible=i<people.size()
 			if root.visible:p=Vector2(people[i].x,people[i].z)
-		root.position=Vector3(p.x,Terrain.visual_rendered_height(heights,visual_heights,p.x,p.y),p.y)
+		var y:=Terrain.visual_rendered_height(heights,visual_heights,p.x,p.y)
+		root.position=Vector3(p.x,y,p.y)
+		root.visible=root.visible and Terrain.contains_local(p) and y>0.05
 		var motion:=Motion.new();motion.phase=float(i)*0.17
 		actors.append({"index":i,"root":root,"figure":figure,"basket":basket,"motion":motion,"position":p,"path":[],"pathKey":"","activity":"home"})
 
@@ -170,7 +174,9 @@ func _process(delta: float) -> void:
 			var offset: Vector2=actor.get("standingOffset",Vector2.ZERO)
 			var shown := spacing.claim(p,str(i),p+offset,nav,neighbors)
 			actor.standingOffset=shown-p
-			root.position=Vector3(shown.x,Terrain.visual_rendered_height(heights,visual_heights,shown.x,shown.y),shown.y)
+			var y:=Terrain.visual_rendered_height(heights,visual_heights,shown.x,shown.y)
+			root.position=Vector3(shown.x,y,shown.y)
+			root.visible=Terrain.contains_local(shown) and y>0.05
 		if actor.basket!=null:actor.basket.visible=act=="carry"
 		actor.motion.apply(actor.figure,time,moving,str(ACTIONS.get(act,"")))
 	cursor=(cursor+1)%maxi(1,actors.size())

@@ -148,6 +148,9 @@ static func rendered_height(heights: Array,x: float,z: float) -> float:
 	var a:=detail_height(heights,x0,z0);var b:=detail_height(heights,x1,z0);var c:=detail_height(heights,x0,z1);var d:=detail_height(heights,x1,z1)
 	return a+u*(b-a)+v*(c-a) if u+v<=1.0 else d+(1-u)*(c-d)+(1-v)*(b-d)
 
+static func contains_local(point: Vector2) -> bool:
+	return point.x>=-112.5 and point.x<112.5 and point.y>=-97.5 and point.y<97.5
+
 static func visual_sample(values: PackedVector4Array,x: float,z: float) -> Vector4:
 	if values.size()!=17*17:return Vector4.ZERO
 	var fx:=clampf((x/225.0+0.5)*16.0,0,16);var fz:=clampf((z/195.0+0.5)*16.0,0,16)

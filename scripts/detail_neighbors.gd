@@ -11,9 +11,9 @@ const Campaign=preload("res://scripts/campaign_state.gd")
 const Period=preload("res://scripts/house_period_styles.gd")
 const DetailWorld=preload("res://scripts/detail_world.gd")
 const VisualRiver=preload("res://scripts/visual_river.gd")
+const Districts=preload("res://scripts/district_context.gd")
 var host_node: Node
 var pending: Array=[]
-var frame_wait:=0
 var center_tile:=Vector2i.ZERO
 var warmed: Dictionary={}
 var last_target:=Vector2.ZERO
@@ -66,9 +66,6 @@ func _process(_delta: float) -> void:
 			add_known_nature(host_node,active_item.tile,active_item.at,active_item.heights,int(active_item.index),generated)
 		active_item={}
 	if pending.is_empty():return
-	frame_wait+=1
-	if frame_wait<3:return
-	frame_wait=0
 	var lead:=target+heading*65.0
 	var best:=0
 	for i in range(1,pending.size()):
@@ -118,13 +115,16 @@ func prewarm_edge(target: Vector2) -> void:
 func _exit_tree() -> void:
 	if worker!=null:worker.wait_to_finish();worker=null
 
+func initial_trees_ready() -> bool:
+	if not pending.is_empty() or worker!=null:return false
+	for tile: Node in get_children():
+		var nature:=tile.get_node_or_null("Nature")
+		if nature!=null and not nature.initial_trees_ready():return false
+	return true
+
 func add_known_nature(host: Node,tile: Node3D,at: Vector2i,heights: Array,index: int,temporary: Dictionary={}) -> bool:
-	var city: Variant=null
-	for candidate in host.game.get("cities",[]):
-		var contexts:Array=[candidate];contexts.append_array(candidate.get("districts",{}).values())
-		for context in contexts:
-			if int(context.c)==at.x and int(context.r)==at.y and (int(context.team)==0 or Campaign.visible_now(host.game,0,context)):city=context;break
-		if city!=null:break
+	var city: Variant=Districts.at_city(host.game.get("cities",[]),at)
+	if city!=null and int(city.team)!=0 and not Campaign.visible_now(host.game,0,city):city=null
 	var key:=str(at.x)+":"+str(at.y)
 	var village: Variant=null
 	if city==null:

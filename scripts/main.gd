@@ -193,7 +193,7 @@ var battle_view: Node3D=null
 var detail_root: Node3D
 var detail_loading_overlay: PanelContainer
 var detail_loading_initial:=false
-var detail_loading_previous:=false
+var detail_loading_view_id:=0
 var detail_loading_seconds:=0.0
 var detail_button: Button
 var found_button: Button
@@ -2371,14 +2371,18 @@ func scheduled_cities(delta: float) -> Array:
 func _process(delta: float) -> void:
 	DetailView.poll_nature_assets();DetailGroundMaterial.poll()
 	if is_instance_valid(detail_loading_overlay):
-		if detail_mode and not detail_loading_previous:detail_loading_initial=true;detail_loading_seconds=0.0
+		var view_id:=detail_root.get_instance_id() if detail_mode and is_instance_valid(detail_root) else 0
+		if view_id!=detail_loading_view_id:
+			detail_loading_view_id=view_id
+			detail_loading_initial=view_id!=0
+			detail_loading_seconds=0.0
 		if detail_mode and detail_loading_initial and is_instance_valid(detail_root):
-			var waiting: bool=bool(detail_root.tree_pending) or detail_root.forest_fill!=null or (not detail_root.tree_counts.is_empty() and bool(detail_root.tree_lod_dirty))
+			var neighbors:=detail_root.get_node_or_null("NeighborTiles")
+			var waiting: bool=not detail_root.initial_trees_ready() or (neighbors!=null and not neighbors.initial_trees_ready())
 			detail_loading_seconds+=delta
 			detail_loading_overlay.visible=waiting and detail_loading_seconds<15.0
 			if not detail_loading_overlay.visible:detail_loading_initial=false
 		else:detail_loading_overlay.visible=false
-		detail_loading_previous=detail_mode
 	if is_instance_valid(building_preview) and (not build_placement_mode or not detail_mode or not city_created or settler_mode):clear_building_preview()
 	if not menu_open and is_instance_valid(fpv_walker):fpv_walker.update(delta)
 	if not is_instance_valid(fpv_walker) or not fpv_walker.active:
@@ -2831,16 +2835,16 @@ func open_selected_tile() -> void:
 			if context!=null and context.has("districtOf"):detail_district=context;observed_city=context;prepare_city_navigation(context)
 	for landmark in game.get("landmarks",[]):
 		if landmark.kind=="village" and int(landmark.c)==selected.x and int(landmark.r)==selected.y:observed_village=landmark;break
-	for city in game.cities:
-		if int(city.c)==selected.x and int(city.r)==selected.y:
-			if int(city.team)==0 or Campaign.visible_now(game,0,city):observed_city=city
-			break
+	if observed_city.is_empty():
+		var existing: Variant=DistrictContexts.at_city(game.cities,selected)
+		if existing!=null and (int(existing.team)==0 or Campaign.visible_now(game,0,existing)):
+			observed_city=existing
 	if not observed_city.is_empty():tile_world=observed_city.world
 	else:
 		if not game.tileWorlds.has(key):game.tileWorlds[key]=open_detail_world(city_cell_data({"c":selected.x,"r":selected.y}),index)
 		tile_world=game.tileWorlds[key]
 	DetailWorldScript.ensure_sea_fish(tile_world,grid[index],int(game.seed))
-	if not observed_village.is_empty():
+	if observed_city.is_empty() and not observed_village.is_empty():
 		tile_world=tile_world.duplicate(true)
 		for building:Dictionary in Discoveries.village_layout(observed_village):Builder.clear_footprint(tile_world,building)
 	detail_root.build(grid,selected.x,selected.y,terrain_color(index),visual_biome(index),int(game.seed),forest_core,tile_world,float(heat[index]),float(moisture[index]),world_height_samples,world_river_graph)

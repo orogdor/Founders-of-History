@@ -62,8 +62,6 @@ var city_lights: Node3D
 var visual_period:=0
 var tree_temperature:=0.5
 var tree_moisture:=0.5
-static var fill_frame: int=-1
-static var fill_frame_work:=0
 const NATURE_FILES:=["poosas_low","poosas_high","hirv_low","hirv_high"]
 static var nature_scenes: Dictionary={}
 static var nature_requests: Dictionary={}
@@ -73,6 +71,8 @@ var tree_sync_time:=0.0
 var tree_sync_buildings: Array=[]
 var landscape_glades:Array=[]
 var forest_fill: RefCounted
+var forest_task: int=-1
+var initial_canopy:=true
 var fill_trees: Array=[]
 var fill_stamp: String=""
 var visible_tree_ids: Array = []
@@ -159,11 +159,16 @@ func add_ground_cover(biome: String,share:=1.0) -> void:
 func add_village_life(host: Node,id: String,team: int,nearby:=false) -> void:
 	if village_life!=null:village_life.queue_free()
 	if city_lights!=null:city_lights.queue_free();city_lights=null
-	village_life=Node3D.new();village_life.set_script(VillageLife);add_child(village_life)
-	village_life.setup(host,id,tree_cell,heights,team,nearby,visual_heights)
+	village_life=null
+	# District workers already come from their real assignments. Only the
+	# centre has the city's resident simulation, so don't invent a second one.
+	var local: Variant=preload("res://scripts/district_context.gd").at_city(host.game.get("cities",[]),tree_cell) if id.begins_with("city:") else null
+	if not id.begins_with("city:") or (local!=null and not local.has("districtOf")):
+		village_life=Node3D.new();village_life.set_script(VillageLife);add_child(village_life)
+		village_life.setup(host,id,tree_cell,heights,team,nearby,visual_heights)
 	if id.begins_with("city:"):
 		city_lights=Node3D.new();city_lights.set_script(CityLights);add_child(city_lights)
-		city_lights.setup(host,int(id.trim_prefix("city:")),heights,visual_heights)
+		city_lights.setup(host,int(id.trim_prefix("city:")),tree_cell,heights,visual_heights,river_segments)
 
 
 static func first_mesh(node: Node) -> MeshInstance3D:
@@ -361,7 +366,13 @@ func _process(delta: float) -> void:
 	var camera:=get_viewport().get_camera_3d()
 	if camera==null:return
 	tree_lod_timer+=delta
-	if tree_lod_timer>=0.25:
+	# Publish the first full canopy in one upload. Regular camera-driven LOD
+	# changes still use the slower cadence.
+	if initial_canopy and forest_fill==null:
+		initial_canopy=false
+		tree_lod_timer=0.0
+		update_tree_lods(camera)
+	elif not initial_canopy and tree_lod_timer>=0.25:
 		tree_lod_timer=0.0
 		update_tree_lods(camera)
 	nature_lod_timer+=delta
@@ -709,16 +720,19 @@ static func tree_transform(resource: Dictionary,terrain_heights: Array,now: floa
 func start_forest_fill() -> void:
 	if tree_mountain or tree_biome in ["sea","snow","snow_mountain","mesa"]:return
 	forest_fill=ForestFill.new()
-	forest_fill.setup(tree_cell,tree_seed,tree_biome in ["forest","jungle","taiga"],resources,heights,river_segments,visual_heights)
+	forest_fill.setup(tree_cell,tree_seed,tree_biome in ["forest","jungle","taiga"],resources,heights.duplicate(),river_segments.duplicate(true),visual_heights)
+	if not forest_fill.done:
+		var job: RefCounted=forest_fill
+		forest_task=WorkerThreadPool.add_task(func():
+			while not job.done:job.step(256)
+		,false,"Detail forest canopy")
 
 func process_forest_fill() -> void:
 	if forest_fill==null:return
-	var frame:=Engine.get_process_frames()
-	if fill_frame!=frame:fill_frame=frame;fill_frame_work=0
-	if not forest_fill.done and fill_frame_work<96:
-		var budget:=mini(24,96-fill_frame_work)
-		forest_fill.step(budget);fill_frame_work+=budget
-	if not forest_fill.done:return
+	if forest_task>=0:
+		if not WorkerThreadPool.is_task_completed(forest_task):return
+		WorkerThreadPool.wait_for_task_completion(forest_task)
+		forest_task=-1
 	for entry in forest_fill.rows:
 		var atlas:=Terrain.Grid.center(tree_cell.x,tree_cell.y)+Vector2(entry.x,entry.z)/Vector2(4.5,3.9)
 		if preload("res://scripts/landform_layout.gd").in_glade(atlas,landscape_glades):continue
@@ -731,6 +745,14 @@ func process_forest_fill() -> void:
 		entry.key=key;entry.index=int(tree_counts.get(key,0));tree_counts[key]=entry.index+1
 		fill_trees.append(entry)
 	forest_fill=null;fill_stamp="";tree_pending=true
+
+func _exit_tree() -> void:
+	if forest_task>=0:
+		WorkerThreadPool.wait_for_task_completion(forest_task)
+		forest_task=-1
+
+func initial_trees_ready() -> bool:
+	return not initial_canopy
 
 func tree_key(resource: Dictionary,override_seed: float=-1.0) -> String:
 	var seed:=float(resource.id) if override_seed<0 else override_seed
@@ -891,7 +913,7 @@ func sync_forest_fill(buildings: Array,force:=false) -> void:
 			var kind: String=key.split(":")[0]
 			var height:=detail_tree_height(kind,float(entry.id))
 			var scale:=0.9*height*float(entry.scale)/float(TREE_REFERENCE_HEIGHTS[kind])
-			transform=Transform3D(Basis(Vector3.UP,float(entry.id)*0.39).scaled(Vector3.ONE*scale),Vector3(entry.x,display_height(entry.x,entry.z),entry.z))
+			transform=Transform3D(Basis(Vector3.UP,float(entry.id)*0.39).scaled(Vector3.ONE*scale),Vector3(entry.x,entry.y,entry.z))
 		set_tree_transform(key,int(entry.index),transform)
 
 static func detail_tree_height(kind: String, seed: float) -> float:

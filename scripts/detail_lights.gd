@@ -8,12 +8,17 @@ const PlanCollision=preload("res://scripts/house_plan_collision.gd")
 const Facade=preload("res://scripts/house_facade_details.gd")
 const Fits=preload("res://data/building_fits.json")
 const Rules=preload("res://data/build_rules.json")
+const Districts=preload("res://scripts/district_context.gd")
+const Campaign=preload("res://scripts/campaign_state.gd")
+const Landscape=preload("res://scripts/detail_landscape.gd")
 const NIGHT_TINTS:=["ffab50","ffba75","ffce8c","ef9e5c","ffd099","f6d6ac","d1e6f7"]
 const DOORS:={"house":[3.5,[1.25]],"hall":[4.5,[-2.05,2.05]],"market":[3.4,[-1.9,1.9]],"tavern":[3.1,[-1.55,1.55]],"barracks":[3.8,[-1.8,1.8]],"warehouse":[3.2,[-1.7,1.7]],"farm":[3.4,[1.45]],"lumber":[3.2,[1.45]],"quarry":[3.4,[1.45]],"mason":[3.1,[1.35]],"pottery_kiln":[3.0,[1.25]],"workshop":[3.2,[1.5]],"watchtower":[3.0,[1.35]],"stonetower":[3.1,[1.5]],"woodgate":[1.4,[-2.35,2.35]],"gatehouse":[1.5,[-2.55,2.55]],"harbor":[3.1,[1.3]],"port":[3.1,[1.4]],"library":[3.2,[-1.5,1.5]],"school":[3.1,[1.4]],"study":[3.0,[1.3]],"blacksmith":[3.0,[1.4]],"baker":[3.0,[1.3]],"mill":[3.0,[1.4]]}
 var host: Node
 var city_id:=0
+var tile:=Vector2i.ZERO
 var heights: Array=[]
 var visual_heights:=PackedVector4Array()
+var rivers: Array=[]
 var stamp: String=""
 var fire_nodes: Array=[]
 var lights: Array=[]
@@ -68,7 +73,7 @@ static func valid_site(sites: Array, point:Vector2) -> bool:
 			return false
 	return true
 
-static func locations(buildings: Array,use_clearance:=false,age:=0) -> Array:
+static func locations(buildings: Array,use_clearance:=false,age:=0,allowed:=Callable()) -> Array:
 	var ranked: Array=[]
 	for i in buildings.size():ranked.append({"building":buildings[i],"index":i})
 	ranked.sort_custom(func(a,b):
@@ -87,7 +92,7 @@ static func locations(buildings: Array,use_clearance:=false,age:=0) -> Array:
 				for side in positions:
 					var local_point: Vector2=entryway.point+entryway.normal*(0.83 if age>=4 else 0.52)+entryway.axis*float(side)*(1.16 if age>=4 else 0.95)
 					var point:=Vector2(float(b.x),float(b.z))+local_point.rotated(-angle)
-					if not valid_site(sites,point):continue
+					if (allowed.is_valid() and not allowed.call(point)) or not valid_site(sites,point):continue
 					sites.append({"x":point.x,"z":point.y,"kind":b.type,"doorX":b.x,"doorZ":b.z,"angle":angle+float(entryway.angle)})
 					if sites.size()>=22:return sites
 				continue
@@ -98,6 +103,7 @@ static func locations(buildings: Array,use_clearance:=false,age:=0) -> Array:
 			var dz: float=maxf(float(door[0]),float(bounds.rz)+0.6) if bounds!=null else float(door[0])
 			var lx: float=signf(float(dx))*minf(maxf(0.9,absf(float(dx))),maxf(0.9,float(bounds.rx)*0.6)) if bounds!=null else float(dx)
 			var x:=float(b.x)+lx*cos(angle)+dz*sin(angle);var z:=float(b.z)-lx*sin(angle)+dz*cos(angle)
+			if allowed.is_valid() and not allowed.call(Vector2(x,z)):continue
 			var too_close:=false
 			for site in sites:
 				if Vector2(x,z).distance_to(Vector2(site.x,site.z))<1.0:too_close=true;break
@@ -109,21 +115,35 @@ static func locations(buildings: Array,use_clearance:=false,age:=0) -> Array:
 static func priority(kind: String) -> int:
 	return 0 if kind in ["woodgate","gatehouse","hall"] else 1 if kind=="house" else 2
 
-func setup(owner: Node,id: int,tile_heights: Array,visual:=PackedVector4Array()) -> void:
-	host=owner;city_id=id;heights=tile_heights;visual_heights=visual
+func setup(owner: Node,id: int,at: Vector2i,tile_heights: Array,visual:=PackedVector4Array(),river_segments: Array=[]) -> void:
+	host=owner;city_id=id;tile=at;heights=tile_heights;visual_heights=visual;rivers=river_segments
+
+func context(state: Dictionary) -> Dictionary:
+	for parent: Dictionary in state.get("cities",[]):
+		if int(parent.id)!=city_id:continue
+		var local: Variant=Districts.existing(parent,tile)
+		if local!=null and (int(local.team)==0 or Campaign.visible_now(state,0,local)):return local
+		break
+	return {}
+
+func dry_site(point: Vector2) -> bool:
+	return Terrain.contains_local(point) and Terrain.visual_rendered_height(heights,visual_heights,point.x,point.y)>0.05 and not Landscape.near_water(point,rivers,0.65)
 
 func _process(delta: float) -> void:
 	if host==null:return
 	update_clock+=delta
-	var city: Dictionary={}
-	for candidate in host.game.get("cities",[]):
-		if int(candidate.id)==city_id:city=candidate;break
-	if city.is_empty():return
+	var city:=context(host.game)
+	if city.is_empty():
+		if not stamp.is_empty():
+			stamp=""
+			clear_fixtures()
+		return
 	if update_clock>=1.0 or stamp.is_empty():
 		update_clock=0
 		var age:=int(host.game.ages[int(city.team)])
 		var building_stamp: Array=[]
-		for b in city.economy.buildings:building_stamp.append([b.get("type"),b.get("x"),b.get("z"),b.get("buildingRotationV228"),b.get("wallAxis"),b.get("ready"),float(b.get("hp",0))>0,hash(b.get("houseDesignV354",{}))])
+		for b in city.economy.buildings:
+			building_stamp.append([b.get("type"),b.get("x"),b.get("z"),b.get("virtual"),b.get("buildingRotationV228"),b.get("wallAngleV175"),b.get("wallAxis"),b.get("shoreAngle"),b.get("ready"),float(b.get("hp",0))>0,b.get("houseUpgradeLevelV218"),hash(b.get("houseDesignV354",{}))])
 		var next:=str(age)+str(building_stamp)
 		if next!=stamp:stamp=next;rebuild(city.economy.buildings,age)
 	var hour:=fposmod(8.0+float(host.game.time)/60.0,24.0);var elevation:=sin((hour-6.0)*PI/12.0)
@@ -131,12 +151,19 @@ func _process(delta: float) -> void:
 	for fire in fire_nodes:fire.visible=power>0.04
 	for i in lights.size():lights[i].light_energy=power*(0.95+0.05*sin(float(host.game.time)*9+i))
 
-func rebuild(buildings: Array,age: int) -> void:
-	for child in get_children():child.queue_free()
+func clear_fixtures() -> void:
+	for child in get_children():
+		remove_child(child)
+		child.queue_free()
 	fire_nodes.clear();lights.clear()
+
+func rebuild(buildings: Array,age: int) -> void:
+	clear_fixtures()
 	var kind:=fixture(age);var path: String="res://assets/world/city_lights/"+kind+".glb"
 	if not ResourceLoader.exists(path):return
-	var scene: PackedScene=load(path);var sites:=locations(buildings,true,age)
+	var sites:=locations(buildings,true,age,dry_site)
+	if sites.is_empty():return
+	var scene: PackedScene=load(path)
 	var lamp_tint:=Color(NIGHT_TINTS[clampi(age,0,6)])
 	for i in sites.size():
 		var site: Dictionary=sites[i];var root:=Node3D.new();root.position=Vector3(site.x,Terrain.visual_rendered_height(heights,visual_heights,site.x,site.z)+0.035,site.z);root.rotation.y=float(site.angle);add_child(root)
