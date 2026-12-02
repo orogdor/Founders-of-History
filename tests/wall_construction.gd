@@ -29,6 +29,16 @@ func run() -> void:
 	var tower:Dictionary={"type":"stonetower","team":0,"x":0,"z":0,"hp":350,"ready":true,"buildingRotationV228":-.73}
 	check(Walls.shares_wall(tower,diagonal),"Friendly tower may replace occupied wall surface")
 	check(Walls.visible_spans(diagonal,[tower]).is_empty(),"Short wall hidden inside completed tower")
+	var siege:Dictionary={"fortress":{"hp":1200,"maxHp":1200},"siegeSections":[]}
+	preload("res://scripts/battle_siege.gd").attach_sections(siege,{"economy":{"buildings":[diagonal,tower]}})
+	check(not siege.siegeSections[0].walkable,"Guards cannot enter a wall hidden inside a later tower")
+	var city:Dictionary={"team":0,"c":0,"r":0,"economy":{"buildings":[diagonal,tower]}}
+	var state:Dictionary={"ages":[2],"research":[{"known":["iron"]}],"units":[{"team":0,"kind":"iron_archer","hp":100,"garrison":{"c":0,"r":0,"x":0,"z":0}}]}
+	siege.squads=[];siege.fortress.x=0;siege.fortress.z=20;siege.fortress.team=0
+	preload("res://scripts/battle_siege.gd").fortify(siege,city,state)
+	check(siege.squads[0].wallElevation==Profile.floor_height(tower,2),"Assigned wall guard stands on inserted tower roof")
+	check(siege.wallStairs.is_empty(),"No stair route enters the covered wall")
+	check(Walk.nodes(siege).size()==1 and Walk.nodes(siege)[0].tower,"Only tower remains a walkable node at the junction")
 	tower.ready=false
 	check(Walls.visible_spans(diagonal,[tower]).size()==1,"Wall stays closed during tower construction")
 	tower.ready=true
@@ -61,6 +71,10 @@ func run() -> void:
 	check(neighbors[1].x==115.0 and remote.economy.buildings[0].x==-110.0,"District geometry translates without mutating saved positions")
 	check(Profile.floor_height({"type":"stonetower","houseDesignV354":{"id":"stonetower@2"}},2)==7.55,"Retained custom model keeps its original guard height")
 	check(Profile.tower_radius({"type":"stonetower","bronzeWall":true})<2.4,"Legacy compact Bronze tower fits its saved navigation footprint")
+	var short_wall:=diagonal.duplicate();short_wall.palisadeSpanV167=1.0
+	for slot in Walk.capacity(short_wall):
+		var position:=Walk.rank_point(short_wall,slot,Walk.capacity(short_wall));var local_slot:=Profile.local_point(Vector2(position.x,position.z),short_wall)
+		check(absf(local_slot.x)<.5 and absf(local_slot.y)<.65,"Guard slots fit a shortened wall walk")
 	for age in 7:
 		for type:String in Profile.TYPES:
 			if age==0 and type in ["stonewall","reinforced_wall","stonetower","gatehouse"]:continue

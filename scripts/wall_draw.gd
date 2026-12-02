@@ -222,3 +222,10 @@ static func overlaps_box(wall: Dictionary,at: Vector2,half: Vector2,pad:=0.0) ->
   var radius:=along*absf(axis.dot(u))+across*absf(axis.dot(v))+half.x*absf(axis.x)+half.y*absf(axis.y)
   if absf(d.dot(axis))>=radius:return false
  return true
+
+static func walk_section(wall:Dictionary,buildings:Array) -> Dictionary:
+ var spans:=visible_spans(wall,buildings)
+ if spans.is_empty():return {"point":point(wall),"span":Profile.span(wall),"walkable":false}
+ spans.sort_custom(func(a,b):return a.y-a.x>b.y-b.x)
+ var interval:Vector2=spans[0]
+ return {"point":Profile.world_point(Vector2((interval.x+interval.y)*.5,0),wall),"span":interval.y-interval.x,"walkable":interval.y-interval.x>=.6}

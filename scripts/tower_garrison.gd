@@ -74,10 +74,10 @@ static func plan(battle: Dictionary) -> void:
     var da:=INF;var db:=INF
     for foe in threats:da=minf(da,distance(foe,a));db=minf(db,distance(foe,b))
     return da+float(slots.get(int(a.index),0))*1.5<db+float(slots.get(int(b.index),0))*1.5)
-   var node: Dictionary=candidates[0]
+   var node: Dictionary=roof
    for candidate in candidates:
-    if int(slots.get(int(candidate.index),0))<8:node=candidate;break
-   var slot:=int(slots.get(int(node.index),0));slots[int(node.index)]=slot+1;var rank:=Walk.rank_point(node,slot,8);var goal: Dictionary=node.duplicate();goal.x=rank.x;goal.z=rank.z
+    if int(slots.get(int(candidate.index),0))<Walk.capacity(candidate):node=candidate;break
+   var slot:=int(slots.get(int(node.index),0));slots[int(node.index)]=slot+1;var rank:=Walk.rank_point(node,slot,Walk.capacity(node));var goal: Dictionary=node.duplicate();goal.x=rank.x;goal.z=rank.z
    if unit.get("guardGoal")==null or int(unit.guardGoal.index)!=int(goal.index) or distance(unit.guardGoal,goal)>0.3:unit.guardGoal=goal;unit.wallRoute=guard_route(battle,unit,goal)
 
 static func on_walk(battle: Dictionary,point: Dictionary) -> bool:

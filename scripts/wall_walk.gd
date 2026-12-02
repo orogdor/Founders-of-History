@@ -17,8 +17,12 @@ static func nearest(battle: Dictionary,point: Dictionary) -> Variant:
   if best==null or distance(wall,point)<distance(best,point):best=wall
  return best
 
+static func capacity(wall:Dictionary) -> int:
+ return 8 if wall.get("tower",false) or wall.get("type","") in FortProfile.TOWERS else mini(8,maxi(1,floori((FortProfile.span(wall)-.4)/.82))*2)
+
 static func rank_point(wall: Dictionary,index: int,count: int) -> Dictionary:
- var columns:=mini(8,maxi(1,count));var rows:=ceili(float(count)/columns)
+ var maximum:=4 if wall.get("tower",false) or wall.get("type","") in FortProfile.TOWERS else maxi(1,floori((FortProfile.span(wall)-.4)/.82))
+ var columns:=mini(maximum,maxi(1,count));var rows:=mini(2,ceili(float(count)/columns))
  var along: float=(index%columns-(columns-1)/2.0)*0.82;var across: float=(floori(float(index)/columns)-(rows-1)/2.0)*0.85
  var p:=FortProfile.world_point(Vector2(along,across),wall)
  return {"x":p.x,"z":p.y}
@@ -85,8 +89,8 @@ static func reserve(battle: Dictionary,preferred: Dictionary,occupied: Array) ->
  candidates.append({"x":chosen.x,"z":chosen.y})
  for wall in walls:
   var points:=[]
-  for i in 16:
-   var point:=rank_point(wall,i,16)
+  for i in capacity(wall):
+   var point:=rank_point(wall,i,capacity(wall))
    if not wall.get("tower",false) or maxf(absf(float(point.x)-float(wall.x)),absf(float(point.z)-float(wall.z)))<=1.6:points.append(point)
   points.sort_custom(func(a,b):return distance(a,preferred)<distance(b,preferred));candidates.append_array(points)
  for point in candidates:
