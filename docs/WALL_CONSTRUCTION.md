@@ -78,8 +78,8 @@ Validation: 962 wall checks pass, including the three-size cycle, all compact fi
 The wooden watchtower size button and T key switch between **Tavaline** and
 **Väike**. The choice is independent of the three palisade heights. A small
 tower stores `woodFortTierV1757=3`; existing towers and manual designs retain
-their dimensions. The new tower has a 2.55 m gallery, approximately 6.4 m roof
-peak, 4.7 m wide deck, enclosed log base, exterior stairs and wooden shingles.
+their dimensions. The new tower has a 2.1 m gallery, approximately 4.8 m roof
+peak, 3.5 m wide deck, enclosed log base, side stairs and wooden shingles.
 It uses the same three timber finishes and can be inserted into an existing wall.
 Wall clipping, navigation, construction entrance, previews, map models and guard
 elevations use the selected size. Guard slots and patrols rotate with the tower.
@@ -90,3 +90,14 @@ Validation: `tests/wall_construction.gd` checks compact geometry in both LODs,
 adult headroom and floor support, stair landing, saved dimensions, custom-model
 compatibility, rotated navigation and patrols, wall clipping and separate caches.
 Native game review additionally exercises T, actual placement and appearance UI.
+
+
+### Compact tower correction
+
+The small watchtower body is now about one quarter narrower and its roof peak
+one quarter lower than the initial small version. The stairs move to the right
+side, entirely behind the palisade line, leaving the front ground-level doorway
+clear. Normal and custom towers retain their dimensions. Compact guard slots,
+patrol limits and saved guard positions follow the resized deck; five guards
+remain active. Body clearance, the front doorway and saved guard migration are
+covered by geometric and simulation checks, alongside native-game placement QA.

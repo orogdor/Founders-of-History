@@ -21,6 +21,11 @@ static func capacity(wall:Dictionary) -> int:
  return 8 if wall.get("tower",false) or wall.get("type","") in FortProfile.TOWERS else mini(8,maxi(1,floori((FortProfile.span(wall)-.4)/.82))*2)
 
 static func rank_point(wall: Dictionary,index: int,count: int) -> Dictionary:
+ if FortProfile.small_tower(wall):
+  var columns:=mini(4 if count>6 else 3,maxi(1,count));var row:=index/columns
+  var row_count:=mini(columns,count-row*columns);var rows:=ceili(float(count)/columns)
+  var p:=FortProfile.world_point(Vector2((index%columns-(row_count-1)*.5)*.72,(row-(rows-1)*.5)*.85),wall)
+  return {"x":p.x,"z":p.y}
  var maximum:=4 if wall.get("tower",false) or wall.get("type","") in FortProfile.TOWERS else maxi(1,floori((FortProfile.span(wall)-.4)/.82))
  var columns:=mini(maximum,maxi(1,count));var rows:=mini(2,ceili(float(count)/columns))
  var along: float=(index%columns-(columns-1)/2.0)*0.82;var across: float=(floori(float(index)/columns)-(rows-1)/2.0)*0.85
@@ -84,6 +89,7 @@ static func reserve(battle: Dictionary,preferred: Dictionary,occupied: Array) ->
  walls.sort_custom(func(a,b):return distance(a,preferred)<distance(b,preferred))
  if walls.is_empty():return preferred
  var candidates:=[];var near:Dictionary=walls[0];var limit:=1.55 if near.get("tower",false) else FortProfile.span(near)*.5-.25;var width:=1.55 if near.get("tower",false) else .65
+ if FortProfile.small_tower(near):limit=1.08;width=1.08
  var local:=FortProfile.local_point(Vector2(float(preferred.x),float(preferred.z)),near)
  var chosen:=FortProfile.world_point(Vector2(clampf(local.x,-limit,limit),clampf(local.y,-width,width)),near)
  candidates.append({"x":chosen.x,"z":chosen.y})

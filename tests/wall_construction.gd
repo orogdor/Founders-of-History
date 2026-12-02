@@ -157,17 +157,17 @@ func run() -> void:
 	# The compact watchtower has its own body, floor, footprint and saved size.
 	var compact:Dictionary={"type":"watchtower","x":0.,"z":0.,"team":0,"ready":true,"hp":350,"woodFortTierV1757":Profile.TIMBER_SMALL}
 	check(Profile.small_tower(JSON.parse_string(JSON.stringify(compact))),"Compact tower size survives save roundtrip")
-	check(not Profile.small_timber(compact) and Profile.floor_height(compact)==2.55,"Compact tower retains an elevated walk")
+	check(not Profile.small_timber(compact) and Profile.floor_height(compact)==2.1,"Compact tower retains an elevated walk")
 	var custom:=compact.duplicate();custom.houseDesignV354={"id":"watchtower@0"}
 	check(not Profile.small_tower(custom) and Profile.floor_height(custom)==4.85,"Manual tower designs retain original dimensions")
 	check(Nav.clearance(compact).rx<Nav.clearance(small_tower).rx and Nav.clearance(compact).rz<Nav.clearance(small_tower).rz,"Compact tower occupies less navigable land")
 	var compact_rotated:=compact.duplicate();compact_rotated.buildingRotationV228=PI/2
 	check(is_equal_approx(Nav.clearance(compact_rotated).rx,Nav.clearance(compact).rz),"Compact navigation footprint rotates with the stairs")
 	var compact_entry:=Nav.door(compact_rotated)
-	check(is_equal_approx(float(compact_entry.x),4.7) and absf(float(compact_entry.z))<.001,"Construction entrance follows compact compact_rotated footprint")
+	check(is_equal_approx(float(compact_entry.x),4.75) and absf(float(compact_entry.z))<.001,"Construction entrance follows rotated footprint")
 	var compact_wall:=compact.duplicate();compact_wall.type="palisade";compact_wall.palisadeSpanV167=14
 	var clipped:=Walls.visible_spans(compact_wall,[compact])
-	check(clipped.size()==2 and is_equal_approx(clipped[0].y,-2.35) and is_equal_approx(clipped[1].x,2.35),"Only the compact tower width is cut out of its wall")
+	check(clipped.size()==2 and is_equal_approx(clipped[0].y,-1.65) and is_equal_approx(clipped[1].x,1.65),"Only the compact tower width is cut out of its wall")
 	var compact_extension:Dictionary=Walls.plan(Walls.snap_ends([{"x":2.5,"z":0.},{"x":12.,"z":0.}],[compact]),"straight").segments[0].duplicate()
 	compact_extension.type="palisade";compact_extension.team=0
 	check(Walls.end_join(compact_extension,compact),"Wall dragging can join an existing small tower")
@@ -177,7 +177,7 @@ func run() -> void:
 		for finish in 3:
 			compact.fortificationFinish=finish
 			var model:=Models.create(compact,0,[],detail);var visual:MeshInstance3D=model.get_child(0);var mesh:Mesh=visual.mesh;var y:=Profile.floor_height(compact)
-			check(visual.scale==Vector3.ONE and mesh.get_aabb().end.y<6.6 and mesh.get_aabb().size.x<5.7,"Compact tower is natively smaller in both map views")
+			check(visual.scale==Vector3.ONE and mesh.get_aabb().end.y<4.95 and mesh.get_aabb().size.x<4.6,"Compact tower is natively smaller in both map views")
 			var triangles:=0
 			for surface in mesh.get_surface_count():triangles+=mesh.surface_get_arrays(surface)[Mesh.ARRAY_INDEX].size()/3
 			if not detail:check(triangles<3000,"Distant compact tower uses less than 3000 triangles")
@@ -185,8 +185,19 @@ func run() -> void:
 				var point:=Walk.rank_point(compact,slot,8)
 				check(mesh_clear(mesh,Vector3(point.x,y+.12,point.z),Vector3(point.x,y+1.9,point.z)),"Compact deck gives adult guards full headroom")
 				check(not mesh_clear(mesh,Vector3(point.x,y+.08,point.z+.035),Vector3(point.x,y-.32,point.z+.035)),"Compact guard feet rest on deck")
-			check(mesh_clear(mesh,Vector3(1.6,y+1.1,3.0),Vector3(1.6,y+1.1,1.3)),"Small tower stair landing opens into the gallery")
-			check(not mesh_clear(mesh,Vector3(2.6,.9,0),Vector3(1.8,.9,0)),"Compact tower side seals the clipped palisade")
+			check(mesh_clear(mesh,Vector3(2.15,y+1.1,1.0),Vector3(.9,y+1.1,1.0)),"Small tower stair landing opens into the gallery")
+			check(not mesh_clear(mesh,Vector3(2.,.9,0),Vector3(1.2,.9,0)),"Compact tower side seals the clipped palisade")
+			# An adult-width entrance stays clear at shin, chest and head height.
+			for x in [-.3,0.,.3]:
+				for height in [.2,.9,1.8]:
+					check(mesh_clear(mesh,Vector3(x,height,4.),Vector3(x,height,1.1)),"Front door is unobstructed by stairs, posts or beams")
+			# Test bodies as well as a point at the centre of each guard.
+			for slot in 8:
+				var position:=Walk.rank_point(compact,slot,8)
+				for offset:Vector2 in [Vector2(-.3,0),Vector2(.3,0),Vector2(0,-.3),Vector2(0,.3)]:
+					check(mesh_clear(mesh,Vector3(position.x+offset.x,y+.12,position.z+offset.y),Vector3(position.x+offset.x,y+1.8,position.z+offset.y)),"Compact guard body fits between gallery rails")
+			for height in [.5,1.0,1.5]:
+				check(mesh_clear(mesh,Vector3(1.95,height,.1),Vector3(2.5,height,.1)),"Side stair stays behind the connecting palisade")
 			var standard:=Models.create({"type":"watchtower"},0,[],detail)
 			check(standard.get_child(0).mesh!=mesh and standard.get_child(0).mesh.get_aabb().end.y>9.,"Standard and small towers keep separate cached meshes")
 			standard.free();model.free()
@@ -195,11 +206,29 @@ func run() -> void:
 	for guard:Dictionary in compact_battle.squads:
 		if not guard.get("towerGuard",false):continue
 		var compact_point:=Profile.local_point(Vector2(guard.x,guard.z),compact_rotated)
-		check(is_equal_approx(float(guard.wallElevation),2.55) and absf(compact_point.x)<=1.61 and absf(compact_point.y)<.01,"New compact tower guards spawn on compact_rotated deck")
+		check(is_equal_approx(float(guard.wallElevation),2.1) and absf(compact_point.x)<=.73 and absf(compact_point.y)<=.43,"New compact tower guards spawn on rotated deck")
 	preload("res://scripts/tower_garrison.gd").tick(compact_battle,.2)
 	for guard:Dictionary in compact_battle.squads:
 		for point:Dictionary in guard.get("wallRoute",[]):
 			var compact_point:=Profile.local_point(Vector2(point.x,point.z),compact_rotated)
-			check(absf(compact_point.x)<=1.61 and absf(compact_point.y)<=.81,"Compact patrol route remains inside compact_rotated gallery")
+			check(absf(compact_point.x)<=1.08 and absf(compact_point.y)<=1.08,"Compact patrol route remains inside rotated gallery")
+	# Previously saved small towers move their guards onto the resized platform.
+	var saved_compact:=compact_rotated.duplicate(true);saved_compact.guardOwner=0;saved_compact.towerGuards=[]
+	for slot in 5:saved_compact.towerGuards.append({"slot":slot,"hp":20,"maxHp":20,"x":1.6,"z":0.,"elevation":2.55,"fortificationVisualVersion":1})
+	var migrated_battle:Dictionary={"fortress":{"hp":1200,"maxHp":1200,"x":0,"z":20,"team":0},"siegeSections":[],"squads":[]}
+	preload("res://scripts/battle_siege.gd").fortify(migrated_battle,{"team":0,"c":0,"r":0,"economy":{"buildings":[saved_compact]}},state)
+	check(Profile.small_tower(migrated_battle.siegeSections[0]),"Battle walk keeps the saved compact size")
+	for saved:Dictionary in saved_compact.towerGuards:
+		var point:=Profile.local_point(Vector2(saved.x,saved.z),saved_compact)
+		check(saved.fortificationVisualVersion==2 and is_equal_approx(float(saved.elevation),2.1) and absf(point.x)<.73 and absf(point.y)<.43,"Previous small-tower guards migrate to the new deck")
+	var patrol_safe:=true;var patrol_moved:=false
+	for step in 180:
+		migrated_battle.elapsed=step*.1;preload("res://scripts/tower_garrison.gd").tick(migrated_battle,.1)
+		for guard:Dictionary in migrated_battle.squads:
+			if not guard.get("towerGuard",false):continue
+			var point:=Profile.local_point(Vector2(guard.x,guard.z),saved_compact)
+			if absf(point.x)>1.09 or absf(point.y)>1.09:patrol_safe=false
+			if guard.get("moving",false):patrol_moved=true
+	check(patrol_safe and patrol_moved,"Guards still patrol without leaving the smaller deck")
 	print("WALL_CONSTRUCTION ",checks," checks, ",failures," failures")
 	quit(1 if failures else 0)

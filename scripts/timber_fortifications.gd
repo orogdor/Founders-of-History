@@ -162,21 +162,26 @@ static func wall(b,length:float,y:float,tier:int,detail:bool) -> void:
 
 static func small_tower(b,y:float,detail:bool) -> void:
 	var saved:Transform3D=b.pose
-	# Native dimensions preserve adult headroom rather than shrinking a full tower.
+	# A small watch post: normal adult headroom, compact body, clear front door.
 	for side in 4:
 		var direction:=Basis(Vector3.UP,side*PI*.5)
-		b.pose=saved*Transform3D(direction,direction*Vector3(0,0,2.1))
-		var holes:Array=[Rect2(-.55,-1.2,1.1,3.3),Rect2(.8,y-.12,1.2,2.4)] if side==0 else []
-		panel(b,4.4,-1.1,y+.86,detail,false,holes,.29)
-		for x in [-2.08,2.08]:post(b,Vector3(x,-.1,0),y+2.4,.15,detail)
-		b.box(WOOD,Vector3(0,y+2.15,0),Vector3(4.4,.22,.23))
-		crossbeam(b,4.3,y+.88,.02,holes,detail)
-		for sign_ in [-1,1]:b.bar(WOOD,Vector3(sign_*1.42,y+2.12,0),Vector3(sign_*2.08,y+1.5,0),.065,5)
+		b.pose=saved*Transform3D(direction,direction*Vector3(0,0,1.55))
+		var holes:Array=[]
+		if side==0:holes=[Rect2(-.52,-1.2,1.04,3.22)]
+		elif side==1:holes=[Rect2(-1.43,y-.12,.94,2.1)]
+		panel(b,3.3,-1.1,y+.74,detail,false,holes,.26)
+		for x in [-1.52,1.52]:post(b,Vector3(x,-.1,0),y+1.98,.12,detail)
+		b.box(WOOD,Vector3(0,y+1.82,0),Vector3(3.3,.18,.19))
+		crossbeam(b,3.2,y+.76,.02,holes,detail)
+		for sign_ in [-1,1]:b.bar(WOOD,Vector3(sign_*1.1,y+1.8,0),Vector3(sign_*1.52,y+1.35,0),.055,5)
 		b.pose=saved
-	deck(b,4.7,4.5,y,detail)
-	for z in [-2.08,2.08]:b.box(WOOD,Vector3(0,y-.3,z),Vector3(4.7,.28,.25))
-	stairs(b,3.8,y,2.75,1.0,detail)
-	roof(b,Vector2(2.65,2.65),y+2.3,y+3.85,detail)
+	deck(b,3.5,3.5,y,detail)
+	b.box(WOOD,Vector3(0,y-.3,-1.52),Vector3(3.5,.28,.22))
+	b.box(WOOD,Vector3(0,y-.1,1.52),Vector3(3.5,.15,.22))
+	# The entire stair is on the right, behind the wall line, not across the door.
+	b.pose=saved*Transform3D(Basis(Vector3.UP,PI/2),Vector3(2.03,0,2.2))
+	stairs(b,2.4,y,0,.9,detail);b.pose=saved
+	roof(b,Vector2(1.98,1.98),y+1.85,y+2.7,detail)
 
 static func tower(b,y:float,detail:bool) -> void:
 	var saved:Transform3D=b.pose

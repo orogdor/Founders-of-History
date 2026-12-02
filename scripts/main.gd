@@ -1965,7 +1965,7 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2) -> Di
 		var c:=cos(angle);var s:=sin(angle);var levels: Array=[]
 		var xs: Array=[-10.0,0.0,10.0] if type=="market" else [-3.0,0.0,3.0]
 		var zs: Array=[-9.0,0.0,9.0] if type=="market" else [-2.8,0.0,2.8]
-		if type=="watchtower" and tower_tier==FortProfile.TIMBER_SMALL:xs=[-2.7,0.,2.7];zs=[-3.55,0.,3.55]
+		if type=="watchtower" and tower_tier==FortProfile.TIMBER_SMALL:xs=[-2.65,0.,2.65];zs=[-3.6,0.,3.6]
 		for dx in xs:
 			for dz in zs:
 				var x: float=target.x+dx*c+dz*s;var z: float=target.y-dx*s+dz*c

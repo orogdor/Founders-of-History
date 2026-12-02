@@ -108,16 +108,21 @@ static func fortify(battle: Dictionary,city: Dictionary,state: Dictionary) -> vo
    if age>=2 and "ancient_artillery" in known:post.ballista={"range":50,"damage":24,"reload":6,"cool":0,"height":FortProfile.floor_height(building,age)+0.65}
    battle.defensePosts.append(post)
   var height:=FortProfile.floor_height(building,age)
-  battle.siegeSections.append({"index":index,"type":type,"tower":true,"walkable":true,"wallAngleV175":FortProfile.angle(building),"x":building.x,"z":building.z,"height":height,"hp":building.hp,"maxHp":building.get("damageMaxHp",building.hp),"breached":false,"team":city.team})
+  battle.siegeSections.append({"index":index,"type":type,"tower":true,"woodFortTierV1757":3 if FortProfile.small_tower(building) else 1,"walkable":true,"wallAngleV175":FortProfile.angle(building),"x":building.x,"z":building.z,"height":height,"hp":building.hp,"maxHp":building.get("damageMaxHp",building.hp),"breached":false,"team":city.team})
   if int(building.get("guardOwner",-1))!=int(city.team):
    building.guardOwner=city.team;building.towerGuards=[]
    for slot in 5:building.towerGuards.append({"slot":slot,"hp":20,"maxHp":20})
   for saved in building.get("towerGuards",[]):
-   if int(saved.get("fortificationVisualVersion",0))!=1:
-    if not saved.get("groundPatrolV1757",false):saved.elevation=height
-    saved.fortificationVisualVersion=1
    var slot:=int(saved.slot);var source: int=-100000-int(index)*5-slot
    var spawn:=FortProfile.world_point(Vector2((slot-2)*.8,0),building)
+   var visual_version:=2 if FortProfile.small_tower(building) else 1
+   if FortProfile.small_tower(building):
+    var rank:=Walk.rank_point(building,slot,5);spawn=Vector2(rank.x,rank.z)
+   if int(saved.get("fortificationVisualVersion",0))!=visual_version:
+    if not saved.get("groundPatrolV1757",false):
+     saved.elevation=height
+     if visual_version==2:saved.x=spawn.x;saved.z=spawn.y
+    saved.fortificationVisualVersion=visual_version
    var ground_patrol:=bool(saved.get("groundPatrolV1757",false));var x:float=spawn.x if ground_patrol else float(saved.get("x",spawn.x));var z:float=spawn.y if ground_patrol else float(saved.get("z",spawn.y));var elevation:float=height if ground_patrol else float(saved.get("elevation",height))
    var men:=[]
    if float(saved.hp)>0:men.append({"id":str(source)+":0","index":0,"x":x,"z":z,"hp":saved.hp,"maxHp":saved.get("maxHp",20),"radius":0.34,"elevation":elevation,"ammo":saved.get("ammo",40),"arrowLoadVersion":100,"cool":0,"heading":0,"kills":0,"damageDealt":0})
