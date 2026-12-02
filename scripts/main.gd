@@ -2481,6 +2481,7 @@ func _process(delta: float) -> void:
 			var upgrade_rule=func(ctx,type):return CityRules.urban_rule(game,ctx,city_cell_data(ctx),type,is_coast(int(ctx.c),int(ctx.r)),city_has_river(ctx),DistrictContexts.all_buildings(city))
 			AIRoadGates.tick(game,city,ensure_city_runtime,upgrade_rule)
 			if rival and not city.get("reservePendingV168",false):
+				AIHousing.refresh_models(game,city)
 				AIStoneDefenses.update_builders(game,city)
 				tick_ai_field(city,city)
 				for district in city.get("districts",{}).values():tick_ai_field(district,city)
@@ -2488,7 +2489,7 @@ func _process(delta: float) -> void:
 				var defense_context=func(parent,tile):return district_context_at(parent,tile,true)
 				var outer_rule=func(ctx,type):return CityRules.urban_rule(game,ctx,city_cell_data(ctx),type,is_coast(int(ctx.c),int(ctx.r)),city_has_river(ctx),DistrictContexts.all_buildings(city),{"outerRingV184":true})
 				var defense_terrain_cache:Dictionary={}
-				var repaired:=AIStoneDefenses.repair_old(game,city,defense_context,ensure_city_runtime,upgrade_rule)
+				var repaired:=AIStoneDefenses.repair_old(game,city,defense_context,ensure_city_runtime,upgrade_rule,func(parent,x,z):return ai_defense_terrain(parent,x,z,defense_terrain_cache))
 				var upgrading:=false if repaired else AIStoneDefenses.upgrade_old_walls(game,city,upgrade_rule)
 				if outer_ring_surveys.has(str(int(city.id))):ai_outer_survey_step(city)
 				if not repaired and not upgrading and float(game.time)>=float(city.get("nextOuterRingCheckGodot",0)):
@@ -3654,6 +3655,7 @@ func apply_loaded_game() -> void:
 	for city in game.get("cities",[]):
 		DistrictContexts.restore(city)
 		HouseSites.update_old_shopfronts(city)
+		AIHousing.refresh_models(game,city)
 	district_agents.clear();detail_district={}
 	seed_input.text=str(game.get("seedInputText",""))
 	for i in tempo_select.item_count:
@@ -4091,7 +4093,7 @@ func ensure_city_runtime(city: Dictionary) -> Dictionary:
 	if city_runtimes.has(key) and int(city_runtimes[key].get("fortificationEra",-1))==fort_age:return city_runtimes[key]
 	# Only scan the city on creation or an era change, never per agent query.
 	for building:Dictionary in city.economy.buildings:
-		if building.type in FortProfile.TYPES:building.fortificationEra=fort_age
+		if building.type in FortProfile.TYPES and not building.has("fortificationEra"):building.fortificationEra=fort_age
 	if city_runtimes.has(key):city_runtimes[key].fortificationEra=fort_age;return city_runtimes[key]
 	var cell := Vector2i(int(city.c), int(city.r))
 	var bounds := city_navigation_bounds(city)
@@ -4116,6 +4118,7 @@ func ensure_city_runtime(city: Dictionary) -> Dictionary:
 		river = river_navigation_for(cell.x, cell.y, heights)
 	if walkable.is_empty():
 		walkable = DetailTerrainScript.walkable_mask(heights, visual, bounds.position.x, bounds.position.y, bounds.size.x, bounds.size.y, river)
+	cliff_ground.paint_navigation(walkable,bounds.position.x,bounds.position.y,bounds.size.x,bounds.size.y,Grid.center(cell.x,cell.y))
 	var nav := LocalNav.from_base_mask(bounds.position.x, bounds.position.y, bounds.size.x, bounds.size.y, walkable)
 	nav.bind_world(city.world)
 	nav.rebuild(city.economy.buildings,city.world.resources)
@@ -4554,6 +4557,7 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 		if result.has("error"):continue
 		if not house_choice.is_empty():
 			result.building.houseDesignV354=HouseSites.design("house@2",int(house_choice.shape),HouseSites.recipe(build_economy.realms[team].resources))
+			result.building.aiAutoHouse=true
 			result.building.buildingRotationV228=house_choice.yaw
 			result.building.freeRotationV243=true
 		city.economy.buildings.append(result.building)
@@ -5395,7 +5399,8 @@ func ai_defense_terrain(city: Dictionary,x: float,z: float,cache: Dictionary) ->
 		var heights:Array=DetailTerrainScript.tile_heights(grid,c,r);var river:Variant=river_navigation_for(c,r,heights)
 		data={"cell":cell,"owned":owned,"heights":heights,"river":river};cache[key]=data
 	var lx:=x-dc*225.0;var lz:=z-dr*195.0;var height:float=DetailTerrainScript.detail_height(data.heights,lx,lz)
-	var kind:="mountain" if data.cell.get("mountain",false) else "water" if height<=0.2 else "river" if data.river!=null and not data.river.passable(lx,lz) else ""
+	var point:=Grid.center(c,r)+Vector2(lx/4.5,lz/3.9)
+	var kind:="mountain" if data.cell.get("mountain",false) else "water" if height<=0.2 else "cliff" if cliff_ground.blocks(point) else "river" if data.river!=null and not data.river.passable(lx,lz) else ""
 	return {"passable":data.owned and kind.is_empty(),"kind":kind,"height":height}
 
 func ai_outer_preview(city:Dictionary,slot:Dictionary,cache:Dictionary)->bool:

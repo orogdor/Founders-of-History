@@ -211,6 +211,7 @@ static func wall_footprint(wall: Dictionary,pad:=0.0) -> Dictionary:
 static func door(building: Dictionary) -> Dictionary:
 	if building.has("landEntry"):return building.landEntry.duplicate()
 	if building.has("accessEntry"):return building.accessEntry.duplicate()
+	if building.get("type","") in FortProfile.GATES:return {"x":building.x,"z":building.z}
 	var size: Variant = clearance(building)
 	if building.has("buildingRotationV228"):
 		var angle: float = building.buildingRotationV228
@@ -358,7 +359,7 @@ func preserves_access(candidate: Dictionary,buildings: Array,workers: Dictionary
 	for building in buildings:
 		if building.get("virtual",false) or float(building.get("hp",0))<=0 or clearance(building)==null:continue
 		if building.type=="hall":hall=building
-		if not Walls.shares_wall(candidate,building):anchors.append(door(building))
+		if building.type not in FortProfile.WALLS and not Walls.shares_wall(candidate,building):anchors.append(door(building))
 	if hall==null:return true
 	var from: Variant=nearest(door(hall))
 	if from==null:return false

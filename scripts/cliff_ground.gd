@@ -13,6 +13,30 @@ var river_sources:Dictionary={}
 func bucket(p:Vector2) -> Vector2i:
 	return Vector2i(((p-Vector2(Grid.ORIGIN_X,Grid.ORIGIN_Z))/CELL).floor())
 
+# Only a sufficiently high exposed rock face is impassable. Valley/river
+# corridors remain open; the gentle shoulder behind a cliff is walkable.
+func blocks(p:Vector2)->bool:
+	var key:=bucket(p)
+	if not rims.has(key):return false
+	for spans:Array in [buckets.get(key,[]),terraces.get(key,[])]:
+		for span:Dictionary in spans:
+			var delta:=p-Vector2(span.a);var t:float=delta.cross(span.front)*span.inv_det
+			if t<.015 or t>.985:continue
+			var d:float=Vector2(span.axis).cross(delta)*span.inv_det
+			if absf(d)<=float(span.width)*.55 and lerpf(span.h0,span.h1,t)>=1.2 and belts.clearance(p)>3.:return true
+	return false
+
+func paint_navigation(mask:PackedByteArray,x:int,z:int,w:int,h:int,center:Vector2)->void:
+	var low:=bucket(center+Vector2(x/4.5,z/3.9));var high:=bucket(center+Vector2((x+w)/4.5,(z+h)/3.9));var nearby:=false
+	for j in range(low.y,high.y+1):
+		for i in range(low.x,high.x+1):
+			if rims.has(Vector2i(i,j)):nearby=true;break
+	if not nearby:return
+	for j in h:
+		for i in w:
+			var k:=j*w+i
+			if mask[k]!=0 and blocks(center+Vector2((x+i)/4.5,(z+j)/3.9)):mask[k]=0
+
 func rebuild(host:Node) -> void:
 	buckets.clear()
 	rims.clear()

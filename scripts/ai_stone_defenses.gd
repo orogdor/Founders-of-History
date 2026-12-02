@@ -10,6 +10,25 @@ const TerrainPlan=preload("res://scripts/terrain_defense_plan.gd")
 const HistoricUrban=preload("res://scripts/historic_urban.gd")
 const WallDraw=preload("res://scripts/wall_draw.gd")
 const OuterSurvey=preload("res://scripts/outer_ring_survey.gd")
+const Perimeter=preload("res://scripts/ai_perimeter.gd")
+
+# Called only after exact footprint, terrain and access validation. Retain
+# prerequisites/parent links while bypassing generic house-spacing around
+# structures which the actual wall geometry demonstrably clears or joins.
+static func placement_economy(city:Dictionary,ctx:Dictionary,slot:Dictionary)->Dictionary:
+ var economy:=District.build_economy(city,ctx)
+ for i in economy.buildings.size():
+  var neighbor:Dictionary=economy.buildings[i];var joins:=WallDraw.end_join(slot,neighbor)
+  if slot.type in ["palisade","stonewall","reinforced_wall"] and neighbor.type in FORTS and not WallDraw.crosses_gate(slot,neighbor):joins=true
+  if neighbor.type in ["watchtower","stonetower"] and WallDraw.tower_joins(neighbor,slot):joins=true
+  if slot.get("perimeterReroute",false) and slot.type in ["palisade","stonewall","reinforced_wall"] and neighbor.type in ["palisade","stonewall","reinforced_wall"]:
+   for p:Vector2 in WallDraw.end_points(slot):
+    if WallDraw.wall_point_inside(p,neighbor,.55):joins=true
+   for p:Vector2 in WallDraw.end_points(neighbor):
+    if WallDraw.wall_point_inside(p,slot,.55):joins=true
+  if joins or (neighbor.type not in FORTS and not crosses(slot,neighbor,1.2)):
+   var copy:=neighbor.duplicate();copy.virtual=true;economy.buildings[i]=copy
+ return economy
 
 static func outer_survey_eligible(state:Dictionary,city:Dictionary)->bool:
  if int(state.ages[int(city.team)])>=5:return false # Modern growth does not require another medieval enclosure.
@@ -28,7 +47,7 @@ static func outer_survey_eligible(state:Dictionary,city:Dictionary)->bool:
   for b in standing:
    if b.type in ["palisade","woodgate","watchtower"] or not b.get("ready",false):return false
   for slot in old.slots:
-   if not standing.any(func(b):return Vector2(b.x,b.z).distance_to(Vector2(slot.x,slot.z))<(1.6 if slot.get("drawnWallV175",false) else 5.0)):return false
+   if not Perimeter.covered(slot,standing,true):return false
   var demand:=OuterSurvey.suburb_demand(city)
   city.outerRingNeedV204={"outside":demand.count,"cluster":demand.cluster.size(),"required":13}
   if not demand.ready:
@@ -90,7 +109,7 @@ static func continue_outer_ring(state:Dictionary,city:Dictionary,context_for:Cal
  if not city.get("outerRingPreviewOnlyV190",false):
   var missing:=0;var wooden:=0;var constructing:=0
   for slot in old.slots:
-   if not live.any(func(b):return Vector2(b.x,b.z).distance_to(Vector2(slot.x,slot.z))<(1.6 if slot.get("drawnWallV175",false) else 5.0)):missing+=1
+   if not Perimeter.covered(slot,live,true):missing+=1
   for b in live:
    if b.type in ["palisade","woodgate","watchtower"]:wooden+=1
    if not b.get("ready",false) or b.get("wallUpgradeV184")!=null:constructing+=1
@@ -443,7 +462,7 @@ static func tick(state: Dictionary,city: Dictionary,runtime: Dictionary,rule: Ca
   if blocked_deposit:continue
   if slot.type not in ["woodgate","gatehouse"] and not nav.preserves_access(slot,ctx.economy.buildings,ctx.world.get("workers",{}),ctx.economy.get("cargo",[])):continue
   var at:=Vector2(float(slot.x),float(slot.z));var passable=func(x,z,_team):return terrain.call(x,z) if terrain.is_valid() else terrain_open(nav,x,z)
-  var build_economy:=District.build_economy(city,ctx)
+  var build_economy:=placement_economy(city,ctx,slot)
   if slot.get("wallTowerV179",false):
    for index in build_economy.buildings.size():
     var b:Dictionary=build_economy.buildings[index]
@@ -468,7 +487,7 @@ static func tick(state: Dictionary,city: Dictionary,runtime: Dictionary,rule: Ca
 
 # Repair gaps in the first historic curtain with paid masonry while keeping
 # every planned gate available to its original road.
-static func repair_old(state: Dictionary,city: Dictionary,context_for: Callable,runtime_for: Callable,rule: Callable) -> bool:
+static func repair_old(state: Dictionary,city: Dictionary,context_for: Callable,runtime_for: Callable,rule: Callable,global_terrain:Callable=Callable()) -> bool:
  var team:=int(city.team);var plan:Variant=city.get("stoneDefensePlanV166")
  if int(state.ages[team])<1 or not plan is Dictionary or plan.get("slots",[]).is_empty() or float(state.time)<float(city.get("nextOldWallRepairV215",0)):return false
  city.nextOldWallRepairV215=float(state.time)+24
@@ -479,12 +498,17 @@ static func repair_old(state: Dictionary,city: Dictionary,context_for: Callable,
    var shifted:Dictionary=b.duplicate();shifted.x=float(b.x)+(int(ctx.c)-int(city.c))*225.0;shifted.z=float(b.z)+(int(ctx.r)-int(city.r))*195.0;live.append(shifted)
    if not b.get("ready",false):pending+=1
  if pending>=2:return false
+ var physical:=District.physical_buildings(city,city)
+ if global_terrain.is_valid() and float(state.time)>=float(city.get("nextPerimeterRoute",0)):
+  city.nextPerimeterRoute=float(state.time)+180.
+  var passable=func(x,z):return global_terrain.call(city,x,z).passable
+  var height=func(x,z):return global_terrain.call(city,x,z).height
+  if Perimeter.reroute(plan,physical,passable,height,crosses):city.perimeterRoutedAt=state.time
+  city.perimeterIntegrity=Perimeter.status(plan,physical,func(x,z):return global_terrain.call(city,x,z).kind)
  var stock:Dictionary=city.economy.realms[team].resources
  for old in plan.slots:
-  var point:=Vector2(old.x,old.z);var exists:=false
-  for b in live:
-   if Vector2(b.x,b.z).distance_to(point)<(1.5 if old.get("drawnWallV175",false) else 5.0):exists=true;break
-  if exists:continue
+  var point:=Vector2(old.x,old.z)
+  if Perimeter.covered(old,physical):continue
   var alternatives:Array=[old.type]
   if old.type=="palisade":alternatives=["reinforced_wall","stonewall","palisade"] if int(state.ages[team])>=4 else ["stonewall","palisade"]
   elif old.type=="woodgate":alternatives=["gatehouse","woodgate"] # A surviving second gate is no reason to seal this road.
@@ -496,16 +520,18 @@ static func repair_old(state: Dictionary,city: Dictionary,context_for: Callable,
   for type in alternatives:
    if not str(rule.call(ctx,type)).is_empty():continue
    var slot:Dictionary=old.duplicate(true);slot.type=type;slot.x=point.x-dc*225.0;slot.z=point.y-dr*195.0;slot.plannedDefense=true;slot.oldPerimeterRepairV215=true
+   if type in ["palisade","stonewall","reinforced_wall"] and ctx.economy.buildings.any(func(b):return WallDraw.crosses_gate(slot,b)):continue
    if blocked(slot,ctx.economy.buildings,nav):continue
    if type not in ["woodgate","gatehouse"] and not nav.preserves_access(slot,ctx.economy.buildings,ctx.world.get("workers",{}),ctx.economy.get("cargo",[])):continue
    var cost:Dictionary=Econ.DATA.data.buildings[type].cost
    if not Econ.can_afford(stock,cost) or float(stock.get("wood",0))-float(cost.get("wood",0))<12 or float(stock.get("stone",0))-float(cost.get("stone",0))<18 or (float(cost.get("plank",0))>0 and float(stock.get("plank",0))-float(cost.get("plank",0))<8):
     city.aiOldPerimeterV215={"reason":"saving","at":state.time,"type":type};return false
-   var economy:=District.build_economy(city,ctx);var passable=func(x,z,_team):return terrain_open(nav,x,z)
+   var economy:=placement_economy(city,ctx,slot)
+   var passable=func(x,z,_team):return terrain_open(nav,x,z)
    var result:=Econ.place_building(economy,team,type,Vector2(slot.x,slot.z),passable,Callable(),true)
    if result.has("error"):continue
    var building:Dictionary=result.building
-   for key in ["wallAxis","wallAngleV175","palisadeSpanV167","extendedPalisadeV166","drawnWallV175"]:
+   for key in ["wallAxis","wallAngleV175","palisadeSpanV167","extendedPalisadeV166","drawnWallV175","cliffEmbedStartV179","cliffEmbedEndV179","from","to","perimeterReroute"]:
     if slot.has(key):building[key]=slot[key]
    building.fortificationEra=int(state.ages[team]);building.historicPerimeterV139=true;building.oldPerimeterRepairV215=true;building.plannedDefense=true
    ctx.economy.buildings.append(building);Builder.clear_footprint(ctx.world,building);nav.rebuild(ctx.economy.buildings,ctx.world.resources)

@@ -23,7 +23,7 @@ static func barrier(origin:Vector2,angle:float,limit:float,passable:Callable,fea
   var p:=origin+direction*r
   if not passable.call(p.x,p.y):
    var kind:String=feature.call(p.x,p.y)
-   return {"r":r,"kind":kind} if kind in ["mountain","water","river"] else null
+   return {"r":r,"kind":kind} if kind in ["mountain","cliff","water","river"] else null
   r+=2
  return null
 static func occupied(slot:Dictionary,buildings:Array,crosses:Callable)->bool:
@@ -54,8 +54,8 @@ static func finish_run(run:Array,slots:Array,wall:String,buildings:Array,passabl
  for i in plan.segments.size():
   var slot:Dictionary=plan.segments[i];slot.type=wall;slot.plannedDefense=true;slot.terrainDefenseV176=true
   var first:Dictionary=run.front();var last:Dictionary=run.back()
-  slot.cliffEmbedStartV179=5 if i==0 and not passable.call(first.x,first.z) and feature.call(first.x,first.z)=="mountain" else 0
-  slot.cliffEmbedEndV179=5 if i==plan.segments.size()-1 and not passable.call(last.x,last.z) and feature.call(last.x,last.z)=="mountain" else 0
+  slot.cliffEmbedStartV179=5 if i==0 and not passable.call(first.x,first.z) and feature.call(first.x,first.z) in ["mountain","cliff"] else 0
+  slot.cliffEmbedEndV179=5 if i==plan.segments.size()-1 and not passable.call(last.x,last.z) and feature.call(last.x,last.z) in ["mountain","cliff"] else 0
   if occupied(slot,buildings,crosses) or not Wall.terrain_error(slot,passable,height).is_empty():run.clear();return false
   slots.append(slot)
  run.clear();return true
@@ -80,7 +80,7 @@ static func plan(city:Dictionary,buildings:Array,seed:int,passable:Callable,feat
   var hit:Variant=barrier(origin,a,minf(base+64,limit+3),passable,feature)
   rays.append({"radius":base,"limit":limit,"barrier":hit})
   if hit==null or hit.r<24:continue
-  var score:float=hit.r+(-14 if hit.kind=="mountain" else 0)
+  var score:float=hit.r+(-14 if hit.kind in ["mountain","cliff"] else 0)
   if anchor==null or score<float(anchor.score):anchor={"r":hit.r,"kind":hit.kind,"angle":a,"score":score}
  var points:=[]
  for i in 32:
@@ -90,7 +90,7 @@ static func plan(city:Dictionary,buildings:Array,seed:int,passable:Callable,feat
   # A shorter scan sees the same first obstacle if it reaches that far.
   var hit:Variant=ray.barrier
   if hit!=null:
-   if hit.kind=="mountain":
+   if hit.kind in ["mountain","cliff"]:
     if anchor!=null and angle_distance(angle,float(anchor.angle))<PI*0.39:r=minf(maxf(base,float(hit.r)+3),limit+3)
    elif float(hit.r)<=minf(r+2,limit+1):r=minf(r,float(hit.r)-6)
   points.append(origin+Vector2(cos(angle),sin(angle))*r)
@@ -146,7 +146,7 @@ static func plan(city:Dictionary,buildings:Array,seed:int,passable:Callable,feat
  var natural:=[];var run:=[];var terrain_run:=[];var last:Variant=null
  for p in ordered:
   var dry:bool=passable.call(p.x,p.z)
-  if p.kind=="wall" and not dry and feature.call(p.x,p.z)!="mountain":return null
+  if p.kind=="wall" and not dry and feature.call(p.x,p.z) not in ["mountain","cliff"]:return null
   if p.kind=="wall" and dry:
    if run.is_empty() and last!=null and last.kind=="wall" and not passable.call(last.x,last.z):run.append(last)
    if not terrain_run.is_empty():natural.append({"kind":terrain_run[0].feature,"points":terrain_run.map(func(v):return {"x":v.x,"z":v.z})});terrain_run.clear()
@@ -157,7 +157,7 @@ static func plan(city:Dictionary,buildings:Array,seed:int,passable:Callable,feat
     if not finish_run(run,slots,wall,buildings,passable,feature,height,crosses):return null
    if p.kind=="wall":
     var kind:String=feature.call(p.x,p.z)
-    if kind not in ["mountain","water","river"]:return null
+    if kind not in ["mountain","cliff","water","river"]:return null
     var terrain:Dictionary=p.duplicate();terrain.feature=kind;terrain_run.append(terrain)
    elif not terrain_run.is_empty():natural.append({"kind":terrain_run[0].feature,"points":terrain_run.map(func(v):return {"x":v.x,"z":v.z})});terrain_run.clear()
   last=p
