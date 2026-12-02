@@ -1,5 +1,7 @@
 extends RefCounted
 
+const FortProfile=preload("res://scripts/fortification_profile.gd")
+const FortModels=preload("res://scripts/fortification_models.gd")
 const Navigation=preload("res://scripts/local_navigation.gd")
 const PeriodLod=preload("res://scripts/house_period_city_lod.gd")
 const StoneDwelling=preload("res://scripts/stone_map_dwelling.gd")
@@ -20,6 +22,7 @@ static func stamp(buildings: Array, age := 0) -> String:
 	for b in buildings:
 		if hidden_on_map(b.type, age) or float(b.get("hp",0))<=0 or b.get("virtual",false):continue
 		parts.append("%s:%s:%s:%s:%s" % [b.type,b.get("ready",false),roundi(float(b.x)),roundi(float(b.z)),b.get("buildingRotationV228",b.get("wallAngleV175",0))])
+		if b.type in FortProfile.TYPES:parts.append(str([b.get("fortificationFinish",0),b.get("woodFortTierV1757",1),hash(b.get("houseDesignV354",{}))]))
 		if age in [1,2]:
 			if not b.get("houseDesignV354",{}).is_empty():
 				parts.append(str(hash(b.houseDesignV354)))
@@ -102,11 +105,14 @@ static func map_rotation(building: Dictionary, age: int, coast_plan: Dictionary,
 
 static func build(buildings: Array,origin: Vector3,height: Callable,tile:=Vector2i.ZERO,age:=0) -> Node3D:
 	var root:=Node3D.new();root.name="TownBuildings"
+	add_fortifications(root,buildings,origin,height,age)
 	var groups: Dictionary={}
 	var plans: Dictionary={}
 	var kinds: Dictionary={}
 	for item in layout(buildings, age).list:
-		var b: Dictionary=item.building;var name: String=MODELS.get(b.type,"house") if age==0 else PeriodLod.category(b.type,age)
+		var b: Dictionary=item.building
+		if FortProfile.uses_model(b):continue
+		var name: String=MODELS.get(b.type,"house") if age==0 else PeriodLod.category(b.type,age)
 		var saved: Dictionary = b.get("houseDesignV354",{})
 		if age in [1,2] and (name.begins_with("bronze_") or name.begins_with("iron_")) and Styles.age_of(str(saved.get("id",""))) == age and str(saved.id).get_slice("@",0)==b.type:
 			# The full key is only built on map refresh. Identical custom layouts
@@ -163,3 +169,26 @@ static func build(buildings: Array,origin: Vector3,height: Callable,tile:=Vector
 			batch.set_instance_custom_data(i,Color(float(variant)/7.0,0,0,0))
 		var visual:=MultiMeshInstance3D.new();visual.multimesh=batch;root.add_child(visual)
 	return root
+
+static func add_fortifications(root:Node3D,buildings:Array,origin:Vector3,height:Callable,age:int) -> void:
+	var factor:float=layout(buildings,age).scale;var extent:=1.0
+	for b:Dictionary in buildings:
+		if FortProfile.uses_model(b):extent=maxf(extent,maxf(absf(float(b.x))+5,absf(float(b.z))+5))
+	factor=minf(factor,94.0/extent)
+	var scale:=Vector3(.04*factor/4.5,.04*factor/4.2,.04*factor/3.9)
+	var groups:Dictionary={}
+	for b:Dictionary in buildings:
+		if not FortProfile.uses_model(b) or b.get("virtual",false) or float(b.get("hp",0))<=0:continue
+		var model:=FortModels.create(b,age,buildings,false)
+		var basis:=Basis.from_scale(scale)*Basis(Vector3.UP,FortProfile.angle(b))
+		if not b.get("ready",false):basis=basis.scaled_local(Vector3(1,.5,1))
+		var point:=Vector3(float(b.x)*scale.x,0,float(b.z)*scale.z);point.y=float(height.call(origin+point))-float(height.call(origin))
+		for visual:MeshInstance3D in model.get_children():
+			var key:=visual.mesh.get_instance_id()
+			if not groups.has(key):groups[key]={"mesh":visual.mesh,"transforms":[]}
+			groups[key].transforms.append(Transform3D(basis,point)*visual.transform)
+		model.free()
+	for group:Dictionary in groups.values():
+		var batch:=MultiMesh.new();batch.transform_format=MultiMesh.TRANSFORM_3D;batch.mesh=group.mesh;batch.instance_count=group.transforms.size()
+		for i in group.transforms.size():batch.set_instance_transform(i,group.transforms[i])
+		var visual:=MultiMeshInstance3D.new();visual.multimesh=batch;root.add_child(visual)

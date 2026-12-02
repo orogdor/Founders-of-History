@@ -207,6 +207,8 @@ static func building_design_id(type: String,age: int,design: Dictionary,tier:=1)
 	return "palisade-tier2" if id=="palisade" and tier==2 else id
 
 func create_designed_building(type: String,age: int,design: Dictionary={},tier:=1,variation:=0,inland_coast:=false) -> Node3D:
+	if type in preload("res://scripts/fortification_profile.gd").TYPES and design.is_empty():
+		return preload("res://scripts/fortification_models.gd").create({"type":type,"woodFortTierV1757":tier,"x":0,"z":0},age)
 	if type=="dock":
 		var dock:=MeshInstance3D.new()
 		dock.mesh=preload("res://scripts/shore_dock.gd").mesh()
@@ -523,16 +525,21 @@ func construction_tempo() -> float:
 	return 1.0
 
 func configure_wall_transform(model: Node3D,b: Dictionary) -> void:
-	if b.type in ["palisade","stonewall","reinforced_wall"] and float(b.get("palisadeSpanV167",0))>0:
+	if not model.get_meta("fortification_model",false) and b.type in ["palisade","stonewall","reinforced_wall"] and float(b.get("palisadeSpanV167",0))>0:
 		var start_embed:=float(b.get("cliffEmbedStartV179",0));var end_embed:=float(b.get("cliffEmbedEndV179",0));var shift:float=(end_embed-start_embed)/2.0;var angle:=float(b.get("wallAngleV175",0))
 		model.scale.x=(float(b.palisadeSpanV167)+start_embed+end_embed)/float(model.get_meta("palisade_model_span",7.0));model.position.x+=cos(angle)*shift;model.position.z-=sin(angle)*shift
-	elif b.get("extendedPalisadeV166",false) and b.type in ["palisade","woodgate","gatehouse"]:model.scale.x=2.0
+	elif b.get("extendedPalisadeV166",false) and b.type in ["woodgate","gatehouse"]:model.scale.x=2.0
 	var default_angle:=PI/2 if b.get("wallAxis",false) and b.type in ["palisade","stonewall","reinforced_wall","woodgate","gatehouse"] else 0.0
 	model.rotation.y=float(b.get("buildingRotationV228",b.get("wallAngleV175",b.get("shoreAngle",default_angle))))
 	if b.has("shoreAngle"):
 		model.rotation.y+=float(model.get_meta("coast_art_yaw",0.0))
 
 func sync_buildings(city: Dictionary,age:=0) -> void:
+	var fort_neighbors:Array=city.economy.buildings;var owner_node:Node=get_parent()
+	while owner_node!=null:
+		if owner_node.has_method("fortification_neighbors"):
+			fort_neighbors=owner_node.fortification_neighbors(city);break
+		owner_node=owner_node.get_parent()
 	visual_period=clampi(age,0,6)
 	var had_period_buildings:=not period_building_ground.is_empty()
 	period_building_ground.clear()
@@ -562,7 +569,10 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 		clear_area(b.x,b.z,LocalNavigation.clearance(b))
 		var y := display_height(b.x,b.z)
 		var variation:=PaintedMaterials.variant_at(tree_cell,Vector2(b.x,b.z),b.type)
-		var model := create_designed_building(b.type,age,b.get("houseDesignV354",{}),int(b.get("woodFortTierV1757",1)),variation,b.get("inlandCoast",false))
+		var model:Node3D
+		if preload("res://scripts/fortification_profile.gd").uses_model(b):
+			model=preload("res://scripts/fortification_models.gd").create(b,age,fort_neighbors)
+		else:model=create_designed_building(b.type,age,b.get("houseDesignV354",{}),int(b.get("woodFortTierV1757",1)),variation,b.get("inlandCoast",false))
 		if model==null:
 			continue
 		if b.type=="field":

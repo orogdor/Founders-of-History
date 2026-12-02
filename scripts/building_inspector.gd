@@ -13,6 +13,8 @@ var title_label: Label
 var caption: Label
 var preview: TextureRect
 var preview_path:=""
+var fort_choices:HBoxContainer
+var fort_choice_key:Array=[]
 var values: Dictionary={}
 var worker_limit: SpinBox
 var worker_row: HBoxContainer
@@ -44,6 +46,7 @@ func _ready() -> void:
 	title_label.add_theme_font_size_override("font_size",19);title_label.add_theme_font_override("font",bold);title_label.add_theme_color_override("font_color",Color("f1d795"));header.add_child(title_label)
 	var close:=Button.new();close.text="✕";close.custom_minimum_size=Vector2(40,40);close.tooltip_text="Sulge hoone info";close.pressed.connect(dismiss);header.add_child(close)
 	preview=TextureRect.new();preview.custom_minimum_size.y=112;preview.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;preview.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;preview.mouse_filter=Control.MOUSE_FILTER_IGNORE;body.add_child(preview)
+	fort_choices=HBoxContainer.new();fort_choices.visible=false;fort_choices.add_theme_constant_override("separation",6);body.add_child(fort_choices)
 	caption=Label.new();caption.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;caption.add_theme_font_size_override("font_size",11);body.add_child(caption)
 	var list:=VBoxContainer.new();list.add_theme_constant_override("separation",0);body.add_child(list)
 	for pair in [["status","Seisund"],["hp","Seisukord"],["workers","Töölised"],["efficiency","Tõhusus"],["production","Toodang / töötsükkel"],["input","Kuluvad ressursid / tsükkel"],["cost","Ehitamise maksumus"],["science_base","Linna baasteadus"],["science_institutions","Haridusasutused"],["science_bonus","Avastuste boonus"],["science_total","Linna teadus kokku"],["technology","Avastamine"],["progress","Ehitusjärgus"],["remaining","Materjali platsile viia"],["research_activity","Teadustöö aktiivsus"]]:
@@ -142,9 +145,11 @@ func refresh() -> void:
 	if art.is_empty():art="res://assets/ui/ui-art-v263_bld_%s.webp"%str(b.type)
 	if art!=preview_path:
 		preview_path=art;preview.texture=load(art) if ResourceLoader.exists(art) else null;preview.visible=preview.texture!=null
+	refresh_fort_choices(b,era)
 	var educational: bool=b.type in Research.EDUCATION_TYPES
 	var description: String="Eraldi põld · %s × %s ühikut" % [b.get("width",16),b.get("depth",16)] if b.type=="field" else "Põllutalu · "+str(b.get("farming",{}).get("tool","vajab eraldi põldu")) if b.type=="farm" else "Loomafarm · kariloomad, liha ja veevajadus" if b.type=="pasture" else "Tootmishoone" if not str(definition.get("out","")).is_empty() else "Haridusasutus · linna teadus ×1,5 (valmis ja aktiivne)" if educational else "Elamu · "+("täiustatud · 2× mahutavus" if b.get("houseUpgradeLevelV218",0) else "tavaline") if b.type=="house" else "Linna peahoone" if b.type=="hall" else "Linnahoone"
 	caption.text=era_name+" · "+str(city.name);caption.tooltip_text=description
+	if b.type in host.FortProfile.TYPES:caption.text=host.FortProfile.ERA_NAMES[era]+" · "+host.FortProfile.finishes(b,era)[posmod(int(b.get("fortificationFinish",0)),3)]
 	restock_herd.visible=b.type=="pasture" and int(city.team)==0 and b.get("ready",false)
 	if restock_herd.visible:
 		caption.text+=" · Kari %d/6"%int(b.get("mythicHerd",6))
@@ -238,3 +243,24 @@ func remove_building() -> void:
 		visible = false
 	pending_removal = null
 
+
+func refresh_fort_choices(building:Dictionary,era:int) -> void:
+	fort_choices.visible=building.type in host.FortProfile.TYPES
+	if not fort_choices.visible:return
+	preview.visible=false
+	var key:=[building.type,era,building.get("woodFortTierV1757",1),building.get("fortificationFinish",0),not building.get("houseDesignV354",{}).is_empty()]
+	if key==fort_choice_key:return
+	fort_choice_key=key
+	for child in fort_choices.get_children():fort_choices.remove_child(child);child.queue_free()
+	var finishes:Array=host.FortProfile.finishes(building,era)
+	for i in 3:
+		var choice:=Button.new();choice.custom_minimum_size=Vector2(102,88);choice.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		choice.tooltip_text=finishes[i]+" · sama tugevus ja hind. Asendab selle ehitise varasema vabakujunduse.";choice.toggle_mode=true;choice.button_pressed=i==int(key[3]) and not key[4];choice.disabled=not building.get("ready",false)
+		choice.pressed.connect(func():host.set_fortification_finish(i);refresh());fort_choices.add_child(choice)
+		var viewport:=SubViewport.new();viewport.size=Vector2i(190,148);viewport.own_world_3d=true;viewport.render_target_update_mode=SubViewport.UPDATE_ONCE;choice.add_child(viewport)
+		var env:=WorldEnvironment.new();env.environment=Environment.new();env.environment.background_mode=Environment.BG_COLOR;env.environment.background_color=Color("24302c");env.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR;env.environment.ambient_light_color=Color("d4dce2");env.environment.ambient_light_energy=.7;viewport.add_child(env)
+		var sun:=DirectionalLight3D.new();sun.rotation_degrees=Vector3(-50,-32,0);sun.light_energy=1.1;viewport.add_child(sun)
+		var example:=building.duplicate();example.erase("houseDesignV354");example.fortificationFinish=i;example.palisadeSpanV167=7;example.fortificationEra=era
+		var model:Node3D=host.FortModels.create(example,era);viewport.add_child(model)
+		var camera:=Camera3D.new();camera.projection=Camera3D.PROJECTION_ORTHOGONAL;camera.size=17 if building.type in host.FortProfile.TOWERS else 11;camera.position=Vector3(12,9,16);viewport.add_child(camera);camera.look_at(Vector3(0,3.8,0));camera.current=true
+		var image:=TextureRect.new();image.texture=viewport.get_texture();image.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;image.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;image.mouse_filter=Control.MOUSE_FILTER_IGNORE;choice.add_child(image);image.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);image.offset_left=4;image.offset_top=4;image.offset_right=-4;image.offset_bottom=-4

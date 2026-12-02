@@ -1,4 +1,5 @@
 extends RefCounted
+const Profile=preload("res://scripts/fortification_profile.gd")
 const SPACING:=7.0
 const MAX_SEGMENTS:=10
 const MIN_LENGTH:=3.0
@@ -83,7 +84,7 @@ static func plan(points: Array,shape: String="straight",max_segments:=MAX_SEGMEN
  return {"shape":shape,"curve":curve,"sampled":sampled,"segments":segments,"length":length,"count":segments.size()}
 
 static func terrain_error(wall: Dictionary,passable: Callable,height: Callable=Callable()) -> String:
- var span:=float(wall.get("palisadeSpanV167",7));var half:=span/2.0;var angle:=float(wall.get("wallAngleV175",NAN))
+ var span:=Profile.span(wall);var half:=span/2.0;var angle:=float(wall.get("wallAngleV175",NAN))
  if not is_finite(span) or span<2.4 or span>8 or not is_finite(angle):return "Müürijupi pikkus või pöördenurk ei sobi."
  if not passable.call(float(wall.x),float(wall.z)):return "Müüri keskkoht peab olema kuival, läbitaval maal."
  var c:=cos(angle);var s:=sin(angle);var depth:=2.35 if wall.type=="palisade" and int(wall.get("woodFortTierV1757",1))==2 else 1.1
@@ -103,10 +104,15 @@ static func snap_ends(points: Array,buildings: Array,range_:=4.0) -> Array:
  for i in [0,result.size()-1]:
   var p:=point(result[i]);var other:=point(result[result.size()-1 if i==0 else 0]);var best:Variant=null;var best_score:=INF
   for building in buildings:
-   if float(building.get("hp",0))<=0 or building.get("virtual",false) or building.type not in ["watchtower","stonetower","woodgate","gatehouse"]:continue
+   if float(building.get("hp",0))<=0 or building.get("virtual",false) or building.type not in Profile.TYPES:continue
+   if building.type in Profile.WALLS:
+    for target: Vector2 in end_points(building):
+     var d:=p.distance_to(target);var score:=d+target.distance_to(other)*.0001
+     if d<=range_ and score<best_score:best_score=score;best=target
+    continue
    var angle:=float(building.get("buildingRotationV228",building.get("wallAngleV175",PI/2 if building.get("wallAxis",false) else 0)));var c:=cos(angle);var s:=sin(angle)
    var dx:float=p.x-building.x;var dz:float=p.y-building.z;var x:=dx*c-dz*s;var z:=dx*s+dz*c
-   var gate:bool=building.type in ["woodgate","gatehouse"];var half:=7.0 if gate and building.get("extendedPalisadeV166",false) else 3.5 if gate else 4.7
+   var gate:bool=building.type in ["woodgate","gatehouse"];var half:=7.0 if gate and building.get("extendedPalisadeV166",false) else 3.5 if gate else Profile.tower_radius(building)-.1
    var candidates:=[Vector2(-half,0),Vector2(half,0)] if gate else [Vector2(-half,clampf(z,-half,half)),Vector2(half,clampf(z,-half,half)),Vector2(clampf(x,-half,half),-half),Vector2(clampf(x,-half,half),half)]
    var inside:=absf(x)<=half and absf(z)<=(2.0 if gate else half);var limit:=maxf(range_,half+0.5) if inside else range_
    for q in candidates:
@@ -117,13 +123,14 @@ static func snap_ends(points: Array,buildings: Array,range_:=4.0) -> Array:
 
 static func crosses_gate(wall: Dictionary,gate: Dictionary,clearance:=2.25) -> bool:
  if gate.is_empty() or gate.get("type","") not in ["woodgate","gatehouse"] or float(gate.get("hp",0))<=0:return false
- var span:=float(wall.get("palisadeSpanV167",7));var angle:=float(wall.get("wallAngleV175",PI/2 if wall.get("wallAxis",false) else 0));var samples:=maxi(12,ceili(span*5))
+ var span:=Profile.span(wall);var angle:=Profile.angle(wall);var samples:=maxi(12,ceili(span*5))
  for i in range(samples+1):
   var v:float=(float(i)/samples-0.5)*span;var x:float=wall.x+cos(angle)*v;var z:float=wall.z-sin(angle)*v
-  if absf(x-float(gate.x))<clearance and absf(z-float(gate.z))<clearance:return true
+  var local:=Profile.local_point(Vector2(x,z),gate)
+  if absf(local.x)<clearance and absf(local.y)<clearance:return true
  return false
 static func wall_point_inside(p: Vector2,wall: Dictionary,pad:=0.0) -> bool:
- var angle:=float(wall.get("wallAngleV175",PI/2 if wall.get("wallAxis",false) else 0));var span:=float(wall.get("palisadeSpanV167",7));var depth:=2.35 if wall.get("type","")=="palisade" and int(wall.get("woodFortTierV1757",1))==2 else 1.1
+ var angle:=Profile.angle(wall);var span:=Profile.span(wall);var depth:=Profile.depth(wall)
  var dx:=p.x-float(wall.x);var dz:=p.y-float(wall.z);var c:=cos(angle);var s:=sin(angle)
  return absf(dx*c-dz*s)<=span/2+pad and absf(dx*s+dz*c)<=depth+pad
 
@@ -145,10 +152,14 @@ static func shares_wall(tower: Dictionary,wall: Dictionary) -> bool:
  return tower.get("type","") in ["watchtower","stonetower"] and tower.get("team",-1)==wall.get("team",-2) and tower_joins(tower,wall)
 
 static func tower_joins(tower: Dictionary,wall: Dictionary) -> bool:
- if wall.get("type","") not in ["palisade","stonewall","reinforced_wall"]:return false
- var angle:=float(wall.get("wallAngleV175",PI/2 if wall.get("wallAxis",false) else 0));var dx:=float(tower.x)-float(wall.x);var dz:=float(tower.z)-float(wall.z)
- var depth:=2.35 if wall.type=="palisade" and int(wall.get("woodFortTierV1757",1))==2 else 1.1
- return absf(dx*cos(angle)-dz*sin(angle))<=float(wall.get("palisadeSpanV167",7))/2+4.5 and absf(dx*sin(angle)+dz*cos(angle))<=depth+0.5
+ if wall.get("type","") not in Profile.WALLS:return false
+ var angle:=Profile.angle(wall);var ta:=Profile.angle(tower)
+ var u:=Vector2(cos(angle),-sin(angle));var v:=Vector2(sin(angle),cos(angle));var tu:=Vector2(cos(ta),-sin(ta));var tv:=Vector2(sin(ta),cos(ta))
+ var delta:=point(tower)-point(wall)
+ for axis:Vector2 in [u,v,tu,tv]:
+  var radius:=Profile.span(wall)*.5*absf(axis.dot(u))+Profile.depth(wall)*absf(axis.dot(v))+Profile.tower_radius(tower)*(absf(axis.dot(tu))+absf(axis.dot(tv)))
+  if absf(delta.dot(axis))>radius:return false
+ return true
 
 static func end_points(wall: Dictionary) -> Array:
  var angle:=float(wall.get("buildingRotationV228",wall.get("wallAngleV175",PI/2 if wall.get("wallAxis",false) else 0)))
@@ -156,6 +167,7 @@ static func end_points(wall: Dictionary) -> Array:
  return [Vector2(float(wall.x)-cos(angle)*half,float(wall.z)+sin(angle)*half),Vector2(float(wall.x)+cos(angle)*half,float(wall.z)-sin(angle)*half)]
 
 static func end_join(first: Dictionary,second: Dictionary) -> bool:
+ if first.get("type","") in Profile.WALLS and second.get("type","") in Profile.WALLS and point(first).distance_to(point(second))<1.0:return false
  var a:=first;var b:=second;var gates:=["woodgate","gatehouse"];var towers:=["watchtower","stonetower"]
  if a.get("type","") in towers and b.get("drawnWallV175",false):a=second;b=first
  if a.get("drawnWallV175",false) and b.get("type","") in towers:
@@ -171,10 +183,42 @@ static func end_join(first: Dictionary,second: Dictionary) -> bool:
    if not blocked:return true
   return false
  if a.get("type","") in gates and b.get("drawnWallV175",false):a=second;b=first
- if not a.get("drawnWallV175",false) or (not b.get("drawnWallV175",false) and b.get("type","") not in gates):return false
+ if a.get("type","") not in Profile.WALLS or b.get("type","") not in Profile.WALLS+gates:return false
  var angle:=float(b.get("buildingRotationV228",b.get("wallAngleV175",PI/2 if b.get("wallAxis",false) else 0)));var dx:=float(a.x)-float(b.x);var dz:=float(a.z)-float(b.z)
  if absf(dx*cos(angle)-dz*sin(angle))<float(b.get("palisadeSpanV167",7))/2-0.8 and absf(dx*sin(angle)+dz*cos(angle))<0.4:return false
  for p in end_points(a):
   for q in end_points(b):
    if p.distance_to(q)<=0.8:return true
  return false
+
+static func visible_spans(wall: Dictionary,buildings: Array) -> Array:
+ var ranges: Array=[Vector2(-Profile.span(wall)*.5-float(wall.get("cliffEmbedStartV179",0)),Profile.span(wall)*.5+float(wall.get("cliffEmbedEndV179",0)))]
+ for tower: Dictionary in buildings:
+  if tower.get("type","") not in Profile.TOWERS or not tower.get("ready",false) or float(tower.get("hp",0))<=0 or tower.get("team",-1)!=wall.get("team",-2) or not tower_joins(tower,wall):continue
+  # Slab intersection with the actual tower footprint, in tower coordinates.
+  var ends:=end_points(wall);var a:=Profile.local_point(ends[0],tower);var d:=Profile.local_point(ends[1],tower)-a
+  var enter:=0.0;var leave:=1.0;var intersects:=true
+  for axis in 2:
+   var extent:=Profile.tower_radius(tower)
+   if absf(d[axis])<.00001:
+    if absf(a[axis])>extent:intersects=false;break
+   else:
+    var t1:=(-extent-a[axis])/d[axis];var t2:=(extent-a[axis])/d[axis]
+    enter=maxf(enter,minf(t1,t2));leave=minf(leave,maxf(t1,t2))
+  if not intersects or leave<=enter:continue
+  var cut:=Vector2((enter-.5)*Profile.span(wall),(leave-.5)*Profile.span(wall));var next:=[]
+  for interval: Vector2 in ranges:
+   if cut.y<=interval.x or cut.x>=interval.y:next.append(interval);continue
+   if cut.x>interval.x+.05:next.append(Vector2(interval.x,cut.x))
+   if cut.y<interval.y-.05:next.append(Vector2(cut.y,interval.y))
+  ranges=next
+ return ranges
+
+static func overlaps_box(wall: Dictionary,at: Vector2,half: Vector2,pad:=0.0) -> bool:
+ # SAT between a rotated wall rectangle and an existing clearance AABB.
+ var a:=Profile.angle(wall);var u:=Vector2(cos(a),-sin(a));var v:=Vector2(sin(a),cos(a))
+ var d:=at-point(wall);var along:=Profile.span(wall)*.5+pad;var across:=Profile.depth(wall)+pad
+ for axis: Vector2 in [Vector2.RIGHT,Vector2.DOWN,u,v]:
+  var radius:=along*absf(axis.dot(u))+across*absf(axis.dot(v))+half.x*absf(axis.x)+half.y*absf(axis.y)
+  if absf(d.dot(axis))>=radius:return false
+ return true

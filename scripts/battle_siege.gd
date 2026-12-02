@@ -4,6 +4,7 @@ const BLOCKING_FORTIFICATIONS=["palisade","woodgate","stonewall","reinforced_wal
 const Diplomacy=preload("res://scripts/diplomacy_rules.gd")
 const Districts=preload("res://scripts/district_context.gd")
 const Rules=preload("res://scripts/battle_siege_rules.gd")
+const FortProfile=preload("res://scripts/fortification_profile.gd")
 const WALL_SECTIONS=["palisade","woodgate","stonewall","reinforced_wall","gatehouse"]
 
 static func supported(_city: Dictionary) -> bool:
@@ -27,7 +28,7 @@ static func attach_sections(battle: Dictionary,city: Dictionary) -> void:
   Rules.prepare_wall(building)
   var high: bool=building.type in ["palisade","woodgate"] and int(building.get("woodFortTierV1757",1))==2
   var profile: Dictionary=Rules.PROFILES.get(building.type,{})
-  battle.siegeSections.append({"walkable":building.type not in ["palisade","woodgate"] or high,"height":7.25 if high else float(profile.get("height",3.8)),"index":index,"type":building.type,"x":building.x,"z":building.z,"team":building.team,"wallAxis":building.get("wallAxis",0),"hp":building.hp,"maxHp":building.get("damageMaxHp",building.hp),"breached":float(building.hp)<=0})
+  battle.siegeSections.append({"walkable":building.type not in ["palisade","woodgate"] or high,"height":FortProfile.floor_height(building),"index":index,"type":building.type,"x":building.x,"z":building.z,"team":building.team,"wallAxis":building.get("wallAxis",0),"wallAngleV175":FortProfile.angle(building),"palisadeSpanV167":FortProfile.span(building),"hp":building.hp,"maxHp":building.get("damageMaxHp",building.hp),"breached":float(building.hp)<=0})
  battle.siegeProtected=not battle.siegeSections.is_empty()
  battle.keepProtected=false
  for building in city.economy.buildings:
@@ -78,9 +79,10 @@ static func fortify(battle: Dictionary,city: Dictionary,state: Dictionary) -> vo
     var unit: Dictionary=state.units[source];var post: Variant=unit.get("garrison")
     if int(unit.team)!=int(city.team) or float(unit.hp)<=0 or not post is Dictionary or int(post.get("c",-1))!=int(city.c) or int(post.get("r",-1))!=int(city.r) or float(post.get("x",INF))!=float(building.x) or float(post.get("z",INF))!=float(building.z):continue
     var high: bool=type=="palisade" and int(building.get("woodFortTierV1757",1))==2
-    var height:=7.25 if high else 6.0 if type=="keep" else float(Rules.PROFILES.get(type,{}).get("height",0))
+    var height:=6.0 if type=="keep" else FortProfile.floor_height(building,age)
     var axis:=bool(building.get("wallAxis",false))
-    var squad={"source":source,"team":unit.team,"kind":unit.kind,"grade":unit.get("grade","standard"),"experienceMultiplier":unit.get("experienceMultiplier",1),"wallWalk":true,"hp":unit.hp,"maxHp":unit.get("maxHp",unit.hp),"morale":unit.get("morale",100),"x":float(building.x)+(0 if axis else (slot-0.5)*1.6),"z":float(building.z)+((slot-0.5)*1.6 if axis else 0),"heading":PI/2 if axis else 0,"target":null,"cool":0,"guardPost":true,"wallElevation":height,"wallType":type,"advance":false}
+    var guard_point:=FortProfile.world_point(Vector2((slot-.5)*1.6,0),building)
+    var squad={"source":source,"team":unit.team,"kind":unit.kind,"grade":unit.get("grade","standard"),"experienceMultiplier":unit.get("experienceMultiplier",1),"wallWalk":true,"hp":unit.hp,"maxHp":unit.get("maxHp",unit.hp),"morale":unit.get("morale",100),"x":guard_point.x,"z":guard_point.y,"heading":PI/2 if axis else 0,"target":null,"cool":0,"guardPost":true,"wallElevation":height,"wallType":type,"advance":false}
     if unit.has("menCount"):squad.menCount=unit.menCount
     if unit.get("soldiers") is Array:squad.soldiers=unit.soldiers.duplicate(true)
     battle.squads.append(squad);slot+=1
@@ -88,14 +90,17 @@ static func fortify(battle: Dictionary,city: Dictionary,state: Dictionary) -> vo
   if float(building.get("assigned",0))>=0.99:
    var post={"x":building.x,"z":building.z,"team":city.team,"buildingIndex":index,"active":true,"individualGuards":true,"damage":12 if type=="stonetower" else 8,"range":31 if type=="stonetower" else 25,"cool":0,"ballista":null}
    var known: Array=state.research[int(city.team)].get("known",[]) if int(city.team)<state.get("research",[]).size() else []
-   if age>=2 and "ancient_artillery" in known:post.ballista={"range":50,"damage":24,"reload":6,"cool":0,"height":(6.4 if building.get("bronzeWall",false) else 7.55 if type=="stonetower" else 7.25)+0.65}
+   if age>=2 and "ancient_artillery" in known:post.ballista={"range":50,"damage":24,"reload":6,"cool":0,"height":FortProfile.floor_height(building,age)+0.65}
    battle.defensePosts.append(post)
-  var height:=6.4 if building.get("bronzeWall",false) else 7.55 if type=="stonetower" else 4.85 if age==0 else 6.875
-  battle.siegeSections.append({"index":index,"type":type,"tower":true,"walkable":true,"x":building.x,"z":building.z,"height":height,"hp":building.hp,"maxHp":building.get("damageMaxHp",building.hp),"breached":false,"team":city.team})
+  var height:=FortProfile.floor_height(building,age)
+  battle.siegeSections.append({"index":index,"type":type,"tower":true,"walkable":true,"wallAngleV175":FortProfile.angle(building),"x":building.x,"z":building.z,"height":height,"hp":building.hp,"maxHp":building.get("damageMaxHp",building.hp),"breached":false,"team":city.team})
   if int(building.get("guardOwner",-1))!=int(city.team):
    building.guardOwner=city.team;building.towerGuards=[]
    for slot in 5:building.towerGuards.append({"slot":slot,"hp":20,"maxHp":20})
   for saved in building.get("towerGuards",[]):
+   if int(saved.get("fortificationVisualVersion",0))!=1:
+    if not saved.get("groundPatrolV1757",false):saved.elevation=height
+    saved.fortificationVisualVersion=1
    var slot:=int(saved.slot);var source: int=-100000-int(index)*5-slot
    var ground_patrol:=bool(saved.get("groundPatrolV1757",false));var x:float=float(building.x)+(slot-2)*0.8 if ground_patrol else float(saved.get("x",float(building.x)+(slot-2)*0.8));var z:float=float(building.z) if ground_patrol else float(saved.get("z",building.z));var elevation:float=height if ground_patrol else float(saved.get("elevation",height))
    var men:=[]

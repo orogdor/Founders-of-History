@@ -1,0 +1,79 @@
+extends SceneTree
+const Walls=preload("res://scripts/wall_draw.gd")
+const Profile=preload("res://scripts/fortification_profile.gd")
+const Models=preload("res://scripts/fortification_models.gd")
+const Nav=preload("res://scripts/local_navigation.gd")
+const Walk=preload("res://scripts/wall_walk.gd")
+var failures:=0
+var checks:=0
+func check(ok:bool,message:String) -> void:
+	checks+=1
+	if not ok:failures+=1;push_error(message)
+func _initialize() -> void:run.call_deferred()
+func run() -> void:
+	check(load("res://scripts/main.gd").can_instantiate(),"Main script compiles")
+	var diagonal:Dictionary={"type":"stonewall","team":0,"x":0,"z":0,"hp":900,"ready":true,"wallAngleV175":-.73,"palisadeSpanV167":7.52,"drawnWallV175":true}
+	var plan:=Walls.plan([{"x":-10,"z":-10},{"x":12,"z":14}],"straight")
+	check(not plan.has("error") and plan.segments.size()==5,"Diagonal drag creates five pieces")
+	for i in range(1,plan.segments.size()):
+		var a:Dictionary=plan.segments[i-1].duplicate();a.type="stonewall"
+		var b:Dictionary=plan.segments[i].duplicate();b.type="stonewall"
+		check(Walls.end_join(a,b),"Consecutive diagonal pieces join")
+	var end:Vector2=Walls.end_points(diagonal)[1]
+	var snapped:=Walls.snap_ends([Walls.as_point(end+Vector2(.6,.5)),{"x":20,"z":20}],[diagonal])
+	check(Walls.point(snapped[0]).is_equal_approx(end),"New drag snaps to existing wall end")
+	check(not Walls.end_join(diagonal,diagonal),"Duplicate wall cannot be built for an end join")
+	var tower_site:=Walls.tower_site("stonetower",Vector2(.4,.1),[diagonal],0)
+	check(not tower_site.is_empty() and absf(float(tower_site.angle)+.73)<.001,"Tower follows diagonal wall")
+	check(Walls.tower_site("stonetower",Vector2.ZERO,[diagonal],1).is_empty(),"Tower cannot attach to enemy wall")
+	var tower:Dictionary={"type":"stonetower","team":0,"x":0,"z":0,"hp":350,"ready":true,"buildingRotationV228":-.73}
+	check(Walls.shares_wall(tower,diagonal),"Friendly tower may replace occupied wall surface")
+	check(Walls.visible_spans(diagonal,[tower]).is_empty(),"Short wall hidden inside completed tower")
+	tower.ready=false
+	check(Walls.visible_spans(diagonal,[tower]).size()==1,"Wall stays closed during tower construction")
+	tower.ready=true
+	var long_wall:=diagonal.duplicate();long_wall.palisadeSpanV167=20
+	var spans:=Walls.visible_spans(long_wall,[tower]);check(spans.size()==2,"Tower cuts only its footprint from long wall")
+	check(absf(spans[0].y+4.35)<.01 and absf(spans[1].x-4.35)<.01,"No gap around inserted tower")
+	tower.hp=0;check(Walls.visible_spans(long_wall,[tower]).size()==1,"Underlying wall returns if tower destroyed")
+	var gate:Dictionary={"type":"gatehouse","x":0,"z":0,"hp":350,"buildingRotationV228":.78}
+	var nav:=Nav.new(-30,-30,61,61,func(_x,_z):return true)
+	nav.rebuild([gate],[])
+	var route:Variant=nav.route({"x":-7,"z":-7},{"x":7,"z":7})
+	check(route!=null,"Rotated gate remains passable")
+	check(Walls.crosses_gate(diagonal,gate),"Wall across rotated entrance rejected")
+	var rotated:=diagonal.duplicate();rotated.wallAngleV175=0;rotated.buildingRotationV228=PI/2;rotated.palisadeSpanV167=14
+	check(Walls.wall_point_inside(Vector2(0,5),rotated) and not Walls.wall_point_inside(Vector2(5,0),rotated),"Wall rotation honored by hit testing")
+	nav.rebuild([rotated],[])
+	check(not nav.is_open(0,5) and nav.is_open(5,0),"Navigation agrees with rotated long wall")
+	var rank:=Walk.rank_point(diagonal,0,4);var local:=Profile.local_point(Vector2(rank.x,rank.z),diagonal)
+	check(absf(local.y)<.01,"Guards stand along the drawn diagonal")
+	var curved:=Walls.plan([{"x":-14,"z":0},{"x":0,"z":0},{"x":9,"z":13}],"curved")
+	check(not curved.has("error") and curved.segments.size()>2,"Curved drag makes connected segments")
+	for i in range(1,curved.segments.size()):
+		var a:Dictionary=curved.segments[i-1].duplicate();a.type="stonewall"
+		var b:Dictionary=curved.segments[i].duplicate();b.type="stonewall"
+		check(Walls.end_join(a,b),"Curved segments join at bend")
+	var parent:Dictionary={"id":1,"team":0,"c":0,"r":0,"economy":{"buildings":[diagonal]},"districts":{}}
+	var remote:Dictionary={"c":1,"r":0,"economy":{"buildings":[{"type":"stonewall","x":-110.0,"z":0.0,"hp":350,"team":0}]}}
+	parent.districts["1:0"]=remote
+	var neighbors:Array=preload("res://scripts/district_context.gd").physical_buildings(parent,parent)
+	check(neighbors[1].x==115.0 and remote.economy.buildings[0].x==-110.0,"District geometry translates without mutating saved positions")
+	check(Profile.floor_height({"type":"stonetower","houseDesignV354":{"id":"stonetower@2"}},2)==7.55,"Retained custom model keeps its original guard height")
+	check(Profile.tower_radius({"type":"stonetower","bronzeWall":true})<2.4,"Legacy compact Bronze tower fits its saved navigation footprint")
+	for age in 7:
+		for type:String in Profile.TYPES:
+			if age==0 and type in ["stonewall","reinforced_wall","stonetower","gatehouse"]:continue
+			for finish in 3:
+				var b:Dictionary={"type":type,"x":0,"z":0,"team":0,"fortificationFinish":finish,"palisadeSpanV167":7}
+				var model:=Models.create(b,age)
+				check(model.get_child_count()>0,"Era model exists: %s %d %d"%[type,age,finish])
+				var mesh:Mesh=model.get_child(0).mesh
+				check(mesh.get_aabb().size.y>1.5 and mesh.get_aabb().size.y<12,"Plausible height: %s %d"%[type,age])
+				for surface in mesh.get_surface_count():
+					var arrays:=mesh.surface_get_arrays(surface);var used:Dictionary={}
+					for index in arrays[Mesh.ARRAY_INDEX]:used[index]=true
+					check(used.size()==arrays[Mesh.ARRAY_VERTEX].size(),"Custom surfaces are included in mesh indices")
+				model.free()
+	print("WALL_CONSTRUCTION ",checks," checks, ",failures," failures")
+	quit(1 if failures else 0)

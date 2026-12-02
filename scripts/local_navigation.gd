@@ -179,6 +179,8 @@ func route(from: Dictionary,to: Dictionary,prefer_roads := true) -> Variant:
 	return null
 
 
+const FortProfile=preload("res://scripts/fortification_profile.gd")
+
 const FOOTPRINTS := {"hall":[5.6,5.0],"house":[4,3.6],"merchant_house":[4,3.6],"lumber":[4.8,5],"quarry":[4.6,5],"hunter":[4.6,5],"fisher":[4.9,4.6],"dock":[2.0,6.0],"farm":[4.8,5],"well":[3.2,3.2],"barracks":[5,5],"study":[5,5],"warehouse":[5.6,5],"cellar":[5,4.4],"market":[11,10.2],"archery":[5,5],"forester":[4.8,5],"claypit":[4.7,4.4],"pottery_kiln":[4.7,4.6],"pasture":[4.8,4.8],"mason":[4.8,5],"saw":[5,5],"mill":[4.8,5],"bakery":[5,5],"mine":[5,6],"coal":[5,6],"smelter":[5,6],"smith":[5,6],"stable":[5,6],"steelworks":[5.4,5.3],"engineworks":[5.4,5.3],"polytechnic":[5.4,5.3],"railstation":[5.6,6],"printer":[5.5,5.3],"powdermill":[5.5,5.3],"inn":[6,5],"trade_yard":[5,6],"siegeworkshop":[5,6],"watermill":[6,5],"harbor":[5.3,8.3],"cartwright":[5,6],"coppermine":[5,6],"tinmine":[5,6],"bronze_foundry":[5.3,6],"road_depot":[5.2,5],"keep":[5.7,5.3],"gatehouse":[5.4,5.1],"woodgate":[3.5,2.1],"guildhall":[5.3,5],"chapel":[5.3,5.1],"monastery":[5.4,5.1],"watchtower":[4.7,4.6],"stonetower":[5.2,5.0]}
 
 static func clearance(building: Dictionary) -> Variant:
@@ -190,12 +192,7 @@ static func clearance(building: Dictionary) -> Variant:
 			var c:=absf(cos(float(angle)));var s:=absf(sin(float(angle)))
 			return {"rx":3.5*c+2.2*s,"rz":3.5*s+2.2*c}
 		return {"rx":2.2 if building.get("wallAxis",false) else 3.5,"rz":3.5 if building.get("wallAxis",false) else 2.2}
-	if building.type in ["palisade","stonewall","reinforced_wall"]:
-		if building.has("wallAngleV175") and building.wallAngleV175!=null:return wall_footprint(building,0.6)
-		var thin:=2.35 if building.type=="palisade" and int(building.get("woodFortTierV1757",0))==2 else 1.1
-		var span:=float(building.get("palisadeSpanV167",14 if building.get("extendedPalisadeV166",false) else 7)) if building.type=="palisade" else 7.0
-		var half:=maxf(3.6,span/2+0.35);var vertical:=bool(building.get("wallAxis",false))
-		return {"rx":maxf(thin if vertical else half,float(building.get("navWidth",0))),"rz":maxf(half if vertical else thin,float(building.get("navDepth",0)))}
+	if building.type in FortProfile.WALLS:return wall_footprint(building,0.6)
 	var footprint: Array = FOOTPRINTS.get(building.type,[5.0,5.0])
 	var rx := maxf(footprint[0],float(building.get("navWidth",0)))
 	var rz := maxf(footprint[1],float(building.get("navDepth",0)))
@@ -206,8 +203,8 @@ static func clearance(building: Dictionary) -> Variant:
 	return {"rx":rx,"rz":rz}
 
 static func wall_footprint(wall: Dictionary,pad:=0.0) -> Dictionary:
-	var angle:=float(wall.get("wallAngleV175",PI/2 if wall.get("wallAxis",false) else 0))
-	var half:=float(wall.get("palisadeSpanV167",7))/2+pad
+	var angle:=FortProfile.angle(wall)
+	var half:=FortProfile.span(wall)/2+pad
 	var thin: float=(2.35 if wall.type=="palisade" and int(wall.get("woodFortTierV1757",0))==2 else 1.1)+pad
 	return {"rx":absf(cos(angle))*half+absf(sin(angle))*thin,"rz":absf(sin(angle))*half+absf(cos(angle))*thin}
 
@@ -236,9 +233,9 @@ func rebuild(buildings: Array,resources: Array) -> void:
 	mask=base.duplicate()
 	for b in buildings:
 		if b.get("virtual",false) or float(b.get("hp",1))<=0:continue
-		if b.type in ["palisade","stonewall","reinforced_wall"] and b.has("wallAngleV175") and b.wallAngleV175!=null:
-			var ext:=wall_footprint(b,1.25);var angle:=float(b.wallAngleV175);var c:=cos(angle);var s:=sin(angle)
-			var half:=float(b.get("palisadeSpanV167",7))/2+0.55
+		if b.type in FortProfile.WALLS:
+			var ext:=wall_footprint(b,1.25);var angle:=FortProfile.angle(b);var c:=cos(angle);var s:=sin(angle)
+			var half:=FortProfile.span(b)/2+0.55
 			var thin: float=(2.35 if b.type=="palisade" and int(b.get("woodFortTierV1757",0))==2 else 1.1)+0.55
 			for z in range(floori(float(b.z)-ext.rz),ceili(float(b.z)+ext.rz)+1):
 				for x in range(floori(float(b.x)-ext.rx),ceili(float(b.x)+ext.rx)+1):
@@ -249,8 +246,8 @@ func rebuild(buildings: Array,resources: Array) -> void:
 			continue
 		if b.type in ["gatehouse","woodgate"]:
 			var wide:=bool(b.get("extendedPalisadeV166",false));var offset:=5.2 if wide else 2.55;var post:=1.6 if wide else 1.35
-			if b.has("wallAngleV175") and b.wallAngleV175!=null:
-				var angle:=float(b.wallAngleV175);var c:=cos(angle);var s:=sin(angle)
+			if b.has("buildingRotationV228") or b.has("wallAngleV175"):
+				var angle:=FortProfile.angle(b);var c:=cos(angle);var s:=sin(angle)
 				for z in range(floori(float(b.z)-8),ceili(float(b.z)+8)+1):
 					for x in range(floori(float(b.x)-8),ceili(float(b.x)+8)+1):
 						var dx:=float(x)-float(b.x);var dz:=float(z)-float(b.z);var along:=dx*c-dz*s;var across:=dx*s+dz*c
@@ -388,11 +385,15 @@ func preserves_access(candidate: Dictionary,buildings: Array,workers: Dictionary
 		if p==null:continue
 		var id:=index(p.x,p.z)
 		if access_components[id]==baseline:targets[id]=true
-	var blocked:=mask.duplicate()
-	var clipped := footprint.intersection(Rect2i(min_x,min_z,width,height))
-	for z in range(clipped.position.y,clipped.end.y):
-		var row := (z-min_z)*width-min_x
-		for x in range(clipped.position.x,clipped.end.x):blocked[row+x]=0
+	var blocked:PackedByteArray
+	if candidate.type in FortProfile.TYPES:
+		var probe:=clone_for_agent();probe.base=mask.duplicate();probe.rebuild([candidate],[]);blocked=probe.mask
+	else:
+		blocked=mask.duplicate()
+		var clipped := footprint.intersection(Rect2i(min_x,min_z,width,height))
+		for z in range(clipped.position.y,clipped.end.y):
+			var row := (z-min_z)*width-min_x
+			for x in range(clipped.position.x,clipped.end.x):blocked[row+x]=0
 	if blocked[start]==0:return false
 	for target in targets:
 		if blocked[target] == 0:return false

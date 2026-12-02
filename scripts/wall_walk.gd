@@ -1,4 +1,5 @@
 extends RefCounted
+const FortProfile=preload("res://scripts/fortification_profile.gd")
 const Contact=preload("res://scripts/battle_contact.gd")
 
 static func distance(a: Dictionary,b: Dictionary) -> float:
@@ -19,8 +20,8 @@ static func nearest(battle: Dictionary,point: Dictionary) -> Variant:
 static func rank_point(wall: Dictionary,index: int,count: int) -> Dictionary:
  var columns:=mini(8,maxi(1,count));var rows:=ceili(float(count)/columns)
  var along: float=(index%columns-(columns-1)/2.0)*0.82;var across: float=(floori(float(index)/columns)-(rows-1)/2.0)*0.85
- var axis:=bool(wall.get("wallAxis",false))
- return {"x":float(wall.x)+(across if axis else along),"z":float(wall.z)+(along if axis else across)}
+ var p:=FortProfile.world_point(Vector2(along,across),wall)
+ return {"x":p.x,"z":p.y}
 
 static func path(battle: Dictionary,start_point: Dictionary,end_point: Dictionary) -> Variant:
  var walls:=nodes(battle);var start: Variant=null;var end: Variant=null
@@ -78,10 +79,10 @@ static func reserve(battle: Dictionary,preferred: Dictionary,occupied: Array) ->
  var walls:=nodes(battle)
  walls.sort_custom(func(a,b):return distance(a,preferred)<distance(b,preferred))
  if walls.is_empty():return preferred
- var candidates:=[];var near: Dictionary=walls[0];var axis:=bool(near.get("wallAxis",false));var limit:=1.55 if near.get("tower",false) else 3.3;var width:=1.55 if near.get("tower",false) else 0.85
- var along:=clampf(float(preferred.z)-float(near.z) if axis else float(preferred.x)-float(near.x),-limit,limit)
- var across:=clampf(float(preferred.x)-float(near.x) if axis else float(preferred.z)-float(near.z),-width,width)
- candidates.append({"x":float(near.x)+(across if axis else along),"z":float(near.z)+(along if axis else across)})
+ var candidates:=[];var near:Dictionary=walls[0];var limit:=1.55 if near.get("tower",false) else FortProfile.span(near)*.5-.25;var width:=1.55 if near.get("tower",false) else .65
+ var local:=FortProfile.local_point(Vector2(float(preferred.x),float(preferred.z)),near)
+ var chosen:=FortProfile.world_point(Vector2(clampf(local.x,-limit,limit),clampf(local.y,-width,width)),near)
+ candidates.append({"x":chosen.x,"z":chosen.y})
  for wall in walls:
   var points:=[]
   for i in 16:

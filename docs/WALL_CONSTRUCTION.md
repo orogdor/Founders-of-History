@@ -1,0 +1,45 @@
+# Müüride ehitamine ja ajastute välimused
+
+## Kasutamine
+
+- Vali ehitusmenüüst müür ning hoia kaardil hiire vasakut nuppu all. Lohista soovitud joon ja vabasta nupp. Üks klõps teeb ühe lõigu.
+- **C** vahetab sirge ja kõvera joone vahel, **T** vahetab puitvalli kõrgust. Müüri tõmbamine järgib kursorit; Ctrl + hiirerull pöörab üksikut klõpsuga paigutatavat lõiku.
+- Roheline ruumiline eelvaade näitab sobivat kohta, punane takistust. Hind ja ehitusjärjekorra piirang arvestavad kogu tõmmet. Ühe tõmbega saab ehitada kuni 10 lõiku, ühises ehitusjärjekorras on kuni 12 tööd.
+- Järgmise lõigu saab kohe edasi tõmmata. **Esc** lõpetab ehitusrežiimi. Nupu vabastamine kasutajaliidese kohal tühistab poolelioleva tõmbe.
+- Lõigu ots haakub olemasoleva müüri, värava või torniga. Värava keskelt ei lubata müüri läbi tõmmata.
+- Torni saab lisada valmis müürile. Asukoht ja suund haakuvad müüriga; varasem käsitsi pööramise nurk seda ei riku. Müür jääb ehituse ajaks alles ja kaetakse ainult valmis torni tegeliku jalajälje ulatuses. Torni eemaldamine toob alles oleva müüri taas nähtavale.
+- Valmis rajatise infopaneelis on kolm pildiga viimistlusvalikut. Muutus salvestatakse ehitisega. Varasem käsitsi tehtud kujundus säilib, kuni mängija valib uue viimistluse või muudab kujundust ise.
+
+## Ajalooline suund
+
+Need on mängumõõtkavasse kohandatud Euroopa ja Vahemere kindlustustüübid, mitte ühe konkreetse kindluse mõõdistatud rekonstruktsioonid. Ajastut määravad nii kuju kui ka materjal. Uurimiste ja hoonete senised avamisreeglid jäävad kasutusse.
+
+| Ajastu | Põhiline kivikindlustuse välimus |
+|---|---|
+| Kiviaeg | Puitvall, seotud palgid, puidust värav ja vahiplatvorm; kivikindlustused ei ole veel avatud |
+| Pronksiaeg | Jämedast kivist müür ja lihtne sillusvärav |
+| Rauaaeg | Rooma eeskujul kivimüür, müürikäik, nelinurksed tornid, lubjakivi ja lubjatud viimistlus |
+| Keskaeg | Kõrgem kaitsemüür, rinnatised ja laskeavad |
+| Renessanss | Madalam muldtäitega vall, kaldus kivist tugisein ja nurgeline suurtükiplatvorm |
+| Tööstusajastu | Madal kaitsevall ja betoonist laskepesa |
+| Moodne ajastu | Betoonist piire, traattõke, tasase katusega kaitsepost ja värav |
+
+Puitrajatised jäävad ka hilisemates ajastutes puidust. Kolm viimistlust ei muuda ehitise tugevust, hinda ega navigeerimise jalajälge.
+
+Konstruktsioonide võrdluseks kasutatud allikad:
+
+- [English Heritage: Avebury ja hilisneoliitilised palkpiirded](https://www.english-heritage.org.uk/visit/places/avebury/avebury-world-heritage-site/).
+- [UNESCO: Mycenae ja Tirynsi kindlustused](https://whc.unesco.org/en/list/941/).
+- [English Heritage: Hadrianuse müüri kivist ja mätastest lõigud, väravad ning tornid](https://www.english-heritage.org.uk/visit/places/hadrians-wall/hadrians-wall-history-and-stories/history/description/).
+- [English Heritage: puitpalissaadidega keskaegsed kindlused](https://www.english-heritage.org.uk/visit/inspire-me/blog/blog-posts/how-to-spot-a-castle-hiding-in-plain-sight/).
+- [UNESCO: Veneetsia 16.–17. sajandi bastionkindlustused](https://whc.unesco.org/en/list/1533/).
+
+## Implementation and validation
+
+`fortification_profile.gd` centralizes orientation, spans, legacy compact tower footprints and guard elevations. `fortification_models.gd` batches geometry by material and caches mesh prototypes. The detail view, construction ghost, inspector thumbnails and world map use the same model family and finishes. Existing painted project textures are reused; no new external asset licence is introduced.
+
+Tower insertion clips only visible wall spans. It does not delete or reindex simulation buildings, refund resources, or discard construction progress. Navigation uses the effective rotation, including rotated gates and long stone walls. District geometry is translated into a common coordinate system for attachment and collision checks. Rural wall segments no longer consume the three ordinary building slots; construction queue, terrain, technology and ownership limits still apply.
+
+`tests/wall_construction.gd` checks drawing and curved joins, duplicates, ownership, later tower insertion/removal, gate clearance, rotation, guard ranks, saved district coordinates, legacy dimensions and indexed geometry for all unlocked era/finish combinations. It runs in CI.
+
+Native viewport tests additionally exercise an actual city on generated terrain: valid drag/preview, resource-safe rejection, tower placement through the normal building action, appearance persistence, real viewport mouse events ending over the HUD, and Escape. Screenshots are taken from the game and a native Godot model comparison scene. Test resources and completed construction are supplied only in an isolated test-save copy.

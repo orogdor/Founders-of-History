@@ -1,4 +1,5 @@
 extends RefCounted
+const FortProfile=preload("res://scripts/fortification_profile.gd")
 const Walk=preload("res://scripts/wall_walk.gd")
 static func distance(a: Dictionary,b: Dictionary) -> float:return Walk.distance(a,b)
 static func side(point: Dictionary,center: Dictionary) -> String:
@@ -83,7 +84,8 @@ static func on_walk(battle: Dictionary,point: Dictionary) -> bool:
  for wall in Walk.nodes(battle):
   var dx:=absf(float(point.x)-float(wall.x));var dz:=absf(float(point.z)-float(wall.z));var axis:=bool(wall.get("wallAxis",false))
   if wall.get("tower",false) and maxf(dx,dz)<=1.7:return true
-  if not wall.get("tower",false) and dx<(1.25 if axis else 3.6) and dz<(3.6 if axis else 1.25):return true
+  var local:=FortProfile.local_point(Vector2(float(point.x),float(point.z)),wall)
+  if not wall.get("tower",false) and absf(local.x)<FortProfile.span(wall)*.5 and absf(local.y)<1.0:return true
  return false
 static func point_free(point: Dictionary,peers: Array) -> bool:
  for peer in peers:
