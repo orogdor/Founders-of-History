@@ -51,3 +51,13 @@ Kivimüüridel on nihutatud vuukidega kiviread, väikese toonierinevuse ja kalds
 `fortification_surface.gdshader` reuses the existing painted texture and height maps with restrained stone colours, triplanar grain, ground weathering and flagstone joints. Detailed masonry is built only for the near view. Shared, cached world-map towers keep the silhouette and shader joints: Roman and medieval towers use 456 triangles each (previously 684), while the close model carries the recessed openings and individual stones. This is a geometry comparison, not an FPS benchmark. Construction, prices, damage, navigation footprints, saved finishes and guard floor heights are unchanged.
 
 Validation: 809 wall checks pass, including a 1000-triangle ceiling for distant stone towers and mesh-intersection checks for guard headroom. Seven era galleries and a native city test cover drawing, tower insertion, appearance thumbnails, save persistence and mouse/Escape controls. Windows package checks are recorded alongside the local deliverable.
+
+## Puitkindlustus mängija pildinäidiste järgi · 02.12.2026
+
+Puitvallid kasutavad nüüd tihedat teritatud palkidest välisseina. Kõrgel variandil on sisemine plankudest käigutee, tugitalad, käsipuuga trepp ja madal muldkeha. Vahitorni alaosa on kinnine palkehitis; ülal on avatud laskevahed ja neljakaldeline laastkatus. Torni siseküljel on trepp ning külgedel läbipääsud ühendatud müürikäigule. Puidust väraval on kaks väikest katusega vahikohta ja avatud puidust väravalehed. Kolm puiduviimistlust säilivad.
+
+Kasutamine: vali puitvall ning lohista. **T** vahetab madala palktara ja kõrge käiguteega puitvalli vahel. Vahitorni saab lisada juba valmis vallile. Sirge ja kõver vall kasutavad samu mooduleid.
+
+`timber_fortifications.gd` generates original parametric meshes from the supplied visual reference; it does not redistribute the pictured commercial miniature or an external model. It reuses the project's existing painted wood textures. The near mesh has individual logs, cut-out entrances, plank floors and overlapping roof shingles over closed boarding; the map version uses simplified logs and a closed four-face roof. Gameplay footprints, construction costs, saved tier values and guard elevations are retained.
+
+Validation: 941 checks pass. Added geometry checks cover guard foot support and headroom on high timber walls, towers and gates, unblocked tower side doors and stair landings, and the ground-level gate passage. Native city tests cover high-wall dragging, insertion of a watchtower, appearance persistence and mouse/Escape controls. Low/high, inside/outside, close-up and curved-wall images are captured from Godot.

@@ -3,6 +3,7 @@ extends RefCounted
 const Profile=preload("res://scripts/fortification_profile.gd")
 const Walls=preload("res://scripts/wall_draw.gd")
 const Painted=preload("res://scripts/painted_building_materials.gd")
+const Timber=preload("res://scripts/timber_fortifications.gd")
 static var prototypes: Dictionary={}
 static var palettes: Dictionary={}
 const STONE=0
@@ -78,8 +79,8 @@ static func palette(age: int,finish: int,detail:=true) -> Array[Material]:
 	if age>=5:stone_color=Color(["a1a7a4","b4ac96","cdd0ca"][finish])
 	for i in 10:
 		var m:=ShaderMaterial.new();m.shader=SURFACE
-		var colors: Array[Color]=[stone_color,Color(["b8aa91","8f8170","b1b2a1"][finish]),Color("82734e"),stone_color.lightened(.11),Color("555c58"),Color("37352b"),Color("b8af97"),stone_color.darkened(.24),Color("9a885b"),Color("c3ad7a")]
-		var family:String=["plaster","wood","earth","plaster","metal","wood","designer_proc-limestone","plaster","reed","linen"][i]
+		var colors: Array[Color]=[stone_color,Color(["b8aa91","8f8170","b1b2a1"][finish]),Color("82734e"),stone_color.lightened(.11),Color("555c58"),Color("37352b"),Color("b8af97"),stone_color.darkened(.24),Color(["ae9472","85745f","aca695"][finish]),Color("c3ad7a")]
+		var family:String=["plaster","wood","earth","plaster","metal","wood","designer_proc-limestone","plaster","wood","linen"][i]
 		if age==1 and i in [STONE,CAP]:family="period_aegeanPlaster"
 		if age==4 and i==STONE:family="brick" if finish==2 else "designer_proc-cutstone"
 		if age>=5 and i in [STONE,CAP,WALK]:family="period_boardConcrete"
@@ -180,25 +181,6 @@ static func facade(b:MeshBuilder,width:float,height:float,age:int,openings:Array
 		b.box(CAP,Vector3(center.x,hole.end.y+.09,.38),Vector3(w+.42,.18,.23))
 		b.box(CAP,Vector3(center.x,hole.position.y-.04,.40),Vector3(w+.28,.08,.28))
 
-static func stakes(b: MeshBuilder,length: float,height: float,z: float,detail: bool,offset:=0.0) -> void:
-	var count:=maxi(1,ceili(length/.31));var spacing:=length/count
-	for i in count:
-		var h:=height+sin(i*2.7)*.09;var log:=CylinderMesh.new();log.radial_segments=7 if detail else 5;log.rings=1;log.height=h+1.48;log.top_radius=spacing*.48;log.bottom_radius=spacing*.49
-		var x:=offset-length*.5+(i+.5)*spacing
-		b.primitive(WOOD,log,Transform3D(Basis.IDENTITY,Vector3(x,(h-.32)*.5-.9,z)))
-		var tip:=CylinderMesh.new();tip.radial_segments=log.radial_segments;tip.rings=1;tip.height=.45;tip.top_radius=0;tip.bottom_radius=spacing*.48
-		b.primitive(WOOD,tip,Transform3D(Basis.IDENTITY,Vector3(x,h-.16,z)))
-	for y in [.65,height*.63]:
-		b.box(WOOD,Vector3(offset,y,z+.2),Vector3(length,.21,.21))
-		if detail:
-			for i in range(1,count,3):
-				var x:=offset-length*.5+(i+.5)*spacing
-				for dy in [-.065,.065]:b.box(ROPE,Vector3(x,y+dy,z+.32),Vector3(.32,.035,.04))
-	if detail:
-		for i in maxi(1,ceili(length/3.2)):
-			var x:=offset-length*.5+(i+.5)*length/maxi(1,ceili(length/3.2))
-			b.bar(WOOD,Vector3(x-.9,.6,z+.23),Vector3(x+.9,height*.63,z+.23),.065,5)
-
 static func parapet(b: MeshBuilder,length: float,y: float,z: float,age: int,detail: bool) -> void:
 	masonry(b,Vector3(0,y+.24,z),Vector3(length,.48,.42),age,detail)
 	b.box(CAP,Vector3(0,y+.5,z),Vector3(length,.09,.49))
@@ -224,14 +206,7 @@ static func parapet(b: MeshBuilder,length: float,y: float,z: float,age: int,deta
 
 static func wall(b: MeshBuilder,type: String,age: int,tier: int,length: float,y: float,detail: bool) -> void:
 	if type=="palisade":
-		stakes(b,length,y+.4,-.48,detail)
-		if tier==2:
-			b.box(WOOD,Vector3(0,y-.12,.62),Vector3(length,.24,2.1))
-			for x in [-length*.36,length*.36]:
-				b.bar(WOOD,Vector3(x,0,1.4),Vector3(x,y,1.4),.15)
-				b.bar(WOOD,Vector3(x,.3,1.4),Vector3(x,y-.2,-.4),.11)
-			b.box(WOOD,Vector3(0,y+.8,1.6),Vector3(length,.16,.15))
-		return
+		Timber.wall(b,length,y,tier,detail);return
 	b.box(STONE,Vector3(0,-.9,0),Vector3(length,1.8,1.8))
 	if age<=3:
 		masonry(b,Vector3(0,y*.5,0),Vector3(length,y,1.8),age,detail)
@@ -265,22 +240,7 @@ static func wall(b: MeshBuilder,type: String,age: int,tier: int,length: float,y:
 
 static func tower(b: MeshBuilder,type: String,age: int,y: float,detail: bool) -> void:
 	if type=="watchtower":
-		# A closed stockade base prevents an inserted tower opening a wall gap.
-		stakes(b,8.7,2.5,-4.05,detail)
-		for x in [-4.05,4.05]:
-			b.box(WOOD,Vector3(x,1.15,0),Vector3(.30,2.3,8.1))
-			for z in [-4.05,4.05]:b.bar(WOOD,Vector3(x,-1.8,z),Vector3(x,y+1.9,z),.23)
-			b.bar(WOOD,Vector3(x,.4,-4),Vector3(x,y-.2,4),.14)
-		for x in [-2.5,2.5]:stakes(b,3.65,2.5,4.05,detail,x)
-		b.box(WOOD,Vector3(0,y-.15,0),Vector3(8.7,.3,8.7))
-		for z in [-4.1,4.1]:b.box(WOOD,Vector3(0,y+.7,z),Vector3(8.6,.18,.18))
-		for x in [-4.1,4.1]:b.box(WOOD,Vector3(x,y+.7,0),Vector3(.18,.18,8.6))
-		for z in [-4.7,4.7]:b.quad(ROOF,Vector3(-4.7,y+1.9,z),Vector3(4.7,y+1.9,z),Vector3(4.7,y+3,0),Vector3(-4.7,y+3,0),Vector2(4,3))
-		b.bar(WOOD,Vector3(-4.8,y+3,0),Vector3(4.8,y+3,0),.12)
-		for x in [-4.7,4.7]:
-			for z in [-4.7,4.7]:b.bar(WOOD,Vector3(x,y+1.9,z),Vector3(x,y+3,0),.12)
-		for i in 12:b.box(WOOD,Vector3(0,.15+i*y/12,3.7-i*.25),Vector3(1.3,.16,.32))
-		return
+		Timber.tower(b,y,detail);return
 	b.box(STONE,Vector3(0,-.9,0),Vector3(8.7,1.8,8.7))
 	if age>=4:
 		# Angular gun platform / low concrete blockhouse, not a castle turret.
@@ -347,11 +307,7 @@ static func tower(b: MeshBuilder,type: String,age: int,y: float,detail: bool) ->
 
 static func gate(b: MeshBuilder,type: String,age: int,y: float,detail: bool) -> void:
 	if type=="woodgate":
-		for x in [-2.9,2.9]:
-			stakes(b,1.2,y+.5,0,detail,x)
-			b.bar(WOOD,Vector3(x,0,.4),Vector3(x,y+.3,.4),.22)
-		b.box(WOOD,Vector3(0,y,0),Vector3(7,.35,1.6));b.box(WOOD,Vector3(0,y+.7,-.6),Vector3(7,.18,.18))
-		return
+		Timber.gate(b,y,detail);return
 	for x in [-2.65,2.65]:masonry(b,Vector3(x,(y-1.8)*.5,0),Vector3(1.7,y+1.8,2.05),age,detail)
 	# Bronze Age lintel; later gateways retain a clear central passage.
 	b.box(CAP,Vector3(0,y-.23,0),Vector3(7,.46,2.18))

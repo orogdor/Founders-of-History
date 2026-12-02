@@ -10,6 +10,12 @@ func check(ok:bool,message:String) -> void:
 	checks+=1
 	if not ok:failures+=1;push_error(message)
 func _initialize() -> void:run.call_deferred()
+func mesh_clear(mesh:Mesh,start:Vector3,end:Vector3) -> bool:
+	for surface in mesh.get_surface_count():
+		var arrays:=mesh.surface_get_arrays(surface);var vertices:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX];var indices:PackedInt32Array=arrays[Mesh.ARRAY_INDEX]
+		for i in range(0,indices.size(),3):
+			if Geometry3D.segment_intersects_triangle(start,end,vertices[indices[i]],vertices[indices[i+1]],vertices[indices[i+2]])!=null:return false
+	return true
 func run() -> void:
 	check(load("res://scripts/main.gd").can_instantiate(),"Main script compiles")
 	var diagonal:Dictionary={"type":"stonewall","team":0,"x":0,"z":0,"hp":900,"ready":true,"wallAngleV175":-.73,"palisadeSpanV167":7.52,"drawnWallV175":true}
@@ -107,5 +113,24 @@ func run() -> void:
 					if Geometry3D.segment_intersects_triangle(Vector3(point.x,floor_y+.15,point.y),Vector3(point.x,floor_y+1.9,point.y),vertices[indices[i]],vertices[indices[i+1]],vertices[indices[i+2]])!=null:clear=false
 		check(clear,"Tower guard standing space is clear of roof geometry")
 		near_model.free()
+	# Timber boarding, rails and roof must leave the playable routes clear.
+	for type in ["palisade","watchtower","woodgate"]:
+		for tier in [1,2]:
+			var building:Dictionary={"type":type,"team":0,"ready":true,"x":0.,"z":0.,"woodFortTierV1757":tier}
+			var model:=Models.create(building,0);var mesh:Mesh=model.get_child(0).mesh;var y:=Profile.floor_height(building,0)
+			if type!="palisade" or tier==2:
+				for slot in 8:
+					var point:=Walk.rank_point(building,slot,8)
+					check(mesh_clear(mesh,Vector3(point.x,y+.15,point.z),Vector3(point.x,y+1.9,point.z)),"Timber guard has headroom")
+					var supported:=false
+					for dz in [-.04,.04]:
+						if not mesh_clear(mesh,Vector3(point.x,y+.08,point.z+dz),Vector3(point.x,y-.32,point.z+dz)):supported=true
+					check(supported,"Timber guard feet have deck support across plank seams")
+			if type=="watchtower":
+				check(mesh_clear(mesh,Vector3(-4.6,y+1.1,0),Vector3(4.6,y+1.1,0)),"Tower side entrances are not barred by gallery beams")
+				check(mesh_clear(mesh,Vector3(3.2,y+1.1,4.0),Vector3(3.2,y+1.1,2.1)),"Tower stairs reach an open landing")
+			if type=="woodgate":
+				for x in [-1.,0.,1.]:check(mesh_clear(mesh,Vector3(x,1.5,-2.0),Vector3(x,1.5,2.0)),"Timber gate leaves preserve the passage")
+			model.free()
 	print("WALL_CONSTRUCTION ",checks," checks, ",failures," failures")
 	quit(1 if failures else 0)
