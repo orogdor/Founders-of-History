@@ -5175,9 +5175,9 @@ func toggle_wall_shape() -> void:
 
 func toggle_wall_tier() -> void:
 	if not wall_drawing_active() or build_select.get_item_metadata(build_select.selected)!="palisade":return
-	wall_tier=2 if wall_tier==1 else 1
+	wall_tier=FortProfile.next_timber_tier(wall_tier)
 	if not wall_stroke.is_empty():show_wall_preview(wall_points_rotated(wall_stroke))
-	update_status("Palissaadi tase %d · lohista kaardil." % wall_tier)
+	update_status(FortProfile.timber_tier_label(wall_tier)+" puitvall · lohista kaardil.")
 
 var wall_preview_segments := 0
 
@@ -5265,7 +5265,9 @@ func show_wall_preview(points: Array) -> void:
 		for p:Dictionary in points:line.surface_add_vertex(Vector3(p.x,detail_rendered_height(p.x,p.z)+.3,p.z))
 		line.surface_end();var visual:=MeshInstance3D.new();visual.mesh=line;wall_preview.add_child(visual)
 	if not building_preview_error.is_empty():update_status(building_preview_error,false)
-	else:update_status("%d lõiku · %s · C kuju · T tase · Esc lõpeta"%[wall_preview_segments,BuildFeedback.cost_line(wall_cost(type,wall_preview_segments))],false)
+	else:
+		var size_label:=FortProfile.timber_tier_label(wall_tier)+" · " if type=="palisade" else ""
+		update_status(size_label+"%d lõiku · %s · C kuju · T kõrgus · Esc lõpeta"%[wall_preview_segments,BuildFeedback.cost_line(wall_cost(type,wall_preview_segments))],false)
 
 func finish_wall_stroke(screen: Vector2) -> void:
 	var p:Variant=detail_point(screen)

@@ -141,6 +141,7 @@ func refresh() -> void:
 	var era:=maxi(int(host.game.ages[city.team]),int(host.CityRules.DATA.data.age.get(b.type,0)))
 	var era_name: String=Economy.DATA.data.ages[clampi(era,0,Economy.DATA.data.ages.size()-1)].name
 	title_label.text=str(definition.get("icon","⌂"))+" "+str(definition.get("name",b.type))
+	if host.FortProfile.small_timber(b):title_label.text=str(definition.get("icon","⌂"))+" Väike puitvall"
 	var art:=preload("res://scripts/house_period_styles.gd").portrait_path(host.house_designer_id(str(b.type),city))
 	if art.is_empty():art="res://assets/ui/ui-art-v263_bld_%s.webp"%str(b.type)
 	if art!=preview_path:
@@ -150,6 +151,7 @@ func refresh() -> void:
 	var description: String="Eraldi põld · %s × %s ühikut" % [b.get("width",16),b.get("depth",16)] if b.type=="field" else "Põllutalu · "+str(b.get("farming",{}).get("tool","vajab eraldi põldu")) if b.type=="farm" else "Loomafarm · kariloomad, liha ja veevajadus" if b.type=="pasture" else "Tootmishoone" if not str(definition.get("out","")).is_empty() else "Haridusasutus · linna teadus ×1,5 (valmis ja aktiivne)" if educational else "Elamu · "+("täiustatud · 2× mahutavus" if b.get("houseUpgradeLevelV218",0) else "tavaline") if b.type=="house" else "Linna peahoone" if b.type=="hall" else "Linnahoone"
 	caption.text=era_name+" · "+str(city.name);caption.tooltip_text=description
 	if b.type in host.FortProfile.TYPES:caption.text=host.FortProfile.ERA_NAMES[era]+" · "+host.FortProfile.finishes(b,era)[posmod(int(b.get("fortificationFinish",0)),3)]
+	if b.type=="palisade":caption.text=host.FortProfile.timber_tier_label(int(b.get("woodFortTierV1757",1)))+" puitvall · "+host.FortProfile.finishes(b,era)[posmod(int(b.get("fortificationFinish",0)),3)]
 	restock_herd.visible=b.type=="pasture" and int(city.team)==0 and b.get("ready",false)
 	if restock_herd.visible:
 		caption.text+=" · Kari %d/6"%int(b.get("mythicHerd",6))
@@ -262,5 +264,5 @@ func refresh_fort_choices(building:Dictionary,era:int) -> void:
 		var sun:=DirectionalLight3D.new();sun.rotation_degrees=Vector3(-50,-32,0);sun.light_energy=1.1;viewport.add_child(sun)
 		var example:=building.duplicate();example.erase("houseDesignV354");example.fortificationFinish=i;example.palisadeSpanV167=7;example.fortificationEra=era
 		var model:Node3D=host.FortModels.create(example,era);viewport.add_child(model)
-		var camera:=Camera3D.new();camera.projection=Camera3D.PROJECTION_ORTHOGONAL;camera.size=17 if building.type in host.FortProfile.TOWERS else 11;camera.position=Vector3(12,9,16);viewport.add_child(camera);camera.look_at(Vector3(0,3.8,0));camera.current=true
+		var camera:=Camera3D.new();camera.projection=Camera3D.PROJECTION_ORTHOGONAL;camera.size=8.5 if host.FortProfile.small_timber(building) else 17 if building.type in host.FortProfile.TOWERS else 11;camera.position=Vector3(12,9,16);viewport.add_child(camera);camera.look_at(Vector3(0,.8 if host.FortProfile.small_timber(building) else 3.8,0));camera.current=true
 		var image:=TextureRect.new();image.texture=viewport.get_texture();image.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;image.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;image.mouse_filter=Control.MOUSE_FILTER_IGNORE;choice.add_child(image);image.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);image.offset_left=4;image.offset_top=4;image.offset_right=-4;image.offset_bottom=-4

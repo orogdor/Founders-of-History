@@ -30,7 +30,7 @@ static func attach_sections(battle: Dictionary,city: Dictionary) -> void:
   Rules.prepare_wall(building)
   var high: bool=building.type in ["palisade","woodgate"] and int(building.get("woodFortTierV1757",1))==2
   var profile: Dictionary=Rules.PROFILES.get(building.type,{})
-  battle.siegeSections.append({"walkable":building.type not in ["palisade","woodgate"] or high,"height":FortProfile.floor_height(building),"index":index,"type":building.type,"x":building.x,"z":building.z,"team":building.team,"wallAxis":building.get("wallAxis",0),"wallAngleV175":FortProfile.angle(building),"palisadeSpanV167":FortProfile.span(building),"hp":building.hp,"maxHp":building.get("damageMaxHp",building.hp),"breached":float(building.hp)<=0})
+  battle.siegeSections.append({"walkable":building.type not in ["palisade","woodgate"] or high,"height":FortProfile.blocking_height(building),"index":index,"type":building.type,"x":building.x,"z":building.z,"team":building.team,"wallAxis":building.get("wallAxis",0),"wallAngleV175":FortProfile.angle(building),"palisadeSpanV167":FortProfile.span(building),"hp":building.hp,"maxHp":building.get("damageMaxHp",building.hp),"breached":float(building.hp)<=0})
   if building.type in FortProfile.WALLS:
    var exposed:=Walls.walk_section(building,city.economy.buildings);var section:Dictionary=battle.siegeSections.back()
    section.x=exposed.point.x;section.z=exposed.point.y;section.palisadeSpanV167=exposed.span;section.walkable=section.walkable and exposed.walkable
@@ -97,7 +97,7 @@ static func fortify(battle: Dictionary,city: Dictionary,state: Dictionary) -> vo
      height=FortProfile.floor_height(platform,age)
     var guard_count:=int({"palisade":2,"stonewall":3,"reinforced_wall":4,"keep":6}.get(type,2))
     var rank:=Walk.rank_point(platform,slot,guard_count);var guard_point:=Vector2(rank.x,rank.z)
-    var squad={"source":source,"team":unit.team,"kind":unit.kind,"grade":unit.get("grade","standard"),"experienceMultiplier":unit.get("experienceMultiplier",1),"wallWalk":true,"hp":unit.hp,"maxHp":unit.get("maxHp",unit.hp),"morale":unit.get("morale",100),"x":guard_point.x,"z":guard_point.y,"heading":PI/2 if axis else 0,"target":null,"cool":0,"guardPost":true,"wallElevation":height,"wallType":type,"advance":false}
+    var squad={"source":source,"team":unit.team,"kind":unit.kind,"grade":unit.get("grade","standard"),"experienceMultiplier":unit.get("experienceMultiplier",1),"wallWalk":not FortProfile.small_timber(platform),"hp":unit.hp,"maxHp":unit.get("maxHp",unit.hp),"morale":unit.get("morale",100),"x":guard_point.x,"z":guard_point.y,"heading":PI/2 if axis else 0,"target":null,"cool":0,"guardPost":true,"wallElevation":height,"wallType":type,"advance":false}
     if unit.has("menCount"):squad.menCount=unit.menCount
     if unit.get("soldiers") is Array:squad.soldiers=unit.soldiers.duplicate(true)
     battle.squads.append(squad);slot+=1

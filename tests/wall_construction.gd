@@ -132,5 +132,27 @@ func run() -> void:
 			if type=="woodgate":
 				for x in [-1.,0.,1.]:check(mesh_clear(mesh,Vector3(x,1.5,-2.0),Vector3(x,1.5,2.0)),"Timber gate leaves preserve the passage")
 			model.free()
+	# The compact stockade is a distinct, saved size, not a rescale of old walls.
+	check(Profile.next_timber_tier(1)==2 and Profile.next_timber_tier(2)==Profile.TIMBER_SMALL and Profile.next_timber_tier(Profile.TIMBER_SMALL)==1,"All three timber sizes can be selected")
+	var small:=diagonal.duplicate();small.type="palisade";small.woodFortTierV1757=Profile.TIMBER_SMALL
+	check(Profile.floor_height(small)==0 and Profile.blocking_height(small)>1.5,"Small wall provides ground-level cover without floating guards")
+	check(Profile.small_timber(JSON.parse_string(JSON.stringify(small))),"Small wall size survives saving")
+	for detailed in [false,true]:
+		for finish in 3:
+			small.fortificationFinish=finish
+			var model:=Models.create(small,0,[],detailed);var mesh:Mesh=model.get_child(0).mesh
+			check(mesh.get_aabb().end.y>1.5 and mesh.get_aabb().end.y<1.95,"Compact wall is visibly smaller in both map views")
+			check(mesh_clear(mesh,Vector3(0,.15,0),Vector3(0,1.9,0)),"Ground guard space is clear behind the small wall")
+			model.free()
+	var small_tower:=tower.duplicate();small_tower.type="watchtower";small_tower.hp=350
+	check(not Walls.tower_site("watchtower",Vector2.ZERO,[small],0).is_empty(),"Tower may attach to compact timber wall")
+	check(Walls.visible_spans(small,[small_tower]).is_empty(),"Inserted tower covers small wall without leaving a gap")
+	var small_siege:Dictionary={"fortress":{"hp":1200,"maxHp":1200,"x":0,"z":20,"team":0},"siegeSections":[],"squads":[]}
+	preload("res://scripts/battle_siege.gd").fortify(small_siege,{"team":0,"c":0,"r":0,"economy":{"buildings":[small]}},state)
+	check(small_siege.squads[0].wallElevation==0,"Assigned small-wall guards remain on the ground")
+	Walk.tick(small_siege,.1)
+	check(small_siege.squads[0].guardPost and not small_siege.squads[0].wallWalk,"Small-wall guards retain their ground post during simulation")
+	check(not small_siege.siegeSections[0].walkable and small_siege.wallStairs.is_empty(),"Compact stockade does not advertise an elevated wall walk")
+	check(small_siege.siegeSections[0].height==Profile.blocking_height(small),"Small wall retains its physical cover height in battle")
 	print("WALL_CONSTRUCTION ",checks," checks, ",failures," failures")
 	quit(1 if failures else 0)

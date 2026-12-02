@@ -8,6 +8,7 @@ const IRON=4
 const DARK=5
 const ROOF=8
 const ROPE=9
+const Profile=preload("res://scripts/fortification_profile.gd")
 
 static func variation(seed:float) -> float:
 	return fposmod(sin(seed*127.1+311.7)*43758.5453,1.0)
@@ -22,9 +23,9 @@ static func post(b,at:Vector3,height:float,radius:float,detail:bool,pointed:=fal
 		tip.height=radius*2.9;tip.top_radius=0;tip.bottom_radius=radius*.94
 		b.primitive(WOOD,tip,Transform3D(Basis.IDENTITY,at+Vector3(0,height+tip.height*.5,0)))
 
-static func panel(b,width:float,bottom:float,top:float,detail:bool,pointed:=false,holes:Array=[]) -> void:
+static func panel(b,width:float,bottom:float,top:float,detail:bool,pointed:=false,holes:Array=[],spacing:=.34) -> void:
 	# Cut the vertical logs around entrances; no painted-on black doorway.
-	var count:=maxi(1,ceili(width/(.34 if detail else .43)));var step:=width/count
+	var count:=maxi(1,ceili(width/(spacing if detail else spacing*1.265)));var step:=width/count
 	for i in count:
 		var x:float=-width*.5+(i+.5)*step;var radius:=step*.53
 		var end:=top+(variation(i*2.7)*.18-.09 if pointed else 0.0)
@@ -121,6 +122,14 @@ static func roof(b,half:Vector2,eave:float,peak:float,detail:bool) -> void:
 
 static func wall(b,length:float,y:float,tier:int,detail:bool) -> void:
 	var saved:Transform3D=b.pose
+	if tier==Profile.TIMBER_SMALL:
+		b.pose=saved*Transform3D(Basis.IDENTITY,Vector3(0,0,-.48))
+		panel(b,length,-1.3,1.4,detail,true,[],.235)
+		b.pose=saved
+		for x in [-length*.36,length*.36]:
+			post(b,Vector3(x,-.25,-.25),1.6,.105,detail)
+			b.bar(WOOD,Vector3(x,.08,.56),Vector3(x,1.08,-.24),.075,5 if detail else 4)
+		return
 	var front:=-1.05 if tier==2 else -.48
 	b.pose=saved*Transform3D(Basis.IDENTITY,Vector3(0,0,front))
 	panel(b,length,-1.6,y+.94 if tier==2 else y+.22,detail,true)

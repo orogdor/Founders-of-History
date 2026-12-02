@@ -165,7 +165,7 @@ func sync() -> void:
   var context:Variant=Districts.at_city(state.get("cities",[]),tile)
   if context!=null and type=="palisade":
    for building in context.economy.buildings:
-    if building.type==type and float(building.x)==float(post.x) and float(building.z)==float(post.z) and int(building.get("woodFortTierV1757",1))==2:elevation=7.25;break
+    if building.type==type and float(building.x)==float(post.x) and float(building.z)==float(post.z):elevation=preload("res://scripts/fortification_profile.gd").floor_height(building,team_era(int(unit.team)));break
   var p={"x":(tile.x-center.x)*225.0+float(post.x)+(0 if axis else slot*1.6),"z":(tile.y-center.y)*195.0+float(post.z)+(slot*1.6 if axis else 0),"elevation":elevation,"moving":false}
   show_entry("garrison:%d" % source,"army",int(unit.team),p,unit,PI/2 if axis else 0.0)
  for settler in state.get("settlers",[]):

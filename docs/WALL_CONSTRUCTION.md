@@ -61,3 +61,13 @@ Kasutamine: vali puitvall ning lohista. **T** vahetab madala palktara ja kõrge 
 `timber_fortifications.gd` generates original parametric meshes from the supplied visual reference; it does not redistribute the pictured commercial miniature or an external model. It reuses the project's existing painted wood textures. The near mesh has individual logs, cut-out entrances, plank floors and overlapping roof shingles over closed boarding; the map version uses simplified logs and a closed four-face roof. Gameplay footprints, construction costs, saved tier values and guard elevations are retained.
 
 Validation: 941 checks pass. Added geometry checks cover guard foot support and headroom on high timber walls, towers and gates, unblocked tower side doors and stair landings, and the ground-level gate passage. Native city tests cover high-wall dragging, insertion of a watchtower, appearance persistence and mouse/Escape controls. Low/high, inside/outside, close-up and curved-wall images are captured from Godot.
+
+## Väike puitvall · 02.12.2026
+
+Lisatud on kolmas kõrgus **Väike**: umbes 1,7 m kõrgused, peenemad teritatud palgid, rõhtlatid, sidemed ja lihtsad tagatoed. Väikesel vallil puuduvad kõrgendatud käigutee ja suured trepid. Valik kasutab sama sirge/kõvera joonega ehitamist, torniga ühendamist ja kolme puiduviimistlust.
+
+Kõrguse nupp ning **T** vahetavad valikuid **Madal → Kõrge → Väike → Madal**. Nupp, eelvaate olekurida ja ehitise infopaneel näitavad suurust nimega. Olemasolevad madalad ning kõrged vallid säilitavad senise kuju. Väike variant kasutab eraldi salvestatud tunnust `woodFortTierV1757=3`; ehitusmaksumus ja navigeerimise jalajälg järgivad madala palktara senist reeglit.
+
+Väikese valli valvurid seisavad maapinnal ning lahingu kõrgendatud müürikäikude võrgustik seda varianti ei kasuta. Füüsiline varjekõrgus on valvuri jalgealuse kõrgusest eraldi. Rahuaegne palissaadivalvurite kuvamine loeb samuti ühist kõrgusprofiili.
+
+Validation: 962 wall checks pass, including the three-size cycle, all compact finishes in close and map geometry, saved size, tower attachment, ground guard positioning and persistence during a simulation tick. Native viewport tests additionally press T through all three sizes, verify the HUD label, build the small variant through a real drag and verify its saved field. Size-comparison images are native Godot renders.

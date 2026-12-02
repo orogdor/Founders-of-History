@@ -4,6 +4,7 @@ const WALLS=["palisade","stonewall","reinforced_wall"]
 const TOWERS=["watchtower","stonetower"]
 const GATES=["woodgate","gatehouse"]
 const TYPES=WALLS+TOWERS+GATES
+const TIMBER_SMALL=3
 const ERA_NAMES=["Palktara","Pronksiaja kivikindlustus","Rooma kindlustus","Keskaegne kindlustus","Suurtükivall","Tööstusaja kaitserajatis","Moodne kaitserajatis"]
 
 static func angle(b: Dictionary) -> float:
@@ -18,8 +19,22 @@ static func depth(b: Dictionary) -> float:
 static func era(b: Dictionary,fallback:=0) -> int:
 	return clampi(int(b.get("fortificationEra",fallback)),0,6)
 
+static func small_timber(b:Dictionary) -> bool:
+	return b.get("type","")=="palisade" and int(b.get("woodFortTierV1757",1))==TIMBER_SMALL and b.get("houseDesignV354",{}).is_empty()
+
+static func timber_tier_label(tier:int) -> String:
+	return "Väike" if tier==TIMBER_SMALL else "Kõrge" if tier==2 else "Madal"
+
+static func next_timber_tier(tier:int) -> int:
+	return 2 if tier==1 else TIMBER_SMALL if tier==2 else 1
+
+static func blocking_height(b:Dictionary,fallback:=0) -> float:
+	return 1.7 if small_timber(b) else floor_height(b,fallback)
+
 static func floor_height(b: Dictionary,fallback:=0) -> float:
 	var age:=era(b,fallback);var type:=str(b.get("type",""))
+	# A small stockade is ground-level cover, without a raised guard walk.
+	if small_timber(b):return 0.0
 	if not b.get("houseDesignV354",{}).is_empty():
 		# Retained custom plans keep the guard elevations of their legacy models.
 		if type in ["palisade","woodgate"] and int(b.get("woodFortTierV1757",1))==2:return 7.25

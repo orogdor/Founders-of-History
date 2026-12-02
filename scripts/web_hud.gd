@@ -268,7 +268,7 @@ func build_hud() -> void:
 	image_button("map_switch","ui-art-v263_cmd_map","Vaheta kaardivaadet",func():host.toggle_detail())
 	var walk:=Button.new();walk.text="Kõnni";walk.tooltip_text="Kõnni detailkaardil esimese isiku vaates";walk.pressed.connect(func():host.fpv_walker.start());add_child(walk);elements.walk=walk
 	var wall_shape:=Button.new();wall_shape.tooltip_text="Sirge või kumer müür (C)";wall_shape.pressed.connect(host.toggle_wall_shape);add_child(wall_shape);elements.wall_shape=wall_shape
-	var wall_tier:=Button.new();wall_tier.tooltip_text="Palissaadi kõrgus (T)";wall_tier.pressed.connect(host.toggle_wall_tier);add_child(wall_tier);elements.wall_tier=wall_tier
+	var wall_tier:=Button.new();wall_tier.tooltip_text="Puitvalli kõrgus: väike, madal, kõrge (T)";wall_tier.pressed.connect(host.toggle_wall_tier);add_child(wall_tier);elements.wall_tier=wall_tier
 	for item in [["cities","Linnad","card_cities"],["build","Ehitamine","card_build"],["armies","Armeed","card_armies"],["trade","Kaubandus","card_trade"],["diplomacy","Diplomaatia","card_diplomacy"],["journal","Päevik","card_journal"]]:
 		var available: bool=item[0] in ["cities","build","armies","trade","journal","diplomacy"]
 		image_button("card_"+item[0],"ui-art-v306_"+item[2],item[1],open_card.bind(item[0]),available)
@@ -691,7 +691,7 @@ func _process(delta: float) -> void:
 	if host==null or host.game.is_empty() or labels.is_empty():return
 	elements.walk.visible=host.detail_mode and host.battle_view==null
 	elements.wall_shape.visible=host.wall_drawing_active();elements.wall_shape.text="Kumer" if host.wall_shape=="curved" else "Sirge"
-	elements.wall_tier.visible=host.wall_drawing_active() and host.build_select.get_item_metadata(host.build_select.selected)=="palisade";elements.wall_tier.text="Tase %d" % host.wall_tier
+	elements.wall_tier.visible=host.wall_drawing_active() and host.build_select.get_item_metadata(host.build_select.selected)=="palisade";elements.wall_tier.text=host.FortProfile.timber_tier_label(host.wall_tier)
 	tile_clock+=delta
 	if tile_clock>=0.4:tile_clock=0.0;refresh_tile_resources()
 	if stores_panel!=null and stores_panel.visible:
