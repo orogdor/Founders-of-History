@@ -79,14 +79,23 @@ static func detail_height(heights: Array, x: float, z: float) -> float:
 
 # The base navigation mask samples the same piecewise terrain as gameplay.
 # Column interpolation is shared across rows when a city runtime is created.
+static func dry_ground(heights: Array,visual: PackedVector4Array,x: float,z: float) -> bool:
+	if visual.size()==17*17:return visual_sample(visual,x,z).z>0.05
+	return detail_height(heights,x,z)>0.2
+
 static func walkable_mask(heights: Array, visual: PackedVector4Array, x: int, z: int, width: int, depth: int, river: RefCounted) -> PackedByteArray:
 	var result := PackedByteArray()
 	result.resize(width * depth)
+	var has_river: bool = river != null and not river.buckets.is_empty()
 	if visual.size() != 17 * 17:
+		for j in depth:
+			for i in width:
+				if dry_ground(heights,visual,x+i,z+j) and (not has_river or river.passable(x+i,z+j)):
+					result[j*width+i]=1
 		return result
-	# Every interpolated point is dry when every corner clears both thresholds.
+	# All interpolated points are dry when the visible surface clears the waterline.
 	# Leave a margin for float interpolation at the waterline.
-	if (river == null or river.buckets.is_empty()) and (heights.size() != 81 or float(heights.min()) > 0.201):
+	if not has_river:
 		var dry := true
 		for point in visual:
 			if point.z <= 0.051:
@@ -95,39 +104,21 @@ static func walkable_mask(heights: Array, visual: PackedVector4Array, x: int, z:
 		if dry:
 			result.fill(1)
 			return result
-	var detail_x := PackedInt32Array()
-	var detail_fraction := PackedFloat64Array()
 	var visual_x := PackedInt32Array()
 	var visual_fraction := PackedFloat64Array()
 	for i in width:
 		var position := float(x + i) / 225.0 + 0.5
-		var first := clampf(position * 8.0, 0.0, 8.0)
 		var second := clampf(position * 16.0, 0.0, 16.0)
-		var detail_cell := mini(7, floori(first))
 		var visual_cell := mini(15, floori(second))
-		detail_x.append(detail_cell)
-		detail_fraction.append(first - detail_cell)
 		visual_x.append(visual_cell)
 		visual_fraction.append(second - visual_cell)
-	var has_base := heights.size() == 81
-	var has_river: bool = river != null and not river.buckets.is_empty()
 	for j in depth:
 		var position := float(z + j) / 195.0 + 0.5
-		var first := clampf(position * 8.0, 0.0, 8.0)
 		var second := clampf(position * 16.0, 0.0, 16.0)
-		var detail_cell := mini(7, floori(first))
 		var visual_cell := mini(15, floori(second))
-		var base_weight := first - detail_cell
 		var surface_weight := second - visual_cell
-		var row := detail_cell * 9
 		var surface_row := visual_cell * 17
 		for i in width:
-			if has_base:
-				var a := row + detail_x[i]
-				var u := detail_fraction[i]
-				var near := float(heights[a]) * (1.0 - u) + float(heights[a+1]) * u
-				var far := float(heights[a+9]) * (1.0 - u) + float(heights[a+10]) * u
-				if near * (1.0 - base_weight) + far * base_weight <= 0.2:continue
 			var b := surface_row + visual_x[i]
 			var u := visual_fraction[i]
 			var near := visual[b].lerp(visual[b+1], u)

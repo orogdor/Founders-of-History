@@ -21,7 +21,7 @@ static func river(type: String,p: Vector2,surface: Callable,detail: Callable,nea
   var wet: Dictionary=nearest.call(tip.x,tip.y)
   if float(wet.distance)>=float(wet.width):return {"error":"Paadisilla ots peab ulatuma vette."}
  var dry:=q+inland*6.0;var entry:=q+inland*11.5
- if float(surface.call(dry.x,dry.y))<=0.15 or float(surface.call(entry.x,entry.y))<=0.15 or float(detail.call(entry.x,entry.y))<=0.2:return {"error":"Kaldal puudub kuiv ligipääs."}
+ if float(surface.call(dry.x,dry.y))<=0.15 or float(surface.call(entry.x,entry.y))<=0.15:return {"error":"Kaldal puudub kuiv ligipääs."}
  # The current detail river follows the sampled ground rather than carving the
  # original river bed. Keep the hut above that visible surface until the bed
  # and its water level have been fully ported.
@@ -30,7 +30,7 @@ static func river(type: String,p: Vector2,surface: Callable,detail: Callable,nea
 
 # The source samples the continuous surface around the shoreline. Surface,
 # detail height and navigable sea are supplied by the active world tile.
-static func sea(type: String,p: Vector2,surface: Callable,detail: Callable,ocean: Callable) -> Dictionary:
+static func sea(type: String,p: Vector2,surface: Callable,_detail: Callable,ocean: Callable) -> Dictionary:
  var dx: float=surface.call(p.x+2,p.y)-surface.call(p.x-2,p.y)
  var dz: float=surface.call(p.x,p.y+2)-surface.call(p.x,p.y-2)
  var length:=sqrt(dx*dx+dz*dz)
@@ -49,7 +49,7 @@ static func sea(type: String,p: Vector2,surface: Callable,detail: Callable,ocean
   var land: Vector2=q+inland*7.5+side*float(u);var water: Vector2=q-inland*7.5+side*float(u)
   if float(surface.call(land.x,land.y))<=0.15 or float(surface.call(water.x,water.y))>=0 or not bool(ocean.call(water.x,water.y)):return {"error":"Hoone maaosa peab jääma kuivale ja kai merre."}
  var entry:=q+inland*maxf(11.5,depth+4)
- if float(detail.call(entry.x,entry.y))<=0.2 or float(surface.call(entry.x,entry.y))<=0.15:return {"error":"Hoone maapoolsele sissepääsule puudub kuiv ligipääs."}
+ if float(surface.call(entry.x,entry.y))<=0.15:return {"error":"Hoone maapoolsele sissepääsule puudub kuiv ligipääs."}
  return {"p":{"x":q.x,"z":q.y},"shoreAngle":atan2(inland.x,inland.y),"landEntry":{"x":entry.x,"z":entry.y},"baseY":0.22}
 
 # The house stays at the chosen position. Only the separate pier snaps to the bank.
@@ -69,7 +69,7 @@ static func sea_search_bounds(visual: PackedVector4Array) -> Rect2:
  var to := (Vector2(high)+Vector2.ONE)*spacing-Vector2(112.5,97.5)
  return Rect2(from,to-from).grow(32.01)
 
-static func inland(type: String,p: Vector2,surface: Callable,detail: Callable,ocean: Callable,nearest: Callable,angle: float, sea_possible := true) -> Dictionary:
+static func inland(type: String,p: Vector2,surface: Callable,_detail: Callable,ocean: Callable,nearest: Callable,angle: float, sea_possible := true) -> Dictionary:
  var half:=Vector2(5.3,8.3) if type=="harbor" else Vector2(4.9,4.6)
  var low:=INF
  var high:=-INF
@@ -77,8 +77,8 @@ static func inland(type: String,p: Vector2,surface: Callable,detail: Callable,oc
   for z in [-1,0,1]:
    var q:=p+Vector2(float(x)*half.x,float(z)*half.y).rotated(-angle)
    var river: Dictionary=nearest.call(q.x,q.y)
-   var h:=float(detail.call(q.x,q.y))
-   if absf(q.x)>112.5 or absf(q.y)>97.5 or h<=0.2 or float(surface.call(q.x,q.y))<=0.15 or float(river.distance)<=float(river.width):
+   var h:=float(surface.call(q.x,q.y))
+   if absf(q.x)>112.5 or absf(q.y)>97.5 or h<=0.15 or float(river.distance)<=float(river.width):
     return {"error":"Kogu hoone peab mahtuma kuivale kaldamaale."}
    low=minf(low,h)
    high=maxf(high,h)

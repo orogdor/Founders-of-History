@@ -100,7 +100,7 @@ func walkability_matches_queries() -> bool:
 	var river := River.new()
 	river.setup([[Vector2(-12.0, -89.0), Vector2(17.0, 87.0), 2.0, 6.0]], false)
 	var started := Time.get_ticks_usec()
-	var reference := Navigation.new(-132, -117, 265, 235, func(x, z):return Detail.detail_height(heights, x, z) > 0.2 and Detail.visual_sample(visual, x, z).z > 0.05 and river.passable(x, z))
+	var reference := Navigation.new(-132, -117, 265, 235, func(x, z):return Detail.visual_sample(visual, x, z).z > 0.05 and river.passable(x, z))
 	var original_time := Time.get_ticks_usec() - started
 	started = Time.get_ticks_usec()
 	var fast := Detail.walkable_mask(heights, visual, -132, -117, 265, 235, river)

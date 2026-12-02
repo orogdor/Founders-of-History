@@ -312,6 +312,7 @@ const DistrictBuilders=preload("res://scripts/district_builders.gd")
 var wall_stroke: Array=[]
 var wall_shape: String="straight"
 var wall_tier:=1
+var wall_interior_flipped:=false
 var tower_tier:=1
 var wall_preview: Node3D
 var district_agents: Dictionary={}
@@ -1772,6 +1773,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and not menu_open:
 		if game_hud!=null and (game_hud.research_screen.visible or game_hud.journal_dialog.visible or game_hud.diplomacy_screen.visible):return
 		if wall_drawing_active() and event.keycode==KEY_C:toggle_wall_shape();get_viewport().set_input_as_handled();return
+		if wall_drawing_active() and event.keycode==KEY_R:toggle_wall_interior();get_viewport().set_input_as_handled();return
 		if timber_size_active() and event.keycode==KEY_T:toggle_wall_tier();get_viewport().set_input_as_handled();return
 		match event.keycode:
 			KEY_M:
@@ -1894,6 +1896,7 @@ func clear_building_preview() -> void:
 
 func cancel_build_placement() -> void:
 	build_placement_mode=false;field_drag_start=null;wall_stroke=[];clear_wall_preview()
+	wall_interior_flipped=false
 	preview_has_materials=true
 	if is_instance_valid(field_preview):field_preview.queue_free()
 	field_preview=null;clear_building_preview()
@@ -1926,7 +1929,11 @@ func city_build_error(city: Dictionary, type: String) -> String:
 	if not county_error.is_empty():
 		return county_error
 	var districts := district_buildings(city) if city.has("districtOf") else []
-	return CityRules.urban_rule(game, city, city_cell_data(city), type, is_coast(int(city.c), int(city.r)), city_has_river(city), districts)
+	var coast:=is_coast(int(city.c),int(city.r))
+	if type=="dock" and not coast:
+		for sample in detail_visual_for(int(city.c),int(city.r)):
+			if sample.z<0.0 and sample.w<0.0:coast=true;break
+	return CityRules.urban_rule(game, city, city_cell_data(city), type, coast, city_has_river(city), districts)
 
 func building_site_check(city: Dictionary,type: String,requested: Vector2) -> Dictionary:
 	var physical:=fortification_neighbors(city)
@@ -1943,6 +1950,11 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2) -> Di
 		if check.has("error"):check.point=Vector2.ZERO;return check
 		if bridge_worksite(city)==null:return {"error":"Ehitaja ei pääse jõe kaldale.","point":Vector2.ZERO}
 		return check
+	if not DetailTerrainScript.contains_local(requested):
+		return {"error":"Ava see kaardiruut, et sinna ehitada.","point":requested}
+	var runtime:=ensure_city_runtime(city)
+	var nav: LocalNavigation=runtime.nav
+	var passable:=func(x,z,_team):return build_ground(runtime,x,z)
 	for existing in city.economy.buildings:
 		if existing.type=="field" and float(existing.get("hp",0))>0 and FarmingRules.field_contains(existing,{"x":requested.x,"z":requested.y},17 if type=="market" else 6):
 			return {"error":"Hoone ei mahu põllule. Vali koht põllu kõrval.","point":requested}
@@ -1950,11 +1962,11 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2) -> Di
 	if type=="merchant_house" or (type=="house" and house_mode!=HouseSites.MANUAL):
 		var id := "house@2" if type=="merchant_house" else house_designer_id(type,city)
 		var mode := 1 if type=="merchant_house" else house_mode
-		house_choice = HouseSites.choose(id,mode,requested,build_angle,int(game.seed),city_nav,city.economy.buildings,city_heights,city.economy.realms[city.team].resources)
+		house_choice = HouseSites.choose(id,mode,requested,build_angle,int(game.seed),nav,city.economy.buildings,runtime.heights,city.economy.realms[city.team].resources,runtime.visual)
 		if house_choice.has("error"):return {"point":requested,"error":house_choice.error,"house":house_choice}
 	var target:=requested;var coast: Dictionary={};var deposit_id: int=-1
 	if type in ["fisher","harbor","dock"]:
-		coast=shore_placement(city,type,target,city_heights,float(build_angle) if build_angle!=null else 0.0)
+		coast=shore_placement(city,type,target,runtime.heights,float(build_angle) if build_angle!=null else 0.0)
 		if coast.has("error"):return {"error":coast.error,"point":requested}
 		target=Vector2(coast.p.x,coast.p.z)
 	if MineralSites.TYPES.has(type):
@@ -1970,8 +1982,9 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2) -> Di
 		for dx in xs:
 			for dz in zs:
 				var x: float=target.x+dx*c+dz*s;var z: float=target.y-dx*s+dz*c
-				if not build_terrain_passable(x,z,city.team):return {"error":"Kogu hoone peab mahtuma kuivale maale.","point":target}
-				if dx!=0 and dz!=0:levels.append(DetailTerrainScript.detail_height(city_heights,x,z))
+				if not DetailTerrainScript.contains_local(Vector2(x,z)):return {"error":"Kogu hoone peab mahtuma avatud kaardiruudule.","point":target}
+				if not passable.call(x,z,city.team):return {"error":"Hoone alla jääb vesi või läbimatu kaldariba.","point":target}
+				if dx!=0 and dz!=0:levels.append(DetailTerrainScript.visual_sample(runtime.visual,x,z).z)
 		if float(levels.max())-float(levels.min())>1.8:return {"error":"Maapind on hoone jaoks liiga järsk.","point":target}
 	var candidate: Dictionary={"type":type,"x":target.x,"z":target.y,"team":city.team}
 	if type=="watchtower":candidate.woodFortTierV1757=tower_tier
@@ -1980,13 +1993,14 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2) -> Di
 	if coast.has("landEntry"):candidate.landEntry=coast.landEntry
 	if attachment.is_empty() and build_angle!=null and type!="dock":candidate.buildingRotationV228=float(build_angle);candidate.freeRotationV243=true
 	elif coast.has("shoreAngle"):candidate.shoreAngle=coast.get("shoreAngle",0.0)
-	if coast.has("landEntry") and city_nav!=null:
+	if coast.has("landEntry"):
 		var hall: Dictionary={}
 		for building in city.economy.buildings:
-			if building.type=="hall" and float(building.get("hp",0))>0:hall=building;break
-		var from: Variant=city_nav.nearest(LocalNav.door(hall),15) if not hall.is_empty() else null
-		var to: Variant=city_nav.nearest(coast.landEntry,3)
-		if from==null or to==null or not city_nav.reachable(from,to):return {"error":"Rannahoone maapoolne sissepääs peab olema linnaga ühendatud.","point":target}
+			if building.type=="hall" and not building.get("virtual",false) and float(building.get("hp",0))>0:hall=building;break
+		var to: Variant=nav.nearest(coast.landEntry,3) if hall.is_empty() else nav.nearest_reachable(LocalNav.door(hall),coast.landEntry,3)
+		if to==null:return {"error":"Paadisilla maapoolne ots vajab läbitavat teed.","point":target}
+		coast.landEntry=to
+		candidate.landEntry=to
 	var footprint: Variant=LocalNav.clearance(candidate)
 	if footprint!=null:
 		for other in physical:
@@ -2001,15 +2015,14 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2) -> Di
 			var close_houses: bool=type=="house" and other.type=="house"
 			var factor:=0.85 if close_houses else 0.95;var margin:=0.0 if close_houses else 0.3
 			if absf(float(other.x)-target.x)<(float(existing.rx)+float(footprint.rx))*factor+margin and absf(float(other.z)-target.y)<(float(existing.rz)+float(footprint.rz))*factor+margin:
-				return {"error":"Hoone sulgeks sissepääsu või töötaja tagasitee. Jäta majade vahele läbipääs.","point":target}
-	var passable: Callable=build_terrain_passable
+				return {"error":"Teine ehitis on liiga lähedal. Jäta ehitiste vahele ruumi.","point":target}
 	if type=="dock":passable=func(_x,_z,_team):return true
 	var site_cost:=placement_cost(city,type,int(house_choice.get("shape",-1)))
 	var missing := BuildFeedback.shortage(city.economy.realms[city.team].resources, site_cost)
 	if not missing.is_empty():
 		return {"error":"Puudu: " + BuildFeedback.format(missing), "point":target, "coast":coast, "deposit_id":deposit_id, "attachment":attachment,"house":house_choice}
-	var result:=Economy.build_rule(city.economy,city.team,type,target,passable,build_site_clear,true,site_cost)
-	if not result.has("error") and city_nav!=null and not city_nav.preserves_access(candidate,city.economy.buildings,city.world.get("workers",{}),city.economy.get("cargo",[])):
+	var result:=Economy.build_rule(placement_economy(city),city.team,type,target,passable,build_site_clear,true,site_cost)
+	if not result.has("error") and not nav.preserves_access(candidate,city.economy.buildings,city.world.get("workers",{}),city.economy.get("cargo",[])):
 		result={"error":"Hoone sulgeks sissepääsu või töötaja tagasitee. Jäta majade vahele läbipääs."}
 	result.house=house_choice;result.point=target;result.coast=coast;result.deposit_id=deposit_id;result.attachment=attachment
 	return result
@@ -2053,7 +2066,7 @@ func update_building_preview(screen: Vector2) -> void:
 	if coast.has("baseY"):elevation=elevation+float(coast.baseY)-ground if coast.get("riverBankV276",false) else float(coast.baseY)
 	building_preview.position=Vector3(point.x,elevation+0.12,point.y)
 	var placement_yaw:=float(build_angle) if build_angle!=null and type!="dock" else float(coast.get("shoreAngle",0.0))
-	if not house.is_empty():placement_yaw=house.yaw
+	if house.has("yaw"):placement_yaw=house.yaw
 	if not check.get("attachment",{}).is_empty():placement_yaw=check.attachment.angle
 	building_preview.set_meta("placement_yaw",placement_yaw)
 	building_preview.rotation.y=placement_yaw+float(building_preview.get_meta("coast_art_yaw",0.0)) if coast.has("shoreAngle") else placement_yaw
@@ -4145,12 +4158,15 @@ func prepare_city_navigation(city: Dictionary) -> void:
 	lumber_sim=runtime.production
 	training_sim=runtime.training
 
+func build_ground(runtime: Dictionary,x: float,z: float) -> bool:
+	return DetailTerrainScript.contains_local(Vector2(x,z)) and DetailTerrainScript.dry_ground(runtime.heights,runtime.visual,x,z) and (runtime.river==null or runtime.river.passable(x,z))
+
 func build_terrain_passable(x: float,z: float,_team: int) -> bool:
-	if DetailTerrainScript.detail_height(city_heights,x,z)<=0.2 or (city_river_nav!=null and not city_river_nav.passable(x,z)):return false
-	if active_city_index>=0 and active_city_index<game.cities.size():
-		var city: Dictionary=current_build_context()
-		if DetailTerrainScript.visual_sample(detail_visual_for(int(city.c),int(city.r)),x,z).z<=0.05:return false
-	return true
+	var city:=current_build_context()
+	return not city.is_empty() and build_ground(ensure_city_runtime(city),x,z)
+
+func placement_economy(city: Dictionary) -> Dictionary:
+	return DistrictContexts.build_economy(game.cities[active_city_index],city) if city.has("districtOf") else city.economy
 
 func build_site_clear(x: float,z: float,type: String,_team: int) -> bool:
 	for resource in current_build_context().world.resources:
@@ -4222,16 +4238,14 @@ func place_city_building() -> void:
 		target=check.point;coast_placement=check.coast;deposit_id=check.deposit_id;attachment=check.attachment
 	var passable: Callable=build_terrain_passable
 	if type=="dock":passable=func(_x,_z,_team):return true
-	var economy:Dictionary=city.economy
-	if city.has("districtOf"):
-		economy=DistrictContexts.build_economy(game.cities[active_city_index],city)
+	var economy:=placement_economy(city)
 	var design:Dictionary=game.get("houseDesignTemplatesV354",{}).get(type,{})
 	if type=="merchant_house" and design.is_empty():
 		design=DetailView.Period.get_plan(type)
 	elif type=="house" and not house_choice.is_empty():
 		design=HouseSites.design(house_designer_id(type,city),house_choice.shape,HouseSites.recipe(city.economy.realms[city.team].resources))
 	if type=="watchtower" and tower_tier==FortProfile.TIMBER_SMALL:design={}
-	var result:=Economy.place_building(economy,0,type,target,passable,build_site_clear,true,cost)
+	var result:=Economy.place_building(economy,int(city.team),type,target,passable,build_site_clear,true,cost)
 	if result.has("error"):update_status(result.error);return
 	if city.has("districtOf"):city.economy.buildings.append(result.building)
 	if not DetailView.saved_design_id(type,design).is_empty():result.building.houseDesignV354=design.duplicate(true)
@@ -4256,7 +4270,7 @@ func place_city_building() -> void:
 	if type=="watchtower":result.building.woodFortTierV1757=tower_tier
 	if type in FortProfile.TYPES:result.building.fortificationEra=DetailView.Period.campaign_age(game,int(city.team))
 	Builder.clear_footprint(city.world,result.building)
-	city_nav.rebuild(city.economy.buildings,city.world.resources)
+	ensure_city_runtime(city).nav.rebuild(city.economy.buildings,city.world.resources)
 	detail_root.sync_buildings(city,DetailView.Period.campaign_age(game,int(city.team)))
 	detail_root.sync_removed_resources(city.world.resources,elapsed,city.economy.buildings)
 	if type in FortProfile.TOWERS:refresh_neighbor_fortifications(city)
@@ -5202,6 +5216,12 @@ func toggle_wall_shape() -> void:
 	if not wall_stroke.is_empty():show_wall_preview(wall_points_rotated(wall_stroke))
 	update_status("Müüri kuju: "+("kumer" if wall_shape=="curved" else "sirge")+" · lohista kaardil.")
 
+func toggle_wall_interior() -> void:
+	wall_interior_flipped=not wall_interior_flipped
+	if not wall_stroke.is_empty():show_wall_preview(wall_points_rotated(wall_stroke))
+	else:update_building_preview(preview_cursor)
+	update_status("Valli sisekülg peamajast eemale." if wall_interior_flipped else "Valli sisekülg peamaja poole.")
+
 func timber_size_active() -> bool:
 	return build_placement_mode and can_build_on_detail() and city_created and not settler_mode and build_select.item_count>0 and str(build_select.get_item_metadata(build_select.selected)) in ["palisade","watchtower"]
 
@@ -5281,13 +5301,27 @@ func update_wall_stroke(screen: Vector2) -> void:
 
 var wall_validation_cache: Dictionary={}
 
+func plan_wall_placement(points: Array) -> Dictionary:
+	var result:=WallDraw.plan(points,wall_shape,10,wall_terrain_passable)
+	if result.has("error"):return result
+	var parent:Dictionary=game.cities[active_city_index]
+	var center:Vector2i=selected if detail_inspection else player
+	var hall_at:=Vector2((int(parent.c)-center.x)*225.0,(int(parent.r)-center.y)*195.0)
+	for building in parent.economy.buildings:
+		if building.type=="hall" and float(building.get("hp",0))>0:
+			hall_at+=Vector2(float(building.x),float(building.z))
+			break
+	for wall:Dictionary in result.segments:
+		WallDraw.face_interior(wall,hall_at,wall_interior_flipped)
+	return result
+
 func show_wall_preview(points: Array) -> void:
 	clear_wall_preview()
 	if points.size()<2:return
-	var result:=WallDraw.plan(points,wall_shape,10,wall_terrain_passable)
+	var result:=plan_wall_placement(points)
 	building_preview_error=str(result.get("error",""));wall_preview_segments=result.get("segments",[]).size()
 	var type:String=build_select.get_item_metadata(build_select.selected)
-	var key:=[points,type,wall_tier,wall_shape]
+	var key:=[points,type,wall_tier,wall_shape,wall_interior_flipped]
 	if building_preview_error.is_empty():
 		if wall_validation_cache.get("key")!=key or Time.get_ticks_msec()>int(wall_validation_cache.get("until",0)):
 			wall_validation_cache={"key":key.duplicate(true),"until":Time.get_ticks_msec()+180,"result":place_wall_segments(type,result.segments,true)}
@@ -5308,7 +5342,7 @@ func show_wall_preview(points: Array) -> void:
 	if not building_preview_error.is_empty():update_status(building_preview_error,false)
 	else:
 		var size_label:=FortProfile.timber_tier_label(wall_tier)+" · " if type=="palisade" else ""
-		update_status(size_label+"%d lõiku · %s · C kuju · T kõrgus · Esc lõpeta"%[wall_preview_segments,BuildFeedback.cost_line(wall_cost(type,wall_preview_segments))],false)
+		update_status(size_label+"%d lõiku · %s · C kuju · T kõrgus · R sisekülg · Esc lõpeta"%[wall_preview_segments,BuildFeedback.cost_line(wall_cost(type,wall_preview_segments))],false)
 
 func finish_wall_stroke(screen: Vector2) -> void:
 	var p:Variant=detail_point(screen)
@@ -5316,7 +5350,7 @@ func finish_wall_stroke(screen: Vector2) -> void:
 	var points:=wall_points_rotated(wall_stroke)
 	if p!=null and drag_origin.distance_to(screen)<5.0 and WallDraw.clean(wall_stroke).size()<=2:
 		points=single_wall_points(Vector2(p.x,p.z))
-	var result:=WallDraw.plan(points,wall_shape,10,wall_terrain_passable);wall_stroke=[];clear_wall_preview()
+	var result:=plan_wall_placement(points);wall_stroke=[];clear_wall_preview()
 	if result.has("error"):update_status(result.error);return
 	var type:String=build_select.get_item_metadata(build_select.selected)
 	var placement:=place_wall_segments(type,result.segments)

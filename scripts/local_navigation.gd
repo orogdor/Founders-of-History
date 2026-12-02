@@ -13,6 +13,7 @@ var width: int
 var height: int
 var mask: PackedByteArray
 var base: PackedByteArray
+var site_mask: PackedByteArray
 var heat: Dictionary = {}
 var heat_last: Dictionary = {}
 var trail_time := 0.0
@@ -53,6 +54,10 @@ func point(i: int) -> Dictionary:
 func is_open(x: float,z: float) -> bool:
 	var i := index(x,z)
 	return i>=0 and mask[i]==1
+
+func is_site_open(x: float,z: float) -> bool:
+	var i := index(x,z)
+	return i>=0 and (site_mask[i] if not site_mask.is_empty() else mask[i])==1
 
 func nearest(p: Dictionary,max_radius := 9) -> Variant:
 	if is_open(p.x,p.z): return point(index(p.x,p.z))
@@ -263,9 +268,13 @@ func rebuild(buildings: Array,resources: Array) -> void:
 		var size: Variant = clearance(b)
 		if size!=null:paint(b.x,b.z,size.rx,size.rz,false)
 	for resource in resources:
-		if resource.kind not in ["game","fish","berry"] and not resource.get("removed",false) and float(resource.get("amount",0))>0:
-			var radius := 1.4 if resource.kind=="tree" else 3.0
-			paint(resource.x,resource.z,radius,radius,true)
+		if resource.kind not in ["tree","game","fish","berry"] and not resource.get("removed",false) and float(resource.get("amount",0))>0:
+			paint(resource.x,resource.z,3.0,3.0,true)
+	# Trees can be cleared for construction. Keep them in the walking mask.
+	site_mask=mask.duplicate()
+	for resource in resources:
+		if resource.kind=="tree" and not resource.get("removed",false) and float(resource.get("amount",0))>0:
+			paint(resource.x,resource.z,1.4,1.4,true)
 	var buried:=0
 	for key in heat.keys():
 		var cell_index:=int(key)
@@ -355,37 +364,31 @@ func open_perimeter(rect: Rect2i) -> bool:
 func preserves_access(candidate: Dictionary,buildings: Array,workers: Dictionary,cargo: Array) -> bool:
 	var bounds: Variant=clearance(candidate)
 	if bounds==null:return true
-	var hall: Variant=null;var anchors: Array=[]
+	var hall: Variant=null;var doors: Array=[]
 	for building in buildings:
 		if building.get("virtual",false) or float(building.get("hp",0))<=0 or clearance(building)==null:continue
 		if building.type=="hall":hall=building
-		if building.type not in FortProfile.WALLS and not Walls.shares_wall(candidate,building):anchors.append(door(building))
+		if building.type not in FortProfile.WALLS and not Walls.shares_wall(candidate,building):doors.append(door(building))
 	if hall==null:return true
 	var from: Variant=nearest(door(hall))
 	if from==null:return false
+	var occupants: Array=[]
 	for worker in workers.values():
-		if worker is Dictionary and float(worker.get("carried",0))>0 and worker.has("x") and worker.has("z"):anchors.append(worker)
+		if worker is Dictionary and float(worker.get("carried",0))>0 and worker.has("x") and worker.has("z"):occupants.append(worker)
 	for item in cargo:
-		if item is Dictionary and item.has("x") and item.has("z"):anchors.append(item)
-	if anchors.size()==1:
-		return absf(float(from.x)-float(candidate.x))>bounds.rx or absf(float(from.z)-float(candidate.z))>bounds.rz
+		if item is Dictionary and item.has("x") and item.has("z"):occupants.append(item)
 	var first := Vector2i(ceili(float(candidate.x)-bounds.rx),ceili(float(candidate.z)-bounds.rz))
 	var last := Vector2i(floori(float(candidate.x)+bounds.rx),floori(float(candidate.z)+bounds.rz))
 	var footprint := Rect2i(first,last-first+Vector2i.ONE)
 	if not footprint.has_point(Vector2i(from.x,from.z)) and open_perimeter(footprint):
 		# A closed ring of open cells can carry every crossing path around
 		# the footprint, provided none of the endpoints is inside it.
-		var covered := anchors.any(func(anchor):
+		var covered := (doors+occupants).any(func(anchor):
 			var p: Variant=nearest(anchor)
 			return p!=null and footprint.has_point(Vector2i(p.x,p.z)))
 		if not covered:return true
 	label_access_components()
 	var start:=index(from.x,from.z);var baseline:=access_components[start];var targets: Dictionary={}
-	for anchor in anchors:
-		var p: Variant=nearest(anchor)
-		if p==null:continue
-		var id:=index(p.x,p.z)
-		if access_components[id]==baseline:targets[id]=true
 	var blocked:PackedByteArray
 	if candidate.type in FortProfile.TYPES:
 		var probe:=clone_for_agent();probe.base=mask.duplicate();probe.rebuild([candidate],[]);blocked=probe.mask
@@ -395,9 +398,34 @@ func preserves_access(candidate: Dictionary,buildings: Array,workers: Dictionary
 		for z in range(clipped.position.y,clipped.end.y):
 			var row := (z-min_z)*width-min_x
 			for x in range(clipped.position.x,clipped.end.x):blocked[row+x]=0
-	if blocked[start]==0:return false
-	for target in targets:
-		if blocked[target] == 0:return false
+	for anchor in occupants:
+		var p: Variant=nearest(anchor)
+		if p==null:continue
+		var id:=index(p.x,p.z)
+		if access_components[id]!=baseline:continue
+		if blocked[id]==0:return false
+		targets[id]=true
+	var shifted_doors: Array[int]=[]
+	for entrance in doors:
+		var p: Variant=nearest(entrance)
+		if p==null:continue
+		var id:=index(p.x,p.z)
+		if access_components[id]!=baseline:continue
+		if blocked[id]==0:shifted_doors.append(id)
+		else:targets[id]=true
+	if blocked[start]==0 or not shifted_doors.is_empty():
+		# A building entrance uses a nearby path tile. A newly covered waypoint
+		# can move a short distance, while workers and cargo stay where they are.
+		var after:=from_base_mask(min_x,min_z,width,height,blocked)
+		after.label_access_components()
+		if blocked[start]==0:start=nearby_approach(after,start,baseline,0)
+		if start<0:return false
+		var new_component:=int(after.access_components[start])
+		for entrance in shifted_doors:
+			if nearby_approach(after,entrance,baseline,new_component)<0:return false
+		for target in targets:
+			if after.access_components[target]!=new_component:return false
+		return true
 	var queue:=PackedInt32Array();queue.resize(mask.size());var seen:=PackedByteArray();seen.resize(mask.size())
 	var head:=0;var tail:=1;queue[0]=start;seen[start]=1;targets.erase(start)
 	var count := mask.size()
@@ -412,6 +440,18 @@ func preserves_access(candidate: Dictionary,buildings: Array,workers: Dictionary
 		if k+width<count and blocked[k+width]!=0 and seen[k+width]==0:
 			seen[k+width]=1;queue[tail]=k+width;tail+=1;targets.erase(k+width)
 	return targets.is_empty()
+
+func nearby_approach(after: LocalNavigation,at: int,old_component: int,new_component: int) -> int:
+	var origin:=point(at)
+	for radius in [1,2]:
+		for dz in range(-radius,radius+1):
+			for dx in range(-radius,radius+1):
+				if maxi(absi(dx),absi(dz))!=radius:continue
+				var id:=index(origin.x+dx,origin.z+dz)
+				if id<0 or access_components[id]!=old_component:continue
+				var component:=int(after.access_components[id])
+				if component!=0 and (new_component==0 or component==new_component):return id
+	return -1
 
 var cached_goal := ""
 var cached_path: Array = []
@@ -491,6 +531,7 @@ func clone_for_agent() -> LocalNavigation:
 	# grid here does one callable invocation per cell for every worker clone.
 	var copy := LocalNavigation.new(min_x,min_z,width,height)
 	copy.base=base.duplicate();copy.mask=mask.duplicate()
+	copy.site_mask=site_mask
 	copy.heat=heat;copy.heat_last=heat_last;copy.trail_time=trail_time
 	copy.trail_world=trail_world
 	return copy

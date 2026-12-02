@@ -11,6 +11,21 @@ static func point(p: Dictionary) -> Vector2:
 static func as_point(p: Vector2) -> Dictionary:
  return {"x":p.x,"z":p.y}
 
+static func face_interior(wall: Dictionary,hall: Vector2,reverse: bool) -> void:
+ var angle:=Profile.angle(wall)
+ var inward:=Vector2(sin(angle),cos(angle))
+ var side:=inward.dot(hall-point(wall))
+ var points_away:=side < -0.001
+ if absf(side)<=0.001:
+  points_away=inward.y < -0.001 or (absf(inward.y)<=0.001 and inward.x<0.0)
+ if points_away==reverse:return
+ wall.wallAngleV175=fposmod(angle+PI,TAU)
+ if wall.has("buildingRotationV228"):wall.buildingRotationV228=wall.wallAngleV175
+ if wall.has("from") and wall.has("to"):
+  var first:Dictionary=wall.from
+  wall.from=wall.to
+  wall.to=first
+
 static func clean(points: Array) -> Array:
  var result:=[]
  for p in points:

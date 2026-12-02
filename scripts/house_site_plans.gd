@@ -195,24 +195,24 @@ static func fits(polygon: PackedVector2Array, nav: LocalNavigation, neighbors: A
 		if not Geometry2D.intersect_polygons(polygon,other).is_empty():return false
 	var bounds := Rect2(polygon[0],Vector2.ZERO)
 	for p in polygon:
-		if not nav.is_open(p.x,p.y):return false
+		if not nav.is_site_open(p.x,p.y):return false
 		bounds = bounds.expand(p)
 	for z in range(floori(bounds.position.y),ceili(bounds.end.y)+1):
 		for x in range(floori(bounds.position.x),ceili(bounds.end.x)+1):
-			if Geometry2D.is_point_in_polygon(Vector2(x,z),polygon) and not nav.is_open(x,z):return false
+			if Geometry2D.is_point_in_polygon(Vector2(x,z),polygon) and not nav.is_site_open(x,z):return false
 	return true
 
-static func level_house(shape: int, id: String, position: Vector2, yaw: float, heights: Array) -> bool:
+static func level_house(shape: int, id: String, position: Vector2, yaw: float, heights: Array,visual:=PackedVector4Array()) -> bool:
 	var low := INF
 	var high := -INF
 	var offset: Array = Fits.data[id].offset
 	for corner in footprint(shape,id):
 		var at: Vector2 = position+(corner+Vector2(offset[0],offset[2])).rotated(-yaw)
-		var h := Terrain.detail_height(heights,at.x,at.y)
+		var h := Terrain.visual_sample(visual,at.x,at.y).z if not visual.is_empty() else Terrain.detail_height(heights,at.x,at.y)
 		low=minf(low,h);high=maxf(high,h)
 	return high-low<=1.8
 
-static func choose(id: String, mode: int, position: Vector2, angle: Variant, seed_value: int, nav: LocalNavigation, buildings: Array, heights: Array, stock: Dictionary={}) -> Dictionary:
+static func choose(id: String, mode: int, position: Vector2, angle: Variant, seed_value: int, nav: LocalNavigation, buildings: Array, heights: Array, stock: Dictionary={},visual:=PackedVector4Array()) -> Dictionary:
 	var start := posmod(hash([seed_value,position]),3) if mode==0 else mode-1
 	var order: Array=[start,(start+1)%3,(start+2)%3] if mode==0 else [start]
 	if id=="house@2" and mode==0:
@@ -238,5 +238,5 @@ static func choose(id: String, mode: int, position: Vector2, angle: Variant, see
 	for shape: int in order:
 		for turn in (2 if angle==null else 1):
 			var yaw := first_yaw+turn*PI/2
-			if level_house(shape,id,position,yaw,heights) and (nav==null or fits(parcel(id,shape,position,yaw),nav,neighbors)):return {"shape":shape,"yaw":yaw}
+			if level_house(shape,id,position,yaw,heights,visual) and (nav==null or fits(parcel(id,shape,position,yaw),nav,neighbors)):return {"shape":shape,"yaw":yaw}
 	return {"shape":start,"yaw":first_yaw,"error":"Hoov ei mahu siia. Vali vabam koht või proovi teist majatüüpi."}

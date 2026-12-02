@@ -31,6 +31,15 @@ func run() -> void:
 	check(not Siege.wall_blocks_shot(shield,{"x":a_shot.x,"z":a_shot.y},{"x":b_shot.x,"z":b_shot.y}),"A breached section no longer blocks shots")
 	var plan:=Walls.plan([{"x":-10,"z":-10},{"x":12,"z":14}],"straight")
 	check(not plan.has("error") and plan.segments.size()==5,"Diagonal drag creates five pieces")
+	var hall_at:=Vector2(0,14)
+	var horizontal:=Walls.plan([{"x":10,"z":0},{"x":-10,"z":0}],"straight")
+	for wall: Dictionary in horizontal.segments:
+		Walls.face_interior(wall,hall_at,false)
+		check(Profile.local_point(hall_at,wall).y>0,"A reversed drag still puts the inner wall face toward the hall")
+		var before:=Walls.end_points(wall)
+		Walls.face_interior(wall,hall_at,true)
+		check(Profile.local_point(hall_at,wall).y<0 and Walls.end_points(wall)[0].is_equal_approx(before[1]),
+			"Manual reversal changes the inside without moving the segment")
 	for i in range(1,plan.segments.size()):
 		var a:Dictionary=plan.segments[i-1].duplicate();a.type="stonewall"
 		var b:Dictionary=plan.segments[i].duplicate();b.type="stonewall"

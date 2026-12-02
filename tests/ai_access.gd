@@ -14,6 +14,15 @@ func _initialize():
  assert(meadow.preserves_access({"type":"house","x":0,"z":0},buildings,workers,[]),"An open perimeter must let workers go around a new house")
  var covered={"builder":{"x":0,"z":0,"carried":1}}
  assert(not meadow.preserves_access({"type":"house","x":0,"z":0},buildings,covered,[]),"An open perimeter must not hide a worker covered by the house")
+ var porch={"type":"lumber","x":9,"z":8,"hp":100,"accessEntry":{"x":4,"z":0}}
+ var village:=Navigation.new(-24,-24,49,49,func(_x,_z):return true)
+ var trees:=[{"kind":"tree","x":0,"z":0,"amount":10},{"kind":"stone","x":-20,"z":20,"amount":10}]
+ village.rebuild([hall,porch],trees)
+ assert(village.is_site_open(0,0) and not village.is_open(0,0),"Construction can clear a tree without erasing its walking collision")
+ assert(not village.is_site_open(-20,20),"A fixed deposit still obstructs construction")
+ assert(village.preserves_access({"type":"house","x":0,"z":0},[hall,porch],{},[]),"A covered doorway waypoint can move onto the neighboring approach")
+ assert(not village.preserves_access({"type":"house","x":0,"z":0},[hall,porch],{"worker":{"x":4,"z":0,"carried":1}},[]),
+  "A worker carrying goods cannot be relocated by shifting a doorway waypoint")
  var road := [{"x":31.0,"z":25.0,"strength":18.0},{"x":31.0,"z":41.0,"strength":18.0},{"x":300.0,"z":33.0,"strength":150.0}]
  var wall := {"x":31.0,"z":33.0,"wallAngleV175":0.0}
  var relevant := Gates.nearby_traffic(Gates.traffic_buckets(road),wall)
