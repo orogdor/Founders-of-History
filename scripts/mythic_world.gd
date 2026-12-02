@@ -329,7 +329,7 @@ func update_models(stopped: bool) -> void:
 				var point:=Vector2(x,z)
 				var settled_houses: bool=site.get("settled",false) and int(site.age)>0
 				var spread:=1.35 if settled_houses else 1.0
-				var clearance:=6.0 if settled_houses else 3.5
+				var clearance:=6.0 if settled_houses else 5.0 if site.get("settled",false) else 3.5
 				for tent in 4:
 					var angle:=tent*TAU/4+.4;var center:=Vector2(site.x+cos(angle)*10*spread,site.z+sin(angle)*9*spread)
 					if point.distance_to(center)<clearance:point=center+(point-center).normalized()*clearance

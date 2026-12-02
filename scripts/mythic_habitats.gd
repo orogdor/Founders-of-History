@@ -1,16 +1,8 @@
 extends RefCounted
 const Materials=preload("res://scripts/painted_building_materials.gd")
+const OrcArchitecture=preload("res://scripts/orc_architecture.gd")
 static var meshes: Dictionary={}
 static var materials: Dictionary={}
-
-static func hide_material(variant: int) -> StandardMaterial3D:
-	var key:="hide:%d"%posmod(variant,3)
-	if materials.has(key):return materials[key]
-	var noise:=FastNoiseLite.new();noise.seed=813+variant;noise.frequency=.08;noise.fractal_octaves=3
-	var colors:=Gradient.new();colors.set_color(0,Color("776044"));colors.set_color(1,Color("c3a77a"))
-	var texture:=NoiseTexture2D.new();texture.width=256;texture.height=256;texture.noise=noise;texture.color_ramp=colors;texture.seamless=true
-	var skin:=StandardMaterial3D.new();skin.albedo_texture=texture;skin.roughness=1;skin.cull_mode=BaseMaterial3D.CULL_DISABLED;materials[key]=skin
-	return skin
 
 static func material(kind: String,color: Color) -> Material:
 	var key:=kind+color.to_html()
@@ -37,32 +29,11 @@ static func beam(parent: Node3D,a: Vector3,b: Vector3,radius: float) -> void:
 	node.quaternion=Quaternion(Vector3.UP,direction)
 
 static func tent(parent: Node3D,at: Vector3,variant: int,settled: bool,age: int,detail: bool) -> void:
-	var home:=Node3D.new();home.position=at;home.rotation.y=variant*1.13;home.set_meta("ground_home",true);parent.add_child(home)
-	if settled:
-		if age>0 and detail:
-			var plan: Dictionary=preload("res://scripts/house_period_styles.gd").get_plan("house@%d"%clampi(age,1,6)).duplicate(true)
-			var house:=preload("res://scripts/house_plan_model.gd").from_design(plan,variant,true)
-			house.scale=Vector3.ONE;home.add_child(house);Materials.apply_stock(house,variant);Materials.apply_relief(house)
-			return
-		var mesh: Mesh=preload("res://scripts/stone_map_dwelling.gd").new().dwelling("house",Materials.world_material())
-		var hut:=MeshInstance3D.new();hut.mesh=mesh;home.add_child(hut)
-		if age>=2:
-			for i in 6:rock(home,Vector3(cos(i*TAU/6)*2.1,.3,sin(i*TAU/6)*2.1),Vector3(.65,.4,.55),i)
-		return
-	var canvas:=SurfaceTool.new();canvas.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var peak:=Vector3(.15,3.8,0)
-	for i in 10:
-		if i in [2,3]:continue # Open entrance, not a painted black square.
-		var a:=Vector3(cos(i*TAU/10)*2.8,.12,sin(i*TAU/10)*2.35)
-		var b:=Vector3(cos((i+1)*TAU/10)*2.8,.12,sin((i+1)*TAU/10)*2.35)
-		for vertex in [[a,Vector2(0,1)],[peak,Vector2(.5,0)],[b,Vector2(1,1)]]:
-			canvas.set_uv(vertex[1]);canvas.add_vertex(vertex[0])
-		beam(home,a,peak+Vector3(.1,.45,.05),.065)
-	canvas.generate_normals()
-	var hide:=MeshInstance3D.new();hide.mesh=canvas.commit()
-	var skin:=hide_material(variant)
-	skin.cull_mode=BaseMaterial3D.CULL_DISABLED;hide.material_override=skin;home.add_child(hide)
-	for i in 5:rock(home,Vector3(cos(i*TAU/5)*2.9,.12,sin(i*TAU/5)*2.5),Vector3(.2,.15,.25),i)
+	var home:=OrcArchitecture.dwelling(variant,settled,age,detail)
+	home.position=at
+	# Doors face the shared campfire instead of being randomly turned away.
+	home.rotation.y=atan2(-at.x,-at.z)
+	parent.add_child(home)
 
 static func build(site: Dictionary,detail: bool) -> Node3D:
 	var root:=Node3D.new();root.name="Lair_"+str(site.kind)
