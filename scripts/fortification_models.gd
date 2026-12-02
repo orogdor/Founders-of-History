@@ -109,14 +109,14 @@ static func create(building: Dictionary,age: int,neighbors: Array=[],detail:=tru
 		if not prototypes.has(key):
 			var b:=MeshBuilder.new();var floor_y:=Profile.floor_height(building,age)
 			if type in Profile.WALLS:wall(b,type,era,tier,length,floor_y,detail)
-			elif type in Profile.TOWERS:tower(b,type,era,floor_y,detail)
+			elif type in Profile.TOWERS:tower(b,type,era,floor_y,detail,tier)
 			else:gate(b,type,era,floor_y,detail)
 			# Bound dynamic lengths; detached nodes keep their shared mesh alive.
 			if prototypes.size()>512:prototypes.clear()
 			prototypes[key]=b.finish(palette(era,finish,detail))
 		var visual:=MeshInstance3D.new();visual.mesh=prototypes[key]
 		visual.position.x=(interval.x+interval.y)*.5 if type in Profile.WALLS else 0.0
-		if type in Profile.TOWERS:visual.scale=Vector3(Profile.tower_radius(building)/4.35,1,Profile.tower_radius(building)/4.35)
+		if type in Profile.TOWERS and not Profile.small_tower(building):visual.scale=Vector3(Profile.tower_radius(building)/4.35,1,Profile.tower_radius(building)/4.35)
 		root.add_child(visual)
 	return root
 
@@ -238,9 +238,11 @@ static func wall(b: MeshBuilder,type: String,age: int,tier: int,length: float,y:
 				b.bar(IRON,Vector3(x,y+.4,-.65),Vector3(x,y+1,-.82),.035,4)
 			for h in [.66,.93]:b.bar(IRON,Vector3(-length*.5,y+h,-.76),Vector3(length*.5,y+h,-.76),.018,4)
 
-static func tower(b: MeshBuilder,type: String,age: int,y: float,detail: bool) -> void:
+static func tower(b: MeshBuilder,type: String,age: int,y: float,detail: bool,tier:=1) -> void:
 	if type=="watchtower":
-		Timber.tower(b,y,detail);return
+		if tier==Profile.TIMBER_SMALL:Timber.small_tower(b,y,detail)
+		else:Timber.tower(b,y,detail)
+		return
 	b.box(STONE,Vector3(0,-.9,0),Vector3(8.7,1.8,8.7))
 	if age>=4:
 		# Angular gun platform / low concrete blockhouse, not a castle turret.

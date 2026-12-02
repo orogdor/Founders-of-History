@@ -142,6 +142,7 @@ func refresh() -> void:
 	var era_name: String=Economy.DATA.data.ages[clampi(era,0,Economy.DATA.data.ages.size()-1)].name
 	title_label.text=str(definition.get("icon","⌂"))+" "+str(definition.get("name",b.type))
 	if host.FortProfile.small_timber(b):title_label.text=str(definition.get("icon","⌂"))+" Väike puitvall"
+	if host.FortProfile.small_tower(b):title_label.text=str(definition.get("icon","⌂"))+" Väike puidust vahitorn"
 	var art:=preload("res://scripts/house_period_styles.gd").portrait_path(host.house_designer_id(str(b.type),city))
 	if art.is_empty():art="res://assets/ui/ui-art-v263_bld_%s.webp"%str(b.type)
 	if art!=preview_path:
@@ -264,5 +265,5 @@ func refresh_fort_choices(building:Dictionary,era:int) -> void:
 		var sun:=DirectionalLight3D.new();sun.rotation_degrees=Vector3(-50,-32,0);sun.light_energy=1.1;viewport.add_child(sun)
 		var example:=building.duplicate();example.erase("houseDesignV354");example.fortificationFinish=i;example.palisadeSpanV167=7;example.fortificationEra=era
 		var model:Node3D=host.FortModels.create(example,era);viewport.add_child(model)
-		var camera:=Camera3D.new();camera.projection=Camera3D.PROJECTION_ORTHOGONAL;camera.size=8.5 if host.FortProfile.small_timber(building) else 17 if building.type in host.FortProfile.TOWERS else 11;camera.position=Vector3(12,9,16);viewport.add_child(camera);camera.look_at(Vector3(0,.8 if host.FortProfile.small_timber(building) else 3.8,0));camera.current=true
+		var camera:=Camera3D.new();camera.projection=Camera3D.PROJECTION_ORTHOGONAL;camera.size=8.5 if host.FortProfile.small_timber(building) else 10 if host.FortProfile.small_tower(building) else 17 if building.type in host.FortProfile.TOWERS else 11;camera.position=Vector3(12,9,16);viewport.add_child(camera);camera.look_at(Vector3(0,.8 if host.FortProfile.small_timber(building) else 2.6 if host.FortProfile.small_tower(building) else 3.8,0));camera.current=true
 		var image:=TextureRect.new();image.texture=viewport.get_texture();image.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;image.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;image.mouse_filter=Control.MOUSE_FILTER_IGNORE;choice.add_child(image);image.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);image.offset_left=4;image.offset_top=4;image.offset_right=-4;image.offset_bottom=-4

@@ -193,7 +193,7 @@ static func clearance(building: Dictionary) -> Variant:
 			return {"rx":3.5*c+2.2*s,"rz":3.5*s+2.2*c}
 		return {"rx":2.2 if building.get("wallAxis",false) else 3.5,"rz":3.5 if building.get("wallAxis",false) else 2.2}
 	if building.type in FortProfile.WALLS:return wall_footprint(building,0.6)
-	var footprint: Array = FOOTPRINTS.get(building.type,[5.0,5.0])
+	var footprint: Array = [2.7,3.55] if FortProfile.small_tower(building) else FOOTPRINTS.get(building.type,[5.0,5.0])
 	var rx := maxf(footprint[0],float(building.get("navWidth",0)))
 	var rz := maxf(footprint[1],float(building.get("navDepth",0)))
 	var angle: Variant = building.get("buildingRotationV228",building.get("shoreAngle"))
@@ -214,7 +214,7 @@ static func door(building: Dictionary) -> Dictionary:
 	var size: Variant = clearance(building)
 	if building.has("buildingRotationV228"):
 		var angle: float = building.buildingRotationV228
-		var footprint: Array = FOOTPRINTS.get(building.type,[5,5])
+		var footprint: Array = [2.7,3.55] if FortProfile.small_tower(building) else FOOTPRINTS.get(building.type,[5,5])
 		var front := maxf(footprint[1],float(building.get("navDepth",0)))+1.15
 		return {"x":building.x+sin(angle)*front,"z":building.z+cos(angle)*front}
 	return {"x":building.x,"z":building.z+(float(size.rz) if size!=null else 2.5)+1.15}

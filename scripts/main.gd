@@ -311,6 +311,7 @@ const DistrictBuilders=preload("res://scripts/district_builders.gd")
 var wall_stroke: Array=[]
 var wall_shape: String="straight"
 var wall_tier:=1
+var tower_tier:=1
 var wall_preview: Node3D
 var district_agents: Dictionary={}
 var detail_unit_navs: Dictionary={}
@@ -1770,7 +1771,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and not menu_open:
 		if game_hud!=null and (game_hud.research_screen.visible or game_hud.journal_dialog.visible or game_hud.diplomacy_screen.visible):return
 		if wall_drawing_active() and event.keycode==KEY_C:toggle_wall_shape();get_viewport().set_input_as_handled();return
-		if wall_drawing_active() and event.keycode==KEY_T:toggle_wall_tier();get_viewport().set_input_as_handled();return
+		if timber_size_active() and event.keycode==KEY_T:toggle_wall_tier();get_viewport().set_input_as_handled();return
 		match event.keycode:
 			KEY_M:
 				if selected_entity=="detail_unit":detail_unit_order=true;update_status("Vali üksusele detailkaardil sihtkoht.")
@@ -1964,6 +1965,7 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2) -> Di
 		var c:=cos(angle);var s:=sin(angle);var levels: Array=[]
 		var xs: Array=[-10.0,0.0,10.0] if type=="market" else [-3.0,0.0,3.0]
 		var zs: Array=[-9.0,0.0,9.0] if type=="market" else [-2.8,0.0,2.8]
+		if type=="watchtower" and tower_tier==FortProfile.TIMBER_SMALL:xs=[-2.7,0.,2.7];zs=[-3.55,0.,3.55]
 		for dx in xs:
 			for dz in zs:
 				var x: float=target.x+dx*c+dz*s;var z: float=target.y-dx*s+dz*c
@@ -1971,6 +1973,7 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2) -> Di
 				if dx!=0 and dz!=0:levels.append(DetailTerrainScript.detail_height(city_heights,x,z))
 		if float(levels.max())-float(levels.min())>1.8:return {"error":"Maapind on hoone jaoks liiga järsk.","point":target}
 	var candidate: Dictionary={"type":type,"x":target.x,"z":target.y,"team":city.team}
+	if type=="watchtower":candidate.woodFortTierV1757=tower_tier
 	if not house_choice.is_empty():candidate.buildingRotationV228=house_choice.yaw
 	if not attachment.is_empty():candidate.buildingRotationV228=attachment.angle
 	if coast.has("landEntry"):candidate.landEntry=coast.landEntry
@@ -1988,6 +1991,10 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2) -> Di
 		for other in physical:
 			if other.get("virtual",false) or float(other.get("hp",0))<=0:continue
 			if WallDraw.shares_wall(candidate,other):continue
+			if type in FortProfile.TOWERS and other.type in FortProfile.WALLS:
+				var unrotated:=candidate.duplicate();unrotated.erase("buildingRotationV228")
+				var half:Dictionary=LocalNav.clearance(unrotated)
+				if not WallDraw.tower_intersects_wall(candidate,other,Vector2(FortProfile.tower_radius(candidate),half.rz)):continue
 			var existing: Variant=LocalNav.clearance(other)
 			if existing==null:continue
 			var close_houses: bool=type=="house" and other.type=="house"
@@ -2021,7 +2028,7 @@ func update_building_preview(screen: Vector2) -> void:
 	var requested:=Vector2(roundf(hit.x/2.0)*2.0,roundf(hit.z/2.0)*2.0)
 	var material_index := HouseSites.recipe(city.economy.realms[city.team].resources) if type=="house" and house_mode!=HouseSites.MANUAL else -1
 	var preferred := HouseSites.preferred_roman(house_mode,city.economy.realms[city.team].resources) if material_index>=0 else -1
-	var site_key := [city.id, city.c, city.r, type, requested, build_angle, house_mode, material_index, preferred, city_nav.revision if city_nav != null else -1]
+	var site_key := [city.id, city.c, city.r, type, requested, build_angle, tower_tier, house_mode, material_index, preferred, city_nav.revision if city_nav != null else -1]
 	var now := Time.get_ticks_msec()
 	if preview_site_cache.get("key") != site_key or now >= int(preview_site_cache.get("expires", 0)):
 		preview_site_cache = {"key":site_key, "expires":now + 180, "check":building_site_check(city, type, requested)}
@@ -2029,11 +2036,12 @@ func update_building_preview(screen: Vector2) -> void:
 	var house: Dictionary = check.get("house",{})
 	var shape := int(house.get("shape",preferred)) if material_index>=0 else -1
 	var age := DetailView.Period.campaign_age(game,int(city.team))
-	var model_key := [type,age,shape,material_index]
+	var model_key := [type,age,shape,material_index,tower_tier]
 	if not is_instance_valid(building_preview) or building_preview.get_meta("model_key",[])!=model_key:
 		if is_instance_valid(building_preview):building_preview.queue_free()
 		var design: Dictionary = HouseSites.design(house_designer_id(type,city),shape,material_index) if material_index>=0 else game.get("houseDesignTemplatesV354",{}).get(type,{})
-		building_preview=detail_root.create_designed_building(type,age,design,1,0,type in ["harbor","fisher"])
+		if type=="watchtower" and tower_tier==FortProfile.TIMBER_SMALL:design={}
+		building_preview=detail_root.create_designed_building(type,age,design,tower_tier if type=="watchtower" else 1,0,type in ["harbor","fisher"])
 		if building_preview==null:return
 		building_preview_type=type;detail_root.add_child(building_preview)
 		building_preview.set_meta("model_key",model_key)
@@ -4210,6 +4218,7 @@ func place_city_building() -> void:
 		design=DetailView.Period.get_plan(type)
 	elif type=="house" and not house_choice.is_empty():
 		design=HouseSites.design(house_designer_id(type,city),house_choice.shape,HouseSites.recipe(city.economy.realms[city.team].resources))
+	if type=="watchtower" and tower_tier==FortProfile.TIMBER_SMALL:design={}
 	var result:=Economy.place_building(economy,0,type,target,passable,build_site_clear,true,cost)
 	if result.has("error"):update_status(result.error);return
 	if city.has("districtOf"):city.economy.buildings.append(result.building)
@@ -4232,6 +4241,7 @@ func place_city_building() -> void:
 		city.world.revision=int(city.world.get("revision",0))+1
 	if type=="field" and field_preview!=null:field_preview.queue_free();field_preview=null
 	if deposit_id>=0:result.building.depositId=deposit_id
+	if type=="watchtower":result.building.woodFortTierV1757=tower_tier
 	if type in FortProfile.TYPES:result.building.fortificationEra=DetailView.Period.campaign_age(game,int(city.team))
 	Builder.clear_footprint(city.world,result.building)
 	city_nav.rebuild(city.economy.buildings,city.world.resources)
@@ -5173,8 +5183,19 @@ func toggle_wall_shape() -> void:
 	if not wall_stroke.is_empty():show_wall_preview(wall_points_rotated(wall_stroke))
 	update_status("Müüri kuju: "+("kumer" if wall_shape=="curved" else "sirge")+" · lohista kaardil.")
 
+func timber_size_active() -> bool:
+	return build_placement_mode and can_build_on_detail() and city_created and not settler_mode and build_select.item_count>0 and str(build_select.get_item_metadata(build_select.selected)) in ["palisade","watchtower"]
+
+func timber_size_label() -> String:
+	if build_select.item_count>0 and build_select.get_item_metadata(build_select.selected)=="watchtower":return "Väike" if tower_tier==FortProfile.TIMBER_SMALL else "Tavaline"
+	return FortProfile.timber_tier_label(wall_tier)
+
 func toggle_wall_tier() -> void:
-	if not wall_drawing_active() or build_select.get_item_metadata(build_select.selected)!="palisade":return
+	if not timber_size_active():return
+	if build_select.get_item_metadata(build_select.selected)=="watchtower":
+		tower_tier=1 if tower_tier==FortProfile.TIMBER_SMALL else FortProfile.TIMBER_SMALL
+		preview_site_cache.clear();update_building_preview(preview_cursor)
+		update_status(timber_size_label()+" puidust vahitorn · vali ehituskoht.");return
 	wall_tier=FortProfile.next_timber_tier(wall_tier)
 	if not wall_stroke.is_empty():show_wall_preview(wall_points_rotated(wall_stroke))
 	update_status(FortProfile.timber_tier_label(wall_tier)+" puitvall · lohista kaardil.")

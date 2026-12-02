@@ -71,3 +71,22 @@ Kõrguse nupp ning **T** vahetavad valikuid **Madal → Kõrge → Väike → Ma
 Väikese valli valvurid seisavad maapinnal ning lahingu kõrgendatud müürikäikude võrgustik seda varianti ei kasuta. Füüsiline varjekõrgus on valvuri jalgealuse kõrgusest eraldi. Rahuaegne palissaadivalvurite kuvamine loeb samuti ühist kõrgusprofiili.
 
 Validation: 962 wall checks pass, including the three-size cycle, all compact finishes in close and map geometry, saved size, tower attachment, ground guard positioning and persistence during a simulation tick. Native viewport tests additionally press T through all three sizes, verify the HUD label, build the small variant through a real drag and verify its saved field. Size-comparison images are native Godot renders.
+
+
+## Small wooden watchtower (2026-12-02)
+
+The wooden watchtower size button and T key switch between **Tavaline** and
+**Väike**. The choice is independent of the three palisade heights. A small
+tower stores `woodFortTierV1757=3`; existing towers and manual designs retain
+their dimensions. The new tower has a 2.55 m gallery, approximately 6.4 m roof
+peak, 4.7 m wide deck, enclosed log base, exterior stairs and wooden shingles.
+It uses the same three timber finishes and can be inserted into an existing wall.
+Wall clipping, navigation, construction entrance, previews, map models and guard
+elevations use the selected size. Guard slots and patrols rotate with the tower.
+The size is an architectural option; cost, health, staffing and combat values
+remain those of the wooden watchtower. No external asset or new license is used.
+
+Validation: `tests/wall_construction.gd` checks compact geometry in both LODs,
+adult headroom and floor support, stair landing, saved dimensions, custom-model
+compatibility, rotated navigation and patrols, wall clipping and separate caches.
+Native game review additionally exercises T, actual placement and appearance UI.

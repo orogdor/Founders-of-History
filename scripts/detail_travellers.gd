@@ -163,7 +163,7 @@ func sync() -> void:
   var axis:=bool(post.get("wallAxis",false));var slot:=float(post.get("slot",0))-0.5
   var type:=str(post.get("wallType","palisade"));var elevation:=6.0 if type=="keep" else float(SiegeRules.PROFILES.get(type,{}).get("height",2.4))
   var context:Variant=Districts.at_city(state.get("cities",[]),tile)
-  if context!=null and type=="palisade":
+  if context!=null and type in preload("res://scripts/fortification_profile.gd").TYPES:
    for building in context.economy.buildings:
     if building.type==type and float(building.x)==float(post.x) and float(building.z)==float(post.z):elevation=preload("res://scripts/fortification_profile.gd").floor_height(building,team_era(int(unit.team)));break
   var p={"x":(tile.x-center.x)*225.0+float(post.x)+(0 if axis else slot*1.6),"z":(tile.y-center.y)*195.0+float(post.z)+(slot*1.6 if axis else 0),"elevation":elevation,"moving":false}

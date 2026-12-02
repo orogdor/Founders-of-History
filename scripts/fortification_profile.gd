@@ -22,6 +22,9 @@ static func era(b: Dictionary,fallback:=0) -> int:
 static func small_timber(b:Dictionary) -> bool:
 	return b.get("type","")=="palisade" and int(b.get("woodFortTierV1757",1))==TIMBER_SMALL and b.get("houseDesignV354",{}).is_empty()
 
+static func small_tower(b:Dictionary) -> bool:
+	return b.get("type","")=="watchtower" and int(b.get("woodFortTierV1757",1))==TIMBER_SMALL and b.get("houseDesignV354",{}).is_empty()
+
 static func timber_tier_label(tier:int) -> String:
 	return "Väike" if tier==TIMBER_SMALL else "Kõrge" if tier==2 else "Madal"
 
@@ -43,7 +46,7 @@ static func floor_height(b: Dictionary,fallback:=0) -> float:
 		return float({"palisade":2.4,"woodgate":3.1,"stonewall":3.8,"reinforced_wall":6.4,"gatehouse":3.8}.get(type,3.8))
 	if type=="palisade":return 4.3 if int(b.get("woodFortTierV1757",1))==2 else 2.4
 	if type=="woodgate":return 4.3 if int(b.get("woodFortTierV1757",1))==2 else 3.1
-	if type=="watchtower":return 4.85
+	if type=="watchtower":return 2.55 if small_tower(b) else 4.85
 	if type=="stonetower":return [4.85,5.6,6.0,7.0,3.8,3.4,4.4][age]
 	if type=="gatehouse":return [3.8,3.8,4.2,4.8,3.4,3.4,3.4][age]
 	if type=="reinforced_wall":return [6.4,6.4,5.4,6.4,3.5,2.8,3.0][age]
@@ -71,4 +74,5 @@ static func uses_model(b: Dictionary) -> bool:
 	return b.get("type","") in TYPES and b.get("houseDesignV354",{}).is_empty()
 
 static func tower_radius(b:Dictionary) -> float:
+	if small_tower(b):return 2.35
 	return 2.25 if b.get("bronzeWall",false) and b.get("type","")=="stonetower" else 4.35

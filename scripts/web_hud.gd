@@ -691,7 +691,8 @@ func _process(delta: float) -> void:
 	if host==null or host.game.is_empty() or labels.is_empty():return
 	elements.walk.visible=host.detail_mode and host.battle_view==null
 	elements.wall_shape.visible=host.wall_drawing_active();elements.wall_shape.text="Kumer" if host.wall_shape=="curved" else "Sirge"
-	elements.wall_tier.visible=host.wall_drawing_active() and host.build_select.get_item_metadata(host.build_select.selected)=="palisade";elements.wall_tier.text=host.FortProfile.timber_tier_label(host.wall_tier)
+	elements.wall_tier.visible=host.timber_size_active();elements.wall_tier.text=host.timber_size_label()
+	elements.wall_tier.tooltip_text="Suurus (T): väike / tavaline torn" if host.build_select.item_count>0 and host.build_select.get_item_metadata(host.build_select.selected)=="watchtower" else "Kõrgus (T): väike / madal / kõrge puitvall"
 	tile_clock+=delta
 	if tile_clock>=0.4:tile_clock=0.0;refresh_tile_resources()
 	if stores_panel!=null and stores_panel.visible:

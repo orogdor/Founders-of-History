@@ -117,7 +117,8 @@ static func fortify(battle: Dictionary,city: Dictionary,state: Dictionary) -> vo
     if not saved.get("groundPatrolV1757",false):saved.elevation=height
     saved.fortificationVisualVersion=1
    var slot:=int(saved.slot);var source: int=-100000-int(index)*5-slot
-   var ground_patrol:=bool(saved.get("groundPatrolV1757",false));var x:float=float(building.x)+(slot-2)*0.8 if ground_patrol else float(saved.get("x",float(building.x)+(slot-2)*0.8));var z:float=float(building.z) if ground_patrol else float(saved.get("z",building.z));var elevation:float=height if ground_patrol else float(saved.get("elevation",height))
+   var spawn:=FortProfile.world_point(Vector2((slot-2)*.8,0),building)
+   var ground_patrol:=bool(saved.get("groundPatrolV1757",false));var x:float=spawn.x if ground_patrol else float(saved.get("x",spawn.x));var z:float=spawn.y if ground_patrol else float(saved.get("z",spawn.y));var elevation:float=height if ground_patrol else float(saved.get("elevation",height))
    var men:=[]
    if float(saved.hp)>0:men.append({"id":str(source)+":0","index":0,"x":x,"z":z,"hp":saved.hp,"maxHp":saved.get("maxHp",20),"radius":0.34,"elevation":elevation,"ammo":saved.get("ammo",40),"arrowLoadVersion":100,"cool":0,"heading":0,"kills":0,"damageDealt":0})
    battle.squads.append({"source":source,"team":city.team,"kind":tower_kind,"grade":"standard","menCount":1,"hp":saved.hp,"maxHp":saved.get("maxHp",20),"morale":100,"x":x,"z":z,"heading":0,"cool":0,"guardPost":true,"wallWalk":true,"wallType":"stonewall","wallElevation":elevation,"towerGuard":true,"homeTower":index,"guardSlot":slot,"combatMode":"auto","men":men})

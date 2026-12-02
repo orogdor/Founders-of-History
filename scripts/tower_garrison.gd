@@ -83,8 +83,8 @@ static func plan(battle: Dictionary) -> void:
 static func on_walk(battle: Dictionary,point: Dictionary) -> bool:
  for wall in Walk.nodes(battle):
   var dx:=absf(float(point.x)-float(wall.x));var dz:=absf(float(point.z)-float(wall.z));var axis:=bool(wall.get("wallAxis",false))
-  if wall.get("tower",false) and maxf(dx,dz)<=1.7:return true
   var local:=FortProfile.local_point(Vector2(float(point.x),float(point.z)),wall)
+  if wall.get("tower",false) and maxf(absf(local.x),absf(local.y))<=1.7:return true
   if not wall.get("tower",false) and absf(local.x)<FortProfile.span(wall)*.5 and absf(local.y)<1.0:return true
  return false
 static func point_free(point: Dictionary,peers: Array) -> bool:
@@ -123,7 +123,7 @@ static func tick(battle: Dictionary,dt: float) -> void:
    var end: Dictionary=home
    for node in Walk.nodes(battle):
     if int(node.index)==int(unit.homeTower if unit.get("patrolReturning",false) else unit.get("patrolTower",unit.homeTower)):end=node;break
-   var goal: Dictionary=end.duplicate();goal.x=float(end.x)+(int(unit.guardSlot)-2)*0.8;goal.z=float(end.z)+(-0.8 if unit.get("patrolReturning",false) else 0.8)
+   var goal: Dictionary=end.duplicate();var point:=FortProfile.world_point(Vector2((int(unit.guardSlot)-2)*.8,-.8 if unit.get("patrolReturning",false) else .8),end);goal.x=point.x;goal.z=point.y
    route=guard_route(battle,unit,goal);unit.wallRoute=route;unit.patrolReturning=not unit.get("patrolReturning",false);unit.patrolWait=2+int(unit.guardSlot)*0.4
   unit.guardMoving=false;unit.moving=false;man.moving=false
   while not route.is_empty():

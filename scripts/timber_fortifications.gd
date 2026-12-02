@@ -160,6 +160,24 @@ static func wall(b,length:float,y:float,tier:int,detail:bool) -> void:
 		b.box(WOOD,Vector3(0,y+.88,1.02),Vector3(length,.14,.12))
 		for x in [-length*.4,length*.4]:post(b,Vector3(x,y,1.02),.95,.075,detail)
 
+static func small_tower(b,y:float,detail:bool) -> void:
+	var saved:Transform3D=b.pose
+	# Native dimensions preserve adult headroom rather than shrinking a full tower.
+	for side in 4:
+		var direction:=Basis(Vector3.UP,side*PI*.5)
+		b.pose=saved*Transform3D(direction,direction*Vector3(0,0,2.1))
+		var holes:Array=[Rect2(-.55,-1.2,1.1,3.3),Rect2(.8,y-.12,1.2,2.4)] if side==0 else []
+		panel(b,4.4,-1.1,y+.86,detail,false,holes,.29)
+		for x in [-2.08,2.08]:post(b,Vector3(x,-.1,0),y+2.4,.15,detail)
+		b.box(WOOD,Vector3(0,y+2.15,0),Vector3(4.4,.22,.23))
+		crossbeam(b,4.3,y+.88,.02,holes,detail)
+		for sign_ in [-1,1]:b.bar(WOOD,Vector3(sign_*1.42,y+2.12,0),Vector3(sign_*2.08,y+1.5,0),.065,5)
+		b.pose=saved
+	deck(b,4.7,4.5,y,detail)
+	for z in [-2.08,2.08]:b.box(WOOD,Vector3(0,y-.3,z),Vector3(4.7,.28,.25))
+	stairs(b,3.8,y,2.75,1.0,detail)
+	roof(b,Vector2(2.65,2.65),y+2.3,y+3.85,detail)
+
 static func tower(b,y:float,detail:bool) -> void:
 	var saved:Transform3D=b.pose
 	# Full-width lower walls seal the space clipped out of the palisade.

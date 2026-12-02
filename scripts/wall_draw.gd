@@ -152,12 +152,15 @@ static func shares_wall(tower: Dictionary,wall: Dictionary) -> bool:
  return tower.get("type","") in ["watchtower","stonetower"] and tower.get("team",-1)==wall.get("team",-2) and tower_joins(tower,wall)
 
 static func tower_joins(tower: Dictionary,wall: Dictionary) -> bool:
+ return tower_intersects_wall(tower,wall,Vector2.ONE*Profile.tower_radius(tower))
+
+static func tower_intersects_wall(tower:Dictionary,wall:Dictionary,half:Vector2) -> bool:
  if wall.get("type","") not in Profile.WALLS:return false
  var angle:=Profile.angle(wall);var ta:=Profile.angle(tower)
  var u:=Vector2(cos(angle),-sin(angle));var v:=Vector2(sin(angle),cos(angle));var tu:=Vector2(cos(ta),-sin(ta));var tv:=Vector2(sin(ta),cos(ta))
  var delta:=point(tower)-point(wall)
  for axis:Vector2 in [u,v,tu,tv]:
-  var radius:=Profile.span(wall)*.5*absf(axis.dot(u))+Profile.depth(wall)*absf(axis.dot(v))+Profile.tower_radius(tower)*(absf(axis.dot(tu))+absf(axis.dot(tv)))
+  var radius:=Profile.span(wall)*.5*absf(axis.dot(u))+Profile.depth(wall)*absf(axis.dot(v))+half.x*absf(axis.dot(tu))+half.y*absf(axis.dot(tv))
   if absf(delta.dot(axis))>radius:return false
  return true
 
@@ -171,15 +174,16 @@ static func end_join(first: Dictionary,second: Dictionary) -> bool:
  var a:=first;var b:=second;var gates:=["woodgate","gatehouse"];var towers:=["watchtower","stonetower"]
  if a.get("type","") in towers and b.get("drawnWallV175",false):a=second;b=first
  if a.get("drawnWallV175",false) and b.get("type","") in towers:
+  var radius:=Profile.tower_radius(b);var inner:=radius-.65
   var ends:=end_points(a);var angle:=float(b.get("buildingRotationV228",0));var c:=cos(angle);var s:=sin(angle)
   for i in 2:
    var p:Vector2=ends[i]-Vector2(float(b.x),float(b.z));var o:Vector2=ends[1-i]-Vector2(float(b.x),float(b.z))
    var q:=Vector2(p.x*c-p.y*s,p.x*s+p.y*c);var other:=Vector2(o.x*c-o.y*s,o.x*s+o.y*c);var distance:=maxf(absf(q.x),absf(q.y))
-   if distance<3.2 or distance>5.5 or maxf(absf(other.x),absf(other.y))<3.7:continue
+   if distance<radius-1.15 or distance>radius+1.15 or maxf(absf(other.x),absf(other.y))<inner:continue
    var blocked:=false
    for j in range(1,20):
     var sample:=q.lerp(other,float(j)/20)
-    if maxf(absf(sample.x),absf(sample.y))<3.7:blocked=true;break
+    if maxf(absf(sample.x),absf(sample.y))<inner:blocked=true;break
    if not blocked:return true
   return false
  if a.get("type","") in gates and b.get("drawnWallV175",false):a=second;b=first
