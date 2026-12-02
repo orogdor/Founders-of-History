@@ -6,6 +6,10 @@ const Territory=preload("res://scripts/city_territory.gd")
 const Diplomacy=preload("res://scripts/diplomacy_rules.gd")
 const District=preload("res://scripts/district_context.gd")
 const Residents=preload("res://scripts/settlement_residents.gd")
+const Policy=preload("res://scripts/city_policy.gd")
+const Labor=preload("res://scripts/labor_allocation.gd")
+const Mythic=preload("res://scripts/mythic_rules.gd")
+const Raids=preload("res://scripts/world_raids.gd")
 var host: Node
 var scroll: ScrollContainer
 var grid: GridContainer
@@ -18,6 +22,10 @@ var details: RichTextLabel
 var refresh_clock:=0.0
 var trade_button: Button
 var merchant_buttons: Array[Button]=[]
+var priority_picker: OptionButton
+var role_picker: OptionButton
+var shelter_button: CheckButton
+var policy_note: Label
 
 func _ready() -> void:
  title="Linna ülevaade";get_ok_button().text="Sulge"
@@ -27,6 +35,20 @@ func _ready() -> void:
  grid=GridContainer.new();grid.columns=3;grid.add_theme_constant_override("h_separation",6);grid.add_theme_constant_override("v_separation",6);body.add_child(grid)
  for item in [["population","👥","Elanikud"],["food","🍞","Toit"],["water","💧","Vesi"],["workers","⚒","Töölised"],["productivity","☺","Õnnelikkus"],["trade","⇄","Kaubandus"]]:make_card(item[0],item[1],item[2])
  alerts=Label.new();alerts.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;alerts.add_theme_color_override("font_color",Color("f2ca8a"));body.add_child(alerts)
+ var policies:=HBoxContainer.new()
+ body.add_child(policies)
+ priority_picker=make_picker(policies,"Tööprioriteet",Policy.PRIORITIES)
+ role_picker=make_picker(policies,"Asula roll",Policy.ROLES)
+ priority_picker.item_selected.connect(set_policy.bind("laborPriority", priority_picker))
+ role_picker.item_selected.connect(set_policy.bind("economicRole", role_picker))
+ policy_note=Label.new()
+ policy_note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ body.add_child(policy_note)
+ shelter_button=CheckButton.new()
+ shelter_button.text="Hoia kari varjus"
+ shelter_button.tooltip_text="Kariloomad jäävad varju. Karjamaade toodang peatub."
+ shelter_button.toggled.connect(toggle_shelter)
+ body.add_child(shelter_button)
  detail_toggle=Button.new();detail_toggle.text="▸ Linna üksikasjad";detail_toggle.alignment=HORIZONTAL_ALIGNMENT_LEFT;detail_toggle.pressed.connect(toggle_details);body.add_child(detail_toggle)
  resident_row=HBoxContainer.new();resident_row.visible=false;body.add_child(resident_row)
  var resident_label:=Label.new();resident_label.text="Vaata elanikku";resident_row.add_child(resident_label)
@@ -42,6 +64,40 @@ func _ready() -> void:
  var foreign:=HBoxContainer.new();foreign.add_theme_constant_override("separation",6);body.add_child(foreign)
  for team in range(1,6):
   var button:=Button.new();button.size_flags_horizontal=Control.SIZE_EXPAND_FILL;button.pressed.connect(toggle_foreign_merchant.bind(team));foreign.add_child(button);merchant_buttons.append(button)
+
+func make_picker(parent: Control, heading: String, choices: Dictionary) -> OptionButton:
+ var picker := OptionButton.new()
+ picker.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ picker.fit_to_longest_item=false
+ picker.tooltip_text=heading
+ for key in choices:
+  var value: Variant=choices[key]
+  picker.add_item(str(value[0]) if value is Array else str(value))
+  picker.set_item_metadata(picker.item_count-1,key)
+ parent.add_child(picker)
+ return picker
+
+func set_policy(index: int, field: String, picker: OptionButton) -> void:
+ if not host.city_created:return
+ var city: Dictionary=host.game.cities[host.active_city_index]
+ if int(city.team)!=0:return
+ city[field]=picker.get_item_metadata(index)
+ Labor.allocate(host.game,city)
+ refresh()
+
+func toggle_shelter(enabled: bool) -> void:
+ if not host.city_created:return
+ var city: Dictionary=host.game.cities[host.active_city_index]
+ if int(city.team)!=0:return
+ city.shelterHerds=enabled
+ Labor.allocate(host.game,city)
+ refresh()
+
+func select_key(picker: OptionButton, key: String) -> void:
+ for index in picker.item_count:
+  if picker.get_item_metadata(index)==key:
+   picker.select(index)
+   return
 
 func make_card(key: String,icon: String,label: String) -> void:
  var panel:=PanelContainer.new();panel.size_flags_horizontal=Control.SIZE_EXPAND_FILL;panel.custom_minimum_size=Vector2(100,93)
@@ -119,6 +175,26 @@ func refresh() -> void:
  set_card("productivity","%d / 100" % roundi(float(needs.happiness)),"Tootlikkus %d%%" % roundi(float(needs.productivity)*100),float(needs.happiness)/100.,float(needs.happiness)<50)
  set_card("trade","Peatatud" if city.get("tradeDisabled",false) else "%d teel" % (incoming+outgoing),"Saabub %d · lahkub %d" % [incoming,outgoing])
  var warnings:=PackedStringArray();var waiting:=0
+ select_key(priority_picker,Policy.priority(city))
+ select_key(role_picker,Policy.role(city))
+ policy_note.text=Policy.PRIORITIES[Policy.priority(city)][1]
+ match Policy.priority(city):
+  "building":
+   policy_note.text+=" Ehitajaid %.1f / %.1f." % [float(city.get("buildersAssigned",0)),float(city.get("builderCount",1))]
+  "supplies":
+   policy_note.text+=" Toiduvaru %.1f min." % float(needs.food_minutes)
+  "defense":
+   var watch:=0.
+   for b: Dictionary in buildings:
+    if b.type in ["watchtower","stonetower","gatehouse","keep"] and b.get("ready",false) and float(b.get("hp",0))>0:
+     watch+=float(b.get("assigned",0))
+   policy_note.text+=" Valves %.1f." % watch
+ shelter_button.visible=buildings.any(func(b):return b.type=="pasture" and b.get("ready",false) and float(b.get("hp",0))>0)
+ shelter_button.set_pressed_no_signal(Policy.sheltering(city))
+ var danger:=Mythic.incoming_warning(host.game,city)
+ if not danger.is_empty():warnings.append(danger)
+ var raiders:=Raids.warning(host.game,city)
+ if not raiders.is_empty():warnings.append(raiders)
  if pop>capacity:warnings.append("Eluasemeid napib")
  if float(needs.food_minutes)<2:warnings.append("Toiduvaru on väike")
  if float(needs.water_minutes)<2 and not needs.waterFetch:warnings.append("Vett napib")
@@ -133,6 +209,8 @@ func refresh() -> void:
  for b in buildings:
   if not b.get("ready",false) and float(b.get("hp",0))>0:unfinished+=1
  var lines:=PackedStringArray(["Ehitusjärjekorras: %d / 12" % unfinished,"Linna ulatus: %d × %d%s" % [extent,extent," · kasv %s elaniku juures" % str(next) if next!=null else " · suurim"],"Vajadused: toitu %d / %d · luksuskaupu %d / %d" % [needs.foods.size(),int(needs.need.food),needs.luxuries.size(),int(needs.need.luxury)],"Õnnelikkus %d / 100 · elanike kasvu tegur %.2f" % [roundi(needs.happiness),needs.happiness_growth],"Toiduvaru koos kodudega %.1f min · veevaru %.1f min" % [needs.food_minutes,needs.water_minutes],"Toiduvalik %d%% · mugavused %d%% · eluasemed %d%%" % [roundi(needs.diet*100),roundi(needs.comfort*100),roundi(needs.housing*100)]])
+ var next_need:=Needs.next_improvement(needs,int(host.game.ages[city.team]))
+ if not next_need.is_empty():lines.append(next_need)
  if float(realm.get("marketFoodBonusV137",0))>0:lines.append("Turu toiduvalik: %d liiki · kasv +%d%%" % [int(realm.get("marketFoodVarietiesV137",0)),roundi(float(realm.marketFoodBonusV137)*100)])
  var life: Dictionary=city.get("residentLife",{})
  resident_row.visible=details.visible and not life.get("people",[]).is_empty()

@@ -8,6 +8,7 @@ const Movement=preload("res://scripts/world_movement.gd")
 const Roads=preload("res://scripts/world_roads.gd")
 const Production=preload("res://scripts/lumber_production.gd")
 const Naval=preload("res://scripts/naval_rules.gd")
+const Policy=preload("res://scripts/city_policy.gd")
 const ROAD_RANGE:=32
 const SEA_RANGE:=72
 
@@ -33,8 +34,6 @@ static func reserves(city: Dictionary) -> Dictionary:
 	return {"bread":maxf(20,pop*2.4),"water":maxf(18,pop*2),"wood":50,"stone":28,"plank":20,"grain":10,"flour":10,"ore":12,"coal":10,"iron":8,"weapons":5,"paper":8,"saltpeter":8,"gunpowder":8,"steel":12,"machines":10,"oil":12,"fuel":10,"vehicles":3,"clay":8,"pottery":5,"cutstone":5,"copper":5,"tin":4,"bronze":5,"carts":2}
 static func demand(state: Dictionary,city: Dictionary) -> Dictionary:
 	var need:=reserves(city)
-	for request in [city.get("aiImportRequestsV128",{}),city.get("importRequests",{})]:
-		for key in request:need[key]=maxf(float(need.get(key,0)),float(request[key]))
 	var age:=int(state.ages[city.team]);var pop:=float(city.economy.realms[city.team].pop)
 	for key in Needs.DATA.data.goods:
 		var definition: Dictionary=Needs.DATA.data.goods[key]
@@ -42,9 +41,52 @@ static func demand(state: Dictionary,city: Dictionary) -> Dictionary:
 		need[key]=maxf(4,pop*1.2) if definition.get("food",false) else maxf(2,pop*0.3) if definition.get("luxury",false) else 4
 	if age>=1:need.pottery=maxf(3,pop*0.3)
 	for b in buildings(city):
+		if not b.get("ready",false) or b.get("disabled",false) or b.get("virtual",false) or float(b.get("hp",0))<=0:continue
 		var input: Dictionary=Economy.DATA.data.buildings.get(b.type,{}).get("input",{})
 		for key in input:need[key]=maxf(float(need.get(key,0)),float(input[key])*(12 if b.type in ["steelworks","engineworks","powerplant","refinery"] else 4))
+	if Policy.priority(city)=="supplies":
+		need.bread=maxf(float(need.bread),pop*3.6)
+		need.water=maxf(float(need.water),pop*2.7)
+	for request in [city.get("aiImportRequestsV128",{}),city.get("importRequests",{})]:
+		for key in request:need[key]=maxf(float(need.get(key,0)),float(request[key]))
 	return need
+
+static func trade_signals(state: Dictionary,city: Dictionary) -> Dictionary:
+	var stock := city_stock(city)
+	var need := demand(state,city)
+	var offers := []
+	var requests := []
+	for key in need:
+		if key=="gold" or not Economy.DATA.data.resource_names.has(key):continue
+		var target := float(need[key])
+		var difference := float(stock.get(key,0))-target
+		if difference>=4:
+			offers.append({"key":key,"amount":floori(difference)})
+		elif difference<=-4:
+			requests.append({"key":key,"amount":ceili(-difference)})
+	var largest_first := func(a: Dictionary,b: Dictionary):return a.amount>b.amount if a.amount!=b.amount else a.key<b.key
+	offers.sort_custom(largest_first)
+	requests.sort_custom(largest_first)
+	return {"offers":offers,"requests":requests}
+
+static func request_import(state: Dictionary,city: Dictionary,source: Dictionary,key: String) -> bool:
+	if city.id==source.id or city.get("tradeDisabled",false) or source.get("tradeDisabled",false):return false
+	if not Diplomacy.merchant_access(state,int(city.team),source):return false
+	var available := floori(float(city_stock(source).get(key,0))-float(demand(state,source).get(key,0)))
+	if key=="gold" or not Economy.DATA.data.resource_names.has(key) or available<1:return false
+	var stock := city_stock(city)
+	var held := float(stock.get(key,0))
+	var room := floori(Economy.storage_limit(buildings(city),key)-storage_used(stock,key))
+	var amount := mini(12,mini(available,room))
+	if city.team!=source.team:amount=mini(amount,floori(float(stock.get("gold",0))))
+	if amount<1:return false
+	city.preferredImport={"key":key,"source":source.id,"target":held+amount,"until":float(state.time)+300.}
+	return true
+
+static func active_order(state: Dictionary,city: Dictionary) -> Dictionary:
+	var order: Dictionary=city.get("preferredImport",{})
+	if order.is_empty() or float(state.time)>=float(order.until):return {}
+	return order
 static func storage_used(stock: Dictionary,key: String) -> float:
 	if key not in Economy.DATA.data.food_keys:return float(stock.get(key,0))
 	var total:=0.0
@@ -135,11 +177,23 @@ static func plan(state: Dictionary,find_path: Callable,cells: Array=[],distances
 		for cargo in state.shipments:
 			if cargo.to!=destination.id:continue
 			for key in cargo.goods:inbound[key]=float(inbound.get(key,0))+float(cargo.goods[key])
+		var order := active_order(state,destination)
+		if not order.is_empty():
+			var requested := str(order.key)
+			if float(dst.get(requested,0))+float(inbound.get(requested,0))>=float(order.target):
+				destination.erase("preferredImport")
+				order={}
 		var ranked: Array=[];var index:=0
-		for key in need:ranked.append({"key":key,"order":index,"ratio":(float(dst.get(key,0))+float(inbound.get(key,0)))/float(need[key])});index+=1
+		for key in need:
+			if float(need[key])<=0.:continue
+			ranked.append({"key":key,"order":index,"ratio":(float(dst.get(key,0))+float(inbound.get(key,0)))/float(need[key])})
+			index+=1
 		ranked.sort_custom(func(a,b):return int(a.order)<int(b.order) if float(a.ratio)==float(b.ratio) else float(a.ratio)<float(b.ratio))
 		var sources: Array=[];index=0
-		for town in towns:sources.append({"city":town,"order":index,"dist":distance(town,destination)});index+=1
+		for town in towns:
+			var preferred: bool = not order.is_empty() and town.id==order.source
+			sources.append({"city":town,"order":index,"dist":-1 if preferred else distance(town,destination)})
+			index+=1
 		sources.sort_custom(func(a,b):return int(a.order)<int(b.order) if a.dist==b.dist else int(a.dist)<int(b.dist))
 		for entry in sources:
 			var from: Dictionary=entry.city
@@ -155,11 +209,19 @@ static func plan(state: Dictionary,find_path: Callable,cells: Array=[],distances
 				if shops_busy>=int(shop_slots[from.id]):continue
 			var src:=city_stock(from);var reserve:=demand(state,from);var goods: Dictionary={};var room:=40.0
 			var budget:=INF if from.team==destination.team else float(dst.get("gold",0))
-			for rank in ranked:
+			var requests := ranked
+			if not order.is_empty() and from.id==order.source:
+				requests=[{"key":order.key}]
+				requests.append_array(ranked.filter(func(row):return row.key!=order.key))
+			for rank in requests:
 				var key: String=rank.key
-				var wanted:=float(need[key])-float(dst.get(key,0))-float(inbound.get(key,0))
+				var goal:=float(need.get(key,0))
+				if not order.is_empty() and from.id==order.source and key==order.key:goal=maxf(goal,float(order.target))
+				var wanted:=goal-float(dst.get(key,0))-float(inbound.get(key,0))
 				var surplus:=float(src.get(key,0))-float(reserve.get(key,0))
-				var free:=Economy.storage_limit(buildings(destination),key)-storage_used(dst,key)
+				var occupying := float(inbound.get(key,0))
+				if key in Economy.DATA.data.food_keys:occupying=Economy.food_storage_total(inbound)
+				var free:=Economy.storage_limit(buildings(destination),key)-storage_used(dst,key)-occupying
 				for other in goods:
 					if other==key or (key in Economy.DATA.data.food_keys and other in Economy.DATA.data.food_keys):free-=float(goods[other])
 				var quantity:=floori(minf(minf(wanted,surplus),minf(room,minf(budget,free))))
@@ -229,6 +291,8 @@ static func receive(state: Dictionary,cargo: Dictionary) -> void:
 		var amount:=minf(float(cargo.goods[key]),maxf(0,Economy.storage_limit(buildings(city),key)-storage_used(stock,key)))
 		stock[key]=float(stock.get(key,0))+amount;cargo.goods[key]=float(cargo.goods[key])-amount
 		Production.record_delivery(city.economy.realms[city.team],float(state.time),key,amount)
+		if amount>0.:
+			city.lastTradeDelivery={"key":key,"amount":amount,"from":cargo.from,"at":state.time}
 		if float(cargo.goods[key])<=0.0000001:cargo.goods.erase(key)
 	if cargo.goods.is_empty():state.shipments.erase(cargo)
 	else:cargo.status="Ootab vaba laoruumi"

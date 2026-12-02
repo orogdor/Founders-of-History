@@ -4,6 +4,7 @@ const Profile=preload("res://scripts/fortification_profile.gd")
 const Models=preload("res://scripts/fortification_models.gd")
 const Nav=preload("res://scripts/local_navigation.gd")
 const Walk=preload("res://scripts/wall_walk.gd")
+const Siege=preload("res://scripts/battle_siege_rules.gd")
 var failures:=0
 var checks:=0
 func check(ok:bool,message:String) -> void:
@@ -19,6 +20,15 @@ func mesh_clear(mesh:Mesh,start:Vector3,end:Vector3) -> bool:
 func run() -> void:
 	check(load("res://scripts/main.gd").can_instantiate(),"Main script compiles")
 	var diagonal:Dictionary={"type":"stonewall","team":0,"x":0,"z":0,"hp":900,"ready":true,"wallAngleV175":-.73,"palisadeSpanV167":7.52,"drawnWallV175":true}
+	var cover_wall:=diagonal.duplicate()
+	cover_wall.palisadeSpanV167=16.
+	var a_shot:=Profile.world_point(Vector2(6.,-5.),cover_wall)
+	var b_shot:=Profile.world_point(Vector2(6.,5.),cover_wall)
+	var shield:={"siegeSections":[cover_wall]}
+	check(Siege.wall_blocks_shot(shield,{"x":a_shot.x,"z":a_shot.y},{"x":b_shot.x,"z":b_shot.y}),"The end of a rotated long curtain blocks a ground shot")
+	check(not Siege.wall_blocks_shot(shield,{"x":a_shot.x,"z":a_shot.y},{"x":b_shot.x,"z":b_shot.y},5.,5.),"An elevated shot clears the curtain")
+	cover_wall.breached=true
+	check(not Siege.wall_blocks_shot(shield,{"x":a_shot.x,"z":a_shot.y},{"x":b_shot.x,"z":b_shot.y}),"A breached section no longer blocks shots")
 	var plan:=Walls.plan([{"x":-10,"z":-10},{"x":12,"z":14}],"straight")
 	check(not plan.has("error") and plan.segments.size()==5,"Diagonal drag creates five pieces")
 	for i in range(1,plan.segments.size()):

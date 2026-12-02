@@ -6,6 +6,7 @@ const Grid=preload("res://scripts/campaign_grid.gd")
 const Geo=preload("res://scripts/world_geography.gd")
 const Economy=preload("res://scripts/economy_rules.gd")
 const Campaign=preload("res://scripts/campaign_state.gd")
+const Policy=preload("res://scripts/city_policy.gd")
 const STEP:=2.0
 const MAX_HERD:=6
 
@@ -182,6 +183,7 @@ static func step(state: Dictionary,grid: Array,dt: float,now: float) -> void:
 		for b: Dictionary in buildings(city):
 			if b.type!="pasture" or not active(b):continue
 			if not b.has("mythicHerd"):b.mythicHerd=MAX_HERD
+			if Policy.sheltering(city):continue
 			if float(b.get("assigned",0))>0 and int(b.mythicHerd)>=2 and int(b.mythicHerd)<MAX_HERD:
 				b.mythicBirth=float(b.get("mythicBirth",0))+dt
 				if float(b.mythicBirth)>=300:b.mythicBirth-=300;b.mythicHerd+=1
@@ -324,6 +326,7 @@ static func dispatch(state: Dictionary,grid: Array,site: Dictionary,now: float) 
 		if city.get("districtOf")!=null:continue
 		if site.kind=="dragon" and int(city.team)!=int(site.angerTeam):continue
 		if site.kind=="harpy":continue
+		if site.kind in ["wolf","griffin"] and Policy.sheltering(city):continue
 		var contexts: Array=[city]
 		if site.kind!="dragon":contexts.append_array(city.get("districts",{}).values())
 		for context: Dictionary in contexts:
@@ -350,10 +353,30 @@ static func dispatch(state: Dictionary,grid: Array,site: Dictionary,now: float) 
 		raid.buildingId=building.get("id",-1);raid.targetX=float(building.get("x",0));raid.targetZ=float(building.get("z",0))+5.0
 	for i in site.members.size():
 		if float(site.members[i].hp)>0:raid.member=i;raid.variant=site.members[i].variant;break
+	if raid.team==0 and site.kind!="harpy":
+		raid.strikeNotBefore=now+28.
+		var marker := {"kind":site.kind,"c":target.c,"r":target.r}
+		event(state,marker,str(target.name)+" · "+raid_advice(site.kind),0)
 	state.mythicWorld.raids.append(raid)
 	site.phase="away"
 	if site.kind=="dragon":site.retaliatedUntil=now+600.0
-	if site.discovered or site.kind=="dragon":event(state,site,Catalog.entry(site.kind).name+" liigub "+str(target.get("name","kaubavoori"))+" poole.",raid.team)
+	if site.kind=="harpy" and site.discovered:event(state,site,Catalog.entry(site.kind).name+" liigub kaubavoori poole.",raid.team)
+
+static func raid_advice(kind: String) -> String:
+	match kind:
+		"wolf": return "Hundijäljed karjamaal. Pane kari varju või too valvurid."
+		"griffin": return "Grifoon tiirutab karjamaa kohal. Pane kari varju või too vibukütid."
+		"goblin": return "Laos on märgata goblini jälgi. Määra valvesse töötajad või too kaitsjad."
+		"dragon": return "Draakon läheneb. Mehita tornid ja koonda kaugvõitlejad."
+	return ""
+
+static func incoming_warning(state: Dictionary,city: Dictionary) -> String:
+	for raid: Dictionary in state.get("mythicWorld",{}).get("raids",[]):
+		if int(raid.get("target",-1))!=int(city.id) or int(raid.get("team",-1))!=int(city.team):continue
+		if raid.get("phase","") not in ["outbound","strike"]:continue
+		var advice:=raid_advice(str(raid.kind))
+		if not advice.is_empty():return advice
+	return ""
 
 static func site_by_id(state: Dictionary,id: int) -> Dictionary:
 	for site: Dictionary in state.get("mythicWorld",{}).get("sites",[]):
@@ -392,7 +415,7 @@ static func advance_raid(state: Dictionary,grid: Array,raid: Dictionary,dt: floa
 			return_cargo(state,raid);event(state,site,Catalog.entry(site.kind).name+" peatati teel. Varastatud kaup tagastati.",int(army.team));state.mythicWorld.raids.erase(raid);return
 	if raid.phase=="strike":
 		raid.travel+=dt
-		if float(raid.travel)<(2.0 if raid.kind=="harpy" else 8.0):return
+		if now<float(raid.get("strikeNotBefore",0.)) or float(raid.travel)<(2.0 if raid.kind=="harpy" else 8.0):return
 		resolve_raid(state,raid,site,now);raid.phase="returning";raid.travel=0.0
 		raid.path=route(grid,raid,site,Catalog.flying(site.kind))
 		if raid.path.is_empty():finish_raid(state,raid,site)
@@ -457,6 +480,9 @@ static func resolve_raid(state: Dictionary,raid: Dictionary,site: Dictionary,now
 				if amount>0:stock[key]-=amount;raid.cargo[key]=amount
 			if not raid.cargo.is_empty():event(state,site,str(city.name)+": goblin varastas laost kaupa. Ta põgeneb koopasse!",int(city.team))
 		"wolf","griffin":
+			if Policy.sheltering(city):
+				event(state,site,str(city.name)+": varju viidud kari jäi terveks.",int(city.team))
+				return
 			for pasture: Dictionary in context.economy.buildings:
 				if pasture.type!="pasture" or not active(pasture) or int(pasture.get("mythicHerd",MAX_HERD))<=0:continue
 				if site.kind=="wolf" and float(pasture.get("assigned",0))>=1.0 and defence>=5.0:return

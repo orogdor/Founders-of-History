@@ -144,7 +144,7 @@ static func shore_terminal(slot:Dictionary,passable:Callable,feature:Callable,he
 			if first<0:first=i
 			last=i
 		else:
-			if str(feature.call(p.x,p.y)) not in ["water","river"]:return {}
+			if str(feature.call(p.x,p.y)) not in NATURAL_BARRIERS:return {}
 			wet=true
 			if first>=0:land_ended=true
 	if not wet or first<0 or (first>0 and last<count):return {}

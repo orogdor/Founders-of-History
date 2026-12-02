@@ -201,7 +201,8 @@ func index_herds() -> void:
 			for building: Dictionary in context.get("economy",{}).get("buildings",[]):
 				if building.type!="pasture" or not Rules.active(building):continue
 				if not pasture_tiles.has(p):pasture_tiles[p]=[]
-				pasture_tiles[p].append({"city":city.id,"building":building})
+				if not city.get("shelterHerds",false):
+					pasture_tiles[p].append({"city":city.id,"building":building})
 
 func refresh_detail(record: Dictionary) -> void:
 	var parent: Node3D=record.node.get_ref()

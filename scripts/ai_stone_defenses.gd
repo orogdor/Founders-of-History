@@ -555,12 +555,22 @@ static func repair_old(state: Dictionary,city: Dictionary,context_for: Callable,
   var ctx:Variant=context_for.call(city,Vector2i(int(city.c)+dc,int(city.r)+dr))
   if not ctx is Dictionary:continue
   var nav:LocalNavigation=runtime_for.call(ctx).nav
+  var wall_needs_access:=false
   for type in alternatives:
    if not str(rule.call(ctx,type)).is_empty():continue
    var slot:Dictionary=old.duplicate(true);slot.type=type;slot.x=point.x-dc*225.0;slot.z=point.y-dr*195.0;slot.plannedDefense=true;slot.oldPerimeterRepairV215=true
    if type in ["palisade","stonewall","reinforced_wall"] and ctx.economy.buildings.any(func(b):return WallDraw.crosses_gate(slot,b)):continue
    if blocked(slot,ctx.economy.buildings,nav):continue
-   if type not in ["woodgate","gatehouse"] and not nav.preserves_access(slot,ctx.economy.buildings,ctx.world.get("workers",{}),ctx.economy.get("cargo",[])):continue
+   if not nav.preserves_access(slot,ctx.economy.buildings,ctx.world.get("workers",{}),ctx.economy.get("cargo",[])):
+    if type in ["palisade","stonewall","reinforced_wall"] and not wall_needs_access:
+     wall_needs_access=true
+     alternatives.append("gatehouse")
+     alternatives.append("woodgate")
+    continue
+   if wall_needs_access and type in ["woodgate","gatehouse"]:
+    if ctx.economy.buildings.any(func(b):
+     return b.type in ["woodgate","gatehouse"] and float(b.get("hp",0))>0 and Vector2(b.x,b.z).distance_to(Vector2(slot.x,slot.z))<8.
+    ):continue
    var cost:Dictionary=Econ.DATA.data.buildings[type].cost
    var budget:=budget_error(state,city,cost,true)
    if not budget.is_empty():city.aiOldPerimeterV215={"reason":budget,"at":state.time,"type":type};return false
@@ -575,6 +585,11 @@ static func repair_old(state: Dictionary,city: Dictionary,context_for: Callable,
     if slot.has(key):building[key]=slot[key]
    building.fortificationEra=int(state.ages[team]);building.historicPerimeterV139=true;building.oldPerimeterRepairV215=true;building.plannedDefense=true
    ctx.economy.buildings.append(building);Builder.clear_footprint(ctx.world,building);nav.rebuild(ctx.economy.buildings,ctx.world.resources)
+   if wall_needs_access and type in ["woodgate","gatehouse"]:
+    old.type=type
+    if not plan.has("gates"):plan.gates=[]
+    plan.gates.append(old.duplicate(true))
+    plan.gateOpenings=plan.gates.size()
    city.aiOldPerimeterV215={"reason":"commissioned","type":type,"x":point.x,"z":point.y,"at":state.time,"gateFallback":type=="stonewall" and old.type=="woodgate"}
    return true
  city.aiOldPerimeterV215={"reason":"no-safe-gap","at":state.time}

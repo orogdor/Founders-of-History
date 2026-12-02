@@ -15,7 +15,30 @@ func town(id: int, wood: int) -> Dictionary:
 	return {"id":id,"team":0,"c":id,"r":0,"world":{"workers":{}},
 		"economy":{"realms":[{"resources":{"wood":wood},"pop":3}],"buildings":[]}}
 
+func foreign_order() -> void:
+	var buyer := town(1,80)
+	var seller := town(2,120)
+	buyer.economy.realms[0].resources.gold=16.
+	seller.team=1
+	seller.economy.realms.append({"pop":3,"resources":{"wood":120.,"gold":3.}})
+	var state := {"cities":[buyer,seller],"ages":[0,0],"research":[{"known":[]},{"known":[]}],"time":10.}
+	check(not Merchants.request_import(state,buyer,seller,"wood"),"Neutral trade requires permission")
+	state.relations={"0:1":{"status":"friendly"}}
+	check(Merchants.request_import(state,buyer,seller,"wood"),"Friendly city accepts a wood order above ordinary stock target")
+	var stock := Merchants.city_stock(buyer)
+	var seller_stock := Merchants.city_stock(seller)
+	check(stock.wood==80 and stock.gold==16,"Requesting goods reserves an intent without adding goods")
+	var path := func(_a,b,_team):return [{"c":b.c,"r":b.r}]
+	check(Merchants.plan(state,path)==1,"The requested shipment enters the normal trade planner")
+	check(stock.wood==80 and stock.gold==4. and seller_stock.gold==15.,"The order pays the source and still has to travel")
+	for cargo: Dictionary in state.shipments.duplicate():
+		Merchants.advance(state,cargo,120.,func(_team,_point):return true)
+		Merchants.receive(state,cargo)
+	check(stock.wood>80. and is_equal_approx(stock.wood+seller_stock.wood,200.),"Delivery and trade fees conserve purchased wood")
+	check(buyer.get("lastTradeDelivery",{}).get("key","")=="wood","The opening records only a delivered shipment")
+
 func _initialize() -> void:
+	foreign_order()
 	var source := town(1,160)
 	var a := town(2,0)
 	var b := town(3,0)

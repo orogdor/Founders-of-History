@@ -71,7 +71,20 @@ static func specialize(state: Dictionary,city: Dictionary,missing: Array,cell: D
  resources.sort_custom(func(a,b):return int(WEIGHT.get(a,18))>int(WEIGHT.get(b,18)))
  city.resourceSpecialization=resources
  var d: Dictionary=cell.get("deposits",{})
- city.economicRole="energy" if d.get("oil",false) else "industry" if d.get("ore",false) or d.get("coal",false) else "food" if d.get("grain",false) or d.get("game",false) else "port" if shore else "timber" if d.get("wood",false) else "trade"
+ if d.get("oil",false):
+  city.economicRole="energy"
+ elif resources.any(func(key):return key in ["ore","coal","copper","tin","gems"]):
+  city.economicRole="industry"
+ elif shore and ("fish" in resources or not d.get("grain",false)):
+  city.economicRole="port"
+ elif "clay" in resources or d.get("gems",false):
+  city.economicRole="craft"
+ elif d.get("grain",false) or d.get("game",false):
+  city.economicRole="food"
+ elif d.get("wood",false):
+  city.economicRole="timber"
+ else:
+  city.economicRole="trade"
  for other in state.cities:
   if int(other.team)!=int(city.team) or int(other.id)==int(city.id):continue
   if not other.has("importRequests"):other.importRequests={}

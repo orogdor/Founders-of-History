@@ -241,4 +241,5 @@ static func trade_with_village(state: Dictionary,landmark_id: String,offer_id: S
 	for key in offer.give:stock[key]=float(stock.get(key,0))-float(offer.give[key])
 	for key in offer.get:stock[key]=float(stock.get(key,0))+float(offer.get[key])
 	landmark.tradesV276=int(landmark.get("tradesV276",0))+1
+	town.lastVillageTrade={"village":landmark_id,"offer":offer_id,"at":state.get("time",0.)}
 	return {"ok":true,"town":town.name,"text":str(offer.label)+" — "+str(town.name)}

@@ -61,6 +61,26 @@ static func calculate(city: Dictionary,age: int) -> Dictionary:
 	var productivity:=clampf(.62+happiness*.005,0.62,1.12)*((.85 if far else .95) if water_fetch else 1.)
 	return {"need":need,"foods":foods,"luxuries":luxuries,"threshold":threshold,"missing":missing,"extra":extra,"waterFetch":water_fetch,"waterFar":far,"productivity":productivity,"happiness":happiness,"happiness_target":target,"happiness_growth":clampf(.5+happiness*.0075,.5,1.25),"food_minutes":food_minutes,"water_minutes":water_minutes,"housing":housing,"employment":employment,"diet":diet,"comfort":comfort}
 
+static func next_improvement(needs: Dictionary,age: int) -> String:
+	if float(needs.food_minutes)<2.:
+		return "Kindlusta toit. Suurenda toidu tootmist või too kaup teisest asulast."
+	if float(needs.water_minutes)<2. and not needs.waterFetch:
+		return "Kindlusta joogivesi. Vali kaevule ligipääsetav koht."
+	if float(needs.housing)<1.:
+		return "Ehita elamuid, et igal elanikul oleks kodu."
+	if needs.foods.size() < int(needs.need.food):
+		return "Lisa teine toiduallikas. Mitmekesisem toit tõstab õnnelikkust."
+	if needs.luxuries.size() < int(needs.need.luxury):
+		var available := PackedStringArray()
+		for key in DATA.data.luxuries:
+			if key in needs.luxuries or (key!="pottery" and int(DATA.data.goods[key].age)>age):continue
+			available.append(ECONOMY.data.resource_names.get(key,key))
+		if not available.is_empty():
+			return "Elanikud soovivad luksuskaupu. Tooda või impordi näiteks %s." % String(", ").join(available.slice(0,3))
+	if float(needs.employment)<.7:
+		return "Tööd napib. Vaata tööjõu jaotust ning peata varudeta tootmine."
+	return ""
+
 static func consume_luxuries(city: Dictionary,age: int,dt: float) -> void:
 	if dt<=0:return
 	var realm: Dictionary=city.economy.realms[city.team]

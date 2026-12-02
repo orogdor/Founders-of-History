@@ -1,5 +1,6 @@
 class_name BattleSiegeRules
 extends RefCounted
+const Fort=preload("res://scripts/fortification_profile.gd")
 
 const PROFILES={
  "palisade":{"height":2.4,"hp":420,"cover":0.55,"material":"wood"},
@@ -43,13 +44,30 @@ static func cover(attacker: Dictionary,target: Dictionary,projectile: Variant) -
  return float(PROFILES.get(unit.get("wallType",""),{}).get("cover",0.45)) if ay<ty-1 else 0.85
 
 static func wall_blocks_shot(battle: Dictionary,from: Dictionary,to: Dictionary,from_y:=0.0,to_y:=0.0) -> bool:
- var dx:=float(to.x)-float(from.x);var dz:=float(to.z)-float(from.z);var length:=dx*dx+dz*dz
- if length==0:return false
+ var start:=Vector2(float(from.x),float(from.z))
+ var finish:=Vector2(float(to.x),float(to.z))
+ if start.is_equal_approx(finish):return false
  for wall in battle.get("siegeSections",[]):
   if float(wall.hp)<=0 or wall.get("breached",false):continue
-  var t:=((float(wall.x)-float(from.x))*dx+(float(wall.z)-float(from.z))*dz)/length
-  if t<=0.03 or t>=0.97:continue
-  var x:=float(from.x)+dx*t-float(wall.x);var z:=float(from.z)+dz*t-float(wall.z)
-  var vertical: bool=bool(wall.get("wallAxis",0))
-  if absf(x)<(1.5 if vertical else 3.6) and absf(z)<(3.6 if vertical else 1.5) and from_y+(to_y-from_y)*t+1.6<float(wall.get("height",3.8)):return true
+  # Intersect against the actual rotated span, including shots near the ends.
+  var at:=Fort.local_point(start,wall)
+  var delta:=Fort.local_point(finish,wall)-at
+  var half:=Vector2(Fort.span(wall)*.5,Fort.depth(wall))
+  if wall.get("tower",false):
+   half=Vector2.ONE*Fort.tower_radius(wall)
+  elif wall.type in Fort.GATES:
+   half.y=maxf(half.y,1.4)
+  var entry:=.03
+  var exit:=.97
+  for axis in 2:
+   if absf(delta[axis])<.00001:
+    if absf(at[axis])>half[axis]:entry=1.
+    continue
+   var a:=(-half[axis]-at[axis])/delta[axis]
+   var b:=(half[axis]-at[axis])/delta[axis]
+   entry=maxf(entry,minf(a,b))
+   exit=minf(exit,maxf(a,b))
+  if entry>exit:continue
+  var lowest:=minf(lerpf(from_y,to_y,entry),lerpf(from_y,to_y,exit))
+  if lowest+1.6<float(wall.get("height",3.8)):return true
  return false

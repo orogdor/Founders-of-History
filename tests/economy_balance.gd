@@ -19,7 +19,33 @@ func town(pop:=10.)->Dictionary:
 	for key in economy.realms[0].resources:economy.realms[0].resources[key]=0.
 	economy.realms[0].resources.bread=200.;economy.realms[0].resources.water=200.
 	return {"id":0,"team":0,"c":0,"r":0,"economy":economy,"world":{"resources":[]}}
+func labor_priorities() -> void:
+	var city:=town(3.)
+	var realm: Dictionary=city.economy.realms[0]
+	realm.resources.bread=50.
+	var tower:={"type":"watchtower","ready":true,"hp":350.}
+	var hunter:={"type":"hunter","ready":true,"hp":350.}
+	var pasture:={"type":"pasture","ready":true,"hp":350.,"assigned":1.}
+	var site:={"type":"house","ready":false,"hp":350.}
+	city.economy.buildings.append_array([tower,hunter,pasture,site])
+	city.builderCount=3.
+	var state:={"ages":[0],"research":[{}]}
+	city.laborPriority="building"
+	Labor.allocate(state,city)
+	var first_builders:=float(city.buildersAssigned)
+	var first_guards:=float(tower.assigned)
+	city.laborPriority="defense"
+	Labor.allocate(state,city)
+	check(float(tower.assigned)>first_guards and float(city.buildersAssigned)<first_builders,"Defense uses existing workers at the expense of construction")
+	realm.resources.bread=0.
+	Labor.allocate(state,city)
+	check(float(hunter.assigned)>float(tower.assigned),"Defense cannot override emergency food priority")
+	city.shelterHerds=true
+	Labor.allocate(state,city)
+	check(pasture.assigned==0. and pasture.efficiency==0. and realm.employed<=realm.pop,"Sheltering releases pasture workers without creating labor")
+	check(Needs.next_improvement(Needs.calculate(city,0),0).begins_with("Kindlusta toit"),"Needs show a food action ahead of luxury advice")
 func run()->void:
+	labor_priorities()
 	var city:=town();var realm:Dictionary=city.economy.realms[0];var homes:Array=city.economy.buildings
 	check(Econ.house_capacity(home())==4 and Econ.house_capacity(home(true))==6,"Family homes have whole-person capacity")
 	check(Econ.housing_capacity(homes)==14,"Town capacity counts upgraded homes correctly")

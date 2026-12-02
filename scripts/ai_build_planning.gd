@@ -181,9 +181,9 @@ func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Ar
   for type in ["scriptorium","library","school","academy"]:add_candidate(type,141,"Hariduse järgmine tase")
  if age>=1 and pop>=9:add_candidate("scriptorium",164,"Ajaloolise linna kirjutuskoda")
  if age>=1 and pop>=10:add_candidate("harbor",151,"Rannikulinna vajalik sadam")
- var roles={"food":["farm","pasture","mill","bakery","watermill"],"timber":["lumber","saw","forester","cartwright"],"industry":["mine","coal","smelter","steelworks","engineworks"],"energy":["oilwell","refinery","powerplant","engineworks"],"port":["fisher","harbor","warehouse","cartwright"],"trade":["market","warehouse","saw","trade_yard"]}
+ var roles={"food":["farm","pasture","mill","bakery","watermill"],"timber":["lumber","saw","forester","cartwright"],"industry":["mine","coppermine","tinmine","coal","smelter","steelworks","engineworks"],"craft":["pottery_kiln","weaver","jeweler","merchant_house","master_workshop"],"energy":["oilwell","refinery","powerplant","engineworks"],"port":["fisher","harbor","warehouse","cartwright"],"trade":["market","warehouse","saw","trade_yard"]}
  var role: String=city.get("economicRole","trade");var role_types: Array=roles.get(role,[])
- for i in role_types.size():add_candidate(role_types[i],(178 if missing else 142)-i,"Specialist town: "+role)
+ for i in role_types.size():add_candidate(role_types[i],(178 if missing else 152)-i,"Asula eriala")
  for pair in [["lumber",125],["well",118],["hunter",115],["fisher",109],["farm",146],["quarry",103],[study,98]]:add_candidate(pair[0],pair[1],"Algmajandus")
  if "shipbuilding" in science.known:
   var ship:=false;var harbor:=false

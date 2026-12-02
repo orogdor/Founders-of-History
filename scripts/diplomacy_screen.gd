@@ -4,6 +4,10 @@ var body: VBoxContainer
 var feedback: Label
 var scroll: ScrollContainer
 const Rules=preload("res://scripts/diplomacy_rules.gd")
+const Merchants=preload("res://scripts/world_merchants.gd")
+const Policy=preload("res://scripts/city_policy.gd")
+const Campaign=preload("res://scripts/campaign_state.gd")
+const Economy=preload("res://scripts/economy_rules.gd")
 func _ready() -> void:
  title="Diplomaatia";size=Vector2i(560,560);get_ok_button().text="Sulge"
  var panel:=StyleBoxTexture.new();panel.texture=load("res://assets/ui/ui-art-v304_panel.webp")
@@ -30,6 +34,7 @@ func rebuild(message: String="") -> void:
   var current:=Rules.relation(host.game,0,team)
   var label:=Label.new();label.text="%s · %d elanikku · %d linna · %s" % [name,population,cities,{"friendly":"sõprus","neutral":"neutraalne","war":"sõda"}.get(current,current)]
   body.add_child(label)
+  add_neighbor_goal(team)
   var row:=HBoxContainer.new();row.add_theme_constant_override("separation",6);body.add_child(row)
   for entry in [["friendly","Sõprus"],["neutral","Neutraalne"],["war","Sõda"]]:
    var button:=Button.new();button.text=entry[1];button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -39,3 +44,59 @@ func rebuild(message: String="") -> void:
 func change_relation(team: int,status: String) -> void:
  var result:=Rules.change_player_relation(host.game,team,status)
  rebuild(str(result.error) if result.has("error") else "Suhe muudetud")
+
+func player_city() -> Dictionary:
+ if host.city_created and host.active_city_index>=0 and host.active_city_index<host.game.cities.size():
+  var city: Dictionary=host.game.cities[host.active_city_index]
+  if int(city.team)==0:return city
+ return {}
+
+func add_neighbor_goal(team: int) -> void:
+ var own:=player_city()
+ var nearest: Dictionary={}
+ var distance:=INF
+ for city: Dictionary in host.game.cities:
+  if int(city.team)!=team:continue
+  var tile:="%d:%d" % [int(city.c),int(city.r)]
+  if not host.game.explored[0].has(tile) and not Campaign.visible_now(host.game,0,city):continue
+  var span:=float(Merchants.distance(own,city)) if not own.is_empty() else 0.
+  if span<distance:nearest=city;distance=span
+ if nearest.is_empty():return
+ var goal := PackedStringArray([str(nearest.name)+" · "+str(Policy.ROLES[Policy.role(nearest)])])
+ var signals := Merchants.trade_signals(host.game,nearest)
+ if not signals.requests.is_empty():
+  var wanted: Dictionary=signals.requests[0]
+  goal.append("Vajab %s (%d)" % [good(wanted.key),wanted.amount])
+ if not signals.offers.is_empty():
+  var offer: Dictionary=signals.offers[0]
+  goal.append("Pakub %s (%d)" % [good(offer.key),offer.amount])
+ for army: Dictionary in host.game.get("armies",[]):
+  if int(army.team)!=team or not Campaign.visible_now(host.game,0,army):continue
+  if not own.is_empty() and Merchants.distance(army,own)<=4 and Rules.at_war(host.game,0,team):
+   goal.append("Vaenlase vägi on sinu linna lähedal")
+   break
+ for settler: Dictionary in host.game.get("settlers",[]):
+  if int(settler.team)==team and Campaign.visible_now(host.game,0,settler):
+   goal.append("Asunikud otsivad uut linnakohta")
+   break
+ var notice:=Label.new()
+ notice.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ notice.text=" · ".join(goal)
+ body.add_child(notice)
+ if own.is_empty() or signals.offers.is_empty() or nearest.get("tradeDisabled",false):return
+ if not Rules.merchant_access(host.game,0,nearest):return
+ var offer: Dictionary=signals.offers[0]
+ var button:=Button.new()
+ button.text="Telli %s linna %s" % [good(offer.key),own.name]
+ button.tooltip_text="Kaupmees otsib teed järgmise kaubavooruga. Väliskauba hind on 1 kuld ühiku eest."
+ button.pressed.connect(order_goods.bind(own,nearest,str(offer.key)))
+ body.add_child(button)
+
+func good(key: String) -> String:
+ return str(Economy.DATA.data.resource_names.get(key,key)).to_lower()
+
+func order_goods(city: Dictionary,source: Dictionary,key: String) -> void:
+ if Merchants.request_import(host.game,city,source,key):
+  rebuild("Tellimus lisatud. Kaupmees otsib avatud kaubateed.")
+ else:
+  rebuild("Tellimus ei mahu lattu või puudub kaup, kuld või kaubandusluba.")

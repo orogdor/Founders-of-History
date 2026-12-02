@@ -107,6 +107,8 @@ func shore_terminal_regressions()->void:
 	check(P.shore_terminal(slot,func(x,_z):return absf(x)>.8,func(x,_z):return "water" if absf(x)<=.8 else "",flat).is_empty(),"An internal pond cannot be hidden by choosing only one dry bank")
 	check(P.shore_terminal(slot,func(_x,_z):return true,func(_x,_z):return "",flat).is_empty(),"An ordinary dry wall is not changed by shoreline repair")
 	check(P.shore_terminal(slot,dry,func(x,_z):return "edge" if x<=0. else "",flat).is_empty(),"A non-water obstruction cannot be relabeled as a shoreline")
+	var cliff:=P.shore_terminal(slot,dry,func(x,_z):return "cliff" if x<=0. else "",flat)
+	check(not cliff.is_empty() and Wall.terrain_error(cliff,dry,flat).is_empty(),"A supported terminal also connects to an actual cliff")
 	var nav:=Nav.new(-10,-10,21,21,dry)
 	check(not Defense.blocked(repaired,[],nav),"A valid bank terminal passes actual construction navigation")
 	var ordinary:=repaired.duplicate(true);ordinary.erase("coastalShoreRepair")

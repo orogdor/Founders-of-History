@@ -2,6 +2,7 @@ class_name LaborAllocation
 extends RefCounted
 const Econ=preload("res://scripts/economy_rules.gd")
 const Needs=preload("res://scripts/city_needs.gd")
+const Policy=preload("res://scripts/city_policy.gd")
 const IMPLEMENTED:=["hunter","fisher","well","lumber","quarry","study","farm","saw","mill","bakery","warehouse","forester","mine","coppermine","tinmine","claypit","gem_mine","oilwell","pottery_kiln","mason","bronze_foundry","cartwright","coal","smelter","smith","scriptorium","library","academy","vegetable_garden","orchard","dairy","spice_garden","coffee_farm","flax_farm","silk_farm","dye_garden","cocoa_farm","rubber_farm","weaver","jeweler","silk_weaver","perfumery","chocolatier","electronics_factory","market","merchant_house","pasture","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory","printer","nitrate","powdermill","steelworks","engineworks","refinery","powerplant","autofactory","watermill","windmill","guildhall","master_workshop","armor_workshop","infirmary","inn","railstation","airfield","siegeworkshop","watchtower","stonetower","keep","gatehouse","trade_yard","harbor"]
 
 const FOUNDATION=["well","hunter","fisher","lumber","quarry","saw","house","study","mine","coal","smelter","smith","farm","pasture","forester","bronze_foundry","coppermine","tinmine"]
@@ -88,7 +89,7 @@ static func allocate(state: Dictionary,city: Dictionary) -> void:
 		for unit in battle.get("squads",[]):
 			if unit.get("civilian",false):budget=maxf(0,budget-1)
 	var food_critical:=Needs.food_total(stock)<float(realm.pop)*2.5
-	var water_critical:=float(stock.get("water",0))<float(realm.pop)*2
+	var water_critical: bool=not city.get("waterFetchV267",false) and float(stock.get("water",0))<float(realm.pop)*2
 	var team:=int(city.team);var is_ai:=team>0;var wait: Variant=state.research[team].get("ageWait") if is_ai else null
 	var shortages: Dictionary=wait.get("missing",{}).duplicate(true) if wait is Dictionary else {}
 	if is_ai:
@@ -106,6 +107,7 @@ static func allocate(state: Dictionary,city: Dictionary) -> void:
 		if b.get("ready",false) and not b.get("virtual",false):b.assigned=0.0;b.efficiency=0.0
 		if b.type not in IMPLEMENTED or not b.get("ready",false):continue
 		if b.get("disabled",false) or b.get("virtual",false) or float(b.get("hp",0))<=0:continue
+		if b.type == "pasture" and Policy.sheltering(city):continue
 		var d: Dictionary=Econ.DATA.data.buildings[b.type]
 		var need: float=d.get("workers",0)
 		var limit: float=b.get("workerLimit",need)
@@ -118,24 +120,33 @@ static func allocate(state: Dictionary,city: Dictionary) -> void:
 		if want<=0:continue
 		var job_priority:=priority(b,food_critical,water_critical,shortages,scarce_wood,stock)
 		if is_ai and b.type in FOUNDATION:job_priority+=60
+		if not food_critical and not water_critical:
+			job_priority += Policy.job_bonus(city, b.type)
+		elif (food_critical and b.type in Policy.FOOD) or (water_critical and b.type=="well"):
+			job_priority += 75
 		if str(b.get("status","")).to_lower().contains("pole ligipääsetavat") or str(b.get("status","")).to_lower().contains("maardla puudub"):job_priority=9
 		entries.append({"b":b,"need":need,"want":want,"priority":job_priority,"order":entries.size(),"builder":false})
 	var builders: Dictionary={}
 	if pending and float(city.get("builderCount",1))>0:
 		var count: float=maxf(0.0,float(city.get("builderCount",1)))
-		entries.append({"b":builders,"need":count,"want":count,"priority":210 if int(city.team)>0 and (food_critical or water_critical) else 250 if int(city.team)>0 else 90,"order":entries.size(),"builder":true})
+		var build_priority := 210 if is_ai and (food_critical or water_critical) else 250 if is_ai else 90
+		if not is_ai and Policy.priority(city)=="building":build_priority=155
+		if Policy.priority(city)=="supplies" and not is_ai:build_priority=58
+		entries.append({"b":builders,"need":count,"want":count,"priority":build_priority,"order":entries.size(),"builder":true})
 	var training: Array=city.get("training",[])
 	if not training.is_empty():
 		var job: Dictionary=training[0]
 		if not job.get("blocked",false) and float(job.get("progress",0))<float(job.get("total",0)):
 			var want:=maxf(0.0,minf(1.0,float(job.get("workerLimit",1))))
-			entries.append({"b":job,"need":1.0,"want":want,"priority":96,"order":entries.size(),"builder":false})
+			var training_priority := 151 if Policy.priority(city)=="defense" and not food_critical and not water_critical else 96
+			entries.append({"b":job,"need":1.0,"want":want,"priority":training_priority,"order":entries.size(),"builder":false})
 	entries.sort_custom(func(a,b):return a.order<b.order if a.priority==b.priority else a.priority>b.priority)
 	var food_source:=false
 	for e in entries:
 		if not e.builder and e.b.get("type","") in ["hunter","fisher","bakery"] and not str(e.b.get("status","")).to_lower().contains("pole ligipääsetavat") and not str(e.b.get("status","")).to_lower().contains("maardla puudub"):food_source=true;break
 	var jobs: Dictionary=city.get("basicJobs",{"berries":1,"wood":1,"stone":1})
-	var emergency:=minf(1,minf(budget*0.4,maxf(0,float(jobs.get("berries",1))))) if food_critical and not food_source else 0.0
+	var berries_first := (food_critical and not food_source) or Policy.priority(city)=="supplies"
+	var emergency:=minf(1,minf(budget*0.4,maxf(0,float(jobs.get("berries",1))))) if berries_first else 0.0
 	var remaining:=budget-emergency
 	for e in entries:
 		var essential: bool=e.builder or is_same(e.b,training[0] if not training.is_empty() else null) or e.b.get("type","") in FOUNDATION

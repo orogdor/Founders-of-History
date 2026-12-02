@@ -4,6 +4,9 @@ const BuildFeedback = preload("res://scripts/build_feedback.gd")
 const CityNeeds = preload("res://scripts/city_needs.gd")
 const Economy = preload("res://scripts/economy_rules.gd")
 const Research = preload("res://scripts/research_rules.gd")
+const District = preload("res://scripts/district_context.gd")
+const Mythic = preload("res://scripts/mythic_rules.gd")
+const Raids = preload("res://scripts/world_raids.gd")
 const FOOD_BUILDINGS := ["hunter", "fisher", "farm", "pasture", "vegetable_garden", "orchard"]
 const FIRST_FOOD_CHOICES := ["hunter", "fisher"]
 
@@ -101,7 +104,7 @@ func relayout(viewport: Vector2, scale: float) -> void:
 	title.add_theme_font_size_override("font_size", body_size + 2)
 
 func _process(delta: float) -> void:
-	if host.game.is_empty() or host.menu_open or host.battle_view != null or is_instance_valid(host.house_designer_layer) or (is_instance_valid(host.fpv_walker) and host.fpv_walker.active) or hud.research_screen.visible or hud.diplomacy_screen.visible or hud.journal_dialog.visible or hud.stores_panel.visible:
+	if host.game.is_empty() or host.menu_open or host.battle_view != null or is_instance_valid(host.house_designer_layer) or (is_instance_valid(host.fpv_walker) and host.fpv_walker.active) or hud.research_screen.visible or hud.diplomacy_screen.visible or hud.journal_dialog.visible or hud.stores_panel.visible or hud.city_overview.visible:
 		hide()
 		return
 	if host.build_placement_mode and host.city_created and host.can_build_on_detail():
@@ -118,7 +121,7 @@ func _process(delta: float) -> void:
 		show_migration()
 		return
 	var city: Dictionary = host.current_build_context()
-	if city.is_empty() or city.has("districtOf") or int(city.team) != 0 or int(host.game.ages[0]) > 0 or float(host.game.time) - float(city.get("foundedAt", -900.0)) >= 720.0:
+	if city.is_empty() or city.has("districtOf") or int(city.team) != 0 or float(host.game.time) - float(city.get("foundedAt", -3600.0)) >= 3600.0:
 		hide()
 		return
 	var first_city: Variant = null
@@ -158,8 +161,8 @@ func show_settlement(city: Dictionary) -> void:
 	var food_ready := operational(food)
 	var lumber_ready := operational(lumber)
 	var house_ready := operational(house)
-	if food_ready and lumber_ready and house_ready:
-		hide()
+	if (food_ready and lumber_ready and house_ready) or int(host.game.ages[0])>0:
+		show_village_goals(city,stock_line)
 		return
 	var suggested := first_food_choice(city)
 	var active := food if not food.is_empty() and not food_ready else lumber if not lumber.is_empty() and not lumber_ready else {}
@@ -213,11 +216,76 @@ func show_settlement(city: Dictionary) -> void:
 	set_panel("Esimene asula", "%s kindlustab toidu. %s" % [food_label,wood_tip], stock_line)
 	set_buttons("Kindlusta toit", start_build.bind(suggested), "Korjajad" if lumber_shortfall>0.0 else "Varu puitu", host.show_basic_labor if lumber_shortfall>0.0 else start_build.bind("lumber"))
 
+func show_village_goals(city: Dictionary, stock_line: String) -> void:
+	var needs:=CityNeeds.calculate(city,int(host.game.ages[0]))
+	var danger:=Mythic.incoming_warning(host.game,city)
+	if danger.is_empty():danger=Raids.warning(host.game,city)
+	if not danger.is_empty():
+		set_panel("Asula kaitse",danger,stock_line)
+		set_buttons("Linna ülevaade",hud.open_city_overview,"Väed",hud.open_card.bind("armies"))
+		return
+	if float(needs.food_minutes)<3. or (float(needs.water_minutes)<2. and not needs.waterFetch) or float(needs.housing)<1.:
+		set_panel("Kindlusta küla varud",CityNeeds.next_improvement(needs,int(host.game.ages[0])) if float(needs.food_minutes)<2. or float(needs.housing)<1. or (float(needs.water_minutes)<2. and not needs.waterFetch) else "Kogu toitu vähemalt kolmeks minutiks.",stock_line)
+		set_buttons("Linna ülevaade",hud.open_city_overview,"Korjajad",host.show_basic_labor)
+		return
+	var last: Dictionary=city.get("lastTradeDelivery",{})
+	var forts:=find_building(city,["watchtower","stonetower","keep","gatehouse"])
+	var arrived:=not last.is_empty() or city.has("lastVillageTrade")
+	var defended:=operational(forts) and float(forts.get("assigned",0))>=.75
+	if arrived and defended:
+		hide()
+		return
+	var scout_first: bool=not arrived and (defended or float(host.game.time)<float(host.game.get("peaceUntilV276",1200.))-300.)
+	if not defended and not scout_first:
+		show_defense_goal(city,stock_line)
+		return
+	if not arrived:
+		var incoming: bool=host.game.get("shipments",[]).any(func(cargo):return int(cargo.get("to",-1))==int(city.id))
+		var tip: String="Kaup on teel. Vaata kaubavooru seisu." if incoming else "Saada avastaja kaupmeeste küla otsima. Leitud külas saad varusid vahetada või hiljem sõbralikult naabrilt kaupa tellida."
+		set_panel("Esimene kaubavahetus",tip,stock_line)
+		set_buttons("Ava kaubandus",hud.open_card.bind("trade"),"Valmista kaitse ette" if not defended else "Diplomaatia",queue_defense_research if not defended else hud.diplomacy_screen.open_screen)
+	else:
+		show_defense_goal(city,stock_line)
+
+func show_defense_goal(city: Dictionary, stock_line: String) -> void:
+	var tower:=find_building(city,["watchtower","stonetower","keep","gatehouse"])
+	if not tower.is_empty():
+		if operational(tower):
+			set_panel("Mehita valvetorn","Vali linna ülevaates kaitseprioriteet, et suunata töötajad valvesse.",stock_line)
+			set_buttons("Linna ülevaade",hud.open_city_overview,"Väed",hud.open_card.bind("armies"))
+		else:
+			set_panel("Valmista kaitse ette",construction_status(tower),stock_line)
+			set_buttons("Ava ehitusplats",inspect_job.bind(tower),"Linna ülevaade",hud.open_city_overview)
+		return
+	var research: Dictionary=host.game.research[0]
+	if "fortifications" not in research.known and "masonry" not in research.known:
+		set_panel("Kaitse küla","Uuri kaitserajatisi. Valvetorn vajab ehitusmaterjali ja valvurit.",stock_line)
+		set_buttons("Kaitse uurimisse",queue_defense_research,"Väed",hud.open_card.bind("armies"))
+		return
+	var type: String="watchtower" if int(host.game.ages[0])==0 else "stonetower"
+	var issue: String=host.city_build_error(city,type)
+	var quarry:=find_building(city,["quarry"])
+	if not issue.is_empty() and not operational(quarry) and host.city_build_error(city,"quarry").is_empty():
+		set_panel("Kaitse küla","Tornile on vaja kivimurdu. Hoia seni vägi asulas.",stock_line)
+		set_buttons("Ehita kivimurd",start_build.bind("quarry"),"Väed",hud.open_card.bind("armies"))
+		return
+	set_panel("Kaitse küla","Mehitatud torn hoiab ründajaid eemal. Vali koht linna või sissetuleva tee lähedal.",stock_line)
+	set_buttons("Ehita valvetorn" if issue.is_empty() else "Ava ehitusmenüü",start_build.bind(type) if issue.is_empty() else hud.open_card.bind("build"),"Väed",hud.open_card.bind("armies"))
+
+func queue_defense_research() -> void:
+	var research: Dictionary=host.game.research[0]
+	for tech in ["stone_tools","fortifications"]:
+		if tech in research.known or research.active==tech or tech in research.queue:continue
+		queue_food_research(tech)
+	hud.open_research()
+
 func find_building(city: Dictionary, types: Array) -> Dictionary:
-	for building in city.economy.buildings:
+	var first: Dictionary={}
+	for building in District.all_buildings(city):
 		if building.type in types and not building.get("virtual", false) and float(building.get("hp", 0.0)) > 0.0:
-			return building
-	return {}
+			if operational(building):return building
+			if first.is_empty():first=building
+	return first
 
 func operational(building: Dictionary) -> bool:
 	return building.get("ready", false) and not building.get("disabled", false)

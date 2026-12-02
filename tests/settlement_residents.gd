@@ -9,7 +9,21 @@ func check(ok: bool, label: String) -> void:
 		push_error(label)
 		failures += 1
 
+func raid_defense() -> void:
+	var tower:={"type":"watchtower","x":40.,"z":0.,"ready":true,"hp":100.,"assigned":1.}
+	var town:={"id":1,"team":0,"c":6,"r":6,"economy":{"buildings":[tower]}}
+	var army:={"id":2,"team":0,"c":6,"r":9}
+	var state:={"armies":[army],"units":[{"team":0,"kind":"infantry","hp":30,"armyId":2}]}
+	check(Raids.defence(state,town,0,{"fc":10,"fr":6}).full,"A staffed tower covers the approach it overlooks")
+	check(not Raids.defence(state,town,0,{"fc":2,"fr":6}).full,"A distant tower cannot defend the opposite approach")
+	tower.assigned=0.
+	var empty:=Raids.defence(state,town,0,{"fc":10,"fr":6})
+	check(not empty.full and not empty.some,"Empty towers and remote troops do not prevent capture")
+	army.r=6
+	check(Raids.defence(state,town,0,{"fc":10,"fr":6}).some,"Troops stationed in town can protect its residents")
+
 func _initialize() -> void:
+	raid_defense()
 	var sim := Residents.new()
 	var site := {"id": 1, "name": "Katse", "c": 1, "r": 0, "team": 0, "economy": {"realms": [{"pop": 2, "resources": {}}], "buildings": [
 		{"type": "hall", "x": -40, "z": -30, "hp": 1, "ready": true},

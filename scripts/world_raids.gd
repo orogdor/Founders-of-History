@@ -7,16 +7,43 @@ const RANGE:=28
 static func distance(a: Dictionary,b: Dictionary) -> int:
 	return absi(int(a.c)-int(b.c))+absi(int(a.r)-int(b.r))
 
-static func defence(state: Dictionary,town: Dictionary,age: int) -> Dictionary:
-	var buildings: Array=town.economy.buildings.duplicate()
-	for district in town.get("districts",{}).values():buildings.append_array(district.get("economy",{}).get("buildings",[]))
-	var walls:=false
-	for b in buildings:
-		if b.type in ["palisade","watchtower","stonewall","stonetower","woodgate"] and b.get("ready",false) and float(b.get("hp",0))>0:walls=true;break
+static func defence(state: Dictionary,town: Dictionary,age: int,raid: Dictionary={}) -> Dictionary:
+	var hall := Vector2.ZERO
+	for b: Dictionary in town.economy.buildings:
+		if b.type=="hall":
+			hall=Vector2(float(b.get("x",0)),float(b.get("z",0)))
+			break
+	var direction:=Vector2(float(raid.get("fc",town.c))-float(town.c),float(raid.get("fr",town.r))-float(town.r))
+	var approach:=hall+direction.normalized()*70.
+	var guarded := false
+	for b: Dictionary in town.economy.buildings:
+		if b.type not in ["watchtower","stonetower","keep","gatehouse"] or not b.get("ready",false) or b.get("disabled",false) or float(b.get("hp",0))<=0.:continue
+		var point:=Vector2(float(b.get("x",0)),float(b.get("z",0)))
+		var reach:=31. if b.type in ["stonetower","keep","gatehouse"] else 25.
+		var on_route:=point.distance_to(Geometry2D.get_closest_point_to_segment(point,hall,approach))<=reach if direction!=Vector2.ZERO else point.distance_to(hall)<=reach
+		if on_route and float(b.get("assigned",0))>=.75:
+			guarded=true
+			break
+	var present: Dictionary={}
+	for army: Dictionary in state.get("armies",[]):
+		if int(army.team)==int(town.team) and army.get("embarked")==null and distance(town,army)<=1:
+			present[int(army.get("id",0))]=true
 	var men:=0
-	for unit in state.get("units",[]):
-		if int(unit.team)==int(town.team) and float(unit.get("hp",0))>0 and unit.kind!="scout" and (unit.get("cityId")==null or int(unit.cityId)==int(town.id)):men+=1
-	return {"full":walls or men>=2+age,"some":men>0}
+	for unit: Dictionary in state.get("units",[]):
+		if int(unit.team)!=int(town.team) or float(unit.get("hp",0))<=0. or unit.kind=="scout":continue
+		var post: Variant=unit.get("garrison")
+		if post is Dictionary:
+			if int(post.get("c",-1))==int(town.c) and int(post.get("r",-1))==int(town.r):men+=1
+		elif present.has(int(unit.get("armyId",0))):men+=1
+	var ring: bool=town.get("perimeterIntegrity",{}).get("closed",false)
+	return {"full":guarded or men>=2+age,"some":ring or men>0}
+
+static func warning(state: Dictionary,town: Dictionary) -> String:
+	for raid: Dictionary in state.get("raidsV276",[]):
+		if int(raid.to)!=int(town.id):continue
+		var eta := maxi(0,ceili(float(raid.start)+float(raid.eta)-float(state.time)))
+		return "Röövsalk saabub umbes %d s pärast. Mehita valvetorn või too vägi linna." % eta
+	return ""
 
 static func tick(state: Dictionary,dt: float,peace: bool) -> Array:
 	var messages: Array=[]
@@ -57,7 +84,7 @@ static func tick(state: Dictionary,dt: float,peace: bool) -> Array:
 		raid.tc=town.c;raid.tr=town.r;raid.retired=state.time
 		if not state.has("residentRaidTail"):state.residentRaidTail=[]
 		state.residentRaidTail.append(raid)
-		var age:=int(raid.get("age",0));var guard:=defence(state,town,age)
+		var age:=int(raid.get("age",0));var guard:=defence(state,town,age,raid)
 		if guard.full:
 			if int(town.team)==0:messages.append({"text":"Röövsalk löödi "+str(town.name)+" juures tagasi."})
 			for landmark in state.landmarks:
