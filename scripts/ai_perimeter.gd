@@ -6,6 +6,7 @@ const Nav=preload("res://scripts/local_navigation.gd")
 const Heap=preload("res://scripts/min_priority_queue.gd")
 const District=preload("res://scripts/district_context.gd")
 const Terrain=preload("res://scripts/terrain_defense_plan.gd")
+const NATURAL_BARRIERS=["mountain","cliff","water","river"]
 
 static func at(p:Vector2,buildings:Array,ready:=false)->bool:
 	for b:Dictionary in buildings:
@@ -55,6 +56,7 @@ static func line_clear(a:Vector2,b:Vector2,buildings:Array,passable:Callable,hei
 	return true
 
 static func route(a:Vector2,b:Vector2,buildings:Array,passable:Callable,height:Callable)->Array:
+	if not passable.call(a.x,a.y) or not passable.call(b.x,b.y):return []
 	if line_clear(a,b,buildings,passable,height):return [a,b]
 	var bounds:=Rect2(a,Vector2.ZERO).expand(b).grow(38.);var step:=2.;var w:=ceili(bounds.size.x/step)+1;var h:=ceili(bounds.size.y/step)+1
 	if w*h>16000:return []
@@ -89,6 +91,86 @@ static func route(a:Vector2,b:Vector2,buildings:Array,passable:Callable,height:C
 			if score<float(costs.get(next,INF)):costs[next]=score;previous[next]=k;heap.push(score+q.distance_to(b)*.4,next)
 	return []
 
+static func submerged(slot:Dictionary,buildings:Array,feature:Callable)->bool:
+	if not feature.is_valid() or covered(slot,buildings):return false
+	var ends:=Wall.end_points(slot);var count:=maxi(1,ceili(ends[0].distance_to(ends[1])/.25))
+	for i in range(count+1):
+		var center:Vector2=ends[0].lerp(ends[1],float(i)/count)
+		# Keep partially built records as well as standing structures. A dry
+		# shoulder/ford is not a coastline and cannot replace a gate or curtain.
+		if at(center,buildings):return false
+		for across:float in [-1.,0.,1.]:
+			var p:=center+Vector2(sin(Profile.angle(slot)),cos(Profile.angle(slot)))*across
+			if str(feature.call(p.x,p.y)) not in ["water","river"]:return false
+	return true
+
+static func recover_coast(plan:Dictionary,buildings:Array,feature:Callable)->bool:
+	var remove:=[]
+	for slot:Dictionary in plan.get("slots",[]):
+		if submerged(slot,buildings,feature):remove.append(slot)
+	if remove.is_empty():return false
+	var proposal:=plan.duplicate(true)
+	proposal.slots=plan.slots.filter(func(slot):return slot not in remove).duplicate(true)
+	# Retiring a submerged gate is allowed only if the remaining real/paid
+	# geometry can enclose dry land. This preview never marks a wall completed.
+	if remove.any(func(slot):return slot.type in Profile.GATES):
+		var preview:=buildings.duplicate(true)
+		for slot:Dictionary in proposal.slots:
+			if covered(slot,buildings):continue
+			var future:=slot.duplicate(true);future.hp=350.;future.ready=true;preview.append(future)
+		if breach(proposal,preview,feature):
+			remove=remove.filter(func(slot):return slot.type not in Profile.GATES)
+			proposal.slots=plan.slots.filter(func(slot):return slot not in remove).duplicate(true)
+	if remove.is_empty():return false
+	if not proposal.has("naturalBarriersV176"):proposal.naturalBarriersV176=[]
+	for slot:Dictionary in remove:
+		var ends:=Wall.end_points(slot)
+		proposal.naturalBarriersV176.append({"kind":"water","points":[Wall.as_point(ends[0]),Wall.as_point(ends[1])],"coastalRecovery":true})
+		if slot.type in Profile.GATES:
+			proposal.gates=proposal.get("gates",[]).filter(func(g):return Vector2(g.x,g.z).distance_to(Vector2(slot.x,slot.z))>1.6)
+	proposal.gateOpenings=proposal.slots.filter(func(slot):return slot.type in Profile.GATES).size()
+	proposal.coastalRetired=int(proposal.get("coastalRetired",0))+remove.size()
+	plan.clear();plan.merge(proposal,true);plan.erase("surveyCursor")
+	return true
+
+static func shore_terminal(slot:Dictionary,passable:Callable,feature:Callable,height:Callable)->Dictionary:
+	if slot.type not in Profile.WALLS or slot.get("coastalShoreRepair",false):return {}
+	var ends:=Wall.end_points(slot);var a:Vector2=ends[0];var b:Vector2=ends[1]
+	var length:=a.distance_to(b);var count:=maxi(1,ceili(length/.1));var first:=-1;var last:=-1;var wet:=false;var land_ended:=false
+	for i in range(count+1):
+		var p:=a.lerp(b,float(i)/count)
+		if passable.call(p.x,p.y):
+			if land_ended:return {} # Never cut through a wet hollow or dry ford.
+			if first<0:first=i
+			last=i
+		else:
+			if str(feature.call(p.x,p.y)) not in ["water","river"]:return {}
+			wet=true
+			if first>=0:land_ended=true
+	if not wet or first<0 or (first>0 and last<count):return {}
+	if float(last-first)/count*length<2.4:return {}
+	# A short masonry toe reaches into the bank, using the same <=0.8 m end
+	# tolerance as player-drawn walls. The center and full dry body stay legal.
+	var start:=maxf(0.,float(first)/count*length-.35)
+	var finish:=minf(length,float(last)/count*length+.35)
+	if finish-start<2.4:return {}
+	var result:=slot.duplicate(true);var center:=a.lerp(b,(start+finish)*.5/length)
+	result.x=center.x;result.z=center.y;result.palisadeSpanV167=finish-start;result.coastalShoreRepair=true
+	result.from=Wall.as_point(a.lerp(b,(start+Wall.JOINT_OVERLAP*.5)/length))
+	result.to=Wall.as_point(a.lerp(b,(finish-Wall.JOINT_OVERLAP*.5)/length))
+	if not Wall.terrain_error(result,passable,height).is_empty():return {}
+	return result
+
+static func repair_shore(plan:Dictionary,buildings:Array,passable:Callable,feature:Callable,height:Callable)->bool:
+	var changed:=false
+	for i in plan.get("slots",[]).size():
+		var slot:Dictionary=plan.slots[i]
+		if covered(slot,buildings):continue
+		var replacement:=shore_terminal(slot,passable,feature,height)
+		if replacement.is_empty():continue
+		plan.slots[i]=replacement;changed=true
+	return changed
+
 static func reroute(plan:Dictionary,buildings:Array,passable:Callable,height:Callable,crosses:Callable)->bool:
 	var curtains:Array=[]
 	for slot:Dictionary in plan.get("slots",[]):
@@ -101,6 +183,10 @@ static func reroute(plan:Dictionary,buildings:Array,passable:Callable,height:Cal
 		index=last+1
 		var blocked:=false
 		for i in range(first,last+1):
+			# Saved coastal plans may have used the coarse campaign height while
+			# navigation/rendering already placed these proposals below water.
+			# Reuse the bounded inland pathfinder for these unbuilt runs too.
+			if not line_clear(Terrain.point(curtains[i].from),Terrain.point(curtains[i].to),buildings,passable,height) or Profile.span(curtains[i])>8.:blocked=true
 			for b:Dictionary in buildings:
 				if b.type not in Profile.TYPES and float(b.get("hp",0))>0 and crosses.call(curtains[i],b,1.2):blocked=true;break
 		if not blocked:continue
@@ -170,7 +256,7 @@ static func status(plan:Dictionary,buildings:Array,feature:Callable=Callable())-
 			var a:=Terrain.point(points[i-1]);var b:=Terrain.point(points[i]);var count:=maxi(1,ceili(a.distance_to(b)/.5))
 			for j in count:
 				natural_samples+=1;var p:=a.lerp(b,float(j)/count)
-				if feature.is_valid() and str(feature.call(p.x,p.y)) not in ["mountain","cliff"]:natural_gaps+=1
+				if feature.is_valid() and str(feature.call(p.x,p.y)) not in NATURAL_BARRIERS:natural_gaps+=1
 	var geometry_gaps:=1 if breach(plan,buildings,feature) else 0
 	return {"closed":total>0 and missing==0 and pending==0 and natural_gaps==0 and geometry_gaps==0,"missing":missing,"pending":pending,"sections":total,"natural_samples":natural_samples,"natural_gaps":natural_gaps,"geometry_gaps":geometry_gaps}
 
@@ -204,6 +290,6 @@ static func breach(plan:Dictionary,buildings:Array,feature:Callable)->bool:
 			var next:=k+direction.x+direction.y*w
 			if seen[next]!=0 or blocked[next]!=0:continue
 			seen[next]=1
-			if feature.is_valid() and str(feature.call(float(next%w+low.x),float(floori(float(next)/w)+low.y))) in ["mountain","cliff"]:continue
+			if feature.is_valid() and str(feature.call(float(next%w+low.x),float(floori(float(next)/w)+low.y))) in NATURAL_BARRIERS:continue
 			queue.append(next)
 	return false

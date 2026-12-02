@@ -5404,10 +5404,14 @@ func ai_defense_terrain(city: Dictionary,x: float,z: float,cache: Dictionary) ->
 		var cell:Dictionary=grid[r*Grid.COLS+c];var owner:Variant=territory_allocation.get("territory",{}).get(str(c)+":"+str(r))
 		var owned:=dc==0 and dr==0 or (owner is Dictionary and int(owner.id)==int(city.id))
 		var heights:Array=DetailTerrainScript.tile_heights(grid,c,r);var river:Variant=river_navigation_for(c,r,heights)
-		data={"cell":cell,"owned":owned,"heights":heights,"river":river};cache[key]=data
-	var lx:=x-dc*225.0;var lz:=z-dr*195.0;var height:float=DetailTerrainScript.detail_height(data.heights,lx,lz)
+		data={"cell":cell,"owned":owned,"heights":heights,"visual":detail_visual_for(c,r),"river":river};cache[key]=data
+	if not data.has("visual"):data.visual=detail_visual_for(c,r)
+	var lx:=x-dc*225.0;var lz:=z-dr*195.0
+	var coarse_height:=DetailTerrainScript.detail_height(data.heights,lx,lz)
+	var visible_height:=DetailTerrainScript.visual_sample(data.visual,lx,lz).z
+	var height:=DetailTerrainScript.visual_rendered_height(data.heights,data.visual,lx,lz)
 	var point:=Grid.center(c,r)+Vector2(lx/4.5,lz/3.9)
-	var kind:="mountain" if data.cell.get("mountain",false) else "water" if height<=0.2 else "cliff" if cliff_ground.blocks(point) else "river" if data.river!=null and not data.river.passable(lx,lz) else ""
+	var kind:="mountain" if data.cell.get("mountain",false) else "water" if coarse_height<=0.2 or visible_height<=0.05 else "cliff" if cliff_ground.blocks(point) else "river" if data.river!=null and not data.river.passable(lx,lz) else ""
 	return {"passable":data.owned and kind.is_empty(),"kind":kind,"height":height}
 
 func ai_outer_preview(city:Dictionary,slot:Dictionary,cache:Dictionary)->bool:

@@ -13,6 +13,116 @@ func check(ok:bool,message:String)->void:
 	checks+=1
 	if not ok:failures+=1;push_error(message)
 func _initialize()->void:run.call_deferred()
+func coast_fixture()->Dictionary:
+	var boundary:Array=[{"x":-20.,"z":-20.},{"x":20.,"z":-20.},{"x":20.,"z":20.},{"x":-20.,"z":20.}]
+	var slots:=[];var live:Array=[{"type":"hall","x":0.,"z":0.,"hp":350.,"ready":true}]
+	# Three completed land-facing curtains and an unbuilt northern waterfront.
+	for i in range(1,4):
+		var first:Dictionary=boundary[i].duplicate();var last:Dictionary=boundary[(i+1)%4].duplicate()
+		if first.z<0.:first.z=-18.
+		if last.z<0.:last.z=-18.
+		for b:Dictionary in Wall.plan([first,last],"straight",128).segments:
+			b.type="stonewall";b.hp=350.;b.ready=true;slots.append(b.duplicate(true));live.append(b)
+	for ends:Array in [[boundary[0],{"x":-3.5,"z":-20.}],[{"x":3.5,"z":-20.},boundary[1]]]:
+		for b:Dictionary in Wall.plan(ends,"straight",128).segments:
+			b.type="stonewall";b.plannedDefense=true;slots.append(b)
+	var gate:Dictionary={"type":"woodgate","x":0.,"z":-20.,"wallAngleV175":0.,"plannedDefense":true,"road":"north"}
+	slots.append(gate)
+	return {"plan":{"slots":slots,"outlineV176":boundary,"gates":[gate.duplicate(true)],"gateOpenings":1},"economy":{"buildings":live,"realms":[{"resources":{"wood":91.,"stone":73.,"plank":27.,"gold":19.}}],"cargo":[{"wood":4.}]}}
+
+func coast_regressions()->void:
+	var coast=func(_x,z):return "water" if z<=-18. else ""
+	var ford=func(x,z):return "water" if z<=-18. and absf(x)>1.5 else ""
+	var fixture:=coast_fixture();var plan:Dictionary=fixture.plan;var live:Array=fixture.economy.buildings
+	var original_economy:Dictionary=fixture.economy.duplicate(true)
+	check(not P.breach(plan,live,coast),"Actual coast and three completed curtains prevent a land escape")
+	check(not P.status(plan,live,coast).closed,"Unreconciled underwater proposals are still reported as missing")
+	check(P.recover_coast(plan,live,coast),"A wholly submerged unbuilt waterfront is reconciled")
+	check(P.status(plan,live,coast).closed,"Reconciled physical walls and actual water form a closed perimeter")
+	check(plan.gates.is_empty() and plan.gateOpenings==0,"Retired underwater gate is removed from gate metadata")
+	check(fixture.economy==original_economy,"Coastal planning preserves every building, resource and cargo item")
+	var recovered:=plan.duplicate(true)
+	check(not P.recover_coast(plan,live,coast) and plan==recovered,"A second coastal survey creates no duplicate barriers or plan changes")
+	var opened:Dictionary=P.status(plan,live,ford)
+	check(not opened.closed and opened.geometry_gaps>0 and opened.natural_gaps>0,"A dry ford through the former water barrier reopens physical access")
+	var dry_hole:Array=live.filter(func(b):return not (b.type=="stonewall" and b.z>19. and absf(b.x)<8.))
+	var hole_status:Dictionary=P.status(plan,dry_hole,coast)
+	check(not hole_status.closed and hole_status.geometry_gaps>0 and hole_status.missing>0,"A separate dry hole remains missing and physically open beside a valid coast")
+	var river=func(_x,z):return "river" if z<=-18. else ""
+	check(P.status(plan,live,river).closed,"A genuinely impassable river can provide the same physical boundary")
+	var ford_fixture:=coast_fixture()
+	P.recover_coast(ford_fixture.plan,ford_fixture.economy.buildings,ford)
+	check(ford_fixture.plan.slots.any(func(b):return b.type=="woodgate") and not P.status(ford_fixture.plan,ford_fixture.economy.buildings,ford).closed,"An unbuilt gate on a dry ford is retained for real construction")
+	var mixed:Dictionary={"type":"stonewall","x":30.,"z":-18.,"wallAngleV175":PI/2,"palisadeSpanV167":7.,"plannedDefense":true}
+	var mixed_fixture:=coast_fixture();mixed_fixture.plan.slots.append(mixed.duplicate(true))
+	P.recover_coast(mixed_fixture.plan,mixed_fixture.economy.buildings,coast)
+	check(not P.submerged(mixed,[],coast) and mixed in mixed_fixture.plan.slots,"A curtain crossing wet and dry ground retains its complete proposal")
+	var gate:Dictionary={"type":"woodgate","x":0.,"z":-20.,"wallAngleV175":0.}
+	check(not P.submerged(gate,[],func(_x,_z):return "edge"),"Map edges and inaccessible foreign land are not mistaken for water")
+	check(not P.submerged(gate,[],Callable()),"An absent terrain classifier cannot retire defenses")
+	var standing_fixture:=coast_fixture();var standing_live:Array=standing_fixture.economy.buildings
+	var north:Array=standing_fixture.plan.slots.filter(func(b):return b.type=="stonewall" and b.z< -19. and absf(b.x)<19.)
+	var full:Dictionary=north[0].duplicate(true);full.hp=177.;full.ready=true;full.savedDetail="keep"
+	var partial:Dictionary=north[1].duplicate(true);partial.hp=83.;partial.ready=false;partial.palisadeSpanV167=1.2
+	var built_gate:Dictionary=gate.duplicate(true);built_gate.hp=211.;built_gate.ready=true;built_gate.savedDetail="keep gate"
+	standing_live.append_array([full,partial,built_gate]);var standing_before:=standing_live.duplicate(true)
+	check(not P.covered(north[1],standing_live),"Partial existing masonry does not cover the whole planned curtain")
+	P.recover_coast(standing_fixture.plan,standing_live,coast)
+	check(standing_live==standing_before,"Coastal reconciliation preserves standing and unfinished physical structures byte for byte")
+	check(north[0] in standing_fixture.plan.slots and north[1] in standing_fixture.plan.slots and standing_fixture.plan.gateOpenings==1,"Fully and partially built waterfront records and the built gate remain planned")
+	var unpaid_fixture:=coast_fixture();var unpaid_live:Array=unpaid_fixture.economy.buildings
+	var absent:Dictionary=unpaid_live.filter(func(b):return b.type=="stonewall" and b.z>19. and absf(b.x)<8.)[0]
+	unpaid_live.erase(absent);var unpaid_before:Dictionary=unpaid_fixture.economy.duplicate(true)
+	check(P.recover_coast(unpaid_fixture.plan,unpaid_live,coast) and unpaid_fixture.plan.gateOpenings==0,"A submerged gate can retire when the remaining planned curtains will close the land side")
+	var unpaid_status:Dictionary=P.status(unpaid_fixture.plan,unpaid_live,coast)
+	check(not unpaid_status.closed and unpaid_status.missing>0 and unpaid_status.geometry_gaps>0 and unpaid_fixture.economy==unpaid_before,"Preview closure never commissions a free wall, spends stock or reports unfinished masonry as complete")
+	var unsafe_fixture:=coast_fixture()
+	unsafe_fixture.plan.slots=unsafe_fixture.plan.slots.filter(func(b):return not (b.type=="stonewall" and b.z>19. and absf(b.x)<8.))
+	unsafe_fixture.economy.buildings=unsafe_fixture.economy.buildings.filter(func(b):return not (b.type=="stonewall" and b.z>19. and absf(b.x)<8.))
+	P.recover_coast(unsafe_fixture.plan,unsafe_fixture.economy.buildings,coast)
+	check(unsafe_fixture.plan.gateOpenings==1 and unsafe_fixture.plan.gates.size()==1,"A submerged gate is retained when even the remaining planned perimeter has an unclosed dry escape")
+	check(P.breach(unsafe_fixture.plan,unsafe_fixture.economy.buildings,coast),"An unsafe dry escape is not hidden by retiring other underwater proposals")
+
+func shore_terminal_regressions()->void:
+	var flat=func(_x,_z):return 1.
+	var dry=func(x,_z):return x>0.
+	var feature=func(x,_z):return "water" if x<=0. else ""
+	var slot:Dictionary={"type":"stonewall","x":0.,"z":0.,"wallAngleV175":0.,"palisadeSpanV167":7.,"drawnWallV175":true,"plannedDefense":true,"from":{"x":-3.24,"z":0.},"to":{"x":3.24,"z":0.},"savedDetail":"retained"}
+	var original:=slot.duplicate(true);var repaired:Dictionary=P.shore_terminal(slot,dry,feature,flat)
+	check(not repaired.is_empty(),"A shoreline proposal with a usable dry body receives a bank terminal")
+	if repaired.is_empty():return
+	check(slot==original and repaired.savedDetail=="retained","Shore terminal preserves the input and existing wall metadata")
+	check(repaired.palisadeSpanV167>=2.4 and repaired.palisadeSpanV167<7. and Wall.terrain_error(repaired,dry,flat).is_empty(),"The shorter terminal is a valid wall segment on the actual terrain")
+	var ends:=Wall.end_points(repaired)
+	check(ends[0].x>=-.3501 and ends[0].x<=0. and is_equal_approx(ends[1].x,3.5),"Only a bounded toe reaches water and the original dry attachment stays fixed")
+	var dry_body:=true
+	for i in 12:
+		var x:=lerpf(.1,3.5,float(i)/11.)
+		for across:float in [-1.1,0.,1.1]:dry_body=dry_body and bool(dry.call(x,across))
+	check(dry_body and dry.call(repaired.x,repaired.z),"The terminal center and both sides of its dry body remain on land")
+	check(P.shore_terminal(slot,func(_x,_z):return false,func(_x,_z):return "water",flat).is_empty(),"An entirely underwater curtain cannot become a shoreline terminal")
+	check(P.shore_terminal(slot,func(x,_z):return x>2.8,func(x,_z):return "water" if x<=2.8 else "",flat).is_empty(),"A minuscule dry tip cannot support a new wall")
+	check(P.shore_terminal(slot,func(x,_z):return x>1.3,func(x,_z):return "water" if x<=1.3 else "",flat).is_empty(),"Adding a wet toe cannot disguise a dry body shorter than 2.4 meters")
+	check(P.shore_terminal(slot,func(x,_z):return absf(x)<2.,func(x,_z):return "water" if absf(x)>=2. else "",flat).is_empty(),"A land island between two wet ends is not trimmed into a coastal attachment")
+	check(P.shore_terminal(slot,func(x,_z):return absf(x)>.8,func(x,_z):return "water" if absf(x)<=.8 else "",flat).is_empty(),"An internal pond cannot be hidden by choosing only one dry bank")
+	check(P.shore_terminal(slot,func(_x,_z):return true,func(_x,_z):return "",flat).is_empty(),"An ordinary dry wall is not changed by shoreline repair")
+	check(P.shore_terminal(slot,dry,func(x,_z):return "edge" if x<=0. else "",flat).is_empty(),"A non-water obstruction cannot be relabeled as a shoreline")
+	var nav:=Nav.new(-10,-10,21,21,dry)
+	check(not Defense.blocked(repaired,[],nav),"A valid bank terminal passes actual construction navigation")
+	var ordinary:=repaired.duplicate(true);ordinary.erase("coastalShoreRepair")
+	check(Defense.blocked(ordinary,[],nav),"Ordinary walls keep the original strict water rejection")
+	var bad_nav:=Nav.new(-10,-10,21,21,func(x,_z):return x>0. and x!=2.)
+	check(Defense.blocked(repaired,[],bad_nav),"The shoreline tag never bypasses an impassable navigation cell in the wall body")
+	check(Defense.blocked(repaired,[{"type":"house","x":repaired.x,"z":repaired.z,"hp":350.,"ready":true}],nav),"Shoreline repair still rejects occupied civilian plots")
+	var standing:=slot.duplicate(true);standing.z=8.;standing.hp=171.;standing.ready=true
+	var standing_slot:=standing.duplicate(true)
+	var economy:Dictionary={"buildings":[standing],"resources":{"wood":38.,"stone":61.},"cargo":[{"stone":3.}]}
+	var economy_before:=economy.duplicate(true);var plan:Dictionary={"slots":[slot.duplicate(true),standing_slot]}
+	check(P.repair_shore(plan,economy.buildings,dry,feature,flat),"The shoreline survey updates an unbuilt proposal")
+	check(plan.slots[1]==standing_slot and economy==economy_before,"The survey preserves standing walls, stored materials and cargo")
+	var after:=plan.duplicate(true)
+	check(not P.repair_shore(plan,economy.buildings,dry,feature,flat) and plan==after,"A tagged shoreline terminal is stable across repeated surveys")
+
 func run()->void:
 	check(load("res://scripts/main.gd").can_instantiate(),"Game compiles")
 	var flat=func(_x,_z):return 1.
@@ -90,4 +200,6 @@ func run()->void:
 	check(Housing.refresh_models(state,custom)==0 and custom.economy.buildings[0].houseDesignV354.custom=="player","Edited saved house plans remain intact")
 	var player:=city.duplicate(true);player.team=0;player.erase("aiHouseModels");player.economy.buildings[0].erase("houseDesignV354")
 	check(Housing.refresh_models(state,player)==0,"AI appearance migration does not rewrite player houses")
+	coast_regressions()
+	shore_terminal_regressions()
 	print("AI_PERIMETER ",checks," checks, ",failures," failures");quit(1 if failures else 0)

@@ -326,6 +326,9 @@ static func blocked(slot: Dictionary,buildings: Array,nav: LocalNavigation,terra
  for b in buildings:
   if b.get("virtual",false) or b.get("type","") in FORTS or float(b.get("hp",0))<=0:continue
   if crosses(slot,b,1.2):return true
+ if slot.get("coastalShoreRepair",false) and slot.type in ["palisade","stonewall","reinforced_wall"]:
+  var dry=func(x,z):return terrain.call(x,z) if terrain.is_valid() else terrain_open(nav,x,z)
+  return not WallDraw.terrain_error(slot,dry).is_empty()
  var span:float=slot.get("palisadeSpanV167",14 if slot.type=="woodgate" else 6);var count:=maxi(1,ceili(span/3.5))
  var angle:=float(slot.get("wallAngleV175",PI/2 if slot.get("wallAxis",false) else 0))
  for i in range(count+1):
@@ -536,6 +539,8 @@ static func repair_old(state: Dictionary,city: Dictionary,context_for: Callable,
   city.nextPerimeterRoute=float(state.time)+180.
   var passable=func(x,z):return global_terrain.call(city,x,z).passable
   var height=func(x,z):return global_terrain.call(city,x,z).height
+  if Perimeter.recover_coast(plan,physical,func(x,z):return global_terrain.call(city,x,z).kind):city.coastalPlanRepairedAt=state.time
+  if Perimeter.repair_shore(plan,physical,passable,func(x,z):return global_terrain.call(city,x,z).kind,height):city.coastalShoreRepairedAt=state.time
   if Perimeter.reroute(plan,physical,passable,height,crosses):city.perimeterRoutedAt=state.time
   city.perimeterIntegrity=Perimeter.status(plan,physical,func(x,z):return global_terrain.call(city,x,z).kind)
  var stock:Dictionary=city.economy.realms[team].resources
@@ -566,7 +571,7 @@ static func repair_old(state: Dictionary,city: Dictionary,context_for: Callable,
    var result:=Econ.place_building(economy,team,type,Vector2(slot.x,slot.z),passable,Callable(),true)
    if result.has("error"):continue
    var building:Dictionary=result.building
-   for key in ["wallAxis","wallAngleV175","palisadeSpanV167","extendedPalisadeV166","drawnWallV175","cliffEmbedStartV179","cliffEmbedEndV179","from","to","perimeterReroute"]:
+   for key in ["wallAxis","wallAngleV175","palisadeSpanV167","extendedPalisadeV166","drawnWallV175","cliffEmbedStartV179","cliffEmbedEndV179","from","to","perimeterReroute","coastalShoreRepair"]:
     if slot.has(key):building[key]=slot[key]
    building.fortificationEra=int(state.ages[team]);building.historicPerimeterV139=true;building.oldPerimeterRepairV215=true;building.plannedDefense=true
    ctx.economy.buildings.append(building);Builder.clear_footprint(ctx.world,building);nav.rebuild(ctx.economy.buildings,ctx.world.resources)
