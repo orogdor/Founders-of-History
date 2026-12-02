@@ -2,6 +2,7 @@ extends SceneTree
 const Model=preload("res://scripts/house_plan_model.gd")
 const Defaults=preload("res://data/house_default_designs.json")
 const Plan=preload("res://scripts/house_plan_geometry.gd")
+const Sites=preload("res://scripts/house_site_plans.gd")
 func _initialize() -> void:
  var model=Model.new();root.add_child(model)
  var design:Dictionary=Defaults.data.house.duplicate(true);design.roofMat="reed"
@@ -30,7 +31,71 @@ func _initialize() -> void:
   assert(model.find_child("HouseWallStave",true,false) is MeshInstance3D,"Upright timber and bamboo walls must show vertical poles")
  hall.wallStyle="weave";model.rebuild(hall)
  assert(model.find_child("HouseWovenBranches",true,false) is MeshInstance3D,"Wattle walls must show woven branches")
+ check_l_roof(model)
  print("HOUSE_ROOF_COURSES_OK");model.queue_free();quit()
+
+func check_l_roof(model: Node3D) -> void:
+ var design:=Sites.design("house",2,0)
+ var outer:=Plan.point(design.rooms[0].a)
+ var horizontal:=Plan.point(design.rooms[0].b)
+ var vertical:=Plan.point(design.rooms[1].b)
+ var notch:=Vector2(vertical.x,horizontal.y)
+ var horizontal_end:=Vector2(horizontal.x,outer.y)
+ var vertical_end:=Vector2(outer.x,vertical.y)
+ var joint:=(outer+notch)*0.5
+ var ridge_x:=Vector2(lerpf(notch.x,horizontal.x,0.65),joint.y)
+ var ridge_z:=Vector2(joint.x,lerpf(notch.y,vertical.y,0.65))
+ var yard:=(notch+Vector2(horizontal.x,vertical.y))*0.5
+ model.rebuild(design)
+ assert(is_equal_approx(roof_height(model,model.local(ridge_x)),roof_height(model,model.local(ridge_z))),
+  "Both wings must reach the same ridge height")
+ var valley:=joint.lerp(notch,0.65)
+ var seam_height:=roof_height(model,model.local(valley))
+ assert(seam_height>1.46 and seam_height<roof_height(model,model.local(ridge_x)),
+  "A continuous sloped valley must join the two ridges")
+ for offset in [Vector2(0.06,-0.06),Vector2(-0.06,0.06)]:
+  var adjacent: Vector3=model.local(valley)+Vector3(offset.x,0.0,offset.y)
+  assert(absf(roof_height(model,adjacent)-seam_height)<0.14,"Both sides of the valley must meet")
+ assert(roof_height(model,model.local(yard))<0.0,"The missing corner must stay open")
+ var wall_edge:=Vector2(ridge_x.x,notch.y+0.095*Plan.PX_PER_M)
+ assert(roof_height(model,model.local(wall_edge))>1.46,"The roof must clear the outermost wall logs")
+ assert(model.find_child("OverlappingReedCourses",true,false) is MeshInstance3D,"L roof must keep reed courses")
+
+ design.items.append({"type":"fire","point":{"x":joint.x+14.0,"y":joint.y}})
+ model.rebuild(design)
+ assert(roof_height(model,model.local(joint+Vector2(14.0,0.0)))<0.0,"The hearth vent must cut the common roof")
+
+ # A freehand L can also have the opposite winding and an angled plan.
+ var angle:=PI/6
+ var points:=[]
+ for point in [vertical_end,vertical,notch,horizontal,horizontal_end,outer]:
+  var rotated: Vector2=outer+(point-outer).rotated(angle)
+  points.append({"x":rotated.x,"y":rotated.y})
+ design.rooms=[{"type":"free","points":points}]
+ design.items=[]
+ design.erase("siteShape")
+ design.roofMat="bark"
+ model.rebuild(design)
+ assert(roof_height(model,model.local(outer+(ridge_x-outer).rotated(angle)))>1.46,"Freehand L must cover the horizontal wing")
+ assert(roof_height(model,model.local(outer+(ridge_z-outer).rotated(angle)))>1.46,"Freehand L must cover the vertical wing")
+ assert(roof_height(model,model.local(outer+(yard-outer).rotated(angle)))<0.0,"Freehand L must leave its yard uncovered")
+ assert(model.find_child("OverlappingReedCourses",true,false)==null,"Bark L roof must keep its own material")
+ design.roofForm="hip"
+ model.rebuild(design)
+ assert(model.has_node("L_RoofDeck4") and model.has_node("L_RoofDeck5"),"Hipped L roof must cover both gable ends with slopes")
+ assert(model.find_child("RoofDeckEnd",true,false)==null,"Hipped ends must have no vertical gables")
+ assert(roof_height(model,model.local(outer+(yard-outer).rotated(angle)))<0.0,"Hipped L roof must leave its yard uncovered")
+
+func roof_height(model: Node3D,point: Vector3) -> float:
+ var highest:=-1.0
+ for child in model.get_children():
+  if not str(child.name).begins_with("L_RoofDeck"):continue
+  assert(child.get_meta("house_roof",false),"The preview must be able to hide every L roof slope")
+  var vertices: PackedVector3Array=child.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+  for i in range(0,vertices.size(),3):
+   var hit: Variant=Geometry3D.ray_intersects_triangle(point+Vector3.UP*20.0,Vector3.DOWN,vertices[i],vertices[i+1],vertices[i+2])
+   if hit is Vector3:highest=maxf(highest,hit.y)
+ return highest
 
 func covered(model:Node,point:Vector2) -> int:
  var found:=0

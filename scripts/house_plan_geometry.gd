@@ -23,6 +23,44 @@ static func edges(poly: PackedVector2Array) -> Array:
  for i in poly.size():result.append({"a":poly[i],"b":poly[(i+1)%poly.size()]})
  return result
 
+static func l_roof_footprint(rooms: Array) -> Dictionary:
+ if rooms.is_empty():return {}
+ var outline:=room_polygon(rooms[0])
+ for room in rooms.slice(1):
+  if room.type=="round":return {}
+  var joined:=Geometry2D.merge_polygons(outline,room_polygon(room))
+  if joined.size()!=1:return {}
+  outline=joined[0]
+ var corners:=PackedVector2Array()
+ for i in outline.size():
+  var incoming:=(outline[i]-outline[posmod(i-1,outline.size())]).normalized()
+  var outgoing:=(outline[(i+1)%outline.size()]-outline[i]).normalized()
+  if absf(incoming.cross(outgoing))>0.001:corners.append(outline[i])
+ if corners.size()!=6:return {}
+ var turns:=PackedFloat32Array()
+ var total:=0.0
+ for i in corners.size():
+  var incoming:=(corners[i]-corners[posmod(i-1,6)]).normalized()
+  var outgoing:=(corners[(i+1)%6]-corners[i]).normalized()
+  if absf(incoming.dot(outgoing))>0.002:return {}
+  var turn:=incoming.cross(outgoing)
+  turns.append(turn)
+  total+=turn
+ var inside_corner:=-1
+ for i in turns.size():
+  if turns[i]*total>=0.0:continue
+  if inside_corner!=-1:return {}
+  inside_corner=i
+ if inside_corner<0:return {}
+ var outer:=corners[(inside_corner+3)%6]
+ var horizontal:=corners[(inside_corner+4)%6]-outer
+ var vertical:=corners[(inside_corner+2)%6]-outer
+ var x_axis:=horizontal.normalized()
+ var z_axis:=vertical.normalized()
+ var notch:=corners[inside_corner]-outer
+ return {"outline":outline,"corner":outer,"x_axis":x_axis,"z_axis":z_axis,
+  "size":Vector2(horizontal.length(),vertical.length()),"inset":Vector2(notch.dot(x_axis),notch.dot(z_axis))}
+
 static func closest(p: Vector2,a: Vector2,b: Vector2) -> Vector2:
  var d:=b-a;var t:float=clampf((p-a).dot(d)/(d.length_squared() if d.length_squared()!=0 else 1.0),0,1)
  return a.lerp(b,t)
