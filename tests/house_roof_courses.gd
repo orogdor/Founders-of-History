@@ -47,6 +47,8 @@ func check_stone_eaves(model: Node3D) -> void:
 
 func check_l_roof(model: Node3D) -> void:
  var design:=Sites.design("house",2,0)
+ assert(design.roofForm=="hip" and design.openings[0].style=="hide","Stone Age L preset should use a hipped reed roof and hide entrance")
+ design.roofForm="gable"
  var outer:=Plan.point(design.rooms[0].a)
  var horizontal:=Plan.point(design.rooms[0].b)
  var vertical:=Plan.point(design.rooms[1].b)
@@ -74,6 +76,11 @@ func check_l_roof(model: Node3D) -> void:
  var low_edge:=Vector2(ridge_x.x,notch.y+depth-0.007*Plan.PX_PER_M)
  assert(absf(roof_height(model,model.local(low_edge))-0.73)<0.10,"The L roof skirt must reach mid-wall")
  assert(model.find_child("OverlappingReedCourses",true,false) is MeshInstance3D,"L roof must keep reed courses")
+ assert(model.find_child("StoneHouseFooting",true,false) is MeshInstance3D,"L house should have a stone base")
+ assert(model.find_child("StoneHouseDoorPost",true,false) is MeshInstance3D,"L house should frame the entrance with structural posts")
+ var l_roof: MeshInstance3D=model.get_node("RoofDeckL0")
+ assert(l_roof.mesh.surface_get_material(0).shader==Model.PaintedMaterials.RELIEF_SHADER,
+  "L reed roof needs the same painted relief as the stock round house and hall")
 
  var gable_door:=Plan.point(design.openings[0].point)
  var hipped_eave:=gable_door+Vector2(0.0,(notch.x-outer.x)*0.26-0.007*Plan.PX_PER_M)
@@ -103,14 +110,14 @@ func check_l_roof(model: Node3D) -> void:
  assert(model.find_child("OverlappingReedCourses",true,false)==null,"Bark L roof must keep its own material")
  design.roofForm="hip"
  model.rebuild(design)
- assert(model.has_node("L_RoofDeck4") and model.has_node("L_RoofDeck5"),"Hipped L roof must cover both gable ends with slopes")
+ assert(model.has_node("RoofDeckL4") and model.has_node("RoofDeckL5"),"Hipped L roof must cover both gable ends with slopes")
  assert(model.find_child("RoofDeckEnd",true,false)==null,"Hipped ends must have no vertical gables")
  assert(roof_height(model,model.local(outer+(yard-outer).rotated(angle)))<0.0,"Hipped L roof must leave its yard uncovered")
 
 func roof_height(model: Node3D,point: Vector3) -> float:
  var highest:=-1.0
  for child in model.get_children():
-  if not str(child.name).begins_with("L_RoofDeck"):continue
+  if not str(child.name).begins_with("RoofDeckL"):continue
   assert(child.get_meta("house_roof",false),"The preview must be able to hide every L roof slope")
   var vertices: PackedVector3Array=child.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
   for i in range(0,vertices.size(),3):

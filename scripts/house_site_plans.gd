@@ -169,14 +169,19 @@ static func design(id: String, shape: int, material: int) -> Dictionary:
 	var yard := []
 	for p in boundary(shape):yard.append(plan_point(p,scale))
 	var door: Vector2 = [Vector2(0,1.2),Vector2(0,1.7),Vector2(-1,1.7)][shape]
-	var opening := {"type":"door","group":"outer","style":"plank","point":plan_point(door,scale)}
+	var stone_l := id=="house" and shape==2
+	var opening := {"type":"door","group":"outer","style":"hide" if stone_l else "plank","point":plan_point(door,scale)}
 	var age := Period.age_of(id)
 	var roof: String = Period.get_plan(id).get("roofMat","reed")
+	var items:=[{"type":"bed","point":plan_point(Vector2(-1.1,-0.5),scale)},{"type":"basket","point":plan_point(door+Vector2(0.7,0.5),scale)}]
+	if stone_l:
+		items.append({"type":"bench","point":plan_point(door+Vector2(-0.88,0.62),scale)})
+		items.append({"type":"jar","point":plan_point(door+Vector2(1.03,0.37),scale)})
 	return {"id":id,"periodStyle":age,"rooms":rooms,"yard":yard,"wallStyle":WALLS[material],
-		"roofMat":roof,"roofForm":["gable","hip","gable"][shape],"build":"wall","wallScale":[98,108,100][shape],
+		"roofMat":roof,"roofForm":"hip" if stone_l else ["gable","hip","gable"][shape],"build":"wall","wallScale":[98,108,100][shape],
 		"roofHeight":[85,105,78][shape],"inner":[],"fences":[],"wallRuns":[],"wallFinishes":[],
 		"openings":[opening,{"type":"window","group":"outer","style":"hole","point":plan_point(Vector2(0,OUTLINES[shape][0].y),scale)}],
-		"items":[{"type":"bed","point":plan_point(Vector2(-1.1,-0.5),scale)},{"type":"basket","point":plan_point(door+Vector2(0.7,0.5),scale)}],
+		"items":items,
 		"siteShape":shape,"siteMaterial":material}
 
 static func parcel(id: String, shape: int, position: Vector2, yaw: float, legacy := false) -> PackedVector2Array:
