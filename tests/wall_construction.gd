@@ -89,5 +89,23 @@ func run() -> void:
 					for index in arrays[Mesh.ARRAY_INDEX]:used[index]=true
 					check(used.size()==arrays[Mesh.ARRAY_VERTEX].size(),"Custom surfaces are included in mesh indices")
 				model.free()
+	# Extra near-camera stonework must not burden every tower on the world map.
+	for age in range(1,7):
+		var building:Dictionary={"type":"stonetower","team":0,"ready":true}
+		var far_model:=Models.create(building,age,[],false)
+		var far_mesh:Mesh=far_model.get_child(0).mesh;var triangles:=0
+		for surface in far_mesh.get_surface_count():triangles+=far_mesh.surface_get_arrays(surface)[Mesh.ARRAY_INDEX].size()/3
+		check(triangles<=1000,"World-map tower stays within the 1000-triangle budget")
+		far_model.free()
+		var near_model:=Models.create(building,age)
+		var near_mesh:Mesh=near_model.get_child(0).mesh
+		var floor_y:=Profile.floor_height(building,age);var clear:=true
+		for point:Vector2 in [Vector2.ZERO,Vector2(-1.23,-.425),Vector2(1.23,.425)]:
+			for surface in near_mesh.get_surface_count():
+				var arrays:=near_mesh.surface_get_arrays(surface);var vertices:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX];var indices:PackedInt32Array=arrays[Mesh.ARRAY_INDEX]
+				for i in range(0,indices.size(),3):
+					if Geometry3D.segment_intersects_triangle(Vector3(point.x,floor_y+.15,point.y),Vector3(point.x,floor_y+1.9,point.y),vertices[indices[i]],vertices[indices[i+1]],vertices[indices[i+2]])!=null:clear=false
+		check(clear,"Tower guard standing space is clear of roof geometry")
+		near_model.free()
 	print("WALL_CONSTRUCTION ",checks," checks, ",failures," failures")
 	quit(1 if failures else 0)

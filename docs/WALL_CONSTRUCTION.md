@@ -43,3 +43,11 @@ Tower insertion clips only visible wall spans. Covered sections are excluded fro
 `tests/wall_construction.gd` checks drawing and curved joins, duplicates, ownership, later tower insertion/removal, gate clearance, rotation, guard ranks, saved district coordinates, legacy dimensions and indexed geometry for all unlocked era/finish combinations. It runs in CI.
 
 Native viewport tests additionally exercise an actual city on generated terrain: valid drag/preview, resource-safe rejection, tower placement through the normal building action, appearance persistence, real viewport mouse events ending over the HUD, and Escape. Screenshots are taken from the game and a native Godot model comparison scene. Test resources and completed construction are supplied only in an isolated test-save copy.
+
+## Vallide visuaalne täiendus · 02.12.2026
+
+Kivimüüridel on nihutatud vuukidega kiviread, väikese toonierinevuse ja kaldservaga kivid, sokkel ning kattekivid. Tornide avad on süvistatud; uksedel on puidust lehed ja rauast sidemed. Müürikäiku katavad suuremad kiviplaadid. Rooma ja keskaegsed väravad kasutavad läbivat võlvkaart. Puitkindlustustel on nähtavad köiesidemed, diagonaaltoed ning katuse serva- ja harjatalad. Hilisematel vallidel eristuvad tugisein, muldtäide, vuugid ning betoonist laskepesa. Laskepesa katus ei lõika keskel seisvaid valvureid.
+
+`fortification_surface.gdshader` reuses the existing painted texture and height maps with restrained stone colours, triplanar grain, ground weathering and flagstone joints. Detailed masonry is built only for the near view. Shared, cached world-map towers keep the silhouette and shader joints: Roman and medieval towers use 456 triangles each (previously 684), while the close model carries the recessed openings and individual stones. This is a geometry comparison, not an FPS benchmark. Construction, prices, damage, navigation footprints, saved finishes and guard floor heights are unchanged.
+
+Validation: 809 wall checks pass, including a 1000-triangle ceiling for distant stone towers and mesh-intersection checks for guard headroom. Seven era galleries and a native city test cover drawing, tower insertion, appearance thumbnails, save persistence and mouse/Escape controls. Windows package checks are recorded alongside the local deliverable.
