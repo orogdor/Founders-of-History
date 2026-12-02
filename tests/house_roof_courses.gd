@@ -31,8 +31,19 @@ func _initialize() -> void:
   assert(model.find_child("HouseWallStave",true,false) is MeshInstance3D,"Upright timber and bamboo walls must show vertical poles")
  hall.wallStyle="weave";model.rebuild(hall)
  assert(model.find_child("HouseWovenBranches",true,false) is MeshInstance3D,"Wattle walls must show woven branches")
+ check_stone_eaves(model)
  check_l_roof(model)
  print("HOUSE_ROOF_COURSES_OK");model.queue_free();quit()
+
+func check_stone_eaves(model: Node3D) -> void:
+ var plans:=[Defaults.data.house,Sites.design("house",0,0),Sites.design("house",1,0)]
+ for plan in plans:
+  model.rebuild(plan)
+  var deck: MeshInstance3D=model.find_child("RoofDeck",true,false)
+  assert(deck!=null,"The Stone Age house must have a roof")
+  var wall_height:=0.88*float(plan.get("wallScale",100))/100.0
+  assert(absf(deck.mesh.get_aabb().position.y-wall_height*0.5)<0.045,
+   "Round, rectangular and polygonal Stone Age eaves should reach halfway down the wall")
 
 func check_l_roof(model: Node3D) -> void:
  var design:=Sites.design("house",2,0)
@@ -59,7 +70,17 @@ func check_l_roof(model: Node3D) -> void:
  assert(roof_height(model,model.local(yard))<0.0,"The missing corner must stay open")
  var wall_edge:=Vector2(ridge_x.x,notch.y+0.095*Plan.PX_PER_M)
  assert(roof_height(model,model.local(wall_edge))>1.46,"The roof must clear the outermost wall logs")
+ var depth:=(notch.y-outer.y)*0.26
+ var low_edge:=Vector2(ridge_x.x,notch.y+depth-0.007*Plan.PX_PER_M)
+ assert(absf(roof_height(model,model.local(low_edge))-0.73)<0.10,"The L roof skirt must reach mid-wall")
  assert(model.find_child("OverlappingReedCourses",true,false) is MeshInstance3D,"L roof must keep reed courses")
+
+ var gable_door:=Plan.point(design.openings[0].point)
+ var hipped_eave:=gable_door+Vector2(0.0,(notch.x-outer.x)*0.26-0.007*Plan.PX_PER_M)
+ design.roofForm="hip"
+ model.rebuild(design)
+ assert(roof_height(model,model.local(hipped_eave))>1.36,"The lowered hip must leave the entrance clear")
+ design.roofForm="gable"
 
  design.items.append({"type":"fire","point":{"x":joint.x+14.0,"y":joint.y}})
  model.rebuild(design)

@@ -214,10 +214,11 @@ func rebuild(design: Dictionary,variation:=0) -> void:
  var upper_polys:=[]
  if upper is Dictionary:
   for room in upper.get("rooms",[]):upper_polys.append(Plan.room_polygon(room))
+ var eave_openings:=stone_roof_openings(opening_frames.values(),height) if design.get("id","")=="house" else []
  if not l_roof.is_empty():
   var roof_start:=get_child_count()
   set_roof_vents(l_roof.outline,design,geometry.floors)
-  add_l_roof(l_roof,design,height)
+  add_l_roof(l_roof,design,height,eave_openings)
   mark_roof_parts(roof_start)
  for room in design.get("rooms",[]) if l_roof.is_empty() else []:
   var overlap:=false;var lower_poly:=Plan.room_polygon(room)
@@ -242,7 +243,7 @@ func rebuild(design: Dictionary,variation:=0) -> void:
     var room_lift:float=HomeStructure.room_height(room,height)-0.88 if earthen_construction or not iron_family.is_empty() else lift
     if age>=2 and room.type=="rect" and design.get("roofForm","gable") in ["gable","hip"] and roof_material not in ["reed","thatch"]:
      add_later_roof(room,design,room_lift,age)
-    else:add_roof(room,design,room_lift,geometry.walls,era)
+    else:add_roof(room,design,room_lift,geometry.walls,era,eave_openings)
    mark_roof_parts(roof_start)
  var towers:=Fence.tower_positions(design)
  for item in design.get("items",[]):
@@ -902,14 +903,20 @@ func add_woven_wall(a: Vector3,b: Vector3,low: float,high: float,width: float,en
 # The roof surface and reed courses follow the source designer's sampling;
 # vents and finer era-specific roof details remain to be ported.
 # A convex free-form room can carry a hipped roof with one face per outer wall.
-func add_hipped_polygon(room: Dictionary, design: Dictionary, lift: float) -> void:
+func add_hipped_polygon(room: Dictionary,design: Dictionary,lift: float,eave_openings: Array) -> void:
  var outline:=Plan.room_polygon(room)
  var center:=roof_center(outline)
  var rim:=PackedVector3Array()
  var wall_top:=0.88+lift
+ var peak:=local(center,wall_top+float(design.get("roofHeight",100))/100.0)
+ if design.get("id","")=="house":
+  for p in outline:rim.append(local(center.lerp(p,1.34),wall_top*0.5))
+  var profile:=stone_roof_profile(wall_top+0.07,0.16,eave_openings)
+  for i in rim.size():
+   add_stone_roof_slope([rim[i],rim[(i+1)%rim.size()],peak,peak],profile)
+  return
  for p in outline:
   rim.append(local(p+(p-center).normalized()*17.0,wall_top+0.035))
- var peak:=local(center,wall_top+float(design.get("roofHeight",100))/100.0)
  var cover:=SurfaceTool.new()
  cover.begin(Mesh.PRIMITIVE_TRIANGLES)
  cover.set_material(roof_surface_material())
@@ -940,33 +947,75 @@ func mark_roof_parts(first: int) -> void:
   var part:=get_child(index)
   if part.get_meta("period_static","")!="eave_wall":part.set_meta("house_roof",true)
 
-func add_l_roof(footprint: Dictionary,design: Dictionary,height: float) -> void:
+func stone_roof_openings(frames: Array,height: float) -> Array:
+ var openings:=[]
+ for frame in frames:
+  if frame.opening.get("group","")!="outer" or frame.points.size()<2:continue
+  var start:Vector2=frame.points[0]
+  var axis:Vector2=(frame.points[1]-start).normalized()
+  var low:=0.0
+  var high:=0.0
+  for point: Vector2 in frame.points:
+   var along:float=(point-start).dot(axis)
+   low=minf(low,along)
+   high=maxf(high,along)
+  if high-low<0.01:continue
+  var style:=str(frame.opening.get("style",""))
+  var head:=Plan.window_span(0,style).y
+  if frame.opening.type=="door":
+   head=1.32
+   if style=="arched":head+=0.10+(high-low)/Plan.PX_PER_M*0.32
+   if style in ["double","loadingDoor"]:head+=0.08
+   if style=="workBay":head=height-0.16
+  var anchor:=local(start+axis*low)
+  openings.append({"start":Vector2(anchor.x,anchor.z),"axis":axis,
+   "length":(high-low)/Plan.PX_PER_M,"height":head+0.055})
+ return openings
+
+func stone_roof_profile(shoulder: float,skirt_end: float,openings: Array) -> Callable:
+ return func(edge: Vector3,ridge: Vector3,t: float) -> float:
+  var eave:=edge.y
+  for opening in openings:
+   var offset:=Vector2(edge.x,edge.z)-Vector2(opening.start)
+   var along:=offset.dot(opening.axis)
+   var side:=absf(offset.cross(opening.axis))
+   var past_opening:=maxf(-along,along-float(opening.length))
+   var blend:float=(1.0-smoothstep(0.035,0.31,past_opening))*(1.0-smoothstep(0.61,0.84,side))
+   eave=maxf(eave,lerpf(edge.y,float(opening.height),blend))
+  var upper_eave:=maxf(shoulder,eave)
+  if t<=skirt_end:return lerpf(eave,upper_eave,pow(t/skirt_end,0.82))
+  return lerpf(upper_eave,ridge.y,(t-skirt_end)/(1.0-skirt_end))
+
+func add_l_roof(footprint: Dictionary,design: Dictionary,height: float,eave_openings: Array) -> void:
  var size:Vector2=footprint.size
  var inset:Vector2=footprint.inset
  var hipped: bool=design.get("roofForm","gable")=="hip"
- var overhang_ratio:=minf(0.27,0.30*minf((size.x-inset.x)/inset.x,(size.y-inset.y)/inset.y))
+ var overhang_ratio:=minf(0.52,0.70*minf((size.x-inset.x)/inset.x,(size.y-inset.y)/inset.y))
  var overhang:=inset*0.5*overhang_ratio
- var end_overhang:=0.20*Plan.PX_PER_M
+ var hip_depth:=Vector2(minf(inset.y*0.5,(size.x-inset.x*0.5)*0.7),
+  minf(inset.x*0.5,(size.y-inset.y*0.5)*0.7))
+ var end_overhang:=hip_depth*overhang_ratio if hipped else Vector2.ONE*0.20*Plan.PX_PER_M
  var rise:=float(design.get("roofHeight",75))/100.0
  var ridge_rise:=0.28+rise*maxf(0.83,(inset.x+inset.y)*0.27/Plan.PX_PER_M)
- # Clear the outside of the wall logs, which project beyond the plan lines.
- var seat:=height+0.015+ridge_rise*minf(0.30,0.21*Plan.PX_PER_M/minf(inset.x,inset.y))
- var eave:=seat-ridge_rise*overhang_ratio/(1.0+overhang_ratio)
- var peak:=seat+ridge_rise
+ var wall_position:=overhang_ratio/(1.0+overhang_ratio)
+ # Start the steeper skirt outside the protruding ends of the wall logs.
+ var skirt_end:=wall_position*0.64
+ var shoulder:=height+0.06
+ var eave:=height*0.5
+ var peak:=height+0.14+ridge_rise
+ var seat:=lerpf(shoulder,peak,(wall_position-skirt_end)/(1.0-skirt_end))
+ var profile:=stone_roof_profile(shoulder,skirt_end,eave_openings)
  var at:=func(x: float,z: float,y: float) -> Vector3:
   return local(footprint.corner+footprint.x_axis*x+footprint.z_axis*z,y)
 
  var outer_corner:Vector3=at.call(-overhang.x,-overhang.y,eave)
- var horizontal_front:Vector3=at.call(size.x+end_overhang,-overhang.y,eave)
- var horizontal_back:Vector3=at.call(size.x+end_overhang,inset.y+overhang.y,eave)
+ var horizontal_front:Vector3=at.call(size.x+end_overhang.x,-overhang.y,eave)
+ var horizontal_back:Vector3=at.call(size.x+end_overhang.x,inset.y+overhang.y,eave)
  var inside_corner:Vector3=at.call(inset.x+overhang.x,inset.y+overhang.y,eave)
- var vertical_back:Vector3=at.call(inset.x+overhang.x,size.y+end_overhang,eave)
- var vertical_front:Vector3=at.call(-overhang.x,size.y+end_overhang,eave)
+ var vertical_back:Vector3=at.call(inset.x+overhang.x,size.y+end_overhang.y,eave)
+ var vertical_front:Vector3=at.call(-overhang.x,size.y+end_overhang.y,eave)
  var joint:Vector3=at.call(inset.x*0.5,inset.y*0.5,peak)
- var ridge_end:=size+Vector2.ONE*end_overhang
- if hipped:
-  ridge_end-=Vector2(minf(inset.y*0.5,(size.x-inset.x*0.5)*0.7),
-   minf(inset.x*0.5,(size.y-inset.y*0.5)*0.7))
+ var ridge_end:=size-hip_depth if hipped else size+end_overhang
  var horizontal_ridge:Vector3=at.call(ridge_end.x,inset.y*0.5,peak)
  var vertical_ridge:Vector3=at.call(inset.x*0.5,ridge_end.y,peak)
 
@@ -981,8 +1030,7 @@ func add_l_roof(footprint: Dictionary,design: Dictionary,height: float) -> void:
   slopes.append([horizontal_front,horizontal_back,horizontal_ridge,horizontal_ridge])
   slopes.append([vertical_back,vertical_front,vertical_ridge,vertical_ridge])
  for index in slopes.size():
-  var slope: Array=slopes[index]
-  add_l_roof_slope(slope[0],slope[1],slope[2],slope[3],index)
+  add_stone_roof_slope(slopes[index],profile,"L_RoofDeck%d"%index)
  if not hipped and design.get("build","wall")!="open":
   var finish:=str(design.get("wallStyle","weave"))
   add_l_roof_gable(at.call(size.x,0.0,height-0.02),at.call(size.x,inset.y,height-0.02),
@@ -990,13 +1038,22 @@ func add_l_roof(footprint: Dictionary,design: Dictionary,height: float) -> void:
   add_l_roof_gable(at.call(inset.x,size.y,height-0.02),at.call(0.0,size.y,height-0.02),
    at.call(inset.x*0.5,size.y,peak),seat,footprint.z_axis,finish)
 
-func add_l_roof_slope(eave_a: Vector3,eave_b: Vector3,ridge_a: Vector3,ridge_b: Vector3,index: int) -> void:
+func add_stone_roof_slope(slope: Array,height_at: Callable,node_name:="RoofDeck") -> void:
+ var eave_a:Vector3=slope[0]
+ var eave_b:Vector3=slope[1]
+ var ridge_a:Vector3=slope[2]
+ var ridge_b:Vector3=slope[3]
  var reverse:=(eave_b-eave_a).cross(ridge_a-eave_a).y>0.0
  var sample:=func(s: float,t: float) -> Vector3:
   var ordered_s:=1.0-s if reverse else s
-  return eave_a.lerp(eave_b,ordered_s).lerp(ridge_a.lerp(ridge_b,ordered_s),minf(t,1.0))
- var columns:=clampi(ceili(eave_a.distance_to(eave_b)*6.0),8,36)
- roof_grid(sample,columns,10).name="L_RoofDeck%d"%index
+  var edge:=eave_a.lerp(eave_b,ordered_s)
+  var ridge:=ridge_a.lerp(ridge_b,ordered_s)
+  t=minf(t,1.0)
+  var point:=edge.lerp(ridge,t)
+  point.y=height_at.call(edge,ridge,t)
+  return point
+ var columns:=clampi(ceili(eave_a.distance_to(eave_b)*8.0),10,44)
+ roof_grid(sample,columns,22).name=node_name
  var pitch_length:=(eave_a.lerp(eave_b,0.5)-ridge_a.lerp(ridge_b,0.5)).length()
  roof_courses(sample,columns,clampi(roundi(pitch_length*3.0),5,12),false,0.009)
 
@@ -1020,15 +1077,16 @@ func add_l_roof_gable(a: Vector3,b: Vector3,peak: Vector3,seat: float,direction:
  gable.mesh=surface.commit()
  add_child(gable)
 
-func add_roof(room: Dictionary,design: Dictionary,lift: float,walls: Array,era: int) -> void:
+func add_roof(room: Dictionary,design: Dictionary,lift: float,walls: Array,era: int,eave_openings: Array) -> void:
  var roof_form:=str(design.get("roofForm","gable"))
  if room.type=="free" and roof_form=="hip" and int(design.get("siteShape",-1))==1:
-  add_hipped_polygon(room,design,lift);return
+  add_hipped_polygon(room,design,lift,eave_openings);return
  if roof_form=="terrace":add_terrace_roof(room,design,lift);return
  if roof_form in ["flat","pediment"]:
   add_classical_roof(room,design,lift,roof_form);return
  if roof_form not in ["gable","hip"]:return
  var rise:=float(design.get("roofHeight",75))/100.0;var openings:Array=design.get("openings",[])
+ var stone_house: bool=design.get("id","")=="house"
  if room.type=="rect":
   var a:=Plan.point(room.a);var b:=Plan.point(room.b);var x0:=minf(a.x,b.x);var x1:=maxf(a.x,b.x);var z0:=minf(a.y,b.y);var z1:=maxf(a.y,b.y)
   var transpose:=z1-z0>x1-x0;var along0:=z0 if transpose else x0;var along1:=z1 if transpose else x1
@@ -1039,12 +1097,13 @@ func add_roof(room: Dictionary,design: Dictionary,lift: float,walls: Array,era: 
    var sample=func(s: float,t: float) -> Vector3:
     t=minf(t,1.012);var u:float=along0-16+(along1-along0+32)*s;var v:float=edge+side*48+(center-edge-side*48)*t
     var pitch:float=peak+pow(absf(s-0.5)*2,3)*0.23;var notch:=0.0
-    if lift<=0:
+    if lift<=0 or stone_house:
      for opening in openings:
       if opening.get("group","")!="outer":continue
       var p:=Plan.point(opening.point);var coord:float=p.x if transpose else p.y;var lengthwise:float=p.y if transpose else p.x
       if absf(edge-coord)<3:notch=maxf(notch,maxf(0,1-maxf(0,absf(u-lengthwise)-24)/26))
     var eave:float=0.8 if lift>0 else 0.15+notch*1.34;var shoulder:=1.09+notch*0.59
+    if stone_house:eave=lerpf(0.44-0.5*lift,1.49,notch)
     var y:float=eave+(shoulder-eave)*pow(t/inset,0.81) if t<inset else shoulder+(pitch-shoulder)*pow((t-inset)/(1-inset),0.90)
     return local(Vector2(v,u) if transpose else Vector2(u,v),y+lift-0.018)
    roof_grid(sample,32,48)
@@ -1057,12 +1116,13 @@ func add_roof(room: Dictionary,design: Dictionary,lift: float,walls: Array,era: 
   var peak:=1.75+(maxf(2.70,2.15+radius*0.92)-1.75)*rise;var seat:=0.27
   var sample=func(s: float,t: float) -> Vector3:
    t=minf(t,0.992);var index:float=s*outline.size();var k:=floori(index);var rim:Vector2=outline[k%outline.size()].lerp(outline[(k+1)%outline.size()],index-k);var clear:=0.0
-   if lift<=0:
+   if lift<=0 or stone_house:
     for opening in openings:
      if opening.get("group","")!="outer":continue
      var p:=Plan.point(opening.point);var core:=37.0 if opening.type=="door" else 17.0
      clear=maxf(clear,clampf(1-maxf(0,p.distance_to(rim)-core)/30,0,1))
    var eave:=0.8 if lift>0 else 0.62+clear*0.95;var seat_height:=1.05+clear*0.66
+   if stone_house:eave=lerpf(0.44-0.5*lift,1.57,clear)
    var fullness:float=1+(1-t/seat)*maxf(0.15,0.32/maxf(0.40,radius)) if t<=seat else 1-(t-seat)/(1-seat)
    var p:Vector2=center.lerp(rim,fullness)
    var y:float=eave+(seat_height-eave)*pow(t/seat,0.85) if t<=seat else seat_height+(peak-seat_height)*pow((t-seat)/(1-seat),0.90)
