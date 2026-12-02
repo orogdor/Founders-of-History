@@ -178,5 +178,7 @@ func _process(delta: float) -> void:
 			root.position=Vector3(shown.x,y,shown.y)
 			root.visible=Terrain.contains_local(shown) and y>0.05
 		if actor.basket!=null:actor.basket.visible=act=="carry"
-		actor.motion.apply(actor.figure,time,moving,str(ACTIONS.get(act,"")))
+		var motion: HumanMotion=actor.motion
+		var metres:=motion.distance_at(p)
+		motion.apply(actor.figure,time,moving,"panic" if act=="panic" else str(ACTIONS.get(act,"")),1.0,metres)
 	cursor=(cursor+1)%maxi(1,actors.size())

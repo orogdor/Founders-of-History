@@ -22,8 +22,8 @@ func distance_at(point: Vector2) -> float:
 	previous_point=point
 	return distance if distance<8.0 else 0.0
 
-func contact(unit_phase: float) -> void:
-	impact=previous_contact>=0.0 and previous_contact<0.60 and unit_phase>=0.60
+func contact(unit_phase: float,threshold:=0.60) -> void:
+	impact=previous_contact>=0.0 and previous_contact<threshold and unit_phase>=threshold
 	previous_contact=unit_phase
 
 static func smooth_ease(a: float,b: float,t: float) -> float:
@@ -202,7 +202,7 @@ func play_clip(model: Node,player: AnimationPlayer,time: float,moving: bool,acti
 	last_time=time
 	var seed:=int(model.get_meta("human_seed",0))+int(phase*1000.0)
 	var clip:=Clips.clip_for(moving,action,seed,model.has_meta("human_child"))
-	if not player.has_animation(clip):clip="idle"
+	if not player.has_animation(clip):clip="interact" if not action.is_empty() else "idle"
 	if clip!=current_clip:
 		var first:=current_clip==""
 		player.play(clip,0.0 if first else Clips.BLEND)
@@ -211,7 +211,9 @@ func play_clip(model: Node,player: AnimationPlayer,time: float,moving: bool,acti
 	var speed:=1.0
 	if not moving and not action.is_empty():speed=clampf(work_rate,0.6,1.6)
 	var advance:=dt*speed
-	if moving and metres>=0:advance=metres*player.current_animation_length/STRIDE_METRES
+	if moving and metres>=0:
+		var stride: float={"walk_carry":2.1,"sneak":1.65,"jog":3.35,"sprint":4.3}.get(clip,STRIDE_METRES)
+		advance=metres*player.current_animation_length/stride
 	player.advance(advance)
-	if not moving and action in ["chop","mine"] and clip=="chop":
-		contact(player.current_animation_position/maxf(0.001,player.current_animation_length))
+	if not moving and action in ["chop","mine"]:
+		contact(player.current_animation_position/maxf(0.001,player.current_animation_length),0.64 if clip=="activity_mine" else 0.60)

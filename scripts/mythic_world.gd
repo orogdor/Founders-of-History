@@ -82,22 +82,86 @@ func instantiate_creature(kind: String,variant: int,far:=false) -> Node3D:
 	var model: Node3D=scenes[path].instantiate()
 	var player: AnimationPlayer=model.find_child("AnimationPlayer",true,false)
 	if player:
+		if not far:prepare_creature_clips(model,player,kind)
 		for clip: StringName in player.get_animation_list():
-			if str(clip) in ["idle","walk","run","sleep","fly"]:player.get_animation(clip).loop_mode=Animation.LOOP_LINEAR
+			if str(clip) in ["idle","walk","run","sleep","fly","attack"]:player.get_animation(clip).loop_mode=Animation.LOOP_LINEAR
 		player.play("idle" if player.has_animation("idle") else str(player.get_animation_list()[0]))
 		if far:player.pause()
 	model.set_meta("player",player);model.set_meta("clip","idle");model.set_meta("kind",kind)
 	if kind=="dragon" and not far:Effects.breath(model)
 	return model
 
-func set_clip(model: Node3D,clip: String,paused: bool) -> void:
+func prepare_creature_clips(model: Node3D,player: AnimationPlayer,kind: String) -> void:
+	if not player.has_animation_library(""):return
+	var library:=player.get_animation_library("")
+	if library.has_animation("alert"):return
+	var skeleton:=model.find_child("Skeleton3D",true,false) as Skeleton3D
+	if skeleton==null:return
+	var actions: Dictionary={"alert":"idle"}
+	if kind in ["wolf","unicorn","griffin","bog_beast"]:actions["forage"]="idle"
+	if kind=="goblin":actions["prowl"]="walk";actions["loot"]="attack"
+	if kind=="orc":actions["throw"]="attack"
+	if kind=="dragon":actions["breath"]="attack"
+	if Catalog.flying(kind):actions["glide"]="fly";actions["dive"]="fly"
+	for name: String in actions:
+		if not library.has_animation(actions[name]):continue
+		var clip:=library.get_animation(actions[name]).duplicate() as Animation
+		clip.loop_mode=Animation.LOOP_LINEAR
+		for track in clip.get_track_count():
+			if clip.track_get_type(track)!=Animation.TYPE_ROTATION_3D:continue
+			var path:=clip.track_get_path(track)
+			if path.get_subname_count()==0:continue
+			var bone:=str(path.get_subname(0))
+			var index:=skeleton.find_bone(bone)
+			if index<0:continue
+			var axes:=skeleton.get_bone_global_rest(index).basis.orthonormalized().inverse()
+			var rest:=skeleton.get_bone_rest(index).basis.get_rotation_quaternion()
+			for key in clip.track_get_key_count(track):
+				var phase:=clip.track_get_key_time(track,key)/clip.length
+				var base: Quaternion=clip.track_get_key_value(track,key)
+				if bone.begins_with("wing") and name in ["glide","dive"]:base=rest.slerp(base,0.12 if name=="glide" else 0.30)
+				var delta:=creature_gesture(name,bone,phase)
+				if not delta.is_zero_approx():
+					base=base*Quaternion(axes*Vector3.RIGHT,delta.x)*Quaternion(axes*Vector3.UP,delta.y)*Quaternion(axes*Vector3.BACK,delta.z)
+				clip.track_set_key_value(track,key,base.normalized())
+		library.add_animation(name,clip)
+
+func creature_gesture(action: String,bone: String,t: float) -> Vector3:
+	var pulse:=sin(t*PI)**2
+	var swing:=sin(t*TAU)
+	match action:
+		"alert":
+			if bone=="head":return Vector3(-0.15,swing*0.39,0.04*swing)
+			if bone in ["neck","chest"]:return Vector3(-0.14,swing*0.10,0)
+		"forage":
+			if bone=="neck":return Vector3(0.50*pulse,0.05*swing,0)
+			if bone=="head":return Vector3(0.27*pulse,0.10*swing,0)
+			if bone=="tail":return Vector3(0,swing*0.22,0)
+		"prowl","loot":
+			if bone in ["spine","chest"]:return Vector3(0.20+0.12*pulse,0.07*swing,0)
+			if bone=="head":return Vector3(-0.13,0.15*swing,0)
+			if bone=="arm_lower_L" and action=="loot":return Vector3(-0.53*pulse,0,0)
+		"throw":
+			if bone=="arm_upper_R":return Vector3(-0.48*sin(t*TAU),0,-0.36*pulse)
+			if bone=="arm_lower_R":return Vector3(-0.70*maxf(0.0,swing)+0.4*maxf(0.0,-swing),0,0)
+			if bone=="chest":return Vector3(0,0.27*swing,0)
+		"breath":
+			if bone=="neck":return Vector3(-0.42*pulse,0.055*swing,0)
+			if bone=="head":return Vector3(0.19*pulse,-0.075*swing,0)
+			if bone=="tail":return Vector3(0,0.24*swing,0)
+		"glide","dive":
+			if bone=="root":return Vector3(0.27 if action=="dive" else -0.035,0,0.035*swing)
+			if bone=="tail":return Vector3(0.10*swing,0.08*swing,0)
+	return Vector3.ZERO
+
+func set_clip(model: Node3D,clip: String,paused: bool,rate:=1.0) -> void:
 	var player: AnimationPlayer=model.get_meta("player",null)
 	if not is_instance_valid(player):return
 	if not player.has_animation(clip):clip="idle"
 	if model.get_meta("clip","")!=clip:
 		player.play(clip,.18);model.set_meta("clip",clip)
-	player.speed_scale=0.0 if paused else 1.0
-	if not paused and not player.is_playing():player.play()
+	player.speed_scale=0.0 if paused else rate
+	if not paused and clip!="death" and not player.is_playing():player.play()
 
 func _process(delta: float) -> void:
 	if not is_instance_valid(host) or host.game.is_empty() or not host.game.has("mythicWorld") or host.camera==null:return
@@ -112,7 +176,7 @@ func _process(delta: float) -> void:
 			if detail_tiles[i].node.get_ref()==null:detail_tiles.remove_at(i)
 			else:refresh_detail(detail_tiles[i])
 		update_herds()
-	update_models(stopped)
+	update_models(stopped,delta)
 	for particle: CPUParticles3D in get_tree().get_nodes_in_group("mythic_particles"):particle.speed_scale=0.0 if stopped else 1.0
 
 func index_fires() -> void:
@@ -297,7 +361,7 @@ func update_herds() -> void:
 				point.y=Terrain.visual_rendered_height(record.heights,record.visual,point.x,point.z)
 				animal.position=point;animal.rotation=Vector3(sin(phase)*.025,angle+i*1.6,0)
 
-func update_models(stopped: bool) -> void:
+func update_models(stopped: bool,delta:=1.0/60.0) -> void:
 	var occupied: Dictionary={}
 	for i in range(models.size()-1,-1,-1):
 		var model: Node3D=models[i].get_ref()
@@ -311,19 +375,24 @@ func update_models(stopped: bool) -> void:
 		var context: Dictionary=model.get_meta("actor")
 		var record: Dictionary=context.record
 		var x:=0.0;var z:=0.0;var heading:=0.0;var clip:="idle";var flying:=false
+		var altitude:=0.0
 		if context.raid:
 			var raid: Dictionary=context.data;var at:=raid_position(raid)
 			x=(at.x-record.tile.x)*225;z=(at.y-record.tile.y)*195
 			flying=Catalog.flying(raid.kind)
-			clip="attack" if raid.phase=="strike" else "fly" if flying else "run" if raid.kind in ["goblin","wolf"] else "walk"
+			clip="fly" if flying else "prowl" if raid.kind=="goblin" else "run" if raid.kind=="wolf" else "walk"
+			if flying and fposmod(visual_time+float(raid.id)*0.43,5.6)>3.4:clip="glide"
+			if flying:altitude=5.0+sin(visual_time*1.4)*0.36
 			if not raid.path.is_empty():heading=atan2(float(raid.path[0].c)-at.x,float(raid.path[0].r)-at.y)
 			if raid.phase=="strike":
 				x=float(raid.get("targetX",0));z=float(raid.get("targetZ",5))
 				heading=PI
+				clip={"dragon":"breath","goblin":"loot","griffin":"dive","harpy":"dive"}.get(raid.kind,"attack")
+				if flying:altitude=2.2+0.45*sin(visual_time*2.7)
 		else:
 			var site: Dictionary=context.site;var member:=int(context.member)
 			var phase:=visual_time*.13+member*2.4+int(site.id)
-			var patrol: bool=member%2==1 or site.phase=="migrate"
+			var patrol: bool=(member%2==1 or site.phase=="migrate") and site.phase not in ["alert","attack"]
 			var radius:=3.5+member*.7
 			x=float(site.x)+sin(phase if patrol else member*2.4)*radius;z=float(site.z)+cos(phase if patrol else member*2.4)*radius+4
 			if site.kind=="orc":
@@ -340,9 +409,29 @@ func update_models(stopped: bool) -> void:
 				if not occupied.has(key):occupied[key]=[]
 				occupied[key].append(point);x=point.x;z=point.y
 			heading=phase+PI*.5 if patrol else member*2.4+PI
-			clip="attack" if site.phase=="attack" else "walk" if patrol else "sleep" if site.kind in ["dragon","stone_golem"] else "idle"
+			if site.phase=="attack":
+				clip="throw" if site.kind=="orc" and site.members[member].get("role","")=="stone_thrower" else "attack"
+			elif site.phase=="alert":clip="alert"
+			elif patrol:clip="prowl" if site.kind=="goblin" else "walk"
+			elif site.kind in ["dragon","stone_golem"]:clip="sleep"
+			elif site.kind in ["wolf","unicorn","griffin","bog_beast"] and fposmod(visual_time+member*2.1,10.0)>6.0:clip="forage"
 		var ground:=Terrain.visual_rendered_height(record.heights,record.visual,x,z)
-		model.position=Vector3(x,maxf(0,ground)+(5.0+sin(visual_time*1.4)*.3 if flying else 0),z);model.rotation.y=heading
-		set_clip(model,clip,stopped)
+		if not model.has_meta("motion_started"):
+			model.position=Vector3(x,maxf(0,ground)+altitude,z);model.rotation.y=heading
+			model.set_meta("motion_started",true)
+		elif not stopped:
+			var weight:=1.0-exp(-delta*9.0)
+			var point:=Vector2(model.position.x,model.position.z).lerp(Vector2(x,z),weight)
+			ground=Terrain.visual_rendered_height(record.heights,record.visual,point.x,point.y)
+			var current_altitude:=float(model.get_meta("flight_altitude",altitude))
+			altitude=lerpf(current_altitude,altitude,weight)
+			model.position=Vector3(point.x,maxf(0,ground)+altitude,point.y)
+			model.rotation.y=lerp_angle(model.rotation.y,heading,weight)
+		if not stopped:model.set_meta("flight_altitude",altitude)
+		var rate:=0.72 if clip=="sleep" or clip=="glide" else 1.14 if clip=="prowl" or clip=="run" else 1.0
+		set_clip(model,clip,stopped,rate)
 		var breath:=model.get_node_or_null("DragonBreath")
-		if breath:breath.emitting=context.raid and clip=="attack" and not stopped
+		if breath:
+			var player: AnimationPlayer=model.get_meta("player",null)
+			var phase:=player.current_animation_position/maxf(player.current_animation_length,0.01) if player else 0.0
+			breath.emitting=context.raid and clip=="breath" and phase>=0.28 and phase<=0.76 and not stopped

@@ -13,7 +13,7 @@ var menu_status: Label
 var menu_scroll: ScrollContainer
 var menu_pages: MarginContainer
 var menu_card: PanelContainer
-var menu_cover: Control
+var menu_alignment: CenterContainer
 var slots: VBoxContainer
 var export_dialog: FileDialog
 var import_dialog: FileDialog
@@ -41,7 +41,8 @@ var title_tile: Button
 var exit_tile: Button
 var quit_dialog: ConfirmationDialog
 var background_art: TextureRect
-var veil: ColorRect
+var veil: TextureRect
+var title_shade: Gradient
 var size_choice: OptionButton
 var opponents: OptionButton
 var banners: Array[OptionButton] = []
@@ -55,40 +56,45 @@ func _ready() -> void:
 	mouse_filter=Control.MOUSE_FILTER_STOP;visible=false
 	var background:=TextureRect.new();background.texture=load("res://assets/ui/ui-art-v304_chronicle.webp")
 	background.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;background.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	background.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);add_child(background)
 	background_art=background
-	var shade:=ColorRect.new();veil=shade;shade.color=Color("06101b");shade.color.a=0.82
-	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);add_child(shade)
-	var center:=CenterContainer.new();center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);add_child(center)
-	menu_card=PanelContainer.new();center.add_child(menu_card)
-	var outer:=StyleBoxTexture.new();outer.texture=load("res://assets/ui/ui-art-v304_panel.webp")
-	outer.texture_margin_left=70;outer.texture_margin_right=70;outer.texture_margin_top=50;outer.texture_margin_bottom=50
-	outer.content_margin_left=10;outer.content_margin_right=10;outer.content_margin_top=10;outer.content_margin_bottom=10
+	veil=TextureRect.new()
+	veil.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	veil.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);add_child(veil)
+	title_shade=Gradient.new()
+	title_shade.offsets=PackedFloat32Array([0.0,0.44,1.0])
+	var gradient:=GradientTexture1D.new()
+	gradient.width=512;gradient.gradient=title_shade;veil.texture=gradient
+	menu_alignment=CenterContainer.new()
+	menu_alignment.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);add_child(menu_alignment)
+	menu_card=PanelContainer.new();menu_alignment.add_child(menu_card)
+	var outer:=StyleBoxFlat.new()
+	outer.bg_color=Color(0.043,0.078,0.087,0.96)
+	outer.border_color=Color("716047")
+	outer.set_border_width_all(1);outer.set_corner_radius_all(11)
+	outer.shadow_color=Color(0.015,0.024,0.028,0.62);outer.shadow_size=20
 	menu_card.add_theme_stylebox_override("panel",outer)
-	var columns:=HBoxContainer.new();columns.add_theme_constant_override("separation",0);menu_card.add_child(columns)
-	menu_cover=Control.new();menu_cover.size_flags_horizontal=Control.SIZE_EXPAND_FILL;menu_cover.size_flags_stretch_ratio=1.0;columns.add_child(menu_cover)
-	var cover_image:=TextureRect.new();cover_image.texture=background.texture;cover_image.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;cover_image.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	cover_image.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);menu_cover.add_child(cover_image)
-	var cover_shade:=ColorRect.new();cover_shade.color=Color(0.02,0.06,0.10,0.35);cover_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);menu_cover.add_child(cover_shade)
-	var cover_text:=VBoxContainer.new();cover_text.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
-	cover_text.offset_left=30;cover_text.offset_top=-70;cover_text.offset_right=430;cover_text.offset_bottom=120
-	cover_text.add_theme_constant_override("separation",12);menu_cover.add_child(cover_text)
-	add_label(cover_text,"Founders of History",32,Color("fff0cc"))
 
 	menu_pages=MarginContainer.new()
 	menu_pages.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	menu_pages.add_theme_constant_override("margin_top",50)
-	menu_pages.add_theme_constant_override("margin_bottom",50)
-	columns.add_child(menu_pages)
+	menu_card.add_child(menu_pages)
 	var page_layout:=VBoxContainer.new()
-	page_layout.add_theme_constant_override("separation",8)
+	page_layout.add_theme_constant_override("separation",13)
 	menu_pages.add_child(page_layout)
 	var page_header:=HBoxContainer.new()
 	page_layout.add_child(page_header)
 	heading=add_label(page_header,"Peamenüü",24,Color("f4dfae"))
 	heading.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	heading.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	if hud.ui_bold!=null:heading.add_theme_font_override("font",hud.ui_bold)
 	back_button=add_button(page_header,"Tagasi",show_home)
+	back_button.size_flags_vertical=Control.SIZE_SHRINK_CENTER
 	icon_for(back_button,"v263_cmd_map")
+	var divider:=HSeparator.new();page_layout.add_child(divider)
+	var rule:=StyleBoxLine.new();rule.color=Color("77664a");rule.thickness=1
+	divider.add_theme_stylebox_override("separator",rule)
 	var scroll:=ScrollContainer.new()
 	menu_scroll=scroll
 	scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
@@ -105,8 +111,8 @@ func _ready() -> void:
 	create_world_button=add_button(page_layout,"Loo maailm",start_new,true)
 	icon_for(create_world_button,"v306_play")
 	create_world_button.hide()
-	home=GridContainer.new();home.columns=2;home.add_theme_constant_override("h_separation",8);home.add_theme_constant_override("v_separation",8);content.add_child(home)
-	continue_button=tile("Jätka","v306_play",close_menu)
+	home=GridContainer.new();home.columns=1;home.add_theme_constant_override("h_separation",9);home.add_theme_constant_override("v_separation",7);content.add_child(home)
+	continue_button=tile("Jätka","v306_play",close_menu,true)
 	new_tile=tile("Uus mäng","v263_cmd_explore",func():show_page(world_body,"Uus mäng"))
 	tile("Salvestused","v306_card_journal",func():refresh_slots();show_page(saves_body,"Salvestused"))
 	tile("Seaded","v306_settings",func():show_page(options_body,"Seaded"))
@@ -122,6 +128,8 @@ func _ready() -> void:
 	world_body=VBoxContainer.new();world_body.add_theme_constant_override("separation",6);content.add_child(world_body);world_body.visible=false
 	add_label(world_body,"Maailma tüüp",13,Color("d9e4d8"))
 	world_type=OptionButton.new();world_type.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	world_type.fit_to_longest_item=false
+	world_type.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 	for entry in [["Loogiline maailm: laamad ja kliima","tectonic"],["Juhuslikud 2–4 kontinenti","continents"],["Suur manner rannikutega","inland"]]:
 		world_type.add_item(entry[0]);world_type.set_item_metadata(world_type.item_count-1,entry[1])
 	world_body.add_child(world_type)
@@ -209,15 +217,19 @@ func _ready() -> void:
 		add_button(options_body,"Kontrolli uuendusi",updates.check)
 		update_label=add_label(options_body,updates.status,12,Color("d9e4d8"));update_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 		updates.status_changed.connect(func(value):update_label.text=value)
-	var theme:=Theme.new();theme.default_font_size=14
+	var theme:=Theme.new();theme.default_font_size=16
 	if hud.ui_font!=null:theme.default_font=hud.ui_font
 	for type in ["Button","OptionButton"]:
 		if hud.ui_bold!=null:theme.set_font("font",type,hud.ui_bold)
 		for state in ["normal","hover","pressed"]:
-			var box:=StyleBoxFlat.new();box.bg_color=Color("20364a") if state=="hover" else Color("0b1b2a")
-			box.border_color=Color("aa8548");box.set_border_width_all(1);box.set_corner_radius_all(3)
-			box.content_margin_left=12;box.content_margin_right=12;box.content_margin_top=8;box.content_margin_bottom=8
+			var box:=StyleBoxFlat.new();box.bg_color=Color("293f42") if state=="hover" else Color("16282e")
+			box.border_color=Color("9e8058") if state=="hover" else Color("485653")
+			box.set_border_width_all(1);box.set_corner_radius_all(5)
+			box.content_margin_left=15;box.content_margin_right=15;box.content_margin_top=8;box.content_margin_bottom=8
 			theme.set_stylebox(state,type,box)
+		var focus:=StyleBoxFlat.new();focus.draw_center=false;focus.border_color=Color("f0cf89")
+		focus.set_border_width_all(2);focus.set_corner_radius_all(5)
+		theme.set_stylebox("focus",type,focus)
 		theme.set_color("font_color",type,Color("f4e3b7"));theme.set_color("font_hover_color",type,Color.WHITE)
 	menu_pages.theme=theme
 	get_viewport().size_changed.connect(layout_menu)
@@ -225,14 +237,24 @@ func _ready() -> void:
 
 func layout_menu() -> void:
 	var viewport:=get_viewport_rect().size
-	var width:=maxf(240.0,minf(1060.0 if at_title else 460.0,viewport.x-32.0));var height:=maxf(180.0,minf(viewport.y-48.0, 350.0 if not at_title and active_page==null else viewport.y))
+	var wide:=at_title and viewport.x>=960
+	menu_alignment.anchor_left=0.52 if wide else 0.0
+	var width:=minf(400.0 if at_title else 440.0,viewport.x-24.0)
+	if wide:width=minf(width,viewport.x*0.48-36.0)
+	var page_height:=488.0 if at_title else 360.0
+	if active_page!=null:page_height=700.0
+	var height:=minf(viewport.y-28.0,page_height)
 	menu_card.custom_minimum_size=Vector2(width,height);menu_card.size=menu_card.custom_minimum_size
-	menu_cover.visible=at_title and viewport.x>=800
-	var edge:=43 if viewport.x>=400 else 22
-	menu_pages.add_theme_constant_override("margin_left",22 if menu_cover.visible else edge)
+	var edge:=28 if width>=350.0 else 16
+	menu_pages.add_theme_constant_override("margin_left",edge)
 	menu_pages.add_theme_constant_override("margin_right",edge)
-	home.columns=1 if width<340 else 2
-	if at_title and active_page==null:heading.text="Peamenüü" if menu_cover.visible else "Founders of History"
+	menu_pages.add_theme_constant_override("margin_top",24 if viewport.y>=560 else 13)
+	menu_pages.add_theme_constant_override("margin_bottom",20 if viewport.y>=560 else 12)
+	home.columns=1 if at_title or width<340 else 2
+	var title:=at_title and active_page==null
+	heading.add_theme_font_size_override("font_size",clampi(int(width/8.4),25,48) if title else 25)
+	if title:heading.text="Founders\nof History"
+	title_shade.colors=PackedColorArray([Color(0.025,0.045,0.060,0.04),Color(0.025,0.045,0.060,0.12),Color(0.025,0.045,0.060,0.78)]) if wide else PackedColorArray([Color(0.025,0.045,0.060,0.40),Color(0.025,0.045,0.060,0.42),Color(0.025,0.045,0.060,0.56)])
 
 func add_label(parent: Node,text: String,font_size: int,color: Color) -> Label:
 	var label:=Label.new();label.text=text;label.add_theme_font_size_override("font_size",font_size)
@@ -244,7 +266,9 @@ func add_button(parent: Node,text: String,action: Callable,primary:=false) -> Bu
 		icon_for(button,"v306_card_journal")
 	elif text.begins_with("Uus mäng"):icon_for(button,"v306_play")
 	if primary:
-		var gold:=StyleBoxFlat.new();gold.bg_color=Color("d7b571");gold.border_color=Color("f7df9c");gold.set_border_width_all(1);gold.set_corner_radius_all(3)
+		var gold:=StyleBoxFlat.new();gold.bg_color=Color("d7b571");gold.border_color=Color("f7df9c");gold.set_border_width_all(1);gold.set_corner_radius_all(5)
+		gold.content_margin_left=15;gold.content_margin_right=15
+		gold.content_margin_top=8;gold.content_margin_bottom=8
 		var gold_hover:=gold.duplicate();gold_hover.bg_color=Color("e6c789")
 		button.add_theme_stylebox_override("normal",gold)
 		for state in ["hover","pressed","hover_pressed"]:button.add_theme_stylebox_override(state,gold_hover)
@@ -257,15 +281,16 @@ func icon_for(button: Button,key: String) -> void:
 	button.expand_icon=true
 	button.add_theme_constant_override("icon_max_width",34)
 
-func tile(caption: String,key: String,action: Callable) -> Button:
-	var button:=add_button(home,caption,action)
+func tile(caption: String,key: String,action: Callable,primary:=false) -> Button:
+	var button:=add_button(home,caption,action,primary)
 	button.tooltip_text=caption
 	button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	button.custom_minimum_size=Vector2(0,76)
-	button.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP
-	button.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	button.custom_minimum_size=Vector2(0,51)
+	button.alignment=HORIZONTAL_ALIGNMENT_LEFT
+	button.icon_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	button.add_theme_constant_override("h_separation",13)
 	icon_for(button,key)
-	button.add_theme_constant_override("icon_max_width",54)
+	button.add_theme_constant_override("icon_max_width",30)
 	return button
 
 func choice(parent: Control,caption: String,items: Array,selected: int) -> OptionButton:
@@ -304,7 +329,6 @@ func show_home() -> void:
 	title_tile.visible=not at_title
 	controls_body.visible=not at_title
 	background_art.visible=at_title
-	veil.color=Color(0.02,0.04,0.06,0.80 if at_title else 0.42)
 	show_page(null,"Peamenüü" if at_title else "Mäng pausil")
 
 func open_menu(title_screen:=false) -> void:

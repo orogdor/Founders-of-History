@@ -682,11 +682,12 @@ func update_builder(city: Dictionary,time: float,age:=0) -> void:
 		var worker: Dictionary=agents[i];person.visible=worker.get("visible",true)
 		person.position=Vector3(worker.x,display_height(worker.x,worker.z),worker.z)
 		person.rotation.y=float(worker.get("heading",0))
-		var action: String="carry" if float(worker.get("carried",0))>0 else (str(worker.get("action","")) if worker.get("working",false) else "")
+		var action: String="carry" if maxf(float(worker.get("carried",0)),float(worker.get("materialLoad",0)))>0 else (str(worker.get("action","")) if worker.get("working",false) else "")
 		Humans.set_era(person,age)
-		if person.has_meta("job_tool"):person.get_meta("job_tool").visible=Humans.tool_visible(person,age)
+		if person.has_meta("job_tool"):person.get_meta("job_tool").visible=action!="carry" and Humans.tool_visible(person,age)
 		if person.has_meta("job_load"):person.get_meta("job_load").visible=action=="carry"
-		builder_motions[i].apply(person,time,worker.get("moving",false),action)
+		var motion: HumanMotion=builder_motions[i]
+		motion.apply(person,time,worker.get("moving",false),action,1.0,motion.distance_at(Vector2(worker.x,worker.z)))
 
 func update_trainer(city: Dictionary,time: float,age:=0) -> void:
 	var worker: Variant=city.get("trainingAgent")
