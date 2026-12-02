@@ -54,6 +54,7 @@ static func terrain(cells: Array,city: Dictionary) -> Dictionary:
 
 static func workplace(state: Dictionary,city: Dictionary,type: String,terrain_modifiers: Dictionary,city_buildings: Array=[]) -> float:
 	var result: float=Needs.calculate(city,int(state.ages[city.team])).productivity*national(state,city.team)*float(terrain_modifiers.get(type,1.0))*productivity(state,city.team,type)*reform(state,city.team,type)
+	if type in ["lumber","forester"] and float(city.get("mythicBlessingUntil",0))>float(state.get("time",0)):result*=1.15
 	if type not in ["guildhall","hall","keep","gatehouse"]:
 		for building in (city_buildings if not city_buildings.is_empty() else city.economy.buildings):
 			if building.type=="guildhall" and building.get("ready",false) and float(building.get("hp",0))>0 and not building.get("disabled",false) and float(building.get("assigned",0))>=0.5:

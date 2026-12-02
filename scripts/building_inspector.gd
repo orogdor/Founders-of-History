@@ -11,6 +11,8 @@ const PANEL_TEXTURE=preload("res://assets/ui/ui-art-v304_panel.webp")
 var host: Node
 var title_label: Label
 var caption: Label
+var preview: TextureRect
+var preview_path:=""
 var values: Dictionary={}
 var worker_limit: SpinBox
 var worker_row: HBoxContainer
@@ -23,6 +25,7 @@ var wood_upgrade: Button
 var stone_upgrade: Button
 var design_button: Button
 var upgrade: Button
+var restock_herd: Button
 var confirm_remove: ConfirmationDialog
 var refresh_clock:=0.0
 var body: VBoxContainer
@@ -40,6 +43,7 @@ func _ready() -> void:
 	title_label=Label.new();title_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL;title_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	title_label.add_theme_font_size_override("font_size",19);title_label.add_theme_font_override("font",bold);title_label.add_theme_color_override("font_color",Color("f1d795"));header.add_child(title_label)
 	var close:=Button.new();close.text="✕";close.custom_minimum_size=Vector2(40,40);close.tooltip_text="Sulge hoone info";close.pressed.connect(dismiss);header.add_child(close)
+	preview=TextureRect.new();preview.custom_minimum_size.y=112;preview.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;preview.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;preview.mouse_filter=Control.MOUSE_FILTER_IGNORE;body.add_child(preview)
 	caption=Label.new();caption.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;caption.add_theme_font_size_override("font_size",11);body.add_child(caption)
 	var list:=VBoxContainer.new();list.add_theme_constant_override("separation",0);body.add_child(list)
 	for pair in [["status","Seisund"],["hp","Seisukord"],["workers","Töölised"],["efficiency","Tõhusus"],["production","Toodang / töötsükkel"],["input","Kuluvad ressursid / tsükkel"],["cost","Ehitamise maksumus"],["science_base","Linna baasteadus"],["science_institutions","Haridusasutused"],["science_bonus","Avastuste boonus"],["science_total","Linna teadus kokku"],["technology","Avastamine"],["progress","Ehitusjärgus"],["remaining","Materjali platsile viia"],["research_activity","Teadustöö aktiivsus"]]:
@@ -60,11 +64,18 @@ func _ready() -> void:
 	wood_upgrade=Button.new();wood_upgrade.pressed.connect(func():host.upgrade_selected_wall("auto");refresh());actions.add_child(wood_upgrade)
 	stone_upgrade=Button.new();stone_upgrade.pressed.connect(func():host.upgrade_selected_wall("stone");refresh());actions.add_child(stone_upgrade)
 	upgrade=Button.new();upgrade.pressed.connect(upgrade_house);actions.add_child(upgrade)
+	restock_herd=Button.new();restock_herd.text="+2 karilooma";restock_herd.tooltip_text="Taasta kari · 12 kulda, 5 toitu"
+	restock_herd.pressed.connect(func():
+		var animal_farm: Variant=selected()
+		if animal_farm is Dictionary:
+			var restored: bool=preload("res://scripts/mythic_rules.gd").restock(host.current_build_context(),animal_farm)
+			host.update_status("Kari täiendatud." if restored else "Vaja 12 kulda ja 5 toitu; karjas peab olema ruumi.");refresh())
+	actions.add_child(restock_herd)
 	rotate=Button.new();rotate.text="⟳ Pööra 90°";rotate.pressed.connect(rotate_building);actions.add_child(rotate)
 	remove=Button.new();remove.text="✕ Kustuta hoone";remove.pressed.connect(request_removal);actions.add_child(remove)
 	var staff:=Button.new();staff.text="♟ Töölised";staff.pressed.connect(func():host.show_basic_labor());actions.add_child(staff)
 	toggle=Button.new();toggle.pressed.connect(toggle_building);actions.add_child(toggle)
-	for action in [design_button,station_guard,release_guard,wood_upgrade,stone_upgrade,upgrade,rotate,remove,staff,toggle]:
+	for action in [design_button,station_guard,release_guard,wood_upgrade,stone_upgrade,upgrade,restock_herd,rotate,remove,staff,toggle]:
 		action.custom_minimum_size=Vector2(100,43);action.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		action.add_theme_font_size_override("font_size",12)
 	confirm_remove=ConfirmationDialog.new();confirm_remove.title="Kustuta hoone";confirm_remove.dialog_text="Kustuta see hoone? Kulutatud materjale ei tagastata."
@@ -127,9 +138,17 @@ func refresh() -> void:
 	var era:=maxi(int(host.game.ages[city.team]),int(host.CityRules.DATA.data.age.get(b.type,0)))
 	var era_name: String=Economy.DATA.data.ages[clampi(era,0,Economy.DATA.data.ages.size()-1)].name
 	title_label.text=str(definition.get("icon","⌂"))+" "+str(definition.get("name",b.type))
+	var art:=preload("res://scripts/house_period_styles.gd").portrait_path(host.house_designer_id(str(b.type),city))
+	if art.is_empty():art="res://assets/ui/ui-art-v263_bld_%s.webp"%str(b.type)
+	if art!=preview_path:
+		preview_path=art;preview.texture=load(art) if ResourceLoader.exists(art) else null;preview.visible=preview.texture!=null
 	var educational: bool=b.type in Research.EDUCATION_TYPES
 	var description: String="Eraldi põld · %s × %s ühikut" % [b.get("width",16),b.get("depth",16)] if b.type=="field" else "Põllutalu · "+str(b.get("farming",{}).get("tool","vajab eraldi põldu")) if b.type=="farm" else "Loomafarm · kariloomad, liha ja veevajadus" if b.type=="pasture" else "Tootmishoone" if not str(definition.get("out","")).is_empty() else "Haridusasutus · linna teadus ×1,5 (valmis ja aktiivne)" if educational else "Elamu · "+("täiustatud · 2× mahutavus" if b.get("houseUpgradeLevelV218",0) else "tavaline") if b.type=="house" else "Linna peahoone" if b.type=="hall" else "Linnahoone"
-	caption.text=era_name+" · "+str(city.name)+" · "+description
+	caption.text=era_name+" · "+str(city.name);caption.tooltip_text=description
+	restock_herd.visible=b.type=="pasture" and int(city.team)==0 and b.get("ready",false)
+	if restock_herd.visible:
+		caption.text+=" · Kari %d/6"%int(b.get("mythicHerd",6))
+		restock_herd.disabled=int(b.get("mythicHerd",6))>=6
 	var ready: bool=b.get("ready",false);var disabled: bool=b.get("disabled",false)
 	design_button.visible=ready and int(city.team)==0 and not host.house_designer_id(str(b.type),city).is_empty()
 	set_value("status",("Ehitus peatatud" if disabled else "Ehitamisel") if not ready else "Peatatud" if disabled else str(b.get("status","Valmis")))
@@ -150,7 +169,7 @@ func refresh() -> void:
 	else:
 		for key in ["science_base","science_institutions","science_bonus","science_total"]:set_value(key,"",false)
 	var technology: String=Research.DATA.data.build_tech.get(b.type,"")
-	set_value("technology",technology,not technology.is_empty())
+	set_value("technology",str(Research.DATA.data.techs.get(technology,{}).get("name",technology)),not technology.is_empty())
 	set_value("research_activity","%d%%" % roundi(float(b.get("researchActivity",0))*100),not educational and b.has("researchActivity"))
 	var duration:=float(b.get("buildTimeV1757",definition.get("time",0)))*Economy.tempo_factor(host.game)
 	var wall_upgrade:Variant=b.get("wallUpgradeV184")

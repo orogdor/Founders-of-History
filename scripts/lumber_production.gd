@@ -168,6 +168,9 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 		var worker: Dictionary=world.workers[worker_id]
 		var nav:=actor_nav(worker_navs,worker_id,base)
 		var work_dt:=dt*float(building.efficiency)*Bonuses.workplace(state,city,building.type,terrain_modifiers,city_wide_buildings)
+		if building.type=="pasture":
+			work_dt*=clampf(float(building.get("mythicHerd",6))/6.0,0.0,1.0)
+			if work_dt<=0:building.status="Kari on tühi · taasta kari hoone menüüst";continue
 		if not nav.move(worker,Nav.door(building),work_dt,3.0,true):building.status="Töötaja liigub kohale";continue
 		worker.working=true;worker.action={"saw":"saw","mill":"mill","bakery":"bake","pottery_kiln":"pottery","mason":"build","vegetable_garden":"farm","orchard":"farm","spice_garden":"farm","coffee_farm":"farm","flax_farm":"farm","silk_farm":"farm","dye_garden":"farm","cocoa_farm":"farm","rubber_farm":"farm","pasture":"herd","master_workshop":"saw","armor_workshop":"work"}.get(building.type,"work")
 		worker.heading=atan2(building.x-worker.x,building.z-worker.z)

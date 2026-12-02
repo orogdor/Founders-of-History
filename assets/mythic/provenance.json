@@ -1,0 +1,2884 @@
+{
+  "schema": 1,
+  "created": "2026-12-02",
+  "species": 11,
+  "variants_per_species": 5,
+  "detail_models": 55,
+  "overview_models": 55,
+  "source_count": 23,
+  "pipeline": {
+    "reference_space": "mcp-tools/Qwen-Image-Fast",
+    "reference_model": "Qwen/Qwen-Image",
+    "reference_acceleration": "lightx2v/Qwen-Image-Lightning (8steps V1.1)",
+    "mesh_space": "prithivMLmods/TRELLIS.2-Text-to-3D",
+    "mesh_model": "microsoft/TRELLIS.2-4B",
+    "mesh_resolution": 1024,
+    "requested_decimation_target": 50000,
+    "texture_size": 1024,
+    "local_authoring": "Blender 5.2.3 LTS; deterministic local variant shapes/materials, anatomical skinning and authored clip curves",
+    "rigging_service": "RigAnything service failed; no animation output from that service is included",
+    "quota": "Corrected generation stopped when the hosted GPU quota was exhausted; no paid retry was made"
+  },
+  "sources": {
+    "bog_beast_1": {
+      "sha256": "46c67be0a0851c7e3a75c5363a6946fef7d26c81503420c81642a3f6fdaf3624",
+      "request": {
+        "kind": "bog_beast",
+        "variant": 1,
+        "seed": 80318,
+        "prompt": "One swamp creature, an upright amphibian humanoid. Exactly two webbed arms and two heavy legs, one broad frog-like head, leathery mottled skin, reeds on shoulders, algae across the back. Relaxed A pose, empty hands. A ground-dwelling marsh guardian with plain rounded shoulders. Appearance: olive skin and green moss. Full body isolated on pure white background, centered with generous margins. Single character, the entire subject visible. Hand-painted semi-realistic strategy-game 3D asset, natural earthy palette, matte tactile materials, soft studio light. The character floats alone in an empty white void, with nothing underneath. Plain white borderless composition.",
+        "pipeline_revision": 2,
+        "ref_url": "https://mcp-tools-qwen-image-fast.hf.space/--replicas/hd6h2/gradio_api/file=/tmp/gradio/ca28ec12e28d00fa4459c159c957faeb5df01c348eb8309605015505739d8488/image.webp",
+        "clean_url": "https://prithivmlmods-trellis-2-text-to-3d.hf.space/--replicas/9s64v/gradio_api/file=/tmp/gradio/646e30143c30a5e4e146ee08afc1bedc86df6bc0444b183714fc0c3574f9efe7/image.png",
+        "glb_url": "https://prithivmlmods-trellis-2-text-to-3d.hf.space/--replicas/9s64v/gradio_api/file=/tmp/gradio/7d9db890c0962a41fb8c1381082095eb2b5ac9761134d58dff104cfccf1f32c7/trellis_output_2026-12-02T002500.glb"
+      }
+    },
+    "dragon_1": {
+      "sha256": "598e80a85a2067081add0726f12eeeb031236aa57e85001d9a7a0215f130a461",
+      "request": {
+        "kind": "dragon",
+        "variant": 1,
+        "seed": 80194,
+        "prompt": "One quadrupedal European dragon standing on ALL FOUR clawed feet, long horizontal reptile torso parallel to the ground, one horned reptile head on a long neck, one tail extending behind it, and two large separate bat wings spread sideways from its back. Six appendages total: four walking legs plus two wings. Animal posture like a crocodile, never upright. Scale-covered chest, no symbols or fire. Appearance: copper-red scales and swept black horns. Full body isolated on pure white background, centered with generous margins. Single character, the entire subject visible. Hand-painted semi-realistic strategy-game 3D asset, natural earthy palette, matte tactile materials, soft studio light. The character floats alone in an empty white void, with nothing underneath. Plain white borderless composition.",
+        "pipeline_revision": 2,
+        "ref_url": "https://mcp-tools-qwen-image-fast.hf.space/--replicas/hd6h2/gradio_api/file=/tmp/gradio/db483936e55e6c519207df9c6888e1be8d41cf047e5bee2b6b2733904715cb6a/image.webp",
+        "clean_url": "https://prithivmlmods-trellis-2-text-to-3d.hf.space/--replicas/9s64v/gradio_api/file=/tmp/gradio/4124944827474018ca09a06bf17f99b5465bd31fa691364090d704224ecdb1a2/image.png",
+        "glb_url": "https://prithivmlmods-trellis-2-text-to-3d.hf.space/--replicas/9s64v/gradio_api/file=/tmp/gradio/337fe6defb2d060de4228d2fcc9d7510f81f2c207b9b3722a8a2b6a8c89e0c7c/trellis_output_2026-12-02T002501.glb"
+      }
+    },
+    "forest_spirit_1": {
+      "sha256": "f0e500c1dcaee78811819465f5a3801465cb7d8c6f8a714f258b0d526d025653",
+      "request": {
+        "kind": "forest_spirit",
+        "variant": 1,
+        "seed": 80287,
+        "prompt": "One woodland guardian, an upright tree humanoid made of twisted living bark. Exactly two long wooden arms, two root legs and one humanlike carved wooden face with amber eyes. Branch antlers, moss and leaves on shoulders. Plain bark back. Relaxed A pose with empty branch fingers. Appearance: old oak bark and rounded branch crown. Full body isolated on pure white background, centered with generous margins. Single character, the entire subject visible. Hand-painted semi-realistic strategy-game 3D asset, natural earthy palette, matte tactile materials, soft studio light. The character floats alone in an empty white void, with nothing underneath. Plain white borderless composition.",
+        "pipeline_revision": 2,
+        "ref_url": "https://mcp-tools-qwen-image-fast.hf.space/--replicas/hd6h2/gradio_api/file=/tmp/gradio/085336cef84137e2c052f5fbb3219e8db56227ba668b2b1f82985d248568f7cf/image.webp",
+        "clean_url": "https://prithivmlmods-trellis-2-text-to-3d.hf.space/--replicas/9s64v/gradio_api/file=/tmp/gradio/499b2c52c5b108a5d23af6c0c8394e002a7c52ec33d146d713e14b1227d4b230/image.png",
+        "glb_url": "https://prithivmlmods-trellis-2-text-to-3d.hf.space/--replicas/9s64v/gradio_api/file=/tmp/gradio/32e1a0d1273078803617532727302ada1ee31a03aea24e671666c130788ce220/trellis_output_2026-12-02T002440.glb"
+      }
+    },
+    "goblin_1": {
+      "sha256": "01ba7bfe5f8d7a0880224514f72253ade834a272dba243293c299ade7879e9f0",
+      "request": {
+        "kind": "goblin",
+        "variant": 1,
+        "seed": 80132,
+        "prompt": "One small goblin cave thief. A wiry humanoid with exactly two arms and two legs, one head, pointed ears, hooked nose, amber eyes, patched leather vest and trousers, rope belt and small pouch. Relaxed A pose, empty open hands. Feet alone suspended against the white background. Appearance: moss skin, brown leather hood lowered. Full body isolated on pure white background, centered with generous margins. Single character, the entire subject visible. Hand-painted semi-realistic strategy-game 3D asset, natural earthy palette, matte tactile materials, soft studio light. The character floats alone in an empty white void, with nothing underneath. Plain white borderless composition.",
+        "pipeline_revision": 2,
+        "ref_url": "https://mcp-tools-qwen-image-fast.hf.space/--replicas/hd6h2/gradio_api/file=/tmp/gradio/ac9cb9abd77b172231b7f3dc62e8b1c7117018a37664700d181f816aca344e7d/image.webp",
+        "clean_url": "https://prithivmlmods-trellis-2-text-to-3d.hf.space/--replicas/9s64v/gradio_api/file=/tmp/gradio/e5ab32c3040ffd1c0221986321d1e68c4360f85b034af852dab7cef1d008f85c/image.png",
+        "glb_url": "https://prithivmlmods-trellis-2-text-to-3d.hf.space/--replicas/9s64v/gradio_api/file=/tmp/gradio/4b871f6dcbce7c065bcb04ac048537d95a19294a38c8d35419875df0f3e20cca/trellis_output_2026-12-02T002411.glb"
+      }
+    },
+    "griffin_1": {
+      "sha256": "330f1d0ee776ef5b99d20c4f4ef865f49c3265a301f7a8dce6838e0bf41029ea",
+      "request": null
+    },
+    "harpy_1": {
+      "sha256": "0feefdb6f3c104ba476d7e7f6cece4e6a183bff3816bc4009a3b6193f2beddd9",
+      "request": {
+        "kind": "harpy",
+        "variant": 1,
+        "seed": 24380,
+        "prompt": "Single isolated full-body character, one subject only, centered on plain pure white background. Front view with slight three-quarter angle. Neutral symmetric rest pose, all limbs clearly separated, entire body and feet and wings and tail visible. Cohesive hand-painted semi-realistic strategy game 3D asset, natural earthy colors, matte tactile materials, believable anatomy, soft studio lighting. No floor, no shadow plane, no pedestal, no scenery, no text, no collage. adult female harpy bird creature, humanlike face, bronze feathered body, feathered bird wings replacing arms spread horizontally, two avian legs with talons, long tail feathers, covered torso, no weapons. tawny eagle feathers, dark hair crest.",
+        "ref_url": "https://mcp-tools-qwen-image-fast.hf.space/--replicas/hd6h2/gradio_api/file=/tmp/gradio/8df14921edbb902da3825de0fd33b5386dcd9c2638750f35feb173a7df3e6a40/image.webp",
+        "glb_url": "https://prithivmlmods-trellis-2-text-to-3d.hf.space/--replicas/9s64v/gradio_api/file=/tmp/gradio/bcc9ca2e1485f14d09d05b810d345cf159d6f265f83c07a63cad53631400f314/trellis_output_2026-12-01T234041.glb"
+      }
+    },
+    "harpy_2": {
+      "sha256": "a92f96aad2d92a13c0db7397a03ec42d17ea1d5f64b45bc97dd52504fcd118f4",
+      "request": {
+        "kind": "harpy",
+        "variant": 2,
+        "seed": 25153,
+        "prompt": "Single isolated full-body character, one subject only, centered on plain pure white background. Front view with slight three-quarter angle. Neutral symmetric rest pose, all limbs clearly separated, entire body and feet and wings and tail visible. Cohesive hand-painted semi-realistic strategy game 3D asset, natural earthy colors, matte tactile materials, believable anatomy, soft studio lighting. No floor, no shadow plane, no pedestal, no scenery, no text, no collage. adult female harpy bird creature, humanlike face, bronze feathered body, feathered bird wings replacing arms spread horizontally, two avian legs with talons, long tail feathers, covered torso, no weapons. silver falcon feathers, pale hair crest.",
+        "ref_url": "https://mcp-tools-qwen-image-fast.hf.space/--replicas/hd6h2/gradio_api/file=/tmp/gradio/e5bc43af7a3927f3d8490abf5097fffcff919aaaaecd32a8c17ad5c33c3c4470/image.webp",
+        "clean_url": "https://prithivmlmods-trellis-2-text-to-3d.hf.space/--replicas/9s64v/gradio_api/file=/tmp/gradio/6252f6e5be60ca57e43001b9f543add2b713405220f80670c5d7005d91d669df/image.png",
+        "glb_url": "https://prithivmlmods-trellis-2-text-to-3d.hf.space/--replicas/9s64v/gradio_api/file=/tmp/gradio/15c6b883b443ed1be151302e9021772bba0c58616677f01651d955f74141d9a5/trellis_output_2026-12-01T235927.glb"
+      }
+    },
+    "harpy_3": {
+      "sha256": "e0593fbddea8df6ea6c9ab2887c3828975e6835d17a406bcaa9fc74048c2ebac",
+      "request": {
+        "kind": "harpy",
+        "variant": 3,
+        "seed": 25926,
+        "prompt": "Single isolated full-body character, one subject only, centered on plain pure white background. Front view with slight three-quarter angle. Neutral symmetric rest pose, all limbs clearly separated, entire body and feet and wings and tail visible. Cohesive hand-painted semi-realistic strategy game 3D asset, natural earthy colors, matte tactile materials, believable anatomy, soft studio lighting. No floor, no shadow plane, no pedestal, no scenery, no text, no collage. adult female harpy bird creature, humanlike face, bronze feathered body, feathered bird wings replacing arms spread horizontally, two avian legs with talons, long tail feathers, covered torso, no weapons. russet hawk feathers, auburn crest.",
+        "ref_url": "https://mcp-tools-qwen-image-fast.hf.space/--replicas/hd6h2/gradio_api/file=/tmp/gradio/5a162feaf759026cc8b5be1105808eae5e868aea9af8cfd9c930ed765472722b/image.webp",
+        "clean_url": "https://prithivmlmods-trellis-2-text-to-3d.hf.space/--replicas/9s64v/gradio_api/file=/tmp/gradio/e7f6959f162cc4dc12781747255a78b03a83c324f4e30de547200a02058c18d0/image.png",
+        "glb_url": "https://prithivmlmods-trellis-2-text-to-3d.hf.space/--replicas/9s64v/gradio_api/file=/tmp/gradio/24aba731a3edb6c4edb2d35fcca3f79bad9ffc9fd40fecba985bf0267a886a2a/trellis_output_2026-12-02T000358.glb"
+      }
+    },
+    "harpy_4": {
+      "sha256": "715e3248d395894d5366eb422b4c4363f56a15e6d8a2d2f6a127d7e5642bfd49",
+      "request": {
+        "kind": "harpy",
+        "variant": 4,
+        "seed": 26699,
+        "prompt": "Single isolated full-body character, one subject only, centered on plain pure white background. Front view with slight three-quarter angle. Neutral symmetric rest pose, all limbs clearly separated, entire body and feet and wings and tail visible. Cohesive hand-painted semi-realistic strategy game 3D asset, natural earthy colors, matte tactile materials, believable anatomy, soft studio lighting. No floor, no shadow plane, no pedestal, no scenery, no text, no collage. adult female harpy bird creature, humanlike face, bronze feathered body, feathered bird wings replacing arms spread horizontally, two avian legs with talons, long tail feathers, covered torso, no weapons. dark raven feathers, gray crest.",
+        "ref_url": "https://mcp-tools-qwen-image-fast.hf.space/--replicas/hd6h2/gradio_api/file=/tmp/gradio/c185b573311643f14ef2bfd4c7adc6c0c41cfb0154cead6e1765bfbc958ca978/image.webp",
+        "clean_url": "https://prithivmlmods-trellis-2-text-to-3d.hf.space/--replicas/9s64v/gradio_api/file=/tmp/gradio/ebadfc259a428bc1faeaa1486930eb283759c8b4d9de44f471f9a24586c71115/image.png",
+        "glb_url": "https://prithivmlmods-trellis-2-text-to-3d.hf.space/--replicas/9s64v/gradio_api/file=/tmp/gradio/15e7b233c30bd44071feda177f078e2ac75b7ca5d559a13d104ecb83d15edbf5/trellis_output_2026-12-02T001011.glb"
+      }
+    },
+    "harpy_5": {
+      "sha256": "750b83917d4846ee2ffa45240f44a3339e7e56ecda65e162829fd513f68e5611",
+      "request": {
+        "kind": "harpy",
+        "variant": 5,
+        "seed": 27472,
+        "prompt": "Single isolated full-body character, one subject only, centered on plain pure white background. Front view with slight three-quarter angle. Neutral symmetric rest pose, all limbs clearly separated, entire body and feet and wings and tail visible. Cohesive hand-painted semi-realistic strategy game 3D asset, natural earthy colors, matte tactile materials, believable anatomy, soft studio lighting. No floor, no shadow plane, no pedestal, no scenery, no text, no collage. adult female harpy bird creature, humanlike face, bronze feathered body, feathered bird wings replacing arms spread horizontally, two avian legs with talons, long tail feathers, covered torso, no weapons. cream owl feathers, gold crest.",
+        "ref_url": "https://mcp-tools-qwen-image-fast.hf.space/--replicas/hd6h2/gradio_api/file=/tmp/gradio/12232a9cae726cc1bb9ecc905f94ca47f8f138a84d6f1406ef4c04dec9938e4d/image.webp",
+        "clean_url": "https://prithivmlmods-trellis-2-text-to-3d.hf.space/--replicas/9s64v/gradio_api/file=/tmp/gradio/a0a502a19a7a0ff68db6d45c2f71c393979a22cd0f5370fb189af319afac9d3b/image.png",
+        "glb_url": "https://prithivmlmods-trellis-2-text-to-3d.hf.space/--replicas/9s64v/gradio_api/file=/tmp/gradio/71ff296afc63ad95ce73dadd1331d758673e7921189fa67482033eeddd505a97/trellis_output_2026-12-02T001451.glb"
+      }
+    },
+    "orc_1": {
+      "sha256": "da8dce2461b4ad47a5357c322844d7464e01e582c4cbe7ff23c7db33ada9e254",
+      "request": null
+    },
+    "stone_golem_1": {
+      "sha256": "73608babaa7442bc5cf6dcbe6731650b63b655d1c8bc47c93e8c4c7b477213cd",
+      "request": {
+        "kind": "stone_golem",
+        "variant": 1,
+        "seed": 24349,
+        "prompt": "Single isolated full-body character, one subject only, centered on plain pure white background. Front view with slight three-quarter angle. Neutral symmetric rest pose, all limbs clearly separated, entire body and feet and wings and tail visible. Cohesive hand-painted semi-realistic strategy game 3D asset, natural earthy colors, matte tactile materials, believable anatomy, soft studio lighting. No floor, no shadow plane, no pedestal, no scenery, no text, no collage. ancient humanoid stone golem, articulated slabs of warm gray granite, broad shoulders, stone fingers, massive separated feet, faint turquoise carved runes and moss in cracks, no pedestal. granite with green moss. Arms in relaxed A pose angled away from body, open hands, no held objects.",
+        "ref_url": "https://mcp-tools-qwen-image-fast.hf.space/--replicas/hd6h2/gradio_api/file=/tmp/gradio/ef9ede5963108c219652de0ecea08da5f34bf1d439bac43ac45c639f14c13f0d/image.webp",
+        "glb_url": "https://prithivmlmods-trellis-2-text-to-3d.hf.space/--replicas/9s64v/gradio_api/file=/tmp/gradio/92721cf4e7f3f85763efc4252965e4bca34bec9a750b4b1d9119c786d41def4c/trellis_output_2026-12-01T233648.glb"
+      }
+    },
+    "stone_golem_2": {
+      "sha256": "28f41d44e31276c5a731b55c2382e14398aef8a0fe4a07916f58295e4a79dee4",
+      "request": {
+        "kind": "stone_golem",
+        "variant": 2,
+        "seed": 25122,
+        "prompt": "Single isolated full-body character, one subject only, centered on plain pure white background. Front view with slight three-quarter angle. Neutral symmetric rest pose, all limbs clearly separated, entire body and feet and wings and tail visible. Cohesive hand-painted semi-realistic strategy game 3D asset, natural earthy colors, matte tactile materials, believable anatomy, soft studio lighting. No floor, no shadow plane, no pedestal, no scenery, no text, no collage. ancient humanoid stone golem, articulated slabs of warm gray granite, broad shoulders, stone fingers, massive separated feet, faint turquoise carved runes and moss in cracks, no pedestal. sandstone slabs with bronze colored runes. Arms in relaxed A pose angled away from body, open hands, no held objects.",
+        "ref_url": "https://mcp-tools-qwen-image-fast.hf.space/--replicas/hd6h2/gradio_api/file=/tmp/gradio/89352857cd061532be4353a59ae938e5a42738446b82524058ecf2cb9da7ea19/image.webp",
+        "clean_url": "https://prithivmlmods-trellis-2-text-to-3d.hf.space/--replicas/9s64v/gradio_api/file=/tmp/gradio/d669a04f8d0960cf83e1fa629f5c661799b70612bf1219b136d2bf1f28bca6a1/image.png",
+        "glb_url": "https://prithivmlmods-trellis-2-text-to-3d.hf.space/--replicas/9s64v/gradio_api/file=/tmp/gradio/a267003f62b9cca9927352cebaa4e1fafc7bfcf0943a257a9c55e6da224ca474/trellis_output_2026-12-01T235819.glb"
+      }
+    },
+    "stone_golem_3": {
+      "sha256": "5ebfac7bf57f2e6d77b14307332f982053b5a9c51d62e2557b7b27a203786541",
+      "request": {
+        "kind": "stone_golem",
+        "variant": 3,
+        "seed": 25895,
+        "prompt": "Single isolated full-body character, one subject only, centered on plain pure white background. Front view with slight three-quarter angle. Neutral symmetric rest pose, all limbs clearly separated, entire body and feet and wings and tail visible. Cohesive hand-painted semi-realistic strategy game 3D asset, natural earthy colors, matte tactile materials, believable anatomy, soft studio lighting. No floor, no shadow plane, no pedestal, no scenery, no text, no collage. ancient humanoid stone golem, articulated slabs of warm gray granite, broad shoulders, stone fingers, massive separated feet, faint turquoise carved runes and moss in cracks, no pedestal. dark basalt slabs with pale seams. Arms in relaxed A pose angled away from body, open hands, no held objects.",
+        "ref_url": "https://mcp-tools-qwen-image-fast.hf.space/--replicas/hd6h2/gradio_api/file=/tmp/gradio/efd645a8858762a6e784b612c8152ecaac1c39d6761250a6d4ece255c9b3bf33/image.webp",
+        "clean_url": "https://prithivmlmods-trellis-2-text-to-3d.hf.space/--replicas/9s64v/gradio_api/file=/tmp/gradio/7d07a8b9a5eeb8db0c3890eab09867baf98fc0e62bedced30ac02792de296ea9/image.png",
+        "glb_url": "https://prithivmlmods-trellis-2-text-to-3d.hf.space/--replicas/9s64v/gradio_api/file=/tmp/gradio/26e3cb80a504cd909c8e6a62f45ccc28090bc84cb9c573283737633530fd0b1a/trellis_output_2026-12-02T000322.glb"
+      }
+    },
+    "stone_golem_4": {
+      "sha256": "9931c18adf45361b25c9b103d58b0f7dd1490bed5d9c5ab59dcbb07ed01f7883",
+      "request": {
+        "kind": "stone_golem",
+        "variant": 4,
+        "seed": 26668,
+        "prompt": "Single isolated full-body character, one subject only, centered on plain pure white background. Front view with slight three-quarter angle. Neutral symmetric rest pose, all limbs clearly separated, entire body and feet and wings and tail visible. Cohesive hand-painted semi-realistic strategy game 3D asset, natural earthy colors, matte tactile materials, believable anatomy, soft studio lighting. No floor, no shadow plane, no pedestal, no scenery, no text, no collage. ancient humanoid stone golem, articulated slabs of warm gray granite, broad shoulders, stone fingers, massive separated feet, faint turquoise carved runes and moss in cracks, no pedestal. pale limestone with ivy. Arms in relaxed A pose angled away from body, open hands, no held objects.",
+        "ref_url": "https://mcp-tools-qwen-image-fast.hf.space/--replicas/hd6h2/gradio_api/file=/tmp/gradio/14fce34e4ed4a9af7780330f6582de8bd652090bf7704481c6bb82cb7bff505b/image.webp",
+        "clean_url": "https://prithivmlmods-trellis-2-text-to-3d.hf.space/--replicas/9s64v/gradio_api/file=/tmp/gradio/266adae943c34fc5b7012220c5e3994376d75d487b7ef20e0849b5f77b8a4079/image.png",
+        "glb_url": "https://prithivmlmods-trellis-2-text-to-3d.hf.space/--replicas/9s64v/gradio_api/file=/tmp/gradio/16dc25697b9b4019a62b78990d39fbe7d75694656088e69d7ce1782e6420e447/trellis_output_2026-12-02T000932.glb"
+      }
+    },
+    "stone_golem_5": {
+      "sha256": "732e06d8dbae257e890ea666750984fb9ba140346422e3dcb29050bcc1ad914d",
+      "request": {
+        "kind": "stone_golem",
+        "variant": 5,
+        "seed": 27441,
+        "prompt": "Single isolated full-body character, one subject only, centered on plain pure white background. Front view with slight three-quarter angle. Neutral symmetric rest pose, all limbs clearly separated, entire body and feet and wings and tail visible. Cohesive hand-painted semi-realistic strategy game 3D asset, natural earthy colors, matte tactile materials, believable anatomy, soft studio lighting. No floor, no shadow plane, no pedestal, no scenery, no text, no collage. ancient humanoid stone golem, articulated slabs of warm gray granite, broad shoulders, stone fingers, massive separated feet, faint turquoise carved runes and moss in cracks, no pedestal. weathered brown rock with small clear crystals. Arms in relaxed A pose angled away from body, open hands, no held objects.",
+        "ref_url": "https://mcp-tools-qwen-image-fast.hf.space/--replicas/hd6h2/gradio_api/file=/tmp/gradio/2152a34c711c049db9e0c731026abb1ee8e4a0c540352523407faf34ea469ac7/image.webp",
+        "clean_url": "https://prithivmlmods-trellis-2-text-to-3d.hf.space/--replicas/9s64v/gradio_api/file=/tmp/gradio/f51578aa8133f3bf4ef44007a3d6aa73c53492fe4f336854db7b1aa725915386/image.png",
+        "glb_url": "https://prithivmlmods-trellis-2-text-to-3d.hf.space/--replicas/9s64v/gradio_api/file=/tmp/gradio/6fee392c4a2d06b80a845fe87e475f8edfc76c414cc944a0a80640d84bbc7508/trellis_output_2026-12-02T001435.glb"
+      }
+    },
+    "troll_1": {
+      "sha256": "797e0262e5c5aa0093b1e5cf74c50072eca4e76de581c5131a0a31e18232cede",
+      "request": null
+    },
+    "unicorn_1": {
+      "sha256": "13759e8b18675f8252284ca12f1759fca479894e17a7468176b39b025b6f2ceb",
+      "request": {
+        "kind": "unicorn",
+        "variant": 1,
+        "seed": 24411,
+        "prompt": "Single isolated full-body character, one subject only, centered on plain pure white background. Front view with slight three-quarter angle. Neutral symmetric rest pose, all limbs clearly separated, entire body and feet and wings and tail visible. Cohesive hand-painted semi-realistic strategy game 3D asset, natural earthy colors, matte tactile materials, believable anatomy, soft studio lighting. No floor, no shadow plane, no pedestal, no scenery, no text, no collage. unicorn, anatomically realistic horse with four separated legs, a single long spiraling ivory horn on forehead, cream coat, flowing pale mane, long horse tail, neutral standing pose. cream coat, pale gold mane.",
+        "ref_url": "https://mcp-tools-qwen-image-fast.hf.space/--replicas/hd6h2/gradio_api/file=/tmp/gradio/fa9f1ccfd603198dab6d17ce6f69f6764691c21e7329572b21ccbd7fa1cfe789/image.webp",
+        "glb_url": "https://prithivmlmods-trellis-2-text-to-3d.hf.space/--replicas/9s64v/gradio_api/file=/tmp/gradio/56af5cee22f22b842984bf1acd5059d7452db33ce5380435daec9f5d790e3c66/trellis_output_2026-12-01T234600.glb"
+      }
+    },
+    "unicorn_3": {
+      "sha256": "e381de5c2437f5651a54d369811d2e769e4b80d32b75a922367b4ba466b37354",
+      "request": {
+        "kind": "unicorn",
+        "variant": 3,
+        "seed": 25957,
+        "prompt": "Single isolated full-body character, one subject only, centered on plain pure white background. Front view with slight three-quarter angle. Neutral symmetric rest pose, all limbs clearly separated, entire body and feet and wings and tail visible. Cohesive hand-painted semi-realistic strategy game 3D asset, natural earthy colors, matte tactile materials, believable anatomy, soft studio lighting. No floor, no shadow plane, no pedestal, no scenery, no text, no collage. unicorn, anatomically realistic horse with four separated legs, a single long spiraling ivory horn on forehead, cream coat, flowing pale mane, long horse tail, neutral standing pose. dark chestnut coat, ivory mane.",
+        "ref_url": "https://mcp-tools-qwen-image-fast.hf.space/--replicas/hd6h2/gradio_api/file=/tmp/gradio/cb014c0236bbb9c3a8141b4b9c88c5d6d05f9adc20a5d2fe2428f393a57ca34a/image.webp",
+        "clean_url": "https://prithivmlmods-trellis-2-text-to-3d.hf.space/--replicas/9s64v/gradio_api/file=/tmp/gradio/c3211a3372ff71f8deb33ec74aa70e7dc051a82d77f401a7f021282dc069a97c/image.png",
+        "glb_url": "https://prithivmlmods-trellis-2-text-to-3d.hf.space/--replicas/9s64v/gradio_api/file=/tmp/gradio/32e469b5c71f3fa1f96a6c09e90ce81ed41ef635a5b53f5d9d66717391150581/trellis_output_2026-12-02T000507.glb"
+      }
+    },
+    "wolf_1": {
+      "sha256": "bceeda8b26b3d7a4cdea3d8d91d854d9a54feb1f9d06f9816301585ac3018429",
+      "request": {
+        "kind": "wolf",
+        "variant": 1,
+        "seed": 24256,
+        "prompt": "Single isolated full-body character, one subject only, centered on plain pure white background. Front view with slight three-quarter angle. Neutral symmetric rest pose, all limbs clearly separated, entire body and feet and wings and tail visible. Cohesive hand-painted semi-realistic strategy game 3D asset, natural earthy colors, matte tactile materials, believable anatomy, soft studio lighting. No floor, no shadow plane, no pedestal, no scenery, no text, no collage. gray wolf, realistic slender canine anatomy, four clearly separated legs, thick gray brown fur, bushy tail hanging down, upright pointed ears, closed mouth. mottled gray brown coat.",
+        "ref_url": "https://mcp-tools-qwen-image-fast.hf.space/--replicas/hd6h2/gradio_api/file=/tmp/gradio/3d49c256000f4cb058b3d62631484c45e28b367308f51f1f0bdaeb1755aee86d/image.webp",
+        "clean_url": "https://prithivmlmods-trellis-2-text-to-3d.hf.space/--replicas/9s64v/gradio_api/file=/tmp/gradio/3a20526316348635150e7e8ae23ffbf7f0ef65df67a5cb442fa59adb7f3e69ae/image.png",
+        "glb_url": "https://prithivmlmods-trellis-2-text-to-3d.hf.space/--replicas/9s64v/gradio_api/file=/tmp/gradio/9345da8e1d08692ce8ae88cccfb13d7cbb7184f5a2e1c030c8ef464e9b24a341/trellis_output_2026-12-01T233039.glb"
+      }
+    },
+    "wolf_2": {
+      "sha256": "f77952cb966a3b9b9c7ebc94929f3a8da85a1a8949331b5a313a30b9757ee4c0",
+      "request": {
+        "kind": "wolf",
+        "variant": 2,
+        "seed": 25029,
+        "prompt": "Single isolated full-body character, one subject only, centered on plain pure white background. Front view with slight three-quarter angle. Neutral symmetric rest pose, all limbs clearly separated, entire body and feet and wings and tail visible. Cohesive hand-painted semi-realistic strategy game 3D asset, natural earthy colors, matte tactile materials, believable anatomy, soft studio lighting. No floor, no shadow plane, no pedestal, no scenery, no text, no collage. gray wolf, realistic slender canine anatomy, four clearly separated legs, thick gray brown fur, bushy tail hanging down, upright pointed ears, closed mouth. pale arctic cream coat.",
+        "ref_url": "https://mcp-tools-qwen-image-fast.hf.space/--replicas/hd6h2/gradio_api/file=/tmp/gradio/365daa03f4765beba0ccbf244b9f7fd7999edec6ca06d5893dfedbfce56f4604/image.webp",
+        "clean_url": "https://prithivmlmods-trellis-2-text-to-3d.hf.space/--replicas/9s64v/gradio_api/file=/tmp/gradio/4979b7cca5dd89281d35484cbb23b363ae0b19e0dcc44ea6e89f149eb6cd17bc/image.png",
+        "glb_url": "https://prithivmlmods-trellis-2-text-to-3d.hf.space/--replicas/9s64v/gradio_api/file=/tmp/gradio/e5118c34dfdeb09ebf13e84950fa5121cb9a7e2b2c36b1b11607e98267a08912/trellis_output_2026-12-01T235627.glb"
+      }
+    },
+    "wolf_3": {
+      "sha256": "d1a9f40ebd6db7eac3650fcf9d40e9339769a1b8765223f0c54add01553a544a",
+      "request": {
+        "kind": "wolf",
+        "variant": 3,
+        "seed": 25802,
+        "prompt": "Single isolated full-body character, one subject only, centered on plain pure white background. Front view with slight three-quarter angle. Neutral symmetric rest pose, all limbs clearly separated, entire body and feet and wings and tail visible. Cohesive hand-painted semi-realistic strategy game 3D asset, natural earthy colors, matte tactile materials, believable anatomy, soft studio lighting. No floor, no shadow plane, no pedestal, no scenery, no text, no collage. gray wolf, realistic slender canine anatomy, four clearly separated legs, thick gray brown fur, bushy tail hanging down, upright pointed ears, closed mouth. dark charcoal coat with silver neck ruff.",
+        "ref_url": "https://mcp-tools-qwen-image-fast.hf.space/--replicas/hd6h2/gradio_api/file=/tmp/gradio/a0ed7ba17b23820932d9f6502ad57b3dbc6ae2066eaa8896cd4eea595b08bd95/image.webp",
+        "clean_url": "https://prithivmlmods-trellis-2-text-to-3d.hf.space/--replicas/9s64v/gradio_api/file=/tmp/gradio/7a1730c1e54ea1797d2bb827cc96c78a6c9696ca932457177278221d7fdb478a/image.png",
+        "glb_url": "https://prithivmlmods-trellis-2-text-to-3d.hf.space/--replicas/9s64v/gradio_api/file=/tmp/gradio/c1b2639dbfe3cf507b8892f0ee81ce9e8e387bc0b6e15f1e8588fd063465e3c8/trellis_output_2026-12-02T000231.glb"
+      }
+    },
+    "wolf_5": {
+      "sha256": "ff8dfd330625ffbba536532a6b3c6bab3b5747b340e3ccc85aa474cb2198b798",
+      "request": {
+        "kind": "wolf",
+        "variant": 5,
+        "seed": 27348,
+        "prompt": "Single isolated full-body character, one subject only, centered on plain pure white background. Front view with slight three-quarter angle. Neutral symmetric rest pose, all limbs clearly separated, entire body and feet and wings and tail visible. Cohesive hand-painted semi-realistic strategy game 3D asset, natural earthy colors, matte tactile materials, believable anatomy, soft studio lighting. No floor, no shadow plane, no pedestal, no scenery, no text, no collage. gray wolf, realistic slender canine anatomy, four clearly separated legs, thick gray brown fur, bushy tail hanging down, upright pointed ears, closed mouth. silver gray coat with dark saddle.",
+        "ref_url": "https://mcp-tools-qwen-image-fast.hf.space/--replicas/hd6h2/gradio_api/file=/tmp/gradio/777ceb3a5b206d7d1fca77a9e809e05b176196c1a2fe35b245adb9114b109430/image.webp",
+        "clean_url": "https://prithivmlmods-trellis-2-text-to-3d.hf.space/--replicas/9s64v/gradio_api/file=/tmp/gradio/760851cf4f8da0515785cfe16dae033efae5964ecd3a5617583ba4f7d364c9c8/image.png",
+        "glb_url": "https://prithivmlmods-trellis-2-text-to-3d.hf.space/--replicas/9s64v/gradio_api/file=/tmp/gradio/358e790ef8c193e3e8ec79b656370be5c76c4ec2433c0ffa457bd3d1acb3af57/trellis_output_2026-12-02T001304.glb"
+      }
+    }
+  },
+  "assets": [
+    {
+      "key": "bog_beast_1",
+      "source": "bog_beast_1",
+      "original_source_sha256": "46c67be0a0851c7e3a75c5363a6946fef7d26c81503420c81642a3f6fdaf3624",
+      "source_sha256": "ccd5fd741f35c339de45127e3b47ea2d8f3e2c14ba778f886437edcd9942630b",
+      "vertices": 25295,
+      "triangles": 24060,
+      "bones": 17,
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -1.0473817586898804,
+          -0.5601680278778076,
+          0.0
+        ],
+        [
+          1.0473817586898804,
+          0.5601680278778076,
+          2.5
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/bog_beast_1.glb",
+          "bytes": 1840080,
+          "sha256": "4d75a7915f73d1f03df66b20bec700c679ce32caaa6b20f2915072a1bea4a9b6"
+        },
+        "overview": {
+          "path": "models/bog_beast_1_far.glb",
+          "bytes": 610444,
+          "sha256": "bd9950a9b568b6c998f38a063bdec1fd58158273a83c86ea2722459fc8c8f41f"
+        },
+        "portrait": {
+          "path": "portraits/bog_beast_1.png",
+          "bytes": 70033,
+          "sha256": "c704ba220c7ff53f07bf0547b5387f61f1d2777a6556051a44d100597dc2a5f2"
+        }
+      }
+    },
+    {
+      "key": "bog_beast_2",
+      "source": "bog_beast_1",
+      "original_source_sha256": "46c67be0a0851c7e3a75c5363a6946fef7d26c81503420c81642a3f6fdaf3624",
+      "source_sha256": "ccd5fd741f35c339de45127e3b47ea2d8f3e2c14ba778f886437edcd9942630b",
+      "vertices": 25295,
+      "triangles": 24060,
+      "bones": 17,
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -0.9845389723777771,
+          -0.5919973850250244,
+          0.0
+        ],
+        [
+          0.9845389723777771,
+          0.5919973850250244,
+          2.5
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/bog_beast_2.glb",
+          "bytes": 1838136,
+          "sha256": "0ae2d1f40a54abb48ac3e33c8d154ddf98a5537c047fd9acf4cce47464f298e1"
+        },
+        "overview": {
+          "path": "models/bog_beast_2_far.glb",
+          "bytes": 612328,
+          "sha256": "93e4a9b1163b8241c67a551bcabec780c65f0a9a12bf071b9f315fcc654f2c4c"
+        },
+        "portrait": {
+          "path": "portraits/bog_beast_2.png",
+          "bytes": 67667,
+          "sha256": "4d198a536754414c7491e28998e12b55eb01465a5656b2e7f9725524b3480d53"
+        }
+      }
+    },
+    {
+      "key": "bog_beast_3",
+      "source": "bog_beast_1",
+      "original_source_sha256": "46c67be0a0851c7e3a75c5363a6946fef7d26c81503420c81642a3f6fdaf3624",
+      "source_sha256": "ccd5fd741f35c339de45127e3b47ea2d8f3e2c14ba778f886437edcd9942630b",
+      "vertices": 25295,
+      "triangles": 24060,
+      "bones": 17,
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -1.1521199941635132,
+          -0.5436108708381653,
+          0.0
+        ],
+        [
+          1.1521199941635132,
+          0.5436108708381653,
+          2.5
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/bog_beast_3.glb",
+          "bytes": 1848740,
+          "sha256": "fd5a7c8b817808492487a834fd024a2cfa4f95890f968e52d5337a8a1d95708e"
+        },
+        "overview": {
+          "path": "models/bog_beast_3_far.glb",
+          "bytes": 632280,
+          "sha256": "084c485e0c14caba205438ea915641f5953990b3fa45942355ae462bb8f88d9d"
+        },
+        "portrait": {
+          "path": "portraits/bog_beast_3.png",
+          "bytes": 75411,
+          "sha256": "cab93831728217a77f17fbd6e2b78da837f030fbd06b7767eff6375dc7a1dc8b"
+        }
+      }
+    },
+    {
+      "key": "bog_beast_4",
+      "source": "bog_beast_1",
+      "original_source_sha256": "46c67be0a0851c7e3a75c5363a6946fef7d26c81503420c81642a3f6fdaf3624",
+      "source_sha256": "ccd5fd741f35c339de45127e3b47ea2d8f3e2c14ba778f886437edcd9942630b",
+      "vertices": 25295,
+      "triangles": 24060,
+      "bones": 17,
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -1.0892770290374756,
+          -0.6133468151092529,
+          0.0
+        ],
+        [
+          1.0892770290374756,
+          0.6133468151092529,
+          2.5
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/bog_beast_4.glb",
+          "bytes": 1842452,
+          "sha256": "e02cca1736660f7fa1c907c2a68d6c962316a182f070f1188977c3ff7cad1eb5"
+        },
+        "overview": {
+          "path": "models/bog_beast_4_far.glb",
+          "bytes": 612348,
+          "sha256": "20a0585a006ec64f1d36ddc333908ff5194ee81afa9aa054584b63b4d00786ff"
+        },
+        "portrait": {
+          "path": "portraits/bog_beast_4.png",
+          "bytes": 73553,
+          "sha256": "3f3f99f2c86fb3e8a4f8054f80bb19e6044786de3eff9859f7b0ddd3af582e20"
+        }
+      }
+    },
+    {
+      "key": "bog_beast_5",
+      "source": "bog_beast_1",
+      "original_source_sha256": "46c67be0a0851c7e3a75c5363a6946fef7d26c81503420c81642a3f6fdaf3624",
+      "source_sha256": "ccd5fd741f35c339de45127e3b47ea2d8f3e2c14ba778f886437edcd9942630b",
+      "vertices": 25295,
+      "triangles": 24060,
+      "bones": 17,
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -1.0264341831207275,
+          -0.5486189126968384,
+          0.0
+        ],
+        [
+          1.0264341831207275,
+          0.5486189126968384,
+          2.5
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/bog_beast_5.glb",
+          "bytes": 1852616,
+          "sha256": "b5b25b993efd7d3ba90a528836427605733d9a85d985508ee2f9bf4b0b0754e7"
+        },
+        "overview": {
+          "path": "models/bog_beast_5_far.glb",
+          "bytes": 636504,
+          "sha256": "00d9464a7c271c26d507dd8427cb98c0b6d286677c3cbc65f18293ef0026bc19"
+        },
+        "portrait": {
+          "path": "portraits/bog_beast_5.png",
+          "bytes": 69847,
+          "sha256": "8aacc90cb65a3df48ff7e0e552d6c5fc349f9b5ec122dc2f9a37d6004b7a3cd9"
+        }
+      }
+    },
+    {
+      "key": "dragon_1",
+      "source": "dragon_1",
+      "original_source_sha256": "598e80a85a2067081add0726f12eeeb031236aa57e85001d9a7a0215f130a461",
+      "source_sha256": "61674f689f1e244d2d7187828b7608f643e9bfa2f568b0c8e6bb5cb5d3070e44",
+      "vertices": 34037,
+      "triangles": 23999,
+      "bones": 22,
+      "clips": [
+        "attack",
+        "death",
+        "fly",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -4.233926773071289,
+          -4.2225565910339355,
+          0.0
+        ],
+        [
+          4.233926773071289,
+          4.2225565910339355,
+          5.5
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/dragon_1.glb",
+          "bytes": 2239236,
+          "sha256": "c9cb29fe16cef13213d0292061ec3b3ba39b7355e001e123aa2ac1a443c6f8af"
+        },
+        "overview": {
+          "path": "models/dragon_1_far.glb",
+          "bytes": 693924,
+          "sha256": "2720d3a721da5638738f86f224d1ad813069eea282772d0bd0a41fe5bf1e24b3"
+        },
+        "portrait": {
+          "path": "portraits/dragon_1.png",
+          "bytes": 43726,
+          "sha256": "6bd28b24de20f80ec3a8df71ba9e0b76d677066dacc3b6650370e3e6f63f0b18"
+        }
+      }
+    },
+    {
+      "key": "dragon_2",
+      "source": "dragon_1",
+      "original_source_sha256": "598e80a85a2067081add0726f12eeeb031236aa57e85001d9a7a0215f130a461",
+      "source_sha256": "61674f689f1e244d2d7187828b7608f643e9bfa2f568b0c8e6bb5cb5d3070e44",
+      "vertices": 34037,
+      "triangles": 23999,
+      "bones": 22,
+      "clips": [
+        "attack",
+        "death",
+        "fly",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -3.7546138763427734,
+          -4.18272066116333,
+          0.0
+        ],
+        [
+          3.7546138763427734,
+          4.18272066116333,
+          5.5
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/dragon_2.glb",
+          "bytes": 2198512,
+          "sha256": "669a6daf7316e6617e0f883c9b3399792a671a2944d43260d60cc1bf9e5a9c66"
+        },
+        "overview": {
+          "path": "models/dragon_2_far.glb",
+          "bytes": 614332,
+          "sha256": "1a0d43ca0f1421b6299593280645a32634c36e39544ea646a05dec1117391f9a"
+        },
+        "portrait": {
+          "path": "portraits/dragon_2.png",
+          "bytes": 38939,
+          "sha256": "8e67140d341f88876d1f0bb8d537a2c237854d6330462bba4d2181d448911730"
+        }
+      }
+    },
+    {
+      "key": "dragon_3",
+      "source": "dragon_1",
+      "original_source_sha256": "598e80a85a2067081add0726f12eeeb031236aa57e85001d9a7a0215f130a461",
+      "source_sha256": "61674f689f1e244d2d7187828b7608f643e9bfa2f568b0c8e6bb5cb5d3070e44",
+      "vertices": 34037,
+      "triangles": 23999,
+      "bones": 22,
+      "clips": [
+        "attack",
+        "death",
+        "fly",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -4.954594612121582,
+          -4.3123979568481445,
+          0.0
+        ],
+        [
+          4.954594612121582,
+          4.3123979568481445,
+          5.499999523162842
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/dragon_3.glb",
+          "bytes": 2210256,
+          "sha256": "2d401b0db5fd5723af5c0f39b306cf739ef5d2e49fbf7318dc475aec70ef44d7"
+        },
+        "overview": {
+          "path": "models/dragon_3_far.glb",
+          "bytes": 610500,
+          "sha256": "6a3a04d7c38b54ada4af6ec5ae9510f0ae6f7ca570028378361c90a23ed692e8"
+        },
+        "portrait": {
+          "path": "portraits/dragon_3.png",
+          "bytes": 37194,
+          "sha256": "a621591395840bc8cb82773789b567163056c318714e7eb457ce89911465abbe"
+        }
+      }
+    },
+    {
+      "key": "dragon_4",
+      "source": "dragon_1",
+      "original_source_sha256": "598e80a85a2067081add0726f12eeeb031236aa57e85001d9a7a0215f130a461",
+      "source_sha256": "61674f689f1e244d2d7187828b7608f643e9bfa2f568b0c8e6bb5cb5d3070e44",
+      "vertices": 34037,
+      "triangles": 23999,
+      "bones": 22,
+      "clips": [
+        "attack",
+        "death",
+        "fly",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -4.002985000610352,
+          -4.145782947540283,
+          0.0
+        ],
+        [
+          4.002985000610352,
+          4.145782947540283,
+          5.499999523162842
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/dragon_4.glb",
+          "bytes": 2217304,
+          "sha256": "e886265e31d38ff1121771f09f4f3d69e79c76c9955f012ef6fb852b192810e9"
+        },
+        "overview": {
+          "path": "models/dragon_4_far.glb",
+          "bytes": 612140,
+          "sha256": "e5c6d143b823028baa4befc1fc8272d7b3db276e4cb4f4bc6b02ab37a6360ecc"
+        },
+        "portrait": {
+          "path": "portraits/dragon_4.png",
+          "bytes": 41537,
+          "sha256": "bd8c002514d510959a6c6fc5a3bd31448cfb09b20cb28bca0ad8119fd911b899"
+        }
+      }
+    },
+    {
+      "key": "dragon_5",
+      "source": "dragon_1",
+      "original_source_sha256": "598e80a85a2067081add0726f12eeeb031236aa57e85001d9a7a0215f130a461",
+      "source_sha256": "61674f689f1e244d2d7187828b7608f643e9bfa2f568b0c8e6bb5cb5d3070e44",
+      "vertices": 34037,
+      "triangles": 23999,
+      "bones": 22,
+      "clips": [
+        "attack",
+        "death",
+        "fly",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -4.322133541107178,
+          -4.310526371002197,
+          0.0
+        ],
+        [
+          4.322133541107178,
+          4.310526371002197,
+          5.500000476837158
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/dragon_5.glb",
+          "bytes": 2220636,
+          "sha256": "2be6666ad04618011325df36fc2b0e64421c153cf879bb504c39ba4f890cfdf8"
+        },
+        "overview": {
+          "path": "models/dragon_5_far.glb",
+          "bytes": 627744,
+          "sha256": "b4aa7f5495e76b60d1663e7deba973f82960314087ed8e89d0463e81282c865b"
+        },
+        "portrait": {
+          "path": "portraits/dragon_5.png",
+          "bytes": 42356,
+          "sha256": "778e0db12cdfa4ca5f6e80c81473abdde57920ae840a10fb1c28bcf772ac2fa3"
+        }
+      }
+    },
+    {
+      "key": "forest_spirit_1",
+      "source": "forest_spirit_1",
+      "original_source_sha256": "f0e500c1dcaee78811819465f5a3801465cb7d8c6f8a714f258b0d526d025653",
+      "source_sha256": "0b23d68a1276088f9e0c8c8f60b357d1c5d85fb4d79fd4ad91a3f1d783027fbc",
+      "vertices": 31730,
+      "triangles": 24000,
+      "bones": 17,
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -1.0727033615112305,
+          -0.4735177755355835,
+          0.0
+        ],
+        [
+          1.0727033615112305,
+          0.4735177755355835,
+          3.1000001430511475
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/forest_spirit_1.glb",
+          "bytes": 2159216,
+          "sha256": "7b38955f7106e6cb3d66b7d7fabee7c58cbd6cd003f7a9393fae87bf1365db4f"
+        },
+        "overview": {
+          "path": "models/forest_spirit_1_far.glb",
+          "bytes": 666620,
+          "sha256": "51fc9f5c9b35a966d3bd0b9b6c3fbd82548360845886c2a92de3da4ad7c15148"
+        },
+        "portrait": {
+          "path": "portraits/forest_spirit_1.png",
+          "bytes": 66751,
+          "sha256": "713f8a728e3997a68851b0f1a0764449bf749da61da0696e2e2ce7b5be2787aa"
+        }
+      }
+    },
+    {
+      "key": "forest_spirit_2",
+      "source": "forest_spirit_1",
+      "original_source_sha256": "f0e500c1dcaee78811819465f5a3801465cb7d8c6f8a714f258b0d526d025653",
+      "source_sha256": "0b23d68a1276088f9e0c8c8f60b357d1c5d85fb4d79fd4ad91a3f1d783027fbc",
+      "vertices": 31730,
+      "triangles": 24000,
+      "bones": 17,
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -1.0083411931991577,
+          -0.4959433078765869,
+          0.0
+        ],
+        [
+          1.0083411931991577,
+          0.4959433078765869,
+          3.1000001430511475
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/forest_spirit_2.glb",
+          "bytes": 2138904,
+          "sha256": "c5e2e34fd5ed81fa182cfcd87a1ee93c0780ad30bb95e4b0437ace0777f7f023"
+        },
+        "overview": {
+          "path": "models/forest_spirit_2_far.glb",
+          "bytes": 654232,
+          "sha256": "60d7f15a6d54ed64c8883fa6f8ca80b478c4063731f87879bbb244ca222c86e5"
+        },
+        "portrait": {
+          "path": "portraits/forest_spirit_2.png",
+          "bytes": 62912,
+          "sha256": "7098474b555b15f61c3338056f0627063a82f5a64456a554a6fcc1515bb9d98e"
+        }
+      }
+    },
+    {
+      "key": "forest_spirit_3",
+      "source": "forest_spirit_1",
+      "original_source_sha256": "f0e500c1dcaee78811819465f5a3801465cb7d8c6f8a714f258b0d526d025653",
+      "source_sha256": "0b23d68a1276088f9e0c8c8f60b357d1c5d85fb4d79fd4ad91a3f1d783027fbc",
+      "vertices": 31730,
+      "triangles": 24000,
+      "bones": 17,
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -1.1799737215042114,
+          -0.46474555134773254,
+          0.0
+        ],
+        [
+          1.1799737215042114,
+          0.46474555134773254,
+          3.1000001430511475
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/forest_spirit_3.glb",
+          "bytes": 2192960,
+          "sha256": "98b6a08f0a1cd64afe0fa55cfe996c77f9037a22826dba83368dd183e4ca7552"
+        },
+        "overview": {
+          "path": "models/forest_spirit_3_far.glb",
+          "bytes": 667272,
+          "sha256": "d12ecb25d8cd3a677a75140eb35e884897ed97aa236e1dca8428c3540deaffd9"
+        },
+        "portrait": {
+          "path": "portraits/forest_spirit_3.png",
+          "bytes": 72777,
+          "sha256": "4c7be5bbc5f83e39d74c4b8ba1eb4b221b20fb918a359ff9751df8098276ab91"
+        }
+      }
+    },
+    {
+      "key": "forest_spirit_4",
+      "source": "forest_spirit_1",
+      "original_source_sha256": "f0e500c1dcaee78811819465f5a3801465cb7d8c6f8a714f258b0d526d025653",
+      "source_sha256": "0b23d68a1276088f9e0c8c8f60b357d1c5d85fb4d79fd4ad91a3f1d783027fbc",
+      "vertices": 31730,
+      "triangles": 24000,
+      "bones": 17,
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -1.1156115531921387,
+          -0.5136544704437256,
+          0.0
+        ],
+        [
+          1.1156115531921387,
+          0.5136544704437256,
+          3.1000001430511475
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/forest_spirit_4.glb",
+          "bytes": 2147460,
+          "sha256": "8fd666e003ccd4636d7d80e5f98cf58b2c35b52225de41f6dc1ed11dd0891c8b"
+        },
+        "overview": {
+          "path": "models/forest_spirit_4_far.glb",
+          "bytes": 653396,
+          "sha256": "248c3d53fb839c7fd7effe076395acaf0d66afeb5f28dae16e292a40147375a1"
+        },
+        "portrait": {
+          "path": "portraits/forest_spirit_4.png",
+          "bytes": 70050,
+          "sha256": "8b58bca1db8a4ff13540e18e8066739c65af8fcc4f331642bf27961f10413e4b"
+        }
+      }
+    },
+    {
+      "key": "forest_spirit_5",
+      "source": "forest_spirit_1",
+      "original_source_sha256": "f0e500c1dcaee78811819465f5a3801465cb7d8c6f8a714f258b0d526d025653",
+      "source_sha256": "0b23d68a1276088f9e0c8c8f60b357d1c5d85fb4d79fd4ad91a3f1d783027fbc",
+      "vertices": 31730,
+      "triangles": 24000,
+      "bones": 17,
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -1.051249384880066,
+          -0.4675069749355316,
+          0.0
+        ],
+        [
+          1.051249384880066,
+          0.4675069749355316,
+          3.1000001430511475
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/forest_spirit_5.glb",
+          "bytes": 2152220,
+          "sha256": "48eb6c75a2477be82d32194275efd2f0ebe83458efa449225b14e071f2059801"
+        },
+        "overview": {
+          "path": "models/forest_spirit_5_far.glb",
+          "bytes": 649784,
+          "sha256": "55bc218e75342a351fc99d91aae25a6d48a045f95f9baaee4e70533e34722c01"
+        },
+        "portrait": {
+          "path": "portraits/forest_spirit_5.png",
+          "bytes": 64452,
+          "sha256": "2d34fef4b2b4f936f816fe75508b5149f6a1d6bd355546807ed8568bc32969b3"
+        }
+      }
+    },
+    {
+      "key": "goblin_1",
+      "source": "goblin_1",
+      "original_source_sha256": "01ba7bfe5f8d7a0880224514f72253ade834a272dba243293c299ade7879e9f0",
+      "source_sha256": "124b0f7adccbfc01aafbe34f014c59eb2dd051c850c69ce209af6b1bd04e8494",
+      "vertices": 31027,
+      "triangles": 23999,
+      "bones": 17,
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -0.5467698574066162,
+          -0.25348207354545593,
+          0.0
+        ],
+        [
+          0.5467698574066162,
+          0.25348207354545593,
+          1.2999999523162842
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/goblin_1.glb",
+          "bytes": 2005328,
+          "sha256": "cbdceb42138e9dccbfdcc81a98ca32b77fca84a66107370c2e2c4f24d2bd2665"
+        },
+        "overview": {
+          "path": "models/goblin_1_far.glb",
+          "bytes": 599648,
+          "sha256": "b4a59db890995f338c5e85f747cec8366aac48411d343cd6c6b8a9a45a97bb3a"
+        },
+        "portrait": {
+          "path": "portraits/goblin_1.png",
+          "bytes": 60083,
+          "sha256": "3502bf3aa02d12b1fd0f4a61f4fce81b8dfb7c8a53ccfe9af85e2cce5dde2b80"
+        }
+      }
+    },
+    {
+      "key": "goblin_2",
+      "source": "goblin_1",
+      "original_source_sha256": "01ba7bfe5f8d7a0880224514f72253ade834a272dba243293c299ade7879e9f0",
+      "source_sha256": "124b0f7adccbfc01aafbe34f014c59eb2dd051c850c69ce209af6b1bd04e8494",
+      "vertices": 31027,
+      "triangles": 23999,
+      "bones": 17,
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -0.5139636397361755,
+          -0.26108652353286743,
+          0.0
+        ],
+        [
+          0.5139636397361755,
+          0.26108652353286743,
+          1.2999999523162842
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/goblin_2.glb",
+          "bytes": 2005872,
+          "sha256": "53fbdc3087d0648df2702c688f86c9b4da61aea92ac92083f19606fb020c7771"
+        },
+        "overview": {
+          "path": "models/goblin_2_far.glb",
+          "bytes": 589740,
+          "sha256": "bb17e905eb8a8664a13e2dee3a71fcd51159cbc3f608c82e78eb7dc1e40745d3"
+        },
+        "portrait": {
+          "path": "portraits/goblin_2.png",
+          "bytes": 57593,
+          "sha256": "49fd6881bd09174e96f8a909d670ca9af08637e0cfbdcbdb9f1113a8213824f9"
+        }
+      }
+    },
+    {
+      "key": "goblin_3",
+      "source": "goblin_1",
+      "original_source_sha256": "01ba7bfe5f8d7a0880224514f72253ade834a272dba243293c299ade7879e9f0",
+      "source_sha256": "124b0f7adccbfc01aafbe34f014c59eb2dd051c850c69ce209af6b1bd04e8494",
+      "vertices": 31027,
+      "triangles": 23999,
+      "bones": 17,
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -0.601446807384491,
+          -0.24587760865688324,
+          0.0
+        ],
+        [
+          0.601446807384491,
+          0.24587760865688324,
+          1.2999999523162842
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/goblin_3.glb",
+          "bytes": 2008416,
+          "sha256": "30ab3ab784918bd5c454e3b3fac4da940875f21799d1f1ea24c6bd4eaf2780d7"
+        },
+        "overview": {
+          "path": "models/goblin_3_far.glb",
+          "bytes": 613020,
+          "sha256": "59544365f1b8ad29e6f82afe8878875b2bab5e3d4b986b4d3898a9a47199671d"
+        },
+        "portrait": {
+          "path": "portraits/goblin_3.png",
+          "bytes": 64365,
+          "sha256": "327b44289755bdc5d0264780651bb38e55b802347a506703fdceecfce7ff23b0"
+        }
+      }
+    },
+    {
+      "key": "goblin_4",
+      "source": "goblin_1",
+      "original_source_sha256": "01ba7bfe5f8d7a0880224514f72253ade834a272dba243293c299ade7879e9f0",
+      "source_sha256": "124b0f7adccbfc01aafbe34f014c59eb2dd051c850c69ce209af6b1bd04e8494",
+      "vertices": 31027,
+      "triangles": 23999,
+      "bones": 17,
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -0.5686406493186951,
+          -0.2661561667919159,
+          0.0
+        ],
+        [
+          0.5686406493186951,
+          0.2661561667919159,
+          1.2999999523162842
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/goblin_4.glb",
+          "bytes": 2008224,
+          "sha256": "cc15abc19b259107c01501cc7a3d3eba5dbba6c128a8db0d46dbac849779f37c"
+        },
+        "overview": {
+          "path": "models/goblin_4_far.glb",
+          "bytes": 605484,
+          "sha256": "47f7281b4a7937eade0b42d3ece9e06ca115507dbbd39810341219afe3c0c0de"
+        },
+        "portrait": {
+          "path": "portraits/goblin_4.png",
+          "bytes": 62276,
+          "sha256": "dfbba72707cce314581ea97b23b23bd97b9b3c50baadb11ee4008de35dd87ed4"
+        }
+      }
+    },
+    {
+      "key": "goblin_5",
+      "source": "goblin_1",
+      "original_source_sha256": "01ba7bfe5f8d7a0880224514f72253ade834a272dba243293c299ade7879e9f0",
+      "source_sha256": "124b0f7adccbfc01aafbe34f014c59eb2dd051c850c69ce209af6b1bd04e8494",
+      "vertices": 31027,
+      "triangles": 23999,
+      "bones": 17,
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -0.5358344316482544,
+          -0.24841243028640747,
+          0.0
+        ],
+        [
+          0.5358344316482544,
+          0.24841243028640747,
+          1.2999999523162842
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/goblin_5.glb",
+          "bytes": 2007888,
+          "sha256": "4db0e139fcdc569fd4896c5dd722a558ea6fe23deb04d14ef8568a9bbbba35bf"
+        },
+        "overview": {
+          "path": "models/goblin_5_far.glb",
+          "bytes": 599632,
+          "sha256": "8873d38d5736783b0d5fe069a5a893f76f7c7785f4f4fb0bbb4f736aea33bb0e"
+        },
+        "portrait": {
+          "path": "portraits/goblin_5.png",
+          "bytes": 59321,
+          "sha256": "8c6dd9d66199c2353cdbf865cbe08ceb38696f47330675d920726547e1f16953"
+        }
+      }
+    },
+    {
+      "key": "griffin_1",
+      "source": "griffin_1",
+      "original_source_sha256": "330f1d0ee776ef5b99d20c4f4ef865f49c3265a301f7a8dce6838e0bf41029ea",
+      "source_sha256": "7456e85e622ffb12162abc60ed32c2a45ffc60b653a1b9af0c4fe0f48bbeb764",
+      "vertices": 35288,
+      "triangles": 23999,
+      "bones": 22,
+      "clips": [
+        "attack",
+        "death",
+        "fly",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -1.8187899589538574,
+          -1.8490413427352905,
+          0.0
+        ],
+        [
+          1.8187899589538574,
+          1.8490413427352905,
+          2.700000047683716
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/griffin_1.glb",
+          "bytes": 2360200,
+          "sha256": "ad7bf3c40e4a15325251e3657a17f9f30e76fb84bfeb3a17100b31b25ccedb0c"
+        },
+        "overview": {
+          "path": "models/griffin_1_far.glb",
+          "bytes": 622660,
+          "sha256": "5a6e8325589f07789830eb6b52755e32caa48507c67d9c38fd36fa0d3025668f"
+        },
+        "portrait": {
+          "path": "portraits/griffin_1.png",
+          "bytes": 55954,
+          "sha256": "2bf7e2cdfef781145f6bb44fe12b2a62198fe121d5deef1391c9358c15cefc1b"
+        }
+      }
+    },
+    {
+      "key": "griffin_2",
+      "source": "griffin_1",
+      "original_source_sha256": "330f1d0ee776ef5b99d20c4f4ef865f49c3265a301f7a8dce6838e0bf41029ea",
+      "source_sha256": "7456e85e622ffb12162abc60ed32c2a45ffc60b653a1b9af0c4fe0f48bbeb764",
+      "vertices": 35288,
+      "triangles": 23999,
+      "bones": 22,
+      "clips": [
+        "attack",
+        "death",
+        "fly",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -1.612889289855957,
+          -1.8315976858139038,
+          0.0
+        ],
+        [
+          1.612889289855957,
+          1.8315976858139038,
+          2.700000047683716
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/griffin_2.glb",
+          "bytes": 2347368,
+          "sha256": "2f420e89fcd8d12cdcef91d7c7e5f111a854e6e1fdfc391b1e9d56cc049284da"
+        },
+        "overview": {
+          "path": "models/griffin_2_far.glb",
+          "bytes": 577564,
+          "sha256": "b633568167b579d8a389d8d682af9c2586a58978240cedc5d0975516154b8596"
+        },
+        "portrait": {
+          "path": "portraits/griffin_2.png",
+          "bytes": 52517,
+          "sha256": "910cbb663cc0fff7a908a417ae90cd8e0a93b7eb3cab17b0bce5450631fdd183"
+        }
+      }
+    },
+    {
+      "key": "griffin_3",
+      "source": "griffin_1",
+      "original_source_sha256": "330f1d0ee776ef5b99d20c4f4ef865f49c3265a301f7a8dce6838e0bf41029ea",
+      "source_sha256": "7456e85e622ffb12162abc60ed32c2a45ffc60b653a1b9af0c4fe0f48bbeb764",
+      "vertices": 35288,
+      "triangles": 23999,
+      "bones": 22,
+      "clips": [
+        "attack",
+        "death",
+        "fly",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -2.128371238708496,
+          -1.8883826732635498,
+          0.0
+        ],
+        [
+          2.128371238708496,
+          1.8883826732635498,
+          2.700000047683716
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/griffin_3.glb",
+          "bytes": 2348168,
+          "sha256": "bfca8b19805498fc008ca7fc69326d3f50ad8b8d68a3f5d96a91c08a49dcf5f5"
+        },
+        "overview": {
+          "path": "models/griffin_3_far.glb",
+          "bytes": 582568,
+          "sha256": "201a940d13a9134237437dc04802c9f7c15408ba62e9fb11de4c9286fc0299df"
+        },
+        "portrait": {
+          "path": "portraits/griffin_3.png",
+          "bytes": 48999,
+          "sha256": "cc85ee487152b866a0483249d6760902c4dc61d41acfc3388903589863ddc786"
+        }
+      }
+    },
+    {
+      "key": "griffin_4",
+      "source": "griffin_1",
+      "original_source_sha256": "330f1d0ee776ef5b99d20c4f4ef865f49c3265a301f7a8dce6838e0bf41029ea",
+      "source_sha256": "7456e85e622ffb12162abc60ed32c2a45ffc60b653a1b9af0c4fe0f48bbeb764",
+      "vertices": 35288,
+      "triangles": 23999,
+      "bones": 22,
+      "clips": [
+        "attack",
+        "death",
+        "fly",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -1.7195831537246704,
+          -1.8154224157333374,
+          0.0
+        ],
+        [
+          1.7195831537246704,
+          1.8154224157333374,
+          2.700000047683716
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/griffin_4.glb",
+          "bytes": 2336032,
+          "sha256": "c9ce61549ba570ce6df0a47b6e8b70a4e29636070a3997510fe101f93720c024"
+        },
+        "overview": {
+          "path": "models/griffin_4_far.glb",
+          "bytes": 578632,
+          "sha256": "644224e2a45b9ec5f9b4383d5eff402045845d6c7942fc8600dfd5977d5cb975"
+        },
+        "portrait": {
+          "path": "portraits/griffin_4.png",
+          "bytes": 55101,
+          "sha256": "fe525a33a8389982ebcaf0c3e0af85a764e12bda35af99088e8c585296be8c00"
+        }
+      }
+    },
+    {
+      "key": "griffin_5",
+      "source": "griffin_1",
+      "original_source_sha256": "330f1d0ee776ef5b99d20c4f4ef865f49c3265a301f7a8dce6838e0bf41029ea",
+      "source_sha256": "7456e85e622ffb12162abc60ed32c2a45ffc60b653a1b9af0c4fe0f48bbeb764",
+      "vertices": 35288,
+      "triangles": 23999,
+      "bones": 22,
+      "clips": [
+        "attack",
+        "death",
+        "fly",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -1.8566814661026,
+          -1.8875631093978882,
+          0.0
+        ],
+        [
+          1.8566814661026,
+          1.8875631093978882,
+          2.700000047683716
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/griffin_5.glb",
+          "bytes": 2367968,
+          "sha256": "dd34217ea45829d333a1bf80ace316a31f060a06bba2c4e12a53af575acd621b"
+        },
+        "overview": {
+          "path": "models/griffin_5_far.glb",
+          "bytes": 586404,
+          "sha256": "863a38829d55918a921b17e170fd27c6113311334c476cfdb5680c53251d1f2c"
+        },
+        "portrait": {
+          "path": "portraits/griffin_5.png",
+          "bytes": 54812,
+          "sha256": "bd6e944e02793ef9bfb59c53740d24745ac9fd3b63313e6d1fe61c054777490c"
+        }
+      }
+    },
+    {
+      "key": "harpy_1",
+      "source": "harpy_1",
+      "original_source_sha256": "0feefdb6f3c104ba476d7e7f6cece4e6a183bff3816bc4009a3b6193f2beddd9",
+      "source_sha256": "fa267455080dbbd6870cf5d710ed173543e577fef0adc808a00f8b3f3c2a180d",
+      "vertices": 28786,
+      "triangles": 24000,
+      "bones": 21,
+      "clips": [
+        "attack",
+        "death",
+        "fly",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -1.1857954263687134,
+          -0.4150325655937195,
+          0.0
+        ],
+        [
+          1.1857954263687134,
+          0.4150325655937195,
+          1.899999976158142
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/harpy_1.glb",
+          "bytes": 1993476,
+          "sha256": "ca3695cc4870c0590b510244b672703956d2b762ecfb0aac8a1d8faa4b200c5a"
+        },
+        "overview": {
+          "path": "models/harpy_1_far.glb",
+          "bytes": 469908,
+          "sha256": "661d605cecf56c2826098cfa8a099c12f82cf897b63cf6efa05e472dbd037247"
+        },
+        "portrait": {
+          "path": "portraits/harpy_1.png",
+          "bytes": 53400,
+          "sha256": "ae90ba04effc3b0b2fc40c8acc66a87e3f9545527fa370fddb9e51c9ebe6647f"
+        }
+      }
+    },
+    {
+      "key": "harpy_2",
+      "source": "harpy_2",
+      "original_source_sha256": "a92f96aad2d92a13c0db7397a03ec42d17ea1d5f64b45bc97dd52504fcd118f4",
+      "source_sha256": "79e4a339a39090f0a614c2254cd5b68a2578bcb15f88d6c0181ff74cc3f0fc42",
+      "vertices": 37527,
+      "triangles": 24000,
+      "bones": 21,
+      "clips": [
+        "attack",
+        "death",
+        "fly",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -1.0592821836471558,
+          -0.47189000248908997,
+          0.0
+        ],
+        [
+          1.0592821836471558,
+          0.47189000248908997,
+          1.8999998569488525
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/harpy_2.glb",
+          "bytes": 2255576,
+          "sha256": "a1735afe734668ff9163368bb56014690ab0a8bc83d59724cef4d49ae724ed18"
+        },
+        "overview": {
+          "path": "models/harpy_2_far.glb",
+          "bytes": 643280,
+          "sha256": "969672381df6b9d1c0664abc3e43468995c70f5af5ddabda0ad4119d48d62216"
+        },
+        "portrait": {
+          "path": "portraits/harpy_2.png",
+          "bytes": 70267,
+          "sha256": "10098eed8696c1163deacebeb92937242ac6432e105fccdfc4ed053945c05812"
+        }
+      }
+    },
+    {
+      "key": "harpy_3",
+      "source": "harpy_3",
+      "original_source_sha256": "e0593fbddea8df6ea6c9ab2887c3828975e6835d17a406bcaa9fc74048c2ebac",
+      "source_sha256": "6a47febe4a787986557bc25b0fb893366ffd936c44c67f1af078b4a981bf76e2",
+      "vertices": 32471,
+      "triangles": 24000,
+      "bones": 21,
+      "clips": [
+        "attack",
+        "death",
+        "fly",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -1.2156422138214111,
+          -0.4453286826610565,
+          0.0
+        ],
+        [
+          1.2156422138214111,
+          0.4453286826610565,
+          1.9000000953674316
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/harpy_3.glb",
+          "bytes": 2144724,
+          "sha256": "7ca48f3c539c882411a8eaedee923b7e55d5e26a9764f10b50c73d1ea92a654e"
+        },
+        "overview": {
+          "path": "models/harpy_3_far.glb",
+          "bytes": 597392,
+          "sha256": "ac1a625a216718b55cbc0b6c6dae63d671a4207f179decb5148421dd7369f4b3"
+        },
+        "portrait": {
+          "path": "portraits/harpy_3.png",
+          "bytes": 52290,
+          "sha256": "6beb91c89dc85ca16d5d3e05d93a7e30ce6f4a609fa324f943416146d563af39"
+        }
+      }
+    },
+    {
+      "key": "harpy_4",
+      "source": "harpy_4",
+      "original_source_sha256": "715e3248d395894d5366eb422b4c4363f56a15e6d8a2d2f6a127d7e5642bfd49",
+      "source_sha256": "58ae959162631b7ecf1d9d7701764fd5db4034259d48f8579d42cf0b9c584f20",
+      "vertices": 30865,
+      "triangles": 24000,
+      "bones": 21,
+      "clips": [
+        "attack",
+        "death",
+        "fly",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -1.4667222499847412,
+          -0.7089205980300903,
+          0.0
+        ],
+        [
+          1.4667222499847412,
+          0.7089205980300903,
+          1.9000000953674316
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/harpy_4.glb",
+          "bytes": 2028452,
+          "sha256": "bd56172629b6b6535b22c8cd4a3349cbb7e9ab43145f417842c053e01d1d9c3e"
+        },
+        "overview": {
+          "path": "models/harpy_4_far.glb",
+          "bytes": 589336,
+          "sha256": "7e08204efc46a7d01e3535767e19a5fdb4b8d3c12e66b9f180f34a6e4e3e3ded"
+        },
+        "portrait": {
+          "path": "portraits/harpy_4.png",
+          "bytes": 36176,
+          "sha256": "cce090918b677f3631255b8a8b4f85cbd7f102ecde7288e373efbddf57b732e9"
+        }
+      }
+    },
+    {
+      "key": "harpy_5",
+      "source": "harpy_5",
+      "original_source_sha256": "750b83917d4846ee2ffa45240f44a3339e7e56ecda65e162829fd513f68e5611",
+      "source_sha256": "8bb505aec14cb80e2f84f3c5e3542a6202b58c37490e991befe071c19abdd52c",
+      "vertices": 35422,
+      "triangles": 23998,
+      "bones": 21,
+      "clips": [
+        "attack",
+        "death",
+        "fly",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -1.1830909252166748,
+          -0.4673890769481659,
+          0.0
+        ],
+        [
+          1.1830909252166748,
+          0.4673890769481659,
+          1.899999976158142
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/harpy_5.glb",
+          "bytes": 2261428,
+          "sha256": "c9f95071384a5f61e0b55f9c3c6eb64b0ca0c6b31b7e7316a981f9be355c2cfc"
+        },
+        "overview": {
+          "path": "models/harpy_5_far.glb",
+          "bytes": 659516,
+          "sha256": "58e39b266b099b525eb05a836bbd7e6f4c217e006cf84b00a40e6a25a660f8e7"
+        },
+        "portrait": {
+          "path": "portraits/harpy_5.png",
+          "bytes": 59165,
+          "sha256": "c965d184f466847cb7a713aa234b55cdcf928bd9668df95a64c0bb5b27a9627b"
+        }
+      }
+    },
+    {
+      "key": "orc_1",
+      "source": "orc_1",
+      "original_source_sha256": "da8dce2461b4ad47a5357c322844d7464e01e582c4cbe7ff23c7db33ada9e254",
+      "source_sha256": "49e40ad098b4244d2887bf87bb903dfd6bb40b8bac77eabcfdf6ddee8ccd73dc",
+      "vertices": 30881,
+      "triangles": 24000,
+      "bones": 17,
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -1.0710537433624268,
+          -0.42468810081481934,
+          0.0
+        ],
+        [
+          1.0710537433624268,
+          0.42468810081481934,
+          2.25
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/orc_1.glb",
+          "bytes": 2012188,
+          "sha256": "c8fb951f2f74e10e3f69567ea0f45566320f0abcaa30f0f514c14db0a3a8258e"
+        },
+        "overview": {
+          "path": "models/orc_1_far.glb",
+          "bytes": 514252,
+          "sha256": "9a37c6dfa4e1777636885f2442edfae99f91ae6c6ece42265ce4fb0877663c91"
+        },
+        "portrait": {
+          "path": "portraits/orc_1.png",
+          "bytes": 72754,
+          "sha256": "d767e3890e1e0f413c530c967e93318f5deb8b049eb94fe45d85a46f59842bb8"
+        }
+      }
+    },
+    {
+      "key": "orc_2",
+      "source": "orc_1",
+      "original_source_sha256": "da8dce2461b4ad47a5357c322844d7464e01e582c4cbe7ff23c7db33ada9e254",
+      "source_sha256": "49e40ad098b4244d2887bf87bb903dfd6bb40b8bac77eabcfdf6ddee8ccd73dc",
+      "vertices": 30881,
+      "triangles": 24000,
+      "bones": 17,
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -1.0067905187606812,
+          -0.4322356879711151,
+          0.0
+        ],
+        [
+          1.0067905187606812,
+          0.4322356879711151,
+          2.25
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/orc_2.glb",
+          "bytes": 2006856,
+          "sha256": "bd4d2c307f44493e86156f7a9ff500e83c6d36df005a2b5234f9402efbf2f4dc"
+        },
+        "overview": {
+          "path": "models/orc_2_far.glb",
+          "bytes": 524144,
+          "sha256": "317d00d334077c054778f535b461080eb639520a58605c2738d852ffd9aa49d8"
+        },
+        "portrait": {
+          "path": "portraits/orc_2.png",
+          "bytes": 69374,
+          "sha256": "b6463fe6f07aaac429d026c5bc43077af6a384de4efe3fcac6aa2145095f1bf3"
+        }
+      }
+    },
+    {
+      "key": "orc_3",
+      "source": "orc_1",
+      "original_source_sha256": "da8dce2461b4ad47a5357c322844d7464e01e582c4cbe7ff23c7db33ada9e254",
+      "source_sha256": "49e40ad098b4244d2887bf87bb903dfd6bb40b8bac77eabcfdf6ddee8ccd73dc",
+      "vertices": 30881,
+      "triangles": 24000,
+      "bones": 17,
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -1.178159236907959,
+          -0.4200441539287567,
+          0.0
+        ],
+        [
+          1.178159236907959,
+          0.4200441539287567,
+          2.25
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/orc_3.glb",
+          "bytes": 2015960,
+          "sha256": "4f98dac0028391eecad1f1ff3d6a459d4046dd654a5cbee036a9ef8be2c596d5"
+        },
+        "overview": {
+          "path": "models/orc_3_far.glb",
+          "bytes": 522480,
+          "sha256": "179ddb0335d2ec103567f44b6333a9ad72d16a233a66254f334d7270541e781b"
+        },
+        "portrait": {
+          "path": "portraits/orc_3.png",
+          "bytes": 71145,
+          "sha256": "1e3c59ee3e1bf33e3ca611dd244de4a2368e95a751b613d7cc01efe812243cc3"
+        }
+      }
+    },
+    {
+      "key": "orc_4",
+      "source": "orc_1",
+      "original_source_sha256": "da8dce2461b4ad47a5357c322844d7464e01e582c4cbe7ff23c7db33ada9e254",
+      "source_sha256": "49e40ad098b4244d2887bf87bb903dfd6bb40b8bac77eabcfdf6ddee8ccd73dc",
+      "vertices": 30881,
+      "triangles": 24000,
+      "bones": 17,
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -1.1138958930969238,
+          -0.43767380714416504,
+          0.0
+        ],
+        [
+          1.1138958930969238,
+          0.43767380714416504,
+          2.25
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/orc_4.glb",
+          "bytes": 2008860,
+          "sha256": "ba8a29020a7baffb33d73ca35e97c6a4f66f793b79b3c16609df3b7322f6eaf9"
+        },
+        "overview": {
+          "path": "models/orc_4_far.glb",
+          "bytes": 510332,
+          "sha256": "213dc38f7aca1fddb31a3b3e20a41436257854141072943eb1037016a37f69cc"
+        },
+        "portrait": {
+          "path": "portraits/orc_4.png",
+          "bytes": 75027,
+          "sha256": "a59aee32b19e6c513b14d5e3898be8a98da74c62a50860854d3f90580afecc2a"
+        }
+      }
+    },
+    {
+      "key": "orc_5",
+      "source": "orc_1",
+      "original_source_sha256": "da8dce2461b4ad47a5357c322844d7464e01e582c4cbe7ff23c7db33ada9e254",
+      "source_sha256": "49e40ad098b4244d2887bf87bb903dfd6bb40b8bac77eabcfdf6ddee8ccd73dc",
+      "vertices": 30881,
+      "triangles": 24000,
+      "bones": 17,
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -1.0496326684951782,
+          -0.421592116355896,
+          0.0
+        ],
+        [
+          1.0496326684951782,
+          0.421592116355896,
+          2.25
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/orc_5.glb",
+          "bytes": 2014780,
+          "sha256": "f2f6267fc05de581a3de8421115d1bf2142ac3bca05f26af5dfdeb60ccdc75bd"
+        },
+        "overview": {
+          "path": "models/orc_5_far.glb",
+          "bytes": 525156,
+          "sha256": "eabe78d78e4f8e9c7e803d6375b7ba5068ad82b99c04cf7f02a9571a3a8ec4d5"
+        },
+        "portrait": {
+          "path": "portraits/orc_5.png",
+          "bytes": 71887,
+          "sha256": "112f0228f188e29d843f9c452045ebf657a01e013d594514f10b9c2e6c3d3aaf"
+        }
+      }
+    },
+    {
+      "key": "stone_golem_1",
+      "source": "stone_golem_1",
+      "original_source_sha256": "73608babaa7442bc5cf6dcbe6731650b63b655d1c8bc47c93e8c4c7b477213cd",
+      "source_sha256": "d7c255a5b42a12295f59e7a22568af465ffc5af1e2ce68e11c3003da7f7a5c67",
+      "vertices": 30272,
+      "triangles": 24000,
+      "bones": 21,
+      "clips": [
+        "attack",
+        "death",
+        "fly",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -1.6395223140716553,
+          -1.0111587047576904,
+          0.0
+        ],
+        [
+          1.6395223140716553,
+          1.0111587047576904,
+          3.299999952316284
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/stone_golem_1.glb",
+          "bytes": 2128052,
+          "sha256": "d7c4415016c66643a732fc7e283b30ba263e931ea363c7ebd3dc79dc2d940683"
+        },
+        "overview": {
+          "path": "models/stone_golem_1_far.glb",
+          "bytes": 608016,
+          "sha256": "734a74edf6f4f64884b77a5c00d81bfe724a9e2ea79312de75b2a5ad2046ce1c"
+        },
+        "portrait": {
+          "path": "portraits/stone_golem_1.png",
+          "bytes": 114629,
+          "sha256": "42780f11720851fa80f52a887a7a727ad82fc03e1a983c35f1cd47a50e723745"
+        }
+      }
+    },
+    {
+      "key": "stone_golem_2",
+      "source": "stone_golem_2",
+      "original_source_sha256": "28f41d44e31276c5a731b55c2382e14398aef8a0fe4a07916f58295e4a79dee4",
+      "source_sha256": "15fa80c662776641bd3088e768e2513aa6fa0ef66c9c2f284070e79a82c610a4",
+      "vertices": 23440,
+      "triangles": 24187,
+      "bones": 21,
+      "clips": [
+        "attack",
+        "death",
+        "fly",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -1.8088715076446533,
+          -0.8952324986457825,
+          0.0
+        ],
+        [
+          1.8088715076446533,
+          0.8952324986457825,
+          3.299999952316284
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/stone_golem_2.glb",
+          "bytes": 1859360,
+          "sha256": "e5881eccb7a5b63b9a43fce11a013c83ac80f7bc15bc70096269ad4d8d8e110b"
+        },
+        "overview": {
+          "path": "models/stone_golem_2_far.glb",
+          "bytes": 668640,
+          "sha256": "2d2034368449da49c1298d9fe7bd0acb8a17b520f8aa6f100294837477471dd4"
+        },
+        "portrait": {
+          "path": "portraits/stone_golem_2.png",
+          "bytes": 97060,
+          "sha256": "2cae409a92b63fb367fd6d3cbaaebc33e5ab4aa6d91ee48598dfdb043a539384"
+        }
+      }
+    },
+    {
+      "key": "stone_golem_3",
+      "source": "stone_golem_3",
+      "original_source_sha256": "5ebfac7bf57f2e6d77b14307332f982053b5a9c51d62e2557b7b27a203786541",
+      "source_sha256": "4fc56306014f899dfc823349d5a9ffe2d5dbf6dfcb82a5f722edd955b4516d70",
+      "vertices": 20038,
+      "triangles": 22576,
+      "bones": 21,
+      "clips": [
+        "attack",
+        "death",
+        "fly",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -1.9812517166137695,
+          -0.7706908583641052,
+          0.0
+        ],
+        [
+          1.9812517166137695,
+          0.7706908583641052,
+          3.299999952316284
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/stone_golem_3.glb",
+          "bytes": 1655772,
+          "sha256": "b5a770958011e411767a0e9f79291580cddaa9c93e2ee89ea6fd06d9ef99ca39"
+        },
+        "overview": {
+          "path": "models/stone_golem_3_far.glb",
+          "bytes": 706264,
+          "sha256": "cf07db44af05bb52bfd5e4574327ac1e081b9628088a9ce2b9a49739b1f53d0b"
+        },
+        "portrait": {
+          "path": "portraits/stone_golem_3.png",
+          "bytes": 89849,
+          "sha256": "77d6a5de5801722f0d2ce4337c0f7df43ad6f64388219a1517e83456ccdd21b0"
+        }
+      }
+    },
+    {
+      "key": "stone_golem_4",
+      "source": "stone_golem_4",
+      "original_source_sha256": "9931c18adf45361b25c9b103d58b0f7dd1490bed5d9c5ab59dcbb07ed01f7883",
+      "source_sha256": "3817b53cffa72135d165d16b082bbe6bc0a64f063f134895e8733fc5523e9366",
+      "vertices": 25662,
+      "triangles": 24185,
+      "bones": 21,
+      "clips": [
+        "attack",
+        "death",
+        "fly",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -2.063189744949341,
+          -1.5523903369903564,
+          0.0
+        ],
+        [
+          2.063189744949341,
+          1.5523903369903564,
+          3.299999952316284
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/stone_golem_4.glb",
+          "bytes": 1938452,
+          "sha256": "73de5b16a84dd28b598aa33f7b050309764a398e652f9c36b5b300d45d22fb52"
+        },
+        "overview": {
+          "path": "models/stone_golem_4_far.glb",
+          "bytes": 698596,
+          "sha256": "bdd2926b9eafb9e0efa7ac00f4329eeb82c38ccadf633baafb052289a0aff25f"
+        },
+        "portrait": {
+          "path": "portraits/stone_golem_4.png",
+          "bytes": 96702,
+          "sha256": "189f62ba0e246bfad02e8ae87143d04b33f8e35821584dbd8815c58822cc37ac"
+        }
+      }
+    },
+    {
+      "key": "stone_golem_5",
+      "source": "stone_golem_5",
+      "original_source_sha256": "732e06d8dbae257e890ea666750984fb9ba140346422e3dcb29050bcc1ad914d",
+      "source_sha256": "f4d3e1a72455ce10540c3831e7d9e4c2bb330a4cac2c33518833d454597bf6a2",
+      "vertices": 27416,
+      "triangles": 24241,
+      "bones": 21,
+      "clips": [
+        "attack",
+        "death",
+        "fly",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -1.8294090032577515,
+          -1.4238307476043701,
+          0.0
+        ],
+        [
+          1.8294090032577515,
+          1.4238307476043701,
+          3.299999713897705
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/stone_golem_5.glb",
+          "bytes": 2064588,
+          "sha256": "5d02c7a01fa9dcd71028eccf8abdbcffa240e12aeffec74b90517f204dc95116"
+        },
+        "overview": {
+          "path": "models/stone_golem_5_far.glb",
+          "bytes": 714384,
+          "sha256": "a2f9258c0c12d43a84cb6d14d19d97992809fb139bd9703f751365a38e6a3975"
+        },
+        "portrait": {
+          "path": "portraits/stone_golem_5.png",
+          "bytes": 107113,
+          "sha256": "27f5e6f74b31f9f0d8f9461f8dfaad21881d6305d236b20947cf6c704b7cd96f"
+        }
+      }
+    },
+    {
+      "key": "troll_1",
+      "source": "troll_1",
+      "original_source_sha256": "797e0262e5c5aa0093b1e5cf74c50072eca4e76de581c5131a0a31e18232cede",
+      "source_sha256": "4b6610b16f5802f63660c82b851c3611e2b8262592fe404008365f9d272bb669",
+      "vertices": 27183,
+      "triangles": 24112,
+      "bones": 17,
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -1.9744490385055542,
+          -1.1668708324432373,
+          0.0
+        ],
+        [
+          1.9744490385055542,
+          1.1668708324432373,
+          3.5999999046325684
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/troll_1.glb",
+          "bytes": 1876532,
+          "sha256": "afac65c78a9a9f306cb1855f9321723fcb879a105f1df2a0e48cea62432446cb"
+        },
+        "overview": {
+          "path": "models/troll_1_far.glb",
+          "bytes": 524248,
+          "sha256": "4649b3f0cbf479dac79da7f1e560181fc2d7b6ce31d41e8fbec779119f90855f"
+        },
+        "portrait": {
+          "path": "portraits/troll_1.png",
+          "bytes": 81742,
+          "sha256": "7659615687377a9021e3c625a7fe32df043cd663f42ed79d99e31a1cb2b764ba"
+        }
+      }
+    },
+    {
+      "key": "troll_2",
+      "source": "troll_1",
+      "original_source_sha256": "797e0262e5c5aa0093b1e5cf74c50072eca4e76de581c5131a0a31e18232cede",
+      "source_sha256": "4b6610b16f5802f63660c82b851c3611e2b8262592fe404008365f9d272bb669",
+      "vertices": 27183,
+      "triangles": 24112,
+      "bones": 17,
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -1.8559819459915161,
+          -1.1749494075775146,
+          0.0
+        ],
+        [
+          1.8559819459915161,
+          1.1749494075775146,
+          3.5999999046325684
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/troll_2.glb",
+          "bytes": 1872936,
+          "sha256": "9da774753e4324bbec95b132a2fcb179f58d882808b1d6c673866b5a1e2d28f7"
+        },
+        "overview": {
+          "path": "models/troll_2_far.glb",
+          "bytes": 514064,
+          "sha256": "29bf7909a08f88cbef6294dfd7806afd8726207b78a9b3e5485df992b5cad54c"
+        },
+        "portrait": {
+          "path": "portraits/troll_2.png",
+          "bytes": 86132,
+          "sha256": "b091cbd86100dc1ac72246673c3f3639887ea3cad1ec0355f6cf2b0e1a916e02"
+        }
+      }
+    },
+    {
+      "key": "troll_3",
+      "source": "troll_1",
+      "original_source_sha256": "797e0262e5c5aa0093b1e5cf74c50072eca4e76de581c5131a0a31e18232cede",
+      "source_sha256": "4b6610b16f5802f63660c82b851c3611e2b8262592fe404008365f9d272bb669",
+      "vertices": 27183,
+      "triangles": 24112,
+      "bones": 17,
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -2.171893835067749,
+          -1.1611051559448242,
+          0.0
+        ],
+        [
+          2.171893835067749,
+          1.1611051559448242,
+          3.5999999046325684
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/troll_3.glb",
+          "bytes": 1889432,
+          "sha256": "ca3b008a296fc9872e916f5430a3dbd887d2959807cca145b4f8177a630eca3a"
+        },
+        "overview": {
+          "path": "models/troll_3_far.glb",
+          "bytes": 544920,
+          "sha256": "bc39d81bb30abaa69dad2309c8d0d3c017e0d147ecc45ea03531a4e402687a8c"
+        },
+        "portrait": {
+          "path": "portraits/troll_3.png",
+          "bytes": 76529,
+          "sha256": "3b1ece69cf9cf873365d5b042277b16928265c3d1a8c32f7fdcf5656cdf9f265"
+        }
+      }
+    },
+    {
+      "key": "troll_4",
+      "source": "troll_1",
+      "original_source_sha256": "797e0262e5c5aa0093b1e5cf74c50072eca4e76de581c5131a0a31e18232cede",
+      "source_sha256": "4b6610b16f5802f63660c82b851c3611e2b8262592fe404008365f9d272bb669",
+      "vertices": 27183,
+      "triangles": 24112,
+      "bones": 17,
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -2.05342698097229,
+          -1.183087944984436,
+          0.0
+        ],
+        [
+          2.05342698097229,
+          1.183087944984436,
+          3.5999999046325684
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/troll_4.glb",
+          "bytes": 1874044,
+          "sha256": "2fa5e99d8eaf21abac5a5d129e9085efa172e4aeace2484d6e20f7918a55900a"
+        },
+        "overview": {
+          "path": "models/troll_4_far.glb",
+          "bytes": 515208,
+          "sha256": "d408c983e6bd72bf5a7c1783bd8230399c601b62b0ee07df9944491030592573"
+        },
+        "portrait": {
+          "path": "portraits/troll_4.png",
+          "bytes": 79236,
+          "sha256": "ce88f3a9e712a9342dc6a2f00c9648cec171e85ae7259e6e420c5278538b0ad4"
+        }
+      }
+    },
+    {
+      "key": "troll_5",
+      "source": "troll_1",
+      "original_source_sha256": "797e0262e5c5aa0093b1e5cf74c50072eca4e76de581c5131a0a31e18232cede",
+      "source_sha256": "4b6610b16f5802f63660c82b851c3611e2b8262592fe404008365f9d272bb669",
+      "vertices": 27183,
+      "triangles": 24112,
+      "bones": 17,
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -1.9349600076675415,
+          -1.163027048110962,
+          0.0
+        ],
+        [
+          1.9349600076675415,
+          1.163027048110962,
+          3.5999999046325684
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/troll_5.glb",
+          "bytes": 1886512,
+          "sha256": "353ad15e6d8a728219bd7c6ee13dfa4df83f2ade6e261bb28596510a423d20dc"
+        },
+        "overview": {
+          "path": "models/troll_5_far.glb",
+          "bytes": 541144,
+          "sha256": "fde5cead65f6fd7d0bcd451214b02ad8847364bd1369bd5a387a71d252f7cf50"
+        },
+        "portrait": {
+          "path": "portraits/troll_5.png",
+          "bytes": 84259,
+          "sha256": "5edb471130b84e9e19c8cf737f428957c8c6a2da0be0d7d04f653a512d715427"
+        }
+      }
+    },
+    {
+      "key": "unicorn_1",
+      "source": "unicorn_1",
+      "original_source_sha256": "13759e8b18675f8252284ca12f1759fca479894e17a7468176b39b025b6f2ceb",
+      "source_sha256": "7dbe5f1189ef9410e2badaf4b80a71c8326cc0b300828a9b8962bb2910c72c80",
+      "vertices": 20941,
+      "triangles": 23999,
+      "bones": 18,
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -0.3270038068294525,
+          -1.262976050376892,
+          0.0
+        ],
+        [
+          0.3270038068294525,
+          1.262976050376892,
+          2.25
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/unicorn_1.glb",
+          "bytes": 1509692,
+          "sha256": "0f18ec736c46afe864e417d6e995e4ab5e60054cbb6c86ccd4f95f168cd6d733"
+        },
+        "overview": {
+          "path": "models/unicorn_1_far.glb",
+          "bytes": 502488,
+          "sha256": "90f7af144302192881dde7b71d7cf59e499e36bbcaf5bb81d759cd16c5dbf11c"
+        },
+        "portrait": {
+          "path": "portraits/unicorn_1.png",
+          "bytes": 45772,
+          "sha256": "2303564baa5a736f3951eaad8a97890d4ed2a136f7531477339590dcc3775f91"
+        }
+      }
+    },
+    {
+      "key": "unicorn_2",
+      "source": "unicorn_1",
+      "original_source_sha256": "13759e8b18675f8252284ca12f1759fca479894e17a7468176b39b025b6f2ceb",
+      "source_sha256": "7dbe5f1189ef9410e2badaf4b80a71c8326cc0b300828a9b8962bb2910c72c80",
+      "vertices": 20941,
+      "triangles": 23999,
+      "bones": 18,
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -0.28998449444770813,
+          -1.2510610818862915,
+          0.0
+        ],
+        [
+          0.28998449444770813,
+          1.2510610818862915,
+          2.25
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/unicorn_2.glb",
+          "bytes": 1494968,
+          "sha256": "10f20f2f649e002e600b0ef1ca05a51bf63abe37c2aff4733989201c9deab055"
+        },
+        "overview": {
+          "path": "models/unicorn_2_far.glb",
+          "bytes": 476976,
+          "sha256": "eaee33502e01c327526e45128c69e5373a2baec69a7b8487ec170028fd1f1814"
+        },
+        "portrait": {
+          "path": "portraits/unicorn_2.png",
+          "bytes": 42711,
+          "sha256": "70cdabf91489a8fa4e0d49cc7aa009029ae221faa3b079e7b781231e509ec516"
+        }
+      }
+    },
+    {
+      "key": "unicorn_3",
+      "source": "unicorn_3",
+      "original_source_sha256": "e381de5c2437f5651a54d369811d2e769e4b80d32b75a922367b4ba466b37354",
+      "source_sha256": "61811f113cde8a6b43410d6c5d7f8a639857567d490dd513f89613d2e3c138f6",
+      "vertices": 20820,
+      "triangles": 23998,
+      "bones": 18,
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -0.40025919675827026,
+          -1.4238370656967163,
+          0.0
+        ],
+        [
+          0.40025919675827026,
+          1.4238370656967163,
+          2.25
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/unicorn_3.glb",
+          "bytes": 1562248,
+          "sha256": "3e04cd4c64e5aa404919383d195ab498ee4276888d1a5f346ea356daac907f7b"
+        },
+        "overview": {
+          "path": "models/unicorn_3_far.glb",
+          "bytes": 563196,
+          "sha256": "527403cc020b64d25747e067aecd89dabfd7e439695f1562b9effe869a29b2dc"
+        },
+        "portrait": {
+          "path": "portraits/unicorn_3.png",
+          "bytes": 41026,
+          "sha256": "1782c4e93de718f76c4e863a22354c080274398dd986dc3d393e207cf3f86bfe"
+        }
+      }
+    },
+    {
+      "key": "unicorn_4",
+      "source": "unicorn_1",
+      "original_source_sha256": "13759e8b18675f8252284ca12f1759fca479894e17a7468176b39b025b6f2ceb",
+      "source_sha256": "7dbe5f1189ef9410e2badaf4b80a71c8326cc0b300828a9b8962bb2910c72c80",
+      "vertices": 20941,
+      "triangles": 23999,
+      "bones": 18,
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -0.3091672658920288,
+          -1.2400128841400146,
+          0.0
+        ],
+        [
+          0.3091672658920288,
+          1.2400128841400146,
+          2.25
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/unicorn_4.glb",
+          "bytes": 1505540,
+          "sha256": "3bad802cbe8a49313711e9717ed5ca9475c7d399261ee27244a53156f05dd3de"
+        },
+        "overview": {
+          "path": "models/unicorn_4_far.glb",
+          "bytes": 478260,
+          "sha256": "fb92f4fabeb6c4f06347cdde8bbeef7d27efaadd7786e4a6933e26b2933e4faf"
+        },
+        "portrait": {
+          "path": "portraits/unicorn_4.png",
+          "bytes": 44120,
+          "sha256": "c8f903bf84d59aa98e1424db5cca4e0d6f27510470821c7de87af64f3e11f9cd"
+        }
+      }
+    },
+    {
+      "key": "unicorn_5",
+      "source": "unicorn_1",
+      "original_source_sha256": "13759e8b18675f8252284ca12f1759fca479894e17a7468176b39b025b6f2ceb",
+      "source_sha256": "7dbe5f1189ef9410e2badaf4b80a71c8326cc0b300828a9b8962bb2910c72c80",
+      "vertices": 20941,
+      "triangles": 23999,
+      "bones": 18,
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -0.33381637930870056,
+          -1.2892879247665405,
+          0.0
+        ],
+        [
+          0.33381637930870056,
+          1.2892879247665405,
+          2.25
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/unicorn_5.glb",
+          "bytes": 1497696,
+          "sha256": "58e0f864187d9f947c67223aac6f661ad7f481d00a0f8bdea9d90c9fe2b3eecc"
+        },
+        "overview": {
+          "path": "models/unicorn_5_far.glb",
+          "bytes": 480996,
+          "sha256": "9d7e533bcb5ec45787d4c564e312a099b9fe577b0543d7fea8bd57b0cc17df88"
+        },
+        "portrait": {
+          "path": "portraits/unicorn_5.png",
+          "bytes": 44578,
+          "sha256": "b4c2cde2eca38e0fcbefa95b1ec0db417883571547b75d5bb1afefc80f07bf15"
+        }
+      }
+    },
+    {
+      "key": "wolf_1",
+      "source": "wolf_1",
+      "original_source_sha256": "bceeda8b26b3d7a4cdea3d8d91d854d9a54feb1f9d06f9816301585ac3018429",
+      "source_sha256": "3ef05563f123a59336c6dde16101d0393d2ecefa8d62db4b08d7ce594099dea1",
+      "vertices": 30829,
+      "triangles": 23999,
+      "bones": 18,
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -0.20525333285331726,
+          -0.5858625173568726,
+          0.0
+        ],
+        [
+          0.20525333285331726,
+          0.5858625173568726,
+          1.0
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/wolf_1.glb",
+          "bytes": 2082544,
+          "sha256": "36bcc66f8810000d94fb17ed6f411d4bb5dc8c04ac08e9b6c0b1d7ec7b2497e7"
+        },
+        "overview": {
+          "path": "models/wolf_1_far.glb",
+          "bytes": 598020,
+          "sha256": "9807b820a8a163ccbb580feeff8ef88cc9ead925b7ae02b4315f7dff3f2e31ab"
+        },
+        "portrait": {
+          "path": "portraits/wolf_1.png",
+          "bytes": 56177,
+          "sha256": "b872c997e0792cb5dfaee681f38e2ae968aa69ad29850b43f1372526ad5e2ebc"
+        }
+      }
+    },
+    {
+      "key": "wolf_2",
+      "source": "wolf_2",
+      "original_source_sha256": "f77952cb966a3b9b9c7ebc94929f3a8da85a1a8949331b5a313a30b9757ee4c0",
+      "source_sha256": "01a748b172873e786878df9ea3301ebc816ab693cb74cbde3f01b20cb9432aec",
+      "vertices": 33088,
+      "triangles": 23999,
+      "bones": 18,
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -0.1536942720413208,
+          -0.653437077999115,
+          0.0
+        ],
+        [
+          0.1536942720413208,
+          0.653437077999115,
+          1.0
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/wolf_2.glb",
+          "bytes": 2213920,
+          "sha256": "1640c6066c7b917153005400a76d11cad5d41dc703458d0c29cf7e06cb8ab58b"
+        },
+        "overview": {
+          "path": "models/wolf_2_far.glb",
+          "bytes": 593400,
+          "sha256": "0cd782061b90ff2c1522034a8ab1d4bf77f8d78b3fd6fee5292ff5e7c4ee9a93"
+        },
+        "portrait": {
+          "path": "portraits/wolf_2.png",
+          "bytes": 43064,
+          "sha256": "ede74ca558997e556f6d76c31b674868f03dcf4aa70e1f53519b7eba3032a8b3"
+        }
+      }
+    },
+    {
+      "key": "wolf_3",
+      "source": "wolf_3",
+      "original_source_sha256": "d1a9f40ebd6db7eac3650fcf9d40e9339769a1b8765223f0c54add01553a544a",
+      "source_sha256": "29ef51cdef03da8f6386720837a7c494451d2ea45f48b81eae9d72ac6197d1eb",
+      "vertices": 35522,
+      "triangles": 24000,
+      "bones": 18,
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -0.2123989313840866,
+          -0.6334021091461182,
+          0.0
+        ],
+        [
+          0.2123989313840866,
+          0.6334021091461182,
+          1.0
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/wolf_3.glb",
+          "bytes": 2275504,
+          "sha256": "860f84340aeeaa385b967dcdc7dd81abf2fb9301215735d9bcbb45c72a2a868f"
+        },
+        "overview": {
+          "path": "models/wolf_3_far.glb",
+          "bytes": 609928,
+          "sha256": "e58fc51c2fea3f08aee5346f2f21f38436af22b35fa516dadac4adebdbca46db"
+        },
+        "portrait": {
+          "path": "portraits/wolf_3.png",
+          "bytes": 50300,
+          "sha256": "22481acf692bfe99e5b49a4c27bb04286b31976c3d1313d25da9d877ab75b408"
+        }
+      }
+    },
+    {
+      "key": "wolf_4",
+      "source": "wolf_1",
+      "original_source_sha256": "bceeda8b26b3d7a4cdea3d8d91d854d9a54feb1f9d06f9816301585ac3018429",
+      "source_sha256": "3ef05563f123a59336c6dde16101d0393d2ecefa8d62db4b08d7ce594099dea1",
+      "vertices": 30829,
+      "triangles": 23999,
+      "bones": 18,
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -0.19405770301818848,
+          -0.575210452079773,
+          0.0
+        ],
+        [
+          0.19405770301818848,
+          0.575210452079773,
+          1.0
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/wolf_4.glb",
+          "bytes": 2101660,
+          "sha256": "229c5f99925d6f6beffb50b14e7bfb77247a2bb9c8a9eb4c340581f004fba842"
+        },
+        "overview": {
+          "path": "models/wolf_4_far.glb",
+          "bytes": 584104,
+          "sha256": "bfd840f25fc5228f8294dd82c82516cc496e78f640dcdc5719d8fe6fec5c5080"
+        },
+        "portrait": {
+          "path": "portraits/wolf_4.png",
+          "bytes": 55931,
+          "sha256": "f82af47bf31c9ec3eef193ec7b48b896f2b54f127d0a3a04eecf2a36dd70c932"
+        }
+      }
+    },
+    {
+      "key": "wolf_5",
+      "source": "wolf_5",
+      "original_source_sha256": "ff8dfd330625ffbba536532a6b3c6bab3b5747b340e3ccc85aa474cb2198b798",
+      "source_sha256": "5bd43b2d40d3b3866d9a9f3d9cb6067f3901e8c93735877b1ad49a8f5f3f6540",
+      "vertices": 32819,
+      "triangles": 24000,
+      "bones": 18,
+      "clips": [
+        "attack",
+        "death",
+        "idle",
+        "run",
+        "sleep",
+        "walk"
+      ],
+      "bounds": [
+        [
+          -0.1992952525615692,
+          -0.6458209753036499,
+          0.0
+        ],
+        [
+          0.1992952525615692,
+          0.6458209753036499,
+          1.0
+        ]
+      ],
+      "variant_method": "Reviewed HF source; texture padding; local shape and material variation; Blender rig and animation",
+      "files": {
+        "detail": {
+          "path": "models/wolf_5.glb",
+          "bytes": 2198960,
+          "sha256": "119afefd70f0949b0738d58a4b9cdcd61e9e919298152dd017998effd5b93bfd"
+        },
+        "overview": {
+          "path": "models/wolf_5_far.glb",
+          "bytes": 591272,
+          "sha256": "7484e21bf7607891a62e3e62219dbfe8f953ad9dae070cd715a51cd919f9d364"
+        },
+        "portrait": {
+          "path": "portraits/wolf_5.png",
+          "bytes": 51330,
+          "sha256": "32672a36f081c50506c74e60e4779e5d6e9ba06608d9ee2c2319e78714848fc9"
+        }
+      }
+    }
+  ]
+}

@@ -174,6 +174,7 @@ func ground_height(x: float,z: float) -> float:
 
 func blocked(x: float,z: float) -> bool:
 	if not host.detail_mode or absf(x)>335.5 or absf(z)>290.5:return true
+	if is_instance_valid(host.mythic_world) and host.mythic_world.blocks_walker(x,z):return true
 	var dc:=floori((x+112.5)/225.0);var dr:=floori((z+97.5)/195.0);var at:=current_tile()+Vector2i(dc,dr)
 	if at.x<0 or at.y<0 or at.x>=Grid.COLS or at.y>=Grid.ROWS:return true
 	if not host.reveal_all and not host.game.explored[0].has(str(at.x)+":"+str(at.y)):return true

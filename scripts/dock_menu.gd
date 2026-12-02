@@ -49,8 +49,8 @@ var page_next: Button
 var page_tween: Tween
 var embedded_overview: AcceptDialog
 var overview_title: Label
-var overview_resources: Label
-var overview_research: Label
+var overview_resources: HBoxContainer
+var overview_research: Button
 var overview_city_id: int=-1
 
 func _ready() -> void:
@@ -99,7 +99,7 @@ func update_paging() -> void:
 	if page_previous==null or page_next==null:return
 	var bar:=scroller.get_h_scroll_bar()
 	var overflow:=bar.max_value-bar.page>2.0
-	var show: bool=visible and kind not in ["city","labor"] and overflow
+	var show: bool=visible and kind not in ["city","labor","journal"] and overflow
 	page_previous.visible=show;page_next.visible=show
 	if not show:return
 	page_previous.disabled=bar.value<=2.0
@@ -115,8 +115,8 @@ func page_cards(direction: int) -> void:
 
 func set_geometry(pos: Vector2,dimensions: Vector2,card: Vector2) -> void:
 	base_position=pos;base_dimensions=dimensions;card_size=card
-	var tall: bool=visible and kind in ["build","diplomacy","trade"]
-	var desired_height:=264.0 if kind=="diplomacy" else 280.0 if kind=="build" else 380.0
+	var tall: bool=visible and kind in ["build","diplomacy","trade","journal","city","labor"]
+	var desired_height:=264.0 if kind=="diplomacy" else 280.0 if kind=="build" else 440.0 if kind in ["city","labor"] else 380.0
 	var height:=minf(maxf(card.y,desired_height),maxf(card.y,pos.y+card.y-82.0)) if tall else card.y
 	position=pos-Vector2(0,height-card.y);size=Vector2(dimensions.x,height)
 	back.visible=not tall;tall_back.visible=tall
@@ -124,13 +124,16 @@ func set_geometry(pos: Vector2,dimensions: Vector2,card: Vector2) -> void:
 	tall_back.position=Vector2(12,9);tall_back.size=Vector2(95,32)
 	tall_back.add_theme_font_size_override("font_size",13)
 	tall_surface.visible=tall;tall_surface.size=size
-	tall_title.visible=tall;tall_title.text="Ehitised" if kind=="build" else "Diplomaatia" if kind=="diplomacy" else "Kaubandus"
+	tall_title.visible=tall;tall_title.text={"build":"Ehitised","diplomacy":"Diplomaatia","trade":"Kaubandus","journal":"Päevik","city":"Linna ülevaade","labor":"Tööjõud"}.get(kind,"")
 	tall_title.position=Vector2(106,9);tall_title.size=Vector2(maxf(0,size.x-212),32)
 	tall_title.add_theme_font_size_override("font_size",17)
 	scroller.position=Vector2(12,49) if tall else Vector2(card.x+6,0)
 	if kind=="build":scroller.position.x+=clampf(dimensions.x*0.23,102.0,148.0)+10.0
 	var gutter:=12.0 if tall else 0.0
-	scroller.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_AUTO if kind=="diplomacy" else ScrollContainer.SCROLL_MODE_DISABLED
+	# Keep content minimum heights from forcing the dock beyond the viewport.
+	scroller.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_AUTO
+	scroller.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED if kind in ["journal","city","labor"] else ScrollContainer.SCROLL_MODE_AUTO
+	row.size_flags_horizontal=Control.SIZE_EXPAND_FILL if kind in ["journal","city","labor"] else Control.SIZE_FILL
 	scroller.size=Vector2(maxf(0,size.x-scroller.position.x-gutter),maxf(0,size.y-scroller.position.y-gutter))
 	row.add_theme_constant_override("separation",12 if tall else 6)
 	var paging_size:=Vector2(38,32) if tall else Vector2(maxf(24.0,card.x*0.28),maxf(34.0,card.y*0.32))
@@ -209,6 +212,7 @@ func rebuild() -> void:
 	if refreshing or not visible:return
 	refreshing=true
 	var scroll_x:=scroller.scroll_horizontal
+	var scroll_y:=scroller.scroll_vertical
 	var filter: String=search.text if search!=null else ""
 	var retain_search_focus := search != null and search.has_focus()
 	var caret := search.caret_column if retain_search_focus else 0
@@ -227,6 +231,7 @@ func rebuild() -> void:
 		search.grab_focus()
 		search.caret_column = mini(caret, search.text.length())
 	scroller.set_deferred("scroll_horizontal",scroll_x)
+	scroller.set_deferred("scroll_vertical",scroll_y)
 	call_deferred("update_paging")
 	refreshing=false
 
@@ -235,7 +240,7 @@ func release_labor() -> void:
 		host.labor_scroll.reparent(host.labor_dialog)
 
 func populate_labor() -> void:
-	var holder:=Control.new();holder.custom_minimum_size=Vector2(maxf(180,scroller.size.x-2),card_size.y);row.add_child(holder)
+	var holder:=Control.new();holder.custom_minimum_size=Vector2(maxf(180,scroller.size.x-2),scroller.size.y);row.add_child(holder)
 	host.labor_scroll.reparent(holder);host.labor_scroll.custom_minimum_size=Vector2.ZERO
 	host.labor_scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	host.labor_structure_stamp="";host.refresh_basic_labor()
@@ -301,7 +306,7 @@ func make_card(title: String,art_name: String,subtitle: String,action: Callable,
 	label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;label.clip_text=true
 	label.add_theme_color_override("font_color",Color("24170d"));label.add_theme_font_size_override("font_size",maxi(13 if catalogue else 8,roundi(dimensions.x*0.12)));label.add_theme_font_override("font",hud.ui_bold)
 	label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	label.anchor_left=0.09;label.anchor_right=0.91;label.anchor_top=0.65 if catalogue else 0.70;label.anchor_bottom=0.84 if catalogue else 0.86 if not subtitle.is_empty() else 0.93
+	label.anchor_left=0.09;label.anchor_right=0.91;label.anchor_top=0.64 if catalogue else 0.70;label.anchor_bottom=0.80 if catalogue else 0.86 if not subtitle.is_empty() else 0.93
 	label.mouse_filter=Control.MOUSE_FILTER_IGNORE;button.add_child(label)
 	if not subtitle.is_empty():
 		var detail:=Label.new();detail.text=subtitle;detail.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;detail.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
@@ -378,16 +383,23 @@ func populate_diplomacy() -> void:
 		var style:=StyleBoxFlat.new();style.bg_color=Color("182f40");style.border_color=Color("b38e4c");style.set_border_width_all(1);style.set_corner_radius_all(7)
 		style.content_margin_left=12;style.content_margin_right=12;style.content_margin_top=12;style.content_margin_bottom=12;panel.add_theme_stylebox_override("panel",style)
 		var column:=VBoxContainer.new();column.add_theme_constant_override("separation",8);panel.add_child(column);row.add_child(panel)
-		var name:=Label.new();name.text=names[team];name.add_theme_font_override("font",hud.ui_bold);name.add_theme_color_override("font_color",Color("f3d997"));name.add_theme_font_size_override("font_size",maxi(13,roundi(card_size.x*0.15)));column.add_child(name)
+		var header:=HBoxContainer.new();column.add_child(header)
+		var banner:=TextureRect.new();banner.texture=preload("res://scripts/mythic_ui.gd").icon("shield");banner.modulate=preload("res://scripts/match_setup.gd").tint(team);banner.custom_minimum_size=Vector2(38,38);banner.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;header.add_child(banner)
+		var name:=Label.new();name.text=names[team];name.add_theme_font_override("font",hud.ui_bold);name.add_theme_color_override("font_color",Color("f3d997"));name.add_theme_font_size_override("font_size",19);header.add_child(name)
 		var divider:=HSeparator.new();column.add_child(divider)
-		var summary:=Label.new();summary.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-		summary.text="%d elanikku · %d linna · %s" % [population,town_count,{"friendly":"sõprus","neutral":"neutraalne","war":"sõda"}.get(current,current)];column.add_child(summary)
+		var counters:=HBoxContainer.new();counters.add_theme_constant_override("separation",10);column.add_child(counters)
+		for data: Array in [["res_population",population,"Elanikke"],["bld_house",town_count,"Linnu"]]:
+			var icon:=TextureRect.new();icon.texture=load(UI+"ui-art-v263_"+str(data[0])+".webp");icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;icon.custom_minimum_size=Vector2(26,26);icon.tooltip_text=data[2];counters.add_child(icon)
+			var count:=Label.new();count.text=str(data[1]);count.tooltip_text=data[2];counters.add_child(count)
+		var relation:=Label.new();relation.text={"friendly":"Sõprus","neutral":"Neutraalne","war":"Sõda"}.get(current,current);relation.modulate=Color("df9a81") if current=="war" else Color("c4ceaf");column.add_child(relation)
 		if team==diplomacy_feedback_team and not diplomacy_feedback.is_empty():
 			var message:=Label.new();message.text=diplomacy_feedback;message.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;column.add_child(message)
-		for entry in [["friendly","Sõprus"],["neutral","Neutraalne"],["war","Sõda"]]:
-			var button:=Button.new();button.text=entry[1];button.disabled=current==entry[0]
-			button.custom_minimum_size.y=30;button.alignment=HORIZONTAL_ALIGNMENT_LEFT;button.add_theme_font_size_override("font_size",13)
-			button.pressed.connect(change_relation.bind(team,entry[0]));column.add_child(button)
+		var choices:=HBoxContainer.new();choices.add_theme_constant_override("separation",5);column.add_child(choices)
+		for entry in [["friendly","Sõprus","gift"],["neutral","Neutraalne","shield"],["war","Sõda","sword"]]:
+			var button:=Button.new();button.text=entry[1];button.disabled=current==entry[0];button.tooltip_text="Praegune suhe" if button.disabled else "Muuda suhet: "+str(entry[1])
+			button.icon=preload("res://scripts/mythic_ui.gd").icon(entry[2]);button.expand_icon=true;button.add_theme_constant_override("icon_max_width",27);button.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP;button.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
+			button.custom_minimum_size=Vector2(76,62);button.size_flags_horizontal=Control.SIZE_EXPAND_FILL;button.add_theme_font_size_override("font_size",11)
+			button.pressed.connect(change_relation.bind(team,entry[0]));choices.add_child(button)
 
 func change_relation(team: int,status: String) -> void:
 	var result:=Diplomacy.change_player_relation(host.game,team,status)
@@ -401,23 +413,46 @@ func populate_journal() -> void:
 		if int(city.team)!=0:continue
 		for event in city.economy.realms[0].get("log",[]):events.append({"time":float(event.get("time",0))+float(city.get("foundedAt",0)),"text":str(city.name)+" · "+str(event.get("text",""))})
 	events.sort_custom(func(a,b):return float(a.get("time",0))>float(b.get("time",0)))
-	if events.is_empty():add_card("Päevik","cmd_research","Sündmusi veel pole.",func():pass);return
+	var feed:=VBoxContainer.new();feed.size_flags_horizontal=Control.SIZE_EXPAND_FILL;feed.add_theme_constant_override("separation",7);row.add_child(feed)
+	if events.is_empty():
+		var empty:=Label.new();empty.text="Sündmusi veel pole.";feed.add_child(empty);return
 	for i in mini(60,events.size()):
 		var event: Dictionary=events[i]
-		add_card("Käik %d" % (floori(float(event.get("time",0))/60.0)+1),"cmd_research",str(event.get("text","")),func():pass)
+		var item:=Button.new();item.custom_minimum_size.y=68;item.alignment=HORIZONTAL_ALIGNMENT_LEFT;feed.add_child(item)
+		var box:=StyleBoxFlat.new();box.bg_color=Color("192e3e");box.border_color=Color("5f563f");box.set_border_width_all(1);box.set_corner_radius_all(5)
+		var hover:=box.duplicate();hover.bg_color=Color("294355");hover.border_color=Color("b89a5c")
+		item.add_theme_stylebox_override("normal",box);item.add_theme_stylebox_override("hover",hover);item.add_theme_stylebox_override("pressed",hover)
+		var content:=HBoxContainer.new();content.mouse_filter=Control.MOUSE_FILTER_IGNORE;content.add_theme_constant_override("separation",12)
+		content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);content.offset_left=10;content.offset_right=-12;content.offset_top=6;content.offset_bottom=-6;item.add_child(content)
+		var picture:=TextureRect.new();picture.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;picture.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;picture.custom_minimum_size=Vector2(48,52);picture.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		var picture_path:="res://assets/mythic/portraits/%s_1.png"%str(event.get("creature",""))
+		picture.texture=load(picture_path) if ResourceLoader.exists(picture_path) else load(UI+"ui-art-v306_card_journal.webp");content.add_child(picture)
+		var text_column:=VBoxContainer.new();text_column.mouse_filter=Control.MOUSE_FILTER_IGNORE;text_column.size_flags_horizontal=Control.SIZE_EXPAND_FILL;content.add_child(text_column)
+		var time:=Label.new();time.text="Käik %d"%(floori(float(event.get("time",0))/60)+1);time.add_theme_font_size_override("font_size",11);time.modulate=Color("c8ad74");time.mouse_filter=Control.MOUSE_FILTER_IGNORE;text_column.add_child(time)
+		var message:=Label.new();message.text=str(event.get("text",""));message.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;message.add_theme_font_size_override("font_size",14);message.mouse_filter=Control.MOUSE_FILTER_IGNORE;text_column.add_child(message)
+		message.resized.connect(func():item.custom_minimum_size.y=maxf(68,message.size.y+34))
+		if event.has("c") and event.has("r"):
+			item.tooltip_text="Näita sündmust kaardil";item.pressed.connect(focus_event.bind(event))
+		else:item.focus_mode=Control.FOCUS_NONE
+
+func focus_event(event: Dictionary) -> void:
+	close_menu()
+	if host.detail_mode:host.toggle_detail()
+	host.selected=Vector2i(int(event.c),int(event.r));host.camera_target=host.cell_position(host.selected);host.zoom=30;host.update_camera()
+	if event.has("creature"):host.mythic_world.select_tile(host.selected)
 
 func populate_city_overview() -> void:
 	var city: Dictionary=host.game.cities[host.active_city_index]
-	var body:=VBoxContainer.new();body.custom_minimum_size=Vector2(maxf(220,scroller.size.x-4),card_size.y)
+	var body:=VBoxContainer.new();body.custom_minimum_size=Vector2(maxf(220,scroller.size.x-4),scroller.size.y)
 	body.add_theme_constant_override("separation",3);row.add_child(body)
 	overview_title=Label.new();overview_title.add_theme_font_override("font",hud.ui_bold)
 	overview_title.add_theme_font_size_override("font_size",maxi(12,roundi(card_size.x*0.16)));overview_title.clip_text=true;body.add_child(overview_title)
-	overview_resources=Label.new();overview_resources.add_theme_font_size_override("font_size",maxi(9,roundi(card_size.x*0.10)));overview_resources.clip_text=true;body.add_child(overview_resources)
-	overview_research=Label.new();overview_research.add_theme_font_size_override("font_size",maxi(9,roundi(card_size.x*0.10)));overview_research.clip_text=true;body.add_child(overview_research)
+	overview_resources=HBoxContainer.new();overview_resources.add_theme_constant_override("separation",7);body.add_child(overview_resources)
+	overview_research=Button.new();overview_research.alignment=HORIZONTAL_ALIGNMENT_LEFT;overview_research.icon=preload("res://scripts/mythic_ui.gd").icon("book");overview_research.expand_icon=true;overview_research.add_theme_constant_override("icon_max_width",22)
+	overview_research.pressed.connect(hud.open_research);body.add_child(overview_research)
 	var dialog:=CityOverview.new();dialog.host=host;body.add_child(dialog)
-	var statistics: ScrollContainer=dialog.scroll
-	statistics.reparent(body);statistics.custom_minimum_size=Vector2.ZERO
-	statistics.size_flags_horizontal=Control.SIZE_EXPAND_FILL;statistics.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	var statistics: Control=dialog.scroll.get_child(0)
+	statistics.reparent(body);statistics.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	dialog.grid.columns=3
 	embedded_overview=dialog;overview_city_id=int(city.id)
 	refresh_city_overview(city)
@@ -426,12 +461,23 @@ func refresh_city_overview(city: Dictionary) -> void:
 	if not is_instance_valid(embedded_overview):return
 	var team:=int(city.team);var age:=int(host.game.ages[team])
 	overview_title.text=str(city.name)+" · "+str(Economy.DATA.data.ages[age].name)
-	var cell: Dictionary=host.city_cell_data(city);var resources:=PackedStringArray()
+	var cell: Dictionary=host.city_cell_data(city);var resources:=PackedStringArray();var resource_keys:=PackedStringArray()
 	for key in cell.get("deposits",{}):
-		if cell.deposits[key] and (key!="oil" or "oil_drilling" in host.game.research[team].known):resources.append(str(Economy.DATA.data.resource_names.get(key,CityRules.DEPOSIT_NAMES.get(key,key))))
-	overview_resources.text=" · ".join(resources) if not resources.is_empty() else "Maavarad puuduvad"
+		if cell.deposits[key] and (key!="oil" or "oil_drilling" in host.game.research[team].known):
+			resources.append(str(Economy.DATA.data.resource_names.get(key,CityRules.DEPOSIT_NAMES.get(key,key))));resource_keys.append(key)
+	if overview_resources.get_meta("stamp","")!=str(resource_keys):
+		overview_resources.set_meta("stamp",str(resource_keys))
+		for child in overview_resources.get_children():overview_resources.remove_child(child);child.queue_free()
+		for i in resource_keys.size():
+			var resource: String=resource_keys[i];var path:=UI+"ui-art-v263_res_"+str({"game":"meat","cacao":"food","cocoa":"food","ore":"iron"}.get(resource,resource))+".webp"
+			if ResourceLoader.exists(path):
+				var icon:=TextureRect.new();icon.texture=load(path);icon.custom_minimum_size=Vector2(29,29);icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;icon.tooltip_text=resources[i];overview_resources.add_child(icon)
+			else:
+				var label:=Label.new();label.text=resources[i];label.add_theme_font_size_override("font_size",11);overview_resources.add_child(label)
+	overview_resources.tooltip_text=" · ".join(resources) if not resources.is_empty() else "Maavarad puuduvad"
 	var research: Dictionary=host.game.research[team];var active: String=str(research.get("active",""))
-	overview_research.text="⚗ "+(str(Research.DATA.data.techs[active].name) if Research.DATA.data.techs.has(active) else "Vali tehnoloogiapuust järgmine avastus.")
+	overview_research.text=str(Research.DATA.data.techs[active].name) if Research.DATA.data.techs.has(active) else "Vali uurimus"
+	overview_research.tooltip_text="Ava tehnoloogiapuu"
 	embedded_overview.refresh()
 func toggle_city_trade() -> void:
 	var city: Dictionary=host.game.cities[host.active_city_index]
@@ -473,6 +519,21 @@ func refresh_build_card(city: Dictionary, entry: Dictionary) -> void:
 	if not service.is_empty():tooltip += "\n" + service
 	if card.tooltip_text != tooltip:card.tooltip_text = tooltip
 	if detail.text != subtitle:detail.text = subtitle
+	if entry.has("cost_icons"):
+		var icon_stamp:=str(cost)+str(missing)
+		if entry.get("cost_stamp","")!=icon_stamp:
+			entry.cost_stamp=icon_stamp
+			for child in entry.cost_icons.get_children():entry.cost_icons.remove_child(child);child.queue_free()
+			for key: String in cost:
+				var pair:=HBoxContainer.new();pair.add_theme_constant_override("separation",1);pair.mouse_filter=Control.MOUSE_FILTER_IGNORE;entry.cost_icons.add_child(pair)
+				var art_key: String={"bread":"food","plank":"wood","cutstone":"stone","steel":"iron","ore":"iron","bronze":"copper","flour":"grain","pottery":"clay"}.get(key,key)
+				var path:=UI+"ui-art-v263_res_"+art_key+".webp"
+				if ResourceLoader.exists(path):
+					var icon:=TextureRect.new();icon.texture=load(path);icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;icon.custom_minimum_size=Vector2(19,19);icon.mouse_filter=Control.MOUSE_FILTER_IGNORE;pair.add_child(icon)
+				else:
+					var abbr:=Label.new();abbr.text=str(Economy.DATA.data.resource_names.get(key,key)).substr(0,3);abbr.add_theme_font_size_override("font_size",10);abbr.add_theme_color_override("font_color",Color("3d2815"));pair.add_child(abbr)
+				var amount:=Label.new();amount.text=str(ceili(float(cost[key])));amount.add_theme_font_size_override("font_size",12);amount.add_theme_font_override("font",hud.ui_bold)
+				amount.add_theme_color_override("font_color",Color("a12d23") if missing.has(key) else Color("2c2417"));pair.add_child(amount)
 	if entry.has("mode_label"):
 		entry.mode_label.text=host.house_mode_name(city)
 		var preview: Control = entry.preview
@@ -523,6 +584,9 @@ func populate_buildings(filter: String) -> void:
 		var card := make_card(str(definition.name), local_art, BuildFeedback.cost_line(cost), choose_building.bind(i), true, dimensions)
 		row.add_child(card)
 		var entry := {"card":card, "detail":card.get_child(3), "type":type, "name":str(definition.name), "cost":cost}
+		entry.detail.hide()
+		var costs:=HFlowContainer.new();costs.alignment=FlowContainer.ALIGNMENT_CENTER;costs.add_theme_constant_override("h_separation",5);costs.add_theme_constant_override("v_separation",0)
+		costs.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);costs.anchor_left=.09;costs.anchor_right=.91;costs.anchor_top=.80;costs.anchor_bottom=.99;costs.mouse_filter=Control.MOUSE_FILTER_IGNORE;card.add_child(costs);entry.cost_icons=costs
 		build_card_entries.append(entry)
 		refresh_build_card(city, entry)
 		if type=="house":
@@ -547,7 +611,7 @@ func populate_buildings(filter: String) -> void:
 					choices.add_child(label);entry.mode_label=label
 				var arrow:=Button.new()
 				arrow.text="‹" if direction<0 else "›"
-				arrow.custom_minimum_size=Vector2(24,28)
+				arrow.custom_minimum_size=Vector2(28,32)
 				arrow.tooltip_text="Eelmine majaplaan" if direction<0 else "Järgmine majaplaan"
 				arrow.pressed.connect(cycle_house_card.bind(direction))
 				choices.add_child(arrow)
@@ -632,7 +696,8 @@ func populate_villages() -> void:
 			if button.disabled:button.tooltip_text=place if not discovered or town.is_empty() else "Puudu "+BuildFeedback.format(missing)
 			button.pressed.connect(trade_from_group.bind(str(landmark.id),str(offer.id)));group.add_child(button)
 		count+=1
-	if count==0:make_trade_group("Külakaubandus","Ühtegi kaupmeeste küla pole veel avastatud. Saada avastaja maailma uurima.","cmd_explore")
+	if count==0:
+		var empty:=make_trade_group("Külakaubandus","Avasta kaupmeeste küla","cmd_explore");empty.tooltip_text="Saada avastaja maailma uurima. Avastatud külade kaubad ilmuvad siia."
 
 func trade_shortfall(stock: Dictionary,cost: Dictionary) -> Dictionary:
 	var missing: Dictionary={}

@@ -84,6 +84,7 @@ const CELL_SIZE := 2.0
 var world_height_samples: PackedFloat32Array
 var world_base_mesh_samples: Variant
 var fantasy_sites:=preload("res://scripts/fantasy_sites.gd").new()
+var mythic_world:=preload("res://scripts/mythic_world.gd").new()
 const CliffGround = preload("res://scripts/cliff_ground.gd")
 var cliff_ground := CliffGround.new()
 var world_mesh_samples: Variant
@@ -483,6 +484,8 @@ func build_world(saved_world: Dictionary = {}) -> void:
 	ocean.material_override=water;mesh_instance.add_child(ocean)
 	if fantasy_sites.get_parent()==null:add_child(fantasy_sites)
 	fantasy_sites.bind_world(self)
+	if mythic_world.get_parent()==null:add_child(mythic_world)
+	mythic_world.bind_world(self)
 	if fog!=null:
 		if fog_image.get_size()!=Vector2i(Grid.COLS,Grid.ROWS):
 			fog.queue_free()
@@ -1675,6 +1678,7 @@ func build_ui() -> void:
 	hud.host=self;hud.legacy_panel=panel;hud.minimap=minimap
 	layer.add_child(hud)
 	fantasy_sites.install_ui(layer)
+	mythic_world.install_ui(layer)
 	layer.move_child(panel,layer.get_child_count()-1)
 	panel.visible=false
 	var loading_layer := CanvasLayer.new()
@@ -1718,6 +1722,7 @@ func update_status(message: String, record := true) -> void:
 		var army: Variant=selected_army()
 		if army!=null:location=Vector2i(int(army.c),int(army.r))
 	status.text = "%s: %d, %d  |  %s" % [subject,location.x,location.y,message]
+	status.set_meta("message",message);status.set_meta("revision",int(status.get_meta("revision",0))+1)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if menu_open or is_instance_valid(house_designer_layer):return
@@ -2165,6 +2170,7 @@ func select_destination(screen: Vector2,force_move:=false) -> void:
 func show_tile_info(tile: Vector2i) -> void:
 	if not reveal_all and not game.explored[0].has(str(tile.x)+":"+str(tile.y)):
 		update_status("Ruut %d:%d · avastamata ala." % [tile.x+1,tile.y+1]);return
+	if mythic_world.select_tile(tile):return
 	var cell: Dictionary=grid[tile.y*Grid.COLS+tile.x]
 	var landmark:=fantasy_sites.tile_site(tile)
 	if not landmark.is_empty():
@@ -2378,6 +2384,7 @@ func _process(delta: float) -> void:
 			selected_entity="city" if city_created and not settler_mode else "settler";ship_command_mode=false
 	var peace:=Diplomacy.peace(game)
 	for message in Raids.tick(game,delta,peace):update_status(message.text)
+	mythic_world.simulation_step(delta)
 	resident_simulation.tick(game,delta,peace,city_runtimes)
 	if migration_active():follow_migration_band()
 	else:end_migration()
@@ -3449,6 +3456,7 @@ func detail_landscape_for(parent: Node3D,c: int,r: int,heights: Array,visual: Pa
 	if parent==null:return entry.segments
 	if world_vegetation!=null:world_vegetation.add_detail_landforms(parent,c,r,heights,visual)
 	fantasy_sites.attach_detail(parent,Vector2i(c,r),heights,visual)
+	mythic_world.attach_detail(parent,Vector2i(c,r),heights,visual)
 	var copy: Node=entry.root.duplicate()
 	if copy!=null:
 		parent.add_child(copy)
@@ -3629,6 +3637,7 @@ func apply_loaded_game() -> void:
 	if not game.has("strategyPacingV125"):game.strategyPacingV125=true
 	if not game.has("landmarks"):game.landmarks=Discoveries.create_landmarks(grid,int(game.seed),starts)
 	fantasy_sites.bind_world(self)
+	mythic_world.bind_world(self)
 	landmark_stamp=""
 	settler_local_navs.clear()
 	active_city_index=0;city_select_stamp=""

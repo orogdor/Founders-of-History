@@ -185,7 +185,8 @@ func refresh() -> void:
 	elements.scroll.set_deferred("scroll_vertical",previous_scroll)
 	update_research_text(r)
 	elements.tree_summary.text="%d uuritud · %d saadaval · %d järgmist hallina" % [r.known.size(),progression.ids.size()-r.known.size()-progression.previews.size(),progression.previews.size()]
-	pause_button.text="Jätka uurimist" if r.paused else "Peata uurimine · edenemine säilib"
+	pause_button.text="▶ Jätka" if r.paused else "Ⅱ Peata"
+	pause_button.tooltip_text="Peatamisel jääb uurimise edenemine alles."
 	pause_button.disabled=r.active==null and r.queue.is_empty()
 	var names: Array[String]=[]
 	for id in r.queue:names.append(str(techs[id].name))
@@ -237,7 +238,8 @@ func update_research_text(r: Dictionary) -> void:
 	elif r.known.size()>=techs.size():title="Kõik tehnoloogiad uuritud"
 	elif not r.queue.is_empty():title="Järjekorras: "+str(techs.get(str(r.queue[0]),{}).get("name",r.queue[0]))
 	var tempo: String={"epic":"Eepiline","normal":"Tavaline","fast":"Kiire"}.get(str(host.game.get("tempo","normal")),"Tavaline")
-	summary.text=title+" · %.1f teaduspunkti/min · tempo: %s. 1 elanik = 1 teadust/min. Iga valmis aktiivne haridusasutus korrutab linna teaduse ×1,5; avastused lisavad boonuseid." % [rate,tempo]
+	summary.text=title+" · %.1f teadust/min" % rate
+	summary.tooltip_text="Tempo: %s. 1 elanik = 1 teadust/min. Iga valmis aktiivne haridusasutus korrutab linna teaduse ×1,5; avastused lisavad boonuseid." % tempo
 	for id in card_states:
 		var label: Label=card_states[id]
 		if id in r.known:label.text="Uuritud"

@@ -17,6 +17,10 @@ var elements: Dictionary = {}
 var labels: Dictionary = {}
 var ui_scale := 1.0
 var user_ui_scale := 1.0
+var compact_hud := true
+var card_atlases: Dictionary={}
+var status_revision:=-1
+var status_clock:=0.0
 const SETTINGS_PATH:="user://kuningriigid_godot_settings.cfg"
 var last_research_art := ""
 var research_screen: Control
@@ -53,7 +57,9 @@ func _ready() -> void:
 	ui_bold=SystemFont.new();ui_bold.font_names=ui_font.font_names;ui_bold.font_weight=700
 	var hud_theme:=Theme.new();hud_theme.default_font=ui_font;theme=hud_theme
 	var settings:=ConfigFile.new()
-	if settings.load(SETTINGS_PATH)==OK:user_ui_scale=clampf(float(settings.get_value("interface","scale",1.0)),0.7,1.5)
+	if settings.load(SETTINGS_PATH)==OK:
+		user_ui_scale=clampf(float(settings.get_value("interface","scale",1.0)),0.7,1.5)
+		compact_hud=bool(settings.get_value("interface","compact_hud",true))
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	build_hud()
@@ -139,6 +145,11 @@ func image_button(name: String, asset: String, description: String, action: Call
 	node.ignore_texture_size = true
 	node.stretch_mode = TextureButton.STRETCH_SCALE
 	node.tooltip_text = description
+	node.texture_focused=preload("res://assets/ui/hud_focus.svg")
+	node.mouse_entered.connect(func():
+		if not node.disabled:node.set_meta("rest_tint",node.self_modulate);node.self_modulate=Color(1.13,1.10,1.02,1))
+	node.mouse_exited.connect(func():
+		if not node.disabled:node.self_modulate=node.get_meta("rest_tint",Color.WHITE))
 	node.disabled = not enabled
 	if enabled:node.pressed.connect(action)
 	else:node.modulate=Color(0.58,0.58,0.58,1);node.tooltip_text += " · pole veel saadaval"
@@ -171,7 +182,8 @@ func style_menu() -> void:
 		theme.set_stylebox("normal",kind,normal)
 		theme.set_stylebox("hover",kind,hovered)
 		theme.set_stylebox("pressed",kind,pressed)
-		theme.set_stylebox("focus",kind,StyleBoxEmpty.new())
+		var focused:=menu_box(Color(0,0,0,0),Color("ffe2a0"));focused.set_border_width_all(2)
+		theme.set_stylebox("focus",kind,focused)
 		theme.set_color("font_color",kind,Color("f3deb1"))
 		theme.set_color("font_hover_color",kind,Color("fff0cc"))
 	theme.set_color("font_color","Label",Color("f3deb1"))
@@ -210,8 +222,11 @@ func build_hud() -> void:
 		value.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 	text_item("world_title","Maailmakaart",26)
 	text_item("clock","08:00",16)
+	var status_back:=Panel.new();status_back.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	status_back.add_theme_stylebox_override("panel",menu_box(Color(.04,.09,.13,.86),Color("8c774c")));add_child(status_back);elements.status_back=status_back
 	var hint:=text_item("status_line","",15)
 	hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	hint.max_lines_visible=2;hint.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 	hotspot("world_toggle","Vaheta kaardivaadet",func():host.toggle_detail())
 	for stock in HEADER_STOCK:hotspot(stock[0]+"_button",stock[1],open_stores.bind(stock[0]))
 	hotspot("population_button","Linnad ja asunikud",func():stores_panel.visible=false;dock_menu.open_menu("cities"))
@@ -296,6 +311,7 @@ func layout() -> void:
 	place("world_toggle",right*0.396,2,right*0.211,45)
 	place("clock",right*0.824,5,100,40)
 	place("status_line",right*0.30,62,right*0.40,42)
+	place("status_back",right*.30-7,60,right*.40+14,46)
 	place("walk",265,60,90,36)
 	place("wall_shape",360,60,100,36)
 	place("wall_tier",465,60,105,36)
@@ -316,6 +332,8 @@ func layout() -> void:
 	brand.add_theme_font_size_override("font_size",maxi(8,floori(17*header_font_scale)))
 	for stock in HEADER_STOCK:
 		labels[stock[0]+"_value"].add_theme_font_size_override("font_size",maxi(9,roundi(18*header_font_scale)))
+	if compact_hud:layout_compact_research(viewport)
+	elif elements.research_frame.has_meta("full_art"):elements.research_frame.texture=elements.research_frame.get_meta("full_art")
 	layout_bottom(viewport)
 	if opening_guide != null:opening_guide.relayout(viewport, ui_scale)
 	if stores_panel!=null and stores_panel.visible:position_stores()
@@ -325,7 +343,29 @@ func layout() -> void:
 		if tile_present!=null:tile_present.custom_minimum_size.x=tile_width-25
 		if tile_missing!=null:tile_missing.custom_minimum_size.x=tile_width-25
 
+func layout_compact_research(viewport: Vector2) -> void:
+	var fit:=clampf(viewport.y/900.0*.95*sqrt(user_ui_scale),.85,1.15)
+	var origin:=Vector2(8,maxf(48,52*ui_scale))
+	var frame: TextureRect=elements.research_frame
+	if not frame.has_meta("full_art"):frame.set_meta("full_art",frame.texture)
+	if not card_atlases.has("research"):
+		var crop:=AtlasTexture.new();crop.atlas=frame.get_meta("full_art");crop.region=Rect2(0,0,crop.atlas.get_width(),crop.atlas.get_height()*.50);crop.filter_clip=true;card_atlases.research=crop
+	frame.texture=card_atlases.research;frame.position=origin;frame.size=Vector2(180,140)*fit
+	for spec in [["research_icon",Vector2(46,14),Vector2(90,90)],["research_name",Vector2(25,102),Vector2(130,30)],["research_progress",Vector2(50,137),Vector2(90,4)]]:
+		var node: Control=elements[spec[0]];node.position=origin+spec[1]*fit;node.size=spec[2]*fit
+	labels.research_name.add_theme_font_size_override("font_size",maxi(11,roundi(14*fit)))
+	for i in 4:
+		var slot: Control=elements["research_queue_"+str(i)];slot.position=origin+Vector2(i*42,150)*fit;slot.size=Vector2(38,38)*fit
+		elements["research_queue_plus_"+str(i)].add_theme_font_size_override("font_size",maxi(13,roundi(20*fit)))
+	elements.research_all.position=origin+Vector2(168,150)*fit;elements.research_all.size=Vector2(38,38)*fit
+
 func layout_bottom(viewport: Vector2) -> void:
+	if compact_hud:
+		layout_compact_bottom(viewport);return
+	for key: String in ["cities","build","armies","trade","diplomacy","journal"]:
+		var card: TextureButton=elements["card_"+key]
+		if card.has_meta("full_art"):card.texture_normal=card.get_meta("full_art")
+		if card.has_node("Caption"):card.get_node("Caption").hide()
 	# Preserve room for all six command cards as the preference enlarges the HUD.
 	var scale_fit:=minf(ui_scale,minf(viewport.x/1560.0,viewport.y/850.0))
 	var ratio:=scale_fit/ui_scale
@@ -360,6 +400,46 @@ func layout_bottom(viewport: Vector2) -> void:
 	place("action_3",right-363,bottom-200,77,77,ratio)
 	if dock_menu!=null:
 		dock_menu.set_geometry(Vector2(left,card_y)*scale_fit,Vector2(available,card_height)*scale_fit,Vector2(card_width,card_height)*scale_fit)
+
+func layout_compact_bottom(viewport: Vector2) -> void:
+	var scale_fit:=minf(ui_scale,minf(viewport.x/1560.0,viewport.y/850.0))*.74
+	var ratio:=scale_fit/ui_scale;var right:=viewport.x/scale_fit;var bottom:=viewport.y/scale_fit
+	place("footer",0,bottom-34,right,34,ratio)
+	place("map_frame",0,bottom-401,344,376,ratio)
+	place("minimap",28.2,bottom-307.4,232,232,ratio)
+	place("zoom_in",115,bottom-378,62,64,ratio);place("zoom_out",172,bottom-367,62,64,ratio)
+	place("center",230,bottom-341,62,64,ratio);place("layers",267,bottom-281,62,64,ratio)
+	place("resource_layer",267,bottom-209,62,64,ratio);place("map_switch",26,bottom-375,73,72,ratio)
+	var left:=354.0;var available:=right-left-374.0;var gap:=12.0
+	var card_width:=minf(168.0,(available-gap*5)/6);var card_height:=card_width*1.1
+	var card_y:=bottom-48-card_height;var strip_width:=card_width*6+gap*5;var strip_x:=left+(available-strip_width)*.5
+	place("dock_background",strip_x-14,card_y-12,strip_width+28,card_height+24,ratio)
+	var names:=["Linnad","Ehita","Väed","Kaubandus","Diplomaatia","Päevik"]
+	for i in 6:
+		var key: String=["cities","build","armies","trade","diplomacy","journal"][i]
+		var card: TextureButton=elements["card_"+key]
+		if not card.has_meta("full_art"):card.set_meta("full_art",card.texture_normal)
+		if not card_atlases.has(key):
+			var atlas:=AtlasTexture.new();atlas.atlas=card.get_meta("full_art");atlas.region=Rect2(Vector2.ZERO,Vector2(atlas.atlas.get_width(),atlas.atlas.get_height()*.69));atlas.filter_clip=true;card_atlases[key]=atlas
+		card.texture_normal=card_atlases[key]
+		place("card_"+key,strip_x+i*(card_width+gap),card_y,card_width,card_height,ratio)
+		var caption: Panel=card.get_node_or_null("Caption")
+		if not caption:
+			caption=Panel.new();caption.name="Caption";caption.mouse_filter=Control.MOUSE_FILTER_IGNORE;card.add_child(caption)
+			caption.add_theme_stylebox_override("panel",menu_box(Color(.045,.09,.13,.94),Color("9c7b43")))
+			var label:=Label.new();label.name="Name";label.mouse_filter=Control.MOUSE_FILTER_IGNORE;label.text=names[i];label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);caption.add_child(label)
+		caption.show();caption.position=Vector2(0,card.size.y-24);caption.size=Vector2(card.size.x,24)
+		caption.get_node("Name").add_theme_font_size_override("font_size",clampi(roundi(18*scale_fit),11,15))
+	place("selection_frame",right-384,bottom-408,384,386,ratio)
+	place("selection_info",right-180,bottom-385,63,62,ratio);place("selection_menu",right-111,bottom-389,65,69,ratio)
+	place("portrait",right-273,bottom-311,226,185,ratio);place("selection_name",right-273,bottom-128,226,47,ratio)
+	labels.selection_name.add_theme_font_size_override("font_size",maxi(11,roundi(19*scale_fit)))
+	place("action_0",right-363,bottom-281,77,77,ratio);place("action_1",right-323,bottom-343,77,77,ratio)
+	place("action_2",right-259,bottom-383,77,77,ratio);place("action_3",right-363,bottom-200,77,77,ratio)
+	if dock_menu!=null:
+		var expanded_width:=clampf(150.0*user_ui_scale,132.0,180.0)
+		var expanded_height:=minf(expanded_width*1.5,viewport.y*.34)
+		dock_menu.set_geometry(Vector2(left*scale_fit,viewport.y-32-expanded_height),Vector2(available*scale_fit,expanded_height),Vector2(expanded_width,expanded_height))
 
 func toggle_resource_layer() -> void:
 	var automatic: bool=host.selected_entity=="settler" and (not host.city_created or host.settler_mode)
@@ -435,6 +515,12 @@ func set_user_ui_scale(value: float) -> void:
 	user_ui_scale=clampf(value,0.7,1.5)
 	var settings:=ConfigFile.new();settings.load(SETTINGS_PATH)
 	settings.set_value("interface","scale",user_ui_scale);settings.save(SETTINGS_PATH)
+	layout()
+
+func set_compact_hud(value: bool) -> void:
+	compact_hud=value
+	var settings:=ConfigFile.new();settings.load(SETTINGS_PATH)
+	settings.set_value("interface","compact_hud",value);settings.save(SETTINGS_PATH)
 	layout()
 
 func context_action(index: int) -> void:
@@ -628,7 +714,11 @@ func _process(delta: float) -> void:
 	labels.population_value.text=str(floori(pop))
 	labels.science_value.text="%.1f" % ResearchRules.science_rate(host.game,0)
 	labels.world_title.text="Detailkaart" if host.detail_mode else "Maailmakaart"
-	labels.status_line.text=host.status.text
+	var revision:=int(host.status.get_meta("revision",0))
+	if revision!=status_revision:status_revision=revision;status_clock=0.0
+	else:status_clock+=delta
+	labels.status_line.text=str(host.status.get_meta("message",host.status.text));labels.status_line.tooltip_text=host.status.text
+	labels.status_line.visible=status_clock<8.0;elements.status_back.visible=labels.status_line.visible
 	if host.migration_active():labels.status_line.text+=" · Rahvasteränne %d s" % maxi(0,ceili(float(host.game.migrationV274.until)-host.elapsed))
 	var minutes:=int(host.elapsed)
 	labels.clock.text="K%d · %02d:%02d" % [1+minutes/60,(8+minutes/60)%24,minutes%60]
@@ -674,6 +764,10 @@ func _process(delta: float) -> void:
 	if not ResourceLoader.exists(UI+desired+".webp"):desired="ui-art-v263_cmd_city"
 	if portrait.texture.resource_path != UI+desired+".webp":portrait.texture=art(desired)
 	update_context_actions()
+	var mythic_selected: bool=is_instance_valid(host.mythic_world.ui) and host.mythic_world.ui.inspector.visible
+	for key: String in ["selection_frame","selection_info","selection_menu","portrait","selection_name"]:elements[key].visible=not mythic_selected
+	if mythic_selected:
+		for i in 4:elements["action_"+str(i)].hide()
 	var pause_button: TextureButton=elements.pause
 	var pause_art: String="ui-art-v306_play" if host.simulation_paused else "ui-art-v306_pause"
 	if pause_button.texture_normal.resource_path != UI+pause_art+".webp":pause_button.texture_normal=art(pause_art)

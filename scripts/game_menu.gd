@@ -166,6 +166,9 @@ func _ready() -> void:
 		scale_select.add_item(str(percent)+"%");scale_select.set_item_metadata(scale_select.item_count-1,percent)
 		if absf(float(percent)/100.0-hud.user_ui_scale)<0.001:scale_select.select(scale_select.item_count-1)
 	scale_select.item_selected.connect(change_ui_scale);options_body.add_child(scale_select)
+	var compact:=CheckButton.new();compact.text="Kompaktne pildimenüü";compact.button_pressed=hud.compact_hud
+	compact.tooltip_text="Väiksem pildidokk jätab kaardile rohkem ruumi. Väljalülitamine taastab suured menüükaardid."
+	compact.toggled.connect(hud.set_compact_hud);options_body.add_child(compact)
 	add_graphics_option("display","Kuvarežiim",[["Aken","windowed"],["Täisekraan","fullscreen"],["Ääristeta täisekraan","borderless"]])
 	if RendererSettings.available():
 		add_renderer_options()

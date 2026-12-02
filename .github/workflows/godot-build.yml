@@ -48,6 +48,8 @@ jobs:
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/opening_construction.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/battle_targeting.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/battle_targeting_replay.gd
+          Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/mythic_world.gd
+          Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/mythic_assets.gd
       - name: Export Windows
         run: |
           mkdir -p build/windows
