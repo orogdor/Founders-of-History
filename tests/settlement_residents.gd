@@ -12,8 +12,9 @@ func check(ok: bool, label: String) -> void:
 func _initialize() -> void:
 	var sim := Residents.new()
 	var site := {"id": 1, "name": "Katse", "c": 1, "r": 0, "team": 0, "economy": {"realms": [{"pop": 2, "resources": {}}], "buildings": [
+		{"type": "hall", "x": -40, "z": -30, "hp": 1, "ready": true},
 		{"type": "house", "x": -10, "z": -4, "hp": 1, "ready": true},
-		{"type": "farm", "x": 10, "z": -4, "hp": 1, "ready": true}]}}
+		{"type": "farm", "x": 10, "z": -4, "hp": 1, "ready": true, "assigned":2.0}]}}
 	var village := {"id":"village-1","kind":"village","c":3,"r":2}
 	var state := {"time": 0.0, "cities": [site], "landmarks": [village], "units": [], "raidsV276": []}
 	sim.tick(state, 2, false)
@@ -28,6 +29,7 @@ func _initialize() -> void:
 	var t := Residents.contact(Vector2(-10,0),Vector2(10,0),0,2,crossing)
 	check(t>0.7 and t<1,"Crossing between ticks")
 	check(Residents.contact(Vector2(-10,9),Vector2(10,9),0,2,crossing)<0,"Crossing at different times")
+	person.x=-10.;person.z=0.;person.at=0. # Explicit swept-contact starting point, independent of housing allocation.
 	Residents.travel(state,site,person,Vector2(10,0),2,[crossing],"walk")
 	check(life.encounters==1 and person.x<0 and person.activity=="panic","Road encounter interrupts travel at contact")
 	check(Residents.routine(person,life,2.1).activity=="panic","Encounter changes next decision")

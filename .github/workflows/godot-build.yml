@@ -49,6 +49,13 @@ jobs:
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/wall_construction.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/historic_city_layout.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/ai_perimeter.gd
+          Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/economy_balance.gd
+          Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/residents_balance.gd
+          Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/ai_town_growth.gd
+          Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/town_frontage.gd
+          Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/city_street_render.gd
+          Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/field_forestry.gd
+          Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/decorative_pool_clearance.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/battle_targeting.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/battle_targeting_replay.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/mythic_world.gd

@@ -12,6 +12,8 @@ var visual_heights:=PackedVector4Array()
 var river_segments: Array=[]
 var wetland_footprints:Array=[]
 var road_segments: Array=[]
+var local_trail_index: Dictionary={}
+const TRAIL_BUCKET:=8.0
 var biome: String="grassland"
 var seed_value:=0
 var fraction:=1.0
@@ -204,6 +206,7 @@ func blocked(point: Vector2,padding:=0.0) -> bool:
 		var line:=end-a
 		var t:=clampf((point-a).dot(line)/maxf(0.0001,line.length_squared()),0,1)
 		if point.distance_to(a+line*t)<radius:return true
+	if on_local_trail(point,padding):return true
 	for rect in blockers:
 		if absf(point.x-float(rect.x))<float(rect.rx)+padding and absf(point.y-float(rect.z))<float(rect.rz)+padding:return true
 	return false
@@ -211,6 +214,28 @@ func blocked(point: Vector2,padding:=0.0) -> bool:
 func set_roads(segments: Array) -> void:
 	road_segments=segments
 	refresh_visibility()
+
+func set_local_trails(segments:Array)->void:
+	local_trail_index.clear()
+	for segment:Array in segments:
+		var a:Vector2=segment[0];var b:Vector2=segment[1];var radius:=float(segment[2])
+		for z in range(floori((minf(a.y,b.y)-radius)/TRAIL_BUCKET),floori((maxf(a.y,b.y)+radius)/TRAIL_BUCKET)+1):
+			for x in range(floori((minf(a.x,b.x)-radius)/TRAIL_BUCKET),floori((maxf(a.x,b.x)+radius)/TRAIL_BUCKET)+1):
+				var key:=Vector2i(x,z)
+				if not local_trail_index.has(key):local_trail_index[key]=[]
+				local_trail_index[key].append(segment)
+	refresh_visibility()
+
+func on_local_trail(point:Vector2,padding:=0.)->bool:
+	# A town may have thousands of one-metre trail segments. Query nearby
+	# buckets instead of rescanning every segment for every grass instance.
+	for z in range(floori((point.y-padding)/TRAIL_BUCKET),floori((point.y+padding)/TRAIL_BUCKET)+1):
+		for x in range(floori((point.x-padding)/TRAIL_BUCKET),floori((point.x+padding)/TRAIL_BUCKET)+1):
+			for segment:Array in local_trail_index.get(Vector2i(x,z),[]):
+				var a:Vector2=segment[0];var line:Vector2=segment[1]-a
+				var t:=clampf((point-a).dot(line)/maxf(.0001,line.length_squared()),0.,1.)
+				if point.distance_to(a+line*t)<float(segment[2])+padding:return true
+	return false
 
 func set_areas(areas: Array) -> void:
 	blockers=areas

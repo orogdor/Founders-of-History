@@ -40,6 +40,11 @@ var city_wide_buildings: Array=[]
 static func tick_resources(state: Dictionary,world: Dictionary,buildings: Array,economy_time: float,dt: float) -> bool:
 	var changed:=ForestryScript.natural_regrowth(state,world,dt,buildings)>0
 	for resource in world.resources:
+		if resource.get("cleared",false):
+			if not resource.get("removed",false) or float(resource.get("amount",0))>0:
+				resource.removed=true;resource.amount=0;world.revision=int(world.get("revision",0))+1;changed=true
+			resource.erase("respawnAt")
+			continue
 		if resource.has("respawnAt") and float(resource.respawnAt)<=economy_time:
 			resource.removed=false
 			resource.amount=resource.get("capacity",96)
@@ -287,7 +292,7 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 				cargo.parent=target.parent
 				continue
 			var key: String=cargo.key
-			var used: float=Needs.food_total(realm.resources) if key in Econ.DATA.data.food_keys else float(realm.resources.get(key,0))
+			var used: float=Econ.food_storage_total(realm.resources) if key in Econ.DATA.data.food_keys else float(realm.resources.get(key,0))
 			var free:=maxf(0,Econ.storage_limit_for_counts(stores,key)-used)
 			var unloaded:=minf(float(cargo.amount),free)
 			realm.resources[key]=float(realm.resources.get(key,0))+unloaded
@@ -313,7 +318,7 @@ func tick_basic(city: Dictionary,base: LocalNavigation,assigned: Dictionary,dt: 
 	for key in ["berries","wood","stone"]:
 		var count: float=assigned.get(key,0)
 		if count<=0:continue
-		var used: float=Needs.food_total(stock) if key=="berries" else float(stock.get(key,0))
+		var used: float=Econ.food_storage_total(stock) if key=="berries" else float(stock.get(key,0))
 		var free:=maxf(0,Econ.storage_limit_for_counts(stores,key)-used)
 		if free<=0:continue
 		var d: Dictionary=definitions[key]

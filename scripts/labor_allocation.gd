@@ -82,7 +82,7 @@ static func allocate(state: Dictionary,city: Dictionary) -> void:
 	var realm: Dictionary=economy.realms[city.team]
 	var stock: Dictionary=realm.resources
 	var budget:=maxf(0,float(realm.pop))
-	if realm.get("housingShortage",false):budget=minf(budget,maxf(3,budget*0.75))
+	if realm.get("needsShortage",realm.get("foodShortage",false) or realm.get("waterShortage",false)):budget=minf(budget,maxf(3,budget*0.75))
 	var battle: Variant=state.get("battle")
 	if battle is Dictionary and battle.get("civilianCityId")!=null and battle.get("civilianCityId")==city.get("id"):
 		for unit in battle.get("squads",[]):
@@ -100,14 +100,17 @@ static func allocate(state: Dictionary,city: Dictionary) -> void:
 	var pending:=false
 	for b in economy.buildings:
 		if (not b.get("ready",false) and not b.get("disabled",false) and b.get("workerLimit",1)!=0) or (b.get("wallUpgradeV184")!=null and float(b.get("hp",0))>0):pending=true
+		# A finished house or curtain has no workplace. Discard its former
+		# construction assignment before filtering producers; otherwise saved
+		# builders become phantom permanent jobs in resident/workforce queries.
+		if b.get("ready",false) and not b.get("virtual",false):b.assigned=0.0;b.efficiency=0.0
 		if b.type not in IMPLEMENTED or not b.get("ready",false):continue
-		b.assigned=0.0;b.efficiency=0.0
 		if b.get("disabled",false) or b.get("virtual",false) or float(b.get("hp",0))<=0:continue
 		var d: Dictionary=Econ.DATA.data.buildings[b.type]
 		var need: float=d.get("workers",0)
 		var limit: float=b.get("workerLimit",need)
 		var output: String=d.get("out","")
-		var used: float=Needs.food_total(stock) if output in Econ.DATA.data.food_keys else float(stock.get(output,0))
+		var used: float=Econ.food_storage_total(stock) if output in Econ.DATA.data.food_keys else float(stock.get(output,0))
 		var full:=not output.is_empty() and used>=Econ.storage_limit(economy.buildings,output)
 		var idle: bool=b.type in ["study","scriptorium","library","academy","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory"] and state.research[city.team].get("active")==null
 		var supplied: bool=Econ.can_afford(stock,d.get("input",{}))
@@ -120,7 +123,7 @@ static func allocate(state: Dictionary,city: Dictionary) -> void:
 	var builders: Dictionary={}
 	if pending and float(city.get("builderCount",1))>0:
 		var count: float=maxf(0.0,float(city.get("builderCount",1)))
-		entries.append({"b":builders,"need":count,"want":count,"priority":250 if int(city.team)>0 else 90,"order":entries.size(),"builder":true})
+		entries.append({"b":builders,"need":count,"want":count,"priority":210 if int(city.team)>0 and (food_critical or water_critical) else 250 if int(city.team)>0 else 90,"order":entries.size(),"builder":true})
 	var training: Array=city.get("training",[])
 	if not training.is_empty():
 		var job: Dictionary=training[0]
@@ -136,7 +139,7 @@ static func allocate(state: Dictionary,city: Dictionary) -> void:
 	var remaining:=budget-emergency
 	for e in entries:
 		var essential: bool=e.builder or is_same(e.b,training[0] if not training.is_empty() else null) or e.b.get("type","") in FOUNDATION
-		var portion:=maxf(0.5,minf(0.8,budget*0.16)) if e.builder else 0.25 if essential else 0.0
+		var portion:=minf(0.5,budget*.12) if e.builder and (food_critical or water_critical) else maxf(0.5,minf(0.8,budget*0.16)) if e.builder else 0.25 if essential else 0.0
 		var seed:=minf(float(e.want),minf(portion if is_ai else 0.1 if wait is Dictionary else 0.25,remaining))
 		e.b.assigned=seed;remaining-=seed
 	for e in entries:

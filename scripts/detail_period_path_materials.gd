@@ -30,13 +30,16 @@ static func variant_at(tile: Vector2i) -> int:
 	return posmod((tile.x * 73) ^ (tile.y * 157) ^ (tile.x * tile.y * 11), Painted.VARIANTS)
 
 
-static func finish(age: int, rank: int, variant: int) -> ShaderMaterial:
-	var family := surface_for(age, rank)
-	var key := "%s:%d" % [family, variant]
+static func finish(age: int, rank: int, variant: int, local_path:=false) -> ShaderMaterial:
+	# Repeated footsteps wear earth; they do not automatically construct pale
+	# stone kerbs throughout a Bronze or Iron Age hamlet.
+	var family := Painted.SOIL if local_path and age<=2 else surface_for(age, rank)
+	var key := "%s:%d:%s" % [family, variant,local_path]
 	if materials.has(key):
 		return materials[key]
 	var surface: Array = SURFACES[family]
 	var shoulder: Array = SHOULDERS[family]
+	if local_path:shoulder=[family,surface[0],surface[1],surface[2],1.0]
 	var material := ShaderMaterial.new()
 	material.shader = RoadSurface
 	material.set_shader_parameter("albedo_map", Painted.texture(family, variant))

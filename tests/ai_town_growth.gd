@@ -1,0 +1,100 @@
+extends SceneTree
+const Growth=preload("res://scripts/ai_growth_policy.gd")
+const Planner=preload("res://scripts/ai_build_planning.gd")
+const Urban=preload("res://scripts/historic_urban.gd")
+const Economy=preload("res://scripts/economy_rules.gd")
+const Settlers=preload("res://scripts/ai_settlement.gd")
+const Settlement=preload("res://scripts/settlement_rules.gd")
+const Rural=preload("res://scripts/ai_rural.gd")
+const Defense=preload("res://scripts/ai_stone_defenses.gd")
+const Nav=preload("res://scripts/local_navigation.gd")
+var checks:=0
+var failures:=0
+func check(ok:bool,message:String)->void:
+	checks+=1
+	if not ok:failures+=1;push_error(message)
+func building(kind:String,x:=0.,z:=0.)->Dictionary:return {"type":kind,"x":x,"z":z,"hp":350.,"ready":true,"team":0}
+func _initialize()->void:run.call_deferred()
+func run()->void:
+	var town:Dictionary={"id":9,"name":"QA","team":0,"c":3,"r":3,"economy":Economy.initial_state(4,"continents",1),"world":{"resources":[]}}
+	var state:Dictionary={"ages":[2],"research":[{"known":[],"active":null}],"time":1800.,"seed":4,"cities":[town],"units":[],"settlers":[],"nextSettler":2}
+	for key in town.economy.realms[0].resources:town.economy.realms[0].resources[key]=100.
+	town.economy.realms[0].pop=8.
+	town.economy.buildings=[building("hall"),building("house",15,0),building("house",30,0),building("house",45,0),building("house",60,0)]
+	var capacity:=Economy.housing_capacity(town.economy.buildings)
+	check(not Growth.needs_housing(town.economy.buildings,capacity-5.),"Housing demand uses actual capacity and does not request empty houses")
+	check(Growth.needs_housing(town.economy.buildings,capacity),"A full town requests new housing")
+	check(not Growth.can_develop("house",town),"Existing spare housing prevents the generic development list from adding houses")
+	var planner:=Planner.new();planner.choose(state,town,func(type):return "" if type=="house" else "locked")
+	check(not planner.candidates.any(func(c):return c.type=="house"),"Real AI choice cannot bypass the spare-capacity gate")
+	town.economy.realms[0].pop=3.
+	check(not Planner.foundation_needs(state,town,func(_type):return "").has("study"),"A three-person hamlet prioritizes livelihoods before its first school")
+	var iron_hamlet:=town.duplicate(true);iron_hamlet.economy.buildings=[building("hall")];iron_hamlet.economy.realms[0].resources.clay=0.
+	check(Planner.foundation_needs(state,iron_hamlet,func(_type):return "").has("claypit"),"Iron Age founding requests the clay supplier needed by its first house")
+	check(Growth.can_develop("claypit",iron_hamlet),"Small founding population cannot block its basic clay supplier")
+	check(Rural.useful(state,iron_hamlet).has("claypit"),"A missing local clay deposit requests a rural supplier")
+	var startup:=Planner.new();var decision:Variant=startup.choose(state,iron_hamlet,func(type):return "" if type in ["house","claypit"] else "locked")
+	check(decision is Dictionary and decision.type=="claypit","Actual Iron Age choice builds the input supplier instead of deadlocking on unavailable clay")
+	check(not Growth.can_develop("siegeworkshop",town),"Tiny hamlets do not commission siege workshops")
+	town.economy.realms[0].pop=20.
+	town.economy.buildings.append(building("study",0,20))
+	check(not Growth.can_develop("academy",town),"One school is sufficient for a small town before another education building")
+	var educated:=town.duplicate(true);educated.economy.realms[0].pop=12.;educated.economy.buildings.append(building("scriptorium",15,20))
+	var learned:=state.duplicate(true);learned.research[0].known=["learning","writing","philosophy"]
+	var education_needs:=Planner.foundation_needs(learned,educated,func(_type):return "")
+	check(education_needs.has("academy") and Growth.can_develop("academy",educated,education_needs),"Older schools cannot block the next researched era's essential education building in a twelve-person town")
+	town.economy.realms[0].resources.bread=0.;town.economy.realms[0].resources.water=0.
+	check(not Growth.can_develop("inn",town),"Missing drinking water blocks prestige development")
+	check(Growth.can_develop("well",town),"Water shortage never blocks its well remedy")
+	var understaffed:=building("hunter");understaffed.assigned=0.
+	check(not Growth.source_staffed("hunter",[understaffed]),"Shortage caused by unstaffed existing production does not request a duplicate")
+	understaffed.assigned=10.
+	check(Growth.source_staffed("hunter",[understaffed]),"A fully staffed source can expand when supply remains short")
+	var exhausted:=understaffed.duplicate();exhausted.assigned=0.;exhausted.status="pole ligipääsetavat looma"
+	check(Growth.source_staffed("hunter",[understaffed,exhausted]),"An exhausted former worksite cannot veto replacement production")
+	var fortified:=town.duplicate(true);fortified.economy.realms[0].pop=12.;fortified.economy.buildings=[building("hall"),building("house",-25,-15),building("house",-25,0),building("house",-25,15),building("well",0,20),building("hunter",20,20)]
+	fortified.economy.buildings.append(building("lumber",20,-20))
+	for key in fortified.economy.realms[0].resources:fortified.economy.realms[0].resources[key]=100.
+	var fort_state:Dictionary={"ages":[0],"time":1000.,"seed":4}
+	fortified.economy.realms[0].resources.bread=20.
+	for key in Economy.DATA.data.food_keys:
+		if key!="bread":fortified.economy.realms[0].resources[key]=0.
+	check(not Defense.budget_error(fort_state,fortified,{"wood":3}).is_empty(),"A new curtain waits for a civilian food reserve")
+	check(Defense.budget_error(fort_state,fortified,{"wood":3},true).is_empty(),"Repairing a breach has priority over an optional new curtain")
+	fortified.economy.realms[0].resources.bread=4.
+	check(not Defense.budget_error(fort_state,fortified,{"wood":3},true).is_empty(),"Even breach repairs cannot ignore starvation")
+	fortified.economy.realms[0].resources.bread=20.
+	var nav:=Nav.new(-70,-70,141,141,func(_x,_z):return true);nav.rebuild(fortified.economy.buildings,[])
+	var before:int=fortified.economy.buildings.size()
+	var curtain:Dictionary={"version":177,"outlineV176":[{"x":-48.,"z":-48.},{"x":48.,"z":-48.},{"x":48.,"z":48.},{"x":-48.,"z":48.}],"slots":[{"type":"palisade","x":48.,"z":0.,"palisadeSpanV167":7.,"wallAngleV175":PI/2}]}
+	Defense.tick(fort_state,fortified,{"nav":nav},func(type):return "" if type in ["palisade","woodgate","watchtower"] else "locked",func():return curtain)
+	check(fortified.economy.buildings.size()==before and fortified.aiStoneDefenseStatusV166.reason=="civilian-food-reserve","Actual construction tick preserves food-led development instead of starting another curtain")
+	fortified.economy.realms[0].resources.bread=100.;fort_state.time+=12.
+	Defense.tick(fort_state,fortified,{"nav":nav},func(type):return "" if type in ["palisade","woodgate","watchtower"] else "locked",func():return curtain)
+	check(fortified.economy.buildings.size()==before+1 and fortified.economy.realms[0].resources.wood<100.,"Supplied town still commissions and pays for its defense")
+	fortified.economy.realms[0].pop=Economy.housing_capacity(fortified.economy.buildings);fortified.economy.realms[0].resources.wood=22.
+	check(Defense.budget_error(fort_state,fortified,{"wood":3},true)=="civilian-construction-reserve","Wall spending cannot take the timber for a needed house")
+	var outline:=[]
+	for i in 12:var p:=Vector2.from_angle(float(i)*TAU/12.)*95.;outline.append({"x":p.x,"z":p.y})
+	town.economy.realms[0].pop=35.;town.economy.buildings=[building("hall")]
+	for i in 8:town.economy.buildings.append(building("house",float(i%4)*15.-30.,float(i/4)*15.+20.))
+	check(Urban.growth_phase(town,2,outline)=="core","Eight houses do not cause detached suburbs while most of the protected core is empty")
+	var district:Dictionary={"c":4,"r":3,"lazy":true}
+	check(Urban.context_score(town,town,"suburb",105.)<Urban.context_score(town,district,"suburb",0.),"Core infill is tried before a new detached district even in suburb phase")
+	var index:Dictionary={Vector2i.ZERO:[Vector2(0,0),Vector2(0,6)]}
+	check(Urban.frontage_score(Vector2(10,6),index)<Urban.frontage_score(Vector2(30,6),index),"Usable street frontage beats an isolated plot")
+	var plots:=Urban.plots(town,town,"house",123,false,index,{"age":2})
+	check(not plots.is_empty(),"Later-era parcel ranking retains buildable candidates")
+	check(not Settlers.policy(3600,2,1,0,6,100.,0.,true).allow,"Six-person hamlet does not repeatedly send founding families")
+	check(Settlers.policy(3600,2,1,0,16,100.,0.,true).allow,"A supplied established town may found a nearby settlement")
+	check(not Settlers.policy(3600,2,1,1,24,100.,0.,true).allow,"Only one founding expedition is sent at a time")
+	state.research[0].known=["settlement"];town.economy.realms[0].pop=16.
+	for key in town.economy.realms[0].resources:town.economy.realms[0].resources[key]=100.
+	var original:=float(town.economy.realms[0].pop)
+	var recruited:=Settlement.recruit_settler(state,town)
+	check(recruited.has("settler") and recruited.settler.population==2,"Recruited expedition records its actual founding population")
+	if recruited.has("settler"):
+		recruited.settler.c=20;recruited.settler.r=20
+		var founded:=Settlement.found_city(state,recruited.settler,{"resources":[]})
+		check(founded.has("city") and float(founded.city.economy.realms[0].pop)+float(town.economy.realms[0].pop)==original,"Founding conserves people instead of creating a free third settler")
+	print("AI_TOWN_GROWTH ",checks," checks, ",failures," failures");quit(1 if failures else 0)

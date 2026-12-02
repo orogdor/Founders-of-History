@@ -21,9 +21,9 @@ static func first_village_site(target: Dictionary,assess: Callable) -> Dictionar
   if score<old_score:best=next
  return best.cell if best is Dictionary else target
 static func policy(time: float,age: int,cities: int,pending: int,pop: float,food: float,last: float,has_settlement: bool) -> Dictionary:
- var capacity:=mini(12,maxi(2,2+floori(maxf(0,time)/(26*60))));var interval:=360 if age<=1 else 420 if age<=3 else 600
- var concentrate: bool=(age==0 and cities>=2) or (age==1 and cities>=2 and pop<30)
- return {"capacity":capacity,"allow":has_settlement and cities+pending<capacity and pending<2 and not concentrate and time>=600 and time-last>=interval and pop>=(12 if age==1 else 6) and food>=maxf(20 if age==0 else 25,pop*(1.6 if age==0 else 2.2)),"interval":interval}
+ var capacity:=mini(12,maxi(2,2+floori(maxf(0,time)/(26*60))));var interval:=600 if age<=1 else 720
+ var concentrate: bool=(age==0 and cities>=2) or (cities>=2 and pop<26)
+ return {"capacity":capacity,"allow":has_settlement and cities+pending<capacity and pending<1 and not concentrate and time>=900 and time-last>=interval and pop>=(12 if cities<2 else 26) and food>=maxf(30,pop*3),"interval":interval}
 static func recruit(state: Dictionary,city: Dictionary) -> Dictionary:
  var team:=int(city.team);var age:=int(state.ages[team]);var towns:=0;var pending:=0
  for c in state.cities:
@@ -32,6 +32,7 @@ static func recruit(state: Dictionary,city: Dictionary) -> Dictionary:
   if int(settler.team)==team:pending+=1
  if not state.has("aiSettlerLastAt"):state.aiSettlerLastAt={}
  var realm: Dictionary=city.economy.realms[team];var key:=str(team)
+ if float(realm.resources.get("water",0))<float(realm.pop)*2. or realm.get("housingShortage",false):return {}
  var decision:=policy(float(state.time),age,towns,pending,float(realm.pop),Needs.food_total(realm.resources),float(state.aiSettlerLastAt.get(key,0)),"settlement" in state.research[team].known)
  if not decision.allow or state.get("singleCityScenarioV176",false):return {}
  var result:=Settlement.recruit_settler(state,city)

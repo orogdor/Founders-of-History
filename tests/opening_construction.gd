@@ -18,30 +18,30 @@ func run() -> void:
 	var stock: Dictionary = city.economy.realms[0].resources
 	var passable := func(_x, _z, _team):return true
 	var first := Economy.place_building(city.economy, 0, "house", Vector2(10.0, 0.0), passable)
-	if first.has("error") or stock.wood != 28.0:
-		fail("Queuing an elamu should reserve 12 wood exactly once")
+	if first.has("error") or stock.wood != 20.0 or stock.stone != 14.0:
+		fail("Queuing a family home should reserve 20 wood and 4 stone exactly once")
 		return
-	if not Economy.place_building(city.economy, 0, "house", Vector2(10.0, 0.0), passable).has("error") or stock.wood != 28.0:
+	if not Economy.place_building(city.economy, 0, "house", Vector2(10.0, 0.0), passable).has("error") or stock.wood != 20.0 or stock.stone != 14.0:
 		fail("Retrying the same location changed the resource stock")
 		return
 	var removed := BuildingOperations.remove({}, city, first.building)
-	if removed.get("refund", {}) != {"wood":12.0} or stock.wood != 40.0:
-		fail("An untouched construction should restore all of its wood")
+	if removed.get("refund", {}) != {"wood":20.0,"stone":4.0} or stock.wood != 40.0 or stock.stone != 18.0:
+		fail("An untouched construction should restore all reserved materials")
 		return
 	if not BuildingOperations.remove({}, city, first.building).has("error") or stock.wood != 40.0:
 		fail("Removing the same construction again returned resources twice")
 		return
 	var partial := Economy.place_building(city.economy, 0, "house", Vector2(10.0, 0.0), passable)
-	partial.building.materialsRemaining = 3.0
+	partial.building.materialsRemaining = 6.0
 	partial.building.erase("constructionReservation")
 	removed = BuildingOperations.remove({}, city, partial.building)
-	if removed.get("refund", {}) != {"wood":3.0} or stock.wood != 31.0:
+	if removed.get("refund", {}) != {"wood":5.0,"stone":1.0} or stock.wood != 25.0 or stock.stone != 15.0:
 		fail("A legacy construction should refund only the remaining material")
 		return
 	var finished := Economy.place_building(city.economy, 0, "house", Vector2(10.0, 0.0), passable)
 	finished.building.ready = true
 	removed = BuildingOperations.remove({}, city, finished.building)
-	if not removed.get("refund", {}).is_empty() or stock.wood != 19.0:
+	if not removed.get("refund", {}).is_empty() or stock.wood != 5.0 or stock.stone != 11.0:
 		fail("Demolishing a finished house refunded materials")
 		return
 	var cost := {"wood":12.0, "bread":5.0}

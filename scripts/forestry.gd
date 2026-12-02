@@ -6,15 +6,20 @@ const GROW_TIME:=480.0
 static func distance(a: Dictionary,b: Dictionary) -> float:
 	return sqrt(pow(float(a.x)-b.x,2)+pow(float(a.z)-b.z,2))
 
+static func occupied(site:Dictionary,buildings:Array)->bool:
+	for b:Dictionary in buildings:
+		if b.get("virtual",false) or float(b.get("hp",0))<=0:continue
+		var rx:=float(b.get("width",48))*.5+1. if b.type=="field" else 4.5
+		var rz:=float(b.get("depth",32))*.5+1. if b.type=="field" else 4.5
+		if absf(float(site.x)-float(b.x))<rx and absf(float(site.z)-float(b.z))<rz:return true
+	return false
+
 static func ensure_ledger(economy: Dictionary,world: Dictionary) -> void:
 	if not world.has("forestCredits"):
 		world.forestCredits={"0":0.0,"1":0.0}
 		for resource in world.resources:
 			if resource.kind!="tree" or not resource.get("removed",false) or resource.get("cleared",false):continue
-			var occupied:=false
-			for b in economy.buildings:
-				if absf(b.x-resource.x)<4.5 and absf(b.z-resource.z)<4.5:occupied=true;break
-			if occupied:continue
+			if occupied(resource,economy.buildings):continue
 			var closest: Variant=null;var best:=INF
 			for b in economy.buildings:
 				if b.type!="hall":continue
@@ -31,8 +36,7 @@ static func ensure_ledger(economy: Dictionary,world: Dictionary) -> void:
 static func valid(site: Dictionary,economy: Dictionary,world: Dictionary,building: Dictionary,worker: Dictionary,nav: LocalNavigation,people:=false) -> bool:
 	var index:=nav.index(site.x,site.z)
 	if index<0 or nav.base[index]==0 or nav.road_strength(index)>=3:return false
-	for b in economy.buildings:
-		if b.team==building.team and absf(site.x-b.x)<4.5 and absf(site.z-b.z)<4.5:return false
+	if occupied(site,economy.buildings):return false
 	for resource in world.resources:
 		if not resource.get("removed",false) and float(resource.get("amount",0))>0 and distance(resource,site)<3:return false
 	if people:
@@ -115,10 +119,7 @@ static func natural_regrowth(state: Dictionary,world: Dictionary,dt: float,build
 	var sprouted:=0
 	for resource in trees:
 		if not resource.get("removed",false) or resource.get("cleared",false) or sprouted>=3:continue
-		var occupied:=false
-		for b in buildings:
-			if absf(resource.x-b.x)<4.5 and absf(resource.z-b.z)<4.5:occupied=true;break
-		if occupied:continue
+		if occupied(resource,buildings):continue
 		var near:=0
 		for other in trees:
 			if other.get("removed",false) or is_same(other,resource) or float(other.get("matureAt",0))>float(state.time):continue

@@ -83,7 +83,7 @@ static func house_upgrade_preview(state: Dictionary,city: Dictionary,building: D
 	for key in Economy.DATA.data.buildings.house.cost:
 		var amount:=float(Economy.DATA.data.buildings.house.cost[key])
 		if amount>0:cost[key]=ceili(amount*0.5)
-	return {"cost":cost,"capacityMultiplier":2,"level":1}
+	return {"cost":cost,"capacityMultiplier":1.5,"capacityGain":2,"level":1}
 
 static func upgrade_house(state: Dictionary,city: Dictionary,building: Dictionary,allow_ai:=false) -> Dictionary:
 	var plan:=house_upgrade_preview(state,city,building,allow_ai)
@@ -91,7 +91,7 @@ static func upgrade_house(state: Dictionary,city: Dictionary,building: Dictionar
 	var stock: Dictionary=city.economy.realms[city.team].resources
 	if not Economy.can_afford(stock,plan.cost):return {"error":"Elamu täiustamiseks ei jätku materjale."}
 	Economy.spend_resources(stock,plan.cost);building.houseUpgradeLevelV218=1
-	return {"upgrade":true,"cost":plan.cost,"capacityMultiplier":2}
+	return {"upgrade":true,"cost":plan.cost,"capacityMultiplier":1.5,"capacityGain":2}
 
 static func unused_construction_materials(building: Dictionary) -> Dictionary:
 	if building.get("ready", false):

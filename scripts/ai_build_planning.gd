@@ -7,6 +7,7 @@ const Era=preload("res://scripts/era_economy.gd")
 const Needs=preload("res://scripts/city_needs.gd")
 const Availability=preload("res://scripts/era_availability.gd")
 const BuildData=preload("res://data/build_rules.json")
+const Growth=preload("res://scripts/ai_growth_policy.gd")
 
 # The callback reports whether the city's terrain and research permit a type.
 static func foundation_needs(state: Dictionary,city: Dictionary,build_rule: Callable) -> Array:
@@ -21,11 +22,14 @@ static func foundation_needs(state: Dictionary,city: Dictionary,build_rule: Call
  if not food:
   for type in ["hunter","fisher","farm"]:
    if str(build_rule.call(type)).is_empty():result.append(type);break
- add.call("quarry");add.call("house")
+ add.call("quarry")
+ if Growth.needs_housing(buildings,float(city.economy.realms[team].pop)):
+  if age==2 and float(city.economy.realms[team].resources.get("clay",0))<10:add.call("claypit")
+  add.call("house")
  if "woodworking" in known:add.call("saw")
  var study: Variant=Availability.building_successor(state,team,"study")
- add.call(study if study!=null else "study")
- if age>=2:
+ if float(city.economy.realms[team].pop)>=6:add.call(study if study!=null else "study")
+ if age>=2 and float(city.economy.realms[team].pop)>=16:
   add.call("mine");add.call("coal")
   if "smelting" in known:add.call("smelter")
  return result
@@ -44,7 +48,7 @@ static func reserves_needed_foundation(state: Dictionary,city: Dictionary,type: 
    if b.get("ready",false):market=true
  if type in ["hunter","fisher","farm"] and Needs.food_total(stock)<float(realm.pop)*3:return false
  if type=="well" and float(stock.get("water",0))<float(realm.pop)*2:return false
- if type=="house" and float(realm.pop)>=4+1.5*houses-1:return false
+ if type=="house" and Growth.needs_housing(buildings,float(realm.pop)):return false
  var cost: Dictionary=Economy.DATA.data.buildings.get(type,{}).get("cost",{})
  if type in ["mason","barracks"] and int(state.ages[team])>=1 and float(realm.pop)>=11 and houses>=4 and market and Needs.food_total(stock)>=float(realm.pop)*3 and float(stock.get("water",0))>=float(realm.pop)*1.5 and float(stock.get("wood",0))-float(cost.get("wood",0))>=23 and float(stock.get("stone",0))-float(cost.get("stone",0))>=18:return false
  if type=="market" and int(state.ages[team])>=1 and float(realm.pop)>=6 and not any_market and Needs.food_total(stock)>=float(realm.pop)*2.5 and float(stock.get("water",0))>=float(realm.pop)*1.3 and float(stock.get("wood",0))-float(cost.get("wood",0))>=18 and float(stock.get("stone",0))-float(cost.get("stone",0))>=12:return false
@@ -57,6 +61,7 @@ static func resource_priorities(state: Dictionary,team: int,city: Dictionary) ->
  var stock: Dictionary=city.economy.realms[team].resources;var pop:=float(city.economy.realms[team].get("pop",3));var age:=int(state.ages[team]);var science: Dictionary=state.research[team]
  var age_wait: Variant=science.get("ageWait");var needs: Dictionary=Era.age_deficit(state,team,str(age_wait.id)) if age_wait is Dictionary else {}
  var targets={"bread":maxf(16,pop*6),"water":maxf(18,pop*5),"wood":65,"stone":40,"plank":30 if age>=1 else 0,"bronze":12 if age>=1 else 0,"weapons":12 if age>=2 else 0,"iron":18 if age>=2 else 0,"coal":12 if age>=2 else 0,"gunpowder":10 if age>=4 else 0,"steel":15 if age>=5 else 0,"machines":12 if age>=5 else 0,"oil":12 if age>=6 else 0,"fuel":10 if age>=6 else 0}
+ if age>=1:targets.clay=12. if age==2 else 6.
  var result: Array=[]
  for resource in targets:
   var target:=float(targets[resource]);var actual:=Era.edible_supply(stock) if resource=="bread" else float(stock.get(resource,0));var shortfall:=maxf(0,target-actual);var age_missing:=float(needs.get(resource,0))
@@ -81,6 +86,7 @@ var pending: int
 func add_candidate(type: String,priority: float,reason: String) -> void:
  if type.is_empty() or type in plan_excluded or type in DEFENSE or type not in SUPPORTED or not Economy.DATA.data.buildings.has(type):return
  var team:=int(plan_city.team);var realm: Dictionary=plan_city.economy.realms[team];var stock: Dictionary=realm.resources;var buildings: Array=plan_city.economy.buildings;var age:=int(plan_state.ages[team]);var exists:=false;var unfinished:=false;var any_unfinished:=false;var count:=0
+ if not Growth.can_develop(type,plan_city,plan_foundation,priority):return
  for b in buildings:
   if b.type!=type or float(b.get("hp",0))<=0:continue
   count+=1
@@ -95,6 +101,7 @@ func add_candidate(type: String,priority: float,reason: String) -> void:
   var wood_expand: bool=type=="lumber" and age>=1 and float(realm.pop)>=16 and float(stock.get("wood",0))<float(realm.pop)*2 and not unfinished
   var quarry_expand: bool=type=="quarry" and age>=1 and float(realm.pop)>=18 and float(stock.get("stone",0))<float(realm.pop)*2 and not unfinished
   if not food_expand and not wood_expand and not quarry_expand:return
+  if not Growth.source_staffed(type,buildings):return
  if type in ["quarry","lumber","hunter","fisher","well","farm"] and count>=(3 if type in ["hunter","fisher","farm"] and float(realm.pop)>=18 else 2):return
  if type=="harbor" and count>0:return
  var rule:=str(plan_rule.call(type))
@@ -131,7 +138,7 @@ func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Ar
   if int(unit.team)==team and float(unit.get("hp",0))>0 and unit.kind not in ["scout","militia","stone_guard","transport","warship"] and not unit.get("garrison",false):defenders+=1
  for town in state.cities:
   if int(town.team)==team:city_count+=1
- var wait: Variant=science.get("ageWait");var gaps: Dictionary=Era.age_deficit(state,team,str(wait.id)) if wait is Dictionary else {};var missing:=not gaps.is_empty();var capacity:=4+homes*1.5
+ var wait: Variant=science.get("ageWait");var gaps: Dictionary=Era.age_deficit(state,team,str(wait.id)) if wait is Dictionary else {};var missing:=not gaps.is_empty();var capacity:=Economy.housing_capacity(buildings)
  plan_foundation=foundation_needs(state,city,build_rule)
  for i in plan_foundation.size():add_candidate(plan_foundation[i],220-i,"Linna põhiehitis")
  if pop>=5 and float(stock.get("wood",0))>=35:add_candidate("fisher",250,"Ranniku kalapüük mitmekesistab toitu")
@@ -191,21 +198,20 @@ func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Ar
    if b.type=="lumber" and "pole ligipääsetavat" in str(b.get("status","")):exhausted=true;break
   if float(stock.get("wood",0))<90 or exhausted:add_candidate("forester",135,"Metsa taastamine")
  var happiness:=Needs.calculate(city,age)
- if int(happiness.missing)>0 and pop>=14 and defenders>=mini(4,age+1):
+ if int(happiness.missing)>0 and pop>=10:
   for type in BuildData.data.good_buildings:
    var d: Dictionary=BuildData.data.good_buildings[type]
-   if int(d.age)<=age and float(stock.get(d.out,0))<float(happiness.threshold)*3:add_candidate(type,101,"Linna mitmekesisus")
+   if int(d.age)<=age and float(stock.get(d.out,0))<float(happiness.threshold)*3:add_candidate(type,167 if int(happiness.missing)>=2 else 145,"Toiduvalik ja elanike heaolu")
  for need in resource_priorities(state,team,city):
   var chain: Array=CHAINS.get(need.resource,[])
   for i in chain.size():add_candidate(chain[i],float(need.pressure)+maxi(1,chain.size()-i)*0.4,"Puudus: "+str(need.resource))
- var desired:=mini(70,ceili((pop+(8 if age==1 else 3))/1.5))
- if homes<desired and Economy.can_afford(stock,Economy.DATA.data.buildings.house.cost):
+ if Growth.needs_housing(buildings,pop):
   var cost: Dictionary=Economy.DATA.data.buildings.house.cost
   var enough: bool=not missing or (float(gaps.get("plank",0))>35 and float(stock.get("plank",0))>=float(cost.get("plank",0))+12) or float(gaps.get("bread",0))>0 or (float(gaps.get("wood",0))>0 and float(stock.get("wood",0))>=float(cost.get("wood",0))+20)
-  if not (age==0 and capacity>pop+2) and (enough or capacity<=pop+1.5):add_candidate("house",(274 if age==1 else 238) if pop>=capacity-(6 if age==1 else 2) else (104 if missing else 112),"Eluruumid ja järgmise rahvastikukasvu varu")
+  if enough or capacity<=pop+1.5:add_candidate("house",274 if capacity<=pop else 238,"Eluruumid ja ühe majapidamise kasvuvaru")
  var food_cap:=Economy.storage_limit(buildings,"bread");var material_cap:=Economy.storage_limit(buildings,"plank")
  var era_cost: Dictionary=Era.DATA.data.era_materials.get(str(wait.id),{}) if wait is Dictionary else {}
- if (float(era_cost.get("bread",0))>food_cap-5 or Era.edible_supply(stock)>=food_cap*0.86) and age>=1:add_candidate("cellar",133 if missing else 100,"Toiduhoidla piirang")
+ if (float(era_cost.get("bread",0))>food_cap-5 or Economy.food_storage_total(stock)>=food_cap*0.86) and age>=1:add_candidate("cellar",133 if missing else 100,"Toiduhoidla piirang")
  var needs_storage:=false
  for key in era_cost:
   if key!="bread" and Economy.storage_limit(buildings,key)<float(era_cost[key]):needs_storage=true;break

@@ -1,0 +1,105 @@
+extends SceneTree
+const Trails=preload("res://scripts/detail_trails.gd")
+const Cover=preload("res://scripts/detail_ground_cover.gd")
+const Nav=preload("res://scripts/local_navigation.gd")
+const Discoveries=preload("res://scripts/world_discoveries.gd")
+const Streets=preload("res://scripts/town_streets.gd")
+const Materials=preload("res://scripts/detail_period_path_materials.gd")
+var checks:=0
+var failures:=0
+class View extends Node3D:
+	var ground_cover:Node
+	func display_height(_x:float,_z:float)->float:return 3.
+class Host extends Node:
+	var detail_root:Node
+	var detail_inspection:=true
+	var player:=Vector2i.ZERO
+	var city_created:=true
+	var settler_mode:=false
+	var city_nav:LocalNavigation
+	var local_nav:LocalNavigation
+	var city_runtimes:Dictionary={}
+	var game:Dictionary={}
+	var elapsed:=0.
+func check(ok:bool,message:String)->void:
+	checks+=1
+	if not ok:failures+=1;push_error(message)
+func _initialize()->void:run.call_deferred()
+func site(x:float,z:float,type:="house")->Dictionary:return {"type":type,"x":x,"z":z,"hp":300.,"ready":true}
+func run()->void:
+	var small:Array=[site(0,0,"hall"),site(-18,-16),site(0,-18),site(18,-16),site(-18,10),site(18,10),site(0,28,"well")]
+	var sparse:=Streets.connections(small)
+	check(sparse.size()==small.size()-1,"A seven-building hamlet has one connected street tree without triangles")
+	var reached:Dictionary={0:true}
+	for i in small.size():
+		for link:Dictionary in sparse:
+			if reached.has(link.fromIndex):reached[link.toIndex]=true
+			if reached.has(link.toIndex):reached[link.fromIndex]=true
+	check(reached.size()==small.size(),"Sparse streets still connect every inhabited building")
+	var points:=[]
+	for building:Dictionary in small:var door:=Nav.door(building);points.append(Vector2(door.x,door.z))
+	var crossing:=false
+	for link:Dictionary in sparse:
+		if Streets.crosses_link(sparse,points,int(link.fromIndex),int(link.toIndex)):crossing=true
+	check(not crossing,"Initial street tree has no crossing diagonal connections")
+	small.append(site(0,-36))
+	var extended:=Streets.connections(small,sparse)
+	var kept:=0
+	for before:Dictionary in sparse:
+		if extended.any(func(after):return before.from==after.from and before.to==after.to):kept+=1
+	check(kept==sparse.size() and extended.size()==sparse.size()+1,"One new house adds one branch and preserves the existing street corridors")
+	var block:=[]
+	for z in 4:
+		for x in 4:block.append(site(x*18.,z*18.))
+	var grid_links:=Streets.connections(block)
+	check(grid_links.size()<=block.size() and grid_links.all(func(link):return Streets.distance(Nav.door(link.from),Nav.door(link.to))<=22.),"A larger block has only short neighbours and at most one useful local loop")
+	var corridor:=Nav.new(-50,-40,101,81,func(_x,_z):return true);corridor.bind_world({})
+	for x in range(-32,33):corridor.heat[str(corridor.index(x,8))]=80.;corridor.heat_last[str(corridor.index(x,8))]=0.
+	var trip:Dictionary={"from":site(-30,-6),"to":site(30,-6)}
+	Streets.traveled(corridor,trip,1.)
+	check(trip.route.filter(func(point):return int(point.z)==8).size()>=20,"Automatic traffic reuses an existing nearby lane instead of cutting another parallel path")
+	check(bool(Materials.finish(1,4,0,true).get_shader_parameter("dirt_track")),"Heavy Bronze Age foot traffic remains unkerbed earth")
+	check(not bool(Materials.finish(1,4,0).get_shader_parameter("dirt_track")),"Constructed world roads retain their deliberate historical surfacing")
+	var nav:=Nav.new(-70,-70,141,141,func(_x,_z):return true)
+	nav.bind_world({})
+	var buildings:=Discoveries.village_layout({"id":"village-3","kind":"village"})
+	nav.rebuild(buildings,[])
+	var links:=Trails.seed_village_tracks(nav,buildings)
+	check(not links.is_empty() and not nav.heat.is_empty(),"An inhabited landmark receives established footways between actual buildings")
+	var visible:=0;var solid:=0
+	for key in nav.heat:
+		if nav.road_strength(int(key))>=4.:visible+=1
+		if nav.mask[int(key)]==0:solid+=1
+	check(visible>=50,"A village has continuous visible dirt tracks rather than empty grass")
+	check(solid==0,"Established village tracks never cross solid building footprints")
+	var cover:=Cover.new()
+	cover.set_roads([[Vector2(20,-10),Vector2(20,10),1.]])
+	cover.set_local_trails([[Vector2(-20,0),Vector2(10,0),.75]])
+	check(cover.blocked(Vector2.ZERO) and cover.blocked(Vector2(20,0)),"World roads and local footways both clear grass")
+	check(not cover.blocked(Vector2(0,4)),"Local footways do not clear adjacent lawns")
+	check(cover.blocked(Vector2(0,1.3),.7),"Large ground-cover objects respect the footway's full clearance")
+	cover.set_roads([])
+	check(cover.blocked(Vector2.ZERO) and not cover.blocked(Vector2(20,0)),"World-road refresh preserves independent local footway clearance")
+	cover.set_local_trails([])
+	check(not cover.blocked(Vector2.ZERO),"Abandoned local tracks can restore ground cover")
+	var view:=View.new();view.ground_cover=cover;view.add_child(cover)
+	var host:=Host.new();host.detail_root=view;host.add_child(view)
+	var district:Dictionary={"id":7,"districtOf":7,"c":3,"r":2,"team":1}
+	host.game={"ages":[0,2],"cities":[{"id":7,"team":1,"c":2,"r":2,"districts":{"3:2":district}}]}
+	host.city_runtimes={"7":{"nav":nav},"7:3:2":{"nav":nav}}
+	var trails:=Trails.new();trails.host=host;trails.center=Vector2i(3,2);view.add_child(trails)
+	check(trails.find_nav()==nav and trails.local_age()==2,"Inspected districts resolve their own runtime and era")
+	trails.center=Vector2i(2,2)
+	trails._process(.01)
+	check(trails.get_child_count()>0 and trails.last_change>=0,"Saved streets render on the first frame even while inspecting a paused city")
+	check(not cover.local_trail_index.is_empty(),"Rendered local streets immediately clear grass through the spatial index")
+	var town:Dictionary={"id":1,"team":0,"economy":{"buildings":buildings,"realms":[{"pop":10.}]}}
+	var traffic_nav:=Nav.new(-70,-70,141,141,func(_x,_z):return true);traffic_nav.bind_world({});traffic_nav.rebuild(buildings,[])
+	var runtime:Dictionary={"nav":traffic_nav}
+	for seconds in range(7,3601,7):Streets.tick(town,7.,func(_city):return runtime,float(seconds))
+	var developed:=0
+	for key in traffic_nav.heat:
+		if traffic_nav.road_strength(int(key))>=4.:developed+=1
+	check(developed>=50,"Ten-person towns develop worn roads in an hour despite traffic sampling and decay")
+	host.free()
+	print("CITY_STREET_RENDER ",checks," checks, ",failures," failures");quit(1 if failures else 0)

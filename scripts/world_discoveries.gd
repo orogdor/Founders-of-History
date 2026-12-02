@@ -30,10 +30,17 @@ static func village_layout(landmark: Dictionary) -> Array:
 		out.append({"type":type,"x":floorf(x+0.5),"z":floorf(z+0.5),"hp":1000,"ready":true,"team":-1,"buildingRotationV228":angle})
 	add.call("hall",0,0,h*6.28)
 	var houses:=6+floori(text_hash(id+"h")*3.0)
+	var peaceful:=village_type(landmark)!="raiders"
+	var street_village:=text_hash(id+"street")>.5
+	var green:Array=[Vector2(-20,-18),Vector2(-5,-24),Vector2(12,-22),Vector2(25,-7),Vector2(21,12),Vector2(4,23),Vector2(-13,19),Vector2(-26,3)]
 	for i in houses:
 		var angle:=float(i)/houses*TAU+h*1.3
 		var x:=cos(angle)*16;var z:=sin(angle)*14
+		if peaceful:
+			var p:Vector2=Vector2(-15 if i%2==0 else 15,-29+floori(float(i)/2.)*19) if street_village else green[i]
+			x=p.x;z=p.y
 		add.call("house",x,z,atan2(-x,-z))
+		if peaceful and street_village:out.back().buildingRotationV228=PI*.5 if x<0 else -PI*.5
 	if village_type(landmark)=="raiders":
 		add.call("barracks",0,-24,atan2(0,24));add.call("archery",22,-10,atan2(-22,10))
 		for i in 36:
@@ -42,9 +49,13 @@ static func village_layout(landmark: Dictionary) -> Array:
 			var kind: String="watchtower" if i in [5,14,23,32] else "woodgate" if i==9 else "palisade"
 			out.append({"type":kind,"x":floorf(x*10+0.5)/10,"z":floorf(z*10+0.5)/10,"hp":1000,"ready":true,"team":-1,"wallAngleV175":rotation,"buildingRotationV228":rotation,"wallRingV278":true})
 	else:
-		for row in [["cellar",0.3],["cellar",2.4],["pottery_kiln",1.3],["farm",3.6],["farm",4.6],["well",5.5]]:
-			var x:=cos(float(row[1]))*30;var z:=sin(float(row[1]))*26
-			add.call(row[0],x,z,atan2(-x,-z))
+		# A shared green, street frontage, small service yard and agricultural
+		# plots make a village legible without dressing it as a miniature city.
+		for row in [["well",0,13],["cellar",0,-43],["pottery_kiln",38,12],["farm",-41,13],["farm",38,-35]]:
+			add.call(row[0],row[1],row[2],atan2(-float(row[1]),-float(row[2])))
+		for p:Vector2 in [Vector2(-46,-22),Vector2(45,42)]:
+			add.call("field",p.x,p.y,0.)
+			out.back().width=22.;out.back().depth=16.
 	return out
 
 static func create_landmarks(cells: Array,seed: int,starts: Array) -> Array:

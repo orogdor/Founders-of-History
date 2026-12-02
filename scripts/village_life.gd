@@ -9,7 +9,7 @@ const HUMAN=preload("res://assets/people/human_far.glb")
 const GUARD=preload("res://assets/people/spearman_v262.glb")
 const Humans=preload("res://scripts/human_factory.gd")
 const HOMES:=[Vector2(-15,-15),Vector2(14,-16),Vector2(0,16),Vector2(-17,13),Vector2(17,12),Vector2(-9,18),Vector2(19,-3),Vector2(-21,0),Vector2(9,-17),Vector2(5,19)]
-const ACTIONS:={"chat":"talk","work":"build","carry":"carry","sit":"sit","rest":"sit","eat":"eat","play":"play","celebrate":"play","guard":"guard"}
+const ACTIONS:={"chat":"talk","work":"build","carry":"carry","sit":"sit","rest":"sit","eat":"eat","play":"play","celebrate":"play","guard":"guard","idle":"sit","hungry":"sit","waiting":"sit"}
 const Residents = preload("res://scripts/settlement_residents.gd")
 const Diplomacy = preload("res://scripts/diplomacy_rules.gd")
 var site: Dictionary = {}
@@ -112,6 +112,10 @@ func _process(delta: float) -> void:
 	elif site_id.begins_with("city:"):
 		var runtime: Dictionary=host.city_runtimes.get(site_id.trim_prefix("city:"),{})
 		nav=runtime.get("nav")
+	var local_trails:Node=get_parent().get_node_or_null("DetailTrails")
+	if local_trails!=null and local_trails.center==site_tile:
+		var local_nav:Variant=local_trails.find_nav()
+		if local_nav!=null:nav=local_nav
 	var tracks := []
 	if not site.is_empty() and not Diplomacy.peace(host.game):
 		tracks = Residents.local_tracks(host.game,site,time-delta-0.25,time)
@@ -129,7 +133,7 @@ func _process(delta: float) -> void:
 			person=site.residentLife.people[i]
 			var plan:=Residents.routine(person,site.residentLife,time)
 			act="panic" if threat else str(plan.activity)
-			goal=Residents.point(site.residentLife.homes[int(person.id)%site.residentLife.homes.size()]) if threat else Vector2(plan.goal)
+			goal=Residents.home_for(person,site.residentLife) if threat else Vector2(plan.goal)
 			actor.position=Vector2(person.x,person.z)
 		else:
 			act=activity(site_id,i,time,threat)

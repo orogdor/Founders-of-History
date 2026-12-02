@@ -3,6 +3,7 @@ const Terrain=preload("res://scripts/terrain_defense_plan.gd")
 const Streets=preload("res://scripts/town_streets.gd")
 const CIVIC=["market","library","school","public_school","high_school","study","scriptorium","warehouse","cellar","guildhall","chapel","temple","townhall","inn","keep","well","barracks","archery"]
 const Layout=preload("res://scripts/historic_city_layout.gd")
+const Nav=preload("res://scripts/local_navigation.gd")
 const CRAFT=["smith","saw","mason","bakery","mill","cartwright","merchant_house"]
 const INDUSTRIAL=["pottery_kiln","bronze_foundry","smelter","coal","powdermill","steelworks","engineworks"]
 const RURAL=["farm","pasture","field","hunter","lumber","quarry","forester","fisher"]
@@ -44,9 +45,10 @@ static func frontage_score(p:Vector2,index:Dictionary)->float:
  for dz in range(-3,4):
   for dx in range(-3,4):
    for cell in index.get(origin+Vector2i(dx,dz),[]):nearest=minf(nearest,p.distance_to(cell))
- if nearest>27 or nearest<5.5:return 0
+ if nearest>27:return minf(16.,maxf(0.,nearest-17.)*.35) if nearest<INF else 8.
+ if nearest<5.5:return 8.
  var closeness:float=(nearest-5.5)/1.5 if nearest<7 else maxf(0,(27-nearest)/14) if nearest>13 else 1.0
- return -3.3*clampf(closeness,0,1)
+ return -8.*clampf(closeness,0,1)
 static func courtyard_score(p:Vector2,homes:Array)->float:
  var companions:=0;var ideal:=0
  for h in homes:
@@ -63,22 +65,23 @@ static func plots(tile:Dictionary,parent:Dictionary,type:String,seed:int,stone:b
  var dc:=int(tile.c)-int(parent.c);var dr:=int(tile.r)-int(parent.r);var hall:Dictionary={"x":0,"z":0};var homes:=[]
  for b in parent.economy.buildings:
   if b.type=="hall" and not b.get("virtual",false):hall=b;break
- if stone and dc==0 and dr==0:
-  for b in parent.economy.buildings:
-   if b.type=="house" and float(b.get("hp",0))>0 and not b.get("virtual",false):homes.append({"x":float(b.x)-float(hall.x),"z":float(b.z)-float(hall.z)})
+ for b:Dictionary in DISTRICTS.physical_buildings(parent,parent):
+  if b.type=="house" and float(b.get("hp",0))>0:homes.append({"x":float(b.x)-float(hall.x),"z":float(b.z)-float(hall.z)})
  var def:Variant=parent.get("stoneDefensePlanV166",parent.get("defensePlanV139",parent.get("stoneDefenseReserveV168")))
  var outline:Array=def.get("outlineV176",[]) if def is Dictionary else []
  var layout:Dictionary=options.layout if options.has("layout") else Layout.context(parent,int(options.get("age",0 if stone else 1)))
  var phase:=growth_phase(parent,int(options.get("age",0 if stone else 1)),outline);var feature:Callable=options.get("feature",Callable())
  var suburb:=outline.size()>=8 and not stone and phase in ["suburb","fortified-suburb"] and (type=="house" or type in CRAFT or type in INDUSTRIAL or (type in CIVIC and not Layout.first_core_service(layout,type)))
  var anchor:=suburb_anchor(parent,outline,feature) if suburb else Vector2.ZERO
- var result:=[];var grid:=25.0 if type=="market" else (10.2 if stone else 10.6) if type=="house" else 13.2
+ # Courtyard houses need their whole parcel, not just the building's small
+ # collision box. Wider rows leave usable yards and coherent street fronts.
+ var result:=[];var grid:=25.0 if type=="market" else (12.0 if stone else 15.0) if type=="house" else 13.2
  var row:=0;var z:float=-97.5+8
  while z<=97.5-8:
   var shift:float=(row%2)*grid*0.43;var col:=0;var x:float=-112.5+8+shift
   while x<=112.5-8:
    var h:=hash_(dc*40+col,dr*40+row,seed);var j:=hash_(dc*13+row,dr*19+col,seed+17)
-   var px:=snap(x+(h-0.5)*3.3);var pz:=snap(z+(j-0.5)*3.3)
+   var px:=snap(x+(h-0.5)*1.8);var pz:=snap(z+(j-0.5)*1.8)
    if absf(px)<=104.5 and absf(pz)<=89.5:
     var global:=Vector2(dc*225+px-float(hall.x),dr*195+pz-float(hall.z));var street:=ancient_street(global.x,global.y,seed);var allowed:=true
     if type=="house" and street.radius<20:allowed=false
@@ -89,20 +92,24 @@ static func plots(tile:Dictionary,parent:Dictionary,type:String,seed:int,stone:b
       if ancient_street(global.x+delta.x,global.y+delta.y,seed).road:allowed=false;break
     if allowed:
      var key:float=floor(float(street.radius)/24+0.5);var noise:=hash_(floor(global.x/32),floor(global.y/32),seed+5)
-     var base:float=compact_score(type,global,homes) if stone and type in COMPACT else stone_score(type,global,seed) if stone else absf(float(street.radius)-42)*0.13 if type in CIVIC else -float(street.radius)*0.075 if type in RURAL else absf(float(street.radius)-70)*0.12 if type in INDUSTRIAL else absf(float(street.radius)-40)*0.18 if type in CRAFT else float(street.radius)*0.22
+     var base:float=compact_score(type,global,homes) if stone and type in COMPACT else stone_score(type,global,seed) if stone else absf(float(street.radius)-32)*0.13 if type in CIVIC else -float(street.radius)*0.075 if type in RURAL else absf(float(street.radius)-70)*0.12 if type in INDUSTRIAL else absf(float(street.radius)-40)*0.18 if type in CRAFT else float(street.radius)*0.16
      var penalty:float=Terrain.plot_penalty(Vector2(px+dc*225,pz+dr*195),type,def) if def is Dictionary else 0.0
      var priority:=penalty+base+absf(float(street.artery)-12)*0.08+(noise-0.5)*3
      if type=="house":
       priority+=hash_(key,row,seed)*0.9
-      if stone:priority+=frontage_score(Vector2(px,pz),street_index)+(courtyard_score(global,homes) if dc==0 and dr==0 else 0)
+      priority+=frontage_score(Vector2(px,pz),street_index)+courtyard_score(global,homes)*3.
+      if not homes.is_empty():
+       var neighbor:=INF
+       for home:Dictionary in homes:neighbor=minf(neighbor,global.distance_to(Vector2(home.x,home.z)))
+       priority+=maxf(0.,neighbor-23.)*.65
      var physical:=Vector2(px+dc*225,pz+dr*195)
      priority+=Layout.priority(layout,type,physical)
      if type=="house" and options.get("nearCliff",false):priority+=cliff_score(physical,feature)
      if suburb:
-      if Terrain.inside(physical,outline):priority+=-30 if phase=="fortified-suburb" else 64
+      if Terrain.inside(physical,outline):priority-=22.
       else:
        var wall_distance:=distance_to_curtain(physical,outline);var anchor_distance:=physical.distance_to(anchor)
-       priority+=-95+minf(120,anchor_distance)*0.43+maxf(0,wall_distance-70)*0.3 if wall_distance<=110 else 55
+       priority+=8.+minf(120,anchor_distance)*.35+maxf(0,wall_distance-40)*.5 if wall_distance<=90 else 80.
      result.append({"x":px,"z":pz,"priority":priority,"globalX":global.x,"globalZ":global.y})
    x+=grid;col+=1
   z+=grid;row+=1
@@ -145,10 +152,20 @@ static func growth_phase(parent:Dictionary,age:int,outline:Array)->String:
   if int(b.get("houseUpgradeLevelV218",0))>=1:upgraded+=1
  var population:float=parent.economy.realms[int(parent.team)].get("pop",0)
  var phase:="core"
- if age>=1 and outline.size()>=8 and houses>=8 and population>=20:
+ if age>=1 and outline.size()>=8 and houses>=8 and population>=24 and core_density(parent,outline)>=.32:
   var aim:=mini(3,floori(float(houses)/3));phase="renovate" if upgraded<aim and population<28 else "suburb"
  if parent.get("outerRingDiagnosticV184",{}).get("reason","")=="complete":phase="fortified-suburb"
  return phase
+static func core_density(parent:Dictionary,outline:Array)->float:
+ if outline.size()<3:return 0.
+ var twice:=0.;var occupied:=0.
+ for i in outline.size():twice+=Terrain.point(outline[i]).cross(Terrain.point(outline[(i+1)%outline.size()]))
+ for b:Dictionary in parent.economy.buildings:
+  if b.get("virtual",false) or float(b.get("hp",0))<=0 or b.type in ["palisade","stonewall","reinforced_wall","watchtower","stonetower","gatehouse","woodgate","field"]:continue
+  if not Terrain.inside(Vector2(b.x,b.z),outline):continue
+  var extent:Variant=Nav.clearance(b)
+  if extent!=null:occupied+=(float(extent.rx)*2.+5.)*(float(extent.rz)*2.+5.)
+ return occupied/maxf(1.,absf(twice)*.5)
 static func distance_to_curtain(p:Vector2,outline:Array)->float:
  var best:=INF
  for i in outline.size():
@@ -199,11 +216,12 @@ static func cliff_score(p:Vector2,feature:Callable)->float:
    if feature.call(sample.x+cross.x,sample.y+cross.y)=="mountain" or feature.call(sample.x-cross.x,sample.y-cross.y)=="mountain":sides+=1;break
  return -float(sides*39+(35 if sides>=2 else 0)) if sides>0 else 0.0
 static func context_score(parent:Dictionary,ctx:Dictionary,phase:String,base:float)->float:
- if phase not in ["suburb","fortified-suburb"]:return base
  var dist:=absi(int(ctx.c)-int(parent.c))+absi(int(ctx.r)-int(parent.r))
- if dist==0:return 12.0 if phase=="fortified-suburb" else 65.0
+ # Always try genuine core infill before creating a detached residential
+ # district. The caller still tries other contexts when no core parcel fits.
+ if dist==0:return -160. if phase in ["core","renovate"] else -30.
  var blocks:=0
  if not ctx.get("lazy",false):
   for b in ctx.economy.get("buildings",[]):
    if float(b.get("hp",0))>0 and not b.get("virtual",false) and b.type in ["house","market","well","study","school","warehouse","cellar","library","inn","scriptorium"]:blocks+=1
- return 13.0+12*dist-3*mini(blocks,8)+(35 if ctx.get("expandV138",false) else 0)
+ return maxf(base,15.+18*dist-2.*mini(blocks,8))+(35 if ctx.get("expandV138",false) else 0)

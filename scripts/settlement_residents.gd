@@ -3,6 +3,8 @@ extends RefCounted
 const Discoveries = preload("res://scripts/world_discoveries.gd")
 const Raids = preload("res://scripts/world_raids.gd")
 const Navigation = preload("res://scripts/local_navigation.gd")
+const Economy = preload("res://scripts/economy_rules.gd")
+const District = preload("res://scripts/district_context.gd")
 const TILE = Vector2(225, 195)
 const INTERVAL = 2.0
 const WALK_SPEED = 2.1
@@ -21,18 +23,26 @@ static func population(site: Dictionary) -> int:
 		return maxi(0, floori(site.economy.realms[int(site.team)].pop))
 	return int(site.get("residentPopulation", 0))
 
+static func home_for(person:Dictionary,life:Dictionary)->Vector2:
+	return point(person.get("home",life.homes[int(person.id)%life.homes.size()]))
+
+static func job_for(person:Dictionary,life:Dictionary)->Array:
+	return person.get("job",life.jobs[int(person.id)%life.jobs.size()] if not life.get("jobs",[]).is_empty() else [])
+
 # Anchors are outside building entrances. Persist only plain JSON values.
 static func prepare(site: Dictionary, now: float) -> Dictionary:
 	var life: Dictionary = site.get("residentLife", {})
 	if life.is_empty():
 		life = {"people": [], "nextId": 0, "layoutAt": -1.0, "encounters": 0}
 		site.residentLife = life
-	if now >= float(life.layoutAt) or not life.has("homes"):
+	var rebuilt:bool=now>=float(life.layoutAt) or not life.has("homes") or int(life.get("assignmentVersion",0))!=2 or life.people.size()!=population(site)
+	if rebuilt:
 		var city := site.has("economy")
-		var buildings: Array = site.economy.buildings if city else Discoveries.village_layout(site)
+		var buildings: Array = District.physical_buildings(site,site) if city else Discoveries.village_layout(site)
 		var homes := []
-		var jobs := []
+		var jobs := [];var work_sites:=[];var work_total:=0.
 		var square := [0, 7]
+		var meal_site:=square;var supplied:bool=not site.economy.realms[int(site.team)].get("needsShortage",false) if city else true
 		for b in buildings:
 			if not b.get("ready", false) or b.get("virtual", false) or float(b.get("hp", 1)) <= 0:
 				continue
@@ -40,16 +50,43 @@ static func prepare(site: Dictionary, now: float) -> Dictionary:
 			var door := [roundi(entrance.x), roundi(entrance.z)]
 			match str(b.type):
 				"hall": square = door
-				"house": homes.append(door)
+				"house":
+					if not city:homes.append(door);homes.append(door)
 				_:
-					if not b.get("disabled", false) and (b.has("assigned") or str(b.type) in ["barracks", "archery", "farm", "well", "pottery_kiln", "cellar"]):
-						jobs.append(door)
+					var job_capacity:=float(Economy.DATA.data.buildings.get(str(b.type),{}).get("workers",0))
+					# Completed walls can retain construction assignment fields in
+					# old saves. Only a real staffed workplace supplies resident jobs.
+					var assigned:=clampf(float(b.get("assigned",0)),0,job_capacity) if city else 2. if b.type in ["barracks","archery","farm","well","pottery_kiln","cellar"] else 0.
+					if not b.get("disabled",false) and assigned>0:
+						work_sites.append({"point":door,"amount":assigned,"kind":str(b.type)});work_total+=assigned
+			if b.type in ["market","merchant_house"] and not b.get("disabled",false):meal_site=door
 		if not city and not site.has("residentPopulation"):
-			site.residentPopulation = homes.size() * 2
+			site.residentPopulation = homes.size()
+		if city:
+			for household:Dictionary in Economy.household_occupancy(buildings,float(site.economy.realms[int(site.team)].pop)):
+				var door:Dictionary=Navigation.door(household.building) if not household.building.is_empty() else {"x":square[0],"z":square[1]}
+				for i in ceili(float(household.occupants)):homes.append([roundi(door.x),roundi(door.z)])
+			for key:String in site.get("basicAssigned",{}):
+				var assigned:=float(site.basicAssigned[key])
+				if assigned>0:work_sites.append({"point":square,"amount":assigned,"kind":"gather_"+key});work_total+=assigned
+			var builders:=float(site.get("buildersAssigned",0))
+			if builders>0:
+				var destination:=square
+				for b:Dictionary in buildings:
+					if not b.get("ready",false) and float(b.get("hp",0))>0:
+						var entry:=Navigation.door(b);destination=[roundi(entry.x),roundi(entry.z)];break
+				work_sites.append({"point":destination,"amount":builders,"kind":"builder"});work_total+=builders
+		var count:=mini(population(site),roundi(work_total));var job_kinds:=[]
+		for i in count:
+			var target:=(float(i)+.5)*work_total/maxi(1,count);var cumulative:=0.
+			for workplace:Dictionary in work_sites:
+				cumulative+=float(workplace.amount)
+				if cumulative>=target:jobs.append(workplace.point);job_kinds.append(workplace.kind);break
 		life.homes = homes if not homes.is_empty() else [square]
-		life.jobs = jobs if not jobs.is_empty() else [square]
+		life.jobs = jobs;life.jobKinds=job_kinds;life.supplied=supplied;life.mealSite=meal_site
 		life.square = square
 		life.layoutAt = now + (20.0 if city else 86400.0)
+		life.assignmentVersion=2
 	var people: Array = life.people
 	var count := population(site)
 	if people.size() > count:
@@ -60,11 +97,17 @@ static func prepare(site: Dictionary, now: float) -> Dictionary:
 		var home := point(life.homes[id % life.homes.size()])
 		people.append({"id": id, "x": home.x, "z": home.y, "at": now,
 			"phase": posmod(hash(str(site.id)) + id * 17, 47), "activity": "home"})
+	for i in people.size():
+		var person:Dictionary=people[i]
+		if rebuilt or not person.has("home"):
+			person.home=life.homes[i%life.homes.size()]
+			person.job=life.jobs[i] if i<life.jobs.size() else []
+			person.jobKind=life.jobKinds[i] if i<life.jobKinds.size() else "unemployed"
 	return life
 
 static func routine(person: Dictionary, life: Dictionary, now: float) -> Dictionary:
 	var id := int(person.id)
-	var home := point(life.homes[id % life.homes.size()])
+	var home := home_for(person,life)
 	var square := point(life.square)
 	if now < float(person.get("until", -1.0)):
 		return {"activity": "panic", "goal": home}
@@ -72,9 +115,10 @@ static func routine(person: Dictionary, life: Dictionary, now: float) -> Diction
 	if hour < 6.0 or hour >= 21.0:
 		return {"activity": "sleep", "goal": home}
 	if hour < 8.0 or (hour >= 12.0 and hour < 13.0):
-		return {"activity": "eat", "goal": home}
+		return {"activity":"eat","goal":home} if life.get("supplied",true) else {"activity":"hungry","goal":point(life.get("mealSite",life.square))}
 	if hour < 17.0:
-		return {"activity": "work", "goal": point(life.jobs[id % life.jobs.size()])}
+		var workplace:=job_for(person,life)
+		return {"activity":"work","goal":point(workplace)} if not workplace.is_empty() else {"activity":"idle","goal":square+Vector2(id%5-2,id%3+1)}
 	return {"activity": "chat", "goal": square + Vector2(id % 5 - 2, id % 3 + 1)}
 
 static func local_tracks(state: Dictionary, site: Dictionary, start: float, end: float) -> Array:
@@ -148,7 +192,7 @@ static func travel(state: Dictionary, site: Dictionary, person: Dictionary, targ
 		target = origin.lerp(target, clampf((first - start) / (end - start), 0, 1))
 		var guard := {"full": false, "some": false}
 		if site.has("economy"): guard = Raids.defence(state, site, int(threat.age))
-		var result := "valve saatis elaniku varju" if guard.full else "elanik pääses pakku" if guard.some or origin.distance_to(point(life.homes[int(person.id) % life.homes.size()])) < 10 else "elanik varjus röövlite eest"
+		var result := "valve saatis elaniku varju" if guard.full else "elanik pääses pakku" if guard.some or origin.distance_to(home_for(person,life)) < 10 else "elanik varjus röövlite eest"
 		var delay := 3.0 if guard.full else 8.0 if guard.some else clampf(8 + int(threat.men) * 2, 10, 30)
 		if site.has("economy") and not guard.full and not guard.some and activity=="walk" and result=="elanik varjus röövlite eest":
 			var stock: Dictionary = site.economy.realms[int(site.team)].resources
@@ -193,13 +237,34 @@ static func route_to(p: Vector2, goal: Vector2, life: Dictionary, runtime: Dicti
 		steps.append(coords(goal))
 		return steps
 	var square := point(life.square)
+	if runtime.has("nav"):
+		var path:Variant=runtime.nav.route({"x":p.x,"z":p.y},{"x":goal.x,"z":goal.y})
+		if path==null:return []
+		var steps:=[]
+		for waypoint:Dictionary in path:steps.append([float(waypoint.x),float(waypoint.z)])
+		return steps
 	if runtime.is_empty() and p.distance_squared_to(square)>9 and goal.distance_squared_to(square)>9:
 		return [coords(square), coords(goal)]
 	return [coords(goal)]
 
 static func move_resident(state: Dictionary, site: Dictionary, person: Dictionary, now: float, tracks: Array, runtime: Dictionary) -> void:
 	var life: Dictionary = site.residentLife
+	# Positions are Vector2 float32 while timestamps are float64. A stale route
+	# or sub-millimeter displacement must never leave the simulation in an
+	# unbounded zero-time loop. Resident travel is a background approximation;
+	# meals and production are accounted for separately by the city economy.
+	var budget:=mini(512,64+ceili(maxf(0,now-float(person.at))*8.))
+	var last_at:=-INF;var last_position:=Vector2(INF,INF);var stalled:=0
 	while float(person.at) < now:
+		budget-=1
+		var current:=Vector2(person.x,person.z)
+		if float(person.at)<=last_at+.0000001 and current.distance_squared_to(last_position)<.000001:stalled+=1
+		else:stalled=0
+		if budget<=0 or stalled>=8:
+			person.at=now;person.activity="waiting";person.erase("route")
+			life.routeWaits=int(life.get("routeWaits",0))+1
+			break
+		last_at=float(person.at);last_position=current
 		var start := float(person.at)
 		var plan := routine(person, life, start)
 		var p := Vector2(person.x, person.z)
@@ -213,6 +278,11 @@ static func move_resident(state: Dictionary, site: Dictionary, person: Dictionar
 				if boundary > minute + 0.00001:
 					until = minf(until, start + boundary - minute)
 					break
+		if runtime.has("nav"):
+			var nearest:Variant=runtime.nav.nearest({"x":goal.x,"z":goal.y})
+			if nearest==null:person.at=until;person.activity="waiting";continue
+			goal=Vector2(nearest.x,nearest.z)
+			if int(person.get("routeNavRevision",-1))!=int(runtime.nav.revision):person.erase("route");person.routeNavRevision=int(runtime.nav.revision)
 		if p.distance_squared_to(goal) < 0.001:
 			person.erase("route")
 			travel(state, site, person, goal, until, tracks, str(plan.activity))
@@ -221,6 +291,7 @@ static func move_resident(state: Dictionary, site: Dictionary, person: Dictionar
 		if route.is_empty() or point(route.back()) != goal:
 			route = [coords(goal)] if plan.activity == "panic" else route_to(p, goal, life, runtime)
 			person.route = route
+		if route.is_empty():person.at=until;person.activity="waiting";continue
 		var next := point(route.front())
 		var speed := 5.5 if plan.activity == "panic" else WALK_SPEED
 		var distance := p.distance_to(next)

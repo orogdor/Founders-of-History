@@ -27,7 +27,8 @@ static func reform(state: Dictionary,team: int,type: String) -> float:
 	if output.is_empty():return 1.0
 	var bonus:=1.0
 	for entry in REFORMS.data:
-		if entry.id in state.research[team].known and output in entry.outputs:bonus+=float(entry.bonus)
+		var applies:bool=output in entry.outputs or ("food" in entry.outputs and output in Econ.DATA.data.food_keys)
+		if entry.id in state.research[team].known and applies:bonus+=float(entry.bonus)
 	return minf(1.6,bonus)
 
 static func terrain(cells: Array,city: Dictionary) -> Dictionary:

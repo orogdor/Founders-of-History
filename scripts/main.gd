@@ -2500,8 +2500,8 @@ func _process(delta: float) -> void:
 				if float(game.time)>=float(city.get("aiMilitaryCheck",0)):
 					city.aiMilitaryCheck=float(game.time)+12;AIMilitary.tick(game,city)
 			var difficulty: String=game.get("difficulty","normal")
-			var production_dt:=city_delta*(0.6 if difficulty=="easy" else 0.95 if difficulty=="hard" else 0.8) if rival else city_delta
-			var basic_dt:=city_delta*(0.6 if difficulty=="easy" else 0.75) if rival else city_delta
+			var production_dt:=city_delta*(0.8 if difficulty=="easy" else 1.1 if difficulty=="hard" else 1.0) if rival else city_delta
+			var basic_dt:=production_dt
 			CityNeeds.consume_luxuries(city,int(game.ages[city.team]),city_delta)
 			Production.apply_building_upgrades(game,city)
 			tick_city_demographics(city,city_delta)
@@ -2840,7 +2840,9 @@ func open_selected_tile() -> void:
 		if not game.tileWorlds.has(key):game.tileWorlds[key]=open_detail_world(city_cell_data({"c":selected.x,"r":selected.y}),index)
 		tile_world=game.tileWorlds[key]
 	DetailWorldScript.ensure_sea_fish(tile_world,grid[index],int(game.seed))
-	if not observed_village.is_empty():tile_world=tile_world.duplicate(true)
+	if not observed_village.is_empty():
+		tile_world=tile_world.duplicate(true)
+		for building:Dictionary in Discoveries.village_layout(observed_village):Builder.clear_footprint(tile_world,building)
 	detail_root.build(grid,selected.x,selected.y,terrain_color(index),visual_biome(index),int(game.seed),forest_core,tile_world,float(heat[index]),float(moisture[index]),world_height_samples,world_river_graph)
 	attach_detail_neighbors(selected)
 	detail_root.person.visible=false
@@ -3279,7 +3281,7 @@ func upgrade_selected_house() -> void:
 	var result:=BuildingOperations.upgrade_house(game,city,buildings[selected_building_index])
 	if result.has("error"):update_status(result.error);return
 	detail_root.sync_buildings(city,DetailView.Period.campaign_age(game,int(city.team)))
-	update_selected_building();update_resources_status();update_status("Elamu täiustatud: mahutavus kahekordistus.")
+	update_selected_building();update_resources_status();update_status("Elamu täiustatud: lisandus 2 elanikukohta.")
 
 func remove_selected_building() -> void:
 	if not city_created or not can_build_on_detail() or settler_mode:return
@@ -4094,6 +4096,8 @@ func ensure_city_runtime(city: Dictionary) -> Dictionary:
 	# Only scan the city on creation or an era change, never per agent query.
 	for building:Dictionary in city.economy.buildings:
 		if building.type in FortProfile.TYPES and not building.has("fortificationEra"):building.fortificationEra=fort_age
+		if building.type=="field" and not building.get("fieldCleared",false):
+			Builder.clear_footprint(city.world,building);building.fieldCleared=true
 	if city_runtimes.has(key):city_runtimes[key].fortificationEra=fort_age;return city_runtimes[key]
 	var cell := Vector2i(int(city.c), int(city.r))
 	var bounds := city_navigation_bounds(city)
@@ -4530,13 +4534,14 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 		var site_cost: Dictionary={}
 		if type=="house" and int(game.ages[team])==2:
 			var stock: Dictionary=build_economy.realms[team].resources
-			house_choice=HouseSites.choose("house@2",0,target,null,int(game.seed),nav,city.economy.buildings,heights,stock)
+			house_choice=AIHousing.choose_site(target,int(game.seed),nav,city.economy.buildings,heights,stock,existing_streets)
 			if house_choice.has("error"):continue
 			site_cost=HouseSites.roman_cost(int(house_choice.shape),stock)
 		var check:=Economy.build_rule(build_economy,team,type,target,placement_passable,clear,true,site_cost)
 		if check.has("error"):continue
 		var proposed={"type":type,"x":target.x,"z":target.y}
 		if not house_choice.is_empty():proposed.buildingRotationV228=house_choice.yaw
+		elif type=="house":proposed.buildingRotationV228=AIHousing.frontage_yaws(target,city.economy.buildings,existing_streets)[0]
 		var physical:=proposed.duplicate();physical.x=float(proposed.x)+(int(city.c)-int(parent.c))*225.;physical.z=float(proposed.z)+(int(city.r)-int(parent.r))*195.
 		if not CityLayout.placement_error(layout,physical).is_empty():continue
 		if coast_data.has("landEntry"):proposed.landEntry=coast_data.landEntry
@@ -4558,7 +4563,8 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 		if not house_choice.is_empty():
 			result.building.houseDesignV354=HouseSites.design("house@2",int(house_choice.shape),HouseSites.recipe(build_economy.realms[team].resources))
 			result.building.aiAutoHouse=true
-			result.building.buildingRotationV228=house_choice.yaw
+		if proposed.has("buildingRotationV228"):
+			result.building.buildingRotationV228=proposed.buildingRotationV228
 			result.building.freeRotationV243=true
 		city.economy.buildings.append(result.building)
 		if coast_type:
@@ -5217,6 +5223,7 @@ func clear_wall_preview() -> void:
 	wall_preview=null
 
 func fortification_neighbors(city:Dictionary) -> Array:
+	if not city.has("id"):return city.economy.buildings
 	for parent:Dictionary in game.cities:
 		if int(parent.id)==int(city.id):return DistrictContexts.physical_buildings(parent,city)
 	return city.economy.buildings

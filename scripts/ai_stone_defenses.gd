@@ -11,6 +11,32 @@ const HistoricUrban=preload("res://scripts/historic_urban.gd")
 const WallDraw=preload("res://scripts/wall_draw.gd")
 const OuterSurvey=preload("res://scripts/outer_ring_survey.gd")
 const Perimeter=preload("res://scripts/ai_perimeter.gd")
+const Growth=preload("res://scripts/ai_growth_policy.gd")
+const Needs=preload("res://scripts/city_needs.gd")
+const HouseSites=preload("res://scripts/house_site_plans.gd")
+
+# Actual breaches get a lower reserve threshold than another curtain or an
+# upgrade, but neither may consume the next urgently needed civilian building.
+static func budget_error(state:Dictionary,city:Dictionary,cost:Dictionary,repair:=false)->String:
+ var team:=int(city.team);var realm:Dictionary=city.economy.realms[team];var pop:=float(realm.pop);var stock:Dictionary=realm.resources
+ if Needs.food_total(stock)<pop*(1.25 if repair else 2.5):return "civilian-food-reserve"
+ if float(stock.get("water",0))<pop*(1.0 if repair else 1.5):return "civilian-water-reserve"
+ var buildings:=District.all_buildings(city);var reserve:Dictionary={"wood":12. if repair else 20.,"stone":8.,"plank":8.}
+ var merge_cost=func(price:Dictionary):
+  for key in price:reserve[key]=maxf(float(reserve.get(key,0)),float(price[key]))
+ if Growth.needs_housing(buildings,pop):
+  merge_cost.call(HouseSites.roman_cost(0,stock) if int(state.ages[team])==2 else Econ.DATA.data.buildings.house.cost)
+ var water_source:=false;var food_source:=false
+ for b:Dictionary in buildings:
+  if b.get("virtual",false) or b.get("disabled",false) or float(b.get("hp",0))<=0:continue
+  if b.type=="well":water_source=true
+  if b.type in ["hunter","fisher","farm","pasture","bakery"]:food_source=true
+  if not repair and not b.get("ready",false) and b.type in ["house","well","hunter","fisher","farm"]:return "essential-building-first"
+ if not water_source:merge_cost.call(Econ.DATA.data.buildings.well.cost)
+ if not food_source:merge_cost.call(Econ.DATA.data.buildings.hunter.cost)
+ for key in cost:
+  if float(cost[key])>0 and float(stock.get(key,0))-float(cost[key])<float(reserve.get(key,0)):return "civilian-construction-reserve"
+ return ""
 
 # Called only after exact footprint, terrain and access validation. Retain
 # prerequisites/parent links while bypassing generic house-spacing around
@@ -32,6 +58,7 @@ static func placement_economy(city:Dictionary,ctx:Dictionary,slot:Dictionary)->D
 
 static func outer_survey_eligible(state:Dictionary,city:Dictionary)->bool:
  if int(state.ages[int(city.team)])>=5:return false # Modern growth does not require another medieval enclosure.
+ if not budget_error(state,city,{}).is_empty():return false
  if city.get("outerRingV184") is Dictionary or float(state.time)<float(city.get("nextOuterSurveyV184",0)):return false
  var old:Variant=city.get("stoneDefensePlanV166",city.get("defensePlanV139"))
  if not old is Dictionary or old.get("slots",[]).is_empty() or old.get("outlineV176",[]).size()<8:return false
@@ -140,6 +167,8 @@ static func continue_outer_ring(state:Dictionary,city:Dictionary,context_for:Cal
  var slot:Dictionary=plan.slots[index];var type:=str(slot.get("type",""))
  if type not in FORTS:return false
  var cost:Dictionary=Econ.DATA.data.buildings[type].cost
+ var budget:=budget_error(state,city,cost)
+ if not budget.is_empty():city.outerRingDiagnosticV184={"reason":budget,"index":index,"at":state.time};return pending
  if not Econ.can_afford(stock,cost) or float(stock.get("wood",0))-float(cost.get("wood",0))<12 or float(stock.get("stone",0))-float(cost.get("stone",0))<18 or (float(cost.get("plank",0))>0 and float(stock.get("plank",0))-float(cost.get("plank",0))<8):return true
  var dc:=floori((float(slot.x)+112.5)/225.0);var dr:=floori((float(slot.z)+97.5)/195.0)
  var ctx:Variant=context_for.call(city,Vector2i(int(city.c)+dc,int(city.r)+dr))
@@ -376,6 +405,8 @@ static func upgrade_old_walls(state: Dictionary,city: Dictionary,rule: Callable)
   var plan:=Operations.wall_upgrade_plan(state,ctx,item.building,"stone",check)
   if plan.has("error"):continue
   var cost:Dictionary=plan.cost
+  var budget:=budget_error(state,city,cost)
+  if not budget.is_empty():city.aiDefenseDiagnosticV184={"reason":budget,"at":state.time};return false
   if not Econ.can_afford(stock,cost) or float(stock.get("wood",0))-float(cost.get("wood",0))<12 or float(stock.get("stone",0))-float(cost.get("stone",0))<18 or (float(cost.get("plank",0))>0 and float(stock.get("plank",0))-float(cost.get("plank",0))<8):
    city.aiDefenseDiagnosticV184={"reason":"saving-for-old-wall-upgrade","type":item.building.type,"active":active,"at":state.time};return true
   var result:=Operations.upgrade_wall(state,ctx,item.building,"stone",check)
@@ -446,6 +477,8 @@ static func tick(state: Dictionary,city: Dictionary,runtime: Dictionary,rule: Ca
    if b.type==slot.type and float(b.get("hp",0))>0 and Vector2(b.x,b.z).distance_to(Vector2(slot.x,slot.z))<(1.0 if slot.get("drawnWallV175",false) else 4.5):placed=true;break
   if placed:continue
   var cost:Dictionary=Econ.DATA.data.buildings[slot.type].cost
+  var budget:=budget_error(state,city,cost,existing is Dictionary and int(existing.get("constructed",0))>0)
+  if not budget.is_empty():city.aiStoneDefenseStatusV166={"reason":budget,"at":state.time};return
   if not Econ.can_afford(stock,cost) or float(stock.get("wood",0))-float(cost.get("wood",0))<7 or float(stock.get("stone",0))-float(cost.get("stone",0))<3:continue
   var locked:String=str(context_rule.call(ctx,slot.type)) if context_rule.is_valid() else str(rule.call(slot.type))
   var terrain:Callable=Callable()
@@ -524,6 +557,8 @@ static func repair_old(state: Dictionary,city: Dictionary,context_for: Callable,
    if blocked(slot,ctx.economy.buildings,nav):continue
    if type not in ["woodgate","gatehouse"] and not nav.preserves_access(slot,ctx.economy.buildings,ctx.world.get("workers",{}),ctx.economy.get("cargo",[])):continue
    var cost:Dictionary=Econ.DATA.data.buildings[type].cost
+   var budget:=budget_error(state,city,cost,true)
+   if not budget.is_empty():city.aiOldPerimeterV215={"reason":budget,"at":state.time,"type":type};return false
    if not Econ.can_afford(stock,cost) or float(stock.get("wood",0))-float(cost.get("wood",0))<12 or float(stock.get("stone",0))-float(cost.get("stone",0))<18 or (float(cost.get("plank",0))>0 and float(stock.get("plank",0))-float(cost.get("plank",0))<8):
     city.aiOldPerimeterV215={"reason":"saving","at":state.time,"type":type};return false
    var economy:=placement_economy(city,ctx,slot)

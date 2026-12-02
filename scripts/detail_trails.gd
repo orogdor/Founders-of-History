@@ -2,6 +2,11 @@ extends Node3D
 
 const PeriodPath=preload("res://scripts/detail_period_path_materials.gd")
 const Junction=preload("res://scripts/detail_road_junction.gd")
+const Navigation=preload("res://scripts/local_navigation.gd")
+const Terrain=preload("res://scripts/detail_terrain.gd")
+const Discoveries=preload("res://scripts/world_discoveries.gd")
+const Streets=preload("res://scripts/town_streets.gd")
+const Grid=preload("res://scripts/campaign_grid.gd")
 const HALF_WIDTHS := [0.0, 0.60, 0.70, 0.81, 1.22]
 const DIRECTIONS:=[Vector2i(1,0),Vector2i(0,1),Vector2i(1,1),Vector2i(-1,1)]
 var host: Node
@@ -10,24 +15,77 @@ var clock:=0.0
 var last_change: float=-1
 var last_full:=0.0
 var last_age:=-1
+var village_nav: LocalNavigation
+var village_links: Array=[]
+var village_traffic_time:=0.0
+var village_traffic_cursor:=0
+
+func city_context() -> Dictionary:
+	for city:Dictionary in host.game.get("cities",[]):
+		if int(city.c)==center.x and int(city.r)==center.y:return city
+		for district:Dictionary in city.get("districts",{}).values():
+			if int(district.c)==center.x and int(district.r)==center.y:return district
+	return {}
+
+func village_context() -> Dictionary:
+	for landmark:Dictionary in host.game.get("landmarks",[]):
+		if landmark.get("kind")=="village" and int(landmark.c)==center.x and int(landmark.r)==center.y:return landmark
+	return {}
 
 func find_nav() -> Variant:
 	if host.detail_root==null:return null
 	if not host.detail_inspection and center==host.player:
 		if host.city_created and not host.settler_mode:return host.city_nav
 		return host.local_nav
-	for city in host.game.get("cities",[]):
-		if int(city.c)==center.x and int(city.r)==center.y:
-			var runtime: Dictionary=host.city_runtimes.get(str(int(city.id)),{})
-			return runtime.get("nav")
-	return null
+	var city:=city_context()
+	if not city.is_empty():
+		var key:=str(int(city.id))+(":"+str(center.x)+":"+str(center.y) if city.has("districtOf") else "")
+		var runtime:Dictionary=host.city_runtimes.get(key,{})
+		if runtime.is_empty() and host.has_method("ensure_city_runtime"):runtime=host.ensure_city_runtime(city)
+		return runtime.get("nav")
+	if village_nav!=null:return village_nav
+	var village:=village_context()
+	if village.is_empty():return null
+	var view:Node=host.detail_root
+	var river:RefCounted=host.river_navigation_for(center.x,center.y,view.heights)
+	var mask:=Terrain.walkable_mask(view.heights,view.visual_heights,-109,-94,219,189,river)
+	if host.cliff_ground!=null:host.cliff_ground.paint_navigation(mask,-109,-94,219,189,Grid.center(center.x,center.y))
+	village_nav=Navigation.from_base_mask(-109,-94,219,189,mask)
+	village_nav.bind_world({})
+	village_nav.trail_time=float(host.elapsed)
+	var buildings:=Discoveries.village_layout(village)
+	village_nav.rebuild(buildings,view.resources)
+	village_links=seed_village_tracks(village_nav,buildings)
+	village_traffic_time=village_nav.trail_time
+	return village_nav
+
+static func seed_village_tracks(nav:LocalNavigation,buildings:Array)->Array:
+	# Landmarks already contain an inhabited village. Its established footways
+	# follow doors and walkable terrain; this does not add traffic to new cities.
+	var links:=Streets.connections(buildings)
+	for link:Dictionary in links:Streets.traveled(nav,link,18.)
+	for key in nav.heat:nav.heat[key]=minf(float(nav.heat[key]),26.)
+	return links
+
+func maintain_village_tracks(now:float)->void:
+	if village_nav==null:return
+	village_nav.trail_time=now
+	if now-village_traffic_time<7. or village_links.is_empty():return
+	village_traffic_time=now
+	var budget:=Streets.traffic_budget(village_links.size())
+	var traffic:=.55*float(village_links.size())/maxi(1,budget)
+	for i in budget:
+		Streets.traveled(village_nav,village_links[village_traffic_cursor%village_links.size()],traffic)
+		village_traffic_cursor+=1
 
 func _process(delta: float) -> void:
 	clock+=delta;last_full+=delta
-	if clock<2.0:return
+	# Show saved streets on the first frame, including a paused inspected city.
+	if clock<2.0 and last_change>=0:return
 	clock=0
 	var nav: Variant=find_nav()
 	if nav==null:return
+	maintain_village_tracks(float(host.elapsed))
 	var changed:=float(nav.trail_world.get("trailChanges",0))
 	var age:=local_age()
 	if changed==last_change and age==last_age and last_full<10:return
@@ -37,9 +95,10 @@ static func level(value: float) -> int:
 	return 4 if value>=64 else 3 if value>=30 else 2 if value>=13 else 1 if value>=4 else 0
 
 func local_age() -> int:
-	for city in host.game.get("cities",[]):
-		if int(city.c)==center.x and int(city.r)==center.y:
-			return clampi(int(host.game.ages[int(city.team)]),0,6)
+	var city:=city_context()
+	if not city.is_empty():return clampi(int(host.game.ages[int(city.team)]),0,6)
+	var village:=village_context()
+	if not village.is_empty():return Discoveries.village_age(host.game,village)
 	return 0
 
 func rebuild(nav: RefCounted, age := 0) -> void:
@@ -82,7 +141,7 @@ func rebuild(nav: RefCounted, age := 0) -> void:
 			var across := Vector2(-direction.y, direction.x).normalized() * float(HALF_WIDTHS[rank])
 			var segment := {
 				"a": start, "b": finish, "from": spot.index, "to": other, "width": across.length(),
-				"across": across, "rise": 0.0, "shoulder": 0.45 if rank == 1 else 1.0,
+				"across": across, "rise": 0.0, "shoulder": 0.0,
 				"rank": rank, "distance": 0.0,
 			}
 			segments.append(segment)
@@ -125,10 +184,17 @@ func rebuild(nav: RefCounted, age := 0) -> void:
 	for segment: Dictionary in segments:
 		if not segment.get("hidden", false):
 			PeriodPath.ribbon(surface_for(surfaces, segment.rank), segment.a, segment.b, segment.across, height_at, offset, 0.02, segment.shoulder)
+	# Ground cover used to obscure local footways although world roads cleared
+	# it correctly. Keep separate layers so a world-road refresh cannot erase it.
+	var cover:Node=host.detail_root.ground_cover
+	if cover!=null:
+		var cleared:=[]
+		for segment:Dictionary in segments:cleared.append([segment.a,segment.b,float(segment.width)+.12])
+		cover.set_local_trails(cleared)
 	for rank in surfaces:
 		var node := MeshInstance3D.new()
 		node.mesh = surfaces[rank].commit()
-		node.material_override = PeriodPath.finish(age, int(rank), variant)
+		node.material_override = PeriodPath.finish(age, int(rank), variant,true)
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(node)
 

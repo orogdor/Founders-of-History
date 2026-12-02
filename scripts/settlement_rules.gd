@@ -49,7 +49,9 @@ static func found_city(state: Dictionary, settler: Dictionary, world: Dictionary
 	stock.merge({"wood":100,"stone":55,"plank":0,"gold":0,"water":40},true)
 	if settler.has("cargo"): stock = settler.cargo.duplicate(true)
 	economy.realms[team].resources = stock
-	economy.realms[team].pop = 3
+	# Initial migrating bands contain three people; recruited expeditions
+	# bring exactly the people removed from their parent settlement.
+	economy.realms[team].pop = maxi(1,int(settler.get("population",3)))
 	economy.realms[team].growthProgress = 0
 	economy.buildings = [{"type":"hall","x":x,"z":z,"team":team,"hp":1200,"ready":true}]
 	economy.units = []
@@ -84,7 +86,7 @@ static func recruit_settler(state: Dictionary,city: Dictionary) -> Dictionary:
 	var cargo: Dictionary=Economy.DATA.data.start.duplicate(true)
 	cargo.merge({"wood":65,"stone":35,"plank":0,"bread":22,"water":45,"gold":0},true)
 	var next:=int(state.nextSettler);state.nextSettler=next+1
-	var settler={"id":next,"team":team,"c":city.c,"r":city.r,"x":0,"z":0,"path":[],"landed":false,"localTarget":null,"cargo":cargo}
+	var settler={"id":next,"team":team,"c":city.c,"r":city.r,"x":0,"z":0,"path":[],"landed":false,"localTarget":null,"cargo":cargo,"population":2}
 	state.settlers.append(settler)
 	return {"settler":settler}
 

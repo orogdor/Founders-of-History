@@ -8,6 +8,10 @@ static func key(tile: Vector2i) -> String:
 
 static func attach(parent: Dictionary,district: Dictionary) -> void:
  district.districtOf=parent.id;district.constructionAreaId=parent.id;district.id=parent.id;district.team=parent.team;district.name=parent.name
+ # Residents and stock belong to the whole city. A production-only district
+ # must not recalculate happiness as though everyone lives in that one tile.
+ district.wellbeing=parent.get("wellbeing",{})
+ district.wellbeingHouseholds=parent.get("wellbeingHouseholds",{})
  if not district.has("economy"):return
  var economy:Dictionary=district.economy
  if not economy.has("realms"):economy.realms=[]

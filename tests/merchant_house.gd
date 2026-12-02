@@ -48,6 +48,7 @@ func _initialize() -> void:
 	var delivered: float=Merchants.city_stock(a).wood+Merchants.city_stock(b).wood
 	check(delivered>0 and is_equal_approx(delivered+Merchants.city_stock(source).wood,160),"Export did not conserve stock")
 	source.erase("districts")
+	source.economy.realms[0].pop=7 # Four communal beds and three residents in this house.
 	source.economy.buildings.append(shop)
 	shop.disabled=false
 	var stock := Merchants.city_stock(source)

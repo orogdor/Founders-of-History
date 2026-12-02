@@ -4,6 +4,7 @@ const Nav = preload("res://scripts/local_navigation.gd")
 const Econ = preload("res://scripts/economy_rules.gd")
 const Bonuses = preload("res://scripts/production_bonuses.gd")
 const Operations=preload("res://scripts/building_operations.gd")
+const HouseSites=preload("res://scripts/house_site_plans.gd")
 
 # Multiple same-tile builders use independent route caches. Cross-tile travel
 # and traffic reservations remain separate work.
@@ -104,8 +105,19 @@ static func clear_footprint(world: Dictionary, building: Dictionary) -> void:
 	var size: Variant = Nav.clearance(building)
 	var rx := maxf(3.6,size.rx if size!=null else 0)+0.5
 	var rz := maxf(3.5,size.rz if size!=null else 0)+0.5
+	if building.type=="field":
+		rx=float(building.get("width",48))*.5+.5;rz=float(building.get("depth",32))*.5+.5
+	var yard:=PackedVector2Array()
+	var design:Dictionary=building.get("houseDesignV354",{})
+	if building.get("aiAutoHouse",false) and design.get("romanCourtyardVariant",0)==2:
+		yard=HouseSites.parcel("house@2",int(design.siteShape),Vector2(building.x,building.z),float(building.get("buildingRotationV228",0)))
 	var changed := false
 	for r in world.get("resources",[]):
-		if r.kind in ["tree","berry"] and not r.get("removed",false) and absf(r.x-building.x)<rx and absf(r.z-building.z)<rz:
-			r.removed=true;r.cleared=true;r.amount=0;changed=true
+		var inside:=absf(r.x-building.x)<rx and absf(r.z-building.z)<rz
+		if not yard.is_empty() and Geometry2D.is_point_in_polygon(Vector2(r.x,r.z),yard):inside=true
+		if r.kind in ["tree","berry"] and inside:
+			# An already felled tree is still a potential regrowth site. Reserve
+			# the entire plot, including stumps and pending berry/tree respawns.
+			if not r.get("removed",false) or not r.get("cleared",false) or float(r.get("amount",0))>0 or r.has("respawnAt"):changed=true
+			r.removed=true;r.cleared=true;r.amount=0;r.erase("respawnAt")
 	if changed:world.revision=int(world.get("revision",0))+1

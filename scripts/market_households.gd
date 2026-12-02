@@ -10,10 +10,21 @@ const HANDOVER_SECONDS := 0.8
 func tick(state: Dictionary,city: Dictionary,dt: float,context_at: Callable,nav_for: Callable,path_for: Callable) -> void:
  if dt<=0:return
  var contexts:=District.contexts(city);var houses: Array=[];var markets: Array=[]
+ var stock: Dictionary=city.economy.realms[city.team].resources
+ var occupancy:=Econ.household_occupancy(District.all_buildings(city),float(city.economy.realms[city.team].pop))
  for ctx in contexts:
   if not ctx.world.has("workers"):ctx.world.workers={}
   for b in ctx.economy.buildings:
-   if b.type=="house" and b.get("ready",false) and float(b.get("hp",0))>0:houses.append({"ctx":ctx,"building":b})
+   if b.type=="house" and b.get("ready",false) and not b.get("virtual",false) and float(b.get("hp",0))>0:
+    var occupants:=0.
+    for entry:Dictionary in occupancy:
+     if is_same(entry.building,b):occupants=float(entry.occupants);break
+    # Older saves filled every empty house, locking much of the town's food
+    # away from its actual residents. Return only unoccupied pantry supplies.
+    if occupants<=0:
+     stock.bread=float(stock.get("bread",0))+maxf(0,float(b.get("foodHeld",0)));stock.water=float(stock.get("water",0))+maxf(0,float(b.get("waterHeld",0)))
+     b.foodHeld=0.;b.waterHeld=0.
+    houses.append({"ctx":ctx,"building":b,"occupants":occupants})
    if b.type in ["market","merchant_house"] and b.get("ready",false) and not b.get("virtual",false) and not b.get("disabled",false) and float(b.get("hp",0))>0 and float(b.get("assigned",0 if b.type=="merchant_house" else 1))>0.01:markets.append({"ctx":ctx,"building":b})
  if markets.is_empty():
   var returning := false
@@ -26,13 +37,17 @@ func tick(state: Dictionary,city: Dictionary,dt: float,context_at: Callable,nav_
      clear_handover(shopper)
      shopper.visible=false;shopper.moving=false
   if not returning:return
- var stock: Dictionary=city.economy.realms[city.team].resources
  for index in mini(64,houses.size()):
   var home: Dictionary=houses[index].ctx;var house: Dictionary=houses[index].building
+  var occupants:float=houses[index].occupants
+  var food_target:=occupants*.6*2.;var water_target:=occupants*.45*2.
   var id: String="shopper:%d:%d:%d:%d" % [int(city.id),int(home.c),int(home.r),home.economy.buildings.find(house)]
   var worker: Variant=null
   for ctx in contexts:
    if ctx.world.workers.has(id):worker=ctx.world.workers[id];break
+  if occupants<=0 and (worker==null or float(worker.get("carried",0))<=0):
+   if worker!=null:clear_handover(worker);worker.visible=false;worker.moving=false
+   continue
   if markets.is_empty() and (worker==null or float(worker.get("carried",0))<=0):continue
   if worker==null:
    var initial: Dictionary={"workerKey":id};var nav: LocalNavigation=nav_for.call(home,initial)
@@ -48,7 +63,7 @@ func tick(state: Dictionary,city: Dictionary,dt: float,context_at: Callable,nav_
      house.foodHeld=float(house.get("foodHeld",0))+float(worker.get("breadLoad",0));house.waterHeld=float(house.get("waterHeld",0))+float(worker.get("waterLoad",0))
      worker.carried=0;worker.breadLoad=0;worker.waterLoad=0;worker.shoppingPhase="market";worker.status="Viis söögi koju"
    Travelers.attach(city,worker,context_at);continue
-  if float(house.get("foodHeld",0))>=5 and float(house.get("waterHeld",0))>=3:
+  if float(house.get("foodHeld",0))>=food_target and float(house.get("waterHeld",0))>=water_target:
    clear_handover(worker)
    worker.status="Kodus";worker.carried=0
    if Travelers.travel(state,worker,home,dt,context_at,nav_for,path_for):
@@ -75,8 +90,8 @@ func tick(state: Dictionary,city: Dictionary,dt: float,context_at: Callable,nav_
   if not nav.move(worker,Nav.door(market.building),dt,3.0,true):
    clear_handover(worker)
    Travelers.attach(city,worker,context_at);continue
-  var food_need:=minf(3,maxf(0,5-float(house.get("foodHeld",0))))
-  var water_load:=minf(2,minf(maxf(0,4-float(house.get("waterHeld",0))),float(stock.get("water",0))))
+  var food_need:=minf(3,maxf(0,food_target-float(house.get("foodHeld",0))))
+  var water_load:=minf(2,minf(maxf(0,water_target-float(house.get("waterHeld",0))),float(stock.get("water",0))))
   var food_available := food_need > 0.0 and Econ.DATA.data.food_keys.any(func(key):return float(stock.get(key,0))>0.0)
   if not food_available and water_load<0.01:
    clear_handover(worker)

@@ -1,7 +1,7 @@
 extends RefCounted
 const Navigation=preload("res://scripts/local_navigation.gd")
 static func valid(building: Dictionary) -> bool:
- return building.get("ready",false) and float(building.get("hp",0))>0 and not building.get("virtual",false) and building.get("type","") not in ["bridge","stonewall","palisade","reinforced_wall"]
+ return building.get("ready",false) and float(building.get("hp",0))>0 and not building.get("virtual",false) and building.get("type","") not in ["bridge","field","stonewall","palisade","reinforced_wall","watchtower","stonetower"]
 static func distance(a: Dictionary,b: Dictionary) -> float:
  return Vector2(float(a.x)-float(b.x),float(a.z)-float(b.z)).length()
 static func add_link(links: Array,seen: Dictionary,sites: Array,a: int,b: int,kind: String) -> void:
@@ -9,54 +9,72 @@ static func add_link(links: Array,seen: Dictionary,sites: Array,a: int,b: int,ki
  var key:=str(mini(a,b))+":"+str(maxi(a,b))
  if seen.has(key):return
  seen[key]=true;links.append({"from":sites[a],"to":sites[b],"kind":kind,"fromIndex":a,"toIndex":b})
-static func connections(buildings: Array) -> Array:
+static func component(groups:Array,index:int)->int:
+ while int(groups[index])!=index:index=int(groups[index])
+ return index
+
+static func network_distance(links:Array,sites:Array,start:int,goal:int)->float:
+ var distances:Dictionary={start:0.};var queue:Array=[start]
+ while not queue.is_empty():
+  var at:int=queue.pop_front()
+  for link:Dictionary in links:
+   var other:int=int(link.toIndex) if int(link.fromIndex)==at else int(link.fromIndex) if int(link.toIndex)==at else -1
+   if other<0:continue
+   var value:float=float(distances[at])+distance(Navigation.door(sites[at]),Navigation.door(sites[other]))
+   if value<float(distances.get(other,INF)):distances[other]=value;queue.append(other)
+ return float(distances.get(goal,INF))
+
+static func crosses_link(links:Array,points:Array,a:int,b:int)->bool:
+ for link:Dictionary in links:
+  if a in [int(link.fromIndex),int(link.toIndex)] or b in [int(link.fromIndex),int(link.toIndex)]:continue
+  if Geometry2D.segment_intersects_segment(points[a],points[b],points[int(link.fromIndex)],points[int(link.toIndex)])!=null:return true
+ return false
+
+static func connections(buildings: Array,previous:Array=[]) -> Array:
  var sites:=[]
  for building in buildings:
   if valid(building):sites.append(building)
  if sites.size()<2:return []
- var links:=[];var seen: Dictionary={}
+ var links:=[];var seen:Dictionary={};var groups:=[];var points:=[];var edges:=[];var degree:=[]
  for i in sites.size():
-  var a: Dictionary=sites[i];var right:=[];var south:=[]
-  for j in sites.size():
-   var candidate: Dictionary=sites[j];var dx:=float(candidate.x)-float(a.x);var dz:=float(candidate.z)-float(a.z)
-   if dx>4 and absf(dz)<10:right.append(j)
-   if dz>4 and absf(dx)<10:south.append(j)
-  right.sort_custom(func(b,c):
-   var left:Dictionary=sites[b];var other:Dictionary=sites[c]
-   var delta:float=(float(left.x)-float(a.x))+absf(float(left.z)-float(a.z))*1.4-(float(other.x)-float(a.x))-absf(float(other.z)-float(a.z))*1.4
-   return b<c if delta==0 else delta<0)
-  south.sort_custom(func(b,c):
-   var left:Dictionary=sites[b];var other:Dictionary=sites[c]
-   var delta:float=(float(left.z)-float(a.z))+absf(float(left.x)-float(a.x))*1.4-(float(other.z)-float(a.z))-absf(float(other.x)-float(a.x))*1.4
-   return b<c if delta==0 else delta<0)
-  add_link(links,seen,sites,i,int(right[0]) if not right.is_empty() else -1,"east-west")
-  add_link(links,seen,sites,i,int(south[0]) if not south.is_empty() else -1,"north-south")
+  var door:=Navigation.door(sites[i]);points.append(Vector2(door.x,door.z));groups.append(i);degree.append(0)
+ # Keep the existing street tree as the town grows. A new house should add a
+ # branch, not replace several established lanes with fresh diagonals.
+ for old:Dictionary in previous:
+  if old.get("kind","")=="short-loop":continue
+  var a:=sites.find(old.from);var b:=sites.find(old.to)
+  if a<0 or b<0 or component(groups,a)==component(groups,b):continue
+  groups[component(groups,a)]=component(groups,b)
+  add_link(links,seen,sites,a,b,"street");degree[a]+=1;degree[b]+=1
+  if old.has("route"):links.back().route=old.route;links.back().navRevision=old.get("navRevision",-1)
  for i in sites.size():
-  var count:=0
-  for link in links:
-   if link.fromIndex==i or link.toIndex==i:count+=1
-  if count>=2:continue
-  var sorted:=[]
-  for j in sites.size():
-   if i!=j:sorted.append({"index":j,"distance":distance(sites[i],sites[j])})
-  sorted.sort_custom(func(a,b):return a.index<b.index if float(a.distance)==float(b.distance) else a.distance<b.distance)
-  for j in mini(2,sorted.size()):add_link(links,seen,sites,i,int(sorted[j].index),"nearby")
- var hubs:=[]
- for i in sites.size():
-  if sites[i].type in ["hall","market","well","inn","merchant_house","trade_yard"]:hubs.append(i)
- for i in sites.size():
-  if sites[i].type not in ["house","warehouse","barracks"]:continue
-  var sorted:=[]
-  for j in hubs:
-   if i!=j:sorted.append({"index":j,"distance":distance(sites[i],sites[j])})
-  sorted.sort_custom(func(a,b):return a.index<b.index if float(a.distance)==float(b.distance) else a.distance<b.distance)
-  for j in mini(2,sorted.size()):add_link(links,seen,sites,i,int(sorted[j].index),"household")
+  for j in range(i+1,sites.size()):edges.append({"a":i,"b":j,"distance":points[i].distance_to(points[j])})
+ edges.sort_custom(func(a,b):
+  if a.distance!=b.distance:return a.distance<b.distance
+  if a.a!=b.a:return a.a<b.a
+  return a.b<b.b)
+ # Minimum spanning connections supply every front door without the old
+ # cardinal + two-neighbours + two-hubs triangle mesh.
+ for edge:Dictionary in edges:
+  var a:=int(edge.a);var b:=int(edge.b)
+  if component(groups,a)==component(groups,b):continue
+  groups[component(groups,a)]=component(groups,b)
+  add_link(links,seen,sites,a,b,"street");degree[a]+=1;degree[b]+=1
+ # Rare small block closures are useful when they remove a large detour.
+ # They may not cross another road or turn every doorstep into a junction.
+ var loops:=0;var loop_limit:=mini(3,floori(float(sites.size())/12.))
+ for edge:Dictionary in edges:
+  if loops>=loop_limit or float(edge.distance)>22.:break
+  var a:=int(edge.a);var b:=int(edge.b)
+  if degree[a]>=3 or degree[b]>=3 or seen.has(str(a)+":"+str(b)):continue
+  if network_distance(links,sites,a,b)<float(edge.distance)*2.8 or crosses_link(links,points,a,b):continue
+  add_link(links,seen,sites,a,b,"short-loop");degree[a]+=1;degree[b]+=1;loops+=1
  return links
 static func traveled(nav: LocalNavigation,link: Dictionary,weight: float) -> int:
  var route: Variant=link.get("route") if int(link.get("navRevision",-1))==nav.revision else null
  if route==null:
   var start: Variant=nav.nearest(Navigation.door(link.from),15);var end: Variant=nav.nearest(Navigation.door(link.to),15)
-  route=nav.route(start,end,false) if start!=null and end!=null else null
+  route=nav.route(start,end,true) if start!=null and end!=null else null
   link.route=route if route!=null else [];link.navRevision=nav.revision;route=link.route
  if route.size()<2:return 0
  for i in range(1,route.size()):nav.record_traffic(route[i-1],route[i],weight)
@@ -75,12 +93,24 @@ static func tick(parent: Dictionary,dt: float,runtime_for: Callable,now: float) 
   var runtime: Dictionary=runtime_for.call(context);var signature:=""
   for building in buildings:signature+=str(building.type)+":"+str(building.get("x",0))+":"+str(building.get("z",0))+":"+str(building.get("ready",false))+":"+str(building.get("hp",0))+"|"
   var memo: Variant=runtime.get("streetMemo")
-  if not memo is Dictionary or memo.get("signature")!=signature:memo={"signature":signature,"links":connections(buildings),"index":0};runtime.streetMemo=memo
+  if not memo is Dictionary or memo.get("signature")!=signature or int(memo.get("graphVersion",0))!=2:
+   var previous:Array=memo.get("links",[]) if memo is Dictionary and int(memo.get("graphVersion",0))==2 else []
+   memo={"signature":signature,"links":connections(buildings,previous),"index":0,"graphVersion":2};runtime.streetMemo=memo
   if memo.links.is_empty():continue
   var nav: LocalNavigation=runtime.nav;nav.trail_time=now
-  var traffic:=clampf(float(parent.economy.realms[parent.team].get("pop",3))/20.0,0.28,1.2)
-  for i in 2:
+  var traffic:=traffic_weight(memo.links.size(),float(parent.economy.realms[parent.team].get("pop",3)))
+  # A growing town must not dilute each street's usage across an ever longer
+  # queue. Bound the work while visiting the network roughly every two minutes.
+  for i in traffic_budget(memo.links.size()):
    var link: Dictionary=memo.links[int(memo.index)%memo.links.size()];memo.index=int(memo.index)+1;traveled(nav,link,traffic)
+
+static func traffic_budget(link_count:int)->int:
+ return mini(link_count,clampi(ceili(float(link_count)/16.),2,8))
+
+static func traffic_weight(link_count:int,population:float)->float:
+ # Each visited link represents the trips accumulated since its last sample.
+ # Without this normalization, small cities' paths decay before their next visit.
+ return clampf(population/20.,.28,1.2)*minf(16.,float(link_count)/maxi(1,traffic_budget(link_count)))
 
 
 # V173 protects real worn streets while choosing new city plots. Reading this

@@ -4,6 +4,7 @@ const Needs=preload("res://scripts/city_needs.gd")
 const Rules=preload("res://scripts/city_build_rules.gd")
 const District=preload("res://scripts/district_context.gd")
 const Minerals=preload("res://scripts/mineral_sites.gd")
+const Growth=preload("res://scripts/ai_growth_policy.gd")
 const SITES={"claypit":"clay","coppermine":"copper","tinmine":"tin","lumber":"wood","quarry":"stone","hunter":"game","fisher":"coast","well":"water","farm":"grain","mine":"ore","oilwell":"oil"}
 const CHAINS={"wood":["lumber"],"stone":["quarry"],"bread":["hunter","fisher","farm","mill","bakery"],"water":["well"],"grain":["farm"],"plank":["lumber","saw"],"ore":["mine"],"coal":["coal"],"iron":["mine","coal","smelter"],"weapons":["smith"],"paper":["printer"],"saltpeter":["nitrate"],"gunpowder":["nitrate","coal","powdermill"],"steel":["mine","coal","smelter","steelworks"],"machines":["steelworks","engineworks"],"oil":["oilwell"],"fuel":["oilwell","refinery"],"clay":["claypit"],"pottery":["claypit","pottery_kiln"],"cutstone":["quarry","mason"],"copper":["coppermine"],"tin":["tinmine"],"bronze":["coppermine","tinmine","bronze_foundry"],"carts":["cartwright"]}
 static func useful(state: Dictionary,city: Dictionary) -> Dictionary:
@@ -17,6 +18,7 @@ static func useful(state: Dictionary,city: Dictionary) -> Dictionary:
  if float(stock.get("stone",0))<28:needed.quarry=true
  if Era.edible_supply(stock)<pop*3:needed.hunter=true;needed.fisher=true;needed.farm=true
  if float(stock.get("water",0))<pop*2:needed.well=true
+ if age==2 and Growth.needs_housing(District.all_buildings(city),pop) and float(stock.get("clay",0))<10:needed.claypit=true
  var fisher:=false
  for b in District.all_buildings(city):
   if b.type=="fisher" and float(b.get("hp",0))>0 and not b.get("disabled",false):fisher=true;break
@@ -27,10 +29,14 @@ static func useful(state: Dictionary,city: Dictionary) -> Dictionary:
  if age>=2 and float(stock.get("ore",0))<15:needed.mine=true
  if age>=6 and float(stock.get("oil",0))<20:needed.oilwell=true
  if "shipbuilding" in research.known:needed.harbor=true
- if int(Needs.calculate(city,age).missing)>0:
+ var happiness:=Needs.calculate(city,age)
+ if pop>=10 and int(happiness.missing)>0 and Era.edible_supply(stock)>=pop*2.:
   for type in Rules.DATA.data.good_buildings:
    var d:Dictionary=Rules.DATA.data.good_buildings[type]
-   if d.get("deposit")!=null and int(d.age)<=age:needed[type]=true
+   if d.get("deposit")!=null and int(d.age)<=age and float(stock.get(d.out,0))<float(happiness.threshold)*3.:needed[type]=true
+ var planning:=city.duplicate();planning.economy=city.economy.duplicate();planning.economy.buildings=District.all_buildings(city)
+ for type in needed.keys():
+  if not Growth.can_develop(type,planning):needed.erase(type)
  return needed
 static func exhausted(parent: Dictionary,building: Dictionary) -> bool:
  if not building.get("ready",false):return false

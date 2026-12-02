@@ -3,6 +3,7 @@ extends RefCounted
 const DATA := preload("res://data/economy.json")
 const Walls=preload("res://scripts/wall_draw.gd")
 const Availability = preload("res://scripts/era_availability.gd")
+const Needs = preload("res://scripts/city_needs.gd")
 
 static func tempo_factor(state: Dictionary) -> float:
 	return float({"fast":0.7,"normal":1.0,"epic":1.5}.get(state.get("tempo","normal"),1.0))
@@ -51,7 +52,7 @@ static func storage_limit(buildings: Array, key: String) -> float:
 static func storage_counts(buildings: Array) -> Dictionary:
 	var counts := {}
 	for b in buildings:
-		if b.get("ready",false) and float(b.get("hp",0)) > 0 and not b.get("virtual",false) and b.get("type","") in ["hall","cellar","pottery_kiln","warehouse"]:
+		if b.get("ready",false) and float(b.get("hp",0)) > 0 and not b.get("virtual",false) and b.get("type","") in ["hall","well","cellar","pottery_kiln","warehouse"]:
 			counts[b.type] = int(counts.get(b.type,0))+1
 	return counts
 
@@ -59,7 +60,7 @@ static func storage_limit_for_counts(counts: Dictionary, key: String) -> float:
 	var halls := maxi(1,int(counts.get("hall",0)))
 	if key == "gold": return INF
 	if key == "power": return 100.0
-	if key == "water": return 100.0*halls
+	if key == "water": return 100.0*halls+80.0*int(counts.get("well",0))
 	if key in DATA.data.food_keys: return 100.0*halls+200.0*int(counts.get("cellar",0))+60.0*int(counts.get("pottery_kiln",0))
 	if key in DATA.data.material_keys: return 240.0*halls+300.0*int(counts.get("warehouse",0))
 	return INF
@@ -70,8 +71,7 @@ static func food_production_allowed(stock: Dictionary,cargo: Array,key: String,r
 	for c in cargo:
 		if c.key in DATA.data.food_keys:pending+=float(c.amount)
 		if c.key==key:output_pending+=float(c.amount)
-	var used:=pending
-	for food in DATA.data.food_keys:used+=float(stock.get(food,0))
+	var used:=pending+food_storage_total(stock)
 	var output_stock:=float(stock.get(key,0))+output_pending
 	var raw_share:=0.75 if key=="grain" else (0.42 if key=="flour" else 1.0)
 	if output_stock+rate>cap*raw_share+0.0000001:return false
@@ -79,6 +79,13 @@ static func food_production_allowed(stock: Dictionary,cargo: Array,key: String,r
 	for ingredient in input:
 		if ingredient in DATA.data.food_keys:reclaim+=float(input[ingredient])
 	return used-reclaim+rate<=cap+0.0000001
+
+# Storage holds physical goods, not their calorie equivalents. Nutrition is
+# intentionally separate: a sack of coffee still occupies a full storage unit.
+static func food_storage_total(stock:Dictionary)->float:
+	var total:=0.0
+	for key in DATA.data.food_keys:total+=maxf(0,float(stock.get(key,0)))
+	return total
 
 static func realm() -> Dictionary:
 	return {"resources":DATA.data.start.duplicate(true),"pop":3,"tech":0,"aiClock":0,"log":[]}
@@ -161,18 +168,37 @@ static func housing_capacity(buildings: Array) -> float:
 	var capacity := 4.0
 	for b in buildings:
 		if b.type == "house" and b.get("ready",false) and float(b.get("hp",0)) > 0 and not b.get("virtual",false):
-			capacity += 1.5*(2 if b.get("houseUpgradeLevelV218",0)>=1 else 1)
+			capacity += house_capacity(b)
 	return capacity
 
+static func house_capacity(building:Dictionary)->float:
+	var definition:Dictionary=DATA.data.buildings.house
+	return float(definition.get("housingUpgraded",6) if int(building.get("houseUpgradeLevelV218",0))>=1 else definition.get("housing",4))
+
+# Consumption, resident homes and shoppers all use the same occupancy order.
+# Temporary camp residents also eat; exceeding housing never creates free food.
+static func household_occupancy(buildings:Array,pop:float)->Array:
+	var hall:Dictionary={};var houses:=[]
+	for b:Dictionary in buildings:
+		if b.get("virtual",false) or not b.get("ready",false) or float(b.get("hp",0))<=0:continue
+		if b.type=="hall" and hall.is_empty():hall=b
+		elif b.type=="house":houses.append(b)
+	var result:=[];var left:=maxf(0,pop);var initial:=minf(left,4.)
+	if initial>0:result.append({"building":hall,"occupants":initial,"kind":"hall"});left-=initial
+	for b:Dictionary in houses:
+		var count:=minf(left,house_capacity(b))
+		if count<=0:break
+		result.append({"building":b,"occupants":count,"kind":"house"});left-=count
+	if left>0:result.append({"building":{},"occupants":left,"kind":"unhoused"})
+	return result
+
 static func worker_efficiency(assigned: float, need: float) -> float:
-	return pow(minf(1,maxf(0,assigned)/need),0.85) if need > 0 else 1.0
+	return clampf(assigned/need,0,1) if need>0 else 1.0
 
 static func consume_households(city: Dictionary, realm: Dictionary, buildings: Array, near_water: bool) -> bool:
-	var houses: Array = []
 	var well := false
 	for b in buildings:
-		if b.type == "house" and b.get("ready",false) and float(b.get("hp",0))>0: houses.append(b)
-		if b.type == "well" and b.get("ready",false) and float(b.get("hp",0))>0: well = true
+		if b.type == "well" and b.get("ready",false) and float(b.get("hp",0))>0 and not b.get("virtual",false) and not b.get("disabled",false): well = true
 	var pop: float = realm.pop
 	var water_need: float = floor(pop*0.45*100+0.5)/100.0
 	city.waterFetchV267 = false
@@ -183,18 +209,13 @@ static func consume_households(city: Dictionary, realm: Dictionary, buildings: A
 			realm.resources.water = float(realm.resources.get("water",0))+lack
 			city.waterFetchV267 = true
 			if not near_water: city.waterFetchFarV280 = true
-	var hall_residents := minf(pop,4)
-	var food_ok := consume_household_item(realm.resources,"bread",hall_residents*0.6,{})
-	var water_ok := consume_household_item(realm.resources,"water",hall_residents*0.45,{})
-	var fed := food_ok and water_ok
-	var house_residents := maxf(0,pop-hall_residents)
-	for i in houses.size():
-		var occupants := minf(1.5,maxf(0,house_residents-i*1.5))
-		if occupants <= 0: continue
-		food_ok = consume_household_item(realm.resources,"bread",occupants*0.6,houses[i])
-		water_ok = consume_household_item(realm.resources,"water",occupants*0.45,houses[i])
-		if not food_ok or not water_ok: fed = false
-	return fed
+	var food_ok:=true;var water_ok:=true
+	for household:Dictionary in household_occupancy(buildings,pop):
+		var occupants:float=household.occupants;var home:Dictionary=household.building
+		if not consume_household_item(realm.resources,"bread",occupants*.6,home):food_ok=false
+		if not consume_household_item(realm.resources,"water",occupants*.45,home):water_ok=false
+	realm.foodShortage=not food_ok;realm.waterShortage=not water_ok
+	return food_ok and water_ok
 
 static func consume_household_item(stock: Dictionary, key: String, amount: float, house: Dictionary) -> bool:
 	var held_key := "foodHeld" if key == "bread" else "waterHeld"
@@ -223,11 +244,10 @@ static func market_food_growth(buildings: Array, stock: Dictionary, pop: float, 
 	return {"varieties":varieties, "bonus":bonus, "multiplier":1.0+bonus}
 
 static func prosperous_town_growth(age: int, pop: float, stock: Dictionary, market_varieties: int, housing_free: float) -> float:
-	if age != 1 and age != 2: return 1.0
-	var food := float(stock.get("bread",0)) + float(stock.get("flour",0))*0.85 + float(stock.get("grain",0))*0.7
-	for key in ["meat", "fish", "berries", "vegetables", "fruit", "cheese"]: food += float(stock.get(key,0))
+	var food:=0.0
+	for key in DATA.data.food_nutrition:food+=maxf(0,float(stock.get(key,0)))*float(DATA.data.food_nutrition[key])
 	if food < pop*1.6 or float(stock.get("water",0)) < pop*1.1 or housing_free < 1: return 1.0
-	return minf(2.5, (2.05 if age == 1 else 1.4) + (0.30 if market_varieties >= 2 else 0.0) + (0.12 if food >= pop*3 else 0.0))
+	return 1.10+(0.10 if market_varieties>=2 else 0.0)+(0.05 if age>=1 and food>=pop*3 else 0.0)
 
 static func demographics_turn(city: Dictionary, economy: Dictionary, buildings: Array, near_water: bool, age := 0, growth_factor := 1.0) -> void:
 	var team: int = city.team
@@ -241,7 +261,8 @@ static func demographics_turn(city: Dictionary, economy: Dictionary, buildings: 
 	realm.foodNeed = food_need
 	realm.waterNeed = water_need
 	var supplied := consume_households(city,realm,buildings,near_water)
-	realm.housingShortage = not supplied
+	realm.housingShortage=float(realm.pop)>cap
+	realm.needsShortage=not supplied
 	if not realm.has("growthProgress"): realm.growthProgress = 0.0
 	var growth := market_food_growth(buildings, realm.resources, realm.pop, age)
 	var prosperity := prosperous_town_growth(age, realm.pop, realm.resources, growth.varieties.size(), cap-realm.pop)
@@ -250,12 +271,15 @@ static func demographics_turn(city: Dictionary, economy: Dictionary, buildings: 
 	for building in buildings:
 		if building.type=="inn" and building.get("ready",false) and float(building.get("hp",0))>0 and not building.get("disabled",false) and float(building.get("assigned",0))>=0.5:
 			growth_factor*=0.86;break
-	realm.growthNeed = (2.3+realm.pop*0.28)*growth_factor/(maxf(1,growth.multiplier)*maxf(1,prosperity))
+	# A small settlement welcomes a person every few supplied game minutes.
+	# Larger towns grow gradually without the old Bronze Age population surge.
+	realm.growthNeed = (3.0+sqrt(maxf(1,float(realm.pop)))*1.25)*growth_factor/(maxf(1,growth.multiplier)*maxf(1,prosperity))
+	var happiness_growth:float=Needs.calculate(city,age).get("happiness_growth",1.0)
 	if supplied:
 		realm.shortageTurns = 0
-		if realm.pop < floor(cap):
+		if realm.pop>0 and realm.pop < floor(cap):
 			var reserves := 1.2 if float(realm.resources.get("bread",0))>=realm.pop*2 and float(realm.resources.get("water",0))>=realm.pop*1.5 else 1.0
-			realm.growthProgress += reserves
+			realm.growthProgress += reserves*happiness_growth
 			if realm.growthProgress >= realm.growthNeed:
 				realm.growthProgress -= realm.growthNeed
 				realm.pop += 1
@@ -266,7 +290,7 @@ static func demographics_turn(city: Dictionary, economy: Dictionary, buildings: 
 		realm.shortageTurns = int(realm.get("shortageTurns",0))+1
 		if realm.shortageTurns >= 3:
 			realm.shortageTurns = 0
-			realm.pop = maxf(3,minf(cap,realm.pop-1))
+			realm.pop = maxf(minf(3,float(realm.pop)),realm.pop-1)
 			realm.log.append({"time":floori(economy.time),"text":"Toidu- ja veepuudus vähendas elanikkonda"})
 	if realm.log.size()>80: realm.log.pop_front()
 

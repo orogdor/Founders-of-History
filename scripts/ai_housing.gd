@@ -4,6 +4,35 @@ const District=preload("res://scripts/district_context.gd")
 const Econ=preload("res://scripts/economy_rules.gd")
 const Sites=preload("res://scripts/house_site_plans.gd")
 const Nav=preload("res://scripts/local_navigation.gd")
+const Clearing=preload("res://scripts/builder_sim.gd")
+
+# Entrances address a real street, or the shared village center before roads
+# have worn in. Keep neighboring facades in a small set of coherent angles.
+static func frontage_yaws(position:Vector2,buildings:Array,streets:Dictionary)->Array:
+ var destination:=Vector2.ZERO;var nearest:=INF;var found:=false
+ var bucket:=Vector2i((position/12.).floor())
+ for dz in range(-3,4):
+  for dx in range(-3,4):
+   for p:Vector2 in streets.get(bucket+Vector2i(dx,dz),[]):
+    var distance:=p.distance_squared_to(position)
+    if distance<nearest and distance>=16. and distance<32.*32.:nearest=distance;destination=p;found=true
+ if not found:
+  for b:Dictionary in buildings:
+   if b.type not in ["hall","market","well"] or b.get("virtual",false) or float(b.get("hp",0))<=0:continue
+   var p:=Vector2(b.x,b.z);var distance:=p.distance_squared_to(position)
+   if distance<nearest:nearest=distance;destination=p;found=true
+ var direction:=destination-position
+ var yaw:=snappedf(atan2(direction.x,direction.y),PI/12.) if found and direction.length_squared()>1. else 0.
+ return [yaw,yaw+PI*.5,yaw-PI*.5,yaw+PI]
+
+static func choose_site(position:Vector2,seed_value:int,nav:LocalNavigation,buildings:Array,heights:Array,stock:Dictionary,streets:Dictionary)->Dictionary:
+ var shapes:Array=[1,0] if Sites.preferred_roman(0,stock)==1 else [0]
+ var angles:=frontage_yaws(position,buildings,streets)
+ for shape:int in shapes:
+  for yaw:float in angles:
+   var choice:=Sites.choose("house@2",shape+1,position,yaw,seed_value,nav,buildings,heights,stock)
+   if not choice.has("error"):return choice
+ return {"error":"House courtyard does not fit the available frontage."}
 
 # Legacy AI houses have no saved plan and otherwise keep the old stock model.
 # This is an appearance migration: preserve occupancy, costs, HP and location.
@@ -11,11 +40,13 @@ static func refresh_models(state:Dictionary,city:Dictionary)->int:
  var team:=int(city.team)
  if team<=0 or int(state.ages[team])!=2:return 0
  var count:=District.all_buildings(city).size()
- if city.get("aiHouseModels",{})=={"version":2,"count":count}:return 0
+ if city.get("aiHouseModels",{})=={"version":3,"count":count}:return 0
  var changed:=0
  for ctx:Dictionary in District.contexts(city):
   var neighbors:=District.physical_buildings(city,ctx)
   for b:Dictionary in ctx.economy.buildings:
+   if b.get("aiAutoHouse",false) and not b.get("aiCourtyardCleared",false) and ctx.has("world"):
+    Clearing.clear_footprint(ctx.world,b);b.aiCourtyardCleared=true
    if b.type!="house" or b.get("virtual",false) or float(b.get("hp",0))<=0 or not b.get("houseDesignV354",{}).is_empty():continue
    var preferred:=0 if posmod(int(state.get("seed",0))+int(b.x*7)+int(b.z*13),4)==0 else 1
    var shape:=preferred
@@ -23,7 +54,8 @@ static func refresh_models(state:Dictionary,city:Dictionary)->int:
    # Both plans' walls fit within the old house's reserved footprint. A tight
    # inherited lot uses the compact two-storey plan, never the old model.
    b.houseDesignV354=Sites.design("house@2",shape,0);b.aiAutoHouse=true;changed+=1
- city.aiHouseModels={"version":2,"count":count}
+   if ctx.has("world"):Clearing.clear_footprint(ctx.world,b);b.aiCourtyardCleared=true
+ city.aiHouseModels={"version":3,"count":count}
  return changed
 
 static func parcel_clear(building:Dictionary,shape:int,neighbors:Array)->bool:

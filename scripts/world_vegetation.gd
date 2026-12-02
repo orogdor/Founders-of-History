@@ -15,6 +15,7 @@ const Discoveries=preload("res://scripts/world_discoveries.gd")
 const Landforms=preload("res://scripts/landform_layout.gd")
 const Art=preload("res://scripts/world_nature_meshes.gd")
 const LocalTerrain=preload("res://scripts/detail_terrain.gd")
+const Navigation=preload("res://scripts/local_navigation.gd")
 const DetailLandscape=preload("res://scripts/detail_landscape.gd")
 const Visual=preload("res://scripts/visual_elevation.gd")
 var layout:=Landforms.new()
@@ -371,9 +372,64 @@ func visible_parts(c:int,r:int) -> Array:
 	for item:Dictionary in layout.for_tile(host,c,r):
 		var p:Vector2=item.at
 		if item.kind=="outcrop" and item.setting in ["terrace","gorge"]:continue
+		if item.kind=="pool" and occupied_pool(item):continue
 		if not near_town(p) and (item.get("setting","")=="coast" or Terrain.mesh_elevation(host.world_mesh_samples,p.x,p.y)>0.025):
 			result.append(item)
 	return result
+
+static func pool_footprint(item:Dictionary)->PackedVector2Array:
+	# Match the irregular mesh bank, not merely its centre or a broad tile ban.
+	var polygon:=PackedVector2Array()
+	for i in 48:
+		var bank:=Art.bank(TAU*float(i)/48.,int(item.variant))
+		polygon.append(Vector2(bank.x*float(item.size.x),bank.z*float(item.size.z)).rotated(-float(item.yaw))+Vector2(item.at))
+	return polygon
+
+static func pool_overlaps(polygon:PackedVector2Array,point:Vector2,radius:float)->bool:
+	if Geometry2D.is_point_in_polygon(point,polygon):return true
+	for i in polygon.size():
+		if Geometry2D.get_closest_point_to_segment(point,polygon[i],polygon[(i+1)%polygon.size()]).distance_squared_to(point)<radius*radius:return true
+	return false
+
+static func pool_covers_buildings(polygon:PackedVector2Array,origin:Vector2,buildings:Array)->bool:
+	for building:Dictionary in buildings:
+		if building.get("virtual",false) or float(building.get("hp",0))<=0:continue
+		var size:Variant=Navigation.clearance(building)
+		if building.type=="field":size={"rx":float(building.get("width",16))*.5,"rz":float(building.get("depth",16))*.5}
+		if size==null:continue
+		var center:=origin+Vector2(building.x,building.z)/Landforms.DETAIL_XZ
+		var half:=Vector2(float(size.rx)+.5,float(size.rz)+.5)/Landforms.DETAIL_XZ
+		var plot:=PackedVector2Array([center-half,center+Vector2(half.x,-half.y),center+half,center+Vector2(-half.x,half.y)])
+		if not Geometry2D.intersect_polygons(polygon,plot).is_empty():return true
+	return false
+
+func occupied_pool(item:Dictionary)->bool:
+	var polygon:=pool_footprint(item)
+	var bounds:=Rect2(polygon[0],Vector2.ZERO)
+	for point:Vector2 in polygon:bounds=bounds.expand(point)
+	var min_c:=floori((bounds.position.x-Grid.ORIGIN_X)/50.);var max_c:=floori((bounds.end.x-Grid.ORIGIN_X)/50.)
+	var min_r:=floori((bounds.position.y-Grid.ORIGIN_Z)/50.);var max_r:=floori((bounds.end.y-Grid.ORIGIN_Z)/50.)
+	# These are decorative water overlays, absent from river/coast navigation.
+	# Suppress only an overlay that would cover an established settlement lane.
+	for city:Dictionary in host.game.get("cities",[]):
+		var contexts:Array=[city];contexts.append_array(city.get("districts",{}).values())
+		for context:Dictionary in contexts:
+			if int(context.c)<min_c or int(context.c)>max_c or int(context.r)<min_r or int(context.r)>max_r:continue
+			var origin:=Grid.center(int(context.c),int(context.r))
+			if pool_covers_buildings(polygon,origin,context.economy.buildings):return true
+			var key:=str(int(context.id))+(":"+str(int(context.c))+":"+str(int(context.r)) if context.has("districtOf") else "")
+			var runtime:Dictionary=host.city_runtimes.get(key,{})
+			var nav:Variant=runtime.get("nav")
+			if nav==null:continue
+			for cell in nav.heat:
+				var index:=int(cell)
+				if index<0 or index>=nav.mask.size() or nav.mask[index]==0 or nav.road_strength(index)<4.:continue
+				var local:Dictionary=nav.point(index);var point:=origin+Vector2(local.x,local.z)/Landforms.DETAIL_XZ
+				if bounds.grow(.35).has_point(point) and pool_overlaps(polygon,point,.35):return true
+	for village:Dictionary in host.game.get("landmarks",[]):
+		if village.get("kind")!="village" or int(village.c)<min_c or int(village.c)>max_c or int(village.r)<min_r or int(village.r)>max_r:continue
+		if pool_covers_buildings(polygon,Grid.center(int(village.c),int(village.r)),Discoveries.village_layout(village)):return true
+	return false
 
 func add_landscape(sets:Dictionary,c:int,r:int) -> void:
 	for item:Dictionary in visible_parts(c,r):
