@@ -301,6 +301,7 @@ const AIRoadGates=preload("res://scripts/ai_road_gates.gd")
 const TerrainDefense=preload("res://scripts/terrain_defense_plan.gd")
 const HistoricUrban=preload("res://scripts/historic_urban.gd")
 const OuterRingSurvey=preload("res://scripts/outer_ring_survey.gd")
+const CityLayout=preload("res://scripts/historic_city_layout.gd")
 var outer_ring_surveys:Dictionary={}
 var outer_survey_debug:Dictionary={}
 const AIHousing=preload("res://scripts/ai_housing.gd")
@@ -4456,6 +4457,7 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 	if parent.is_empty():parent=city
 	var build_economy:=DistrictContexts.build_economy(parent,city)
 	var heights: Array=runtime.heights;var nav: LocalNavigation=runtime.nav;var team:=int(city.team);var positions: Array=[]
+	var layout:=CityLayout.context(parent,int(game.ages[team]))
 	var coast_type: bool=type in ["fisher","harbor"]
 	var sea_bounds := Rect2()
 	var shore_river: RefCounted
@@ -4481,7 +4483,7 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 				if near_cliff:break
 		var terrain_cache:Dictionary={}
 		var feature=func(x,z):return ai_defense_terrain(parent,x,z,terrain_cache).kind
-		var options={"age":int(game.ages[team]),"nearCliff":near_cliff,"feature":feature}
+		var options={"age":int(game.ages[team]),"nearCliff":near_cliff,"feature":feature,"layout":layout}
 		positions=HistoricUrban.plots(city,parent,type,int(game.seed)+int(parent.id)*31,int(game.ages[team])==0,existing_streets,options)
 	var passable=func(x,z,_team):return DetailTerrainScript.detail_height(heights,x,z)>0.2
 	var fixed_obstacles: Array[Dictionary] = []
@@ -4520,7 +4522,7 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 			if absf(target.x)>112.5 or absf(target.y)>97.5:continue
 			if coast_data.has("shoreAngle"):placement_passable=func(_x,_z,_team):return true
 		var global_building={"type":type,"x":target.x+(int(city.c)-int(parent.c))*225.0,"z":target.y+(int(city.r)-int(parent.r))*195.0}
-		if int(game.ages[team])==0 and AIStoneDefenses.crosses_ring(global_building,parent.get("stoneDefensePlanV166",parent.get("stoneDefenseReserveV168")),1.8):continue
+		if not CityLayout.placement_error(layout,global_building).is_empty():continue
 		var house_choice: Dictionary={}
 		var site_cost: Dictionary={}
 		if type=="house" and int(game.ages[team])==2:
@@ -4532,6 +4534,8 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 		if check.has("error"):continue
 		var proposed={"type":type,"x":target.x,"z":target.y}
 		if not house_choice.is_empty():proposed.buildingRotationV228=house_choice.yaw
+		var physical:=proposed.duplicate();physical.x=float(proposed.x)+(int(city.c)-int(parent.c))*225.;physical.z=float(proposed.z)+(int(city.r)-int(parent.r))*195.
+		if not CityLayout.placement_error(layout,physical).is_empty():continue
 		if coast_data.has("landEntry"):proposed.landEntry=coast_data.landEntry
 		if not nav.preserves_access(proposed,city.economy.buildings,city.world.get("workers",{}),city.economy.get("cargo",[])):continue
 		var entry: Variant=nav.nearest(LocalNav.door(proposed),9)
@@ -4606,6 +4610,7 @@ func ai_field_site(city: Dictionary,runtime: Dictionary,farm: Variant=null,paren
 		if building.type=="field" and float(building.get("hp",0))>0:existing_fields.append(building)
 	for building in parent.economy.buildings:
 		if building.type=="hall" and not building.get("virtual",false):hall=building;break
+	var layout:=CityLayout.context(parent,int(game.ages[int(city.team)]))
 	var points: Array=[];var x: float=-84.5
 	while x<=84.5:
 		var z: float=-77.5
@@ -4621,7 +4626,7 @@ func ai_field_site(city: Dictionary,runtime: Dictionary,farm: Variant=null,paren
 	for p in points:
 		if OuterRingSurvey.blocks_future_wall(parent,Vector2(p.x,p.z),"field",Vector2((int(city.c)-int(parent.c))*225.0,(int(city.r)-int(parent.r))*195.0)):continue
 		var global_field:Dictionary=p.duplicate();global_field.x=float(p.x)+(int(city.c)-int(parent.c))*225.0;global_field.z=float(p.z)+(int(city.r)-int(parent.r))*195.0;global_field.type="field"
-		if int(game.ages[int(city.team)])==0 and AIStoneDefenses.crosses_ring(global_field,parent.get("stoneDefensePlanV166",parent.get("stoneDefenseReserveV168")),2.0,true):continue
+		if not CityLayout.placement_error(layout,global_field).is_empty():continue
 		if not FarmingRules.validate(sample,p,passable).is_empty():continue
 		var lo:=INF;var hi:=-INF
 		for dx in range(-24,25,4):
@@ -5556,7 +5561,7 @@ func ai_has_coastal_county(team: int) -> bool:
 	return false
 
 func initialize_ai_defense_reserve(city: Dictionary) -> void:
-	if int(city.team)<=0 or int(game.ages[int(city.team)])!=0 or city.has("stoneDefenseReserveV168"):return
+	if int(city.team)<=0 or int(game.ages[int(city.team)])>=5 or city.has("stoneDefenseReserveV168"):return
 	var runtime:=ensure_city_runtime(city)
 	var result:Variant=AIStoneDefenses.reserve(game,city,runtime,func():return ai_natural_defense(city,runtime,true))
 	if result is Dictionary:city.stoneDefenseReserveV168=result

@@ -1,0 +1,108 @@
+extends RefCounted
+## Historical European/Mediterranean town layout policy, not a universal town template.
+const Terrain=preload("res://scripts/terrain_defense_plan.gd")
+const Nav=preload("res://scripts/local_navigation.gd")
+const Profile=preload("res://scripts/fortification_profile.gd")
+const Walls=preload("res://scripts/wall_draw.gd")
+const CORE=["hall","well","market","warehouse","cellar","study","barracks","archery","chapel","temple","keep"]
+const CRAFT=["smith","saw","mason","bakery","mill","cartwright","merchant_house"]
+const AGRICULTURE=["farm","field","pasture"]
+const FIRE_WORKS=["pottery_kiln","bronze_foundry","smelter","coal","powdermill","steelworks","engineworks"]
+
+static func outline(plan:Dictionary)->Array:
+	if plan.get("boundaryV186",[]) is Array and plan.get("boundaryV186",[]).size()>=3:return plan.boundaryV186
+	if plan.get("outlineV176",[]) is Array and plan.get("outlineV176",[]).size()>=3:return plan.outlineV176
+	if not plan.get("sharedArc",[]).is_empty():
+		var result:Array=plan.sharedArc.duplicate()
+		for i in range(plan.get("slots",[]).size()-1,-1,-1):
+			if plan.slots[i].get("to") is Dictionary:result.append(plan.slots[i].to)
+		return result if result.size()>=3 else []
+	if plan.get("shape","")=="rectangular-wooden-palisade" and not plan.get("slots",[]).is_empty():
+		var low:=Vector2(INF,INF);var high:=Vector2(-INF,-INF)
+		for slot in plan.slots:low=low.min(Vector2(slot.x,slot.z));high=high.max(Vector2(slot.x,slot.z))
+		return [{"x":low.x,"z":low.y},{"x":high.x,"z":low.y},{"x":high.x,"z":high.y},{"x":low.x,"z":high.y}]
+	return []
+
+static func context(parent:Dictionary,age:int)->Dictionary:
+	var result:Dictionary={"age":age,"outlines":[],"slots":[],"core_counts":{},"gates":[]}
+	var plans:Array=[]
+	var inner:Variant=parent.get("stoneDefensePlanV166",parent.get("defensePlanV139",parent.get("stoneDefenseReserveV168")))
+	if inner is Dictionary:plans.append(inner)
+	if parent.get("outerRingV184") is Dictionary:plans.append(parent.outerRingV184)
+	for plan:Dictionary in plans:
+		var boundary:=outline(plan)
+		if boundary.size()>=3:result.outlines.append(boundary)
+		for slot:Dictionary in plan.get("slots",[]):
+			result.slots.append(slot)
+			if slot.get("type","") in Profile.GATES:result.gates.append(slot)
+	for b in parent.get("economy",{}).get("buildings",[]):
+		if float(b.get("hp",0))<=0 or b.get("virtual",false):continue
+		if result.outlines.is_empty() or Terrain.inside(Vector2(b.x,b.z),result.outlines[0]):result.core_counts[b.type]=int(result.core_counts.get(b.type,0))+1
+	return result
+
+static func first_core_service(layout:Dictionary,type:String)->bool:
+	return type in CORE and int(layout.core_counts.get(type,0))==0
+
+static func inside_any(layout:Dictionary,p:Vector2)->bool:
+	for boundary:Array in layout.outlines:
+		if Terrain.inside(p,boundary):return true
+	return false
+
+static func half_size(b:Dictionary)->Vector2:
+	if b.type=="field":return Vector2(float(b.get("width",48))*.5,float(b.get("depth",32))*.5)
+	var size:Variant=Nav.clearance(b)
+	return Vector2(size.rx,size.rz) if size!=null else Vector2(5,5)
+
+static func overlap(p:Vector2,half:Vector2,center:Vector2,extent:Vector2,angle:float)->bool:
+	var u:=Vector2(cos(angle),-sin(angle));var v:=Vector2(sin(angle),cos(angle));var d:=p-center
+	for axis:Vector2 in [Vector2.RIGHT,Vector2.DOWN,u,v]:
+		if absf(d.dot(axis))>=half.x*absf(axis.x)+half.y*absf(axis.y)+extent.x*absf(axis.dot(u))+extent.y*absf(axis.dot(v)):return false
+	return true
+
+static func boundary_distance(p:Vector2,boundary:Array)->float:
+	var distance:=INF
+	for i in boundary.size():
+		distance=minf(distance,p.distance_to(Geometry2D.get_closest_point_to_segment(p,Terrain.point(boundary[i]),Terrain.point(boundary[(i+1)%boundary.size()]))))
+	return distance
+
+static func placement_error(layout:Dictionary,b:Dictionary)->String:
+	if b.get("type","") in Profile.TYPES or b.get("type","")=="bridge":return ""
+	var p:=Vector2(b.x,b.z);var half:=half_size(b)
+	# All eras protect the same planned and standing curtains, not just age zero.
+	for slot:Dictionary in layout.slots:
+		var type:=str(slot.get("type",""));var center:=Vector2(slot.x,slot.z)
+		if type in Profile.WALLS:
+			if Walls.overlaps_box(slot,p,half,2.):return "wall-corridor"
+		elif type in Profile.GATES:
+			if overlap(p,half,center,Vector2(3.0,18.0 if int(layout.age)>=4 else 14.0),Profile.angle(slot)):return "gate-approach"
+		elif type in Profile.TOWERS:
+			if overlap(p,half,center,Vector2.ONE*(Profile.tower_radius(slot)+1.5),Profile.angle(slot)):return "tower-access"
+	if b.type in ["field","pasture"]:
+		var outer_half:=half+Vector2.ONE*2.
+		for boundary:Array in layout.outlines:
+			for delta:Vector2 in [Vector2.ZERO,Vector2(-outer_half.x,-outer_half.y),Vector2(-outer_half.x,outer_half.y),Vector2(outer_half.x,-outer_half.y),Vector2(outer_half.x,outer_half.y)]:
+				if Terrain.inside(p+delta,boundary):return "agricultural-land-outside"
+			var corners:=[p+Vector2(-outer_half.x,-outer_half.y),p+Vector2(outer_half.x,-outer_half.y),p+Vector2(outer_half.x,outer_half.y),p+Vector2(-outer_half.x,outer_half.y)]
+			for i in boundary.size():
+				for j in 4:
+					if Geometry2D.segment_intersects_segment(Terrain.point(boundary[i]),Terrain.point(boundary[(i+1)%boundary.size()]),corners[j],corners[(j+1)%4])!=null:return "agricultural-land-outside"
+			# A large field can surround a narrow enclosure without a corner inside it.
+			for vertex:Dictionary in boundary:
+				var d:=Terrain.point(vertex)-p
+				if absf(d.x)<outer_half.x and absf(d.y)<outer_half.y:return "agricultural-land-outside"
+	# Leave a clear firing slope in front of artillery-era fortifications.
+	if int(layout.age)>=4 and b.type!="field" and not inside_any(layout,p):
+		for boundary:Array in layout.outlines:
+			if boundary_distance(p,boundary)<12.+maxf(half.x,half.y):return "artillery-clearance"
+	return ""
+
+static func priority(layout:Dictionary,type:String,p:Vector2)->float:
+	if layout.outlines.is_empty():return 0.
+	var inside:=inside_any(layout,p)
+	if type in CORE:return -28. if inside else 150. if first_core_service(layout,type) else 25.
+	if type in CRAFT:return -24. if inside else 12.
+	if type in AGRICULTURE:return 160. if inside else 0.
+	if type in FIRE_WORKS:
+		var edge:=boundary_distance(p,layout.outlines[0])
+		return maxf(0.,edge-18.)*.8 if inside else absf(edge-24.)*.25
+	return 0.

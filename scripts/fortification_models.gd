@@ -117,6 +117,7 @@ static func create(building: Dictionary,age: int,neighbors: Array=[],detail:=tru
 		var visual:=MeshInstance3D.new();visual.mesh=prototypes[key]
 		visual.position.x=(interval.x+interval.y)*.5 if type in Profile.WALLS else 0.0
 		if type in Profile.TOWERS and not Profile.small_tower(building):visual.scale=Vector3(Profile.tower_radius(building)/4.35,1,Profile.tower_radius(building)/4.35)
+		if type in Profile.GATES and building.get("extendedPalisadeV166",false):visual.scale.x=2.0
 		root.add_child(visual)
 	return root
 

@@ -195,7 +195,7 @@ static func upgrade_wall(state: Dictionary,city: Dictionary,building: Dictionary
 	if not Economy.can_afford(stock,plan.cost):return {"error":"Uuenduseks ei jätku materjale."}
 	Economy.spend_resources(stock,plan.cost);var materials:=0.0
 	for amount in plan.cost.values():materials+=float(amount)
-	var upgrade:Dictionary={"type":building.type,"targetType":plan.type,"targetTier":plan.tier,"x":building.x,"z":building.z,"team":building.team,"progress":0,"total":plan.total,"materialsRemaining":materials,"materialsTotal":materials}
+	var upgrade:Dictionary={"targetEra":int(state.get("ages",[])[int(city.team)]) if int(city.team)<state.get("ages",[]).size() else int(building.get("fortificationEra",0)),"type":building.type,"targetType":plan.type,"targetTier":plan.tier,"x":building.x,"z":building.z,"team":building.team,"progress":0,"total":plan.total,"materialsRemaining":materials,"materialsTotal":materials}
 	for key in ["wallAxis","wallAngleV175","palisadeSpanV167","navWidth","navDepth"]:
 		if building.has(key):upgrade[key]=building[key]
 	building.wallUpgradeV184=upgrade;return {"upgrade":upgrade,"cost":plan.cost}
@@ -204,6 +204,8 @@ static func finish_wall_upgrade(owner: Dictionary) -> void:
 	var upgrade:Dictionary=owner.wallUpgradeV184
 	if owner.get("extendedPalisadeV166",false) and not owner.get("palisadeSpanV167",0) and owner.type in WALLS:owner.palisadeSpanV167=14
 	owner.type=upgrade.targetType
+	owner.fortificationEra=int(upgrade.get("targetEra",maxi(1,int(owner.get("fortificationEra",1))) if owner.type in ["stonewall","reinforced_wall","stonetower","gatehouse"] else int(owner.get("fortificationEra",0))))
 	if int(upgrade.get("targetTier",0))>0:owner.woodFortTierV1757=upgrade.targetTier
 	else:owner.erase("woodFortTierV1757")
+	for guard:Dictionary in owner.get("towerGuards",[]):guard.erase("fortificationVisualVersion")
 	owner.erase("wallUpgradeV184")

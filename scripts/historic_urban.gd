@@ -1,9 +1,11 @@
 extends RefCounted
 const Terrain=preload("res://scripts/terrain_defense_plan.gd")
 const Streets=preload("res://scripts/town_streets.gd")
-const CIVIC=["market","library","school","public_school","high_school","study","scriptorium","warehouse","cellar","guildhall","chapel","temple","townhall","inn","keep"]
-const INDUSTRIAL=["saw","mason","pottery_kiln","bronze_foundry","smith","smelter","barracks","archery"]
-const RURAL=["farm","pasture","field","hunter","lumber","quarry","forester","well","fisher"]
+const CIVIC=["market","library","school","public_school","high_school","study","scriptorium","warehouse","cellar","guildhall","chapel","temple","townhall","inn","keep","well","barracks","archery"]
+const Layout=preload("res://scripts/historic_city_layout.gd")
+const CRAFT=["smith","saw","mason","bakery","mill","cartwright","merchant_house"]
+const INDUSTRIAL=["pottery_kiln","bronze_foundry","smelter","coal","powdermill","steelworks","engineworks"]
+const RURAL=["farm","pasture","field","hunter","lumber","quarry","forester","fisher"]
 const COMPACT=["house","study","market","well","warehouse","cellar"]
 static func hash_(a:float,b:float,seed:float=0)->float:
  var t:=sin(a*127.1+b*311.7+seed*74.7)*43758.5453;return t-floor(t)
@@ -66,8 +68,9 @@ static func plots(tile:Dictionary,parent:Dictionary,type:String,seed:int,stone:b
    if b.type=="house" and float(b.get("hp",0))>0 and not b.get("virtual",false):homes.append({"x":float(b.x)-float(hall.x),"z":float(b.z)-float(hall.z)})
  var def:Variant=parent.get("stoneDefensePlanV166",parent.get("defensePlanV139",parent.get("stoneDefenseReserveV168")))
  var outline:Array=def.get("outlineV176",[]) if def is Dictionary else []
+ var layout:Dictionary=options.layout if options.has("layout") else Layout.context(parent,int(options.get("age",0 if stone else 1)))
  var phase:=growth_phase(parent,int(options.get("age",0 if stone else 1)),outline);var feature:Callable=options.get("feature",Callable())
- var suburb:=outline.size()>=8 and not stone and phase in ["suburb","fortified-suburb"] and (type=="house" or type in CIVIC or type in INDUSTRIAL)
+ var suburb:=outline.size()>=8 and not stone and phase in ["suburb","fortified-suburb"] and (type=="house" or type in CRAFT or type in INDUSTRIAL or (type in CIVIC and not Layout.first_core_service(layout,type)))
  var anchor:=suburb_anchor(parent,outline,feature) if suburb else Vector2.ZERO
  var result:=[];var grid:=25.0 if type=="market" else (10.2 if stone else 10.6) if type=="house" else 13.2
  var row:=0;var z:float=-97.5+8
@@ -86,13 +89,14 @@ static func plots(tile:Dictionary,parent:Dictionary,type:String,seed:int,stone:b
       if ancient_street(global.x+delta.x,global.y+delta.y,seed).road:allowed=false;break
     if allowed:
      var key:float=floor(float(street.radius)/24+0.5);var noise:=hash_(floor(global.x/32),floor(global.y/32),seed+5)
-     var base:float=compact_score(type,global,homes) if stone and type in COMPACT else stone_score(type,global,seed) if stone else absf(float(street.radius)-42)*0.13 if type in CIVIC else -float(street.radius)*0.075 if type in RURAL else absf(float(street.radius)-170)*0.045 if type in INDUSTRIAL else float(street.radius)*0.22
+     var base:float=compact_score(type,global,homes) if stone and type in COMPACT else stone_score(type,global,seed) if stone else absf(float(street.radius)-42)*0.13 if type in CIVIC else -float(street.radius)*0.075 if type in RURAL else absf(float(street.radius)-70)*0.12 if type in INDUSTRIAL else absf(float(street.radius)-40)*0.18 if type in CRAFT else float(street.radius)*0.22
      var penalty:float=Terrain.plot_penalty(Vector2(px+dc*225,pz+dr*195),type,def) if def is Dictionary else 0.0
      var priority:=penalty+base+absf(float(street.artery)-12)*0.08+(noise-0.5)*3
      if type=="house":
       priority+=hash_(key,row,seed)*0.9
       if stone:priority+=frontage_score(Vector2(px,pz),street_index)+(courtyard_score(global,homes) if dc==0 and dr==0 else 0)
      var physical:=Vector2(px+dc*225,pz+dr*195)
+     priority+=Layout.priority(layout,type,physical)
      if type=="house" and options.get("nearCliff",false):priority+=cliff_score(physical,feature)
      if suburb:
       if Terrain.inside(physical,outline):priority+=-30 if phase=="fortified-suburb" else 64
