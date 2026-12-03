@@ -32,3 +32,35 @@ static func resize_world(data: Dictionary, size: Vector2i) -> void:
 	for p in data.starts:
 		preferred.append({"c":floori(float(p.c)*size.x/original.x),"r":floori(float(p.r)*size.y/original.y)})
 	data.starts = preferred
+
+static func map_preview(data: Dictionary,size: Vector2i) -> Image:
+	var image:=Image.create(size.x,size.y,false,Image.FORMAT_RGB8)
+	var heights: PackedFloat32Array=data.heights
+	var moisture: PackedFloat32Array=data.moisture
+	var heat: PackedFloat32Array=data.heat
+	var deep:=Color("17354a")
+	var shallow:=Color("53a5a3")
+	var beach:=Color("ddc48b")
+	var plain:=Color("a7a96d")
+	var forest:=Color("42684b")
+	var rock:=Color("827b70")
+	var snow:=Color("eae8df")
+	for y in size.y:
+		for x in size.x:
+			var index:=y*size.x+x
+			var h:=heights[index]
+			var color: Color
+			if h<1.0:
+				color=deep.lerp(shallow,smoothstep(-13.0,1.0,h))
+			elif h<2.1:
+				color=beach
+			else:
+				color=plain.lerp(forest,smoothstep(0.35,0.82,moisture[index]))
+				color=color.lerp(rock,smoothstep(15.0,31.0,h))
+				color=color.lerp(snow,smoothstep(33.0+heat[index]*12.0,46.0+heat[index]*12.0,h))
+				var west:=heights[index-1] if x>0 else h
+				var north:=heights[index-size.x] if y>0 else h
+				var shade:=clampf((h-(west+north)*0.5)*0.022,-0.23,0.20)
+				color=color.darkened(-shade) if shade<0 else color.lightened(shade)
+			image.set_pixel(x,y,color)
+	return image

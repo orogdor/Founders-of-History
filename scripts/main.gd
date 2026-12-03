@@ -184,6 +184,9 @@ var pending_size := 2
 var pending_teams := 4
 var pending_colors: Array = Setup.PALETTE.duplicate()
 var pending_world_type := "tectonic"
+var world_source_lock:=Mutex.new()
+var world_source_key: Array=[]
+var world_source_data: Dictionary={}
 var generate_button: Button
 var generation_thread: Thread
 var battle_nav: Variant=null
@@ -2757,6 +2760,26 @@ func begin_world_generation(world_seed: int,saved_world: Dictionary={}) -> void:
 	var result:=generation_thread.start(Callable(self,"generate_worker").bind(world_seed,saved_world,pending_world_type,pending_size,pending_teams))
 	if result!=OK:generation_failed("Maailma laadimist ei saanud käivitada. Proovi uuesti.")
 
+func world_source(value: int,world_type: String) -> Dictionary:
+	# Both workers use the same seeded fields. Each caller resizes its own copy.
+	var key: Array=[value,world_type]
+	world_source_lock.lock()
+	if world_source_key!=key:
+		match world_type:
+			"inland":world_source_data=preload("res://scripts/legacy_world.gd").new(value).generate()
+			"continents":world_source_data=preload("res://scripts/continent_world.gd").new(value).generate()
+			_:world_source_data=WorldGenerator.new(value).generate()
+		world_source_key=key
+	var data:=world_source_data.duplicate()
+	world_source_lock.unlock()
+	return data
+
+func make_map_preview(seed_text: String,world_type: String,size_index: int) -> Image:
+	var data:=world_source(Campaign.seed_from_text(seed_text),world_type)
+	var size: Vector2i=Setup.SIZES[size_index]
+	Setup.resize_world(data,size)
+	return Setup.map_preview(data,size)
+
 func generate_worker(value: int,restored: Dictionary={},world_type:="tectonic", size_index:=2, team_count:=4) -> void:
 	if restored.get("generatedWorldV331") is Dictionary and restored.generatedWorldV331.get("payload") is String:
 		var imported:=WebSave.world(restored)
@@ -2767,10 +2790,7 @@ func generate_worker(value: int,restored: Dictionary={},world_type:="tectonic", 
 		size_index=clampi(int(restored.get("mapSizeIndex",2)),0,2)
 		team_count=restored.ages.size()
 	var dimensions: Vector2i=Setup.SIZES[size_index]
-	var data:Dictionary
-	if world_type=="inland":data=preload("res://scripts/legacy_world.gd").new(value).generate()
-	elif world_type=="continents":data=preload("res://scripts/continent_world.gd").new(value).generate()
-	else:data=WorldGenerator.new(value).generate()
+	var data:=world_source(value,world_type)
 	Setup.resize_world(data,dimensions)
 	data.mapSizeIndex=size_index
 	var spacing:=28.0*dimensions.x/Grid.BASE_COLS

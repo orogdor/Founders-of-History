@@ -20,6 +20,17 @@ func run() -> void:
 	check(menu.at_title and menu.new_tile.is_visible_in_tree(),"Initial main menu")
 	menu.new_tile.pressed.emit()
 	check(menu.world_body.is_visible_in_tree(),"New match page")
+	menu.world_type.select(1)
+	menu.size_choice.select(0)
+	menu.seed.text="map-preview-test"
+	var preview_deadline:=Time.get_ticks_msec()+90000
+	while menu.map_preview.texture==null:
+		if Time.get_ticks_msec()>preview_deadline:
+			check(false,"Map preview timed out")
+			return
+		await process_frame
+	check(menu.preview_completed==["map-preview-test","continents",0],"Preview matches the chosen seed, type and size")
+	check(scene.game.is_empty() and scene.grid.is_empty() and scene.terrain==null and scene.generation_thread==null,"Preview did not create a playable world")
 	for setup in [[0,5,2],[1,1,1],[2,3,0]]:
 		menu.open_menu(true)
 		menu.size_choice.select(setup[0])

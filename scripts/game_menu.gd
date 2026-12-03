@@ -53,6 +53,15 @@ var world_loading:=false
 var world_progress: ProgressBar
 var previous_page: Control
 var previous_heading: String
+var map_preview: TextureRect
+var map_preview_status: Label
+var preview_seed: String
+var preview_thread: Thread
+var preview_requested: Array=[]
+var preview_running: Array=[]
+var preview_completed: Array=[]
+var preview_texture: Texture2D
+var preview_due_at: int=0
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -143,6 +152,15 @@ func _ready() -> void:
 		world_type.add_item(entry[0]);world_type.set_item_metadata(world_type.item_count-1,entry[1])
 	world_body.add_child(world_type)
 	size_choice=choice(world_body,"Kaardi suurus",["Väike · 132 × 99","Keskmine · 176 × 132","Suur · 220 × 165"],2)
+	add_label(world_body,"Maailma seeme",13,Color("d9e4d8"))
+	var seed_row:=HBoxContainer.new()
+	world_body.add_child(seed_row)
+	seed=LineEdit.new()
+	seed.max_length=40
+	seed.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	seed_row.add_child(seed)
+	add_button(seed_row,"Juhuslik",reroll_world_seed)
+	add_map_preview()
 	opponents=choice(world_body,"Arvutivastaseid",["1","2","3","4","5"],2)
 	for team in 6:
 		var row:=HBoxContainer.new()
@@ -172,8 +190,6 @@ func _ready() -> void:
 	for i in host.tempo_select.item_count:
 		tempo.add_item(host.tempo_select.get_item_text(i));tempo.set_item_metadata(i,host.tempo_select.get_item_metadata(i))
 	tempo.select(host.tempo_select.selected);world_body.add_child(tempo)
-	add_label(world_body,"Maailma seeme (soovi korral)",13,Color("d9e4d8"))
-	seed=LineEdit.new();seed.placeholder_text="Jäta tühjaks juhusliku maailma jaoks";seed.max_length=40;world_body.add_child(seed)
 	var note:=add_label(world_body,"Alustad asuniku ja kolme töölisega. Eelmisest salvestusest tehakse võimalusel varukoopia.",12,Color("adbfaf"));note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	options_body=VBoxContainer.new();content.add_child(options_body);options_body.visible=false
 	add_graphics_option("volume","Helitugevus",[["Vaigistatud",0],["25%",25],["50%",50],["75%",75],["100%",100]])
@@ -332,6 +348,9 @@ func show_page(page: Control,title: String) -> void:
 	heading.text=title
 	menu_scroll.scroll_vertical=0
 	layout_menu()
+	if page==world_body:
+		if preview_seed.is_empty():preview_seed=str(randi()&0x7fffffff)
+		if seed.text.strip_edges().is_empty():seed.text=preview_seed
 
 func show_home() -> void:
 	new_tile.visible=at_title
@@ -357,6 +376,7 @@ func open_menu(title_screen:=false) -> void:
 	update_reveal();hud.legacy_panel.visible=false;visible=true;host.menu_open=true
 
 func _process(_delta: float) -> void:
+	update_map_preview()
 	if performance_label!=null and performance_label.visible:
 		performance_clock+=_delta
 		if performance_clock>=1.0:
@@ -413,7 +433,8 @@ func update_reveal() -> void:
 
 func start_new() -> void:
 	if host.generation_thread!=null:show_status("Oota, kuni maailma laadimine lõpeb.");return
-	host.seed_input.text=seed.text;host.tempo_select.select(tempo.selected)
+	host.seed_input.text=selected_seed_text()
+	host.tempo_select.select(tempo.selected)
 	host.pending_size=size_choice.selected
 	host.pending_teams=opponents.selected+2
 	host.pending_colors=[]
@@ -421,6 +442,79 @@ func start_new() -> void:
 	host.pending_difficulty=str(difficulty.get_item_metadata(difficulty.selected))
 	host.pending_world_type=str(world_type.get_item_metadata(world_type.selected))
 	host.start_generation()
+
+func add_map_preview() -> void:
+	var panel:=PanelContainer.new()
+	panel.custom_minimum_size.y=180
+	var style:=StyleBoxFlat.new()
+	style.bg_color=Color("122738")
+	style.border_color=Color("77664a")
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(7)
+	style.content_margin_top=6
+	style.content_margin_bottom=6
+	style.content_margin_left=6
+	style.content_margin_right=6
+	panel.add_theme_stylebox_override("panel",style)
+	world_body.add_child(panel)
+	var frame:=Control.new()
+	frame.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	panel.add_child(frame)
+	map_preview=TextureRect.new()
+	map_preview.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	map_preview.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	map_preview.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
+	map_preview.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	frame.add_child(map_preview)
+	map_preview.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	map_preview_status=Label.new()
+	map_preview_status.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	map_preview_status.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	map_preview_status.text="Kaardi eelvaade valmib…"
+	map_preview_status.add_theme_color_override("font_color",Color("d9c49a"))
+	frame.add_child(map_preview_status)
+	map_preview_status.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+func selected_seed_text() -> String:
+	var typed:=seed.text.strip_edges()
+	if not typed.is_empty():return typed
+	if preview_seed.is_empty():preview_seed=str(randi()&0x7fffffff)
+	seed.placeholder_text=preview_seed
+	return preview_seed
+
+func reroll_world_seed() -> void:
+	var previous:=selected_seed_text()
+	preview_seed=str(randi()&0x7fffffff)
+	if preview_seed==previous:preview_seed=str(int(preview_seed)+1)
+	seed.text=preview_seed
+
+func update_map_preview() -> void:
+	if preview_thread!=null and not preview_thread.is_alive():
+		var result: Image=preview_thread.wait_to_finish()
+		preview_thread=null
+		if result!=null:
+			preview_completed=preview_running
+			preview_texture=ImageTexture.create_from_image(result)
+	if not visible or active_page!=world_body or world_loading:return
+	var request: Array=[selected_seed_text(),world_type.get_selected_metadata(),size_choice.selected]
+	if request!=preview_requested:
+		preview_requested=request
+		preview_due_at=Time.get_ticks_msec()+270
+		map_preview_status.text="Kaardi eelvaade valmib…"
+	var ready: bool=request==preview_completed and preview_texture!=null
+	map_preview.texture=preview_texture if ready else null
+	map_preview_status.visible=not ready
+	if ready or preview_thread!=null or Time.get_ticks_msec()<preview_due_at:return
+	preview_running=request
+	preview_thread=Thread.new()
+	var result:=preview_thread.start(host.make_map_preview.bind(request[0],request[1],request[2]),Thread.PRIORITY_LOW)
+	if result!=OK:
+		preview_thread=null
+		preview_due_at=Time.get_ticks_msec()+2000
+		map_preview_status.text="Eelvaade polnud saadaval. Proovin uuesti."
+
+func _exit_tree() -> void:
+	if preview_thread!=null and preview_thread.is_started():preview_thread.wait_to_finish()
 
 func save_game() -> void:
 	show_status("Mäng salvestatud." if host.save_partial() else "Salvestamine ebaõnnestus.")
