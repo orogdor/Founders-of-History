@@ -241,7 +241,11 @@ static func wall(b: MeshBuilder,type: String,age: int,tier: int,length: float,y:
 
 static func tower(b: MeshBuilder,type: String,age: int,y: float,detail: bool,tier:=1) -> void:
 	if type=="watchtower":
-		if tier==Profile.TIMBER_SMALL:Timber.small_tower(b,y,detail)
+		if age==0:
+			# kiviaeg: koorega tüved, vitsarinnatis ja õlgkatus
+			if tier==Profile.TIMBER_SMALL:Timber.stone_age_small_tower(b,y,detail)
+			else:Timber.stone_age_tower(b,y,detail)
+		elif tier==Profile.TIMBER_SMALL:Timber.small_tower(b,y,detail)
 		else:Timber.tower(b,y,detail)
 		return
 	b.box(STONE,Vector3(0,-.9,0),Vector3(8.7,1.8,8.7))

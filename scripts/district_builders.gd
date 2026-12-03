@@ -78,20 +78,21 @@ static func tick(state: Dictionary,parent: Dictionary,dt: float,context_at: Call
    if depot==null:worker.status="Puudub ligipääsetav ladu";continue
    if float(worker.get("materialLoad",0))<=0:
     worker.status="Läheb materjalilattu"
-    if not travel(state,worker,depot.ctx,dt*share,context_at,nav_for,path_for):attach(parent,worker,context_at);continue
+    if not travel(state,worker,depot.ctx,dt,context_at,nav_for,path_for):attach(parent,worker,context_at);continue
     var nav:Variant=nav_for.call(depot.ctx,worker)
-    if nav.move(worker,Nav.door(depot.building),dt*share,3.0,true):worker.materialLoad=minf(24.0,float(job.materialsRemaining));worker.carried=worker.materialLoad;worker.status="Võttis ehitusmaterjalid"
+    if nav.move(worker,Nav.door(depot.building),dt,3.0,true):worker.materialLoad=minf(24.0,float(job.materialsRemaining));worker.carried=worker.materialLoad;worker.status="Võttis ehitusmaterjalid"
     continue
    worker.status="Viib materjali ehitusplatsile"
-   if not travel(state,worker,ctx,dt*share,context_at,nav_for,path_for):attach(parent,worker,context_at);continue
+   if not travel(state,worker,ctx,dt,context_at,nav_for,path_for):attach(parent,worker,context_at);continue
    var nav:Variant=nav_for.call(ctx,worker)
-   if nav.move(worker,Nav.door(job),dt*share,3.0,true):
+   if nav.move(worker,Nav.door(job),dt,3.0,true):
     job.materialsRemaining=maxf(0,float(job.materialsRemaining)-float(worker.materialLoad));worker.materialLoad=0.0;worker.carried=0.0
    continue
-  if not travel(state,worker,ctx,dt*share,context_at,nav_for,path_for):attach(parent,worker,context_at);continue
+  if not travel(state,worker,ctx,dt,context_at,nav_for,path_for):attach(parent,worker,context_at);continue
   var nav:Variant=nav_for.call(ctx,worker)
-  if not nav.move(worker,Nav.door(job),dt*share,3.0,true):worker.status="Läheb ehitusplatsile";continue
+  if not nav.move(worker,BuilderSim.work_spot(job,worker,nav),dt,3.0,true):worker.status="Läheb ehitusplatsile";continue
   worker.status="Ehitab";worker.working=true;worker.action="build";worker.builderArrived=true
+  worker.heading=atan2(float(job.x)-float(worker.x),float(job.z)-float(worker.z))
   var age:=clampi(int(state.ages[parent.team]),0,6);var strength:float=[1.0,1.2,1.4,1.7,1.95,2.25,2.6][age]
   var work:=dt*share*Bonuses.national(state,int(parent.team))*strength
   job.workThisTick=float(job.workThisTick)+work;job.progress=float(job.get("progress",0))+work

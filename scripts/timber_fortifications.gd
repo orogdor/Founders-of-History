@@ -231,3 +231,165 @@ static func gate(b,y:float,detail:bool) -> void:
 		# Open leaves preserve the existing traversable central passage.
 		b.box(WOOD,Vector3(x,1.28,.6),Vector3(.16,2.56,1.48))
 		for h in [.42,2.1]:b.box(IRON,Vector3(x-signf(x)*.1,h,.6),Vector3(.06,.12,1.5))
+
+## Kiviaja vahitorn: koorega tüvepostid, palkidest laud, punutud vitstest rinnatis, õlgkatus ja sälkudega
+## tüveredel. Mõõdud (põhi, laua kõrgus y, palisaadi tihendus) on samad mis tower()/small_tower() puhul.
+static func rough_post(b,at:Vector3,height:float,radius:float,detail:bool,lean:=Vector3.ZERO,seed:=0.0) -> void:
+	var top:=at+Vector3(0,height,0)+lean
+	b.color=Color.WHITE*(.72+variation(seed)*.22)
+	b.bar(WOOD,at,top,radius,7 if detail else 4)
+	if detail:
+		# lõigatud oksatüükad ja nööriga seotud ülemine ots
+		for k in 2:
+			var h:=height*(.35+.3*k+variation(seed+k)*.1);var a:=variation(seed*3.1+k)*TAU
+			var p:=at.lerp(top,h/height)
+			b.bar(WOOD,p,p+Vector3(cos(a),.35,sin(a))*radius*2.2,radius*.32,4)
+	b.color=Color.WHITE
+
+static func lash(b,at:Vector3,radius:float,detail:bool) -> void:
+	if not detail:return
+	for k in 3:b.ring(ROPE,Vector2(radius+.035,radius+.035),at.y-.08+k*.08,.022,7,Vector3(at.x,0,at.z))
+
+static func log_deck(b,width:float,depth:float,y:float,detail:bool) -> void:
+	if not detail:b.box(WOOD,Vector3(0,y-.12,0),Vector3(width,.24,depth));return
+	# ümarpalgid risti talade peal, servad ebaühtlased
+	var count:=maxi(2,ceili(depth/.26));var step:=depth/count
+	for i in count:
+		var z:float=-depth*.5+(i+.5)*step;var over:=variation(i*1.7)*.35
+		b.color=Color.WHITE*(.74+variation(i+9.1)*.26)
+		b.bar(WOOD,Vector3(-width*.5-over,y-.12,z),Vector3(width*.5+over*.6,y-.12,z),step*.52,6)
+	b.color=Color.WHITE
+	# kandvad talad ainult servades: ukse kohal jääb täiskasvanule ruumi
+	for x in [-width*.5+.25,width*.5-.25]:b.bar(WOOD,Vector3(x,y-.36,-depth*.5-.2),Vector3(x,y-.36,depth*.5+.2),.17,6)
+
+static func wattle(b,width:float,y:float,height:float,detail:bool,gap:=Vector2.ZERO) -> void:
+	# punutud vitsaaed: püstvaiad ja nende vahel siksakis vitsad
+	var stakes:=maxi(2,ceili(width/.42));var step:=width/stakes
+	for i in stakes+1:
+		var x:=-width*.5+i*step
+		if gap!=Vector2.ZERO and x>gap.x and x<gap.y:continue
+		post(b,Vector3(x,y-.05,0),height+.12,.045,detail,detail)
+	if not detail:
+		b.box(WOOD,Vector3(0,y+height*.5,0),Vector3(width,height,.08));return
+	var rows:=int(height/.11)
+	for r in rows:
+		var h:=y+.08+r*height/rows
+		b.color=Color(.95,.9,.78)*(.8+variation(r*2.3+width)*.25)
+		for i in stakes:
+			var x0:=-width*.5+i*step;var x1:=x0+step
+			if gap!=Vector2.ZERO and x1>gap.x and x0<gap.y:continue
+			var z:=.045 if (i+r)%2==0 else -.045
+			b.bar(WOOD,Vector3(x0,h,z),Vector3(x1,h,-z),.03,4)
+	b.color=Color.WHITE
+
+static func thatch(b,half:Vector2,eave:float,peak:float,detail:bool,poles:=.75) -> void:
+	# õlgkatus: mitu kihti, igal kihil narmendav alumine serv; tipus ristuvad latid
+	var layers:=5 if detail else 1
+	for l in layers:
+		var t0:=float(l)/layers;var t1:=minf(1.0,float(l+1)/layers+.08)
+		var y0:=lerpf(eave,peak,t0)-(.05 if l==0 else 0.0);var y1:=lerpf(eave,peak,t1)
+		var h0:=half*(1-t0)+Vector2(.12,.12)*(1-t0);var h1:=half*(1-t1)
+		var corners0:=[Vector3(-h0.x,y0,h0.y),Vector3(h0.x,y0,h0.y),Vector3(h0.x,y0,-h0.y),Vector3(-h0.x,y0,-h0.y)]
+		var corners1:=[Vector3(-h1.x,y1,h1.y),Vector3(h1.x,y1,h1.y),Vector3(h1.x,y1,-h1.y),Vector3(-h1.x,y1,-h1.y)]
+		b.color=Color.WHITE*(.8+variation(l*4.7)*.2)
+		for s in 4:
+			var a:Vector3=corners0[s];var c:Vector3=corners0[(s+1)%4];var d:Vector3=corners1[(s+1)%4];var e:Vector3=corners1[s]
+			if t1>=1.0:b.triangle(ROPE,a,c,Vector3(0,peak,0))
+			else:b.quad(ROPE,a,c,d,e,Vector2(a.distance_to(c),a.distance_to(e)))
+			if detail:
+				# narmad: väikesed allapoole rippuvad kolmnurgad räästas
+				var n:=maxi(3,int(a.distance_to(c)/.22))
+				for k in n:
+					var p:=a.lerp(c,(k+.5)/n);var w:=(c-a)/n*.55
+					var drop:=.18+variation(l*13+k*.7+s)*.2
+					var out:=Vector3(p.x,0,p.z).normalized()*.05
+					b.triangle(ROPE,p-w+out,p+w+out,p+out+Vector3(0,-drop,0))
+	b.color=Color.WHITE
+	if detail:
+		for a in [PI*.25,PI*.75]:
+			var d:=Vector3(cos(a),0,sin(a))*.55
+			b.bar(WOOD,Vector3(0,peak-.35,0)-d*poles/.75,Vector3(0,peak+poles,0)+d*poles/.75,.05,5)
+			b.bar(WOOD,Vector3(0,peak-.35,0)+d*poles/.75,Vector3(0,peak+poles,0)-d*poles/.75,.05,5)
+
+static func notched_ladder(b,from:Vector3,to:Vector3,detail:bool) -> void:
+	# üks jäme tüvi, millesse on raiutud astmed (kiviaja redel)
+	b.color=Color.WHITE*.82
+	b.bar(WOOD,from,to,.17,7 if detail else 4)
+	b.color=Color.WHITE
+	if not detail:return
+	var steps:=maxi(3,int(from.distance_to(to)/.42));var dir:=(to-from).normalized()
+	var side:=dir.cross(Vector3.UP).normalized()
+	for i in steps:
+		var p:=from.lerp(to,(i+.6)/steps)+dir.cross(side).normalized()*-.12
+		b.box(DARK,p,Vector3(.26,.06,.14),atan2(side.x,side.z))
+
+static func gapped_rail(b,width:float,h:float,gap:Vector2) -> void:
+	var spans:Array=[Vector2(-width*.5,width*.5)]
+	if gap!=Vector2.ZERO:spans=[Vector2(-width*.5,gap.x),Vector2(gap.y,width*.5)]
+	for sp:Vector2 in spans:
+		if sp.y-sp.x>.05:b.box(WOOD,Vector3((sp.x+sp.y)*.5,h,0),Vector3(sp.y-sp.x,.12,.14))
+
+static func stone_age_tower(b,y:float,detail:bool) -> void:
+	var saved:Transform3D=b.pose
+	# Alumine osa: tihe teravatipuline palkaed palisaadi mõõtudes (sulgeb palisaadist välja lõigatud koha).
+	for side in 4:
+		var direction:=Basis(Vector3.UP,side*PI*.5)
+		var offset:=2.7 if side%2==0 else 4.12
+		b.pose=saved*Transform3D(direction,direction*Vector3(0,0,offset))
+		var holes:Array=[Rect2(-.75,-1.7,1.5,4.25)] if side==0 else []
+		panel(b,8.5 if side%2==0 else 5.4,-1.6,y-.35,detail,true,holes,.4)
+		if detail and side==0:
+			# ukse kohal sarvedega põiktala
+			for s in [-1,1]:b.bar(DARK,Vector3(s*.12,2.75,.22),Vector3(s*.55,3.25,.3),.045,4)
+			b.box(WOOD,Vector3(0,2.65,.2),Vector3(1.9,.2,.24))
+		b.pose=saved
+	# Neli jämedat nurgatüve kannavad lauda ja katust.
+	var corners:=[Vector2(-3.6,-2.25),Vector2(3.6,-2.25),Vector2(3.6,2.25),Vector2(-3.6,2.25)]
+	for i in 4:
+		var c:Vector2=corners[i]
+		rough_post(b,Vector3(c.x,-.2,c.y),y+2.75,.24,detail,Vector3.ZERO,i*3.3)
+		lash(b,Vector3(c.x,y-.32,c.y),.24,detail)
+		lash(b,Vector3(c.x,y+2.45,c.y),.22,detail)
+	log_deck(b,8.6,5.6,y,detail)
+	# Vitsapunutud rinnatis; külgedel ava palisaadi käigule, ees ava redelile.
+	for side in 4:
+		var direction:=Basis(Vector3.UP,side*PI*.5)
+		var half_w:=3.55 if side%2==0 else 2.2;var dist:=2.2 if side%2==0 else 3.55
+		var gap:=Vector2(2.45,3.5) if side==0 else Vector2(-1.0,1.0) if side%2==1 else Vector2.ZERO
+		b.pose=saved*Transform3D(direction,direction*Vector3(0,0,dist))
+		wattle(b,half_w*2,y,1.0,detail,gap)
+		gapped_rail(b,half_w*2,y+1.38,gap)
+		b.pose=saved
+	# Linnapoolsele küljele (ukse kõrvale) laua servale toetuv sälkudega tüvi
+	notched_ladder(b,Vector3(3.0,-.1,4.45),Vector3(3.0,y+.45,2.35),detail)
+	# palisaadi käiguga ühendavad astmed külgedel
+	for side in [-1,1]:
+		for step in 3:b.box(WOOD,Vector3(side*(4.23-step*.23),y-.55+(step+1)*.55/3-.06,0),Vector3(.27,.12,1.7))
+	thatch(b,Vector2(4.45,3.1),y+2.45,y+5.0,detail,.45)
+
+static func stone_age_small_tower(b,y:float,detail:bool) -> void:
+	var saved:Transform3D=b.pose
+	# Väike vahipost: alt suletud teravatipuline palkaed (tihendab palisaadi), neli koorega tüve,
+	# palklaud, vitsarinnatis, madal õlgkatus ja tagaküljel sälkudega tüvi.
+	for side in 4:
+		var direction:=Basis(Vector3.UP,side*PI*.5)
+		b.pose=saved*Transform3D(direction,direction*Vector3(0,0,1.55))
+		var holes:Array=[Rect2(-.52,-1.2,1.04,3.35)] if side==0 else []
+		panel(b,3.3,-1.1,y-.25,detail,true,holes,.3)
+		b.pose=saved
+	var corners:=[Vector2(-1.52,-1.52),Vector2(1.52,-1.52),Vector2(1.52,1.52),Vector2(-1.52,1.52)]
+	for i in 4:
+		var c:Vector2=corners[i]
+		rough_post(b,Vector3(c.x,-.2,c.y),y+1.95,.16,detail,Vector3.ZERO,i*5.1+1)
+		lash(b,Vector3(c.x,y-.28,c.y),.16,detail)
+	log_deck(b,3.3,3.3,y,detail)
+	for side in 4:
+		var direction:=Basis(Vector3.UP,side*PI*.5)
+		# paremal küljel (side 1) ava redeli juures: maailma z 0.45..1.55 -> kohalik x -1.55..-0.45
+		var gap:=Vector2(-1.6,-.4) if side==1 else Vector2.ZERO
+		b.pose=saved*Transform3D(direction,direction*Vector3(0,0,1.56))
+		wattle(b,3.0,y,.95,detail,gap)
+		gapped_rail(b,3.0,y+1.3,gap)
+		b.pose=saved
+	notched_ladder(b,Vector3(2.0,-.1,3.35),Vector3(1.75,y+.4,1.05),detail)
+	thatch(b,Vector2(2.0,2.0),y+1.92,y+2.62,detail,.2)
