@@ -99,12 +99,14 @@ static func update(b: Dictionary,dt: float) -> void:
   if u.get("slotStamp")!=stamp:
    var tolerance:=0.000000001 if int(ECON.data.troops.get(u.kind,{}).get("age",99))<=2 else 0.0
    var available: Array=[];var unassigned: Array=[]
-   for i in men.size():available.append(i);unassigned.append(i)
+   var slots: Array[Dictionary]=[]
+   for i in men.size():
+    available.append(i);unassigned.append(i);slots.append(world_slot(u,{"slotIndex":i},men.size()))
    while not unassigned.is_empty():
     var best_man:=-1;var best_slot:=-1;var best_cost:=INF
     for mi in unassigned:
      for si in available:
-      var goal:=world_slot(u,{"slotIndex":si},men.size());var cost:=dist(men[mi],goal)
+      var cost:=dist(men[mi],slots[si])
       if cost<best_cost-tolerance:best_cost=cost;best_man=mi;best_slot=si
     men[best_man].slotIndex=best_slot;available.erase(best_slot);unassigned.erase(best_man)
    u.slotStamp=stamp

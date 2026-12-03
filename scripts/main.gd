@@ -1800,6 +1800,9 @@ func update_status(message: String, record := true) -> void:
 	status.set_meta("message",message);status.set_meta("revision",int(status.get_meta("revision",0))+1)
 
 func _input(event: InputEvent) -> void:
+	if battle_view!=null and dragging and event is InputEventMouseButton and not event.pressed and event.button_index==drag_button and get_viewport().gui_get_hovered_control()!=null:
+		dragging=false;drag_button=0;ordering_battle_front=false;battle_view.standards.clear_preview()
+		get_viewport().set_input_as_handled();return
 	# Capture a started stroke even if its release lands over the HUD.
 	if wall_stroke.is_empty():return
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
@@ -1812,6 +1815,8 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_RIGHT and event.pressed:
 		wall_stroke=[];clear_wall_preview()
 
+var ordering_battle_front:=false
+
 func _unhandled_input(event: InputEvent) -> void:
 	if menu_open or generation_thread!=null or is_instance_valid(house_designer_layer):return
 	if is_instance_valid(fpv_walker) and fpv_walker.handle_input(event):get_viewport().set_input_as_handled();return
@@ -1819,23 +1824,27 @@ func _unhandled_input(event: InputEvent) -> void:
 	if battle_view!=null:
 		if event is InputEventKey and event.pressed and not event.echo:
 			if event.keycode==KEY_SPACE:toggle_simulation_pause()
+			elif event.keycode>=KEY_1 and event.keycode<=KEY_4:battle_view.select_group(event.keycode-KEY_1)
 			elif event.keycode==KEY_F:
 				var unit: Variant=battle_view.current_squad()
 				if unit!=null:camera_target=Vector3(unit.x,0,unit.z);update_camera()
 			elif event.keycode==KEY_G and game.battle.get("result")!=null:close_battle_view()
 		if event is InputEventMouseButton:
 			if event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
-				if event.pressed:dragging=true;drag_button=event.button_index;drag_origin=event.position;drag_moved=false
+				if event.pressed:dragging=true;drag_button=event.button_index;drag_origin=event.position;drag_moved=false;ordering_battle_front=event.shift_pressed and drag_button==MOUSE_BUTTON_RIGHT
 				else:
 					if drag_button!=event.button_index:return
 					dragging=false
-					if not drag_moved:battle_view.handle_click(event.position,event.button_index==MOUSE_BUTTON_RIGHT)
+					if drag_moved and ordering_battle_front:
+						battle_view.standards.clear_preview();battle_view.order_front(drag_origin,event.position)
+					elif not drag_moved:battle_view.handle_click(event.position,event.button_index==MOUSE_BUTTON_RIGHT)
 					drag_button=0
 			elif event.button_index==MOUSE_BUTTON_WHEEL_UP and event.pressed:zoom=maxf(18,zoom*0.85);update_camera()
 			elif event.button_index==MOUSE_BUTTON_WHEEL_DOWN and event.pressed:zoom=minf(500,zoom*1.18);update_camera()
 		elif event is InputEventMouseMotion and dragging:
 			if event.position.distance_to(drag_origin)>6:drag_moved=true
-			if drag_moved:
+			if drag_moved and ordering_battle_front:battle_view.standards.preview(drag_origin,event.position)
+			elif drag_moved:
 				var plane:=Plane(Vector3.UP,camera_target.y)
 				var old_point: Variant=plane.intersects_ray(camera.project_ray_origin(event.position-event.relative),camera.project_ray_normal(event.position-event.relative))
 				var new_point: Variant=plane.intersects_ray(camera.project_ray_origin(event.position),camera.project_ray_normal(event.position))
@@ -1937,6 +1946,7 @@ func detail_point(screen: Vector2) -> Variant:
 	return null if hit==null else {"x":hit.x,"z":hit.z}
 
 func detail_rendered_height(x: float,z: float) -> float:
+	if is_instance_valid(battle_view):return battle_view.ground(x,z)
 	if not is_instance_valid(detail_root):return 0.0
 	var dc:=floori((x+112.5)/225.0);var dr:=floori((z+97.5)/195.0)
 	var tile: Vector2i=(selected if detail_inspection else player)+Vector2i(dc,dr)

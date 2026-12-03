@@ -146,6 +146,7 @@ func move_anchor(unit: Dictionary,squads: Array,battle: Dictionary,arrival_goals
   goal=Arrivals.result_for(arrival_goals,unit)
   if goal==null:goal=unit.get("anchor",unit)
  if goal==null:goal=Support.supply_goal(battle,unit)
+ if goal==null and unit.get("orderedPost",false) and not unit.get("routing",false):goal=anchor
  if goal==null and nearest!=null:
   if unit.get("routing",false) or unit.get("manualOrder",false) or unit.get("attackTargetSource")!=null or (unit.get("combatMode","auto")!="manual" and (unit.team!=0 or unit.get("advance",false) or unit.get("civilian",false) or Tactics.horse(unit) or unit.team==0 or Doctrine.distance(unit,nearest)<30)):
    goal=Assault.assault_goal(battle,unit)
@@ -194,10 +195,11 @@ func move_fighter(actor: Dictionary,agents: Array,squads: Array,battle: Dictiona
  var fort: Variant=fortress if fortress is Dictionary and float(fortress.hp)>0 and fortress.team!=unit.team else null
  var structure: Variant=wall if wall!=null else blocked_wall if blocked_wall!=null else (closest_wall if closest_wall!=null else fort) if enemy==null else null
  var target: Variant=structure if structure!=null else enemy.m if enemy!=null else unit.get("target") if unit.get("manualOrder",false) and unit.get("target")!=null else {"x":-float(unit.battleSide)*250,"z":man.z} if man.get("routing",false) or unit.get("routing",false) else null
+ if target==null and unit.get("orderedPost",false):target=unit.get("anchor",unit)
  if target==null:return
  var d:=Doctrine.distance(man,target);var desired:=atan2(float(target.x)-float(man.x),float(target.z)-float(man.z))
  var defensive: bool=Formations.FORMATIONS.get(unit.get("formation",""),{}).get("defensive",false) and not man.get("routing",false) and not unit.get("routing",false) and battle.get("pursuitStoppedTeam")!=unit.team
- var heading: float=float(unit.get("formationFacing",unit.heading)) if defensive else desired
+ var heading: float=float(unit.get("formationFacing",unit.heading)) if defensive or (unit.get("orderedPost",false) and not man.get("routing",false) and not unit.get("routing",false)) else desired
  man.heading=Formations.turn(float(man.get("heading",0)),heading,dt,0.7 if defensive or unit.kind=="chariot" else 1.1 if Contact.troop_role(unit.kind)=="cavalry" else 2.0)
  var facing:=absf(atan2(sin(desired-float(man.heading)),cos(desired-float(man.heading))))
  var ranged: bool=Tactics.is_bow(unit) and float(man.get("ammo",0))>0 and (unit.kind not in SWORDS or d>=3)
@@ -242,7 +244,7 @@ func move_fighter(actor: Dictionary,agents: Array,squads: Array,battle: Dictiona
  elif unit.get("siegeBuildingId")==null and unit.get("resupplyCamp")==null and not unit.get("manualOrder",false) and (unit.get("combatMode","auto")!="manual" or unit.get("attackTargetSource")!=null):
   var form: Dictionary=Formations.FORMATIONS.get(unit.get("formation",""),Formations.FORMATIONS.line)
   if unit.get("formationManual",false) and unit.get("formation")=="skirmish" and float(man.get("ammo",0))>0 and d<reach*0.35:goal={"x":float(man.x)-float(unit.battleSide)*7,"z":man.z}
-  elif not form.get("hold",false):
+  elif not form.get("hold",false) and not unit.get("orderedPost",false):
    if Tactics.is_bow(unit) and float(man.get("ammo",0))>0 and man.weapon!="sword":
     if unit.get("formationManual",false) and unit.get("formation")=="skirmish" and d<reach*0.3:goal={"x":float(man.x)-float(unit.battleSide)*3,"z":man.z}
    elif d<9 and Doctrine.distance(man,anchor)<10:goal=target

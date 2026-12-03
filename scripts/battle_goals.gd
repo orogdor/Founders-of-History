@@ -45,11 +45,36 @@ static func chariot_goal(unit: Dictionary,target: Dictionary,squads: Array,battl
   return open if open!=null and nav.is_open(open.x,open.z) else unit.get("anchor",unit)
  return safe
 
+# Nearby reserve infantry screen missile troops when a hostile melee wing breaks through.
+static func screen_goal(unit: Dictionary, squads: Array, battle: Dictionary) -> Variant:
+ if unit.get("attackTargetSource") != null or unit.get("combatMode","auto") == "manual": return null
+ if battle.get("fortress") != null or unit.get("tacticalRole") != "support" or Contact.troop_role(unit.kind) != "melee":
+  return null
+ var now := float(battle.elapsed)
+ if now < float(unit.get("screenReviewAt", 0)): return unit.get("screenGoal")
+ unit.screenReviewAt = now + 1.0
+ unit.erase("screenGoal")
+ var best := INF
+ for ally in squads:
+  if ally.team != unit.team or not Tactics.is_bow(ally) or Tactics.horse(ally) or ally.get("routing",false) or Doctrine.distance(unit,ally) > 38: continue
+  for foe in squads:
+   if foe.team == unit.team or foe.get("routing",false) or Contact.troop_role(foe.kind) not in ["melee","cavalry"]: continue
+   var distance := Doctrine.distance(ally,foe)
+   if distance > 25 or distance >= best: continue
+   best = distance
+   var guard := Vector2(ally.x,ally.z)
+   var approach := Vector2(foe.x,foe.z) - guard
+   var screen := guard + approach.limit_length(7.0)
+   unit.screenGoal = {"x":screen.x,"z":screen.y}
+ return unit.get("screenGoal")
+
 static func tactical_goal(unit: Dictionary,nearest: Dictionary,squads: Array,battle: Dictionary,stats: Dictionary,nav: Variant=null) -> Variant:
  var side:=float(unit.get("battleSide",1));if side==0:side=1
  if unit.get("routing",false):return {"x":-side*250,"z":unit.z}
  if Tactics.is_bow(unit) and unit.get("ammoRemaining")==0:return Contact.contact_goal(unit,nearest)
  if Formations.FORMATIONS.get(unit.get("formation",""),{}).get("hold",false):return unit.get("anchor",unit)
+ var screen: Variant=screen_goal(unit,squads,battle)
+ if screen!=null:return screen
  if float(unit.get("releaseAt",0))>float(battle.elapsed) and Doctrine.distance(unit,nearest)>26:return unit.get("deployment")
  var release:=float(unit.get("releaseAt",16));if release==0:release=16
  if unit.get("tacticalRole")=="support" and float(battle.elapsed)<release and Doctrine.distance(unit,nearest)>16:return unit.get("deployment")

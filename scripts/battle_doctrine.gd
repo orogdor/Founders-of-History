@@ -38,7 +38,7 @@ static func marching_goal(unit: Dictionary,target: Variant,goal: Variant) -> Var
  return goal
 
 static func keep_advance(unit: Dictionary,man: Dictionary,goal: Dictionary,enemy_distance: float,target: Variant=null) -> Dictionary:
- if unit.get("routing",false) or man.get("routing",false) or unit.get("manualOrder",false) or unit.get("formation") in ["hold","spear_wall"] or (unit.get("formationManual",false) and unit.get("formation")=="skirmish") or enemy_distance<18:return goal
+ if unit.get("routing",false) or man.get("routing",false) or unit.get("manualOrder",false) or unit.get("orderedPost",false) or unit.get("screenGoal")!=null or unit.get("formation") in ["hold","spear_wall"] or (unit.get("formationManual",false) and unit.get("formation")=="skirmish") or enemy_distance<18:return goal
  var side:=float(unit.get("battleSide",1));if side==0:side=1
  if target!=null and (float(target.x)-float(man.x))*side<=0:return goal
  return {"x":man.x,"z":goal.z} if (float(goal.x)-float(man.x))*side<0 else goal

@@ -127,11 +127,14 @@ static func tactical_damage(attacker: Dictionary,target: Dictionary,amount: floa
  var m: Dictionary=attacker.m;var u: Dictionary=attacker.u;var n: Dictionary=target.m;var v: Dictionary=target.u
  var dx:=float(m.x)-float(n.x);var dz:=float(m.z)-float(n.z);var d:=sqrt(dx*dx+dz*dz);if d==0:d=1
  var heading: float=n.get("heading",v.get("heading",0));var front: float=(dx*sin(heading)+dz*cos(heading))/d
+ if v.get("formation")=="spear_wall":
+  var wall_facing:=float(v.get("formationFacing",heading))
+  front=(dx*sin(wall_facing)+dz*cos(wall_facing))/d
  var braced: bool=v.kind in SPEARS and not n.get("moving",false) and float(v.get("cohesion",1))>0.45
  if front<0.15:
   amount*=1.35 if front< -0.4 else 1.15;v.moraleShock=minf(18,float(v.get("moraleShock",0))+0.25)
  elif braced and projectile=="arrow":amount*=0.7
- if braced and horse(u) and projectile==null:amount*=0.38 if u.kind=="bronze_cavalry" else 0.55
+ if braced and front>0.5 and horse(u) and projectile==null:amount*=0.38 if u.kind=="bronze_cavalry" else 0.55
  if u.kind=="chariot" and projectile==null:amount*=0.5
  if u.kind in SPEARS and Contact.troop_role(v.kind)=="cavalry" and not m.get("moving",false) and float(u.get("cohesion",1))>0.45:amount*=1.6
  return Formations.damage(attacker,target,amount,projectile)*(1-float(m.get("fatigue",0))*0.002)

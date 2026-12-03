@@ -40,6 +40,14 @@ var impact_models: Dictionary={}
 var faction_materials: Dictionary={}
 var soldier_materials: Dictionary={}
 var soldier_color_surfaces: Dictionary={}
+const Orders = preload("res://scripts/battle_orders.gd")
+const Standards = preload("res://scripts/battle_standards.gd")
+const GROUPS = ["all","foot","missile","mounted"]
+const GROUP_NAMES = ["Kõik salgad","Jalavägi","Laskurid ja suurtükid","Ratsavägi ja sõidukid"]
+var group_filter := ""
+var group_buttons: Array[Button] = []
+var readiness: Label
+var standards
 var selected_source: int=-1
 var layer: CanvasLayer
 var panel: PanelContainer
@@ -78,7 +86,9 @@ func build_ground_tile(dc: int,dr: int) -> void:
  var visual: PackedVector4Array=host.detail_visual_for(c,r);visual_tiles[key]=visual
  var color: Color=host.terrain_color(r*Grid.COLS+c)
  var instance:=MeshInstance3D.new();instance.mesh=host.detail_mesh_for(c,r,heights,visual);instance.position=Vector3(dc*225,0,dr*195)
- GroundMaterial.attach(instance,color,1.0 if host.visual_biome(r*Grid.COLS+c) in ["forest","taiga","jungle"] else 0.0,Vector2i(c,r));add_child(instance)
+ var wooded:=1.0 if host.is_forest_core(r*Grid.COLS+c) else 0.0
+ GroundMaterial.attach(instance,color,wooded,Vector2i(c,r))
+ GroundMaterial.blend_neighbours(instance,host,host.grid,Vector2i(c,r),color,wooded);add_child(instance)
  var water:=MeshInstance3D.new();var plane:=PlaneMesh.new();plane.size=Vector2(225,195);water.mesh=plane
  water.position=instance.position;water.material_override=host.detail_ocean_for(c,r,heights,visual);add_child(water)
  var landscape:=Node3D.new();landscape.position=Vector3(dc*225,0,dr*195);add_child(landscape)
@@ -135,6 +145,8 @@ func build_border() -> void:
 
 func build_ui() -> void:
  layer=CanvasLayer.new();layer.layer=20;add_child(layer)
+ standards=Standards.new();standards.view=self;standards.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ layer.add_child(standards);standards.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  panel=PanelContainer.new();panel.position=Vector2(12,12);layout_command_panel()
  get_viewport().size_changed.connect(layout_command_panel)
  var box:=StyleBoxFlat.new();box.bg_color=Color(0.055,0.12,0.17,0.97)
@@ -144,6 +156,14 @@ func build_ui() -> void:
  var body:=VBoxContainer.new();body.add_theme_constant_override("separation",7);panel.add_child(body)
  var title:=Label.new();title.text="Linna piiramine" if battle.get("fortress") is Dictionary else "Lahing";title.add_theme_font_size_override("font_size",20);title.add_theme_color_override("font_color",Color("f6dfa9"));body.add_child(title)
  info=Label.new();info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;body.add_child(info)
+ var groups:=HBoxContainer.new();groups.add_theme_constant_override("separation",4);body.add_child(groups)
+ for i in GROUPS.size():
+  var button:=Button.new();button.toggle_mode=true;button.text=str(i+1)
+  button.tooltip_text=GROUP_NAMES[i]+" ("+str(i+1)+")"
+  ActionArt.decorate(button,["army","guard","tech/archery","tech/horsemanship"][i],26)
+  button.size_flags_horizontal=Control.SIZE_EXPAND_FILL;button.custom_minimum_size.y=35
+  button.pressed.connect(select_group.bind(i));groups.add_child(button);group_buttons.append(button)
+ readiness=Label.new();readiness.add_theme_font_size_override("font_size",14);readiness.add_theme_color_override("font_color",Color("d8c69c"));body.add_child(readiness)
  selection=OptionButton.new();selection.item_selected.connect(select_squad);body.add_child(selection)
  var row:=HBoxContainer.new();body.add_child(row)
  formation=OptionButton.new();formation.size_flags_horizontal=Control.SIZE_EXPAND_FILL;formation.item_selected.connect(select_formation);row.add_child(formation)
@@ -165,7 +185,7 @@ func build_ui() -> void:
  var save:=Button.new();save.text="Salvesta";ActionArt.decorate(save,"save",20);save.size_flags_horizontal=Control.SIZE_EXPAND_FILL;save.pressed.connect(func():host.save_partial());files.add_child(save)
  var load_button:=Button.new();load_button.text="Laadi";ActionArt.decorate(load_button,"load",20);load_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL;load_button.pressed.connect(func():host.load_partial());files.add_child(load_button)
  close_button=Button.new();close_button.text="Maailmakaardile";ActionArt.decorate(close_button,"map",22);close_button.pressed.connect(func():host.close_battle_view());body.add_child(close_button)
- status=Label.new();status.text="Vali salk vasakklõpsuga, liigu paremklõpsuga.";status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;body.add_child(status)
+ status=Label.new();status.text="Paremklõps annab käsu. Shift + parema nupu lohistus määrab rinde suuna.";status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;body.add_child(status)
 
 func layout_command_panel() -> void:
  panel.custom_minimum_size.x=minf(386.0,get_viewport().get_visible_rect().size.x-24.0)
@@ -185,26 +205,60 @@ func current_squad() -> Variant:
 
 func select_squad(index: int) -> void:
  if index<0:return
- selected_source=int(selection.get_item_metadata(index));formation_stamp="";refresh_ui()
+ group_filter="";selected_source=int(selection.get_item_metadata(index));formation_stamp="";refresh_ui()
+
+func is_selected(unit: Dictionary) -> bool:
+ if not Orders.available(unit):return false
+ return int(unit.source)==selected_source if group_filter.is_empty() else group_filter=="all" or Orders.group_of(unit)==group_filter
+
+func command_units() -> Array:
+ var result: Array=[]
+ for unit in battle.squads:
+  if is_selected(unit) and Orders.can_order(unit):result.append(unit)
+ return result
+
+func select_group(index: int) -> void:
+ if battle.get("result")!=null or index<0 or index>=GROUPS.size():return
+ var next: String=GROUPS[index]
+ for unit in battle.squads:
+  if Orders.can_order(unit) and (next=="all" or Orders.group_of(unit)==next):
+   group_filter=next;selected_source=int(unit.source);formation_stamp="";refresh_ui();return
+
+func show_readiness(units: Array) -> void:
+ var men:=0;var morale:=0.0;var ammo:=0;var has_ammo:=false
+ for unit in units:
+  for man in unit.get("men",[]):
+   if float(man.hp)<=0 or man.get("escaped",false):continue
+   men+=1;morale+=float(man.get("morale",unit.get("morale",82)))
+   if man.get("ammo")!=null:has_ammo=true;ammo+=int(man.ammo)
+ readiness.text="Valikus %d · Moraal %d%%" % [men,roundi(morale/maxi(1,men))] if men>0 else "Käsutatavaid vägesid pole"
+ if has_ammo:readiness.text+=" · Laskemoon %d" % ammo
+
 
 func select_formation(index: int) -> void:
- var unit=current_squad()
- if unit==null or index<0:return
+ if index<0:return
  var value: String=formation.get_item_metadata(index)
- if value=="auto":unit.formationManual=false;unit.erase("fixedFacing")
- else:Formations.set_formation(unit,value,float(battle.elapsed),true)
+ for unit in command_units():
+  if value=="auto":
+   unit.formationManual=false
+   Orders.release_post(unit)
+  else:Formations.set_formation(unit,value,float(battle.elapsed),true)
+ refresh_ui()
 
 func select_mode(index: int) -> void:
- var unit=current_squad()
- if unit==null:return
- unit.combatMode="manual" if index==1 else "auto";unit.attackTargetSource=null;unit.target=null;unit.manualOrder=false;unit.anchor={"x":unit.x,"z":unit.z};unit.advance=index==0
- if index==0 and unit.get("formation")=="hold":Formations.set_formation(unit,"line",float(battle.elapsed),false)
- if int(unit.source)>=0 and int(unit.source)<host.game.units.size():host.game.units[int(unit.source)].combatMode=unit.combatMode
+ for unit in command_units():
+  Orders.release_post(unit)
+  unit.combatMode="manual" if index==1 else "auto";unit.attackTargetSource=null;unit.target=null;unit.manualOrder=false;unit.anchor={"x":unit.x,"z":unit.z};unit.advance=index==0
+  if index==0 and unit.get("formation")=="hold":Formations.set_formation(unit,"line",float(battle.elapsed),false)
+  if int(unit.source)>=0 and int(unit.source)<host.game.units.size():host.game.units[int(unit.source)].combatMode=unit.combatMode
+ refresh_ui()
 
 func stop_squad() -> void:
- var unit=current_squad()
- if unit==null or unit.get("routing",false):return
- unit.target=null;unit.attackTargetSource=null;unit.advance=false;unit.manualOrder=false;Formations.set_formation(unit,"hold",float(battle.elapsed),true)
+ for unit in command_units():
+  Orders.release_post(unit)
+  unit.target=null;unit.attackTargetSource=null;unit.advance=false;unit.manualOrder=false;Formations.set_formation(unit,"hold",float(battle.elapsed),true)
+ status.text="Valitud salgad hoiavad positsiooni."
+ refresh_ui()
 
 func withdraw() -> void:
  var unit=current_squad()
@@ -367,7 +421,7 @@ func sync_models() -> void:
    var mat:=StandardMaterial3D.new();mat.albedo_color=preload("res://scripts/match_setup.gd").tint(int(unit.team));mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;ring.material_override=mat;add_child(ring);markers[id]=ring
   markers[id].position=Vector3(unit.x,ground(unit.x,unit.z)+0.15,unit.z)
   markers[id].visible=float(unit.hp)>0
-  markers[id].scale=Vector3.ONE*(1.35 if int(unit.team)==0 and int(unit.source)==selected_source else 1.0)
+  markers[id].scale=Vector3.ONE*(1.35 if is_selected(unit) else 1.0)
  for key in models.keys():
   if not alive_ids.has(key):models[key].queue_free();models.erase(key);motions.erase(key);animations.erase(key);animation_state.erase(key)
  for key in markers.keys():
@@ -436,26 +490,57 @@ func refresh_ui() -> void:
    var source:=int(id)
    for unit in battle.squads:
     if int(unit.team)==0 and int(unit.source)==source:
-     ActionArt.add_choice(selection,ActionArt.unit(unit.kind),str(DATA.data.troops.get(unit.kind,{}).get("name",unit.kind))+" · "+id);selection.set_item_metadata(selection.item_count-1,source)
+     ActionArt.add_choice(selection,Standards.insignia(unit.kind),str(DATA.data.troops.get(unit.kind,{}).get("name",unit.kind))+" · "+id);selection.set_item_metadata(selection.item_count-1,source)
      if source==selected_source:selection.select(selection.item_count-1)
      break
- var unit=current_squad();craft.visible=battle.get("fortress") is Dictionary and unit!=null and int(unit.team)!=int(battle.fortress.team) and battle.get("result")==null
+ var units:=command_units()
+ if not group_filter.is_empty() and (current_squad()==null or not is_selected(current_squad())):
+  selected_source=-1 if units.is_empty() else int(units[0].source)
+ for i in group_buttons.size():
+  var available:=false
+  for candidate in battle.squads:
+   if Orders.can_order(candidate) and (i==0 or Orders.group_of(candidate)==GROUPS[i]):available=true;break
+  group_buttons[i].disabled=not available or battle.get("result")!=null
+  group_buttons[i].set_pressed_no_signal(group_filter==GROUPS[i])
+ for i in selection.item_count:
+  if int(selection.get_item_metadata(i))==selected_source:selection.select(i);break
+ if not group_filter.is_empty():
+  selection.select(-1)
+  selection.text=GROUP_NAMES[GROUPS.find(group_filter)]+" · %d salka" % units.size()
+ show_readiness(units)
+ var unit=current_squad();craft.visible=group_filter.is_empty() and battle.get("fortress") is Dictionary and unit!=null and int(unit.team)!=int(battle.fortress.team) and battle.get("result")==null
+ if battle.get("result")!=null:
+  var losses: Dictionary=battle.get("casualties",{})
+  var other_losses:=0
+  for team in losses:
+   if int(team)!=0:other_losses+=int(losses[team])
+  status.text="Langenud · sinu väed %d · vastane %d" % [int(losses.get("0",0)),other_losses]
  selection.disabled=ids.is_empty() or battle.get("result")!=null
- retreat.disabled=unit==null or battle.get("result")!=null
- halt_button.disabled=retreat.disabled or unit.get("routing",false)
+ retreat.disabled=unit==null or not group_filter.is_empty() or battle.get("result")!=null
+ halt_button.disabled=units.is_empty() or battle.get("result")!=null
  pause_button.disabled=battle.get("result")!=null
  pause_button.text="Jätka lahingut" if host.simulation_paused else "Peata lahing"
  pause_button.tooltip_text=pause_button.text
  ActionArt.decorate(pause_button,"play" if host.simulation_paused else "pause",23)
  close_button.visible=battle.get("result")!=null
- mode.disabled=unit==null or battle.get("result")!=null;formation.disabled=mode.disabled
+ mode.disabled=units.is_empty() or battle.get("result")!=null;formation.disabled=mode.disabled
  if unit!=null:
-  mode.select(1 if unit.get("combatMode")=="manual" else 0)
-  var options:=Formations.options(unit);var form_stamp:=str(selected_source)+":"+str(options)
+  var mixed:=units.any(func(other):return other.get("combatMode","auto")!=unit.get("combatMode","auto"))
+  mode.select(-1 if mixed else 1 if unit.get("combatMode")=="manual" else 0)
+  if mixed:mode.text="Eri režiimid"
+  var options:=Formations.options(unit)
+  for other in units:
+   var supported:=Formations.options(other)
+   options=options.filter(func(item):return item in supported)
+  var form_stamp:=str(selected_source)+":"+str(options)
   if form_stamp!=formation_stamp:
    formation_stamp=form_stamp;formation.clear();formation.add_item("Rivistus: automaatne");formation.set_item_metadata(0,"auto")
    for item in options:formation.add_item(str(Formations.FORMATIONS[item].name));formation.set_item_metadata(formation.item_count-1,item)
   var desired: String=unit.get("formation","line") if unit.get("formationManual",false) else "auto"
+  for other in units:
+   var other_form: String=other.get("formation","line") if other.get("formationManual",false) else "auto"
+   if desired!=other_form:desired="";break
+  if desired.is_empty():formation.select(-1);formation.text="Eri rivistused"
   for i in formation.item_count:
    if formation.get_item_metadata(i)==desired:formation.select(i);break
 
@@ -476,31 +561,65 @@ func follow_soldiers(dt:=0.0) -> void:
   var model: Node3D=models[key]
   if Humans.is_dressed_soldier(model) and model.visible and model.global_position.distance_to(eye)<limit:Humans.follow_soldier(model,dt)
 
-func handle_click(screen: Vector2,order: bool) -> void:
- if battle.get("result")!=null:return
+func ground_hit(screen: Vector2) -> Variant:
  var ray_origin: Vector3=host.camera.project_ray_origin(screen);var ray_direction: Vector3=host.camera.project_ray_normal(screen)
  var hit: Variant=Plane(Vector3.UP,0).intersects_ray(ray_origin,ray_direction)
- if hit==null:return
+ if hit==null:return null
  for i in 3:
   var next: Variant=Plane(Vector3.UP,ground(hit.x,hit.z)).intersects_ray(ray_origin,ray_direction)
   if next==null:break
   hit=next
- var clicked: Variant=null;var nearest:=8.0
- for unit in battle.squads:
-  if float(unit.hp)<=0 or unit.get("reserve",false) or unit.get("retreated",false):continue
-  var distance:=Vector2(float(unit.x)-hit.x,float(unit.z)-hit.z).length()
-  if distance<nearest:nearest=distance;clicked=unit
+ return hit
+
+func order_front(from_screen: Vector2,to_screen: Vector2) -> void:
+ if battle.get("result")!=null:return
+ var start: Variant=ground_hit(from_screen)
+ var finish: Variant=ground_hit(to_screen)
+ if start==null or finish==null:return
+ var direction:=Vector2(finish.x-start.x,finish.z-start.z)
+ if direction.length()<0.5:return
+ issue_move(Vector2(start.x,start.z),atan2(direction.x,direction.y))
+
+func issue_move(at: Vector2,facing: Variant=null) -> void:
+ var units:=command_units()
+ if units.is_empty():return
+ var center:=Vector2.ZERO
+ for unit in units:center+=Vector2(unit.x,unit.z)
+ center/=units.size()
+ var direction:=at-center
+ var heading:=float(facing) if facing!=null else atan2(direction.x,direction.y)
+ var points:=Orders.destinations(units,at,heading)
+ var count:=0;var wall_message:=""
+ for unit in units:
+  var dest: Dictionary=points[int(unit.source)]
+  var wall: Variant=WallWalk.order(battle,unit,dest,host.battle_nav)
+  if wall is Dictionary:
+   if wall.has("error"):wall_message=str(wall.error);continue
+   Orders.release_post(unit);count+=1;wall_message="Müürikäsk antud.";continue
+  if Orders.move(unit,dest,facing,host.battle_nav):count+=1
+ if units.size()==1 and not wall_message.is_empty():status.text=wall_message
+ elif count==0:status.text="Valitud kohta ei ole läbipääsu."
+ elif count<units.size():status.text="Käsk jõudis %d salgani %d-st. Teistel puudub läbipääs." % [count,units.size()]
+ else:status.text=("Hoia määratud rinnet" if facing!=null else "Liikumiskäsk")+" · %d salka" % count
+ standards.queue_redraw()
+
+func handle_click(screen: Vector2,order: bool) -> void:
+ if battle.get("result")!=null:return
+ var hit: Variant=ground_hit(screen)
+ if hit==null:return
+ var clicked: Variant=standards.pick(screen);var nearest:=8.0
+ if clicked==null:
+  for unit in battle.squads:
+   if float(unit.hp)<=0 or unit.get("reserve",false) or unit.get("retreated",false):continue
+   var distance:=Vector2(float(unit.x)-hit.x,float(unit.z)-hit.z).length()
+   if distance<nearest:nearest=distance;clicked=unit
  if not order and clicked!=null and int(clicked.team)==0:
-  selected_source=int(clicked.source);formation_stamp="";refresh_ui();return
+  if Orders.available(clicked):group_filter="";selected_source=int(clicked.source);formation_stamp="";refresh_ui()
+  return
  if not order and clicked==null:return
- var unit=current_squad()
- if unit==null or unit.get("routing",false):return
  if clicked!=null and int(clicked.team)!=0:
-  unit.attackTargetSource=clicked.source;unit.target=null;unit.manualOrder=false;unit.advance=true;status.text="Rünnakukäsk antud."
- else:
-  var destination={"x":clampf(hit.x,-337.5,337.5),"z":clampf(hit.z,-292.5,292.5)}
-  var result: Variant=WallWalk.order(battle,unit,destination,host.battle_nav)
-  if result is Dictionary:
-   status.text=str(result.error) if result.has("error") else "Müürikäsk antud."
-   return
-  unit.target=destination;unit.attackTargetSource=null;unit.advance=false;unit.manualOrder=true;status.text="Liikumiskäsk antud."
+  var units:=command_units()
+  if units.is_empty():return
+  for unit in units:Orders.attack(unit,clicked,float(battle.elapsed))
+  status.text="Rünnakukäsk · %d salka" % units.size()
+ else:issue_move(Vector2(hit.x,hit.z))

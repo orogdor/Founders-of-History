@@ -1,5 +1,8 @@
 extends RefCounted
 
+const Grid=preload("res://scripts/campaign_grid.gd")
+const NEIGHBOURS={"ground_w":Vector2i.LEFT,"ground_e":Vector2i.RIGHT,"ground_n":Vector2i.UP,"ground_s":Vector2i.DOWN,
+	"ground_nw":Vector2i(-1,-1),"ground_ne":Vector2i(1,-1),"ground_sw":Vector2i(-1,1),"ground_se":Vector2i(1,1)}
 const SHADER=preload("res://scripts/ground_blend.gdshader")
 const PaintedMaterials=preload("res://scripts/painted_building_materials.gd")
 const FAMILIES=[PaintedMaterials.MEADOW,PaintedMaterials.FOREST,PaintedMaterials.SOIL,PaintedMaterials.SAND]
@@ -73,6 +76,19 @@ static func attach(instance: MeshInstance3D,color: Color,forest: float,tile:=Vec
 	var fallback:=StandardMaterial3D.new();fallback.albedo_color=color;fallback.roughness=1.0;fallback.cull_mode=BaseMaterial3D.CULL_DISABLED
 	instance.material_override=fallback
 	waiting.append({"node":weakref(instance),"color":color,"forest":forest})
+
+static func blend_neighbours(instance: MeshInstance3D,host: Node,cells: Array,tile: Vector2i,color: Color,forest: float) -> void:
+	for key in NEIGHBOURS:
+		var at: Vector2i=tile+NEIGHBOURS[key]
+		var tint:=color
+		var wooded:=forest
+		if at.x>=0 and at.x<Grid.COLS and at.y>=0 and at.y<Grid.ROWS:
+			var index:=at.y*Grid.COLS+at.x
+			if cells[index].land:
+				tint=host.terrain_color(index)
+				wooded=1.0 if host.is_forest_core(index) else 0.0
+		instance.set_instance_shader_parameter(key,Color(tint.r,tint.g,tint.b,wooded))
+	instance.set_instance_shader_parameter("blend_neighbours",true)
 
 static func finish_requests() -> void:
 	for key in requests.keys():
