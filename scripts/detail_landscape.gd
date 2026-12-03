@@ -60,7 +60,7 @@ static func build(parent: Node3D,cells: Array,c: int,r: int,heights: Array,seed:
 			if points.size()<2:continue
 			var first: Vector3=points[0];var second: Vector3=points[1]
 			var ford: Dictionary={}
-			if source.get("ford",false) and not source.get("bridge",false):
+			if source.get("ford",false) and not source.get("floodedFord",false) and not source.get("bridge",false):
 				ford={"center":Vector2(first.x/4.5,first.z/3.9),"tangent":Vector2((second.x-first.x)/4.5,(second.z-first.z)/3.9).normalized()}
 			for i in range(1,points.size()):
 				var start: Vector3=points[i-1];var finish: Vector3=points[i]
@@ -71,7 +71,7 @@ static func build(parent: Node3D,cells: Array,c: int,r: int,heights: Array,seed:
 				var ta:=Vector2(a.x-start.x,a.z-start.z).length()/maxf(0.00001,distance)
 				var tb:=Vector2(b.x-start.x,b.z-start.z).length()/maxf(0.00001,distance)
 				segments.append([Vector2(a.x,a.z),Vector2(b.x,b.z),a.y*4.2,b.y*4.2,ford,lerpf(opacity[i-1],opacity[i],ta),lerpf(opacity[i-1],opacity[i],tb)])
-			if render and (source.get("bridge",false) or source.get("ford",false)):
+			if render and (source.get("bridge",false) or (source.get("ford",false) and not source.get("floodedFord",false))):
 				var p: Vector3=points[0]
 				if absf(p.x)<HALF.x and absf(p.z)<HALF.y:
 					add_crossing(parent,points,heights,bool(source.get("bridge",false)),visual,Vector2i(sc,sr))

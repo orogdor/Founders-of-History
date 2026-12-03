@@ -35,6 +35,7 @@ var refreshing:=false
 var last_stamp: String=""
 var refresh_clock:=0.0
 var selected_village_id: String=""
+var selected_ruins_id: String=""
 var build_category: String="all"
 var build_card_entries: Array[Dictionary] = []
 var build_catalogue_stamp: Array = []
@@ -145,7 +146,7 @@ func set_geometry(pos: Vector2,dimensions: Vector2,card: Vector2) -> void:
 	if visible:rebuild()
 
 func open_menu(mode: String) -> void:
-	if not host.city_created and mode not in ["armies","cities","diplomacy","journal","trade"]:
+	if not host.city_created and mode not in ["armies","cities","diplomacy","journal","trade","ruins","village_trade"]:
 		host.update_status("Raja esmalt linn.");return
 	if mode=="build":
 		if host.detail_inspection and host.detail_district.is_empty():host.update_status("Ava ehitamiseks oma linn.");return
@@ -168,7 +169,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		close_menu();get_viewport().set_input_as_handled()
 func _process(delta: float) -> void:
 	if not visible:return
-	if (not host.city_created and kind not in ["armies","cities","diplomacy","journal","trade"]) or (kind=="build" and (host.settler_mode or (host.detail_inspection and host.detail_district.is_empty()))):
+	if (not host.city_created and kind not in ["armies","cities","diplomacy","journal","trade","ruins","village_trade"]) or (kind=="build" and (host.settler_mode or (host.detail_inspection and host.detail_district.is_empty()))):
 		close_menu();return
 	refresh_clock+=delta
 	if refresh_clock<1.0:return
@@ -192,6 +193,11 @@ func _process(delta: float) -> void:
 	var stamp:=str(city.get("id",-1))+":"+str(stock)+":"+str(host.game.research[0].known)+":"+str(host.game.research[0].active)+":"+str(host.game.ages[0])+":"+str(host.game.armies.size())+":"+str(host.game.settlers)+":"+str(host.game.get("visionRevision",0))
 	if kind=="diplomacy":stamp+=str(host.game.get("relations",{}))+str(host.game.cities.map(func(c):return [c.team,c.economy.realms[c.team].pop]))
 	elif kind=="journal":stamp+=str(host.game.get("events",[]).size())
+	elif kind=="ruins":
+		var site:=Discoveries.find_site(host.game,selected_ruins_id)
+		stamp+=str(site)+str(float(host.game.time)>=float(site.get("surveyReadyAt",0)))+str(not site.is_empty() and Discoveries.party_at(host.game,site))
+	elif kind=="village_trade":stamp+=str(Discoveries.find_site(host.game,selected_village_id).get("villageEconomy",{}))
+	elif kind=="trade":stamp+=str(floori(float(host.game.time)/Discoveries.DAY))
 	if stamp!=last_stamp:
 		last_stamp=stamp
 		if search==null or not search.has_focus():rebuild()
@@ -225,6 +231,7 @@ func rebuild() -> void:
 		"armies":populate_armies(filter)
 		"trade":populate_villages()
 		"village_trade":populate_village_offers()
+		"ruins":populate_ruins()
 		"diplomacy":populate_diplomacy()
 		"journal":populate_journal()
 	if retain_search_focus and search != null:
@@ -685,9 +692,9 @@ func populate_villages() -> void:
 		var place: String="Avasta küla" if not discovered else "Linn peab asuma kuni %d ruudu kaugusel" % Discoveries.TRADE_RANGE if town.is_empty() else "Kaupleb linn "+str(town.name)
 		var age:=Discoveries.village_age(host.game,landmark)
 		var subtitle: String=place+" · ruut %d:%d" % [int(landmark.c)+1,int(landmark.r)+1]
-		var group:=make_trade_group("Kaupmeeste küla · "+["Kiviaeg","Pronksiaeg","Rauaaeg","Keskaeg","Renessanss","Tööstusajastu","Moodne ajastu"][age],subtitle,"res_gold")
+		var group:=make_trade_group(village_title(landmark)+" · "+["Kiviaeg","Pronksiaeg","Rauaaeg","Keskaeg","Renessanss","Tööstusajastu","Moodne ajastu"][age],subtitle+"\n"+village_details(landmark),"res_gold")
 		var locate:=Button.new();locate.text="Näita kaardil";locate.pressed.connect(focus_village.bind(str(landmark.id)));group.add_child(locate)
-		for offer in Discoveries.trade_offers(age):
+		for offer in Discoveries.village_offers(landmark,age):
 			var button:=Button.new();var price: String=""
 			if offer.give.has("gold"):price=" (%d kulda)" % int(offer.give.gold)
 			elif offer.get.has("gold"):price=" (+%d kulda)" % int(offer.get.gold)
@@ -745,16 +752,63 @@ func populate_village_offers() -> void:
 	for candidate in host.game.get("landmarks",[]):
 		if str(candidate.id)==selected_village_id:landmark=candidate;break
 	if landmark.is_empty():return
+	make_trade_group(village_title(landmark),village_details(landmark),"res_gold")
 	var town:=Discoveries.trade_town(host.game,landmark,0)
 	if town.is_empty():
 		add_card("Kaubandus","res_gold","Vaja linna kuni %d ruudu kaugusel" % Discoveries.TRADE_RANGE,func():pass,false)
 		return
 	var stock: Dictionary=town.economy.realms[0].resources
 	var discovered: bool=host.game.explored[0].has(str(int(landmark.c))+":"+str(int(landmark.r)))
-	for offer in Discoveries.trade_offers(Discoveries.village_age(host.game,landmark)):
+	for offer in Discoveries.village_offers(landmark,Discoveries.village_age(host.game,landmark)):
 		var missing:=trade_shortfall(stock,offer.give)
 		var note: String="Avasta küla" if not discovered else "Puudu "+BuildFeedback.format(missing) if not missing.is_empty() else "Vaja "+BuildFeedback.format(offer.give)
 		add_card(str(offer.label),"res_gold",note,make_village_trade.bind(str(offer.id)),discovered and missing.is_empty())
+
+func village_title(site: Dictionary) -> String:
+	var key: String=site.get("villageEconomy",{}).get("profile","")
+	return str(Discoveries.VILLAGE_PROFILES.get(key,{}).get("name","Kaupmeeste küla"))
+
+func village_details(site: Dictionary) -> String:
+	var economy: Dictionary=site.get("villageEconomy",{})
+	if economy.is_empty():return ""
+	var profile: Dictionary=Discoveries.VILLAGE_PROFILES[economy.profile]
+	var needs:=Discoveries.village_needs(site)
+	var service:=str(Economy.DATA.data.buildings[profile.service].name) if int(economy.stage)>=2 else "Uus majapidamine" if int(economy.stage)>0 else ""
+	var food:=float(economy.stock.bread)
+	var output: String=BuildFeedback.format(profile.goods)
+	var text: String=str(profile.work)+" · "+output+"\nToiduvaru %d" % floori(food)
+	text+="\nVajab "+(BuildFeedback.format(needs) if not needs.is_empty() else "praegu vähe")
+	if not service.is_empty():text+="\n"+service
+	return text
+
+func open_ruins(id: String) -> void:
+	selected_ruins_id=id
+	open_menu("ruins")
+
+func populate_ruins() -> void:
+	var site:=Discoveries.find_site(host.game,selected_ruins_id)
+	if site.is_empty():return
+	var stage:=int(site.get("surveyStage",0))
+	var party:=Discoveries.party_at(host.game,site)
+	var clue: Dictionary=site.get("surveyClue",{})
+	var summary:=Discoveries.clue_text(clue) if stage>=2 else "Avatud sissepääsu juurest leiti esimene vihje." if stage==1 else "Too maadeavastaja või asunik varemete juurde."
+	if site.get("claimedBy")!=null:
+		summary="Tervikuna säilitatud." if site.get("ruinResolution")=="preserved" else "Leid on välja viidud."
+		if not clue.is_empty():summary+="\n"+Discoveries.clue_text(clue)
+	make_trade_group("Muistsed varemed",summary,"cmd_explore")
+	if site.get("claimedBy")!=null:return
+	if stage<2:
+		var ready:=float(host.game.time)>=float(site.get("surveyReadyAt",0))
+		var note: String="Vajab kohapeal uurijat" if not party else "Käiku toestatakse" if not ready else "Uuri kambrisse jäänud jälgi" if stage==1 else "Ava sissepääs"
+		add_card("Jätka uurimist" if stage==1 else "Ava sissepääs","cmd_explore",note,act_on_ruins.bind("survey"),party and ready)
+	else:
+		add_card("Vii leid linna","res_gold",BuildFeedback.format(site.reward),act_on_ruins.bind("recover"),party)
+		add_card("Säilita tervikuna","cmd_research","Dokumenteerimine · +20 teadust",act_on_ruins.bind("preserve"),party)
+
+func act_on_ruins(action: String) -> void:
+	var result: Dictionary=host.act_on_ruins(selected_ruins_id,action)
+	if result.has("error"):host.update_status(result.error)
+	rebuild()
 
 func make_village_trade(offer_id: String) -> void:
 	var result:=Discoveries.trade_with_village(host.game,selected_village_id,offer_id,0)

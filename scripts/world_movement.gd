@@ -14,7 +14,7 @@ static func rescale_travel(entity: Dictionary, new_duration: float) -> void:
 
 # Base world step for a settler on land without roads, ships, or border restrictions.
 # Callbacks for reveal and road wear are deliberately returned as events.
-static func advance_settler(entity: Dictionary, dt: float, migration_active: bool,road_boost: Callable=Callable(),record_step: Callable=Callable()) -> Array:
+static func advance_settler(entity: Dictionary, dt: float, migration_active: bool,road_boost: Callable=Callable(),record_step: Callable=Callable(),can_traverse: Callable=Callable()) -> Array:
 	var events: Array = []
 	if entity.get("embarked") != null or entity.path.is_empty():
 		return events
@@ -27,6 +27,7 @@ static func advance_settler(entity: Dictionary, dt: float, migration_active: boo
 	for step in 6:
 		if entity.path.is_empty(): break
 		var next: Dictionary = entity.path[0]
+		if can_traverse.is_valid() and not can_traverse.call(next):break
 		from = Vector2i(int(entity.c), int(entity.r))
 		var target := Vector2i(int(next.c), int(next.r))
 		var road: float=float(road_boost.call(entity,next)) if road_boost.is_valid() else 1.0

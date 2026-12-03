@@ -57,7 +57,7 @@ func refresh_map() -> void:
 			for c in Grid.COLS:
 				var index: int = r*Grid.COLS+c
 				var cell: Dictionary=host.grid[index]
-				var color:=Color("2a697b") if not cell.land else Color("7ba5ad" if cell.get("bridge",false) else "6ea4be" if cell.get("ford",false) else "5490ad") if cell.get("river",false) else Color("65804f") if cell.get("biome","")=="forest" else Color("b0ac91") if cell.get("biome","")=="hills" else Color("a6b577")
+				var color:=Color("2a697b") if not cell.land else Color("7ba5ad" if cell.get("bridge",false) else "d49859" if cell.get("floodedFord",false) and not cell.get("bridge",false) else "6ea4be" if cell.get("ford",false) else "5490ad") if cell.get("river",false) else Color("65804f") if cell.get("biome","")=="forest" else Color("b0ac91") if cell.get("biome","")=="hills" else Color("a6b577")
 				base_image.fill_rect(Rect2i(c*2,r*2,2,2),color)
 				if not cell.land and cell.get("deposits",{}).get("fish",false) and Geography.noise(c*17,r*19,int(seed))>0.80:
 					base_image.set_pixel(c*2+1,r*2+1,Color("8dd3ce") if int(cell.get("fishDepth",0))<=2 else Color("c0c6e4"))

@@ -364,6 +364,7 @@ func _ready() -> void:
 	game.migrationV274 = {"until":120}
 	game.peaceUntilV276 = 1200
 	game.landmarks=Discoveries.create_landmarks(grid,int(game.seed),starts)
+	initialize_living_map()
 	follow_migration_band()
 	settler = game.settlers[0]
 	city_created = false
@@ -876,7 +877,107 @@ func collect_discovery(team: int,position: Dictionary) -> void:
 	if result.has("text"):
 		landmark_stamp=""
 		if result.landmark.kind=="village":refresh_city_territory()
-		if team==0:update_status(result.text)
+		if team==0:update_status(result.text,false)
+func act_on_ruins(id: String,action: String) -> Dictionary:
+	var site:=Discoveries.find_site(game,id)
+	var result:=Discoveries.survey(game,grid,site,action)
+	if result.has("error"):return result
+	var clue: Dictionary=result.get("clue",{})
+	if not clue.is_empty():
+		Campaign.reveal(game,0,int(clue.c),int(clue.r),1)
+		if clue.kind=="trade":
+			var route: Variant=Grid.find_path(grid,Vector2i(int(site.c),int(site.r)),Vector2i(int(clue.c),int(clue.r)),Geography.traversable_cell)
+			if route!=null:
+				for point: Vector2i in route:Campaign.reveal(game,0,point.x,point.y,0)
+		refresh_fog()
+	landmark_stamp=""
+	if is_instance_valid(detail_root) and str(detail_root.get_meta("ruin_id",""))==id:detail_root.update_ruins(site)
+	update_status(result.text,false)
+	update_resources_status()
+	return result
+
+func initialize_living_map() -> void:
+	Discoveries.initialize_villages(game,grid,is_forest_core)
+	ford_flood_active=Geography.high_water(float(game.time))
+	Geography.set_ford_floods(grid,ford_flood_active)
+	ford_detour_cache.clear()
+	village_tick_day=-1
+
+var ford_flood_active:=false
+var ford_detour_cache: Dictionary={}
+var village_tick_day:=-1
+
+func tick_living_map() -> void:
+	var day:=floori(elapsed/Discoveries.DAY)
+	if day!=village_tick_day:
+		village_tick_day=day
+		if Discoveries.tick_villages(game):
+			landmark_stamp=""
+			refresh_observed_village()
+	var flooded:=Geography.high_water(elapsed)
+	if flooded==ford_flood_active:return
+	ford_flood_active=flooded
+	if not Geography.set_ford_floods(grid,flooded):return
+	game.crossingRevision=int(game.get("crossingRevision",0))+1
+	ford_detour_cache.clear()
+	merchant_path_cache.clear();merchant_land_regions.clear()
+	for entity in game.armies+game.settlers:
+		if entity.get("embarked")!=null:continue
+		refresh_ford_route(entity)
+	for shipment: Dictionary in game.get("shipments",[]):
+		if shipment.get("mode")=="road":refresh_ford_route(shipment)
+	var message: String="Kevadine suurvesi sulges koolmekohad. Sillad ja muud teed on avatud." if flooded else "Suurvesi taandus. Koolmekohad on taas avatud."
+	refresh_after_bridge(message,false)
+
+func refresh_ford_route(entity: Dictionary,check_next:=false) -> bool:
+	var path: Array=entity.get("path",[])
+	if not ford_flood_active or path.is_empty():return true
+	var blocked:=false
+	for i in (1 if check_next else path.size()):
+		var step: Dictionary=path[i]
+		var c:=int(step.c);var r:=int(step.r)
+		if c<0 or r<0 or c>=Grid.COLS or r>=Grid.ROWS:continue
+		var cell: Dictionary=grid[r*Grid.COLS+c]
+		if not step.get("fantasyPassage",false) and cell.get("floodedFord",false) and not cell.get("bridge",false):
+			blocked=true;break
+	if not blocked:return true
+	if int(entity.get("fordRouteRevision",-1))!=int(game.get("crossingRevision",0)) or entity.get("fordRouteTarget")!=path.back():
+		entity.fordRouteRevision=int(game.get("crossingRevision",0))
+		entity.fordRouteTarget=path.back().duplicate()
+		var start:=Vector2i(int(entity.c),int(entity.r))
+		var goal:=Vector2i(int(path.back().c),int(path.back().r))
+		var route: Variant=Grid.find_path(grid,start,goal,Geography.traversable_cell)
+		if route!=null and route.size()<=int(entity.get("rangeLeft",2147483647)):
+			entity.path=[]
+			for step: Vector2i in route:entity.path.append({"c":step.x,"r":step.y})
+			entity.travelClock=0.0;entity.travelDuration=0.0
+			return true
+		if int(entity.team)==0 and check_next:update_status("Koolmekoht on suurvee all. Liikuja ootab vee alanemist või silla valmimist.")
+	return not check_next
+
+func refresh_observed_village() -> void:
+	if not detail_mode or not detail_inspection or not is_instance_valid(detail_root):return
+	var id: String=detail_root.get_meta("village_id","")
+	var site:=Discoveries.find_site(game,id)
+	if site.is_empty():return
+	detail_root.sync_buildings({"economy":{"buildings":Discoveries.village_layout(site)}},Discoveries.village_age(game,site))
+
+func movement_route_error(tile: Vector2i) -> String:
+	var cell: Dictionary=grid[tile.y*Grid.COLS+tile.x]
+	return ford_description(tile) if cell.get("floodedFord",false) and not cell.get("bridge",false) else "Sinna ei leitud maismaateed."
+
+func ford_description(tile: Vector2i) -> String:
+	var cell: Dictionary=grid[tile.y*Grid.COLS+tile.x]
+	if not cell.get("ford",false):return ""
+	if cell.get("bridge",false):return "Sild · läbitav ka suurvee ajal."
+	var title: String="Koolmekoht suletud · kevadine suurvesi." if cell.get("floodedFord",false) else "Koolmekoht avatud · kevadise suurveega sulgub."
+	var key: String="%s:%s" % [tile,game.get("crossingRevision",0)]
+	if not ford_detour_cache.has(key):ford_detour_cache[key]=Geography.ford_detour(grid,tile)
+	var saving:=int(ford_detour_cache[key])
+	if saving<0:return title+" Sild avaks ühenduse kallaste vahel."
+	if saving>0:return title+" Sild säästaks suurveega umbes %d ruutu." % saving
+	return title
+
 func army_can_traverse(p: Dictionary) -> bool:
 	var c:=int(p.c);var r:=int(p.r)
 	return c>=0 and c<Grid.COLS and r>=0 and r<Grid.ROWS and Geography.traversable_cell(grid[r*Grid.COLS+c],Vector2i(c,r))
@@ -914,7 +1015,7 @@ func order_army(destination: Vector2i) -> void:
 	var army: Variant=selected_army()
 	if army==null:army_command_mode=false;return
 	var path: Variant=Grid.find_path(grid,Vector2i(int(army.c),int(army.r)),destination,Geography.traversable_cell)
-	if path==null:update_status("Sinna ei leitud maismaateed.");return
+	if path==null:update_status(movement_route_error(destination));return
 	army.path=[]
 	for cell in path:army.path.append({"c":cell.x,"r":cell.y})
 	army.stance="move";army.autoExplore=false
@@ -996,11 +1097,10 @@ func select_landmark_at(tile: Vector2i) -> bool:
 	if not reveal_all and not game.explored[0].has(str(tile.x)+":"+str(tile.y)):return false
 	for landmark in game.get("landmarks",[]):
 		if int(landmark.c)!=tile.x or int(landmark.r)!=tile.y:continue
-		if landmark.kind=="village" and Discoveries.village_type(landmark)=="traders" and city_created:
-			if Discoveries.trade_town(game,landmark,0).is_empty():update_status("Ükski sinu linn pole küla lähedal (22 ruutu).")
-			else:game_hud.dock_menu.open_village(str(landmark.id))
+		if landmark.kind=="village" and Discoveries.village_type(landmark)=="traders":
+			game_hud.dock_menu.open_village(str(landmark.id))
 		elif landmark.kind=="village":update_status("Röövlite küla.")
-		else:update_status("Muistsed varemed"+(" · juba külastatud." if landmark.get("claimedBy")!=null else "."))
+		else:game_hud.dock_menu.open_ruins(str(landmark.id))
 		return true
 	return false
 func select_army_at(tile: Vector2i) -> bool:
@@ -1166,7 +1266,7 @@ func update_landmark_markers() -> void:
 	landmark_root.visible=not detail_mode
 	if detail_mode:return
 	var parts: Array[String]=[]
-	for landmark in game.get("landmarks",[]):parts.append(str(landmark.id)+":"+str(landmark.get("claimedBy")))
+	for landmark in game.get("landmarks",[]):parts.append("%s:%s:%s" % [landmark.id,landmark.get("claimedBy"),landmark.get("villageEconomy",{}).get("stage",0)])
 	for city in game.get("cities",[]):parts.append("city:%s:%s:%s:%s" % [city.id,city.team,city.c,city.r])
 	var stamp: String=str(game.seed)+":"+str(game.get("visionRevision",0))+":"+str(reveal_all)+":"+str(game.ages)+":"+"|".join(parts)
 	if stamp==landmark_stamp:return
@@ -1177,22 +1277,28 @@ func update_landmark_markers() -> void:
 		if not reveal_all and not game.explored[0].has(tile):continue
 		var key: String=str(landmark.id);active[key]=true
 		var age:=Discoveries.village_age(game,landmark) if landmark.kind=="village" else -1
+		var stage:=int(landmark.get("villageEconomy",{}).get("stage",0))
 		if not landmark_markers.has(key):
 			if age>=0:towns_changed.append(Vector2i(int(landmark.c),int(landmark.r)))
 			var icon:=Node3D.new()
-			WorldMarkerModels.add_landmark(icon,landmark,false);icon.set_meta("age",age)
+			WorldMarkerModels.add_landmark(icon,landmark,false);icon.set_meta("age",age);icon.set_meta("village_stage",stage)
 			landmark_root.add_child(icon);landmark_markers[key]=icon
 		var icon: Node3D=landmark_markers[key]
 		icon.set_meta("tile",Vector2i(int(landmark.c),int(landmark.r)))
 		var position:=cell_position(Vector2i(int(landmark.c),int(landmark.r)))+Vector3(1,0,1)
-		if int(icon.get_meta("age",-2))!=age:
+		if int(icon.get_meta("age",-2))!=age or int(icon.get_meta("village_stage",-1))!=stage:
 			towns_changed.append(Vector2i(int(landmark.c),int(landmark.r)))
 			for child in icon.get_children():icon.remove_child(child);child.queue_free()
-			WorldMarkerModels.add_landmark(icon,landmark,false);icon.set_meta("age",age)
+			WorldMarkerModels.add_landmark(icon,landmark,false);icon.set_meta("age",age);icon.set_meta("village_stage",stage)
 		if age>=0 and icon.get_node_or_null("TownBuildings")==null:
 			icon.add_child(WorldCityLayout.build(Discoveries.village_layout(landmark),position,world_marker_height,Vector2i(int(landmark.c),int(landmark.r)),age))
+		var label: Label3D=icon.get_node_or_null("LandmarkName")
+		if label!=null and Discoveries.village_type(landmark)=="traders":
+			var profile: String=landmark.get("villageEconomy",{}).get("profile","")
+			label.text=str(Discoveries.VILLAGE_PROFILES.get(profile,{}).get("name","Kaupmeeste küla"))
+		elif label!=null and landmark.get("ruinResolution")=="preserved":label.text="Säilitatud varemed"
 		icon.position=position+Vector3(0,world_marker_height(position),0)
-		icon.scale=Vector3.ONE*(0.76 if landmark.get("claimedBy")!=null else 1.0)
+		icon.scale=Vector3.ONE*(0.76 if landmark.get("ruinResolution")!="preserved" and landmark.get("claimedBy")!=null else 1.0)
 	for key in landmark_markers.keys():
 		if not active.has(key):
 			towns_changed.append(landmark_markers[key].get_meta("tile",Vector2i(-100,-100)))
@@ -2175,6 +2281,7 @@ func select_destination(screen: Vector2,force_move:=false) -> void:
 					if int(city_select.get_item_metadata(i))==int(city.id):
 						city_select.select(i);switch_city(i)
 						update_status("Valitud linn: "+str(city.name));return
+		if select_landmark_at(destination):return
 		for person in game.settlers:
 			if int(person.team)==0 and person.get("embarked")==null and int(person.c)==destination.x and int(person.r)==destination.y:
 				for i in settler_select.item_count:
@@ -2183,15 +2290,15 @@ func select_destination(screen: Vector2,force_move:=false) -> void:
 		if select_ship_at(destination):return
 		if select_army_at(destination):return
 		if select_merchant_at(destination):return
-		if select_landmark_at(destination):return
 		show_tile_info(destination);return
 	if not settler_command_mode and not force_move:
 		if select_ship_at(destination):return
+		if select_landmark_at(destination):return
 		if destination!=Vector2i(int(settler.c),int(settler.r)) and select_army_at(destination):return
 		show_tile_info(destination);return
 	var path: Variant = Grid.find_path(grid, player, destination, Geography.traversable_cell)
 	if path == null:
-		update_status("Sinna ei leitud maismaateed.")
+		update_status(movement_route_error(destination))
 		return
 	settler_command_mode=false
 	settler.localTarget = null
@@ -2210,6 +2317,11 @@ func show_tile_info(tile: Vector2i) -> void:
 		update_status("Ruut %d:%d · avastamata ala." % [tile.x+1,tile.y+1]);return
 	if mythic_world.select_tile(tile):return
 	var cell: Dictionary=grid[tile.y*Grid.COLS+tile.x]
+	if cell.get("ford",false):update_status(ford_description(tile));return
+	for ruin: Dictionary in game.get("landmarks",[]):
+		var clue: Dictionary=ruin.get("surveyClue",{})
+		if clue.get("kind")=="water" and int(clue.c)==tile.x and int(clue.r)==tile.y:
+			update_status("Vana veehaare · varemetest leitud veesüsteemi asukoht.");return
 	var landmark:=fantasy_sites.tile_site(tile)
 	if not landmark.is_empty():
 		update_status("%s · ava ruudu detailkaart."%fantasy_sites.NAMES[landmark.kind]);return
@@ -2405,6 +2517,7 @@ func _process(delta: float) -> void:
 		return
 	elapsed += delta
 	game.time = elapsed
+	tick_living_map()
 	update_daylight()
 	Diplomacy.tick(game,delta)
 	AITreasury.tick(game,delta)
@@ -2462,6 +2575,7 @@ func _process(delta: float) -> void:
 	for army in game.armies:
 		if army.get("hiddenInBandV274",false):continue
 		if army_in_battle(army):army.path=[];continue
+		if not refresh_ford_route(army,true):continue
 		var steps:=Movement.advance_army(game,army,delta,false,func(_team,p):return army_can_traverse(p),func(a,b):return Roads.road_boost(game,a,b,game.time),func(a,b):Roads.record_step(game,a,b,"army",game.time))
 		for step in steps:
 			if step.reveal:
@@ -2536,6 +2650,7 @@ func _process(delta: float) -> void:
 			activate_city_bridge(city)
 			city_cell_data(city)
 			var previous_vision: int=game.get("visionRevision",0)
+			DetailView.WildlifeMotion.tick_corridors(city.world,elapsed,nav,runtime.river)
 			var changed: bool=production.tick(game,city,nav,production_dt,grid,basic_dt)
 			runtime.market.tick(game,city,city_delta,func(tile):return district_context_at(city,tile,true),district_nav_for,merchant_land_path)
 			TownStreets.tick(city,city_delta,ensure_city_runtime,elapsed)
@@ -2630,15 +2745,16 @@ func _process(delta: float) -> void:
 			refresh_settler_options()
 	if detail_mode and detail_root!=null and not detail_inspection and (not city_created or settler_mode):
 		detail_root.animate_settler(settler,elapsed)
-		detail_root.update_wildlife({},elapsed,delta,local_nav,[{"x":settler.x,"z":settler.z}])
-	elif detail_mode and detail_root!=null and detail_inspection:detail_root.update_wildlife({},elapsed,delta,null)
+		update_wild_tile(player,local_nav,delta,[{"x":settler.x,"z":settler.z}])
+	elif detail_mode and detail_root!=null and detail_inspection:update_wild_tile(selected,null,delta)
 	for moving in game.settlers:
 		# The web game advances settlers before AI orders are issued. Do not
 		# consume part of the current frame immediately for a new migration path.
 		if moving.has("aiMigrationPathIssuedAt"):
 			var just_issued:bool=moving.aiMigrationPathIssuedAt==game.time;moving.erase("aiMigrationPathIssuedAt")
 			if just_issued:continue
-		var events:=Movement.advance_settler(moving,delta,elapsed<120.0,func(x,y):return Roads.road_boost(game,x,y,game.time),func(x,y):Roads.record_step(game,x,y,"settler",game.time))
+		if moving.get("embarked")==null and not refresh_ford_route(moving,true):continue
+		var events:=Movement.advance_settler(moving,delta,elapsed<120.0,func(x,y):return Roads.road_boost(game,x,y,game.time),func(x,y):Roads.record_step(game,x,y,"settler",game.time),func(next):return next.get("fantasyPassage",false) or army_can_traverse(next))
 		if not events.is_empty():
 			settler_local_navs.erase(str(int(moving.id)))
 			for event in events:
@@ -2738,6 +2854,7 @@ func finish_generation(data: Dictionary) -> void:
 	game.migrationV274 = {"until":120}
 	game.peaceUntilV276 = 1200
 	game.landmarks=Discoveries.create_landmarks(grid,int(game.seed),starts)
+	initialize_living_map()
 	landmark_stamp=""
 	if world_vegetation!=null:world_vegetation.reset_chunks()
 	if game_hud!=null:game_hud.minimap.base_seed=null;game_hud.minimap.fog_stamp=""
@@ -2837,7 +2954,7 @@ func open_selected_tile() -> void:
 	var index:=selected.y*Grid.COLS+selected.x
 	var forest_core: bool=is_forest_core(index)
 	if not game.has("tileWorlds"):game.tileWorlds={}
-	var tile_world: Dictionary={};var observed_city: Dictionary={};var observed_village: Dictionary={}
+	var tile_world: Dictionary={};var observed_city: Dictionary={};var observed_village: Dictionary={};var observed_ruin: Dictionary={}
 	detail_district={}
 	if city_created and not settler_mode:
 		refresh_city_territory()
@@ -2847,7 +2964,10 @@ func open_selected_tile() -> void:
 			var context:Variant=district_context_at(parent,selected,true)
 			if context!=null and context.has("districtOf"):detail_district=context;observed_city=context;prepare_city_navigation(context)
 	for landmark in game.get("landmarks",[]):
-		if landmark.kind=="village" and int(landmark.c)==selected.x and int(landmark.r)==selected.y:observed_village=landmark;break
+		if int(landmark.c)!=selected.x or int(landmark.r)!=selected.y:continue
+		if landmark.kind=="village":observed_village=landmark
+		elif landmark.kind=="ruins":observed_ruin=landmark
+		break
 	if observed_city.is_empty():
 		var existing: Variant=DistrictContexts.at_city(game.cities,selected)
 		if existing!=null and (int(existing.team)==0 or Campaign.visible_now(game,0,existing)):
@@ -2857,18 +2977,20 @@ func open_selected_tile() -> void:
 		if not game.tileWorlds.has(key):game.tileWorlds[key]=open_detail_world(city_cell_data({"c":selected.x,"r":selected.y}),index)
 		tile_world=game.tileWorlds[key]
 	DetailWorldScript.ensure_sea_fish(tile_world,grid[index],int(game.seed))
-	if observed_city.is_empty() and not observed_village.is_empty():
+	if observed_city.is_empty() and (not observed_village.is_empty() or not observed_ruin.is_empty()):
 		tile_world=tile_world.duplicate(true)
-		for building:Dictionary in Discoveries.village_layout(observed_village):Builder.clear_footprint(tile_world,building)
+		for building:Dictionary in Discoveries.village_layout(observed_village) if not observed_village.is_empty() else [{"type":"hall","x":0,"z":0,"navWidth":8,"navDepth":8}]:Builder.clear_footprint(tile_world,building)
 	detail_root.build(grid,selected.x,selected.y,terrain_color(index),visual_biome(index),int(game.seed),forest_core,tile_world,float(heat[index]),float(moisture[index]),world_height_samples,world_river_graph)
 	attach_detail_neighbors(selected)
 	detail_root.person.visible=false
+	if observed_city.is_empty() and not observed_ruin.is_empty():detail_root.add_ruins(observed_ruin)
 	if not observed_city.is_empty():
 		var hall: Dictionary=observed_city.economy.buildings[0]
 		if not hall.get("virtual",false):detail_root.place_hall(hall.x,hall.z,DetailView.Period.campaign_age(game,int(observed_city.team)),float(hall.get("buildingRotationV228",0)),hall.get("houseDesignV354",{}))
 		detail_root.sync_buildings(observed_city,DetailView.Period.campaign_age(game,int(observed_city.team)))
 		detail_root.add_village_life(self,"city:"+str(observed_city.id),int(observed_city.team))
 	elif not observed_village.is_empty():
+		detail_root.set_meta("village_id",str(observed_village.id))
 		var buildings:=Discoveries.village_layout(observed_village)
 		var age:=Discoveries.village_age(game,observed_village)
 		var hall: Dictionary=buildings[0]
@@ -3185,6 +3307,15 @@ func select_detail_position(screen: Vector2,force_move:=false) -> void:
 		var previous:=camera_target;camera_target=Vector3(float(hit.x),camera_target.y,float(hit.z))
 		if not transition_detail_tile(next,delta):camera_target=previous;update_camera()
 		return
+	if not force_move and not build_placement_mode:
+		var ruin_id: String=detail_root.get_meta("ruin_id","")
+		if not ruin_id.is_empty() and Vector2(hit.x,hit.z).length()<=9.0:
+			game_hud.dock_menu.open_ruins(ruin_id);return
+		var trail: Dictionary=detail_root.trail_at(Vector2(hit.x,hit.z),elapsed)
+		if not trail.is_empty():
+			var hint: String="Värsked sõrajäljed" if trail.fresh else "Vanemad sõrajäljed"
+			hint+=" · kari liigub joogikoha poole." if trail.watering else " · kari liigub karjamaa poole."
+			update_status(hint,false);return
 	if detail_inspection and detail_district.is_empty():update_status("Kaardiruut on vaatamiseks avatud.");return
 	if (not city_created or settler_mode) and local_nav == null: return
 	var target := {"x":roundf(hit.x),"z":roundf(hit.z)}
@@ -3359,7 +3490,7 @@ func refresh_world_rivers() -> void:
 	if mesh.get_surface_count()>2:
 		var banks:=ShaderMaterial.new();banks.shader=load("res://scripts/world_river_banks.gdshader");terrain.set_surface_override_material(2,banks)
 
-func refresh_after_bridge() -> void:
+func refresh_after_bridge(message:="Sild valmis; jõgi on ületatav.",rebuild_world_rivers:=true) -> void:
 	bridge_refresh_pending=false
 	if generation_thread!=null or game.is_empty():return
 	clear_territory_layers()
@@ -3368,10 +3499,11 @@ func refresh_after_bridge() -> void:
 		terrain.queue_free()
 		build_world()
 		if world_vegetation!=null:world_vegetation.reset_chunks()
-	else:
+	elif rebuild_world_rivers:
 		world_height_samples=WorldTerrain.samples(grid)
 		world_river_graph=WorldRivers.prepare(grid,int(game.seed))
 		refresh_world_rivers()
+	prepared_city_terrain.clear()
 	river_navigation_cache.clear();detail_pick_heights.clear();detail_world_previews.clear();detail_visual_cache.clear();detail_mesh_cache.clear();detail_ocean_cache.clear();clear_detail_landscape_cache()
 	city_runtimes.clear();district_agents.clear();detail_unit_navs.clear();settler_local_navs.clear();merchant_path_cache.clear();merchant_land_regions.clear();bridge_access_cache.clear()
 	if city_created and not settler_mode:prepare_city_navigation(game.cities[active_city_index])
@@ -3384,7 +3516,7 @@ func refresh_after_bridge() -> void:
 		else:open_selected_tile()
 		if detail_mode:camera_target=focus;zoom=old_zoom;update_camera()
 		world_camera_target=atlas_focus;world_zoom=atlas_zoom
-	update_status("Sild valmis; jõgi on ületatav.")
+	update_status(message)
 
 func river_navigation_for(c: int,r: int,tile_heights: Array) -> RefCounted:
 	var key:=str(c)+":"+str(r)
@@ -3682,6 +3814,7 @@ func apply_loaded_game() -> void:
 			tempo_select.select(i);break
 	if not game.has("strategyPacingV125"):game.strategyPacingV125=true
 	if not game.has("landmarks"):game.landmarks=Discoveries.create_landmarks(grid,int(game.seed),starts)
+	initialize_living_map()
 	fantasy_sites.bind_world(self)
 	mythic_world.bind_world(self)
 	landmark_stamp=""
@@ -4184,6 +4317,7 @@ func refresh_build_info() -> void:
 	var city := current_build_context()
 	if not city.is_empty():
 		var rule := city_build_error(city, type)
+		if type=="bridge":text+=" · "+ford_description(Vector2i(int(city.c),int(city.r)))
 		if not rule.is_empty():
 			text += " · " + rule
 		var missing := BuildFeedback.shortage(city.economy.realms[city.team].resources, cost)
@@ -5179,6 +5313,15 @@ func district_nav_for(ctx: Dictionary,worker: Dictionary) -> LocalNavigation:
 	if not district_agents.has(key) or int(district_agents[key].revision)!=base.revision:district_agents[key]={"revision":base.revision,"nav":base.clone_for_agent()}
 	var nav:LocalNavigation=district_agents[key].nav;nav.trail_time=elapsed;return nav
 
+func update_wild_tile(tile: Vector2i,nav: Variant,delta: float,people: Array=[]) -> void:
+	var city: Variant=DistrictContexts.at_city(game.get("cities",[]),tile)
+	var world: Dictionary=detail_root.world_data
+	if world.get("wildlifeAbsent",false):return
+	var river:=river_navigation_for(tile.x,tile.y,detail_root.heights)
+	if nav==null and not detail_root.visible_animals.is_empty():nav=detail_unit_nav(tile,-10001)
+	if nav!=null:DetailView.WildlifeMotion.tick_corridors(world,elapsed,nav,river)
+	detail_root.update_wildlife(city if city!=null else {},elapsed,delta,nav,people)
+
 func tick_city_districts(parent: Dictionary,delta: float,production_dt: float,basic_dt: float) -> void:
 	var city_buildings:=DistrictContexts.all_buildings(parent)
 	for district in parent.get("districts",{}).values():
@@ -5194,6 +5337,7 @@ func tick_city_districts(parent: Dictionary,delta: float,production_dt: float,ba
 		Production.apply_building_upgrades(game,district)
 		city_cell_data(district)
 		runtime.production.city_wide_buildings=city_buildings
+		DetailView.WildlifeMotion.tick_corridors(district.world,elapsed,nav,runtime.river)
 		var changed:bool=runtime.production.tick(game,district,nav,production_dt,grid,basic_dt)
 		if view!=null:
 			var visible:Dictionary=district.duplicate();visible.builderAgents=[]

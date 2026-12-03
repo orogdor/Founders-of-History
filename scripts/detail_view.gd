@@ -151,6 +151,69 @@ func build(cells: Array, c: int, r: int, terrain_color: Color, biome: String, se
 func display_height(x: float,z: float) -> float:
 	return Terrain.visual_rendered_height(heights,visual_heights,x,z)
 
+var ruin_plug: Node3D
+var ruin_relic: Node3D
+
+func add_ruins(site: Dictionary) -> void:
+	var model:=Node3D.new()
+	model.name="AncientRuins"
+	add_child(model)
+	set_meta("ruin_id",str(site.id))
+	var stone:=StandardMaterial3D.new()
+	stone.albedo_color=Color("aa9c83")
+	stone.albedo_texture=PaintedMaterials.texture("stone",0)
+	stone.roughness=0.96
+	stone.uv1_triplanar=true
+	var darker:=stone.duplicate() as StandardMaterial3D
+	darker.albedo_color=Color("635b47")
+	var shadow:=StandardMaterial3D.new()
+	shadow.albedo_color=Color("161711")
+	shadow.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=tree_seed+int(site.c)*29+int(site.r)*113
+	var box:=BoxMesh.new()
+	for row in 4:
+		for i in 12:
+			if row==3 and i in [3,4,5,6,7]:continue
+			if i in [3,4,5] and row<2:continue
+			if row>0 and rng.randf()<0.20:continue
+			var x: float=(i-5.5)*1.10+float(row%2)*0.43
+			add_ruin_block(model,box,stone,Vector2(x,2.1),float(row)*0.49,Vector3(rng.randf_range(0.94,1.20),0.54,0.82),rng.randf_range(-0.15,0.15))
+	for side in [-1,1]:
+		for i in 8:
+			var at:=Vector2(float(side)*6.0,2.5-float(i)*1.04)
+			add_ruin_block(model,box,stone,at,0.0,Vector3(0.79,0.61,1.13),rng.randf_range(-0.12,0.12))
+			if i<4 and rng.randf()<0.74:add_ruin_block(model,box,stone,at+Vector2(0,0.3),0.55,Vector3(0.78,0.64,1.12),rng.randf_range(-0.10,0.10))
+	for i in 9:
+		var scatter:=Vector2(rng.randf_range(-6.0,6.0),rng.randf_range(3.2,7.2))
+		add_ruin_block(model,box,darker,scatter,0.0,Vector3(rng.randf_range(0.28,0.84),rng.randf_range(0.25,0.48),rng.randf_range(0.3,0.7)),rng.randf()*TAU)
+	var entrance:=Vector2(-1.5,2.72)
+	add_ruin_block(model,box,stone,entrance+Vector2(-1.1,0),0.0,Vector3(0.64,2.0,0.9),0.03)
+	add_ruin_block(model,box,stone,entrance+Vector2(1.1,0),0.0,Vector3(0.65,2.0,0.94),-0.03)
+	add_ruin_block(model,box,stone,entrance,1.87,Vector3(2.94,0.52,1.15),0.02)
+	add_ruin_block(model,box,shadow,entrance+Vector2(0,-0.24),0.0,Vector3(1.70,1.90,0.10),0.0)
+	ruin_plug=add_ruin_block(model,box,darker,entrance+Vector2(0,0.37),0.0,Vector3(1.69,1.75,0.49),0.0)
+	var relic:=CylinderMesh.new()
+	relic.top_radius=0.28;relic.bottom_radius=0.36;relic.height=0.56;relic.radial_segments=9
+	ruin_relic=add_ruin_block(model,relic,stone,entrance+Vector2(1.26,1.3),0.30,Vector3.ONE,0.6)
+	update_ruins(site)
+
+func add_ruin_block(parent: Node3D,mesh: Mesh,material: Material,at: Vector2,above: float,dimensions: Vector3,yaw: float) -> MeshInstance3D:
+	var piece:=MeshInstance3D.new()
+	piece.mesh=mesh
+	piece.material_override=material
+	piece.scale=dimensions
+	piece.position=Vector3(at.x,display_height(at.x,at.y)+above+dimensions.y*0.5-0.10,at.y)
+	piece.rotation.y=yaw
+	parent.add_child(piece)
+	return piece
+
+func update_ruins(site: Dictionary) -> void:
+	if not is_instance_valid(ruin_plug):return
+	var stage:=int(site.get("surveyStage",0))
+	ruin_plug.visible=stage==0
+	ruin_relic.visible=stage>=2 and site.get("ruinResolution")!="recovered"
+
 func add_ground_cover(biome: String,share:=1.0) -> void:
 	ground_cover=Node3D.new();ground_cover.set_script(GroundCover);add_child(ground_cover)
 	ground_cover.wetland_footprints=get_meta("wetland_footprints",[])
@@ -954,7 +1017,79 @@ func animate_settler(actor: Dictionary,time: float) -> void:
 		var distance:=person_motion.distance_at(Vector2(float(actor.x),float(actor.z)))
 		person_motion.apply(person,time,actor.get("localTarget")!=null and (actor.get("moving",false) or distance>0.001),"",1.0,distance)
 
+var track_mesh: MeshInstance3D
+var track_stamp: Array=[]
+var herd_followers: Dictionary={}
+var next_tracks:=0.0
+
+func update_hoofprints(time: float) -> void:
+	if time<next_tracks:return
+	next_tracks=time+1.0
+	var marks: Array=[]
+	for resource in resources:
+		for mark: Dictionary in resource.get("corridor",{}).get("marks",[]):
+			if time-float(mark.at)<=WildlifeMotion.MARK_LIFE:marks.append(mark)
+	if marks==track_stamp:return
+	track_stamp=marks
+	if track_mesh==null:
+		if marks.is_empty():return
+		track_mesh=MeshInstance3D.new()
+		track_mesh.name="Hoofprints";track_mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var material:=StandardMaterial3D.new()
+		material.albedo_color=Color(0.20,0.12,0.067,0.82)
+		material.cull_mode=BaseMaterial3D.CULL_DISABLED
+		material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+		track_mesh.material_override=material
+		add_child(track_mesh)
+	if marks.is_empty():
+		track_mesh.mesh=null;return
+	var surface:=SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for mark: Dictionary in marks:
+		var front:=Vector2(sin(float(mark.angle)),cos(float(mark.angle)))
+		var side:=Vector2(front.y,-front.x)
+		for foot in [-1,1]:
+			var center:=Vector2(mark.x,mark.z)+side*float(foot)*0.27+front*float(foot)*0.33
+			for toe in [-1,1]:
+				var p:=center+side*float(toe)*0.064
+				for at: Vector2 in [p-front*0.13-side*0.048,p-front*0.13+side*0.048,p+front*0.16]:
+					surface.add_vertex(Vector3(at.x,display_height(at.x,at.y)+0.025,at.y))
+	surface.generate_normals()
+	track_mesh.mesh=surface.commit()
+
+func trail_at(point: Vector2,time: float) -> Dictionary:
+	for resource in resources:
+		var corridor: Dictionary=resource.get("corridor",{})
+		for mark: Dictionary in corridor.get("marks",[]):
+			if time-float(mark.at)<=WildlifeMotion.MARK_LIFE and point.distance_to(Vector2(mark.x,mark.z))<1.6:
+				return {"fresh":time-float(mark.at)<36.0,"watering":bool(corridor.get("watering",false))}
+	return {}
+
+func update_herd_followers(resource: Dictionary,animal: Node3D,nav: Variant) -> void:
+	var moving: bool=not resource.get("corridor",{}).get("route",[]).is_empty()
+	var nearby: bool=animal.position.distance_to(get_viewport().get_camera_3d().global_position)<125.0 if get_viewport().get_camera_3d()!=null else false
+	var followers: Array=herd_followers.get(resource.id,[])
+	if moving and nearby and followers.is_empty():
+		var scene:=nature_scene("hirv_low")
+		if scene!=null:
+			for i in 2:
+				var model: Node3D=scene.instantiate()
+				model.scale=Vector3.ONE*(1.55+i*0.17)
+				add_child(model);followers.append(model)
+			herd_followers[resource.id]=followers
+	var at:=Vector2(animal.position.x,animal.position.z)
+	var direction:=Vector2(sin(float(resource.get("corridor",{}).get("heading",0.0))),cos(float(resource.get("corridor",{}).get("heading",0.0))))
+	var side:=Vector2(direction.y,-direction.x)
+	for i in followers.size():
+		var model: Node3D=followers[i]
+		var point:=at-direction*(1.8+i*1.6)+side*(1.2 if i==0 else -1.32)
+		model.visible=moving and nearby and animal.visible and (nav==null or nav.herd_open(point.x,point.y))
+		if model.visible:
+			model.position=Vector3(point.x,display_height(point.x,point.y),point.y)
+			model.rotation.y=animal.rotation.y
+
 func update_wildlife(city: Dictionary,time: float,delta: float,nav: Variant,extra_people: Array=[]) -> void:
+	update_hoofprints(time)
 	var people: Array=extra_people.duplicate();var hunters: Dictionary={}
 	for worker in city.get("world",{}).get("workers",{}).values():
 		if not worker.get("visible",true):continue
@@ -967,11 +1102,14 @@ func update_wildlife(city: Dictionary,time: float,delta: float,nav: Variant,extr
 	for resource in resources:
 		if resource.kind!="game" or not visible_animals.has(resource.id):continue
 		var animal: Node3D=visible_animals[resource.id]
-		if not animal.visible:continue
+		if not animal.visible:
+			for follower in herd_followers.get(resource.id,[]):follower.visible=false
+			continue
 		var state:=wildlife_motion.update(resource,time,minf(0.25,delta),people,hunters,nav)
 		var y:=display_height(state.x,state.z)
 		animal.position=Vector3(state.x,y+(0.35 if state.lying else absf(sin(time*9+float(resource.id)))*0.35 if state.running else 0),state.z)
 		animal.rotation=Vector3(PI*0.46 if state.lying else 0,float(state.heading)-PI/2,(-0.18-0.06*sin(time*0.9+float(resource.id))) if state.grazing else 0.08*sin(time*9+float(resource.id)) if state.running else 0)
+		update_herd_followers(resource,animal,nav)
 
 func play_deliveries(points: Array[Vector2]) -> void:
 	for at in points:Feedback.work_sound(self,Vector3(at.x,display_height(at.x,at.y),at.y),"delivery")

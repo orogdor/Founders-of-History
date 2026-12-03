@@ -51,6 +51,11 @@ static func gather_tree(economy: Dictionary,world: Dictionary,building: Dictiona
 				target=r;worker.resourceId=r.id;worker.goal=p;worker.phase="out";worker.work=0.0;break
 		if target==null:
 			building.status="Lähedal pole ligipääsetavat toorainet";worker.retry=4.0;return 0.0
+	if kind=="game" and worker.phase in ["out","work"] and worker.has("goal") and distance(target,worker.goal)>4.8:
+		var next: Variant=nav.nearest({"x":target.x+1.8,"z":target.z},4)
+		if next==null or distance(target,building)>65.0 or not nav.reachable(worker,next):
+			worker.phase="seek";worker.erase("resourceId");return 0.0
+		worker.goal=next;worker.phase="out";worker.work=0.0
 	if worker.phase=="out":
 		building.status="Läheb metsa" if kind=="tree" else ("Läheb marjule" if kind=="berry" else ("Läheb maardlasse" if kind=="stone" else "Läheb jahile"))
 		if nav.move(worker,worker.goal,travel_dt,3.0,true):worker.phase="work";worker.stuck=0.0

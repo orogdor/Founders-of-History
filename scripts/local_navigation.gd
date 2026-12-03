@@ -20,6 +20,7 @@ var trail_time := 0.0
 var trail_world: Dictionary={}
 var access_components:=PackedInt32Array()
 var revision:=0
+var herd_fences: Dictionary={}
 
 func bind_world(world: Dictionary) -> void:
 	trail_world=world
@@ -109,7 +110,10 @@ func road_boost(i: int) -> float:
 static func road_level(strength: float) -> int:
 	return 2 if strength>=64 else (1 if strength>=4 else 0)
 
-func route(from: Dictionary,to: Dictionary,prefer_roads := true) -> Variant:
+func herd_open(x: float,z: float) -> bool:
+	return is_open(x,z) and not herd_fences.has(index(x,z))
+
+func route(from: Dictionary,to: Dictionary,prefer_roads := true,avoid_roads:=false) -> Variant:
 	var a: Variant = nearest(from)
 	var b: Variant = nearest(to)
 	if a==null or b==null:return null
@@ -118,7 +122,7 @@ func route(from: Dictionary,to: Dictionary,prefer_roads := true) -> Variant:
 	if start==goal:return [b]
 	if access_components.size() == mask.size() and access_components[start] != access_components[goal]:
 		return null
-	var use_roads := prefer_roads and not heat.is_empty()
+	var use_roads := (prefer_roads or avoid_roads) and not heat.is_empty()
 	var road_cells := PackedByteArray()
 	var fastest := 0
 	if use_roads:
@@ -136,8 +140,8 @@ func route(from: Dictionary,to: Dictionary,prefer_roads := true) -> Variant:
 			# decay only if the search reaches that cell, as road_boost would.
 			road_cells[cell] = level | (ROAD_MISSING_DATE if undated else 0)
 			fastest = maxi(fastest,level)
-	var inverse_speed := [1.0, 1.0 / ROAD_SPEEDS[1], 1.0 / ROAD_SPEEDS[2]]
-	var heuristic_scale: float = inverse_speed[fastest]
+	var inverse_speed := [1.0,3.8,8.0] if avoid_roads else [1.0, 1.0 / ROAD_SPEEDS[1], 1.0 / ROAD_SPEEDS[2]]
+	var heuristic_scale: float = 1.0 if avoid_roads else inverse_speed[fastest]
 	var goal_x := goal % width
 	var goal_z := floori(float(goal) / width)
 	var costs := PackedFloat32Array();costs.resize(mask.size());costs.fill(INF)
@@ -163,6 +167,7 @@ func route(from: Dictionary,to: Dictionary,prefer_roads := true) -> Variant:
 			var next := zz * width + xx
 			var diagonal := direction.x != 0 and direction.y != 0
 			if mask[next] == 0 or closed[next] != 0 or (diagonal and (mask[z * width + xx] == 0 or mask[zz * width + x] == 0)):continue
+			if avoid_roads and (herd_fences.has(next) or (diagonal and (herd_fences.has(z*width+xx) or herd_fences.has(zz*width+x)))):continue
 			var step := DIAGONAL_COST if diagonal else 1.0
 			if use_roads:
 				var flags := int(road_cells[next])
@@ -185,6 +190,9 @@ func route(from: Dictionary,to: Dictionary,prefer_roads := true) -> Variant:
 
 
 const FortProfile=preload("res://scripts/fortification_profile.gd")
+const FencePlans=preload("res://scripts/house_fence.gd")
+const FenceGeometry=preload("res://scripts/house_plan_geometry.gd")
+const FenceCollision=preload("res://scripts/house_plan_collision.gd")
 
 const FOOTPRINTS := {"hall":[5.6,5.0],"house":[4,3.6],"merchant_house":[4,3.6],"lumber":[4.8,5],"quarry":[4.6,5],"hunter":[4.6,5],"fisher":[4.9,4.6],"dock":[2.0,6.0],"farm":[4.8,5],"well":[3.2,3.2],"barracks":[5,5],"study":[5,5],"warehouse":[5.6,5],"cellar":[5,4.4],"market":[11,10.2],"archery":[5,5],"forester":[4.8,5],"claypit":[4.7,4.4],"pottery_kiln":[4.7,4.6],"pasture":[4.8,4.8],"mason":[4.8,5],"saw":[5,5],"mill":[4.8,5],"bakery":[5,5],"mine":[5,6],"coal":[5,6],"smelter":[5,6],"smith":[5,6],"stable":[5,6],"steelworks":[5.4,5.3],"engineworks":[5.4,5.3],"polytechnic":[5.4,5.3],"railstation":[5.6,6],"printer":[5.5,5.3],"powdermill":[5.5,5.3],"inn":[6,5],"trade_yard":[5,6],"siegeworkshop":[5,6],"watermill":[6,5],"harbor":[5.3,8.3],"cartwright":[5,6],"coppermine":[5,6],"tinmine":[5,6],"bronze_foundry":[5.3,6],"road_depot":[5.2,5],"keep":[5.7,5.3],"gatehouse":[5.4,5.1],"woodgate":[3.5,2.1],"guildhall":[5.3,5],"chapel":[5.3,5.1],"monastery":[5.4,5.1],"watchtower":[4.7,4.6],"stonetower":[5.2,5.0]}
 
@@ -234,11 +242,29 @@ func paint(x: float,z: float,rx: float,rz: float,circle: bool) -> void:
 			var i := index(xx,zz)
 			if i>=0:mask[i]=0
 
+func add_herd_fences(building: Dictionary) -> void:
+	var design: Dictionary=building.get("houseDesignV354",{})
+	if design.get("fences",[]).is_empty():return
+	var origin:=FenceCollision.origin(design)
+	var position:=Vector2(building.x,building.z)
+	var angle:=-float(building.get("buildingRotationV228",0.0))
+	for fence: Dictionary in FencePlans.layout(design):
+		if fence.kind=="gateLine" and fence.get("open",true):continue
+		var a:=position+((FenceGeometry.point(fence.a)-origin)/FenceGeometry.PX_PER_M).rotated(angle)
+		var b:=position+((FenceGeometry.point(fence.b)-origin)/FenceGeometry.PX_PER_M).rotated(angle)
+		for z in range(floori(minf(a.y,b.y)-1),ceili(maxf(a.y,b.y)+1)+1):
+			for x in range(floori(minf(a.x,b.x)-1),ceili(maxf(a.x,b.x)+1)+1):
+				var point:=Vector2(x,z)
+				var i:=index(x,z)
+				if i>=0 and point.distance_to(Geometry2D.get_closest_point_to_segment(point,a,b))<=0.74:herd_fences[i]=true
+
 func rebuild(buildings: Array,resources: Array) -> void:
 	var previous_mask:=mask
 	mask=base.duplicate()
+	herd_fences.clear()
 	for b in buildings:
 		if b.get("virtual",false) or float(b.get("hp",1))<=0:continue
+		if b.get("ready",true):add_herd_fences(b)
 		if b.type in FortProfile.WALLS:
 			var ext:=wall_footprint(b,1.25);var angle:=FortProfile.angle(b);var c:=cos(angle);var s:=sin(angle)
 			var half:=FortProfile.span(b)/2+0.55

@@ -19,7 +19,7 @@ static func segments(cells: Array,heights: PackedFloat32Array,c: int,r: int,grap
 			if points.size()<2:continue
 			var center:=Grid.center(x,z);var first: Dictionary=points[0];var second: Dictionary=points[1]
 			var tangent:=Vector2(float(second.x)-float(first.x),float(second.z)-float(first.z)).normalized()
-			var ford:=bool(source.get("ford",false)) and not bool(source.get("bridge",false))
+			var ford:=bool(source.get("ford",false)) and not bool(source.get("floodedFord",false)) and not bool(source.get("bridge",false))
 			var water:=PackedFloat32Array()
 			for point in points:water.append(maxf(0.86,Visual.smooth_atlas(heights,float(point.x),float(point.z))-(2.4+minf(2.1,float(point.width)*0.20))))
 			for i in range(1,points.size()):

@@ -78,7 +78,7 @@ static func drainage(cells: Array, seed: int, starts: Array, natural := true, ri
 	return {"riverCells": rivers, "totalCells": n, "drainageDown": down, "accumulation": accumulation}
 
 static func traversable(cell: Dictionary) -> bool:
-	return cell.land and not cell.mountain and (not cell.get("river",false) or cell.get("ford",false) or cell.get("bridge",false))
+	return cell.land and not cell.mountain and (not cell.get("river",false) or (cell.get("ford",false) and not cell.get("floodedFord",false)) or cell.get("bridge",false))
 
 static func components(cells: Array) -> Dictionary:
 	var flags := PackedInt32Array(); flags.resize(cells.size()); flags.fill(-1)
@@ -248,3 +248,35 @@ static func lake_outlets(cells: Array, seed: int, starts: Array, min_size := 10,
 
 static func traversable_cell(cell: Dictionary, _position: Vector2i) -> bool:
 	return traversable(cell)
+
+# Each season lasts three game days. The last two days of spring carry snowmelt.
+static func high_water(time: float) -> bool:
+	var day:=posmod(floori(time/1440.0),12)
+	return day==1 or day==2
+
+static func set_ford_floods(cells: Array,active: bool) -> bool:
+	var changed:=false
+	for cell: Dictionary in cells:
+		if not cell.get("ford",false):continue
+		var state: bool=active and not cell.get("bridge",false)
+		if state==bool(cell.get("floodedFord",false)):continue
+		cell.floodedFord=state
+		changed=true
+	return changed
+
+static func ford_detour(cells: Array,tile: Vector2i) -> int:
+	# Compare the two opposing dry banks with and without a direct crossing.
+	var bank_pairs: Array=[]
+	for axis in [Vector2i.RIGHT,Vector2i.DOWN]:
+		var a: Vector2i=tile-axis;var b: Vector2i=tile+axis
+		if a.x<0 or a.y<0 or a.x>=Grid.COLS or a.y>=Grid.ROWS or b.x<0 or b.y<0 or b.x>=Grid.COLS or b.y>=Grid.ROWS:continue
+		var left: Dictionary=cells[a.y*Grid.COLS+a.x];var right: Dictionary=cells[b.y*Grid.COLS+b.x]
+		if left.get("river",false) or right.get("river",false) or not traversable(left) or not traversable(right):continue
+		bank_pairs.append([a,b])
+	if bank_pairs.is_empty():return 0
+	var best:=2147483647
+	for pair: Array in bank_pairs:
+		var route: Variant=Grid.find_path(cells,pair[0],pair[1],func(cell,p):
+			return p!=tile and traversable(cell) and (not cell.get("ford",false) or cell.get("bridge",false)))
+		if route!=null:best=mini(best,route.size()-2)
+	return -1 if best==2147483647 else maxi(0,best)

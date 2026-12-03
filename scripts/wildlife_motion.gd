@@ -15,6 +15,121 @@ static func move(state: Dictionary,goal: Vector2,speed: float,dt: float,nav: Var
 	state.x=next.x;state.z=next.y;state.heading=atan2(goal.x-p.x,goal.y-p.y)
 	return distance>0.25
 
+const CORRIDOR_STEP:=3.0
+const MARK_INTERVAL:=3.6
+const MARK_LIFE:=110.0
+
+static func tick_corridors(world: Dictionary,time: float,nav: LocalNavigation,river: Variant) -> void:
+	if nav==null or world.get("wildlifeAbsent",false) or time<float(world.get("wildlifeNextStep",30.0)):return
+	world.wildlifeNextStep=time+CORRIDOR_STEP
+	var active:=false
+	for resource: Dictionary in world.resources:
+		if resource.kind!="game":continue
+		active=true
+		if resource.get("cleared",false) or resource.get("removed",false) or float(resource.amount)<=0:continue
+		if not resource.has("corridor"):
+			resource.corridor={"home":{"x":resource.x,"z":resource.z},"marks":[],"route":[],"phase":-1,"retry":0.0}
+		tick_herd(world,resource,time,nav,river)
+	if not active:world.wildlifeAbsent=true
+
+static func tick_herd(world: Dictionary,resource: Dictionary,time: float,nav: LocalNavigation,river: Variant) -> void:
+	var corridor: Dictionary=resource.corridor
+	while not corridor.marks.is_empty() and time-float(corridor.marks[0].at)>MARK_LIFE:corridor.marks.pop_front()
+	var phase:=floori((time+hash_value(int(resource.id))*200.0)/360.0)
+	var season:=posmod(floori(time/4320.0),4)
+	var watering: bool=phase%4==1 or (phase%4==3 and season==1)
+	if phase!=int(corridor.phase):
+		corridor.phase=phase
+		corridor.route=[]
+		corridor.retry=time
+		corridor.arrived=false
+	var point:=Vector2(float(resource.x),float(resource.z))
+	if not nav.herd_open(point.x,point.y):
+		var escape: Variant=herd_escape(point,nav)
+		if escape==null:return
+		resource.x=escape.x;resource.z=escape.y
+		point=escape
+		corridor.route=[];corridor.arrived=false;corridor.retry=time
+	for worker: Dictionary in world.get("workers",{}).values():
+		if worker.get("resourceId")==resource.id and worker.get("kind")=="hunter" and worker.get("phase")=="work":return
+	if not corridor.route.is_empty():
+		var next: Dictionary=corridor.route[0]
+		if not nav.herd_open(next.x,next.z) or (nav.road_strength(nav.index(next.x,next.z))>=13.0 and time>=float(corridor.retry)):
+			corridor.route=[];corridor.arrived=false;corridor.retry=time
+	if corridor.route.is_empty() and not corridor.get("arrived",false) and time>=float(corridor.retry):
+		corridor.retry=time+81.0
+		var goal:=herd_destination(world,resource,nav,river,season,watering)
+		if not goal.is_empty():
+			var path: Variant=nav.route(resource,goal,false,true)
+			if path!=null:
+				corridor.route=path
+				corridor.goal=goal
+				corridor.watering=watering
+	if corridor.route.is_empty():return
+	var distance_left:=2.45
+	while distance_left>0.0 and not corridor.route.is_empty():
+		var step: Dictionary=corridor.route[0]
+		if not nav.herd_open(step.x,step.z):
+			corridor.route=[];corridor.arrived=false;corridor.retry=time+CORRIDOR_STEP
+			break
+		var next:=Vector2(step.x,step.z)
+		var distance:=point.distance_to(next)
+		if distance>distance_left:
+			point=point.move_toward(next,distance_left);break
+		point=next
+		distance_left-=distance
+		corridor.route.pop_front()
+		if corridor.route.is_empty():corridor.arrived=true
+	var offset:=point-Vector2(float(resource.x),float(resource.z))
+	if offset.length_squared()<0.01:return
+	var from:=Vector2(float(resource.x),float(resource.z))
+	var last: Dictionary=corridor.marks.back() if not corridor.marks.is_empty() else {}
+	if last.is_empty() or from.distance_to(Vector2(last.x,last.z))>=MARK_INTERVAL:
+		corridor.marks.append({"x":from.x,"z":from.y,"angle":atan2(offset.x,offset.y),"at":time})
+		if corridor.marks.size()>12:corridor.marks.pop_front()
+	corridor.heading=atan2(offset.x,offset.y)
+	resource.x=point.x;resource.z=point.y
+
+static func herd_escape(point: Vector2,nav: LocalNavigation) -> Variant:
+	for radius in range(1,13):
+		for step in 16:
+			var angle:=float(step)*TAU/16.0
+			var candidate: Vector2=point+Vector2(cos(angle),sin(angle))*float(radius)
+			if nav.herd_open(candidate.x,candidate.y):return candidate
+	return null
+
+static func herd_destination(world: Dictionary,resource: Dictionary,nav: LocalNavigation,river: Variant,season: int,watering: bool) -> Dictionary:
+	var home: Dictionary=resource.corridor.home
+	var origin:=Vector2(home.x,home.z)
+	var start:=Vector2(resource.x,resource.z)
+	var angle:=hash_value(int(resource.id))*TAU+season*PI*0.5
+	var preferred:=origin+Vector2(cos(angle),sin(angle))*(17.0+season*6.0)
+	var water: Array[Vector2]=[]
+	if watering:
+		for item: Dictionary in world.resources:
+			if item.kind in ["water","fish"] and not item.get("removed",false):water.append(Vector2(item.x,item.z))
+	var best:=INF
+	var found: Dictionary={}
+	for ring in range(0,7):
+		for step in (1 if ring==0 else 14):
+			var heading:=angle+step*TAU/14.0
+			var p:=preferred+Vector2(cos(heading),sin(heading))*float(ring)*10.0
+			if not nav.herd_open(p.x,p.y) or not nav.reachable(resource,{"x":p.x,"z":p.y}):continue
+			var road:=nav.road_strength(nav.index(p.x,p.y))
+			var score:=preferred.distance_to(p)*0.46+start.distance_to(p)*0.16+minf(road,20.0)*2.1
+			if watering:
+				var dry_distance:=INF
+				for at in water:dry_distance=minf(dry_distance,at.distance_to(p))
+				if river!=null:
+					var river_edge: Dictionary=river.nearest(p.x,p.y)
+					dry_distance=minf(dry_distance,maxf(0.0,float(river_edge.distance)-float(river_edge.width))*4.2)
+				if dry_distance<INF:score+=absf(dry_distance-5.0)*1.5
+				elif not water.is_empty() or (river!=null and not river.buckets.is_empty()):score+=120.0
+			elif start.distance_to(p)<8.0:score+=12.0
+			if score<best:
+				best=score;found={"x":p.x,"z":p.y}
+	return found
+
 func update(resource: Dictionary,time: float,dt: float,people: Array,hunters: Dictionary,nav: Variant) -> Dictionary:
 	var id:=int(resource.id)
 	if not animals.has(id):animals[id]={"x":resource.x,"z":resource.z,"heading":hash_value(id)*6.28,"mode":"graze","until":0.0,"shot":-1.0}
@@ -42,6 +157,13 @@ func update(resource: Dictionary,time: float,dt: float,people: Array,hunters: Di
 			if not running:running=move(a,p+Vector2(-direction.y,direction.x)*3,6.5,dt,nav)
 			moving=running
 			if distance>17 or time>float(a.until)+4:a.mode="return"
+		elif not resource.get("corridor",{}).get("route",[]).is_empty():
+			var p:=Vector2(float(a.x),float(a.z))
+			var goal:=Vector2(resource.x,resource.z)
+			if p.distance_to(goal)>5.0:a.x=goal.x;a.z=goal.y
+			else:moving=move(a,goal,1.9,dt,nav)
+			a.heading=float(resource.corridor.get("heading",a.heading))
+			moving=true
 		elif a.mode=="return":
 			moving=move(a,Vector2(resource.x,resource.z),1.1,dt,nav)
 			if not moving:a.mode="graze"

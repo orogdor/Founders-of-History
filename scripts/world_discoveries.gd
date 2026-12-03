@@ -51,9 +51,14 @@ static func village_layout(landmark: Dictionary) -> Array:
 	else:
 		# A shared green, street frontage, small service yard and agricultural
 		# plots make a village legible without dressing it as a miniature city.
-		for row in [["well",0,13],["cellar",0,-43],["pottery_kiln",38,12],["farm",-41,13],["farm",38,-35]]:
+		var economy: Dictionary=landmark.get("villageEconomy",{})
+		var profile: Dictionary=VILLAGE_PROFILES.get(economy.get("profile","pastoral"),VILLAGE_PROFILES.pastoral)
+		var stage:=int(economy.get("stage",0))
+		for row in [["well",0,13],[profile.building,38,12],["farm",-41,13]]:
 			add.call(row[0],row[1],row[2],atan2(-float(row[1]),-float(row[2])))
-		for p:Vector2 in [Vector2(-46,-22),Vector2(45,42)]:
+		if stage>=1:add.call("house",0,-53,0.)
+		if stage>=2:add.call(str(profile.service),38,-35,0.)
+		for p:Vector2 in [Vector2(-46,-22),Vector2(45,42)] if profile.building!="fisher" else [Vector2(-46,-22)]:
 			add.call("field",p.x,p.y,0.)
 			out.back().width=22.;out.back().depth=16.
 	return out
@@ -71,7 +76,7 @@ static func create_landmarks(cells: Array,seed: int,starts: Array) -> Array:
 	var result: Array=[];var village:=0;var ruins:=0
 	for candidate in candidates:
 		var cell: Dictionary=candidate.cell
-		var kind: String="village" if village<19 and (not cell.get("coast",false) or ruins>=24) else "ruins"
+		var kind: String="village" if village<19 and (village<=ruins or ruins>=24) else "ruins"
 		if (village if kind=="village" else ruins)>=(19 if kind=="village" else 24):continue
 		var near:=false
 		for found in result:
@@ -142,10 +147,19 @@ static func collect(state: Dictionary,team: int,pos: Dictionary) -> Dictionary:
 	for landmark in state.get("landmarks",[]):
 		if landmark.get("claimedBy")==null and int(landmark.c)==int(pos.c) and int(landmark.r)==int(pos.r):found=landmark;break
 	if found.is_empty() or village_type(found)=="raiders":return {}
+	if found.kind=="ruins":
+		if team!=0 or int(found.get("surveyStage",0))!=0:return {}
+		found.surveyStage=1
+		found.surveyReadyAt=float(state.time)+RUIN_SURVEY_TIME
+		return announce(state,team,found,"Varemete sissepääs on avatud. Läve alt leiti vihje. Uurimist saab jätkata varemete kaardimärgil.")
 	found.claimedBy=team;found.claimedAt=state.time
+	var earned:=award(state,team,pos,found.reward)
+	return announce(state,team,found,"Sõbralik küla avastatud! "+", ".join(earned)+".")
+
+static func award(state: Dictionary,team: int,pos: Dictionary,reward: Dictionary) -> Array[String]:
 	var earned: Array[String]=[]
-	for kind in found.reward:
-		var amount: float=found.reward[kind]
+	for kind in reward:
+		var amount: float=reward[kind]
 		if kind=="science":
 			var research: Dictionary=state.research[team]
 			if research.active!=null:research.progress[research.active]=float(research.progress.get(research.active,0))+amount
@@ -171,8 +185,9 @@ static func collect(state: Dictionary,team: int,pos: Dictionary) -> Dictionary:
 				stock=state.discoveryBank[str(team)]
 		stock[kind]=float(stock.get(kind,0))+amount
 		earned.append("+%.0f %s" % [amount,{"bread":"toitu","wood":"puitu","stone":"kivi","gold":"kulda"}.get(kind,kind)])
-	var title: String="Sõbralik küla" if found.kind=="village" else "Muistsed varemed"
-	var message: String=title+" avastatud! "+", ".join(earned)+"."
+	return earned
+
+static func announce(state: Dictionary,team: int,found: Dictionary,message: String) -> Dictionary:
 	if team==0:
 		if not state.has("events"):state.events=[]
 		state.events.append({"time":state.time,"text":message})
@@ -232,7 +247,7 @@ static func trade_with_village(state: Dictionary,landmark_id: String,offer_id: S
 	var town:=trade_town(state,landmark,team)
 	if town.is_empty():return {"error":"Ükski sinu linn pole küla lähedal (22 ruutu)."}
 	var offer: Dictionary={}
-	for candidate in trade_offers(village_age(state,landmark)):
+	for candidate in village_offers(landmark,village_age(state,landmark)):
 		if candidate.id==offer_id:offer=candidate;break
 	if offer.is_empty():return {"error":"Seda kaupa see küla praegu ei vaheta."}
 	var stock: Dictionary=town.economy.realms[team].resources
@@ -240,6 +255,180 @@ static func trade_with_village(state: Dictionary,landmark_id: String,offer_id: S
 		if float(stock.get(key,0))<float(offer.give[key]):return {"error":"Linnal "+str(town.name)+" pole piisavalt: "+str(key)+"."}
 	for key in offer.give:stock[key]=float(stock.get(key,0))-float(offer.give[key])
 	for key in offer.get:stock[key]=float(stock.get(key,0))+float(offer.get[key])
+	var economy: Dictionary=landmark.get("villageEconomy",{})
+	if not economy.is_empty():
+		for key in offer.give:
+			var delivered: String="bread" if key in ["fish","grain"] else key
+			economy.stock[delivered]=float(economy.stock.get(delivered,0))+float(offer.give[key])
+		for key in offer.get:economy.stock[key]=float(economy.stock.get(key,0))-float(offer.get[key])
+		var day:=floori(float(state.time)/DAY)
+		if int(economy.get("lastTradeDay",-1))!=day:
+			economy.tradeDays=int(economy.get("tradeDays",0))+1
+			economy.lastTradeDay=day
 	landmark.tradesV276=int(landmark.get("tradesV276",0))+1
 	town.lastVillageTrade={"village":landmark_id,"offer":offer_id,"at":state.get("time",0.)}
 	return {"ok":true,"town":town.name,"text":str(offer.label)+" — "+str(town.name)}
+
+const RUIN_SURVEY_TIME:=36.0
+const DAY:=1440.0
+const VILLAGE_PROFILES:={
+	"fish":{"name":"Kalaküla","work":"Kalapüük","building":"fisher","service":"cellar","food":21,"goods":{"fish":25},"uses":{"wood":5,"pottery":2}},
+	"forest":{"name":"Metsaküla","work":"Metsatöö ja küttimine","building":"lumber","service":"pottery_kiln","food":13,"goods":{"wood":22},"uses":{"stone":5,"pottery":2}},
+	"pastoral":{"name":"Karjaküla","work":"Karjakasvatus","building":"pasture","service":"market","food":16,"goods":{"grain":18},"uses":{"wood":4,"stone":4}}
+}
+const IMPORTS:=[
+	{"id":"sell_food","label":"Müü 15 toitu","give":{"bread":15},"get":{"gold":8}},
+	{"id":"sell_fish","label":"Müü 12 kala","give":{"fish":12},"get":{"gold":7}},
+	{"id":"sell_grain","label":"Müü 15 vilja","give":{"grain":15},"get":{"gold":8}}
+]
+const LOCAL_EXPORTS:=[
+	{"id":"buy_fish","label":"Osta 15 kala","give":{"gold":9},"get":{"fish":15}},
+	{"id":"buy_grain","label":"Osta 15 vilja","give":{"gold":9},"get":{"grain":15}},
+	{"id":"buy_pottery","label":"Osta 5 savinõud","give":{"gold":16},"get":{"pottery":5}}
+]
+
+static func find_site(state: Dictionary,id: String) -> Dictionary:
+	for site in state.get("landmarks",[]):
+		if str(site.id)==id:return site
+	return {}
+
+static func party_at(state: Dictionary,site: Dictionary,team:=0) -> bool:
+	for person in state.get("settlers",[]):
+		if int(person.team)==team and person.get("embarked")==null and distance(person,site)==0:return true
+	for army in state.get("armies",[]):
+		if int(army.team)!=team or army.get("embarked")!=null or army.get("hiddenInBandV274",false) or distance(army,site)!=0:continue
+		for unit in state.get("units",[]):
+			if int(unit.get("armyId",-1))==int(army.get("id",0)) and int(unit.team)==team and float(unit.get("hp",0))>0 and not ArmyExperience.is_garrisoned(unit):return true
+	return false
+
+static func site_clue(state: Dictionary,grid: Array,site: Dictionary) -> Dictionary:
+	var options: Array=[]
+	for kind in ["ruins","water","trade"]:
+		var target: Dictionary={}
+		var best:=24 if kind=="water" else 60
+		var candidates: Array=grid if kind=="water" else state.landmarks
+		for candidate in candidates:
+			if kind=="water" and (not candidate.get("river",false) or not candidate.get("land",false)):continue
+			if kind=="ruins" and (candidate.kind!="ruins" or candidate.get("claimedBy")!=null):continue
+			if kind=="trade" and village_type(candidate)!="traders":continue
+			var d:=distance(candidate,site)
+			if d>0 and d<best:
+				best=d;target=candidate
+		if not target.is_empty():options.append({"kind":kind,"c":int(target.c),"r":int(target.r),"id":str(target.get("id",""))})
+	return options[floori(text_hash(str(site.id)+":survey")*options.size())] if not options.is_empty() else {}
+
+static func clue_text(clue: Dictionary) -> String:
+	if clue.is_empty():return "Leiti kohalik kiri, mis kirjeldab asula elu."
+	var where:="%d:%d" % [int(clue.c)+1,int(clue.r)+1]
+	match str(clue.kind):
+		"ruins":return "Kivisse raiutud märk juhatab teistesse varemetesse · "+where
+		"water":return "Vana veesüsteemi joonis näitab jõevõtukohta · "+where
+		"trade":return "Kaubamärgid juhatavad aega üle elanud külla · "+where
+	return ""
+
+static func survey(state: Dictionary,grid: Array,site: Dictionary,action: String) -> Dictionary:
+	if site.get("kind")!="ruins" or site.get("claimedBy")!=null:return {"error":"See paik on juba uuritud."}
+	if not party_at(state,site):return {"error":"Too maadeavastaja või asunik varemete juurde."}
+	var stage:=int(site.get("surveyStage",0))
+	if stage==0 and action=="survey":return collect(state,0,site)
+	if action=="survey" and stage==1:
+		if float(state.time)<float(site.surveyReadyAt):return {"error":"Käik vajab veel toestamist."}
+		site.surveyStage=2
+		site.surveyClue=site_clue(state,grid,site)
+		var follow:=clue_text(site.surveyClue)
+		var result:=announce(state,0,site,follow)
+		result.clue=site.surveyClue
+		return result
+	if stage!=2 or action not in ["recover","preserve"]:return {"error":"Uuri kõigepealt leidu."}
+	site.claimedBy=0
+	site.claimedAt=state.time
+	site.ruinResolution="preserved" if action=="preserve" else "recovered"
+	var reward: Dictionary={"science":20} if action=="preserve" else site.reward
+	var earned:=award(state,0,site,reward)
+	var message: String="Paik säilitati tervikuna. " if action=="preserve" else "Leid saadeti koduasulasse. "
+	return announce(state,0,site,message+", ".join(earned)+".")
+
+static func village_profile(grid: Array,landmark: Dictionary,forest_at:=Callable()) -> String:
+	var c:=int(landmark.c);var r:=int(landmark.r)
+	var trees:=0
+	var wet:=false
+	for dz in range(-1,2):
+		for dx in range(-1,2):
+			var x:=c+dx;var z:=r+dz
+			if x<0 or x>=Grid.COLS or z<0 or z>=Grid.ROWS:continue
+			var index:=z*Grid.COLS+x
+			if index>=grid.size():continue
+			var cell: Dictionary=grid[index]
+			wet=wet or not cell.land or bool(cell.get("river",false))
+			if cell.get("biome")=="forest" or (forest_at.is_valid() and forest_at.call(index)):trees+=1
+	return "fish" if wet else "forest" if trees>=3 else "pastoral"
+
+static func initialize_villages(state: Dictionary,grid: Array,forest_at:=Callable()) -> void:
+	for landmark in state.get("landmarks",[]):
+		if village_type(landmark)!="traders" or landmark.has("villageEconomy"):continue
+		var key:=village_profile(grid,landmark,forest_at)
+		var stock: Dictionary={"bread":37,"gold":48,"stone":12,"wood":9,"pottery":2,"clay":15}
+		for good in VILLAGE_PROFILES[key].goods:stock[good]=VILLAGE_PROFILES[key].goods[good]
+		landmark.villageEconomy={"profile":key,"stock":stock,"stage":0,"tradeDays":0,"day":floori(float(state.time)/DAY)}
+
+static func village_needs(landmark: Dictionary) -> Dictionary:
+	var economy: Dictionary=landmark.get("villageEconomy",{})
+	if economy.is_empty():return {}
+	var uses: Dictionary=VILLAGE_PROFILES[economy.profile].uses
+	var needs: Dictionary={}
+	var food:=float(economy.stock.get("bread",0))
+	if food<36:needs.bread=ceili(36-food)
+	for key in uses:
+		var missing:=int(uses[key])*4-int(economy.stock.get(key,0))
+		if missing>0:needs[key]=missing
+	return needs
+
+static func tick_villages(state: Dictionary) -> bool:
+	var changed:=false
+	var day:=floori(float(state.time)/DAY)
+	for landmark in state.get("landmarks",[]):
+		var economy: Dictionary=landmark.get("villageEconomy",{})
+		if economy.is_empty() or int(economy.day)>=day:continue
+		var profile: Dictionary=VILLAGE_PROFILES[economy.profile]
+		var stock: Dictionary=economy.stock
+		for next_day in range(maxi(int(economy.day)+1,day-15),day+1):
+			var population:=14+int(economy.stage)*3
+			var seasonal_food:=int(profile.food)-(4 if int(next_day/3)%4==3 else 0)
+			stock.bread=clampf(float(stock.bread)+seasonal_food-population,0,100)
+			var fed: bool=stock.bread>0
+			var supplied:=true
+			for key in profile.uses:
+				supplied=supplied and float(stock.get(key,0))>=float(profile.uses[key])
+				stock[key]=maxf(0,float(stock.get(key,0))-float(profile.uses[key]))
+			for good in profile.goods:
+				stock[good]=minf(120,float(stock.get(good,0))+float(profile.goods[good])*(1.0 if fed and supplied else 0.45 if fed else 0.2))
+			stock.gold=minf(90,float(stock.gold)+(8 if fed else 3))
+			if int(economy.stage)==2 and fed:
+				var service_good: String={"fish":"fish","forest":"pottery","pastoral":"grain"}[economy.profile]
+				stock[service_good]=minf(120,float(stock.get(service_good,0))+7)
+			var next_stage:=mini(2,floori(float(economy.tradeDays)/2.0))
+			if fed and supplied and next_stage>int(economy.stage):
+				economy.stage=int(economy.stage)+1;changed=true
+		economy.day=day
+	return changed
+
+static func village_offers(landmark: Dictionary,age: int) -> Array:
+	var economy: Dictionary=landmark.get("villageEconomy",{})
+	if economy.is_empty():return trade_offers(age)
+	var needs:=village_needs(landmark)
+	var candidates:=IMPORTS+LOCAL_EXPORTS+trade_offers(age)
+	var offers: Array=[]
+	for offer in candidates:
+		var duplicate:=false
+		for existing in offers:
+			if existing.id==offer.id:duplicate=true;break
+		if duplicate:continue
+		var selling: bool=not offer.give.has("gold")
+		var goods: Dictionary=offer.give if selling else offer.get
+		var key: String=goods.keys()[0]
+		if selling and not needs.has("bread" if key in ["fish","grain"] else key):continue
+		var available: Dictionary=economy.stock
+		var good: String=offer.get.keys()[0]
+		var reserve:=16 if good=="bread" else 0
+		if float(available.get(good,0))-reserve>=float(offer.get[good]):offers.append(offer)
+	return offers
