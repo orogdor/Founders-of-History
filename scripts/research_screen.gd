@@ -1,5 +1,7 @@
 extends Control
 
+const ActionArt=preload("res://scripts/ui_action_art.gd")
+
 const Research=preload("res://scripts/research_rules.gd")
 const Layout=preload("res://scripts/research_layout.gd")
 const GraphView=preload("res://scripts/research_map.gd")
@@ -45,7 +47,7 @@ func _ready() -> void:
 	var heading:=Label.new();heading.text="Avastuste kroonika";heading.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
 	heading.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;heading.add_theme_font_size_override("font_size",34)
 	heading.add_theme_color_override("font_color",Color("fff0bb"));add_child(heading);elements.heading=heading
-	var close:=Button.new();close.text="✕";close.tooltip_text="Sulge tehnoloogiapuu";close.pressed.connect(close_screen);add_child(close);elements.close=close
+	var close:=Button.new();close.text="✕";close.tooltip_text="Sulge tehnoloogiapuu";close.accessibility_name=close.tooltip_text;close.pressed.connect(close_screen);add_child(close);elements.close=close
 	summary=Label.new();summary.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;summary.add_theme_font_size_override("font_size",12);summary.add_theme_color_override("font_color",Color("ead3a7"));add_child(summary);elements.summary=summary
 	pause_button=Button.new();pause_button.add_theme_font_size_override("font_size",11);pause_button.pressed.connect(toggle_research);add_child(pause_button);elements.pause=pause_button
 	var tree_summary:=Label.new();tree_summary.add_theme_font_size_override("font_size",11);tree_summary.add_theme_color_override("font_color",Color("c4cccf"));add_child(tree_summary);elements.tree_summary=tree_summary
@@ -65,9 +67,9 @@ func _ready() -> void:
 		age_button.tooltip_text="Liigu ajastusse: "+str(Research.DATA.data.era_names[age])
 		age_button.add_theme_font_size_override("font_size",11);age_button.pressed.connect(jump_to_age.bind(age))
 		add_child(age_button);age_buttons.append(age_button)
-	var minus:=Button.new();minus.text="−";minus.tooltip_text="Vähenda tehnoloogiapuud";minus.pressed.connect(change_zoom.bind(-0.1));add_child(minus);elements.minus=minus
+	var minus:=Button.new();minus.tooltip_text="Vähenda tehnoloogiapuud";ActionArt.decorate(minus,"zoom_out",21);minus.pressed.connect(change_zoom.bind(-0.1));add_child(minus);elements.minus=minus
 	var scale_label:=Label.new();scale_label.text="%d%%" % roundi(zoom_level*100);scale_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;add_child(scale_label);elements.scale_label=scale_label
-	var plus:=Button.new();plus.text="+";plus.tooltip_text="Suurenda tehnoloogiapuud";plus.pressed.connect(change_zoom.bind(0.1));add_child(plus);elements.plus=plus
+	var plus:=Button.new();plus.tooltip_text="Suurenda tehnoloogiapuud";ActionArt.decorate(plus,"zoom_in",21);plus.pressed.connect(change_zoom.bind(0.1));add_child(plus);elements.plus=plus
 	detail_picture=TextureRect.new();detail_picture.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	detail_picture.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;detail_picture.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	add_child(detail_picture);elements.detail_picture=detail_picture
@@ -79,12 +81,12 @@ func _ready() -> void:
 	detail=Label.new();detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	detail.add_theme_color_override("font_color",Color("f6e6c2"));detail.add_theme_font_size_override("font_size",12);detail.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	detail_scroll.add_child(detail)
-	var start:=Button.new();start.text="Alusta uurimist";start.pressed.connect(start_selected);add_child(start);elements.start=start
+	var start:=Button.new();start.text="Alusta uurimist";ActionArt.decorate(start,"research",22);start.pressed.connect(start_selected);add_child(start);elements.start=start
 	var gold:=StyleBoxFlat.new();gold.bg_color=Color("c8a465");gold.set_corner_radius_all(3)
 	var gold_disabled:=gold.duplicate();gold_disabled.bg_color=Color("655b47")
 	start.add_theme_stylebox_override("normal",gold);start.add_theme_stylebox_override("hover",gold);start.add_theme_stylebox_override("disabled",gold_disabled)
 	start.add_theme_color_override("font_color",Color("20190c"));start.add_theme_color_override("font_disabled_color",Color("292820"))
-	var add:=Button.new();add.text="Lisa järjekorda";add.pressed.connect(queue_selected);add_child(add);elements.queue=add
+	var add:=Button.new();add.text="Lisa järjekorda";ActionArt.decorate(add,"journal",22);add.pressed.connect(queue_selected);add_child(add);elements.queue=add
 	queue_label=Label.new();queue_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;queue_label.visible=false
 	queue_label.add_theme_color_override("font_color",Color("f6e6c2"));add_child(queue_label);elements.queue_label=queue_label
 	for i in 5:
@@ -185,8 +187,9 @@ func refresh() -> void:
 	elements.scroll.set_deferred("scroll_vertical",previous_scroll)
 	update_research_text(r)
 	elements.tree_summary.text="%d uuritud · %d saadaval · %d järgmist hallina" % [r.known.size(),progression.ids.size()-r.known.size()-progression.previews.size(),progression.previews.size()]
-	pause_button.text="▶ Jätka" if r.paused else "Ⅱ Peata"
-	pause_button.tooltip_text="Peatamisel jääb uurimise edenemine alles."
+	pause_button.text="Jätka" if r.paused else "Peata"
+	pause_button.tooltip_text="Jätka uurimist" if r.paused else "Peata uurimine. Edenemine säilib."
+	ActionArt.decorate(pause_button,"play" if r.paused else "pause",20)
 	pause_button.disabled=r.active==null and r.queue.is_empty()
 	var names: Array[String]=[]
 	for id in r.queue:names.append(str(techs[id].name))
@@ -200,6 +203,7 @@ func refresh() -> void:
 		button.text="+" if id.is_empty() else ""
 		button.disabled=id.is_empty()
 		button.tooltip_text=("Aktiivne: " if i==0 else "Eemalda järjekorrast: ")+str(techs.get(id,{}).get("name","")) if not id.is_empty() else "Tühi järjekorrakoht"
+		button.accessibility_name=button.tooltip_text
 	layout()
 	refresh_detail()
 

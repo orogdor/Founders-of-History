@@ -1,5 +1,7 @@
 extends Control
 
+const ActionArt=preload("res://scripts/ui_action_art.gd")
+
 const UI := "res://assets/ui/"
 const ResearchScreen = preload("res://scripts/research_screen.gd")
 const DockMenu = preload("res://scripts/dock_menu.gd")
@@ -68,11 +70,15 @@ func _ready() -> void:
 	resource_overlay.host=host
 	add_child(resource_overlay);move_child(resource_overlay,0)
 	map_actions=PopupMenu.new()
-	for label in ["Näita / peida ressursid","Näita / peida avastamata ala","Vali asunik","Ava linn / asunik","Vali väe siht","Ava valitud ruudu detailkaart","Linnade ülevaade","Vali oma armee","Automaatne avastamine","Vaata vastase asulat","Kõnni detailkaardil"]:map_actions.add_item(label)
+	for entry in [["Näita või peida ressursid","wood"],["Näita või peida avastamata ala","layers"],["Vali asunik","settler"],["Ava linn või asunik","city"],["Vali väe siht","army"],["Ava valitud ruudu detailkaart","map"],["Linnade ülevaade","house"],["Vali oma armee","guard"],["Automaatne avastamine","reroll"],["Vaata vastase asulat","relations"],["Kõnni detailkaardil","walk"]]:
+		map_actions.add_icon_item(ActionArt.texture(entry[1]),entry[0])
+		map_actions.set_item_icon_max_width(map_actions.item_count-1,24)
 	map_actions.id_pressed.connect(map_action)
 	add_child(map_actions)
 	selection_actions=PopupMenu.new();selection_actions.id_pressed.connect(context_action);add_child(selection_actions)
 	style_menu()
+	map_actions.theme=legacy_panel.theme
+	selection_actions.theme=legacy_panel.theme
 	dock_menu=Control.new()
 	dock_menu.set_script(DockMenu)
 	dock_menu.host=host;dock_menu.hud=self;dock_menu.theme=legacy_panel.theme
@@ -145,6 +151,7 @@ func image_button(name: String, asset: String, description: String, action: Call
 	node.ignore_texture_size = true
 	node.stretch_mode = TextureButton.STRETCH_SCALE
 	node.tooltip_text = description
+	node.accessibility_name=description
 	node.texture_focused=preload("res://assets/ui/hud_focus.svg")
 	node.mouse_entered.connect(func():
 		if not node.disabled:node.set_meta("rest_tint",node.self_modulate);node.self_modulate=Color(1.13,1.10,1.02,1))
@@ -189,12 +196,19 @@ func style_menu() -> void:
 	theme.set_color("font_color","Label",Color("f3deb1"))
 	theme.set_stylebox("normal","LineEdit",normal)
 	theme.set_color("font_color","LineEdit",Color("f3deb1"))
+	theme.set_stylebox("panel","PopupMenu",menu_box(Color("142936"),Color("ba9b57")))
+	theme.set_stylebox("hover","PopupMenu",hovered)
+	theme.set_color("font_color","PopupMenu",Color("f3deb1"))
+	theme.set_color("font_hover_color","PopupMenu",Color("fff0cc"))
+	theme.set_constant("v_separation","PopupMenu",9)
+	theme.set_constant("h_separation","PopupMenu",9)
 	legacy_panel.theme=theme
 func hotspot(name: String, description: String, action: Callable) -> void:
 	var node:=Button.new()
 	node.flat=true
 	node.focus_mode=Control.FOCUS_ALL
 	node.tooltip_text=description
+	node.accessibility_name=description
 	node.pressed.connect(action)
 	add_child(node);elements[name]=node
 
@@ -216,6 +230,9 @@ func build_hud() -> void:
 	var brand:=text_item("brand_name","Founders of History",17)
 	brand.add_theme_font_override("font",ui_bold)
 	brand.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+	var stock_bar:=Panel.new();stock_bar.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	stock_bar.add_theme_stylebox_override("panel",menu_box(Color("142936"),Color("92784b")))
+	add_child(stock_bar);elements.narrow_stock_bar=stock_bar
 	for pair in [["gold","res_gold"],["food","res_food"],["wood","res_wood"],["stone","res_stone"],["population","res_population"],["science","cmd_research"]]:
 		picture(pair[0]+"_icon","ui-art-v263_"+pair[1])
 		var value:=text_item(pair[0]+"_value","0",18)
@@ -266,15 +283,14 @@ func build_hud() -> void:
 	image_button("layers","ui-art-v303_map_layers","Kaardi tegevused",show_map_actions)
 	image_button("resource_layer","ui-art-v291_map_show","Näita või peida maardlaid",toggle_resource_layer)
 	image_button("map_switch","ui-art-v263_cmd_map","Vaheta kaardivaadet",func():host.toggle_detail())
-	var walk:=Button.new();walk.text="Kõnni";walk.tooltip_text="Kõnni detailkaardil esimese isiku vaates";walk.pressed.connect(func():host.fpv_walker.start());add_child(walk);elements.walk=walk
-	var wall_shape:=Button.new();wall_shape.tooltip_text="Sirge või kumer müür (C)";wall_shape.pressed.connect(host.toggle_wall_shape);add_child(wall_shape);elements.wall_shape=wall_shape
-	var wall_tier:=Button.new();wall_tier.tooltip_text="Puitvalli kõrgus: väike, madal, kõrge (T)";wall_tier.pressed.connect(host.toggle_wall_tier);add_child(wall_tier);elements.wall_tier=wall_tier
+	var walk:=Button.new();walk.text="Kõnni";walk.tooltip_text="Kõnni detailkaardil esimese isiku vaates";walk.pressed.connect(func():host.fpv_walker.start());add_child(walk);elements.walk=walk;ActionArt.decorate(walk,"walk",20)
+	var wall_shape:=Button.new();wall_shape.tooltip_text="Sirge või kumer müür (C)";wall_shape.pressed.connect(host.toggle_wall_shape);add_child(wall_shape);elements.wall_shape=wall_shape;ActionArt.decorate(wall_shape,"wall",20)
+	var wall_tier:=Button.new();wall_tier.tooltip_text="Puitvalli kõrgus: väike, madal, kõrge (T)";wall_tier.pressed.connect(host.toggle_wall_tier);add_child(wall_tier);elements.wall_tier=wall_tier;ActionArt.decorate(wall_tier,"wood_wall",20)
 	for item in [["cities","Linnad","card_cities"],["build","Ehitamine","card_build"],["armies","Armeed","card_armies"],["trade","Kaubandus","card_trade"],["diplomacy","Diplomaatia","card_diplomacy"],["journal","Päevik","card_journal"]]:
 		var available: bool=item[0] in ["cities","build","armies","trade","journal","diplomacy"]
 		image_button("card_"+item[0],"ui-art-v306_"+item[2],item[1],open_card.bind(item[0]),available)
 	picture("selection_frame","ui-art-v302_selection")
-	var info:=Button.new();info.flat=true;info.text="i";info.tooltip_text="Valitud üksuse käsud";info.add_theme_font_size_override("font_size",25)
-	info.add_theme_color_override("font_color",Color("e4c477"));info.pressed.connect(show_selection_actions);add_child(info);elements.selection_info=info
+	image_button("selection_info","ui-art-v303_map_layers","Valitud üksuse käsud",show_selection_actions)
 	image_button("selection_menu","ui-art-v306_settings","Menüü ja mängu seaded",toggle_menu)
 	var portrait:=picture("portrait","ui-art-v263_unit_settler")
 	var mask:=Shader.new()
@@ -332,10 +348,15 @@ func layout() -> void:
 	brand.add_theme_font_size_override("font_size",maxi(8,floori(17*header_font_scale)))
 	for stock in HEADER_STOCK:
 		labels[stock[0]+"_value"].add_theme_font_size_override("font_size",maxi(9,roundi(18*header_font_scale)))
-	if compact_hud:layout_compact_research(viewport)
+	var narrow:=viewport.x<720.0
+	elements.narrow_stock_bar.visible=narrow
+	labels.brand_name.visible=not narrow
+	if narrow:layout_narrow_header(viewport)
+	if compact_hud or narrow:layout_compact_research(viewport)
 	elif elements.research_frame.has_meta("full_art"):elements.research_frame.texture=elements.research_frame.get_meta("full_art")
 	layout_bottom(viewport)
-	if opening_guide != null:opening_guide.relayout(viewport, ui_scale)
+	if opening_guide!=null:opening_guide.relayout(viewport,ui_scale)
+	if is_instance_valid(host.mythic_world.ui):host.mythic_world.ui.relayout()
 	if stores_panel!=null and stores_panel.visible:position_stores()
 	if tile_panel!=null:
 		var tile_width:=minf(340.0*ui_scale,maxf(180.0,viewport.x*0.40))
@@ -343,9 +364,39 @@ func layout() -> void:
 		if tile_present!=null:tile_present.custom_minimum_size.x=tile_width-25
 		if tile_missing!=null:tile_missing.custom_minimum_size.x=tile_width-25
 
+func layout_narrow_header(viewport: Vector2) -> void:
+	var w:=viewport.x
+	var pixels:=1.0/ui_scale
+	place("header",0,-7,w,58,pixels)
+	place("brand_shield",6,4,34,34,pixels)
+	place("world_title",42,3,w-128,39,pixels)
+	place("world_toggle",42,3,w-128,39,pixels)
+	labels.world_title.add_theme_font_size_override("font_size",14)
+	place("pause",w-84,3,38,38,pixels)
+	place("settings",w-42,3,38,38,pixels)
+	place("narrow_stock_bar",6,43,w-12,31,pixels)
+	var keys:=["gold","food","wood","stone","population","science"]
+	var cell_width: float=(w-77.0)/keys.size()
+	for i in keys.size():
+		var key: String=keys[i]
+		var x: float=11.0+cell_width*i
+		place(key+"_icon",x,50,16,16,pixels)
+		place(key+"_value",x+17,45,cell_width-18,27,pixels)
+		place(key+"_button",x,44,cell_width,30,pixels)
+		labels[key+"_value"].add_theme_font_size_override("font_size",11)
+	place("clock",w-62,45,52,27,pixels)
+	labels.clock.add_theme_font_size_override("font_size",10)
+	place("status_back",6,79,w-12,29,pixels)
+	place("status_line",11,79,w-22,29,pixels)
+	labels.status_line.add_theme_font_size_override("font_size",11)
+	place("walk",9,230,107,32,pixels)
+	place("wall_shape",9,265,107,32,pixels)
+	place("wall_tier",9,300,107,32,pixels)
+
 func layout_compact_research(viewport: Vector2) -> void:
-	var fit:=clampf(viewport.y/900.0*.95*sqrt(user_ui_scale),.85,1.15)
-	var origin:=Vector2(8,maxf(48,52*ui_scale))
+	var narrow:=viewport.x<720.0
+	var fit:=clampf(viewport.x/740.0,.48,.68) if narrow else clampf(viewport.y/900.0*.95*sqrt(user_ui_scale),.85,1.15)
+	var origin:=Vector2(8,113 if narrow else maxf(48,52*ui_scale))
 	var frame: TextureRect=elements.research_frame
 	if not frame.has_meta("full_art"):frame.set_meta("full_art",frame.texture)
 	if not card_atlases.has("research"):
@@ -353,14 +404,14 @@ func layout_compact_research(viewport: Vector2) -> void:
 	frame.texture=card_atlases.research;frame.position=origin;frame.size=Vector2(180,140)*fit
 	for spec in [["research_icon",Vector2(46,14),Vector2(90,90)],["research_name",Vector2(25,102),Vector2(130,30)],["research_progress",Vector2(50,137),Vector2(90,4)]]:
 		var node: Control=elements[spec[0]];node.position=origin+spec[1]*fit;node.size=spec[2]*fit
-	labels.research_name.add_theme_font_size_override("font_size",maxi(11,roundi(14*fit)))
+	labels.research_name.add_theme_font_size_override("font_size",10 if narrow else maxi(11,roundi(14*fit)))
 	for i in 4:
 		var slot: Control=elements["research_queue_"+str(i)];slot.position=origin+Vector2(i*42,150)*fit;slot.size=Vector2(38,38)*fit
 		elements["research_queue_plus_"+str(i)].add_theme_font_size_override("font_size",maxi(13,roundi(20*fit)))
 	elements.research_all.position=origin+Vector2(168,150)*fit;elements.research_all.size=Vector2(38,38)*fit
 
 func layout_bottom(viewport: Vector2) -> void:
-	if compact_hud:
+	if compact_hud or viewport.x<720.0:
 		layout_compact_bottom(viewport);return
 	for key: String in ["cities","build","armies","trade","diplomacy","journal"]:
 		var card: TextureButton=elements["card_"+key]
@@ -404,17 +455,24 @@ func layout_bottom(viewport: Vector2) -> void:
 func layout_compact_bottom(viewport: Vector2) -> void:
 	var scale_fit:=minf(ui_scale,minf(viewport.x/1560.0,viewport.y/850.0))*.74
 	var ratio:=scale_fit/ui_scale;var right:=viewport.x/scale_fit;var bottom:=viewport.y/scale_fit
+	var narrow:=viewport.x<720.0
+	var map_bottom:=bottom-76.0/scale_fit if narrow else bottom
 	place("footer",0,bottom-34,right,34,ratio)
-	place("map_frame",0,bottom-401,344,376,ratio)
-	place("minimap",28.2,bottom-307.4,232,232,ratio)
-	place("zoom_in",115,bottom-378,62,64,ratio);place("zoom_out",172,bottom-367,62,64,ratio)
-	place("center",230,bottom-341,62,64,ratio);place("layers",267,bottom-281,62,64,ratio)
-	place("resource_layer",267,bottom-209,62,64,ratio);place("map_switch",26,bottom-375,73,72,ratio)
-	var left:=354.0;var available:=right-left-374.0;var gap:=12.0
-	var card_width:=minf(168.0,(available-gap*5)/6);var card_height:=card_width*1.1
-	var card_y:=bottom-48-card_height;var strip_width:=card_width*6+gap*5;var strip_x:=left+(available-strip_width)*.5
+	place("map_frame",0,map_bottom-401,344,376,ratio)
+	place("minimap",28.2,map_bottom-307.4,232,232,ratio)
+	place("zoom_in",115,map_bottom-378,62,64,ratio);place("zoom_out",172,map_bottom-367,62,64,ratio)
+	place("center",230,map_bottom-341,62,64,ratio);place("layers",267,map_bottom-281,62,64,ratio)
+	place("resource_layer",267,map_bottom-209,62,64,ratio);place("map_switch",26,map_bottom-375,73,72,ratio)
+	var left:=10.0/scale_fit if narrow else 354.0
+	var available:=right-left*2.0 if narrow else right-left-374.0
+	var gap:=5.0/scale_fit if narrow else 12.0
+	var card_width: float=(available-gap*5.0)/6.0
+	if not narrow:card_width=minf(168.0,card_width)
+	var card_height:=minf(66.0/scale_fit,card_width*1.07) if narrow else card_width*1.1
+	var card_y:=bottom-(8.0/scale_fit if narrow else 48.0)-card_height
+	var strip_width:=card_width*6+gap*5;var strip_x:=left+(available-strip_width)*.5
 	place("dock_background",strip_x-14,card_y-12,strip_width+28,card_height+24,ratio)
-	var names:=["Linnad","Ehita","Väed","Kaubandus","Diplomaatia","Päevik"]
+	var names:=["Linnad","Ehita","Väed","Turg","Suhted","Päevik"] if narrow else ["Linnad","Ehita","Väed","Kaubandus","Diplomaatia","Päevik"]
 	for i in 6:
 		var key: String=["cities","build","armies","trade","diplomacy","journal"][i]
 		var card: TextureButton=elements["card_"+key]
@@ -428,18 +486,35 @@ func layout_compact_bottom(viewport: Vector2) -> void:
 			caption=Panel.new();caption.name="Caption";caption.mouse_filter=Control.MOUSE_FILTER_IGNORE;card.add_child(caption)
 			caption.add_theme_stylebox_override("panel",menu_box(Color(.045,.09,.13,.94),Color("9c7b43")))
 			var label:=Label.new();label.name="Name";label.mouse_filter=Control.MOUSE_FILTER_IGNORE;label.text=names[i];label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);caption.add_child(label)
-		caption.show();caption.position=Vector2(0,card.size.y-24);caption.size=Vector2(card.size.x,24)
-		caption.get_node("Name").add_theme_font_size_override("font_size",clampi(roundi(18*scale_fit),11,15))
-	place("selection_frame",right-384,bottom-408,384,386,ratio)
-	place("selection_info",right-180,bottom-385,63,62,ratio);place("selection_menu",right-111,bottom-389,65,69,ratio)
-	place("portrait",right-273,bottom-311,226,185,ratio);place("selection_name",right-273,bottom-128,226,47,ratio)
+		var caption_height:=16.0 if narrow else 24.0
+		caption.show();caption.position=Vector2(0,card.size.y-caption_height);caption.size=Vector2(card.size.x,caption_height)
+		caption.get_node("Name").text=names[i]
+		caption.get_node("Name").add_theme_font_size_override("font_size",10 if narrow else clampi(roundi(18*scale_fit),11,15))
+	place("selection_frame",right-384,map_bottom-408,384,386,ratio)
+	place("selection_info",right-180,map_bottom-385,63,62,ratio);place("selection_menu",right-111,map_bottom-389,65,69,ratio)
+	place("portrait",right-273,map_bottom-311,226,185,ratio);place("selection_name",right-273,map_bottom-128,226,47,ratio)
 	labels.selection_name.add_theme_font_size_override("font_size",maxi(11,roundi(19*scale_fit)))
-	place("action_0",right-363,bottom-281,77,77,ratio);place("action_1",right-323,bottom-343,77,77,ratio)
-	place("action_2",right-259,bottom-383,77,77,ratio);place("action_3",right-363,bottom-200,77,77,ratio)
+	place("action_0",right-363,map_bottom-281,77,77,ratio);place("action_1",right-323,map_bottom-343,77,77,ratio)
+	place("action_2",right-259,map_bottom-383,77,77,ratio);place("action_3",right-363,map_bottom-200,77,77,ratio)
+	if narrow:
+		var bottom_px: float=map_bottom*scale_fit
+		var pixels:=1.0/ui_scale
+		var tools_y:=maxf(52.0,bottom_px-123.0)
+		for i in 6:
+			place(["map_switch","zoom_in","zoom_out","center","layers","resource_layer"][i],6.0+34.0*i,tools_y,32,32,pixels)
+		place("map_frame",4,bottom_px-88,89,87,pixels)
+		place("minimap",11,bottom_px-66,61,59,pixels)
+		place("selection_frame",viewport.x-100,bottom_px-100,100,98,pixels)
+		place("portrait",viewport.x-78,bottom_px-76,61,48,pixels)
+		place("selection_name",viewport.x-89,bottom_px-30,82,20,pixels)
+		place("selection_info",viewport.x-112,bottom_px-92,34,34,pixels)
+		for i in 4:
+			place("action_"+str(i),viewport.x-148+i*35,bottom_px-142,33,33,pixels)
 	if dock_menu!=null:
 		var expanded_width:=clampf(150.0*user_ui_scale,132.0,180.0)
 		var expanded_height:=minf(expanded_width*1.5,viewport.y*.34)
-		dock_menu.set_geometry(Vector2(left*scale_fit,viewport.y-32-expanded_height),Vector2(available*scale_fit,expanded_height),Vector2(expanded_width,expanded_height))
+		var dock_bottom: float=card_y*scale_fit-8.0 if narrow else viewport.y-32.0
+		dock_menu.set_geometry(Vector2(left*scale_fit,dock_bottom-expanded_height),Vector2(available*scale_fit,expanded_height),Vector2(expanded_width,expanded_height))
 
 func toggle_resource_layer() -> void:
 	var automatic: bool=host.selected_entity=="settler" and (not host.city_created or host.settler_mode)
@@ -494,7 +569,7 @@ func rebuild_stores(keys: Array) -> void:
 	stores_values.clear()
 	var header:=HBoxContainer.new();stores_body.add_child(header)
 	var title:=Label.new();title.text="Linna varud" if host.city_created else "Asuniku varud";title.size_flags_horizontal=Control.SIZE_EXPAND_FILL;title.add_theme_font_size_override("font_size",maxi(12,roundi(19*ui_scale)));header.add_child(title)
-	var close:=Button.new();close.text="×";close.pressed.connect(func():stores_panel.visible=false);header.add_child(close)
+	var close:=Button.new();close.text="×";close.tooltip_text="Sulge varud";close.accessibility_name=close.tooltip_text;close.pressed.connect(func():stores_panel.visible=false);header.add_child(close)
 	for key in keys:
 		var row:=HBoxContainer.new();row.add_theme_constant_override("separation",7);stores_body.add_child(row)
 		var image:=TextureRect.new();image.custom_minimum_size=Vector2.ONE*maxf(22.0,28.0*ui_scale);image.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;image.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -549,7 +624,7 @@ func context_action(index: int) -> void:
 				0:dock_menu.open_menu("city")
 				1:dock_menu.open_menu("build")
 				2:host.show_training()
-				3:dock_menu.open_menu("trade")
+				3:host.show_basic_labor()
 		"ship":
 			match index:
 				0:host.begin_ship_order()
@@ -588,7 +663,7 @@ func update_context_actions() -> void:
 		"inspection":specs=[["ui-art-v263_cmd_map","Vaheta kaarti",true],["ui-art-v263_cmd_research","Avastused",true],["ui-art-v263_cmd_city","Sündmused",true],["ui-art-v263_cmd_city","Diplomaatia",true]]
 		"detail_unit":specs=[["ui-art-v303_action_move","Liigu",true],["ui-art-v263_cmd_army","Armeed",true],["ui-art-v303_action_stop","Peata",true],["ui-art-v303_action_focus","Keskenda",true]]
 		"building":specs=[["ui-art-v263_cmd_city","Hoone teave",true],["ui-art-v263_cmd_build","Ehitamine",true],["ui-art-v263_unit_worker","Töölised",true],["ui-art-v303_action_focus","Keskenda",true]]
-		"city":specs=[["ui-art-v263_cmd_city","Linna ülevaade",true],["ui-art-v263_cmd_build","Ehita",true],["ui-art-v263_cmd_army","Värba",true],["ui-art-v263_res_gold","Kaubandus",true]]
+		"city":specs=[["ui-art-v263_cmd_city","Linna ülevaade",true],["ui-art-v263_cmd_build","Ehita",true],["ui-art-v263_cmd_army","Värba",true],["ui-art-v263_unit_worker","Tööjõud",true]]
 		"ship":specs=[["ui-art-v303_action_move","Sõida või maabu",true],["ui-art-v263_unit_settler","Laadi asunik",true],["ui-art-v263_cmd_army","Laadi armee",true],["ui-art-v303_action_stop","Peata",true]]
 		"merchant":specs=[["ui-art-v263_res_gold","Kaubandus",true],["ui-art-v263_cmd_map","Kaart",true],["ui-art-v263_cmd_city","Sündmused",true],["ui-art-v303_action_focus","Keskenda",true]]
 		"army":
@@ -600,20 +675,29 @@ func update_context_actions() -> void:
 		var path: String=UI+str(specs[i][0])+".webp"
 		if button.texture_normal.resource_path!=path:button.texture_normal=load(path)
 		button.tooltip_text=str(specs[i][1])+(" · pole veel saadaval" if not specs[i][2] else "")
+		button.accessibility_name=button.tooltip_text
 		button.disabled=not specs[i][2]
 		button.modulate=Color.WHITE if specs[i][2] else Color(0.58,0.58,0.58,1)
+
 func show_map_actions() -> void:
-	map_actions.position=Vector2i(get_viewport().get_mouse_position())
-	map_actions.reset_size()
-	map_actions.popup()
+	open_action_popup(map_actions,elements.layers)
+
+func open_action_popup(popup: PopupMenu, trigger: Control) -> void:
+	popup.reset_size()
+	var viewport:=get_viewport_rect().size
+	var area:=trigger.get_global_rect()
+	var wanted:=Vector2(area.position.x,area.position.y-popup.size.y-4.0)
+	popup.position=Vector2i(clampf(wanted.x,4.0,maxf(4.0,viewport.x-popup.size.x-4.0)),maxf(4.0,wanted.y))
+	popup.popup()
 
 func show_selection_actions() -> void:
 	selection_actions.clear()
 	for i in 4:
 		var button: TextureButton=elements["action_"+str(i)]
-		selection_actions.add_item(button.tooltip_text,i)
+		selection_actions.add_icon_item(button.texture_normal,button.tooltip_text,i)
+		selection_actions.set_item_icon_max_width(i,24)
 		selection_actions.set_item_disabled(i,button.disabled)
-	selection_actions.position=Vector2i(get_viewport().get_mouse_position());selection_actions.reset_size();selection_actions.popup()
+	open_action_popup(selection_actions,elements.selection_info)
 
 func map_action(id: int) -> void:
 	match id:
@@ -766,9 +850,12 @@ func _process(delta: float) -> void:
 	if portrait.texture.resource_path != UI+desired+".webp":portrait.texture=art(desired)
 	update_context_actions()
 	var mythic_selected: bool=is_instance_valid(host.mythic_world.ui) and host.mythic_world.ui.inspector.visible
-	for key: String in ["selection_frame","selection_info","selection_menu","portrait","selection_name"]:elements[key].visible=not mythic_selected
+	for key: String in ["selection_frame","selection_info","selection_menu","portrait","selection_name"]:
+		elements[key].visible=not mythic_selected and (key!="selection_menu" or get_viewport_rect().size.x>=720.0)
 	if mythic_selected:
 		for i in 4:elements["action_"+str(i)].hide()
 	var pause_button: TextureButton=elements.pause
 	var pause_art: String="ui-art-v306_play" if host.simulation_paused else "ui-art-v306_pause"
 	if pause_button.texture_normal.resource_path != UI+pause_art+".webp":pause_button.texture_normal=art(pause_art)
+	pause_button.tooltip_text="Jätka mängu (tühik)" if host.simulation_paused else "Peata mäng (tühik)"
+	pause_button.accessibility_name=pause_button.tooltip_text

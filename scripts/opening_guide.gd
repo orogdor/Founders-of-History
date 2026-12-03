@@ -1,5 +1,7 @@
 extends PanelContainer
 
+const ActionArt=preload("res://scripts/ui_action_art.gd")
+
 const BuildFeedback = preload("res://scripts/build_feedback.gd")
 const CityNeeds = preload("res://scripts/city_needs.gd")
 const Economy = preload("res://scripts/economy_rules.gd")
@@ -51,6 +53,7 @@ func _ready() -> void:
 	dismiss = Button.new()
 	dismiss.text = "×"
 	dismiss.tooltip_text = "Peida algusjuhis selleks mänguks"
+	dismiss.accessibility_name=dismiss.tooltip_text
 	dismiss.pressed.connect(func():host.game.openingGuideDismissed=true;hide())
 	heading.add_child(dismiss)
 	explanation = make_label(Color("eceee6"))
@@ -93,10 +96,10 @@ func make_button() -> Button:
 	return button
 
 func relayout(viewport: Vector2, scale: float) -> void:
-	layout_width = minf(350.0 * maxf(0.86, scale), viewport.x * 0.43)
+	layout_width = minf(350.0 * maxf(0.86, scale), viewport.x * (0.62 if viewport.x<720.0 else 0.43))
 	rows.custom_minimum_size.x = layout_width - 24.0
 	actions.vertical = layout_width < 260.0
-	position = Vector2(viewport.x - layout_width - 12.0, maxf(56.0, 68.0 * scale))
+	position = Vector2(viewport.x - layout_width - 12.0, 113.0 if viewport.x<720.0 else maxf(56.0, 68.0 * scale))
 	size = Vector2(layout_width, 0.0)
 	var body_size := clampi(roundi(16.0 * scale), 13, 21)
 	for label in [explanation, stocks, primary, secondary]:
@@ -411,12 +414,29 @@ func set_panel(heading: String, description: String, summary: String, close := t
 	dismiss.visible = close
 	show()
 
+const GUIDE_ART:={
+	"Ava asuniku kaart":"map","Kinnita linnakoht":"settler","Ava ehitusplats":"build",
+	"Ehita elamu":"house","Ava elamu ehitus":"house","Varu puitu":"wood",
+	"Korjajad":"workers","Ava korjajad":"workers","Ava toiduhoone":"food","Kindlusta toit":"food",
+	"Uuri jahti":"research","Linna ülevaade":"city","Väed":"army","Ava kaubandus":"trade",
+	"Diplomaatia":"relations","Valmista kaitse ette":"wall","Kaitse uurimisse":"research",
+	"Ehita kivimurd":"stone","Ehita valvetorn":"tower","‹ Eelmine":"back","Järgmine ›":"house"
+}
+
+func guide_art(label: String) -> String:
+	return str(GUIDE_ART.get(label,"build"))
+
 func set_buttons(a: String, action_a: Callable, b: String, action_b: Callable) -> void:
 	primary_action = action_a
 	secondary_action = action_b
 	primary.visible = not a.is_empty()
 	secondary.visible = not b.is_empty()
-	if primary.text != a:primary.text = a
-	if secondary.text != b:secondary.text = b
+	for entry in [[primary,a],[secondary,b]]:
+		var button: Button=entry[0]
+		var label: String=entry[1]
+		if button.text==label:continue
+		button.text=label
+		button.tooltip_text=label
+		ActionArt.decorate(button,guide_art(label),19)
 	actions.visible = primary.visible or secondary.visible
 	size = Vector2(layout_width, 0.0)

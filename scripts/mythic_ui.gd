@@ -118,7 +118,16 @@ func _process(delta: float) -> void:
 
 func relayout() -> void:
 	var viewport:=get_viewport_rect().size
-	launcher.position=Vector2(viewport.x-64,72);launcher.size=Vector2(48,48)
+	var anchor: Control=host.game_hud.elements.get("resource_layer")
+	var compact: bool=viewport.x<720.0
+	var side:=34.0 if compact else maxf(34.0,anchor.size.x)
+	launcher.position=anchor.position+(Vector2(anchor.size.x+4.0,0.0) if compact else Vector2(0.0,anchor.size.y+4.0))
+	launcher.custom_minimum_size=Vector2(side,side)
+	launcher.size=launcher.custom_minimum_size
+	launcher.accessibility_name="Olendite atlas"
+	if compact:
+		launcher.add_theme_stylebox_override("normal",style(Color("1c3344"),Color("887044"),3))
+		launcher.add_theme_stylebox_override("hover",style(Color("30485a"),Color("cfb570"),3))
 	var width:=minf(940,viewport.x-30);var height:=minf(690,viewport.y-80)
 	catalog.position=Vector2((viewport.x-width)*.5,(viewport.y-height)*.5);catalog.size=Vector2(width,height)
 	cards.columns=4 if width>=800 else 3 if width>=600 else 2

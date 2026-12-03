@@ -1,5 +1,7 @@
 extends Control
 
+const ActionArt=preload("res://scripts/ui_action_art.gd")
+
 var host: Node
 var hud: Control
 var seed: LineEdit
@@ -103,7 +105,7 @@ func _ready() -> void:
 	if hud.ui_bold!=null:heading.add_theme_font_override("font",hud.ui_bold)
 	back_button=add_button(page_header,"Tagasi",show_home)
 	back_button.size_flags_vertical=Control.SIZE_SHRINK_CENTER
-	icon_for(back_button,"v263_cmd_map")
+	ActionArt.decorate(back_button,"back",20)
 	var divider:=HSeparator.new();page_layout.add_child(divider)
 	var rule:=StyleBoxLine.new();rule.color=Color("77664a");rule.thickness=1
 	divider.add_theme_stylebox_override("separator",rule)
@@ -229,8 +231,8 @@ func _ready() -> void:
 	add_button(saves_body,"Salvesta mäng",save_game)
 	add_button(saves_body,"Laadi automaatsalvestus",load_game)
 	slots=VBoxContainer.new();saves_body.add_child(slots)
-	add_button(saves_body,"↓ Ekspordi Godoti salvestus (.json)",func():export_dialog.popup_centered_ratio(0.8))
-	add_button(saves_body,"↑ Impordi veebi või Godoti salvestus (.json)",func():import_dialog.popup_centered_ratio(0.8))
+	add_button(saves_body,"Ekspordi salvestus",func():export_dialog.popup_centered_ratio(0.8))
+	add_button(saves_body,"Impordi salvestus",func():import_dialog.popup_centered_ratio(0.8))
 	export_dialog=FileDialog.new();export_dialog.access=FileDialog.ACCESS_FILESYSTEM
 	export_dialog.file_mode=FileDialog.FILE_MODE_SAVE_FILE;export_dialog.add_filter("*.json ; JSON-fail")
 	export_dialog.current_file="Founders-of-History.json";export_dialog.file_selected.connect(export_game);add_child(export_dialog)
@@ -288,9 +290,12 @@ func add_label(parent: Node,text: String,font_size: int,color: Color) -> Label:
 
 func add_button(parent: Node,text: String,action: Callable,primary:=false) -> Button:
 	var button:=Button.new();button.text=text;button.custom_minimum_size.y=45;button.pressed.connect(action);parent.add_child(button)
-	if text.begins_with("Salvesta") or text.begins_with("Laadi") or "salvestus" in text:
-		icon_for(button,"v306_card_journal")
-	elif text.begins_with("Uus mäng"):icon_for(button,"v306_play")
+	if text.begins_with("Salvesta") or text.begins_with("Ekspordi"):
+		ActionArt.decorate(button,"save",27)
+	elif text.begins_with("Laadi") or text.begins_with("Impordi"):
+		ActionArt.decorate(button,"load",27)
+	elif text=="Juhuslik":ActionArt.decorate(button,"reroll",22)
+	elif text=="Tagasi":ActionArt.decorate(button,"back",20)
 	if primary:
 		var gold:=StyleBoxFlat.new();gold.bg_color=Color("d7b571");gold.border_color=Color("f7df9c");gold.set_border_width_all(1);gold.set_corner_radius_all(5)
 		gold.content_margin_left=15;gold.content_margin_right=15
@@ -306,6 +311,7 @@ func icon_for(button: Button,key: String) -> void:
 	button.icon=load("res://assets/ui/ui-art-"+key+".webp")
 	button.expand_icon=true
 	button.add_theme_constant_override("icon_max_width",34)
+	button.accessibility_name=button.text
 
 func tile(caption: String,key: String,action: Callable,primary:=false) -> Button:
 	var button:=add_button(home,caption,action,primary)
@@ -429,7 +435,7 @@ func toggle_reveal() -> void:
 	host.toggle_fog();update_reveal()
 
 func update_reveal() -> void:
-	reveal_button.text="🗺 Kogu kaart: "+("sees" if host.reveal_all else "väljas")
+	reveal_button.text="Kogu kaart · "+("sees" if host.reveal_all else "väljas")
 
 func start_new() -> void:
 	if host.generation_thread!=null:show_status("Oota, kuni maailma laadimine lõpeb.");return

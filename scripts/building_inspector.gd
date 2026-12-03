@@ -1,5 +1,7 @@
 extends PanelContainer
 
+const ActionArt=preload("res://scripts/ui_action_art.gd")
+
 const BuildFeedback = preload("res://scripts/build_feedback.gd")
 const Economy=preload("res://scripts/economy_rules.gd")
 const Research=preload("res://scripts/research_rules.gd")
@@ -44,7 +46,7 @@ func _ready() -> void:
 	var header:=HBoxContainer.new();body.add_child(header)
 	title_label=Label.new();title_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL;title_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	title_label.add_theme_font_size_override("font_size",19);title_label.add_theme_font_override("font",bold);title_label.add_theme_color_override("font_color",Color("f1d795"));header.add_child(title_label)
-	var close:=Button.new();close.text="✕";close.custom_minimum_size=Vector2(40,40);close.tooltip_text="Sulge hoone info";close.pressed.connect(dismiss);header.add_child(close)
+	var close:=Button.new();close.text="✕";close.custom_minimum_size=Vector2(40,40);close.tooltip_text="Sulge hoone info";close.accessibility_name=close.tooltip_text;close.pressed.connect(dismiss);header.add_child(close)
 	preview=TextureRect.new();preview.custom_minimum_size.y=112;preview.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;preview.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;preview.mouse_filter=Control.MOUSE_FILTER_IGNORE;body.add_child(preview)
 	fort_choices=HBoxContainer.new();fort_choices.visible=false;fort_choices.add_theme_constant_override("separation",6);body.add_child(fort_choices)
 	caption=Label.new();caption.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;caption.add_theme_font_size_override("font_size",11);body.add_child(caption)
@@ -61,9 +63,9 @@ func _ready() -> void:
 	worker_limit=SpinBox.new();worker_limit.min_value=0;worker_limit.step=0.01;worker_limit.custom_arrow_step=0.25;worker_limit.custom_minimum_size.x=84
 	worker_limit.value_changed.connect(change_workers);worker_row.add_child(worker_limit)
 	var actions:=HFlowContainer.new();actions.add_theme_constant_override("h_separation",6);actions.add_theme_constant_override("v_separation",6);body.add_child(actions)
-	design_button=Button.new();design_button.text="✎ Kujunda";design_button.pressed.connect(host.open_selected_house_designer);actions.add_child(design_button)
-	station_guard=Button.new();station_guard.text="♟ Saada müürile";station_guard.pressed.connect(func():host.change_wall_garrison(false);refresh());actions.add_child(station_guard)
-	release_guard=Button.new();release_guard.text="↩ Kutsu müürilt";release_guard.pressed.connect(func():host.change_wall_garrison(true);refresh());actions.add_child(release_guard)
+	design_button=Button.new();design_button.text="Kujunda";design_button.pressed.connect(host.open_selected_house_designer);actions.add_child(design_button)
+	station_guard=Button.new();station_guard.text="Saada müürile";station_guard.pressed.connect(func():host.change_wall_garrison(false);refresh());actions.add_child(station_guard)
+	release_guard=Button.new();release_guard.text="Kutsu müürilt";release_guard.pressed.connect(func():host.change_wall_garrison(true);refresh());actions.add_child(release_guard)
 	wood_upgrade=Button.new();wood_upgrade.pressed.connect(func():host.upgrade_selected_wall("auto");refresh());actions.add_child(wood_upgrade)
 	stone_upgrade=Button.new();stone_upgrade.pressed.connect(func():host.upgrade_selected_wall("stone");refresh());actions.add_child(stone_upgrade)
 	upgrade=Button.new();upgrade.pressed.connect(upgrade_house);actions.add_child(upgrade)
@@ -74,11 +76,13 @@ func _ready() -> void:
 			var restored: bool=preload("res://scripts/mythic_rules.gd").restock(host.current_build_context(),animal_farm)
 			host.update_status("Kari täiendatud." if restored else "Vaja 12 kulda ja 5 toitu; karjas peab olema ruumi.");refresh())
 	actions.add_child(restock_herd)
-	rotate=Button.new();rotate.text="⟳ Pööra 90°";rotate.pressed.connect(rotate_building);actions.add_child(rotate)
-	remove=Button.new();remove.text="✕ Kustuta hoone";remove.pressed.connect(request_removal);actions.add_child(remove)
-	var staff:=Button.new();staff.text="♟ Töölised";staff.pressed.connect(func():host.show_basic_labor());actions.add_child(staff)
+	rotate=Button.new();rotate.text="Pööra 90°";rotate.pressed.connect(rotate_building);actions.add_child(rotate)
+	remove=Button.new();remove.text="Kustuta hoone";remove.pressed.connect(request_removal);actions.add_child(remove)
+	var staff:=Button.new();staff.text="Töölised";staff.pressed.connect(func():host.show_basic_labor());actions.add_child(staff)
 	toggle=Button.new();toggle.pressed.connect(toggle_building);actions.add_child(toggle)
-	for action in [design_button,station_guard,release_guard,wood_upgrade,stone_upgrade,upgrade,restock_herd,rotate,remove,staff,toggle]:
+	for pair in [[design_button,"edit"],[station_guard,"guard"],[release_guard,"back"],[wood_upgrade,"wood_wall"],[stone_upgrade,"wall"],[upgrade,"house"],[restock_herd,"pasture"],[rotate,"focus"],[remove,"stop"],[staff,"workers"],[toggle,"pause"]]:
+		var action: Button=pair[0]
+		ActionArt.decorate(action,pair[1],20)
 		action.custom_minimum_size=Vector2(100,43);action.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		action.add_theme_font_size_override("font_size",12)
 	confirm_remove=ConfirmationDialog.new();confirm_remove.title="Kustuta hoone";confirm_remove.dialog_text="Kustuta see hoone? Kulutatud materjale ei tagastata."
@@ -189,7 +193,9 @@ func refresh() -> void:
 	var needed: float=(required if b.type in Labor.IMPLEMENTED else 0.0) if ready else 1.0
 	worker_row.visible=needed>0 and b.type!="hall"
 	worker_limit.set_block_signals(true);worker_limit.max_value=needed;worker_limit.set_value_no_signal(0 if disabled else clampf(limit,0,needed));worker_limit.set_block_signals(false)
-	toggle.visible=b.type!="hall";toggle.text=("▶ Jätka tööd" if disabled else "Ⅱ Peata töö") if ready else ("▶ Jätka ehitust" if disabled else "Ⅱ Peata ehitus")
+	toggle.visible=b.type!="hall";toggle.text=("Jätka tööd" if disabled else "Peata töö") if ready else ("Jätka ehitust" if disabled else "Peata ehitus")
+	toggle.tooltip_text=toggle.text
+	ActionArt.decorate(toggle,"play" if disabled else "pause",20)
 	remove.visible=b.type!="hall";rotate.disabled=b.type in ["bridge","fisher","harbor","dock"]
 	remove.text = "Tühista ehitus" if not ready else "Lammuta hoone"
 	var unused := BuildingOperations.unused_construction_materials(b)
@@ -202,13 +208,13 @@ func refresh() -> void:
 		caption.text+="\nSõdureid saab müürile määrata ja sealt tagasi kutsuda."
 	var wood_plan:Dictionary=host.wall_upgrade_options(city,b,"auto")
 	wood_upgrade.visible=not wood_plan.has("error")
-	if wood_upgrade.visible:wood_upgrade.text="⬆ Kõrgem puitrajatis · "+format_resources(wood_plan.cost)
+	if wood_upgrade.visible:wood_upgrade.text="Kõrgem puitrajatis · "+format_resources(wood_plan.cost)
 	var stone_plan:Dictionary=host.wall_upgrade_options(city,b,"stone")
 	stone_upgrade.visible=not stone_plan.has("error")
-	if stone_upgrade.visible:stone_upgrade.text="⬆ Kivist rajatis · "+format_resources(stone_plan.cost)
+	if stone_upgrade.visible:stone_upgrade.text="Kivist rajatis · "+format_resources(stone_plan.cost)
 	var upgrade_plan:=BuildingOperations.house_upgrade_preview(host.game,city,b)
 	upgrade.visible=not upgrade_plan.has("error")
-	if upgrade.visible:upgrade.text="⬆ Suurem elamu (×2) · "+format_resources(upgrade_plan.cost)
+	if upgrade.visible:upgrade.text="Suurem elamu (×2) · "+format_resources(upgrade_plan.cost)
 	if visible:call_deferred("layout")
 
 func change_workers(value: float) -> void:

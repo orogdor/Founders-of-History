@@ -1,5 +1,7 @@
 extends Control
 
+const ActionArt=preload("res://scripts/ui_action_art.gd")
+
 const Economy=preload("res://scripts/economy_rules.gd")
 const BuildFeedback = preload("res://scripts/build_feedback.gd")
 const CityRules=preload("res://scripts/city_build_rules.gd")
@@ -59,7 +61,7 @@ func _ready() -> void:
 	visible=false
 	back=make_card("Tagasi","cmd_map","",func():close_menu())
 	add_child(back)
-	tall_back=Button.new();tall_back.text="← Tagasi";tall_back.visible=false;tall_back.pressed.connect(close_menu);add_child(tall_back)
+	tall_back=Button.new();tall_back.text="Tagasi";ActionArt.decorate(tall_back,"back",19);tall_back.visible=false;tall_back.pressed.connect(close_menu);add_child(tall_back)
 	var tall_style:=StyleBoxFlat.new();tall_style.bg_color=Color("182f40");tall_style.border_color=Color("b38e4c");tall_style.set_border_width_all(1);tall_style.set_corner_radius_all(10)
 	var tall_hover:=tall_style.duplicate();tall_hover.bg_color=Color("294457")
 	tall_back.add_theme_stylebox_override("normal",tall_style);tall_back.add_theme_stylebox_override("hover",tall_hover);tall_back.add_theme_stylebox_override("pressed",tall_hover)
@@ -280,6 +282,7 @@ func rebuild_categories(available: Array) -> void:
 		var id: String=entry[0];var count:=int(counts.get(id,0))
 		if count==0:continue
 		var button:=Button.new();button.text=str(entry[1])+" "+str(count)
+		ActionArt.decorate(button,{"all":"build","housing":"house","food":"food","resources":"wood","military":"wall","science":"research","services":"services"}[id],19)
 		button.toggle_mode=true;button.button_pressed=build_category==id
 		button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		button.custom_minimum_size.y=24.0
@@ -624,7 +627,7 @@ func populate_buildings(filter: String) -> void:
 				choices.add_child(arrow)
 			refresh_build_card(city,entry)
 		elif not designer_id.is_empty():
-			var design:=Button.new();design.text="✎";design.tooltip_text="Kujunda uute hoonete plaan";design.set_anchors_preset(Control.PRESET_TOP_RIGHT);design.position=Vector2(-25,2);design.custom_minimum_size=Vector2(23,23);design.pressed.connect(host.open_type_house_designer.bind(type,i));card.add_child(design)
+			var design:=Button.new();design.tooltip_text="Kujunda uute hoonete plaan";ActionArt.decorate(design,"edit",17);design.set_anchors_preset(Control.PRESET_TOP_RIGHT);design.position=Vector2(-25,2);design.custom_minimum_size=Vector2(23,23);design.pressed.connect(host.open_type_house_designer.bind(type,i));card.add_child(design)
 		visible_count+=1
 	if visible_count==0:
 		var empty:=Label.new();empty.text="Ehitisi ei leitud."
@@ -680,7 +683,7 @@ func populate_villages() -> void:
 	var gold:=0.0
 	for city in host.game.cities:
 		if int(city.team)==0 and city.get("districtOf")==null:gold=maxf(gold,float(city.economy.realms[0].resources.get("gold",0)))
-	var boost:=Button.new();boost.text="Kiirenda uuringut\n40 kulda → +12 punkti";boost.disabled=research.active==null or gold<40
+	var boost:=Button.new();boost.text="Kiirenda uuringut\n40 kulda → +12 punkti";boost.disabled=research.active==null or gold<40;ActionArt.decorate(boost,"research",22)
 	if boost.disabled:boost.tooltip_text="Alusta uuringut." if research.active==null else "Vaja veel %d kulda." % ceili(40-gold)
 	boost.pressed.connect(boost_research);treasury.add_child(boost)
 	var count:=0
@@ -693,18 +696,29 @@ func populate_villages() -> void:
 		var age:=Discoveries.village_age(host.game,landmark)
 		var subtitle: String=place+" · ruut %d:%d" % [int(landmark.c)+1,int(landmark.r)+1]
 		var group:=make_trade_group(village_title(landmark)+" · "+["Kiviaeg","Pronksiaeg","Rauaaeg","Keskaeg","Renessanss","Tööstusajastu","Moodne ajastu"][age],subtitle+"\n"+village_details(landmark),"res_gold")
-		var locate:=Button.new();locate.text="Näita kaardil";locate.pressed.connect(focus_village.bind(str(landmark.id)));group.add_child(locate)
+		var locate:=Button.new();locate.text="Näita kaardil";ActionArt.decorate(locate,"map",21);locate.pressed.connect(focus_village.bind(str(landmark.id)));group.add_child(locate)
 		for offer in Discoveries.village_offers(landmark,age):
 			var button:=Button.new();var price: String=""
 			if offer.give.has("gold"):price=" (%d kulda)" % int(offer.give.gold)
 			elif offer.get.has("gold"):price=" (+%d kulda)" % int(offer.get.gold)
 			var missing:=trade_shortfall(town.economy.realms[0].resources,offer.give) if not town.is_empty() else {}
-			button.text=str(offer.label)+price;button.disabled=not discovered or town.is_empty() or not missing.is_empty()
+			button.text=str(offer.label)+price
+			ActionArt.decorate(button,offer_art(offer),21)
+			button.disabled=not discovered or town.is_empty() or not missing.is_empty()
 			if button.disabled:button.tooltip_text=place if not discovered or town.is_empty() else "Puudu "+BuildFeedback.format(missing)
 			button.pressed.connect(trade_from_group.bind(str(landmark.id),str(offer.id)));group.add_child(button)
 		count+=1
 	if count==0:
 		var empty:=make_trade_group("Külakaubandus","Avasta kaupmeeste küla","cmd_explore");empty.tooltip_text="Saada avastaja maailma uurima. Avastatud külade kaubad ilmuvad siia."
+
+func offer_art(offer: Dictionary) -> String:
+	var exchange: Dictionary=offer.get if offer.give.has("gold") else offer.give
+	return ActionArt.good(str(exchange.keys()[0]))
+
+func offer_card_art(offer: Dictionary) -> String:
+	var texture:=ActionArt.texture(offer_art(offer))
+	var file:=texture.resource_path.trim_prefix(UI).trim_suffix(".webp")
+	return file.trim_prefix("ui-art-v263_") if file.begins_with("ui-art-v263_") or file.begins_with("tech/") else "res_gold"
 
 func trade_shortfall(stock: Dictionary,cost: Dictionary) -> Dictionary:
 	var missing: Dictionary={}
@@ -762,7 +776,7 @@ func populate_village_offers() -> void:
 	for offer in Discoveries.village_offers(landmark,Discoveries.village_age(host.game,landmark)):
 		var missing:=trade_shortfall(stock,offer.give)
 		var note: String="Avasta küla" if not discovered else "Puudu "+BuildFeedback.format(missing) if not missing.is_empty() else "Vaja "+BuildFeedback.format(offer.give)
-		add_card(str(offer.label),"res_gold",note,make_village_trade.bind(str(offer.id)),discovered and missing.is_empty())
+		add_card(str(offer.label),offer_card_art(offer),note,make_village_trade.bind(str(offer.id)),discovered and missing.is_empty())
 
 func village_title(site: Dictionary) -> String:
 	var key: String=site.get("villageEconomy",{}).get("profile","")

@@ -1,5 +1,7 @@
 extends Node3D
 
+const ActionArt=preload("res://scripts/ui_action_art.gd")
+
 const Grid = preload("res://scripts/campaign_grid.gd")
 const Movement = preload("res://scripts/world_movement.gd")
 const Naval = preload("res://scripts/naval_rules.gd")
@@ -1558,10 +1560,10 @@ func build_ui() -> void:
 	for kind in Economy.DATA.data.troops:
 		var unit: Dictionary=Economy.DATA.data.troops[kind]
 		if kind in ["militia","transport","warship"] or not unit.has("time"):continue
-		unit_select.add_item(unit.name)
+		ActionArt.add_choice(unit_select,ActionArt.unit(kind),unit.name)
 		unit_select.set_item_metadata(unit_select.item_count-1,kind)
 	for kind in ["transport","warship"]:
-		unit_select.add_item(Naval.SHIPS.data[kind].name);unit_select.set_item_metadata(unit_select.item_count-1,kind)
+		ActionArt.add_choice(unit_select,ActionArt.unit(kind),Naval.SHIPS.data[kind].name);unit_select.set_item_metadata(unit_select.item_count-1,kind)
 	training_box.add_child(unit_select)
 	grade_select=OptionButton.new()
 	for grade in ["mobilized","standard","elite"]:
@@ -1575,10 +1577,11 @@ func build_ui() -> void:
 	grade_select.item_selected.connect(func(_index):refresh_recruitment_info())
 	var recruit_button:=Button.new()
 	recruit_button.text="Lisa väljaõppesse"
+	ActionArt.decorate(recruit_button,"army",25)
 	recruit_button.pressed.connect(queue_selected_unit)
 	training_box.add_child(recruit_button)
 	retrain_select=OptionButton.new();retrain_select.size_flags_horizontal=Control.SIZE_EXPAND_FILL;training_box.add_child(retrain_select)
-	var retrain_button:=Button.new();retrain_button.text="Õpeta valitud üksus ümber";retrain_button.pressed.connect(retrain_selected_unit);training_box.add_child(retrain_button)
+	var retrain_button:=Button.new();retrain_button.text="Õpeta valitud üksus ümber";ActionArt.decorate(retrain_button,"guard",24);retrain_button.pressed.connect(retrain_selected_unit);training_box.add_child(retrain_button)
 	training_status=Label.new()
 	training_status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	training_box.add_child(training_status)
@@ -1590,25 +1593,29 @@ func build_ui() -> void:
 	var labor_box:=VBoxContainer.new();labor_box.size_flags_horizontal=Control.SIZE_EXPAND_FILL;labor_box.add_theme_constant_override("separation",8);labor_scroll.add_child(labor_box)
 	var labor_bold:=SystemFont.new();labor_bold.font_names=PackedStringArray(["Georgia","Times New Roman","serif"]);labor_bold.font_weight=700
 	var summary_grid:=GridContainer.new();summary_grid.columns=3;summary_grid.add_theme_constant_override("h_separation",6);summary_grid.add_theme_constant_override("v_separation",6);labor_box.add_child(summary_grid)
-	for spec in [["workers","⚒ Töötavad"],["bread","🍞 Leib"],["grain","🌾 Vili"],["wood","🪵 Puit"],["stone","◆ Kivi"],["science","⚗ Teadus"]]:
+	for spec in [["workers","Töötavad","workers"],["bread","Leib","food"],["grain","Vili","ui-art-v263_res_grain"],["wood","Puit","wood"],["stone","Kivi","stone"],["science","Teadus","research"]]:
 		var summary_panel:=PanelContainer.new();summary_panel.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		var summary_style:=StyleBoxFlat.new();summary_style.bg_color=Color("102132");summary_style.border_color=Color(0.70,0.56,0.29,0.25);summary_style.set_border_width_all(1);summary_style.set_corner_radius_all(7)
 		summary_style.content_margin_left=7;summary_style.content_margin_right=7;summary_style.content_margin_top=5;summary_style.content_margin_bottom=5;summary_panel.add_theme_stylebox_override("panel",summary_style);summary_grid.add_child(summary_panel)
 		var column:=VBoxContainer.new();column.add_theme_constant_override("separation",1);summary_panel.add_child(column)
-		var card_title:=Label.new();card_title.text=spec[1];card_title.add_theme_font_size_override("font_size",10);card_title.add_theme_color_override("font_color",Color("c9bc9e"));column.add_child(card_title)
+		var heading:=HBoxContainer.new();column.add_child(heading)
+		heading.add_child(labor_icon(spec[2]))
+		var card_title:=Label.new();card_title.text=spec[1];card_title.add_theme_font_size_override("font_size",10);card_title.add_theme_color_override("font_color",Color("c9bc9e"));heading.add_child(card_title)
 		var card_value:=Label.new();card_value.add_theme_font_size_override("font_size",14);card_value.add_theme_font_override("font",labor_bold);column.add_child(card_value)
 		var card_sub:=Label.new();card_sub.add_theme_font_size_override("font_size",9);card_sub.add_theme_color_override("font_color",Color("b5bfbf"));column.add_child(card_sub)
 		labor_summary_cards[spec[0]]={"value":card_value,"sub":card_sub}
 	labor_summary=Label.new();labor_summary.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;labor_box.add_child(labor_summary)
 	var builder_row:=HBoxContainer.new();labor_box.add_child(builder_row)
-	var builder_label:=Label.new();builder_label.text="⚒ Ehitajad";builder_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL;builder_row.add_child(builder_label)
+	builder_row.add_child(labor_icon("build"))
+	var builder_label:=Label.new();builder_label.text="Ehitajad";builder_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL;builder_row.add_child(builder_label)
 	labor_builder_limit=SpinBox.new();labor_builder_limit.min_value=0;labor_builder_limit.step=0.01;labor_builder_limit.custom_arrow_step=0.25;labor_builder_limit.custom_minimum_size.x=88
 	labor_builder_limit.value_changed.connect(change_builder_limit);builder_row.add_child(labor_builder_limit)
 	labor_builder_status=Label.new();labor_builder_status.custom_minimum_size.x=85;builder_row.add_child(labor_builder_status)
 	var work_title:=Label.new();work_title.text="Tööhooned";labor_box.add_child(work_title)
 	labor_workplaces=VBoxContainer.new();labor_box.add_child(labor_workplaces)
 	labor_training_row=HBoxContainer.new();labor_box.add_child(labor_training_row)
-	var training_title:=Label.new();training_title.text="⚔ Väljaõpe";training_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL;labor_training_row.add_child(training_title)
+	labor_training_row.add_child(labor_icon("army"))
+	var training_title:=Label.new();training_title.text="Väljaõpe";training_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL;labor_training_row.add_child(training_title)
 	labor_training_limit=SpinBox.new();labor_training_limit.min_value=0;labor_training_limit.max_value=1;labor_training_limit.step=0.01;labor_training_limit.custom_arrow_step=0.25;labor_training_limit.custom_minimum_size.x=88
 	labor_training_limit.value_changed.connect(change_training_labor);labor_training_row.add_child(labor_training_limit)
 	labor_training_status=Label.new();labor_training_status.custom_minimum_size.x=85;labor_training_row.add_child(labor_training_status)
@@ -1617,6 +1624,7 @@ func build_ui() -> void:
 	for key in ["berries","wood","stone"]:
 		var row:=HBoxContainer.new()
 		labor_box.add_child(row)
+		row.add_child(labor_icon("food" if key=="berries" else key))
 		var job_title:=Label.new()
 		job_title.text={"berries":"Marjad","wood":"Puit","stone":"Kivi"}[key]
 		job_title.custom_minimum_size.x=90
@@ -4041,6 +4049,15 @@ func show_basic_labor() -> void:
 	labor_structure_stamp=""
 	labor_dialog.hide();game_hud.dock_menu.open_menu("labor")
 
+func labor_icon(key: String) -> TextureRect:
+	var icon:=TextureRect.new()
+	icon.texture=ActionArt.texture(key)
+	icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.custom_minimum_size=Vector2(20,20)
+	icon.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	return icon
+
 func refresh_basic_labor() -> void:
 	if not city_created:return
 	var city: Dictionary=game.cities[active_city_index]
@@ -4072,7 +4089,8 @@ func refresh_basic_labor() -> void:
 		for building in structures:
 			var definition: Dictionary=Economy.DATA.data.buildings[building.type]
 			var row:=HBoxContainer.new();labor_workplaces.add_child(row)
-			var name:=Label.new();name.text=str(definition.get("icon","⌂"))+" "+str(definition.name);name.size_flags_horizontal=Control.SIZE_EXPAND_FILL;row.add_child(name)
+			row.add_child(labor_icon(ActionArt.workplace(building.type)))
+			var name:=Label.new();name.text=str(definition.name);name.size_flags_horizontal=Control.SIZE_EXPAND_FILL;row.add_child(name)
 			var limit:=SpinBox.new();limit.min_value=0;limit.max_value=float(definition.get("workers",0));limit.step=0.01;limit.custom_arrow_step=0.25;limit.custom_minimum_size.x=88
 			limit.value_changed.connect(change_workplace_labor.bind(building));row.add_child(limit)
 			var status:=Label.new();status.custom_minimum_size.x=85;row.add_child(status)

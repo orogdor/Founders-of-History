@@ -1,4 +1,6 @@
 extends Node3D
+
+const ActionArt=preload("res://scripts/ui_action_art.gd")
 const Districts=preload("res://scripts/district_context.gd")
 const Terrain=preload("res://scripts/detail_terrain.gd")
 const Grid=preload("res://scripts/campaign_grid.gd")
@@ -133,7 +135,8 @@ func build_border() -> void:
 
 func build_ui() -> void:
  layer=CanvasLayer.new();layer.layer=20;add_child(layer)
- panel=PanelContainer.new();panel.position=Vector2(12,12);panel.custom_minimum_size=Vector2(370,0)
+ panel=PanelContainer.new();panel.position=Vector2(12,12);layout_command_panel()
+ get_viewport().size_changed.connect(layout_command_panel)
  var box:=StyleBoxFlat.new();box.bg_color=Color(0.055,0.12,0.17,0.97)
  box.border_color=Color("aa894d");box.set_border_width_all(1);box.set_corner_radius_all(8)
  box.content_margin_left=14;box.content_margin_right=14;box.content_margin_top=12;box.content_margin_bottom=12
@@ -145,20 +148,28 @@ func build_ui() -> void:
  var row:=HBoxContainer.new();body.add_child(row)
  formation=OptionButton.new();formation.size_flags_horizontal=Control.SIZE_EXPAND_FILL;formation.item_selected.connect(select_formation);row.add_child(formation)
  mode=OptionButton.new();mode.add_item("Automaatne");mode.add_item("Manuaalne");mode.item_selected.connect(select_mode);row.add_child(mode)
- var commands:=HBoxContainer.new();body.add_child(commands)
- halt_button=Button.new();halt_button.text="Peata salk";halt_button.pressed.connect(stop_squad);commands.add_child(halt_button)
- pause_button=Button.new();pause_button.text="Peata lahing";pause_button.pressed.connect(func():host.toggle_simulation_pause();refresh_ui());commands.add_child(pause_button)
- retreat=Button.new();retreat.text="Tagane";retreat.tooltip_text="Vii valitud salga armee lahingust välja";retreat.pressed.connect(withdraw);commands.add_child(retreat)
- for button in [halt_button,pause_button,retreat]:button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ var commands:=HFlowContainer.new();commands.add_theme_constant_override("h_separation",4);body.add_child(commands)
+ halt_button=Button.new();halt_button.text="Peata salk";ActionArt.decorate(halt_button,"stop",23);halt_button.pressed.connect(stop_squad);commands.add_child(halt_button)
+ pause_button=Button.new();pause_button.text="Peata lahing";ActionArt.decorate(pause_button,"pause",23);pause_button.pressed.connect(func():host.toggle_simulation_pause();refresh_ui());commands.add_child(pause_button)
+ retreat=Button.new();retreat.text="Tagane";retreat.tooltip_text="Vii valitud salga armee lahingust välja";ActionArt.decorate(retreat,"back",23);retreat.pressed.connect(withdraw);commands.add_child(retreat)
+ for button in [halt_button,pause_button,retreat]:
+  button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+  var input_minimum: Vector2=button.get_minimum_size()
+  button.custom_minimum_size=Vector2(input_minimum.x,38)
  craft=HFlowContainer.new();craft.add_theme_constant_override("h_separation",4);body.add_child(craft)
  for kind in ["ladder","tower","ram","sap","camp"]:
   var button:=Button.new();button.text=str(Assault.SPECS[kind].name)+" · "+str(Assault.SPECS[kind].wood)+" puitu"
+  ActionArt.decorate(button,{"ladder":"wood_wall","tower":"tower","ram":"wood","sap":"stone","camp":"settler"}[kind],22)
   button.pressed.connect(func():start_siege_craft(kind));craft.add_child(button)
  var files:=HBoxContainer.new();body.add_child(files)
- var save:=Button.new();save.text="Salvesta mäng";save.size_flags_horizontal=Control.SIZE_EXPAND_FILL;save.pressed.connect(func():host.save_partial());files.add_child(save)
- var load_button:=Button.new();load_button.text="Laadi mäng";load_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL;load_button.pressed.connect(func():host.load_partial());files.add_child(load_button)
- close_button=Button.new();close_button.text="Tagasi maailmakaardile";close_button.pressed.connect(func():host.close_battle_view());body.add_child(close_button)
- status=Label.new();status.text="Vasakklõps valib salga. Paremklõps annab liikumiskäsu.";status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;body.add_child(status)
+ var save:=Button.new();save.text="Salvesta";ActionArt.decorate(save,"save",20);save.size_flags_horizontal=Control.SIZE_EXPAND_FILL;save.pressed.connect(func():host.save_partial());files.add_child(save)
+ var load_button:=Button.new();load_button.text="Laadi";ActionArt.decorate(load_button,"load",20);load_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL;load_button.pressed.connect(func():host.load_partial());files.add_child(load_button)
+ close_button=Button.new();close_button.text="Maailmakaardile";ActionArt.decorate(close_button,"map",22);close_button.pressed.connect(func():host.close_battle_view());body.add_child(close_button)
+ status=Label.new();status.text="Vali salk vasakklõpsuga, liigu paremklõpsuga.";status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;body.add_child(status)
+
+func layout_command_panel() -> void:
+ panel.custom_minimum_size.x=minf(386.0,get_viewport().get_visible_rect().size.x-24.0)
+ panel.reset_size()
 
 func start_siege_craft(kind: String) -> void:
  var unit: Variant=current_squad()
@@ -425,7 +436,7 @@ func refresh_ui() -> void:
    var source:=int(id)
    for unit in battle.squads:
     if int(unit.team)==0 and int(unit.source)==source:
-     selection.add_item(str(DATA.data.troops.get(unit.kind,{}).get("name",unit.kind))+" · "+id);selection.set_item_metadata(selection.item_count-1,source)
+     ActionArt.add_choice(selection,ActionArt.unit(unit.kind),str(DATA.data.troops.get(unit.kind,{}).get("name",unit.kind))+" · "+id);selection.set_item_metadata(selection.item_count-1,source)
      if source==selected_source:selection.select(selection.item_count-1)
      break
  var unit=current_squad();craft.visible=battle.get("fortress") is Dictionary and unit!=null and int(unit.team)!=int(battle.fortress.team) and battle.get("result")==null
@@ -434,6 +445,8 @@ func refresh_ui() -> void:
  halt_button.disabled=retreat.disabled or unit.get("routing",false)
  pause_button.disabled=battle.get("result")!=null
  pause_button.text="Jätka lahingut" if host.simulation_paused else "Peata lahing"
+ pause_button.tooltip_text=pause_button.text
+ ActionArt.decorate(pause_button,"play" if host.simulation_paused else "pause",23)
  close_button.visible=battle.get("result")!=null
  mode.disabled=unit==null or battle.get("result")!=null;formation.disabled=mode.disabled
  if unit!=null:

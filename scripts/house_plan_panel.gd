@@ -1,4 +1,6 @@
 extends Control
+
+const ActionArt=preload("res://scripts/ui_action_art.gd")
 const Canvas=preload("res://scripts/house_plan_canvas.gd")
 const Preview=preload("res://scripts/house_plan_preview.gd")
 const Period=preload("res://scripts/house_period_styles.gd")
@@ -332,7 +334,7 @@ func web_art(parent: Node,path: String) -> TextureRect:
  var art:=TextureRect.new();art.texture=load(path);art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;art.stretch_mode=TextureRect.STRETCH_SCALE;art.mouse_filter=Control.MOUSE_FILTER_IGNORE;parent.add_child(art);return art
 
 func web_orb(parent: Node,glyph: String,tip: String,action: Callable,x:float,y:float,diameter:float) -> Button:
- var button:=Button.new();button.text=glyph;button.tooltip_text=tip;button.focus_mode=Control.FOCUS_NONE;button.flat=true;button.add_theme_font_size_override("font_size",18);button.add_theme_color_override("font_color",Color("eacb86"));button.add_theme_color_override("font_hover_color",Color("fff2c4"));button.pressed.connect(action);button.set_meta("web_x",x);button.set_meta("web_y",y);button.set_meta("web_diameter",diameter);parent.add_child(button);return button
+ var button:=Button.new();button.text=glyph;button.tooltip_text=tip;button.accessibility_name=tip;button.focus_mode=Control.FOCUS_ALL;button.flat=true;button.add_theme_font_size_override("font_size",18);button.add_theme_color_override("font_color",Color("eacb86"));button.add_theme_color_override("font_hover_color",Color("fff2c4"));button.pressed.connect(action);button.set_meta("web_x",x);button.set_meta("web_y",y);button.set_meta("web_diameter",diameter);parent.add_child(button);return button
 
 func set_web_orb_icon(button: Button,path: String) -> void:
  button.text="";button.icon=load(path);button.expand_icon=true;button.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
@@ -435,7 +437,12 @@ func editor_panel_style() -> StyleBoxTexture:
  return style
 
 func make_button(parent: Node,text: String,action: Callable) -> Button:
- var button:=Button.new();button.text=text;button.custom_minimum_size.y=34;style_web_button(button);button.pressed.connect(action);parent.add_child(button);return button
+ var button:=Button.new();button.text=text;button.custom_minimum_size.y=34;style_web_button(button);button.pressed.connect(action);parent.add_child(button)
+ var symbols: Dictionary={"Salvesta":"save","Sulge":"stop","☰":"settings","Kõnni":"walk","Plaan / 3D":"map","Ülevaade":"journal","Kogu plaan":"focus","Katus sees / väljas":"house"}
+ if symbols.has(text):
+  if text=="☰":button.text="";button.tooltip_text="Rohkem kujundaja tööriistu"
+  ActionArt.decorate(button,symbols[text],18)
+ return button
 
 func make_tool_card(parent: Node,id: String,title: String) -> Button:
  var button:=Button.new();button.toggle_mode=true;button.custom_minimum_size=Vector2(92,128);button.pressed.connect(select_tool.bind(id));parent.add_child(button)
