@@ -8,6 +8,7 @@ const Grid=preload("res://scripts/campaign_grid.gd")
 const UI=preload("res://scripts/mythic_ui.gd")
 const Equipment=preload("res://scripts/mythic_equipment.gd")
 const Effects=preload("res://scripts/mythic_effects.gd")
+const AnimalMotion=preload("res://scripts/animal_motion.gd")
 const Livestock=preload("res://scripts/mythic_livestock.gd")
 var host: Node
 var overview: Node3D
@@ -18,6 +19,7 @@ var models: Array=[]
 var refresh_clock:=0.0
 var ui: Control
 var visual_time:=0.0
+var next_herd_pose:=0.0
 var fire_tiles: Dictionary={}
 var fire_revision:=-1
 var next_fire_expiry:=0.0
@@ -87,6 +89,7 @@ func instantiate_creature(kind: String,variant: int,far:=false) -> Node3D:
 			if str(clip) in ["idle","walk","run","sleep","fly","attack"]:player.get_animation(clip).loop_mode=Animation.LOOP_LINEAR
 		player.play("idle" if player.has_animation("idle") else str(player.get_animation_list()[0]))
 		if far:player.pause()
+		elif player.has_animation("idle"):player.seek(fposmod(variant*.67,player.get_animation("idle").length),true)
 	model.set_meta("player",player);model.set_meta("clip","idle");model.set_meta("kind",kind)
 	if kind=="dragon" and not far:Effects.breath(model)
 	return model
@@ -175,6 +178,8 @@ func _process(delta: float) -> void:
 		for i in range(detail_tiles.size()-1,-1,-1):
 			if detail_tiles[i].node.get_ref()==null:detail_tiles.remove_at(i)
 			else:refresh_detail(detail_tiles[i])
+	if host.detail_mode and (refresh_clock==0.0 or visual_time>=next_herd_pose):
+		next_herd_pose=visual_time+1.0/30.0
 		update_herds()
 	update_models(stopped,delta)
 	for particle: CPUParticles3D in get_tree().get_nodes_in_group("mythic_particles"):particle.speed_scale=0.0 if stopped else 1.0
@@ -346,20 +351,23 @@ func refresh_detail(record: Dictionary) -> void:
 
 func update_herds() -> void:
 	for record: Dictionary in detail_tiles:
-		if record.node.get_ref()==null:continue
+		var container: Node3D=record.node.get_ref()
+		if container==null or not container.is_visible_in_tree():continue
 		for key: String in record.items:
 			if not key.begins_with("herd:"):continue
 			var herd: Node3D=record.items[key];var building: Dictionary=herd.get_meta("herd").building
 			var angle:=float(building.get("buildingRotationV228",building.get("wallAngleV175",0)))
 			var rotation:=Basis(Vector3.UP,angle)
-			for animal: MeshInstance3D in herd.get_children():
+			for animal: Node3D in herd.get_children():
 				var i:=int(animal.get_meta("herd_index"));animal.visible=i<clampi(int(building.get("mythicHerd",6)),0,6)
 				if not animal.visible:continue
-				var phase:=visual_time*.18+i*2.7
-				var local:=Vector3((i%3-1)*1.4+sin(phase)*.18,0,-.7+(i/3)*1.3+cos(phase)*.16)
+				var phase:=i*2.7+float(building.get("x",0))*.23
+				var local:=Vector3((i%3-1)*2.15,0,-1.1+floori(i/3.0)*2.24)
 				var point:=rotation*local+Vector3(float(building.get("x",0)),0,float(building.get("z",0)))
-				point.y=Terrain.visual_rendered_height(record.heights,record.visual,point.x,point.z)
-				animal.position=point;animal.rotation=Vector3(sin(phase)*.025,angle+i*1.6,0)
+				if not animal.has_meta("placed_angle") or not is_equal_approx(float(animal.get_meta("placed_angle")),angle):
+					point.y=Terrain.visual_rendered_height(record.heights,record.visual,point.x,point.z)
+					animal.position=point;animal.rotation.y=angle+i*1.6;animal.set_meta("placed_angle",angle)
+				AnimalMotion.pose(animal,"graze" if fposmod(visual_time+phase,13.0)<8.5 else "idle",visual_time,phase)
 
 func update_models(stopped: bool,delta:=1.0/60.0) -> void:
 	var occupied: Dictionary={}
@@ -382,6 +390,7 @@ func update_models(stopped: bool,delta:=1.0/60.0) -> void:
 			flying=Catalog.flying(raid.kind)
 			clip="fly" if flying else "prowl" if raid.kind=="goblin" else "run" if raid.kind=="wolf" else "walk"
 			if flying and fposmod(visual_time+float(raid.id)*0.43,5.6)>3.4:clip="glide"
+			if not flying and raid.path.is_empty():clip="idle"
 			if flying:altitude=5.0+sin(visual_time*1.4)*0.36
 			if not raid.path.is_empty():heading=atan2(float(raid.path[0].c)-at.x,float(raid.path[0].r)-at.y)
 			if raid.phase=="strike":

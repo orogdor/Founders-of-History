@@ -5338,7 +5338,9 @@ func district_nav_for(ctx: Dictionary,worker: Dictionary) -> LocalNavigation:
 func update_wild_tile(tile: Vector2i,nav: Variant,delta: float,people: Array=[]) -> void:
 	var city: Variant=DistrictContexts.at_city(game.get("cities",[]),tile)
 	var world: Dictionary=detail_root.world_data
-	if world.get("wildlifeAbsent",false):return
+	if world.get("wildlifeAbsent",false):
+		detail_root.update_fish(elapsed)
+		return
 	var river:=river_navigation_for(tile.x,tile.y,detail_root.heights)
 	if nav==null and not detail_root.visible_animals.is_empty():nav=detail_unit_nav(tile,-10001)
 	if nav!=null:DetailView.WildlifeMotion.tick_corridors(world,elapsed,nav,river)

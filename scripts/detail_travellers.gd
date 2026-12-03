@@ -43,7 +43,7 @@ func make_person(kind: String,team: int,phase: float) -> Node3D:
  factory.correct_soldier_materials(person,team)
  Humans.dress_soldier(person,kind,team,Humans.stable_hash("%s:%d:%f" % [kind,team,phase]),float(info.scale))
  if kind=="scout":
-  var dog:=Dog.new();dog.position=Vector3(0.55,0,-0.15)/float(info.scale);dog.scale=Vector3.ONE/float(info.scale);person.add_child(dog)
+  var dog:=Dog.new();dog.name="ScoutDog";dog.position=Vector3(0.55,0,-0.15)/float(info.scale);dog.scale=Vector3.ONE/float(info.scale);person.add_child(dog)
  var animator:AnimationPlayer=factory.animation_player(person)
  if animator!=null and info.animated:
   if animator.has_animation("idle"):animator.play("idle")
@@ -85,6 +85,11 @@ func create_entry(key: String,kind: String,team: int,unit: Dictionary={}) -> Dic
   if era<5:
    var person:=Humans.create(Humans.pick_body(key,"merchant"),era,"merchant",variant);person.scale=Vector3.ONE*1.66;person.position=Vector3(0.8,0,0.8);root.add_child(person)
    var motion:=Motion.new();person.set_meta("traveller_motion",motion);people.append(person)
+  if era in [1,2,3,4]:
+   var draught: Node3D=(preload("res://assets/livestock/ox.glb") if era<=2 else preload("res://assets/livestock/horse.glb")).instantiate()
+   draught.name="DraughtAnimal"
+   draught.position.z=2.24
+   root.add_child(draught)
   if not Freight.road_vehicle(root,era,team,1.54,variant%8):
    var cart:=MeshInstance3D.new();var mesh:=BoxMesh.new();mesh.size=Vector3(1.4,0.7,2.0);cart.mesh=mesh;cart.position=Vector3(0,0.8,-0.4)
    var material:=StandardMaterial3D.new();material.albedo_color=Color("8b6a44");cart.material_override=material;root.add_child(cart)
@@ -112,11 +117,16 @@ func show_entry(key: String,kind: String,team: int,pose: Dictionary,unit: Dictio
  entry.last_point=pos;entry.last_time=host.elapsed
  entry.root.visible=true;entry.root.position=Vector3(x,0.25 if kind=="boat" else y+float(pose.get("elevation",0)),z);entry.root.rotation.y=heading
  entry.root.set_meta("alive",true)
+ var draught: Node3D=entry.root.get_node_or_null("DraughtAnimal")
+ if draught!=null:
+  preload("res://scripts/animal_motion.gd").pose(draught,"walk" if pose.moving and distance>.001 else "idle",float(host.elapsed),float(Humans.stable_hash(key)%247)*.17)
  var label:Variant=entry.root.get_node_or_null("ScoutName")
  if label!=null:
   var near_camera:bool=is_instance_valid(host.fpv_walker) and host.fpv_walker.active and host.camera.global_position.distance_to(entry.root.global_position)<9
   label.visible=host.graphics_soldier_names and not near_camera
  for person in entry.people:
+  var dog=person.get_node_or_null("ScoutDog")
+  if dog!=null:dog.pose(float(host.elapsed),bool(pose.moving))
   var motion:Variant=person.get_meta("traveller_motion") if person.has_meta("traveller_motion") else null
   if motion!=null:motion.apply(person,float(host.elapsed),bool(pose.moving),"",1.0,distance)
   var animator:Variant=person.get_meta("traveller_animation") if person.has_meta("traveller_animation") else null

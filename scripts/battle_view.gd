@@ -281,7 +281,7 @@ func soldier_scene(kind: String,team: int) -> Dictionary:
  if kind!="scout":
   var machine: String="res://assets/soldiers/%s_team%d.glb" % [kind,clampi(team,0,3)]
   if ResourceLoader.exists(machine):
-   soldier_scenes[key]={"scene":load(machine),"scale":1.0,"animated":false};return soldier_scenes[key]
+   soldier_scenes[key]={"scene":load(machine),"scale":1.0,"animated":kind=="chariot"};return soldier_scenes[key]
   var path: String="res://assets/soldiers/"+kind+".glb"
   if not ResourceLoader.exists(path):
    var visual: String=DATA.data.troops.get(kind,{}).get("visual","")
@@ -302,12 +302,16 @@ func animate_model(key: String,man: Dictionary,unit: Dictionary) -> void:
   if sword is Node3D:sword.visible=sword_drawn
   var attacking: bool=float(battle.elapsed)-float(man.get("attackTime",-100))<0.6
   var name: String="attack_sword" if attacking and man.get("weapon")=="sword" and player.has_animation("attack_sword") else "attack" if attacking and player.has_animation("attack") else "walk" if man.get("moving",false) and player.has_animation("walk") else "idle"
+  if man.get("dismounted",false) and player.has_animation("dismounted"):
+   name="dismounted_attack" if attacking and player.has_animation("dismounted_attack") else "dismounted"
+  elif name=="walk" and player.has_animation("run") and (man.get("routing",false) or unit.get("routing",false) or unit.get("formation")=="charge"):
+   name="run"
   if not player.has_animation(name):return
   models[key].set_meta("soldier_anim",name)
   if animation_state.get(key)!=name:
    animation_state[key]=name
    var animation:=player.get_animation(name)
-   if name in ["walk","idle"]:animation.loop_mode=Animation.LOOP_LINEAR
+   if name in ["walk","run","idle","dismounted"]:animation.loop_mode=Animation.LOOP_LINEAR
    player.play(name,0.12)
  else:
   var training: bool=float(battle.elapsed)-float(man.get("attackTime",-100))<0.4

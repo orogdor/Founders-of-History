@@ -5,6 +5,7 @@ const Landscape = preload("res://scripts/detail_landscape.gd")
 const GroundMaterial = preload("res://scripts/detail_ground_material.gd")
 const DetailOcean = preload("res://scripts/detail_ocean.gd")
 const GroundCover = preload("res://scripts/detail_ground_cover.gd")
+const AnimalMotion=preload("res://scripts/animal_motion.gd")
 const WildlifeMotion = preload("res://scripts/wildlife_motion.gd")
 const VillageLife = preload("res://scripts/village_life.gd")
 const CityLights = preload("res://scripts/detail_lights.gd")
@@ -1058,7 +1059,7 @@ func trail_at(point: Vector2,time: float) -> Dictionary:
 				return {"fresh":time-float(mark.at)<36.0,"watering":bool(corridor.get("watering",false))}
 	return {}
 
-func update_herd_followers(resource: Dictionary,animal: Node3D,nav: Variant) -> void:
+func update_herd_followers(resource: Dictionary,animal: Node3D,nav: Variant,time: float,clip: String) -> void:
 	var moving: bool=not resource.get("corridor",{}).get("route",[]).is_empty()
 	var nearby: bool=animal.position.distance_to(get_viewport().get_camera_3d().global_position)<125.0 if get_viewport().get_camera_3d()!=null else false
 	var followers: Array=herd_followers.get(resource.id,[])
@@ -1080,9 +1081,16 @@ func update_herd_followers(resource: Dictionary,animal: Node3D,nav: Variant) -> 
 		if model.visible:
 			model.position=Vector3(point.x,display_height(point.x,point.y),point.y)
 			model.rotation.y=animal.rotation.y
+			AnimalMotion.pose(model,clip,time,float(resource.id)+i*.51)
+
+func update_fish(time: float) -> void:
+	for id in fish_models:
+		var fish: Node3D=fish_models[id]
+		if fish.visible:AnimalMotion.pose(fish,"swim",time,float(id)*.73)
 
 func update_wildlife(city: Dictionary,time: float,delta: float,nav: Variant,extra_people: Array=[]) -> void:
 	update_hoofprints(time)
+	update_fish(time)
 	var people: Array=extra_people.duplicate();var hunters: Dictionary={}
 	for worker in city.get("world",{}).get("workers",{}).values():
 		if not worker.get("visible",true):continue
@@ -1100,9 +1108,12 @@ func update_wildlife(city: Dictionary,time: float,delta: float,nav: Variant,extr
 			continue
 		var state:=wildlife_motion.update(resource,time,minf(0.25,delta),people,hunters,nav)
 		var y:=display_height(state.x,state.z)
-		animal.position=Vector3(state.x,y+(0.35 if state.lying else absf(sin(time*9+float(resource.id)))*0.35 if state.running else 0),state.z)
-		animal.rotation=Vector3(PI*0.46 if state.lying else 0,float(state.heading)-PI/2,(-0.18-0.06*sin(time*0.9+float(resource.id))) if state.grazing else 0.08*sin(time*9+float(resource.id)) if state.running else 0)
-		update_herd_followers(resource,animal,nav)
+		animal.position=Vector3(state.x,y+(0.35 if state.lying else 0.0),state.z)
+		animal.rotation=Vector3(PI*0.46 if state.lying else 0,float(state.heading)-PI/2,0.0)
+		var clip: String="run" if state.running else "walk" if state.moving else "graze" if state.grazing else "idle"
+		for model: Node3D in animal.get_children():
+			if model.visible:AnimalMotion.pose(model,clip,time,float(resource.id),state.lying)
+		update_herd_followers(resource,animal,nav,time,clip)
 
 func play_deliveries(points: Array[Vector2]) -> void:
 	for at in points:Feedback.work_sound(self,Vector3(at.x,display_height(at.x,at.y),at.y),"delivery")
@@ -1155,6 +1166,7 @@ func update_workers(city: Dictionary,time: float,age:=0,nav=null) -> void:
 		if age==0 and worker.kind=="hunter" and worker.get("phase","")=="out" and worker.get("resourceId")!=null:
 			for prey in resources:
 				if int(prey.id)==int(worker.resourceId) and Vector2(float(prey.x)-float(worker.x),float(prey.z)-float(worker.z)).length()<14:action="stalk";break
+		if worker.kind=="farm":AnimalMotion.plough(worker,model,time)
 		var motion: HumanMotion=worker_motions[key]
 		var distance:=motion.distance_at(Vector2(worker.x,worker.z))
 		motion.apply(model,time,worker.get("moving",false),action,float(worker.get("workRate",1)),distance)

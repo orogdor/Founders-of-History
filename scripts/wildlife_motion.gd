@@ -13,7 +13,7 @@ static func move(state: Dictionary,goal: Vector2,speed: float,dt: float,nav: Var
 	var next:=p.lerp(goal,minf(1.0,speed*dt/distance))
 	if nav!=null and not nav.is_open(next.x,next.y):return false
 	state.x=next.x;state.z=next.y;state.heading=atan2(goal.x-p.x,goal.y-p.y)
-	return distance>0.25
+	return next.distance_squared_to(p)>0.000001
 
 const CORRIDOR_STEP:=3.0
 const MARK_INTERVAL:=3.6
@@ -160,10 +160,7 @@ func update(resource: Dictionary,time: float,dt: float,people: Array,hunters: Di
 		elif not resource.get("corridor",{}).get("route",[]).is_empty():
 			var p:=Vector2(float(a.x),float(a.z))
 			var goal:=Vector2(resource.x,resource.z)
-			if p.distance_to(goal)>5.0:a.x=goal.x;a.z=goal.y
-			else:moving=move(a,goal,1.9,dt,nav)
-			a.heading=float(resource.corridor.get("heading",a.heading))
-			moving=true
+			moving=move(a,goal,3.0 if p.distance_squared_to(goal)>25.0 else 1.9,dt,nav)
 		elif a.mode=="return":
 			moving=move(a,Vector2(resource.x,resource.z),1.1,dt,nav)
 			if not moving:a.mode="graze"
