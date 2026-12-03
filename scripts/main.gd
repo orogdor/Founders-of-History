@@ -79,7 +79,6 @@ const WorldRivers = preload("res://scripts/world_rivers.gd")
 const WorldMarkerModels = preload("res://scripts/world_marker_models.gd")
 const WorldCityLayout = preload("res://scripts/world_city_layout.gd")
 const Discoveries = preload("res://scripts/world_discoveries.gd")
-const DATA_PATH := "res://data/world_12345.json"
 const CELL_SIZE := 2.0
 var world_height_samples: PackedFloat32Array
 var world_base_mesh_samples: Variant
@@ -336,67 +335,23 @@ var detail_ocean_cache: Dictionary={}
 func _ready() -> void:
 	Grid.set_size(Setup.SIZES[2])
 	Setup.set_colors([])
-	if DisplayServer.get_name()!="headless":
-		DetailView.request_nature_assets()
-		DetailGroundMaterial.request_assets()
 	var settings:=ConfigFile.new()
 	if settings.load("user://kuningriigid_godot_settings.cfg")==OK:reveal_all=bool(settings.get_value("interface","reveal_all",false))
-	var raw := FileAccess.get_file_as_string(DATA_PATH)
-	var data: Variant = JSON.parse_string(raw)
-	if not data is Dictionary or not data.has("heights"):
-		push_error("Maailma andmed puuduvad")
-		return
-	heights = PackedFloat32Array(data.heights)
-	moisture = data.moisture
-	heat = data.heat
-	latitudes = data.lat
-	starts = Coastal.choose(Grid.COLS,Grid.ROWS,heights,data.starts)
-	heights = Coastal.apply_plateaus(heights,Grid.COLS,Grid.ROWS,starts)
-	if heights.size() != Grid.COLS * Grid.ROWS:
-		push_error("Vale maailmaruudu suurus")
-		return
-	grid = prepare_geography(heights, int(data.seed), starts)
-	player = Vector2i(int(starts[0].c), int(starts[0].r))
-	selected=player
-	game = Campaign.create_game(int(data.seed),data.starts)
-	game.tempo=pending_tempo
-	Campaign.apply_coastal_starts(game,starts)
-	game.migrationV274 = {"until":120}
-	game.peaceUntilV276 = 1200
-	game.landmarks=Discoveries.create_landmarks(grid,int(game.seed),starts)
-	initialize_living_map()
-	follow_migration_band()
-	settler = game.settlers[0]
-	city_created = false
-	if research_row != null: research_row.visible = false
-	if research_label != null: research_label.visible = false
-	if resources_label != null: resources_label.visible = false
-	if resources_button != null: resources_button.visible = false
-	if build_row != null: build_row.visible = false
-	for a in game.settlers: Campaign.reveal(game,int(a.team),int(a.c),int(a.r))
-	camera_target = cell_position(player)+Vector3(1,0,1)
-	build_world()
-	build_fog()
 	build_environment()
 	build_camera()
-	build_marker()
 	terrain3d_controller = Terrain3DController.new()
 	terrain3d_controller.host = self
 	add_child(terrain3d_controller)
 	build_ui()
 	fpv_walker=preload("res://scripts/fpv_walker.gd").new();fpv_walker.host=self;add_child(fpv_walker)
-	update_camera()
-	update_status("Vali hiirega naaberruut või kaugem maismaaruut.")
 	call_deferred("open_initial_menu")
 
 func open_initial_menu() -> void:
-	if get_tree().current_scene!=self:return
-	var had_save:=FileAccess.file_exists(SAVE_FILE) or FileAccess.file_exists(SAVE_FILE+".bak")
-	if had_save:load_partial()
-	if game_hud!=null and game_hud.game_menu!=null:game_hud.game_menu.open_menu(true)
-	if had_save and generation_thread==null and game_hud!=null and game_hud.game_menu!=null:
-		autosave_suspended=true
-		game_hud.game_menu.show_status("Automaatset salvestust ei saanud taastada. Kontrolli salvestusi enne uue mängu alustamist.")
+	if get_tree().current_scene==self and game.is_empty():
+		game_hud.game_menu.open_menu(true)
+
+func has_autosave() -> bool:
+	return FileAccess.file_exists(SAVE_FILE) or FileAccess.file_exists(SAVE_FILE+".bak")
 
 func cell_position(p: Vector2i) -> Vector3:
 	return Vector3((p.x - Grid.COLS / 2.0) * CELL_SIZE, 0, (p.y - Grid.ROWS / 2.0) * CELL_SIZE)
@@ -1788,8 +1743,6 @@ func build_ui() -> void:
 	game_hud=hud
 	hud.host=self;hud.legacy_panel=panel;hud.minimap=minimap
 	layer.add_child(hud)
-	fantasy_sites.install_ui(layer)
-	mythic_world.install_ui(layer)
 	layer.move_child(panel,layer.get_child_count()-1)
 	panel.visible=false
 	var loading_layer := CanvasLayer.new()
@@ -1849,8 +1802,9 @@ func _input(event: InputEvent) -> void:
 		wall_stroke=[];clear_wall_preview()
 
 func _unhandled_input(event: InputEvent) -> void:
-	if menu_open or is_instance_valid(house_designer_layer):return
+	if menu_open or generation_thread!=null or is_instance_valid(house_designer_layer):return
 	if is_instance_valid(fpv_walker) and fpv_walker.handle_input(event):get_viewport().set_input_as_handled();return
+	if game.is_empty():return
 	if battle_view!=null:
 		if event is InputEventKey and event.pressed and not event.echo:
 			if event.keycode==KEY_SPACE:toggle_simulation_pause()
@@ -2782,17 +2736,26 @@ func _process(delta: float) -> void:
 
 
 func start_generation() -> void:
-	if detail_mode: toggle_detail()
-	if generation_thread != null and generation_thread.is_started():
-		return
+	if generation_thread!=null:return
+	if detail_mode:toggle_detail()
 	pending_tempo=tempo_select.get_item_metadata(tempo_select.selected)
-	var value := seed_input.text.strip_edges()
-	var world_seed := Campaign.seed_from_text(value) if not value.is_empty() else (randi() & 0x7fffffff)
-	paused = true
-	generate_button.disabled = true
-	update_status("Maailma loomine käib…")
-	generation_thread = Thread.new()
-	generation_thread.start(Callable(self, "generate_worker").bind(world_seed,{},pending_world_type,pending_size,pending_teams))
+	var value:=seed_input.text.strip_edges()
+	var world_seed:=Campaign.seed_from_text(value) if not value.is_empty() else (randi() & 0x7fffffff)
+	begin_world_generation(world_seed)
+
+func begin_world_generation(world_seed: int,saved_world: Dictionary={}) -> void:
+	if generation_thread!=null:return
+	paused=true
+	generate_button.disabled=true
+	var message: String="Maailma loomine käib…" if saved_world.is_empty() else "Salvestatud maailm laadib…"
+	update_status(message,false)
+	game_hud.game_menu.show_world_loading(message)
+	if DisplayServer.get_name()!="headless":
+		DetailView.request_nature_assets()
+		DetailGroundMaterial.request_assets()
+	generation_thread=Thread.new()
+	var result:=generation_thread.start(Callable(self,"generate_worker").bind(world_seed,saved_world,pending_world_type,pending_size,pending_teams))
+	if result!=OK:generation_failed("Maailma laadimist ei saanud käivitada. Proovi uuesti.")
 
 func generate_worker(value: int,restored: Dictionary={},world_type:="tectonic", size_index:=2, team_count:=4) -> void:
 	if restored.get("generatedWorldV331") is Dictionary and restored.generatedWorldV331.get("payload") is String:
@@ -2885,11 +2848,18 @@ func finish_generation(data: Dictionary) -> void:
 	city_nav = null
 	city_river_nav = null
 	for a in game.settlers: Campaign.reveal(game,int(a.team),int(a.c),int(a.r))
-	elapsed = 0.0
-	terrain.queue_free()
+	elapsed=0.0
+	if is_instance_valid(terrain):terrain.queue_free()
 	if not pending_load.is_empty():BridgeRules.restore(grid,pending_load.game.get("cities",[]))
-	build_world(pending_load.get("game", {}))
-	refresh_fog()
+	build_world(pending_load.get("game",{}))
+	if not is_instance_valid(fog):build_fog()
+	else:refresh_fog()
+	if not is_instance_valid(marker):
+		build_marker()
+		var layer:=game_hud.get_parent()
+		fantasy_sites.install_ui(layer)
+		mythic_world.install_ui(layer)
+		layer.move_child(game_hud.legacy_panel,layer.get_child_count()-1)
 	camera_target = cell_position(player)+Vector3(1,0,1)
 	update_camera()
 	update_marker()
@@ -2900,10 +2870,13 @@ func finish_generation(data: Dictionary) -> void:
 	else:
 		autosave_suspended=false
 		update_status("Uus maailm valmis; vali asunikule sihtkoht.")
+	game_hud.game_menu.finish_world_loading()
 
 func _exit_tree() -> void:
 	if generation_thread != null and generation_thread.is_started():
 		generation_thread.wait_to_finish()
+	for feature in [fantasy_sites,mythic_world]:
+		if feature.get_parent()==null:feature.free()
 	clear_detail_landscape_cache()
 	DetailView.clear_baked_buildings()
 	DetailView.HousePlanModel.clear_cache()
@@ -3772,16 +3745,16 @@ func save_partial(automatic := false,destination: String=SAVE_FILE) -> bool:
 	return true
 
 func load_partial(destination: String=SAVE_FILE) -> void:
-	if generation_thread != null and generation_thread.is_started(): return
+	if generation_thread!=null:return
 	if not FileAccess.file_exists(destination) and not FileAccess.file_exists(destination+".bak"):
-		update_status("Godoti vaheversiooni salvestust ei leitud.")
+		show_world_load_error("Salvestust ei leitud.")
 		return
 	pending_from_backup = false
 	var data: Variant = normalize_saved_game(read_partial_json(destination)) if FileAccess.file_exists(destination) else null
 	if not valid_partial_save(data):
 		var backup: Variant = normalize_saved_game(read_partial_json(destination+".bak")) if FileAccess.file_exists(destination+".bak") else null
 		if not valid_partial_save(backup):
-			update_status("Salvestus ja varukoopia on vigased või ei sobi selle vaheversiooniga.")
+			show_world_load_error("Salvestus ja varukoopia on vigased või ei sobi selle versiooniga.")
 			return
 		data = backup
 		pending_from_backup = true
@@ -3789,12 +3762,8 @@ func load_partial(destination: String=SAVE_FILE) -> void:
 	battle_nav=null;battle_sim=null
 	if detail_mode: toggle_detail()
 	labor_dialog.hide();resources_dialog.hide();training_dialog.hide()
-	pending_load = data
-	paused = true
-	generate_button.disabled = true
-	update_status("Salvestatud maailma loomine käib…")
-	generation_thread = Thread.new()
-	generation_thread.start(Callable(self,"generate_worker").bind(int(data.game.seed),data.game))
+	pending_load=data
+	begin_world_generation(int(data.game.seed),data.game)
 
 func apply_loaded_game() -> void:
 	background_city_cursor=0;city_marker_clock=0.0;background_city_credit=0.0
@@ -3943,8 +3912,9 @@ func toggle_fog() -> void:
 	reveal_all = not reveal_all
 	var settings:=ConfigFile.new();settings.load("user://kuningriigid_godot_settings.cfg")
 	settings.set_value("interface","reveal_all",reveal_all);settings.save("user://kuningriigid_godot_settings.cfg")
-	fog.visible = not reveal_all and not detail_mode
 	fog_button.text = "Peida avastamata ala" if reveal_all else "Näita kogu kaarti"
+	if not is_instance_valid(fog):return
+	fog.visible=not reveal_all and not detail_mode
 	update_city_markers()
 	update_world_roads()
 	update_territory_visual()
@@ -4173,12 +4143,16 @@ func update_resources_status() -> void:
 
 
 func generation_failed(message: String) -> void:
-	generation_thread.wait_to_finish()
-	generation_thread = null
-	pending_load = {}
-	paused = false
-	generate_button.disabled = false
-	update_status(message)
+	if generation_thread!=null and generation_thread.is_started():generation_thread.wait_to_finish()
+	generation_thread=null
+	pending_load={}
+	paused=false
+	generate_button.disabled=false
+	show_world_load_error(message)
+
+func show_world_load_error(message: String) -> void:
+	update_status(message,false)
+	game_hud.game_menu.world_load_failed(message)
 
 
 func is_coast(c: int,r: int) -> bool:

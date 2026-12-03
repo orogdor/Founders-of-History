@@ -90,7 +90,7 @@ func _process(_delta: float) -> void:
 		show_error(ERR_INVALID_DATA)
 		return
 	progress_bar.indeterminate = true
-	status.text = "Maailmakaarti laaditakse…"
+	status.text = "Peamenüü avaneb…"
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var result := get_tree().change_scene_to_packed(scene)

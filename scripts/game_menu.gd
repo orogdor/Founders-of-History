@@ -49,7 +49,10 @@ var banners: Array[OptionButton] = []
 var banner_rows: Array[Control] = []
 var controls_body: VBoxContainer
 var active_page: Control
-var was_loading:=false
+var world_loading:=false
+var world_progress: ProgressBar
+var previous_page: Control
+var previous_heading: String
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -105,6 +108,12 @@ func _ready() -> void:
 	content.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	content.add_theme_constant_override("separation",10)
 	scroll.add_child(content)
+	world_progress=ProgressBar.new()
+	world_progress.indeterminate=true
+	world_progress.show_percentage=false
+	world_progress.custom_minimum_size.y=7
+	world_progress.hide()
+	page_layout.add_child(world_progress)
 	menu_status=add_label(page_layout,"",12,Color("d9c49a"))
 	menu_status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	menu_status.hide()
@@ -112,7 +121,7 @@ func _ready() -> void:
 	icon_for(create_world_button,"v306_play")
 	create_world_button.hide()
 	home=GridContainer.new();home.columns=1;home.add_theme_constant_override("h_separation",9);home.add_theme_constant_override("v_separation",7);content.add_child(home)
-	continue_button=tile("Jätka","v306_play",close_menu,true)
+	continue_button=tile("Jätka","v306_play",continue_game,true)
 	new_tile=tile("Uus mäng","v263_cmd_explore",func():show_page(world_body,"Uus mäng"))
 	tile("Salvestused","v306_card_journal",func():refresh_slots();show_page(saves_body,"Salvestused"))
 	tile("Seaded","v306_settings",func():show_page(options_body,"Seaded"))
@@ -243,6 +252,7 @@ func layout_menu() -> void:
 	if wide:width=minf(width,viewport.x*0.48-36.0)
 	var page_height:=488.0 if at_title else 360.0
 	if active_page!=null:page_height=700.0
+	if world_loading:page_height=170.0
 	var height:=minf(viewport.y-28.0,page_height)
 	menu_card.custom_minimum_size=Vector2(width,height);menu_card.size=menu_card.custom_minimum_size
 	var edge:=28 if width>=350.0 else 16
@@ -251,7 +261,7 @@ func layout_menu() -> void:
 	menu_pages.add_theme_constant_override("margin_top",24 if viewport.y>=560 else 13)
 	menu_pages.add_theme_constant_override("margin_bottom",20 if viewport.y>=560 else 12)
 	home.columns=1 if at_title or width<340 else 2
-	var title:=at_title and active_page==null
+	var title:=at_title and active_page==null and not world_loading
 	heading.add_theme_font_size_override("font_size",clampi(int(width/8.4),25,48) if title else 25)
 	if title:heading.text="Founders\nof History"
 	title_shade.colors=PackedColorArray([Color(0.025,0.045,0.060,0.04),Color(0.025,0.045,0.060,0.12),Color(0.025,0.045,0.060,0.78)]) if wide else PackedColorArray([Color(0.025,0.045,0.060,0.40),Color(0.025,0.045,0.060,0.42),Color(0.025,0.045,0.060,0.56)])
@@ -329,10 +339,12 @@ func show_home() -> void:
 	title_tile.visible=not at_title
 	controls_body.visible=not at_title
 	background_art.visible=at_title
+	continue_button.disabled=host.game.is_empty() and not host.has_autosave()
 	show_page(null,"Peamenüü" if at_title else "Mäng pausil")
 
 func open_menu(title_screen:=false) -> void:
-	at_title=title_screen
+	if world_loading:return
+	at_title=title_screen or host.game.is_empty()
 	show_home()
 	seed.text=host.seed_input.text;tempo.select(host.tempo_select.selected)
 	for i in world_type.item_count:
@@ -350,19 +362,46 @@ func _process(_delta: float) -> void:
 		if performance_clock>=1.0:
 			performance_clock=0.0
 			performance_label.text="FPS %d · joonistusi %d · kolmnurki %d" % [Engine.get_frames_per_second(),int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))]
-	if not visible:return
-	var loading: bool=host.generation_thread!=null
-	continue_button.disabled=loading
-	create_world_button.disabled=loading
-	if loading:show_status("Salvestatud maailma laadimine käib…" if not host.pending_load.is_empty() else "Maailma loomine käib…")
-	elif was_loading:show_status("Praegune maailm · seeme "+str(host.game.get("seed","")));seed.text=host.seed_input.text
-	was_loading=loading
+func show_world_loading(message: String) -> void:
+	previous_page=active_page
+	previous_heading=heading.text
+	world_loading=true
+	background_art.show()
+	hud.legacy_panel.hide()
+	show_page(null,message)
+	home.hide()
+	world_progress.show()
+	show_status("")
+	visible=true
+	host.menu_open=true
+
+func finish_world_loading() -> void:
+	if not world_loading:return
+	world_loading=false
+	world_progress.hide()
+	previous_page=null
+	close_menu()
+
+func world_load_failed(message: String) -> void:
+	if world_loading:
+		world_loading=false
+		world_progress.hide()
+		show_home()
+		if previous_page!=null:show_page(previous_page,previous_heading)
+		previous_page=null
+	if visible:show_status(message)
 
 func show_status(message: String) -> void:
 	menu_status.text=message
 	menu_status.visible=not message.is_empty()
 
+func continue_game() -> void:
+	if world_loading:return
+	if host.game.is_empty():load_game()
+	else:close_menu()
+
 func close_menu() -> void:
+	if world_loading or host.game.is_empty():return
 	resumed_world=true
 	visible=false;host.menu_open=false
 
@@ -381,13 +420,13 @@ func start_new() -> void:
 	for banner in banners:host.pending_colors.append(Setup.PALETTE[banner.selected])
 	host.pending_difficulty=str(difficulty.get_item_metadata(difficulty.selected))
 	host.pending_world_type=str(world_type.get_item_metadata(world_type.selected))
-	close_menu();host.start_generation()
+	host.start_generation()
 
 func save_game() -> void:
 	show_status("Mäng salvestatud." if host.save_partial() else "Salvestamine ebaõnnestus.")
 
 func load_game() -> void:
-	close_menu();host.load_partial()
+	host.load_partial()
 
 func change_ui_scale(index: int) -> void:
 	hud.set_user_ui_scale(float(scale_select.get_item_metadata(index))/100.0)
@@ -492,7 +531,7 @@ func save_slot(index: int) -> void:
 	refresh_slots()
 
 func load_slot(index: int) -> void:
-	close_menu();host.load_partial(slot_path(index))
+	host.load_partial(slot_path(index))
 
 func export_game(path: String) -> void:
 	show_status("Salvestus eksporditud." if host.save_partial(false,path) else "Eksport ebaõnnestus.")
@@ -501,7 +540,7 @@ func import_game(path: String) -> void:
 	var data: Variant=host.normalize_saved_game(host.read_partial_json(path))
 	if not host.valid_partial_save(data):
 		show_status("Salvestus ei sobi, kaasatud maailm puudub või lahing on pooleli.");return
-	close_menu();host.load_partial(path)
+	host.load_partial(path)
 
 func open_controls() -> void:
 	close_menu();hud.legacy_panel.visible=true
@@ -509,8 +548,9 @@ func open_controls() -> void:
 func _unhandled_key_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE:
 		if visible:
-			if active_page!=null:show_home()
-			else:close_menu()
+			if not world_loading:
+				if active_page!=null:show_home()
+				else:close_menu()
 		elif not host.build_placement_mode and host.generation_thread==null and not hud.legacy_panel.visible and not hud.dock_menu.visible and not hud.research_screen.visible:
 			open_menu()
 		else:return

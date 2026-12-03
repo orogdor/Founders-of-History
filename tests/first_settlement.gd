@@ -7,6 +7,8 @@ func _initialize():
 func run_test():
  var scene=load("res://main.tscn").instantiate()
  root.add_child(scene)
+ scene.begin_world_generation(12345)
+ while scene.generation_thread!=null:await process_frame
  scene.paused=true
  for team in [1,2,3]:
   var person: Dictionary=scene.game.settlers[team]

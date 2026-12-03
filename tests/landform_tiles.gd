@@ -13,6 +13,8 @@ func _initialize():run.call_deferred()
 func run():
 	var scene=load("res://main.tscn").instantiate()
 	root.add_child(scene)
+	scene.begin_world_generation(12345)
+	while scene.generation_thread!=null:await process_frame
 	var veg=scene.world_vegetation
 	var found:Dictionary={}
 	var crossing:Array=[]

@@ -11,7 +11,10 @@ func _initialize():run.call_deferred()
 
 func run() -> void:
 	var scene=load("res://main.tscn").instantiate()
-	root.add_child(scene);scene.set_process(false)
+	root.add_child(scene)
+	scene.begin_world_generation(12345)
+	while scene.generation_thread!=null:await process_frame
+	scene.set_process(false)
 	var fantasy=scene.fantasy_sites
 	var sites:Dictionary={}
 	for site:Dictionary in fantasy.rows:sites[site.kind]=site

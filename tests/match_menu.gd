@@ -16,6 +16,7 @@ func run() -> void:
 	await process_frame
 	await process_frame
 	var menu=scene.game_hud.game_menu
+	check(scene.game.is_empty() and scene.grid.is_empty() and scene.terrain==null and scene.generation_thread==null,"Peamenüü avanes ilma maailma loomata")
 	check(menu.at_title and menu.new_tile.is_visible_in_tree(),"Initial main menu")
 	menu.new_tile.pressed.emit()
 	check(menu.world_body.is_visible_in_tree(),"New match page")
@@ -29,7 +30,9 @@ func run() -> void:
 		menu.banners[0].select(6)
 		menu.change_banner(6,0)
 		menu.start_new()
+		check(menu.world_loading and menu.background_art.visible and scene.menu_open,"Uue maailma laadimisvaade")
 		while scene.generation_thread!=null:await process_frame
+		check(not menu.visible and not menu.world_loading,"Valmis maailm avanes")
 		var size:Vector2i=menu.Setup.SIZES[setup[0]]
 		check(scene.grid.size()==size.x*size.y and scene.fog_image.get_size()==size,"Map size")
 		check(scene.starts.size()==setup[1]+1 and scene.game.ages.size()==setup[1]+1,"Active nations")
