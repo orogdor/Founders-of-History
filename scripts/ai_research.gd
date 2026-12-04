@@ -63,6 +63,12 @@ static func goals(state: Dictionary,team: int,coastal: bool) -> Array:
 	var personality:=posmod(int(state.seed)+team*7,3)
 	var order: Array=["fire_use"]
 	order.append_array(PERSONALITIES[personality])
+	# Sisemaa riik ei saa kalurit ehitada: kalapüük ei tohi jahipidamise ette minna,
+	# muidu jääb linn toiduta (testimängus nälgisid sisemaa AI-linnad).
+	if not coastal and "fishing" in order:
+		order.erase("fishing")
+		if "hunting" not in order:order.insert(1,"hunting")
+		order.append("fishing")
 	for entry in DATA.data.productivity:
 		if int(entry.age)<=age:order.append(entry.id)
 	order.append_array(DATA.data.fixed)

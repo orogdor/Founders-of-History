@@ -25,7 +25,7 @@ func _initialize() -> void:
 		var mesh := LOD.mesh(2, role)
 		check(mesh != null and mesh.get_surface_count() == 1 and mesh.get_aabb().size.length() > 1.8, id + " map mesh is incomplete")
 		covered += 1
-	check(covered == 54, "Iron catalogue coverage changed")
+	check(covered == 55, "Iron catalogue coverage changed")
 
 	var hall := building("hall")
 	var edited := hall.duplicate(true)

@@ -47,7 +47,7 @@ func run() -> void:
 		var model := Model.from_design(design, 3, true)
 		check(not model.find_children("*","MeshInstance3D",true,false).is_empty(), id + " has no real model")
 		model.free()
-	check(count == 54, "Wrong Iron Age catalogue size")
+	check(count == 55, "Wrong Iron Age catalogue size")
 	var home := Period.get_plan("house@2")
 	check(home.rooms.size() == 3 and item_count(home,"romanBasin") == 1 and item_count(home,"romanColumn") == 4, "Open atrium house")
 	var smithy := Period.get_plan("smith")

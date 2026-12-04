@@ -52,11 +52,27 @@ static func mesh_for(name: String, variant := 0) -> Mesh:
 	var scene: Node=load(path).instantiate();var instance:=first_mesh(scene)
 	if instance==null:scene.free();return null
 	var mesh: Mesh=instance.mesh.duplicate()
+	if name in BRIGHTEN and mesh is ArrayMesh:mesh=brightened(mesh,float(BRIGHTEN[name]))
 	for index in mesh.get_surface_count():
 		var source: Material=mesh.surface_get_material(index)
 		if source is BaseMaterial3D:
 			var material: BaseMaterial3D=source.duplicate();material.vertex_color_use_as_albedo=true;material.cull_mode=BaseMaterial3D.CULL_DISABLED;mesh.surface_set_material(index,material)
 	meshes[name]=mesh;scene.free();return mesh
+
+## Mudelid, mille tipuvärv on liiga tume (kaktus paistis õhtuvalguses musta postina).
+const BRIGHTEN:={"cactus":2.6}
+static func brightened(source: ArrayMesh,factor: float) -> ArrayMesh:
+	var result:=ArrayMesh.new()
+	for index in source.get_surface_count():
+		var arrays: Array=source.surface_get_arrays(index)
+		var colors: Variant=arrays[Mesh.ARRAY_COLOR]
+		if colors is PackedColorArray:
+			var lighter:=PackedColorArray()
+			for color: Color in colors:lighter.append(Color(minf(1,color.r*factor),minf(1,color.g*factor),minf(1,color.b*factor*.9),color.a))
+			arrays[Mesh.ARRAY_COLOR]=lighter
+		result.add_surface_from_arrays(source.surface_get_primitive_type(index),arrays)
+		result.surface_set_material(index,source.surface_get_material(index))
+	return result
 
 static func first_mesh(node: Node) -> MeshInstance3D:
 	if node is MeshInstance3D:return node

@@ -53,7 +53,7 @@ func run() -> void:
 		var model := Model.from_design(plan, 2, true)
 		check(not model.find_children("*", "MeshInstance3D", true, false).is_empty(), id + " did not produce a world model")
 		model.free()
-	check(covered == 45, "Expected 45 Bronze Age plans, saw %d" % covered)
+	check(covered == 46, "Expected 46 Bronze Age plans, saw %d" % covered)
 	var market := Period.get_plan("market")
 	var stalls := 0
 	for item in market.items:

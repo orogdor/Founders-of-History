@@ -82,6 +82,14 @@
     "windows": [[473,99],[597,99],[226,236]],
     "props": [["loom",465,195],["loom",564,205],["bench",499,251],["clothRack",332,448],["clothRack",619,450],["basket",446,438],["flaxRow",711,528],["periodWeaving",681,296],["householdJar",595,348]]
   },
+  "tailor": {
+    "family": "craft",
+    "height": 153,
+    "rooms": [[382,99,639,286],[226,159,367,294,0.71]],
+    "doors": [[516,286],[302,294]],
+    "windows": [[473,99],[597,99],[226,236]],
+    "props": [["loom",465,195],["loom",564,205],["bench",499,251],["clothRack",332,448],["clothRack",619,450],["basket",446,438],["flaxRow",711,528],["periodWeaving",681,296],["householdJar",595,348]]
+  },
   "cartwright": {
     "family": "craft",
     "height": 152,

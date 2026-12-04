@@ -16,6 +16,7 @@ const Clips=preload("res://scripts/human_clips.gd")
 ## HumanCreatori inimesed (Quaterniuse keha + ise tehtud ajastu riided). Kui failid on olemas, kasutatakse neid
 ## MPFB2 kehade asemel; vt scripts/hc_body.gd.
 const HC=preload("res://scripts/hc_body.gd")
+const Tailor=preload("res://scripts/tailor_outfits.gd")
 const FALLBACK=preload("res://assets/people/human_far.glb")
 const DATA_PATH:="res://data/human_outfits.json"
 ## Mängu kutsujad skaleerivad inimese 1,66-ga (vana mudel on umbes 1 ühik pikk).
@@ -214,7 +215,9 @@ static func dress(root: Node3D,era: int,job:="") -> void:
 		if root.has_meta("human_unit"):
 			HC.dress(model,str(HC.UNIT_OUTFITS.get(str(root.get_meta("human_unit")),"")),false,int(root.get_meta("human_team",-1)))
 		else:
-			HC.dress(model,HC.era_outfit(model.get_meta("hc_app"),era))
+			var app: Dictionary=model.get_meta("hc_app")
+			if Tailor.has_era(era,str(app.sex)):Tailor.apply(model,Tailor.villager_design(app,era))
+			else:HC.dress(model,HC.era_outfit(app,era))
 		return
 	var skeleton:=Rig.find_skeleton(root)
 	for node in root.get_meta("human_garments",[]):
