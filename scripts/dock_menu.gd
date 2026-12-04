@@ -55,6 +55,9 @@ var overview_title: Label
 var overview_resources: HBoxContainer
 var overview_research: Button
 var overview_city_id: int=-1
+var journal_filter: String="all"
+const SEARCH_FROM:=5
+const JOURNAL_KINDS:=[["all","Kõik",""],["city","Linnad","ui-art-v263_cmd_city"],["research","Uurimine","ui-art-v263_cmd_research"],["war","Sõda ja ohud","ui-art-v306_card_armies"],["trade","Kaubandus ja suhted","ui-art-v306_card_trade"]]
 
 func _ready() -> void:
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -194,7 +197,12 @@ func _process(delta: float) -> void:
 	var stock: Dictionary=city.economy.realms[0].resources if not city.is_empty() else {}
 	var stamp:=str(city.get("id",-1))+":"+str(stock)+":"+str(host.game.research[0].known)+":"+str(host.game.research[0].active)+":"+str(host.game.ages[0])+":"+str(host.game.armies.size())+":"+str(host.game.settlers)+":"+str(host.game.get("visionRevision",0))
 	if kind=="diplomacy":stamp+=str(host.game.get("relations",{}))+str(host.game.cities.map(func(c):return [c.team,c.economy.realms[c.team].pop]))
-	elif kind=="journal":stamp+=str(host.game.get("events",[]).size())
+	elif kind=="journal":
+		# Päevik ehitatakse uuesti ainult uute sündmuste korral, et kerimine ei hüppaks.
+		var logs:=0
+		for c in host.game.cities:
+			if int(c.team)==0:logs+=c.economy.realms[0].get("log",[]).size()
+		stamp="journal:"+str(host.game.get("events",[]).size())+":"+str(logs)+":"+str(host.game.get("events",[]).back() if not host.game.get("events",[]).is_empty() else "")
 	elif kind=="ruins":
 		var site:=Discoveries.find_site(host.game,selected_ruins_id)
 		stamp+=str(site)+str(float(host.game.time)>=float(site.get("surveyReadyAt",0)))+str(not site.is_empty() and Discoveries.party_at(host.game,site))
@@ -344,7 +352,9 @@ func add_search_card(filter: String) -> void:
 
 func populate_cities(filter: String) -> void:
 	host.refresh_city_options();host.refresh_settler_options()
-	add_search_card(filter)
+	# Otsing on kasulik alles siis, kui valikuid on palju.
+	var own_settlers: int=host.game.settlers.filter(func(p):return int(p.team)==0).size()
+	if not filter.is_empty() or host.city_select.item_count+own_settlers>SEARCH_FROM:add_search_card(filter)
 	for i in host.city_select.item_count:
 		var id:=int(host.city_select.get_item_metadata(i))
 		var city: Dictionary={}
@@ -417,32 +427,70 @@ func change_relation(team: int,status: String) -> void:
 	diplomacy_feedback_team=team
 	rebuild()
 
+static func journal_kind(event: Dictionary) -> String:
+	if event.has("creature"):return "war"
+	var text:=str(event.get("text","")).to_lower()
+	for word in ["avastus","uuri","tehnoloog","ajastu","teadus","leiutis"]:
+		if text.contains(word):return "research"
+	for word in ["sõda","vägi","väge","lahing","rünna","rüüst","piira","tabatud","vallut","röövl","kaitse","hukkus","langes","vaenla"]:
+		if text.contains(word):return "war"
+	for word in ["kaup","laev","turg","riigid","sõprus","rahu","liit","diplomaat","kaupme","vahetus"]:
+		if text.contains(word):return "trade"
+	if event.has("city") or text.contains("valmis") or text.contains("rajatud") or text.contains("elanik") or text.contains("linn"):return "city"
+	return "other"
+
 func populate_journal() -> void:
 	var events: Array=host.game.get("events",[]).duplicate(true)
 	for city in host.game.cities:
 		if int(city.team)!=0:continue
-		for event in city.economy.realms[0].get("log",[]):events.append({"time":float(event.get("time",0))+float(city.get("foundedAt",0)),"text":str(city.name)+" · "+str(event.get("text",""))})
+		for event in city.economy.realms[0].get("log",[]):events.append({"time":float(event.get("time",0))+float(city.get("foundedAt",0)),"text":str(city.name)+" · "+str(event.get("text","")),"city":int(city.id),"c":int(city.c),"r":int(city.r)})
 	events.sort_custom(func(a,b):return float(a.get("time",0))>float(b.get("time",0)))
 	var feed:=VBoxContainer.new();feed.size_flags_horizontal=Control.SIZE_EXPAND_FILL;feed.add_theme_constant_override("separation",7);row.add_child(feed)
-	if events.is_empty():
-		var empty:=Label.new();empty.text="Sündmusi veel pole.";feed.add_child(empty);return
-	for i in mini(60,events.size()):
-		var event: Dictionary=events[i]
+	# Filtrid: kategooria järgi.
+	var chips:=HFlowContainer.new();chips.add_theme_constant_override("h_separation",6);chips.add_theme_constant_override("v_separation",6);feed.add_child(chips)
+	var counts: Dictionary={}
+	for event in events:
+		var k:=journal_kind(event);counts[k]=int(counts.get(k,0))+1
+	var group:=ButtonGroup.new()
+	for entry in JOURNAL_KINDS:
+		var chip:=Button.new();chip.toggle_mode=true;chip.button_group=group;chip.focus_mode=Control.FOCUS_NONE
+		var amount:=events.size() if entry[0]=="all" else int(counts.get(entry[0],0))
+		chip.text="%s (%d)" % [entry[1],amount];chip.custom_minimum_size.y=34
+		chip.add_theme_font_size_override("font_size",13)
+		if not str(entry[2]).is_empty():chip.icon=load(UI+entry[2]+".webp");chip.expand_icon=true;chip.add_theme_constant_override("icon_max_width",22)
+		chip.button_pressed=journal_filter==entry[0]
+		chip.pressed.connect(func():journal_filter=entry[0];rebuild())
+		chips.add_child(chip)
+	var shown:=events.filter(func(e):return journal_filter=="all" or journal_kind(e)==journal_filter or (journal_filter=="city" and journal_kind(e)=="other"))
+	if shown.is_empty():
+		var empty:=Label.new();empty.text="Sündmusi veel pole." if events.is_empty() else "Selles rühmas sündmusi pole.";empty.add_theme_color_override("font_color",Color("c8bb9d"));feed.add_child(empty);return
+	var kind_names: Dictionary={}
+	for entry in JOURNAL_KINDS:kind_names[entry[0]]=entry[1]
+	for i in mini(60,shown.size()):
+		var event: Dictionary=shown[i]
+		var category:=journal_kind(event)
 		var item:=Button.new();item.custom_minimum_size.y=68;item.alignment=HORIZONTAL_ALIGNMENT_LEFT;feed.add_child(item)
 		var box:=StyleBoxFlat.new();box.bg_color=Color("192e3e");box.border_color=Color("5f563f");box.set_border_width_all(1);box.set_corner_radius_all(5)
 		var hover:=box.duplicate();hover.bg_color=Color("294355");hover.border_color=Color("b89a5c")
-		item.add_theme_stylebox_override("normal",box);item.add_theme_stylebox_override("hover",hover);item.add_theme_stylebox_override("pressed",hover)
+		item.add_theme_stylebox_override("normal",box);item.add_theme_stylebox_override("hover",hover);item.add_theme_stylebox_override("pressed",hover);item.add_theme_stylebox_override("focus",StyleBoxEmpty.new())
 		var content:=HBoxContainer.new();content.mouse_filter=Control.MOUSE_FILTER_IGNORE;content.add_theme_constant_override("separation",12)
 		content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);content.offset_left=10;content.offset_right=-12;content.offset_top=6;content.offset_bottom=-6;item.add_child(content)
 		var picture:=TextureRect.new();picture.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;picture.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;picture.custom_minimum_size=Vector2(48,52);picture.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		var picture_path:="res://assets/mythic/portraits/%s_1.png"%str(event.get("creature",""))
-		picture.texture=load(picture_path) if ResourceLoader.exists(picture_path) else load(UI+"ui-art-v306_card_journal.webp");content.add_child(picture)
+		var category_art:=""
+		for entry in JOURNAL_KINDS:
+			if entry[0]==category:category_art=entry[2]
+		if ResourceLoader.exists(picture_path):picture.texture=load(picture_path)
+		elif not category_art.is_empty():picture.texture=load(UI+category_art+".webp")
+		else:picture.texture=load(UI+"ui-art-v306_card_journal.webp")
+		content.add_child(picture)
 		var text_column:=VBoxContainer.new();text_column.mouse_filter=Control.MOUSE_FILTER_IGNORE;text_column.size_flags_horizontal=Control.SIZE_EXPAND_FILL;content.add_child(text_column)
-		var time:=Label.new();time.text="Käik %d"%(floori(float(event.get("time",0))/60)+1);time.add_theme_font_size_override("font_size",11);time.modulate=Color("c8ad74");time.mouse_filter=Control.MOUSE_FILTER_IGNORE;text_column.add_child(time)
-		var message:=Label.new();message.text=str(event.get("text",""));message.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;message.add_theme_font_size_override("font_size",14);message.mouse_filter=Control.MOUSE_FILTER_IGNORE;text_column.add_child(message)
-		message.resized.connect(func():item.custom_minimum_size.y=maxf(68,message.size.y+34))
+		var time:=Label.new();time.text="Käik %d · %s"%[floori(float(event.get("time",0))/60)+1,kind_names.get(category,"Muu")];time.add_theme_font_size_override("font_size",13);time.modulate=Color("c8ad74");time.mouse_filter=Control.MOUSE_FILTER_IGNORE;text_column.add_child(time)
+		var message:=Label.new();message.text=str(event.get("text",""));message.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;message.add_theme_font_size_override("font_size",15);message.mouse_filter=Control.MOUSE_FILTER_IGNORE;text_column.add_child(message)
+		message.resized.connect(func():item.custom_minimum_size.y=maxf(68,message.size.y+38))
 		if event.has("c") and event.has("r"):
-			item.tooltip_text="Näita sündmust kaardil";item.pressed.connect(focus_event.bind(event))
+			item.tooltip_text="Näita kaardil";item.pressed.connect(focus_event.bind(event))
+			var go:=Label.new();go.text="›";go.add_theme_font_size_override("font_size",26);go.add_theme_color_override("font_color",Color("c9a25a"));go.mouse_filter=Control.MOUSE_FILTER_IGNORE;go.size_flags_vertical=Control.SIZE_SHRINK_CENTER;content.add_child(go)
 		else:item.focus_mode=Control.FOCUS_NONE
 
 func focus_event(event: Dictionary) -> void:
@@ -830,9 +878,9 @@ func make_village_trade(offer_id: String) -> void:
 	else:host.update_status(result.text);host.update_resources_status()
 	rebuild()
 func populate_armies(filter: String) -> void:
-	add_search_card(filter)
-	add_card("Värbamine","cmd_army","Väljaõpe",func():host.show_training(),host.city_created)
 	host.refresh_army_options()
+	if not filter.is_empty() or host.army_select.item_count>SEARCH_FROM:add_search_card(filter)
+	add_card("Värbamine","cmd_army","Väljaõpe",func():host.show_training(),host.city_created)
 	var current: Variant=host.selected_army()
 	if current!=null:
 		add_card("Jaga valitud armee pooleks","cmd_army","",army_action.bind("split"))

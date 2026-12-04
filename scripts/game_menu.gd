@@ -143,7 +143,7 @@ func _ready() -> void:
 	quit_dialog.ok_button_text="Välju"
 	quit_dialog.cancel_button_text="Tagasi"
 	quit_dialog.confirmed.connect(func():get_tree().quit())
-	add_child(quit_dialog)
+	preload("res://scripts/ui_theme.gd").style_dialog(quit_dialog,"");add_child(quit_dialog)
 	exit_tile=tile("Välju mängust","v303_action_stop",func():quit_dialog.popup_centered())
 	world_body=VBoxContainer.new();world_body.add_theme_constant_override("separation",6);content.add_child(world_body);world_body.visible=false
 	add_label(world_body,"Maailma tüüp",13,Color("d9e4d8"))
@@ -268,7 +268,7 @@ func layout_menu() -> void:
 	menu_alignment.anchor_left=0.52 if wide else 0.0
 	var width:=minf(400.0 if at_title else 440.0,viewport.x-24.0)
 	if wide:width=minf(width,viewport.x*0.48-36.0)
-	var page_height:=488.0 if at_title else 360.0
+	var page_height:=488.0 if at_title else 270.0
 	if active_page!=null:page_height=700.0
 	if world_loading:page_height=170.0
 	var height:=minf(viewport.y-28.0,page_height)

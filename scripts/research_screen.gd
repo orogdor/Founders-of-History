@@ -95,6 +95,11 @@ func _ready() -> void:
 		button.add_theme_stylebox_override("normal",circle);button.add_theme_stylebox_override("disabled",circle);button.add_theme_stylebox_override("hover",circle)
 		button.add_theme_color_override("font_color",Color("d9b673"));button.add_theme_color_override("font_disabled_color",Color("d9b673"));button.add_theme_font_size_override("font_size",26)
 		add_child(button);queue_buttons.append(button);elements["queue_slot_"+str(i)]=button
+	# Silt, et viis ringi oleks arusaadavad: esimene on käimasolev uurimus, ülejäänud järjekord.
+	var queue_heading:=Label.new();queue_heading.text="  UURIMISJÄRJEKORD  ";queue_heading.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;queue_heading.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var heading_back:=StyleBoxFlat.new();heading_back.bg_color=Color("0d1d2a");heading_back.content_margin_left=6;heading_back.content_margin_right=6
+	queue_heading.add_theme_stylebox_override("normal",heading_back);queue_heading.add_theme_color_override("font_color",Color("c8bb9d"))
+	add_child(queue_heading);elements.queue_heading=queue_heading
 	get_viewport().size_changed.connect(layout);layout()
 
 func layout() -> void:
@@ -140,6 +145,9 @@ func layout() -> void:
 		var button:=queue_buttons[i]
 		button.position=origin+Vector2(dimensions.x/2.0+(i-2)*78.0*factor-30.0*factor,queue_top+26.0*factor)
 		button.size=Vector2(60,60)*factor
+	var heading: Label=elements.queue_heading
+	heading.add_theme_font_size_override("font_size",maxi(11,roundi(13*factor)))
+	heading.size=Vector2(220,22)*factor;heading.position=origin+Vector2(dimensions.x/2.0-110.0*factor,queue_top+4.0*factor)
 	var columns:=clampi(floori((elements.scroll.size.x-2*Layout.MARGIN_X+Layout.COL_GAP)/(Layout.NODE_W+Layout.COL_GAP)),1,4)
 	if visible and columns!=last_columns:refresh()
 
@@ -202,7 +210,7 @@ func refresh() -> void:
 		button.icon=load(image_path) if not id.is_empty() and ResourceLoader.exists(image_path) else null
 		button.text="+" if id.is_empty() else ""
 		button.disabled=id.is_empty()
-		button.tooltip_text=("Aktiivne: " if i==0 else "Eemalda järjekorrast: ")+str(techs.get(id,{}).get("name","")) if not id.is_empty() else "Tühi järjekorrakoht"
+		button.tooltip_text=("Uuritakse praegu: " if i==0 else "%d. järjekorras (klõpsa eemaldamiseks): " % i)+str(techs.get(id,{}).get("name","")) if not id.is_empty() else ("Vali puust uurimus ja vajuta „Alusta uurimist“" if i==0 else "Vaba koht: vali uurimus ja vajuta „Lisa järjekorda“")
 		button.accessibility_name=button.tooltip_text
 	layout()
 	refresh_detail()
