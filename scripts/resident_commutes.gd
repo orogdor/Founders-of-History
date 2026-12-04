@@ -15,6 +15,32 @@ static func endpoint(goal:Vector2,navs:Dictionary)->Variant:
 	var near:Variant=nav.nearest(local_point(goal-offset))
 	return point(near)+offset if near!=null else null
 
+# Find a physically continuous lane on the shared tile edge. Test the centre
+# first, then progressively finer offsets so narrow strips of land also count.
+static func crossing(nav:LocalNavigation,neighbor:LocalNavigation,origin:Dictionary,direction:Vector2i,destination:Dictionary={})->Dictionary:
+	var start:Variant=nav.nearest(origin,12)
+	var goal:Variant=neighbor.nearest(destination,9) if not destination.is_empty() else null
+	if start==null or (not destination.is_empty() and goal==null):return {}
+	var axis:=Vector2(direction);var tangent:=Vector2(-axis.y,axis.x)
+	var limit:=96 if direction.x!=0 else 111
+	var edge:=axis*(SIZE*.5-Vector2.ONE*1.5)
+	# Inland saves store a narrower navigation rectangle than coastal saves.
+	# Apply each grid's own limit before looking for a matching shoreline lane.
+	var leave:=edge.clamp(Vector2(nav.min_x,nav.min_z),Vector2(nav.min_x+nav.width-1,nav.min_z+nav.height-1))
+	var enter:=(-edge).clamp(Vector2(neighbor.min_x,neighbor.min_z),Vector2(neighbor.min_x+neighbor.width-1,neighbor.min_z+neighbor.height-1))
+	var visited:Dictionary={}
+	for stride in [16,4,1]:
+		for offset in range(0,limit+1,stride):
+			for signum in [1,-1]:
+				var lane:int=offset*signum
+				if visited.has(lane):continue
+				visited[lane]=true
+				var exit:Variant=nav.nearest(local_point(leave+tangent*lane),1)
+				if exit==null or not nav.reachable(start,exit):continue
+				var entry:Variant=neighbor.nearest(local_point(enter+tangent*lane),1)
+				if entry!=null and (goal==null or neighbor.reachable(entry,goal)):return {"exit":exit,"entry":entry}
+	return {}
+
 static func append_path(steps:Array,local:Array,offset:Vector2)->void:
 	var prev:=Vector2.INF;var direction:=Vector2.INF
 	for node:Dictionary in local:
@@ -45,19 +71,13 @@ static func route(start:Vector2,goal:Vector2,navs:Dictionary)->Array:
 		for direction:Vector2i in [Vector2i.RIGHT,Vector2i.LEFT,Vector2i.UP,Vector2i.DOWN]:
 			var next:=cell+direction
 			if visited.has(next) or not navs.has(next):continue
-			var axis:=Vector2(direction);var tangent:=Vector2(-axis.y,axis.x)
-			for lane in [0.,20.,-20.,40.,-40.,60.,-60.,80.,-80.]:
-				var edge:=axis*(SIZE*.5-Vector2.ONE*1.5)+tangent*float(lane)
-				var across:=-axis*(SIZE*.5-Vector2.ONE*1.5)+tangent*float(lane)
-				var exit:Variant=nav.nearest(local_point(edge),1)
-				var entrance:Variant=navs[next].nearest(local_point(across),1)
-				if exit==null or entrance==null:continue
-				if next==last and navs[next].route(entrance,local_point(goal-Vector2(next)*SIZE))==null:continue
-				var path:Variant=nav.route(origin,exit)
-				if path==null:continue
-				var steps:Array=item.steps.duplicate();append_path(steps,path,offset)
-				var destination:=point(entrance)+Vector2(next)*SIZE
-				steps.append([destination.x,destination.y])
-				visited[next]=true;queue.append({"cell":next,"entry":destination,"steps":steps})
-				break
+			var target:Dictionary=local_point(goal-Vector2(next)*SIZE) if next==last else {}
+			var pass_at:=crossing(nav,navs[next],origin,direction,target)
+			if pass_at.is_empty():continue
+			var path:Variant=nav.route(origin,pass_at.exit)
+			if path==null:continue
+			var steps:Array=item.steps.duplicate();append_path(steps,path,offset)
+			var destination:=point(pass_at.entry)+Vector2(next)*SIZE
+			steps.append([destination.x,destination.y])
+			visited[next]=true;queue.append({"cell":next,"entry":destination,"steps":steps})
 	return []

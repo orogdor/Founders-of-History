@@ -1,5 +1,6 @@
 extends RefCounted
 const Shifts=preload("res://scripts/resident_shifts.gd")
+const Commutes=preload("res://scripts/resident_commutes.gd")
 const Nav=preload("res://scripts/local_navigation.gd")
 const Econ=preload("res://scripts/economy_rules.gd")
 const Bonuses=preload("res://scripts/production_bonuses.gd")
@@ -9,24 +10,29 @@ const Operations=preload("res://scripts/building_operations.gd")
 
 # Builders remain owned by the parent city. They travel to the chosen depot
 # and construction site across real detail-tile edges, like builders.js.
-static func travel(state: Dictionary,worker: Dictionary,target: Dictionary,dt: float,context_at: Callable,nav_for: Callable,path_for: Callable) -> bool:
+static func travel(state: Dictionary,worker: Dictionary,target: Dictionary,dt: float,context_at: Callable,nav_for: Callable,path_for: Callable,goal:Dictionary={}) -> bool:
  if int(worker.c)==int(target.c) and int(worker.r)==int(target.r):return true
  var path:Variant=path_for.call(worker,target,int(worker.team))
  if path==null or path.is_empty():worker.status="Ehitusplatsile puudub tee";return false
  var next:Dictionary=path[0];var dc:=int(next.c)-int(worker.c);var dr:=int(next.r)-int(worker.r)
  var ctx:Variant=context_at.call(Vector2i(int(worker.c),int(worker.r)))
  if ctx==null:worker.status="Ootab läbipääsu";return false
- var nav:Variant=nav_for.call(ctx,worker)
- var edge:Variant=nav.nearest({"x":dc*(112.5-5),"z":dr*(97.5-5)},15)
- if edge==null:worker.status="Ootab läbipääsu";return false
+ var dest:Variant=context_at.call(Vector2i(int(next.c),int(next.r)))
+ if dest==null:worker.status="Ootab läbipääsu";return false
+ var nav:LocalNavigation=nav_for.call(ctx,worker);var dest_nav:LocalNavigation=nav_for.call(dest,worker)
+ var last:=int(next.c)==int(target.c) and int(next.r)==int(target.r)
+ var endpoint:Dictionary=goal if last else {}
+ var stamp:="%d:%d:%d:%d:%d:%d:%d:%d:%d:%d"%[int(worker.c),int(worker.r),dc,dr,nav.get_instance_id(),nav.revision,dest_nav.get_instance_id(),dest_nav.revision,roundi(endpoint.get("x",-9999)),roundi(endpoint.get("z",-9999))]
+ var passage:Dictionary=worker.get("districtCrossing",{})
+ if passage.get("stamp","")!=stamp:
+  passage=Commutes.crossing(nav,dest_nav,worker,Vector2i(dc,dr),endpoint)
+  passage.stamp=stamp;worker.districtCrossing=passage
+ if not passage.has("exit"):worker.status="Ootab läbipääsu";return false
  worker.status="Liigub järgmisse piirkonda"
- if nav.move(worker,edge,dt,3.0,true):
+ if nav.move(worker,passage.exit,dt,3.0,true):
   var from:Dictionary={"c":worker.c,"r":worker.r};worker.c=int(next.c);worker.r=int(next.r)
+  worker.x=passage.entry.x;worker.z=passage.entry.z;worker.erase("districtCrossing")
   Roads.record_step(state,from,worker,"builder",float(state.get("time",0)))
-  var dest:Variant=context_at.call(Vector2i(worker.c,worker.r))
-  if dest!=null:
-   var dest_nav:Variant=nav_for.call(dest,worker);var entry:Variant=dest_nav.nearest({"x":-dc*(112.5-5),"z":-dr*(97.5-5)},20)
-   if entry!=null:worker.x=entry.x;worker.z=entry.z
  return false
 
 static func attach(parent: Dictionary,worker: Dictionary,context_at: Callable) -> void:
@@ -38,7 +44,62 @@ static func attach(parent: Dictionary,worker: Dictionary,context_at: Callable) -
   if not current.world.has("workers"):current.world.workers={}
   current.world.workers[id]=worker
 
-static func tick(state: Dictionary,parent: Dictionary,dt: float,context_at: Callable,nav_for: Callable,path_for: Callable) -> Dictionary:
+const HIGH_WATER_WAIT:="Suurvesi · ootab koolmekoha avanemist"
+
+# A builder already beyond the ford may unload or finish the building there.
+# Further loads require an actual hall or warehouse on that side.
+static func can_work_on_bank(parent:Dictionary,worker:Dictionary,task:Dictionary,key:String,flood_wait:Callable,path_for:Callable)->bool:
+ var position:Dictionary=worker if worker.has("c") and worker.has("r") else parent
+ var ctx:Dictionary=task.ctx
+ if flood_wait.call(position,ctx) or (path_for.is_valid() and not depot_route(position,ctx,int(parent.team),path_for)):return false
+ if float(worker.get("materialLoad",0))>0.:return str(worker.get("materialJob",""))==key
+ if float(task.building.get("materialsRemaining",0))<=0.:return true
+ for district:Dictionary in District.contexts(parent):
+  if not district.has("economy") or flood_wait.call(district,ctx):continue
+  if path_for.is_valid() and not depot_route(district,ctx,int(parent.team),path_for):continue
+  for b:Dictionary in district.economy.buildings:
+   if b.type in ["hall","warehouse"] and b.get("ready",false) and not b.get("virtual",false) and float(b.get("hp",0))>0:return true
+ return false
+
+static func schedule(parent:Dictionary,jobs:Array,workers:Array,count:int,flood_wait:Callable,path_for:Callable=Callable())->Array:
+ if not flood_wait.is_valid() or jobs.is_empty():return BuilderSim.assign_sites(parent,jobs,workers,count)
+ var open:Array=[];var indices:Array[int]=[];var delayed:Dictionary={};var tiles:Dictionary={};var bank_workers:Dictionary={}
+ for j in jobs.size():
+  var task:Dictionary=jobs[j];var ctx:Dictionary=task.ctx
+  var cell:=Vector2i(int(ctx.c),int(ctx.r))
+  if not tiles.has(cell):tiles[cell]=not is_same(parent,ctx) and flood_wait.call(parent,ctx)
+  if tiles[cell]:
+   var key:=BuilderSim.site_key(ctx,int(task.index),task.has("owner"));delayed[key]=true
+   var reached:=false
+   for loaded in [true,false]:
+    if reached and not loaded:break
+    for i in mini(count,workers.size()):
+     if bank_workers.has(i) or (float(workers[i].get("materialLoad",0))>0.)!=loaded:continue
+     if not can_work_on_bank(parent,workers[i],task,key,flood_wait,path_for):continue
+     bank_workers[i]=j;workers[i].job=key;reached=true
+     if not loaded:break
+   if reached:
+    if task.building.erase("floodDelayed") and task.building.get("status","")==HIGH_WATER_WAIT:task.building.status="Ehitamisel"
+   else:
+    task.building.floodDelayed=true;task.building.status=HIGH_WATER_WAIT
+  else:
+   if task.building.erase("floodDelayed") and task.building.get("status","")==HIGH_WATER_WAIT:task.building.status="Ootab ehitajat"
+   open.append(task);indices.append(j)
+ if delayed.is_empty():
+  parent.erase("hadFloodedWork");return BuilderSim.assign_sites(parent,jobs,workers,count)
+ parent.hadFloodedWork=true
+ var result:Array=[];result.resize(mini(count,workers.size()));result.fill(-1)
+ var available:Array=[];var slots:Array[int]=[]
+ for i in result.size():
+  var worker:Dictionary=workers[i]
+  if bank_workers.has(i):result[i]=bank_workers[i];continue
+  if float(worker.get("materialLoad",0))>0. and delayed.has(str(worker.get("materialJob",""))):continue
+  available.append(worker);slots.append(i)
+ var chosen:=BuilderSim.assign_sites(parent,open,available,available.size())
+ for i in chosen.size():result[slots[i]]=indices[chosen[i]]
+ return result
+
+static func tick(state: Dictionary,parent: Dictionary,dt: float,context_at: Callable,nav_for: Callable,path_for: Callable,flood_wait:Callable=Callable()) -> Dictionary:
  dt=Shifts.construction_time(parent,float(state.get("time",0)),dt)
  if dt<=0:return {}
  var contexts:=District.contexts(parent);var jobs:=[]
@@ -61,7 +122,7 @@ static func tick(state: Dictionary,parent: Dictionary,dt: float,context_at: Call
   if initial==null:break
   parent.builderAgents.append({"x":initial.x,"z":initial.z,"c":parent.c,"r":parent.r,"team":parent.team,"kind":"builder","workerKey":probe.workerKey,"working":false,"moving":false,"visible":true})
  var completed:=[]
- var assignments:=BuilderSim.assign_sites(parent,jobs,parent.builderAgents,count)
+ var assignments:=schedule(parent,jobs,parent.builderAgents,count,flood_wait,path_for)
  for i in parent.builderAgents.size():
   var worker:Dictionary=parent.builderAgents[i];worker.team=parent.team;worker.moving=false;worker.working=false;worker.action=null;worker.visible=true
   var share:=clampf(assigned-i,0,1) if i<count else 0.
@@ -71,31 +132,33 @@ static func tick(state: Dictionary,parent: Dictionary,dt: float,context_at: Call
     worker.status="Ootab veotöö jätkamist";attach(parent,worker,context_at);continue
    if hall.is_empty():worker.visible=false;attach(parent,worker,context_at);continue
    worker.status="Naaseb linnakeskusse"
-   if travel(state,worker,parent,dt,context_at,nav_for,path_for):
+   if travel(state,worker,parent,dt,context_at,nav_for,path_for,Nav.door(hall)):
     var idle_nav:Variant=nav_for.call(parent,worker)
     if idle_nav.move(worker,Nav.door(hall),dt,3.0,true):worker.status="Ootab järgmist ehitust";worker.visible=i<count
    attach(parent,worker,context_at);continue
+  if int(assignments[i])<0:
+   worker.status=HIGH_WATER_WAIT;attach(parent,worker,context_at);continue
   var task:Dictionary=jobs[assignments[i]];var ctx:Dictionary=task.ctx;var job:Dictionary=task.building
   if job.get("ready",false) or (task.has("owner") and not task.owner.has("wallUpgradeV184")):continue
   job.assigned=float(job.assigned)+share;job.efficiency=float(job.efficiency)+share
   attach(parent,worker,context_at)
   if float(job.get("materialsRemaining",0))>0:
    if worker.get("materialJob")!=worker.job:worker.materialJob=worker.job;worker.materialLoad=0.0;worker.carried=0.0;worker.materialDepot=null
-   var depot:Variant=find_depot(contexts,ctx,worker,path_for)
+   var depot:Variant=find_depot(contexts,ctx,worker,path_for,int(state.get("crossingRevision",0)),int(state.get("terrainRevision",0)))
    if depot==null:worker.status="Puudub ligipääsetav ladu";continue
    if float(worker.get("materialLoad",0))<=0:
     worker.status="Läheb materjalilattu"
-    if not travel(state,worker,depot.ctx,dt,context_at,nav_for,path_for):attach(parent,worker,context_at);continue
+    if not travel(state,worker,depot.ctx,dt,context_at,nav_for,path_for,Nav.door(depot.building)):attach(parent,worker,context_at);continue
     var nav:Variant=nav_for.call(depot.ctx,worker)
     if nav.move(worker,Nav.door(depot.building),dt,3.0,true):worker.materialLoad=minf(24.0,float(job.materialsRemaining));worker.carried=worker.materialLoad;worker.status="Võttis ehitusmaterjalid"
     continue
    worker.status="Viib materjali ehitusplatsile"
-   if not travel(state,worker,ctx,dt,context_at,nav_for,path_for):attach(parent,worker,context_at);continue
+   if not travel(state,worker,ctx,dt,context_at,nav_for,path_for,Nav.door(job)):attach(parent,worker,context_at);continue
    var nav:Variant=nav_for.call(ctx,worker)
    if nav.move(worker,Nav.door(job),dt,3.0,true):
     job.materialsRemaining=maxf(0,float(job.materialsRemaining)-float(worker.materialLoad));worker.materialLoad=0.0;worker.carried=0.0
    continue
-  if not travel(state,worker,ctx,dt,context_at,nav_for,path_for):attach(parent,worker,context_at);continue
+  if not travel(state,worker,ctx,dt,context_at,nav_for,path_for,Nav.door(job)):attach(parent,worker,context_at);continue
   var nav:Variant=nav_for.call(ctx,worker)
   if not nav.move(worker,BuilderSim.work_spot(job,worker,nav),dt,3.0,true):worker.status="Läheb ehitusplatsile";continue
   worker.status="Ehitab";worker.working=true;worker.action="build";worker.builderArrived=true
@@ -114,7 +177,10 @@ static func tick(state: Dictionary,parent: Dictionary,dt: float,context_at: Call
   attach(parent,worker,context_at)
  return {"district_completed":completed} if not completed.is_empty() else {}
 
-static func find_depot(contexts: Array,target: Dictionary,worker: Dictionary,path_for: Callable) -> Variant:
+static func depot_route(origin:Dictionary,destination:Dictionary,team:int,path_for:Callable)->bool:
+ return (int(origin.c)==int(destination.c) and int(origin.r)==int(destination.r)) or path_for.call(origin,destination,team)!=null
+
+static func find_depot(contexts: Array,target: Dictionary,worker: Dictionary,path_for: Callable,crossing:=0,terrain:=0) -> Variant:
  var saved:Variant=worker.get("materialDepot")
  if saved is Dictionary:
   for ctx in contexts:
@@ -122,14 +188,17 @@ static func find_depot(contexts: Array,target: Dictionary,worker: Dictionary,pat
    var index:=int(saved.get("index",-1))
    if index<0 or index>=ctx.economy.buildings.size():break
    var candidate:Dictionary=ctx.economy.buildings[index]
-   if not candidate.get("virtual",false) and candidate.get("ready",false) and float(candidate.get("hp",0))>0 and candidate.type in ["hall","warehouse"]:return {"ctx":ctx,"building":candidate}
+   if not candidate.get("virtual",false) and candidate.get("ready",false) and float(candidate.get("hp",0))>0 and candidate.type in ["hall","warehouse"]:
+    if int(saved.get("crossing",-1))==crossing and int(saved.get("terrain",-1))==terrain:return {"ctx":ctx,"building":candidate}
+    if depot_route(worker,ctx,int(worker.team),path_for) and depot_route(ctx,target,int(worker.team),path_for):
+     saved.crossing=crossing;saved.terrain=terrain;return {"ctx":ctx,"building":candidate}
    break
  var best:Variant=null;var score:=INF
  for ctx in contexts:
-  if (ctx.c!=target.c or ctx.r!=target.r) and path_for.call(ctx,target,int(worker.team))==null:continue
+  if not depot_route(worker,ctx,int(worker.team),path_for) or not depot_route(ctx,target,int(worker.team),path_for):continue
   for building in ctx.economy.buildings:
    if building.get("virtual",false) or not building.get("ready",false) or float(building.get("hp",0))<=0 or building.type not in ["hall","warehouse"]:continue
    var d:float=(absf(float(ctx.c)-float(worker.c))+absf(float(ctx.r)-float(worker.r))+absf(float(ctx.c)-float(target.c))+absf(float(ctx.r)-float(target.r)))*2
    if d<score or (d==score and building.type=="warehouse" and best!=null and best.building.type!="warehouse"):score=d;best={"ctx":ctx,"building":building}
- if best!=null:worker.materialDepot={"c":best.ctx.c,"r":best.ctx.r,"index":best.ctx.economy.buildings.find(best.building)}
+ if best!=null:worker.materialDepot={"c":best.ctx.c,"r":best.ctx.r,"index":best.ctx.economy.buildings.find(best.building),"crossing":crossing,"terrain":terrain}
  return best

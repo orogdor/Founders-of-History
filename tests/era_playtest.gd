@@ -109,6 +109,7 @@ func check_minute(scene,mine: int,step: int,last_ready: Dictionary,stalled: Dict
 					if b.has(k) and (is_nan(float(b[k])) or is_inf(float(b[k]))):note("hoone %s väli %s on NaN" % [b.type,k])
 				if b.get("ready",false):ready+=1
 				var site:Dictionary=b.get("wallUpgradeV184",{}) if b.get("ready",false) else b
+				if site.get("floodDelayed",false) and scene.construction_flood_wait(city,ctx):continue
 				if site.is_empty() or b.get("disabled",false) or float(b.get("hp",0))<=0 or float(b.get("workerLimit",1))==0:continue
 				pending+=1
 				work_sum+=float(site.get("progress",0))-float(site.get("materialsRemaining",0))*10.

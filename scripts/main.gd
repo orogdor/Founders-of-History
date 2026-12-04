@@ -1308,6 +1308,29 @@ func merchant_land_path(from: Dictionary,to: Dictionary,team: int) -> Variant:
 	merchant_path_cache[key]={"found":true,"path":path}
 	return path.duplicate(true)
 
+# Only suspend building deliveries when an ordinary land route returns as
+# the water recedes. A permanent island needs a separate transport service.
+func construction_flood_wait(start_ctx:Dictionary,goal_ctx:Dictionary)->bool:
+	if not ford_flood_active:return false
+	var start:=Vector2i(int(start_ctx.c),int(start_ctx.r))
+	var goal:=Vector2i(int(goal_ctx.c),int(goal_ctx.r))
+	if start==goal or not Rect2i(0,0,Grid.COLS,Grid.ROWS).has_point(start) or not Rect2i(0,0,Grid.COLS,Grid.ROWS).has_point(goal):return false
+	if grid.size()!=Grid.COLS*Grid.ROWS:return false
+	var revision:=Vector2i(int(game.get("crossingRevision",0)),int(game.get("terrainRevision",0)))
+	if revision!=merchant_route_revision or merchant_land_regions.size()!=grid.size():
+		merchant_land_path(start_ctx,goal_ctx,int(start_ctx.get("team",0)))
+	var a:=start.y*Grid.COLS+start.x;var b:=goal.y*Grid.COLS+goal.x
+	if merchant_land_regions[a]>=0 and merchant_land_regions[a]==merchant_land_regions[b]:return false
+	if not merchant_path_cache.has("lowWaterRegions"):
+		var dry:Array=grid.duplicate()
+		for i in dry.size():
+			if dry[i].get("floodedFord",false):
+				dry[i]=dry[i].duplicate()
+				dry[i].floodedFord=false
+		merchant_path_cache.lowWaterRegions=Geography.components(dry).flags
+	var low_water:PackedInt32Array=merchant_path_cache.lowWaterRegions
+	return low_water[a]>=0 and low_water[a]==low_water[b]
+
 func update_ship_markers() -> void:
 	if ship_root==null:return
 	ship_root.visible=not detail_mode
@@ -2627,7 +2650,7 @@ func _process(delta: float) -> void:
 			if city.get("districts",{}).is_empty():build_event=Builder.tick(game,city,nav,production_dt,runtime.builder_navs)
 			else:
 				var parent:Dictionary=city
-				build_event=DistrictBuilders.tick(game,city,production_dt,func(tile):return district_context_at(parent,tile,true),district_nav_for,merchant_land_path)
+				build_event=DistrictBuilders.tick(game,city,production_dt,func(tile):return district_context_at(parent,tile,true),district_nav_for,merchant_land_path,construction_flood_wait if ford_flood_active or city.get("hadFloodedWork",false) else Callable())
 				for finished in build_event.get("district_completed",[]):
 					var updated:Dictionary=finished.ctx;ensure_city_runtime(updated).nav.rebuild(updated.economy.buildings,updated.world.resources)
 					if finished.building.get("type","")=="bridge" and finished.building.get("ready",false):activate_city_bridge(updated)

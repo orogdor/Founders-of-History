@@ -97,6 +97,39 @@ func builder_routes()->void:
 	result=builders.assign_sites(home,tasks,[{"job":"1:2:3:upgrade"},{},{}],3)
 	verify(result==[1,0,2],"New workers cover unstaffed sites and distinguish wall upgrades")
 
+func seasonal_construction()->void:
+	var district=preload("res://scripts/district_builders.gd")
+	var town_center:={"c":1,"r":2};var shore:={"c":2,"r":2}
+	var remote:={"ctx":shore,"index":1,"building":{"ready":false,"materialsRemaining":25.}}
+	var local_site:={"ctx":town_center,"index":2,"building":{"ready":false}}
+	var cart:={"materialJob":"2:2:1","materialLoad":24.,"carried":24.}
+	var free:={"job":"2:2:1"}
+	var queue:=[remote,local_site]
+	var chosen:Array=district.schedule(town_center,queue,[cart,free],2,func(_a,_b):return true)
+	verify(chosen==[-1,1] and free.job=="1:2:2" and cart.carried==24.,"A flooded route keeps its cargo and sends the free builder to a reachable site")
+	verify(remote.building.floodDelayed and remote.building.status==district.HIGH_WATER_WAIT,"The shoreline site names high water as the reason for the wait")
+	chosen=district.schedule(town_center,queue,[cart,free],2,func(_a,_b):return false)
+	verify(chosen==[0,1] and not remote.building.has("floodDelayed") and cart.materialLoad==24.,"Reopening the ford resumes the original load once")
+	cart.c=2;cart.r=2;free.c=1;free.r=2
+	chosen=district.schedule(town_center,queue,[cart,free],2,func(a,b):return int(a.c)!=int(b.c))
+	verify(chosen==[0,1] and not remote.building.has("floodDelayed"),"A loaded builder already on the far bank may finish the delivery")
+	town_center.economy={"buildings":[building("hall",0,0)]}
+	shore.economy={"buildings":[building("warehouse",0,0)]}
+	cart.team=0;cart.materialDepot={"c":1,"r":2,"index":0,"crossing":0,"terrain":0}
+	var isolated=func(a,b,_team):return [] if int(a.c)==int(b.c) else null
+	var depot:Variant=district.find_depot([town_center,shore],shore,cart,isolated,1,0)
+	verify(depot!=null and depot.ctx==shore,"After a flood the builder uses the reachable shore warehouse instead of a cached depot beyond the water")
+
+
+
+func narrow_shore()->void:
+	var land=func(_x,_z):return true
+	var bank=func(x,z):return x>116 or absf(z-49.)<.6
+	var home:=Nav.new(-109,-94,219,189,land)
+	var destination:=Nav.new(-112,-97,225,195,bank)
+	var pass_at:=Residents.Commutes.crossing(home,destination,{"x":0.,"z":0.},Vector2i.RIGHT,{"x":5.,"z":49.})
+	verify(pass_at.has("entry") and absf(float(pass_at.entry.z)-49.)<1.,"A narrow off-centre landing connects the actual worker and worksite")
+
 func caravans()->void:
 	verify(Trade.load_value({"jewelry":1.,"wood":2.})==8.,"Valuable finished exports are priced above raw timber")
 	var source:=town(1,0);var inn:=town(2,5);var end:=town(3,18)
@@ -217,6 +250,8 @@ func _initialize()->void:
 	households()
 	household_reserves()
 	district_commute()
+	narrow_shore()
+	seasonal_construction()
 	builder_routes()
 	caravans()
 	trading_towns()
