@@ -61,19 +61,23 @@ static func tick(state: Dictionary,parent: Dictionary,dt: float,context_at: Call
   if initial==null:break
   parent.builderAgents.append({"x":initial.x,"z":initial.z,"c":parent.c,"r":parent.r,"team":parent.team,"kind":"builder","workerKey":probe.workerKey,"working":false,"moving":false,"visible":true})
  var completed:=[]
+ var assignments:=BuilderSim.assign_sites(parent,jobs,parent.builderAgents,count)
  for i in parent.builderAgents.size():
   var worker:Dictionary=parent.builderAgents[i];worker.team=parent.team;worker.moving=false;worker.working=false;worker.action=null;worker.visible=true
-  var share:=clampf(assigned-i,0,1)
+  var share:=clampf(assigned-i,0,1) if i<count else 0.
   if share<=0 or jobs.is_empty():
-   worker.materialLoad=0.0;worker.carried=0.0
+   if jobs.is_empty():worker.materialLoad=0.0;worker.carried=0.0
+   elif float(worker.get("materialLoad",0))>0.:
+    worker.status="Ootab veotöö jätkamist";attach(parent,worker,context_at);continue
    if hall.is_empty():worker.visible=false;attach(parent,worker,context_at);continue
    worker.status="Naaseb linnakeskusse"
    if travel(state,worker,parent,dt,context_at,nav_for,path_for):
     var idle_nav:Variant=nav_for.call(parent,worker)
     if idle_nav.move(worker,Nav.door(hall),dt,3.0,true):worker.status="Ootab järgmist ehitust";worker.visible=i<count
    attach(parent,worker,context_at);continue
-  var task:Dictionary=jobs[i%jobs.size()];var ctx:Dictionary=task.ctx;var job:Dictionary=task.building
-  worker.job="%s:%s:%s%s" % [ctx.c,ctx.r,task.index,":upgrade" if task.has("owner") else ""];job.assigned=float(job.assigned)+share;job.efficiency=float(job.efficiency)+share
+  var task:Dictionary=jobs[assignments[i]];var ctx:Dictionary=task.ctx;var job:Dictionary=task.building
+  if job.get("ready",false) or (task.has("owner") and not task.owner.has("wallUpgradeV184")):continue
+  job.assigned=float(job.assigned)+share;job.efficiency=float(job.efficiency)+share
   attach(parent,worker,context_at)
   if float(job.get("materialsRemaining",0))>0:
    if worker.get("materialJob")!=worker.job:worker.materialJob=worker.job;worker.materialLoad=0.0;worker.carried=0.0;worker.materialDepot=null

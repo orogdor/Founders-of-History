@@ -100,28 +100,32 @@ func finish() -> void:
 func check_minute(scene,mine: int,step: int,last_ready: Dictionary,stalled: Dictionary) -> void:
 	var minute:=int((step+1)*0.25/60.0)
 	for city: Dictionary in scene.game.cities:
-		var econ: Dictionary=city.economy;var ready:=0;var pending:=0;var work_sum:=0.0
-		for b: Dictionary in econ.buildings:
-			if b.get("virtual",false):continue
-			if b.get("ready",false):ready+=1
-			elif not b.get("disabled",false) and float(b.get("hp",0))>0 and float(b.get("workerLimit",1))!=0:
+		var econ:Dictionary=city.economy;var ready:=0;var pending:=0;var work_sum:=0.0
+		var active_sites:Array=[]
+		for ctx:Dictionary in preload("res://scripts/district_context.gd").contexts(city):
+			for b:Dictionary in ctx.economy.buildings:
+				if b.get("virtual",false):continue
+				for k in ["x","z","hp"]:
+					if b.has(k) and (is_nan(float(b[k])) or is_inf(float(b[k]))):note("hoone %s väli %s on NaN" % [b.type,k])
+				if b.get("ready",false):ready+=1
+				var site:Dictionary=b.get("wallUpgradeV184",{}) if b.get("ready",false) else b
+				if site.is_empty() or b.get("disabled",false) or float(b.get("hp",0))<=0 or float(b.get("workerLimit",1))==0:continue
 				pending+=1
-				work_sum+=float(b.get("progress",0))-float(b.get("materialsRemaining",0))*10.0
-			for k in ["x","z","hp"]:
-				if b.has(k) and (is_nan(float(b[k])) or is_inf(float(b[k]))):note("hoone %s väli %s on NaN" % [b.type,k])
-		# üks ehitaja teeb ehitusi järjest, seega seisak on siis, kui ükski ehitus linnas ei liigu
+				work_sum+=float(site.get("progress",0))-float(site.get("materialsRemaining",0))*10.
+				active_sites.append([int(ctx.c),int(ctx.r),str(b.type),roundi(site.get("materialsRemaining",0)),roundi(site.get("progress",0))])
 		var key:=str(int(city.id))
+		var travel:Array=[]
+		for worker:Dictionary in city.get("builderAgents",[]):
+			travel.append([int(worker.get("c",city.c)),int(worker.get("r",city.r)),roundi(worker.x),roundi(worker.z),roundi(worker.get("materialLoad",0))])
 		var shift:=preload("res://scripts/resident_shifts.gd").available(city.get("residentLife",{}),"builder",float(scene.game.time),60.)
-		if pending>0 and shift>0. and stalled.has(key) and is_equal_approx(float(stalled[key].w),work_sum) and int(stalled[key].p)==pending:
-			stalled[key].n+=1
-			if int(stalled[key].n)>=4:
-				var who:=[]
-				for agent: Dictionary in city.get("builderAgents",[]):who.append("%s@%.0f,%.0f" % [agent.get("status",""),float(agent.x),float(agent.z)])
-				var jobs:=[]
-				for b: Dictionary in econ.buildings:
-					if not b.get("ready",false) and not b.get("virtual",false):jobs.append("%s mat %.0f prog %.1f" % [b.type,float(b.get("materialsRemaining",0)),float(b.get("progress",0))])
-				note("linn %s (tiim %d): ükski ehitus ei liigu üle 4 min (ehitajaid %.2f; %s; %s)" % [city.get("name","?"),int(city.team),float(city.get("buildersAssigned",0)),str(who),str(jobs)])
-		else:stalled[key]={"w":work_sum,"p":pending,"n":0}
+		var previous:Dictionary=stalled.get(key,{})
+		var quiet:=0.;var no_delivery:=0.
+		if pending>0 and not previous.is_empty() and ready==previous.ready and active_sites==previous.sites and is_equal_approx(work_sum,previous.work):
+			no_delivery=float(previous.no_delivery)+shift
+			quiet=float(previous.quiet)+shift if previous.travel==travel else 0.
+			if (quiet>=240. and float(previous.quiet)<240.) or (no_delivery>=1920. and float(previous.no_delivery)<1920.):
+				note("Linn %s: ehitajad paigal %.1f töömin, tarneta %.1f töömin, platsid %s" % [city.name,quiet/60.,no_delivery/60.,str(active_sites)])
+		stalled[key]={"ready":ready,"sites":active_sites,"work":work_sum,"travel":travel,"quiet":quiet,"no_delivery":no_delivery}
 		var res: Dictionary=econ.realms[int(city.team)].resources
 		for r in res:
 			if float(res[r])<-0.01:note("tiim %d ressurss %s on negatiivne (%.1f)" % [int(city.team),r,float(res[r])])

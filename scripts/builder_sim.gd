@@ -8,6 +8,52 @@ const Operations=preload("res://scripts/building_operations.gd")
 const HouseSites=preload("res://scripts/house_site_plans.gd")
 const FortProfileTypes=preload("res://scripts/fortification_profile.gd")
 
+static func site_key(context:Dictionary,index:int,upgrade:bool)->String:
+	return "%d:%d:%d%s"%[int(context.c),int(context.r),index,":upgrade" if upgrade else ""]
+
+# Reserve existing assignments before giving newly free builders a site. A
+# loaded cart completes its delivery even when another district places an order.
+static func assign_sites(city:Dictionary,jobs:Array,workers:Array,active:int)->Array:
+	var count:=mini(active,workers.size())
+	var assignments:Array=[]
+	if jobs.is_empty() or count<=0:return assignments
+	if jobs.size()==1:
+		var task:Dictionary=jobs[0]
+		var key:=site_key(task.get("ctx",city),int(task.index),task.has("owner"))
+		for i in count:
+			workers[i].job=key
+			assignments.append(0)
+		return assignments
+	assignments.resize(count)
+	assignments.fill(-1)
+	var by_key:Dictionary={}
+	var loads:Array[int]=[]
+	loads.resize(jobs.size())
+	loads.fill(0)
+	for j in jobs.size():
+		var task:Dictionary=jobs[j]
+		task.key=site_key(task.get("ctx",city),int(task.index),task.has("owner"))
+		by_key[task.key]=j
+	var share_limit:=ceili(float(count)/jobs.size())
+	# Give carried materials priority over older, empty-handed reservations.
+	for loaded in [true,false]:
+		for i in count:
+			var worker:Dictionary=workers[i]
+			var carrying:=float(worker.get("materialLoad",0))>0.
+			if carrying!=loaded:continue
+			var key:=str(worker.get("materialJob","")) if carrying else str(worker.get("job",worker.get("materialJob","")))
+			var j:=int(by_key.get(key,-1))
+			if j>=0 and (carrying or loads[j]<share_limit):
+				assignments[i]=j
+				loads[j]+=1
+	for i in count:
+		if int(assignments[i])<0:
+			var j:=loads.find(loads.min())
+			assignments[i]=j
+			loads[j]+=1
+		workers[i].job=jobs[int(assignments[i])].key
+	return assignments
+
 # Multiple same-tile builders use independent route caches. Cross-tile travel
 # and traffic reservations remain separate work.
 static func tick(state: Dictionary,city: Dictionary,nav: LocalNavigation,dt: float,nav_cache: Dictionary={}) -> Dictionary:
@@ -34,13 +80,14 @@ static func tick(state: Dictionary,city: Dictionary,nav: LocalNavigation,dt: flo
 		nav_cache.clear();nav_cache.revision=nav.revision;nav_cache.agents={}
 	var navigators: Dictionary=nav_cache.agents
 	var completed: Array=[]
+	var assignments:=assign_sites(city,jobs,city.builderAgents,count)
 	for i in city.builderAgents.size():
 		var worker: Dictionary=city.builderAgents[i]
 		worker.working=false;worker.moving=false;worker.action=null
 		var share:=clampf(assigned-float(i),0.0,1.0) if i<count else 0.0
 		if share<=0.0 or jobs.is_empty():worker.visible=false;continue
-		var task: Dictionary=jobs[i%jobs.size()];var job: Dictionary=task.building
-		if job.get("ready",false):worker.visible=false;continue
+		var task: Dictionary=jobs[assignments[i]];var job: Dictionary=task.building
+		if job.get("ready",false) or (task.has("owner") and not task.owner.has("wallUpgradeV184")):worker.visible=false;continue
 		worker.visible=true;job.assigned=float(job.assigned)+share;job.efficiency=float(job.efficiency)+share
 		if not navigators.has(i):navigators[i]=nav.clone_for_agent()
 		var worker_nav: LocalNavigation=navigators[i];worker_nav.trail_time=nav.trail_time
@@ -49,7 +96,7 @@ static func tick(state: Dictionary,city: Dictionary,nav: LocalNavigation,dt: flo
 	return {"completed":completed[0],"completed_all":completed} if not completed.is_empty() else {}
 
 static func tick_worker(state: Dictionary,city: Dictionary,worker: Dictionary,job: Dictionary,job_index: int,_hall: Dictionary,nav: LocalNavigation,dt: float,share: float,owner: Dictionary={}) -> bool:
-	var job_key:=str(int(city.c))+":"+str(int(city.r))+":"+str(job_index)+(":upgrade" if not owner.is_empty() else "")
+	var job_key:=site_key(city,job_index,not owner.is_empty())
 	if float(job.get("materialsRemaining",0))>0:
 		if worker.get("materialJob")!=job_key:
 			worker.materialLoad=0.0;worker.carried=0.0;worker.materialJob=job_key;worker.materialDepot=null

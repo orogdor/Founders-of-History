@@ -82,6 +82,21 @@ func district_commute()->void:
 	navs[Vector2i.RIGHT]=water
 	verify(Residents.Commutes.route(Vector2(86,3),Vector2(149,19),navs).is_empty(),"A flooded district seam cannot be crossed on foot")
 
+func builder_routes()->void:
+	var builders=preload("res://scripts/builder_sim.gd")
+	var home:={"c":1,"r":2}
+	var remote:={"c":3,"r":4}
+	var tasks:=[{"ctx":home,"index":8},{"ctx":remote,"index":1}]
+	var cart:={"job":"3:4:1","materialJob":"3:4:1","materialLoad":24.,"carried":24.}
+	var other:={"job":"3:4:1"}
+	var result:Array=builders.assign_sites(home,tasks,[cart,other],2)
+	verify(result==[1,0] and cart.materialLoad==24. and cart.job=="3:4:1","An added town-centre job cannot recall a loaded district builder")
+	result=builders.assign_sites(home,[tasks[0]],[cart,other],2)
+	verify(result==[0,0],"Completing or cancelling a remote site releases its reservation")
+	tasks=[{"index":3},{"index":3,"owner":{}},{"index":5}]
+	result=builders.assign_sites(home,tasks,[{"job":"1:2:3:upgrade"},{},{}],3)
+	verify(result==[1,0,2],"New workers cover unstaffed sites and distinguish wall upgrades")
+
 func caravans()->void:
 	verify(Trade.load_value({"jewelry":1.,"wood":2.})==8.,"Valuable finished exports are priced above raw timber")
 	var source:=town(1,0);var inn:=town(2,5);var end:=town(3,18)
@@ -202,6 +217,7 @@ func _initialize()->void:
 	households()
 	household_reserves()
 	district_commute()
+	builder_routes()
 	caravans()
 	trading_towns()
 	suburbs()
