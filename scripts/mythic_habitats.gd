@@ -1,6 +1,7 @@
 extends RefCounted
 const Materials=preload("res://scripts/painted_building_materials.gd")
 const OrcArchitecture=preload("res://scripts/orc_architecture.gd")
+const Village=preload("res://scripts/mythic_village_life.gd")
 static var meshes: Dictionary={}
 static var materials: Dictionary={}
 
@@ -87,4 +88,6 @@ static func build(site: Dictionary,detail: bool) -> Node3D:
 			for side in [-1,1]:
 				for vertex: Vector3 in [p+Vector3(0,.15,0),p+Vector3(side*.6,.8,.2),p+Vector3(.04,1.1,0)]:leaf.add_vertex(vertex)
 			leaf.generate_normals();var blades:=MeshInstance3D.new();blades.mesh=leaf.commit();blades.material_override=reed_material;root.add_child(blades)
+	# Orkide, goblinite ja trollide külarekvisiit (lõkked, pakud, varud) ainult detailkaardil.
+	if detail and Village.has_life(site) and not site.get("cleared",false):Village.props(site,root)
 	return root

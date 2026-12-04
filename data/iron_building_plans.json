@@ -248,6 +248,18 @@
     "props": [["loom",303,200],["loom",435,201],["periodWeaving",649,203],["clothRack",324,396],["clothRack",585,425],["flaxRow",556,499],["basket",746,442]],
     "workBays": [[363,294],[743,186]]
   },
+  "tailor": {
+    "family": "craft",
+    "wall": "romanStucco",
+    "roof": "gable",
+    "height": 152,
+    "rooms": [[209,115,526,294],[553,120,743,283,0.88,"north"]],
+    "doors": [[639,283]],
+    "windows": [[332,115]],
+    "yard": [149,70,820,556],
+    "props": [["loom",303,200],["loom",435,201],["periodWeaving",649,203],["clothRack",324,396],["clothRack",585,425],["flaxRow",556,499],["basket",746,442]],
+    "workBays": [[363,294],[743,186]]
+  },
   "cartwright": {
     "family": "craft",
     "wall": "plank",

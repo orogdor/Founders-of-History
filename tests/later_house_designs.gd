@@ -32,9 +32,15 @@ func run() -> void:
 				assert(id.is_empty() and dock!=null and dock.mesh!=null, "The shore dock needs its built-in deck model")
 				dock.free()
 				continue
+			# Ühe ajastu kujundusega hoone (kaupmehemaja) kasutab oma plaani ka hilisematel ajastutel.
+			if id==kind and int(Rules.data.age.get(kind,0))>0 and int(Rules.data.age.get(kind,0))<age:continue
 			assert(id == "%s@%d" % [kind,age], "%s uses plan ‘%s’ in era %d" % [kind,id,age])
 			assert(panel.catalogue_buttons.has(id), id)
 			var model := detail.create_designed_building(kind,age)
+			if kind in preload("res://scripts/fortification_profile.gd").TYPES:
+				# Kindlustused kasutavad ajastu protseduurilist mudelit (fortification_models.gd), mitte maja plaani.
+				assert(model != null and model.has_meta("fortification_model") and detail.first_mesh(model) != null, id)
+				model.free();checked+=1;continue
 			assert(model != null and model.get_child(0).get_script() == Model, id)
 			assert(detail.first_mesh(model) != null, id)
 			model.free()

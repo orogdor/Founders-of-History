@@ -5,6 +5,7 @@ const Econ = preload("res://scripts/economy_rules.gd")
 const Bonuses = preload("res://scripts/production_bonuses.gd")
 const Operations=preload("res://scripts/building_operations.gd")
 const HouseSites=preload("res://scripts/house_site_plans.gd")
+const FortProfileTypes=preload("res://scripts/fortification_profile.gd")
 
 # Multiple same-tile builders use independent route caches. Cross-tile travel
 # and traffic reservations remain separate work.
@@ -54,18 +55,20 @@ static func tick_worker(state: Dictionary,city: Dictionary,worker: Dictionary,jo
 			var depot: Variant=usable_depot(city,worker,job,nav)
 			if depot==null:worker.status="Puudub ligipääsetav ladu";return false
 			worker.status="Läheb materjalilattu"
-			if nav.move(worker,Nav.door(depot),dt*share,3.0,true):
+			if nav.move(worker,Nav.door(depot),dt,3.0,true):
 				worker.materialLoad=minf(24,float(job.materialsRemaining));worker.carried=worker.materialLoad;worker.status="Võttis ehitusmaterjalid"
 			return false
 		worker.status="Viib materjali ehitusplatsile"
-		if nav.move(worker,Nav.door(job),dt*share,3.0,true):
+		if nav.move(worker,Nav.door(job),dt,3.0,true):
 			job.materialsRemaining=maxf(0,float(job.materialsRemaining)-float(worker.materialLoad))
 			worker.materialLoad=0.0;worker.carried=0.0
 			worker.status="Toob järgmist koormat" if job.materialsRemaining>0 else "Materjalid kohal, alustab ehitust"
 		return false
 	worker.materialLoad=0.0;worker.carried=0.0;worker.status="Läheb ehitusplatsile"
-	if not nav.move(worker,Nav.door(job),dt*share,3.0,true):return false
+	if not nav.move(worker,work_spot(job,worker,nav),dt,3.0,true):return false
 	worker.status="Ehitab";worker.working=true;worker.action="build";worker.builderArrived=true
+	# ehitaja vaatab ehitatava hoone poole, mitte sinna, kust ta tuli
+	worker.heading=atan2(float(job.x)-float(worker.x),float(job.z)-float(worker.z));worker.buildSite={"x":float(job.x),"z":float(job.z)}
 	var age: int=clampi(int(state.ages[city.team]),0,6);var strength: float=[1.0,1.2,1.4,1.7,1.95,2.25,2.6][age]
 	var work:=dt*share*Bonuses.national(state,city.team)*strength
 	job.workThisTick=float(job.workThisTick)+work;job.progress=float(job.get("progress",0))+work
@@ -76,6 +79,27 @@ static func tick_worker(state: Dictionary,city: Dictionary,worker: Dictionary,jo
 	if job.progress+0.00000001<float(job.get("buildTimeV1757",definition.time))*Econ.tempo_factor(state):return false
 	job.ready=true;job.status="Valmis";city.economy.realms[city.team].log.append({"time":floori(city.economy.time),"text":"Valmis: "+definition.name})
 	return true
+
+## Iga ehitaja oma koht ehitusplatsi ümber (ees keskel, eesnurgad, küljed, taga), et nad ei seisaks
+## kõik ukse ees üksteise sees. Kui kohta ei leidu, jääb uks.
+const WORK_SPOTS:=[Vector2(0,1),Vector2(-.6,1),Vector2(.6,1),Vector2(-1,0),Vector2(1,0),Vector2(0,-1),Vector2(-1,-.6),Vector2(1,-.6)]
+static func work_spot(job: Dictionary,worker: Dictionary,nav: LocalNavigation) -> Dictionary:
+	var door:=Nav.door(job)
+	var size: Variant=Nav.clearance(job)
+	if size==null or str(job.get("type","")) in FortProfileTypes.WALLS+FortProfileTypes.GATES or job.has("landEntry") or job.has("accessEntry"):return door
+	var key:=str(worker.get("workerKey","builder:0:0"));var index:=int(key.get_slice(":",key.get_slice_count(":")-1))
+	var cached: Variant=worker.get("workSpot")
+	if cached is Dictionary and str(cached.get("job",""))==str(job.x)+":"+str(job.z):return cached
+	var angle:=float(job.get("buildingRotationV228",0.0))
+	var local: Vector2=WORK_SPOTS[posmod(index,WORK_SPOTS.size())]
+	var lx:=local.x*(float(size.rx)+.4);var lz:=local.y*(float(size.rz)+.4)
+	var spot:={"x":float(job.x)+lx*cos(angle)+lz*sin(angle),"z":float(job.z)-lx*sin(angle)+lz*cos(angle)}
+	var open: Variant=nav.nearest(spot,3)
+	var from: Variant=nav.nearest(door,9)
+	if open==null or from==null or not nav.reachable(from,open):open=door
+	else:open={"x":float(open.x),"z":float(open.z)}
+	open.job=str(job.x)+":"+str(job.z);worker.workSpot=open
+	return open
 
 static func usable_depot(city: Dictionary,worker: Dictionary,job: Dictionary,nav: LocalNavigation) -> Variant:
 	var buildings: Array=city.economy.buildings

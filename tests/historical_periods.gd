@@ -89,6 +89,8 @@ func run() -> void:
 			if int(Rules.data.age.get(kind,0))>age or kind in ["bridge","dock"]:
 				continue
 			var id:=Period.designer_id(kind,age)
+			# Ühe ajastu kujundusega hoone (nt kaupmehemaja, ainult Rooma/rauaaja plaan) kasutab sama plaani ka hiljem.
+			if id==kind and Period.age_of(id)<age and Period.age_of(id)>0:continue
 			assert(Period.age_of(id)==age, id)
 			assert(Period.get_plan(id).periodStyle==age, id)
 			templates+=1

@@ -10,6 +10,7 @@ const Equipment=preload("res://scripts/mythic_equipment.gd")
 const Effects=preload("res://scripts/mythic_effects.gd")
 const AnimalMotion=preload("res://scripts/animal_motion.gd")
 const Livestock=preload("res://scripts/mythic_livestock.gd")
+const Village=preload("res://scripts/mythic_village_life.gd")
 var host: Node
 var overview: Node3D
 var overview_nodes: Dictionary={}
@@ -104,13 +105,27 @@ func prepare_creature_clips(model: Node3D,player: AnimationPlayer,kind: String) 
 	if kind in ["wolf","unicorn","griffin","bog_beast"]:actions["forage"]="idle"
 	if kind=="goblin":actions["prowl"]="walk";actions["loot"]="attack"
 	if kind=="orc":actions["throw"]="attack"
+	if Village.has_life({"kind":kind}):
+		# küla elu: istumine, söömine, töö (raiumine/kivide lõhkumine), koorma kandmine, sorimine
+		actions["sit"]="idle";actions["eat"]="idle";actions["work"]="attack";actions["carry"]="walk";actions["forage"]="idle"
+		if not actions.has("prowl"):actions["prowl"]="walk"
+		if not actions.has("loot"):actions["loot"]="idle"
 	if kind=="dragon":actions["breath"]="attack"
 	if Catalog.flying(kind):actions["glide"]="fly";actions["dive"]="fly"
+	var thigh:=skeleton.find_bone("leg_lower_L")
+	var sit_drop:=skeleton.get_bone_rest(thigh).origin.length()*.9 if thigh>=0 else .4
 	for name: String in actions:
 		if not library.has_animation(actions[name]):continue
 		var clip:=library.get_animation(actions[name]).duplicate() as Animation
 		clip.loop_mode=Animation.LOOP_LINEAR
 		for track in clip.get_track_count():
+			if name in ["sit","eat"] and clip.track_get_type(track)==Animation.TYPE_POSITION_3D:
+				# istudes laskub puus reie pikkuse võrra
+				var tp:=clip.track_get_path(track)
+				if tp.get_subname_count()>0 and str(tp.get_subname(0))=="root":
+					for key in clip.track_get_key_count(track):
+						var v: Vector3=clip.track_get_key_value(track,key);clip.track_set_key_value(track,key,v-Vector3(0,sit_drop,0))
+				continue
 			if clip.track_get_type(track)!=Animation.TYPE_ROTATION_3D:continue
 			var path:=clip.track_get_path(track)
 			if path.get_subname_count()==0:continue
@@ -148,6 +163,26 @@ func creature_gesture(action: String,bone: String,t: float) -> Vector3:
 			if bone=="arm_upper_R":return Vector3(-0.48*sin(t*TAU),0,-0.36*pulse)
 			if bone=="arm_lower_R":return Vector3(-0.70*maxf(0.0,swing)+0.4*maxf(0.0,-swing),0,0)
 			if bone=="chest":return Vector3(0,0.27*swing,0)
+		"sit":
+			if bone.begins_with("leg_upper"):return Vector3(-1.45,0,0)
+			if bone.begins_with("leg_lower"):return Vector3(1.5,0,0)
+			if bone.begins_with("foot"):return Vector3(-.1,0,0)
+			if bone=="spine":return Vector3(.18,0,0)
+			if bone.begins_with("arm_upper"):return Vector3(-.35,0,0)
+			if bone.begins_with("arm_lower"):return Vector3(-.5,0,0)
+		"eat":
+			if bone=="arm_upper_R":return Vector3(-.95*pulse,0,.15*pulse)
+			if bone=="arm_lower_R":return Vector3(-1.7*pulse,0,0)
+			if bone=="head":return Vector3(.12*pulse,0,0)
+			if bone.begins_with("leg_upper"):return Vector3(-1.45,0,0)
+			if bone.begins_with("leg_lower"):return Vector3(1.5,0,0)
+			if bone=="spine":return Vector3(.15,0,0)
+		"work":
+			if bone in ["spine","chest"]:return Vector3(.16+.1*pulse,0,0)
+		"carry":
+			if bone.begins_with("arm_upper"):return Vector3(-1.05,0,0)
+			if bone.begins_with("arm_lower"):return Vector3(-.75,0,0)
+			if bone=="spine":return Vector3(-.06,0,0)
 		"breath":
 			if bone=="neck":return Vector3(-0.42*pulse,0.055*swing,0)
 			if bone=="head":return Vector3(0.19*pulse,-0.075*swing,0)
@@ -293,7 +328,7 @@ func refresh_detail(record: Dictionary) -> void:
 			lair.position=Vector3(site.x,Terrain.visual_rendered_height(record.heights,record.visual,site.x,site.z),site.z)
 			for home: Node in lair.get_children():
 				if home is Node3D and home.has_meta("ground_home"):
-					home.position.y=Terrain.visual_rendered_height(record.heights,record.visual,float(site.x)+home.position.x,float(site.z)+home.position.z)-lair.position.y
+					home.position.y=Terrain.visual_rendered_height(record.heights,record.visual,float(site.x)+home.position.x,float(site.z)+home.position.z)-lair.position.y+float(home.get_meta("ground_offset",0.0))
 				elif home is MeshInstance3D and home.has_meta("terrain_patch"):
 					var pool:=SurfaceTool.new();pool.begin(Mesh.PRIMITIVE_TRIANGLES)
 					for segment in 32:
@@ -398,6 +433,35 @@ func update_models(stopped: bool,delta:=1.0/60.0) -> void:
 				heading=PI
 				clip={"dragon":"breath","goblin":"loot","griffin":"dive","harpy":"dive"}.get(raid.kind,"attack")
 				if flying:altitude=2.2+0.45*sin(visual_time*2.7)
+		elif Village.has_life(context.site) and str(context.site.phase) in ["idle","away"] and not context.site.has("migration"):
+			# küla elu: elanik kõnnib oma töökohta ja teeb seal tööd (vt mythic_village_life.gd)
+			var site: Dictionary=context.site;var member:=int(context.member)
+			var life:=Village.plan(site,member,float(host.game.time))
+			var goal:=Vector2(float(site.x),float(site.z))+Vector2(life.goal)
+			var key: String=str(site.id)
+			for other: Vector2 in occupied.get(key,[]):
+				if goal.distance_to(other)<1.3:goal=other+(goal-other).normalized()*1.3 if goal!=other else other+Vector2(1.3,0)
+			if not occupied.has(key):occupied[key]=[]
+			occupied[key].append(goal)
+			var here:=Vector2(model.position.x,model.position.z) if model.has_meta("motion_started") else goal
+			var away:=here.distance_to(goal)
+			if away>.3 and not stopped:here=here.move_toward(goal,minf(away,delta*float(Village.SPEED.get(str(site.kind),1.4))))
+			var walking:=here.distance_to(goal)>.3
+			var face:Vector2=Vector2(float(site.x),float(site.z))+Vector2(life.face)
+			heading=atan2(goal.x-here.x,goal.y-here.y) if walking else atan2(face.x-here.x,face.y-here.y)
+			clip=("prowl" if site.kind=="goblin" else "carry" if life.act=="carry" else "walk") if walking else str(life.clip)
+			var ground_here:=Terrain.visual_rendered_height(record.heights,record.visual,here.x,here.y)
+			if not model.has_meta("motion_started"):model.set_meta("motion_started",true);model.rotation.y=heading
+			if not stopped:
+				model.position=Vector3(here.x,maxf(0,ground_here),here.y)
+				model.rotation.y=lerp_angle(model.rotation.y,heading,1.0-exp(-delta*8.0))
+			set_clip(model,clip,stopped,1.0 if walking else float(life.rate))
+			model.set_meta("village_act",str(life.act))
+			# orkid magavad telgis: kohale jõudes peidetakse keha (sõlm ise jääb nähtavaks, et uuendus jätkuks)
+			var inside: bool=site.kind=="orc" and life.act=="sleep" and not walking
+			for child in model.get_children():
+				if child is Node3D:child.visible=not inside
+			continue
 		else:
 			var site: Dictionary=context.site;var member:=int(context.member)
 			var phase:=visual_time*.13+member*2.4+int(site.id)

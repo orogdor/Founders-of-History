@@ -3,6 +3,7 @@ extends SceneTree
 const Humans = preload("res://scripts/human_factory.gd")
 const Paint = preload("res://scripts/character_paint.gd")
 const Markers = preload("res://scripts/world_marker_models.gd")
+const Tailor = preload("res://scripts/tailor_outfits.gd")
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -29,7 +30,7 @@ func run() -> void:
 						return
 				for surface in node.mesh.get_surface_count():
 					var mat: Material = node.get_active_material(surface)
-					if mat is ShaderMaterial and mat.shader == Paint.CLOTH_SHADER:
+					if mat is ShaderMaterial and (mat.shader == Paint.CLOTH_SHADER or mat.shader == Tailor.SHADER):
 						painted_clothes += 1
 					if mat is ShaderMaterial and mat.shader == Paint.SKIN_SHADER and mat.get_shader_parameter("skin_map") in Paint.SKIN.values():
 						painted_skin = true

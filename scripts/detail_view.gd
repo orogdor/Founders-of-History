@@ -603,6 +603,7 @@ func configure_wall_transform(model: Node3D,b: Dictionary) -> void:
 		model.rotation.y+=float(model.get_meta("coast_art_yaw",0.0))
 
 func sync_buildings(city: Dictionary,age:=0) -> void:
+	preload("res://scripts/tailor_outfits.gd").set_city(city)
 	var fort_neighbors:Array=city.economy.buildings;var owner_node:Node=get_parent()
 	while owner_node!=null:
 		if owner_node.has_method("fortification_neighbors"):
@@ -1138,7 +1139,7 @@ func update_workers(city: Dictionary,time: float,age:=0,nav=null) -> void:
 		worker_models[key].visible=false
 	for key in workers:
 		var worker: Dictionary=workers[key]
-		if worker.get("kind","") not in ["lumber","quarry","hunter","well","fisher","berries","farm","saw","mill","bakery","study","forester","mine","coppermine","tinmine","claypit","gem_mine","oilwell","pottery_kiln","mason","bronze_foundry","cartwright","coal","smelter","smith","scriptorium","library","academy","vegetable_garden","orchard","dairy","spice_garden","coffee_farm","flax_farm","silk_farm","dye_garden","cocoa_farm","rubber_farm","weaver","jeweler","silk_weaver","perfumery","chocolatier","electronics_factory","market_woman","pasture","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory","printer","nitrate","powdermill","steelworks","engineworks","refinery","powerplant","autofactory","watermill","windmill","master_workshop","armor_workshop"]:continue
+		if worker.get("kind","") not in ["lumber","quarry","hunter","well","fisher","berries","farm","saw","mill","bakery","study","forester","mine","coppermine","tinmine","claypit","gem_mine","oilwell","pottery_kiln","mason","bronze_foundry","cartwright","coal","smelter","smith","scriptorium","library","academy","vegetable_garden","orchard","dairy","spice_garden","coffee_farm","flax_farm","silk_farm","dye_garden","cocoa_farm","rubber_farm","weaver","tailor","jeweler","silk_weaver","perfumery","chocolatier","electronics_factory","market_woman","pasture","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory","printer","nitrate","powdermill","steelworks","engineworks","refinery","powerplant","autofactory","watermill","windmill","master_workshop","armor_workshop"]:continue
 		if not worker_models.has(key):
 			var model: Node3D=Humans.create(Humans.pick_body(str(key),str(worker.kind)),age,str(worker.kind),Humans.stable_hash(str(key)))
 			model.scale=Vector3.ONE*1.66

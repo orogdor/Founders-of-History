@@ -28,6 +28,7 @@ var release_guard: Button
 var wood_upgrade: Button
 var stone_upgrade: Button
 var design_button: Button
+var tailor_button: Button
 var upgrade: Button
 var restock_herd: Button
 var confirm_remove: ConfirmationDialog
@@ -64,6 +65,7 @@ func _ready() -> void:
 	worker_limit.value_changed.connect(change_workers);worker_row.add_child(worker_limit)
 	var actions:=HFlowContainer.new();actions.add_theme_constant_override("h_separation",6);actions.add_theme_constant_override("v_separation",6);body.add_child(actions)
 	design_button=Button.new();design_button.text="Kujunda";design_button.pressed.connect(host.open_selected_house_designer);actions.add_child(design_button)
+	tailor_button=Button.new();tailor_button.text="Disaini riideid";tailor_button.tooltip_text="Kujunda linlaste riided (rätsepa maja)";tailor_button.pressed.connect(host.open_selected_tailor);actions.add_child(tailor_button)
 	station_guard=Button.new();station_guard.text="Saada müürile";station_guard.pressed.connect(func():host.change_wall_garrison(false);refresh());actions.add_child(station_guard)
 	release_guard=Button.new();release_guard.text="Kutsu müürilt";release_guard.pressed.connect(func():host.change_wall_garrison(true);refresh());actions.add_child(release_guard)
 	wood_upgrade=Button.new();wood_upgrade.pressed.connect(func():host.upgrade_selected_wall("auto");refresh());actions.add_child(wood_upgrade)
@@ -163,6 +165,7 @@ func refresh() -> void:
 		restock_herd.disabled=int(b.get("mythicHerd",6))>=6
 	var ready: bool=b.get("ready",false);var disabled: bool=b.get("disabled",false)
 	design_button.visible=ready and int(city.team)==0 and not host.house_designer_id(str(b.type),city).is_empty()
+	tailor_button.visible=ready and int(city.team)==0 and str(b.type)=="tailor"
 	set_value("status",("Ehitus peatatud" if disabled else "Ehitamisel") if not ready else "Peatatud" if disabled else str(b.get("status","Valmis")))
 	var hp:=maxf(0,float(b.get("hp",0)));var max_hp:=maxf(1200 if b.type=="hall" else 350,maxf(hp,float(b.get("maxHp",b.get("damageMaxHp",0)))))
 	set_value("hp","%.0f / %.0f HP" % [hp,max_hp])

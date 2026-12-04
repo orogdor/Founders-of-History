@@ -16,6 +16,10 @@ const WALK=6
 const MORTAR=7
 const ROOF=8
 const ROPE=9
+## Kiviaja kihid: õlgkatus (sama "reed" tekstuur nagu kiviaja onnidel), koorega tüved ja nahad.
+const THATCH=10
+const BARK=11
+const HIDE=12
 const SURFACE=preload("res://scripts/fortification_surface.gdshader")
 
 class MeshBuilder:
@@ -96,6 +100,17 @@ static func palette(age: int,finish: int,detail:=true) -> Array[Material]:
 		m.set_shader_parameter("weathering",.16 if i in [STONE,WOOD,EARTH] else .07)
 		if i==IRON:m.set_shader_parameter("metal",.65);m.set_shader_parameter("material_roughness",.76)
 		result.append(m)
+	# Õlgkatus kasutab võrgu UV-d (kõrred jooksevad mööda katusekallet), mitte kolmtasandi projektsiooni.
+	var variant:=posmod(finish*3+1,Painted.VARIANTS)
+	for family:String in ["reed","bark","hide"]:
+		var sm:=StandardMaterial3D.new();sm.resource_name="fort_"+family
+		sm.albedo_texture=Painted.texture(family,variant)
+		sm.albedo_color=Color(.82,.74,.62) if family=="bark" else Color(.86,.77,.6) if family=="reed" else Color(1,1,1)
+		sm.roughness=.95;sm.cull_mode=BaseMaterial3D.CULL_DISABLED
+		var normal:=Painted.texture(family,variant).resource_path.replace(".png","_normal.png")
+		if ResourceLoader.exists(normal):sm.normal_enabled=true;sm.normal_texture=load(normal);sm.normal_scale=.8
+		if family=="bark":sm.uv1_triplanar=true;sm.uv1_scale=Vector3(.85,.85,.85)
+		result.append(sm)
 	palettes[key]=result;return result
 
 static func create(building: Dictionary,age: int,neighbors: Array=[],detail:=true) -> Node3D:
@@ -241,7 +256,11 @@ static func wall(b: MeshBuilder,type: String,age: int,tier: int,length: float,y:
 
 static func tower(b: MeshBuilder,type: String,age: int,y: float,detail: bool,tier:=1) -> void:
 	if type=="watchtower":
-		if tier==Profile.TIMBER_SMALL:Timber.small_tower(b,y,detail)
+		if age==0:
+			# kiviaeg: koorega tüved, vitsarinnatis ja õlgkatus
+			if tier==Profile.TIMBER_SMALL:Timber.stone_age_small_tower(b,y,detail)
+			else:Timber.stone_age_tower(b,y,detail)
+		elif tier==Profile.TIMBER_SMALL:Timber.small_tower(b,y,detail)
 		else:Timber.tower(b,y,detail)
 		return
 	b.box(STONE,Vector3(0,-.9,0),Vector3(8.7,1.8,8.7))

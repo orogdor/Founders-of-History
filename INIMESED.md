@@ -23,6 +23,20 @@ Sõdurid (`UNIT_OUTFITS`): kiviaja väeliigid kütiriietes, pronksiodamees ja va
 
 Proovipilt: `godot --path . --resolution 1600x900 -s tests/hc_showcase.gd -- pilt.png <ajastu 0-6>`
 
+## Rätsepa riided (rõivadisainerist)
+
+Kiviaja, pronksiaja ja rauaaja linlased kannavad rõivadisaineris kujundatud riideid. Need on samal HC-luustikul nagu kehad. Kood: `scripts/tailor_outfits.gd`, varjutaja `scripts/tailor_cloth.gdshader`.
+
+- Failid: `assets/people/hc/tailor/<ajastu>_<sugu>_<pesa>_<n>.glb` ja `catalog.json`. Kataloogis on pesad (särk, kuub, püksid, seelik, põll, mähised, jalanõud, vöö, üleriie, peakate, kaelaehe, sõlg, käeehted), iga ajastu ja soo rõivavariandid, nende kangas ning kangatabelid (materjalid, värvid, mustrid, äärepaelad, pisted, niidid, kudumisviisid).
+- Iga variant on tehtud selle ajastu standardkomplekti sees, nii et kihid ja vöö kokkutõmme klapivad. Keha osad, mis jäävad riiete alla, eemaldatakse (`BodyCut`, kolmnurkade keskpunktide järgi).
+- Standardriietus = iga pesa esimene variant. Linlastel varieeruvad värvid (ajastu looduslikud värvid, nahatoonid) inimese seemne järgi.
+- **Rätsepa maja** (`tailor`, kiviajast alates): valmis hoone infopaneelis on nupp **„Disaini riideid“**. Kujundaja on mängusisene rõivadisaineri versioon: 3D eelvaade (pööramine lohistades, suum rulliga), igas pesas rõiva valik ning kangas: materjal, põhivärv, muster ja teine värv, äärepael ja selle värvid ja laius, õmbluste pistetüüp ja niit, kudumisviis (villane või linane kangas) ning kulumine. Kujundus salvestub hoonesse (`tailorOutfits`, mängu salvestusega kaasas) ja kehtib selle linna meestele ja naistele.
+- Hilisematel ajastutel (keskaeg ja edasi) jäävad praegu senised riided; sõdurid kannavad endiselt `UNIT_OUTFITS` riideid.
+
+Uute riiete eksport (rõivadisaineri kaustas): `python3 tools/export_game.py <mängu kaust>` (vajab käimas `web/` serverit) ja varjutaja `python3 tools/export_shader.py <mängu kaust>`. Pärast eksporti pane uute `.glb.import` failide sisse `meshes/force_disable_compression=true` ja `meshes/generate_lods=false`, siis seamete täpsus jääb alles.
+
+Proovid: `tests/tailor_showcase.gd` (inimesed ajastu kaupa), `tests/tailor_panel.gd` (kujundaja), `tests/tailor_house.gd` (hoone mudelid), `tests/tailor_game.gd` (rätsepa maja mängus).
+
 ## MPFB2 süsteem (varu)
 
 Süsteem asub failides `scripts/human_factory.gd` (kehad, riided, tööriistad), `scripts/human_rig.gd` (luustiku sobitus) ja `data/human_outfits.json` (riidekomplektid). Kuni MPFB2 kehasid pole, kasutab mäng edasi vana mudelit `human_far.glb`; uued failid hakkavad kehtima kohe, kui need on õiges kohas.
