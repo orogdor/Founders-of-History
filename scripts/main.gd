@@ -1050,7 +1050,14 @@ func select_merchant_at(tile: Vector2i) -> bool:
 			selected_merchant_id=int(cargo.id);selected_entity="merchant";army_command_mode=false;settler_command_mode=false
 			var goods:=PackedStringArray()
 			for key in cargo.goods:goods.append("%s %.1f" % [Economy.DATA.data.resource_names.get(key,key),float(cargo.goods[key])])
-			update_status("Kaubavedu: "+", ".join(goods));return true
+			var description:=str(cargo.get("status","Teel"))
+			if cargo.get("merchantV87",false):
+				var rest:=float(cargo.get("restLeft",0))
+				if rest>0:description+=" · jätkab %.1f mänguminuti pärast" % (rest/60.)
+				else:
+					var limit:=WorldMerchants.SEA_SHIFT if cargo.get("mode","road")=="sea" else WorldMerchants.ROAD_SHIFT
+					description+=" · jõuvaru %d ruutu" % maxi(0,limit-int(cargo.get("shiftSteps",0)))
+			update_status(description+" · "+", ".join(goods));return true
 	return false
 
 func select_landmark_at(tile: Vector2i) -> bool:
@@ -2596,11 +2603,14 @@ func _process(delta: float) -> void:
 				var outer_rule=func(ctx,type):return CityRules.urban_rule(game,ctx,city_cell_data(ctx),type,is_coast(int(ctx.c),int(ctx.r)),city_has_river(ctx),DistrictContexts.all_buildings(city),{"outerRingV184":true})
 				var defense_terrain_cache:Dictionary={}
 				var repaired:=AIStoneDefenses.repair_old(game,city,defense_context,ensure_city_runtime,upgrade_rule,func(parent,x,z):return ai_defense_terrain(parent,x,z,defense_terrain_cache))
-				var upgrading:=false if repaired else AIStoneDefenses.upgrade_old_walls(game,city,upgrade_rule)
-				if outer_ring_surveys.has(str(int(city.id))):ai_outer_survey_step(city)
-				if not repaired and not upgrading and float(game.time)>=float(city.get("nextOuterRingCheckGodot",0)):
+				var survey_key:=str(int(city.id))
+				if outer_ring_surveys.has(survey_key):ai_outer_survey_step(city)
+				if not repaired and float(game.time)>=float(city.get("nextOuterRingCheckGodot",0)):
 					city.nextOuterRingCheckGodot=float(game.time)+9
-					if not AIStoneDefenses.continue_outer_ring(game,city,defense_context,ensure_city_runtime,outer_rule,func(parent,x,z):return ai_defense_terrain(parent,x,z,defense_terrain_cache).passable) and not outer_ring_surveys.has(str(int(city.id))):ai_outer_survey_step(city)
+					if not AIStoneDefenses.continue_outer_ring(game,city,defense_context,ensure_city_runtime,outer_rule,func(parent,x,z):return ai_defense_terrain(parent,x,z,defense_terrain_cache).passable) and not outer_ring_surveys.has(survey_key):ai_outer_survey_step(city)
+				var suburb_pending:bool=city.get("outerRingV184") is Dictionary and city.get("outerRingDiagnosticV184",{}).get("reason","")!="complete"
+				if not repaired and not suburb_pending and not outer_ring_surveys.has(survey_key):
+					AIStoneDefenses.upgrade_old_walls(game,city,upgrade_rule)
 				AIStoneDefenses.tick(game,city,runtime,defense_rule,func():return ai_natural_defense(city,runtime),defense_context,ensure_city_runtime,upgrade_rule,func(parent,x,z):return ai_defense_terrain(parent,x,z,defense_terrain_cache).passable)
 				tick_ai_build(city,runtime)
 				if float(game.time)>=float(city.get("aiMilitaryCheck",0)):
@@ -2626,6 +2636,7 @@ func _process(delta: float) -> void:
 			city_cell_data(city)
 			var previous_vision: int=game.get("visionRevision",0)
 			DetailView.WildlifeMotion.tick_corridors(city.world,elapsed,nav,runtime.river)
+			production.roster=city.get("residentLife",{})
 			var changed: bool=production.tick(game,city,nav,production_dt,grid,basic_dt)
 			city.textileElapsedV1=float(city.get("textileElapsedV1",0))+basic_dt
 			if float(city.textileElapsedV1)>=1.:
@@ -4619,7 +4630,7 @@ func tick_ai_build(city: Dictionary,runtime: Dictionary) -> void:
 		var ordered:=contexts.duplicate()
 		if type=="house":ordered.append_array(ai_urban_expansions(city,ordered))
 		if type=="house":
-			var plan:Variant=city.get("stoneDefensePlanV166",city.get("defensePlanV139",{}));var outline:Array=plan.get("outlineV176",[]) if plan is Dictionary else []
+			var plan:Variant=city.get("stoneDefensePlanV166",city.get("defensePlanV139",{}));var outline:Array=HistoricUrban.Layout.survey_outline(plan) if plan is Dictionary else []
 			var phase:=HistoricUrban.growth_phase(city,int(game.ages[int(city.team)]),outline)
 			var scores: Dictionary = {}
 			for ctx in ordered:
@@ -4628,9 +4639,19 @@ func tick_ai_build(city: Dictionary,runtime: Dictionary) -> void:
 			ordered.sort_custom(func(a,b):return scores[Vector2i(a.c,a.r)] < scores[Vector2i(b.c,b.r)])
 		else:ordered.sort_custom(func(a,b):return pow(float(a.c-city.c),2)+pow(float(a.r-city.r),2)<pow(float(b.c-city.c),2)+pow(float(b.r-city.r),2))
 		var zones: Array=[-1]
-		if type=="house" and city.get("outerRingDiagnosticV184",{}).get("reason","")=="complete" and HistoricUrban.protected_housing_zone(city,Vector2.ZERO)>=0:zones=[0,1]
+		if type=="house" and HistoricUrban.protected_housing_zone(city,Vector2.ZERO)>=0:
+			zones=[0,1] if city.get("outerRingV184") is Dictionary else [0,2]
 		for zone in zones:
 			for candidate in ordered:
+				if zone==0:
+					var local_plan:Dictionary=city.get("stoneDefensePlanV166",city.get("defensePlanV139",{}))
+					var overlaps_core:=false
+					var tile_center:=Vector2((candidate.c-city.c)*225.,(candidate.r-city.r)*195.)
+					if is_same(candidate,city):overlaps_core=true
+					else:
+						for vertex:Dictionary in HistoricUrban.Layout.outline(local_plan):
+							if absf(float(vertex.x)-tile_center.x)<=112.5 and absf(float(vertex.z)-tile_center.y)<=97.5:overlaps_core=true;break
+					if not overlaps_core:continue
 				var error:=CityRules.urban_rule(game,candidate,city_cell_data(candidate),type,is_coast(int(candidate.c),int(candidate.r)),city_has_river(candidate),buildings)
 				if not error.is_empty():continue
 				if not is_same(candidate,city) and merchant_land_path(city,candidate,int(city.team))==null:continue
@@ -4641,6 +4662,7 @@ func tick_ai_build(city: Dictionary,runtime: Dictionary) -> void:
 				if expansion:context.urbanExpansionV138=true
 				var local_runtime: Dictionary=runtime if is_same(context,city) else ensure_city_runtime(context)
 				if place_ai_building(context,local_runtime,type,city,false,0,int(zone)):
+					if type=="house" and zone==2:city.housingSpillAt=float(game.time)
 					if expansion:territory_stamp=""
 					city.aiPlacementRetry={};return
 				if expansion and not was_expansion:context.erase("urbanExpansionV138")
@@ -5401,6 +5423,7 @@ func tick_city_districts(parent: Dictionary,delta: float,production_dt: float,ba
 		city_cell_data(district)
 		runtime.production.city_wide_buildings=city_buildings
 		DetailView.WildlifeMotion.tick_corridors(district.world,elapsed,nav,runtime.river)
+		runtime.production.roster=parent.get("residentLife",{})
 		var changed:bool=runtime.production.tick(game,district,nav,production_dt,grid,basic_dt)
 		if view!=null:
 			var visible:Dictionary=district.duplicate();visible.builderAgents=[]
@@ -5672,14 +5695,8 @@ func ai_outer_preview(city:Dictionary,slot:Dictionary,cache:Dictionary)->bool:
 	var nav:LocalNavigation=ensure_city_runtime(ctx).nav
 	var local_pass=func(x,z):return global_pass.call(x+dc*225.0,z+dr*195.0)
 	if AIStoneDefenses.blocked(local,ctx.economy.buildings,nav,local_pass) or AIStoneDefenses.deposit_blocked(local,ctx.world):return outer_preview_reject("obstacle")
-	var economy:=DistrictContexts.build_economy(city,ctx)
-	for i in economy.buildings.size():
-		var b:Dictionary=economy.buildings[i]
-		if WallDraw.crosses_gate(local,b):return outer_preview_reject("gate")
-		if AIStoneDefenses.allowed_suburb_join(local,b) or AIStoneDefenses.allowed_suburb_corner(local,b,economy.buildings) or WallDraw.end_join(local,b):
-			var copy:Dictionary=b.duplicate();copy.virtual=true;economy.buildings[i]=copy
 	var passable=func(x,z,_team):return local_pass.call(x,z)
-	var result:=Economy.build_rule(economy,team,type,Vector2(local.x,local.z),passable,Callable(),true)
+	var result:=AIStoneDefenses.suburb_site(city,ctx,local,passable)
 	return outer_preview_reject("build:"+str(result.error)) if result.has("error") else true
 
 func outer_preview_reject(reason:String)->bool:

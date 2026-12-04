@@ -26,7 +26,7 @@ func _exit_tree() -> void:
 static func travel_pose(entity: Dictionary,tile: Vector2i) -> Dictionary:
  var c:=float(entity.c);var r:=float(entity.r);var moving:=false
  var path: Array=entity.get("path",[]);var duration:=float(entity.get("travelDuration",0))
- if not path.is_empty() and duration>0:
+ if not path.is_empty() and duration>0 and not entity.get("blocked",false) and float(entity.get("restLeft",0))<=0:
   var fraction:=clampf(float(entity.get("travelClock",0))/duration,0,1);c=lerpf(c,float(path[0].c),fraction);r=lerpf(r,float(path[0].r),fraction);moving=true
  var x:float=(c-tile.x)*225.0;var z:float=(r-tile.y)*195.0
  var saved: Variant=entity.get("scoutDetailPoseV240")
@@ -197,7 +197,7 @@ func sync() -> void:
    pose.z=(float(cargo.flightPosition.r)-center.y)*195.0
    pose.elevation=18.0
    heading=float(cargo.get("flightHeading",0))
-  elif not cargo.get("path",[]).is_empty() and age>0:
+  elif pose.moving and not cargo.get("path",[]).is_empty() and age>0:
    var next: Dictionary=cargo.path[0]
    heading=atan2((float(next.c)-float(cargo.c))*225.0,(float(next.r)-float(cargo.r))*195.0)
    if mode=="road":

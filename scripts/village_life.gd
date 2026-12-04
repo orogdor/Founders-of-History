@@ -9,10 +9,12 @@ const HUMAN=preload("res://assets/people/human_far.glb")
 const GUARD=preload("res://assets/people/spearman_v262.glb")
 const Humans=preload("res://scripts/human_factory.gd")
 const HOMES:=[Vector2(-15,-15),Vector2(14,-16),Vector2(0,16),Vector2(-17,13),Vector2(17,12),Vector2(-9,18),Vector2(19,-3),Vector2(-21,0),Vector2(9,-17),Vector2(5,19)]
-const ACTIONS:={"chat":"talk","work":"build","carry":"carry","sit":"sit","rest":"sit","eat":"eat","play":"play","celebrate":"play","guard":"guard","idle":"sit","hungry":"sit","waiting":"sit"}
+const ACTIONS:={"fetch_water":"carry","learn":"sit","family":"talk","chat":"talk","work":"build","carry":"carry","sit":"sit","rest":"sit","eat":"eat","play":"play","celebrate":"play","guard":"guard","idle":"sit","hungry":"sit","waiting":"sit"}
 const Residents = preload("res://scripts/settlement_residents.gd")
 const Diplomacy = preload("res://scripts/diplomacy_rules.gd")
 var site: Dictionary = {}
+var tile_site:Dictionary={}
+var tile_offset:=Vector2.ZERO
 var host: Node
 var heights: Array=[]
 var visual_heights:=PackedVector4Array()
@@ -22,6 +24,9 @@ var team: int=-1
 var actors: Array=[]
 var spacing := preload("res://scripts/person_spacing.gd").new()
 var cursor:=0
+var actor_limit:=12
+var refresh_at:=-1.
+var last_population:=-1
 
 func setup(owner: Node,id: String,tile: Vector2i,tile_heights: Array,owner_team: int,nearby:=false,visual:=PackedVector4Array()) -> void:
 	host=owner;site_id=id;site_tile=tile;heights=tile_heights;visual_heights=visual;team=owner_team
@@ -29,36 +34,50 @@ func setup(owner: Node,id: String,tile: Vector2i,tile_heights: Array,owner_team:
 		var places: Array = host.game.get("cities", []) if id.begins_with("city:") else host.game.get("landmarks", [])
 		for candidate in places:
 			var candidate_id: String=("city:" if id.begins_with("city:") else "landmark:")+str(candidate.id)
-			if candidate_id==id and int(candidate.c)==tile.x and int(candidate.r)==tile.y:
-				site=candidate
+			if candidate_id!=id:continue
+			var local:Variant=Residents.District.existing(candidate,tile) if id.begins_with("city:") else candidate if Vector2i(candidate.c,candidate.r)==tile else null
+			if local is Dictionary:
+				site=candidate;tile_site=local
+				tile_offset=Vector2(tile-Vector2i(candidate.c,candidate.r))*Residents.TILE
 				Residents.prepare(site,float(host.game.get("time",0)))
 				break
 	if site.is_empty():return
-	var era:=0
-	if team>=0 and host!=null and "game" in host and host.game is Dictionary and host.game.has("ages") and team<host.game.ages.size():era=int(host.game.ages[team])
-	for i in (2 if nearby else 6):
-		var root:=Node3D.new();add_child(root)
-		var figure: Node3D
-		if i==0:
-			figure=GUARD.instantiate();MarkerModels.apply_colors(figure)
-			preload("res://scripts/character_paint.gd").paint_marker(figure)
+	actor_limit=2 if nearby else 12
+	refresh_people()
+
+func refresh_people() -> void:
+	var people: Array=site.residentLife.people
+	var present:Array[int]=[]
+	for k in people.size():
+		var point:=Vector2(people[k].x,people[k].z)-tile_offset
+		if Terrain.contains_local(point):present.append(k)
+		if present.size()>=actor_limit:break
+	var wanted:=present.size()
+	last_population=people.size();refresh_at=float(host.game.time)+1.
+	while actors.size()>wanted:
+		var removed: Dictionary=actors.pop_back()
+		removed.root.queue_free()
+	var now:=float(host.game.time)
+	for i in wanted:
+		var index:=present[i]
+		var person: Dictionary=people[index]
+		var young:=Residents.Families.child(person,now)
+		if i<actors.size() and actors[i].resident==int(person.id) and actors[i].young==young:
+			actors[i].index=index;continue
+		var key:="%s:%d"%[site_id,int(person.id)]
+		var era:=int(host.game.ages[team]) if team>=0 and team<host.game.get("ages",[]).size() else 0
+		var root:=Node3D.new()
+		var figure:=Humans.create(Humans.pick_body(key,"",young),era,"",Humans.stable_hash(key))
+		figure.scale=Vector3.ONE*1.66*Humans.size_factor(figure)
+		root.add_child(figure);add_child(root)
+		var p:=Vector2(person.x,person.z)-tile_offset
+		root.position=Vector3(p.x,Terrain.visual_rendered_height(heights,visual_heights,p.x,p.y),p.y)
+		var motion:=Motion.new();motion.phase=float(i)*.17
+		var actor:={"index":index,"slot":i,"root":root,"figure":figure,"young":young,"resident":int(person.id),"basket":null,"motion":motion,"position":p,"path":[],"pathKey":"","activity":"home"}
+		if i==actors.size():actors.append(actor)
 		else:
-			var key:="%s:%d" % [id,i]
-			figure=Humans.create(Humans.pick_body(key,"",i==3),era,"",Humans.stable_hash(key))
-		var size:=1.03 if i==0 else (0.69 if i==3 and not Humans.is_real(figure) else 0.94)
-		figure.scale=Vector3.ONE*(1.66*size);root.add_child(figure)
-		var basket:=Equipment.attach(figure,"hand_L","load_basket",Vector3(0,-0.04,0.04))
-		if basket!=null:basket.visible=false
-		var p: Vector2=HOMES[i%HOMES.size()]
-		if not site.is_empty():
-			var people: Array=site.residentLife.people
-			root.visible=i<people.size()
-			if root.visible:p=Vector2(people[i].x,people[i].z)
-		var y:=Terrain.visual_rendered_height(heights,visual_heights,p.x,p.y)
-		root.position=Vector3(p.x,y,p.y)
-		root.visible=root.visible and Terrain.contains_local(p) and y>0.05
-		var motion:=Motion.new();motion.phase=float(i)*0.17
-		actors.append({"index":i,"root":root,"figure":figure,"basket":basket,"motion":motion,"position":p,"path":[],"pathKey":"","activity":"home"})
+			actors[i].root.queue_free()
+			actors[i]=actor
 
 ## Ajastu vahetus jõuab ka elanike riietesse (set_era muudab midagi ainult siis, kui ajastu muutus).
 func sync_era() -> void:
@@ -106,7 +125,9 @@ static func destination(id: String,index: int,action: String,time: float) -> Vec
 	return Vector2(28*cos(seed%11+phase*0.35),24*sin(seed%11+phase*0.35))
 
 func _process(delta: float) -> void:
-	if not is_visible_in_tree() or host==null or host.paused or host.simulation_paused or host.menu_open or not host.detail_mode:return
+	if not is_visible_in_tree() or host==null or site.is_empty() or host.paused or host.simulation_paused or host.menu_open or not host.detail_mode:return
+	if float(host.game.time)>=refresh_at or site.residentLife.people.size()!=last_population:
+		refresh_people()
 	sync_era()
 	var time:=float(host.game.time);var threat:=false
 	for army in host.game.get("armies",[]):
@@ -114,7 +135,7 @@ func _process(delta: float) -> void:
 	var nav: Variant=null
 	if team==0 and host.city_created and host.player==site_tile and not host.settler_mode:nav=host.city_nav
 	elif site_id.begins_with("city:"):
-		var runtime: Dictionary=host.city_runtimes.get(site_id.trim_prefix("city:"),{})
+		var runtime: Dictionary=host.city_runtimes.get(site_id.trim_prefix("city:")+(":%d:%d"%[site_tile.x,site_tile.y] if tile_offset!=Vector2.ZERO else ""),{})
 		nav=runtime.get("nav")
 	var local_trails:Node=get_parent().get_node_or_null("DetailTrails")
 	if local_trails!=null and local_trails.center==site_tile:
@@ -137,13 +158,49 @@ func _process(delta: float) -> void:
 			person=site.residentLife.people[i]
 			var plan:=Residents.routine(person,site.residentLife,time)
 			act="panic" if threat else str(plan.activity)
-			goal=Residents.home_for(person,site.residentLife) if threat else Vector2(plan.goal)
-			actor.position=Vector2(person.x,person.z)
+			goal=(Residents.home_for(person,site.residentLife) if threat else Vector2(plan.goal))-tile_offset
+			# The physical farmhand, hunter or craftsperson is this resident
+			# while on duty. Keep a single visible body and a single location.
+			var worker_key:=str(person.get("workerKey",""))
+			var tile:Array=person.get("workTile",[])
+			var model:Node3D=null;var worker:Dictionary={}
+			if act=="work" and person.has("builderIndex"):
+				var builder_index:=int(person.builderIndex)
+				var builders:Array=site.get("builderAgents",[])
+				if builder_index<builders.size():
+					var agent:Dictionary=builders[builder_index]
+					if Vector2i(int(agent.get("c",site.c)),int(agent.get("r",site.r)))==site_tile:
+						for j in get_parent().builder_people.size():
+							var figure:Node3D=get_parent().builder_people[j]
+							if figure.visible and Vector2(figure.position.x,figure.position.z).distance_to(Vector2(agent.x,agent.z))<2.:
+								model=figure;worker=agent;break
+			elif act=="work" and not worker_key.is_empty() and tile.size()==2 and Vector2i(tile[0],tile[1])==site_tile:
+				model=get_parent().worker_models.get(worker_key)
+				worker=tile_site.get("world",{}).get("workers",{}).get(worker_key,{})
+			if is_instance_valid(model) and model.is_visible_in_tree() and not worker.is_empty():
+				var at:=Vector2(worker.x,worker.z)
+				Residents.travel(host.game,site,person,at+tile_offset,time,tracks,"work")
+				person.detailAt=time;person.erase("route")
+				actor.position=at;actor.pathKey="";actor.root.hide()
+				continue
+			actor.position=Vector2(person.x,person.z)-tile_offset
+			if not Terrain.contains_local(goal):
+				# The shared simulation follows the route across district boundaries.
+				# Local navigation must never clamp that trip to this tile's edge.
+				var here:Vector2=actor.position;var shown:Node3D=actor.root
+				shown.visible=Terrain.contains_local(here)
+				if shown.visible:
+					var motion:HumanMotion=actor.motion
+					var walked:=motion.distance_at(here)
+					shown.position=Vector3(here.x,Terrain.visual_rendered_height(heights,visual_heights,here.x,here.y),here.y)
+					motion.apply(actor.figure,time,person.activity=="walk","",1.,walked)
+				actor.pathKey=""
+				continue
 		else:
 			act=activity(site_id,i,time,threat)
 			goal=destination(site_id,i,act,time)
 		var p: Vector2=actor.position;var key:=str(roundi(goal.x*2))+":"+str(roundi(goal.y*2))
-		if actor.pathKey!=key and (nav==null or cursor==i):
+		if actor.pathKey!=key and (nav==null or cursor==int(actor.slot)):
 			actor.pathKey=key;var target:=goal
 			if nav!=null:
 				var nearest: Variant=nav.nearest({"x":goal.x,"z":goal.y})
@@ -160,10 +217,10 @@ func _process(delta: float) -> void:
 		if distance>0.05:p=p.move_toward(target,minf(0.2,dt)*speed)
 		if not person.is_empty():
 			var walking:=p.distance_squared_to(actor.get("goal",goal))>1.0 and act!="panic"
-			Residents.travel(host.game,site,person,p,time,tracks,"walk" if walking else act)
+			Residents.travel(host.game,site,person,p+tile_offset,time,tracks,"walk" if walking else act)
 			person.detailAt=time
 			person.erase("route")
-			p=Vector2(person.x,person.z)
+			p=Vector2(person.x,person.z)-tile_offset
 			if person.activity=="panic":act="panic"
 		actor.position=p;actor.activity=act
 		var remaining:=p.distance_to(actor.get("goal",goal));var moving:=remaining>0.35 and not path.is_empty()
@@ -180,5 +237,9 @@ func _process(delta: float) -> void:
 		if actor.basket!=null:actor.basket.visible=act=="carry"
 		var motion: HumanMotion=actor.motion
 		var metres:=motion.distance_at(p)
-		motion.apply(actor.figure,time,moving,"panic" if act=="panic" else str(ACTIONS.get(act,"")),1.0,metres)
+		var action:=str(ACTIONS.get(act,""))
+		if act=="work":
+			action=str({"lumber":"chop","quarry":"stone","mine":"stone","farm":"farm","study":"sit","market":"talk","merchant_house":"talk","watchtower":"guard","barracks":"train"}.get(person.get("jobKind",""),"build"))
+		if moving:action=""
+		motion.apply(actor.figure,time,moving,"panic" if act=="panic" else action,1.0,metres)
 	cursor=(cursor+1)%maxi(1,actors.size())

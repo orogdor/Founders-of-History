@@ -1,5 +1,6 @@
 class_name BuilderSim
 extends RefCounted
+const Shifts=preload("res://scripts/resident_shifts.gd")
 const Nav = preload("res://scripts/local_navigation.gd")
 const Econ = preload("res://scripts/economy_rules.gd")
 const Bonuses = preload("res://scripts/production_bonuses.gd")
@@ -10,6 +11,7 @@ const FortProfileTypes=preload("res://scripts/fortification_profile.gd")
 # Multiple same-tile builders use independent route caches. Cross-tile travel
 # and traffic reservations remain separate work.
 static func tick(state: Dictionary,city: Dictionary,nav: LocalNavigation,dt: float,nav_cache: Dictionary={}) -> Dictionary:
+	dt=Shifts.construction_time(city,float(state.get("time",0)),dt)
 	if dt<=0:return {}
 	var economy: Dictionary=city.economy;var jobs: Array=[];var hall: Dictionary={}
 	for i in economy.buildings.size():
@@ -70,7 +72,8 @@ static func tick_worker(state: Dictionary,city: Dictionary,worker: Dictionary,jo
 	# ehitaja vaatab ehitatava hoone poole, mitte sinna, kust ta tuli
 	worker.heading=atan2(float(job.x)-float(worker.x),float(job.z)-float(worker.z));worker.buildSite={"x":float(job.x),"z":float(job.z)}
 	var age: int=clampi(int(state.ages[city.team]),0,6);var strength: float=[1.0,1.2,1.4,1.7,1.95,2.25,2.6][age]
-	var work:=dt*share*Bonuses.national(state,city.team)*strength
+	var rate:=Shifts.RECIPE_RATE if city.get("residentLife",{}).has("workPhases") else 1.
+	var work:=dt*share*rate*Bonuses.national(state,city.team)*strength
 	job.workThisTick=float(job.workThisTick)+work;job.progress=float(job.get("progress",0))+work
 	if not owner.is_empty():
 		if job.progress+0.00000001<float(job.total):return false

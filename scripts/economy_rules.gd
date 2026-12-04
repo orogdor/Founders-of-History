@@ -203,14 +203,20 @@ static func consume_households(city: Dictionary, realm: Dictionary, buildings: A
 	var water_need: float = floor(pop*0.45*100+0.5)/100.0
 	city.waterFetchV267 = false
 	city.waterFetchFarV280 = false
-	if not well:
-		var lack := maxf(0,water_need-float(realm.resources.get("water",0)))
-		if lack > 0:
-			realm.resources.water = float(realm.resources.get("water",0))+lack
-			city.waterFetchV267 = true
-			if not near_water: city.waterFetchFarV280 = true
+	var households:=household_occupancy(buildings,pop)
+	var held_water:=0.
+	for home:Dictionary in households:
+		held_water+=minf(float(home.building.get("waterHeld",0)),float(home.occupants)*.45)
+	var lack:=maxf(0.,water_need-held_water-float(realm.resources.get("water",0)))
+	if lack>.00001:
+		# A family can draw a bucket even when the professional carrier is at home.
+		# Only this meal's shortfall is fetched; it cannot create saleable stock.
+		realm.resources.water=float(realm.resources.get("water",0))+lack
+		city.waterFetchV267=true;city.waterFetchFarV280=not well and not near_water
+		city.waterFetchSource="well" if well else "river" if near_water else "spring"
+	else:city.erase("waterFetchSource")
 	var food_ok:=true;var water_ok:=true
-	for household:Dictionary in household_occupancy(buildings,pop):
+	for household:Dictionary in households:
 		var occupants:float=household.occupants;var home:Dictionary=household.building
 		if not consume_household_item(realm.resources,"bread",occupants*.6,home):food_ok=false
 		if not consume_household_item(realm.resources,"water",occupants*.45,home):water_ok=false
@@ -288,9 +294,11 @@ static func demographics_turn(city: Dictionary, economy: Dictionary, buildings: 
 	else:
 		realm.growthProgress = maxf(0,realm.growthProgress-0.7)
 		realm.shortageTurns = int(realm.get("shortageTurns",0))+1
-		if realm.shortageTurns >= 3:
+		# A housed family can wait through a missed market or an overnight
+		# interruption. Unhoused residents in a hungry town leave sooner.
+		var tolerance:=3 if realm.housingShortage else 10
+		if realm.shortageTurns >= tolerance:
 			realm.shortageTurns = 0
 			realm.pop = maxf(minf(3,float(realm.pop)),realm.pop-1)
-			realm.log.append({"time":floori(economy.time),"text":"Toidu- ja veepuudus vähendas elanikkonda"})
+			realm.log.append({"time":floori(economy.time),"text":"Pika puuduse tõttu lahkus elanik"})
 	if realm.log.size()>80: realm.log.pop_front()
-

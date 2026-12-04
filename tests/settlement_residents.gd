@@ -37,7 +37,8 @@ func _initialize() -> void:
 	var person: Dictionary = life.people[0]
 	person.phase=0
 	check(Residents.routine(person,life,120).activity=="work","Morning work")
-	check(Residents.routine(person,life,660).activity=="chat","Evening leisure")
+	check(Residents.routine(person,life,570).activity=="chat","Evening leisure")
+	check(Residents.routine(person,life,680).activity=="family" and Residents.routine(person,life,680).goal==Residents.home_for(person,life),"Family evening at own home")
 	check(Residents.routine(person,life,900).activity=="sleep","Night at home")
 	var crossing := {"id":"test","born":0.0,"end":2.0,"origin":Vector2(0,-10),"velocity":Vector2(0,10),"age":0,"men":3}
 	var t := Residents.contact(Vector2(-10,0),Vector2(10,0),0,2,crossing)

@@ -1,5 +1,8 @@
 extends RefCounted
 
+const Commutes=preload("res://scripts/resident_commutes.gd")
+const Shifts=preload("res://scripts/resident_shifts.gd")
+const Families=preload("res://scripts/resident_families.gd")
 const Discoveries = preload("res://scripts/world_discoveries.gd")
 const Raids = preload("res://scripts/world_raids.gd")
 const Navigation = preload("res://scripts/local_navigation.gd")
@@ -29,19 +32,56 @@ static func home_for(person:Dictionary,life:Dictionary)->Vector2:
 static func job_for(person:Dictionary,life:Dictionary)->Array:
 	return person.get("job",life.jobs[int(person.id)%life.jobs.size()] if not life.get("jobs",[]).is_empty() else [])
 
+static func physical_worker(kind:String,building_index:int,number:int)->String:
+	if kind=="farm":return "farm:%d:%d"%[building_index,number]
+	if number!=0:return ""
+	if kind.begins_with("gather_"):return "basic:"+kind.trim_prefix("gather_")
+	if kind=="fisher":return "fishery:"+str(building_index)
+	if kind in ["hunter","lumber","forester"]:return str(building_index)
+	return "job:"+str(building_index)
+
+static func bind_workers(site:Dictionary,life:Dictionary)->void:
+	var locations:Dictionary={}
+	for ctx:Dictionary in District.contexts(site):
+		var dx:=(int(ctx.c)-int(site.c))*225
+		var dz:=(int(ctx.r)-int(site.r))*195
+		for i in ctx.economy.buildings.size():
+			var building:Dictionary=ctx.economy.buildings[i]
+			if building.get("virtual",false) or not building.get("ready",false) or float(building.get("assigned",0))<=0:continue
+			var door:=Navigation.door(building)
+			locations[[str(building.type),roundi(door.x)+dx,roundi(door.z)+dz]]=[int(ctx.c),int(ctx.r),i]
+	var used:Dictionary={}
+	var builder_index:=0
+	for person:Dictionary in life.people:
+		person.workerKey="";person.erase("builderIndex")
+		if person.jobKind=="builder":
+			person.builderIndex=builder_index;builder_index+=1
+			continue
+		if person.job.is_empty():continue
+		var kind:=str(person.jobKind)
+		var place:=[kind,roundi(person.job[0]),roundi(person.job[1])]
+		var location:Array=[int(site.c),int(site.r),0] if kind.begins_with("gather_") else locations.get(place,[])
+		if location.is_empty():continue
+		var lane:=int(used.get(place,0))
+		person.workerKey=physical_worker(kind,int(location[2]),lane)
+		person.workTile=[location[0],location[1]]
+		used[place]=lane+1
+
 # Anchors are outside building entrances. Persist only plain JSON values.
 static func prepare(site: Dictionary, now: float) -> Dictionary:
 	var life: Dictionary = site.get("residentLife", {})
 	if life.is_empty():
 		life = {"people": [], "nextId": 0, "layoutAt": -1.0, "encounters": 0}
 		site.residentLife = life
-	var rebuilt:bool=now>=float(life.layoutAt) or not life.has("homes") or int(life.get("assignmentVersion",0))!=2 or life.people.size()!=population(site)
+	var rebuilt:bool=now>=float(life.layoutAt) or not life.has("homes") or int(life.get("assignmentVersion",0))!=3 or life.people.size()!=population(site)
 	if rebuilt:
 		var city := site.has("economy")
 		var buildings: Array = District.physical_buildings(site,site) if city else Discoveries.village_layout(site)
 		var homes := []
+		var village_houses:=0
 		var jobs := [];var work_sites:=[];var work_total:=0.
 		var square := [0, 7]
+		var school: Array=[];var leisure: Array=[];var well_door:Array=[]
 		var meal_site:=square;var supplied:bool=not site.economy.realms[int(site.team)].get("needsShortage",false) if city else true
 		for b in buildings:
 			if not b.get("ready", false) or b.get("virtual", false) or float(b.get("hp", 1)) <= 0:
@@ -51,7 +91,10 @@ static func prepare(site: Dictionary, now: float) -> Dictionary:
 			match str(b.type):
 				"hall": square = door
 				"house":
-					if not city:homes.append(door);homes.append(door)
+					if not city:
+						# Average two inhabitants per dwelling, including family homes.
+						for bed in [3,2,1][village_houses%3]:homes.append(door)
+						village_houses+=1
 				_:
 					var job_capacity:=float(Economy.DATA.data.buildings.get(str(b.type),{}).get("workers",0))
 					# Completed walls can retain construction assignment fields in
@@ -59,9 +102,12 @@ static func prepare(site: Dictionary, now: float) -> Dictionary:
 					var assigned:=clampf(float(b.get("assigned",0)),0,job_capacity) if city else 2. if b.type in ["barracks","archery","farm","well","pottery_kiln","cellar"] else 0.
 					if not b.get("disabled",false) and assigned>0:
 						work_sites.append({"point":door,"amount":assigned,"kind":str(b.type)});work_total+=assigned
+			if b.type=="well" and not b.get("disabled",false):well_door=door
+			if b.type in ["school","public_school","academy"] and not b.get("disabled",false):school=door
+			if b.type in ["inn","market","chapel","well"] and not b.get("disabled",false):leisure.append(door)
 			if b.type in ["market","merchant_house"] and not b.get("disabled",false):meal_site=door
 		if not city and not site.has("residentPopulation"):
-			site.residentPopulation = homes.size()
+			site.residentPopulation = village_houses*2
 		if city:
 			for household:Dictionary in Economy.household_occupancy(buildings,float(site.economy.realms[int(site.team)].pop)):
 				var door:Dictionary=Navigation.door(household.building) if not household.building.is_empty() else {"x":square[0],"z":square[1]}
@@ -84,11 +130,13 @@ static func prepare(site: Dictionary, now: float) -> Dictionary:
 				if cumulative>=target:jobs.append(workplace.point);job_kinds.append(workplace.kind);break
 		life.homes = homes if not homes.is_empty() else [square]
 		life.jobs = jobs;life.jobKinds=job_kinds;life.supplied=supplied;life.mealSite=meal_site
-		life.square = square
-		life.layoutAt = now + (20.0 if city else 86400.0)
-		life.assignmentVersion=2
+		life.square = square;life.school=school;life.leisure=leisure
+		life.drawWater=city and site.get("waterFetchSource","")=="well";life.wellDoor=well_door
+		life.layoutAt = now + (20.0 if city else 60.0)
+		life.assignmentVersion=3
 	var people: Array = life.people
 	var count := population(site)
+	var previous:=people.size()
 	if people.size() > count:
 		people.resize(count)
 	while people.size() < count:
@@ -97,12 +145,42 @@ static func prepare(site: Dictionary, now: float) -> Dictionary:
 		var home := point(life.homes[id % life.homes.size()])
 		people.append({"id": id, "x": home.x, "z": home.y, "at": now,
 			"phase": posmod(hash(str(site.id)) + id * 17, 47), "activity": "home"})
-	for i in people.size():
-		var person:Dictionary=people[i]
-		if rebuilt or not person.has("home"):
-			person.home=life.homes[i%life.homes.size()]
-			person.job=life.jobs[i] if i<life.jobs.size() else []
-			person.jobKind=life.jobKinds[i] if i<life.jobKinds.size() else "unemployed"
+	if rebuilt:
+		Families.assign_homes(life)
+		Families.settle(site,life,now)
+		if site.has("economy") and previous>0 and people.size()==previous+1 and Families.child(people.back(),now):
+			var events:Array=site.economy.realms[int(site.team)].get("log",[])
+			if not events.is_empty() and events.back().get("text","")=="Linna tuli uus elanik":
+				events.back().text="Perre sündis "+str(people.back().givenName)
+		# Keep real workplace assignments when a new building opens or closes.
+		var openings: Dictionary={}
+		for i in life.jobs.size():
+			var key:=str([life.jobKinds[i],life.jobs[i]])
+			if not openings.has(key):openings[key]=[]
+			openings[key].append(i)
+		var taken: Dictionary={}
+		var unassigned: Array=[]
+		for person: Dictionary in people:
+			var key:=str([person.get("jobKind",""),person.get("job",[])])
+			if Families.child(person,now):
+				person.job=[];person.jobKind="child"
+			elif openings.has(key) and not openings[key].is_empty():
+				taken[openings[key].pop_back()]=true
+			else:unassigned.append(person)
+		var index:=0
+		for person: Dictionary in unassigned:
+			while taken.has(index):index+=1
+			person.job=life.jobs[index] if index<life.jobs.size() else []
+			person.jobKind=life.jobKinds[index] if index<life.jobs.size() else "unemployed"
+			index+=1
+		var work_phases:Dictionary={}
+		for person:Dictionary in people:
+			if person.job.is_empty():continue
+			var kind:=str(person.jobKind)
+			if not work_phases.has(kind):work_phases[kind]=[]
+			work_phases[kind].append(float(person.phase)+Shifts.offset(kind,int(person.id)))
+		life.workPhases=work_phases
+		if site.has("economy"):bind_workers(site,life)
 	return life
 
 static func routine(person: Dictionary, life: Dictionary, now: float) -> Dictionary:
@@ -111,15 +189,25 @@ static func routine(person: Dictionary, life: Dictionary, now: float) -> Diction
 	var square := point(life.square)
 	if now < float(person.get("until", -1.0)):
 		return {"activity": "panic", "goal": home}
-	var hour := fposmod(480.0 + now - float(person.phase), 1440.0) / 60.0
+	var hour := fposmod(480.0 + now - float(person.phase) - Shifts.offset(str(person.get("jobKind","")),id), 1440.0) / 60.0
 	if hour < 6.0 or hour >= 21.0:
 		return {"activity": "sleep", "goal": home}
+	if life.get("drawWater",false) and not life.get("wellDoor",[]).is_empty() and id==int(person.get("familyId",-1)) and not Families.child(person,now):
+		if (hour>=6. and hour<6.2) or (hour>=12. and hour<12.2):return {"activity":"fetch_water","goal":point(life.wellDoor)}
 	if hour < 8.0 or (hour >= 12.0 and hour < 13.0):
 		return {"activity":"eat","goal":home} if life.get("supplied",true) else {"activity":"hungry","goal":point(life.get("mealSite",life.square))}
+	if hour>=18.0 and hour<19.0:
+		return {"activity":"eat","goal":home} if life.get("supplied",true) else {"activity":"hungry","goal":point(life.get("mealSite",life.square))}
+	if hour>=19.0:return {"activity":"family","goal":home}
+	if Families.child(person,now):
+		if hour<12.0 and not life.get("school",[]).is_empty():return {"activity":"learn","goal":point(life.school)}
+		return {"activity":"play","goal":square+Vector2(id%4-2,2+id%3)}
 	if hour < 17.0:
 		var workplace:=job_for(person,life)
 		return {"activity":"work","goal":point(workplace)} if not workplace.is_empty() else {"activity":"idle","goal":square+Vector2(id%5-2,id%3+1)}
-	return {"activity": "chat", "goal": square + Vector2(id % 5 - 2, id % 3 + 1)}
+	var venues: Array=life.get("leisure",[])
+	var venue:=square if venues.is_empty() else point(venues[posmod(int(person.get("familyId",id))+floori(now/Families.DAY),venues.size())])
+	return {"activity":"chat","goal":venue+Vector2(id%3-1,1+id%2)}
 
 static func local_tracks(state: Dictionary, site: Dictionary, start: float, end: float) -> Array:
 	var result := []
@@ -216,6 +304,8 @@ static func travel(state: Dictionary, site: Dictionary, person: Dictionary, targ
 # Use a mapped street when it connects the two entrances. Villages use their
 # common square as the junction. Waypoints survive a save during the walk.
 static func route_to(p: Vector2, goal: Vector2, life: Dictionary, runtime: Dictionary) -> Array:
+	if runtime.has("districtNavs") and (Commutes.tile(p)!=Vector2i.ZERO or Commutes.tile(goal)!=Vector2i.ZERO):
+		return Commutes.route(p,goal,runtime.districtNavs)
 	for link in runtime.get("streetMemo", {}).get("links", []):
 		var path: Array = link.get("route", [])
 		if path.size() < 2 or int(link.get("navRevision", -1)) != int(runtime.nav.revision): continue
@@ -273,12 +363,18 @@ static func move_resident(state: Dictionary, site: Dictionary, person: Dictionar
 		if plan.activity == "panic":
 			until = minf(until, float(person.until))
 		else:
-			var minute := fposmod(480.0 + start - float(person.phase), 1440)
-			for boundary in [360,480,720,780,1020,1260,1800]:
+			var minute := fposmod(480.0 + start - float(person.phase) - Shifts.offset(str(person.get("jobKind","")),int(person.id)), 1440)
+			for boundary in [360,372,480,720,732,780,1020,1080,1140,1260,1800]:
 				if boundary > minute + 0.00001:
 					until = minf(until, start + boundary - minute)
 					break
-		if runtime.has("nav"):
+		if runtime.has("districtNavs") and (Commutes.tile(p)!=Vector2i.ZERO or Commutes.tile(goal)!=Vector2i.ZERO):
+			var landing:Variant=Commutes.endpoint(goal,runtime.districtNavs)
+			if landing==null:person.at=until;person.activity="waiting";continue
+			goal=landing
+			if int(person.get("routeNavRevision",-1))!=int(runtime.districtRevision):
+				person.erase("route");person.routeNavRevision=runtime.districtRevision
+		elif runtime.has("nav"):
 			var nearest:Variant=runtime.nav.nearest({"x":goal.x,"z":goal.y})
 			if nearest==null:person.at=until;person.activity="waiting";continue
 			goal=Vector2(nearest.x,nearest.z)
@@ -289,7 +385,7 @@ static func move_resident(state: Dictionary, site: Dictionary, person: Dictionar
 			continue
 		var route: Array = person.get("route", [])
 		if route.is_empty() or point(route.back()) != goal:
-			route = [coords(goal)] if plan.activity == "panic" else route_to(p, goal, life, runtime)
+			route = route_to(p,goal,life,runtime) if runtime.has("nav") or plan.activity!="panic" else [coords(goal)]
 			person.route = route
 		if route.is_empty():person.at=until;person.activity="waiting";continue
 		var next := point(route.front())
@@ -331,4 +427,12 @@ func tick(state: Dictionary, delta: float, peace: bool, runtimes: Dictionary={})
 		cursor += 1
 		if site.has("economy") or (site.get("kind") == "village" and not site.get("destroyedV276", false)):
 			var runtime: Dictionary = runtimes.get(str(int(site.id)), {}) if site.has("economy") else {}
+			if not site.get("districts",{}).is_empty() and runtime.has("nav"):
+				var navs:Dictionary={Vector2i.ZERO:runtime.nav};var revisions:=[]
+				for district:Dictionary in site.districts.values():
+					var cell:=Vector2i(int(district.c)-int(site.c),int(district.r)-int(site.r))
+					var key:="%d:%d:%d"%[int(site.id),int(district.c),int(district.r)]
+					if runtimes.has(key):navs[cell]=runtimes[key].nav
+				for cell:Vector2i in navs:revisions.append([cell,int(navs[cell].revision)])
+				runtime=runtime.duplicate();runtime.districtNavs=navs;runtime.districtRevision=hash(revisions)
 			update_site(state, site, float(state.time), peace, runtime)

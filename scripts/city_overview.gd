@@ -186,7 +186,7 @@ func refresh() -> void:
  set_card("population","%.0f / %.1f" % [pop,capacity],"Kasv %d%%" % roundi(growth*100),growth,realm.get("housingShortage",false))
  set_card("food","%.0f / %.0f" % [food_storage,Economy.storage_limit(buildings,"bread")],"Kulu %.1f/min%s" % [food_need,trend_suffix(city,"food")],food_storage/maxf(1,Economy.storage_limit(buildings,"bread")),float(needs.food_minutes)<2)
  var fetching: bool=city.get("waterFetchV267",false) and water<1
- var water_text: String=("Allikast" if city.get("waterFetchFarV280",false) else "Jõest") if fetching else "%.0f / %.0f" % [water,Economy.storage_limit(buildings,"water")]
+ var water_text: String=("Kaevust" if city.get("waterFetchSource","")=="well" else "Allikast" if city.get("waterFetchFarV280",false) else "Jõest") if fetching else "%.0f / %.0f" % [water,Economy.storage_limit(buildings,"water")]
  set_card("water",water_text,("Kantakse koju · " if fetching else "Kulu ")+"%.1f/min" % water_need+("" if fetching else trend_suffix(city,"water")),1.0 if fetching else water/maxf(1,Economy.storage_limit(buildings,"water")),not fetching and water<water_need*2)
  set_card("workers","%.1f / %.0f" % [employed,pop],"Vabu %.1f" % maxf(0,pop-employed),employed/maxf(1,pop))
  set_card("productivity","%d / 100" % roundi(float(needs.happiness)),"Tootlikkus %d%%" % roundi(float(needs.productivity)*100),float(needs.happiness)/100.,float(needs.happiness)<50)
@@ -228,6 +228,12 @@ func refresh() -> void:
  var lines:=PackedStringArray(["Ehitusjärjekorras: %d / 12" % unfinished,"Linna ulatus: %d × %d%s" % [extent,extent," · kasv %s elaniku juures" % str(next) if next!=null else " · suurim"],"Vajadused: toitu %d / %d · luksuskaupu %d / %d" % [needs.foods.size(),int(needs.need.food),needs.luxuries.size(),int(needs.need.luxury)],"Õnnelikkus %d / 100 · elanike kasvu tegur %.2f" % [roundi(needs.happiness),needs.happiness_growth],"Toiduvaru koos kodudega %.1f min · veevaru %.1f min" % [needs.food_minutes,needs.water_minutes],"Toiduvalik %d%% · mugavused %d%% · eluasemed %d%%" % [roundi(needs.diet*100),roundi(needs.comfort*100),roundi(needs.housing*100)]])
  var clothes:Dictionary=needs.clothing
  lines.append("Rõivastega varustatud %d%% · kvaliteet %s · mõju õnnelikkusele %+.1f" % [roundi(float(clothes.coverage)*100),str(roundi(float(clothes.quality)))+"/100" if int(clothes.count)>0 else "—",float(clothes.happiness)])
+ var income: Dictionary=city.get("caravanIncome",{})
+ if not income.is_empty():
+  var goods:=PackedStringArray()
+  for key in income.goods:
+   goods.append("%s %.1f"%[str(Residents.Economy.DATA.data.resource_names.get(key,key)),float(income.goods[key])])
+  lines.append("Kaupmeeste puhkepeatusi %d · saadud kulda %.1f%s"%[int(income.stops),float(income.gold)," · "+", ".join(goods) if not goods.is_empty() else ""])
  var next_need:=Needs.next_improvement(needs,int(host.game.ages[city.team]))
  if not next_need.is_empty():lines.append(next_need)
  if float(realm.get("marketFoodBonusV137",0))>0:lines.append("Turu toiduvalik: %d liiki · kasv +%d%%" % [int(realm.get("marketFoodVarietiesV137",0)),roundi(float(realm.marketFoodBonusV137)*100)])
@@ -238,14 +244,19 @@ func refresh() -> void:
   for person in life.people:
    var key:=str(person.activity)
    counts[key]=int(counts.get(key,0))+1
-  lines.append("Elanike päevakava · tööl %d · teel %d · kodus %d · vabal ajal %d · toidu ootel %d" % [counts.get("work",0),counts.get("walk",0),int(counts.get("home",0))+int(counts.get("eat",0))+int(counts.get("sleep",0)),int(counts.get("chat",0))+int(counts.get("idle",0)),counts.get("hungry",0)])
+  lines.append("Elanike päevakava · tööl %d · teel %d · kodus %d · vabal ajal %d · toidu ootel %d" % [counts.get("work",0),counts.get("walk",0),int(counts.get("home",0))+int(counts.get("eat",0))+int(counts.get("sleep",0))+int(counts.get("family",0)),int(counts.get("chat",0))+int(counts.get("play",0))+int(counts.get("idle",0)),counts.get("hungry",0)])
   if resident_row.visible:
    resident_selection.max_value=life.people.size()
    var person: Dictionary=life.people[clampi(int(resident_selection.value)-1,0,life.people.size()-1)]
    var home:=Residents.home_for(person,life);var job:=Residents.job_for(person,life)
-   var activities:={"home":"kodus","sleep":"magab","eat":"sööb","walk":"teel","work":"tööl","chat":"vaba aeg","panic":"otsib varju","hungry":"ootab toitu","idle":"tööta","waiting":"ootab läbipääsu"}
-   var job_text:="töökoht puudub" if job.is_empty() else "töökoht (%d, %d) m" % [int(job[0]),int(job[1])]
-   lines.append("Elanik %d · %s · asukoht (%d, %d) m\nKodu (%d, %d) m · %s" % [int(person.id)+1,activities.get(person.activity,person.activity),roundi(person.x),roundi(person.z),roundi(home.x),roundi(home.y),job_text])
+   var given_name:=Residents.Families.family_text(person,life.people,float(host.game.time)) if person.has("familyId") else "Elanik %d"%(int(person.id)+1)
+   var activities:={"fetch_water":"toob kaevust vett","family":"perega kodus","play":"mängib","learn":"õpib","home":"kodus","sleep":"magab","eat":"sööb","walk":"teel","work":"tööl","chat":"vaba aeg","panic":"otsib varju","hungry":"ootab toitu","idle":"tööta","waiting":"ootab läbipääsu"}
+   var kind:=str(person.get("jobKind",""))
+   var jobs:={"builder":"Ehitaja","gather_berries":"Marjakorjaja","gather_wood":"Puidukoguja","gather_stone":"Kivikorjaja"}
+   var occupation:=str(jobs.get(kind,Economy.DATA.data.buildings.get(kind,{}).get("name","Töökoht")))
+   var job_text:="Laps" if kind=="child" else "Töökoht puudub" if job.is_empty() else "%s (%d, %d) m"%[occupation,int(job[0]),int(job[1])]
+   lines.insert(0,"Kodu (%d, %d) m · %s"%[roundi(home.x),roundi(home.y),job_text])
+   lines.insert(0,"%s · %s (%d, %d) m"%[given_name,activities.get(person.activity,person.activity),roundi(person.x),roundi(person.z)])
   if life.has("lastEncounter"):
    var encounter: Dictionary=life.lastEncounter
    lines.append("Viimane teekohtumine · elanik %d · %s · (%d, %d) m" % [int(encounter.resident)+1,encounter.result,int(encounter.x),int(encounter.z)])

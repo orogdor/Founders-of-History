@@ -61,7 +61,7 @@ static func outer_survey_eligible(state:Dictionary,city:Dictionary)->bool:
  if not budget_error(state,city,{}).is_empty():return false
  if city.get("outerRingV184") is Dictionary or float(state.time)<float(city.get("nextOuterSurveyV184",0)):return false
  var old:Variant=city.get("stoneDefensePlanV166",city.get("defensePlanV139"))
- if not old is Dictionary or old.get("slots",[]).is_empty() or old.get("outlineV176",[]).size()<8:return false
+ if not old is Dictionary or old.get("slots",[]).is_empty() or HistoricUrban.Layout.survey_outline(old).size()<8:return false
  var all:=District.all_buildings(city);var standing:=[];var waiting:=0;var fort_waiting:=0
  for ctx in District.contexts(city):
   for b in ctx.economy.buildings:
@@ -72,19 +72,19 @@ static func outer_survey_eligible(state:Dictionary,city:Dictionary)->bool:
     var shifted:Dictionary=b.duplicate();shifted.x=float(b.x)+(int(ctx.c)-int(city.c))*225.0;shifted.z=float(b.z)+(int(ctx.r)-int(city.r))*195.0;standing.append(shifted)
  if not city.get("outerRingPreviewOnlyV190",false):
   for b in standing:
-   if b.type in ["palisade","woodgate","watchtower"] or not b.get("ready",false):return false
+   if not b.get("ready",false):return false
   for slot in old.slots:
    if not Perimeter.covered(slot,standing,true):return false
   var demand:=OuterSurvey.suburb_demand(city)
-  city.outerRingNeedV204={"outside":demand.count,"cluster":demand.cluster.size(),"required":13}
+  city.outerRingNeedV204={"outside":demand.count,"cluster":demand.cluster.size(),"required":demand.required}
   if not demand.ready:
-   city.outerRingDiagnosticV184={"reason":"waiting-for-13-outside-buildings","outside":demand.count,"cluster":demand.cluster.size(),"required":13,"at":state.time};return false
+   city.outerRingDiagnosticV184={"reason":"waiting-for-gate-neighborhood","outside":demand.count,"cluster":demand.cluster.size(),"required":demand.required,"at":state.time};return false
  if fort_waiting>=2:return false
  for b in all:
   if float(b.get("hp",0))>0 and not b.get("ready",false) and b.type in FORTS and not b.get("outerRingV184",false):return false
  var realm:Dictionary=city.economy.realms[int(city.team)];var stock:Dictionary=realm.resources;var food:=0.0
  for resource in ["bread","meat","fish","grain","berries","vegetables"]:food+=float(stock.get(resource,0))
- return float(realm.pop)>=11 and waiting<=3 and float(stock.get("gold",0))>=120 and float(stock.get("wood",0))>=14 and float(stock.get("stone",0))>=26 and float(stock.get("water",0))>=float(realm.pop)*1.1 and food>=float(realm.pop)*1.6
+ return float(realm.pop)>=11 and waiting<=3 and float(stock.get("wood",0))>=14 and float(stock.get("water",0))>=float(realm.pop)*1.1 and food>=float(realm.pop)*1.6
 
 # V191 permits real perpendicular L/T connections to a standing curtain,
 # while parallel overlaps remain invalid.
@@ -117,6 +117,44 @@ static func allowed_suburb_corner(a:Dictionary,b:Dictionary,neighbors:Array)->bo
     if p.distance_to(q)<=1.7:return true
  return false
 
+# Economy's generic eight-metre footprint has no orientation. For adjoining
+# fortifications, use the built segments and tower faces in their true positions.
+static func clear_outer_join(slot:Dictionary,neighbor:Dictionary)->bool:
+ if neighbor.type not in FORTS:return not crosses(slot,neighbor,1.2)
+ var a:=WallDraw.end_points(slot);var b:=WallDraw.end_points(neighbor)
+ var start:Vector2=a[0];var end:Vector2=a[1]
+ var center:=Vector2(neighbor.x,neighbor.z)
+ if neighbor.type in ["watchtower","stonetower"]:
+  var radius:=WallDraw.Profile.tower_radius(neighbor)
+  if center.distance_to(Geometry2D.get_closest_point_to_segment(center,start,end))>radius+1.:return true
+  return minf(center.distance_to(start),center.distance_to(end))<=radius+1. and maxf(center.distance_to(start),center.distance_to(end))>=radius
+ if slot.type in ["woodgate","gatehouse"] or neighbor.type in ["woodgate","gatehouse"]:
+  return not WallDraw.crosses_gate(slot,neighbor) and not WallDraw.crosses_gate(neighbor,slot)
+ var direction:=(end-start).normalized();var other:Vector2=(b[1]-b[0]).normalized()
+ if absf(direction.dot(other))>.94:
+  var lateral:=absf((center-(start+end)*.5).cross(direction))
+  if lateral>2.6:return true
+  var left:=float((b[0]-start).dot(direction));var right:=float((b[1]-start).dot(direction))
+  var overlap:=minf(start.distance_to(end),maxf(left,right))-maxf(0.,minf(left,right))
+  return overlap<=1.5
+ var hit:Variant=Geometry2D.segment_intersects_segment(start,end,b[0],b[1])
+ return hit==null or minf(start.distance_to(hit),end.distance_to(hit))<2. or minf(b[0].distance_to(hit),b[1].distance_to(hit))<2.
+
+# Preview and construction use exactly the same geometry and joining rules.
+static func suburb_site(city:Dictionary,ctx:Dictionary,slot:Dictionary,passable:Callable,commission:=false)->Dictionary:
+ var economy:=District.build_economy(city,ctx)
+ for i in economy.buildings.size():
+  var neighbor:Dictionary=economy.buildings[i]
+  if neighbor.get("virtual",false):continue
+  if WallDraw.crosses_gate(slot,neighbor) or (slot.type in ["woodgate","gatehouse"] and neighbor.type in FORTS and WallDraw.crosses_gate(neighbor,slot)):
+   return {"error":"gate-opening-blocked"}
+  var clear_neighbor:=clear_outer_join(slot,neighbor)
+  if not clear_neighbor:return {"error":"fortification-overlap"}
+  var copy:Dictionary=neighbor.duplicate();copy.virtual=true;economy.buildings[i]=copy
+ var team:=int(city.team);var at:=Vector2(slot.x,slot.z)
+ if commission:return Econ.place_building(economy,team,slot.type,at,passable,Callable(),true)
+ return Econ.build_rule(economy,team,slot.type,at,passable,Callable(),true)
+
 # Resume a surveyed outer curtain saved by the source game. Planning a new
 # curtain requires the separate terrain and suburb survey from V184.
 static func continue_outer_ring(state:Dictionary,city:Dictionary,context_for:Callable,runtime_for:Callable,rule:Callable,global_terrain:Callable=Callable())->bool:
@@ -134,15 +172,14 @@ static func continue_outer_ring(state:Dictionary,city:Dictionary,context_for:Cal
    if building.type in FORTS and not building.get("outerRingV184",false):
     var b:Dictionary=building.duplicate();b.x=float(b.x)+(int(ctx.c)-int(city.c))*225.0;b.z=float(b.z)+(int(ctx.r)-int(city.r))*195.0;live.append(b)
  if not city.get("outerRingPreviewOnlyV190",false):
-  var missing:=0;var wooden:=0;var constructing:=0
+  var missing:=0;var constructing:=0
   for slot in old.slots:
    if not Perimeter.covered(slot,live,true):missing+=1
   for b in live:
-   if b.type in ["palisade","woodgate","watchtower"]:wooden+=1
    if not b.get("ready",false) or b.get("wallUpgradeV184")!=null:constructing+=1
-  if missing>0 or wooden>0 or constructing>0:
-   city.outerRingDiagnosticV184={"reason":"old-wall-first","missing":missing,"wooden":wooden,"constructing":constructing,"at":state.time};return false
-  var outline:Array=old.get("outlineV176",[])
+  if missing>0 or constructing>0:
+   city.outerRingDiagnosticV184={"reason":"old-wall-first","missing":missing,"constructing":constructing,"at":state.time};return false
+  var outline:Array=HistoricUrban.Layout.outline(old)
   if outline.size()>=3:
    for slot in plan.slots:
     var p:=Vector2(slot.x,slot.z)
@@ -159,7 +196,7 @@ static func continue_outer_ring(state:Dictionary,city:Dictionary,context_for:Cal
   return pending
  var team:=int(city.team);var realm:Dictionary=city.economy.realms[team];var stock:Dictionary=realm.resources;var food:=0.0
  for resource in ["bread","meat","fish","grain","berries","vegetables"]:food+=float(stock.get(resource,0))
- if float(realm.pop)<11 or waiting>3 or float(stock.get("gold",0))<120 or float(stock.get("wood",0))<14 or float(stock.get("stone",0))<26 or float(stock.get("water",0))<float(realm.pop)*1.1 or food<float(realm.pop)*1.6:
+ if float(realm.pop)<11 or waiting>3 or float(stock.get("wood",0))<14 or float(stock.get("water",0))<float(realm.pop)*1.1 or food<float(realm.pop)*1.6:
   if pending:city.outerRingDiagnosticV184={"reason":"saving-for-outer-ring","index":index,"total":plan.slots.size(),"at":state.time}
   return pending
  if index>=plan.slots.size():
@@ -169,7 +206,7 @@ static func continue_outer_ring(state:Dictionary,city:Dictionary,context_for:Cal
  var cost:Dictionary=Econ.DATA.data.buildings[type].cost
  var budget:=budget_error(state,city,cost)
  if not budget.is_empty():city.outerRingDiagnosticV184={"reason":budget,"index":index,"at":state.time};return pending
- if not Econ.can_afford(stock,cost) or float(stock.get("wood",0))-float(cost.get("wood",0))<12 or float(stock.get("stone",0))-float(cost.get("stone",0))<18 or (float(cost.get("plank",0))>0 and float(stock.get("plank",0))-float(cost.get("plank",0))<8):return true
+ if not Econ.can_afford(stock,cost) or float(stock.get("wood",0))-float(cost.get("wood",0))<12 or (float(cost.get("stone",0))>0 and float(stock.get("stone",0))-float(cost.get("stone",0))<18) or (float(cost.get("plank",0))>0 and float(stock.get("plank",0))-float(cost.get("plank",0))<8):return true
  var dc:=floori((float(slot.x)+112.5)/225.0);var dr:=floori((float(slot.z)+97.5)/195.0)
  var ctx:Variant=context_for.call(city,Vector2i(int(city.c)+dc,int(city.r)+dr))
  if not ctx is Dictionary:return true
@@ -178,15 +215,8 @@ static func continue_outer_ring(state:Dictionary,city:Dictionary,context_for:Cal
  if global_terrain.is_valid():terrain=func(x,z):return global_terrain.call(city,x+dc*225.0,z+dr*195.0)
  if not str(rule.call(ctx,type)).is_empty() or blocked(local,ctx.economy.buildings,nav,terrain) or deposit_blocked(local,ctx.world):
   city.outerRingDiagnosticV184={"reason":"site-blocked","index":index,"at":state.time};return int(state.ages[team])<4
- var economy:=District.build_economy(city,ctx)
- for i in economy.buildings.size():
-  var neighbor:Dictionary=economy.buildings[i]
-  if WallDraw.crosses_gate(local,neighbor):
-   city.outerRingDiagnosticV184={"reason":"gate-opening-blocked","index":index,"at":state.time};return int(state.ages[team])<4
-  if allowed_suburb_join(local,neighbor) or allowed_suburb_corner(local,neighbor,economy.buildings) or WallDraw.end_join(local,neighbor):
-   var copy:Dictionary=neighbor.duplicate();copy.virtual=true;economy.buildings[i]=copy
  var passable=func(x,z,_team):return terrain.call(x,z) if terrain.is_valid() else terrain_open(nav,x,z)
- var result:=Econ.place_building(economy,team,type,Vector2(local.x,local.z),passable,Callable(),true)
+ var result:=suburb_site(city,ctx,local,passable,true)
  if result.has("error"):
   city.outerRingDiagnosticV184={"reason":result.error,"index":index,"at":state.time};return int(state.ages[team])<4
  var building:Dictionary=result.building
@@ -410,7 +440,7 @@ static func upgrade_old_walls(state: Dictionary,city: Dictionary,rule: Callable)
   var cost:Dictionary=plan.cost
   var budget:=budget_error(state,city,cost)
   if not budget.is_empty():city.aiDefenseDiagnosticV184={"reason":budget,"at":state.time};return false
-  if not Econ.can_afford(stock,cost) or float(stock.get("wood",0))-float(cost.get("wood",0))<12 or float(stock.get("stone",0))-float(cost.get("stone",0))<18 or (float(cost.get("plank",0))>0 and float(stock.get("plank",0))-float(cost.get("plank",0))<8):
+  if not Econ.can_afford(stock,cost) or float(stock.get("wood",0))-float(cost.get("wood",0))<12 or (float(cost.get("stone",0))>0 and float(stock.get("stone",0))-float(cost.get("stone",0))<18) or (float(cost.get("plank",0))>0 and float(stock.get("plank",0))-float(cost.get("plank",0))<8):
    city.aiDefenseDiagnosticV184={"reason":"saving-for-old-wall-upgrade","type":item.building.type,"active":active,"at":state.time};return true
   var result:=Operations.upgrade_wall(state,ctx,item.building,"stone",check)
   if result.has("upgrade"):ordered+=1;active+=1
@@ -574,7 +604,7 @@ static func repair_old(state: Dictionary,city: Dictionary,context_for: Callable,
    var cost:Dictionary=Econ.DATA.data.buildings[type].cost
    var budget:=budget_error(state,city,cost,true)
    if not budget.is_empty():city.aiOldPerimeterV215={"reason":budget,"at":state.time,"type":type};return false
-   if not Econ.can_afford(stock,cost) or float(stock.get("wood",0))-float(cost.get("wood",0))<12 or float(stock.get("stone",0))-float(cost.get("stone",0))<18 or (float(cost.get("plank",0))>0 and float(stock.get("plank",0))-float(cost.get("plank",0))<8):
+   if not Econ.can_afford(stock,cost) or float(stock.get("wood",0))-float(cost.get("wood",0))<12 or (float(cost.get("stone",0))>0 and float(stock.get("stone",0))-float(cost.get("stone",0))<18) or (float(cost.get("plank",0))>0 and float(stock.get("plank",0))-float(cost.get("plank",0))<8):
     city.aiOldPerimeterV215={"reason":"saving","at":state.time,"type":type};return false
    var economy:=placement_economy(city,ctx,slot)
    var passable=func(x,z,_team):return terrain_open(nav,x,z)

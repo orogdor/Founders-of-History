@@ -4,7 +4,7 @@ const Terrain=preload("res://scripts/terrain_defense_plan.gd")
 const Nav=preload("res://scripts/local_navigation.gd")
 const Profile=preload("res://scripts/fortification_profile.gd")
 const Walls=preload("res://scripts/wall_draw.gd")
-const CORE=["hall","well","market","warehouse","cellar","study","barracks","archery","chapel","temple","keep"]
+const CORE=["hall","well","market","warehouse","cellar","study","barracks","archery","chapel","temple","keep","school","library","townhall","guildhall","scriptorium","academy","public_school","high_school"]
 const CRAFT=["smith","saw","mason","bakery","mill","cartwright","merchant_house"]
 const AGRICULTURE=["farm","field","pasture"]
 const FIRE_WORKS=["pottery_kiln","bronze_foundry","smelter","coal","powdermill","steelworks","engineworks"]
@@ -22,6 +22,20 @@ static func outline(plan:Dictionary)->Array:
 		for slot in plan.slots:low=low.min(Vector2(slot.x,slot.z));high=high.max(Vector2(slot.x,slot.z))
 		return [{"x":low.x,"z":low.y},{"x":high.x,"z":low.y},{"x":high.x,"z":high.y},{"x":low.x,"z":high.y}]
 	return []
+
+# Small rectangular palisades have four saved corners. Sample their actual
+# edges for the same arc survey used on terrain-following fortifications.
+static func survey_outline(plan:Dictionary)->Array:
+	var corners:=outline(plan)
+	if corners.size()<3 or corners.size()>=8:return corners
+	var samples:=[]
+	for i in corners.size():
+		var start:=Terrain.point(corners[i]);var end:=Terrain.point(corners[(i+1)%corners.size()])
+		var steps:=clampi(ceili(start.distance_to(end)/18.),3,10)
+		for j in steps:
+			var sample:=start.lerp(end,float(j)/steps)
+			samples.append({"x":sample.x,"z":sample.y})
+	return samples
 
 static func context(parent:Dictionary,age:int)->Dictionary:
 	var result:Dictionary={"age":age,"outlines":[],"slots":[],"core_counts":{},"gates":[]}
@@ -99,6 +113,11 @@ static func placement_error(layout:Dictionary,b:Dictionary)->String:
 static func priority(layout:Dictionary,type:String,p:Vector2)->float:
 	if layout.outlines.is_empty():return 0.
 	var inside:=inside_any(layout,p)
+	if type=="house":return -42. if inside else 18.
+	if type in ["inn","merchant_house","stable"] and not layout.gates.is_empty():
+		var gate_distance:=INF
+		for gate:Dictionary in layout.gates:gate_distance=minf(gate_distance,p.distance_to(Vector2(gate.x,gate.z)))
+		return absf(gate_distance-20.)*.65+(-9. if inside else 0.)
 	if type in CORE:return -28. if inside else 150. if first_core_service(layout,type) else 25.
 	if type in CRAFT:return -24. if inside else 12.
 	if type in AGRICULTURE:return 160. if inside else 0.

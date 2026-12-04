@@ -79,7 +79,7 @@ static func stock(state: Dictionary,cell: Dictionary) -> float:
 		state.fishStocks.erase(key)
 	return 96.0
 
-static func harvest(cells: Array,state: Dictionary,city: Dictionary,b: Dictionary,definition: Dictionary,dt: float,nav: LocalNavigation) -> float:
+static func harvest(cells: Array,state: Dictionary,city: Dictionary,b: Dictionary,definition: Dictionary,dt: float,nav: LocalNavigation,work_rate:=1.) -> float:
 	var world: Dictionary=city.world
 	if not world.has("workers"):world.workers={}
 	var index: int=city.economy.buildings.find(b)
@@ -114,7 +114,7 @@ static func harvest(cells: Array,state: Dictionary,city: Dictionary,b: Dictionar
 	if worker.phase=="work":
 		var target: Variant=cell_at(cells,int(worker.catchTile.c),int(worker.catchTile.r))
 		if target==null or not target.deposits.get("fish",false) or stock(state,target)<=0:worker.phase="seek";return 0.0
-		worker.working=true;worker.action="fishing";b.status="Püüab kaldalt" if age==0 else ERA_TEXT[clampi(age,0,6)];worker.work+=dt/4.5
+		worker.working=true;worker.action="fishing";b.status="Püüab kaldalt" if age==0 else ERA_TEXT[clampi(age,0,6)];worker.work+=dt*work_rate/4.5
 		if worker.work>=definition.cycle:
 			var available:=stock(state,target)
 			worker.carried=minf(float(definition.rate)*(1+mini(7,int(target.fishDepth)-1)*0.3),available)

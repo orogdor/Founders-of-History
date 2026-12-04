@@ -52,7 +52,7 @@ static func cancel(world: Dictionary,worker: Dictionary,team: String) -> void:
 	world.forestCredits[team]=float(world.forestCredits.get(team,0))+float(worker.get("reserved",0))
 	worker.reserved=0;worker.site=null;worker.phase="plantSeek";worker.retry=3.0
 
-static func plant(economy: Dictionary,world: Dictionary,building: Dictionary,dt: float,nav: LocalNavigation) -> void:
+static func plant(economy: Dictionary,world: Dictionary,building: Dictionary,dt: float,nav: LocalNavigation,work_rate:=1.) -> void:
 	ensure_ledger(economy,world)
 	if not world.has("workers"):world.workers={}
 	var id:=str(economy.buildings.find(building));var quota: float=EconomyRules.DATA.data.buildings.forester.rate
@@ -99,7 +99,7 @@ static func plant(economy: Dictionary,world: Dictionary,building: Dictionary,dt:
 		return
 	if worker.phase=="plantWork":
 		worker.action="plant";building.status="Istutab puud";worker.working=true
-		worker.heading=atan2(worker.site.x-worker.x,worker.site.z-worker.z);worker.work+=dt
+		worker.heading=atan2(worker.site.x-worker.x,worker.site.z-worker.z);worker.work+=dt*work_rate
 		if worker.work<float(EconomyRules.DATA.data.buildings.forester.cycle) or not valid(worker.site,economy,world,building,worker,nav,true):return
 		var resource: Dictionary
 		if worker.site.has("id") and int(worker.site.id)>=0 and int(worker.site.id)<world.resources.size():resource=world.resources[int(worker.site.id)]

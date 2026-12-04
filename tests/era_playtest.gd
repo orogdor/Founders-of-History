@@ -111,7 +111,8 @@ func check_minute(scene,mine: int,step: int,last_ready: Dictionary,stalled: Dict
 				if b.has(k) and (is_nan(float(b[k])) or is_inf(float(b[k]))):note("hoone %s väli %s on NaN" % [b.type,k])
 		# üks ehitaja teeb ehitusi järjest, seega seisak on siis, kui ükski ehitus linnas ei liigu
 		var key:=str(int(city.id))
-		if pending>0 and stalled.has(key) and is_equal_approx(float(stalled[key].w),work_sum) and int(stalled[key].p)==pending:
+		var shift:=preload("res://scripts/resident_shifts.gd").available(city.get("residentLife",{}),"builder",float(scene.game.time),60.)
+		if pending>0 and shift>0. and stalled.has(key) and is_equal_approx(float(stalled[key].w),work_sum) and int(stalled[key].p)==pending:
 			stalled[key].n+=1
 			if int(stalled[key].n)>=4:
 				var who:=[]

@@ -51,6 +51,7 @@ jobs:
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/ai_perimeter.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/economy_balance.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/residents_balance.gd
+          Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/city_life_trade_growth.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/ai_town_growth.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/town_frontage.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/city_street_render.gd

@@ -2,7 +2,7 @@ extends RefCounted
 const Terrain=preload("res://scripts/terrain_defense_plan.gd")
 const Urban=preload("res://scripts/historic_urban.gd")
 const District=preload("res://scripts/district_context.gd")
-const ROOFS=["house","market","warehouse","cellar","study","chapel","library","scriptorium","inn","barracks","archery","smith","saw","mason","farm","fisher","lumber","quarry","pottery_kiln","bronze_foundry","school","academy","guildhall","mill","bakery","stable"]
+const ROOFS=["house","market","warehouse","cellar","study","chapel","library","scriptorium","inn","barracks","archery","smith","saw","mason","merchant_house","pottery_kiln","bronze_foundry","school","academy","guildhall","mill","bakery","stable"]
 
 static func blocks_future_wall(parent:Dictionary,p:Vector2,type:String,tile_offset:=Vector2.ZERO)->bool:
  var plan:Variant=parent.get("outerRingV184")
@@ -15,21 +15,18 @@ static func blocks_future_wall(parent:Dictionary,p:Vector2,type:String,tile_offs
   if absf(along)<=span/2+footprint and absf(across)<=footprint+2:return true
  return false
 
-# V204: all connected groups of roofs within 115m of the old curtain;
-# its largest group must contain thirteen buildings to justify expansion.
+# Cluster occupied urban buildings. A crowded core can defend an emerging gate suburb.
 static func suburb_demand(city:Dictionary)->Dictionary:
- var old:Variant=city.get("stoneDefensePlanV166",{})
- var outline:Variant=old.get("outlineV176") if old is Dictionary else null
- if outline==null:
-  old=city.get("defensePlanV139",{});outline=old.get("outlineV176",[]) if old is Dictionary else []
- if not outline is Array or outline.is_empty():return {"ready":false,"count":0,"cluster":[],"required":13}
+ var old:Variant=city.get("stoneDefensePlanV166",city.get("defensePlanV139",{}))
+ var outline:Array=Urban.Layout.survey_outline(old) if old is Dictionary else []
+ if outline.is_empty():return {"ready":false,"count":0,"cluster":[],"required":13}
  var candidates:=[]
  for ctx in District.contexts(city):
   for b in ctx.economy.get("buildings",[]):
    if float(b.get("hp",0))<=0 or b.get("virtual",false) or b.get("type","") not in ROOFS:continue
    var shifted:Dictionary=b.duplicate();shifted.x=float(b.x)+(int(ctx.c)-int(city.c))*225;shifted.z=float(b.z)+(int(ctx.r)-int(city.r))*195
    var p:=Vector2(shifted.x,shifted.z)
-   if not Terrain.inside(p,outline) and Urban.distance_to_curtain(p,outline)<=115:candidates.append(shifted)
+   if not Terrain.inside(p,outline) and Urban.distance_to_curtain(p,outline)<=115 and b.get("ready",false):candidates.append(shifted)
  var groups:=[];var seen:Dictionary={}
  for i in candidates.size():
   if seen.has(i):continue
@@ -40,8 +37,15 @@ static func suburb_demand(city:Dictionary)->Dictionary:
     if not seen.has(j) and Vector2(p.x,p.z).distance_to(Vector2(candidates[j].x,candidates[j].z))<=62:seen[j]=true;stack.append(j)
   groups.append(group)
  groups.sort_custom(func(a,b):return a.size()>b.size())
- var cluster:Array=groups[0] if not groups.is_empty() else []
- return {"ready":cluster.size()>=13,"count":candidates.size(),"cluster":cluster,"required":13}
+ var dense:=not candidates.is_empty() and (city.has("housingSpillAt") or Urban.core_density(city,outline)>=.32)
+ var largest:Array=groups[0] if not groups.is_empty() else []
+ for cluster:Array in groups:
+  var houses:=0
+  for roof:Dictionary in cluster:
+   if roof.type=="house":houses+=1
+  var needed:=4 if dense and houses>=2 else 13
+  if cluster.size()>=needed:return {"ready":true,"count":candidates.size(),"cluster":cluster,"required":needed}
+ return {"ready":false,"count":candidates.size(),"cluster":largest,"required":4 if dense else 13}
 
 static func point(v:Vector2)->Dictionary:return {"x":v.x,"z":v.y}
 static func safe(p:Vector2,kind:Callable,passable:Callable)->bool:
@@ -328,16 +332,24 @@ static func finish_candidate(candidate:Dictionary,inner:Array,walls:Array,gates:
   for g in gates:
    var d:=Vector2(g.x,g.z).distance_to(front)
    if d<closest:closest=d;gate=g
- if natural==null and gate!=null and segments.size()>=12:
-  var middle:=Vector2(arc[floori(arc.size()/2.0)].x,arc[floori(arc.size()/2.0)].z);var front:=Vector2(points[3].x,points[3].z);var forward:=front-middle;var normal:Vector2=forward/maxf(1,forward.length());var target:Variant=null;var best:=INF
-  for j in range(3,segments.size()-3):
-   var p:=Vector2(segments[j].x,segments[j].z);var delta:=p-Vector2(gate.x,gate.z);var toward:=delta.dot(normal);var projection:=absf(delta.x*normal.y-delta.y*normal.x);var score:=projection+delta.length()*0.08
-   if toward>15 and score<best:target=j;best=score
-  if target!=null and best<20:
-   var gateway:Dictionary=segments[int(target)].duplicate(true);gateway.type="woodgate";gateway.hp=350;var crossed:=false
+ if natural==null:
+  if gate==null:return null
+  var middle:=Terrain.point(arc[floori(arc.size()/2.)]);var forward:=(Terrain.point(points[3])-middle).normalized()
+  var options:=[]
+  for j in range(1,segments.size()-1):
+   var delta:=Vector2(segments[j].x,segments[j].z)-Vector2(gate.x,gate.z)
+   if delta.dot(forward)>10.:options.append({"i":j,"cost":absf(delta.cross(forward))+delta.length()*.08})
+  options.sort_custom(func(left,right):return left.cost<right.cost)
+  var opened:=false
+  for option:Dictionary in options:
+   var gateway:Dictionary=segments[option.i].duplicate(true);gateway.type="woodgate";gateway.hp=350
+   var crossed:=false
    for j in segments.size():
-    if j!=int(target) and Wall.crosses_gate(segments[j],gateway):crossed=true;break
-   if not crossed and bool(preview.call(gateway)):segments[int(target)]=gateway
+    if j!=int(option.i) and Wall.crosses_gate(segments[j],gateway):crossed=true;break
+   if not crossed and bool(preview.call(gateway)):
+    segments[option.i]=gateway;opened=true;break
+  if not opened:return null
+ elif candidate.oldGates.is_empty():return null
  if not defer_previews:
   for segment in segments:
    if not bool(preview.call(segment)):return null
@@ -371,8 +383,8 @@ var survey_preview_index:=0
 func begin(city:Dictionary,kind:Callable,passable:Callable,preview:Callable,maritime:bool)->bool:
  survey_city=city;survey_kind=kind;survey_passable=passable;survey_preview=preview;survey_maritime=maritime
  var defense:Variant=city.get("stoneDefensePlanV166",city.get("defensePlanV139",{}))
- if not defense is Dictionary or not defense.get("outlineV176") is Array:return false
- survey_inner=defense.outlineV176.duplicate(true)
+ if not defense is Dictionary:return false
+ survey_inner=Urban.Layout.survey_outline(defense).duplicate(true)
  if survey_inner.size()<8:return false
  for p in survey_inner:survey_center+=Vector2(p.x,p.z)/survey_inner.size()
  for ctx in District.contexts(city):

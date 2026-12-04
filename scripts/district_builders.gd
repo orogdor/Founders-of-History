@@ -1,4 +1,5 @@
 extends RefCounted
+const Shifts=preload("res://scripts/resident_shifts.gd")
 const Nav=preload("res://scripts/local_navigation.gd")
 const Econ=preload("res://scripts/economy_rules.gd")
 const Bonuses=preload("res://scripts/production_bonuses.gd")
@@ -38,6 +39,8 @@ static func attach(parent: Dictionary,worker: Dictionary,context_at: Callable) -
   current.world.workers[id]=worker
 
 static func tick(state: Dictionary,parent: Dictionary,dt: float,context_at: Callable,nav_for: Callable,path_for: Callable) -> Dictionary:
+ dt=Shifts.construction_time(parent,float(state.get("time",0)),dt)
+ if dt<=0:return {}
  var contexts:=District.contexts(parent);var jobs:=[]
  for ctx in contexts:
   for i in ctx.economy.buildings.size():
@@ -94,7 +97,8 @@ static func tick(state: Dictionary,parent: Dictionary,dt: float,context_at: Call
   worker.status="Ehitab";worker.working=true;worker.action="build";worker.builderArrived=true
   worker.heading=atan2(float(job.x)-float(worker.x),float(job.z)-float(worker.z))
   var age:=clampi(int(state.ages[parent.team]),0,6);var strength:float=[1.0,1.2,1.4,1.7,1.95,2.25,2.6][age]
-  var work:=dt*share*Bonuses.national(state,int(parent.team))*strength
+  var rate:=Shifts.RECIPE_RATE if parent.get("residentLife",{}).has("workPhases") else 1.
+  var work:=dt*share*rate*Bonuses.national(state,int(parent.team))*strength
   job.workThisTick=float(job.workThisTick)+work;job.progress=float(job.get("progress",0))+work
   if task.has("owner"):
    if job.progress+0.00000001>=float(job.total):

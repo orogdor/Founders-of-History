@@ -82,14 +82,20 @@ static func allocate(state: Dictionary,city: Dictionary) -> void:
 		economy.buildings=all_buildings
 	var realm: Dictionary=economy.realms[city.team]
 	var stock: Dictionary=realm.resources
-	var budget:=maxf(0,float(realm.pop))
+	var dependents:=int(city.get("residentLife",{}).get("children",0))
+	var budget:=maxf(0,float(realm.pop)-dependents)
 	if realm.get("needsShortage",realm.get("foodShortage",false) or realm.get("waterShortage",false)):budget=minf(budget,maxf(3,budget*0.75))
 	var battle: Variant=state.get("battle")
 	if battle is Dictionary and battle.get("civilianCityId")!=null and battle.get("civilianCityId")==city.get("id"):
 		for unit in battle.get("squads",[]):
 			if unit.get("civilian",false):budget=maxf(0,budget-1)
-	var food_critical:=Needs.food_total(stock)<float(realm.pop)*2.5
-	var water_critical: bool=not city.get("waterFetchV267",false) and float(stock.get("water",0))<float(realm.pop)*2
+	var reserve_minutes:=0.
+	if city.get("residentLife",{}).has("workPhases"):
+		var local_hour:=fposmod(8.+float(state.get("time",0))/60.,24.)
+		# Provision the next night before the last daytime shift finishes.
+		reserve_minutes=clampf(local_hour-7.,0.,10.)+3. if local_hour<17. else fposmod(32.-local_hour,24.)
+	var food_critical:=Needs.food_total(stock)<float(realm.pop)*maxf(2.5,reserve_minutes*.6)
+	var water_critical: bool=not city.get("waterFetchV267",false) and float(stock.get("water",0))<float(realm.pop)*maxf(2.,reserve_minutes*.45)
 	var team:=int(city.team);var is_ai:=team>0;var wait: Variant=state.research[team].get("ageWait") if is_ai else null
 	var shortages: Dictionary=wait.get("missing",{}).duplicate(true) if wait is Dictionary else {}
 	if is_ai:
@@ -165,4 +171,3 @@ static func allocate(state: Dictionary,city: Dictionary) -> void:
 	city.basicAssigned={"berries":emergency+wants.berries*fraction,"wood":wants.wood*fraction,"stone":wants.stone*fraction}
 	realm.employed=budget-remaining-emergency+city.basicAssigned.berries+city.basicAssigned.wood+city.basicAssigned.stone
 	realm.availableLabor=budget
-

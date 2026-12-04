@@ -2,8 +2,8 @@ extends RefCounted
 ## Orkide, goblinite ja trollide küla elu detailkaardil.
 ##
 ## Iga elanik teeb kellaaja järgi oma tööd: istub lõkke ääres, raiub puid, kannab koormat, sorib saaki,
-## kraabib nahku, patrullib või magab. Ainult visuaalne: mängu reegleid (rünnak, valve, rändamine,
-## röövretked) ei muudeta ning häire, rünnaku ja rändamise ajal kasutab mythic_world.gd endist käitumist.
+## kraabib nahku, patrullib või magab. Graafikut jagavad taustasimulatsioon ja detailvaade. Häire, valve, rändamine,
+## röövretk ja lahing on igapäevastest tegevustest ülimuslikud.
 ##
 ## Päev: 1 mänguminut = 1 tund (sama nagu village_life.gd). Trollid on öised: päeval magavad koopasuul,
 ## öösel söövad lõkke ääres ja lõhuvad kive. Goblinid on samuti pigem öised. Orkid töötavad päeval.
@@ -39,25 +39,49 @@ static func layout(site: Dictionary) -> Dictionary:
 	return {"fire":Vector2(0,7.0),"seat":2.9,"wood":Vector2(-5.0,4.6),"rack":Vector2(4.2,3.6),
 		"beds":[Vector2(-1.4,-.4),Vector2(1.4,-.4),Vector2(0,-1.2)],"patrol":12.0,"lookout":Vector2(0,13.0)}
 
-## Mida elanik praegu teeb: {"act","goal","face","clip","rate"}; goal ja face on laagri suhtes.
+## Each shift has a living watch keeper. Rotate the watch and skip absent members.
+static func watch(site: Dictionary, time: float, away: int=-1) -> int:
+	var members: Array=site.get("members",[])
+	if members.size()<3:return -1
+	var shift:=floori((480.0+time)/360.0)
+	for offset in members.size():
+		var i:=posmod(shift+offset,members.size())
+		if i!=away and float(members[i].get("hp",0))>0:return i
+	return -1
+
+static func duty(site: Dictionary, member: int, time: float, sentry: int) -> String:
+	var kind:=str(site.kind)
+	if member==sentry:return "guard"
+	var hour:=fposmod(480.0+time-member*5.0,1440.0)/60.0
+	if kind=="orc":
+		if hour<6.0 or hour>=21.0:return "sleep"
+		if hour<8.0 or (hour>=12 and hour<13) or (hour>=18 and hour<19):return "eat"
+		if hour>=17.0:return "sit"
+		return ["chop","hides","carry","patrol"][posmod(member+floori(time/1440.),4)]
+	if hour>=8 and hour<17:return "sleep"
+	if hour>=17 and hour<19 or hour>=5 and hour<6:return "eat"
+	if hour>=6 and hour<8 or hour>=19 and hour<21:return "sit"
+	if kind=="troll":return ["smash","carry","patrol"][posmod(floori(time/180.)+member,3)]
+	return ["loot","sneak","carry","patrol"][posmod(member+floori(time/180.),4)]
+
+static func update_duties(site: Dictionary, time: float, raids: Array) -> void:
+	if not has_life(site):return
+	var away:=-1
+	for raid: Dictionary in raids:
+		if int(raid.site)==int(site.id):away=int(raid.get("member",0));break
+	var guard:=watch(site,time,away)
+	for i in site.members.size():
+		var person: Dictionary=site.members[i]
+		if float(person.hp)<=0:person.duty="dead"
+		elif i==away:person.duty="raid"
+		elif site.phase in ["alert","attack","migrate"]:person.duty=site.phase
+		else:person.duty=duty(site,i,time,guard)
+
 static func plan(site: Dictionary,member: int,time: float) -> Dictionary:
-	var kind:=str(site.kind);var place:=layout(site);var when:=period(time)
-	var slot:=floori((time+member*23.0+float(site.get("id",0))*7.0)/45.0)   # tegevus vahetub umbes 45 s järel
-	var act:="sit"
-	var nocturnal:=kind in ["goblin","troll"]
-	var crowd:=int(site.get("members",[]).size())
-	var guard:=member==0 and crowd>2   # vahimees ainult siis, kui elanikke on rohkem kui kaks
-	var sleeping:=(when=="night") if not nocturnal else (when=="day" and not (kind=="goblin" and guard))
-	if sleeping and not guard:act="sleep"
-	elif guard:act="guard"
-	else:
-		var choices: Array
-		match kind:
-			"orc":choices=["sit","chop","carry","hides","sit","eat","patrol","carry"]
-			"goblin":choices=["loot","sit","carry","patrol","loot","eat","sneak","sit"]
-			_:choices=["sit","eat","smash","carry","sit","eat","smash","patrol"]
-		act=choices[posmod(slot+member*3,choices.size())]
-		if when=="evening" and act in ["patrol","sneak"]:act="sit"
+	var kind:=str(site.kind);var place:=layout(site)
+	var act:=str(site.members[member].get("duty",""))
+	if act not in ["guard","sit","eat","sleep","chop","smash","hides","loot","carry","patrol","sneak"]:
+		act=duty(site,member,time,watch(site,time))
 	var fire: Vector2=place.fire;var beds: Array=place.beds
 	var goal:=fire;var face:=fire;var clip:="idle";var rate:=1.0
 	match act:

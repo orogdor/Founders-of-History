@@ -1,6 +1,7 @@
 class_name MythicRules
 extends RefCounted
 
+const VillageLife=preload("res://scripts/mythic_village_life.gd")
 const Catalog=preload("res://scripts/mythic_catalog.gd")
 const Grid=preload("res://scripts/campaign_grid.gd")
 const Geo=preload("res://scripts/world_geography.gd")
@@ -193,6 +194,7 @@ static func step(state: Dictionary,grid: Array,dt: float,now: float) -> void:
 			site.discovered=true;event(state,site,"Avastatud: "+Catalog.title(site)+". Olendite atlas · B")
 		site.cooldown=maxf(0,float(site.get("cooldown",0))-dt)
 		if site.kind=="orc":advance_orcs(state,grid,site,dt)
+		VillageLife.update_duties(site,now,data.raids)
 		if float(site.get("pacifiedUntil",0))>now:continue
 		if site.kind in ["forest_spirit","stone_golem"]:check_extraction(state,site)
 		var radius: float=Catalog.entry(site.kind).radius
@@ -200,7 +202,7 @@ static func step(state: Dictionary,grid: Array,dt: float,now: float) -> void:
 		if radius>0 and float(site.cooldown)<=0:territorial_encounter(state,site,radius,now)
 		if site.kind in ["goblin","wolf","griffin","harpy"] and now>=float(state.get("peaceUntilV276",1200)):
 			site.clock+=dt
-			if float(site.clock)>=float(Catalog.entry(site.kind).interval):
+			if float(site.clock)>=float(Catalog.entry(site.kind).interval) and (site.kind!="goblin" or VillageLife.period(now)=="night"):
 				site.clock=0.0;dispatch(state,grid,site,now)
 		elif site.kind=="dragon" and int(site.get("angerTeam",-1))>=0:
 			site.clock+=dt
@@ -353,6 +355,11 @@ static func dispatch(state: Dictionary,grid: Array,site: Dictionary,now: float) 
 		raid.buildingId=building.get("id",-1);raid.targetX=float(building.get("x",0));raid.targetZ=float(building.get("z",0))+5.0
 	for i in site.members.size():
 		if float(site.members[i].hp)>0:raid.member=i;raid.variant=site.members[i].variant;break
+	if site.kind=="goblin":
+		for i in site.members.size():
+			var goblin: Dictionary=site.members[i]
+			if float(goblin.hp)>0 and goblin.get("duty","") in ["loot","sneak","patrol","carry"]:
+				raid.member=i;raid.variant=goblin.variant;break
 	if raid.team==0 and site.kind!="harpy":
 		raid.strikeNotBefore=now+28.
 		var marker := {"kind":site.kind,"c":target.c,"r":target.r}

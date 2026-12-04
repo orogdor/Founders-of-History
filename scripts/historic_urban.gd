@@ -68,7 +68,7 @@ static func plots(tile:Dictionary,parent:Dictionary,type:String,seed:int,stone:b
  for b:Dictionary in DISTRICTS.physical_buildings(parent,parent):
   if b.type=="house" and float(b.get("hp",0))>0:homes.append({"x":float(b.x)-float(hall.x),"z":float(b.z)-float(hall.z)})
  var def:Variant=parent.get("stoneDefensePlanV166",parent.get("defensePlanV139",parent.get("stoneDefenseReserveV168")))
- var outline:Array=def.get("outlineV176",[]) if def is Dictionary else []
+ var outline:Array=Layout.survey_outline(def) if def is Dictionary else []
  var layout:Dictionary=options.layout if options.has("layout") else Layout.context(parent,int(options.get("age",0 if stone else 1)))
  var phase:=growth_phase(parent,int(options.get("age",0 if stone else 1)),outline);var feature:Callable=options.get("feature",Callable())
  var suburb:=outline.size()>=8 and not stone and phase in ["suburb","fortified-suburb"] and (type=="house" or type in CRAFT or type in INDUSTRIAL or (type in CIVIC and not Layout.first_core_service(layout,type)))
@@ -120,28 +120,20 @@ const DISTRICTS=preload("res://scripts/district_context.gd")
 const SUBURB_ROOFS=["house","market","warehouse","cellar","study","chapel","library","scriptorium","inn","barracks","archery","smith","saw","mason","farm","fisher","lumber","quarry","pottery_kiln","bronze_foundry","school","academy","guildhall","mill","bakery","stable"]
 # The web game only builds housing inside completed fortifications, preferring
 # the older enclosure before the newer suburb. The whole footprint must fit.
+static func house_fits(outline:Array,p:Vector2)->bool:
+ if outline.size()<3:return false
+ for delta:Vector2 in [Vector2(-4.5,-4.1),Vector2(4.5,-4.1),Vector2(-4.5,4.1),Vector2(4.5,4.1)]:
+  if not Terrain.inside(p+delta,outline):return false
+ return true
+
 static func protected_housing_zone(parent:Dictionary,p:Vector2)->int:
- var inner_plan:Variant=parent.get("stoneDefensePlanV166",{})
- var inner:Variant=inner_plan.get("outlineV176") if inner_plan is Dictionary else null
- if inner==null:
-  inner_plan=parent.get("defensePlanV139",{})
-  inner=inner_plan.get("outlineV176",[]) if inner_plan is Dictionary else []
- var plan:Variant=parent.get("outerRingV184",{})
- if not inner is Array or inner.is_empty() or not plan is Dictionary or not plan.get("sharedArc",[]) is Array or plan.get("sharedArc",[]).is_empty() or not plan.get("slots",[]) is Array or plan.get("slots",[]).is_empty():return -1
- var outer:Variant=plan.get("boundaryV186")
- if not outer is Array:
-  outer=plan.sharedArc.duplicate()
-  for i in range(plan.slots.size()-1,-1,-1):
-   if not plan.slots[i] is Dictionary or not plan.slots[i].get("to") is Dictionary:return -1
-   outer.append(plan.slots[i].to)
- if outer.size()<3:return -1
- for point in outer:
-  if not point is Dictionary or not (point.get("x") is int or point.get("x") is float) or not (point.get("z") is int or point.get("z") is float) or not is_finite(float(point.x)) or not is_finite(float(point.z)):return -1
- var inside_inner:=true;var inside_outer:=true
- for delta in [Vector2(-4.5,-4.1),Vector2(4.5,-4.1),Vector2(-4.5,4.1),Vector2(4.5,4.1)]:
-  if not Terrain.inside(p+delta,inner):inside_inner=false
-  if not Terrain.inside(p+delta,outer):inside_outer=false
- return 0 if inside_inner else 1 if inside_outer else 2
+ var inner_plan:Variant=parent.get("stoneDefensePlanV166",parent.get("defensePlanV139"))
+ if not inner_plan is Dictionary:return -1
+ var inner:=Layout.outline(inner_plan)
+ if inner.size()<3:return -1
+ if house_fits(inner,p):return 0
+ var outer:Variant=parent.get("outerRingV184")
+ return 1 if outer is Dictionary and house_fits(Layout.outline(outer),p) else 2
 
 static func growth_phase(parent:Dictionary,age:int,outline:Array)->String:
  var houses:=0;var upgraded:=0
@@ -152,7 +144,7 @@ static func growth_phase(parent:Dictionary,age:int,outline:Array)->String:
   if int(b.get("houseUpgradeLevelV218",0))>=1:upgraded+=1
  var population:float=parent.economy.realms[int(parent.team)].get("pop",0)
  var phase:="core"
- if age>=1 and outline.size()>=8 and houses>=8 and population>=24 and core_density(parent,outline)>=.32:
+ if age>=1 and outline.size()>=8 and (parent.has("housingSpillAt") or houses>=8 and population>=24 and core_density(parent,outline)>=.32):
   var aim:=mini(3,floori(float(houses)/3));phase="renovate" if upgraded<aim and population<28 else "suburb"
  if parent.get("outerRingDiagnosticV184",{}).get("reason","")=="complete":phase="fortified-suburb"
  return phase
@@ -196,6 +188,18 @@ static func suburb_anchor(parent:Dictionary,outline:Array,feature:Callable)->Vec
  var center:=Vector2.ZERO
  for p in outline:center+=Terrain.point(p)
  center/=outline.size()
+ var plan:Dictionary=parent.get("stoneDefensePlanV166",parent.get("defensePlanV139",{}))
+ var best_gate:=Vector2.ZERO;var gate_score:=-INF
+ for gate:Dictionary in plan.get("slots",[]):
+  if gate.type not in ["woodgate","gatehouse"]:continue
+  var entry:=Vector2(gate.x,gate.z);var forward:=(entry-center).normalized()
+  var target:=entry+forward*27.
+  if feature.is_valid() and feature.call(target.x,target.y) in ["water","mountain","river"]:continue
+  var score:=0.
+  for home:Dictionary in parent.economy.buildings:
+   if home.type=="house" and float(home.get("hp",0))>0:score+=1./maxf(5.,entry.distance_to(Vector2(home.x,home.z)))
+  if score>gate_score:gate_score=score;best_gate=target
+ if is_finite(gate_score):return best_gate
  if feature.is_valid():
   var best:=Vector2.ZERO;var score:=-INF
   for i in 16:

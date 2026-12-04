@@ -1,5 +1,7 @@
 class_name LumberProduction
 extends RefCounted
+const Shifts=preload("res://scripts/resident_shifts.gd")
+var roster: Dictionary={}
 const Clothing=preload("res://scripts/clothing_economy.gd")
 const Gather=preload("res://scripts/gather_rules.gd")
 const Nav=preload("res://scripts/local_navigation.gd")
@@ -61,18 +63,32 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 	var economy: Dictionary=city.economy
 	var realm: Dictionary=economy.realms[city.team]
 	var stores := Econ.storage_counts(city_wide_buildings if not city_wide_buildings.is_empty() else economy.buildings)
+	var real_dt:=dt
+	var rate:=Shifts.RECIPE_RATE if roster.has("workPhases") else 1.
+	var attendance:Dictionary={}
+	var on_shift:=func(kind:String)->float:
+		if not attendance.has(kind):attendance[kind]=Shifts.available(roster,kind,float(state.get("time",0)),real_dt)
+		return float(attendance[kind])
+	# Goods in transit and living resources keep their normal clock.
 	var terrain_modifiers:=Bonuses.terrain(cells,city)
 	changed=tick_resources(state,world,economy.buildings,economy.time,dt)
 	# On reload, continue above all persisted cargo IDs so their paths stay separate.
 	for cargo in economy.cargo:
 		if cargo.has("portCargoId"):next_cargo_id=maxi(next_cargo_id,int(cargo.portCargoId)+1)
-	for worker in world.get("workers",{}).values():
+	for key in world.get("workers",{}):
+		var worker:Dictionary=world.workers[key]
+		var kind:="gather_"+str(key).trim_prefix("basic:") if str(key).begins_with("basic:") else str(worker.get("kind",""))
+		worker.offDuty=on_shift.call(kind)<=0. and kind!="market_woman"
 		worker.working=false
 		worker.moving=false
 		if worker.get("kind")=="farm":worker.visible=false
 	if int(world.get("revision",0))!=seen_revision:synchronize(base,world,economy.buildings)
 	for well in economy.buildings:
 		if well.type!="well" or not well.get("ready",false) or well.get("disabled",false) or float(well.get("hp",0))<=0:continue
+		dt=on_shift.call(str(well.type))
+		if dt<=0:
+			well.status="Tööväline aeg"
+			continue
 		var pending_water:=0.0
 		for cargo in economy.cargo:
 			if cargo.team==city.team and cargo.key=="water":pending_water+=cargo.amount
@@ -97,7 +113,7 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 						worker.working=true;worker.action="water"
 						worker.heading=atan2(well.x-worker.x,well.z-worker.z)
 						well.status="Toodab vett"
-						well.timer=float(well.get("timer",0))+work_dt/4.5
+						well.timer=float(well.get("timer",0))+work_dt*rate/4.5
 						var definition: Dictionary=Econ.DATA.data.buildings.well
 						if well.timer+0.00000001>=float(definition.cycle):
 							well.timer=maxf(0,well.timer-definition.cycle)
@@ -108,11 +124,15 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 		else:well.status="Ootab tööjõudu"
 	for fisher in economy.buildings:
 		if fisher.type!="fisher" or not fisher.get("ready",false) or fisher.get("disabled",false) or float(fisher.get("hp",0))<=0:continue
+		dt=on_shift.call(str(fisher.type))
+		if dt<=0:
+			fisher.status="Tööväline aeg"
+			continue
 		var full:=not Econ.food_production_allowed(realm.resources,team_cargo(economy.cargo,city.team),"fish",float(Econ.DATA.data.buildings.fisher.rate),Econ.storage_limit_for_counts(stores,"fish"))
 		var fisher_assigned:=float(fisher.get("assigned",0))
 		if fisher_assigned>0 and not full:
 			var bonus: float=Bonuses.workplace(state,city,"fisher",terrain_modifiers,city_wide_buildings)
-			var amount:=Fisheries.harvest(cells,state,city,fisher,Econ.DATA.data.buildings.fisher,dt*fisher.efficiency*bonus,base)
+			var amount:=Fisheries.harvest(cells,state,city,fisher,Econ.DATA.data.buildings.fisher,dt*fisher.efficiency*bonus,base,rate)
 			if amount>0:
 				var p:=Nav.door(fisher)
 				economy.cargo.append({"x":p.x,"z":p.z,"key":"fish","amount":amount,"parent":fisher.get("parent",0),"team":city.team,"portCargoId":next_cargo_id})
@@ -121,12 +141,16 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 		else:fisher.status="Ootab tööjõudu"
 	for hunter in economy.buildings:
 		if hunter.type!="hunter" or not hunter.get("ready",false) or hunter.get("disabled",false) or float(hunter.get("hp",0))<=0:continue
+		dt=on_shift.call(str(hunter.type))
+		if dt<=0:
+			hunter.status="Tööväline aeg"
+			continue
 		var food_full:=not Econ.food_production_allowed(realm.resources,team_cargo(economy.cargo,city.team),"meat",float(Econ.DATA.data.buildings.hunter.rate),Econ.storage_limit_for_counts(stores,"meat"))
 		var hunter_assigned:=float(hunter.get("assigned",0))
 		if hunter_assigned>0 and not food_full:
 			var bonus: float=Bonuses.workplace(state,city,"hunter",terrain_modifiers,city_wide_buildings)
 			var nav:=actor_nav(worker_navs,str(economy.buildings.find(hunter)),base)
-			var amount:=Gather.gather_tree(economy,world,hunter,dt*hunter.efficiency*bonus,nav)
+			var amount:=Gather.gather_tree(economy,world,hunter,dt*hunter.efficiency*bonus,nav,rate/4.5)
 			if amount>0:
 				var p:=Nav.door(hunter)
 				economy.cargo.append({"x":p.x,"z":p.z,"key":"meat","amount":amount,"parent":hunter.get("parent",0),"team":city.team,"portCargoId":next_cargo_id,"textileSource":"hunter"})
@@ -135,11 +159,15 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 		else:hunter.status="Ootab tööjõudu"
 	for farm in economy.buildings:
 		if farm.type!="farm" or not farm.get("ready",false) or farm.get("disabled",false) or float(farm.get("hp",0))<=0:continue
+		dt=on_shift.call(str(farm.type))
+		if dt<=0:
+			farm.status="Tööväline aeg"
+			continue
 		var full:=not Econ.food_production_allowed(realm.resources,team_cargo(economy.cargo,city.team),"grain",float(Econ.DATA.data.buildings.farm.rate),Econ.storage_limit_for_counts(stores,"grain"))
 		if float(farm.get("assigned",0))>0 and not full:
 			var bonus: float=Bonuses.workplace(state,city,"farm",terrain_modifiers,city_wide_buildings)
 			var work_dt:=dt*float(farm.efficiency)*bonus
-			farm.timer=float(farm.get("timer",0))+farm_sim.work(state,city,farm,work_dt,base)/4.5
+			farm.timer=float(farm.get("timer",0))+farm_sim.work(state,city,farm,work_dt,base)*rate/4.5
 			var definition: Dictionary=Econ.DATA.data.buildings.farm
 			if farm.timer+0.00000001>=float(definition.cycle):
 				farm.timer=maxf(0,farm.timer-definition.cycle)
@@ -150,6 +178,10 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 		else:farm.status="Ootab tööjõudu"
 	for building in economy.buildings:
 		if building.type not in ["saw","mill","bakery","pottery_kiln","mason","bronze_foundry","cartwright","coal","smelter","smith","vegetable_garden","orchard","dairy","spice_garden","coffee_farm","flax_farm","silk_farm","dye_garden","cocoa_farm","rubber_farm","weaver","jeweler","silk_weaver","perfumery","chocolatier","electronics_factory","pasture","printer","nitrate","powdermill","steelworks","engineworks","refinery","powerplant","autofactory","watermill","windmill","master_workshop","armor_workshop"] or not building.get("ready",false) or building.get("disabled",false) or float(building.get("hp",0))<=0:continue
+		dt=on_shift.call(str(building.type))
+		if dt<=0:
+			building.status="Tööväline aeg"
+			continue
 		var definition: Dictionary=Econ.DATA.data.buildings[building.type]
 		var key: String=definition.out
 		var ingredients: Dictionary=definition.get("input",{})
@@ -187,7 +219,7 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 			"cartwright":"saw","coal":"dig","nitrate":"dig","powdermill":"mill","printer":"study",
 			"dairy":"pottery","chocolatier":"bake"}.get(building.type,"work")
 		worker.heading=atan2(building.x-worker.x,building.z-worker.z)
-		building.status="Toodab";building.timer=float(building.get("timer",0))+work_dt/4.5
+		building.status="Toodab";building.timer=float(building.get("timer",0))+work_dt*rate/4.5
 		if building.timer+0.00000001>=float(definition.cycle):
 			building.timer=maxf(0,building.timer-definition.cycle)
 			Econ.spend_resources(realm.resources,ingredients)
@@ -198,6 +230,10 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 			next_cargo_id+=1;changed=true
 	for study in economy.buildings:
 		if study.type not in ["study","scriptorium","library","academy","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory"] or not study.get("ready",false) or study.get("disabled",false) or float(study.get("hp",0))<=0:continue
+		dt=on_shift.call(str(study.type))
+		if dt<=0:
+			study.status="Tööväline aeg";study.researchActivity=0
+			continue
 		if float(study.get("assigned",0))<=0:study.researchActivity=0;study.status="Ootab tööjõudu";continue
 		var hall_for_worker: Variant=null
 		for b in economy.buildings:
@@ -217,6 +253,10 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 		if arrived:worker.working=true;worker.action="study";worker.heading=atan2(study.x-worker.x,study.z-worker.z)
 	for lumber in economy.buildings:
 		if lumber.type!="lumber" or not lumber.get("ready",false) or lumber.get("disabled",false) or float(lumber.get("hp",0))<=0:continue
+		dt=on_shift.call(str(lumber.type))
+		if dt<=0:
+			lumber.status="Tööväline aeg"
+			continue
 		var stock: Dictionary=realm.resources
 		var pending_wood:=0.0
 		for cargo in economy.cargo:
@@ -228,7 +268,7 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 			var worker_dt: float = dt*lumber.efficiency*bonus
 			var id:=str(economy.buildings.find(lumber))
 			var nav:=actor_nav(worker_navs,id,base)
-			var amount:=Gather.gather_tree(economy,world,lumber,worker_dt,nav)
+			var amount:=Gather.gather_tree(economy,world,lumber,worker_dt,nav,rate/4.5)
 			if amount>0:
 				var p:=Nav.door(lumber)
 				economy.cargo.append({"x":p.x,"z":p.z,"key":"wood","amount":amount,"parent":lumber.get("parent",0),"team":city.team,"portCargoId":next_cargo_id,"textileSource":"lumber"})
@@ -237,6 +277,10 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 		else:lumber.status="Ootab tööjõudu"
 	for mine in economy.buildings:
 		if not Minerals.TYPES.has(mine.type) or not mine.get("ready",false) or mine.get("disabled",false) or float(mine.get("hp",0))<=0:continue
+		dt=on_shift.call(str(mine.type))
+		if dt<=0:
+			mine.status="Tööväline aeg"
+			continue
 		var definition: Dictionary=Econ.DATA.data.buildings[mine.type]
 		var output: String=definition.out
 		var incoming:=0.0
@@ -262,7 +306,7 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 					if nav.move(worker,Nav.door(mine),work_dt,3.0,true):
 						worker.working=true;worker.action="dig" if mine.type=="claypit" and state.ages[city.team]==0 else "mine"
 						worker.heading=atan2(mine.x-worker.x,mine.z-worker.z)
-						var mined:=Minerals.harvest(world,mine,definition,work_dt,1.0/4.5)
+						var mined:=Minerals.harvest(world,mine,definition,work_dt,rate/4.5)
 						if mined>0:
 							Econ.spend_resources(realm.resources,ingredients)
 							var p:=Nav.door(mine)
@@ -273,10 +317,15 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 		else:mine.status="Ootab tööjõudu"
 	for forester in economy.buildings:
 		if forester.type!="forester" or not forester.get("ready",false) or forester.get("disabled",false) or float(forester.get("hp",0))<=0:continue
+		dt=on_shift.call(str(forester.type))
+		if dt<=0:
+			forester.status="Tööväline aeg"
+			continue
 		if float(forester.get("assigned",0))<=0:forester.status="Ootab tööjõudu";continue
 		var id:=str(economy.buildings.find(forester));var nav:=actor_nav(worker_navs,id,base)
 		var work_dt:=dt*float(forester.efficiency)*Bonuses.workplace(state,city,"forester",terrain_modifiers,city_wide_buildings)
-		ForestryScript.plant(economy,world,forester,work_dt,nav)
+		ForestryScript.plant(economy,world,forester,work_dt,nav,rate)
+	dt=real_dt
 	if tick_basic(city,base,city.get("basicAssigned",{}),basic_dt if basic_dt>=0 else dt,state,stores):changed=true
 	if int(world.get("revision",0))!=seen_revision:synchronize(base,world,economy.buildings);changed=true
 	var hall: Variant=null
@@ -327,7 +376,9 @@ func tick_basic(city: Dictionary,base: LocalNavigation,assigned: Dictionary,dt: 
 	var changed:=false
 	for key in ["berries","wood","stone"]:
 		var count: float=assigned.get(key,0)
-		if count<=0:continue
+		var rate:=Shifts.RECIPE_RATE if roster.has("workPhases") else 1.
+		var work_seconds:=Shifts.available(roster,"gather_"+str(key),float(state.get("time",0)),dt)
+		if count<=0 or work_seconds<=0:continue
 		var used: float=Econ.food_storage_total(stock) if key=="berries" else float(stock.get(key,0))
 		var free:=maxf(0,Econ.storage_limit_for_counts(stores,key)-used)
 		if free<=0:continue
@@ -335,7 +386,7 @@ func tick_basic(city: Dictionary,base: LocalNavigation,assigned: Dictionary,dt: 
 		var basic: Dictionary={"type":d.type,"resourceKind":d.kind,"workerKey":"basic:"+key,"team":city.team,"x":hall.x,"z":hall.z}
 		var bonus: float=Bonuses.basic(state,city,"basic_stone" if key=="stone" else d.type)
 		var nav:=actor_nav(worker_navs,"basic:"+key,base)
-		var amount:=Gather.gather_tree(economy,world,basic,dt*count/5.0*bonus,nav,1.0/4.5,dt,d)
+		var amount:=Gather.gather_tree(economy,world,basic,work_seconds*count/5.0*bonus,nav,rate/4.5,work_seconds,d)
 		if amount>0:
 			var delivered:=minf(amount,free)
 			stock[key]=float(stock.get(key,0))+delivered
@@ -355,4 +406,3 @@ static func record_delivery(realm: Dictionary,seconds: float,key: String,amount:
 	realm.deliveryHistory[minute][key]=float(realm.deliveryHistory[minute].get(key,0))+amount
 	for old in realm.deliveryHistory.keys():
 		if int(old)<floori(seconds/60)-5:realm.deliveryHistory.erase(old)
-

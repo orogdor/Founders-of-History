@@ -217,10 +217,9 @@ func add_village_life(host: Node,id: String,team: int,nearby:=false) -> void:
 	if village_life!=null:village_life.queue_free()
 	if city_lights!=null:city_lights.queue_free();city_lights=null
 	village_life=null
-	# District workers already come from their real assignments. Only the
-	# centre has the city's resident simulation, so don't invent a second one.
-	var local: Variant=preload("res://scripts/district_context.gd").at_city(host.game.get("cities",[]),tree_cell) if id.begins_with("city:") else null
-	if not id.begins_with("city:") or (local!=null and not local.has("districtOf")):
+	# All district views share the parent's single roster and show only residents here.
+	var local:Variant=preload("res://scripts/district_context.gd").at_city(host.game.get("cities",[]),tree_cell) if id.begins_with("city:") else null
+	if not id.begins_with("city:") or local!=null:
 		village_life=Node3D.new();village_life.set_script(VillageLife);add_child(village_life)
 		village_life.setup(host,id,tree_cell,heights,team,nearby,visual_heights)
 	if id.begins_with("city:"):
@@ -737,7 +736,7 @@ func update_builder(city: Dictionary,time: float,age:=0) -> void:
 	for i in builder_people.size():
 		var person: Node3D=builder_people[i]
 		if i>=agents.size():person.visible=false;continue
-		var worker: Dictionary=agents[i];person.visible=worker.get("visible",true)
+		var worker: Dictionary=agents[i];person.visible=worker.get("visible",true) and not worker.get("offDuty",false)
 		person.position=Vector3(worker.x,display_height(worker.x,worker.z),worker.z)
 		person.rotation.y=float(worker.get("heading",0))
 		var action: String="carry" if maxf(float(worker.get("carried",0)),float(worker.get("materialLoad",0)))>0 else (str(worker.get("action","")) if worker.get("working",false) else "")
@@ -1094,7 +1093,7 @@ func update_wildlife(city: Dictionary,time: float,delta: float,nav: Variant,extr
 	update_fish(time)
 	var people: Array=extra_people.duplicate();var hunters: Dictionary={}
 	for worker in city.get("world",{}).get("workers",{}).values():
-		if not worker.get("visible",true):continue
+		if not worker.get("visible",true) or worker.get("offDuty",false):continue
 		var is_hunter: bool=worker.get("kind","")=="hunter" and worker.get("resourceId")!=null
 		var target:=int(worker.resourceId) if is_hunter else -1
 		people.append({"x":worker.x,"z":worker.z,"hunterOf":target if worker.get("phase","")!="return" else -1})
@@ -1139,6 +1138,7 @@ func update_workers(city: Dictionary,time: float,age:=0,nav=null) -> void:
 		worker_models[key].visible=false
 	for key in workers:
 		var worker: Dictionary=workers[key]
+		if worker.get("offDuty",false):continue
 		if worker.get("kind","") not in ["lumber","quarry","hunter","well","fisher","berries","farm","saw","mill","bakery","study","forester","mine","coppermine","tinmine","claypit","gem_mine","oilwell","pottery_kiln","mason","bronze_foundry","cartwright","coal","smelter","smith","scriptorium","library","academy","vegetable_garden","orchard","dairy","spice_garden","coffee_farm","flax_farm","silk_farm","dye_garden","cocoa_farm","rubber_farm","weaver","tailor","jeweler","silk_weaver","perfumery","chocolatier","electronics_factory","market_woman","pasture","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory","printer","nitrate","powdermill","steelworks","engineworks","refinery","powerplant","autofactory","watermill","windmill","master_workshop","armor_workshop"]:continue
 		if not worker_models.has(key):
 			var model: Node3D=Humans.create(Humans.pick_body(str(key),str(worker.kind)),age,str(worker.kind),Humans.stable_hash(str(key)))

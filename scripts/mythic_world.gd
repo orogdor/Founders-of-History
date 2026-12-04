@@ -404,6 +404,20 @@ func update_herds() -> void:
 					animal.position=point;animal.rotation.y=angle+i*1.6;animal.set_meta("placed_angle",angle)
 				AnimalMotion.pose(animal,"graze" if fposmod(visual_time+phase,13.0)<8.5 else "idle",visual_time,phase)
 
+func sleeping_in_tent(model:Node3D,inside:bool)->void:
+	if inside==model.has_meta("tent_sleepers"):return
+	if inside:
+		var hidden_parts: Array=[]
+		for part in model.get_children():
+			if part is Node3D and part.visible:
+				hidden_parts.append(weakref(part));part.hide()
+		model.set_meta("tent_sleepers",hidden_parts)
+	else:
+		for ref: WeakRef in model.get_meta("tent_sleepers"):
+			var part:=ref.get_ref() as Node3D
+			if part:part.show()
+		model.remove_meta("tent_sleepers")
+
 func update_models(stopped: bool,delta:=1.0/60.0) -> void:
 	var occupied: Dictionary={}
 	for i in range(models.size()-1,-1,-1):
@@ -411,6 +425,7 @@ func update_models(stopped: bool,delta:=1.0/60.0) -> void:
 		if not is_instance_valid(model) or model.is_queued_for_deletion():models.remove_at(i);continue
 		if not model.is_visible_in_tree():continue
 		if model.has_meta("death_until"):
+			sleeping_in_tent(model,false)
 			set_clip(model,"death",stopped)
 			var flame:=model.get_node_or_null("DragonBreath")
 			if flame:flame.emitting=false
@@ -420,6 +435,7 @@ func update_models(stopped: bool,delta:=1.0/60.0) -> void:
 		var x:=0.0;var z:=0.0;var heading:=0.0;var clip:="idle";var flying:=false
 		var altitude:=0.0
 		if context.raid:
+			sleeping_in_tent(model,false)
 			var raid: Dictionary=context.data;var at:=raid_position(raid)
 			x=(at.x-record.tile.x)*225;z=(at.y-record.tile.y)*195
 			flying=Catalog.flying(raid.kind)
@@ -459,10 +475,10 @@ func update_models(stopped: bool,delta:=1.0/60.0) -> void:
 			model.set_meta("village_act",str(life.act))
 			# orkid magavad telgis: kohale jõudes peidetakse keha (sõlm ise jääb nähtavaks, et uuendus jätkuks)
 			var inside: bool=site.kind=="orc" and life.act=="sleep" and not walking
-			for child in model.get_children():
-				if child is Node3D:child.visible=not inside
+			sleeping_in_tent(model,inside)
 			continue
 		else:
+			sleeping_in_tent(model,false)
 			var site: Dictionary=context.site;var member:=int(context.member)
 			var phase:=visual_time*.13+member*2.4+int(site.id)
 			var patrol: bool=(member%2==1 or site.phase=="migrate") and site.phase not in ["alert","attack"]
