@@ -12,6 +12,9 @@ const BuildingInspector = preload("res://scripts/building_inspector.gd")
 const WorldResourceOverlay = preload("res://scripts/world_resource_overlay.gd")
 const Economy = preload("res://scripts/economy_rules.gd")
 const Campaign = preload("res://scripts/campaign_state.gd")
+const UiTheme = preload("res://scripts/ui_theme.gd")
+const Trends = preload("res://scripts/stock_trends.gd")
+const Nations = preload("res://scripts/match_setup.gd")
 var host: Node
 var legacy_panel: Control
 var minimap: Control
@@ -31,8 +34,6 @@ var resource_overlay: Control
 var map_actions: PopupMenu
 var selection_actions: PopupMenu
 var game_menu: Control
-var journal_dialog: AcceptDialog
-var journal_text: RichTextLabel
 var diplomacy_screen: AcceptDialog
 var city_overview: AcceptDialog
 var building_inspector: Control
@@ -41,6 +42,8 @@ var stores_body: VBoxContainer
 var stores_kind: String=""
 var stores_clock:=0.0
 var stores_values: Dictionary={}
+var stores_trends: Dictionary={}
+var trend_clock:=0.0
 const HEADER_STOCK := [["gold","Kuld",0.166],["food","Toit",0.222],["wood","Puit",0.278],["stone","Kivi",0.334]]
 var tile_panel: PanelContainer
 var tile_title: Label
@@ -55,8 +58,8 @@ const OpeningGuide = preload("res://scripts/opening_guide.gd")
 var opening_guide: PanelContainer
 
 func _ready() -> void:
-	ui_font=SystemFont.new();ui_font.font_names=PackedStringArray(["Georgia","Times New Roman","serif"])
-	ui_bold=SystemFont.new();ui_bold.font_names=ui_font.font_names;ui_bold.font_weight=700
+	ui_font=UiTheme.font()
+	ui_bold=UiTheme.bold()
 	var hud_theme:=Theme.new();hud_theme.default_font=ui_font;theme=hud_theme
 	var settings:=ConfigFile.new()
 	if settings.load(SETTINGS_PATH)==OK:
@@ -90,20 +93,10 @@ func _ready() -> void:
 	research_screen.theme=legacy_panel.theme
 	add_child(research_screen)
 	game_menu=Control.new();game_menu.set_script(GameMenu);game_menu.host=host;game_menu.hud=self;add_child(game_menu)
-	journal_dialog=AcceptDialog.new();journal_dialog.title="Kuningriigi päevik";journal_dialog.theme=legacy_panel.theme
-	journal_dialog.size=Vector2i(560,500);add_child(journal_dialog)
-	journal_dialog.get_ok_button().text="Sulge"
-	var journal_panel:=menu_box(Color("102333"),Color("a7874c"))
-	journal_panel.content_margin_left=18;journal_panel.content_margin_right=18;journal_panel.content_margin_top=18;journal_panel.content_margin_bottom=18
-	journal_dialog.add_theme_stylebox_override("panel",journal_panel)
-	journal_text=RichTextLabel.new();journal_text.fit_content=false
-	journal_text.bbcode_enabled=false;journal_dialog.add_child(journal_text)
 	diplomacy_screen=AcceptDialog.new();diplomacy_screen.set_script(DiplomacyScreen);diplomacy_screen.host=host;diplomacy_screen.theme=legacy_panel.theme;add_child(diplomacy_screen)
 	city_overview=AcceptDialog.new();city_overview.set_script(CityOverview);city_overview.host=host;add_child(city_overview)
 	stores_panel=PanelContainer.new();stores_panel.visible=false;stores_panel.mouse_filter=Control.MOUSE_FILTER_STOP
-	var stores_style:=menu_box(Color("102333"),Color("a7874c"))
-	stores_style.content_margin_left=18;stores_style.content_margin_right=18;stores_style.content_margin_top=14;stores_style.content_margin_bottom=18
-	stores_panel.add_theme_stylebox_override("panel",stores_style);stores_panel.theme=legacy_panel.theme;add_child(stores_panel)
+	stores_panel.add_theme_stylebox_override("panel",UiTheme.panel_box(14));stores_panel.theme=legacy_panel.theme;add_child(stores_panel)
 	stores_body=VBoxContainer.new();stores_panel.add_child(stores_body)
 	tile_panel=PanelContainer.new();tile_panel.visible=false;tile_panel.mouse_filter=Control.MOUSE_FILTER_STOP
 	var tile_style:=StyleBoxFlat.new();tile_style.bg_color=Color(0.04,0.12,0.17,0.95);tile_style.border_color=Color("b38e4c");tile_style.set_border_width_all(1);tile_style.set_corner_radius_all(8)
@@ -179,30 +172,8 @@ func style_menu() -> void:
 	panel.content_margin_left=14;panel.content_margin_right=14
 	panel.content_margin_top=14;panel.content_margin_bottom=14
 	legacy_panel.add_theme_stylebox_override("panel",panel)
-	var theme:=Theme.new()
-	theme.default_font=ui_font
-	theme.default_font_size=14
-	var normal:=menu_box(Color("172b38"),Color("9c7b43"))
-	var hovered:=menu_box(Color("30485a"),Color("f2d184"))
-	var pressed:=menu_box(Color("544b35"),Color("edce87"))
-	for kind in ["Button","OptionButton"]:
-		theme.set_stylebox("normal",kind,normal)
-		theme.set_stylebox("hover",kind,hovered)
-		theme.set_stylebox("pressed",kind,pressed)
-		var focused:=menu_box(Color(0,0,0,0),Color("ffe2a0"));focused.set_border_width_all(2)
-		theme.set_stylebox("focus",kind,focused)
-		theme.set_color("font_color",kind,Color("f3deb1"))
-		theme.set_color("font_hover_color",kind,Color("fff0cc"))
-	theme.set_color("font_color","Label",Color("f3deb1"))
-	theme.set_stylebox("normal","LineEdit",normal)
-	theme.set_color("font_color","LineEdit",Color("f3deb1"))
-	theme.set_stylebox("panel","PopupMenu",menu_box(Color("142936"),Color("ba9b57")))
-	theme.set_stylebox("hover","PopupMenu",hovered)
-	theme.set_color("font_color","PopupMenu",Color("f3deb1"))
-	theme.set_color("font_hover_color","PopupMenu",Color("fff0cc"))
-	theme.set_constant("v_separation","PopupMenu",9)
-	theme.set_constant("h_separation","PopupMenu",9)
-	legacy_panel.theme=theme
+	# Kõik menüüd ja paneelid kasutavad ühist teemat (ui_theme.gd).
+	legacy_panel.theme=UiTheme.shared()
 func hotspot(name: String, description: String, action: Callable) -> void:
 	var node:=Button.new()
 	node.flat=true
@@ -264,7 +235,7 @@ func build_hud() -> void:
 	add_child(progress);elements["research_progress"]=progress
 	var queue_mask:=circular_texture(0.43)
 	for i in 4:
-		var slot:=image_button("research_queue_"+str(i),"ui-art-v263_cmd_research","Ava uurimiste järjekord",open_research)
+		var slot:=image_button("research_queue_"+str(i),"ui-art-v263_cmd_research","Uurimiste järjekord %d: vaba koht" % (i+1),open_research)
 		slot.material=queue_mask
 		var plus:=Label.new();plus.text="+";plus.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;plus.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 		plus.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);plus.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -550,7 +521,7 @@ func open_stores(kind: String) -> void:
 
 func position_stores() -> void:
 	var anchor: Control=elements[stores_kind+"_button"]
-	var width:=maxf(220.0,300.0*ui_scale)
+	var width:=maxf(280.0,360.0*ui_scale)
 	stores_panel.position=Vector2(clampf(anchor.position.x,8.0,maxf(8.0,get_viewport_rect().size.x-width-8.0)),anchor.position.y+anchor.size.y+6.0)
 	stores_panel.custom_minimum_size=Vector2(width,0)
 	stores_panel.size=Vector2(width,0)
@@ -560,29 +531,41 @@ func refresh_stores() -> void:
 	var stock: Dictionary=host.game.cities[host.active_city_index].economy.realms[0].resources if host.city_created else host.settler.get("cargo",{})
 	var keys: Array=candidates.filter(func(key):return key in ["bread","water","wood","stone","plank","gold"] or float(stock.get(key,0))>0)
 	if keys!=stores_values.keys():rebuild_stores(keys)
+	var city_id:=int(host.game.cities[host.active_city_index].id) if host.city_created else -1
 	for key in keys:
 		var amount:=CityNeeds.food_total(stock) if key=="bread" else float(stock.get(key,0))
 		stores_values[key].text=str(floori(amount))
+		var trend: Label=stores_trends[key]
+		var rate: Variant=Trends.per_minute(city_id,"food" if key=="bread" else key) if city_id>=0 else null
+		trend.text=Trends.label(rate) if rate!=null else ""
+		trend.add_theme_color_override("font_color",UiTheme.TEXT_DIM if rate==null or absf(float(rate))<0.05 else UiTheme.GOOD if float(rate)>0 else UiTheme.BAD)
 
 func rebuild_stores(keys: Array) -> void:
 	for child in stores_body.get_children():stores_body.remove_child(child);child.queue_free()
-	stores_values.clear()
-	var header:=HBoxContainer.new();stores_body.add_child(header)
-	var title:=Label.new();title.text="Linna varud" if host.city_created else "Asuniku varud";title.size_flags_horizontal=Control.SIZE_EXPAND_FILL;title.add_theme_font_size_override("font_size",maxi(12,roundi(19*ui_scale)));header.add_child(title)
-	var close:=Button.new();close.text="×";close.tooltip_text="Sulge varud";close.accessibility_name=close.tooltip_text;close.pressed.connect(func():stores_panel.visible=false);header.add_child(close)
+	stores_values.clear();stores_trends.clear()
+	stores_body.add_theme_constant_override("separation",6)
+	var header:=UiTheme.header("Linna varud" if host.city_created else "Asuniku varud",func():stores_panel.visible=false,maxi(15,roundi(19*ui_scale)))
+	stores_body.add_child(header)
+	var grid:=GridContainer.new();grid.columns=4;grid.add_theme_constant_override("h_separation",8);grid.add_theme_constant_override("v_separation",4);stores_body.add_child(grid)
 	for key in keys:
-		var row:=HBoxContainer.new();row.add_theme_constant_override("separation",7);stores_body.add_child(row)
-		var image:=TextureRect.new();image.custom_minimum_size=Vector2.ONE*maxf(22.0,28.0*ui_scale);image.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;image.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		var image:=TextureRect.new();image.custom_minimum_size=Vector2.ONE*maxf(24.0,28.0*ui_scale);image.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;image.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		var art_key: String={"bread":"food","ore":"iron"}.get(key,key)
 		var path: String=UI+"ui-art-v263_res_"+art_key+".webp"
 		if not ResourceLoader.exists(path):
 			var technology: String={"cloth":"guilds","wine":"commerce","jewelry":"bronze_crafts","spices":"city_trade","steel":"steelmaking"}.get(key,"")
 			if not technology.is_empty():path=UI+"tech/"+technology+".webp"
 		if ResourceLoader.exists(path):image.texture=load(path)
-		row.add_child(image)
-		var label:=Label.new();label.text="Toit" if key=="bread" else str(Economy.DATA.data.resource_names.get(key,key));label.size_flags_horizontal=Control.SIZE_EXPAND_FILL;row.add_child(label)
-		var value:=Label.new()
-		row.add_child(value);stores_values[key]=value
+		grid.add_child(image)
+		var label:=Label.new();label.text="Toit" if key=="bread" else str(Economy.DATA.data.resource_names.get(key,key));label.size_flags_horizontal=Control.SIZE_EXPAND_FILL;grid.add_child(label)
+		var value:=Label.new();value.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;value.add_theme_font_override("font",ui_bold)
+		grid.add_child(value);stores_values[key]=value
+		var trend:=Label.new();trend.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;trend.custom_minimum_size.x=78;trend.add_theme_font_size_override("font_size",UiTheme.SMALL_FONT_SIZE)
+		trend.tooltip_text="Muutus viimase minuti jooksul";trend.mouse_filter=Control.MOUSE_FILTER_PASS
+		grid.add_child(trend);stores_trends[key]=trend
+	if host.city_created:
+		var all:=Button.new();all.text="Kõik varud ›";all.custom_minimum_size.y=UiTheme.TOUCH_MIN
+		all.pressed.connect(func():stores_panel.visible=false;host.show_resource_details())
+		stores_body.add_child(all)
 	legacy_panel.position=Vector2(260,77)*ui_scale
 	legacy_panel.size.x=430*ui_scale
 
@@ -745,6 +728,8 @@ func toggle_menu() -> void:
 
 func set_main_cards_visible(value: bool) -> void:
 	for key in ["cities","build","armies","trade","diplomacy","journal"]:elements["card_"+key].visible=value
+	# Avatud kaardimenüü kaardid seisavad ise; tühja tumedat alust pole vaja.
+	elements.dock_background.visible=value
 
 func open_card(kind: String) -> void:
 	stores_panel.visible=false
@@ -754,18 +739,8 @@ func open_city_overview() -> void:
 	city_overview.open_screen()
 
 func show_journal() -> void:
-	var events: Array=host.game.get("events",[]).duplicate(true)
-	for city in host.game.get("cities",[]):
-		if int(city.team)!=0:continue
-		for event in city.economy.realms[0].get("log",[]):
-			events.append({"time":float(event.get("time",0))+float(city.get("foundedAt",0)),"text":str(city.name)+" · "+str(event.get("text",""))})
-	events.sort_custom(func(a,b):return float(a.get("time",0))>float(b.get("time",0)))
-	var lines:=PackedStringArray()
-	for i in mini(60,events.size()):lines.append("Käik %d · %s" % [floori(float(events[i].get("time",0))/60.0)+1,str(events[i].get("text",""))])
-	journal_text.text="\n\n".join(lines) if not lines.is_empty() else "Sündmusi veel ei ole."
-	var viewport_size:=get_viewport_rect().size
-	journal_text.custom_minimum_size=Vector2(maxf(180,minf(500,viewport_size.x-90)),maxf(150,minf(420,viewport_size.y-120)))
-	journal_dialog.popup_centered();host.fit_game_dialog(journal_dialog,Vector2i(560,500))
+	stores_panel.visible=false
+	dock_menu.open_menu("journal")
 
 func change_zoom(factor: float) -> void:
 	host.zoom=clampf(host.zoom*factor,4.9 if not host.detail_mode else 21.1,294.6 if not host.detail_mode else 430.5)
@@ -790,14 +765,29 @@ func _process(delta: float) -> void:
 		for city in host.game.cities:
 			if int(city.team)==0:pop+=float(city.economy.realms[0].pop)
 	var supplies: Dictionary = stock if host.city_created else host.settler.get("cargo", {})
+	trend_clock+=delta
+	if trend_clock>=1.0:trend_clock=0.0;Trends.record(host.game)
+	var city_id:=int(host.game.cities[host.active_city_index].id) if host.city_created and not host.game.cities.is_empty() else -1
 	for item in HEADER_STOCK:
 		var key: String=item[0]
 		var amount:=CityNeeds.food_total(supplies) if key=="food" else float(supplies.get(key,0))
 		var caption:=str(floori(amount)) if not supplies.is_empty() else "–"
 		labels[key+"_value"].text=caption
-		elements[key+"_button"].tooltip_text=item[1]+" · "+caption
+		var rate: Variant=Trends.per_minute(city_id,key) if city_id>=0 else null
+		var tip: String=str(item[1])+": "+caption
+		if rate!=null:tip+="  ("+Trends.label(rate)+")"
+		var left:=Trends.minutes_left(amount,rate)
+		if left<INF:tip+="\nJätkub umbes %d min" % maxi(1,floori(left))
+		elements[key+"_button"].tooltip_text=tip+"\nKlõpsa: varude ülevaade"
+		# Punane, kui varu saab otsa paari minutiga.
+		labels[key+"_value"].add_theme_color_override("font_color",UiTheme.BAD if left<3.0 else Color("f5dfa3"))
 	labels.population_value.text=str(floori(pop))
-	labels.science_value.text="%.1f" % ResearchRules.science_rate(host.game,0)
+	var science:=ResearchRules.science_rate(host.game,0)
+	labels.science_value.text="%.1f" % science
+	elements.science_button.tooltip_text="Uurimiskiirus: %.1f teaduspunkti minutis\nKlõpsa: tehnoloogiapuu" % science
+	elements.population_button.tooltip_text="Elanikke kokku: %d\nKlõpsa: linnad ja asunikud" % floori(pop)
+	labels.brand_name.text=str(host.game.cities[host.active_city_index].name) if host.city_created and not host.game.cities.is_empty() else str(Nations.NATIONS[0])
+	labels.brand_name.tooltip_text=str(Nations.NATIONS[0])+" · "+labels.brand_name.text
 	labels.world_title.text="Detailkaart" if host.detail_mode else "Maailmakaart"
 	var revision:=int(host.status.get_meta("revision",0))
 	if revision!=status_revision:status_revision=revision;status_clock=0.0
@@ -826,7 +816,7 @@ func _process(delta: float) -> void:
 			if button.texture_normal.resource_path != next_path:button.texture_normal=load(next_path)
 			button.self_modulate=Color(1,1,1,0.65) if id.is_empty() else Color.WHITE
 			var plus: Label=elements["research_queue_plus_"+str(i)];plus.visible=id.is_empty()
-			button.tooltip_text=str(ResearchRules.DATA.data.techs.get(id,{}).get("name","Lisa uurimus"))
+			button.tooltip_text=("Järjekorras %d: %s" % [i+1,str(ResearchRules.DATA.data.techs.get(id,{}).get("name",id))]) if not id.is_empty() else "Uurimiste järjekord %d: vaba koht\nKlõpsa ja vali järgmine uurimus" % (i+1)
 	var progress: ProgressBar=elements.research_progress
 	var tech: Dictionary=ResearchRules.DATA.data.techs.get(active,{})
 	progress.value=100.0*float(research.progress.get(active,0))/maxf(1.0,ResearchRules.research_cost(host.game,tech)) if not tech.is_empty() else 0

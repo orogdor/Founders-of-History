@@ -88,7 +88,7 @@ func _ready() -> void:
 		action.custom_minimum_size=Vector2(100,43);action.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		action.add_theme_font_size_override("font_size",12)
 	confirm_remove=ConfirmationDialog.new();confirm_remove.title="Kustuta hoone";confirm_remove.dialog_text="Kustuta see hoone? Kulutatud materjale ei tagastata."
-	confirm_remove.ok_button_text="Kustuta";confirm_remove.confirmed.connect(remove_building);add_child(confirm_remove)
+	confirm_remove.ok_button_text="Kustuta";preload("res://scripts/ui_theme.gd").style_dialog(confirm_remove,"");confirm_remove.confirmed.connect(remove_building);add_child(confirm_remove)
 	get_viewport().size_changed.connect(layout);layout()
 	resized.connect(queue_redraw)
 

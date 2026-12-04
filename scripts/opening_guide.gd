@@ -107,7 +107,7 @@ func relayout(viewport: Vector2, scale: float) -> void:
 	title.add_theme_font_size_override("font_size", body_size + 2)
 
 func _process(delta: float) -> void:
-	if host.game.is_empty() or host.menu_open or host.battle_view != null or is_instance_valid(host.house_designer_layer) or (is_instance_valid(host.fpv_walker) and host.fpv_walker.active) or hud.research_screen.visible or hud.diplomacy_screen.visible or hud.journal_dialog.visible or hud.stores_panel.visible or hud.city_overview.visible:
+	if host.game.is_empty() or host.menu_open or host.battle_view != null or is_instance_valid(host.house_designer_layer) or (is_instance_valid(host.fpv_walker) and host.fpv_walker.active) or hud.research_screen.visible or hud.diplomacy_screen.visible or hud.stores_panel.visible or hud.city_overview.visible:
 		hide()
 		return
 	if host.build_placement_mode and host.city_created and host.can_build_on_detail():

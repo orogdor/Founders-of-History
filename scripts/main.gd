@@ -207,7 +207,7 @@ var research_label: Label
 var resources_label: Label
 var resources_button: Button
 var resources_dialog: AcceptDialog
-var resources_detail: RichTextLabel
+var resources_detail: ScrollContainer
 var labor_dialog: AcceptDialog
 var labor_scroll: ScrollContainer
 var labor_summary: Label
@@ -1652,10 +1652,10 @@ func build_ui() -> void:
 	resources_row.add_child(resources_button)
 	resources_dialog=AcceptDialog.new()
 	resources_dialog.title="Linna varud"
-	resources_dialog.min_size=Vector2i(400,420)
+	resources_dialog.min_size=Vector2i(360,220)
 	add_child(resources_dialog);style_game_dialog(resources_dialog)
-	resources_detail=RichTextLabel.new()
-	resources_detail.custom_minimum_size=Vector2(360,350)
+	resources_detail=ScrollContainer.new();resources_detail.set_script(preload("res://scripts/stores_view.gd"));resources_detail.host=self
+	resources_detail.custom_minimum_size=Vector2(480,380)
 	resources_dialog.add_child(resources_detail)
 	city_row=HBoxContainer.new()
 	city_row.visible=false
@@ -1851,7 +1851,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				if old_point!=null and new_point!=null:camera_target+=old_point-new_point;update_camera()
 		return
 	if event is InputEventKey and event.pressed and not event.echo and not menu_open:
-		if game_hud!=null and (game_hud.research_screen.visible or game_hud.journal_dialog.visible or game_hud.diplomacy_screen.visible):return
+		if game_hud!=null and (game_hud.research_screen.visible or game_hud.diplomacy_screen.visible):return
 		if wall_drawing_active() and event.keycode==KEY_C:toggle_wall_shape();get_viewport().set_input_as_handled();return
 		if wall_drawing_active() and event.keycode==KEY_R:toggle_wall_interior();get_viewport().set_input_as_handled();return
 		if timber_size_active() and event.keycode==KEY_T:toggle_wall_tier();get_viewport().set_input_as_handled();return
@@ -2424,7 +2424,7 @@ func found_suggested_migration_city() -> void:
 	update_status("Sobivat linnakohta ei leitud; vali koht ise.")
 func update_camera_keys(delta: float) -> void:
 	if menu_open or camera==null:return
-	if game_hud!=null and (game_hud.research_screen.visible or game_hud.journal_dialog.visible):return
+	if game_hud!=null and (game_hud.research_screen.visible):return
 	var focus:=get_viewport().gui_get_focus_owner()
 	if focus is LineEdit or focus is TextEdit:return
 	var x:=int(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-int(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT))
@@ -4175,18 +4175,22 @@ func change_basic_labor(value: float,key: String) -> void:
 
 func show_resource_details() -> void:
 	if not city_created:return
+	var viewport_size:=get_viewport().get_visible_rect().size
+	resources_detail.custom_minimum_size=Vector2(maxf(220,minf(520,viewport_size.x-80)),maxf(160,minf(420,viewport_size.y-150)))
+	resources_dialog.title="Linna varud · "+str(game.cities[active_city_index].name)
+	resources_detail.stamp=""
 	refresh_resource_details()
-	resources_dialog.popup_centered(Vector2i(500,470));fit_game_dialog(resources_dialog,Vector2i(500,470))
+	resources_dialog.popup_centered(Vector2i(580,420))
+	# Akna kõrgus sisu järgi: vähese varuga linnal pole tühja ala.
+	await get_tree().process_frame
+	if not is_instance_valid(resources_detail) or not resources_dialog.visible:return
+	var content: float=resources_detail.body.get_combined_minimum_size().y+8
+	resources_detail.custom_minimum_size.y=clampf(content,120,maxf(160,viewport_size.y-170))
+	fit_game_dialog(resources_dialog,Vector2i(580,int(resources_detail.custom_minimum_size.y)+130))
 
 func refresh_resource_details() -> void:
 	if not city_created or resources_detail==null:return
-	var stock: Dictionary=game.cities[active_city_index].economy.realms[0].resources
-	var lines: Array[String]=[]
-	for key in Economy.DATA.data.resource_names:
-		var amount:=float(stock.get(key,0))
-		if amount>0.00001 or key in ["wood","stone","water","bread","plank","clay","pottery","cutstone","copper","tin","bronze","carts","ore","coal","iron","weapons"]:
-			lines.append("%s: %.1f" % [Economy.DATA.data.resource_names[key],amount])
-	resources_detail.text="\n".join(lines)
+	resources_detail.refresh()
 
 func update_resources_status() -> void:
 	if not city_created: return
@@ -5027,21 +5031,7 @@ func ai_sea_site_ok(person: Dictionary,tile: Dictionary) -> bool:
 	return false
 
 func style_game_dialog(dialog: AcceptDialog) -> void:
-	var panel:=StyleBoxTexture.new();panel.texture=load("res://assets/ui/ui-art-v304_panel.webp")
-	panel.texture_margin_left=70;panel.texture_margin_right=70;panel.texture_margin_top=50;panel.texture_margin_bottom=50
-	panel.content_margin_left=20;panel.content_margin_right=20;panel.content_margin_top=20;panel.content_margin_bottom=20
-	dialog.add_theme_stylebox_override("panel",panel);dialog.get_ok_button().text="Sulge"
-	var theme:=Theme.new()
-	for type in ["Button","OptionButton"]:
-		for state in ["normal","hover","pressed","focus","disabled"]:
-			var style:=StyleBoxFlat.new();style.bg_color=Color("203a48") if state=="hover" else Color("0e202e") if state=="pressed" else Color("172b38")
-			style.border_color=Color("d0a24c") if state!="disabled" else Color("66593c");style.set_border_width_all(1);style.set_corner_radius_all(3)
-			style.content_margin_left=10;style.content_margin_right=10;style.content_margin_top=5;style.content_margin_bottom=5
-			theme.set_stylebox(state,type,style)
-		for state in ["font_color","font_hover_color","font_pressed_color"]:theme.set_color(state,type,Color("f2dca8"))
-		theme.set_color("font_disabled_color",type,Color("8d8a80"))
-	theme.set_color("font_color","Label",Color("f0dcae"));theme.set_color("default_color","RichTextLabel",Color("f0dcae"))
-	dialog.theme=theme
+	preload("res://scripts/ui_theme.gd").style_dialog(dialog)
 
 func fit_game_dialog(dialog: AcceptDialog,desired: Vector2i) -> void:
 	# Wrapped labels first measure at zero width; resize after they have laid out.
@@ -5049,8 +5039,10 @@ func fit_game_dialog(dialog: AcceptDialog,desired: Vector2i) -> void:
 	await get_tree().process_frame
 	if not is_instance_valid(dialog) or not dialog.visible:return
 	var viewport_size:=Vector2i(get_viewport().get_visible_rect().size)
-	dialog.size=Vector2i(mini(desired.x,viewport_size.x-20),mini(desired.y,viewport_size.y-40))
-	dialog.position=Vector2i(maxi(0,(viewport_size.x-dialog.size.x)/2),maxi(0,(viewport_size.y-dialog.size.y)/2))
+	# Pealkirjariba on akna kohal, seega jäta talle ruumi.
+	var title:=int(dialog.get_theme_constant("title_height","Window"))
+	dialog.size=Vector2i(mini(desired.x,viewport_size.x-20),mini(desired.y,viewport_size.y-title-24))
+	dialog.position=Vector2i(maxi(0,(viewport_size.x-dialog.size.x)/2),title+maxi(0,(viewport_size.y-title-dialog.size.y)/2))
 
 func city_has_river(city: Dictionary) -> bool:
 	for d in [Vector2i.ZERO,Vector2i(1,0),Vector2i(-1,0),Vector2i(0,1),Vector2i(0,-1)]:

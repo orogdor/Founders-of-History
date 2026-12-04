@@ -11,6 +11,10 @@ var base_seed = null
 var fog_stamp := ""
 var refresh_clock := 0.0
 var last_drawing: Array = []
+## Nähtav ala ruutudes. Minikaart suumib avastatud alale, et väike
+## alguspiirkond poleks tühjal kaardil vaid üks täpp.
+var view := Rect2(0,0,1,1)
+const MIN_VIEW_CELLS := 28.0
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -43,7 +47,7 @@ func _process(delta: float) -> void:
 			markers.append(int(person.c)); markers.append(int(person.r))
 	var drawing := [map_texture, markers, host.game.get("visionRevision",0), host.reveal_all, host.selected,
 		host.detail_mode, host.camera_target, host.zoom, host.camera.fov, size, get_viewport_rect().size,
-		Grid.COLS, Grid.ROWS, circular, preload("res://scripts/match_setup.gd").colors.duplicate()]
+		Grid.COLS, Grid.ROWS, circular, view, preload("res://scripts/match_setup.gd").colors.duplicate()]
 	if drawing != last_drawing:
 		last_drawing = drawing
 		queue_redraw()
@@ -65,6 +69,7 @@ func refresh_map() -> void:
 	var stamp: String = str(seed)+":"+str(host.game.get("visionRevision",0))+":"+str(host.reveal_all)+":"+host.territory_stamp
 	if stamp == fog_stamp and map_texture != null: return
 	fog_stamp = stamp
+	view = explored_view()
 	var image: Image = Image.create_from_data(Grid.COLS*2,Grid.ROWS*2,false,Image.FORMAT_RGBA8,base_image.get_data())
 	if not host.reveal_all:
 		var explored: Dictionary = host.game.explored[0]
@@ -91,6 +96,30 @@ func refresh_map() -> void:
 		image.fill_rect(Rect2i(int(parts[0])*2,int(parts[1])*2,2,2),preload("res://scripts/match_setup.gd").tint(team).lightened(0.22 if county else 0.0))
 	map_texture = ImageTexture.create_from_image(image)
 
+func explored_view() -> Rect2:
+	var full := Rect2(0,0,Grid.COLS,Grid.ROWS)
+	if host.reveal_all or host.game.explored.is_empty(): return full
+	var low := Vector2(INF,INF); var high := Vector2(-INF,-INF)
+	for key in host.game.explored[0]:
+		var parts := str(key).split(":")
+		if parts.size() != 2: continue
+		var cell := Vector2(int(parts[0]),int(parts[1]))
+		low = low.min(cell); high = high.max(cell)
+	for city in host.game.get("cities",[]):
+		if int(city.team) == 0:
+			low = low.min(Vector2(city.c,city.r)); high = high.max(Vector2(city.c,city.r))
+	if low.x == INF: return full
+	var center := (low+high+Vector2.ONE)*0.5
+	var side := clampf(maxf(high.x-low.x,high.y-low.y)+1.0+8.0,MIN_VIEW_CELLS,maxf(Grid.COLS,Grid.ROWS))
+	var extent := Vector2(side,side*float(Grid.ROWS)/float(Grid.COLS)) if Grid.COLS >= Grid.ROWS else Vector2(side*float(Grid.COLS)/float(Grid.ROWS),side)
+	extent = extent.max(Vector2(side,side)).min(full.size)
+	var origin := (center-extent*0.5).clamp(Vector2.ZERO,full.size-extent)
+	return Rect2(origin,extent)
+
+## Ruudu (c, r) keskpunkt minikaardi pikslites.
+func to_map(c: float, r: float) -> Vector2:
+	return (Vector2(c+0.5,r+0.5)-view.position)/view.size*size
+
 func draw_circle_clipped_line(a: Vector2,b: Vector2,color: Color) -> void:
 	var p:=a/size-Vector2(0.5,0.5)
 	var direction: Vector2=(b-a)/size
@@ -111,11 +140,11 @@ func _draw() -> void:
 		for i in 64:
 			var angle:=TAU*float(i)/64.0
 			var uv:=Vector2(0.5+0.5*cos(angle),0.5+0.5*sin(angle))
-			points.append(uv*size);uvs.append(uv);colors.append(Color.WHITE)
+			points.append(uv*size);uvs.append((view.position+uv*view.size)/Vector2(Grid.COLS,Grid.ROWS));colors.append(Color.WHITE)
 		draw_polygon(points,colors,uvs,map_texture)
 	else:
 		draw_rect(Rect2(Vector2.ZERO,size),Color("151d1d"),true)
-		draw_texture_rect(map_texture,Rect2(Vector2.ZERO,size),false)
+		draw_texture_rect_region(map_texture,Rect2(Vector2.ZERO,size),Rect2(view.position*2.0,view.size*2.0))
 	for edge in host.game.get("worldRoads",{}):
 		var parts:=str(edge).split(":")
 		if parts.size()!=2:continue
@@ -124,8 +153,8 @@ func _draw() -> void:
 		if not host.reveal_all and (not host.game.explored[0].has(str(from.c)+":"+str(from.r)) or not host.game.explored[0].has(str(to.c)+":"+str(to.r))):continue
 		var level:=Roads.road_level(Roads.road_strength(host.game,from,to,float(host.game.get("time",0))))
 		if level<=0:continue
-		var p:=Vector2((float(from.c)+0.5)/Grid.COLS*size.x,(float(from.r)+0.5)/Grid.ROWS*size.y)
-		var q:=Vector2((float(to.c)+0.5)/Grid.COLS*size.x,(float(to.r)+0.5)/Grid.ROWS*size.y)
+		var p:=to_map(float(from.c),float(from.r))
+		var q:=to_map(float(to.c),float(to.r))
 		var color:=Color(["a57941","bc995f","dac18c","eadbc1"][level-1])
 		if circular:draw_circle_clipped_line(p,q,color)
 		else:draw_line(p,q,color,1.0)
@@ -134,34 +163,34 @@ func _draw() -> void:
 		if parts.size()!=2:continue
 		var a:=int(parts[0]);var b:=int(parts[1]);var ac:=a%Grid.COLS;var ar:=floori(float(a)/Grid.COLS);var bc:=b%Grid.COLS;var br:=floori(float(b)/Grid.COLS)
 		if not host.reveal_all and (not host.game.explored[0].has(str(ac)+":"+str(ar)) or not host.game.explored[0].has(str(bc)+":"+str(br))):continue
-		var p:=Vector2((float(ac)+0.5)/Grid.COLS*size.x,(float(ar)+0.5)/Grid.ROWS*size.y);var q:=Vector2((float(bc)+0.5)/Grid.COLS*size.x,(float(br)+0.5)/Grid.ROWS*size.y)
+		var p:=to_map(float(ac),float(ar));var q:=to_map(float(bc),float(br))
 		if circular:draw_circle_clipped_line(p,q,Color("36424a"))
 		else:draw_line(p,q,Color("36424a"),1.0)
 	for landmark in host.game.get("landmarks",[]):
 		var key:=str(int(landmark.c))+":"+str(int(landmark.r))
 		if not host.reveal_all and not host.game.explored[0].has(key):continue
-		var p:=Vector2((float(landmark.c)+0.5)/Grid.COLS*size.x,(float(landmark.r)+0.5)/Grid.ROWS*size.y)
+		var p:=to_map(float(landmark.c),float(landmark.r))
 		var color:=Color("9e997f") if landmark.get("claimedBy")!=null else Color("ebc16a") if landmark.kind=="village" else Color("c0a4df")
 		if not circular or (p/size-Vector2(0.5,0.5)).length()<=0.49:draw_circle(p,2.2,color)
 	for city in host.game.get("cities",[]):
 		var key: String = str(int(city.c))+":"+str(int(city.r))
 		if int(city.team)!=0 and not host.reveal_all and not host.game.explored[0].has(key): continue
-		var p := Vector2((float(city.c)+0.5)/Grid.COLS*size.x,(float(city.r)+0.5)/Grid.ROWS*size.y)
+		var p := to_map(float(city.c),float(city.r))
 		if not circular or (p/size-Vector2(0.5,0.5)).length()<=0.49:draw_circle(p,3.0,preload("res://scripts/match_setup.gd").tint(int(city.team)))
 	for person in host.game.get("settlers",[]):
 		if int(person.team)!=0 or person.get("embarked")!=null: continue
-		var p := Vector2((float(person.c)+0.5)/Grid.COLS*size.x,(float(person.r)+0.5)/Grid.ROWS*size.y)
+		var p := to_map(float(person.c),float(person.r))
 		if not circular or (p/size-Vector2(0.5,0.5)).length()<=0.49:draw_circle(p,2.0,Color("ffe875"))
 	if host.selected.x>=0 and host.selected.y>=0:
-		var chosen:=Vector2((float(host.selected.x)+0.5)/Grid.COLS*size.x,(float(host.selected.y)+0.5)/Grid.ROWS*size.y)
+		var chosen:=to_map(float(host.selected.x),float(host.selected.y))
 		if not circular or (chosen/size-Vector2(0.5,0.5)).length()<=0.48:draw_rect(Rect2(chosen-Vector2(2,2),Vector2(4,4)),Color("f4d488"),false,1.0)
 	if not host.detail_mode:
 		var viewport_size: Vector2 = get_viewport_rect().size
-		var center:=Vector2((host.camera_target.x/(Grid.COLS*host.CELL_SIZE)+0.5)*size.x,(host.camera_target.z/(Grid.ROWS*host.CELL_SIZE)+0.5)*size.y)
+		var center:=to_map((host.camera_target.x/(Grid.COLS*host.CELL_SIZE)+0.5)*Grid.COLS-0.5,(host.camera_target.z/(Grid.ROWS*host.CELL_SIZE)+0.5)*Grid.ROWS-0.5)
 		# The web minimap intentionally shows a small rectangular overview,
 		# rather than the trapezoid of the perspective camera frustum.
 		var source_factor:=0.55/(2.0*tan(deg_to_rad(host.camera.fov/2.0))*Vector3(0.1,0.76,0.7).length())
-		var view_area:=Vector2(host.zoom*viewport_size.x/maxf(1.0,viewport_size.y)/(Grid.COLS*host.CELL_SIZE)*size.x,host.zoom/(Grid.ROWS*host.CELL_SIZE)*size.y)*source_factor
+		var view_area:=Vector2(host.zoom*viewport_size.x/maxf(1.0,viewport_size.y)/(Grid.COLS*host.CELL_SIZE)*Grid.COLS/view.size.x*size.x,host.zoom/(Grid.ROWS*host.CELL_SIZE)*Grid.ROWS/view.size.y*size.y)*source_factor
 		var view_rect:=Rect2(center-view_area/2,view_area).intersection(Rect2(Vector2.ZERO,size))
 		if view_rect.has_area():
 			if circular:
@@ -175,8 +204,8 @@ func _gui_input(event: InputEvent) -> void:
 	if circular and (event.position/size-Vector2(0.5,0.5)).length()>0.5:return
 	if host.battle_view!=null and host.game.battle.get("result")==null:
 		host.update_status("Lõpeta lahing või tagane enne maailmakaardile liikumist.");accept_event();return
-	var c := clampi(floori(event.position.x/maxf(size.x,1.0)*Grid.COLS),0,Grid.COLS-1)
-	var r := clampi(floori(event.position.y/maxf(size.y,1.0)*Grid.ROWS),0,Grid.ROWS-1)
+	var c := clampi(floori(view.position.x+event.position.x/maxf(size.x,1.0)*view.size.x),0,Grid.COLS-1)
+	var r := clampi(floori(view.position.y+event.position.y/maxf(size.y,1.0)*view.size.y),0,Grid.ROWS-1)
 	if host.detail_mode: host.toggle_detail()
 	host.selected=Vector2i(c,r)
 	host.camera_target = host.cell_position(host.selected)+Vector3(host.CELL_SIZE/2,0,host.CELL_SIZE/2)
