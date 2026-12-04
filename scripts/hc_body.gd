@@ -58,6 +58,9 @@ static func enabled() -> bool:
 	if OS.get_environment("FOH_NO_HC")!="":return false   # võrdluseks vana MPFB2 süsteemiga
 	return ResourceLoader.exists(base_path("male")) and ResourceLoader.exists(base_path("female"))
 
+## Jalalaba luu skaala (laius, pikkus, kõrgus): naine 26->23,5 cm pikk, 11,4->9,4 cm lai; mees veidi kitsam.
+const FOOT_SCALE:={"female":Vector3(0.82,0.9,1.0),"male":Vector3(0.92,0.97,1.0)}
+
 static func base_path(sex: String) -> String:
 	return DIR+"base/base_%s.glb" % sex
 
@@ -82,7 +85,8 @@ static func appearance(body: String,seed: int) -> Dictionary:
 	var rng:=RandomNumberGenerator.new();rng.seed=absi(hash("hc:%d" % seed))
 	var sex:=sex_of(body);var child:=is_child(body)
 	var a:={"sex":sex,"child":child}
-	a.height=rng.randf_range(0.94,1.05);a.build=rng.randf_range(0.92,1.1);a.head=rng.randf_range(0.97,1.04)
+	# laius (x,z) seotud pikkusega: sõltumatu laius tegi osa inimesi lühikeseks ja jämedaks (paksud jalad, laiad puusad, suured jalalabad)
+	a.height=rng.randf_range(0.94,1.05);a.build=a.height*rng.randf_range(0.97,1.04);a.head=rng.randf_range(0.97,1.04)
 	a.skin=SKIN_TONES[rng.randi()%SKIN_TONES.size()]
 	a.hair=HAIR_COLORS[rng.randi()%(HAIR_COLORS.size()-(2 if child else 0))]
 	var styles: Array=HAIR_STYLES[sex]
@@ -119,6 +123,11 @@ static func build(body: String,seed: int,caller_scale: float,neutral:=false) -> 
 	model.set_meta("hc_app",app)
 	var head:=skeleton.find_bone("Head")
 	if head>=0:skeleton.set_bone_pose_scale(head,Vector3.ONE*float(app.head)*(CHILD_HEAD if app.child else 1.0))
+	# HC kehade jalalabad on liiga suured (naisel 26 x 11 cm): luu teljed X = laius, Y = pikkus (varvaste poole), Z = kõrgus
+	var foot_scale: Vector3=FOOT_SCALE[app.sex]
+	for bone in ["foot_l","foot_r"]:
+		var fb:=skeleton.find_bone(bone)
+		if fb>=0:skeleton.set_bone_pose_scale(fb,foot_scale)
 	for mesh in meshes(skeleton):paint(mesh,app)
 	return model
 
