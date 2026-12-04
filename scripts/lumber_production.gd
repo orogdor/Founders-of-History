@@ -1,5 +1,6 @@
 class_name LumberProduction
 extends RefCounted
+const Clothing=preload("res://scripts/clothing_economy.gd")
 const Gather=preload("res://scripts/gather_rules.gd")
 const Nav=preload("res://scripts/local_navigation.gd")
 const Econ=preload("res://scripts/economy_rules.gd")
@@ -128,7 +129,7 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 			var amount:=Gather.gather_tree(economy,world,hunter,dt*hunter.efficiency*bonus,nav)
 			if amount>0:
 				var p:=Nav.door(hunter)
-				economy.cargo.append({"x":p.x,"z":p.z,"key":"meat","amount":amount,"parent":hunter.get("parent",0),"team":city.team,"portCargoId":next_cargo_id})
+				economy.cargo.append({"x":p.x,"z":p.z,"key":"meat","amount":amount,"parent":hunter.get("parent",0),"team":city.team,"portCargoId":next_cargo_id,"textileSource":"hunter"})
 				next_cargo_id+=1;changed=true
 		elif food_full:hunter.status="Toiduladu täis"
 		else:hunter.status="Ootab tööjõudu"
@@ -230,7 +231,7 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 			var amount:=Gather.gather_tree(economy,world,lumber,worker_dt,nav)
 			if amount>0:
 				var p:=Nav.door(lumber)
-				economy.cargo.append({"x":p.x,"z":p.z,"key":"wood","amount":amount,"parent":lumber.get("parent",0),"team":city.team,"portCargoId":next_cargo_id})
+				economy.cargo.append({"x":p.x,"z":p.z,"key":"wood","amount":amount,"parent":lumber.get("parent",0),"team":city.team,"portCargoId":next_cargo_id,"textileSource":"lumber"})
 				next_cargo_id+=1;changed=true
 		elif wood_full:lumber.status="Ladu täis: Puit"
 		else:lumber.status="Ootab tööjõudu"
@@ -306,6 +307,8 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 			cargo.amount-=unloaded
 			if unloaded>0:
 				record_delivery(realm,economy.time,key,unloaded)
+				if cargo.has("textileSource"):
+					Clothing.collected(realm.resources,str(cargo.textileSource),unloaded,float(realm.get("pop",0)))
 				delivery_points.append(Vector2(cargo.x,cargo.z));changed=true
 			if cargo.amount<=0.00001:economy.cargo.erase(cargo);cargo_navs.erase(id)
 			else:cargo.status="Ladu täis"
@@ -337,6 +340,8 @@ func tick_basic(city: Dictionary,base: LocalNavigation,assigned: Dictionary,dt: 
 			var delivered:=minf(amount,free)
 			stock[key]=float(stock.get(key,0))+delivered
 			record_delivery(economy.realms[city.team],economy.time,key,delivered)
+			if key in ["berries","wood"]:
+				Clothing.collected(stock,"berries" if key=="berries" else "lumber",delivered,float(economy.realms[city.team].get("pop",0)))
 			var worker: Dictionary=world.workers[basic.workerKey]
 			delivery_points.append(Vector2(worker.x,worker.z))
 			changed=true

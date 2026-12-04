@@ -58,13 +58,28 @@ func run():
 	for f in 30:
 		scene._process(1.0/30.0);await process_frame
 	assert(tailor.has("tailorOutfits") and tailor.tailorOutfits.has(Tailor.key_of(clampi(era,0,2),"male")),"kujundus peab salvestuma hoonesse")
-	var dressed:=0;var people:=0
+	var Clothes=preload("res://scripts/clothing_economy.gd")
+	var stock:Dictionary=city.economy.realms[0].resources
+	for key in ["cloth_fiber","cloth_pigment","raw_hide","tanned_hide","cloth","wool_cloth","bronze","iron","dyes","jewelry","wood","stone"]:stock[key]=30.
+	tailor.assigned=1.;tailor.efficiency=1.;tailor.disabled=false
+	assert(Clothes.tick(city,era,Clothes.PERIOD,city.economy.buildings),"Rõivapartii peab valmima")
+	Tailor.set_city(city)
+	var people:=0
+	var dressed:=0
+	scene.redress_city_people(city,era)
 	for node in scene.detail_root.find_children("*","Node3D",true,false):
 		if node.has_meta("human_hc") and not node.has_meta("human_unit"):
 			people+=1
 			if str(node.get_node("Body").get_meta("hc_outfit","")).contains("\"custom\":true"):dressed+=1
+	# Some headless profiles suppress ambient population. Exercise exactly the
+	# production wardrobe path on a real model instead of accepting zero.
+	if people==0:
+		var resident:=preload("res://scripts/human_factory.gd").create("man",era,"fisher",832,0)
+		scene.detail_root.add_child(resident)
+		people=1
+		if resident.has_meta("human_hc") and str(resident.get_node("Body").get_meta("hc_outfit","")).contains("\"custom\":true"):dressed+=1
 	print("linlasi ",people," uutes riietes ",dressed)
-	assert(people==0 or dressed>0,"linlased peavad kandma rätsepa riideid")
-	root.get_texture().get_image().save_png(out)
+	assert(dressed>0,"linlased peavad kandma väljaantud rätsepariideid")
+	if DisplayServer.get_name()!="headless":root.get_texture().get_image().save_png(out)
 	print("TAILOR_GAME_OK ",out)
 	quit()

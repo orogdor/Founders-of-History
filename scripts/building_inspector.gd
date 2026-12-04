@@ -166,7 +166,7 @@ func refresh() -> void:
 	var ready: bool=b.get("ready",false);var disabled: bool=b.get("disabled",false)
 	design_button.visible=ready and int(city.team)==0 and not host.house_designer_id(str(b.type),city).is_empty()
 	tailor_button.visible=ready and int(city.team)==0 and str(b.type)=="tailor"
-	set_value("status",("Ehitus peatatud" if disabled else "Ehitamisel") if not ready else "Peatatud" if disabled else str(b.get("status","Valmis")))
+	set_value("status",("Ehitus peatatud" if disabled else "Ehitamisel") if not ready else "Peatatud" if disabled else str(b.get("tailorStatusV1",b.get("status","Valmis")) if b.type=="tailor" and float(b.get("assigned",0))>0 else ("Ootab tööjõudu" if b.type=="tailor" else b.get("status","Valmis"))))
 	var hp:=maxf(0,float(b.get("hp",0)));var max_hp:=maxf(1200 if b.type=="hall" else 350,maxf(hp,float(b.get("maxHp",b.get("damageMaxHp",0)))))
 	set_value("hp","%.0f / %.0f HP" % [hp,max_hp])
 	var required: float=definition.get("workers",0);var assigned: float=b.get("assigned",0)

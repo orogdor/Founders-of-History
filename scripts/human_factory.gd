@@ -216,7 +216,7 @@ static func dress(root: Node3D,era: int,job:="") -> void:
 			HC.dress(model,str(HC.UNIT_OUTFITS.get(str(root.get_meta("human_unit")),"")),false,int(root.get_meta("human_team",-1)))
 		else:
 			var app: Dictionary=model.get_meta("hc_app")
-			if Tailor.has_era(era,str(app.sex)):Tailor.apply(model,Tailor.villager_design(app,era))
+			if Tailor.has_era(era,str(app.sex)):Tailor.apply(model,Tailor.villager_design(app,era,int(root.get_meta("human_seed",0))))
 			else:HC.dress(model,HC.era_outfit(app,era))
 		return
 	var skeleton:=Rig.find_skeleton(root)

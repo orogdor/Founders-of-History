@@ -254,7 +254,7 @@ func apply_vertex_colors(node: Node) -> void:
 	for child in node.get_children():apply_vertex_colors(child)
 
 static func designer_id(type: String,age: int) -> String:
-	return Period.designer_id(type,age)
+	return Period.designer_id("tailor" if type=="tannery" else type,age)
 
 # Older saves can contain a custom plan from an earlier age.
 static func saved_design_id(type: String, design: Dictionary) -> String:

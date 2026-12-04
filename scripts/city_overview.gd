@@ -209,6 +209,8 @@ func refresh() -> void:
  for b in buildings:
   if not b.get("ready",false) and float(b.get("hp",0))>0:unfinished+=1
  var lines:=PackedStringArray(["Ehitusjärjekorras: %d / 12" % unfinished,"Linna ulatus: %d × %d%s" % [extent,extent," · kasv %s elaniku juures" % str(next) if next!=null else " · suurim"],"Vajadused: toitu %d / %d · luksuskaupu %d / %d" % [needs.foods.size(),int(needs.need.food),needs.luxuries.size(),int(needs.need.luxury)],"Õnnelikkus %d / 100 · elanike kasvu tegur %.2f" % [roundi(needs.happiness),needs.happiness_growth],"Toiduvaru koos kodudega %.1f min · veevaru %.1f min" % [needs.food_minutes,needs.water_minutes],"Toiduvalik %d%% · mugavused %d%% · eluasemed %d%%" % [roundi(needs.diet*100),roundi(needs.comfort*100),roundi(needs.housing*100)]])
+ var clothes:Dictionary=needs.clothing
+ lines.append("Rõivastega varustatud %d%% · kvaliteet %s · mõju õnnelikkusele %+.1f" % [roundi(float(clothes.coverage)*100),str(roundi(float(clothes.quality)))+"/100" if int(clothes.count)>0 else "—",float(clothes.happiness)])
  var next_need:=Needs.next_improvement(needs,int(host.game.ages[city.team]))
  if not next_need.is_empty():lines.append(next_need)
  if float(realm.get("marketFoodBonusV137",0))>0:lines.append("Turu toiduvalik: %d liiki · kasv +%d%%" % [int(realm.get("marketFoodVarietiesV137",0)),roundi(float(realm.marketFoodBonusV137)*100)])

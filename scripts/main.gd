@@ -1697,7 +1697,7 @@ func build_ui() -> void:
 	build_row.add_child(build_primary)
 	build_select = OptionButton.new()
 	build_select.custom_minimum_size.x = 220
-	for type in ["lumber","house","quarry","hunter","fisher","dock","well","study","farm","field","saw","mill","bakery","warehouse","cellar","forester","claypit","coppermine","tinmine","mine","gem_mine","pottery_kiln","mason","bronze_foundry","cartwright","road_depot","coal","smelter","smith","scriptorium","library","academy","vegetable_garden","orchard","dairy","spice_garden","coffee_farm","flax_farm","silk_farm","dye_garden","cocoa_farm","rubber_farm","weaver","tailor","jeweler","silk_weaver","perfumery","chocolatier","electronics_factory","barracks","archery","harbor","market","merchant_house","pasture","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory","printer","nitrate","powdermill","steelworks","engineworks","oilwell","refinery","powerplant","autofactory","watermill","windmill","guildhall","master_workshop","armor_workshop","infirmary","trade_yard","inn","railstation","airfield","stable","crossbow_range","siegeworkshop","bridge","palisade","stonewall","reinforced_wall","woodgate","gatehouse","watchtower","stonetower","keep"]:
+	for type in ["lumber","house","quarry","hunter","fisher","dock","well","study","farm","field","saw","mill","bakery","warehouse","cellar","forester","claypit","coppermine","tinmine","mine","gem_mine","pottery_kiln","mason","bronze_foundry","cartwright","road_depot","coal","smelter","smith","scriptorium","library","academy","vegetable_garden","orchard","dairy","spice_garden","coffee_farm","flax_farm","silk_farm","dye_garden","cocoa_farm","rubber_farm","weaver","tailor","tannery","jeweler","silk_weaver","perfumery","chocolatier","electronics_factory","barracks","archery","harbor","market","merchant_house","pasture","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory","printer","nitrate","powdermill","steelworks","engineworks","oilwell","refinery","powerplant","autofactory","watermill","windmill","guildhall","master_workshop","armor_workshop","infirmary","trade_yard","inn","railstation","airfield","stable","crossbow_range","siegeworkshop","bridge","palisade","stonewall","reinforced_wall","woodgate","gatehouse","watchtower","stonetower","keep"]:
 		var label: String=Economy.DATA.data.buildings[type].name
 		build_select.add_item(label)
 		build_select.set_item_metadata(build_select.item_count-1,type)
@@ -2627,6 +2627,16 @@ func _process(delta: float) -> void:
 			var previous_vision: int=game.get("visionRevision",0)
 			DetailView.WildlifeMotion.tick_corridors(city.world,elapsed,nav,runtime.river)
 			var changed: bool=production.tick(game,city,nav,production_dt,grid,basic_dt)
+			city.textileElapsedV1=float(city.get("textileElapsedV1",0))+basic_dt
+			if float(city.textileElapsedV1)>=1.:
+				var banks:Array=production.city_wide_buildings if not production.city_wide_buildings.is_empty() else city.economy.buildings
+				var textile_changed:=preload("res://scripts/clothing_economy.gd").tick(city,int(game.ages[city.team]),float(city.textileElapsedV1),banks)
+				city.textileElapsedV1=0.
+				if textile_changed:
+					DistrictContexts.restore(city)
+					if detail_mode and can_build_on_detail():
+						var shown:=current_build_context()
+						if int(shown.get("id",-1))==int(city.id):redress_city_people(shown,int(game.ages[city.team]))
 			runtime.market.tick(game,city,city_delta,func(tile):return district_context_at(city,tile,true),district_nav_for,merchant_land_path)
 			TownStreets.tick(city,city_delta,ensure_city_runtime,elapsed)
 			if int(game.get("visionRevision",0))!=previous_vision:refresh_fog()
@@ -5276,7 +5286,7 @@ func open_selected_house_designer() -> void:
 		detail_root.sync_buildings(city,age);update_status("Hoone kujundus salvestatud.")
 	)
 
-## Rätsepa maja: linlaste riiete kujundaja. Kujundus salvestub hoonesse (tailorOutfits) ja kehtib selle linna inimestele.
+## Rätsepa maja kujundab tellimuse; linn saab rõivad alles tootmisest.
 func open_selected_tailor() -> void:
 	if not city_created or not can_build_on_detail() or settler_mode:return
 	if is_instance_valid(house_designer_layer):return
@@ -5290,12 +5300,19 @@ func open_selected_tailor() -> void:
 	var panel:Control=preload("res://scripts/tailor_panel.gd").new();house_designer_layer.add_child(panel)
 	var layer:=house_designer_layer
 	panel.tree_exited.connect(func():menu_open=old_menu;house_designer_layer=null;layer.queue_free())
-	if not panel.open_tailor(age,building.get("tailorOutfits",{})):
+	if not panel.open_tailor(age,building.get("tailorOutfits",{}),int(building.get("tailorQualityV1",0))):
 		panel.queue_free();update_status("Rätsepal pole selle ajastu rõivaid.");return
 	panel.accepted.connect(func(designs):
 		if not buildings.has(building):return
+		var parent:Dictionary=game.cities[active_city_index]
+		var legacy:=preload("res://scripts/clothing_economy.gd").legacy_population(parent,DistrictContexts.all_buildings(parent))
+		if not legacy.is_empty():parent.clothingV1=legacy
 		var saved:Dictionary=building.get("tailorOutfits",{}).duplicate(true);saved.merge(designs,true);building.tailorOutfits=saved
-		redress_city_people(city,age);update_status("Linlaste uued riided salvestatud."))
+		building.tailorQualityV1=int(panel.quality)
+		game.tailorOrderSerialV1=int(game.get("tailorOrderSerialV1",0))+1
+		building.tailorOrderV1=game.tailorOrderSerialV1
+		building.tailorProgressV1=0.
+		update_status("Rõivatellimus salvestatud. Linlased saavad uued riided partiide kaupa."))
 
 ## Paneb detailvaate linlastele uuesti riided selga (nt pärast rätsepa kujundust).
 func redress_city_people(city: Dictionary,age: int) -> void:

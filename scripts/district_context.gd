@@ -11,6 +11,7 @@ static func attach(parent: Dictionary,district: Dictionary) -> void:
  # Residents and stock belong to the whole city. A production-only district
  # must not recalculate happiness as though everyone lives in that one tile.
  district.wellbeing=parent.get("wellbeing",{})
+ district.clothingV1=parent.get("clothingV1",{})
  district.wellbeingHouseholds=parent.get("wellbeingHouseholds",{})
  if not district.has("economy"):return
  var economy:Dictionary=district.economy

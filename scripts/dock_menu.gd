@@ -17,7 +17,7 @@ const CATEGORIES:=[["all","Kõik"],["housing","Elamud"],["food","Toit"],["resour
 const CATEGORY_TYPES:={
 	"housing":"house well warehouse cellar market",
 	"food":"hunter fisher farm field pasture mill bakery watermill windmill",
-	"resources":"lumber forester saw quarry mason claypit pottery_kiln mine coal smelter smith coppermine tinmine bronze_foundry steelworks oilwell refinery nitrate powdermill engineworks master_workshop",
+	"resources":"lumber forester saw quarry mason claypit pottery_kiln mine coal smelter smith coppermine tinmine bronze_foundry steelworks oilwell refinery nitrate powdermill engineworks master_workshop tailor tannery weaver flax_farm dye_garden",
 	"military":"barracks archery crossbow_range stable armorer armor_workshop palisade watchtower stonewall stonetower reinforced_wall gatehouse castle keep siegeworkshop harbor",
 	"science":"library school public_school high_school study scriptorium academy university printer observatory monastery chapel polytechnic laboratory",
 	"services":"dock bridge road_depot cartwright guildhall merchant_house trade_yard tavern inn infirmary railstation powerplant autofactory airfield"

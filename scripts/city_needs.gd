@@ -2,6 +2,7 @@ class_name CityNeeds
 extends RefCounted
 const DATA:=preload("res://data/city_needs.json")
 const ECONOMY:=preload("res://data/economy.json")
+const Clothing=preload("res://scripts/clothing_economy.gd")
 
 static func food_total(stock: Dictionary) -> float:
 	var total:=0.0
@@ -52,14 +53,15 @@ static func calculate(city: Dictionary,age: int) -> Dictionary:
 	var employment:=clampf(float(realm.get("employed",pop))/pop,0,1)
 	var diet:=minf(1.,float(foods.size())/maxf(1,float(need.food)))
 	var comfort:=1. if int(need.luxury)==0 else minf(1.,float(luxuries.size())/float(need.luxury))
-	var target:=clampf(30*food_security+20*water_security+15*housing+15*diet+12*comfort+8*employment+float(household.services)*1.5,0,100)
+	var clothing:=Clothing.summary(city,pop)
+	var target:=clampf(30*food_security+20*water_security+15*housing+15*diet+12*comfort+8*employment+float(household.services)*1.5+float(clothing.happiness),0,100)
 	# Luxury never cancels hunger, thirst or lack of a home.
 	if food_minutes<.25 or realm.get("foodShortage",false):target=minf(target,40.)
 	if (water_minutes<.25 and not water_fetch) or realm.get("waterShortage",false):target=minf(target,35.)
 	if housing<.75:target=minf(target,55.)
 	var happiness:=clampf(float(city.get("wellbeing",{}).get("happiness",target)),0,100)
 	var productivity:=clampf(.62+happiness*.005,0.62,1.12)*((.85 if far else .95) if water_fetch else 1.)
-	return {"need":need,"foods":foods,"luxuries":luxuries,"threshold":threshold,"missing":missing,"extra":extra,"waterFetch":water_fetch,"waterFar":far,"productivity":productivity,"happiness":happiness,"happiness_target":target,"happiness_growth":clampf(.5+happiness*.0075,.5,1.25),"food_minutes":food_minutes,"water_minutes":water_minutes,"housing":housing,"employment":employment,"diet":diet,"comfort":comfort}
+	return {"need":need,"foods":foods,"luxuries":luxuries,"threshold":threshold,"missing":missing,"extra":extra,"waterFetch":water_fetch,"waterFar":far,"productivity":productivity,"happiness":happiness,"happiness_target":target,"happiness_growth":clampf(.5+happiness*.0075,.5,1.25),"food_minutes":food_minutes,"water_minutes":water_minutes,"housing":housing,"employment":employment,"diet":diet,"comfort":comfort,"clothing":clothing}
 
 static func next_improvement(needs: Dictionary,age: int) -> String:
 	if float(needs.food_minutes)<2.:

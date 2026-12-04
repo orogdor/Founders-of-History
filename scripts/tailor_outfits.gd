@@ -17,8 +17,9 @@ static var catalog: Dictionary={}
 static var hide_sets: Dictionary={}
 static var materials: Dictionary={}
 static var cuts: Dictionary={}
-## Praegu avatud linna rätsepa kujundused ("<ajastu>_<sugu>" -> kujundus). Seab detail_view.sync_buildings.
-static var scene_designs: Dictionary={}
+## Detailvaates kasutatava linna välja antud riided ja elanike arv.
+static var scene_lots: Array=[]
+static var scene_population:=0
 
 static func data() -> Dictionary:
 	if catalog.is_empty():
@@ -69,18 +70,23 @@ static func standard(era: int,sex: String) -> Dictionary:
 		pieces[s[0]]={"id":str(v.get("id","")),"f":v.get("f",{}).duplicate(true)}
 	return {"era":era,"sex":sex,"custom":false,"pieces":pieces}
 
-## Rätsepa kujundused linnast (kõik valmis rätsepa majad; hilisem hoone kirjutab varasema üle).
+## Näita välja antud partiisid. Vana salvestuse juba kantud rõivad
+## jäävad nähtavaks ja on õnnelikkuse suhtes neutraalsed.
 static func set_city(city: Dictionary) -> void:
-	scene_designs={}
-	for b in city.get("economy",{}).get("buildings",[]):
-		if str(b.get("type",""))=="tailor" and b.get("ready",false):
-			for k in b.get("tailorOutfits",{}):scene_designs[k]=b.tailorOutfits[k]
+	var record:=preload("res://scripts/clothing_economy.gd").legacy_population(city,city.get("economy",{}).get("buildings",[]))
+	scene_lots=record.get("lots",[])
+	scene_population=int(record.get("pop",0))
 
-## Linlase riietus: rätsepa kujundus (kui on) või standard; standardil värvid inimese järgi.
-static func villager_design(app: Dictionary,era: int) -> Dictionary:
+static func villager_design(app: Dictionary,era: int,seed:=0) -> Dictionary:
 	var sex:=str(app.sex)
 	var key:=key_of(era,sex)
-	if scene_designs.has(key):return scene_designs[key]
+	var rank:=floori(float(posmod(hash("clothes:%d"%seed),1048576))*maxi(scene_population,1)/1048576.)
+	for lot: Dictionary in scene_lots:
+		rank-=int(lot.get("count",0))
+		if rank<0:
+			var issued: Dictionary=lot.get("designs",{})
+			if issued.has(key):return issued[key]
+			break
 	return varied(standard(era,sex),int(app.get("pick",0)))
 
 ## Värvivariandid: kangastel looduslik värv ajastu värvidest, nahkadel nahatoon.

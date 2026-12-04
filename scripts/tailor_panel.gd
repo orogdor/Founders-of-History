@@ -7,6 +7,7 @@ extends Control
 signal accepted(designs: Dictionary)
 signal cancelled
 
+const Clothing=preload("res://scripts/clothing_economy.gd")
 const Tailor=preload("res://scripts/tailor_outfits.gd")
 const Humans=preload("res://scripts/human_factory.gd")
 const Motion=preload("res://scripts/human_motion.gd")
@@ -14,6 +15,8 @@ const ERA_NAMES:=["Kiviaeg","Pronksiaeg","Rauaaeg"]
 const METALS:=[["bronze","Pronks","#b9853f",[1,2]],["iron","Raud","#8d9196",[2]],["silver","Hõbe","#c9ccd0",[2]]]
 
 var era:=0
+var quality:=0
+var order_summary: Label
 var sex:="male"
 var designs: Dictionary={}
 var slot:=""
@@ -30,8 +33,9 @@ var slot_list: VBoxContainer
 var fabric_box: VBoxContainer
 var title: Label
 
-func open_tailor(city_age: int,saved: Dictionary) -> bool:
+func open_tailor(city_age: int,saved: Dictionary,tier:=0) -> bool:
 	era=clampi(city_age,0,2)
+	quality=clampi(tier,0,Clothing.quality_cap(era))
 	if city_age>2:note="Hilisemate ajastute rõivad tulevad hiljem; praegu kujundad rauaaja riideid."
 	for s in ["male","female"]:
 		var k:=Tailor.key_of(era,s)
@@ -51,7 +55,7 @@ func build_ui() -> void:
 	var std:=Button.new();std.text="Standard";std.tooltip_text="Ajastu tavapärane riietus";std.pressed.connect(func():designs[sex]=Tailor.standard(era,sex);show_person();rebuild_side());head.add_child(std)
 	var rnd:=Button.new();rnd.text="Juhuslikud värvid";rnd.pressed.connect(func():designs[sex]=Tailor.varied(designs[sex],randi());show_person();rebuild_side());head.add_child(rnd)
 	var cancel:=Button.new();cancel.text="Loobu";cancel.pressed.connect(func():cancelled.emit();queue_free());head.add_child(cancel)
-	var save:=Button.new();save.text="Salvesta linlastele";save.pressed.connect(accept);head.add_child(save)
+	var save:=Button.new();save.text="Telli rõivad";save.pressed.connect(accept);head.add_child(save)
 	var body:=HBoxContainer.new();body.size_flags_vertical=Control.SIZE_EXPAND_FILL;body.add_theme_constant_override("separation",12);root.add_child(body)
 	var view:=SubViewportContainer.new();view.stretch=true;view.size_flags_horizontal=Control.SIZE_EXPAND_FILL;view.size_flags_stretch_ratio=1.1;body.add_child(view)
 	view.gui_input.connect(view_input)
@@ -69,6 +73,12 @@ func build_ui() -> void:
 	var col:=VBoxContainer.new();col.size_flags_horizontal=Control.SIZE_EXPAND_FILL;col.add_theme_constant_override("separation",6);side.add_child(col)
 	if note!="":
 		var n:=Label.new();n.text=note;n.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;n.modulate=Color(1,0.85,0.6);col.add_child(n)
+	var quality_picker:=OptionButton.new()
+	for i in range(Clothing.quality_cap(era)+1):quality_picker.add_item(Clothing.LEVELS[i])
+	quality_picker.select(quality)
+	quality_picker.item_selected.connect(func(i):quality=i;refresh_order_summary())
+	col.add_child(quality_picker)
+	order_summary=Label.new();order_summary.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;col.add_child(order_summary)
 	slot_list=VBoxContainer.new();col.add_child(slot_list)
 	col.add_child(HSeparator.new())
 	fabric_box=VBoxContainer.new();fabric_box.add_theme_constant_override("separation",4);col.add_child(fabric_box)
@@ -130,6 +140,7 @@ func rebuild_side() -> void:
 	rebuild_fabric()
 
 func rebuild_fabric() -> void:
+	refresh_order_summary()
 	for c in fabric_box.get_children():c.queue_free()
 	var piece: Dictionary=design().pieces.get(slot,{})
 	if piece.is_empty():
@@ -198,7 +209,7 @@ func rebuild_fabric() -> void:
 		changed(false))
 
 func changed(rebuild: bool) -> void:
-	design().custom=true;refresh_person()
+	design().custom=true;refresh_person();refresh_order_summary()
 	if rebuild:rebuild_fabric()
 
 func add_heading(text: String) -> void:
@@ -233,6 +244,13 @@ func add_slider(label: String,f: Dictionary,key: String,lo: float,hi: float) -> 
 	var l:=Label.new();l.text=label;l.custom_minimum_size.x=150;row.add_child(l)
 	var s:=HSlider.new();s.min_value=lo;s.max_value=hi;s.step=(hi-lo)/100.0;s.value=float(f.get(key,lo));s.size_flags_horizontal=Control.SIZE_EXPAND_FILL;row.add_child(s)
 	s.value_changed.connect(func(x):f[key]=x;changed(false))
+
+func refresh_order_summary() -> void:
+	if not is_instance_valid(order_summary):return
+	var order: Dictionary={}
+	for k in designs:order[Tailor.key_of(era,k)]=designs[k]
+	var quote:=Clothing.recipe(era,quality,order,Clothing.BATCH)
+	order_summary.text="5 komplekti · kvaliteet %.0f/100\n%s\nPuuduva värvi korral kasutab rätsep looduslikku tooni." % [float(quote.quality),Clothing.cost_text(quote.cost)]
 
 func accept() -> void:
 	var out: Dictionary={}

@@ -3,6 +3,7 @@ extends SceneTree
 ## Käivita: godot --path . --resolution 1280x800 -s tests/tailor_panel.gd -- <pilt.png> <ajastu 0-2>
 const TailorPanel=preload("res://scripts/tailor_panel.gd")
 const Tailor=preload("res://scripts/tailor_outfits.gd")
+const Clothes=preload("res://scripts/clothing_economy.gd")
 const Humans=preload("res://scripts/human_factory.gd")
 var out:=""
 func _initialize():
@@ -25,12 +26,20 @@ func run():
 	f.wear=0.4
 	panel.refresh_person();panel.rebuild_side()
 	for i in 20:await process_frame
-	root.get_texture().get_image().save_png(out)
+	if DisplayServer.get_name()!="headless":root.get_texture().get_image().save_png(out)
 	panel.accept()
 	assert(got.size()==1 and got[0].has(Tailor.key_of(era,"male")) and got[0].has(Tailor.key_of(era,"female")),"Salvestus peab andma mõlema soo kujunduse")
-	# linlane saab salvestatud kujunduse
-	Tailor.set_city({"economy":{"buildings":[{"type":"tailor","ready":true,"tailorOutfits":got[0]}]}})
+	# Saving the design is free. The player model changes only after a paid lot.
+	var tailor: Dictionary={"type":"tailor","ready":true,"hp":350,"assigned":1.,"tailorOrderV1":1,"tailorOutfits":got[0]}
+	var stock: Dictionary={}
+	for key in ["cloth_fiber","cloth_pigment","raw_hide","tanned_hide","cloth","wool_cloth","bronze","iron","dyes","jewelry","wood","stone"]:stock[key]=20.
+	var town: Dictionary={"team":0,"economy":{"realms":[{"pop":3,"resources":stock}],"buildings":[tailor]}}
+	Tailor.set_city(town)
 	var p:=Humans.create("man",era,"",42);root.add_child(p)
+	assert(not str(p.get_node("Body").get_meta("hc_outfit","")).contains("\"custom\":true"),"Tasuta eelvaade ei ole väljaantud rõivas")
+	assert(Clothes.tick(town,era,Clothes.PERIOD,[tailor]),"Töötav rätsep peab varudest rõiva tootma")
+	Tailor.set_city(town)
+	Humans.dress(p,era)
 	assert(str(p.get_node("Body").get_meta("hc_outfit","")).contains("\"custom\":true"),"Linlane peab kandma rätsepa kujundust")
 	Tailor.set_city({})
 	print("TAILOR_PANEL_OK ",out," pesad ",slots.size())
