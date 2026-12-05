@@ -426,6 +426,11 @@ func conform_field(model:Node3D,ready:=true)->void:
 		node.mesh=field_meshes[key]
 
 func conform_designed_yard(model: Node3D) -> void:
+	if str(model.get_meta("designer_id","")).begins_with("house@"):
+		for prop: Node3D in model.find_children("HouseholdYard_*","Node3D",true,false):
+			var at:=to_local(prop.global_position)
+			at.y=display_height(at.x,at.z)+0.025
+			prop.global_position=to_global(at)
 	for candidate in model.find_children("*","MeshInstance3D",true,false):
 		if candidate.name not in ["WeatheredYard","CourtyardPaving","WornEntrancePath"] or not candidate.mesh is ArrayMesh:continue
 		var lift:=0.038 if candidate.name=="WornEntrancePath" else 0.025

@@ -650,7 +650,7 @@ func open_design(id: String,name: String,current: Dictionary={},from_catalogue:=
   embedded_id=id;embedded_name=name;design_drafts.clear();last_of_era.clear()
  reset_button.visible=id==embedded_id and not current.is_empty() and current.get("id","")==id
  building_name=name;title_label.text=name;era=clampi(int(Catalog.data.catalog[id].get("era",0)),0,ERA_NAMES.size()-1);last_of_era[era]=id
- var saved:Dictionary=current if current.get("id","")==id else Period.get_plan(id)
+ var saved:Dictionary=current if current.get("id","")==id else Period.new_home_plan(id)
  category_buttons.settings.text="Põllu seaded" if saved.get("field") is Dictionary else "Katus"
  category_buttons.facade.visible=not saved.get("field") is Dictionary
  for child in options_panel.get_children():
@@ -913,7 +913,7 @@ func select_tool(id: String) -> void:
 func reset_design() -> void:
  var id:String=canvas.design.get("id","")
  if Defaults.data.has(id):
-  var previous_floor:int=canvas.active_floor;canvas.active_floor=0;canvas.apply_design(Period.get_plan(id).duplicate(true),previous_floor)
+  var previous_floor:int=canvas.active_floor;canvas.active_floor=0;canvas.apply_design(Period.new_home_plan(id).duplicate(true),previous_floor)
   var category:=default_category_for(canvas.design);select_category(category);select_tool({"outer":"rect","area":"plot","fence":"rail","items":"item"}[category])
 
 func default_category_for(design: Dictionary) -> String:

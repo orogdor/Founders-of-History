@@ -43,7 +43,7 @@ func _initialize() -> void:
 				assert(design.has("upper")== (shape==2))
 				assert(design.streetHouse)
 				assert(design.rooms.any(func(room):return room.has("shedHigh"))==(shape==1))
-				assert(absf(Sites.area(Array(Sites.boundary(shape,id)))-Sites.area(Array(Sites.roman_layout(shape,true).yard)))<0.001)
+				assert(Sites.area(Array(Sites.boundary(shape,id)))>Sites.area(Array(Sites.roman_layout(shape,true).yard)))
 				var bound:=Sites.boundary(shape,id).duplicate()
 				var placed:=Sites.parcel(id,shape,Vector2(9,8),PI/2)
 				assert(bound==Sites.boundary(shape,id) and bound!=placed)
@@ -64,9 +64,20 @@ func _initialize() -> void:
 				var outdoor:=Sites.area(yard)-covered
 				assert(outdoor>Sites.YARD_AREA and outdoor>covered)
 				print("ROMAN_AREA ",shape," covered=",covered," open=",outdoor)
-			else:assert(absf(Sites.area(yard)-floor_area-Sites.YARD_AREA)<0.001)
+			elif age==0:assert(absf(Sites.area(yard)-floor_area-Sites.YARD_AREA)<0.001)
+			else:assert(Sites.area(yard)-floor_area>Sites.YARD_AREA+6.0)
+			var site:={"type":"house","houseDesignV354":design,"x":8.0,"z":12.0,"buildingRotationV228":0.41}
+			var drawn:=Sites.saved_parcel(site)
+			var reserved:=Sites.parcel(id,shape,Vector2(8,12),0.41)
+			if age>0:
+				assert(drawn.size()==reserved.size())
+				for edge in drawn.size():assert(drawn[edge].distance_to(reserved[edge])<0.01)
 			var model := factory.create_designed_building("house",age,design)
-			assert(model!=null and model.find_child("RoofDeck*",true,false)!=null)
+			assert(model!=null and model.find_children("*","MeshInstance3D",true,false).any(func(node):return node.has_meta("house_roof") or str(node.name).begins_with("RoofDeck")),"Missing roof for "+id+" shape "+str(shape))
+			assert((model.find_child("DomesticFront_*",true,false)!=null)==(age>0))
+			if age>0:
+				var groups:=model.find_children("HouseholdYard_*","Node3D",true,false)
+				assert(not groups.is_empty(),"Expected domestic yard furnishings for "+id+" shape "+str(shape))
 			if age==0 and shape==1:assert(design.rooms[0].type=="round")
 			if age==2:
 				assert((model.find_child("SecondStorey",true,false)!=null)==(shape==2))

@@ -14,7 +14,7 @@ static func mesh_bounds(node:Node3D,pose:=Transform3D.IDENTITY)->AABB:
 		var shape:AABB=pose*node.mesh.get_aabb()
 		if shape.end.y>=.65:box=shape
 	for child in node.get_children():
-		if not child is Node3D:continue
+		if not child is Node3D or str(child.name).begins_with("HouseholdYard_"):continue
 		var shape:=mesh_bounds(child,pose*child.transform)
 		if shape.has_volume():box=box.merge(shape) if box.has_volume() else shape
 	return box

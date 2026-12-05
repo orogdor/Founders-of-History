@@ -5212,9 +5212,9 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 		if not CityLayout.placement_error(layout,global_building).is_empty():continue
 		var house_choice: Dictionary={}
 		var site_cost: Dictionary={}
-		if type=="house" and age in [0,2]:
+		if type=="house":
 			var stock: Dictionary=build_economy.realms[team].resources
-			var id := "house@2" if age==2 else "house"
+			var id := DetailView.designer_id("house",age)
 			var material := HouseSites.recipe(stock)
 			var clear_house=func(shape:int,yaw:float):
 				var proposal:Dictionary={"type":"house","x":target.x,"z":target.y,"buildingRotationV228":yaw,"houseDesignV354":HouseSites.design(id,shape,material),"houseUpgradeLevelV218":replacing.get("houseUpgradeLevelV218",0)}

@@ -609,7 +609,7 @@ func refresh_build_card(city: Dictionary, entry: Dictionary) -> void:
 			var plan_id: String=host.house_designer_id("house",city)
 			if preview.shape!=host.house_mode-1 or preview.material_index!=material_index or preview.plan_id!=plan_id:
 				preview.shape=host.house_mode-1;preview.material_index=material_index
-				preview.roman_floors=host.HouseSites.roman_layout(preview.shape).floors if plan_id=="house@2" else []
+				preview.floor_polygons=host.HouseSites.preview_floors(plan_id,preview.shape)
 				preview.plan_id=plan_id;preview.floor_outline=host.HouseSites.footprint(preview.shape,plan_id)
 				preview.yard=host.HouseSites.boundary(preview.shape,plan_id);preview.queue_redraw()
 

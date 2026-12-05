@@ -63,7 +63,7 @@ static func refresh_models(state:Dictionary,city:Dictionary)->int:
    if shape==1 and not parcel_clear(b,shape,neighbors):shape=0
    # Both plans' walls fit within the old house's reserved footprint. A tight
    # inherited lot uses the compact plan.
-   b.houseDesignV354=Sites.design("house@2",shape,0);b.aiAutoHouse=true;changed+=1
+   b.houseDesignV354=Sites.design_for_existing_lot(shape);b.aiAutoHouse=true;changed+=1
    if ctx.has("world"):Clearing.clear_footprint(ctx.world,b);b.aiCourtyardCleared=true
  city.aiHouseModels={"version":3,"count":count}
  return changed

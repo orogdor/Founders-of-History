@@ -131,6 +131,30 @@ static func get_plan(id: String) -> Dictionary:
 		plans[id]=plan
 	return plans[id]
 
+static func new_home_plan(id: String) -> Dictionary:
+	var plan := get_plan(id)
+	if not id.begins_with("house@") or not plan.get("yard") is Array:
+		return plan
+	var fresh := plan.duplicate(true)
+	enlarge_home_yard(fresh)
+	return fresh
+
+# Grow into the available space on each side of the editor sheet. Keep the
+# house, thresholds and the part of the court already in use in place.
+static func enlarge_home_yard(plan: Dictionary) -> void:
+	var yard: Array = plan.yard
+	if yard.size()<3:return
+	var bounds := Rect2(Plan.point(yard[0]), Vector2.ZERO)
+	for vertex in yard:
+		bounds = bounds.expand(Plan.point(vertex))
+	if not bounds.has_area():return
+	var start := (bounds.position - Vector2(56, 33)).max(Vector2(4, 4))
+	var end := (bounds.end + Vector2(56, 63)).min(Vector2(956, 621))
+	for i in yard.size():
+		var uv := (Plan.point(yard[i]) - bounds.position) / bounds.size
+		var p := start + (end - start) * uv
+		yard[i] = point(p.x, p.y)
+
 static func coast_yaw(design: Dictionary) -> float:
 	var pier: Variant=design.get("pier")
 	if int(design.get("periodStyle",0))<=0 or not pier is Dictionary:

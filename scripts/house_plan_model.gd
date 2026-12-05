@@ -143,7 +143,7 @@ func rebuild(design: Dictionary,variation:=0) -> void:
  if not design.get("upperLevel",false):
   if design.get("yard") is Array:add_yard(design.yard,design,era)
   if design.get("plot") is Array and not design.get("field") is Dictionary and not design.get("yard") is Array:add_yard(design.plot,design,era)
-  if (design.get("id","")=="house" or earthen_construction or not iron_family.is_empty()) and design.get("yard") is Array:DomesticYard.add_path(self,design)
+  if (str(design.get("id","")).get_slice("@",0)=="house" or earthen_construction or not iron_family.is_empty()) and design.get("yard") is Array:DomesticYard.add_path(self,design)
   if iron_family=="house" and (int(design.get("romanCourtyardVariant",0))!=2 or int(design.siteShape)==1):IronArchitecture.court(self,design,geometry)
  for floor in geometry.floors:add_floor(floor)
  if design.get("field") is Dictionary and design.get("plot") is Array:add_field(design.plot,design.field)
@@ -218,6 +218,8 @@ func rebuild(design: Dictionary,variation:=0) -> void:
   elif design.get("streetHouse",false):
    IronArchitecture.porch(self,design,geometry,height)
  else:FacadeDetails.build(self,design,geometry,origin,age,height)
+ if age>0 and str(design.get("id","")).get_slice("@",0)=="house":
+  preload("res://scripts/household_exterior.gd").build(self,design,geometry,age,height)
  if age>=4:PeriodProps.porch(self,design,height,geometry)
  if age==3 and design.get("periodOrnament","")=="norse":
   PeriodProps.longhouse_braces(self,design,height,geometry)
