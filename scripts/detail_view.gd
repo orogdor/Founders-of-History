@@ -91,6 +91,7 @@ var fish_models: Dictionary={}
 const HabitatFauna=preload("res://scripts/habitat_fauna.gd")
 var feeding_birds: Array[Dictionary]=[]
 var fish_cell: Dictionary={}
+var foraging_seal:Node3D
 var people_spacing := preload("res://scripts/person_spacing.gd").new()
 var worker_models: Dictionary = {}
 var worker_motions: Dictionary = {}
@@ -493,7 +494,10 @@ func ensure_fish(resource: Dictionary) -> void:
 		fish.position=Vector3(float(resource.x),0.18,float(resource.z));add_child(fish);fish_models[id]=fish
 		var water_height:=Terrain.visual_sample(visual_heights,resource.x,resource.z).w if visual_heights.size()==289 else display_height(resource.x,resource.z)
 		fish.set_meta("fish_water",water_height<0.0)
-		if water_height<0.0:add_feeding_bird(resource,true)
+		if water_height<0.0:
+			add_feeding_bird(resource,true)
+			if foraging_seal==null and preload("res://scripts/fishery.gd").seal_bank(fish_cell,tree_seed):
+				foraging_seal=HabitatFauna.seal();foraging_seal.hide();add_child(foraging_seal)
 	fish_models[id].visible=not resource.get("removed",false) and float(resource.get("amount",0))>0 and fish_models[id].get_meta("fish_water",true)
 
 func _process(delta: float) -> void:
@@ -1248,12 +1252,17 @@ func update_fish(time: float) -> void:
 	var host:=get_parent()
 	if not fish_models.is_empty() and not fish_cell.is_empty() and host!=null and host.has_method("city_cell_data") and not host.game.is_empty():
 		remaining=preload("res://scripts/fishery.gd").stock(host.game,fish_cell)
+	var seal_food:Dictionary={}
 	for entry:Dictionary in feeding_birds:
 		if not entry.sea:continue
 		var food:Dictionary=entry.resource
 		var feeding:=0.0 if food.get("removed",false) else minf(remaining,food.amount)
 		HabitatFauna.fly(entry.bird,Vector3(food.x,.18,food.z),time,int(food.id)%5,true,feeding)
 		fish_models[food.id].visible=feeding>0.0
+		if foraging_seal!=null and feeding>0. and seal_food.is_empty():seal_food=food
+	if foraging_seal!=null:
+		if seal_food.is_empty():foraging_seal.hide()
+		else:HabitatFauna.swim_seal(foraging_seal,Vector2(seal_food.x,seal_food.z),time,remaining)
 	for id in fish_models:
 		var fish: Node3D=fish_models[id]
 		if fish.visible:AnimalMotion.pose(fish,"swim",time,float(id)*.73)

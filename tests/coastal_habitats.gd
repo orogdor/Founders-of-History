@@ -44,6 +44,22 @@ func _initialize()->void:
 			check(worker.phase=="work" and is_equal_approx(quarry.amount,20.),"Deer hunting ended too soon")
 			Gather.gather_tree(economy,population,building,3.5,null,1.,3.5,task)
 			check(worker.phase=="return" and is_equal_approx(float(worker.get("carried",0)),10.),"Deer yield changed")
+	var bank:={"c":0,"r":12,"land":false,"fishDepth":1,"deposits":{"fish":true}}
+	for col in range(80):
+		bank.c=col
+		if Fishery.seal_bank(bank,347):break
+	var sea:={"time":0.,"seed":347}
+	check(Fishery.seal_bank(bank,347) and Fishery.stock(sea,bank)==112.,"Productive seal bank missing")
+	sea.fishStocks[str(bank.c)+":"+str(bank.r)]={"amount":12.0,"until":60.}
+	var seal:=Fauna.seal()
+	Fauna.swim_seal(seal,Vector2.ZERO,3.,Fishery.stock(sea,bank))
+	check(not seal.visible,"Seal remained on depleted bank")
+	sea.time=61.
+	Fauna.swim_seal(seal,Vector2.ZERO,5.,Fishery.stock(sea,bank))
+	check(seal.visible and seal.position.y<0.0,"Seal failed to return or dive")
+	bank.fishDepth=7
+	check(not Fishery.seal_bank(bank,347) and Fishery.stock(sea,bank)==96.,"Deep-water fisheries changed")
+	seal.free()
 	var bird:=Fauna.bird(true)
 	Fauna.fly(bird,Vector3.ZERO,1.,2,true,9.)
 	var before:=bird.position

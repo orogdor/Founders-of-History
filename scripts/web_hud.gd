@@ -539,7 +539,9 @@ func refresh_tile_resources() -> void:
 		button.self_modulate=Color.WHITE if present else Color(.55,.55,.55,.78)
 		var caption:=str(TILE_LABELS[key_id])+(" · olemas" if present else " · puudub")
 		if present and key_id=="game":caption+=". Lendu tõusev põldpüü reedab jänese asukoha."
-		if present and key_id=="fish":caption+=". Merel näitavad kajakad toituvat kalaparve."
+		if present and key_id=="fish":
+			caption+=". Merel näitavad kajakad toituvat kalaparve."
+			if preload("res://scripts/fishery.gd").seal_bank(cell,int(host.game.seed)):caption+=" Hülged toituvad rikkalikul kalamadalal."
 		button.tooltip_text=caption;button.accessibility_name=caption
 		button.pressed.connect(show_resource_hint.bind(caption))
 		tile_resources.add_child(button)

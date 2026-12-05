@@ -70,6 +70,13 @@ static func banks(cells: Array,state: Dictionary,city: Dictionary,age: int) -> A
 	result.sort_custom(func(a,b):return a.order<b.order if a.dist==b.dist else a.dist<b.dist)
 	return result
 
+# Seals forage over shallow stony fishing banks. The same rule drives the
+# visible animals and the capacity used by distant and open settlements.
+static func seal_bank(cell:Dictionary,seed_value:int)->bool:
+	if cell.get("land",true) or not cell.get("deposits",{}).get("fish",false) or int(cell.get("fishDepth",99))>2:return false
+	var position:=Grid.center(int(cell.c),int(cell.r))
+	return preload("res://scripts/coastal_habitats.gd").kind(position,seed_value) in [1,6,8]
+
 static func stock(state: Dictionary,cell: Dictionary) -> float:
 	if not state.has("fishStocks"):state.fishStocks={}
 	var key:=str(cell.c)+":"+str(cell.r)
@@ -77,7 +84,7 @@ static func stock(state: Dictionary,cell: Dictionary) -> float:
 		var previous: Dictionary=state.fishStocks[key]
 		if previous.until>state.time:return previous.amount
 		state.fishStocks.erase(key)
-	return 96.0
+	return 112.0 if state.has("seed") and seal_bank(cell,int(state.seed)) else 96.0
 
 static func harvest(cells: Array,state: Dictionary,city: Dictionary,b: Dictionary,definition: Dictionary,dt: float,nav: LocalNavigation,work_rate:=1.) -> float:
 	var world: Dictionary=city.world

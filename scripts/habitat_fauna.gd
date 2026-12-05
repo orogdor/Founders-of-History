@@ -31,6 +31,33 @@ static func hare()->Node3D:
 		ellipsoid(model,"Eye",Vector3(.33,.52,side*.102),Vector3(.041,.045,.020),"282522")
 	return model
 
+static func seal()->Node3D:
+	var body:=Node3D.new();body.name="Hallhüljes"
+	ellipsoid(body,"Back",Vector3(-.06,.03,0),Vector3(1.58,.50,.57),"716f67",.025)
+	ellipsoid(body,"Neck",Vector3(.56,.12,0),Vector3(.69,.43,.43),"8a8980",.19)
+	ellipsoid(body,"Head",Vector3(.83,.21,0),Vector3(.42,.36,.36),"929187",-.10)
+	ellipsoid(body,"Muzzle",Vector3(1.03,.16,0),Vector3(.28,.19,.25),"aba89b")
+	for side:float in [-1.,1.]:
+		var fore:=ellipsoid(body,"Flipper",Vector3(.14,-.11,side*.30),Vector3(.46,.075,.16),"565850")
+		fore.rotation.y=side*.50
+		var rear:=ellipsoid(body,"HindFlipper",Vector3(-.86,-.06,side*.11),Vector3(.43,.072,.19),"56574f")
+		rear.rotation.y=side*.22
+		ellipsoid(body,"Eye",Vector3(.93,.27,side*.161),Vector3(.042,.047,.022),"262921")
+		ellipsoid(body,"Nostril",Vector3(1.145,.19,side*.047),Vector3(.04,.022,.027),"42423b")
+		for i in 6:
+			var x:float=(i-2.5)*.18
+			var z:=.283*sqrt(maxf(0.,1.-pow((x+.06)/.79,2)))
+			ellipsoid(body,"Spot",Vector3(x,.048+.064*sin(i*2.4),side*z*.96),Vector3(.11,.074,.033),"565951")
+	return body
+
+static func swim_seal(body:Node3D,at:Vector2,time:float,stock:float)->void:
+	body.visible=stock>=48.
+	if not body.visible:return
+	var angle:=time*.19
+	var dive:=smoothstep(.37,.90,sin(time*.50))
+	body.position=Vector3(at.x+2.9*cos(angle),.07-.88*dive+.046*cos(angle*3.),at.y+1.7*sin(angle))
+	body.rotation=Vector3(0,atan2(-1.7*cos(angle),-2.9*sin(angle)),-.13*cos(time*.5))
+
 static var wing_shapes:Dictionary={}
 static func wing(side:float,sea:bool)->Mesh:
 	var key:=Vector2i(int(side),int(sea))
