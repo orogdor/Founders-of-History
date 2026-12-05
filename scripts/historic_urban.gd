@@ -49,6 +49,34 @@ static func frontage_score(p:Vector2,index:Dictionary)->float:
  if nearest<5.5:return 8.
  var closeness:float=(nearest-5.5)/1.5 if nearest<7 else maxf(0,(27-nearest)/14) if nearest>13 else 1.0
  return -8.*clampf(closeness,0,1)
+# Survey buildable rows on either side of established lanes. Each street
+# keeps front doors facing it, and parallel rows can share a rear courtyard.
+static func street_slots(streets:Dictionary)->Array[Vector2]:
+ var cells:Dictionary={}
+ for bucket:Array in streets.values():
+  for point:Vector2 in bucket:cells[Vector2i(point.round())]=true
+ var candidates:Dictionary={}
+ for cell:Vector2i in cells:
+  for axis:Vector2i in [Vector2i.RIGHT,Vector2i.DOWN,Vector2i(1,1),Vector2i(1,-1)]:
+   if not cells.has(cell-axis) or not cells.has(cell+axis):continue
+   var along:=Vector2(axis).normalized()
+   if posmod(roundi(Vector2(cell).dot(along)),6)!=0:continue
+   var normal:=along.orthogonal()
+   for side in [-1,1]:
+    for setback in [7.0,10.5,15.]:
+     var point:Vector2=Vector2(cell)+normal*side*setback
+     candidates[(point*2.).round()*.5]=true
+ var result:Array[Vector2]=[]
+ result.assign(candidates.keys())
+ return result
+
+static func block_density(at:Vector2,sites:Array[Vector2])->float:
+ var nearby:=0.
+ for site:Vector2 in sites:
+  var distance:=at.distance_to(site)
+  if distance<23.:nearby+=1.-distance/24.
+ return nearby
+
 static func courtyard_score(p:Vector2,homes:Array)->float:
  var companions:=0;var ideal:=0
  for h in homes:
@@ -127,6 +155,20 @@ static func plots(tile:Dictionary,parent:Dictionary,type:String,seed:int,stone:b
      result.append({"x":px,"z":pz,"priority":priority,"globalX":global.x,"globalZ":global.y})
    x+=grid;col+=1
   z+=grid;row+=1
+ if infill:
+  var offset:=Vector2(dc*225,dr*195)
+  var building_centers:Array[Vector2]=[]
+  for b:Dictionary in DISTRICTS.physical_buildings(parent,tile):
+   if float(b.get("hp",0))>0 and b.type in CIVIC+CRAFT+["house"]:building_centers.append(Vector2(b.x,b.z))
+  for candidate:Dictionary in result:candidate.priority+=block_density(Vector2(candidate.x,candidate.z),building_centers)*2.8
+  for p:Vector2 in street_slots(street_index):
+   if p.x<low.x or p.x>high.x or p.y<low.y or p.y>high.y:continue
+   var physical:=p+offset
+   if physical.distance_to(layout.center)<13.:continue
+   if not Layout.fits_inner(layout,{"type":type,"x":physical.x,"z":physical.y}) or Streets.crosses_worn(street_index,p,type):continue
+   var priority:=Layout.priority(layout,type,physical)+Layout.street_front(layout,type,physical)+frontage_score(p,street_index)
+   priority+=block_density(p,building_centers)*2.8-8.
+   result.append({"x":p.x,"z":p.y,"priority":priority,"globalX":physical.x,"globalZ":physical.y})
  result.sort_custom(func(a,b):return a.priority<b.priority if a.priority!=b.priority else (a.globalZ<b.globalZ if a.globalZ!=b.globalZ else a.globalX<b.globalX))
  return result.map(func(v):return Vector2(v.x,v.z))
 

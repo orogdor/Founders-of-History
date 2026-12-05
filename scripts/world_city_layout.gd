@@ -40,27 +40,21 @@ static func map_size(kind: String, age: int) -> float:
 	return float(SIZES.get(kind,6.0))
 
 static func layout(buildings: Array, age := 0) -> Dictionary:
-	var extent:=0.0;var core:=0.0
-	for b in buildings:
-		if hidden_on_map(b.type, age) or float(b.get("hp",0))<=0 or b.get("virtual",false):continue
-		var radius:=map_size(b.type,age)/4.5*0.5
-		var e:=maxf(absf(float(b.x)/4.5)+radius,absf(float(b.z)/3.9)+radius)
-		extent=maxf(extent,e)
-		if b.type in CORE:core=maxf(core,e)
-	var basis:=core if core>0 else extent
-	var factor:=clampf(24.5/basis,1,5) if basis>0 else 1.0
-	var list: Array=[]
-	for b in buildings:
-		if hidden_on_map(b.type, age) or float(b.get("hp",0))<=0 or b.get("virtual",false):continue
-		var size:=map_size(b.type,age)/4.5*factor*1.4
-		var limit:=maxf(0,24.5-size*0.5)
-		var x:=float(b.x)/4.5*factor;var z:=float(b.z)/3.9*factor
-		if absf(x)>limit or absf(z)>limit:
-			var f:=minf(1,minf(limit/maxf(0.000001,absf(x)),limit/maxf(0.000001,absf(z))))
-			x*=f;z*=f
-		if b.type=="dock":
-			x=float(b.x)/4.5;z=float(b.z)/3.9;size=12.0/4.2
-		list.append({"building":b,"x":x,"z":z,"size":size})
+	# Whole towns share one scale, including the curtain. Clamping individual
+	# roofs to the edge of the tile used to stack unrelated houses together.
+	var extent:=1.0;var core:=0.0
+	for b:Dictionary in buildings:
+		if hidden_on_map(b.type,age) or b.get("virtual",false) or float(b.get("hp",0))<=0:continue
+		var radius:=map_size(b.type,age)*.5
+		var reach:=maxf((absf(b.x)+radius)/4.5,(absf(b.z)+radius)/3.9)
+		extent=maxf(extent,reach)
+		if b.type in CORE:core=maxf(core,reach)
+	var factor:=minf(clampf(24.5/maxf(1.,core),1.,5.),24.5/extent)
+	var list:Array=[]
+	for b:Dictionary in buildings:
+		if hidden_on_map(b.type,age) or b.get("virtual",false) or float(b.get("hp",0))<=0:continue
+		var size:=map_size(b.type,age)/4.5*factor
+		list.append({"building":b,"x":float(b.x)/4.5*factor,"z":float(b.z)/3.9*factor,"size":size})
 	return {"scale":factor,"list":list}
 
 static func clearances(buildings: Array,origin: Vector2,age:=0) -> Array:
@@ -171,10 +165,7 @@ static func build(buildings: Array,origin: Vector3,height: Callable,tile:=Vector
 	return root
 
 static func add_fortifications(root:Node3D,buildings:Array,origin:Vector3,height:Callable,age:int) -> void:
-	var factor:float=layout(buildings,age).scale;var extent:=1.0
-	for b:Dictionary in buildings:
-		if FortProfile.uses_model(b):extent=maxf(extent,maxf(absf(float(b.x))+5,absf(float(b.z))+5))
-	factor=minf(factor,94.0/extent)
+	var factor:float=layout(buildings,age).scale
 	var scale:=Vector3(.04*factor/4.5,.04*factor/4.2,.04*factor/3.9)
 	var groups:Dictionary={}
 	for b:Dictionary in buildings:

@@ -1,5 +1,8 @@
 extends SceneTree
 const Layout=preload("res://scripts/historic_city_layout.gd")
+const Parcels=preload("res://scripts/urban_building_parcels.gd")
+const Sites=preload("res://scripts/house_site_plans.gd")
+const WorldLayout=preload("res://scripts/world_city_layout.gd")
 const Urban=preload("res://scripts/historic_urban.gd")
 const Models=preload("res://scripts/fortification_models.gd")
 const Profile=preload("res://scripts/fortification_profile.gd")
@@ -37,6 +40,16 @@ func run()->void:
 	var measure:=Urban.core_density(city,boundary)
 	check(is_equal_approx(measure,112./(96.*96.)),"Infill counts the hall footprint without measuring its streets as buildings")
 	check(Urban.core_density(city,boundary,2.5)>measure,"Suburb surveys account for occupied parcels and their access space")
+	var legacy_home:Dictionary={"type":"house","x":-50.5,"z":-4.5,"hp":300.,"ready":true,"houseUpgradeLevelV218":1,"buildingRotationV228":PI*2./3.,"houseDesignV354":Sites.roman_layout(0).plan}
+	var legacy_mill:Dictionary={"type":"mill","x":-51.,"z":-9.5,"hp":300.,"ready":true}
+	check(Parcels.obstructed_house([legacy_home,legacy_mill],2)==legacy_home,"Detect actual rotated roof overlap found in the pre-change Metsola save")
+	var moved:=legacy_home.duplicate();moved.x=-39.
+	check(Parcels.available(moved,2,Parcels.index([legacy_mill],2)),"A nearby row with sufficient measured clearance can take the same house")
+	var frontage:=Urban.street_slots({Vector2i.ZERO:[Vector2(5,2),Vector2(6,2),Vector2(7,2)]})
+	check(frontage.has(Vector2(6,9)) and frontage.has(Vector2(6,-5)),"A clear lane supplies plots on both sides")
+	var roofs:Array=[{"type":"house","x":92.,"z":-80.,"hp":300.},{"type":"house","x":92.,"z":-72.,"hp":300.},{"type":"hall","x":0.,"z":0.,"hp":350.}]
+	var mapped:=WorldLayout.layout(roofs,2)
+	check(is_equal_approx(mapped.list[1].z-mapped.list[0].z,8./3.9*mapped.scale),"Map compression preserves physical roof spacing near the tile edge")
 	var coarse:=Urban.plots(city,city,"house",123,false,{},{"age":2})
 	var infill:=Urban.plots(city,city,"house",123,false,{},{"age":2,"infill":true})
 	var pitch:=Layout.context(city,2)
@@ -105,4 +118,6 @@ func run()->void:
 			wall.ready=true;state.time+=30
 			var repaired:=Defense.repair_old(state,town,func(_parent,_tile):return town,func(_ctx):return {"nav":nav},func(_ctx,kind):return available.call(kind))
 			check(repaired and town.economy.buildings.back().type=="gatehouse","Later-era construction resumes through the paid repair system and preserves its gate")
+	Parcels.View.HousePlanModel.clear_cache()
+	Parcels.View.clear_baked_buildings()
 	print("HISTORIC_CITY_LAYOUT ",checks," checks, ",failures," failures");quit(1 if failures else 0)

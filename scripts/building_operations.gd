@@ -14,6 +14,8 @@ static func valid(state: Dictionary,city: Dictionary,building: Dictionary) -> bo
 		if is_same(item,building):return true
 	return false
 
+const UrbanParcels=preload("res://scripts/urban_building_parcels.gd")
+
 static func overlaps(a: Dictionary,ar: Variant,b: Dictionary,br: Variant) -> bool:
 	return ar!=null and br!=null and absf(float(a.x)-float(b.x))<float(ar.rx)+float(br.rx)-0.15 and absf(float(a.z)-float(b.z))<float(ar.rz)+float(br.rz)-0.15
 
@@ -43,6 +45,8 @@ static func rotate(state: Dictionary,city: Dictionary,building: Dictionary,passa
 			candidate.navWidth=0;candidate.navDepth=0
 			var wall:=Nav.wall_footprint(candidate,0.6);candidate.navWidth=wall.rx;candidate.navDepth=wall.rz
 	else:candidate.buildingRotationV228=fposmod(float(building.get("buildingRotationV228",0))+PI/2,TAU)
+	if UrbanParcels.solid(building) and not UrbanParcels.change_clear(building,candidate,city.economy.buildings,UrbanParcels.View.Period.campaign_age(state,int(city.team))):
+		return {"error":"Pööratud hoone katus või sein ulatuks naaberhooneni."}
 	var next: Variant=Nav.clearance(candidate)
 	if next!=null:
 		for other in city.economy.buildings:
@@ -88,6 +92,9 @@ static func house_upgrade_preview(state: Dictionary,city: Dictionary,building: D
 static func upgrade_house(state: Dictionary,city: Dictionary,building: Dictionary,allow_ai:=false) -> Dictionary:
 	var plan:=house_upgrade_preview(state,city,building,allow_ai)
 	if plan.has("error"):return plan
+	var expanded:=building.duplicate();expanded.houseUpgradeLevelV218=1
+	if not UrbanParcels.change_clear(building,expanded,city.economy.buildings,UrbanParcels.View.Period.campaign_age(state,int(city.team))):
+		return {"error":"Laiem katus ei mahu naaberhoonete vahele."}
 	var stock: Dictionary=city.economy.realms[city.team].resources
 	if not Economy.can_afford(stock,plan.cost):return {"error":"Elamu täiustamiseks ei jätku materjale."}
 	Economy.spend_resources(stock,plan.cost);building.houseUpgradeLevelV218=1

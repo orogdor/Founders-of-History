@@ -75,7 +75,15 @@ static func plan(city:Dictionary,buildings:Array,seed:int,passable:Callable,feat
  # Keep the civic center in the survey even when a market is the furthest parcel.
  for b in homes:
   if b.type in ["market","warehouse","study","cellar"] and b not in core:core.append(b)
- var phase:=hash_(seed,1)*TAU;var base_x:=48+hash_(seed,2)*7;var base_z:=43+hash_(seed,3)*8
+ # In an early town the occupied houses set the size of the first curtain.
+ # The radial function will still widen a sector to protect a real landmark.
+ var houses:=0
+ for b:Dictionary in homes:
+  if b.type=="house":houses+=1
+ var spare:=1.-clampf(float(houses)/10.,0.,1.)
+ var phase:=hash_(seed,1)*TAU
+ var base_x:=48+hash_(seed,2)*7
+ var base_z:=43+hash_(seed,3)*8
  var range_x:=112.5*(24 if wide else 1);var range_z:=97.5*(24 if wide else 1);var anchor:Variant=null
  var rays:=[]
  for i in 32:
@@ -85,14 +93,13 @@ static func plan(city:Dictionary,buildings:Array,seed:int,passable:Callable,feat
   if hit==null or hit.r<24:continue
   var score:float=hit.r+(-14 if hit.kind in ["mountain","cliff"] else 0)
   if anchor==null or score<float(anchor.score):anchor={"r":hit.r,"kind":hit.kind,"angle":a,"score":score}
- # On open land, size the first circuit to the settlement. Keep the surveyed
- # radius when a real cliff or bank can take the place of a built wall.
- var shrink:=1.-clampf(float(homes.size())/8.,0.,1.) if anchor==null else 0.
  var points:=[]
  for i in 32:
   var angle:=i*TAU/32;var ray:Dictionary=rays[i];var base:float=ray.radius;var limit:float=ray.limit
-  if shrink>0.:base=radius(angle,origin,core,base_x-11.*shrink,base_z-10.*shrink,phase,extra)
-  var r:=minf(base,limit-5)
+  # A cliff-backed enclosure needs the original anchor distances and
+  # enough space for towers beside the few usable land approaches.
+  if anchor==null and spare>0.:base=radius(angle,origin,core,base_x-13.*spare,base_z-11.*spare,phase,extra)
+  var r:=minf(maxf(base,26.),limit-5)
   if r<24:return null
   # A shorter scan sees the same first obstacle if it reaches that far.
   var hit:Variant=ray.barrier
