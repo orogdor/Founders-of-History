@@ -67,9 +67,11 @@ static func gather_tree(economy: Dictionary,world: Dictionary,building: Dictiona
 		worker.action="chop" if kind=="tree" else ("gather" if kind=="berry" else ("mine" if kind=="stone" else "hunt"));building.status="Raiub puud" if kind=="tree" else ("Korjab marju" if kind=="berry" else ("Kaevandab" if kind=="stone" else "Jahib ulukeid"));worker.working=true
 		worker.heading=atan2(target.x-worker.x,target.z-worker.z)
 		worker.work=float(worker.work)+dt*multiplier*(0.5 if kind in ["tree","stone"] else 1.0)
-		if worker.work>=resource_definition.cycle:
+		var small_game:=kind=="game" and preload("res://scripts/habitat_fauna.gd").is_hare(target)
+		if small_game:building.status="Jälitab jänest"
+		if worker.work>=float(resource_definition.cycle)*(.64 if small_game else 1.0):
 			if not target.has("capacity"):target.capacity=target.amount
-			worker.carried=minf(float(resource_definition.rate),float(target.amount))
+			worker.carried=minf(float(resource_definition.rate)*(.60 if small_game else 1.0),float(target.amount))
 			if kind=="tree":
 				if not world.has("forestCredits"):world.forestCredits={"0":0.0,"1":0.0}
 				if not world.has("forestryStats"):world.forestryStats={"cut":{"0":0.0,"1":0.0},"planted":{"0":0.0,"1":0.0}}

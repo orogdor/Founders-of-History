@@ -58,6 +58,7 @@ var tree_counts: Dictionary={}
 var tree_biome: String="forest"
 var tree_river:=false
 var tree_mountain:=false
+var near_sea:=false
 var tree_seed:=0
 var river_segments: Array=[]
 var ground_cover: Node3D
@@ -87,6 +88,9 @@ var berry_models: Dictionary = {}
 var nature_lod_timer:=0.0
 var deposit_models: Dictionary = {}
 var fish_models: Dictionary={}
+const HabitatFauna=preload("res://scripts/habitat_fauna.gd")
+var feeding_birds: Array[Dictionary]=[]
+var fish_cell: Dictionary={}
 var people_spacing := preload("res://scripts/person_spacing.gd").new()
 var worker_models: Dictionary = {}
 var worker_motions: Dictionary = {}
@@ -160,6 +164,7 @@ func build(cells: Array, c: int, r: int, terrain_color: Color, biome: String, se
 	tree_biome=biome;tree_temperature=temperature;tree_moisture=moisture;tree_cell=Vector2i(c,r);tree_river=bool(cells[r*Terrain.Grid.COLS+c].get("river",false))
 	tree_mountain=bool(cells[r*Terrain.Grid.COLS+c].get("mountain",false));tree_seed=seed
 	resources = world_data.resources
+	fish_cell=cells[r*Terrain.Grid.COLS+c]
 	var instance := MeshInstance3D.new()
 	var cache_host:=get_parent()
 	if world_heights.size()==cells.size():
@@ -189,8 +194,9 @@ func build(cells: Array, c: int, r: int, terrain_color: Color, biome: String, se
 	landscape_glades=preload("res://scripts/landform_layout.gd").glades(cells,c,r,seed)
 	if host!=null and host.has_method("detail_landscape_for"):landscape_glades.append_array(host.fantasy_sites.glades(Vector2i(c,r)))
 	if host!=null and host.has_method("detail_landscape_for"):landscape_glades.append_array(host.mythic_world.glades(Vector2i(c,r)))
+	near_sea=preload("res://scripts/coastal_habitats.gd").shoreline(Vector2i(c,r),cells)!=null
 	add_nature(biome)
-	if cells[r*Terrain.Grid.COLS+c].land:add_ground_cover(biome)
+	if cells[r*Terrain.Grid.COLS+c].land or near_sea:add_ground_cover(biome)
 
 func display_height(x: float,z: float) -> float:
 	return Terrain.visual_rendered_height(heights,visual_heights,x,z)
@@ -261,7 +267,7 @@ func update_ruins(site: Dictionary) -> void:
 func add_ground_cover(biome: String,share:=1.0) -> void:
 	ground_cover=Node3D.new();ground_cover.set_script(GroundCover);add_child(ground_cover)
 	ground_cover.wetland_footprints=get_meta("wetland_footprints",[])
-	ground_cover.setup(tree_cell.x,tree_cell.y,biome,heights,river_segments,share,visual_heights,resources,tree_seed)
+	ground_cover.setup(tree_cell.x,tree_cell.y,biome,heights,river_segments,share,visual_heights,resources,tree_seed,near_sea)
 
 func add_village_life(host: Node,id: String,team: int,nearby:=false) -> void:
 	if village_life!=null:village_life.queue_free()
@@ -485,7 +491,10 @@ func ensure_fish(resource: Dictionary) -> void:
 		if not ResourceLoader.exists(path):return
 		var fish: Node3D=load(path).instantiate();fish.scale=Vector3.ONE*(0.35/0.990886)
 		fish.position=Vector3(float(resource.x),0.18,float(resource.z));add_child(fish);fish_models[id]=fish
-	fish_models[id].visible=not resource.get("removed",false) and float(resource.get("amount",0))>0
+		var water_height:=Terrain.visual_sample(visual_heights,resource.x,resource.z).w if visual_heights.size()==289 else display_height(resource.x,resource.z)
+		fish.set_meta("fish_water",water_height<0.0)
+		if water_height<0.0:add_feeding_bird(resource,true)
+	fish_models[id].visible=not resource.get("removed",false) and float(resource.get("amount",0))>0 and fish_models[id].get_meta("fish_water",true)
 
 func _process(delta: float) -> void:
 	GroundMaterial.poll()
@@ -610,6 +619,13 @@ func ensure_berry(resource: Dictionary) -> void:
 
 func ensure_animal(resource: Dictionary) -> void:
 	if visible_animals.has(resource.id):return
+	if HabitatFauna.is_hare(resource):
+		var hare:=HabitatFauna.hare()
+		hare.position=Vector3(resource.x,display_height(resource.x,resource.z),resource.z)
+		add_child(hare);visible_animals[resource.id]=hare
+		hare.visible=not resource.get("removed",false) and resource.amount>0 and not nature_hidden(resource)
+		add_feeding_bird(resource,false)
+		return
 	var low:=nature_scene("hirv_low");var high:=nature_scene("hirv_high")
 	var pending_key: String="game:"+str(resource.id)
 	if low==null or high==null:pending_nature[pending_key]={"kind":"game","resource":resource};return
@@ -1220,7 +1236,24 @@ func update_herd_followers(resource: Dictionary,animal: Node3D,nav: Variant,time
 			model.rotation.y=animal.rotation.y
 			AnimalMotion.pose(model,clip,time,float(resource.id)+i*.51)
 
+func add_feeding_bird(resource:Dictionary,sea:bool)->void:
+	if feeding_birds.size()>=5:return
+	var bird:=HabitatFauna.bird(sea)
+	bird.name="Kalakajakas" if sea else "Põldpüü"
+	add_child(bird);bird.visible=false
+	feeding_birds.append({"bird":bird,"resource":resource,"sea":sea,"flush_until":0.0})
+
 func update_fish(time: float) -> void:
+	var remaining:=96.0
+	var host:=get_parent()
+	if not fish_models.is_empty() and not fish_cell.is_empty() and host!=null and host.has_method("city_cell_data") and not host.game.is_empty():
+		remaining=preload("res://scripts/fishery.gd").stock(host.game,fish_cell)
+	for entry:Dictionary in feeding_birds:
+		if not entry.sea:continue
+		var food:Dictionary=entry.resource
+		var feeding:=0.0 if food.get("removed",false) else minf(remaining,food.amount)
+		HabitatFauna.fly(entry.bird,Vector3(food.x,.18,food.z),time,int(food.id)%5,true,feeding)
+		fish_models[food.id].visible=feeding>0.0
 	for id in fish_models:
 		var fish: Node3D=fish_models[id]
 		if fish.visible:AnimalMotion.pose(fish,"swim",time,float(id)*.73)
@@ -1245,12 +1278,33 @@ func update_wildlife(city: Dictionary,time: float,delta: float,nav: Variant,extr
 			continue
 		var state:=wildlife_motion.update(resource,time,minf(0.25,delta),people,hunters,nav)
 		var y:=display_height(state.x,state.z)
+		if HabitatFauna.is_hare(resource):
+			var hop:=absf(sin(time*(10.5 if state.running else 7.4)))*(.28 if state.running else .12) if state.moving and not state.lying else 0.0
+			animal.position=Vector3(state.x,y+hop,state.z)
+			animal.rotation=Vector3(0,float(state.heading)-PI*.5,-.8 if state.lying else -.11*hop)
+			continue
 		animal.position=Vector3(state.x,y+(0.35 if state.lying else 0.0),state.z)
 		animal.rotation=Vector3(PI*0.46 if state.lying else 0,float(state.heading)-PI/2,0.0)
 		var clip: String="run" if state.running else "walk" if state.moving else "graze" if state.grazing else "idle"
 		for model: Node3D in animal.get_children():
 			if model.visible:AnimalMotion.pose(model,clip,time,float(resource.id),state.lying)
 		update_herd_followers(resource,animal,nav,time,clip)
+	for entry:Dictionary in feeding_birds:
+		if entry.sea:continue
+		var quarry:Dictionary=entry.resource
+		var bird:Node3D=entry.bird
+		var hare:Node3D=visible_animals.get(quarry.id)
+		bird.visible=hare!=null and hare.visible
+		if not bird.visible:continue
+		var at:=Vector2(quarry.x,quarry.z)+Vector2(1.6,-1.1)
+		if nav!=null and not nav.is_open(at.x,at.y):at=Vector2(quarry.x,quarry.z)
+		var ground:=Vector3(at.x,display_height(at.x,at.y)+.13,at.y)
+		for p:Dictionary in people:
+			if Vector2(p.x,p.z).distance_squared_to(at)<64.0:entry.flush_until=time+5.0;break
+		if time<float(entry.flush_until):HabitatFauna.fly(bird,ground,time,int(quarry.id)%5,false,1.0)
+		else:
+			bird.position=ground;bird.rotation=Vector3(0,float(quarry.id)+.26*sin(time*.8),-.11*absf(sin(time)))
+			bird.get_node("Left").rotation.x=-1.27;bird.get_node("Right").rotation.x=1.27
 
 func play_deliveries(points: Array[Vector2]) -> void:
 	for at in points:Feedback.work_sound(self,Vector3(at.x,display_height(at.x,at.y),at.y),"delivery")

@@ -8,6 +8,10 @@ on:
       - '.github/workflows/windows-hd.yml'
       - 'scripts/household_exterior.gd'
       - 'scripts/house_site_plans.gd'
+      - 'scripts/coastal_*'
+      - 'scripts/habitat_fauna.gd'
+      - 'scripts/visual_elevation.gd'
+      - 'scripts/*terrain_paint.gdshaderinc'
       - 'tools/bake_hd_textures.cjs'
       - 'tools/bake_hd_tree_resources.gd'
 
@@ -58,6 +62,8 @@ jobs:
           grep -q PAINTED_VARIANTS_OK "$RUNNER_TEMP/test.log"
           godot --headless --path "$stage" --script res://tests/house_site_plans.gd --quit-after 30 | tee "$RUNNER_TEMP/houses.log"
           grep -q HOUSE_PLANS_OK "$RUNNER_TEMP/houses.log"
+          godot --headless --path "$stage" --script res://tests/coastal_habitats.gd --quit-after 60 | tee "$RUNNER_TEMP/coast.log"
+          grep -q COASTAL_HABITATS_OK "$RUNNER_TEMP/coast.log"
           mkdir "$RUNNER_TEMP/windows-hd"
           godot --headless --quiet --path "$stage" --export-release 'Windows Desktop' "$RUNNER_TEMP/windows-hd/Founders-of-History.exe"
       - name: Package and publish the verified game

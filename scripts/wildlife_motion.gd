@@ -146,7 +146,7 @@ func update(resource: Dictionary,time: float,dt: float,people: Array,hunters: Di
 			if hunter!=null and int(person.get("hunterOf",-1))==id:continue
 			var d:=Vector2(float(person.x)-float(a.x),float(person.z)-float(a.z)).length()
 			if d<nearest:nearest=d;threat=person
-		if threat!=null and nearest<9:
+		if threat!=null and nearest<(13.0 if preload("res://scripts/habitat_fauna.gd").is_hare(resource) else 9.0):
 			a.mode="flee";a.from=Vector2(float(threat.x),float(threat.z));a.until=time+3
 		if a.mode=="flee":
 			var direction: Vector2=Vector2(float(a.x),float(a.z))-a.from;var distance:=direction.length()

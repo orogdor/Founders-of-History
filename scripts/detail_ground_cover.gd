@@ -4,8 +4,14 @@ const Terrain=preload("res://scripts/detail_terrain.gd")
 const Landscape=preload("res://scripts/detail_landscape.gd")
 const PaintedTrees=preload("res://scripts/painted_tree_models.gd")
 const Nature=preload("res://scripts/detail_nature_models.gd")
+const Coast=preload("res://scripts/coastal_habitats.gd")
+const Flora=preload("res://scripts/coastal_flora.gd")
+var habitat_anchors:Dictionary={}
+var coast_tile:=Vector2i.ZERO
 const ROCKS := ["stone", "boulder", "ledge"]
-const FOOTPRINTS := {"stone": 0.42, "boulder": 1.7, "ledge": 4.42, "shrub": 0.97, "drybush": 0.46, "log": 0.82}
+const SHORE_STONES := {"shingle": "stone", "shore_boulder": "boulder", "shore_shelf": "ledge"}
+const STONE_HABITATS := {"shingle":[1,6,8], "shore_boulder":[8], "shore_shelf":[4,6]}
+const FOOTPRINTS := {"shingle":0.48, "shore_boulder":1.7, "shore_shelf":4.42, "stone": 0.42, "boulder": 1.7, "ledge": 4.42, "shrub": 0.97, "drybush": 0.46, "log": 0.82}
 static var meshes: Dictionary={}
 var heights: Array=[]
 var visual_heights:=PackedVector4Array()
@@ -43,7 +49,9 @@ static func fbm(x: float,z: float,seed: float) -> float:
 	return noise(x,z,seed)*0.6+noise(x*2.1,z*2.1,seed+7)*0.3+noise(x*4.3,z*4.3,seed+13)*0.1
 
 static func mesh_for(name: String, variant := 0) -> Mesh:
+	if name in Flora.TYPES:return Flora.mesh_for(name)
 	if name in ["grass","tall"]:return PaintedTrees.grass_mesh(name=="tall")
+	if name in SHORE_STONES:return Nature.rock_mesh(SHORE_STONES[name],variant)
 	if name in ROCKS:return Nature.rock_mesh(name, variant)
 	if name=="shrub":return Nature.shrub_mesh(variant)
 	if meshes.has(name):return meshes[name]
@@ -57,6 +65,11 @@ static func mesh_for(name: String, variant := 0) -> Mesh:
 		var source: Material=mesh.surface_get_material(index)
 		if source is BaseMaterial3D:
 			var material: BaseMaterial3D=source.duplicate();material.vertex_color_use_as_albedo=true;material.cull_mode=BaseMaterial3D.CULL_DISABLED;mesh.surface_set_material(index,material)
+			if name.begins_with("flower_") or name in ["fern","drybush"]:
+				var waving:=ShaderMaterial.new();waving.shader=Flora.PAINT
+				waving.set_shader_parameter("tint",material.albedo_color)
+				if material.albedo_texture!=null:waving.set_shader_parameter("pigment",material.albedo_texture)
+				mesh.surface_set_material(index,waving)
 	meshes[name]=mesh;scene.free();return mesh
 
 ## Mudelid, mille tipuvärv on liiga tume (kaktus paistis õhtuvalguses musta postina).
@@ -81,7 +94,7 @@ static func first_mesh(node: Node) -> MeshInstance3D:
 		if found!=null:return found
 	return null
 
-func setup(c: int,r: int,visual_biome: String,tile_heights: Array,water: Array,share:=1.0,visual:=PackedVector4Array(),resources: Array=[],world_seed:=0) -> void:
+func setup(c: int,r: int,visual_biome: String,tile_heights: Array,water: Array,share:=1.0,visual:=PackedVector4Array(),resources: Array=[],world_seed:=0,near_sea:=false) -> void:
 	tile_origin=Vector2(c*225,r*195);forest_seed=world_seed
 	seed_value=posmod(c*193+r*337+world_seed,20000);biome=visual_biome.trim_prefix("coastal_")
 	heights=tile_heights;visual_heights=visual;river_segments=water;fraction=share
@@ -90,6 +103,28 @@ func setup(c: int,r: int,visual_biome: String,tile_heights: Array,water: Array,s
 		if resource.kind=="tree" and not resource.get("removed",false) and float(resource.get("amount",0))>0:
 			standing_trees.append(Vector2(float(resource.x),float(resource.z)))
 	woods=biome in ["forest","taiga","jungle"];arid=biome in ["desert","mesa"];cold=biome in ["tundra","snow","snow_mountain"];dry=arid or cold or biome=="steppe"
+	coast_tile=Vector2i(c,r)
+	if near_sea:
+		for row in 13:
+			for col in 15:
+				var p:=Vector2((col-7)*15.0,(row-6)*15.0)
+				var h:=Terrain.visual_rendered_height(heights,visual_heights,p.x,p.y)
+				if h<-.45 or h>2.8:continue
+				var profile:=Coast.kind(Coast.local_at(coast_tile,p),forest_seed)
+				for species:String in ["rush","marram","sea_thrift","juniper","shingle","shore_boulder","shore_shelf"]:
+					var suitable:bool=profile in STONE_HABITATS[species] if species in SHORE_STONES else Flora.matches(species,profile)
+					if not suitable:continue
+					if not habitat_anchors.has(species):habitat_anchors[species]=[]
+					habitat_anchors[species].append(p)
+		# A reed bed or shingle bank fills connected patches of suitable shore.
+		var density:={"rush":13.0,"marram":5.0,"sea_thrift":4.0,"juniper":1.3,"shingle":11.0,"shore_boulder":2.1,"shore_shelf":.32}
+		for species:String in habitat_anchors:
+			var variants:=2 if species in SHORE_STONES else 1
+			var amount:=minf(720 if species=="rush" else 480,habitat_anchors[species].size()*float(density[species]))
+			for variant in variants:add_job(species,amount/variants,variant,species in ["shore_shelf","shore_boulder"])
+		# The landward edge may cross a tile whose centre is at sea.
+		if biome=="sea":return
+	if biome in ["hills","mountain","snow_mountain"]:add_job("alpine_bloom",65)
 	var grass:=0.12 if arid else 0.55 if cold else 0.7 if biome=="jungle" else 1.0
 	var tall:=0.05 if arid else 1.5 if biome=="steppe" else 0.2 if cold else 1.0
 	var flower:=0.0 if arid else 0.2 if cold else 0.45 if biome=="steppe" else 1.25 if biome=="grassland" else 1.0
@@ -133,24 +168,38 @@ func _process(_delta: float) -> void:
 		var name: String=job.name
 		var i: int=int(job.tries)+int(job.salt)
 		var x: float=(hash_value(i,seed_value,1)-0.5)*221;var z: float=(hash_value(i,seed_value,2)-0.5)*191
+		var littoral:bool=name in SHORE_STONES or name in ["rush","marram","sea_thrift","juniper"]
+		if littoral:
+			var available:Array=habitat_anchors[name]
+			var anchor:Vector2=available[posmod(i,available.size())]
+			x=anchor.x+x*.10;z=anchor.y+z*.11
+			var habitat:=Coast.kind(Coast.local_at(coast_tile,Vector2(x,z)),forest_seed)
+			if name in SHORE_STONES:
+				if habitat not in STONE_HABITATS[name]:continue
+			elif not Flora.matches(name,habitat):continue
+			if name=="rush" and habitat==2 and hash_value(i,seed_value,16)>.28:continue
 		var meadow:=fbm(x/38,z/38,seed_value+11);var field:=chance(name,x,z,meadow,int(job.variant))
 		if hash_value(i,seed_value,3)>field:continue
 		var size:=scale_for(name,i)
 		var radius:=size*float(FOOTPRINTS.get(name,0.0))
 		var point:=Vector2(x,z)
 		if blocked(point,radius):continue
-		if name in ["boulder","ledge"] and near_deposit(point,radius):continue
+		if name in ["boulder","ledge","shore_shelf","shore_boulder"] and near_deposit(point,radius):continue
 		if name=="ledge" and not woods and near_tree(point,radius+3.3):continue
 		var y:=Terrain.visual_rendered_height(heights,visual_heights,x,z)
-		if y<0.25:continue
+		if littoral:
+			var minimum:=-.65 if name in SHORE_STONES else -.24 if name=="rush" else .13
+			if y<minimum or y>(4.1 if name=="juniper" else 2.2):continue
+		elif y<0.25:continue
 		var yaw:=hash_value(i,seed_value,4)*TAU
 		var basis:=Basis(Vector3.UP,yaw)
 		var sink:=0.0
-		if name in ROCKS:
+		if name in ROCKS or name in SHORE_STONES:
 			var gx:=Terrain.visual_rendered_height(heights,visual_heights,x+2,z)-y
 			var gz:=Terrain.visual_rendered_height(heights,visual_heights,x,z+2)-y
+			if name=="shore_shelf":basis=Basis(Vector3.UP,atan2(gx,gz)+hash_value(i,seed_value,6)*.3)
 			basis=Basis(Vector3(1,gx*0.45,0),Vector3(-gx*0.45,1,-gz*0.45),Vector3(0,gz*0.45,1)).orthonormalized()*basis
-			sink=size*(0.26 if name=="ledge" else 0.04)
+			sink=size*(0.26 if name in ["ledge","shore_shelf"] else 0.04)
 		var transform:=Transform3D(basis.scaled(Vector3.ONE*size),Vector3(x,y-sink,z))
 		var multi: MultiMesh=job.multi;var n:=int(job.count);multi.set_instance_transform(n,transform)
 		var tint:=0.85+hash_value(i,seed_value,12)*0.3
@@ -183,9 +232,13 @@ func chance(name: String,x: float,z: float,meadow: float,variant: int) -> float:
 	return 0.7
 
 func scale_for(name: String,i: int) -> float:
+	if name in Flora.TYPES:return (1.25 if name=="rush" else 1.0)*(.88+hash_value(i,seed_value,23)*.62)
 	if name in ["grass","tall"]:return 0.92+hash_value(i,seed_value,7 if name=="grass" else 8)*(1.55 if name=="tall" else 0.92)
 	if name.begins_with("flower_"):return 0.76+hash_value(i,seed_value,9)*0.62
 	match name:
+		"shingle":return .25+hash_value(i,seed_value,7)*.69
+		"shore_boulder":return .85+pow(hash_value(i,seed_value,9),1.4)*1.28
+		"shore_shelf":return .72+hash_value(i,seed_value,11)*.60
 		"stone":return 0.35+pow(hash_value(i,seed_value,11),2)*(1.22 if biome in ["mountain","snow_mountain","hills"] else 0.76)
 		"boulder":return 0.57+pow(hash_value(i,seed_value,11),1.6)*0.69
 		"ledge":return 0.86+hash_value(i,seed_value,11)*0.63

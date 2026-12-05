@@ -403,6 +403,7 @@ func terrain_color(i: int) -> Color:
 	return Color(wooded[biome] if forest and wooded.has(biome) else palette[biome])
 
 func build_world(saved_world: Dictionary = {}) -> void:
+	RenderingServer.global_shader_parameter_set(&"founders_coast_phase",preload("res://scripts/coastal_habitats.gd").phase(int(game.seed)))
 	prepared_city_terrain.clear()
 	river_navigation_cache.clear()
 	detail_pick_heights.clear()

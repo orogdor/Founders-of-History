@@ -1,3 +1,4 @@
+#include "res://scripts/coastal_pigment.gdshaderinc"
 float h149(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float n149(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(h149(i),h149(i+vec2(1.0,0.0)),f.x),mix(h149(i+vec2(0.0,1.0)),h149(i+vec2(1.0,1.0)),f.x),f.y);}
 float f149(vec2 p){return n149(p)*0.55+n149(p*2.07+17.3)*0.30+n149(p*4.31+41.9)*0.15;}
@@ -58,15 +59,20 @@ vec3 paint_world(vec3 surface_pos, vec3 surface_normal, vec3 base_color, float r
  float beach=(1.0-smoothstep(0.7,5.8,raw_height))*0.69;
  if(beach>0.02){
   vec4 sand=painted_regions(painted_sand,pigment_uv/125.0,lp/420.0);
-  col=mix(col,mix(beach_color.rgb,sand.rgb,.35),beach);
+  vec3 shore_rock=texture(painted_stone,pigment_uv/83.0).rgb;
+  vec3 coast=coastal_paint(lp,mix(beach_color.rgb,sand.rgb,.35),shore_rock,mid,smoothstep(.7,4.0,raw_height),broad);
+  col=mix(col,coast,min(1.0,beach*1.32));
   surface_height=mix(surface_height,sand.a,beach);
  }
  vec3 geometric=cross(dFdx(surface_pos),dFdy(surface_pos));
  float steep=1.0-abs(geometric.y)/max(length(geometric),0.00001);
- float exposure=cliff_exposure*smoothstep(0.09,0.36,max(slope,steep));
+ float shore_face=raw_height<22.0 ? coastal_bedrock(lp)*(1.0-smoothstep(8.0,22.0,raw_height)) : 0.0;
+ float exposure=max(cliff_exposure,shore_face)*smoothstep(0.09,0.36,max(slope,steep));
  if(exposure>0.001){
   vec2 strata=vec2(dot(lp,vec2(0.034,0.023)),-elev*0.036);
   vec3 face_color=mix(vec3(0.25,0.24,0.20),texture(painted_stone,strata).rgb,0.42);
+  float bedding=sin(elev*0.82+lp.x*0.105+lp.y*0.058+2.0*broad);
+  face_color*=.90+.16*smoothstep(-.46,.38,bedding);
   col=mix(col,face_color*(0.78+0.29*mid),exposure);
  }
  float snow_line=118.0+broad*22.0;float snow=smoothstep(snow_line,snow_line+12.0,elev)*(1.0-smoothstep(0.40,0.68,slope+fine*0.1));

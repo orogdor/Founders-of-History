@@ -1,3 +1,4 @@
+#include "res://scripts/coastal_pigment.gdshaderinc"
 float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(h(i),h(i+vec2(1.0,0.0)),f.x),mix(h(i+vec2(0.0,1.0)),h(i+vec2(1.0,1.0)),f.x),f.y);}
 float fractal(vec2 p){return n(p)*0.55+n(p*2.07+17.3)*0.30+n(p*4.31+41.9)*0.15;}
@@ -59,7 +60,8 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
   }
  }
  vec3 surface=mix(distant,ground.rgb,near_amount);
- float sand=1.0-smoothstep(0.4+shore_variation,1.15+shore_variation,raw_height);
+ vec2 atlas=point/vec2(4.5,3.9)+vec2(-625.0,-525.0);
+ float sand=1.0-smoothstep(0.66+shore_variation,2.3+shore_variation,raw_height);
  float relief=mix(0.5,ground.a,near_amount);
  if(sand>0.01){
   float coastal_detail=1.0-smoothstep(60.0,145.0,length(view_vertex));
@@ -67,7 +69,11 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
   if(coastal_detail>0.02){grain=painted_regions(painted_sand,point*0.59,point/17.0);}
   float sand_tone=mix(0.58,0.73,broad*0.48+brush*0.42+fine*0.10);
   float grain_tone=(dot(grain.rgb,vec3(0.30,0.59,0.11))-0.25)*0.30*coastal_detail;
-  surface=mix(surface,sand_color.rgb*(sand_tone+grain_tone),sand);
+  float bedding=.5+.5*sin(point.x*.74+point.y*.31+brush*2.7);
+  vec3 coastal_rock=texture(scree,point*.49).rgb;
+  vec3 beach=coastal_paint(atlas,sand_color.rgb*(sand_tone+grain_tone),coastal_rock,
+    clamp(brush*.54+fine*.46,0.0,1.0),smoothstep(.08,.86,raw_height),bedding);
+  surface=mix(surface,beach,sand);
   relief=mix(relief,mix(0.5,grain.a,coastal_detail*0.32),sand);
  }
  float damp=1.0-smoothstep(0.11,0.61+shore_variation*0.16,raw_height);
@@ -75,12 +81,15 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
  vec3 bed=vec3(surface_tile.x,surface_height,surface_tile.y);
  vec3 geometric=cross(dFdx(bed),dFdy(bed));
  float steep=1.0-abs(geometric.y)/max(length(geometric),0.00001);
- float face=scarp_exposure*smoothstep(0.055,0.28,max(surface_slope,steep));
+ float shore_face=raw_height<6.0 ? coastal_bedrock(atlas)*(1.0-smoothstep(2.0,6.0,raw_height)) : 0.0;
+ float face=max(scarp_exposure,shore_face)*smoothstep(0.055,0.28,max(surface_slope,steep));
  if(face>0.001){
   vec2 strata=vec2(dot(point,vec2(0.018,0.013)),-surface_height*0.023);
   strata+=vec2(fractal(strata*0.46+7.0),fractal(strata*0.62))*0.33;
   vec3 stone=texture(limestone,strata).rgb;
   stone=mix(stone,texture(limestone,strata*0.44+vec2(0.52,0.18)).rgb,0.37);
+  float bedding=sin(surface_height*1.57+point.x*.115+point.y*.064+1.8*broad);
+  stone*=.87+.22*smoothstep(-.65,.38,bedding);
   surface=mix(surface,stone*vec3(0.88,0.88,0.81),face);
  }
  normal=painted_relief(view_vertex,normal,relief,0.036*mix(0.13,1.0,fine_detail));

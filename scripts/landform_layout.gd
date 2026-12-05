@@ -108,7 +108,7 @@ func local_features(host:Node,c:int,r:int,cliffs_only:bool) -> Array:
 			elif cell.h<28:
 				var p:=a+normal*(float(points[i].width)+0.4)*(1.0 if roll<0.25 else -1.0)
 				part(rows,"reeds",p,Vector3(3.0,2.1,2.1),yaw+i,i)
-	elif roll<.26 and add_headland(rows,host,c,r,roll,yaw):
+	elif add_headland(rows,host,c,r,roll,yaw):
 		return rows
 	elif cliffs_only:return rows
 	elif cell.h>2.5 and cell.h<18 and float(host.moisture[index])>0.56 and roll<0.098:
@@ -204,6 +204,8 @@ static func add_headland(rows:Array,host:Node,c:int,r:int,roll:float,phase:float
 		if tile.x>=0 and tile.x<Grid.COLS and tile.y>=0 and tile.y<Grid.ROWS and not host.grid[tile.y*Grid.COLS+tile.x].land:
 			sea_dir+=Vector2(dir)
 	if sea_dir.length_squared()<.5:return false
+	var shore:Variant=preload("res://scripts/coastal_habitats.gd").shoreline(Vector2i(c,r),host.grid)
+	if shore==null or preload("res://scripts/coastal_habitats.gd").rock_weight(shore,int(host.game.seed))<.55:return false
 	sea_dir=sea_dir.normalized()
 	var along:=sea_dir.orthogonal()
 	var points:Array[Vector2]=[]
@@ -219,9 +221,10 @@ static func add_headland(rows:Array,host:Node,c:int,r:int,roll:float,phase:float
 			if Terrain.height_at(host.world_height_samples,mid.x,mid.y)>1.:dry=mid
 			else:wet=mid
 		points.append(dry-sea_dir*5.5)
-		crests.append(-1.5+smoothstep(.0,.28,t)*smoothstep(.0,.32,1.-t)*(9.+2.8*sin(t*5+phase)))
+		var rock:=preload("res://scripts/coastal_habitats.gd").rock_weight(points.back(),int(host.game.seed))
+		crests.append(-1.5+rock*smoothstep(.0,.28,t)*smoothstep(.0,.32,1.-t)*(10.5+2.8*sin(t*5+phase)))
 	append_bank(rows,points,crests,sea_dir,5.1,c+r,"coast")
-	if roll<.12:
+	if roll<.12 and crests[4]>4.0:
 		var origin:=points[4]
 		part(rows,"sea_arch",origin,Vector3(6,crests[4],12),atan2(sea_dir.x,sea_dir.y),c+r)
 		rows.back()["setting"]="coast"

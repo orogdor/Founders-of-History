@@ -47,8 +47,11 @@ var trend_clock:=0.0
 const HEADER_STOCK := [["gold","Kuld",0.166],["food","Toit",0.222],["wood","Puit",0.278],["stone","Kivi",0.334]]
 var tile_panel: PanelContainer
 var tile_title: Label
-var tile_present: Label
-var tile_missing: Label
+var tile_resources: HFlowContainer
+var tile_hint: Label
+var tile_resource_stamp: Array=[]
+const TILE_ART={"wood":"ui-art-v263_res_wood","stone":"ui-art-v263_res_stone","water":"ui-art-v263_res_water","grain":"ui-art-v263_res_grain","game":"tech/hunting","fish":"tech/fishing","clay":"ui-art-v263_res_clay","copper":"ui-art-v263_res_copper","tin":"ui-art-v263_res_tin","ore":"ui-art-v263_res_iron","coal":"ui-art-v263_res_coal","oil":"tech/oil_drilling"}
+const TILE_LABELS={"wood":"Mets","stone":"Kivi","water":"Magevesi","grain":"Viljakas maa","game":"Ulukid","fish":"Kala","clay":"Savi","copper":"Vasemaak","tin":"Tinamaak","ore":"Rauamaak","coal":"Kivisüsi","oil":"Naftamaardla"}
 var resource_details_open:=false
 var tile_clock:=0.0
 var ui_font: SystemFont
@@ -104,8 +107,8 @@ func _ready() -> void:
 	tile_panel.add_theme_stylebox_override("panel",tile_style);tile_panel.theme=legacy_panel.theme;add_child(tile_panel)
 	var tile_body:=VBoxContainer.new();tile_body.add_theme_constant_override("separation",5);tile_panel.add_child(tile_body)
 	tile_title=Label.new();tile_body.add_child(tile_title)
-	tile_present=Label.new();tile_present.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;tile_present.add_theme_color_override("font_color",Color("a8d9a7"));tile_body.add_child(tile_present)
-	tile_missing=Label.new();tile_missing.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;tile_missing.add_theme_color_override("font_color",Color("e6b184"));tile_body.add_child(tile_missing)
+	tile_resources=HFlowContainer.new();tile_resources.add_theme_constant_override("h_separation",3);tile_body.add_child(tile_resources)
+	tile_hint=Label.new();tile_hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;tile_hint.hide();tile_body.add_child(tile_hint)
 	opening_guide = OpeningGuide.new()
 	opening_guide.host = host
 	opening_guide.hud = self
@@ -333,8 +336,8 @@ func layout() -> void:
 	if tile_panel!=null:
 		var tile_width:=minf(340.0*ui_scale,maxf(180.0,viewport.x*0.40))
 		tile_panel.position=Vector2(viewport.x-tile_width-10.0,60.0*ui_scale);tile_panel.custom_minimum_size=Vector2(tile_width,0);tile_panel.size=Vector2(tile_width,0)
-		if tile_present!=null:tile_present.custom_minimum_size.x=tile_width-25
-		if tile_missing!=null:tile_missing.custom_minimum_size.x=tile_width-25
+		if tile_resources!=null:tile_resources.custom_minimum_size.x=tile_width-25
+		if tile_hint!=null:tile_hint.custom_minimum_size.x=tile_width-25
 
 func layout_narrow_header(viewport: Vector2) -> void:
 	var w:=viewport.x
@@ -498,22 +501,45 @@ func toggle_resource_layer() -> void:
 func refresh_tile_resources() -> void:
 	if tile_panel==null:return
 	var position: Vector2i=host.selected if host.selected.x>=0 and host.selected.y>=0 else host.player
-	if host.detail_mode and not host.detail_inspection:position=host.player
+	if host.detail_mode and is_instance_valid(host.detail_root):position=host.detail_root.tree_cell
 	var key:=str(position.x)+":"+str(position.y)
 	var show: bool=resource_overlay.manual or (host.selected_entity=="settler" and (not host.city_created or host.settler_mode))
 	tile_panel.visible=resource_details_open and show and host.battle_view==null and (host.reveal_all or host.game.explored[0].has(key))
 	if not tile_panel.visible:return
 	var cell: Dictionary=host.grid[position.y*host.Grid.COLS+position.x]
 	if cell.land:host.city_cell_data({"c":position.x,"r":position.y})
-	var existing:=PackedStringArray();var missing:=PackedStringArray()
-	var names: Dictionary={"wood":"Mets","stone":"Kivi","water":"Magevesi","grain":"Viljakas maa","game":"Ulukid","fish":"Kala","clay":"Savi","copper":"Vasemaak","tin":"Tinamaak","ore":"Rauamaak","oil":"Naftamaardla"}
-	for resource in cell.get("deposits",{}):
-		if cell.deposits[resource] and (resource!="oil" or "oil_drilling" in host.game.research[0].known):existing.append(str(names.get(resource,Economy.DATA.data.resource_names.get(resource,resource))))
-	for resource in ["wood","stone","water","grain","game","fish"]:
-		if not cell.get("deposits",{}).get(resource,false):missing.append(names[resource])
-	tile_title.text="Ruut %d:%d · ressursid" % [position.x+1,position.y+1]
-	tile_present.text="Olemas: "+(", ".join(existing) if not existing.is_empty() else "—")
-	tile_missing.text="Ruudul puudub: "+(", ".join(missing) if not missing.is_empty() else "—")
+	var deposits:Dictionary=cell.get("deposits",{})
+	var oil_known:bool="oil_drilling" in host.game.research[0].known
+	var stamp:=[position,hash(deposits),int(host.game.seed),oil_known]
+	if tile_resource_stamp==stamp:return
+	tile_resource_stamp=stamp
+	for node in tile_resources.get_children():
+		tile_resources.remove_child(node);node.queue_free()
+	tile_hint.hide()
+	var shore:Variant=preload("res://scripts/coastal_habitats.gd").shoreline(position,host.grid)
+	var place_name:="Ruut %d · %d" % [position.x+1,position.y+1]
+	if shore is Vector2:
+		var coast=preload("res://scripts/coastal_habitats.gd")
+		place_name=coast.NAMES[coast.kind(shore,int(host.game.seed))]+" · "+place_name
+	tile_title.text=place_name
+	for key_id:String in TILE_ART:
+		var present:=bool(deposits.get(key_id,false))
+		if key_id=="oil" and not oil_known:continue
+		if not present and key_id not in ["wood","stone","water","grain","game","fish"]:continue
+		var button:=Button.new()
+		button.icon=load("res://assets/ui/"+TILE_ART[key_id]+".webp")
+		button.expand_icon=true;button.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		button.custom_minimum_size=Vector2(40,40)
+		button.self_modulate=Color.WHITE if present else Color(.55,.55,.55,.78)
+		var caption:=str(TILE_LABELS[key_id])+(" · olemas" if present else " · puudub")
+		if present and key_id=="game":caption+=". Lendu tõusev põldpüü reedab jänese asukoha."
+		if present and key_id=="fish":caption+=". Merel näitavad kajakad toituvat kalaparve."
+		button.tooltip_text=caption;button.accessibility_name=caption
+		button.pressed.connect(show_resource_hint.bind(caption))
+		tile_resources.add_child(button)
+
+func show_resource_hint(caption:String)->void:
+	tile_hint.text=caption;tile_hint.show()
 
 func open_stores(kind: String) -> void:
 	if stores_panel.visible and stores_kind==kind:stores_panel.visible=false;return

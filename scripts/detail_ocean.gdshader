@@ -39,7 +39,7 @@ void fragment(){
  water=mix(water,pigment.rgb,.20*(1.0-shore*.65));
  NORMAL=painted_relief(VERTEX,NORMAL,pigment.a,.022);
  float grazing=pow(1.0-clamp(abs(dot(NORMAL,VIEW)),0.0,1.0),4.0);
- float absorption=mix(0.13,0.95,smoothstep(0.0,1.74,depth));
+ float absorption=mix(0.26,0.96,smoothstep(0.0,1.24,depth));
  ALBEDO=mix(water, vec3(0.64,0.72,0.67), breakers);
  ROUGHNESS=mix(0.32,0.60,shore);METALLIC=0.0;
  ALPHA=max(breakers*0.67,min(0.96,absorption+grazing*0.32))*smoothstep(0.0,0.07,depth);

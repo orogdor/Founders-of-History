@@ -134,7 +134,8 @@ func add_known_nature(host: Node,tile: Node3D,at: Vector2i,heights: Array,index:
 	nature.tree_seed=int(host.game.seed);nature.tree_mountain=bool(host.grid[index].get("mountain",false))
 	nature.landscape_glades=preload("res://scripts/landform_layout.gd").glades(host.grid,at.x,at.y,int(host.game.seed))
 	tile.add_child(nature);nature.add_nature(nature.tree_biome)
-	if host.grid[index].land:
+	nature.near_sea=preload("res://scripts/coastal_habitats.gd").shoreline(at,host.grid)!=null
+	if host.grid[index].land or nature.near_sea:
 		nature.add_ground_cover(nature.tree_biome,0.12)
 		if nature.ground_cover!=null:nature.ground_cover.set_roads(tile.get_meta("road_segments",[]))
 	var buildings: Array=city.economy.buildings if city!=null else Discoveries.village_layout(village) if village!=null else []

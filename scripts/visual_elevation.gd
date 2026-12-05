@@ -39,11 +39,23 @@ static func base(heights: PackedFloat32Array,x: float,z: float,seed: int) -> flo
 	var coast_weight:=1.0-smooth((absf(h-0.72)-2.5)/4.5)
 	if coast_weight>0.0:
 		h=lerpf(h,rounded_coast(heights,x,z,h),coast_weight)
+	var shore_relief:=0.0
+	if h>0.72 and h<20.0:
+		var grid_pos:=(Vector2(x,z)-Vector2(Grid.ORIGIN_X,Grid.ORIGIN_Z))/Grid.TILE-Vector2(0.5,0.5)
+		var corner:=Vector2i(grid_pos.floor())
+		var uv:=grid_pos-Vector2(corner)
+		var water_weight:=0.0
+		for j in 2:
+			for i in 2:
+				if sample_at(heights,corner.x+i,corner.y+j)<0.0:
+					water_weight+=(uv.x if i==1 else 1.0-uv.x)*(uv.y if j==1 else 1.0-uv.y)
+		if water_weight>0.0:
+			shore_relief=preload("res://scripts/coastal_habitats.gd").relief(Vector2(x,z),h,seed)*smoothstep(0.0,0.22,water_weight)
 	var sub:=maxf(0.0,0.72-h)
 	var ocean_floor:=2.5*smooth(sub/7.0)+sub*0.10 if sub>0 else 0.0
 	var lowland:=smooth((h-2.5)/5.0)*(1.0-smooth((h-22.0)/14.0))
 	var steep:=smooth((h-18.0)/19.0)
-	if lowland==0.0 and steep==0.0:return h-ocean_floor
+	if lowland==0.0 and steep==0.0:return h+shore_relief-ocean_floor
 	var wx:=x+(seeded_smooth(x/97+11.3,z/97+4.1,seed)-0.5)*70.0
 	var wz:=z+(seeded_smooth(x/97+31.7,z/97+52.9,seed)-0.5)*70.0
 	var roll:=0.0
@@ -55,7 +67,11 @@ static func base(heights: PackedFloat32Array,x: float,z: float,seed: int) -> flo
 		var r3:=pow(1.0-absf(2.0*seeded_smooth(wx/31+43,wz/31+27,seed)-1.0),2)
 		var scarp:=smooth((r2-0.55)/0.18)*(6.0+10.0*r1)
 		relief=steep*(18.0+50.0*r1+30.0*r2*(0.35+0.65*r1)+9.0*r3*(0.4+0.6*r2)+scarp)
-	return h+roll+relief-ocean_floor
+	if steep>0.0:
+		# A continuous crest feeding smaller spurs and intervening saddles.
+		var fold:=absf(sin(wx*0.021+wz*0.013+1.55*sin(wz*0.024)))
+		relief+=14.0*steep*steep*(1.0-smoothstep(0.04,0.55,fold))
+	return h+shore_relief+roll+relief-ocean_floor
 
 # Round corners inherited from the campaign's square cells. Sample the
 # underlying elevations before the seabed and terrain relief are applied.

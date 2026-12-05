@@ -41,6 +41,9 @@ static func create(cells: Array,cell: Dictionary,visual_biome: String,seed: int)
 		var dry:=kind>=3 or Terrain.atlas_height(cells,wx+x/4.5,wz+z/3.9)>tree_line
 		if kind==0 and preload("res://scripts/landform_layout.gd").in_glade(Vector2(wx+x/4.5,wz+z/3.9),clearings):dry=false
 		resources.append({"id":resources.size(),"kind":["tree","stone","ore","game","fish"][kind],"x":x,"z":z,"amount":96 if kind>=3 else (420 if kind>0 else 32),"removed":not dry,"cleared":not dry})
+	for resource:Dictionary in resources:
+		if resource.kind=="game":
+			resource.species="hare" if posmod(int(resource.id)+c+3*r+seed,4)==1 else "deer"
 	var world: Dictionary={"resources":resources,"heat":{},"revision":0,"foodResourcesVersion":1}
 	var mineral_cell: Dictionary={"c":c,"r":r,"detail":{"heights":heights},"deposits":cell.deposits}
 	Minerals.consolidate(world,mineral_cell,[],func(x,z):return Terrain.atlas_height(cells,wx+x/4.5,wz+z/3.9)>firm_line)

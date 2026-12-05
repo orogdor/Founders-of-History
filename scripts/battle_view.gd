@@ -112,7 +112,8 @@ func build_nature_tile(dc: int,dr: int) -> void:
  nature.tree_biome=host.visual_biome(index);nature.tree_temperature=float(host.heat[index]);nature.tree_moisture=float(host.moisture[index]);nature.tree_cell=Vector2i(c,r);nature.tree_river=bool(host.grid[index].get("river",false))
  nature.tree_seed=int(host.game.seed);nature.tree_mountain=bool(host.grid[index].get("mountain",false))
  add_child(nature);nature.add_nature(nature.tree_biome)
- if host.grid[index].land:nature.add_ground_cover(nature.tree_biome,0.35 if dc==0 and dr==0 else 0.12)
+ nature.near_sea=preload("res://scripts/coastal_habitats.gd").shoreline(nature.tree_cell,host.grid)!=null
+ if host.grid[index].land or nature.near_sea:nature.add_ground_cover(nature.tree_biome,0.35 if dc==0 and dr==0 else 0.12)
  nature.sync_removed_resources(world.resources,float(host.game.time),city.economy.buildings if city!=null else [])
  if city!=null:
   nature.person=Node3D.new();nature.add_child(nature.person)
