@@ -117,8 +117,10 @@ static func unused_construction_materials(building: Dictionary) -> Dictionary:
 		if float(cost[key]) > 0.0:refund[key] = float(cost[key]) * fraction
 	return refund
 
-static func remove(state: Dictionary,city: Dictionary,building: Dictionary) -> Dictionary:
-	if not valid(state,city,building) or building.type=="hall":return {"error":"Peahoonet ei saa kustutada."}
+static func remove(state: Dictionary,city: Dictionary,building: Dictionary,ai_replacement:=false) -> Dictionary:
+	var eligible:=valid(state,city,building)
+	if ai_replacement:eligible=int(city.team)>0 and state.get("battle")==null and not building.get("virtual",false) and float(building.get("hp",0))>0 and building in city.economy.buildings
+	if not eligible or building.type=="hall":return {"error":"Peahoonet ei saa kustutada."}
 	if state.has("units") and not Fortifications.guards(state,city,building).is_empty():return {"error":"Kutsu esmalt müüril olevad sõdurid tagasi."}
 	if building.type=="bridge":return {"error":"Silla kustutamine ei ole praegu toetatud."}
 	var buildings: Array=city.economy.buildings;var removed: int=-1

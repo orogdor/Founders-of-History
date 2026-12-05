@@ -5,6 +5,8 @@ const Nav=preload("res://scripts/local_navigation.gd")
 const Profile=preload("res://scripts/fortification_profile.gd")
 const Walls=preload("res://scripts/wall_draw.gd")
 const CORE=["hall","well","market","warehouse","cellar","study","barracks","archery","chapel","temple","keep","school","library","townhall","guildhall","scriptorium","academy","public_school","high_school"]
+const CENTRAL=["market","warehouse","study","cellar","chapel","temple","school","library","townhall","guildhall","scriptorium","academy","public_school","high_school"]
+const District=preload("res://scripts/district_context.gd")
 const CRAFT=["smith","saw","mason","bakery","mill","cartwright","merchant_house"]
 const AGRICULTURE=["farm","field","pasture"]
 const FIRE_WORKS=["pottery_kiln","bronze_foundry","smelter","coal","powdermill","steelworks","engineworks"]
@@ -38,10 +40,14 @@ static func survey_outline(plan:Dictionary)->Array:
 	return samples
 
 static func context(parent:Dictionary,age:int)->Dictionary:
-	var result:Dictionary={"age":age,"outlines":[],"slots":[],"core_counts":{},"gates":[]}
+	var result:Dictionary={"age":age,"outlines":[],"slots":[],"core_counts":{},"gates":[],"center":Vector2.ZERO,"market":null,"inner":PackedVector2Array()}
 	var plans:Array=[]
-	var inner:Variant=parent.get("stoneDefensePlanV166",parent.get("defensePlanV139",parent.get("stoneDefenseReserveV168")))
-	if inner is Dictionary:plans.append(inner)
+	var inner:Variant=parent.get("stoneDefensePlanV166")
+	if not inner is Dictionary:inner=parent.get("defensePlanV139")
+	if not inner is Dictionary:inner=parent.get("stoneDefenseReserveV168")
+	if inner is Dictionary:
+		plans.append(inner)
+		for v:Dictionary in outline(inner):result.inner.append(Terrain.point(v))
 	if parent.get("outerRingV184") is Dictionary:plans.append(parent.outerRingV184)
 	for plan:Dictionary in plans:
 		var boundary:=outline(plan)
@@ -49,10 +55,50 @@ static func context(parent:Dictionary,age:int)->Dictionary:
 		for slot:Dictionary in plan.get("slots",[]):
 			result.slots.append(slot)
 			if slot.get("type","") in Profile.GATES:result.gates.append(slot)
-	for b in parent.get("economy",{}).get("buildings",[]):
-		if float(b.get("hp",0))<=0 or b.get("virtual",false):continue
-		if result.outlines.is_empty() or Terrain.inside(Vector2(b.x,b.z),result.outlines[0]):result.core_counts[b.type]=int(result.core_counts.get(b.type,0))+1
+	for ctx:Dictionary in District.contexts(parent):
+		var offset:=Vector2((int(ctx.get("c",0))-int(parent.get("c",0)))*225.,(int(ctx.get("r",0))-int(parent.get("r",0)))*195.)
+		for b:Dictionary in ctx.get("economy",{}).get("buildings",[]):
+			if b.type not in CORE or float(b.get("hp",0))<=0 or b.get("virtual",false):continue
+			var physical:=b
+			if offset!=Vector2.ZERO:
+				physical=b.duplicate();physical.x+=offset.x;physical.z+=offset.y
+			if b.type=="hall":result.center=Vector2(physical.x,physical.z)
+			if result.inner.is_empty() or fits_inner(result,physical):
+				result.core_counts[b.type]=int(result.core_counts.get(b.type,0))+1
+				if b.type=="market":result.market=Vector2(physical.x,physical.z)
 	return result
+
+# Check the occupied rectangle, including any concave cut into its edge.
+static func fits_inner(layout:Dictionary,b:Dictionary)->bool:
+	var polygon:PackedVector2Array=layout.inner
+	if polygon.size()<3:return false
+	var center:=Vector2(b.x,b.z)
+	var h:=half_size(b)+Vector2.ONE
+	var corners:=[center-h,center+Vector2(h.x,-h.y),center+h,center+Vector2(-h.x,h.y)]
+	for p:Vector2 in corners:
+		if not Geometry2D.is_point_in_polygon(p,polygon):return false
+	for i in polygon.size():
+		var a:=polygon[i];var end:=polygon[(i+1)%polygon.size()]
+		if maxf(a.x,end.x)<center.x-h.x or minf(a.x,end.x)>center.x+h.x or maxf(a.y,end.y)<center.y-h.y or minf(a.y,end.y)>center.y+h.y:continue
+		for j in 4:
+			if Geometry2D.segment_intersects_segment(a,end,corners[j],corners[(j+1)%4])!=null:return false
+	return true
+
+static func needs_inner(layout:Dictionary,type:String)->bool:
+	return not layout.inner.is_empty() and type in CENTRAL and (type=="market" or first_core_service(layout,type))
+
+static func street_front(layout:Dictionary,type:String,p:Vector2)->float:
+	var score:=0.
+	if type=="market" and not layout.gates.is_empty():
+		var lane:=INF
+		for gate:Dictionary in layout.gates:
+			var end:=Vector2(gate.x,gate.z)
+			if end.distance_squared_to(layout.center)<1.:continue
+			lane=minf(lane,p.distance_to(Geometry2D.get_closest_point_to_segment(p,layout.center,end)))
+		if lane<INF:score+=absf(lane-13.)*.65+absf(p.distance_to(layout.center)-27.)*.45
+	if layout.market!=null and type in ["house","warehouse","merchant_house","inn","study","guildhall"]:
+		score+=minf(70.,absf(p.distance_to(layout.market)-(30. if type=="house" else 23.)))*.22
+	return score
 
 static func first_core_service(layout:Dictionary,type:String)->bool:
 	return type in CORE and int(layout.core_counts.get(type,0))==0

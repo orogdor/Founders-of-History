@@ -144,9 +144,9 @@ static func tick(state: Dictionary,parent: Dictionary,dt: float,context_at: Call
   attach(parent,worker,context_at)
   if float(job.get("materialsRemaining",0))>0:
    if worker.get("materialJob")!=worker.job:worker.materialJob=worker.job;worker.materialLoad=0.0;worker.carried=0.0;worker.materialDepot=null
-   var depot:Variant=find_depot(contexts,ctx,worker,path_for,int(state.get("crossingRevision",0)),int(state.get("terrainRevision",0)))
-   if depot==null:worker.status="Puudub ligipääsetav ladu";continue
    if float(worker.get("materialLoad",0))<=0:
+    var depot:Variant=find_depot(contexts,ctx,worker,path_for,int(state.get("crossingRevision",0)),int(state.get("terrainRevision",0)),nav_for,job)
+    if depot==null:worker.status="Puudub ligipääsetav ladu";continue
     worker.status="Läheb materjalilattu"
     if not travel(state,worker,depot.ctx,dt,context_at,nav_for,path_for,Nav.door(depot.building)):attach(parent,worker,context_at);continue
     var nav:Variant=nav_for.call(depot.ctx,worker)
@@ -180,7 +180,23 @@ static func tick(state: Dictionary,parent: Dictionary,dt: float,context_at: Call
 static func depot_route(origin:Dictionary,destination:Dictionary,team:int,path_for:Callable)->bool:
  return (int(origin.c)==int(destination.c) and int(origin.r)==int(destination.r)) or path_for.call(origin,destination,team)!=null
 
-static func find_depot(contexts: Array,target: Dictionary,worker: Dictionary,path_for: Callable,crossing:=0,terrain:=0) -> Variant:
+static func local_depot_access(ctx:Dictionary,depot:Dictionary,target:Dictionary,job:Dictionary,worker:Dictionary,nav_for:Callable)->bool:
+ if not nav_for.is_valid():return true
+ var at_worker:bool=int(worker.c)==int(ctx.c) and int(worker.r)==int(ctx.r)
+ var at_site:bool=not job.is_empty() and int(target.c)==int(ctx.c) and int(target.r)==int(ctx.r)
+ if not at_worker and not at_site:return true
+ var nav:LocalNavigation=nav_for.call(ctx,worker)
+ var entrance:Variant=nav.nearest(Nav.door(depot))
+ if entrance==null:return false
+ if at_worker:
+  var start:Variant=nav.nearest(worker)
+  if start==null or not nav.reachable(start,entrance):return false
+ if at_site:
+  var end:Variant=nav.nearest(Nav.door(job))
+  if end==null or not nav.reachable(entrance,end):return false
+ return true
+
+static func find_depot(contexts: Array,target: Dictionary,worker: Dictionary,path_for: Callable,crossing:=0,terrain:=0,nav_for:=Callable(),job:Dictionary={}) -> Variant:
  var saved:Variant=worker.get("materialDepot")
  if saved is Dictionary:
   for ctx in contexts:
@@ -189,6 +205,7 @@ static func find_depot(contexts: Array,target: Dictionary,worker: Dictionary,pat
    if index<0 or index>=ctx.economy.buildings.size():break
    var candidate:Dictionary=ctx.economy.buildings[index]
    if not candidate.get("virtual",false) and candidate.get("ready",false) and float(candidate.get("hp",0))>0 and candidate.type in ["hall","warehouse"]:
+    if not local_depot_access(ctx,candidate,target,job,worker,nav_for):break
     if int(saved.get("crossing",-1))==crossing and int(saved.get("terrain",-1))==terrain:return {"ctx":ctx,"building":candidate}
     if depot_route(worker,ctx,int(worker.team),path_for) and depot_route(ctx,target,int(worker.team),path_for):
      saved.crossing=crossing;saved.terrain=terrain;return {"ctx":ctx,"building":candidate}
@@ -198,6 +215,7 @@ static func find_depot(contexts: Array,target: Dictionary,worker: Dictionary,pat
   if not depot_route(worker,ctx,int(worker.team),path_for) or not depot_route(ctx,target,int(worker.team),path_for):continue
   for building in ctx.economy.buildings:
    if building.get("virtual",false) or not building.get("ready",false) or float(building.get("hp",0))<=0 or building.type not in ["hall","warehouse"]:continue
+   if not local_depot_access(ctx,building,target,job,worker,nav_for):continue
    var d:float=(absf(float(ctx.c)-float(worker.c))+absf(float(ctx.r)-float(worker.r))+absf(float(ctx.c)-float(target.c))+absf(float(ctx.r)-float(target.r)))*2
    if d<score or (d==score and building.type=="warehouse" and best!=null and best.building.type!="warehouse"):score=d;best={"ctx":ctx,"building":building}
  if best!=null:worker.materialDepot={"c":best.ctx.c,"r":best.ctx.r,"index":best.ctx.economy.buildings.find(best.building),"crossing":crossing,"terrain":terrain}

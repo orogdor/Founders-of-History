@@ -72,6 +72,9 @@ static func plan(city:Dictionary,buildings:Array,seed:int,passable:Callable,feat
   if float(b.get("hp",0))>0 and not b.get("virtual",false) and b.type in CORE and not is_same(b,hall):homes.append(b)
  homes.sort_custom(func(a,b):return point(a).distance_to(origin)<point(b).distance_to(origin))
  var core:Array=[hall];core.append_array(homes.slice(0,ceili(homes.size()*0.9)))
+ # Keep the civic center in the survey even when a market is the furthest parcel.
+ for b in homes:
+  if b.type in ["market","warehouse","study","cellar"] and b not in core:core.append(b)
  var phase:=hash_(seed,1)*TAU;var base_x:=48+hash_(seed,2)*7;var base_z:=43+hash_(seed,3)*8
  var range_x:=112.5*(24 if wide else 1);var range_z:=97.5*(24 if wide else 1);var anchor:Variant=null
  var rays:=[]

@@ -75,17 +75,25 @@ static func plots(tile:Dictionary,parent:Dictionary,type:String,seed:int,stone:b
  var anchor:=suburb_anchor(parent,outline,feature) if suburb else Vector2.ZERO
  # Courtyard houses need their whole parcel, not just the building's small
  # collision box. Wider rows leave usable yards and coherent street fronts.
- var result:=[];var grid:=25.0 if type=="market" else (12.0 if stone else 15.0) if type=="house" else 13.2
- var row:=0;var z:float=-97.5+8
- while z<=97.5-8:
-  var shift:float=(row%2)*grid*0.43;var col:=0;var x:float=-112.5+8+shift
-  while x<=112.5-8:
+ var result:=[]
+ var civic:=Layout.needs_inner(layout,type)
+ var grid:=3.5 if civic else 11.0 if type=="market" else (12.0 if stone else 15.0) if type=="house" else 13.2
+ var low:=Vector2(-104.5,-89.5);var high:=-low
+ if civic:
+  var bounds:=Rect2(layout.inner[0],Vector2.ZERO)
+  for v:Vector2 in layout.inner:bounds=bounds.expand(v)
+  var offset:=Vector2(dc*225,dr*195)
+  low=low.max(bounds.position-offset);high=high.min(bounds.end-offset)
+ var row:=0;var z:float=low.y
+ while z<=high.y:
+  var shift:float=(row%2)*grid*0.43;var col:=0;var x:float=low.x+shift
+  while x<=high.x:
    var h:=hash_(dc*40+col,dr*40+row,seed);var j:=hash_(dc*13+row,dr*19+col,seed+17)
    var px:=snap(x+(h-0.5)*1.8);var pz:=snap(z+(j-0.5)*1.8)
    if absf(px)<=104.5 and absf(pz)<=89.5:
     var global:=Vector2(dc*225+px-float(hall.x),dr*195+pz-float(hall.z));var street:=ancient_street(global.x,global.y,seed);var allowed:=true
     if type=="house" and street.radius<20:allowed=false
-    if street.road:allowed=false
+    if street.road and not civic and type!="market":allowed=false
     if allowed and type in Streets.TRAIL_PROTECTED and Streets.crosses_worn(street_index,Vector2(px,pz),type):allowed=false
     if allowed and type=="house" and stone:
      for delta in [Vector2(-4.5,-4.1),Vector2(4.5,-4.1),Vector2(-4.5,4.1),Vector2(4.5,4.1)]:
@@ -103,7 +111,7 @@ static func plots(tile:Dictionary,parent:Dictionary,type:String,seed:int,stone:b
        for home:Dictionary in homes:neighbor=minf(neighbor,global.distance_to(Vector2(home.x,home.z)))
        priority+=maxf(0.,neighbor-23.)*.65
      var physical:=Vector2(px+dc*225,pz+dr*195)
-     priority+=Layout.priority(layout,type,physical)
+     priority+=Layout.priority(layout,type,physical)+Layout.street_front(layout,type,physical)
      if type=="house" and options.get("nearCliff",false):priority+=cliff_score(physical,feature)
      if suburb:
       if Terrain.inside(physical,outline):priority-=22.

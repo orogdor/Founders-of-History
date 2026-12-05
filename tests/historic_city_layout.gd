@@ -36,6 +36,14 @@ func run()->void:
 		check(not positions.is_empty() and Layout.inside_any(layout,positions[0]),"Actual AI plot ranking puts the first well inside")
 	var rotated_city:=city.duplicate(true);rotated_city.stoneDefensePlanV166.slots=[{"type":"gatehouse","x":48.,"z":0.,"wallAngleV175":PI/2}]
 	check(Layout.placement_error(Layout.context(rotated_city,2),{"type":"house","x":59.,"z":0.})=="gate-approach","Gate approaches rotate with the gate")
+	var civic:=Layout.context(city,2)
+	check(Layout.needs_inner(civic,"market") and not Layout.fits_inner(civic,{"type":"market","x":42.,"z":0.}),"The entire market square must fit inside the original enclosure")
+	var conversion:=preload("res://scripts/building_refit.gd")
+	var school:Dictionary={"type":"study","x":1.,"z":1.,"team":0,"hp":350,"ready":true}
+	var interior:=conversion.quote(school,"tailor",1)
+	check(interior.get("reuse",false) and interior.site.shellType=="study" and interior.cost.wood==8 and interior.site.houseDesignV354.rooms==conversion.Period.get_plan("study@1").rooms,"A Bronze Age study keeps its walls when fitted out as a tailor")
+	var rebuild:=conversion.quote(school,"house",1)
+	check(not rebuild.get("reuse",true) and rebuild.cost==Econ.DATA.data.buildings.house.cost and not rebuild.site.has("shellType"),"A larger Bronze Age house needs a full rebuild")
 	var fallback:=Defense.wall_plan(city.economy.buildings,42)
 	check(Layout.outline(fallback).size()==4,"Legacy rectangular town plans receive enclosure rules too")
 	var modern_state:Dictionary={"ages":[0,5]}

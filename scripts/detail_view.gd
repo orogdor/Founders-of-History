@@ -636,15 +636,17 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 		if b.type=="hall" or (b.type=="bridge" and b.get("ready",false)) or b.get("virtual",false) or float(b.get("hp",0))<=0:continue
 		clear_area(b.x,b.z,LocalNavigation.clearance(b))
 		var y := display_height(b.x,b.z)
-		var variation:=PaintedMaterials.variant_at(tree_cell,Vector2(b.x,b.z),b.type)
+		var variation:=PaintedMaterials.variant_at(tree_cell,Vector2(b.x,b.z),b.get("shellType",b.type))
 		var model:Node3D
 		if preload("res://scripts/fortification_profile.gd").uses_model(b):
 			model=preload("res://scripts/fortification_models.gd").create(b,age,fort_neighbors)
-		else:model=create_designed_building(b.type,age,b.get("houseDesignV354",{}),int(b.get("woodFortTierV1757",1)),variation,b.get("inlandCoast",false))
+		else:model=create_designed_building(b.get("shellType",b.type),age,b.get("houseDesignV354",{}),int(b.get("woodFortTierV1757",1)),variation,b.get("inlandCoast",false))
 		if model==null:
 			continue
 		if b.type=="field":
 			model.scale=Vector3(float(b.get("width",16))/16.0,1,float(b.get("depth",16))/16.0)
+		elif b.get("shellScale") is Array and b.shellScale.size()==3:
+			model.scale*=Vector3(b.shellScale[0],b.shellScale[1],b.shellScale[2])
 		elif b.type=="house" and int(b.get("houseUpgradeLevelV218",0))>=1:
 			model.scale*=Vector3(1.12,1.42,1.10)
 		if b.has("baseY"):
@@ -655,7 +657,7 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 		add_period_building_ground(model,b.get("houseDesignV354",{}))
 		model.set_meta("building_index",building_index)
 		var ready: bool=b.get("ready",false)
-		if not ready:
+		if not ready and not b.has("shellType"):
 			var duration := float(b.get("buildTimeV1757",EconomyData.data.buildings[b.type].time))*construction_tempo()
 			var base_scale := model.scale.y
 			model.scale.y=base_scale*(0.15+0.85*clampf(float(b.get("progress",0))/maxf(1.0,duration),0,1))

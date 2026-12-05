@@ -31,6 +31,11 @@ var design_button: Button
 var tailor_button: Button
 var upgrade: Button
 var restock_herd: Button
+var refit_button:Button
+var refit_dialog:ConfirmationDialog
+var refit_choices:OptionButton
+var refit_terms:Label
+var refit_source:Dictionary={}
 var confirm_remove: ConfirmationDialog
 var refresh_clock:=0.0
 var body: VBoxContainer
@@ -87,6 +92,14 @@ func _ready() -> void:
 		ActionArt.decorate(action,pair[1],20)
 		action.custom_minimum_size=Vector2(100,43);action.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		action.add_theme_font_size_override("font_size",12)
+	refit_button=Button.new();refit_button.text="Ehita ümber";ActionArt.decorate(refit_button,"edit",20)
+	refit_button.pressed.connect(open_refit);actions.add_child(refit_button)
+	refit_dialog=ConfirmationDialog.new();refit_dialog.title="Hoone ümberehitus";refit_dialog.ok_button_text="Alusta tööd";refit_dialog.cancel_button_text="Loobu"
+	preload("res://scripts/ui_theme.gd").style_dialog(refit_dialog,"");add_child(refit_dialog)
+	var choices:=VBoxContainer.new();choices.add_theme_constant_override("separation",12);refit_dialog.add_child(choices)
+	refit_choices=OptionButton.new();choices.add_child(refit_choices);refit_choices.item_selected.connect(update_refit)
+	refit_terms=Label.new();refit_terms.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;refit_terms.custom_minimum_size=Vector2(330,70);choices.add_child(refit_terms)
+	refit_dialog.confirmed.connect(confirm_refit)
 	confirm_remove=ConfirmationDialog.new();confirm_remove.title="Kustuta hoone";confirm_remove.dialog_text="Kustuta see hoone? Kulutatud materjale ei tagastata."
 	confirm_remove.ok_button_text="Kustuta";preload("res://scripts/ui_theme.gd").style_dialog(confirm_remove,"");confirm_remove.confirmed.connect(remove_building);add_child(confirm_remove)
 	get_viewport().size_changed.connect(layout);layout()
@@ -119,7 +132,7 @@ func dismiss() -> void:
 	host.update_selected_building()
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if not visible or host.menu_open or host.build_placement_mode or confirm_remove.visible:return
+	if not visible or host.menu_open or host.build_placement_mode or confirm_remove.visible or refit_dialog.visible:return
 	if host.game_hud.research_screen.visible or host.game_hud.dock_menu.visible:return
 	if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:
 		dismiss();get_viewport().set_input_as_handled()
@@ -164,7 +177,8 @@ func refresh() -> void:
 		caption.text+=" · Kari %d/6"%int(b.get("mythicHerd",6))
 		restock_herd.disabled=int(b.get("mythicHerd",6))>=6
 	var ready: bool=b.get("ready",false);var disabled: bool=b.get("disabled",false)
-	design_button.visible=ready and int(city.team)==0 and not host.house_designer_id(str(b.type),city).is_empty()
+	refit_button.visible=ready and int(city.team)==0 and b.type in host.Refit.SOURCES
+	design_button.visible=ready and int(city.team)==0 and not host.house_designer_id(str(b.get("shellType",b.type)),city).is_empty()
 	tailor_button.visible=ready and int(city.team)==0 and str(b.type)=="tailor"
 	set_value("status",("Ehitus peatatud" if disabled else "Ehitamisel") if not ready else "Peatatud" if disabled else str(b.get("tailorStatusV1",b.get("status","Valmis")) if b.type=="tailor" and float(b.get("assigned",0))>0 else ("Ootab tööjõudu" if b.type=="tailor" else b.get("status","Valmis"))))
 	var hp:=maxf(0,float(b.get("hp",0)));var max_hp:=maxf(1200 if b.type=="hall" else 350,maxf(hp,float(b.get("maxHp",b.get("damageMaxHp",0)))))
@@ -219,6 +233,34 @@ func refresh() -> void:
 	upgrade.visible=not upgrade_plan.has("error")
 	if upgrade.visible:upgrade.text="Suurem elamu (×2) · "+format_resources(upgrade_plan.cost)
 	if visible:call_deferred("layout")
+
+func open_refit()->void:
+	var source:Variant=selected()
+	if source==null:return
+	refit_source=source;refit_choices.clear()
+	for type:String in host.Refit.USES:
+		if type==source.type or not Economy.DATA.data.buildings.has(type):continue
+		if host.Refit.Period.designer_id(type,host.DetailView.Period.campaign_age(host.game,int(host.current_build_context().team))).is_empty():continue
+		refit_choices.add_item(Economy.DATA.data.buildings[type].name)
+		refit_choices.set_item_metadata(refit_choices.item_count-1,type)
+	if refit_choices.item_count==0:return
+	var index:=0
+	for i in refit_choices.item_count:
+		if not host.refit_selected(refit_choices.get_item_metadata(i)).has("error"):index=i;break
+	refit_choices.select(index);update_refit(index);refit_dialog.popup_centered(Vector2i(400,215))
+
+func update_refit(index:int)->void:
+	if not is_same(selected(),refit_source):refit_dialog.hide();return
+	var quote:Dictionary=host.refit_selected(refit_choices.get_item_metadata(index))
+	refit_dialog.get_ok_button().disabled=quote.has("error")
+	if quote.has("error"):refit_terms.text=quote.error;return
+	refit_terms.text=("%s\n%s · %d s" % ["Seinad säilivad. Vahetatakse sisustus." if quote.reuse else "Uus kasutus vajab suuremat või teistsugust ruumi. Hoone ehitatakse samal krundil ümber.",format_resources(quote.cost),ceili(float(quote.site.buildTimeV1757)*Economy.tempo_factor(host.game))])
+
+func confirm_refit()->void:
+	if not is_same(selected(),refit_source):return
+	var quote:Dictionary=host.refit_selected(refit_choices.get_item_metadata(refit_choices.selected),true)
+	if quote.has("error"):host.update_status(quote.error)
+	refresh()
 
 func change_workers(value: float) -> void:
 	host.change_selected_worker_limit(snappedf(value,0.25));refresh()
