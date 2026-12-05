@@ -34,6 +34,7 @@ func _initialize() -> void:
 	assert(old_houses[1].houseDesignV354==custom)
 	var factory := Detail.new()
 	for age in 7:
+		var primary_furnishings := 0
 		var id := Detail.designer_id("house",age)
 		var fit := float(Detail.MODEL_FITS.data[id].scale[0])/Plan.PX_PER_M
 		for shape in 3:
@@ -78,10 +79,12 @@ func _initialize() -> void:
 			if age>0:
 				var groups:=model.find_children("HouseholdYard_*","Node3D",true,false)
 				assert(not groups.is_empty(),"Expected domestic yard furnishings for "+id+" shape "+str(shape))
+				if model.find_child("HouseholdYard_0",true,false)!=null:primary_furnishings+=1
 			if age==0 and shape==1:assert(design.rooms[0].type=="round")
 			if age==2:
 				assert((model.find_child("SecondStorey",true,false)!=null)==(shape==2))
 			model.free()
+		if age>0:assert(primary_furnishings>0,"Full household work area must fit at least one standard lot in "+id)
 	factory.free()
 	Detail.HousePlanModel.clear_cache()
 	print("HOUSE_PLANS_OK 21 era and shape combinations; stock, area, rotation and occupied lot")

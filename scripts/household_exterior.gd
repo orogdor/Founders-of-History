@@ -121,10 +121,71 @@ static func door(kit: Joinery,a: Vector3,b: Vector3,out: Vector3,age: int,height
 		var crown:=face+Vector3.UP*lintel
 		kit.member(a-axis*0.12+crown,b+axis*0.12+crown,0.13,0.21,frame)
 
-static func far_from_edges(p: Vector2, polygon: PackedVector2Array, radius: float) -> bool:
-	for i in polygon.size():
-		if Plan.closest(p,polygon[i],polygon[(i+1)%polygon.size()]).distance_squared_to(p)<radius*radius:return false
+# Test a segment against both axes of the proposed furnishing rectangle.
+static func crosses_rect(rect: Rect2, a: Vector2, b: Vector2) -> bool:
+	var delta:=b-a
+	var enter:=0.0
+	var leave:=1.0
+	for axis in 2:
+		if absf(delta[axis])<0.001:
+			if a[axis]<rect.position[axis] or a[axis]>rect.end[axis]:return false
+		else:
+			var start:float=(rect.position[axis]-a[axis])/delta[axis]
+			var end:float=(rect.end[axis]-a[axis])/delta[axis]
+			enter=maxf(enter,minf(start,end))
+			leave=minf(leave,maxf(start,end))
+			if enter>leave:return false
 	return true
+
+static func crosses_boundary(plot: Rect2, polygon: PackedVector2Array) -> bool:
+	for i in polygon.size():
+		if crosses_rect(plot,polygon[i],polygon[(i+1)%polygon.size()]):return true
+	return false
+
+static func free_site(plot: Rect2, yard: PackedVector2Array, floors: Array, routes: Array, items: Array[Vector3]) -> bool:
+	var center:=plot.get_center()
+	if not Geometry2D.is_point_in_polygon(center,yard) or crosses_boundary(plot,yard):return false
+	for floor_poly: PackedVector2Array in floors:
+		if Geometry2D.is_point_in_polygon(center,floor_poly) or crosses_boundary(plot,floor_poly):return false
+	for route: Dictionary in routes:
+		if crosses_rect(plot.grow(float(route.get("margin",28.0))),route.start,route.end):return false
+	for item in items:
+		var at:=Vector2(item.x,item.y)
+		if at.distance_squared_to(at.clamp(plot.position,plot.end))<item.z*item.z:return false
+	return true
+
+static func furniture_bounds(node: Node3D, parent: Transform3D) -> Rect2:
+	var pose:=parent*node.transform
+	var rect:=Rect2()
+	if node is MeshInstance3D and node.mesh!=null:
+		var box: AABB=pose*node.mesh.get_aabb()
+		rect=Rect2(Vector2(box.position.x,box.position.z),Vector2(box.size.x,box.size.z))
+	for child in node.get_children():
+		if not child is Node3D:continue
+		var child_rect:=furniture_bounds(child,pose)
+		if child_rect.has_area():rect=rect.merge(child_rect) if rect.has_area() else child_rect
+	return rect
+
+static func choose_place(prop: Node3D, seed_value: int, bounds: Rect2, yard: PackedVector2Array,
+		floors: Array, routes: Array, items: Array[Vector3], previous: Rect2) -> Dictionary:
+	var footprints:Array[Rect2]=[]
+	for turn in 4:
+		var pose:=Transform3D(Basis(Vector3.UP,turn*PI/2),Vector3.ZERO)
+		var furniture:=furniture_bounds(prop,pose)
+		footprints.append(Rect2(furniture.position*Plan.PX_PER_M,furniture.size*Plan.PX_PER_M).grow(6.0))
+	# Visit each centre once. A quarter turn can fit a long object along the wall.
+	for sample in 168:
+		var index:=posmod(seed_value+43*sample,168)
+		var uv:=Vector2((index%14+0.5)/14.0,(floorf(index/14.0)+0.5)/12.0)
+		var at:=bounds.position+bounds.size*uv
+		for alternate in 4:
+			var turn:=posmod(seed_value+alternate,4)
+			var plot:=footprints[turn]
+			plot.position+=at
+			if previous.has_area() and previous.intersects(plot,true):continue
+			if free_site(plot,yard,floors,routes,items):
+				return {"at":at,"yaw":turn*PI/2,"plot":plot}
+	return {}
 
 static func dress_yard(model: Node3D, design: Dictionary, geometry: Dictionary, age: int) -> void:
 	var yard:=PackedVector2Array()
@@ -152,7 +213,7 @@ static func dress_yard(model: Node3D, design: Dictionary, geometry: Dictionary, 
 					routes.append({"start":hit.edge.a+offset,"end":hit.edge.b+offset,"margin":48.0})
 				veranda=false
 	var variant:int=model.texture_variant
-	var occupied_primary := false
+	var first_plot := Rect2()
 	for slot in 2:
 		var prop:=Node3D.new()
 		prop.name="HouseholdYard_"+str(slot)
@@ -160,52 +221,20 @@ static func dress_yard(model: Node3D, design: Dictionary, geometry: Dictionary, 
 			yard_group(model,prop,age,variant)
 		else:
 			var choices: Array=Secondary[age]
-			if occupied_primary:
+			if first_plot.has_area():
 				add_prop(prop,choices[posmod(variant+int(design.get("siteShape",0)),choices.size())],Vector3.ZERO)
 			else:
 				# A single vessel or basket fits even when the full work area cannot.
 				var small_kind: String=["","bronzePaintedJar","periodPottery","periodWillowBasket","barrel","periodWillowBasket","periodGarden"][age]
 				add_prop(prop,small_kind,Vector3.ZERO,0.62)
-		var extent:=prop_radius(prop,Transform3D.IDENTITY)*Plan.PX_PER_M+5.0
-		var candidates:Array[Vector2]=[]
-		for row in 12:
-			for col in 14:
-				var p:=bounds.position+bounds.size*Vector2((col+0.5)/14.0,(row+0.5)/12.0)
-				if not Plan.inside(p,yard) or not far_from_edges(p,yard,extent):continue
-				var clear:=true
-				for poly: PackedVector2Array in geometry.floors:
-					if Plan.inside(p,poly) or not far_from_edges(p,poly,extent+8.0):
-						clear=false;break
-				if not clear:continue
-				for route: Dictionary in routes:
-					if Plan.closest(p,route.start,route.end).distance_to(p)<extent+float(route.get("margin",28.0)):
-						clear=false;break
-				if not clear:continue
-				for item in occupied:
-					if p.distance_to(Vector2(item.x,item.y))<extent+item.z:
-						clear=false;break
-				if clear:candidates.append(p)
-		if candidates.is_empty():
+		var place:=choose_place(prop,variant*13+age*7+slot*17,bounds,yard,geometry.floors,routes,occupied,first_plot)
+		if place.is_empty():
 			prop.free()
 			continue
-		var at:=candidates[posmod(variant*13+age*7+slot*17,candidates.size())]
-		prop.position=model.local(at)
-		prop.rotation.y=(posmod(variant+slot,3)-1)*0.17
+		prop.position=model.local(place.at)
+		prop.rotation.y=place.yaw
 		model.add_child(prop)
-		occupied_primary=true
-		occupied.append(Vector3(at.x,at.y,extent))
-
-static func prop_radius(node: Node3D, parent: Transform3D) -> float:
-	var pose:=parent*node.transform
-	var radius:=0.0
-	if node is MeshInstance3D and node.mesh!=null:
-		var box: AABB=pose*node.mesh.get_aabb()
-		for i in 8:
-			var corner:=box.get_endpoint(i)
-			radius=maxf(radius,Vector2(corner.x,corner.z).length())
-	for child in node.get_children():
-		if child is Node3D:radius=maxf(radius,prop_radius(child,pose))
-	return radius
+		first_plot=place.plot
 
 static func add_prop(parent: Node3D, kind: String, at: Vector3, scale_factor:=1.0) -> void:
 	var scene: PackedScene=load("res://assets/house_items/"+kind+".glb")
