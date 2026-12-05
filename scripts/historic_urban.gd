@@ -164,7 +164,9 @@ static func growth_phase(parent:Dictionary,age:int,outline:Array)->String:
  return phase
 const INFILL_DENSITY_TARGET:=.40
 
-static func core_density(parent:Dictionary,outline:Array)->float:
+# Default to physical built coverage. The outer-ring planner estimates
+# occupied parcels with room for their existing yards and access lanes.
+static func core_density(parent:Dictionary,outline:Array,parcel_margin:=0.)->float:
  if outline.size()<3:return 0.
  var twice:=0.;var occupied:=0.
  for i in outline.size():twice+=Terrain.point(outline[i]).cross(Terrain.point(outline[(i+1)%outline.size()]))
@@ -172,9 +174,7 @@ static func core_density(parent:Dictionary,outline:Array)->float:
   if b.get("virtual",false) or float(b.get("hp",0))<=0 or b.type in ["palisade","stonewall","reinforced_wall","watchtower","stonetower","gatehouse","woodgate","field"]:continue
   if not Terrain.inside(Vector2(b.x,b.z),outline):continue
   var extent:Variant=Nav.clearance(b)
-  # Only the footprint counts. Counting an extra yard around every
-  # building counted the same open streets and gardens multiple times.
-  if extent!=null:occupied+=float(extent.rx)*float(extent.rz)*4.
+  if extent!=null:occupied+=(float(extent.rx)+parcel_margin)*(float(extent.rz)+parcel_margin)*4.
  return occupied/maxf(1.,absf(twice)*.5)
 static func distance_to_curtain(p:Vector2,outline:Array)->float:
  var best:=INF

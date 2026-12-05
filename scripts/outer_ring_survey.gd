@@ -37,7 +37,7 @@ static func suburb_demand(city:Dictionary)->Dictionary:
     if not seen.has(j) and Vector2(p.x,p.z).distance_to(Vector2(candidates[j].x,candidates[j].z))<=62:seen[j]=true;stack.append(j)
   groups.append(group)
  groups.sort_custom(func(a,b):return a.size()>b.size())
- var dense:=not candidates.is_empty() and (city.has("housingSpillAt") or Urban.core_density(city,outline)>=.32)
+ var dense:=not candidates.is_empty() and (city.has("housingSpillAt") or Urban.core_density(city,outline,2.5)>=.32)
  var largest:Array=groups[0] if not groups.is_empty() else []
  for cluster:Array in groups:
   var houses:=0
