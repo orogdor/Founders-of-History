@@ -87,11 +87,15 @@ async function settings(name, section, values) {
     await fs.writeFile(destination, text);
 }
 
-async function textureSettings(name, role) {
-    if (role === "flat") return;
+async function ensureTextureImport(name) {
     if (!await fs.stat(abs(stage, name + ".import")).then(() => true, () => false)) {
         await fs.writeFile(abs(stage, name + ".import"), '[remap]\nimporter="texture"\ntype="CompressedTexture2D"\n\n[deps]\nsource_file="res://' + name + '"\n');
     }
+}
+
+async function textureSettings(name, role) {
+    if (role === "flat") return;
+    await ensureTextureImport(name);
     await settings(name + ".import", "params", {
         "compress/mode": 2,
         "compress/high_quality": false,
@@ -428,7 +432,11 @@ async function main() {
     if (!samplePrefix && stats.failures.length === 0) {
         for (const model of modelTasks) await prepareModel(model);
         for (const name of files.filter(name => name.endsWith(".svg"))) {
-            const old = await fs.readFile(abs(source, name + ".import"), "utf8");
+            await ensureTextureImport(name);
+            const old = await fs.readFile(abs(source, name + ".import"), "utf8").catch(error => {
+                if (error.code !== "ENOENT") throw error;
+                return "";
+            });
             const scale = Number(old.match(/^svg\/scale=(.+)$/m)?.[1] ?? 1);
             await settings(name + ".import", "params", {"svg/scale": scale * 2});
             stats.vectors++;
@@ -437,7 +445,7 @@ async function main() {
         // Static pixel rectangles in the one authored UI atlas use HD coordinates.
         const atlas = "assets/ui/founders_shield.tres";
         const original = await fs.readFile(abs(source, atlas), "utf8");
-        const updated = original.replace(/region = Rect2\\(([^)]+)\\)/, (_match, values) => {
+        const updated = original.replace(/region = Rect2\(([^)]+)\)/, (_match, values) => {
             return "region = Rect2(" + values.split(",").map(value => Number(value) * 2).join(", ") + ")";
         });
         await fs.writeFile(abs(stage, atlas), updated);
