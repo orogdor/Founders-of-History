@@ -77,9 +77,12 @@ jobs:
               --notes "Laadi kõik .7z osad samasse kausta, ava esimene osa (.001) 7-Zipiga ja paki mäng lahti. Käivita Founders-of-History.exe."
           fi
           gh release upload "$tag" --repo "$GITHUB_REPOSITORY" Founders-of-History-Windows-HD.7z.* SHA256SUMS.txt --clobber
-          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq '.assets[] | [.name, .digest] | @tsv' > "$RUNNER_TEMP/uploaded.tsv"
+          # A draft has a release ID before GitHub exposes its public tag.
+          release_id=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json databaseId --jq '.databaseId')
+          endpoint="repos/$GITHUB_REPOSITORY/releases/$release_id"
+          gh api "$endpoint/assets" --jq '.[] | [.name, .digest] | @tsv' > "$RUNNER_TEMP/uploaded.tsv"
           for f in Founders-of-History-Windows-HD.7z.* SHA256SUMS.txt; do
             sha=$(sha256sum "$f" | cut -d' ' -f1)
             grep -Fxq "$(printf '%s\tsha256:%s' "$f" "$sha")" "$RUNNER_TEMP/uploaded.tsv"
           done
-          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          gh api --method PATCH "$endpoint" -F draft=false -f make_latest=true --jq '.html_url'
