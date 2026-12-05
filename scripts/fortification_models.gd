@@ -474,6 +474,9 @@ static func gate(b:MeshBuilder,type:String,age:int,y:float,detail:bool) -> void:
 				if side<0:b.quad(CAP,p,q,r,s)
 				else:b.quad(CAP,s,r,q,p)
 				var z:float=side*depth
+				# Return the projecting arch stones into the masonry behind them.
+				if side<0:b.quad(CAP,s,r,Vector3(oc.x,oc.y,z),Vector3(oa.x,oa.y,z))
+				else:b.quad(CAP,r,s,Vector3(oa.x,oa.y,z),Vector3(oc.x,oc.y,z))
 				var top_a:=Vector3(oa.x,y,z);var top_c:=Vector3(oc.x,y,z)
 				var base_a:=Vector3(oa.x,oa.y,z);var base_c:=Vector3(oc.x,oc.y,z)
 				if side<0:b.quad(STONE,base_a,base_c,top_c,top_a)

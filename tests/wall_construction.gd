@@ -65,6 +65,13 @@ func run() -> void:
 	var join:=Walls.gate_site("gatehouse",tip+along*3.5+Vector2(.3,.2),[diagonal],0)
 	var joined_gate:Dictionary={"type":"gatehouse","x":join.point.x,"z":join.point.y,"team":0,"wallAngleV175":join.angle}
 	check(Walls.gate_joins_flank(joined_gate,diagonal),"Gate snaps to the end of a diagonal wall")
+	var flanks:Array=[]
+	for side:float in [-1.,1.]:
+		var direction:=Vector2(side,.4).normalized()
+		var center:=Vector2(side*3.5,0)+direction*3.5
+		flanks.append({"type":"stonewall","wallAngleV175":-direction.angle(),"team":0,"hp":100,"x":center.x,"z":center.y})
+	var bent:=Walls.gate_site("gatehouse",Vector2(.3,.12),flanks,0)
+	check(not bent.is_empty() and bent.point.length()<.001 and absf(sin(bent.angle))<.001,"Both jambs meet a curved opening instead of following only one curtain")
 	joined_gate.wallAngleV175+=PI*.5
 	check(not Walls.gate_joins_flank(joined_gate,diagonal),"A wall crossing the passage cannot be a gate flank")
 	var tower_site:=Walls.tower_site("stonetower",Vector2(.4,.1),[diagonal],0)
@@ -143,6 +150,9 @@ func run() -> void:
 			var scale_x:float=display.scale.x*display.get_child(0).scale.x
 			check(is_equal_approx(scale_x*7.,Profile.span(gate_data)),"Gate width is applied once in detail view")
 			check(is_equal_approx(display.rotation.y,.79),"Model and crossing have the same yaw")
+			gate_data.wallAngleV175=PI*.5
+			var footprint:Dictionary=Nav.clearance(gate_data)
+			check(is_equal_approx(footprint.rz,Profile.span(gate_data)*.5) and footprint.rx<2.6,"Gate clearance follows both jambs when turned across the grid")
 			display.free()
 	view.free()
 	for gate_age in range(1,7):

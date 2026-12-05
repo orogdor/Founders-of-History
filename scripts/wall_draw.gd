@@ -198,15 +198,32 @@ static func gate_site(type:String,at:Vector2,buildings:Array,team:int) -> Dictio
  if type not in Profile.GATES:return {}
  var best:=2.8
  var snap_site:Dictionary={}
+ var tips:Array[Dictionary]=[]
  for wall:Dictionary in buildings:
   if wall.type not in Profile.WALLS or wall.get("virtual",false) or int(wall.get("team",-1))!=team or float(wall.get("hp",0))<=0:continue
   var ends:=end_points(wall)
   for i in 2:
+   if at.distance_to(ends[i])>6.6:continue
+   tips.append({"point":ends[i],"wall":wall})
    var along:Vector2=ends[1-i].direction_to(ends[i])
    var center:Vector2=ends[i]+along*3.5
    var distance:=at.distance_to(center)
    if distance>=best:continue
    best=distance;snap_site={"point":center,"angle":-along.angle()}
+ # On bends the two wall tangents differ. Set both jambs on the actual ends.
+ best=2.8
+ for i in tips.size():
+  var a:Vector2=tips[i].point
+  for j in range(i+1,tips.size()):
+   if is_same(tips[i].wall,tips[j].wall):continue
+   var b:Vector2=tips[j].point
+   if absf(a.distance_to(b)-7.)>1.35:continue
+   var center:Vector2=(a+b)*.5;var distance:=at.distance_to(center)
+   if distance>=best:continue
+   var yaw:=-(b-a).angle()
+   var gate:Dictionary={"type":type,"team":team,"x":center.x,"z":center.y,"wallAngleV175":yaw}
+   if not gate_joins_flank(gate,tips[i].wall) or not gate_joins_flank(gate,tips[j].wall):continue
+   best=distance;snap_site={"point":center,"angle":yaw}
  return snap_site
 
 static func gate_joins_flank(gate:Dictionary,wall:Dictionary) -> bool:

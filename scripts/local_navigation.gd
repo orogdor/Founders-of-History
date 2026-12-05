@@ -199,6 +199,12 @@ const FOOTPRINTS := {"hall":[5.6,5.0],"house":[4,3.6],"merchant_house":[4,3.6],"
 static func clearance(building: Dictionary) -> Variant:
 	if building.is_empty() or building.type in ["bridge","field"]:return null
 	if building.get("bronzeWall",false) and building.type=="stonetower":return {"rx":2.4,"rz":2.4}
+	if building.type in FortProfile.GATES and FortProfile.uses_model(building):
+		var yaw:=FortProfile.angle(building)
+		var half:=FortProfile.span(building)*.5
+		var jamb_depth:=2.5 if building.type=="gatehouse" else 1.55
+		var c:=absf(cos(yaw));var s:=absf(sin(yaw))
+		return {"rx":half*c+jamb_depth*s,"rz":half*s+jamb_depth*c}
 	if building.get("bronzeWall",false) and building.type=="gatehouse":
 		var angle: Variant=building.get("buildingRotationV228")
 		if angle!=null:

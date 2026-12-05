@@ -2124,7 +2124,10 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2) -> Di
 	if footprint!=null:
 		for other in physical:
 			if other.get("virtual",false) or float(other.get("hp",0))<=0:continue
-			if WallDraw.shares_wall(candidate,other) or (not attachment.is_empty() and WallDraw.gate_joins_flank(candidate,other)):continue
+			if WallDraw.shares_wall(candidate,other):continue
+			if type in FortProfile.GATES and not attachment.is_empty() and other.type in FortProfile.WALLS:
+				if WallDraw.gate_joins_flank(candidate,other):continue
+				if not WallDraw.tower_intersects_wall(candidate,other,Vector2(FortProfile.span(candidate)*.5+.25,2.2)):continue
 			if type in FortProfile.TOWERS and other.type in FortProfile.WALLS:
 				var unrotated:=candidate.duplicate();unrotated.erase("buildingRotationV228")
 				var half:Dictionary=LocalNav.clearance(unrotated)
