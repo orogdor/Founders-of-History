@@ -106,7 +106,9 @@ func _ready() -> void:
 	tile_style.content_margin_left=12;tile_style.content_margin_right=12;tile_style.content_margin_top=10;tile_style.content_margin_bottom=10
 	tile_panel.add_theme_stylebox_override("panel",tile_style);tile_panel.theme=legacy_panel.theme;add_child(tile_panel)
 	var tile_body:=VBoxContainer.new();tile_body.add_theme_constant_override("separation",5);tile_panel.add_child(tile_body)
-	tile_title=Label.new();tile_body.add_child(tile_title)
+	tile_title=Label.new();tile_title.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;tile_body.add_child(tile_title)
+	tile_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	tile_panel.grow_horizontal=Control.GROW_DIRECTION_BEGIN
 	tile_resources=HFlowContainer.new();tile_resources.add_theme_constant_override("h_separation",3);tile_body.add_child(tile_resources)
 	tile_hint=Label.new();tile_hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;tile_hint.hide();tile_body.add_child(tile_hint)
 	opening_guide = OpeningGuide.new()
@@ -334,10 +336,14 @@ func layout() -> void:
 	if is_instance_valid(host.mythic_world.ui):host.mythic_world.ui.relayout()
 	if stores_panel!=null and stores_panel.visible:position_stores()
 	if tile_panel!=null:
-		var tile_width:=minf(340.0*ui_scale,maxf(180.0,viewport.x*0.40))
-		tile_panel.position=Vector2(viewport.x-tile_width-10.0,60.0*ui_scale);tile_panel.custom_minimum_size=Vector2(tile_width,0);tile_panel.size=Vector2(tile_width,0)
-		if tile_resources!=null:tile_resources.custom_minimum_size.x=tile_width-25
-		if tile_hint!=null:tile_hint.custom_minimum_size.x=tile_width-25
+		var tile_width:=minf(viewport.x-16.0,clampf(340.0*ui_scale,224.0,400.0))
+		tile_resources.custom_minimum_size.x=tile_width-24.0
+		tile_hint.custom_minimum_size.x=tile_width-24.0
+		tile_panel.custom_minimum_size=Vector2(tile_width,0)
+		tile_panel.offset_left=-tile_width-8.0
+		tile_panel.offset_right=-8.0
+		tile_panel.offset_top=60.0*ui_scale
+		tile_panel.offset_bottom=tile_panel.offset_top
 
 func layout_narrow_header(viewport: Vector2) -> void:
 	var w:=viewport.x

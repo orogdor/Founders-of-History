@@ -10,6 +10,7 @@ on:
       - 'scripts/house_site_plans.gd'
       - 'scripts/coastal_*'
       - 'scripts/habitat_fauna.gd'
+      - 'scripts/web_hud.gd'
       - 'scripts/visual_elevation.gd'
       - 'scripts/*terrain_paint.gdshaderinc'
       - 'tools/bake_hd_textures.cjs'
