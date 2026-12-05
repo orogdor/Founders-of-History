@@ -11,6 +11,8 @@ static func angle(b: Dictionary) -> float:
 	return float(b.get("buildingRotationV228",b.get("wallAngleV175",PI/2 if b.get("wallAxis",false) else 0)))
 
 static func span(b: Dictionary) -> float:
+	# The gate model has a fixed passage even when a short wall was converted.
+	if b.get("type","") in GATES:return 14.0 if b.get("extendedPalisadeV166",false) else 7.0
 	return maxf(.1,float(b.get("palisadeSpanV167",14.0 if b.get("extendedPalisadeV166",false) else 7.0)))
 
 static func depth(b: Dictionary) -> float:

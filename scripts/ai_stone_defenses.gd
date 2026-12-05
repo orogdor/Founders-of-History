@@ -600,17 +600,22 @@ static func repair_old(state: Dictionary,city: Dictionary,context_for: Callable,
   var passable=func(x,z):return global_terrain.call(city,x,z).passable
   var height=func(x,z):return global_terrain.call(city,x,z).height
   var feature=func(x,z):return global_terrain.call(city,x,z).kind
-  var shore_site=func(slot:Dictionary):
+  var wall_site=func(slot:Dictionary):
    var dc:=floori((float(slot.x)+112.5)/225.0);var dr:=floori((float(slot.z)+97.5)/195.0)
    var tile:=Vector2i(int(city.c)+dc,int(city.r)+dr)
    var ctx:Variant=context_for.call(city,tile)
    if not ctx is Dictionary:return false
    var local:=slot.duplicate();local.x-=dc*225.;local.z-=dr*195.
    return not blocked(local,ctx.economy.buildings,runtime_for.call(ctx).nav)
-  if Perimeter.repair_shore(plan,physical,passable,feature,height,shore_site):city.coastalShoreRepairedAt=state.time
+  if Perimeter.repair_shore(plan,physical,passable,feature,height,wall_site):city.coastalShoreRepairedAt=state.time
   if Perimeter.recover_coast(plan,physical,feature):city.coastalPlanRepairedAt=state.time
   if Perimeter.reroute(plan,physical,passable,height,crosses):city.perimeterRoutedAt=state.time
-  city.perimeterIntegrity=Perimeter.status(plan,physical,func(x,z):return global_terrain.call(city,x,z).kind)
+  city.perimeterIntegrity=Perimeter.status(plan,physical,feature)
+  var fitted:=false
+  if int(city.perimeterIntegrity.geometry_gaps)>0 and int(city.perimeterIntegrity.missing)>0:
+   fitted=Perimeter.fit_gate_flanks(plan,physical,passable,height,wall_site)
+  if fitted or Perimeter.adopt_road_gates(plan,physical,city.perimeterIntegrity):
+   city.perimeterIntegrity=Perimeter.status(plan,physical,feature)
  var missing: Array=[]
  var towers: Array=[]
  for slot:Dictionary in plan.slots:

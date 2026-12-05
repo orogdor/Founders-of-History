@@ -321,6 +321,59 @@ static func splice_outline(boundary:Array,path:Array)->Array:
 		cursor=(cursor+1)%boundary.size()
 	return result
 
+# Fit the end of a proposed panel to the gatepost. A short or oblique
+# original panel may otherwise reach into the passage on either side.
+static func fit_gate_flanks(plan:Dictionary,buildings:Array,passable:Callable,height:Callable,site_ok:Callable)->bool:
+	var gates:=buildings.filter(func(b):return b.type in Profile.GATES and b.get("ready",false) and not b.get("virtual",false) and not b.get("disabled",false) and float(b.get("hp",0))>0)
+	var changed:=false
+	for i in plan.slots.size():
+		var slot:Dictionary=plan.slots[i]
+		if slot.type not in Profile.WALLS or Profile.span(slot)>8. or covered(slot,buildings):continue
+		for gate:Dictionary in gates:
+			if not Wall.crosses_gate(slot,gate):continue
+			var ends:=Wall.end_points(slot)
+			var near:=0 if ends[0].distance_squared_to(Terrain.point(gate))<ends[1].distance_squared_to(Terrain.point(gate)) else 1
+			var far_end:Vector2=ends[1-near]
+			var along:=Profile.local_point(far_end,gate).x
+			var half:=Profile.span(gate)*.5
+			if absf(along)<=half:continue
+			var jamb:=Profile.world_point(Vector2(signf(along)*(half-.4),0.),gate)
+			if ends[near].distance_to(jamb)>4.:continue
+			ends[near]=jamb
+			var a:Vector2=ends[0];var b:Vector2=ends[1];var center:=a.lerp(b,.5)
+			var panel:=slot.duplicate(true)
+			panel.x=center.x;panel.z=center.y;panel.wallAngleV175=-(b-a).angle();panel.wallAxis=int(absf(b.y-a.y)>absf(b.x-a.x))
+			panel.palisadeSpanV167=a.distance_to(b);panel.from=Wall.as_point(a);panel.to=Wall.as_point(b);panel.drawnWallV175=true
+			if not Wall.terrain_error(panel,passable,height).is_empty() or gates.any(func(g):return Wall.crosses_gate(panel,g)):continue
+			if site_ok.is_valid() and not site_ok.call(panel):continue
+			plan.slots[i]=panel;changed=true
+			break
+	return changed
+
+# A road gate can be fitted after a detour was surveyed. Once the standing
+# ring encloses the town, keep that passage in the plan instead of walling it off.
+static func adopt_road_gates(plan:Dictionary,buildings:Array,integrity:Dictionary)->bool:
+	if integrity.missing==0 or integrity.geometry_gaps!=0 or integrity.natural_gaps!=0:return false
+	var gates:=buildings.filter(func(b):return b.type in Profile.GATES and b.get("ready",false) and not b.get("virtual",false) and not b.get("disabled",false) and float(b.get("hp",0))>0)
+	var changed:=false
+	for i in range(plan.slots.size()-1,-1,-1):
+		var slot:Dictionary=plan.slots[i]
+		if slot.type not in Profile.WALLS or not slot.get("perimeterReroute",false) or covered(slot,buildings):continue
+		for gate:Dictionary in gates:
+			if not Wall.crosses_gate(slot,gate):continue
+			var same_site=func(other):return other.type in Profile.GATES and Terrain.point(other).distance_to(Terrain.point(gate))<1.6
+			if plan.slots.any(same_site):
+				plan.slots.remove_at(i)
+			else:
+				plan.slots[i]={"type":gate.type,"x":gate.x,"z":gate.z,"wallAngleV175":Profile.angle(gate),"palisadeSpanV167":Profile.span(gate),"plannedDefense":true}
+			changed=true
+			break
+	if changed:
+		plan.gates=plan.slots.filter(func(slot):return slot.type in Profile.GATES)
+		plan.gateOpenings=plan.gates.size()
+		plan.erase("surveyCursor")
+	return changed
+
 static func status(plan:Dictionary,buildings:Array,feature:Callable=Callable())->Dictionary:
 	var missing:=0;var pending:=0;var total:=0;var natural_samples:=0;var natural_gaps:=0
 	for slot:Dictionary in plan.get("slots",[]):

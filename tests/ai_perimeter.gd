@@ -158,6 +158,16 @@ func run()->void:
 	check(P.status(plan,slots).closed,"Completed polygon has a continuous geometric perimeter")
 	var broken:=slots.duplicate();broken.remove_at(3)
 	check(not P.status(plan,broken).closed and P.status(plan,broken).geometry_gaps>0,"A real hole is detected geometrically")
+	var road_plan:=plan.duplicate(true)
+	var gate_site:Dictionary=slots[4].duplicate(true);gate_site.type="gatehouse"
+	var detour:=gate_site.duplicate(true);detour.type="palisade";detour.wallAngleV175=PI/2;detour.perimeterReroute=true
+	road_plan.slots.append(detour)
+	var gate_ring:=slots.duplicate();gate_ring[4]=gate_site
+	var open_ring:=gate_ring.duplicate();open_ring.remove_at(8)
+	check(not P.adopt_road_gates(road_plan,open_ring,P.status(road_plan,open_ring)),"A real breach prevents retiring a crossing detour")
+	var before_gates:=gate_ring.duplicate(true)
+	check(P.adopt_road_gates(road_plan,gate_ring,P.status(road_plan,gate_ring)) and road_plan.gateOpenings==1,"An existing gate supersedes an unbuilt detour crossing its passage")
+	check(P.status(road_plan,gate_ring).closed and gate_ring==before_gates,"Adopting a road gate preserves paid buildings and the closed enclosure")
 	# A single obstacle on an unbuilt enclosure used to turn the entire ring
 	# into a shortcut between the two sides of a gate.
 	var unbuilt:=plan.duplicate(true)
@@ -185,6 +195,13 @@ func run()->void:
 	if flanks.size()==2:
 		check(Wall.point(flanks[0].from).distance_to(Wall.point(flanks[1].to))>30. and is_equal_approx(Wall.point(flanks[0].to).distance_to(Wall.point(flanks[1].from)),7.),"The two outer ends and the central opening remain in curtain order")
 	check(flanks.all(func(part):return not Wall.crosses_gate(part,road_gate)),"The two retained flanks leave the road passage open")
+	var narrow_gate:=gate.duplicate();narrow_gate.palisadeSpanV167=4.
+	check(is_equal_approx(Wall.Profile.span(narrow_gate),7.),"A converted short panel retains the full width of the visible gate")
+	var projecting:=wall.duplicate(true);projecting.x=3.55;projecting.palisadeSpanV167=4.1
+	var flank_plan:Dictionary={"slots":[projecting]}
+	check(P.fit_gate_flanks(flank_plan,[narrow_gate],dry,flat,func(_s):return true),"An unfinished panel reaching into a real gate fits against its gatepost")
+	check(not Wall.crosses_gate(flank_plan.slots[0],narrow_gate) and P.at(Wall.end_points(flank_plan.slots[0])[0],[narrow_gate],true),"The paid flank can meet the gate without blocking its passage")
+	check(not P.fit_gate_flanks({"slots":[projecting]},[narrow_gate],dry,flat,func(_s):return false),"An occupied gate approach cannot receive a refitted panel")
 	var rotated_gate:=gate.duplicate();rotated_gate.x=7.;rotated_gate.z=9.;rotated_gate.wallAngleV175=PI/3
 	var entry:=Nav.door(rotated_gate)
 	check(Vector2(entry.x,entry.z)==Vector2(7,9),"Rotated gate access uses its real passage center")
