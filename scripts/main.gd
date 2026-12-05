@@ -2217,14 +2217,19 @@ func update_field_preview(screen: Vector2) -> void:
 	var area:=FarmingRules.field_rect(field_drag_start,end)
 	if field_preview==null:
 		field_preview=MeshInstance3D.new()
+		field_preview.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var material:=StandardMaterial3D.new()
 		material.albedo_color=Color(0.4,0.82,0.24,0.4);material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA;material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;material.cull_mode=BaseMaterial3D.CULL_DISABLED
 		field_preview.material_override=material
 		detail_root.add_child(field_preview)
-	var mesh:=PlaneMesh.new();mesh.size=Vector2(maxf(0.1,area.width),maxf(0.1,area.depth));field_preview.mesh=mesh
-	field_preview.position=Vector3(area.x,detail_root.display_height(area.x,area.z)+0.12,area.z)
-	field_preview.rotation.y=float(build_angle) if build_angle!=null else 0.0
 	if build_angle!=null:area.buildingRotationV228=float(build_angle);area.freeRotationV243=true
+	var stamp:Array=[area.x,area.z,area.width,area.depth,area.get("buildingRotationV228",0.)]
+	if stamp!=field_preview.get_meta("field_stamp",[]):
+		var size:=Vector2(maxf(.1,area.width),maxf(.1,area.depth))
+		var pose:=Transform3D(Basis(Vector3.UP,float(area.get("buildingRotationV228",0.))),Vector3(area.x,0.,area.z))
+		var polygon:=DetailView.FieldTerrain.rectangle(Rect2(-size*.5,size),pose)
+		field_preview.mesh=DetailView.FieldTerrain.surface(polygon,detail_root.display_height,.092)
+		field_preview.set_meta("field_stamp",stamp)
 	var error:=field_site_error(current_build_context(),area)
 	var material: StandardMaterial3D=field_preview.material_override
 	material.albedo_color=Color(0.75,0.3,0.24,0.48) if not error.is_empty() else Color(0.4,0.82,0.24,0.4)

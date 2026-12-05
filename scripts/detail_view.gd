@@ -5,6 +5,7 @@ const Landscape = preload("res://scripts/detail_landscape.gd")
 const GroundMaterial = preload("res://scripts/detail_ground_material.gd")
 const DetailOcean = preload("res://scripts/detail_ocean.gd")
 const GroundCover = preload("res://scripts/detail_ground_cover.gd")
+const FieldTerrain = preload("res://scripts/field_terrain.gd")
 const AnimalMotion=preload("res://scripts/animal_motion.gd")
 const WildlifeMotion = preload("res://scripts/wildlife_motion.gd")
 const VillageLife = preload("res://scripts/village_life.gd")
@@ -94,6 +95,7 @@ var building_root: Node3D
 var period_building_ground: Array[PackedVector2Array] = []
 var river_crossings: Array[Node] = []
 var construction_models: Array=[]
+var field_meshes:Dictionary={}
 var mill_rotors: Array[Node3D]=[]
 var hall_model: Node3D
 var builder_person: Node3D
@@ -105,6 +107,7 @@ var person_motion=Motion.new()
 var builder_motion=Motion.new()
 
 func build(cells: Array, c: int, r: int, terrain_color: Color, biome: String, seed: int, core_forest: bool, source_world: Dictionary, temperature:=0.5, moisture:=0.5,world_heights:=PackedFloat32Array(),river_graph: Dictionary={}) -> void:
+	field_meshes.clear()
 	heights = Terrain.tile_heights(cells,c,r)
 	world_data = source_world
 	tree_biome=biome;tree_temperature=temperature;tree_moisture=moisture;tree_cell=Vector2i(c,r);tree_river=bool(cells[r*Terrain.Grid.COLS+c].get("river",false))
@@ -286,7 +289,7 @@ func create_designed_building(type: String,age: int,design: Dictionary={},tier:=
 		raw=HousePlanModel.from_design(land_plan,variation,true)
 	elif saved_design_id(type, design)==id:
 		raw=HousePlanModel.from_design(design,variation,true)
-	elif id=="hunter" or Period.age_of(id)>0:
+	elif type=="field" or id=="hunter" or Period.age_of(id)>0:
 		raw=HousePlanModel.from_design(Period.get_plan(id),variation,true)
 	elif ResourceLoader.exists(file):
 		raw=instantiate_baked_building(id,file,variation)
@@ -351,6 +354,30 @@ static func clear_baked_buildings() -> void:
 
 # Designed yards follow the rendered terrain instead of clipping into slopes.
 # Duplicate the mesh because cached designs can be reused at different sites.
+func fit_field(model:Node3D,width:float,depth:float)->void:
+	var plan:Node3D=model.get_child(0)
+	var rect:Rect2=plan.get_meta("field_bounds",Rect2(-8,-8,16,16))
+	var center:=rect.get_center()
+	plan.position.x=-center.x*plan.scale.x
+	plan.position.z=-center.y*plan.scale.z
+	model.scale=Vector3(width/maxf(.1,rect.size.x*plan.scale.x),1.,depth/maxf(.1,rect.size.y*plan.scale.z))
+
+func conform_field(model:Node3D,ready:=true)->void:
+	var inverse:=global_transform.affine_inverse()
+	var base_y:float=(inverse*model.global_position).y
+	var sample:=FieldTerrain.sampler(display_height)
+	for node:MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
+		if node.mesh==null:continue
+		if node.name in ["FieldPlants","FieldEars"]:
+			node.visible=ready
+			if not ready:continue
+		var pose:=inverse*node.global_transform
+		var key:Array=[node.mesh.get_instance_id(),pose,base_y]
+		if not field_meshes.has(key):
+			if field_meshes.size()>=256:field_meshes.clear()
+			field_meshes[key]=FieldTerrain.conform_mesh(node,pose,sample,base_y)
+		node.mesh=field_meshes[key]
+
 func conform_designed_yard(model: Node3D) -> void:
 	for candidate in model.find_children("*","MeshInstance3D",true,false):
 		if candidate.name not in ["WeatheredYard","CourtyardPaving","WornEntrancePath"] or not candidate.mesh is ArrayMesh:continue
@@ -626,11 +653,12 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 			var clearance: Variant=LocalNavigation.clearance(b)
 			var rx: float=(float(clearance.rx) if clearance!=null else 3.6)+0.5
 			var rz: float=(float(clearance.rz) if clearance!=null else 3.5)+0.5
+			var area:Dictionary={"x":float(b.x),"z":float(b.z),"rx":rx,"rz":rz}
 			if b.type=="field":
-				var width:=float(b.get("width",16))*0.5;var depth:=float(b.get("depth",16))*0.5
-				var angle:=float(b.get("buildingRotationV228",0));var cs:=absf(cos(angle));var sn:=absf(sin(angle))
-				rx=width*cs+depth*sn+2;rz=width*sn+depth*cs+2
-			cover_areas.append({"x":float(b.x),"z":float(b.z),"rx":rx,"rz":rz})
+				area.rx=maxf(.1,float(b.get("width",16))*.5-.25)
+				area.rz=maxf(.1,float(b.get("depth",16))*.5-.25)
+				area.yaw=float(b.get("buildingRotationV228",0.))
+			cover_areas.append(area)
 		if b.type=="hall" and is_instance_valid(hall_model) and not b.get("virtual",false) and float(b.get("hp",0))>0:
 			add_period_building_ground(hall_model,b.get("houseDesignV354",{}))
 		if b.type=="hall" or (b.type=="bridge" and b.get("ready",false)) or b.get("virtual",false) or float(b.get("hp",0))<=0:continue
@@ -644,25 +672,26 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 		if model==null:
 			continue
 		if b.type=="field":
-			model.scale=Vector3(float(b.get("width",16))/16.0,1,float(b.get("depth",16))/16.0)
+			fit_field(model,float(b.get("width",16)),float(b.get("depth",16)))
 		elif b.get("shellScale") is Array and b.shellScale.size()==3:
 			model.scale*=Vector3(b.shellScale[0],b.shellScale[1],b.shellScale[2])
 		elif b.type=="house" and int(b.get("houseUpgradeLevelV218",0))>=1:
 			model.scale*=Vector3(1.12,1.42,1.10)
 		if b.has("baseY"):
 			y=y+float(b.baseY)-Terrain.detail_height(heights,b.x,b.z) if b.get("riverBankV276",false) else float(b.baseY)
-		model.position=Vector3(b.x,y+(0.12 if b.type=="field" else 0.0),b.z)
+		model.position=Vector3(b.x,y,b.z)
 		configure_wall_transform(model,b)
 		building_root.add_child(model)
 		add_period_building_ground(model,b.get("houseDesignV354",{}))
 		model.set_meta("building_index",building_index)
 		var ready: bool=b.get("ready",false)
-		if not ready and not b.has("shellType"):
+		if not ready and not b.has("shellType") and b.type!="field":
 			var duration := float(b.get("buildTimeV1757",EconomyData.data.buildings[b.type].time))*construction_tempo()
 			var base_scale := model.scale.y
 			model.scale.y=base_scale*(0.15+0.85*clampf(float(b.get("progress",0))/maxf(1.0,duration),0,1))
 			construction_models.append({"model":model,"building":b,"duration":duration,"base_scale":base_scale})
-		conform_designed_yard(model)
+		if b.type=="field":conform_field(model,ready)
+		else:conform_designed_yard(model)
 		if ready and b.type in ["watermill","windmill"]:
 			var pattern := "IronMillWheel*" if b.type=="watermill" else "MillSails"
 			for rotor in model.find_children(pattern,"Node3D",true,false):

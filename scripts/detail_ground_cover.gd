@@ -224,7 +224,9 @@ func blocked(point: Vector2,padding:=0.0) -> bool:
 		if point.distance_to(a+line*t)<radius:return true
 	if on_local_trail(point,padding):return true
 	for rect in blockers:
-		if absf(point.x-float(rect.x))<float(rect.rx)+padding and absf(point.y-float(rect.z))<float(rect.rz)+padding:return true
+		var relative:=point-Vector2(rect.x,rect.z)
+		if rect.has("yaw"):relative=relative.rotated(float(rect.yaw))
+		if absf(relative.x)<float(rect.rx)+padding and absf(relative.y)<float(rect.rz)+padding:return true
 	return false
 
 func set_roads(segments: Array) -> void:

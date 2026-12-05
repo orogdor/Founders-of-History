@@ -689,15 +689,17 @@ func add_field(plot: Array,field: Dictionary) -> void:
   var p:=local(Plan.point(point));low=low.min(Vector2(p.x,p.z));high=high.max(Vector2(p.x,p.z))
  var size:=high-low
  if size.x<0.1 or size.y<0.1:return
+ set_meta("field_bounds",Rect2(low,size))
  var center:=(low+high)/2;var margin:=minf(0.6 if field.get("edge","")=="ditch" else 0.44 if field.get("edge","")=="rail" else 0.4,minf(size.x,size.y)*0.2)
  var soil_material:=StandardMaterial3D.new();soil_material.roughness=1.0
+ soil_material.albedo_color=Color(.61,.72,.68)
  soil_material.albedo_texture=PaintedMaterials.texture(PaintedMaterials.SOIL,texture_variant)
  PaintedMaterials.apply_height(soil_material,PaintedMaterials.SOIL,texture_variant)
  var soil:=MeshInstance3D.new();var base:=BoxMesh.new();base.size=Vector3(size.x-2*margin,0.045,size.y-2*margin);soil.mesh=base;soil.material_override=soil_material;soil.position=Vector3(center.x,0,center.y);soil.name="FieldSoil";add_child(soil)
  var crop:=str(field.get("crop","barley"))
  var inner:=size-Vector2.ONE*margin*2;var broad:=crop=="beans";var lanes:=2 if broad else 3
  var rows:=clampi(roundi(inner.y/(0.44 if broad else 0.53)),1,32);var pitch:=inner.y/rows
- add_field_furrows(center,inner,rows)
+ add_field_furrows(center,inner,rows,soil_material)
  if crop!="fallow":
   var colors={"barley":"c3a15c","wheat":"cbaa59","rye":"b2aa69","beans":"779948"}
   var crop_material:=StandardMaterial3D.new();crop_material.albedo_color=Color(str(colors.get(crop,"b79b55")));crop_material.roughness=1.0;crop_material.cull_mode=BaseMaterial3D.CULL_DISABLED
@@ -738,7 +740,7 @@ func add_field(plot: Array,field: Dictionary) -> void:
   if not broad:heads.generate_normals();var ears:=MeshInstance3D.new();ears.name="FieldEars";ears.mesh=heads.commit();add_child(ears)
  var corners:=[Vector3(low.x,0,low.y),Vector3(high.x,0,low.y),Vector3(high.x,0,high.y),Vector3(low.x,0,high.y)]
  var edge:=str(field.get("edge","ridge"))
- add_field_margin(low,high,margin,edge)
+ add_field_margin(low,high,margin,edge,soil_material)
  for i in 4:
   var a:Vector3=corners[i];var b:Vector3=corners[(i+1)%4]
   if edge=="rail":
@@ -758,14 +760,21 @@ func add_field_quad(surface: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,d: Vec
  for point in [a,b,c,a,c,d]:surface.add_vertex(point)
 
 func add_field_rail(a: Vector3,b: Vector3) -> void:
- add_pole(a+Vector3.UP*0.3,b+Vector3.UP*0.3,0.035,"wood");get_child(get_child_count()-1).name="FieldRail";get_child(get_child_count()-1).set_meta("field_rail",true)
+ var rings:=maxi(1,ceili(a.distance_to(b)/.17))
+ add_pole(a+Vector3.UP*0.3,b+Vector3.UP*0.3,0.035,"wood")
+ var rail:MeshInstance3D=get_child(get_child_count()-1)
+ rail.name="FieldRail";rail.set_meta("field_rail",true);rail.mesh.rings=rings
  add_pole(a+Vector3.UP*0.6,b+Vector3.UP*0.6,0.035,"wood")
+ get_child(get_child_count()-1).mesh.rings=rings
  var posts:=maxi(1,ceili(a.distance_to(b)/0.8))
  for j in posts+1:add_column(a.lerp(b,float(j)/posts),0.75,0.05,"wood")
 
-func add_field_margin(low: Vector2,high: Vector2,margin: float,edge: String) -> void:
+func add_field_margin(low: Vector2,high: Vector2,margin: float,edge: String,soil:StandardMaterial3D) -> void:
  var surface:=SurfaceTool.new();surface.begin(Mesh.PRIMITIVE_TRIANGLES)
- var material:StandardMaterial3D=material_for("floor").duplicate();material.vertex_color_use_as_albedo=true;surface.set_material(material)
+ var material:=soil.duplicate() as StandardMaterial3D
+ material.vertex_color_use_as_albedo=true
+ material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
+ surface.set_material(material)
  var ditch:=edge=="ditch";var ridge:=edge=="ridge"
  var sections:=[Vector2(0,-0.049),Vector2(0.30,0.026 if ditch else 0.037 if ridge else -0.018),Vector2(0.52,-0.046 if ditch else 0.066 if ridge else -0.015),Vector2(0.69,-0.038 if ditch else 0.021 if ridge else -0.013),Vector2(0.84,0.035 if ditch else -0.012),Vector2(1,-0.012)]
  var outer:=[Vector2(low.x,low.y),Vector2(high.x,low.y),Vector2(high.x,high.y),Vector2(low.x,high.y)]
@@ -781,16 +790,21 @@ func add_field_margin(low: Vector2,high: Vector2,margin: float,edge: String) -> 
    var t0:=float(j)/steps;var t1:=float(j+1)/steps
    for k in range(1,sections.size()):
     var first:Vector2=sections[k-1];var last:Vector2=sections[k]
-    var tint:=0.48 if ditch and (k==3 or k==4) else 0.06+fence_noise(side*331+j*11+k)*0.18
-    var color:=Color("c3a181").lerp(Color("685e49"),tint)
+    var tint:=.32 if ditch and (k==3 or k==4) else .03+fence_noise(side*331+j*11+k)*.12
+    var color:=Color("f9f1e4").lerp(Color("81705d"),tint)
     var points:=[cross.call(t0,first.x,first.y),cross.call(t1,first.x,first.y),cross.call(t1,last.x,last.y),cross.call(t0,last.x,last.y)]
     for index in [0,1,2,0,2,3]:
-     var p:Vector3=points[index];surface.set_color(color);surface.set_uv(Vector2(p.x,p.z)*0.48);surface.add_vertex(p)
+     var p:Vector3=points[index]
+     var blend:=smoothstep(0.,.50,first.x if index<2 else last.x)
+     var paint:=Color(color,blend)
+     surface.set_color(paint);surface.set_uv(Vector2(p.x,p.z)*0.48);surface.add_vertex(p)
  surface.generate_normals();var border:=MeshInstance3D.new();border.name="FieldBorder";border.mesh=surface.commit();add_child(border)
 
-func add_field_furrows(center: Vector2,size: Vector2,rows: int) -> void:
+func add_field_furrows(center: Vector2,size: Vector2,rows: int,soil:StandardMaterial3D) -> void:
  var surface:=SurfaceTool.new();surface.begin(Mesh.PRIMITIVE_TRIANGLES)
- var material:StandardMaterial3D=material_for("floor").duplicate();material.vertex_color_use_as_albedo=true;surface.set_material(material)
+ var material:=soil.duplicate() as StandardMaterial3D
+ material.vertex_color_use_as_albedo=true
+ surface.set_material(material)
  var pitch:=size.y/rows;var cuts:=clampi(ceili(size.x/0.19),5,48)
  var profile:=[Vector2(-0.5,0),Vector2(-0.32,0.025),Vector2(-0.15,0.058),Vector2(0,0.079),Vector2(0.16,0.061),Vector2(0.34,0.027),Vector2(0.5,0)]
  for row in rows:
@@ -803,7 +817,7 @@ func add_field_furrows(center: Vector2,size: Vector2,rows: int) -> void:
    for k in range(1,profile.size()):
     var pa:Vector2=profile[k-1];var pb:Vector2=profile[k]
     var tint:float=(1-absf(k-3.5)/3.5)*0.79+fence_noise(73+row*27+j*7+k)*0.13
-    var color:=Color("8f7660").lerp(Color("d4af87"),tint)
+    var color:=Color("b8a18e").lerp(Color("f9f1e4"),tint)
     var points:=[point.call(x0,pa.x,pa.y),point.call(x0,pb.x,pb.y),point.call(x1,pb.x,pb.y),point.call(x1,pa.x,pa.y)]
     for index in [0,1,2,0,2,3]:
      var p:Vector3=points[index];surface.set_color(color);surface.set_uv(Vector2(p.x,p.z)*0.48);surface.add_vertex(p)
