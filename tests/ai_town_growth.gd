@@ -74,6 +74,17 @@ func run()->void:
 	check(fortified.economy.buildings.size()==before+1 and fortified.economy.realms[0].resources.wood<100.,"Supplied town still commissions and pays for its defense")
 	fortified.economy.realms[0].pop=Economy.housing_capacity(fortified.economy.buildings);fortified.economy.realms[0].resources.wood=22.
 	check(Defense.budget_error(fort_state,fortified,{"wood":3},true)=="civilian-construction-reserve","Wall spending cannot take the timber for a needed house")
+	var building_town:=fortified.duplicate(true)
+	building_town.economy.realms[0].resources.wood=100.
+	building_town.economy.realms[0].resources.cutstone=0.
+	var fallback_slot:Dictionary={"type":"stonewall","x":-46.,"z":0.,"wallAngleV175":PI/2,"palisadeSpanV167":7.}
+	building_town.stoneDefensePlanV166={"slots":[{"type":"stonetower","x":0.,"z":48.},fallback_slot],"outlineV176":curtain.outlineV176}
+	fort_state.ages=[2]
+	var previous_wood:float=building_town.economy.realms[0].resources.wood
+	var commissioned:=Defense.repair_old(fort_state,building_town,func(_parent,_tile):return building_town,func(_ctx):return {"nav":nav},func(_ctx,kind):return Economy.requirement(building_town.economy,0,kind))
+	var fallback:Dictionary=building_town.economy.buildings.back()
+	check(commissioned and fallback.type=="palisade" and fallback.x==fallback_slot.x,"An unaffordable tower and masonry do not stall the first curtain")
+	check(not fallback.ready and is_equal_approx(previous_wood-building_town.economy.realms[0].resources.wood,float(Economy.DATA.data.buildings.palisade.cost.wood)),"Fallback timber is paid at the ordinary price and needs real construction")
 	var outline:=[]
 	for i in 12:var p:=Vector2.from_angle(float(i)*TAU/12.)*95.;outline.append({"x":p.x,"z":p.y})
 	town.economy.realms[0].pop=35.;town.economy.buildings=[building("hall")]

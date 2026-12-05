@@ -257,30 +257,47 @@ static func wall_plan(buildings: Array,seed: int,options: Dictionary={}) -> Dict
   if slot.type=="woodgate":slot.extendedPalisadeV166=true
  return {"version":167,"slots":slots,"gateOpenings":2,"rx":rx,"rz":rz,"shape":"rectangular-wooden-palisade","nextIndex":0,"constructed":0,"blocked":0,"seed":seed}
 
-# Research and local build prerequisites, rather than era alone, choose the material.
+# Unbuilt long spans in rectangular surveys use the same paid sections as drawn walls.
+static func divide_rectangular_curtains(plan:Dictionary,buildings:Array)->void:
+ if plan.get("shape","")!="rectangular-wooden-palisade" or plan.get("standardWallSpans",false):return
+ plan.outlineV176=HistoricUrban.Layout.outline(plan)
+ var sections: Array=[]
+ for slot:Dictionary in plan.slots:
+  if slot.type not in Perimeter.Profile.WALLS or Perimeter.Profile.span(slot)<=8. or Perimeter.covered(slot,buildings):
+   sections.append(slot);continue
+  var ends:=WallDraw.end_points(slot)
+  var divided:=WallDraw.plan([WallDraw.as_point(ends[0]),WallDraw.as_point(ends[1])],"straight",128)
+  for section:Dictionary in divided.segments:
+   section.type=slot.type;section.plannedDefense=true
+   sections.append(section)
+ plan.slots=sections
+ plan.standardWallSpans=true
+
 static func initial_material(age:int,rule:Callable)->String:
  if age>=5:return ""
  # A gatehouse requires a completed stone wall: do not make that circular
  # prerequisite force every new masonry town to begin with timber.
  if age>=1 and str(rule.call("stonewall")).is_empty():
   if age>=4 and str(rule.call("reinforced_wall")).is_empty():return "reinforced_wall"
-  if str(rule.call("stonewall")).is_empty():return "stonewall"
+  return "stonewall"
  if str(rule.call("woodgate")).is_empty() and str(rule.call("palisade")).is_empty():return "palisade"
  return ""
 
 static func initial_plan(plan:Dictionary,wall:String,age:int)->Dictionary:
- var result:=plan.duplicate(true);result.fortificationEra=age
+ var result:=plan.duplicate(true);result.fortificationEra=age;result.localCurtainRepairs=true
+ divide_rectangular_curtains(result,[])
  for slot:Dictionary in result.get("slots",[]):
   if slot.type in ["palisade","stonewall","reinforced_wall"]:slot.type=wall
   elif slot.type in ["woodgate","gatehouse"]:slot.type="woodgate" if wall=="palisade" else "gatehouse"
   elif slot.type in ["watchtower","stonetower"]:slot.type="watchtower" if wall=="palisade" else "stonetower"
   slot.fortificationEra=age
+ result.slots=result.slots.filter(func(slot):return slot.type not in Perimeter.Profile.TOWERS)+result.slots.filter(func(slot):return slot.type in Perimeter.Profile.TOWERS)
  return result
 
 static func eligibility(age: int,pop: float,houses: int,services: int,waiting: int,stock: Dictionary) -> Dictionary:
  var food:=0.0
  for key in ["bread","meat","fish","grain","berries","vegetables"]:food+=float(stock.get(key,0))
- var reason: Variant="modern-era" if age>=5 else "population" if pop<5 else "housing" if houses<3 else "services" if services<1 else "construction-backlog" if waiting>3 else "timber-reserve" if float(stock.get("wood",0))<12 else "water" if float(stock.get("water",0))<pop else "food" if food<pop*1.4 else null
+ var reason: Variant="modern-era" if age>=5 else "population" if pop<5 else "housing" if houses<2 else "services" if services<1 else "construction-backlog" if waiting>3 else "timber-reserve" if float(stock.get("wood",0))<12 else "water" if float(stock.get("water",0))<pop else "food" if food<pop*1.4 else null
  return {"ok":reason==null,"reason":reason}
 
 static func threat(state: Dictionary,team: int,city: Dictionary) -> bool:
@@ -359,7 +376,7 @@ static func blocked(slot: Dictionary,buildings: Array,nav: LocalNavigation,terra
  if slot.get("coastalShoreRepair",false) and slot.type in ["palisade","stonewall","reinforced_wall"]:
   var dry=func(x,z):return terrain.call(x,z) if terrain.is_valid() else terrain_open(nav,x,z)
   return not WallDraw.terrain_error(slot,dry).is_empty()
- var span:float=slot.get("palisadeSpanV167",14 if slot.type=="woodgate" else 6);var count:=maxi(1,ceili(span/3.5))
+ var span:=Perimeter.Profile.span(slot);var count:=maxi(1,ceili(span/3.5))
  var angle:=float(slot.get("wallAngleV175",PI/2 if slot.get("wallAxis",false) else 0))
  for i in range(count+1):
   var d:float=(float(i)/count-0.5)*span;var x:float=float(slot.x)+cos(angle)*d;var z:float=float(slot.z)-sin(angle)*d
@@ -419,6 +436,8 @@ static func age_gate(city: Dictionary,age: int,time: float,limit:=6600.0) -> boo
 static func upgrade_old_walls(state: Dictionary,city: Dictionary,rule: Callable) -> bool:
  var team:=int(city.team);var research:Array=state.get("research",[])
  if int(state.ages[team])<1 or team>=research.size() or "stone_fortifications" not in research[team].get("known",[]):return false
+ # Keep the builders on closing the original curtain before upgrading its material.
+ if city.get("stoneDefensePlanV166") is Dictionary and not city.get("perimeterIntegrity",{}).get("closed",false):return false
  var candidates:=[];var active:=0;var waiting:=0
  for ctx in District.contexts(city):
   for building in ctx.economy.buildings:
@@ -449,10 +468,12 @@ static func upgrade_old_walls(state: Dictionary,city: Dictionary,rule: Callable)
  city.aiDefenseDiagnosticV184={"reason":"old-wall-upgrade-site-error","at":state.time};return false
 
 static func update_builders(state: Dictionary,city: Dictionary) -> void:
- var team:=int(city.team);var pop:=float(city.economy.realms[team].pop);var age:=int(state.ages[team])
+ var team:=int(city.team);var pop:=float(city.economy.realms[team].pop)
  var research:Array=state.get("research",[]);var known:Array=research[team].get("known",[]) if team<research.size() else []
  var builder_nation:=posmod(int(state.get("seed",0))+team*7,3)==1
- if (age==0 and pop>=7 and "fortifications" in known) or (age>=1 and pop>=18) or (builder_nation and pop>=6):city.builderCount=maxf(2,float(city.get("builderCount",1)))
+ if (pop>=8 and "fortifications" in known) or (builder_nation and pop>=6):
+  var crews:=3 if pop>=16 and city.get("stoneDefensePlanV166") is Dictionary else 2
+  city.builderCount=maxf(crews,float(city.get("builderCount",1)))
 
 static func tick(state: Dictionary,city: Dictionary,runtime: Dictionary,rule: Callable,natural_plan: Callable=Callable(),context_for: Callable=Callable(),runtime_for: Callable=Callable(),context_rule: Callable=Callable(),global_terrain: Callable=Callable()) -> void:
  var team:=int(city.team);var age:=int(state.ages[team])
@@ -461,13 +482,13 @@ static func tick(state: Dictionary,city: Dictionary,runtime: Dictionary,rule: Ca
  # Later-founded towns may start their first curtain. Once planned, the
  # paid repair/upgrade system continues it without rebuilding timber pieces.
  if age>=5 or (age>0 and existing is Dictionary and not existing.get("slots",[]).is_empty()):return
- if not existing is Dictionary and not threat(state,team,city):return
  if float(state.time)<float(city.get("nextStoneDefenseCheckV166",0)):return
  city.nextStoneDefenseCheckV166=float(state.time)+9
  var all:=District.all_buildings(city);var realm:Dictionary=city.economy.realms[team];var stock:Dictionary=realm.resources
+ if not existing is Dictionary and float(realm.pop)<8 and not threat(state,team,city):return
  var houses:=0;var services:=0;var waiting:=0;var defenses_pending:=0
  for b in all:
-  if float(b.get("hp",0))<=0:continue
+  if b.get("virtual",false) or float(b.get("hp",0))<=0:continue
   if not b.get("ready",false):
    waiting+=1
    if b.type in FORTS:defenses_pending+=1
@@ -557,36 +578,65 @@ static func repair_old(state: Dictionary,city: Dictionary,context_for: Callable,
  var team:=int(city.team);var plan:Variant=city.get("stoneDefensePlanV166")
  if int(state.ages[team])<1 or not plan is Dictionary or plan.get("slots",[]).is_empty() or float(state.time)<float(city.get("nextOldWallRepairV215",0)):return false
  city.nextOldWallRepairV215=float(state.time)+24
- var live:=[];var pending:=0
+ var pending:=0
  for ctx in District.contexts(city):
   for b in ctx.economy.buildings:
    if b.get("virtual",false) or float(b.get("hp",0))<=0 or b.type not in FORTS:continue
-   var shifted:Dictionary=b.duplicate();shifted.x=float(b.x)+(int(ctx.c)-int(city.c))*225.0;shifted.z=float(b.z)+(int(ctx.r)-int(city.r))*195.0;live.append(shifted)
    if not b.get("ready",false):pending+=1
  if pending>=2:return false
  var physical:=District.physical_buildings(city,city)
+ divide_rectangular_curtains(plan,physical)
  if global_terrain.is_valid() and float(state.time)>=float(city.get("nextPerimeterRoute",0)):
   city.nextPerimeterRoute=float(state.time)+180.
+  var reserved:Variant=city.get("stoneDefenseReserveV168")
+  if not plan.get("localCurtainRepairs",false) and reserved is Dictionary and plan.get("reservedV168",false) and plan.has("repairRoutes") and not Perimeter.protects_core(plan.get("outlineV176",[]),reserved.get("outlineV176",[]),physical):
+   # Older repairs could take a shortcut across a whole unbuilt ring. Restore
+   # the founding survey while retaining and reusing the physical structures.
+   var wall:=initial_material(int(state.ages[team]),func(kind):return rule.call(city,kind))
+   if not wall.is_empty():
+    plan=initial_plan(reserved,wall,int(state.ages[team]))
+    city.stoneDefensePlanV166=plan
+  plan.localCurtainRepairs=true
   var passable=func(x,z):return global_terrain.call(city,x,z).passable
   var height=func(x,z):return global_terrain.call(city,x,z).height
-  if Perimeter.recover_coast(plan,physical,func(x,z):return global_terrain.call(city,x,z).kind):city.coastalPlanRepairedAt=state.time
-  if Perimeter.repair_shore(plan,physical,passable,func(x,z):return global_terrain.call(city,x,z).kind,height):city.coastalShoreRepairedAt=state.time
+  var feature=func(x,z):return global_terrain.call(city,x,z).kind
+  var shore_site=func(slot:Dictionary):
+   var dc:=floori((float(slot.x)+112.5)/225.0);var dr:=floori((float(slot.z)+97.5)/195.0)
+   var tile:=Vector2i(int(city.c)+dc,int(city.r)+dr)
+   var ctx:Variant=context_for.call(city,tile)
+   if not ctx is Dictionary:return false
+   var local:=slot.duplicate();local.x-=dc*225.;local.z-=dr*195.
+   return not blocked(local,ctx.economy.buildings,runtime_for.call(ctx).nav)
+  if Perimeter.repair_shore(plan,physical,passable,feature,height,shore_site):city.coastalShoreRepairedAt=state.time
+  if Perimeter.recover_coast(plan,physical,feature):city.coastalPlanRepairedAt=state.time
   if Perimeter.reroute(plan,physical,passable,height,crosses):city.perimeterRoutedAt=state.time
   city.perimeterIntegrity=Perimeter.status(plan,physical,func(x,z):return global_terrain.call(city,x,z).kind)
- var stock:Dictionary=city.economy.realms[team].resources
- for old in plan.slots:
+ var missing: Array=[]
+ var towers: Array=[]
+ for slot:Dictionary in plan.slots:
+  if Perimeter.covered(slot,physical):continue
+  if slot.type in Perimeter.Profile.TOWERS:towers.append(slot)
+  else:missing.append(slot)
+ var budgets:Dictionary={}
+ var wait_reason:=""
+ for old in (towers if missing.is_empty() else missing):
   var point:=Vector2(old.x,old.z)
-  if Perimeter.covered(old,physical):continue
   var alternatives:Array=[old.type]
-  if old.type=="palisade":alternatives=["reinforced_wall","stonewall","palisade"] if int(state.ages[team])>=4 else ["stonewall","palisade"]
-  elif old.type=="woodgate":alternatives=["gatehouse","woodgate"] # A surviving second gate is no reason to seal this road.
-  elif old.type=="watchtower":alternatives=["stonetower","watchtower"]
+  if old.type in Perimeter.Profile.WALLS:
+   if old.type=="reinforced_wall":alternatives=["reinforced_wall","stonewall","palisade"]
+   elif old.type=="stonewall":alternatives=["stonewall","palisade"]
+   else:alternatives=["palisade","stonewall"]
+  elif old.type=="gatehouse":alternatives=["gatehouse","woodgate"]
+  elif old.type=="woodgate":alternatives=["woodgate","gatehouse"]
   var dc:=floori((point.x+112.5)/225.0);var dr:=floori((point.y+97.5)/195.0)
   var ctx:Variant=context_for.call(city,Vector2i(int(city.c)+dc,int(city.r)+dr))
   if not ctx is Dictionary:continue
   var nav:LocalNavigation=runtime_for.call(ctx).nav
   var wall_needs_access:=false
   for type in alternatives:
+   if not budgets.has(type):budgets[type]=budget_error(state,city,Econ.DATA.data.buildings[type].cost,true)
+   if not str(budgets[type]).is_empty():
+    wait_reason=budgets[type];continue
    if not str(rule.call(ctx,type)).is_empty():continue
    var slot:Dictionary=old.duplicate(true);slot.type=type;slot.x=point.x-dc*225.0;slot.z=point.y-dr*195.0;slot.plannedDefense=true;slot.oldPerimeterRepairV215=true
    if type in ["palisade","stonewall","reinforced_wall"] and ctx.economy.buildings.any(func(b):return WallDraw.crosses_gate(slot,b)):continue
@@ -601,11 +651,6 @@ static func repair_old(state: Dictionary,city: Dictionary,context_for: Callable,
     if ctx.economy.buildings.any(func(b):
      return b.type in ["woodgate","gatehouse"] and float(b.get("hp",0))>0 and Vector2(b.x,b.z).distance_to(Vector2(slot.x,slot.z))<8.
     ):continue
-   var cost:Dictionary=Econ.DATA.data.buildings[type].cost
-   var budget:=budget_error(state,city,cost,true)
-   if not budget.is_empty():city.aiOldPerimeterV215={"reason":budget,"at":state.time,"type":type};return false
-   if not Econ.can_afford(stock,cost) or float(stock.get("wood",0))-float(cost.get("wood",0))<12 or (float(cost.get("stone",0))>0 and float(stock.get("stone",0))-float(cost.get("stone",0))<18) or (float(cost.get("plank",0))>0 and float(stock.get("plank",0))-float(cost.get("plank",0))<8):
-    city.aiOldPerimeterV215={"reason":"saving","at":state.time,"type":type};return false
    var economy:=placement_economy(city,ctx,slot)
    var passable=func(x,z,_team):return terrain_open(nav,x,z)
    var result:=Econ.place_building(economy,team,type,Vector2(slot.x,slot.z),passable,Callable(),true)
@@ -622,7 +667,7 @@ static func repair_old(state: Dictionary,city: Dictionary,context_for: Callable,
     plan.gateOpenings=plan.gates.size()
    city.aiOldPerimeterV215={"reason":"commissioned","type":type,"x":point.x,"z":point.y,"at":state.time,"gateFallback":type=="stonewall" and old.type=="woodgate"}
    return true
- city.aiOldPerimeterV215={"reason":"no-safe-gap","at":state.time}
+ city.aiOldPerimeterV215={"reason":wait_reason if not wait_reason.is_empty() else "no-safe-gap","at":state.time}
  return false
 
 # Founding reserves a corridor for a pre-industrial town curtain. This is a

@@ -116,6 +116,15 @@ func shore_terminal_regressions()->void:
 	var bad_nav:=Nav.new(-10,-10,21,21,func(x,_z):return x>0. and x!=2.)
 	check(Defense.blocked(repaired,[],bad_nav),"The shoreline tag never bypasses an impassable navigation cell in the wall body")
 	check(Defense.blocked(repaired,[{"type":"house","x":repaired.x,"z":repaired.z,"hp":350.,"ready":true}],nav),"Shoreline repair still rejects occupied civilian plots")
+	var wet_tip=func(x,_z):return "water" if x<=2.8 else ""
+	var bank_land=func(x,_z):return x>2.8
+	var attachment:=slot.duplicate(true);attachment.x=7.;attachment.hp=350.;attachment.ready=true
+	var anchored:=P.bank_turn(slot,bank_land,wet_tip,flat,[attachment],func(candidate):return Wall.terrain_error(candidate,bank_land,flat).is_empty())
+	check(not anchored.is_empty(),"A short remnant can tie back to the adjacent completed wall for a supported bank terminal")
+	if not anchored.is_empty():
+		var end_points:=Wall.end_points(anchored)
+		check(end_points.any(func(p):return P.at(p,[attachment],true)),"A moved bank terminal physically overlaps the existing paid curtain")
+	check(P.bank_turn(slot,bank_land,wet_tip,flat,[attachment],func(_b):return false).is_empty(),"An occupied or unnavigable bank cannot receive the turned terminal")
 	var standing:=slot.duplicate(true);standing.z=8.;standing.hp=171.;standing.ready=true
 	var standing_slot:=standing.duplicate(true)
 	var economy:Dictionary={"buildings":[standing],"resources":{"wood":38.,"stone":61.},"cargo":[{"stone":3.}]}
@@ -149,6 +158,16 @@ func run()->void:
 	check(P.status(plan,slots).closed,"Completed polygon has a continuous geometric perimeter")
 	var broken:=slots.duplicate();broken.remove_at(3)
 	check(not P.status(plan,broken).closed and P.status(plan,broken).geometry_gaps>0,"A real hole is detected geometrically")
+	# A single obstacle on an unbuilt enclosure used to turn the entire ring
+	# into a shortcut between the two sides of a gate.
+	var unbuilt:=plan.duplicate(true)
+	var core:Array=[{"type":"hall","x":0.,"z":0.,"hp":350.,"ready":true},{"type":"lumber","x":0.,"z":-35.,"hp":350.,"ready":true}]
+	var far_wall:Dictionary=unbuilt.slots[25].duplicate(true)
+	check(P.reroute(unbuilt,core,dry,flat,Defense.crosses),"A fully unbuilt ring can detour around an occupied plot")
+	check(far_wall in unbuilt.slots and T.inside(Vector2.ZERO,unbuilt.outlineV176),"Repair keeps the opposite wall and the hall inside the enclosure")
+	var completed:=core.duplicate(true)
+	completed.append_array(unbuilt.slots.map(func(slot):var built:Dictionary=slot.duplicate(true);built.ready=true;built.hp=350.;return built))
+	check(P.status(unbuilt,completed).closed,"The repaired full-length curtain closes on the ground")
 	var inherited:=plan.duplicate(true);var retained:=slots.filter(func(b):return not (b.z< -30. and absf(b.x)<15.))
 	var later_house:Dictionary={"type":"house","x":0.,"z":-35.,"hp":350.,"ready":true}
 	retained.append(later_house);var originals:=retained.duplicate(true)
@@ -159,6 +178,13 @@ func run()->void:
 			var copy:=replacement.duplicate();copy.hp=350.;copy.ready=true;retained.append(copy)
 	check(P.status(inherited,retained).closed,"Completed replacement legs actually close the inherited enclosure")
 	check(not P.reroute(inherited,retained,dry,flat,Defense.crosses),"Completed repairs do not generate duplicate detours")
+	var long_wall:=wall.duplicate(true);long_wall.palisadeSpanV167=35.;long_wall.wallAngleV175=PI/3
+	var flanks:=preload("res://scripts/ai_road_gates.gd").gate_flanks(long_wall)
+	var road_gate:=gate.duplicate(true);road_gate.wallAngleV175=PI/3
+	check(flanks.size()==2 and P.covered(long_wall,flanks+[road_gate],true),"Retrofitting a road gate keeps both sides of a long paid curtain")
+	if flanks.size()==2:
+		check(Wall.point(flanks[0].from).distance_to(Wall.point(flanks[1].to))>30. and is_equal_approx(Wall.point(flanks[0].to).distance_to(Wall.point(flanks[1].from)),7.),"The two outer ends and the central opening remain in curtain order")
+	check(flanks.all(func(part):return not Wall.crosses_gate(part,road_gate)),"The two retained flanks leave the road passage open")
 	var rotated_gate:=gate.duplicate();rotated_gate.x=7.;rotated_gate.z=9.;rotated_gate.wallAngleV175=PI/3
 	var entry:=Nav.door(rotated_gate)
 	check(Vector2(entry.x,entry.z)==Vector2(7,9),"Rotated gate access uses its real passage center")

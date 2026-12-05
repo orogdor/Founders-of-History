@@ -82,9 +82,13 @@ static func plan(city:Dictionary,buildings:Array,seed:int,passable:Callable,feat
   if hit==null or hit.r<24:continue
   var score:float=hit.r+(-14 if hit.kind in ["mountain","cliff"] else 0)
   if anchor==null or score<float(anchor.score):anchor={"r":hit.r,"kind":hit.kind,"angle":a,"score":score}
+ # On open land, size the first circuit to the settlement. Keep the surveyed
+ # radius when a real cliff or bank can take the place of a built wall.
+ var shrink:=1.-clampf(float(homes.size())/8.,0.,1.) if anchor==null else 0.
  var points:=[]
  for i in 32:
   var angle:=i*TAU/32;var ray:Dictionary=rays[i];var base:float=ray.radius;var limit:float=ray.limit
+  if shrink>0.:base=radius(angle,origin,core,base_x-11.*shrink,base_z-10.*shrink,phase,extra)
   var r:=minf(base,limit-5)
   if r<24:return null
   # A shorter scan sees the same first obstacle if it reaches that far.

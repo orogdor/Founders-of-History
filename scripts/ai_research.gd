@@ -74,6 +74,7 @@ static func goals(state: Dictionary,team: int,coastal: bool) -> Array:
 	order.append_array(DATA.data.fixed)
 	var urgent: Array=[]
 	if coastal and (personality==2 or PERSONALITIES[personality][0] in research.known):urgent.append("fishing")
+	if age==0 and ("hunting" in research.known or (coastal and "fishing" in research.known)) and "woodworking" in research.known and "water" in research.known:urgent.append("fortifications")
 	if age>=1:urgent.append_array(["stone_fortifications","commerce","shipbuilding"])
 	var expanded:=expanded_order(order);urgent.append_array(expanded)
 	var result: Array=[]

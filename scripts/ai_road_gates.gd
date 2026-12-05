@@ -4,6 +4,7 @@ const Economy=preload("res://scripts/economy_rules.gd")
 const Roads=preload("res://scripts/world_roads.gd")
 const Grid=preload("res://scripts/campaign_grid.gd")
 const Builder=preload("res://scripts/builder_sim.gd")
+const Wall=preload("res://scripts/wall_draw.gd")
 const TRAFFIC_BUCKET := 16.0
 const WALL_TRAFFIC_RADIUS := 12.0
 
@@ -65,6 +66,26 @@ static func nearby_traffic(bins: Dictionary,wall: Dictionary) -> Array:
   for x in range(first.x,last.x+1):near.append_array(bins.get(Vector2i(x,z),[]))
  return near
 
+# A road gate takes only its own width out of an existing long curtain.
+# Keep the paid masonry on either side, with the original material and finish.
+static func gate_flanks(wall:Dictionary)->Array:
+ var flanks:Array=[]
+ var half:=Wall.Profile.span(wall)*.5
+ if half<=4.:return flanks
+ var axis:=Vector2(cos(Wall.Profile.angle(wall)),-sin(Wall.Profile.angle(wall)))
+ var center:=Vector2(wall.x,wall.z)
+ for side:float in [-1.,1.]:
+  var start:=center+axis*side*3.5
+  var finish:=center+axis*side*half
+  var part:=wall.duplicate(true)
+  var middle:=start.lerp(finish,.5)
+  part.x=middle.x;part.z=middle.y;part.palisadeSpanV167=start.distance_to(finish)
+  part.from=Wall.as_point(finish if side<0 else start)
+  part.to=Wall.as_point(start if side<0 else finish)
+  part.drawnWallV175=true
+  flanks.append(part)
+ return flanks
+
 static func tick(state: Dictionary,city: Dictionary,runtime_for: Callable,rule: Callable) -> bool:
  if float(state.time)<float(city.get("nextRoadGateV177",0)):return false
  city.nextRoadGateV177=float(state.time)+24
@@ -93,7 +114,7 @@ static func tick(state: Dictionary,city: Dictionary,runtime_for: Callable,rule: 
    for unit in state.get("units",[]):
     var g:Variant=unit.get("garrison")
     if g is Dictionary and int(g.get("c",-1))==int(ctx.c) and int(g.get("r",-1))==int(ctx.r) and Vector2(float(g.get("x",INF)),float(g.get("z",INF))).distance_to(Vector2(wall.x,wall.z))<0.1:guarded=true;break
-   if guarded:continue
+   if guarded or wall.get("wallUpgradeV184") is Dictionary:continue
    var type:="woodgate" if wall.type=="palisade" else "gatehouse"
    if not str(rule.call(ctx,type)).is_empty():continue
    var stock:Dictionary=city.economy.realms[int(city.team)].resources;var cost:Dictionary=Economy.DATA.data.buildings[type].cost
@@ -104,15 +125,25 @@ static func tick(state: Dictionary,city: Dictionary,runtime_for: Callable,rule: 
    var result:=Economy.place_building(economy,int(city.team),type,Vector2(wall.x,wall.z),passable,Callable(),true)
    if result.has("error"):wall.hp=hp;continue
    var building:Dictionary=result.building;building.wallAxis=wall.get("wallAxis",false);building.wallAngleV175=wall.get("wallAngleV175",PI/2 if building.wallAxis else 0);building.historicPalisadeV166=true;building.plannedDefense=true
-   ctx.economy.buildings.append(building);wall.disabled=true;wall.replacedByRoadGateV177=true
+   wall.hp=hp
+   var flanks:=gate_flanks(wall)
+   wall.hp=0;wall.disabled=true;wall.replacedByRoadGateV177=true
+   for part:Dictionary in flanks:
+    part.hp=hp*float(part.palisadeSpanV167)/Wall.Profile.span(wall)
+    ctx.economy.buildings.append(part)
+   ctx.economy.buildings.append(building)
    var slot:Dictionary={"type":type,"x":shifted.x,"z":shifted.z,"wallAxis":building.wallAxis,"wallAngleV175":building.wallAngleV175,"plannedDefense":true}
    for key in ["stoneDefensePlanV166","defensePlanV139"]:
     var plan:Variant=city.get(key)
     if not plan is Dictionary:continue
     for i in plan.get("slots",[]).size():
      var old:Dictionary=plan.slots[i]
-     if old.type==wall.type and Vector2(old.x,old.z).distance_to(Vector2(shifted.x,shifted.z))<1:
+     if old.type in Wall.Profile.WALLS and Vector2(old.x,old.z).distance_to(Vector2(shifted.x,shifted.z))<1:
       plan.slots[i]=slot
+      var planned_flanks:=gate_flanks(old)
+      if planned_flanks.size()==2:
+       plan.slots.insert(i+1,planned_flanks[1])
+       plan.slots.insert(i,planned_flanks[0])
       if not plan.has("gates"):plan.gates=[]
       plan.gates.append(slot);plan.gateOpenings=plan.gates.size();break
    city.aiRoadGateV177={"at":state.time,"x":slot.x,"z":slot.z,"type":type}

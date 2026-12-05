@@ -40,27 +40,37 @@ static func obstacle(p:Vector2,buildings:Array,pad:=3.0)->bool:
 		if absf(d.x)<half.x+pad and absf(d.y)<half.y+pad:return true
 	return false
 
-static func line_clear(a:Vector2,b:Vector2,buildings:Array,passable:Callable,height:Callable)->bool:
-	var n:=maxi(1,ceili(a.distance_to(b)/.7));var previous:=float(height.call(a.x,a.y)) if height.is_valid() else 0.
-	for i in range(n+1):
-		var p:=a.lerp(b,float(i)/n)
-		if not passable.call(p.x,p.y) or obstacle(p,buildings):return false
+static func survey_height(p:Vector2,buildings:Array,passable:Callable,height:Callable,samples:Dictionary)->float:
+	if samples.has(p):return samples[p]
+	var level:=INF
+	if passable.call(p.x,p.y) and not obstacle(p,buildings):
+		level=float(height.call(p.x,p.y)) if height.is_valid() else 0.
 		for item:Dictionary in buildings:
 			if item.type in Profile.GATES and float(item.get("hp",0))>0:
 				var q:=Profile.local_point(p,item)
-				if absf(q.x)<2.1 and absf(q.y)<2.1:return false
-		if height.is_valid():
-			var h:=float(height.call(p.x,p.y))
-			if absf(h-previous)>0.6:return false
-			previous=h
+				if absf(q.x)<2.1 and absf(q.y)<2.1:level=INF;break
+	samples[p]=level
+	return level
+
+static func line_clear(a:Vector2,b:Vector2,buildings:Array,passable:Callable,height:Callable,samples:Dictionary={})->bool:
+	var n:=maxi(1,ceili(a.distance_to(b)/.7))
+	var previous:=survey_height(a,buildings,passable,height,samples)
+	if not is_finite(previous):return false
+	for i in range(1,n+1):
+		var level:=survey_height(a.lerp(b,float(i)/n),buildings,passable,height,samples)
+		if not is_finite(level) or absf(level-previous)>.6:return false
+		previous=level
 	return true
 
 static func route(a:Vector2,b:Vector2,buildings:Array,passable:Callable,height:Callable)->Array:
-	if not passable.call(a.x,a.y) or not passable.call(b.x,b.y):return []
-	if line_clear(a,b,buildings,passable,height):return [a,b]
+	# Adjacent search edges share most samples. Never expand a search whose
+	# endpoint is inside an occupied footprint or a gate opening.
+	var samples:Dictionary={}
+	if not is_finite(survey_height(a,buildings,passable,height,samples)) or not is_finite(survey_height(b,buildings,passable,height,samples)):return []
+	if line_clear(a,b,buildings,passable,height,samples):return [a,b]
 	var bounds:=Rect2(a,Vector2.ZERO).expand(b).grow(38.);var step:=2.;var w:=ceili(bounds.size.x/step)+1;var h:=ceili(bounds.size.y/step)+1
 	if w*h>16000:return []
-	var positions:Dictionary={};var legal:Dictionary={}
+	var positions:Dictionary={};var step_costs:Dictionary={}
 	var position=func(k:int):return bounds.position+Vector2(k%w,floori(float(k)/w))*step
 	var closest=func(p:Vector2):var q:=Vector2i(((p-bounds.position)/step).round());return q.y*w+q.x
 	var start:int=closest.call(a);var goal:int=closest.call(b);positions[start]=a;positions[goal]=b
@@ -75,7 +85,7 @@ static func route(a:Vector2,b:Vector2,buildings:Array,passable:Callable,height:C
 			var reduced:Array=[points[0]];var cursor:=0
 			while cursor<points.size()-1:
 				var end:=points.size()-1
-				while end>cursor+1 and not line_clear(points[cursor],points[end],buildings,passable,height):end-=1
+				while end>cursor+1 and not line_clear(points[cursor],points[end],buildings,passable,height,samples):end-=1
 				reduced.append(points[end]);cursor=end
 			return reduced
 		var p:Vector2=positions.get(k,position.call(k))
@@ -85,10 +95,11 @@ static func route(a:Vector2,b:Vector2,buildings:Array,passable:Callable,height:C
 			var next:=z*w+x
 			if visited.has(next):continue
 			var q:Vector2=positions.get(next,position.call(next))
-			if not legal.has(next):legal[next]=passable.call(q.x,q.y) and not obstacle(q,buildings)
-			if not legal[next] or not line_clear(p,q,buildings,passable,height):continue
-			var score:float=costs[k]+p.distance_to(q)*(.4 if at(q,buildings) else 1.)
-			if score<float(costs.get(next,INF)):costs[next]=score;previous[next]=k;heap.push(score+q.distance_to(b)*.4,next)
+			if not is_finite(survey_height(q,buildings,passable,height,samples)):continue
+			if not step_costs.has(next):step_costs[next]=.4 if at(q,buildings) else 1.
+			var score:float=costs[k]+p.distance_to(q)*float(step_costs[next])
+			if score>=float(costs.get(next,INF)) or not line_clear(p,q,buildings,passable,height,samples):continue
+			costs[next]=score;previous[next]=k;heap.push(score+q.distance_to(b)*.4,next)
 	return []
 
 static func submerged(slot:Dictionary,buildings:Array,feature:Callable)->bool:
@@ -115,6 +126,8 @@ static func recover_coast(plan:Dictionary,buildings:Array,feature:Callable)->boo
 	# geometry can enclose dry land. This preview never marks a wall completed.
 	if remove.any(func(slot):return slot.type in Profile.GATES):
 		var preview:=buildings.duplicate(true)
+		for b:Dictionary in preview:
+			if b.type in Profile.TYPES and not b.get("disabled",false) and float(b.get("hp",0))>0:b.ready=true
 		for slot:Dictionary in proposal.slots:
 			if covered(slot,buildings):continue
 			var future:=slot.duplicate(true);future.hp=350.;future.ready=true;preview.append(future)
@@ -161,15 +174,70 @@ static func shore_terminal(slot:Dictionary,passable:Callable,feature:Callable,he
 	if not Wall.terrain_error(result,passable,height).is_empty():return {}
 	return result
 
-static func repair_shore(plan:Dictionary,buildings:Array,passable:Callable,feature:Callable,height:Callable)->bool:
+# On an oblique bank the straight dry remnant can be too short to stand.
+# Turn the last paid panel from its dry joint to a nearby usable landing.
+static func bank_turn(slot:Dictionary,passable:Callable,feature:Callable,height:Callable,buildings:Array,site_ok:Callable)->Dictionary:
+	if slot.type not in Profile.WALLS or slot.get("coastalShoreRepair",false):return {}
+	var ends:=Wall.end_points(slot)
+	var start:Vector2=ends[0];var finish:Vector2=ends[1]
+	if not passable.call(start.x,start.y):
+		start=ends[1];finish=ends[0]
+	if not passable.call(start.x,start.y) or str(feature.call(finish.x,finish.y)) not in ["water","river"]:return {}
+	var wet:=false
+	for i in range(1,33):
+		var p:=start.lerp(finish,float(i)/32.)
+		if passable.call(p.x,p.y):
+			if wet:return {}
+		elif str(feature.call(p.x,p.y)) in ["river","water"]:wet=true
+		else:return {}
+	var direction:=(finish-start).normalized()
+	for inset:float in [0.,2.,4.,6.]:
+		var joint:=start-direction*inset
+		if inset>0. and not at(joint,buildings,true):continue
+		for degrees:float in [0.,-25.,25.,-45.,45.,-65.,65.,-82.,82.]:
+			var axis:=direction.rotated(deg_to_rad(degrees))
+			var center:=joint+axis*3.75
+			var proposal:=slot.duplicate(true)
+			proposal.x=center.x;proposal.z=center.y;proposal.wallAngleV175=-axis.angle();proposal.wallAxis=int(absf(axis.y)>absf(axis.x));proposal.palisadeSpanV167=7.5
+			var terminal:=shore_terminal(proposal,passable,feature,height)
+			if terminal.is_empty():continue
+			var footprint:=Wall.end_points(terminal)
+			if minf(joint.distance_to(footprint[0]),joint.distance_to(footprint[1]))>.1:continue
+			if obstacle(Vector2(terminal.x,terminal.z),buildings,2.):continue
+			if buildings.any(func(other):return Wall.crosses_gate(terminal,other)):continue
+			if site_ok.is_valid() and not site_ok.call(terminal):continue
+			return terminal
+	return {}
+
+static func repair_shore(plan:Dictionary,buildings:Array,passable:Callable,feature:Callable,height:Callable,site_ok:Callable=Callable())->bool:
 	var changed:=false
 	for i in plan.get("slots",[]).size():
 		var slot:Dictionary=plan.slots[i]
 		if covered(slot,buildings):continue
+		if slot.type not in Profile.WALLS or slot.get("coastalShoreRepair",false):continue
+		var ends:=Wall.end_points(slot)
+		if passable.call(ends[0].x,ends[0].y) and passable.call(ends[1].x,ends[1].y):continue
 		var replacement:=shore_terminal(slot,passable,feature,height)
+		if replacement.is_empty() or (site_ok.is_valid() and not site_ok.call(replacement)):
+			replacement=bank_turn(slot,passable,feature,height,buildings,site_ok)
 		if replacement.is_empty():continue
 		plan.slots[i]=replacement;changed=true
 	return changed
+
+static func obstructed_section(slot:Dictionary,buildings:Array,passable:Callable,height:Callable,crosses:Callable)->bool:
+	if Profile.span(slot)>8. or not line_clear(Terrain.point(slot.from),Terrain.point(slot.to),buildings,passable,height):return true
+	for other:Dictionary in buildings:
+		if other.type not in Profile.TYPES and float(other.get("hp",0))>0 and crosses.call(slot,other,1.2):return true
+	return false
+
+# A local detour must still enclose every previously protected core building.
+static func protects_core(boundary:Array,previous:Array,buildings:Array)->bool:
+	if boundary.size()<3:return false
+	for b:Dictionary in buildings:
+		if b.get("virtual",false) or float(b.get("hp",0))<=0 or b.type not in Terrain.CORE:continue
+		var p:=Terrain.point(b)
+		if Terrain.inside(p,previous) and not Terrain.inside(p,boundary):return false
+	return true
 
 static func reroute(plan:Dictionary,buildings:Array,passable:Callable,height:Callable,crosses:Callable)->bool:
 	var curtains:Array=[]
@@ -179,17 +247,13 @@ static func reroute(plan:Dictionary,buildings:Array,passable:Callable,height:Cal
 	while index<curtains.size():
 		if covered(curtains[index],buildings):index+=1;continue
 		var first:=index;var last:=index
-		while last+1<curtains.size() and not covered(curtains[last+1],buildings) and Terrain.point(curtains[last].to).distance_to(Terrain.point(curtains[last+1].from))<1.:last+=1
+		if not obstructed_section(curtains[index],buildings,passable,height,crosses):index+=1;continue
+		while last+1<curtains.size():
+			var neighbor:Dictionary=curtains[last+1]
+			if Terrain.point(curtains[last].to).distance_to(Terrain.point(neighbor.from))>=1.:break
+			if covered(neighbor,buildings) or not obstructed_section(neighbor,buildings,passable,height,crosses):break
+			last+=1
 		index=last+1
-		var blocked:=false
-		for i in range(first,last+1):
-			# Saved coastal plans may have used the coarse campaign height while
-			# navigation/rendering already placed these proposals below water.
-			# Reuse the bounded inland pathfinder for these unbuilt runs too.
-			if not line_clear(Terrain.point(curtains[i].from),Terrain.point(curtains[i].to),buildings,passable,height) or Profile.span(curtains[i])>8.:blocked=true
-			for b:Dictionary in buildings:
-				if b.type not in Profile.TYPES and float(b.get("hp",0))>0 and crosses.call(curtains[i],b,1.2):blocked=true;break
-		if not blocked:continue
 		var a:=Terrain.point(curtains[first].from);var b:=Terrain.point(curtains[last].to)
 		# A later building can also cover an old joint. Attach farther along
 		# the standing curtain; keep the superseded masonry as a harmless spur.
@@ -199,6 +263,20 @@ static func reroute(plan:Dictionary,buildings:Array,passable:Callable,height:Cal
 			last+=1;b=Terrain.point(curtains[last].to)
 		var path:=route(a,b,buildings,passable,height)
 		if path.size()<2:continue
+		var boundary:Array=plan.get("outlineV176",[])
+		var revised:Array=[]
+		if boundary.size()>=3:
+			revised=splice_outline(boundary,path)
+			if not protects_core(revised,boundary,buildings):
+				# An equally short inward detour can leave houses outside. Try the
+				# unoccupied land beyond the historic line before deferring a repair.
+				var outward=func(x,z):
+					var p:=Vector2(x,z)
+					return passable.call(x,z) and (p.distance_to(a)<1. or p.distance_to(b)<1. or not Terrain.inside(p,boundary))
+				path=route(a,b,buildings,outward,height)
+				if path.size()<2:continue
+				revised=splice_outline(boundary,path)
+				if not protects_core(revised,boundary,buildings):continue
 		var replacements:=[];var valid:=true
 		for j in range(1,path.size()):
 			var start:Vector2=path[j-1];var end:Vector2=path[j];var length:=start.distance_to(end)
@@ -222,7 +300,7 @@ static func reroute(plan:Dictionary,buildings:Array,passable:Callable,height:Cal
 			var slot:Dictionary=plan.slots[i]
 			if slot.type in Profile.TOWERS and not covered(slot,buildings) and obstacle(Vector2(slot.x,slot.z),buildings,5.):plan.slots.remove_at(i)
 		plan.slots.append_array(replacements)
-		if plan.get("outlineV176",[]).size()>=3:plan.outlineV176=splice_outline(plan.outlineV176,path)
+		if not revised.is_empty():plan.outlineV176=revised
 		if not plan.has("repairRoutes"):plan.repairRoutes=[]
 		plan.repairRoutes.append(path.map(func(p):return Wall.as_point(p)))
 		changed=true;index=last+1

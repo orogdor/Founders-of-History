@@ -102,6 +102,10 @@ static func allocate(state: Dictionary,city: Dictionary) -> void:
 		var ages: Array=state.get("ages",[]);var age:=int(ages[team]) if team<ages.size() else 0
 		if age>=1 and float(stock.get("bronze",0))<12:shortages.bronze=12-float(stock.get("bronze",0))
 		if age>=2 and float(stock.get("weapons",0))<12:shortages.weapons=12-float(stock.get("weapons",0))
+	# A supplied sawmill can release a worker and leave logs for housing and the
+	# unfinished curtain while the lumber crew replenishes the town's timber.
+	var timber_reserve:=float(Econ.DATA.data.buildings.house.cost.wood)+2.*float(Econ.DATA.data.buildings.palisade.cost.wood)
+	var reserve_logs: bool=is_ai and city.get("stoneDefensePlanV166") is Dictionary and not city.get("perimeterIntegrity",{}).get("closed",false) and float(stock.get("wood",0))<timber_reserve and float(stock.get("plank",0))>=24. and float(shortages.get("plank",0))<=0.
 	var scarce_wood:=float(stock.get("wood",0))<(30 if float(shortages.get("plank",0))>0 else 12)
 	var entries: Array=[]
 	var pending:=false
@@ -121,6 +125,7 @@ static func allocate(state: Dictionary,city: Dictionary) -> void:
 		var used: float=Econ.food_storage_total(stock) if output in Econ.DATA.data.food_keys else float(stock.get(output,0))
 		var full:=not output.is_empty() and used>=Econ.storage_limit(economy.buildings,output)
 		var idle: bool=b.type in ["study","scriptorium","library","academy","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory"] and state.research[city.team].get("active")==null
+		if b.type=="saw" and reserve_logs:continue
 		var supplied: bool=Econ.can_afford(stock,d.get("input",{}))
 		var want:=0.0 if full or idle or not supplied else maxf(0,minf(need,limit))
 		if want<=0:continue
