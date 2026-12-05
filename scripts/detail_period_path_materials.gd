@@ -10,6 +10,7 @@ const RAISED_PROFILE := [
 # Paint tint, repeats per metre, depth in metres and diffuse reflectance.
 const SURFACES := {
 	Painted.SOIL: [Color("b09874"), 0.26, 0.047, 0.65],
+	"period_cutClay": [Color("9d8460"), 0.31, 0.028, 0.66],
 	"period_aegeanGravel": [Color("beaa83"), 0.30, 0.067, 0.63],
 	"period_romanBasalt": [Color("bcae94"), 0.24, 0.130, 0.61],
 	"period_pavingSetts": [Color("b9ad98"), 0.24, 0.116, 0.64],
@@ -18,6 +19,7 @@ const SURFACES := {
 # Material, paint tint, repeats per metre, depth in metres and edge irregularity.
 const SHOULDERS := {
 	Painted.SOIL: ["period_cutClay", Color("cdb27f"), 0.28, 0.054, 1.0],
+	"period_cutClay": [Painted.SOIL, Color("b19870"), 0.31, 0.04, 0.65],
 	"period_aegeanGravel": ["period_aegeanSlab", Color("ead19e"), 0.54, 0.100, 0.77],
 	"period_romanBasalt": ["period_romanTravertine", Color("e7cfaa"), 0.65, 0.120, 0.42],
 	"period_pavingSetts": ["period_medievalMasonry", Color("dcd0ac"), 0.58, 0.104, 0.49],
@@ -31,15 +33,13 @@ static func variant_at(tile: Vector2i) -> int:
 
 
 static func finish(age: int, rank: int, variant: int, local_path:=false) -> ShaderMaterial:
-	# Repeated footsteps wear earth; they do not automatically construct pale
-	# stone kerbs throughout a Bronze or Iron Age hamlet.
-	var family := Painted.SOIL if local_path and age<=2 else surface_for(age, rank)
-	var key := "%s:%d:%s" % [family, variant,local_path]
+	var family := local_surface_for(age, rank) if local_path else surface_for(age, rank)
+	var key := "%s:%d:%s:%s" % [family, variant,local_path,local_path and rank>=4]
 	if materials.has(key):
 		return materials[key]
 	var surface: Array = SURFACES[family]
 	var shoulder: Array = SHOULDERS[family]
-	if local_path:shoulder=[family,surface[0],surface[1],surface[2],1.0]
+	if local_path and rank<4:shoulder=[family,surface[0],surface[1],surface[2],1.0]
 	var material := ShaderMaterial.new()
 	material.shader = RoadSurface
 	material.set_shader_parameter("albedo_map", Painted.texture(family, variant))
@@ -57,6 +57,17 @@ static func finish(age: int, rank: int, variant: int, local_path:=false) -> Shad
 	material.set_shader_parameter("dirt_track",family==Painted.SOIL)
 	materials[key] = material
 	return material
+
+
+# Grade only the persistent busy lanes. Footways and individual door paths
+# retain their dirt, while a main street uses the paving available in its era.
+static func local_surface_for(age:int,rank:int)->String:
+	if rank<3:return Painted.SOIL
+	if age==0:return "period_cutClay"
+	if age==1 or rank==3:return "period_aegeanGravel"
+	if age==2:return "period_romanBasalt"
+	if age<6:return "period_pavingSetts"
+	return "period_asphalt"
 
 
 static func surface_for(age: int, rank: int) -> String:

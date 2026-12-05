@@ -34,6 +34,11 @@ func run()->void:
 		check(flank=="artillery-clearance" if age>=4 else flank.is_empty(),"Artillery-era outer approaches keep a firing strip")
 		var positions:=Urban.plots(city,city,"well",123,age==0,{}, {"age":age,"layout":layout})
 		check(not positions.is_empty() and Layout.inside_any(layout,positions[0]),"Actual AI plot ranking puts the first well inside")
+	var coarse:=Urban.plots(city,city,"house",123,false,{},{"age":2})
+	var infill:=Urban.plots(city,city,"house",123,false,{},{"age":2,"infill":true})
+	var pitch:=Layout.context(city,2)
+	check(infill.size()>coarse.filter(func(pos):return Layout.fits_inner(pitch,{"type":"house","x":pos.x,"z":pos.y})).size()*2,"A fine survey finds more possible plots inside the walls")
+	check(infill.all(func(pos):return Layout.fits_inner(pitch,{"type":"house","x":pos.x,"z":pos.y})),"Infill survey rejects plots crossing the curtain")
 	var rotated_city:=city.duplicate(true);rotated_city.stoneDefensePlanV166.slots=[{"type":"gatehouse","x":48.,"z":0.,"wallAngleV175":PI/2}]
 	check(Layout.placement_error(Layout.context(rotated_city,2),{"type":"house","x":59.,"z":0.})=="gate-approach","Gate approaches rotate with the gate")
 	var civic:=Layout.context(city,2)

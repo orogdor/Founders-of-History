@@ -4765,6 +4765,48 @@ func tick_civic_relocation(city:Dictionary,runtime:Dictionary)->bool:
 				if type in Refit.USES and adapt_inner_building(city,runtime,layout,type,ctx,b):return true
 				if can_relocate and type=="market" and clear_market_parcel(city,runtime,layout):return true
 				break
+	return fill_walled_blocks(city,runtime,layout)
+
+func fill_walled_blocks(city:Dictionary,runtime:Dictionary,layout:Dictionary)->bool:
+	if layout.market==null or city.has("marketReserve") or int(layout.age)<1:return false
+	if HistoricUrban.core_density(city,layout.outlines[0])>=HistoricUrban.INFILL_DENSITY_TARGET:return false
+	if not AIStoneDefenses.budget_error(game,city,{},true).is_empty():return false
+	var homes:Array=[]
+	var workshops:Dictionary={}
+	for ctx:Dictionary in DistrictContexts.contexts(city):
+		var offset:=Vector2((ctx.c-city.c)*225.,(ctx.r-city.r)*195.)
+		for b:Dictionary in ctx.economy.buildings:
+			if b.get("virtual",false) or b.get("disabled",false) or float(b.get("hp",0))<=0:continue
+			if not b.get("ready",false):continue
+			var missing_service:bool=b.type in ["well","barracks","archery"] and int(layout.core_counts.get(b.type,0))==0
+			if b.type!="house" and b.type not in CityLayout.CRAFT and not missing_service:continue
+			var physical:=b.duplicate();physical.x+=offset.x;physical.z+=offset.y
+			if CityLayout.fits_inner(layout,physical):continue
+			if layout.outlines.size()>1 and CityLayout.inside_any(layout,Vector2(physical.x,physical.z)):continue
+			var entry:Dictionary={"site":b,"context":ctx,"distance":Vector2(physical.x,physical.z).distance_squared_to(layout.market)}
+			if b.type=="house":
+				if int(b.get("houseUpgradeLevelV218",0))==0:homes.append(entry)
+			elif not workshops.has(b.type):workshops[b.type]=entry
+	homes.sort_custom(func(a,b):return a.distance<b.distance)
+	var candidates:=homes.slice(0,1)
+	candidates.append_array(workshops.values())
+	var age:=int(game.ages[int(city.team)])
+	var stock:Dictionary=city.economy.realms[int(city.team)].resources
+	var all:=DistrictContexts.all_buildings(city)
+	var cursor:=int(runtime.get("infillCursor",0))
+	for i in candidates.size():
+		var index:=(cursor+i)%candidates.size()
+		var job:Dictionary=candidates[index]
+		var type:String=job.site.type
+		var cost:Dictionary=HouseSites.roman_cost(0,stock) if type=="house" and age==2 else Economy.DATA.data.buildings[type].cost
+		if not AIStoneDefenses.budget_error(game,city,cost,true).is_empty():continue
+		if not CityRules.urban_rule(game,city,city_cell_data(city),type,is_coast(city.c,city.r),city_has_river(city),all).is_empty():continue
+		# Survey one building at a time to spread path checks across updates.
+		runtime.infillCursor=index+1
+		if not place_ai_building(city,runtime,type,city,false,0,-1,true):return false
+		runtime.infillCursor=0
+		register_civic_move(city,job.context,job.site)
+		return true
 	return false
 
 func retire_civic_site(ctx:Dictionary,source:Dictionary)->bool:
@@ -4944,6 +4986,7 @@ func tick_ai_build(city: Dictionary,runtime: Dictionary) -> void:
 		var zones: Array=[-1]
 		if type=="house" and HistoricUrban.protected_housing_zone(city,Vector2.ZERO)>=0:
 			zones=[0,1] if city.get("outerRingV184") is Dictionary else [0,2]
+		var inside_trade:bool=type in CityLayout.CRAFT and not CityLayout.context(city,int(game.ages[int(city.team)])).inner.is_empty()
 		for zone in zones:
 			for candidate in ordered:
 				if zone==0:
@@ -4964,7 +5007,9 @@ func tick_ai_build(city: Dictionary,runtime: Dictionary) -> void:
 				var expansion:bool=candidate.get("expandV138",false);var was_expansion:bool=context.get("urbanExpansionV138",false)
 				if expansion:context.urbanExpansionV138=true
 				var local_runtime: Dictionary=runtime if is_same(context,city) else ensure_city_runtime(context)
-				if place_ai_building(context,local_runtime,type,city,false,0,int(zone)):
+				# Try the fine-grained survey for new shops as well as housing,
+				# then let the existing placement fall back to the outskirts.
+				if (inside_trade and is_same(context,city) and place_ai_building(context,local_runtime,type,city,false,0,-1,true)) or place_ai_building(context,local_runtime,type,city,false,0,int(zone)):
 					if type=="house" and zone==2:city.housingSpillAt=float(game.time)
 					if expansion:territory_stamp=""
 					city.aiPlacementRetry={};return
@@ -4982,13 +5027,21 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 	var build_economy:=DistrictContexts.build_economy(parent,city)
 	var heights: Array=runtime.heights;var nav: LocalNavigation=runtime.nav;var team:=int(city.team);var positions: Array=[]
 	var layout:=CityLayout.context(parent,int(game.ages[team]))
+	var infill:bool=not layout.inner.is_empty() and (housing_zone==0 or (keep_inside and type!="market"))
 	var civic:=keep_inside or CityLayout.needs_inner(layout,type)
-	var surveyed:bool=civic or parent.get("marketReserve") is Dictionary
+	var inside:bool=infill or civic
+	var surveyed:bool=inside or parent.get("marketReserve") is Dictionary
+	var parcel_check:=Callable()
+	if infill:
+		var offset:=Vector2((city.c-parent.c)*225.,(city.r-parent.r)*195.)
+		parcel_check=func(parcel:PackedVector2Array):
+			for i in parcel.size():parcel[i]+=offset
+			return CityLayout.contains_parcel(layout.inner,parcel)
 	var neighbors:Array=DistrictContexts.physical_buildings(parent,city) if surveyed else []
 	var coast_type: bool=type in ["fisher","harbor"]
 	var sea_bounds := Rect2()
 	var shore_river: RefCounted
-	var existing_streets:=TownStreets.worn_index(nav,float(game.time)) if type in TownStreets.TRAIL_PROTECTED and fixed_plot==null else {}
+	var existing_streets:=TownStreets.worn_index(nav,float(game.time),13. if infill else 4.) if (infill or type in TownStreets.TRAIL_PROTECTED) and fixed_plot==null else {}
 	if fixed_plot is Vector2:positions=[fixed_plot]
 	elif coast_type:
 		sea_bounds = ShorePlacement.sea_search_bounds(detail_visual_for(int(city.c),int(city.r)))
@@ -5011,7 +5064,7 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 				if near_cliff:break
 		var terrain_cache:Dictionary={}
 		var feature=func(x,z):return ai_defense_terrain(parent,x,z,terrain_cache).kind
-		var options={"age":int(game.ages[team]),"nearCliff":near_cliff,"feature":feature,"layout":layout,"keepInside":keep_inside}
+		var options={"age":int(game.ages[team]),"nearCliff":near_cliff,"feature":feature,"layout":layout,"keepInside":keep_inside,"infill":infill}
 		positions=HistoricUrban.plots(city,parent,type,int(game.seed)+int(parent.id)*31,int(game.ages[team])==0,existing_streets,options)
 	var passable=func(x,z,_team):return DetailTerrainScript.detail_height(heights,x,z)>0.2
 	var fixed_obstacles: Array[Dictionary] = []
@@ -5054,32 +5107,38 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 			if absf(target.x)>112.5 or absf(target.y)>97.5:continue
 			if coast_data.has("shoreAngle"):placement_passable=func(_x,_z,_team):return true
 		var global_building={"type":type,"x":target.x+(int(city.c)-int(parent.c))*225.0,"z":target.y+(int(city.r)-int(parent.r))*195.0}
-		if civic and not CityLayout.fits_inner(layout,global_building):continue
-		if civic and not civic_parcel_dry(runtime,{"type":type,"x":target.x,"z":target.y}):continue
+		if inside and not CityLayout.fits_inner(layout,global_building):continue
+		if inside and not civic_parcel_dry(runtime,{"type":type,"x":target.x,"z":target.y}):continue
 		if not CityLayout.placement_error(layout,global_building).is_empty():continue
 		var house_choice: Dictionary={}
 		var site_cost: Dictionary={}
 		if type=="house" and int(game.ages[team])==2:
 			var stock: Dictionary=build_economy.realms[team].resources
-			house_choice=AIHousing.choose_site(target,int(game.seed),nav,city.economy.buildings,heights,stock,existing_streets)
+			house_choice=AIHousing.choose_site(target,int(game.seed),nav,city.economy.buildings,heights,stock,existing_streets,parcel_check)
 			if house_choice.has("error"):continue
 			site_cost=HouseSites.roman_cost(int(house_choice.shape),stock)
 		var check:=Economy.build_rule(build_economy,team,type,target,placement_passable,clear,true,site_cost)
 		if check.has("error"):continue
 		var proposed={"type":type,"x":target.x,"z":target.y}
-		if civic:
+		if not house_choice.is_empty():proposed.buildingRotationV228=house_choice.yaw
+		elif inside:
 			var door_ok:=false
 			var bearing:Vector2=target.direction_to(layout.center-Vector2((city.c-parent.c)*225.,(city.r-parent.r)*195.))
 			var face:=roundf(atan2(bearing.x,bearing.y)/(PI/2.))*(PI/2.)
-			for turn in [0,1,-1,2]:
-				proposed.buildingRotationV228=face+turn*(PI/2.)
+			var angles:Array=[face,face+PI*.5,face-PI*.5,face+PI]
+			if infill:
+				var street_angle:float=AIHousing.frontage_yaws(target,city.economy.buildings,existing_streets)[0]
+				var aligned:=snappedf(street_angle,PI*.5)
+				angles=[aligned,aligned+PI*.5,aligned-PI*.5,aligned+PI]
+			for angle:float in angles:
+				proposed.buildingRotationV228=angle
 				var entrance:Variant=nav.nearest(LocalNav.door(proposed),3)
 				if entrance!=null and nav.reachable(depot,entrance) and civic_parcel_dry(runtime,proposed) and civic_door_reachable(runtime,city,proposed):door_ok=true;break
 			if not door_ok:continue
-		if not house_choice.is_empty():proposed.buildingRotationV228=house_choice.yaw
 		elif type=="house":proposed.buildingRotationV228=AIHousing.frontage_yaws(target,city.economy.buildings,existing_streets)[0]
 		var physical:=proposed.duplicate();physical.x=float(proposed.x)+(int(city.c)-int(parent.c))*225.;physical.z=float(proposed.z)+(int(city.r)-int(parent.r))*195.
-		if civic and not CityLayout.fits_inner(layout,physical):continue
+		if inside and not CityLayout.fits_inner(layout,physical):continue
+		if infill and not house_choice.is_empty() and not civic_door_reachable(runtime,city,proposed):continue
 		if surveyed:
 			var h:=CityLayout.half_size(proposed)
 			if type!="market" and reserve is Dictionary and absf(physical.x-reserve.x)<12.5+maxf(5.,h.x) and absf(physical.z-reserve.z)<11.7+maxf(5.,h.y):continue

@@ -8,7 +8,7 @@ const CORE=["hall","well","market","warehouse","cellar","study","barracks","arch
 const CENTRAL=["market","warehouse","study","cellar","chapel","temple","school","library","townhall","guildhall","scriptorium","academy","public_school","high_school"]
 const District=preload("res://scripts/district_context.gd")
 const Availability=preload("res://scripts/era_availability.gd")
-const CRAFT=["smith","saw","mason","bakery","mill","cartwright","merchant_house"]
+const CRAFT=["smith","saw","mason","bakery","mill","cartwright","merchant_house","weaver","tailor","jeweler"]
 # These parcels have no fixed shore, deposit or field attachment.
 const RELOCATABLE=["house","warehouse","study","scriptorium","cellar","library","school","chapel","barracks","archery","mason","saw","smith","bakery","mill","cartwright","weaver","tailor","jeweler","merchant_house","inn","stable"]
 const AGRICULTURE=["farm","field","pasture"]
@@ -78,13 +78,19 @@ static func fits_inner(layout:Dictionary,b:Dictionary)->bool:
 	var center:=Vector2(b.x,b.z)
 	var h:=half_size(b)+Vector2.ONE
 	var corners:=[center-h,center+Vector2(h.x,-h.y),center+h,center+Vector2(-h.x,h.y)]
-	for p:Vector2 in corners:
+	return contains_parcel(polygon,PackedVector2Array(corners))
+
+static func contains_parcel(polygon:PackedVector2Array,parcel:PackedVector2Array)->bool:
+	if polygon.size()<3 or parcel.size()<3:return false
+	var bounds:=Rect2(parcel[0],Vector2.ZERO)
+	for p:Vector2 in parcel:
 		if not Geometry2D.is_point_in_polygon(p,polygon):return false
+		bounds=bounds.expand(p)
 	for i in polygon.size():
 		var a:=polygon[i];var end:=polygon[(i+1)%polygon.size()]
-		if maxf(a.x,end.x)<center.x-h.x or minf(a.x,end.x)>center.x+h.x or maxf(a.y,end.y)<center.y-h.y or minf(a.y,end.y)>center.y+h.y:continue
-		for j in 4:
-			if Geometry2D.segment_intersects_segment(a,end,corners[j],corners[(j+1)%4])!=null:return false
+		if maxf(a.x,end.x)<bounds.position.x or minf(a.x,end.x)>bounds.end.x or maxf(a.y,end.y)<bounds.position.y or minf(a.y,end.y)>bounds.end.y:continue
+		for j in parcel.size():
+			if Geometry2D.segment_intersects_segment(a,end,parcel[j],parcel[(j+1)%parcel.size()])!=null:return false
 	return true
 
 static func needs_inner(layout:Dictionary,type:String)->bool:

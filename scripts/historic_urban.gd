@@ -4,7 +4,7 @@ const Streets=preload("res://scripts/town_streets.gd")
 const CIVIC=["market","library","school","public_school","high_school","study","scriptorium","warehouse","cellar","guildhall","chapel","temple","townhall","inn","keep","well","barracks","archery"]
 const Layout=preload("res://scripts/historic_city_layout.gd")
 const Nav=preload("res://scripts/local_navigation.gd")
-const CRAFT=["smith","saw","mason","bakery","mill","cartwright","merchant_house"]
+const CRAFT=Layout.CRAFT
 const INDUSTRIAL=["pottery_kiln","bronze_foundry","smelter","coal","powdermill","steelworks","engineworks"]
 const RURAL=["farm","pasture","field","hunter","lumber","quarry","forester","fisher"]
 const COMPACT=["house","study","market","well","warehouse","cellar"]
@@ -77,9 +77,11 @@ static func plots(tile:Dictionary,parent:Dictionary,type:String,seed:int,stone:b
  # collision box. Wider rows leave usable yards and coherent street fronts.
  var result:=[]
  var civic:bool=options.get("keepInside",false) or Layout.needs_inner(layout,type)
- var grid:=3.5 if civic else 11.0 if type=="market" else (12.0 if stone else 15.0) if type=="house" else 13.2
+ var infill:bool=options.get("infill",false)
+ var bounds_inside:bool=infill or civic
+ var grid:=4.5 if infill else 3.5 if civic else 11.0 if type=="market" else (12.0 if stone else 15.0) if type=="house" else 13.2
  var low:=Vector2(-104.5,-89.5);var high:=-low
- if civic:
+ if bounds_inside:
   var bounds:=Rect2(layout.inner[0],Vector2.ZERO)
   for v:Vector2 in layout.inner:bounds=bounds.expand(v)
   var offset:=Vector2(dc*225,dr*195)
@@ -92,16 +94,19 @@ static func plots(tile:Dictionary,parent:Dictionary,type:String,seed:int,stone:b
    var px:=snap(x+(h-0.5)*1.8);var pz:=snap(z+(j-0.5)*1.8)
    if absf(px)<=104.5 and absf(pz)<=89.5:
     var global:=Vector2(dc*225+px-float(hall.x),dr*195+pz-float(hall.z));var street:=ancient_street(global.x,global.y,seed);var allowed:=true
-    if type=="house" and street.radius<20:allowed=false
-    if street.road and not civic and type!="market":allowed=false
+    if infill:
+     var parcel:Dictionary={"type":type,"x":px+dc*225.,"z":pz+dr*195.}
+     allowed=Layout.fits_inner(layout,parcel)
+    if type=="house" and street.radius<(13.5 if infill else 20.):allowed=false
+    if street.road and not bounds_inside and type!="market":allowed=false
     if allowed and type in Streets.TRAIL_PROTECTED and Streets.crosses_worn(street_index,Vector2(px,pz),type):allowed=false
-    if allowed and type=="house" and stone:
+    if allowed and type=="house" and stone and not infill:
      for delta in [Vector2(-4.5,-4.1),Vector2(4.5,-4.1),Vector2(-4.5,4.1),Vector2(4.5,4.1)]:
       if ancient_street(global.x+delta.x,global.y+delta.y,seed).road:allowed=false;break
     if allowed:
      var key:float=floor(float(street.radius)/24+0.5);var noise:=hash_(floor(global.x/32),floor(global.y/32),seed+5)
      var base:float=compact_score(type,global,homes) if stone and type in COMPACT else stone_score(type,global,seed) if stone else absf(float(street.radius)-32)*0.13 if type in CIVIC else -float(street.radius)*0.075 if type in RURAL else absf(float(street.radius)-70)*0.12 if type in INDUSTRIAL else absf(float(street.radius)-40)*0.18 if type in CRAFT else float(street.radius)*0.16
-     var penalty:float=Terrain.plot_penalty(Vector2(px+dc*225,pz+dr*195),type,def) if def is Dictionary else 0.0
+     var penalty:float=Terrain.plot_penalty(Vector2(px+dc*225,pz+dr*195),type,def) if def is Dictionary and not infill else 0.0
      var priority:=penalty+base+absf(float(street.artery)-12)*0.08+(noise-0.5)*3
      if type=="house":
       priority+=hash_(key,row,seed)*0.9
@@ -112,6 +117,7 @@ static func plots(tile:Dictionary,parent:Dictionary,type:String,seed:int,stone:b
        priority+=maxf(0.,neighbor-23.)*.65
      var physical:=Vector2(px+dc*225,pz+dr*195)
      priority+=Layout.priority(layout,type,physical)+Layout.street_front(layout,type,physical)
+     if infill and type!="house":priority+=frontage_score(Vector2(px,pz),street_index)
      if type=="house" and options.get("nearCliff",false):priority+=cliff_score(physical,feature)
      if suburb:
       if Terrain.inside(physical,outline):priority-=22.
@@ -152,19 +158,23 @@ static func growth_phase(parent:Dictionary,age:int,outline:Array)->String:
   if int(b.get("houseUpgradeLevelV218",0))>=1:upgraded+=1
  var population:float=parent.economy.realms[int(parent.team)].get("pop",0)
  var phase:="core"
- if age>=1 and outline.size()>=8 and (parent.has("housingSpillAt") or houses>=8 and population>=24 and core_density(parent,outline)>=.32):
+ if age>=1 and outline.size()>=8 and (parent.has("housingSpillAt") or houses>=8 and population>=24 and core_density(parent,outline)>=INFILL_DENSITY_TARGET):
   var aim:=mini(3,floori(float(houses)/3));phase="renovate" if upgraded<aim and population<28 else "suburb"
  if parent.get("outerRingDiagnosticV184",{}).get("reason","")=="complete":phase="fortified-suburb"
  return phase
+const INFILL_DENSITY_TARGET:=.40
+
 static func core_density(parent:Dictionary,outline:Array)->float:
  if outline.size()<3:return 0.
  var twice:=0.;var occupied:=0.
  for i in outline.size():twice+=Terrain.point(outline[i]).cross(Terrain.point(outline[(i+1)%outline.size()]))
- for b:Dictionary in parent.economy.buildings:
+ for b:Dictionary in DISTRICTS.physical_buildings(parent,parent):
   if b.get("virtual",false) or float(b.get("hp",0))<=0 or b.type in ["palisade","stonewall","reinforced_wall","watchtower","stonetower","gatehouse","woodgate","field"]:continue
   if not Terrain.inside(Vector2(b.x,b.z),outline):continue
   var extent:Variant=Nav.clearance(b)
-  if extent!=null:occupied+=(float(extent.rx)*2.+5.)*(float(extent.rz)*2.+5.)
+  # Only the footprint counts. Counting an extra yard around every
+  # building counted the same open streets and gardens multiple times.
+  if extent!=null:occupied+=float(extent.rx)*float(extent.rz)*4.
  return occupied/maxf(1.,absf(twice)*.5)
 static func distance_to_curtain(p:Vector2,outline:Array)->float:
  var best:=INF

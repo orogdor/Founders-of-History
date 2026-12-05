@@ -7,7 +7,7 @@ const Terrain=preload("res://scripts/detail_terrain.gd")
 const Discoveries=preload("res://scripts/world_discoveries.gd")
 const Streets=preload("res://scripts/town_streets.gd")
 const Grid=preload("res://scripts/campaign_grid.gd")
-const HALF_WIDTHS := [0.0, 0.60, 0.70, 0.81, 1.22]
+const HALF_WIDTHS := [0.0, 0.60, 0.70, 0.98, 1.43]
 const DIRECTIONS:=[Vector2i(1,0),Vector2i(0,1),Vector2i(1,1),Vector2i(-1,1)]
 var host: Node
 var center:=Vector2i.ZERO
@@ -141,7 +141,7 @@ func rebuild(nav: RefCounted, age := 0) -> void:
 			var across := Vector2(-direction.y, direction.x).normalized() * float(HALF_WIDTHS[rank])
 			var segment := {
 				"a": start, "b": finish, "from": spot.index, "to": other, "width": across.length(),
-				"across": across, "rise": 0.0, "shoulder": 0.0,
+				"across": across, "rise": 0.0, "shoulder": 1.0 if rank==4 else 0.0,
 				"rank": rank, "distance": 0.0,
 			}
 			segments.append(segment)

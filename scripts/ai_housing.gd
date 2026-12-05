@@ -25,11 +25,15 @@ static func frontage_yaws(position:Vector2,buildings:Array,streets:Dictionary)->
  var yaw:=snappedf(atan2(direction.x,direction.y),PI/12.) if found and direction.length_squared()>1. else 0.
  return [yaw,yaw+PI*.5,yaw-PI*.5,yaw+PI]
 
-static func choose_site(position:Vector2,seed_value:int,nav:LocalNavigation,buildings:Array,heights:Array,stock:Dictionary,streets:Dictionary)->Dictionary:
+static func choose_site(position:Vector2,seed_value:int,nav:LocalNavigation,buildings:Array,heights:Array,stock:Dictionary,streets:Dictionary,inside:Callable=Callable())->Dictionary:
  var shapes:Array=[1,0] if Sites.preferred_roman(0,stock)==1 else [0]
+ # Some frontage gets a full courtyard when it fits. Compact two-storey
+ # houses fill the narrower lots between larger parcels.
+ if inside.is_valid() and shapes.size()>1 and (floori(position.x)*7+floori(position.y)*13+seed_value)%3!=0:shapes.reverse()
  var angles:=frontage_yaws(position,buildings,streets)
  for shape:int in shapes:
   for yaw:float in angles:
+   if inside.is_valid() and not inside.call(Sites.parcel("house@2",shape,position,yaw)):continue
    var choice:=Sites.choose("house@2",shape+1,position,yaw,seed_value,nav,buildings,heights,stock)
    if not choice.has("error"):return choice
  return {"error":"House courtyard does not fit the available frontage."}

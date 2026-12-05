@@ -117,14 +117,13 @@ static func traffic_weight(link_count:int,population:float)->float:
 # index never creates traffic; it applies the original trail decay bands.
 const TRAIL_FOOTPRINTS={"house":Vector2(4,3.6),"hall":Vector2(5.6,5),"market":Vector2(11,10.2),"well":Vector2(3.2,3.2),"study":Vector2(5,5),"warehouse":Vector2(5.6,5),"cellar":Vector2(5,4.4)}
 const TRAIL_PROTECTED=["house","market","library","school","public_school","high_school","study","scriptorium","warehouse","cellar","guildhall","chapel","temple","townhall","inn","keep","saw","mason","pottery_kiln","bronze_foundry","smith","smelter","barracks","archery"]
-static func worn_index(nav: LocalNavigation,now: float) -> Dictionary:
+static func worn_index(nav: LocalNavigation,now: float,minimum:=4.) -> Dictionary:
  var index:Dictionary={}
  for key in nav.heat:
   var id:=int(key)
-  if id<0 or id>=nav.mask.size():continue
-  var h:=float(nav.heat[key]);var elapsed:=maxf(0,now-float(nav.heat_last.get(key,0)))
-  var rate:=0.0012 if h>=64 else 0.0028 if h>=30 else 0.006 if h>=13 else 0.009 if h>=4 else 0.013
-  if maxf(0,h-rate*elapsed)<4:continue
+  if id<0 or id>=nav.mask.size() or nav.mask[id]==0:continue
+  var h:=float(nav.heat[key]);var elapsed:=maxf(0,now-float(nav.heat_last.get(key,now)))
+  if Navigation.decay_road_strength(h,elapsed)<minimum:continue
   var p:Dictionary=nav.point(id);var bucket:=Vector2i(floori(float(p.x)/12),floori(float(p.z)/12))
   if not index.has(bucket):index[bucket]=[]
   index[bucket].append(Vector2(p.x,p.z))
