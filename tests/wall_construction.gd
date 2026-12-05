@@ -48,6 +48,25 @@ func run() -> void:
 	var snapped:=Walls.snap_ends([Walls.as_point(end+Vector2(.6,.5)),{"x":20,"z":20}],[diagonal])
 	check(Walls.point(snapped[0]).is_equal_approx(end),"New drag snaps to existing wall end")
 	check(not Walls.end_join(diagonal,diagonal),"Duplicate wall cannot be built for an end join")
+	var aligned:Dictionary={"type":"stonetower","x":0.,"z":0.,"team":0,"wallAxis":0}
+	var hall_side:Dictionary={"type":"hall","x":12.,"z":-10.,"team":0}
+	Walls.align_planned_structure(aligned,[diagonal,hall_side])
+	var yaw:=Profile.angle(aligned)
+	check(absf(sin(yaw-Profile.angle(diagonal)))<.001,"Saved AI tower inherits the attached curtain tangent")
+	check(Vector2(sin(yaw),cos(yaw)).dot(Walls.point(hall_side))>0.,"The tower door faces the settlement")
+	var corner:Dictionary={"type":"stonetower","x":0.,"z":0.,"team":0}
+	Walls.align_planned_structure(corner,[{"type":"stonewall","team":0,"x":3.5,"z":0.},{"type":"stonewall","team":0,"x":0.,"z":3.5,"wallAxis":1},{"type":"hall","x":9.,"z":9.}])
+	check(is_equal_approx(Profile.angle(corner),PI*.25),"At a right-angle junction the entrance bisects the two inner wall faces")
+	var manual:=aligned.duplicate();manual.buildingRotationV228=.37
+	Walls.align_planned_structure(manual,[diagonal,hall_side])
+	check(Profile.angle(manual)==.37,"Explicit tower orientation survives migration")
+	var tip:Vector2=Walls.end_points(diagonal)[1]
+	var along:=Vector2(cos(Profile.angle(diagonal)),-sin(Profile.angle(diagonal)))
+	var join:=Walls.gate_site("gatehouse",tip+along*3.5+Vector2(.3,.2),[diagonal],0)
+	var joined_gate:Dictionary={"type":"gatehouse","x":join.point.x,"z":join.point.y,"team":0,"wallAngleV175":join.angle}
+	check(Walls.gate_joins_flank(joined_gate,diagonal),"Gate snaps to the end of a diagonal wall")
+	joined_gate.wallAngleV175+=PI*.5
+	check(not Walls.gate_joins_flank(joined_gate,diagonal),"A wall crossing the passage cannot be a gate flank")
 	var tower_site:=Walls.tower_site("stonetower",Vector2(.4,.1),[diagonal],0)
 	check(not tower_site.is_empty() and absf(float(tower_site.angle)+.73)<.001,"Tower follows diagonal wall")
 	check(Walls.tower_site("stonetower",Vector2.ZERO,[diagonal],1).is_empty(),"Tower cannot attach to enemy wall")
@@ -114,6 +133,23 @@ func run() -> void:
 					for index in arrays[Mesh.ARRAY_INDEX]:used[index]=true
 					check(used.size()==arrays[Mesh.ARRAY_VERTEX].size(),"Custom surfaces are included in mesh indices")
 				model.free()
+	# The gate's complete transform must match the span used by navigation.
+	var view=preload("res://scripts/detail_view.gd").new()
+	for type:String in Profile.GATES:
+		for wide in [false,true]:
+			var gate_data={"type":type,"wallAngleV175":.79,"extendedPalisadeV166":wide}
+			var display:=Models.create(gate_data,2)
+			view.configure_wall_transform(display,gate_data)
+			var scale_x:float=display.scale.x*display.get_child(0).scale.x
+			check(is_equal_approx(scale_x*7.,Profile.span(gate_data)),"Gate width is applied once in detail view")
+			check(is_equal_approx(display.rotation.y,.79),"Model and crossing have the same yaw")
+			display.free()
+	view.free()
+	for gate_age in range(1,7):
+		var stone_gate:=Models.create({"type":"gatehouse"},gate_age)
+		var stone_mesh:Mesh=stone_gate.get_child(0).mesh
+		for x in [-1.,0.,1.]:check(mesh_clear(stone_mesh,Vector3(x,1.75,-3.),Vector3(x,1.75,3.)),"Gate passage is open across both facades")
+		stone_gate.free()
 	# Extra near-camera stonework must not burden every tower on the world map.
 	for age in range(1,7):
 		var building:Dictionary={"type":"stonetower","team":0,"ready":true}

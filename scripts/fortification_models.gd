@@ -20,6 +20,7 @@ const ROPE=9
 const THATCH=10
 const BARK=11
 const HIDE=12
+const TILES=13
 const SURFACE=preload("res://scripts/fortification_surface.gdshader")
 
 class MeshBuilder:
@@ -111,6 +112,9 @@ static func palette(age: int,finish: int,detail:=true) -> Array[Material]:
 		if ResourceLoader.exists(normal):sm.normal_enabled=true;sm.normal_texture=load(normal);sm.normal_scale=.8
 		if family=="bark":sm.uv1_triplanar=true;sm.uv1_scale=Vector3(.85,.85,.85)
 		result.append(sm)
+	var tile:=StandardMaterial3D.new()
+	tile.albedo_texture=Painted.texture("tile",variant);tile.albedo_color=Color(.64,.55,.48)
+	tile.roughness=.92;result.append(tile)
 	palettes[key]=result;return result
 
 static func create(building: Dictionary,age: int,neighbors: Array=[],detail:=true) -> Node3D:
@@ -254,6 +258,140 @@ static func wall(b: MeshBuilder,type: String,age: int,tier: int,length: float,y:
 				b.bar(IRON,Vector3(x,y+.4,-.65),Vector3(x,y+1,-.82),.035,4)
 			for h in [.66,.93]:b.bar(IRON,Vector3(-length*.5,y+h,-.76),Vector3(length*.5,y+h,-.76),.018,4)
 
+# Faceted foundation and projecting stone courses share the tower's footprint.
+static func stone_course(b:MeshBuilder,ring:PackedVector2Array,low:float,high:float,foot:float,head:float,kind:int,cap:=false,door:=false) -> void:
+	for i in ring.size():
+		var p:=ring[i];var q:=ring[(i+1)%ring.size()]
+		var a:=Vector3(p.x*foot,low,p.y*foot);var c:=Vector3(q.x*foot,low,q.y*foot)
+		var d:=Vector3(q.x*head,high,q.y*head);var e:=Vector3(p.x*head,high,p.y*head)
+		if door and i==0:
+			var foot_edge:=Vector3(-.78,low,a.z);var head_edge:=Vector3(-.78,high,e.z)
+			b.quad(kind,a,foot_edge,head_edge,e)
+			b.quad(kind,Vector3(.78,low,c.z),c,d,Vector3(.78,high,d.z))
+		else:b.quad(kind,a,c,d,e)
+		if cap and not (door and i==0):b.triangle(kind,Vector3(0,high,0),e,d)
+
+# Hipped roof with a short ridge. UVs follow the fall of the tiles on each slope.
+static func hipped_roof(b:MeshBuilder,half:Vector2,eave:float,rise:float,kind:int,detail:bool) -> void:
+	var p:=Vector3(-half.x,eave,half.y);var q:=Vector3(half.x,eave,half.y)
+	var r:=Vector3(half.x,eave,-half.y);var s:=Vector3(-half.x,eave,-half.y)
+	var ridge:=half.x*.42
+	var left:=Vector3(-ridge,eave+rise,0);var right:=Vector3(ridge,eave+rise,0)
+	var slope:=Vector2(half.y,rise).length()
+	b.quad(kind,p,q,right,left,Vector2(half.x,slope*.65))
+	b.quad(kind,r,s,left,right,Vector2(half.x,slope*.65))
+	b.triangle(kind,q,r,right,Vector2.ZERO,Vector2(half.y,0),Vector2(half.y*.5,slope*.65))
+	b.triangle(kind,s,p,left,Vector2.ZERO,Vector2(half.y,0),Vector2(half.y*.5,slope*.65))
+	b.box(WOOD,Vector3(0,eave-.085,0),Vector3(half.x*2,.17,half.y*2))
+	if detail:
+		b.bar(kind,left,right,.105)
+		for corner:Vector3 in [p,q,r,s]:b.bar(kind,corner,left if corner.x<0 else right,.075)
+		for side in [-1,1]:
+			for x in range(-floori(half.x),floori(half.x)+1):
+				b.box(WOOD,Vector3(x,eave-.17,side*(half.y-.19)),Vector3(.15,.16,.38))
+
+# Pier-and-arch gallery. Open bays on both faces let the sentries see across
+# the wall and leave their deck at its simulation height.
+static func gallery_arcade(b:MeshBuilder,width:float,count:int,detail:bool) -> void:
+	var bay:=width/count;var half_open:=bay*.36;var spring:=1.52;var rise:=.53
+	for i in count+1:
+		var x:float=-width*.5+i*bay
+		var pier_width:=bay-2.*half_open
+		var pier_top:=spring if detail else 2.07
+		b.box(STONE,Vector3(x,pier_top*.5,0),Vector3(pier_width,pier_top,.34))
+		if detail:b.box(CAP,Vector3(x,spring-.04,0),Vector3(pier_width+.13,.15,.44))
+	b.box(CAP,Vector3(0,2.18,0),Vector3(width+bay*.30,.27,.42))
+	if not detail:return
+	for i in count:
+		var x:float=-width*.5+(i+.5)*bay
+		for j in 7:
+			var a:=PI*j/7.;var c:=PI*(j+1)/7.
+			var p:=Vector3(x+half_open*cos(a),spring+rise*sin(a),.18)
+			var q:=Vector3(x+half_open*cos(c),spring+rise*sin(c),.18)
+			b.quad(STONE,Vector3(q.x,2.12,.18),q,p,Vector3(p.x,2.12,.18))
+			b.quad(STONE,Vector3(p.x,2.12,-.18),Vector3(p.x,p.y,-.18),Vector3(q.x,q.y,-.18),Vector3(q.x,2.12,-.18))
+			b.quad(CAP,Vector3(p.x,p.y,-.18),p,q,Vector3(q.x,q.y,-.18))
+	# Close the spandrels above the capitals between neighbouring arches.
+	for i in count+1:
+		b.box(STONE,Vector3(-width*.5+i*bay,1.86,0),Vector3(bay-2.*half_open,.68,.36))
+
+static func gallery(b:MeshBuilder,half:Vector2,deck_y:float,rise:float,kind:int,detail:bool) -> void:
+	var eave:=deck_y+2.47
+	if kind==TILES:
+		var saved:=b.pose
+		var w:=half.x-.55;var d:=half.y-.57
+		for side in 4:
+			var face:=Basis(Vector3.UP,side*PI*.5)
+			var length:float=w if side%2==0 else d
+			var inset:float=d if side%2==0 else w
+			b.pose=saved*Transform3D(face,face*Vector3(0,deck_y,inset))
+			gallery_arcade(b,length*2.,3 if length>3.4 else 2,detail)
+		b.pose=saved
+		hipped_roof(b,half,eave-.06,rise,kind,detail)
+		return
+	for side in [-1,1]:
+		var z:float=side*(half.y-.44)
+		for x:float in [-half.x+.45,0.,half.x-.45]:
+			b.box(WOOD,Vector3(x,deck_y+1.20,z),Vector3(.22,2.4,.22))
+			if detail:
+				for sign_ in [-1,1]:
+					if absf(x+sign_*.47)>half.x-.25:continue
+					b.bar(WOOD,Vector3(x,eave-.73,z),Vector3(x+sign_*.48,eave-.17,z),.075,5)
+		b.box(WOOD,Vector3(0,eave-.22,z),Vector3(half.x*2-.45,.22,.24))
+	if detail:
+		# Timber shutters and kickboards run below the open lookout windows.
+		for side in [-1,1]:
+			for j in 3:b.box(WOOD,Vector3(0,deck_y+.22+j*.20,side*(half.y-.44)),Vector3(half.x*2.-.7,.17,.16))
+	hipped_roof(b,half,eave,rise,kind,detail)
+
+static func masonry_tower(b:MeshBuilder,age:int,y:float,detail:bool) -> void:
+	var ring:=PackedVector2Array([Vector2(-2.8,3.55),Vector2(2.8,3.55),Vector2(4.12,2.32),Vector2(4.12,-2.4),Vector2(2.8,-3.65),Vector2(-2.8,-3.65),Vector2(-4.12,-2.4),Vector2(-4.12,2.32)])
+	if age==3:
+		# Flat gorge against the town and a rounded face outside the curtain.
+		ring=PackedVector2Array([Vector2(-3.95,3.35),Vector2(3.95,3.35),Vector2(4.10,-.45)])
+		for i in range(1,9):
+			var angle:=i*PI/8.
+			ring.append(Vector2(4.10*cos(angle),-.45-3.8*sin(angle)))
+	stone_course(b,ring,-1.1,.3,1.07,1.07,STONE,false,true)
+	stone_course(b,ring,.3,1.1,1.07,1.,STONE,true,true)
+	var saved:=b.pose
+	for i in ring.size():
+		var a:=ring[i];var c:=ring[(i+1)%ring.size()]
+		var mid:Vector2=(a+c)*.5;var width:=a.distance_to(c)
+		b.pose=saved*Transform3D(Basis(Vector3.UP,-(c-a).angle()),Vector3(mid.x,0,mid.y))
+		var holes:Array=[]
+		if i==0:holes.append(Rect2(-.71,0,1.42,2.28))
+		elif width>2.4:holes.append(Rect2(-.16,y*.55,.32,.90))
+		if detail:
+			facade(b,width+.10,y-.2,age,holes,true)
+			if i==0:
+				b.box(CAP,Vector3(0,.085,.42),Vector3(1.62,.17,.84))
+				for j in 6:b.box(WOOD,Vector3(-.575+j*.23,1.10,-.05),Vector3(.216,2.20,.17))
+				for h in [.55,1.69]:b.box(IRON,Vector3(0,h,.06),Vector3(1.27,.09,.05))
+		else:
+			b.box(STONE,Vector3(0,y*.5,0),Vector3(width+.1,y,.70))
+			for hole:Rect2 in holes:
+				b.box(DARK,Vector3(hole.get_center().x,hole.get_center().y,.36),Vector3(hole.size.x,hole.size.y,.025))
+		b.pose=saved
+	stone_course(b,ring,y-.43,y-.12,1.03,1.12,CAP)
+	stone_course(b,ring,y-.12,y,1.12,1.12,WALK,true)
+	for i in ring.size():
+		var a:=ring[i]*1.055;var c:=ring[(i+1)%ring.size()]*1.055
+		var mid:Vector2=(a+c)*.5;var width:=a.distance_to(c)
+		b.pose=saved*Transform3D(Basis(Vector3.UP,-(c-a).angle()),Vector3(mid.x,y,mid.y))
+		b.box(STONE,Vector3(0,.33,0),Vector3(width+.09,.66,.4))
+		if age==3:
+			var count:=maxi(1,roundi(width/1.5))
+			for j in count:
+				var x:=((j+.5)/count-.5)*width
+				b.box(STONE,Vector3(x,.95,0),Vector3(width/count*.62,.65,.45))
+				if detail:b.box(CAP,Vector3(x,1.31,0),Vector3(width/count*.62+.08,.10,.53))
+		else:b.box(CAP,Vector3(0,.68,0),Vector3(width+.12,.12,.48))
+		b.pose=saved
+	if age<=2:
+		var roof_kind:=TILES if age==2 else ROOF
+		gallery(b,Vector2(4.45,3.95) if age==2 else Vector2(3.85,3.25),y,1.55 if age==2 else 1.25,roof_kind,detail)
+
 static func tower(b: MeshBuilder,type: String,age: int,y: float,detail: bool,tier:=1) -> void:
 	if type=="watchtower":
 		if age==0:
@@ -263,10 +401,10 @@ static func tower(b: MeshBuilder,type: String,age: int,y: float,detail: bool,tie
 		elif tier==Profile.TIMBER_SMALL:Timber.small_tower(b,y,detail)
 		else:Timber.tower(b,y,detail)
 		return
-	b.box(STONE,Vector3(0,-.9,0),Vector3(8.7,1.8,8.7))
 	if age>=4:
 		# Angular gun platform / low concrete blockhouse, not a castle turret.
 		var ring: Array[Vector2]=[Vector2(-4.3,3.9),Vector2(4.3,3.9),Vector2(4.3,-1.7),Vector2(0,-4.3),Vector2(-4.3,-1.7)]
+		stone_course(b,PackedVector2Array(ring),-1.1,.0,1.,1.,STONE)
 		for i in ring.size():
 			var a:=ring[i];var c:=ring[(i+1)%ring.size()]
 			b.quad(STONE,Vector3(a.x,0,a.y),Vector3(c.x,0,c.y),Vector3(c.x*.9,y,c.y*.9),Vector3(a.x*.9,y,a.y*.9),Vector2(a.distance_to(c),y))
@@ -286,76 +424,74 @@ static func tower(b: MeshBuilder,type: String,age: int,y: float,detail: bool,tie
 			b.box(STONE,Vector3(0,y+.6,-3.15),Vector3(3.5,1.2,.35))
 			b.box(STONE,Vector3(0,y+1.97,-3.15),Vector3(3.5,.48,.35))
 		return
-	if not detail:
-		# The world map preserves the silhouette without hidden shell geometry.
-		b.box(STONE,Vector3(0,y*.5,0),Vector3(8.7,y,8.7))
-		b.box(DARK,Vector3(0,1.13,4.36),Vector3(1.48,2.26,.025))
-		band(b,Vector3(0,y-.28,0),8.94,8.94,.18)
-		b.box(WALK,Vector3(0,y-.07,0),Vector3(9.0,.14,9.0))
-		for side in 4:
-			b.pose=Transform3D(Basis(Vector3.UP,side*PI*.5),Vector3.ZERO)
-			parapet(b,8.8,y,4.25,age,false)
-			b.pose=Transform3D.IDENTITY
-		return
-	# Four masonry shells leave real entrances and deep, splayed arrow slits.
-	for side in 4:
-		var angle:=side*PI*.5;var direction:=Basis(Vector3.UP,angle)
-		b.pose=Transform3D(direction,direction*Vector3(0,0,4.0))
-		var holes:Array=[]
-		if side==0:holes.append(Rect2(-.76,0,1.52,2.35))
-		if age>=2:
-			for x in [-2.5,2.5]:holes.append(Rect2(x-.12,y*.61,.24,.82))
-		facade(b,8.7,y,age,holes,detail)
-		# A heavier lower course, dressed corners and a restrained string course.
-		for x in [-2.6,2.6]:band(b,Vector3(x,.18,.04),3.45,.85,.25)
-		if side!=0:band(b,Vector3(0,.18,.04),1.75,.85,.25)
-		b.box(CAP,Vector3(0,y*.42,.4),Vector3(8.7,.12,.14))
-		if detail:
-			var rows:=maxi(1,roundi(y/.63))
-			for row in rows:
-				for x in [-4.03,4.03]:
-					b.front_block(CAP,Vector3(x,(row+.5)*y/rows,.40),Vector3(.64 if row%2==0 else .44,y/rows-.02,.13),.028)
-		if side==0:
-			b.box(WOOD,Vector3(0,1.12,-.12),Vector3(1.42,2.24,.15))
-			for h in [.5,1.8]:b.box(IRON,Vector3(0,h,-.025),Vector3(1.34,.075,.035))
-			b.box(IRON,Vector3(.48,1.07,.01),Vector3(.05,.21,.05))
-		b.pose=Transform3D.IDENTITY
-	band(b,Vector3(0,y-.28,0),8.94,8.94,.18)
-	b.box(WALK,Vector3(0,y-.07,0),Vector3(9.0,.14,9.0))
-	for side in 4:
-		b.pose=Transform3D(Basis(Vector3.UP,side*PI*.5),Vector3.ZERO)
-		parapet(b,8.8,y,4.25,age,detail)
-		b.pose=Transform3D.IDENTITY
+	masonry_tower(b,age,y,detail)
 
-static func gate(b: MeshBuilder,type: String,age: int,y: float,detail: bool) -> void:
+static func gate(b:MeshBuilder,type:String,age:int,y:float,detail:bool) -> void:
 	if type=="woodgate":
-		Timber.gate(b,y,detail);return
-	for x in [-2.65,2.65]:masonry(b,Vector3(x,(y-1.8)*.5,0),Vector3(1.7,y+1.8,2.05),age,detail)
-	# Bronze Age lintel; later gateways retain a clear central passage.
-	b.box(CAP,Vector3(0,y-.23,0),Vector3(7,.46,2.18))
-	for z in [-.87,.87]:
-		if age<5:parapet(b,7,y,z,age,detail)
-		else:b.box(CAP,Vector3(0,y+.2,z),Vector3(7,.4,.32))
+		Timber.gate(b,y,detail)
+		hipped_roof(b,Vector2(3.85,1.53),y+2.34,.95,THATCH if age==0 else ROOF,detail)
+		return
+	var depth:=1.52 if age<=3 else 1.12
+	for side in [-1,1]:
+		var x:float=side*2.65
+		masonry(b,Vector3(x,(y-1.)*.5,0),Vector3(1.7,y+1.,depth*2.),age,detail)
+		band(b,Vector3(x,.14,0),1.82,depth*2.+.24,.22)
+		if age<=3:
+			# The gate face projects beyond the curtain, so the portal reads from above.
+			masonry(b,Vector3(x,y*.47,-depth-.23),Vector3(1.61,y*.94,.50),age,detail)
+			band(b,Vector3(x,2.39,-.18),1.86,depth*2.+.74,.18)
+	# Timber leaves are hooked open against the jambs on the town side.
+	for side in [-1,1]:
+		var x:float=side*1.75
+		b.box(WOOD,Vector3(x,1.24,.58),Vector3(.15,2.48,1.48))
+		if detail:
+			for h in [.43,1.92]:b.box(IRON,Vector3(x-side*.095,h,.58),Vector3(.05,.10,1.46))
+	if detail:
+		for i in 5:b.box(WALK,Vector3((i-2)*.70,.035,-depth+.23),Vector3(.69,.07,.80))
+	if age<=1:
+		b.box(CAP,Vector3(0,y-.35,-.15),Vector3(6.75,.70,depth*2.+.76))
+		for side in [-1,1]:
+			for step in 3:
+				var width:=1.30+step*.45
+				b.box(STONE,Vector3(side*(2.38-step*.34),y+.21+step*.41,-depth+.10),Vector3(width,.42,.85))
+		b.box(CAP,Vector3(0,y+1.39,-depth+.10),Vector3(4.45,.32,.98))
+		b.box(WALK,Vector3(0,y-.06,0),Vector3(7,.12,depth*2.))
+		for side in [-1,1]:b.box(CAP,Vector3(side*2.82,y+.42,.24),Vector3(1.16,.84,depth*2.-.35))
+		return
 	if age in [2,3,4]:
-		# A continuous elliptical arch with wedge-shaped voussoirs, not floating cubes.
-		var spring:=2.5;var rise:=minf(.85,y-spring-.38);var segments:=11
+		var spring:=2.46;var rise:=minf(1.1,y-spring-.4);var segments:=13
 		for i in segments:
 			var a:=PI*i/segments;var c:=PI*(i+1)/segments
-			var inner_a:=Vector2(cos(a)*1.8,spring+sin(a)*rise)
-			var inner_c:=Vector2(cos(c)*1.8,spring+sin(c)*rise)
-			var outer_a:=Vector2(cos(a)*2.12,spring+sin(a)*(rise+.34))
-			var outer_c:=Vector2(cos(c)*2.12,spring+sin(c)*(rise+.34))
-			b.color=Color.WHITE*(.95+grain(i)*.07)
-			for z in [-1.09,1.09]:
-				b.quad(CAP,Vector3(inner_a.x,inner_a.y,z),Vector3(inner_c.x,inner_c.y,z),Vector3(outer_c.x,outer_c.y,z),Vector3(outer_a.x,outer_a.y,z))
-				b.quad(STONE,Vector3(outer_a.x,outer_a.y,z*.94),Vector3(outer_c.x,outer_c.y,z*.94),Vector3(outer_c.x,y-.25,z*.94),Vector3(outer_a.x,y-.25,z*.94))
-			b.quad(CAP,Vector3(inner_a.x,inner_a.y,-1.09),Vector3(inner_a.x,inner_a.y,1.09),Vector3(inner_c.x,inner_c.y,1.09),Vector3(inner_c.x,inner_c.y,-1.09))
-		b.color=Color.WHITE
-		if detail:
+			var ia:=Vector2(cos(a)*1.80,spring+sin(a)*rise)
+			var ic:=Vector2(cos(c)*1.80,spring+sin(c)*rise)
+			var oa:=Vector2(cos(a)*2.19,spring+sin(a)*(rise+.39))
+			var oc:=Vector2(cos(c)*2.19,spring+sin(c)*(rise+.39))
 			for side in [-1,1]:
-				# Open leaves sit along the passage walls.
-				b.box(WOOD,Vector3(side*1.72,1.15,.2),Vector3(.13,2.3,1.6))
-				for h in [.42,1.85]:b.box(IRON,Vector3(side*1.64,h,.2),Vector3(.05,.11,1.55))
-	elif age==1:
-		b.box(CAP,Vector3(0,y-.55,0),Vector3(4.25,.4,2.16))
-	for x in [-2.65,2.65]:band(b,Vector3(x,.16,0),1.83,2.20,.22)
+				var front:float=side*(depth+.23+(.07 if i==6 else 0.))
+				b.color=Color.WHITE*(.90+grain(i)*.16)
+				var p:=Vector3(ia.x,ia.y,front);var q:=Vector3(ic.x,ic.y,front)
+				var r:=Vector3(oc.x,oc.y,front);var s:=Vector3(oa.x,oa.y,front)
+				if side<0:b.quad(CAP,p,q,r,s)
+				else:b.quad(CAP,s,r,q,p)
+				var z:float=side*depth
+				var top_a:=Vector3(oa.x,y,z);var top_c:=Vector3(oc.x,y,z)
+				var base_a:=Vector3(oa.x,oa.y,z);var base_c:=Vector3(oc.x,oc.y,z)
+				if side<0:b.quad(STONE,base_a,base_c,top_c,top_a)
+				else:b.quad(STONE,top_a,top_c,base_c,base_a)
+			b.color=Color.WHITE
+			b.quad(CAP,Vector3(ia.x,ia.y,-depth-.23),Vector3(ia.x,ia.y,depth+.23),Vector3(ic.x,ic.y,depth+.23),Vector3(ic.x,ic.y,-depth-.23))
+	else:b.box(STONE,Vector3(0,y-.26,0),Vector3(7,.52,depth*2.))
+	b.box(WALK,Vector3(0,y-.075,0),Vector3(7.16,.15,depth*2.+.24))
+	for z in [-depth,depth]:
+		b.box(STONE,Vector3(0,y+.32,z),Vector3(7.06,.64,.36))
+		b.box(CAP,Vector3(0,y+.67,z),Vector3(7.2,.1,.46))
+	if age==2:
+		gallery(b,Vector2(3.82,depth+.71),y,1.08,TILES,detail)
+	elif age==3:
+		for side in [-1,1]:
+			for z in [-depth-.05,depth+.05]:
+				for i in 2:b.box(STONE,Vector3(side*(2.05+i*.95),y+1.04,z),Vector3(.65,.72,.51))
+			var pier:=CylinderMesh.new();pier.bottom_radius=.84;pier.top_radius=.76;pier.height=y+1.38;pier.radial_segments=8;pier.rings=0
+			b.primitive(STONE,pier,Transform3D(Basis.IDENTITY,Vector3(side*2.76,(y+1.38)*.5,-depth-.1)))
+	elif age>=5:
+		for side in [-1,1]:b.box(CAP,Vector3(side*2.75,y+.8,0),Vector3(1.32,.26,depth*2.+.4))

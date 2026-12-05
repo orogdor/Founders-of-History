@@ -124,13 +124,14 @@ static func tick(state: Dictionary,city: Dictionary,runtime_for: Callable,rule: 
    var economy:=District.build_economy(city,ctx);var passable=func(x,z,_team):var index:=nav.index(x,z);return index>=0 and nav.base[index]!=0
    var result:=Economy.place_building(economy,int(city.team),type,Vector2(wall.x,wall.z),passable,Callable(),true)
    if result.has("error"):wall.hp=hp;continue
-   var building:Dictionary=result.building;building.wallAxis=wall.get("wallAxis",false);building.wallAngleV175=wall.get("wallAngleV175",PI/2 if building.wallAxis else 0);building.historicPalisadeV166=true;building.plannedDefense=true
+   var building:Dictionary=result.building;building.wallAxis=wall.get("wallAxis",false);building.wallAngleV175=Wall.Profile.angle(wall);building.historicPalisadeV166=true;building.plannedDefense=true
    wall.hp=hp
    var flanks:=gate_flanks(wall)
    wall.hp=0;wall.disabled=true;wall.replacedByRoadGateV177=true
    for part:Dictionary in flanks:
     part.hp=hp*float(part.palisadeSpanV167)/Wall.Profile.span(wall)
     ctx.economy.buildings.append(part)
+   Wall.align_planned_structure(building,District.physical_buildings(city,ctx))
    ctx.economy.buildings.append(building)
    var slot:Dictionary={"type":type,"x":shifted.x,"z":shifted.z,"wallAxis":building.wallAxis,"wallAngleV175":building.wallAngleV175,"plannedDefense":true}
    for key in ["stoneDefensePlanV166","defensePlanV139"]:

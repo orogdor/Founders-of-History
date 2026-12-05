@@ -226,8 +226,8 @@ static func door(building: Dictionary) -> Dictionary:
 	if building.has("accessEntry"):return building.accessEntry.duplicate()
 	if building.get("type","") in FortProfile.GATES:return {"x":building.x,"z":building.z}
 	var size: Variant = clearance(building)
-	if building.has("buildingRotationV228"):
-		var angle: float = building.buildingRotationV228
+	if building.has("buildingRotationV228") or (building.type in FortProfile.TOWERS and building.has("wallAngleV175")):
+		var angle:=FortProfile.angle(building)
 		var footprint: Array = [2.65,3.6] if FortProfile.small_tower(building) else FOOTPRINTS.get(building.get("shellType",building.type),[5,5])
 		var front := maxf(footprint[1],float(building.get("navDepth",0)))+1.15
 		return {"x":building.x+sin(angle)*front,"z":building.z+cos(angle)*front}

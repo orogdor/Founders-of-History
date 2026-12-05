@@ -2048,8 +2048,16 @@ func city_build_error(city: Dictionary, type: String) -> String:
 
 func building_site_check(city: Dictionary,type: String,requested: Vector2) -> Dictionary:
 	var physical:=fortification_neighbors(city)
-	var attachment:=WallDraw.tower_site(type,requested,physical,int(city.team))
-	if not attachment.is_empty():requested=attachment.point
+	var attachment:=WallDraw.gate_site(type,requested,physical,int(city.team)) if type in FortProfile.GATES else WallDraw.tower_site(type,requested,physical,int(city.team))
+	if not attachment.is_empty():
+		requested=attachment.point
+		for neighbor:Dictionary in physical:
+			if neighbor.type=="hall" and int(neighbor.get("team",-1))==int(city.team):
+				var attached:Dictionary={"x":requested.x,"z":requested.y,"wallAngleV175":attachment.angle}
+				WallDraw.face_interior(attached,WallDraw.point(neighbor),false)
+				attachment.angle=attached.wallAngleV175
+				break
+		if build_angle!=null and cos(float(build_angle)-float(attachment.angle))<0.:attachment.angle+=PI
 	if city_created and active_city_index>=0 and active_city_index<game.cities.size():
 		var parent:Dictionary=game.cities[active_city_index]
 		var offset:=Vector2((int(city.c)-int(parent.c))*225.0,(int(city.r)-int(parent.r))*195.0)
@@ -2116,7 +2124,7 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2) -> Di
 	if footprint!=null:
 		for other in physical:
 			if other.get("virtual",false) or float(other.get("hp",0))<=0:continue
-			if WallDraw.shares_wall(candidate,other):continue
+			if WallDraw.shares_wall(candidate,other) or (not attachment.is_empty() and WallDraw.gate_joins_flank(candidate,other)):continue
 			if type in FortProfile.TOWERS and other.type in FortProfile.WALLS:
 				var unrotated:=candidate.duplicate();unrotated.erase("buildingRotationV228")
 				var half:Dictionary=LocalNav.clearance(unrotated)
@@ -2132,7 +2140,7 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2) -> Di
 	var missing := BuildFeedback.shortage(city.economy.realms[city.team].resources, site_cost)
 	if not missing.is_empty():
 		return {"error":"Puudu: " + BuildFeedback.format(missing), "point":target, "coast":coast, "deposit_id":deposit_id, "attachment":attachment,"house":house_choice}
-	var result:=Economy.build_rule(placement_economy(city),city.team,type,target,passable,build_site_clear,true,site_cost)
+	var result:=Economy.build_rule(placement_economy(city),city.team,type,target,passable,build_site_clear,true,site_cost,attachment.get("angle"))
 	if not result.has("error") and not nav.preserves_access(candidate,city.economy.buildings,city.world.get("workers",{}),city.economy.get("cargo",[])):
 		result={"error":"Hoone sulgeks sissepääsu või töötaja tagasitee. Jäta majade vahele läbipääs."}
 	result.house=house_choice;result.point=target;result.coast=coast;result.deposit_id=deposit_id;result.attachment=attachment
@@ -3924,6 +3932,12 @@ func apply_loaded_game() -> void:
 		DistrictContexts.restore(city)
 		HouseSites.update_old_shopfronts(city)
 		AIHousing.refresh_models(game,city)
+		for district:Dictionary in DistrictContexts.contexts(city):
+			var neighbors:Array=[]
+			for fort:Dictionary in district.economy.buildings:
+				if not fort.get("plannedDefense",false) or fort.type not in FortProfile.TOWERS+FortProfile.GATES:continue
+				if neighbors.is_empty():neighbors=DistrictContexts.physical_buildings(city,district)
+				WallDraw.align_planned_structure(fort,neighbors)
 	district_agents.clear();detail_district={}
 	seed_input.text=str(game.get("seedInputText",""))
 	for i in tempo_select.item_count:
@@ -4518,7 +4532,7 @@ func place_city_building() -> void:
 	elif type=="house" and not house_choice.is_empty():
 		design=HouseSites.design(house_designer_id(type,city),house_choice.shape,HouseSites.recipe(city.economy.realms[city.team].resources))
 	if type=="watchtower" and tower_tier==FortProfile.TIMBER_SMALL:design={}
-	var result:=Economy.place_building(economy,int(city.team),type,target,passable,build_site_clear,true,cost)
+	var result:=Economy.place_building(economy,int(city.team),type,target,passable,build_site_clear,true,cost,attachment.get("angle"))
 	if result.has("error"):update_status(result.error);return
 	if city.has("districtOf"):city.economy.buildings.append(result.building)
 	if not DetailView.saved_design_id(type,design).is_empty():result.building.houseDesignV354=design.duplicate(true)

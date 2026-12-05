@@ -26,6 +26,35 @@ static func face_interior(wall: Dictionary,hall: Vector2,reverse: bool) -> void:
   wall.from=wall.to
   wall.to=first
 
+# The wall runs along local X and the inhabited side is local +Z.
+static func align_planned_structure(b:Dictionary,neighbors:Array) -> void:
+ if b.type not in Profile.TOWERS and b.type not in Profile.GATES:return
+ if b.has("buildingRotationV228"):return
+ var at:=point(b)
+ var hall:Variant=null
+ var best:=INF
+ var nearby:Array[Vector2]=[]
+ var find_tangent:bool=b.type in Profile.TOWERS and not b.has("wallAngleV175")
+ for other:Dictionary in neighbors:
+  if other.get("virtual",false) or float(other.get("hp",1))<=0 or other.get("team",b.get("team",0))!=b.get("team",0):continue
+  if other.type=="hall":hall=point(other)
+  if not find_tangent or other.type not in Profile.WALLS:continue
+  var ends:=end_points(other)
+  var distance:=at.distance_to(Geometry2D.get_closest_point_to_segment(at,ends[0],ends[1]))
+  if distance>Profile.tower_radius(b)+1.0:continue
+  best=minf(best,distance);nearby.append(Vector2(distance,Profile.angle(other)))
+ if find_tangent:
+  var normal:=Vector2.ZERO
+  var inward:Vector2=hall-at if hall!=null else Vector2.ZERO
+  for wall:Vector2 in nearby:
+   if wall.x>best+.5:continue
+   var side:=Vector2(sin(wall.y),cos(wall.y))
+   var guide:=inward if inward.length_squared()>.001 else normal
+   normal+=-side if side.dot(guide)<0. else side
+  if normal.length_squared()<.001:normal=inward
+  if normal.length_squared()>.001:b.wallAngleV175=atan2(normal.x,normal.y)
+ if hall!=null:face_interior(b,hall,false)
+
 static func clean(points: Array) -> Array:
  var result:=[]
  for p in points:
@@ -163,6 +192,34 @@ static func tower_site(type: String,at: Vector2,buildings: Array,team: int) -> D
   nearest={"point":p,"angle":-axis.angle()};best=distance
  return nearest
 
+# Snap the gate jamb to the free end of a compatible curtain. The normal
+# still points along the crossing, including when the curtain runs diagonally.
+static func gate_site(type:String,at:Vector2,buildings:Array,team:int) -> Dictionary:
+ if type not in Profile.GATES:return {}
+ var best:=2.8
+ var snap_site:Dictionary={}
+ for wall:Dictionary in buildings:
+  if wall.type not in Profile.WALLS or wall.get("virtual",false) or int(wall.get("team",-1))!=team or float(wall.get("hp",0))<=0:continue
+  var ends:=end_points(wall)
+  for i in 2:
+   var along:Vector2=ends[1-i].direction_to(ends[i])
+   var center:Vector2=ends[i]+along*3.5
+   var distance:=at.distance_to(center)
+   if distance>=best:continue
+   best=distance;snap_site={"point":center,"angle":-along.angle()}
+ return snap_site
+
+static func gate_joins_flank(gate:Dictionary,wall:Dictionary) -> bool:
+ if gate.type not in Profile.GATES or wall.type not in Profile.WALLS or gate.get("team",-1)!=wall.get("team",-2):return false
+ var ends:=end_points(wall)
+ var half:=Profile.span(gate)*.5
+ for i in 2:
+  var tip:=Profile.local_point(ends[i],gate);var far:=Profile.local_point(ends[1-i],gate)
+  if absf(absf(tip.x)-half)>.85 or absf(tip.y)>.85:continue
+  var run:float=(far.x-tip.x)*signf(tip.x)
+  if run>0. and absf(far.y-tip.y)<=run*.70:return true
+ return false
+
 static func shares_wall(tower: Dictionary,wall: Dictionary) -> bool:
  return tower.get("type","") in ["watchtower","stonetower"] and tower.get("team",-1)==wall.get("team",-2) and tower_joins(tower,wall)
 
@@ -190,7 +247,7 @@ static func end_join(first: Dictionary,second: Dictionary) -> bool:
  if a.get("type","") in towers and b.get("drawnWallV175",false):a=second;b=first
  if a.get("drawnWallV175",false) and b.get("type","") in towers:
   var radius:=Profile.tower_radius(b);var inner:=radius-.65
-  var ends:=end_points(a);var angle:=float(b.get("buildingRotationV228",0));var c:=cos(angle);var s:=sin(angle)
+  var ends:=end_points(a);var angle:=Profile.angle(b);var c:=cos(angle);var s:=sin(angle)
   for i in 2:
    var p:Vector2=ends[i]-Vector2(float(b.x),float(b.z));var o:Vector2=ends[1-i]-Vector2(float(b.x),float(b.z))
    var q:=Vector2(p.x*c-p.y*s,p.x*s+p.y*c);var other:=Vector2(o.x*c-o.y*s,o.x*s+o.y*c);var distance:=maxf(absf(q.x),absf(q.y))

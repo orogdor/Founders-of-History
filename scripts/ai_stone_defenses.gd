@@ -223,6 +223,8 @@ static func continue_outer_ring(state:Dictionary,city:Dictionary,context_for:Cal
  for key in ["wallAxis","wallAngleV175","palisadeSpanV167","extendedPalisadeV166","drawnWallV175","cliffEmbedStartV179","cliffEmbedEndV179"]:
   if local.has(key):building[key]=local[key]
  building.fortificationEra=int(state.ages[team]);building.outerRingV184=true;building.plannedDefense=true
+ if building.type in Perimeter.Profile.TOWERS or building.type in Perimeter.Profile.GATES:
+  WallDraw.align_planned_structure(building,District.physical_buildings(city,ctx))
  ctx.economy.buildings.append(building);Builder.clear_footprint(ctx.world,building);nav.rebuild(ctx.economy.buildings,ctx.world.resources)
  plan.nextIndex=index+1;city.outerRingDiagnosticV184={"reason":"building","index":index+1,"total":plan.slots.size(),"at":state.time};return true
 
@@ -562,6 +564,8 @@ static func tick(state: Dictionary,city: Dictionary,runtime: Dictionary,rule: Ca
    if slot.has(key):building[key]=slot[key]
   if building.get("extendedPalisadeV166",false):building.navWidth=7.2;building.navDepth=1.1
   building.fortificationEra=age;building.historicPalisadeV166=true;building.plannedDefense=true
+  if building.type in Perimeter.Profile.TOWERS or building.type in Perimeter.Profile.GATES:
+   WallDraw.align_planned_structure(building,District.physical_buildings(city,ctx))
   ctx.economy.buildings.append(building);Builder.clear_footprint(ctx.world,building);nav.rebuild(ctx.economy.buildings,ctx.world.resources)
   existing.erase("surveyCursor")
   existing.constructed=int(existing.get("constructed",0))+1;city.aiStoneDefenseStatusV166={"reason":"built","kind":slot.type,"at":state.time};return
@@ -664,6 +668,8 @@ static func repair_old(state: Dictionary,city: Dictionary,context_for: Callable,
    for key in ["wallAxis","wallAngleV175","palisadeSpanV167","extendedPalisadeV166","drawnWallV175","cliffEmbedStartV179","cliffEmbedEndV179","from","to","perimeterReroute","coastalShoreRepair"]:
     if slot.has(key):building[key]=slot[key]
    building.fortificationEra=int(state.ages[team]);building.historicPerimeterV139=true;building.oldPerimeterRepairV215=true;building.plannedDefense=true
+   if building.type in Perimeter.Profile.TOWERS or building.type in Perimeter.Profile.GATES:
+    WallDraw.align_planned_structure(building,District.physical_buildings(city,ctx))
    ctx.economy.buildings.append(building);Builder.clear_footprint(ctx.world,building);nav.rebuild(ctx.economy.buildings,ctx.world.resources)
    if wall_needs_access and type in ["woodgate","gatehouse"]:
     old.type=type

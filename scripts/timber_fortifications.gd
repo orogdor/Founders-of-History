@@ -222,10 +222,10 @@ static func gate(b,y:float,detail:bool) -> void:
 		for z in [-.81,.81]:
 			b.pose=pier*Transform3D(Basis.IDENTITY,Vector3(0,0,z));panel(b,1.6,y,y+.72,detail,false)
 		b.pose=pier
-		for x in [-.7,.7]:post(b,Vector3(x,0,-.7),y+1.85,.16,detail)
-		for x in [-.7,.7]:post(b,Vector3(x,0,.7),y+1.85,.16,detail)
+		for x in [-.7,.7]:post(b,Vector3(x,0,-.7),y+2.29,.16,detail)
+		for x in [-.7,.7]:post(b,Vector3(x,0,.7),y+2.29,.16,detail)
 		for z in [-.73,.73]:b.box(WOOD,Vector3(0,y+1.68,z),Vector3(1.7,.18,.16))
-		roof(b,Vector2(1.02,1.04),y+1.85,y+2.63,detail)
+		for z in [-.73,.73]:b.box(WOOD,Vector3(0,y+2.19,z),Vector3(1.72,.22,.19))
 		b.pose=saved
 	deck(b,7.0,1.8,y,detail)
 	b.box(WOOD,Vector3(0,y-.25,-.68),Vector3(7,.28,.24))

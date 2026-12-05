@@ -180,7 +180,7 @@ static func plan(city:Dictionary,buildings:Array,seed:int,passable:Callable,feat
  for target in [4,12,20,28]:
   var goal:Vector2=points[target];var candidates:=curtains.duplicate();candidates.sort_custom(func(a,b):return point(a).distance_to(goal)<point(b).distance_to(goal))
   for section in candidates:
-   var choice={"x":section.x,"z":section.z,"type":tower,"wallAxis":0,"plannedDefense":true,"wallTowerV179":true};var ok:=true
+   var choice={"x":section.x,"z":section.z,"type":tower,"wallAxis":section.get("wallAxis",0),"wallAngleV175":Wall.Profile.angle(section),"plannedDefense":true,"wallTowerV179":true};var ok:=true
    for resource in city.get("world",{}).get("resources",[]):
     if resource.get("removed",false) or resource.kind in ["tree","berry","game","fish"]:continue
     if absf(float(resource.x)-float(choice.x))<(10 if resource.get("depositSite",false) else 4.5) and absf(float(resource.z)-float(choice.z))<(10 if resource.get("depositSite",false) else 4):ok=false;break

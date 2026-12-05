@@ -107,7 +107,7 @@ static func requirement(state: Dictionary, team: int, type: String) -> String:
 		if not ready(state,team,id): missing.append(definitions[id].name)
 	return "Vaja: "+", ".join(missing) if not missing.is_empty() else ""
 
-static func build_rule(state: Dictionary, team: int, type: String, at: Vector2, passable: Callable, can_build: Callable = Callable(), unlimited_range := false, cost_override: Dictionary = {}) -> Dictionary:
+static func build_rule(state: Dictionary, team: int, type: String, at: Vector2, passable: Callable, can_build: Callable = Callable(), unlimited_range := false, cost_override: Dictionary = {}, site_angle: Variant = null) -> Dictionary:
 	var definitions: Dictionary = DATA.data.buildings
 	if not definitions.has(type) or type == "hall": return {"error":"Seda hoonet ei saa ehitada."}
 	var locked := requirement(state,team,type)
@@ -122,6 +122,7 @@ static func build_rule(state: Dictionary, team: int, type: String, at: Vector2, 
 	for b in state.buildings:
 		if b.team != team or b.get("virtual",false) or float(b.get("hp",0)) <= 0: continue
 		if Walls.shares_wall({"type":type,"x":at.x,"z":at.y,"team":team},b):continue
+		if site_angle!=null and type in Walls.Profile.GATES and Walls.gate_joins_flank({"type":type,"x":at.x,"z":at.y,"team":team,"wallAngleV175":site_angle},b):continue
 		if type == "market" or b.type == "market":
 			var x_size := (11.0 if type == "market" else 5.0)+(11.0 if b.type == "market" else 5.0)+1.5
 			var z_size := (10.2 if type == "market" else 5.0)+(10.2 if b.type == "market" else 5.0)+1.5
@@ -138,8 +139,8 @@ static func build_rule(state: Dictionary, team: int, type: String, at: Vector2, 
 	if not links.is_empty(): return {"parent":links[0].index}
 	return {"error":"Puudub teeühendus oma valmis hoonega (kuni 13 sammu)."}
 
-static func place_building(state: Dictionary, team: int, type: String, at: Vector2, passable: Callable, can_build: Callable = Callable(), unlimited_range := false, cost_override: Dictionary = {}) -> Dictionary:
-	var check := build_rule(state,team,type,at,passable,can_build,unlimited_range,cost_override)
+static func place_building(state: Dictionary, team: int, type: String, at: Vector2, passable: Callable, can_build: Callable = Callable(), unlimited_range := false, cost_override: Dictionary = {}, site_angle: Variant = null) -> Dictionary:
+	var check := build_rule(state,team,type,at,passable,can_build,unlimited_range,cost_override,site_angle)
 	if check.has("error"): return check
 	var definition: Dictionary = DATA.data.buildings[type]
 	var stock: Dictionary = state.realms[team].resources

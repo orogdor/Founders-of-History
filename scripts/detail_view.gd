@@ -595,7 +595,7 @@ func configure_wall_transform(model: Node3D,b: Dictionary) -> void:
 	if not model.get_meta("fortification_model",false) and b.type in ["palisade","stonewall","reinforced_wall"] and float(b.get("palisadeSpanV167",0))>0:
 		var start_embed:=float(b.get("cliffEmbedStartV179",0));var end_embed:=float(b.get("cliffEmbedEndV179",0));var shift:float=(end_embed-start_embed)/2.0;var angle:=float(b.get("wallAngleV175",0))
 		model.scale.x=(float(b.palisadeSpanV167)+start_embed+end_embed)/float(model.get_meta("palisade_model_span",7.0));model.position.x+=cos(angle)*shift;model.position.z-=sin(angle)*shift
-	elif b.get("extendedPalisadeV166",false) and b.type in ["woodgate","gatehouse"]:model.scale.x=2.0
+	elif not model.get_meta("fortification_model",false) and b.get("extendedPalisadeV166",false) and b.type in ["woodgate","gatehouse"]:model.scale.x=2.0
 	var default_angle:=PI/2 if b.get("wallAxis",false) and b.type in ["palisade","stonewall","reinforced_wall","woodgate","gatehouse"] else 0.0
 	model.rotation.y=float(b.get("buildingRotationV228",b.get("wallAngleV175",b.get("shoreAngle",default_angle))))
 	if b.has("shoreAngle"):
