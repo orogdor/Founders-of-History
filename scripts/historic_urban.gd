@@ -76,7 +76,7 @@ static func plots(tile:Dictionary,parent:Dictionary,type:String,seed:int,stone:b
  # Courtyard houses need their whole parcel, not just the building's small
  # collision box. Wider rows leave usable yards and coherent street fronts.
  var result:=[]
- var civic:=Layout.needs_inner(layout,type)
+ var civic:bool=options.get("keepInside",false) or Layout.needs_inner(layout,type)
  var grid:=3.5 if civic else 11.0 if type=="market" else (12.0 if stone else 15.0) if type=="house" else 13.2
  var low:=Vector2(-104.5,-89.5);var high:=-low
  if civic:

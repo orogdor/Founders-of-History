@@ -38,6 +38,11 @@ func run()->void:
 	check(Layout.placement_error(Layout.context(rotated_city,2),{"type":"house","x":59.,"z":0.})=="gate-approach","Gate approaches rotate with the gate")
 	var civic:=Layout.context(city,2)
 	check(Layout.needs_inner(civic,"market") and not Layout.fits_inner(civic,{"type":"market","x":42.,"z":0.}),"The entire market square must fit inside the original enclosure")
+	var successor:Dictionary={"type":"academy","x":-20.,"z":0.,"hp":350.,"ready":true}
+	check(Layout.has_protected_successor(civic,"study",{"x":20.,"z":0.},[successor]),"A working advanced academy can replace an obsolete study")
+	check(not Layout.has_protected_successor(civic,"study",{"x":-20.,"z":0.},[successor]),"A successor on the market parcel must not count as fallback service")
+	successor.disabled=true
+	check(not Layout.has_protected_successor(civic,"study",{"x":20.,"z":0.},[successor]),"An inactive successor cannot justify demolition")
 	var conversion:=preload("res://scripts/building_refit.gd")
 	var school:Dictionary={"type":"study","x":1.,"z":1.,"team":0,"hp":350,"ready":true}
 	var interior:=conversion.quote(school,"tailor",1)

@@ -7,7 +7,10 @@ const Walls=preload("res://scripts/wall_draw.gd")
 const CORE=["hall","well","market","warehouse","cellar","study","barracks","archery","chapel","temple","keep","school","library","townhall","guildhall","scriptorium","academy","public_school","high_school"]
 const CENTRAL=["market","warehouse","study","cellar","chapel","temple","school","library","townhall","guildhall","scriptorium","academy","public_school","high_school"]
 const District=preload("res://scripts/district_context.gd")
+const Availability=preload("res://scripts/era_availability.gd")
 const CRAFT=["smith","saw","mason","bakery","mill","cartwright","merchant_house"]
+# These parcels have no fixed shore, deposit or field attachment.
+const RELOCATABLE=["house","warehouse","study","scriptorium","cellar","library","school","chapel","barracks","archery","mason","saw","smith","bakery","mill","cartwright","weaver","tailor","jeweler","merchant_house","inn","stable"]
 const AGRICULTURE=["farm","field","pasture"]
 const FIRE_WORKS=["pottery_kiln","bronze_foundry","smelter","coal","powdermill","steelworks","engineworks"]
 
@@ -99,6 +102,16 @@ static func street_front(layout:Dictionary,type:String,p:Vector2)->float:
 	if layout.market!=null and type in ["house","warehouse","merchant_house","inn","study","guildhall"]:
 		score+=minf(70.,absf(p.distance_to(layout.market)-(30. if type=="house" else 23.)))*.22
 	return score
+
+static func has_protected_successor(layout:Dictionary,type:String,square:Dictionary,buildings:Array)->bool:
+	for b:Dictionary in buildings:
+		if b.type==type or b.get("virtual",false) or not b.get("ready",false) or b.get("disabled",false) or float(b.get("hp",0))<=0:continue
+		if not Availability.supplies_building(b.type,type):continue
+		if type in CORE and not fits_inner(layout,b):continue
+		var h:=half_size(b)
+		if absf(b.x-square.x)<12.5+maxf(5.,h.x) and absf(b.z-square.z)<11.7+maxf(5.,h.y):continue
+		return true
+	return false
 
 static func first_core_service(layout:Dictionary,type:String)->bool:
 	return type in CORE and int(layout.core_counts.get(type,0))==0

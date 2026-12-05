@@ -4743,7 +4743,7 @@ func tick_civic_relocation(city:Dictionary,runtime:Dictionary)->bool:
 				if not CityRules.urban_rule(game,city,city_cell_data(city),type,is_coast(city.c,city.r),city_has_river(city),DistrictContexts.all_buildings(city)).is_empty():continue
 				if can_relocate and place_ai_building(city,runtime,type,city):
 					register_civic_move(city,ctx,b)
-					city.erase("marketReserve")
+					if type=="market":city.erase("marketReserve")
 					return true
 				if type in Refit.USES and adapt_inner_building(city,runtime,layout,type,ctx,b):return true
 				if can_relocate and type=="market" and clear_market_parcel(city,runtime,layout):return true
@@ -4765,6 +4765,8 @@ func adapt_inner_building(city:Dictionary,runtime:Dictionary,layout:Dictionary,t
 	var clear=func(x,z,kind,_team):return city_site_clear(city,x,z,kind)
 	for i in buildings.size():
 		var b:Dictionary=buildings[i]
+		var reserved:Variant=city.get("marketReserve")
+		if reserved is Dictionary and absf(b.x-reserved.x)<18. and absf(b.z-reserved.z)<17.:continue
 		if b.type not in Refit.SOURCES or b.type==type or b.get("virtual",false) or not b.get("ready",false) or float(b.get("hp",0))<=0 or not CityLayout.fits_inner(layout,b):continue
 		if b.type!="house" and not all.any(func(other):return not is_same(other,b) and other.type==b.type and other.get("ready",false) and float(other.get("hp",0))>0):continue
 		var result:=refit_building(city,city,i,type,true,runtime.nav,passable,clear,layout)
@@ -4778,7 +4780,25 @@ func register_civic_move(city:Dictionary,source_ctx:Dictionary,source:Dictionary
 	dest.civicReplacement=true
 	city.civicMove={"type":source.type,"c":source_ctx.c,"r":source_ctx.r,"x":source.x,"z":source.z,"toX":dest.x,"toZ":dest.z}
 
-# In a dense town, move a house only if it frees a surveyed market parcel.
+# Keep each workshop or civic service running until its replacement is ready.
+func move_market_neighbor(city:Dictionary,runtime:Dictionary,layout:Dictionary,b:Dictionary)->bool:
+	var type:=str(b.type)
+	# A working successor already provides this service. Retire the obsolete
+	# predecessor only when that successor stands outside the reserved square.
+	if CityRules.Availability.building_successor(game,int(city.team),type)!=null and CityLayout.has_protected_successor(layout,type,city.marketReserve,DistrictContexts.physical_buildings(city,city)):
+		return retire_civic_site(city,b)
+	var price:Dictionary=Economy.DATA.data.buildings[type].cost
+	if not AIStoneDefenses.budget_error(game,city,price,true).is_empty():return false
+	if not CityRules.urban_rule(game,city,city_cell_data(city),type,is_coast(city.c,city.r),city_has_river(city),DistrictContexts.all_buildings(city)).is_empty():return false
+	var inside:bool=type in CityLayout.CORE
+	if inside and type in Refit.USES and adapt_inner_building(city,runtime,layout,type,city,b):return true
+	var zones:Array=[0,1,2] if type=="house" else [-1]
+	for zone:int in zones:
+		if place_ai_building(city,runtime,type,city,false,0,zone,inside):
+			register_civic_move(city,city,b)
+			return true
+	return false
+
 func clear_market_parcel(city:Dictionary,runtime:Dictionary,layout:Dictionary)->bool:
 	var buildings:Array=city.economy.buildings
 	var bounds:=Rect2(layout.inner[0],Vector2.ZERO)
@@ -4788,6 +4808,7 @@ func clear_market_parcel(city:Dictionary,runtime:Dictionary,layout:Dictionary)->
 	for x in range(maxi(-104,ceili(bounds.position.x)),mini(105,ceili(bounds.end.x)),4):
 		for z in range(maxi(-89,ceili(bounds.position.y)),mini(90,ceili(bounds.end.y)),4):
 			var p:=Vector2(x,z)
+			if previous is Dictionary and not p.is_equal_approx(Vector2(previous.x,previous.z)):continue
 			var plot:Dictionary={"type":"market","x":p.x,"z":p.y}
 			if not civic_parcel_dry(runtime,plot) or not CityLayout.fits_inner(layout,plot) or not CityLayout.placement_error(layout,plot).is_empty():continue
 			var blockers:Array=[];var eligible:=true
@@ -4795,7 +4816,7 @@ func clear_market_parcel(city:Dictionary,runtime:Dictionary,layout:Dictionary)->
 				if b.get("virtual",false) or float(b.get("hp",0))<=0:continue
 				var half:=CityLayout.half_size(b)
 				if absf(b.x-p.x)>=12.5+maxf(5.,half.x) or absf(b.z-p.y)>=11.7+maxf(5.,half.y):continue
-				if b.type!="house" or not b.get("ready",false) or blockers.size()>=3:eligible=false;break
+				if b.type not in CityLayout.RELOCATABLE or not b.get("ready",false) or blockers.size()>=5:eligible=false;break
 				blockers.append(b)
 			if not eligible or blockers.is_empty():continue
 			for resource:Dictionary in city.world.resources:
@@ -4804,37 +4825,38 @@ func clear_market_parcel(city:Dictionary,runtime:Dictionary,layout:Dictionary)->
 				if absf(resource.x-p.x)<radius and absf(resource.z-p.y)<radius:eligible=false;break
 			if eligible:
 				var rank:=CityLayout.street_front(layout,"market",p)+blockers.size()*100.
-				if previous is Dictionary and p.is_equal_approx(Vector2(previous.x,previous.z)):rank-=1000.
+				for blocker:Dictionary in blockers:
+					if blocker.type in CityLayout.CORE:rank+=145.
+					elif blocker.type!="house":rank+=12.
+				if previous is Dictionary and p.is_equal_approx(Vector2(previous.x,previous.z)):rank-=1500.
 				options.append({"p":p,"blockers":blockers,"rank":rank})
 	options.sort_custom(func(a,b):return a.rank<b.rank)
 	var previous_ids:Array=[];var last_probe:LocalNavigation
+	var rejected_groups:Dictionary={}
 	for option:Dictionary in options:
 		var remaining:Array=buildings.duplicate()
-		for house:Dictionary in option.blockers:remaining.erase(house)
-		var blocker_ids:Array=option.blockers.map(func(h):return buildings.find(h))
+		for neighbor:Dictionary in option.blockers:remaining.erase(neighbor)
+		var blocker_ids:Array=option.blockers.map(func(b):return buildings.find(b))
+		var group_key:=str(blocker_ids)
+		if rejected_groups.has(group_key):continue
 		var probe:LocalNavigation
 		if blocker_ids!=previous_ids:
 			probe=runtime.nav.clone_for_agent();probe.rebuild(remaining,city.world.resources)
 			last_probe=probe;previous_ids=blocker_ids
 		else:probe=last_probe
 		var p:Vector2=option.p
-		var plot:Dictionary={"type":"market","x":p.x,"z":p.y}
-		var depot:Variant=probe.nearest(LocalNav.door(buildings[0]),5)
-		var reachable:=false
-		for turn in 4:
-			plot.buildingRotationV228=turn*PI/2.
-			var entry:Variant=probe.nearest(LocalNav.door(plot),3)
-			if depot==null or entry==null or not probe.reachable(depot,entry):continue
-			if not civic_parcel_dry(runtime,plot) or not CityLayout.fits_inner(layout,plot) or not CityLayout.placement_error(layout,plot).is_empty():continue
-			if probe.preserves_access(plot,remaining,city.world.get("workers",{}),city.economy.get("cargo",[])):reachable=true;break
-		if not reachable:continue
+		# Use the actual market placement rule on the proposed cleared parcel.
+		# This includes the constructed footprint, gate openings and depot route.
+		var trial:=city.duplicate();trial.economy=city.economy.duplicate();trial.economy.buildings=remaining
+		trial.marketReserve={"x":p.x,"z":p.y}
+		var trial_runtime:=runtime.duplicate();trial_runtime.nav=probe
+		if not place_ai_building(trial,trial_runtime,"market",trial,true,1,-1,true,p):continue
 		city.marketReserve={"x":p.x,"z":p.y}
-		for zone:int in [0,1,2]:
-			if place_ai_building(city,runtime,"house",city,false,0,zone):
-				register_civic_move(city,city,option.blockers[0])
-				return true
-		city.erase("marketReserve")
-		return false
+		for neighbor:Dictionary in option.blockers:
+			if move_market_neighbor(city,runtime,layout,neighbor):return true
+		rejected_groups[group_key]=true
+		if previous is Dictionary:city.marketReserve=previous
+		else:city.erase("marketReserve")
 	return false
 
 # Adding the collision shape can seal the last path to a previously open door.
@@ -4938,18 +4960,20 @@ func tick_ai_build(city: Dictionary,runtime: Dictionary) -> void:
 		if not city.has("aiPlacementRetry"):city.aiPlacementRetry={}
 		city.aiPlacementRetry[type]=float(game.time)+15
 
-func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent: Dictionary={},preview_only:=false,max_candidates:=0,housing_zone:=-1) -> bool:
+func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent: Dictionary={},preview_only:=false,max_candidates:=0,housing_zone:=-1,keep_inside:=false,fixed_plot:Variant=null) -> bool:
 	if parent.is_empty():parent=city
 	var build_economy:=DistrictContexts.build_economy(parent,city)
 	var heights: Array=runtime.heights;var nav: LocalNavigation=runtime.nav;var team:=int(city.team);var positions: Array=[]
 	var layout:=CityLayout.context(parent,int(game.ages[team]))
-	var civic:=CityLayout.needs_inner(layout,type)
-	var neighbors:Array=DistrictContexts.physical_buildings(parent,city) if civic else []
+	var civic:=keep_inside or CityLayout.needs_inner(layout,type)
+	var surveyed:bool=civic or parent.get("marketReserve") is Dictionary
+	var neighbors:Array=DistrictContexts.physical_buildings(parent,city) if surveyed else []
 	var coast_type: bool=type in ["fisher","harbor"]
 	var sea_bounds := Rect2()
 	var shore_river: RefCounted
-	var existing_streets:=TownStreets.worn_index(nav,float(game.time)) if type in TownStreets.TRAIL_PROTECTED else {}
-	if coast_type:
+	var existing_streets:=TownStreets.worn_index(nav,float(game.time)) if type in TownStreets.TRAIL_PROTECTED and fixed_plot==null else {}
+	if fixed_plot is Vector2:positions=[fixed_plot]
+	elif coast_type:
 		sea_bounds = ShorePlacement.sea_search_bounds(detail_visual_for(int(city.c),int(city.r)))
 		shore_river = river_navigation_for(int(city.c),int(city.r),heights)
 		if not sea_bounds.has_area() and (type == "harbor" or shore_river.buckets.is_empty()):
@@ -4970,7 +4994,7 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 				if near_cliff:break
 		var terrain_cache:Dictionary={}
 		var feature=func(x,z):return ai_defense_terrain(parent,x,z,terrain_cache).kind
-		var options={"age":int(game.ages[team]),"nearCliff":near_cliff,"feature":feature,"layout":layout}
+		var options={"age":int(game.ages[team]),"nearCliff":near_cliff,"feature":feature,"layout":layout,"keepInside":keep_inside}
 		positions=HistoricUrban.plots(city,parent,type,int(game.seed)+int(parent.id)*31,int(game.ages[team])==0,existing_streets,options)
 	var passable=func(x,z,_team):return DetailTerrainScript.detail_height(heights,x,z)>0.2
 	var fixed_obstacles: Array[Dictionary] = []
@@ -4989,7 +5013,7 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 	if depot==null:return false
 	var checked:=0
 	var reserve:Variant=parent.get("marketReserve")
-	if reserve is Dictionary and is_same(city,parent) and type=="market":positions.push_front(Vector2(reserve.x,reserve.z))
+	if fixed_plot==null and reserve is Dictionary and is_same(city,parent) and type=="market":positions.push_front(Vector2(reserve.x,reserve.z))
 	for target in positions:
 		if reserve is Dictionary and is_same(city,parent) and type!="market" and absf(target.x-reserve.x)<18. and absf(target.y-reserve.z)<17.:continue
 		if housing_zone>=0 and HistoricUrban.protected_housing_zone(parent,target+Vector2((int(city.c)-int(parent.c))*225.0,(int(city.r)-int(parent.r))*195.0))!=housing_zone:continue
@@ -5038,8 +5062,10 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 		if not house_choice.is_empty():proposed.buildingRotationV228=house_choice.yaw
 		elif type=="house":proposed.buildingRotationV228=AIHousing.frontage_yaws(target,city.economy.buildings,existing_streets)[0]
 		var physical:=proposed.duplicate();physical.x=float(proposed.x)+(int(city.c)-int(parent.c))*225.;physical.z=float(proposed.z)+(int(city.r)-int(parent.r))*195.
-		if civic:
-			if not CityLayout.fits_inner(layout,physical):continue
+		if civic and not CityLayout.fits_inner(layout,physical):continue
+		if surveyed:
+			var h:=CityLayout.half_size(proposed)
+			if type!="market" and reserve is Dictionary and absf(physical.x-reserve.x)<12.5+maxf(5.,h.x) and absf(physical.z-reserve.z)<11.7+maxf(5.,h.y):continue
 			var bounds:Variant=LocalNav.clearance(proposed)
 			var overlaps:=false
 			for other:Dictionary in neighbors:
@@ -5060,7 +5086,7 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 				var goal: Variant=nav.nearest({"x":float(resource.x)+1.8,"z":resource.z},4)
 				if goal!=null and nav.reachable(entry,goal):accessible=true;break
 			if not accessible:continue
-		if type=="house" and reserve is Dictionary and (not civic_parcel_dry(runtime,proposed) or not civic_door_reachable(runtime,city,proposed)):continue
+		if reserve is Dictionary and not civic and (not civic_parcel_dry(runtime,proposed) or not civic_door_reachable(runtime,city,proposed)):continue
 		if preview_only:return true
 		var result:=Economy.place_building(build_economy,team,type,target,placement_passable,clear,true,site_cost)
 		if result.has("error"):continue
