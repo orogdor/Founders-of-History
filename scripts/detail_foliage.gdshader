@@ -1,7 +1,11 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley;
+#include "res://scripts/founders_wind.gdshaderinc"
+#include "res://scripts/painted_relief.gdshaderinc"
 
 uniform sampler2D cutout_leaves : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform bool has_detail_height = false;
+uniform sampler2D leaf_height : filter_linear_mipmap, repeat_disable;
 uniform sampler2D leaf_paint : source_color, filter_linear_mipmap, repeat_enable;
 uniform vec4 species_tint : source_color = vec4(1.0);
 uniform float cutoff = 0.36;
@@ -9,6 +13,11 @@ varying vec3 branch_position;
 varying float tree_tone;
 
 void vertex() {
+	vec3 anchor=MODEL_MATRIX[3].xyz;
+	float distance_to_tree=length((VIEW_MATRIX*vec4(anchor,1.0)).xyz);
+	float flexibility=smoothstep(0.65,3.8,VERTEX.y);
+	float close_detail=1.0-smoothstep(42.0,142.0,distance_to_tree);
+	VERTEX+=local_wind(MODEL_MATRIX,wind_at(anchor.xz))*flexibility*(0.035+0.18*close_detail);
 	branch_position = VERTEX;
 	vec2 root = MODEL_MATRIX[3].xz;
 	tree_tone = fract(sin(dot(root, vec2(12.9898, 78.233))) * 43758.5453);
@@ -27,7 +36,10 @@ void fragment() {
 	vec3 tree_grade = mix(vec3(0.90, 0.93, 1.04), vec3(1.09, 1.04, 0.89), tree_tone);
 	ALBEDO = mix(vec3(light), colour, 0.67) * grading * species_tint.rgb * leaf_tone * tree_grade;
 	vec3 up = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
-	NORMAL = normalize(mix(NORMAL, up, 0.38));
+	vec3 normal = normalize(mix(NORMAL, up, 0.38));
+	float near_detail = 1.0 - smoothstep(13.0, 40.0, length(VERTEX));
+	float relief = has_detail_height ? texture(leaf_height, UV).r : pigment.a;
+	NORMAL = painted_relief(VERTEX, normal, relief, near_detail * 0.014);
 	BACKLIGHT = ALBEDO * 0.09;
 	ROUGHNESS = 0.87;
 	SPECULAR = 0.18;

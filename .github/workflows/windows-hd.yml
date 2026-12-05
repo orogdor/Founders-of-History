@@ -1,0 +1,85 @@
+name: Windows HD release
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/windows-hd.yml'
+      - 'tools/bake_hd_textures.cjs'
+      - 'tools/bake_hd_tree_resources.gd'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-hd-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare Windows export tools and disk space
+        run: |
+          set -euo pipefail
+          # The HD source copy, Godot's texture cache and the export coexist.
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          base=https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable
+          curl -fsSL --retry 3 "$base/Godot_v4.7.2-stable_linux.x86_64.zip" -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          mv "$RUNNER_TEMP/godot/Godot_v4.7.2-stable_linux.x86_64" "$RUNNER_TEMP/godot/godot"
+          chmod +x "$RUNNER_TEMP/godot/godot"
+          echo "$RUNNER_TEMP/godot" >> "$GITHUB_PATH"
+          curl -fsSL --retry 3 "$base/Godot_v4.7.2-stable_export_templates.tpz" -o "$RUNNER_TEMP/templates.zip"
+          templates="$HOME/.local/share/godot/export_templates/4.7.2.stable"
+          mkdir -p "$templates"
+          unzip -jq "$RUNNER_TEMP/templates.zip" 'templates/windows_release_x86_64*.exe' -d "$templates"
+          rm "$RUNNER_TEMP/templates.zip" "$RUNNER_TEMP/godot.zip"
+          npm install --prefix "$RUNNER_TEMP/hd-tools" --no-audit --no-fund sharp@0.34.5
+      - name: Build HD textures and height maps
+        run: |
+          set -euo pipefail
+          stage="$RUNNER_TEMP/hd-project"
+          mkdir -p "$stage"
+          rsync -a --exclude=.git --exclude=.godot --exclude=build ./ "$stage/"
+          NODE_PATH="$RUNNER_TEMP/hd-tools/node_modules" node tools/bake_hd_textures.cjs "$PWD" "$stage"
+          godot --headless --script res://tools/bake_hd_tree_resources.gd -- "$stage"
+          godot --headless --quiet --path "$stage" --import
+      - name: Verify painted surfaces and export Windows
+        run: |
+          set -euo pipefail
+          stage="$RUNNER_TEMP/hd-project"
+          godot --headless --path "$stage" --script res://tests/painted_variants.gd --quit-after 2400 | tee "$RUNNER_TEMP/test.log"
+          grep -q PAINTED_VARIANTS_OK "$RUNNER_TEMP/test.log"
+          mkdir "$RUNNER_TEMP/windows-hd"
+          godot --headless --quiet --path "$stage" --export-release 'Windows Desktop' "$RUNNER_TEMP/windows-hd/Founders-of-History.exe"
+      - name: Package and publish the verified game
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/windows-hd"
+          test -s Founders-of-History.exe
+          test -s libterrain.windows.release.x86_64.dll
+          test -s Founders-of-History.pck
+          archive="$RUNNER_TEMP/Founders-of-History-Windows-HD.7z"
+          7z a -t7z -mx=1 -v1000m "$archive" Founders-of-History.exe Founders-of-History.pck libterrain.windows.release.x86_64.dll
+          7z t "$archive.001"
+          cd "$RUNNER_TEMP"
+          sha256sum Founders-of-History-Windows-HD.7z.* > SHA256SUMS.txt
+          tag="windows-hd-$GITHUB_SHA"
+          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" --draft --target "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" \
+              --title "Founders of History · Windows HD" \
+              --notes "Laadi kõik .7z osad samasse kausta, ava esimene osa (.001) 7-Zipiga ja paki mäng lahti. Käivita Founders-of-History.exe."
+          fi
+          gh release upload "$tag" --repo "$GITHUB_REPOSITORY" Founders-of-History-Windows-HD.7z.* SHA256SUMS.txt --clobber
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq '.assets[] | [.name, .digest] | @tsv' > "$RUNNER_TEMP/uploaded.tsv"
+          for f in Founders-of-History-Windows-HD.7z.* SHA256SUMS.txt; do
+            sha=$(sha256sum "$f" | cut -d' ' -f1)
+            grep -Fxq "$(printf '%s\tsha256:%s' "$f" "$sha")" "$RUNNER_TEMP/uploaded.tsv"
+          done
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest

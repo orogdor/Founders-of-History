@@ -10,6 +10,8 @@ const AnimalMotion=preload("res://scripts/animal_motion.gd")
 const WildlifeMotion = preload("res://scripts/wildlife_motion.gd")
 const VillageLife = preload("res://scripts/village_life.gd")
 const CityLights = preload("res://scripts/detail_lights.gd")
+const ContactShades = preload("res://scripts/detail_contact_shades.gd")
+const Fortifications = preload("res://scripts/fortification_profile.gd")
 const Equipment = preload("res://scripts/human_equipment.gd")
 const Motion = preload("res://scripts/human_motion.gd")
 const Humans = preload("res://scripts/human_factory.gd")
@@ -92,7 +94,52 @@ static var vertex_materials: Dictionary = {}
 static var baked_buildings: Dictionary = {}
 var vertex_color_surfaces: Dictionary = {}
 var building_root: Node3D
+var stair_surfaces: Dictionary={}
+var timber_tower_sites: Dictionary={}
+
+func timber_tower_at(point: Vector2,margin:=0.0) -> Dictionary:
+	for site: Dictionary in timber_tower_sites.values():
+		var model: Node3D=site.model
+		if not is_instance_valid(model) or model.is_queued_for_deletion():continue
+		var local:=model.transform.affine_inverse()*Vector3(point.x,0.0,point.y)
+		var base: Vector2=site.layout.base
+		if absf(local.x)<=base.x+margin and absf(local.z)<=base.y+margin:
+			return site
+	return {}
+
+func register_stair_surfaces(model: Node3D) -> void:
+	for pattern in ["SecondFloorStair*","DefenseStairTread*"]:
+		for node: MeshInstance3D in model.find_children(pattern,"MeshInstance3D",true,false):
+			if node.mesh==null:continue
+			var pose:=node.global_transform
+			var box:=node.mesh.get_aabb()
+			var world_box:=pose*box
+			var first:=Vector2i((Vector2(world_box.position.x,world_box.position.z)/3.0).floor())
+			var last:=Vector2i((Vector2(world_box.end.x,world_box.end.z)/3.0).floor())
+			var tread:=[box,pose.affine_inverse(),world_box.end.y]
+			for z in range(first.y,last.y+1):
+				for x in range(first.x,last.x+1):
+					var key:=Vector2i(x,z)
+					if not stair_surfaces.has(key):stair_surfaces[key]=[]
+					stair_surfaces[key].append(tread)
+
+func step_support(x: float,z: float,body_y: float) -> float:
+	var y:=display_height(x,z)
+	var key:=Vector2i((Vector2(x,z)/3.0).floor())
+	for tread: Array in stair_surfaces.get(key,[]):
+		var height: float=tread[2]
+		if height<=y or height>maxf(y,body_y)+0.32:continue
+		var p: Vector3=tread[1]*Vector3(x,height,z)
+		var box: AABB=tread[0]
+		if p.x>=box.position.x and p.x<=box.end.x and p.z>=box.position.z and p.z<=box.end.z:
+			y=height
+	return y
 var period_building_ground: Array[PackedVector2Array] = []
+var neighbourhoods: Array[Dictionary]=[]
+var street_frontages: Array = []
+var street_fields: Array = []
+var street_walls: Array = []
+var street_center := Vector2.ZERO
 var river_crossings: Array[Node] = []
 var construction_models: Array=[]
 var field_meshes:Dictionary={}
@@ -222,7 +269,7 @@ func add_village_life(host: Node,id: String,team: int,nearby:=false) -> void:
 	village_life=null
 	# All district views share the parent's single roster and show only residents here.
 	var local:Variant=preload("res://scripts/district_context.gd").at_city(host.game.get("cities",[]),tree_cell) if id.begins_with("city:") else null
-	if not id.begins_with("city:") or local!=null:
+	if not id.begins_with("city:") or (local!=null and local.get("economy",{}).has("realms")):
 		village_life=Node3D.new();village_life.set_script(VillageLife);add_child(village_life)
 		village_life.setup(host,id,tree_cell,heights,team,nearby,visual_heights)
 	if id.begins_with("city:"):
@@ -515,10 +562,14 @@ func nature_hidden(resource: Dictionary) -> bool:
 			if Geometry2D.is_point_in_polygon(position_2d,polygon):return true
 	return tree_mountain or display_height(resource.x,resource.z)<=0.0 or Landscape.near_water(Vector2(resource.x,resource.z),river_segments,1.55)
 
-func add_period_building_ground(model: Node3D, saved_plan: Dictionary) -> void:
+func placed_design(model: Node3D,saved_plan: Dictionary) -> Dictionary:
 	var id:=str(model.get_meta("designer_id",""))
-	if Period.age_of(id) not in [1,2]:return
-	var design:=saved_plan if saved_plan.get("id","")==id else Period.get_plan(id)
+	if id.is_empty():return {}
+	return saved_plan if saved_plan.get("id","")==id else Period.get_plan(id)
+
+func add_period_building_ground(model: Node3D, design: Dictionary) -> void:
+	var id:=str(model.get_meta("designer_id",""))
+	if Period.age_of(id) not in [1,2] or design.is_empty():return
 	var outlines: Array = HousePlanModel.Plan.plan_geometry(design).floors
 	if design.get("yard") is Array:
 		var yard:=PackedVector2Array()
@@ -628,6 +679,24 @@ func configure_wall_transform(model: Node3D,b: Dictionary) -> void:
 	if b.has("shoreAngle"):
 		model.rotation.y+=float(model.get_meta("coast_art_yaw",0.0))
 
+func add_street_frontage(model: Node3D,building: Dictionary) -> void:
+	var paths := model.find_children("WornEntrancePath*","MeshInstance3D",true,false)
+	for path: Node3D in paths:
+		if not path.has_meta("street_exit"):
+			continue
+		var point := to_local(path.to_global(path.get_meta("street_exit")))
+		var door := Vector2(point.x,point.z)
+		var heading := Vector2(building.x,building.z).direction_to(door)
+		var entry:=LocalNavigation.door(building)
+		street_frontages.append({"point":door,"public_entry":Vector2(entry.x,entry.z),"kind":building.type,"direction":heading,"join":true})
+		return
+	if building.type in preload("res://scripts/settlement_ground.gd").APRONS:
+		var entry:=LocalNavigation.door(building)
+		var door:=Vector2(entry.x,entry.z)
+		var heading:=Vector2(building.x,building.z).direction_to(door)
+		street_frontages.append({"point":door,"public_entry":door,"kind":building.type,"direction":heading,"join":true})
+
+
 func sync_buildings(city: Dictionary,age:=0) -> void:
 	preload("res://scripts/tailor_outfits.gd").set_city(city)
 	var fort_neighbors:Array=city.economy.buildings;var owner_node:Node=get_parent()
@@ -638,6 +707,15 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 	visual_period=clampi(age,0,6)
 	var had_period_buildings:=not period_building_ground.is_empty()
 	period_building_ground.clear()
+	stair_surfaces.clear()
+	timber_tower_sites.clear()
+	street_frontages.clear()
+	var projects:=preload("res://scripts/neighbourhood_projects.gd")
+	neighbourhoods=projects.completed_groups(projects.survey(city.economy.buildings))
+	street_fields.clear()
+	street_walls.clear()
+	street_center=Vector2.ZERO
+	set_meta("street_frontage_revision",int(get_meta("street_frontage_revision",0))+1)
 	for crossing in river_crossings:
 		if crossing.get_meta("crossing_tile",Vector2i(-1,-1))==tree_cell:
 			RiverCrossing.set_period(crossing,age)
@@ -647,6 +725,9 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 	mill_rotors.clear()
 	add_child(building_root)
 	var cover_areas: Array=[]
+	var shade:=SurfaceTool.new()
+	shade.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var shade_count:=0
 	for building_index in city.economy.buildings.size():
 		var b: Dictionary=city.economy.buildings[building_index]
 		if not b.get("virtual",false) and float(b.get("hp",0))>0:
@@ -660,7 +741,11 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 				area.yaw=float(b.get("buildingRotationV228",0.))
 			cover_areas.append(area)
 		if b.type=="hall" and is_instance_valid(hall_model) and not b.get("virtual",false) and float(b.get("hp",0))>0:
-			add_period_building_ground(hall_model,b.get("houseDesignV354",{}))
+			street_center=Vector2(b.x,b.z)
+			var hall_design:=placed_design(hall_model,b.get("houseDesignV354",{}))
+			add_period_building_ground(hall_model,hall_design)
+			register_stair_surfaces(hall_model)
+			shade_count+=ContactShades.add_building(shade,self,hall_model,b,hall_design)
 		if b.type=="hall" or (b.type=="bridge" and b.get("ready",false)) or b.get("virtual",false) or float(b.get("hp",0))<=0:continue
 		clear_area(b.x,b.z,LocalNavigation.clearance(b))
 		var y := display_height(b.x,b.z)
@@ -681,22 +766,38 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 			y=y+float(b.baseY)-Terrain.detail_height(heights,b.x,b.z) if b.get("riverBankV276",false) else float(b.baseY)
 		model.position=Vector3(b.x,y,b.z)
 		configure_wall_transform(model,b)
+		model.name="Building_"+str(building_index)
 		building_root.add_child(model)
-		add_period_building_ground(model,b.get("houseDesignV354",{}))
+		var design:=placed_design(model,b.get("houseDesignV354",{})) if b.type not in ["field","bridge","dock"] else {}
+		add_period_building_ground(model,design)
+		shade_count+=ContactShades.add_building(shade,self,model,b,design)
 		model.set_meta("building_index",building_index)
 		var ready: bool=b.get("ready",false)
+		if ready:
+			register_stair_surfaces(model)
+			var profile=preload("res://scripts/fortification_profile.gd")
+			if b.type=="watchtower" and profile.uses_model(b):
+				var small: bool=profile.small_tower(b)
+				timber_tower_sites[Vector2(b.x,b.z)]={"model":model,"layout":profile.timber_tower_layout(small),"floor":profile.floor_height(b,age),"small":small}
+		if ready and b.type in Fortifications.WALLS:
+			street_walls.append(b)
 		if not ready and not b.has("shellType") and b.type!="field":
 			var duration := float(b.get("buildTimeV1757",EconomyData.data.buildings[b.type].time))*construction_tempo()
 			var base_scale := model.scale.y
 			model.scale.y=base_scale*(0.15+0.85*clampf(float(b.get("progress",0))/maxf(1.0,duration),0,1))
 			construction_models.append({"model":model,"building":b,"duration":duration,"base_scale":base_scale})
-		if b.type=="field":conform_field(model,ready)
-		else:conform_designed_yard(model)
+		if b.type=="field":
+			conform_field(model,ready)
+			street_fields.append(b)
+		else:
+			conform_designed_yard(model)
+			if ready:add_street_frontage(model,b)
 		if ready and b.type in ["watermill","windmill"]:
 			var pattern := "IronMillWheel*" if b.type=="watermill" else "MillSails"
 			for rotor in model.find_children(pattern,"Node3D",true,false):
 				mill_rotors.append(rotor)
 
+	if shade_count>0:ContactShades.install(building_root,shade)
 	if ground_cover!=null:ground_cover.set_areas(cover_areas)
 	if had_period_buildings or not period_building_ground.is_empty():
 		for resource in resources:
@@ -775,7 +876,7 @@ func update_builder(city: Dictionary,time: float,age:=0) -> void:
 		if person.has_meta("job_tool"):person.get_meta("job_tool").visible=action!="carry" and Humans.tool_visible(person,age)
 		if person.has_meta("job_load"):person.get_meta("job_load").visible=action=="carry"
 		var motion: HumanMotion=builder_motions[i]
-		motion.apply(person,time,worker.get("moving",false),action,1.0,motion.distance_at(Vector2(worker.x,worker.z)))
+		motion.apply(person,time,worker.get("moving",false),action,1.0,motion.distance_at(Vector2(worker.x,worker.z)),step_support)
 
 func update_trainer(city: Dictionary,time: float,age:=0) -> void:
 	var worker: Variant=city.get("trainingAgent")
@@ -1155,7 +1256,7 @@ func place_visible_person(model: Node3D, at: Vector2, key: String, nav) -> void:
 		var shown := people_spacing.claim(at,key,at+offset,nav)
 		model.set_meta("standing_offset",shown-at)
 		at = shown
-	model.position = Vector3(at.x,display_height(at.x,at.y),at.y)
+	model.position = Vector3(at.x,step_support(at.x,at.y,model.position.y),at.y)
 
 func update_workers(city: Dictionary,time: float,age:=0,nav=null) -> void:
 	people_spacing.cells.clear()
@@ -1201,7 +1302,7 @@ func update_workers(city: Dictionary,time: float,age:=0,nav=null) -> void:
 		if worker.kind=="farm":AnimalMotion.plough(worker,model,time)
 		var motion: HumanMotion=worker_motions[key]
 		var distance:=motion.distance_at(Vector2(worker.x,worker.z))
-		motion.apply(model,time,worker.get("moving",false),action,float(worker.get("workRate",1)),distance)
+		motion.apply(model,time,worker.get("moving",false),action,float(worker.get("workRate",1)),distance,step_support)
 		if model.visible and motion.impact:Feedback.work_sound(self,model.position,"chop" if action=="chop" else "stone")
 	var active_cargo: Dictionary={}
 	for cargo in city.economy.cargo:
@@ -1221,7 +1322,7 @@ func update_workers(city: Dictionary,time: float,age:=0,nav=null) -> void:
 		if model.has_meta("job_tool"):model.get_meta("job_tool").visible=Humans.tool_visible(model,age)
 		model.rotation.y=float(cargo.get("heading",0));model.visible=true
 		place_visible_person(model,Vector2(cargo.x,cargo.z),key,nav)
-		worker_motions[key].apply(model,time,cargo.get("moving",false),"carry",1.0,worker_motions[key].distance_at(Vector2(cargo.x,cargo.z)))
+		worker_motions[key].apply(model,time,cargo.get("moving",false),"carry",1.0,worker_motions[key].distance_at(Vector2(cargo.x,cargo.z)),step_support)
 	for key in worker_models.keys():
 		if str(key).begins_with("cargo:") and not active_cargo.has(key):
 			worker_models[key].queue_free();worker_models.erase(key);worker_motions.erase(key)

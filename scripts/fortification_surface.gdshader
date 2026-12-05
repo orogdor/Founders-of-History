@@ -35,9 +35,9 @@ void fragment() {
  // a second, incompatible brick grid from the painted material library.
  float grain = dot(color, vec3(0.299, 0.587, 0.114));
  color = mix(color, vec3(mix(0.24, 0.58, grain)), neutralize);
- float ground = 1.0 - smoothstep(-0.15, 1.3, local_position.y);
- float mottling = 0.65 + 0.35 * sin(local_position.x * 2.7 + sin(local_position.z * 3.9));
- vec3 soil = vec3(0.13, 0.11, 0.07);
+ float ground = 1.0 - smoothstep(-0.10, 1.37, local_position.y);
+ float mottling = 0.72 + 0.28 * sin(local_position.x * 1.61 + sin(local_position.z * 2.4));
+ vec3 soil = vec3(0.11, 0.095, 0.068);
  ALBEDO = mix(color * tint.rgb * COLOR.rgb, soil * tint.rgb, ground * weathering * mottling);
  // Large staggered flagstones on the walk, independent of the wall courses.
  vec2 flag = local_position.xz / vec2(1.15, 0.86);

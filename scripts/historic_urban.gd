@@ -1,5 +1,6 @@
 extends RefCounted
 const Terrain=preload("res://scripts/terrain_defense_plan.gd")
+const Projects=preload("res://scripts/neighbourhood_projects.gd")
 const Streets=preload("res://scripts/town_streets.gd")
 const CIVIC=["market","library","school","public_school","high_school","study","scriptorium","warehouse","cellar","guildhall","chapel","temple","townhall","inn","keep","well","barracks","archery"]
 const Layout=preload("res://scripts/historic_city_layout.gd")
@@ -103,6 +104,7 @@ static func plots(tile:Dictionary,parent:Dictionary,type:String,seed:int,stone:b
  var anchor:=suburb_anchor(parent,outline,feature) if suburb else Vector2.ZERO
  # Courtyard houses need their whole parcel, not just the building's small
  # collision box. Wider rows leave usable yards and coherent street fronts.
+ var project_targets:=Projects.nearby_projects(type,tile.get("economy",{}).get("buildings",[]))
  var result:=[]
  var civic:bool=options.get("keepInside",false) or Layout.needs_inner(layout,type)
  var infill:bool=options.get("infill",false)
@@ -169,6 +171,8 @@ static func plots(tile:Dictionary,parent:Dictionary,type:String,seed:int,stone:b
    var priority:=Layout.priority(layout,type,physical)+Layout.street_front(layout,type,physical)+frontage_score(p,street_index)
    priority+=block_density(p,building_centers)*2.8-8.
    result.append({"x":p.x,"z":p.y,"priority":priority,"globalX":physical.x,"globalZ":physical.y})
+ for candidate:Dictionary in result:
+  candidate.priority-=Projects.plot_preference(Vector2(candidate.x,candidate.z),project_targets)
  result.sort_custom(func(a,b):return a.priority<b.priority if a.priority!=b.priority else (a.globalZ<b.globalZ if a.globalZ!=b.globalZ else a.globalX<b.globalX))
  return result.map(func(v):return Vector2(v.x,v.z))
 

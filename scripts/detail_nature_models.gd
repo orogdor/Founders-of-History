@@ -4,6 +4,7 @@ const ROCK_SHADER = preload("res://scripts/detail_rock.gdshader")
 const LEAF_SHADER = preload("res://scripts/detail_foliage.gdshader")
 const SHRUB_SHADER = preload("res://scripts/detail_understory.gdshader")
 const Ground = preload("res://scripts/detail_ground_material.gd")
+const Relief = preload("res://scripts/hd_texture_relief.gd")
 const NaturalSizes := {
 	"stone": Vector3(0.63, 0.29, 0.54),
 	"boulder": Vector3(1.72, 1.15, 1.32),
@@ -46,6 +47,7 @@ static func foliage(original: StandardMaterial3D, level: String, species: String
 	var material := ShaderMaterial.new()
 	material.shader = LEAF_SHADER
 	material.set_shader_parameter("cutout_leaves", original.albedo_texture)
+	Relief.bind_shader(material,original.albedo_texture,&"leaf_height")
 	material.set_shader_parameter("cutoff", 0.36 if level == "near" else 0.29)
 	material.set_shader_parameter("leaf_paint", leaf_paint)
 	var species_tint: Color = {

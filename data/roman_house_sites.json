@@ -1,6 +1,68 @@
 [
   {
 
+"streetHouse": {
+      "rooms": [
+        [
+          373,
+          175,
+          577,
+          355
+        ]
+      ],
+      "doors": [
+        [
+          475,
+          355
+        ]
+      ],
+      "windows": [
+        [
+          415,
+          355
+        ],
+        [
+          521,
+          175
+        ]
+      ],
+      "height": 104,
+      "rise": 87,
+      "porch": "front",
+      "upper": null,
+      "props": [
+        [
+          "table",
+          445,
+          251
+        ],
+        [
+          "jar",
+          540,
+          304
+        ],
+        [
+          "vegBed",
+          383,
+          482
+        ],
+        [
+          "vegBed",
+          526,
+          490
+        ],
+        [
+          "fruitTree",
+          592,
+          468
+        ],
+        [
+          "bench",
+          360,
+          387
+        ]
+      ]
+    },
     "reference": "https://ercolano.cultura.gov.it/herculaneum-following-restoration-the-house-with-the-mosaic-atrium-and-the-wattle-and-daub-house-reopen-to-the-public/?lang=en",    "rooms": [
       [345, 175, 605, 355]
     ],
@@ -50,6 +112,111 @@
   },
   {
 
+"streetHouse": {
+      "rooms": [
+        [
+          258,
+          141,
+          702,
+          263
+        ],
+        [
+          579,
+          263,
+          702,
+          473,
+          0.83,
+          "west"
+        ]
+      ],
+      "doors": [
+        [
+          638,
+          473
+        ],
+        [
+          427,
+          263
+        ]
+      ],
+      "windows": [
+        [
+          339,
+          141
+        ],
+        [
+          615,
+          141
+        ],
+        [
+          702,
+          353
+        ]
+      ],
+      "height": 119,
+      "rise": 82,
+      "roof": "gable",
+      "porch": "front",
+      "ring": null,
+      "yardOutline": [
+        [
+          161,
+          31.3943661972
+        ],
+        [
+          800,
+          31.3943661972
+        ],
+        [
+          800,
+          558
+        ],
+        [
+          752,
+          606
+        ],
+        [
+          209,
+          606
+        ],
+        [
+          161,
+          558
+        ]
+      ],
+      "props": [
+        [
+          "table",
+          482,
+          205
+        ],
+        [
+          "jar",
+          659,
+          341
+        ],
+        [
+          "bench",
+          500,
+          299
+        ],
+        [
+          "fruitTree",
+          258,
+          449
+        ],
+        [
+          "vegBed",
+          383,
+          438
+        ],
+        [
+          "vegBed",
+          481,
+          510
+        ]
+      ]
+    },
     "reference": "https://pompeiisites.org/en/pompeii-map/analysis/roman-housing/",    "rooms": [
       [258, 141, 702, 250],
       [258, 250, 365, 409],
@@ -89,6 +256,174 @@
   },
   {
 
+"streetHouse": {
+      "rooms": [
+        [
+          130,
+          138,
+          830,
+          234
+        ],
+        [
+          130,
+          234,
+          244,
+          414
+        ],
+        [
+          716,
+          234,
+          830,
+          414
+        ],
+        [
+          130,
+          414,
+          830,
+          539
+        ]
+      ],
+      "doors": [
+        [
+          488,
+          539
+        ],
+        [
+          488,
+          414
+        ],
+        [
+          477,
+          234
+        ],
+        [
+          244,
+          358
+        ],
+        [
+          716,
+          358
+        ]
+      ],
+      "ring": [
+        244,
+        234,
+        716,
+        414,
+        284,
+        269,
+        676,
+        381
+      ],
+      "height": 129,
+      "porch": "front",
+      "props": [
+        [
+          "fruitTree",
+          369,
+          320
+        ],
+        [
+          "fruitTree",
+          581,
+          320
+        ],
+        [
+          "romanBasin",
+          478,
+          325
+        ],
+        [
+          "vegBed",
+          280,
+          68
+        ],
+        [
+          "vegBed",
+          425,
+          68
+        ],
+        [
+          "vegBed",
+          580,
+          68
+        ],
+        [
+          "bench",
+          682,
+          71
+        ],
+        [
+          "table",
+          500,
+          478
+        ],
+        [
+          "jar",
+          183,
+          329
+        ],
+        [
+          "bed",
+          774,
+          292
+        ]
+      ],
+      "upper": {
+        "rooms": [
+          [
+            130,
+            414,
+            830,
+            539
+          ]
+        ],
+        "doors": [
+          [
+            582,
+            414
+          ]
+        ],
+        "windows": [
+          [
+            239,
+            539
+          ],
+          [
+            480,
+            539
+          ],
+          [
+            714,
+            539
+          ]
+        ],
+        "props": [
+          [
+            "bed",
+            237,
+            474
+          ],
+          [
+            "chest",
+            687,
+            473
+          ]
+        ],
+        "stairs": [
+          [
+            618,
+            355
+          ],
+          [
+            582,
+            414
+          ]
+        ],
+        "height": 109,
+        "wall": "romanStucco"
+      }
+    },
     "reference": "https://pompeiisites.org/en/archaeological-site/house-of-the-vettii/",    "rooms": [
       [130, 138, 830, 234],
       [130, 234, 244, 464],

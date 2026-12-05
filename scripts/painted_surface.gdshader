@@ -12,6 +12,8 @@ uniform vec3 texture_scale = vec3(1.0);
 uniform vec3 texture_offset = vec3(0.0);
 uniform float material_roughness = 0.9;
 uniform float depth_m = 0.0;
+uniform bool roof_pigment = false;
+uniform bool weathered_plaster = false;
 
 varying vec3 object_position;
 varying vec3 object_normal;
@@ -40,9 +42,9 @@ vec2 trace_height(vec2 uv, vec2 delta, vec2 gradient_x, vec2 gradient_y) {
 	return uv - delta;
 }
 
-vec4 sample_paint(vec2 uv, vec2 slope, float depth) {
-	vec2 gradient_x = dFdx(uv);
-	vec2 gradient_y = dFdy(uv);
+vec4 sample_paint(vec2 uv, vec2 slope, float depth, float softness) {
+	vec2 gradient_x = dFdx(uv) * softness;
+	vec2 gradient_y = dFdy(uv) * softness;
 	if (depth <= 0.0) {
 		return vec4(textureGrad(albedo_map, uv, gradient_x, gradient_y).rgb, 0.5);
 	}
@@ -56,6 +58,8 @@ void fragment() {
 	vec3 normal = normalize(NORMAL);
 	float distance_to_camera = length(VERTEX);
 	float depth = depth_m * (1.0 - smoothstep(15.0, 34.0, distance_to_camera));
+	float roof_distance = roof_pigment ? smoothstep(22.0, 105.0, distance_to_camera) : 0.0;
+	float softness = 1.0 + roof_distance * 2.0;
 	vec3 view_x = dFdx(VERTEX);
 	vec3 view_y = dFdy(VERTEX);
 	vec3 basis_x = cross(view_y, normal);
@@ -71,16 +75,26 @@ void fragment() {
 		vec3 coords = object_position * texture_scale + texture_offset;
 		vec3 weights = pow(abs(normalize(object_normal)), vec3(4.0));
 		weights /= max(weights.x + weights.y + weights.z, 0.00001);
-		painted = sample_paint(vec2(coords.z, -coords.y), slope, depth) * weights.x;
-		painted += sample_paint(vec2(coords.x, coords.z), slope, depth) * weights.y;
-		painted += sample_paint(vec2(coords.x, -coords.y), slope, depth) * weights.z;
+		painted = sample_paint(vec2(coords.z, -coords.y), slope, depth, softness) * weights.x;
+		painted += sample_paint(vec2(coords.x, coords.z), slope, depth, softness) * weights.y;
+		painted += sample_paint(vec2(coords.x, -coords.y), slope, depth, softness) * weights.z;
 	} else {
 		vec2 coords = UV * texture_scale.xy + texture_offset.xy;
-		painted = sample_paint(coords, slope, depth);
+		painted = sample_paint(coords, slope, depth, softness);
 	}
 	ALBEDO = painted.rgb * tint.rgb;
 	if (use_vertex_tint) {
-		ALBEDO *= COLOR.rgb;
+		ALBEDO *= mix(COLOR.rgb, vec3(0.90, 0.83, 0.77), roof_distance * 0.62);
+	}
+	if (roof_pigment) {
+		float kiln_tone = sin(object_position.x * 0.87 + object_position.z * 0.65);
+		ALBEDO *= 1.0 + kiln_tone * 0.045;
+	}
+	if (weathered_plaster) {
+		float towards_foot = 1.0 - smoothstep(0.08, 0.82, object_position.y);
+		float splash = 0.66 + 0.34 * sin(object_position.x * 4.1 + object_position.z * 3.4);
+		float wall = 1.0 - smoothstep(0.1, 0.65, abs(normalize(object_normal).y));
+		ALBEDO *= mix(vec3(1.0), vec3(0.75, 0.70, 0.59), towards_foot * wall * splash * 0.65);
 	}
 	if (depth > 0.0) {
 		NORMAL = painted_relief(VERTEX, normal, painted.a, depth * 0.78);

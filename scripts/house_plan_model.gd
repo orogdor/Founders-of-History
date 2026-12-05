@@ -143,7 +143,7 @@ func rebuild(design: Dictionary,variation:=0) -> void:
  if not design.get("upperLevel",false):
   if design.get("yard") is Array:add_yard(design.yard,design,era)
   if design.get("plot") is Array and not design.get("field") is Dictionary and not design.get("yard") is Array:add_yard(design.plot,design,era)
-  if (earthen_construction or not iron_family.is_empty()) and design.get("yard") is Array:DomesticYard.add_path(self,design)
+  if (design.get("id","")=="house" or earthen_construction or not iron_family.is_empty()) and design.get("yard") is Array:DomesticYard.add_path(self,design)
   if iron_family=="house" and (int(design.get("romanCourtyardVariant",0))!=2 or int(design.siteShape)==1):IronArchitecture.court(self,design,geometry)
  for floor in geometry.floors:add_floor(floor)
  if design.get("field") is Dictionary and design.get("plot") is Array:add_field(design.plot,design.field)
@@ -215,6 +215,8 @@ func rebuild(design: Dictionary,variation:=0) -> void:
   if design.get("build","wall")!="open":HomeStructure.fill_height_changes(self,design,height)
   if int(design.get("romanCourtyardVariant",0))!=2 or int(design.siteShape)!=0:
    IronArchitecture.exterior(self,design,geometry,height)
+  elif design.get("streetHouse",false):
+   IronArchitecture.porch(self,design,geometry,height)
  else:FacadeDetails.build(self,design,geometry,origin,age,height)
  if age>=4:PeriodProps.porch(self,design,height,geometry)
  if age==3 and design.get("periodOrnament","")=="norse":
@@ -702,9 +704,9 @@ func add_field(plot: Array,field: Dictionary) -> void:
  add_field_furrows(center,inner,rows,soil_material)
  if crop!="fallow":
   var colors={"barley":"c3a15c","wheat":"cbaa59","rye":"b2aa69","beans":"779948"}
-  var crop_material:=StandardMaterial3D.new();crop_material.albedo_color=Color(str(colors.get(crop,"b79b55")));crop_material.roughness=1.0;crop_material.cull_mode=BaseMaterial3D.CULL_DISABLED
+  var crop_material:=ShaderMaterial.new();crop_material.shader=preload("res://scripts/wind_crop.gdshader");crop_material.set_shader_parameter("crop_tint",Color(str(colors.get(crop,"b79b55"))))
   var leaf_colors={"barley":"918447","wheat":"8f7c42","rye":"73794a","beans":"51723d"}
-  var leaf_material:=StandardMaterial3D.new();leaf_material.albedo_color=Color(str(leaf_colors.get(crop,"78814c")));leaf_material.roughness=1.0;leaf_material.cull_mode=BaseMaterial3D.CULL_DISABLED
+  var leaf_material:=ShaderMaterial.new();leaf_material.shader=preload("res://scripts/wind_crop.gdshader");leaf_material.set_shader_parameter("crop_tint",Color(str(leaf_colors.get(crop,"78814c"))))
   var surface:=SurfaceTool.new();surface.begin(Mesh.PRIMITIVE_TRIANGLES);surface.set_material(leaf_material)
   var heads:=SurfaceTool.new();heads.begin(Mesh.PRIMITIVE_TRIANGLES);heads.set_material(crop_material)
   var columns:=clampi(roundi(inner.x/(0.26 if broad else 0.19)),1,maxi(1,floori(1140.0/(rows*lanes))))
@@ -727,7 +729,7 @@ func add_field(plot: Array,field: Dictionary) -> void:
        var end:=root+axis*height*0.62+Vector3.UP*height*0.58;var middle:=root.lerp(end,0.6)+Vector3.UP*height*0.37
        add_field_quad(surface,root,middle-sideways*height*0.22,end,middle+sideways*height*0.22)
      else:
-      for vertex in [root-direction*0.006,root+direction*0.006,tip]:surface.add_vertex(vertex)
+      for vertex:Vector3 in [root-direction*0.006,root+direction*0.006,tip]:add_crop_vertex(surface,vertex)
       for sign_ in [-1.0,1.0]:
        var stem:=root.lerp(tip,0.36 if sign_>0 else 0.62);var bend:Vector3=stem+direction*sign_*0.054+Vector3.UP*0.055
        add_field_quad(surface,stem,bend-perpendicular*0.013,bend+direction*sign_*0.079-Vector3.UP*0.023,bend+perpendicular*0.013)
@@ -735,7 +737,7 @@ func add_field(plot: Array,field: Dictionary) -> void:
       for axis in [direction,perpendicular]:
        var bottom:Vector3=tip-axis*0.014-Vector3.UP*length*0.60;var peak:Vector3=tip+axis*0.012+Vector3.UP*length*0.32
        add_field_quad(heads,bottom,tip+axis*half-Vector3.UP*length*0.30,tip+axis*0.011+Vector3.UP*length*0.34,tip-axis*half-Vector3.UP*length*0.25)
-       for vertex in [peak-axis*0.009,peak+axis*0.009,peak+axis*0.023+Vector3.UP*awn]:heads.add_vertex(vertex)
+       for vertex:Vector3 in [peak-axis*0.009,peak+axis*0.009,peak+axis*0.023+Vector3.UP*awn]:add_crop_vertex(heads,vertex)
   surface.generate_normals();var plants:=MeshInstance3D.new();plants.name="FieldPlants";plants.mesh=surface.commit();add_child(plants)
   if not broad:heads.generate_normals();var ears:=MeshInstance3D.new();ears.name="FieldEars";ears.mesh=heads.commit();add_child(ears)
  var corners:=[Vector3(low.x,0,low.y),Vector3(high.x,0,low.y),Vector3(high.x,0,high.y),Vector3(low.x,0,high.y)]
@@ -757,7 +759,12 @@ func add_field(plot: Array,field: Dictionary) -> void:
     var stone:=MeshInstance3D.new();stone.name="FieldStone";stone.mesh=stone_mesh;stone.material_override=material_for("stone");stone.position=point;add_child(stone)
 
 func add_field_quad(surface: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,d: Vector3) -> void:
- for point in [a,b,c,a,c,d]:surface.add_vertex(point)
+ for point:Vector3 in [a,b,c,a,c,d]:add_crop_vertex(surface,point)
+
+func add_crop_vertex(surface: SurfaceTool,point: Vector3) -> void:
+ # The original height survives conformance to hills.
+ surface.set_uv(Vector2(0,point.y))
+ surface.add_vertex(point)
 
 func add_field_rail(a: Vector3,b: Vector3) -> void:
  var rings:=maxi(1,ceili(a.distance_to(b)/.17))
@@ -1659,6 +1666,8 @@ func add_defense_stair(plan: Dictionary) -> void:
  var from:=local(plan.foot);var to:=local(plan.end);var length:=from.distance_to(to);var steps:=maxi(13,ceili(2.22/0.17));var width:float=plan.width/Plan.PX_PER_M
  for i in steps:
   var h:float=float(i+1)*2.22/steps;var a:=from.lerp(to,float(i)/steps);var b:=from.lerp(to,float(i+1)/steps)
+  var before:=get_child_count()
   fence_box(a,b,0,h,width,"cutstone")
+  if get_child_count()>before:get_child(before).name="DefenseStairTread"
  var opening:=local(plan.opening);var outside:=local(plan.outside);var normal:Vector2=plan.normal;var wall_edge:=opening+Vector3(normal.x,0,normal.y)*(1.34+0.05)*0.5
  fence_box(wall_edge,outside,0,2.22,float(plan.landingWidth)/Plan.PX_PER_M,"cutstone")

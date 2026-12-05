@@ -56,5 +56,16 @@ static func job(model: Node,kind: String) -> Node3D:
 static func load_for(model: Node,kind: String) -> Node3D:
 	var load_kind: String="wood" if kind in ["lumber","forester"] else "basket" if kind in ["berries","gatherer","berry"] else "sack"
 	var prop:=attach(model,"hand_L","load_"+load_kind,Vector3(0,-0.06,0.055))
-	if prop!=null:prop.visible=false
+	if prop!=null:
+		prop.visible=false
+		var bounds:=AABB()
+		for mesh: MeshInstance3D in prop.find_children("*","MeshInstance3D",true,false):
+			var transform:=mesh.transform
+			var parent:=mesh.get_parent() as Node3D
+			while parent!=prop:
+				transform=parent.transform*transform
+				parent=parent.get_parent() as Node3D
+			var box:=transform*mesh.get_aabb()
+			bounds=bounds.merge(box) if bounds.has_volume() else box
+		prop.set_meta("carry_bounds",bounds)
 	return prop

@@ -16,6 +16,10 @@ uniform float relief_metres;
 uniform float surface_reflectance;
 uniform float shoulder_relief;
 uniform float shoulder_roughness;
+uniform bool joined_paving = false;
+uniform bool cut_below_paving = false;
+uniform sampler2D paving_mask : filter_linear, repeat_disable;
+uniform vec4 paving_rect;
 
 // Trace the height texture in view direction. Limit travel to preserve
 // legibility of the paving and to avoid unstable grazing-angle samples.
@@ -45,6 +49,17 @@ vec2 material_uv(sampler2D map, vec2 uv, vec2 dx, vec2 dy, vec2 slope, float dep
 
 void fragment() {
 	vec2 world = UV;
+	vec2 mask_uv = vec2(0.0);
+	float paving_alpha = 1.0;
+	if (joined_paving || cut_below_paving) {
+		mask_uv = (world - paving_rect.xy) / paving_rect.zw;
+		float in_bounds = step(0.0, min(mask_uv.x, mask_uv.y)) * step(max(mask_uv.x, mask_uv.y), 1.0);
+		float city_coverage = texture(paving_mask, mask_uv).a * in_bounds;
+		paving_alpha = joined_paving ? city_coverage : 1.0 - city_coverage;
+		if (paving_alpha < 0.015) {
+			discard;
+		}
+	}
 	vec3 normal = normalize(NORMAL);
 	float distance_to_camera = length(VERTEX);
 	float near_view = 1.0 - smoothstep(13.0, 38.0, distance_to_camera);
@@ -67,6 +82,16 @@ void fragment() {
 	float edge = across + (sweep * 0.080 + chips * 0.033) * shoulder_roughness;
 	float bank = smoothstep(0.58, 0.72, edge) * UV2.y;
 	float crest = bank * (1.0 - smoothstep(0.82, 1.0, edge));
+	if (joined_paving) {
+		// Read the actual edge of the complete paved footprint. Overlapping
+		// streets share an interior, so their shoulders cannot cross it.
+		vec2 step_uv = vec2(0.32 + sweep * 0.035) / paving_rect.zw;
+		float interior = min(
+			min(texture(paving_mask, mask_uv + vec2(step_uv.x, 0.0)).a, texture(paving_mask, mask_uv - vec2(step_uv.x, 0.0)).a),
+			min(texture(paving_mask, mask_uv + vec2(0.0, step_uv.y)).a, texture(paving_mask, mask_uv - vec2(0.0, step_uv.y)).a));
+		bank = 0.78 * (1.0 - smoothstep(0.1, 0.98, interior));
+		crest = bank * paving_alpha * 0.5;
+	}
 
 	vec2 main_uv = world * surface_frequency;
 	vec2 main_dx = dFdx(main_uv);
@@ -89,7 +114,10 @@ void fragment() {
 		height = mix(height, rim_height * shoulder_relief, bank) + crest * 0.041;
 	}
 	ALBEDO = road * (1.0 + sweep * 0.045);
-	ALPHA = (1.0 - smoothstep(0.86, 0.99, edge)) * (1.0 - smoothstep(0.94, 1.0, across));
+	ALPHA = paving_alpha;
+	if (!joined_paving) {
+		ALPHA *= (1.0 - smoothstep(0.86, 0.99, edge)) * (1.0 - smoothstep(0.94, 1.0, across));
+	}
 	if (dirt_track) {
 		float grass = smoothstep(-0.18,0.57,sweep + chips * 0.18);
 		float ridge = 1.0 - smoothstep(0.08,0.30,across);

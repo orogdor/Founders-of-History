@@ -198,8 +198,8 @@ static func clear_footprint(world: Dictionary, building: Dictionary) -> void:
 		rx=float(building.get("width",48))*.5+.5;rz=float(building.get("depth",32))*.5+.5
 	var yard:=PackedVector2Array()
 	var design:Dictionary=building.get("houseDesignV354",{})
-	if building.get("aiAutoHouse",false) and design.get("romanCourtyardVariant",0)==2:
-		yard=HouseSites.parcel("house@2",int(design.siteShape),Vector2(building.x,building.z),float(building.get("buildingRotationV228",0)))
+	if building.type=="house" and design.has("siteShape"):
+		yard=HouseSites.saved_parcel(building)
 	var changed := false
 	for r in world.get("resources",[]):
 		var inside:=absf(r.x-building.x)<rx and absf(r.z-building.z)<rz

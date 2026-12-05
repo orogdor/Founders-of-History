@@ -7,13 +7,16 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
                   inout vec3 normal, out float roughness) {
  float broad=fractal(point*0.040+vec2(2.7,5.3));
  float brush=fractal(point*0.21+vec2(7.7,20.1));
- float fine=n(point*0.93+vec2(19.0,4.0));
+ float distance_to_camera=length(view_vertex);
+ float fine_detail=1.0-smoothstep(24.0,91.0,distance_to_camera);
+ float fine=mix(0.5,n(point*0.93+vec2(19.0,4.0)),fine_detail);
  float woodland=local_ground.a*smoothstep(0.29,0.68,broad*0.48+brush*0.52);
- float bare=smoothstep(0.55,0.79,broad*0.58+(1.0-brush)*0.32+fine*0.10);
+ float windrow=broad*0.71+(1.0-brush)*0.23+fine*0.06;
+ float bare=smoothstep(0.48,0.72,windrow);
  float grassiness=local_ground.g-local_ground.r;
  float temperate=smoothstep(-0.045,0.025,grassiness)
                  *(1.0-smoothstep(0.30,0.54,local_ground.b));
- float near_amount=(1.0-smoothstep(95.0,235.0,length(view_vertex)))*smoothstep(0.35,1.7,raw_height);
+ float near_amount=(1.0-smoothstep(59.0,155.0,distance_to_camera))*smoothstep(0.35,1.7,raw_height);
  vec3 deep=local_ground.rgb*vec3(0.73,0.88,0.82);
  vec3 sunny=local_ground.rgb*vec3(1.11,1.06,0.86);
  vec3 distant=mix(deep,sunny,smoothstep(0.18,0.78,broad));
@@ -26,9 +29,14 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
   vec2 uv=point*0.29;
   if(temperate>0.025){
    vec4 meadow=painted_regions(painted_meadow,uv,point/24.0);
-   vec4 grass=texture(wild_grass,uv*0.64+vec2(brush*0.38,broad*0.54));
-   meadow=mix(meadow,grass,0.37+0.38*brush);
-   meadow.rgb*=mix(vec3(0.86,0.96,0.96),vec3(1.05,1.03,0.98),broad);
+   vec2 grass_uv=uv*0.64+vec2(brush*0.38,broad*0.54);
+   float mip_softness=mix(2.4,1.0,fine_detail);
+   vec4 grass=textureGrad(wild_grass,grass_uv,dFdx(grass_uv)*mip_softness,dFdy(grass_uv)*mip_softness);
+   meadow=mix(meadow,grass,(0.37+0.38*brush)*mix(0.48,1.0,fine_detail));
+   // Mute the close-up grass pigment to match the campaign map's olive greens.
+   float meadow_value=dot(meadow.rgb,vec3(0.25,0.62,0.13));
+   meadow.rgb=mix(vec3(meadow_value)*vec3(0.94,1.00,0.88),meadow.rgb,0.66);
+   meadow.rgb*=mix(vec3(0.64,0.73,0.71),vec3(0.92,0.88,0.82),smoothstep(0.22,0.73,broad));
    ground=mix(ground,meadow,temperate*0.93);
    if(woodland>0.025){
     vec4 litter=painted_regions(painted_forest,uv*0.86+vec2(1.4,0.2),point/27.0);
@@ -62,7 +70,8 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
   surface=mix(surface,sand_color.rgb*(sand_tone+grain_tone),sand);
   relief=mix(relief,mix(0.5,grain.a,coastal_detail*0.32),sand);
  }
- surface=mix(surface,wet_sand_color.rgb*0.55,(1.0-smoothstep(-0.05,0.35,raw_height))*0.55);
+ float damp=1.0-smoothstep(0.11,0.61+shore_variation*0.16,raw_height);
+ surface=mix(surface,mix(surface,wet_sand_color.rgb,0.35)*0.63,damp*sand*0.85);
  vec3 bed=vec3(surface_tile.x,surface_height,surface_tile.y);
  vec3 geometric=cross(dFdx(bed),dFdy(bed));
  float steep=1.0-abs(geometric.y)/max(length(geometric),0.00001);
@@ -74,7 +83,7 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
   stone=mix(stone,texture(limestone,strata*0.44+vec2(0.52,0.18)).rgb,0.37);
   surface=mix(surface,stone*vec3(0.88,0.88,0.81),face);
  }
- normal=painted_relief(view_vertex,normal,relief,0.036);
+ normal=painted_relief(view_vertex,normal,relief,0.036*mix(0.13,1.0,fine_detail));
  roughness=mix(0.96,0.88,bare);
  return surface;
 

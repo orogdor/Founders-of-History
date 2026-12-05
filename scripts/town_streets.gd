@@ -41,7 +41,7 @@ static func connections(buildings: Array,previous:Array=[]) -> Array:
  # Keep the existing street tree as the town grows. A new house should add a
  # branch, not replace several established lanes with fresh diagonals.
  for old:Dictionary in previous:
-  if old.get("kind","")=="short-loop":continue
+  if old.get("kind","") in ["short-loop","market-approach"]:continue
   var a:=sites.find(old.from);var b:=sites.find(old.to)
   if a<0 or b<0 or component(groups,a)==component(groups,b):continue
   groups[component(groups,a)]=component(groups,b)
@@ -69,6 +69,26 @@ static func connections(buildings: Array,previous:Array=[]) -> Array:
   if degree[a]>=3 or degree[b]>=3 or seen.has(str(a)+":"+str(b)):continue
   if network_distance(links,sites,a,b)<float(edge.distance)*2.8 or crosses_link(links,points,a,b):continue
   add_link(links,seen,sites,a,b,"short-loop");degree[a]+=1;degree[b]+=1;loops+=1
+ var market:=sites.find_custom(func(site):return site.type=="market")
+ if market>=0:
+  var approaches:Array=[]
+  for i in sites.size():
+   if sites[i].type in ["woodgate","gatehouse"]:
+    var span:float=points[market].distance_to(points[i])
+    if span<=104.0:approaches.append({"gate":i,"distance":span})
+  approaches.sort_custom(func(a,b):return a.distance<b.distance)
+  for approach:Dictionary in approaches.slice(0,2):
+   var gate:=int(approach.gate)
+   var existing:=links.find_custom(func(link):
+    return [int(link.fromIndex),int(link.toIndex)].has(market) and [int(link.fromIndex),int(link.toIndex)].has(gate))
+   if existing>=0:links[existing].kind="market-approach"
+   else:add_link(links,seen,sites,market,gate,"market-approach")
+ # Neighbours working and trading around an established yard use its existing routes more often.
+ var projects:=preload("res://scripts/neighbourhood_projects.gd")
+ var local_sites:=projects.survey(sites)
+ for project: Dictionary in projects.completed_groups(local_sites):
+  for link: Dictionary in links:
+   if project.members.has(link.from) and project.members.has(link.to):link.neighbourhood=true
  return links
 static func traveled(nav: LocalNavigation,link: Dictionary,weight: float) -> int:
  var route: Variant=link.get("route") if int(link.get("navRevision",-1))==nav.revision else null
@@ -93,16 +113,18 @@ static func tick(parent: Dictionary,dt: float,runtime_for: Callable,now: float) 
   var runtime: Dictionary=runtime_for.call(context);var signature:=""
   for building in buildings:signature+=str(building.type)+":"+str(building.get("x",0))+":"+str(building.get("z",0))+":"+str(building.get("ready",false))+":"+str(building.get("hp",0))+"|"
   var memo: Variant=runtime.get("streetMemo")
-  if not memo is Dictionary or memo.get("signature")!=signature or int(memo.get("graphVersion",0))!=2:
-   var previous:Array=memo.get("links",[]) if memo is Dictionary and int(memo.get("graphVersion",0))==2 else []
-   memo={"signature":signature,"links":connections(buildings,previous),"index":0,"graphVersion":2};runtime.streetMemo=memo
+  if not memo is Dictionary or memo.get("signature")!=signature or int(memo.get("graphVersion",0))!=4:
+   var previous:Array=memo.get("links",[]) if memo is Dictionary and int(memo.get("graphVersion",0))>=2 else []
+   memo={"signature":signature,"links":connections(buildings,previous),"index":0,"graphVersion":4};runtime.streetMemo=memo
   if memo.links.is_empty():continue
   var nav: LocalNavigation=runtime.nav;nav.trail_time=now
   var traffic:=traffic_weight(memo.links.size(),float(parent.economy.realms[parent.team].get("pop",3)))
   # A growing town must not dilute each street's usage across an ever longer
   # queue. Bound the work while visiting the network roughly every two minutes.
   for i in traffic_budget(memo.links.size()):
-   var link: Dictionary=memo.links[int(memo.index)%memo.links.size()];memo.index=int(memo.index)+1;traveled(nav,link,traffic)
+   var link: Dictionary=memo.links[int(memo.index)%memo.links.size()];memo.index=int(memo.index)+1
+   var usage:=1.85 if link.kind=="market-approach" else 1.40 if link.get("neighbourhood",false) else 1.0
+   traveled(nav,link,traffic*usage)
 
 static func traffic_budget(link_count:int)->int:
  return mini(link_count,clampi(ceili(float(link_count)/16.),2,8))

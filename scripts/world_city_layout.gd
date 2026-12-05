@@ -98,12 +98,15 @@ static func map_rotation(building: Dictionary, age: int, coast_plan: Dictionary,
 	return angle
 
 static func build(buildings: Array,origin: Vector3,height: Callable,tile:=Vector2i.ZERO,age:=0) -> Node3D:
-	var root:=Node3D.new();root.name="TownBuildings"
-	add_fortifications(root,buildings,origin,height,age)
+	var root:=Node3D.new()
+	root.name="TownBuildings"
+	var town:=layout(buildings,age)
+	root.set_meta("layout_factor",town.scale)
+	add_fortifications(root,buildings,origin,height,age,float(town.scale))
 	var groups: Dictionary={}
 	var plans: Dictionary={}
 	var kinds: Dictionary={}
-	for item in layout(buildings, age).list:
+	for item in town.list:
 		var b: Dictionary=item.building
 		if FortProfile.uses_model(b):continue
 		var name: String=MODELS.get(b.type,"house") if age==0 else PeriodLod.category(b.type,age)
@@ -140,6 +143,7 @@ static func build(buildings: Array,origin: Vector3,height: Callable,tile:=Vector
 		# this mesh's painted plaster, earth and timber vertex colors visible.
 		batch.use_colors = true
 		batch.mesh=mesh;batch.instance_count=groups[name].size()
+		var anchors:=PackedVector3Array()
 		for i in groups[name].size():
 			var item: Dictionary=groups[name][i];var b: Dictionary=item.building
 			var ready: bool=b.get("ready",false);var scalar: float=float(item.size)*0.04*(1 if ready else 0.75)/divisor
@@ -156,16 +160,19 @@ static func build(buildings: Array,origin: Vector3,height: Callable,tile:=Vector
 				basis=basis.scaled_local(Vector3(float(b.get("width",16))/16.0,1.0,float(b.get("depth",16))/16.0))
 			var point:=Vector3(float(item.x)*0.04,0,float(item.z)*0.04)
 			point.y=float(height.call(origin+point))-float(height.call(origin))
+			anchors.append(point)
 			batch.set_instance_transform(i,Transform3D(basis,point-basis*center))
 			if batch.use_colors:
 				batch.set_instance_color(i,Color.WHITE)
 			var variant:=PaintedMaterials.variant_at(tile,Vector2(b.x,b.z),b.type)
 			batch.set_instance_custom_data(i,Color(float(variant)/7.0,0,0,0))
-		var visual:=MultiMeshInstance3D.new();visual.multimesh=batch;root.add_child(visual)
+		var visual:=MultiMeshInstance3D.new()
+		visual.multimesh=batch
+		visual.set_meta("atlas_anchors",anchors)
+		root.add_child(visual)
 	return root
 
-static func add_fortifications(root:Node3D,buildings:Array,origin:Vector3,height:Callable,age:int) -> void:
-	var factor:float=layout(buildings,age).scale
+static func add_fortifications(root:Node3D,buildings:Array,origin:Vector3,height:Callable,age:int,factor:float) -> void:
 	var scale:=Vector3(.04*factor/4.5,.04*factor/4.2,.04*factor/3.9)
 	var groups:Dictionary={}
 	for b:Dictionary in buildings:
@@ -176,10 +183,36 @@ static func add_fortifications(root:Node3D,buildings:Array,origin:Vector3,height
 		var point:=Vector3(float(b.x)*scale.x,0,float(b.z)*scale.z);point.y=float(height.call(origin+point))-float(height.call(origin))
 		for visual:MeshInstance3D in model.get_children():
 			var key:=visual.mesh.get_instance_id()
-			if not groups.has(key):groups[key]={"mesh":visual.mesh,"transforms":[]}
+			if not groups.has(key):groups[key]={"mesh":visual.mesh,"transforms":[],"anchors":PackedVector3Array()}
 			groups[key].transforms.append(Transform3D(basis,point)*visual.transform)
+			groups[key].anchors.append(point)
 		model.free()
 	for group:Dictionary in groups.values():
 		var batch:=MultiMesh.new();batch.transform_format=MultiMesh.TRANSFORM_3D;batch.mesh=group.mesh;batch.instance_count=group.transforms.size()
 		for i in group.transforms.size():batch.set_instance_transform(i,group.transforms[i])
-		var visual:=MultiMeshInstance3D.new();visual.multimesh=batch;root.add_child(visual)
+		var visual:=MultiMeshInstance3D.new()
+		visual.multimesh=batch
+		visual.set_meta("atlas_anchors",group.anchors)
+		root.add_child(visual)
+
+static func fit_to_terrain(town: Node3D,amount: float,origin: Vector3,height: Callable) -> void:
+	var previous:=float(town.get_meta("atlas_fit",0.0))
+	if is_equal_approx(previous,amount) or (absf(previous-amount)<0.012 and amount>0.0 and amount<1.0):return
+	var factor:=float(town.get_meta("layout_factor",1.0))
+	if is_equal_approx(factor,1.0):return
+	var scale:=lerpf(1.0,1.0/factor,amount)
+	var base_height:=float(height.call(origin))
+	for child: MultiMeshInstance3D in town.get_children():
+		var batch:=child.multimesh
+		var anchors: PackedVector3Array=child.get_meta("atlas_anchors")
+		var original: Array=child.get_meta("atlas_original",[]) if child.has_meta("atlas_original") else []
+		if original.is_empty():
+			for i in batch.instance_count:original.append(batch.get_instance_transform(i))
+			child.set_meta("atlas_original",original)
+		for i in anchors.size():
+			var anchor:=anchors[i]
+			var source: Transform3D=original[i]
+			var point:=Vector3(anchor.x*scale,0.0,anchor.z*scale)
+			point.y=lerpf(anchor.y,float(height.call(origin+point))-base_height,amount)
+			batch.set_instance_transform(i,Transform3D(source.basis.scaled(Vector3.ONE*scale),point+(source.origin-anchor)*scale))
+	town.set_meta("atlas_fit",amount)

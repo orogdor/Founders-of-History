@@ -44,6 +44,8 @@ func builder(finish: String) -> SurfaceTool:
 				"sage","leaves","stems","petals":
 					name_="plaster"
 					tint=Color({"sage":"7f9a57","leaves":"457742","stems":"78964f","petals":"698cc7"}[finish])
+				"banner_madder","banner_linen":
+					name_="linen"
 				"blue":
 					name_="linen"
 					tint=Color("56888e")
@@ -64,7 +66,14 @@ func builder(finish: String) -> SurfaceTool:
 				mat.emission_enabled=true
 				mat.emission=Color("e45926")
 				mat.emission_energy_multiplier=0.38
-			surfaces[key]=mat
+			if finish in ["banner_madder","banner_linen"]:
+				var cloth:=ShaderMaterial.new()
+				cloth.shader=preload("res://scripts/wind_banner.gdshader")
+				cloth.set_shader_parameter("linen",mat.albedo_texture)
+				cloth.set_shader_parameter("cloth_tint",Color("ac5d48" if finish=="banner_madder" else "dfceae"))
+				surfaces[key]=cloth
+			else:
+				surfaces[key]=mat
 		group[finish]=Masonry.surface(surfaces[key])
 		group[finish].set_color(Color.WHITE)
 	return group[finish]
@@ -291,10 +300,23 @@ func woven_target() -> void:
 func standard() -> void:
 	beam(Vector3.ZERO,Vector3.UP*2.24,.049,"wood",.032)
 	beam(Vector3(-.36,2.07,0),Vector3(.36,2.07,0),.028)
-	var cloth:=builder("madder")
-	Masonry.quad(cloth,Vector3(-.32,2.06,0),Vector3(.32,2.06,0),Vector3(.28,1.46,.065),Vector3(-.32,1.42,.065),Vector3.BACK)
-	Masonry.triangle(cloth,Vector3(-.32,1.42,.065),Vector3(.28,1.46,.065),Vector3(0,1.27,.10),Vector3.BACK)
-	Masonry.quad(builder("linen"),Vector3(-.31,1.64,.053),Vector3(.295,1.67,.047),Vector3(.293,1.61,.057),Vector3(-.31,1.58,.06),Vector3.BACK)
+	var cloth:=builder("banner_madder")
+	var stripe:=builder("banner_linen")
+	for i in 8:
+		var x0:=lerpf(-0.32,0.32,float(i)/8.0)
+		var x1:=lerpf(-0.32,0.32,float(i+1)/8.0)
+		for j in 7:
+			var y0:=2.06-float(j)*0.088
+			var y1:=y0-0.088
+			var a:=Vector3(x0,y0,(2.06-y0)*0.11)
+			var b:=Vector3(x1,y0,a.z)
+			var c:=Vector3(x1,y1,(2.06-y1)*0.11)
+			var d:=Vector3(x0,y1,c.z)
+			Masonry.quad(stripe if j==4 else cloth,a,b,c,d,Vector3.BACK)
+		var tip0:=1.27+absf(x0)*0.544
+		var tip1:=1.27+absf(x1)*0.544
+		Masonry.quad(cloth,Vector3(x0,1.444,0.068),Vector3(x1,1.444,0.068),
+			Vector3(x1,tip1,(2.06-tip1)*0.11),Vector3(x0,tip0,(2.06-tip0)*0.11),Vector3.BACK)
 
 func trestle() -> void:
 	for x in [-.66,.66]:

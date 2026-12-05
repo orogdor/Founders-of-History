@@ -5,6 +5,7 @@ const Nav=preload("res://scripts/local_navigation.gd")
 const Discoveries=preload("res://scripts/world_discoveries.gd")
 const Streets=preload("res://scripts/town_streets.gd")
 const Materials=preload("res://scripts/detail_period_path_materials.gd")
+const Paving=preload("res://scripts/detail_street_paving.gd")
 var checks:=0
 var failures:=0
 class View extends Node3D:
@@ -99,6 +100,27 @@ func run()->void:
 	trails._process(.01)
 	check(trails.get_child_count()>0 and trails.last_change>=0,"Saved streets render on the first frame even while inspecting a paused city")
 	check(not cover.local_trail_index.is_empty(),"Rendered local streets immediately clear grass through the spatial index")
+	var paved_spots: Array=[]
+	var paved_links: Array=[]
+	var junction_nav:=Nav.new(-50,-45,101,91,func(_x,_z):return true)
+	for direction: Vector2i in [Vector2i.UP,Vector2i.RIGHT,Vector2i.ONE,Vector2i.LEFT]:
+		for i in 7:
+			var p:=direction*i
+			junction_nav.heat[str(junction_nav.index(p.x,p.y))]=90.0
+			paved_spots.append({"rank":4,"pos":{"x":p.x,"z":p.y}})
+			if i>0:paved_links.append({"rank":4,"a":Vector2(p-direction),"b":Vector2(p)})
+	var mask:=Paving.coverage(paved_spots,paved_links)
+	var center_pixel:=Vector2i(((Vector2.ZERO-Vector2(mask.position))*Paving.SAMPLES_PER_METRE).floor())
+	var straight_pixel:=center_pixel+Vector2i(Paving.SAMPLES_PER_METRE*3,0)
+	var diagonal_pixel:=center_pixel+Vector2i.ONE*Paving.SAMPLES_PER_METRE*4
+	var grass_pixel:=center_pixel+Vector2i(-4,4)*Paving.SAMPLES_PER_METRE
+	check(mask.image.get_pixelv(center_pixel).a==1.0 and mask.image.get_pixelv(straight_pixel).a==1.0 and mask.image.get_pixelv(diagonal_pixel).a==1.0,"Four-way paving has one continuous interior including the diagonal branch")
+	check(mask.image.get_pixelv(grass_pixel).a==0.0,"The junction leaves grass outside the joined footprint")
+	trails.rebuild(junction_nav,2)
+	var paved: Node=trails.paved_surface
+	check(is_instance_valid(paved) and paved.name=="ContinuousStreetPaving","Roman paving is drawn with one terrain-conforming surface")
+	trails.rebuild(junction_nav,2)
+	check(trails.paved_surface==paved,"Unchanged paving reuses its mesh and coverage")
 	var town:Dictionary={"id":1,"team":0,"economy":{"buildings":buildings,"realms":[{"pop":10.}]}}
 	var traffic_nav:=Nav.new(-70,-70,141,141,func(_x,_z):return true);traffic_nav.bind_world({});traffic_nav.rebuild(buildings,[])
 	var runtime:Dictionary={"nav":traffic_nav}

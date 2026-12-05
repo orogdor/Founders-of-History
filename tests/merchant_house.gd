@@ -107,8 +107,8 @@ func _initialize() -> void:
 	home.houseDesignV354=JSON.parse_string(JSON.stringify(former))
 	var custom := {"type":"house","houseDesignV354":edited}
 	source.economy.buildings.append(custom)
-	Sites.update_old_shopfronts(source)
-	check(home.houseDesignV354.openings[0].style=="plank" and home.houseDesignV354.upper!=null,"Old preset home was not converted")
+	Sites.update_stock_houses(source)
+	check(home.houseDesignV354.openings[0].style=="plank" and home.houseDesignV354.get("streetHouse",false) and not home.houseDesignV354.has("upper"),"Old preset home was not converted")
 	check(custom.houseDesignV354.openings[0].style=="tabernaFront","Overwrote edited home")
 	if failures==0:print("MERCHANT_HOUSE_OK unlock, dispatch limits, cargo conservation, household delivery and old saves")
 	quit(1 if failures else 0)

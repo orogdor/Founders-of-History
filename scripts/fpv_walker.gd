@@ -35,6 +35,10 @@ var touch_movement:=Vector2.ZERO
 var touch_look_last:=Vector2.ZERO
 var touch_stick:Panel
 var touch_knob:Panel
+var tower_ladder_button: Button
+var ladder_route:=PackedVector3Array()
+var ladder_tower: Node3D
+var ladder_index:=0
 
 func _ready() -> void:
 	model=Human.instantiate();preload("res://scripts/character_paint.gd").paint_marker(model);model.name="FirstPersonWalker";model.scale=Vector3.ONE*1.66;model.visible=false;add_child(model)
@@ -50,6 +54,16 @@ func _ready() -> void:
 	buttons.add_child(names_button)
 	var reposition:=Button.new();reposition.text="Paiguta ümber";reposition.pressed.connect(func():exit_walking();placed=false;start());buttons.add_child(reposition)
 	var leave:=Button.new();leave.text="Välju";leave.pressed.connect(exit_walking);buttons.add_child(leave)
+	tower_ladder_button=Button.new()
+	tower_ladder_button.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	tower_ladder_button.offset_left=-91
+	tower_ladder_button.offset_right=91
+	tower_ladder_button.offset_top=-92
+	tower_ladder_button.offset_bottom=-50
+	tower_ladder_button.focus_mode=Control.FOCUS_NONE
+	tower_ladder_button.hide()
+	tower_ladder_button.pressed.connect(use_tower_ladder)
+	bar.add_child(tower_ladder_button)
 	hint=Label.new();hint.text="Klõpsa detailkaardil kohta, kuhu tegelane asetada · Esc katkestab";hint.position=Vector2(20,65);hint.visible=false;overlay.add_child(hint)
 	touch_stick=Panel.new();touch_stick.size=Vector2(110,110);touch_stick.mouse_filter=Control.MOUSE_FILTER_IGNORE;touch_stick.visible=false
 	var ring:=StyleBoxFlat.new();ring.bg_color=Color(0.08,0.12,0.12,0.32);ring.border_color=Color(1,1,1,0.45);ring.set_border_width_all(2);ring.set_corner_radius_all(55);touch_stick.add_theme_stylebox_override("panel",ring);bar.add_child(touch_stick)
@@ -85,6 +99,9 @@ func enter() -> void:
 
 func exit_walking() -> void:
 	if not active:return
+	if not ladder_route.is_empty():
+		pos=ladder_route[0] if ladder_index<2 else ladder_route[-1]
+		clear_tower_ladder()
 	active=false;velocity=Vector3.ZERO;bar.visible=false;Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	touch_move_id=-1;touch_look_id=-1;touch_movement=Vector2.ZERO;touch_stick.visible=false
 	if not saved_camera.is_empty():host.camera.fov=saved_camera.fov;host.camera.near=saved_camera.near;host.camera.far=saved_camera.far;saved_camera={}
@@ -136,7 +153,10 @@ func handle_input(event: InputEvent) -> bool:
 		if event.pressed and not event.echo:
 			if event.keycode==KEY_TAB:
 				Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE if Input.mouse_mode==Input.MOUSE_MODE_CAPTURED else Input.MOUSE_MODE_CAPTURED);return true
-			if event.keycode==KEY_SPACE and not airborne:vertical_speed=1.66*3.1;airborne=true
+			if event.keycode==KEY_E:
+				use_tower_ladder()
+				return true
+			if event.keycode==KEY_SPACE and not airborne and ladder_route.is_empty():vertical_speed=1.66*3.1;airborne=true
 		return true
 	if event is InputEventMouseMotion:
 		if Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:yaw-=event.relative.x*0.0024;pitch=clampf(pitch-event.relative.y*0.0022,-1.35,1.2);apply_camera()
@@ -168,8 +188,80 @@ func pier_height(x: float,z: float) -> Variant:
 				if best==null or height>float(best):best=height
 	return best
 
+func tower_ladder_nearby() -> Dictionary:
+	if not active or not ladder_route.is_empty() or airborne or not is_instance_valid(host.detail_root):return {}
+	var tower: Dictionary=host.detail_root.timber_tower_at(Vector2(pos.x,pos.z))
+	if tower.is_empty():return {}
+	var local: Vector3=tower.model.transform.affine_inverse()*pos
+	var ladder: float=tower.layout.ladder_z
+	var top: float=tower.floor
+	var high:=local.y>=top-0.18
+	var anchor:=Vector2(0,float(tower.layout.landing_z) if high else ladder+0.56)
+	if absf(local.y-(top if high else 0.0))>0.27 or Vector2(local.x,local.z).distance_to(anchor)>0.84:return {}
+	return {"tower":tower,"down":high}
+
+func use_tower_ladder() -> bool:
+	var nearby:=tower_ladder_nearby()
+	if nearby.is_empty():return false
+	var tower: Dictionary=nearby.tower
+	var pose: Transform3D=tower.model.transform
+	var layout: Dictionary=tower.layout
+	var top: float=tower.floor
+	var z: float=layout.ladder_z
+	var foot:=pose*Vector3(0,0.018,z+0.52)
+	var lower:=pose*Vector3(0,0.018,z+0.35)
+	var upper:=pose*Vector3(0,top+0.045,z+0.27)
+	var landing:=pose*Vector3(0,top+0.045,layout.landing_z)
+	ladder_route=PackedVector3Array([pos,landing,upper,lower,foot] if nearby.down else [pos,foot,lower,upper,landing])
+	ladder_tower=tower.model
+	ladder_index=1
+	velocity=Vector3.ZERO
+	vertical_speed=0.0
+	tower_ladder_button.hide()
+	return true
+
+func clear_tower_ladder() -> void:
+	ladder_route.clear()
+	ladder_tower=null
+	ladder_index=0
+
+func advance_tower_ladder(delta: float) -> void:
+	if not is_instance_valid(ladder_tower) or ladder_tower.is_queued_for_deletion():
+		clear_tower_ladder()
+		return
+	var target:=ladder_route[ladder_index]
+	pos=pos.move_toward(target,delta*1.72)
+	if pos.is_equal_approx(target):
+		ladder_index+=1
+		if ladder_index>=ladder_route.size():clear_tower_ladder()
+	moving=false
+	apply_camera()
+
+func tower_blocks(tower: Dictionary,x: float,z: float) -> bool:
+	var local: Vector3=tower.model.transform.affine_inverse()*Vector3(x,pos.y,z)
+	var on_deck: bool=local.y>=float(tower.floor)-0.16
+	var rim: Vector2=tower.layout.rim
+	var base: Vector2=tower.layout.base
+	var boundary:=rim if on_deck else base.lerp(rim,clampf(local.y/float(tower.floor),0.0,1.0))
+	if absf(local.x)>boundary.x+0.26 or absf(local.z)>boundary.y+0.26:return false
+	if absf(local.x)>boundary.x-0.26:
+		return not (on_deck and not tower.small and absf(local.z)<0.76)
+	if absf(local.z)<boundary.y-0.26:return false
+	return on_deck or local.z<0.0 or absf(local.x)>float(tower.layout.door)-0.17
+
 func ground_height(x: float,z: float) -> float:
 	var height:float=host.detail_rendered_height(x,z);var pier: Variant=pier_height(x,z)
+	if is_instance_valid(host.detail_root) and Terrain.contains_local(Vector2(x,z)):
+		height=maxf(height,host.detail_root.step_support(x,z,pos.y))
+		var tower: Dictionary=host.detail_root.timber_tower_at(Vector2(x,z))
+		if not tower.is_empty():
+			var local: Vector3=tower.model.transform.affine_inverse()*Vector3(x,pos.y,z)
+			var half: Vector2=tower.layout.rim
+			var at:=Vector2(local.x,local.z)
+			if local.y>=float(tower.floor)-0.22 and absf(local.x)<=half.x+0.07 and absf(local.z)<=half.y+0.06 and not tower.layout.hatch.has_point(at):
+				height=maxf(height,tower.model.position.y+float(tower.floor))
+			elif absf(local.x)<tower.layout.base.x-0.07 and absf(local.z)<tower.layout.base.y-0.06:
+				height=maxf(height,tower.model.position.y+0.013)
 	return maxf(height,float(pier)) if pier!=null else height
 
 func blocked(x: float,z: float) -> bool:
@@ -185,6 +277,11 @@ func blocked(x: float,z: float) -> bool:
 	for city in contexts:
 		if int(city.c)!=at.x or int(city.r)!=at.y:continue
 		for b in city.economy.buildings:
+			if dc==0 and dr==0 and b.type=="watchtower" and is_instance_valid(host.detail_root):
+				var tower: Dictionary=host.detail_root.timber_tower_sites.get(Vector2(b.x,b.z),{})
+				if not tower.is_empty() and is_instance_valid(tower.model):
+					if tower_blocks(tower,x,z):return true
+					continue
 			if b.get("virtual",false) or float(b.get("hp",0))<=0 or b.type in ["dock","bridge","field","pasture","road"]:continue
 			var bounds: Variant=Navigation.clearance(b)
 			if bounds!=null:
@@ -201,6 +298,9 @@ func blocked(x: float,z: float) -> bool:
 func step(dt: float,input: Vector2,run: bool) -> void:
 	if not active:return
 	dt=minf(dt,0.1)
+	if not ladder_route.is_empty():
+		advance_tower_ladder(dt)
+		return
 	if input.length()>1:input=input.normalized()
 	var speed:=1.66*(5.6 if run else 2.4)
 	var forward:=Vector3(-sin(yaw),0,-cos(yaw));var side:=Vector3(cos(yaw),0,-sin(yaw))
@@ -231,6 +331,9 @@ func update(dt: float) -> void:
 	var input:=Vector2(int(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-int(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),int(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP))-int(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)))
 	input+=touch_movement
 	step(dt,input,Input.is_key_pressed(KEY_SHIFT) or touch_movement.length()>0.92)
+	var ladder:=tower_ladder_nearby()
+	tower_ladder_button.visible=not ladder.is_empty()
+	if tower_ladder_button.visible:tower_ladder_button.text="E · roni alla" if ladder.down else "E · roni üles"
 
 func apply_camera() -> void:
 	if not active:return

@@ -26,7 +26,11 @@ static func tree_material(kind: String) -> ShaderMaterial:
 	if not materials.has(kind):
 		var material := ShaderMaterial.new()
 		material.shader = SHADER
-		material.set_shader_parameter("leaves",load(DIRECTORY + "branchlet_" + CARDS[kind] + ".res"))
+		var sheet:=DIRECTORY+"branchlet_"+String(CARDS[kind])
+		material.set_shader_parameter("leaves",load(sheet+".res"))
+		if ResourceLoader.exists(sheet+"_height.res"):
+			material.set_shader_parameter("leaf_height",load(sheet+"_height.res"))
+			material.set_shader_parameter("has_leaf_height",true)
 		material.set_shader_parameter("bark_color",Painted.atlas(Painted.BARK))
 		material.set_shader_parameter("foliage_tint",Color(TINTS[kind]))
 		material.set_shader_parameter("bark_tint",Color("d4c8ad" if kind=="birch" else "796046"))

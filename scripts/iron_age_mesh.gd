@@ -92,7 +92,7 @@ func tiled_plane(a:Vector3,b:Vector3,c:Vector3,d:Vector3) -> void:
 			var s0:=head+axis*clampf(u+.005,-w1,w1)
 			var s1:=head+axis*clampf(u+step-.005,-w1,w1)
 			var shade:=absf(sin(col*57.21+row*14.3+variation*1.66))
-			surface.set_color(Color("e8cbbb").lerp(Color("fff5e4"),shade))
+			surface.set_color(Color("efdbc9").lerp(Color("f8ead9"),shade))
 			Masonry.quad(surface,r0,r1,s1,s0,normal)
 			Masonry.quad(surface,r0-normal*.025,r1-normal*.025,r1,r0,base-peak)
 			if col>0 and absf(u)<w0 and absf(u)<w1+.015:

@@ -98,7 +98,7 @@ static func palette(age: int,finish: int,detail:=true) -> Array[Material]:
 		if i==WALK and age<4:m.set_shader_parameter("neutralize",.9)
 		if not detail and i==STONE and age<=3:m.set_shader_parameter("distant_courses",1.0)
 		m.set_shader_parameter("depth",.012 if i==WOOD else .022 if i==EARTH else .009 if i in [IRON,MORTAR] else .017)
-		m.set_shader_parameter("weathering",.16 if i in [STONE,WOOD,EARTH] else .07)
+		m.set_shader_parameter("weathering",.30 if detail and i in [STONE,EARTH] else .16 if i in [STONE,WOOD,EARTH] else .07)
 		if i==IRON:m.set_shader_parameter("metal",.65);m.set_shader_parameter("material_roughness",.76)
 		result.append(m)
 	# Õlgkatus kasutab võrgu UV-d (kõrred jooksevad mööda katusekallet), mitte kolmtasandi projektsiooni.
@@ -115,6 +115,12 @@ static func palette(age: int,finish: int,detail:=true) -> Array[Material]:
 	var tile:=StandardMaterial3D.new()
 	tile.albedo_texture=Painted.texture("tile",variant);tile.albedo_color=Color(.64,.55,.48)
 	tile.roughness=.92;result.append(tile)
+	var flame:=ShaderMaterial.new()
+	flame.shader=preload("res://scripts/city_fire.gdshader")
+	result.append(flame)
+	var blue:=result[WOOD].duplicate() as ShaderMaterial
+	blue.set_shader_parameter("tint",Color("607da4"))
+	result.append(blue)
 	palettes[key]=result;return result
 
 static func create(building: Dictionary,age: int,neighbors: Array=[],detail:=true) -> Node3D:
@@ -394,12 +400,7 @@ static func masonry_tower(b:MeshBuilder,age:int,y:float,detail:bool) -> void:
 
 static func tower(b: MeshBuilder,type: String,age: int,y: float,detail: bool,tier:=1) -> void:
 	if type=="watchtower":
-		if age==0:
-			# kiviaeg: koorega tüved, vitsarinnatis ja õlgkatus
-			if tier==Profile.TIMBER_SMALL:Timber.stone_age_small_tower(b,y,detail)
-			else:Timber.stone_age_tower(b,y,detail)
-		elif tier==Profile.TIMBER_SMALL:Timber.small_tower(b,y,detail)
-		else:Timber.tower(b,y,detail)
+		Timber.watch_tower(b,y,tier==Profile.TIMBER_SMALL,detail)
 		return
 	if age>=4:
 		# Angular gun platform / low concrete blockhouse, not a castle turret.

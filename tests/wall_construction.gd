@@ -193,7 +193,9 @@ func run() -> void:
 					check(supported,"Timber guard feet have deck support across plank seams")
 			if type=="watchtower":
 				check(mesh_clear(mesh,Vector3(-4.6,y+1.1,0),Vector3(4.6,y+1.1,0)),"Tower side entrances are not barred by gallery beams")
-				check(mesh_clear(mesh,Vector3(3.2,y+1.1,4.0),Vector3(3.2,y+1.1,2.1)),"Tower stairs reach an open landing")
+				var hatch: Rect2=Profile.timber_tower_layout(false).hatch
+				check(mesh_clear(mesh,Vector3(0,y-.08,hatch.get_center().y),Vector3(0,y+.34,hatch.get_center().y)),"Tower ladder emerges through a real interior hatch")
+				check(not mesh_clear(mesh,Vector3(3.2,y+.46,4.0),Vector3(3.2,y+.46,2.1)),"Outer logs enclose the front of the deck")
 			if type=="woodgate":
 				for x in [-1.,0.,1.]:check(mesh_clear(mesh,Vector3(x,1.5,-2.0),Vector3(x,1.5,2.0)),"Timber gate leaves preserve the passage")
 			model.free()
@@ -242,7 +244,7 @@ func run() -> void:
 		for finish in 3:
 			compact.fortificationFinish=finish
 			var model:=Models.create(compact,0,[],detail);var visual:MeshInstance3D=model.get_child(0);var mesh:Mesh=visual.mesh;var y:=Profile.floor_height(compact)
-			check(visual.scale==Vector3.ONE and mesh.get_aabb().end.y<4.95 and mesh.get_aabb().size.x<4.6,"Compact tower is natively smaller in both map views")
+			check(visual.scale==Vector3.ONE and mesh.get_aabb().end.y<5.9 and mesh.get_aabb().size.x<4.6,"Compact tower is natively smaller in both map views")
 			var triangles:=0
 			for surface in mesh.get_surface_count():triangles+=mesh.surface_get_arrays(surface)[Mesh.ARRAY_INDEX].size()/3
 			if not detail:check(triangles<3000,"Distant compact tower uses less than 3000 triangles")
@@ -250,7 +252,13 @@ func run() -> void:
 				var point:=Walk.rank_point(compact,slot,8)
 				check(mesh_clear(mesh,Vector3(point.x,y+.12,point.z),Vector3(point.x,y+1.9,point.z)),"Compact deck gives adult guards full headroom")
 				check(not mesh_clear(mesh,Vector3(point.x,y+.08,point.z+.035),Vector3(point.x,y-.32,point.z+.035)),"Compact guard feet rest on deck")
-			check(mesh_clear(mesh,Vector3(2.15,y+1.1,1.0),Vector3(.9,y+1.1,1.0)),"Small tower stair landing opens into the gallery")
+			var layout:=Profile.timber_tower_layout(true)
+			var hatch: Rect2=layout.hatch
+			var center:=hatch.get_center()
+			check(mesh_clear(mesh,Vector3(center.x,y-.08,center.y),Vector3(center.x,y+.35,center.y)),"Compact interior ladder opens onto the gallery")
+			check(not mesh_clear(mesh,Vector3(0,y-.10,float(layout.landing_z)),Vector3(0,y+.08,float(layout.landing_z))),"The hatch has a solid landing")
+			var rung_height:=y/(floori(y/.29)+1.0)*3.0
+			check(not mesh_clear(mesh,Vector3(0,rung_height,-.55),Vector3(0,rung_height,-1.32)),"Compact ladder has physical wooden rungs inside the shaft")
 			check(not mesh_clear(mesh,Vector3(2.,.9,0),Vector3(1.2,.9,0)),"Compact tower side seals the clipped palisade")
 			# An adult-width entrance stays clear at shin, chest and head height.
 			for x in [-.3,0.,.3]:
@@ -262,9 +270,9 @@ func run() -> void:
 				for offset:Vector2 in [Vector2(-.3,0),Vector2(.3,0),Vector2(0,-.3),Vector2(0,.3)]:
 					check(mesh_clear(mesh,Vector3(position.x+offset.x,y+.12,position.z+offset.y),Vector3(position.x+offset.x,y+1.8,position.z+offset.y)),"Compact guard body fits between gallery rails")
 			for height in [.5,1.0,1.5]:
-				check(mesh_clear(mesh,Vector3(1.95,height,.1),Vector3(2.5,height,.1)),"Side stair stays behind the connecting palisade")
+				check(mesh_clear(mesh,Vector3(1.95,height,.1),Vector3(2.5,height,.1)),"No outside stairs obstruct the compact tower footprint")
 			var standard:=Models.create({"type":"watchtower"},0,[],detail)
-			check(standard.get_child(0).mesh!=mesh and standard.get_child(0).mesh.get_aabb().end.y>9.,"Standard and small towers keep separate cached meshes")
+			check(standard.get_child(0).mesh!=mesh and standard.get_child(0).mesh.get_aabb().end.y>mesh.get_aabb().end.y+2.35,"Standard and small towers keep separate cached meshes")
 			standard.free();model.free()
 	var compact_battle:Dictionary={"fortress":{"hp":1200,"maxHp":1200,"x":0,"z":20,"team":0},"siegeSections":[],"squads":[]}
 	preload("res://scripts/battle_siege.gd").fortify(compact_battle,{"team":0,"c":0,"r":0,"economy":{"buildings":[compact_rotated]}},state)

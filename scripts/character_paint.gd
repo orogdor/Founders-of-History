@@ -1,6 +1,7 @@
 extends RefCounted
 
 const ROOT:="res://assets/painted/people/"
+const Relief=preload("res://scripts/hd_texture_relief.gd")
 const SKIN_SHADER=preload("res://scripts/painted_skin.gdshader")
 const CLOTH_SHADER=preload("res://scripts/character_cloth.gdshader")
 const SWATCHES:={
@@ -31,18 +32,25 @@ static func garment(name: String,pattern: Texture2D,height: Texture2D,tint: Colo
 	material.set_shader_parameter("pattern_weight",0.68 if name in ["trim","linen_hem","wool_hem","mail","aspis","shield_round"] else 0.22)
 	return material
 
-static func paint_marker(node: Node) -> void:
+static func paint_marker(node: Node,scene_key: String="") -> void:
+	if not node.scene_file_path.is_empty():
+		scene_key=node.scene_file_path.get_file().get_basename()+"_0"
 	if node is MeshInstance3D and node.mesh!=null:
 		for surface in node.mesh.get_surface_count():
 			var original: Material=node.get_active_material(surface)
 			if not original is BaseMaterial3D or original.albedo_texture==null:continue
 			var original_name: String=original.albedo_texture.resource_path.get_file().get_basename()
+			if not MARKERS.has(original_name) and original.albedo_texture.resource_path.begins_with("res://assets/hd_embedded/"):
+				original_name=scene_key
 			if not MARKERS.has(original_name):continue
 			if not marker_materials.has(original):
 				var copy: BaseMaterial3D=original.duplicate()
 				copy.albedo_texture=MARKERS[original_name]
+				copy.heightmap_texture=null
+				copy.heightmap_enabled=false
+				Relief.bind(copy)
 				copy.diffuse_mode=BaseMaterial3D.DIFFUSE_TOON
 				copy.roughness=0.93
 				marker_materials[original]=copy
 			node.set_surface_override_material(surface,marker_materials[original])
-	for child in node.get_children():paint_marker(child)
+	for child in node.get_children():paint_marker(child,scene_key)

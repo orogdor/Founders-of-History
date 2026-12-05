@@ -11,6 +11,7 @@ const Rules=preload("res://data/build_rules.json")
 const Districts=preload("res://scripts/district_context.gd")
 const Campaign=preload("res://scripts/campaign_state.gd")
 const Landscape=preload("res://scripts/detail_landscape.gd")
+const Residents=preload("res://scripts/settlement_residents.gd")
 const NIGHT_TINTS:=["ffab50","ffba75","ffce8c","ef9e5c","ffd099","f6d6ac","d1e6f7"]
 const DOORS:={"house":[3.5,[1.25]],"hall":[4.5,[-2.05,2.05]],"market":[3.4,[-1.9,1.9]],"tavern":[3.1,[-1.55,1.55]],"barracks":[3.8,[-1.8,1.8]],"warehouse":[3.2,[-1.7,1.7]],"farm":[3.4,[1.45]],"lumber":[3.2,[1.45]],"quarry":[3.4,[1.45]],"mason":[3.1,[1.35]],"pottery_kiln":[3.0,[1.25]],"workshop":[3.2,[1.5]],"watchtower":[3.0,[1.35]],"stonetower":[3.1,[1.5]],"woodgate":[1.4,[-2.35,2.35]],"gatehouse":[1.5,[-2.55,2.55]],"harbor":[3.1,[1.3]],"port":[3.1,[1.4]],"library":[3.2,[-1.5,1.5]],"school":[3.1,[1.4]],"study":[3.0,[1.3]],"blacksmith":[3.0,[1.4]],"baker":[3.0,[1.3]],"mill":[3.0,[1.4]]}
 var host: Node
@@ -20,9 +21,13 @@ var heights: Array=[]
 var visual_heights:=PackedVector4Array()
 var rivers: Array=[]
 var stamp: String=""
-var fire_nodes: Array=[]
 var lights: Array=[]
 var update_clock:=0.0
+var was_dark:=false
+var fixtures: Array[Dictionary]=[]
+var windows: Array[Dictionary]=[]
+var occupied: Dictionary={}
+var window_material: StandardMaterial3D
 static var glow_texture: ImageTexture
 
 static func glow() -> ImageTexture:
@@ -93,7 +98,7 @@ static func locations(buildings: Array,use_clearance:=false,age:=0,allowed:=Call
 					var local_point: Vector2=entryway.point+entryway.normal*(0.83 if age>=4 else 0.52)+entryway.axis*float(side)*(1.16 if age>=4 else 0.95)
 					var point:=Vector2(float(b.x),float(b.z))+local_point.rotated(-angle)
 					if (allowed.is_valid() and not allowed.call(point)) or not valid_site(sites,point):continue
-					sites.append({"x":point.x,"z":point.y,"kind":b.type,"doorX":b.x,"doorZ":b.z,"angle":angle+float(entryway.angle)})
+					sites.append({"x":point.x,"z":point.y,"kind":b.type,"doorX":b.x,"doorZ":b.z,"angle":angle+float(entryway.angle),"building":b})
 					if sites.size()>=22:return sites
 				continue
 		if not DOORS.has(b.type):continue
@@ -108,12 +113,12 @@ static func locations(buildings: Array,use_clearance:=false,age:=0,allowed:=Call
 			for site in sites:
 				if Vector2(x,z).distance_to(Vector2(site.x,site.z))<1.0:too_close=true;break
 			if too_close:continue
-			sites.append({"x":x,"z":z,"kind":b.type,"doorX":b.x,"doorZ":b.z,"angle":angle})
+			sites.append({"x":x,"z":z,"kind":b.type,"doorX":b.x,"doorZ":b.z,"angle":angle,"building":b})
 			if sites.size()>=22:return sites
 	return sites
 
 static func priority(kind: String) -> int:
-	return 0 if kind in ["woodgate","gatehouse","hall"] else 1 if kind=="house" else 2
+	return 0 if kind in ["woodgate","gatehouse","hall","market","tavern","inn"] else 1 if kind=="house" else 2
 
 func setup(owner: Node,id: int,at: Vector2i,tile_heights: Array,visual:=PackedVector4Array(),river_segments: Array=[]) -> void:
 	host=owner;city_id=id;tile=at;heights=tile_heights;visual_heights=visual;rivers=river_segments
@@ -131,50 +136,196 @@ func dry_site(point: Vector2) -> bool:
 
 func _process(delta: float) -> void:
 	if host==null:return
+	var clock:=float(host.game.get("time",0.0))
+	var native_host:=host.has_method("daylight_hour")
+	var hour: float=host.daylight_hour() if native_host else fposmod(8.0+clock/60.0,24.0)
+	var override_time: bool=native_host and host.graphics_daylight!="dynamic"
+	var flicker_time: float=host.wind_time if native_host else clock
+	var elevation:=sin((hour-6.0)*PI/12.0)
+	var power:=1.0-smoothstep(-0.15,0.12,elevation)
 	update_clock+=delta
-	var city:=context(host.game)
-	if city.is_empty():
-		if not stamp.is_empty():
-			stamp=""
-			clear_fixtures()
-		return
-	if update_clock>=1.0 or stamp.is_empty():
-		update_clock=0
+	var dark:=power>0.0
+	if update_clock>=0.65 or stamp.is_empty() or dark!=was_dark:
+		was_dark=dark
+		update_clock=0.0
+		var city:=context(host.game)
+		if city.is_empty():
+			if not stamp.is_empty():clear_fixtures();stamp=""
+			return
 		var age:=int(host.game.ages[int(city.team)])
-		var building_stamp: Array=[]
-		for b in city.economy.buildings:
-			building_stamp.append([b.get("type"),b.get("x"),b.get("z"),b.get("virtual"),b.get("buildingRotationV228"),b.get("wallAngleV175"),b.get("wallAxis"),b.get("shoreAngle"),b.get("ready"),float(b.get("hp",0))>0,b.get("houseUpgradeLevelV218"),hash(b.get("houseDesignV354",{}))])
-		var next:=str(age)+str(building_stamp)
-		if next!=stamp:stamp=next;rebuild(city.economy.buildings,age)
-	var hour:=fposmod(8.0+float(host.game.time)/60.0,24.0);var elevation:=sin((hour-6.0)*PI/12.0)
-	var daylight:=clampf((elevation+0.09)/0.52,0,1);var power:=clampf((0.4-daylight)/0.36,0,1)
-	for fire in fire_nodes:fire.visible=power>0.04
-	for i in lights.size():lights[i].light_energy=power*(0.95+0.05*sin(float(host.game.time)*9+i))
+		var detail: Node=get_parent()
+		var layout_version:=int(detail.get_meta("street_frontage_revision",0)) if detail.has_method("placed_design") else hash(city.economy.buildings)
+		var next:=str(age)+":"+str(layout_version)
+		if next!=stamp:
+			stamp=next
+			rebuild(city.economy.buildings,age)
+		if dark:refresh_activity(city,hour,clock,override_time)
+		for fixture in fixtures:fixture.activity=activity_at(fixture.building) if dark else 0.0
+		for window in windows:window.activity=activity_at(window.building) if dark else 0.0
+	for fixture in fixtures:
+		var power_at_door:=power*float(fixture.activity)
+		var flame: Node3D=fixture.flame
+		flame.visible=power_at_door>0.08
+		var pool: MeshInstance3D=fixture.pool
+		pool.visible=flame.visible
+		if pool.visible:
+			var mat: StandardMaterial3D=pool.material_override
+			var color:=mat.albedo_color
+			color.a=power_at_door*float(fixture.strength)
+			mat.albedo_color=color
+		var light: OmniLight3D=fixture.light
+		if light!=null:
+			light.visible=flame.visible
+			light.light_energy=power_at_door*(1.01+0.08*sin(flicker_time*6.2+float(fixture.phase)))
+	if window_material!=null:window_material.emission_energy_multiplier=power*1.65
+	for window in windows:
+		var node: Node3D=window.node
+		node.visible=power*float(window.activity)>0.18
+
+func entry_key(point: Vector2) -> Vector2i:
+	return Vector2i(roundi(point.x),roundi(point.y))
+
+func refresh_activity(city: Dictionary,hour: float,clock: float,override_time: bool) -> void:
+	occupied.clear()
+	var parent: Dictionary=city
+	for candidate: Dictionary in host.game.get("cities",[]):
+		if int(candidate.id)==city_id:
+			parent=candidate
+			break
+	var life: Dictionary=parent.get("residentLife",{})
+	if life.get("homes",[]).is_empty():return
+	var offset:=Vector2((tile.x-int(parent.c))*225.0,(tile.y-int(parent.r))*195.0)
+	var now:=floorf((clock+480.0)/1440.0)*1440.0+hour*60.0-480.0 if override_time else clock
+	for person: Dictionary in life.get("people",[]):
+		var duty:=Residents.routine(person,life,now)
+		var goal: Vector2=duty.goal
+		var here:=Vector2(float(person.get("x",goal.x)),float(person.get("z",goal.y)))
+		if not override_time and here.distance_squared_to(goal)>20.25:continue
+		var strength:=1.0 if duty.activity in ["eat","family","work","chat"] else 0.43 if duty.activity=="sleep" else 0.0
+		if strength<=0.0:continue
+		# Leisure residents stand around the entrance, while households and jobs
+		# have exact door coordinates.
+		if duty.activity=="chat":
+			var id:=int(person.id)
+			goal-=Vector2(id%3-1,1+id%2)
+		var key:=entry_key(goal-offset)
+		occupied[key]=maxf(float(occupied.get(key,0)),strength)
+
+func activity_at(building: Dictionary) -> float:
+	if building.get("disabled",false):return 0.0
+	var kind:=str(building.type)
+	if kind in ["woodgate","gatehouse","hall"]:return 1.0
+	var door:=LocalNav.door(building)
+	var local_activity:=float(occupied.get(entry_key(Vector2(door.x,door.z)),0))
+	if kind in ["market","merchant_house","tavern","inn"] and float(building.get("assigned",0))>0.0:
+		return maxf(local_activity,0.56)
+	return local_activity
 
 func clear_fixtures() -> void:
 	for child in get_children():
 		remove_child(child)
 		child.queue_free()
-	fire_nodes.clear();lights.clear()
+	lights.clear()
+	fixtures.clear()
+	windows.clear()
+
+func ground_pool(center: Vector2,radius: float,to_local: Transform3D) -> ArrayMesh:
+	var mesh:=SurfaceTool.new()
+	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
+	const STEPS:=10
+	var points:=PackedVector3Array()
+	var dry:=PackedByteArray()
+	for z in STEPS+1:
+		for x in STEPS+1:
+			var point:=center+(Vector2(x,z)/STEPS-Vector2.ONE*0.5)*radius*2.0
+			var height:=Terrain.visual_rendered_height(heights,visual_heights,point.x,point.y)
+			points.append(Vector3(point.x,height+0.105,point.y))
+			dry.append(int(Terrain.contains_local(point) and height>0.05 and not Landscape.near_water(point,rivers,0.65)))
+	for z in STEPS:
+		for x in STEPS:
+			var first:=z*(STEPS+1)+x
+			var lower:=first+STEPS+1
+			for triangle in [[first,first+1,lower],[lower,first+1,lower+1]]:
+				if dry[triangle[0]]==0 or dry[triangle[1]]==0 or dry[triangle[2]]==0:continue
+				for vertex: int in triangle:
+					var point:=points[vertex]
+					mesh.set_uv((Vector2(point.x,point.z)-center)/(radius*2.0)+Vector2.ONE*0.5)
+					mesh.add_vertex(to_local*point)
+	return mesh.commit()
+
+func add_windows(buildings: Array,tint: Color) -> void:
+	var detail: Node=get_parent()
+	if not detail.has_method("placed_design"):return
+	window_material=StandardMaterial3D.new()
+	window_material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	window_material.cull_mode=BaseMaterial3D.CULL_DISABLED
+	window_material.albedo_color=tint.darkened(0.10)
+	window_material.emission_enabled=true
+	window_material.emission=tint
+	for i in buildings.size():
+		var b: Dictionary=buildings[i]
+		if not b.get("ready",false) or b.get("virtual",false) or float(b.get("hp",0))<=0:continue
+		if b.type not in ["house","hall","market","merchant_house","tavern","inn","barracks","warehouse","baker","bakery","smith","library","study","workshop"]:continue
+		var model: Node3D=detail.hall_model if b.type=="hall" else detail.building_root.get_node_or_null("Building_"+str(i)) if is_instance_valid(detail.building_root) else null
+		if model==null or model.get_child_count()==0:continue
+		var plan: Dictionary=detail.placed_design(model,b.get("houseDesignV354",{}))
+		if plan.is_empty():continue
+		var raw: Node3D=model.get_child(0)
+		var geometry:=Plan.plan_geometry(plan)
+		var origin:=PlanCollision.origin(plan)
+		var era:=Period.age_of(str(plan.get("id","")))
+		var group:=Node3D.new()
+		add_child(group)
+		group.global_transform=raw.global_transform
+		group.hide()
+		for opening: Dictionary in plan.get("openings",[]):
+			if opening.get("type","")!="window" or opening.get("group","")!="outer":continue
+			var wall:=Plan.nearest_wall(Plan.point(opening.point),geometry.walls,2.1)
+			if wall.is_empty() or wall.edge.group!="outer":continue
+			var normal:=Facade.exterior(wall.edge,geometry.floors)
+			var point: Vector2=(wall.point-origin)/Plan.PX_PER_M+normal*0.022
+			var span:=Plan.window_span(era,str(opening.get("style","")))
+			var pane:=QuadMesh.new()
+			pane.size=Vector2(Plan.opening_width(opening,wall.edge)/Plan.PX_PER_M*0.78,(span.y-span.x)*0.72)
+			var visual:=MeshInstance3D.new()
+			visual.mesh=pane
+			visual.material_override=window_material
+			visual.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			visual.position=Vector3(point.x,(span.x+span.y)*0.5,point.y)
+			visual.rotation.y=atan2(normal.x,normal.y)
+			group.add_child(visual)
+		if group.get_child_count()>0:windows.append({"node":group,"building":b})
+		else:group.queue_free()
 
 func rebuild(buildings: Array,age: int) -> void:
 	clear_fixtures()
 	var kind:=fixture(age);var path: String="res://assets/world/city_lights/"+kind+".glb"
 	if not ResourceLoader.exists(path):return
 	var sites:=locations(buildings,true,age,dry_site)
-	if sites.is_empty():return
 	var scene: PackedScene=load(path)
 	var lamp_tint:=Color(NIGHT_TINTS[clampi(age,0,6)])
+	add_windows(buildings,lamp_tint)
 	for i in sites.size():
 		var site: Dictionary=sites[i];var root:=Node3D.new();root.position=Vector3(site.x,Terrain.visual_rendered_height(heights,visual_heights,site.x,site.z)+0.035,site.z);root.rotation.y=float(site.angle);add_child(root)
 		root.add_child(scene.instantiate())
 		var pos: Vector3={"stone_torch":Vector3(0.04,1.36,0),"torch":Vector3(0,2,0),"lantern":Vector3(0.46,2.2,0),"gas":Vector3(0,3.45,0),"electric":Vector3(1.45,6.05,0)}[kind]
-		var flame:=Node3D.new();flame.position=pos;root.add_child(flame);fire_nodes.append(flame)
+		var flame:=Node3D.new();flame.position=pos;root.add_child(flame)
 		var halo:=Sprite3D.new();halo.texture=glow();halo.pixel_size=(0.8 if kind=="stone_torch" else 1.5)/64.0
 		halo.billboard=BaseMaterial3D.BILLBOARD_ENABLED;halo.shaded=false;halo.modulate=Color(1.0,0.83,0.59,0.8) if kind not in ["gas","electric"] else Color(1.0,0.95,0.82,0.8)
 		halo.position.y=0.25;flame.add_child(halo)
-		var pool:=MeshInstance3D.new();var ground:=PlaneMesh.new();ground.size=Vector2.ONE*(4.6 if kind=="stone_torch" else 7.0);pool.mesh=ground;pool.position=Vector3(pos.x,0.045,0)
-		var pool_material:=StandardMaterial3D.new();pool_material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;pool_material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA;pool_material.blend_mode=BaseMaterial3D.BLEND_MODE_ADD;pool_material.albedo_texture=glow();pool_material.albedo_color=Color(1.0,0.45,0.15,0.35) if age==0 else Color(lamp_tint.r,lamp_tint.g*0.69,lamp_tint.b*0.62,0.31);pool.material_override=pool_material;root.add_child(pool);fire_nodes.append(pool)
+		var pool:=MeshInstance3D.new()
+		var lamp_origin:=root.transform*Vector3(pos.x,0,0)
+		var important: bool=site.kind in ["hall","gatehouse","woodgate","market","tavern","inn"]
+		pool.mesh=ground_pool(Vector2(lamp_origin.x,lamp_origin.z),4.4 if important else 3.2,root.transform.affine_inverse())
+		pool.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var pool_material:=StandardMaterial3D.new()
+		pool_material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+		pool_material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+		pool_material.blend_mode=BaseMaterial3D.BLEND_MODE_ADD
+		pool_material.albedo_texture=glow()
+		pool_material.albedo_color=Color(lamp_tint.r,lamp_tint.g*0.71,lamp_tint.b*0.53,0.0)
+		pool.material_override=pool_material
+		root.add_child(pool)
 		if kind in ["gas","electric"]:
 			var bulb:=MeshInstance3D.new();var sphere:=SphereMesh.new();sphere.radius=0.12 if kind=="gas" else 0.18;sphere.height=sphere.radius*2;bulb.mesh=sphere
 			var material:=StandardMaterial3D.new();material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;material.albedo_color=lamp_tint;material.emission_enabled=true;material.emission=lamp_tint;material.emission_energy_multiplier=2.0;bulb.material_override=material;flame.add_child(bulb)
@@ -183,5 +334,14 @@ func rebuild(buildings: Array,age: int) -> void:
 			var material:=ShaderMaterial.new();material.shader=load("res://scripts/city_fire.gdshader")
 			for part in 3:
 				var mesh:=MeshInstance3D.new();var plane:=QuadMesh.new();plane.size=Vector2(0.5,1)*scale_factor;mesh.mesh=plane;mesh.position.y=0.5*scale_factor;mesh.rotation.y=part*PI/3;mesh.material_override=material;flame.add_child(mesh)
-		if i<4:
-			var light:=OmniLight3D.new();light.position=pos;light.light_color=lamp_tint;light.omni_range=15 if kind=="stone_torch" else 20;light.shadow_enabled=false;root.add_child(light);lights.append(light)
+		var light: OmniLight3D=null
+		if important and lights.size()<6:
+			light=OmniLight3D.new()
+			light.position=pos
+			light.light_color=lamp_tint
+			light.omni_range=10.5 if kind=="stone_torch" else 13.5
+			light.omni_attenuation=1.5
+			light.shadow_enabled=false
+			root.add_child(light)
+			lights.append(light)
+		fixtures.append({"building":site.building,"flame":flame,"pool":pool,"light":light,"phase":i,"strength":0.55 if important else 0.32})

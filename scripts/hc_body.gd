@@ -205,6 +205,7 @@ static func paint(mesh: MeshInstance3D,app: Dictionary,team:=-1) -> void:
 				var painted_skin:=ShaderMaterial.new()
 				painted_skin.shader=Paint.SKIN_SHADER
 				painted_skin.set_shader_parameter("skin_map",Paint.SKIN[app.sex])
+				Paint.Relief.bind_shader(painted_skin,Paint.SKIN[app.sex],&"skin_height")
 				painted_skin.set_shader_parameter("complexion",color)
 				painted_skin.set_shader_parameter("brush",Paint.SWATCHES.cloth)
 				materials[key]=painted_skin

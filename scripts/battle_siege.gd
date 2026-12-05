@@ -108,7 +108,7 @@ static func fortify(battle: Dictionary,city: Dictionary,state: Dictionary) -> vo
    if age>=2 and "ancient_artillery" in known:post.ballista={"range":50,"damage":24,"reload":6,"cool":0,"height":FortProfile.floor_height(building,age)+0.65}
    battle.defensePosts.append(post)
   var height:=FortProfile.floor_height(building,age)
-  battle.siegeSections.append({"index":index,"type":type,"tower":true,"woodFortTierV1757":3 if FortProfile.small_tower(building) else 1,"walkable":true,"wallAngleV175":FortProfile.angle(building),"x":building.x,"z":building.z,"height":height,"hp":building.hp,"maxHp":building.get("damageMaxHp",building.hp),"breached":false,"team":city.team})
+  battle.siegeSections.append({"index":index,"type":type,"tower":true,"customTower":not FortProfile.uses_model(building),"woodFortTierV1757":3 if FortProfile.small_tower(building) else 1,"walkable":true,"wallAngleV175":FortProfile.angle(building),"x":building.x,"z":building.z,"height":height,"hp":building.hp,"maxHp":building.get("damageMaxHp",building.hp),"breached":false,"team":city.team})
   if int(building.get("guardOwner",-1))!=int(city.team):
    building.guardOwner=city.team;building.towerGuards=[]
    for slot in 5:building.towerGuards.append({"slot":slot,"hp":20,"maxHp":20})

@@ -162,6 +162,7 @@ var simulation_paused := false
 var menu_open := false
 var simulation_pause_button: Button
 var elapsed := 0.0
+var wind_time := 0.0
 const BACKGROUND_CITY_INTERVAL := 0.25
 const BACKGROUND_ECONOMY_INTERVAL := 0.5
 var background_city_credit := 0.0
@@ -331,6 +332,11 @@ var detail_mode := false
 var detail_inspection := false
 var world_camera_target := Vector3.ZERO
 var world_zoom := 31.1
+var map_change_time:=0.0
+var map_change_start:=1.0
+const MAP_CHANGE_DURATION:=0.48
+const DETAIL_BEARING:=Vector3(144,234,240)
+const ATLAS_BEARING:=Vector3(30,228,210)
 var detail_pick_heights: Dictionary={}
 var detail_world_previews: Dictionary={}
 var detail_visual_cache: Dictionary={}
@@ -475,9 +481,12 @@ func build_environment() -> void:
 	env.environment.fog_depth_begin=42.0
 	env.environment.fog_depth_end=210.0
 	env.environment.fog_sky_affect=0.0
+	env.environment.adjustment_brightness=0.89
+	env.environment.adjustment_saturation=0.82
 	add_child(env)
 	sunlight = DirectionalLight3D.new()
 	sunlight.light_color=Color("ffe4be");sunlight.light_energy=0.55
+	sunlight.directional_shadow_blend_splits=true
 	sunlight.position=Vector3(-80,150,90)
 	add_child(sunlight);sunlight.look_at(Vector3.ZERO,Vector3.UP)
 	fill_light=DirectionalLight3D.new()
@@ -511,7 +520,7 @@ func update_daylight() -> void:
 	world_environment.environment.ambient_light_color=Color("aebed9").lerp(Color("e1e5d6"),daylight)
 	world_environment.environment.ambient_light_energy=0.48*(0.39+0.61*daylight)*(0.7 if graphics_ambient=="low" else 1.3 if graphics_ambient=="bright" else 1.0)
 	world_environment.environment.background_color=Color("101827").lerp(Color("748eaa"),daylight)
-	world_environment.environment.fog_light_color=Color("1b2639").lerp(Color("8da9b3"),daylight)
+	world_environment.environment.fog_light_color=Color("1b2639").lerp(Color("697f84"),daylight)
 	var age: int=detail_root.visual_period if detail_mode and is_instance_valid(detail_root) and battle_view==null else 0
 	period_sky.apply(world_environment.environment,age,hour,daylight,elevation,direction)
 
@@ -523,31 +532,61 @@ func build_camera() -> void:
 	add_child(camera)
 	camera.current = true
 
+func atlas_bearing() -> Vector3:
+	return ATLAS_BEARING.normalized().lerp(DETAIL_BEARING.normalized(),1.0-smoothstep(7.5,23.0,zoom)).normalized()
+
+func update_town_focus() -> void:
+	var amount:=1.0-smoothstep(6.5,17.0,zoom)
+	for icons in [city_markers,landmark_markers]:
+		for icon: Node3D in icons.values():
+			var town:=icon.get_node_or_null("TownBuildings") as Node3D
+			if town==null:continue
+			var distance:=Vector2(camera_target.x-icon.position.x,camera_target.z-icon.position.z).length()
+			var focus:=amount*(1.0-smoothstep(zoom*0.48,zoom*0.89,distance))
+			WorldCityLayout.fit_to_terrain(town,focus,icon.position,world_marker_height)
+
+func start_detail_view(at: Vector2i,default_focus: Vector3) -> void:
+	var center:=cell_position(at)+Vector3(1,0,1)
+	var delta:=world_camera_target-center
+	camera_target=default_focus
+	if world_zoom<=8.4 and absf(delta.x)<0.98 and absf(delta.z)<0.98:
+		camera_target=Vector3(delta.x*112.5,0.0,delta.z*97.5)
+	zoom=191.7
+	map_change_time=MAP_CHANGE_DURATION
+	map_change_start=1.30 if world_zoom<=11.0 else 1.15
+
 func update_camera() -> void:
 	var walking: bool = is_instance_valid(fpv_walker) and fpv_walker.active
 	if world_environment != null:
 		var environment := world_environment.environment
-		environment.fog_enabled = detail_mode or battle_view != null
+		var local_view := detail_mode or battle_view != null
+		environment.fog_enabled = local_view
+		environment.adjustment_enabled = local_view
 		# Measure haze from the part of the detail map the strategy camera is looking at.
 		# Walking and battles keep their existing near-field atmospheric depth.
 		var strategy_detail := detail_mode and battle_view == null and not walking
 		var focus_distance := zoom / (2.0 * tan(deg_to_rad(camera.fov / 2.0))) if strategy_detail else 0.0
-		environment.fog_density = 0.30 if strategy_detail else 0.36
-		environment.fog_depth_begin = maxf(42.0, focus_distance * 1.06)
-		environment.fog_depth_end = maxf(210.0, focus_distance * 1.65)
+		environment.fog_density = 0.34 if strategy_detail else 0.36
+		environment.fog_depth_begin = maxf(42.0, focus_distance * 1.21)
+		environment.fog_depth_end = maxf(210.0, focus_distance * 1.94)
+		if sunlight!=null:
+			sunlight.directional_shadow_max_distance=clampf(focus_distance+29.0,100.0,185.0) if strategy_detail else 100.0
 	if walking:fpv_walker.apply_camera();return
-	camera.size = zoom
+	var blend:=smoothstep(0.0,MAP_CHANGE_DURATION,map_change_time)
+	var visual_zoom:=zoom*lerpf(1.0,map_change_start,blend)
+	camera.size=visual_zoom
 	if sunlight!=null:
 		var elevation:=sin((daylight_hour()-6.0)*PI/12.0)
 		sunlight.shadow_enabled=graphics_shadows and elevation>0.07 and (detail_mode or zoom<19.2)
 	if detail_mode:
 		var look_target:=camera_target+Vector3(0,maxf(0.0,detail_rendered_height(camera_target.x,camera_target.z)),0)
-		camera.position = look_target + Vector3(144,234,240).normalized()*zoom/(2.0*tan(deg_to_rad(camera.fov/2.0)))
+		camera.position = look_target + DETAIL_BEARING.normalized()*visual_zoom/(2.0*tan(deg_to_rad(camera.fov/2.0)))
 		camera.position.y=maxf(camera.position.y,detail_rendered_height(camera.position.x,camera.position.z)+4.0)
 		camera.look_at(look_target, Vector3.UP)
 	else:
-		camera.position = camera_target + Vector3(30,228,210).normalized()*zoom/(2.0*tan(deg_to_rad(camera.fov/2.0)))
+		camera.position = camera_target + atlas_bearing()*visual_zoom/(2.0*tan(deg_to_rad(camera.fov/2.0)))
 		camera.look_at(camera_target,Vector3.UP)
+		update_town_focus()
 
 func build_marker() -> void:
 	world_vegetation=Node3D.new()
@@ -2082,7 +2121,14 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2) -> Di
 	if type=="merchant_house" or (type=="house" and house_mode!=HouseSites.MANUAL):
 		var id := "house@2" if type=="merchant_house" else house_designer_id(type,city)
 		var mode := 1 if type=="merchant_house" else house_mode
-		house_choice = HouseSites.choose(id,mode,requested,build_angle,int(game.seed),nav,city.economy.buildings,runtime.heights,city.economy.realms[city.team].resources,runtime.visual)
+		var approaches: Array=[]
+		if build_angle==null and type=="house":
+			var frontage: Dictionary=runtime.get("houseFrontage",{})
+			if frontage.is_empty() or float(game.time)-float(frontage.time)>=5.0:
+				frontage={"time":float(game.time),"streets":TownStreets.worn_index(nav,float(game.time))}
+				runtime.houseFrontage=frontage
+			approaches=AIHousing.frontage_yaws(requested,city.economy.buildings,frontage.streets)
+		house_choice = HouseSites.choose(id,mode,requested,build_angle,int(game.seed),nav,city.economy.buildings,runtime.heights,city.economy.realms[city.team].resources,runtime.visual,approaches)
 		if house_choice.has("error"):return {"point":requested,"error":house_choice.error,"house":house_choice}
 	var target:=requested;var coast: Dictionary={};var deposit_id: int=-1
 	if type in ["fisher","harbor","dock"]:
@@ -2488,7 +2534,8 @@ func update_camera_keys(delta: float) -> void:
 	var movement:=Vector2(x,z)
 	if movement.is_zero_approx():return
 	movement=movement.normalized()*zoom*0.65*delta*(2.0 if Input.is_key_pressed(KEY_SHIFT) else 1.0)
-	var axis:=Vector2(0.1,0.7) if not detail_mode else Vector2(0.48,0.8)
+	var bearing:=DETAIL_BEARING if detail_mode else atlas_bearing()
+	var axis:=Vector2(bearing.x,bearing.z)
 	axis=axis.normalized()
 	camera_target+=Vector3(movement.x*axis.y+movement.y*axis.x,0,-movement.x*axis.x+movement.y*axis.y)
 	if not detail_mode:
@@ -2525,6 +2572,11 @@ func scheduled_cities(delta: float) -> Array:
 	return scheduled
 
 func _process(delta: float) -> void:
+	if not menu_open:
+		wind_time += delta
+		var heading := float(int(game.get("seed",0)) % 997) * 0.143 + sin(wind_time * 0.025) * 0.55
+		var strength := 0.64 + 0.21 * sin(wind_time * 0.17)
+		RenderingServer.global_shader_parameter_set(&"founders_wind", Vector4(cos(heading), sin(heading), strength, wind_time))
 	DetailView.poll_nature_assets();DetailGroundMaterial.poll()
 	if is_instance_valid(detail_loading_overlay):
 		var view_id:=detail_root.get_instance_id() if detail_mode and is_instance_valid(detail_root) else 0
@@ -2539,6 +2591,9 @@ func _process(delta: float) -> void:
 			detail_loading_overlay.visible=waiting and detail_loading_seconds<15.0
 			if not detail_loading_overlay.visible:detail_loading_initial=false
 		else:detail_loading_overlay.visible=false
+	if map_change_time>0.0 and not menu_open and not detail_loading_initial:
+		map_change_time=maxf(0.0,map_change_time-delta)
+		update_camera()
 	if is_instance_valid(building_preview) and (not build_placement_mode or not detail_mode or not city_created or settler_mode):clear_building_preview()
 	if not menu_open and is_instance_valid(fpv_walker):fpv_walker.update(delta)
 	if not is_instance_valid(fpv_walker) or not fpv_walker.active:
@@ -3082,7 +3137,7 @@ func open_selected_tile() -> void:
 	detail_mode=true;detail_inspection=true;army_command_mode=false;settler_command_mode=false
 	if not detail_district.is_empty():selected_entity="city";selected_building_index=-1
 	army_row.visible=false;settler_row.visible=false;found_button.visible=false;build_row.visible=not detail_district.is_empty()
-	camera_target=Vector3.ZERO;zoom=191.7;detail_button.text="Tagasi maailmakaardile"
+	start_detail_view(selected,Vector3.ZERO);detail_button.text="Tagasi maailmakaardile"
 	update_camera();update_army_markers();update_city_markers();update_landmark_markers();update_raid_markers();update_merchant_markers();update_ship_markers();update_other_settler_markers();update_world_roads();update_territory_visual()
 	update_status("Ruut %d:%d · detailkaart." % [selected.x+1,selected.y+1])
 
@@ -3138,11 +3193,11 @@ func toggle_detail(crossing_to_neighbor:=false) -> void:
 			detail_root.add_village_life(self,"city:"+str(city.id),int(city.team))
 			detail_root.sync_removed_resources(city.world.resources,elapsed,city.economy.buildings)
 			build_row.visible = true
+		var focus:=Vector3(float(settler.get("x",0)),0,float(settler.get("z",0)))
 		if city_created and not settler_mode:
 			var hall: Dictionary=game.cities[active_city_index].economy.buildings[0]
-			camera_target=Vector3(hall.x,0,hall.z)
-		else:camera_target=Vector3(float(settler.get("x",0)),0,float(settler.get("z",0)))
-		zoom = 191.7
+			focus=Vector3(hall.x,0,hall.z)
+		start_detail_view(player,focus)
 		detail_button.text = "Tagasi maailmakaardile"
 		update_status("Detailkaart avatud.")
 	else:
@@ -3167,6 +3222,8 @@ func toggle_detail(crossing_to_neighbor:=false) -> void:
 		build_row.visible = false
 		camera_target = world_camera_target
 		zoom = world_zoom
+		map_change_time=0.0 if crossing_to_neighbor else MAP_CHANGE_DURATION
+		map_change_start=0.86 if world_zoom<18.0 else 0.94
 		detail_button.text = "Ava linna detailkaart" if city_created and not settler_mode else "Ava asuniku detailkaart"
 		update_status("Vali asunikule sihtkoht." if not city_created or settler_mode else "Vali vägi ja selle sihtkoht.")
 	if crossing_to_neighbor:return
@@ -3952,7 +4009,7 @@ func apply_loaded_game() -> void:
 	game = data.game
 	for city in game.get("cities",[]):
 		DistrictContexts.restore(city)
-		HouseSites.update_old_shopfronts(city)
+		HouseSites.update_stock_houses(city)
 		AIHousing.refresh_models(game,city)
 		for district:Dictionary in DistrictContexts.contexts(city):
 			var neighbors:Array=[]
@@ -5155,14 +5212,17 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 		if not CityLayout.placement_error(layout,global_building).is_empty():continue
 		var house_choice: Dictionary={}
 		var site_cost: Dictionary={}
-		if type=="house" and int(game.ages[team])==2:
+		if type=="house" and age in [0,2]:
 			var stock: Dictionary=build_economy.realms[team].resources
+			var id := "house@2" if age==2 else "house"
+			var material := HouseSites.recipe(stock)
 			var clear_house=func(shape:int,yaw:float):
-				var proposal:Dictionary={"type":"house","x":target.x,"z":target.y,"buildingRotationV228":yaw,"houseDesignV354":HouseSites.roman_layout(shape).plan,"houseUpgradeLevelV218":replacing.get("houseUpgradeLevelV218",0)}
+				var proposal:Dictionary={"type":"house","x":target.x,"z":target.y,"buildingRotationV228":yaw,"houseDesignV354":HouseSites.design(id,shape,material),"houseUpgradeLevelV218":replacing.get("houseUpgradeLevelV218",0)}
 				return UrbanParcels.available(proposal,age,solids)
-			house_choice=AIHousing.choose_site(target,int(game.seed),nav,city.economy.buildings,heights,stock,existing_streets,parcel_check,clear_house)
+			house_choice=AIHousing.choose_site(target,int(game.seed),nav,city.economy.buildings,heights,stock,existing_streets,parcel_check,clear_house,id)
 			if house_choice.has("error"):continue
-			site_cost=HouseSites.roman_cost(int(house_choice.shape),stock)
+			if age==2:site_cost=HouseSites.roman_cost(int(house_choice.shape),stock)
+			house_choice.design=HouseSites.design(id,int(house_choice.shape),material)
 		var check:=Economy.build_rule(build_economy,team,type,target,placement_passable,clear,true,site_cost)
 		if check.has("error"):continue
 		var proposed={"type":type,"x":target.x,"z":target.y}
@@ -5170,7 +5230,7 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 			proposed.houseUpgradeLevelV218=replacing.houseUpgradeLevelV218
 		if not house_choice.is_empty():
 			proposed.buildingRotationV228=house_choice.yaw
-			proposed.houseDesignV354=HouseSites.roman_layout(int(house_choice.shape)).plan
+			proposed.houseDesignV354=house_choice.design
 		elif inside:
 			var door_ok:=false
 			var bearing:Vector2=target.direction_to(layout.center-Vector2((city.c-parent.c)*225.,(city.r-parent.r)*195.))
@@ -5222,7 +5282,7 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 		if result.has("error"):continue
 		if proposed.has("houseUpgradeLevelV218"):result.building.houseUpgradeLevelV218=proposed.houseUpgradeLevelV218
 		if not house_choice.is_empty():
-			result.building.houseDesignV354=HouseSites.design("house@2",int(house_choice.shape),HouseSites.recipe(build_economy.realms[team].resources))
+			result.building.houseDesignV354=house_choice.design
 			result.building.aiAutoHouse=true
 		if proposed.has("buildingRotationV228"):
 			result.building.buildingRotationV228=proposed.buildingRotationV228

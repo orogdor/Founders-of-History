@@ -74,6 +74,9 @@ static func apply_height(material: BaseMaterial3D, family: String, variant: int)
 	material.heightmap_scale = 1.6 if family in [STONE, TILE, REED] else 0.85
 	material.heightmap_deep_parallax = false
 	material.set_meta("painted_depth", depth_for(family))
+	var pigment:=family.to_lower()
+	material.set_meta("painted_roof", "tile" in pigment or "shingle" in pigment or "reed" in pigment or "straw" in pigment)
+	material.set_meta("painted_plaster", "plaster" in pigment or "stucco" in pigment or "lime" in pigment)
 	if family.begins_with("period_") or family.begins_with("designer_") or family.begins_with("stock_") or family in [WOOD,STONE,PLASTER,REED,TILE,SOIL,WEAVE,EARTH,BARK,"brick","linen","metal"]:
 		var name := "%s_%d_normal" % [family,posmod(variant,VARIANTS)]
 		if not textures.has(name):
@@ -113,6 +116,8 @@ static func relief_material(source: BaseMaterial3D) -> ShaderMaterial:
 	material.set_shader_parameter("triplanar", source.uv1_triplanar)
 	material.set_shader_parameter("material_roughness", source.roughness)
 	material.set_shader_parameter("depth_m", source.get_meta("painted_depth"))
+	material.set_shader_parameter("roof_pigment",source.get_meta("painted_roof",false))
+	material.set_shader_parameter("weathered_plaster",source.get_meta("painted_plaster",false))
 	source.set_meta("painted_relief_owner", owner_id)
 	source.set_meta("painted_relief_material", material)
 	return material

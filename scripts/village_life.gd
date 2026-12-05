@@ -231,7 +231,7 @@ func _process(delta: float) -> void:
 			var offset: Vector2=actor.get("standingOffset",Vector2.ZERO)
 			var shown := spacing.claim(p,str(i),p+offset,nav,neighbors)
 			actor.standingOffset=shown-p
-			var y:=Terrain.visual_rendered_height(heights,visual_heights,shown.x,shown.y)
+			var y: float=get_parent().step_support(shown.x,shown.y,root.position.y)
 			root.position=Vector3(shown.x,y,shown.y)
 			root.visible=Terrain.contains_local(shown) and y>0.05
 		if actor.basket!=null:actor.basket.visible=act=="carry"
@@ -241,5 +241,5 @@ func _process(delta: float) -> void:
 		if act=="work":
 			action=str({"lumber":"chop","quarry":"stone","mine":"stone","farm":"farm","study":"sit","market":"talk","merchant_house":"talk","watchtower":"guard","barracks":"train"}.get(person.get("jobKind",""),"build"))
 		if moving:action=""
-		motion.apply(actor.figure,time,moving,"panic" if act=="panic" else action,1.0,metres)
+		motion.apply(actor.figure,time,moving,"panic" if act=="panic" else action,1.0,metres,get_parent().step_support)
 	cursor=(cursor+1)%maxi(1,actors.size())

@@ -8,6 +8,7 @@ const PeriodPath=preload("res://scripts/detail_period_path_materials.gd")
 const PeriodRail=preload("res://scripts/detail_period_rail.gd")
 const Painted=preload("res://scripts/painted_building_materials.gd")
 const Junction=preload("res://scripts/detail_road_junction.gd")
+const Paving=preload("res://scripts/detail_street_paving.gd")
 const WIDTHS:=[0.0,0.78,0.9,1.05,1.575]
 const LINE_SPACING:=5.2
 const LINE_LENGTH:=2.4
@@ -15,6 +16,12 @@ var host: Node
 var center:=Vector2i.ZERO
 var stamp: String=""
 var traffic_routes: Dictionary={}
+var city_paving: Dictionary={}
+
+func set_paving_exclusion(coverage: Dictionary) -> void:
+	if coverage.is_empty() and city_paving.is_empty():return
+	city_paving=coverage
+	stamp=""
 
 func _process(_delta: float) -> void:
 	if host==null:return
@@ -124,7 +131,12 @@ func rebuild() -> void:
 	for surface_id: Vector3i in surfaces:
 		var node := MeshInstance3D.new()
 		node.mesh = surfaces[surface_id].commit()
-		node.material_override = PeriodPath.finish(surface_id.x, surface_id.y, surface_id.z)
+		var material:=PeriodPath.finish(surface_id.x,surface_id.y,surface_id.z)
+		if not city_paving.is_empty():
+			material=material.duplicate() as ShaderMaterial
+			material.set_shader_parameter("cut_below_paving",true)
+			Paving.attach_mask(material,city_paving,world_offset)
+		node.material_override=material
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(node)
 	if curb_count>0:
@@ -245,6 +257,8 @@ func roadside_stones(surface:SurfaceTool,a:Vector2,b:Vector2,normal:Vector2,rout
 			if finish-start<.10:continue
 			var back:=a+along*start+normal*(side*.90)
 			var front:=a+along*finish+normal*(side*.90)
+			if Paving.contains(city_paving,back) or Paving.contains(city_paving,back.lerp(front,0.5)) or Paving.contains(city_paving,front):
+				continue
 			var y_back:float=host.detail_rendered_height(back.x,back.y)+.16
 			var y_front:float=host.detail_rendered_height(front.x,front.y)+.16
 			var tint:=Color("a59e8e").darkened(.045*posmod(index,4))

@@ -12,7 +12,7 @@ static func get_finish(kind: String, variation := 0) -> StandardMaterial3D:
 		return cache[key]
 	var finish := StandardMaterial3D.new()
 	finish.albedo_color = COLORS[kind]
-	var family: String = {"lime": Painted.PLASTER, "stone": "designer_proc-limestone", "boards": "designer_proc-plank", "clayFloor": "designer_atlas-clay"}.get(kind, kind)
+	var family: String = {"lime": "period_romanStucco", "stone": "designer_proc-limestone", "boards": "designer_proc-plank", "clayFloor": "designer_atlas-clay"}.get(kind, kind)
 	finish.albedo_texture = Painted.texture(family, index)
 	finish.uv1_triplanar = true
 	Painted.apply_height(finish, family, index)

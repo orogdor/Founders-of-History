@@ -17,14 +17,15 @@ static func soil_material(worn: bool) -> ShaderMaterial:
 	return soils[worn]
 
 # A worn path follows the editable entrance to a gap or gate in the yard.
-static func add_path(model: Node3D, design: Dictionary) -> void:
+static func paths(design: Dictionary) -> Array:
+	var result := []
 	if not design.get("yard") is Array or design.get("upperLevel", false):
-		return
+		return result
 	var yard := PackedVector2Array()
 	for vertex in design.yard:
 		yard.append(Plan.point(vertex))
 	if yard.size() < 3:
-		return
+		return result
 	var geometry := Plan.plan_geometry(design)
 	var edges := Plan.edges(yard)
 	var fences := Fence.layout(design)
@@ -50,8 +51,27 @@ static func add_path(model: Node3D, design: Dictionary) -> void:
 		if shortest < 12.0 or not is_finite(shortest):
 			continue
 		var exit_point := yard_exit(door, direction, border, fences)
-		if door.distance_to(exit_point) > 12.0:
-			add_worn_strip(model, model.local(door), model.local(exit_point))
+		var distance := door.distance_to(exit_point)
+		if distance <= 12.0:
+			continue
+		var crosses_house := false
+		for i in range(1, ceili(distance/16.0)):
+			var sample := door.lerp(exit_point, float(i)/ceili(distance/16.0))
+			for floor_polygon in geometry.floors:
+				if Plan.inside(sample, floor_polygon):
+					crosses_house=true
+					break
+			if crosses_house:
+				break
+		if not crosses_house:
+			result.append({"start":door,"end":exit_point,"reaches_edge":exit_point.distance_to(border)<=20.0})
+	return result
+
+static func add_path(model: Node3D, design: Dictionary) -> void:
+	for route: Dictionary in paths(design):
+		var path := add_worn_strip(model, model.local(route.start), model.local(route.end))
+		if route.reaches_edge:
+			path.set_meta("street_exit",model.local(route.end))
 
 static func yard_exit(door: Vector2, outward: Vector2, border: Vector2, fences: Array) -> Vector2:
 	# Prefer a nearby actual opening on the side the door faces. Check both
@@ -100,7 +120,7 @@ static func yard_exit(door: Vector2, outward: Vector2, border: Vector2, fences: 
 			stop = meet
 	return stop
 
-static func add_worn_strip(model: Node3D, start: Vector3, end: Vector3) -> void:
+static func add_worn_strip(model: Node3D, start: Vector3, end: Vector3) -> MeshInstance3D:
 	var delta := end - start
 	var side := Vector3(-delta.z, 0, delta.x).normalized()
 	var surface := SurfaceTool.new()
@@ -131,3 +151,4 @@ static func add_worn_strip(model: Node3D, start: Vector3, end: Vector3) -> void:
 	path.material_override = soil_material(true)
 	path.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	model.add_child(path)
+	return path

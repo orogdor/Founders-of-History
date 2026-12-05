@@ -5,6 +5,7 @@ const Discoveries=preload("res://scripts/world_discoveries.gd")
 const Nav=preload("res://scripts/local_navigation.gd")
 const Builder=preload("res://scripts/builder_sim.gd")
 const Sites=preload("res://scripts/house_site_plans.gd")
+const Ground=preload("res://scripts/settlement_ground.gd")
 var checks:=0
 var failures:=0
 func check(value:bool,message:String)->void:
@@ -42,5 +43,17 @@ func _initialize()->void:
 				var sa:Variant=Nav.clearance(first);var sb:Variant=Nav.clearance(second)
 				if sa==null or sb==null:continue
 				check(absf(first.x-second.x)>=float(sa.rx)+float(sb.rx) or absf(first.z-second.z)>=float(sa.rz)+float(sb.rz),"Village buildings do not intersect")
+	var gates_and_market:Array=[
+		{"type":"market","x":0.0,"z":0.0,"hp":100,"ready":true},
+		{"type":"gatehouse","x":-25.0,"z":0.0,"hp":100,"ready":true},
+		{"type":"house","x":25.0,"z":0.0,"hp":100,"ready":true}]
+	check(Streets.connections(gates_and_market).any(func(link):return link.kind=="market-approach"),"Gates build up the market approach")
+	var open:=Nav.new(-20,-20,41,41,func(_x,_z):return true)
+	var path_cells:Dictionary={open.index(8,0):true}
+	check(Ground.connection(open,Vector2.ZERO,path_cells,[])==Vector2(8,0),"Doorway meets the existing street")
+	var field:Dictionary={"x":4.0,"z":0.0,"width":3.0,"depth":8.0,"buildingRotationV228":PI/3,"freeRotationV243":true}
+	check(Ground.connection(open,Vector2.ZERO,path_cells,[field])==Vector2.ZERO,"No path through a rotated field")
+	open.paint(4,0,1.0,4.0,false)
+	check(Ground.connection(open,Vector2.ZERO,path_cells,[])==Vector2.ZERO,"No path through the wall")
 	check(load("res://scripts/main.gd").can_instantiate(),"Game integration compiles")
 	print("TOWN_FRONTAGE ",checks," checks, ",failures," failures");quit(1 if failures else 0)

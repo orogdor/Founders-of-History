@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Painted = preload("res://scripts/painted_building_materials.gd")
+const Relief = preload("res://scripts/hd_texture_relief.gd")
 const Detail = preload("res://scripts/detail_view.gd")
 const FloorPlan = preload("res://scripts/house_plan_model.gd")
 const Designs = preload("res://data/house_default_designs.json")
@@ -13,20 +14,21 @@ func _initialize() -> void:
 
 
 func run() -> void:
+	var scale:=2 if Relief.baked() else 1
 	for material: String in FAMILIES:
 		var paths: Dictionary = {}
 		for index in Painted.VARIANTS:
 			var color := Painted.texture(material, index)
 			var height := Painted.texture(material, index, true)
 			assert(color != null and height != null)
-			assert(color.get_size() == height.get_size() and color.get_width() == 384)
+			assert(color.get_size() == height.get_size() and color.get_width() == 384*scale)
 			paths[color.resource_path] = true
 			paths[height.resource_path] = true
 		assert(paths.size() == 16)
-	assert(Painted.atlas(Painted.MEADOW).get_size() == Vector2(1664,832))
-	assert(Painted.atlas(Painted.REED).get_size() == Vector2(1664,832))
+	assert(Painted.atlas(Painted.MEADOW).get_size() == Vector2(1664,832)*scale)
+	assert(Painted.atlas(Painted.REED).get_size() == Vector2(1664,832)*scale)
 	for family in [Painted.FOREST, Painted.SOIL, Painted.STONE, Painted.SAND, Painted.BARK, Painted.FOLIAGE, Painted.WATER]:
-		assert(Painted.atlas(family).get_size() == Vector2(1664,832))
+		assert(Painted.atlas(family).get_size() == Vector2(1664,832)*scale)
 
 	var designer := FloorPlan.new()
 	designer.texture_variant = 6
@@ -34,7 +36,9 @@ func run() -> void:
 	assert(brick.albedo_texture == Painted.texture("designer_proc-brick",6))
 	assert(brick.heightmap_enabled and brick.heightmap_texture == Painted.texture("designer_proc-brick",6,true))
 	assert(brick.normal_enabled and brick.normal_texture != null)
-	assert(designer.material_for("floor").albedo_texture.get_image().detect_alpha() == Image.ALPHA_NONE)
+	var floor_image:=designer.material_for("floor").albedo_texture.get_image()
+	if floor_image.is_compressed():assert(floor_image.decompress()==OK)
+	assert(floor_image.detect_alpha() == Image.ALPHA_NONE)
 	designer.free()
 
 	var stock_mesh := MeshInstance3D.new()
@@ -74,6 +78,15 @@ func run() -> void:
 	var iron := preload("res://scripts/iron_age_materials.gd").get_finish("tile",2)
 	assert(bronze.albedo_texture == Painted.texture(Painted.STONE,5))
 	assert(iron.heightmap_texture == Painted.texture(Painted.TILE,2,true))
+	for variant in Painted.VARIANTS:
+		var lime := preload("res://scripts/iron_age_materials.gd").get_finish("lime",variant)
+		assert(lime.albedo_texture == Painted.texture("period_romanStucco",variant))
+		assert(lime.heightmap_texture == Painted.texture("period_romanStucco",variant,true))
+		var plaster := Painted.texture(Painted.PLASTER,variant).get_image()
+		if plaster.is_compressed():assert(plaster.decompress()==OK)
+		for y in range(0,plaster.get_height(),11):
+			for x in range(0,plaster.get_width(),11):
+				assert(plaster.get_pixel(x,y).r > 0.26, "Packed height must preserve plaster pigment even in the deepest pores")
 	house.free()
 
 	var custom := FloorPlan.from_design(Designs.data.hunter,5)

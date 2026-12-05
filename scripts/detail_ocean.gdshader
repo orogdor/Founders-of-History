@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled, depth_draw_never;
+#include "res://scripts/founders_wind.gdshaderinc"
 #include "res://scripts/painted_relief.gdshaderinc"
 
 uniform sampler2D ground_heights : filter_linear, repeat_disable;
@@ -14,7 +15,13 @@ void fragment(){
  float depth=-texture(ground_heights,height_uv).r;
  if(depth<=0.0)discard;
  float shore=1.0-smoothstep(0.0,1.08,depth);
- vec2 flow=normalize(vec2(0.65,0.12));float t=TIME*0.72;
+ // Isobaths turn the small breakers with the actual shoreline.
+ vec2 coast_normal=vec2(dFdx(depth),dFdy(depth));
+ float contour=depth*4.6-founders_wind.w*2.35+n(ground_position*0.74)*1.34;
+ float stripe=sin(contour);
+ float breakers=smoothstep(0.67,0.94,stripe)*smoothstep(0.03,0.16,depth)*(1.0-smoothstep(0.27,0.93,depth));
+ breakers*=mix(0.20,0.68,n(ground_position*1.35))*smoothstep(0.0004,0.007,length(coast_normal));
+ vec2 flow=founders_wind.xy;float t=founders_wind.w*0.72;
  float a=fract(t*0.22),b=fract(t*0.22+0.5),blend=abs(a*2.0-1.0);
  vec2 p1=(ground_position-flow*a*3.2)*0.45,p2=(ground_position-flow*b*3.2)*0.45+5.3;
  vec2 q1=(ground_position-flow*a*5.12)*1.15+7.1,q2=(ground_position-flow*b*5.12)*1.15+2.9;
@@ -28,8 +35,12 @@ void fragment(){
  float rx=mix(n(p1+vec2(e,0.0)),n(p2+vec2(e,0.0)),blend)*0.6+mix(n(q1+vec2(e*2.5,0.0)),n(q2+vec2(e*2.5,0.0)),blend)*0.4;
  float rz=mix(n(p1+vec2(0.0,e)),n(p2+vec2(0.0,e)),blend)*0.6+mix(n(q1+vec2(0.0,e*2.5)),n(q2+vec2(0.0,e*2.5)),blend)*0.4;
  NORMAL=normalize(mat3(VIEW_MATRIX)*vec3(-(rx-ripple)/e*0.32,1.0,-(rz-ripple)/e*0.32));
- vec4 pigment=texture(painted_water,ground_position*0.29+vec2(-TIME*0.018,TIME*0.009));
+ vec4 pigment=texture(painted_water,ground_position*0.29-flow*founders_wind.w*0.018);
  water=mix(water,pigment.rgb,.20*(1.0-shore*.65));
  NORMAL=painted_relief(VERTEX,NORMAL,pigment.a,.022);
- ALBEDO=water;ROUGHNESS=0.14;METALLIC=0.02;ALPHA=(0.94-0.36*pow(shore,2.5))*smoothstep(0.0,0.08,depth);
+ float grazing=pow(1.0-clamp(abs(dot(NORMAL,VIEW)),0.0,1.0),4.0);
+ float absorption=mix(0.13,0.95,smoothstep(0.0,1.74,depth));
+ ALBEDO=mix(water, vec3(0.64,0.72,0.67), breakers);
+ ROUGHNESS=mix(0.32,0.60,shore);METALLIC=0.0;
+ ALPHA=max(breakers*0.67,min(0.96,absorption+grazing*0.32))*smoothstep(0.0,0.07,depth);
 }

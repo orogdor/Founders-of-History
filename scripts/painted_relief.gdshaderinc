@@ -15,9 +15,11 @@ vec3 painted_relief(vec3 position, vec3 normal, float surface_height, float ampl
 
 vec4 painted_atlas_grad(sampler2D atlas, vec2 uv, float index, vec2 dx, vec2 dy) {
 	vec2 tile = vec2(mod(index, 4.0), floor(index / 4.0));
-	vec2 sheet_size = vec2(1664.0, 832.0);
-	vec2 sample_uv = (tile * 416.0 + 16.0 + fract(uv) * 384.0) / sheet_size;
-	vec2 scale = 384.0 / sheet_size;
+	// UVs are relative to the sheet so 2x tiles and gutters retain their UV layout.
+	vec2 cell_size = vec2(0.25, 0.5);
+	vec2 padding = cell_size * (16.0 / 416.0);
+	vec2 scale = cell_size - 2.0 * padding;
+	vec2 sample_uv = tile * cell_size + padding + fract(uv) * scale;
 	return textureGrad(atlas, sample_uv, dx * scale, dy * scale);
 }
 

@@ -176,11 +176,19 @@ static func find_skeleton(node: Node) -> Skeleton3D:
 		if result!=null:return result
 	return null
 
-func apply(model: Node,time: float,moving: bool,action: String="",work_rate:=1.0,metres: float=-1.0) -> void:
+var contacts=preload("res://scripts/human_contact_pose.gd").new()
+
+func apply(model: Node,time: float,moving: bool,action: String="",work_rate:=1.0,metres: float=-1.0,support:=Callable()) -> void:
+	contacts.clear()
 	impact=false
 	if moving or action not in ["chop","mine"]:previous_contact=-1.0
 	var skeleton:=find_skeleton(model)
 	if skeleton==null:return
+	animate_pose(model,skeleton,time,moving,action,work_rate,metres)
+	if model is Node3D and (support.is_valid() or action=="carry"):
+		contacts.adjust(model,skeleton,support,action=="carry",moving)
+
+func animate_pose(model: Node,skeleton: Skeleton3D,time: float,moving: bool,action: String,work_rate: float,metres: float) -> void:
 	if model.has_meta("human_player"):
 		var player: Variant=model.get_meta("human_player")
 		if is_instance_valid(player):

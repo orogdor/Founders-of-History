@@ -2,6 +2,7 @@ extends PanelContainer
 
 const ActionArt=preload("res://scripts/ui_action_art.gd")
 
+const Projects = preload("res://scripts/neighbourhood_projects.gd")
 const BuildFeedback = preload("res://scripts/build_feedback.gd")
 const CityNeeds = preload("res://scripts/city_needs.gd")
 const Economy = preload("res://scripts/economy_rules.gd")
@@ -22,6 +23,12 @@ var primary: Button
 var secondary: Button
 var dismiss: Button
 var actions: BoxContainer
+var project_focus: Button
+var project_anchor: Dictionary={}
+var project_bar: ProgressBar
+var preview_project_key: Array=[]
+var preview_project_tip := ""
+var preview_tip_time := 0
 var layout_width := 280.0
 var menu_phase := ""
 var refresh_elapsed := 0.0
@@ -50,14 +57,31 @@ func _ready() -> void:
 	title.add_theme_font_override("font", hud.ui_bold)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	heading.add_child(title)
+	project_focus=Button.new()
+	project_focus.custom_minimum_size=Vector2(32,30)
+	project_focus.tooltip_text="Näita kvartalit detailkaardil"
+	ActionArt.decorate(project_focus,"focus",20)
+	project_focus.pressed.connect(focus_project)
+	project_focus.hide()
+	heading.add_child(project_focus)
 	dismiss = Button.new()
 	dismiss.text = "×"
 	dismiss.tooltip_text = "Peida algusjuhis selleks mänguks"
 	dismiss.accessibility_name=dismiss.tooltip_text
-	dismiss.pressed.connect(func():host.game.openingGuideDismissed=true;hide())
+	dismiss.pressed.connect(dismiss_panel)
 	heading.add_child(dismiss)
 	explanation = make_label(Color("eceee6"))
 	rows.add_child(explanation)
+	project_bar=ProgressBar.new()
+	project_bar.custom_minimum_size.y=6
+	project_bar.show_percentage=false
+	project_bar.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var fill:=StyleBoxFlat.new()
+	fill.bg_color=Color("82a982")
+	fill.set_corner_radius_all(3)
+	project_bar.add_theme_stylebox_override("fill",fill)
+	project_bar.hide()
+	rows.add_child(project_bar)
 	stocks = make_label(Color("f5d992"))
 	rows.add_child(stocks)
 	actions = BoxContainer.new()
@@ -113,17 +137,25 @@ func _process(delta: float) -> void:
 	if host.build_placement_mode and host.city_created and host.can_build_on_detail():
 		show_placement()
 		return
-	if host.game.get("openingGuideDismissed", false) or hud.tile_panel.visible or hud.dock_menu.visible or hud.building_inspector.visible:
+	if hud.tile_panel.visible or hud.dock_menu.visible or hud.building_inspector.visible:
 		hide()
 		return
 	refresh_elapsed += delta
-	if refresh_elapsed < 0.20 and visible and menu_phase != "placement":
+	var refresh_interval:=0.8 if menu_phase=="project" else 0.2
+	if refresh_elapsed < refresh_interval and visible and menu_phase != "placement":
 		return
 	refresh_elapsed = 0.0
+	var city: Dictionary = host.current_build_context()
+	var tracked := str(city.get("trackedNeighbourhood",""))
+	if Projects.PLANS.has(tracked) and int(city.team)==0 and (not host.detail_inspection or host.can_build_on_detail()):
+		show_project(city,tracked)
+		return
+	if host.game.get("openingGuideDismissed",false):
+		hide()
+		return
 	if host.migration_active() and not host.city_created:
 		show_migration()
 		return
-	var city: Dictionary = host.current_build_context()
 	if city.is_empty() or city.has("districtOf") or int(city.team) != 0 or float(host.game.time) - float(city.get("foundedAt", -3600.0)) >= 3600.0:
 		hide()
 		return
@@ -136,6 +168,73 @@ func _process(delta: float) -> void:
 		hide()
 		return
 	show_settlement(city)
+
+func focus_project() -> void:
+	if project_anchor.is_empty():return
+	if not host.detail_mode:host.toggle_detail()
+	if host.can_build_on_detail():
+		host.camera_target=Vector3(project_anchor.x,0.0,project_anchor.z)
+		host.zoom=46.0
+		host.map_change_time=0.0
+		host.update_camera()
+
+func dismiss_panel() -> void:
+	if menu_phase=="project":
+		host.current_build_context().erase("trackedNeighbourhood")
+	else:
+		host.game.openingGuideDismissed=true
+	hide()
+
+func show_project(city: Dictionary, id: String) -> void:
+	menu_phase="project"
+	var plan: Dictionary=Projects.PLANS[id]
+	var state:=Projects.progress(id,Projects.survey(city.economy.buildings))
+	project_anchor=state.anchor
+	var step:=Projects.next_row(state)
+	var note: String=plan.brief+" · kuni %d m" % plan.radius
+	var label := "Linnaplaan"
+	var action: Callable=hud.dock_menu.open_projects
+	var secondary_label := ""
+	if state.complete:
+		note=plan.reward
+	elif step>=0:
+		var options: Array=plan.rows[step]
+		var type:=str(options[0])
+		for candidate: String in options:
+			if host.city_build_error(city,candidate).is_empty():
+				type=candidate
+				break
+		var issue: String=host.city_build_error(city,type)
+		if issue.is_empty():
+			label="Ehita · "+str(Economy.DATA.data.buildings[type].name)
+			action=start_build.bind(type)
+			var cost: Dictionary=host.placement_cost(city,type)
+			var stock: Dictionary=city.economy.realms[city.team].resources
+			var missing:=BuildFeedback.shortage(stock,cost)
+			if not missing.is_empty():
+				note+=". Puudu "+BuildFeedback.format(missing)+"."
+				label="Telli materjal"
+				action=request_project_materials.bind(type)
+		else:
+			note+=". "+issue
+			if issue.begins_with("Uuri"):
+				label="Ava uurimused"
+				action=hud.open_research
+		if action!=hud.dock_menu.open_projects: secondary_label="Linnaplaan"
+	elif state.queued>0:
+		note="Ehitajad lõpetavad tööd. "+str(plan.brief)+"."
+	var count: String="%d/%d valmis" % [state.ready,state.total]
+	if state.queued>0: count+="  ·  %d ehitusel" % state.queued
+	set_panel(plan.name,note,count)
+	project_bar.max_value=state.total
+	project_bar.value=state.ready
+	set_buttons(label,action,secondary_label,hud.dock_menu.open_projects)
+
+func request_project_materials(type: String) -> void:
+	for i in host.build_select.item_count:
+		if host.build_select.get_item_metadata(i)==type:
+			hud.dock_menu.choose_building(i,true)
+			return
 
 func show_migration() -> void:
 	menu_phase = "migration"
@@ -164,6 +263,8 @@ func show_settlement(city: Dictionary) -> void:
 	var food_ready := operational(food)
 	var lumber_ready := operational(lumber)
 	var house_ready := operational(house)
+	if int(host.game.ages[0])==0 and not (food_ready and lumber_ready and house_ready):
+		stock_line="Toit, puit ja kodu · %d/3 valmis" % (int(food_ready)+int(lumber_ready)+int(house_ready))
 	if (food_ready and lumber_ready and house_ready) or int(host.game.ages[0])>0:
 		show_village_goals(city,stock_line)
 		return
@@ -405,12 +506,26 @@ func show_placement() -> void:
 			hint="Klõpsa krundil, et avada majaplaani joonistamine."
 		set_buttons("‹ Eelmine",host.cycle_house_mode.bind(-1),"Järgmine ›",host.cycle_house_mode.bind(1))
 	else:set_buttons("", Callable(), "", Callable())
+	var tracked:=str(city.get("trackedNeighbourhood",""))
+	if Projects.PLANS.has(tracked) and is_instance_valid(host.building_preview) and host.building_preview_error.is_empty() and missing.is_empty():
+		var at:=Vector2(host.building_preview.position.x,host.building_preview.position.z)
+		var key: Array=[city.id,city.c,city.r,tracked,type,at]
+		var now:=Time.get_ticks_msec()
+		if key!=preview_project_key or now>=preview_tip_time:
+			preview_project_key=key
+			preview_tip_time=now+800
+			preview_project_tip=Projects.placement_hint(tracked,type,at,Projects.survey(city.economy.buildings))
+		if not preview_project_tip.is_empty(): price+="\n"+preview_project_tip
 	set_panel(title_text, hint, price, false)
 
 func set_panel(heading: String, description: String, summary: String, close := true) -> void:
 	if title.text != heading:title.text = heading
 	if explanation.text != description:explanation.text = description
 	if stocks.text != summary:stocks.text = summary
+	project_focus.visible = menu_phase=="project" and not project_anchor.is_empty()
+	project_bar.visible = menu_phase=="project"
+	dismiss.tooltip_text="Lõpeta selle sihi jälgimine" if menu_phase=="project" else "Peida algusjuhis selleks mänguks"
+	dismiss.accessibility_name=dismiss.tooltip_text
 	dismiss.visible = close
 	show()
 
@@ -424,6 +539,8 @@ const GUIDE_ART:={
 }
 
 func guide_art(label: String) -> String:
+	if label=="Linnaplaan":return "map"
+	if label=="Ava uurimused":return "research"
 	return str(GUIDE_ART.get(label,"build"))
 
 func set_buttons(a: String, action_a: Callable, b: String, action_b: Callable) -> void:

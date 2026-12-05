@@ -3,6 +3,7 @@ extends Control
 const ActionArt=preload("res://scripts/ui_action_art.gd")
 
 const Economy=preload("res://scripts/economy_rules.gd")
+const Projects = preload("res://scripts/neighbourhood_projects.gd")
 const BuildFeedback = preload("res://scripts/build_feedback.gd")
 const CityRules=preload("res://scripts/city_build_rules.gd")
 const Research=preload("res://scripts/research_rules.gd")
@@ -39,6 +40,7 @@ var refresh_clock:=0.0
 var selected_village_id: String=""
 var selected_ruins_id: String=""
 var build_category: String="all"
+var project_cards: Dictionary={}
 var build_card_entries: Array[Dictionary] = []
 var build_catalogue_stamp: Array = []
 var build_filters: VBoxContainer
@@ -221,6 +223,7 @@ func clear_row() -> void:
 		build_filters=null
 	search=null;category_bar=null
 	build_card_entries.clear()
+	project_cards.clear()
 	build_catalogue_stamp.clear()
 	embedded_overview=null;overview_title=null;overview_resources=null;overview_research=null;overview_city_id=-1
 
@@ -298,7 +301,10 @@ func rebuild_categories(available: Array) -> void:
 		button.pressed.connect(select_build_category.bind(id));category_bar.add_child(button)
 
 func select_build_category(id: String) -> void:
-	build_category=id;scroller.scroll_horizontal=0;rebuild()
+	build_category=id
+	if id=="plans" and is_instance_valid(search):search.text=""
+	scroller.scroll_horizontal=0
+	rebuild()
 
 func make_card(title: String,art_name: String,subtitle: String,action: Callable,enabled:=true,catalogue_size:=Vector2.ZERO) -> Button:
 	var catalogue:=catalogue_size!=Vector2.ZERO
@@ -555,6 +561,8 @@ func catalogue_stamp(city: Dictionary) -> Array:
 	return [city.id, city.c, city.r, host.game.ages[team], host.game.research[team].known.duplicate()]
 
 func refresh_build_cards(city: Dictionary) -> void:
+	if not project_cards.is_empty():
+		refresh_projects(city)
 	for entry in build_card_entries:
 		refresh_build_card(city, entry)
 
@@ -608,6 +616,7 @@ func refresh_build_card(city: Dictionary, entry: Dictionary) -> void:
 func populate_buildings(filter: String) -> void:
 	var city: Dictionary=host.current_build_context()
 	build_catalogue_stamp = catalogue_stamp(city)
+	tall_title.text="Linnaplaan" if build_category=="plans" and filter.strip_edges().is_empty() else "Ehitised"
 	var available:=available_buildings(city)
 	build_filters=VBoxContainer.new()
 	build_filters.position=Vector2(12,scroller.position.y)
@@ -621,16 +630,26 @@ func populate_buildings(filter: String) -> void:
 	search.add_theme_stylebox_override("normal",search_style);search.add_theme_stylebox_override("focus",search_style)
 	search.add_theme_color_override("font_color",Color("24170d"));search.add_theme_color_override("font_placeholder_color",Color("816d49"))
 	build_filters.add_child(search)
+	var plans := Button.new()
+	plans.text = "Linnaplaan"
+	plans.toggle_mode = true
+	plans.button_pressed = build_category == "plans"
+	ActionArt.decorate(plans,"map",19)
+	plans.pressed.connect(select_build_category.bind("plans"))
+	build_filters.add_child(plans)
 	var filters:=ScrollContainer.new();filters.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;filters.size_flags_vertical=Control.SIZE_EXPAND_FILL;filters.follow_focus=true
 	category_bar=VBoxContainer.new();category_bar.add_theme_constant_override("separation",2);category_bar.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	filters.add_child(category_bar);build_filters.add_child(filters);rebuild_categories(available)
 	var dimensions:=Vector2(minf(maxf(118.0,card_size.x),maxf(106.0,scroller.size.x*0.44)),maxf(108.0,minf(210.0,scroller.size.y-16.0)))
+	if build_category=="plans" and filter.strip_edges().is_empty():
+		populate_projects(city,dimensions)
+		return
 	var visible_count:=0
 	for i in available:
 		var type: String=host.build_select.get_item_metadata(i)
 		var definition: Dictionary=Economy.DATA.data.buildings[type]
 		var category:=building_category(type)
-		if build_category!="all" and category!=build_category:continue
+		if build_category not in ["all","plans"] and category!=build_category:continue
 		if not filter.strip_edges().is_empty() and not (type+" "+str(definition.name)+" "+category).to_lower().contains(filter.strip_edges().to_lower()):continue
 		var cost := BuildFeedback.cost_for(type)
 		var designer_id: String=host.house_designer_id(type,city)
@@ -680,6 +699,46 @@ func populate_buildings(filter: String) -> void:
 	if visible_count==0:
 		var empty:=Label.new();empty.text="Ehitisi ei leitud."
 		empty.add_theme_font_size_override("font_size",14);row.add_child(empty)
+
+func populate_projects(city: Dictionary, dimensions: Vector2) -> void:
+	var width := clampf((scroller.size.x-32.0)/3.0,136.0,220.0)
+	for id: String in Projects.PLANS:
+		var plan: Dictionary=Projects.PLANS[id]
+		var illustration := UI+"neighbourhoods/"+id+".webp"
+		var card:=make_card(plan.name,illustration," ",track_project.bind(id),true,Vector2(width,dimensions.y))
+		var heading:=card.get_child(2) as Label
+		heading.add_theme_font_size_override("font_size",clampi(roundi(width*0.085),14,19))
+		var caption:=card.get_child(3) as Label
+		caption.add_theme_font_size_override("font_size",13)
+		caption.anchor_top=0.80
+		caption.anchor_bottom=0.94
+		row.add_child(card)
+		project_cards[id]=card
+	refresh_projects(city)
+
+func refresh_projects(city: Dictionary) -> void:
+	var sites:=Projects.survey(city.economy.buildings)
+	for id: String in project_cards:
+		var plan: Dictionary=Projects.PLANS[id]
+		var state:=Projects.progress(id,sites)
+		var card: Button=project_cards[id]
+		var progress_label:=card.get_child(3) as Label
+		var prefix: String="Valmis" if state.complete else "Sinu siht" if city.get("trackedNeighbourhood","")==id else "Vali siht"
+		progress_label.text="%s  ·  %d/%d" % [prefix,state.ready,state.total]
+		card.tooltip_text="%s · kuni %d m. %s" % [plan.brief,plan.radius,plan.reward]
+		card.accessibility_name="%s. %s. %s" % [plan.name,progress_label.text,card.tooltip_text]
+
+func track_project(id: String) -> void:
+	var city: Dictionary=host.current_build_context()
+	if city.is_empty() or int(city.team)!=0: return
+	city.trackedNeighbourhood=id
+	close_menu()
+	hud.opening_guide.refresh_elapsed=1.0
+
+func open_projects() -> void:
+	build_category="plans"
+	if is_instance_valid(search): search.text=""
+	open_menu("build")
 
 func cycle_house_card(direction: int) -> void:
 	host.cycle_house_mode(direction)

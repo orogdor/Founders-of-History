@@ -167,8 +167,9 @@ func menu_box(color: Color, border: Color) -> StyleBoxFlat:
 func style_menu() -> void:
 	var panel:=StyleBoxTexture.new()
 	panel.texture=art("ui-art-v304_panel")
-	panel.texture_margin_left=70;panel.texture_margin_right=70
-	panel.texture_margin_top=50;panel.texture_margin_bottom=50
+	var image_scale:=2.0 if preload("res://scripts/hd_texture_relief.gd").baked() else 1.0
+	panel.texture_margin_left=70*image_scale;panel.texture_margin_right=70*image_scale
+	panel.texture_margin_top=50*image_scale;panel.texture_margin_bottom=50*image_scale
 	panel.content_margin_left=14;panel.content_margin_right=14
 	panel.content_margin_top=14;panel.content_margin_bottom=14
 	legacy_panel.add_theme_stylebox_override("panel",panel)

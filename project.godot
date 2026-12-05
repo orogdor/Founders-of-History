@@ -32,3 +32,10 @@ rendering_device/driver.windows="vulkan"
 rendering_device/fallback_to_d3d12=false
 rendering_device/fallback_to_opengl3=true
 textures/vram_compression/import_etc2_astc=true
+
+[shader_globals]
+
+founders_wind={
+"type": "vec4",
+"value": Vector4(0.89, 0.46, 0.65, 0)
+}

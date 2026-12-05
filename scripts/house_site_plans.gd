@@ -93,15 +93,28 @@ static func preferred_roman(mode: int,stock: Dictionary) -> int:
 	return 1
 
 static var roman_layouts := {}
-static func roman_layout(shape: int) -> Dictionary:
-	if roman_layouts.has(shape):return roman_layouts[shape]
-	var spec: Dictionary=RomanPlans.data[shape]
+static func roman_layout(shape: int, legacy := false) -> Dictionary:
+	var key := Vector2i(shape, int(legacy))
+	if roman_layouts.has(key):return roman_layouts[key]
+	var spec: Dictionary=RomanPlans.data[shape].duplicate()
+	if not legacy:
+		spec.merge(spec.streetHouse, true)
+		for optional in ["ring", "upper"]:
+			if spec.get(optional) == null:
+				spec.erase(optional)
 	var plan:=Period.get_plan("house@2").duplicate(true)
 	Recipe.set_rooms(plan,spec,"plank" if shape==0 else "arched","lattice")
 	Recipe.set_yard_and_items(plan,spec)
 	plan.wallStyle=spec.wall;plan.wallScale=spec.height;plan.roofForm=spec.roof;plan.roofHeight=spec.rise
 	if spec.has("ring"):plan.courtRoof=spec.ring.duplicate()
-	plan.base=spec.base;plan.porch="none";plan.romanCourtyardVariant=2;plan.siteShape=shape
+	plan.base=spec.base;plan.porch=spec.get("porch","none");plan.romanCourtyardVariant=2;plan.siteShape=shape
+	if not legacy:
+		plan.streetHouse=true
+		plan.columns=["post", "post", "ionic"][shape]
+		if spec.has("yardOutline"):
+			plan.yard=[]
+			for p: Array in spec.yardOutline:
+				plan.yard.append(Recipe.point(p[0],p[1]))
 	if spec.has("upper"):
 		var floor: Dictionary={}
 		Recipe.set_rooms(floor,spec.upper,"plank","lattice")
@@ -121,31 +134,50 @@ static func roman_layout(shape: int) -> Dictionary:
 	var yard:=PackedVector2Array()
 	for point in plan.yard:yard.append((Geometry.point(point)-origin)*scale)
 	var layout:={"plan":plan,"outline":corners,"floors":floors,"yard":yard}
-	roman_layouts[shape]=layout
+	roman_layouts[key]=layout
 	return layout
 
 # Update only exact copies of the former automatic house. A player's edited
 # shopfront or furniture is part of their saved design.
 static var former_shopfront := {}
-static func update_old_shopfronts(city: Dictionary) -> void:
+static var former_street_plans: Array[Dictionary] = []
+static func update_stock_houses(city: Dictionary) -> void:
 	var contexts := [city]
 	contexts.append_array(city.get("districts",{}).values())
 	if former_shopfront.is_empty():
 		former_shopfront=JSON.parse_string(JSON.stringify(Period.get_plan("merchant_house")))
 		former_shopfront.id="house@2"
+		for shape in RomanPlans.data.size():
+			former_street_plans.append(JSON.parse_string(JSON.stringify(roman_layout(shape,true).plan)))
 	for context in contexts:
 		for building in context.economy.buildings:
 			var design: Dictionary = building.get("houseDesignV354",{})
-			if building.type=="house" and design.get("id","")=="house@2" and design.get("siteShape",-1)==0 and design==former_shopfront:
-				building.houseDesignV354=roman_layout(0).plan.duplicate(true)
+			if building.type!="house" or design.get("id","")!="house@2":continue
+			var shape:=int(design.get("siteShape",-1))
+			if shape<0 or shape>=RomanPlans.data.size():continue
+			if (shape==0 and design==former_shopfront) or design==former_street_plans[shape] or design==roman_layout(shape,true).plan:
+				var plan: Dictionary=design_for_existing_lot(shape)
+				building.houseDesignV354=plan
+
+static func design_for_existing_lot(shape: int) -> Dictionary:
+	var plan: Dictionary=roman_layout(shape).plan.duplicate(true)
+	# Keep the original reservation when replacing an unedited saved house.
+	plan.yard=roman_layout(shape,true).plan.yard.duplicate(true)
+	return plan
 
 static func footprint(shape: int,id: String) -> PackedVector2Array:
-	return roman_layout(shape).outline if id=="house@2" else PackedVector2Array(OUTLINES[shape])
+	if id=="house@2":return roman_layout(shape).outline
+	if id=="house" and shape==1:
+		var circle:=PackedVector2Array()
+		for i in 32:
+			circle.append(Vector2.from_angle(TAU*float(i)/32.0)*1.78)
+		return circle
+	return PackedVector2Array(OUTLINES[shape])
 
 static func boundary(shape: int,id: String="") -> PackedVector2Array:
 	if id=="house@2":return roman_layout(shape).yard
 	var polygon := PackedVector2Array(LOTS[shape])
-	var factor := sqrt((YARD_AREA+area(OUTLINES[shape]))/area(LOTS[shape]))
+	var factor := sqrt((YARD_AREA+area(Array(footprint(shape,id))))/area(LOTS[shape]))
 	for i in polygon.size():polygon[i] *= factor
 	return polygon
 
@@ -162,13 +194,17 @@ static func design(id: String, shape: int, material: int) -> Dictionary:
 			rooms.append({"type":"rect","a":plan_point(corners[0],scale),"b":plan_point(corners[1],scale)})
 	elif shape == 0:
 		rooms.append({"type":"rect","a":plan_point(OUTLINES[0][0],scale),"b":plan_point(OUTLINES[0][2],scale)})
+	elif id=="house":
+		rooms.append({"type":"round","a":plan_point(Vector2.ZERO,scale),"r":1.78*Geometry.PX_PER_M/scale})
 	else:
 		var points := []
 		for p in OUTLINES[shape]:points.append(plan_point(p,scale))
 		rooms.append({"type":"free","points":points})
 	var yard := []
-	for p in boundary(shape):yard.append(plan_point(p,scale))
-	var door: Vector2 = [Vector2(0,1.2),Vector2(0,1.7),Vector2(-1,1.7)][shape]
+	for p in boundary(shape,id):yard.append(plan_point(p,scale))
+	var door: Vector2 = [Vector2(0.82 if id=="house" else 0.0,1.2),Vector2(0,1.7),Vector2(-1,1.7)][shape]
+	if id=="house" and shape==1:
+		door=Vector2.from_angle(TAU*7.0/32.0)*1.78
 	var stone_l := id=="house" and shape==2
 	var opening := {"type":"door","group":"outer","style":"hide" if stone_l else "plank","point":plan_point(door,scale)}
 	var age := Period.age_of(id)
@@ -180,7 +216,7 @@ static func design(id: String, shape: int, material: int) -> Dictionary:
 	return {"id":id,"periodStyle":age,"rooms":rooms,"yard":yard,"wallStyle":WALLS[material],
 		"roofMat":roof,"roofForm":"hip" if stone_l else ["gable","hip","gable"][shape],"build":"wall","wallScale":[98,108,100][shape],
 		"roofHeight":[85,105,78][shape],"inner":[],"fences":[],"wallRuns":[],"wallFinishes":[],
-		"openings":[opening,{"type":"window","group":"outer","style":"hole","point":plan_point(Vector2(0,OUTLINES[shape][0].y),scale)}],
+		"openings":[opening,{"type":"window","group":"outer","style":"hole","point":plan_point(Vector2(0,-1.78 if id=="house" and shape==1 else OUTLINES[shape][0].y),scale)}],
 		"items":items,
 		"siteShape":shape,"siteMaterial":material}
 
@@ -189,6 +225,23 @@ static func parcel(id: String, shape: int, position: Vector2, yaw: float, legacy
 	var outline := boundary(shape,"" if legacy else id).duplicate()
 	for i in outline.size():outline[i] = position+(outline[i]+Vector2(offset[0],offset[2])).rotated(-yaw)
 	return outline
+
+static func saved_parcel(building: Dictionary) -> PackedVector2Array:
+	var polygon:=PackedVector2Array()
+	var plan: Dictionary=building.get("houseDesignV354",{})
+	var id:=str(plan.get("id",""))
+	if not plan.get("yard") is Array or not Fits.data.has(id):return polygon
+	var center:=Vector2(building.x,building.z)
+	var origin:=Collision.origin(plan)
+	var fit: Dictionary=Fits.data[id]
+	var scale:=Vector2(fit.scale[0],fit.scale[2])/Geometry.PX_PER_M
+	var offset:=Vector2(fit.offset[0],fit.offset[2])
+	var yard_scale:=Vector2(1.12,1.10) if int(building.get("houseUpgradeLevelV218",0))>0 else Vector2.ONE
+	var yaw:=-float(building.get("buildingRotationV228",0.0))
+	for point in plan.yard:
+		var p:Vector2=((Geometry.point(point)-origin)*scale+offset)*yard_scale
+		polygon.append(center+p.rotated(yaw))
+	return polygon
 
 static func fits(polygon: PackedVector2Array, nav: LocalNavigation, neighbors: Array) -> bool:
 	for other in neighbors:
@@ -212,7 +265,7 @@ static func level_house(shape: int, id: String, position: Vector2, yaw: float, h
 		low=minf(low,h);high=maxf(high,h)
 	return high-low<=1.8
 
-static func choose(id: String, mode: int, position: Vector2, angle: Variant, seed_value: int, nav: LocalNavigation, buildings: Array, heights: Array, stock: Dictionary={},visual:=PackedVector4Array()) -> Dictionary:
+static func choose(id: String, mode: int, position: Vector2, angle: Variant, seed_value: int, nav: LocalNavigation, buildings: Array, heights: Array, stock: Dictionary={},visual:=PackedVector4Array(), approaches: Array=[]) -> Dictionary:
 	var start := posmod(hash([seed_value,position]),3) if mode==0 else mode-1
 	var order: Array=[start,(start+1)%3,(start+2)%3] if mode==0 else [start]
 	if id=="house@2" and mode==0:
@@ -225,18 +278,12 @@ static func choose(id: String, mode: int, position: Vector2, angle: Variant, see
 		var center := Vector2(b.x,b.z)
 		if center.distance_squared_to(position)>900:continue
 		var yaw:=float(b.get("buildingRotationV228",0))
-		if old.get("yard") is Array and (old.id=="merchant_house" or (old.id=="house@2" and old.get("romanCourtyardVariant",0)!=2)):
-			var poly:=PackedVector2Array()
-			var origin:=Collision.origin(old)
-			var fit: Dictionary=Fits.data[old.id]
-			for point in old.yard:
-				var p:Vector2=(Geometry.point(point)-origin)*float(fit.scale[0])/Geometry.PX_PER_M
-				poly.append(center+(p+Vector2(fit.offset[0],fit.offset[2])).rotated(-yaw))
-			neighbors.append(poly)
+		var yard:=saved_parcel(b)
+		if yard.size()>=3:neighbors.append(yard)
 		else:neighbors.append(parcel(old.id,int(old.siteShape),center,yaw))
-	var first_yaw := float(angle) if angle!=null else 0.0
+	var yaws: Array = [float(angle)] if angle!=null else approaches if not approaches.is_empty() else [0.0,PI/2]
+	var first_yaw: float = yaws[0]
 	for shape: int in order:
-		for turn in (2 if angle==null else 1):
-			var yaw := first_yaw+turn*PI/2
+		for yaw: float in yaws:
 			if level_house(shape,id,position,yaw,heights,visual) and (nav==null or fits(parcel(id,shape,position,yaw),nav,neighbors)):return {"shape":shape,"yaw":yaw}
 	return {"shape":start,"yaw":first_yaw,"error":"Hoov ei mahu siia. Vali vabam koht või proovi teist majatüüpi."}

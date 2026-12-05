@@ -25,6 +25,13 @@ func _initialize() -> void:
 	var narrow:=LocalNavigation.new(-20,-20,41,41,func(x,_z):return abs(x)<=4)
 	var fallback:=Sites.choose("house@2",0,Vector2.ZERO,0,9,narrow,[],[],rich)
 	assert(not fallback.has("error") and fallback.shape==0)
+	var previous: Dictionary=JSON.parse_string(JSON.stringify(Sites.roman_layout(1,true).plan))
+	var custom:=previous.duplicate(true)
+	custom.items.append({"type":"bench","point":{"x":710,"y":510}})
+	var old_houses:=[{"type":"house","houseDesignV354":previous},{"type":"house","houseDesignV354":custom}]
+	Sites.update_stock_houses({"economy":{"buildings":old_houses}})
+	assert(old_houses[0].houseDesignV354.streetHouse and old_houses[0].houseDesignV354.yard==previous.yard)
+	assert(old_houses[1].houseDesignV354==custom)
 	var factory := Detail.new()
 	for age in 7:
 		var id := Detail.designer_id("house",age)
@@ -33,7 +40,10 @@ func _initialize() -> void:
 			var design := Sites.design(id,shape,age%4)
 			if age==2:
 				assert(design.ironFamily=="house" and design.roofMat=="romanTile")
-				assert(design.has("upper")== (shape!=1))
+				assert(design.has("upper")== (shape==2))
+				assert(design.streetHouse)
+				assert(design.rooms.any(func(room):return room.has("shedHigh"))==(shape==1))
+				assert(absf(Sites.area(Array(Sites.boundary(shape,id)))-Sites.area(Array(Sites.roman_layout(shape,true).yard)))<0.001)
 				var bound:=Sites.boundary(shape,id).duplicate()
 				var placed:=Sites.parcel(id,shape,Vector2(9,8),PI/2)
 				assert(bound==Sites.boundary(shape,id) and bound!=placed)
@@ -57,8 +67,9 @@ func _initialize() -> void:
 			else:assert(absf(Sites.area(yard)-floor_area-Sites.YARD_AREA)<0.001)
 			var model := factory.create_designed_building("house",age,design)
 			assert(model!=null and model.find_child("RoofDeck*",true,false)!=null)
+			if age==0 and shape==1:assert(design.rooms[0].type=="round")
 			if age==2:
-				assert((model.find_child("SecondStorey",true,false)!=null)==(shape!=1))
+				assert((model.find_child("SecondStorey",true,false)!=null)==(shape==2))
 			model.free()
 	factory.free()
 	Detail.HousePlanModel.clear_cache()

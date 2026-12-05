@@ -7,6 +7,8 @@ const Terrain=preload("res://scripts/detail_terrain.gd")
 const Discoveries=preload("res://scripts/world_discoveries.gd")
 const Streets=preload("res://scripts/town_streets.gd")
 const Grid=preload("res://scripts/campaign_grid.gd")
+const SettlementGround=preload("res://scripts/settlement_ground.gd")
+const Paving=preload("res://scripts/detail_street_paving.gd")
 const HALF_WIDTHS := [0.0, 0.60, 0.70, 0.98, 1.43]
 const DIRECTIONS:=[Vector2i(1,0),Vector2i(0,1),Vector2i(1,1),Vector2i(-1,1)]
 var host: Node
@@ -15,6 +17,10 @@ var clock:=0.0
 var last_change: float=-1
 var last_full:=0.0
 var last_age:=-1
+var last_frontage:=-1
+var paved_layout:=PackedInt32Array()
+var paved_surface: MeshInstance3D
+var paved_age:=-1
 var village_nav: LocalNavigation
 var village_links: Array=[]
 var village_traffic_time:=0.0
@@ -88,8 +94,9 @@ func _process(delta: float) -> void:
 	maintain_village_tracks(float(host.elapsed))
 	var changed:=float(nav.trail_world.get("trailChanges",0))
 	var age:=local_age()
-	if changed==last_change and age==last_age and last_full<10:return
-	last_change=changed;last_full=0;last_age=age;rebuild(nav,age)
+	var frontage:=int(host.detail_root.get_meta("street_frontage_revision",0))
+	if changed==last_change and age==last_age and frontage==last_frontage and last_full<10:return
+	last_change=changed;last_full=0;last_age=age;last_frontage=frontage;rebuild(nav,age)
 
 static func level(value: float) -> int:
 	return 4 if value>=64 else 3 if value>=30 else 2 if value>=13 else 1 if value>=4 else 0
@@ -103,7 +110,7 @@ func local_age() -> int:
 
 func rebuild(nav: RefCounted, age := 0) -> void:
 	for child in get_children():
-		child.queue_free()
+		if child!=paved_surface:child.queue_free()
 	var offset := Vector2(center) * Vector2(225, 195)
 	var height_at: Callable = host.detail_root.display_height
 	var variant := PeriodPath.variant_at(center)
@@ -148,6 +155,8 @@ func rebuild(nav: RefCounted, age := 0) -> void:
 			add_link(links, spot.index, direction, segment)
 			add_link(links, other, -direction, segment)
 
+	var joined_paving:=age>=2
+	update_paving(spots,segments,age,variant,offset,height_at)
 	var surfaces := {}
 	var covered := {}
 	for index: int in links:
@@ -157,7 +166,9 @@ func rebuild(nav: RefCounted, age := 0) -> void:
 		var anchor := Vector2(spot.pos.x, spot.pos.z)
 		var branches := []
 		for direction: Vector2i in links[index]:
-			branches.append(branch_at(links, index, direction))
+			var branch:=branch_at(links,index,direction)
+			if not joined_paving or not branch.segments.any(func(s):return s.rank==4):
+				branches.append(branch)
 		var mouths := Junction.join(anchor, branches)
 		if mouths.is_empty():
 			continue
@@ -169,7 +180,7 @@ func rebuild(nav: RefCounted, age := 0) -> void:
 				covered[segment.to if mouth.forward else segment.from] = true
 		Junction.fill(surface_for(surfaces, rank), anchor, mouths, height_at, offset, 0.02)
 	for spot in spots:
-		if covered.has(spot.index):
+		if covered.has(spot.index) or (joined_paving and int(spot.rank)==4):
 			continue
 		var point := Vector2(spot.pos.x, spot.pos.z)
 		var radius: float = HALF_WIDTHS[spot.rank] * 0.84
@@ -182,14 +193,16 @@ func rebuild(nav: RefCounted, age := 0) -> void:
 		if flat:
 			draw_disc(surface_for(surfaces, spot.rank), point, radius, height + 0.018, offset)
 	for segment: Dictionary in segments:
-		if not segment.get("hidden", false):
+		if not segment.get("hidden", false) and not (joined_paving and int(segment.rank)==4):
 			PeriodPath.ribbon(surface_for(surfaces, segment.rank), segment.a, segment.b, segment.across, height_at, offset, 0.02, segment.shoulder)
 	# Ground cover used to obscure local footways although world roads cleared
 	# it correctly. Keep separate layers so a world-road refresh cannot erase it.
 	var cover:Node=host.detail_root.ground_cover
+	var cleared:=[]
+	for segment:Dictionary in segments:cleared.append([segment.a,segment.b,float(segment.width)+.12])
+	if host.detail_root.has_meta("street_frontage_revision"):
+		SettlementGround.draw(self,host.detail_root,nav,by_index,offset,age,variant,cleared)
 	if cover!=null:
-		var cleared:=[]
-		for segment:Dictionary in segments:cleared.append([segment.a,segment.b,float(segment.width)+.12])
 		cover.set_local_trails(cleared)
 	for rank in surfaces:
 		var node := MeshInstance3D.new()
@@ -197,6 +210,30 @@ func rebuild(nav: RefCounted, age := 0) -> void:
 		node.material_override = PeriodPath.finish(age, int(rank), variant,true)
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(node)
+
+
+func update_paving(spots: Array,segments: Array,age: int,variant: int,offset: Vector2,height_at: Callable) -> void:
+	var layout:=PackedInt32Array()
+	if age>=2:
+		for spot: Dictionary in spots:
+			if int(spot.rank)==4:layout.append(int(spot.index))
+		for segment: Dictionary in segments:
+			if int(segment.rank)==4:
+				layout.append(-(int(segment.from)*4+DIRECTIONS.find(Vector2i(Vector2(segment.b)-Vector2(segment.a)))+1))
+	layout.sort()
+	if layout==paved_layout and age==paved_age:
+		return
+	paved_layout=layout;paved_age=age
+	if is_instance_valid(paved_surface):
+		paved_surface.queue_free()
+		paved_surface=null
+	var coverage:=Paving.coverage(spots,segments) if not layout.is_empty() else {}
+	if not coverage.is_empty():
+		paved_surface=Paving.build(coverage,age,variant,offset,height_at)
+		add_child(paved_surface)
+	var roads: Node=host.detail_root.get_node_or_null("DetailRoads")
+	if roads!=null:
+		roads.set_paving_exclusion(coverage)
 
 
 func has_bend(nav: RefCounted, spots: Dictionary, start: Dictionary, finish: Dictionary, direction: Vector2i, rank: int) -> bool:

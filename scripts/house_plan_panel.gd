@@ -432,7 +432,8 @@ func refresh_web_view() -> void:
 
 func editor_panel_style() -> StyleBoxTexture:
  var style:=StyleBoxTexture.new();style.texture=load("res://assets/house_designer/editor-panel-art.webp")
- style.texture_margin_left=45;style.texture_margin_right=45;style.texture_margin_top=45;style.texture_margin_bottom=45
+ var image_scale:=2.0 if preload("res://scripts/hd_texture_relief.gd").baked() else 1.0
+ style.texture_margin_left=45*image_scale;style.texture_margin_right=45*image_scale;style.texture_margin_top=45*image_scale;style.texture_margin_bottom=45*image_scale
  style.content_margin_left=16;style.content_margin_right=16;style.content_margin_top=16;style.content_margin_bottom=16
  return style
 

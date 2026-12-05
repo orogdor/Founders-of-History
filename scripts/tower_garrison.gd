@@ -84,9 +84,16 @@ static func on_walk(battle: Dictionary,point: Dictionary) -> bool:
  for wall in Walk.nodes(battle):
   var dx:=absf(float(point.x)-float(wall.x));var dz:=absf(float(point.z)-float(wall.z));var axis:=bool(wall.get("wallAxis",false))
   var local:=FortProfile.local_point(Vector2(float(point.x),float(point.z)),wall)
-  if wall.get("tower",false) and maxf(absf(local.x),absf(local.y))<=(1.08 if FortProfile.small_tower(wall) else 1.7):return true
+  if wall.get("tower",false) and maxf(absf(local.x),absf(local.y))<=(1.08 if FortProfile.small_tower(wall) else 1.7):
+   if not in_watchtower_hatch(point,wall):return true
   if not wall.get("tower",false) and absf(local.x)<FortProfile.span(wall)*.5 and absf(local.y)<1.0:return true
  return false
+static func in_watchtower_hatch(point: Dictionary,tower: Dictionary) -> bool:
+ if tower.get("type","")!="watchtower" or tower.get("customTower",false):return false
+ var local:=FortProfile.local_point(Vector2(point.x,point.z),tower)
+ var hatch: Rect2=FortProfile.timber_tower_layout(FortProfile.small_tower(tower)).hatch
+ return hatch.has_point(local)
+
 static func point_free(point: Dictionary,peers: Array) -> bool:
  for peer in peers:
   if absf(float(peer.get("elevation",0))-float(point.elevation))<1 and distance(peer,point)<0.71:return false
@@ -147,7 +154,7 @@ static func tick(battle: Dictionary,dt: float) -> void:
     for candidate_angle in angles:
      var candidate={"x":float(unit.x)+cos(candidate_angle)*2*dt,"z":float(unit.z)+sin(candidate_angle)*2*dt,"elevation":unit.wallElevation}
      if on_walk(battle,candidate) and point_free(candidate,peers):selected=candidate;unit.guardDetourAngle=candidate_angle;unit.guardDetourUntil=float(battle.get("elapsed",0))+1;break
-   if selected!=null and point_free(selected,peers):
+   if selected!=null and point_free(selected,peers) and not in_watchtower_hatch(selected,home):
     unit.x=selected.x;man.x=selected.x;unit.z=selected.z;man.z=selected.z;unit.wallElevation=selected.elevation;man.elevation=selected.elevation;unit.heading=atan2(dx,dz);man.heading=unit.heading;unit.guardMoving=true;unit.moving=true;man.moving=true
   unit.anchor={"x":unit.x,"z":unit.z};man.elevation=unit.wallElevation
 

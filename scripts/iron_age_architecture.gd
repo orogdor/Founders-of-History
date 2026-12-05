@@ -4,6 +4,7 @@ const Geo=preload("res://scripts/house_plan_geometry.gd")
 const Facade=preload("res://scripts/house_facade_details.gd")
 const Mason=preload("res://scripts/bronze_home_structure.gd")
 const WallJoints=preload("res://scripts/house_wall_joints.gd")
+const DomesticYard=preload("res://scripts/house_domestic_yard.gd")
 
 static func tiled_roof(model:Node3D,room:Dictionary,design:Dictionary,height:float) -> bool:
 	var form:String=design.get("roofForm","gable")
@@ -262,14 +263,34 @@ static func domestic_details(model: Node3D,design: Dictionary,height: float) -> 
 				if not blocked:kit.beam(p,p+Vector3.UP*height,0.085,"wood",0.085,4)
 	if not design.get("upperLevel",false):
 		var yard:Array=design.yard if design.get("yard") is Array else []
+		var paths := DomesticYard.paths(design) if design.get("streetHouse",false) else []
+		var gates: Array[Vector3]=[]
+		for route: Dictionary in paths:
+			if route.reaches_edge:gates.append(model.local(route.end))
 		for i in yard.size():
 			var a:Vector3=model.local(Geo.point(yard[i]))
 			var b:Vector3=model.local(Geo.point(yard[(i+1)%yard.size()]))
 			var h:=0.30 if shape==0 else 0.47
-			if i==2:
-				kit.member(a+Vector3.UP*h/2,a.lerp(b,0.42)+Vector3.UP*h/2,h,0.13,"ashlar")
-				a=a.lerp(b,0.59)
-			kit.member(a+Vector3.UP*h/2,b+Vector3.UP*h/2,h,0.13,"ashlar")
+			var start := a + Vector3.UP*h/2
+			var finish := b + Vector3.UP*h/2
+			var length := a.distance_to(b)
+			var gaps: Array[float]=[]
+			if not gates.is_empty() and length>0.1:
+				var axis := (b-a)/length
+				for gate: Vector3 in gates:
+					var d := (gate-a).dot(axis)
+					if d>=-0.1 and d<=length+0.1 and (gate-a-axis*d).length()<0.05:
+						gaps.append(clampf(d/length,0.0,1.0))
+			elif i==2 and not design.get("streetHouse",false):
+				gaps.append(0.505)
+			gaps.sort()
+			var previous:=0.0
+			for opening: float in gaps:
+				var half:=minf(0.45,0.53/maxf(0.1,length)) if design.get("streetHouse",false) else 0.085
+				var edge:=opening-half
+				if edge>previous:kit.member(start.lerp(finish,previous),start.lerp(finish,edge),h,0.13,"ashlar")
+				previous=maxf(previous,opening+half)
+			if previous<1.0:kit.member(start.lerp(finish,previous),finish,h,0.13,"ashlar")
 		Kit.install(model,kit.meshes(),Vector3.ZERO,"CourtBoundaryAndFraming")
 		if design.has("courtRoof"):
 			var ring:Array=design.courtRoof
