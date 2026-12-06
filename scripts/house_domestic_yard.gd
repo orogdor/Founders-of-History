@@ -48,6 +48,9 @@ static func paths(design: Dictionary) -> Array:
 			if meet is Vector2 and door.distance_to(meet) < shortest:
 				shortest = door.distance_to(meet)
 				border = meet
+		if design.get("lotGate") is Dictionary and door.distance_to(Plan.point(design.lotGate))<shortest+2.0:
+			border=Plan.point(design.lotGate)
+			shortest=door.distance_to(border)
 		if shortest < 12.0 or not is_finite(shortest):
 			continue
 		var exit_point := yard_exit(door, direction, border, fences)
@@ -70,6 +73,15 @@ static func paths(design: Dictionary) -> Array:
 static func add_path(model: Node3D, design: Dictionary) -> void:
 	for route: Dictionary in paths(design):
 		var path := add_worn_strip(model, model.local(route.start), model.local(route.end))
+		if design.has("yardSurface"):path.material_override=model.material_for(design.yardSurface)
+		if design.has("luxuryInlay"):
+			var a:Vector3=model.local(route.start)
+			var b:Vector3=model.local(route.end)
+			var side:=Vector3(b.z-a.z,0.,a.x-b.x).normalized()*.32
+			for i in range(1,ceili(a.distance_to(b)*2.)):
+				var p:=a.lerp(b,float(i)/(ceilf(a.distance_to(b)*2.)))+Vector3.UP*.035
+				for sign_value:float in [-1.,1.]:
+					model.fixture_box(model,Vector3(.11,.035,.11),p+side*sign_value,"bronze" if design.luxuryInlay=="bronze" else "minoanBlue")
 		if route.reaches_edge:
 			path.set_meta("street_exit",model.local(route.end))
 

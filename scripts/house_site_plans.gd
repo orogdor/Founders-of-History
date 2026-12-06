@@ -170,6 +170,13 @@ static func base_for_house(building:Dictionary,age:int,stock:Dictionary={})->Dic
 	if shape<0 or shape>2:shape=1
 	var plan:=design(id,shape,clampi(int(saved.get("siteMaterial",recipe(stock))),0,3))
 	if building.get("inheritedHouseLot",false) and saved.get("yard") is Array:plan.yard=saved.yard.duplicate(true)
+	if saved.has("lotOrigin"):
+		for key in ["yard","lotOrigin","lotGate","lotArea","wallStyle","familyFinish","yardSurface"]:
+			if saved.has(key):plan[key]=saved[key]
+		plan.fences=[]
+		var border:=PackedVector2Array()
+		for p:Dictionary in plan.yard:border.append(Geometry.point(p))
+		plan.items=plan.items.filter(func(item):return Geometry2D.is_point_in_polygon(Geometry.point(item.point),border))
 	return plan
 
 static func preview_floors(id: String, shape: int) -> Array:
@@ -291,6 +298,9 @@ static func parcel(id: String, shape: int, position: Vector2, yaw: float, legacy
 
 static func saved_parcel(building: Dictionary) -> PackedVector2Array:
 	var polygon:=PackedVector2Array()
+	if building.has("retainedLot"):
+		for v:Dictionary in building.retainedLot:polygon.append(Vector2(building.x,building.z)+Geometry.point(v).rotated(-float(building.get("buildingRotationV228",0.))))
+		return polygon
 	var plan: Dictionary=building.get("houseDesignV354",{})
 	var id:=str(plan.get("id",""))
 	if not plan.get("yard") is Array or not Fits.data.has(id):return polygon
@@ -299,12 +309,29 @@ static func saved_parcel(building: Dictionary) -> PackedVector2Array:
 	var fit: Dictionary=Fits.data[id]
 	var scale:=Vector2(fit.scale[0],fit.scale[2])/Geometry.PX_PER_M
 	var offset:=Vector2(fit.offset[0],fit.offset[2])
-	var yard_scale:=Vector2(1.12,1.10) if int(building.get("houseUpgradeLevelV218",0))>0 else Vector2.ONE
+	var yard_scale:=Vector2(1.12,1.10) if int(building.get("houseUpgradeLevelV218",0))>0 and not plan.has("lotOrigin") else Vector2.ONE
 	var yaw:=-float(building.get("buildingRotationV228",0.0))
 	for point in plan.yard:
 		var p:Vector2=((Geometry.point(point)-origin)*scale+offset)*yard_scale
 		polygon.append(center+p.rotated(yaw))
 	return polygon
+
+static func overlaps_private(candidate:Dictionary,buildings:Array)->bool:
+	var at:=Vector2(candidate.x,candidate.z)
+	var poly:=PackedVector2Array()
+	for b:Dictionary in buildings:
+		if float(b.get("hp",0))<=0 or not (b.get("houseDesignV354",{}).has("lotOrigin") or b.has("retainedLot")) or is_same(candidate,b):continue
+		if candidate.type!="field" and at.distance_squared_to(Vector2(b.x,b.z))>48.*48.:continue
+		if poly.is_empty():
+			if candidate.type=="field":poly=FreeLot.field_outline(candidate)
+			elif candidate.get("houseDesignV354",{}).has("yard"):poly=saved_parcel(candidate)
+			else:
+				var half:Variant=LocalNavigation.clearance(candidate)
+				if half==null:return false
+				var size:=Vector2(half.rx,half.rz)
+				poly=FreeLot.rect_points(Rect2(at-size,size*2.))
+		if poly.size()>=3 and not Geometry2D.intersect_polygons(poly,saved_parcel(b)).is_empty():return true
+	return false
 
 static func fits(polygon: PackedVector2Array, nav: LocalNavigation, neighbors: Array) -> bool:
 	for other in neighbors:
@@ -327,6 +354,36 @@ static func level_house(shape: int, id: String, position: Vector2, yaw: float, h
 		var h := Terrain.visual_sample(visual,at.x,at.y).z if not visual.is_empty() else Terrain.detail_height(heights,at.x,at.y)
 		low=minf(low,h);high=maxf(high,h)
 	return high-low<=1.8
+
+const FreeLot = preload("res://scripts/house_free_lot.gd")
+
+# Only new automatic homes opt in. Designer templates and inherited lots retain their borders.
+static func fit_automatic(id:String, position:Vector2, angles:Array, nav:LocalNavigation, buildings:Array, heights:Array, stock:Dictionary, shapes:Array, visual:=PackedVector4Array(), depth:=4., anchor:=false, inside:=Callable(), clear:=Callable())->Dictionary:
+	var blockers:Array=[]
+	for b:Dictionary in buildings:
+		if b.get("virtual",false) or float(b.get("hp",0))<=0:continue
+		if b.type=="field":
+			blockers.append(FreeLot.field_outline(b))
+		elif (b.type=="house" or b.has("retainedLot") or b.get("houseDesignV354",{}).has("lotOrigin")) and Vector2(b.x,b.z).distance_squared_to(position)<1600.:
+			var lot:=saved_parcel(b)
+			if lot.size()>=3:blockers.append(lot)
+	var material:=recipe(stock)
+	for shape:int in shapes:
+		var plan:=design(id,shape,material)
+		var model:Dictionary=Fits.data[id]
+		var origin:=Collision.origin(plan)
+		var factor:=float(model.scale[0])/Geometry.PX_PER_M
+		var front:=(FreeLot.align_front(plan)-origin)*factor+Vector2(model.offset[0],model.offset[2])
+		for yaw:float in angles:
+			var at:=position-(front+Vector2.DOWN*1.7).rotated(-yaw) if anchor else position
+			if nav!=null and not nav.is_site_open(at.x,at.y):continue
+			if not level_house(shape,id,at,yaw,heights,visual):continue
+			if clear.is_valid() and not clear.call(shape,yaw):continue
+			var fit:=FreeLot.fit(plan,at,yaw,nav,blockers,depth,visual)
+			if fit.is_empty() or (inside.is_valid() and not inside.call(fit.parcel.duplicate())):continue
+			fit.shape=shape;fit.yaw=yaw
+			return fit
+	return {"error":"Selle värava taha ei mahu maja ja kasutatav hoov. Nihuta väravat või pööra maja."}
 
 static func choose(id: String, mode: int, position: Vector2, angle: Variant, seed_value: int, nav: LocalNavigation, buildings: Array, heights: Array, stock: Dictionary={},visual:=PackedVector4Array(), approaches: Array=[]) -> Dictionary:
 	var order:Array=automatic_shapes(id,position,seed_value,stock) if mode==0 else [mode-1]

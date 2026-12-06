@@ -266,6 +266,10 @@ func refresh() -> void:
 		var parent:Dictionary=host.game.cities[host.active_city_index]
 		var wallet:Dictionary=parent.get("familyAccounts",{}).get(str(b.ownerFamily),{})
 		caption.text+="\nOmanik %s · pere vara %.1f"%[b.ownerName,float(wallet.get("gold",0))]
+		if b.get("houseDesignV354",{}).has("lotArea"):
+			caption.text+=" · krunt %.0f m² · %s"%[b.houseDesignV354.lotArea,b.houseDesignV354.get("familyFinish","Kohalik materjal")]
+			if float(wallet.get("housingDebt",0))>.01:caption.text+=" · eluasemelaen %.1f"%wallet.housingDebt
+			if wallet.has("materialOrder"):caption.text+=" · tellitud "+str(host.Economy.DATA.data.resource_names.get(wallet.materialOrder,wallet.materialOrder))
 		if b.type=="house" or b.type in preload("res://scripts/property_fittings.gd").REST:
 			caption.text+=" · mugavused %d/%d"%[int(b.get("fixtureComfort",0)),int(preload("res://scripts/property_fittings.gd").COMFORT_LEVELS)]
 			if b.type=="house" and not b.get("hasSleepingPlace",true):caption.text+=" · magamiskoht puudub"
@@ -352,7 +356,7 @@ func refresh() -> void:
 	if stone_upgrade.visible:stone_upgrade.text="Kivist rajatis · "+format_resources(stone_plan.cost)
 	var upgrade_plan:=BuildingOperations.house_upgrade_preview(host.game,city,b)
 	upgrade.visible=not upgrade_plan.has("error")
-	if upgrade.visible:upgrade.text="Suurem elamu (×2) · "+format_resources(upgrade_plan.cost)
+	if upgrade.visible:upgrade.text=str(upgrade_plan.get("label","Suurem elamu"))+" · "+format_resources(upgrade_plan.cost)
 	if visible:call_deferred("layout")
 
 func open_refit()->void:

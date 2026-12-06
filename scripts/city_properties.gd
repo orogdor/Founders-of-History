@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Budget=preload("res://scripts/house_family_budget.gd")
 const Fittings=preload("res://scripts/property_fittings.gd")
 const Period=preload("res://scripts/house_period_styles.gd")
 const Plan=preload("res://scripts/house_plan_geometry.gd")
@@ -86,6 +87,13 @@ static func free_place(plan:Dictionary,item:String)->Dictionary:
 					if rect.intersects(Rect2(Plan.point(other.point)-other_size*.5,other_size)):
 						blocked=true;break
 				if blocked:continue
+				if yard and plan.has("lotOrigin"):
+					var corners:=[rect.position,Vector2(rect.end.x,rect.position.y),rect.end,Vector2(rect.position.x,rect.end.y)]
+					if not Geometry2D.clip_polygons(PackedVector2Array(corners),poly).is_empty():continue
+					if floors.any(func(floor_poly):return not Geometry2D.intersect_polygons(PackedVector2Array(corners),floor_poly).is_empty()):continue
+					var gate:=Plan.point(plan.lotGate)
+					var door:=preload("res://scripts/house_free_lot.gd").align_front(plan)
+					if Geometry2D.get_closest_point_to_segment(at,door,gate).distance_to(at)<size.length()*.5+18.:continue
 				if yard and floors.any(func(floor_poly):return Geometry2D.is_point_in_polygon(at,floor_poly)):continue
 				var zone:=Edit.item_zone(plan,item,at)
 				if (yard and zone in ["yard","site"]) or (not yard and zone=="house"):
@@ -103,22 +111,37 @@ static func yard_fence(plan:Dictionary)->Dictionary:
 	var nearest:=INF;var entry:=0
 	for i in boundary.size():
 		var a:=Plan.point(boundary[i]);var b:=Plan.point(boundary[(i+1)%boundary.size()])
-		var d:=Geometry2D.get_closest_point_to_segment(door,a,b).distance_squared_to(door)
+		var target:=Plan.point(plan.lotGate) if plan.has("lotGate") else door
+		var d:=Geometry2D.get_closest_point_to_segment(target,a,b).distance_squared_to(target)
 		if d<nearest:nearest=d;entry=i
 	var next:=plan.duplicate(true)
 	next.fences=[]
 	for i in boundary.size():
-		if i==entry:continue
 		var a:=Plan.point(boundary[i]);var b:=Plan.point(boundary[(i+1)%boundary.size()])
+		if plan.has("lotGate"):
+			var gate:=Plan.point(plan.lotGate)
+			var axis:=a.direction_to(b)
+			var nearest_gate:=Geometry2D.get_closest_point_to_segment(gate,a,b)
+			if nearest_gate.distance_to(gate)<52.:
+				var half_gap:=sqrt(maxf(0.,52.*52.-gate.distance_squared_to(nearest_gate)))
+				var along:=(nearest_gate-a).dot(axis)
+				if along-half_gap>20.:next.fences.append({"kind":"rail","a":boundary[i],"b":Plan.dict_point(a+axis*(along-half_gap))})
+				if a.distance_to(b)-along-half_gap>20.:next.fences.append({"kind":"rail","a":Plan.dict_point(a+axis*(along+half_gap)),"b":boundary[(i+1)%boundary.size()]})
+				continue
+		elif i==entry:continue
 		if a.distance_to(b)>20.:next.fences.append({"kind":"rail","a":boundary[i],"b":boundary[(i+1)%boundary.size()]})
 	return next if not next.fences.is_empty() else {}
 
 static func invest(city:Dictionary,b:Dictionary,age:int)->String:
 	var wallet:Dictionary=city.get("familyAccounts",{}).get(str(b.get("ownerFamily",-1)),{})
 	var item:=next_item(b,age)
+	if b.get("ownerAuto",true) and b.get("houseDesignV354",{}).has("lotOrigin") and (item.is_empty() or Fittings.has_any(Fittings.inventory(b.houseDesignV354),Fittings.SLEEP)):
+		var finish:=Budget.finish_court(city,b,age)
+		if finish=="valmis":return ""
+		if item.is_empty() and not finish.is_empty():return finish
 	if item.is_empty():return "Sobiv sisustus on olemas."
 	var stock:Dictionary=city.economy.realms[city.team].resources
-	if float(wallet.get("gold",0))<4. or not Economy.can_afford(stock,COSTS[item]):return "Pere kogub raha ja materjale."
+	if float(wallet.get("gold",0))<4.:return "Pere kogub raha ja materjale."
 	var plan:=actual_plan(b,age)
 	var next:Dictionary={}
 	if item=="fence":next=yard_fence(plan)
@@ -128,7 +151,15 @@ static func invest(city:Dictionary,b:Dictionary,age:int)->String:
 			next=plan.duplicate(true);next.items.append(fixture)
 	if next.is_empty():return "Vaba ruumi napib. Muuda maja plaani."
 	var cost:Dictionary=installation_cost(plan,next)
-	var fee:=4.+float(cost.values().reduce(func(total,n):return total+n,0))
+	if item=="fence" and plan.has("lotOrigin"):
+		var length:=0.
+		for edge:Dictionary in next.fences:length+=Plan.point(edge.a).distance_to(Plan.point(edge.b))/Plan.PX_PER_M
+		var stone:={"stone":ceili(length*1.2),"cutstone":2}
+		if Budget.savings(wallet)>=38. and Economy.can_afford(stock,stone) and Budget.savings(wallet)>=4.+Budget.price(stone):
+			for edge:Dictionary in next.fences:edge.kind="stoneLine"
+			cost=stone
+		else:cost={"wood":maxi(2,ceili(length*.66))}
+	var fee:=4.+Budget.price(cost)
 	if float(wallet.get("gold",0))<fee:return "Pere kogub sisustuseks raha."
 	if not Economy.can_afford(stock,cost):return "Linna laos napib sisustuse materjale."
 	Economy.spend_resources(stock,cost)
@@ -164,6 +195,7 @@ static func tick(state:Dictionary,city:Dictionary)->void:
 		var pay:=minf(.55,maxf(0.,float(stock.get("gold",0))-15.))
 		stock.gold=float(stock.get("gold",0))-pay
 		city.familyAccounts[family].gold+=pay
+		Budget.repayment(city.familyAccounts[family],pay,stock)
 	var families:=adults.keys()
 	var age:=int(state.ages[city.team])
 	var bought:=false
@@ -181,6 +213,8 @@ static func tick(state:Dictionary,city:Dictionary)->void:
 				owner=str(preferred.get(pos,families[posmod(hash(pos),families.size())]))
 				b.ownerFamily=owner
 			b.ownerName=adults[owner];b.ownerPerson=representatives[owner]
+			if b.has("unclaimedHousingCost"):
+				Budget.pay(city,owner,b.unclaimedHousingCost,b);b.erase("unclaimedHousingCost")
 			if not bought and not first and b.get("ownerAuto",true) and now>=float(b.get("nextInvestment",0)) and float(city.familyAccounts[owner].gold)>=7:
 				b.nextInvestment=now+240.
 				if invest(city,b,age).is_empty():

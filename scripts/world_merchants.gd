@@ -182,7 +182,7 @@ static func pay_visit(state: Dictionary,cargo: Dictionary,city: Dictionary,rest:
 	var value:=load_value(cargo.goods)
 	var lodging:=.35 if rest and cargo.has("exchangeCity") and not cargo.has("barterGood") else 0.
 	var due:=maxf(lodging,minf(3.0,value*.05))*clampf(float(city.get("marketToll",1.)),0.,3.)
-	var gold:=minf(float(cargo.get("purse",0)),due) if rest else 0.0
+	var gold:=minf(float(cargo.get("purse",0)),due) if rest or cargo.has("privateFamily") else 0.0
 	if gold>0:
 		cargo.purse-=gold
 		stock.gold=float(stock.get("gold",0))+gold
@@ -235,6 +235,46 @@ static func staffed_shops(city: Dictionary) -> int:
 			count += 1
 	return count
 
+# A private commission buys only exportable stock. Payment and freight leave the
+# family's purse when the cart sets out. The purchased load stays in transit.
+static func family_shipment(state:Dictionary,to:Dictionary,towns:Array,path:Callable,cells:Array,distances:PackedInt32Array,reserved:Dictionary)->bool:
+	var accounts:Dictionary=to.get("familyAccounts",{})
+	if not accounts.values().any(func(w):return w.has("materialOrder")):return false
+	if state.shipments.any(func(c):return c.has("privateFamily") and c.to==to.id):return false
+	var properties:=buildings(to)
+	if not properties.any(func(b):return b.type in ["market","merchant_house","harbor"] and b.get("ready",false) and not b.get("disabled",false) and float(b.get("hp",0))>0):return false
+	for family:String in accounts:
+		var wallet:Dictionary=accounts[family]
+		var good:=str(wallet.get("materialOrder",""))
+		if good not in ["bronze","gems"]:continue
+		if not properties.any(func(b):return str(b.get("ownerFamily",""))==family and b.get("ownerAuto",true) and b.get("houseDesignV354",{}).has("lotOrigin") and not b.houseDesignV354.has("luxuryInlay") and float(b.get("hp",0))>0):
+			wallet.erase("materialOrder");continue
+		var quantity:=ceilf(2.-float(wallet.get("privateMaterials",{}).get(good,0))-float(city_stock(to).get(good,0)))
+		if quantity<=0.:continue
+		var candidates:Array=towns.duplicate()
+		candidates.sort_custom(func(a,b):return distance(a,to)<distance(b,to))
+		for src:Dictionary in candidates:
+			if src.id==to.id or not Diplomacy.merchant_access(state,int(to.team),src):continue
+			var pile:=city_stock(src)
+			var keep:=float(demand(state,src).get(good,0))
+			var surplus:=float(pile.get(good,0))-keep-float(reserved.get("%d/%s"%[src.id,good],0))
+			if surplus<quantity:continue
+			var route:Variant=merchant_route(state,src,to,int(to.team),path,cells,distances)
+			if route==null or route.is_empty():continue
+			var steps:=0
+			for leg:Dictionary in route:steps+=leg.path.size()
+			var value:=quantity*unit_quote(good,0.,quantity,surplus,keep)
+			var freight:=1.+steps*.12
+			var purse:=ceilf((route.size()+ceilf(float(steps)/ROAD_SHIFT)+2.)*1.6)
+			if float(wallet.get("gold",0))<value+freight+purse+4.:continue
+			wallet.gold-=value+freight+purse;wallet.materialInTransit=true
+			pile[good]-=quantity;pile.gold=float(pile.get("gold",0))+value+freight
+			var cargo:Dictionary={"id":state.nextShipment,"merchantV87":true,"privateFamily":family,"team":to.team,"from":src.id,"to":to.id,"c":src.c,"r":src.r,"goods":{good:quantity},"purse":purse,"fees":[],"mode":route[0].mode,"leg":0,"legs":route,"path":route[0].path.duplicate(true),"rangeLeft":SEA_RANGE if route[0].mode=="sea" else ROAD_RANGE,"startedAt":state.time,"travelClock":0.,"shiftSteps":0,"status":"Pere materjalitellimus"}
+			pay_visit(state,cargo,src)
+			state.nextShipment+=1;state.shipments.append(cargo)
+			return true
+	return false
+
 static func plan(state: Dictionary,find_path: Callable,cells: Array=[],distances: PackedInt32Array=PackedInt32Array()) -> int:
 	if not state.has("shipments"):state.shipments=[]
 	if not state.has("nextShipment"):state.nextShipment=0
@@ -251,9 +291,10 @@ static func plan(state: Dictionary,find_path: Callable,cells: Array=[],distances
 		for cargo in state.shipments:
 			if cargo.to==destination.id and (not cargo.has("exchangeCity") or (cargo.get("sell",false) and not cargo.get("returning",false))):arriving+=1
 		if arriving>=2:continue
+		if family_shipment(state,destination,towns,find_path,cells,distances,reserved):count+=1;continue
 		var dst:=city_stock(destination);var need:=demand(state,destination);var inbound: Dictionary={}
 		for cargo in state.shipments:
-			if cargo.to!=destination.id or (cargo.has("exchangeCity") and (cargo.get("returning",false) or not cargo.get("sell",false))):continue
+			if cargo.has("privateFamily") or cargo.to!=destination.id or (cargo.has("exchangeCity") and (cargo.get("returning",false) or not cargo.get("sell",false))):continue
 			for key in cargo.goods:inbound[key]=float(inbound.get(key,0))+float(cargo.goods[key])
 		var order := active_order(state,destination)
 		if not order.is_empty():
@@ -396,6 +437,15 @@ static func receive(state: Dictionary,cargo: Dictionary) -> void:
 		return
 	if int(city.team)!=int(cargo.team):cargo.status="Ootab: sihtlinna omanik muutus";return
 	if not cargo.get("visitPaid",false):pay_visit(state,cargo,city);cargo.visitPaid=true
+	if cargo.has("privateFamily"):
+		var wallet:Dictionary=city.get("familyAccounts",{}).get(str(cargo.privateFamily),{})
+		if not wallet.is_empty():
+			wallet.erase("materialInTransit")
+			if not wallet.has("privateMaterials"):wallet.privateMaterials={}
+			for good:String in cargo.goods:wallet.privateMaterials[good]=float(wallet.privateMaterials.get(good,0))+float(cargo.goods[good])
+			wallet.gold+=float(cargo.get("purse",0))
+			state.shipments.erase(cargo)
+			return
 	var stock:=city_stock(city)
 	if float(cargo.get("purse",0))>0:
 		stock.gold=float(stock.get("gold",0))+float(cargo.purse);cargo.purse=0.0

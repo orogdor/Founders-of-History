@@ -262,7 +262,7 @@ static func domestic_details(model: Node3D,design: Dictionary,height: float) -> 
 					if Vector2(op.x-p.x,op.z-p.z).length()<(0.94 if opening.style=="tabernaFront" else 0.44):blocked=true;break
 				if not blocked:kit.beam(p,p+Vector3.UP*height,0.085,"wood",0.085,4)
 	if not design.get("upperLevel",false):
-		var yard:Array=design.yard if design.get("yard") is Array else []
+		var yard:Array=design.yard if design.get("yard") is Array and not design.has("lotOrigin") else []
 		var paths := DomesticYard.paths(design) if design.get("streetHouse",false) else []
 		var gates: Array[Vector3]=[]
 		for route: Dictionary in paths:

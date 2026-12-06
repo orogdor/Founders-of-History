@@ -64,11 +64,59 @@ static func remap_index(value: Variant,removed: int,hall: int) -> Variant:
 	var index:=int(value)
 	return maxi(0,hall) if index==removed else index-1 if index>removed else index
 
+static func household_extension(plan:Dictionary)->Dictionary:
+	var props:=preload("res://scripts/city_properties.gd")
+	var bed:=props.free_place(plan,"bed")
+	if not bed.is_empty():
+		var furnished:=plan.duplicate(true);furnished.items.append(bed)
+		return {"design":furnished,"materials":{"wood":3},"label":"Lisamagamiskoht"}
+	var geometry:=preload("res://scripts/house_plan_geometry.gd")
+	var lot:=preload("res://scripts/house_free_lot.gd")
+	var yard:=PackedVector2Array()
+	for p:Dictionary in plan.yard:yard.append(geometry.point(p))
+	for room:Dictionary in plan.rooms:
+		if room.get("type")!="rect" or not room.has("a"):continue
+		var box:=lot.bounds(geometry.room_polygon(room))
+		for side:Vector2 in [Vector2.UP,Vector2.LEFT,Vector2.RIGHT]:
+			var span:=Vector2(108,124)
+			var join:=box.get_center()+box.size*.5*side
+			var middle:=join+side*span*.5
+			var footprint:=lot.rect_points(Rect2(middle-span*.5,span))
+			if not Geometry2D.clip_polygons(lot.rect_points(Rect2(middle-span*.5,span).grow(12.)),yard).is_empty():continue
+			if plan.rooms.any(func(other):return not Geometry2D.intersect_polygons(footprint,geometry.room_polygon(other)).is_empty()):continue
+			if plan.items.any(func(item):return Geometry2D.is_point_in_polygon(geometry.point(item.point),footprint)):continue
+			var design:=plan.duplicate(true)
+			design.rooms.append({"type":"rect","a":geometry.dict_point(footprint[0]),"b":geometry.dict_point(footprint[2])})
+			var tangent:=side.orthogonal()
+			var half_width:=span.dot(tangent.abs())*.5
+			design.inner.append({"a":geometry.dict_point(join-tangent*half_width),"b":geometry.dict_point(join+tangent*half_width)})
+			design.openings.append({"type":"door","group":"inner","style":"plank","point":geometry.dict_point(join)})
+			design.items.append({"type":"bed","point":geometry.dict_point(middle)})
+			return {"design":design,"materials":{"wood":6,"clay":4},"label":"Uus magamiskamber"}
+	return {}
+
 static func house_upgrade_preview(state: Dictionary,city: Dictionary,building: Dictionary,allow_ai:=false) -> Dictionary:
 	var eligible:bool=valid(state,city,building)
 	if allow_ai:eligible=not building.is_empty() and not building.get("virtual",false) and float(building.get("hp",0))>0 and building in city.economy.buildings
 	if not eligible or building.type!="house" or not building.get("ready",false) or int(building.get("houseUpgradeLevelV218",0))>=1:
 		return {"error":"Seda elamut ei saa enam täiustada."}
+	if building.get("houseDesignV354",{}).has("lotOrigin"):
+		var design:Dictionary=building.houseDesignV354
+		var extension:=household_extension(design)
+		if extension.is_empty():return {"error":"Krundile ei mahu lisamagamiskoht ega kamber."}
+		var budget:=preload("res://scripts/house_family_budget.gd")
+		var parent:=budget.parent_of(state,city)
+		var wallet:Dictionary=parent.get("familyAccounts",{}).get(str(building.get("ownerFamily","")),{})
+		var stock:Dictionary=city.economy.realms[city.team].resources
+		var materials:Dictionary=extension.materials.duplicate()
+		if materials.has("clay") and (stock.get("clay",0)<materials.clay or design.get("wallStyle","") in ["stone","romanTravertine","aegeanStone"]):
+			materials.stone=materials.clay;materials.erase("clay")
+		if materials.has("wood") and stock.get("wood",0)<materials.wood and stock.get("plank",0)>=materials.wood:
+			materials.plank=materials.wood;materials.erase("wood")
+		var quote:=budget.quote(int(state.ages[city.team]),int(design.siteShape),stock,wallet,materials)
+		if not wallet.is_empty() and budget.savings(wallet)<quote.fee:return {"error":"Pere kogub ümberehituseks %.0f kulda."%quote.fee}
+		if not str(quote.finish).is_empty() and not design.has("luxuryInlay"):budget.apply_finish(extension.design,quote)
+		return {"cost":quote.cost,"fee":quote.fee,"design":extension.design,"label":extension.label,"capacityMultiplier":1.5,"capacityGain":2,"level":1}
 	if city.has("districtOf"):
 		return {"error":"Elamu peab asuma peamaja ruudul."}
 	if int(state.ages[city.team])<4:
@@ -93,11 +141,17 @@ static func upgrade_house(state: Dictionary,city: Dictionary,building: Dictionar
 	var plan:=house_upgrade_preview(state,city,building,allow_ai)
 	if plan.has("error"):return plan
 	var expanded:=building.duplicate();expanded.houseUpgradeLevelV218=1
+	if plan.has("design"):expanded.houseDesignV354=plan.design;expanded.shellScale=[1.,1.,1.]
 	if not UrbanParcels.change_clear(building,expanded,city.economy.buildings,UrbanParcels.View.Period.campaign_age(state,int(city.team))):
 		return {"error":"Laiem katus ei mahu naaberhoonete vahele."}
 	var stock: Dictionary=city.economy.realms[city.team].resources
 	if not Economy.can_afford(stock,plan.cost):return {"error":"Elamu täiustamiseks ei jätku materjale."}
 	Economy.spend_resources(stock,plan.cost);building.houseUpgradeLevelV218=1
+	if plan.has("design"):
+		building.houseDesignV354=plan.design;building.shellScale=expanded.shellScale
+		var budget:=preload("res://scripts/house_family_budget.gd")
+		budget.pay(budget.parent_of(state,city),str(building.get("ownerFamily","")),plan.fee,building)
+		preload("res://scripts/city_properties.gd").refresh_fittings(building,int(state.ages[city.team]))
 	return {"upgrade":true,"cost":plan.cost,"capacityMultiplier":1.5,"capacityGain":2}
 
 static func unused_construction_materials(building: Dictionary) -> Dictionary:
@@ -139,6 +193,17 @@ static func remove(state: Dictionary,city: Dictionary,building: Dictionary,ai_re
 	if not refund.is_empty():
 		var stock: Dictionary = city.economy.realms[city.team].resources
 		for key in refund:stock[key] = float(stock.get(key, 0.0)) + float(refund[key])
+		if building.has("housingPurchase"):
+			var budget:=preload("res://scripts/house_family_budget.gd")
+			var wallet:Dictionary=budget.parent_of(state,city).get("familyAccounts",{}).get(str(building.get("ownerFamily","")),{})
+			if not wallet.is_empty():
+				var unused:=clampf(float(building.get("materialsRemaining",0.))/maxf(1.,float(building.get("materialsTotal",1.))),0.,1.)
+				var value:=float(building.housingPurchase)*unused
+				var debt:=minf(float(wallet.get("housingDebt",0)),value)
+				wallet.housingDebt=float(wallet.get("housingDebt",0))-debt
+				var refund_cash:=minf(value-debt,maxf(0.,float(stock.get("gold",0))))
+				wallet.gold+=refund_cash;stock.gold-=refund_cash
+				wallet.townCredit=float(wallet.get("townCredit",0))+value-debt-refund_cash
 	var hall: int=-1
 	for i in buildings.size():
 		if buildings[i].type=="hall" and int(buildings[i].team)==int(city.team):hall=i;break

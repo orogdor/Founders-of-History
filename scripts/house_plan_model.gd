@@ -390,6 +390,17 @@ func add_yard(boundary: Array,design: Dictionary,era: int) -> void:
   paving="pavingSetts" if period<=5 else "boardConcrete"
  elif era==1 and design.get("bronzePrestige",false) and design.get("build","")!="tower" and (not design.get("openSite",false) or design.get("id","")=="mason@1"):
   paving="paving"
+ if design.has("lotOrigin") and paving.is_empty():
+  var yard_polygon:=PackedVector2Array()
+  for v in verts:yard_polygon.append(Vector2(v.x,v.z))
+  var triangulation:=Geometry2D.triangulate_polygon(yard_polygon)
+  if triangulation.is_empty():return
+  var ground:=SurfaceTool.new();ground.begin(Mesh.PRIMITIVE_TRIANGLES);ground.set_material(DomesticYard.soil_material(false))
+  for k in range(0,triangulation.size(),3):
+   for index in [triangulation[k],triangulation[k+2],triangulation[k+1]]:
+    var pt:=verts[index] as Vector3
+    ground.set_normal(Vector3.UP);ground.set_color(Color(.78,.67,.52,.70));ground.set_uv(Vector2(pt.x,pt.z)*.47);ground.add_vertex(pt)
+  var earth:=MeshInstance3D.new();earth.name="WeatheredYard";earth.mesh=ground.commit();add_child(earth);return
  if not paving.is_empty():
   var polygon:=PackedVector2Array()
   for point in verts:polygon.append(Vector2(point.x,point.z))

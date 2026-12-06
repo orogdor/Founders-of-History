@@ -7,6 +7,7 @@ const Catalog=preload("res://data/house_editor_catalog.json")
 # Basic geometry from the source designer's buildProjectModel. Special tower,
 # gate and shelter barriers are added by their respective source routines.
 static func origin(design: Dictionary) -> Vector2:
+ if design.get("lotOrigin") is Dictionary:return Plan.point(design.lotOrigin)
  var geometry:=Plan.plan_geometry(design);var points:=PackedVector2Array()
  for floor in geometry.floors:points.append_array(floor)
  if design.get("upper") is Dictionary:

@@ -36,7 +36,7 @@ static func reach(detail: Node,building: Dictionary,age: int) -> float:
     var point:=Vector2(float(wall[i])*float(fit.scale[0])+float(fit.offset[0]),float(wall[i+1])*float(fit.scale[2])+float(fit.offset[2]))
     radius=maxf(radius,point.length()+float(wall[4])*maxf(float(fit.scale[0]),float(fit.scale[2]))+0.22)
   reach_cache[key]=radius
- var scale:=1.12 if type=="house" and int(building.get("houseUpgradeLevelV218",0))>=1 else 1.0
+ var scale:=1.12 if type=="house" and int(building.get("houseUpgradeLevelV218",0))>=1 and not design.has("lotOrigin") else 1.0
  if type in ["palisade","stonewall","reinforced_wall"] and float(building.get("palisadeSpanV167",0))>0:scale=maxf(scale,(float(building.palisadeSpanV167)+float(building.get("cliffEmbedStartV179",0))+float(building.get("cliffEmbedEndV179",0)))/7)
  elif building.get("extendedPalisadeV166",false) and type in ["palisade","woodgate","gatehouse"]:scale=maxf(scale,2)
  return radius*scale+0.25
@@ -81,7 +81,7 @@ static func hits(detail: Node,building: Dictionary,age: int,x: float,z: float,of
  var wall_angle:=float(building.get("wallAngleV175",0))
  var dx:=x-(float(building.get("x",0))+offset.x+cos(wall_angle)*shift);var dz:=z-(float(building.get("z",0))+offset.y-sin(wall_angle)*shift)
  var c:=cos(angle);var s:=sin(angle);var scale_x:=1.0;var scale_z:=1.0
- if type=="house" and int(building.get("houseUpgradeLevelV218",0))>=1:scale_x=1.12;scale_z=1.10
+ if type=="house" and int(building.get("houseUpgradeLevelV218",0))>=1 and not design.has("lotOrigin"):scale_x=1.12;scale_z=1.10
  if type in ["palisade","stonewall","reinforced_wall"] and float(building.get("palisadeSpanV167",0))>0:scale_x=(float(building.palisadeSpanV167)+float(building.get("cliffEmbedStartV179",0))+float(building.get("cliffEmbedEndV179",0)))/7.0
  elif building.get("extendedPalisadeV166",false) and type in ["palisade","woodgate","gatehouse"]:scale_x=2.0
  var lx:float=(dx*c-dz*s)/scale_x;var lz:float=(dx*s+dz*c)/scale_z

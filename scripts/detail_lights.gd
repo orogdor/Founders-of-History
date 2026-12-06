@@ -68,7 +68,7 @@ static func period_entry(building: Dictionary, age: int) -> Dictionary:
 		var direction:=Vector2(-normal.y,normal.x)
 		var local_point: Vector2=(nearby.point-PlanCollision.origin(design))/Plan.PX_PER_M
 		local_point=local_point*Vector2(fit.scale[0],fit.scale[2])+Vector2(fit.offset[0],fit.offset[2])
-		if type=="house" and int(building.get("houseUpgradeLevelV218",0))>=1:local_point*=Vector2(1.12,1.10)
+		if type=="house" and int(building.get("houseUpgradeLevelV218",0))>=1 and not building.get("houseDesignV354",{}).has("lotOrigin"):local_point*=Vector2(1.12,1.10)
 		return {"point":local_point,"normal":normal,"axis":direction,"angle":atan2(normal.x,normal.y),"coastYaw":Period.coast_yaw(design) if building.has("shoreAngle") else 0.0}
 	return {}
 

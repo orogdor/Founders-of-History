@@ -35,7 +35,7 @@ static func format(resources: Dictionary) -> String:
 static func cost_line(cost: Dictionary) -> String:
 	return "Tasuta" if cost.is_empty() else format(cost)
 
-static func entrance_marker(door:Vector2,front:Vector2,road:Vector2,height_at:Callable)->ArrayMesh:
+static func entrance_marker(door:Vector2,front:Vector2,road:Vector2,height_at:Callable,parcel:=PackedVector2Array())->ArrayMesh:
 	var surface:=SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var mat:=StandardMaterial3D.new()
@@ -52,5 +52,12 @@ static func entrance_marker(door:Vector2,front:Vector2,road:Vector2,height_at:Ca
 		var a:=door+along*(i*1.35)
 		var b:=a+along*minf(.76,distance-i*1.35)
 		points.append_array([a+across,b+across,b-across,a+across,b-across,a-across])
+	for i in parcel.size():
+		var first:Vector2=parcel[i];var last:Vector2=parcel[(i+1)%parcel.size()]
+		var half:=first.direction_to(last).orthogonal()*.075
+		var segments:=maxi(1,ceili(first.distance_to(last)/1.4))
+		for j in segments:
+			var a:=first.lerp(last,float(j)/segments);var b:=first.lerp(last,float(j+1)/segments)
+			points.append_array([a+half,b+half,b-half,a+half,b-half,a-half])
 	for p:Vector2 in points:surface.add_vertex(Vector3(p.x,float(height_at.call(p.x,p.y))+.14,p.y))
 	return surface.commit()

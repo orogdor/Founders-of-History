@@ -609,7 +609,11 @@ func refresh_build_card(city: Dictionary, entry: Dictionary) -> void:
 			var plan_id: String=host.house_designer_id("house",city)
 			var shape:int=host.house_mode-1
 			if host.house_mode==0:
-				shape=host.HouseSites.automatic_shapes(plan_id,host.build_position,int(host.game.seed),city.economy.realms[city.team].resources)[0]
+				if plan_id=="house":shape=host.HouseSites.automatic_shapes(plan_id,host.build_position,int(host.game.seed),city.economy.realms[city.team].resources)[0]
+				else:
+					var parent:Dictionary=host.FamilyBudget.parent_of(host.game,city)
+					var wallet:Dictionary=parent.get("familyAccounts",{}).get(host.FamilyBudget.sponsor(parent),{})
+					shape=host.FamilyBudget.shapes(int(host.game.ages[city.team]),wallet,city.economy.realms[city.team].resources)[0]
 			if preview.shape!=shape or preview.material_index!=material_index or preview.plan_id!=plan_id:
 				preview.shape=shape;preview.material_index=material_index
 				preview.floor_polygons=host.HouseSites.preview_floors(plan_id,preview.shape)
@@ -784,6 +788,9 @@ func choose_building(index: int, request_import := true, from_designer := false)
 			return
 	host.build_select.select(index);host.update_field_controls(index)
 	host.clear_building_preview();host.build_angle=null;host.wall_interior_flipped=false;host.build_placement_mode=true
+	if type=="house" and host.house_mode==0 and host.house_designer_id(type,city)!="house":
+		host.update_status("Klõpsa värava kohta tänava ääres või lohista hoovi sügavust. Ctrl + hiireratas pöörab maja.")
+		return
 	host.update_status("Vali kuiv koht kuni 32 m merest. Laevu saab ehitada valmis sadama paneelist." if type=="harbor" else "Vali kuiv koht mere või jõe lähedal. Mererannal saab kalurimajas ehitada paadi." if type=="fisher" else "Paiguta paadisild otse veepiirile, et üks ots jääks kaldale." if type=="dock" else "Klõpsa ühe vallilõigu jaoks või lohista pikem vall · C kuju · T tase · R sisekülg." if type in ["palisade","stonewall","reinforced_wall"] else "Klõpsa vallile torni kinnitamiseks või vali vaba ehituskoht." if type in ["watchtower","stonetower"] else "Vali detailkaardil ehituskoht · Ctrl + hiireratas pöörab." if type!="field" else "Lohista detailkaardile põllu ala · Ctrl + hiireratas pöörab.")
 
 func populate_villages() -> void:
