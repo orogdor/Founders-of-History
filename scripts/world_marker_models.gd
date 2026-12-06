@@ -143,7 +143,7 @@ static func ship_box(parent: Node3D,at: Vector3,dimensions: Vector3,color: Strin
 	node.material_override=mat;parent.add_child(node)
 
 static func add_ship(parent: Node3D,kind: String,team: int,upgrade: int) -> void:
-	if upgrade>0:
+	if upgrade>0 or kind=="fishing_boat":
 		var variant:=posmod(hash([kind,team,upgrade]),PaintedMaterials.VARIANTS)
 		parent.add_child(PeriodShips.visual(kind,team,upgrade,0.04,variant))
 		return

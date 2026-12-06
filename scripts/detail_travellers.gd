@@ -60,7 +60,8 @@ func team_era(team: int) -> int:
 func visual_stamp(kind: String,team: int,unit: Dictionary) -> String:
  if kind=="army":
   return str(unit.get("kind",""))+":"+str(Battle.living(unit))
- if kind in ["boat","caravan","rail","air","settler"]:
+ if kind=="boat":return "%s:%d" % [unit.get("kind","transport"),team_era(team)]
+ if kind in ["caravan","rail","air","settler"]:
   return "%s:%d" % [kind,team_era(team)]
  return kind
 
@@ -77,7 +78,7 @@ func create_entry(key: String,kind: String,team: int,unit: Dictionary={}) -> Dic
    var person:=Humans.create(["man","woman","boy" if Humans.stable_hash(key)%2==0 else "girl"][i],era,"settler",Humans.stable_hash(key+str(i)));person.scale=Vector3.ONE*(1.66*Humans.size_factor(person));person.position=Vector3((i-1)*0.9,0,-i*0.5);root.add_child(person)
    var motion:=Motion.new();motion.phase=i*0.7;person.set_meta("traveller_motion",motion);people.append(person)
  elif kind=="boat":
-  Marker.add_ship(root,"transport",team,era);root.scale=Vector3.ONE*5.0
+  Marker.add_ship(root,str(unit.get("kind","transport")),team,era);root.scale=Vector3.ONE*(16.0 if unit.has("kind") else 5.0)
  elif kind in ["rail","air"]:
   Freight.freight(root,kind,era,team);root.scale=Vector3.ONE*(4.5 if kind=="rail" else 7.8)
  else:
@@ -184,6 +185,17 @@ func sync() -> void:
   var pose:=travel_pose(settler,center)
   if not pose.moving:pose.x=float(pose.x)+14+posmod(int(settler.id),3)*4;pose.z=float(pose.z)+10+posmod(int(settler.id),2)*5
   show_entry("settler:%d" % int(settler.id),"settler",int(settler.team),pose)
+ for ship:Dictionary in state.get("ships",[]):
+  if float(ship.get("hp",0))<=0 or not eligible(ship):continue
+  var pose:=travel_pose(ship,center)
+  var heading:=float(ship.get("heading",0))
+  if not ship.path.is_empty():
+   var dx:float=(float(ship.path[0].c)-float(ship.c))*225.0
+   var dz:float=(float(ship.path[0].r)-float(ship.r))*195.0
+   var fraction:=clampf(float(ship.get("clock",0.0))/3.0,0,1)
+   pose.x+=dx*fraction;pose.z+=dz*fraction;pose.moving=true
+   heading=atan2(dx,dz)
+  show_entry("fleet:%d" % int(ship.id),"boat",int(ship.team),pose,ship,heading)
  for cargo in state.get("shipments",[]):
   if not eligible(cargo):continue
   var mode: String=cargo.get("mode","road")

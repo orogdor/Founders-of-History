@@ -91,6 +91,7 @@ var fish_models: Dictionary={}
 const HabitatFauna=preload("res://scripts/habitat_fauna.gd")
 var feeding_birds: Array[Dictionary]=[]
 var fish_cell: Dictionary={}
+var bank_animal:Node3D
 var foraging_seal:Node3D
 var people_spacing := preload("res://scripts/person_spacing.gd").new()
 var worker_models: Dictionary = {}
@@ -497,7 +498,10 @@ func ensure_fish(resource: Dictionary) -> void:
 		if water_height<0.0:
 			add_feeding_bird(resource,true)
 			if foraging_seal==null and preload("res://scripts/fishery.gd").seal_bank(fish_cell,tree_seed):
-				foraging_seal=HabitatFauna.seal();foraging_seal.hide();add_child(foraging_seal)
+				foraging_seal=HabitatFauna.seal(id+tree_seed);foraging_seal.hide();add_child(foraging_seal)
+			var resident:=Fishery.bank_resident(fish_cell,tree_seed)
+			if bank_animal==null and resident in ["kelpie","mire_turtle","otter"]:
+				bank_animal=HabitatFauna.species(resident,id+tree_seed);bank_animal.hide();add_child(bank_animal)
 	fish_models[id].visible=not resource.get("removed",false) and float(resource.get("amount",0))>0 and fish_models[id].get_meta("fish_water",true)
 
 func _process(delta: float) -> void:
@@ -624,7 +628,7 @@ func ensure_berry(resource: Dictionary) -> void:
 func ensure_animal(resource: Dictionary) -> void:
 	if visible_animals.has(resource.id):return
 	if HabitatFauna.is_hare(resource):
-		var hare:=HabitatFauna.hare()
+		var hare:=HabitatFauna.hare(int(resource.id)+tree_seed)
 		hare.position=Vector3(resource.x,display_height(resource.x,resource.z),resource.z)
 		add_child(hare);visible_animals[resource.id]=hare
 		hare.visible=not resource.get("removed",false) and resource.amount>0 and not nature_hidden(resource)
@@ -903,7 +907,10 @@ func update_builder(city: Dictionary,time: float,age:=0) -> void:
 		var motion: HumanMotion=builder_motions[i]
 		motion.apply(person,time,worker.get("moving",false),action,1.0,motion.distance_at(Vector2(worker.x,worker.z)),step_support)
 
+var shipyard_work=preload("res://scripts/shipyard_work.gd").new()
+
 func update_trainer(city: Dictionary,time: float,age:=0) -> void:
+	shipyard_work.update(self,city,age)
 	var worker: Variant=city.get("trainingAgent")
 	if not worker is Dictionary or not worker.get("visible",true) or int(worker.get("c",city.c))!=int(city.c) or int(worker.get("r",city.r))!=int(city.r):
 		if trainer_person!=null:trainer_person.visible=false
@@ -1242,10 +1249,20 @@ func update_herd_followers(resource: Dictionary,animal: Node3D,nav: Variant,time
 
 func add_feeding_bird(resource:Dictionary,sea:bool)->void:
 	if feeding_birds.size()>=5:return
-	var bird:=HabitatFauna.bird(sea)
-	bird.name="Kalakajakas" if sea else "Põldpüü"
+	var kind:="heron" if sea and Fishery.bank_resident(fish_cell,tree_seed)=="heron" else ""
+	var bird:=HabitatFauna.bird(sea,int(resource.id)+tree_seed,kind)
 	add_child(bird);bird.visible=false
-	feeding_birds.append({"bird":bird,"resource":resource,"sea":sea,"flush_until":0.0})
+	var entry:={"bird":bird,"resource":resource,"sea":sea,"flush_until":0.0}
+	if kind=="heron":
+		for radius in range(2,49,3):
+			for i in 12:
+				var at:=Vector2(resource.x,resource.z)+Vector2.RIGHT.rotated(TAU*i/12.)*radius
+				if absf(at.x)>110. or absf(at.y)>95.:continue
+				var bed:=display_height(at.x,at.y)
+				if bed<-.22 or bed>.10:continue
+				entry.wading=Vector3(at.x,bed,at.y);break
+			if entry.has("wading"):break
+	feeding_birds.append(entry)
 
 func update_fish(time: float) -> void:
 	var remaining:=96.0
@@ -1257,12 +1274,19 @@ func update_fish(time: float) -> void:
 		if not entry.sea:continue
 		var food:Dictionary=entry.resource
 		var feeding:=0.0 if food.get("removed",false) else minf(remaining,food.amount)
-		HabitatFauna.fly(entry.bird,Vector3(food.x,.18,food.z),time,int(food.id)%5,true,feeding)
+		if entry.has("wading") and fposmod(time+float(food.id),45.)<32.:
+			var heron:Node3D=entry.bird
+			heron.visible=feeding>0.;heron.position=entry.wading;heron.rotation=Vector3(0,.35*sin(time*.3)+float(food.id),-.06*absf(sin(time*.6)))
+			HabitatFauna.bird_rest(heron,true)
+		else:HabitatFauna.fly(entry.bird,Vector3(food.x,.18,food.z),time,int(food.id)%5,true,feeding)
 		fish_models[food.id].visible=feeding>0.0
-		if foraging_seal!=null and feeding>0. and seal_food.is_empty():seal_food=food
+		if feeding>0. and seal_food.is_empty():seal_food=food
 	if foraging_seal!=null:
 		if seal_food.is_empty():foraging_seal.hide()
 		else:HabitatFauna.swim_seal(foraging_seal,Vector2(seal_food.x,seal_food.z),time,remaining)
+	if bank_animal!=null:
+		if seal_food.is_empty():bank_animal.hide()
+		else:HabitatFauna.at_bank(bank_animal,Vector2(seal_food.x,seal_food.z),time,remaining)
 	for id in fish_models:
 		var fish: Node3D=fish_models[id]
 		if fish.visible:AnimalMotion.pose(fish,"swim",time,float(id)*.73)
@@ -1290,6 +1314,7 @@ func update_wildlife(city: Dictionary,time: float,delta: float,nav: Variant,extr
 		if HabitatFauna.is_hare(resource):
 			var hop:=absf(sin(time*(10.5 if state.running else 7.4)))*(.28 if state.running else .12) if state.moving and not state.lying else 0.0
 			animal.position=Vector3(state.x,y+hop,state.z)
+			HabitatFauna.pose(animal,time*(7.4 if state.moving else 1.9),1.0 if state.moving else .12)
 			animal.rotation=Vector3(0,float(state.heading)-PI*.5,-.8 if state.lying else -.11*hop)
 			continue
 		animal.position=Vector3(state.x,y+(0.35 if state.lying else 0.0),state.z)
@@ -1313,7 +1338,7 @@ func update_wildlife(city: Dictionary,time: float,delta: float,nav: Variant,extr
 		if time<float(entry.flush_until):HabitatFauna.fly(bird,ground,time,int(quarry.id)%5,false,1.0)
 		else:
 			bird.position=ground;bird.rotation=Vector3(0,float(quarry.id)+.26*sin(time*.8),-.11*absf(sin(time)))
-			bird.get_node("Left").rotation.x=-1.27;bird.get_node("Right").rotation.x=1.27
+			HabitatFauna.bird_rest(bird,true)
 
 func play_deliveries(points: Array[Vector2]) -> void:
 	for at in points:Feedback.work_sound(self,Vector3(at.x,display_height(at.x,at.y),at.y),"delivery")

@@ -88,13 +88,13 @@ static func inland(type: String,p: Vector2,surface: Callable,_detail: Callable,o
  if type=="fisher":
   near_water=(float(bank.distance)-float(bank.width))*4.2<=32.0
  if not near_water and sea_possible:
-  for direction in 16:
-   var ray:=Vector2.RIGHT.rotated(TAU*direction/16.0)
-   for distance in [12.0,22.0,32.0]:
+  for distance in [7.,12.,17.,22.,27.,32.]:
+   for direction in 24:
+    var ray:=Vector2.RIGHT.rotated(TAU*direction/24.0)
     var q:=p+ray*float(distance)
+    if absf(q.x)>112.5 or absf(q.y)>97.5:continue
     if float(surface.call(q.x,q.y))<0.0 and bool(ocean.call(q.x,q.y)):
-     near_water=true
-     break
+     near_water=true;break
    if near_water:break
  if not near_water:return {"error":"Vali koht kuni 32 m merest." if type=="harbor" else "Vali koht kuni 32 m merest või jõest."}
  return {"p":{"x":p.x,"z":p.y},"inlandCoast":true}

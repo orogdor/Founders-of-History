@@ -1,0 +1,117 @@
+{
+  "reference_model": "stabilityai/stable-diffusion-xl-base-1.0",
+  "reference_revision": "462165984030d82259a11f4367a4eed129e94a7b",
+  "reconstruction_model": "stabilityai/TripoSR",
+  "reconstruction_revision": "5b521936b01fbe1890f6f9baed0254ab6351c04a",
+  "process": "Locally generated reference, foreground isolation, TripoSR isosurface reconstruction at 200, quadric decimation with source vertex colour transfer. Scale in metres.",
+  "assets": {
+    "hare": {
+      "subject": "a European brown hare, realistic mottled chestnut fur, long upright black-tipped ears, powerful bent hind legs, watchful seated posture",
+      "seed": 76321,
+      "faces": 6200,
+      "sha256": "7b76397875148bd17c6e6135d7bba3bd68e34e18f23aa10b90ab7e5149f85a6d"
+    },
+    "partridge_rest": {
+      "subject": "a grey partridge bird in flight with BOTH wings spread, compact rusty brown round breast, barred flanks, rounded wings and short fan tail",
+      "seed": 76324,
+      "faces": 6200,
+      "sha256": "8f55a6e6977a894ccd2e2e02e9cea7c581484569201c892a12d7729024fffa98"
+    },
+    "gull": {
+      "subject": "a flying white seagull, wingspan open in flight, both black-tipped wings extended horizontally in a wide V, full body and head",
+      "seed": 4912,
+      "faces": 6200,
+      "sha256": "4173fefd470eb9515d048043d23ca0ecfe26d0e01f6f52baa295e64ca908b9b4"
+    },
+    "partridge": {
+      "subject": "a flying grey partridge flushing into flight, fully outstretched broad russet barred wings, feathers spread wide, short rust tail, orange face",
+      "seed": 10472,
+      "faces": 6200,
+      "sha256": "2fd204bb5b9a7515224b89e64951c733e94ff54073e765ae135b680af270e3d6"
+    },
+    "heron": {
+      "subject": "a grey heron in flight, BOTH broad grey wings spread horizontally, folded S neck, long orange beak, long legs trailing behind the tail",
+      "seed": 76326,
+      "faces": 6200,
+      "sha256": "fcf3a63f31a132a53f044d8d2c1fad3a23dcfc01a9dd30b99f7e26a771c8ee26"
+    },
+    "otter": {
+      "subject": "Natural history plate of Lutra lutra swimming, horizontal from nose to tail, full four-legged Eurasian river otter in a long low gliding pose, hind webbed feet stretched back along its thick tapered tail, forepaws tucked, amber brown fur, pale cream chin and whiskers, STRICT SIDE VIEW of one slender elongated animal against white",
+      "seed": 76321,
+      "faces": 6200,
+      "sha256": "c801b85daa0f0237f882197adf737171d95d583d78b9c2c5b12bf46f880e7925"
+    },
+    "seal": {
+      "subject": "a grey seal lying belly down, silver grey coat covered in charcoal spots, long Roman nose, front flippers spread, two hind flippers, tapered body",
+      "seed": 76323,
+      "faces": 6200,
+      "sha256": "7cdf47a924085eee9a2f2bbc89e6c037f7ea9559919a45f0d7c02ab0f036417b"
+    },
+    "kelpie": {
+      "subject": "a kelpie, eerie robust black water horse prancing, seaweed-green mane and tail, dripping bronze green algae and dark teal hide, anatomically equine, four hooves",
+      "seed": 76327,
+      "faces": 6200,
+      "sha256": "987449bdddd353913230f0a098aa685fc51217ee4d3384135d19e207a8993e10"
+    },
+    "mire_turtle": {
+      "subject": "an enormous ancient marsh turtle, low domed shell crusted with moss, lichen and four ridges of grey stone, squat clawed legs and broad beaked head",
+      "seed": 76328,
+      "faces": 6200,
+      "sha256": "b31b84def3f538a19c7c0a7a57691f1058e4a28981196a1b9d94016225027589"
+    },
+    "kelpie1": {
+      "subject": "one full-body grey dappled horse walking, ash grey mane laced with green reeds, four visible legs, grounded hooves, profile of a single marsh horse",
+      "seed": 76321,
+      "faces": 6200,
+      "sha256": "6c297907548137d629d322dffd445b5abbbae01dbd77e4a67b5eb2fd70991454"
+    },
+    "kelpie2": {
+      "subject": "a kelpie, eerie robust black water horse prancing, seaweed-green mane and tail, dripping bronze green algae and dark teal hide, anatomically equine, four hooves, chestnut kelpie with russet mane and dark hooves; complete animal in profile",
+      "seed": 76330,
+      "faces": 6200,
+      "sha256": "bd7b27d3447e0009241e4f92b464b08e97c4e1559b5f4cac330a8f571e4438f9"
+    },
+    "kelpie3": {
+      "subject": "a kelpie, eerie robust black water horse prancing, seaweed-green mane and tail, dripping bronze green algae and dark teal hide, anatomically equine, four hooves, a black blue roan with white blaze and twisted reed mane; complete animal in profile",
+      "seed": 76331,
+      "faces": 6200,
+      "sha256": "045e5a2e38f6e7ebf5821cf8dd93ae66aaddc7af6f4fc3651829314d6a3105d5"
+    },
+    "kelpie4": {
+      "subject": "a kelpie, eerie robust black water horse prancing, seaweed-green mane and tail, dripping bronze green algae and dark teal hide, anatomically equine, four hooves, a lean piebald marsh horse with wet tangled mane; complete animal in profile",
+      "seed": 76332,
+      "faces": 6200,
+      "sha256": "8c47f63b5a6af9d71cb55214a9b3bad6a78e3c00fae838796ad0bb8be317ca4d"
+    },
+    "mire_turtle1": {
+      "subject": "an enormous ancient marsh turtle, low domed shell crusted with moss, lichen and four ridges of grey stone, squat clawed legs and broad beaked head, ochre sandstone shell plates, darker green legs; complete animal in profile",
+      "seed": 76333,
+      "faces": 6200,
+      "sha256": "d59dfab459ed55a2f3c912600673f586f3d9bafbbffcb30b8cfbe9597427dd57"
+    },
+    "mire_turtle2": {
+      "subject": "an enormous ancient marsh turtle, low domed shell crusted with moss, lichen and four ridges of grey stone, squat clawed legs and broad beaked head, stacked dark slate shell, thick scaled legs; complete animal in profile",
+      "seed": 76334,
+      "faces": 6200,
+      "sha256": "826bd937318c86ead778b3809487e0227fb67245a30566e34700d22f3c253c0e"
+    },
+    "mire_turtle3": {
+      "subject": "an enormous ancient marsh turtle, low domed shell crusted with moss, lichen and four ridges of grey stone, squat clawed legs and broad beaked head, reddish brown clay encrusted shell with pale ridges; complete animal in profile",
+      "seed": 76335,
+      "faces": 6200,
+      "sha256": "cb697a33b84d64f2ad01dc078408ca16efa245b6dcfc751140f0d3734e78399b"
+    },
+    "mire_turtle4": {
+      "subject": "one whole low domed European pond turtle walking, black green engraved shell, long tail, speckles of gold on its slender head, lateral single animal",
+      "seed": 76322,
+      "faces": 6200,
+      "sha256": "8e41c6a830b65ba5ee735816811ea52a1d9935ee0320e97eedfbb580e05180d6"
+    },
+    "heron_bank": {
+      "subject": "One single grey heron wading, FULL long thin legs and feet visible, elegant tall upright grey water bird with a single folded wing on each side, orange dagger beak, pale grey plumage, S-shaped neck, entire bird standing on flat white background in side profile",
+      "seed": 76323,
+      "faces": 6200,
+      "sha256": "fd45665db79d838ac5949a70e655789ff364619059873de67576d4414b48fd7e"
+    }
+  }
+}

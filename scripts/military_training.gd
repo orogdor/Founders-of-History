@@ -34,7 +34,9 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,fin
   for ctx in District.contexts(city):
    if int(ctx.c)!=int(harbor_tile.c) or int(ctx.r)!=int(harbor_tile.r):continue
    for b in ctx.economy.buildings:
-    if b.type=="harbor" and b.get("ready",false) and not b.get("disabled",false) and float(b.get("hp",0))>0:harbor=b;work_context=ctx;break
+    if b.type!=harbor_tile.get("type","harbor"):continue
+    if harbor_tile.has("x") and (not is_equal_approx(float(b.get("x",0)),float(harbor_tile.x)) or not is_equal_approx(float(b.get("z",0)),float(harbor_tile.z))):continue
+    if b.get("ready",false) and not b.get("disabled",false) and float(b.get("hp",0))>0:harbor=b;work_context=ctx;break
    break
   if harbor==null:job.status="Sadama töö on peatatud";job.blocked=true;return {}
   job.blocked=false;job.status=""

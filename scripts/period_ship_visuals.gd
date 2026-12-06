@@ -132,6 +132,15 @@ static func visual(kind: String,team: int,age: int,world_scale:=0.04,variant:=0)
 	root.name="PeriodShip"
 	root.scale=Vector3.ONE*world_scale
 	age=clampi(age,1,6)
+	if kind=="fishing_boat":
+		hull(root,14.0,2.5,1.45,age,variant)
+		var oak:=material(Color("8b7251"),"period_navalPlank",variant)
+		for z:float in [-3.4,0.0,3.4]:block(root,Vector3(0,1.32,z),Vector3(3.2,.22,.68),oak)
+		for side:float in [-1.,1.]:
+			spar(root,Vector3(side*.55,1.4,-.6),Vector3(side*4.1,.3,1.55),.095,"977c50")
+		var net:=material(Color("746c4c"))
+		for i in 4:block(root,Vector3(.45,1.44+i*.12,-3.6),Vector3(1.75-i*.17,.15,.92),net)
+		return root
 	var length: float=[0,24,27,27,31,29,31][age]
 	var width: float=[0,3.4,4.2,3.8,5.3,5.4,5.9][age]
 	var depth: float=[0,2.6,3.2,2.25,4.4,3.65,3.95][age]

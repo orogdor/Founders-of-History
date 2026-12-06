@@ -23,7 +23,8 @@ static func phase(seed_value:int)->float:
 # This continuous geological band is also evaluated by the terrain shaders.
 static func band(p:Vector2,seed_value:int)->float:
 	var s:=phase(seed_value)
-	return p.x*0.009+p.y*0.005+2.15*sin(p.y*0.014+s)+1.25*sin(p.x*0.013-p.y*0.009+s*0.31)+s
+	var field:=p.x*0.009+p.y*0.005+2.15*sin(p.y*0.014+s)+1.25*sin(p.x*0.013-p.y*0.009+s*0.31)+s
+	return field+.94*sin(field*.61+s*1.29)+.25*sin(field*1.17+s*.83)
 
 static func kind(p:Vector2,seed_value:int)->int:
 	return posmod(floori(band(p,seed_value)+0.5),NAMES.size())

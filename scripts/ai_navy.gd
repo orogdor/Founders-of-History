@@ -9,27 +9,47 @@ const Discovery=preload("res://scripts/world_discoveries.gd")
 const Grid=preload("res://scripts/campaign_grid.gd")
 const Campaign=preload("res://scripts/campaign_state.gd")
 
-# The source only orders construction at a working harbor, and funds each ship
-# through the same queue used by the player. Expedition and landing AI remain
-# separate until their full route and target rules are ported.
+static func assign_fishing_ground(state:Dictionary,ship:Dictionary,cells:Array,distances:PackedInt32Array)->void:
+ if ship.has("fishingTrip") or not ship.path.is_empty():return
+ var home:=Vector2i(ship.homeBerth.c,ship.homeBerth.r)
+ var start:=Vector2i(ship.c,ship.r)
+ var known:Array=state.research[int(ship.team)].known
+ for radius in range(1,4):
+  for dz in range(-radius,radius+1):
+   for dx in range(-radius,radius+1):
+    if maxi(absi(dx),absi(dz))!=radius:continue
+    var target:=home+Vector2i(dx,dz)
+    if not Naval.sea_allowed(cells,distances,known,target):continue
+    var cell:Dictionary=cells[target.y*Grid.COLS+target.x]
+    if not cell.get("deposits",{}).get("fish",false) or Fishery.stock(state,cell)<12:continue
+    var path:Variant=Naval.sea_path(cells,distances,known,start,target)
+    if path==null:continue
+    ship.path=path;ship.fishingTrip={"c":target.x,"r":target.y,"returning":false,"work":0.0};return
+
 static func plan(state: Dictionary,team: int,cells: Array,distances: PackedInt32Array,can_traverse: Callable=Callable(),find_path: Callable=Callable(),territory: Dictionary={},prepare_cell: Callable=Callable(),site_ok: Callable=Callable()) -> void:
  var ships: Array=state.get("ships",[]);var owned: Array=[];var towns: Array=[]
  for ship in ships:
   if int(ship.team)==team and float(ship.hp)>0:owned.append(ship)
  for city in state.cities:
   if int(city.team)==team:towns.append(city)
- var transport:=false;var warship:=false
+ var transport:=false;var warship:=false;var fishing_towns:={}
  for ship in owned:
+  if ship.kind=="fishing_boat":
+   fishing_towns[Vector2i(ship.homeCity.c,ship.homeCity.r)]=true
+   assign_fishing_ground(state,ship,cells,distances)
   if ship.kind=="transport":transport=true
   if ship.kind=="warship":warship=true
  for city in towns:
-  var harbor:=false;var queued:=false
+  var harbor:=false;var fisher:=false;var queued:=false
   for b in District.all_buildings(city):
-   if b.type=="harbor" and b.get("ready",false) and float(b.get("hp",0))>0:harbor=true;break
+   if not b.get("ready",false) or b.get("disabled",false) or float(b.get("hp",0))<=0:continue
+   if b.type=="harbor":harbor=true
+   if b.type=="fisher":fisher=true
   for job in city.get("training",[]):
    if job.get("ship",false):queued=true;break
-  if not harbor or queued:continue
-  var kind: String="transport" if not transport else "warship" if not warship else ""
+  if queued:continue
+  var kind: String=("transport" if not transport else "warship" if not warship else "") if harbor else ""
+  if kind.is_empty() and fisher and not fishing_towns.has(Vector2i(city.c,city.r)):kind="fishing_boat"
   if kind.is_empty():continue
   var result:=Naval.queue_ship(state,city,kind,"standard",cells,distances)
   if result.has("queued"):break

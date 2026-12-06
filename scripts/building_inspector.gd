@@ -31,6 +31,8 @@ var design_button: Button
 var tailor_button: Button
 var upgrade: Button
 var restock_herd: Button
+var slipway: HFlowContainer
+var hull_buttons:Dictionary={}
 var refit_button:Button
 var refit_dialog:ConfirmationDialog
 var refit_choices:OptionButton
@@ -83,6 +85,17 @@ func _ready() -> void:
 			var restored: bool=preload("res://scripts/mythic_rules.gd").restock(host.current_build_context(),animal_farm)
 			host.update_status("Kari täiendatud." if restored else "Vaja 12 kulda ja 5 toitu; karjas peab olema ruumi.");refresh())
 	actions.add_child(restock_herd)
+	slipway=HFlowContainer.new();body.add_child(slipway)
+	for kind:String in NavalRules.SHIPS.data:
+		var button:=Button.new()
+		var ship:Dictionary=NavalRules.SHIPS.data[kind]
+		button.text=str(ship.name);button.tooltip_text="Ehita "+str(ship.name).to_lower()+" · "+BuildFeedback.format(ship.cost)
+		button.accessibility_name=button.tooltip_text
+		ActionArt.decorate(button,"tech/fishing" if kind=="fishing_boat" else "tech/shipbuilding",22)
+		button.pressed.connect(order_boat.bind(kind));slipway.add_child(button);hull_buttons[kind]=button
+	var pier:=Button.new();pier.text="Paadisild";pier.tooltip_text="Paiguta eraldi paadisild veepiirile"
+	ActionArt.decorate(pier,"tech/harbor_cranes",22)
+	pier.pressed.connect(func():host.game_hud.dock_menu.choose_building_type("dock"));slipway.add_child(pier)
 	rotate=Button.new();rotate.text="Pööra 90°";rotate.pressed.connect(rotate_building);actions.add_child(rotate)
 	remove=Button.new();remove.text="Kustuta hoone";remove.pressed.connect(request_removal);actions.add_child(remove)
 	var staff:=Button.new();staff.text="Töölised";staff.pressed.connect(func():host.show_basic_labor());actions.add_child(staff)
@@ -152,6 +165,17 @@ func format_resources(resources: Dictionary) -> String:
 func set_value(key: String,text: String,show:=true) -> void:
 	values[key].row.visible=show;values[key].value.text=text
 
+func order_boat(kind:String)->void:
+	var b:Variant=selected()
+	if not b is Dictionary or host.detail_inspection and host.detail_district.is_empty():return
+	var ctx:Dictionary=host.current_build_context()
+	if int(ctx.team)!=0:return
+	var slip:={"c":ctx.c,"r":ctx.r,"x":b.x,"z":b.z}
+	var city:Dictionary=host.game.cities[host.active_city_index]
+	var result:=NavalRules.queue_ship(host.game,city,kind,"standard",host.grid,host.ensure_sea_distances(),slip)
+	host.update_status(str(result.error) if result.has("error") else str(NavalRules.SHIPS.data[kind].name)+" läks ehitusjärjekorda.")
+	host.update_resources_status();host.refresh_training_status();refresh()
+
 func refresh() -> void:
 	var b: Variant=selected()
 	if not b is Dictionary:return
@@ -172,6 +196,19 @@ func refresh() -> void:
 	caption.text=era_name+" · "+str(city.name);caption.tooltip_text=description
 	if b.type in host.FortProfile.TYPES:caption.text=host.FortProfile.ERA_NAMES[era]+" · "+host.FortProfile.finishes(b,era)[posmod(int(b.get("fortificationFinish",0)),3)]
 	if b.type=="palisade":caption.text=host.FortProfile.timber_tier_label(int(b.get("woodFortTierV1757",1)))+" puitvall · "+host.FortProfile.finishes(b,era)[posmod(int(b.get("fortificationFinish",0)),3)]
+	slipway.visible=b.type in ["fisher","harbor"] and int(city.team)==0 and b.get("ready",false)
+	if slipway.visible:
+		var known:bool="shipbuilding" in host.game.research[int(city.team)].known
+		for kind:String in hull_buttons:
+			var button:Button=hull_buttons[kind]
+			button.visible=b.type=="harbor" or kind=="fishing_boat"
+			button.disabled=not known or b.get("disabled",false)
+			button.tooltip_text=("Uuri laevaehitust" if not known else "Jätka hoone tööd" if b.get("disabled",false) else "Ehita · "+BuildFeedback.format(NavalRules.SHIPS.data[kind].cost))
+		var parent:Dictionary=host.game.cities[host.active_city_index]
+		for job:Dictionary in parent.get("training",[]):
+			var site:Dictionary=job.get("harbor",{})
+			if job.get("ship",false) and site.get("c",-1)==city.c and site.get("r",-1)==city.r and is_equal_approx(float(site.get("x",b.x)),float(b.x)) and is_equal_approx(float(site.get("z",b.z)),float(b.z)):
+				caption.text+=" · "+str(NavalRules.SHIPS.data[job.kind].name)+" %d%%"%roundi(100.*float(job.progress)/maxf(1.0,float(job.total)));break
 	restock_herd.visible=b.type=="pasture" and int(city.team)==0 and b.get("ready",false)
 	if restock_herd.visible:
 		caption.text+=" · Kari %d/6"%int(b.get("mythicHerd",6))

@@ -49,10 +49,9 @@ static func sea_path(cells: Array,distances: PackedInt32Array,known: Array,start
  return null
 
 static func harbor_exit(cells: Array,distances: PackedInt32Array,known: Array,at: Vector2i) -> Variant:
- for dr in range(-1,2):
-  for dc in range(-1,2):
-   var p:=at+Vector2i(dc,dr)
-   if sea_allowed(cells,distances,known,p):return {"c":p.x,"r":p.y}
+ for delta in SEA_NEIGHBORS:
+  var p:=at+delta
+  if sea_allowed(cells,distances,known,p):return {"c":p.x,"r":p.y}
  return null
 
 static func near(a: Dictionary,b: Dictionary) -> bool:
@@ -99,6 +98,7 @@ static func advance_ship_movement(state: Dictionary,ship: Dictionary,cells: Arra
   if ship.path.is_empty():continue
   var next: Dictionary=ship.path[0]
   if sea_allowed(cells,distances,known,Vector2i(int(next.c),int(next.r))):
+   ship.heading=atan2((float(next.c)-float(ship.c))*225.,(float(next.r)-float(ship.r))*195.)
    ship.c=next.c;ship.r=next.r;ship.path.pop_front()
   else:ship.path=[]
  var cargo: Variant=ship.get("cargo")
@@ -111,26 +111,29 @@ const SHIPS=preload("res://data/ships.json")
 const Recruitment=preload("res://scripts/military_recruitment.gd")
 const Economy=preload("res://scripts/economy_rules.gd")
 
-static func queue_ship(state: Dictionary,city: Dictionary,kind: String,grade: String,cells: Array,distances: PackedInt32Array) -> Dictionary:
+static func queue_ship(state: Dictionary,city: Dictionary,kind: String,grade: String,cells: Array,distances: PackedInt32Array,slip:Dictionary={}) -> Dictionary:
  var definition: Dictionary=SHIPS.data.get(kind,{})
  if definition.is_empty():return {"error":"Tundmatu laev."}
  if not Recruitment.GRADES.has(grade):return {"error":"Tundmatu varustustase."}
  var team:=int(city.team);var stock: Dictionary=city.economy.realms[team].resources
  var cost:=Recruitment.troop_cost(definition,grade)
  if "shipbuilding" not in state.research[team].known:return {"error":"Uuri laevaehitust."}
- var harbor_context: Variant=null;var exit: Variant=null
+ var harbor_context: Variant=null;var yard:Dictionary={};var exit: Variant=null
  for ctx in District.contexts(city):
+  if not slip.is_empty() and (int(slip.c)!=int(ctx.c) or int(slip.r)!=int(ctx.r)):continue
   for building in ctx.economy.buildings:
-   if building.type!="harbor" or not building.get("ready",false) or building.get("disabled",false) or float(building.get("hp",0))<=0:continue
+   if not slip.is_empty() and (not is_equal_approx(float(building.x),float(slip.x)) or not is_equal_approx(float(building.z),float(slip.z))):continue
+   if building.type!="harbor" and not (kind=="fishing_boat" and building.type=="fisher"):continue
+   if not building.get("ready",false) or building.get("disabled",false) or float(building.get("hp",0))<=0:continue
    var candidate: Variant=harbor_exit(cells,distances,state.research[team].known,Vector2i(int(ctx.c),int(ctx.r)))
-   if candidate!=null:harbor_context=ctx;exit=candidate;break
+   if candidate!=null:harbor_context=ctx;yard=building;exit=candidate;break
   if harbor_context!=null:break
- if exit==null:return {"error":"Vaja valmis rannikusadamat."}
+ if exit==null:return {"error":"Kalapaat vajab töötavat kalurimaja või sadamat mere ääres." if kind=="fishing_boat" else "Vaja valmis rannikusadamat."}
  if not city.has("training"):city.training=[]
  if city.training.size()>=4:return {"error":"Tööjärjekord on täis."}
  if not Economy.can_afford(stock,cost):return {"error":"Laeva jaoks napib materjale."}
  Economy.spend_resources(stock,cost)
- var job={"kind":kind,"grade":grade,"paidCost":cost,"ship":true,"team":team,"harbor":{"c":harbor_context.c,"r":harbor_context.r},"total":float(definition.time)*Economy.tempo_factor(state),"progress":0,"assigned":0,"efficiency":0}
+ var job={"kind":kind,"grade":grade,"paidCost":cost,"ship":true,"team":team,"harbor":{"c":harbor_context.c,"r":harbor_context.r,"type":yard.type,"x":yard.get("x",0),"z":yard.get("z",0)},"total":float(definition.time)*Economy.tempo_factor(state),"progress":0,"assigned":0,"efficiency":0}
  city.training.append(job);return {"queued":job}
 
 static func finish_ship(state: Dictionary,city: Dictionary,job: Dictionary,cells: Array,distances: PackedInt32Array) -> bool:
@@ -139,7 +142,7 @@ static func finish_ship(state: Dictionary,city: Dictionary,job: Dictionary,cells
  if not state.has("ships"):state.ships=[]
  if not state.has("nextShip"):state.nextShip=0
  var grade: String=job.get("grade","standard");var hp: float=SHIPS.data[job.kind].hp*Recruitment.GRADES.get(grade,Recruitment.GRADES.standard).strength
- state.ships.append({"id":state.nextShip,"kind":job.kind,"team":team,"c":exit.c,"r":exit.r,"grade":grade,"hp":hp,"path":[],"clock":0,"cool":0,"cargo":null})
+ state.ships.append({"id":state.nextShip,"kind":job.kind,"team":team,"c":exit.c,"r":exit.r,"grade":grade,"homeCity":{"c":city.c,"r":city.r},"homeBerth":job.harbor.duplicate(),"hp":hp,"path":[],"clock":0,"cool":0,"cargo":null})
  state.nextShip=int(state.nextShip)+1;return true
 
 const Army=preload("res://scripts/army_experience.gd")
@@ -198,6 +201,66 @@ static func sink(state: Dictionary,ship: Dictionary) -> void:
    if settler.id==cargo.id:state.settlers.erase(settler)
  ship.cargo=null;ship.path=[];ship.hp=0
 
+static func return_fishing_boat(state:Dictionary,ship:Dictionary,tile:Vector2i,cells:Array,distances:PackedInt32Array)->String:
+ var known:Array=state.research[int(ship.team)].known
+ for city:Dictionary in state.get("cities",[]):
+  if int(city.team)!=int(ship.team):continue
+  for ctx:Dictionary in District.contexts(city):
+   if Vector2i(ctx.c,ctx.r)!=tile:continue
+   for b:Dictionary in ctx.economy.buildings:
+    if b.type not in ["fisher","harbor"] or not b.get("ready",false) or b.get("disabled",false) or float(b.get("hp",0))<=0:continue
+    var exit:Variant=harbor_exit(cells,distances,known,tile)
+    if exit==null:continue
+    var path:Variant=sea_path(cells,distances,known,Vector2i(ship.c,ship.r),Vector2i(exit.c,exit.r))
+    if path==null:continue
+    ship.homeCity={"c":city.c,"r":city.r};ship.homeBerth={"c":tile.x,"r":tile.y,"type":b.type,"x":b.x,"z":b.z}
+    ship.path=path;ship.fishingTrip={"c":exit.c,"r":exit.r,"returning":true,"moor":true};return ""
+ return "Vali oma rannalinn, kus töötab sadam või kalurimaja."
+
+static func fishing_tick(state:Dictionary,ship:Dictionary,cells:Array,distances:PackedInt32Array,dt:float)->void:
+ var trip:Dictionary=ship.get("fishingTrip",{})
+ if trip.is_empty() or not ship.path.is_empty():return
+ var here:=Vector2i(ship.c,ship.r)
+ var known:Array=state.research[int(ship.team)].known
+ var bank:=Vector2i(trip.c,trip.r)
+ var berth:Dictionary=ship.homeBerth
+ var exit:Variant=harbor_exit(cells,distances,known,Vector2i(berth.c,berth.r))
+ if exit==null:return
+ var home:=Vector2i(exit.c,exit.r)
+ if trip.get("returning",false):
+  if here!=home:return
+  for city in state.get("cities",[]):
+   if int(city.team)!=int(ship.team) or city.c!=ship.homeCity.c or city.r!=ship.homeCity.r:continue
+   var stock:Dictionary=city.economy.realms[int(ship.team)].resources
+   var working:=false
+   for ctx in District.contexts(city):
+    if ctx.c!=berth.c or ctx.r!=berth.r:continue
+    for b in ctx.economy.buildings:
+     if b.type!=berth.get("type","harbor") or not b.get("ready",false) or b.get("disabled",false) or float(b.get("hp",0))<=0:continue
+     if berth.has("x") and (not is_equal_approx(float(b.get("x",0)),float(berth.x)) or not is_equal_approx(float(b.get("z",0)),float(berth.z))):continue
+     working=true;break
+   if not working:return
+   stock.fish=float(stock.get("fish",0))+float(ship.get("holdFish",0))
+   ship.holdFish=0.0
+   if trip.get("moor",false):ship.erase("fishingTrip");return
+   var next:Variant=sea_path(cells,distances,known,here,bank)
+   if next==null:ship.erase("fishingTrip");return
+   ship.path=next;trip.returning=false;trip.work=0.0;return
+  return
+ if here!=bank:return
+ trip.work=float(trip.get("work",0.0))+dt
+ if trip.work<22.0:return
+ var cell:Dictionary=cells[bank.y*Grid.COLS+bank.x]
+ var capacity:=float(SHIPS.data.fishing_boat.capacity)
+ var wary:=Fishery.bank_resident(cell,int(state.get("seed",0)))=="kelpie" and posmod(floori(float(state.time)/90.0),2)==0
+ if wary:capacity*=.5
+ var amount:=Fishery.take_catch(state,cell,maxf(0,capacity-float(ship.get("holdFish",0))))
+ ship.holdFish=float(ship.get("holdFish",0))+amount
+ if ship.holdFish<=0:
+  trip.work=0.0;return
+ var back:Variant=sea_path(cells,distances,known,here,home)
+ if back!=null:ship.path=back;trip.returning=true;trip.work=0.0
+
 static func tick_fleet(state: Dictionary,cells: Array,distances: PackedInt32Array,dt: float) -> void:
  for ship in state.get("ships",[]):
   if float(ship.get("hp",0))<=0:continue
@@ -207,6 +270,8 @@ static func tick_fleet(state: Dictionary,cells: Array,distances: PackedInt32Arra
   if level>old:ship.hp=float(ship.hp)+(level-old)*float(definition.hp)*0.15*strength
   ship.upgrade=level;ship.maxHp=float(definition.hp)*strength*(1+level*0.15)
   advance_ship_movement(state,ship,cells,distances,dt)
+  if ship.kind=="fishing_boat":
+   fishing_tick(state,ship,cells,distances,dt);continue
   var passenger: Variant=cargo_army(state,ship)
   if passenger!=null:passenger.c=ship.c;passenger.r=ship.r
   var foe: Dictionary={}

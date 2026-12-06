@@ -77,6 +77,16 @@ static func seal_bank(cell:Dictionary,seed_value:int)->bool:
 	var position:=Grid.center(int(cell.c),int(cell.r))
 	return preload("res://scripts/coastal_habitats.gd").kind(position,seed_value) in [1,6,8]
 
+static func bank_resident(cell:Dictionary,seed_value:int)->String:
+	if not cell.get("deposits",{}).get("fish",false) or int(cell.get("fishDepth",99))>2:return ""
+	var tile:=Vector2i(int(cell.c),int(cell.r))
+	var kind:=preload("res://scripts/coastal_habitats.gd").kind(Grid.center(tile.x,tile.y),seed_value)
+	var roll:=posmod(tile.x*73+tile.y*31+seed_value,19)
+	if roll==0 and kind in [1,4,6,8]:return "kelpie"
+	if roll<=2 and kind in [2,3,7]:return "mire_turtle"
+	if roll<9 and kind in [2,3,7]:return "otter" if roll%2==0 else "heron"
+	return ""
+
 static func stock(state: Dictionary,cell: Dictionary) -> float:
 	if not state.has("fishStocks"):state.fishStocks={}
 	var key:=str(cell.c)+":"+str(cell.r)
@@ -84,7 +94,20 @@ static func stock(state: Dictionary,cell: Dictionary) -> float:
 		var previous: Dictionary=state.fishStocks[key]
 		if previous.until>state.time:return previous.amount
 		state.fishStocks.erase(key)
-	return 112.0 if state.has("seed") and seal_bank(cell,int(state.seed)) else 96.0
+	if state.has("seed"):
+		if seal_bank(cell,int(state.seed)):return 112.0
+		if bank_resident(cell,int(state.seed)) in ["otter","heron"]:return 108.0
+	return 96.0
+
+static func take_catch(state:Dictionary,cell:Dictionary,demand:float)->float:
+	if not cell.get("deposits",{}).get("fish",false):return 0.0
+	var available:=stock(state,cell)
+	var caught:=clampf(demand,0.0,available)
+	if caught<=0:return 0.0
+	var remaining:=available-caught
+	var recovery:=85 if bank_resident(cell,int(state.get("seed",0)))=="mire_turtle" else 120
+	state.fishStocks[str(cell.c)+":"+str(cell.r)]={"amount":remaining,"until":state.time+(recovery if remaining<=0 else 86400)}
+	return caught
 
 static func harvest(cells: Array,state: Dictionary,city: Dictionary,b: Dictionary,definition: Dictionary,dt: float,nav: LocalNavigation,work_rate:=1.) -> float:
 	var world: Dictionary=city.world
@@ -123,10 +146,7 @@ static func harvest(cells: Array,state: Dictionary,city: Dictionary,b: Dictionar
 		if target==null or not target.deposits.get("fish",false) or stock(state,target)<=0:worker.phase="seek";return 0.0
 		worker.working=true;worker.action="fishing";b.status="Püüab kaldalt" if age==0 else ERA_TEXT[clampi(age,0,6)];worker.work+=dt*work_rate/4.5
 		if worker.work>=definition.cycle:
-			var available:=stock(state,target)
-			worker.carried=minf(float(definition.rate)*(1+mini(7,int(target.fishDepth)-1)*0.3),available)
-			var remaining:=available-float(worker.carried)
-			state.fishStocks[str(target.c)+":"+str(target.r)]={"amount":remaining,"until":state.time+(120 if remaining<=0 else 86400)}
+			worker.carried=take_catch(state,target,float(definition.rate)*(1+mini(7,int(target.fishDepth)-1)*0.3))
 			worker.trip=worker.tripTotal;worker.phase="return";worker.work=0.0
 		return 0.0
 	if worker.phase=="return":

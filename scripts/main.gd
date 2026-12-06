@@ -139,6 +139,7 @@ var landmark_markers: Dictionary={}
 var landmark_stamp: String=""
 var army_root: Node3D
 var army_markers: Dictionary={}
+var campaign_pick=preload("res://scripts/campaign_army_selection.gd").new()
 var army_select: OptionButton
 var army_command_mode:=false
 var selected_entity: String="settler"
@@ -1019,13 +1020,20 @@ func begin_army_order() -> void:
 func order_army(destination: Vector2i) -> void:
 	var army: Variant=selected_army()
 	if army==null:army_command_mode=false;return
-	var path: Variant=Grid.find_path(grid,Vector2i(int(army.c),int(army.r)),destination,Geography.traversable_cell)
-	if path==null:update_status(movement_route_error(destination));return
-	army.path=[]
-	for cell in path:army.path.append({"c":cell.x,"r":cell.y})
-	army.stance="move";army.autoExplore=false
+	var count:=0
+	var blocked:=0
+	for group:Dictionary in game.armies:
+		if int(group.team)!=0 or group.get("embarked")!=null or not army_has_units(group):continue
+		if campaign_pick.ids.is_empty():
+			if not is_same(group,army):continue
+		elif not campaign_pick.ids.has(int(group.get("id",0))):continue
+		var path:Variant=Grid.find_path(grid,Vector2i(int(group.c),int(group.r)),destination,Geography.traversable_cell)
+		if path==null:blocked+=1;continue
+		group.path=[]
+		for cell in path:group.path.append({"c":cell.x,"r":cell.y})
+		group.stance="move";group.autoExplore=false;count+=1
 	army_command_mode=false
-	update_status("Väe teekond: %d ruutu." % army.path.size())
+	update_status(movement_route_error(destination) if count==0 else "Liikumiskäsk · %d väge" % count+(" · %d teeta" % blocked if blocked else ""))
 
 func selected_ship() -> Variant:
 	for ship in game.get("ships",[]):
@@ -1048,13 +1056,13 @@ func begin_ship_order() -> void:
 	if selected_ship()==null:update_status("Vali laev.");return
 	if detail_mode:toggle_detail()
 	ship_command_mode=true;army_command_mode=false;settler_command_mode=false
-	update_status("Vali mereruut või maabumiseks kõrvalolev maismaa.")
+	update_status("Vali püügiks kalaga mereruut. Paat toob saagi kodusadamasse." if selected_ship().kind=="fishing_boat" else "Vali mereruut või maabumiseks kõrvalolev maismaa.")
 
 func stop_selected_ship() -> void:
 	if detail_inspection:return
 	var ship: Variant=selected_ship()
 	if ship==null:return
-	ship.path=[];ship_command_mode=false;update_status("Laev peatub.")
+	ship.path=[];ship.erase("fishingTrip");ship_command_mode=false;update_status("Laev peatub.")
 
 func embark_ship(kind: String) -> void:
 	var ship: Variant=selected_ship()
@@ -1071,6 +1079,10 @@ func order_ship(destination: Vector2i) -> void:
 	var ship: Variant=selected_ship()
 	if ship==null:return
 	var cell: Dictionary=grid[destination.y*Grid.COLS+destination.x]
+	if cell.land and ship.kind=="fishing_boat":
+		var error:=Naval.return_fishing_boat(game,ship,destination,grid,ensure_sea_distances())
+		if error.is_empty():ship_command_mode=false
+		update_status(error if not error.is_empty() else "Kalapaat naaseb sadamasse.");return
 	if cell.land:
 		var cargo: Variant=ship.get("cargo")
 		var reveal=func(team,p,radius):Campaign.reveal(game,int(team),int(p.c),int(p.r),int(radius))
@@ -1082,7 +1094,12 @@ func order_ship(destination: Vector2i) -> void:
 		ship_command_mode=false;refresh_fog();refresh_army_options();refresh_settler_options();update_marker();update_status("Reisija maabus.");return
 	var path: Variant=Naval.sea_path(grid,ensure_sea_distances(),game.research[int(ship.team)].known,Vector2i(int(ship.c),int(ship.r)),destination)
 	if path==null:update_status("Seda mereteed ei saa veel läbida. Varased laevad peavad hoiduma ranniku lähedale.");return
-	ship.path=path;ship_command_mode=false;update_status("Laev sai liikumiskäsu.")
+	ship.path=path;ship_command_mode=false
+	if ship.kind=="fishing_boat" and cell.get("deposits",{}).get("fish",false):
+		ship.fishingTrip={"c":destination.x,"r":destination.y,"returning":false,"work":0.0}
+		update_status("Püügireis algas. Paat toob saagi linna ja sõidab tagasi.")
+	else:
+		ship.erase("fishingTrip");update_status("Laev sai liikumiskäsu.")
 
 func selected_merchant() -> Variant:
 	for cargo in game.get("shipments",[]):
@@ -1127,6 +1144,7 @@ func select_army_at(tile: Vector2i) -> bool:
 func select_army_for_ui(index: int) -> void:
 	if index<0 or index>=army_select.item_count:return
 	army_select.select(index)
+	campaign_pick.ids.clear();campaign_pick.ids[int(selected_army().get("id",0))]=true
 	if detail_mode:toggle_detail()
 	if settler_mode:switch_city(city_select.selected)
 	selected_entity="army";army_command_mode=false
@@ -1492,6 +1510,7 @@ func update_army_markers() -> void:
 			WorldMarkerModels.add_people(icon,kind,int(army.team),upgrade);icon.set_meta("kind",kind);icon.set_meta("upgrade",upgrade)
 		var world_pos:=pos+Vector3(CELL_SIZE/2,0,CELL_SIZE/2)
 		icon.position=world_pos+Vector3(0,world_marker_height(world_pos),0)
+		campaign_pick.mark(icon,selected_entity=="army" and int(army.team)==0 and campaign_pick.ids.has(int(army.get("id",0))))
 		if not army.path.is_empty():
 			var next: Dictionary=army.path[0]
 			var goal:=cell_position(Vector2i(int(next.c),int(next.r)))+Vector3(CELL_SIZE/2,0,CELL_SIZE/2)
@@ -1637,7 +1656,7 @@ func build_ui() -> void:
 		if kind in ["militia","transport","warship"] or not unit.has("time"):continue
 		ActionArt.add_choice(unit_select,ActionArt.unit(kind),unit.name)
 		unit_select.set_item_metadata(unit_select.item_count-1,kind)
-	for kind in ["transport","warship"]:
+	for kind in Naval.SHIPS.data:
 		ActionArt.add_choice(unit_select,ActionArt.unit(kind),Naval.SHIPS.data[kind].name);unit_select.set_item_metadata(unit_select.item_count-1,kind)
 	training_box.add_child(unit_select)
 	grade_select=OptionButton.new()
@@ -1891,6 +1910,7 @@ func _input(event: InputEvent) -> void:
 		wall_stroke=[];clear_wall_preview()
 
 var ordering_battle_front:=false
+var battle_double_click:=false
 
 func _unhandled_input(event: InputEvent) -> void:
 	if menu_open or generation_thread!=null or is_instance_valid(house_designer_layer):return
@@ -1899,26 +1919,33 @@ func _unhandled_input(event: InputEvent) -> void:
 	if battle_view!=null:
 		if event is InputEventKey and event.pressed and not event.echo:
 			if event.keycode==KEY_SPACE:toggle_simulation_pause()
-			elif event.keycode>=KEY_1 and event.keycode<=KEY_4:battle_view.select_group(event.keycode-KEY_1)
+			elif event.keycode>=KEY_1 and event.keycode<=KEY_9:battle_view.control_group(event.keycode-KEY_1+1,event.ctrl_pressed)
+			elif event.ctrl_pressed and event.keycode==KEY_A:battle_view.select_group(0)
 			elif event.keycode==KEY_F:
 				var unit: Variant=battle_view.current_squad()
 				if unit!=null:camera_target=Vector3(unit.x,0,unit.z);update_camera()
 			elif event.keycode==KEY_G and game.battle.get("result")!=null:close_battle_view()
 		if event is InputEventMouseButton:
-			if event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
-				if event.pressed:dragging=true;drag_button=event.button_index;drag_origin=event.position;drag_moved=false;ordering_battle_front=event.shift_pressed and drag_button==MOUSE_BUTTON_RIGHT
+			if event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT,MOUSE_BUTTON_MIDDLE]:
+				if event.pressed:
+					dragging=true;drag_button=event.button_index;drag_origin=event.position;drag_moved=false
+					ordering_battle_front=drag_button==MOUSE_BUTTON_RIGHT;battle_double_click=event.double_click
 				else:
 					if drag_button!=event.button_index:return
 					dragging=false
 					if drag_moved and ordering_battle_front:
 						battle_view.standards.clear_preview();battle_view.order_front(drag_origin,event.position)
-					elif not drag_moved:battle_view.handle_click(event.position,event.button_index==MOUSE_BUTTON_RIGHT)
+					elif drag_moved and drag_button==MOUSE_BUTTON_LEFT:
+						battle_view.standards.clear_preview();battle_view.select_box(drag_origin,event.position,event.shift_pressed)
+					elif not drag_moved and drag_button!=MOUSE_BUTTON_MIDDLE:
+						battle_view.handle_click(event.position,drag_button==MOUSE_BUTTON_RIGHT,event.shift_pressed,battle_double_click,event.alt_pressed)
 					drag_button=0
 			elif event.button_index==MOUSE_BUTTON_WHEEL_UP and event.pressed:zoom=maxf(18,zoom*0.85);update_camera()
 			elif event.button_index==MOUSE_BUTTON_WHEEL_DOWN and event.pressed:zoom=minf(500,zoom*1.18);update_camera()
 		elif event is InputEventMouseMotion and dragging:
 			if event.position.distance_to(drag_origin)>6:drag_moved=true
 			if drag_moved and ordering_battle_front:battle_view.standards.preview(drag_origin,event.position)
+			elif drag_moved and drag_button==MOUSE_BUTTON_LEFT:battle_view.standards.marquee(drag_origin,event.position)
 			elif drag_moved:
 				var plane:=Plane(Vector3.UP,camera_target.y)
 				var old_point: Variant=plane.intersects_ray(camera.project_ray_origin(event.position-event.relative),camera.project_ray_normal(event.position-event.relative))
@@ -1975,7 +2002,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			var next:=zoom+(3.83 if detail_mode else 1.64)*maxf(0.01,event.factor)
 			if detail_mode and next>=430.5:toggle_detail()
 			else:zoom=minf(430.5 if detail_mode else 294.6,next);update_camera()
+		elif event.button_index==MOUSE_BUTTON_MIDDLE:
+			dragging=event.pressed;drag_button=MOUSE_BUTTON_MIDDLE if event.pressed else 0;drag_origin=event.position;drag_moved=false
 		elif event.button_index == MOUSE_BUTTON_LEFT:
+			if event.pressed:campaign_pick.dragging=not detail_mode and not settler_mode and not build_placement_mode and (selected_entity=="army" or event.shift_pressed)
 			var field_mode: bool=build_placement_mode and can_build_on_detail() and city_created and not settler_mode and build_select.get_item_metadata(build_select.selected)=="field"
 			var wall_mode: bool=wall_drawing_active()
 			if wall_mode and event.pressed:
@@ -1990,7 +2020,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				dragging=true;drag_button=event.button_index;drag_origin=event.position;drag_moved=false;drag_double_click=event.double_click
 			elif drag_button==event.button_index:
 				dragging=false
-				if not drag_moved:
+				if campaign_pick.box!=null:campaign_pick.box.hide()
+				if campaign_pick.dragging and drag_moved:campaign_pick.pick(self,event.position,event.shift_pressed,true)
+				elif not drag_moved and not detail_mode and not settler_mode and not (army_command_mode or ship_command_mode or settler_command_mode) and not drag_double_click and campaign_pick.pick(self,event.position,event.shift_pressed,false):pass
+				elif not drag_moved:
 					var open_tile: bool=drag_double_click and not detail_mode and not (army_command_mode or settler_command_mode or ship_command_mode or build_placement_mode)
 					select_destination(event.position)
 					if open_tile:open_selected_tile()
@@ -2000,6 +2033,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if dragging:
 			if event.position.distance_to(drag_origin)>6:drag_moved=true
 			if not drag_moved:return
+			if campaign_pick.dragging and drag_button==MOUSE_BUTTON_LEFT and not detail_mode:
+				campaign_pick.rectangle(self,event.position);return
 			var plane:=Plane(Vector3.UP,camera_target.y)
 			var old_point: Variant=plane.intersects_ray(camera.project_ray_origin(event.position-event.relative),camera.project_ray_normal(event.position-event.relative))
 			var new_point: Variant=plane.intersects_ray(camera.project_ray_origin(event.position),camera.project_ray_normal(event.position))
@@ -2417,6 +2452,9 @@ func show_tile_info(tile: Vector2i) -> void:
 	if cell.get("mountain",false):terrain_name="Mäestik"
 	elif cell.get("river",false):terrain_name="Jõgi"
 	var description: String=", ".join(resources) if not resources.is_empty() else "ressursse ei leitud"
+	var resident:=Fishery.bank_resident(cell,int(game.seed))
+	var clues:={"kelpie":"Veehobune · peletab kalapaate", "mire_turtle":"Sookilpkonn · kalavaru taastub kiiremini", "heron":"Haigur · kalarikas madalik", "otter":"Saarmas · kalarikas madalik"}
+	if clues.has(resident):description+=" · "+str(clues[resident])
 	update_status("Ruut %d:%d · %s · %s" % [tile.x+1,tile.y+1,terrain_name,description])
 
 
@@ -2895,6 +2933,7 @@ func start_generation() -> void:
 	begin_world_generation(world_seed)
 
 func begin_world_generation(world_seed: int,saved_world: Dictionary={}) -> void:
+	campaign_pick.clear()
 	if generation_thread!=null:return
 	paused=true
 	generate_button.disabled=true
@@ -5378,6 +5417,12 @@ func shore_placement(city: Dictionary,type: String,p: Vector2,heights: Array,ang
 	var ocean=func(x,z):return DetailTerrainScript.visual_sample(visual,x,z).w<0.0
 	var river:=river_navigation_for(int(city.c),int(city.r),heights)
 	if type in ["fisher","harbor"]:
+		if type=="harbor":
+			var sea_exit:=false
+			for d:Vector2i in Naval.SEA_NEIGHBORS:
+				var tile:=Vector2i(city.c,city.r)+d
+				if tile.x>=0 and tile.y>=0 and tile.x<Grid.COLS and tile.y<Grid.ROWS and not grid[tile.y*Grid.COLS+tile.x].land:sea_exit=true;break
+			if not sea_exit:return {"error":"Sadam vajab kõrvalolevat mereruutu, kuhu laev vette lasta."}
 		return ShorePlacement.inland(type,p,surface,detail,ocean,river.nearest,angle,sea_possible)
 	var sea:=ShorePlacement.sea(type,p,surface,detail,ocean)
 	if not sea.has("error"):return sea
@@ -5946,7 +5991,7 @@ func tick_city_districts(parent: Dictionary,delta: float,production_dt: float,ba
 			var visible:Dictionary=district.duplicate();visible.builderAgents=[]
 			for worker in parent.get("builderAgents",[]):
 				if int(worker.c)==int(district.c) and int(worker.r)==int(district.r):visible.builderAgents.append(worker)
-			visible.trainingAgent=parent.get("trainingAgent");view.update_trainer(visible,elapsed,int(game.ages[int(parent.team)]))
+			visible.training=parent.get("training",[]);visible.trainingAgent=parent.get("trainingAgent");view.update_trainer(visible,elapsed,int(game.ages[int(parent.team)]))
 			view.play_deliveries(runtime.production.delivery_points)
 			view.update_builder(visible,elapsed,int(game.ages[int(parent.team)]));view.update_workers(district,elapsed,int(game.ages[int(parent.team)]),nav);view.update_building_animations(elapsed)
 			if changed:view.sync_removed_resources(district.world.resources,elapsed,district.economy.buildings)

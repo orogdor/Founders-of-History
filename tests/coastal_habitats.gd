@@ -18,7 +18,7 @@ func check_reed_cover()->void:
 	heights.resize(81)
 	heights.fill(.42)
 	var counts:={}
-	for tile:Vector2i in [Vector2i(5,4),Vector2i(172,4)]:
+	for tile:Vector2i in [Vector2i(30,3),Vector2i(50,3)]:
 		var kind:=Coast.kind(Coast.local_at(tile,Vector2.ZERO),347)
 		var cover:=Cover.new()
 		cover.setup(tile.x,tile.y,"sea",heights,[],1.0,PackedVector4Array(),[],347,true)

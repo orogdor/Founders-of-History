@@ -781,7 +781,7 @@ func choose_building(index: int, request_import := true, from_designer := false)
 			return
 	host.build_select.select(index);host.update_field_controls(index)
 	host.clear_building_preview();host.build_angle=null;host.wall_interior_flipped=false;host.build_placement_mode=true
-	host.update_status("Klõpsa ühe vallilõigu jaoks või lohista pikem vall · C kuju · T tase · R sisekülg." if type in ["palisade","stonewall","reinforced_wall"] else "Klõpsa vallile torni kinnitamiseks või vali vaba ehituskoht." if type in ["watchtower","stonetower"] else "Vali detailkaardil ehituskoht · Ctrl + hiireratas pöörab." if type!="field" else "Lohista detailkaardile põllu ala · Ctrl + hiireratas pöörab.")
+	host.update_status("Vali kuiv koht kuni 32 m merest. Laevu saab ehitada valmis sadama paneelist." if type=="harbor" else "Vali kuiv koht mere või jõe lähedal. Mererannal saab kalurimajas ehitada paadi." if type=="fisher" else "Paiguta paadisild otse veepiirile, et üks ots jääks kaldale." if type=="dock" else "Klõpsa ühe vallilõigu jaoks või lohista pikem vall · C kuju · T tase · R sisekülg." if type in ["palisade","stonewall","reinforced_wall"] else "Klõpsa vallile torni kinnitamiseks või vali vaba ehituskoht." if type in ["watchtower","stonetower"] else "Vali detailkaardil ehituskoht · Ctrl + hiireratas pöörab." if type!="field" else "Lohista detailkaardile põllu ala · Ctrl + hiireratas pöörab.")
 
 func populate_villages() -> void:
 	var research: Dictionary=host.game.research[0]

@@ -45,6 +45,8 @@ const Standards = preload("res://scripts/battle_standards.gd")
 const GROUPS = ["all","foot","missile","mounted"]
 const GROUP_NAMES = ["Kõik salgad","Jalavägi","Laskurid ja suurtükid","Ratsavägi ja sõidukid"]
 var group_filter := ""
+var picked_sources:Dictionary={}
+var control_groups:Dictionary={}
 var group_buttons: Array[Button] = []
 var readiness: Label
 var standards
@@ -165,7 +167,7 @@ func build_ui() -> void:
   button.size_flags_horizontal=Control.SIZE_EXPAND_FILL;button.custom_minimum_size.y=35
   button.pressed.connect(select_group.bind(i));groups.add_child(button);group_buttons.append(button)
  readiness=Label.new();readiness.add_theme_font_size_override("font_size",14);readiness.add_theme_color_override("font_color",Color("d8c69c"));body.add_child(readiness)
- selection=OptionButton.new();selection.item_selected.connect(select_squad);body.add_child(selection)
+ selection=OptionButton.new();selection.tooltip_text="Lohista vasakuga valikukast. Shift lisab, topeltklõps valib sama liigi, Alt-klõps terve armee. Ctrl + number salvestab rühma. Paremklõps annab käsu, lohistamine määrab suuna. Keskmine nupp liigutab kaamerat.";selection.item_selected.connect(select_squad);body.add_child(selection)
  var row:=HBoxContainer.new();body.add_child(row)
  formation=OptionButton.new();formation.size_flags_horizontal=Control.SIZE_EXPAND_FILL;formation.item_selected.connect(select_formation);row.add_child(formation)
  mode=OptionButton.new();mode.add_item("Automaatne");mode.add_item("Manuaalne");mode.item_selected.connect(select_mode);row.add_child(mode)
@@ -210,6 +212,7 @@ func select_squad(index: int) -> void:
 
 func is_selected(unit: Dictionary) -> bool:
  if not Orders.available(unit):return false
+ if group_filter=="picked":return picked_sources.has(int(unit.source))
  return int(unit.source)==selected_source if group_filter.is_empty() else group_filter=="all" or Orders.group_of(unit)==group_filter
 
 func command_units() -> Array:
@@ -217,6 +220,71 @@ func command_units() -> Array:
  for unit in battle.squads:
   if is_selected(unit) and Orders.can_order(unit):result.append(unit)
  return result
+
+func apply_mouse_selection(matches:Array, additive:bool, toggle_single:=false)->void:
+ var ids:Dictionary={}
+ if additive:
+  for unit in battle.squads:
+   if is_selected(unit):ids[int(unit.source)]=true
+ for unit in matches:
+  if not Orders.available(unit):continue
+  var id:=int(unit.source)
+  if toggle_single and additive and ids.has(id):ids.erase(id)
+  else:ids[id]=true
+ picked_sources=ids
+ group_filter="picked"
+ selected_source=-1 if ids.is_empty() else int(ids.keys()[0])
+ if ids.size()==1:group_filter=""
+ formation_stamp=""
+ refresh_ui();standards.queue_redraw()
+
+func in_screen_box(unit:Dictionary,rect:Rect2)->bool:
+ var camera:Camera3D=host.camera
+ var base:=Vector3(unit.x,ground(unit.x,unit.z),unit.z)
+ if not camera.is_position_behind(base) and rect.has_point(camera.unproject_position(base)):return true
+ for man in unit.get("men",[]):
+  if float(man.hp)<=0 or man.get("escaped",false):continue
+  var at:=Vector3(man.x,base.y+.6,man.z)
+  if not camera.is_position_behind(at) and rect.has_point(camera.unproject_position(at)):return true
+ return false
+
+func select_box(start:Vector2,finish:Vector2,additive:bool)->void:
+ var matches:Array=[]
+ var rect:=Rect2(start,finish-start).abs()
+ for unit in battle.squads:
+  if Orders.available(unit) and in_screen_box(unit,rect):matches.append(unit)
+ apply_mouse_selection(matches,additive)
+
+func select_point(unit:Dictionary,additive:bool,same_kind:bool,whole_army:bool)->void:
+ if not same_kind and not whole_army:
+  apply_mouse_selection([unit],additive,true);return
+ var matches:Array=[]
+ var visible_area:=get_viewport().get_visible_rect()
+ for candidate in battle.squads:
+  if not Orders.available(candidate):continue
+  if whole_army:
+   if squad_army(candidate)==squad_army(unit):matches.append(candidate)
+  elif candidate.kind==unit.kind and in_screen_box(candidate,visible_area):matches.append(candidate)
+ apply_mouse_selection(matches,additive)
+
+func squad_army(unit:Dictionary)->int:
+ var source:=int(unit.source)
+ if source>=0 and source<host.game.units.size():return int(host.game.units[source].get("armyId",0))
+ return int(unit.get("armyId",0))
+
+func control_group(slot:int,store_selection:bool)->void:
+ if store_selection:
+  var members:Dictionary={}
+  for unit in command_units():members[int(unit.source)]=true
+  if members.is_empty():control_groups.erase(slot)
+  else:control_groups[slot]=members
+  status.text="Rühm %d · %d salka" % [slot,members.size()]
+ elif control_groups.has(slot):
+  var matches:Array=[]
+  for unit in battle.squads:
+   if Orders.available(unit) and control_groups[slot].has(int(unit.source)):matches.append(unit)
+  apply_mouse_selection(matches,false)
+ elif slot>=1 and slot<=GROUPS.size():select_group(slot-1)
 
 func select_group(index: int) -> void:
  if battle.get("result")!=null or index<0 or index>=GROUPS.size():return
@@ -511,7 +579,7 @@ func refresh_ui() -> void:
   if int(selection.get_item_metadata(i))==selected_source:selection.select(i);break
  if not group_filter.is_empty():
   selection.select(-1)
-  selection.text=GROUP_NAMES[GROUPS.find(group_filter)]+" · %d salka" % units.size()
+  selection.text=("Valik" if group_filter=="picked" else GROUP_NAMES[GROUPS.find(group_filter)])+" · %d salka" % units.size()
  show_readiness(units)
  var unit=current_squad();craft.visible=group_filter.is_empty() and battle.get("fortress") is Dictionary and unit!=null and int(unit.team)!=int(battle.fortress.team) and battle.get("result")==null
  if battle.get("result")!=null:
@@ -608,20 +676,33 @@ func issue_move(at: Vector2,facing: Variant=null) -> void:
  else:status.text=("Hoia määratud rinnet" if facing!=null else "Liikumiskäsk")+" · %d salka" % count
  standards.queue_redraw()
 
-func handle_click(screen: Vector2,order: bool) -> void:
+func handle_click(screen: Vector2,order: bool,additive:=false,same_kind:=false,whole_army:=false) -> void:
  if battle.get("result")!=null:return
  var hit: Variant=ground_hit(screen)
  if hit==null:return
- var clicked: Variant=standards.pick(screen);var nearest:=8.0
+ var clicked: Variant=standards.pick(screen)
+ if clicked==null:
+  var pixel_distance:=13.0
+  for unit in battle.squads:
+   if float(unit.hp)<=0 or unit.get("reserve",false) or unit.get("retreated",false):continue
+   if not order and int(unit.team)!=0:continue
+   var y:=ground(unit.x,unit.z)+.7
+   for man in unit.get("men",[]):
+    if float(man.hp)<=0 or man.get("escaped",false):continue
+    var at:=Vector3(man.x,y,man.z)
+    if host.camera.is_position_behind(at):continue
+    var distance:float=host.camera.unproject_position(at).distance_to(screen)
+    if distance<pixel_distance:pixel_distance=distance;clicked=unit
+ var nearest:=8.0
  if clicked==null:
   for unit in battle.squads:
    if float(unit.hp)<=0 or unit.get("reserve",false) or unit.get("retreated",false):continue
    var distance:=Vector2(float(unit.x)-hit.x,float(unit.z)-hit.z).length()
    if distance<nearest:nearest=distance;clicked=unit
- if not order and clicked!=null and int(clicked.team)==0:
-  if Orders.available(clicked):group_filter="";selected_source=int(clicked.source);formation_stamp="";refresh_ui()
+ if not order:
+  if clicked!=null and Orders.available(clicked):select_point(clicked,additive,same_kind,whole_army)
+  elif not additive:apply_mouse_selection([],false)
   return
- if not order and clicked==null:return
  if clicked!=null and int(clicked.team)!=0:
   var units:=command_units()
   if units.is_empty():return

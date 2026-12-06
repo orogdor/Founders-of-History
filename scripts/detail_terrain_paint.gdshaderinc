@@ -66,7 +66,8 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
  vec2 coast_uv=(point+shoreline_warp*4.6+vec2(brush,broad)*.55)/coast_repeat;
  vec2 coast_dx=dFdx(coast_uv), coast_dy=dFdy(coast_uv);
  float proximity=raw_height<6.0 ? coast_proximity(atlas) : 0.0;
- float sand=(1.0-smoothstep(.95+shore_variation,2.70+shore_variation,raw_height))*proximity;
+ float width=coastal_width(atlas);
+ float sand=(1.0-smoothstep(.95*width+shore_variation,2.70*width+shore_variation,raw_height))*proximity;
  float relief=mix(0.5,ground.a,near_amount);
  float tide=smoothstep(.02,.84,raw_height+(brush-.5)*.18);
  if(sand>0.001){

@@ -70,6 +70,12 @@ func map_position(point: Dictionary, bounds: Rect2) -> Vector2:
 		clampf(inverse_lerp(f.minX, f.maxX, point.x),0,1),
 		clampf(inverse_lerp(f.minZ, f.maxZ, point.z),0,1))
 
+var selection_box:=Rect2()
+
+func marquee(start:Vector2,finish:Vector2)->void:
+	selection_box=Rect2(start,finish-start).abs()
+	queue_redraw()
+
 var drag_arrow := PackedVector2Array()
 
 func preview(start: Vector2, finish: Vector2) -> void:
@@ -77,12 +83,16 @@ func preview(start: Vector2, finish: Vector2) -> void:
 	queue_redraw()
 
 func clear_preview() -> void:
+	selection_box=Rect2()
 	drag_arrow.clear()
 	queue_redraw()
 
 func _draw() -> void:
 	hits.clear()
 	if view == null or view.host.camera == null: return
+	if selection_box.has_area():
+		draw_rect(selection_box,Color(.55,.76,.65,.15))
+		draw_rect(selection_box,OWN,false,1.5,true)
 	if drag_arrow.size() == 2:
 		var tip := drag_arrow[1]
 		var back := (drag_arrow[0]-tip).normalized()

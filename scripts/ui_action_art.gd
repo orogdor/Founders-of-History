@@ -53,6 +53,7 @@ static func add_choice(button: OptionButton, picture: Texture2D, caption: String
 	button.get_popup().set_item_icon_max_width(button.item_count-1,28)
 
 static func unit(kind: String) -> Texture2D:
+	if kind=="fishing_boat":return texture("tech/fishing")
 	if kind in ["transport","warship"]:return texture("tech/shipbuilding")
 	var id: String="ui-art-v263_unit_"+kind
 	return texture(id if ResourceLoader.exists(ROOT+id+".webp") else "army")
