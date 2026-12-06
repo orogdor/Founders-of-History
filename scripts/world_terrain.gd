@@ -110,7 +110,7 @@ static func sample_color(cells: Array,linear_colors: PackedColorArray,x: float,z
 		var fallback_c:=clampi(floori((x-Grid.ORIGIN_X)/50.0),0,Grid.COLS-1);var fallback_r:=clampi(floori((z-Grid.ORIGIN_Z)/50.0),0,Grid.ROWS-1)
 		var fallback_index:=fallback_r*Grid.COLS+fallback_c
 		if cells[fallback_index].land:ground=linear_colors[fallback_index]
-	if height<3.4:ground=ground.lerp(light_sand,clampf((3.4-height)/1.6,0,1)*0.85)
+	if height<3.4 and weight<0.999:ground=ground.lerp(light_sand,clampf((3.4-height)/1.6,0,1)*(1.0-weight)*0.65)
 	ground*=0.92+seeded_smooth(x/17.0+20.0,z/17.0+30.0,seed)*0.14
 	return ground.linear_to_srgb()
 

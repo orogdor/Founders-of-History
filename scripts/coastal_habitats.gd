@@ -3,6 +3,20 @@ extends RefCounted
 const Grid=preload("res://scripts/campaign_grid.gd")
 const NAMES:=["Liivarand","Kliburand","Mudane lahesopp","Pilliroorand","Lubjakivipank","Luiterand","Kaljurand","Rannaniit","Rahnurand"]
 
+const GROUND_TEXTURE = preload("res://assets/painted/nature/coastal_ground.webp")
+static var water_cells:ImageTexture
+
+static func update_water_cells(grid:Array)->void:
+	var pixels:=PackedByteArray()
+	pixels.resize(grid.size())
+	for i in grid.size():
+		pixels[i]=0 if grid[i].land else 255
+	var image:=Image.create_from_data(Grid.COLS,Grid.ROWS,false,Image.FORMAT_R8,pixels)
+	if water_cells==null:
+		water_cells=ImageTexture.create_from_image(image)
+	else:
+		water_cells.set_image(image)
+
 static func phase(seed_value:int)->float:
 	return posmod(seed_value,997)*0.037
 

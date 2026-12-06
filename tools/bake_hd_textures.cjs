@@ -44,7 +44,7 @@ const defaultRole = name => {
     if (/(^|[-_])(roughness|metallic|metalness|opacity|mask|ao|orm|emission|emissive|specular)($|[-_])/.test(stem)) return "data";
     return "color";
 };
-const packedHeight = name => /^assets\/painted\/variants\/((?:.+)_atlas|(?:meadow|reed|wood|stone|plaster|tile|forest|soil|earth|weave|sand|bark|foliage|water|brick|linen|hide|metal)_[0-7])\.png$/.test(name);
+const packedHeight = name => name === "assets/painted/nature/coastal_ground.webp" || /^assets\/painted\/variants\/((?:.+)_atlas|(?:meadow|reed|wood|stone|plaster|tile|forest|soil|earth|weave|sand|bark|foliage|water|brick|linen|hide|metal)_[0-7])\.png$/.test(name);
 const artClass = name => {
     if (/wood|plank|stave|timber|bark|reed|shingle|ceiling/i.test(name)) return "wood";
     if (/cloth|linen|people|wool|silk|weave|felt|fabric/i.test(name)) return "fiber";

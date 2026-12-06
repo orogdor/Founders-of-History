@@ -8,6 +8,7 @@ const PAINTED_SHADER = preload("res://scripts/terrain3d_painted.gdshader")
 const CAMPAIGN_PAINT := "res://assets/painted/campaign/"
 const DETAIL_PAINT := "res://assets/painted/variants/"
 const NATURE_PAINT := "res://assets/painted/nature/"
+const Coast=preload("res://scripts/coastal_habitats.gd")
 const HIDDEN_WORLD_SURFACE = preload("res://scripts/terrain3d_hidden_surface.gdshader")
 
 static func available() -> bool:
@@ -176,6 +177,8 @@ static func apply_paint(surface: Resource, job: Dictionary, images: Dictionary) 
 	surface.set_shader_param("map_pixel_offset", Vector2(images.origin) / float(job.spacing))
 	surface.set_shader_param("map_size", Vector2(images.tint.get_size()))
 	surface.set_shader_param("atlas_offset", job.atlas)
+	surface.set_shader_param("coastal_ground",Coast.GROUND_TEXTURE)
+	surface.set_shader_param("coastal_water_cells",Coast.water_cells)
 	surface.set_shader_param("campaign", job.campaign)
 	for family: String in ["meadow", "forest", "soil", "sand"]:
 		var path := CAMPAIGN_PAINT + family + ".webp" if job.campaign and family != "sand" else DETAIL_PAINT + family + "_atlas.png"

@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Coast=preload("res://scripts/coastal_habitats.gd")
 const Grid=preload("res://scripts/campaign_grid.gd")
 const NEIGHBOURS={"ground_w":Vector2i.LEFT,"ground_e":Vector2i.RIGHT,"ground_n":Vector2i.UP,"ground_s":Vector2i.DOWN,
 	"ground_nw":Vector2i(-1,-1),"ground_ne":Vector2i(1,-1),"ground_sw":Vector2i(-1,1),"ground_se":Vector2i(1,1)}
@@ -56,6 +57,8 @@ static func make_material(color: Color,forest: float) -> ShaderMaterial:
 	var key:=color.to_html()+":"+str(forest)
 	if materials.has(key):return materials[key]
 	var material:=ShaderMaterial.new();material.shader=SHADER
+	material.set_shader_parameter("coastal_ground",Coast.GROUND_TEXTURE)
+	material.set_shader_parameter("coastal_water_cells",Coast.water_cells)
 	for family in FAMILIES:
 		var atlas: Texture2D=textures.get(family)
 		if atlas==null:atlas=PaintedMaterials.atlas(family)

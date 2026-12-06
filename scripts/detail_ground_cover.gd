@@ -11,7 +11,7 @@ var coast_tile:=Vector2i.ZERO
 const ROCKS := ["stone", "boulder", "ledge"]
 const SHORE_STONES := {"shingle": "stone", "shore_boulder": "boulder", "shore_shelf": "ledge"}
 const STONE_HABITATS := {"shingle":[1,6,8], "shore_boulder":[8], "shore_shelf":[4,6]}
-const FOOTPRINTS := {"shingle":0.48, "shore_boulder":1.7, "shore_shelf":4.42, "stone": 0.42, "boulder": 1.7, "ledge": 4.42, "shrub": 0.97, "drybush": 0.46, "log": 0.82}
+const FOOTPRINTS := {"rush":1.45, "shingle":0.48, "shore_boulder":1.7, "shore_shelf":4.42, "stone": 0.42, "boulder": 1.7, "ledge": 4.42, "shrub": 0.97, "drybush": 0.46, "log": 0.82}
 static var meshes: Dictionary={}
 var heights: Array=[]
 var visual_heights:=PackedVector4Array()
@@ -105,22 +105,30 @@ func setup(c: int,r: int,visual_biome: String,tile_heights: Array,water: Array,s
 	woods=biome in ["forest","taiga","jungle"];arid=biome in ["desert","mesa"];cold=biome in ["tundra","snow","snow_mountain"];dry=arid or cold or biome=="steppe"
 	coast_tile=Vector2i(c,r)
 	if near_sea:
+		var reedbed_cells:=0
+		var mudflat_cells:=0
 		for row in 13:
 			for col in 15:
 				var p:=Vector2((col-7)*15.0,(row-6)*15.0)
 				var h:=Terrain.visual_rendered_height(heights,visual_heights,p.x,p.y)
 				if h<-.45 or h>2.8:continue
 				var profile:=Coast.kind(Coast.local_at(coast_tile,p),forest_seed)
+				if profile==3:reedbed_cells+=1
+				elif profile==2:mudflat_cells+=1
 				for species:String in ["rush","marram","sea_thrift","juniper","shingle","shore_boulder","shore_shelf"]:
 					var suitable:bool=profile in STONE_HABITATS[species] if species in SHORE_STONES else Flora.matches(species,profile)
 					if not suitable:continue
 					if not habitat_anchors.has(species):habitat_anchors[species]=[]
 					habitat_anchors[species].append(p)
 		# A reed bed or shingle bank fills connected patches of suitable shore.
-		var density:={"rush":13.0,"marram":5.0,"sea_thrift":4.0,"juniper":1.3,"shingle":11.0,"shore_boulder":2.1,"shore_shelf":.32}
+		var density:={"marram":5.0,"sea_thrift":4.0,"juniper":1.3,"shingle":11.0,"shore_boulder":2.1,"shore_shelf":.32}
 		for species:String in habitat_anchors:
 			var variants:=2 if species in SHORE_STONES else 1
-			var amount:=minf(720 if species=="rush" else 480,habitat_anchors[species].size()*float(density[species]))
+			var amount:float
+			if species=="rush":
+				amount=minf(1800.0,reedbed_cells*38.0+minf(520.0,mudflat_cells*9.0))
+			else:
+				amount=minf(480.0,habitat_anchors[species].size()*float(density[species]))
 			for variant in variants:add_job(species,amount/variants,variant,species in ["shore_shelf","shore_boulder"])
 		# The landward edge may cross a tile whose centre is at sea.
 		if biome=="sea":return
@@ -146,7 +154,9 @@ func setup(c: int,r: int,visual_biome: String,tile_heights: Array,water: Array,s
 	if arid:add_job("cactus",36*(1.2 if biome=="mesa" else 2.2))
 
 func add_job(name: String,amount: float,variant: int=0,landmark:=false) -> void:
-	var target:=roundi(amount*(maxf(fraction,0.45) if landmark else fraction))
+	var share:=maxf(fraction,0.45) if landmark else fraction
+	if name=="rush" and fraction>0.0:share=maxf(fraction,.30)
+	var target:=roundi(amount*share)
 	if target<=0:return
 	var mesh:=mesh_for(name,variant)
 	if mesh==null:return
@@ -177,7 +187,11 @@ func _process(_delta: float) -> void:
 			if name in SHORE_STONES:
 				if habitat not in STONE_HABITATS[name]:continue
 			elif not Flora.matches(name,habitat):continue
-			if name=="rush" and habitat==2 and hash_value(i,seed_value,16)>.28:continue
+			if name=="rush":
+				var reed_patch:=noise((tile_origin.x+x)/24.,(tile_origin.y+z)/21.,forest_seed%199+16)
+				var acceptance:=lerpf(.20,1.0,smoothstep(.21,.64,reed_patch))
+				if habitat==2:acceptance*=.25
+				if hash_value(i,seed_value,16)>acceptance:continue
 		var meadow:=fbm(x/38,z/38,seed_value+11);var field:=chance(name,x,z,meadow,int(job.variant))
 		if hash_value(i,seed_value,3)>field:continue
 		var size:=scale_for(name,i)
@@ -188,8 +202,9 @@ func _process(_delta: float) -> void:
 		if name=="ledge" and not woods and near_tree(point,radius+3.3):continue
 		var y:=Terrain.visual_rendered_height(heights,visual_heights,x,z)
 		if littoral:
-			var minimum:=-.65 if name in SHORE_STONES else -.24 if name=="rush" else .13
-			if y<minimum or y>(4.1 if name=="juniper" else 2.2):continue
+			var minimum:=-.65 if name in SHORE_STONES else -.50 if name=="rush" else .13
+			var maximum:=4.1 if name=="juniper" else 1.75 if name=="rush" else 2.2
+			if y<minimum or y>maximum:continue
 		elif y<0.25:continue
 		var yaw:=hash_value(i,seed_value,4)*TAU
 		var basis:=Basis(Vector3.UP,yaw)

@@ -5,6 +5,7 @@ const Flora=preload("res://scripts/coastal_flora.gd")
 const Fauna=preload("res://scripts/habitat_fauna.gd")
 const Gather=preload("res://scripts/gather_rules.gd")
 const Fishery=preload("res://scripts/fishery.gd")
+const Cover=preload("res://scripts/detail_ground_cover.gd")
 var failures:=0
 
 func check(ok:bool,message:String)->void:
@@ -12,7 +13,28 @@ func check(ok:bool,message:String)->void:
 		failures+=1
 		push_error(message)
 
+func check_reed_cover()->void:
+	var heights:=[]
+	heights.resize(81)
+	heights.fill(.42)
+	var counts:={}
+	for tile:Vector2i in [Vector2i(5,4),Vector2i(172,4)]:
+		var kind:=Coast.kind(Coast.local_at(tile,Vector2.ZERO),347)
+		var cover:=Cover.new()
+		cover.setup(tile.x,tile.y,"sea",heights,[],1.0,PackedVector4Array(),[],347,true)
+		cover.set_areas([{"x":0.0,"z":0.0,"rx":10.0,"rz":10.0}])
+		while cover.current<cover.jobs.size():cover._process(.016)
+		for job:Dictionary in cover.jobs:
+			if job.name!="rush":continue
+			counts[kind]=job.count
+			for i in job.points.size():
+				check(not cover.blocked(job.points[i],job.radii[i]),"Reeds intrude into cleared plot")
+		cover.free()
+	check(int(counts.get(3,0))>=1400 and int(counts.get(2,0))>0 and int(counts.get(2,0))*2<int(counts.get(3,0)),"Reedbed and mudflat density: "+str(counts))
+
 func _initialize()->void:
+	check(Coast.GROUND_TEXTURE.get_width()>=864 and Coast.GROUND_TEXTURE.get_width()==Coast.GROUND_TEXTURE.get_height(),"Missing nine coastal surface tiles")
+	check_reed_cover()
 	var profiles:={}
 	for x in range(-620,5000,3):
 		var p:=Vector2(x,190)

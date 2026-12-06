@@ -66,6 +66,7 @@ const WorldMinimap = preload("res://scripts/world_minimap.gd")
 const WebHud = preload("res://scripts/web_hud.gd")
 const WorldVegetation = preload("res://scripts/world_vegetation.gd")
 const PaintedMaterials = preload("res://scripts/painted_building_materials.gd")
+const Coast = preload("res://scripts/coastal_habitats.gd")
 const WORLD_TERRAIN_ATLASES := {
 	"meadow": "res://assets/painted/campaign/meadow.webp",
 	"forest": "res://assets/painted/campaign/forest.webp",
@@ -403,7 +404,8 @@ func terrain_color(i: int) -> Color:
 	return Color(wooded[biome] if forest and wooded.has(biome) else palette[biome])
 
 func build_world(saved_world: Dictionary = {}) -> void:
-	RenderingServer.global_shader_parameter_set(&"founders_coast_phase",preload("res://scripts/coastal_habitats.gd").phase(int(game.seed)))
+	RenderingServer.global_shader_parameter_set(&"founders_coast_phase",Coast.phase(int(game.seed)))
+	Coast.update_water_cells(grid)
 	prepared_city_terrain.clear()
 	river_navigation_cache.clear()
 	detail_pick_heights.clear()
@@ -440,6 +442,8 @@ func build_world(saved_world: Dictionary = {}) -> void:
 				prepared_city_terrain[detail_surface_key(tile.cell.x, tile.cell.y, saved_world)] = tile
 	var mesh_instance:=MeshInstance3D.new();terrain=mesh_instance;mesh_instance.mesh=mesh
 	var ground:=ShaderMaterial.new();ground.shader=load("res://scripts/world_terrain.gdshader")
+	ground.set_shader_parameter("coastal_ground",Coast.GROUND_TEXTURE)
+	ground.set_shader_parameter("coastal_water_cells",Coast.water_cells)
 	ground.set_shader_parameter("world_center",Vector2(Grid.WORLD_CENTER_X,Grid.WORLD_CENTER_Z))
 	for family in WORLD_TERRAIN_ATLASES:
 		ground.set_shader_parameter("painted_" + family, load(WORLD_TERRAIN_ATLASES[family]))

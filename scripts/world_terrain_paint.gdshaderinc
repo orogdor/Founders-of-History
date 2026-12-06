@@ -54,19 +54,18 @@ vec3 paint_world(vec3 surface_pos, vec3 surface_normal, vec3 base_color, float r
   surface_height=mix(surface_height,stone.a,rock);
  }
  vec3 col=mix(land,mix(land,vec3(0.31,0.27,0.25),0.37)*(0.90+mid*0.16),scree_cover*0.75);col=mix(col,rock_col,rock);
- // The original coast blends over a finer terrain mesh; keep that soft
- // transition while the Godot mesh uses a coarser adaptive shoreline.
- float beach=(1.0-smoothstep(0.7,5.8,raw_height))*0.69;
- if(beach>0.02){
-  vec4 sand=painted_regions(painted_sand,pigment_uv/125.0,lp/420.0);
-  vec3 shore_rock=texture(painted_stone,pigment_uv/83.0).rgb;
-  vec3 coast=coastal_paint(lp,mix(beach_color.rgb,sand.rgb,.35),shore_rock,mid,smoothstep(.7,4.0,raw_height),broad);
-  col=mix(col,coast,min(1.0,beach*1.32));
-  surface_height=mix(surface_height,sand.a,beach);
+ vec2 coast_uv=(lp+vec2(broad,mid)*2.0)/18.0;
+ vec2 coast_dx=dFdx(coast_uv),coast_dy=dFdy(coast_uv);
+ float proximity=raw_height<22.0 ? coast_proximity(lp) : 0.0;
+ float beach=(1.0-smoothstep(2.7,8.2,raw_height))*proximity;
+ if(beach>0.001){
+  vec4 coast=coastal_paint(lp,coast_uv,coast_dx,coast_dy,smoothstep(.7,3.5,raw_height),broad*.66+mid*.34);
+  col=mix(col,coast.rgb,beach);
+  surface_height=mix(surface_height,coast.a,beach);
  }
  vec3 geometric=cross(dFdx(surface_pos),dFdy(surface_pos));
  float steep=1.0-abs(geometric.y)/max(length(geometric),0.00001);
- float shore_face=raw_height<22.0 ? coastal_bedrock(lp)*(1.0-smoothstep(8.0,22.0,raw_height)) : 0.0;
+ float shore_face=raw_height<22.0 ? proximity*coastal_bedrock(lp)*(1.0-smoothstep(8.0,22.0,raw_height)) : 0.0;
  float exposure=max(cliff_exposure,shore_face)*smoothstep(0.09,0.36,max(slope,steep));
  if(exposure>0.001){
   vec2 strata=vec2(dot(lp,vec2(0.034,0.023)),-elev*0.036);
