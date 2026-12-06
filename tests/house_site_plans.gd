@@ -32,6 +32,39 @@ func _initialize() -> void:
 	Sites.update_stock_houses({"economy":{"buildings":old_houses}})
 	assert(old_houses[0].houseDesignV354.streetHouse and old_houses[0].houseDesignV354.yard==previous.yard)
 	assert(old_houses[1].houseDesignV354==custom)
+	var legacy:=Sites.Period.get_plan("house@2")
+	var fitted:=legacy.duplicate(true)
+	fitted.items.append({"type":"shelf","point":{"x":350,"y":210}})
+	var manual:=fitted.duplicate(true)
+	manual.wallScale=172
+	var old_fitted:={"type":"house","team":0,"x":37.,"z":0.,"hp":350,"ownerInvestments":1,"ownerFamily":"7","houseDesignV354":fitted}
+	var hand_drawn:={"type":"house","team":0,"x":0.,"z":0.,"hp":350,"ownerInvestments":1,"houseDesignV354":manual}
+	var district:={"c":1,"r":0,"economy":{"buildings":[old_fitted]}}
+	var inherited:={"type":"house","team":0,"x":20.,"z":0.,"hp":327,"foodHeld":7.}
+	var city:={"id":0,"team":0,"c":0,"r":0,"economy":{"buildings":[inherited,hand_drawn],"realms":[{"resources":rich}]},"districts":{"1:0":district}}
+	var state:={"ages":[2],"seed":17}
+	var housing=preload("res://scripts/ai_housing.gd")
+	assert(housing.refresh_models(state,city,true)==2)
+	assert(inherited.houseDesignV354.streetHouse and inherited.houseDesignV354.siteShape==1 and inherited.hp==327 and inherited.foodHeld==7.)
+	assert(old_fitted.houseDesignV354.has("siteShape") and old_fitted.houseDesignV354.items.any(func(item):return item.type=="shelf") and old_fitted.ownerFamily=="7")
+	assert(hand_drawn.houseDesignV354==manual and housing.refresh_models(state,city,true)==0)
+	var former:=Sites.design("house@2",0,0)
+	former.items.pop_front()
+	var corrected:={"type":"house","x":0.,"z":0.,"hp":350,"houseDesignV354":former}
+	assert(housing.restore_stock_bed(corrected,former) and corrected.houseDesignV354.items[0].type=="bed")
+	assert(not housing.restore_stock_bed({"ownerAuto":false},former))
+	former=Sites.design("house@2",1,0)
+	former.items.pop_front()
+	var narrow_yard:Array=[]
+	for v:Array in Sites.RomanPlans.data[1].streetHouse.yardOutline:narrow_yard.append(Sites.Recipe.point(v[0],v[1]))
+	former.yard=narrow_yard
+	var json_home:Dictionary=JSON.parse_string(JSON.stringify({"type":"house","x":0,"z":0,"hp":350,"houseDesignV354":former}))
+	assert(housing.restore_stock_bed(json_home,json_home.houseDesignV354) and json_home.inheritedHouseLot and json_home.houseDesignV354.yard==JSON.parse_string(JSON.stringify(narrow_yard)))
+	for shape in 3:
+		var design:=Sites.design("house@2",shape,0)
+		var installed:={"type":"house","x":0.,"z":0.,"housePlanMode":shape+1,"houseDesignV354":design.duplicate(true)}
+		installed.houseDesignV354.items.clear()
+		assert(Sites.base_for_house(installed,2)==design)
 	var factory := Detail.new()
 	for age in 7:
 		var primary_furnishings := 0
@@ -40,6 +73,7 @@ func _initialize() -> void:
 		for shape in 3:
 			var design := Sites.design(id,shape,age%4)
 			if age==2:
+				assert(preload("res://scripts/property_fittings.gd").sleeping({"houseDesignV354":design}))
 				assert(design.ironFamily=="house" and design.roofMat=="romanTile")
 				assert(design.has("upper")== (shape==2))
 				assert(design.streetHouse)

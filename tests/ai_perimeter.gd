@@ -244,7 +244,7 @@ func run()->void:
 	var custom:=city.duplicate(true);custom.erase("aiHouseModels");custom.economy.buildings[0].houseDesignV354={"id":"house@2","rooms":[],"custom":"player"}
 	check(Housing.refresh_models(state,custom)==0 and custom.economy.buildings[0].houseDesignV354.custom=="player","Edited saved house plans remain intact")
 	var player:=city.duplicate(true);player.team=0;player.erase("aiHouseModels");player.economy.buildings[0].erase("houseDesignV354")
-	check(Housing.refresh_models(state,player)==0,"AI appearance migration does not rewrite player houses")
+	check(Housing.refresh_models(state,player)==1 and player.economy.buildings[0].houseDesignV354.has("siteShape"),"Player stock homes use the same parcel plans as rival homes")
 	coast_regressions()
 	shore_terminal_regressions()
 	print("AI_PERIMETER ",checks," checks, ",failures," failures");quit(1 if failures else 0)

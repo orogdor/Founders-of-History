@@ -72,11 +72,12 @@ static func furniture_fits(shell:Dictionary,target:Dictionary)->Dictionary:
 	elif refitted.get("upper") is Dictionary:refitted.upper.items=[]
 	return refitted
 
-static func quote(source:Dictionary,target:String,age:int)->Dictionary:
+static func quote(source:Dictionary,target:String,age:int,stock:Dictionary={})->Dictionary:
 	if source.type not in SOURCES or target not in USES or source.type==target or not source.get("ready",false) or source.get("virtual",false) or float(source.get("hp",0))<=0:return {"error":"Vali valmis hoone ja uus kasutus."}
 	var shell_type:=str(source.get("shellType",source.type))
 	var shell:Dictionary=source.get("houseDesignV354",{})
-	if shell.is_empty():shell=Period.get_plan(Period.designer_id(shell_type,age))
+	if shell.is_empty():
+		shell=preload("res://scripts/house_site_plans.gd").base_for_house(source,age,stock) if shell_type=="house" else Period.get_plan(Period.designer_id(shell_type,age))
 	var wanted:=Period.get_plan(Period.designer_id(target,age))
 	if wanted.is_empty():return {"error":"Selle hoone plaan puudub."}
 	var design:=furniture_fits(shell,wanted)
@@ -93,5 +94,9 @@ static func quote(source:Dictionary,target:String,age:int)->Dictionary:
 		site.navWidth=footprint.rx;site.navDepth=footprint.rz
 		if shell_type=="house" and int(source.get("houseUpgradeLevelV218",0))>0:site.shellScale=[1.12,1.42,1.10]
 		if source.has("shellScale"):site.shellScale=source.shellScale
+	if target=="house" and not fit:
+		var plan:=preload("res://scripts/house_site_plans.gd").base_for_house({"x":source.x,"z":source.z},age,stock)
+		site.houseDesignV354=plan;site.housePlanMode=0
+		if age==2:cost=preload("res://scripts/house_site_plans.gd").roman_cost(int(plan.siteShape),stock)
 	if source.has("freeRotationV243"):site.freeRotationV243=source.freeRotationV243
 	return {"reuse":fit,"cost":cost,"site":site}

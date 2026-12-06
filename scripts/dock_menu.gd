@@ -603,12 +603,15 @@ func refresh_build_card(city: Dictionary, entry: Dictionary) -> void:
 	if entry.has("mode_label"):
 		entry.mode_label.text=host.house_mode_name(city)
 		var preview: Control = entry.preview
-		preview.visible=host.house_mode in [1,2,3]
+		preview.visible=host.house_mode!=host.HouseSites.MANUAL
 		if preview.visible:
 			var material_index: int = host.HouseSites.recipe(city.economy.realms[city.team].resources)
 			var plan_id: String=host.house_designer_id("house",city)
-			if preview.shape!=host.house_mode-1 or preview.material_index!=material_index or preview.plan_id!=plan_id:
-				preview.shape=host.house_mode-1;preview.material_index=material_index
+			var shape:int=host.house_mode-1
+			if host.house_mode==0:
+				shape=host.HouseSites.automatic_shapes(plan_id,host.build_position,int(host.game.seed),city.economy.realms[city.team].resources)[0]
+			if preview.shape!=shape or preview.material_index!=material_index or preview.plan_id!=plan_id:
+				preview.shape=shape;preview.material_index=material_index
 				preview.floor_polygons=host.HouseSites.preview_floors(plan_id,preview.shape)
 				preview.plan_id=plan_id;preview.floor_outline=host.HouseSites.footprint(preview.shape,plan_id)
 				preview.yard=host.HouseSites.boundary(preview.shape,plan_id);preview.queue_redraw()

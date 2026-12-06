@@ -2779,8 +2779,8 @@ func _process(delta: float) -> void:
 			var rival: bool=int(city.team)>0
 			var upgrade_rule=func(ctx,type):return CityRules.urban_rule(game,ctx,city_cell_data(ctx),type,is_coast(int(ctx.c),int(ctx.r)),city_has_river(ctx),DistrictContexts.all_buildings(city))
 			AIRoadGates.tick(game,city,ensure_city_runtime,upgrade_rule)
+			AIHousing.refresh_models(game,city)
 			if rival and not city.get("reservePendingV168",false):
-				AIHousing.refresh_models(game,city)
 				AIStoneDefenses.update_builders(game,city)
 				tick_ai_field(city,city)
 				for district in city.get("districts",{}).values():tick_ai_field(district,city)
@@ -3687,7 +3687,7 @@ func refit_selected(target:String,apply:=false)->Dictionary:
 
 func refit_building(parent:Dictionary,city:Dictionary,idx:int,target:String,apply:bool,nav:LocalNavigation,passable:Callable,clear:Callable,layout:Dictionary={})->Dictionary:
 	var buildings:Array=city.economy.buildings;var source:Dictionary=buildings[idx]
-	var quote:=Refit.quote(source,target,DetailView.Period.campaign_age(game,int(city.team)))
+	var quote:=Refit.quote(source,target,DetailView.Period.campaign_age(game,int(city.team)),city.economy.realms[city.team].resources)
 	if quote.has("error"):return quote
 	if not layout.is_empty() and not AIStoneDefenses.budget_error(game,parent,quote.cost,true).is_empty():return {"error":"Linn kogub ümberehituseks materjali."}
 	var all_buildings:=DistrictContexts.all_buildings(parent);all_buildings.erase(source)
@@ -4115,7 +4115,7 @@ func apply_loaded_game() -> void:
 	for city in game.get("cities",[]):
 		DistrictContexts.restore(city)
 		HouseSites.update_stock_houses(city)
-		AIHousing.refresh_models(game,city)
+		AIHousing.refresh_models(game,city,true)
 		for district:Dictionary in DistrictContexts.contexts(city):
 			var neighbors:Array=[]
 			for fort:Dictionary in district.economy.buildings:
@@ -4719,6 +4719,7 @@ func place_city_building() -> void:
 	var result:=Economy.place_building(economy,int(city.team),type,target,passable,build_site_clear,true,cost,attachment.get("angle"))
 	if result.has("error"):update_status(result.error);return
 	if city.has("districtOf"):city.economy.buildings.append(result.building)
+	if type=="house":result.building.housePlanMode=house_mode
 	if not DetailView.saved_design_id(type,design).is_empty():result.building.houseDesignV354=design.duplicate(true)
 	if not coast_placement.is_empty():
 		for key in ["shoreAngle","landEntry","baseY","riverBankV276","inlandCoast"]:
@@ -5388,6 +5389,7 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 		if proposed.has("houseUpgradeLevelV218"):result.building.houseUpgradeLevelV218=proposed.houseUpgradeLevelV218
 		if not house_choice.is_empty():
 			result.building.houseDesignV354=house_choice.design
+			result.building.housePlanMode=0
 			result.building.aiAutoHouse=true
 		if proposed.has("buildingRotationV228"):
 			result.building.buildingRotationV228=proposed.buildingRotationV228
@@ -5852,7 +5854,7 @@ func open_type_house_designer(type: String,index: int) -> void:
 	)
 	panel.accepted.connect(func(design):
 		if not game.has("houseDesignTemplatesV354"):game.houseDesignTemplatesV354={}
-		if house_design_is_default(design):game.houseDesignTemplatesV354.erase(type)
+		if type!="house" and house_design_is_default(design):game.houseDesignTemplatesV354.erase(type)
 		else:game.houseDesignTemplatesV354[type]=design.duplicate(true)
 		if can_build_on_detail():
 			if type=="house":
@@ -5927,11 +5929,12 @@ func open_selected_house_designer() -> void:
 		panel.save_button.tooltip_text="Salvesta · "+BuildFeedback.cost_line(needed))
 	panel.reset_requested.connect(func():
 		if not buildings.has(building):return
-		var restored:=DetailView.Period.get_plan(id)
+		var restored:=HouseSites.base_for_house(building,DetailView.Period.campaign_age(game,int(city.team)),stock) if shell_type=="house" else DetailView.Period.get_plan(id)
 		var cost:=preload("res://scripts/city_properties.gd").installation_cost(installed,restored)
 		if not Economy.can_afford(stock,cost):update_status("Taastamiseks vaja · "+BuildFeedback.format(cost));return
 		Economy.spend_resources(stock,cost)
-		building.erase("houseDesignV354")
+		if shell_type=="house":building.houseDesignV354=restored.duplicate(true)
+		else:building.erase("houseDesignV354")
 		building.ownerAuto=false
 		var age:=DetailView.Period.campaign_age(game,int(city.team))
 		preload("res://scripts/city_properties.gd").refresh_fittings(building,age)
@@ -5943,8 +5946,9 @@ func open_selected_house_designer() -> void:
 		var cost:=preload("res://scripts/city_properties.gd").installation_cost(installed,design)
 		if not Economy.can_afford(stock,cost):return
 		Economy.spend_resources(stock,cost)
-		if house_design_is_default(design):building.erase("houseDesignV354")
+		if shell_type!="house" and house_design_is_default(design):building.erase("houseDesignV354")
 		else:building.houseDesignV354=design.duplicate(true)
+		if shell_type=="house":building.housePlanMode=HouseSites.MANUAL
 		building.ownerAuto=false
 		var age:=DetailView.Period.campaign_age(game,int(city.team))
 		preload("res://scripts/city_properties.gd").refresh_fittings(building,age)

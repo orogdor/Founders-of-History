@@ -15,6 +15,8 @@ var title_label: Label
 var caption: Label
 var preview: TextureRect
 var preview_path:=""
+var home_preview:SubViewportContainer
+var home_preview_id:Variant=null
 var fort_choices:HBoxContainer
 var fort_choice_key:Array=[]
 var values: Dictionary={}
@@ -228,8 +230,30 @@ func refresh() -> void:
 	if host.FortProfile.small_tower(b):title_label.text=str(definition.get("icon","⌂"))+" Väike puidust vahitorn"
 	var art:=preload("res://scripts/house_period_styles.gd").portrait_path(host.house_designer_id(str(b.type),city))
 	if art.is_empty():art="res://assets/ui/ui-art-v263_bld_%s.webp"%str(b.type)
-	if art!=preview_path:
-		preview_path=art;preview.texture=load(art) if ResourceLoader.exists(art) else null;preview.visible=preview.texture!=null
+	var show_plan:bool=b.type=="house" and not b.get("houseDesignV354",{}).is_empty()
+	if show_plan:
+		var plan:Dictionary=b.houseDesignV354
+		var mode:int=int(b.get("housePlanMode",-1))
+		var shape:int=int(plan.get("siteShape",-1))
+		var names:Array=host.HouseSites.ROMAN_NAMES if plan.get("id")=="house@2" else host.HouseSites.MODES
+		if mode==host.HouseSites.MANUAL:title_label.text+=" · Ehita ise"
+		elif shape in [0,1,2]:title_label.text+=" · "+("Automaatne · " if mode==0 else "")+str(names[shape+1])
+		if home_preview==null:
+			home_preview=preload("res://scripts/house_plan_preview.gd").new()
+			home_preview.custom_minimum_size.y=136
+			body.add_child(home_preview);body.move_child(home_preview,preview.get_index()+1)
+			home_preview.mouse_filter=Control.MOUSE_FILTER_IGNORE;home_preview.set_process(false)
+		home_preview.show()
+		var signature:=hash(plan)
+		if signature!=home_preview_id or not preview.get_meta("showing_house",false):
+			home_preview_id=signature
+			home_preview.show_design(plan)
+			home_preview.viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
+	elif home_preview!=null:home_preview.hide()
+	preview.set_meta("showing_house",show_plan)
+	if not show_plan and art!=preview_path:
+		preview_path=art;preview.texture=load(art) if ResourceLoader.exists(art) else null
+	preview.visible=not show_plan and preview.texture!=null
 	refresh_fort_choices(b,era)
 	var educational: bool=b.type in Research.EDUCATION_TYPES
 	var description: String="Eraldi põld · %s × %s ühikut" % [b.get("width",16),b.get("depth",16)] if b.type=="field" else "Põllutalu · "+str(b.get("farming",{}).get("tool","vajab eraldi põldu")) if b.type=="farm" else "Loomafarm · kariloomad, liha ja veevajadus" if b.type=="pasture" else "Tootmishoone" if not str(definition.get("out","")).is_empty() else "Haridusasutus · linna teadus ×1,5 (valmis ja aktiivne)" if educational else "Elamu · %d elanikukohta%s" % [int(Economy.house_capacity(b))," · täiustatud" if b.get("houseUpgradeLevelV218",0) else ""] if b.type=="house" else "Linna peahoone" if b.type=="hall" else "Linnahoone"

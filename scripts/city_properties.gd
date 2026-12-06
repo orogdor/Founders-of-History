@@ -15,6 +15,7 @@ static func actual_plan(b:Dictionary,age:int)->Dictionary:
 	var plan:Dictionary=b.get("houseDesignV354",{})
 	if plan.has("items"):return plan
 	var shell:=str(b.get("shellType",b.type))
+	if shell=="house":return preload("res://scripts/house_site_plans.gd").base_for_house(b,age)
 	var id:=Period.designer_id("tailor" if shell=="tannery" else shell,age)
 	return Period.get_plan(id)
 

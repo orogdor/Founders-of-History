@@ -3,6 +3,8 @@ const Ops=preload("res://scripts/building_operations.gd")
 const District=preload("res://scripts/district_context.gd")
 const Econ=preload("res://scripts/economy_rules.gd")
 const Sites=preload("res://scripts/house_site_plans.gd")
+const Fittings=preload("res://scripts/property_fittings.gd")
+const Properties=preload("res://scripts/city_properties.gd")
 const Nav=preload("res://scripts/local_navigation.gd")
 const Clearing=preload("res://scripts/builder_sim.gd")
 
@@ -33,7 +35,7 @@ static func choose_site(position:Vector2,seed_value:int,nav:LocalNavigation,buil
   # Mix regular street houses with smaller infill, reserving larger houses
   # for healthy treasuries with room left on the street.
   if inside.is_valid() and shapes.size()>1:
-   if variety%3!=0:shapes.reverse()
+   if variety%3==0:shapes.reverse()
    if variety==0 and Econ.can_afford(stock,{"wood":52,"stone":82,"clay":60,"cutstone":22}):shapes.push_front(2)
  var angles:=frontage_yaws(position,buildings,streets)
  for yaw:float in angles:
@@ -44,34 +46,106 @@ static func choose_site(position:Vector2,seed_value:int,nav:LocalNavigation,buil
    if not choice.has("error"):return choice
  return {"error":"House courtyard does not fit the available frontage."}
 
-# Legacy AI houses have no saved plan and otherwise keep the old stock model.
-# This is an appearance migration: preserve occupancy, costs, HP and location.
-static func refresh_models(state:Dictionary,city:Dictionary)->int:
+# Stock houses in old saves have no parcel instructions. Resolve them before rendering
+# or assigning family furniture, for the player, rivals and outlying districts alike.
+static func refresh_models(state:Dictionary,city:Dictionary,loading:=false)->int:
  var team:=int(city.team)
- if team<=0 or int(state.ages[team])!=2:return 0
- var count:=District.all_buildings(city).size()
- if city.get("aiHouseModels",{})=={"version":3,"count":count}:return 0
+ var age:=Sites.Period.campaign_age(state,team)
+ var count:int=city.economy.buildings.size()
+ for district:Dictionary in city.get("districts",{}).values():count+=district.economy.buildings.size()
+ var stamp:={"version":4,"count":count,"age":age}
+ if not loading and city.get("aiHouseModels",{})==stamp:return 0
  var changed:=0
+ var stock:Dictionary=city.economy.realms[team].get("resources",{})
  for ctx:Dictionary in District.contexts(city):
-  var neighbors:=District.physical_buildings(city,ctx)
+  var neighbors:Array=[]
   for b:Dictionary in ctx.economy.buildings:
    if b.get("aiAutoHouse",false) and not b.get("aiCourtyardCleared",false) and ctx.has("world"):
     Clearing.clear_footprint(ctx.world,b);b.aiCourtyardCleared=true
-   if b.type!="house" or b.get("virtual",false) or float(b.get("hp",0))<=0 or not b.get("houseDesignV354",{}).is_empty():continue
-   var preferred:=0 if posmod(int(state.get("seed",0))+int(b.x*7)+int(b.z*13),4)==0 else 1
-   var shape:=preferred
-   if shape==1 and not parcel_clear(b,shape,neighbors):shape=0
-   # Both plans' walls fit within the old house's reserved footprint. A tight
-   # inherited lot uses the compact plan.
-   b.houseDesignV354=Sites.design_for_existing_lot(shape);b.aiAutoHouse=true;changed+=1
+   if b.type!="house" or b.get("shellType","house")!="house" or b.get("virtual",false) or float(b.get("hp",0))<=0 or int(b.get("housePlanMode",-1))==Sites.MANUAL:continue
+   var old:Dictionary=b.get("houseDesignV354",{})
+   if old.has("siteShape"):
+    if restore_stock_bed(b,old):changed+=1
+    continue
+   var extras:Array=[]
+   if not old.is_empty():
+    if not legacy_furnishings(b,old,extras):continue
+   var id:=str(old.get("id",Sites.Period.designer_id("house",age)))
+   var position:=Vector2(b.x,b.z)
+   var choices:=Sites.automatic_shapes(id,position,int(state.get("seed",0)),stock)
+   if neighbors.is_empty():neighbors=District.physical_buildings(city,ctx)
+   var shape:=int(choices.back())
+   for candidate:int in choices:
+    if parcel_clear(b,candidate,neighbors,id):shape=candidate;break
+   var plan:=Sites.design_for_existing_lot(shape) if id=="house@2" else Sites.design(id,shape,Sites.recipe(stock))
+   var fits:=true
+   for item:Dictionary in extras:
+    var placed:=Properties.free_place(plan,str(item.type))
+    if placed.is_empty():fits=false;break
+    var copy:=item.duplicate(true);copy.point=placed.point;plan.items.append(copy)
+   if not fits:continue
+   b.houseDesignV354=plan;b.housePlanMode=0;b.inheritedHouseLot=true
+   b.erase("fixtureAge")
+   if team>0:b.aiAutoHouse=true
    if ctx.has("world"):Clearing.clear_footprint(ctx.world,b);b.aiCourtyardCleared=true
- city.aiHouseModels={"version":3,"count":count}
+   changed+=1
+ city.aiHouseModels=stamp
+ if changed>0:city.erase("wellbeingHouseholds")
  return changed
 
-static func parcel_clear(building:Dictionary,shape:int,neighbors:Array)->bool:
- var polygon:=Sites.parcel("house@2",shape,Vector2(building.x,building.z),float(building.get("buildingRotationV228",0)))
+static func restore_stock_bed(b:Dictionary,old:Dictionary)->bool:
+ if old.get("id")!="house@2" or not old.get("streetHouse",false) or int(old.siteShape) not in [0,1]:return false
+ if not b.get("ownerAuto",true) or Fittings.has_any(Fittings.inventory(old),Fittings.SLEEP):return false
+ var standard:Dictionary=Sites.roman_layout(int(old.siteShape)).plan.duplicate(true)
+ var bed:Dictionary=standard.items.pop_front()
+ if bed.type!="bed":return false
+ var shape:=int(old.siteShape)
+ var first_yard:Array=[]
+ for vertex:Array in Sites.RomanPlans.data[shape].streetHouse.get("yardOutline",[]):
+  first_yard.append(Sites.Recipe.point(vertex[0],vertex[1]))
+ var inherited_yard:bool=same_saved_value(old.get("yard",[]),first_yard) or same_saved_value(old.get("yard",[]),Sites.roman_layout(shape,true).plan.yard)
+ if inherited_yard:standard.yard=old.yard
+ var original_count:int=standard.items.size()
+ var extra_count:int=old.items.size()-original_count
+ if extra_count<0 or extra_count>int(b.get("ownerInvestments",0)):return false
+ var compare:=old.duplicate()
+ compare.items=old.items.slice(0,original_count)
+ if not same_saved_value(compare,standard):return false
+ if extra_count>0:
+  bed=Properties.free_place(old,"bed")
+  if bed.is_empty():return false
+ var fixed:=old.duplicate(true)
+ fixed.items.push_front(bed);b.houseDesignV354=fixed;b.erase("fixtureAge")
+ if inherited_yard:b.inheritedHouseLot=true
+ return true
+
+static func same_saved_value(left:Variant,right:Variant)->bool:
+ # JSON saves read integral coordinates and counters back as floating point.
+ return left==right or JSON.parse_string(JSON.stringify(left))==JSON.parse_string(JSON.stringify(right))
+
+static func legacy_furnishings(b:Dictionary,old:Dictionary,extras:Array)->bool:
+ # Only the former owner system appended purchases to an untouched reference
+ # plan. Any hand-drawn walls, openings, yard or moved item must survive.
+ var paid:=int(b.get("ownerInvestments",0))
+ if paid==0 or not b.get("ownerAuto",true) or not old.has("id") or not old.has("items"):return false
+ var original:=Sites.Period.get_plan(str(old.id))
+ if original.is_empty() or str(old.id).get_slice("@",0)!="house":return false
+ var n:int=original.items.size()
+ if old.items.size()!=n+paid:return false
+ var base:=old.duplicate()
+ base.items=old.items.slice(0,n)
+ if not same_saved_value(base,original):return false
+ extras.assign(old.items.slice(n))
+ return true
+
+static func parcel_clear(building:Dictionary,shape:int,neighbors:Array,id:="house@2")->bool:
+ var polygon:=Sites.parcel(id,shape,Vector2(building.x,building.z),float(building.get("buildingRotationV228",0)))
  for other:Dictionary in neighbors:
   if is_same(other,building) or other.get("virtual",false) or float(other.get("hp",0))<=0:continue
+  var yard:=Sites.saved_parcel(other) if other.get("type")=="house" else PackedVector2Array()
+  if yard.size()>=3:
+   if not Geometry2D.intersect_polygons(polygon,yard).is_empty():return false
+   continue
   var size:Variant=Nav.clearance(other)
   if size==null:continue
   var p:=Vector2(other.x,other.z);var half:=Vector2(size.rx,size.rz)+Vector2.ONE*.3

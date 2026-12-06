@@ -156,6 +156,22 @@ static func middle_home(id: String) -> Dictionary:
 		period_homes[id]=layout_from_plan(plan)
 	return period_homes[id]
 
+static func automatic_shapes(id:String, position:Vector2, seed_value:int, stock:Dictionary)->Array:
+	if id=="house@2":return [1,0] if preferred_roman(0,stock)==1 else [0]
+	var first:=posmod(hash([seed_value,position]),3)
+	return [first,(first+1)%3,(first+2)%3]
+
+static func base_for_house(building:Dictionary,age:int,stock:Dictionary={})->Dictionary:
+	var saved:Dictionary=building.get("houseDesignV354",{})
+	var id:=str(saved.get("id",Period.designer_id("house",age)))
+	var position:=Vector2(building.get("x",0.),building.get("z",0.))
+	if int(building.get("housePlanMode",-1))==MANUAL and not saved.has("siteShape"):return Period.get_plan(id)
+	var shape:=int(saved.siteShape) if saved.has("siteShape") else int(automatic_shapes(id,position,0,stock)[0])
+	if shape<0 or shape>2:shape=1
+	var plan:=design(id,shape,clampi(int(saved.get("siteMaterial",recipe(stock))),0,3))
+	if building.get("inheritedHouseLot",false) and saved.get("yard") is Array:plan.yard=saved.yard.duplicate(true)
+	return plan
+
 static func preview_floors(id: String, shape: int) -> Array:
 	if id=="house@2":return roman_layout(shape).floors
 	if shape==1 and id.begins_with("house@"):return middle_home(id).floors
@@ -182,6 +198,7 @@ static func update_stock_houses(city: Dictionary) -> void:
 			if (shape==0 and design==former_shopfront) or design==former_street_plans[shape] or design==roman_layout(shape,true).plan:
 				var plan: Dictionary=design_for_existing_lot(shape)
 				building.houseDesignV354=plan
+				building.inheritedHouseLot=true
 
 static func design_for_existing_lot(shape: int) -> Dictionary:
 	var plan: Dictionary=roman_layout(shape).plan.duplicate(true)
@@ -312,11 +329,8 @@ static func level_house(shape: int, id: String, position: Vector2, yaw: float, h
 	return high-low<=1.8
 
 static func choose(id: String, mode: int, position: Vector2, angle: Variant, seed_value: int, nav: LocalNavigation, buildings: Array, heights: Array, stock: Dictionary={},visual:=PackedVector4Array(), approaches: Array=[]) -> Dictionary:
-	var start := posmod(hash([seed_value,position]),3) if mode==0 else mode-1
-	var order: Array=[start,(start+1)%3,(start+2)%3] if mode==0 else [start]
-	if id=="house@2" and mode==0:
-		start=preferred_roman(mode,stock)
-		order=[1,0] if start==1 else [0]
+	var order:Array=automatic_shapes(id,position,seed_value,stock) if mode==0 else [mode-1]
+	var start:=int(order[0])
 	var neighbors := []
 	for b in buildings:
 		var old: Dictionary = b.get("houseDesignV354",{})

@@ -69,7 +69,7 @@ func run()->void:
 	var interior:=conversion.quote(school,"tailor",1)
 	check(interior.get("reuse",false) and interior.site.shellType=="study" and interior.cost.wood==8 and interior.site.houseDesignV354.rooms==conversion.Period.get_plan("study@1").rooms,"A Bronze Age study keeps its walls when fitted out as a tailor")
 	var rebuild:=conversion.quote(school,"house",1)
-	check(not rebuild.get("reuse",true) and rebuild.cost==Econ.DATA.data.buildings.house.cost and not rebuild.site.has("shellType"),"A larger Bronze Age house needs a full rebuild")
+	check(not rebuild.get("reuse",true) and rebuild.cost==Econ.DATA.data.buildings.house.cost and not rebuild.site.has("shellType") and rebuild.site.houseDesignV354.has("siteShape"),"A larger Bronze Age house needs a full rebuild with the selected house plan")
 	var fallback:=Defense.wall_plan(city.economy.buildings,42)
 	check(Layout.outline(fallback).size()==4,"Legacy rectangular town plans receive enclosure rules too")
 	var modern_state:Dictionary={"ages":[0,5]}
