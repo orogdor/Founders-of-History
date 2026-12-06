@@ -18,6 +18,8 @@ var preview_path:=""
 var fort_choices:HBoxContainer
 var fort_choice_key:Array=[]
 var values: Dictionary={}
+var recipe_row:HFlowContainer
+var recipe_signature:Array=[]
 var worker_limit: SpinBox
 var worker_row: HBoxContainer
 var toggle: Button
@@ -58,6 +60,7 @@ func _ready() -> void:
 	preview=TextureRect.new();preview.custom_minimum_size.y=112;preview.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;preview.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;preview.mouse_filter=Control.MOUSE_FILTER_IGNORE;body.add_child(preview)
 	fort_choices=HBoxContainer.new();fort_choices.visible=false;fort_choices.add_theme_constant_override("separation",6);body.add_child(fort_choices)
 	caption=Label.new();caption.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;caption.add_theme_font_size_override("font_size",11);body.add_child(caption)
+	recipe_row=HFlowContainer.new();body.add_child(recipe_row)
 	var list:=VBoxContainer.new();list.add_theme_constant_override("separation",0);body.add_child(list)
 	for pair in [["status","Seisund"],["hp","Seisukord"],["workers","Töölised"],["efficiency","Tõhusus"],["production","Toodang / töötsükkel"],["input","Kuluvad ressursid / tsükkel"],["cost","Ehitamise maksumus"],["science_base","Linna baasteadus"],["science_institutions","Haridusasutused"],["science_bonus","Avastuste boonus"],["science_total","Linna teadus kokku"],["technology","Avastamine"],["progress","Ehitusjärgus"],["remaining","Materjali platsile viia"],["research_activity","Teadustöö aktiivsus"]]:
 		var item:=PanelContainer.new();var line:=StyleBoxFlat.new();line.bg_color=Color.TRANSPARENT;line.border_color=Color(0.84,0.74,0.50,0.17);line.border_width_bottom=1;line.content_margin_top=5;line.content_margin_bottom=5
@@ -176,6 +179,38 @@ func order_boat(kind:String)->void:
 	host.update_status(str(result.error) if result.has("error") else str(NavalRules.SHIPS.data[kind].name)+" läks ehitusjärjekorda.")
 	host.update_resources_status();host.refresh_training_status();refresh()
 
+func refresh_recipe(definition:Dictionary,stock:Dictionary)->void:
+	var inputs:Dictionary=definition.get("input",{})
+	var out:=str(definition.get("out",""))
+	var missing:Array=[]
+	for key:String in inputs:
+		if float(stock.get(key,0))<float(inputs[key]):missing.append(key)
+	var signature:=[inputs,out,definition.get("rate",0),missing]
+	if recipe_signature==signature:return
+	recipe_signature=signature
+	for child in recipe_row.get_children():recipe_row.remove_child(child);child.queue_free()
+	recipe_row.visible=not out.is_empty() or not inputs.is_empty()
+	for key:String in inputs:recipe_good(key,float(inputs[key]),key in missing)
+	if not out.is_empty():
+		if not inputs.is_empty():
+			var arrow:=Label.new();arrow.text=" → ";recipe_row.add_child(arrow)
+		recipe_good(out,float(definition.get("rate",0)),false)
+
+func recipe_good(key:String,amount:float,missing:bool)->void:
+	var chip:=Button.new()
+	var label:=str(Economy.DATA.data.resource_names.get(key,key))
+	chip.icon=preload("res://scripts/stores_view.gd").icon_for(key)
+	chip.flat=true
+	chip.expand_icon=true
+	chip.add_theme_constant_override("icon_max_width",22)
+	chip.custom_minimum_size=Vector2(48,29)
+	chip.text=String.num(amount,2) if chip.icon!=null else label+" "+String.num(amount,2)
+	chip.tooltip_text=label+(" · laos üheks tsükliks liiga vähe" if missing else "")
+	chip.accessibility_name=chip.tooltip_text+" "+String.num(amount,2)
+	if missing:chip.modulate=Color("ffab82")
+	chip.pressed.connect(func():host.update_status(chip.tooltip_text,false))
+	recipe_row.add_child(chip)
+
 func refresh() -> void:
 	var b: Variant=selected()
 	if not b is Dictionary:return
@@ -225,6 +260,7 @@ func refresh() -> void:
 	set_value("workers","%.2f / %.2f" % [assigned,limit])
 	var default_efficiency:=1.0 if assigned>=limit or limit<=0 else assigned/limit
 	set_value("efficiency","%d%%" % roundi(clampf(float(b.get("efficiency",default_efficiency))*100,0,100)))
+	refresh_recipe(definition,city.economy.realms[city.team].resources)
 	var out: String=definition.get("out","")
 	set_value("production","%.0f %s" % [float(definition.get("rate",0)),str(Economy.DATA.data.resource_names.get(out,out))] if not out.is_empty() else definition.get("service","—"))
 	set_value("input",format_resources(definition.get("input",{})));set_value("cost",format_resources(definition.get("cost",{})))

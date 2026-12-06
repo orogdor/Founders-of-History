@@ -154,7 +154,7 @@ static func in_field(at: Vector2,fields: Array) -> bool:
 			return true
 	return false
 
-static func connection(nav: LocalNavigation,at: Vector2,roads: Dictionary,fields: Array) -> Vector2:
+static func connection(nav: LocalNavigation,at: Vector2,roads: Dictionary,fields: Array,preview_front:=Vector2.ZERO) -> Vector2:
 	# A missing street is a grass verge. Look for an existing, visible path
 	# within a few metres and never cross a wall, a field or a water gap.
 	var sorted: Array[Vector3]=[]
@@ -162,7 +162,10 @@ static func connection(nav: LocalNavigation,at: Vector2,roads: Dictionary,fields
 	for z in range(cell.y-11,cell.y+12):
 		for x in range(cell.x-11,cell.x+12):
 			var index:=nav.index(x,z)
-			if not roads.has(index):
+			if preview_front!=Vector2.ZERO:
+				if index<0 or nav.mask[index]==0 or nav.road_strength(index)<4.:continue
+				if (Vector2(x,z)-at).dot(preview_front)<-.35:continue
+			elif not roads.has(index):
 				continue
 			var distance:=Vector2(x,z).distance_squared_to(at)
 			if distance<1.10:

@@ -7,8 +7,9 @@ const CLOUD_FLOOR:=[0.0,0.61,0.55,0.50,0.52,0.56,0.57]
 var material: ShaderMaterial
 var age_previous:=0
 var time_previous:=-1
+var weather_previous:=-1
 
-func apply(environment: Environment,age: int,hour: float,daylight: float,elevation: float,sun_vector: Vector3) -> void:
+func apply(environment: Environment,age: int,hour: float,daylight: float,elevation: float,sun_vector: Vector3,cloud:=0.0) -> void:
 	if age==0:
 		if age_previous>0:
 			environment.background_mode=Environment.BG_COLOR
@@ -18,13 +19,15 @@ func apply(environment: Environment,age: int,hour: float,daylight: float,elevati
 	if material==null:
 		configure(environment)
 	var time:=roundi(hour*30.0)
-	if time==time_previous and age==age_previous:
+	var weather:=roundi(cloud*24.)
+	if time==time_previous and age==age_previous and weather==weather_previous:
 		return
 	if age_previous==0:
 		environment.background_mode=Environment.BG_SKY
 		environment.reflected_light_source=Environment.REFLECTION_SOURCE_DISABLED
 	age_previous=age
 	time_previous=time
+	weather_previous=weather
 	var dusk:=clampf(1.0-absf(elevation)*4.2,0.0,1.0)*clampf(daylight+0.26,0.0,1.0)
 	var horizon:=Color("1e2b43").lerp(Color(HORIZON[age]),daylight)
 	material.set_shader_parameter("upper_sky",Color("0c1930").lerp(Color(ZENITH[age]),daylight))
@@ -34,7 +37,7 @@ func apply(environment: Environment,age: int,hour: float,daylight: float,elevati
 	material.set_shader_parameter("sunlight",Color("fff1ce").lerp(Color("ffc79c"),dusk))
 	material.set_shader_parameter("sun_direction",sun_vector.normalized())
 	material.set_shader_parameter("daylight",daylight)
-	material.set_shader_parameter("cloud_floor",CLOUD_FLOOR[age])
+	material.set_shader_parameter("cloud_floor",float(CLOUD_FLOOR[age])-cloud*.14)
 	material.set_shader_parameter("drift",float(age)*0.131+hour*0.008)
 
 func configure(environment: Environment) -> void:

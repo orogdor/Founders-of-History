@@ -35,6 +35,11 @@ textures/vram_compression/import_etc2_astc=true
 
 [shader_globals]
 
+founders_autumn={
+"type": "float",
+"value": 0.0
+}
+
 founders_coast_phase={
 "type": "float",
 "value": 0.0

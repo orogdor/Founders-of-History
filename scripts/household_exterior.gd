@@ -7,6 +7,7 @@ const Catalog = preload("res://data/house_editor_catalog.json")
 const Pots = preload("res://scripts/bronze_home_props.gd")
 const Frames := ["", "wood", "romanTravertine", "norseTimber", "lappedPine", "millBrick", "modernCedar"]
 const Accents := ["", "aegeanRed", "romanRed", "norsePaint", "maritimePaint", "castIron", "metalTrim"]
+const TRADE_PROPS:={"lumber":"logs","gather_wood":"logs","saw":"logs","mason":"workbench","smith":"workbench","weaver":"periodWeaving","tailor":"periodWeaving","farm":"basket","fisher":"periodWillowBasket","market":"crate","merchant_house":"crate","warehouse":"crate","builder":"workbench","pottery_kiln":"periodPottery"}
 const Secondary := [[], ["periodWillowBasket", "bronzePaintedJar"], ["periodPottery", "periodGarden"],
 	["periodWeaving", "periodWillowBasket"], ["barrel", "periodYardBench"],
 	["coalPile", "barrel"], ["periodYardBench", "periodGarden"]]
@@ -221,7 +222,11 @@ static func dress_yard(model: Node3D, design: Dictionary, geometry: Dictionary, 
 			yard_group(model,prop,age,variant)
 		else:
 			var choices: Array=Secondary[age]
-			if first_plot.has_area():
+			if not str(design.get("yardTrade","")).is_empty():
+				add_prop(prop,str(design.yardTrade),Vector3.ZERO,0.78)
+			elif design.get("yardProsperous",false):
+				add_prop(prop,"periodGarden",Vector3.ZERO,0.85)
+			elif first_plot.has_area():
 				add_prop(prop,choices[posmod(variant+int(design.get("siteShape",0)),choices.size())],Vector3.ZERO)
 			else:
 				# A single vessel or basket fits even when the full work area cannot.

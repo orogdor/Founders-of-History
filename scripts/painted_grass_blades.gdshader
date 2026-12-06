@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode diffuse_burley;
 #include "res://scripts/founders_wind.gdshaderinc"
 
+global uniform float founders_autumn;
 varying float tip_tone;
 varying vec3 stem_tint;
 
@@ -17,7 +18,7 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = stem_tint * mix(0.72, 1.02, tip_tone);
+	ALBEDO = stem_tint * mix(vec3(1.0), vec3(1.16, 0.85, 0.62), founders_autumn) * mix(0.72, 1.02, tip_tone);
 	NORMAL = normalize(mix(NORMAL, normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz), 0.78));
 	SPECULAR = 0.14;
 	ROUGHNESS = 0.97;

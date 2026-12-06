@@ -1,4 +1,6 @@
 #include "res://scripts/coastal_pigment.gdshaderinc"
+global uniform float founders_autumn;
+
 float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(h(i),h(i+vec2(1.0,0.0)),f.x),mix(h(i+vec2(0.0,1.0)),h(i+vec2(1.0,1.0)),f.x),f.y);}
 float fractal(vec2 p){return n(p)*0.55+n(p*2.07+17.3)*0.30+n(p*4.31+41.9)*0.15;}
@@ -91,6 +93,7 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
  }
  normal=painted_relief(view_vertex,normal,relief,0.036*mix(0.13,1.0,fine_detail));
  roughness=mix(mix(0.96,0.88,bare),mix(.63,.95,tide),sand);
- return surface;
+ float seasonal_mix=founders_autumn*temperate*(1.0-sand)*(1.0-face)*smoothstep(0.22,0.72,windrow);
+ return surface*mix(vec3(1.0),vec3(1.12,0.91,0.74),seasonal_mix);
 
 }

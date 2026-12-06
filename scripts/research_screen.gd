@@ -339,9 +339,9 @@ func refresh_detail(message := "") -> void:
 	var cost:=Research.research_cost(host.game,tech)
 	var parents: Array[String]=[];var alternatives: Array[String]=[];var successors: Array[String]=[]
 	for id in tech.get("requires",[]):
-		if id in progression.ids:parents.append(str(Research.DATA.data.techs[id].name)+( " ✓" if id in r.known else ""))
+		parents.append(str(Research.DATA.data.techs[id].name)+( " ✓" if id in r.known else ""))
 	for id in tech.get("oneOf",[]):
-		if id in progression.ids:alternatives.append(str(Research.DATA.data.techs[id].name)+( " ✓" if id in r.known else ""))
+		alternatives.append(str(Research.DATA.data.techs[id].name)+( " ✓" if id in r.known else ""))
 	for edge in graph.get("edges",[]):
 		if edge.from==selected:
 			var child: String=str(Research.DATA.data.techs[edge.to].name)

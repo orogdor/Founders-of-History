@@ -726,6 +726,24 @@ func add_street_frontage(model: Node3D,building: Dictionary) -> void:
 		street_frontages.append({"point":door,"public_entry":door,"kind":building.type,"direction":heading,"join":true})
 
 
+# Furnish occupied homes according to the work carried out by their residents.
+func household_trades(city:Dictionary,owner_node:Node)->Dictionary:
+	var trades:Dictionary={}
+	var life:Dictionary=city.get("residentLife",{})
+	var offset:=Vector2i.ZERO
+	if city.has("districtOf") and owner_node!=null and "game" in owner_node:
+		for parent:Dictionary in owner_node.game.get("cities",[]):
+			if parent.id!=city.districtOf:continue
+			life=parent.get("residentLife",{})
+			offset=Vector2i((int(city.c)-int(parent.c))*225,(int(city.r)-int(parent.r))*195)
+			break
+	for person:Dictionary in life.get("people",[]):
+		var prop:=str(preload("res://scripts/household_exterior.gd").TRADE_PROPS.get(str(person.get("jobKind","")),""))
+		if prop.is_empty() or person.get("home",[]).size()!=2:continue
+		var door:=Vector2i(person.home[0],person.home[1])-offset
+		if not trades.has(door):trades[door]=prop
+	return trades
+
 func sync_buildings(city: Dictionary,age:=0) -> void:
 	preload("res://scripts/tailor_outfits.gd").set_city(city)
 	var fort_neighbors:Array=city.economy.buildings;var owner_node:Node=get_parent()
@@ -753,6 +771,7 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 	construction_models.clear()
 	mill_rotors.clear()
 	add_child(building_root)
+	var trades:=household_trades(city,owner_node) if age>0 else {}
 	var cover_areas: Array=[]
 	var shade:=SurfaceTool.new()
 	shade.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -782,7 +801,17 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 		var model:Node3D
 		if preload("res://scripts/fortification_profile.gd").uses_model(b):
 			model=preload("res://scripts/fortification_models.gd").create(b,age,fort_neighbors)
-		else:model=create_designed_building(b.get("shellType",b.type),age,b.get("houseDesignV354",{}),int(b.get("woodFortTierV1757",1)),variation,b.get("inlandCoast",false))
+		else:
+			var shell:String=b.get("shellType",b.type)
+			var plan:Dictionary=b.get("houseDesignV354",{})
+			if shell=="house" and age>0 and b.get("ready",false):
+				var id:=building_design_id(shell,age,plan)
+				if Period.age_of(id)>0:
+					plan=(plan if saved_design_id(shell,plan)==id else Period.get_plan(id)).duplicate()
+					var door:=LocalNavigation.door(b)
+					plan.yardTrade=trades.get(Vector2i(roundi(door.x),roundi(door.z)),"")
+					plan.yardProsperous=int(b.get("houseUpgradeLevelV218",0))>0 or (age==2 and int(plan.get("siteShape",-1))==2)
+			model=create_designed_building(shell,age,plan,int(b.get("woodFortTierV1757",1)),variation,b.get("inlandCoast",false))
 		if model==null:
 			continue
 		if b.type=="field":

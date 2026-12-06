@@ -148,7 +148,7 @@ func rebuild(nav: RefCounted, age := 0) -> void:
 			var across := Vector2(-direction.y, direction.x).normalized() * float(HALF_WIDTHS[rank])
 			var segment := {
 				"a": start, "b": finish, "from": spot.index, "to": other, "width": across.length(),
-				"across": across, "rise": 0.0, "shoulder": 1.0 if rank==4 else 0.0,
+				"across": across, "rise": 0.0, "shoulder": 1.0 if rank==4 else .52 if rank==2 else .18 if rank==1 else 0.0,
 				"rank": rank, "distance": 0.0,
 			}
 			segments.append(segment)

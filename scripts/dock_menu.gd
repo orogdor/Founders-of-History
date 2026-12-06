@@ -900,6 +900,11 @@ func village_details(site: Dictionary) -> String:
 	var text: String=str(profile.work)+" · "+output+"\nToiduvaru %d" % floori(food)
 	text+="\nVajab "+(BuildFeedback.format(needs) if not needs.is_empty() else "praegu vähe")
 	if not service.is_empty():text+="\n"+service
+	if int(economy.stage)<2:
+		var target:=2*(int(economy.stage)+1)
+		var coming:String="Uus majapidamine" if int(economy.stage)==0 else Economy.DATA.data.buildings[profile.service].name
+		text+="\n%s · kaubapäevi %d/%d"%[coming,mini(int(economy.tradeDays),target),target]
+		if int(economy.tradeDays)>=target:text+=" · ootab päeva toitu ja töövarusid"
 	return text
 
 func open_ruins(id: String) -> void:

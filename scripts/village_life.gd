@@ -25,6 +25,9 @@ var actors: Array=[]
 var spacing := preload("res://scripts/person_spacing.gd").new()
 var cursor:=0
 var actor_limit:=12
+var resident_dialog:AcceptDialog
+var selected_resident:=-1
+var dialog_refresh:=-1.
 var refresh_at:=-1.
 var last_population:=-1
 
@@ -124,7 +127,52 @@ static func destination(id: String,index: int,action: String,time: float) -> Vec
 		"celebrate":return Vector2((index-3)*2.7,24)
 	return Vector2(28*cos(seed%11+phase*0.35),24*sin(seed%11+phase*0.35))
 
+func inspect_at(camera:Camera3D,screen:Vector2)->bool:
+	var best:=INF
+	var picked:Dictionary={}
+	for actor:Dictionary in actors:
+		var figure:Node3D=actor.get("workFigure") if is_instance_valid(actor.get("workFigure")) else actor.root
+		if not figure.is_visible_in_tree():continue
+		var feet:=figure.global_position
+		if camera.is_position_behind(feet):continue
+		var top:=camera.unproject_position(feet+Vector3.UP*(1.15 if actor.young else 1.7))
+		var bottom:=camera.unproject_position(feet)
+		var delta:=screen.distance_to(Geometry2D.get_closest_point_to_segment(screen,top,bottom))
+		if delta>clampf(top.distance_to(bottom)*.32,3.,10.):continue
+		var score:=delta+camera.global_position.distance_to(feet)*.001
+		if score<best:best=score;picked=actor
+	if picked.is_empty():return false
+	selected_resident=int(picked.resident)
+	if not is_instance_valid(resident_dialog):
+		resident_dialog=AcceptDialog.new()
+		resident_dialog.get_ok_button().text="Sulge"
+		host.style_game_dialog(resident_dialog)
+		add_child(resident_dialog)
+	update_resident_dialog()
+	resident_dialog.popup_centered()
+	return true
+
+func update_resident_dialog()->void:
+	var life:Dictionary=site.residentLife
+	var found:int=life.people.find_custom(func(person):return int(person.id)==selected_resident)
+	if found<0:resident_dialog.hide();return
+	var person:Dictionary=life.people[found]
+	var home:=Residents.home_for(person,life)
+	var job:=Residents.job_for(person,life)
+	var kind:=str(person.get("jobKind",""))
+	var occupations:={"builder":"Ehitaja","gather_wood":"Puidukoguja","gather_berries":"Marjakorjaja","gather_stone":"Kivikorjaja","child":"Laps"}
+	var work:=str(occupations.get(kind,Residents.Economy.DATA.data.buildings.get(kind,{}).get("name","Töökohta pole")))
+	var activities:={"sleep":"Magab","home":"Kodus","family":"Perega kodus","walk":"Teel","work":"Tööl","eat":"Sööb","fetch_water":"Toob vett","learn":"Õpib","play":"Mängib","chat":"Veedab vaba aega","hungry":"Ootab toitu","waiting":"Ootab läbipääsu","panic":"Otsib varju","idle":"Puhkab"}
+	var lines:=PackedStringArray([activities.get(person.activity,"Kodus"),"Kodu (%d, %d) m"%[roundi(home.x),roundi(home.y)],work])
+	if job.size()>=2:
+		var metres:=home.distance_to(Vector2(job[0],job[1]))
+		lines.append("Kodust töökohani linnulennult %d m%s"%[roundi(metres)," · pikk töötee" if metres>=65. else ""])
+	resident_dialog.title=Residents.Families.family_text(person,life.people,float(host.game.time)) if person.has("familyId") else "Elanik %d"%(selected_resident+1)
+	resident_dialog.dialog_text="\n".join(lines)
+	dialog_refresh=float(host.game.time)+1.
+
 func _process(delta: float) -> void:
+	if is_instance_valid(resident_dialog) and resident_dialog.visible and float(host.game.time)>=dialog_refresh:update_resident_dialog()
 	if not is_visible_in_tree() or host==null or site.is_empty() or host.paused or host.simulation_paused or host.menu_open or not host.detail_mode:return
 	if float(host.game.time)>=refresh_at or site.residentLife.people.size()!=last_population:
 		refresh_people()
@@ -147,6 +195,7 @@ func _process(delta: float) -> void:
 	var neighbors = get_parent().get("people_spacing")
 	spacing.cells.clear()
 	for actor in actors:
+		actor.erase("workFigure")
 		var i:=int(actor.index)
 		var person: Dictionary = {}
 		var act: String
@@ -178,6 +227,7 @@ func _process(delta: float) -> void:
 				model=get_parent().worker_models.get(worker_key)
 				worker=tile_site.get("world",{}).get("workers",{}).get(worker_key,{})
 			if is_instance_valid(model) and model.is_visible_in_tree() and not worker.is_empty():
+				actor.workFigure=model
 				var at:=Vector2(worker.x,worker.z)
 				Residents.travel(host.game,site,person,at+tile_offset,time,tracks,"work")
 				person.detailAt=time;person.erase("route")

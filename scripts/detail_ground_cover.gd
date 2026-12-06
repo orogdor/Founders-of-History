@@ -192,7 +192,11 @@ func _process(_delta: float) -> void:
 				var acceptance:=lerpf(.20,1.0,smoothstep(.21,.64,reed_patch))
 				if habitat==2:acceptance*=.25
 				if hash_value(i,seed_value,16)>acceptance:continue
-		var meadow:=fbm(x/38,z/38,seed_value+11);var field:=chance(name,x,z,meadow,int(job.variant))
+		var meadow:=fbm(x/38,z/38,seed_value+11)
+		if not arid and name in ["grass","tall"] and Landscape.near_water(Vector2(x,z),river_segments,1.4,7.0):
+			meadow=maxf(meadow,.76)
+		var field:=chance(name,x,z,meadow,int(job.variant))
+		if name=="fern" and not woods and Landscape.near_water(Vector2(x,z),river_segments,1.4,7.0):field=maxf(.72,field)
 		if hash_value(i,seed_value,3)>field:continue
 		var size:=scale_for(name,i)
 		var radius:=size*float(FOOTPRINTS.get(name,0.0))
@@ -242,8 +246,9 @@ func chance(name: String,x: float,z: float,meadow: float,variant: int) -> float:
 		"cactus":return 0.3+maxf(0,stony-0.35)
 	if name.begins_with("flower_"):
 		var drift:=fbm(x/22,z/22,seed_value+29)
-		var group:=floori(fbm(x/45,z/45,seed_value+61+variant)*3)
-		return maxf(0,drift-0.5)*3.2*(1.0 if group==1 else 0.25)
+		# One noise field chooses the dominant colour of a whole meadow patch.
+		var palette:=clampi(floori((fbm((tile_origin.x+x)/32,(tile_origin.y+z)/32,forest_seed%20000+61)-.20)*10.),0,5)
+		return smoothstep(.38,.67,drift)*(.94 if variant==palette else .32 if variant==(palette+1)%6 else .038)
 	return 0.7
 
 func scale_for(name: String,i: int) -> float:

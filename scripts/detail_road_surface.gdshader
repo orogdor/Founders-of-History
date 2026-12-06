@@ -121,6 +121,10 @@ void fragment() {
 	if (dirt_track) {
 		float grass = smoothstep(-0.18,0.57,sweep + chips * 0.18);
 		float ridge = 1.0 - smoothstep(0.08,0.30,across);
+		// Paired wheel marks follow the road across slopes and fade inside junctions.
+		float rut = (1.0 - smoothstep(0.055,0.19,abs(across-0.48+sweep*0.035))) * UV2.y;
+		ALBEDO *= 1.0 - rut*(0.11+0.045*chips);
+		height -= rut * 0.015;
 		ALPHA *= 1.0 - grass * (0.74 * ridge + 0.45 * bank) * UV2.y;
 	}
 	float height_strength = 1.0 - smoothstep(35.0, 92.0, distance_to_camera);

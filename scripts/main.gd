@@ -113,6 +113,7 @@ var sunlight: DirectionalLight3D
 var fill_light: DirectionalLight3D
 var world_environment: WorldEnvironment
 var period_sky:=DetailPeriodSky.new()
+var previous_autumn:=-1.0
 var marker: MeshInstance3D
 var other_settler_root: Node3D
 var other_settler_markers: Dictionary={}
@@ -511,6 +512,13 @@ func daylight_hour() -> float:
 func update_daylight() -> void:
 	if sunlight==null or fill_light==null or world_environment==null:return
 	var hour:=daylight_hour()
+	var phase:=fposmod(elapsed,17280.)/4320.
+	var autumn:=snappedf(smoothstep(1.55,2.30,phase)*(1.-smoothstep(3.0,4.0,phase)),.015625)
+	if autumn!=previous_autumn:
+		RenderingServer.global_shader_parameter_set(&"founders_autumn",autumn)
+		previous_autumn=autumn
+	var weather_clock:=elapsed/410.+float(posmod(int(game.get("seed",0)),47))
+	var cloud:=smoothstep(-.35,.78,.66*sin(weather_clock)+.34*sin(weather_clock*2.17+.9))
 	var angle:=(hour-6.0)*PI/12.0;var elevation:=sin(angle)
 	var daylight:=clampf((elevation+0.09)/0.52,0.0,1.0)
 	var moon:=clampf(1.0-daylight*2.2,0.0,1.0)
@@ -520,15 +528,16 @@ func update_daylight() -> void:
 		var moon_angle:=angle+PI
 		direction=Vector3(cos(moon_angle)*0.7,maxf(0.35,sin(moon_angle)),0.55)
 	sunlight.position=direction.normalized()*150.0;sunlight.look_at(Vector3.ZERO,Vector3.UP)
-	sunlight.light_energy=0.92*pow(daylight,1.25)+0.13*moon
+	sunlight.light_energy=(0.89-.19*cloud)*pow(daylight,1.25)+0.13*moon
 	sunlight.light_color=Color("aebfff") if elevation<0 else Color("ffb37d") if elevation<0.28 else Color("fff0d9")
-	fill_light.light_energy=0.11*(0.36+0.64*daylight)
+	sunlight.shadow_blur=1.05+.55*cloud
+	fill_light.light_energy=(0.11+cloud*.045)*(0.36+0.64*daylight)
 	world_environment.environment.ambient_light_color=Color("aebed9").lerp(Color("e1e5d6"),daylight)
 	world_environment.environment.ambient_light_energy=0.48*(0.39+0.61*daylight)*(0.7 if graphics_ambient=="low" else 1.3 if graphics_ambient=="bright" else 1.0)
 	world_environment.environment.background_color=Color("101827").lerp(Color("748eaa"),daylight)
-	world_environment.environment.fog_light_color=Color("1b2639").lerp(Color("697f84"),daylight)
+	world_environment.environment.fog_light_color=Color("1b2639").lerp(Color("697f84").lerp(Color("839398"),cloud*.48),daylight)
 	var age: int=detail_root.visual_period if detail_mode and is_instance_valid(detail_root) and battle_view==null else 0
-	period_sky.apply(world_environment.environment,age,hour,daylight,elevation,direction)
+	period_sky.apply(world_environment.environment,age,hour,daylight,elevation,direction,cloud)
 
 func build_camera() -> void:
 	camera = Camera3D.new()
@@ -2077,10 +2086,13 @@ func detail_rendered_height(x: float,z: float) -> float:
 	return DetailTerrainScript.visual_rendered_height(heights,visual,x-dc*225.0,z-dr*195.0)
 
 var preview_site_cache: Dictionary = {}
+var preview_entrance:MeshInstance3D
 var preview_cursor:=Vector2.ZERO
 var preview_has_materials:=true
 
 func clear_building_preview() -> void:
+	if is_instance_valid(preview_entrance):preview_entrance.queue_free()
+	preview_entrance=null
 	preview_site_cache.clear()
 	if is_instance_valid(building_preview):building_preview.queue_free()
 	building_preview=null;building_preview_type="";building_preview_error=""
@@ -2243,6 +2255,7 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2) -> Di
 	if not result.has("error") and not nav.preserves_access(candidate,city.economy.buildings,city.world.get("workers",{}),city.economy.get("cargo",[])):
 		result={"error":"Hoone sulgeks sissepääsu või töötaja tagasitee. Jäta majade vahele läbipääs."}
 	result.house=house_choice;result.point=target;result.coast=coast;result.deposit_id=deposit_id;result.attachment=attachment
+	if type not in FortProfile.TYPES and not result.has("error"):result.entrance=LocalNav.door(candidate)
 	return result
 
 func update_building_preview(screen: Vector2) -> void:
@@ -2288,6 +2301,23 @@ func update_building_preview(screen: Vector2) -> void:
 	if not check.get("attachment",{}).is_empty():placement_yaw=check.attachment.angle
 	building_preview.set_meta("placement_yaw",placement_yaw)
 	building_preview.rotation.y=placement_yaw+float(building_preview.get_meta("coast_art_yaw",0.0)) if coast.has("shoreAngle") else placement_yaw
+	if check.has("entrance") and not check.has("streetEnd"):
+		var door:=Vector2(check.entrance.x,check.entrance.z)
+		var front:=point.direction_to(door)
+		var nav:LocalNavigation=ensure_city_runtime(city).nav
+		var fields:Array=detail_root.street_fields
+		check.streetEnd=preload("res://scripts/settlement_ground.gd").connection(nav,door,{},fields,front)
+		var idx:=nav.index(door.x,door.y)
+		check.streetConnected=door.distance_to(check.streetEnd)>.01 or (idx>=0 and nav.road_strength(idx)>=4. and nav.mask[idx]!=0)
+		if not is_instance_valid(preview_entrance):
+			preview_entrance=MeshInstance3D.new()
+			preview_entrance.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			detail_root.add_child(preview_entrance)
+		var stamp:=[door,front,check.streetEnd]
+		if stamp!=preview_entrance.get_meta("stamp",[]):
+			preview_entrance.mesh=BuildFeedback.entrance_marker(door,front,check.streetEnd,detail_root.display_height)
+			preview_entrance.set_meta("stamp",stamp)
+	if is_instance_valid(preview_entrance):preview_entrance.visible=check.has("entrance")
 	var error: String=check.get("error","")
 	if error!=building_preview_error or not building_preview.has_meta("preview_material"):
 		building_preview_error=error
@@ -2797,6 +2827,10 @@ func _process(delta: float) -> void:
 						if int(shown.get("id",-1))==int(city.id):redress_city_people(shown,int(game.ages[city.team]))
 			runtime.market.tick(game,city,city_delta,func(tile):return district_context_at(city,tile,true),district_nav_for,merchant_land_path)
 			TownStreets.tick(city,city_delta,ensure_city_runtime,elapsed)
+			if int(city.team)==0 and int(city.get("townMilestone",0))<2 and elapsed>=float(runtime.get("nextTownMilestone",0.)):
+				runtime.nextTownMilestone=elapsed+30.
+				var achievement:=preload("res://scripts/city_overview.gd").check_milestone(city,int(game.ages[0]))
+				if not achievement.is_empty():update_status(achievement)
 			if int(game.get("visionRevision",0))!=previous_vision:refresh_fog()
 			if changed and detail_mode and active:detail_root.sync_removed_resources(city.world.resources,elapsed,city.economy.buildings)
 			var trained: Dictionary=training.tick(game,city,nav,basic_dt,finish_ship_job,func(tile):return district_context_at(city,tile,true),district_nav_for,merchant_land_path)
@@ -3475,6 +3509,7 @@ func select_detail_position(screen: Vector2,force_move:=false) -> void:
 			var picked:int=travellers.select_near(point)
 			if picked>=0:select_detail_unit(picked);return
 	if city_created and not settler_mode and can_build_on_detail() and not build_placement_mode:
+		if not force_move and is_instance_valid(detail_root.village_life) and detail_root.village_life.inspect_at(camera,screen):return
 		var buildings: Array=current_build_context().economy.buildings
 		var picked: int=detail_root.pick_building(camera,screen,buildings)
 		if picked>=0:select_building_index(picked);return

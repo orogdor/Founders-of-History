@@ -534,7 +534,12 @@ static func tick(state: Dictionary,city: Dictionary,runtime: Dictionary,rule: Ca
   if placed:continue
   var cost:Dictionary=Econ.DATA.data.buildings[slot.type].cost
   var budget:=budget_error(state,city,cost,existing is Dictionary and int(existing.get("constructed",0))>0)
-  if not budget.is_empty():city.aiStoneDefenseStatusV166={"reason":budget,"at":state.time};return
+  if not budget.is_empty():
+   city.aiStoneDefenseStatusV166={"reason":budget,"at":state.time}
+   # Food and housing hold the whole project. A costly tower may wait while
+   # the survey considers an affordable gate or stretch of curtain.
+   if budget=="civilian-construction-reserve":continue
+   return
   if not Econ.can_afford(stock,cost) or float(stock.get("wood",0))-float(cost.get("wood",0))<7 or float(stock.get("stone",0))-float(cost.get("stone",0))<3:continue
   var locked:String=str(context_rule.call(ctx,slot.type)) if context_rule.is_valid() else str(rule.call(slot.type))
   var terrain:Callable=Callable()
@@ -574,7 +579,8 @@ static func tick(state: Dictionary,city: Dictionary,runtime: Dictionary,rule: Ca
   city.nextStoneDefenseCheckV166=state.time
   return
  existing.erase("surveyCursor")
- city.aiStoneDefenseStatusV166={"reason":"no-site","at":state.time}
+ if city.get("aiStoneDefenseStatusV166",{}).get("at",-1)!=state.time:
+  city.aiStoneDefenseStatusV166={"reason":"no-site","at":state.time}
 
 # Repair gaps in the first historic curtain with paid masonry while keeping
 # every planned gate available to its original road.

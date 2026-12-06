@@ -76,6 +76,12 @@ func add_neighbor_goal(team: int) -> void:
   if int(settler.team)==team and Campaign.visible_now(host.game,0,settler):
    goal.append("Asunikud otsivad uut linnakohta")
    break
+ # Scouts can report visible construction in a town they currently see.
+ if Campaign.visible_now(host.game,0,nearest):
+  for site:Dictionary in Merchants.buildings(nearest):
+   if site.get("virtual",false) or site.get("ready",false) or float(site.get("hp",0))<=0:continue
+   goal.append("Ehitusel · "+str(Economy.DATA.data.buildings.get(site.type,{}).get("name",site.type)))
+   break
  var notice:=Label.new()
  notice.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  notice.text=" · ".join(goal)
@@ -85,7 +91,7 @@ func add_neighbor_goal(team: int) -> void:
  var offer: Dictionary=signals.offers[0]
  var button:=Button.new()
  button.text="Telli %s linna %s" % [good(offer.key),own.name]
- button.tooltip_text="Kaupmees otsib teed järgmise kaubavooruga. Väliskauba hind on 1 kuld ühiku eest."
+ button.tooltip_text="Praegune hind %.2f kulda ühiku eest. Hind kinnitub veose väljasaatmisel." % Merchants.import_quote(host.game,own,nearest,str(offer.key))
  button.pressed.connect(order_goods.bind(own,nearest,str(offer.key)))
  body.add_child(button)
 

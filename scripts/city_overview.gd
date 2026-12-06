@@ -16,6 +16,7 @@ var host: Node
 var scroll: ScrollContainer
 var grid: GridContainer
 var cards: Dictionary={}
+var town_goals:Button
 var alerts: Label
 var detail_toggle: Button
 var resident_row: HBoxContainer
@@ -37,6 +38,11 @@ func _ready() -> void:
  var body:=VBoxContainer.new();body.size_flags_horizontal=Control.SIZE_EXPAND_FILL;body.add_theme_constant_override("separation",10);scroll.add_child(body)
  grid=GridContainer.new();grid.columns=3;grid.add_theme_constant_override("h_separation",6);grid.add_theme_constant_override("v_separation",6);body.add_child(grid)
  for item in [["population","👥","Elanikud"],["food","🍞","Toit"],["water","💧","Vesi"],["workers","⚒","Töölised"],["productivity","☺","Õnnelikkus"],["trade","⇄","Kaubandus"]]:make_card(item[0],item[1],item[2])
+ town_goals=Button.new()
+ town_goals.alignment=HORIZONTAL_ALIGNMENT_LEFT
+ town_goals.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ town_goals.pressed.connect(open_era_goal)
+ body.add_child(town_goals)
  alerts=Label.new();alerts.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;alerts.add_theme_color_override("font_color",Color("f2ca8a"));body.add_child(alerts)
  var policies:=HBoxContainer.new();policies.add_theme_constant_override("separation",10)
  body.add_child(policies)
@@ -137,6 +143,56 @@ func open_screen() -> void:
  grid.columns=2 if viewport_size.x<500 else 3
  refresh();popup_centered();host.fit_game_dialog(self,Vector2i(620,700))
 
+func open_era_goal()->void:
+ var age:=int(host.game.ages[0])
+ hide()
+ if age>=host.Research.MAX_AGE:
+  host.game_hud.dock_menu.open_projects()
+  return
+ var target:String=host.Research.DATA.data.era_ids[age+1]
+ host.game_hud.open_research()
+ host.game_hud.research_screen.select_technology(target)
+
+static func watch_staffed(buildings:Array)->bool:
+ return buildings.any(func(b):return b.type in ["watchtower","stonetower","gatehouse","keep"] and b.get("ready",false) and not b.get("disabled",false) and float(b.get("hp",0))>0 and float(b.get("assigned",0))>=.75)
+
+static func check_milestone(city:Dictionary,age:int)->String:
+ var buildings:=District.all_buildings(city)
+ var realm:Dictionary=city.economy.realms[city.team]
+ var pop:=float(realm.pop)
+ if pop<5. or Economy.housing_capacity(buildings)<pop:return ""
+ var needs:=Needs.calculate(city,age)
+ if float(needs.food_minutes)<3.:return ""
+ var previous:=int(city.get("townMilestone",0))
+ var rank:=2 if pop>=8. and watch_staffed(buildings) else 1
+ if rank<=previous:return ""
+ city.townMilestone=rank
+ return str(city.name)+(" · valvega alev. Toitu ja kodusid jätkub ning tornis on valve." if rank==2 else " · püsiv asula. Vähemalt viiel elanikul on kodu ja linnal kolmeks minutiks toitu.")
+
+func update_town_goals(city:Dictionary,needs:Dictionary,buildings:Array,pop:float,capacity:float)->void:
+ var age:=int(host.game.ages[city.team])
+ var defended:=watch_staffed(buildings)
+ var labels:=PackedStringArray()
+ for pair in [["Toiduvaru",float(needs.food_minutes)>=3.],["Kodud",capacity>=pop],["Valve",defended]]:
+  labels.append(("✓ " if pair[1] else "○ ")+str(pair[0]))
+ var next:="Arenda kvartaleid ›"
+ var tip:="Vali linnaplaanist järgmine kvartal."
+ if age<host.Research.MAX_AGE:
+  var target:String=host.Research.DATA.data.era_ids[age+1]
+  var research:Dictionary=host.game.research[city.team]
+  var needed:Array=host.Research.DATA.data.techs[target].requires
+  var done:=needed.filter(func(id):return id in research.known).size()
+  var deficit:=preload("res://scripts/era_economy.gd").age_deficit(host.game,int(city.team),target)
+  next="%s · eeldused %d/%d · %s ›"%[host.Research.DATA.data.era_names[age+1],done,needed.size(),"varud koos" if deficit.is_empty() else "varusid puudu"]
+  var reasons:=PackedStringArray()
+  for id:String in needed:
+   if id not in research.known:reasons.append(host.Research.DATA.data.techs[id].name)
+  if not deficit.is_empty():reasons.append(preload("res://scripts/build_feedback.gd").format(deficit))
+  tip="Ava ajastu uurimus." if reasons.is_empty() else "Veel vaja · "+", ".join(reasons)
+ town_goals.text="  ".join(labels)+"\n"+next
+ town_goals.tooltip_text=tip
+ town_goals.accessibility_name=town_goals.text+" · "+tip
+
 func toggle_details() -> void:
  details.visible=not details.visible
  refresh()
@@ -182,6 +238,7 @@ func refresh() -> void:
  for shipment in host.game.get("shipments",[]):
   if int(shipment.get("to",-1))==int(city.id):incoming+=1
   if int(shipment.get("from",-1))==int(city.id):outgoing+=1
+ update_town_goals(city,needs,buildings,pop,capacity)
  title="Linna ülevaade · "+str(city.name)
  set_card("population","%.0f / %.1f" % [pop,capacity],"Kasv %d%%" % roundi(growth*100),growth,realm.get("housingShortage",false))
  set_card("food","%.0f / %.0f" % [food_storage,Economy.storage_limit(buildings,"bread")],"Kulu %.1f/min%s" % [food_need,trend_suffix(city,"food")],food_storage/maxf(1,Economy.storage_limit(buildings,"bread")),float(needs.food_minutes)<2)

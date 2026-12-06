@@ -66,7 +66,20 @@ static func nearby_traffic(bins: Dictionary,wall: Dictionary) -> Array:
   for x in range(first.x,last.x+1):near.append_array(bins.get(Vector2i(x,z),[]))
  return near
 
-# A road gate takes only its own width out of an existing long curtain.
+# The centre is still a wall. Check bare terrain there and actual walkable lanes on both sides.
+static func open_approaches(nav:LocalNavigation,wall:Dictionary)->bool:
+ var normal:=Vector2(sin(Wall.Profile.angle(wall)),cos(Wall.Profile.angle(wall)))
+ var center:=Vector2(wall.x,wall.z)
+ for side:float in [-1.,1.]:
+  var near:=center+normal*side*4.
+  var far:=center+normal*side*7.
+  if not nav.clear_line({"x":near.x,"z":near.y},{"x":far.x,"z":far.y}):return false
+  for step in range(5):
+   var p:=center+normal*side*step
+   var cell:=nav.index(p.x,p.y)
+   if cell<0 or nav.base[cell]==0:return false
+ return true
+
 # Keep the paid masonry on either side, with the original material and finish.
 static func gate_flanks(wall:Dictionary)->Array:
  var flanks:Array=[]
@@ -120,6 +133,7 @@ static func tick(state: Dictionary,city: Dictionary,runtime_for: Callable,rule: 
    var stock:Dictionary=city.economy.realms[int(city.team)].resources;var cost:Dictionary=Economy.DATA.data.buildings[type].cost
    if not Economy.can_afford(stock,cost) or float(stock.get("wood",0))<float(cost.get("wood",0))+7:continue
    var nav:LocalNavigation=runtime_for.call(ctx).nav
+   if not open_approaches(nav,wall):continue
    var hp:float=wall.hp;wall.hp=0
    var economy:=District.build_economy(city,ctx);var passable=func(x,z,_team):var index:=nav.index(x,z);return index>=0 and nav.base[index]!=0
    var result:=Economy.place_building(economy,int(city.team),type,Vector2(wall.x,wall.z),passable,Callable(),true)

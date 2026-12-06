@@ -42,8 +42,10 @@ static func survey_outline(plan:Dictionary)->Array:
 			samples.append({"x":sample.x,"z":sample.y})
 	return samples
 
+const SUPPLY_PAIRS:={"saw":"lumber","mason":"quarry","bakery":"mill","mill":"farm","weaver":"flax_farm","tailor":"weaver","merchant_house":"warehouse","pottery_kiln":"claypit","smith":"smelter","dairy":"pasture"}
+
 static func context(parent:Dictionary,age:int)->Dictionary:
-	var result:Dictionary={"age":age,"outlines":[],"slots":[],"core_counts":{},"gates":[],"center":Vector2.ZERO,"market":null,"inner":PackedVector2Array()}
+	var result:Dictionary={"age":age,"outlines":[],"slots":[],"core_counts":{},"suppliers":{},"gates":[],"center":Vector2.ZERO,"market":null,"inner":PackedVector2Array()}
 	var plans:Array=[]
 	var inner:Variant=parent.get("stoneDefensePlanV166")
 	if not inner is Dictionary:inner=parent.get("defensePlanV139")
@@ -61,7 +63,11 @@ static func context(parent:Dictionary,age:int)->Dictionary:
 	for ctx:Dictionary in District.contexts(parent):
 		var offset:=Vector2((int(ctx.get("c",0))-int(parent.get("c",0)))*225.,(int(ctx.get("r",0))-int(parent.get("r",0)))*195.)
 		for b:Dictionary in ctx.get("economy",{}).get("buildings",[]):
-			if b.type not in CORE or float(b.get("hp",0))<=0 or b.get("virtual",false):continue
+			if float(b.get("hp",0))<=0 or b.get("virtual",false):continue
+			if b.get("ready",false) and not b.get("disabled",false) and SUPPLY_PAIRS.values().has(b.type):
+				if not result.suppliers.has(b.type):result.suppliers[b.type]=[]
+				result.suppliers[b.type].append(Vector2(b.x,b.z)+offset)
+			if b.type not in CORE:continue
 			var physical:=b
 			if offset!=Vector2.ZERO:
 				physical=b.duplicate();physical.x+=offset.x;physical.z+=offset.y
@@ -98,6 +104,11 @@ static func needs_inner(layout:Dictionary,type:String)->bool:
 
 static func street_front(layout:Dictionary,type:String,p:Vector2)->float:
 	var score:=0.
+	if SUPPLY_PAIRS.has(type):
+		var nearest:=INF
+		for point:Vector2 in layout.get("suppliers",{}).get(SUPPLY_PAIRS[type],[]):
+			nearest=minf(nearest,p.distance_to(point))
+		if is_finite(nearest):score+=minf(80.,maxf(0.,nearest-14.))*.48
 	if type=="market" and not layout.gates.is_empty():
 		var lane:=INF
 		for gate:Dictionary in layout.gates:

@@ -83,6 +83,18 @@ static func trade_signals(state: Dictionary,city: Dictionary) -> Dictionary:
 	requests.sort_custom(largest_first)
 	return {"offers":offers,"requests":requests}
 
+# Scarcity at the buyer and stock above the seller's own reserve set the dispatch price.
+static func unit_quote(key:String,held:float,target:float,surplus:float,reserve:float)->float:
+	var shortage:=clampf(1.-held/maxf(1.,target),0.,1.)
+	var abundance:=clampf(surplus/maxf(8.,reserve),0.,2.)
+	var factor:=1.+0.40*shortage-0.16*abundance
+	return snappedf(float(UNIT_VALUE.get(key,1.))*factor,0.01)
+
+static func import_quote(state:Dictionary,buyer:Dictionary,seller:Dictionary,key:String)->float:
+	var target:=float(demand(state,buyer).get(key,0))
+	var reserve:=float(demand(state,seller).get(key,0))
+	return unit_quote(key,float(city_stock(buyer).get(key,0)),target,float(city_stock(seller).get(key,0))-reserve,reserve)
+
 static func request_import(state: Dictionary,city: Dictionary,source: Dictionary,key: String) -> bool:
 	if city.id==source.id or city.get("tradeDisabled",false) or source.get("tradeDisabled",false):return false
 	if not Diplomacy.merchant_access(state,int(city.team),source):return false
@@ -92,7 +104,7 @@ static func request_import(state: Dictionary,city: Dictionary,source: Dictionary
 	var held := float(stock.get(key,0))
 	var room := floori(Economy.storage_limit(buildings(city),key)-storage_used(stock,key))
 	var amount := mini(12,mini(available,room))
-	if city.team!=source.team:amount=mini(amount,floori(float(stock.get("gold",0))/float(UNIT_VALUE.get(key,1.))))
+	if city.team!=source.team:amount=mini(amount,floori(float(stock.get("gold",0))/import_quote(state,city,source,key)))
 	if amount<1:return false
 	city.preferredImport={"key":key,"source":source.id,"target":held+amount,"until":float(state.time)+300.}
 	return true
@@ -265,6 +277,8 @@ static func plan(state: Dictionary,find_path: Callable,cells: Array=[],distances
 				if not shop_slots.has(from.id):shop_slots[from.id]=staffed_shops(from)
 				if shops_busy>=int(shop_slots[from.id]):continue
 			var src:=city_stock(from);var reserve:=demand(state,from);var goods: Dictionary={};var room:=40.0
+			var prices:Dictionary={}
+			var cost:=0.0
 			var budget:=INF if from.team==destination.team else float(dst.get("gold",0))
 			var requests := ranked
 			if not order.is_empty() and from.id==order.source:
@@ -281,17 +295,17 @@ static func plan(state: Dictionary,find_path: Callable,cells: Array=[],distances
 				var free:=Economy.storage_limit(buildings(destination),key)-storage_used(dst,key)-occupying
 				for other in goods:
 					if other==key or (key in Economy.DATA.data.food_keys and other in Economy.DATA.data.food_keys):free-=float(goods[other])
-				var unit_price:=float(UNIT_VALUE.get(key,1.))
+				var unit_price:=unit_quote(key,float(dst.get(key,0))+float(inbound.get(key,0)),float(need.get(key,0)),surplus,float(reserve.get(key,0)))
 				var quantity:=floori(minf(minf(wanted,surplus),minf(room,minf(budget/unit_price,free))))
 				if quantity<1:continue
 				goods[key]=quantity;room-=quantity;budget-=quantity*unit_price
+				prices[key]=unit_price;cost+=quantity*unit_price
 			if goods.is_empty():continue
 			var legs: Variant=merchant_route(state,from,destination,int(destination.team),find_path,cells,distances)
 			if legs==null:continue
-			var cost:=load_value(goods)
 			if from.team!=destination.team:dst.gold=float(dst.get("gold",0))-cost;src.gold=float(src.get("gold",0))+cost
 			for key in goods:src[key]=float(src.get(key,0))-float(goods[key])
-			var cargo={"id":state.nextShipment,"merchantV87":true,"team":destination.team,"from":from.id,"to":destination.id,"c":from.c,"r":from.r,"goods":goods,"legs":legs,"leg":0,"path":legs[0].path.duplicate(true),"mode":legs[0].mode,"rangeLeft":SEA_RANGE if legs[0].mode=="sea" else ROAD_RANGE,"startedAt":state.time,"travelClock":0,"fees":[],"status":"Teel"}
+			var cargo={"id":state.nextShipment,"merchantV87":true,"team":destination.team,"from":from.id,"to":destination.id,"c":from.c,"r":from.r,"goods":goods,"unitPrices":prices,"purchaseGold":cost if from.team!=destination.team else 0.0,"legs":legs,"leg":0,"path":legs[0].path.duplicate(true),"mode":legs[0].mode,"rangeLeft":SEA_RANGE if legs[0].mode=="sea" else ROAD_RANGE,"startedAt":state.time,"travelClock":0,"fees":[],"status":"Teel"}
 			var steps:=0
 			for leg: Dictionary in legs:steps+=leg.path.size()
 			cargo.purse=minf(floorf(maxf(0.0,float(dst.get("gold",0)))),2.0*(legs.size()-1+floori(float(steps)/ROAD_SHIFT))) if steps>=ROAD_SHIFT or legs.size()>1 else 0.0

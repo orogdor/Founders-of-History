@@ -246,7 +246,36 @@ func suburbs()->void:
 	verify(count==plan.slots.size() and realm.resources.wood<300.,"Every paid palisade segment can be placed on its surveyed site, including its gate")
 	print("SUBURB existing_roofs=",plan.protectedSuburbBuildingsV204," built=",count,"/",plan.slots.size()," gold=",realm.resources.gold," wood=",realm.resources.wood," last=",city.get("outerRingDiagnosticV184",{}))
 
+func price_and_access()->void:
+	var normal:=Trade.unit_quote("wood",25,50,25,50)
+	verify(Trade.unit_quote("wood",0,50,25,50)>normal,"Buyers short of timber pay a premium")
+	verify(Trade.unit_quote("wood",25,50,90,50)<normal,"Sellers with excess stock charge less")
+	var buyer:=town(40,2);var seller:=town(41,3)
+	seller.team=1;seller.economy.realms.append(Econ.realm())
+	var state:Dictionary={"cities":[buyer,seller],"time":0.,"ages":[2,2],"research":[{"known":[]},{"known":[]}],"shipments":[],"relations":{"0:1":{"status":"friendly"}}}
+	for city:Dictionary in [buyer,seller]:
+		var stock:=Trade.city_stock(city)
+		for key in Trade.demand(state,city):stock[key]=Trade.demand(state,city)[key]
+		stock.gold=0.
+	Trade.city_stock(buyer).wood=0.;Trade.city_stock(buyer).gold=10.;Trade.city_stock(seller).wood=150.
+	var price:=Trade.import_quote(state,buyer,seller,"wood")
+	Trade.plan(state,func(_a,b,_team):return [{"c":b.c,"r":b.r}])
+	verify(state.shipments.size()==1,"A priced foreign shipment was dispatched")
+	if not state.shipments.is_empty():
+		var cargo:Dictionary=state.shipments[0]
+		var loaded:=float(cargo.goods.wood)
+		for fee:Dictionary in cargo.fees:loaded+=float(fee.goods.get("wood",0))
+		verify(is_equal_approx(price,float(cargo.unitPrices.wood)) and is_equal_approx(price*loaded,cargo.purchaseGold),"Quoted price matches the load before tolls")
+		verify(is_equal_approx(float(Trade.city_stock(seller).gold),cargo.purchaseGold) and is_equal_approx(float(Trade.city_stock(buyer).gold),10.-cargo.purchaseGold),"Foreign purchase settles the same amount at both ends")
+	var gates=preload("res://scripts/ai_road_gates.gd")
+	var nav:=Nav.new(-10,-10,21,21,func(_x,_z):return true)
+	var wall:Dictionary={"type":"stonewall","x":0.,"z":0.,"wallAngleV175":PI*.5}
+	verify(gates.open_approaches(nav,wall),"Both approaches of a rotated gate are dry and clear")
+	nav.mask[nav.index(-6.,0.)]=0
+	verify(not gates.open_approaches(nav,wall),"A blocked approach prevents a blind road gate")
+
 func _initialize()->void:
+	price_and_access()
 	households()
 	household_reserves()
 	district_commute()

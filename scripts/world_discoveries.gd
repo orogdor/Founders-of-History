@@ -394,7 +394,18 @@ static func tick_villages(state: Dictionary) -> bool:
 		for next_day in range(maxi(int(economy.day)+1,day-15),day+1):
 			var population:=14+int(economy.stage)*3
 			var seasonal_food:=int(profile.food)-(4 if int(next_day/3)%4==3 else 0)
-			stock.bread=clampf(float(stock.bread)+seasonal_food-population,0,100)
+			var balance:=float(stock.bread)+seasonal_food-population
+			# Fishing and farming villages can serve their own catch or grain before going hungry.
+			for good:String in ["fish","grain"]:
+				if balance>=7.:break
+				var pantry:=maxf(0.,float(stock.get(good,0)))
+				if pantry<=0.:continue
+				var value:=float(preload("res://data/economy.json").data.food_nutrition.get(good,0))
+				if value<=0.:continue
+				var served:=minf(pantry,(7.-balance)/value)
+				stock[good]=pantry-served
+				balance+=served*value
+			stock.bread=clampf(balance,0,100)
 			var fed: bool=stock.bread>0
 			var supplied:=true
 			for key in profile.uses:

@@ -492,7 +492,10 @@ func show_placement() -> void:
 		elif type == "field":
 			hint = "Lohista põllu ala kaardile."
 		elif is_instance_valid(host.building_preview):
-			hint = "Sobiv koht. Klõpsa ehitamiseks või vajuta Esc tühistamiseks."
+			var site:Dictionary=host.preview_site_cache.get("check",{})
+			if site.has("streetConnected"):
+				hint="Sissepääs on rajaga ühendatud." if site.streetConnected else "Sissepääs on vaba. Läheduses pole veel sissekäidud rada."
+			else:hint="Sobiv koht. Klõpsa ehitamiseks või vajuta Esc tühistamiseks."
 		else:
 			hint = "Vali kaardil ehituskoht. Esc tühistab."
 	var price := ("Hind %d lõigule · " % segments if wall else "Hind · ") + BuildFeedback.cost_line(cost)

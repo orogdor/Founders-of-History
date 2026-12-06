@@ -34,3 +34,23 @@ static func format(resources: Dictionary) -> String:
 
 static func cost_line(cost: Dictionary) -> String:
 	return "Tasuta" if cost.is_empty() else format(cost)
+
+static func entrance_marker(door:Vector2,front:Vector2,road:Vector2,height_at:Callable)->ArrayMesh:
+	var surface:=SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var mat:=StandardMaterial3D.new()
+	mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color=Color("ffe29b")
+	mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+	surface.set_material(mat)
+	var side:=front.orthogonal()
+	var points:Array[Vector2]=[door-front*.35,door+front*1.5+side*.78,door+front*1.5-side*.78]
+	var distance:=road.distance_to(door)
+	var along:=door.direction_to(road)
+	var across:=along.orthogonal()*.22
+	for i in range(1,ceili(distance/1.35)):
+		var a:=door+along*(i*1.35)
+		var b:=a+along*minf(.76,distance-i*1.35)
+		points.append_array([a+across,b+across,b-across,a+across,b-across,a-across])
+	for p:Vector2 in points:surface.add_vertex(Vector3(p.x,float(height_at.call(p.x,p.y))+.14,p.y))
+	return surface.commit()

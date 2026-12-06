@@ -124,6 +124,11 @@ static func tick(parent: Dictionary,dt: float,runtime_for: Callable,now: float) 
   for i in traffic_budget(memo.links.size()):
    var link: Dictionary=memo.links[int(memo.index)%memo.links.size()];memo.index=int(memo.index)+1
    var usage:=1.85 if link.kind=="market-approach" else 1.40 if link.get("neighbourhood",false) else 1.0
+   # Gate traffic follows the actual flow of goods through this town.
+   if link.kind=="market-approach":
+    var delivery:Dictionary=parent.get("lastTradeDelivery",{})
+    var at:=float(delivery.get("at",-INF))
+    if now>=at and now-at<180.:usage*=1.45
    traveled(nav,link,traffic*usage)
 
 static func traffic_budget(link_count:int)->int:
