@@ -18,6 +18,7 @@ var preview_path:=""
 var fort_choices:HBoxContainer
 var fort_choice_key:Array=[]
 var values: Dictionary={}
+var owner_options:Button
 var recipe_row:HFlowContainer
 var recipe_signature:Array=[]
 var worker_limit: SpinBox
@@ -60,6 +61,10 @@ func _ready() -> void:
 	preview=TextureRect.new();preview.custom_minimum_size.y=112;preview.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;preview.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;preview.mouse_filter=Control.MOUSE_FILTER_IGNORE;body.add_child(preview)
 	fort_choices=HBoxContainer.new();fort_choices.visible=false;fort_choices.add_theme_constant_override("separation",6);body.add_child(fort_choices)
 	caption=Label.new();caption.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;caption.add_theme_font_size_override("font_size",11);body.add_child(caption)
+	owner_options=Button.new();owner_options.toggle_mode=true;body.add_child(owner_options)
+	owner_options.toggled.connect(func(enabled):
+		var b:Variant=selected()
+		if b is Dictionary and int(host.game.cities[host.active_city_index].team)==0:b.ownerAuto=enabled;refresh())
 	recipe_row=HFlowContainer.new();body.add_child(recipe_row)
 	var list:=VBoxContainer.new();list.add_theme_constant_override("separation",0);body.add_child(list)
 	for pair in [["status","Seisund"],["hp","Seisukord"],["workers","Töölised"],["efficiency","Tõhusus"],["production","Toodang / töötsükkel"],["input","Kuluvad ressursid / tsükkel"],["cost","Ehitamise maksumus"],["science_base","Linna baasteadus"],["science_institutions","Haridusasutused"],["science_bonus","Avastuste boonus"],["science_total","Linna teadus kokku"],["technology","Avastamine"],["progress","Ehitusjärgus"],["remaining","Materjali platsile viia"],["research_activity","Teadustöö aktiivsus"]]:
@@ -231,6 +236,25 @@ func refresh() -> void:
 	caption.text=era_name+" · "+str(city.name);caption.tooltip_text=description
 	if b.type in host.FortProfile.TYPES:caption.text=host.FortProfile.ERA_NAMES[era]+" · "+host.FortProfile.finishes(b,era)[posmod(int(b.get("fortificationFinish",0)),3)]
 	if b.type=="palisade":caption.text=host.FortProfile.timber_tier_label(int(b.get("woodFortTierV1757",1)))+" puitvall · "+host.FortProfile.finishes(b,era)[posmod(int(b.get("fortificationFinish",0)),3)]
+	owner_options.visible=b.has("ownerFamily")
+	owner_options.disabled=int(city.team)!=0
+	if owner_options.visible:
+		var parent:Dictionary=host.game.cities[host.active_city_index]
+		var wallet:Dictionary=parent.get("familyAccounts",{}).get(str(b.ownerFamily),{})
+		caption.text+="\nOmanik %s · pere vara %.1f"%[b.ownerName,float(wallet.get("gold",0))]
+		if b.type=="house" or b.type in preload("res://scripts/property_fittings.gd").REST:
+			caption.text+=" · mugavused %d/%d"%[int(b.get("fixtureComfort",0)),int(preload("res://scripts/property_fittings.gd").COMFORT_LEVELS)]
+			if b.type=="house" and not b.get("hasSleepingPlace",true):caption.text+=" · magamiskoht puudub"
+		elif definition.has("out"):caption.text+=" · varustuse mõju ×%.2f"%float(b.get("fixtureOutput",1))
+		owner_options.set_pressed_no_signal(b.get("ownerAuto",true))
+		owner_options.text="Pere sisustab" if owner_options.button_pressed else "Sisustan ise"
+		owner_options.tooltip_text="Luba perel oma säästude eest esemeid osta."
+		var item:=preload("res://scripts/city_properties.gd").next_item(b,era)
+		if not item.is_empty():
+			var entry:Array=preload("res://data/house_editor_catalog.json").data.items.get(item,[item])
+			owner_options.tooltip_text+="\nJärgmine ost · %s · %s"%[entry[0],BuildFeedback.format(preload("res://scripts/city_properties.gd").COSTS[item])]
+	elif b.get("ready",false):
+		caption.text+="\nOmanik · linn"
 	slipway.visible=b.type in ["fisher","harbor"] and int(city.team)==0 and b.get("ready",false)
 	if slipway.visible:
 		var known:bool="shipbuilding" in host.game.research[int(city.team)].known

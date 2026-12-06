@@ -173,6 +173,7 @@ static func housing_capacity(buildings: Array) -> float:
 	return capacity
 
 static func house_capacity(building:Dictionary)->float:
+	if not preload("res://scripts/property_fittings.gd").sleeping(building):return 0.
 	var definition:Dictionary=DATA.data.buildings.house
 	return float(definition.get("housingUpgraded",6) if int(building.get("houseUpgradeLevelV218",0))>=1 else definition.get("housing",4))
 

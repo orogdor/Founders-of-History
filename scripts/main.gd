@@ -674,6 +674,15 @@ func refresh_city_territory() -> void:
 	if recalculate_counties:
 		territory_allocation=CityTerritory.allocate_territory(game.cities,cell_at,func(city):return city.radius)
 		territory_allocation.county_stamp=county_stamp
+		for town:Dictionary in game.cities:town.countyResources={}
+		for tile_key:String in territory_allocation.territory:
+			var owner:Dictionary=territory_allocation.territory[tile_key]
+			var parts_xy:=tile_key.split(":")
+			var c:=int(parts_xy[0]);var r:=int(parts_xy[1])
+			var cell:Dictionary=grid[r*Grid.COLS+c]
+			for good:String in cell.get("deposits",{}):
+				if cell.deposits[good]:owner.countyResources[good]=int(owner.countyResources.get(good,0))+1
+			if is_coast(c,r):owner.countyResources.fish=int(owner.countyResources.get("fish",0))+1
 	var previous_revision:=int(game.get("visionRevision",0))
 	territory_allocation.national=CityTerritory.national_territory(territory_allocation.territory,villages,cell_at)
 	for key in territory_allocation.national:
@@ -2795,6 +2804,23 @@ func _process(delta: float) -> void:
 			var difficulty: String=game.get("difficulty","normal")
 			var production_dt:=city_delta*(0.8 if difficulty=="easy" else 1.1 if difficulty=="hard" else 1.0) if rival else city_delta
 			var basic_dt:=production_dt
+			if detail_mode and city.has("exchange") and elapsed>=float(runtime.get("nextExchangeDisplay",0)):
+				runtime.nextExchangeDisplay=elapsed+5.
+				var store:Dictionary={};var storage_tile:Dictionary={}
+				var rank:=-1
+				for ctx:Dictionary in DistrictContexts.contexts(city):
+					for b:Dictionary in ctx.economy.buildings:
+						var priority:=["market","merchant_house","warehouse","harbor"].find(b.type)
+						if priority<=rank or b.get("virtual",false) or not b.get("ready",false) or b.get("disabled",false) or float(b.get("hp",0))<=0:continue
+						rank=priority;store=b;storage_tile=ctx
+				for ctx:Dictionary in DistrictContexts.contexts(city):
+					var view:=visible_city_detail(ctx)
+					if view!=null:view.show_warehouse_load(store if is_same(ctx,storage_tile) else {},city.exchange.stock)
+			var revisions:int=int(city.get("propertyRevision",0))
+			preload("res://scripts/city_properties.gd").tick(game,city)
+			if detail_mode and int(city.get("propertyRevision",0))!=revisions:
+				var view:=visible_city_detail(city)
+				if view!=null:view.sync_buildings(city,DetailView.Period.campaign_age(game,int(city.team)))
 			CityNeeds.consume_luxuries(city,int(game.ages[city.team]),city_delta)
 			Production.apply_building_upgrades(game,city)
 			tick_city_demographics(city,city_delta)
@@ -5584,7 +5610,15 @@ func choose_ai_settlement_tile(person: Dictionary) -> Variant:
 			for city in own:own_dist=mini(own_dist,maxi(absi(c-int(city.c)),absi(r-int(city.r))))
 			prepare_ai_settlement_cell(cell)
 			if first_city and (not cell.deposits.get("wood",false) or not cell.deposits.get("stone",false)):continue
-			var score: float=AISettlement.score(cell,missing,is_coast(c,r))*3+(8 if cell.deposits.get("wood",false) else 0)-d*1.5-(0 if first_city else own_dist*6)
+			var hinterland:Dictionary={}
+			for offset:Vector2i in [Vector2i.UP,Vector2i.DOWN,Vector2i.LEFT,Vector2i.RIGHT]:
+				var n:=Vector2i(c,r)+offset
+				if n.x<0 or n.y<0 or n.x>=Grid.COLS or n.y>=Grid.ROWS:continue
+				var neighbor:Dictionary=grid[n.y*Grid.COLS+n.x]
+				if not neighbor.land or territory_allocation.get("territory",{}).has("%d:%d"%[n.x,n.y]):continue
+				for good:String in neighbor.get("deposits",{}):
+					if neighbor.deposits[good]:hinterland[good]=true
+			var score: float=AISettlement.score(cell,missing,is_coast(c,r))*3+AISettlement.score({"deposits":hinterland},missing,false)*.6+hinterland.size()*2+(8 if cell.deposits.get("wood",false) else 0)-d*1.5-(0 if first_city else own_dist*6)
 			options.append({"c":c,"r":r,"score":score,"order":options.size()})
 	options.sort_custom(func(a,b):return a.order<b.order if a.score==b.score else a.score>b.score)
 	var max_path:=64 if first_city else 16 if int(game.ages[team])<=1 else 64;var distances:=ai_settlement_distances(Vector2i(c0,r0),max_path)
@@ -5881,18 +5915,39 @@ func open_selected_house_designer() -> void:
 	var saved_id := DetailView.saved_design_id(shell_type,saved)
 	var panel:=open_house_design_panel(saved_id if not saved_id.is_empty() else id,str(Economy.DATA.data.buildings[building.type].name),saved)
 	if panel==null:return
+	var installed:=preload("res://scripts/city_properties.gd").actual_plan(building,DetailView.Period.campaign_age(game,int(city.team)))
+	var stock:Dictionary=city.economy.realms[city.team].resources
+	panel.installation_check=func(proposal):
+		if not buildings.has(building):return "Hoone pole enam siin."
+		var needed:=preload("res://scripts/city_properties.gd").installation_cost(installed,proposal)
+		if not Economy.can_afford(stock,needed):return "Sisustuse materjalid · "+BuildFeedback.format(needed)
+		return ""
+	panel.canvas.changed.connect(func(proposal):
+		var needed:=preload("res://scripts/city_properties.gd").installation_cost(installed,proposal)
+		panel.save_button.tooltip_text="Salvesta · "+BuildFeedback.cost_line(needed))
 	panel.reset_requested.connect(func():
 		if not buildings.has(building):return
+		var restored:=DetailView.Period.get_plan(id)
+		var cost:=preload("res://scripts/city_properties.gd").installation_cost(installed,restored)
+		if not Economy.can_afford(stock,cost):update_status("Taastamiseks vaja · "+BuildFeedback.format(cost));return
+		Economy.spend_resources(stock,cost)
 		building.erase("houseDesignV354")
+		building.ownerAuto=false
 		var age:=DetailView.Period.campaign_age(game,int(city.team))
+		preload("res://scripts/city_properties.gd").refresh_fittings(building,age)
 		if building.type=="hall":detail_root.place_hall(building.x,building.z,age,float(building.get("buildingRotationV228",0)))
 		detail_root.sync_buildings(city,age);update_status("Algne hoonekujundus taastatud.")
 	)
 	panel.accepted.connect(func(design):
 		if not buildings.has(building):return
+		var cost:=preload("res://scripts/city_properties.gd").installation_cost(installed,design)
+		if not Economy.can_afford(stock,cost):return
+		Economy.spend_resources(stock,cost)
 		if house_design_is_default(design):building.erase("houseDesignV354")
 		else:building.houseDesignV354=design.duplicate(true)
+		building.ownerAuto=false
 		var age:=DetailView.Period.campaign_age(game,int(city.team))
+		preload("res://scripts/city_properties.gd").refresh_fittings(building,age)
 		if building.type=="hall":detail_root.place_hall(building.x,building.z,age,float(building.get("buildingRotationV228",0)),building.get("houseDesignV354",{}))
 		detail_root.sync_buildings(city,age);update_status("Hoone kujundus salvestatud.")
 	)

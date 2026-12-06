@@ -17,6 +17,8 @@ var scroll: ScrollContainer
 var grid: GridContainer
 var cards: Dictionary={}
 var town_goals:Button
+var toll_choice:OptionButton
+var exchange_info:Label
 var alerts: Label
 var detail_toggle: Button
 var resident_row: HBoxContainer
@@ -72,6 +74,14 @@ func _ready() -> void:
  body.add_child(UiTheme.section("Kaubavedu"))
  trade_button=CheckButton.new();trade_button.text="Linnadevaheline kaubavedu";trade_button.tooltip_text="Kärud ja laevad veavad kaupa sinu linnade vahel."
  trade_button.toggled.connect(func(_on):toggle_city_trade());body.add_child(trade_button)
+ var trade_row:=HBoxContainer.new();body.add_child(trade_row)
+ var tariff_title:=Label.new();tariff_title.text="Turu- ja peatusetasu";trade_row.add_child(tariff_title)
+ toll_choice=OptionButton.new();trade_row.add_child(toll_choice)
+ for price in ["Vaba","Tavaline","Kõrge"]:toll_choice.add_item(price)
+ toll_choice.item_selected.connect(func(index):
+  var town:Dictionary=host.game.cities[host.active_city_index]
+  if int(town.team)==0:town.marketToll=[0.,1.,2.5][index];refresh())
+ exchange_info=Label.new();exchange_info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;body.add_child(exchange_info)
  var foreign_box:=VBoxContainer.new();foreign_box.add_theme_constant_override("separation",2);body.add_child(foreign_box);merchant_section=foreign_box
  var foreign_heading:=Label.new();foreign_heading.text="Võõrad kaupmehed võivad linnas kaubelda:";foreign_heading.add_theme_font_size_override("font_size",UiTheme.SMALL_FONT_SIZE);foreign_heading.add_theme_color_override("font_color",UiTheme.TEXT_DIM);foreign_box.add_child(foreign_heading)
  var foreign:=HFlowContainer.new();foreign.add_theme_constant_override("h_separation",14);foreign_box.add_child(foreign)
@@ -222,6 +232,20 @@ func refresh() -> void:
  if not host.city_created or host.active_city_index<0 or host.active_city_index>=host.game.cities.size():return
  var city: Dictionary=host.game.cities[host.active_city_index];var realm: Dictionary=city.economy.realms[city.team];var stock: Dictionary=realm.resources
  trade_button.set_pressed_no_signal(not city.get("tradeDisabled",false))
+ toll_choice.disabled=int(city.team)!=0
+ var toll:=float(city.get("marketToll",1.));toll_choice.select(0 if toll==0. else 2 if toll>1. else 1)
+ var book:Dictionary=city.get("exchange",{});var ledger:Dictionary=book.get("ledger",{})
+ var stored:=PackedStringArray()
+ for key:String in book.get("stock",{}):
+  if float(book.stock[key])>.01:stored.append("%s %.1f"%[Economy.DATA.data.resource_names.get(key,key),book.stock[key]])
+ exchange_info.text="Vahetatud kaupu %.0f"%float(city.get("barterVolume",0)) if book.is_empty() else "Kaupmehe ladu · %s\nMüük %.1f · kauba ost %.1f · veotasu %.1f · laenujääk %.1f"%["tühi" if stored.is_empty() else ", ".join(stored),float(ledger.get("sales",0)),float(ledger.get("purchases",0)),float(ledger.get("wages",0)),float(book.get("debt",0))]
+ var county:=PackedStringArray()
+ for good:String in city.get("countyResources",{}):county.append(str(Economy.DATA.data.resource_names.get(good,good)))
+ exchange_info.tooltip_text="Linna piirides · "+", ".join(county) if not county.is_empty() else ""
+ if not book.is_empty():
+  exchange_info.text+="\nTollitulu %.1f · veokulude järgne marginaal %.1f\n%s"%[float(city.get("exchangeDuties",0)),float(ledger.get("margin",0))-float(ledger.get("wages",0)),str(book.get("status",""))]
+ elif city.has("foundingSurvey"):
+  var goal:=str(city.foundingSurvey.purpose);exchange_info.text+=" · Asutamise eesmärk: "+str(Economy.DATA.data.resource_names.get(goal,goal))
  var nations:=0
  for i in merchant_buttons.size():
   merchant_buttons[i].visible=i+1<host.game.ages.size()

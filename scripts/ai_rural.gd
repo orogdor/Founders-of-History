@@ -34,6 +34,14 @@ static func useful(state: Dictionary,city: Dictionary) -> Dictionary:
   for type in Rules.DATA.data.good_buildings:
    var d:Dictionary=Rules.DATA.data.good_buildings[type]
    if d.get("deposit")!=null and int(d.age)<=age and float(stock.get(d.out,0))<float(happiness.threshold)*3.:needed[type]=true
+ if pop>=6. and Era.edible_supply(stock)>=pop*2. and float(stock.get("water",0))>=pop:
+  var resources:Dictionary=city.get("countyResources",{})
+  for type:String in SITES:
+   var key:String=SITES[type]
+   if int(resources.get("fish" if key=="coast" else key,0))>0:needed[type]=true
+  for type in Rules.DATA.data.good_buildings:
+   var recipe:Dictionary=Rules.DATA.data.good_buildings[type]
+   if recipe.get("deposit")!=null and resources.has(str(recipe.deposit)) and int(recipe.age)<=age:needed[type]=true
  var planning:=city.duplicate();planning.economy=city.economy.duplicate();planning.economy.buildings=District.all_buildings(city)
  for type in needed.keys():
   if not Growth.can_develop(type,planning):needed.erase(type)

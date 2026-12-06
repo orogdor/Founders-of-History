@@ -50,6 +50,7 @@ static func missing_resources(state: Dictionary,team: int,cell_at: Callable,shor
   var found:=false
   for city in state.cities:
    if int(city.team)!=team:continue
+   if int(city.get("countyResources",{}).get(kind,0))>0:found=true;break
    var cell: Dictionary=cell_at.call(city)
    if kind=="fish":
     if shore.call(int(city.c),int(city.r)):found=true;break
@@ -65,12 +66,19 @@ static func score(cell: Dictionary,missing: Array,shore: bool) -> float:
   if shore if kind=="fish" else cell.get("deposits",{}).get(kind,false):result+=float(WEIGHT.get(kind,18))
  return result
 static func specialize(state: Dictionary,city: Dictionary,missing: Array,cell: Dictionary,shore: bool) -> void:
+ var available:Dictionary=cell.get("deposits",{}).duplicate()
+ for kind in city.get("countyResources",{}):
+  if int(city.countyResources[kind])>0:available[kind]=true
+ if shore:available.fish=true
  var resources: Array=[]
  for kind in missing:
-  if shore if kind=="fish" else cell.get("deposits",{}).get(kind,false):resources.append(kind)
+  if available.get(kind,false):resources.append(kind)
  resources.sort_custom(func(a,b):return int(WEIGHT.get(a,18))>int(WEIGHT.get(b,18)))
  city.resourceSpecialization=resources
- var d: Dictionary=cell.get("deposits",{})
+ var choices:=available.keys().filter(func(key):return available[key] and int(AGE.get(key,0))<=int(state.ages[city.team]))
+ choices.sort_custom(func(a,b):return int(WEIGHT.get(a,18))>int(WEIGHT.get(b,18)))
+ city.foundingSurvey={"purpose":resources[0] if not resources.is_empty() else (choices[0] if not choices.is_empty() else "trade"),"river":cell.get("river",false),"coast":shore}
+ var d: Dictionary=available
  if d.get("oil",false):
   city.economicRole="energy"
  elif resources.any(func(key):return key in ["ore","coal","copper","tin","gems"]):

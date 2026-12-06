@@ -146,6 +146,12 @@ func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Ar
  for type in BuildData.data.good_buildings:
   var d: Dictionary=BuildData.data.good_buildings[type]
   if d.get("deposit")!=null:resource_types[d.deposit]=type
+ var trade:Dictionary=city.get("exchange",{})
+ if not trade.is_empty() and float(trade.ledger.get("sales",0))>10.:
+  var used:=0.
+  for qty in trade.stock.values():used+=float(qty)
+  if used>=float(trade.capacity)*.55:add_candidate("warehouse",168,"Kaupmehe laoruum täitub")
+  if float(trade.ledger.get("traded",0))>40.:add_candidate("merchant_house",161,"Kasvav kohalik kaubavedu")
  for resource in city.get("resourceSpecialization",[]):add_candidate(resource_types.get(resource,""),139,"Puuduva riigiressursi tootmine")
  if defenders<mini(20,city_count*2+age*2+3):
   var military=[["barracks",188],["archery",173]]

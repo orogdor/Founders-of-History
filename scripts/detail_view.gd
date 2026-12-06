@@ -744,6 +744,35 @@ func household_trades(city:Dictionary,owner_node:Node)->Dictionary:
 		if not trades.has(door):trades[door]=prop
 	return trades
 
+var trade_stacks:Node3D
+var stack_signature:=[ ]
+
+func show_warehouse_load(site:Dictionary,goods:Dictionary)->void:
+	var grain:=minf(4.,ceilf(float(goods.get("grain",0))/4.))
+	var mixed:=0.
+	for key:String in goods:
+		if key!="grain":mixed+=float(goods[key])
+	var crates:=mini(4,ceili(mixed/5.))
+	var stamp:=[site.get("x",0),site.get("z",0),site.get("buildingRotationV228",0),site.type if not site.is_empty() else "",int(grain),crates]
+	if stamp==stack_signature:return
+	stack_signature=stamp
+	if is_instance_valid(trade_stacks):trade_stacks.queue_free()
+	trade_stacks=null
+	if site.is_empty() or (grain<=0. and crates==0):return
+	trade_stacks=Node3D.new();trade_stacks.name="MerchantWarehouseLoad";add_child(trade_stacks)
+	var d:=LocalNavigation.door(site)
+	var entry:=Vector2(d.x,d.z)
+	var outward:=Vector2(site.x,site.z).direction_to(entry)
+	var side:=outward.orthogonal()
+	for i in int(grain)+crates:
+		var at:=entry+side*(2.3+float(i%4)*1.15)+outward*(1.45+float(i/4)*1.05)
+		var model:Node3D=(preload("res://assets/house_items/grain.glb") if i<int(grain) else preload("res://assets/house_items/crate.glb")).instantiate()
+		var bounds:=preload("res://scripts/household_exterior.gd").furniture_bounds(model,Transform3D.IDENTITY)
+		var scale_factor:=.86/maxf(.1,maxf(bounds.size.x,bounds.size.y))
+		model.scale*=scale_factor
+		model.position=Vector3(at.x,display_height(at.x,at.y),at.y)
+		trade_stacks.add_child(model)
+
 func sync_buildings(city: Dictionary,age:=0) -> void:
 	preload("res://scripts/tailor_outfits.gd").set_city(city)
 	var fort_neighbors:Array=city.economy.buildings;var owner_node:Node=get_parent()

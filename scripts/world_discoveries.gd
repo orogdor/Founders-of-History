@@ -365,7 +365,17 @@ static func village_profile(grid: Array,landmark: Dictionary,forest_at:=Callable
 
 static func initialize_villages(state: Dictionary,grid: Array,forest_at:=Callable()) -> void:
 	for landmark in state.get("landmarks",[]):
-		if village_type(landmark)!="traders" or landmark.has("villageEconomy"):continue
+		if village_type(landmark)!="traders":continue
+		if not landmark.has("nearbyGoods") and not grid.is_empty():
+			var local:Dictionary={}
+			for z in range(maxi(0,int(landmark.r)-1),mini(Grid.ROWS,int(landmark.r)+2)):
+				for x in range(maxi(0,int(landmark.c)-1),mini(Grid.COLS,int(landmark.c)+2)):
+					var index:=z*Grid.COLS+x
+					if index>=grid.size():continue
+					for good:String in grid[index].get("deposits",{}):
+						if grid[index].deposits[good]:local[good]=true
+			landmark.nearbyGoods=local.keys()
+		if landmark.has("villageEconomy"):continue
 		var key:=village_profile(grid,landmark,forest_at)
 		var stock: Dictionary={"bread":37,"gold":48,"stone":12,"wood":9,"pottery":2,"clay":15}
 		for good in VILLAGE_PROFILES[key].goods:stock[good]=VILLAGE_PROFILES[key].goods[good]
@@ -413,7 +423,16 @@ static func tick_villages(state: Dictionary) -> bool:
 				stock[key]=maxf(0,float(stock.get(key,0))-float(profile.uses[key]))
 			for good in profile.goods:
 				stock[good]=minf(120,float(stock.get(good,0))+float(profile.goods[good])*(1.0 if fed and supplied else 0.45 if fed else 0.2))
-			stock.gold=minf(90,float(stock.gold)+(8 if fed else 3))
+			var local:Array=landmark.get("nearbyGoods",[])
+			var team:=-1 if landmark.get("claimedBy")==null else int(landmark.claimedBy)
+			var age:int=int(state.ages[team]) if team>=0 and team<state.get("ages",[]).size() else 0
+			for n in mini(local.size(),2+int(economy.stage)):
+				var good:String=local[posmod(next_day+n,local.size())]
+				if good=="game":good="meat"
+				if good not in ["grain","fish","wood","stone","clay","water","meat","ore","copper","tin"]:continue
+				if age<1 and good in ["ore","copper","tin"]:continue
+				stock[good]=minf(120.,float(stock.get(good,0))+(3. if fed and supplied else 1.))
+			stock.gold=float(stock.gold)+minf(maxf(0.,90.-float(stock.gold)),8. if fed else 3.)
 			if int(economy.stage)==2 and fed:
 				var service_good: String={"fish":"fish","forest":"pottery","pastoral":"grain"}[economy.profile]
 				stock[service_good]=minf(120,float(stock.get(service_good,0))+7)

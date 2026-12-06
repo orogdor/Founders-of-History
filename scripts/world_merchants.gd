@@ -8,6 +8,7 @@ const Movement=preload("res://scripts/world_movement.gd")
 const Roads=preload("res://scripts/world_roads.gd")
 const Production=preload("res://scripts/lumber_production.gd")
 const Naval=preload("res://scripts/naval_rules.gd")
+const Exchange=preload("res://scripts/merchant_exchange.gd")
 const Policy=preload("res://scripts/city_policy.gd")
 const ROAD_RANGE:=32
 const SEA_RANGE:=72
@@ -120,9 +121,12 @@ static func storage_used(stock: Dictionary,key: String) -> float:
 	return total
 static func merchant_route(state: Dictionary,from: Dictionary,to: Dictionary,team: int,find_path: Callable,cells: Array=[],distances: PackedInt32Array=PackedInt32Array()) -> Variant:
 	var stops: Array=[]
+	for endpoint:Dictionary in [from,to]:
+		if endpoint.get("villageStop",false) or endpoint.get("temporaryStop",false):
+			stops.append({"id":"city:"+str(int(endpoint.id)),"cityId":endpoint.id,"team":endpoint.team,"c":endpoint.c,"r":endpoint.r,"port":false})
 	for city in state.cities:
 		if city.get("tradeDisabled",false) or not Diplomacy.merchant_access(state,team,city):continue
-		stops.append({"id":"city:"+str(int(city.id)),"cityId":city.id,"team":city.team,"c":city.c,"r":city.r,"port":false})
+		stops.append({"id":"city:"+str(int(city.id)),"cityId":city.id,"team":city.team,"c":city.c,"r":city.r,"port":false,"tariff":float(city.get("marketToll",1.))})
 		if not cells.is_empty() and distances.size()==cells.size():
 			var contexts: Array=[city];contexts.append_array(city.get("districts",{}).values())
 			for context in contexts:
@@ -147,9 +151,9 @@ static func merchant_route(state: Dictionary,from: Dictionary,to: Dictionary,tea
 			if distance(current,next)<=ROAD_RANGE:
 				path=find_path.call(current,next,team)
 				if path!=null and path.size()>ROAD_RANGE:path=null
-			if path==null and current.port and next.port and distance(current.exit,next.exit)<=SEA_RANGE and not cells.is_empty():
+			if current.port and next.port and distance(current.exit,next.exit)<=SEA_RANGE and not cells.is_empty():
 				var sea: Variant=Naval.sea_path(cells,distances,state.research[team].known,Vector2i(int(current.exit.c),int(current.exit.r)),Vector2i(int(next.exit.c),int(next.exit.r)))
-				if sea!=null and sea.size()+2<=SEA_RANGE:
+				if sea!=null and sea.size()+2<=SEA_RANGE and (path==null or (sea.size()+2)*1.5+floori(float(sea.size()+1)/SEA_SHIFT)*CAMP_TIME<path.size()*3.+floori(float(maxi(0,path.size()-1))/ROAD_SHIFT)*CAMP_TIME):
 					path=[current.exit];path.append_array(sea);path.append({"c":next.c,"r":next.r});mode="sea"
 			if path==null:continue
 			var cursor: Dictionary=current;var travel:=0.0
@@ -158,7 +162,7 @@ static func merchant_route(state: Dictionary,from: Dictionary,to: Dictionary,tea
 				cursor=step
 			var shift:=SEA_SHIFT if mode=="sea" else ROAD_SHIFT
 			var camps:=floori(float(maxi(0,path.size()-1))/shift)
-			var cost:=float(best[current.id])+travel+camps*CAMP_TIME+(TOWN_REST if next.id!=target else 0.0)
+			var cost:=float(best[current.id])+travel+camps*CAMP_TIME+(TOWN_REST+float(next.get("tariff",1.))*35. if next.id!=target and not path.is_empty() else 0.0)
 			if cost>=float(best.get(next.id,INF)):continue
 			best[next.id]=cost;previous[next.id]={"from":current,"leg":{"stop":next,"mode":mode,"path":path}}
 			var queued:=false
@@ -176,7 +180,8 @@ static func pay_visit(state: Dictionary,cargo: Dictionary,city: Dictionary,rest:
 	var stock:=city_stock(city)
 	var paid: Dictionary={}
 	var value:=load_value(cargo.goods)
-	var due:=minf(3.0,value*.05)
+	var lodging:=.35 if rest and cargo.has("exchangeCity") and not cargo.has("barterGood") else 0.
+	var due:=maxf(lodging,minf(3.0,value*.05))*clampf(float(city.get("marketToll",1.)),0.,3.)
 	var gold:=minf(float(cargo.get("purse",0)),due) if rest else 0.0
 	if gold>0:
 		cargo.purse-=gold
@@ -235,16 +240,20 @@ static func plan(state: Dictionary,find_path: Callable,cells: Array=[],distances
 	if not state.has("nextShipment"):state.nextShipment=0
 	var towns: Array=[];var count:=0
 	var shop_slots := {}
+	var reserved:Dictionary={}
+	for cargo:Dictionary in state.shipments:
+		if cargo.has("exchangeCity") and cargo.has("key") and not cargo.get("sell",false) and not cargo.get("returning",false):
+			var slot:="%d/%s"%[cargo.to,cargo.key];reserved[slot]=float(reserved.get(slot,0))+float(cargo.qty)
 	for city in state.cities:
 		if not city.get("tradeDisabled",false):towns.append(city)
 	for destination in towns:
 		var arriving:=0
 		for cargo in state.shipments:
-			if cargo.to==destination.id:arriving+=1
+			if cargo.to==destination.id and (not cargo.has("exchangeCity") or (cargo.get("sell",false) and not cargo.get("returning",false))):arriving+=1
 		if arriving>=2:continue
 		var dst:=city_stock(destination);var need:=demand(state,destination);var inbound: Dictionary={}
 		for cargo in state.shipments:
-			if cargo.to!=destination.id:continue
+			if cargo.to!=destination.id or (cargo.has("exchangeCity") and (cargo.get("returning",false) or not cargo.get("sell",false))):continue
 			for key in cargo.goods:inbound[key]=float(inbound.get(key,0))+float(cargo.goods[key])
 		var order := active_order(state,destination)
 		if not order.is_empty():
@@ -289,7 +298,7 @@ static func plan(state: Dictionary,find_path: Callable,cells: Array=[],distances
 				var goal:=float(need.get(key,0))
 				if not order.is_empty() and from.id==order.source and key==order.key:goal=maxf(goal,float(order.target))
 				var wanted:=goal-float(dst.get(key,0))-float(inbound.get(key,0))
-				var surplus:=float(src.get(key,0))-float(reserve.get(key,0))
+				var surplus:=float(src.get(key,0))-float(reserve.get(key,0))-float(reserved.get("%d/%s"%[from.id,key],0))
 				var occupying := float(inbound.get(key,0))
 				if key in Economy.DATA.data.food_keys:occupying=Economy.food_storage_total(inbound)
 				var free:=Economy.storage_limit(buildings(destination),key)-storage_used(dst,key)-occupying
@@ -322,6 +331,7 @@ static func advance(state: Dictionary,cargo: Dictionary,dt: float,can_traverse: 
 	if not leg.is_empty():
 		for candidate in state.cities:
 			if candidate.id==leg.stop.cityId:city=candidate;break
+	if city.is_empty() and cargo.has("exchangeCity") and not leg.is_empty():city=Exchange.endpoint(state,int(leg.stop.cityId),int(cargo.team))
 	if leg.is_empty() or city.is_empty() or not Diplomacy.merchant_access(state,int(cargo.team),city) or city.get("tradeDisabled",false) or Diplomacy.at_war(state,int(cargo.team),int(city.team)):
 		cargo.status="Ootab: peatumisluba puudub";cargo.blocked=true;return
 	cargo.blocked=false
@@ -373,6 +383,7 @@ static func receive(state: Dictionary,cargo: Dictionary) -> void:
 	var leg: Dictionary=legs[index];var city: Dictionary={}
 	for candidate in state.cities:
 		if candidate.id==leg.stop.cityId:city=candidate;break
+	if city.is_empty() and cargo.has("exchangeCity"):city=Exchange.endpoint(state,int(leg.stop.cityId),int(cargo.team))
 	if city.is_empty() or not Diplomacy.merchant_access(state,int(cargo.team),city):return
 	if index+1<legs.size():
 		# A port and its parent town can share the same tile. Changing mode at
@@ -380,6 +391,9 @@ static func receive(state: Dictionary,cargo: Dictionary) -> void:
 		if int(cargo.get("shiftSteps",1))>0:begin_rest(state,cargo,city)
 		cargo.leg=index+1;var next: Dictionary=legs[cargo.leg]
 		cargo.path=next.path.duplicate(true);cargo.mode=next.mode;cargo.rangeLeft=SEA_RANGE if next.mode=="sea" else ROAD_RANGE;cargo.travelClock=0;cargo.visitPaid=false;return
+	if cargo.has("exchangeCity"):
+		Exchange.arrive(WorldMerchants,state,cargo,city)
+		return
 	if int(city.team)!=int(cargo.team):cargo.status="Ootab: sihtlinna omanik muutus";return
 	if not cargo.get("visitPaid",false):pay_visit(state,cargo,city);cargo.visitPaid=true
 	var stock:=city_stock(city)
@@ -399,10 +413,32 @@ static func tick(state: Dictionary,dt: float,find_path: Callable,can_traverse: C
 	if not state.has("shipments"):state.shipments=[]
 	state.tradeClock=float(state.get("tradeClock",0))+dt
 	if state.tradeClock>=15:
-		state.tradeClock=fmod(float(state.tradeClock),15.0);plan(state,find_path,cells,distances)
+		state.tradeClock=fmod(float(state.tradeClock),15.0)
+		Exchange.tick(WorldMerchants,state,find_path,cells,distances)
+		plan(state,find_path,cells,distances)
 		if after_trade.is_valid():after_trade.call()
 	for cargo in state.shipments:
-		if cargo.get("merchantV87",false):advance(state,cargo,dt,can_traverse,cells,distances)
+		if cargo.get("merchantV87",false):
+			if cargo.get("blocked",false) and cargo.mode=="road" and float(state.time)>=float(cargo.get("rerouteAfter",0)):
+				cargo.rerouteAfter=float(state.time)+60.
+				var destination:=Exchange.endpoint(state,int(cargo.to),int(cargo.team))
+				var refused:bool=destination.is_empty() or destination.get("tradeDisabled",false) or not Diplomacy.merchant_access(state,int(cargo.team),destination)
+				var going_home:bool=refused and cargo.has("exchangeCity") and not cargo.get("returning",false)
+				if going_home:destination=Exchange.endpoint(state,int(cargo.exchangeCity),int(cargo.team))
+				if not destination.is_empty() and not destination.get("tradeDisabled",false) and Diplomacy.merchant_access(state,int(cargo.team),destination):
+					var here:Dictionary={"id":-2000000-int(cargo.id),"c":cargo.c,"r":cargo.r,"team":cargo.team,"temporaryStop":true}
+					var detour:Variant=merchant_route(state,here,destination,int(cargo.team),find_path,cells,distances)
+					if detour!=null and not detour.is_empty():
+						if going_home:
+							cargo.to=destination.id;cargo.returning=true;cargo.status="Pöördub koju"
+						cargo.legs=detour;cargo.leg=0;cargo.mode=detour[0].mode;cargo.path=detour[0].path.duplicate(true);cargo.travelClock=0.
+						if int(cargo.rangeLeft)<detour[0].path.size():
+							begin_rest(state,cargo,rest_city(state,cargo))
+							cargo.rangeLeft=ROAD_RANGE
+						if not cargo.get("returning",false) and cargo.has("returnRoute"):
+							# The booked return itinerary still starts at the trading partner.
+							cargo.status="Leidis uue tee"
+			advance(state,cargo,dt,can_traverse,cells,distances)
 	if before_receive.is_valid():before_receive.call()
 	state.merchantReceiveClock=float(state.get("merchantReceiveClock",0))+dt
 	if state.merchantReceiveClock>=3:

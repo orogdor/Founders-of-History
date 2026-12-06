@@ -29,8 +29,9 @@ func foreign_order() -> void:
 	var seller_stock := Merchants.city_stock(seller)
 	check(stock.wood==80 and stock.gold==16,"Requesting goods reserves an intent without adding goods")
 	var path := func(_a,b,_team):return [{"c":b.c,"r":b.r}]
+	var quoted:=Merchants.import_quote(state,buyer,seller,"wood")
 	check(Merchants.plan(state,path)==1,"The requested shipment enters the normal trade planner")
-	check(stock.wood==80 and stock.gold==4. and seller_stock.gold==15.,"The order pays the source and still has to travel")
+	check(stock.wood==80 and is_equal_approx(stock.gold,16.-12.*quoted) and is_equal_approx(seller_stock.gold,3.+12.*quoted),"The order pays the source and still has to travel")
 	for cargo: Dictionary in state.shipments.duplicate():
 		Merchants.advance(state,cargo,120.,func(_team,_point):return true)
 		Merchants.receive(state,cargo)

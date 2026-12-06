@@ -109,6 +109,7 @@ var mode_move: Button
 var mode_erase: Button
 var option_groups: Dictionary={}
 var save_button: Button
+var installation_check:Callable
 var close_button: Button
 var era_images: Array[TextureRect]=[]
 var era_labels: Array[Label]=[]
@@ -570,6 +571,9 @@ func sync_roof_cards() -> void:
 func save_current_design() -> void:
  if str(canvas.design.get("id",""))!=embedded_id:
   status.text="Salvestamiseks vali uuesti „%s“." % embedded_name;status.visible=true;return
+ if installation_check.is_valid():
+  var error:String=installation_check.call(canvas.design)
+  if not error.is_empty():status.text=error;status.visible=true;return
  accepted.emit(canvas.design.duplicate(true));queue_free()
 
 func project_label(id: String) -> String:
