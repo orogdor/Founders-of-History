@@ -62,7 +62,7 @@ func _initialize()->void:
 	Security.assess(city,people,inhabited,accounts,stock,false)
 	check(city.wallProtection.residents==3 and city.wallProtection.families==2 and is_zero_approx(city.wallProtection.totalTax),"Initial review counts real homes without taking money")
 	Security.assess(city,people,inhabited,accounts,stock,true)
-	check(is_equal_approx(city.wallProtection.lastTax,.05) and is_equal_approx(stock.gold,5.05) and is_equal_approx(accounts["1"].gold,.96) and is_zero_approx(accounts["2"].gold) and accounts["3"].gold==1.,"Each protected family pays once, within its balance")
+	check(is_zero_approx(city.wallProtection.lastTax) and is_equal_approx(stock.gold,5.) and accounts["1"].gold==1. and is_equal_approx(accounts["2"].gold,.01) and accounts["3"].gold==1.,"Security dues preserve each family's working balance")
 	check(is_equal_approx(city.wallProtection.happiness,2.4),"Security affects happiness in proportion to protected residents")
 	city.team=0
 	city.economy.realms=[{"resources":{"water":50.,"grain":50.},"pop":5.,"employed":0}]

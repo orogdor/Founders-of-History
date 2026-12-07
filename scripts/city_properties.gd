@@ -374,8 +374,10 @@ static func tick(state:Dictionary,city:Dictionary,wall_cache:Dictionary={},featu
 			break
 
 static func collect_dues(city:Dictionary,b:Dictionary,wallet:Dictionary,stock:Dictionary)->void:
-	var rent:=minf(float(wallet.gold),.32) if b.tenure=="rented" else 0.
-	var tax:=minf(float(wallet.gold)-rent,.08)
+	# Preserve a small working balance for food and family purchases.
+	var available:=maxf(0.,float(wallet.gold)-1.1)
+	var rent:=minf(available,.32) if b.tenure=="rented" else 0.
+	var tax:=minf(available-rent,.08)
 	wallet.gold-=rent+tax
 	stock.gold=float(stock.get("gold",0))+rent+tax
 	city.propertyRent=float(city.get("propertyRent",0))+rent

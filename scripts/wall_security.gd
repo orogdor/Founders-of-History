@@ -114,7 +114,7 @@ static func assess(city:Dictionary,people:Array,homes:Dictionary,adult_families:
 	if collect:
 		for family:String in families:
 			var wallet:Dictionary=city.familyAccounts[family]
-			var due:=clampf(float(wallet.get("gold",0)),0.,FAMILY_DUE)
+			var due:=clampf(float(wallet.get("gold",0))-1.1,0.,FAMILY_DUE)
 			wallet.gold-=due
 			revenue+=due
 		stock.gold=float(stock.get("gold",0))+revenue

@@ -405,13 +405,25 @@ static func street_house(plan:Dictionary,position:Vector2)->Dictionary:
 
 static func fit_automatic(id:String, position:Vector2, angles:Array, nav:LocalNavigation, buildings:Array, heights:Array, stock:Dictionary, shapes:Array, visual:=PackedVector4Array(), depth:=4., anchor:=false, inside:=Callable(), clear:=Callable(), parcel:=PackedVector2Array(),strict_parcel:=false)->Dictionary:
 	var blockers:Array=[]
+	var Fort:=preload("res://scripts/fortress_frontage.gd")
+	var Parcel:=preload("res://scripts/urban_building_parcels.gd")
 	for b:Dictionary in buildings:
 		if b.get("virtual",false) or float(b.get("hp",0))<=0:continue
+		if Vector2(b.x,b.z).distance_squared_to(position)>=2500.:continue
+		if b.type in Fort.Profile.WALLS:
+			blockers.append(Fort.rectangle(b,Fort.Profile.span(b)*.5,-Fort.Profile.depth(b),Fort.Profile.depth(b)))
+			continue
+		if b.type in Fort.Profile.TOWERS+Fort.Profile.GATES:
+			blockers.append(Fort.passage(b))
+			var footprint:=Parcel.outline(b,Period.age_of(id))
+			if footprint.size()>=3:blockers.append(footprint)
+			continue
 		if b.type=="field":
 			blockers.append(FreeLot.field_outline(b))
 		elif (b.type=="house" or b.has("retainedLot") or b.get("houseDesignV354",{}).has("lotOrigin")) and Vector2(b.x,b.z).distance_squared_to(position)<1600.:
 			var lot:=saved_parcel(b)
 			if lot.size()>=3:blockers.append(lot)
+			elif b.type=="house":blockers.append(Parcel.outline(b,Period.age_of(id)))
 	var material:=recipe(stock)
 	for shape:int in shapes:
 		var plan:=design(id,shape,material)

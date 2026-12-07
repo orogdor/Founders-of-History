@@ -36,6 +36,19 @@ func run()->void:
 	var plain:=Sites.fit_automatic("house@2",Vector2.ZERO,[0.],nav,[],[],stock,[1])
 	check(plain.has("parcel"),"Ordinary frontage has a usable lot")
 	if not plain.has("parcel"):quit(1);return
+	var frontage:=preload("res://scripts/fortress_frontage.gd")
+	var wall:={"type":"stonewall","x":0.,"z":-5.,"wallAngleV175":.17,"palisadeSpanV167":22.,"hp":350.,"ready":true,"team":0}
+	var shaped:=Sites.fit_automatic("house@2",Vector2.ZERO,[0.],null,[wall],[],stock,[1],PackedVector4Array(),8.)
+	check(shaped.has("parcel"),"A courtyard can fit against an angled city wall")
+	if shaped.has("parcel"):
+		var wall_poly:=frontage.rectangle(wall,frontage.Profile.span(wall)*.5,-frontage.Profile.depth(wall),frontage.Profile.depth(wall))
+		check(Geometry2D.intersect_polygons(shaped.parcel,wall_poly).is_empty(),"The reshaped title does not claim the wall itself")
+	var tower:={"type":"watchtower","x":9.,"z":-6.,"buildingRotationV228":0.,"hp":350.,"ready":true,"team":0}
+	var by_tower:=Sites.fit_automatic("house@2",Vector2.ZERO,[0.],null,[tower],[],stock,[1],PackedVector4Array(),8.)
+	check(by_tower.has("parcel") and not frontage.blocks_passage(by_tower.parcel,[tower]),"The tower entrance remains outside the private plot")
+	var low_wallet:={"gold":.7};var funds:={"gold":0.};var book:={}
+	preload("res://scripts/city_properties.gd").collect_dues(book,{"tenure":"rented"},low_wallet,funds)
+	check(is_equal_approx(low_wallet.gold,.7) and is_zero_approx(funds.gold),"Rent and taxes leave a cash reserve for a poor household")
 	var box:=Lot.bounds(plain.parcel)
 	var edge:=floori(box.end.x)-1
 	for z in range(floori(box.position.y)-2,ceili(box.end.y)+2):
