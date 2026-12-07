@@ -21,7 +21,7 @@ const CATEGORY_TYPES:={
 	"resources":"lumber forester saw quarry mason claypit pottery_kiln mine coal smelter smith coppermine tinmine bronze_foundry steelworks oilwell refinery nitrate powdermill engineworks master_workshop tailor tannery weaver flax_farm dye_garden",
 	"military":"barracks archery crossbow_range stable armorer armor_workshop palisade watchtower stonewall stonetower reinforced_wall gatehouse castle keep siegeworkshop harbor",
 	"science":"library school public_school high_school study scriptorium academy university printer observatory monastery chapel polytechnic laboratory",
-	"services":"dock bridge road_depot cartwright guildhall merchant_house trade_yard tavern inn infirmary railstation powerplant autofactory airfield"
+	"services":"dock bridge road_depot cartwright guildhall merchant_house trade_yard trading_post taberna inn infirmary railstation powerplant autofactory airfield"
 }
 var host: Node
 var hud: Control
@@ -361,6 +361,22 @@ func populate_cities(filter: String) -> void:
 	# Otsing on kasulik alles siis, kui valikuid on palju.
 	var own_settlers: int=host.game.settlers.filter(func(p):return int(p.team)==0).size()
 	if not filter.is_empty() or host.city_select.item_count+own_settlers>SEARCH_FROM:add_search_card(filter)
+	if host.city_created and (filter.strip_edges().is_empty() or "värba asunik".contains(filter.strip_edges().to_lower())):
+		var reason:String=host.recruitment_reason()
+		var city_name:=str(host.game.cities[host.active_city_index].name)
+		var card:=make_card("Värba asunik","unit_settler","45 puitu · 20 kivi\n15 toitu",func():
+			if host.recruit_new_settler():close_menu())
+		var title:=card.get_child(2) as Label
+		title.anchor_top=.68
+		title.anchor_bottom=.81
+		title.autowrap_mode=TextServer.AUTOWRAP_OFF
+		title.add_theme_font_size_override("font_size",maxi(9,roundi(card_size.x*.10)))
+		var price:=card.get_child(3) as Label
+		price.anchor_top=.80
+		price.anchor_bottom=.95
+		price.add_theme_font_size_override("font_size",maxi(8,roundi(card_size.x*.067)))
+		card.tooltip_text=city_name+" · "+(reason+" " if not reason.is_empty() else "")+host.Settlement.RECRUIT_TERMS
+		row.add_child(card)
 	for i in host.city_select.item_count:
 		var id:=int(host.city_select.get_item_metadata(i))
 		var city: Dictionary={}
@@ -380,7 +396,6 @@ func populate_cities(filter: String) -> void:
 		if not filter.strip_edges().is_empty() and not ("asunik "+str(int(person.id)+1)).contains(filter.strip_edges().to_lower()):continue
 		var subtitle: String="Asunik · %d:%d" % [int(person.c)+1,int(person.r)+1]
 		add_card("Asunik %d" % (int(person.id)+1),"unit_settler",subtitle,choose_settler.bind(int(person.id)))
-	if host.city_created:add_card("Värba asunik","unit_settler","",func():host.recruit_new_settler();close_menu())
 
 func choose_settler(id: int) -> void:
 	if host.city_created:
@@ -760,13 +775,17 @@ func choose_building_type(type: String) -> void:
 			choose_building(index, false)
 			return
 
-func choose_building(index: int, request_import := true, from_designer := false) -> void:
+func choose_building(index: int, request_import := true, from_designer := false, financing_chosen := false) -> void:
 	var city: Dictionary=host.current_build_context()
 	if city.is_empty() or host.settler_mode:
 		return
 	var type: String=host.build_select.get_item_metadata(index)
 	var rule: String = host.city_build_error(city, type)
 	if not rule.is_empty():host.update_status(rule);return
+	if host.LandMarket.eligible(type) and not from_designer and not financing_chosen:
+		choose_tenure(index,type,request_import)
+		return
+	host.offer_draft={}
 	var cost: Dictionary = host.placement_cost(city,type)
 	var missing := BuildFeedback.shortage(city.economy.realms[city.team].resources, cost)
 	if not missing.is_empty():
@@ -983,3 +1002,57 @@ func choose_army(index: int) -> void:
 func choose_ship(id: int) -> void:
 	host.select_ship_by_id(id);close_menu()
 
+
+func choose_tenure(index: int, kind_id: String, request_import: bool) -> void:
+	var dialog := ConfirmationDialog.new()
+	dialog.title = str(Economy.DATA.data.buildings[kind_id].name)
+	dialog.get_ok_button().text = "Ehitan ise"
+	dialog.get_cancel_button().text = "Loobu"
+	var layout := VBoxContainer.new()
+	var explanation := Label.new()
+	explanation.text = "Ise ehitades annad materjalid ja saad renti ning makse.\nKrundi pakkumisel ehitab pere oma kulul ja maksab makse."
+	layout.add_child(explanation)
+	var options := HBoxContainer.new()
+	layout.add_child(options)
+	var dimensions: Array[SpinBox] = []
+	for caption in ["Krundi laius","Krundi sügavus"]:
+		var size_input := SpinBox.new()
+		size_input.min_value=12
+		size_input.max_value=60
+		size_input.step=2
+		size_input.value=28
+		size_input.suffix="m"
+		options.add_child(preload("res://scripts/ui_theme.gd").labelled(caption,size_input))
+		dimensions.append(size_input)
+	var shape := OptionButton.new()
+	shape.add_item("Ristkülik")
+	shape.add_item("Lõigatud nurgaga")
+	if kind_id=="house":shape.add_item(tr("Draw custom plot"))
+	shape.item_selected.connect(func(selected:int):
+		for dimension:SpinBox in dimensions:dimension.editable=selected!=2)
+	options.add_child(preload("res://scripts/ui_theme.gd").labelled("Krundi kuju",shape))
+	dialog.add_child(layout)
+	dialog.add_button("Paku krunti",true,"offer")
+	if not host.house_designer_id(kind_id,host.current_build_context()).is_empty() and kind_id!="field":
+		dialog.add_button("Kujundan ise",true,"design")
+	dialog.confirmed.connect(func():choose_building(index,request_import,false,true))
+	dialog.custom_action.connect(func(action):
+		if action=="design":
+			dialog.hide()
+			host.open_type_house_designer(kind_id,index)
+			return
+		if action!="offer":return
+		if not host.detail_mode:host.toggle_detail()
+		if not host.can_build_on_detail():return
+		close_menu()
+		host.cancel_build_placement()
+		host.offer_draft={"type":kind_id,"width":dimensions[0].value,"depth":dimensions[1].value,"clipped":shape.selected==1,"drawOutline":shape.selected==2}
+		host.build_select.select(index)
+		host.build_angle=null
+		host.build_placement_mode=true
+		host.update_status(tr("Click the plot corners. Enter to list the plot, Backspace to undo, Esc to cancel.") if shape.selected==2 else "Klõpsa pakutava krundi keskpunkti. Ctrl + hiireratas pöörab krunti.")
+		dialog.hide())
+	dialog.visibility_changed.connect(func():
+		if not dialog.visible:dialog.queue_free())
+	host.add_child(dialog)
+	dialog.popup_centered()

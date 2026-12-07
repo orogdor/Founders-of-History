@@ -87,12 +87,13 @@
     "wall": "romanStucco",
     "roof": "hip",
     "height": 131,
-    "rooms": [[171,98,383,230],[407,98,624,230],[646,98,794,230]],
-    "doors": [[721,230]],
-    "windows": [[252,98],[520,98],[794,154]],
-    "yard": [97,59,868,563],
-    "props": [["romanTaberna",272,281],["romanTaberna",518,281],["stall",232,396],["stall",438,421],["stall",641,397],["stall",746,488],["signpost",168,490],["cart",457,500],["crate",278,162],["jar",704,158],["barrel",563,162]],
-    "workBays": [[275,230],[515,230]]
+    "rooms": [[174,123,338,397,0.82],[338,123,640,240],[640,123,792,432,0.83]],
+    "doors": [[501,240]],
+    "windows": [[249,123],[542,123],[748,123]],
+    "yard": [74,81,880,579],
+    "props": [["romanTaberna",423,289],["romanTaberna",562,289],["stall",224,480],["stall",429,477],["stall",625,493],["stall",762,489],["signpost",100,410],["cart",512,505],["crate",268,162],["jar",755,166],["barrel",561,181],["marketTholos",490,372]],
+    "workBays": [[338,292],[640,283]],
+    "partitions": [[338,123,338,240,338,177],[640,123,640,240,640,181]]
   },
   "warehouse": {
     "family": "store",
@@ -125,7 +126,7 @@
   },
   "stable": {
     "family": "stable",
-    "wall": "plank",
+    "wall": "romanTravertine",
     "roof": "gable",
     "height": 152,
     "rooms": [[178,119,480,296],[505,119,792,296]],
@@ -135,7 +136,8 @@
     "fences": [["rail",153,321,153,503],["rail",153,503,404,503],["rail",552,503,809,503],["rail",809,503,809,321]],
     "door": "double",
     "props": [["manger",252,198],["manger",397,198],["manger",578,200],["manger",721,200],["hay",221,385],["hay",316,417],["trough",623,384],["barrel",730,456]],
-    "workBays": [[254,296],[416,296],[572,296],[725,296]]
+    "workBays": [[254,296],[416,296],[572,296],[725,296]],
+    "rise": 89
   },
   "smith": {
     "family": "forge",
@@ -184,7 +186,8 @@
     "yard": [206,74,779,526],
     "partitions": [[554,134,554,264,554,199]],
     "props": [["jewelBench",338,180],["jewelBench",477,205],["chest",631,185],["gems",374,254],["romanTaberna",418,365],["jar",647,378],["bench",556,460]],
-    "workBays": [[411,301]]
+    "workBays": [[411,301]],
+    "rise": 103
   },
   "watermill": {
     "family": "mill",
@@ -197,7 +200,9 @@
     "yard": [197,102,813,537],
     "partitions": [[633,163,633,257,633,210]],
     "props": [["waterwheel",542,482],["millstone",388,222],["millstone",507,302],["grain",301,473],["grain",410,472],["periodFlour",678,209],["crate",700,447]],
-    "workBays": [[696,257]]
+    "workBays": [[696,257]],
+    "rise": 111,
+    "base": "plinth"
   },
   "mill": {
     "family": "mill",
@@ -209,20 +214,21 @@
     "windows": [[253,216],[716,200]],
     "yard": [182,75,792,536],
     "partitions": [[513,135,513,262,513,202]],
-    "props": [["millstone",353,211],["millstone",491,405],["quern",609,194],["grain",293,412],["grain",643,417],["periodFlour",605,335],["basket",398,471]],
+    "props": [["romanMill",353,211],["romanMill",491,405],["quern",609,194],["grain",293,412],["grain",643,417],["periodFlour",605,335],["basket",398,471]],
     "workBays": [[619,262]]
   },
   "bakery": {
     "family": "kiln",
-    "wall": "romanStucco",
+    "rooms": [[245,118,701,283],[528,283,701,431,0.83,"west"]],
+    "doors": [[381,283],[590,431]],
+    "props": [["oven",619,176],["romanMill",334,368],["romanMill",444,368],["breadBoard",645,311],["table",647,311],["periodFlour",317,225],["grain",455,188],["romanTaberna",615,390],["logs",646,225],["jar",697,460],["barrel",369,457]],
+    "yard": [182,90,790,517],
     "roof": "gable",
+    "wall": "romanStucco",
     "height": 146,
-    "rooms": [[222,123,541,297],[608,142,751,272,0.77,"north"]],
-    "doors": [[675,272]],
-    "windows": [[336,123],[751,207]],
-    "yard": [151,78,819,552],
-    "props": [["oven",599,380],["romanTaberna",346,366],["breadBoard",323,204],["periodFlour",449,205],["grain",223,453],["logs",695,465],["barrel",434,481]],
-    "workBays": [[365,297]]
+    "partitions": [[528,283,701,283,594,283]],
+    "workBays": [[588,431]],
+    "windows": [[646,118]]
   },
   "pottery_kiln": {
     "family": "kiln",
@@ -233,8 +239,9 @@
     "doors": [[677,280]],
     "windows": [[774,191]],
     "yard": [139,69,841,552],
-    "props": [["kiln",482,372],["kiln",642,449],["periodPottery",309,191],["shelf",678,161],["jar",674,234],["jar",285,367],["jar",333,381],["workbench",353,468],["logs",730,353]],
-    "workBays": [[302,277],[197,185]]
+    "props": [["kiln",427,410],["kiln",555,410],["kiln",685,410],["periodPottery",305,191],["shelf",678,161],["jar",674,233],["jar",242,354],["jar",311,354],["workbench",317,463],["logs",747,501],["logs",622,502]],
+    "workBays": [[302,277],[197,185]],
+    "fences": [["stoneLine",144,303,144,478],["stoneLine",144,478,201,478],["stoneLine",807,290,807,474]]
   },
   "weaver": {
     "family": "craft",
@@ -250,15 +257,14 @@
   },
   "tailor": {
     "family": "craft",
-    "wall": "romanStucco",
+    "rooms": [[268,132,688,395]],
+    "doors": [[471,395]],
+    "props": [["clothRack",355,218],["clothRack",608,206],["bench",355,318],["table",471,262],["periodWeaving",537,220],["tools",445,289],["basket",559,339],["basket",613,471],["jar",728,364],["bench",360,462]],
+    "yard": [201,93,760,536],
     "roof": "gable",
-    "height": 152,
-    "rooms": [[209,115,526,294],[553,120,743,283,0.88,"north"]],
-    "doors": [[639,283]],
-    "windows": [[332,115]],
-    "yard": [149,70,820,556],
-    "props": [["loom",303,200],["loom",435,201],["periodWeaving",649,203],["clothRack",324,396],["clothRack",585,425],["flaxRow",556,499],["basket",746,442]],
-    "workBays": [[363,294],[743,186]]
+    "wall": "romanStucco",
+    "height": 139,
+    "workBays": [[476,395]]
   },
   "cartwright": {
     "family": "craft",
@@ -282,7 +288,9 @@
     "windows": [[175,208]],
     "yard": [108,55,872,561],
     "props": [["catapult",459,361],["wheelParts",264,418],["periodTimber",665,453],["logs",414,486],["workbench",707,190],["tools",276,195]],
-    "workBays": [[704,315],[810,204]]
+    "workBays": [[704,315],[810,204]],
+    "rise": 104,
+    "base": "plinth"
   },
   "road_depot": {
     "family": "store",
@@ -294,7 +302,9 @@
     "windows": [[219,184]],
     "yard": [152,74,835,552],
     "props": [["roadStones",510,355],["roadStones",657,453],["cart",310,446],["workbench",339,187],["barrel",688,203],["signpost",223,340]],
-    "workBays": [[681,255],[775,197]]
+    "workBays": [[681,255],[775,197]],
+    "rise": 86,
+    "base": "plinth"
   },
   "mason": {
     "family": "craft",
@@ -323,7 +333,7 @@
   },
   "fisher": {
     "family": "dock",
-    "wall": "romanStucco",
+    "wall": "wood",
     "roof": "hip",
     "height": 133,
     "rooms": [[284,151,539,339],[539,174,672,288,0.76,"west"]],
@@ -332,7 +342,8 @@
     "yard": [211,112,758,539],
     "partitions": [[539,174,539,288,539,225]],
     "props": [["bronzeBoat",659,603],["net",368,436],["fish",613,389],["rack",645,459],["basket",515,435],["bench",366,230],["jar",609,220]],
-    "workBays": [[609,288]]
+    "workBays": [[609,288]],
+    "rise": 98
   },
   "farm": {
     "family": "farm",
@@ -344,13 +355,15 @@
     "windows": [[329,118],[753,205]],
     "yard": [161,77,819,556],
     "props": [["table",375,193],["grain",456,246],["manger",674,204],["hay",627,373],["trough",704,454],["cart",357,441],["grain",471,496],["tools",268,372]],
-    "workBays": [[672,275]]
+    "workBays": [[672,275]],
+    "rise": 106,
+    "base": "plinth"
   },
   "hunter": {
     "family": "farm",
-    "wall": "plank",
+    "wall": "wood",
     "roof": "hip",
-    "height": 119,
+    "height": 124,
     "rooms": [[317,131,560,332],[560,195,652,359,0.82,"west"]],
     "doors": [[440,332]],
     "windows": [[317,215],[474,131]],
@@ -358,13 +371,14 @@
     "door": "plank",
     "window": "shutter",
     "props": [["hide",434,196],["rack",614,449],["fire",383,416],["basket",504,271],["periodHunt",526,465]],
-    "workBays": [[586,359],[652,277]]
+    "workBays": [[586,359],[652,277]],
+    "rise": 138
   },
   "forester": {
     "family": "wood",
-    "wall": "plank",
+    "wall": "wood",
     "roof": "gable",
-    "height": 134,
+    "height": 127,
     "rooms": [[262,127,542,330],[542,139,685,256,0.76,"west"]],
     "doors": [[409,330]],
     "windows": [[262,222],[685,202]],
@@ -372,20 +386,22 @@
     "partitions": [[542,139,542,256,542,204]],
     "door": "plank",
     "props": [["saplings",326,424],["saplings",507,451],["logs",659,408],["fire",342,209],["shelf",617,190],["tools",438,252]],
-    "workBays": [[616,256]]
+    "workBays": [[616,256]],
+    "rise": 97
   },
   "lumber": {
     "family": "wood",
     "wall": "plank",
     "roof": "gable",
-    "height": 133,
+    "height": 121,
     "rooms": [[199,118,461,284],[561,140,758,265,0.74,"north"]],
     "doors": [],
     "windows": [[758,203]],
     "yard": [140,80,825,550],
     "door": "plank",
     "props": [["workbench",335,203],["basket",648,194],["logs",263,377],["logs",393,445],["logs",599,400],["periodTimber",649,488],["tools",469,348]],
-    "workBays": [[330,284],[199,202],[658,265]]
+    "workBays": [[330,284],[199,202],[658,265]],
+    "rise": 79
   },
   "saw": {
     "family": "wood",
@@ -407,17 +423,20 @@
     "roof": "gable",
     "height": 153,
     "rooms": [[160,120,565,260],[160,278,565,420,0.92],[610,130,781,312]],
-    "doors": [[259,260],[471,260],[259,420],[471,420]],
-    "windows": [[263,120],[471,120],[781,217]],
+    "doors": [[228,260],[362,260],[497,260],[228,420],[362,420],[497,420]],
+    "windows": [[228,120],[362,120],[497,120],[781,217]],
     "yard": [129,67,859,546],
     "door": "plank",
-    "props": [["bed",241,178],["bed",456,178],["bed",241,335],["bed",456,335],["chest",701,188],["rack",696,255],["banner",590,451],["periodGuard",654,431],["bench",292,471]],
-    "partitions": [[363,120,363,260],[363,278,363,420]],
-    "workBays": [[701,312]]
+    "props": [["bed",227,182],["bed",361,182],["bed",496,182],["bed",227,338],["bed",361,338],["bed",496,338],["chest",701,188],["rack",696,255],["banner",590,451],["periodGuard",654,431],["bench",292,471]],
+    "partitions": [[295,120,295,260],[430,120,430,260],[295,278,295,420],[430,278,430,420]],
+    "workBays": [[701,312]],
+    "rise": 88,
+    "base": "plinth"
   },
   "coal": {
     "family": "mine",
-    "props": [["coalPile",322,225],["coalPile",513,239],["coalPile",672,313],["logs",334,397],["logs",503,414],["tools",652,442]]
+    "props": [["coalPile",356,233],["coalPile",470,257],["coalPile",427,345],["logs",648,324],["logs",700,407],["tools",309,444],["canopy",285,218]],
+    "yard": [160,103,808,544]
   },
   "mine": {
     "family": "mine",
@@ -461,7 +480,8 @@
   },
   "claypit": {
     "family": "mine",
-    "props": [["claySite",452,309],["basket",622,348],["jar",625,402],["tools",361,398]]
+    "props": [["claySite",478,269],["basket",634,397],["jar",665,336],["tools",334,445],["canopy",300,237],["basket",340,342]],
+    "yard": [149,99,805,547]
   },
   "quarry": {
     "family": "mine",
@@ -515,5 +535,63 @@
     "family": "fort",
     "wall": "romanTravertine",
     "props": []
+  },
+  "tannery": {
+    "family": "craft",
+    "rooms": [[240,134,688,298],[240,298,423,390,0.72,"east"]],
+    "doors": [[499,298],[330,390]],
+    "props": [["tanningVat",530,353],["tanningVat",623,353],["tanningVat",530,447],["tanningVat",623,447],["jar",660,248],["tanningVat",706,445],["workbench",320,243],["hide",319,331],["rack",738,374],["barrel",390,458],["tanningVat",706,349]],
+    "yard": [169,85,791,550],
+    "roof": "gable",
+    "wall": "romanStucco",
+    "height": 151,
+    "partitions": [[240,298,423,298,325,298]],
+    "windows": [[449,134],[688,214]],
+    "fences": [["stoneLine",782,120,782,500],["stoneLine",782,500,680,500],["stoneLine",395,500,185,500]]
+  },
+  "taberna": {
+    "family": "trade",
+    "rooms": [[280,192,662,378],[501,119,662,192,0.89,"north"]],
+    "doors": [[464,378]],
+    "props": [["romanTaberna",368,329],["bench",336,242],["table",394,230],["bench",460,228],["jar",334,291],["jar",550,155],["jar",610,154],["fire",610,269],["breadBoard",584,285],["barrel",587,228],["bench",614,443],["table",573,445],["bench",551,469]],
+    "yard": [222,107,730,496],
+    "roof": "gable",
+    "wall": "romanStucco",
+    "height": 148,
+    "workBays": [[459,378]],
+    "partitions": [[501,192,662,192,577,192]],
+    "windows": [[280,262],[633,119]],
+    "rise": 77,
+    "base": "plinth"
+  },
+  "merchant_house": {
+    "family": "trade",
+    "rooms": [[254,293,432,456],[432,293,700,456],[254,126,700,248]],
+    "doors": [[344,456],[538,456],[445,248]],
+    "props": [["romanTaberna",356,409],["storagePithos",317,335],["table",493,375],["jar",642,391],["bed",329,178],["jar",562,194],["chest",599,178],["bench",690,270],["romanBasin",475,269],["basket",649,265]],
+    "yard": [190,85,767,534],
+    "roof": "gable",
+    "wall": "romanStucco",
+    "height": 154,
+    "workBays": [[344,456]],
+    "partitions": [[432,293,432,456,432,360]]
+  },
+  "trading_post": {
+    "family": "trade",
+    "rooms": [[284,149,685,355]],
+    "doors": [[466,355]],
+    "props": [["crate",347,226],["storagePithos",374,290],["storagePithos",434,203],["storagePithos",594,232],["periodWriting",534,282],["table",549,282],["jar",651,301],["cart",608,443],["bronzeCargo",676,393],["signpost",429,488]],
+    "yard": [197,89,766,528],
+    "roof": "gable",
+    "wall": "romanStucco",
+    "height": 148,
+    "workBays": [[466,355]]
+  },
+  "dye_garden": {
+    "family": "field",
+    "wall": "romanStucco",
+    "yard": [139,83,820,545],
+    "props": [["dyeBed",327,183],["dyeBed",626,183],["dyeBed",327,291],["dyeBed",626,291],["dyeBed",327,399],["dyeBed",626,399],["basket",385,485],["basket",584,485],["tools",704,482],["jar",748,397]],
+    "fences": [["rail",157,103,801,103],["rail",801,103,801,522],["rail",801,522,550,522],["rail",407,522,157,522],["rail",157,522,157,103]]
   }
 }

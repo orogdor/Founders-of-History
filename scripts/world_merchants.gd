@@ -62,7 +62,9 @@ static func demand(state: Dictionary,city: Dictionary) -> Dictionary:
 	if Policy.priority(city)=="supplies":
 		need.bread=maxf(float(need.bread),pop*3.6)
 		need.water=maxf(float(need.water),pop*2.7)
-	for request in [city.get("aiImportRequestsV128",{}),city.get("importRequests",{})]:
+	var requests: Array=[city.get("aiImportRequestsV128",{}),city.get("importRequests",{})]
+	if int(city.team)>0 and preload("res://scripts/ai_growth_policy.gd").needs_masonry(state,city):requests.append(preload("res://scripts/ai_growth_policy.gd").MASONRY_STOCK)
+	for request in requests:
 		for key in request:need[key]=maxf(float(need.get(key,0)),float(request[key]))
 	return need
 
@@ -242,7 +244,7 @@ static func family_shipment(state:Dictionary,to:Dictionary,towns:Array,path:Call
 	if not accounts.values().any(func(w):return w.has("materialOrder")):return false
 	if state.shipments.any(func(c):return c.has("privateFamily") and c.to==to.id):return false
 	var properties:=buildings(to)
-	if not properties.any(func(b):return b.type in ["market","merchant_house","harbor"] and b.get("ready",false) and not b.get("disabled",false) and float(b.get("hp",0))>0):return false
+	if not properties.any(func(b):return b.type in ["market","trading_post","merchant_house","harbor"] and b.get("ready",false) and not b.get("disabled",false) and float(b.get("hp",0))>0):return false
 	for family:String in accounts:
 		var wallet:Dictionary=accounts[family]
 		var good:=str(wallet.get("materialOrder",""))

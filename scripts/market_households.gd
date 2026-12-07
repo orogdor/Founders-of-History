@@ -25,7 +25,7 @@ func tick(state: Dictionary,city: Dictionary,dt: float,context_at: Callable,nav_
      stock.bread=float(stock.get("bread",0))+maxf(0,float(b.get("foodHeld",0)));stock.water=float(stock.get("water",0))+maxf(0,float(b.get("waterHeld",0)))
      b.foodHeld=0.;b.waterHeld=0.
     houses.append({"ctx":ctx,"building":b,"occupants":occupants})
-   if b.type in ["market","merchant_house"] and b.get("ready",false) and not b.get("virtual",false) and not b.get("disabled",false) and float(b.get("hp",0))>0 and float(b.get("assigned",0 if b.type=="merchant_house" else 1))>0.01:markets.append({"ctx":ctx,"building":b})
+   if b.type in ["market","trading_post","merchant_house"] and b.get("ready",false) and not b.get("virtual",false) and not b.get("disabled",false) and float(b.get("hp",0))>0 and float(b.get("assigned",0 if b.type=="merchant_house" else 1))>0.01:markets.append({"ctx":ctx,"building":b})
  if markets.is_empty():
   var returning := false
   for ctx in contexts:

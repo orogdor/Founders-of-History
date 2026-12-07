@@ -38,6 +38,7 @@ static func apply(plan: Dictionary, kind: String) -> void:
 	if plan.get("rooms", []).is_empty() and plan.get("wallRuns", []).is_empty():
 		plan.openings = []
 	finishes(plan, fortified)
+	if recipe.has("wall"):plan.wallStyle=recipe.wall
 	plan.wallScale = recipe.get("height", plan.get("wallScale", 100))
 	if recipe.get("porch",false):
 		plan.porch = "front"

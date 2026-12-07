@@ -40,7 +40,7 @@ static func floor_height(b: Dictionary,fallback:=0) -> float:
 	var age:=era(b,fallback);var type:=str(b.get("type",""))
 	# A small stockade is ground-level cover, without a raised guard walk.
 	if small_timber(b):return 0.0
-	if not b.get("houseDesignV354",{}).is_empty():
+	if not uses_model(b):
 		# Retained custom plans keep the guard elevations of their legacy models.
 		if type in ["palisade","woodgate"] and int(b.get("woodFortTierV1757",1))==2:return 7.25
 		if type=="watchtower":return 4.85 if age==0 else 6.875
@@ -73,7 +73,7 @@ static func world_point(at: Vector2,b: Dictionary) -> Vector2:
 	return Vector2(float(b.x)+at.x*cos(a)+at.y*sin(a),float(b.z)-at.x*sin(a)+at.y*cos(a))
 
 static func uses_model(b: Dictionary) -> bool:
-	return b.get("type","") in TYPES and b.get("houseDesignV354",{}).is_empty()
+	return b.get("type","") in TYPES and (b.get("houseDesignV354",{}).is_empty() or (b.type=="woodgate" and b.get("municipalGateShell",false) and b.get("ownerAuto",true)))
 
 static func timber_tower_layout(small: bool) -> Dictionary:
 	# Positive Z is the door; the hatch stays behind the guard positions.

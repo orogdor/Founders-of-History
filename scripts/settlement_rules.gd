@@ -1,7 +1,15 @@
 class_name SettlementRules
 extends RefCounted
-const PLAYER_SPACING := 10
-const AI_SPACING := 9
+const MIN_CITY_DISTANCE := 9
+
+const BuildFeedback = preload("res://scripts/build_feedback.gd")
+const RECRUIT_COST := {"wood":45,"stone":20,"bread":15}
+const RECRUIT_TERMS := "45 puitu, 20 kivi ja 15 toitu. Linnas peab olema vähemalt 6 elanikku, kellest 2 lähevad asunikuga."
+
+static func spaced(c:int,r:int,cities:Array)->bool:
+	for city:Dictionary in cities:
+		if maxi(absi(int(city.c)-c),absi(int(city.r)-r))<MIN_CITY_DISTANCE:return false
+	return true
 
 # Equivalent to the checks in Civilization.siteRule. The caller supplies the
 # authoritative city/territory and local-navigation data for the tile.
@@ -9,10 +17,8 @@ static func site_rule(settler: Dictionary, point: Vector2, cities: Array, occupi
 	if not settler.get("landed",false) or not settler.get("path",[]).is_empty(): return "Ava esmalt asuniku detailkaart."
 	if occupied: return "Sellel ruudul on juba linn."
 	if territory_owned: return "See ruut on juba riigi valduses."
-	var spacing := AI_SPACING if settler.team > 0 else PLAYER_SPACING
-	for city in cities:
-		if maxi(abs(int(city.c)-int(settler.c)),abs(int(city.r)-int(settler.r))) < spacing:
-			return "Linnakeskuste vahele peab jääma vähemalt %d ruutu." % spacing
+	if not spaced(int(settler.c),int(settler.r),cities):
+		return "Linnakeskuste vahele peab jääma vähemalt %d ruutu." % MIN_CITY_DISTANCE
 	if absf(point.x)>42 or absf(point.y)>32: return "Vali linnakoht detailkaardi keskosas."
 	for dx in [-4,0,4]:
 		for dz in [-4,0,4]:
@@ -70,6 +76,14 @@ static func found_city(state: Dictionary, settler: Dictionary, world: Dictionary
 	state.settlers.erase(settler)
 	return {"city":city}
 
+static func recruit_error(state:Dictionary,city:Dictionary)->String:
+	var team:=int(city.team)
+	if "settlement" not in state.research[team].known:return "Vaja on uurimust „%s“." % ResearchRules.DATA.data.techs.settlement.name
+	if float(city.economy.realms[team].pop)<6:return "Linnas peab olema vähemalt 6 elanikku."
+	var missing:=BuildFeedback.shortage(city.economy.realms[team].resources,RECRUIT_COST)
+	if not missing.is_empty():return "Asuniku teekonnaks puudub "+BuildFeedback.format(missing).to_lower()+"."
+	return ""
+
 static func recruit_settler(state: Dictionary,city: Dictionary) -> Dictionary:
 	if city.get("districtOf")!=null:
 		var parent: Variant=null
@@ -78,11 +92,11 @@ static func recruit_settler(state: Dictionary,city: Dictionary) -> Dictionary:
 		if parent==null:return {"error":"Linna ei leitud."}
 		return recruit_settler(state,parent)
 	var team:=int(city.team)
-	if "settlement" not in state.research[team].known:return {"error":"Uuri: "+str(ResearchRules.DATA.data.techs.settlement.name)}
-	var realm: Dictionary=city.economy.realms[team];var cost={"wood":45,"stone":20,"bread":15}
-	if not Economy.can_afford(realm.resources,cost) or float(realm.pop)<6:
-		return {"error":"Asunik vajab 45 puitu, 20 kivi, 15 toitu ja vähemalt 6 elanikku (2 lähevad uude linna)."}
-	Economy.spend_resources(realm.resources,cost);realm.pop-=2
+	var reason:=recruit_error(state,city)
+	if not reason.is_empty():return {"error":reason}
+	var realm:Dictionary=city.economy.realms[team]
+	Economy.spend_resources(realm.resources,RECRUIT_COST)
+	realm.pop-=2
 	var cargo: Dictionary=Economy.DATA.data.start.duplicate(true)
 	cargo.merge({"wood":65,"stone":35,"plank":0,"bread":22,"water":45,"gold":0},true)
 	var next:=int(state.nextSettler);state.nextSettler=next+1
@@ -91,17 +105,17 @@ static func recruit_settler(state: Dictionary,city: Dictionary) -> Dictionary:
 	return {"settler":settler}
 
 # Civilization.siteSuggestionsV280: candidate ordering and minimum spacing.
-static func site_suggestions(state: Dictionary,band: Dictionary,cell_at: Callable,prepare: Callable=Callable()) -> Array:
+static func site_suggestions(state: Dictionary,band: Dictionary,cell_at: Callable,prepare: Callable=Callable(),eligible:Callable=Callable()) -> Array:
 	if band.is_empty() or band.get("embarked")!=null:return []
 	var choices: Array=[]
-	for dr in range(-7,8):
-		for dc in range(-7,8):
+	var expansion:bool=state.get("cities",[]).any(func(city):return city.team==band.get("team",0))
+	var radius:=16 if expansion else 7
+	for dr in range(-radius,radius+1):
+		for dc in range(-radius,radius+1):
 			var cell: Variant=cell_at.call(int(band.c)+dc,int(band.r)+dr)
 			if not cell is Dictionary or cell.is_empty() or not cell.get("land",false) or cell.get("mountain",false) or cell.get("river",false):continue
-			var occupied:=false
-			for city in state.get("cities",[]):
-				if absi(int(city.c)-int(cell.c))+absi(int(city.r)-int(cell.r))<6:occupied=true;break
-			if occupied:continue
+			if not spaced(int(cell.c),int(cell.r),state.get("cities",[])):continue
+			if eligible.is_valid() and not eligible.call(cell):continue
 			if prepare.is_valid():prepare.call(cell)
 			var water:=0
 			for y in range(-2,3):

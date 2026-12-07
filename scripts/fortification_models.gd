@@ -372,8 +372,9 @@ static func masonry_tower(b:MeshBuilder,age:int,y:float,detail:bool) -> void:
 			facade(b,width+.10,y-.2,age,holes,true)
 			if i==0:
 				b.box(CAP,Vector3(0,.085,.42),Vector3(1.62,.17,.84))
-				for j in 6:b.box(WOOD,Vector3(-.575+j*.23,1.10,-.05),Vector3(.216,2.20,.17))
-				for h in [.55,1.69]:b.box(IRON,Vector3(0,h,.06),Vector3(1.27,.09,.05))
+				# Show the inward-opening leaf against the jamb.
+				for j in 6:b.box(WOOD,Vector3(.68,1.10,-.10-j*.23),Vector3(.15,2.20,.216))
+				for h in [.55,1.69]:b.box(IRON,Vector3(.59,h,-.68),Vector3(.05,.09,1.27))
 		else:
 			b.box(STONE,Vector3(0,y*.5,0),Vector3(width+.1,y,.70))
 			for hole:Rect2 in holes:
@@ -451,6 +452,20 @@ static func gate(b:MeshBuilder,type:String,age:int,y:float,detail:bool) -> void:
 		for i in 5:b.box(WALK,Vector3((i-2)*.70,.035,-depth+.23),Vector3(.69,.07,.80))
 	if age<=1:
 		b.box(CAP,Vector3(0,y-.35,-.15),Vector3(6.75,.70,depth*2.+.76))
+		if age==1:
+			# A broad lower lintel and a triangular relief panel on the
+			# approach side of the gate, after the Lion Gate at Mycenae.
+			b.box(CAP,Vector3(0,y-.20,-depth-.47),Vector3(3.84,.49,.48))
+			var face:float=-depth-.73
+			b.triangle(EARTH,Vector3(-1.39,y+.08,face),Vector3(0,y+1.32,face),Vector3(1.39,y+.08,face))
+			if detail:
+				b.box(CAP,Vector3(0,y+.61,face-.027),Vector3(.14,.81,.083))
+				b.box(CAP,Vector3(0,y+.20,face-.037),Vector3(.67,.14,.094))
+				for side in [-1,1]:
+					b.box(CAP,Vector3(side*.56,y+.42,face-.033),Vector3(.43,.17,.078))
+					b.bar(CAP,Vector3(side*.44,y+.43,face-.04),Vector3(side*.26,y+.70,face-.04),.071,5)
+					b.bar(CAP,Vector3(side*.73,y+.45,face-.04),Vector3(side*.87,y+.20,face-.04),.065,5)
+
 		for side in [-1,1]:
 			for step in 3:
 				var width:=1.30+step*.45

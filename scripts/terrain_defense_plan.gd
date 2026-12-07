@@ -75,7 +75,7 @@ static func plan(city:Dictionary,buildings:Array,seed:int,passable:Callable,feat
  # Keep the civic center in the survey even when a market is the furthest parcel.
  for b in homes:
   if b.type in ["market","warehouse","study","cellar"] and b not in core:core.append(b)
- # In an early town the occupied houses set the size of the first curtain.
+ # Reserve room for household frontages before families arrive.
  # The radial function will still widen a sector to protect a real landmark.
  var houses:=0
  for b:Dictionary in homes:
@@ -98,7 +98,7 @@ static func plan(city:Dictionary,buildings:Array,seed:int,passable:Callable,feat
   var angle:=i*TAU/32;var ray:Dictionary=rays[i];var base:float=ray.radius;var limit:float=ray.limit
   # A cliff-backed enclosure needs the original anchor distances and
   # enough space for towers beside the few usable land approaches.
-  if anchor==null and spare>0.:base=radius(angle,origin,core,base_x-13.*spare,base_z-11.*spare,phase,extra)
+  if anchor==null and spare>0.:base=radius(angle,origin,core,base_x-6.*spare,base_z-5.*spare,phase,extra)
   var r:=minf(maxf(base,26.),limit-5)
   if r<24:return null
   # A shorter scan sees the same first obstacle if it reaches that far.

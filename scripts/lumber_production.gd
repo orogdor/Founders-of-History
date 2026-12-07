@@ -56,8 +56,11 @@ static func tick_resources(state: Dictionary,world: Dictionary,buildings: Array,
 			changed=true
 	return changed
 
+const LandMarket=preload("res://scripts/land_market.gd")
+
 func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cells: Array,basic_dt: float=-1.0) -> bool:
 	delivery_points.clear()
+	var owner_city:=LandMarket.Budget.parent_of(state,city)
 	var changed:=false
 	var world: Dictionary=city.world
 	var economy: Dictionary=city.economy
@@ -135,7 +138,7 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 			var amount:=Fisheries.harvest(cells,state,city,fisher,Econ.DATA.data.buildings.fisher,dt*fisher.efficiency*bonus,base,rate*float(fisher.get("fixtureOutput",1.)))
 			if amount>0:
 				var p:=Nav.door(fisher)
-				economy.cargo.append({"x":p.x,"z":p.z,"key":"fish","amount":amount,"parent":fisher.get("parent",0),"team":city.team,"portCargoId":next_cargo_id})
+				economy.cargo.append({"x":p.x,"z":p.z,"key":"fish","amount":amount,"sellerFamily":fisher.get("ownerFamily","") if fisher.has("tenure") else "","parent":fisher.get("parent",0),"team":city.team,"portCargoId":next_cargo_id})
 				next_cargo_id+=1;changed=true
 		elif full:fisher.status="Toiduladu täis"
 		else:fisher.status="Ootab tööjõudu"
@@ -153,7 +156,7 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 			var amount:=Gather.gather_tree(economy,world,hunter,dt*hunter.efficiency*bonus,nav,rate/4.5*float(hunter.get("fixtureOutput",1.)))
 			if amount>0:
 				var p:=Nav.door(hunter)
-				economy.cargo.append({"x":p.x,"z":p.z,"key":"meat","amount":amount,"parent":hunter.get("parent",0),"team":city.team,"portCargoId":next_cargo_id,"textileSource":"hunter"})
+				economy.cargo.append({"x":p.x,"z":p.z,"key":"meat","amount":amount,"sellerFamily":hunter.get("ownerFamily","") if hunter.has("tenure") else "","parent":hunter.get("parent",0),"team":city.team,"portCargoId":next_cargo_id,"textileSource":"hunter"})
 				next_cargo_id+=1;changed=true
 		elif food_full:hunter.status="Toiduladu täis"
 		else:hunter.status="Ootab tööjõudu"
@@ -172,7 +175,11 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 			if farm.timer+0.00000001>=float(definition.cycle):
 				farm.timer=maxf(0,farm.timer-definition.cycle)
 				var p:=Nav.door(farm)
-				economy.cargo.append({"x":p.x,"z":p.z,"key":"grain","amount":definition.rate,"parent":farm.get("parent",0),"team":city.team,"portCargoId":next_cargo_id})
+				var fields:=farm_sim.fields_for_farm(city,farm)
+				var plot:Dictionary=fields[int(farm.get("harvestNumber",0))%fields.size()] if not fields.is_empty() else {}
+				farm.harvestNumber=int(farm.get("harvestNumber",0))+1
+				var producer:Dictionary=plot if plot.has("tenure") else farm
+				economy.cargo.append({"x":p.x,"z":p.z,"key":"grain","amount":definition.rate,"sellerFamily":producer.get("ownerFamily","") if producer.has("tenure") else "","parent":farm.get("parent",0),"team":city.team,"portCargoId":next_cargo_id})
 				next_cargo_id+=1;changed=true
 		elif full:farm.status="Toiduladu täis"
 		else:farm.status="Ootab tööjõudu"
@@ -191,7 +198,7 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 		var cap:=Econ.storage_limit_for_counts(stores,key)
 		var full:=not Econ.food_production_allowed(realm.resources,team_cargo(economy.cargo,city.team),key,float(definition.rate),cap,ingredients) if key in Econ.DATA.data.food_keys else float(realm.resources.get(key,0))+incoming>=cap
 		if full:building.status="Ladu täis";continue
-		if not Econ.can_afford(realm.resources,ingredients):building.status="Ootab toorainet";continue
+		if not LandMarket.supply(owner_city,building,ingredients,false):building.status="Ootab toorainet või osturaha";continue
 		if float(building.get("assigned",0))<=0:building.status="Ootab tööjõudu";continue
 		var hall_for_worker: Variant=null
 		for b in economy.buildings:
@@ -223,11 +230,11 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 		building.status="Toodab";building.timer=float(building.get("timer",0))+work_dt*rate/4.5*float(building.get("fixtureOutput",1.))
 		if building.timer+0.00000001>=float(definition.cycle):
 			building.timer=maxf(0,building.timer-definition.cycle)
-			Econ.spend_resources(realm.resources,ingredients)
+			LandMarket.supply(owner_city,building,ingredients,true)
 			if key=="power":
 				realm.resources.power=minf(cap,float(realm.resources.get("power",0))+float(definition.rate));changed=true;continue
 			var p:=Nav.door(building)
-			economy.cargo.append({"x":p.x,"z":p.z,"key":key,"amount":definition.rate,"parent":building.get("parent",0),"team":city.team,"portCargoId":next_cargo_id})
+			economy.cargo.append({"x":p.x,"z":p.z,"key":key,"amount":definition.rate,"sellerFamily":building.get("ownerFamily","") if building.has("tenure") else "","parent":building.get("parent",0),"team":city.team,"portCargoId":next_cargo_id})
 			next_cargo_id+=1;changed=true
 	for study in economy.buildings:
 		if study.type not in ["study","scriptorium","library","academy","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory"] or not study.get("ready",false) or study.get("disabled",false) or float(study.get("hp",0))<=0:continue
@@ -272,7 +279,7 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 			var amount:=Gather.gather_tree(economy,world,lumber,worker_dt,nav,rate/4.5*float(lumber.get("fixtureOutput",1.)))
 			if amount>0:
 				var p:=Nav.door(lumber)
-				economy.cargo.append({"x":p.x,"z":p.z,"key":"wood","amount":amount,"parent":lumber.get("parent",0),"team":city.team,"portCargoId":next_cargo_id,"textileSource":"lumber"})
+				economy.cargo.append({"x":p.x,"z":p.z,"key":"wood","amount":amount,"sellerFamily":lumber.get("ownerFamily","") if lumber.has("tenure") else "","parent":lumber.get("parent",0),"team":city.team,"portCargoId":next_cargo_id,"textileSource":"lumber"})
 				next_cargo_id+=1;changed=true
 		elif wood_full:lumber.status="Ladu täis: Puit"
 		else:lumber.status="Ootab tööjõudu"
@@ -289,7 +296,7 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 			if cargo.team==city.team and cargo.key==output:incoming+=float(cargo.amount)
 		var full:=float(realm.resources.get(output,0))+incoming>=Econ.storage_limit_for_counts(stores,output)
 		var ingredients: Dictionary=definition.get("input",{})
-		if float(mine.get("assigned",0))>0 and not full and Econ.can_afford(realm.resources,ingredients):
+		if float(mine.get("assigned",0))>0 and not full and LandMarket.supply(owner_city,mine,ingredients,false):
 			var hall_for_worker: Variant=null
 			for b in economy.buildings:
 				if b.type=="hall" and b.get("ready",false):hall_for_worker=b;break
@@ -309,12 +316,12 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 						worker.heading=atan2(mine.x-worker.x,mine.z-worker.z)
 						var mined:=Minerals.harvest(world,mine,definition,work_dt,rate/4.5*float(mine.get("fixtureOutput",1.)))
 						if mined>0:
-							Econ.spend_resources(realm.resources,ingredients)
+							LandMarket.supply(owner_city,mine,ingredients,true)
 							var p:=Nav.door(mine)
-							economy.cargo.append({"x":p.x,"z":p.z,"key":output,"amount":mined,"parent":mine.get("parent",0),"team":city.team,"portCargoId":next_cargo_id})
+							economy.cargo.append({"x":p.x,"z":p.z,"key":output,"amount":mined,"sellerFamily":mine.get("ownerFamily","") if mine.has("tenure") else "","parent":mine.get("parent",0),"team":city.team,"portCargoId":next_cargo_id})
 							next_cargo_id+=1;changed=true
 		elif full:mine.status="Ladu täis: "+str(Econ.DATA.data.resource_names.get(output,output))
-		elif not Econ.can_afford(realm.resources,ingredients):mine.status="Ootab toorainet"
+		elif not LandMarket.supply(owner_city,mine,ingredients,false):mine.status="Ootab toorainet või osturaha"
 		else:mine.status="Ootab tööjõudu"
 	for forester in economy.buildings:
 		if forester.type!="forester" or not forester.get("ready",false) or forester.get("disabled",false) or float(forester.get("hp",0))<=0:continue
@@ -353,7 +360,8 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 			var used: float=Econ.food_storage_total(realm.resources) if key in Econ.DATA.data.food_keys else float(realm.resources.get(key,0))
 			var free:=maxf(0,Econ.storage_limit_for_counts(stores,key)-used)
 			var unloaded:=minf(float(cargo.amount),free)
-			realm.resources[key]=float(realm.resources.get(key,0))+unloaded
+			var public_share:=LandMarket.deliver(owner_city,str(cargo.get("sellerFamily","")),key,unloaded)
+			realm.resources[key]=float(realm.resources.get(key,0))+public_share
 			cargo.amount-=unloaded
 			if unloaded>0:
 				record_delivery(realm,economy.time,key,unloaded)

@@ -8,6 +8,12 @@ const Operations=preload("res://scripts/building_operations.gd")
 const HouseSites=preload("res://scripts/house_site_plans.gd")
 const FortProfileTypes=preload("res://scripts/fortification_profile.gd")
 
+# Deliveries and labour on a paid section also advance the Bronze project
+# when the standing stone wall is being converted into a stone gate.
+static func record_masonry_work(city:Dictionary,job:Dictionary,owner:Dictionary,now:float)->void:
+	if city.get("masonrySupplyWork",false) and not owner.get("outerRingV184",job.get("outerRingV184",false)) and job.get("targetType",job.get("type","")) in ["stonewall","gatehouse","stonetower"]:
+		city.bronzeMasonryProgressAt=now
+
 static func site_key(context:Dictionary,index:int,upgrade:bool)->String:
 	return "%d:%d:%d%s"%[int(context.c),int(context.r),index,":upgrade" if upgrade else ""]
 
@@ -35,6 +41,7 @@ static func assign_sites(city:Dictionary,jobs:Array,workers:Array,active:int)->A
 		task.key=site_key(task.get("ctx",city),int(task.index),task.has("owner"))
 		by_key[task.key]=j
 		if task.get("building",{}).get("civicReplacement",false):replacement=j
+		elif replacement<0 and city.get("masonrySupplyWork",false) and task.building.get("type","")=="mason":replacement=j
 	var share_limit:=ceili(float(count)/jobs.size())
 	# Give carried materials priority over older, empty-handed reservations.
 	for loaded in [true,false]:
@@ -124,6 +131,7 @@ static func tick_worker(state: Dictionary,city: Dictionary,worker: Dictionary,jo
 			return false
 		worker.status="Viib materjali ehitusplatsile"
 		if nav.move(worker,Nav.door(job),dt,3.0,true):
+			record_masonry_work(city,job,owner,float(state.get("time",0)))
 			job.materialsRemaining=maxf(0,float(job.materialsRemaining)-float(worker.materialLoad))
 			worker.materialLoad=0.0;worker.carried=0.0
 			worker.status="Toob järgmist koormat" if job.materialsRemaining>0 else "Materjalid kohal, alustab ehitust"
@@ -136,6 +144,7 @@ static func tick_worker(state: Dictionary,city: Dictionary,worker: Dictionary,jo
 	var age: int=clampi(int(state.ages[city.team]),0,6);var strength: float=[1.0,1.2,1.4,1.7,1.95,2.25,2.6][age]
 	var rate:=Shifts.RECIPE_RATE if city.get("residentLife",{}).has("workPhases") else 1.
 	var work:=dt*share*rate*Bonuses.national(state,city.team)*strength
+	if work>0.:record_masonry_work(city,job,owner,float(state.get("time",0)))
 	job.workThisTick=float(job.workThisTick)+work;job.progress=float(job.get("progress",0))+work
 	if not owner.is_empty():
 		if job.progress+0.00000001<float(job.total):return false

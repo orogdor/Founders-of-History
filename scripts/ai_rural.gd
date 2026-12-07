@@ -48,6 +48,7 @@ static func useful(state: Dictionary,city: Dictionary) -> Dictionary:
  return needed
 static func exhausted(parent: Dictionary,building: Dictionary) -> bool:
  if not building.get("ready",false):return false
+ if building.type=="lumber" and building.get("timberExhausted",false):return true
  var kind:String=Minerals.TYPES.get(building.type,"")
  if not kind.is_empty():
   for ctx in District.contexts(parent):

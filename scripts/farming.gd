@@ -94,7 +94,7 @@ func work(state: Dictionary,city: Dictionary,farm: Dictionary,dt: float,base: Lo
 		var distance:=sqrt(pow(float(worker.x)-point.x,2)+pow(float(worker.z)-point.z,2))
 		if not nav.move(worker,point,dt,float(equipment.speed),true):worker.working=field_contains(field,worker);worker.action="farm" if worker.working else ""
 		else:worker.working=true;worker.action="farm";worker.pass+=1;worker.row=(row+1)%rows
-		if worker.working:work_count+=minf(1,assigned-i)
+		if worker.working:work_count+=minf(1,assigned-i)*lerpf(1.,float(field.get("fixtureOutput",1.)),.5)
 		worker.heading=atan2(point.x-worker.x,point.z-worker.z);worker.moving=distance>0.2
 	if powered and work_count>0:stock.fuel=maxf(0,float(stock.fuel)-dt*0.002)
 	var coverage:=minf(1,area/maxf(1,assigned*equipment.areaPerWorker))

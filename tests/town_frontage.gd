@@ -55,5 +55,57 @@ func _initialize()->void:
 	check(Ground.connection(open,Vector2.ZERO,path_cells,[field])==Vector2.ZERO,"No path through a rotated field")
 	open.paint(4,0,1.0,4.0,false)
 	check(Ground.connection(open,Vector2.ZERO,path_cells,[])==Vector2.ZERO,"No path through the wall")
+	var survey=preload("res://scripts/historical_streets.gd")
+	var outline:=PackedVector2Array([Vector2(-78,-67),Vector2(69,-65),Vector2(82,51),Vector2(7,70),Vector2(-74,54)])
+	var layout:={"center":Vector2.ZERO,"slots":[],"gates":[{"x":64.,"z":-48.}],"age":2,"streetEra":1,"streetBearing":-.48}
+	var ground=func(p:Vector2):return {"height":0.,"passable":p.y<=-3.}
+	var graded:Vector2=survey.follow_ground(Vector2(-12,-5),Vector2.ZERO,Vector2(12,-5),ground)
+	check(graded.y<=-3. and graded.length()<=8.,"A bend uses nearby walkable ground without moving the street endpoints")
+	var ridge:Array=survey.frontages(layout,null,outline,Vector2.ZERO)
+	check(ridge.size()>35 and ridge==survey.frontages(layout,null,outline,Vector2.ZERO),"The same gates and hill-town plan reproduce the same viable frontages")
+	var axes:Dictionary={}
+	var entrances:=true
+	for lot:Dictionary in ridge:
+		var facing:=Vector2(sin(lot.angle),cos(lot.angle))
+		var to_street:=Vector2(lot.streetAddress.x-lot.x,lot.streetAddress.z-lot.z)
+		entrances=entrances and facing.dot(to_street.normalized())>.99
+		axes[posmod(roundi(rad_to_deg(lot.angle)/10.),18)]=true
+	check(entrances and axes.size()>=5,"Entrances face their own lane through bends and branching neighbourhoods")
+	layout.packedOutlines=[outline]
+	var infill:Array=survey.frontages(layout,null,outline,Vector2.ZERO)
+	check(infill.size()>ridge.size() and infill.any(func(lot):return str(lot.streetAddress.lane).begins_with("curtain")),"Walled neighbourhoods retain room for later homes behind the curtain")
+	check(infill.slice(0,8)==ridge.slice(0,8),"The wall-side reserve leaves the first streets in place")
+	var worn:Dictionary={Vector2i.ZERO:[]}
+	for step in range(-7,8):worn[Vector2i.ZERO].append(Vector2(step,step*.6))
+	var direction:Vector2=survey.worn_direction(Vector2.ZERO,Vector2i.ZERO,worn)
+	check(direction.dot(Vector2(1.,.6).normalized())>.99,"New infill runs parallel to a well-worn oblique street")
+	for step in range(-7,8):worn[Vector2i.ZERO].append(Vector2(step*.6,-step))
+	check(survey.worn_direction(Vector2.ZERO,Vector2i.ZERO,worn)==Vector2.ZERO,"A busy intersection stays open rather than defining a new frontage")
+	layout.streetEra=2
+	var blocks:Array=survey.frontages(layout,null,outline,Vector2.ZERO)
+	check(blocks.size()>35 and blocks!=ridge,"The Pompeian block pattern has distinct streets and room for urban housing")
+	var neighbours:=[{"type":"house","ready":true,"hp":100,"x":-6.,"z":6.,"streetAddress":{"lane":"r","station":0.,"x":-6.,"z":1.}},{"type":"house","ready":true,"hp":100,"x":6.,"z":6.,"streetAddress":{"lane":"r","station":12.,"x":6.,"z":1.}}]
+	var linked:Array=Streets.connections(neighbours)
+	var street_nav:=Nav.new(-20,-20,41,41,func(_x,_z):return true)
+	check(linked.size()==1 and linked[0].kind=="frontage" and Streets.traveled(street_nav,linked[0],3.)>0,"Neighbours travel via their shared street")
+	check(linked[0].route.any(func(p):return absf(p.z-1.)<1.) and not Streets.same_frontage(neighbours[0],civic[0]),"A worn route uses the street entrance and supports older unaddressed buildings")
+	var growth=preload("res://scripts/residential_growth.gd")
+	var existing:={"type":"house","x":0.,"z":0.,"streetHome":true,"ready":true,"hp":100,"buildingRotationV228":0.,"streetAddress":{"lane":"r","station":0.,"x":0.,"z":7.6}}
+	var continued:Array=[]
+	for i in range(-1,2):
+		var lot:Dictionary=survey.street_plot(Vector2(i*11.7,.3),Vector2.DOWN)
+		lot.streetAddress={"lane":"r","station":i*11.7,"x":i*11.7,"z":7.9}
+		continued.append(lot)
+	var ends:Array=growth.row_ends([existing],growth.row_index(continued,Vector2i.ZERO),false)
+	check(ends.size()==2 and absf(absf(ends[0].x)-10.96)<.01 and ends[0].z==0.,"An older occupied plot extends both ways on its building line")
+	continued[0].streetAddress.lane="crossroad"
+	check(growth.row_ends([existing],growth.row_index(continued,Vector2i.ZERO),false).size()==1,"A row stops at a different surveyed lane")
+	var row_sites:Array=[existing]
+	for i in range(1,4):
+		var next:=existing.duplicate(true)
+		next.x=i*10.96;next.streetAddress.x=next.x;next.streetAddress.station=next.x
+		row_sites.append(next)
+	var row_links:Array=Streets.connections(row_sites)
+	check(row_links.size()==3 and row_links.all(func(link):return link.kind=="frontage"),"Four successive doors generate three contiguous street sections")
 	check(load("res://scripts/main.gd").can_instantiate(),"Game integration compiles")
 	print("TOWN_FRONTAGE ",checks," checks, ",failures," failures");quit(1 if failures else 0)

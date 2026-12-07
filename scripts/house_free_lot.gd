@@ -62,7 +62,7 @@ static func soften(poly:PackedVector2Array,core:PackedVector2Array)->PackedVecto
 		i+=1
 	return poly
 
-static func fit(plan: Dictionary, position: Vector2, yaw: float, nav: LocalNavigation, blockers: Array, depth: float, visual: PackedVector4Array, extra_width:=0.) -> Dictionary:
+static func fit(plan: Dictionary, position: Vector2, yaw: float, nav: LocalNavigation, blockers: Array, depth: float, visual: PackedVector4Array, extra_width:=0., parcel:=PackedVector2Array()) -> Dictionary:
 	var model: Dictionary=Fits.data[plan.id]
 	var factor:=Vector2(model.scale[0],model.scale[2])/Plan.PX_PER_M
 	var offset:=Vector2(model.offset[0],model.offset[2])
@@ -80,6 +80,11 @@ static func fit(plan: Dictionary, position: Vector2, yaw: float, nav: LocalNavig
 	var x0:=core_box.position.x-width-extra_width
 	var x1:=core_box.end.x+width+extra_width
 	var lot:=transform_poly(PackedVector2Array([Vector2(x0+.8,rear),Vector2(x1-1.2,rear),Vector2(x1,rear+.9),Vector2(x1,front_z-.6),Vector2(x1-.65,front_z),Vector2(x0,front_z),Vector2(x0,rear+.85)]),position,yaw)
+	if parcel.size()>=3:
+		# Keep the boundary wall within the title, even between adjoining yards.
+		var inner:=Geometry2D.offset_polygon(parcel,-.09)
+		if inner.size()!=1 or not Geometry2D.clip_polygons(core,inner[0]).is_empty():return {}
+		lot=inner[0]
 	var desired_area:=area(lot)
 	var box:=bounds(lot)
 	for blocker: PackedVector2Array in blockers:
@@ -106,7 +111,7 @@ static func fit(plan: Dictionary, position: Vector2, yaw: float, nav: LocalNavig
 					lot=subtract(lot,rect_points(Rect2(start-.51,z-.51,x-start+.02,1.02)),core)
 					if lot.is_empty(): return {}
 	lot=soften(lot,core)
-	if extra_width==0. and area(lot)<desired_area*.82:
+	if parcel.is_empty() and extra_width==0. and area(lot)<desired_area*.82:
 		var width_gain:=minf(2.,(desired_area-area(lot))/maxf(2.,(front_z-rear)*2.))
 		var wider:=fit(plan,position,yaw,nav,blockers,depth,visual,width_gain)
 		if wider.has("parcel") and area(wider.parcel)>area(lot)+.5:return wider

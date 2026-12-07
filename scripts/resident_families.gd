@@ -13,9 +13,23 @@ static func assign_homes(life: Dictionary) -> void:
 	for door: Array in life.homes:
 		var key:=Vector2i(door[0],door[1])
 		free[key]=int(free.get(key,0))+1
+	var placed := {}
+	var remaining := {}
+	for person: Dictionary in life.people:
+		var family:=str(int(person.get("familyId",person.id)))
+		var title:Dictionary=life.get("familyHomes",{}).get(family,{})
+		if title.is_empty():continue
+		var beds:=int(remaining.get(family,title.beds))
+		if beds<=0:continue
+		var door:=Vector2i(title.door[0],title.door[1])
+		person.home=title.door.duplicate()
+		free[door]=maxi(0,int(free.get(door,0))-1)
+		remaining[family]=beds-1
+		placed[person.id]=true
 	var waiting: Array=[]
 	var relatives: Dictionary={}
 	for person: Dictionary in life.people:
+		if placed.has(person.id):continue
 		var last: Array=person.get("home",[])
 		if last.size()==2:
 			var home:=Vector2i(last[0],last[1])

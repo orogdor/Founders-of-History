@@ -137,6 +137,12 @@ static func wall(b,length:float,y:float,tier:int,detail:bool) -> void:
 	panel(b,length,-1.6,y+.94 if tier==2 else y+.22,detail,true)
 	b.pose=saved
 	if tier!=2:
+		# The inner timber gallery meets the tower landings along this curtain.
+		b.pose=saved*Transform3D(Basis.IDENTITY,Vector3(0,0,.33))
+		deck(b,length,1.30,y,detail)
+		b.pose=saved
+		for fraction in [-.36,.36]:
+			post(b,Vector3(fraction*length,-.2,.83),y+.24,.12,detail)
 		if detail:
 			for x in [-length*.35,length*.35]:b.bar(WOOD,Vector3(x,.12,.65),Vector3(x,y*.7,-.26),.11,5)
 		return

@@ -3,9 +3,11 @@ extends RefCounted
 const Econ=preload("res://scripts/economy_rules.gd")
 const Needs=preload("res://scripts/city_needs.gd")
 const Policy=preload("res://scripts/city_policy.gd")
-const IMPLEMENTED:=["hunter","fisher","well","lumber","quarry","study","farm","saw","mill","bakery","warehouse","forester","mine","coppermine","tinmine","claypit","gem_mine","oilwell","pottery_kiln","mason","bronze_foundry","cartwright","coal","smelter","smith","scriptorium","library","academy","vegetable_garden","orchard","dairy","spice_garden","coffee_farm","flax_farm","silk_farm","dye_garden","cocoa_farm","rubber_farm","weaver","tailor","tannery","jeweler","silk_weaver","perfumery","chocolatier","electronics_factory","market","merchant_house","pasture","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory","printer","nitrate","powdermill","steelworks","engineworks","refinery","powerplant","autofactory","watermill","windmill","guildhall","master_workshop","armor_workshop","infirmary","inn","railstation","airfield","siegeworkshop","watchtower","stonetower","keep","gatehouse","trade_yard","harbor"]
+const LandMarket=preload("res://scripts/land_market.gd")
+const IMPLEMENTED:=["hunter","fisher","well","lumber","quarry","study","farm","saw","mill","bakery","warehouse","forester","mine","coppermine","tinmine","claypit","gem_mine","oilwell","pottery_kiln","mason","bronze_foundry","cartwright","coal","smelter","smith","scriptorium","library","academy","vegetable_garden","orchard","dairy","spice_garden","coffee_farm","flax_farm","silk_farm","dye_garden","cocoa_farm","rubber_farm","weaver","tailor","tannery","jeweler","silk_weaver","perfumery","chocolatier","electronics_factory","market","merchant_house","trading_post","taberna","pasture","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory","printer","nitrate","powdermill","steelworks","engineworks","refinery","powerplant","autofactory","watermill","windmill","guildhall","master_workshop","armor_workshop","infirmary","inn","railstation","airfield","siegeworkshop","watchtower","stonetower","keep","gatehouse","trade_yard","harbor"]
 
 const FOUNDATION=["well","hunter","fisher","lumber","quarry","saw","house","study","mine","coal","smelter","smith","farm","pasture","forester","bronze_foundry","coppermine","tinmine"]
+const HISTORIC_SERVICES=["trading_post","taberna"]
 
 static func priority(b: Dictionary,food_critical: bool,water_critical: bool,shortages: Dictionary,scarce_wood: bool,stock: Dictionary) -> int:
 	var type: String=b.type
@@ -57,10 +59,10 @@ static func priority(b: Dictionary,food_critical: bool,water_critical: bool,shor
 	if type in ["lumber","quarry"]:return 78
 	if type in ["watchtower","stonetower"]:return 30 if food_critical or water_critical else 74
 	if type=="warehouse":return 38
-	if type in ["market","merchant_house"]:return 42
+	if type in ["market","merchant_house","trading_post"]:return 42
 	if type in ["library","school","public_school","high_school","study","scriptorium","academy","university","observatory","polytechnic","laboratory"]:return 35 if food_critical or water_critical else 61
 	if type in ["keep","gatehouse","infirmary"]:return 22 if food_critical else 72
-	if type in ["guildhall","trade_yard","inn","monastery","chapel","siegeworkshop"]:return 20 if food_critical else 56
+	if type in ["guildhall","trade_yard","inn","taberna","monastery","chapel","siegeworkshop"]:return 20 if food_critical else 56
 	if type=="forester":return 35
 	if type=="saw":return 86 if float(stock.get("plank",0))<50 else 65
 	if type in ["mine","coal","smelter","smith","printer","nitrate","powdermill","steelworks","engineworks","oilwell","refinery","powerplant","autofactory"]:return 55
@@ -97,9 +99,10 @@ static func allocate(state: Dictionary,city: Dictionary) -> void:
 	var food_critical:=Needs.food_total(stock)<float(realm.pop)*maxf(2.5,reserve_minutes*.6)
 	var water_critical: bool=not city.get("waterFetchV267",false) and float(stock.get("water",0))<float(realm.pop)*maxf(2.,reserve_minutes*.45)
 	var team:=int(city.team);var is_ai:=team>0;var wait: Variant=state.research[team].get("ageWait") if is_ai else null
+	var ages:Array=state.get("ages",[])
+	var age:=int(ages[team]) if team<ages.size() else 0
 	var shortages: Dictionary=wait.get("missing",{}).duplicate(true) if wait is Dictionary else {}
 	if is_ai:
-		var ages: Array=state.get("ages",[]);var age:=int(ages[team]) if team<ages.size() else 0
 		if age>=1 and float(stock.get("bronze",0))<12:shortages.bronze=12-float(stock.get("bronze",0))
 		if age>=2 and float(stock.get("weapons",0))<12:shortages.weapons=12-float(stock.get("weapons",0))
 	# A supplied sawmill can release a worker and leave logs for housing and the
@@ -107,6 +110,7 @@ static func allocate(state: Dictionary,city: Dictionary) -> void:
 	var timber_reserve:=float(Econ.DATA.data.buildings.house.cost.wood)+2.*float(Econ.DATA.data.buildings.palisade.cost.wood)
 	var reserve_logs: bool=is_ai and city.get("stoneDefensePlanV166") is Dictionary and not city.get("perimeterIntegrity",{}).get("closed",false) and float(stock.get("wood",0))<timber_reserve and float(stock.get("plank",0))>=24. and float(shortages.get("plank",0))<=0.
 	var scarce_wood:=float(stock.get("wood",0))<(30 if float(shortages.get("plank",0))>0 else 12)
+	var masonry:bool=is_ai and preload("res://scripts/ai_growth_policy.gd").needs_masonry(state,city)
 	var entries: Array=[]
 	var pending:=false
 	for b in economy.buildings:
@@ -126,11 +130,16 @@ static func allocate(state: Dictionary,city: Dictionary) -> void:
 		var full:=not output.is_empty() and used>=Econ.storage_limit(economy.buildings,output)
 		var idle: bool=b.type in ["study","scriptorium","library","academy","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory"] and state.research[city.team].get("active")==null
 		if b.type=="saw" and reserve_logs:continue
-		var supplied: bool=Econ.can_afford(stock,d.get("input",{}))
+		var inputs:Dictionary=d.get("input",{})
+		# Match the production job's quote so a household that already has
+		# wheat or flour can employ workers without using the city pantry.
+		var supplied:=LandMarket.supply(city,b,inputs,false) if age in [1,2] and b.has("tenure") and not inputs.is_empty() else Econ.can_afford(stock,inputs)
 		var want:=0.0 if full or idle or not supplied else maxf(0,minf(need,limit))
 		if want<=0:continue
 		var job_priority:=priority(b,food_critical,water_critical,shortages,scarce_wood,stock)
 		if is_ai and b.type in FOUNDATION:job_priority+=60
+		if masonry and ((b.type=="mason" and float(stock.get("cutstone",0))<24.) or (b.type=="quarry" and float(stock.get("stone",0))<70.)):
+			job_priority=maxi(job_priority,222)
 		if not food_critical and not water_critical:
 			job_priority += Policy.job_bonus(city, b.type)
 		elif (food_critical and b.type in Policy.FOOD) or (water_critical and b.type=="well"):
@@ -160,9 +169,13 @@ static func allocate(state: Dictionary,city: Dictionary) -> void:
 	var emergency:=minf(1,minf(budget*0.4,maxf(0,float(jobs.get("berries",1))))) if berries_first else 0.0
 	var remaining:=budget-emergency
 	for e in entries:
-		var essential: bool=e.builder or is_same(e.b,training[0] if not training.is_empty() else null) or e.b.get("type","") in FOUNDATION
+		var essential: bool=e.builder or is_same(e.b,training[0] if not training.is_empty() else null) or e.b.get("type","") in FOUNDATION or (masonry and e.b.get("type","")=="mason")
 		var portion:=minf(0.5,budget*.12) if e.builder and (food_critical or water_critical) else maxf(0.5,minf(0.8,budget*0.16)) if e.builder else 0.25 if essential else 0.0
-		var seed:=minf(float(e.want),minf(portion if is_ai else 0.1 if wait is Dictionary else 0.25,remaining))
+		var starter:=portion if is_ai else 0.1 if wait is Dictionary else 0.25
+		# A new shop can use spare labor during a shortage, without taking a
+		# guaranteed quarter-worker away from essential provisioning.
+		if (food_critical or water_critical) and e.b.get("type","") in HISTORIC_SERVICES:starter=0.
+		var seed:=minf(float(e.want),minf(starter,remaining))
 		e.b.assigned=seed;remaining-=seed
 	for e in entries:
 		var extra:=minf(e.want-e.b.assigned,remaining)

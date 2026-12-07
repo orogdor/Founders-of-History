@@ -145,6 +145,15 @@ func run()->void:
 	check(P.route(Vector2(-20,0),Vector2(20,0),[],func(x,_z):return absf(x)>3,flat).is_empty(),"Repair cannot bridge an impassable terrain strip")
 	var wall:Dictionary={"type":"stonewall","x":0.,"z":0.,"palisadeSpanV167":7.,"wallAngleV175":0.,"hp":350.,"ready":true}
 	check(P.covered(wall,[wall],true),"An existing wall is reused")
+	var district_edge:={"c":3,"r":7,"economy":{"buildings":[]}}
+	var edge_nav:=Nav.new(-8,-8,12,16,func(_x,_z):return true)
+	var end_piece:=wall.duplicate();end_piece.x=2.
+	var true_ground:=func(_city,_x,_z):return {"passable":true,"height":1.,"kind":""}
+	check(Defense.blocked(end_piece,[],edge_nav) and not Defense.repair_blocked(end_piece,district_edge,edge_nav,district_edge,true_ground),"A paid curtain may cross the local navigation grid edge onto surveyed land")
+	var cliff_tip:=func(_city,x,_z):return {"passable":x<5.3,"height":1.,"kind":"cliff" if x>=5.3 else ""}
+	check(not Defense.repair_blocked(end_piece,district_edge,edge_nav,district_edge,cliff_tip),"A short wall can seat its end against a cliff")
+	var foreign_land:=func(_city,x,_z):return {"passable":x<5.3,"height":1.,"kind":""}
+	check(Defense.repair_blocked(end_piece,district_edge,edge_nav,district_edge,foreign_land),"A foreign district cannot be used as a cliff footing")
 	var short:=wall.duplicate();short.palisadeSpanV167=2.
 	check(not P.covered(wall,[short]),"Matching centers do not hide missing wall ends")
 	var gate:Dictionary={"type":"gatehouse","x":0.,"z":0.,"hp":350.,"ready":true}
@@ -156,6 +165,27 @@ func run()->void:
 			b.type="stonewall";b.hp=350.;b.ready=true;slots.append(b)
 	var plan:Dictionary={"slots":slots,"outlineV176":boundary}
 	check(P.status(plan,slots).closed,"Completed polygon has a continuous geometric perimeter")
+	var masonry_town:={"team":1,"economy":{"realms":[{},{"pop":24.}]},"stoneDefensePlanV166":plan,"perimeterIntegrity":P.status(plan,slots)}
+	var bronze_state:={"ages":[1,1],"cities":[masonry_town],"time":6000.}
+	check(Defense.Growth.needs_masonry(bronze_state,masonry_town) and Defense.stone_curtain_ready(masonry_town,slots),"A 24-person Bronze town recognizes its completed stone enclosure")
+	var mixed:=slots.duplicate(true)
+	mixed[2].type="palisade"
+	check(not Defense.stone_curtain_ready(masonry_town,mixed),"A physically closed mixed curtain still needs masonry")
+	mixed[2].type="stonewall";mixed[2].ready=false
+	check(not Defense.stone_curtain_ready(masonry_town,mixed),"A paid unfinished stone section does not complete the Bronze target")
+	var research=preload("res://scripts/ai_research.gd")
+	check(research.finishing_bronze_curtains(bronze_state,1,0.),"Iron advancement gives an unfinished large city time to complete its wall")
+	masonry_town.economy.realms[1].pop=23.
+	check(not research.finishing_bronze_curtains(bronze_state,1,0.),"A small settlement can advance without a municipal wall")
+	masonry_town.economy.realms[1].pop=24.;masonry_town.bronzeStoneCurtain=true
+	check(not research.finishing_bronze_curtains(bronze_state,1,0.),"Completing the stone curtain releases the research priority")
+	masonry_town.bronzeStoneCurtain=false;bronze_state.time=10000.
+	check(not research.finishing_bronze_curtains(bronze_state,1,0.),"A stalled construction site cannot permanently suspend research")
+	masonry_town.masonrySupplyWork=true
+	BuilderSim.record_masonry_work(masonry_town,{"type":"stonewall","targetType":"gatehouse"},{},bronze_state.time)
+	check(research.finishing_bronze_curtains(bronze_state,1,0.),"Cart deliveries to a stone gate count as progress while the number of standing stone sections stays constant")
+	BuilderSim.record_masonry_work(masonry_town,{"type":"stonewall"},{"outerRingV184":true},bronze_state.time+5.)
+	check(masonry_town.bronzeMasonryProgressAt==bronze_state.time,"Suburban work cannot hold up advancement for the main curtain")
 	var broken:=slots.duplicate();broken.remove_at(3)
 	check(not P.status(plan,broken).closed and P.status(plan,broken).geometry_gaps>0,"A real hole is detected geometrically")
 	var road_plan:=plan.duplicate(true)
@@ -195,6 +225,15 @@ func run()->void:
 	if flanks.size()==2:
 		check(Wall.point(flanks[0].from).distance_to(Wall.point(flanks[1].to))>30. and is_equal_approx(Wall.point(flanks[0].to).distance_to(Wall.point(flanks[1].from)),7.),"The two outer ends and the central opening remain in curtain order")
 	check(flanks.all(func(part):return not Wall.crosses_gate(part,road_gate)),"The two retained flanks leave the road passage open")
+	var standing:=long_wall.duplicate(true)
+	standing.ready=true
+	var paid:=road_gate.duplicate(true)
+	paid.progress=0.;paid.materialsRemaining=5.
+	var standing_sections:=preload("res://scripts/ai_road_gates.gd").prepare_gate_upgrade(standing,paid,2,1.)
+	standing_sections.append(standing)
+	check(standing.type==long_wall.type and P.covered(road_gate,standing_sections,true) and P.covered(long_wall,standing_sections,true),"Gate carpentry retains the entire standing curtain during construction")
+	preload("res://scripts/building_operations.gd").finish_wall_upgrade(standing)
+	check(standing.type==road_gate.type and P.covered(road_gate,standing_sections,true) and P.covered(long_wall,standing_sections,true),"Finished road gate and its flanks preserve the same enclosure")
 	var narrow_gate:=gate.duplicate();narrow_gate.palisadeSpanV167=4.
 	check(is_equal_approx(Wall.Profile.span(narrow_gate),7.),"A converted short panel retains the full width of the visible gate")
 	var projecting:=wall.duplicate(true);projecting.x=3.55;projecting.palisadeSpanV167=4.1
@@ -216,6 +255,30 @@ func run()->void:
 	check(not town.economy.buildings[0].get("virtual",false),"Placement context never virtualizes the actual standing wall")
 	for key in town.economy.realms[0].resources:town.economy.realms[0].resources[key]=0.
 	check(Econ.build_rule(Defense.placement_economy(town,town,joining),0,"palisade",Vector2(3,2),func(_x,_z,_team):return true,Callable(),true).has("error"),"Wall-join spacing exception still requires construction resources")
+	var municipal:Dictionary={"c":2,"r":2,"masonrySupplyWork":true}
+	var paid_wall:Dictionary={"ctx":municipal,"index":3,"building":{"type":"stonewall"}}
+	var cart:Dictionary={"c":1,"r":2,"status":"Ootab läbipääsu","job":"0:2:1","materialLoad":24.}
+	var local_builder:Dictionary={"c":2,"r":2,"job":"2:2:3"}
+	municipal.builderAgents=[cart,local_builder]
+	preload("res://scripts/district_builders.gd").local_masonry_shift(municipal,[paid_wall],1)
+	check(is_same(municipal.builderAgents[0],local_builder) and cart.materialLoad==24. and cart.job=="0:2:1","An available local mason works the paid wall while a stranded cart keeps its assigned load")
+	var depot_hall:Dictionary={"type":"hall","x":0.,"z":0.,"ready":true,"hp":350.}
+	municipal.economy={"buildings":[depot_hall]}
+	var gate_cart:Dictionary=Nav.door(depot_hall)
+	gate_cart.merge({"c":2,"r":2,"status":"Ootab läbipääsu","job":"1:2:7","materialJob":"1:2:7","materialLoad":9.,"materialDepot":{"c":2,"r":2,"index":0}})
+	municipal.builderAgents=[gate_cart]
+	var haulers=preload("res://scripts/district_builders.gd")
+	haulers.local_masonry_shift(municipal,[paid_wall],1)
+	check(gate_cart.materialLoad==9. and gate_cart.job=="1:2:7" and gate_cart.has("returnForMasonry"),"A loaded home cart keeps its original order until it returns to the depot")
+	var depot_nav:=Nav.new(-10,-10,21,21,func(_x,_z):return true)
+	check(haulers.return_masonry_cart(municipal,gate_cart,2.,func(_city,_worker):return depot_nav) and gate_cart.materialLoad==0. and gate_cart.job=="2:2:3","A cart unloaded at its issuing depot can begin the local wall job")
+	var split_nav:=Nav.new(-10,-8,24,17,func(_x,z):return absf(z)>1.)
+	var site:Dictionary={"type":"stonewall","x":0.,"z":0.,"wallAngleV175":0.,"palisadeSpanV167":7.}
+	var depot:Dictionary={"x":0.,"z":-6.}
+	var alternative:=Defense.reachable_work_face(site,split_nav,[depot])
+	check(not alternative.is_empty() and split_nav.reachable(depot,alternative),"A stone crew can reach the inner work face when the ordinary approach is cut off")
+	site.accessEntry=alternative
+	check(Defense.reachable_work_face(site,split_nav,[depot]).is_empty(),"A reachable wall work face is retained on subsequent delivery surveys")
 	var cliff_pass=func(x,_z):return x<34.
 	var cliff_kind=func(x,_z):return "cliff" if x>=34. else ""
 	var natural:Variant=T.plan({"world":{"resources":[]}},[{"type":"hall","x":0.,"z":0.,"hp":350.}],11,cliff_pass,cliff_kind,flat,Defense.crosses)

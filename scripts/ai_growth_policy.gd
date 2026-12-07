@@ -7,11 +7,40 @@ const BASIC=["well","hunter","fisher","farm","lumber","quarry","claypit","saw","
 const CIVIC=["inn","trade_yard","guildhall","chapel","infirmary","road_depot"]
 const MILITARY=["barracks","archery","stable","crossbow_range","siegeworkshop","armor_workshop"]
 
+const MASONRY_TOWN_POPULATION:=24
+
+static func bronze_town(state:Dictionary,city:Dictionary)->bool:
+	var team:=int(city.team)
+	return team<state.get("ages",[]).size() and int(state.ages[team])==1 and float(city.economy.realms[team].pop)>=MASONRY_TOWN_POPULATION
+
+const MASONRY_STOCK:={"stone":44.,"cutstone":14.}
+
+static func needs_masonry(state:Dictionary,city:Dictionary)->bool:
+	return bronze_town(state,city) and not city.get("bronzeStoneCurtain",false)
+
 static func housing_buffer(pop:float)->float:
 	return clampf(pop*.1,2.,4.)
 
 static func needs_housing(buildings:Array,pop:float)->bool:
 	return Economy.housing_capacity(buildings)<pop+housing_buffer(pop)
+
+# Families can leave shared quarters once they can afford their own home.
+# Keep the number of offers tied to both population and household demand.
+static func independent_home(city:Dictionary)->bool:
+	var accounts:Dictionary=city.get("familyAccounts",{})
+	var realm:Dictionary=city.economy.realms[int(city.team)]
+	var pop:=float(realm.pop)
+	if pop<10. or accounts.size()<4:return false
+	var owners:Dictionary={}
+	var houses:=0
+	for b:Dictionary in city.economy.buildings:
+		if b.type!="house" or b.get("virtual",false) or float(b.get("hp",0))<=0:continue
+		houses+=1
+		if b.has("ownerFamily"):owners[str(b.ownerFamily)]=true
+	if houses>=floori(pop/3.5) or houses>=accounts.size()-1:return false
+	for family in accounts:
+		if not owners.has(str(family)) and float(accounts[family].get("gold",0))-float(accounts[family].get("housingDebt",0))>=18.:return true
+	return false
 
 static func minimum_population(type:String)->float:
 	if type in ["well","hunter","fisher","farm","lumber","quarry","claypit","house"]:return 0.
@@ -24,6 +53,7 @@ static func minimum_population(type:String)->float:
 
 static func workload(buildings:Array,stock:Dictionary)->float:
 	var jobs:=0.
+	var stores:=Economy.storage_counts(buildings)
 	for b:Dictionary in buildings:
 		if b.get("virtual",false) or b.get("disabled",false) or float(b.get("hp",0))<=0:continue
 		var data:Dictionary=Economy.DATA.data.buildings.get(b.type,{})
@@ -31,7 +61,7 @@ static func workload(buildings:Array,stock:Dictionary)->float:
 		if wanted<=0:continue
 		var output:=str(data.get("out",""))
 		var stored:=Economy.food_storage_total(stock) if output in Economy.DATA.data.food_keys else float(stock.get(output,0))
-		if b.get("ready",false) and not output.is_empty() and stored>=Economy.storage_limit(buildings,output)*.9:continue
+		if b.get("ready",false) and not output.is_empty() and stored>=Economy.storage_limit_for_counts(stores,output)*.9:continue
 		# Older educational buildings remain useful occasionally, but are not
 		# all full-time employers while their replacement is operating.
 		jobs+=wanted*.5 if b.type in EDUCATION else wanted
@@ -39,7 +69,7 @@ static func workload(buildings:Array,stock:Dictionary)->float:
 
 static func can_develop(type:String,city:Dictionary,foundation:Array=[],priority:=0.)->bool:
 	var buildings:Array=city.economy.buildings;var realm:Dictionary=city.economy.realms[int(city.team)];var pop:=float(realm.pop);var stock:Dictionary=realm.resources
-	if type=="house":return needs_housing(buildings,pop)
+	if type=="house":return needs_housing(buildings,pop) or independent_home(city)
 	if type in foundation:return true
 	if pop<minimum_population(type):return false
 	var food:=Needs.food_total(stock);var water:=float(stock.get("water",0))
@@ -51,6 +81,11 @@ static func can_develop(type:String,city:Dictionary,foundation:Array=[],priority
 		for b:Dictionary in buildings:
 			if b.type in EDUCATION and float(b.get("hp",0))>0 and not b.get("disabled",false):existing+=1
 		if existing>=1+floori(maxf(0,pop-24.)/24.):return false
+	if type in ["trading_post","taberna","merchant_house","inn"] and pop>=14.:
+		var venues:=0
+		for b:Dictionary in buildings:
+			if b.type in ["trading_post","taberna","merchant_house","inn"] and float(b.get("hp",0))>0:venues+=1
+		if venues<floori(pop/12.) and city.get("familyAccounts",{}).size()>=4:return true
 	if type in BASIC or priority>=200.:return true
 	var need:=float(Economy.DATA.data.buildings.get(type,{}).get("workers",0))
 	return workload(buildings,stock)+need<=maxf(8.,pop*1.25)

@@ -100,8 +100,9 @@ static func research_cost(state: Dictionary, tech: Dictionary) -> float:
 
 static func city_science(city: Dictionary, known: Array = []) -> Dictionary:
 	var base := science_population(city)
-	var institutions := education_count(city)
-	var education_multiplier := pow(1.5, institutions)
+	var schools:=education(city)
+	var institutions:int=schools.count
+	var education_multiplier:float=schools.multiplier
 	var discovery_multiplier := knowledge_multiplier(known)
 	return {"base": base, "institutions": institutions, "educationMultiplier": education_multiplier, "discoveryMultiplier": discovery_multiplier, "buildings": base * (education_multiplier - 1.0), "discoveries": base * education_multiplier * (discovery_multiplier - 1.0), "total": base * education_multiplier * discovery_multiplier}
 
@@ -116,8 +117,9 @@ static func knowledge_multiplier(known: Array) -> float:
 		if id in known:multiplier += KNOWLEDGE_BONUSES[id]
 	return multiplier
 
-static func education_count(city: Dictionary, building_kinds: Variant = null) -> int:
+static func education(city: Dictionary, building_kinds: Variant = null) -> Dictionary:
 	var institutions := 0
+	var multiplier:=1.0
 	var contexts := [city]
 	contexts.append_array(city.get("districts",{}).values())
 	for context in contexts:
@@ -125,8 +127,10 @@ static func education_count(city: Dictionary, building_kinds: Variant = null) ->
 			if building.get("virtual",false) or not building.get("ready",false) or float(building.get("hp",0)) <= 0:continue
 			var kind: Variant = building.get("type","")
 			if building_kinds != null:building_kinds[kind] = true
-			if kind in EDUCATION_TYPES and not building.get("disabled",false):institutions += 1
-	return institutions
+			if kind in EDUCATION_TYPES and not building.get("disabled",false):
+				institutions+=1
+				multiplier*=1.+.5*float(building.get("fixtureOutput",1.))
+	return {"count":institutions,"multiplier":multiplier}
 
 static func science_rate(state: Dictionary, team: int, facts: Variant = null) -> float:
 	var multiplier := knowledge_multiplier(state.research[team].get("known",[]))
@@ -139,7 +143,7 @@ static func science_rate(state: Dictionary, team: int, facts: Variant = null) ->
 	for city in state.get("cities",[]):
 		if city.team != team:continue
 		if facts != null:facts.cities.append(city)
-		total += science_population(city) * pow(1.5,education_count(city,kinds)) * multiplier
+		total += science_population(city) * float(education(city,kinds).multiplier) * multiplier
 	return total
 
 const EUREKAS := ["hunting", "fishing", "forestry", "bronze", "settlement", "woodworking", "shipbuilding", "agriculture", "milling", "iron", "smelting", "navigation", "civics", "horsemanship", "printing", "steelmaking", "steam_engine", "electricity", "combustion"]

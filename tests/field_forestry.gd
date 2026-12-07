@@ -3,6 +3,7 @@ const Builder=preload("res://scripts/builder_sim.gd")
 const Forestry=preload("res://scripts/forestry.gd")
 const Lumber=preload("res://scripts/lumber_production.gd")
 const Nav=preload("res://scripts/local_navigation.gd")
+const Gather=preload("res://scripts/gather_rules.gd")
 var checks:=0
 var failures:=0
 func check(ok:bool,message:String)->void:
@@ -35,4 +36,14 @@ func _initialize()->void:
 	check(natural.resources[0].removed,"Natural forest regrowth also respects the full field over repeated growth cycles")
 	field.hp=0.
 	check(Forestry.valid({"x":20.,"z":10.},economy,empty_world,forester,{},nav),"Destroyed farmland no longer blocks new planting")
+	var camp:Dictionary={"type":"lumber","team":0,"x":-43.,"z":0.,"ready":true,"hp":350.}
+	var tree:Dictionary={"id":5,"kind":"tree","x":39.,"z":1.,"amount":40.}
+	var timber_economy:Dictionary={"time":0.,"buildings":[camp]}
+	var woods:Dictionary={"resources":[tree],"workers":{}}
+	var delivered:=0.
+	for second in 500:
+		timber_economy.time=second
+		delivered+=Gather.gather_tree(timber_economy,woods,camp,1.,nav)
+		if delivered>0.:break
+	check(camp.get("timberSearchExpanded",false) and delivered>0. and tree.amount<40.,"An exhausted logging camp can walk to a farther stand, cut timber and carry a load home")
 	print("FIELD_FORESTRY ",checks," checks, ",failures," failures");quit(1 if failures else 0)

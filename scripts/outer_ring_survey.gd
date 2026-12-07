@@ -140,8 +140,9 @@ static func wall_contact(p:Vector2,walls:Array,gates:Array)->Vector2:
 
 static func historic_curtain(a:Vector2,b:Vector2,normal:Vector2,depth:float,variant:int)->Array:
  var chord:=a.distance_to(b);var axis:Vector2=(b-a)/chord
- var offsets:Array=[0.03,0.14,0.50,0.88,0.99] if variant==0 else [0.04,0.18,0.55,0.91,0.99] if variant==1 else [0.03,0.10,0.44,0.84,0.99]
- var heights:Array=[0.18,0.78,1.0,0.75,0.16] if variant==0 else [0.16,0.85,0.96,0.71,0.15] if variant==1 else [0.15,0.69,0.98,0.86,0.20]
+ # Beyond a gate the inhabited street may fan out or follow a diagonal.
+ var offsets:Array=[[.03,.14,.50,.88,.99],[.04,.18,.55,.91,.99],[.03,.10,.44,.84,.99],[-.04,-.20,.50,1.20,1.04],[.03,.28,.70,1.10,1.01],[-.01,-.10,.30,.72,.97]][variant]
+ var heights:Array=[[.18,.78,1.,.75,.16],[.16,.85,.96,.71,.15],[.15,.69,.98,.86,.20],[.18,.82,1.,.82,.18],[.16,.78,.96,.68,.15],[.15,.68,.96,.78,.16]][variant]
  var result:=[point(a)]
  for i in 5:result.append(point(a+axis*chord*float(offsets[i])+normal*depth*float(heights[i])))
  result.append(point(b));return result
@@ -256,13 +257,13 @@ static func arc_candidates(arc:Array,inner:Array,center:Vector2,walls:Array,buil
   var score:float=150+minf(8500,polygon_area)/170+mini(22,plots)*3+mini(2,old_gates.size())*20+occupied*12+protected*85+(320 if maritime and natural.kind=="water" else 0)-distance*0.18
   var points:=[point(a)];points.append_array(coast);points.append(point(b))
   candidates.append({"arc":arc,"points":points,"area":polygon_area,"shared":shared,"oldGates":old_gates,"plots":plots,"occupiedHomes":occupied,"protectedCluster":protected,"rank":score,"natural":natural})
- var depths:=[minf(125,maxf(57,home_depth+25)),52.0,64.0,76.0,88.0,100.0,112.0,124.0,43.0];var visited:Dictionary={}
+ var depths:=[minf(125,maxf(57,home_depth+25)),52.0,64.0,76.0,88.0,100.0,112.0,124.0,43.0,34.,28.];var visited:Dictionary={}
  for di in depths.size():
   var depth:float=depths[di]
-  if depth>128 or depth<38 or visited.has(depth):continue
+  if depth>128 or depth<27 or visited.has(depth):continue
   visited[depth]=true
   if depth_index== -2 or (depth_index>=0 and depth_index!=di):continue
-  for variant in 3:
+  for variant in 6:
    var points:=historic_curtain(a,b,normal,depth,variant)
    points[1]=point(orthogonal_shoulder(a,Vector2(points[1].x,points[1].z),walls,normal,depth))
    var last:=points.size()-2;points[last]=point(orthogonal_shoulder(b,Vector2(points[last].x,points[last].z),walls,normal,depth))
@@ -280,7 +281,7 @@ static func arc_candidates(arc:Array,inner:Array,center:Vector2,walls:Array,buil
    for building in buildings:
     var p:=Vector2(building.x,building.z)
     for j in range(1,points.size()):
-     if p.distance_to(Vector2(points[j].x,points[j].z))<6 or distance_to_course(p,Vector2(points[j-1].x,points[j-1].z),Vector2(points[j].x,points[j].z))<8.2:blocked=true;break
+     if p.distance_to(Vector2(points[j].x,points[j].z))<6 or distance_to_course(p,Vector2(points[j-1].x,points[j-1].z),Vector2(points[j].x,points[j].z))<5.2:blocked=true;break
     if blocked:break
    if blocked:continue
    for gate in gates:
@@ -360,6 +361,37 @@ static func finish_candidate(candidate:Dictionary,inner:Array,walls:Array,gates:
   var mids:Array=points.slice(1,points.size()-1);mids.reverse();boundary.append_array(mids)
  return {"version":204,"shape":"natural-barrier-suburb" if natural is Dictionary else "historic-gate-suburb","historicSuburbV191":true,"expandedSuburbV193":true,"naturalBoundaryV194":{"kind":natural.kind,"trace":natural.coast.duplicate(true),"length":natural.naturalLengthV194,"partial":bool(natural.get("partialV195",false)),"verified":true} if natural is Dictionary else null,"oldGateCountV191":candidate.oldGates.size(),"plannedHousePlotsV191":candidate.plots,"protectedSuburbBuildingsV204":candidate.protectedCluster,"maritimePreferenceV204":maritime,"sharedLength":candidate.shared,"newLength":length,"sharedFraction":share,"sharedArc":arc,"boundaryV186":boundary,"areaEstimateV186":area(boundary),"organicOutlineV189":true,"cliffBoundaryV186":natural is Dictionary and natural.kind=="mountain","waterBoundaryV187":natural is Dictionary and natural.kind=="water","slots":segments,"nextIndex":0}
 
+# Bend the side that actually hit an occupied field, outcrop or building.
+# Retain both joints to the old curtain. The normal preview checks each
+# proposed panel, including the new gate, again before reserving this course.
+static func detours(candidate:Dictionary,blocked:Vector2,cluster:Array)->Array:
+ if candidate.has("natural") or candidate.get("detour",false):return []
+ var points:Array=candidate.points
+ var closest:=INF
+ var edge:=0
+ for i in range(1,points.size()):
+  var distance:=blocked.distance_squared_to(Geometry2D.get_closest_point_to_segment(blocked,Terrain.point(points[i-1]),Terrain.point(points[i])))
+  if distance<closest:closest=distance;edge=i
+ var normal:Vector2=Terrain.point(points[edge-1]).direction_to(Terrain.point(points[edge])).orthogonal()
+ var result:Array=[]
+ for width:float in [12.,-12.,23.,-23.,35.,-35.]:
+  var altered:=points.duplicate()
+  for i in [edge-1,edge]:
+   if i>0 and i<points.size()-1:altered[i]=point(Terrain.point(points[i])+normal*width)
+  var poly:Array=candidate.arc.duplicate()
+  for i in range(altered.size()-2,0,-1):poly.append(altered[i])
+  var actual_area:=area(poly)
+  if actual_area<1000. or actual_area>12500.:continue
+  var packed:=PackedVector2Array()
+  for vertex:Dictionary in poly:packed.append(Terrain.point(vertex))
+  if Geometry2D.triangulate_polygon(packed).is_empty():continue
+  var protected:=0
+  for home:Dictionary in cluster:
+   if Geometry2D.is_point_in_polygon(Terrain.point(home),packed):protected+=1
+  if protected<3:continue
+  result.append(candidate.merged({"points":altered,"area":actual_area,"protectedCluster":protected,"detour":true},true))
+ return result
+
 var survey_city:Dictionary={}
 var survey_inner:Array=[]
 var survey_walls:Array=[]
@@ -377,6 +409,8 @@ var survey_index:=0
 var survey_check_index:=0
 var survey_phase:="arcs"
 var survey_arc_piece:=0
+var survey_detours:Array=[]
+var survey_pending_candidate:Dictionary={}
 var survey_pending_plan:Variant=null
 var survey_preview_index:=0
 
@@ -395,7 +429,7 @@ func begin(city:Dictionary,kind:Callable,passable:Callable,preview:Callable,mari
    if b.type in ["house","hall","market","well","warehouse","cellar","study","chapel","library","scriptorium","inn"]:survey_buildings.append(shifted)
  var demand:=suburb_demand(city);survey_cluster=demand.cluster
  if not demand.ready:return false
- survey_count=maxi(6,floori(survey_inner.size()*0.48));survey_min=maxi(4,floori(survey_inner.size()*0.24));return true
+ survey_count=maxi(6,floori(survey_inner.size()*0.48));survey_min=4;return true
 
 func advance()->Dictionary:
  if survey_phase=="arcs":
@@ -405,7 +439,7 @@ func advance()->Dictionary:
   var found:=arc_candidates(arc,survey_inner,survey_center,survey_walls,survey_buildings,survey_cluster,true,survey_maritime,survey_kind,survey_passable,piece)
   for candidate in found:candidate._order=survey_candidates.size();survey_candidates.append(candidate)
   survey_arc_piece+=1
-  if survey_arc_piece<10:return {"done":false}
+  if survey_arc_piece<12:return {"done":false}
   survey_arc_piece=0
   survey_index+=1
   if survey_index>=survey_inner.size():
@@ -419,11 +453,19 @@ func advance()->Dictionary:
  if survey_pending_plan is Dictionary:
   if survey_preview_index>=survey_pending_plan.slots.size():return {"done":true,"plan":survey_pending_plan}
   if bool(survey_preview.call(survey_pending_plan.slots[survey_preview_index])):survey_preview_index+=1
-  else:survey_pending_plan=null;survey_preview_index=0
+  else:
+   var failed:Dictionary=survey_pending_plan.slots[survey_preview_index]
+   survey_detours.append_array(detours(survey_pending_candidate,Terrain.point(failed),survey_cluster))
+   survey_pending_plan=null
+   survey_preview_index=0
   return {"done":false}
  var limit:=mini(3500,survey_candidates.size())
- if survey_check_index>=limit:return {"done":true,"plan":null}
- var candidate:Dictionary=survey_candidates[survey_check_index];survey_check_index+=1
+ var candidate:Dictionary
+ if not survey_detours.is_empty():
+  candidate=survey_detours.pop_front()
+ else:
+  if survey_check_index>=limit:return {"done":true,"plan":null}
+  candidate=survey_candidates[survey_check_index];survey_check_index+=1
  var plan:Variant=finish_candidate(candidate,survey_inner,survey_walls,gates,survey_kind,survey_passable,survey_preview,survey_maritime,true)
- if plan is Dictionary:survey_pending_plan=plan;survey_preview_index=0
+ if plan is Dictionary:survey_pending_plan=plan;survey_pending_candidate=candidate;survey_preview_index=0
  return {"done":false}

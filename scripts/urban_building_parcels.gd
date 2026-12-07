@@ -3,6 +3,7 @@ extends RefCounted
 const View=preload("res://scripts/detail_view.gd")
 const Nav=preload("res://scripts/local_navigation.gd")
 const Profile=preload("res://scripts/fortification_profile.gd")
+const STOCK=preload("res://data/stock_parcel_bounds.json")
 const CLEARANCE:=0.55
 static var model_bounds:Dictionary={}
 
@@ -22,19 +23,42 @@ static func mesh_bounds(node:Node3D,pose:=Transform3D.IDENTITY)->AABB:
 static func local_bounds(building:Dictionary,age:int)->Rect2:
 	var type:String=building.get("shellType",building.type)
 	var design:Dictionary=building.get("houseDesignV354",{})
-	var key:Array=[type,age,hash(design),building.get("inlandCoast",false)]
-	if not model_bounds.has(key):
-		var view:=View.new()
-		var model:=view.create_designed_building(type,age,design,1,0,building.get("inlandCoast",false))
-		var rect:=Rect2()
-		if model!=null:
-			var box:=mesh_bounds(model)
-			rect=Rect2(Vector2(box.position.x,box.position.z),Vector2(box.size.x,box.size.z))
-			model.free()
-		view.free()
-		if model_bounds.size()>512:model_bounds.clear()
-		model_bounds[key]=rect
-	var rect:Rect2=model_bounds[key]
+	# The title already protects the courtyard. Measure house eaves
+	# separately so the shared boundary does not require a second setback.
+	if type=="house" and design.has("lotOrigin") and design.get("fences",[]).any(func(f):return f.get("domesticWall",false)):
+		design=design.duplicate()
+		design.fences=design.fences.filter(func(f):return not f.get("domesticWall",false) and f.get("kind")!="gateLine")
+	var id:=View.building_design_id(type,age,design)
+	var stock:Array=STOCK.data.get(id,[]) if design.is_empty() and not building.get("inlandCoast",false) else []
+	var rect:=Rect2()
+	if stock.size()==4:
+		rect=Rect2(stock[0],stock[1],stock[2],stock[3])
+	else:
+		var inland:bool=building.get("inlandCoast",false)
+		var key:Array=[type,age,hash(design),inland]
+		if model_bounds.has(key):
+			rect=model_bounds[key].rect
+			building.parcelMeasurement=model_bounds[key].measurement
+		else:
+			# A finished custom building carries its exact footprint across game sessions.
+			# Canonical JSON also matches integer coordinates reloaded as floats.
+			var encoded:=JSON.stringify([type,age,id,inland,design])
+			var signature:=JSON.stringify(JSON.parse_string(encoded)).sha256_text()
+			var saved:Dictionary=building.get("parcelMeasurement",{})
+			var measured:Array=saved.get("bounds",[])
+			if saved.get("version")==1 and saved.get("signature")==signature and measured.size()==4:
+				rect=Rect2(measured[0],measured[1],measured[2],measured[3])
+			else:
+				var view:=View.new()
+				var model:=view.create_designed_building(type,age,design,1,0,inland)
+				if model!=null:
+					var box:=mesh_bounds(model)
+					rect=Rect2(Vector2(box.position.x,box.position.z),Vector2(box.size.x,box.size.z))
+					model.free()
+				view.free()
+				building.parcelMeasurement={"version":1,"signature":signature,"bounds":[rect.position.x,rect.position.y,rect.size.x,rect.size.y]}
+			if model_bounds.size()>=512:model_bounds.erase(model_bounds.keys()[0])
+			model_bounds[key]={"rect":rect,"measurement":building.parcelMeasurement}
 	if not rect.has_area():
 		var extent:Array=Nav.FOOTPRINTS.get(type,[5.,5.])
 		var half:=Vector2(extent[0],extent[1])
@@ -42,7 +66,7 @@ static func local_bounds(building:Dictionary,age:int)->Rect2:
 	var scale:=Vector2.ONE
 	var shell:Variant=building.get("shellScale")
 	if shell is Array and shell.size()==3:scale=Vector2(shell[0],shell[2])
-	elif type=="house" and int(building.get("houseUpgradeLevelV218",0))>0:scale=Vector2(1.12,1.10)
+	elif type=="house" and not design.has("lotOrigin") and int(building.get("houseUpgradeLevelV218",0))>0:scale=Vector2(1.12,1.10)
 	return Rect2(rect.position*scale,rect.size*scale)
 
 static func outline(building:Dictionary,age:int,margin:=0.)->PackedVector2Array:

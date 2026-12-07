@@ -97,6 +97,10 @@ func run() -> void:
 	var spans:=Walls.visible_spans(long_wall,[tower]);check(spans.size()==2,"Tower cuts only its footprint from long wall")
 	check(absf(spans[0].y+4.35)<.01 and absf(spans[1].x-4.35)<.01,"No gap around inserted tower")
 	tower.hp=0;check(Walls.visible_spans(long_wall,[tower]).size()==1,"Underlying wall returns if tower destroyed")
+	var gate_approach_wall:={"type":"palisade","x":0.,"z":0.,"team":1,"palisadeSpanV167":7.}
+	var jamb:={"type":"woodgate","x":7.46,"z":.10,"team":1,"hp":100,"ready":true}
+	var joined:Array=Walls.visible_spans(gate_approach_wall,[jamb])
+	check(joined[0].y>3.96 and joined[0].y<4.2 and joined[0].x==-3.5,"Timber curtain reaches the gatepost while leaving the passage clear")
 	var gate:Dictionary={"type":"gatehouse","x":0,"z":0,"hp":350,"buildingRotationV228":.78}
 	var nav:=Nav.new(-30,-30,61,61,func(_x,_z):return true)
 	nav.rebuild([gate],[])
@@ -303,5 +307,24 @@ func run() -> void:
 			if absf(point.x)>1.09 or absf(point.y)>1.09:patrol_safe=false
 			if guard.get("moving",false):patrol_moved=true
 	check(patrol_safe and patrol_moved,"Guards still patrol without leaving the smaller deck")
+	# One long span meets a tower at its end, well outside center-to-center snap range.
+	var frontier_tower:={"type":"stonetower","x":0.,"z":0.,"team":0,"hp":100,"ready":true,"tower":true}
+	var long_curtain:={"type":"stonewall","x":9.,"z":0.,"team":0,"hp":100,"ready":true,"palisadeSpanV167":18.}
+	var tower_model:=Node3D.new()
+	var wall_model:=Node3D.new()
+	wall_model.position.x=9.
+	var walks=preload("res://scripts/tower_walkways.gd").new()
+	walks.rebuild([frontier_tower,long_curtain],{0:tower_model,1:wall_model},2)
+	check(Walk.joined(frontier_tower,long_curtain),"A long curtain joins the tower at the physical endpoint")
+	check(not walks.blocks_ground(Vector2.ZERO) and walks.blocks_ground(Vector2(8,0)),"Clipped curtain collision leaves the inside of a tower clear")
+	check(walks.support(Vector2(9,0),0.)==null and walks.support(Vector2(9,0),3.8)!=null,"The wall walk supports feet on the deck only")
+	var portal:Dictionary=walks.nearby(Vector3(0,.045,4.95))
+	check(portal.get("label")=="torni" and walks.nearby(portal.end).get("label")=="tänavale","A stone tower connects its public entrance to its upper landing both ways")
+	var crossing:Dictionary=walks.nearby(Vector3(2.52,6.045,0))
+	check(crossing.get("label")=="vallile" and walks.nearby(crossing.end).get("label")=="torni","The tower deck and adjoining curtain have reciprocal landings")
+	long_curtain.x=32.
+	check(not Walk.joined(frontier_tower,long_curtain),"A gap between tower and curtain interrupts the patrol route")
+	tower_model.free()
+	wall_model.free()
 	print("WALL_CONSTRUCTION ",checks," checks, ",failures," failures")
 	quit(1 if failures else 0)

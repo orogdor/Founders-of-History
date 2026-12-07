@@ -61,9 +61,30 @@ func run()->void:
 		if key!="bread":fortified.economy.realms[0].resources[key]=0.
 	check(not Defense.budget_error(fort_state,fortified,{"wood":3}).is_empty(),"A new curtain waits for a civilian food reserve")
 	check(Defense.budget_error(fort_state,fortified,{"wood":3},true).is_empty(),"Repairing a breach has priority over an optional new curtain")
+	fortified.familyAccounts={"1":{"goods":{"grain":100.}}}
+	check(Defense.budget_error(fort_state,fortified,{"wood":3}).is_empty(),"Stored family provisions support a new curtain when the town can feed its crew")
+	fortified.economy.realms[0].resources.bread=0.
+	check(Defense.budget_error(fort_state,fortified,{"wood":3})=="civilian-food-reserve","Private stores do not replace the public crew ration")
+	var ration_town:Dictionary={"team":1,"economy":{"realms":[{},{"pop":40.,"resources":{"gold":200.,"grain":0.}}]},"familyAccounts":{"farmer":{"gold":0.,"goods":{"grain":200.}}}}
+	Defense.buy_crew_rations(ration_town)
+	var city_stock:Dictionary=ration_town.economy.realms[1].resources
+	var farmer:Dictionary=ration_town.familyAccounts.farmer
+	check(city_stock.grain>0. and is_equal_approx(city_stock.grain+farmer.goods.grain,200.) and is_equal_approx(city_stock.gold+farmer.gold,200.) and city_stock.gold>=15.,"Buying the wall crew rations transfers actual grain and payment and retains the wage reserve")
+
+	fortified.erase("familyAccounts")
 	fortified.economy.realms[0].resources.bread=4.
 	check(not Defense.budget_error(fort_state,fortified,{"wood":3},true).is_empty(),"Even breach repairs cannot ignore starvation")
 	fortified.economy.realms[0].resources.bread=20.
+	var water_stock:Dictionary=fortified.economy.realms[0].resources
+	water_stock.water=0.
+	check(Defense.budget_error(fort_state,fortified,{"wood":3},true)=="civilian-water-reserve","An empty store without nearby drinking water delays the wall")
+	fortified.waterFetchV267=true
+	check(Defense.budget_error(fort_state,fortified,{"wood":3},true).is_empty(),"Families already supplied by a nearby well can work on the wall")
+	fortified.waterFetchFarV280=true
+	check(Defense.budget_error(fort_state,fortified,{"wood":3},true)=="civilian-water-reserve","Long trips to a spring still take priority")
+	water_stock.water=100.
+	fortified.erase("waterFetchV267")
+	fortified.erase("waterFetchFarV280")
 	var nav:=Nav.new(-70,-70,141,141,func(_x,_z):return true);nav.rebuild(fortified.economy.buildings,[])
 	var before:int=fortified.economy.buildings.size()
 	var curtain:Dictionary={"version":177,"outlineV176":[{"x":-48.,"z":-48.},{"x":48.,"z":-48.},{"x":48.,"z":48.},{"x":-48.,"z":48.}],"slots":[{"type":"palisade","x":48.,"z":0.,"palisadeSpanV167":7.,"wallAngleV175":PI/2}]}
@@ -85,6 +106,18 @@ func run()->void:
 	var fallback:Dictionary=building_town.economy.buildings.back()
 	check(commissioned and fallback.type=="palisade" and fallback.x==fallback_slot.x,"An unaffordable tower and masonry do not stall the first curtain")
 	check(not fallback.ready and is_equal_approx(previous_wood-building_town.economy.realms[0].resources.wood,float(Economy.DATA.data.buildings.palisade.cost.wood)),"Fallback timber is paid at the ordinary price and needs real construction")
+	var growing_town:=building_town.duplicate(true)
+	var bronze:={"ages":[1],"time":1000.,"research":[{"known":["stone_fortifications"]}]}
+	var bronze_realm:Dictionary=growing_town.economy.realms[0]
+	bronze_realm.pop=24
+	for material in ["wood","stone","cutstone","water","bread","plank"]:bronze_realm.resources[material]=180.
+	growing_town.builderCount=4
+	growing_town.perimeterIntegrity={"closed":false}
+	growing_town.economy.buildings.append(building("palisade",32.,-34.))
+	var funded:Dictionary=growing_town.economy.buildings.back()
+	var before_masonry:Dictionary=bronze_realm.resources.duplicate()
+	check(Defense.upgrade_old_walls(bronze,growing_town,func(_ctx,_kind):return ""),"A large Bronze town commissions masonry before its timber ring closes")
+	check(funded.type=="palisade" and funded.get("wallUpgradeV184",{}).get("targetType")=="stonewall" and before_masonry.stone>bronze_realm.resources.stone,"Converting a curtain spends stone and keeps timber defenses standing during the work")
 	var outline:=[]
 	for i in 12:var p:=Vector2.from_angle(float(i)*TAU/12.)*95.;outline.append({"x":p.x,"z":p.y})
 	town.economy.realms[0].pop=35.;town.economy.buildings=[building("hall")]

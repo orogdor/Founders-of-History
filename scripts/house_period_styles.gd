@@ -112,6 +112,13 @@ static func wall_choices(age: int) -> Array:
 	return WALLS[age]+Catalogue.data.ERA_WALLS[age]
 
 static func designer_id(kind: String,age: int) -> String:
+	if age in [1,2]:
+		var authored:=kind+"@"+str(age)
+		if Defaults.data.has(authored):return authored
+	if kind=="trading_post":kind="market"
+	elif kind=="taberna":kind="merchant_house" if age<=2 else "inn"
+	elif kind=="dye_garden" and age<4:kind="field"
+	elif kind=="tannery":kind="tailor"
 	for era in range(clampi(age,0,6),0,-1):
 		var key:=kind+"@"+str(era)
 		if Defaults.data.has(key):
@@ -198,6 +205,10 @@ static func frontage(plan: Dictionary, styles: Array) -> void:
 
 static func style_plan(plan: Dictionary,kind: String,age: int) -> void:
 	plan["periodStyle"]=age
+	if kind=="dock":
+		if age==1:plan.bronzeFamily="dock"
+		elif age==2:plan.ironFamily="dock"
+		return
 	var roof: String
 	var wall: String
 	var shape: String
@@ -355,7 +366,7 @@ static func make_officers_house(plan: Dictionary) -> void:
 		opening("window",421,169,"sash"),opening("window",641,120,"sash")],
 		[point(183,87),point(775,87),point(775,544),point(183,544)],
 		[item("bed",336,225),item("table",536,296),item("hearthStove",654,212),item("bench",325,479),
-		item("barrel",750,463),item("desk",663,138)])
+		item("barrel",750,463),item("desk",663,146)])
 	plan["wallStyle"]="lappedPine"
 	plan["roofForm"]="hip"
 	plan["roofMat"]="slate"
@@ -383,7 +394,7 @@ static func make_modern_house(plan: Dictionary) -> void:
 		opening("window",617,359,"pictureWindow"),opening("window",754,252,"glazed"),
 		opening("door",615,156,"double")],
 		[point(142,87),point(817,87),point(817,537),point(142,537)],
-		[item("bed",306,242),item("table",410,317),item("desk",658,239),item("bench",644,409),item("modernPlanter",759,427)])
+		[item("bed",306,242),item("table",410,317),item("desk",658,239),item("bench",644,409),item("modernPlanter",751,427)])
 	plan["wallStyle"]="boardConcrete"
 	plan["roofForm"]="roofTerrace"
 	plan["roofMat"]="membrane"
@@ -410,7 +421,7 @@ static func add_architecture(plan: Dictionary,kind: String,age: int) -> void:
 				else:
 					cargo.append(entry)
 			plan["items"]=cargo
-			plan["items"].append(item("dockCrane",681,458))
+			plan["items"].append(item("dockCrane",609,514) if kind=="warehouse" else item("dockCrane",681,458))
 			plan["items"].append(item("barrel",681,519))
 	elif age==4 and kind in ["house","inn","barracks","stable","hall"]:
 		plan["periodOrnament"]="veranda"
@@ -419,7 +430,7 @@ static func add_architecture(plan: Dictionary,kind: String,age: int) -> void:
 	elif age==5 and kind in MILITARY+DEFENSE:
 		plan["periodOrnament"]="camp"
 		if kind in ["barracks","archery","crossbow_range"]:
-			plan["items"].append(item("canvasShelter",656,464))
+			plan["items"].append(item("canvasShelter",102,325) if kind=="barracks" else item("canvasShelter",520,392))
 	elif age==5 and kind in INDUSTRY:
 		plan["periodOrnament"]="factory"
 		if kind=="railstation":
@@ -457,7 +468,7 @@ static func decorate_workplace(plan: Dictionary,kind: String,age: int) -> void:
 			plan["items"].append(scaled_location(plan,"navalBales",0.52,0.62))
 			plan["items"].append(scaled_location(plan,"navalBales",0.26,0.48))
 		else:
-			plan["items"].append(item("navalBales",670,404))
+			plan["items"].append(item("navalBales",810,273) if kind=="trade_yard" else item("navalBales",670,404))
 	elif age==5 and kind in ["steelworks","engineworks","powerplant","master_workshop","refinery","autofactory","electronics_factory"]:
 		plan["items"].append(scaled_location(plan,"factoryLathe",0.49,0.38))
 		plan["items"].append(scaled_location(plan,"factorySwitchboard",0.17,0.50))
@@ -474,7 +485,7 @@ static func decorate_workplace(plan: Dictionary,kind: String,age: int) -> void:
 			plan["items"].append(scaled_location(plan,"loadingPallet",0.77,0.48))
 			frontage(plan,["loadingDoor",""])
 		if kind=="airfield":
-			plan["items"].append(item("airfieldPlane",662,514))
+			plan["items"].append(item("airfieldPlane",796,389))
 		if kind=="powerplant":
 			plan["items"]=plan["items"].filter(func(entry):return entry.type not in ["furnace","wheelParts","coalPile"])
 			plan["items"].append(item("substation",775,468))

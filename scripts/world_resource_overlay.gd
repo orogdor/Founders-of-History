@@ -16,7 +16,6 @@ var icons: Dictionary={}
 var records: Array=[]
 var stamp: String=""
 var clock:=0.0
-var suggestion_clock:=3.0
 var suggestion_stamp: String=""
 var suggestions: Array=[]
 var city_banner: StyleBoxFlat
@@ -51,12 +50,16 @@ func _process(delta: float) -> void:
 	if host.detail_mode:
 		queue_redraw();return
 	clock+=delta
-	if host.migration_active():
-		suggestion_clock+=delta
-		var position_stamp: String="%s:%s:%s" % [host.game.seed,host.settler.c,host.settler.r]
-		if suggestion_clock>=3.0 or position_stamp!=suggestion_stamp:
-			suggestion_clock=0.0;suggestion_stamp=position_stamp;suggestions=host.migration_suggestions()
-	elif not suggestions.is_empty():suggestions.clear();suggestion_stamp=""
+	if not host.settler.is_empty() and (host.migration_active() or (host.settler_mode and host.selected_entity=="settler")):
+		var position_stamp:="%s:%s:%s:%s:%s:%s:%s"%[host.game.seed,host.settler.id,host.settler.c,host.settler.r,host.game.cities.size(),host.reveal_all,host.settler.get("embarked")!=null]
+		if host.settler_mode:
+			position_stamp+=":%s:%s:%s"%[host.game.get("visionRevision",0),host.game.get("terrainRevision",0),host.game.get("crossingRevision",0)]
+		if position_stamp!=suggestion_stamp:
+			suggestion_stamp=position_stamp
+			suggestions=host.migration_suggestions()
+	else:
+		suggestions.clear()
+		suggestion_stamp=""
 	if clock>=0.4:
 		clock=0.0;refresh_records()
 	queue_redraw()

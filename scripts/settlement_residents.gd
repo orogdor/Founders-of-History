@@ -78,6 +78,7 @@ static func prepare(site: Dictionary, now: float) -> Dictionary:
 		var city := site.has("economy")
 		var buildings: Array = District.physical_buildings(site,site) if city else Discoveries.village_layout(site)
 		var homes := []
+		var family_homes := {}
 		var village_houses:=0
 		var jobs := [];var work_sites:=[];var work_total:=0.
 		var square := [0, 7]
@@ -91,6 +92,8 @@ static func prepare(site: Dictionary, now: float) -> Dictionary:
 			match str(b.type):
 				"hall": square = door
 				"house":
+					if city and b.get("tenure","")=="private" and Economy.house_capacity(b)>0:
+						family_homes[str(b.get("ownerFamily",""))]={"door":door,"beds":int(Economy.house_capacity(b))}
 					if not city:
 						# Average two inhabitants per dwelling, including family homes.
 						for bed in [3,2,1][village_houses%3]:homes.append(door)
@@ -104,8 +107,8 @@ static func prepare(site: Dictionary, now: float) -> Dictionary:
 						work_sites.append({"point":door,"amount":assigned,"kind":str(b.type)});work_total+=assigned
 			if b.type=="well" and not b.get("disabled",false):well_door=door
 			if b.type in ["school","public_school","academy"] and not b.get("disabled",false):school=door
-			if b.type in ["inn","market","chapel","well"] and not b.get("disabled",false):leisure.append(door)
-			if b.type in ["market","merchant_house"] and not b.get("disabled",false):meal_site=door
+			if b.type in ["inn","taberna","trading_post","market","chapel","well"] and not b.get("disabled",false):leisure.append(door)
+			if b.type in ["market","trading_post","merchant_house"] and not b.get("disabled",false):meal_site=door
 		if not city and not site.has("residentPopulation"):
 			site.residentPopulation = village_houses*2
 		if city:
@@ -129,6 +132,7 @@ static func prepare(site: Dictionary, now: float) -> Dictionary:
 				cumulative+=float(workplace.amount)
 				if cumulative>=target:jobs.append(workplace.point);job_kinds.append(workplace.kind);break
 		life.homes = homes if not homes.is_empty() else [square]
+		life.familyHomes=family_homes
 		life.jobs = jobs;life.jobKinds=job_kinds;life.supplied=supplied;life.mealSite=meal_site
 		life.square = square;life.school=school;life.leisure=leisure
 		life.drawWater=city and site.get("waterFetchSource","")=="well";life.wellDoor=well_door
@@ -305,7 +309,24 @@ static func travel(state: Dictionary, site: Dictionary, person: Dictionary, targ
 # common square as the junction. Waypoints survive a save during the walk.
 static func route_to(p: Vector2, goal: Vector2, life: Dictionary, runtime: Dictionary) -> Array:
 	if runtime.has("districtNavs") and (Commutes.tile(p)!=Vector2i.ZERO or Commutes.tile(goal)!=Vector2i.ZERO):
-		return Commutes.route(p,goal,runtime.districtNavs)
+		var memo:Dictionary=runtime.get("commutePaths",{})
+		if memo.get("revision")!=runtime.get("districtRevision"):
+			memo.clear()
+			memo.revision=runtime.get("districtRevision")
+		if not memo.has("entries"):
+			memo.entries={}
+			memo.disconnected={}
+		var routes:Dictionary=memo.entries
+		var key:=Vector4(p.x,p.y,goal.x,goal.y)
+		var now:=float(runtime.nav.trail_time)
+		if routes.has(key):
+			var saved:Dictionary=routes[key]
+			if saved.steps.is_empty() or now-float(saved.at)<90.:
+				return saved.steps.duplicate()
+		var steps:=Commutes.route(p,goal,runtime.districtNavs,memo.disconnected)
+		if routes.size()>=192:routes.erase(routes.keys()[0])
+		routes[key]={"at":now,"steps":steps}
+		return steps.duplicate()
 	for link in runtime.get("streetMemo", {}).get("links", []):
 		var path: Array = link.get("route", [])
 		if path.size() < 2 or int(link.get("navRevision", -1)) != int(runtime.nav.revision): continue
@@ -328,7 +349,7 @@ static func route_to(p: Vector2, goal: Vector2, life: Dictionary, runtime: Dicti
 		return steps
 	var square := point(life.square)
 	if runtime.has("nav"):
-		var path:Variant=runtime.nav.route({"x":p.x,"z":p.y},{"x":goal.x,"z":goal.y})
+		var path:Variant=runtime.nav.walk_route({"x":p.x,"z":p.y},{"x":goal.x,"z":goal.y})
 		if path==null:return []
 		var steps:=[]
 		for waypoint:Dictionary in path:steps.append([float(waypoint.x),float(waypoint.z)])
@@ -434,5 +455,6 @@ func tick(state: Dictionary, delta: float, peace: bool, runtimes: Dictionary={})
 					var key:="%d:%d:%d"%[int(site.id),int(district.c),int(district.r)]
 					if runtimes.has(key):navs[cell]=runtimes[key].nav
 				for cell:Vector2i in navs:revisions.append([cell,int(navs[cell].revision)])
+				if not runtime.has("commutePaths"):runtime.commutePaths={}
 				runtime=runtime.duplicate();runtime.districtNavs=navs;runtime.districtRevision=hash(revisions)
 			update_site(state, site, float(state.time), peace, runtime)

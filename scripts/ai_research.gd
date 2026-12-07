@@ -58,6 +58,19 @@ static func expanded_order(original: Array) -> Array:
 		if reform not in result:result.append(reform)
 	return result
 
+# Give the builders time to finish a large town's first masonry enclosure.
+# An isolated or besieged town must not indefinitely suspend national research.
+static func finishing_bronze_curtains(state:Dictionary,team:int,bronze_start:float)->bool:
+	if team==0 or int(state.ages[team])!=1:return false
+	var now:=float(state.time)
+	var normal_end:=bronze_start+95.*60.
+	for city:Dictionary in state.cities:
+		if int(city.team)!=team or not StoneDefense.Growth.bronze_town(state,city) or city.get("bronzeStoneCurtain",false):continue
+		var first_survey:=maxf(normal_end,float(city.get("bronzeMasonryStartedAt",0.)))
+		var last_work:=maxf(first_survey,float(city.get("bronzeMasonryProgressAt",0.)))
+		if now-last_work<2.*1440.:return true
+	return false
+
 static func goals(state: Dictionary,team: int,coastal: bool) -> Array:
 	var research: Dictionary=state.research[team];var age:=int(state.ages[team])
 	var personality:=posmod(int(state.seed)+team*7,3)
@@ -87,7 +100,7 @@ static func goals(state: Dictionary,team: int,coastal: bool) -> Array:
 				if entry.get("id","")=="bronze":recorded=float(entry.get("time",state.time));break
 			state.ageStartedAtV160[str(team)]=recorded
 	var bronze_start: float=float(state.get("ageStartedAtV160",{}).get(str(team),state.time))
-	var early_bronze:=age==1 and (float(state.time)-bronze_start)<95*60
+	var early_bronze:=age==1 and ((float(state.time)-bronze_start)<95*60 or finishing_bronze_curtains(state,team,bronze_start))
 	for id in urgent:
 		if not techs.has(id):continue
 		if early_bronze and int(techs[id].age)>1:continue
@@ -105,6 +118,10 @@ static func plan(state: Dictionary,team: int,coastal: bool) -> Variant:
 		if int(Research.DATA.data.techs[key].get("age",0))==0 and key not in research.known:missing_stone=true;break
 	var postpone:bool=missing_stone and StoneDefense.age_gate(capital,int(state.ages[team]),float(state.time))
 	if postpone and research.active=="bronze":research.active=null
+	if research.active=="iron" and finishing_bronze_curtains(state,team,float(state.get("ageStartedAtV160",{}).get(str(team),state.time))):
+		# Keep earned research points if an old save is already studying iron.
+		research.active=null
+		research.ageWait=null
 	if research.active!=null:return research.active
 	var id: Variant=next_for_goals(research,goals(state,team,coastal))
 	if postpone and id=="bronze":id=null

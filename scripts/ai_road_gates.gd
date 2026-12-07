@@ -80,6 +80,26 @@ static func open_approaches(nav:LocalNavigation,wall:Dictionary)->bool:
    if cell<0 or nav.base[cell]==0:return false
  return true
 
+# Fit the gate against the standing curtain. Builders deliver and assemble
+# the new gate on the town side before they take down the middle panel.
+static func prepare_gate_upgrade(wall:Dictionary,gate:Dictionary,age:int,tempo:float)->Array:
+ var flanks:=gate_flanks(wall)
+ var span:=Wall.Profile.span(wall)
+ for flank:Dictionary in flanks:flank.hp=float(wall.hp)*float(flank.palisadeSpanV167)/span
+ if not flanks.is_empty():
+  wall.palisadeSpanV167=7.
+  var ends:=Wall.end_points(wall)
+  wall.from=Wall.as_point(ends[0]);wall.to=Wall.as_point(ends[1])
+  wall.hp=float(wall.hp)*7./span
+ gate.targetType=gate.type
+ gate.type=wall.type
+ gate.targetEra=age
+ gate.targetTier=0
+ gate.total=float(Economy.DATA.data.buildings[gate.targetType].time)*tempo
+ gate.roadGateConversion=true
+ wall.wallUpgradeV184=gate
+ return flanks
+
 # Keep the paid masonry on either side, with the original material and finish.
 static func gate_flanks(wall:Dictionary)->Array:
  var flanks:Array=[]
@@ -113,10 +133,10 @@ static func tick(state: Dictionary,city: Dictionary,runtime_for: Callable,rule: 
  var gates:=[]
  for ctx in contexts:
   for b in ctx.economy.buildings:
-   if b.type in ["woodgate","gatehouse"] and float(b.get("hp",0))>0:gates.append(Vector2(float(b.x)+(int(ctx.c)-int(city.c))*225.0,float(b.z)+(int(ctx.r)-int(city.r))*195.0))
+   if (b.type in ["woodgate","gatehouse"] or (b.get("wallUpgradeV184") is Dictionary and b.wallUpgradeV184.get("roadGateConversion",false))) and float(b.get("hp",0))>0:gates.append(Vector2(float(b.x)+(int(ctx.c)-int(city.c))*225.0,float(b.z)+(int(ctx.r)-int(city.r))*195.0))
  for ctx in contexts:
   for wall in ctx.economy.buildings:
-   if wall.type not in ["palisade","stonewall","reinforced_wall"] or not wall.get("ready",false) or float(wall.get("hp",0))<=0:continue
+   if wall.type not in ["palisade","stonewall","reinforced_wall"] or not wall.get("ready",false) or wall.get("disabled",false) or float(wall.get("hp",0))<=0:continue
    var shifted:Dictionary=wall.duplicate();shifted.x=float(wall.x)+(int(ctx.c)-int(city.c))*225.0;shifted.z=float(wall.z)+(int(ctx.r)-int(city.r))*195.0
    if not road_crosses(shifted,nearby_traffic(roads,shifted)):continue
    var close:=false
@@ -140,13 +160,9 @@ static func tick(state: Dictionary,city: Dictionary,runtime_for: Callable,rule: 
    if result.has("error"):wall.hp=hp;continue
    var building:Dictionary=result.building;building.wallAxis=wall.get("wallAxis",false);building.wallAngleV175=Wall.Profile.angle(wall);building.historicPalisadeV166=true;building.plannedDefense=true
    wall.hp=hp
-   var flanks:=gate_flanks(wall)
-   wall.hp=0;wall.disabled=true;wall.replacedByRoadGateV177=true
-   for part:Dictionary in flanks:
-    part.hp=hp*float(part.palisadeSpanV167)/Wall.Profile.span(wall)
-    ctx.economy.buildings.append(part)
    Wall.align_planned_structure(building,District.physical_buildings(city,ctx))
-   ctx.economy.buildings.append(building)
+   for part:Dictionary in prepare_gate_upgrade(wall,building,int(state.ages[int(city.team)]),Economy.tempo_factor(state)):
+    ctx.economy.buildings.append(part)
    var slot:Dictionary={"type":type,"x":shifted.x,"z":shifted.z,"wallAxis":building.wallAxis,"wallAngleV175":building.wallAngleV175,"plannedDefense":true}
    for key in ["stoneDefensePlanV166","defensePlanV139"]:
     var plan:Variant=city.get(key)

@@ -77,5 +77,9 @@ static func physical_buildings(parent:Dictionary,relative_to:Dictionary) -> Arra
    if building.get("virtual",false):continue
    if offset==Vector2.ZERO:result.append(building)
    else:
-    var copy:=building.duplicate();copy.x=float(copy.x)+offset.x;copy.z=float(copy.z)+offset.y;result.append(copy)
+    var copy:=building.duplicate();copy.x=float(copy.x)+offset.x;copy.z=float(copy.z)+offset.y
+    for entrance in ["accessEntry","landEntry"]:
+     if building.get(entrance) is Dictionary:
+      copy[entrance]={"x":float(building[entrance].x)+offset.x,"z":float(building[entrance].z)+offset.y}
+    result.append(copy)
  return result

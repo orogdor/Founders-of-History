@@ -24,18 +24,18 @@ func run() -> void:
 		panel.choose_era(age)
 		assert(panel.era == age and panel.catalogue_open)
 		for kind in Economy.data.buildings:
-			if kind=="bridge" or int(Rules.data.age.get(kind,0))>age:
-				continue
+			if int(Rules.data.age.get(kind,0))>age:continue
 			var id := Detail.designer_id(kind,age)
+			var template:String={"trading_post":"market","taberna":"inn","tannery":"tailor"}.get(kind,kind)
+			if kind=="dye_garden" and age<4:template="field"
+			assert(id == "%s@%d" % [template,age], "%s uses plan ‘%s’ in era %d" % [kind,id,age])
+			assert(panel.catalogue_buttons.has(id), id)
 			if kind=="dock":
 				var dock:=detail.create_designed_building(kind,age) as MeshInstance3D
-				assert(id.is_empty() and dock!=null and dock.mesh!=null, "The shore dock needs its built-in deck model")
+				assert(dock!=null and dock.mesh!=null and dock.get_child_count()>0, "The shore dock needs its deck and period equipment")
 				dock.free()
+				checked+=1
 				continue
-			# Ühe ajastu kujundusega hoone (kaupmehemaja) kasutab oma plaani ka hilisematel ajastutel.
-			if id==kind and int(Rules.data.age.get(kind,0))>0 and int(Rules.data.age.get(kind,0))<age:continue
-			assert(id == "%s@%d" % [kind,age], "%s uses plan ‘%s’ in era %d" % [kind,id,age])
-			assert(panel.catalogue_buttons.has(id), id)
 			var model := detail.create_designed_building(kind,age)
 			if kind in preload("res://scripts/fortification_profile.gd").TYPES:
 				# Kindlustused kasutavad ajastu protseduurilist mudelit (fortification_models.gd), mitte maja plaani.

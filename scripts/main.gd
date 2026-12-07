@@ -255,7 +255,13 @@ var recruitment_info: Label
 var city_heights: Array = []
 var build_position := Vector2.ZERO
 const HouseSites = preload("res://scripts/house_site_plans.gd")
-var house_mode := 0
+const ResidentialGrowth = preload("res://scripts/residential_growth.gd")
+const LandMarket = preload("res://scripts/land_market.gd")
+var offer_draft: Dictionary = {}
+var custom_plot_vertices:=PackedVector2Array()
+var custom_plot_line:MeshInstance3D
+var custom_plot_draw_key:Array=[]
+var house_mode := 1
 var manual_house_ready := false
 
 func house_mode_name(city: Dictionary) -> String:
@@ -265,8 +271,7 @@ func placement_cost(city: Dictionary,type: String,shape := -1) -> Dictionary:
 	if type=="house" and house_mode!=HouseSites.MANUAL and not city.is_empty():
 		var stock: Dictionary=city.economy.realms[city.team].resources
 		if house_mode==0 and house_designer_id(type,city)!="house":
-			var parent:=FamilyBudget.parent_of(game,city)
-			var wallet:Dictionary=parent.get("familyAccounts",{}).get(FamilyBudget.sponsor(parent),{})
+			var wallet:Dictionary={}
 			var age:=int(game.ages[city.team])
 			var tier:=shape if shape>=0 else int(FamilyBudget.shapes(age,wallet,stock)[0])
 			return FamilyBudget.quote(age,tier,stock,wallet).cost
@@ -276,7 +281,7 @@ func placement_cost(city: Dictionary,type: String,shape := -1) -> Dictionary:
 	return BuildFeedback.cost_for(type)
 
 func cycle_house_mode(direction: int) -> void:
-	house_mode = posmod(house_mode+direction,HouseSites.MODES.size())
+	house_mode = 1 + posmod(house_mode-1+direction,HouseSites.MODES.size()-1)
 	manual_house_ready = false
 	clear_building_preview()
 
@@ -840,15 +845,25 @@ func refresh_settler_options() -> void:
 		settler_select.set_item_metadata(settler_select.item_count-1,int(candidate.id))
 		if int(candidate.id)==selected_id:settler_select.select(settler_select.item_count-1)
 
-func recruit_new_settler() -> void:
-	if not city_created:return
+func recruitment_reason() -> String:
+	if not city_created or active_city_index<0 or active_city_index>=game.cities.size():return "Vali oma linn."
+	var city:Dictionary=game.cities[active_city_index]
+	if int(city.team)!=0:return "Vali oma linn."
+	return Settlement.recruit_error(game,city)
+
+func recruit_new_settler() -> bool:
+	var reason:=recruitment_reason()
+	if not reason.is_empty():
+		update_status(reason)
+		return false
 	var result:=Settlement.recruit_settler(game,game.cities[active_city_index])
-	if result.has("error"):update_status(result.error);return
+	if result.has("error"):update_status(result.error);return false
 	refresh_settler_options()
 	for i in settler_select.item_count:
 		if int(settler_select.get_item_metadata(i))==int(result.settler.id):settler_select.select(i);break
 	update_resources_status()
 	select_owned_settler()
+	return true
 
 func select_player_settler() -> void:
 	if city_created:
@@ -870,7 +885,7 @@ func select_owned_settler() -> void:
 	player=Vector2i(int(settler.c),int(settler.r));camera_target=cell_position(player);world_camera_target=camera_target
 	army_row.visible=false;detail_button.text="Ava asuniku detailkaart"
 	refresh_city_options();refresh_settler_options();update_camera();update_marker()
-	update_status("Valitud asunik; vali maailmakaardil sihtkoht.")
+	update_status("Asunik valitud. Liigu vabale maale ja vajuta „Vali linnakoht“. Rohelised numbrid tähistavad soovitatud ruute.")
 
 func army_has_units(army: Dictionary) -> bool:
 	for unit in game.get("units",[]):
@@ -1818,7 +1833,7 @@ func build_ui() -> void:
 	build_row.add_child(build_primary)
 	build_select = OptionButton.new()
 	build_select.custom_minimum_size.x = 220
-	for type in ["lumber","house","quarry","hunter","fisher","dock","well","study","farm","field","saw","mill","bakery","warehouse","cellar","forester","claypit","coppermine","tinmine","mine","gem_mine","pottery_kiln","mason","bronze_foundry","cartwright","road_depot","coal","smelter","smith","scriptorium","library","academy","vegetable_garden","orchard","dairy","spice_garden","coffee_farm","flax_farm","silk_farm","dye_garden","cocoa_farm","rubber_farm","weaver","tailor","tannery","jeweler","silk_weaver","perfumery","chocolatier","electronics_factory","barracks","archery","harbor","market","merchant_house","pasture","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory","printer","nitrate","powdermill","steelworks","engineworks","oilwell","refinery","powerplant","autofactory","watermill","windmill","guildhall","master_workshop","armor_workshop","infirmary","trade_yard","inn","railstation","airfield","stable","crossbow_range","siegeworkshop","bridge","palisade","stonewall","reinforced_wall","woodgate","gatehouse","watchtower","stonetower","keep"]:
+	for type in ["lumber","house","quarry","hunter","fisher","dock","well","study","farm","field","saw","mill","bakery","warehouse","cellar","forester","claypit","coppermine","tinmine","mine","gem_mine","pottery_kiln","mason","bronze_foundry","cartwright","road_depot","coal","smelter","smith","scriptorium","library","academy","vegetable_garden","orchard","dairy","spice_garden","coffee_farm","flax_farm","silk_farm","dye_garden","cocoa_farm","rubber_farm","weaver","tailor","tannery","jeweler","silk_weaver","perfumery","chocolatier","electronics_factory","barracks","archery","harbor","market","merchant_house","pasture","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory","printer","nitrate","powdermill","steelworks","engineworks","oilwell","refinery","powerplant","autofactory","watermill","windmill","guildhall","master_workshop","armor_workshop","infirmary","trade_yard","trading_post","taberna","inn","railstation","airfield","stable","crossbow_range","siegeworkshop","bridge","palisade","stonewall","reinforced_wall","woodgate","gatehouse","watchtower","stonetower","keep"]:
 		var label: String=Economy.DATA.data.buildings[type].name
 		build_select.add_item(label)
 		build_select.set_item_metadata(build_select.item_count-1,type)
@@ -1981,6 +1996,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey and event.pressed and not event.echo and not menu_open:
 		if game_hud!=null and (game_hud.research_screen.visible or game_hud.diplomacy_screen.visible):return
+		if drawing_custom_plot() and event.keycode in [KEY_ENTER,KEY_KP_ENTER,KEY_BACKSPACE]:
+			if event.keycode==KEY_BACKSPACE:
+				if not custom_plot_vertices.is_empty():custom_plot_vertices.resize(custom_plot_vertices.size()-1)
+				draw_custom_plot()
+			else:finish_custom_plot()
+			get_viewport().set_input_as_handled()
+			return
 		if wall_drawing_active() and event.keycode==KEY_C:toggle_wall_shape();get_viewport().set_input_as_handled();return
 		if wall_drawing_active() and event.keycode==KEY_R:toggle_wall_interior();get_viewport().set_input_as_handled();return
 		if timber_size_active() and event.keycode==KEY_T:toggle_wall_tier();get_viewport().set_input_as_handled();return
@@ -2032,10 +2054,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.button_index==MOUSE_BUTTON_MIDDLE:
 			dragging=event.pressed;drag_button=MOUSE_BUTTON_MIDDLE if event.pressed else 0;drag_origin=event.position;drag_moved=false
 		elif event.button_index == MOUSE_BUTTON_LEFT:
+			if drawing_custom_plot():
+				if event.pressed:
+					var hit:Variant=detail_point(event.position)
+					if hit!=null:add_custom_plot_corner(Vector2(roundf(hit.x),roundf(hit.z)))
+				get_viewport().set_input_as_handled()
+				return
 			if event.pressed:campaign_pick.dragging=not detail_mode and not settler_mode and not build_placement_mode and (selected_entity=="army" or event.shift_pressed)
-			var field_mode: bool=build_placement_mode and can_build_on_detail() and city_created and not settler_mode and build_select.get_item_metadata(build_select.selected)=="field"
+			var field_mode: bool=offer_draft.is_empty() and build_placement_mode and can_build_on_detail() and city_created and not settler_mode and build_select.get_item_metadata(build_select.selected)=="field"
 			var wall_mode: bool=wall_drawing_active()
-			var lot_mode:bool=build_placement_mode and can_build_on_detail() and city_created and not settler_mode and house_mode==0 and build_select.get_item_metadata(build_select.selected)=="house" and house_designer_id("house",current_build_context())!="house"
+			var lot_mode:bool=offer_draft.is_empty() and build_placement_mode and can_build_on_detail() and city_created and not settler_mode and house_mode==0 and build_select.get_item_metadata(build_select.selected)=="house" and house_designer_id("house",current_build_context())!="house"
 			if lot_mode and event.pressed:
 				var hit:Variant=detail_point(event.position)
 				if hit!=null:
@@ -2130,6 +2158,11 @@ func clear_building_preview() -> void:
 	building_preview=null;building_preview_type="";building_preview_error=""
 
 func cancel_build_placement() -> void:
+	offer_draft = {}
+	custom_plot_vertices=PackedVector2Array()
+	custom_plot_draw_key.clear()
+	if is_instance_valid(custom_plot_line):custom_plot_line.queue_free()
+	custom_plot_line=null
 	build_placement_mode=false;field_drag_start=null;house_gate_anchor=null;house_yard_depth=4.;wall_stroke=[];clear_wall_preview()
 	wall_interior_flipped=false
 	preview_has_materials=true
@@ -2137,7 +2170,7 @@ func cancel_build_placement() -> void:
 	field_preview=null;clear_building_preview()
 
 func rotate_build_preview(screen: Vector2,direction: int) -> void:
-	if not build_placement_mode or not detail_mode:return
+	if not build_placement_mode or not detail_mode or drawing_custom_plot():return
 	var initial:=float(building_preview.get_meta("placement_yaw",building_preview.rotation.y)) if is_instance_valid(building_preview) else 0.0
 	var current: float=initial if build_angle==null else float(build_angle)
 	build_angle=fposmod(current+deg_to_rad(2.0)*direction,TAU)
@@ -2170,8 +2203,14 @@ func city_build_error(city: Dictionary, type: String) -> String:
 			if sample.z<0.0 and sample.w<0.0:coast=true;break
 	return CityRules.urban_rule(game, city, city_cell_data(city), type, coast, city_has_river(city), districts)
 
-func building_site_check(city: Dictionary,type: String,requested: Vector2) -> Dictionary:
-	var physical:=fortification_neighbors(city)
+func building_site_check(city: Dictionary,type: String,requested: Vector2, offer: Dictionary = {}, family: String = "") -> Dictionary:
+	var rotation: Variant = build_angle if offer.is_empty() else offer.angle
+	var mode_index := house_mode if offer.is_empty() else 0
+	var parent_city := FamilyBudget.parent_of(game,city)
+	var physical: Array = DistrictContexts.physical_buildings(parent_city,city) if city.has("districtOf") or not parent_city.get("districts",{}).is_empty() else city.economy.buildings
+
+	if not offer.is_empty() and preload("res://scripts/fortress_frontage.gd").blocks_passage(LandMarket.polygon(offer),physical):
+		return {"error":"Torniuks ja väravakäik peavad jääma tänavalt ligipääsetavaks.","point":requested}
 	var attachment:=WallDraw.gate_site(type,requested,physical,int(city.team)) if type in FortProfile.GATES else WallDraw.tower_site(type,requested,physical,int(city.team))
 	if not attachment.is_empty():
 		requested=attachment.point
@@ -2181,15 +2220,15 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2) -> Di
 				WallDraw.face_interior(attached,WallDraw.point(neighbor),false)
 				attachment.angle=attached.wallAngleV175
 				break
-		if build_angle!=null and cos(float(build_angle)-float(attachment.angle))<0.:attachment.angle+=PI
+		if rotation!=null and cos(float(rotation)-float(attachment.angle))<0.:attachment.angle+=PI
 	if city_created and active_city_index>=0 and active_city_index<game.cities.size():
-		var parent:Dictionary=game.cities[active_city_index]
+		var parent:Dictionary=parent_city
 		var offset:=Vector2((int(city.c)-int(parent.c))*225.0,(int(city.r)-int(parent.r))*195.0)
 		if OuterRingSurvey.blocks_future_wall(parent,requested,type,offset):return {"error":"Planeeritud linnamüüri koridor peab jääma ehitistest vabaks.","point":requested}
 	var error := city_build_error(city, type)
 	if not error.is_empty():return {"error":error,"point":requested}
 	if type=="bridge":
-		var check:=BridgeRules.preview(city,grid[int(city.r)*Grid.COLS+int(city.c)],build_angle)
+		var check:=BridgeRules.preview(city,grid[int(city.r)*Grid.COLS+int(city.c)],rotation)
 		if check.has("error"):check.point=Vector2.ZERO;return check
 		if bridge_worksite(city)==null:return {"error":"Ehitaja ei pääse jõe kaldale.","point":Vector2.ZERO}
 		return check
@@ -2199,38 +2238,39 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2) -> Di
 	var nav: LocalNavigation=runtime.nav
 	var passable:=func(x,z,_team):return build_ground(runtime,x,z)
 	for existing in city.economy.buildings:
-		if existing.type=="field" and not (type=="house" and house_mode==0 and house_designer_id(type,city)!="house") and float(existing.get("hp",0))>0 and FarmingRules.field_contains(existing,{"x":requested.x,"z":requested.y},17 if type=="market" else 6):
+		if existing.type=="field" and not (type=="house" and mode_index==0 and house_designer_id(type,city)!="house") and float(existing.get("hp",0))>0 and FarmingRules.field_contains(existing,{"x":requested.x,"z":requested.y},17 if type=="market" else 6):
 			return {"error":"Hoone ei mahu põllule. Vali koht põllu kõrval.","point":requested}
 	var house_choice: Dictionary = {}
-	if type=="merchant_house" or (type=="house" and house_mode!=HouseSites.MANUAL):
+	if (type=="merchant_house" and int(game.ages[city.team])==2) or (type=="house" and mode_index!=HouseSites.MANUAL):
 		var id := "house@2" if type=="merchant_house" else house_designer_id(type,city)
-		var mode := 1 if type=="merchant_house" else house_mode
+		var mode := 1 if type=="merchant_house" else mode_index
 		var approaches: Array=[]
-		if build_angle==null and type=="house":
+		if rotation==null and type=="house":
 			var frontage: Dictionary=runtime.get("houseFrontage",{})
 			if frontage.is_empty() or float(game.time)-float(frontage.time)>=5.0:
 				frontage={"time":float(game.time),"streets":TownStreets.worn_index(nav,float(game.time))}
 				runtime.houseFrontage=frontage
 			approaches=AIHousing.frontage_yaws(requested,city.economy.buildings,frontage.streets)
-		if mode==0 and id!="house":
+		if mode==0 and (id!="house" or not offer.is_empty()):
 			var stock:Dictionary=city.economy.realms[city.team].resources
 			var parent:=FamilyBudget.parent_of(game,city)
-			var family:=FamilyBudget.sponsor(parent)
-			var wallet:Dictionary=parent.get("familyAccounts",{}).get(family,{})
+			if family.is_empty() and not offer.is_empty():family=FamilyBudget.sponsor(parent)
+			var wallet:Dictionary=parent.get("familyAccounts",{}).get(family,{}) if not offer.is_empty() else {}
 			var age:=int(game.ages[city.team])
-			var angles:Array=[float(build_angle)] if build_angle!=null else approaches
-			house_choice=HouseSites.fit_automatic(id,requested,angles,nav,physical,runtime.heights,stock,FamilyBudget.shapes(age,wallet,stock),runtime.visual,house_yard_depth,true)
+			var custom:=offer.has("outline")
+			var angles:Array=AIHousing.frontage_yaws(requested,city.economy.buildings,TownStreets.worn_index(nav,float(game.time))) if custom else [float(rotation)] if rotation!=null else approaches
+			house_choice=HouseSites.fit_automatic(id,requested,angles,nav,physical,runtime.heights,stock,[0] if offer.get("streetHome",false) else FamilyBudget.shapes(age,wallet,stock,not offer.is_empty() and minf(offer.width,offer.depth)>=30.),runtime.visual,house_yard_depth if offer.is_empty() else float(offer.get("yardDepth",4.)),offer.is_empty(),Callable(),Callable(),LandMarket.polygon(offer) if custom or offer.get("streetHome",false) else PackedVector2Array(),custom)
 			if not house_choice.has("error"):
 				requested=house_choice.point
 				house_choice.family=family
-				house_choice.quote=FamilyBudget.quote(age,house_choice.shape,stock,wallet)
+				house_choice.quote=FamilyBudget.quote(age,house_choice.shape,stock,wallet,{},offer.get("streetHome",false))
 				FamilyBudget.apply_finish(house_choice.design,house_choice.quote)
 		else:
-			house_choice = HouseSites.choose(id,mode,requested,build_angle,int(game.seed),nav,city.economy.buildings,runtime.heights,city.economy.realms[city.team].resources,runtime.visual,approaches)
+			house_choice = HouseSites.choose(id,mode,requested,rotation,int(game.seed),nav,city.economy.buildings,runtime.heights,city.economy.realms[city.team].resources,runtime.visual,approaches)
 		if house_choice.has("error"):return {"point":requested,"error":house_choice.error,"house":house_choice}
 	var target:=requested;var coast: Dictionary={};var deposit_id: int=-1
 	if type in ["fisher","harbor","dock"]:
-		coast=shore_placement(city,type,target,runtime.heights,float(build_angle) if build_angle!=null else 0.0)
+		coast=shore_placement(city,type,target,runtime.heights,float(rotation) if rotation!=null else 0.0)
 		if coast.has("error"):return {"error":coast.error,"point":requested}
 		target=Vector2(coast.p.x,coast.p.z)
 	if MineralSites.TYPES.has(type):
@@ -2238,7 +2278,7 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2) -> Di
 		if deposit.has("error"):return {"error":deposit.error,"point":target}
 		target=Vector2(deposit.p.x,deposit.p.z);deposit_id=int(deposit.depositId)
 	if not coast.has("shoreAngle"):
-		var angle:=float(attachment.get("angle",house_choice.get("yaw",float(build_angle) if build_angle!=null else 0.0)))
+		var angle:=float(attachment.get("angle",house_choice.get("yaw",float(rotation) if rotation!=null else 0.0)))
 		var c:=cos(angle);var s:=sin(angle);var levels: Array=[]
 		var xs: Array=[-10.0,0.0,10.0] if type=="market" else [-3.0,0.0,3.0]
 		var zs: Array=[-9.0,0.0,9.0] if type=="market" else [-2.8,0.0,2.8]
@@ -2256,7 +2296,7 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2) -> Di
 	if house_choice.has("gate"):candidate.accessEntry={"x":house_choice.gate.x,"z":house_choice.gate.y}
 	if not attachment.is_empty():candidate.buildingRotationV228=attachment.angle
 	if coast.has("landEntry"):candidate.landEntry=coast.landEntry
-	if attachment.is_empty() and build_angle!=null and type!="dock":candidate.buildingRotationV228=float(build_angle);candidate.freeRotationV243=true
+	if attachment.is_empty() and rotation!=null and type!="dock" and not offer.has("outline"):candidate.buildingRotationV228=float(rotation);candidate.freeRotationV243=true
 	elif coast.has("shoreAngle"):candidate.shoreAngle=coast.get("shoreAngle",0.0)
 	if coast.has("landEntry"):
 		var hall: Dictionary={}
@@ -2266,6 +2306,7 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2) -> Di
 		if to==null:return {"error":"Paadisilla maapoolne ots vajab läbitavat teed.","point":target}
 		coast.landEntry=to
 		candidate.landEntry=to
+	if offer.has("shellScale"):candidate.shellScale=offer.shellScale
 	var footprint: Variant=LocalNav.clearance(candidate)
 	if footprint!=null:
 		for other in physical:
@@ -2278,9 +2319,14 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2) -> Di
 				var unrotated:=candidate.duplicate();unrotated.erase("buildingRotationV228")
 				var half:Dictionary=LocalNav.clearance(unrotated)
 				if not WallDraw.tower_intersects_wall(candidate,other,Vector2(FortProfile.tower_radius(candidate),half.rz)):continue
+			if other.type in FortProfile.WALLS and FortProfile.uses_model(other) and house_choice.has("parcel"):
+				if Geometry2D.intersect_polygons(house_choice.parcel,LandMarket.footprint(other,int(game.ages[city.team]))).is_empty():continue
 			var existing: Variant=LocalNav.clearance(other)
 			if existing==null:continue
 			var close_houses: bool=type=="house" and other.type=="house"
+			# Separate surveyed titles can abut at any bearing. Exact roof and
+			# parcel tests below still apply to both houses.
+			if close_houses and offer.get("streetHome",false) and other.get("streetHome",false) and other.has("retainedLot"):continue
 			var factor:=0.85 if close_houses else 0.95;var margin:=0.0 if close_houses else 0.3
 			if absf(float(other.x)-target.x)<(float(existing.rx)+float(footprint.rx))*factor+margin and absf(float(other.z)-target.y)<(float(existing.rz)+float(footprint.rz))*factor+margin:
 				return {"error":"Teine ehitis on liiga lähedal. Jäta ehitiste vahele ruumi.","point":target}
@@ -2288,19 +2334,35 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2) -> Di
 	var shape:=int(house_choice.get("shape",-1))
 	if type not in FortProfile.TYPES and type not in ["field","bridge","dock","pasture"]:
 		var age:=int(game.ages[int(city.team)])
-		var design:Dictionary=game.get("houseDesignTemplatesV354",{}).get(type,{})
+		var design:Dictionary=offer.get("design",{}) if not offer.is_empty() else game.get("houseDesignTemplatesV354",{}).get(type,{})
 		if house_choice.has("design"):design=house_choice.design
 		elif type=="house" and shape>=0:design=HouseSites.design(house_designer_id(type,city),shape,0)
 		if type=="merchant_house" and design.is_empty():design=DetailView.Period.get_plan(type)
 		if not DetailView.saved_design_id(type,design).is_empty():candidate.houseDesignV354=design
 		if not UrbanParcels.available(candidate,age,UrbanParcels.index(physical,age)):
 			return {"error":"Hoone katus või sein ulatuks naaberhooneni.","point":target}
+	if type not in FortProfile.TYPES and preload("res://scripts/fortress_frontage.gd").blocks_passage(LandMarket.footprint(candidate,int(game.ages[city.team])),physical):
+		return {"error":"Torni või linnavärava sissepääs peab vabaks jääma.","point":target}
+	if type in FortProfile.TOWERS+FortProfile.GATES:
+		var approach:=preload("res://scripts/fortress_frontage.gd").passage(candidate)
+		if LandMarket.intersects_offers(city,approach,offer):
+			return {"error":"Kindlustise sissepääs ulatuks reserveeritud krundile.","point":target}
+		for other:Dictionary in physical:
+			if other.get("hp",0)<=0 or other.get("virtual",false) or other.type in FortProfile.TYPES:continue
+			if not Geometry2D.intersect_polygons(approach,LandMarket.footprint(other,int(game.ages[city.team]))).is_empty():
+				return {"error":"Kindlustise sissepääsu ees pole avaliku läbipääsu jaoks ruumi.","point":target}
+	if type=="house" and house_choice.has("parcel") and not nav.preserves_tower_paths(LandMarket.polygon(offer) if not offer.is_empty() else house_choice.parcel,city.economy.buildings):
+		return {"error":"Hoov sulgeks avaliku tee torniukseni.","point":target}
 	if HouseSites.overlaps_private(candidate,physical):return {"error":"Ehitis ulatuks pere krundile.","point":target}
-	var site_cost:Dictionary=house_choice.quote.cost if house_choice.has("quote") else placement_cost(city,type,shape)
+	if not city.get("landOffers",[]).is_empty() and LandMarket.intersects_offers(city,LandMarket.footprint(candidate,int(game.ages[city.team])),offer):
+		return {"error":"See maa on krundiks reserveeritud.","point":target}
+	if not offer.is_empty() and not Geometry2D.clip_polygons(LandMarket.footprint(candidate,int(game.ages[city.team])),LandMarket.polygon(offer)).is_empty():
+		return {"error":"Hoone ei mahu krundile.","point":target}
+	var site_cost:Dictionary=house_choice.quote.cost if house_choice.has("quote") else offer.get("cost",placement_cost(city,type,shape))
 	var missing := BuildFeedback.shortage(city.economy.realms[city.team].resources, site_cost)
 	if not missing.is_empty():
 		return {"error":"Puudu: " + BuildFeedback.format(missing), "point":target, "coast":coast, "deposit_id":deposit_id, "attachment":attachment,"house":house_choice}
-	var result:=Economy.build_rule(placement_economy(city),city.team,type,target,passable,build_site_clear,true,site_cost,attachment.get("angle"))
+	var result:=Economy.build_rule(placement_economy(city),city.team,type,target,passable,func(x,z,t,_team):return city_site_clear(city,x,z,t),true,site_cost,attachment.get("angle"))
 	if not result.has("error") and not nav.preserves_access(candidate,city.economy.buildings,city.world.get("workers",{}),city.economy.get("cargo",[])):
 		result={"error":"Hoone sulgeks sissepääsu või töötaja tagasitee. Jäta majade vahele läbipääs."}
 	result.house=house_choice;result.point=target;result.coast=coast;result.deposit_id=deposit_id;result.attachment=attachment
@@ -2311,6 +2373,14 @@ func update_building_preview(screen: Vector2) -> void:
 	if not city_created or settler_mode or not is_instance_valid(detail_root) or build_select.item_count==0:return
 	preview_cursor=screen
 	var type: String=build_select.get_item_metadata(build_select.selected)
+	if drawing_custom_plot():
+		var plot_cursor:Variant=detail_point(screen)
+		draw_custom_plot(Vector2(roundf(plot_cursor.x),roundf(plot_cursor.z)) if plot_cursor!=null else null)
+		return
+	if not offer_draft.is_empty():
+		var cursor:Variant=detail_point(screen)
+		if cursor!=null:preview_offer(Vector2(roundf(cursor.x),roundf(cursor.z)))
+		return
 	if type=="field":clear_building_preview();return
 	var hit: Variant=detail_point(screen)
 	if hit==null:return
@@ -2414,6 +2484,7 @@ func field_site_error(city: Dictionary,field: Dictionary) -> String:
 	var rule:=CityRules.urban_rule(game,city,city_cell_data(city),"field",is_coast(int(city.c),int(city.r)),city_has_river(city))
 	if not rule.is_empty():return rule
 	var field_site:=field.duplicate();field_site.type="field"
+	if LandMarket.intersects_offers(city,HouseSites.FreeLot.field_outline(field)):return "See maa on krundiks reserveeritud."
 	if HouseSites.overlaps_private(field_site,city.economy.buildings):return "Põld ulatuks pere krundile."
 	var error:=FarmingRules.validate(city,field,func(x,z):return build_terrain_passable(x,z,city.team))
 	if not error.is_empty():return error
@@ -2607,7 +2678,13 @@ func found_other_migration_city(band: Dictionary) -> void:
 
 func migration_suggestions() -> Array:
 	var cell_at=func(c: int,r: int):return grid[r*Grid.COLS+c] if c>=0 and c<Grid.COLS and r>=0 and r<Grid.ROWS else null
-	return Settlement.site_suggestions(game,settler,cell_at,prepare_suggestion_cell)
+	if settler.is_empty() or settler.get("embarked")!=null:return []
+	if not city_created:return Settlement.site_suggestions(game,settler,cell_at,prepare_suggestion_cell)
+	var reachable:=ai_settlement_distances(Vector2i(settler.c,settler.r),28)
+	var eligible:=func(cell:Dictionary):
+		var key:="%d:%d"%[cell.c,cell.r]
+		return reachable.has(key) and not territory_allocation.get("national",{}).has(key) and (reveal_all or game.explored[0].has(key))
+	return Settlement.site_suggestions(game,settler,cell_at,prepare_suggestion_cell,eligible)
 
 func prepare_suggestion_cell(cell: Dictionary) -> void:
 	# Suggestions must use the actual world's geography version, just like
@@ -2722,6 +2799,8 @@ func _process(delta: float) -> void:
 	if map_change_time>0.0 and not menu_open and not detail_loading_initial:
 		map_change_time=maxf(0.0,map_change_time-delta)
 		update_camera()
+	if detail_mode and is_instance_valid(detail_root) and city_created and not settler_mode and can_build_on_detail():
+		update_offer_markers(current_build_context())
 	if is_instance_valid(building_preview) and (not build_placement_mode or not detail_mode or not city_created or settler_mode):clear_building_preview()
 	if not menu_open and is_instance_valid(fpv_walker):fpv_walker.update(delta)
 	if not is_instance_valid(fpv_walker) or not fpv_walker.active:
@@ -2825,7 +2904,7 @@ func _process(delta: float) -> void:
 			var rival: bool=int(city.team)>0
 			var upgrade_rule=func(ctx,type):return CityRules.urban_rule(game,ctx,city_cell_data(ctx),type,is_coast(int(ctx.c),int(ctx.r)),city_has_river(ctx),DistrictContexts.all_buildings(city))
 			AIRoadGates.tick(game,city,ensure_city_runtime,upgrade_rule)
-			AIHousing.refresh_models(game,city)
+			AIHousing.refresh_models(game,city,false,refresh_house_context)
 			if rival and not city.get("reservePendingV168",false):
 				AIStoneDefenses.update_builders(game,city)
 				tick_ai_field(city,city)
@@ -2836,12 +2915,14 @@ func _process(delta: float) -> void:
 				var defense_terrain_cache:Dictionary={}
 				var repaired:=AIStoneDefenses.repair_old(game,city,defense_context,ensure_city_runtime,upgrade_rule,func(parent,x,z):return ai_defense_terrain(parent,x,z,defense_terrain_cache))
 				var survey_key:=str(int(city.id))
-				if outer_ring_surveys.has(survey_key):ai_outer_survey_step(city)
-				if not repaired and float(game.time)>=float(city.get("nextOuterRingCheckGodot",0)):
+				var masonry_first:bool=AIStoneDefenses.Growth.needs_masonry(game,city)
+				if not masonry_first and outer_ring_surveys.has(survey_key):ai_outer_survey_step(city)
+				if not masonry_first and not repaired and float(game.time)>=float(city.get("nextOuterRingCheckGodot",0)):
 					city.nextOuterRingCheckGodot=float(game.time)+9
 					if not AIStoneDefenses.continue_outer_ring(game,city,defense_context,ensure_city_runtime,outer_rule,func(parent,x,z):return ai_defense_terrain(parent,x,z,defense_terrain_cache).passable) and not outer_ring_surveys.has(survey_key):ai_outer_survey_step(city)
 				var suburb_pending:bool=city.get("outerRingV184") is Dictionary and city.get("outerRingDiagnosticV184",{}).get("reason","")!="complete"
-				if not repaired and not suburb_pending and not outer_ring_surveys.has(survey_key):
+				if (masonry_first or (not repaired and not suburb_pending and not outer_ring_surveys.has(survey_key))) and float(game.time)>=float(city.get("nextMasonryReview",0)):
+					city.nextMasonryReview=float(game.time)+8.
 					AIStoneDefenses.upgrade_old_walls(game,city,upgrade_rule)
 				AIStoneDefenses.tick(game,city,runtime,defense_rule,func():return ai_natural_defense(city,runtime),defense_context,ensure_city_runtime,upgrade_rule,func(parent,x,z):return ai_defense_terrain(parent,x,z,defense_terrain_cache).passable)
 				tick_ai_build(city,runtime)
@@ -2863,7 +2944,11 @@ func _process(delta: float) -> void:
 					var view:=visible_city_detail(ctx)
 					if view!=null:view.show_warehouse_load(store if is_same(ctx,storage_tile) else {},city.exchange.stock)
 			var revisions:int=int(city.get("propertyRevision",0))
-			preload("res://scripts/city_properties.gd").tick(game,city)
+			if float(game.time)>=float(city.get("nextPropertyReview",0.)):
+				if not runtime.has("wallSecurity"):runtime.wallSecurity={}
+				var security_terrain:Dictionary={}
+				preload("res://scripts/city_properties.gd").tick(game,city,runtime.wallSecurity,func(x,z):return ai_defense_terrain(city,x,z,security_terrain).kind)
+			review_land_offers(city)
 			if detail_mode and int(city.get("propertyRevision",0))!=revisions:
 				var view:=visible_city_detail(city)
 				if view!=null:view.sync_buildings(city,DetailView.Period.campaign_age(game,int(city.team)))
@@ -3613,6 +3698,10 @@ func select_detail_position(screen: Vector2,force_move:=false) -> void:
 			target={"x":roundf(hit.x/2.0)*2.0,"z":roundf(hit.z/2.0)*2.0}
 		build_position = Vector2(target.x,target.z)
 		if build_placement_mode:place_city_building();return
+		for lot: Dictionary in current_build_context().get("landOffers",[]):
+			if Geometry2D.is_point_in_polygon(build_position,LandMarket.polygon(lot)):
+				update_status("%s · %d × %d m · %s"%[Economy.DATA.data.buildings[lot.type].name,lot.width,lot.depth,lot.get("status","Krunt ootab huvilist")])
+				return
 		if select_building_at(build_position):return
 		for resource in current_build_context().world.resources:
 			if resource.get("depositSite",false) and not resource.get("removed",false) and Vector2(resource.x,resource.z).distance_to(build_position)<=6:
@@ -3737,7 +3826,11 @@ func refit_building(parent:Dictionary,city:Dictionary,idx:int,target:String,appl
 	if quote.has("error"):return quote
 	var family:=str(source.get("ownerFamily",""))
 	var wallet:Dictionary=parent.get("familyAccounts",{}).get(family,{})
-	if not wallet.is_empty() and (source.type=="house" or target=="house") and int(game.ages[city.team])>0:
+	if source.get("tenure","")=="private":
+		var fee:=FamilyBudget.price(quote.cost)
+		if FamilyBudget.savings(wallet)<fee:return {"error":"Pere kogub ümberehituseks raha."}
+		quote.familyFee=fee
+	elif not source.has("tenure") and not wallet.is_empty() and (source.type=="house" or target=="house") and int(game.ages[city.team])>0:
 		var stock:Dictionary=city.economy.realms[city.team].resources
 		var estimate:=FamilyBudget.quote(int(game.ages[city.team]),int(source.get("houseDesignV354",{}).get("siteShape",1)),stock,wallet,quote.cost)
 		if FamilyBudget.savings(wallet)<estimate.fee:return {"error":"Omanikpere kogub ümberehituseks %.0f kulda."%estimate.fee}
@@ -4181,6 +4274,10 @@ func apply_loaded_game() -> void:
 		DistrictContexts.restore(city)
 		HouseSites.update_stock_houses(city)
 		AIHousing.refresh_models(game,city,true)
+		var age:=DetailView.Period.campaign_age(game,int(city.team))
+		for building:Dictionary in DistrictContexts.all_buildings(city):
+			if UrbanParcels.solid(building) and (building.has("houseDesignV354") or building.get("inlandCoast",false)):
+				UrbanParcels.local_bounds(building,age)
 		for district:Dictionary in DistrictContexts.contexts(city):
 			var neighbors:Array=[]
 			for fort:Dictionary in district.economy.buildings:
@@ -4638,6 +4735,12 @@ static func prepare_saved_city_tile(index: int, tiles: Array, cells: Array, samp
 	tile.river = sample_city_river(cells, samples, graph, world_seed, cell.x, cell.y, tile.heights)
 	tile.mask = DetailTerrainScript.walkable_mask(tile.heights, tile.visual.ground, bounds.position.x, bounds.position.y, bounds.size.x, bounds.size.y, tile.river)
 
+func refresh_house_context(ctx:Dictionary)->void:
+	var runtime:=ensure_city_runtime(ctx)
+	runtime.nav.rebuild(ctx.economy.buildings,ctx.world.resources)
+	var view:=visible_city_detail(ctx)
+	if view!=null:view.sync_buildings(ctx,DetailView.Period.campaign_age(game,int(ctx.team)))
+
 func ensure_city_runtime(city: Dictionary) -> Dictionary:
 	var key:=str(int(city.id))+(":"+str(int(city.c))+":"+str(int(city.r)) if city.has("districtOf") else "")
 	var fort_age:=DetailView.Period.campaign_age(game,int(city.team))
@@ -4698,7 +4801,7 @@ func build_terrain_passable(x: float,z: float,_team: int) -> bool:
 	return not city.is_empty() and build_ground(ensure_city_runtime(city),x,z)
 
 func placement_economy(city: Dictionary) -> Dictionary:
-	return DistrictContexts.build_economy(game.cities[active_city_index],city) if city.has("districtOf") else city.economy
+	return DistrictContexts.build_economy(FamilyBudget.parent_of(game,city),city) if city.has("districtOf") else city.economy
 
 func build_site_clear(x: float,z: float,type: String,_team: int) -> bool:
 	return city_site_clear(current_build_context(),x,z,type)
@@ -4739,6 +4842,10 @@ func place_city_building() -> void:
 	if not city_created or settler_mode or not can_build_on_detail() or build_select.item_count==0:return
 	var city: Dictionary=current_build_context()
 	var type: String=build_select.get_item_metadata(build_select.selected)
+	if not offer_draft.is_empty() and offer_draft.type == type:
+		if drawing_custom_plot():finish_custom_plot()
+		else:publish_offer(city)
+		return
 	if type=="house" and house_mode==HouseSites.MANUAL and not manual_house_ready:
 		open_type_house_designer(type,build_select.selected)
 		return
@@ -4784,11 +4891,13 @@ func place_city_building() -> void:
 	var result:=Economy.place_building(economy,int(city.team),type,target,passable,build_site_clear,true,cost,attachment.get("angle"))
 	if result.has("error"):update_status(result.error);return
 	if city.has("districtOf"):city.economy.buildings.append(result.building)
+	if LandMarket.eligible(type):
+		result.building.tenure="rented"
+		result.building.ownerAuto=false
 	if type=="house":
 		result.building.housePlanMode=house_mode
 		if house_mode==HouseSites.MANUAL:result.building.ownerAuto=false
 		if house_choice.has("quote"):
-			FamilyBudget.pay(FamilyBudget.parent_of(game,city),house_choice.family,house_choice.quote.fee,result.building)
 			result.building.accessEntry={"x":house_choice.gate.x,"z":house_choice.gate.y}
 	if not DetailView.saved_design_id(type,design).is_empty():result.building.houseDesignV354=design.duplicate(true)
 	if not coast_placement.is_empty():
@@ -5209,8 +5318,16 @@ func civic_parcel_dry(runtime:Dictionary,b:Dictionary)->bool:
 	return true
 
 func tick_ai_build(city: Dictionary,runtime: Dictionary) -> void:
-	if float(game.time)<float(city.get("aiNextBuildCheck",0)):return
-	city.aiNextBuildCheck=float(game.time)+36
+	var now:=float(game.time)
+	var planning_due:=not runtime.has("plotSurvey") and now>=float(city.get("aiNextBuildCheck",0))
+	if now>=float(runtime.get("nextPlannerPurchase",0)) and (planning_due or AIStoneDefenses.Growth.needs_masonry(game,city)):
+		runtime.nextPlannerPurchase=now+36.
+		buy_planner_supplies(city)
+	if runtime.has("plotSurvey"):
+		step_plot_survey(city,runtime)
+		return
+	if not planning_due:return
+	city.aiNextBuildCheck=now+36
 	if tick_civic_relocation(city,runtime):return
 	var excluded: Array=[]
 	for type in city.get("aiPlacementRetry",{}):
@@ -5237,6 +5354,16 @@ func tick_ai_build(city: Dictionary,runtime: Dictionary) -> void:
 		rule_answers[type]=first_error
 		return first_error
 	var plan_city: Dictionary=city.duplicate();plan_city.economy=city.economy.duplicate();plan_city.economy.buildings=buildings
+	var built_types:Dictionary={}
+	var offered_types:Dictionary={}
+	var established:=0
+	for building:Dictionary in buildings:
+		if building.get("virtual",false) or float(building.get("hp",0))<=0:continue
+		built_types[building.type]=true
+		established+=1
+	for ctx in DistrictContexts.contexts(city):
+		for lot:Dictionary in ctx.get("landOffers",[]):
+			offered_types[lot.type]=true
 	var planner:=AIBuild.new()
 	for attempt in 6:
 		rule_answers.clear()
@@ -5244,6 +5371,11 @@ func tick_ai_build(city: Dictionary,runtime: Dictionary) -> void:
 		if plan_city.has("aiImportRequestsV128"):city.aiImportRequestsV128=plan_city.aiImportRequestsV128
 		if decision==null:return
 		var type: String=decision.type
+		var offer_only:=LandMarket.should_offer(type,established,built_types.has(type))
+		if type=="mason" and not built_types.has(type) and AIStoneDefenses.Growth.bronze_town(game,city):offer_only=false
+		if offer_only and offered_types.has(type):
+			excluded.append(type)
+			continue
 		var ordered:=contexts.duplicate()
 		if type=="house":ordered.append_array(ai_urban_expansions(city,ordered))
 		if type=="house":
@@ -5259,42 +5391,100 @@ func tick_ai_build(city: Dictionary,runtime: Dictionary) -> void:
 		if type=="house" and HistoricUrban.protected_housing_zone(city,Vector2.ZERO)>=0:
 			zones=[0,1] if city.get("outerRingV184") is Dictionary else [0,2]
 		var inside_trade:bool=type in CityLayout.CRAFT and not CityLayout.context(city,int(game.ages[int(city.team)])).inner.is_empty()
+		var sites:Array=[]
 		for zone in zones:
-			for candidate in ordered:
-				if zone==0:
-					var local_plan:Dictionary=city.get("stoneDefensePlanV166",city.get("defensePlanV139",{}))
+			for candidate:Dictionary in ordered:
+				var tile:=Vector2i(int(candidate.c),int(candidate.r))
+				if zone==0 and not is_same(candidate,city):
+					var plan:Dictionary=city.get("stoneDefensePlanV166",city.get("defensePlanV139",{}))
+					var center:=Vector2(tile-Vector2i(int(city.c),int(city.r)))*Vector2(225.,195.)
 					var overlaps_core:=false
-					var tile_center:=Vector2((candidate.c-city.c)*225.,(candidate.r-city.r)*195.)
-					if is_same(candidate,city):overlaps_core=true
-					else:
-						for vertex:Dictionary in HistoricUrban.Layout.outline(local_plan):
-							if absf(float(vertex.x)-tile_center.x)<=112.5 and absf(float(vertex.z)-tile_center.y)<=97.5:overlaps_core=true;break
+					for vertex:Dictionary in HistoricUrban.Layout.outline(plan):
+						if absf(float(vertex.x)-center.x)<=112.5 and absf(float(vertex.z)-center.y)<=97.5:
+							overlaps_core=true
+							break
 					if not overlaps_core:continue
-				var error:=CityRules.urban_rule(game,candidate,city_cell_data(candidate),type,is_coast(int(candidate.c),int(candidate.r)),city_has_river(candidate),buildings)
-				if not error.is_empty():continue
-				if not is_same(candidate,city) and merchant_land_path(city,candidate,int(city.team))==null:continue
-				var context: Variant=candidate
-				if candidate.get("lazy",false):context=district_context_at(city,Vector2i(int(candidate.c),int(candidate.r)),true)
-				if context==null:continue
-				var expansion:bool=candidate.get("expandV138",false);var was_expansion:bool=context.get("urbanExpansionV138",false)
-				if expansion:context.urbanExpansionV138=true
-				var local_runtime: Dictionary=runtime if is_same(context,city) else ensure_city_runtime(context)
-				# Try the fine-grained survey for new shops as well as housing,
-				# then let the existing placement fall back to the outskirts.
-				if (inside_trade and is_same(context,city) and place_ai_building(context,local_runtime,type,city,false,0,-1,true)) or place_ai_building(context,local_runtime,type,city,false,0,int(zone)):
-					if type=="house" and zone==2:city.housingSpillAt=float(game.time)
-					if expansion:territory_stamp=""
-					city.aiPlacementRetry={};return
-				if expansion and not was_expansion:context.erase("urbanExpansionV138")
-		if type=="market" and not city.has("civicMove") and float(game.time)>=float(city.get("nextMarketSurvey",0.)):
-			city.nextMarketSurvey=float(game.time)+180.
-			var layout:=CityLayout.context(city,int(game.ages[city.team]))
-			if CityLayout.needs_inner(layout,type) and clear_market_parcel(city,runtime,layout):return
-		excluded.append(type)
-		if not city.has("aiPlacementRetry"):city.aiPlacementRetry={}
-		city.aiPlacementRetry[type]=float(game.time)+15
+				if inside_trade and is_same(candidate,city):sites.append({"tile":tile,"zone":-1,"inside":true})
+				sites.append({"tile":tile,"zone":zone,"expand":candidate.get("expandV138",false)})
+		runtime.plotSurvey={"sites":sites,"index":0,"type":type,"offer":offer_only}
+		step_plot_survey(city,runtime)
+		return
 
-func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent: Dictionary={},preview_only:=false,max_candidates:=0,housing_zone:=-1,keep_inside:=false,fixed_plot:Variant=null,replacing:Dictionary={}) -> bool:
+func buy_planner_supplies(city:Dictionary)->void:
+	var stock: Dictionary=city.economy.realms[int(city.team)].resources
+	for good in ["bread", "grain", "meat", "fish", "berries", "wood", "stone"]:
+		var target := 35. if good in ["wood", "stone"] else 25.
+		if float(stock.get(good,0)) < target:
+			LandMarket.buy(city,good,target-float(stock.get(good,0)))
+	var active:Variant=game.research[int(city.team)].get("active")
+	if active in ["bronze","iron"]:
+		var deficit:=EraEconomy.age_deficit(game,int(city.team),active)
+		for material:String in deficit:
+			if material!="bread":LandMarket.buy(city,material,float(deficit[material]))
+	# The planner already requests missing construction goods from merchants.
+	# Fill those orders locally first, while keeping everyday wages available.
+	var requests:Dictionary=city.get("aiImportRequestsV128",{}).duplicate()
+	if int(city.team)>0 and AIStoneDefenses.Growth.needs_masonry(game,city):
+		AIStoneDefenses.buy_crew_rations(city)
+		for good in AIStoneDefenses.Growth.MASONRY_STOCK:
+			requests[good]=maxf(requests.get(good,0),AIStoneDefenses.Growth.MASONRY_STOCK[good])
+	for material:String in requests:
+		var missing:=float(requests[material])-float(stock.get(material,0))
+		var budget:=maxf(0.,float(stock.get("gold",0))-15.)/FamilyBudget.price({material:1.})
+		if missing>0. and budget>0.:LandMarket.buy(city,material,minf(8.,minf(budget,missing)))
+
+func step_plot_survey(city:Dictionary,runtime:Dictionary)->void:
+	var survey:Dictionary=runtime.plotSurvey
+	var kind:String=survey.type
+	var buildings:=DistrictContexts.all_buildings(city)
+	# Expensive site searches are spread over simulation frames. Recheck the
+	# current terrain, resources and buildings when each surveyed site comes up.
+	while int(survey.index)<survey.sites.size():
+		var site:Dictionary=survey.sites[int(survey.index)]
+		survey.index+=1
+		var cell:Vector2i=site.tile
+		var existing:Variant=DistrictContexts.existing(city,cell)
+		var candidate:Dictionary=existing if existing!=null else {"c":cell.x,"r":cell.y,"team":city.team,"economy":city.economy}
+		var error:=CityRules.urban_rule(game,candidate,city_cell_data(candidate),kind,is_coast(cell.x,cell.y),city_has_river(candidate),buildings)
+		if not error.is_empty():continue
+		if not is_same(candidate,city) and merchant_land_path(city,candidate,int(city.team))==null:continue
+		var context:Variant=existing if existing!=null else district_context_at(city,cell,true)
+		if context==null:continue
+		var expansion:bool=site.get("expand",false)
+		var was_expansion:bool=context.get("urbanExpansionV138",false)
+		if expansion:context.urbanExpansionV138=true
+		var local_runtime:Dictionary=runtime if is_same(context,city) else ensure_city_runtime(context)
+		var cursor_key:="offerSurvey_%s_%d_%s"%[kind,int(site.zone),site.get("inside",false)]
+		var tile_key:=[cell,cursor_key]
+		if existing==null and bool(survey.offer):
+			local_runtime[cursor_key]=runtime.get("surveyOffsets",{}).get(tile_key,0)
+		if place_ai_building(context,local_runtime,kind,city,false,0,int(site.zone),site.get("inside",false),null,{},bool(survey.offer)):
+			if kind=="house" and int(site.zone)==2:city.housingSpillAt=float(game.time)
+			if expansion:territory_stamp=""
+			city.aiPlacementRetry={}
+			runtime.erase("plotSurvey")
+			return
+		if expansion and not was_expansion:context.erase("urbanExpansionV138")
+		if existing==null:
+			if local_runtime.has(cursor_key):
+				if not runtime.has("surveyOffsets"):runtime.surveyOffsets={}
+				if runtime.surveyOffsets.size()>=256:runtime.surveyOffsets.erase(runtime.surveyOffsets.keys()[0])
+				runtime.surveyOffsets[tile_key]=local_runtime[cursor_key]
+			# A rejected survey must not register an empty district as an active settlement.
+			city.districts.erase(DistrictContexts.key(cell))
+			city_runtimes.erase("%d:%d:%d"%[int(city.id),cell.x,cell.y])
+		return
+	runtime.erase("plotSurvey")
+	if kind=="market" and not city.has("civicMove") and float(game.time)>=float(city.get("nextMarketSurvey",0.)):
+		city.nextMarketSurvey=float(game.time)+180.
+		var layout:=CityLayout.context(city,int(game.ages[int(city.team)]))
+		if CityLayout.needs_inner(layout,kind) and clear_market_parcel(city,runtime,layout):return
+	if not city.has("aiPlacementRetry"):city.aiPlacementRetry={}
+	city.aiPlacementRetry[kind]=float(game.time)+36.
+	city.aiNextBuildCheck=float(game.time)+1.
+
+
+func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent: Dictionary={},preview_only:=false,max_candidates:=0,housing_zone:=-1,keep_inside:=false,fixed_plot:Variant=null,replacing:Dictionary={},offer_only:=false) -> bool:
 	if parent.is_empty():parent=city
 	var build_economy:=DistrictContexts.build_economy(parent,city)
 	var heights: Array=runtime.heights;var nav: LocalNavigation=runtime.nav;var team:=int(city.team);var positions: Array=[]
@@ -5317,8 +5507,6 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 	var coast_type: bool=type in ["fisher","harbor"]
 	var sea_bounds := Rect2()
 	var shore_river: RefCounted
-	var family:=FamilyBudget.sponsor(parent) if type=="house" and age>0 else ""
-	var wallet:Dictionary=parent.get("familyAccounts",{}).get(family,{})
 	var existing_streets:=TownStreets.worn_index(nav,float(game.time),13. if infill else 4.) if (infill or type in TownStreets.TRAIL_PROTECTED) and fixed_plot==null else {}
 	if fixed_plot is Vector2:positions=[fixed_plot]
 	elif coast_type:
@@ -5342,8 +5530,18 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 				if near_cliff:break
 		var terrain_cache:Dictionary={}
 		var feature=func(x,z):return ai_defense_terrain(parent,x,z,terrain_cache).kind
-		var options={"age":int(game.ages[team]),"nearCliff":near_cliff,"feature":feature,"layout":layout,"keepInside":keep_inside,"infill":infill}
+		var mountain_at=func(x,z):
+			var c:=int(parent.c)+floori((x+112.5)/225.)
+			var r:=int(parent.r)+floori((z+97.5)/195.)
+			return "mountain" if c>=0 and r>=0 and c<Grid.COLS and r<Grid.ROWS and grid[r*Grid.COLS+c].get("mountain",false) else ""
+		var options={"age":int(game.ages[team]),"nearCliff":near_cliff,"mountainAt":mountain_at,"feature":feature,"layout":layout,"keepInside":keep_inside,"infill":infill}
 		positions=HistoricUrban.plots(city,parent,type,int(game.seed)+int(parent.id)*31,int(game.ages[team])==0,existing_streets,options)
+	if offer_only and positions.size()>16:
+		var survey_key:="offerSurvey_%s_%d_%s"%[type,housing_zone,keep_inside]
+		var start:=int(runtime.get(survey_key,0))%positions.size()
+		var end:=mini(start+16,positions.size())
+		runtime[survey_key]=end%positions.size()
+		positions=positions.slice(start,end)
 	var passable=func(x,z,_team):return DetailTerrainScript.detail_height(heights,x,z)>0.2
 	var fixed_obstacles: Array[Dictionary] = []
 	var target_mineral: String = Minerals.TYPES.get(type, "")
@@ -5397,19 +5595,10 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 			var clear_house=func(shape:int,yaw:float):
 				var proposal:Dictionary={"type":"house","x":target.x,"z":target.y,"buildingRotationV228":yaw,"houseDesignV354":HouseSites.design(id,shape,material),"houseUpgradeLevelV218":replacing.get("houseUpgradeLevelV218",0)}
 				return UrbanParcels.available(proposal,age,solids)
-			if age>0 and replacing.is_empty():
-				var angles:=AIHousing.frontage_yaws(target,city.economy.buildings,existing_streets)
-				var prestige_lot:=infill and posmod(hash([int(game.seed),target]),12)==0
-				house_choice=HouseSites.fit_automatic(id,target,angles,nav,neighbors,heights,stock,FamilyBudget.shapes(age,wallet,stock,prestige_lot),runtime.get("visual",PackedVector4Array()),4.,false,parcel_check,clear_house)
-				if house_choice.has("error"):continue
-				house_choice.quote=FamilyBudget.quote(age,house_choice.shape,stock,wallet)
-				FamilyBudget.apply_finish(house_choice.design,house_choice.quote)
-				site_cost=house_choice.quote.cost
-			else:
-				house_choice=AIHousing.choose_site(target,int(game.seed),nav,city.economy.buildings,heights,stock,existing_streets,parcel_check,clear_house,id)
-				if house_choice.has("error"):continue
-				if age==2:site_cost=HouseSites.roman_cost(int(house_choice.shape),stock)
-				house_choice.design=HouseSites.design(id,int(house_choice.shape),material)
+			house_choice=AIHousing.choose_site(target,int(game.seed),nav,city.economy.buildings,heights,stock,existing_streets,parcel_check,clear_house,id)
+			if house_choice.has("error"):continue
+			if age==2:site_cost=HouseSites.roman_cost(int(house_choice.shape),stock)
+			house_choice.design=HouseSites.design(id,int(house_choice.shape),material)
 		if house_choice.is_empty() and HouseSites.overlaps_private(global_building.merged({"x":target.x,"z":target.y},true),neighbors):continue
 		var check:=Economy.build_rule(build_economy,team,type,target,placement_passable,clear,true,site_cost)
 		if check.has("error"):continue
@@ -5466,17 +5655,44 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 				if goal!=null and nav.reachable(entry,goal):accessible=true;break
 			if not accessible:continue
 		if reserve is Dictionary and not civic and (not civic_parcel_dry(runtime,proposed) or not civic_door_reachable(runtime,city,proposed)):continue
+		if LandMarket.intersects_offers(city,LandMarket.footprint(proposed,age)):continue
 		if preview_only:return true
+		if offer_only:
+			var signature:=posmod(hash([target,int(parent.id)]),8)
+			var courtyard:=type=="house" and age>0 and signature==0
+			var lot_size:=Vector2(38,32) if courtyard else Vector2(20,21)
+			if type!="house":
+				var bounds:=UrbanParcels.local_bounds(proposed,age)
+				# Reserve working space on each side of the actual, often asymmetric shell.
+				var extent:=bounds.position.abs().max(bounds.end.abs())*2.
+				var margin:=Vector2(6,7) if type in CityLayout.CRAFT+HistoricUrban.CIVIC else Vector2(8,9)
+				lot_size=(extent+margin).ceil().max(Vector2(15,16))
+			var lot := {"plannedByCity":true,"type":type,"width":lot_size.x,"depth":lot_size.y,"clipped":signature==1 and not courtyard,"x":target.x,"z":target.y,"angle":float(proposed.get("buildingRotationV228",0.)),"interest":0.}
+			var boundary := LandMarket.polygon(lot)
+			if LandMarket.intersects_offers(city,boundary):continue
+			var usable := true
+			for point in boundary:
+				if not build_ground(runtime,point.x,point.y):usable=false;break
+			if not usable:continue
+			for building: Dictionary in neighbors:
+				if building.get("virtual",false) or float(building.get("hp",0))<=0:continue
+				if not Geometry2D.intersect_polygons(boundary,LandMarket.footprint(building,age)).is_empty():usable=false;break
+			if not usable:continue
+			if not city.has("landOffers"):city.landOffers=[]
+			city.landOffers.append(lot)
+			city.landRevision=int(city.get("landRevision",0))+1
+			return true
 		var result:=Economy.place_building(build_economy,team,type,target,placement_passable,clear,true,site_cost)
 		if result.has("error"):continue
+		if LandMarket.eligible(type):
+			result.building.tenure="rented"
+			result.building.ownerAuto=false
 		if proposed.has("houseUpgradeLevelV218"):result.building.houseUpgradeLevelV218=proposed.houseUpgradeLevelV218
 		if not house_choice.is_empty():
 			result.building.houseDesignV354=house_choice.design
 			result.building.housePlanMode=0
 			result.building.aiAutoHouse=true
-			if house_choice.has("quote"):
-				FamilyBudget.pay(parent,family,house_choice.quote.fee,result.building)
-				result.building.accessEntry=proposed.accessEntry
+			if proposed.has("accessEntry"):result.building.accessEntry=proposed.accessEntry
 		if proposed.has("buildingRotationV228"):
 			result.building.buildingRotationV228=proposed.buildingRotationV228
 			result.building.freeRotationV243=true
@@ -5495,26 +5711,38 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 # One 48-by-32 field per finished farm, following the source search cadence.
 func tick_ai_field(city: Dictionary,parent: Dictionary) -> void:
 	if float(game.time)<float(city.get("nextFieldSearchV127",0)):return
+	city.nextFieldSearchV127=float(game.time)+60.
 	var farms:=0;var fields:=0;var pending:=0
 	for b in city.economy.buildings:
 		if b.type=="farm" and b.get("ready",false) and float(b.get("hp",0))>0:farms+=1
 		if b.type=="field" and float(b.get("hp",0))>0:fields+=1
 	if farms<=fields:return
+	for lot: Dictionary in city.get("landOffers",[]):
+		if lot.type=="field":return
+	var has_city_field:=false
 	for b in DistrictContexts.all_buildings(parent):
+		if b.type=="field" and float(b.get("hp",0))>0:has_city_field=true
 		if not b.get("ready",false) and float(b.get("hp",0))>0:pending+=1
 	if pending>=6:return
 	var team:=int(city.team)
 	if not Economy.can_afford(city.economy.realms[team].resources,Economy.DATA.data.buildings.field.cost):return
-	city.nextFieldSearchV127=float(game.time)+60
 	var runtime:=ensure_city_runtime(city)
 	var field: Variant=ai_field_site(city,runtime,null,parent)
 	if field==null:return
+	if has_city_field:
+		var lot: Dictionary={"plannedByCity":true,"type":"field","width":field.width,"depth":field.depth,"clipped":false,"x":field.x,"z":field.z,"angle":0.,"interest":0.}
+		if LandMarket.intersects_offers(city,LandMarket.polygon(lot)):return
+		if not city.has("landOffers"):city.landOffers=[]
+		city.landOffers.append(lot)
+		city.landRevision=int(city.get("landRevision",0))+1
+		return
 	var passable=func(x,z,_team):return AIStoneDefenses.terrain_open(runtime.nav,x,z)
 	var economy:=DistrictContexts.build_economy(parent,city)
 	var result:=Economy.place_building(economy,team,"field",Vector2(field.x,field.z),passable,Callable(),true)
 	if result.has("error"):return
 	city.economy.buildings.append(result.building)
 	result.building.width=field.width;result.building.depth=field.depth
+	result.building.tenure="rented";result.building.ownerAuto=false
 	for resource in city.world.resources:
 		if resource.kind in ["tree","berry","game"] and FarmingRules.field_contains(result.building,resource):resource.removed=true;resource.amount=0
 	city.world.revision=int(city.world.get("revision",0))+1
@@ -5642,6 +5870,12 @@ func manage_ai_settlers(team: int) -> void:
 					person.path=path;person.aiSettlementGoal={"c":destination.c,"r":destination.r}
 					if migration_active() and int(game.ages[team])<=2:person.aiMigrationPathIssuedAt=game.time
 					continue
+				var rejected: Array=person.get("aiRejectedSites",[])
+				var key:="%d:%d"%[destination.c,destination.r]
+				if key not in rejected:rejected.append(key)
+				person.aiRejectedSites=rejected
+				person.erase("aiSettlementGoal")
+				continue
 			person.landed=true;person.localTarget=null;person.erase("aiSettlementGoal")
 		if person.get("localTarget")!=null:continue
 		var c:=int(person.c);var r:=int(person.r);var key:=str(c)+":"+str(r)
@@ -5692,22 +5926,25 @@ func choose_ai_settlement_tile(person: Dictionary) -> Variant:
 		for c in range(maxi(0,c0-span),mini(Grid.COLS-1,c0+span)+1):
 			var d:=absi(c-c0)+absi(r-r0);var key:=str(c)+":"+str(r);var cell: Dictionary=grid[r*Grid.COLS+c]
 			if d>span or not cell.land or cell.mountain or territory_allocation.get("national",{}).has(key) or key in person.get("aiRejectedSites",[]):continue
-			var near:=999
-			for city in game.cities:near=mini(near,maxi(absi(c-int(city.c)),absi(r-int(city.r))))
-			if near<Settlement.AI_SPACING:continue
+			if not Settlement.spaced(c,r,game.cities):continue
 			var own_dist:=999
 			for city in own:own_dist=mini(own_dist,maxi(absi(c-int(city.c)),absi(r-int(city.r))))
 			prepare_ai_settlement_cell(cell)
 			if first_city and (not cell.deposits.get("wood",false) or not cell.deposits.get("stone",false)):continue
-			var hinterland:Dictionary={}
-			for offset:Vector2i in [Vector2i.UP,Vector2i.DOWN,Vector2i.LEFT,Vector2i.RIGHT]:
-				var n:=Vector2i(c,r)+offset
-				if n.x<0 or n.y<0 or n.x>=Grid.COLS or n.y>=Grid.ROWS:continue
-				var neighbor:Dictionary=grid[n.y*Grid.COLS+n.x]
-				if not neighbor.land or territory_allocation.get("territory",{}).has("%d:%d"%[n.x,n.y]):continue
-				for good:String in neighbor.get("deposits",{}):
-					if neighbor.deposits[good]:hinterland[good]=true
-			var score: float=AISettlement.score(cell,missing,is_coast(c,r))*3+AISettlement.score({"deposits":hinterland},missing,false)*.6+hinterland.size()*2+(8 if cell.deposits.get("wood",false) else 0)-d*1.5-(0 if first_city else own_dist*6)
+			var score:float=AISettlement.score(cell,missing,is_coast(c,r))*3+(8 if cell.deposits.get("wood",false) else 0)-d*1.5
+			# The founding band needs usable supplies on its own tile. Colonies
+			# can also supply the capital from neighbouring unclaimed counties.
+			if not first_city:
+				var hinterland:Dictionary={}
+				for offset:Vector2i in [Vector2i.UP,Vector2i.DOWN,Vector2i.LEFT,Vector2i.RIGHT]:
+					var n:=Vector2i(c,r)+offset
+					if n.x<0 or n.y<0 or n.x>=Grid.COLS or n.y>=Grid.ROWS:continue
+					var neighbor:Dictionary=grid[n.y*Grid.COLS+n.x]
+					if not neighbor.land or territory_allocation.get("territory",{}).has("%d:%d"%[n.x,n.y]):continue
+					prepare_ai_settlement_cell(neighbor)
+					for good:String in neighbor.deposits:
+						if neighbor.deposits[good]:hinterland[good]=true
+				score+=AISettlement.score({"deposits":hinterland},missing,false)*.6+hinterland.size()*2-own_dist*6
 			options.append({"c":c,"r":r,"score":score,"order":options.size()})
 	options.sort_custom(func(a,b):return a.order<b.order if a.score==b.score else a.score>b.score)
 	var max_path:=64 if first_city else 16 if int(game.ages[team])<=1 else 64;var distances:=ai_settlement_distances(Vector2i(c0,r0),max_path)
@@ -5730,6 +5967,7 @@ func ai_first_village_survey(person: Dictionary,target: Dictionary,tile: Diction
 	if c<0 or r<0 or c>=Grid.COLS or r>=Grid.ROWS:return null
 	var key:=str(c)+":"+str(r);var cell:Dictionary=grid[r*Grid.COLS+c]
 	if not cell.land or cell.mountain or territory_allocation.get("national",{}).has(key):return null
+	if not Settlement.spaced(c,r,game.cities):return null
 	prepare_ai_settlement_cell(cell)
 	if not cell.deposits.get("wood",false) or not cell.deposits.get("stone",false):return null
 	var path:Variant=merchant_land_path(person,tile,int(person.team))
@@ -5935,6 +6173,8 @@ func open_type_house_designer(type: String,index: int) -> void:
 	var saved_id := DetailView.saved_design_id(type,original)
 	var panel:=open_house_design_panel(saved_id if not saved_id.is_empty() else id,str(Economy.DATA.data.buildings[type].name),original)
 	if panel==null:return
+	if type=="house" and not preload("res://scripts/housing_rules.gd").upper_storey_allowed(int(game.ages[city.team])):
+		panel.installation_check=func(proposal):return tr("This era does not yet support an upper floor.") if proposal.has("upper") else ""
 	panel.reset_requested.connect(func():
 		if game.has("houseDesignTemplatesV354"):game.houseDesignTemplatesV354.erase(type)
 		update_status("Algne hoonekujundus taastatud.")
@@ -6008,6 +6248,8 @@ func open_selected_house_designer() -> void:
 	var stock:Dictionary=city.economy.realms[city.team].resources
 	panel.installation_check=func(proposal):
 		if not buildings.has(building):return "Hoone pole enam siin."
+		var home_error:=BuildingOperations.home_redesign_error(game,city,building,installed,proposal)
+		if not home_error.is_empty():return home_error
 		var needed:=preload("res://scripts/city_properties.gd").installation_cost(installed,proposal)
 		if not Economy.can_afford(stock,needed):return "Sisustuse materjalid · "+BuildFeedback.format(needed)
 		return ""
@@ -6017,6 +6259,8 @@ func open_selected_house_designer() -> void:
 	panel.reset_requested.connect(func():
 		if not buildings.has(building):return
 		var restored:=HouseSites.base_for_house(building,DetailView.Period.campaign_age(game,int(city.team)),stock) if shell_type=="house" else DetailView.Period.get_plan(id)
+		var home_error:=BuildingOperations.home_redesign_error(game,city,building,installed,restored)
+		if not home_error.is_empty():update_status(home_error);return
 		var cost:=preload("res://scripts/city_properties.gd").installation_cost(installed,restored)
 		if not Economy.can_afford(stock,cost):update_status("Taastamiseks vaja · "+BuildFeedback.format(cost));return
 		Economy.spend_resources(stock,cost)
@@ -6030,6 +6274,8 @@ func open_selected_house_designer() -> void:
 	)
 	panel.accepted.connect(func(design):
 		if not buildings.has(building):return
+		var home_error:=BuildingOperations.home_redesign_error(game,city,building,installed,design)
+		if not home_error.is_empty():update_status(home_error);return
 		var cost:=preload("res://scripts/city_properties.gd").installation_cost(installed,design)
 		if not Economy.can_afford(stock,cost):return
 		Economy.spend_resources(stock,cost)
@@ -6093,7 +6339,7 @@ func open_house_design_panel(id: String,title: String,current: Dictionary) -> Co
 
 func district_is_county(ctx: Dictionary) -> bool:
 	if not ctx.has("districtOf"):return false
-	var parent:Dictionary=game.cities[active_city_index];var key:=str(ctx.c)+":"+str(ctx.r)
+	var parent:Dictionary=FamilyBudget.parent_of(game,ctx);var key:=str(ctx.c)+":"+str(ctx.r)
 	var urban:Dictionary=territory_allocation.get("urban",{}).get(str(int(parent.id)),{})
 	return not urban.has(key) and not (ctx.get("urbanExpansionV138",false) and CityTerritory.urban_expansion_fits(parent,urban.keys()))
 
@@ -6110,7 +6356,7 @@ func district_county_rule(ctx: Dictionary,type: String) -> String:
 	return "Maakonnaruudul võib olla kuni 3 hoonet (ka pooleliolevad)." if count>=3 else ""
 
 func district_buildings(ctx: Dictionary) -> Array:
-	return DistrictContexts.all_buildings(game.cities[active_city_index]) if not game.cities[active_city_index].get("districts",{}).is_empty() else []
+	return DistrictContexts.all_buildings(FamilyBudget.parent_of(game,ctx))
 
 func current_build_context() -> Dictionary:
 	if not detail_district.is_empty():return detail_district
@@ -6159,8 +6405,19 @@ func tick_city_districts(parent: Dictionary,delta: float,production_dt: float,ba
 		var buildings: Array=district.economy.buildings
 		var empty_site: bool=buildings.is_empty() or (buildings.size()==1 and buildings[0].get("type","")=="hall" and buildings[0].get("virtual",false))
 		if empty_site and view==null and district.economy.cargo.is_empty() and district.world.get("workers",{}).is_empty() and district.get("basicAssigned",{}).is_empty():
-			Lumber.tick_resources(game,district.world,buildings,district.economy.time,production_dt)
+			# Unoccupied survey tiles only need resource regrowth and respawns.
+			# Stagger the checks while retaining every elapsed production second.
+			var due:=float(district.get("idleResourceSeconds",0.))+production_dt
+			district.idleResourceSeconds=due
+			var interval:=6.+posmod(int(district.c)*3+int(district.r),5)
+			if due>=interval:
+				Lumber.tick_resources(game,district.world,buildings,district.economy.time,due)
+				district.idleResourceSeconds=0.
 			continue
+		var carry:=float(district.get("idleResourceSeconds",0.))
+		if carry>0.:
+			Lumber.tick_resources(game,district.world,buildings,district.economy.time,carry)
+			district.idleResourceSeconds=0.
 		var runtime:=ensure_city_runtime(district);var nav:LocalNavigation=runtime.nav;nav.trail_time=elapsed
 		Production.apply_building_upgrades(game,district)
 		city_cell_data(district)
@@ -6447,11 +6704,11 @@ func outer_preview_reject(reason:String)->bool:
 	return false
 
 func ai_outer_survey_stamp(city:Dictionary)->int:
-	var records:=[]
+	var records:=[game.get("terrainRevision",0),game.get("crossingRevision",0),city.get("radius",1)]
 	for ctx in DistrictContexts.contexts(city):
-		for b in ctx.economy.buildings:
-			if b.get("virtual",false):continue
-			records.append([ctx.c,ctx.r,b.get("type",""),b.get("x",0),b.get("z",0),float(b.get("hp",0))>0,b.get("ready",false),b.get("wallAngleV175"),b.get("palisadeSpanV167"),b.get("wallUpgradeV184")!=null])
+		for b:Dictionary in ctx.economy.buildings:
+			if b.type not in FortProfile.TYPES or not b.get("ready",false) or float(b.get("hp",0))<=0 or b.get("virtual",false):continue
+			records.append([ctx.c,ctx.r,b.x,b.z,FortProfile.angle(b),FortProfile.span(b),b.type in FortProfile.GATES,b.get("disabled",false)])
 	return hash(records)
 
 func ai_outer_survey_step(city:Dictionary) -> void:
@@ -6474,15 +6731,29 @@ func ai_outer_survey_step(city:Dictionary) -> void:
 		var survey:=OuterRingSurvey.new()
 		if not survey.begin(city,kind,passable,preview,maritime):return
 		city.nextOuterSurveyV184=float(game.time)+600
-		job={"survey":survey,"stamp":ai_outer_survey_stamp(city),"team":int(city.team)};outer_ring_surveys[key]=job
-	if city.get("outerRingV184") is Dictionary or int(city.team)!=int(job.team) or int(job.stamp)!=ai_outer_survey_stamp(city):
+		job={"survey":survey,"stamp":ai_outer_survey_stamp(city),"team":int(city.team),"preview":preview,"nextGeometryCheck":float(game.time)+30.}
+		outer_ring_surveys[key]=job
+	if city.get("outerRingV184") is Dictionary or int(city.team)!=int(job.team):
 		outer_ring_surveys.erase(key)
-		if not city.get("outerRingV184") is Dictionary:city.nextOuterSurveyV184=minf(float(city.get("nextOuterSurveyV184",game.time)),float(game.time)+15)
 		return
+	# Cheap rejected arcs can share an update. Leave expensive terrain and
+	# collision checks spread across frames while the rest of the town runs.
+	var deadline:=Time.get_ticks_usec()+900
 	var result:Dictionary=job.survey.advance()
+	for extra in 3:
+		if result.done or Time.get_ticks_usec()>=deadline:break
+		result=job.survey.advance()
+	# The survey spans many frames. Recheck the old wall periodically and
+	# always before committing. Ordinary construction can continue meanwhile.
+	if result.done or float(game.time)>=float(job.nextGeometryCheck):
+		if int(job.stamp)!=ai_outer_survey_stamp(city):
+			outer_ring_surveys.erase(key)
+			city.nextOuterSurveyV184=float(game.time)+15.
+			return
+		job.nextGeometryCheck=float(game.time)+30.
 	if not result.done:return
 	outer_ring_surveys.erase(key)
-	if result.plan is Dictionary:
+	if result.plan is Dictionary and result.plan.slots.all(job.preview):
 		city.outerRingV184=result.plan;city.outerRingSurveyFailuresV188=0
 		city.outerRingDiagnosticV184={"reason":"surveyed","total":result.plan.slots.size(),"at":game.time}
 	else:
@@ -6501,9 +6772,14 @@ func ai_natural_defense(city: Dictionary,runtime: Dictionary,reserve_only:=false
 			if b.get("virtual",false):continue
 			var local:Dictionary=b.duplicate();local.x=float(b.x)+(int(ctx.c)-int(city.c))*225.0;local.z=float(b.z)+(int(ctx.r)-int(city.r))*195.0;buildings.append(local)
 	var roads:=AIRoadGates.traffic(game,city,ensure_city_runtime);var seed:=int(game.seed)+int(city.id)*19
-	for extra in ([0] if reserve_only else [0,8,16]):
+	# The first town expects a full urban neighbourhood. Survey a broad dry
+	# site first, then fall back to a smaller curtain in tight terrain.
+	var first:int=game.cities.find_custom(func(town):return int(town.team)==int(city.team))
+	var capital:=first>=0 and int(game.cities[first].id)==int(city.id)
+	var allowances:Array=([32.,20.,0.] if capital else [0.]) if reserve_only else ([32.,20.,0.,8.,16.] if capital else [0.,8.,16.])
+	for extra:float in allowances:
 		for variation in [0,37,91,167]:
-			var plan:Variant=TerrainDefense.plan(city,buildings,seed+variation,passable,feature,height,AIStoneDefenses.crosses,roads,extra,"palisade",true)
+			var plan:Variant=TerrainDefense.plan(city,buildings,seed+variation,passable,feature,height,AIStoneDefenses.crosses,roads,extra,"palisade",extra<20.)
 			if plan is Dictionary:return plan
 	return null
 
@@ -6531,7 +6807,11 @@ func plan_ai_rural(parent: Dictionary) -> void:
 		if not occupied:tiles.append({"c":c,"r":r,"distance":absi(c-int(parent.c))+absi(r-int(parent.r)),"order":tiles.size()})
 	tiles.sort_custom(func(a,b):return a.order<b.order if a.distance==b.distance else a.distance<b.distance)
 	var stock:Dictionary=parent.economy.realms[team].resources
+	var offered:Dictionary={}
+	for ctx:Dictionary in DistrictContexts.contexts(parent):
+		for lot:Dictionary in ctx.get("landOffers",[]):offered[lot.type]=true
 	for type in types:
+		if offered.has(type):continue
 		if not needed.has(type) or not Economy.DATA.data.buildings.has(type) or not Economy.can_afford(stock,Economy.DATA.data.buildings[type].cost):continue
 		var exists:=false
 		for b in all:
@@ -6564,7 +6844,8 @@ func plan_ai_rural(parent: Dictionary) -> void:
 			if merchant_land_path(parent,tile,team)==null:continue
 			if ctx==null:ctx=district_context_at(parent,at,true)
 			if ctx==null:continue
-			if place_ai_building(ctx,ensure_city_runtime(ctx),type,parent):
+			var offer_only:=LandMarket.should_offer(type,all.size(),all.any(func(b):return b.type==type and float(b.get("hp",0))>0))
+			if place_ai_building(ctx,ensure_city_runtime(ctx),type,parent,false,0,-1,false,null,{},offer_only):
 				pending+=1;all=DistrictContexts.all_buildings(parent);break
 		if pending>=2:break
 
@@ -6586,3 +6867,255 @@ func initialize_ai_defense_reserve(city: Dictionary) -> void:
 	var runtime:=ensure_city_runtime(city)
 	var result:Variant=AIStoneDefenses.reserve(game,city,runtime,func():return ai_natural_defense(city,runtime,true))
 	if result is Dictionary:city.stoneDefenseReserveV168=result
+
+func drawing_custom_plot()->bool:
+	return build_placement_mode and can_build_on_detail() and offer_draft.get("drawOutline",false)
+
+func add_custom_plot_corner(at:Vector2)->void:
+	if not DetailTerrainScript.contains_local(at):
+		update_status(tr("Keep this plot within the open map tile."));return
+	if custom_plot_vertices.size()>=32:
+		update_status(tr("Finish the plot or undo the last corner."));return
+	if custom_plot_vertices.has(at):return
+	custom_plot_vertices.append(at)
+	draw_custom_plot()
+
+func draw_custom_plot(cursor:Variant=null)->void:
+	if not is_instance_valid(detail_root):return
+	var key:=[hash(custom_plot_vertices),cursor,zoom]
+	if is_instance_valid(custom_plot_line) and key==custom_plot_draw_key:return
+	custom_plot_draw_key=key
+	if custom_plot_vertices.is_empty():
+		if is_instance_valid(custom_plot_line):custom_plot_line.hide()
+		return
+	var points:=custom_plot_vertices.duplicate()
+	if cursor is Vector2 and cursor!=points[-1]:points.append(cursor)
+	if points.size()>2:points.append(points[0])
+	if not is_instance_valid(custom_plot_line):
+		custom_plot_line=MeshInstance3D.new()
+		var material:=StandardMaterial3D.new();material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.albedo_color=Color("137a88")
+		material.cull_mode=BaseMaterial3D.CULL_DISABLED
+		material.no_depth_test=true
+		custom_plot_line.material_override=material
+		custom_plot_line.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		detail_root.add_child(custom_plot_line)
+	var line:=ImmediateMesh.new()
+	line.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	var width:=clampf(zoom*.008,.18,.65)
+	var quad:=func(a:Vector2,b:Vector2,c:Vector2,d:Vector2):
+		for at:Vector2 in [a,b,c,a,c,d]:
+			line.surface_add_vertex(Vector3(at.x,detail_rendered_height(at.x,at.y)+.35,at.y))
+	for i in range(points.size()-1):
+		var from:=points[i];var to:=points[i+1]
+		var edge:=to-from;var tangent:=edge.normalized().orthogonal()*width
+		var segments:=maxi(1,ceili(edge.length()/3.))
+		for j in segments:
+			var a:=from.lerp(to,float(j)/segments)
+			var b:=from.lerp(to,float(j+1)/segments)
+			quad.call(a-tangent,b-tangent,b+tangent,a+tangent)
+	for corner:Vector2 in custom_plot_vertices:
+		var radius:=width*2.15
+		quad.call(corner-Vector2(radius,radius),corner+Vector2(radius,-radius),corner+Vector2(radius,radius),corner+Vector2(-radius,radius))
+	line.surface_end();custom_plot_line.mesh=line;custom_plot_line.show()
+
+func finish_custom_plot()->void:
+	var lot:=LandMarket.drawn_home_lot(custom_plot_vertices)
+	if lot.is_empty():
+		update_status(tr("Draw a plot with at least three corners and no crossing sides."));return
+	var draft:=offer_draft
+	offer_draft=lot;build_position=Vector2(lot.x,lot.z);build_angle=lot.angle
+	publish_offer(current_build_context())
+	if build_placement_mode:offer_draft=draft
+
+func preview_offer(at: Vector2) -> void:
+	var pose := [at,build_angle]
+	if is_instance_valid(building_preview) and building_preview.get_meta("offerPose",[]) == pose:return
+	clear_building_preview()
+	var lot := offer_draft.merged({"x":at.x,"z":at.y,"angle":float(build_angle) if build_angle!=null else 0.},true)
+	building_preview = MeshInstance3D.new()
+	building_preview.mesh = DetailView.FieldTerrain.surface(LandMarket.polygon(lot),detail_root.display_height,.14)
+	var mat := StandardMaterial3D.new()
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(.9,.72,.24,.46)
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	building_preview.material_override = mat
+	building_preview.set_meta("offerPose",pose)
+	detail_root.add_child(building_preview)
+
+func publish_offer(city: Dictionary) -> void:
+	var lot := offer_draft.merged({"x":build_position.x,"z":build_position.y,"angle":float(build_angle) if build_angle!=null else 0.,"interest":0.})
+	var boundary := LandMarket.polygon(lot)
+	var runtime := ensure_city_runtime(city)
+	var reason := city_build_error(city,lot.type)
+	if MineralSites.TYPES.has(lot.type):
+		var deposit := MineralSites.placement(city.world,lot.type,lot,city.economy.buildings)
+		if deposit.has("error"):reason=deposit.error
+	if LandMarket.intersects_offers(city,boundary):reason="Krundid kattuvad."
+	if not runtime.nav.preserves_tower_paths(boundary,city.economy.buildings):reason="Krunt sulgeks avaliku tee torniukseni."
+	if preload("res://scripts/fortress_frontage.gd").blocks_passage(boundary,fortification_neighbors(city)):reason="Torni või linnavärava sissepääs peab vabaks jääma."
+	for point in boundary:
+		if not build_ground(runtime,point.x,point.y):reason="Kogu krunt peab mahtuma kuivale maale."
+	for building: Dictionary in fortification_neighbors(city):
+		if building.get("virtual",false) or float(building.get("hp",0))<=0:continue
+		if not Geometry2D.intersect_polygons(boundary,LandMarket.footprint(building,int(game.ages[city.team]))).is_empty():
+			reason="Krunt kattub olemasoleva ehitisega."
+			break
+	if not reason.is_empty():
+		update_status(reason)
+		return
+	if not city.has("landOffers"):city.landOffers=[]
+	city.landOffers.append(lot)
+	city.landRevision=int(city.get("landRevision",0))+1
+	cancel_build_placement()
+	update_status("Krunt on pakkumisel. Huvi näed linna ülevaatest.")
+
+func review_land_offers(parent: Dictionary) -> void:
+	if float(game.time)<float(parent.get("nextLandReview",0)):return
+	var last:=float(parent.get("nextLandReview",game.time))-25.
+	parent.nextLandReview=float(game.time)+25.
+	ResidentialGrowth.build_after_work(self,parent,clampf(float(game.time)-last,0.,30.))
+	ResidentialGrowth.offer(self,parent)
+	for city: Dictionary in DistrictContexts.contexts(parent):
+		for lot: Dictionary in city.get("landOffers",[]).duplicate():
+			if lot.type=="house" and not preload("res://scripts/housing_rules.gd").builds_allowed(parent):
+				lot.status=tr("Private home construction is paused in this town.")
+				continue
+			var interest := LandMarket.interest(parent,lot.type)
+			lot.interest=minf(2.,float(lot.interest)+interest*(1.2 if lot.get("streetHome",false) else .4))
+			if interest<=0. or lot.interest<1.:
+				lot.status="Nõudlust napib" if interest<=0. else "Huvi %d%%"%roundi(100.*lot.interest)
+				continue
+			var cost := BuildFeedback.cost_for(lot.type)
+			var minimum_fee := FamilyBudget.price(LandMarket.business_plan(cost,parent.economy.realms[parent.team].resources,{},lot).cost)
+			if lot.get("streetHome",false):minimum_fee=FamilyBudget.quote(int(game.ages[parent.team]),0,parent.economy.realms[parent.team].resources,{},{},true).fee
+			var family := LandMarket.candidate(parent,lot.type,minimum_fee)
+			if family.is_empty():
+				lot.status="Pere kogub algkapitali"
+				continue
+			var error := settle_offer(parent,city,lot,family,cost)
+			if not error.is_empty():
+				lot.status=error
+				# A town may resurvey its own unsold parcel after repeated failures.
+				if lot.get("plannedByCity",false):
+					lot.failedReviews=int(lot.get("failedReviews",0))+1
+					if lot.failedReviews>=(1 if lot.get("streetHome",false) else 8):
+						if lot.get("streetHome",false):ResidentialGrowth.defer_plot(ensure_city_runtime(city),lot,game.time)
+						city.landOffers.erase(lot)
+						city.landRevision=int(city.get("landRevision",0))+1
+				continue
+			city.landOffers.erase(lot)
+			parent.occupiedLots=int(parent.get("occupiedLots",0))+1
+			city.propertyRevision=int(city.get("propertyRevision",0))+1
+			return
+
+func settle_offer(parent: Dictionary,city: Dictionary,lot: Dictionary,family: String,cost: Dictionary) -> String:
+	var kind := str(lot.type)
+	if kind=="house" and not preload("res://scripts/housing_rules.gd").builds_allowed(parent):
+		return tr("Private home construction is paused in this town.")
+	var runtime := ensure_city_runtime(city)
+	var at := Vector2(lot.x,lot.z)
+	var age := int(game.ages[city.team])
+	var wallet: Dictionary=parent.familyAccounts[family]
+	var ground := func(x,z,_team):return build_ground(runtime,x,z)
+	var clear_site := func(x,z,t,_team):return city_site_clear(city,x,z,t)
+	var attrs := {"buildingRotationV228":lot.angle,"freeRotationV243":true,"tenure":"private","ownerAuto":true}
+	var rule:=city_build_error(city,kind)
+	if not rule.is_empty():return rule
+	if kind=="field":
+		var fraction:=.65 if lot.clipped else .9
+		attrs.width=maxf(8.,floorf(lot.width*fraction))
+		attrs.depth=maxf(8.,floorf(lot.depth*fraction))
+		var field := attrs.merged({"x":at.x,"z":at.y})
+		var levels:Array[float]=[]
+		rule=FarmingRules.validate(city,field,func(x,z):
+			levels.append(DetailTerrainScript.detail_height(runtime.heights,x,z))
+			return ground.call(x,z,city.team))
+		if rule.is_empty() and float(levels.max())-float(levels.min())>1.8:rule="Põllu maapind on liiga järsk."
+		if not rule.is_empty():return rule
+	else:
+		var options_for_plot:Dictionary={}
+		var plan:=DetailView.Period.get_plan(house_designer_id(kind,city))
+		if not plan.is_empty() and kind!="house":
+			var options:=LandMarket.historical_business(plan,kind,age,cost,parent.economy.realms[parent.team].resources,wallet,lot)
+			cost=options.cost
+			if options.has("design"):
+				plan=options.design
+			else:
+				plan=plan.duplicate(true)
+				if age==0 or options.wall!="wood":plan.wallStyle=DetailView.Period.detail_material(options.wall,age)
+			lot.shellScale=options.scale
+			attrs.shellScale=options.scale
+			options_for_plot=LandMarket.family_workyard(plan,kind,lot,family)
+			lot.design=options_for_plot.get("first",plan)
+		lot.cost=cost
+
+		var check:=building_site_check(city,kind,at,lot,family)
+		if check.has("error") and not options_for_plot.is_empty():
+			lot.design=options_for_plot.second
+			check=building_site_check(city,kind,at,lot,family)
+		if check.has("error"):return str(check.error)
+		at=check.point
+		var house:Dictionary=check.house
+		if house.has("quote"):
+			attrs.houseDesignV354=house.design
+			attrs.buildingRotationV228=house.yaw
+			attrs.accessEntry={"x":house.gate.x,"z":house.gate.y}
+			if lot.get("streetHome",false):
+				attrs.streetHome=true
+				if lot.has("streetAddress"):attrs.streetAddress=lot.streetAddress.duplicate()
+				if age>=1:preload("res://scripts/household_courtyards.gd").enclose(attrs.houseDesignV354)
+				attrs.buildTimeV1757=25.
+			cost=house.quote.cost
+		elif not plan.is_empty():attrs.houseDesignV354=lot.get("design",plan)
+		if check.deposit_id>=0:attrs.depositId=check.deposit_id
+		for key in check.coast:
+			if key!="p":attrs[key]=check.coast[key]
+	var fee:=FamilyBudget.price(cost)
+	if kind!="house" and FamilyBudget.savings(wallet)<fee:return "Pere kogub algkapitali"
+	var result:=Economy.place_building(placement_economy(city),city.team,kind,at,ground,clear_site,true,cost)
+	if result.has("error"):return result.error
+	var building:Dictionary=result.building
+	if city.has("districtOf"):city.economy.buildings.append(building)
+	building.merge(attrs,true)
+	building.retainedLot=[]
+	for point in LandMarket.polygon(lot):
+		building.retainedLot.append(HouseSites.Geometry.dict_point((point-at).rotated(float(attrs.buildingRotationV228))))
+	FamilyBudget.pay(parent,family,fee,building)
+	if kind=="field":
+		for resource in city.world.resources:
+			if resource.kind in ["tree","berry","game"] and FarmingRules.field_contains(building,resource):
+				resource.removed=true
+				resource.amount=0
+		city.world.revision=int(city.world.get("revision",0))+1
+	Builder.clear_footprint(city.world,building)
+	runtime.nav.rebuild(city.economy.buildings,city.world.resources)
+	var view:=visible_city_detail(city)
+	if is_instance_valid(view):
+		view.sync_buildings(city,age)
+		view.sync_removed_resources(city.world.resources,elapsed,city.economy.buildings)
+	return ""
+
+func update_offer_markers(city: Dictionary) -> void:
+	var lots: Array=city.get("landOffers",[])
+	var revision:=int(city.get("landRevision",0))
+	var stamp:=[city.get("id",-1),city.get("c",-1),city.get("r",-1),revision,lots.size()]
+	if detail_root.get_meta("landStamp",[])==stamp:return
+	detail_root.set_meta("landStamp",stamp)
+	var old:=detail_root.get_node_or_null("LandOffers")
+	if old!=null:
+		detail_root.remove_child(old)
+		old.queue_free()
+	if lots.is_empty():return
+	var layer:=Node3D.new()
+	layer.name="LandOffers"
+	detail_root.add_child(layer)
+	var material:=StandardMaterial3D.new()
+	material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.albedo_color=Color(.93,.68,.23,.3)
+	material.cull_mode=BaseMaterial3D.CULL_DISABLED
+	for lot:Dictionary in lots:
+		var marker:=MeshInstance3D.new()
+		marker.mesh=DetailView.FieldTerrain.surface(LandMarket.polygon(lot),detail_root.display_height,.13)
+		marker.material_override=material
+		layer.add_child(marker)

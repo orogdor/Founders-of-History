@@ -1,0 +1,63 @@
+extends RefCounted
+## House title and town permission rules. No prices or taxes are set here.
+const District=preload("res://scripts/district_context.gd")
+const Nav=preload("res://scripts/local_navigation.gd")
+
+static func builds_allowed(parent:Dictionary)->bool:
+	return bool(parent.get("privateHomeConstruction",true))
+
+static func extensions_allowed(parent:Dictionary)->bool:
+	return bool(parent.get("privateHomeExtensions",true))
+
+# Supported upper storeys already exist in the Bronze Age housing catalogue.
+static func upper_storey_allowed(age:int)->bool:
+	return age>=1
+
+static func structural_change(before:Dictionary,after:Dictionary)->bool:
+	for key:String in ["rooms","inner","wallRuns","upper","roofForm","roofHeight","wallScale"]:
+		if before.get(key)!=after.get(key):return true
+	return false
+
+static func rental(parent:Dictionary,building:Dictionary)->bool:
+	return int(parent.get("team",-1))==0 and building.get("type", "")=="house" and building.get("tenure","")=="rented" and building.get("ready",false) and not building.get("disabled",false) and not building.get("virtual",false) and float(building.get("hp",0))>0.
+
+static func address(parent:Dictionary,context:Dictionary,building:Dictionary)->Vector2i:
+	var local:=Nav.door(building)
+	return Vector2i(roundi(local.x)+(int(context.c)-int(parent.c))*225,roundi(local.z)+(int(context.r)-int(parent.r))*195)
+
+static func offer_sale(parent:Dictionary,context:Dictionary,building:Dictionary,price:float)->bool:
+	if not rental(parent,building) or not is_finite(price) or price<=0. or not District.contexts(parent).any(func(candidate):return is_same(candidate,context)):
+		return false
+	if not context.get("economy",{}).get("buildings",[]).any(func(candidate):return is_same(candidate,building)):return false
+	var tenant:=str(building.get("ownerFamily",""))
+	if tenant.is_empty() or not parent.get("familyAccounts",{}).has(tenant):return false
+	var at:=address(parent,context,building)
+	var occupied:bool=parent.get("residentLife",{}).get("people",[]).any(func(person):
+		var home:Array=person.get("home",[])
+		return home.size()==2 and Vector2i(roundi(home[0]),roundi(home[1]))==at and str(int(person.get("familyId",person.id)))==tenant)
+	if not occupied:return false
+	building.houseSaleOffer={"family":tenant,"price":price}
+	return true
+
+# Called by property review after confirming the buyer still lives in this home.
+# No loan is created, and an offer never follows a replacement tenant.
+static func review_sale(parent:Dictionary,building:Dictionary,resident_families:Dictionary)->bool:
+	if not building.has("houseSaleOffer"):return false
+	var offer:Dictionary=building.houseSaleOffer
+	var tenant:=str(offer.get("family",""))
+	var price:=float(offer.get("price",0.))
+	if not rental(parent,building) or not resident_families.has(tenant) or not is_finite(price) or price<=0.:
+		building.erase("houseSaleOffer")
+		return false
+	var wallet:Dictionary=parent.get("familyAccounts",{}).get(tenant,{})
+	if float(wallet.get("gold",0.))<price:return false
+	var stock:Dictionary=parent.economy.realms[parent.team].resources
+	wallet.gold-=price
+	stock.gold=float(stock.get("gold",0.))+price
+	building.tenure="private"
+	building.ownerFamily=tenant
+	building.ownerAuto=true
+	building.erase("houseSaleOffer")
+	# Rebuild the resident title index on its normal next preparation.
+	parent.residentLife.layoutAt=-1.
+	return true

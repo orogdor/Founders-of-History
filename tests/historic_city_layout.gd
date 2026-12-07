@@ -32,6 +32,11 @@ func run()->void:
 		for type in ["well","market","warehouse","barracks","archery","study"]:
 			check(Layout.priority(layout,type,Vector2(20,20))<Layout.priority(layout,type,Vector2(80,30)),"Water, food stores and first civic services prefer protection")
 		check(Layout.placement_error(layout,{"type":"smith","x":22.,"z":20.}).is_empty() and Layout.priority(layout,"smith",Vector2(22,20))<Layout.priority(layout,"smith",Vector2(80,20)),"Craft workshops remain valid inside the town")
+		var exchange_near:=Layout.priority(layout,"trading_post",Vector2(0,27))
+		var exchange_far:=Layout.priority(layout,"trading_post",Vector2(0,-29))
+		check(exchange_near<exchange_far if age in [1,2] else exchange_near==exchange_far,"Only Bronze and Iron Age exchanges add a preference for a nearby gate")
+		if age in [1,2]:
+			check(Layout.priority(layout,"tannery",Vector2(56,0))<Layout.priority(layout,"tannery",Vector2(0,0)),"Working vats prefer an edge plot over the town centre")
 		check(Layout.placement_error(layout,{"type":"quarry","x":25.,"z":-20.}).is_empty(),"Resource-site industries are not forced away from their deposit")
 		var flank:=Layout.placement_error(layout,{"type":"house","x":61.,"z":-30.})
 		check(flank=="artillery-clearance" if age>=4 else flank.is_empty(),"Artillery-era outer approaches keep a firing strip")
@@ -43,6 +48,14 @@ func run()->void:
 	var legacy_home:Dictionary={"type":"house","x":-50.5,"z":-4.5,"hp":300.,"ready":true,"houseUpgradeLevelV218":1,"buildingRotationV228":PI*2./3.,"houseDesignV354":Sites.roman_layout(0).plan}
 	var legacy_mill:Dictionary={"type":"mill","x":-51.,"z":-9.5,"hp":300.,"ready":true}
 	check(Parcels.obstructed_house([legacy_home,legacy_mill],2)==legacy_home,"Detect actual rotated roof overlap found in the pre-change Metsola save")
+	var original_bounds:=Parcels.local_bounds(legacy_home,2)
+	var restored:Dictionary=JSON.parse_string(JSON.stringify(legacy_home))
+	Parcels.model_bounds.clear()
+	check(Parcels.local_bounds(restored,2).is_equal_approx(original_bounds),"A saved custom home retains its measured footprint")
+	var old_signature:String=restored.parcelMeasurement.signature
+	restored.houseDesignV354=Sites.roman_layout(1).plan
+	Parcels.local_bounds(restored,2)
+	check(restored.parcelMeasurement.signature!=old_signature,"Editing the building invalidates its saved footprint")
 	var moved:=legacy_home.duplicate();moved.x=-39.
 	check(Parcels.available(moved,2,Parcels.index([legacy_mill],2)),"A nearby row with sufficient measured clearance can take the same house")
 	var frontage:=Urban.street_slots({Vector2i.ZERO:[Vector2(5,2),Vector2(6,2),Vector2(7,2)]})

@@ -200,9 +200,22 @@ func tower_ladder_nearby() -> Dictionary:
 	if absf(local.y-(top if high else 0.0))>0.27 or Vector2(local.x,local.z).distance_to(anchor)>0.84:return {}
 	return {"tower":tower,"down":high}
 
+func rampart_transfer()->Dictionary:
+	if not active or not ladder_route.is_empty() or airborne or not is_instance_valid(host.detail_root):return {}
+	return host.detail_root.ramparts.nearby(pos)
+
 func use_tower_ladder() -> bool:
 	var nearby:=tower_ladder_nearby()
-	if nearby.is_empty():return false
+	if nearby.is_empty():
+		var passage:=rampart_transfer()
+		if passage.is_empty():return false
+		ladder_route=PackedVector3Array([pos,passage.at])
+		ladder_route.append_array(passage.route)
+		ladder_tower=passage.model
+		ladder_index=1
+		velocity=Vector3.ZERO
+		vertical_speed=0.
+		return true
 	var tower: Dictionary=nearby.tower
 	var pose: Transform3D=tower.model.transform
 	var layout: Dictionary=tower.layout
@@ -253,6 +266,8 @@ func ground_height(x: float,z: float) -> float:
 	var height:float=host.detail_rendered_height(x,z);var pier: Variant=pier_height(x,z)
 	if is_instance_valid(host.detail_root) and Terrain.contains_local(Vector2(x,z)):
 		height=maxf(height,host.detail_root.step_support(x,z,pos.y))
+		var deck:Variant=host.detail_root.ramparts.support(Vector2(x,z),pos.y)
+		if deck!=null:height=maxf(height,float(deck))
 		var tower: Dictionary=host.detail_root.timber_tower_at(Vector2(x,z))
 		if not tower.is_empty():
 			var local: Vector3=tower.model.transform.affine_inverse()*Vector3(x,pos.y,z)
@@ -271,12 +286,18 @@ func blocked(x: float,z: float) -> bool:
 	if at.x<0 or at.y<0 or at.x>=Grid.COLS or at.y>=Grid.ROWS:return true
 	if not host.reveal_all and not host.game.explored[0].has(str(at.x)+":"+str(at.y)):return true
 	if host.detail_rendered_height(x,z)<-0.25 and pier_height(x,z)==null:return true
+	var local_detail:bool=dc==0 and dr==0 and is_instance_valid(host.detail_root)
+	var on_walk:bool=local_detail and host.detail_root.ramparts.support(Vector2(x,z),pos.y)!=null
+	if local_detail and not on_walk and host.detail_root.ramparts.blocks_ground(Vector2(x,z)):return true
 	var contexts:=[]
 	for parent in host.game.get("cities",[]):
 		contexts.append(parent);contexts.append_array(parent.get("districts",{}).values())
 	for city in contexts:
 		if int(city.c)!=at.x or int(city.r)!=at.y:continue
 		for b in city.economy.buildings:
+			if on_walk and b.type in ["stonetower","stonewall","reinforced_wall","palisade","gatehouse","woodgate"]:continue
+			if local_detail and b.type in ["palisade","stonewall","reinforced_wall"] and host.detail_root.ramparts.rendered_walls.has(Vector2(b.x,b.z)):continue
+			if local_detail and b.type=="house":b=host.detail_root.yard_collision.get(Vector2(b.x,b.z),b)
 			if dc==0 and dr==0 and b.type=="watchtower" and is_instance_valid(host.detail_root):
 				var tower: Dictionary=host.detail_root.timber_tower_sites.get(Vector2(b.x,b.z),{})
 				if not tower.is_empty() and is_instance_valid(tower.model):
@@ -332,8 +353,10 @@ func update(dt: float) -> void:
 	input+=touch_movement
 	step(dt,input,Input.is_key_pressed(KEY_SHIFT) or touch_movement.length()>0.92)
 	var ladder:=tower_ladder_nearby()
-	tower_ladder_button.visible=not ladder.is_empty()
-	if tower_ladder_button.visible:tower_ladder_button.text="E · roni alla" if ladder.down else "E · roni üles"
+	var passage:=rampart_transfer() if ladder.is_empty() else {}
+	tower_ladder_button.visible=not ladder.is_empty() or not passage.is_empty()
+	if not passage.is_empty():tower_ladder_button.text="E · "+str(passage.label)
+	elif not ladder.is_empty():tower_ladder_button.text="E · roni alla" if ladder.down else "E · roni üles"
 
 func apply_camera() -> void:
 	if not active:return

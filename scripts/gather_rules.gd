@@ -32,6 +32,7 @@ static func gather_tree(economy: Dictionary,world: Dictionary,building: Dictiona
 		for r in world.resources:
 			if r.id==worker.resourceId and r.kind==kind:target=r;break
 	if target==null or target.get("removed",false) or target.amount<=0:
+		target=null
 		worker.retry=maxf(0,float(worker.get("retry",0))-dt)
 		if worker.retry>0:return 0.0
 		var claimed: Array=[]
@@ -39,9 +40,12 @@ static func gather_tree(economy: Dictionary,world: Dictionary,building: Dictiona
 			var other: Dictionary=world.workers[key]
 			if key!=id and other.get("phase")!="return" and other.has("resourceId"):claimed.append(other.resourceId)
 		var candidates: Array=[]
+		# Once the nearby stand is exhausted, a logging crew can walk farther
+		# to fell a real tree. Logs still have to be carried back to camp.
+		var radius:=135. if kind=="tree" and building.get("timberSearchExpanded",false) else 55.
 		for i in world.resources.size():
 			var r: Dictionary=world.resources[i]
-			if r.kind==kind and not r.get("removed",false) and r.amount>0 and r.id not in claimed and float(r.get("matureAt",0))<=float(economy.time) and distance(r,building)<55:
+			if r.kind==kind and not r.get("removed",false) and r.amount>0 and r.id not in claimed and float(r.get("matureAt",0))<=float(economy.time) and distance(r,building)<radius:
 				candidates.append({"resource":r,"index":i,"distance":distance(r,worker)})
 		candidates.sort_custom(func(a,b):return a.index<b.index if a.distance==b.distance else a.distance<b.distance)
 		for i in mini(14,candidates.size()):
@@ -50,7 +54,11 @@ static func gather_tree(economy: Dictionary,world: Dictionary,building: Dictiona
 			if p!=null and nav.route(worker,p)!=null:
 				target=r;worker.resourceId=r.id;worker.goal=p;worker.phase="out";worker.work=0.0;break
 		if target==null:
+			if kind=="tree":
+				building.timberSearchExpanded=true
+				building.timberExhausted=radius>55.
 			building.status="Lähedal pole ligipääsetavat toorainet";worker.retry=4.0;return 0.0
+		if kind=="tree":building.erase("timberExhausted")
 	if kind=="game" and worker.phase in ["out","work"] and worker.has("goal") and distance(target,worker.goal)>4.8:
 		var next: Variant=nav.nearest({"x":target.x+1.8,"z":target.z},4)
 		if next==null or distance(target,building)>65.0 or not nav.reachable(worker,next):

@@ -48,24 +48,27 @@ static func choose_site(position:Vector2,seed_value:int,nav:LocalNavigation,buil
 
 # Stock houses in old saves have no parcel instructions. Resolve them before rendering
 # or assigning family furniture, for the player, rivals and outlying districts alike.
-static func refresh_models(state:Dictionary,city:Dictionary,loading:=false)->int:
+static func refresh_models(state:Dictionary,city:Dictionary,loading:=false,on_changed:=Callable())->int:
  var team:=int(city.team)
  var age:=Sites.Period.campaign_age(state,team)
  var count:int=city.economy.buildings.size()
  for district:Dictionary in city.get("districts",{}).values():count+=district.economy.buildings.size()
- var stamp:={"version":4,"count":count,"age":age}
+ var stamp:={"version":5,"count":count,"age":age,"completed":city.get("propertyRevision",0)}
  if not loading and city.get("aiHouseModels",{})==stamp:return 0
  var changed:=0
  var stock:Dictionary=city.economy.realms[team].get("resources",{})
  for ctx:Dictionary in District.contexts(city):
+  var before:=changed
   var neighbors:Array=[]
   for b:Dictionary in ctx.economy.buildings:
+   if b.type=="woodgate" and restore_public_gate(b):changed+=1
    if b.get("aiAutoHouse",false) and not b.get("aiCourtyardCleared",false) and ctx.has("world"):
     Clearing.clear_footprint(ctx.world,b);b.aiCourtyardCleared=true
    if b.type!="house" or b.get("shellType","house")!="house" or b.get("virtual",false) or float(b.get("hp",0))<=0 or int(b.get("housePlanMode",-1))==Sites.MANUAL:continue
    var old:Dictionary=b.get("houseDesignV354",{})
    if old.has("siteShape"):
     if restore_stock_bed(b,old):changed+=1
+    if preload("res://scripts/household_courtyards.gd").update(b,age):changed+=1
     continue
    var extras:Array=[]
    if not old.is_empty():
@@ -87,11 +90,27 @@ static func refresh_models(state:Dictionary,city:Dictionary,loading:=false)->int
    b.houseDesignV354=plan;b.housePlanMode=0;b.inheritedHouseLot=true
    b.erase("fixtureAge")
    if team>0:b.aiAutoHouse=true
+   preload("res://scripts/household_courtyards.gd").update(b,age)
    if ctx.has("world"):Clearing.clear_footprint(ctx.world,b);b.aiCourtyardCleared=true
    changed+=1
+  if changed!=before and on_changed.is_valid():on_changed.call(ctx)
  city.aiHouseModels=stamp
  if changed>0:city.erase("wellbeingHouseholds")
  return changed
+
+# Earlier saves assigned a household to public wooden gates. Recognise only
+# the unedited municipal shell, keeping its inventory in the save.
+static func restore_public_gate(b:Dictionary)->bool:
+ if b.get("municipalGateShell",false) or not b.get("plannedDefense",false) or not b.get("ownerAuto",true) or not b.has("ownerInvestments") or b.has("tenure"):return false
+ var design:Dictionary=b.get("houseDesignV354",{})
+ var id:=str(design.get("id",""))
+ if id.get_slice("@",0)!="woodgate":return false
+ var stock:=Sites.Period.get_plan(id)
+ var shell:=design.duplicate()
+ shell.items=stock.get("items",[])
+ if not same_saved_value(shell,stock):return false
+ b.municipalGateShell=true
+ return true
 
 static func restore_stock_bed(b:Dictionary,old:Dictionary)->bool:
  if old.get("id")!="house@2" or not old.get("streetHouse",false) or int(old.siteShape) not in [0,1]:return false

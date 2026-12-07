@@ -53,16 +53,16 @@ static func storage_counts(buildings: Array) -> Dictionary:
 	var counts := {}
 	for b in buildings:
 		if b.get("ready",false) and float(b.get("hp",0)) > 0 and not b.get("virtual",false) and b.get("type","") in ["hall","well","cellar","pottery_kiln","warehouse"]:
-			counts[b.type] = int(counts.get(b.type,0))+1
+			counts[b.type] = float(counts.get(b.type,0))+float(b.get("fixtureOutput",1.))
 	return counts
 
 static func storage_limit_for_counts(counts: Dictionary, key: String) -> float:
-	var halls := maxi(1,int(counts.get("hall",0)))
+	var halls := float(counts.get("hall",1.))
 	if key == "gold": return INF
 	if key == "power": return 100.0
-	if key == "water": return 100.0*halls+80.0*int(counts.get("well",0))
-	if key in DATA.data.food_keys: return 100.0*halls+200.0*int(counts.get("cellar",0))+60.0*int(counts.get("pottery_kiln",0))
-	if key in DATA.data.material_keys: return 240.0*halls+300.0*int(counts.get("warehouse",0))
+	if key == "water": return 100.0*halls+80.0*float(counts.get("well",0))
+	if key in DATA.data.food_keys: return 100.0*halls+200.0*float(counts.get("cellar",0))+60.0*float(counts.get("pottery_kiln",0))
+	if key in DATA.data.material_keys: return 240.0*halls+300.0*float(counts.get("warehouse",0))
 	return INF
 
 static func food_production_allowed(stock: Dictionary,cargo: Array,key: String,rate: float,cap: float,input: Dictionary={}) -> bool:
@@ -174,6 +174,7 @@ static func housing_capacity(buildings: Array) -> float:
 
 static func house_capacity(building:Dictionary)->float:
 	if not preload("res://scripts/property_fittings.gd").sleeping(building):return 0.
+	if building.get("streetHome",false):return 3. if int(building.get("houseUpgradeLevelV218",0))>0 else 2.
 	var definition:Dictionary=DATA.data.buildings.house
 	return float(definition.get("housingUpgraded",6) if int(building.get("houseUpgradeLevelV218",0))>=1 else definition.get("housing",4))
 
@@ -188,8 +189,9 @@ static func household_occupancy(buildings:Array,pop:float)->Array:
 	var result:=[];var left:=maxf(0,pop);var initial:=minf(left,4.)
 	if initial>0:result.append({"building":hall,"occupants":initial,"kind":"hall"});left-=initial
 	for b:Dictionary in houses:
+		if left<=0:break
 		var count:=minf(left,house_capacity(b))
-		if count<=0:break
+		if count<=0:continue
 		result.append({"building":b,"occupants":count,"kind":"house"});left-=count
 	if left>0:result.append({"building":{},"occupants":left,"kind":"unhoused"})
 	return result
@@ -220,7 +222,10 @@ static func consume_households(city: Dictionary, realm: Dictionary, buildings: A
 	var food_ok:=true;var water_ok:=true
 	for household:Dictionary in households:
 		var occupants:float=household.occupants;var home:Dictionary=household.building
-		if not consume_household_item(realm.resources,"bread",occupants*.6,home):food_ok=false
+		var meal := occupants*.6
+		var pantry:Dictionary=city.get("familyAccounts",{}).get(str(home.get("ownerFamily","")),{}).get("goods",{})
+		if not pantry.is_empty():meal-=take_food(pantry,meal)
+		if not consume_household_item(realm.resources,"bread",meal,home):food_ok=false
 		if not consume_household_item(realm.resources,"water",occupants*.45,home):water_ok=false
 	realm.foodShortage=not food_ok;realm.waterShortage=not water_ok
 	return food_ok and water_ok
@@ -281,8 +286,14 @@ static func demographics_turn(city: Dictionary, economy: Dictionary, buildings: 
 			growth_factor*=0.86;break
 	# A small settlement welcomes a person every few supplied game minutes.
 	# Larger towns grow gradually without the old Bronze Age population surge.
-	realm.growthNeed = (3.0+sqrt(maxf(1,float(realm.pop)))*1.25)*growth_factor/(maxf(1,growth.multiplier)*maxf(1,prosperity))
-	var happiness_growth:float=Needs.calculate(city,age).get("happiness_growth",1.0)
+	realm.growthNeed = (1.6+sqrt(maxf(1,float(realm.pop)))*.52)*growth_factor/(maxf(1,growth.multiplier)*maxf(1,prosperity))
+	var wellbeing:=Needs.calculate(city,age)
+	var happiness_growth:float=wellbeing.get("happiness_growth",1.0)
+	# Supplied towns with spare homes attract additional settlers. Hunger,
+	# overcrowding and distant water still limit the ordinary growth loop.
+	if realm.pop>=8 and cap-realm.pop>=2 and float(wellbeing.food_minutes)>=2. and (float(wellbeing.water_minutes)>=1. or (city.get("waterFetchV267",false) and not city.get("waterFetchFarV280",false))):
+		var appeal:=clampf((float(wellbeing.happiness)-45.)/30.,0.,1.)
+		happiness_growth*=1.+1.45*appeal
 	if supplied:
 		realm.shortageTurns = 0
 		if realm.pop>0 and realm.pop < floor(cap):

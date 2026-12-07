@@ -27,11 +27,11 @@ static func household_snapshot(city:Dictionary)->Dictionary:
 			result.food+=maxf(0,float(b.get("foodHeld",0)));result.water+=maxf(0,float(b.get("waterHeld",0)))
 			if not preload("res://scripts/property_fittings.gd").sleeping(b):continue
 			var guests:=minf(remaining,6. if int(b.get("houseUpgradeLevelV218",0))>0 else 4.)
-			occupied+=guests;remaining-=guests;home_comfort+=guests*float(b.get("fixtureComfort",0))
+			occupied+=guests;remaining-=guests;home_comfort+=guests*float(b.get("fixtureComfort",0))*(0.8+0.02*float(b.get("designQuality",10)))
 			result.capacity+=float(ECONOMY.data.buildings.house.get("housingUpgraded",6)) if int(b.get("houseUpgradeLevelV218",0))>=1 else float(ECONOMY.data.buildings.house.get("housing",4))
-		if not b.get("disabled",false) and float(b.get("assigned",0))>=.25 and b.type in ["inn","chapel","monastery","infirmary","market","merchant_house"]:services[b.type]=true
+		if not b.get("disabled",false) and float(b.get("assigned",0))>=.25 and b.type in ["inn","taberna","chapel","monastery","infirmary","market","trading_post","merchant_house"]:services[b.type]=true
 		if b.get("disabled",false) or float(b.get("assigned",0))<.25:continue
-		if b.type in ["market","merchant_house"]:market=true
+		if b.type in ["market","trading_post","merchant_house"]:market=true
 		if b.type in preload("res://scripts/property_fittings.gd").REST:recreation=maxf(recreation,float(b.get("fixtureComfort",0))/preload("res://scripts/property_fittings.gd").COMFORT_LEVELS)
 	result.market=market
 	result.furnishings=home_comfort/(preload("res://scripts/property_fittings.gd").COMFORT_LEVELS*maxf(1.,occupied))
@@ -59,7 +59,9 @@ static func calculate(city: Dictionary,age: int) -> Dictionary:
 	var household:Dictionary=city.get("wellbeingHouseholds",{})
 	if household.is_empty():household=household_snapshot(city)
 	var pop:=maxf(1.,float(realm.get("pop",3)))
-	var food_minutes:=(food_total(stock)+float(household.food))/(pop*.6)
+	var private_food:=0.
+	for wallet:Dictionary in city.get("familyAccounts",{}).values():private_food+=food_total(wallet.get("goods",{}))
+	var food_minutes:=(food_total(stock)+private_food+float(household.food))/(pop*.6)
 	var water_minutes:=(maxf(0,float(stock.get("water",0)))+float(household.water))/(pop*.45)
 	var food_security:=clampf(food_minutes/2.,0,1)
 	var water_security:=maxf(clampf(water_minutes/2.,0,1),(.65 if far else .85) if water_fetch else 0.)
@@ -69,7 +71,7 @@ static func calculate(city: Dictionary,age: int) -> Dictionary:
 	var comfort:=1. if int(need.luxury)==0 else minf(1.,float(luxuries.size())/float(need.luxury))
 	var clothing:=Clothing.summary(city,pop)
 	var local_luxury:=minf(5.,luxuries.size()*1.5) if household.get("market",false) else 0.
-	var target:=clampf(26*food_security+18*water_security+14*housing+13*diet+12*comfort+6*employment+8*float(household.get("furnishings",0))+4*float(household.get("recreation",0))+local_luxury+float(household.services)+float(clothing.happiness),0,100)
+	var target:=clampf(26*food_security+18*water_security+14*housing+13*diet+12*comfort+6*employment+8*float(household.get("furnishings",0))+4*float(household.get("recreation",0))+local_luxury+float(household.services)+float(clothing.happiness)+float(city.get("wallProtection",{}).get("happiness",0)),0,100)
 	# Luxury never cancels hunger, thirst or lack of a home.
 	if food_minutes<.25 or realm.get("foodShortage",false):target=minf(target,40.)
 	if (water_minutes<.25 and not water_fetch) or realm.get("waterShortage",false):target=minf(target,35.)

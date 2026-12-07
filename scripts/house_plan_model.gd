@@ -141,15 +141,20 @@ func rebuild(design: Dictionary,variation:=0) -> void:
    height=1.46+lift*0.25
  if int(design.get("romanCourtyardVariant",0))==2:IronArchitecture.domestic_details(self,design,height)
  if not design.get("upperLevel",false):
+  if str(design.get("id","")).get_slice("@",0)=="dock" and design.get("plot") is Array:
+   var deck:=MeshInstance3D.new()
+   deck.mesh=preload("res://scripts/shore_dock.gd").mesh()
+   deck.position.y=-preload("res://scripts/shore_dock.gd").DECK_HEIGHT
+   add_child(deck)
   if design.get("yard") is Array:add_yard(design.yard,design,era)
-  if design.get("plot") is Array and not design.get("field") is Dictionary and not design.get("yard") is Array:add_yard(design.plot,design,era)
+  if str(design.get("id","")).get_slice("@",0)!="dock" and design.get("plot") is Array and not design.get("field") is Dictionary and not design.get("yard") is Array:add_yard(design.plot,design,era)
   if (str(design.get("id","")).get_slice("@",0)=="house" or earthen_construction or not iron_family.is_empty()) and design.get("yard") is Array:DomesticYard.add_path(self,design)
   if iron_family=="house" and (int(design.get("romanCourtyardVariant",0))!=2 or int(design.siteShape)==1):IronArchitecture.court(self,design,geometry)
  for floor in geometry.floors:add_floor(floor)
  if design.get("field") is Dictionary and design.get("plot") is Array:add_field(design.plot,design.field)
  var fence_index:=0;var stair:=Fence.wall_stair_plan(design)
  for fence in Fence.layout(design):
-  if not earthen_construction or fence.kind!="stoneLine":add_fence(fence,fence_index,stair)
+  if fence.get("domesticWall",false) or not earthen_construction or fence.kind!="stoneLine":add_fence(fence,fence_index,stair)
   fence_index+=1
  if not stair.is_empty():add_defense_stair(stair)
  if design.get("pier") is Dictionary and not design.get("inlandCoast",false):
@@ -242,7 +247,7 @@ func rebuild(design: Dictionary,variation:=0) -> void:
    set_roof_vents(lower_poly,design,geometry.floors)
    var roof_start:=get_child_count()
    var period_roof:=PeriodRoofs.build(self,room,design,height) if age>=3 else false
-   if not iron_family.is_empty():
+   if not iron_family.is_empty() or design.get("renewedTileRoof",false):
     if design.get("build","")=="tower" and design.get("roofForm","")=="battlement":
      IronArchitecture.tower_deck(self,room,height)
      period_roof=true
@@ -617,6 +622,10 @@ func add_fence(fence: Dictionary,index: int,stair: Dictionary={}) -> void:
  var from:=local(Plan.point(fence.a));var to:=local(Plan.point(fence.b));var delta:=to-from;var length:=delta.length()
  if length<0.04:return
  var axis:=delta/length;var side:=Vector3(-axis.z,0,axis.x);var kind:=str(fence.kind)
+ if fence.get("domesticWall",false):
+  fence_box(from,to,-.12,1.30,.26,"aegeanPlaster" if design_period==1 else "romanStucco" if design_period==2 else "stone")
+  fence_box(from,to,1.18,.10,.32,"aegeanSlab" if design_period==1 else "romanTravertine" if design_period==2 else "cutstone")
+  return
  if kind=="gateLine":add_gate(fence);return
  if not iron_family.is_empty() and kind in ["highStone","stoneLine"]:
   IronArchitecture.fortified_edge(self,fence,from,to,stair)

@@ -8,6 +8,7 @@ const Research=preload("res://scripts/research_rules.gd")
 const Labor=preload("res://scripts/labor_allocation.gd")
 const BuildingOperations=preload("res://scripts/building_operations.gd")
 const Fortifications=preload("res://scripts/fortifications.gd")
+const Housing=preload("res://scripts/housing_rules.gd")
 const PanelFrame=preload("res://scripts/panel_frame.gd")
 const PANEL_TEXTURE=preload("res://assets/ui/ui-art-v304_panel.webp")
 var host: Node
@@ -21,6 +22,14 @@ var fort_choices:HBoxContainer
 var fort_choice_key:Array=[]
 var values: Dictionary={}
 var owner_options:Button
+var sale_button:Button
+var sale_note:Label
+var sale_dialog:ConfirmationDialog
+var sale_price:LineEdit
+var withdraw_sale:Button
+var sale_context:Dictionary={}
+var sale_house:Dictionary={}
+var sale_tenant:=""
 var recipe_row:HFlowContainer
 var recipe_signature:Array=[]
 var worker_limit: SpinBox
@@ -67,9 +76,23 @@ func _ready() -> void:
 	owner_options.toggled.connect(func(enabled):
 		var b:Variant=selected()
 		if b is Dictionary and int(host.game.cities[host.active_city_index].team)==0:b.ownerAuto=enabled;refresh())
+	sale_button=Button.new();sale_button.pressed.connect(open_house_sale);body.add_child(sale_button)
+	sale_note=Label.new();sale_note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;body.add_child(sale_note)
+	sale_dialog=ConfirmationDialog.new();sale_dialog.title=tr("Offer this house to its tenants")
+	sale_dialog.ok_button_text=tr("Make offer");sale_dialog.cancel_button_text=tr("Cancel")
+	preload("res://scripts/ui_theme.gd").style_dialog(sale_dialog,"");add_child(sale_dialog)
+	var sale_content:=VBoxContainer.new();sale_dialog.add_child(sale_content)
+	var terms:=Label.new();terms.text=tr("Set a price in gold. The family buys the house when it can pay. Rent ends after the sale.")
+	terms.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;terms.custom_minimum_size.x=310;sale_content.add_child(terms)
+	sale_price=LineEdit.new();sale_price.placeholder_text=tr("Enter the asking price")
+	sale_content.add_child(preload("res://scripts/ui_theme.gd").labelled(tr("Price in gold"),sale_price))
+	withdraw_sale=sale_dialog.add_button(tr("Withdraw offer"),true,"withdraw")
+	sale_dialog.custom_action.connect(func(action:String):
+		if action=="withdraw" and is_same(selected(),sale_house):sale_house.erase("houseSaleOffer");sale_dialog.hide();refresh())
+	sale_dialog.confirmed.connect(confirm_house_sale)
 	recipe_row=HFlowContainer.new();body.add_child(recipe_row)
 	var list:=VBoxContainer.new();list.add_theme_constant_override("separation",0);body.add_child(list)
-	for pair in [["status","Seisund"],["hp","Seisukord"],["workers","Töölised"],["efficiency","Tõhusus"],["production","Toodang / töötsükkel"],["input","Kuluvad ressursid / tsükkel"],["cost","Ehitamise maksumus"],["science_base","Linna baasteadus"],["science_institutions","Haridusasutused"],["science_bonus","Avastuste boonus"],["science_total","Linna teadus kokku"],["technology","Avastamine"],["progress","Ehitusjärgus"],["remaining","Materjali platsile viia"],["research_activity","Teadustöö aktiivsus"]]:
+	for pair in [["status","Seisund"],["hp","Seisukord"],["workers","Töölised"],["efficiency","Tööjõu rakendatus"],["design_points","Ehitus · õu · sisustus"],["production","Baastoodang / töötsükkel"],["input","Kuluvad ressursid / tsükkel"],["cost","Ehitamise maksumus"],["science_base","Linna baasteadus"],["science_institutions","Haridusasutused"],["science_bonus","Avastuste boonus"],["science_total","Linna teadus kokku"],["technology","Avastamine"],["progress","Ehitusjärgus"],["remaining","Materjali platsile viia"],["research_activity","Teadustöö aktiivsus"]]:
 		var item:=PanelContainer.new();var line:=StyleBoxFlat.new();line.bg_color=Color.TRANSPARENT;line.border_color=Color(0.84,0.74,0.50,0.17);line.border_width_bottom=1;line.content_margin_top=5;line.content_margin_bottom=5
 		item.add_theme_stylebox_override("panel",line);list.add_child(item)
 		var row:=HBoxContainer.new();row.add_theme_constant_override("separation",8);item.add_child(row)
@@ -155,7 +178,7 @@ func dismiss() -> void:
 	host.update_selected_building()
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if not visible or host.menu_open or host.build_placement_mode or confirm_remove.visible or refit_dialog.visible:return
+	if not visible or host.menu_open or host.build_placement_mode or confirm_remove.visible or refit_dialog.visible or sale_dialog.visible:return
 	if host.game_hud.research_screen.visible or host.game_hud.dock_menu.visible:return
 	if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:
 		dismiss();get_viewport().set_input_as_handled()
@@ -222,14 +245,23 @@ func refresh() -> void:
 	var b: Variant=selected()
 	if not b is Dictionary:return
 	var city: Dictionary=host.current_build_context()
+	var owning_city:Dictionary=host.game.cities[host.active_city_index]
+	var sale:Dictionary=b.get("houseSaleOffer",{})
+	sale_button.visible=Housing.rental(owning_city,b) and not str(b.get("ownerFamily","")).is_empty()
+	sale_button.text=tr("Offer house for sale") if sale.is_empty() else tr("Manage sale offer")
+	sale_note.visible=sale_button.visible and not sale.is_empty()
+	if sale_note.visible:sale_note.text=tr("Offered to the tenant for %s gold")%String.num(float(sale.price),2)
 	var definition: Dictionary=Economy.DATA.data.buildings.get(b.type,{})
 	var era:=maxi(int(host.game.ages[city.team]),int(host.CityRules.DATA.data.age.get(b.type,0)))
+	preload("res://scripts/city_properties.gd").ensure_fittings(b,int(host.game.ages[city.team]))
 	var era_name: String=Economy.DATA.data.ages[clampi(era,0,Economy.DATA.data.ages.size()-1)].name
 	title_label.text=str(definition.get("icon","⌂"))+" "+str(definition.get("name",b.type))
 	if host.FortProfile.small_timber(b):title_label.text=str(definition.get("icon","⌂"))+" Väike puitvall"
 	if host.FortProfile.small_tower(b):title_label.text=str(definition.get("icon","⌂"))+" Väike puidust vahitorn"
 	var art:=preload("res://scripts/house_period_styles.gd").portrait_path(host.house_designer_id(str(b.type),city))
 	if art.is_empty():art="res://assets/ui/ui-art-v263_bld_%s.webp"%str(b.type)
+	if b.has("tenure"):
+		title_label.text+=" · "+("Valitseja rendipind" if b.tenure=="rented" else "Pere omand")
 	var show_plan:bool=b.type=="house" and not b.get("houseDesignV354",{}).is_empty()
 	if show_plan:
 		var plan:Dictionary=b.houseDesignV354
@@ -256,16 +288,22 @@ func refresh() -> void:
 	preview.visible=not show_plan and preview.texture!=null
 	refresh_fort_choices(b,era)
 	var educational: bool=b.type in Research.EDUCATION_TYPES
-	var description: String="Eraldi põld · %s × %s ühikut" % [b.get("width",16),b.get("depth",16)] if b.type=="field" else "Põllutalu · "+str(b.get("farming",{}).get("tool","vajab eraldi põldu")) if b.type=="farm" else "Loomafarm · kariloomad, liha ja veevajadus" if b.type=="pasture" else "Tootmishoone" if not str(definition.get("out","")).is_empty() else "Haridusasutus · linna teadus ×1,5 (valmis ja aktiivne)" if educational else "Elamu · %d elanikukohta%s" % [int(Economy.house_capacity(b))," · täiustatud" if b.get("houseUpgradeLevelV218",0) else ""] if b.type=="house" else "Linna peahoone" if b.type=="hall" else "Linnahoone"
+	var description: String="Eraldi põld · %s × %s ühikut" % [b.get("width",16),b.get("depth",16)] if b.type=="field" else "Põllutalu · "+str(b.get("farming",{}).get("tool","vajab eraldi põldu")) if b.type=="farm" else "Loomafarm · kariloomad, liha ja veevajadus" if b.type=="pasture" else "Tootmishoone" if not str(definition.get("out","")).is_empty() else "Haridusasutus · linna teadus ×%.2f (valmis ja aktiivne)"%(1.+.5*float(b.get("fixtureOutput",1.))) if educational else "Elamu · %d elanikukohta%s" % [int(Economy.house_capacity(b))," · täiustatud" if b.get("houseUpgradeLevelV218",0) else ""] if b.type=="house" else "Linna peahoone" if b.type=="hall" else "Linnahoone"
 	caption.text=era_name+" · "+str(city.name);caption.tooltip_text=description
 	if b.type in host.FortProfile.TYPES:caption.text=host.FortProfile.ERA_NAMES[era]+" · "+host.FortProfile.finishes(b,era)[posmod(int(b.get("fortificationFinish",0)),3)]
 	if b.type=="palisade":caption.text=host.FortProfile.timber_tier_label(int(b.get("woodFortTierV1757",1)))+" puitvall · "+host.FortProfile.finishes(b,era)[posmod(int(b.get("fortificationFinish",0)),3)]
+	var points:Array=b.get("designPoints",[])
+	var rated:=int(b.get("designQuality",0))>0 and points.size()==3
+	set_value("design_points","%d/3 · %d/2 · %d/5"%points if rated else "",rated)
+	if rated:
+		caption.text+=" · Hoone hinne %d/10"%int(b.designQuality)
+		caption.tooltip_text+=" · Ehitus ja sissepääs %d/3, õu %d/2, sisustus %d/5."%points
 	owner_options.visible=b.has("ownerFamily")
 	owner_options.disabled=int(city.team)!=0
 	if owner_options.visible:
 		var parent:Dictionary=host.game.cities[host.active_city_index]
 		var wallet:Dictionary=parent.get("familyAccounts",{}).get(str(b.ownerFamily),{})
-		caption.text+="\nOmanik %s · pere vara %.1f"%[b.ownerName,float(wallet.get("gold",0))]
+		caption.text+="\n%s %s · pere vara %.1f"%["Rentnik" if b.get("tenure","")=="rented" else "Omanik",b.ownerName,float(wallet.get("gold",0))]
 		if b.get("houseDesignV354",{}).has("lotArea"):
 			caption.text+=" · krunt %.0f m² · %s"%[b.houseDesignV354.lotArea,b.houseDesignV354.get("familyFinish","Kohalik materjal")]
 			if float(wallet.get("housingDebt",0))>.01:caption.text+=" · eluasemelaen %.1f"%wallet.housingDebt
@@ -280,7 +318,7 @@ func refresh() -> void:
 		var item:=preload("res://scripts/city_properties.gd").next_item(b,era)
 		if not item.is_empty():
 			var entry:Array=preload("res://data/house_editor_catalog.json").data.items.get(item,[item])
-			owner_options.tooltip_text+="\nJärgmine ost · %s · %s"%[entry[0],BuildFeedback.format(preload("res://scripts/city_properties.gd").COSTS[item])]
+			owner_options.tooltip_text+="\nJärgmine ost · %s · %s"%[entry[0],BuildFeedback.format(preload("res://scripts/city_properties.gd").item_cost(item))]
 	elif b.get("ready",false):
 		caption.text+="\nOmanik · linn"
 	slipway.visible=b.type in ["fisher","harbor"] and int(city.team)==0 and b.get("ready",false)
@@ -398,6 +436,27 @@ func rotate_building() -> void:
 
 func upgrade_house() -> void:
 	host.upgrade_selected_house();refresh()
+
+func open_house_sale()->void:
+	var b:Variant=selected()
+	if not b is Dictionary or not sale_button.visible:return
+	sale_house=b;sale_context=host.current_build_context();sale_tenant=str(b.get("ownerFamily",""))
+	var offer:Dictionary=b.get("houseSaleOffer",{})
+	sale_price.text="" if offer.is_empty() else String.num(float(offer.price),2)
+	withdraw_sale.visible=not offer.is_empty()
+	sale_dialog.popup_centered()
+	sale_price.grab_focus()
+
+func confirm_house_sale()->void:
+	if not is_same(selected(),sale_house) or str(sale_house.get("ownerFamily",""))!=sale_tenant:return
+	var parent:Dictionary=host.game.cities[host.active_city_index]
+	var price_text:=sale_price.text.strip_edges()
+	if not price_text.is_valid_float():
+		host.update_status(tr("Enter an asking price in gold."));return
+	if Housing.offer_sale(parent,sale_context,sale_house,price_text.to_float()):
+		host.update_status(tr("House offered to the current tenant."))
+	else:host.update_status(tr("This house cannot be offered to its tenant right now."))
+	refresh()
 
 var pending_removal: Variant
 

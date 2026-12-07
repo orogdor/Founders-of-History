@@ -110,7 +110,7 @@ static func append_wall(design: Dictionary,a: Vector2,b: Vector2,era: int) -> Di
   if i!=first and i!=last:kept.append(pending[i])
  kept.append(left);next.wallRuns=kept;return {"design":next}
 
-static func item_zone(design: Dictionary,type: String,p: Vector2) -> String:
+static func item_zone(design: Dictionary,type: String,p: Vector2,geometry:Dictionary={}) -> String:
  if not Catalog.data.itemSizes.has(type):return ""
  var id:=str(design.id);var definition:Dictionary=Catalog.data.catalog.get(id,{})
  if type=="tower" and str(definition.get("base",id))=="watchtower":return "site"
@@ -127,10 +127,15 @@ static func item_zone(design: Dictionary,type: String,p: Vector2) -> String:
  if type=="romanTaberna" and id=="merchant_house":
   for cut in design.get("openings",[]):
    if cut.style=="tabernaFront" and p.distance_to(Plan.point(cut.point))<=26:return "house"
- if type=="bed" and id!="merchant_house" and definition.get("kind","")!="Homes":
+ if type=="bed" and id.get_slice("@",0)!="merchant_house" and definition.get("kind","")!="Homes":
   var bunkhouse:bool=(design.has("bronzeFamily") and id.get_slice("@",0) in ["forester","barracks","bronze_town"]) or (design.has("ironFamily") and id.get_slice("@",0)=="barracks")
-  if not bunkhouse:return ""
- var geometry:=Plan.plan_geometry(design);var enclosed:=[]
+  if not bunkhouse and not (id.get_slice("@",0)=="forester" and int(definition.get("era",0))>=1):return ""
+ if geometry.is_empty():geometry=Plan.plan_geometry(design)
+ # A wheel, sail axle or chimney may straddle its supporting exterior wall.
+ if type in ["waterwheel","millSails","workerChimney"]:
+  var outer:Array=geometry.walls.filter(func(wall):return wall.group=="outer")
+  if not Plan.nearest_wall(p,outer,maxf(half.x,half.y)).is_empty():return "house"
+ var enclosed:=[]
  for room in design.get("rooms",[]):enclosed.append(Plan.room_polygon(room))
  var all_floor:=true
  for corner in corners:

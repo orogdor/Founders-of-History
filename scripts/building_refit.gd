@@ -99,4 +99,7 @@ static func quote(source:Dictionary,target:String,age:int,stock:Dictionary={})->
 		site.houseDesignV354=plan;site.housePlanMode=0
 		if age==2:cost=preload("res://scripts/house_site_plans.gd").roman_cost(int(plan.siteShape),stock)
 	if source.has("freeRotationV243"):site.freeRotationV243=source.freeRotationV243
+	if source.has("tenure"):
+		for key in ["tenure","ownerFamily","ownerName","ownerAuto","ownerPerson"]:
+			if source.has(key):site[key]=source[key]
 	return {"reuse":fit,"cost":cost,"site":site}

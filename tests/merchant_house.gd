@@ -101,7 +101,7 @@ func _initialize() -> void:
 		shoppers.tick(state,source,0.2,local,get_nav,destination)
 		if home.has("foodHeld"):break
 	check(home.get("foodHeld",0)==3 and home.get("waterHeld",0)==2,"Goods lost when shop closed mid-trip")
-	var former: Dictionary=Sites.Period.get_plan("merchant_house").duplicate(true)
+	var former: Dictionary=Sites.Period.Defaults.data.merchant_house.duplicate(true)
 	former.id="house@2"
 	var edited := former.duplicate(true)
 	edited.roofHeight=77

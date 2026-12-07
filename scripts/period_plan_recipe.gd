@@ -34,6 +34,29 @@ static func set_rooms(plan: Dictionary, recipe: Dictionary, outer_door: String, 
 	plan.build = "wall"
 	plan.openSite = false
 
+# A narrow street plot can put its open workyard on either side while the
+# household's frontage continues to face the street.
+static func mirrored_workyard(plan:Dictionary,axis:float)->Dictionary:
+	var mirrored:=plan.duplicate(true)
+	var reflect:=func(p:Dictionary):p.x=2.*axis-float(p.x)
+	for room:Dictionary in mirrored.rooms:
+		reflect.call(room.a)
+		if room.type=="rect":
+			reflect.call(room.b)
+			var left:=minf(room.a.x,room.b.x)
+			room.b.x=maxf(room.a.x,room.b.x)
+			room.a.x=left
+		if str(room.get("shedHigh",""))=="east":room.shedHigh="west"
+		elif str(room.get("shedHigh",""))=="west":room.shedHigh="east"
+	for boundary:Dictionary in mirrored.inner+mirrored.fences:
+		reflect.call(boundary.a)
+		reflect.call(boundary.b)
+	for entry:Dictionary in mirrored.openings+mirrored.items:reflect.call(entry.point)
+	for vertex:Dictionary in mirrored.get("yard",[]):reflect.call(vertex)
+	if mirrored.get("yard") is Array:mirrored.yard.reverse()
+	mirrored.mirroredWorkyard=true
+	return mirrored
+
 static func set_yard_and_items(plan: Dictionary, recipe: Dictionary) -> void:
 	if recipe.has("yard"):
 		var bounds: Array = recipe.yard

@@ -99,6 +99,66 @@ static func schedule(parent:Dictionary,jobs:Array,workers:Array,count:int,flood_
  for i in chosen.size():result[slots[i]]=indices[chosen[i]]
  return result
 
+# When a distant crossing closes, keep a local shift working on the town's
+# paid curtain. The waiting workers retain their carts and their assignments.
+static func local_masonry_shift(parent:Dictionary,jobs:Array,count:int)->void:
+ var workers:Array=parent.builderAgents
+ if count<=0 or not parent.get("masonrySupplyWork",false):return
+ var sites:Dictionary={}
+ for job:Dictionary in jobs:
+  var ctx:Dictionary=job.ctx
+  if int(ctx.c)!=int(parent.c) or int(ctx.r)!=int(parent.r):continue
+  var b:Dictionary=job.building
+  if b.type=="mason" or b.type in BuilderSim.FortProfileTypes.TYPES and not job.get("owner",b).get("outerRingV184",false):
+   sites[BuilderSim.site_key(ctx,int(job.index),job.has("owner"))]=true
+ if sites.is_empty():return
+ for i in range(count,workers.size()):
+  var local:Dictionary=workers[i]
+  if int(local.c)!=int(parent.c) or int(local.r)!=int(parent.r):continue
+  if not sites.has(str(local.get("job",""))) and (float(local.get("materialLoad",0))>0. or local.get("job")!=null):continue
+  for j in count:
+   var waiting:Dictionary=workers[j]
+   if int(waiting.c)==int(parent.c) and int(waiting.r)==int(parent.r):continue
+   if waiting.get("status","") not in ["Ootab läbipääsu","Ehitusplatsile puudub tee",HIGH_WATER_WAIT]:continue
+   if local.get("job")==null:local.job=sites.keys()[0]
+   workers[j]=local
+   workers[i]=waiting
+   break
+
+ # A cart still in the home district can return its reserved load to the
+ # issuing depot and take a local job while the crossing remains closed.
+ var local_crews:=0
+ for i in mini(count,workers.size()):
+  if workers[i].has("returnForMasonry") or sites.has(str(workers[i].get("job",""))):local_crews+=1
+ for i in mini(count,workers.size()):
+  if local_crews>=mini(2,count):break
+  var w:Dictionary=workers[i]
+  var depot:Variant=w.get("materialDepot")
+  if not depot is Dictionary or w.has("returnForMasonry") or float(w.get("materialLoad",0))<=0.:continue
+  if int(w.c)!=int(parent.c) or int(w.r)!=int(parent.r) or int(depot.c)!=int(parent.c) or int(depot.r)!=int(parent.r):continue
+  if w.get("status","") not in ["Ootab läbipääsu","Ehitusplatsile puudub tee"]:continue
+  if sites.has(str(w.get("job",""))):continue
+  w.returnForMasonry=sites.keys()[local_crews%sites.size()]
+  local_crews+=1
+
+static func return_masonry_cart(parent:Dictionary,w:Dictionary,dt:float,nav_for:Callable)->bool:
+ if not w.has("returnForMasonry"):return false
+ var depot:Variant=w.get("materialDepot")
+ var index:=int(depot.get("index",-1)) if depot is Dictionary else -1
+ if index<0 or index>=parent.economy.buildings.size() or int(w.c)!=int(parent.c) or int(w.r)!=int(parent.r):
+  w.erase("returnForMasonry");return false
+ var source:Dictionary=parent.economy.buildings[index]
+ if source.type not in ["hall","warehouse"] or not source.get("ready",false) or source.get("hp",0)<=0.:
+  w.erase("returnForMasonry");return false
+ w.status="Viib ehitusmaterjalid lattu tagasi"
+ var nav:LocalNavigation=nav_for.call(parent,w)
+ if nav.move(w,Nav.door(source),dt,3.,true):
+  # Pickup leaves materialsRemaining on the original paid job until delivery.
+  # Returning the cart therefore changes neither its order nor the treasury.
+  w.materialLoad=0.;w.carried=0.;w.materialDepot=null;w.materialJob=null
+  w.job=w.returnForMasonry;w.erase("returnForMasonry")
+ return true
+
 static func tick(state: Dictionary,parent: Dictionary,dt: float,context_at: Callable,nav_for: Callable,path_for: Callable,flood_wait:Callable=Callable()) -> Dictionary:
  dt=Shifts.construction_time(parent,float(state.get("time",0)),dt)
  if dt<=0:return {}
@@ -121,6 +181,9 @@ static func tick(state: Dictionary,parent: Dictionary,dt: float,context_at: Call
   var i:int=parent.builderAgents.size();var probe:Dictionary={"workerKey":"builder:%s:%s" % [parent.id,i]};var nav:Variant=nav_for.call(parent,probe);var initial:Variant=nav.nearest(Nav.door(hall))
   if initial==null:break
   parent.builderAgents.append({"x":initial.x,"z":initial.z,"c":parent.c,"r":parent.r,"team":parent.team,"kind":"builder","workerKey":probe.workerKey,"working":false,"moving":false,"visible":true})
+ if float(state.get("time",0))>=float(parent.get("nextLocalCrewCheck",0)) and parent.get("masonrySupplyWork",false):
+  parent.nextLocalCrewCheck=float(state.get("time",0))+30.
+  local_masonry_shift(parent,jobs,count)
  var completed:=[]
  var assignments:=schedule(parent,jobs,parent.builderAgents,count,flood_wait,path_for)
  for i in parent.builderAgents.size():
@@ -135,6 +198,8 @@ static func tick(state: Dictionary,parent: Dictionary,dt: float,context_at: Call
    if travel(state,worker,parent,dt,context_at,nav_for,path_for,Nav.door(hall)):
     var idle_nav:Variant=nav_for.call(parent,worker)
     if idle_nav.move(worker,Nav.door(hall),dt,3.0,true):worker.status="Ootab järgmist ehitust";worker.visible=i<count
+   attach(parent,worker,context_at);continue
+  if return_masonry_cart(parent,worker,dt,nav_for):
    attach(parent,worker,context_at);continue
   if int(assignments[i])<0:
    worker.status=HIGH_WATER_WAIT;attach(parent,worker,context_at);continue
@@ -156,6 +221,7 @@ static func tick(state: Dictionary,parent: Dictionary,dt: float,context_at: Call
    if not travel(state,worker,ctx,dt,context_at,nav_for,path_for,Nav.door(job)):attach(parent,worker,context_at);continue
    var nav:Variant=nav_for.call(ctx,worker)
    if nav.move(worker,Nav.door(job),dt,3.0,true):
+    BuilderSim.record_masonry_work(parent,job,task.get("owner",{}),float(state.get("time",0)))
     job.materialsRemaining=maxf(0,float(job.materialsRemaining)-float(worker.materialLoad));worker.materialLoad=0.0;worker.carried=0.0
    continue
   if not travel(state,worker,ctx,dt,context_at,nav_for,path_for,Nav.door(job)):attach(parent,worker,context_at);continue
@@ -166,6 +232,7 @@ static func tick(state: Dictionary,parent: Dictionary,dt: float,context_at: Call
   var age:=clampi(int(state.ages[parent.team]),0,6);var strength:float=[1.0,1.2,1.4,1.7,1.95,2.25,2.6][age]
   var rate:=Shifts.RECIPE_RATE if parent.get("residentLife",{}).has("workPhases") else 1.
   var work:=dt*share*rate*Bonuses.national(state,int(parent.team))*strength
+  if work>0.:BuilderSim.record_masonry_work(parent,job,task.get("owner",{}),float(state.get("time",0)))
   job.workThisTick=float(job.workThisTick)+work;job.progress=float(job.get("progress",0))+work
   if task.has("owner"):
    if job.progress+0.00000001>=float(job.total):

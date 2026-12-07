@@ -47,9 +47,33 @@ func run() -> void:
 		var model := Model.from_design(design, 3, true)
 		check(not model.find_children("*","MeshInstance3D",true,false).is_empty(), id + " has no real model")
 		model.free()
-	check(count == 55, "Wrong Iron Age catalogue size")
+	check(count == 60, "Wrong Iron Age catalogue size")
 	var home := Period.get_plan("house@2")
 	check(home.rooms.size() == 3 and item_count(home,"romanBasin") == 1 and item_count(home,"romanColumn") == 4, "Open atrium house")
+	var market_service=preload("res://scripts/land_market.gd")
+	var market_size:Dictionary={"x":7.,"z":2.,"width":18.,"depth":14.}
+	for workplace in ["tannery","taberna","bakery","merchant_house","trading_post"]:
+		var id:=Period.designer_id(workplace,2)
+		var original:=Period.get_plan(id)
+		var options:=market_service.family_workyard(original,workplace,market_size,"family")
+		var mirror:Dictionary=options.first if options.first.has("mirroredWorkyard") else options.second
+		var reflected:=Plan.plan_geometry(mirror)
+		check(mirror.id==original.id and mirror.items.size()==original.items.size() and not original.has("mirroredWorkyard"),
+			workplace+" has a separate reflected working plan")
+		for cut in mirror.openings:
+			var walls:Array=reflected.walls.filter(func(wall):return wall.group==cut.group)
+			check(not Plan.nearest_wall(Plan.point(cut.point),walls,2.01).is_empty(),workplace+" reflected doorway remains attached")
+		for item in mirror.items:
+			check(not Edit.item_zone(mirror,item.type,Plan.point(item.point),reflected).is_empty(),workplace+" reflected fitting stays in its working area")
+	var saved_workroom:=Period.get_plan("bakery@2").duplicate(true)
+	saved_workroom.rooms[1].shedHigh=0.0
+	var old_roof:=market_service.family_workyard(saved_workroom,"bakery",market_size,"old roof")
+	var old_reflected:Dictionary=old_roof.first if old_roof.first.has("mirroredWorkyard") else old_roof.second
+	check(old_reflected.get("mirroredWorkyard",false) and old_reflected.rooms[1].shedHigh==0.0,
+		"A numeric roof marker in an older workroom remains usable when mirrored")
+	var view=preload("res://scripts/detail_view.gd")
+	check(view.saved_design_id("tannery",{"id":"tailor@2"})=="tailor@2" and view.saved_design_id("taberna",{"id":"merchant_house"})=="merchant_house",
+		"Previously edited workshop and tavern plans remain loadable")
 	var smithy := Period.get_plan("smith")
 	var smith_model := Model.new()
 	smith_model.rebuild(smithy)

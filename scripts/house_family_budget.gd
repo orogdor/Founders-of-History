@@ -39,7 +39,13 @@ static func shell_cost(age:int,shape:int,stock:Dictionary)->Dictionary:
 	for good:String in cost:cost[good]=ceili(float(cost[good])*[1.,1.65,2.8][shape])
 	return cost
 
-static func package(age:int,shape:int,stock:Dictionary,wallet:Dictionary)->Dictionary:
+# Families supplying their own labour build these small one-room shells.
+static func street_materials(full_cost:Dictionary)->Dictionary:
+	var cost:Dictionary={}
+	for good:String in full_cost:cost[good]=maxi(1,ceili(float(full_cost[good])*.38))
+	return cost
+
+static func package(age:int,shape:int,stock:Dictionary,wallet:Dictionary,street_home:=false)->Dictionary:
 	var original:=shell_cost(age,shape,stock)
 	var local_name:=("Puit ja savikrohv" if shape==0 else "Krohvitud kiviseinad") if age==2 else ["Puitseinad","Kiviseinad","Savikrohv","Laudvooder"][Sites.recipe(stock)] as String
 	var standard_wall:String=Sites.SITE_FINISHES[age][Sites.recipe(stock)] if age>0 and age!=2 else ""
@@ -48,17 +54,19 @@ static func package(age:int,shape:int,stock:Dictionary,wallet:Dictionary)->Dicti
 	var timber={"wood":ceili(units*.75),"clay":ceili(units*.25)}
 	var stone={"wood":ceili(units*.25),"stone":ceili(units*.9)}
 	var boards={"plank":units}
-	var timber_style:String="norseTimber" if age==3 else "wood"
-	var stone_style:String="aegeanStone" if age==1 else "romanTravertine" if age==2 else "stone"
-	candidates.append_array([{"cost":timber,"wall":timber_style,"name":"Savitäitega puitseinad"},{"cost":stone,"wall":stone_style,"name":"Kohaliku kivi müüritis"},{"cost":boards,"wall":"plank","name":"Laudvoodriga puitseinad"}])
+	var finishes:Array=Sites.SITE_FINISHES[age] if age not in [0,2] else ["wood","romanTravertine" if age==2 else "stone","plaster","plank"]
+	candidates[0].material=Sites.recipe(stock)
+	candidates.append_array([{"cost":timber,"wall":finishes[0],"material":0,"name":"Savitäitega puitseinad"},{"cost":stone,"wall":finishes[1],"material":1,"name":"Kohaliku kivi müüritis"},{"cost":boards,"wall":finishes[3],"material":3,"name":"Laudvoodriga puitseinad"}])
 	var best:Dictionary=candidates[0]
 	var best_score:=INF
 	for entry:Dictionary in candidates:
+		if street_home:entry.cost=street_materials(entry.cost)
 		if not Economy.can_afford(stock,entry.cost):continue
 		var share:=0.
 		for good:String in entry.cost:share=maxf(share,float(entry.cost[good])/maxf(1.,stock.get(good,0)))
 		var score:=price(entry.cost)*(.65 if savings(wallet)<38. else .12)+share*12.
 		if is_same(entry,candidates[0]):score-=1.5
+		if entry.material==wallet.get("preferredMaterial",-1):score-=2. if savings(wallet)>=38. else .5
 		if score<best_score:best_score=score;best=entry
 	return best
 
@@ -70,14 +78,14 @@ static func shapes(age:int,wallet:Dictionary,stock:Dictionary,prestige_lot:=fals
 	if Economy.can_afford(stock,middle) and savings(wallet)>=price(middle):return [1,0]
 	return [0]
 
-static func quote(age:int,shape:int,stock:Dictionary,wallet:Dictionary,original:Dictionary={})->Dictionary:
-	var choice:=package(age,shape,stock,wallet)
+static func quote(age:int,shape:int,stock:Dictionary,wallet:Dictionary,original:Dictionary={},street_home:=false)->Dictionary:
+	var choice:=package(age,shape,stock,wallet,street_home)
 	var cost:Dictionary=choice.cost.duplicate() if original.is_empty() else original.duplicate()
 	var label:String=choice.name if original.is_empty() else "Olemasoleva maja ümberehitus"
 	var finish:=""
 	var budget:=savings(wallet)
 	var better:=cost.duplicate()
-	better.cutstone=float(better.get("cutstone",0))+3.
+	better.cutstone=float(better.get("cutstone",0))+(2. if street_home else 3.)
 	if budget>=maxf(38.,price(better)+8.) and Economy.can_afford(stock,better):
 		cost=better;label+=" · tahutud kivi"
 		finish="aegeanSlab" if age==1 else "romanTravertine" if age==2 else "pavingSetts"
@@ -137,8 +145,8 @@ static func finish_court(city:Dictionary,b:Dictionary,age:int)->String:
 	held[good]=maxf(0.,owned-2.);wallet.privateMaterials=held
 	wallet.gold-=fee;stock.gold=float(stock.get("gold",0))+fee
 	wallet.erase("materialOrder")
-	plan.yardSurface="aegeanSlab" if age==1 else "romanMosaic"
+	plan.yardSurface=["stone","aegeanSlab","romanMosaic","medievalMasonry","pavingSetts","pavingSetts","boardConcrete"][clampi(age,0,6)]
 	plan.luxuryInlay=good
-	plan.familyFinish="Pronksäärisega kivitee" if age==1 else "Kivimosaiik vääriskiviaktsentidega"
+	plan.familyFinish="Pronksäärisega kivitee" if age==1 else "Kivimosaiik vääriskiviaktsentidega" if age==2 else "Meistri laotud õuekivisillutis"
 	b.ownerInvestments=int(b.get("ownerInvestments",0))+1
 	return "valmis"

@@ -113,6 +113,61 @@ static func road_level(strength: float) -> int:
 func herd_open(x: float,z: float) -> bool:
 	return is_open(x,z) and not herd_fences.has(index(x,z))
 
+# Residents share a native path grid for daily commutes. Rebuild walls on
+# navigation edits, and sample changing footpaths at walking-time intervals.
+var walking_source:LocalNavigation
+var walking_grid:AStarGrid2D
+var walking_revision:=-1
+var walking_road_time:=-INF
+var walking_roads:=PackedInt32Array()
+var district_passages:Dictionary={}
+
+func walk_route(from:Dictionary,to:Dictionary)->Variant:
+	# Workers keep independent movement cursors but can query their tile's shared graph.
+	if walking_source!=null and mask==walking_source.mask:
+		walking_source.trail_time=maxf(walking_source.trail_time,trail_time)
+		return walking_source.walk_route(from,to)
+	var a:Variant=nearest(from)
+	var b:Variant=nearest(to)
+	if a==null or b==null:return null
+	if a==b:return [b]
+	if not reachable(a,b):return null
+	if walking_grid==null or walking_revision!=revision:
+		walking_grid=AStarGrid2D.new()
+		walking_grid.region=Rect2i(min_x,min_z,width,height)
+		walking_grid.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+		walking_grid.default_compute_heuristic=AStarGrid2D.HEURISTIC_OCTILE
+		walking_grid.default_estimate_heuristic=AStarGrid2D.HEURISTIC_OCTILE
+		walking_grid.update()
+		walking_grid.fill_weight_scale_region(walking_grid.region,MAX_ROAD_BOOST)
+		for row in height:
+			var start:=-1
+			for col in width+1:
+				if col<width and mask[row*width+col]==0:
+					if start<0:start=col
+				elif start>=0:
+					walking_grid.fill_solid_region(Rect2i(min_x+start,min_z+row,col-start,1),true)
+					start=-1
+		walking_revision=revision
+		walking_roads.clear()
+		walking_road_time=-INF
+	if trail_time-walking_road_time>=30.:
+		for cell in walking_roads:
+			walking_grid.set_point_weight_scale(Vector2i(min_x+cell%width,min_z+floori(float(cell)/width)),MAX_ROAD_BOOST)
+		walking_roads.clear()
+		for key in heat:
+			var cell:=int(key)
+			if cell<0 or cell>=mask.size() or mask[cell]==0:continue
+			var level:=road_level(road_strength(cell))
+			if level==0:continue
+			walking_grid.set_point_weight_scale(Vector2i(min_x+cell%width,min_z+floori(float(cell)/width)),MAX_ROAD_BOOST/ROAD_SPEEDS[level])
+			walking_roads.append(cell)
+		walking_road_time=trail_time
+	var result:Array=[]
+	for cell:Vector2i in walking_grid.get_id_path(Vector2i(a.x,a.z),Vector2i(b.x,b.z)):
+		result.append({"x":cell.x,"z":cell.y})
+	return result if not result.is_empty() else null
+
 func route(from: Dictionary,to: Dictionary,prefer_roads := true,avoid_roads:=false) -> Variant:
 	var a: Variant = nearest(from)
 	var b: Variant = nearest(to)
@@ -240,6 +295,8 @@ static func door(building: Dictionary) -> Dictionary:
 	return {"x":building.x,"z":building.z+(float(size.rz) if size!=null else 2.5)+1.15}
 
 func paint(x: float,z: float,rx: float,rz: float,circle: bool) -> void:
+	if not access_components.is_empty():access_components=PackedInt32Array()
+	walking_revision=-1
 	for zz in range(floori(z-rz),ceili(z+rz)+1):
 		for xx in range(floori(x-rx),ceili(x+rx)+1):
 			if circle:
@@ -248,29 +305,81 @@ func paint(x: float,z: float,rx: float,rz: float,circle: bool) -> void:
 			var i := index(xx,zz)
 			if i>=0:mask[i]=0
 
-func add_herd_fences(building: Dictionary) -> void:
+func add_herd_fences(building: Dictionary, shared:Variant=null) -> void:
 	var design: Dictionary=building.get("houseDesignV354",{})
 	if design.get("fences",[]).is_empty():return
 	var origin:=FenceCollision.origin(design)
 	var position:=Vector2(building.x,building.z)
 	var angle:=-float(building.get("buildingRotationV228",0.0))
-	for fence: Dictionary in FencePlans.layout(design):
+	var fit:Dictionary=preload("res://data/building_fits.json").data.get(design.get("id",""),{})
+	var scale:=Vector2.ONE/FenceGeometry.PX_PER_M
+	if not fit.is_empty():
+		var shell_scale:=preload("res://scripts/shared_yard_walls.gd").house_scale(building) if building.type=="house" else Vector2.ONE
+		scale*=Vector2(fit.scale[0],fit.scale[2])*shell_scale
+		position+=(Vector2(fit.offset[0],fit.offset[2])*shell_scale).rotated(angle)
+	if shared!=null:design=design.merged({"fences":shared},true)
+	var fences:=FencePlans.layout(design)
+	var open_posts:Dictionary={}
+	for fence:Dictionary in fences:
+		if fence.kind=="gateLine" and fence.get("open",true):
+			open_posts[Vector2i(FenceGeometry.point(fence.a).round())]=true
+			open_posts[Vector2i(FenceGeometry.point(fence.b).round())]=true
+	for fence: Dictionary in fences:
 		if fence.kind=="gateLine" and fence.get("open",true):continue
-		var a:=position+((FenceGeometry.point(fence.a)-origin)/FenceGeometry.PX_PER_M).rotated(angle)
-		var b:=position+((FenceGeometry.point(fence.b)-origin)/FenceGeometry.PX_PER_M).rotated(angle)
+		var private_boundary:bool=fence.get("domesticWall",false) or (building.get("streetHome",false) and design.has("lotOrigin") and fence.kind in ["rail","stoneLine","palisadeLine"])
+		var a:=position+((FenceGeometry.point(fence.a)-origin)*scale).rotated(angle)
+		var b:=position+((FenceGeometry.point(fence.b)-origin)*scale).rotated(angle)
+		var open_start:=open_posts.has(Vector2i(FenceGeometry.point(fence.a).round()))
+		var open_end:=open_posts.has(Vector2i(FenceGeometry.point(fence.b).round()))
+		var direction:=b-a
 		for z in range(floori(minf(a.y,b.y)-1),ceili(maxf(a.y,b.y)+1)+1):
 			for x in range(floori(minf(a.x,b.x)-1),ceili(maxf(a.x,b.x)+1)+1):
 				var point:=Vector2(x,z)
 				var i:=index(x,z)
-				if i>=0 and point.distance_to(Geometry2D.get_closest_point_to_segment(point,a,b))<=0.74:herd_fences[i]=true
+				if i<0:continue
+				var distance:=point.distance_to(Geometry2D.get_closest_point_to_segment(point,a,b))
+				if distance<=.74:herd_fences[i]=true
+				if private_boundary and distance<=.63:
+					# A diagonal opening can fall between four grid cells. Use
+					# the actual post radius on the passage side of each jamb.
+					var in_opening:bool=(open_start and (point-a).dot(direction)<0.) or (open_end and (point-b).dot(direction)>0.)
+					if not in_opening or distance<=.32:mask[i]=0
+
+# An occupied courtyard has walkable space between its house and street
+# gate. The general bounding box would block that space on diagonal plots.
+func paint_courtyard_rooms(building:Dictionary)->void:
+	var plan:Dictionary=building.houseDesignV354
+	var fit:Dictionary=preload("res://data/building_fits.json").data[plan.id]
+	var scale:=Vector2(fit.scale[0],fit.scale[2])/FenceGeometry.PX_PER_M
+	var offset:=Vector2(fit.offset[0],fit.offset[2])
+	var origin:=FenceCollision.origin(plan)
+	var position:=Vector2(building.x,building.z)
+	var yaw:=-float(building.get("buildingRotationV228",0.))
+	for room:Dictionary in plan.rooms:
+		var footprint:=FenceGeometry.room_polygon(room)
+		if footprint.size()<3:continue
+		for i in footprint.size():footprint[i]=position+((footprint[i]-origin)*scale+offset).rotated(yaw)
+		for poly:PackedVector2Array in Geometry2D.offset_polygon(footprint,.28):
+			var box:=Rect2(poly[0],Vector2.ZERO)
+			for vertex:Vector2 in poly:box=box.expand(vertex)
+			for z in range(ceili(box.position.y),floori(box.end.y)+1):
+				for x in range(ceili(box.position.x),floori(box.end.x)+1):
+					var cell:=index(x,z)
+					if cell>=0 and Geometry2D.is_point_in_polygon(Vector2(x,z),poly):mask[cell]=0
 
 func rebuild(buildings: Array,resources: Array) -> void:
+	var courtyard_sites:Array=[]
 	var previous_mask:=mask
+	var previous_components:=access_components
+	var previous_graph_revision:=walking_revision
+	access_components=PackedInt32Array()
 	mask=base.duplicate()
 	herd_fences.clear()
-	for b in buildings:
+	var shared:=preload("res://scripts/shared_yard_walls.gd").effective(buildings)
+	for building_index in buildings.size():
+		var b:Dictionary=buildings[building_index]
 		if b.get("virtual",false) or float(b.get("hp",1))<=0:continue
-		if b.get("ready",true):add_herd_fences(b)
+		if b.get("ready",true):add_herd_fences(b,shared.get(building_index))
 		if b.type in FortProfile.WALLS:
 			var ext:=wall_footprint(b,1.25);var angle:=FortProfile.angle(b);var c:=cos(angle);var s:=sin(angle)
 			var half:=FortProfile.span(b)/2+0.55
@@ -297,6 +406,10 @@ func rebuild(buildings: Array,resources: Array) -> void:
 					if b.get("wallAxis",false):paint(b.x,float(b.z)+side*offset,0.95,post,false)
 					else:paint(float(b.x)+side*offset,b.z,post,0.95,false)
 			continue
+		if b.type=="house" and b.get("ready",true) and b.get("houseDesignV354",{}).get("fences",[]).any(func(f):return f.get("domesticWall",false)):
+			paint_courtyard_rooms(b)
+			courtyard_sites.append(b)
+			continue
 		var size: Variant = clearance(b)
 		if size!=null:paint(b.x,b.z,size.rx,size.rz,false)
 	for resource in resources:
@@ -304,6 +417,13 @@ func rebuild(buildings: Array,resources: Array) -> void:
 			paint(resource.x,resource.z,3.0,3.0,true)
 	# Trees can be cleared for construction. Keep them in the walking mask.
 	site_mask=mask.duplicate()
+	# Keep the former building clearance when surveying land for a new site.
+	for b:Dictionary in courtyard_sites:
+		var extent:Dictionary=clearance(b)
+		for z in range(ceili(b.z-extent.rz),floori(b.z+extent.rz)+1):
+			for x in range(ceili(b.x-extent.rx),floori(b.x+extent.rx)+1):
+				var cell:=index(x,z)
+				if cell>=0:site_mask[cell]=0
 	for resource in resources:
 		if resource.kind=="tree" and not resource.get("removed",false) and float(resource.get("amount",0))>0:
 			paint(resource.x,resource.z,1.4,1.4,true)
@@ -319,11 +439,18 @@ func rebuild(buildings: Array,resources: Array) -> void:
 		revision+=1
 		cached_goal="";cached_path.clear()
 		access_components=PackedInt32Array()
+	else:
+		access_components=previous_components
+		walking_revision=previous_graph_revision
 
 # Preserve the routes that already connect the hall to building doors, workers
 # carrying goods and cargo. The baseline components are reused until rebuild.
 func label_access_components() -> void:
 	if access_components.size() == mask.size():return
+	if walking_source!=null and mask==walking_source.mask:
+		walking_source.label_access_components()
+		access_components=walking_source.access_components
+		return
 	# All cells in an open horizontal run are connected. Between consecutive
 	# rows, only runs with at least one overlapping column can connect.
 	var parents := PackedInt32Array([0])
@@ -391,6 +518,39 @@ func open_perimeter(rect: Rect2i) -> bool:
 		if mask[low.y*width+x]==0 or mask[high.y*width+x]==0:return false
 	for z in range(low.y+1,high.y):
 		if mask[z*width+low.x]==0 or mask[z*width+high.x]==0:return false
+	return true
+
+# Reserve a public route to the same tower doorstep after a private lot is
+# enclosed. A route through the family's gate is not public access.
+func preserves_tower_paths(parcel:PackedVector2Array,buildings:Array)->bool:
+	if parcel.size()<3:return true
+	var entrances:Array=[]
+	var source:Variant=null
+	for b:Dictionary in buildings:
+		if b.get("virtual",false) or b.get("hp",0)<=0:continue
+		if b.type in FortProfile.TOWERS:entrances.append(door(b))
+		if b.type=="hall" or (source==null and b.type in FortProfile.GATES):source=door(b)
+	if entrances.is_empty() or source==null:return true
+	var bounds:=Rect2(parcel[0],Vector2.ZERO)
+	for v in parcel:bounds=bounds.expand(v)
+	var start:=Vector2i(bounds.position.floor())
+	var box:=Rect2i(start,Vector2i(bounds.end.ceil())-start+Vector2i.ONE)
+	if open_perimeter(box) and not (entrances+[source]).any(func(p):return box.grow(2).has_point(Vector2i(roundi(p.x),roundi(p.z)))):return true
+	var origin:Variant=nearest(source,3)
+	if origin==null:return true
+	var targets:Array=[]
+	for entry:Dictionary in entrances:
+		var p:Variant=nearest(entry,2)
+		if p!=null and reachable(origin,p):targets.append(p)
+	if targets.is_empty():return true
+	var cells:=mask.duplicate()
+	for z in range(box.position.y,box.end.y):
+		for x in range(box.position.x,box.end.x):
+			var k:=index(x,z)
+			if k>=0 and Geometry2D.is_point_in_polygon(Vector2(x,z),parcel):cells[k]=0
+	var outside:=from_base_mask(min_x,min_z,width,height,cells)
+	for p:Dictionary in targets:
+		if not outside.reachable(origin,p):return false
 	return true
 
 func preserves_access(candidate: Dictionary,buildings: Array,workers: Dictionary,cargo: Array) -> bool:
@@ -522,7 +682,10 @@ func move(agent: Dictionary,target: Dictionary,dt: float,speed := 3.0,citizen :=
 	var key := str(goal.x)+":"+str(goal.z)
 	if cached_goal!=key:
 		var distance := sqrt(pow(float(agent.x)-goal.x,2)+pow(float(agent.z)-goal.z,2))
-		var route_result: Variant = [goal] if not citizen and distance<3 and clear_line(agent,goal) else route(agent,goal)
+		var route_result: Variant
+		if citizen:route_result=walk_route(agent,goal)
+		elif distance<3 and clear_line(agent,goal):route_result=[goal]
+		else:route_result=route(agent,goal)
 		cached_path = route_result if route_result!=null else []
 		cached_goal=key;failed_time=0.0
 	var remaining_distance := sqrt(pow(float(agent.x)-goal.x,2)+pow(float(agent.z)-goal.z,2))
@@ -563,6 +726,9 @@ func clone_for_agent() -> LocalNavigation:
 	# grid here does one callable invocation per cell for every worker clone.
 	var copy := LocalNavigation.new(min_x,min_z,width,height)
 	copy.base=base.duplicate();copy.mask=mask.duplicate()
+	copy.walking_source=walking_source if walking_source!=null else self
+	copy.revision=revision
+	copy.access_components=access_components
 	copy.site_mask=site_mask
 	copy.heat=heat;copy.heat_last=heat_last;copy.trail_time=trail_time
 	copy.trail_world=trail_world

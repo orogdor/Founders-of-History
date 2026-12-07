@@ -80,7 +80,12 @@ func district_commute()->void:
 	verify(not path.is_empty() and Vector2(path.back()[0],path.back()[1])==Vector2(149,19),"A real resident can walk from the center to an adjacent district")
 	var water:=Nav.new(-112,-97,225,195,func(x,_z):return x> -104)
 	navs[Vector2i.RIGHT]=water
-	verify(Residents.Commutes.route(Vector2(86,3),Vector2(149,19),navs).is_empty(),"A flooded district seam cannot be crossed on foot")
+	var inaccessible:Dictionary={}
+	verify(Residents.Commutes.route(Vector2(86,3),Vector2(149,19),navs,inaccessible).is_empty(),"A flooded district seam cannot be crossed on foot")
+	verify(inaccessible.size()==1,"An inaccessible pair of land components is remembered")
+	verify(Residents.Commutes.route(Vector2(75,4),Vector2(155,20),navs,inaccessible).is_empty() and inaccessible.size()==1,"Other families reuse the same failed district crossing")
+	navs[Vector2i.RIGHT]=east
+	verify(not Residents.Commutes.route(Vector2(75,4),Vector2(155,20),navs,{}).is_empty(),"Revising the district map allows the newly connected walk")
 
 func builder_routes()->void:
 	var builders=preload("res://scripts/builder_sim.gd")

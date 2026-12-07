@@ -24,7 +24,11 @@ static func covered(slot:Dictionary,buildings:Array,ready:=false)->bool:
 	if slot.type in Profile.GATES+Profile.TOWERS:
 		for b:Dictionary in buildings:
 			if float(b.get("hp",0))<=0 or b.get("virtual",false) or (ready and not b.get("ready",false)):continue
-			if (b.type in Profile.GATES if slot.type in Profile.GATES else b.type in Profile.TOWERS) and Vector2(b.x,b.z).distance_to(Vector2(slot.x,slot.z))<1.6:return true
+			if Vector2(b.x,b.z).distance_to(Vector2(slot.x,slot.z))>=1.6:continue
+			if slot.type in Profile.TOWERS:
+				if b.type in Profile.TOWERS:return true
+			elif b.type in Profile.GATES:return true
+			elif not b.get("disabled",false) and b.type in Profile.WALLS and b.get("wallUpgradeV184") is Dictionary and b.wallUpgradeV184.get("roadGateConversion",false):return true
 		return false
 	var ends:=Wall.end_points(slot)
 	for i in 9:

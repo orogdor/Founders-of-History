@@ -67,7 +67,7 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,fin
    trainer_nav.trail_time=base.trail_time
    if trainer_nav.move(worker,Nav.door(target),work_dt,3.0,true):
     worker.working=true;worker.action="build" if ship_job else "train";worker.heading=atan2(float(target.x)-float(worker.x),float(target.z)-float(worker.z))
-    worked=work_dt
+    worked=work_dt*float(target.get("fixtureOutput",1.))
  job.progress=minf(float(job.total),float(job.progress)+worked)
  if float(job.progress)+0.00000001<float(job.total):return {}
  if ship_job:

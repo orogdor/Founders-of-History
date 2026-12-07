@@ -286,6 +286,23 @@ static func end_join(first: Dictionary,second: Dictionary) -> bool:
 
 static func visible_spans(wall: Dictionary,buildings: Array) -> Array:
  var ranges: Array=[Vector2(-Profile.span(wall)*.5-float(wall.get("cliffEmbedStartV179",0)),Profile.span(wall)*.5+float(wall.get("cliffEmbedEndV179",0)))]
+ # Butt the last logs into the gatepost when a sampled curve ends a
+ # fraction of a metre short. The central traffic lane stays open.
+ if wall.type=="palisade":
+  var ends:=end_points(wall)
+  var axis:Vector2=(ends[1]-ends[0]).normalized()
+  for gate:Dictionary in buildings:
+   if gate.get("type","")!="woodgate" or gate.get("virtual",false) or not gate.get("ready",false) or float(gate.get("hp",0))<=0 or gate.get("team")!=wall.get("team"):continue
+   if point(wall).distance_squared_to(point(gate))>225.:continue
+   for side:float in [-1.,1.]:
+    var jamb:=Profile.world_point(Vector2(side*Profile.span(gate)*.5,0),gate)
+    for i in 2:
+     var delta:Vector2=jamb-ends[i]
+     if delta.length_squared()>.81:continue
+     var reach:=delta.dot(axis)*(-1. if i==0 else 1.)+.10
+     if reach<=0.:continue
+     if i==0:ranges[0].x=minf(ranges[0].x,-Profile.span(wall)*.5-reach)
+     else:ranges[0].y=maxf(ranges[0].y,Profile.span(wall)*.5+reach)
  for tower: Dictionary in buildings:
   if tower.get("type","") not in Profile.TOWERS or not tower.get("ready",false) or float(tower.get("hp",0))<=0 or tower.get("team",-1)!=wall.get("team",-2) or not tower_joins(tower,wall):continue
   # Slab intersection with the actual tower footprint, in tower coordinates.

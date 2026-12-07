@@ -1,5 +1,6 @@
 class_name AINavy
 extends RefCounted
+const Settlement=preload("res://scripts/settlement_rules.gd")
 const District=preload("res://scripts/district_context.gd")
 const Naval=preload("res://scripts/naval_rules.gd")
 const Diplomacy=preload("res://scripts/diplomacy_rules.gd")
@@ -174,10 +175,7 @@ static func colonial_voyage(state: Dictionary,ship: Dictionary,settler: Dictiona
    if c<0 or r<0 or c>=Grid.COLS or r>=Grid.ROWS or territory.has(key):continue
    var cell: Dictionary=cells[r*Grid.COLS+c]
    if not cell.land or cell.get("mountain",false):continue
-   var valid:=true
-   for city in state.cities:
-    if maxi(absi(c-int(city.c)),absi(r-int(city.r)))<10:valid=false;break
-   if not valid:continue
+   if not Settlement.spaced(c,r,state.cities):continue
    if prepare_cell.is_valid():prepare_cell.call(cell)
    for dir in Grid.DIRECTIONS:
     var water:=Vector2i(c+dir.x,r+dir.y)

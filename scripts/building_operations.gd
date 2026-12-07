@@ -5,6 +5,8 @@ const Nav=preload("res://scripts/local_navigation.gd")
 const Farming=preload("res://scripts/farming.gd")
 const Economy=preload("res://scripts/economy_rules.gd")
 const Fortifications=preload("res://scripts/fortifications.gd")
+const Housing=preload("res://scripts/housing_rules.gd")
+const FamilyBudget=preload("res://scripts/house_family_budget.gd")
 const WALLS:=["palisade","stonewall","reinforced_wall"]
 const GATES:=["woodgate","gatehouse"]
 
@@ -21,6 +23,7 @@ static func overlaps(a: Dictionary,ar: Variant,b: Dictionary,br: Variant) -> boo
 
 static func rotate(state: Dictionary,city: Dictionary,building: Dictionary,passable: Callable) -> Dictionary:
 	if not valid(state,city,building):return {"error":"Vali oma linna hoone."}
+	if building.has("retainedLot"):return {"error":"Ehitis on seotud pere krundi piiridega."}
 	if building.type in ["bridge","dock","fisher","harbor"] or building.has("landEntry") or building.has("accessEntry"):return {"error":"Selle ehitise asend sõltub maastikust või põllu kujust."}
 	if building.get("wallUpgradeV184")!=null:return {"error":"Oota müüri uuendamise lõppu."}
 	if state.has("units") and not Fortifications.guards(state,city,building).is_empty():return {"error":"Kutsu esmalt müüril olevad sõdurid tagasi."}
@@ -64,7 +67,7 @@ static func remap_index(value: Variant,removed: int,hall: int) -> Variant:
 	var index:=int(value)
 	return maxi(0,hall) if index==removed else index-1 if index>removed else index
 
-static func household_extension(plan:Dictionary)->Dictionary:
+static func household_extension(plan:Dictionary,age:=0)->Dictionary:
 	var props:=preload("res://scripts/city_properties.gd")
 	var bed:=props.free_place(plan,"bed")
 	if not bed.is_empty():
@@ -93,6 +96,37 @@ static func household_extension(plan:Dictionary)->Dictionary:
 			design.openings.append({"type":"door","group":"inner","style":"plank","point":geometry.dict_point(join)})
 			design.items.append({"type":"bed","point":geometry.dict_point(middle)})
 			return {"design":design,"materials":{"wood":6,"clay":4},"label":"Uus magamiskamber"}
+	return upper_household_extension(plan,yard,age)
+
+static func upper_household_extension(plan:Dictionary,yard:PackedVector2Array,age:int)->Dictionary:
+	if not Housing.upper_storey_allowed(age) or plan.has("upper") or yard.size()<3:return {}
+	var geometry:=preload("res://scripts/house_plan_geometry.gd")
+	var lot:=preload("res://scripts/house_free_lot.gd")
+	var ground_door:=lot.align_front(plan)
+	for room:Dictionary in plan.rooms:
+		if room.type!="rect":continue
+		var box:=lot.bounds(geometry.room_polygon(room))
+		if minf(box.size.x,box.size.y)<89.:continue
+		for side:Vector2 in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP]:
+			var end:=box.get_center()+box.size*.5*side
+			var start:=end+side*128.
+			var stairs:=lot.rect_points(Rect2(start,Vector2.ZERO).expand(end).grow(23.))
+			if not Geometry2D.clip_polygons(stairs,yard).is_empty():continue
+			if Geometry2D.is_point_in_polygon(ground_door,stairs):continue
+			if plan.rooms.any(func(other):return not is_same(room,other) and not Geometry2D.intersect_polygons(stairs,geometry.room_polygon(other)).is_empty()):continue
+			if plan.items.any(func(item):return Geometry2D.is_point_in_polygon(geometry.point(item.point),stairs)):continue
+			var upper_room:Dictionary={"type":"rect","a":geometry.dict_point(box.position),"b":geometry.dict_point(box.end)}
+			var upper:Dictionary={"rooms":[upper_room],"inner":[],"openings":[{"type":"door","group":"outer","style":"plank","point":geometry.dict_point(end)}],
+				"stairs":{"start":geometry.dict_point(start),"end":geometry.dict_point(end)},"items":[{"type":"bed","point":geometry.dict_point(box.get_center())}],
+				"wallStyle":"plank","wallScale":90.,"roofForm":plan.get("roofForm","gable"),"roofMat":plan.get("roofMat","reed"),"roofHeight":plan.get("roofHeight",75.),"build":"wall","base":"none","porch":"none"}
+			var design:=plan.duplicate(true);design.upper=upper
+			var survey:=upper.duplicate()
+			survey.roofMat={"romanTile":"tile","norseShingle":"shingle"}.get(upper.roofMat,upper.roofMat)
+			var materials:=preload("res://scripts/house_plan_survey.gd").estimate(survey)
+			# Charge for the stair as well as the new room, not for the existing lower floor.
+			materials.wood=maxi(1,int(materials.get("wood",0)))+3+int(materials.get("reed",0))
+			materials.erase("reed")
+			return {"design":design,"materials":materials,"label":TranslationServer.translate("Upper-floor bedroom")}
 	return {}
 
 static func house_upgrade_preview(state: Dictionary,city: Dictionary,building: Dictionary,allow_ai:=false) -> Dictionary:
@@ -100,23 +134,25 @@ static func house_upgrade_preview(state: Dictionary,city: Dictionary,building: D
 	if allow_ai:eligible=not building.is_empty() and not building.get("virtual",false) and float(building.get("hp",0))>0 and building in city.economy.buildings
 	if not eligible or building.type!="house" or not building.get("ready",false) or int(building.get("houseUpgradeLevelV218",0))>=1:
 		return {"error":"Seda elamut ei saa enam täiustada."}
+	var parent:=FamilyBudget.parent_of(state,city)
+	var private:bool=building.get("tenure","")=="private"
+	if private and not Housing.extensions_allowed(parent):
+		return {"error":TranslationServer.translate("Private home extensions are paused in this town.")}
+	var wallet:Dictionary=parent.get("familyAccounts",{}).get(str(building.get("ownerFamily","")),{}) if private else {}
 	if building.get("houseDesignV354",{}).has("lotOrigin"):
 		var design:Dictionary=building.houseDesignV354
-		var extension:=household_extension(design)
+		var extension:=household_extension(design,int(state.ages[city.team]))
 		if extension.is_empty():return {"error":"Krundile ei mahu lisamagamiskoht ega kamber."}
-		var budget:=preload("res://scripts/house_family_budget.gd")
-		var parent:=budget.parent_of(state,city)
-		var wallet:Dictionary=parent.get("familyAccounts",{}).get(str(building.get("ownerFamily","")),{})
 		var stock:Dictionary=city.economy.realms[city.team].resources
 		var materials:Dictionary=extension.materials.duplicate()
 		if materials.has("clay") and (stock.get("clay",0)<materials.clay or design.get("wallStyle","") in ["stone","romanTravertine","aegeanStone"]):
 			materials.stone=materials.clay;materials.erase("clay")
 		if materials.has("wood") and stock.get("wood",0)<materials.wood and stock.get("plank",0)>=materials.wood:
 			materials.plank=materials.wood;materials.erase("wood")
-		var quote:=budget.quote(int(state.ages[city.team]),int(design.siteShape),stock,wallet,materials)
-		if not wallet.is_empty() and budget.savings(wallet)<quote.fee:return {"error":"Pere kogub ümberehituseks %.0f kulda."%quote.fee}
-		if not str(quote.finish).is_empty() and not design.has("luxuryInlay"):budget.apply_finish(extension.design,quote)
-		return {"cost":quote.cost,"fee":quote.fee,"design":extension.design,"label":extension.label,"capacityMultiplier":1.5,"capacityGain":2,"level":1}
+		var quote:=FamilyBudget.quote(int(state.ages[city.team]),int(design.siteShape),stock,wallet,materials)
+		if private and FamilyBudget.savings(wallet)<quote.fee:return {"error":TranslationServer.translate("The family cannot yet afford this extension.")}
+		if not str(quote.finish).is_empty() and not design.has("luxuryInlay"):FamilyBudget.apply_finish(extension.design,quote)
+		return {"cost":quote.cost,"fee":quote.fee if private else 0.,"design":extension.design,"label":extension.label,"capacityMultiplier":1.5,"capacityGain":2,"level":1}
 	if city.has("districtOf"):
 		return {"error":"Elamu peab asuma peamaja ruudul."}
 	if int(state.ages[city.team])<4:
@@ -135,24 +171,60 @@ static func house_upgrade_preview(state: Dictionary,city: Dictionary,building: D
 	for key in Economy.DATA.data.buildings.house.cost:
 		var amount:=float(Economy.DATA.data.buildings.house.cost[key])
 		if amount>0:cost[key]=ceili(amount*0.5)
-	return {"cost":cost,"capacityMultiplier":1.5,"capacityGain":2,"level":1}
+	var fee:=FamilyBudget.price(cost) if private else 0.
+	if private and FamilyBudget.savings(wallet)<fee:return {"error":TranslationServer.translate("The family cannot yet afford this extension.")}
+	return {"cost":cost,"fee":fee,"capacityMultiplier":1.5,"capacityGain":2,"level":1}
 
 static func upgrade_house(state: Dictionary,city: Dictionary,building: Dictionary,allow_ai:=false) -> Dictionary:
 	var plan:=house_upgrade_preview(state,city,building,allow_ai)
 	if plan.has("error"):return plan
 	var expanded:=building.duplicate();expanded.houseUpgradeLevelV218=1
 	if plan.has("design"):expanded.houseDesignV354=plan.design;expanded.shellScale=[1.,1.,1.]
-	if not UrbanParcels.change_clear(building,expanded,city.economy.buildings,UrbanParcels.View.Period.campaign_age(state,int(city.team))):
+	var age:=UrbanParcels.View.Period.campaign_age(state,int(city.team))
+	var plot_error:=house_boundary_error(building,expanded,age)
+	if not plot_error.is_empty():return {"error":plot_error}
+	if not UrbanParcels.change_clear(building,expanded,city.economy.buildings,age):
 		return {"error":"Laiem katus ei mahu naaberhoonete vahele."}
 	var stock: Dictionary=city.economy.realms[city.team].resources
 	if not Economy.can_afford(stock,plan.cost):return {"error":"Elamu täiustamiseks ei jätku materjale."}
 	Economy.spend_resources(stock,plan.cost);building.houseUpgradeLevelV218=1
 	if plan.has("design"):
 		building.houseDesignV354=plan.design;building.shellScale=expanded.shellScale
-		var budget:=preload("res://scripts/house_family_budget.gd")
-		budget.pay(budget.parent_of(state,city),str(building.get("ownerFamily","")),plan.fee,building)
 		preload("res://scripts/city_properties.gd").refresh_fittings(building,int(state.ages[city.team]))
+	if float(plan.get("fee",0.))>0.:
+		FamilyBudget.pay(FamilyBudget.parent_of(state,city),str(building.get("ownerFamily","")),plan.fee,building)
 	return {"upgrade":true,"cost":plan.cost,"capacityMultiplier":1.5,"capacityGain":2}
+
+static func house_boundary_error(before:Dictionary,after:Dictionary,age:int)->String:
+	var Sites:=preload("res://scripts/house_site_plans.gd")
+	var boundary:=Sites.saved_parcel(before)
+	if boundary.size()<3:return ""
+	var old_outside:=0.
+	var new_outside:=0.
+	for piece:PackedVector2Array in Geometry2D.clip_polygons(UrbanParcels.outline(before,age),boundary):old_outside+=Sites.FreeLot.area(piece)
+	for piece:PackedVector2Array in Geometry2D.clip_polygons(UrbanParcels.outline(after,age),boundary):new_outside+=Sites.FreeLot.area(piece)
+	return TranslationServer.translate("The extension would cross the plot boundary.") if new_outside>old_outside+.03 else ""
+
+static func home_redesign_error(state:Dictionary,city:Dictionary,building:Dictionary,before:Dictionary,after:Dictionary)->String:
+	if building.type!="house":return ""
+	var age:=UrbanParcels.View.Period.campaign_age(state,int(city.team))
+	if not before.has("upper") and after.has("upper") and not Housing.upper_storey_allowed(age):
+		return TranslationServer.translate("This era does not yet support an upper floor.")
+	if building.get("tenure","")=="private" and Housing.structural_change(before,after) and not Housing.extensions_allowed(FamilyBudget.parent_of(state,city)):
+		return TranslationServer.translate("Private home extensions are paused in this town.")
+	if before.has("lotOrigin"):
+		for key:String in ["lotOrigin","lotGate","yard"]:
+			if before.get(key)!=after.get(key):return TranslationServer.translate("Keep the existing plot boundary and gate.")
+		var FreeLot:=preload("res://scripts/house_free_lot.gd")
+		if not FreeLot.align_front(before).is_equal_approx(FreeLot.align_front(after)):
+			return TranslationServer.translate("Keep the original entrance from the street.")
+	if Housing.structural_change(before,after):
+		var proposed:=building.duplicate();proposed.houseDesignV354=after
+		var error:=house_boundary_error(building,proposed,age)
+		if not error.is_empty():return error
+		if not UrbanParcels.change_clear(building,proposed,city.economy.buildings,age):
+			return TranslationServer.translate("The changed house would overlap a neighbouring building.")
+	return ""
 
 static func unused_construction_materials(building: Dictionary) -> Dictionary:
 	if building.get("ready", false):
@@ -278,6 +350,12 @@ static func finish_wall_upgrade(owner: Dictionary) -> void:
 	var upgrade:Dictionary=owner.wallUpgradeV184
 	if owner.get("extendedPalisadeV166",false) and not owner.get("palisadeSpanV167",0) and owner.type in WALLS:owner.palisadeSpanV167=14
 	owner.type=upgrade.targetType
+	if upgrade.get("roadGateConversion",false):
+		owner.erase("extendedPalisadeV166")
+		owner.palisadeSpanV167=7.
+		owner.wallAngleV175=upgrade.wallAngleV175
+		if owner.has("buildingRotationV228"):owner.buildingRotationV228=upgrade.wallAngleV175
+		owner.historicPalisadeV166=true
 	owner.fortificationEra=int(upgrade.get("targetEra",maxi(1,int(owner.get("fortificationEra",1))) if owner.type in ["stonewall","reinforced_wall","stonetower","gatehouse"] else int(owner.get("fortificationEra",0))))
 	if int(upgrade.get("targetTier",0))>0:owner.woodFortTierV1757=upgrade.targetTier
 	else:owner.erase("woodFortTierV1757")

@@ -1,0 +1,92 @@
+extends SceneTree
+
+const Settlement=preload("res://scripts/settlement_rules.gd")
+const Growth=preload("res://scripts/residential_growth.gd")
+const Economy=preload("res://scripts/economy_rules.gd")
+const Movement=preload("res://scripts/world_movement.gd")
+
+func _initialize()->void:
+	run.call_deferred()
+
+func fail(reason:String)->void:
+	push_error(reason)
+	quit(1)
+
+func run()->void:
+	var old_centres:=[{"c":0,"r":0}]
+	if Settlement.spaced(8,8,old_centres) or not Settlement.spaced(9,0,old_centres):return fail("Founding distance must use the same nine-cell boundary on land and at sea")
+	var unfurnished:={"type":"house","ready":true,"hp":350,"hasSleepingPlace":false}
+	var small:=unfurnished.merged({"hasSleepingPlace":true,"streetHome":true},true)
+	var occupancy:=Economy.household_occupancy([unfurnished,small],6.)
+	if occupancy.back().kind!="house" or occupancy.back().occupants!=2:return fail("An unfurnished house must not hide beds farther along the street")
+	var scene=load("res://main.tscn").instantiate()
+	root.add_child(scene)
+	await process_frame
+	scene.pending_world_type="inland"
+	scene.begin_world_generation(4242)
+	while scene.generation_thread!=null:await process_frame
+	scene.game_hud.game_menu.close_menu()
+	scene.set_process(false)
+	scene.game.time=121.
+	scene.end_migration()
+	var home:Dictionary=scene.game.cities[scene.active_city_index]
+	var realm:Dictionary=home.economy.realms[0]
+	var dock=scene.game_hud.dock_menu
+	dock.open_menu("city")
+	var toggle:CheckButton=dock.embedded_overview.residential_button
+	toggle.button_pressed=false
+	if home.get("residentialGrowth",true):return fail("Residential zoning switch did not change the active town")
+	toggle.button_pressed=true
+	dock.close_menu()
+	dock.open_menu("cities")
+	var recruit:Button=dock.row.get_child(0)
+	if not recruit.tooltip_text.contains("45 puitu"):return fail("Recruitment price missing from first city action: "+recruit.tooltip_text)
+	var previous:int=scene.game.settlers.size()
+	recruit.pressed.emit()
+	if not dock.visible or scene.game.settlers.size()!=previous:return fail("Locked recruitment closed the menu or spawned a settler")
+	scene.game.research[0].known.append("settlement")
+	realm.pop=9.;realm.resources.wood=55.;realm.resources.stone=30.;realm.resources.bread=26.
+	recruit.pressed.emit()
+	if dock.visible or not scene.settler_mode or scene.selected_entity!="settler":return fail("The recruited settler must be selected on the map")
+	if realm.pop!=7. or realm.resources.wood!=10. or realm.resources.stone!=10. or realm.resources.bread!=11.:return fail("Recruitment must debit the source city once")
+	if int(scene.settler.population)!=2:return fail("Recruitment must transfer two residents")
+	# An explored inland map lets the test exercise the route and founding controls.
+	scene.reveal_all=true
+	var options:Array=scene.migration_suggestions()
+	if options.is_empty():return fail("The hometown must have reachable expansion recommendations")
+	var destination:Dictionary=options[0]
+	var band:Dictionary=scene.settler
+	for tile:Dictionary in options:
+		if not Settlement.spaced(tile.c,tile.r,scene.game.cities):return fail("Suggestion is too close to an existing city")
+		var k:="%d:%d"%[tile.c,tile.r]
+		if scene.territory_allocation.national.has(k):return fail("Suggestion is inside claimed land")
+	band.path=scene.merchant_land_path(band,destination,0)
+	if band.path.is_empty():return fail("Suggestion has no route")
+	while not band.path.is_empty():
+		var events:=Movement.advance_settler(band,600.,false,Callable(),Callable(),scene.army_can_traverse)
+		if events.is_empty():return fail("Settler cannot follow suggested route")
+	scene.player=Vector2i(band.c,band.r)
+	scene.toggle_detail()
+	if not scene.detail_mode:return fail("Cannot open settler detail map")
+	var target:Dictionary={}
+	for z in range(-24,25,4):
+		for x in range(-32,33,4):
+			if not Settlement.site_rule(band,Vector2(x,z),scene.game.cities,false,false,scene.local_dry,scene.detail_root.resources).is_empty():continue
+			if scene.local_nav.route(band,{"x":x,"z":z})==null:continue
+			target={"x":x,"z":z}
+			break
+		if not target.is_empty():break
+	if target.is_empty():return fail("Recommended tile has no reachable founding site")
+	var arrived:=false
+	for i in 200:
+		if scene.local_nav.move(band,target,2.,3.):arrived=true;break
+	if not arrived:return fail("Settler could not walk to the founding point")
+	var count:int=scene.game.cities.size()
+	scene.found_button.pressed.emit()
+	if scene.game.cities.size()!=count+1 or scene.game.settlers.has(band):return fail("Confirming the site must found one city")
+	var next:Dictionary=scene.game.cities[scene.active_city_index]
+	if next.team!=0 or next.id==home.id or next.name==home.name or next.economy.realms[0].pop!=2:return fail("New city identity or population was lost")
+	if not is_equal_approx(Growth.evening_seconds(2880.)-Growth.evening_seconds(1440.),240.):return fail("Households must have a bounded building shift")
+	print("PLAYER_EXPANSION_OK ",home.name," → ",next.name," at ",next.c,",",next.r)
+	scene.queue_free()
+	quit()

@@ -102,6 +102,8 @@ var vertex_color_surfaces: Dictionary = {}
 var building_root: Node3D
 var stair_surfaces: Dictionary={}
 var timber_tower_sites: Dictionary={}
+var yard_collision:Dictionary={}
+var ramparts:=preload("res://scripts/tower_walkways.gd").new()
 
 func timber_tower_at(point: Vector2,margin:=0.0) -> Dictionary:
 	for site: Dictionary in timber_tower_sites.values():
@@ -311,12 +313,13 @@ func apply_vertex_colors(node: Node) -> void:
 	for child in node.get_children():apply_vertex_colors(child)
 
 static func designer_id(type: String,age: int) -> String:
-	return Period.designer_id("tailor" if type=="tannery" else type,age)
+	return Period.designer_id(type,age)
 
 # Older saves can contain a custom plan from an earlier age.
 static func saved_design_id(type: String, design: Dictionary) -> String:
 	var id := str(design.get("id",""))
-	return id if id.get_slice("@",0)==type and HOUSE_DESIGNS.data.has(id) else ""
+	var shells:Array={"trading_post":["trading_post","market"],"taberna":["taberna","merchant_house","inn"],"tannery":["tannery","tailor"],"dye_garden":["dye_garden","field"]}.get(type,[type])
+	return id if id.get_slice("@",0) in shells and HOUSE_DESIGNS.data.has(id) else ""
 
 static func building_design_id(type: String,age: int,design: Dictionary,tier:=1) -> String:
 	var saved := saved_design_id(type,design)
@@ -331,6 +334,15 @@ func create_designed_building(type: String,age: int,design: Dictionary={},tier:=
 	if type=="dock":
 		var dock:=MeshInstance3D.new()
 		dock.mesh=preload("res://scripts/shore_dock.gd").mesh()
+		if age==0:return dock
+		var deck_plan:=design if design.has("items") else Period.get_plan(Period.designer_id(type,age))
+		if not deck_plan.get("items",[]).is_empty():
+			var equipment:=deck_plan.duplicate()
+			equipment.plot=null
+			equipment.lotOrigin={"x":480,"y":310}
+			var fittings:=HousePlanModel.from_design(equipment,variation,true)
+			fittings.position.y=preload("res://scripts/shore_dock.gd").DECK_HEIGHT
+			dock.add_child(fittings)
 		return dock
 	var id := building_design_id(type,age,design,tier)
 	if id.is_empty():
@@ -804,7 +816,14 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 	var cover_areas: Array=[]
 	var shade:=SurfaceTool.new()
 	shade.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var fort_models:Dictionary={}
 	var shade_count:=0
+	var yard_walls:=preload("res://scripts/shared_yard_walls.gd").effective(city.economy.buildings)
+	yard_collision.clear()
+	for i:int in yard_walls:
+		var home:Dictionary=city.economy.buildings[i]
+		var shape:Dictionary=preload("res://scripts/shared_yard_walls.gd").resolved_plan(home.houseDesignV354,yard_walls[i])
+		yard_collision[Vector2(home.x,home.z)]=home.merged({"houseDesignV354":shape},true)
 	for building_index in city.economy.buildings.size():
 		var b: Dictionary=city.economy.buildings[building_index]
 		if not b.get("virtual",false) and float(b.get("hp",0))>0:
@@ -823,7 +842,12 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 			add_period_building_ground(hall_model,hall_design)
 			register_stair_surfaces(hall_model)
 			shade_count+=ContactShades.add_building(shade,self,hall_model,b,hall_design)
-		if b.type=="hall" or (b.type=="bridge" and b.get("ready",false)) or b.get("virtual",false) or float(b.get("hp",0))<=0:continue
+		if b.get("virtual",false) or float(b.get("hp",0))<=0 or b.type=="hall":continue
+		if b.type=="bridge" and b.get("ready",false):
+			for crossing in river_crossings:
+				if crossing.get_meta("crossing_tile",Vector2i(-1,-1))==tree_cell:
+					add_bridge_fittings(crossing,b.get("houseDesignV354",{}),age,building_index)
+			continue
 		clear_area(b.x,b.z,LocalNavigation.clearance(b))
 		var y := display_height(b.x,b.z)
 		var variation:=PaintedMaterials.variant_at(tree_cell,Vector2(b.x,b.z),b.get("shellType",b.type))
@@ -833,6 +857,7 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 		else:
 			var shell:String=b.get("shellType",b.type)
 			var plan:Dictionary=b.get("houseDesignV354",{})
+			if yard_walls.has(building_index):plan=yard_collision[Vector2(b.x,b.z)].houseDesignV354
 			if shell=="house" and age>0 and b.get("ready",false):
 				var id:=building_design_id(shell,age,plan)
 				if Period.age_of(id)>0:
@@ -848,7 +873,7 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 		elif b.get("shellScale") is Array and b.shellScale.size()==3:
 			model.scale*=Vector3(b.shellScale[0],b.shellScale[1],b.shellScale[2])
 		elif b.type=="house" and int(b.get("houseUpgradeLevelV218",0))>=1:
-			model.scale*=Vector3(1.12,1.42,1.10)
+			model.scale*=Vector3(1.,1.42,1.) if b.get("houseDesignV354",{}).has("lotOrigin") else Vector3(1.12,1.42,1.10)
 		if b.has("baseY"):
 			y=y+float(b.baseY)-Terrain.detail_height(heights,b.x,b.z) if b.get("riverBankV276",false) else float(b.baseY)
 		model.position=Vector3(b.x,y,b.z)
@@ -861,6 +886,7 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 		model.set_meta("building_index",building_index)
 		var ready: bool=b.get("ready",false)
 		if ready:
+			if not b.get("disabled",false) and preload("res://scripts/fortification_profile.gd").uses_model(b):fort_models[building_index]=model
 			register_stair_surfaces(model)
 			var profile=preload("res://scripts/fortification_profile.gd")
 			if b.type=="watchtower" and profile.uses_model(b):
@@ -884,6 +910,7 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 			for rotor in model.find_children(pattern,"Node3D",true,false):
 				mill_rotors.append(rotor)
 
+	ramparts.rebuild(city.economy.buildings,fort_models,age)
 	if shade_count>0:ContactShades.install(building_root,shade)
 	if ground_cover!=null:ground_cover.set_areas(cover_areas)
 	if had_period_buildings or not period_building_ground.is_empty():
@@ -893,6 +920,35 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 	if visual_period>0:
 		tree_sync_buildings=city.economy.buildings
 		tree_pending=true
+
+# The river supplies the full-length span. Position edited fittings on its
+# actual sloping deck without stretching the objects to the length of the river.
+func add_bridge_fittings(crossing:Node3D,plan:Dictionary,age:int,index:int)->void:
+	var items:Array=plan.get("items",[])
+	if items.is_empty() or not plan.get("plot") is Array:return
+	var corners:=PackedVector2Array()
+	for corner:Dictionary in plan.plot:corners.append(HousePlanModel.Plan.point(corner))
+	if corners.size()<3:return
+	var bounds:=Rect2(corners[0],Vector2.ZERO)
+	for corner in corners:bounds=bounds.expand(corner)
+	if not bounds.has_area():return
+	var stretch:=crossing.transform.basis.get_scale().abs()
+	var length:=stretch.x*2.55
+	var width:=minf(stretch.z,4.8 if age==1 else 5.4)
+	for item:Dictionary in items:
+		if item.type=="bridgeSpan":continue
+		var point:=HousePlanModel.Plan.point(item.point)
+		var offset:=(point-bounds.get_center())/bounds.size
+		var crown:=maxf(0.,1.-4.*offset.x*offset.x)
+		var height:=.7*crown+.1
+		if age==1:height=.07*clampf(width/4.3,.25,1.5)+.82*crown
+		if age==2:height=.2*clampf(width/4.8,.22,1.25)+1.25*crown
+		var equipment:Dictionary={"id":plan.id,"items":[{"type":item.type,"point":{"x":480,"y":310}}],"lotOrigin":{"x":480,"y":310},"periodStyle":age,"openSite":true}
+		var model:=HousePlanModel.from_design(equipment,0,true)
+		building_root.add_child(model)
+		var deck:=crossing.global_transform.orthonormalized()
+		model.global_transform=deck*Transform3D(Basis.IDENTITY,Vector3(offset.x*length,height,offset.y*width))
+		model.set_meta("building_index",index)
 
 func mesh_hit_distance(node: Node,origin: Vector3,direction: Vector3) -> float:
 	var nearest:=INF

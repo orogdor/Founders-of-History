@@ -23,6 +23,7 @@ static func foundation_needs(state: Dictionary,city: Dictionary,build_rule: Call
   for type in ["hunter","fisher","farm"]:
    if str(build_rule.call(type)).is_empty():result.append(type);break
  add.call("quarry")
+ if Growth.needs_masonry(state,city):add.call("mason")
  if Growth.needs_housing(buildings,float(city.economy.realms[team].pop)):
   if age==2 and float(city.economy.realms[team].resources.get("clay",0))<10:add.call("claypit")
   add.call("house")
@@ -73,7 +74,7 @@ static func resource_priorities(state: Dictionary,team: int,city: Dictionary) ->
 
 const CHAINS={"wood":["lumber"],"stone":["quarry"],"bread":["hunter","fisher","farm","mill","bakery"],"water":["well"],"grain":["farm"],"plank":["lumber","saw"],"ore":["mine"],"coal":["coal"],"iron":["mine","coal","smelter"],"weapons":["smith"],"paper":["printer"],"saltpeter":["nitrate"],"gunpowder":["nitrate","coal","powdermill"],"steel":["mine","coal","smelter","steelworks"],"machines":["steelworks","engineworks"],"oil":["oilwell"],"fuel":["oilwell","refinery"],"clay":["claypit"],"pottery":["claypit","pottery_kiln"],"cutstone":["quarry","mason"],"copper":["coppermine"],"tin":["tinmine"],"bronze":["coppermine","tinmine","bronze_foundry"],"carts":["cartwright"]}
 const DEFENSE=["palisade","woodgate","stonewall","reinforced_wall","gatehouse","watchtower","stonetower"]
-const SUPPORTED=["house","lumber","quarry","well","hunter","fisher","farm","saw","mill","bakery","warehouse","cellar","forester","claypit","pottery_kiln","mason","coppermine","tinmine","bronze_foundry","cartwright","road_depot","coal","mine","smelter","smith","study","scriptorium","library","academy","barracks","archery","vegetable_garden","orchard","flax_farm","weaver","jeweler","harbor","market","pasture","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory","printer","nitrate","powdermill","steelworks","engineworks","oilwell","refinery","powerplant","autofactory","watermill","windmill","guildhall","master_workshop","armor_workshop","infirmary","trade_yard","inn","railstation","airfield","stable","crossbow_range","siegeworkshop","gem_mine","dairy","spice_garden","coffee_farm","silk_farm","dye_garden","cocoa_farm","rubber_farm","silk_weaver","perfumery","chocolatier","electronics_factory"]
+const SUPPORTED=["house","merchant_house","taberna","trading_post","tannery","lumber","quarry","well","hunter","fisher","farm","saw","mill","bakery","warehouse","cellar","forester","claypit","pottery_kiln","mason","coppermine","tinmine","bronze_foundry","cartwright","road_depot","coal","mine","smelter","smith","study","scriptorium","library","academy","barracks","archery","vegetable_garden","orchard","flax_farm","weaver","jeweler","harbor","market","pasture","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory","printer","nitrate","powdermill","steelworks","engineworks","oilwell","refinery","powerplant","autofactory","watermill","windmill","guildhall","master_workshop","armor_workshop","infirmary","trade_yard","inn","railstation","airfield","stable","crossbow_range","siegeworkshop","gem_mine","dairy","spice_garden","coffee_farm","silk_farm","dye_garden","cocoa_farm","rubber_farm","silk_weaver","perfumery","chocolatier","electronics_factory"]
 var plan_state: Dictionary
 var plan_city: Dictionary
 var plan_foundation: Array=[]
@@ -152,6 +153,12 @@ func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Ar
   for qty in trade.stock.values():used+=float(qty)
   if used>=float(trade.capacity)*.55:add_candidate("warehouse",168,"Kaupmehe laoruum täitub")
   if float(trade.ledger.get("traded",0))>40.:add_candidate("merchant_house",161,"Kasvav kohalik kaubavedu")
+ if age>=1 and pop>=10:add_candidate("trading_post",180 if age in [1,2] else 172,"Kaubavahetuspunkt värava või tänava ääres")
+ if age>=1 and pop>=14 and float(stock.get("raw_hide",0))>=2:add_candidate("tannery",164,"Kohalik nahatöö")
+ if age>=2 and pop>=16:add_candidate("taberna",185 if age==2 else 177,"Turulised ja kohalikud vajavad söögikohta")
+ if age==2 and pop>=20 and Economy.ready(city.economy,team,"market"):
+  add_candidate("merchant_house",163,"Kaubahoov, müügiruum ja eluruum")
+ if age>=1 and Growth.independent_home(city):add_candidate("house",205,"Pere saab ühiselamust oma koju kolida")
  for resource in city.get("resourceSpecialization",[]):add_candidate(resource_types.get(resource,""),139,"Puuduva riigiressursi tootmine")
  if defenders<mini(20,city_count*2+age*2+3):
   var military=[["barracks",188],["archery",173]]
@@ -159,6 +166,9 @@ func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Ar
   if age>=2:military.append_array([["coal",180],["smelter",179],["smith",178]])
   for item in military:
    if item[0]=="barracks" or defenders<6+age*4 or item[0]=="smith":add_candidate(item[0],item[1],"Ajastule vastava sõjaväe varustamine")
+ if Growth.needs_masonry(state,city):
+  add_candidate("quarry",302,"Linnamüüri ehituskivi")
+  add_candidate("mason",301,"Kiviraidur müüriladujatele")
  var has_civic:=false
  for b in buildings:
   if b.type=="market" and b.get("ready",false) and float(b.get("hp",0))>0:has_civic=true;break

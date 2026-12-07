@@ -1,0 +1,222 @@
+extends RefCounted
+
+const Economy = preload("res://scripts/economy_rules.gd")
+const Budget = preload("res://scripts/house_family_budget.gd")
+const Sites = preload("res://scripts/house_site_plans.gd")
+const Parcels = preload("res://scripts/urban_building_parcels.gd")
+
+static func eligible(kind: String) -> bool:
+	var definition: Dictionary = Economy.DATA.data.buildings.get(kind, {})
+	return definition.has("out") or kind in ["house","field","farm","lumber","hunter","quarry","claypit","mine","coppermine","tinmine","gem_mine","oilwell","merchant_house","market","inn","trade_yard","trading_post","taberna","tailor","tannery"]
+
+const STARTER_KINDS:=["house","hunter","fisher","farm","lumber","quarry","claypit","mine","coppermine","tinmine"]
+
+static func should_offer(kind:String,established:int,existing_kind:bool)->bool:
+	return eligible(kind) and established>=7 and (existing_kind or kind not in STARTER_KINDS) and kind not in ["field","fisher","harbor"]
+
+static func polygon(lot: Dictionary) -> PackedVector2Array:
+	if lot.has("outline"):
+		var drawn:=PackedVector2Array()
+		for vertex:Dictionary in lot.outline:
+			drawn.append(Vector2(lot.x,lot.z)+Vector2(vertex.x,vertex.y).rotated(-float(lot.angle)))
+		return drawn
+	var half := Vector2(lot.width, lot.depth) * 0.5
+	var corners := PackedVector2Array([-half, Vector2(half.x,-half.y), half, Vector2(-half.x,half.y)])
+	if lot.get("clipped", false):
+		corners[2] = Vector2(half.x, half.y * .35)
+		corners.insert(3, Vector2(half.x * .35, half.y))
+	for i in corners.size():
+		corners[i] = Vector2(lot.x,lot.z) + corners[i].rotated(-float(lot.angle))
+	return corners
+
+static func drawn_home_lot(vertices:PackedVector2Array)->Dictionary:
+	if vertices.size()<3 or vertices.size()>32:return {}
+	var points:=vertices.duplicate()
+	for i in points.size():
+		if not points[i].is_finite() or points[i].distance_to(points[(i+1)%points.size()])<.1:return {}
+		for j in range(i+2,points.size()):
+			if i==0 and j==points.size()-1:continue
+			if Geometry2D.segment_intersects_segment(points[i],points[(i+1)%points.size()],points[j],points[(j+1)%points.size()])!=null:return {}
+	if Geometry2D.triangulate_polygon(points).is_empty():return {}
+	if Geometry2D.is_polygon_clockwise(points):points.reverse()
+	var extent:=Sites.FreeLot.bounds(points)
+	if extent.size.x>225. or extent.size.y>195.:return {}
+	var centre:=extent.get_center()
+	var fit:=-1.
+	# A concave title may have its bounding-box centre outside the usable land.
+	for z in range(ceili(extent.position.y),floori(extent.end.y)+1,2):
+		for x in range(ceili(extent.position.x),floori(extent.end.x)+1,2):
+			var probe:=Vector2(x,z)
+			if not Geometry2D.is_point_in_polygon(probe,points):continue
+			var room:=INF
+			for i in points.size():room=minf(room,probe.distance_squared_to(Geometry2D.get_closest_point_to_segment(probe,points[i],points[(i+1)%points.size()])))
+			if room>fit:centre=probe;fit=room
+	if fit<=0.:return {}
+	var outline:Array[Dictionary]=[]
+	for vertex:Vector2 in points:
+		var offset:=vertex-centre
+		outline.append({"x":offset.x,"y":offset.y})
+	return {"type":"house","x":centre.x,"z":centre.y,"angle":0.,"width":extent.size.x,"depth":extent.size.y,"outline":outline}
+
+static func footprint(building: Dictionary, age: int) -> PackedVector2Array:
+	if building.type in Parcels.Profile.WALLS and Parcels.Profile.uses_model(building):
+		var face:=Parcels.Profile.depth(building)
+		return preload("res://scripts/fortress_frontage.gd").rectangle(building,Parcels.Profile.span(building)*.5,-face,face)
+	if building.has("retainedLot"):return Sites.saved_parcel(building)
+	if building.type == "field":
+		return Sites.FreeLot.field_outline(building)
+	var boundary := Sites.saved_parcel(building)
+	if boundary.size() >= 3:return boundary
+	return Parcels.outline(building, age)
+
+static func intersects_offers(city: Dictionary, boundary: PackedVector2Array, except: Dictionary = {}) -> bool:
+	for lot: Dictionary in city.get("landOffers", []):
+		if not is_same(lot, except) and not Geometry2D.intersect_polygons(boundary, polygon(lot)).is_empty():return true
+	return false
+
+static func candidate(city: Dictionary, kind: String, fee: float) -> String:
+	var titles := {}
+	for ctx: Dictionary in [city] + city.get("districts", {}).values():
+		for b: Dictionary in ctx.economy.buildings:
+			if b.type == kind and b.get("hp",0) > 0 and b.has("ownerFamily"):
+				var owner := str(b.ownerFamily)
+				titles[owner] = int(titles.get(owner,0)) + 1
+	var residents := {}
+	for person: Dictionary in city.get("residentLife",{}).get("people",[]):
+		residents[str(int(person.get("familyId",person.id)))]=true
+	var best := ""
+	var best_score := -INF
+	for family: String in city.get("familyAccounts", {}):
+		if not residents.is_empty() and not residents.has(family):continue
+		var cash := Budget.savings(city.familyAccounts[family])
+		if cash < fee and (kind != "house" or titles.has(family)):continue
+		var score := minf(cash,fee*2) - int(titles.get(family,0)) * (fee*3+1)
+		if score > best_score:
+			best_score = score
+			best = family
+	return best
+
+static func interest(city: Dictionary, kind: String) -> float:
+	var realm: Dictionary = city.economy.realms[city.team]
+	var definition: Dictionary = Economy.DATA.data.buildings[kind]
+	var good := str(definition.get("out", "grain" if kind == "field" else ""))
+	var competing := 0
+	for ctx: Dictionary in [city] + city.get("districts", {}).values():
+		for b: Dictionary in ctx.economy.buildings:
+			if b.type == kind and b.get("hp",0)>0:competing += 1
+	var demand := (float(realm.pop)+4.) / (4.+4.*competing)
+	var rate := float(city.get("goodsTax",{}).get(good,.1))
+	var supply := float(realm.resources.get(good,0))+available(city,good)
+	var revenue := demand * (1.-rate) / (1.+supply/80.)
+	var expenses := Budget.price(definition.get("input",{})) / maxf(1.,float(definition.get("rate",1)))
+	var margin := revenue - .12*expenses
+	var happiness := float(city.get("wellbeing",{}).get("happiness",50))
+	var reputation := clampf(float(city.get("barterVolume",0))/100.+float(city.get("occupiedLots",0))*.08,0.,1.)
+	return clampf(margin-.15,0.,2.) * (.25+happiness/100.) * (.7+reputation) * (1.+.025*(float(city.get("averageDesignQuality",5.))-5.))
+
+static func deliver(city: Dictionary, family: String, good: String, amount: float) -> float:
+	if family.is_empty() or not city.get("familyAccounts",{}).has(family):return amount
+	var tax := amount * clampf(float(city.get("goodsTax",{}).get(good,.1)),0.,1.)
+	var wallet: Dictionary = city.familyAccounts[family]
+	if not wallet.has("goods"):wallet.goods = {}
+	wallet.goods[good] = float(wallet.goods.get(good,0)) + amount-tax
+	return tax
+
+static func available(city: Dictionary, good: String) -> float:
+	var total := 0.
+	for wallet: Dictionary in city.get("familyAccounts",{}).values():
+		total += float(wallet.get("goods",{}).get(good,0))
+	return total
+
+static func buy(city: Dictionary, good: String, wanted: float) -> float:
+	var stock: Dictionary = city.economy.realms[city.team].resources
+	var price := Budget.price({good:1.})
+	var remaining := minf(wanted, float(stock.get("gold",0))/price)
+	var bought := 0.
+	for wallet: Dictionary in city.get("familyAccounts",{}).values():
+		var quantity := minf(remaining,float(wallet.get("goods",{}).get(good,0)))
+		if remaining <= 0:break
+		if quantity <= 0:continue
+		wallet.goods[good] -= quantity
+		wallet.gold += quantity*price
+		stock.gold -= quantity*price
+		stock[good] = float(stock.get(good,0))+quantity
+		bought += quantity
+		remaining -= quantity
+	return bought
+
+# A small workshop needs fewer shell materials. Well-funded families can buy
+# dressed boards or masonry from the local stock for the finished shell.
+static func business_plan(base: Dictionary, stock: Dictionary, wallet: Dictionary, lot: Dictionary) -> Dictionary:
+	var funds:=Budget.savings(wallet)
+	var compact := minf(lot.width,lot.depth)<16. or funds<Budget.price(base)*1.5
+	var scale := .85 if compact else 1.
+	var cost := base.duplicate()
+	for good in ["wood","plank","stone","clay"]:
+		if cost.has(good):cost[good]=ceili(float(cost[good])*scale)
+	var wall := "wood"
+	if cost.has("stone") and funds>=Budget.price(cost)*1.5:wall="stone"
+	if cost.has("wood") and funds>=Budget.price(cost)*1.5 and (wall=="wood" or posmod(hash([lot.get("x",0),lot.get("z",0)]),3)==0):
+		var boards:=ceili(float(cost.wood)*.5)
+		if stock.get("plank",0)>=boards+float(cost.get("plank",0)):
+			cost.wood-=boards
+			cost.plank=float(cost.get("plank",0))+boards
+			wall="plank"
+	return {"cost":cost,"scale":[scale,scale,scale],"wall":wall}
+
+# Families choose a funded shell, then keep the period plan's furnishings and
+# work areas. The same candidate is used for both surveying and construction.
+static func historical_business(plan:Dictionary,kind:String,age:int,base:Dictionary,stock:Dictionary,wallet:Dictionary,lot:Dictionary)->Dictionary:
+	var options:=business_plan(base,stock,wallet,lot)
+	if age not in [1,2]:return options
+	var source:Dictionary=plan
+	var family:=str(source.get("bronzeFamily",source.get("ironFamily","")))
+	var built:Dictionary=source.duplicate(true)
+	var cost:Dictionary=options.cost
+	if not source.get("rooms",[]).is_empty() and family in ["craft","kiln","trade","store","wood","farm","mine","forge"] and not source.get("pier") is Dictionary:
+		if options.wall=="stone" and kind not in ["tannery","taberna","bakery"]:
+			built.wallStyle="aegeanStone" if age==1 else "romanTravertine"
+		elif options.wall=="plank" and family in ["wood","farm","mine"]:
+			built.wallStyle="plank" if age==1 else "wood"
+		elif age==1 and float(cost.get("clay",0))>0.:
+			built.wallStyle="aegeanPlaster"
+	if not Economy.can_afford(stock,cost):
+		options=business_plan(base,stock,{},lot)
+		built=source.duplicate(true)
+	options.design=built
+	return options
+
+static func family_workyard(plan:Dictionary,kind:String,lot:Dictionary,family:String)->Dictionary:
+	if kind not in ["tannery","bakery","taberna","merchant_house","trading_post"] or plan.get("periodStyle",0) not in [1,2]:return {}
+	if plan.get("mirroredWorkyard",false):return {}
+	var center:=preload("res://scripts/house_plan_collision.gd").origin(plan)
+	# The parity of the address and household records a stable first
+	# preference. An alternative is still available for an irregular plot.
+	var mirrored:=preload("res://scripts/period_plan_recipe.gd").mirrored_workyard(plan,center.x)
+	if posmod(hash([str(family),roundi(lot.x),roundi(lot.z)]),2)==0:return {"first":mirrored,"second":plan}
+	return {"first":plan,"second":mirrored}
+
+# Use the operator's own stock first, buying only the missing inputs.
+static func supply(city: Dictionary, building: Dictionary, inputs: Dictionary, commit: bool) -> bool:
+	var town: Dictionary=city.economy.realms[city.team].resources
+	if not building.has("tenure"):
+		if not Economy.can_afford(town,inputs):return false
+		if commit:Economy.spend_resources(town,inputs)
+		return true
+	var wallet: Dictionary=city.get("familyAccounts",{}).get(str(building.get("ownerFamily","")),{})
+	if wallet.is_empty():return inputs.is_empty()
+	var held: Dictionary=wallet.get("goods",{})
+	var purchase := {}
+	var own := {}
+	for good: String in inputs:
+		own[good]=minf(float(inputs[good]),float(held.get(good,0)))
+		if inputs[good]>own[good]:purchase[good]=inputs[good]-own[good]
+	var fee:=Budget.price(purchase)
+	if fee>float(wallet.gold) or not Economy.can_afford(town,purchase):return false
+	if commit:
+		for good: String in own:
+			if own[good]>0:held[good]-=own[good]
+		Economy.spend_resources(town,purchase)
+		wallet.gold-=fee
+		town.gold=float(town.get("gold",0))+fee
+	return true

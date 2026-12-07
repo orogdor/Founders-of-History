@@ -68,10 +68,10 @@ static func establish(w:Variant,hub:Dictionary,age:int)->bool:
 	var capacity:=0.
 	for b:Dictionary in w.buildings(hub):
 		if not b.get("ready",false) or b.get("disabled",false) or b.get("virtual",false) or float(b.get("hp",0))<=0:continue
-		if b.type=="warehouse":capacity+=24.
-		if b.type=="harbor":capacity+=30.
-		if b.type=="merchant_house":capacity+=24.
-		if b.type in ["market","merchant_house"] and b.has("ownerFamily") and float(b.get("assigned",0))>=.25:
+		if b.type=="warehouse":capacity+=24.*float(b.get("fixtureOutput",1.))
+		if b.type=="harbor":capacity+=30.*float(b.get("fixtureOutput",1.))
+		if b.type=="merchant_house":capacity+=24.*float(b.get("fixtureOutput",1.))
+		if b.type in ["market","trading_post","merchant_house"] and b.has("ownerFamily") and float(b.get("assigned",0))>=.25:
 			if merchant.is_empty() or b.type=="merchant_house":merchant=b
 	if age==0:return true
 	if merchant.is_empty():return false

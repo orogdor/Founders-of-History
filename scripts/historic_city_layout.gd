@@ -8,7 +8,7 @@ const CORE=["hall","well","market","warehouse","cellar","study","barracks","arch
 const CENTRAL=["market","warehouse","study","cellar","chapel","temple","school","library","townhall","guildhall","scriptorium","academy","public_school","high_school"]
 const District=preload("res://scripts/district_context.gd")
 const Availability=preload("res://scripts/era_availability.gd")
-const CRAFT=["smith","saw","mason","bakery","mill","cartwright","merchant_house","weaver","tailor","jeweler"]
+const CRAFT=["taberna","trading_post","smith","saw","mason","bakery","mill","cartwright","merchant_house","weaver","tailor","jeweler"]
 # These parcels have no fixed shore, deposit or field attachment.
 const RELOCATABLE=["house","warehouse","study","scriptorium","cellar","library","school","chapel","barracks","archery","mason","saw","smith","bakery","mill","cartwright","weaver","tailor","jeweler","merchant_house","inn","stable"]
 const AGRICULTURE=["farm","field","pasture"]
@@ -45,7 +45,7 @@ static func survey_outline(plan:Dictionary)->Array:
 const SUPPLY_PAIRS:={"saw":"lumber","mason":"quarry","bakery":"mill","mill":"farm","weaver":"flax_farm","tailor":"weaver","merchant_house":"warehouse","pottery_kiln":"claypit","smith":"smelter","dairy":"pasture"}
 
 static func context(parent:Dictionary,age:int)->Dictionary:
-	var result:Dictionary={"age":age,"outlines":[],"slots":[],"core_counts":{},"suppliers":{},"gates":[],"center":Vector2.ZERO,"market":null,"inner":PackedVector2Array()}
+	var result:Dictionary={"age":age,"outlines":[],"packedOutlines":[],"slots":[],"core_counts":{},"suppliers":{},"gates":[],"center":Vector2.ZERO,"market":null,"inner":PackedVector2Array()}
 	var plans:Array=[]
 	var inner:Variant=parent.get("stoneDefensePlanV166")
 	if not inner is Dictionary:inner=parent.get("defensePlanV139")
@@ -56,7 +56,11 @@ static func context(parent:Dictionary,age:int)->Dictionary:
 	if parent.get("outerRingV184") is Dictionary:plans.append(parent.outerRingV184)
 	for plan:Dictionary in plans:
 		var boundary:=outline(plan)
-		if boundary.size()>=3:result.outlines.append(boundary)
+		if boundary.size()>=3:
+			result.outlines.append(boundary)
+			var polygon:=PackedVector2Array()
+			for vertex:Dictionary in boundary:polygon.append(Terrain.point(vertex))
+			result.packedOutlines.append(polygon)
 		for slot:Dictionary in plan.get("slots",[]):
 			result.slots.append(slot)
 			if slot.get("type","") in Profile.GATES:result.gates.append(slot)
@@ -134,8 +138,8 @@ static func first_core_service(layout:Dictionary,type:String)->bool:
 	return type in CORE and int(layout.core_counts.get(type,0))==0
 
 static func inside_any(layout:Dictionary,p:Vector2)->bool:
-	for boundary:Array in layout.outlines:
-		if Terrain.inside(p,boundary):return true
+	for polygon:PackedVector2Array in layout.packedOutlines:
+		if Geometry2D.is_point_in_polygon(p,polygon):return true
 	return false
 
 static func half_size(b:Dictionary)->Vector2:
@@ -158,15 +162,23 @@ static func boundary_distance(p:Vector2,boundary:Array)->float:
 static func placement_error(layout:Dictionary,b:Dictionary)->String:
 	if b.get("type","") in Profile.TYPES or b.get("type","")=="bridge":return ""
 	var p:=Vector2(b.x,b.z);var half:=half_size(b)
+	var title:=PackedVector2Array()
+	if b.has("width") and b.has("depth") and b.has("angle"):title=preload("res://scripts/land_market.gd").polygon(b)
+	var frontage=preload("res://scripts/fortress_frontage.gd")
 	# All eras protect the same planned and standing curtains, not just age zero.
 	for slot:Dictionary in layout.slots:
 		var type:=str(slot.get("type",""));var center:=Vector2(slot.x,slot.z)
 		if type in Profile.WALLS:
-			if Walls.overlaps_box(slot,p,half,2.):return "wall-corridor"
+			if b.get("wallBacked",false) and not title.is_empty():
+				if p.distance_to(center)>Profile.span(slot)*.5+maxf(b.width,b.depth)+3.:continue
+				var wall:PackedVector2Array=frontage.rectangle(slot,Profile.span(slot)*.5,-Profile.depth(slot),Profile.depth(slot))
+				if not Geometry2D.intersect_polygons(title,wall).is_empty():return "wall-corridor"
+			elif Walls.overlaps_box(slot,p,half,2.):return "wall-corridor"
 		elif type in Profile.GATES:
 			if overlap(p,half,center,Vector2(3.0,18.0 if int(layout.age)>=4 else 14.0),Profile.angle(slot)):return "gate-approach"
 		elif type in Profile.TOWERS:
 			if overlap(p,half,center,Vector2.ONE*(Profile.tower_radius(slot)+1.5),Profile.angle(slot)):return "tower-access"
+			if not title.is_empty() and frontage.blocks_passage(title,[slot]):return "tower-access"
 	if b.type in ["field","pasture"]:
 		var outer_half:=half+Vector2.ONE*2.
 		for boundary:Array in layout.outlines:
@@ -189,8 +201,12 @@ static func placement_error(layout:Dictionary,b:Dictionary)->String:
 static func priority(layout:Dictionary,type:String,p:Vector2)->float:
 	if layout.outlines.is_empty():return 0.
 	var inside:=inside_any(layout,p)
+	var bronze_or_iron:=int(layout.age) in [1,2]
 	if type=="house":return -42. if inside else 18.
-	if type in ["inn","merchant_house","stable"] and not layout.gates.is_empty():
+	if bronze_or_iron and type=="tannery":
+		var edge:=boundary_distance(p,layout.outlines[0])
+		return 30.+edge if inside else absf(edge-8.)*.55
+	if (type in ["inn","taberna","merchant_house","stable"] or (bronze_or_iron and type=="trading_post")) and not layout.gates.is_empty():
 		var gate_distance:=INF
 		for gate:Dictionary in layout.gates:gate_distance=minf(gate_distance,p.distance_to(Vector2(gate.x,gate.z)))
 		return absf(gate_distance-20.)*.65+(-9. if inside else 0.)

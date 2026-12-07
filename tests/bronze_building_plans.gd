@@ -53,7 +53,13 @@ func run() -> void:
 		var model := Model.from_design(plan, 2, true)
 		check(not model.find_children("*", "MeshInstance3D", true, false).is_empty(), id + " did not produce a world model")
 		model.free()
-	check(covered == 46, "Expected 46 Bronze Age plans, saw %d" % covered)
+	check(covered == 49, "Expected 49 Bronze Age plans, saw %d" % covered)
+	var view := preload("res://scripts/detail_view.gd").new()
+	for age: int in [0,1,2,3]:
+		var dock := view.create_designed_building("dock",age)
+		check((dock.get_child_count()>0)==(age>0), "Stone Age keeps the original wharf; later periods display loading fittings")
+		dock.free()
+	view.free()
 	var market := Period.get_plan("market")
 	var stalls := 0
 	for item in market.items:

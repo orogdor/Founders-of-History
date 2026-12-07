@@ -11,6 +11,10 @@ func _initialize() -> void:
 	if path == null or not is_equal_approx(cost(path, gap, false), 6.0):
 		fail("The shortest route must go through the gap without diagonally cutting blocked corners")
 		return
+	var walking:Variant=gap.walk_route({"x":0,"z":0},{"x":2,"z":0})
+	if walking==null or not is_equal_approx(cost(walking,gap,false),6.):
+		fail("Residents must take the same passable gap")
+		return
 	var blocked := Navigation.new(0, 0, 6, 6, func(x, _z):return x != 1)
 	blocked.label_access_components()
 	if blocked.route({"x":0, "z":0}, {"x":2, "z":0}, false) != null:
@@ -24,6 +28,10 @@ func _initialize() -> void:
 	var direct: Array = road.route(from, to, false)
 	var faster: Array = road.route(from, to, true)
 	var ideal := (10.0 + Navigation.DIAGONAL_COST) / Navigation.MAX_ROAD_BOOST + Navigation.DIAGONAL_COST
+	var commuter:Variant=road.walk_route(from,to)
+	if commuter==null or not is_equal_approx(cost(commuter,road,true),ideal):
+		fail("A commuting resident should take the faster street")
+		return
 	if not is_equal_approx(cost(direct, road, false), 12.0) or not is_equal_approx(cost(faster, road, true), ideal):
 		fail("The route must use the faster road only when road weighting is requested")
 		return
@@ -66,6 +74,7 @@ func _initialize() -> void:
 func campaign_crossing_refreshes_routes() -> bool:
 	var host: Node3D=load("res://scripts/main.gd").new()
 	host.add_child(host.fantasy_sites)
+	host.add_child(host.mythic_world)
 	var previous_size:=Vector2i(Grid.COLS,Grid.ROWS)
 	Grid.set_size(Vector2i(5,3))
 	host.game={"seed":17,"crossingRevision":0}

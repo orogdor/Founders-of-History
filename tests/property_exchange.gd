@@ -6,6 +6,7 @@ const Fittings=preload("res://scripts/property_fittings.gd")
 const Needs=preload("res://scripts/city_needs.gd")
 const Trade=preload("res://scripts/world_merchants.gd")
 const Exchange=preload("res://scripts/merchant_exchange.gd")
+const Labor=preload("res://scripts/labor_allocation.gd")
 var errors:=0
 var checks:=0
 
@@ -93,6 +94,50 @@ func depot_consolidation()->void:
 	check(sources.size()==3 and is_equal_approx(export_size,12.) and is_equal_approx(float(Trade.city_stock(buyer).grain),12.),"Three small farms consolidate into one twelve-unit export")
 	print("DEPOT suppliers=",sources.size()," export=",export_size)
 
+func historical_service_jobs()->void:
+	var city:=town(20,3)
+	var state:={"ages":[2],"research":[{}],"time":900.}
+	var tavern:=building("taberna",-15)
+	var exchange:=building("trading_post",18)
+	city.economy.buildings=[city.economy.buildings[0],tavern,exchange]
+	Properties.ensure_fittings(tavern,2)
+	Properties.ensure_fittings(exchange,2)
+	Labor.allocate(state,city)
+	var open:=Needs.household_snapshot(city)
+	check(tavern.assigned==2. and exchange.assigned==1.,"The Bronze exchange and Iron tavern can both hire workers")
+	check(open.market and open.services==2 and open.recreation>0.,"Staffed businesses provide exchange and recreation to residents")
+	tavern.workerLimit=0.
+	exchange.disabled=true
+	Labor.allocate(state,city)
+	var closed:=Needs.household_snapshot(city)
+	check(tavern.assigned==0. and exchange.assigned==0. and not closed.market and closed.recreation==0.,
+		"Trade and recreation stop when their workplaces close")
+	tavern.workerLimit=2.
+	exchange.disabled=false
+	var water:=building("well",-8)
+	var hunter:=building("hunter",8)
+	city.economy.buildings.append_array([hunter,water])
+	var realm:Dictionary=city.economy.realms[0]
+	realm.pop=3.
+	realm.resources.bread=0.
+	realm.resources.water=0.
+	Labor.allocate(state,city)
+	check(water.assigned>0. and hunter.assigned>0. and tavern.assigned==0. and exchange.assigned==0.,
+		"A short-handed town assigns food and water first (well %s, hunter %s, tavern %s, exchange %s)"%[water.assigned,hunter.assigned,tavern.assigned,exchange.assigned])
+	var mill:=building("mill",22)
+	mill.tenure="private"
+	mill.ownerFamily="flour-maker"
+	city.economy.buildings=[city.economy.buildings[0],mill]
+	realm.pop=7.
+	realm.resources.grain=0.
+	city.familyAccounts={"flour-maker":{"gold":0.,"goods":{"grain":5.}}}
+	Labor.allocate(state,city)
+	check(mill.assigned==2. and city.familyAccounts["flour-maker"].goods.grain==5. and realm.resources.grain==0.,
+		"A mill can staff from the operator's grain without spending it or using public stock at allocation")
+	city.familyAccounts["flour-maker"].goods.grain=0.
+	Labor.allocate(state,city)
+	check(mill.assigned==0.,"A mill with no funds or stocks waits for a new delivery")
+
 func run()->void:
 	var hub:=town(1,4);var buyer:=town(2,8)
 	var village:Dictionary={"id":"village-test","kind":"village","team":0,"claimedBy":0,"c":2,"r":3,"villageEconomy":{"profile":"pastoral","stock":{"grain":55.,"bread":36.,"wood":22.,"stone":16.,"gold":15.},"tradeDays":0}}
@@ -174,6 +219,7 @@ func run()->void:
 	check(hub.get("barterVolume",0)>0 and stock.grain>0,"Bartered goods return to their owner")
 	competing_towns()
 	depot_consolidation()
+	historical_service_jobs()
 	print("PROPERTY_EXCHANGE ",checks," checks, ",errors," failures")
 	quit(1 if errors else 0)
 

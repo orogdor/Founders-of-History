@@ -192,7 +192,9 @@ static func update_stock_houses(city: Dictionary) -> void:
 	var contexts := [city]
 	contexts.append_array(city.get("districts",{}).values())
 	if former_shopfront.is_empty():
-		former_shopfront=JSON.parse_string(JSON.stringify(Period.get_plan("merchant_house")))
+		# Match the shopfront that was copied into the old home before later
+		# merchant houses got a separate shop and residential yard.
+		former_shopfront=Period.Defaults.data.merchant_house.duplicate(true)
 		former_shopfront.id="house@2"
 		for shape in RomanPlans.data.size():
 			former_street_plans.append(JSON.parse_string(JSON.stringify(roman_layout(shape,true).plan)))
@@ -288,6 +290,18 @@ static func design(id: String, shape: int, material: int) -> Dictionary:
 		plan.openings.append({"type":"window","group":"outer","style":window_style,"point":plan_point(Vector2(side_x,0.0),scale)})
 		var front_window:=Vector2(1.42,door.y) if shape==0 else Vector2(1.04,-0.2)
 		plan.openings.append({"type":"window","group":"outer","style":window_style,"point":plan_point(front_window,scale)})
+	if age==1:
+		# Compact Gournia-inspired houses keep the stone footings and a
+		# cooking/storage corner even when a family can only afford one room.
+		plan.base="plinth"
+		plan.items.append({"type":"fire","point":plan_point(Vector2(-.05,-.62 if shape==0 else -.95),scale)})
+		plan.items.append({"type":"householdJar","point":plan_point(Vector2(1.38,-.60 if shape==0 else -1.05),scale)})
+		plan.items.append({"type":"saddleQuern","point":plan_point(Vector2(-1.30,1.74 if shape==0 else .60),scale)})
+		if shape==2:
+			var seam_start:=plan_point(Vector2(-2,-.2),scale)
+			var seam_end:=plan_point(Vector2(0,-.2),scale)
+			plan.inner.append({"a":seam_start,"b":seam_end})
+			plan.openings.append({"type":"door","group":"inner","style":"plank","point":plan_point(Vector2(-.96,-.2),scale)})
 	return plan
 
 static func parcel(id: String, shape: int, position: Vector2, yaw: float, legacy := false) -> PackedVector2Array:
@@ -358,7 +372,38 @@ static func level_house(shape: int, id: String, position: Vector2, yaw: float, h
 const FreeLot = preload("res://scripts/house_free_lot.gd")
 
 # Only new automatic homes opt in. Designer templates and inherited lots retain their borders.
-static func fit_automatic(id:String, position:Vector2, angles:Array, nav:LocalNavigation, buildings:Array, heights:Array, stock:Dictionary, shapes:Array, visual:=PackedVector4Array(), depth:=4., anchor:=false, inside:=Callable(), clear:=Callable())->Dictionary:
+# Starter families can arrange the same floor area as a front room and a
+# narrower rear wing. Keep the entrance, furnishings and windows attached.
+static func street_house(plan:Dictionary,position:Vector2)->Dictionary:
+	if plan.rooms.size()!=1 or plan.rooms[0].type!="rect":return plan
+	var variant:=posmod(hash(Vector2i(position.round())),5)
+	if variant==0:return plan
+	var room:Dictionary=plan.rooms[0]
+	var a:=Geometry.point(room.a)
+	var b:=Geometry.point(room.b)
+	var lo:=a.min(b)
+	var hi:=a.max(b)
+	var size:=hi-lo
+	var seam:=lo.y+size.y*(.47 if variant<=2 else .56)
+	var width:=.60 if variant<=2 else .72
+	var left:=lo.x if variant%2==1 else hi.x-size.x*width
+	var back:=seam-(seam-lo.y)/width
+	var wing:=room.duplicate()
+	wing.a=Geometry.dict_point(Vector2(left,back))
+	wing.b=Geometry.dict_point(Vector2(left+size.x*width,seam))
+	plan.modelOrigin=Geometry.dict_point(Collision.origin(plan))
+	room.a=Geometry.dict_point(Vector2(lo.x,seam))
+	room.b=Geometry.dict_point(hi)
+	plan.rooms.append(wing)
+	plan.streetWing=variant
+	for group:String in ["openings","items"]:
+		for part:Dictionary in plan.get(group,[]):
+			var at:=Geometry.point(part.point)
+			if at.y>=seam or at.y<lo.y-.01 or at.x<lo.x-.01 or at.x>hi.x+.01:continue
+			part.point=Geometry.dict_point(Vector2(left+(at.x-lo.x)*width,seam-(seam-at.y)/width))
+	return plan
+
+static func fit_automatic(id:String, position:Vector2, angles:Array, nav:LocalNavigation, buildings:Array, heights:Array, stock:Dictionary, shapes:Array, visual:=PackedVector4Array(), depth:=4., anchor:=false, inside:=Callable(), clear:=Callable(), parcel:=PackedVector2Array(),strict_parcel:=false)->Dictionary:
 	var blockers:Array=[]
 	for b:Dictionary in buildings:
 		if b.get("virtual",false) or float(b.get("hp",0))<=0:continue
@@ -370,6 +415,7 @@ static func fit_automatic(id:String, position:Vector2, angles:Array, nav:LocalNa
 	var material:=recipe(stock)
 	for shape:int in shapes:
 		var plan:=design(id,shape,material)
+		if not parcel.is_empty() and shape==0:plan=street_house(plan,position)
 		var model:Dictionary=Fits.data[id]
 		var origin:=Collision.origin(plan)
 		var factor:=float(model.scale[0])/Geometry.PX_PER_M
@@ -379,7 +425,8 @@ static func fit_automatic(id:String, position:Vector2, angles:Array, nav:LocalNa
 			if nav!=null and not nav.is_site_open(at.x,at.y):continue
 			if not level_house(shape,id,at,yaw,heights,visual):continue
 			if clear.is_valid() and not clear.call(shape,yaw):continue
-			var fit:=FreeLot.fit(plan,at,yaw,nav,blockers,depth,visual)
+			var fit:=FreeLot.fit(plan,at,yaw,nav,blockers,depth,visual,0.,parcel)
+			if fit.is_empty() and not parcel.is_empty() and not strict_parcel:fit=FreeLot.fit(plan,at,yaw,nav,blockers,depth,visual)
 			if fit.is_empty() or (inside.is_valid() and not inside.call(fit.parcel.duplicate())):continue
 			fit.shape=shape;fit.yaw=yaw
 			return fit

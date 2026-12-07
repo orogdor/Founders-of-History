@@ -15,23 +15,79 @@ const Growth=preload("res://scripts/ai_growth_policy.gd")
 const Needs=preload("res://scripts/city_needs.gd")
 const HouseSites=preload("res://scripts/house_site_plans.gd")
 
+# The municipal target covers the original enclosure, including its gates.
+# Suburban works have their own survey and do not postpone this milestone.
+static func stone_curtain_ready(city:Dictionary,physical:Array,feature:=Callable())->bool:
+ if not city.get("perimeterIntegrity",{}).get("closed",false):return false
+ var plan:Dictionary=city.get("stoneDefensePlanV166",{})
+ if plan.get("slots",[]).is_empty():return false
+ var masonry:=physical.filter(func(b):return b.type in ["stonewall","reinforced_wall","gatehouse","stonetower"] and b.get("ready",false) and b.get("hp",0)>0 and not b.get("disabled",false))
+ for slot:Dictionary in plan.slots:
+  if slot.type not in Perimeter.Profile.TOWERS and not Perimeter.covered(slot,masonry,true):return false
+ for b:Dictionary in physical:
+  if b.type=="hall" and not b.get("virtual",false):
+   masonry.append(b)
+   break
+ return not Perimeter.breach(plan,masonry,feature)
+
 # Actual breaches get a lower reserve threshold than another curtain or an
 # upgrade, but neither may consume the next urgently needed civilian building.
+static func nearby_drinking_water(city:Dictionary,realm:Dictionary)->bool:
+ return city.get("waterFetchV267",false) and not city.get("waterFetchFarV280",false) and not realm.get("waterShortage",false)
+
+# Families feed themselves from their own stores. Keep a public ration for
+# the crew and count real household provisions when deciding to start work.
+static func food_for_builders(city:Dictionary,realm:Dictionary,per_person:float)->bool:
+ var pop:=float(realm.pop)
+ var food:=Needs.food_total(realm.resources)
+ var target:=pop*per_person
+ if food>=target:return true
+ if food<pop*.6:return false
+ for wallet:Dictionary in city.get("familyAccounts",{}).values():
+  food+=Needs.food_total(wallet.get("goods",{}))
+  if food>=target:return true
+ return false
+
+# Buy the crew's public ration from actual local sellers, including grain
+# when the town has farms but no bread on the market yet.
+static func buy_crew_rations(city:Dictionary)->void:
+ var realm:Dictionary=city.economy.realms[int(city.team)]
+ var stock:Dictionary=realm.resources
+ var missing:=float(realm.pop)*.85-Needs.food_total(stock)
+ if missing<=0. or stock.get("gold",0)<=15.:return
+ var private_food:=0.
+ for wallet:Dictionary in city.get("familyAccounts",{}).values():private_food+=Needs.food_total(wallet.get("goods",{}))
+ var surplus:=private_food-float(realm.pop)*1.25
+ for good in ["bread","grain","meat","fish","berries","vegetables","fruit","cheese","flour"]:
+  if missing<=0. or surplus<=0.:break
+  var nutrition:=float(Econ.DATA.data.food_nutrition[good])
+  var price:=preload("res://scripts/house_family_budget.gd").price({good:1.})
+  var quantity:=minf(minf(missing,surplus)/nutrition,maxf(0.,float(stock.gold)-15.)/price)
+  var bought:=preload("res://scripts/land_market.gd").buy(city,good,quantity)*nutrition
+  missing-=bought
+  surplus-=bought
+
 static func budget_error(state:Dictionary,city:Dictionary,cost:Dictionary,repair:=false)->String:
  var team:=int(city.team);var realm:Dictionary=city.economy.realms[team];var pop:=float(realm.pop);var stock:Dictionary=realm.resources
- if Needs.food_total(stock)<pop*(1.25 if repair else 2.5):return "civilian-food-reserve"
- if float(stock.get("water",0))<pop*(1.0 if repair else 1.5):return "civilian-water-reserve"
+ if not food_for_builders(city,realm,1.25 if repair else 2.5):return "civilian-food-reserve"
+ if not nearby_drinking_water(city,realm) and float(stock.get("water",0))<pop*(1.0 if repair else 1.5):return "civilian-water-reserve"
  var buildings:=District.all_buildings(city);var reserve:Dictionary={"wood":12. if repair else 20.,"stone":8.,"plank":8.}
  var merge_cost=func(price:Dictionary):
   for key in price:reserve[key]=maxf(float(reserve.get(key,0)),float(price[key]))
- if Growth.needs_housing(buildings,pop):
+ var more_beds:=Growth.needs_housing(buildings,pop)
+ if repair and not more_beds and buildings.any(func(b):return b.type=="lumber" and b.get("ready",false) and float(b.get("hp",0))>0 and not b.get("disabled",false)):
+  reserve.wood=4.
+ # Keep enough timber to commission the sawmill feeding a growing town.
+ if int(state.ages[team])>=1 and int(realm.pop)>=10 and not buildings.any(func(b):return b.type=="saw" and float(b.get("hp",0))>0 and not b.get("disabled",false)):
+  merge_cost.call(Econ.DATA.data.buildings.saw.cost)
+ if more_beds:
   merge_cost.call(HouseSites.roman_cost(0,stock) if int(state.ages[team])==2 else Econ.DATA.data.buildings.house.cost)
  var water_source:=false;var food_source:=false
  for b:Dictionary in buildings:
   if b.get("virtual",false) or b.get("disabled",false) or float(b.get("hp",0))<=0:continue
   if b.type=="well":water_source=true
   if b.type in ["hunter","fisher","farm","pasture","bakery"]:food_source=true
-  if not repair and not b.get("ready",false) and b.type in ["house","well","hunter","fisher","farm"]:return "essential-building-first"
+  if not repair and not b.get("ready",false) and (b.type in ["well","hunter","fisher","farm"] or (b.type=="house" and (more_beds or not b.get("streetHome",false)))):return "essential-building-first"
  if not water_source:merge_cost.call(Econ.DATA.data.buildings.well.cost)
  if not food_source:merge_cost.call(Econ.DATA.data.buildings.hunter.cost)
  for key in cost:
@@ -58,33 +114,22 @@ static func placement_economy(city:Dictionary,ctx:Dictionary,slot:Dictionary)->D
 
 static func outer_survey_eligible(state:Dictionary,city:Dictionary)->bool:
  if int(state.ages[int(city.team)])>=5:return false # Modern growth does not require another medieval enclosure.
- if not budget_error(state,city,{}).is_empty():return false
  if city.get("outerRingV184") is Dictionary or float(state.time)<float(city.get("nextOuterSurveyV184",0)):return false
  var old:Variant=city.get("stoneDefensePlanV166",city.get("defensePlanV139"))
  if not old is Dictionary or old.get("slots",[]).is_empty() or HistoricUrban.Layout.survey_outline(old).size()<8:return false
- var all:=District.all_buildings(city);var standing:=[];var waiting:=0;var fort_waiting:=0
- for ctx in District.contexts(city):
-  for b in ctx.economy.buildings:
-   if b.get("virtual",false) or float(b.get("hp",0))<=0:continue
-   if b.get("wallUpgradeV184")!=null:return false
-   if not b.get("ready",false):waiting+=1;if b.type in FORTS:fort_waiting+=1
-   if b.type in FORTS and not b.get("outerRingV184",false):
-    var shifted:Dictionary=b.duplicate();shifted.x=float(b.x)+(int(ctx.c)-int(city.c))*225.0;shifted.z=float(b.z)+(int(ctx.r)-int(city.r))*195.0;standing.append(shifted)
- if not city.get("outerRingPreviewOnlyV190",false):
-  for b in standing:
-   if not b.get("ready",false):return false
-  for slot in old.slots:
-   if not Perimeter.covered(slot,standing,true):return false
-  var demand:=OuterSurvey.suburb_demand(city)
-  city.outerRingNeedV204={"outside":demand.count,"cluster":demand.cluster.size(),"required":demand.required}
-  if not demand.ready:
-   city.outerRingDiagnosticV184={"reason":"waiting-for-gate-neighborhood","outside":demand.count,"cluster":demand.cluster.size(),"required":demand.required,"at":state.time};return false
- if fort_waiting>=2:return false
- for b in all:
-  if float(b.get("hp",0))>0 and not b.get("ready",false) and b.type in FORTS and not b.get("outerRingV184",false):return false
- var realm:Dictionary=city.economy.realms[int(city.team)];var stock:Dictionary=realm.resources;var food:=0.0
- for resource in ["bread","meat","fish","grain","berries","vegetables"]:food+=float(stock.get(resource,0))
- return float(realm.pop)>=11 and waiting<=3 and float(stock.get("wood",0))>=14 and float(stock.get("water",0))>=float(realm.pop)*1.1 and food>=float(realm.pop)*1.6
+ if float(city.economy.realms[int(city.team)].pop)<11:return false
+ if city.get("outerRingPreviewOnlyV190",false):return true
+ if city.has("perimeterIntegrity") and not city.perimeterIntegrity.get("closed",false):return false
+ var demand:=OuterSurvey.suburb_demand(city)
+ city.outerRingNeedV204={"outside":demand.count,"cluster":demand.cluster.size(),"required":demand.required}
+ if not demand.ready:
+  city.outerRingDiagnosticV184={"reason":"waiting-for-gate-neighborhood","outside":demand.count,"cluster":demand.cluster.size(),"required":demand.required,"at":state.time}
+  city.nextOuterSurveyV184=float(state.time)+45.
+  return false
+ var standing:Array=District.physical_buildings(city,city).filter(func(b):return b.type in FORTS and not b.get("disabled",false) and not b.get("outerRingV184",false))
+ for slot:Dictionary in old.slots:
+  if slot.type not in Perimeter.Profile.TOWERS and not Perimeter.covered(slot,standing,true):return false
+ return true
 
 # V191 permits real perpendicular L/T connections to a standing curtain,
 # while parallel overlaps remain invalid.
@@ -153,7 +198,7 @@ static func suburb_site(city:Dictionary,ctx:Dictionary,slot:Dictionary,passable:
   var copy:Dictionary=neighbor.duplicate();copy.virtual=true;economy.buildings[i]=copy
  var team:=int(city.team);var at:=Vector2(slot.x,slot.z)
  if commission:return Econ.place_building(economy,team,slot.type,at,passable,Callable(),true)
- return Econ.build_rule(economy,team,slot.type,at,passable,Callable(),true)
+ return Econ.build_rule(economy,team,slot.type,at,passable,Callable(),true,{"wood":0})
 
 # Resume a surveyed outer curtain saved by the source game. Planning a new
 # curtain requires the separate terrain and suburb survey from V184.
@@ -165,7 +210,6 @@ static func continue_outer_ring(state:Dictionary,city:Dictionary,context_for:Cal
  for ctx in District.contexts(city):
   for building in ctx.economy.buildings:
    if building.get("virtual",false) or float(building.get("hp",0))<=0:continue
-   if building.has("wallUpgradeV184") and building.wallUpgradeV184!=null:return false
    if not building.get("ready",false):
     waiting+=1
     if building.type in FORTS:fort_waiting+=1
@@ -174,9 +218,9 @@ static func continue_outer_ring(state:Dictionary,city:Dictionary,context_for:Cal
  if not city.get("outerRingPreviewOnlyV190",false):
   var missing:=0;var constructing:=0
   for slot in old.slots:
-   if not Perimeter.covered(slot,live,true):missing+=1
+   if slot.type not in Perimeter.Profile.TOWERS and not Perimeter.covered(slot,live,true):missing+=1
   for b in live:
-   if not b.get("ready",false) or b.get("wallUpgradeV184")!=null:constructing+=1
+   if not b.get("ready",false) and b.type not in Perimeter.Profile.TOWERS:constructing+=1
   if missing>0 or constructing>0:
    city.outerRingDiagnosticV184={"reason":"old-wall-first","missing":missing,"constructing":constructing,"at":state.time};return false
   var outline:Array=HistoricUrban.Layout.outline(old)
@@ -194,9 +238,8 @@ static func continue_outer_ring(state:Dictionary,city:Dictionary,context_for:Cal
  if inner_building or fort_waiting>=2:
   if pending:city.outerRingDiagnosticV184={"reason":"inner-wall-building" if inner_building else "construction-backlog","index":index,"total":plan.slots.size(),"at":state.time}
   return pending
- var team:=int(city.team);var realm:Dictionary=city.economy.realms[team];var stock:Dictionary=realm.resources;var food:=0.0
- for resource in ["bread","meat","fish","grain","berries","vegetables"]:food+=float(stock.get(resource,0))
- if float(realm.pop)<11 or waiting>3 or float(stock.get("wood",0))<14 or float(stock.get("water",0))<float(realm.pop)*1.1 or food<float(realm.pop)*1.6:
+ var team:=int(city.team);var realm:Dictionary=city.economy.realms[team];var stock:Dictionary=realm.resources
+ if float(realm.pop)<11 or waiting>3 or float(stock.get("wood",0))<14 or (not nearby_drinking_water(city,realm) and float(stock.get("water",0))<float(realm.pop)*1.1):
   if pending:city.outerRingDiagnosticV184={"reason":"saving-for-outer-ring","index":index,"total":plan.slots.size(),"at":state.time}
   return pending
  if index>=plan.slots.size():
@@ -206,7 +249,7 @@ static func continue_outer_ring(state:Dictionary,city:Dictionary,context_for:Cal
  var cost:Dictionary=Econ.DATA.data.buildings[type].cost
  var budget:=budget_error(state,city,cost)
  if not budget.is_empty():city.outerRingDiagnosticV184={"reason":budget,"index":index,"at":state.time};return pending
- if not Econ.can_afford(stock,cost) or float(stock.get("wood",0))-float(cost.get("wood",0))<12 or (float(cost.get("stone",0))>0 and float(stock.get("stone",0))-float(cost.get("stone",0))<18) or (float(cost.get("plank",0))>0 and float(stock.get("plank",0))-float(cost.get("plank",0))<8):return true
+ if not Econ.can_afford(stock,cost) or (float(stock.get("wood",0))-float(cost.get("wood",0))<12 or (float(cost.get("stone",0))>0 and float(stock.get("stone",0))-float(cost.get("stone",0))<18) or (float(cost.get("plank",0))>0 and float(stock.get("plank",0))-float(cost.get("plank",0))<8)):return true
  var dc:=floori((float(slot.x)+112.5)/225.0);var dr:=floori((float(slot.z)+97.5)/195.0)
  var ctx:Variant=context_for.call(city,Vector2i(int(city.c)+dc,int(city.r)+dr))
  if not ctx is Dictionary:return true
@@ -296,10 +339,10 @@ static func initial_plan(plan:Dictionary,wall:String,age:int)->Dictionary:
  result.slots=result.slots.filter(func(slot):return slot.type not in Perimeter.Profile.TOWERS)+result.slots.filter(func(slot):return slot.type in Perimeter.Profile.TOWERS)
  return result
 
-static func eligibility(age: int,pop: float,houses: int,services: int,waiting: int,stock: Dictionary) -> Dictionary:
+static func eligibility(age: int,pop: float,houses: int,services: int,waiting: int,stock: Dictionary,near_water:=false) -> Dictionary:
  var food:=0.0
  for key in ["bread","meat","fish","grain","berries","vegetables"]:food+=float(stock.get(key,0))
- var reason: Variant="modern-era" if age>=5 else "population" if pop<5 else "housing" if houses<2 else "services" if services<1 else "construction-backlog" if waiting>3 else "timber-reserve" if float(stock.get("wood",0))<12 else "water" if float(stock.get("water",0))<pop else "food" if food<pop*1.4 else null
+ var reason: Variant="modern-era" if age>=5 else "population" if pop<5 else "housing" if houses<2 else "services" if services<1 else "construction-backlog" if waiting>3 else "timber-reserve" if float(stock.get("wood",0))<12 else "water" if not near_water and float(stock.get("water",0))<pop else "food" if food<pop*1.4 else null
  return {"ok":reason==null,"reason":reason}
 
 static func threat(state: Dictionary,team: int,city: Dictionary) -> bool:
@@ -370,6 +413,23 @@ static func terrain_open(nav: LocalNavigation,x: float,z: float) -> bool:
  var index:=nav.index(x,z)
  return index>=0 and nav.base[index]!=0
 
+# Navigation ends at a district edge. A short curtain may reach the next
+# district or embed its end in a real cliff just like a player-drawn wall.
+static func repair_blocked(slot:Dictionary,ctx:Dictionary,nav:LocalNavigation,city:Dictionary,ground:Callable)->bool:
+ if not ground.is_valid():return blocked(slot,ctx.economy.buildings,nav)
+ var offset:=Vector2((int(ctx.c)-int(city.c))*225.,(int(ctx.r)-int(city.r))*195.)
+ var sample:=func(x,z):return ground.call(city,x+offset.x,z+offset.y)
+ var passable:=func(x,z):return sample.call(x,z).passable
+ if slot.type not in Perimeter.Profile.WALLS or not slot.has("wallAngleV175") or Perimeter.Profile.span(slot)>8.:
+  return blocked(slot,ctx.economy.buildings,nav,passable)
+ for b:Dictionary in ctx.economy.buildings:
+  if b.get("hp",0)>0 and not b.get("virtual",false) and b.type not in FORTS and crosses(slot,b,1.2):return true
+ var ends:=WallDraw.end_points(slot)
+ for point:Vector2 in [ends[0],ends[1]]:
+  var footing:Dictionary=sample.call(point.x,point.y)
+  if not footing.passable and footing.kind not in Perimeter.NATURAL_BARRIERS:return true
+ return not WallDraw.terrain_error(slot,passable,func(x,z):return sample.call(x,z).height).is_empty()
+
 static func blocked(slot: Dictionary,buildings: Array,nav: LocalNavigation,terrain: Callable=Callable()) -> bool:
  var extent:Dictionary=footprint(slot)
  for b in buildings:
@@ -433,24 +493,25 @@ static func age_gate(city: Dictionary,age: int,time: float,limit:=6600.0) -> boo
    if building.type==slot.type and building.get("ready",false) and not building.get("disabled",false) and Vector2(building.x,building.z).distance_to(Vector2(slot.x,slot.z))<(1.0 if slot.get("drawnWallV175",false) else 4.5):ready+=1;break
  return ready<plan.slots.size()
 
-# Paid upgrade of the original timber curtain, using the shared city stock
-# and up to the original three concurrent builder crews.
+# Pay for upgrades from city stock and keep the old defenses standing during work.
 static func upgrade_old_walls(state: Dictionary,city: Dictionary,rule: Callable) -> bool:
  var team:=int(city.team);var research:Array=state.get("research",[])
  if int(state.ages[team])<1 or team>=research.size() or "stone_fortifications" not in research[team].get("known",[]):return false
- # Keep the builders on closing the original curtain before upgrading its material.
- if city.get("stoneDefensePlanV166") is Dictionary and not city.get("perimeterIntegrity",{}).get("closed",false):return false
+ var priority:=Growth.bronze_town(state,city)
+ if not priority and city.get("stoneDefensePlanV166") is Dictionary and not city.get("perimeterIntegrity",{}).get("closed",false):return false
  var candidates:=[];var active:=0;var waiting:=0
  for ctx in District.contexts(city):
   for building in ctx.economy.buildings:
    if building.get("virtual",false) or float(building.get("hp",0))<=0:continue
    if building.get("wallUpgradeV184") is Dictionary:active+=1
-   if not building.get("ready",false):waiting+=1
+   if not building.get("ready",false) and (not priority or not building.get("streetHome",false)):waiting+=1
    if building.get("ready",false) and not building.get("outerRingV184",false) and building.type in ["palisade","woodgate","watchtower"]:candidates.append({"ctx":ctx,"building":building})
  if candidates.is_empty():return false
- var concurrent:=mini(3,maxi(1,ceili(float(city.get("builderCount",1)))))
- if active>=concurrent or waiting>4:return true
+ var concurrent:=clampi(int(city.get("builderCount",1))-1,2,6) if priority else mini(3,maxi(1,ceili(float(city.get("builderCount",1)))))
+ if active>=concurrent or (not priority and waiting>4):return true
  var stock:Dictionary=city.economy.realms[team].resources;var ordered:=0
+ var wait_reason:=""
+ var budgets:Dictionary={}
  for item in candidates:
   if active>=concurrent:break
   if item.building.get("wallUpgradeV184") is Dictionary:continue
@@ -459,23 +520,34 @@ static func upgrade_old_walls(state: Dictionary,city: Dictionary,rule: Callable)
   var plan:=Operations.wall_upgrade_plan(state,ctx,item.building,"stone",check)
   if plan.has("error"):continue
   var cost:Dictionary=plan.cost
-  var budget:=budget_error(state,city,cost)
-  if not budget.is_empty():city.aiDefenseDiagnosticV184={"reason":budget,"at":state.time};return false
-  if not Econ.can_afford(stock,cost) or float(stock.get("wood",0))-float(cost.get("wood",0))<12 or (float(cost.get("stone",0))>0 and float(stock.get("stone",0))-float(cost.get("stone",0))<18) or (float(cost.get("plank",0))>0 and float(stock.get("plank",0))-float(cost.get("plank",0))<8):
+  if not budgets.has(cost):budgets[cost]=budget_error(state,city,cost,priority)
+  var budget:String=budgets[cost]
+  if not budget.is_empty():
+   wait_reason=budget
+   if priority:continue
+   city.aiDefenseDiagnosticV184={"reason":budget,"at":state.time}
+   return false
+  if not Econ.can_afford(stock,cost) or (not priority and (float(stock.get("wood",0))-float(cost.get("wood",0))<12 or (float(cost.get("stone",0))>0 and float(stock.get("stone",0))-float(cost.get("stone",0))<18) or (float(cost.get("plank",0))>0 and float(stock.get("plank",0))-float(cost.get("plank",0))<8))):
    city.aiDefenseDiagnosticV184={"reason":"saving-for-old-wall-upgrade","type":item.building.type,"active":active,"at":state.time};return true
   var result:=Operations.upgrade_wall(state,ctx,item.building,"stone",check)
-  if result.has("upgrade"):ordered+=1;active+=1
+  if result.has("upgrade"):
+   ordered+=1;active+=1
+   budgets.clear()
  if ordered>0 or active>0:
   city.aiDefenseDiagnosticV184={"reason":"upgrading-old-wall","active":active,"ordered":ordered,"at":state.time};return true
- city.aiDefenseDiagnosticV184={"reason":"old-wall-upgrade-site-error","at":state.time};return false
+ city.aiDefenseDiagnosticV184={"reason":"old-wall-upgrade-site-error" if wait_reason.is_empty() else wait_reason,"at":state.time};return false
 
 static func update_builders(state: Dictionary,city: Dictionary) -> void:
  var team:=int(city.team);var pop:=float(city.economy.realms[team].pop)
  var research:Array=state.get("research",[]);var known:Array=research[team].get("known",[]) if team<research.size() else []
+ city.masonrySupplyWork=Growth.needs_masonry(state,city)
+ if city.masonrySupplyWork and not city.has("bronzeMasonryStartedAt"):city.bronzeMasonryStartedAt=state.time
  var builder_nation:=posmod(int(state.get("seed",0))+team*7,3)==1
  if (pop>=8 and "fortifications" in known) or (builder_nation and pop>=6):
   var crews:=3 if pop>=16 and city.get("stoneDefensePlanV166") is Dictionary else 2
-  city.builderCount=maxf(crews,float(city.get("builderCount",1)))
+  if crews==3 and (not city.get("perimeterIntegrity",{}).get("closed",false) or (Growth.bronze_town(state,city) and not city.get("bronzeStoneCurtain",false))):
+   crews=clampi(floori(pop/4.5),3,10)
+  city.builderCount=crews
 
 static func tick(state: Dictionary,city: Dictionary,runtime: Dictionary,rule: Callable,natural_plan: Callable=Callable(),context_for: Callable=Callable(),runtime_for: Callable=Callable(),context_rule: Callable=Callable(),global_terrain: Callable=Callable()) -> void:
  var team:=int(city.team);var age:=int(state.ages[team])
@@ -492,11 +564,11 @@ static func tick(state: Dictionary,city: Dictionary,runtime: Dictionary,rule: Ca
  for b in all:
   if b.get("virtual",false) or float(b.get("hp",0))<=0:continue
   if not b.get("ready",false):
-   waiting+=1
+   if not b.get("streetHome",false):waiting+=1
    if b.type in FORTS:defenses_pending+=1
   elif b.type=="house":houses+=1
-  elif b.type in ["study","well","market","warehouse","cellar"]:services+=1
- var check:=eligibility(age,maxf(float(realm.pop),5 if existing is Dictionary else 0),houses,services,waiting,stock)
+  elif b.type in ["study","well","market","warehouse","cellar"] or (b.type=="lumber" and nearby_drinking_water(city,realm)):services+=1
+ var check:=eligibility(age,maxf(float(realm.pop),5 if existing is Dictionary else 0),houses,services,waiting,stock,nearby_drinking_water(city,realm))
  if not check.ok:city.aiStoneDefenseStatusV166={"reason":check.reason,"at":state.time};return
  var wall:=initial_material(age,rule)
  if wall.is_empty():city.aiStoneDefenseStatusV166={"reason":"fortification-research-or-materials","at":state.time};return
@@ -582,21 +654,61 @@ static func tick(state: Dictionary,city: Dictionary,runtime: Dictionary,rule: Ca
  if city.get("aiStoneDefenseStatusV166",{}).get("at",-1)!=state.time:
   city.aiStoneDefenseStatusV166={"reason":"no-site","at":state.time}
 
+# A wall has two work faces. A shoreline or a newly closed curtain can
+# isolate the default delivery point while the other face still has a road.
+static func reachable_work_face(job:Dictionary,nav:LocalNavigation,depots:Array)->Dictionary:
+ var door:Variant=nav.nearest(Local.door(job))
+ if door!=null and depots.any(func(d):return nav.reachable(d,door)):return {}
+ var half:=Perimeter.Profile.span(job)*.5
+ var depth:=Perimeter.Profile.depth(job)+1.4
+ for along:float in [0.,half*.55,-half*.55,half,-half]:
+  for side:float in [depth,-depth,depth+1.,-depth-1.]:
+   var p:=Perimeter.Profile.world_point(Vector2(along,side),job)
+   var landing:Variant=nav.nearest({"x":p.x,"z":p.y},1)
+   if landing!=null and depots.any(func(d):return nav.reachable(d,landing)):return landing
+ return {}
+
+static func check_work_faces(city:Dictionary,runtime_for:Callable)->void:
+ for ctx:Dictionary in District.contexts(city):
+  var jobs:Array=[]
+  for b:Dictionary in ctx.economy.buildings:
+   if b.type not in Perimeter.Profile.WALLS or b.get("hp",0)<=0 or b.get("disabled",false) or b.get("virtual",false):continue
+   if b.get("wallUpgradeV184") is Dictionary:jobs.append(b.wallUpgradeV184)
+   elif not b.get("ready",false):jobs.append(b)
+  if jobs.is_empty():continue
+  var nav:LocalNavigation=runtime_for.call(ctx).nav
+  var depots:Array=[]
+  for b:Dictionary in ctx.economy.buildings:
+   if b.type not in ["hall","warehouse"] or not b.get("ready",false) or b.get("hp",0)<=0 or b.get("virtual",false):continue
+   var door:Variant=nav.nearest(Local.door(b))
+   if door!=null:depots.append(door)
+  if depots.is_empty():continue
+  for job:Dictionary in jobs:
+   var face:=reachable_work_face(job,nav,depots)
+   if not face.is_empty():job.accessEntry=face
+
 # Repair gaps in the first historic curtain with paid masonry while keeping
 # every planned gate available to its original road.
 static func repair_old(state: Dictionary,city: Dictionary,context_for: Callable,runtime_for: Callable,rule: Callable,global_terrain:Callable=Callable()) -> bool:
  var team:=int(city.team);var plan:Variant=city.get("stoneDefensePlanV166")
  if int(state.ages[team])<1 or not plan is Dictionary or plan.get("slots",[]).is_empty() or float(state.time)<float(city.get("nextOldWallRepairV215",0)):return false
- city.nextOldWallRepairV215=float(state.time)+24
+ var priority:=Growth.bronze_town(state,city)
+ city.nextOldWallRepairV215=float(state.time)+(8. if priority and not city.get("bronzeStoneCurtain",false) else 16.)
+ if priority and float(state.time)>=float(city.get("nextWallDeliverySurvey",0)):
+  city.nextWallDeliverySurvey=float(state.time)+60.
+  check_work_faces(city,runtime_for)
  var pending:=0
  for ctx in District.contexts(city):
   for b in ctx.economy.buildings:
    if b.get("virtual",false) or float(b.get("hp",0))<=0 or b.type not in FORTS:continue
    if not b.get("ready",false):pending+=1
- if pending>=2:return false
+ # Larger towns can staff several neighbouring work sites while keeping a crew for civilian work.
+ var parallel_sites:=clampi(floori(float(city.get("buildersAssigned",1))*.75),2,6)
+ if pending>=parallel_sites:return false
  var physical:=District.physical_buildings(city,city)
  divide_rectangular_curtains(plan,physical)
- if global_terrain.is_valid() and float(state.time)>=float(city.get("nextPerimeterRoute",0)):
+ var survey_due:=global_terrain.is_valid() and float(state.time)>=float(city.get("nextPerimeterRoute",0))
+ if survey_due:
   city.nextPerimeterRoute=float(state.time)+180.
   var reserved:Variant=city.get("stoneDefenseReserveV168")
   if not plan.get("localCurtainRepairs",false) and reserved is Dictionary and plan.get("reservedV168",false) and plan.has("repairRoutes") and not Perimeter.protects_core(plan.get("outlineV176",[]),reserved.get("outlineV176",[]),physical):
@@ -616,7 +728,7 @@ static func repair_old(state: Dictionary,city: Dictionary,context_for: Callable,
    var ctx:Variant=context_for.call(city,tile)
    if not ctx is Dictionary:return false
    var local:=slot.duplicate();local.x-=dc*225.;local.z-=dr*195.
-   return not blocked(local,ctx.economy.buildings,runtime_for.call(ctx).nav)
+   return not repair_blocked(local,ctx,runtime_for.call(ctx).nav,city,global_terrain)
   if Perimeter.repair_shore(plan,physical,passable,feature,height,wall_site):city.coastalShoreRepairedAt=state.time
   if Perimeter.recover_coast(plan,physical,feature):city.coastalPlanRepairedAt=state.time
   if Perimeter.reroute(plan,physical,passable,height,crosses):city.perimeterRoutedAt=state.time
@@ -626,6 +738,17 @@ static func repair_old(state: Dictionary,city: Dictionary,context_for: Callable,
    fitted=Perimeter.fit_gate_flanks(plan,physical,passable,height,wall_site)
   if fitted or Perimeter.adopt_road_gates(plan,physical,city.perimeterIntegrity):
    city.perimeterIntegrity=Perimeter.status(plan,physical,feature)
+ if priority and (survey_due or not city.get("bronzeStoneCurtain",false)):
+  var finished:=0
+  for b:Dictionary in physical:
+   if not b.get("outerRingV184",false) and b.type in ["stonewall","gatehouse"] and b.get("ready",false) and b.get("hp",0)>0:finished+=1
+  var progressed:=finished>int(city.get("bronzeMasonryBest",0))
+  if progressed:
+   city.bronzeMasonryBest=finished
+   city.bronzeMasonryProgressAt=state.time
+  if survey_due or progressed or not city.has("bronzeStoneCurtain"):
+   var terrain_kind:=func(x,z):return global_terrain.call(city,x,z).kind
+   city.bronzeStoneCurtain=stone_curtain_ready(city,physical,terrain_kind if global_terrain.is_valid() else Callable())
  var missing: Array=[]
  var towers: Array=[]
  for slot:Dictionary in plan.slots:
@@ -643,6 +766,10 @@ static func repair_old(state: Dictionary,city: Dictionary,context_for: Callable,
    else:alternatives=["palisade","stonewall"]
   elif old.type=="gatehouse":alternatives=["gatehouse","woodgate"]
   elif old.type=="woodgate":alternatives=["woodgate","gatehouse"]
+  if priority and team<state.get("research",[]).size() and "stone_fortifications" in state.research[team].known:
+   if old.type=="palisade":alternatives=["stonewall","palisade"]
+   elif old.type=="woodgate":alternatives=["gatehouse","woodgate"]
+   elif old.type=="watchtower":alternatives=["stonetower","watchtower"]
   var dc:=floori((point.x+112.5)/225.0);var dr:=floori((point.y+97.5)/195.0)
   var ctx:Variant=context_for.call(city,Vector2i(int(city.c)+dc,int(city.r)+dr))
   if not ctx is Dictionary:continue
@@ -655,7 +782,7 @@ static func repair_old(state: Dictionary,city: Dictionary,context_for: Callable,
    if not str(rule.call(ctx,type)).is_empty():continue
    var slot:Dictionary=old.duplicate(true);slot.type=type;slot.x=point.x-dc*225.0;slot.z=point.y-dr*195.0;slot.plannedDefense=true;slot.oldPerimeterRepairV215=true
    if type in ["palisade","stonewall","reinforced_wall"] and ctx.economy.buildings.any(func(b):return WallDraw.crosses_gate(slot,b)):continue
-   if blocked(slot,ctx.economy.buildings,nav):continue
+   if repair_blocked(slot,ctx,nav,city,global_terrain):continue
    if not nav.preserves_access(slot,ctx.economy.buildings,ctx.world.get("workers",{}),ctx.economy.get("cargo",[])):
     if type in ["palisade","stonewall","reinforced_wall"] and not wall_needs_access:
      wall_needs_access=true
@@ -667,7 +794,7 @@ static func repair_old(state: Dictionary,city: Dictionary,context_for: Callable,
      return b.type in ["woodgate","gatehouse"] and float(b.get("hp",0))>0 and Vector2(b.x,b.z).distance_to(Vector2(slot.x,slot.z))<8.
     ):continue
    var economy:=placement_economy(city,ctx,slot)
-   var passable=func(x,z,_team):return terrain_open(nav,x,z)
+   var passable=func(x,z,_team):return global_terrain.call(city,x+225.*dc,z+195.*dr).passable if global_terrain.is_valid() else terrain_open(nav,x,z)
    var result:=Econ.place_building(economy,team,type,Vector2(slot.x,slot.z),passable,Callable(),true)
    if result.has("error"):continue
    var building:Dictionary=result.building

@@ -12,6 +12,15 @@ const Mythic=preload("res://scripts/mythic_rules.gd")
 const Raids=preload("res://scripts/world_raids.gd")
 const UiTheme=preload("res://scripts/ui_theme.gd")
 const Trends=preload("res://scripts/stock_trends.gd")
+const LandMarket=preload("res://scripts/land_market.gd")
+var good_choice:=OptionButton.new()
+var rate_choice:=OptionButton.new()
+var purchase:=Button.new()
+var land_note:=Label.new()
+var private_builds:=CheckBox.new()
+var private_extensions:=CheckBox.new()
+var offers:=OptionButton.new()
+var withdraw:=Button.new()
 var host: Node
 var scroll: ScrollContainer
 var grid: GridContainer
@@ -30,6 +39,8 @@ var merchant_buttons: Array[CheckButton]=[]
 var merchant_section: Control
 var priority_picker: OptionButton
 var role_picker: OptionButton
+var residential_button:=CheckButton.new()
+var recruit_button:Button
 var shelter_button: CheckButton
 var policy_note: Label
 
@@ -68,9 +79,55 @@ func _ready() -> void:
  resident_selection.value_changed.connect(func(_value):refresh())
  details=RichTextLabel.new();details.fit_content=true;details.visible=false;details.scroll_active=false;details.add_theme_color_override("default_color",Color("e6d4aa"));body.add_child(details)
  var row:=HBoxContainer.new();row.add_theme_constant_override("separation",6);body.add_child(row)
- for item in [["Ehita","Ava ehitusmenüü (B)",func():hide();host.game_hud.dock_menu.open_menu("build")],["Varud","Kõik linna varud ja nende muutus",func():hide();host.show_resource_details()],["Töölised","Tööjõu jaotus hoonetes",func():hide();host.show_basic_labor()],["Värbamine","Sõdurite väljaõpe",func():hide();host.show_training()],["Asunik","Värba uus asunik uue linna rajamiseks",func():hide();host.recruit_new_settler()]]:
+ for item in [["Ehita","Ava ehitusmenüü (B)",func():hide();host.game_hud.dock_menu.open_menu("build")],["Varud","Kõik linna varud ja nende muutus",func():hide();host.show_resource_details()],["Töölised","Tööjõu jaotus hoonetes",func():hide();host.show_basic_labor()],["Värbamine","Sõdurite väljaõpe",func():hide();host.show_training()],["Värba asunik","Asunik uue linna rajamiseks",hire_settler]]:
   var button:=Button.new();button.text=item[0];button.tooltip_text=item[1];button.size_flags_horizontal=Control.SIZE_EXPAND_FILL;button.custom_minimum_size.y=UiTheme.TOUCH_MIN;button.clip_text=true;button.pressed.connect(item[2]);row.add_child(button)
+  if item[0]=="Värba asunik":recruit_button=button
  body.add_child(HSeparator.new())
+ body.add_child(UiTheme.section("Krundid ja varad"))
+ var goods_row:=HFlowContainer.new()
+ body.add_child(goods_row)
+ for good:String in Economy.DATA.data.resource_names:
+  if good in ["gold","power"]:continue
+  good_choice.add_item(Economy.DATA.data.resource_names[good])
+  good_choice.set_item_metadata(good_choice.item_count-1,good)
+ goods_row.add_child(good_choice)
+ for percent in [0,10,20,30,50]:rate_choice.add_item("Maks "+str(percent)+"%",percent)
+ goods_row.add_child(rate_choice)
+ goods_row.add_child(purchase)
+ good_choice.item_selected.connect(func(_i):refresh())
+ rate_choice.item_selected.connect(func(i):
+  var city:Dictionary=host.game.cities[host.active_city_index]
+  if city.team!=0:return
+  if not city.has("goodsTax"):city.goodsTax={}
+  city.goodsTax[good_choice.get_selected_metadata()]=rate_choice.get_item_id(i)/100.
+  refresh())
+ purchase.pressed.connect(func():
+  var city:Dictionary=host.game.cities[host.active_city_index]
+  if city.team==0:LandMarket.buy(city,good_choice.get_selected_metadata(),5.)
+  refresh())
+ land_note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ body.add_child(land_note)
+ residential_button.text="Paku peredele elamukrunte automaatselt"
+ residential_button.tooltip_text="Pered saavad vabal maal oma kulul väikese kodu ehitada."
+ residential_button.toggled.connect(func(enabled:bool):
+  var city:Dictionary=host.game.cities[host.active_city_index]
+  if int(city.team)==0:city.residentialGrowth=enabled)
+ body.add_child(residential_button)
+ for option in [[private_builds,"Allow private home construction","privateHomeConstruction"],[private_extensions,"Allow private home extensions","privateHomeExtensions"]]:
+  var checkbox:CheckBox=option[0]
+  checkbox.text=tr(option[1]);body.add_child(checkbox)
+  checkbox.toggled.connect(set_housing_permission.bind(option[2]))
+ var land_row:=HBoxContainer.new()
+ body.add_child(land_row)
+ land_row.add_child(offers)
+ withdraw.text="Võta krunt pakkumisest maha"
+ land_row.add_child(withdraw)
+ withdraw.pressed.connect(func():
+  if offers.selected<0:return
+  var selected_lot:Dictionary=offers.get_selected_metadata()
+  var city:Dictionary=host.game.cities[host.active_city_index]
+  if city.team==0:selected_lot.city.landOffers.erase(selected_lot.lot)
+  refresh())
  body.add_child(UiTheme.section("Kaubavedu"))
  trade_button=CheckButton.new();trade_button.text="Linnadevaheline kaubavedu";trade_button.tooltip_text="Kärud ja laevad veavad kaupa sinu linnade vahel."
  trade_button.toggled.connect(func(_on):toggle_city_trade());body.add_child(trade_button)
@@ -87,6 +144,11 @@ func _ready() -> void:
  var foreign:=HFlowContainer.new();foreign.add_theme_constant_override("h_separation",14);foreign_box.add_child(foreign)
  for team in range(1,6):
   var button:=CheckButton.new();button.toggled.connect(func(_on):toggle_foreign_merchant(team));foreign.add_child(button);merchant_buttons.append(button)
+
+func set_housing_permission(enabled:bool,field:String)->void:
+ if not host.city_created or host.active_city_index<0:return
+ var city:Dictionary=host.game.cities[host.active_city_index]
+ if int(city.team)==0:city[field]=enabled
 
 func make_picker(parent: Control, heading: String, choices: Dictionary) -> OptionButton:
  var picker := OptionButton.new()
@@ -109,6 +171,11 @@ func set_policy(index: int, field: String, picker: OptionButton) -> void:
  city[field]=picker.get_item_metadata(index)
  Labor.allocate(host.game,city)
  refresh()
+
+func hire_settler()->void:
+ if not host.recruit_new_settler():return
+ hide()
+ if host.game_hud.dock_menu.kind=="city":host.game_hud.dock_menu.close_menu()
 
 func toggle_shelter(enabled: bool) -> void:
  if not host.city_created:return
@@ -231,6 +298,37 @@ func _process(delta: float) -> void:
 func refresh() -> void:
  if not host.city_created or host.active_city_index<0 or host.active_city_index>=host.game.cities.size():return
  var city: Dictionary=host.game.cities[host.active_city_index];var realm: Dictionary=city.economy.realms[city.team];var stock: Dictionary=realm.resources
+ residential_button.set_pressed_no_signal(city.get("residentialGrowth",true))
+ residential_button.disabled=int(city.team)!=0
+ private_builds.set_pressed_no_signal(city.get("privateHomeConstruction",true))
+ private_extensions.set_pressed_no_signal(city.get("privateHomeExtensions",true))
+ private_builds.disabled=int(city.team)!=0
+ private_extensions.disabled=int(city.team)!=0
+ var reason:String=host.recruitment_reason()
+ recruit_button.tooltip_text=(reason+" " if not reason.is_empty() else "")+host.Settlement.RECRUIT_TERMS
+ var selected_good:=str(good_choice.get_selected_metadata())
+ var quantity:=LandMarket.available(city,selected_good)
+ var unit_price:=LandMarket.Budget.price({selected_good:1.})
+ var units:=minf(5.,minf(quantity,float(stock.get("gold",0))/unit_price))
+ purchase.text="Osta %.1f · %.1f kulda"%[units,units*unit_price]
+ purchase.disabled=units<=0.001 or city.team!=0
+ rate_choice.disabled=city.team!=0
+ rate_choice.select(rate_choice.get_item_index(roundi(100.*float(city.get("goodsTax",{}).get(selected_good,.1)))))
+ var private_food:=0.
+ for wallet:Dictionary in city.get("familyAccounts",{}).values():private_food+=Needs.food_total(wallet.get("goods",{}))
+ land_note.text="%s · valitsejal %.1f · peredel %.1f\nToitu kokku (toidukordi) · valitsejal %.1f · perede laos %.1f\nLaekunud rent %.1f kulda · omandi- ja kaitsemaks kokku %.1f kulda"%[good_choice.get_item_text(good_choice.selected),stock.get(selected_good,0),quantity,Needs.food_total(stock),private_food,city.get("propertyRent",0.),city.get("propertyTax",0.)]
+ var protection:Dictionary=city.get("wallProtection",{})
+ land_note.text+="\nMüüri kaitse all %d elanikku · kindlustunne +%.1f / 100\nKaitsemaks %.2f kulda viimasel maksukorral · kokku %.2f"%[protection.get("residents",0),protection.get("happiness",0.),protection.get("lastTax",0.),protection.get("totalTax",0.)]
+ land_note.tooltip_text="Terve müüriring kaitseb selle sees elavaid peresid. Pere maksab mänguminutis kuni %.2f kulda kaitsemaksu. Kindlustunne tõstab linna õnnelikkust vastavalt kaitstud elanike osakaalule."%preload("res://scripts/wall_security.gd").FAMILY_DUE
+ var previous:Variant=offers.get_selected_metadata() if offers.selected>=0 else null
+ offers.clear()
+ for ctx:Dictionary in District.contexts(city):
+  for lot:Dictionary in ctx.get("landOffers",[]):
+   offers.add_item("%s · %d × %d m (%d, %d) · %s"%[Economy.DATA.data.buildings[lot.type].name,lot.width,lot.depth,lot.x,lot.z,lot.get("status","Ootab huvilist")])
+   offers.set_item_metadata(offers.item_count-1,{"lot":lot,"city":ctx})
+   if previous!=null and is_same(previous.lot,lot):offers.select(offers.item_count-1)
+ offers.visible=offers.item_count>0
+ withdraw.visible=offers.visible and city.team==0
  trade_button.set_pressed_no_signal(not city.get("tradeDisabled",false))
  toll_choice.disabled=int(city.team)!=0
  var toll:=float(city.get("marketToll",1.));toll_choice.select(0 if toll==0. else 2 if toll>1. else 1)

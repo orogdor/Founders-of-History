@@ -116,6 +116,9 @@ static func plots(tile:Dictionary,parent:Dictionary,type:String,seed:int,stone:b
   for v:Vector2 in layout.inner:bounds=bounds.expand(v)
   var offset:=Vector2(dc*225,dr*195)
   low=low.max(bounds.position-offset);high=high.min(bounds.end-offset)
+ var defense_boundary:=PackedVector2Array()
+ if def is Dictionary and not infill and type in Terrain.CORE:
+  for vertex:Dictionary in def.get("outlineV176",[]):defense_boundary.append(Terrain.point(vertex))
  var row:=0;var z:float=low.y
  while z<=high.y:
   var shift:float=(row%2)*grid*0.43;var col:=0;var x:float=low.x+shift
@@ -136,7 +139,7 @@ static func plots(tile:Dictionary,parent:Dictionary,type:String,seed:int,stone:b
     if allowed:
      var key:float=floor(float(street.radius)/24+0.5);var noise:=hash_(floor(global.x/32),floor(global.y/32),seed+5)
      var base:float=compact_score(type,global,homes) if stone and type in COMPACT else stone_score(type,global,seed) if stone else absf(float(street.radius)-32)*0.13 if type in CIVIC else -float(street.radius)*0.075 if type in RURAL else absf(float(street.radius)-70)*0.12 if type in INDUSTRIAL else absf(float(street.radius)-40)*0.18 if type in CRAFT else float(street.radius)*0.16
-     var penalty:float=Terrain.plot_penalty(Vector2(px+dc*225,pz+dr*195),type,def) if def is Dictionary and not infill else 0.0
+     var penalty:float=65.0 if not defense_boundary.is_empty() and not Geometry2D.is_point_in_polygon(Vector2(px+dc*225,pz+dr*195),defense_boundary) else 0.0
      var priority:=penalty+base+absf(float(street.artery)-12)*0.08+(noise-0.5)*3
      if type=="house":
       priority+=hash_(key,row,seed)*0.9
@@ -148,7 +151,7 @@ static func plots(tile:Dictionary,parent:Dictionary,type:String,seed:int,stone:b
      var physical:=Vector2(px+dc*225,pz+dr*195)
      priority+=Layout.priority(layout,type,physical)+Layout.street_front(layout,type,physical)
      if infill and type!="house":priority+=frontage_score(Vector2(px,pz),street_index)
-     if type=="house" and options.get("nearCliff",false):priority+=cliff_score(physical,feature)
+     if type=="house" and options.get("nearCliff",false):priority+=cliff_score(physical,options.get("mountainAt",feature))
      if suburb:
       if Terrain.inside(physical,outline):priority-=22.
       else:
@@ -162,14 +165,14 @@ static func plots(tile:Dictionary,parent:Dictionary,type:String,seed:int,stone:b
   var building_centers:Array[Vector2]=[]
   for b:Dictionary in DISTRICTS.physical_buildings(parent,tile):
    if float(b.get("hp",0))>0 and b.type in CIVIC+CRAFT+["house"]:building_centers.append(Vector2(b.x,b.z))
-  for candidate:Dictionary in result:candidate.priority+=block_density(Vector2(candidate.x,candidate.z),building_centers)*2.8
+  for candidate:Dictionary in result:candidate.priority-=block_density(Vector2(candidate.x,candidate.z),building_centers)*2.8
   for p:Vector2 in street_slots(street_index):
    if p.x<low.x or p.x>high.x or p.y<low.y or p.y>high.y:continue
    var physical:=p+offset
    if physical.distance_to(layout.center)<13.:continue
    if not Layout.fits_inner(layout,{"type":type,"x":physical.x,"z":physical.y}) or Streets.crosses_worn(street_index,p,type):continue
    var priority:=Layout.priority(layout,type,physical)+Layout.street_front(layout,type,physical)+frontage_score(p,street_index)
-   priority+=block_density(p,building_centers)*2.8-8.
+   priority-=block_density(p,building_centers)*2.8+8.
    result.append({"x":p.x,"z":p.y,"priority":priority,"globalX":physical.x,"globalZ":physical.y})
  for candidate:Dictionary in result:
   candidate.priority-=Projects.plot_preference(Vector2(candidate.x,candidate.z),project_targets)

@@ -30,6 +30,11 @@ static func crosses_link(links:Array,points:Array,a:int,b:int)->bool:
   if Geometry2D.segment_intersects_segment(points[a],points[b],points[int(link.fromIndex)],points[int(link.toIndex)])!=null:return true
  return false
 
+static func same_frontage(a:Dictionary,b:Dictionary)->bool:
+ var left:Dictionary=a.get("streetAddress",{})
+ var right:Dictionary=b.get("streetAddress",{})
+ return not left.is_empty() and left.get("lane","") == right.get("lane") and absf(float(left.station)-float(right.station))<26. and Vector2(left.x,left.z).distance_squared_to(Vector2(right.x,right.z))<784.
+
 static func connections(buildings: Array,previous:Array=[]) -> Array:
  var sites:=[]
  for building in buildings:
@@ -38,6 +43,31 @@ static func connections(buildings: Array,previous:Array=[]) -> Array:
  var links:=[];var seen:Dictionary={};var groups:=[];var points:=[];var edges:=[];var degree:=[]
  for i in sites.size():
   var door:=Navigation.door(sites[i]);points.append(Vector2(door.x,door.z));groups.append(i);degree.append(0)
+ # Anchor each occupied row to its street before adding crossroads and
+ # paths to public buildings. Both ends of the street remain independently accessible.
+ var lanes:Dictionary={}
+ for i in sites.size():
+  if not sites[i].get("streetHome",false) or not sites[i].has("streetAddress"):continue
+  var lane:String=sites[i].streetAddress.lane
+  if not lanes.has(lane):lanes[lane]=[]
+  lanes[lane].append(i)
+ for row:Array in lanes.values():
+  row.sort_custom(func(a,b):return sites[a].streetAddress.station<sites[b].streetAddress.station)
+  for n in row.size():
+   var a:int=row[n]
+   var left:Dictionary=sites[a]
+   var yaw:=float(left.get("buildingRotationV228",0.))
+   for j in range(n+1,row.size()):
+    var b:int=row[j]
+    var right:Dictionary=sites[b]
+    if float(right.streetAddress.station)-float(left.streetAddress.station)>14.:break
+    if absf(angle_difference(yaw,float(right.get("buildingRotationV228",0.))))>.20:continue
+    var delta:=Vector2(right.x-left.x,right.z-left.z).rotated(yaw)
+    if absf(delta.y)>1.5 or absf(delta.x)>13. or absf(delta.x)<5.:continue
+    add_link(links,seen,sites,a,b,"frontage")
+    groups[component(groups,a)]=component(groups,b)
+    degree[a]+=1;degree[b]+=1
+    break
  # Keep the existing street tree as the town grows. A new house should add a
  # branch, not replace several established lanes with fresh diagonals.
  for old:Dictionary in previous:
@@ -45,12 +75,15 @@ static func connections(buildings: Array,previous:Array=[]) -> Array:
   var a:=sites.find(old.from);var b:=sites.find(old.to)
   if a<0 or b<0 or component(groups,a)==component(groups,b):continue
   groups[component(groups,a)]=component(groups,b)
-  add_link(links,seen,sites,a,b,"street");degree[a]+=1;degree[b]+=1
+  add_link(links,seen,sites,a,b,"frontage" if same_frontage(sites[a],sites[b]) else "street");degree[a]+=1;degree[b]+=1
   if old.has("route"):links.back().route=old.route;links.back().navRevision=old.get("navRevision",-1)
  for i in sites.size():
-  for j in range(i+1,sites.size()):edges.append({"a":i,"b":j,"distance":points[i].distance_to(points[j])})
+  for j in range(i+1,sites.size()):
+   var span:float=points[i].distance_to(points[j])
+   var cost:float=span*.60 if same_frontage(sites[i],sites[j]) else span
+   edges.append({"a":i,"b":j,"distance":span,"cost":cost})
  edges.sort_custom(func(a,b):
-  if a.distance!=b.distance:return a.distance<b.distance
+  if a.cost!=b.cost:return a.cost<b.cost
   if a.a!=b.a:return a.a<b.a
   return a.b<b.b)
  # Minimum spanning connections supply every front door without the old
@@ -59,12 +92,13 @@ static func connections(buildings: Array,previous:Array=[]) -> Array:
   var a:=int(edge.a);var b:=int(edge.b)
   if component(groups,a)==component(groups,b):continue
   groups[component(groups,a)]=component(groups,b)
-  add_link(links,seen,sites,a,b,"street");degree[a]+=1;degree[b]+=1
+  add_link(links,seen,sites,a,b,"frontage" if same_frontage(sites[a],sites[b]) else "street");degree[a]+=1;degree[b]+=1
  # Rare small block closures are useful when they remove a large detour.
  # They may not cross another road or turn every doorstep into a junction.
  var loops:=0;var loop_limit:=mini(3,floori(float(sites.size())/12.))
  for edge:Dictionary in edges:
-  if loops>=loop_limit or float(edge.distance)>22.:break
+  if loops>=loop_limit:break
+  if float(edge.distance)>22.:continue
   var a:=int(edge.a);var b:=int(edge.b)
   if degree[a]>=3 or degree[b]>=3 or seen.has(str(a)+":"+str(b)):continue
   if network_distance(links,sites,a,b)<float(edge.distance)*2.8 or crosses_link(links,points,a,b):continue
@@ -90,11 +124,28 @@ static func connections(buildings: Array,previous:Array=[]) -> Array:
   for link: Dictionary in links:
    if project.members.has(link.from) and project.members.has(link.to):link.neighbourhood=true
  return links
+static func frontage_route(nav:LocalNavigation,link:Dictionary,start:Dictionary,end:Dictionary)->Variant:
+ var points: Array=[start]
+ for house:Dictionary in [link.from,link.to]:
+  var junction:Variant=nav.nearest(house.streetAddress,2)
+  if junction==null:return null
+  points.append(junction)
+ points.append(end)
+ var result:Array=[]
+ for i in range(1,points.size()):
+  if points[i]==points[i-1]:continue
+  var leg:Variant=[points[i-1],points[i]] if i==2 and nav.clear_line(points[1],points[2]) else nav.route(points[i-1],points[i],true)
+  if leg==null or leg.is_empty():return null
+  result.append_array(leg if result.is_empty() else leg.slice(1))
+ return result
+
 static func traveled(nav: LocalNavigation,link: Dictionary,weight: float) -> int:
  var route: Variant=link.get("route") if int(link.get("navRevision",-1))==nav.revision else null
  if route==null:
   var start: Variant=nav.nearest(Navigation.door(link.from),15);var end: Variant=nav.nearest(Navigation.door(link.to),15)
-  route=nav.route(start,end,true) if start!=null and end!=null else null
+  if start!=null and end!=null:
+   if link.get("kind")=="frontage":route=frontage_route(nav,link,start,end)
+   if route==null:route=nav.route(start,end,true)
   link.route=route if route!=null else [];link.navRevision=nav.revision;route=link.route
  if route.size()<2:return 0
  for i in range(1,route.size()):nav.record_traffic(route[i-1],route[i],weight)
@@ -113,9 +164,9 @@ static func tick(parent: Dictionary,dt: float,runtime_for: Callable,now: float) 
   var runtime: Dictionary=runtime_for.call(context);var signature:=""
   for building in buildings:signature+=str(building.type)+":"+str(building.get("x",0))+":"+str(building.get("z",0))+":"+str(building.get("ready",false))+":"+str(building.get("hp",0))+"|"
   var memo: Variant=runtime.get("streetMemo")
-  if not memo is Dictionary or memo.get("signature")!=signature or int(memo.get("graphVersion",0))!=4:
+  if not memo is Dictionary or memo.get("signature")!=signature or int(memo.get("graphVersion",0))!=5:
    var previous:Array=memo.get("links",[]) if memo is Dictionary and int(memo.get("graphVersion",0))>=2 else []
-   memo={"signature":signature,"links":connections(buildings,previous),"index":0,"graphVersion":4};runtime.streetMemo=memo
+   memo={"signature":signature,"links":connections(buildings,previous),"index":0,"graphVersion":5};runtime.streetMemo=memo
   if memo.links.is_empty():continue
   var nav: LocalNavigation=runtime.nav;nav.trail_time=now
   var traffic:=traffic_weight(memo.links.size(),float(parent.economy.realms[parent.team].get("pop",3)))

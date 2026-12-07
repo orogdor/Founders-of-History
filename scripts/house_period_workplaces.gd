@@ -3,13 +3,64 @@ extends RefCounted
 ## designer. Their proportions are compact enough for the existing floor plans.
 const Forms=preload("res://scripts/house_period_props.gd")
 const Freight=preload("res://scripts/period_freight_visuals.gd")
+const STATIC_HISTORIC_FITTINGS=["storagePithos","clayTablet","tanningVat","marketTholos","dyeBed","romanMill"]
 
 static func build(model: Node3D, kind: String, at: Vector3) -> bool:
+	var first_part:=model.get_child_count()
 	match kind:
 		"claySite":
 			if model.design_period==0 and model.saved_palette==0:
 				return false
 			clay_cut(model,at)
+		"storagePithos":
+			Forms.cylinder(model,at+Vector3.UP*.075,.15,.25,.27,"aegeanPottery")
+			Forms.cylinder(model,at+Vector3.UP*.29,.30,.27,.39,"aegeanPottery")
+			Forms.cylinder(model,at+Vector3.UP*.55,.23,.39,.33,"aegeanPottery")
+			Forms.cylinder(model,at+Vector3.UP*.73,.14,.33,.23,"aegeanPottery")
+			for h:float in [.39,.48,.60]:
+				var radius:=.401-absf(h-.47)*.33
+				Forms.cylinder(model,at+Vector3.UP*h,.025,radius,radius,"aegeanPottery")
+			for side:float in [-1.,1.]:
+				var grip:=at+Vector3(side*.31,.64,0.)
+				Forms.beam(model,grip,grip+Vector3(side*.09,.11,0),.044,"aegeanPottery")
+			Forms.cylinder(model,at+Vector3.UP*.812,.06,.24,.25,"wood")
+
+		"clayTablet":
+			var clay:=Forms.box(model,at+Vector3.UP*.042,Vector3(.32,.08,.23),"aegeanPottery")
+			clay.rotation.y=.12
+			for i in 3:
+				for j in 4:
+					Forms.box(model,at+Vector3(-.083+j*.052,.084,-.057+i*.057),Vector3(.025,.006,.007+.005*(j%2)),"counterInset")
+		"tanningVat":
+			Forms.cylinder(model,at+Vector3.UP*.12,.25,.50,.53,"aegeanPottery")
+			Forms.cylinder(model,at+Vector3.UP*.25,.042,.42,.42,"counterInset")
+			for i in 14:
+				var yaw:=TAU*float(i)/14.
+				var rim:=Forms.box(model,at+Vector3(sin(yaw)*.47,.293,cos(yaw)*.47),Vector3(.235,.10,.135),"aegeanPottery")
+				rim.rotation.y=yaw
+		"marketTholos":
+			Forms.cylinder(model,at+Vector3.UP*.08,.16,1.20,1.20,"romanTravertine")
+			for i in 8:
+				var yaw:=TAU*float(i)/8.
+				Forms.cylinder(model,at+Vector3(sin(yaw)*.89,.81,cos(yaw)*.89),1.35,.055,.080,"romanTravertine")
+			Forms.cylinder(model,at+Vector3.UP*1.50,.14,1.18,1.26,"romanTravertine")
+			Forms.cylinder(model,at+Vector3.UP*1.90,.69,.07,1.31,"romanTile")
+		"dyeBed":
+			Forms.box(model,at+Vector3.UP*.04,Vector3(2.10,.08,.77),"landDirt")
+			for row in 2:
+				for i in 7:
+					var z:float=-.22+row*.43
+					var x:float=-.9+i*.30
+					Forms.cylinder(model,at+Vector3(x,.16,z),.28,.018,.022,"planterLeaf")
+					Forms.cylinder(model,at+Vector3(x,.32,z),.11,.082,.061,"paintedBronze" if row==0 else "planterLeaf")
+		"romanMill":
+			Forms.cylinder(model,at+Vector3.UP*.15,.30,.52,.56,"romanBasalt")
+			Forms.cylinder(model,at+Vector3.UP*.49,.40,.22,.46,"romanBasalt")
+			Forms.cylinder(model,at+Vector3.UP*.78,.24,.46,.21,"romanBasalt")
+			Forms.cylinder(model,at+Vector3.UP*.904,.013,.26,.26,"counterInset")
+			for side in [-1,1]:
+				Forms.box(model,at+Vector3(side*.71,.67,0),Vector3(.94,.11,.13),"wood")
+
 		"aegeanAmphoraRack":
 			rack(model,at,"aegeanRed",1.55,0.96)
 			for row in 2:
@@ -144,6 +195,11 @@ static func build(model: Node3D, kind: String, at: Vector3) -> bool:
 			Freight.freight(root,"air",6,0)
 		_:
 			return false
+	# Keep editable fittings separate in the designer. City views can merge
+	# their small opaque components with the existing period mesh batches.
+	if kind in STATIC_HISTORIC_FITTINGS and model.design_period in [1,2]:
+		for i in range(first_part,model.get_child_count()):
+			if model.get_child(i) is MeshInstance3D:model.get_child(i).set_meta("period_static","historic_fitting")
 	return true
 
 static func clay_cut(model: Node3D,at: Vector3) -> void:

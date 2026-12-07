@@ -66,6 +66,9 @@ func run()->void:
 	check(Budget.shapes(2,{"gold":300.},stock,true)==[2,1,0] and Budget.shapes(2,{"gold":7.},stock,true)==[0],"Prosperous AI infill can commission the third preset")
 	var poor:=Budget.quote(2,0,{"plank":40},{"gold":2})
 	check(poor.wall=="plank" and poor.cost=={"plank":12},"Available boards select real timber siding and real cost")
+	var board_stock:={"plank":5}
+	var small:=Budget.quote(1,0,board_stock,{}, {},true)
+	check(small.cost=={"plank":5} and is_equal_approx(small.fee,Budget.price(small.cost)),"A family can buy the actual five planks for a street house when a full-sized shell is unaffordable")
 	var rich:=Budget.quote(2,1,stock,cash)
 	check(rich.cost.has("cutstone") and rich.finish!="","Local fine masonry itemized")
 	var estate:Dictionary={"gold":2.};hub.familyAccounts["5"]=estate
@@ -106,5 +109,109 @@ func run()->void:
 	var end_gold:=float(cash.gold)
 	check(Budget.finish_court(hub,home,2)=="" and cash.gold==end_gold,"No duplicate spending")
 	preload("res://scripts/house_plan_model.gd").clear_cache()
+	var courtyards=preload("res://scripts/household_courtyards.gd")
+	var building:={"x":3.,"z":2.,"type":"house","ready":true,"streetHome":true,"ownerAuto":true,"buildingRotationV228":.63}
+	var original:=Sites.fit_automatic("house",Vector2(3,2),[.63],null,[],[],stock,[0])
+	building.houseDesignV354=original.design
+	var boundary:=Sites.saved_parcel(building)
+	var contents:int=original.design.items.size()
+	check(courtyards.update(building,2) and building.houseDesignV354.id=="house@2","Occupied stone-age house adopts the current shell")
+	var after:=Sites.saved_parcel(building)
+	check(boundary.size()==after.size() and range(after.size()).all(func(n):return after[n].distance_to(boundary[n])<.001),"Renovation keeps the titled boundary in world space")
+	check(building.houseDesignV354.items.size()==contents and not courtyards.update(building,2),"Furniture survives and a second load is idempotent")
+	check(building.houseDesignV354.fences.any(func(f):return f.get("domesticWall",false)) and building.houseDesignV354.fences.any(func(f):return f.kind=="gateLine" and f.open),"Courtyard has continuous walls with an open street gate")
+	var courtyard_nav:=LocalNavigation.new(-24,-24,49,49,func(_x,_z):return true)
+	courtyard_nav.rebuild([building],[])
+	var visitor:={"x":18.,"z":18.}
+	var reachable_yard:=false
+	for z in range(-10,14):
+		for x in range(-10,14):
+			if not Geometry2D.is_point_in_polygon(Vector2(x,z),after):continue
+			if courtyard_nav.is_open(x,z) and not courtyard_nav.is_site_open(x,z) and courtyard_nav.reachable(visitor,{"x":x,"z":z}):
+				reachable_yard=true
+				break
+		if reachable_yard:break
+	check(reachable_yard,"A resident can walk from the street into a rotated courtyard while the site remains reserved")
+	var manual:=building.duplicate(true)
+	manual.ownerAuto=false
+	check(not courtyards.update(manual,3),"Player-controlled house keeps its chosen period")
+	var street_lot:=PackedVector2Array([Vector2(-5,-5),Vector2(5,-5),Vector2(5,5),Vector2(-5,5)])
+	var claimed:=Sites.fit_automatic("house",Vector2.ZERO,[0.],null,[],[],stock,[0],PackedVector4Array(),1.8,false,Callable(),Callable(),street_lot)
+	check(claimed.has("parcel") and Lot.area(claimed.parcel)>85. and Geometry2D.clip_polygons(claimed.parcel,street_lot).is_empty(),"New courtyard uses the available plot up to its inset boundary")
+	var street_buildings:Array=[]
+	for i in 4:
+		var at:=Vector2(i*10.96,0)
+		var lot:=preload("res://scripts/historical_streets.gd").street_plot(at,Vector2.DOWN)
+		var fit:=Sites.fit_automatic("house@2",at,[0.],null,street_buildings,[],stock,[0],PackedVector4Array(),1.8,false,Callable(),Callable(),preload("res://scripts/land_market.gd").polygon(lot))
+		check(fit.has("parcel"),"Adjacent street lot accepts a family without overlapping a title")
+		if not fit.has("parcel"):quit(1);return
+		courtyards.enclose(fit.design)
+		street_buildings.append({"type":"house","x":at.x,"z":at.y,"streetHome":true,"ready":true,"hp":100,"houseDesignV354":fit.design,"buildingRotationV228":0.})
+	var shared=preload("res://scripts/shared_yard_walls.gd")
+	var paired:Dictionary=shared.effective(street_buildings)
+	check(paired.size()==3,"Four adjoining courtyards use three common boundaries")
+	var open_gates:=true
+	for i:int in paired:
+		open_gates=open_gates and paired[i].any(func(f):return f.kind=="gateLine" and f.open)
+	check(open_gates,"Every adjoining courtyard retains its own street gate")
+	var rail_row:Array=street_buildings.duplicate(true)
+	for fence:Dictionary in rail_row[0].houseDesignV354.fences:
+		if fence.get("domesticWall",false):
+			fence.erase("domesticWall")
+			fence.kind="rail"
+	check(shared.effective(rail_row).has(1),"A new household can also reuse an existing timber yard fence")
+	street_buildings[1].hp=0
+	check(shared.effective(street_buildings).keys()==[3],"Demolishing the second home exposes complete boundaries on both surviving sides")
+	var heading:=-1.117435
+	var oblique_site:=Vector2(-11.926423,27.26399)
+	var forward:=Vector2.DOWN.rotated(-heading)
+	var offer:Dictionary=preload("res://scripts/historical_streets.gd").street_plot(oblique_site,forward)
+	var oblique:=Sites.fit_automatic("house@1",oblique_site,[heading],null,[],[],stock,[0],PackedVector4Array(),1.8,false,Callable(),Callable(),preload("res://scripts/land_market.gd").polygon(offer))
+	courtyards.enclose(oblique.design)
+	var angled:={"type":"house","ready":true,"hp":100,"streetHome":true,"x":oblique_site.x,"z":oblique_site.y,"buildingRotationV228":heading,"houseDesignV354":oblique.design}
+	var diagonal:=LocalNavigation.new(-36,8,50,45,func(_x,_z):return true)
+	diagonal.rebuild([angled],[])
+	var entrance:Vector2=oblique.gate
+	var outside:Vector2=entrance+forward*2.5
+	check(diagonal.reachable({"x":entrance.x,"z":entrance.y},{"x":outside.x,"z":outside.y}),"A gate between four diagonal grid cells opens directly onto the street")
+	var fort=preload("res://scripts/fortress_frontage.gd")
+	var first_home:Dictionary=street_buildings[0].duplicate(true)
+	first_home.team=0
+	var curtain:={"type":"stonewall","team":0,"x":0.,"z":-6.65,"hp":100,"ready":true,"palisadeSpanV167":7.}
+	var backed:Array=[curtain,first_home]
+	check(shared.effective(backed).has(1),"A single courtyard uses the adjoining part of a finished curtain")
+	curtain.hp=0
+	check(shared.effective(backed).is_empty(),"Destroying the curtain restores the family's own enclosure")
+	curtain.hp=100
+	curtain.team=1
+	check(shared.effective(backed).is_empty(),"A foreign curtain cannot be adopted as a private boundary")
+	var manual_row:Array=rail_row.duplicate(true)
+	for manual_home:Dictionary in manual_row:
+		manual_home.streetHome=false
+		var drawing:Dictionary=manual_home.houseDesignV354
+		drawing.modelOrigin=drawing.lotOrigin
+		drawing.erase("lotOrigin")
+	check(shared.effective(manual_row).size()==3,"Four hand-designed homes can share their adjoining boundaries")
+	var unanchored:Dictionary=manual_row[1].houseDesignV354.duplicate(true)
+	unanchored.erase("modelOrigin")
+	var resolved:Dictionary=shared.resolved_plan(unanchored,[])
+	check(shared.Collision.origin(resolved).is_equal_approx(shared.Collision.origin(unanchored)),"Adopting a boundary keeps an unanchored hand-drawn house on its foundation")
+	var entry_tower:={"type":"watchtower","team":0,"x":3.,"z":4.,"wallAngleV175":PI/3.,"ready":true,"hp":100}
+	var doorway:Vector2=fort.Profile.world_point(Vector2(0,6.),entry_tower)
+	var across_door:=Lot.rect_points(Rect2(doorway-Vector2.ONE,Vector2.ONE*2.))
+	check(fort.blocks_passage(across_door,[entry_tower]),"A rotated tower entrance reserves public ground past the threshold")
+	var corridor:=LocalNavigation.new(-10,-5,25,11,func(_x,z):return abs(z)<=1)
+	var access_points:=[{"type":"hall","x":-8.,"z":0.,"accessEntry":{"x":-8.,"z":0.},"hp":100},{"type":"watchtower","x":9.,"z":0.,"accessEntry":{"x":9.,"z":0.},"hp":100}]
+	check(not corridor.preserves_tower_paths(Lot.rect_points(Rect2(-1,-2,2,4)),access_points),"A remote private yard cannot sever the only public street to a tower")
+	var starter:=Sites.design("house@2",0,0)
+	var floor_area:=Lot.area(Sites.Geometry.room_polygon(starter.rooms[0]))
+	var forms:Dictionary={}
+	for i in 30:
+		var plan:=Sites.street_house(starter.duplicate(true),Vector2(i,0))
+		var covered:=0.
+		for room:Dictionary in plan.rooms:covered+=Lot.area(Sites.Geometry.room_polygon(room))
+		check(absf(covered-floor_area)<.1,"A starter wing preserves the purchased floor area")
+		forms[int(plan.get("streetWing",0))]=true
+	check(forms.size()==5,"Street houses include four mirrored rear-wing arrangements and a simple cottage")
 	print("HOUSEHOLD_LOTS checks=",checks," failures=",failures)
 	quit(1 if failures else 0)

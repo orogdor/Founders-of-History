@@ -14,7 +14,9 @@ static func apply(plan: Dictionary, kind: String) -> void:
 	if recipe.has("rooms"):
 		Recipe.set_rooms(plan, recipe, door_style, window_style)
 		for position: Array in recipe.get("workBays", []):
-			plan.openings.append(Recipe.opening("door", Recipe.point(position[0], position[1]), "outer", "workBay", window_style))
+			var threshold:=Recipe.point(position[0], position[1])
+			plan.openings=plan.openings.filter(func(cut):return cut.group!="outer" or cut.type!="door" or cut.point!=threshold)
+			plan.openings.append(Recipe.opening("door", threshold, "outer", "workBay", window_style))
 		if recipe.get("buttresses", false):
 			plan.buttresses = true
 		plan.erase("upper")

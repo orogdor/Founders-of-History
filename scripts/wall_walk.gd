@@ -32,6 +32,27 @@ static func rank_point(wall: Dictionary,index: int,count: int) -> Dictionary:
  var p:=FortProfile.world_point(Vector2(along,across),wall)
  return {"x":p.x,"z":p.y}
 
+static func joined(a:Dictionary,b:Dictionary)->bool:
+ var towers:=FortProfile.TOWERS
+ var a_tower:bool=a.get("tower",false) or a.get("type","") in towers
+ var b_tower:bool=b.get("tower",false) or b.get("type","") in towers
+ if a_tower!=b_tower:
+  var tower:=a if a_tower else b
+  var section:=b if a_tower else a
+  if section.get("type") in FortProfile.WALLS+FortProfile.GATES:
+   var local:=FortProfile.local_point(Vector2(tower.x,tower.z),section)
+   var end:=FortProfile.world_point(Vector2(clampf(local.x,-FortProfile.span(section)*.5,FortProfile.span(section)*.5),0.),section)
+   var contact:=FortProfile.local_point(end,tower).abs()
+   var radius:=FortProfile.tower_radius(tower)+.55
+   return maxf(contact.x,contact.y)<=radius
+ if not a_tower and not b_tower and a.has("palisadeSpanV167") and b.has("palisadeSpanV167"):
+  var endpoints=preload("res://scripts/wall_draw.gd")
+  for p:Vector2 in endpoints.end_points(a):
+   for q:Vector2 in endpoints.end_points(b):
+    if p.distance_to(q)<=1.2:return true
+  return false
+ return distance(a,b)<=7.2
+
 static func path(battle: Dictionary,start_point: Dictionary,end_point: Dictionary) -> Variant:
  var walls:=nodes(battle);var start: Variant=null;var end: Variant=null
  for wall in walls:
@@ -45,8 +66,8 @@ static func path(battle: Dictionary,start_point: Dictionary,end_point: Dictionar
   var current: Dictionary=queue[head];head+=1
   if int(current.index)==int(end.index):break
   for other in walls:
-   if previous.has(int(other.index)) or distance(current,other)>7.2:continue
-   if not current.get("tower",false) and not other.get("tower",false) and absf(float(current.get("height",3.8))-float(other.get("height",3.8)))>=0.5:continue
+   if previous.has(int(other.index)) or not joined(current,other):continue
+   if not current.get("tower",false) and not other.get("tower",false) and absf(float(current.get("height",3.8))-float(other.get("height",3.8)))>(1.05 if current.get("type") in FortProfile.GATES or other.get("type") in FortProfile.GATES else .49):continue
    previous[int(other.index)]=current;queue.append(other)
  if not previous.has(int(end.index)):return null
  var route:=[];var current: Variant=end
