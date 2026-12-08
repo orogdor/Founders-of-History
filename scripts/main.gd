@@ -5467,7 +5467,10 @@ func tick_ai_build(city: Dictionary,runtime: Dictionary) -> void:
 		else:ordered.sort_custom(func(a,b):return pow(float(a.c-city.c),2)+pow(float(a.r-city.r),2)<pow(float(b.c-city.c),2)+pow(float(b.r-city.r),2))
 		var zones: Array=[-1]
 		if type=="house" and HistoricUrban.protected_housing_zone(city,Vector2.ZERO)>=0:
-			zones=[0,1,2] if city.get("outerRingV184") is Dictionary else [0,2]
+			var plan:Variant=city.get("stoneDefensePlanV166",city.get("defensePlanV139",{}))
+			var outline:Array=HistoricUrban.Layout.survey_outline(plan) if plan is Dictionary else []
+			var phase:=HistoricUrban.growth_phase(city,int(game.ages[int(city.team)]),outline)
+			zones=[0] if int(game.ages[int(city.team)])>=1 and phase=="core" else [0,1,2] if city.get("outerRingV184") is Dictionary else [0,2]
 		var inside_trade:bool=type in CityLayout.CRAFT and not CityLayout.context(city,int(game.ages[int(city.team)])).inner.is_empty()
 		var sites:Array=[]
 		for zone in zones:
@@ -7185,8 +7188,14 @@ func review_land_offers(parent: Dictionary) -> void:
 		var cleared_runtime:=ensure_city_runtime(parent)
 		cleared_runtime.nav.rebuild(parent.economy.buildings,parent.world.resources))
 	ResidentialGrowth.offer(self,parent)
+	var layout:=CityLayout.context(parent,int(game.ages[int(parent.team)]))
+	var outline:Array=CityLayout.outline(parent.get("stoneDefensePlanV166",parent.get("defensePlanV139",{})))
+	var core_first:bool=int(layout.age)>=1 and layout.inner.size()>=3 and HistoricUrban.growth_phase(parent,int(layout.age),outline)=="core"
 	for city: Dictionary in DistrictContexts.contexts(parent):
 		for lot: Dictionary in city.get("landOffers",[]).duplicate():
+			if ResidentialGrowth.defer_outer_offer(lot,city,parent,layout,core_first):
+				lot.status=tr("Waiting for the town centre to fill.")
+				continue
 			if lot.type=="house" and not preload("res://scripts/housing_rules.gd").builds_allowed(parent):
 				lot.status=tr("Private home construction is paused in this town.")
 				continue

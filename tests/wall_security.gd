@@ -75,6 +75,15 @@ func _initialize()->void:
 	Security.assess(city,hall_people,{Vector2i(0,7):4},accounts,stock,false)
 	check(city.wallProtection.residents==4,"Only four hall beds count when the homeless camp uses the same address")
 	var layout={"center":Vector2.ZERO,"slots":[],"age":2,"gates":[{"x":0.,"z":-45.}],"inner":PackedVector2Array([Vector2(-45,-45),Vector2(45,-45),Vector2(45,45),Vector2(-45,45)])}
+	var parent:Dictionary={"c":0,"r":0}
+	var inside_lot:Dictionary={"type":"house","x":0.,"z":0.,"plannedByCity":true}
+	var outside_lot:Dictionary={"type":"house","x":60.,"z":0.,"plannedByCity":true}
+	var authored:=outside_lot.duplicate();authored.plannedByCity=false
+	var regions:=layout.merged({"packedOutlines":[layout.inner],"outlines":[]},true)
+	check(not Growth.defer_outer_offer(inside_lot,parent,parent,regions,true),"The inner housing offer remains available")
+	check(Growth.defer_outer_offer(outside_lot,parent,parent,regions,true),"An automatic outer offer waits for core infill")
+	check(not Growth.defer_outer_offer(authored,parent,parent,regions,true),"The player's own land offer stays available")
+	check(not Growth.defer_outer_offer(outside_lot,parent,parent,regions,false),"The automatic suburb can resume after core development")
 	var lots:=Growth.inner_frontages(layout,{"x":18.,"z":0.})
 	check(lots.size()>=10,"Town offers multiple compact frontages before going past the wall")
 	for lot:Dictionary in lots:

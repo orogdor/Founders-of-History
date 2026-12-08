@@ -177,6 +177,13 @@ static func defer_plot(runtime:Dictionary,lot:Dictionary,now:float)->void:
 	rejected[Vector2i(Vector2(lot.x,lot.z).round())]=now+180.
 	runtime.deferredHousePlots=rejected
 
+# Automatically surveyed suburban listings wait while the inner town
+# still needs infill. Player-drawn listings remain under player control.
+static func defer_outer_offer(lot:Dictionary,ctx:Dictionary,parent:Dictionary,layout:Dictionary,core_first:bool)->bool:
+	if not core_first or lot.get("type","")!="house" or not lot.get("plannedByCity",false):return false
+	var offset:=Vector2((int(ctx.c)-int(parent.c))*225.,(int(ctx.r)-int(parent.r))*195.)
+	return not Layout.inside_any(layout,Vector2(lot.x,lot.z)+offset)
+
 static func offer(host:Node,city:Dictionary)->void:
 	if not city.get("residentialGrowth",true) or not preload("res://scripts/housing_rules.gd").builds_allowed(city):return
 	var team:=int(city.team)
@@ -207,10 +214,14 @@ static func offer(host:Node,city:Dictionary)->void:
 			contexts.append(district)
 	# When several households are looking, show them a choice of street plots.
 	# Each listing still needs a buyer and counts toward the construction limit.
+	var age:=int(host.game.ages[team])
+	var layout:=Layout.context(city,age)
+	var town_outline:Array=Layout.outline(city.get("stoneDefensePlanV166",city.get("defensePlanV139",{})))
+	var core_first:bool=age>=1 and layout.inner.size()>=3 and preload("res://scripts/historic_urban.gd").growth_phase(city,age,town_outline)=="core"
 	var listings:=0
 	for ctx:Dictionary in District.contexts(city):
 		for lot:Dictionary in ctx.get("landOffers",[]):
-			if lot.type!="house":continue
+			if lot.type!="house" or defer_outer_offer(lot,ctx,city,layout,core_first):continue
 			if lot.get("plannedByCity",false):listings+=1
 			pending+=1
 	var wanted_listings:=clampi(ceili((float(realm.pop)-homes)/9.),1,3)
@@ -219,8 +230,6 @@ static func offer(host:Node,city:Dictionary)->void:
 	if float(budget.get("wood",0))<4 and float(budget.get("stone",0))<5 and float(budget.get("plank",0))<5:return
 	var cursor:=int(city.get("residentialSurvey",0))
 	# Try the centre first. Use an inhabited district when central land is full.
-	var age:=int(host.game.ages[team])
-	var layout:=Layout.context(city,age)
 	var core_runtime:Dictionary=host.ensure_city_runtime(city)
 	var reserve:Variant=city.get("marketReserve") if layout.market==null else null
 	var town_tiles:Dictionary={}
@@ -252,9 +261,14 @@ static func offer(host:Node,city:Dictionary)->void:
 		var offset:=Vector2(survey_tile-center_tile)*Vector2(225.,195.)
 		for outline:PackedVector2Array in layout.packedOutlines:
 			var quarter:=layout if outline==layout.inner else layout.merged({"streetEra":age},true)
-			for lot:Dictionary in inner_frontages(quarter,reserve,outline,offset):
-				lot.streetAddress.lane=("core/" if outline==layout.inner else "borough/")+str(lot.streetAddress.lane)
-				core_runtime.frontages.append({"tile":survey_tile,"lot":lot})
+			var surveys:Array=[quarter]
+			# Retain the established house-sized frontage survey as infill
+			# between polygon titles that are too narrow for a period house.
+			if age>0:surveys.append(quarter.merged({"parcelBlocks":false},true))
+			for survey:Dictionary in surveys:
+				for lot:Dictionary in inner_frontages(survey,reserve,outline,offset):
+					lot.streetAddress.lane=("core/" if outline==layout.inner else "borough/")+str(lot.streetAddress.lane)
+					core_runtime.frontages.append({"tile":survey_tile,"lot":lot})
 		if core_runtime.surveyTileIndex<core_runtime.surveyTiles.size():return
 		core_runtime.mappedFrontages=core_runtime.frontages.size()
 		core_runtime.wornSurveyDone=false
@@ -274,11 +288,17 @@ static func offer(host:Node,city:Dictionary)->void:
 		frontages.resize(core_runtime.mappedFrontages)
 		for lot:Dictionary in Streets.worn_frontages(layout,core_runtime.nav,host.game.time):
 			frontages.append({"tile":center_tile,"lot":lot})
-		for lot:Dictionary in gate_frontages(layout):
-			frontages.append({"tile":center_tile,"lot":lot})
+		if core_first:
+			var obstacles:=District.physical_buildings(city,city)
+			for lot:Dictionary in Streets.curtain_plots(obstacles,layout.inner):
+				frontages.append({"tile":center_tile,"lot":lot})
+		if not core_first:
+			for lot:Dictionary in gate_frontages(layout):
+				frontages.append({"tile":center_tile,"lot":lot})
 		core_runtime.frontageCursor=core_runtime.mappedFrontages
 		core_runtime.wornSurveyDone=true
 	var survey_frontages:=int(core_runtime.frontageCursor)<frontages.size()
+	if core_first and not survey_frontages:return
 	var tile:Vector2i=frontages[int(core_runtime.frontageCursor)].tile if survey_frontages else center_tile
 	var ctx:Dictionary=town_tiles[tile] if survey_frontages else contexts[posmod(cursor,contexts.size())]
 	var runtime:Dictionary=host.ensure_city_runtime(ctx)
@@ -345,7 +365,7 @@ static func offer(host:Node,city:Dictionary)->void:
 			if not runtime.nav.is_open(lot.streetAddress.x,lot.streetAddress.z) or not runtime.nav.reachable(lot,lot.streetAddress):continue
 		var global_site:Dictionary={"type":"house","x":point.x+(int(ctx.c)-int(city.c))*225.,"z":point.y+(int(ctx.r)-int(city.r))*195.}
 		if reserve is Dictionary and absf(global_site.x-reserve.x)<18. and absf(global_site.z-reserve.z)<17.:continue
-		if not survey_frontages or attempt<wall_attempts+row_attempts:
+		if not survey_frontages or attempt<wall_attempts+row_attempts or str(lot.streetAddress.lane).begins_with("wallside/"):
 			if lot.has("outline"):global_site.outline=lot.outline
 			global_site.angle=lot.angle
 			global_site.width=lot.width

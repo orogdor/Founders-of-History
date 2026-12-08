@@ -207,7 +207,7 @@ static func growth_phase(parent:Dictionary,age:int,outline:Array)->String:
   if int(b.get("houseUpgradeLevelV218",0))>=1:upgraded+=1
  var population:float=parent.economy.realms[int(parent.team)].get("pop",0)
  var phase:="core"
- if age>=1 and outline.size()>=8 and (parent.has("housingSpillAt") or houses>=8 and population>=24 and core_density(parent,outline)>=INFILL_DENSITY_TARGET):
+ if age>=1 and outline.size()>=8 and (houses>=8 and population>=24 and core_density(parent,outline)>=INFILL_DENSITY_TARGET):
   var aim:=mini(3,floori(float(houses)/3));phase="renovate" if upgraded<aim and population<28 else "suburb"
  if parent.get("outerRingDiagnosticV184",{}).get("reason","")=="complete":phase="fortified-suburb"
  return phase

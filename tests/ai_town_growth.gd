@@ -123,6 +123,8 @@ func run()->void:
 	town.economy.realms[0].pop=35.;town.economy.buildings=[building("hall")]
 	for i in 8:town.economy.buildings.append(building("house",float(i%4)*15.-30.,float(i/4)*15.+20.))
 	check(Urban.growth_phase(town,2,outline)=="core","Eight houses do not cause detached suburbs while most of the protected core is empty")
+	town.housingSpillAt=100.
+	check(Urban.growth_phase(town,2,outline)=="core","An old suburban build does not prevent returning to an underfilled core")
 	var district:Dictionary={"c":4,"r":3,"lazy":true}
 	check(Urban.context_score(town,town,"suburb",105.)<Urban.context_score(town,district,"suburb",0.),"Core infill is tried before a new detached district even in suburb phase")
 	var index:Dictionary={Vector2i.ZERO:[Vector2(0,0),Vector2(0,6)]}
