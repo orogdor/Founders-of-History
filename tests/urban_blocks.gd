@@ -29,6 +29,17 @@ func adjoining_titles()->int:
 				if cells.size()<3:errors+=1
 				for cell in cells:
 					if nav.mask[cell]==0:errors+=1
+				var route_mask:=nav.mask.duplicate()
+				route_mask.fill(0)
+				for cell in cells:route_mask[cell]=1
+				var passage:=LocalNavigation.from_base_mask(nav.min_x,nav.min_z,nav.width,nav.height,route_mask)
+				var door_points:=[]
+				var model:Dictionary=House.Fits.data[house.id]
+				var scale:=Vector2(model.scale[0],model.scale[2])/House.Geometry.PX_PER_M
+				for point:Dictionary in [house.coveredPassage.front(),house.coveredPassage.back()]:
+					var door:=at+(House.Geometry.point(point)-House.Geometry.point(house.modelOrigin))*scale+Vector2(model.offset[0],model.offset[2])
+					door_points.append(passage.nearest({"x":door.x,"z":door.y},1))
+				if door_points.has(null) or not passage.reachable(door_points[0],door_points[1]):errors+=1
 				nav.rebuild([{"type":"house","x":at.x,"z":at.y,"houseDesignV354":house}],[])
 				for cell in cells:
 					if nav.site_mask[cell]!=0:errors+=1
