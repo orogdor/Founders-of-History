@@ -62,7 +62,11 @@ static func soften(poly:PackedVector2Array,core:PackedVector2Array)->PackedVecto
 		i+=1
 	return poly
 
-static func fit(plan: Dictionary, position: Vector2, yaw: float, nav: LocalNavigation, blockers: Array, depth: float, visual: PackedVector4Array, extra_width:=0., parcel:=PackedVector2Array()) -> Dictionary:
+# On a party side a town house stands against the plot boundary and the
+# neighbouring house, as in a continuous street row. Keep only the wall.
+const PARTY_MARGIN:=.04
+
+static func fit(plan: Dictionary, position: Vector2, yaw: float, nav: LocalNavigation, blockers: Array, depth: float, visual: PackedVector4Array, extra_width:=0., parcel:=PackedVector2Array(), party:=0.) -> Dictionary:
 	var model: Dictionary=Fits.data[plan.id]
 	var factor:=Vector2(model.scale[0],model.scale[2])/Plan.PX_PER_M
 	var offset:=Vector2(model.offset[0],model.offset[2])
@@ -72,6 +76,8 @@ static func fit(plan: Dictionary, position: Vector2, yaw: float, nav: LocalNavig
 		for p in Plan.room_polygon(room): floors.append((p-origin)*factor+offset)
 	if floors.is_empty(): return {}
 	var core_box:=bounds(floors).grow(.42)
+	if party!=0. and parcel.size()>=3:
+		core_box=bounds(floors).grow_individual(PARTY_MARGIN if party<0. else .42,.42,PARTY_MARGIN if party>0. else .42,.42)
 	var core:=transform_poly(rect_points(core_box),position,yaw)
 	var front:=(align_front(plan)-origin)*factor+offset
 	var width:float=[1.85,2.45,3.2][int(plan.siteShape)]
@@ -93,6 +99,13 @@ static func fit(plan: Dictionary, position: Vector2, yaw: float, nav: LocalNavig
 	if nav!=null:
 		var reference:=0.
 		if not visual.is_empty(): reference=preload("res://scripts/detail_terrain.gd").visual_sample(visual,position.x,position.y).z
+		# A party wall stands on the title boundary. The neighbour's blocked
+		# cells reach over that line on the one-metre grid; the neighbour's
+		# title is already a blocker, so only cells well inside this title count.
+		var own:=PackedVector2Array()
+		if party!=0. and parcel.size()>=3:
+			var shrunk:=Geometry2D.offset_polygon(parcel,-.6)
+			if shrunk.size()==1:own=shrunk[0]
 		# Clip each contiguous blocked run, including the full width of the road cells.
 		for z in range(floori(box.position.y-.5),ceili(box.end.y+.5)+1):
 			var start:=0
@@ -100,7 +113,7 @@ static func fit(plan: Dictionary, position: Vector2, yaw: float, nav: LocalNavig
 			var last:=ceili(box.end.x+.5)+1
 			for x in range(floori(box.position.x-.5),last+1):
 				var blocked:=false
-				if x<last:
+				if x<last and (own.is_empty() or Geometry2D.is_point_in_polygon(Vector2(x,z),own)):
 					blocked=not nav.is_site_open(x,z) or nav.road_strength(nav.index(x,z))>=4.
 					if not blocked and not visual.is_empty():
 						var sample:=preload("res://scripts/detail_terrain.gd").visual_sample(visual,x,z)

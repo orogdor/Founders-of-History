@@ -13,6 +13,7 @@ const CRAFT=["taberna","trading_post","smith","saw","mason","bakery","mill","car
 const RELOCATABLE=["house","warehouse","study","scriptorium","cellar","library","school","chapel","barracks","archery","mason","saw","smith","bakery","mill","cartwright","weaver","tailor","jeweler","merchant_house","inn","stable"]
 const AGRICULTURE=["farm","field","pasture"]
 const FIRE_WORKS=["pottery_kiln","bronze_foundry","smelter","coal","powdermill","steelworks","engineworks"]
+const OUTER_WORKS=FIRE_WORKS+["saw","mason"]
 
 static func outline(plan:Dictionary)->Array:
 	if plan.get("boundaryV186",[]) is Array and plan.get("boundaryV186",[]).size()>=3:return plan.boundaryV186
@@ -203,6 +204,14 @@ static func priority(layout:Dictionary,type:String,p:Vector2)->float:
 	var inside:=inside_any(layout,p)
 	var bronze_or_iron:=int(layout.age) in [1,2]
 	if type=="house":return -42. if inside else 18.
+	# Charcoal clamps, furnaces, kilns and timber and stone yards need room,
+	# carts and distance from roofs. In walled Bronze and Iron Age towns they
+	# stand just outside the curtain, leaving the enclosure to homes, shops
+	# and civic buildings. Pompeii's potteries and the Bibracte metalworking
+	# quarter lay by gates and roads; fire was a danger to packed houses.
+	if int(layout.age)>=1 and type in OUTER_WORKS:
+		var edge:=boundary_distance(p,layout.outlines[0])
+		return 40.+maxf(0.,22.-edge) if inside else -70.+absf(edge-20.)*.3
 	if bronze_or_iron and type=="tannery":
 		var edge:=boundary_distance(p,layout.outlines[0])
 		return 30.+edge if inside else absf(edge-8.)*.55

@@ -102,9 +102,43 @@ static func index(buildings:Array,age:int)->Array[Dictionary]:
 
 static func available(candidate:Dictionary,age:int,sites:Array[Dictionary])->bool:
 	var proposed:=record(candidate,age,CLEARANCE*.5)
+	var party:=party_house(candidate)
 	for site in sites:
-		if overlap(proposed,site):return false
+		if not overlap(proposed,site):continue
+		# Street-row houses may share a party wall. Their walls must not
+		# cross; the eaves meet as on a continuous street front.
+		if party and party_house(site.site) and not rooms_overlap(candidate,site.site):continue
+		return false
 	return true
+
+static func party_house(building:Dictionary)->bool:
+	return building.get("type","")=="house" and building.get("houseDesignV354",{}).get("streetLineV1",false)
+
+# Ground-floor rooms in world metres.
+static func rooms_outline(building:Dictionary)->Array:
+	var plan:Dictionary=building.houseDesignV354
+	var fit:Dictionary=preload("res://data/building_fits.json").data.get(str(plan.get("id","")),{})
+	if fit.is_empty():return []
+	var scale:=Vector2(fit.scale[0],fit.scale[2])/preload("res://scripts/house_plan_geometry.gd").PX_PER_M
+	var offset:=Vector2(fit.offset[0],fit.offset[2])
+	var origin:=preload("res://scripts/house_plan_collision.gd").origin(plan)
+	var at:=Vector2(building.x,building.z)
+	var yaw:=-float(building.get("buildingRotationV228",0.))
+	var result:=[]
+	for room:Dictionary in plan.get("rooms",[]):
+		var polygon:=preload("res://scripts/house_plan_geometry.gd").room_polygon(room)
+		for i in polygon.size():polygon[i]=at+((polygon[i]-origin)*scale+offset).rotated(yaw)
+		if polygon.size()>=3:result.append(polygon)
+	return result
+
+static func rooms_overlap(a:Dictionary,b:Dictionary)->bool:
+	for first:PackedVector2Array in rooms_outline(a):
+		for second:PackedVector2Array in rooms_outline(b):
+			for piece:PackedVector2Array in Geometry2D.intersect_polygons(first,second):
+				var twice:=0.
+				for i in piece.size():twice+=piece[i].cross(piece[(i+1)%piece.size()])
+				if absf(twice)*.5>.02:return true
+	return false
 
 static func overlap_area(a:Dictionary,b:Dictionary)->float:
 	if not a.box.intersects(b.box):return 0.

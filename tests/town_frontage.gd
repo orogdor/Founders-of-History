@@ -108,7 +108,8 @@ func _initialize()->void:
 		lot.streetAddress={"lane":"r","station":i*11.7,"x":i*11.7,"z":7.9}
 		continued.append(lot)
 	var ends:Array=growth.row_ends([existing],growth.row_index(continued,Vector2i.ZERO),false)
-	check(ends.size()==2 and absf(absf(ends[0].x)-11.08)<.01 and ends[0].z==0.,"An older occupied plot extends both ways on its building line")
+	# Plots in a row share their boundary (0.01 m apart).
+	check(ends.size()==2 and absf(absf(ends[0].x)-10.91)<.01 and ends[0].z==0.,"An older occupied plot extends both ways on its building line")
 	continued[0].streetAddress.lane="crossroad"
 	check(growth.row_ends([existing],growth.row_index(continued,Vector2i.ZERO),false).size()==1,"A row stops at a different surveyed lane")
 	var row_sites:Array=[existing]

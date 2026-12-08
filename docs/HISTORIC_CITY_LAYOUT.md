@@ -10,6 +10,26 @@ Large fields and pastures must fit wholly outside the planned enclosure, includi
 
 Buildings cannot occupy the planned wall corridor, tower access or the approach to a gate. These checks use parent-city coordinates for districts and run in every era. Candidate houses are checked again after their design and rotation are chosen. Artillery-era towns keep an additional clear strip outside the perimeter; this is a gameplay clearance rule, not a newly modeled ditch or full geometric bastion system.
 
+## Dense walled towns
+
+A fortified Bronze or Iron Age town was a built-up place. Computer-run towns now treat the land inside their curtain accordingly:
+
+- Charcoal clamps, smelters, bronze foundries, pottery kilns and the timber and stone yards prefer a site just outside the curtain, near its edge. Bakeries, smiths, weavers, shops and civic buildings stay inside. Pompeii's potteries and Bibracte's metalworking quarter lay by gates and roads; open fires were a danger to packed roofs. This is a placement preference, not a ban.
+- Towns whose street survey is founded after this change use shallower plots (7.6–10.3 m) and closer streets inside the walls (block rows 3 m closer, ridge branches every 23 m instead of 27 m). Older towns keep their founding street network.
+- In these towns, plots against the inside of the curtain are offered once the surveyed streets are full, so homes gather around the centre first.
+- A plot that would put a house too close to a mineral deposit is no longer listed for sale; such listings used to fail at the sale and delay growth.
+- Trees inside the planned curtain of a computer-run town are felled a few at a time, nearest the centre first. A quarter of the timber goes to the town store and the cleared ground does not regrow. The player's own towns are left to the player.
+
+The size of the first curtain is unchanged. A test with a smaller capital enclosure stalled house growth, because a smaller ring left too little room for homes before a later ring could be planned.
+
+### Party walls and storeys
+
+- Street plots in a surveyed row touch with no gap. Every other pair of neighbours builds wall to wall: the first house stands against its right boundary, the next against its left, so each pair shares a party wall and keeps an open side passage to the yards. A new house joins a neighbour whose wall already stands on the shared boundary and turns its own party wall away from a neighbour's side passage, so a row keeps its pairs whatever order the houses are built in. Rooms never cross the plot boundary; the eave clearance between two street-line houses may overlap, as on a continuous street front. If a house does not fit against its boundary (for example where a curving street turns the neighbouring plot), it is placed in the ordinary way.
+- An upper storey never carries a heavier wall than the floor below: masonry (stone, brick, rendered masonry) may not stand on timber or mud brick, and mud brick may not stand on timber. Timber over masonry is allowed, as in Pompeian upper rooms over masonry shops. A household that wants a masonry upper floor on a lighter ground floor rebuilds the ground floor in the upper floor's masonry first, at an extra stone cost; if it cannot pay, the upper floor is built in the ground floor's material. The house editor refuses the forbidden order. Older automatic houses are corrected on load; a player's own design is not changed silently.
+- An upper storey no longer repeats the ground floor's yard walls, gates or yard objects.
+- In a 40-minute Iron Age test run every computer-run street house took a party-wall side (about one in five fell back to the ordinary placement first), house numbers did not fall (53/55/65 houses against 45/50/62 without party walls), and no house had a masonry storey on a lighter ground floor.
+- The board wall texture is a straight, weathered board finish of unequal widths (`tools/make_plank_texture.py`); its in-game variants are no longer warped into wavy boards.
+
 ## Fortifications across eras
 
 - Stone Age towns use timber when threats, services and supplies justify construction.
@@ -35,6 +55,8 @@ Saved Iron Age AI houses without a saved design receive the current Roman courty
 - [National Park Service: the glacis](https://www.nps.gov/places/advanced-redoubt-tour-stop-1-the-glacis.htm) explains the exposed artillery approach. The in-game clearance distance is a scaled design choice, not a measured historic universal.
 
 ## Verification
+
+`tests/walled_town_density.gd` checks the outside preference for fire works and yards, the compact walled survey and the woodland clearance.
 
 `tests/historic_city_layout.gd` checks seven-era placement, full agricultural footprints, rotated gate access, actual plot ranking, research/material choice, paid first-wall construction and continuation, historic upgrades and wide gates. Existing wall-construction and navigation suites cover neighboring behavior.
 

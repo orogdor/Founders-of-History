@@ -177,6 +177,7 @@ static func update(b:Dictionary,age:int)->bool:
 	elif refit:renew_regional_envelope(plan)
 	if yard:enclose(plan)
 	b.houseDesignV354=plan
+	preload("res://scripts/storey_materials.gd").repair_existing(b)
 	b.erase("parcelMeasurement")
 	b.erase("fixtureAge")
 	return true

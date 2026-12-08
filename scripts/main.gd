@@ -2273,7 +2273,11 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2, offer
 			house_choice={}
 			if street_home and age>=1:
 				# Town houses stand on the street line of their plot.
-				house_choice=HouseSites.fit_automatic(id,requested,angles,nav,physical,runtime.heights,stock,shapes,runtime.visual,float(offer.get("yardDepth",4.)),false,Callable(),Callable(),LandMarket.polygon(offer),false,true,true)
+				# Join a neighbour already standing on the shared boundary.
+				var party:=preload("res://scripts/residential_growth.gd").lean_side(offer,physical,float(offer.get("partyHand",0.)))
+				house_choice=HouseSites.fit_automatic(id,requested,angles,nav,physical,runtime.heights,stock,shapes,runtime.visual,float(offer.get("yardDepth",4.)),false,Callable(),Callable(),LandMarket.polygon(offer),false,true,true,party)
+				if party!=0. and house_choice.has("error"):
+					house_choice=HouseSites.fit_automatic(id,requested,angles,nav,physical,runtime.heights,stock,shapes,runtime.visual,float(offer.get("yardDepth",4.)),false,Callable(),Callable(),LandMarket.polygon(offer),false,true,true)
 			if house_choice.is_empty() or house_choice.has("error"):
 				house_choice=HouseSites.fit_automatic(id,requested,angles,nav,physical,runtime.heights,stock,shapes,runtime.visual,house_yard_depth if offer.is_empty() else float(offer.get("yardDepth",4.)),offer.is_empty(),Callable(),Callable(),LandMarket.polygon(offer) if custom or street_home else PackedVector2Array(),custom,street_home)
 			if not house_choice.has("error"):
@@ -2300,6 +2304,8 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2, offer
 					house_choice.design=regional.design
 					house_choice.quote.cost=regional.cost
 					house_choice.quote.fee=FamilyBudget.price(regional.cost)
+				# Never a masonry storey on a lighter ground floor.
+				preload("res://scripts/storey_materials.gd").settle(house_choice.design,house_choice.quote,stock,FamilyBudget.savings(wallet),Callable(FamilyBudget,"price"),Callable(Economy,"can_afford"))
 		else:
 			house_choice = HouseSites.choose(id,mode,requested,rotation,int(game.seed),nav,city.economy.buildings,runtime.heights,city.economy.realms[city.team].resources,runtime.visual,approaches)
 		if house_choice.has("error"):return {"point":requested,"error":house_choice.error,"house":house_choice}
@@ -4308,6 +4314,8 @@ func apply_loaded_game() -> void:
 	for city in game.get("cities",[]):
 		DistrictContexts.restore(city)
 		HouseSites.update_stock_houses(city)
+		for home:Dictionary in DistrictContexts.all_buildings(city):
+			if home.type=="house":preload("res://scripts/storey_materials.gd").repair_existing(home)
 		AIHousing.refresh_models(game,city,true)
 		var age:=DetailView.Period.campaign_age(game,int(city.team))
 		for building:Dictionary in DistrictContexts.all_buildings(city):
@@ -7029,6 +7037,9 @@ func review_land_offers(parent: Dictionary) -> void:
 	var last:=float(parent.get("nextLandReview",game.time))-25.
 	parent.nextLandReview=float(game.time)+25.
 	ResidentialGrowth.build_after_work(self,parent,clampf(float(game.time)-last,0.,30.))
+	preload("res://scripts/town_clearance.gd").clear(game,parent,func():
+		var cleared_runtime:=ensure_city_runtime(parent)
+		cleared_runtime.nav.rebuild(parent.economy.buildings,parent.world.resources))
 	ResidentialGrowth.offer(self,parent)
 	for city: Dictionary in DistrictContexts.contexts(parent):
 		for lot: Dictionary in city.get("landOffers",[]).duplicate():

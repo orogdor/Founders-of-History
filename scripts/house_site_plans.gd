@@ -581,14 +581,21 @@ static func plot_frame(parcel:PackedVector2Array,center:Vector2,yaw:float)->Dict
 
 # Put the house on the street line instead of in the middle of its plot.
 # Neighbours lean to one side and leave a narrow eaves passage on the other.
-static func street_line_position(plan:Dictionary,center:Vector2,yaw:float,frame:Dictionary)->Vector2:
+# Distance from a party-side wall to the plot boundary. Neighbouring houses
+# that lean together stand almost wall to wall (party wall).
+const PARTY_GAP:=.14
+
+static func street_line_position(plan:Dictionary,center:Vector2,yaw:float,frame:Dictionary,party:=0.)->Vector2:
 	var box:=floor_box(plan)
 	var spare:=maxf(0.,(float(frame.width)-.18)*.5-(box.size.x*.5+.42)-.05)
 	var hand: float=[-1.,1.,0.][posmod(hash([Vector2i(center.round()),"side"]),3)]
+	if party!=0.:
+		hand=signf(party)
+		spare=maxf(0.,float(frame.width)*.5-box.size.x*.5-PARTY_GAP)
 	var along:=(float(frame.left)+float(frame.right))*.5+hand*spare-box.get_center().x
 	return center+frame.inward*(float(frame.front)-.75-box.end.y)+frame.axis*along
 
-static func fit_automatic(id:String, position:Vector2, angles:Array, nav:LocalNavigation, buildings:Array, heights:Array, stock:Dictionary, shapes:Array, visual:=PackedVector4Array(), depth:=4., anchor:=false, inside:=Callable(), clear:=Callable(), parcel:=PackedVector2Array(),strict_parcel:=false,strict_larger:=false,street_front:=false)->Dictionary:
+static func fit_automatic(id:String, position:Vector2, angles:Array, nav:LocalNavigation, buildings:Array, heights:Array, stock:Dictionary, shapes:Array, visual:=PackedVector4Array(), depth:=4., anchor:=false, inside:=Callable(), clear:=Callable(), parcel:=PackedVector2Array(),strict_parcel:=false,strict_larger:=false,street_front:=false,party:=0.)->Dictionary:
 	var blockers:Array=[]
 	var Fort:=preload("res://scripts/fortress_frontage.gd")
 	var Parcel:=preload("res://scripts/urban_building_parcels.gd")
@@ -649,17 +656,19 @@ static func fit_automatic(id:String, position:Vector2, angles:Array, nav:LocalNa
 			var front:=(FreeLot.align_front(candidate)-origin)*factor+Vector2(model.offset[0],model.offset[2])
 			for yaw:float in angles:
 				var at:=position-(front+Vector2.DOWN*1.7).rotated(-yaw) if anchor else position
-				if street_front and parcel.size()>=3:at=street_line_position(candidate,position,yaw,plot_frame(parcel,position,yaw))
+				if street_front and parcel.size()>=3:at=street_line_position(candidate,position,yaw,plot_frame(parcel,position,yaw),party)
 				if nav!=null and not nav.is_site_open(at.x,at.y):continue
 				if is_same(candidate,plan) and not street_front:
 					if not level_house(shape,id,at,yaw,heights,visual):continue
 				elif not level_plan(candidate,at,yaw,heights,visual):continue
 				if clear.is_valid() and not clear.call(shape,yaw):continue
-				var fit:=FreeLot.fit(candidate,at,yaw,nav,blockers,depth,visual,0.,parcel)
+				var fit:=FreeLot.fit(candidate,at,yaw,nav,blockers,depth,visual,0.,parcel,party if street_front else 0.)
 				if fit.is_empty() and not parcel.is_empty() and not strict_parcel and not street_front and not (strict_larger and shape>0):fit=FreeLot.fit(candidate,at,yaw,nav,blockers,depth,visual)
 				if fit.is_empty() or (inside.is_valid() and not inside.call(fit.parcel.duplicate())):continue
 				fit.shape=shape;fit.yaw=yaw
-				if street_front:fit.design.streetLineV1=true
+				if street_front:
+					fit.design.streetLineV1=true
+					if party!=0.:fit.design.partyWallSide=signf(party)
 				return fit
 	return {"error":"Selle värava taha ei mahu maja ja kasutatav hoov. Nihuta väravat või pööra maja."}
 

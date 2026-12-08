@@ -39,6 +39,19 @@ static func frontage_width(age:int,identity:Array,standard:float)->float:
 	var widths:Array=BRONZE_WIDTHS if age==1 else IRON_WIDTHS
 	return float(widths[posmod(hash(identity+["width"]),widths.size())])
 
+# Inside a town wall, land was scarce. Gournia's houses filled small
+# blocks between narrow lanes, and Pompeian insulae were built up to the
+# street with little open ground behind the houses (Baikie pp. 129-132;
+# Mau, Pompeii; Haverfield, Ancient Town-Planning on Timgad and Priene).
+# Walled plots of towns founded with this survey are shallower and their
+# streets closer together. Older towns keep their founding street network.
+const WALLED_DEPTHS:=[7.6,8.2,8.9,9.6,10.3]
+const WALLED_ROW_SHRINK:=3.
+const WALLED_BRANCH_GAP:=23.
+
+static func walled_depth(age:int,identity:Array)->float:
+	return float(WALLED_DEPTHS[posmod(hash(identity+["walled"]),WALLED_DEPTHS.size())]) if age>=1 else frontage_depth(age,identity)
+
 # A market is part of the street network. Leave an approach and a place
 # where people can turn or gather, rather than filling it with private lots.
 static func market_buffer(layout:Dictionary,existing_reserve:Variant)->Rect2:
