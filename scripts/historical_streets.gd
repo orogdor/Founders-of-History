@@ -77,7 +77,7 @@ static func sample(lane:Dictionary,s:float)->Vector2:
 
 # On a ridge, plots collect on both sides of the through-road and along its
 # branches. A terrace can connect two neighbouring branches independently.
-static func ridge_lanes(center:Vector2,axis:Vector2,bounds:Rect2,phase:int,ground:Callable,medieval:=false)->Array:
+static func ridge_lanes(center:Vector2,axis:Vector2,bounds:Rect2,phase:int,ground:Callable,medieval:=false,compact:=false)->Array:
 	var side:=axis.orthogonal()
 	var span:=bounds.size.x
 	var middle:=bend(RIDGE,-bounds.position.x/span)
@@ -91,7 +91,7 @@ static func ridge_lanes(center:Vector2,axis:Vector2,bounds:Rect2,phase:int,groun
 	if lanes.is_empty():return lanes
 	var main:Dictionary=lanes[0]
 	var length:=float(main.distances[-1])
-	var branch_gap:=float(Patterns.MEDIEVAL.row) if medieval else 27.
+	var branch_gap:=float(Patterns.MEDIEVAL.row) if medieval else Patterns.WALLED_BRANCH_GAP if compact else 27.
 	var cross_gap:=float(Patterns.MEDIEVAL.alley) if medieval else 0.
 	for bank:float in [-1.,1.]:
 		var station:=10.+fposmod(phase*3.+bank*7.,17.)
@@ -172,7 +172,7 @@ static func level_quarter(center:Vector2,axis:Vector2,terrain:Callable)->bool:
 		high=maxf(high,float(point.height))
 	return high-low<2.6
 
-static func lanes_for(layout:Dictionary,polygon:PackedVector2Array,block:bool)->Array:
+static func lanes_for(layout:Dictionary,polygon:PackedVector2Array,block:bool,compact:=false)->Array:
 	var center:Vector2=layout.center
 	if not Geometry2D.is_point_in_polygon(center,polygon):center=Parcels.box_of(polygon).get_center()
 	var yaw:=float(layout.get("streetBearing",bearing(center,layout.gates,0)))
@@ -188,14 +188,14 @@ static func lanes_for(layout:Dictionary,polygon:PackedVector2Array,block:bool)->
 	var phase:=posmod(int(layout.get("streetSeed",0)),7)
 	var style:=int(layout.get("streetEra",layout.age))
 	if not block or style==3:
-		lanes=ridge_lanes(center,axis,bounds,phase,layout.get("streetGround",Callable()),style==3)
+		lanes=ridge_lanes(center,axis,bounds,phase,layout.get("streetGround",Callable()),style==3,compact)
 		link_gates(lanes,layout,polygon)
 		link_market(lanes,layout,polygon)
 		return lanes
 	var span:=maxf(24.,bounds.size.x)
 	var mid:=bend(BLOCK,-bounds.position.x/span)
 	var pattern:=Patterns.profile(style)
-	var gap:=float(pattern.row)
+	var gap:=float(pattern.row)-(Patterns.WALLED_ROW_SHRINK if compact else 0.)
 	var regular:=style==2 and level_quarter(center,axis,layout.get("streetGround",Callable()))
 	var curve:=.18 if style>=5 or regular else .46 if style==4 else .75
 	for row in range(floori(bounds.position.y/gap)-1,ceili(bounds.end.y/gap)+2):
@@ -254,10 +254,12 @@ static func frontages(layout:Dictionary,reserve:Variant,polygon:PackedVector2Arr
 	var bounds:=Parcels.box_of(polygon).intersection(Rect2(TILE.position+offset,TILE.size))
 	if not bounds.has_area():return []
 	var block:=int(layout.get("streetEra",layout.age))>=2
-	var lanes:=lanes_for(layout,polygon,block)
+	var walled:bool=layout.get("packedOutlines",[]).has(polygon)
+	# Towns founded with the compact survey pack their walled quarter.
+	var compact:bool=walled and layout.get("compactStreets",false) and int(layout.age)>=1
+	var lanes:=lanes_for(layout,polygon,block,compact)
 	var ranked:Array=[]
 	var public_square:=Patterns.market_buffer(layout,reserve)
-	var walled:bool=layout.get("packedOutlines",[]).has(polygon)
 	# Behind a curtain, short occupied stretches can share a path along the
 	# wall. Survey this reserve after the primary streets have filled.
 	var surveys:=lanes.duplicate()
@@ -278,7 +280,8 @@ static func frontages(layout:Dictionary,reserve:Variant,polygon:PackedVector2Arr
 					var width:=Patterns.frontage_width(int(layout.age),[lane.key,bank,index+1,infill,int(layout.get("streetSeed",0))],LOT.x)
 					var here:=station+width*.5
 					if here>float(lane.distances[-1])-3.:break
-					station+=width+.06
+					# Neighbouring plots share their boundary.
+					station+=width+.01
 					index+=1
 					var door:=sample(lane,here)
 					var tangent:=sample(lane,here+2.)-sample(lane,here-2.)
@@ -294,12 +297,16 @@ static func frontages(layout:Dictionary,reserve:Variant,polygon:PackedVector2Arr
 					# allowing households unequal room behind their buildings.
 					if int(layout.age)>=1:
 						lot.depth=Patterns.frontage_depth(int(layout.age),[lane.key,bank,index,int(layout.get("streetSeed",0))])
-						if int(layout.age)>=2:
+						if compact:lot.depth=Patterns.walled_depth(int(layout.age),[lane.key,bank,index,int(layout.get("streetSeed",0))])
+						if int(layout.age)>=2 or compact:
 							at-=inward*(float(lot.depth)-LOT.y)*.5
 							if not bounds.has_point(at):continue
 							lot.x=at.x
 							lot.z=at.y
 					lot.width=width
+					# Every other pair of neighbours stands wall to wall.
+					var along:=Vector2.RIGHT.rotated(-float(lot.angle)).dot(tangent.normalized())
+					lot.partyHand=(1. if along>0. else -1.)*(1. if index%2==1 else -1.)
 					if public_square.has_area() and Parcels.box_of(Market.polygon(lot)).intersects(public_square):continue
 					if not Layout.contains_parcel(polygon,Market.polygon(lot)) or not Layout.placement_error(layout,lot).is_empty():continue
 					if blocks_lane(at,float(lot.angle),lane,lanes,Vector2(lot.width,lot.depth)):continue

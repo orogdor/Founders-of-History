@@ -211,6 +211,8 @@ static func home_redesign_error(state:Dictionary,city:Dictionary,building:Dictio
 	var age:=UrbanParcels.View.Period.campaign_age(state,int(city.team))
 	if not before.has("upper") and after.has("upper") and not Housing.upper_storey_allowed(age):
 		return TranslationServer.translate("This era does not yet support an upper floor.")
+	var storey_error:=preload("res://scripts/storey_materials.gd").editor_error(after)
+	if not storey_error.is_empty():return storey_error
 	if building.get("tenure","")=="private" and Housing.structural_change(before,after) and not Housing.extensions_allowed(FamilyBudget.parent_of(state,city)):
 		return TranslationServer.translate("Private home extensions are paused in this town.")
 	if before.has("lotOrigin"):

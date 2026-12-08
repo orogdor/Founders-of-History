@@ -83,7 +83,7 @@ static func row_ends(buildings:Array,index:Dictionary,hamlet:bool)->Array:
 			occupied_width=clampf(right-left,4.,24.)
 			if b.get("houseDesignV354",{}).has("streetLineV1"):base+=axis*(left+right)*.5+inward*(back+front)*.5
 		for hand:float in [-1.,1.]:
-			var shift:=axis*hand*((occupied_width+TOWN_LOT.x)*.5+.18)
+			var shift:=axis*hand*((occupied_width+TOWN_LOT.x)*.5+.01)
 			var at:=base+shift
 			var key:=Vector2i(at.round())
 			if occupied.has(key):continue
@@ -106,7 +106,7 @@ static func row_ends(buildings:Array,index:Dictionary,hamlet:bool)->Array:
 						best=lot
 			if best.is_empty():continue
 			# Titles of different widths meet at the side without intersecting.
-			shift=axis*hand*((occupied_width+float(best.width))*.5+.18)
+			shift=axis*hand*((occupied_width+float(best.width))*.5+.01)
 			at=base+shift
 			door=Vector2(address.x,address.z)+shift
 			key=Vector2i(at.round())
@@ -118,12 +118,52 @@ static func row_ends(buildings:Array,index:Dictionary,hamlet:bool)->Array:
 			next.streetAddress.x=door.x
 			next.streetAddress.z=door.y
 			next.streetAddress.lane=address.lane
+			# Lean against this house unless it left its side passage toward
+			# the new plot; then keep the party wall on the far side.
+			next.partyHand=hand if float(b.get("houseDesignV354",{}).get("partyWallSide",0.))==-hand else -hand
 			ends.append(next)
 			occupied[key]=true
 	return ends
 
 # Other surveys can revisit the same row end. Let the next family try a
 # different address while a rejected parcel waits for the next survey.
+# Which side of its plot a new street house should stand against. A built
+# neighbour whose party wall stands on the shared boundary is joined; a
+# neighbour that left its side passage toward this plot is answered with a
+# party wall on the far side, so the row keeps pairs of houses with a passage
+# between pairs whatever order they are built in. Without such neighbours the
+# surveyed side is kept.
+static func lean_side(lot:Dictionary,buildings:Array,fallback:float)->float:
+	var yaw:=float(lot.get("angle",0.))
+	var axis:=Vector2.RIGHT.rotated(-yaw)
+	var inward:=Vector2.DOWN.rotated(-yaw)
+	var centre:=Vector2(float(lot.x),float(lot.z))
+	var join:=0.
+	var away:=0.
+	for b:Dictionary in buildings:
+		if b.get("type","")!="house" or float(b.get("hp",1.))<=0:continue
+		var plan:Dictionary=b.get("houseDesignV354",{})
+		if not plan.get("streetLineV1",false):continue
+		if Vector2(b.x,b.z).distance_squared_to(centre)>900.:continue
+		if absf(angle_difference(float(b.get("buildingRotationV228",0.)),yaw))>.15:continue
+		var parcel:=preload("res://scripts/house_site_plans.gd").saved_parcel(b)
+		if parcel.size()<3:continue
+		var low:=INF;var high:=-INF;var middle:=Vector2.ZERO
+		for v:Vector2 in parcel:
+			var along:=(v-centre).dot(axis)
+			low=minf(low,along);high=maxf(high,along);middle+=v
+		middle/=parcel.size()
+		if absf((middle-centre).dot(inward))>3.:continue
+		var hand:=signf((low+high)*.5)
+		var gap:=low-float(lot.width)*.5 if hand>0. else -float(lot.width)*.5-high
+		if absf(gap)>.3:continue
+		var side:=float(plan.get("partyWallSide",0.))
+		if side==-hand:join=hand
+		elif side==hand and away==0.:away=-hand
+	if join!=0.:return join
+	if away!=0.:return away
+	return fallback
+
 static func defer_plot(runtime:Dictionary,lot:Dictionary,now:float)->void:
 	var rejected:Dictionary=runtime.get("deferredHousePlots",{})
 	for key:Vector2i in rejected.keys():
@@ -185,10 +225,11 @@ static func offer(host:Node,city:Dictionary)->void:
 	# Keep the founding street direction through later extensions and save/load.
 	if not city.has("foundingStreet"):
 		var seed_value:=hash([int(host.game.seed),center_tile])
-		city.foundingStreet={"bearing":Streets.bearing(layout.center,layout.gates,seed_value),"seed":seed_value,"age":age}
+		city.foundingStreet={"bearing":Streets.bearing(layout.center,layout.gates,seed_value),"seed":seed_value,"age":age,"compactV1":true}
 	layout.streetBearing=float(city.foundingStreet.bearing)
 	layout.streetSeed=int(city.foundingStreet.seed)
 	layout.streetEra=int(city.foundingStreet.age)
+	layout.compactStreets=bool(city.foundingStreet.get("compactV1",false))
 	var terrain_cache:Dictionary={}
 	layout.streetGround=func(point:Vector2):return host.ai_defense_terrain(city,point.x,point.y,terrain_cache)
 	var stamp:=hash([host.game.get("terrainRevision",0),host.game.get("crossingRevision",0),layout.center,layout.market,layout.packedOutlines,layout.slots,age,reserve,town_tiles.keys(),city.foundingStreet])
@@ -258,7 +299,9 @@ static func offer(host:Node,city:Dictionary)->void:
 		if runtime.get("curtainLotStamp")!=wall_stamp:
 			runtime.curtainLotStamp=wall_stamp
 			runtime.curtainLots=Streets.curtain_plots(obstacles,layout.inner)
-		if not runtime.curtainLots.is_empty():wall_attempts=2
+		# Compact towns fill their streets from the centre first. Plots
+		# against the curtain come once the surveyed streets are full.
+		if not runtime.curtainLots.is_empty() and (not layout.get("compactStreets",false) or not survey_frontages):wall_attempts=2
 	var parcels:Array[Dictionary]=[]
 	var boundaries_ready:=false
 	var plaza:=Streets.Patterns.market_buffer(layout,reserve)
@@ -317,6 +360,11 @@ static func offer(host:Node,city:Dictionary)->void:
 		if not clear:continue
 		for p:Vector2 in boundary:
 			if not host.build_ground(runtime,p.x,p.y):clear=false;break
+		if not clear:continue
+		# A house anywhere on the plot must keep clear of a mineral deposit.
+		# Skip such plots here instead of listing them and failing at sale.
+		for p:Vector2 in Array(boundary)+[point]:
+			if not host.city_site_clear(ctx,p.x,p.y,"house"):clear=false;break
 		if not clear:continue
 		if not runtime.nav.preserves_tower_paths(boundary,ctx.economy.buildings):continue
 		if not ctx.has("landOffers"):ctx.landOffers=[]

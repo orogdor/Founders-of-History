@@ -284,12 +284,22 @@ func rebuild(design: Dictionary,variation:=0) -> void:
    if tower!=null:object.rotation.y=-float(tower.angle)
    add_child(object)
  if upper is Dictionary and not upper.get("rooms",[]).is_empty():
-  var plan:Dictionary=design.duplicate(true);plan.erase("upper");plan.merge(upper.duplicate(true),true)
-  plan.plot=null;plan.yard=null;plan.pier=null;plan.openSite=false;plan.upperLevel=true
+  var plan:=upper_plan(design)
   var upper_start:=get_child_count();add_floor_link(design,plan,geometry.floors,height+0.145)
   for index in range(upper_start,get_child_count()):get_child(index).set_meta("house_upper",true)
   var second:Node3D=load("res://scripts/house_plan_model.gd").new();second.name="SecondStorey";second.set_meta("house_upper",true);second.rebuild(plan,texture_variant)
   second.position=Vector3((second.origin.x-origin.x)/Plan.PX_PER_M,height+0.145,(second.origin.y-origin.y)/Plan.PX_PER_M);add_child(second)
+
+# The plan an upper storey is drawn from. Yard walls, gates and yard objects
+# belong to the ground floor; an upper storey only draws what it defines.
+static func upper_plan(design:Dictionary)->Dictionary:
+ var upper:Variant=design.get("upper")
+ if not upper is Dictionary or upper.get("rooms",[]).is_empty():return {}
+ var plan:Dictionary=design.duplicate(true);plan.erase("upper");plan.merge(upper.duplicate(true),true)
+ plan.plot=null;plan.yard=null;plan.pier=null;plan.openSite=false;plan.upperLevel=true
+ plan.fences=upper.get("fences",[]).duplicate(true)
+ plan.items=upper.get("items",[]).duplicate(true)
+ return plan
 
 # The web designer blends a packed-earth compound into the surrounding meadow.
 func yard_noise(seed: float) -> float:

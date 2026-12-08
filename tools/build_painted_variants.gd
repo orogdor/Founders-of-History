@@ -23,6 +23,8 @@ const DESIGNER_SOURCES := [
 ]
 const NORMAL_DEPTH := {"reed":9.2,"wood":6.0,"stone":11.5,"plaster":3.8,"tile":8.8,"soil":5.0}
 const ATLAS_FAMILIES := ["meadow","reed","forest","soil","stone"]
+# Sawn or riven boards stay straight: no wavy warp, and the source already tiles.
+const STRAIGHT_FAMILIES := ["designer_proc-plank"]
 
 
 func _initialize() -> void:
@@ -60,7 +62,7 @@ func build_family(family: String) -> Error:
 		return ERR_CANT_OPEN
 	source.resize(SIZE, SIZE, Image.INTERPOLATE_LANCZOS)
 	source.convert(Image.FORMAT_RGB8)
-	var pixels := source.get_data() if stock else seamless_source(source.get_data())
+	var pixels := source.get_data() if stock or family in STRAIGHT_FAMILIES else seamless_source(source.get_data())
 	var atlas: Image
 	if family in ATLAS_FAMILIES:
 		var block := SIZE + GUTTER * 2
@@ -117,6 +119,7 @@ func paint_variant(source: PackedByteArray, family: String, index: int) -> Array
 	var offset := Vector2i(random.randi_range(0, SIZE - 1), random.randi_range(0, SIZE - 1)) if index > 0 else Vector2i.ZERO
 	var phase := random.randf() * TAU
 	var amount := random.randf_range(6.0, 19.0) if index > 0 else 0.0
+	var warp := 0.0 if family in STRAIGHT_FAMILIES else amount
 	var tone := random.randf_range(0.91, 1.08) if index > 0 else 1.0
 	var warmth := random.randf_range(-0.09, 0.09) if index > 0 else 0.0
 	var stock := family.begins_with("stock_")
@@ -128,12 +131,12 @@ func paint_variant(source: PackedByteArray, family: String, index: int) -> Array
 	heights.resize(SIZE * SIZE)
 	for y in SIZE:
 		var wave_y := float(y) * TAU / SIZE
-		var shift_x := sin(wave_y + phase) * amount
+		var shift_x := sin(wave_y + phase) * warp
 		for x in SIZE:
 			var wave_x := float(x) * TAU / SIZE
 			var mirrored_x := SIZE - 1 - x if index % 2 == 1 else x
-			var source_x := posmod(mirrored_x + offset.x + roundi(shift_x + sin(wave_x * 2.0 + wave_y + phase) * amount * 0.33), SIZE)
-			var source_y := posmod(y + offset.y + roundi(sin(wave_x + phase) * amount * 0.5), SIZE)
+			var source_x := posmod(mirrored_x + offset.x + roundi(shift_x + sin(wave_x * 2.0 + wave_y + phase) * warp * 0.33), SIZE)
+			var source_y := posmod(y + offset.y + roundi(sin(wave_x + phase) * warp * 0.5), SIZE)
 			# Stock models can use specific parts of a texture for trim or doors.
 			# Vary the finish while keeping their original UV layout.
 			var read := (y * SIZE + x) * 3 if stock else (source_y * SIZE + source_x) * 3

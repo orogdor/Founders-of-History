@@ -72,3 +72,47 @@ Kui pere ehitab tänavajoonel seisvale majale õuemüüri, ei kulge müür maja
 fassaadi eest. Müür algab maja nurkadest ja õueväravaga on tänavapoolne
 müürilõik maja kõrval. Kui maja täidab krundi laiuse ja väravale ruumi ei
 jää, jääb õu müürita.
+
+## Müüriga linna sisemus
+
+Arvuti juhitud pronksi- ja rauaaja linnades on müüri sees ruumi eelkõige
+kodudele, poodidele ja avalikele hoonetele. Söepõletus, sulatusahjud,
+pronksivalukoda, potiahjud ning puidu- ja kiviplats eelistavad kohta
+vahetult müüri taga. Pompeii pottsepatöökojad ja Bibracte
+metallitööliste kvartal paiknesid väravate ja teede ääres ning lahtine
+tuli ohustas tihedalt koos olevaid katuseid. See on eelistus, mitte keeld.
+
+Linnades, mille tänavavõrk rajatakse pärast seda muudatust, on krundid
+müüri sees madalamad (7,6–10,3 m) ja tänavad üksteisele lähemal. Majad
+täidavad esmalt keskuse tänavad ja alles seejärel müüriäärsed krundid.
+Varem rajatud linnade tänavavõrk jääb samaks.
+
+Müüri sisse jäänud mets raiutakse järk-järgult, keskusest alates. Veerand
+puidust läheb linna lattu ja raiesmik ei kasva uuesti metsaks. Mängija
+enda linnu see ei puuduta. Esimese müüriringi suurust ei muudetud:
+katsetus väiksema ringiga peatas majade kasvu, sest uuel ringil polnud
+veel aega tekkida.
+
+## Ühine seinake ja korruste materjal
+
+Tänava äärsed krundid on üksteise vastu ilma vaheta. Iga teine naaberpaar
+ehitab seina seina vastu: üks maja seisab krundi parema piiri, teine
+vasaku piiri ääres. Nii jääb paari teisele küljele käik hoovi. Uus maja
+liitub naabriga, kelle sein juba piiril seisab, ja pöörab oma ühise seina
+eemale naabri külgkäigust, nii et paarid säilivad sõltumata ehituse
+järjekorrast. Ruumid ei
+ulatu üle krundi piiri, räästad võivad kokku puutuda nagu pidevas
+tänavafassaadis.
+
+Raskemat seina ei ehitata kergema peale: kivi, tellis ega krohvitud müür
+ei seisa puidu või savitellise peal ning savitellis ei seisa puidu peal.
+Puit kivi peal on lubatud (Pompeii puitkarkassiga ülemised toad poodide
+kohal). Kui pere tahab kivist teist korrust puitmaja peale, ehitatakse
+esimene korrus enne kiviks ümber ja see maksab lisaks kivi. Kui raha või
+kivi ei jätku, ehitatakse ka teine korrus puidust. Majaredaktor keelab
+vale järjekorra. Vanad automaatsed majad parandatakse laadimisel; mängija
+enda kujundust vaikselt ei muudeta.
+
+Teine korrus ei korda enam esimese korruse hoovimüüre, väravaid ega
+hooviesemeid. Laudisesein on sirge, eri laiusega ja ilmastunud lauaga
+tekstuur (`tools/make_plank_texture.py`).
