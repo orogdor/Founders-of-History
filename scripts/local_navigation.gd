@@ -595,7 +595,7 @@ func preserves_access(candidate: Dictionary,buildings: Array,workers: Dictionary
 	var first := Vector2i(ceili(float(candidate.x)-bounds.rx),ceili(float(candidate.z)-bounds.rz))
 	var last := Vector2i(floori(float(candidate.x)+bounds.rx),floori(float(candidate.z)+bounds.rz))
 	var footprint := Rect2i(first,last-first+Vector2i.ONE)
-	var fitted:bool=candidate.get("houseDesignV354",{}).get("plotRoof",false)
+	var fitted:bool=candidate.get("houseDesignV354",{}).get("plotRoof",false) or candidate.get("houseDesignV354",{}).get("denseRow",false)
 	if not fitted and not footprint.has_point(Vector2i(from.x,from.z)) and open_perimeter(footprint):
 		# A closed ring of open cells can carry every crossing path around
 		# the footprint, provided none of the endpoints is inside it.

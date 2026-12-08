@@ -218,7 +218,7 @@ static func base_for_house(building:Dictionary,age:int,stock:Dictionary={})->Dic
 	if saved.get("streetLineV1",false) and not saved.get("rooms",[]).is_empty():
 		# A street house was built to its plot. Its as-built rooms, storey
 		# and furnishings are its base plan, not the generic shape.
-		for key in ["rooms","inner","openings","items","modelOrigin","upper","streetProportion","streetStorey","streetWing","streetLineV1","plotRoof","floorArea","plotCoverage"]:
+		for key in ["rooms","inner","openings","items","modelOrigin","upper","streetProportion","streetStorey","streetWing","streetLineV1","denseRow","denseRowAreaRatio","coveredPassage","plotRoof","floorArea","plotCoverage"]:
 			if saved.has(key):plan[key]=saved[key].duplicate(true) if saved[key] is Dictionary or saved[key] is Array else saved[key]
 			else:plan.erase(key)
 	if saved.has("lotOrigin"):
@@ -503,15 +503,16 @@ static func yard_behind(plan:Dictionary)->void:
 		var at:=Geometry.point(item.point)
 		if at.y>box.end.y+8.:item.point=Geometry.dict_point(Vector2(at.x,box.position.y-(at.y-box.end.y)))
 
-static func proportioned(source:Dictionary,k:float)->Dictionary:
+static func proportioned(source:Dictionary,k:float,depth_scale:=0.)->Dictionary:
 	var plan:=source.duplicate(true)
 	var box:=rooms_box(plan)
 	plan.modelOrigin=Geometry.dict_point(Collision.origin(plan))
 	var cx:=box.get_center().x
 	var front:=box.end.y
+	var depth_factor:=depth_scale if depth_scale>0. else 1./k
 	var move:=func(p:Dictionary)->Dictionary:
 		var at:=Vector2(p.x,p.y)
-		return Geometry.dict_point(Vector2(cx+(at.x-cx)*k,front-(front-at.y)/k))
+		return Geometry.dict_point(Vector2(cx+(at.x-cx)*k,front-(front-at.y)*depth_factor))
 	for room:Dictionary in plan.rooms:
 		room.a=move.call(room.a);room.b=move.call(room.b)
 	for wall:Dictionary in plan.get("inner",[]):
@@ -537,6 +538,49 @@ static func proportioned(source:Dictionary,k:float)->Dictionary:
 		var style:="plank"
 		plan.openings.append({"type":"door","group":"inner","style":style,"point":Geometry.dict_point(Vector2(lo.x+(hi.x-lo.x)*.32,seam))})
 	return plan
+
+# A continuous row needs a route through each house to its rear yard.
+# Keep the original period rooms and move furnishings away from the passage.
+static func row_passage(plan:Dictionary)->Dictionary:
+	if not plan.get("inner",[]).is_empty():return {}
+	var rooms:Array=plan.get("rooms",[])
+	if rooms.is_empty():return {}
+	var outline:=Geometry.room_polygon(rooms[0])
+	for room:Dictionary in rooms.slice(1):
+		var combined:=Geometry2D.merge_polygons(outline,Geometry.room_polygon(room))
+		if combined.size()!=1:return {}
+		outline=combined[0]
+	var front:=FreeLot.align_front(plan)
+	var rear:=Vector2.ZERO
+	var score:=INF
+	for wall:Dictionary in Geometry.edges(outline):
+		var a:Vector2=wall.a
+		var b:Vector2=wall.b
+		if absf(a.y-b.y)>.01 or a.distance_to(b)<85.:continue
+		var x:=clampf(front.x,minf(a.x,b.x)+42.,maxf(a.x,b.x)-42.)
+		var candidate:=Vector2(x,a.y)
+		var rank:=candidate.y+absf(candidate.x-front.x)*.04
+		if rank<score:score=rank;rear=candidate
+	if not is_finite(score) or front.distance_to(rear)<70.:return {}
+	var rear_exists:=false
+	for opening:Dictionary in plan.get("openings",[]):
+		if opening.get("type")=="door" and opening.get("group","outer")=="outer" and Geometry.point(opening.point).distance_to(rear)<48.:
+			rear=Geometry.point(opening.point)
+			rear_exists=true
+			break
+	var connections:=PackedInt32Array()
+	for i in outline.size():connections.append_array([i,(i+1)%outline.size()])
+	var finder:=PolygonPathFinder.new()
+	finder.setup(outline,connections)
+	var path:=finder.find_path(front,rear)
+	if path.size()<2:return {}
+	var result:=plan.duplicate(true)
+	result.openings=result.get("openings",[]).filter(func(opening):
+		return opening.get("type")!="window" or Geometry.point(opening.point).distance_to(rear)>48.)
+	if not rear_exists:result.openings.append({"type":"door","group":"outer","style":"plank","point":Geometry.dict_point(rear)})
+	result.coveredPassage=[]
+	for point:Vector2 in path:result.coveredPassage.append(Geometry.dict_point(point))
+	return preload("res://scripts/building_refit.gd").furniture_fits(result,result)
 
 # A second storey on a narrow plot: the house grows upward when its plot
 # has no room to grow sideways. Outside stairs stand in the rear yard.
@@ -590,13 +634,15 @@ static func street_line_position(plan:Dictionary,center:Vector2,yaw:float,frame:
 	var box:=floor_box(plan)
 	var spare:=maxf(0.,(float(frame.width)-.18)*.5-(box.size.x*.5+.42)-.05)
 	var hand: float=[-1.,1.,0.][posmod(hash([Vector2i(center.round()),"side"]),3)]
-	if party!=0.:
+	if plan.get("denseRow",false):
+		hand=0.
+	elif party!=0.:
 		hand=signf(party)
 		spare=maxf(0.,float(frame.width)*.5-box.size.x*.5-PARTY_GAP)
 	var along:=(float(frame.left)+float(frame.right))*.5+hand*spare-box.get_center().x
 	return center+frame.inward*(float(frame.front)-.75-box.end.y)+frame.axis*along
 
-static func fit_automatic(id:String, position:Vector2, angles:Array, nav:LocalNavigation, buildings:Array, heights:Array, stock:Dictionary, shapes:Array, visual:=PackedVector4Array(), depth:=4., anchor:=false, inside:=Callable(), clear:=Callable(), parcel:=PackedVector2Array(),strict_parcel:=false,strict_larger:=false,street_front:=false,party:=0.,zone:="")->Dictionary:
+static func fit_automatic(id:String, position:Vector2, angles:Array, nav:LocalNavigation, buildings:Array, heights:Array, stock:Dictionary, shapes:Array, visual:=PackedVector4Array(), depth:=4., anchor:=false, inside:=Callable(), clear:=Callable(), parcel:=PackedVector2Array(),strict_parcel:=false,strict_larger:=false,street_front:=false,party:=0.,zone:="",dense_row:=false)->Dictionary:
 	var blockers:Array=[]
 	var Fort:=preload("res://scripts/fortress_frontage.gd")
 	var Parcel:=preload("res://scripts/urban_building_parcels.gd")
@@ -635,6 +681,19 @@ static func fit_automatic(id:String, position:Vector2, angles:Array, nav:LocalNa
 				if width>=8.:
 					for other:Dictionary in keep:plans.insert(posmod(hash([Vector2i(position.round()),plans.size()]),plans.size()+1),other)
 				else:plans.append_array(keep)
+			if dense_row and rect_rooms(plan) and Period.age_of(id)>=1 and not angles.is_empty():
+				var row_plan:=plan
+				if shape==0 and posmod(hash([Vector2i(position.round()),"row-wing"]),3)==0:
+					row_plan=street_house(plan.duplicate(true),position)
+				var box:=floor_box(row_plan)
+				var ratio:float=(width-.42)/box.size.x if box.size.x>.01 else 0.
+				if ratio>=.88 and ratio<=1.65:
+					var depth_factor:=maxf(1./ratio,2.4/box.size.y)
+					var connected:=proportioned(row_plan,ratio,depth_factor)
+					connected.denseRow=true
+					connected.denseRowAreaRatio=ratio*depth_factor
+					var accessible:=row_passage(connected)
+					if not accessible.is_empty():plans.push_front(accessible)
 			for i in plans.size():
 				plans[i]=plans[i].duplicate(true)
 				yard_behind(plans[i])
@@ -666,6 +725,10 @@ static func fit_automatic(id:String, position:Vector2, angles:Array, nav:LocalNa
 				var fit:=FreeLot.fit(candidate,at,yaw,nav,blockers,depth,visual,0.,parcel,party if street_front else 0.)
 				if fit.is_empty() and not parcel.is_empty() and not strict_parcel and not street_front and not (strict_larger and shape>0):fit=FreeLot.fit(candidate,at,yaw,nav,blockers,depth,visual)
 				if fit.is_empty() or (inside.is_valid() and not inside.call(fit.parcel.duplicate())):continue
+				if candidate.get("denseRow",false):
+					var back:Vector2=Geometry.point(candidate.coveredPassage.back())
+					var rear:Vector2=at+((back-origin)*factor+Vector2(model.offset[0],model.offset[2])+Vector2(0.,-.6)).rotated(-yaw)
+					if not Geometry2D.is_point_in_polygon(rear,fit.parcel):continue
 				fit.shape=shape;fit.yaw=yaw
 				if street_front:
 					fit.design.streetLineV1=true

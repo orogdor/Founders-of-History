@@ -164,7 +164,8 @@ static func lean_side(lot:Dictionary,buildings:Array,fallback:float)->float:
 		var gap:=low-float(lot.width)*.5 if hand>0. else -float(lot.width)*.5-high
 		if absf(gap)>.3:continue
 		var side:=float(plan.get("partyWallSide",0.))
-		if side==-hand:join=hand
+		if plan.get("denseRow",false):join=hand
+		elif side==-hand:join=hand
 		elif side==hand and away==0.:away=-hand
 	if join!=0.:return join
 	if away!=0.:return away

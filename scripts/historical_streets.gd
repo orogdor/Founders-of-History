@@ -345,7 +345,9 @@ static func frontages(layout:Dictionary,reserve:Variant,polygon:PackedVector2Arr
 				var index:=0
 				while station<float(lane.distances[-1])-3.:
 					# Neighbouring plots share a boundary; their widths differ.
-					var width:=Patterns.frontage_width(int(layout.age),[lane.key,bank,index+1,infill,int(layout.get("streetSeed",0))],LOT.x)
+					var identity:=[lane.key,bank,index+1,infill,int(layout.get("streetSeed",0))]
+					var width:=Patterns.frontage_width(int(layout.age),identity,LOT.x)
+					if compact:width=[6.6,7.2,7.8,8.4][posmod(hash(identity),4)]
 					var here:=station+width*.5
 					if here>float(lane.distances[-1])-3.:break
 					# Neighbouring plots share their boundary.
@@ -360,6 +362,7 @@ static func frontages(layout:Dictionary,reserve:Variant,polygon:PackedVector2Arr
 					if not bounds.has_point(at):continue
 					if reserve is Dictionary and absf(at.x-reserve.x)<18. and absf(at.y-reserve.z)<17.:continue
 					var lot:=street_plot(at,inward)
+					if compact:lot.denseRow=true
 					# Archaeological plans show continuous frontages with different
 					# plot depths. Preserve the shared street line and spacing while
 					# allowing households unequal room behind their buildings.

@@ -76,7 +76,9 @@ static func fit(plan: Dictionary, position: Vector2, yaw: float, nav: LocalNavig
 		for p in Plan.room_polygon(room): floors.append((p-origin)*factor+offset)
 	if floors.is_empty(): return {}
 	var core_box:=bounds(floors).grow(.42)
-	if party!=0. and parcel.size()>=3:
+	if plan.get("denseRow",false) and parcel.size()>=3:
+		core_box=bounds(floors).grow(.04)
+	elif party!=0. and parcel.size()>=3:
 		core_box=bounds(floors).grow_individual(PARTY_MARGIN if party<0. else .42,.42,PARTY_MARGIN if party>0. else .42,.42)
 	var core:=transform_poly(rect_points(core_box),position,yaw)
 	if plan.get("plotRoof",false):core=transform_poly(floors,position,yaw)
@@ -111,7 +113,7 @@ static func fit(plan: Dictionary, position: Vector2, yaw: float, nav: LocalNavig
 		# cells reach over that line on the one-metre grid; the neighbour's
 		# title is already a blocker, so only cells well inside this title count.
 		var own:=PackedVector2Array()
-		if (party!=0. or plan.get("partyFrontage",false)) and parcel.size()>=3:
+		if (party!=0. or plan.get("partyFrontage",false) or plan.get("denseRow",false)) and parcel.size()>=3:
 			var shrunk:=Geometry2D.offset_polygon(parcel,-.6)
 			if shrunk.size()==1:own=shrunk[0]
 		# Clip each contiguous blocked run, including the full width of the road cells.

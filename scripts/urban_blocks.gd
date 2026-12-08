@@ -112,7 +112,9 @@ static func survey(boundary: PackedVector2Array, lanes: Array, center: Vector2, 
 		for v in plot:box=box.expand(Vector2(v.dot(axis),v.dot(inward)))
 		var area:=Land.area(plot)
 		var cut_depth:=box.size.y>18. and (box.size.x<17. or box.size.y>box.size.x)
-		if area>95. and (box.size.x>13. or box.size.y>18.):
+		var min_area:=64. if walled else 95.
+		var max_frontage:=11.4 if walled else 13.
+		if area>min_area and (box.size.x>max_frontage or box.size.y>18.):
 			var divided:=false
 			# A cut across a deep one-sided block would landlock the rear title.
 			# In that case divide along the frontage and retain deep private yards.
@@ -123,7 +125,7 @@ static func survey(boundary: PackedVector2Array, lanes: Array, center: Vector2, 
 				if span<(15. if depth else 10.):continue
 				var t:=lo+span*(.46+.01*posmod(hash(front.mid.round()),9))
 				var parts:=bisect(plot,normal,t)
-				if parts.size()<2 or not parts.all(func(p):return Land.area(p)>16. and Land.area(p)<area-1.):continue
+				if parts.size()<2 or not parts.all(func(p):return Land.area(p)>=(32. if walled else 16.) and Land.area(p)<area-1.):continue
 				if parts.all(func(p):return not street_edge(p,index).is_empty()):
 					blocks.append_array(parts)
 					divided=true
@@ -141,6 +143,6 @@ static func survey(boundary: PackedVector2Array, lanes: Array, center: Vector2, 
 		var door:Vector2=front.door-offset
 		var location:=at-offset
 		var zone: String="centre" if at.distance_to(center)<30. else "residential" if walled or at.distance_to(center)<60. else "suburb"
-		result.append({"type":"house","x":location.x,"z":location.y,"angle":yaw,"width":box.size.x,"depth":box.size.y,"outline":outline,"urbanZone":zone,"streetHome":true,"plannedByCity":true,"clipped":false,"interest":0.,"streetAddress":{"lane":front.lane,"station":front.station,"x":door.x,"z":door.y,"width":front.width,"from":{"x":front.from.x-offset.x,"z":front.from.y-offset.y},"to":{"x":front.to.x-offset.x,"z":front.to.y-offset.y}}})
+		result.append({"type":"house","x":location.x,"z":location.y,"angle":yaw,"width":box.size.x,"depth":box.size.y,"outline":outline,"urbanZone":zone,"denseRow":walled,"streetHome":true,"plannedByCity":true,"clipped":false,"interest":0.,"streetAddress":{"lane":front.lane,"station":front.station,"x":door.x,"z":door.y,"width":front.width,"from":{"x":front.from.x-offset.x,"z":front.from.y-offset.y},"to":{"x":front.to.x-offset.x,"z":front.to.y-offset.y}}})
 	result.sort_custom(func(a,b):return Vector2(a.x,a.z).distance_squared_to(center-offset)<Vector2(b.x,b.z).distance_squared_to(center-offset))
 	return result

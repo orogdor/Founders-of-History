@@ -53,6 +53,8 @@ func run()->void:
 	var old_lots:Array=Streets.frontages(base,null,polygon,Vector2.ZERO)
 	var new_lots:Array=Streets.frontages(compact,null,polygon,Vector2.ZERO)
 	check(new_lots.size()>old_lots.size(),"A compact walled survey offers more plots (%d > %d)" % [new_lots.size(),old_lots.size()])
+	check(new_lots.all(func(l):return l.get("denseRow",false)),"Protected street plots use connected house rows")
+	check(new_lots.all(func(l):return float(l.width)>=6.6-.01 and float(l.width)<=8.4+.01),"Protected frontages retain varied house-sized widths")
 	check(new_lots.all(func(l):return float(l.depth)<=Patterns.WALLED_DEPTHS.max()+.01),"Walled plots are shallower")
 	check(old_lots.any(func(l):return float(l.depth)>Patterns.WALLED_DEPTHS.max()),"Towns without the compact survey keep their deeper plots")
 	for i in 20:check(Patterns.walled_depth(1,["a",i]) in Patterns.WALLED_DEPTHS,"Bronze Age walled plots use the walled depths")

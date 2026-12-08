@@ -2297,15 +2297,20 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2, offer
 				# Town houses stand on the street line of their plot.
 				# Join a neighbour already standing on the shared boundary.
 				var party:=preload("res://scripts/residential_growth.gd").lean_side(offer,physical,float(offer.get("partyHand",0.)))
-				house_choice=HouseSites.fit_automatic(id,requested,angles,nav,physical,runtime.heights,stock,shapes,runtime.visual,float(offer.get("yardDepth",4.)),false,Callable(),Callable(),LandMarket.polygon(offer),false,true,true,party,str(offer.get("urbanZone","residential")))
+				house_choice=HouseSites.fit_automatic(id,requested,angles,nav,physical,runtime.heights,stock,shapes,runtime.visual,float(offer.get("yardDepth",4.)),false,Callable(),Callable(),LandMarket.polygon(offer),false,true,true,party,str(offer.get("urbanZone","residential")),bool(offer.get("denseRow",false)))
 				if party!=0. and house_choice.has("error"):
-					house_choice=HouseSites.fit_automatic(id,requested,angles,nav,physical,runtime.heights,stock,shapes,runtime.visual,float(offer.get("yardDepth",4.)),false,Callable(),Callable(),LandMarket.polygon(offer),false,true,true,0.,str(offer.get("urbanZone","residential")))
+					house_choice=HouseSites.fit_automatic(id,requested,angles,nav,physical,runtime.heights,stock,shapes,runtime.visual,float(offer.get("yardDepth",4.)),false,Callable(),Callable(),LandMarket.polygon(offer),false,true,true,0.,str(offer.get("urbanZone","residential")),bool(offer.get("denseRow",false)))
 			if house_choice.is_empty() or house_choice.has("error"):
 				house_choice=HouseSites.fit_automatic(id,requested,angles,nav,physical,runtime.heights,stock,shapes,runtime.visual,house_yard_depth if offer.is_empty() else float(offer.get("yardDepth",4.)),offer.is_empty(),Callable(),Callable(),LandMarket.polygon(offer) if custom or street_home else PackedVector2Array(),custom,street_home,false,0.,"residential" if age>0 and custom else "")
 			if not house_choice.has("error"):
 				requested=house_choice.point
 				house_choice.family=family
 				house_choice.quote=FamilyBudget.quote(age,house_choice.shape,stock,wallet,{},offer.get("streetHome",false))
+				var area_ratio:=float(house_choice.design.get("denseRowAreaRatio",1.))
+				if area_ratio>1.01:
+					for good:String in house_choice.quote.cost:
+						house_choice.quote.cost[good]=ceilf(float(house_choice.quote.cost[good])*area_ratio)
+					house_choice.quote.fee=FamilyBudget.price(house_choice.quote.cost)
 				if house_choice.design.get("streetStorey",false):
 					# The upper floor needs more timber, boards and wall material.
 					var storey:Dictionary=house_choice.quote.cost.duplicate()
@@ -5749,9 +5754,9 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 				var title:=LandMarket.polygon(lot)
 				if LandMarket.intersects_offers(city,title):continue
 				var party:=ResidentialGrowth.lean_side(lot,neighbors,float(lot.get("partyHand",0.)))
-				house_choice=HouseSites.fit_automatic(id,target,[float(lot.angle)],nav,neighbors,heights,stock,[0],runtime.visual,4.,false,parcel_check,Callable(),title,true,false,true,party,lot.urbanZone)
+				house_choice=HouseSites.fit_automatic(id,target,[float(lot.angle)],nav,neighbors,heights,stock,[0],runtime.visual,4.,false,parcel_check,Callable(),title,true,false,true,party,lot.urbanZone,bool(lot.get("denseRow",false)))
 				if party!=0. and house_choice.has("error"):
-					house_choice=HouseSites.fit_automatic(id,target,[float(lot.angle)],nav,neighbors,heights,stock,[0],runtime.visual,4.,false,parcel_check,Callable(),title,true,false,true,0.,lot.urbanZone)
+					house_choice=HouseSites.fit_automatic(id,target,[float(lot.angle)],nav,neighbors,heights,stock,[0],runtime.visual,4.,false,parcel_check,Callable(),title,true,false,true,0.,lot.urbanZone,bool(lot.get("denseRow",false)))
 			else:
 				house_choice=AIHousing.choose_site(target,int(game.seed),nav,city.economy.buildings,heights,stock,existing_streets,parcel_check,clear_house,id)
 			if house_choice.has("error"):continue
@@ -5765,6 +5770,10 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 			if age==2:site_cost=HouseSites.roman_cost(int(house_choice.shape),stock)
 			elif age==1:site_cost=AIHousing.bronze_cost(int(house_choice.shape))
 			if not house_choice.has("design"):house_choice.design=HouseSites.design(id,int(house_choice.shape),material)
+			var area_ratio:=float(house_choice.design.get("denseRowAreaRatio",1.))
+			if area_ratio>1.01:
+				if site_cost.is_empty():site_cost=Economy.DATA.data.buildings[type].cost.duplicate()
+				for good:String in site_cost:site_cost[good]=ceilf(float(site_cost[good])*area_ratio)
 		var automatic_plan:Dictionary={}
 		if regional_enabled:
 			var shape_key:Variant=target if title_by_point.has(target) else int(house_choice.get("shape",-1))

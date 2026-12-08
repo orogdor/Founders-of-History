@@ -87,6 +87,46 @@ func run()->void:
 		var b_fit:=Sites.fit_automatic("house@2",Vector2(x0+w+.01,0),[0.],grid,[a_home],[],stock,[0,1],PackedVector4Array(),1.8,false,Callable(),Callable(),Market.polygon(lot(x0+w+.01,w)),false,true,true,-1.)
 		if b_fit.has("error"):refused+=1
 	check(refused==0,"The second house of a pair fits against a built neighbour (%d of 8 refused)" % refused)
+	# A surveyed dense row retains the period plan while connecting both
+	# sides, so a third dwelling joins the same frontage.
+	for age in [1,2,3]:
+		var homes:Array=[]
+		var nav:=preload("res://scripts/local_navigation.gd").new(-25,-25,80,60,func(_x,_z):return true)
+		nav.bind_world({})
+		var last_span:=Vector2.ZERO
+		for i in 3:
+			var title:=lot(i*7.2,7.2)
+			title.depth=11.
+			var polygon:=Market.polygon(title)
+			var row_fit:=Sites.fit_automatic("house@%d"%age,Vector2(title.x,title.z),[0.],nav,homes,[],stock,[0],PackedVector4Array(),1.8,false,Callable(),Callable(),polygon,true,false,true,0.,"centre",true)
+			check(not row_fit.has("error"),"A historic house fits the dense row at age %d position %d" % [age,i])
+			if row_fit.has("error"):break
+			check(row_fit.design.get("denseRow",false) and not row_fit.design.get("plotRoof",false),"The row keeps its existing period house plan")
+			var home:=house_at(row_fit)
+			var restored:Dictionary=Sites.base_for_house(home,age,stock)
+			check(restored.get("denseRow",false) and restored.rooms==row_fit.design.rooms and restored.get("coveredPassage",[])==row_fit.design.get("coveredPassage",[]),"A restored row house retains its frontage, room geometry and access")
+			home.streetHome=true
+			home.retainedLot=[]
+			for vertex:Vector2 in polygon:home.retainedLot.append({"x":vertex.x-home.x,"y":vertex.y-home.z})
+			var span:=rooms_span(home)
+			if i>0:
+				var gap:=span.x-last_span.y
+				check(gap>=0. and gap<.5,"Consecutive row houses stand together (gap %.2f m)" % gap)
+				check(not Parcels.rooms_overlap(home,homes.back()),"The adjacent houses keep separate rooms")
+			homes.append(home);last_span=span
+			nav.rebuild(homes,[])
+			var route:Array=row_fit.design.get("coveredPassage",[])
+			check(route.size()>=2,"The house has a route to its rear yard")
+			if route.size()>=2:
+				var model:Dictionary=Sites.Fits.data[row_fit.design.id]
+				var factor:=Vector2(model.scale[0],model.scale[2])/Sites.Geometry.PX_PER_M
+				var origin:=Sites.Geometry.point(row_fit.design.modelOrigin)
+				var door_points:=[]
+				for point:Dictionary in [route.front(),route.back()]:
+					var door:Vector2=row_fit.point+(Sites.Geometry.point(point)-origin)*factor+Vector2(model.offset[0],model.offset[2])
+					door_points.append(nav.nearest({"x":door.x,"z":door.y},2))
+				check(not door_points.has(null) and nav.reachable(door_points[0],door_points[1]),"The street door and rear door remain connected")
+		check(nav.is_open(0,8) and nav.is_open(14,8) and nav.reachable({"x":0,"z":8},{"x":14,"z":8}),"The street stays connected in front of the row")
 	# The street survey pairs neighbours: every other pair shares a wall.
 	var layout:={"age":2,"center":Vector2.ZERO,"gates":[],"inner":PackedVector2Array(),"packedOutlines":[],"market":null,"slots":[],"streetBearing":0.,"streetSeed":11,"streetEra":2}
 	var border:=PackedVector2Array([Vector2(-60,-50),Vector2(60,-50),Vector2(60,50),Vector2(-60,50)])
