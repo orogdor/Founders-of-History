@@ -78,6 +78,7 @@ func _initialize()->void:
 		var layout:={"age":age,"streetEra":age,"streetBearing":.27,"gates":[],"center":Vector2.ZERO,"slots":[],"parcelBlocks":true,"packedOutlines":[region]}
 		var lots:=Streets.frontages(layout,null,region,Vector2.ZERO)
 		var fits:=0
+		var classic_fits:=0
 		var floor_area:=0.
 		var title_area:=0.
 		for i in lots.size():
@@ -87,6 +88,10 @@ func _initialize()->void:
 				for part in Geometry2D.intersect_polygons(title,Market.polygon(other)):
 					if Sites.FreeLot.area(part)>.02:bad+=1
 			var at:=Vector2(lot.x,lot.z)
+			var traditional:=Sites.fit_automatic("house@%d"%age,at,[lot.angle],null,[],[],{"wood":500,"stone":500,"clay":500},[0],PackedVector4Array(),4.,false,Callable(),Callable(),title,true,false,true,0.,lot.urbanZone)
+			if not traditional.has("error"):
+				classic_fits+=1
+				if traditional.design.get("plotRoof",false):bad+=1
 			var plan:=House.draw(Sites.design("house@%d"%age,0,0),title,at,lot.angle,lot.urbanZone)
 			if plan.is_empty():continue
 			var fit:=Sites.FreeLot.fit(plan,at,lot.angle,null,[],4.,PackedVector4Array(),0.,title)
@@ -102,6 +107,7 @@ func _initialize()->void:
 				if model.get_node_or_null("PlotRoof")==null:bad+=1
 				model.free()
 		print("AGE ",age," surveyed ",lots.size()," fitted ",fits," measured coverage ",floor_area/maxf(1.,title_area))
-		if fits<8:bad+=1
+		if fits<8 or classic_fits<8:bad+=1
+		print("Traditional house plans fit ",classic_fits," surveyed plots")
 	print("URBAN_BLOCKS failures ",bad)
 	quit(1 if bad else 0)

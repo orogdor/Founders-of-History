@@ -618,16 +618,6 @@ static func fit_automatic(id:String, position:Vector2, angles:Array, nav:LocalNa
 			if lot.size()>=3:blockers.append(lot)
 			elif b.type=="house":blockers.append(Parcel.outline(b,Period.age_of(id)))
 	var material:=recipe(stock)
-	if zone!="" and not shapes.is_empty() and not angles.is_empty() and parcel.size()>=3:
-		var yaw:=float(angles[0])
-		var shape:=int(shapes[0])
-		var candidate:=preload("res://scripts/plot_house.gd").draw(design(id,shape,material),parcel,position,yaw,zone)
-		if not candidate.is_empty() and level_plan(candidate,position,yaw,heights,visual):
-			var fit:=FreeLot.fit(candidate,position,yaw,nav,blockers,depth,visual,0.,parcel,party)
-			if not fit.is_empty() and (not inside.is_valid() or inside.call(fit.parcel)):
-				fit.shape=shape
-				fit.yaw=yaw
-				return fit
 	for shape:int in shapes:
 		var plan:=design(id,shape,material)
 		var plans:Array[Dictionary]=[plan]

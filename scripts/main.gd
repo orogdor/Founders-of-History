@@ -5745,11 +5745,20 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 				var lot:Dictionary=title_by_point[target]
 				var title:=LandMarket.polygon(lot)
 				if LandMarket.intersects_offers(city,title):continue
-				house_choice=HouseSites.fit_automatic(id,target,[float(lot.angle)],nav,neighbors,heights,stock,[0],runtime.visual,4.,false,parcel_check,Callable(),title,true,false,true,0.,lot.urbanZone)
+				var party:=ResidentialGrowth.lean_side(lot,neighbors,float(lot.get("partyHand",0.)))
+				house_choice=HouseSites.fit_automatic(id,target,[float(lot.angle)],nav,neighbors,heights,stock,[0],runtime.visual,4.,false,parcel_check,Callable(),title,true,false,true,party,lot.urbanZone)
+				if party!=0. and house_choice.has("error"):
+					house_choice=HouseSites.fit_automatic(id,target,[float(lot.angle)],nav,neighbors,heights,stock,[0],runtime.visual,4.,false,parcel_check,Callable(),title,true,false,true,0.,lot.urbanZone)
 			else:
 				house_choice=AIHousing.choose_site(target,int(game.seed),nav,city.economy.buildings,heights,stock,existing_streets,parcel_check,clear_house,id)
 			if house_choice.has("error"):continue
-			if title_by_point.has(target) and not house_choice.get("point",target).is_equal_approx(target):continue
+			if title_by_point.has(target):
+				var surveyed_lot:Dictionary=title_by_point[target]
+				var placed_at:Vector2=house_choice.get("point",target)
+				if not placed_at.is_equal_approx(target):
+					title_by_point.erase(target)
+					title_by_point[placed_at]=surveyed_lot
+					target=placed_at
 			if age==2:site_cost=HouseSites.roman_cost(int(house_choice.shape),stock)
 			elif age==1:site_cost=AIHousing.bronze_cost(int(house_choice.shape))
 			if not house_choice.has("design"):house_choice.design=HouseSites.design(id,int(house_choice.shape),material)
@@ -5882,7 +5891,9 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 			var built_lot:Dictionary=title_by_point[target]
 			result.building.streetAddress=built_lot.streetAddress.duplicate()
 			result.building.streetHome=type=="house"
-			result.building.retainedLot=built_lot.outline.duplicate(true)
+			result.building.retainedLot=[]
+			for vertex:Vector2 in LandMarket.polygon(built_lot):
+				result.building.retainedLot.append(HouseSites.Geometry.dict_point((vertex-target).rotated(float(built_lot.angle))))
 		if proposed.has("houseUpgradeLevelV218"):result.building.houseUpgradeLevelV218=proposed.houseUpgradeLevelV218
 		if not house_choice.is_empty():
 			result.building.houseDesignV354=house_choice.design if automatic_plan.is_empty() else automatic_plan
