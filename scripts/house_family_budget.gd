@@ -70,11 +70,11 @@ static func package(age:int,shape:int,stock:Dictionary,wallet:Dictionary,street_
 		if score<best_score:best_score=score;best=entry
 	return best
 
-static func shapes(age:int,wallet:Dictionary,stock:Dictionary,prestige_lot:=false)->Array:
+static func shapes(age:int,wallet:Dictionary,stock:Dictionary,prestige_lot:=false,street_home:=false)->Array:
 	if prestige_lot:
-		var expensive:Dictionary=package(age,2,stock,wallet).cost
+		var expensive:Dictionary=package(age,2,stock,wallet,street_home).cost
 		if savings(wallet)>=maxf(100.,price(expensive)*2.5) and Economy.can_afford(stock,expensive):return [2,1,0]
-	var middle:Dictionary=package(age,1,stock,wallet).cost
+	var middle:Dictionary=package(age,1,stock,wallet,street_home).cost
 	if Economy.can_afford(stock,middle) and savings(wallet)>=price(middle):return [1,0]
 	return [0]
 
@@ -95,6 +95,27 @@ static func apply_finish(plan:Dictionary,quote_data:Dictionary)->void:
 	plan.familyFinish=quote_data.label
 	if not str(quote_data.get("wall","")).is_empty():plan.wallStyle=quote_data.wall
 	if not str(quote_data.finish).is_empty():plan.yardSurface=quote_data.finish
+
+# A masonry courtyard is an optional paid improvement, not a free default
+# for every household. A family retains the ordinary open plot if it cannot
+# afford the additional materials.
+static func add_courtyard_wall(quote_data:Dictionary,stock:Dictionary,wallet:Dictionary,plan:Dictionary={})->bool:
+	if savings(wallet)<38.:return false
+	var extra:Dictionary={"stone":4.,"wood":2.}
+	var boundary:Array=plan.get("yard",[])
+	if boundary.size()>=3 and Sites.Fits.data.has(str(plan.get("id",""))):
+		var perimeter:=0.
+		for i in boundary.size():perimeter+=Sites.Geometry.point(boundary[i]).distance_to(Sites.Geometry.point(boundary[(i+1)%boundary.size()]))
+		perimeter*=float(Sites.Fits.data[plan.id].scale[0])/Sites.Geometry.PX_PER_M
+		extra={"stone":maxi(4,ceili(perimeter*.4)),"wood":maxi(2,ceili(perimeter*.05))}
+	var combined:Dictionary=quote_data.cost.duplicate()
+	for good:String in extra:combined[good]=float(combined.get(good,0.))+float(extra[good])
+	var fee:=price(combined)
+	if savings(wallet)<fee or not Economy.can_afford(stock,combined):return false
+	quote_data.cost=combined
+	quote_data.fee=fee
+	quote_data.label+=" · "+TranslationServer.translate("courtyard wall")
+	return true
 
 # Building materials are already reserved by the ordinary construction system.
 # A family pays the town for them; a starter home alone can be bought on credit.

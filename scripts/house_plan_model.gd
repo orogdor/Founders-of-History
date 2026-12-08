@@ -255,12 +255,12 @@ func rebuild(design: Dictionary,variation:=0) -> void:
    if not bronze_family.is_empty() and design.get("roofForm","")=="battlement" and design.get("build")=="tower":
     BronzeSites.tower_deck(self,room,design,height)
     period_roof=true
-   if earthen_construction and design.get("roofForm","")=="earthenShed":
+   if (earthen_construction or design.get("regionalArchitectureV1",{}).get("climate")=="dry") and design.get("roofForm","")=="earthenShed":
     HomeStructure.roof(self,room,design,height)
     period_roof=true
    if not period_roof:
     var room_lift:float=HomeStructure.room_height(room,height)-0.88 if earthen_construction or not iron_family.is_empty() else lift
-    if age>=2 and room.type=="rect" and design.get("roofForm","gable") in ["gable","hip"] and roof_material not in ["reed","thatch"]:
+    if (age>=2 or (age==1 and design.has("regionalArchitectureV1"))) and room.type=="rect" and design.get("roofForm","gable") in ["gable","hip"] and roof_material not in ["reed","thatch"]:
      add_later_roof(room,design,room_lift,age)
     else:add_roof(room,design,room_lift,geometry.walls,era,eave_openings)
    mark_roof_parts(roof_start)
@@ -1323,7 +1323,8 @@ func add_later_roof(room: Dictionary,design: Dictionary,lift: float,age: int) ->
  var eave:=wall_top+0.034
  var roof_form:=str(design.get("roofForm","gable"))
  var pitch:=float(design.get("roofHeight",75))/100.0
- var peak:=wall_top+clampf(width*0.5*pitch*(0.41 if age==2 else [0.72,0.60,0.52,0.43][age-3]),0.34,2.9)
+ var roof_slope:float=0.56 if age==1 else 0.41 if age==2 else [0.72,0.60,0.52,0.43][age-3]
+ var peak:=wall_top+clampf(width*0.5*pitch*roof_slope,0.34,2.9)
  var overhang:=0.29 if age<=4 else 0.23
  var roof_length:=length/2.0+overhang
  var roof_width:=width/2.0+overhang

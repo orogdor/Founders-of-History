@@ -111,6 +111,14 @@ static func allocate(state: Dictionary,city: Dictionary) -> void:
 	var reserve_logs: bool=is_ai and city.get("stoneDefensePlanV166") is Dictionary and not city.get("perimeterIntegrity",{}).get("closed",false) and float(stock.get("wood",0))<timber_reserve and float(stock.get("plank",0))>=24. and float(shortages.get("plank",0))<=0.
 	var scarce_wood:=float(stock.get("wood",0))<(30 if float(shortages.get("plank",0))>0 else 12)
 	var masonry:bool=is_ai and preload("res://scripts/ai_growth_policy.gd").needs_masonry(state,city)
+	# A new Iron Age settlement cannot start its first home without clay.
+	# Give its clay pit a share of labor until the starter materials are ready;
+	# otherwise a sawmill can absorb every spare worker indefinitely.
+	var first_home_clay:=false
+	if is_ai and age==2 and preload("res://scripts/ai_growth_policy.gd").needs_housing(economy.buildings,float(realm.pop)):
+		var has_home:bool=economy.buildings.any(func(b):return b.type=="house" and not b.get("virtual",false) and float(b.get("hp",0))>0.)
+		var starter:Dictionary=preload("res://scripts/house_site_plans.gd").roman_cost(0,stock)
+		first_home_clay=not has_home and float(stock.get("clay",0))<float(starter.get("clay",0))
 	var entries: Array=[]
 	var pending:=false
 	for b in economy.buildings:
@@ -138,6 +146,7 @@ static func allocate(state: Dictionary,city: Dictionary) -> void:
 		if want<=0:continue
 		var job_priority:=priority(b,food_critical,water_critical,shortages,scarce_wood,stock)
 		if is_ai and b.type in FOUNDATION:job_priority+=60
+		if first_home_clay and b.type=="claypit":job_priority=maxi(job_priority,215)
 		if masonry and ((b.type=="mason" and float(stock.get("cutstone",0))<24.) or (b.type=="quarry" and float(stock.get("stone",0))<70.)):
 			job_priority=maxi(job_priority,222)
 		if not food_critical and not water_critical:
@@ -169,7 +178,7 @@ static func allocate(state: Dictionary,city: Dictionary) -> void:
 	var emergency:=minf(1,minf(budget*0.4,maxf(0,float(jobs.get("berries",1))))) if berries_first else 0.0
 	var remaining:=budget-emergency
 	for e in entries:
-		var essential: bool=e.builder or is_same(e.b,training[0] if not training.is_empty() else null) or e.b.get("type","") in FOUNDATION or (masonry and e.b.get("type","")=="mason")
+		var essential: bool=e.builder or is_same(e.b,training[0] if not training.is_empty() else null) or e.b.get("type","") in FOUNDATION or (masonry and e.b.get("type","")=="mason") or (first_home_clay and e.b.get("type","")=="claypit")
 		var portion:=minf(0.5,budget*.12) if e.builder and (food_critical or water_critical) else maxf(0.5,minf(0.8,budget*0.16)) if e.builder else 0.25 if essential else 0.0
 		var starter:=portion if is_ai else 0.1 if wait is Dictionary else 0.25
 		# A new shop can use spare labor during a shortage, without taking a

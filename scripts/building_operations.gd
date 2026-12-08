@@ -152,7 +152,8 @@ static func house_upgrade_preview(state: Dictionary,city: Dictionary,building: D
 		var quote:=FamilyBudget.quote(int(state.ages[city.team]),int(design.siteShape),stock,wallet,materials)
 		if private and FamilyBudget.savings(wallet)<quote.fee:return {"error":TranslationServer.translate("The family cannot yet afford this extension.")}
 		if not str(quote.finish).is_empty() and not design.has("luxuryInlay"):FamilyBudget.apply_finish(extension.design,quote)
-		return {"cost":quote.cost,"fee":quote.fee if private else 0.,"design":extension.design,"label":extension.label,"capacityMultiplier":1.5,"capacityGain":2,"level":1}
+		var shared:=int(building.get("housingUnitsV1",1))>1 and design.get("upper") is Dictionary
+		return {"cost":quote.cost,"fee":quote.fee if private else 0.,"design":extension.design,"label":extension.label,"capacityMultiplier":1.25 if shared else 1.5,"capacityGain":1 if shared else 2,"level":1}
 	if city.has("districtOf"):
 		return {"error":"Elamu peab asuma peamaja ruudul."}
 	if int(state.ages[city.team])<4:
@@ -193,7 +194,7 @@ static func upgrade_house(state: Dictionary,city: Dictionary,building: Dictionar
 		preload("res://scripts/city_properties.gd").refresh_fittings(building,int(state.ages[city.team]))
 	if float(plan.get("fee",0.))>0.:
 		FamilyBudget.pay(FamilyBudget.parent_of(state,city),str(building.get("ownerFamily","")),plan.fee,building)
-	return {"upgrade":true,"cost":plan.cost,"capacityMultiplier":1.5,"capacityGain":2}
+	return {"upgrade":true,"cost":plan.cost,"capacityMultiplier":plan.get("capacityMultiplier",1.5),"capacityGain":plan.get("capacityGain",2)}
 
 static func house_boundary_error(before:Dictionary,after:Dictionary,age:int)->String:
 	var Sites:=preload("res://scripts/house_site_plans.gd")

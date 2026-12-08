@@ -30,6 +30,8 @@ static func frontage_yaws(position:Vector2,buildings:Array,streets:Dictionary)->
 static func choose_site(position:Vector2,seed_value:int,nav:LocalNavigation,buildings:Array,heights:Array,stock:Dictionary,streets:Dictionary,inside:Callable=Callable(),clear:Callable=Callable(),id:="house@2")->Dictionary:
  var variety:=posmod(hash([seed_value,position]),12)
  var shapes:Array=[variety%3,(variety+1)%3,(variety+2)%3]
+ if id=="house@1":
+  shapes=shapes.filter(func(shape):return shape==0 or Econ.can_afford(stock,bronze_cost(shape)))
  if id=="house@2":
   shapes=[1,0] if Sites.preferred_roman(0,stock)==1 else [0]
   # Mix regular street houses with smaller infill, reserving larger houses
@@ -45,6 +47,11 @@ static func choose_site(position:Vector2,seed_value:int,nav:LocalNavigation,buil
    var choice:=Sites.choose(id,shape+1,position,yaw,seed_value,nav,buildings,heights,stock)
    if not choice.has("error"):return choice
  return {"error":"House courtyard does not fit the available frontage."}
+
+static func bronze_cost(shape:int)->Dictionary:
+ var cost:Dictionary=Econ.DATA.data.buildings.house.cost.duplicate()
+ for good:String in cost:cost[good]=ceili(float(cost[good])*[1.,1.2,1.45][shape])
+ return cost
 
 # Stock houses in old saves have no parcel instructions. Resolve them before rendering
 # or assigning family furniture, for the player, rivals and outlying districts alike.
@@ -115,7 +122,7 @@ static func restore_public_gate(b:Dictionary)->bool:
 static func restore_stock_bed(b:Dictionary,old:Dictionary)->bool:
  if old.get("id")!="house@2" or not old.get("streetHouse",false) or int(old.siteShape) not in [0,1]:return false
  if not b.get("ownerAuto",true) or Fittings.has_any(Fittings.inventory(old),Fittings.SLEEP):return false
- var standard:Dictionary=Sites.roman_layout(int(old.siteShape)).plan.duplicate(true)
+ var standard:Dictionary=Sites.roman_layout(int(old.siteShape),false,old.get("historicSizeV1",false)).plan.duplicate(true)
  var bed:Dictionary=standard.items.pop_front()
  if bed.type!="bed":return false
  var shape:=int(old.siteShape)

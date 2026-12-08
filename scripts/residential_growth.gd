@@ -11,6 +11,10 @@ const Market=preload("res://scripts/land_market.gd")
 const Streets=preload("res://scripts/historical_streets.gd")
 const TOWN_LOT:=Streets.LOT
 
+static func revisit_core(runtime:Dictionary,revision:int,now:float)->bool:
+	if int(runtime.frontageCursor)<runtime.frontages.size() or runtime.frontages.is_empty():return false
+	return int(runtime.get("frontagePropertyRevision",-1))!=revision or now>=float(runtime.nextFrontageSurvey)
+
 static func inner_frontages(layout:Dictionary,reserve:Variant,polygon:=PackedVector2Array(),offset:=Vector2.ZERO)->Array:
 	if polygon.is_empty():polygon=layout.inner
 	if polygon.size()<3:return []
@@ -60,8 +64,17 @@ static func row_ends(buildings:Array,index:Dictionary,hamlet:bool)->Array:
 		if address.is_empty() or not b.get("streetHome",false) or b.get("hp",0)<=0:continue
 		var yaw:=float(b.get("buildingRotationV228",0.))
 		var axis:=Vector2.RIGHT.rotated(-yaw)
+		var occupied_width:=TOWN_LOT.x
+		var parcel:=preload("res://scripts/house_site_plans.gd").saved_parcel(b)
+		if parcel.size()>=3:
+			var left:=INF
+			var right:=-INF
+			for vertex:Vector2 in parcel:
+				var projection:float=(vertex-Vector2(b.x,b.z)).dot(axis)
+				left=minf(left,projection);right=maxf(right,projection)
+			occupied_width=clampf(right-left,4.,24.)
 		for hand:float in [-1.,1.]:
-			var shift:=axis*hand*(TOWN_LOT.x+.06)
+			var shift:=axis*hand*((occupied_width+TOWN_LOT.x)*.5+.18)
 			var at:=Vector2(b.x,b.z)+shift
 			var key:=Vector2i(at.round())
 			if occupied.has(key):continue
@@ -79,6 +92,12 @@ static func row_ends(buildings:Array,index:Dictionary,hamlet:bool)->Array:
 						distance=d
 						best=lot
 			if best.is_empty():continue
+			# Titles of different widths meet at the side without intersecting.
+			shift=axis*hand*((occupied_width+float(best.width))*.5+.18)
+			at=Vector2(b.x,b.z)+shift
+			door=Vector2(address.x,address.z)+shift
+			key=Vector2i(at.round())
+			if occupied.has(key):continue
 			var next:=best.duplicate(true)
 			next.x=at.x
 			next.z=at.y
@@ -159,7 +178,7 @@ static func offer(host:Node,city:Dictionary)->void:
 	layout.streetEra=int(city.foundingStreet.age)
 	var terrain_cache:Dictionary={}
 	layout.streetGround=func(point:Vector2):return host.ai_defense_terrain(city,point.x,point.y,terrain_cache)
-	var stamp:=hash([host.game.get("terrainRevision",0),host.game.get("crossingRevision",0),layout.center,layout.packedOutlines,layout.slots,age,reserve,town_tiles.keys(),city.foundingStreet])
+	var stamp:=hash([host.game.get("terrainRevision",0),host.game.get("crossingRevision",0),layout.center,layout.market,layout.packedOutlines,layout.slots,age,reserve,town_tiles.keys(),city.foundingStreet])
 	if core_runtime.get("frontageStamp")!=stamp:
 		core_runtime.frontageStamp=stamp
 		core_runtime.frontages=[]
@@ -174,10 +193,16 @@ static func offer(host:Node,city:Dictionary)->void:
 		core_runtime.wornSurveyDone=false
 		core_runtime.frontageCursor=0
 		core_runtime.nextFrontageSurvey=0.
+		core_runtime.frontagePropertyRevision=int(city.get("propertyRevision",0))
 	var frontages:Array=core_runtime.frontages
-	if not frontages.is_empty() and int(core_runtime.frontageCursor)>=frontages.size() and float(host.game.time)>=float(core_runtime.nextFrontageSurvey):
+	# A completed building or a changed land offer can free or create a usable
+	# protected plot. Revisit the core immediately instead of sending the next
+	# family outside while an old survey result waits for its timer.
+	var property_revision:=int(city.get("propertyRevision",0))
+	if revisit_core(core_runtime,property_revision,float(host.game.time)):
 		core_runtime.frontageCursor=0
 		core_runtime.wornSurveyDone=false
+		core_runtime.frontagePropertyRevision=property_revision
 	if layout.inner.size()>=3 and int(core_runtime.frontageCursor)>=int(core_runtime.mappedFrontages) and not core_runtime.wornSurveyDone:
 		frontages.resize(core_runtime.mappedFrontages)
 		for lot:Dictionary in Streets.worn_frontages(layout,core_runtime.nav,host.game.time):
@@ -223,21 +248,22 @@ static func offer(host:Node,city:Dictionary)->void:
 		if not runtime.curtainLots.is_empty():wall_attempts=2
 	var parcels:Array[Dictionary]=[]
 	var boundaries_ready:=false
+	var plaza:=Streets.Patterns.market_buffer(layout,reserve)
 	for attempt in wall_attempts+row_attempts+(mini(32,frontages.size()-int(core_runtime.frontageCursor)) if survey_frontages else 8):
 		var lot:Dictionary
-		if attempt<wall_attempts:
+		if attempt<row_attempts:
+			lot=runtime.rowEnds[runtime.rowCursor]
+			runtime.rowCursor+=1
+		elif attempt<row_attempts+wall_attempts:
 			var slot:int=int(runtime.get("curtainSurvey",0))%runtime.curtainLots.size()
 			runtime.curtainSurvey=slot+1
 			lot=runtime.curtainLots[slot].duplicate(true)
-		elif attempt<wall_attempts+row_attempts:
-			lot=runtime.rowEnds[runtime.rowCursor]
-			runtime.rowCursor+=1
 		elif survey_frontages:
 			var frontage:Dictionary=frontages[int(core_runtime.frontageCursor)]
 			if frontage.tile!=tile:break
 			lot=frontage.lot.duplicate()
 			core_runtime.frontageCursor+=1
-			if int(core_runtime.frontageCursor)>=frontages.size():core_runtime.nextFrontageSurvey=float(host.game.time)+420.
+			if int(core_runtime.frontageCursor)>=frontages.size():core_runtime.nextFrontageSurvey=float(host.game.time)+90.
 		else:
 			lot=runtime.hamletLots[runtime.hamletCursor].duplicate(true)
 			runtime.hamletCursor=(int(runtime.hamletCursor)+1)%runtime.hamletLots.size()
@@ -258,6 +284,10 @@ static func offer(host:Node,city:Dictionary)->void:
 			if not Layout.placement_error(layout,global_site).is_empty():continue
 			if attempt<wall_attempts+row_attempts and str(lot.streetAddress.lane).begins_with("core/") and not Layout.contains_parcel(layout.inner,Market.polygon(global_site)):continue
 		var boundary:=Market.polygon(lot)
+		if plaza.has_area():
+			var world_box:=Parcels.box_of(boundary)
+			world_box.position+=Vector2((int(ctx.c)-int(city.c))*225.,(int(ctx.r)-int(city.r))*195.)
+			if world_box.intersects(plaza):continue
 		if Market.intersects_offers(ctx,boundary) or preload("res://scripts/fortress_frontage.gd").blocks_passage(boundary,obstacles):continue
 		if not boundaries_ready:
 			for b:Dictionary in obstacles:

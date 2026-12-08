@@ -63,6 +63,13 @@ func _initialize()->void:
 	check(graded.y<=-3. and graded.length()<=8.,"A bend uses nearby walkable ground without moving the street endpoints")
 	var ridge:Array=survey.frontages(layout,null,outline,Vector2.ZERO)
 	check(ridge.size()>35 and ridge==survey.frontages(layout,null,outline,Vector2.ZERO),"The same gates and hill-town plan reproduce the same viable frontages")
+	var depths:Dictionary={}
+	for lot:Dictionary in ridge:depths[float(lot.depth)]=true
+	check(depths.size()>=4 and depths.has(12.8),"Iron Age street frontages include compact lots and occasional deeper ones")
+	check(ridge.any(func(lot):return lot.width>survey.LOT.x) and ridge.any(func(lot):return is_equal_approx(lot.width,survey.LOT.x)),"A minority of later town plots can accommodate wider homes")
+	var stone_layout:=layout.duplicate(true)
+	stone_layout.age=0
+	check(survey.frontages(stone_layout,null,outline,Vector2.ZERO).all(func(lot):return is_equal_approx(lot.depth,survey.LOT.y)),"Stone Age frontage retains its existing dimensions")
 	var axes:Dictionary={}
 	var entrances:=true
 	for lot:Dictionary in ridge:
@@ -90,6 +97,10 @@ func _initialize()->void:
 	check(linked.size()==1 and linked[0].kind=="frontage" and Streets.traveled(street_nav,linked[0],3.)>0,"Neighbours travel via their shared street")
 	check(linked[0].route.any(func(p):return absf(p.z-1.)<1.) and not Streets.same_frontage(neighbours[0],civic[0]),"A worn route uses the street entrance and supports older unaddressed buildings")
 	var growth=preload("res://scripts/residential_growth.gd")
+	var surveyed:={"frontages":[1,2],"frontageCursor":2,"frontagePropertyRevision":7,"nextFrontageSurvey":190.}
+	check(not growth.revisit_core(surveyed,7,100.) and growth.revisit_core(surveyed,8,100.) and growth.revisit_core(surveyed,7,190.),"A protected core is resurveyed promptly when properties change or its short retry expires")
+	surveyed.frontageCursor=1
+	check(not growth.revisit_core(surveyed,8,200.),"A changed property does not interrupt an unfinished bounded street survey")
 	var existing:={"type":"house","x":0.,"z":0.,"streetHome":true,"ready":true,"hp":100,"buildingRotationV228":0.,"streetAddress":{"lane":"r","station":0.,"x":0.,"z":7.6}}
 	var continued:Array=[]
 	for i in range(-1,2):
@@ -97,7 +108,7 @@ func _initialize()->void:
 		lot.streetAddress={"lane":"r","station":i*11.7,"x":i*11.7,"z":7.9}
 		continued.append(lot)
 	var ends:Array=growth.row_ends([existing],growth.row_index(continued,Vector2i.ZERO),false)
-	check(ends.size()==2 and absf(absf(ends[0].x)-10.96)<.01 and ends[0].z==0.,"An older occupied plot extends both ways on its building line")
+	check(ends.size()==2 and absf(absf(ends[0].x)-11.08)<.01 and ends[0].z==0.,"An older occupied plot extends both ways on its building line")
 	continued[0].streetAddress.lane="crossroad"
 	check(growth.row_ends([existing],growth.row_index(continued,Vector2i.ZERO),false).size()==1,"A row stops at a different surveyed lane")
 	var row_sites:Array=[existing]

@@ -1,0 +1,59 @@
+extends RefCounted
+
+# Profiles translate relationships from historical maps into the smaller
+# campaign tile. These distances are game metres, not measured street widths.
+const HILL := {"row":28.,"alley":53.,"square":Vector2(12.,9.),"gateSetback":19.}
+const ROMAN := {"row":25.,"alley":43.,"square":Vector2(16.,11.),"gateSetback":21.}
+const MEDIEVAL := {"row":23.,"alley":36.,"square":Vector2(13.,10.),"gateSetback":18.}
+const EARLY_MODERN := {"row":28.,"alley":48.,"square":Vector2(18.,12.),"gateSetback":25.}
+const INDUSTRIAL := {"row":30.,"alley":48.,"square":Vector2(17.,12.),"gateSetback":24.}
+
+static func profile(age:int)->Dictionary:
+	match age:
+		2:return ROMAN
+		3:return MEDIEVAL
+		4:return EARLY_MODERN
+		5,6:return INDUSTRIAL
+	return HILL
+
+# Scriptorivm's Pompeii outlines give a typical domestic depth substantially
+# greater than the frontage. These are compressed game lots, with the largest
+# depth reserved for occasional long plots, not a row of identical rectangles.
+static func frontage_depth(age:int,identity:Array)->float:
+	if age<2:return [8.9,10.3,11.3][posmod(hash(identity),3)]
+	return [8.9,9.7,10.3,10.3,11.3,12.8][posmod(hash(identity),6)]
+
+# A market is part of the street network. Leave an approach and a place
+# where people can turn or gather, rather than filling it with private lots.
+static func market_buffer(layout:Dictionary,existing_reserve:Variant)->Rect2:
+	if int(layout.age)<1:return Rect2()
+	var center:Variant=layout.get("market")
+	if center==null and existing_reserve is Dictionary:center=Vector2(existing_reserve.x,existing_reserve.z)
+	if not center is Vector2:return Rect2()
+	var half:Vector2=profile(int(layout.age)).square
+	return Rect2(center-half,half*2.)
+
+static func near_trade_score(layout:Dictionary,kind:String,at:Vector2)->float:
+	var age:=int(layout.age)
+	if age==0:return 0.
+	# Cart-facing trade needs space beside a gate approach. Retail still
+	# belongs at the square. A planned gate's public corridor is separately
+	# protected by the layout validator, so this is a preference, not access.
+	if kind in ["trade_yard","road_depot","trading_post"]:
+		var best:=INF
+		for gate:Dictionary in layout.get("gates",[]):
+			var entry:=Vector2(gate.x,gate.z)
+			var inward:=entry.direction_to(layout.center)
+			if inward.length_squared()<.5:continue
+			var delta:=at-entry
+			var side:=absf(delta.cross(inward))
+			best=minf(best,absf(delta.dot(inward)-25.)*.34+absf(side-11.)*.30)
+		if is_finite(best):return best
+	if layout.get("market")==null:return 0.
+	var market:Vector2=layout.market
+	var distance:=at.distance_to(market)
+	if kind in ["trading_post","taberna","merchant_house","inn","warehouse","guildhall"]:
+		return absf(distance-(22. if age<=3 else 28.))*.28
+	if kind in ["coal","smelter","pottery_kiln","tannery","bronze_foundry","refinery"]:
+		return maxf(0.,35.-distance)*.45
+	return 0.

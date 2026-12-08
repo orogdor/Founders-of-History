@@ -6,6 +6,20 @@ const NAMES:=["Asta","Arvo","Leena","Olev","Mira","Eero","Aino","Ivo","Helmi","A
 static func child(person: Dictionary, now: float) -> bool:
 	return now<float(person.get("adultAt",-1.0))
 
+static func address_key(door:Vector2i)->String:
+	return "%d,%d"%[door.x,door.y]
+
+static func accepts_family(life:Dictionary,occupants:Dictionary,door:Vector2i,family:String)->bool:
+	var limit:=int(life.get("unitLimits",{}).get(address_key(door),0))
+	if limit<=0:return true
+	var existing:Dictionary=occupants.get(door,{})
+	return existing.has(family) or existing.size()<limit
+
+static func register_family(life:Dictionary,occupants:Dictionary,door:Vector2i,family:String)->void:
+	if not life.get("unitLimits",{}).has(address_key(door)):return
+	if not occupants.has(door):occupants[door]={}
+	occupants[door][family]=true
+
 # Keep an occupied bed when a new district opens. If a house disappears,
 # move its family together whenever the remaining housing has enough space.
 static func assign_homes(life: Dictionary) -> void:
@@ -15,6 +29,7 @@ static func assign_homes(life: Dictionary) -> void:
 		free[key]=int(free.get(key,0))+1
 	var placed := {}
 	var remaining := {}
+	var occupants:Dictionary={}
 	for person: Dictionary in life.people:
 		var family:=str(int(person.get("familyId",person.id)))
 		var title:Dictionary=life.get("familyHomes",{}).get(family,{})
@@ -22,30 +37,59 @@ static func assign_homes(life: Dictionary) -> void:
 		var beds:=int(remaining.get(family,title.beds))
 		if beds<=0:continue
 		var door:=Vector2i(title.door[0],title.door[1])
+		if not accepts_family(life,occupants,door,family):continue
 		person.home=title.door.duplicate()
+		register_family(life,occupants,door,family)
 		free[door]=maxi(0,int(free.get(door,0))-1)
 		remaining[family]=beds-1
 		placed[person.id]=true
+	# Families still staying at the town hall can take a vacant rental unit.
+	# Keep each family together and leave existing private homes untouched.
+	var hall:=Vector2i(life.square[0],life.square[1])
+	var waiting_at_hall:Dictionary={}
+	for person:Dictionary in life.people:
+		if life.get("unitLimits",{}).is_empty():break
+		if placed.has(person.id):continue
+		var home:Array=person.get("home",[])
+		if home.size()!=2 or Vector2i(home[0],home[1])!=hall:continue
+		var family:=str(int(person.get("familyId",person.id)))
+		if not waiting_at_hall.has(family):waiting_at_hall[family]=[]
+		waiting_at_hall[family].append(person)
+	for family:String in waiting_at_hall:
+		var group:Array=waiting_at_hall[family]
+		for door:Vector2i in free:
+			if not life.get("unitLimits",{}).has(address_key(door)) or int(free[door])<group.size() or not accepts_family(life,occupants,door,family):continue
+			for person:Dictionary in group:
+				person.home=[door.x,door.y]
+				placed[person.id]=true
+				free[door]-=1
+			register_family(life,occupants,door,family)
+			break
 	var waiting: Array=[]
 	var relatives: Dictionary={}
 	for person: Dictionary in life.people:
 		if placed.has(person.id):continue
 		var last: Array=person.get("home",[])
+		var family:=str(int(person.get("familyId",person.id)))
 		if last.size()==2:
 			var home:=Vector2i(last[0],last[1])
-			if int(free.get(home,0))>0:
+			if int(free.get(home,0))>0 and accepts_family(life,occupants,home,family):
 				free[home]-=1
+				register_family(life,occupants,home,family)
 				relatives[int(person.get("familyId",person.id))]=home
 				continue
 		waiting.append(person)
 	for person: Dictionary in waiting:
+		var family:=str(int(person.get("familyId",person.id)))
 		var target: Variant=relatives.get(int(person.get("familyId",person.id)))
-		if target==null or int(free.get(target,0))<=0:
+		if target==null or int(free.get(target,0))<=0 or not accepts_family(life,occupants,target,family):
 			target=null
 			for home: Vector2i in free:
-				if int(free[home])>0:target=home;break
+				if int(free[home])>0 and accepts_family(life,occupants,home,family):target=home;break
 		if target==null:target=Vector2i(life.square[0],life.square[1])
-		else:free[target]-=1
+		else:
+			free[target]-=1
+			register_family(life,occupants,target,family)
 		person.home=[int(target.x),int(target.y)]
 		relatives[int(person.get("familyId",person.id))]=target
 
@@ -64,6 +108,7 @@ static func settle(site: Dictionary, life: Dictionary, now: float) -> void:
 		var home:=Vector2i(person.home[0],person.home[1])
 		if not homes.has(home):homes[home]=[]
 		var neighbors: Array=homes[home]
+		var shared_address:bool=life.get("unitLimits",{}).has(address_key(home))
 		if not person.has("familyId"):
 			var id:=int(person.id)
 			person.familyId=id
@@ -73,7 +118,7 @@ static func settle(site: Dictionary, life: Dictionary, now: float) -> void:
 			person.adultAt=-1.0
 			var partner: Dictionary={}
 			var parents: Dictionary={}
-			for adult: Dictionary in neighbors:
+			for adult: Dictionary in ([] if shared_address else neighbors):
 				if child(adult,now):continue
 				if int(adult.partnerId)<0 and int(adult.familyId)==int(adult.id):
 					partner=adult
@@ -91,7 +136,9 @@ static func settle(site: Dictionary, life: Dictionary, now: float) -> void:
 		children+=int(child(person,now))
 	# Adults from different families may form a new household after moving in
 	# together, including residents who have grown up since the previous day.
-	for group: Array in homes.values():
+	for home:Vector2i in homes:
+		if life.get("unitLimits",{}).has(address_key(home)):continue
+		var group:Array=homes[home]
 		var singles:Array=[]
 		for person:Dictionary in group:
 			if int(person.partnerId)>=0 or child(person,now):continue

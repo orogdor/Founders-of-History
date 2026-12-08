@@ -53,7 +53,7 @@ static func item_cost(kind:String)->Dictionary:
 		"substation","factorySwitchboard","labStation":return {"copper":2,"electronics":1}
 		"processVessels","storageTank","factoryDrive","factoryLathe":return {"steel":3,"machines":1}
 		"factoryChimney","workerChimney":return {"stone":2,"clay":3}
-		"storagePithos","clayTablet","tanningVat","marketTholos","romanMill","dyeBed":
+		"storagePithos","clayTablet","tanningVat","marketTholos","romanMill","dyeBed","romanTileStack","egyptianGrainBin":
 			return preload("res://data/house_editor_costs.json").data.itemCost[kind]
 	return COSTS.get(kind,{"stone":3,"clay":2} if kind in Fittings.FIREBOX else {"wood":1})
 
@@ -215,7 +215,28 @@ static func yard_fence(plan:Dictionary)->Dictionary:
 		if a.distance_to(b)>20.:next.fences.append({"kind":"rail","a":boundary[i],"b":boundary[(i+1)%boundary.size()]})
 	return next if not next.fences.is_empty() else {}
 
+static func invest_courtyard_wall(city:Dictionary,b:Dictionary,age:int)->bool:
+	if age<1 or b.type!="house" or b.get("tenure","")!="private" or int(b.get("housingUnitsV1",1))>1:return false
+	var plan:Dictionary=b.get("houseDesignV354",{})
+	if plan.get("yardEnclosureV1","")!="open" or not plan.get("fences",[]).is_empty():return false
+	var wallet:Dictionary=city.get("familyAccounts",{}).get(str(b.get("ownerFamily","")),{})
+	var stock:Dictionary=city.economy.realms[city.team].resources
+	var quote:Dictionary={"cost":{},"fee":0.,"label":""}
+	if not Budget.add_courtyard_wall(quote,stock,wallet,plan) or float(wallet.get("gold",0))<float(quote.fee):return false
+	var next:=plan.duplicate(true)
+	if not preload("res://scripts/household_courtyards.gd").enclose(next):return false
+	Economy.spend_resources(stock,quote.cost)
+	wallet.gold-=float(quote.fee)
+	stock.gold=float(stock.get("gold",0))+float(quote.fee)
+	next.yardEnclosureV1="walled"
+	b.houseDesignV354=next
+	b.ownerInvestments=int(b.get("ownerInvestments",0))+1
+	refresh_fittings(b,age)
+	city.erase("wellbeingHouseholds")
+	return true
+
 static func invest(city:Dictionary,b:Dictionary,age:int)->String:
+	if invest_courtyard_wall(city,b,age):return ""
 	var wallet:Dictionary=city.get("familyAccounts",{}).get(str(b.get("ownerFamily",-1)),{})
 	var item:=next_item(b,age)
 	if b.get("ownerAuto",true) and b.get("houseDesignV354",{}).has("lotOrigin") and (item.is_empty() or Fittings.has_any(Fittings.inventory(b.houseDesignV354),Fittings.SLEEP)):
@@ -348,7 +369,9 @@ static func tick(state:Dictionary,city:Dictionary,wall_cache:Dictionary={},featu
 						city.familyAccounts[guest].gold-=price
 						wallet.gold+=price
 						break
-				collect_dues(city,b,wallet,stock)
+				if b.type=="house" and int(b.get("housingUnitsV1",1))>1 and b.get("houseDesignV354",{}).get("upper") is Dictionary:
+					collect_multi_dues(city,b,owner,families_at.get(pos,{}),stock)
+				else:collect_dues(city,b,wallet,stock)
 			if b.has("unclaimedHousingCost"):
 				if b.type!="house" or b.get("tenure","")!="rented":Budget.pay(city,owner,b.unclaimedHousingCost,b)
 				b.erase("unclaimedHousingCost")
@@ -382,3 +405,21 @@ static func collect_dues(city:Dictionary,b:Dictionary,wallet:Dictionary,stock:Di
 	stock.gold=float(stock.get("gold",0))+rent+tax
 	city.propertyRent=float(city.get("propertyRent",0))+rent
 	city.propertyTax=float(city.get("propertyTax",0))+tax
+
+static func collect_private_tenant(city:Dictionary,tenant:Dictionary,owner:Dictionary,stock:Dictionary)->void:
+	var available:=maxf(0.,float(tenant.gold)-1.1)
+	var rent:=minf(available,.32)
+	var tax:=minf(available-rent,.08)
+	tenant.gold-=rent+tax
+	owner.gold=float(owner.get("gold",0))+rent
+	stock.gold=float(stock.get("gold",0))+tax
+	city.privateRentalIncome=float(city.get("privateRentalIncome",0))+rent
+	city.propertyTax=float(city.get("propertyTax",0))+tax
+
+static func collect_multi_dues(city:Dictionary,b:Dictionary,owner:String,residents:Dictionary,stock:Dictionary)->void:
+	var accounts:Dictionary=city.get("familyAccounts",{})
+	if b.tenure=="private" and accounts.has(owner):collect_dues(city,b,accounts[owner],stock)
+	for occupant:String in residents:
+		if not accounts.has(occupant):continue
+		if b.tenure=="rented":collect_dues(city,b,accounts[occupant],stock)
+		elif occupant!=owner and accounts.has(owner):collect_private_tenant(city,accounts[occupant],accounts[owner],stock)

@@ -8,6 +8,7 @@ const Needs=preload("res://scripts/city_needs.gd")
 const Availability=preload("res://scripts/era_availability.gd")
 const BuildData=preload("res://data/build_rules.json")
 const Growth=preload("res://scripts/ai_growth_policy.gd")
+const Regional=preload("res://scripts/regional_architecture.gd")
 
 # The callback reports whether the city's terrain and research permit a type.
 static func foundation_needs(state: Dictionary,city: Dictionary,build_rule: Callable) -> Array:
@@ -38,7 +39,7 @@ static func foundation_needs(state: Dictionary,city: Dictionary,build_rule: Call
 static func reserves_foundation(state: Dictionary,city: Dictionary,type: String,build_rule: Callable) -> bool:
  return reserves_needed_foundation(state,city,type,foundation_needs(state,city,build_rule))
 
-static func reserves_needed_foundation(state: Dictionary,city: Dictionary,type: String,missing: Array) -> bool:
+static func reserves_needed_foundation(state: Dictionary,city: Dictionary,type: String,missing: Array,quoted:Dictionary={}) -> bool:
  if missing.is_empty() or type in missing:return false
  var team:=int(city.team);var realm: Dictionary=city.economy.realms[team];var buildings: Array=city.economy.buildings;var stock: Dictionary=realm.resources
  var houses:=0;var market:=false;var any_market:=false
@@ -50,7 +51,7 @@ static func reserves_needed_foundation(state: Dictionary,city: Dictionary,type: 
  if type in ["hunter","fisher","farm"] and Needs.food_total(stock)<float(realm.pop)*3:return false
  if type=="well" and float(stock.get("water",0))<float(realm.pop)*2:return false
  if type=="house" and Growth.needs_housing(buildings,float(realm.pop)):return false
- var cost: Dictionary=Economy.DATA.data.buildings.get(type,{}).get("cost",{})
+ var cost: Dictionary=quoted if not quoted.is_empty() else Economy.DATA.data.buildings.get(type,{}).get("cost",{})
  if type in ["mason","barracks"] and int(state.ages[team])>=1 and float(realm.pop)>=11 and houses>=4 and market and Needs.food_total(stock)>=float(realm.pop)*3 and float(stock.get("water",0))>=float(realm.pop)*1.5 and float(stock.get("wood",0))-float(cost.get("wood",0))>=23 and float(stock.get("stone",0))-float(cost.get("stone",0))>=18:return false
  if type=="market" and int(state.ages[team])>=1 and float(realm.pop)>=6 and not any_market and Needs.food_total(stock)>=float(realm.pop)*2.5 and float(stock.get("water",0))>=float(realm.pop)*1.3 and float(stock.get("wood",0))-float(cost.get("wood",0))>=18 and float(stock.get("stone",0))-float(cost.get("stone",0))>=12:return false
  for need in missing:
@@ -108,6 +109,10 @@ func add_candidate(type: String,priority: float,reason: String) -> void:
  var rule:=str(plan_rule.call(type))
  var cost: Dictionary=Economy.DATA.data.buildings[type].cost
  if type=="house" and age==2:cost=HouseSites.roman_cost(HouseSites.preferred_roman(0,stock),stock)
+ var zone:=str(plan_city.get("buildSurveyClimate","temperate"))
+ if rule.is_empty() and age>0 and plan_city.has("buildSurveyClimate") and not Economy.can_afford(stock,cost):
+  var source:Dictionary=HouseSites.roman_layout(HouseSites.preferred_roman(0,stock)).plan if type=="house" and age==2 else Regional.Styles.get_plan(Regional.Styles.designer_id(type,age))
+  cost=Regional.quote(type,age,source,cost,stock,zone).cost
  if not rule.is_empty() or pending>=12 or not Economy.can_afford(stock,cost):
   if rule.is_empty():
    if not plan_city.has("aiImportRequestsV128"):plan_city.aiImportRequestsV128={}
@@ -120,7 +125,7 @@ func add_candidate(type: String,priority: float,reason: String) -> void:
     if not Economy.ready(plan_city.economy,team,dep):add_candidate(dep,priority+0.5,"Eeltingimus: "+type)
    visiting.erase(type)
   return
- if reserves_needed_foundation(plan_state,plan_city,type,plan_foundation):return
+ if reserves_needed_foundation(plan_state,plan_city,type,plan_foundation,cost):return
  var wait: Variant=plan_state.research[team].get("ageWait");var gaps: Dictionary=Era.age_deficit(plan_state,team,str(wait.id)) if wait is Dictionary else {}
  var critical=["lumber","quarry","well","hunter","fisher","farm","saw","mill","bakery","mine","coal","smelter","house","warehouse","cellar","forester","claypit","pottery_kiln","mason","coppermine","tinmine","bronze_foundry","cartwright","study","scriptorium","market","gem_mine","oilwell","nitrate","powdermill","steelworks","engineworks","refinery"]
  if not gaps.is_empty() and type not in critical and type not in ["barracks","archery","harbor","armor_workshop","trade_yard","inn","stable","crossbow_range","siegeworkshop"]:return

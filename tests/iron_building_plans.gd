@@ -52,7 +52,7 @@ func run() -> void:
 	check(home.rooms.size() == 3 and item_count(home,"romanBasin") == 1 and item_count(home,"romanColumn") == 4, "Open atrium house")
 	var market_service=preload("res://scripts/land_market.gd")
 	var market_size:Dictionary={"x":7.,"z":2.,"width":18.,"depth":14.}
-	for workplace in ["tannery","taberna","bakery","merchant_house","trading_post"]:
+	for workplace in ["tannery","taberna","bakery","merchant_house","trading_post","saw","mason","smith","mill","cartwright","weaver","tailor","jeweler","pottery_kiln","bronze_foundry","smelter"]:
 		var id:=Period.designer_id(workplace,2)
 		var original:=Period.get_plan(id)
 		var options:=market_service.family_workyard(original,workplace,market_size,"family")

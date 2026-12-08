@@ -133,6 +133,21 @@ func run()->void:
 	check(boundary.size()==after.size() and range(after.size()).all(func(n):return after[n].distance_to(boundary[n])<.001),"Renovation keeps the titled boundary in world space")
 	check(building.houseDesignV354.items.size()==contents and not courtyards.update(building,2),"Furniture survives and a second load is idempotent")
 	check(building.houseDesignV354.fences.any(func(f):return f.get("domesticWall",false)) and building.houseDesignV354.fences.any(func(f):return f.kind=="gateLine" and f.open),"Courtyard has continuous walls with an open street gate")
+	var open_home:=building.duplicate(true)
+	open_home.houseDesignV354.fences=[]
+	open_home.houseDesignV354.yardEnclosureV1="open"
+	check(not courtyards.update(open_home,2) and open_home.houseDesignV354.fences.is_empty(),"An open street plot remains open on later reviews")
+	var poor_quote:Dictionary=Budget.quote(2,0,stock,{"gold":0.},{},true)
+	check(not Budget.add_courtyard_wall(poor_quote,stock,{"gold":0.}),"An unfunded family does not get a free courtyard wall")
+	var rich_quote:Dictionary=Budget.quote(2,0,stock,{"gold":200.},{},true)
+	var before_wall:=float(rich_quote.fee)
+	check(Budget.add_courtyard_wall(rich_quote,stock,{"gold":200.}) and float(rich_quote.fee)>before_wall,"A funded family pays for courtyard wall materials")
+	var later_town:=town(99,2)
+	var later_home:=open_home.duplicate(true)
+	later_home.ownerFamily="4"
+	later_home.tenure="private"
+	var later_cash:float=later_town.familyAccounts["4"].gold
+	check(Properties.invest_courtyard_wall(later_town,later_home,2) and later_home.houseDesignV354.yardEnclosureV1=="walled" and later_town.familyAccounts["4"].gold<later_cash,"A family that later becomes wealthy can pay to enclose its own open courtyard")
 	var courtyard_nav:=LocalNavigation.new(-24,-24,49,49,func(_x,_z):return true)
 	courtyard_nav.rebuild([building],[])
 	var visitor:={"x":18.,"z":18.}
@@ -149,6 +164,29 @@ func run()->void:
 	manual.ownerAuto=false
 	check(not courtyards.update(manual,3),"Player-controlled house keeps its chosen period")
 	var street_lot:=PackedVector2Array([Vector2(-5,-5),Vector2(5,-5),Vector2(5,5),Vector2(-5,5)])
+	check(Budget.shapes(2,{"gold":0.},stock,false,true)==[0],"A household without savings selects the affordable starter home")
+	check(Budget.shapes(2,{"gold":200.},stock,false,true)==[1,0],"A wealthy street household can choose a larger home")
+	for period_id:String in ["house@1","house@2"]:
+		var starter_area:=0.
+		var larger_area:=0.
+		var estate_area:=0.
+		for room:Dictionary in Sites.design(period_id,0,0).rooms:starter_area+=Lot.area(Sites.Geometry.room_polygon(room))
+		for room:Dictionary in Sites.design(period_id,1,0).rooms:larger_area+=Lot.area(Sites.Geometry.room_polygon(room))
+		for room:Dictionary in Sites.design(period_id,2,0).rooms:estate_area+=Lot.area(Sites.Geometry.room_polygon(room))
+		check(larger_area>starter_area*1.5,"The larger period plan has a meaningfully larger floor area")
+		check(estate_area>larger_area*1.4,"The expensive courtyard house adds real covered space")
+	var street_offer:Dictionary=preload("res://scripts/historical_streets.gd").street_plot(Vector2.ZERO,Vector2.DOWN)
+	var street_outline:PackedVector2Array=preload("res://scripts/land_market.gd").polygon(street_offer)
+	var larger:=Sites.fit_automatic("house@2",Vector2.ZERO,[0.],null,[],[],stock,[1,0],PackedVector4Array(),1.8,false,Callable(),Callable(),street_outline,false,true)
+	check(larger.has("shape") and larger.shape==1,"The larger home fits a normal street plot")
+	if larger.has("parcel"):check(Geometry2D.clip_polygons(larger.parcel,street_outline).is_empty(),"The larger home does not claim ground outside its street plot")
+	street_offer.width=16.5
+	var wide_outline:PackedVector2Array=preload("res://scripts/land_market.gd").polygon(street_offer)
+	var bronze_wide:=Sites.fit_automatic("house@1",Vector2.ZERO,[0.],null,[],[],stock,[2,1,0],PackedVector4Array(),1.8,false,Callable(),Callable(),wide_outline,true,true)
+	var bronze_narrow:=Sites.fit_automatic("house@1",Vector2.ZERO,[0.],null,[],[],stock,[2,1,0],PackedVector4Array(),1.8,false,Callable(),Callable(),Lot.rect_points(Rect2(-3.2,-4.6,6.4,9.2)),true,true)
+	check(bronze_wide.get("shape")==2 and bronze_narrow.get("shape")==0,"A deep wide Bronze Age plot can take the larger plan, while a narrow street site takes a starter")
+	var prestige:=Sites.fit_automatic("house@2",Vector2.ZERO,[0.],null,[],[],stock,[2],PackedVector4Array(),1.8,false,Callable(),Callable(),wide_outline,true)
+	check(prestige.has("shape") and prestige.shape==2,"A wealthy household can fit a courtyard house on a wide street plot")
 	var claimed:=Sites.fit_automatic("house",Vector2.ZERO,[0.],null,[],[],stock,[0],PackedVector4Array(),1.8,false,Callable(),Callable(),street_lot)
 	check(claimed.has("parcel") and Lot.area(claimed.parcel)>85. and Geometry2D.clip_polygons(claimed.parcel,street_lot).is_empty(),"New courtyard uses the available plot up to its inset boundary")
 	var street_buildings:Array=[]

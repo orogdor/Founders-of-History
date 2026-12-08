@@ -107,7 +107,7 @@ static func needs_inner(layout:Dictionary,type:String)->bool:
 	return not layout.inner.is_empty() and type in CENTRAL and (type=="market" or first_core_service(layout,type))
 
 static func street_front(layout:Dictionary,type:String,p:Vector2)->float:
-	var score:=0.
+	var score:=preload("res://scripts/historical_town_patterns.gd").near_trade_score(layout,type,p)
 	if SUPPLY_PAIRS.has(type):
 		var nearest:=INF
 		for point:Vector2 in layout.get("suppliers",{}).get(SUPPLY_PAIRS[type],[]):
@@ -209,7 +209,8 @@ static func priority(layout:Dictionary,type:String,p:Vector2)->float:
 	if (type in ["inn","taberna","merchant_house","stable"] or (bronze_or_iron and type=="trading_post")) and not layout.gates.is_empty():
 		var gate_distance:=INF
 		for gate:Dictionary in layout.gates:gate_distance=minf(gate_distance,p.distance_to(Vector2(gate.x,gate.z)))
-		return absf(gate_distance-20.)*.65+(-9. if inside else 0.)
+		var setback:=float(preload("res://scripts/historical_town_patterns.gd").profile(int(layout.age)).gateSetback) if int(layout.age)>0 else 20.
+		return absf(gate_distance-setback)*.65+(-9. if inside else 0.)
 	if type in CORE:return -28. if inside else 150. if first_core_service(layout,type) else 25.
 	if type in CRAFT:return -24. if inside else 12.
 	if type in AGRICULTURE:return 160. if inside else 0.

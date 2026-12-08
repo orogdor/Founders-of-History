@@ -174,6 +174,8 @@ static func housing_capacity(buildings: Array) -> float:
 
 static func house_capacity(building:Dictionary)->float:
 	if not preload("res://scripts/property_fittings.gd").sleeping(building):return 0.
+	if int(building.get("housingUnitsV1",1))>1 and building.get("houseDesignV354",{}).get("upper") is Dictionary:
+		return 2.*clampi(int(building.housingUnitsV1),1,2)+(1. if int(building.get("houseUpgradeLevelV218",0))>0 else 0.)
 	if building.get("streetHome",false):return 3. if int(building.get("houseUpgradeLevelV218",0))>0 else 2.
 	var definition:Dictionary=DATA.data.buildings.house
 	return float(definition.get("housingUpgraded",6) if int(building.get("houseUpgradeLevelV218",0))>=1 else definition.get("housing",4))

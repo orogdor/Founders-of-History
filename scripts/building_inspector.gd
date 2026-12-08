@@ -290,6 +290,17 @@ func refresh() -> void:
 	var educational: bool=b.type in Research.EDUCATION_TYPES
 	var description: String="Eraldi põld · %s × %s ühikut" % [b.get("width",16),b.get("depth",16)] if b.type=="field" else "Põllutalu · "+str(b.get("farming",{}).get("tool","vajab eraldi põldu")) if b.type=="farm" else "Loomafarm · kariloomad, liha ja veevajadus" if b.type=="pasture" else "Tootmishoone" if not str(definition.get("out","")).is_empty() else "Haridusasutus · linna teadus ×%.2f (valmis ja aktiivne)"%(1.+.5*float(b.get("fixtureOutput",1.))) if educational else "Elamu · %d elanikukohta%s" % [int(Economy.house_capacity(b))," · täiustatud" if b.get("houseUpgradeLevelV218",0) else ""] if b.type=="house" else "Linna peahoone" if b.type=="hall" else "Linnahoone"
 	caption.text=era_name+" · "+str(city.name);caption.tooltip_text=description
+	var occupied_plan:Dictionary=b.get("houseDesignV354",{})
+	var regional:Dictionary=occupied_plan.get("regionalArchitectureV1",{})
+	var wall_label:=""
+	if not regional.is_empty():
+		var wall_key:=str(regional.get("wallGood",""))
+		var wall_name:=str({"wood":"Timber","plank":"Boards","stone":"Stone","clay":"Clay"}.get(wall_key,""))
+		if not wall_name.is_empty():
+			wall_label=TranslationServer.translate(wall_name)
+			caption.tooltip_text+=" · "+TranslationServer.translate("Wall material: %s")%wall_label
+	if b.type=="house" and int(b.get("housingUnitsV1",1))>1 and b.get("houseDesignV354",{}).get("upper") is Dictionary:
+		caption.text+=" · "+TranslationServer.translate("Dwellings")+": "+str(int(b.housingUnitsV1))
 	if b.type in host.FortProfile.TYPES:caption.text=host.FortProfile.ERA_NAMES[era]+" · "+host.FortProfile.finishes(b,era)[posmod(int(b.get("fortificationFinish",0)),3)]
 	if b.type=="palisade":caption.text=host.FortProfile.timber_tier_label(int(b.get("woodFortTierV1757",1)))+" puitvall · "+host.FortProfile.finishes(b,era)[posmod(int(b.get("fortificationFinish",0)),3)]
 	var points:Array=b.get("designPoints",[])
@@ -304,8 +315,12 @@ func refresh() -> void:
 		var parent:Dictionary=host.game.cities[host.active_city_index]
 		var wallet:Dictionary=parent.get("familyAccounts",{}).get(str(b.ownerFamily),{})
 		caption.text+="\n%s %s · pere vara %.1f"%["Rentnik" if b.get("tenure","")=="rented" else "Omanik",b.ownerName,float(wallet.get("gold",0))]
-		if b.get("houseDesignV354",{}).has("lotArea"):
-			caption.text+=" · krunt %.0f m² · %s"%[b.houseDesignV354.lotArea,b.houseDesignV354.get("familyFinish","Kohalik materjal")]
+		if occupied_plan.has("lotArea"):
+			var finish:=str(occupied_plan.get("familyFinish","Kohalik materjal"))
+			if not wall_label.is_empty() and not occupied_plan.has("luxuryInlay"):
+				finish=wall_label
+				if occupied_plan.get("yardEnclosureV1","")=="walled":finish+=" · "+TranslationServer.translate("Enclosed courtyard")
+			caption.text+=" · krunt %.0f m² · %s"%[occupied_plan.lotArea,finish]
 			if float(wallet.get("housingDebt",0))>.01:caption.text+=" · eluasemelaen %.1f"%wallet.housingDebt
 			if wallet.has("materialOrder"):caption.text+=" · tellitud "+str(host.Economy.DATA.data.resource_names.get(wallet.materialOrder,wallet.materialOrder))
 		if b.type=="house" or b.type in preload("res://scripts/property_fittings.gd").REST:

@@ -100,8 +100,8 @@ static func preferred_roman(mode: int,stock: Dictionary) -> int:
 	return 1
 
 static var roman_layouts := {}
-static func roman_layout(shape: int, legacy := false) -> Dictionary:
-	var key := Vector2i(shape, int(legacy))
+static func roman_layout(shape: int, legacy := false, calibrated := true) -> Dictionary:
+	var key := Vector2i(shape, int(legacy)+2*int(calibrated))
 	if roman_layouts.has(key):return roman_layouts[key]
 	var spec: Dictionary=RomanPlans.data[shape].duplicate()
 	if not legacy:
@@ -122,6 +122,16 @@ static func roman_layout(shape: int, legacy := false) -> Dictionary:
 			plan.yard=[]
 			for p: Array in spec.yardOutline:
 				plan.yard.append(Recipe.point(p[0],p[1]))
+		if calibrated and shape<2:
+			# Resize the floor plan around its entrance. Keep yard and furnishing sizes.
+			var ratio:=Vector2(1.27,1.30) if shape==0 else Vector2(1.12,1.16)
+			var pivot:=Geometry.point(plan.openings[0].point)
+			for room:Dictionary in plan.rooms:
+				room.a=Geometry.dict_point(pivot+(Geometry.point(room.a)-pivot)*ratio)
+				room.b=Geometry.dict_point(pivot+(Geometry.point(room.b)-pivot)*ratio)
+			for opening:Dictionary in plan.openings:
+				opening.point=Geometry.dict_point(pivot+(Geometry.point(opening.point)-pivot)*ratio)
+			plan.historicSizeV1=true
 	if spec.has("upper"):
 		var floor: Dictionary={}
 		Recipe.set_rooms(floor,spec.upper,"plank","lattice")
@@ -156,6 +166,34 @@ static func middle_home(id: String) -> Dictionary:
 		period_homes[id]=layout_from_plan(plan)
 	return period_homes[id]
 
+static var bronze_homes:Dictionary={}
+static func bronze_layout(shape:int)->Dictionary:
+	if shape==1:return middle_home("house@1")
+	if bronze_homes.has(shape):return bronze_homes[shape]
+	var plan:=Period.get_plan("house@1").duplicate(true)
+	var fit:=float(Fits.data[plan.id].scale[0])
+	var px:=func(x:float,z:float):return plan_point(Vector2(x,z),fit)
+	var room:=func(x:float,z:float,ex:float,ez:float):return {"type":"rect","a":px.call(x,z),"b":px.call(ex,ez)}
+	plan.rooms=[room.call(-2.4,-1.9,2.4,1.9)] if shape==0 else [room.call(-3.9,-3.35,3.9,.55),room.call(-3.9,.55,.7,3.55)]
+	var front:Dictionary=px.call(0. if shape==0 else -1.7,1.9 if shape==0 else 3.55)
+	var back:Dictionary=px.call(1.35 if shape==0 else .7,-1.9 if shape==0 else -3.35)
+	plan.openings=[{"type":"door","group":"outer","style":"timberLintel","point":front},{"type":"window","group":"outer","style":"hole","point":back}]
+	plan.inner=[]
+	if shape==2:
+		plan.inner.append({"a":px.call(-3.9,.55),"b":px.call(.7,.55)})
+		plan.openings.append({"type":"door","group":"inner","style":"plank","point":px.call(-1.7,.55)})
+	plan.items=[{"type":"bed","point":px.call(-1.4,-.9 if shape==0 else -2.35)},{"type":"fire","point":px.call(.4,-.7 if shape==0 else -1.5)},{"type":"householdJar","point":px.call(1.65,-.95 if shape==0 else -2.1)},{"type":"saddleQuern","point":px.call(-1.35,2.7 if shape==0 else 4.3)}]
+	if shape==2:plan.items.append({"type":"table","point":px.call(-2.6,2.1)})
+	plan.yard=[]
+	var points:=[Vector2(-4.3,-3.55),Vector2(3.9,-3.55),Vector2(4.5,-2.85),Vector2(4.5,4.35),Vector2(-4.3,4.35)] if shape==0 else [Vector2(-6.1,-5.7),Vector2(5.8,-5.7),Vector2(6.7,-4.75),Vector2(6.7,5.9),Vector2(-6.1,5.9)]
+	for at:Vector2 in points:plan.yard.append(px.call(at.x,at.y))
+	plan.siteShape=shape
+	plan.historicSizeV1=true
+	plan.modelOrigin=px.call(0.,0.)
+	plan.fences=[];plan.wallRuns=[];plan.wallFinishes=[];plan.plot=null
+	bronze_homes[shape]=layout_from_plan(plan)
+	return bronze_homes[shape]
+
 static func automatic_shapes(id:String, position:Vector2, seed_value:int, stock:Dictionary)->Array:
 	if id=="house@2":return [1,0] if preferred_roman(0,stock)==1 else [0]
 	var first:=posmod(hash([seed_value,position]),3)
@@ -169,6 +207,12 @@ static func base_for_house(building:Dictionary,age:int,stock:Dictionary={})->Dic
 	var shape:=int(saved.siteShape) if saved.has("siteShape") else int(automatic_shapes(id,position,0,stock)[0])
 	if shape<0 or shape>2:shape=1
 	var plan:=design(id,shape,clampi(int(saved.get("siteMaterial",recipe(stock))),0,3))
+	if plan.has("historicSizeV1") and not saved.has("historicSizeV1") and not saved.get("rooms",[]).is_empty():
+		# Refit an existing house on its original footprint.
+		var original:Dictionary=roman_layout(shape,false,false).plan if id=="house@2" else saved
+		plan=original.duplicate(true)
+		for key:String in ["rooms","inner","openings","modelOrigin","yard"]:
+			if saved.has(key):plan[key]=saved[key].duplicate(true)
 	if building.get("inheritedHouseLot",false) and saved.get("yard") is Array:plan.yard=saved.yard.duplicate(true)
 	if saved.has("lotOrigin"):
 		for key in ["yard","lotOrigin","lotGate","lotArea","wallStyle","familyFinish","yardSurface"]:
@@ -181,6 +225,7 @@ static func base_for_house(building:Dictionary,age:int,stock:Dictionary={})->Dic
 
 static func preview_floors(id: String, shape: int) -> Array:
 	if id=="house@2":return roman_layout(shape).floors
+	if id=="house@1":return bronze_layout(shape).floors
 	if shape==1 and id.begins_with("house@"):return middle_home(id).floors
 	return []
 
@@ -210,13 +255,14 @@ static func update_stock_houses(city: Dictionary) -> void:
 				building.inheritedHouseLot=true
 
 static func design_for_existing_lot(shape: int) -> Dictionary:
-	var plan: Dictionary=roman_layout(shape).plan.duplicate(true)
+	var plan: Dictionary=roman_layout(shape,false,false).plan.duplicate(true)
 	# Keep the original reservation when replacing an unedited saved house.
 	plan.yard=roman_layout(shape,true).plan.yard.duplicate(true)
 	return plan
 
 static func footprint(shape: int,id: String) -> PackedVector2Array:
 	if id=="house@2":return roman_layout(shape).outline
+	if id=="house@1":return bronze_layout(shape).outline
 	if shape==1 and id.begins_with("house@"):return middle_home(id).outline
 	if id=="house" and shape==1:
 		var circle:=PackedVector2Array()
@@ -227,6 +273,7 @@ static func footprint(shape: int,id: String) -> PackedVector2Array:
 
 static func boundary(shape: int,id: String="") -> PackedVector2Array:
 	if id=="house@2":return roman_layout(shape).yard
+	if id=="house@1":return bronze_layout(shape).yard
 	if shape==1 and id.begins_with("house@"):return middle_home(id).yard
 	var polygon := PackedVector2Array(LOTS[shape])
 	var free_area := (36.0 if shape==0 else 42.0) if id.begins_with("house@") else YARD_AREA
@@ -240,6 +287,11 @@ static func plan_point(point: Vector2, scale: float) -> Dictionary:
 static func design(id: String, shape: int, material: int) -> Dictionary:
 	if id=="house@2":
 		return roman_layout(shape).plan.duplicate(true)
+	if id=="house@1":
+		var plan:Dictionary=bronze_layout(shape).plan.duplicate(true)
+		plan.siteMaterial=material
+		if shape!=1:plan.wallStyle=SITE_FINISHES[1][material]
+		return plan
 	if shape==1 and id.begins_with("house@"):
 		var plan: Dictionary=middle_home(id).plan.duplicate(true)
 		plan.siteMaterial=material
@@ -403,7 +455,7 @@ static func street_house(plan:Dictionary,position:Vector2)->Dictionary:
 			part.point=Geometry.dict_point(Vector2(left+(at.x-lo.x)*width,seam-(seam-at.y)/width))
 	return plan
 
-static func fit_automatic(id:String, position:Vector2, angles:Array, nav:LocalNavigation, buildings:Array, heights:Array, stock:Dictionary, shapes:Array, visual:=PackedVector4Array(), depth:=4., anchor:=false, inside:=Callable(), clear:=Callable(), parcel:=PackedVector2Array(),strict_parcel:=false)->Dictionary:
+static func fit_automatic(id:String, position:Vector2, angles:Array, nav:LocalNavigation, buildings:Array, heights:Array, stock:Dictionary, shapes:Array, visual:=PackedVector4Array(), depth:=4., anchor:=false, inside:=Callable(), clear:=Callable(), parcel:=PackedVector2Array(),strict_parcel:=false,strict_larger:=false)->Dictionary:
 	var blockers:Array=[]
 	var Fort:=preload("res://scripts/fortress_frontage.gd")
 	var Parcel:=preload("res://scripts/urban_building_parcels.gd")
@@ -427,22 +479,50 @@ static func fit_automatic(id:String, position:Vector2, angles:Array, nav:LocalNa
 	var material:=recipe(stock)
 	for shape:int in shapes:
 		var plan:=design(id,shape,material)
-		if not parcel.is_empty() and shape==0:plan=street_house(plan,position)
+		var plans:Array[Dictionary]=[plan]
+		if not parcel.is_empty() and shape==0 and Period.age_of(id)>0:
+			var wing:=street_house(plan.duplicate(true),position)
+			if wing.has("streetWing"):plans.push_front(wing)
+		if strict_larger and not parcel.is_empty() and id=="house@2" and shape==1:
+			# Pompeian lots put the wing on either side of the court.
+			# Try the other side if the door has no room on this title.
+			var mirror:=Recipe.mirrored_workyard(plan,Collision.origin(plan).x)
+			mirror.erase("mirroredWorkyard")
+			mirror.mirroredCourt=true
+			if posmod(hash(Vector2i(position.round())),2)==0:plans.push_front(mirror)
+			else:plans.append(mirror)
+		if id=="house@2" and shape==1:
+			# The original shallow workshop-wing house is useful on short
+			# parcels and beside towers where the deeper plan cannot fit.
+			plans.append(roman_layout(shape,false,false).plan)
 		var model:Dictionary=Fits.data[id]
-		var origin:=Collision.origin(plan)
 		var factor:=float(model.scale[0])/Geometry.PX_PER_M
-		var front:=(FreeLot.align_front(plan)-origin)*factor+Vector2(model.offset[0],model.offset[2])
-		for yaw:float in angles:
-			var at:=position-(front+Vector2.DOWN*1.7).rotated(-yaw) if anchor else position
-			if nav!=null and not nav.is_site_open(at.x,at.y):continue
-			if not level_house(shape,id,at,yaw,heights,visual):continue
-			if clear.is_valid() and not clear.call(shape,yaw):continue
-			var fit:=FreeLot.fit(plan,at,yaw,nav,blockers,depth,visual,0.,parcel)
-			if fit.is_empty() and not parcel.is_empty() and not strict_parcel:fit=FreeLot.fit(plan,at,yaw,nav,blockers,depth,visual)
-			if fit.is_empty() or (inside.is_valid() and not inside.call(fit.parcel.duplicate())):continue
-			fit.shape=shape;fit.yaw=yaw
-			return fit
+		for candidate:Dictionary in plans:
+			var origin:=Collision.origin(candidate)
+			var front:=(FreeLot.align_front(candidate)-origin)*factor+Vector2(model.offset[0],model.offset[2])
+			for yaw:float in angles:
+				var at:=position-(front+Vector2.DOWN*1.7).rotated(-yaw) if anchor else position
+				if nav!=null and not nav.is_site_open(at.x,at.y):continue
+				if is_same(candidate,plan):
+					if not level_house(shape,id,at,yaw,heights,visual):continue
+				elif not level_plan(candidate,at,yaw,heights,visual):continue
+				if clear.is_valid() and not clear.call(shape,yaw):continue
+				var fit:=FreeLot.fit(candidate,at,yaw,nav,blockers,depth,visual,0.,parcel)
+				if fit.is_empty() and not parcel.is_empty() and not strict_parcel and not (strict_larger and shape>0):fit=FreeLot.fit(candidate,at,yaw,nav,blockers,depth,visual)
+				if fit.is_empty() or (inside.is_valid() and not inside.call(fit.parcel.duplicate())):continue
+				fit.shape=shape;fit.yaw=yaw
+				return fit
 	return {"error":"Selle värava taha ei mahu maja ja kasutatav hoov. Nihuta väravat või pööra maja."}
+
+static func level_plan(plan:Dictionary,position:Vector2,yaw:float,heights:Array,visual:PackedVector4Array)->bool:
+	var low:=INF
+	var high:=-INF
+	var offset:Array=Fits.data[plan.id].offset
+	for vertex:Vector2 in layout_from_plan(plan).outline:
+		var at:=position+(vertex+Vector2(offset[0],offset[2])).rotated(-yaw)
+		var h:=Terrain.visual_sample(visual,at.x,at.y).z if not visual.is_empty() else Terrain.detail_height(heights,at.x,at.y)
+		low=minf(low,h);high=maxf(high,h)
+	return high-low<=1.8
 
 static func choose(id: String, mode: int, position: Vector2, angle: Variant, seed_value: int, nav: LocalNavigation, buildings: Array, heights: Array, stock: Dictionary={},visual:=PackedVector4Array(), approaches: Array=[]) -> Dictionary:
 	var order:Array=automatic_shapes(id,position,seed_value,stock) if mode==0 else [mode-1]

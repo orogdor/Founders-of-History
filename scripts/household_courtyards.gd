@@ -45,6 +45,17 @@ static func renew_shell(plan:Dictionary,id:String)->void:
 			if opening.type==example.type and opening.get("group","outer")==example.get("group","outer"):
 				opening.style=example.get("style",opening.get("style","plank"))
 				break
+	renew_regional_envelope(plan)
+
+static func renew_regional_envelope(plan:Dictionary)->void:
+	var regional:Dictionary=plan.get("regionalArchitectureV1",{})
+	if not regional.is_empty():
+		# Refitting an occupied house keeps the envelope material already
+		# paid for. Reapply the climate profile without changing its plot.
+		var architecture=load("res://scripts/regional_architecture.gd")
+		plan.merge(architecture.adapt("house",Period.age_of(str(plan.id)),plan,str(regional.climate),str(regional.wallGood)),true)
+		if plan.get("roofMat","") not in ["romanTile","tile"]:plan.erase("renewedTileRoof")
+		plan.regionalRoofFittedV1=true
 
 static func enclose(plan:Dictionary)->bool:
 	if not plan.has("lotGate") or not plan.get("fences",[]).is_empty():return false
@@ -83,10 +94,14 @@ static func update(b:Dictionary,age:int)->bool:
 	if id.get_slice("@",0)!="house" or not Fits.data.has(id):return false
 	var target:=Period.designer_id("house",age)
 	var newer:=Period.age_of(target)>Period.age_of(id)
-	var yard:bool=b.get("streetHome",false) and plan.has("lotGate") and plan.get("fences",[]).is_empty()
-	if not newer and not yard:return false
+	var yard:bool=b.get("streetHome",false) and plan.get("yardEnclosureV1","")!="open" and plan.has("lotGate") and plan.get("fences",[]).is_empty()
+	# A previously renewed automatic house can have a climate material stamp
+	# but still show the default roof. Keep the existing entrances and fittings.
+	var refit:bool=plan.get("renewedTileRoof",false) and plan.has("regionalArchitectureV1") and not plan.get("regionalRoofFittedV1",false)
+	if not newer and not yard and not refit:return false
 	plan=plan.duplicate(true)
 	if newer:renew_shell(plan,target)
+	elif refit:renew_regional_envelope(plan)
 	if yard:enclose(plan)
 	b.houseDesignV354=plan
 	b.erase("parcelMeasurement")

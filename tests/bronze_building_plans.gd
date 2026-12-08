@@ -78,6 +78,21 @@ func run() -> void:
 	check(Period.get_plan("hunter@1").rooms[0].type == "round", "Hunter's hut lost its round floor plan")
 	var hall := Period.get_plan("hall@1")
 	check(hall.porch == "front" and hall.rooms.size() >= 3, "Hall lost its central entrance and side wings")
+	var market_service=preload("res://scripts/land_market.gd")
+	var reflected_count:=0
+	for workplace:String in ["tannery","bakery","trading_post","saw","mason","mill","cartwright","weaver","tailor","pottery_kiln","bronze_foundry"]:
+		var original:Dictionary=Period.get_plan(Period.designer_id(workplace,1))
+		var options:Dictionary=market_service.family_workyard(original,workplace,{"x":7.,"z":2.,"width":18.,"depth":14.},"family")
+		if options.is_empty():continue
+		reflected_count+=1
+		var mirror:Dictionary=options.first if options.first.has("mirroredWorkyard") else options.second
+		var geometry:=Plan.plan_geometry(mirror)
+		for opening:Dictionary in mirror.openings:
+			var walls:Array=geometry.walls.filter(func(wall):return wall.group==opening.group)
+			check(not Plan.nearest_wall(Plan.point(opening.point),walls,2.01).is_empty(),workplace+" reflected opening remains on its wall")
+		for item:Dictionary in mirror.items:
+			check(not Edit.item_zone(mirror,item.type,Plan.point(item.point),geometry).is_empty(),workplace+" reflected fitting remains usable")
+	check(reflected_count>=7,"Bronze workshops have varied fitted workyard orientations")
 	Model.clear_cache()
 	if failures.is_empty():
 		print("BRONZE_BUILDING_PLANS_OK ", covered, " editable models")

@@ -79,6 +79,8 @@ static func prepare(site: Dictionary, now: float) -> Dictionary:
 		var buildings: Array = District.physical_buildings(site,site) if city else Discoveries.village_layout(site)
 		var homes := []
 		var family_homes := {}
+		var unit_limits:= {}
+		var shared_homes:=[]
 		var village_houses:=0
 		var jobs := [];var work_sites:=[];var work_total:=0.
 		var square := [0, 7]
@@ -92,6 +94,9 @@ static func prepare(site: Dictionary, now: float) -> Dictionary:
 			match str(b.type):
 				"hall": square = door
 				"house":
+					if city and int(b.get("housingUnitsV1",1))>1 and b.get("houseDesignV354",{}).get("upper") is Dictionary:
+						unit_limits[Families.address_key(Vector2i(door[0],door[1]))]=int(b.housingUnitsV1)
+						shared_homes.append({"door":door,"beds":int(Economy.house_capacity(b))})
 					if city and b.get("tenure","")=="private" and Economy.house_capacity(b)>0:
 						family_homes[str(b.get("ownerFamily",""))]={"door":door,"beds":int(Economy.house_capacity(b))}
 					if not city:
@@ -115,6 +120,17 @@ static func prepare(site: Dictionary, now: float) -> Dictionary:
 			for household:Dictionary in Economy.household_occupancy(buildings,float(site.economy.realms[int(site.team)].pop)):
 				var door:Dictionary=Navigation.door(household.building) if not household.building.is_empty() else {"x":square[0],"z":square[1]}
 				for i in ceili(float(household.occupants)):homes.append([roundi(door.x),roundi(door.z)])
+			# Vacant rental units must be available to new residents even when
+			# older houses already accommodate the current population.
+			var bed_counts:Dictionary={}
+			if not shared_homes.is_empty():
+				for home:Array in homes:
+					var key:=Vector2i(home[0],home[1])
+					bed_counts[key]=int(bed_counts.get(key,0))+1
+			for shared:Dictionary in shared_homes:
+				var key:=Vector2i(shared.door[0],shared.door[1])
+				var present:=int(bed_counts.get(key,0))
+				for i in maxi(0,int(shared.beds)-present):homes.append(shared.door.duplicate())
 			for key:String in site.get("basicAssigned",{}):
 				var assigned:=float(site.basicAssigned[key])
 				if assigned>0:work_sites.append({"point":square,"amount":assigned,"kind":"gather_"+key});work_total+=assigned
@@ -133,6 +149,7 @@ static func prepare(site: Dictionary, now: float) -> Dictionary:
 				if cumulative>=target:jobs.append(workplace.point);job_kinds.append(workplace.kind);break
 		life.homes = homes if not homes.is_empty() else [square]
 		life.familyHomes=family_homes
+		life.unitLimits=unit_limits
 		life.jobs = jobs;life.jobKinds=job_kinds;life.supplied=supplied;life.mealSite=meal_site
 		life.square = square;life.school=school;life.leisure=leisure
 		life.drawWater=city and site.get("waterFetchSource","")=="well";life.wellDoor=well_door

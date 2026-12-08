@@ -3,6 +3,7 @@ extends RefCounted
 const Layout=preload("res://scripts/historic_city_layout.gd")
 const Parcels=preload("res://scripts/urban_building_parcels.gd")
 const Market=preload("res://scripts/land_market.gd")
+const Patterns=preload("res://scripts/historical_town_patterns.gd")
 
 # Longitudinal distance and lateral displacement, in units of endpoint span.
 # Traced from the Rebout–Terrasse route in the Bulliot survey reproduced in
@@ -76,7 +77,7 @@ static func sample(lane:Dictionary,s:float)->Vector2:
 
 # On a ridge, plots collect on both sides of the through-road and along its
 # branches. A terrace can connect two neighbouring branches independently.
-static func ridge_lanes(center:Vector2,axis:Vector2,bounds:Rect2,phase:int,ground:Callable)->Array:
+static func ridge_lanes(center:Vector2,axis:Vector2,bounds:Rect2,phase:int,ground:Callable,medieval:=false)->Array:
 	var side:=axis.orthogonal()
 	var span:=bounds.size.x
 	var middle:=bend(RIDGE,-bounds.position.x/span)
@@ -90,6 +91,8 @@ static func ridge_lanes(center:Vector2,axis:Vector2,bounds:Rect2,phase:int,groun
 	if lanes.is_empty():return lanes
 	var main:Dictionary=lanes[0]
 	var length:=float(main.distances[-1])
+	var branch_gap:=float(Patterns.MEDIEVAL.row) if medieval else 27.
+	var cross_gap:=float(Patterns.MEDIEVAL.alley) if medieval else 0.
 	for bank:float in [-1.,1.]:
 		var station:=10.+fposmod(phase*3.+bank*7.,17.)
 		var previous:=Vector2.ZERO
@@ -103,10 +106,13 @@ static func ridge_lanes(center:Vector2,axis:Vector2,bounds:Rect2,phase:int,groun
 			var join:=start.lerp(end,.53)+axis*(2.+sin(branch+bank)*3.)
 			join=follow_ground(start,join,end,ground)
 			add_lane(lanes,PackedVector2Array([start,join,end]),"spur%d_%d"%[int(bank),branch],3.)
-			if branch%2==1 and previous.distance_to(join)>16.:
+			# Hill settlements use occasional terraces. In later compact towns,
+			# link frequent short alleys so the rear streets form small blocks.
+			var cross:=branch%2==1 or (medieval and previous.distance_to(join)>cross_gap)
+			if branch>0 and cross and previous.distance_to(join)>16.:
 				add_lane(lanes,PackedVector2Array([previous,join]),"terrace%d_%d"%[int(bank),branch],8.)
 			previous=join
-			station+=27.+fposmod(branch*3.+phase,4.)
+			station+=branch_gap+fposmod(branch*3.+phase,4.)
 			branch+=1
 	return lanes
 
@@ -131,6 +137,41 @@ static func link_gates(lanes:Array,layout:Dictionary,polygon:PackedVector2Array)
 		if distance>4. and distance<1600.:path.append(nearest)
 		add_lane(lanes,path,"gate%d_%d"%[roundi(opening.x),roundi(opening.y)],0.)
 
+static func link_market(lanes:Array,layout:Dictionary,polygon:PackedVector2Array)->void:
+	var square:=Patterns.market_buffer(layout,null)
+	if not square.has_area():return
+	var center:=square.get_center()
+	var existing:=lanes.duplicate()
+	var ground:Callable=layout.get("streetGround",Callable())
+	for direction:Vector2 in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
+		var edge:=center+direction*square.size*.5
+		var nearest:=edge
+		var best:=30.
+		for lane:Dictionary in existing:
+			var points:PackedVector2Array=lane.points
+			for i in range(1,points.size()):
+				var point:=Geometry2D.get_closest_point_to_segment(edge,points[i-1],points[i])
+				var delta:=point-edge
+				var distance:=delta.length()
+				if distance<9. or distance>=best or delta.dot(direction)<distance*.56:continue
+				if not Geometry2D.is_point_in_polygon(point,polygon):continue
+				if ground.is_valid() and (not ground.call(edge).passable or not ground.call(edge.lerp(point,.5)).passable or not ground.call(point).passable):continue
+				best=distance
+				nearest=point
+		if best<30.:
+			add_lane(lanes,PackedVector2Array([edge,nearest]),"market_%d_%d"%[roundi(direction.x),roundi(direction.y)],5.)
+
+static func level_quarter(center:Vector2,axis:Vector2,terrain:Callable)->bool:
+	if not terrain.is_valid():return false
+	var low:=INF
+	var high:=-INF
+	for offset:Vector2 in [Vector2.ZERO,axis*24.,-axis*24.,axis.orthogonal()*24.,-axis.orthogonal()*24.]:
+		var point:Dictionary=terrain.call(center+offset)
+		if not point.get("passable",false) or not point.has("height"):return false
+		low=minf(low,float(point.height))
+		high=maxf(high,float(point.height))
+	return high-low<2.6
+
 static func lanes_for(layout:Dictionary,polygon:PackedVector2Array,block:bool)->Array:
 	var center:Vector2=layout.center
 	if not Geometry2D.is_point_in_polygon(center,polygon):center=Parcels.box_of(polygon).get_center()
@@ -145,19 +186,25 @@ static func lanes_for(layout:Dictionary,polygon:PackedVector2Array,block:bool)->
 	var lanes:Array=[]
 	var rows:Array=[]
 	var phase:=posmod(int(layout.get("streetSeed",0)),7)
-	if not block:
-		lanes=ridge_lanes(center,axis,bounds,phase,layout.get("streetGround",Callable()))
+	var style:=int(layout.get("streetEra",layout.age))
+	if not block or style==3:
+		lanes=ridge_lanes(center,axis,bounds,phase,layout.get("streetGround",Callable()),style==3)
 		link_gates(lanes,layout,polygon)
+		link_market(lanes,layout,polygon)
 		return lanes
 	var span:=maxf(24.,bounds.size.x)
 	var mid:=bend(BLOCK,-bounds.position.x/span)
-	for row in range(floori(bounds.position.y/26.)-1,ceili(bounds.end.y/26.)+2):
+	var pattern:=Patterns.profile(style)
+	var gap:=float(pattern.row)
+	var regular:=style==2 and level_quarter(center,axis,layout.get("streetGround",Callable()))
+	var curve:=.18 if style>=5 or regular else .46 if style==4 else .75
+	for row in range(floori(bounds.position.y/gap)-1,ceili(bounds.end.y/gap)+2):
 		var points:=PackedVector2Array()
 		for node:Vector2 in BLOCK:
 			var station:=bounds.position.x+span*node.x
-			var offset:=float(row)*26.+(node.y-mid)*span*.75
+			var offset:=float(row)*gap+(node.y-mid)*span*curve
 			if row!=0:
-				offset+=sin(float(row*3+phase)+node.x*3.)*1.9
+				offset+=sin(float(row*3+phase)+node.x*3.)*(.45 if regular else 1.9)
 			points.append(center+axis*station+side*offset)
 		add_lane(rows,points,"row%d"%row,0. if row==0 else 3.)
 	lanes.append_array(rows)
@@ -167,7 +214,7 @@ static func lanes_for(layout:Dictionary,polygon:PackedVector2Array,block:bool)->
 		var left:Dictionary=rows[i-1]
 		var right:Dictionary=rows[i]
 		var length:float=left.distances[-1]
-		var step:=49.
+		var step:=float(pattern.alley)
 		var station:=fposmod((i+phase)*21.,step)+8.
 		while station<length-6.:
 			var a:=sample(left,station)
@@ -175,6 +222,7 @@ static func lanes_for(layout:Dictionary,polygon:PackedVector2Array,block:bool)->
 			add_lane(lanes,PackedVector2Array([a,b]),"alley%d_%d"%[i,roundi(station)],9.)
 			station+=step
 	link_gates(lanes,layout,polygon)
+	link_market(lanes,layout,polygon)
 	return lanes
 
 static func street_plot(at:Vector2,inward:Vector2)->Dictionary:
@@ -208,6 +256,7 @@ static func frontages(layout:Dictionary,reserve:Variant,polygon:PackedVector2Arr
 	var block:=int(layout.get("streetEra",layout.age))>=2
 	var lanes:=lanes_for(layout,polygon,block)
 	var ranked:Array=[]
+	var public_square:=Patterns.market_buffer(layout,reserve)
 	var walled:bool=layout.get("packedOutlines",[]).has(polygon)
 	# Behind a curtain, short occupied stretches can share a path along the
 	# wall. Survey this reserve after the primary streets have filled.
@@ -237,8 +286,21 @@ static func frontages(layout:Dictionary,reserve:Variant,polygon:PackedVector2Arr
 					if not bounds.has_point(at):continue
 					if reserve is Dictionary and absf(at.x-reserve.x)<18. and absf(at.y-reserve.z)<17.:continue
 					var lot:=street_plot(at,inward)
+					# Archaeological plans show continuous frontages with different
+					# plot depths. Preserve the shared street line and spacing while
+					# allowing households unequal room behind their buildings.
+					if int(layout.age)>=1:
+						lot.depth=Patterns.frontage_depth(int(layout.age),[lane.key,bank,index,int(layout.get("streetSeed",0))])
+						if int(layout.age)>=2:
+							at-=inward*(float(lot.depth)-LOT.y)*.5
+							if not bounds.has_point(at):continue
+							lot.x=at.x
+							lot.z=at.y
+					if int(layout.age)>=1 and posmod(hash([lane.key,bank,index,"large"]),7)==0:
+						lot.width=16.5
+					if public_square.has_area() and Parcels.box_of(Market.polygon(lot)).intersects(public_square):continue
 					if not Layout.contains_parcel(polygon,Market.polygon(lot)) or not Layout.placement_error(layout,lot).is_empty():continue
-					if blocks_lane(at,float(lot.angle),lane,lanes):continue
+					if blocks_lane(at,float(lot.angle),lane,lanes,Vector2(lot.width,lot.depth)):continue
 					lot.x-=offset.x
 					lot.z-=offset.y
 					lot.streetAddress={"lane":lane.key,"station":here,"x":door.x-offset.x,"z":door.y-offset.y}
@@ -246,17 +308,18 @@ static func frontages(layout:Dictionary,reserve:Variant,polygon:PackedVector2Arr
 	ranked.sort_custom(func(a,b):return a.score<b.score)
 	return ranked.map(func(entry):return entry.lot)
 
-static func blocks_lane(at:Vector2,yaw:float,own:Dictionary,lanes:Array)->bool:
+static func blocks_lane(at:Vector2,yaw:float,own:Dictionary,lanes:Array,plot_size:=LOT)->bool:
 	for lane:Dictionary in lanes:
 		if is_same(lane,own):continue
 		var points:PackedVector2Array=lane.points
 		for i in range(1,points.size()):
 			var start:=points[i-1]
 			var end:=points[i]
-			if at.distance_squared_to(Geometry2D.get_closest_point_to_segment(at,start,end))>81.:continue
+			var radius:=plot_size.length()*.5+1.5
+			if at.distance_squared_to(Geometry2D.get_closest_point_to_segment(at,start,end))>radius*radius:continue
 			var middle:Vector2=(start.lerp(end,.5)-at).rotated(yaw)
 			var direction:Vector2=(end-start).rotated(yaw)
-			if Layout.overlap(Vector2.ZERO,LOT*.5,middle,Vector2(direction.length()*.5,1.2),-direction.angle()):return true
+			if Layout.overlap(Vector2.ZERO,plot_size*.5,middle,Vector2(direction.length()*.5,1.2),-direction.angle()):return true
 	return false
 
 

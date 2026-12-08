@@ -11,7 +11,7 @@ const FIREBOX := ["forge","furnace","bronzeHearth","hearthStove","kiln","oven"]
 const QUENCH := ["bronzeQuenchTrough","trough","romanBasin"]
 const BENCH := ["workbench","sawBench","bronzeToolBench","breadBoard","jewelBench","desk","millstone","quern","loom","workShelter","periodCraft","romanMill"]
 const TOOLS := ["tools","anvil","bronzeMoulds","bronzeCrucibleRack","net","bronzeNet","periodHarvest","periodStone","periodTimber","wheelParts","saddleQuern"]
-const STORAGE := ["rack","shelf","crate","basket","barrel","stockShelter","ore","manger","grain","periodCargo","periodPantry","storagePithos"]
+const STORAGE := ["rack","shelf","crate","basket","barrel","stockShelter","ore","manger","grain","periodCargo","periodPantry","storagePithos","egyptianGrainBin","romanTileStack"]
 
 static func inventory(plan:Dictionary)->Dictionary:
 	var counts:Dictionary={}

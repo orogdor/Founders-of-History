@@ -277,6 +277,8 @@ func placement_cost(city: Dictionary,type: String,shape := -1) -> Dictionary:
 			return FamilyBudget.quote(age,tier,stock,wallet).cost
 		if house_designer_id(type,city)=="house@2":
 			return HouseSites.roman_cost(shape if shape>=0 else HouseSites.preferred_roman(house_mode,stock),stock)
+		if house_designer_id(type,city)=="house@1":
+			return FamilyBudget.shell_cost(1,shape if shape>=0 else house_mode-1,stock)
 		return HouseSites.RECIPES[HouseSites.recipe(stock)]
 	return BuildFeedback.cost_for(type)
 
@@ -302,6 +304,7 @@ var build_info: Label
 var field_width: SpinBox
 var field_depth: SpinBox
 const FamilyBudget=preload("res://scripts/house_family_budget.gd")
+const RegionalArchitecture=preload("res://scripts/regional_architecture.gd")
 var house_gate_anchor:Variant=null
 var house_yard_depth:=4.
 var field_drag_start: Variant=null
@@ -411,6 +414,11 @@ func is_forest_core(i:int)->bool:
 	var cell:Dictionary=grid[i]
 	if cell.get("legacyBiomeV250",false) or cell.get("webGeneratedV331",false):return str(cell.get("biome",""))=="forest"
 	return not cell.get("mountain",false) and moisture[i]+(Geography.noise(int(cell.c)+40,int(cell.r)+60,int(game.seed))-0.5)*0.12>0.66
+
+func building_climate(city:Dictionary)->String:
+	var index:=int(city.r)*Grid.COLS+int(city.c)
+	if index<0 or index>=grid.size() or index>=heat.size() or index>=moisture.size():return "temperate"
+	return RegionalArchitecture.climate(visual_biome(index),float(heat[index]),float(moisture[index]))
 
 func terrain_color(i: int) -> Color:
 	var palette := {"sea":"315d70","snow_mountain":"8b928a","mesa":"978067","mountain":"737b6c","snow":"dfe2d9","taiga":"53694c","tundra":"8e9780","desert":"b9a573","jungle":"426640","forest":"4b6945","steppe":"8b9561","lush_river":"718f52","grassland":"768d55"}
@@ -2259,12 +2267,23 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2, offer
 			var age:=int(game.ages[city.team])
 			var custom:=offer.has("outline")
 			var angles:Array=AIHousing.frontage_yaws(requested,city.economy.buildings,TownStreets.worn_index(nav,float(game.time))) if custom else [float(rotation)] if rotation!=null else approaches
-			house_choice=HouseSites.fit_automatic(id,requested,angles,nav,physical,runtime.heights,stock,[0] if offer.get("streetHome",false) else FamilyBudget.shapes(age,wallet,stock,not offer.is_empty() and minf(offer.width,offer.depth)>=30.),runtime.visual,house_yard_depth if offer.is_empty() else float(offer.get("yardDepth",4.)),offer.is_empty(),Callable(),Callable(),LandMarket.polygon(offer) if custom or offer.get("streetHome",false) else PackedVector2Array(),custom)
+			var street_home:bool=offer.get("streetHome",false)
+			var prestige_lot:bool=not offer.is_empty() and (minf(offer.width,offer.depth)>=30. or (age in [1,2] and street_home and offer.width>=16. and offer.depth>=8.9))
+			var shapes:Array=[0] if age==0 and street_home else FamilyBudget.shapes(age,wallet,stock,prestige_lot,street_home)
+			house_choice=HouseSites.fit_automatic(id,requested,angles,nav,physical,runtime.heights,stock,shapes,runtime.visual,house_yard_depth if offer.is_empty() else float(offer.get("yardDepth",4.)),offer.is_empty(),Callable(),Callable(),LandMarket.polygon(offer) if custom or street_home else PackedVector2Array(),custom,street_home)
 			if not house_choice.has("error"):
 				requested=house_choice.point
 				house_choice.family=family
 				house_choice.quote=FamilyBudget.quote(age,house_choice.shape,stock,wallet,{},offer.get("streetHome",false))
+				if street_home and age>=1:
+					var multifamily:=preload("res://scripts/multifamily_housing.gd").offer(game,parent,requested,int(house_choice.shape),house_choice.design,house_choice.quote,stock,wallet)
+					house_choice.design.yardEnclosureV1="walled" if not multifamily and FamilyBudget.add_courtyard_wall(house_choice.quote,stock,wallet,house_choice.design) else "open"
 				FamilyBudget.apply_finish(house_choice.design,house_choice.quote)
+				if age>0:
+					var regional:=RegionalArchitecture.quote(type,age,house_choice.design,house_choice.quote.cost,stock,building_climate(city),maxf(float(house_choice.quote.fee),FamilyBudget.savings(wallet)),FamilyBudget.VALUE)
+					house_choice.design=regional.design
+					house_choice.quote.cost=regional.cost
+					house_choice.quote.fee=FamilyBudget.price(regional.cost)
 		else:
 			house_choice = HouseSites.choose(id,mode,requested,rotation,int(game.seed),nav,city.economy.buildings,runtime.heights,city.economy.realms[city.team].resources,runtime.visual,approaches)
 		if house_choice.has("error"):return {"point":requested,"error":house_choice.error,"house":house_choice}
@@ -5354,6 +5373,7 @@ func tick_ai_build(city: Dictionary,runtime: Dictionary) -> void:
 		rule_answers[type]=first_error
 		return first_error
 	var plan_city: Dictionary=city.duplicate();plan_city.economy=city.economy.duplicate();plan_city.economy.buildings=buildings
+	if int(game.ages[city.team])>0:plan_city.buildSurveyClimate=building_climate(city)
 	var built_types:Dictionary={}
 	var offered_types:Dictionary={}
 	var established:=0
@@ -5389,7 +5409,7 @@ func tick_ai_build(city: Dictionary,runtime: Dictionary) -> void:
 		else:ordered.sort_custom(func(a,b):return pow(float(a.c-city.c),2)+pow(float(a.r-city.r),2)<pow(float(b.c-city.c),2)+pow(float(b.r-city.r),2))
 		var zones: Array=[-1]
 		if type=="house" and HistoricUrban.protected_housing_zone(city,Vector2.ZERO)>=0:
-			zones=[0,1] if city.get("outerRingV184") is Dictionary else [0,2]
+			zones=[0,1,2] if city.get("outerRingV184") is Dictionary else [0,2]
 		var inside_trade:bool=type in CityLayout.CRAFT and not CityLayout.context(city,int(game.ages[int(city.team)])).inner.is_empty()
 		var sites:Array=[]
 		for zone in zones:
@@ -5489,6 +5509,10 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 	var build_economy:=DistrictContexts.build_economy(parent,city)
 	var heights: Array=runtime.heights;var nav: LocalNavigation=runtime.nav;var team:=int(city.team);var positions: Array=[]
 	var age:=int(game.ages[team])
+	var regional_enabled:=age>0 and replacing.is_empty()
+	var regional_zone:=building_climate(city) if regional_enabled else "temperate"
+	var regional_quotes:Dictionary={}
+	var resources:Dictionary=build_economy.realms[team].resources
 	var layout:=CityLayout.context(parent,age)
 	var infill:bool=not layout.inner.is_empty() and (housing_zone==0 or (keep_inside and type!="market"))
 	var civic:=keep_inside or CityLayout.needs_inner(layout,type)
@@ -5598,7 +5622,19 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 			house_choice=AIHousing.choose_site(target,int(game.seed),nav,city.economy.buildings,heights,stock,existing_streets,parcel_check,clear_house,id)
 			if house_choice.has("error"):continue
 			if age==2:site_cost=HouseSites.roman_cost(int(house_choice.shape),stock)
+			elif age==1:site_cost=AIHousing.bronze_cost(int(house_choice.shape))
 			house_choice.design=HouseSites.design(id,int(house_choice.shape),material)
+		var automatic_plan:Dictionary={}
+		if regional_enabled:
+			var shape_key:=int(house_choice.get("shape",-1))
+			if not regional_quotes.has(shape_key):
+				var source:Dictionary=house_choice.get("design",DetailView.Period.get_plan(DetailView.designer_id(type,age)))
+				var base:Dictionary=site_cost if not site_cost.is_empty() else Economy.DATA.data.buildings[type].cost
+				regional_quotes[shape_key]=RegionalArchitecture.quote(type,age,source,base,resources,regional_zone)
+			var regional:Dictionary=regional_quotes[shape_key]
+			if regional.design.has("regionalArchitectureV1"):
+				automatic_plan=regional.design
+				site_cost=regional.cost
 		if house_choice.is_empty() and HouseSites.overlaps_private(global_building.merged({"x":target.x,"z":target.y},true),neighbors):continue
 		var check:=Economy.build_rule(build_economy,team,type,target,placement_passable,clear,true,site_cost)
 		if check.has("error"):continue
@@ -5689,10 +5725,12 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 			result.building.ownerAuto=false
 		if proposed.has("houseUpgradeLevelV218"):result.building.houseUpgradeLevelV218=proposed.houseUpgradeLevelV218
 		if not house_choice.is_empty():
-			result.building.houseDesignV354=house_choice.design
+			result.building.houseDesignV354=house_choice.design if automatic_plan.is_empty() else automatic_plan
 			result.building.housePlanMode=0
 			result.building.aiAutoHouse=true
 			if proposed.has("accessEntry"):result.building.accessEntry=proposed.accessEntry
+		elif not automatic_plan.is_empty():
+			result.building.houseDesignV354=automatic_plan
 		if proposed.has("buildingRotationV228"):
 			result.building.buildingRotationV228=proposed.buildingRotationV228
 			result.building.freeRotationV243=true
@@ -7044,6 +7082,9 @@ func settle_offer(parent: Dictionary,city: Dictionary,lot: Dictionary,family: St
 			else:
 				plan=plan.duplicate(true)
 				if age==0 or options.wall!="wood":plan.wallStyle=DetailView.Period.detail_material(options.wall,age)
+			var regional:=RegionalArchitecture.quote(kind,age,plan,cost,parent.economy.realms[parent.team].resources,building_climate(city),FamilyBudget.savings(wallet),FamilyBudget.VALUE)
+			cost=regional.cost
+			plan=regional.design
 			lot.shellScale=options.scale
 			attrs.shellScale=options.scale
 			options_for_plot=LandMarket.family_workyard(plan,kind,lot,family)
@@ -7059,12 +7100,13 @@ func settle_offer(parent: Dictionary,city: Dictionary,lot: Dictionary,family: St
 		var house:Dictionary=check.house
 		if house.has("quote"):
 			attrs.houseDesignV354=house.design
+			if house.design.get("urbanTenementV1",false):attrs.housingUnitsV1=2
 			attrs.buildingRotationV228=house.yaw
 			attrs.accessEntry={"x":house.gate.x,"z":house.gate.y}
 			if lot.get("streetHome",false):
 				attrs.streetHome=true
 				if lot.has("streetAddress"):attrs.streetAddress=lot.streetAddress.duplicate()
-				if age>=1:preload("res://scripts/household_courtyards.gd").enclose(attrs.houseDesignV354)
+				if age>=1 and attrs.houseDesignV354.get("yardEnclosureV1","")=="walled":preload("res://scripts/household_courtyards.gd").enclose(attrs.houseDesignV354)
 				attrs.buildTimeV1757=25.
 			cost=house.quote.cost
 		elif not plan.is_empty():attrs.houseDesignV354=lot.get("design",plan)

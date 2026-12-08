@@ -147,10 +147,10 @@ static func buy(city: Dictionary, good: String, wanted: float) -> float:
 
 # A small workshop needs fewer shell materials. Well-funded families can buy
 # dressed boards or masonry from the local stock for the finished shell.
-static func business_plan(base: Dictionary, stock: Dictionary, wallet: Dictionary, lot: Dictionary) -> Dictionary:
+static func business_plan(base: Dictionary, stock: Dictionary, wallet: Dictionary, lot: Dictionary, fixed_size:=false) -> Dictionary:
 	var funds:=Budget.savings(wallet)
 	var compact := minf(lot.width,lot.depth)<16. or funds<Budget.price(base)*1.5
-	var scale := .85 if compact else 1.
+	var scale := .85 if compact and not fixed_size else 1.
 	var cost := base.duplicate()
 	for good in ["wood","plank","stone","clay"]:
 		if cost.has(good):cost[good]=ceili(float(cost[good])*scale)
@@ -167,7 +167,9 @@ static func business_plan(base: Dictionary, stock: Dictionary, wallet: Dictionar
 # Families choose a funded shell, then keep the period plan's furnishings and
 # work areas. The same candidate is used for both surveying and construction.
 static func historical_business(plan:Dictionary,kind:String,age:int,base:Dictionary,stock:Dictionary,wallet:Dictionary,lot:Dictionary)->Dictionary:
-	var options:=business_plan(base,stock,wallet,lot)
+	# Keep work clearances and the equipment scale from the period plans.
+	var fixed_size:=age in [1,2] and kind in ["bakery","pottery_kiln","tannery","taberna"]
+	var options:=business_plan(base,stock,wallet,lot,fixed_size)
 	if age not in [1,2]:return options
 	var source:Dictionary=plan
 	var family:=str(source.get("bronzeFamily",source.get("ironFamily","")))
@@ -181,13 +183,15 @@ static func historical_business(plan:Dictionary,kind:String,age:int,base:Diction
 		elif age==1 and float(cost.get("clay",0))>0.:
 			built.wallStyle="aegeanPlaster"
 	if not Economy.can_afford(stock,cost):
-		options=business_plan(base,stock,{},lot)
+		options=business_plan(base,stock,{},lot,fixed_size)
 		built=source.duplicate(true)
 	options.design=built
 	return options
 
 static func family_workyard(plan:Dictionary,kind:String,lot:Dictionary,family:String)->Dictionary:
-	if kind not in ["tannery","bakery","taberna","merchant_house","trading_post"] or plan.get("periodStyle",0) not in [1,2]:return {}
+	if kind not in ["tannery","bakery","taberna","merchant_house","trading_post","saw","mason","smith","mill","cartwright","weaver","tailor","jeweler","pottery_kiln","bronze_foundry","smelter"] or plan.get("periodStyle",0) not in [1,2]:return {}
+	if plan.get("rooms",[]).is_empty() or not plan.get("wallRuns",[]).is_empty() or plan.get("upper") is Dictionary or plan.get("pier") is Dictionary:return {}
+	if plan.rooms.any(func(room):return room.get("type","") not in ["rect","round"]):return {}
 	if plan.get("mirroredWorkyard",false):return {}
 	var center:=preload("res://scripts/house_plan_collision.gd").origin(plan)
 	# The parity of the address and household records a stable first
