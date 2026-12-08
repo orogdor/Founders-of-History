@@ -79,6 +79,7 @@ static func fit(plan: Dictionary, position: Vector2, yaw: float, nav: LocalNavig
 	if party!=0. and parcel.size()>=3:
 		core_box=bounds(floors).grow_individual(PARTY_MARGIN if party<0. else .42,.42,PARTY_MARGIN if party>0. else .42,.42)
 	var core:=transform_poly(rect_points(core_box),position,yaw)
+	if plan.get("plotRoof",false):core=transform_poly(floors,position,yaw)
 	var front:=(align_front(plan)-origin)*factor+offset
 	var width:float=[1.85,2.45,3.2][int(plan.siteShape)]
 	var front_z:=maxf(front.y+1.35,core_box.end.y+.7)
@@ -88,9 +89,16 @@ static func fit(plan: Dictionary, position: Vector2, yaw: float, nav: LocalNavig
 	var lot:=transform_poly(PackedVector2Array([Vector2(x0+.8,rear),Vector2(x1-1.2,rear),Vector2(x1,rear+.9),Vector2(x1,front_z-.6),Vector2(x1-.65,front_z),Vector2(x0,front_z),Vector2(x0,rear+.85)]),position,yaw)
 	if parcel.size()>=3:
 		# Keep the boundary wall within the title, even between adjoining yards.
-		var inner:=Geometry2D.offset_polygon(parcel,-.09)
-		if inner.size()!=1 or not Geometry2D.clip_polygons(core,inner[0]).is_empty():return {}
-		lot=inner[0]
+		if plan.get("partyFrontage",false):
+			# Check against the legal title with a millimetre of tolerance for
+			# the two model/world floating-point coordinate conversions.
+			var limit:=Geometry2D.offset_polygon(parcel,.001,Geometry2D.JOIN_MITER)
+			if limit.size()!=1 or not Geometry2D.clip_polygons(core,limit[0]).is_empty():return {}
+			lot=parcel
+		else:
+			var inner:=Geometry2D.offset_polygon(parcel,-.09)
+			if inner.size()!=1 or not Geometry2D.clip_polygons(core,inner[0]).is_empty():return {}
+			lot=inner[0]
 	var desired_area:=area(lot)
 	var box:=bounds(lot)
 	for blocker: PackedVector2Array in blockers:
@@ -103,7 +111,7 @@ static func fit(plan: Dictionary, position: Vector2, yaw: float, nav: LocalNavig
 		# cells reach over that line on the one-metre grid; the neighbour's
 		# title is already a blocker, so only cells well inside this title count.
 		var own:=PackedVector2Array()
-		if party!=0. and parcel.size()>=3:
+		if (party!=0. or plan.get("partyFrontage",false)) and parcel.size()>=3:
 			var shrunk:=Geometry2D.offset_polygon(parcel,-.6)
 			if shrunk.size()==1:own=shrunk[0]
 		# Clip each contiguous blocked run, including the full width of the road cells.
@@ -128,7 +136,7 @@ static func fit(plan: Dictionary, position: Vector2, yaw: float, nav: LocalNavig
 		var width_gain:=minf(2.,(desired_area-area(lot))/maxf(2.,(front_z-rear)*2.))
 		var wider:=fit(plan,position,yaw,nav,blockers,depth,visual,width_gain)
 		if wider.has("parcel") and area(wider.parcel)>area(lot)+.5:return wider
-	if area(lot)-area(core)<[7.,13.,22.][int(plan.siteShape)]: return {}
+	if area(lot)-area(core)<(3. if plan.get("plotRoof",false) else [7.,13.,22.][int(plan.siteShape)]): return {}
 	var usable:=false
 	var usable_core:=Geometry2D.offset_polygon(core,.85)
 	for interior in Geometry2D.offset_polygon(lot,-.85):
@@ -142,7 +150,7 @@ static func fit(plan: Dictionary, position: Vector2, yaw: float, nav: LocalNavig
 		var hit:Variant=Geometry2D.segment_intersects_segment(door,door+ray*48.,lot[i],lot[(i+1)%lot.size()])
 		if hit is Vector2 and door.distance_to(hit)<closest:
 			closest=door.distance_to(hit);gate=hit
-	if not is_finite(closest) or closest<.55: return {}
+	if not is_finite(closest) or closest<(.04 if plan.get("plotRoof",false) else .55): return {}
 	var local_point:=func(p:Vector2)->Vector2: return origin+((p-position).rotated(yaw)-offset)/factor
 	var result:=plan.duplicate(true)
 	result.lotOrigin=Plan.dict_point(origin)

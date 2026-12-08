@@ -228,6 +228,66 @@ static func lanes_for(layout:Dictionary,polygon:PackedVector2Array,block:bool,co
 static func street_plot(at:Vector2,inward:Vector2)->Dictionary:
 	return {"type":"house","x":at.x,"z":at.y,"angle":atan2(inward.x,inward.y),"width":LOT.x,"depth":LOT.y,"streetHome":true,"plannedByCity":true,"interest":0.,"clipped":false,"yardDepth":1.8}
 
+# Retain the street-facing portion of a title where the town boundary cuts
+# across it. Coordinates are stored in the same local frame as drawn plots.
+static func clip_frontage(lot:Dictionary,boundary:PackedVector2Array)->bool:
+	var title:=Market.polygon(lot)
+	if Layout.contains_parcel(boundary,title):return true
+	var centre:=Vector2(lot.x,lot.z)
+	var trimmed:Array[PackedVector2Array]=[]
+	for inner:PackedVector2Array in Geometry2D.offset_polygon(boundary,-.08,Geometry2D.JOIN_MITER):
+		trimmed.append_array(Geometry2D.intersect_polygons(title,inner))
+	for piece:PackedVector2Array in trimmed:
+		if piece.size()<3 or not Geometry2D.is_point_in_polygon(centre,piece):continue
+		if preload("res://scripts/house_free_lot.gd").area(piece)<30.:continue
+		var outline:Array[Dictionary]=[]
+		for vertex:Vector2 in piece:
+			var local:Vector2=(vertex-centre).rotated(float(lot.angle))
+			outline.append({"x":local.x,"y":local.y})
+		lot.outline=outline
+		return true
+	return false
+
+# Cut crossing streets out of a title instead of discarding the whole plot.
+# Keep the part connected to the proposed house and its approach to the lane.
+static func clip_crossing_lanes(lot:Dictionary,door:Vector2,own:Dictionary,lanes:Array)->bool:
+	var title:=Market.polygon(lot)
+	var title_box:=Parcels.box_of(title)
+	var centre:=Vector2(lot.x,lot.z)
+	var approach:=centre.lerp(door,.45)
+	var changed:=false
+	for lane:Dictionary in lanes:
+		if is_same(lane,own):continue
+		var points:PackedVector2Array=lane.points
+		for i in range(1,points.size()):
+			var start:Vector2=points[i-1]
+			var end:Vector2=points[i]
+			if start.distance_squared_to(end)<.01:continue
+			var side:=start.direction_to(end).orthogonal()*2.
+			var street:=PackedVector2Array([start+side,end+side,end-side,start-side])
+			if not title_box.intersects(Parcels.box_of(street)):continue
+			if Geometry2D.intersect_polygons(title,street).is_empty():continue
+			var pieces:=Geometry2D.clip_polygons(title,street)
+			# An enclosed road fragment would be a hole. A land title cannot
+			# represent holes, so leave this candidate for another survey.
+			if pieces.any(func(piece):return Geometry2D.is_polygon_clockwise(piece)):return false
+			var kept:=PackedVector2Array()
+			for piece:PackedVector2Array in pieces:
+				if Geometry2D.is_point_in_polygon(centre,piece) and Geometry2D.is_point_in_polygon(approach,piece):
+					kept=piece
+					break
+			if kept.size()<3 or preload("res://scripts/house_free_lot.gd").area(kept)<30.:return false
+			title=kept
+			title_box=Parcels.box_of(title)
+			changed=true
+	if changed:
+		var outline:Array[Dictionary]=[]
+		for vertex:Vector2 in title:
+			var local:Vector2=(vertex-centre).rotated(float(lot.angle))
+			outline.append({"x":local.x,"y":local.y})
+		lot.outline=outline
+	return true
+
 # Rear courts can abut an existing curtain. Their doors face a lane
 # inside the town, leaving a public approach at towers and gatehouses.
 static func curtain_plots(buildings:Array,polygon:PackedVector2Array)->Array:
@@ -258,6 +318,14 @@ static func frontages(layout:Dictionary,reserve:Variant,polygon:PackedVector2Arr
 	# Towns founded with the compact survey pack their walled quarter.
 	var compact:bool=walled and layout.get("compactStreets",false) and int(layout.age)>=1
 	var lanes:=lanes_for(layout,polygon,block,compact)
+	if layout.get("parcelBlocks",false) and int(layout.age)>0:
+		var result: Array=[]
+		for region in Geometry2D.intersect_polygons(polygon,preload("res://scripts/house_free_lot.gd").rect_points(bounds)):
+			var titles:=preload("res://scripts/urban_blocks.gd").survey(region,lanes,layout.center,offset,walled,Patterns.market_buffer(layout,reserve))
+			for lot:Dictionary in titles:
+				var global_lot:=lot.merged({"x":lot.x+offset.x,"z":lot.z+offset.y},true)
+				if Layout.placement_error(layout,global_lot).is_empty():result.append(lot)
+		return result
 	var ranked:Array=[]
 	var public_square:=Patterns.market_buffer(layout,reserve)
 	# Behind a curtain, short occupied stretches can share a path along the
@@ -308,8 +376,12 @@ static func frontages(layout:Dictionary,reserve:Variant,polygon:PackedVector2Arr
 					var along:=Vector2.RIGHT.rotated(-float(lot.angle)).dot(tangent.normalized())
 					lot.partyHand=(1. if along>0. else -1.)*(1. if index%2==1 else -1.)
 					if public_square.has_area() and Parcels.box_of(Market.polygon(lot)).intersects(public_square):continue
-					if not Layout.contains_parcel(polygon,Market.polygon(lot)) or not Layout.placement_error(layout,lot).is_empty():continue
-					if blocks_lane(at,float(lot.angle),lane,lanes,Vector2(lot.width,lot.depth)):continue
+					if int(layout.age)>=1:
+						if not clip_frontage(lot,polygon):continue
+					elif not Layout.contains_parcel(polygon,Market.polygon(lot)):continue
+					if not Layout.placement_error(layout,lot).is_empty():continue
+					if blocks_lane(at,float(lot.angle),lane,lanes,Vector2(lot.width,lot.depth)):
+						if int(layout.age)<1 or not clip_crossing_lanes(lot,door,lane,lanes):continue
 					lot.x-=offset.x
 					lot.z-=offset.y
 					lot.streetAddress={"lane":lane.key,"station":here,"x":door.x-offset.x,"z":door.y-offset.y}

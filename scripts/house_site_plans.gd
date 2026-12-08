@@ -201,6 +201,7 @@ static func automatic_shapes(id:String, position:Vector2, seed_value:int, stock:
 
 static func base_for_house(building:Dictionary,age:int,stock:Dictionary={})->Dictionary:
 	var saved:Dictionary=building.get("houseDesignV354",{})
+	if saved.get("plotRoof",false):return saved.duplicate(true)
 	var id:=str(saved.get("id",Period.designer_id("house",age)))
 	var position:=Vector2(building.get("x",0.),building.get("z",0.))
 	if int(building.get("housePlanMode",-1))==MANUAL and not saved.has("siteShape"):return Period.get_plan(id)
@@ -217,7 +218,7 @@ static func base_for_house(building:Dictionary,age:int,stock:Dictionary={})->Dic
 	if saved.get("streetLineV1",false) and not saved.get("rooms",[]).is_empty():
 		# A street house was built to its plot. Its as-built rooms, storey
 		# and furnishings are its base plan, not the generic shape.
-		for key in ["rooms","inner","openings","items","modelOrigin","upper","streetProportion","streetStorey","streetWing","streetLineV1"]:
+		for key in ["rooms","inner","openings","items","modelOrigin","upper","streetProportion","streetStorey","streetWing","streetLineV1","plotRoof","floorArea","plotCoverage"]:
 			if saved.has(key):plan[key]=saved[key].duplicate(true) if saved[key] is Dictionary or saved[key] is Array else saved[key]
 			else:plan.erase(key)
 	if saved.has("lotOrigin"):
@@ -595,7 +596,7 @@ static func street_line_position(plan:Dictionary,center:Vector2,yaw:float,frame:
 	var along:=(float(frame.left)+float(frame.right))*.5+hand*spare-box.get_center().x
 	return center+frame.inward*(float(frame.front)-.75-box.end.y)+frame.axis*along
 
-static func fit_automatic(id:String, position:Vector2, angles:Array, nav:LocalNavigation, buildings:Array, heights:Array, stock:Dictionary, shapes:Array, visual:=PackedVector4Array(), depth:=4., anchor:=false, inside:=Callable(), clear:=Callable(), parcel:=PackedVector2Array(),strict_parcel:=false,strict_larger:=false,street_front:=false,party:=0.)->Dictionary:
+static func fit_automatic(id:String, position:Vector2, angles:Array, nav:LocalNavigation, buildings:Array, heights:Array, stock:Dictionary, shapes:Array, visual:=PackedVector4Array(), depth:=4., anchor:=false, inside:=Callable(), clear:=Callable(), parcel:=PackedVector2Array(),strict_parcel:=false,strict_larger:=false,street_front:=false,party:=0.,zone:="")->Dictionary:
 	var blockers:Array=[]
 	var Fort:=preload("res://scripts/fortress_frontage.gd")
 	var Parcel:=preload("res://scripts/urban_building_parcels.gd")
@@ -617,6 +618,16 @@ static func fit_automatic(id:String, position:Vector2, angles:Array, nav:LocalNa
 			if lot.size()>=3:blockers.append(lot)
 			elif b.type=="house":blockers.append(Parcel.outline(b,Period.age_of(id)))
 	var material:=recipe(stock)
+	if zone!="" and not shapes.is_empty() and not angles.is_empty() and parcel.size()>=3:
+		var yaw:=float(angles[0])
+		var shape:=int(shapes[0])
+		var candidate:=preload("res://scripts/plot_house.gd").draw(design(id,shape,material),parcel,position,yaw,zone)
+		if not candidate.is_empty() and level_plan(candidate,position,yaw,heights,visual):
+			var fit:=FreeLot.fit(candidate,position,yaw,nav,blockers,depth,visual,0.,parcel,party)
+			if not fit.is_empty() and (not inside.is_valid() or inside.call(fit.parcel)):
+				fit.shape=shape
+				fit.yaw=yaw
+				return fit
 	for shape:int in shapes:
 		var plan:=design(id,shape,material)
 		var plans:Array[Dictionary]=[plan]

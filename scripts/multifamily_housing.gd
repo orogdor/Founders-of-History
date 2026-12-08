@@ -10,15 +10,26 @@ const Economy=preload("res://scripts/economy_rules.gd")
 # existing houses. The probability makes this an occasional urban infill.
 static func offer(state:Dictionary,city:Dictionary,position:Vector2,shape:int,plan:Dictionary,quote:Dictionary,stock:Dictionary,wallet:Dictionary)->bool:
  var team:=int(city.team)
- if int(state.ages[team])!=2 or "iron_markets" not in state.research[team].known:return false
+ var era:=int(state.ages[team])
+ if era<2 or "iron_markets" not in state.research[team].known:return false
+ if era>2 and not plan.get("plotRoof",false):return false
  if float(city.economy.realms[team].pop)<24. or shape!=1 or plan.has("upper"):return false
  if posmod(hash(Vector2i(position.round())),3)!=0:return false
- if plan.get("rooms",[]).size()<2:return false
+ if plan.get("rooms",[]).size()<2 and not plan.get("plotRoof",false):return false
  var combined:Dictionary=quote.cost.duplicate()
  for good:String in quote.cost:
   combined[good]=float(combined.get(good,0.))+ceilf(float(quote.cost[good])*.6)
  var fee:=Budget.price(combined)
  if Budget.savings(wallet)<fee or not Economy.can_afford(stock,combined):return false
+ if plan.get("plotRoof",false):
+  var top:=preload("res://scripts/plot_house.gd").upper_floor(plan)
+  if top.is_empty():return false
+  plan.upper=top
+  plan.urbanTenementV1=true
+  quote.cost=combined
+  quote.fee=fee
+  quote.label+=" · "+TranslationServer.translate("upper rental room")
+  return true
  var room:Dictionary=plan.rooms[1]
  if room.get("type","")!="rect":return false
  var a:=Vector2(float(room.a.x),float(room.a.y))

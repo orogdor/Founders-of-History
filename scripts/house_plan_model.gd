@@ -246,6 +246,10 @@ func rebuild(design: Dictionary,variation:=0) -> void:
   if not overlap:
    set_roof_vents(lower_poly,design,geometry.floors)
    var roof_start:=get_child_count()
+   if design.get("plotRoof",false):
+    add_plot_roof(lower_poly,HomeStructure.room_height(room,height),design)
+    mark_roof_parts(roof_start)
+    continue
    var period_roof:=PeriodRoofs.build(self,room,design,height) if age>=3 else false
    if not iron_family.is_empty() or design.get("renewedTileRoof",false):
     if design.get("build","")=="tower" and design.get("roofForm","")=="battlement":
@@ -1201,6 +1205,47 @@ func add_l_roof_gable(a: Vector3,b: Vector3,peak: Vector3,seat: float,direction:
   add_pole(mid+Vector3.DOWN*0.075,peak+outward*0.014-Vector3.UP*0.08,0.046,"wood")
   add_pole(a+outward*0.018,b+outward*0.018,0.043,"wood")
 
+# Two roof planes share a ridge. Clip both planes against the actual floor
+# polygon, including re-entrant corners above rear courts.
+func add_plot_roof(poly:PackedVector2Array,wall_top:float,design:Dictionary)->void:
+ var bounds:=preload("res://scripts/house_free_lot.gd").bounds(poly)
+ var ridge:=bounds.get_center().y
+ var rise:=clampf(bounds.size.y/Plan.PX_PER_M*.24*clampf(float(design.get("roofHeight",100))/100.,.55,1.5),.3,1.8)
+ if design.get("roofForm") in ["flat","terrace","earthenShed"]:rise*=.17
+ var elevation:=func(p:Vector2):return wall_top+.06+rise*(1.-absf(p.y-ridge)/(bounds.size.y*.5))
+ var roof:=SurfaceTool.new()
+ roof.begin(Mesh.PRIMITIVE_TRIANGLES)
+ roof.set_material(roof_surface_material())
+ for side in [-1,1]:
+  var half:=Rect2(bounds.position-Vector2.ONE,bounds.size+Vector2.ONE*2.)
+  if side<0:half.end=Vector2(half.end.x,ridge)
+  else:half=Rect2(Vector2(half.position.x,ridge),Vector2(half.size.x,half.end.y-ridge))
+  for piece in Geometry2D.intersect_polygons(poly,preload("res://scripts/house_free_lot.gd").rect_points(half)):
+   for index in Geometry2D.triangulate_polygon(piece):
+    var point:=piece[index]
+    roof.set_uv(point/Plan.PX_PER_M)
+    roof.add_vertex(local(point,elevation.call(point)))
+ # Close the triangular gable ends, splitting any edge at the ridge.
+ for i in poly.size():
+  var a:=poly[i]
+  var b:=poly[(i+1)%poly.size()]
+  var edge:=PackedVector2Array([a])
+  if (a.y-ridge)*(b.y-ridge)<0.:edge.append(a.lerp(b,(ridge-a.y)/(b.y-a.y)))
+  edge.append(b)
+  for j in range(1,edge.size()):
+   var u:=edge[j-1]
+   var v:=edge[j]
+   var up:=local(u,elevation.call(u))
+   var vp:=local(v,elevation.call(v))
+   for vertex:Vector3 in [local(u,wall_top),up,vp,local(u,wall_top),vp,local(v,wall_top)]:
+    roof.set_uv(Vector2(vertex.x+vertex.z,vertex.y))
+    roof.add_vertex(vertex)
+ roof.generate_normals()
+ var node:=MeshInstance3D.new()
+ node.mesh=roof.commit()
+ node.name="PlotRoof"
+ add_child(node)
+
 func add_roof(room: Dictionary,design: Dictionary,lift: float,walls: Array,era: int,eave_openings: Array) -> void:
  var roof_form:=str(design.get("roofForm","gable"))
  if room.type=="free" and roof_form=="hip" and int(design.get("siteShape",-1))==1:
@@ -1599,7 +1644,19 @@ static func from_design(design: Dictionary,variation:=0,compact:=false) -> Node3
   cache_order.erase(key);cache_order.append(key)
   return model_cache[key].duplicate()
  var source:Node3D=load("res://scripts/house_plan_model.gd").new();source.rebuild(design,variation)
- if batch:PeriodBatches.compact(source)
+ if batch:
+  PeriodBatches.compact(source)
+  if design.get("plotRoof",false):
+   # Small furnishings and joints disappear at overview distance. Keep
+   # the roof, facade, yard and stairs visible across the entire tile.
+   for node in source.find_children("*","MeshInstance3D",true,false):
+    if node.name.begins_with("Item_") or node.get_meta("period_static","") in ["peg","hinge","handle"]:
+     node.visibility_range_end=75.
+     node.visibility_range_end_margin=5.
+   for item in source.find_children("Item_*","Node3D",true,false):
+    for mesh in item.find_children("*","MeshInstance3D",true,false):
+     mesh.visibility_range_end=75.
+     mesh.visibility_range_end_margin=5.
  model_cache[key]=source;cache_order.append(key)
  while cache_order.size()>24:
   var oldest:String=cache_order.pop_front();model_cache[oldest].free();model_cache.erase(oldest)

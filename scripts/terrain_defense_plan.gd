@@ -37,6 +37,31 @@ static func radius(angle:float,hall:Vector2,core:Array,base_x:float,base_z:float
   var p:=point(b)-hall;var along:=p.x*c+p.y*s;var across:=absf(-p.x*s+p.y*c)
   if along>0 and across<19:r=maxf(r,along+17)
  return r+extra
+# The first occupied quarter defines the curtain. Use title corners where
+# available so an angled house or a rear court stays on the defended side.
+static func developed_boundary(core:Array)->PackedVector2Array:
+ var corners:=PackedVector2Array()
+ for building:Dictionary in core:
+  var centre:=point(building)
+  var title:Array=building.get("retainedLot",[])
+  if title.size()>=3:
+   var yaw:=-float(building.get("buildingRotationV228",0.))
+   for vertex:Dictionary in title:corners.append(centre+Vector2(vertex.x,vertex.y).rotated(yaw))
+  else:
+   var size:=10. if building.type=="hall" or building.type=="market" else 5.
+   for delta:Vector2 in [Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1)]:corners.append(centre+delta*size)
+ var hull:=Geometry2D.convex_hull(corners)
+ if hull.size()<4:return PackedVector2Array()
+ hull.resize(hull.size()-1)
+ var margin:=Geometry2D.offset_polygon(hull,8.,Geometry2D.JOIN_ROUND)
+ return margin[0] if margin.size()==1 else PackedVector2Array()
+
+static func occupied_radius(boundary:PackedVector2Array,origin:Vector2,direction:Vector2)->float:
+ for i in boundary.size():
+  var hit:Variant=Geometry2D.segment_intersects_segment(origin,origin+direction*4096.,boundary[i],boundary[(i+1)%boundary.size()])
+  if hit is Vector2:return origin.distance_to(hit)
+ return 26.
+
 static func ray_limit(angle:float,hall:Vector2,range_x:float,range_z:float)->float:
  var c:=cos(angle);var s:=sin(angle)
  var tx:=INF if absf(c)<0.000001 else ((range_x if c>0 else -range_x)-hall.x)/c
@@ -85,9 +110,11 @@ static func plan(city:Dictionary,buildings:Array,seed:int,passable:Callable,feat
  var base_x:=48+hash_(seed,2)*7
  var base_z:=43+hash_(seed,3)*8
  var range_x:=112.5*(24 if wide else 1);var range_z:=97.5*(24 if wide else 1);var anchor:Variant=null
+ var developed:=developed_boundary(core) if houses>=3 else PackedVector2Array()
  var rays:=[]
  for i in 32:
   var a:=i*TAU/32;var base:=radius(a,origin,core,base_x,base_z,phase,extra);var limit:=ray_limit(a,origin,range_x,range_z)
+  if not developed.is_empty():base=occupied_radius(developed,origin,Vector2.from_angle(a))+extra
   var hit:Variant=barrier(origin,a,minf(base+64,limit+3),passable,feature)
   rays.append({"radius":base,"limit":limit,"barrier":hit})
   if hit==null or hit.r<24:continue
@@ -98,7 +125,7 @@ static func plan(city:Dictionary,buildings:Array,seed:int,passable:Callable,feat
   var angle:=i*TAU/32;var ray:Dictionary=rays[i];var base:float=ray.radius;var limit:float=ray.limit
   # A cliff-backed enclosure needs the original anchor distances and
   # enough space for towers beside the few usable land approaches.
-  if anchor==null and spare>0.:base=radius(angle,origin,core,base_x-6.*spare,base_z-5.*spare,phase,extra)
+  if developed.is_empty() and anchor==null and spare>0.:base=radius(angle,origin,core,base_x-6.*spare,base_z-5.*spare,phase,extra)
   var r:=minf(maxf(base,26.),limit-5)
   if r<24:return null
   # A shorter scan sees the same first obstacle if it reaches that far.
@@ -108,17 +135,11 @@ static func plan(city:Dictionary,buildings:Array,seed:int,passable:Callable,feat
     if anchor!=null and angle_distance(angle,float(anchor.angle))<PI*0.39:r=minf(maxf(base,float(hit.r)+3),limit+3)
    elif float(hit.r)<=minf(r+2,limit+1):r=minf(r,float(hit.r)-6)
   points.append(origin+Vector2(cos(angle),sin(angle))*r)
- var ranked:=[]
- for i in points.size():
-  var score:=0.0
-  for road in roads:
-   if points[i].distance_to(point(road))<9:score+=float(road.strength)
-  if score>0:ranked.append({"i":i,"score":score})
- ranked.sort_custom(func(a,b):return a.score>b.score)
+ var traffic:=preload("res://scripts/ai_road_gates.gd")
+ var bins:Dictionary=traffic.traffic_buckets(roads)
  var indices:=[]
- for i in mini(4,ranked.size()):indices.append(int(ranked[i].i))
- for i in [0,8,16,24]:
-  if i not in indices:indices.append(i)
+ for i in points.size():
+  if i%8==0 or not traffic.nearby_traffic(bins,dict(points[i])).is_empty():indices.append(i)
  var options:=[]
  for i in indices:
   var p:Vector2=points[i];var previous:Vector2=points[(i+31)%32];var next:Vector2=points[(i+1)%32];var axis:Vector2=(next-previous).normalized()
@@ -132,15 +153,22 @@ static func plan(city:Dictionary,buildings:Array,seed:int,passable:Callable,feat
     if not passable.call(p.x+dx,p.y+dz):dry=false
   if not dry or occupied(slot,buildings,crosses):continue
   var score:=0.0
-  for road in roads:
+  var nearby: Array=traffic.nearby_traffic(bins,slot)
+  var crossing:bool=traffic.road_crosses(slot,nearby)
+  for road:Dictionary in nearby:
    if p.distance_to(point(road))<9:score+=float(road.strength)
   score+=-cos(i*TAU/32-float(anchor.angle)) if anchor!=null else hash_(seed,4+i)
-  options.append({"i":i,"slot":slot,"a":dict(p-axis*3.5),"b":dict(p+axis*3.5),"score":score})
- options.sort_custom(func(a,b):return a.score>b.score)
+  options.append({"i":i,"slot":slot,"a":dict(p-axis*3.5),"b":dict(p+axis*3.5),"score":score,"crossing":crossing})
+ options.sort_custom(func(a,b):return a.score>b.score if a.crossing==b.crossing else a.crossing)
  if options.is_empty():return null
  var gates:Array=[options[0]]
- for option in options:
-  if angle_distance(float(option.i)*TAU/32,float(gates[0].i)*TAU/32)>PI*0.75:gates.append(option);break
+ for option in options.slice(1):
+  if not option.crossing:continue
+  # The same worn road can touch two samples on a bend. It needs one gate.
+  if gates.all(func(g):return point(g.slot).distance_to(point(option.slot))>=18.):gates.append(option)
+ if gates.size()==1:
+  for option in options:
+   if angle_distance(float(option.i)*TAU/32,float(gates[0].i)*TAU/32)>PI*0.75:gates.append(option);break
  var outline:=[]
  for i in points.size():
   var opening:Variant=null
@@ -184,7 +212,23 @@ static func plan(city:Dictionary,buildings:Array,seed:int,passable:Callable,feat
  for b in core:
   if not inside(point(b),outline):return null
  var towers:=[]
- for target in [4,12,20,28]:
+ # Survey by distance along the curtain. Within each stretch give a bend
+ # precedence over a flat face halfway along it.
+ var stations:=[0.]
+ for i in points.size():stations.append(float(stations.back())+points[i].distance_to(points[(i+1)%points.size()]))
+ var perimeter:=float(stations.back())
+ var count:=clampi(roundi(perimeter/66.),4,12)
+ for sector in count:
+  var target:=0
+  var best:=-INF
+  var middle:=(sector+.5)*perimeter/count
+  for i in points.size():
+   var distance:=absf(float(stations[i])-middle)
+   if distance>perimeter/(count*2.):continue
+   var incoming:Vector2=points[(i+31)%32].direction_to(points[i])
+   var outgoing:Vector2=points[i].direction_to(points[(i+1)%32])
+   var score:=absf(incoming.angle_to(outgoing))-distance*count/perimeter*.65
+   if score>best:best=score;target=i
   var goal:Vector2=points[target];var candidates:=curtains.duplicate();candidates.sort_custom(func(a,b):return point(a).distance_to(goal)<point(b).distance_to(goal))
   for section in candidates:
    var choice={"x":section.x,"z":section.z,"type":tower,"wallAxis":section.get("wallAxis",0),"wallAngleV175":Wall.Profile.angle(section),"plannedDefense":true,"wallTowerV179":true};var ok:=true

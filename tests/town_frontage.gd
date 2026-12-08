@@ -56,6 +56,20 @@ func _initialize()->void:
 	open.paint(4,0,1.0,4.0,false)
 	check(Ground.connection(open,Vector2.ZERO,path_cells,[])==Vector2.ZERO,"No path through the wall")
 	var survey=preload("res://scripts/historical_streets.gd")
+	var edge_lot:Dictionary=survey.street_plot(Vector2.ZERO,Vector2.DOWN)
+	var edge_boundary:=PackedVector2Array([Vector2(-20,-20),Vector2(3,-20),Vector2(5,20),Vector2(-20,20)])
+	check(survey.clip_frontage(edge_lot,edge_boundary) and edge_lot.has("outline"),"A frontage is clipped to an irregular town boundary")
+	var clipped_title:PackedVector2Array=preload("res://scripts/land_market.gd").polygon(edge_lot)
+	check(Geometry2D.clip_polygons(clipped_title,edge_boundary).is_empty(),"The clipped title stays inside the town boundary")
+	var crossing_lot:Dictionary=survey.street_plot(Vector2.ZERO,Vector2.DOWN)
+	var own_lane:Dictionary={"points":PackedVector2Array([Vector2(-20,8),Vector2(20,8)])}
+	var crossing_lane:Dictionary={"points":PackedVector2Array([Vector2(4,-20),Vector2(4,20)])}
+	check(survey.clip_crossing_lanes(crossing_lot,Vector2(0,8),own_lane,[own_lane,crossing_lane]) and crossing_lot.has("outline"),"A crossing lane cuts the title into an accessible frontage")
+	var crossing_title:PackedVector2Array=preload("res://scripts/land_market.gd").polygon(crossing_lot)
+	check(Geometry2D.intersect_polygons(crossing_title,PackedVector2Array([Vector2(2,-20),Vector2(6,-20),Vector2(6,20),Vector2(2,20)])).is_empty(),"The crossing street remains unobstructed")
+	var blocked_lot:Dictionary=survey.street_plot(Vector2.ZERO,Vector2.DOWN)
+	var blocked_lane:Dictionary={"points":PackedVector2Array([Vector2(0,-20),Vector2(0,20)])}
+	check(not survey.clip_crossing_lanes(blocked_lot,Vector2(0,8),own_lane,[own_lane,blocked_lane]),"A street through the proposed house rejects the frontage")
 	var outline:=PackedVector2Array([Vector2(-78,-67),Vector2(69,-65),Vector2(82,51),Vector2(7,70),Vector2(-74,54)])
 	var layout:={"center":Vector2.ZERO,"slots":[],"gates":[{"x":64.,"z":-48.}],"age":2,"streetEra":1,"streetBearing":-.48}
 	var ground=func(p:Vector2):return {"height":0.,"passable":p.y<=-3.}

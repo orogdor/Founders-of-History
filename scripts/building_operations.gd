@@ -68,6 +68,13 @@ static func remap_index(value: Variant,removed: int,hall: int) -> Variant:
 	return maxi(0,hall) if index==removed else index-1 if index>removed else index
 
 static func household_extension(plan:Dictionary,age:=0)->Dictionary:
+	if plan.get("plotRoof",false) and Housing.upper_storey_allowed(age) and not plan.has("upper"):
+		var storey:=preload("res://scripts/plot_house.gd").upper_floor(plan)
+		if not storey.is_empty():
+			var expanded:=plan.duplicate(true)
+			expanded.upper=storey
+			var area:=float(plan.get("floorArea",32.))
+			return {"design":expanded,"materials":{"wood":ceili(area*.22),"clay":ceili(area*.10)},"label":TranslationServer.translate("Upper-floor bedroom")}
 	var props:=preload("res://scripts/city_properties.gd")
 	var bed:=props.free_place(plan,"bed")
 	if not bed.is_empty():

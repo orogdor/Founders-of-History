@@ -56,6 +56,11 @@ static func furniture_fits(shell:Dictionary,target:Dictionary)->Dictionary:
 			if not clear:continue
 			for wall:Dictionary in shell.get("inner",[]):
 				if wall.get("a") is Dictionary and wall.get("b") is Dictionary and p.distance_to(Geometry2D.get_closest_point_to_segment(p,Geometry.point(wall.a),Geometry.point(wall.b)))<24.:clear=false;break
+			var passage:Array=shell.get("coveredPassage",[])
+			for segment in range(1,passage.size()):
+				var a:=Geometry.point(passage[segment-1])
+				var b:=Geometry.point(passage[segment])
+				if p.distance_to(Geometry2D.get_closest_point_to_segment(p,a,b))<40.:clear=false;break
 			if not clear:continue
 			var copy:=item.duplicate(true);copy.point={"x":p.x,"y":p.y}
 			placed.append(copy);occupied.append(p);found=true;break

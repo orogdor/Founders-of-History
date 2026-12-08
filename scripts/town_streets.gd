@@ -139,6 +139,21 @@ static func frontage_route(nav:LocalNavigation,link:Dictionary,start:Dictionary,
   result.append_array(leg if result.is_empty() else leg.slice(1))
  return result
 
+# Only occupied frontage wears into a street. Its surveyed width and ends
+# are saved with the house so growth across a bend never paints a shortcut.
+static func wear_frontage(nav:LocalNavigation,building:Dictionary,weight:float)->void:
+ var address:Dictionary=building.get("streetAddress",{})
+ if not address.has("from") or not address.has("to"):return
+ var a:=Vector2(address.from.x,address.from.z)
+ var b:=Vector2(address.to.x,address.to.z)
+ var normal:=a.direction_to(b).orthogonal()
+ var strips:=clampi(roundi(address.width),1,8)
+ for strip in strips:
+  var offset:=normal*((strip+.5)/strips-.5)*float(address.width)
+  var start:={"x":a.x+offset.x,"z":a.y+offset.y}
+  var end:={"x":b.x+offset.x,"z":b.y+offset.y}
+  nav.record_traffic(start,end,weight/strips)
+
 static func traveled(nav: LocalNavigation,link: Dictionary,weight: float) -> int:
  var route: Variant=link.get("route") if int(link.get("navRevision",-1))==nav.revision else null
  if route==null:
@@ -181,6 +196,8 @@ static func tick(parent: Dictionary,dt: float,runtime_for: Callable,now: float) 
     var at:=float(delivery.get("at",-INF))
     if now>=at and now-at<180.:usage*=1.45
    traveled(nav,link,traffic*usage)
+   wear_frontage(nav,link.from,traffic)
+   wear_frontage(nav,link.to,traffic)
 
 static func traffic_budget(link_count:int)->int:
  return mini(link_count,clampi(ceili(float(link_count)/16.),2,8))

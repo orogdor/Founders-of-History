@@ -70,6 +70,12 @@ static func local_bounds(building:Dictionary,age:int)->Rect2:
 	return Rect2(rect.position*scale,rect.size*scale)
 
 static func outline(building:Dictionary,age:int,margin:=0.)->PackedVector2Array:
+	if building.get("houseDesignV354",{}).get("plotRoof",false):
+		var rooms:=rooms_outline(building)
+		if rooms.size()==1:
+			if margin==0.:return rooms[0]
+			var buffered:=Geometry2D.offset_polygon(rooms[0],margin,Geometry2D.JOIN_MITER)
+			if buffered.size()==1:return buffered[0]
 	var rect:=local_bounds(building,age).grow(margin)
 	var at:=Vector2(building.x,building.z)
 	var yaw:=-float(building.get("buildingRotationV228",building.get("shoreAngle",0.)))

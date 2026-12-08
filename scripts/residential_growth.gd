@@ -105,6 +105,12 @@ static func row_ends(buildings:Array,index:Dictionary,hamlet:bool)->Array:
 						distance=d
 						best=lot
 			if best.is_empty():continue
+			if best.has("urbanZone"):
+				var surveyed:=best.duplicate(true)
+				surveyed.streetAddress.lane=address.lane
+				ends.append(surveyed)
+				occupied[key]=true
+				continue
 			# Titles of different widths meet at the side without intersecting.
 			shift=axis*hand*((occupied_width+float(best.width))*.5+.01)
 			at=base+shift
@@ -226,6 +232,7 @@ static func offer(host:Node,city:Dictionary)->void:
 	if not city.has("foundingStreet"):
 		var seed_value:=hash([int(host.game.seed),center_tile])
 		city.foundingStreet={"bearing":Streets.bearing(layout.center,layout.gates,seed_value),"seed":seed_value,"age":age,"compactV1":true}
+	layout.parcelBlocks=age>=1
 	layout.streetBearing=float(city.foundingStreet.bearing)
 	layout.streetSeed=int(city.foundingStreet.seed)
 	layout.streetEra=int(city.foundingStreet.age)
@@ -236,13 +243,19 @@ static func offer(host:Node,city:Dictionary)->void:
 	if core_runtime.get("frontageStamp")!=stamp:
 		core_runtime.frontageStamp=stamp
 		core_runtime.frontages=[]
+		core_runtime.surveyTiles=town_tiles.keys()
+		core_runtime.surveyTileIndex=0
+		core_runtime.frontageCursor=0
+	if int(core_runtime.get("surveyTileIndex",0))<core_runtime.get("surveyTiles",[]).size():
+		var survey_tile:Vector2i=core_runtime.surveyTiles[core_runtime.surveyTileIndex]
+		core_runtime.surveyTileIndex+=1
+		var offset:=Vector2(survey_tile-center_tile)*Vector2(225.,195.)
 		for outline:PackedVector2Array in layout.packedOutlines:
 			var quarter:=layout if outline==layout.inner else layout.merged({"streetEra":age},true)
-			for tile:Vector2i in town_tiles:
-				var offset:=Vector2(tile-center_tile)*Vector2(225.,195.)
-				for lot:Dictionary in inner_frontages(quarter,reserve,outline,offset):
-					lot.streetAddress.lane=("core/" if outline==layout.inner else "borough/")+str(lot.streetAddress.lane)
-					core_runtime.frontages.append({"tile":tile,"lot":lot})
+			for lot:Dictionary in inner_frontages(quarter,reserve,outline,offset):
+				lot.streetAddress.lane=("core/" if outline==layout.inner else "borough/")+str(lot.streetAddress.lane)
+				core_runtime.frontages.append({"tile":survey_tile,"lot":lot})
+		if core_runtime.surveyTileIndex<core_runtime.surveyTiles.size():return
 		core_runtime.mappedFrontages=core_runtime.frontages.size()
 		core_runtime.wornSurveyDone=false
 		core_runtime.frontageCursor=0
@@ -333,6 +346,7 @@ static func offer(host:Node,city:Dictionary)->void:
 		var global_site:Dictionary={"type":"house","x":point.x+(int(ctx.c)-int(city.c))*225.,"z":point.y+(int(ctx.r)-int(city.r))*195.}
 		if reserve is Dictionary and absf(global_site.x-reserve.x)<18. and absf(global_site.z-reserve.z)<17.:continue
 		if not survey_frontages or attempt<wall_attempts+row_attempts:
+			if lot.has("outline"):global_site.outline=lot.outline
 			global_site.angle=lot.angle
 			global_site.width=lot.width
 			global_site.depth=lot.depth

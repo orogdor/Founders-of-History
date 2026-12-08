@@ -347,7 +347,7 @@ func add_herd_fences(building: Dictionary, shared:Variant=null) -> void:
 
 # An occupied courtyard has walkable space between its house and street
 # gate. The general bounding box would block that space on diagonal plots.
-func paint_courtyard_rooms(building:Dictionary)->void:
+func paint_courtyard_rooms(building:Dictionary,passage_cells:Dictionary)->void:
 	var plan:Dictionary=building.houseDesignV354
 	var fit:Dictionary=preload("res://data/building_fits.json").data[plan.id]
 	var scale:=Vector2(fit.scale[0],fit.scale[2])/FenceGeometry.PX_PER_M
@@ -355,6 +355,19 @@ func paint_courtyard_rooms(building:Dictionary)->void:
 	var origin:=FenceCollision.origin(plan)
 	var position:=Vector2(building.x,building.z)
 	var yaw:=-float(building.get("buildingRotationV228",0.))
+	var path:=PackedVector2Array()
+	for vertex:Dictionary in plan.get("coveredPassage",[]):
+		path.append(position+((FenceGeometry.point(vertex)-origin)*scale+offset).rotated(yaw))
+	var openings:Dictionary={}
+	for i in range(1,path.size()):
+		var start:=path[i-1]
+		var end:=path[i]
+		var steps:=maxi(1,ceili(start.distance_to(end)*2.))
+		for j in range(steps+1):
+			var at:=start.lerp(end,float(j)/steps)
+			for z in range(floori(at.y-.85),ceili(at.y+.85)+1):
+				for x in range(floori(at.x-.85),ceili(at.x+.85)+1):
+					if at.distance_squared_to(Vector2(x,z))<=.75:openings[index(x,z)]=true
 	for room:Dictionary in plan.rooms:
 		var footprint:=FenceGeometry.room_polygon(room)
 		if footprint.size()<3:continue
@@ -365,10 +378,13 @@ func paint_courtyard_rooms(building:Dictionary)->void:
 			for z in range(ceili(box.position.y),floori(box.end.y)+1):
 				for x in range(ceili(box.position.x),floori(box.end.x)+1):
 					var cell:=index(x,z)
-					if cell>=0 and Geometry2D.is_point_in_polygon(Vector2(x,z),poly):mask[cell]=0
+					if cell>=0 and Geometry2D.is_point_in_polygon(Vector2(x,z),poly):
+						if openings.has(cell):passage_cells[cell]=true
+						else:mask[cell]=0
 
 func rebuild(buildings: Array,resources: Array) -> void:
 	var courtyard_sites:Array=[]
+	var passage_cells:Dictionary={}
 	var previous_mask:=mask
 	var previous_components:=access_components
 	var previous_graph_revision:=walking_revision
@@ -408,11 +424,12 @@ func rebuild(buildings: Array,resources: Array) -> void:
 			continue
 		# A street-line town house blocks its real rooms, not a generic box.
 		# The rotated box of a small house reached into neighbouring plots.
-		if b.type=="house" and b.get("houseDesignV354",{}).get("streetLineV1",false) and not b.houseDesignV354.get("rooms",[]).is_empty():
-			paint_courtyard_rooms(b)
+		if (b.type=="house" or b.get("houseDesignV354",{}).get("plotRoof",false)) and b.get("houseDesignV354",{}).get("streetLineV1",false) and not b.houseDesignV354.get("rooms",[]).is_empty():
+			paint_courtyard_rooms(b,passage_cells)
+			if b.get("ready",true) and not b.houseDesignV354.get("fences",[]).is_empty():courtyard_sites.append(b)
 			continue
 		if b.type=="house" and b.get("ready",true) and b.get("houseDesignV354",{}).get("fences",[]).any(func(f):return f.get("domesticWall",false)):
-			paint_courtyard_rooms(b)
+			paint_courtyard_rooms(b,passage_cells)
 			courtyard_sites.append(b)
 			continue
 		var size: Variant = clearance(b)
@@ -422,6 +439,7 @@ func rebuild(buildings: Array,resources: Array) -> void:
 			paint(resource.x,resource.z,3.0,3.0,true)
 	# Trees can be cleared for construction. Keep them in the walking mask.
 	site_mask=mask.duplicate()
+	for cell in passage_cells:site_mask[cell]=0
 	# Keep the former building clearance when surveying land for a new site.
 	for b:Dictionary in courtyard_sites:
 		var extent:Dictionary=clearance(b)
@@ -577,7 +595,8 @@ func preserves_access(candidate: Dictionary,buildings: Array,workers: Dictionary
 	var first := Vector2i(ceili(float(candidate.x)-bounds.rx),ceili(float(candidate.z)-bounds.rz))
 	var last := Vector2i(floori(float(candidate.x)+bounds.rx),floori(float(candidate.z)+bounds.rz))
 	var footprint := Rect2i(first,last-first+Vector2i.ONE)
-	if not footprint.has_point(Vector2i(from.x,from.z)) and open_perimeter(footprint):
+	var fitted:bool=candidate.get("houseDesignV354",{}).get("plotRoof",false)
+	if not fitted and not footprint.has_point(Vector2i(from.x,from.z)) and open_perimeter(footprint):
 		# A closed ring of open cells can carry every crossing path around
 		# the footprint, provided none of the endpoints is inside it.
 		var covered := (doors+occupants).any(func(anchor):
@@ -587,7 +606,7 @@ func preserves_access(candidate: Dictionary,buildings: Array,workers: Dictionary
 	label_access_components()
 	var start:=index(from.x,from.z);var baseline:=access_components[start];var targets: Dictionary={}
 	var blocked:PackedByteArray
-	if candidate.type in FortProfile.TYPES:
+	if fitted or candidate.type in FortProfile.TYPES:
 		var probe:=clone_for_agent();probe.base=mask.duplicate();probe.rebuild([candidate],[]);blocked=probe.mask
 	else:
 		blocked=mask.duplicate()
