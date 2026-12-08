@@ -2270,11 +2270,27 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2, offer
 			var street_home:bool=offer.get("streetHome",false)
 			var prestige_lot:bool=not offer.is_empty() and (minf(offer.width,offer.depth)>=30. or (age in [1,2] and street_home and offer.width>=16. and offer.depth>=8.9))
 			var shapes:Array=[0] if age==0 and street_home else FamilyBudget.shapes(age,wallet,stock,prestige_lot,street_home)
-			house_choice=HouseSites.fit_automatic(id,requested,angles,nav,physical,runtime.heights,stock,shapes,runtime.visual,house_yard_depth if offer.is_empty() else float(offer.get("yardDepth",4.)),offer.is_empty(),Callable(),Callable(),LandMarket.polygon(offer) if custom or street_home else PackedVector2Array(),custom,street_home)
+			house_choice={}
+			if street_home and age>=1:
+				# Town houses stand on the street line of their plot.
+				house_choice=HouseSites.fit_automatic(id,requested,angles,nav,physical,runtime.heights,stock,shapes,runtime.visual,float(offer.get("yardDepth",4.)),false,Callable(),Callable(),LandMarket.polygon(offer),false,true,true)
+			if house_choice.is_empty() or house_choice.has("error"):
+				house_choice=HouseSites.fit_automatic(id,requested,angles,nav,physical,runtime.heights,stock,shapes,runtime.visual,house_yard_depth if offer.is_empty() else float(offer.get("yardDepth",4.)),offer.is_empty(),Callable(),Callable(),LandMarket.polygon(offer) if custom or street_home else PackedVector2Array(),custom,street_home)
 			if not house_choice.has("error"):
 				requested=house_choice.point
 				house_choice.family=family
 				house_choice.quote=FamilyBudget.quote(age,house_choice.shape,stock,wallet,{},offer.get("streetHome",false))
+				if house_choice.design.get("streetStorey",false):
+					# The upper floor needs more timber, boards and wall material.
+					var storey:Dictionary=house_choice.quote.cost.duplicate()
+					for good:String in house_choice.quote.cost:storey[good]=float(storey[good])+ceilf(float(house_choice.quote.cost[good])*HouseSites.UPPER_SHARE)
+					if FamilyBudget.savings(wallet)>=FamilyBudget.price(storey) and Economy.can_afford(stock,storey):
+						house_choice.quote.cost=storey
+						house_choice.quote.fee=FamilyBudget.price(storey)
+						house_choice.quote.label+=" · "+tr("upper storey")
+					else:
+						house_choice.design.erase("upper")
+						house_choice.design.erase("streetStorey")
 				if street_home and age>=1:
 					var multifamily:=preload("res://scripts/multifamily_housing.gd").offer(game,parent,requested,int(house_choice.shape),house_choice.design,house_choice.quote,stock,wallet)
 					house_choice.design.yardEnclosureV1="walled" if not multifamily and FamilyBudget.add_courtyard_wall(house_choice.quote,stock,wallet,house_choice.design) else "open"

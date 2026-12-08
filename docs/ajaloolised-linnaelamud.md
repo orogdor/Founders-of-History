@@ -34,3 +34,41 @@ Need ei ole veel kõik võrreldud mõõdistatud väljakaevamisplaanidega ning ne
 ei tohi esitada täpse ajaloolise mõõdistusena. Samuti ei käsitle see teostus
 veel mitme iseseisva kinnistu või korruse müüki ega eri korterite sisemist
 liikumist.
+
+## Kitsad tänavakrundid ja tänavajoonele ehitatud majad
+
+Pronksi- ja rauaaja tänavakruntidel on nüüd eri laius. Pronksiajal on
+krundid 6,6–12,6 m ja rauaajal 6,2–12,8 m laiad. Umbes iga seitsmes krunt
+on 16,5 m lai. Naaberkrundid jagavad piiri. Kiviaja krundid jäävad ühe
+suurusega. Laiuste valik lähtub Pompeii poodide kitsast tänavafrondist
+(Scriptorivm: kontuuride mediaan 5,8 × 9,4 m) ja elamute laiemast
+krundist (14,7 × 29,5 m). Mängu mõõdud on kokku surutud, mitte
+mõõdistatud koopiad.
+
+Tänavaäärne maja seisab krundi tänavapoolsel joonel ja õu jääb maja
+taha. Gournia linnamajad seisid tihedalt kõrvuti ning paljud olid
+kahekorruselised ([Baikie, lk 129–132](https://www.gutenberg.org/files/19328/19328-h/19328-h.htm#page_130)).
+Pompeii tänavamajades oli kitsas esiruum või pood tänava ääres ja eluruum
+selle taga. Ülakorrusele võis viia eraldi trepp
+([Mau, Pompeii](https://www.gutenberg.org/ebooks/42715)). Mäng kasutab
+sama põrandapinda kolmel kujul:
+
+- **kitsas ja sügav maja**, kus on esiruum ja selle taga eluruum;
+- **pisut sügavam maja**;
+- **lai ja madal maja** laiemal krundil.
+
+Kitsal krundil võib maja saada ülakorruse ja tagaõue välitrepi, kui
+perel on selleks raha ja laos materjali. Ülakorrus maksab ligikaudu 45%
+maja materjalidest lisaks. Kui raha või materjali ei jätku, ehitatakse
+ühekorruseline maja. Pööratud väike maja ei sulge enam navigatsioonis
+suurt ruudukujulist ala, vaid ainult oma tegelikke ruume. Nii jääb
+naaberkrunt kasutatavaks. Varem ehitatud majad ja salvestatud kavandid
+jäävad muutmata.
+
+Kõik need mõõdud ja osakaalud on mängu lähendused. Need ei väida, et
+kõik pronksi- või rauaaja linnamajad olid sellised.
+
+Kui pere ehitab tänavajoonel seisvale majale õuemüüri, ei kulge müür maja
+fassaadi eest. Müür algab maja nurkadest ja õueväravaga on tänavapoolne
+müürilõik maja kõrval. Kui maja täidab krundi laiuse ja väravale ruumi ei
+jää, jääb õu müürita.
