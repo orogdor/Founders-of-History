@@ -271,11 +271,14 @@ static func frontages(layout:Dictionary,reserve:Variant,polygon:PackedVector2Arr
 			# An alternate survey finds infill beside an existing building, while
 			# the first run keeps consecutive neighbours on the same frontage.
 			for infill in (4 if walled else 2):
-				var station:float=5.8+posmod(hash([lane.key,bank]),30)*.1+[0.,5.7,2.85,8.55][infill]
+				var station:float=.35+posmod(hash([lane.key,bank]),30)*.1+[0.,5.7,2.85,8.55][infill]
 				var index:=0
 				while station<float(lane.distances[-1])-3.:
-					var here:=station
-					station+=LOT.x+.06
+					# Neighbouring plots share a boundary; their widths differ.
+					var width:=Patterns.frontage_width(int(layout.age),[lane.key,bank,index+1,infill,int(layout.get("streetSeed",0))],LOT.x)
+					var here:=station+width*.5
+					if here>float(lane.distances[-1])-3.:break
+					station+=width+.06
 					index+=1
 					var door:=sample(lane,here)
 					var tangent:=sample(lane,here+2.)-sample(lane,here-2.)
@@ -296,8 +299,7 @@ static func frontages(layout:Dictionary,reserve:Variant,polygon:PackedVector2Arr
 							if not bounds.has_point(at):continue
 							lot.x=at.x
 							lot.z=at.y
-					if int(layout.age)>=1 and posmod(hash([lane.key,bank,index,"large"]),7)==0:
-						lot.width=16.5
+					lot.width=width
 					if public_square.has_area() and Parcels.box_of(Market.polygon(lot)).intersects(public_square):continue
 					if not Layout.contains_parcel(polygon,Market.polygon(lot)) or not Layout.placement_error(layout,lot).is_empty():continue
 					if blocks_lane(at,float(lot.angle),lane,lanes,Vector2(lot.width,lot.depth)):continue

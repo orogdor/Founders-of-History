@@ -406,6 +406,11 @@ func rebuild(buildings: Array,resources: Array) -> void:
 					if b.get("wallAxis",false):paint(b.x,float(b.z)+side*offset,0.95,post,false)
 					else:paint(float(b.x)+side*offset,b.z,post,0.95,false)
 			continue
+		# A street-line town house blocks its real rooms, not a generic box.
+		# The rotated box of a small house reached into neighbouring plots.
+		if b.type=="house" and b.get("houseDesignV354",{}).get("streetLineV1",false) and not b.houseDesignV354.get("rooms",[]).is_empty():
+			paint_courtyard_rooms(b)
+			continue
 		if b.type=="house" and b.get("ready",true) and b.get("houseDesignV354",{}).get("fences",[]).any(func(f):return f.get("domesticWall",false)):
 			paint_courtyard_rooms(b)
 			courtyard_sites.append(b)

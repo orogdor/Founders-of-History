@@ -23,6 +23,22 @@ static func frontage_depth(age:int,identity:Array)->float:
 	if age<2:return [8.9,10.3,11.3][posmod(hash(identity),3)]
 	return [8.9,9.7,10.3,10.3,11.3,12.8][posmod(hash(identity),6)]
 
+# Street frontages of unequal width. Gournia's town houses were small and
+# packed side by side, Pompeian shops measure about 5.8 m across their
+# outline while houses are much wider (Scriptorivm Pompeii outlines, shop
+# median 5.8 x 9.4 m, house median 14.7 x 29.5 m). The game keeps narrow
+# shop-house plots, ordinary family plots and an occasional wide plot.
+# Widths are compressed game metres and the Stone Age keeps one size.
+const BRONZE_WIDTHS:=[6.6,7.6,8.8,9.8,10.9,12.6]
+const IRON_WIDTHS:=[6.2,7.2,8.4,9.6,10.9,12.8]
+const WIDE_LOT:=16.5
+
+static func frontage_width(age:int,identity:Array,standard:float)->float:
+	if age<1:return standard
+	if posmod(hash(identity+["large"]),7)==0:return WIDE_LOT
+	var widths:Array=BRONZE_WIDTHS if age==1 else IRON_WIDTHS
+	return float(widths[posmod(hash(identity+["width"]),widths.size())])
+
 # A market is part of the street network. Leave an approach and a place
 # where people can turn or gather, rather than filling it with private lots.
 static func market_buffer(layout:Dictionary,existing_reserve:Variant)->Rect2:

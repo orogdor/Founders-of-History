@@ -83,8 +83,81 @@ static func enclose(plan:Dictionary)->bool:
 		for span:Vector2 in spans:
 			if span.y-span.x<=1.:continue
 			walls.append({"kind":"stoneLine","domesticWall":true,"a":Plan.dict_point(a+axis*span.x),"b":Plan.dict_point(a+axis*span.y)})
+	if plan.get("streetLineV1",false):
+		walls=street_front_walls(plan,walls,gate,half_gap)
+		if walls.is_empty():return false
 	plan.fences=walls
 	return not walls.is_empty()
+
+# A street-line house is itself the front of its plot. The yard wall meets
+# its corners instead of running in front of the facade, and the yard gate
+# moves into the remaining front wall beside the house.
+static func street_front_walls(plan:Dictionary,walls:Array,gate:Vector2,half_gap:float)->Array:
+	var house:=Rect2()
+	var first:=true
+	for room:Dictionary in plan.get("rooms",[]):
+		for p:Vector2 in Plan.room_polygon(room):
+			if first:house=Rect2(p,Vector2.ZERO);first=false
+			else:house=house.expand(p)
+	if first:return walls
+	var margin:=1.3*Plan.PX_PER_M/float(Fits.data[plan.id].scale[0])
+	var clear:=house.grow(margin)
+	var kept:Array=[]
+	for wall:Dictionary in walls:
+		if wall.kind=="gateLine":continue
+		var a:=Plan.point(wall.a)
+		var b:=Plan.point(wall.b)
+		var inside:=clip(a,b,clear)
+		if inside.y<=inside.x:
+			kept.append(wall)
+			continue
+		for span:Vector2 in [Vector2(0.,inside.x),Vector2(inside.y,1.)]:
+			if (span.y-span.x)*a.distance_to(b)<=1.:continue
+			var piece:=wall.duplicate(true)
+			piece.a=Plan.dict_point(a.lerp(b,span.x))
+			piece.b=Plan.dict_point(a.lerp(b,span.y))
+			kept.append(piece)
+	# Put the yard gate in the front wall piece nearest the old entrance.
+	var best:=-1
+	var distance:=INF
+	for i in kept.size():
+		var a:=Plan.point(kept[i].a)
+		var b:=Plan.point(kept[i].b)
+		if a.distance_to(b)<half_gap*2.+Plan.PX_PER_M*.4:continue
+		# Only the street side, parallel to the facade, takes the gate.
+		if absf(a.direction_to(b).x)<.8 or (a.y+b.y)*.5<house.end.y-margin:continue
+		var d:=Geometry2D.get_closest_point_to_segment(gate,a,b).distance_to(gate)
+		if d<distance and d<clear.size.length()*.5:
+			distance=d
+			best=i
+	if best<0:return []
+	var wall:Dictionary=kept[best]
+	var a:=Plan.point(wall.a)
+	var b:=Plan.point(wall.b)
+	var middle:=a.lerp(b,.5)
+	var axis:=a.direction_to(b)
+	kept.remove_at(best)
+	kept.append({"kind":"stoneLine","domesticWall":true,"a":wall.a,"b":Plan.dict_point(middle-axis*half_gap)})
+	kept.append({"kind":"gateLine","gateType":"rail","open":true,"a":Plan.dict_point(middle-axis*half_gap),"b":Plan.dict_point(middle+axis*half_gap)})
+	kept.append({"kind":"stoneLine","domesticWall":true,"a":Plan.dict_point(middle+axis*half_gap),"b":wall.b})
+	plan.lotGate=Plan.dict_point(middle)
+	return kept.filter(func(w):return Plan.point(w.a).distance_to(Plan.point(w.b))>1.)
+
+# Parameter interval of segment a-b inside a rectangle (Liang-Barsky).
+static func clip(a:Vector2,b:Vector2,box:Rect2)->Vector2:
+	var t0:=0.
+	var t1:=1.
+	var d:=b-a
+	for edge in [[-d.x,a.x-box.position.x],[d.x,box.end.x-a.x],[-d.y,a.y-box.position.y],[d.y,box.end.y-a.y]]:
+		var p:float=edge[0]
+		var q:float=edge[1]
+		if absf(p)<.000001:
+			if q<0.:return Vector2(1.,0.)
+			continue
+		var r:=q/p
+		if p<0.:t0=maxf(t0,r)
+		else:t1=minf(t1,r)
+	return Vector2(t0,t1)
 
 static func update(b:Dictionary,age:int)->bool:
 	var plan:Dictionary=b.get("houseDesignV354",{})

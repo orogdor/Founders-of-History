@@ -214,6 +214,12 @@ static func base_for_house(building:Dictionary,age:int,stock:Dictionary={})->Dic
 		for key:String in ["rooms","inner","openings","modelOrigin","yard"]:
 			if saved.has(key):plan[key]=saved[key].duplicate(true)
 	if building.get("inheritedHouseLot",false) and saved.get("yard") is Array:plan.yard=saved.yard.duplicate(true)
+	if saved.get("streetLineV1",false) and not saved.get("rooms",[]).is_empty():
+		# A street house was built to its plot. Its as-built rooms, storey
+		# and furnishings are its base plan, not the generic shape.
+		for key in ["rooms","inner","openings","items","modelOrigin","upper","streetProportion","streetStorey","streetWing","streetLineV1"]:
+			if saved.has(key):plan[key]=saved[key].duplicate(true) if saved[key] is Dictionary or saved[key] is Array else saved[key]
+			else:plan.erase(key)
 	if saved.has("lotOrigin"):
 		for key in ["yard","lotOrigin","lotGate","lotArea","wallStyle","familyFinish","yardSurface"]:
 			if saved.has(key):plan[key]=saved[key]
@@ -455,7 +461,134 @@ static func street_house(plan:Dictionary,position:Vector2)->Dictionary:
 			part.point=Geometry.dict_point(Vector2(left+(at.x-lo.x)*width,seam-(seam-at.y)/width))
 	return plan
 
-static func fit_automatic(id:String, position:Vector2, angles:Array, nav:LocalNavigation, buildings:Array, heights:Array, stock:Dictionary, shapes:Array, visual:=PackedVector4Array(), depth:=4., anchor:=false, inside:=Callable(), clear:=Callable(), parcel:=PackedVector2Array(),strict_parcel:=false,strict_larger:=false)->Dictionary:
+# Urban street houses on narrow and deep plots. In Gournia the town houses
+# stood wall to wall with small rooms and often a second storey (Baikie,
+# The Sea-Kings of Crete, pp. 129-132). Pompeian shop-houses had narrow
+# street fronts with rooms behind and rented rooms upstairs (Mau, Pompeii,
+# shops and pergulae). The same floor area is rearranged to the plot: a
+# narrow deep house, a slightly deep one or a broad shallow one. These are
+# game proportions, not measured copies of individual excavated houses.
+const STREET_PROPORTIONS:=[.74,.86,1.18]
+const UPPER_SHARE:=.45
+
+static func rect_rooms(plan:Dictionary)->bool:
+	if plan.get("rooms",[]).is_empty() or plan.has("courtRoof") or plan.get("upper") is Dictionary:return false
+	return plan.rooms.all(func(room):return room.get("type","")=="rect")
+
+static func rooms_box(plan:Dictionary)->Rect2:
+	var box:=Rect2()
+	var first:=true
+	for room:Dictionary in plan.rooms:
+		for p:Vector2 in Geometry.room_polygon(room):
+			if first:box=Rect2(p,Vector2.ZERO);first=false
+			else:box=box.expand(p)
+	return box
+
+# Floor extent in model metres, the same frame FreeLot.fit uses.
+static func floor_box(plan:Dictionary)->Rect2:
+	var model:Dictionary=Fits.data[plan.id]
+	var factor:=Vector2(model.scale[0],model.scale[2])/Geometry.PX_PER_M
+	var offset:=Vector2(model.offset[0],model.offset[2])
+	var origin:=Collision.origin(plan)
+	var box:=rooms_box(plan)
+	return Rect2((box.position-origin)*factor+offset,box.size*factor)
+
+# Yard furnishings placed in front of a house would stand in the street once
+# the house is built on the street line. Move them to the yard behind it.
+static func yard_behind(plan:Dictionary)->void:
+	var box:=rooms_box(plan)
+	if not box.has_area():return
+	for item:Dictionary in plan.get("items",[]):
+		var at:=Geometry.point(item.point)
+		if at.y>box.end.y+8.:item.point=Geometry.dict_point(Vector2(at.x,box.position.y-(at.y-box.end.y)))
+
+static func proportioned(source:Dictionary,k:float)->Dictionary:
+	var plan:=source.duplicate(true)
+	var box:=rooms_box(plan)
+	plan.modelOrigin=Geometry.dict_point(Collision.origin(plan))
+	var cx:=box.get_center().x
+	var front:=box.end.y
+	var move:=func(p:Dictionary)->Dictionary:
+		var at:=Vector2(p.x,p.y)
+		return Geometry.dict_point(Vector2(cx+(at.x-cx)*k,front-(front-at.y)/k))
+	for room:Dictionary in plan.rooms:
+		room.a=move.call(room.a);room.b=move.call(room.b)
+	for wall:Dictionary in plan.get("inner",[]):
+		wall.a=move.call(wall.a);wall.b=move.call(wall.b)
+	for entry:Dictionary in plan.get("openings",[]):
+		var at:=Vector2(entry.point.x,entry.point.y)
+		# Doors and windows stay on their wall.
+		if at.y>=front-1.:entry.point=Geometry.dict_point(Vector2(cx+(at.x-cx)*k,front))
+		else:entry.point=move.call(entry.point)
+	for item:Dictionary in plan.get("items",[]):
+		var at:=Vector2(item.point.x,item.point.y)
+		if at.y<=front:item.point=move.call(item.point)
+	plan.streetProportion=k
+	# A narrow deep house is divided into a front work or shop room and a
+	# living room behind it, as in Gournia and Pompeian street houses.
+	if k<.8 and plan.rooms.size()==1:
+		var room:Dictionary=plan.rooms[0]
+		var a:=Geometry.point(room.a);var b:=Geometry.point(room.b)
+		var lo:=a.min(b);var hi:=a.max(b)
+		var seam:=hi.y-(hi.y-lo.y)*.46
+		plan.inner=plan.get("inner",[])
+		plan.inner.append({"a":Geometry.dict_point(Vector2(lo.x,seam)),"b":Geometry.dict_point(Vector2(hi.x,seam))})
+		var style:="plank"
+		plan.openings.append({"type":"door","group":"inner","style":style,"point":Geometry.dict_point(Vector2(lo.x+(hi.x-lo.x)*.32,seam))})
+	return plan
+
+# A second storey on a narrow plot: the house grows upward when its plot
+# has no room to grow sideways. Outside stairs stand in the rear yard.
+static func with_storey(source:Dictionary)->Dictionary:
+	var plan:=source.duplicate(true)
+	var box:=rooms_box(plan)
+	var middle:=box.get_center().x
+	var openings:Array=plan.get("openings",[]).filter(func(item):return item.type=="window").duplicate(true)
+	var top:=Vector2(middle,box.position.y)
+	openings.append({"type":"door","group":"outer","style":"plank","point":Geometry.dict_point(top)})
+	var wall_scale:=float(plan.get("wallScale",100))
+	plan.upper={"rooms":plan.rooms.duplicate(true),"inner":[],"wallRuns":[],"wallFinishes":[],"openings":openings,
+		"items":plan.get("items",[]).filter(func(item):return item.type in ["bed","table","chest"]).duplicate(true),
+		"wallStyle":plan.wallStyle,"wallScale":minf(wall_scale,100.),"build":"wall",
+		"stairs":{"start":Geometry.dict_point(top-Vector2(0,62.)),"end":Geometry.dict_point(top)}}
+	plan.streetStorey=true
+	return plan
+
+# Candidate plans for one street plot, most compact first on a narrow plot.
+static func street_variants(plan:Dictionary,position:Vector2,lot_width:float,age:int)->Array[Dictionary]:
+	var result:Array[Dictionary]=[]
+	if age<1 or not rect_rooms(plan):return result
+	var spin:=posmod(hash([Vector2i(position.round()),"street"]),6)
+	var order:Array=[[.74,.86,1.18],[.86,1.18,.74],[1.18,.86,.74],[.86,.74,1.18],[.74,1.18,.86],[1.18,.74,.86]][spin]
+	if lot_width<8.:order=[.74,.86]
+	for k:float in order:
+		var variant:=proportioned(plan,k)
+		yard_behind(variant)
+		# Upper storeys were common in Gournia and in Pompeian street houses.
+		if k<.8 and (lot_width<8.6 or posmod(spin,3)==0):result.append(with_storey(variant))
+		result.append(variant)
+	return result
+
+# Plot frame for a street house: the front edge faces the street.
+static func plot_frame(parcel:PackedVector2Array,center:Vector2,yaw:float)->Dictionary:
+	var axis:=Vector2.RIGHT.rotated(-yaw)
+	var inward:=Vector2.DOWN.rotated(-yaw)
+	var front:=-INF;var left:=INF;var right:=-INF
+	for v:Vector2 in parcel:
+		front=maxf(front,(v-center).dot(inward))
+		left=minf(left,(v-center).dot(axis));right=maxf(right,(v-center).dot(axis))
+	return {"front":front,"left":left,"right":right,"width":right-left,"axis":axis,"inward":inward}
+
+# Put the house on the street line instead of in the middle of its plot.
+# Neighbours lean to one side and leave a narrow eaves passage on the other.
+static func street_line_position(plan:Dictionary,center:Vector2,yaw:float,frame:Dictionary)->Vector2:
+	var box:=floor_box(plan)
+	var spare:=maxf(0.,(float(frame.width)-.18)*.5-(box.size.x*.5+.42)-.05)
+	var hand: float=[-1.,1.,0.][posmod(hash([Vector2i(center.round()),"side"]),3)]
+	var along:=(float(frame.left)+float(frame.right))*.5+hand*spare-box.get_center().x
+	return center+frame.inward*(float(frame.front)-.75-box.end.y)+frame.axis*along
+
+static func fit_automatic(id:String, position:Vector2, angles:Array, nav:LocalNavigation, buildings:Array, heights:Array, stock:Dictionary, shapes:Array, visual:=PackedVector4Array(), depth:=4., anchor:=false, inside:=Callable(), clear:=Callable(), parcel:=PackedVector2Array(),strict_parcel:=false,strict_larger:=false,street_front:=false)->Dictionary:
 	var blockers:Array=[]
 	var Fort:=preload("res://scripts/fortress_frontage.gd")
 	var Parcel:=preload("res://scripts/urban_building_parcels.gd")
@@ -483,6 +616,20 @@ static func fit_automatic(id:String, position:Vector2, angles:Array, nav:LocalNa
 		if not parcel.is_empty() and shape==0 and Period.age_of(id)>0:
 			var wing:=street_house(plan.duplicate(true),position)
 			if wing.has("streetWing"):plans.push_front(wing)
+		if street_front and parcel.size()>=3:
+			var width:=float(plot_frame(parcel,position,float(angles[0]) if not angles.is_empty() else 0.).width)
+			var shaped:=street_variants(plan,position,width,Period.age_of(id))
+			if not shaped.is_empty():
+				# Two-room plans keep their own proportions after the reshaped
+				# single-room houses; narrow plots try compact plans first.
+				var keep:=plans.duplicate()
+				plans.clear();plans.append_array(shaped)
+				if width>=8.:
+					for other:Dictionary in keep:plans.insert(posmod(hash([Vector2i(position.round()),plans.size()]),plans.size()+1),other)
+				else:plans.append_array(keep)
+			for i in plans.size():
+				plans[i]=plans[i].duplicate(true)
+				yard_behind(plans[i])
 		if strict_larger and not parcel.is_empty() and id=="house@2" and shape==1:
 			# Pompeian lots put the wing on either side of the court.
 			# Try the other side if the door has no room on this title.
@@ -502,15 +649,17 @@ static func fit_automatic(id:String, position:Vector2, angles:Array, nav:LocalNa
 			var front:=(FreeLot.align_front(candidate)-origin)*factor+Vector2(model.offset[0],model.offset[2])
 			for yaw:float in angles:
 				var at:=position-(front+Vector2.DOWN*1.7).rotated(-yaw) if anchor else position
+				if street_front and parcel.size()>=3:at=street_line_position(candidate,position,yaw,plot_frame(parcel,position,yaw))
 				if nav!=null and not nav.is_site_open(at.x,at.y):continue
-				if is_same(candidate,plan):
+				if is_same(candidate,plan) and not street_front:
 					if not level_house(shape,id,at,yaw,heights,visual):continue
 				elif not level_plan(candidate,at,yaw,heights,visual):continue
 				if clear.is_valid() and not clear.call(shape,yaw):continue
 				var fit:=FreeLot.fit(candidate,at,yaw,nav,blockers,depth,visual,0.,parcel)
-				if fit.is_empty() and not parcel.is_empty() and not strict_parcel and not (strict_larger and shape>0):fit=FreeLot.fit(candidate,at,yaw,nav,blockers,depth,visual)
+				if fit.is_empty() and not parcel.is_empty() and not strict_parcel and not street_front and not (strict_larger and shape>0):fit=FreeLot.fit(candidate,at,yaw,nav,blockers,depth,visual)
 				if fit.is_empty() or (inside.is_valid() and not inside.call(fit.parcel.duplicate())):continue
 				fit.shape=shape;fit.yaw=yaw
+				if street_front:fit.design.streetLineV1=true
 				return fit
 	return {"error":"Selle värava taha ei mahu maja ja kasutatav hoov. Nihuta väravat või pööra maja."}
 

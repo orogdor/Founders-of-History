@@ -65,36 +65,49 @@ static func row_ends(buildings:Array,index:Dictionary,hamlet:bool)->Array:
 		var yaw:=float(b.get("buildingRotationV228",0.))
 		var axis:=Vector2.RIGHT.rotated(-yaw)
 		var occupied_width:=TOWN_LOT.x
+		# Street houses stand on the front line of their plot, not at its
+		# centre. Measure neighbours from the plot itself.
+		var base:=Vector2(b.x,b.z)
 		var parcel:=preload("res://scripts/house_site_plans.gd").saved_parcel(b)
 		if parcel.size()>=3:
 			var left:=INF
 			var right:=-INF
+			var back:=INF
+			var front:=-INF
+			var inward:=Vector2.DOWN.rotated(-yaw)
 			for vertex:Vector2 in parcel:
 				var projection:float=(vertex-Vector2(b.x,b.z)).dot(axis)
 				left=minf(left,projection);right=maxf(right,projection)
+				var depth_at:float=(vertex-Vector2(b.x,b.z)).dot(inward)
+				back=minf(back,depth_at);front=maxf(front,depth_at)
 			occupied_width=clampf(right-left,4.,24.)
+			if b.get("houseDesignV354",{}).has("streetLineV1"):base+=axis*(left+right)*.5+inward*(back+front)*.5
 		for hand:float in [-1.,1.]:
 			var shift:=axis*hand*((occupied_width+TOWN_LOT.x)*.5+.18)
-			var at:=Vector2(b.x,b.z)+shift
+			var at:=base+shift
 			var key:=Vector2i(at.round())
 			if occupied.has(key):continue
 			var cell:=Vector2i((at/8.).floor())
 			var door:=Vector2(address.x,address.z)+shift
 			var best:Dictionary={}
-			var distance:=2.25
-			for dx in range(-1,2):
-				for dz in range(-1,2):
+			var distance:=INF
+			for dx in range(-2,3):
+				for dz in range(-2,3):
 					for lot:Dictionary in index.get(cell+Vector2i(dx,dz),[]):
 						var lane:String=("hamlet/" if hamlet else "")+str(lot.streetAddress.lane)
 						if lane!=address.lane or absf(angle_difference(lot.angle,yaw))>.12:continue
-						var d:=at.distance_to(Vector2(lot.x,lot.z))
-						if d>=distance or door.distance_to(Vector2(lot.streetAddress.x,lot.streetAddress.z))>2.25:continue
+						# Surveyed plots have different widths. Compare each one
+						# with the place it would take beside this house.
+						var reach:=axis*hand*((occupied_width+float(lot.width))*.5+.18)
+						var d:=(base+reach).distance_to(Vector2(lot.x,lot.z))
+						var reach_limit:=float(lot.width)*.5+1.
+						if d>=distance or d>reach_limit or (Vector2(address.x,address.z)+reach).distance_to(Vector2(lot.streetAddress.x,lot.streetAddress.z))>reach_limit:continue
 						distance=d
 						best=lot
 			if best.is_empty():continue
 			# Titles of different widths meet at the side without intersecting.
 			shift=axis*hand*((occupied_width+float(best.width))*.5+.18)
-			at=Vector2(b.x,b.z)+shift
+			at=base+shift
 			door=Vector2(address.x,address.z)+shift
 			key=Vector2i(at.round())
 			if occupied.has(key):continue
