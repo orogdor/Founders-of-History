@@ -207,7 +207,9 @@ func cascade_profile(fall:Dictionary,tile:Vector2i)->Dictionary:
 	var lower:=frame*Vector3(.026,.020,.61)
 	var upper_ground:float=h.detail_rendered_height(origin.x+upper.x,origin.y+upper.z)
 	var pool_ground:float=h.detail_rendered_height(origin.x+lower.x,origin.y+lower.z)
-	return {"upperGround":upper_ground,"fallLip":crown_y,"poolGround":pool_ground,"waterAtPool":water,"upperSupportGap":crown_y-upper_ground}
+	var headwater:Node=h.detail_root.get_node_or_null("CascadeHeadwater")
+	var built:bool=headwater is MeshInstance3D and headwater.mesh!=null and headwater.mesh.get_surface_count()==2
+	return {"upperGround":upper_ground,"fallLip":crown_y,"poolGround":pool_ground,"waterAtPool":water,"upperSupportGap":crown_y-upper_ground,"headwaterMesh":built}
 
 func write_evidence()->bool:
 	var file:=FileAccess.open(out.path_join("evidence.json"),FileAccess.WRITE)
@@ -391,9 +393,14 @@ func run()->void:
 		evidence["detailStreaming"]={"knownTileOpened":opened,"cameraWorldDrift":drift,
 			"unexploredBlocked":not h.transition_detail_tile(unknown,east)}
 	if not write_evidence():return
-	if "--verify-after" in argv and (absf(float(evidence.cascadeProfile.upperSupportGap))>3. or float(evidence.cascadeProfile.fallLip)-float(evidence.cascadeProfile.waterAtPool)<12.):
-		fail("Waterfall inlet must meet the real high bank and descend to the pool")
-		return
+	if "--verify-after" in argv:
+		var profile:Dictionary=evidence.cascadeProfile
+		var gap:float=profile.upperSupportGap
+		# A spring may emerge from a slightly higher bank; the upper
+		# feeder adapts uphill. Positive gaps are unsupported water.
+		if gap>3. or gap< -5. or not profile.headwaterMesh or float(profile.fallLip)-float(profile.waterAtPool)<12.:
+			fail("Waterfall inlet must meet the real high bank and descend to the pool")
+			return
 	if "--verify" in argv:
 		for gap:float in evidence.terrainSeamMaxGap.values():
 			if gap>0.0001:fail("A terrain border is visibly lifted");return

@@ -73,3 +73,45 @@ godot --path /path/to/checkout --rendering-method gl_compatibility \
 - Additional focused checks: `cascade_terrace.gd`, `landform_tiles.gd`,
   `river_reaches.gd`, `terrain_paint_seams.gd` (non-headless),
   `detail_road_junction.gd`, and `woodland_ecology.gd`.
+
+## Results from the matched review run
+
+The native Uduoru run rendered seven original game views at seed 12345,
+including the scene's actual atlas, detail and first-person cameras.
+The captured upper feeder is about 0.31 scene units from the ground at the
+measured point (previously 35.67); lower pool height is unchanged. The four
+shared terrain borders match, and the renderer's two pixel seam tests found
+no discontinuity versus the one-piece control. A deliberately broken texture
+origin was visible in both control axes. A second natural source (seed 3141) also
+rendered with shadows enabled: its upstream bank was a little higher and the
+short feeder emerged against the cut rather than floating over it.
+
+The worker reached the far bank via 39 route nodes in 14 simulation seconds.
+A 60.07-second rendered playtest walked the same ford in both directions
+through the main loop, then stopped at deep water. Separate tests exercised
+an actual flood, a bridge across the proper deck and the impassable cliff
+face beside a dry path. A Build-110 save reopened with four cities, the same
+cascade position, discovery and the same 39 mythic records. The copied
+legacy-schema spring kept its world/detail anchor and the through-river; its
+measured gap to the fitted upper bank was about 1.09 scene units.
+
+### Performance on the same Linux cloud computer
+
+Godot 4.7.2 Compatibility with Mesa llvmpipe, 1440 × 880, shadows disabled,
+seed 12345, two runs per version in ABBA order. Each route used 120 frames
+per run after warm-up. Numbers in this table average the two per-run results.
+
+| Operation | Baseline | Updated |
+|---|---:|---:|
+| Initial world build, elapsed | 38.94 s | 38.15 s |
+| Initial detail open, elapsed | 601 ms | 566 ms |
+| Wide camera route, median frame interval | 397 ms | 312 ms |
+| Wide camera route, p95 frame interval | 437 ms | 364 ms |
+| Near camera route, median frame interval | 260 ms | 213 ms |
+| Near camera route, p95 frame interval | 286 ms | 266 ms |
+| Wide / near median draw calls | 346 / 265 | 347 / 267 |
+
+The isolated CPU rebuild of the ford's water/crossing mesh was 57.3 → 25.1 ms
+(median of eight warm mesh builds). Frame intervals on a software renderer
+are not FPS estimates for a Windows GPU or an Android phone. No device build
+was installed during this comparison.
