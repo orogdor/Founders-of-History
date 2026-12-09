@@ -69,7 +69,7 @@ func detail(tile:Vector2i,target:Vector2,zoom:float)->bool:
 
 func shot(name:String,when:=121.0,with_shadow:=false)->void:
 	RenderingServer.global_shader_parameter_set(&"founders_wind",Vector4(.84,.54,.79,when))
-	host.sunlight.shadow_enabled=with_shadow or shadowed
+	host.sunlight.shadow_enabled=(with_shadow or shadowed) and sin((host.daylight_hour()-6.)*PI/12.)>.07
 	RenderingServer.render_loop_enabled=true
 	if DisplayServer.get_name()!="headless":
 		var start:=Time.get_ticks_msec()
@@ -180,6 +180,50 @@ func meadow()->void:
 			direct_camera(fp,ground+7.5,target,towards+.6)
 			await shot("09-nolv-%d"%t)
 
+func lighting()->void:
+	var hill:=Vector2i(90,125)
+	var focus:=Vector2(-54.,-11.7)
+	host.graphics_daylight="day"
+	host.elapsed=121.
+	if not await detail(hill,focus,76.):return
+	await shot("light-day-meadow")
+	var eye:=focus+Vector2(35.,27.)
+	var target:=eye+Vector2(-9.8,-8.6)
+	var y:float=host.detail_rendered_height(eye.x,eye.y)
+	var ty:float=host.detail_rendered_height(target.x,target.y)
+	direct_camera(eye,y+3.1,target,ty+.52)
+	await shot("light-detail-ground")
+	host.graphics_daylight="dynamic"
+	host.elapsed=495.
+	host.update_daylight();host.update_camera()
+	await shot("light-slope-afternoon")
+
+	if host.game.cities.is_empty():fail("Lighting fixture has no starting city");return
+	var city:Dictionary=host.game.cities[0]
+	var tile:=Vector2i(city.c,city.r)
+	var houses:Array=city.economy.buildings
+	var focus_building:=Vector2.ZERO
+	for b:Dictionary in houses:
+		if b.type=="hall":
+			focus_building=Vector2(b.x,b.z)
+			break
+	host.graphics_daylight="day"
+	host.elapsed=133.
+	if not await detail(tile,focus_building,51.):return
+	await shot("light-town-day")
+	host.graphics_daylight="night"
+	host.update_daylight();host.update_camera()
+	var city_lights:Node=host.detail_root.city_lights
+	if city_lights!=null:city_lights._process(.72)
+	await shot("light-town-night")
+	if city_lights!=null:
+		var active:=0
+		for fixture:Dictionary in city_lights.fixtures:
+			if fixture.light!=null and fixture.light.visible:active+=1
+		notes.light_fixtures={"built":city_lights.fixtures.size(),"active":active,"lights":city_lights.lights.size(),"buildings":houses.size()}
+	host.graphics_daylight="day"
+	await atlas()
+
 func render_cost(title:String,phase:float)->Dictionary:
 	RenderingServer.render_loop_enabled=true
 	for i in 4:await RenderingServer.frame_post_draw
@@ -274,6 +318,7 @@ func run()->void:
 	if mode in ["rocks","all"]:await rocky("--animate" in args)
 	if mode in ["arch","all"]:await arch()
 	if mode=="benchmark":await benchmark()
+	if mode=="lighting":await lighting()
 	var file:=FileAccess.open(out.path_join("scenes.json"),FileAccess.WRITE)
 	if file!=null:file.store_string(JSON.stringify(notes,"\t"))
 	print("LANDSCAPE_CAPTURE ",JSON.stringify(notes))

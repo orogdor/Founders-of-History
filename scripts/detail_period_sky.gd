@@ -30,11 +30,11 @@ func apply(environment: Environment,age: int,hour: float,daylight: float,elevati
 	time_previous=time
 	weather_previous=weather
 	var dusk:=clampf(1.0-absf(elevation)*4.2,0.0,1.0)*clampf(daylight+0.26,0.0,1.0)
-	var horizon:=Color("1e2b43").lerp(Color(HORIZON[age]),daylight)
-	material.set_shader_parameter("upper_sky",Color("0c1930").lerp(Color(ZENITH[age]),daylight))
-	material.set_shader_parameter("horizon_sky",horizon.lerp(Color("e0ab83"),dusk*0.62))
+	var horizon:=Color("1e2c47").lerp(Color(HORIZON[age]).lerp(Color("7e9ca4"),.23),daylight)
+	material.set_shader_parameter("upper_sky",Color("0e1b34").lerp(Color(ZENITH[age]).darkened(.12),daylight))
+	material.set_shader_parameter("horizon_sky",horizon.lerp(Color("dca47e"),dusk*.59))
 	material.set_shader_parameter("soft_cloud",Color("26364c").lerp(Color("8d9eaa"),daylight))
-	material.set_shader_parameter("bright_cloud",Color("4a5266").lerp(Color("f1e9d9"),daylight).lerp(Color("e8ba9e"),dusk*0.57))
+	material.set_shader_parameter("bright_cloud",Color("404e68").lerp(Color("dcdcd3"),daylight).lerp(Color("e1a98a"),dusk*.56))
 	material.set_shader_parameter("sunlight",Color("fff1ce").lerp(Color("ffc79c"),dusk))
 	material.set_shader_parameter("sun_direction",sun_vector.normalized())
 	material.set_shader_parameter("daylight",daylight)

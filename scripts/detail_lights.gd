@@ -176,8 +176,10 @@ func _process(delta: float) -> void:
 		var light: OmniLight3D=fixture.light
 		if light!=null:
 			light.visible=flame.visible
-			light.light_energy=power_at_door*(1.01+0.08*sin(flicker_time*6.2+float(fixture.phase)))
-	if window_material!=null:window_material.emission_energy_multiplier=power*1.65
+			var fire:bool=fixture.fire
+			var wave:=.045*sin(flicker_time*6.2+float(fixture.phase))+.026*sin(flicker_time*10.47-float(fixture.phase)*.7) if fire else 0.
+			light.light_energy=power_at_door*(float(fixture.key_energy)+wave)
+	if window_material!=null:window_material.emission_energy_multiplier=power*1.48
 	for window in windows:
 		var node: Node3D=window.node
 		node.visible=power*float(window.activity)>0.18
@@ -339,9 +341,10 @@ func rebuild(buildings: Array,age: int) -> void:
 			light=OmniLight3D.new()
 			light.position=pos
 			light.light_color=lamp_tint
-			light.omni_range=10.5 if kind=="stone_torch" else 13.5
-			light.omni_attenuation=1.5
+			light.omni_range=9.6 if kind=="stone_torch" else 14.5 if kind in ["electric","gas"] else 11.6
+			light.omni_attenuation=1.80
 			light.shadow_enabled=false
 			root.add_child(light)
 			lights.append(light)
-		fixtures.append({"building":site.building,"flame":flame,"pool":pool,"light":light,"phase":i,"strength":0.55 if important else 0.32})
+		fixtures.append({"building":site.building,"flame":flame,"pool":pool,"light":light,"phase":i,"strength":0.43 if important else 0.25,
+			"fire":kind not in ["electric","gas"], "key_energy":1.27 if kind=="stone_torch" else 1.22})

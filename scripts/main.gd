@@ -18,6 +18,7 @@ const DetailLandscape = preload("res://scripts/detail_landscape.gd")
 const DetailGroundMaterial = preload("res://scripts/detail_ground_material.gd")
 const DetailOcean = preload("res://scripts/detail_ocean.gd")
 const DetailPeriodSky = preload("res://scripts/detail_period_sky.gd")
+const LightLook = preload("res://scripts/landscape_lighting.gd")
 const RiverNavigation = preload("res://scripts/river_navigation.gd")
 const BattleEncounter = preload("res://scripts/battle_encounter.gd")
 const BattleNavigation = preload("res://scripts/battle_navigation.gd")
@@ -551,21 +552,20 @@ func update_daylight() -> void:
 	var cloud:=smoothstep(-.35,.78,.66*sin(weather_clock)+.34*sin(weather_clock*2.17+.9))
 	var angle:=(hour-6.0)*PI/12.0;var elevation:=sin(angle)
 	var daylight:=clampf((elevation+0.09)/0.52,0.0,1.0)
-	var moon:=clampf(1.0-daylight*2.2,0.0,1.0)
 	sunlight.shadow_enabled=graphics_shadows and elevation>0.07 and (detail_mode or zoom<19.2)
-	var direction:=Vector3(cos(angle)*0.85-0.29,maxf(0.07,elevation)*0.84,0.58)
-	if elevation<0:
-		var moon_angle:=angle+PI
-		direction=Vector3(cos(moon_angle)*0.7,maxf(0.35,sin(moon_angle)),0.55)
-	sunlight.position=direction.normalized()*150.0;sunlight.look_at(Vector3.ZERO,Vector3.UP)
-	sunlight.light_energy=(0.89-.19*cloud)*pow(daylight,1.25)+0.13*moon
-	sunlight.light_color=Color("aebfff") if elevation<0 else Color("ffb37d") if elevation<0.28 else Color("fff0d9")
-	sunlight.shadow_blur=1.05+.55*cloud
-	fill_light.light_energy=(0.11+cloud*.045)*(0.36+0.64*daylight)
-	world_environment.environment.ambient_light_color=Color("aebed9").lerp(Color("e1e5d6"),daylight)
-	world_environment.environment.ambient_light_energy=0.48*(0.39+0.61*daylight)*(0.7 if graphics_ambient=="low" else 1.3 if graphics_ambient=="bright" else 1.0)
-	world_environment.environment.background_color=Color("101827").lerp(Color("748eaa"),daylight)
-	world_environment.environment.fog_light_color=Color("1b2639").lerp(Color("697f84").lerp(Color("839398"),cloud*.48),daylight)
+	var direction:=LightLook.direction(angle,elevation)
+	sunlight.position=direction*150.0;sunlight.look_at(Vector3.ZERO,Vector3.UP)
+	sunlight.light_energy=LightLook.key_energy(elevation,daylight,cloud)
+	sunlight.light_color=LightLook.key_color(elevation)
+	sunlight.shadow_blur=1.28+.50*cloud
+	fill_light.light_energy=LightLook.fill_energy(daylight,cloud)
+	var atmosphere:=world_environment.environment
+	atmosphere.ambient_light_color=LightLook.ambient_color(daylight)
+	atmosphere.ambient_light_energy=LightLook.ambient_energy(daylight,cloud,graphics_ambient)
+	atmosphere.background_color=Color("111a2b").lerp(Color("617f98"),daylight)
+	var haze:=Color("637a83").lerp(Color("7f8e93"),cloud*.42)
+	haze=haze.lerp(Color("a49275"),LightLook.twilight(elevation)*.35)
+	atmosphere.fog_light_color=Color("202e43").lerp(haze,daylight)
 	var age: int=detail_root.visual_period if detail_mode and is_instance_valid(detail_root) and battle_view==null else -1
 	period_sky.apply(world_environment.environment,age,hour,daylight,elevation,direction,cloud)
 
@@ -606,7 +606,11 @@ func update_camera() -> void:
 		var environment := world_environment.environment
 		var local_view := detail_mode or battle_view != null
 		environment.fog_enabled = local_view
-		environment.adjustment_enabled = local_view
+		# Grade the 3D scene too on the campaign map, not the HUD canvas.
+		environment.adjustment_enabled = true
+		environment.adjustment_brightness = LightLook.exposure(local_view,graphics_ambient)
+		environment.adjustment_contrast = 1.025 if local_view else 1.014
+		environment.adjustment_saturation = .85 if local_view else .94
 		# Measure haze from the part of the detail map the strategy camera is looking at.
 		# Walking and battles keep their existing near-field atmospheric depth.
 		var strategy_detail := detail_mode and battle_view == null and not walking
