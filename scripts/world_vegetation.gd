@@ -19,6 +19,7 @@ const Navigation=preload("res://scripts/local_navigation.gd")
 const DetailLandscape=preload("res://scripts/detail_landscape.gd")
 const Visual=preload("res://scripts/visual_elevation.gd")
 var layout:=Landforms.new()
+var route_mask:=preload("res://scripts/woodland_road_mask.gd").new()
 const CHUNK:=8
 const SCALE:=0.04
 const MAX_CHUNKS:=96
@@ -89,6 +90,7 @@ func _process(delta: float) -> void:
 
 func reset_chunks() -> void:
 	layout.reset()
+	route_mask.tiles.clear();route_mask.stamp=Vector3i(-1,-1,-1)
 	build_serial+=1
 	if building_chunk:chunk_step.emit()
 	building_chunk=false;building_key=""
@@ -167,6 +169,16 @@ func near_river(point: Vector2,c: int,r: int,margin: float) -> bool:
 	return false
 
 func update_wanted() -> void:
+	var road_changes:=route_mask.refresh(host.game,host.reveal_all)
+	if not road_changes.is_empty():
+		# An unrelated settlement keeps all its already-built meshes.
+		var dirty:Dictionary={}
+		for at:Vector2i in road_changes:dirty["%d:%d"%[floori(float(at.x)/CHUNK),floori(float(at.y)/CHUNK)]]=true
+		for key:String in dirty:
+			if chunks.has(key):chunks[key].queue_free();chunks.erase(key);chunk_vision.erase(key)
+		if dirty.has(building_key):
+			build_serial+=1;chunk_step.emit();building_chunk=false;building_key=""
+		camera_stamp="";lod_stamp=""
 	var center_c:=floori(host.camera_target.x/host.CELL_SIZE+Grid.COLS/2.0)
 	var center_r:=floori(host.camera_target.z/host.CELL_SIZE+Grid.ROWS/2.0)
 	var aspect:=get_viewport().get_visible_rect().size.x/maxf(1.0,get_viewport().get_visible_rect().size.y)
@@ -258,14 +270,16 @@ func build_chunk(key: String,serial: int) -> void:
 			var center:=Grid.center(c,r)
 			add_landscape(sets,c,r)
 			var clearings:=Landforms.glades(host.grid,c,r,seed_value)
+			clearings.append_array(cascade_vistas(c,r))
 			clearings.append_array(host.fantasy_sites.glades(Vector2i(c,r),true))
+			if host.get("mythic_world")!=null:clearings.append_array(host.mythic_world.glades(Vector2i(c,r)))
 			if cell.mountain:continue
 			var biome: String=host.visual_biome(index)
 			var probability:=Scatter.probability(biome,spacing,0.60)
 			if probability<=0:continue
 			var forest: bool=biome in ["forest","jungle","taiga"]
 			var min_x:=center.x-25;var min_z:=center.y-25
-			add_small_nature(sets,biome,cell,center)
+			add_small_nature(sets,biome,cell,center,clearings)
 			var gx0:=floori(min_x/spacing);var gx1:=floori((min_x+50)/spacing)
 			var gz0:=floori(min_z/spacing);var gz1:=floori((min_z+50)/spacing)
 			for gz in range(gz0,gz1+1):
@@ -275,7 +289,7 @@ func build_chunk(key: String,serial: int) -> void:
 					if p.x<min_x or p.x>=min_x+50 or p.y<min_z or p.y>=min_z+50:continue
 					if Scatter.random_value(gx,gz,seed_value,33)>probability:continue
 					var ground_height:=Terrain.height_at(host.world_height_samples,p.x,p.y)
-					if ground_height<3 or ground_height>45 or Scatter.random_value(gx,gz,seed_value,34)>Scatter.tree_keep(p.x,p.y,forest) or near_river(p,c,r,3.2) or near_town(p):continue
+					if ground_height<3 or ground_height>45 or Scatter.random_value(gx,gz,seed_value,34)>Scatter.tree_keep(p.x,p.y,forest,seed_value) or near_river(p,c,r,3.2) or near_town(p) or route_mask.near(p):continue
 					var close_start:=false
 					for start in host.starts:
 						if p.distance_to(Grid.center(int(start.c),int(start.r)))<8:close_start=true;break
@@ -298,6 +312,7 @@ func build_chunk(key: String,serial: int) -> void:
 					var position:=Vector3((p.x-Grid.WORLD_CENTER_X)*SCALE,Terrain.mesh_elevation(host.world_mesh_samples,p.x,p.y),(p.y-Grid.WORLD_CENTER_Z)*SCALE)
 					if position.y<=Terrain.OCEAN_Y:continue
 					var model_scale: float=size if tree_kind=="cactus" else size*float(TREE_HEIGHTS[tree_kind])/float(REFERENCE_HEIGHTS[tree_kind])
+					if tree_kind!="cactus":model_scale*=Scatter.cohort_scale(Scatter.stand_at(p,seed_value),Scatter.random_value(gx,gz,seed_value,89))
 					var rotation:=Basis(Vector3.UP,k*6.28).scaled(Vector3.ONE*model_scale)
 					var tint:=Color(TINTS[floori(Scatter.random_value(gx,gz,seed_value,37)*TINTS.size())%TINTS.size()])
 					sets[mesh_key].append({"transform":Transform3D(rotation,position),"color":tint})
@@ -309,8 +324,8 @@ func build_chunk(key: String,serial: int) -> void:
 					var p:=Scatter.candidate(gx,gz,stand_spacing,seed_value,71)
 					if Landforms.in_glade(p,clearings):continue
 					if p.x<min_x or p.x>=min_x+50 or p.y<min_z or p.y>=min_z+50:continue
-					if Scatter.random_value(gx,gz,seed_value,73)>Scatter.tree_keep(p.x,p.y,true):continue
-					if Terrain.height_at(host.world_height_samples,p.x,p.y)<2.5 or near_river(p,c,r,5.0) or near_town(p):continue
+					if Scatter.random_value(gx,gz,seed_value,73)>Scatter.tree_keep(p.x,p.y,true,seed_value):continue
+					if Terrain.height_at(host.world_height_samples,p.x,p.y)<2.5 or near_river(p,c,r,5.0) or near_town(p) or route_mask.near(p):continue
 					var tree_kind:=Scatter.kind(biome,float(host.heat[index]),float(host.moisture[index]),Geography.noise(p.x*0.13,p.y*0.17,seed_value))
 					if tree_kind.is_empty():continue
 					var variant_noise:=sin(p.x*12.9898+p.y*78.233)*43758.5453
@@ -340,29 +355,49 @@ func build_chunk(key: String,serial: int) -> void:
 		root.add_child(node);node.set_meta("tree_key",tree_kind);node.set_meta("tree_height",max_height);tree_lod(node,center)
 	building_chunk=false;building_key=""
 
-func add_small_nature(sets: Dictionary,biome: String,cell: Dictionary,center: Vector2) -> void:
+# Both callers first request the tile landscape, which warms the 3x3 source
+# cache including falls on the far side of the current streamed tile edge.
+func cascade_vistas(c:int,r:int)->Array[Vector3]:
+	var glades:Array[Vector3]=[]
+	for y in range(maxi(0,r-1),mini(Grid.ROWS,r+2)):
+		for x in range(maxi(0,c-1),mini(Grid.COLS,c+2)):
+			if not host.grid[y*Grid.COLS+x].get("river",false):continue
+			for item:Dictionary in layout.sources.get(Vector2i(x,y),[]):
+				if item.kind=="cascade":glades.append_array(Scatter.lip_glades(item))
+	return glades
+
+func add_small_nature(sets: Dictionary,biome: String,cell: Dictionary,center: Vector2,glades:Array=[]) -> void:
 	var c:=int(cell.c);var r:=int(cell.r)
-	var bush: float={"forest":1.2,"jungle":2.0,"taiga":0.8,"grassland":2.0,"lush_river":1.8,"steppe":2.6,"desert":2.6,"tundra":2.2,"mesa":0.8}.get(biome,0.0)
-	var amount:=bush*0.60*1.5
-	var shrubs:=floori(amount)+(1 if Geography.noise(c+71,r+9,seed_value)<fposmod(amount,1.0) else 0)
-	for i in shrubs:
-		var p:=center+Vector2((Geography.noise(c*7+i*5.1,r*13+i,seed_value)-0.5)*42,(Geography.noise(c*3+i,r*17+i*2.3,seed_value)-0.5)*42)
+	var woods:=biome in ["forest","taiga","jungle"]
+	var share:float={"forest":2.8,"jungle":3.9,"taiga":2.4,"grassland":1.8,"lush_river":2.7,"steppe":1.2,"desert":.71,"tundra":.95,"mesa":.38}.get(biome,0.)
+	var nuclei:=floori(share)+int(Scatter.random_value(c,r,seed_value,712)<fposmod(share,1.0))
+	for i in nuclei:
+		var p:=center+Vector2(Scatter.random_value(c+i,r,seed_value,713)-.5,Scatter.random_value(c,r+i,seed_value,714)-.5)*39.
 		var height:=Terrain.height_at(host.world_height_samples,p.x,p.y)
-		if height<2.5 or height>45 or near_river(p,c,r,2.5):continue
-		var k:=Geography.noise(c+i*9.1,r+i*4.4,seed_value)
-		var tint: String="d9c48e" if biome in ["desert","mesa"] else "e8dfb4" if biome=="steppe" else "c9cdb0" if biome=="tundra" else TINTS[i%TINTS.size()]
-		var model_scale:=((1.5 if biome in ["desert","tundra"] else 2.2)+k*(1.6 if biome in ["desert","tundra"] else 2.6))*SCALE
-		append_small_nature(sets,"shrub",p,model_scale,k*TAU,Color(tint))
-	var chance: Variant={"desert":0.15,"mesa":0.15,"tundra":0.4,"steppe":0.62}.get(biome)
-	if chance==null or Geography.noise(c+126,r+113,seed_value)<=float(chance):return
-	var p:=center+Vector2((Geography.noise(c+31,r+72,seed_value)-0.5)*33,(Geography.noise(c+13,r+61,seed_value)-0.5)*33)
-	var height:=Terrain.height_at(host.world_height_samples,p.x,p.y)
-	if height<2.5 or height>45:return
-	var model_scale: float=(2.2+Geography.noise(c+7,r+99,seed_value)*4.0)/1.5*SCALE
-	append_small_nature(sets,"rock",p,model_scale,Geography.noise(c,r,seed_value)*TAU,Color.WHITE)
+		if height<2.5 or height>45 or near_river(p,c,r,2.1) or Landforms.in_glade(p,glades):continue
+		var stand:=Scatter.stand_at(p,seed_value)
+		# A low shrub fringe in two or three sizes; keep the centre of open meadows free.
+		if woods and (stand<.22 or stand>.69):continue
+		if not woods and biome not in ["desert","tundra","mesa"] and (stand<.38 or stand>.68):continue
+		var k:=Scatter.random_value(c+i,r,seed_value,715)
+		var tint:=Color("b0a177") if biome in ["steppe","desert","mesa"] else Color("bcc9a4") if biome=="tundra" else Color("c4cfaa")
+		var count:=3 if woods else 2 if k>.5 else 1
+		for j in count:
+			var offset:=Vector2.from_angle(k*TAU+j*2.39)*j*(1.1+k*.45)
+			if not Landforms.in_glade(p+offset,glades):append_small_nature(sets,"shrub",p+offset,(1.8+k*2.0)*pow(.74,j)*SCALE,k*TAU+j,tint)
+	var arid:=biome in ["desert","mesa","steppe","tundra"]
+	var roll:=Scatter.random_value(c,r,seed_value,726)
+	if roll<(0.64 if arid else .80):return
+	var gradient:=Vector2(Terrain.height_at(host.world_height_samples,center.x+7,center.y)-Terrain.height_at(host.world_height_samples,center.x-7,center.y),Terrain.height_at(host.world_height_samples,center.x,center.y+7)-Terrain.height_at(host.world_height_samples,center.x,center.y-7))
+	var foot:=center-gradient.normalized()*13.0
+	if gradient.length()<2.7 and not arid:return
+	if Terrain.height_at(host.world_height_samples,foot.x,foot.y)<3.0:return
+	for j in (3 if gradient.length()>3.5 else 1):
+		var p:=foot+Vector2.from_angle(roll*22.+j*2.4)*j*1.6
+		if not Landforms.in_glade(p,glades) and not near_river(p,c,r,1.2):append_small_nature(sets,"rock",p,(4.0+roll*.75)*pow(.65,j)*SCALE,roll*TAU+j,Color("dedac9"))
 
 func append_small_nature(sets: Dictionary,kind: String,p: Vector2,model_scale: float,rotation: float,tint: Color) -> void:
-	if not sets.has(kind) or near_town(p):return
+	if not sets.has(kind) or near_town(p) or route_mask.near(p):return
 	var position:=Vector3((p.x-Grid.WORLD_CENTER_X)*SCALE,Terrain.mesh_elevation(host.world_mesh_samples,p.x,p.y),(p.y-Grid.WORLD_CENTER_Z)*SCALE)
 	sets[kind].append({"transform":Transform3D(Basis(Vector3.UP,rotation).scaled(Vector3.ONE*model_scale),position),"color":tint})
 
@@ -500,6 +535,7 @@ func add_detail_landforms(parent:Node3D,c:int,r:int,heights:Array,visual:PackedV
 		if not batches.has(key):batches[key]=[]
 		batches[key].append(Transform3D(frame,Vector3(local.x,y,local.y)))
 	parent.set_meta("wetland_footprints",footprints)
+	parent.set_meta("waterfall_lip_glades",cascade_vistas(c,r))
 	for key:String in batches:
 		var multi:=MultiMesh.new()
 		multi.transform_format=MultiMesh.TRANSFORM_3D

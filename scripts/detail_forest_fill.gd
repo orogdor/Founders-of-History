@@ -65,7 +65,7 @@ func step(limit: int=48) -> void:
 		var z: float=(float(cell_z)+0.12+0.76*Forest.random_value(cell_x,cell_z,seed,347))*spacing-float(origin.y)
 		if x < -HALF_X or x >= HALF_X or z < -HALF_Z or z >= HALF_Z:continue
 		var canopy:=Forest.canopy(origin.x+x,origin.y+z,seed)
-		var density:=smoothstep(0.22,0.53,canopy) if woodland else smoothstep(0.37,0.68,canopy)
+		var density:=smoothstep(0.28,0.57,canopy) if woodland else smoothstep(0.42,0.70,canopy)
 		if Forest.random_value(cell_x,cell_z,seed,351)>density:continue
 		var cx:=floori(x/BIN_SIZE);var cz:=floori(z/BIN_SIZE)
 		var owner: Variant=null;var closest:=radius*radius;var blocked:=false
@@ -81,6 +81,6 @@ func step(limit: int=48) -> void:
 		var y:=Terrain.visual_rendered_height(heights,visual_heights,x,z)
 		if y<0.5 or Landscape.near_water(Vector2(x,z),river_segments,1.55,2.0):continue
 		var id:=floori(Forest.random_value(cell_x,cell_z,seed,348)*1000000.0)
-		var scale:=0.8+Forest.random_value(cell_x,cell_z,seed,349)*0.35
+		var scale:=Forest.cohort_scale(canopy,Forest.random_value(cell_x,cell_z,seed,349))
 		rows.append({"x":x,"y":y,"z":z,"id":id,"owner":owner,"scale":scale})
 		note(x,z)

@@ -29,7 +29,16 @@ func _process(_delta: float) -> void:
 	for city in host.game.get("cities",[]):
 		if absi(int(city.c)-center.x)>1 or absi(int(city.r)-center.y)>1:continue
 		for building in city.economy.buildings:building_stamp.append([building.type,building.x,building.z,building.get("width",0),building.get("depth",0),float(building.get("hp",0))>0])
-	var next: String="%s:%s:%s:%s:%s:%s" % [host.game.get("roadRevision",0),host.game.get("railRevision",0),host.game.get("visionRevision",0),host.reveal_all,host.game.ages,building_stamp]
+	var tree_stamps:Array=[]
+	var active:Node=host.get("detail_root")
+	if active!=null:
+		tree_stamps.append(active.rooted_tree_stamp)
+		var adjacent:=active.get_node_or_null("NeighborTiles")
+		if adjacent!=null:
+			for tile in adjacent.get_children():
+				var view:=tile.get_node_or_null("Nature")
+				if view!=null:tree_stamps.append([tile.get_meta("coords"),view.rooted_tree_stamp])
+	var next: String="%s:%s:%s:%s:%s:%s:%s" % [host.game.get("roadRevision",0),host.game.get("railRevision",0),host.game.get("visionRevision",0),host.reveal_all,host.game.ages,building_stamp,tree_stamps]
 	if next==stamp:return
 	stamp=next;rebuild()
 
@@ -64,7 +73,10 @@ func rebuild() -> void:
 				if absi(at.x-edge.a.x)>2 and absi(at.x-edge.b.x)>2:continue
 				if absi(at.y-edge.a.y)>2 and absi(at.y-edge.b.y)>2:continue
 				var tile_center:=Grid.center(at.x,at.y);var key:=str(at.x)+":"+str(at.y)
-				var obstacles:=tile_obstacles(at);var local_points:=local_road(edge.points,tile_center,obstacles,level)
+				var obstacles:=tile_obstacles(at)
+				var view:=nature_at(at)
+				if view!=null:obstacles.append_array(trunk_obstacles(view.resources,edge.points,tile_center))
+				var local_points:=local_road(edge.points,tile_center,obstacles,level)
 				var tile_offset := Vector2(dc * 225, dr * 195)
 				var group := Vector3i(age, level, PeriodPath.variant_at(at))
 				var tile_segments := []
@@ -282,6 +294,37 @@ func roadside_stones(surface:SurfaceTool,a:Vector2,b:Vector2,normal:Vector2,rout
 			stones+=1
 	return stones
 
+func nature_at(at:Vector2i)->Node:
+	var active:Node=host.get("detail_root")
+	if active==null:return null
+	if at==center:return active
+	var neighbors:=active.get_node_or_null("NeighborTiles")
+	if neighbors!=null:
+		for tile in neighbors.get_children():
+			if tile.get_meta("coords",Vector2i(-1,-1))==at:
+				return tile.get_node_or_null("Nature")
+	return null
+
+# Bending around standing resources is a rendering/traffic fit, never a
+# resource move. Only nearby roots are passed to the existing road fitter.
+static func trunk_obstacles(resources:Array,points:Array,tile_center:Vector2)->Array:
+	var result:Array=[]
+	if points.size()<2:return result
+	var line:=PackedVector2Array()
+	for p:Vector2 in points:line.append((p-tile_center)*Vector2(4.5,3.9))
+	for tree:Dictionary in resources:
+		if tree.get("kind")!="tree" or tree.get("removed",false) or float(tree.get("amount",0))<=0.:continue
+		var p:=Vector2(tree.x,tree.z)
+		# Don't move link endpoints or the shared center of a junction.
+		if p.length_squared()<9. or p.distance_squared_to(line[0])<16. or p.distance_squared_to(line[-1])<16.:continue
+		for i in range(1,line.size()):
+			var a:=line[i-1];var b:=line[i]
+			if p.x<minf(a.x,b.x)-5. or p.x>maxf(a.x,b.x)+5. or p.y<minf(a.y,b.y)-5. or p.y>maxf(a.y,b.y)+5.:continue
+			if p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p,a,b))<25.:
+				result.append([p.x,p.y,.32,.32,true])
+				break
+	return result
+
 func tile_obstacles(at: Vector2i) -> Array:
 	var result: Array=[]
 	for city in host.game.get("cities",[]):
@@ -307,11 +350,15 @@ static func local_road(points: Array,tile_center: Vector2,obstacles: Array,level
 			result.append(Vector2(p.x*4.5,p.y*3.9))
 	if obstacles.is_empty():return result
 	var margin: float=2.0*1.19*float(WIDTHS[level])*0.8+1.2
+	for obstacle:Array in obstacles:
+		if obstacle.size()>4 and obstacle[4]:fit_around_trunk(result,Vector2(obstacle[0],obstacle[1]),margin)
+	if not obstacles.any(func(item):return item.size()<=4):return result
 	for round_index in 8:
 		var moved:=false
 		for i in range(1,result.size()-1):
 			var p: Vector2=result[i]
 			for obstacle in obstacles:
+				if obstacle.size()>4 and obstacle[4]:continue
 				var dx:=p.x-float(obstacle[0]);var dz:=p.y-float(obstacle[1]);var rx:=float(obstacle[2])+margin;var rz:=float(obstacle[3])+margin
 				if absf(dx)>=rx or absf(dz)>=rz:continue
 				if rx-absf(dx)<rz-absf(dz):p.x=float(obstacle[0])+(1 if dx>=0 else -1)*(rx+0.05)
@@ -322,6 +369,30 @@ static func local_road(points: Array,tile_center: Vector2,obstacles: Array,level
 		for pass_index in 2:
 			for i in range(1,result.size()-1):result[i]=result[i]*0.5+(result[i-1]+result[i+1])*0.25
 	return result
+
+static func fit_around_trunk(points:Array,trunk:Vector2,margin:float)->void:
+	var direction:=Vector2.ZERO
+	var nearest:=INF
+	var closest:=Vector2.ZERO
+	for i in range(1,points.size()):
+		var pair:Vector2=points[i]-points[i-1]
+		if pair.length_squared()<.0001:continue
+		var candidate:=Geometry2D.get_closest_point_to_segment(trunk,points[i-1],points[i])
+		var distance:=candidate.distance_squared_to(trunk)
+		if distance<nearest:
+			direction=pair.normalized();closest=candidate;nearest=distance
+	var goal:=margin+.62
+	if direction==Vector2.ZERO or nearest>=goal*goal:return
+	var side:=direction.orthogonal()
+	if (closest-trunk).dot(side)<-.005:side=-side
+	# Bending laterally over several metres preserves the path. Pushing
+	# samples independently along the path itself can leave a hole instead.
+	for i in range(1,points.size()-1):
+		var offset:Vector2=points[i]-trunk
+		var along:=absf(offset.dot(direction))
+		if along>=13.:continue
+		var gain:=1.-smoothstep(2.,13.,along)
+		points[i]+=side*maxf(0.,goal-offset.dot(side))*gain
 
 static func clear_segment(a: Vector2,b: Vector2,obstacles: Array,margin: float) -> bool:
 	if obstacles.is_empty():return true

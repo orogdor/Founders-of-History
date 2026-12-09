@@ -23,7 +23,11 @@ func blocks(p:Vector2)->bool:
 			var delta:=p-Vector2(span.a);var t:float=delta.cross(span.front)*span.inv_det
 			if t<.015 or t>.985:continue
 			var d:float=Vector2(span.axis).cross(delta)*span.inv_det
-			if absf(d)<=float(span.width)*.55 and lerpf(span.h0,span.h1,t)>=1.2 and belts.clearance(p)>3.:return true
+			var width:float=span.width
+			var h:=lerpf(span.h0,span.h1,t)
+			if (span.headwater or span.bank!=null) and d>width*.62 and d<width*1.14 and h>=2.:
+				if span.bank==null or (p-Vector2(span.bank)).dot(span.front)<0.0:return true
+			if absf(d)<=width*.55 and h>=1.2 and belts.clearance(p)>3.:return true
 	return false
 
 func paint_navigation(mask:PackedByteArray,x:int,z:int,w:int,h:int,center:Vector2)->void:
@@ -55,33 +59,60 @@ func rebuild(host:Node) -> void:
 			if item.kind=="outcrop":
 				index_span(item.a,item.b,item.across,item.size.x,item.crest_a,item.crest_b,item.setting in ["terrace","gorge"])
 			elif item.kind=="cascade":
-				var front:=Vector2(sin(item.yaw),cos(item.yaw))
-				var tangent:=front.orthogonal()
-				var previous:=Vector2.ZERO
-				var previous_h:=0.
-				for i in 13:
-					var x:=lerpf(-2.9,3.35,float(i)/12.)
-					var taper:=smoothstep(-2.9,-1.48,x)*smoothstep(-3.35,-1.82,-x)
-					var lip:=1.03+.083*sin(x*2.7+.3*item.variant)+.029*sin(x*5.7+item.variant)
-					var h:float=item.size.y*lip*taper
-					# Leave a setback beneath the spring. Even the coarser
-					# atlas triangles should stay behind the falling water.
-					var setback:=.82+.14*absf(x)+.25*exp(-pow(x/.31,2.))
-					var p:Vector2=item.at+tangent*x*item.size.x-front*setback*item.size.z
-					if i>0:index_span(previous,p,front,item.size.z*.8,previous_h,h)
-					previous=p
-					previous_h=h
+				index_cascade(item)
 
-func index_span(a:Vector2,b:Vector2,front:Vector2,width:float,h0:float,h1:float,terrain_step:=false) -> void:
+	# Small maps with no naturally steep source get a saved valley spring.
+	# Its terrain is owned by the same continuous shoulder as any other fall.
+	for site:Dictionary in host.game.get("fantasySites",[]):
+		if site.get("kind")!="waterfall" or not site.has("spring") or not site.has("level"):continue
+		river_sources[Vector2i(site.c,site.r)]=true
+		index_cascade({"at":Vector2(site.spring.x,site.spring.z),"yaw":float(site.get("yaw",0.)),
+			"size":Layout.VALLEY_SPRING_SIZE,"variant":0,"spring":true,"side_feed":true})
+
+# A waterfall is a cut in an upper bench, not a wall perched on the
+# valley floor. Spans are placed just behind its rock face. The wider
+# inland fan provides the ground beneath the spring and both shoulders.
+func index_cascade(item:Dictionary) -> void:
+	var front:=Vector2(sin(item.yaw),cos(item.yaw))
+	var tangent:=front.orthogonal()
+	var previous:=Vector2.ZERO
+	var previous_h:=0.
+	# At an actual headwater the first sampled river reach used to run
+	# underneath its own spring. Only there can the upper bench close over
+	# the bed. A side fall must never fill an established through-stream.
+	var side_feed:bool=item.get("side_feed",false)
+	var headwater:bool=item.get("spring",false) and not side_feed
+	# A persisted valley spring feeds a side bank, sometimes of a very
+	# wide lake arm. Ground its lip only on the landward half-plane; do
+	# not suppress the main river's protected opening like at a true head.
+	var bank:Variant=Vector2(item.at) if side_feed else null
+	for i in 19:
+		var x:=lerpf(-3.55,3.8,float(i)/18.)
+		var taper:=smoothstep(-3.55,-1.47,x)*smoothstep(-3.8,-1.80,-x)
+		var lip:=1.00+.075*sin(x*2.7+.3*item.variant)+.024*sin(x*5.7+item.variant)
+		var notch:=exp(-pow((x-.026)/.24,2.))
+		var h:float=item.size.y*lip*taper*((.903-.027*notch) if headwater or side_feed else (.91-.17*notch))
+		# At the stream lip, leave a narrow notch behind the visible water.
+		# Broaden off-channel shoulders where rock meets the two benches.
+		var setback:=.58+.095*absf(x)+.25*notch
+		var point:Vector2=item.at+tangent*x*item.size.x-front*setback*item.size.z
+		if i>0:
+			var width:float=item.size.z*.61
+			var dept:float=maxf(33.,item.size.z*(9.4 if item.get("spring",false) else 6.8))
+			index_span(previous,point,front,width,previous_h,h,false,dept,headwater,bank)
+		previous=point
+		previous_h=h
+
+func index_span(a:Vector2,b:Vector2,front:Vector2,width:float,h0:float,h1:float,terrain_step:=false, inland_depth:=0., headwater:=false, bank:Variant=null) -> void:
 	var direction:=b-a
 	var determinant:=direction.cross(front)
 	if absf(determinant)<.01:return
-	var depth:=maxf(23.,width*5.8) if not terrain_step else width*4.5
+	var depth:=maxf(maxf(23.,width*5.8),inland_depth) if not terrain_step else width*4.5
 	var bounds:=Rect2(a,Vector2.ZERO).expand(b).expand(a-front*depth).expand(b-front*depth).grow(width+2.)
 	if terrain_step:
 		bounds=bounds.expand(a+front*depth).expand(b+front*depth)
 	var span:={"a":a,"axis":direction,"front":front,"inv_det":1./determinant,
-		"width":width,"depth":depth,"h0":h0,"h1":h1}
+		"width":width,"depth":depth,"h0":h0,"h1":h1,"bench":inland_depth>0.,"headwater":headwater,"bank":bank}
 	var rim:=Rect2(a,Vector2.ZERO).expand(b).grow(width+2.)
 	var first:=bucket(bounds.position)
 	var last:=bucket(bounds.end)
@@ -102,16 +133,29 @@ func lift(p:Vector2) -> float:
 	var key:=bucket(p)
 	if not buckets.has(key):return 0.
 	var height:=0.
+	var upper_channel:=0.
 	for span:Dictionary in buckets[key]:
 		var delta:Vector2=p-span.a
 		var t:float=delta.cross(span.front)*span.inv_det
 		if t<-.001 or t>1.001:continue
 		var d:float=Vector2(span.axis).cross(delta)*span.inv_det
 		var w:float=span.width
-		var apron:=smoothstep(-span.depth,-w*1.35,d)*(1.-smoothstep(w*.17,w*.70,d))
-		height=maxf(height,(lerpf(span.h0,span.h1,clampf(t,0.,1.))+.55)*apron)
+		var apron:float
+		if span.headwater or span.bank!=null:
+			apron=smoothstep(-span.depth,-span.depth*.23,d)*(1.-smoothstep(w*.57,w*1.095,d))
+			if span.bank!=null:
+				var shore:float=(p-Vector2(span.bank)).dot(span.front)
+				apron*=1.-smoothstep(-2.2,-.18,shore)
+		elif span.bench:
+			apron=smoothstep(-span.depth,-span.depth*.24,d)*(1.-smoothstep(-w*.24,w*.64,d))
+		else:
+			apron=smoothstep(-span.depth,-w*1.35,d)*(1.-smoothstep(w*.17,w*.70,d))
+		var span_height:=lerpf(span.h0,span.h1,clampf(t,0.,1.))
+		var lift_here:float=(span_height+(.55*smoothstep(0.,2.,span_height) if span.bench else .55))*apron
+		if span.headwater or span.bank!=null:upper_channel=maxf(upper_channel,lift_here)
+		else:height=maxf(height,lift_here)
 	if height>0.:height*=smoothstep(0.,3.0,belts.clearance(p))
-	return height
+	return maxf(height,upper_channel)
 
 # Preserve the two elevations already present on either side of the escarpment.
 # Sample farther inland above the lip and farther downhill below the toe. The
@@ -119,10 +163,10 @@ func lift(p:Vector2) -> float:
 # xy is the sampling displacement in atlas units, z selects exposed rock paint.
 func terrace_sample(p:Vector2) -> Vector3:
 	var key:=bucket(p)
-	if not terraces.has(key):return Vector3.ZERO
+	if not terraces.has(key) and not rims.has(key):return Vector3.ZERO
 	var step:=Vector3.ZERO
 	var nearest:=INF
-	for span:Dictionary in terraces[key]:
+	for span:Dictionary in terraces.get(key,[]):
 		var delta:Vector2=p-span.a
 		var t:float=delta.cross(span.front)*span.inv_det
 		if t<-.00001 or t>1.00001:continue
@@ -139,4 +183,17 @@ func terrace_sample(p:Vector2) -> Vector3:
 		var face:=strength*(1.-smoothstep(2.,6.,distance))*smoothstep(0.,3.,clearance)
 		step=Vector3(shift.x,shift.y,face)
 		nearest=distance
+	# Paint the cut around the cascade from the same world coordinates in
+	# both meshes. Keep the landward shelf meadow/forest, not all bare rock.
+	if rims.has(key):
+		for span:Dictionary in buckets.get(key,[]):
+			if not span.bench:continue
+			var delta:=p-Vector2(span.a)
+			var t:float=delta.cross(span.front)*span.inv_det
+			if t<0. or t>1.:continue
+			var d:float=Vector2(span.axis).cross(delta)*span.inv_det
+			var width:float=span.width
+			var h:=lerpf(span.h0,span.h1,t)
+			var face:=smoothstep(.85,3.8,h)*smoothstep(-2.2*width,-.5*width,d)*(1.-smoothstep(.22*width,1.35*width,d))
+			step.z=maxf(step.z,face*.84)
 	return step

@@ -8,10 +8,16 @@ const Coast=preload("res://scripts/coastal_habitats.gd")
 const Flora=preload("res://scripts/coastal_flora.gd")
 var habitat_anchors:Dictionary={}
 var coast_tile:=Vector2i.ZERO
+const Ecology = preload("res://scripts/woodland_ecology.gd")
+const Batches = preload("res://scripts/detail_cover_batches.gd")
+signal clearance_changed
+var land = Ecology.new()
+var glades: Array = []
+var trail_layout_stamp := -1
 const ROCKS := ["stone", "boulder", "ledge"]
 const SHORE_STONES := {"shingle": "stone", "shore_boulder": "boulder", "shore_shelf": "ledge"}
 const STONE_HABITATS := {"shingle":[1,6,8], "shore_boulder":[8], "shore_shelf":[4,6]}
-const FOOTPRINTS := {"rush":1.45, "shingle":0.48, "shore_boulder":1.7, "shore_shelf":4.42, "stone": 0.42, "boulder": 1.7, "ledge": 4.42, "shrub": 0.97, "drybush": 0.46, "log": 0.82}
+const FOOTPRINTS := {"rush":1.45, "shingle":0.48, "shore_boulder":1.7, "shore_shelf":4.42, "stone": 0.42, "boulder": 1.7, "ledge": 4.42, "shrub": 0.97, "drybush": 0.46, "log": 1.65, "stump":.82, "bank_reed":.9, "fern":.48, "dry_tuft":.42}
 static var meshes: Dictionary={}
 var heights: Array=[]
 var visual_heights:=PackedVector4Array()
@@ -28,6 +34,7 @@ var current:=0
 var blockers: Array=[]
 var deposits: Array[Vector2]=[]
 var standing_trees: Array[Vector2]=[]
+const NO_SITES:Array[Vector2]=[]
 const Scatter=preload("res://scripts/forest_scatter.gd")
 var tile_origin:=Vector2.ZERO
 var forest_seed:=0
@@ -49,6 +56,7 @@ static func fbm(x: float,z: float,seed: float) -> float:
 	return noise(x,z,seed)*0.6+noise(x*2.1,z*2.1,seed+7)*0.3+noise(x*4.3,z*4.3,seed+13)*0.1
 
 static func mesh_for(name: String, variant := 0) -> Mesh:
+	if name in ["bank_reed","dry_tuft","fern","leaf_litter"]:return Ecology.meadow_mesh(name)
 	if name in Flora.TYPES:return Flora.mesh_for(name)
 	if name in ["grass","tall"]:return PaintedTrees.grass_mesh(name=="tall")
 	if name in SHORE_STONES:return Nature.rock_mesh(SHORE_STONES[name],variant)
@@ -132,22 +140,29 @@ func setup(c: int,r: int,visual_biome: String,tile_heights: Array,water: Array,s
 			for variant in variants:add_job(species,amount/variants,variant,species in ["shore_shelf","shore_boulder"])
 		# The landward edge may cross a tile whose centre is at sea.
 		if biome=="sea":return
+	land.grow(heights,visual_heights,river_segments,standing_trees,forest_seed)
+	land.add_pool_banks(wetland_footprints,forest_seed)
+	if not land.bank_sites.is_empty() and not cold:
+		add_job("bank_reed",minf(150.0,land.bank_sites.size()*3.5))
+	if not cold and not woods:add_job("dry_tuft",200 if dry else 100)
 	if biome in ["hills","mountain","snow_mountain"]:add_job("alpine_bloom",65)
 	var grass:=0.12 if arid else 0.55 if cold else 0.7 if biome=="jungle" else 1.0
 	var tall:=0.05 if arid else 1.5 if biome=="steppe" else 0.2 if cold else 1.0
 	var flower:=0.0 if arid else 0.2 if cold else 0.45 if biome=="steppe" else 1.25 if biome=="grassland" else 1.0
 	var rugged := 1.65 if biome in ["mountain", "snow_mountain", "hills", "mesa"] else 1.0
 	for variant in 3:
-		add_job("ledge",5*rugged,variant,true)
-		add_job("boulder",24*rugged,variant,true)
-		add_job("stone",54*(1.48 if arid or cold else rugged),variant,true)
+		add_job("ledge",(3.0 if land.scree_sites.is_empty() else 5.0)*rugged,variant,true)
+		add_job("boulder",(7.0 if land.scree_sites.is_empty() else 15.0)*rugged,variant,true)
+		add_job("stone",(26.0 if land.scree_sites.is_empty() else 42.0)*(1.48 if arid or cold else rugged),variant,true)
 		add_job("drybush" if arid else "shrub",32*(1.23 if woods else 0.4 if cold else 0.67 if biome=="steppe" else 1.0),variant,true)
-	if not dry:add_job("fern",60*(1.85 if woods else 0.65)*(1.5 if biome=="jungle" else 1.0))
-	add_job("tall",620*tall)
-	add_job("grass",2350*grass)
+	if not dry and not land.wood_sites.is_empty():
+		add_job("fern",165*(1.8 if woods else .43)*(1.2 if biome=="jungle" else 1.0))
+		add_job("leaf_litter",340 if woods else 62)
+	add_job("tall",520*tall)
+	add_job("grass",1900*grass)
 	var flowers:=["f4f1e6","f2d24a","b58ad6","e6795c","8fb1e6","f3a6c4"]
 	for k in flowers.size():add_job("flower_"+flowers[k],145*flower/6.0*(1.6 if k<2 else 0.8),k)
-	if woods or biome in ["grassland","lush_river"]:
+	if not land.wood_sites.is_empty() and (woods or biome in ["grassland","lush_river"]):
 		var share_wood:=1.0 if woods else 0.35
 		add_job("stump",14*share_wood);add_job("log",14*share_wood*0.6)
 		if woods:add_job("mushroom",28)
@@ -160,12 +175,18 @@ func add_job(name: String,amount: float,variant: int=0,landmark:=false) -> void:
 	if target<=0:return
 	var mesh:=mesh_for(name,variant)
 	if mesh==null:return
-	var multi:=MultiMesh.new();multi.transform_format=MultiMesh.TRANSFORM_3D;multi.use_colors=true;multi.mesh=mesh;multi.instance_count=target;multi.visible_instance_count=0
-	var node:=MultiMeshInstance3D.new();node.multimesh=multi
-	node.name="Cover_%s_%d" % [name,variant]
-	if not landmark:node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(node)
-	jobs.append({"name":name,"target":target,"count":0,"tries":0,"variant":variant,"salt":posmod(hash(node.name),65521),"multi":multi,"points":[],"transforms":[],"radii":[]})
+	var label:="Cover_%s_%d" % [name,variant]
+	var batches:Variant=null;var multi:MultiMesh
+	if Batches.wants(name,target):
+		batches=Batches.new(self,name,mesh,target,label)
+	else:
+		multi=MultiMesh.new();multi.transform_format=MultiMesh.TRANSFORM_3D;multi.use_colors=true;multi.mesh=mesh;multi.instance_count=target;multi.visible_instance_count=0
+		var node:=MultiMeshInstance3D.new();node.multimesh=multi;node.name=label
+		if not landmark:node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		Batches.ranges(node,name,Ecology.TILE_SIZE.length()*.5)
+		add_child(node)
+	jobs.append({"name":name,"target":target,"count":0,"tries":0,"variant":variant,"salt":posmod(hash(label),65521),"multi":multi,"batches":batches,"points":[],"transforms":[],"radii":[]})
+
 
 func _process(_delta: float) -> void:
 	if current>=jobs.size():set_process(false);return
@@ -192,11 +213,30 @@ func _process(_delta: float) -> void:
 				var acceptance:=lerpf(.20,1.0,smoothstep(.21,.64,reed_patch))
 				if habitat==2:acceptance*=.25
 				if hash_value(i,seed_value,16)>acceptance:continue
-		var meadow:=fbm(x/38,z/38,seed_value+11)
+		# Put related marks together. Individual chips below a face echo their
+		# larger boulders; logs and fungi follow an actual stand, not an imaginary one.
+		var sites:Array[Vector2]=NO_SITES;var spread:=0.0
+		if name=="bank_reed": sites=land.bank_sites;spread=2.8
+		elif name in ["log","stump","mushroom","fern","leaf_litter"]:
+			sites=land.wood_sites;spread=6.9 if name in ["fern","leaf_litter","mushroom"] else 8.5
+		elif name in ROCKS and not land.scree_sites.is_empty() and hash_value(i,seed_value,68)<(.91 if name=="stone" else .78):
+			sites=land.scree_sites;spread=10.0 if name=="stone" else 8.0
+		if not sites.is_empty():
+			var center:Vector2=sites[posmod(i,sites.size())]
+			var offset:=Vector2.from_angle(hash_value(i,seed_value,69)*TAU)*sqrt(hash_value(i,seed_value,70))*spread
+			x=center.x+offset.x;z=center.y+offset.y
+		# Most props do not use meadow or geology noise. Keep fern, reed, and
+		# leaf-litter attempts out of those expensive independent noise passes.
+		var meadow:=fbm((tile_origin.x+x)/38.,(tile_origin.y+z)/38.,forest_seed%199+11) if name in ["grass","tall","dry_tuft"] or (name=="fern" and not woods) else 0.0
 		if not arid and name in ["grass","tall"] and Landscape.near_water(Vector2(x,z),river_segments,1.4,7.0):
 			meadow=maxf(meadow,.76)
 		var field:=chance(name,x,z,meadow,int(job.variant))
-		if name=="fern" and not woods and Landscape.near_water(Vector2(x,z),river_segments,1.4,7.0):field=maxf(.72,field)
+		if name in ["fern","leaf_litter"] and not land.near_tree(Vector2(x,z),12.0):continue
+		if name=="dry_tuft":
+			if Landscape.near_water(Vector2(x,z),river_segments,1.4,9.) or Ecology.near_pool(Vector2(x,z),wetland_footprints,9.):continue
+			field=(.28+.72*(1.0-meadow)) if dry else smoothstep(.49,.78,meadow)*.75
+		if name in ROCKS and not sites.is_empty():field=maxf(field,.77)
+		if name=="bank_reed" and not Landscape.near_water(Vector2(x,z),river_segments,1.4,6.6) and not Ecology.near_pool(Vector2(x,z),wetland_footprints,6.6):continue
 		if hash_value(i,seed_value,3)>field:continue
 		var size:=scale_for(name,i)
 		var radius:=size*float(FOOTPRINTS.get(name,0.0))
@@ -204,6 +244,8 @@ func _process(_delta: float) -> void:
 		if blocked(point,radius):continue
 		if name in ["boulder","ledge","shore_shelf","shore_boulder"] and near_deposit(point,radius):continue
 		if name=="ledge" and not woods and near_tree(point,radius+3.3):continue
+		if name in ["log","stump"] and (near_tree(point,1.35) or not near_tree(point,12.)):continue
+		if name in ["ledge","boulder","shrub","log","stump","drybush"] and in_glade(point):continue
 		var y:=Terrain.visual_rendered_height(heights,visual_heights,x,z)
 		if littoral:
 			var minimum:=-.65 if name in SHORE_STONES else -.50 if name=="rush" else .13
@@ -219,11 +261,16 @@ func _process(_delta: float) -> void:
 			if name=="shore_shelf":basis=Basis(Vector3.UP,atan2(gx,gz)+hash_value(i,seed_value,6)*.3)
 			basis=Basis(Vector3(1,gx*0.45,0),Vector3(-gx*0.45,1,-gz*0.45),Vector3(0,gz*0.45,1)).orthonormalized()*basis
 			sink=size*(0.26 if name in ["ledge","shore_shelf"] else 0.04)
+		if name in ROCKS and not land.stone_fits(point,radius*.68,true):continue
 		var transform:=Transform3D(basis.scaled(Vector3.ONE*size),Vector3(x,y-sink,z))
-		var multi: MultiMesh=job.multi;var n:=int(job.count);multi.set_instance_transform(n,transform)
+		var n:=int(job.count)
 		var tint:=0.85+hash_value(i,seed_value,12)*0.3
 		if name in ["grass","tall"]:tint=0.82+meadow*0.32
-		multi.set_instance_color(n,Color(tint,tint,tint,1));job.points.append(point);job.transforms.append(transform);job.radii.append(radius);job.count=n+1;multi.visible_instance_count=n+1
+		var color:=Color(tint,tint,tint,1.)
+		if job.batches!=null:job.batches.append(transform,color)
+		else:
+			var multi:MultiMesh=job.multi;multi.set_instance_transform(n,transform);multi.set_instance_color(n,color);multi.visible_instance_count=n+1
+		job.points.append(point);job.transforms.append(transform);job.radii.append(radius);job.count=n+1
 
 func chance(name: String,x: float,z: float,meadow: float,variant: int) -> float:
 	if woods and name in ["shrub","fern","tall"]:
@@ -231,12 +278,15 @@ func chance(name: String,x: float,z: float,meadow: float,variant: int) -> float:
 		if name=="shrub":return 0.12+0.85*(1.0-smoothstep(0.02,0.20,absf(canopy-0.42)))
 		if name=="fern":return 0.15+0.82*smoothstep(0.39,0.67,canopy)
 		return 0.08+0.9*(1.0-smoothstep(0.27,0.55,canopy))
-	var stony:=fbm(x/30,z/30,seed_value+47)
+	if name in ["stump","log","mushroom","bank_reed","leaf_litter"]:return .88
+	var stony:=fbm((tile_origin.x+x)/30.,(tile_origin.y+z)/30.,forest_seed%199+47) if name in ROCKS or name=="cactus" else 0.0
 	match name:
 		"grass":return 0.28+meadow*0.90
 		"tall":return maxf(0.025,meadow-0.33)*2.65
 		"stone":return 0.12+smoothstep(0.36,0.70,stony)*0.84
-		"boulder":return 0.035+smoothstep(0.45,0.73,stony)*0.85
+		"boulder":
+			var edge:=Scatter.canopy(tile_origin.x+x,tile_origin.y+z,forest_seed)
+			return .04+.82*(1.-smoothstep(.035,.18,absf(edge-.44)))*smoothstep(.33,.66,stony)
 		"ledge":
 			var rise:=absf(Terrain.visual_rendered_height(heights,visual_heights,x-5,z)-Terrain.visual_rendered_height(heights,visual_heights,x+5,z))
 			rise=maxf(rise,absf(Terrain.visual_rendered_height(heights,visual_heights,x,z-5)-Terrain.visual_rendered_height(heights,visual_heights,x,z+5)))
@@ -252,6 +302,7 @@ func chance(name: String,x: float,z: float,meadow: float,variant: int) -> float:
 	return 0.7
 
 func scale_for(name: String,i: int) -> float:
+	if name in ["bank_reed","dry_tuft"]:return .73+hash_value(i,seed_value,72)*.66
 	if name in Flora.TYPES:return (1.25 if name=="rush" else 1.0)*(.88+hash_value(i,seed_value,23)*.62)
 	if name in ["grass","tall"]:return 0.92+hash_value(i,seed_value,7 if name=="grass" else 8)*(1.55 if name=="tall" else 0.92)
 	if name.begins_with("flower_"):return 0.76+hash_value(i,seed_value,9)*0.62
@@ -264,7 +315,8 @@ func scale_for(name: String,i: int) -> float:
 		"ledge":return 0.86+hash_value(i,seed_value,11)*0.63
 		"shrub":return 0.97+hash_value(i,seed_value,13)*1.05
 		"drybush":return 1.6+hash_value(i,seed_value,13)*1.4
-		"fern":return 0.8+hash_value(i,seed_value,15)*0.9
+		"fern":return .75+hash_value(i,seed_value,15)*.85
+		"leaf_litter":return .72+hash_value(i,seed_value,75)*.83
 		"stump":return 0.8+hash_value(i,seed_value,17)*0.6
 		"log":return 0.7+hash_value(i,seed_value,18)*0.5
 		"mushroom":return 1+hash_value(i,seed_value,19)
@@ -278,23 +330,20 @@ func near_deposit(point: Vector2, radius: float) -> bool:
 	return false
 
 func near_tree(point: Vector2, radius: float) -> bool:
-	var clearance:=radius*radius
-	for tree: Vector2 in standing_trees:
-		if point.distance_squared_to(tree)<clearance:return true
-	return false
+	return land.near_tree(point,radius)
+
+func in_glade(point:Vector2)->bool:
+	if glades.is_empty():return false
+	var atlas:=Terrain.Grid.center(coast_tile.x,coast_tile.y)+point/Vector2(4.5,3.9)
+	return preload("res://scripts/landform_layout.gd").in_glade(atlas,glades)
 
 func blocked(point: Vector2,padding:=0.0) -> bool:
 	if absf(point.x)+padding>112.5 or absf(point.y)+padding>97.5:return true
-	if Landscape.near_water(point,river_segments,1.35,padding):return true
+	if Landscape.near_water(point,river_segments,1.35,padding) or land.ford_approach(point,padding):return true
 	for pond:Dictionary in wetland_footprints:
 		var relative:Vector2=((point-pond.position)/Vector2(4.5,3.9)).rotated(float(pond.yaw))
 		if (relative/(pond.size+Vector2.ONE*padding/4.2)).length_squared()<0.8:return true
-	for segment in road_segments:
-		var a: Vector2=segment[0];var end: Vector2=segment[1];var radius:=float(segment[2])+padding
-		if point.x<minf(a.x,end.x)-radius or point.x>maxf(a.x,end.x)+radius or point.y<minf(a.y,end.y)-radius or point.y>maxf(a.y,end.y)+radius:continue
-		var line:=end-a
-		var t:=clampf((point-a).dot(line)/maxf(0.0001,line.length_squared()),0,1)
-		if point.distance_to(a+line*t)<radius:return true
+	if on_road(point,padding):return true
 	if on_local_trail(point,padding):return true
 	for rect in blockers:
 		var relative:=point-Vector2(rect.x,rect.z)
@@ -302,11 +351,27 @@ func blocked(point: Vector2,padding:=0.0) -> bool:
 		if absf(relative.x)<float(rect.rx)+padding and absf(relative.y)<float(rect.rz)+padding:return true
 	return false
 
+# This test is also used for the crown width of decorative trees. The
+# plot/water blockers have their own narrower foliage tolerances.
+func on_road(point:Vector2,padding:=0.)->bool:
+	for segment:Array in road_segments:
+		var a:Vector2=segment[0];var end:Vector2=segment[1];var radius:=float(segment[2])+padding
+		if point.x<minf(a.x,end.x)-radius or point.x>maxf(a.x,end.x)+radius or point.y<minf(a.y,end.y)-radius or point.y>maxf(a.y,end.y)+radius:continue
+		var line:=end-a
+		var t:=clampf((point-a).dot(line)/maxf(0.0001,line.length_squared()),0.,1.)
+		if point.distance_squared_to(a+line*t)<radius*radius:return true
+	return false
+
 func set_roads(segments: Array) -> void:
+	if road_segments==segments:return
 	road_segments=segments
 	refresh_visibility()
+	clearance_changed.emit()
 
 func set_local_trails(segments:Array)->void:
+	var stamp:=hash(segments)
+	if trail_layout_stamp==stamp:return
+	trail_layout_stamp=stamp
 	local_trail_index.clear()
 	for segment:Array in segments:
 		var a:Vector2=segment[0];var b:Vector2=segment[1];var radius:=float(segment[2])
@@ -316,6 +381,7 @@ func set_local_trails(segments:Array)->void:
 				if not local_trail_index.has(key):local_trail_index[key]=[]
 				local_trail_index[key].append(segment)
 	refresh_visibility()
+	clearance_changed.emit()
 
 func on_local_trail(point:Vector2,padding:=0.)->bool:
 	# A town may have thousands of one-metre trail segments. Query nearby
@@ -331,21 +397,26 @@ func on_local_trail(point:Vector2,padding:=0.)->bool:
 func set_areas(areas: Array) -> void:
 	blockers=areas
 	refresh_visibility()
+	clearance_changed.emit()
+
+func show_instance(job:Dictionary,i:int,hidden:bool)->void:
+	var transform:Transform3D=job.transforms[i]
+	if job.batches!=null:job.batches.set_instance(i,transform,hidden)
+	else:
+		if hidden:transform.basis=Basis().scaled(Vector3.ZERO)
+		var multi:MultiMesh=job.multi;multi.set_instance_transform(i,transform)
 
 func refresh_visibility() -> void:
-	for job in jobs:
-		var multi: MultiMesh=job.multi
-		for i in job.points.size():
-			var transform: Transform3D=job.transforms[i]
-			multi.set_instance_transform(i,Transform3D(Basis().scaled(Vector3.ZERO),Vector3.ZERO) if blocked(job.points[i],job.radii[i]) else transform)
+	for job:Dictionary in jobs:
+		for i in job.points.size():show_instance(job,i,blocked(job.points[i],job.radii[i]))
 
 func clear_area(x: float,z: float,rx: float,rz: float) -> void:
 	var area:={"x":x,"z":z,"rx":rx,"rz":rz}
 	if area in blockers:return
 	blockers.append(area)
-	for job in jobs:
-		var multi: MultiMesh=job.multi
+	for job:Dictionary in jobs:
 		for i in job.points.size():
 			var p: Vector2=job.points[i]
 			var radius: float=job.radii[i]
-			if absf(p.x-x)<rx+radius and absf(p.y-z)<rz+radius:multi.set_instance_transform(i,Transform3D(Basis().scaled(Vector3.ZERO),Vector3.ZERO))
+			if absf(p.x-x)<rx+radius and absf(p.y-z)<rz+radius:show_instance(job,i,true)
+	clearance_changed.emit()

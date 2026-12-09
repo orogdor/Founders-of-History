@@ -15,7 +15,7 @@ void vertex() {
 	// In detail view the tile origin moves in 50-atlas-unit increments.
 	// All horizontal paint frequencies are integral multiples of 1/50.
 	bool overview=max(length(MODEL_MATRIX[0].xyz),length(MODEL_MATRIX[1].xyz))<.9;
-	relief_scale=overview?.0015:.14;
+	relief_scale=overview?.0012:.095;
 	stone_pos=pos/(overview?vec3(.04):vec3(4.5,3.8,3.9));
 	stone_normal=normalize(MODEL_NORMAL_MATRIX*NORMAL);
 }
@@ -25,25 +25,26 @@ void fragment() {
 	axis/=max(.001,axis.x+axis.y+axis.z);
 	vec3 p=stone_pos;
 	vec4 macro=texture(strata,p.xz*.04+vec2(.31,.73));
-	vec2 warp=(macro.rg-vec2(.33))*.32;
-	vec2 side=vec2(p.z*.12,-p.y*.23)+warp;
-	vec2 front=vec2(p.x*.12,-p.y*.23)+warp.yx;
+	// Keep big coherent bedding rather than bending every small brushstroke.
+	vec2 warp=(macro.rg-vec2(.33))*.16;
+	vec2 side=vec2(p.z*.10,-p.y*.16)+warp;
+	vec2 front=vec2(p.x*.10,-p.y*.16)+warp.yx;
 	vec2 top=p.xz*.14+warp;
 	vec4 cut=texture(strata,side)*axis.x+texture(strata,front+vec2(.31,.17))*axis.z+texture(strata,top)*axis.y;
 	float value=dot(cut.rgb,vec3(.27,.58,.15));
 	float pigment=clamp(.17+.85*value+.34*(macro.g-.30),0.,1.);
 	vec3 stone=mix(vec3(.07,.079,.081),vec3(.41,.405,.36),pigment);
 	stone=mix(stone,cut.rgb*vec3(.78,.80,.77),.44);
-	stone*=mix(.64,1.28,smoothstep(.06,.48,value));
+	stone*=mix(.72,1.17,smoothstep(.06,.48,value));
 	float brush=dot(COLOR.rgb,vec3(.30,.53,.17));
 	stone*=mix(.76,1.06,smoothstep(.05,.46,brush));
-	float layer=p.y*.56+warp.x*.92+.12*sin(6.28318*(p.x+p.z)*.04);
+	float layer=p.y*.35+warp.x*.43+.12*sin(6.28318*(p.x+p.z)*.04);
 	float seam=1.-smoothstep(.025,.15,abs(fract(layer)-.48));
-	stone*=1.-seam*(1.-axis.y)*(.08+.17*smoothstep(.18,.55,cut.a));
+	stone*=1.-seam*(1.-axis.y)*(.035+.12*smoothstep(.18,.55,cut.a));
 	vec4 grass=texture(turf,top+vec2(.17,.61));
 	float ledge=smoothstep(.25,.79,n.y);
 	float pocket=smoothstep(.35,.68,macro.a*.65+grass.a*.35);
-	float moss=ledge*pocket*(.13+.49*smoothstep(.14,.78,COLOR.a));
+	float moss=ledge*pocket*(.17+.54*smoothstep(.14,.78,COLOR.a));
 	vec3 lichen=mix(vec3(.14,.155,.086),grass.rgb*.53,.48);
 	stone=mix(stone,lichen,moss);
 	float wet=0.;
@@ -51,7 +52,7 @@ void fragment() {
 	if (spring) wet=(1.-smoothstep(.13,.74,abs(local_rock.x)+warp.y*.55))*(1.-smoothstep(.89,1.06,local_rock.y));
 	ALBEDO=mix(stone,stone*vec3(.44,.55,.55),wet*.84);
 	vec3 chipped=painted_relief(VERTEX,NORMAL,cut.a-seam*.055,relief_scale);
-	NORMAL=normalize(mix(NORMAL,chipped,.42));
+	NORMAL=normalize(mix(NORMAL,chipped,.36));
 	ROUGHNESS=mix(.92,.56,wet);
 	SPECULAR=mix(.14,.26,wet);
 }

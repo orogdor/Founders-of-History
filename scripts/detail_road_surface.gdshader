@@ -12,6 +12,8 @@ uniform vec4 shoulder_color : source_color;
 uniform float surface_frequency;
 uniform float shoulder_frequency;
 uniform bool dirt_track = false;
+// The two channels are separately driven by road rank and historical age.
+uniform vec2 traffic_wear = vec2(0.0);
 uniform float relief_metres;
 uniform float surface_reflectance;
 uniform float shoulder_relief;
@@ -118,14 +120,20 @@ void fragment() {
 	if (!joined_paving) {
 		ALPHA *= (1.0 - smoothstep(0.86, 0.99, edge)) * (1.0 - smoothstep(0.94, 1.0, across));
 	}
+	// World UVs make scuffs continuous through trimmed strips; vertex alpha
+	// suppresses arm-specific stripes at a joined three- or four-way crossing.
+	float lane = smoothstep(.10,.87,COLOR.a) * (joined_paving ? 0.0 : 1.0);
+	float rubbed = (1.0 - smoothstep(.24,.74,across+sweep*.035)) * traffic_wear.x * lane;
+	float rut = (1.0-smoothstep(.058,.185,abs(across-.49+sweep*.025))) * traffic_wear.y * lane;
+	ALBEDO *= 1.0 + rubbed*.14 - rut*(.17+.035*chips);
+	height -= rubbed*.009 + rut*.014;
 	if (dirt_track) {
-		float grass = smoothstep(-0.18,0.57,sweep + chips * 0.18);
-		float ridge = 1.0 - smoothstep(0.08,0.30,across);
-		// Paired wheel marks follow the road across slopes and fade inside junctions.
-		float rut = (1.0 - smoothstep(0.055,0.19,abs(across-0.48+sweep*0.035))) * UV2.y;
-		ALBEDO *= 1.0 - rut*(0.11+0.045*chips);
-		height -= rut * 0.015;
-		ALPHA *= 1.0 - grass * (0.74 * ridge + 0.45 * bank) * UV2.y;
+		float sprigs = smoothstep(-.30,.62,sweep+chips*.20);
+		// Verge covers the edges of a footpath, leaving its centre trodden.
+		// A cart track may grow a raised grassy strip between the two wheels.
+		float verge = smoothstep(.59,.96,edge) * (.41+.45*(1.-traffic_wear.x));
+		float ridge = (1.0-smoothstep(.06,.29,across)) * traffic_wear.y*.87;
+		ALPHA *= 1.0-sprigs*(verge+ridge)*lane;
 	}
 	float height_strength = 1.0 - smoothstep(35.0, 92.0, distance_to_camera);
 	NORMAL = painted_relief(VERTEX, normal, height, 0.64 * height_strength);

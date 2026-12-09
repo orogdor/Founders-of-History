@@ -1,4 +1,5 @@
 #include "res://scripts/coastal_pigment.gdshaderinc"
+#include "res://scripts/landscape_pasture.gdshaderinc"
 global uniform float founders_autumn;
 
 float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
@@ -8,14 +9,22 @@ float fractal(vec2 p){return n(p)*0.55+n(p*2.07+17.3)*0.30+n(p*4.31+41.9)*0.15;}
 vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surface_slope, float raw_height,
                   float surface_height, float shore_variation, float scarp_exposure, vec3 view_vertex,
                   inout vec3 normal, out float roughness) {
- float broad=fractal(point*0.040+vec2(2.7,5.3));
- float brush=fractal(point*0.21+vec2(7.7,20.1));
+ vec2 atlas=point/vec2(4.5,3.9)+vec2(-625.0,-525.0);
+ vec2 pasture=pasture_fields(atlas);
+ float broad=pasture.x;
+ // Keep the small marks separate from the wash; rotating them avoids N/S bands.
+ vec2 brush_point=vec2(dot(point,vec2(.81,.59)),dot(point,vec2(-.59,.81)));
+ float brush=n(brush_point*.18+vec2(7.7,20.1));
  float distance_to_camera=length(view_vertex);
  float fine_detail=1.0-smoothstep(24.0,91.0,distance_to_camera);
  float fine=mix(0.5,n(point*0.93+vec2(19.0,4.0)),fine_detail);
- float woodland=local_ground.a*smoothstep(0.29,0.68,broad*0.48+brush*0.52);
- float windrow=broad*0.71+(1.0-brush)*0.23+fine*0.06;
- float bare=smoothstep(0.48,0.72,windrow);
+ // A substantial wooded tile gets continuous litter, broken by glades rather
+ // than a regular camouflage pattern. The interpolated factor crosses tile edges.
+ float woodland=smoothstep(.15,.83,local_ground.a)*(.53+.47*smoothstep(.21,.72,pasture.y*.82+brush*.18));
+ float windrow=broad*.55+pasture.y*.29+(1.-brush)*.12+fine*.04;
+ // Original restored meadow (ecb4f8f): narrow soil patches; low and gentle
+ // land stays grassy. Do not scatter gravel equally across the whole meadow.
+ float bare=smoothstep(.57,.81,windrow+smoothstep(.035,.18,surface_slope)*.085);
  float grassiness=local_ground.g-local_ground.r;
  float temperate=smoothstep(-0.045,0.025,grassiness)
                  *(1.0-smoothstep(0.30,0.54,local_ground.b));
@@ -25,34 +34,51 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
  vec3 distant=mix(deep,sunny,smoothstep(0.18,0.78,broad));
  distant=mix(distant,vec3(0.175,0.127,0.081),bare*0.57*temperate);
  distant=mix(distant,vec3(0.082,0.095,0.051),woodland*0.55*temperate);
- distant*=0.94+0.12*brush+0.035*fine;
+ distant*=mix(vec3(1.0),pasture_sunlight(broad),temperate)*(0.97+0.055*brush+0.015*fine);
 
  vec4 ground=vec4(distant,0.5);
  if(near_amount>0.02){
-  vec2 uv=point*0.29;
+  // Use one warped, rotated continuous projection for the small fibres. Region
+  // selection is independently curved and anchored in world metres, never per tile.
+  vec2 offset=vec2(pasture.y-.5,broad-.5);
+  vec2 uv=brush_point*.25+offset*1.9;
+  vec2 region=brush_point+offset*17.;
   if(temperate>0.025){
-   vec4 meadow=painted_regions(painted_meadow,uv,point/24.0);
-   vec2 grass_uv=uv*0.64+vec2(brush*0.38,broad*0.54);
+   vec4 meadow=painted_regions(painted_meadow,uv,region/27.0);
+   vec2 grass_uv=vec2(-uv.y,uv.x)*.69+vec2(brush*.17,pasture.y*.24);
    float mip_softness=mix(2.4,1.0,fine_detail);
-   vec4 grass=textureGrad(wild_grass,grass_uv,dFdx(grass_uv)*mip_softness,dFdy(grass_uv)*mip_softness);
-   meadow=mix(meadow,grass,(0.37+0.38*brush)*mix(0.48,1.0,fine_detail));
-   // Mute the close-up grass pigment to match the campaign map's olive greens.
-   float meadow_value=dot(meadow.rgb,vec3(0.25,0.62,0.13));
-   meadow.rgb=mix(vec3(meadow_value)*vec3(0.94,1.00,0.88),meadow.rgb,0.66);
-   meadow.rgb*=mix(vec3(0.64,0.73,0.71),vec3(0.92,0.88,0.82),smoothstep(0.22,0.73,broad));
+   // The old grass plate has a recognisable clover cluster. In large patches
+   // use another orientation / scale of the same art, and soften the blend.
+   vec2 axis=vec2(.78,.626);
+   vec2 grass_alt=vec2(dot(grass_uv,axis),dot(grass_uv,vec2(-axis.y,axis.x)))*1.24+vec2(.34,.71);
+   vec2 dx_a=dFdx(grass_uv)*mip_softness, dy_a=dFdy(grass_uv)*mip_softness;
+   vec2 dx_b=dFdx(grass_alt)*mip_softness, dy_b=dFdy(grass_alt)*mip_softness;
+   float turn=smoothstep(.35,.68,pasture.y*.65+brush*.35);
+   vec4 grass;
+   if(turn>=1.) grass=textureGrad(wild_grass,grass_alt,dx_b,dy_b);
+   else {
+    grass=textureGrad(wild_grass,grass_uv,dx_a,dy_a);
+    if(turn>0.) grass=mix(grass,textureGrad(wild_grass,grass_alt,dx_b,dy_b),turn);
+   }
+   meadow=mix(meadow,grass,(.37+.38*brush)*mix(.44,1.,fine_detail));
+   // Restore the earlier daylight pigment without the close-up yellow cast.
+   float meadow_value=dot(meadow.rgb,vec3(.25,.62,.13));
+   meadow.rgb=mix(vec3(meadow_value)*vec3(.91,.995,.94),meadow.rgb,.61);
+   meadow.rgb*=mix(vec3(.81,.88,.94),vec3(.95,.97,.99),broad)*pasture_sunlight(broad);
    ground=mix(ground,meadow,temperate*0.93);
    if(woodland>0.025){
-    vec4 litter=painted_regions(painted_forest,uv*0.86+vec2(1.4,0.2),point/27.0);
-    ground=mix(ground,litter,woodland*0.70);
+    vec4 litter=painted_regions(painted_forest,uv*0.86+vec2(1.4,0.2),region/32.0);
+    litter.rgb*=vec3(.89,.99,.96);
+    ground=mix(ground,litter,woodland*.80);
    }
   } else {
-   vec4 earth=painted_regions(painted_soil,uv,point/27.0);
+   vec4 earth=painted_regions(painted_soil,uv,region/28.0);
    ground=vec4(distant*(0.75+0.78*dot(earth.rgb,vec3(.30,.59,.11))),earth.a);
   }
   float rocky=smoothstep(0.09,0.28,surface_slope+(brush-0.5)*0.10);
-  float gravel=bare*(0.36+0.64*smoothstep(0.42,0.68,brush));
+  float gravel=bare*(.33+.67*smoothstep(.37,.69,brush))*(1.-woodland*.65);
   if(gravel>0.025){
-   vec4 dirt=painted_regions(painted_soil,uv*0.73,point/27.0);
+   vec4 dirt=painted_regions(painted_soil,uv*0.73,region/28.0);
    vec4 grit=texture(scree,uv*0.85+vec2(broad,brush));
    ground=mix(ground,mix(dirt,grit,0.42),gravel*0.73);
   }
@@ -62,7 +88,6 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
   }
  }
  vec3 surface=mix(distant,ground.rgb,near_amount);
- vec2 atlas=point/vec2(4.5,3.9)+vec2(-625.0,-525.0);
  const float coast_repeat = 5.8;
  vec2 shoreline_warp=vec2(fractal(point*.064+4.1),fractal(point*.055+16.7));
  vec2 coast_uv=(point+shoreline_warp*4.6+vec2(brush,broad)*.55)/coast_repeat;
@@ -91,7 +116,11 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
   stone*=.87+.22*smoothstep(-.65,.38,bedding);
   surface=mix(surface,stone*vec3(0.88,0.88,0.81),face);
  }
- normal=painted_relief(view_vertex,normal,relief,0.036*mix(0.13,1.0,fine_detail));
+ // Larger grains of gravel can catch the light; a lawn cannot look hammered.
+ // Reduce slope detail with distance rather than letting it sparkle at RTS zoom.
+ float gravel_relief=smoothstep(.40,.82,bare*.64+surface_slope*.80);
+ float relief_scale=mix(.021,.040,max(gravel_relief,face));
+ normal=painted_relief(view_vertex,normal,relief,relief_scale*fine_detail);
  roughness=mix(mix(0.96,0.88,bare),mix(.63,.95,tide),sand);
  float seasonal_mix=founders_autumn*temperate*(1.0-sand)*(1.0-face)*smoothstep(0.22,0.72,windrow);
  return surface*mix(vec3(1.0),vec3(1.12,0.91,0.74),seasonal_mix);

@@ -1,6 +1,9 @@
 extends SceneTree
 # Run with Godot's editor binary against an imported Cosmo Tree Gen v1.1.1 checkout:
-# godot --headless --path /path/to/cosmo_tree_gen --script /path/to/bake.gd -- /game/assets/cosmo-trees
+# godot --headless --path /path/to/cosmo_tree_gen --script /path/to/bake.gd -- /tmp/cosmo-original
+# From the game repo, ground the bark after simplification and before installing the six libraries:
+# godot --headless --path . -s tools/cosmo/ground_trunks.gd -- /tmp/cosmo-grounded /tmp/cosmo-original
+# Copy the six grounded species .res files, but keep the authored game branchlet textures.
 
 const PRESETS := {
 	"oak": "addons/cosmo_tree_gen/presets/ash", "lime": "demo/extra_presets/laurel",

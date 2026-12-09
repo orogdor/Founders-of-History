@@ -2,6 +2,7 @@ extends RefCounted
 
 const Nature=preload("res://scripts/detail_nature_models.gd")
 const Water=preload("res://scripts/landform_water.gdshader")
+const Flora=preload("res://scripts/coastal_flora.gd")
 const KINDS:=["outcrop","sea_arch","talus","rock","cascade","reeds","pool","meadow"]
 static var library: Dictionary={}
 static var finishes: Dictionary={}
@@ -17,6 +18,11 @@ static func finish(kind:String) -> Material:
 		stone.set_shader_parameter("strata",preload("res://assets/painted/nature/limestone.png"))
 		stone.set_shader_parameter("turf",preload("res://assets/painted/nature/wild_grass.png"))
 		mat=stone
+	elif kind=="reeds":
+		var reed_paint:=ShaderMaterial.new()
+		reed_paint.shader=Flora.PAINT
+		reed_paint.set_shader_parameter("sway",.063)
+		mat=reed_paint
 	elif kind in ["pool","cascade"]:
 		var water:=ShaderMaterial.new()
 		water.shader=Water
@@ -73,8 +79,10 @@ static func make(kind:String,variant:=0,detail:=false) -> ArrayMesh:
 		st.set_material(finish(kind));pool(st,variant,detail)
 	elif kind=="cascade":
 		st.set_material(finish(kind));cascade(st,variant,detail)
+	elif kind=="reeds":
+		st.set_material(finish(kind));reed_bed(st,random,detail)
 	else:
-		st.set_material(finish(kind));plants(st,random,kind=="meadow",detail)
+		st.set_material(finish(kind));plants(st,random,true,detail)
 	var mesh:=st.commit()
 	if kind=="cascade":
 		var wall:=SurfaceTool.new()
@@ -328,9 +336,12 @@ static func spring_stream(frame:Transform3D,ground_at:Callable,material:Material
 	var previous_water:=PackedVector3Array()
 	var previous_bed:=PackedVector3Array()
 	# Cross-valley offset, downstream offset, and half-width, in cliff mesh units.
-	var bends:=[Vector3(-.26,-2.62,.018),Vector3(-.33,-2.35,.20),Vector3(-.29,-2.08,.24),
-		Vector3(-.19,-1.80,.16),Vector3(-.05,-1.52,.18),Vector3(.06,-1.20,.15),
-		Vector3(.08,-.94,.13),Vector3(.057,-.70,.115),Vector3(.026,-.49,.082),
+	# A spring peeks out from a recess on the upper bench. The short,
+	# tapering reach hugs that bench, rather than spanning the next hollow.
+	var bends:=[Vector3(-.14,-1.56,.002),Vector3(-.165,-1.43,.040),
+		Vector3(-.15,-1.31,.101),Vector3(-.105,-1.19,.137),
+		Vector3(-.047,-1.03,.120),Vector3(.01,-.87,.108),
+		Vector3(.054,-.71,.095),Vector3(.026,-.49,.082),
 		Vector3(.026,-.18,.065)]
 	var path:=PackedVector3Array()
 	for i in bends.size()-1:
@@ -339,16 +350,22 @@ static func spring_stream(frame:Transform3D,ground_at:Callable,material:Material
 	path.append(bends[-1])
 	var lip:float=(frame*Vector3(.026,.973,-.42)).y
 	var last_level:=lip
+	var last_center:=frame*Vector3(.026,.973,path[-1].y)
 	var levels:=PackedFloat32Array()
 	levels.resize(path.size())
 	for i in range(path.size()-1,-1,-1):
 		var section:Vector3=path[i]
+		var point:=frame*Vector3(section.x,.973,section.y)
 		if section.y<-.50:
-			var point:=frame*Vector3(section.x,.973,section.y)
-			var wing:Vector3=frame.basis.x*section.z*.8
-			var ground:=maxf(ground_at.call(point),maxf(ground_at.call(point-wing),ground_at.call(point+wing)))
-			last_level=maxf(last_level,ground+.34)
+			var wing:Vector3=frame.basis.x*section.z*.68
+			var ground:=minf(float(ground_at.call(point)),lerpf(float(ground_at.call(point-wing)),float(ground_at.call(point+wing)),.5))
+			# Don't lift a whole reach to the highest outer bank. Fit a gently
+			# sloping spring bed; where higher land closes over the narrow
+			# upstream end the stream naturally resurfaces below.
+			var run:=Vector2(point.x-last_center.x,point.z-last_center.z).length()
+			last_level=clampf(ground+.22,last_level,last_level+minf(1.05,run*.24))
 		levels[i]=last_level
+		last_center=point
 	for i in path.size():
 		var section:Vector3=path[i]
 		var row:=PackedVector3Array()
@@ -357,10 +374,15 @@ static func spring_stream(frame:Transform3D,ground_at:Callable,material:Material
 			var point:=frame*Vector3(section.x+side*section.z,.973,section.y)
 			point.y=levels[i]
 			row.append(point)
+		var center:Vector3=row[1]
+		var bank_gap:=maxf(0.,levels[i]-float(ground_at.call(center)))
 		for across in [-1.0,-.52,.52,1.0]:
+			# A wider natural apron only where the underlying ground is
+			# lower than the river, not a narrow parallel-sided aqueduct.
+			var widening:=minf(.75,bank_gap*.095)*smoothstep(-1.55,-1.16,section.y)*(1.-smoothstep(-1.05,-.56,section.y))
 			var shoulder:float=section.z+.16
-			var point:=frame*Vector3(section.x+across*shoulder,.973,section.y)
-			point.y=levels[i]-.24 if absf(across)<1. else minf(ground_at.call(point)-.18,levels[i]-.12)
+			var point:=frame*Vector3(section.x+across*(shoulder+(widening if absf(across)>=1. else 0.)),.973,section.y)
+			point.y=levels[i]-.24 if absf(across)<1. else minf(float(ground_at.call(point))-.04,levels[i]-.12)
 			bed.append(point)
 		if i>0:
 			for j in [0,1,3,3,1,4,1,2,4,4,2,5]:
@@ -418,6 +440,34 @@ static func cascade(st:SurfaceTool,variant:int,detail:bool) -> void:
 		var top:=Vector3(.014*sin(i),.15+.035*cos(i),.028)
 		face(st,root-side,root+side,root-side+top,Color.WHITE,Vector2(0,2),Vector2(1,2),Vector2(0,3))
 		face(st,root+side,root+side+top,root-side+top,Color.WHITE,Vector2(1,2),Vector2(1,3),Vector2(0,3))
+
+# Read as long, bending bankside grass close up, not a row of dark pennants.
+# The same clump has a cheaper but still legible silhouette on the atlas.
+static func reed_bed(st:SurfaceTool,rng:RandomNumberGenerator,detail:bool)->void:
+	var count:=32 if detail else 14
+	for i in count:
+		var angle:=float(i)*2.39996+rng.randf_range(-.21,.21)
+		var heading:=Vector3(cos(angle),0,sin(angle))
+		var base:=heading*(.84*sqrt(rng.randf()))
+		var height:=rng.randf_range(.41,1.04)
+		var bend:=heading*rng.randf_range(.032,.118)
+		var top:=base+Vector3.UP*height+bend
+		var stalk:=Color("738d49").lerp(Color("ac9f62"),rng.randf()).srgb_to_linear()
+		Flora.blade(st,base,top,.008 if detail else .015,stalk)
+		for j in (2 if detail else 1):
+			var anchor:=base.lerp(top,.23+.24*j)
+			var direction:=heading.rotated(Vector3.UP,1.1 if j==0 else -.78)
+			Flora.blade(st,anchor,anchor+direction*rng.randf_range(.12,.23)+Vector3.UP*rng.randf_range(.09,.23),
+				.020 if detail else .030,stalk.lightened(.09))
+		if i%3==0:
+			var wheat:=Color("ab895e").lerp(Color("d2b077"),rng.randf()).srgb_to_linear()
+			Flora.head(st,top,.015 if detail else .024,.058,wheat)
+			if detail:
+				var upper:=top+Vector3.UP*.058+bend*.28
+				Flora.blade(st,top,upper+Vector3.UP*.047,.008,wheat.lightened(.12))
+				for j in 3:
+					var spray:=heading.rotated(Vector3.UP,j*2.39996)
+					Flora.blade(st,top+Vector3.UP*(.012+j*.014),upper+spray*(.015+.004*j),.006,wheat)
 
 static func plants(st:SurfaceTool,rng:RandomNumberGenerator,meadow:bool,detail:bool) -> void:
 	var count:=(52 if detail else 24) if not meadow else (65 if detail else 30)

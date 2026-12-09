@@ -39,6 +39,14 @@ var tower_ladder_button: Button
 var ladder_route:=PackedVector3Array()
 var ladder_tower: Node3D
 var ladder_index:=0
+var bridge_root_id:=0
+var bridge_nodes:Dictionary={}
+var water_tile:=Vector2i(-1,-1)
+var water_root_id:=0
+var water_revisions:=Vector2i(-1,-1)
+var water_navigation:RefCounted
+
+const Crossing=preload("res://scripts/period_river_crossing.gd")
 
 func _ready() -> void:
 	model=Human.instantiate();preload("res://scripts/character_paint.gd").paint_marker(model);model.name="FirstPersonWalker";model.scale=Vector3.ONE*1.66;model.visible=false;add_child(model)
@@ -262,6 +270,24 @@ func tower_blocks(tower: Dictionary,x: float,z: float) -> bool:
 	if absf(local.z)<boundary.y-0.26:return false
 	return on_deck or local.z<0.0 or absf(local.x)>float(tower.layout.door)-0.17
 
+# Detail and its eight explored neighbours share a node registry; rebuild it
+# only when the scene changes, never scan the scene tree in the movement loop.
+func bridge_height(x:float,z:float) -> Variant:
+	if not is_instance_valid(host.detail_root):return null
+	var center:=current_tile();var offset:=Vector2i(floori((x+112.5)/225.),floori((z+97.5)/195.))
+	var at:=center+offset
+	if at.x<0 or at.y<0 or at.x>=Grid.COLS or at.y>=Grid.ROWS:return null
+	if not host.grid[at.y*Grid.COLS+at.x].get("bridge",false):return null
+	var id:int=host.detail_root.get_instance_id()
+	if bridge_root_id!=id:
+		bridge_root_id=id;bridge_nodes.clear()
+		for node:Node in host.detail_root.find_children("BridgeCrossing*","Node3D",true,false):
+			if node.has_meta("crossing_tile"):bridge_nodes[node.get_meta("crossing_tile")]=weakref(node)
+	if not bridge_nodes.has(at):return null
+	var deck:Node3D=bridge_nodes[at].get_ref()
+	if not is_instance_valid(deck):return null
+	return Crossing.deck_height(deck,Vector2(x,z)-Vector2(offset)*Vector2(225.,195.))
+
 func ground_height(x: float,z: float) -> float:
 	var height:float=host.detail_rendered_height(x,z);var pier: Variant=pier_height(x,z)
 	if is_instance_valid(host.detail_root) and Terrain.contains_local(Vector2(x,z)):
@@ -277,17 +303,38 @@ func ground_height(x: float,z: float) -> float:
 				height=maxf(height,tower.model.position.y+float(tower.floor))
 			elif absf(local.x)<tower.layout.base.x-0.07 and absf(local.z)<tower.layout.base.y-0.06:
 				height=maxf(height,tower.model.position.y+0.013)
+	var bridge:Variant=bridge_height(x,z)
+	if bridge!=null:height=maxf(height,float(bridge))
 	return maxf(height,float(pier)) if pier!=null else height
 
+# Movement queries multiple axis steps per frame, usually on just one tile.
+# Reuse the host's navigation object without rebuilding/re-keying on each step.
+func tile_river(at:Vector2i,center:bool)->RefCounted:
+	var root_id:int=host.detail_root.get_instance_id()
+	var revisions:=Vector2i(int(host.game.get("terrainRevision",0)),int(host.game.get("crossingRevision",0)))
+	if root_id==water_root_id and at==water_tile and revisions==water_revisions and water_navigation!=null:return water_navigation
+	var heights:Array=host.detail_root.heights if center else host.detail_pick_heights.get("%d:%d"%[at.x,at.y],[])
+	if heights.is_empty():heights=Terrain.tile_heights(host.grid,at.x,at.y)
+	water_tile=at;water_root_id=root_id;water_revisions=revisions
+	water_navigation=host.river_navigation_for(at.x,at.y,heights)
+	return water_navigation
+
 func blocked(x: float,z: float) -> bool:
-	if not host.detail_mode or absf(x)>335.5 or absf(z)>290.5:return true
+	if not host.detail_mode or not is_instance_valid(host.detail_root) or absf(x)>335.5 or absf(z)>290.5:return true
 	if is_instance_valid(host.mythic_world) and host.mythic_world.blocks_walker(x,z):return true
 	var dc:=floori((x+112.5)/225.0);var dr:=floori((z+97.5)/195.0);var at:=current_tile()+Vector2i(dc,dr)
 	if at.x<0 or at.y<0 or at.x>=Grid.COLS or at.y>=Grid.ROWS:return true
 	if not host.reveal_all and not host.game.explored[0].has(str(at.x)+":"+str(at.y)):return true
-	if host.detail_rendered_height(x,z)<-0.25 and pier_height(x,z)==null:return true
+	var surface:float=host.detail_rendered_height(x,z)
+	var nav:=tile_river(at,dc==0 and dr==0)
+	var local_p:=Vector2(x-dc*225.,z-dr*195.)
+	var dry:bool=nav.passable(local_p.x,local_p.y)
+	var cliff:bool=host.cliff_ground.blocks(Grid.center(at.x,at.y)+local_p/Vector2(4.5,3.9))
 	var local_detail:bool=dc==0 and dr==0 and is_instance_valid(host.detail_root)
 	var on_walk:bool=local_detail and host.detail_root.ramparts.support(Vector2(x,z),pos.y)!=null
+	# Do not step up the vertical rock face by snapping to the heightfield.
+	# An actual pier, rampart walkway or bridge deck is still traversable.
+	if (not dry or cliff or surface<-.25) and not on_walk and bridge_height(x,z)==null and pier_height(x,z)==null:return true
 	if local_detail and not on_walk and host.detail_root.ramparts.blocks_ground(Vector2(x,z)):return true
 	var contexts:=[]
 	for parent in host.game.get("cities",[]):

@@ -34,7 +34,8 @@ static func variant_at(tile: Vector2i) -> int:
 
 static func finish(age: int, rank: int, variant: int, local_path:=false) -> ShaderMaterial:
 	var family := local_surface_for(age, rank) if local_path else surface_for(age, rank)
-	var key := "%s:%d:%s:%s" % [family, variant,local_path,local_path and rank>=4]
+	var wear := traffic_wear(age, rank, local_path, family)
+	var key := "%s:%d:%s:%s:%s" % [family, variant,local_path,local_path and rank>=4,wear]
 	if materials.has(key):
 		return materials[key]
 	var surface: Array = SURFACES[family]
@@ -55,8 +56,21 @@ static func finish(age: int, rank: int, variant: int, local_path:=false) -> Shad
 	material.set_shader_parameter("shoulder_relief", shoulder[3])
 	material.set_shader_parameter("shoulder_roughness", shoulder[4])
 	material.set_shader_parameter("dirt_track",family==Painted.SOIL)
+	material.set_shader_parameter("traffic_wear",wear)
 	materials[key] = material
 	return material
+
+
+# x = a single trampled strip under feet; y = paired axle tracks. Use the
+# existing local heat/regional road rank, not a random cosmetic classification.
+# Do not put cart marks on Stone Age paths or on dressed stone and asphalt.
+static func traffic_wear(age: int, rank: int, local_path: bool, family: String) -> Vector2:
+	if family not in [Painted.SOIL, "period_cutClay", "period_aegeanGravel"]:
+		return Vector2.ZERO
+	if age <= 0 or rank < 2 or (local_path and rank < 3):
+		return Vector2(clampf(.33 + .20 * rank, .42, .94), 0.)
+	var carts := clampf(.20 + .19 * rank, .27, .88)
+	return Vector2(.27, carts)
 
 
 # Grade only the persistent busy lanes. Footways and individual door paths
@@ -82,7 +96,8 @@ static func surface_for(age: int, rank: int) -> String:
 	return Painted.SOIL
 
 
-static func vertex(mesh: SurfaceTool, point: Vector2, height: float, world_offset: Vector2, edge: float, shoulder: float) -> void:
+static func vertex(mesh: SurfaceTool, point: Vector2, height: float, world_offset: Vector2, edge: float, shoulder: float, directional_wear := 1.0) -> void:
+	mesh.set_color(Color(1.0, 1.0, 1.0, directional_wear))
 	mesh.set_uv(point + world_offset)
 	mesh.set_uv2(Vector2(edge, shoulder))
 	mesh.set_normal(Vector3.UP)

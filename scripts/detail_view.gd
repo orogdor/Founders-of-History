@@ -72,6 +72,7 @@ static var nature_scenes: Dictionary={}
 static var nature_requests: Dictionary={}
 var pending_nature: Dictionary={}
 var tree_pending:=false
+var rooted_tree_stamp:=0
 var tree_sync_time:=0.0
 var tree_sync_buildings: Array=[]
 var landscape_glades:Array=[]
@@ -196,6 +197,7 @@ func build(cells: Array, c: int, r: int, terrain_color: Color, biome: String, se
 	if ResourceLoader.exists(bag_path):
 		var bag: Node3D=load(bag_path).instantiate();bag.position=Vector3(0,0.91,-0.3)/1.66;bag.scale=Vector3.ONE/1.66;person.add_child(bag)
 	landscape_glades=preload("res://scripts/landform_layout.gd").glades(cells,c,r,seed)
+	landscape_glades.append_array(get_meta("waterfall_lip_glades",[]))
 	if host!=null and host.has_method("detail_landscape_for"):landscape_glades.append_array(host.fantasy_sites.glades(Vector2i(c,r)))
 	if host!=null and host.has_method("detail_landscape_for"):landscape_glades.append_array(host.mythic_world.glades(Vector2i(c,r)))
 	near_sea=preload("res://scripts/coastal_habitats.gd").shoreline(Vector2i(c,r),cells)!=null
@@ -271,7 +273,14 @@ func update_ruins(site: Dictionary) -> void:
 func add_ground_cover(biome: String,share:=1.0) -> void:
 	ground_cover=Node3D.new();ground_cover.set_script(GroundCover);add_child(ground_cover)
 	ground_cover.wetland_footprints=get_meta("wetland_footprints",[])
+	ground_cover.glades=landscape_glades
+	ground_cover.clearance_changed.connect(on_cover_clearance_changed)
 	ground_cover.setup(tree_cell.x,tree_cell.y,biome,heights,river_segments,share,visual_heights,resources,tree_seed,near_sea)
+
+func on_cover_clearance_changed()->void:
+	# Decorative companions and forest fill follow the same live road/plot mask
+	# as the ground plants. Resource trees stay owned by the simulation.
+	fill_stamp="";tree_pending=true
 
 func add_village_life(host: Node,id: String,team: int,nearby:=false) -> void:
 	if village_life!=null:village_life.queue_free()
@@ -1214,6 +1223,11 @@ func sync_tree_instances(now: float,buildings: Array=[]) -> void:
 		if not tree_companions.has(resource.id):continue
 		var companion: Dictionary=tree_companions[resource.id];var companion_key: String=companion.key
 		var blocked: bool=tree_mountain or float(companion.y)<0.5 or resource.get("removed",false) or Landscape.near_water(Vector2(companion.x,companion.z),river_segments,1.55)
+		if not blocked and ground_cover!=null:
+			var p:=Vector2(companion.x,companion.z)
+			var crown_species: String=companion_key.get_slice(":",0)
+			var crown:=maxf(3.2,detail_tree_height(crown_species,float(companion.seed))*.39*float(companion.scale))
+			blocked=ground_cover.blocked(p,1.3) or ground_cover.in_glade(p) or ground_cover.on_road(p,crown)
 		if not blocked:
 			for obstacle in companion_obstacles:
 				if absf(float(companion.x)-obstacle.x)<obstacle.z and absf(float(companion.z)-obstacle.y)<obstacle.w:blocked=true;break
@@ -1241,6 +1255,11 @@ func sync_forest_fill(buildings: Array,force:=false) -> void:
 		var key: String=entry.key
 		var owner: Dictionary=entry.owner
 		var blocked: bool=owner.get("removed",false) or float(owner.get("amount",0))<=0
+		if not blocked and ground_cover!=null:
+			var p:=Vector2(entry.x,entry.z)
+			var species:=key.get_slice(":",0)
+			var crown:=maxf(3.25,detail_tree_height(species,float(entry.id))*.42*float(entry.scale))
+			blocked=ground_cover.blocked(p,1.25) or ground_cover.on_road(p,crown)
 		if not blocked:
 			for box in footprints:
 				if absf(float(entry.x)-box[0])<box[2] and absf(float(entry.z)-box[1])<box[3]:blocked=true;break
@@ -1257,6 +1276,7 @@ static func detail_tree_height(kind: String, seed: float) -> float:
 	return float(DETAIL_TREE_HEIGHTS[kind])*lerpf(0.67,1.32,height_roll)
 
 func sync_removed_resources(world_resources: Array,now: float=0.0,buildings: Array=[]) -> void:
+	var rooted_signature:=0
 	for resource in world_resources:
 		if resource.kind=="fish":ensure_fish(resource)
 		if resource.kind=="berry":
@@ -1269,6 +1289,8 @@ func sync_removed_resources(world_resources: Array,now: float=0.0,buildings: Arr
 			deposit_models[resource.id].visible=not resource.get("removed",false) and float(resource.get("amount",0))>0 and not occupied
 		if resource.kind=="tree":
 			register_tree(resource)
+			if not resource.get("removed",false) and float(resource.get("amount",0))>0.:
+				rooted_signature ^= hash(Vector3(float(resource.x),float(resource.id),float(resource.z)))
 			var cut: bool=resource.get("removed",false) and float(resource.get("amount",0))<=0 and not resource.get("cleared",false)
 			if cut and last_felling.get(resource.id,true)==false and tree_groups.has(resource.id):
 				var group: String=tree_groups[resource.id]
@@ -1281,6 +1303,7 @@ func sync_removed_resources(world_resources: Array,now: float=0.0,buildings: Arr
 		if resource.kind=="game":
 			ensure_animal(resource)
 			if visible_animals.has(resource.id):visible_animals[resource.id].visible=not resource.get("removed",false) and float(resource.get("amount",0))>0 and not nature_hidden(resource)
+	rooted_tree_stamp=rooted_signature
 	sync_tree_instances(now,buildings)
 
 func animate_settler(actor: Dictionary,time: float) -> void:

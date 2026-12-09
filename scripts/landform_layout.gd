@@ -5,6 +5,7 @@ const Geography=preload("res://scripts/world_geography.gd")
 const Terrain=preload("res://scripts/world_terrain.gd")
 const Rivers=preload("res://scripts/world_rivers.gd")
 const DETAIL_XZ:=Vector2(4.5,3.9)
+const VALLEY_SPRING_SIZE:=Vector3(7.5,10.5,6.2)
 var sources: Dictionary={}
 var stamp: Array=[]
 var eviction_keys:Array[Vector2i]=[]

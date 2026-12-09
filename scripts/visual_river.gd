@@ -1,6 +1,7 @@
 class_name VisualRiver
 extends RefCounted
 
+const Reach=preload("res://scripts/river_reach.gd")
 const Grid=preload("res://scripts/campaign_grid.gd")
 const Rivers=preload("res://scripts/world_rivers.gd")
 const Visual=preload("res://scripts/visual_elevation.gd")
@@ -17,29 +18,46 @@ static func segments(cells: Array,heights: PackedFloat32Array,c: int,r: int,grap
 			if not source.get("river",false) or not source.get("riverTo") is Dictionary:continue
 			var points:=Rivers.sample(cells,heights,source,graph,12)
 			if points.size()<2:continue
-			var center:=Grid.center(x,z);var first: Dictionary=points[0];var second: Dictionary=points[1]
-			var tangent:=Vector2(float(second.x)-float(first.x),float(second.z)-float(first.z)).normalized()
-			var ford:=bool(source.get("ford",false)) and not bool(source.get("floodedFord",false)) and not bool(source.get("bridge",false))
+			var depart:=Rivers.crossing_station(cells,heights,source,graph)
+			var arrive:=Rivers.crossing_station(cells,heights,Rivers.cell_at(cells,source.riverTo),graph)
+			var ford:bool=not depart.is_empty() and not depart.get("deck",false)
+			if arrive.get("deck",false):arrive={}
 			var water:=PackedFloat32Array()
 			for point in points:water.append(maxf(0.86,Visual.smooth_atlas(heights,float(point.x),float(point.z))-(2.4+minf(2.1,float(point.width)*0.20))))
 			for i in range(1,points.size()):
 				var a: Dictionary=points[i-1];var b: Dictionary=points[i]
-				result.append({"a":Vector2(float(a.x),float(a.z)),"b":Vector2(float(b.x),float(b.z)),"wa":float(a.width),"wb":float(b.width),"ha":water[i-1],"hb":water[i],"ford":ford,"center":center,"tangent":tangent})
+				var start:=Vector2(a.x,a.z);var finish:=Vector2(b.x,b.z);var delta:=finish-start
+				result.append({"a":start,"b":finish,"delta":delta,"inverse_len2":1./maxf(.0000001,delta.length_squared()),"wa":float(a.width),"wb":float(b.width),"ha":water[i-1],"hb":water[i],"ford":ford,"center":depart.get("center",Vector2.ZERO),"tangent":depart.get("tangent",Vector2.RIGHT),"arrive":arrive,"reach_a":a.get("reach",Vector2.ZERO),"reach_b":b.get("reach",Vector2.ZERO)})
 	return result
 
+# Rendering only needs the level here. Avoid testing crossing style and
+# allocating a Dictionary for every unique vertex of the clipped water mesh.
+static func nearest_level(point:Vector2,segments:Array)->float:
+	var best:=INF;var level:=.86
+	for segment:Dictionary in segments:
+		var a:Vector2=segment.a;var delta:Vector2=segment.delta
+		var t:=clampf((point-a).dot(delta)*float(segment.inverse_len2),0.,1.)
+		var d:=point.distance_to(a+delta*t)-lerpf(segment.wa,segment.wb,t)
+		if d<best:
+			best=d;level=lerpf(segment.ha,segment.hb,t)
+	return level
+
 static func nearest(x: float,z: float,segments: Array) -> Dictionary:
-	var point:=Vector2(x,z);var nearest:=INF;var width:=0.0;var water:=0.86;var ford_strength:=0.0
-	for segment in segments:
-		var a: Vector2=segment.a;var b: Vector2=segment.b;var delta:=b-a
+	var point:=Vector2(x,z);var nearest:=INF;var width:=0.0;var water:=0.86;var ford_strength:=0.0;var reach:=Vector2.ZERO
+	var winner:Dictionary={};var fraction:=0.
+	for segment:Dictionary in segments:
+		var a:Vector2=segment.a;var delta:Vector2=segment.b-a
 		var t:=clampf((point-a).dot(delta)/maxf(0.0000001,delta.length_squared()),0.0,1.0)
 		var distance:=point.distance_to(a+delta*t);var w:=lerpf(float(segment.wa),float(segment.wb),t)
-		if segment.ford and distance<=w+2.0:
-			var offset: Vector2=point-segment.center;var tangent: Vector2=segment.tangent
-			var along:=absf(offset.dot(tangent));var across:=absf(offset.dot(Vector2(-tangent.y,tangent.x)))
-			if across<=w+1.5:ford_strength=maxf(ford_strength,1.0-Visual.smooth((along-5.5)/5.0))
+		if distance<=w+2.0:
+			if segment.ford:ford_strength=maxf(ford_strength,Reach.crossing_strength(point,segment.center,segment.tangent,w))
+			if segment.has("arrive") and not segment.arrive.is_empty():ford_strength=maxf(ford_strength,Reach.crossing_strength(point,segment.arrive.center,segment.arrive.tangent,w))
 		if distance-w<nearest-width:
-			nearest=distance;width=w;water=lerpf(float(segment.ha),float(segment.hb),t)
-	return {"distance":nearest,"width":width,"waterHeight":water,"fordStrength":ford_strength}
+			nearest=distance;width=w;winner=segment;fraction=t
+	if not winner.is_empty():
+		water=lerpf(winner.ha,winner.hb,fraction)
+		reach=Vector2(winner.get("reach_a",Vector2.ZERO)).lerp(winner.get("reach_b",Vector2.ZERO),fraction)
+	return {"distance":nearest,"width":width,"waterHeight":water,"fordStrength":ford_strength,"reach":reach}
 
 static func mouth_info(cells: Array,heights: PackedFloat32Array,source: Dictionary,seed: int,graph: Dictionary) -> Dictionary:
 	if not graph.has("visual_mouth_cache"):graph.visual_mouth_cache={}
@@ -142,7 +160,13 @@ static func height(heights: PackedFloat32Array,x: float,z: float,seed: int,river
 		var coastal:=Visual.smooth((atlas+0.4)/2.4)
 		return lerpf(base,minf(base,level-visible_depth),coastal)
 	if d<outer:
-		var t:=Visual.smooth((d-w)/(outer-w));var bank:=lerpf(level-0.06,maxf(base,level+0.10),t)
+		# Slow water deposits a wide low shelf; a rocky reach seats the
+		# same two ground levels against a shorter broken cut. No extra hill.
+		var u:=clampf((d-w)/(outer-w),0.,1.);var reach_profile:Vector2=near.get("reach",Vector2.ZERO)
+		var t:=smoothstep(0.,1.,u)
+		t=lerpf(t,smoothstep(.15,.72,u),reach_profile.x*.85)
+		t=lerpf(t,smoothstep(0.,1.,u*u),maxf(reach_profile.y,near.fordStrength*.7))
+		var bank:=lerpf(level-0.06,maxf(base,level+0.10),t)
 		var coastal:=Visual.smooth((atlas+0.4)/2.4);var shaped:=lerpf(minf(base,bank),bank,land)
 		return lerpf(base,shaped,coastal)
 	return base

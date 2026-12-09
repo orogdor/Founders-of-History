@@ -4,6 +4,9 @@ const Art=preload("res://scripts/fantasy_landmark_art.gd")
 const Grid=preload("res://scripts/campaign_grid.gd")
 const Terrain=preload("res://scripts/world_terrain.gd")
 const Detail=preload("res://scripts/detail_terrain.gd")
+const Layout=preload("res://scripts/landform_layout.gd")
+const Nature=preload("res://scripts/world_nature_meshes.gd")
+const Landscape=preload("res://scripts/detail_landscape.gd")
 const Campaign=preload("res://scripts/campaign_state.gd")
 const NAMES={"amber":"Merevaigumets","market":"Rändrahva jõeturg","bones":"Hiiglase kivistunud luustik","marsh":"Virvatulede soo"}
 const SCALE:=Vector2(4.5,3.9)
@@ -19,23 +22,32 @@ var buttons:HFlowContainer
 var ui_stamp:=""
 var visual_stamp:Array=[]
 
-func bind_world(owner_node:Node) -> void:
+# Resolve stable landmark coordinates before either atlas or detail terrain
+# gets refined, including conversion of the retired cave in older saves.
+func prepare_layout(owner_node:Node) -> void:
 	host=owner_node
+	if not host.game.has("fantasySites"):host.game.fantasySites=Atlas.plan(host)
+	rows=host.game.fantasySites
+	for i in range(rows.size()-1,-1,-1):
+		if not rows[i] is Dictionary:
+			rows.remove_at(i)
+			continue
+		var site:Dictionary=rows[i]
+		var kind:String=site.get("kind","")
+		var has_spring:bool=site.get("spring") is Dictionary and site.get("level") is Dictionary
+		if kind=="cave" and has_spring:
+			var spring:=Atlas.site("waterfall",Atlas.tile(site),Vector2(site.x,site.z))
+			for key in ["id","spring","level"]:spring[key]=site[key]
+			spring.yaw=float(site.get("yaw",0.))
+			rows[i]=spring
+		elif kind in ["tower","cave"]:
+			rows.remove_at(i)
+
+func bind_world(owner_node:Node) -> void:
+	prepare_layout(owner_node)
 	for child in get_children():
 		remove_child(child)
 		child.queue_free()
-	if not host.game.has("fantasySites"):host.game.fantasySites=Atlas.plan(host)
-	# Older saves attached a spring cascade to a constructed cave. Keep that
-	# waterfall in place and retire both entrances and the valley beacons.
-	rows=host.game.fantasySites
-	for i in range(rows.size()-1,-1,-1):
-		var site:Dictionary=rows[i]
-		if site.kind=="cave" and site.has("spring"):
-			var spring:=Atlas.site("waterfall",Atlas.tile(site),Vector2(site.x,site.z))
-			for key in ["id","yaw","spring","level"]:spring[key]=site[key]
-			rows[i]=spring
-		elif site.kind in ["tower","cave"]:
-			rows.remove_at(i)
 	tiles.clear();visual_stamp.clear();ui_stamp=""
 	for site:Dictionary in rows:
 		register(site,site,0)
@@ -100,15 +112,23 @@ func add_model(parent:Node3D,record:Dictionary,detail:bool,heights:Array,visual:
 				mesh.add_child(lamp)
 	if record.slot==0 and site.has("spring"):
 		var falls:=MeshInstance3D.new()
-		falls.mesh=preload("res://scripts/world_nature_meshes.gd").make("cascade",0,detail)
+		falls.mesh=Nature.make("cascade",0,detail)
 		var bank:=Vector2(site.spring.x,site.spring.z)
 		var local:=(bank-center)*SCALE
+		var size:=Layout.VALLEY_SPRING_SIZE
 		if detail:
 			var level:float=host.world_vegetation.stream_level(Vector2(site.level.x,site.level.z),site.level.width)
-			falls.transform=Transform3D(Basis.from_scale(Vector3(4.5,3.8,3.9))*Basis(Vector3.UP,yaw).scaled_local(Vector3(7.5,10.5,6.2)),Vector3(local.x,level+.12,local.y))
+			falls.transform=Transform3D(Basis.from_scale(Vector3(4.5,3.8,3.9))*Basis(Vector3.UP,yaw).scaled_local(size),Vector3(local.x,level+.12,local.y))
+			var ground_at:=func(point:Vector3)->float:
+				var atlas:=center+Vector2(point.x,point.z)/SCALE
+				return host.world_vegetation.detail_ground_at(atlas,center,heights,visual,false)
+			var feeder:=MeshInstance3D.new()
+			feeder.name="ValleySpringHeadwater"
+			feeder.mesh=Nature.spring_stream(falls.transform,ground_at,Landscape.river_material())
+			root.add_child(feeder)
 		else:
 			var map:=(bank-Vector2(Grid.WORLD_CENTER_X,Grid.WORLD_CENTER_Z))*.04
-			falls.transform=Transform3D(Basis(Vector3.UP,yaw).scaled_local(Vector3(7.5,10.5,6.2)*.04),Vector3(map.x,Terrain.mesh_elevation(host.world_mesh_samples,site.level.x,site.level.z)+.095,map.y))
+			falls.transform=Transform3D(Basis(Vector3.UP,yaw).scaled_local(size*.04),Vector3(map.x,Terrain.mesh_elevation(host.world_mesh_samples,site.level.x,site.level.z)+.095,map.y))
 		root.add_child(falls)
 	refresh_model(root)
 

@@ -10,9 +10,14 @@ uniform sampler2D bark_color : source_color, filter_linear_mipmap, repeat_enable
 uniform vec4 foliage_tint : source_color;
 uniform vec4 bark_tint : source_color;
 varying flat float paint_variant;
+varying vec3 tree_space;
+varying float compass_light;
 
 void vertex() {
 	vec3 anchor=MODEL_MATRIX[3].xyz;
+	tree_space=VERTEX;
+	// All trunk LODs have buried feet; short, asymmetrical roots are baked in near LOD.
+	compass_light=.5+.5*dot(normalize((MODEL_NORMAL_MATRIX*NORMAL).xz+vec2(.0001)),vec2(-.76,.65));
 	float distance_to_tree=length((VIEW_MATRIX*vec4(anchor,1.0)).xyz);
 	float flexibility=smoothstep(0.65,3.8,VERTEX.y);
 	float close_detail=1.0-smoothstep(42.0,142.0,distance_to_tree);
@@ -33,10 +38,18 @@ void fragment() {
 		NORMAL = painted_relief(VERTEX,facing,surface_height,0.012 * detail);
 		BACKLIGHT = foliage_tint.rgb * 0.18;
 	} else {
-		vec4 bark = painted_atlas_sample(bark_color, UV, paint_variant);
+		// Keep a readable, finer vertical grain in first person. Use the existing
+		// authored bark UV seam and one atlas tap rather than triplanar textures.
+		vec4 bark = painted_atlas_sample(bark_color, UV*vec2(1.70,1.22), paint_variant);
 		float grain = dot(bark.rgb, vec3(0.30, 0.59, 0.11));
-		ALBEDO = bark_tint.rgb * mix(0.65, 1.30, smoothstep(0.07, 0.43, grain));
-		NORMAL = painted_relief(VERTEX, NORMAL, bark.a, 0.012);
+		float trough = smoothstep(.055,.41,grain);
+		vec3 wood = bark_tint.rgb * mix(.59,1.30,trough);
+		float foot = 1.0-smoothstep(-.10,1.14,tree_space.y);
+		float moss = (1.0-smoothstep(.12,1.34+.42*compass_light+.36*bark.a,tree_space.y))
+			* smoothstep(.21,.76,bark.a*.67+compass_light*.43);
+		ALBEDO=mix(wood,vec3(.118,.132,.066)*(.62+.66*trough),moss*.46)*mix(1.0,.82,foot);
+		float close_bark = 1.0-smoothstep(20.0,66.0,length(VERTEX));
+		NORMAL = painted_relief(VERTEX, NORMAL, bark.a, .016*close_bark);
 	}
 	ROUGHNESS = 0.93;
 	SPECULAR = 0.16;

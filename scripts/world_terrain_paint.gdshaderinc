@@ -1,4 +1,5 @@
 #include "res://scripts/coastal_pigment.gdshaderinc"
+#include "res://scripts/landscape_pasture.gdshaderinc"
 float h149(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float n149(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(h149(i),h149(i+vec2(1.0,0.0)),f.x),mix(h149(i+vec2(0.0,1.0)),h149(i+vec2(1.0,1.0)),f.x),f.y);}
 float f149(vec2 p){return n149(p)*0.55+n149(p*2.07+17.3)*0.30+n149(p*4.31+41.9)*0.15;}
@@ -8,19 +9,24 @@ vec3 paint_world(vec3 surface_pos, vec3 surface_normal, vec3 base_color, float r
 
  vec2 lp=surface_pos.xz;float elev=surface_pos.y;
  float slope=1.0-clamp(abs(normalize(surface_normal).y),0.0,1.0);
- float broad=f149(lp*0.018),mid=n149(lp*0.13),fine=n149(lp*0.55);
+ vec2 pasture=pasture_fields(lp);
+ float broad=pasture.x,mid=pasture.y,fine=n149(lp*0.55);
  vec3 land=base_color*(0.87+broad*0.09+mid*0.04+fine*0.016);
  float earth=smoothstep(0.62,0.84,n149(lp*0.065+vec2(5.2,2.8))*0.64+n149(lp*0.19+8.7)*0.36);
  land=mix(land,land*vec3(0.79,0.72,0.59),earth*0.26);
  float alpine=smoothstep(70.0,105.0,elev+broad*18.0);
  land=mix(land,land*vec3(0.86,0.90,0.72)+vec3(0.02,0.025,0.0),alpine*0.6);
  float grassy=smoothstep(0.0,0.05,land.g-land.r)*(1.0-alpine*0.5);
- float meadow=n149(lp*0.094+3.0)*0.6+n149(lp*0.23+7.0)*0.4;
+ float meadow=broad*.76+mid*.24;
  vec3 lush=land*vec3(0.84,1.0,0.82),dry=land*vec3(1.13,1.05,0.76)+vec3(0.035,0.02,0.0);
- land=mix(land,mix(lush,dry,smoothstep(0.38,0.74,meadow)),grassy*0.7);
+ land=mix(land,mix(lush,dry,smoothstep(.30,.75,meadow))*pasture_sunlight(broad),grassy*.80);
  // Bend the paint coordinates over whole valleys. Cell boundaries no longer
  // line up with the swatches, even on uninterrupted grassland.
  vec2 pigment_uv=lp+vec2(n149(lp*0.0041+19.0),n149(lp*0.0037-8.0))*68.0;
+ // One pixel may cover metres of the atlas. Soften the small painted
+ // marks rather than letting relief strokes compete with real ridgelines.
+ float atlas_pixel=max(length(dFdx(lp)),length(dFdy(lp)));
+ float brush_read=(1.0-smoothstep(0.65,4.0,atlas_pixel));
  float surface_height=0.5;
  if(grassy>0.02){
   float shade=1.0-smoothstep(0.09,0.20,land.g);
@@ -29,9 +35,9 @@ vec3 paint_world(vec3 surface_pos, vec3 surface_normal, vec3 base_color, float r
     : painted_regions(painted_meadow,pigment_uv/138.0,lp/420.0);
   float brush=dot(paint.rgb,vec3(0.30,0.59,0.11));
   float daylight=smoothstep(0.10,0.46,brush);
-  vec3 ground=mix(land*vec3(0.66,0.77,0.89),land*vec3(1.35,1.20,0.88),daylight);
-  land=mix(land,mix(ground,paint.rgb,0.24),grassy);
-  surface_height=mix(surface_height,paint.a,grassy);
+  vec3 ground=mix(land*vec3(0.87,0.92,0.98),land*vec3(1.16,1.12,0.93),daylight);
+  land=mix(land,mix(ground,paint.rgb,mix(0.09,0.19,brush_read)),grassy);
+  surface_height=mix(surface_height,mix(0.5,paint.a,0.62),grassy);
  }
  float heath=smoothstep(0.62,0.80,n149(lp*0.034+8.0));land=mix(land,land*vec3(0.94,0.90,0.97),heath*grassy*0.25);
  float rock_at=mix(0.42,0.20,smoothstep(30.0,95.0,elev));
@@ -78,7 +84,7 @@ vec3 paint_world(vec3 surface_pos, vec3 surface_normal, vec3 base_color, float r
  float snow_line=118.0+broad*22.0;float snow=smoothstep(snow_line,snow_line+12.0,elev)*(1.0-smoothstep(0.40,0.68,slope+fine*0.1));
  col=mix(col,vec3(0.84,0.86,0.90)*(0.95+fine*0.06),snow);
  vec2 cw=lp*0.0035+vec2(TIME*0.010,TIME*0.004);float cloud=smoothstep(0.52,0.78,n149(cw)*0.65+n149(cw*2.3+4.0)*0.35);
- normal=painted_relief(view_vertex,normal,surface_height,0.007);
+ normal=painted_relief(view_vertex,normal,surface_height,mix(0.0007,0.0026,brush_read));
  float luminance=dot(col,vec3(0.25,0.62,0.13));
  col=mix(vec3(luminance)*vec3(1.035,1.01,0.94),col,0.72);
  return col*(1.0-cloud*0.10);

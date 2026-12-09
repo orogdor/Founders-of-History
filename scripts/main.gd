@@ -445,6 +445,11 @@ func build_world(saved_world: Dictionary = {}) -> void:
 	var coarse:=WorldTerrain.build(grid,world_height_samples,colors,false,int(game.seed),coast)
 	world_base_mesh_samples=coarse.get_meta("atlas_heights")
 	world_river_graph=WorldRivers.prepare(grid,int(game.seed))
+	# When loading, the saved campaign becomes active only after terrain
+	# construction. Propagate its old spring positions before refinement.
+	if saved_world.get("fantasySites") is Array:
+		game.fantasySites=saved_world.fantasySites.duplicate(true)
+	fantasy_sites.prepare_layout(self)
 	cliff_ground.rebuild(self)
 	var tiles: Array = saved_city_terrain_jobs(saved_world.get("cities", []))
 	var terrain_task := -1
@@ -479,6 +484,7 @@ func build_world(saved_world: Dictionary = {}) -> void:
 	if mesh.get_surface_count()>2:
 		var banks:=ShaderMaterial.new();banks.shader=load("res://scripts/world_river_banks.gdshader")
 		mesh_instance.set_surface_override_material(2,banks)
+	WorldRivers.set_flood_appearance(mesh_instance,Geography.high_water(float(game.get("time",0.0))))
 	add_child(mesh_instance)
 	var ocean:=MeshInstance3D.new();ocean.mesh=WorldTerrain.build_ocean(mesh)
 	var water:=ShaderMaterial.new();water.shader=load("res://scripts/world_ocean.gdshader")
@@ -973,6 +979,7 @@ func tick_living_map() -> void:
 	var flooded:=Geography.high_water(elapsed)
 	if flooded==ford_flood_active:return
 	ford_flood_active=flooded
+	WorldRivers.set_flood_appearance(terrain,flooded)
 	if not Geography.set_ford_floods(grid,flooded):return
 	game.crossingRevision=int(game.get("crossingRevision",0))+1
 	ford_detour_cache.clear()
@@ -4030,6 +4037,7 @@ func refresh_world_rivers() -> void:
 		var river:=ShaderMaterial.new();river.shader=load("res://scripts/world_river.gdshader");PaintedMaterials.add_water_texture(river);terrain.set_surface_override_material(1,river)
 	if mesh.get_surface_count()>2:
 		var banks:=ShaderMaterial.new();banks.shader=load("res://scripts/world_river_banks.gdshader");terrain.set_surface_override_material(2,banks)
+	WorldRivers.set_flood_appearance(terrain,ford_flood_active)
 
 func refresh_after_bridge(message:="Sild valmis; jõgi on ületatav.",rebuild_world_rivers:=true) -> void:
 	bridge_refresh_pending=false

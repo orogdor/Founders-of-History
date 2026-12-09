@@ -5,6 +5,7 @@ const Grid=preload("res://scripts/campaign_grid.gd")
 const Terrain=preload("res://scripts/world_terrain.gd")
 const Geography=preload("res://scripts/world_geography.gd")
 const Visual=preload("res://scripts/visual_elevation.gd")
+const Reach=preload("res://scripts/river_reach.gd")
 const WORLD_SCALE:=0.04
 
 static func smooth(value: float) -> float:
@@ -67,7 +68,11 @@ static func prepare(cells: Array,seed: int) -> Dictionary:
 			var a:=point(up,anchors);var p: Vector2=anchors[key];var b:=point(down,anchors);var origin:=center(cell)
 			next[key]=origin+Vector2(clampf((a.x+2*p.x+b.x)/4.0-origin.x,-13,13),clampf((a.y+2*p.y+b.y)/4.0-origin.y,-13,13))
 		anchors=next
-	return {"incoming":incoming,"sources":sources,"anchors":anchors,"lakes":lakes}
+	var profiles: Dictionary={}
+	for cell: Dictionary in sources:
+		var id:=index_of(cell)
+		profiles[id]=Reach.character(cell,cell_at(cells,cell.riverTo),lakes.has(id))
+	return {"incoming":incoming,"sources":sources,"anchors":anchors,"lakes":lakes,"reach_profiles":profiles}
 
 static func mouth(cells: Array,heights: PackedFloat32Array,cell: Dictionary,target: Dictionary) -> Vector2:
 	if target.get("land",false):return center(target)
@@ -89,6 +94,18 @@ static func tangent(cells: Array,heights: PackedFloat32Array,cell: Dictionary,gr
 	var diff:=next-prior if not up.is_empty() and not down.is_empty() else next-here if not down.is_empty() else here-prior if not up.is_empty() else Vector2.RIGHT
 	return diff.normalized() if diff.length_squared()>0.000001 else Vector2.RIGHT
 
+# Both adjoining reaches use the same normalized local derivative and station.
+# Coordinates default to atlas space; detail callers subtract their tile origin.
+# Flood eligibility is state and is deliberately never stored in sample_cache.
+static func crossing_station(cells:Array, heights:PackedFloat32Array, cell:Dictionary, graph:Dictionary, include_submerged:=false) -> Dictionary:
+	if cell.is_empty() or not (cell.get("bridge",false) or (cell.get("ford",false) and (include_submerged or not cell.get("floodedFord",false)))):return {}
+	if not cell.get("riverTo") is Dictionary:return {}
+	var site_points:=sample(cells,heights,cell,graph)
+	if site_points.size()<2:return {}
+	var at:=Vector2(site_points[0].x,site_points[0].z)
+	var axis:=(Vector2(site_points[1].x,site_points[1].z)-at).normalized()
+	return {"center":at,"tangent":axis,"deck":bool(cell.get("bridge",false)),"extent":.85*(float(site_points[0].width)*1.65+4.)}
+
 static func hermite(a: Vector2,b: Vector2,m0: Vector2,m1: Vector2,t: float) -> Vector2:
 	var t2:=t*t;var t3:=t2*t
 	return (2*t3-3*t2+1)*a+(t3-2*t2+t)*m0+(-2*t3+3*t2)*b+(t3-t2)*m1
@@ -108,6 +125,9 @@ static func sample(cells: Array,heights: PackedFloat32Array,cell: Dictionary,gra
 	var width1:=maxf(width0,float(target.get("riverWidth",width0*1.18)))
 	var lake0:=float(graph.lakes.get(index_of(cell),0));var lake1:=float(graph.lakes.get(index_of(target),0)) if target.land else 0.0
 	var result: Array=[]
+	var profiles: Dictionary=graph.get("reach_profiles",{})
+	var reach_a:Vector2=profiles.get(index_of(cell),Vector2.ZERO)
+	var reach_b:Vector2=profiles.get(index_of(target),Vector2.ZERO)
 	for i in range(count+1):
 		var t:=float(i)/count;var p:=hermite(a,b,m0,m1,t)
 		var width:=lerpf(width0,width1,smooth(t))
@@ -116,7 +136,7 @@ static func sample(cells: Array,heights: PackedFloat32Array,cell: Dictionary,gra
 		var estuary:=1.0-smooth((Visual.smooth_atlas(heights,p.x,p.y)-0.3)/6.0)
 		width*=1.0+1.5*estuary
 		var opacity:=1.0 if target.land else 1.0-smooth((t-0.65)/0.35)
-		result.append({"x":p.x,"z":p.y,"width":width,"opacity":opacity})
+		result.append({"x":p.x,"z":p.y,"width":width,"opacity":opacity,"reach":reach_a.lerp(reach_b,smooth(t))})
 	graph.sample_cache[cache_key]=result
 	return result
 
@@ -125,9 +145,9 @@ static func bank_vertex(p: Dictionary,side: Vector2,factor: float,terrain_sample
 	var y:=Terrain.mesh_elevation(terrain_samples,x,z) if not terrain_samples.is_empty() else Terrain.elevation(heights,x,z)
 	return Vector3((x-Grid.WORLD_CENTER_X)*WORLD_SCALE,y+0.075,(z-Grid.WORLD_CENTER_Z)*WORLD_SCALE)
 
-static func bank_strip(surface: SurfaceTool,points: Array,colors: Array) -> void:
+static func bank_strip(surface: SurfaceTool,points: Array,colors: Array,ford_weights:Vector2) -> void:
 	for j in [0,1,2,2,1,3]:
-		surface.set_normal(Vector3.UP);surface.set_color(colors[j]);surface.add_vertex(points[j])
+		surface.set_normal(Vector3.UP);surface.set_color(colors[j]);surface.set_uv(Vector2(ford_weights.x if j<2 else ford_weights.y,0.));surface.add_vertex(points[j])
 
 static func add_surface(mesh: ArrayMesh,cells: Array,heights: PackedFloat32Array,seed: int,graph: Dictionary={}) -> void:
 	if graph.is_empty():graph=prepare(cells,seed)
@@ -137,6 +157,9 @@ static func add_surface(mesh: ArrayMesh,cells: Array,heights: PackedFloat32Array
 	var total:=0
 	for cell in graph.sources:
 		var points:=sample(cells,heights,cell,graph,12)
+		var target:=cell_at(cells,cell.riverTo)
+		var start_ford:=crossing_station(cells,heights,cell,graph,true)
+		var end_ford:=crossing_station(cells,heights,target,graph,true)
 		for i in range(points.size()-1):
 			var a: Dictionary=points[i];var b: Dictionary=points[i+1]
 			var direction:=Vector2(float(b.x)-float(a.x),float(b.z)-float(a.z)).normalized()
@@ -148,6 +171,13 @@ static func add_surface(mesh: ArrayMesh,cells: Array,heights: PackedFloat32Array
 			if tangent_a.length_squared()<0.000001:tangent_a=direction
 			if tangent_b.length_squared()<0.000001:tangent_b=direction
 			var side_a:=Vector2(-tangent_a.y,tangent_a.x);var side_b:=Vector2(-tangent_b.y,tangent_b.x)
+			var pa2:=Vector2(a.x,a.z);var pb2:=Vector2(b.x,b.z)
+			var ca:Vector3=Vector3(a.reach.x,a.reach.y,0.);var cb:Vector3=Vector3(b.reach.x,b.reach.y,0.)
+			if not start_ford.is_empty() and not start_ford.deck:
+				ca.z=Reach.crossing_strength(pa2,start_ford.center,start_ford.tangent,a.width);cb.z=Reach.crossing_strength(pb2,start_ford.center,start_ford.tangent,b.width)
+			if not end_ford.is_empty() and not end_ford.deck:
+				ca.z=maxf(ca.z,Reach.crossing_strength(pa2,end_ford.center,end_ford.tangent,a.width));cb.z=maxf(cb.z,Reach.crossing_strength(pb2,end_ford.center,end_ford.tangent,b.width))
+			var bank_a:=Reach.bank_color(Vector3(ca.x,ca.y,0.));var bank_b:=Reach.bank_color(Vector3(cb.x,cb.y,0.))
 			var fade_a:=smooth((Terrain.height_at(heights,a.x,a.z)-0.3)/2.2)
 			var fade_b:=smooth((Terrain.height_at(heights,b.x,b.z)-0.3)/2.2)
 			for side in [-1.0,1.0]:
@@ -155,8 +185,8 @@ static func add_surface(mesh: ArrayMesh,cells: Array,heights: PackedFloat32Array
 				var inner_a:=bank_vertex(a,sa2,1.0,terrain_samples,heights);var inner_b:=bank_vertex(b,sb2,1.0,terrain_samples,heights)
 				var wet_a:=bank_vertex(a,sa2,1.4,terrain_samples,heights);var wet_b:=bank_vertex(b,sb2,1.4,terrain_samples,heights)
 				var outer_a:=bank_vertex(a,sa2,2.18,terrain_samples,heights);var outer_b:=bank_vertex(b,sb2,2.18,terrain_samples,heights)
-				bank_strip(banks,[inner_a,wet_a,inner_b,wet_b],[Color(0.35,0.32,0.25,0.8*fade_a),Color(0.43,0.42,0.30,0.20*fade_a),Color(0.35,0.32,0.25,0.8*fade_b),Color(0.43,0.42,0.30,0.20*fade_b)])
-				bank_strip(banks,[wet_a,outer_a,wet_b,outer_b],[Color(0.52,0.49,0.39,0.30*fade_a),Color(0.66,0.62,0.50,0),Color(0.52,0.49,0.39,0.30*fade_b),Color(0.66,0.62,0.50,0)])
+				bank_strip(banks,[inner_a,wet_a,inner_b,wet_b],[Color(bank_a.darkened(.13),.79*fade_a),Color(bank_a,.28*fade_a),Color(bank_b.darkened(.13),.79*fade_b),Color(bank_b,.28*fade_b)],Vector2(ca.z,cb.z))
+				bank_strip(banks,[wet_a,outer_a,wet_b,outer_b],[Color(bank_a,.28*fade_a),Color(bank_a,0.),Color(bank_b,.28*fade_b),Color(bank_b,0.)],Vector2(ca.z,cb.z))
 			var pa:=Vector3((float(a.x)-Grid.WORLD_CENTER_X)*WORLD_SCALE,0,(float(a.z)-Grid.WORLD_CENTER_Z)*WORLD_SCALE)
 			var pb:=Vector3((float(b.x)-Grid.WORLD_CENTER_X)*WORLD_SCALE,0,(float(b.z)-Grid.WORLD_CENTER_Z)*WORLD_SCALE)
 			var sa:=Vector3(side_a.x,0,side_a.y)*float(a.width)*WORLD_SCALE
@@ -172,7 +202,17 @@ static func add_surface(mesh: ArrayMesh,cells: Array,heights: PackedFloat32Array
 				left_b.y=Terrain.elevation(heights,b.x,b.z)+0.09;right_b.y=left_b.y
 			var vertices: Array=[left_a,right_a,left_b,left_b,right_a,right_b]
 			var uvs: Array=[Vector2(0,0),Vector2(1,0),Vector2(0,1),Vector2(0,1),Vector2(1,0),Vector2(1,1)]
-			var alpha: Array=[a.opacity,a.opacity,b.opacity,b.opacity,a.opacity,b.opacity]
+			var a_ink:=Color(ca.x,ca.y,ca.z,a.opacity);var b_ink:=Color(cb.x,cb.y,cb.z,b.opacity)
+			var ink: Array=[a_ink,a_ink,b_ink,b_ink,a_ink,b_ink]
 			for j in vertices.size():
-				surface.set_color(Color(1,1,1,float(alpha[j])));surface.set_normal(Vector3.UP);surface.set_uv(uvs[j]);surface.add_vertex(vertices[j]);total+=1
+				var flow:Vector2=tangent_a if j in [0,1,4] else tangent_b
+				surface.set_tangent(Plane(Vector3(flow.x,0.,flow.y),1.));surface.set_color(ink[j]);surface.set_normal(Vector3.UP);surface.set_uv(uvs[j]);surface.set_uv2(Vector2(vertices[j].x,vertices[j].z)/WORLD_SCALE+Vector2(Grid.WORLD_CENTER_X,Grid.WORLD_CENTER_Z));surface.add_vertex(vertices[j]);total+=1
 	if total>0:surface.commit(mesh);banks.commit(mesh)
+
+# Floods change the whole watershed at once; no allocation or rebuild of the
+# large overview mesh. The potential gravel station is carried by its vertices.
+static func set_flood_appearance(terrain:MeshInstance3D, high:bool) -> void:
+	if not is_instance_valid(terrain) or terrain.mesh==null:return
+	for i in range(1,mini(terrain.mesh.get_surface_count(),3)):
+		var material:=terrain.get_surface_override_material(i) as ShaderMaterial
+		if material!=null:material.set_shader_parameter("high_water",high)
