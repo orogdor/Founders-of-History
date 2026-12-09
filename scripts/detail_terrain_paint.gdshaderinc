@@ -21,7 +21,7 @@ vec4 detail_atlas(sampler2D art,vec2 uv,vec2 dx,vec2 dy,GroundStamps s) {
 
 vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surface_slope, float raw_height,
                   float surface_height, float shore_variation, float scarp_exposure, float stand_cover, vec3 view_vertex,
-                  inout vec3 normal, out float roughness) {
+                  inout vec3 normal, out float roughness, out float reflectance, out float occlusion) {
  vec2 atlas=point/vec2(4.5,3.9)+vec2(-625.0,-525.0);
  vec2 pasture=pasture_fields(atlas);
  float broad=pasture.x;
@@ -59,7 +59,7 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
  float grasses=smoothstep(.40,.69,broad*.61+pasture.y*.32+brush*.07);
  float hollows=1.-smoothstep(.19,.42,broad*.73+brush*.27);
  distant=mix(distant,distant*vec3(.75,.91,.80),hollows*open_meadow*.57);
- distant=mix(distant,distant*vec3(1.37,1.16,.71)+vec3(.035,.019,.005),
+ distant=mix(distant,distant*vec3(1.30,1.13,.77)+vec3(.025,.013,.005),
              grasses*open_meadow*(1.-bare*.72)*.66);
 
  // Short tongues of loose stone trail out of the outcrops; avoid
@@ -195,7 +195,7 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
  // Larger grains of gravel can catch the light; a lawn cannot look hammered.
  // Reduce slope detail with distance rather than letting it sparkle at RTS zoom.
  float gravel_relief=smoothstep(.40,.82,max(bare,talus*.86)*.64+surface_slope*.80);
- float relief_scale=mix(.021,.040,max(gravel_relief,face));
+ float relief_scale=mix(.024,.043,max(gravel_relief,face));
  float micro_fade=(1.-smoothstep(28.,111.,distance_to_camera))
                   *smoothstep(.95,3.8,raw_height)*(1.-sand)*(1.-face);
  float grit_mix=clamp(gravel_relief*.78+talus*.38,0.,1.);
@@ -212,7 +212,14 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
   surface+=vec3(.054,.044,.024)*smoothstep(.065,.30,grain)*micro_fade*(.47+.53*grit_mix);
  }
  normal=painted_relief(view_vertex,normal,relief,relief_scale*max(fine_detail,micro_fade*.89));
- roughness=mix(mix(0.96,0.88,bare),mix(.63,.95,tide),sand);
+ // Reflectance is a surface property, not another sun painted onto the texture.
+ float wet_sand=sand*(1.-tide);
+ float stone_share=max(face,gravel_relief*.76)*(1.-sand);
+ roughness=mix(mix(.98,.89,stone_share),.67,wet_sand);
+ reflectance=mix(mix(.105,.18,stone_share),.25,wet_sand);
+ // The near height plate already contains the grain; no extra texture reads.
+ float recess=1.-smoothstep(.24,.56,relief);
+ occlusion=1.-recess*max(near_amount,micro_fade)*mix(.09,.17,stone_share)*(1.-wet_sand*.55);
  float seasonal_mix=founders_autumn*temperate*(1.0-sand)*(1.0-face)*smoothstep(0.22,0.72,windrow);
  return surface*mix(vec3(1.0),vec3(1.12,0.91,0.74),seasonal_mix);
 

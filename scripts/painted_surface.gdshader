@@ -42,10 +42,10 @@ vec2 trace_height(vec2 uv, vec2 delta, vec2 gradient_x, vec2 gradient_y) {
 	return uv - delta;
 }
 
-vec4 sample_paint(vec2 uv, vec2 slope, float depth, float softness) {
+vec4 sample_paint(vec2 uv, vec2 slope, float depth, float softness, bool read_height) {
 	vec2 gradient_x = dFdx(uv) * softness;
 	vec2 gradient_y = dFdy(uv) * softness;
-	if (depth <= 0.0) {
+	if (!read_height) {
 		return vec4(textureGrad(albedo_map, uv, gradient_x, gradient_y).rgb, 0.5);
 	}
 	vec2 travel = (gradient_x * slope.x + gradient_y * slope.y) * depth;
@@ -57,7 +57,11 @@ vec4 sample_paint(vec2 uv, vec2 slope, float depth, float softness) {
 void fragment() {
 	vec3 normal = normalize(NORMAL);
 	float distance_to_camera = length(VERTEX);
-	float depth = depth_m * (1.0 - smoothstep(15.0, 34.0, distance_to_camera));
+	// Relief normals and occlusion still matter at a middle-distance camera,
+ // without tracing parallax rays past the original close-up range.
+ float depth = depth_m * (1.0 - smoothstep(15.0, 34.0, distance_to_camera));
+ float grain_fade = 1.0 - smoothstep(23.0, 56.0, distance_to_camera);
+ bool read_height = depth_m > 0.0 && grain_fade > 0.0;
 	float roof_distance = roof_pigment ? smoothstep(22.0, 105.0, distance_to_camera) : 0.0;
 	float softness = 1.0 + roof_distance * 2.0;
 	vec3 view_x = dFdx(VERTEX);
@@ -75,12 +79,12 @@ void fragment() {
 		vec3 coords = object_position * texture_scale + texture_offset;
 		vec3 weights = pow(abs(normalize(object_normal)), vec3(4.0));
 		weights /= max(weights.x + weights.y + weights.z, 0.00001);
-		painted = sample_paint(vec2(coords.z, -coords.y), slope, depth, softness) * weights.x;
-		painted += sample_paint(vec2(coords.x, coords.z), slope, depth, softness) * weights.y;
-		painted += sample_paint(vec2(coords.x, -coords.y), slope, depth, softness) * weights.z;
+		painted = sample_paint(vec2(coords.z, -coords.y), slope, depth, softness, read_height) * weights.x;
+		painted += sample_paint(vec2(coords.x, coords.z), slope, depth, softness, read_height) * weights.y;
+		painted += sample_paint(vec2(coords.x, -coords.y), slope, depth, softness, read_height) * weights.z;
 	} else {
 		vec2 coords = UV * texture_scale.xy + texture_offset.xy;
-		painted = sample_paint(coords, slope, depth, softness);
+		painted = sample_paint(coords, slope, depth, softness, read_height);
 	}
 	ALBEDO = painted.rgb * tint.rgb;
 	if (use_vertex_tint) {
@@ -96,10 +100,9 @@ void fragment() {
 		float wall = 1.0 - smoothstep(0.1, 0.65, abs(normalize(object_normal).y));
 		ALBEDO *= mix(vec3(1.0), vec3(0.75, 0.70, 0.59), towards_foot * wall * splash * 0.65);
 	}
-	if (depth > 0.0) {
-		NORMAL = painted_relief(VERTEX, normal, painted.a, depth * 0.78);
-		AO = mix(0.82, 1.0, smoothstep(0.04, 0.78, painted.a));
-	}
-	ROUGHNESS = material_roughness;
-	SPECULAR = 0.21;
+	float ridge = smoothstep(0.18, 0.76, painted.a);
+	NORMAL = painted_relief(VERTEX, normal, painted.a, depth_m * 0.78 * grain_fade);
+	AO = 1.0 - (1.0 - ridge) * 0.16 * grain_fade;
+	ROUGHNESS = clamp(material_roughness + (0.50 - ridge) * 0.11 * grain_fade, 0.69, 0.99);
+	SPECULAR = mix(0.24, 0.14, smoothstep(0.77, 0.93, material_roughness));
 }

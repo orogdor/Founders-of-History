@@ -22,5 +22,8 @@ func _initialize()->void:
 	expect(low>=.13 and high<.4,"new fill should be sheltered, not pitch-black or flat")
 	expect(Look.exposure(false,"normal")<1. and Look.exposure(true,"normal")<.89,"both views must be less exposed at default")
 	expect(Look.key_color(.16).b<Look.key_color(1.).b and Look.key_color(-1.).b>Look.key_color(-1.).r,"warm sunset and cool moon")
+	expect(is_equal_approx(Look.key_energy(-1.,0.,.4),.151) and is_equal_approx(Look.ambient_energy(0.,.4,"normal"),.143),"night must retain the previous light budget")
+	expect(Look.key_energy(1.,1.,0.)>=.75 and Look.key_energy(1.,1.,0.)<.80,"only a small daytime trim")
+	expect(Look.ambient_color(1.).b>Look.ambient_color(1.).r,"daytime shadow fill is cooler than the sun")
 	print("LANDSCAPE_LIGHTING ambient=",low,"..",high," failures=",failures)
 	quit(1 if failures else 0)

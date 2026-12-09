@@ -36,7 +36,10 @@ void fragment() {
 		float detail = 1.0 - smoothstep(13.0,45.0,length(VERTEX));
 		float surface_height = has_leaf_height && detail > 0.0 ? texture(leaf_height,UV).r : lightness;
 		NORMAL = painted_relief(VERTEX,facing,surface_height,0.012 * detail);
-		BACKLIGHT = foliage_tint.rgb * 0.18;
+		// Thin leaves transmit some light when backlit, not on all faces equally.
+		BACKLIGHT = foliage_tint.rgb * mix(0.06, 0.16, smoothstep(0.12, 0.67, lightness));
+		ROUGHNESS = 0.88;
+		SPECULAR = 0.13;
 	} else {
 		// Keep a readable, finer vertical grain in first person. Use the existing
 		// authored bark UV seam and one atlas tap rather than triplanar textures.
@@ -49,8 +52,9 @@ void fragment() {
 			* smoothstep(.21,.76,bark.a*.67+compass_light*.43);
 		ALBEDO=mix(wood,vec3(.118,.132,.066)*(.62+.66*trough),moss*.46)*mix(1.0,.82,foot);
 		float close_bark = 1.0-smoothstep(20.0,66.0,length(VERTEX));
-		NORMAL = painted_relief(VERTEX, NORMAL, bark.a, .016*close_bark);
+		NORMAL = painted_relief(VERTEX, NORMAL, bark.a, .019*close_bark);
+		AO = 1.0 - (1.0 - smoothstep(0.18, 0.67, bark.a)) * 0.15 * close_bark;
+		ROUGHNESS = 0.97;
+		SPECULAR = 0.10;
 	}
-	ROUGHNESS = 0.93;
-	SPECULAR = 0.16;
 }

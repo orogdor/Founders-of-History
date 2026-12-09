@@ -3,10 +3,10 @@ extends RefCounted
 ## sun and fill lights are used. Functions are deterministic for the camera
 ## and inexpensive enough to be sampled by the live day/night cycle.
 const MOON:=Color("a3b8ea")
-const SUN:=Color("ffeccd")
+const SUN:=Color("ffebd2")
 const LOW_SUN:=Color("ffb278")
 const NIGHT_BOUNCE:=Color("a2b3cc")
-const DAY_BOUNCE:=Color("c4d2d7")
+const DAY_BOUNCE:=Color("bbcdd9")
 
 static func twilight(elevation:float)->float:
 	return smoothstep(-.14,.04,elevation)*(1.-smoothstep(.15,.55,elevation))
@@ -14,7 +14,7 @@ static func twilight(elevation:float)->float:
 static func key_energy(elevation:float,daylight:float,cloud:float)->float:
 	var low_angle:=lerpf(.69,1.,smoothstep(.02,.66,elevation))
 	var moon:=1.-smoothstep(-.21,.18,elevation)
-	return (.81-.16*cloud)*pow(daylight,1.18)*low_angle+.151*moon
+	return (.766-.136*cloud)*pow(daylight,1.18)*low_angle+.151*moon
 
 static func key_color(elevation:float)->Color:
 	return SUN.lerp(LOW_SUN,twilight(elevation)*.78).lerp(MOON,1.-smoothstep(-.08,.055,elevation))
@@ -29,7 +29,7 @@ static func direction(angle:float,elevation:float)->Vector3:
 
 static func ambient_energy(daylight:float,cloud:float,mode:String)->float:
 	var gain:=.74 if mode=="low" else 1.27 if mode=="bright" else 1.
-	return (.143+(.216+cloud*.036)*daylight)*gain
+	return (.143+(.202+cloud*.040)*daylight)*gain
 
 static func ambient_color(daylight:float)->Color:
 	return NIGHT_BOUNCE.lerp(DAY_BOUNCE,daylight)

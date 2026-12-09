@@ -54,10 +54,11 @@ void fragment(){
  vec2 point=tile_uv+painted_world_origin;
 
  vec3 shaped_normal=NORMAL;
- float roughness;
+ float roughness,reflectance,occlusion;
  ALBEDO=paint_detail(local_ground,point,tile_uv,slope,ground_height,relief_height,
-   beach_wobble,scarp_band,sampled_canopy,VERTEX,shaped_normal,roughness);
+   beach_wobble,scarp_band,sampled_canopy,VERTEX,shaped_normal,roughness,reflectance,occlusion);
  NORMAL=shaped_normal;
  ROUGHNESS=roughness;
- SPECULAR=0.19;
+ SPECULAR=reflectance;
+ AO=occlusion;
 }
