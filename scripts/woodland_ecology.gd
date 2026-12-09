@@ -135,7 +135,7 @@ func stone_fits(p:Vector2,radius:float,insert:=false)->bool:
 static func close_range(kind:String)->float:
 	if kind in ["grass","mushroom","leaf_litter"] or kind.begins_with("flower_"): return 62.0
 	if kind in ["dry_tuft","tall","fern","marram","sea_thrift","alpine_bloom"]: return 86.0
-	if kind in ["rush","bank_reed","shingle","stone","stump","log"]: return 120.0
+	if kind in ["rush","bank_reed","shingle","stone","stump","log","bank_gravel","driftwood"]: return 120.0
 	return 0.0 # Big rocks, canopy and larger shrubs retain the distant silhouette.
 
 static func sector(p:Vector2)->Vector2i:

@@ -181,12 +181,8 @@ func build(cells: Array, c: int, r: int, terrain_color: Color, biome: String, se
 	if cache_host!=null and cache_host.has_method("terrain_color") and cache_host.has_method("is_forest_core"):
 		GroundMaterial.blend_neighbours(instance,cache_host,cells,Vector2i(c,r),terrain_color,1.0 if core_forest else 0.0)
 	add_child(instance)
-	var water := MeshInstance3D.new()
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(225,195)
-	water.mesh = plane
-	water.material_override=cache_host.detail_ocean_for(c,r,heights,visual_heights) if cache_host!=null and cache_host.has_method("detail_ocean_for") else DetailOcean.make_material(heights,visual_heights,Grid.center(c,r))
-	add_child(water)
+	var sea:ShaderMaterial=cache_host.detail_ocean_for(c,r,heights,visual_heights) if cache_host!=null and cache_host.has_method("detail_ocean_for") else DetailOcean.make_material(heights,visual_heights,Grid.center(c,r))
+	DetailOcean.add_surface(self,sea)
 	var host:=get_parent()
 	river_segments=host.detail_landscape_for(self,c,r,heights,visual_heights) if host!=null and host.has_method("detail_landscape_for") else Landscape.build(self,cells,c,r,heights,seed,world_heights,river_graph,true,visual_heights)
 	river_crossings=find_children("BridgeCrossing*","Node3D",true,false)

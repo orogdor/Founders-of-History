@@ -408,6 +408,15 @@ func visible_parts(c:int,r:int) -> Array:
 		var p:Vector2=item.at
 		if item.kind=="outcrop" and item.setting in ["terrace","gorge"]:continue
 		if item.kind=="pool" and occupied_pool(item):continue
+		if item.kind in ["rock","talus"]:
+			var spread:=maxf(item.size.x,item.size.z)*.74
+			if item.get("setting","")!="coast" and near_river(p,c,r,spread*.66):continue
+			var occupied:=route_mask.near(p)
+			for angle in [0.,PI*.5,PI,PI*1.5]:
+				if occupied:break
+				var reach:=p+Vector2.from_angle(angle)*spread
+				occupied=route_mask.near(reach) or near_town(reach)
+			if occupied:continue
 		if not near_town(p) and (item.get("setting","")=="coast" or Terrain.mesh_elevation(host.world_mesh_samples,p.x,p.y)>0.025):
 			result.append(item)
 	return result

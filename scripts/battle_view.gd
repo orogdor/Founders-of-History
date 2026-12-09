@@ -91,8 +91,7 @@ func build_ground_tile(dc: int,dr: int) -> void:
  var wooded:=1.0 if host.is_forest_core(r*Grid.COLS+c) else 0.0
  GroundMaterial.attach(instance,color,wooded,Vector2i(c,r))
  GroundMaterial.blend_neighbours(instance,host,host.grid,Vector2i(c,r),color,wooded);add_child(instance)
- var water:=MeshInstance3D.new();var plane:=PlaneMesh.new();plane.size=Vector2(225,195);water.mesh=plane
- water.position=instance.position;water.material_override=host.detail_ocean_for(c,r,heights,visual);add_child(water)
+ DetailOcean.add_surface(self,host.detail_ocean_for(c,r,heights,visual),instance.position)
  var landscape:=Node3D.new();landscape.position=Vector3(dc*225,0,dr*195);add_child(landscape)
  tile_rivers[key]=host.detail_landscape_for(landscape,c,r,heights,visual)
 

@@ -134,9 +134,21 @@ func local_features(host:Node,c:int,r:int,cliffs_only:bool) -> Array:
 			var p:=center+axis*i*7.0+across*sin(yaw+i*.5)*3.0
 			part(rows,"meadow",p,Vector3(3.1,0.8,2.4),yaw+i,i)
 	elif roll>0.90 and roll<0.948 and cell.h>3:
+		# A glacial cluster has one recognisable erratic and an uneven
+		# downslope tail of smaller rocks, not five equidistant boulders.
+		# Both zoom levels keep exactly the same silhouettes and positions.
+		var grade:=Vector2(Terrain.mesh_elevation(host.world_base_mesh_samples,center.x+8.,center.y)-Terrain.mesh_elevation(host.world_base_mesh_samples,center.x-8.,center.y),Terrain.mesh_elevation(host.world_base_mesh_samples,center.x,center.y+8.)-Terrain.mesh_elevation(host.world_base_mesh_samples,center.x,center.y-8.))
+		var tail:Vector2=-grade.normalized() if grade.length_squared()>.036 else axis
+		var transverse:=tail.orthogonal()
+		var start:=center+transverse*sin(yaw*1.6)*6.-tail*3.1
 		for i in 5:
-			var p:=center+axis*(i-2)*3.7+across*sin(i+yaw)*2.2
-			part(rows,"rock",p,Vector3(2.1+i*0.3,1+i*0.22,2.3),yaw+i,i)
+			var side:=transverse*sin(float(i)*2.37+yaw)*minf(float(i)*1.9,6.1)
+			var p:=start+tail*(float(i)*3.65)+side
+			var h:=Terrain.mesh_elevation(host.world_base_mesh_samples,p.x,p.y)
+			if h<=.04:continue
+			var big:=3.7 if i==0 else (1.18+Geography.noise(c+i*13,r+i*2,seed_value)*1.32)
+			var tall:=big*(.62 if i==0 else .44)
+			part(rows,"rock",p,Vector3(big,tall,big*(.72+.21*sin(yaw+float(i)))),yaw+float(i)*1.71,i+c)
 	return rows
 
 static func add_rockfall(rows:Array,host:Node,source:Vector2i,seed_value:int) -> void:

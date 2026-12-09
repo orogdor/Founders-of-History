@@ -5,17 +5,21 @@ uniform sampler2D strata : source_color, filter_linear_mipmap_anisotropic, repea
 uniform sampler2D turf : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform bool shore=false;
 uniform bool spring=false;
+uniform bool fallen=false;
+uniform bool sea_cliff_face=false;
 varying float relief_scale;
 varying vec3 local_rock;
 varying vec3 stone_pos;
 varying vec3 stone_normal;
+varying float scene_height;
 void vertex() {
 	local_rock=VERTEX;
 	vec3 pos=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
 	// In detail view the tile origin moves in 50-atlas-unit increments.
 	// All horizontal paint frequencies are integral multiples of 1/50.
 	bool overview=max(length(MODEL_MATRIX[0].xyz),length(MODEL_MATRIX[1].xyz))<.9;
-	relief_scale=overview?.0012:.095;
+	relief_scale=overview?.0012:(sea_cliff_face ? .048 : .095);
+	scene_height=pos.y/(overview?.04:1.);
 	stone_pos=pos/(overview?vec3(.04):vec3(4.5,3.8,3.9));
 	stone_normal=normalize(MODEL_NORMAL_MATRIX*NORMAL);
 }
@@ -46,6 +50,12 @@ void fragment() {
 	float seam=1.-smoothstep(.024,.135,abs(position_in_layer-.45));
 	float lip=1.-smoothstep(.026,.12,abs(position_in_layer-.59));
 	float wall=1.-axis.y;
+	if (sea_cliff_face) {
+		// Limestone picks up cool mineral pigments in the hollows; keep
+		// the clear planar bedding, not high-contrast veining on every face.
+		vec3 bedrock=mix(vec3(.135,.153,.151),vec3(.445,.420,.347),smoothstep(.12,.70,pigment));
+		stone=mix(stone,bedrock,.49);
+	}
 	float strata_strength=wall*(.46+.54*smoothstep(.13,.60,cut.a));
 	stone*=1.-seam*strata_strength*.29;
 	stone*=1.+lip*strata_strength*.12;
@@ -57,7 +67,17 @@ void fragment() {
 	stone=mix(stone,lichen,moss);
 	float wet=0.;
 	if (shore) wet=1.-smoothstep(-.05,.21,local_rock.y+warp.x*.29);
+	if (sea_cliff_face) wet=(1.-smoothstep(.18,2.50,scene_height+warp.x*.89))*.73;
 	if (spring) wet=(1.-smoothstep(.13,.74,abs(local_rock.x)+warp.y*.55))*(1.-smoothstep(.89,1.06,local_rock.y));
+	if (fallen) {
+		// Lower wet faces stay cool while top fractures catch daylight.
+		float dry=smoothstep(-.11,.42,local_rock.y);
+		float cleavage=(1.0-smoothstep(.04,.18,abs(fract(local_rock.y*3.1+local_rock.x*.27)-.54)))*wall;
+		vec3 bedrock=mix(vec3(.146,.159,.160),vec3(.38,.37,.31),smoothstep(.085,.61,value));
+		stone=mix(stone,bedrock,.61)*mix(vec3(.76,.80,.82),vec3(1.13,1.10,1.03),dry);
+		stone*=1.-cleavage*.17;
+		wet=max(wet,(1.-dry)*.22);
+	}
 	ALBEDO=mix(stone,stone*vec3(.44,.55,.55),wet*.84);
 	vec3 chipped=painted_relief(VERTEX,NORMAL,cut.a+wall*(lip*.065-seam*.103),relief_scale);
 	NORMAL=normalize(mix(NORMAL,chipped,.36));

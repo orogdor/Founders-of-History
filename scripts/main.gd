@@ -566,7 +566,7 @@ func update_daylight() -> void:
 	world_environment.environment.ambient_light_energy=0.48*(0.39+0.61*daylight)*(0.7 if graphics_ambient=="low" else 1.3 if graphics_ambient=="bright" else 1.0)
 	world_environment.environment.background_color=Color("101827").lerp(Color("748eaa"),daylight)
 	world_environment.environment.fog_light_color=Color("1b2639").lerp(Color("697f84").lerp(Color("839398"),cloud*.48),daylight)
-	var age: int=detail_root.visual_period if detail_mode and is_instance_valid(detail_root) and battle_view==null else 0
+	var age: int=detail_root.visual_period if detail_mode and is_instance_valid(detail_root) and battle_view==null else -1
 	period_sky.apply(world_environment.environment,age,hour,daylight,elevation,direction,cloud)
 
 func build_camera() -> void:
@@ -4148,7 +4148,8 @@ func detail_mesh_for(c: int,r: int,heights: Array,visual: PackedVector4Array) ->
 		detail_mesh_cache.erase(key);detail_mesh_cache[key]=cached
 		return cached
 	var face:PackedFloat32Array=detail_visual_cache.get(key,{}).get("face",PackedFloat32Array())
-	var mesh:=DetailTerrainScript.build_mesh(heights,Vector2.ZERO,visual,face)
+	var stand:=DetailTerrainScript.stand_field(c,r,int(game.seed))
+	var mesh:=DetailTerrainScript.build_mesh(heights,Vector2.ZERO,visual,face,stand)
 	detail_mesh_cache[key]=mesh
 	while detail_mesh_cache.size()>60:detail_mesh_cache.erase(detail_mesh_cache.keys()[0])
 	return mesh

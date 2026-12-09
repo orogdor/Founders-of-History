@@ -3,6 +3,7 @@ extends Node3D
 const Terrain=preload("res://scripts/detail_terrain.gd")
 const Landscape=preload("res://scripts/detail_landscape.gd")
 const PaintedTrees=preload("res://scripts/painted_tree_models.gd")
+const Scenic=preload("res://scripts/weathered_scenery.gd")
 const Nature=preload("res://scripts/detail_nature_models.gd")
 const Coast=preload("res://scripts/coastal_habitats.gd")
 const Flora=preload("res://scripts/coastal_flora.gd")
@@ -16,8 +17,9 @@ var glades: Array = []
 var trail_layout_stamp := -1
 const ROCKS := ["stone", "boulder", "ledge"]
 const SHORE_STONES := {"shingle": "stone", "shore_boulder": "boulder", "shore_shelf": "ledge"}
+const SHORE_TIMBER_HABITATS := [0, 1, 2, 5, 6, 7, 8]
 const STONE_HABITATS := {"shingle":[1,6,8], "shore_boulder":[8], "shore_shelf":[4,6]}
-const FOOTPRINTS := {"rush":1.45, "shingle":0.48, "shore_boulder":1.7, "shore_shelf":4.42, "stone": 0.42, "boulder": 1.7, "ledge": 4.42, "shrub": 0.97, "drybush": 0.46, "log": 1.65, "stump":.82, "bank_reed":.9, "fern":.48, "dry_tuft":.42}
+const FOOTPRINTS := {"rush":1.45, "shingle":0.48, "shore_boulder":1.7, "shore_shelf":4.42, "stone": 0.42, "boulder": 1.7, "ledge": 4.42, "shrub": 0.97, "drybush": 0.46, "log": 1.82, "stump":.82, "bank_reed":.9, "fern":.48, "dry_tuft":.42,"bank_gravel":1.55,"driftwood":2.65}
 static var meshes: Dictionary={}
 var heights: Array=[]
 var visual_heights:=PackedVector4Array()
@@ -59,7 +61,7 @@ static func mesh_for(name: String, variant := 0) -> Mesh:
 	if name in ["bank_reed","dry_tuft","fern","leaf_litter"]:return Ecology.meadow_mesh(name)
 	if name in Flora.TYPES:return Flora.mesh_for(name)
 	if name in ["grass","tall"]:return PaintedTrees.grass_mesh(name=="tall")
-	if name in SHORE_STONES:return Nature.rock_mesh(SHORE_STONES[name],variant)
+	if name in Scenic.TYPES or (name=="ledge" and variant<2):return Scenic.mesh_for(name,variant)
 	if name in ROCKS:return Nature.rock_mesh(name, variant)
 	if name=="shrub":return Nature.shrub_mesh(variant)
 	if meshes.has(name):return meshes[name]
@@ -123,20 +125,24 @@ func setup(c: int,r: int,visual_biome: String,tile_heights: Array,water: Array,s
 				var profile:=Coast.kind(Coast.local_at(coast_tile,p),forest_seed)
 				if profile==3:reedbed_cells+=1
 				elif profile==2:mudflat_cells+=1
-				for species:String in ["rush","marram","sea_thrift","juniper","shingle","shore_boulder","shore_shelf"]:
-					var suitable:bool=profile in STONE_HABITATS[species] if species in SHORE_STONES else Flora.matches(species,profile)
+				for species:String in ["rush","marram","sea_thrift","juniper","shingle","shore_boulder","shore_shelf","driftwood"]:
+					var suitable:bool=profile in STONE_HABITATS[species] if species in SHORE_STONES else (profile in SHORE_TIMBER_HABITATS if species=="driftwood" else Flora.matches(species,profile))
 					if not suitable:continue
 					if not habitat_anchors.has(species):habitat_anchors[species]=[]
 					habitat_anchors[species].append(p)
 		# A reed bed or shingle bank fills connected patches of suitable shore.
-		var density:={"marram":5.0,"sea_thrift":4.0,"juniper":1.3,"shingle":11.0,"shore_boulder":2.1,"shore_shelf":.32}
+		var density:={"marram":5.0,"sea_thrift":4.0,"juniper":1.3,"shingle":11.0,"shore_boulder":2.1,"shore_shelf":.49,"driftwood":.82}
 		for species:String in habitat_anchors:
-			var variants:=2 if species in SHORE_STONES else 1
+			var variants:=2 if species in SHORE_STONES or species=="driftwood" else 1
 			var amount:float
 			if species=="rush":
 				amount=minf(1800.0,reedbed_cells*38.0+minf(520.0,mudflat_cells*9.0))
 			else:
 				amount=minf(480.0,habitat_anchors[species].size()*float(density[species]))
+			if species=="driftwood":
+				amount=minf(12.,amount)
+				# Don't add close-up timber batches to outer streamed rings.
+				if fraction<.34:continue
 			for variant in variants:add_job(species,amount/variants,variant,species in ["shore_shelf","shore_boulder"])
 		# The landward edge may cross a tile whose centre is at sea.
 		if biome=="sea":return
@@ -144,6 +150,8 @@ func setup(c: int,r: int,visual_biome: String,tile_heights: Array,water: Array,s
 	land.add_pool_banks(wetland_footprints,forest_seed)
 	if not land.bank_sites.is_empty() and not cold:
 		add_job("bank_reed",minf(150.0,land.bank_sites.size()*3.5))
+		if fraction>=.34 and not river_segments.is_empty():
+			add_job("bank_gravel",minf(35.0,land.bank_sites.size()*2.2))
 	if not cold and not woods:add_job("dry_tuft",200 if dry else 100)
 	if biome in ["hills","mountain","snow_mountain"]:add_job("alpine_bloom",65)
 	var grass:=0.12 if arid else 0.55 if cold else 0.7 if biome=="jungle" else 1.0
@@ -182,7 +190,7 @@ func add_job(name: String,amount: float,variant: int=0,landmark:=false) -> void:
 	else:
 		multi=MultiMesh.new();multi.transform_format=MultiMesh.TRANSFORM_3D;multi.use_colors=true;multi.mesh=mesh;multi.instance_count=target;multi.visible_instance_count=0
 		var node:=MultiMeshInstance3D.new();node.multimesh=multi;node.name=label
-		if not landmark:node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if not landmark and not (fraction>=.50 and name in ["driftwood","log"]):node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		Batches.ranges(node,name,Ecology.TILE_SIZE.length()*.5)
 		add_child(node)
 	jobs.append({"name":name,"target":target,"count":0,"tries":0,"variant":variant,"salt":posmod(hash(label),65521),"multi":multi,"batches":batches,"points":[],"transforms":[],"radii":[]})
@@ -199,7 +207,7 @@ func _process(_delta: float) -> void:
 		var name: String=job.name
 		var i: int=int(job.tries)+int(job.salt)
 		var x: float=(hash_value(i,seed_value,1)-0.5)*221;var z: float=(hash_value(i,seed_value,2)-0.5)*191
-		var littoral:bool=name in SHORE_STONES or name in ["rush","marram","sea_thrift","juniper"]
+		var littoral:bool=name in SHORE_STONES or name in ["rush","marram","sea_thrift","juniper","driftwood"]
 		if littoral:
 			var available:Array=habitat_anchors[name]
 			var anchor:Vector2=available[posmod(i,available.size())]
@@ -207,6 +215,8 @@ func _process(_delta: float) -> void:
 			var habitat:=Coast.kind(Coast.local_at(coast_tile,Vector2(x,z)),forest_seed)
 			if name in SHORE_STONES:
 				if habitat not in STONE_HABITATS[name]:continue
+			elif name=="driftwood":
+				if habitat not in SHORE_TIMBER_HABITATS:continue
 			elif not Flora.matches(name,habitat):continue
 			if name=="rush":
 				var reed_patch:=noise((tile_origin.x+x)/24.,(tile_origin.y+z)/21.,forest_seed%199+16)
@@ -216,7 +226,7 @@ func _process(_delta: float) -> void:
 		# Put related marks together. Individual chips below a face echo their
 		# larger boulders; logs and fungi follow an actual stand, not an imaginary one.
 		var sites:Array[Vector2]=NO_SITES;var spread:=0.0
-		if name=="bank_reed": sites=land.bank_sites;spread=2.8
+		if name in ["bank_reed","bank_gravel"]: sites=land.bank_sites;spread=4.8 if name=="bank_gravel" else 2.8
 		elif name in ["log","stump","mushroom","fern","leaf_litter"]:
 			sites=land.wood_sites;spread=6.9 if name in ["fern","leaf_litter","mushroom"] else 8.5
 		elif name in ROCKS and not land.scree_sites.is_empty() and hash_value(i,seed_value,68)<(.91 if name=="stone" else .78):
@@ -236,13 +246,14 @@ func _process(_delta: float) -> void:
 			if Landscape.near_water(Vector2(x,z),river_segments,1.4,9.) or Ecology.near_pool(Vector2(x,z),wetland_footprints,9.):continue
 			field=(.28+.72*(1.0-meadow)) if dry else smoothstep(.49,.78,meadow)*.75
 		if name in ROCKS and not sites.is_empty():field=maxf(field,.77)
+		if name=="bank_gravel" and not Landscape.near_water(Vector2(x,z),river_segments,1.4,10.):continue
 		if name=="bank_reed" and not Landscape.near_water(Vector2(x,z),river_segments,1.4,6.6) and not Ecology.near_pool(Vector2(x,z),wetland_footprints,6.6):continue
 		if hash_value(i,seed_value,3)>field:continue
 		var size:=scale_for(name,i)
 		var radius:=size*float(FOOTPRINTS.get(name,0.0))
 		var point:=Vector2(x,z)
 		if blocked(point,radius):continue
-		if name in ["boulder","ledge","shore_shelf","shore_boulder"] and near_deposit(point,radius):continue
+		if name in ["boulder","ledge","shore_shelf","shore_boulder","driftwood"] and near_deposit(point,radius):continue
 		if name=="ledge" and not woods and near_tree(point,radius+3.3):continue
 		if name in ["log","stump"] and (near_tree(point,1.35) or not near_tree(point,12.)):continue
 		if name in ["ledge","boulder","shrub","log","stump","drybush"] and in_glade(point):continue
@@ -250,18 +261,24 @@ func _process(_delta: float) -> void:
 		if littoral:
 			var minimum:=-.65 if name in SHORE_STONES else -.50 if name=="rush" else .13
 			var maximum:=4.1 if name=="juniper" else 1.75 if name=="rush" else 2.2
+			if name=="driftwood":minimum=.16;maximum=2.8
 			if y<minimum or y>maximum:continue
 		elif y<0.25:continue
 		var yaw:=hash_value(i,seed_value,4)*TAU
 		var basis:=Basis(Vector3.UP,yaw)
 		var sink:=0.0
-		if name in ROCKS or name in SHORE_STONES:
+		if name in ROCKS or name in SHORE_STONES or name in ["driftwood","bank_gravel","log"]:
 			var gx:=Terrain.visual_rendered_height(heights,visual_heights,x+2,z)-y
 			var gz:=Terrain.visual_rendered_height(heights,visual_heights,x,z+2)-y
-			if name=="shore_shelf":basis=Basis(Vector3.UP,atan2(gx,gz)+hash_value(i,seed_value,6)*.3)
+			if name in ["shore_shelf","driftwood"] and Vector2(gx,gz).length_squared()>.012:
+				basis=Basis(Vector3.UP,atan2(gx,gz)+(hash_value(i,seed_value,6)-.5)*(.46 if name=="driftwood" else .28))
+			if name in ["driftwood","log"] and absf(gx)+absf(gz)>1.18:continue
+			if name=="bank_gravel" and absf(gx)+absf(gz)>1.85:continue
 			basis=Basis(Vector3(1,gx*0.45,0),Vector3(-gx*0.45,1,-gz*0.45),Vector3(0,gz*0.45,1)).orthonormalized()*basis
 			sink=size*(0.26 if name in ["ledge","shore_shelf"] else 0.04)
-		if name in ROCKS and not land.stone_fits(point,radius*.68,true):continue
+		if name in ROCKS or name in SHORE_STONES or name in ["bank_gravel","driftwood","log"]:
+			var spread_radius:=radius*(.86 if name in ["bank_gravel","driftwood"] else .68)
+			if not land.stone_fits(point,spread_radius,true):continue
 		var transform:=Transform3D(basis.scaled(Vector3.ONE*size),Vector3(x,y-sink,z))
 		var n:=int(job.count)
 		var tint:=0.85+hash_value(i,seed_value,12)*0.3
@@ -278,7 +295,7 @@ func chance(name: String,x: float,z: float,meadow: float,variant: int) -> float:
 		if name=="shrub":return 0.12+0.85*(1.0-smoothstep(0.02,0.20,absf(canopy-0.42)))
 		if name=="fern":return 0.15+0.82*smoothstep(0.39,0.67,canopy)
 		return 0.08+0.9*(1.0-smoothstep(0.27,0.55,canopy))
-	if name in ["stump","log","mushroom","bank_reed","leaf_litter"]:return .88
+	if name in ["stump","log","mushroom","bank_reed","leaf_litter","bank_gravel","driftwood"]:return .88
 	var stony:=fbm((tile_origin.x+x)/30.,(tile_origin.y+z)/30.,forest_seed%199+47) if name in ROCKS or name=="cactus" else 0.0
 	match name:
 		"grass":return 0.28+meadow*0.90
@@ -307,7 +324,9 @@ func scale_for(name: String,i: int) -> float:
 	if name in ["grass","tall"]:return 0.92+hash_value(i,seed_value,7 if name=="grass" else 8)*(1.55 if name=="tall" else 0.92)
 	if name.begins_with("flower_"):return 0.76+hash_value(i,seed_value,9)*0.62
 	match name:
-		"shingle":return .25+hash_value(i,seed_value,7)*.69
+		"shingle":return .24+pow(hash_value(i,seed_value,7),1.38)*.84
+		"driftwood":return .60+hash_value(i,seed_value,18)*.58
+		"bank_gravel":return .53+hash_value(i,seed_value,22)*.69
 		"shore_boulder":return .85+pow(hash_value(i,seed_value,9),1.4)*1.28
 		"shore_shelf":return .72+hash_value(i,seed_value,11)*.60
 		"stone":return 0.35+pow(hash_value(i,seed_value,11),2)*(1.22 if biome in ["mountain","snow_mountain","hills"] else 0.76)

@@ -5,6 +5,7 @@ render_mode diffuse_burley;
 uniform sampler2D limestone : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D moss : source_color, filter_linear_mipmap, repeat_enable;
 uniform bool object_paint = false;
+uniform bool weathered_patina = false;
 varying vec3 world_position;
 varying vec3 stone_normal;
 varying vec3 local_position;
@@ -33,7 +34,16 @@ void fragment() {
 		vec3 stone = mix(vec3(.12,.115,.105),vec3(.38,.37,.31),smoothstep(.10,.74,light + .065 * stratum));
 		ALBEDO = mix(stone,stone*vec3(.78,.93,.62),moss_cover*.64)*footing;
 	}
+	if (weathered_patina) {
+		// In the new meshes the vertex pigments follow the individual strata.
+		// Darken damp feet rather than painting the whole boulder uniformly.
+		float dry = smoothstep(0.01, 0.41, local_position.y);
+		float striae = 0.96 + 0.04 * sin(local_position.y * 22.0 + local_position.x * 2.9);
+		ALBEDO *= mix(vec3(0.69,0.78,0.78),vec3(1.13,1.11,1.05),dry) * striae * (COLOR.rgb * 0.67 + 0.35);
+		ROUGHNESS = mix(0.67, 0.94, dry);
+	} else {
+		ROUGHNESS = 0.91;
+	}
 	NORMAL = painted_relief(VERTEX, NORMAL, mix(rock.a, moss_height, moss_cover * 0.25), 0.043);
-	ROUGHNESS = 0.91;
 	SPECULAR = 0.18;
 }

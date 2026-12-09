@@ -39,7 +39,7 @@ func setup(host: Node,center: Vector2i) -> void:
 			var ground_forest:=1.0 if host.is_forest_core(index) else 0.0
 			GroundMaterial.attach(ground,ground_color,ground_forest,Vector2i(c,r))
 			GroundMaterial.blend_neighbours(ground,host,host.grid,Vector2i(c,r),ground_color,ground_forest);tile.add_child(ground)
-			var water:=MeshInstance3D.new();var plane:=PlaneMesh.new();plane.size=Vector2(225,195);water.mesh=plane;water.material_override=host.detail_ocean_for(c,r,heights,color_heights);tile.add_child(water)
+			DetailOcean.add_surface(tile,host.detail_ocean_for(c,r,heights,color_heights))
 			tile.set_meta("river_segments",host.detail_landscape_for(tile,c,r,heights,color_heights))
 			if host.grid[index].land or host.grid[index].get("deposits",{}).get("fish",false) or host.game.get("tileWorlds",{}).has("%d:%d" % [c,r]):
 				pending.append({"tile":tile,"at":Vector2i(c,r),"heights":heights,"index":index})

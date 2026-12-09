@@ -10,11 +10,13 @@ static var finishes: Dictionary={}
 static func finish(kind:String) -> Material:
 	if finishes.has(kind):return finishes[kind]
 	var mat: Material
-	if kind in ["cliff","coastal_cliff","wet_cliff"]:
+	if kind in ["cliff","coastal_cliff","wet_cliff","fallen_stone","sea_cliff_face"]:
 		var stone:=ShaderMaterial.new()
 		stone.shader=preload("res://scripts/cliff_paint.gdshader")
 		stone.set_shader_parameter("shore",kind=="coastal_cliff")
 		stone.set_shader_parameter("spring",kind=="wet_cliff")
+		stone.set_shader_parameter("fallen",kind=="fallen_stone")
+		stone.set_shader_parameter("sea_cliff_face",kind=="sea_cliff_face")
 		stone.set_shader_parameter("strata",preload("res://assets/painted/nature/limestone.png"))
 		stone.set_shader_parameter("turf",preload("res://assets/painted/nature/wild_grass.png"))
 		mat=stone
@@ -52,10 +54,10 @@ static func make(kind:String,variant:=0,detail:=false) -> ArrayMesh:
 	var random:=RandomNumberGenerator.new()
 	random.seed=7411+variant*5801+kind.hash()
 	if kind=="outcrop":
-		st.set_material(finish("cliff"))
+		st.set_material(finish("sea_cliff_face"))
 		escarpment(st,variant,detail)
 	elif kind=="talus":
-		st.set_material(finish("cliff"))
+		st.set_material(finish("fallen_stone"))
 		fallen_slab(st,variant,detail)
 	elif kind=="sea_arch":
 		st.set_material(finish("coastal_cliff"))
@@ -111,10 +113,15 @@ static func escarpment(st:SurfaceTool,variant:int,detail:bool) -> void:
 			var fracture:=maxf(0.0,1.0-absf(fault)/.098)
 			var notch:=maxf(0.0,1.0-absf(t-.76+.05*variant)/.17)
 			var exposed:=1.-smoothstep(8.,12.,float(j))
-			var toe:=smoothstep(.24,1.15,-layer.y)
-			var buttress:=.27*toe*(.4+.6*cos(t*12.+variant))
-			var x:=layer.x+envelope*(rough*.21-fracture*.33-notch*.13+buttress+sin(j*3.4+variant)*.035)
-			var y:=layer.y+envelope*(rough*.048+sin(t*8+layer.y*3)*.024-exposed*(.14*fracture+.065*notch))
+			var toe:=smoothstep(.06,.68,-layer.y)
+			# Keep the exposed lower wall ahead of the actual coastal slope.
+			# If the notches cut too far inland, the ground passes through in
+			# big triangular wedges. Toe/apron offsets are invariant at each
+			# endpoint, so neither the ridge nor the underlying ground moves.
+			var buttress:=.15*toe*(.55+.45*cos(t*12.+variant))
+			var platform:=.31*toe+.055*exposed
+			var x:=layer.x+platform+envelope*(rough*.11-fracture*.145-notch*.065+buttress+sin(j*3.4+variant)*.030)
+			var y:=layer.y+envelope*(rough*.035+sin(t*8+layer.y*3)*.016-exposed*(.064*fracture+.037*notch))
 			row.append(Vector3(x,y,z))
 		if i>0:
 			for j in row.size()-1:
@@ -183,30 +190,59 @@ static func sea_arch(st:SurfaceTool,v:int,detail:bool) -> void:
 				face(st,row[0],row[j],row[j+1],tint)
 		previous=row
 
-# Broken bedding planes make low, tilted slabs with chipped corners.
+# Three silhouettes for rubble below an existing escarpment: plates,
+# oblique granite and a shattered wedge. Keep the same grounded footprint
+# in detail and atlas. Smaller chips are part of the detail mesh, not draws.
 static func fallen_slab(st:SurfaceTool,v:int,detail:bool) -> void:
-	var outline:=[Vector2(-.83,-.47),Vector2(-.28,-.85),Vector2(.48,-.78),
-		Vector2(.98,-.25),Vector2(.71,.55),Vector2(.16,.88),Vector2(-.81,.68)]
+	var shape:=posmod(v,3)
+	var widths:=[.97,.80,.85]
+	var depths:=[.82,.94,.61]
+	var peaks:=[.57,.96,.78]
+	var core:=Vector3(float(widths[shape]),float(peaks[shape]),float(depths[shape]))
+	slumped_stone(st,v,core,Vector3.ZERO,detail)
+	if not detail:return
+	var chip:=Vector3(-.59,-.14,.36) if shape==0 else Vector3(.47,-.15,-.37)
+	slumped_stone(st,v+3,core*Vector3(.34,.32,.5),chip,false)
+	if shape==1:
+		slumped_stone(st,v-1,Vector3(.20,.20,.27),Vector3(-.55,-.12,-.40),false)
+
+static func slumped_stone(st:SurfaceTool,v:int,size:Vector3,at:Vector3,detail:bool)->void:
+	var variant:=posmod(v,3)
+	var outlines:=[
+		[Vector2(-.88,-.37),Vector2(-.51,-.82),Vector2(.37,-.84),Vector2(.90,-.35),Vector2(.82,.31),Vector2(.26,.86),Vector2(-.61,.64)],
+		[Vector2(-.83,-.47),Vector2(-.29,-.94),Vector2(.47,-.72),Vector2(.88,-.17),Vector2(.69,.60),Vector2(.11,.87),Vector2(-.84,.49)],
+		[Vector2(-.95,-.47),Vector2(-.47,-.64),Vector2(.52,-.65),Vector2(.91,-.12),Vector2(.72,.58),Vector2(-.08,.77),Vector2(-.70,.57)]]
+	var outline:Array=outlines[variant]
 	var previous:Array[Vector3]=[]
-	var levels:=[Vector2(-.40,.75),Vector2(.12,1.),Vector2(.65,.94),Vector2(.83,.73)]
-	if not detail:levels.remove_at(2)
-	for layer:Vector2 in levels:
+	var profile:=[Vector2(-.44,.78),Vector2(.08,1.0),Vector2(.49,.90),Vector2(.66,.84),Vector2(.82,.61)]
+	if not detail:profile.remove_at(3)
+	var tint:Color=[Color("ada58e"),Color("a7b3b0"),Color("a99679")][variant]
+	for i in profile.size():
+		var tier:Vector2=profile[i]
 		var row:Array[Vector3]=[]
 		for k in outline.size():
 			var base:Vector2=outline[k]
-			var p:=base*layer.y*(1.+.14*sin(k*2.65+v*1.73))
-			row.append(Vector3(p.x,layer.x+.18*p.x-.21*p.y+.055*sin(k+v),p.y))
+			var edge:=.9+.105*sin(k*2.65+v*1.73)+.08*cos(4.3*k-v*1.13)
+			var p:=base*tier.y*edge
+			# Whole cut face tilts. Individual layers shift slightly near
+			# the fault on one cheek instead of looking like stacked discs.
+			var shear:=tier.x*(.10 if variant==0 else .19)
+			var y:=tier.x+.19*p.x-.21*p.y+.055*sin(k+v)
+			if i in [2,3]:
+				p.x+=.10*sin(k*1.65+v)*float(i-1)
+				y-=.065*smoothstep(-.30,.55,p.x)
+			row.append(at+Vector3(p.x+shear,y,p.y-shear*.31)*size)
 		if not previous.is_empty():
 			for k in row.size():
 				var n:=(k+1)%row.size()
-				var tint:=Color("928a78").lightened(.12*sin(k*2.6+v))
-				tint.a=.035
-				paint_quad(st,previous[k],row[k],row[n],previous[n],tint)
+				var ink:=tint.lightened(.11*sin(k*2.6+v)).darkened(.13 if i==3 else .04)
+				ink.a=.25 if i==4 and variant==0 else .06
+				paint_quad(st,previous[k],row[k],row[n],previous[n],ink)
 		previous=row
-	var top:=Vector3(-.12,.88,.18)
+	var top:=at+Vector3(-.09,.86,.04)*size
 	for k in previous.size():
-		var ink:=Color("a9a38d")
-		ink.a=.29+.13*sin(k+v)
+		var ink:=tint.lightened(.10)
+		ink.a=.24+.17*sin(k+v)
 		face(st,top,previous[(k+1)%previous.size()],previous[k],ink)
 
 static func pool(st:SurfaceTool,variant:int,detail:bool) -> void:

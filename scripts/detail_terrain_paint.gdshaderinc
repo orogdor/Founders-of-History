@@ -7,7 +7,7 @@ float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(h(i)
 float fractal(vec2 p){return n(p)*0.55+n(p*2.07+17.3)*0.30+n(p*4.31+41.9)*0.15;}
 
 vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surface_slope, float raw_height,
-                  float surface_height, float shore_variation, float scarp_exposure, vec3 view_vertex,
+                  float surface_height, float shore_variation, float scarp_exposure, float stand_cover, vec3 view_vertex,
                   inout vec3 normal, out float roughness) {
  vec2 atlas=point/vec2(4.5,3.9)+vec2(-625.0,-525.0);
  vec2 pasture=pasture_fields(atlas);
@@ -20,7 +20,10 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
  float fine=mix(0.5,n(point*0.93+vec2(19.0,4.0)),fine_detail);
  // A substantial wooded tile gets continuous litter, broken by glades rather
  // than a regular camouflage pattern. The interpolated factor crosses tile edges.
- float woodland=smoothstep(.15,.83,local_ground.a)*(.53+.47*smoothstep(.21,.72,pasture.y*.82+brush*.18));
+ float tree_stand=smoothstep(.22,.69,stand_cover);
+ float forest_core=smoothstep(.15,.83,local_ground.a);
+ float woodland=mix(.13*smoothstep(.55,.78,stand_cover),.20+.80*tree_stand,forest_core);
+ woodland*=.84+.16*smoothstep(.21,.72,pasture.y*.82+brush*.18);
  float windrow=broad*.55+pasture.y*.29+(1.-brush)*.12+fine*.04;
  // Original restored meadow (ecb4f8f): narrow soil patches; low and gentle
  // land stays grassy. Do not scatter gravel equally across the whole meadow.
@@ -95,7 +98,44 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
    ground=mix(ground,rock,rocky*0.87);
   }
  }
- vec3 surface=mix(distant,ground.rgb,near_amount);
+ // The signed height of the actual rendered land above its original coloured
+ // bed distinguishes exposed crowns from shaded hollows; roads and coastal
+ // pigment are still painted by their existing layers. No per-tile origin.
+ float topsoil=surface_height-raw_height;
+ float grassy_dry=temperate*smoothstep(.95,3.8,raw_height)*(1.-woodland*.67);
+ float exposed=smoothstep(.27,2.50,topsoil+(brush-.5)*.49);
+ float sheltered=(1.-smoothstep(-.48,.13,topsoil))*(.60+.40*pasture.y);
+ vec3 surface=pasture_drainage(mix(distant,ground.rgb,near_amount),exposed,sheltered,grassy_dry);
+ // Under trees, broad beds of cool moss give way to ochre leaf mould.
+ // Keep these changes in the underpainting as well as the near textures;
+ // a whole valley of uniformly olive ground used to appear at RTS distance.
+ float floor_cover=woodland*temperate*smoothstep(.70,2.4,raw_height);
+ float floor_patch=.33*broad+.28*pasture.y+.16*brush+.23*(1.-tree_stand);
+ float moss=(1.-smoothstep(.31,.53,floor_patch+.08*exposed));
+ float leafbed=smoothstep(.50,.73,floor_patch+.065*exposed);
+ vec3 floor_pigment=surface*mix(vec3(1.),vec3(.75,.99,.86),moss);
+ floor_pigment=mix(floor_pigment,
+    surface*vec3(1.29,.95,.71)+vec3(.012,.006,.003),leafbed*.90);
+ surface=mix(surface,floor_pigment,floor_cover);
+ // Occasional slivers of limestone pavement, not stripes around every hill:
+ // fractured light lips alternate with a mossy seam. Fade out when the
+ // pattern becomes smaller than a pixel, independently of camera tilt.
+ float chip_relief=0.;
+ float lip_field=smoothstep(.49,.74,.56*talus_pattern+.44*broad);
+ float outcrop=grassy_dry*lip_field*smoothstep(.28,.92,exposed)*(1.-woodland);
+ if(outcrop>.025){
+  vec2 bed_uv=vec2(dot(point,vec2(.165,.102)),dot(point,vec2(-.091,.139)));
+  float seam=sin(bed_uv.x+brush*3.1+pasture.y*1.2);
+  float fracture=n(bed_uv*.64+vec2(16.2,4.7));
+  float width=max(.045,fwidth(seam)*1.6);
+  float pixel_read=1.-smoothstep(.18,.65,max(length(dFdx(bed_uv)),length(dFdy(bed_uv))));
+  float broken=smoothstep(.44,.67,fracture*.70+brush*.30)*outcrop*pixel_read;
+  float lip=(1.-smoothstep(.075,.075+width,abs(seam-.16)))*broken;
+  float joint=(1.-smoothstep(.09,.09+width,abs(seam+.19)))*broken;
+  vec3 limestone_lip=surface*.72+vec3(.11,.097,.068);
+  surface=mix(surface,limestone_lip,lip*.66)*(1.-joint*.15);
+  chip_relief=(lip-joint)*.24;
+ }
  const float coast_repeat = 5.8;
  vec2 shoreline_warp=vec2(fractal(point*.064+4.1),fractal(point*.055+16.7));
  vec2 coast_uv=(point+shoreline_warp*4.6+vec2(brush,broad)*.55)/coast_repeat;
@@ -103,7 +143,7 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
  float proximity=raw_height<6.0 ? coast_proximity(atlas) : 0.0;
  float width=coastal_width(atlas);
  float sand=(1.0-smoothstep(.95*width+shore_variation,2.70*width+shore_variation,raw_height))*proximity;
- float relief=mix(0.5,ground.a,near_amount);
+ float relief=mix(0.5,ground.a,near_amount)+chip_relief;
  float tide=smoothstep(.02,.84,raw_height+(brush-.5)*.18);
  if(sand>0.001){
   vec4 beach=coastal_paint(atlas,coast_uv,coast_dx,coast_dy,tide,broad*.64+brush*.36);

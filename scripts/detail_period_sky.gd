@@ -1,20 +1,21 @@
 extends RefCounted
 
 const ShaderSource=preload("res://scripts/detail_period_sky.gdshader")
-const ZENITH:=["","447ba6","5a80a7","536f97","486b8c","5d728b","4d80a8"]
-const HORIZON:=["","bbccc1","d3c7b8","aabec1","bdc9ca","c6babc","c2d5d5"]
-const CLOUD_FLOOR:=[0.0,0.61,0.55,0.50,0.52,0.56,0.57]
+const ZENITH:=["4d82ac","447ba6","5a80a7","536f97","486b8c","5d728b","4d80a8"]
+const HORIZON:=["aec8cb","bbccc1","d3c7b8","aabec1","bdc9ca","c6babc","c2d5d5"]
+const CLOUD_FLOOR:=[0.63,0.61,0.55,0.50,0.52,0.56,0.57]
 var material: ShaderMaterial
-var age_previous:=0
+var age_previous:=-1
 var time_previous:=-1
 var weather_previous:=-1
 
 func apply(environment: Environment,age: int,hour: float,daylight: float,elevation: float,sun_vector: Vector3,cloud:=0.0) -> void:
-	if age==0:
-		if age_previous>0:
+	# A negative stage is the atlas or tactical UI, not the Stone Age.
+	if age<0:
+		if age_previous>=0:
 			environment.background_mode=Environment.BG_COLOR
 			environment.reflected_light_source=Environment.REFLECTION_SOURCE_BG
-			age_previous=0
+			age_previous=-1
 		return
 	if material==null:
 		configure(environment)
@@ -22,7 +23,7 @@ func apply(environment: Environment,age: int,hour: float,daylight: float,elevati
 	var weather:=roundi(cloud*24.)
 	if time==time_previous and age==age_previous and weather==weather_previous:
 		return
-	if age_previous==0:
+	if age_previous<0:
 		environment.background_mode=Environment.BG_SKY
 		environment.reflected_light_source=Environment.REFLECTION_SOURCE_DISABLED
 	age_previous=age

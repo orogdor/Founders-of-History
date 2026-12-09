@@ -201,7 +201,7 @@ void fragment() {
 	vec3 w_normal = normalize(vec3(normal_xz.x, sqrt(max(0.0, 1.0 - dot(normal_xz, normal_xz))), normal_xz.y));
 	NORMAL = mat3(VIEW_MATRIX) * w_normal;
 	vec4 tint = texture(map_tint, map_uv);
-	vec3 attributes = texture(map_attributes, map_uv).rgb;
+	vec4 attributes = texture(map_attributes, map_uv);
 	vec3 shaped_normal = NORMAL;
 	if (campaign) {
 		vec3 atlas_point = vec3(v_vertex.x * 25.0 + atlas_offset.x,
@@ -212,7 +212,7 @@ void fragment() {
 	} else {
 		float roughness;
 		ALBEDO = paint_detail(tint, v_vertex.xz + atlas_offset, v_vertex.xz,
-		    1.0 - abs(w_normal.y), attributes.x, v_vertex.y, attributes.y, attributes.z,
+		    1.0 - abs(w_normal.y), attributes.x, v_vertex.y, attributes.y, attributes.z, attributes.a,
 		    VERTEX, shaped_normal, roughness);
 		ROUGHNESS = roughness;
 		SPECULAR = 0.19;

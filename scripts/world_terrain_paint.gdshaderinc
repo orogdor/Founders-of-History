@@ -60,6 +60,14 @@ vec3 paint_world(vec3 surface_pos, vec3 surface_normal, vec3 base_color, float r
   surface_height=mix(surface_height,stone.a,rock);
  }
  vec3 col=mix(land,mix(land,vec3(0.31,0.27,0.25),0.37)*(0.90+mid*0.16),scree_cover*0.75);col=mix(col,rock_col,rock);
+ // Exposed atlas slopes carry sun-cured turf; the opposite aspect stays
+ // cooler. The atlas UV stores the sculpted height itself (not a separate
+ // underlying bed), so rely on its actual normal rather than subtracting
+ // two identical heights. Level meadows remain untouched at this scale.
+ float aspect=dot(normalize(surface_normal).xz,vec2(.82,-.57));
+ float drained=smoothstep(.04,.31,aspect+(.5-mid)*.06);
+ float damp=smoothstep(.06,.30,-aspect+(.5-mid)*.05);
+ col=pasture_drainage(col,drained,damp,grassy*(1.-rock)*smoothstep(4.,14.,raw_height)*.80);
  vec2 coast_uv=(lp+vec2(broad,mid)*2.0)/18.0;
  vec2 coast_dx=dFdx(coast_uv),coast_dy=dFdy(coast_uv);
  float proximity=raw_height<22.0 ? coast_proximity(lp) : 0.0;

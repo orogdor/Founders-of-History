@@ -1,7 +1,7 @@
 #ifndef FOUNDERS_COASTAL_PIGMENT
 #define FOUNDERS_COASTAL_PIGMENT
 global uniform float founders_coast_phase;
-uniform sampler2D coastal_ground : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D coastal_ground : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D coastal_water_cells : hint_default_black, filter_linear, repeat_disable;
 
 // Grid texels represent cell centres. Linear filtering measures nearby sea on both maps.
@@ -36,8 +36,21 @@ vec4 coast_swatch(int kind, vec2 uv, vec2 dx, vec2 dy) {
 	const float span = 256.0 / 864.0;
 	vec2 start = tile / 3.0 + vec2(16.0 / 864.0);
 	float footprint = max(length(dx), length(dy)) * 256.0;
-	float limit = min(1.0, 12.0 / max(footprint, 0.001));
-	vec4 paint = textureGrad(coastal_ground, start + fract(uv) * span, dx * span * limit, dy * span * limit);
+	// Implicit anisotropic sampling of fract(uv) can follow the wrap to a
+	// different habitat in the same atlas. Even an explicit textureGrad on
+	// such a sampler produced long dashed lines at a grazing camera angle.
+	// Use a bounded two-tap footprint and wrap each tap *inside* this swatch.
+	vec2 major=dot(dx,dx)>dot(dy,dy)?dx:dy;
+	float minor=min(length(dx),length(dy))*256.;
+	float lod=clamp(log2(max(1.,max(minor,footprint*.5))),0.,4.);
+	vec4 paint;
+	if(footprint>1.8 && footprint>1.65*max(1.,minor) && footprint<40.) {
+		vec2 shift=major*.24;
+		paint=.5*(textureLod(coastal_ground,start+fract(uv-shift)*span,lod)
+		        +textureLod(coastal_ground,start+fract(uv+shift)*span,lod));
+	} else {
+		paint=textureLod(coastal_ground,start+fract(uv)*span,clamp(log2(max(footprint,1.)),0.,4.));
+	}
 	if (footprint > 8.0) {
 		vec4 mean = textureLod(coastal_ground, (tile + 0.5) / 3.0, 6.0);
 		paint = mix(paint, mean, smoothstep(8.0, 40.0, footprint));
@@ -66,6 +79,19 @@ vec4 coastal_paint(vec2 atlas, vec2 uv, vec2 dx, vec2 dy, float tide, float mott
 	            *smoothstep(.19,.37,tide_wash)*(1.-smoothstep(.45,.64,tide_wash));
 	paint.rgb *= mix(vec3(.73,.80,.81),vec3(1.07,1.04,.98),tide_wash)*(.91+.20*mottle);
 	paint.rgb = mix(paint.rgb,paint.rgb*vec3(.67,.72,.69),wrack*.23);
+	// Broken mid-scale wind combs restore a readable grain on sandy
+	// patches without bringing back a regular grid or blanket stripes.
+	int upper=(layer+1)%9;
+	float lower_sand=(layer==0 || layer==5)?1.:0.;
+	float upper_sand=(upper==0 || upper==5)?1.:0.;
+	float sand=mix(lower_sand,upper_sand,join);
+	float comb=dot(atlas,vec2(.82,1.43))+1.64*sin(dot(atlas,vec2(.27,-.18))+band)
+	           +.67*sin(dot(atlas,vec2(.44,.62))-.8*band);
+	float comb_aa=1.-smoothstep(.59,2.1,fwidth(comb));
+	float lanes=smoothstep(.35,.76,.50+.5*sin(dot(atlas,vec2(.084,-.139))+band));
+	float light_ribs=(sin(comb)*.49+sin(comb*1.72+.45*sin(atlas.y*.53))*.26)*lanes*comb_aa*sand;
+	paint.rgb*=1.+light_ribs*mix(.038,.11,tide_wash);
+	paint.a+=light_ribs*.061;
 	paint.a = mix(paint.a,.48,damp*.34);
 	return paint;
 }

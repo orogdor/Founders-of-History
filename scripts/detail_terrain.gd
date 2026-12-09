@@ -157,29 +157,50 @@ static func visual_rendered_height(heights: Array,values: PackedVector4Array,x: 
 	var a:=visual_sample(values,x0,z0).z;var b:=visual_sample(values,x1,z0).z;var c:=visual_sample(values,x0,z1).z;var d:=visual_sample(values,x1,z1).z
 	return a+u*(b-a)+v*(c-a) if u+v<=1.0 else d+(1-u)*(c-d)+(1-v)*(b-d)
 
-static func build_mesh(heights: Array,uv_offset:=Vector2.ZERO,color_heights:=PackedVector4Array(),face_mask:=PackedFloat32Array()) -> ArrayMesh:
-	var size:=MESH_DIVISIONS+1;var points:=PackedVector3Array();points.resize(size*size)
+# Sample only when building a visible detail mesh. The seed and projection
+# are exactly the ones used by forest_scatter on the same atlas terrain.
+static func stand_field(c:int,r:int,seed:int)->PackedFloat32Array:
+	var stand:=PackedFloat32Array();stand.resize(289)
+	var corner:=Grid.center(c,r)-Vector2(25.,25.)
+	for j in 17:
+		for i in 17:
+			stand[j*17+i]=preload("res://scripts/forest_scatter.gd").stand_at(corner+Vector2(i,j)*(50./16.),seed)
+	return stand
+
+static func build_mesh(heights: Array,uv_offset:=Vector2.ZERO,color_heights:=PackedVector4Array(),face_mask:=PackedFloat32Array(),stand:=PackedFloat32Array()) -> ArrayMesh:
+	# Interpolate surface attributes at each unique corner once, not for each
+	# of the six triangle references, before preserving the exact face order.
+	var size:=MESH_DIVISIONS+1;var count:=size*size
+	var points:=PackedVector3Array();points.resize(count)
+	var paint:=PackedColorArray();paint.resize(count)
+	var uv2:=PackedVector2Array();uv2.resize(count)
+	var has_visual:=color_heights.size()==289
+	var has_face:=has_visual and face_mask.size()==289
+	var has_stand:=stand.size()==289
 	for j in size:
+		var z:=-97.5+float(j)*195.0/MESH_DIVISIONS
+		var row:=mini(15,j/2);var v:float=(j-row*2)*.5
 		for i in size:
-			var x:=-112.5+float(i)*225.0/MESH_DIVISIONS;var z:=-97.5+float(j)*195.0/MESH_DIVISIONS
-			points[j*size+i]=Vector3(x,visual_sample(color_heights,x,z).z if color_heights.size()==17*17 else detail_height(heights,x,z),z)
+			var x:=-112.5+float(i)*225.0/MESH_DIVISIONS
+			var col:=mini(15,i/2);var u:float=(i-col*2)*.5
+			var at:=row*17+col;var k:=j*size+i
+			var y:=0.
+			if has_visual:
+				var p:=color_heights[at].lerp(color_heights[at+1],u).lerp(color_heights[at+17].lerp(color_heights[at+18],u),v)
+				y=p.z;uv2[k]=Vector2(p.x,p.y)
+			else:
+				y=detail_height(heights,x,z);uv2[k]=Vector2(y,0.)
+			var canopy:=lerpf(lerpf(stand[at],stand[at+1],u),lerpf(stand[at+17],stand[at+18],u),v) if has_stand else .5
+			var face:=lerpf(lerpf(face_mask[at],face_mask[at+1],u),lerpf(face_mask[at+17],face_mask[at+18],u),v) if has_face else 0.
+			paint[k]=Color(canopy,1.,1.,face);points[k]=Vector3(x,y,z)
 	var surface:=SurfaceTool.new();surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for j in MESH_DIVISIONS:
 		for i in MESH_DIVISIONS:
 			var a:=j*size+i;var b:=a+1;var c:=a+size;var d:=c+1
 			for index in [a,b,c,b,d,c]:
-				var vertex:=points[index];surface.set_color(Color(1,1,1,0));surface.set_uv(Vector2(vertex.x,vertex.z)+uv_offset)
-				var color_data:=Vector2(vertex.y,0)
-				if color_heights.size()==17*17:
-					var px: int=int(index)%size;var pz:=floori(float(index)/size);var x0:=mini(15,px/2);var z0:=mini(15,pz/2)
-					var u:=float(px-x0*2)*0.5;var v:=float(pz-z0*2)*0.5
-					var sample: Vector4=color_heights[z0*17+x0].lerp(color_heights[z0*17+x0+1],u).lerp(color_heights[(z0+1)*17+x0].lerp(color_heights[(z0+1)*17+x0+1],u),v)
-					color_data=Vector2(sample.x,sample.y)
-					if face_mask.size()==289:
-						var at:=z0*17+x0
-						var mask:=lerpf(lerpf(face_mask[at],face_mask[at+1],u),lerpf(face_mask[at+17],face_mask[at+18],u),v)
-						surface.set_color(Color(1.,1.,1.,mask))
-				surface.set_uv2(color_data);surface.add_vertex(vertex)
+				var vertex:=points[index]
+				surface.set_color(paint[index]);surface.set_uv(Vector2(vertex.x,vertex.z)+uv_offset)
+				surface.set_uv2(uv2[index]);surface.add_vertex(vertex)
 	surface.index();surface.generate_normals();surface.generate_tangents()
 	return surface.commit()
 

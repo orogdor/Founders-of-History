@@ -29,9 +29,11 @@ varying float beach_wobble;
 varying vec2 tile_uv;
 varying float slope;
 varying float scarp_band;
+varying float sampled_canopy;
 
 void vertex() {
  scarp_band=COLOR.a;
+ sampled_canopy=COLOR.r;
  ground_height=UV2.x;
 	 relief_height=VERTEX.y;
  beach_wobble=UV2.y;
@@ -54,7 +56,7 @@ void fragment(){
  vec3 shaped_normal=NORMAL;
  float roughness;
  ALBEDO=paint_detail(local_ground,point,tile_uv,slope,ground_height,relief_height,
-   beach_wobble,scarp_band,VERTEX,shaped_normal,roughness);
+   beach_wobble,scarp_band,sampled_canopy,VERTEX,shaped_normal,roughness);
  NORMAL=shaped_normal;
  ROUGHNESS=roughness;
  SPECULAR=0.19;

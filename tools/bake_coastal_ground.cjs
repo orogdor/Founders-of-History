@@ -38,26 +38,37 @@ function cells(u, v, scale, seed) {
   }
   return {edge:Math.sqrt(second)-Math.sqrt(nearest), tint};
 }
-const bases = [[188,163,113],[109,109,101],[105,91,70],[90,83,53],[174,168,144],
-               [211,184,128],[100,105,107],[107,121,68],[145,136,111]];
+const bases = [[212,183,130],[123,119,108],[105,93,76],[94,87,63],[178,172,154],
+               [224,197,146],[111,120,123],[108,125,75],[153,145,124]];
 function bake(kind) {
   const tile = Buffer.alloc(size*size*4);
   for (let y=0;y<size;y++) for (let x=0;x<size;x++) {
     const u=x/size,v=y/size, seed=59+13*kind;
     const broad=noise(u,v,4,seed)-.5, fine=noise(u,v,38,seed+1)-.5;
     const grain=hash(x,y,seed+2)-.5;
-    let light=(kind===0 || kind===5 ? 9 : 22)*broad+12*fine+9*grain, relief=.48+.11*broad+.09*fine;
+    let light=(kind===0 || kind===5 ? 13 : 22)*broad+12*fine+9*grain, relief=.48+.11*broad+.09*fine;
+    let ochre=0;
     const wave = (count,skew) => Math.cos(tau*(count*v+skew*u)+4.5*broad);
     if (kind===0 || kind===5) {
-      const ridge = wave(kind===5?9:24,kind===5?2:5);
-      light+=ridge*(kind===5?12:5)+grain*8;
-      relief+=ridge*(kind===5?.19:.085)+grain*.05;
+      // Several banks of alternating dry and wind-packed sand, not a complete
+      // stripe across the whole swatch. Every phase still wraps at the apron.
+      const drift=noise(u,v,3,seed+11)-.5;
+      const gust=noise(u,v,7,seed+14)-.5;
+      const cut=clamp(.42+1.76*gust+.75*drift);
+      const slip=clamp(.20+1.54*drift-.55*gust);
+      const ridge=Math.cos(tau*((kind===5?7:13)*v+(kind===5?2:4)*u)+3.3*drift+1.2*gust);
+      const windward=Math.cos(tau*(5*v-3*u)+2.4*gust-1.6*drift);
+      const stagger=cut*ridge+.56*slip*windward;
+      const brushed=noise(u,v,9,seed+16)-.5;
+      light+=5.2*stagger+7*brushed+grain*14+15*drift;
+      relief+=stagger*(kind===5?.106:.083)+grain*.045+.06*brushed;
+      ochre=drift*10.-brushed*4.;
     } else if (kind===2) {
       const plate=cells(u+.025*broad,v+.024*fine,13,seed+9);
       const cracks=(1-clamp(plate.edge/.13))*clamp(.42+2*broad);
       const rill=wave(6,2);
-      light+=8*rill-34*cracks+8*plate.tint;
-      relief+=.085*rill-.27*cracks;
+      light+=5*rill-22*cracks+8*plate.tint;
+      relief+=.045*rill-.19*cracks;
     } else if (kind===4 || kind===6) {
       const limestone=kind===4;
       const plate=cells(u+.060*broad,v+.04*broad,7,seed+8);
@@ -68,15 +79,15 @@ function bake(kind) {
                             : (1-clamp(plate.edge/.15))*(.43+.57*broken);
       const veil=limestone ? .14 : .72;
       const vein=wave(limestone?16:12,limestone?2:9);
-      light+=34*veil*(plate.tint-.5)-46*joint+6*vein;
-      relief+=.19*veil*(plate.tint-.5)-.32*joint+.05*vein;
+      light+=28*veil*(plate.tint-.5)-37*joint+4*vein;
+      relief+=.16*veil*(plate.tint-.5)-.24*joint+.035*vein;
     } else if (kind===7 || kind===3) {
       const hollow=clamp(.3+2.8*broad);
       light-=hollow*16;
       relief-=hollow*.14;
     }
     const idx=(y*size+x)*4;
-    for(let k=0;k<3;k++)tile[idx+k]=Math.round(bases[kind][k]+light);
+    for(let k=0;k<3;k++)tile[idx+k]=Math.round(bases[kind][k]+light+ochre*[1.0,.62,-.52][k]);
     tile[idx+3]=Math.round(clamp(relief)*255);
   }
   // Periodic oriented ellipses lay stone crowns, drift stems and salt-turf blades.
@@ -94,6 +105,16 @@ function bake(kind) {
       const index=(wrap(y,size)*size+wrap(x,size))*4;
       for(let k=0;k<3;k++)tile[index+k]=mix(tile[index+k],color[k]+shading+5*(hash(wrap(x,size),wrap(y,size),id)-.5),opacity);
       tile[index+3]=mix(tile[index+3],112+core*bulb,opacity);
+    }
+  }
+  if(kind===0 || kind===5){
+    // Sparse salt-bleached shell chips and small wrack caught just in the lee.
+    const fragments=[[215,200,165],[179,154,117],[200,168,122],[228,213,181]];
+    for(let i=0;i<280;i++){
+      const u=hash(i,2,kind),v=hash(i,3,kind);
+      if(noise(u,v,7,58+kind)<.46)continue;
+      const length=1.1+Math.pow(hash(i,6,kind),2.0)*3.1;
+      stamp(i,length,.54+hash(i,8,kind)*1.02,fragments[i%4],17,.49);
     }
   }
   if(kind===1 || kind===8){

@@ -27,4 +27,13 @@ vec2 pasture_fields(vec2 atlas) {
 vec3 pasture_sunlight(float field_value) {
     return mix(vec3(.82, .98, 1.07), vec3(1.055, 1.015, .93), smoothstep(.19, .81, field_value));
 }
+// Ground colour follows the landform: a thin warm skin over the crest and a
+// cooler, richer grass in the sheltered hollows. Applied after the painted
+// textures so camera distance doesn't erase the transitions. Neither channel
+// adds light or changes the existing biome's intrinsic palette.
+vec3 pasture_drainage(vec3 pigment, float crest, float hollow, float grass) {
+    vec3 drained = mix(vec3(1.), vec3(1.16, 1.035, .835), crest * grass);
+    vec3 sheltered = mix(vec3(1.), vec3(.73, .90, .875), hollow * grass);
+    return pigment * drained * sheltered;
+}
 #endif

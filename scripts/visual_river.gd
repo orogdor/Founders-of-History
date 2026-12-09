@@ -171,6 +171,29 @@ static func height(heights: PackedFloat32Array,x: float,z: float,seed: int,river
 		return lerpf(base,shaped,coastal)
 	return base
 
+# A smooth, sparse pair of landforms. The stretched crown has a longer tail on
+# one side and shelters a small depression beside it. Both compact kernels are
+# identically zero at the lattice bounds, including across negative coordinates.
+# Input is absolute atlas position; output is metres in the detail scene.
+static func knoll_and_hollow(x:float,z:float,seed:int)->float:
+	var phase:=float(posmod(seed,997))*.037
+	var along:=(.835*x+.550*z)/46.0+.45*sin(z*.008+phase)+phase*.29
+	var across:=(-.550*x+.835*z)/39.0+.32*sin(x*.013-phase*.71)-phase*.62
+	var i:=floori(along);var j:=floori(across)
+	var key:=i*1.713+j*2.347+phase
+	var variant:=sin(key*1.83+cos(key*.79))
+	# Whole pockets of quiet pasture between groups of knolls.
+	var gate:=smoothstep(-.68,.54,variant)
+	if gate<=0.:return 0.
+	var u:=along-i-.5-.065*sin(key*2.1)
+	var v:=across-j-.5-.045*cos(key*.91)
+	var shoulder:=u/(.38 if u<0. else .27)
+	var side:=(v+.10*u)/(.17+.03*sin(key*.57))
+	var crown:=maxf(0.,1.-shoulder*shoulder-side*side)
+	var hx:=(u+.035)/.31;var hz:=(v-.245)/.13
+	var hollow:=maxf(0.,1.-hx*hx-hz*hz)
+	return gate*((2.0+.60*variant)*crown*crown-.86*hollow*hollow)
+
 # Fine-scale dry relief in scene metres. Stream beds, foreshores and flat
 # meadows remain quiet; grass-covered shoulders have smaller rolling ribs
 # and hollows instead of a separate mesh or random miniature peaks.
@@ -188,7 +211,8 @@ static func detail_relief(x: float, z: float, color_height: float, bank: Diction
 	var trough := 1.0-Visual.smooth((swales-.14)/.34)
 	var upland := Visual.smooth((color_height-3.0)/7.0)
 	var uneven := .44+.56*patches
-	return inland*(uneven*((roll-.50)*1.6+(swales-.50)*1.15+shoulder*(2.9+upland*1.35)-trough*.76)+(bumps-.50)*(.29+.32*patches))
+	var shaped:=knoll_and_hollow(x,z,seed)*(.45+.55*patches)
+	return inland*(shaped+uneven*((roll-.50)*1.6+(swales-.50)*1.15+shoulder*(2.9+upland*1.35)-trough*.76)+(bumps-.50)*(.29+.32*patches))
 
 static func color_heights(cells: Array,heights: PackedFloat32Array,c: int,r: int,seed: int,graph: Dictionary) -> PackedVector4Array:
 	var river_segments:=segments(cells,heights,c,r,graph);var mouths:=mouths_near(cells,heights,c,r,seed,graph);var center:=Grid.center(c,r)

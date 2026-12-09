@@ -12,8 +12,10 @@ void vertex() {
 void fragment() {
 	float edge=abs(UV.x*2.-1.);
 	vec2 atlas=UV2;
-	vec2 direction=length(downstream)>.1 ? normalize(downstream) : vec2(.85,.52);
-	vec4 pigment=texture(painted_water,atlas*.23-direction*founders_wind.w*.041);
+	// Stable underpainting; reach_water supplies bounded downstream advection.
+	// Multiplying a turning tangent by elapsed session time eventually stretched
+	// the painted texture over curved channels and produced crawling highlights.
+	vec4 pigment=texture(painted_water,atlas*.23);
 	vec3 profile=vec3(COLOR.rg,high_water ? 0. : COLOR.b);
 	float foam;
 	ALBEDO=reach_water(pigment.rgb,edge,atlas,profile,downstream,fwidth(atlas),foam);

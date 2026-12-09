@@ -110,6 +110,9 @@ static func rasterize_surface(source: Dictionary, job: Dictionary, heightmap: Im
 		var cliff_a := uv[a].y if campaign else colors[a].a
 		var cliff_b := uv[b].y if campaign else colors[b].a
 		var cliff_c := uv[c].y if campaign else colors[c].a
+		# RGB of the mesh's vertex colour was unused on detail ground; R holds
+		# the shared canopy mask. The map already has a spare alpha channel.
+		var stands:=Vector3(.5,.5,.5) if campaign else Vector3(colors[a].r,colors[b].r,colors[c].r)
 		var n0 := normals[a]
 		var n1 := normals[b]
 		var n2 := normals[c]
@@ -127,7 +130,7 @@ static func rasterize_surface(source: Dictionary, job: Dictionary, heightmap: Im
 				heightmap.set_pixel(x, z, Color(height, 0, 0))
 				tint_map.set_pixel(x, z, paint[a] * wa + paint[b] * wb + paint[c] * wc)
 				var surface_data := uv[a] * wa + uv[b] * wb + uv[c] * wc
-				attributes.set_pixel(x, z, Color(surface_data.x, surface_data.y, cliff_a * wa + cliff_b * wb + cliff_c * wc))
+				attributes.set_pixel(x, z, Color(surface_data.x, surface_data.y, cliff_a * wa + cliff_b * wb + cliff_c * wc, stands.x * wa + stands.y * wb + stands.z * wc))
 				var normal := (n0 * wa + n1 * wb + n2 * wc).normalized()
 				normal_map.set_pixel(x, z, Color(normal.x * 0.5 + 0.5, normal.z * 0.5 + 0.5, 0.0))
 

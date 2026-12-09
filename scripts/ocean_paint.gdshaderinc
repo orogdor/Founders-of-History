@@ -13,48 +13,132 @@ float sea_field(vec2 p) {
 	           mix(sea_hash(i+vec2(0.,1.)),sea_hash(i+vec2(1.,1.)),f.x),f.y);
 }
 
-// Same atlas coordinates and depth convention in both views. The breakers
-// travel toward decreasing depth and fragment along the actual contour.
+// Prevailing swell belongs to the seed, not to the camera or the instantaneous
+// wind. Rotating a wave vector against a large absolute coordinate used to
+// make the distant end of the map slide sideways whenever the breeze turned.
+global uniform float founders_coast_phase;
+
+vec2 sea_heading() {
+	float a=founders_coast_phase+.57;
+	return vec2(cos(a),sin(a));
+}
+
+float sea_swell_phase(vec2 atlas,vec2 axis) {
+	vec2 cross_axis=vec2(-axis.y,axis.x);
+	return .335*dot(atlas,axis)+.82*sin(dot(atlas,cross_axis)*.152+founders_coast_phase)-founders_wind.w*.93;
+}
+
+// Zero by the waterline; the small vertical swell is visual, not a tide.
+// Its scale is in detail-scene metres and is never used for navigation.
+float sea_surface_height(vec2 atlas,float depth) {
+	float a=sea_swell_phase(atlas,sea_heading());
+	float lift=sin(a);
+	return (.38*lift+.085*(2.*lift*lift-1.))*smoothstep(.20,1.45,depth)
+	       *(.61+.39*clamp(founders_wind.z,0.,1.));
+}
+
+// Shared by the atlas and detail shaders. Asymmetric swells, broken
+// shoreward crests, and thin backwash are different readings of the same sea.
 vec3 sea_ink(vec2 atlas,float depth,vec3 paint,out vec2 tilt,out float foam,out float shallows) {
-	float wind_time=founders_wind.w;
+	float t=founders_wind.w;
 	float strength=clamp(founders_wind.z,.20,1.);
-	vec2 wind=length(founders_wind.xy)>.1 ? normalize(founders_wind.xy) : vec2(.91,.42);
-	vec2 across=vec2(-wind.y,wind.x);
+	vec2 axis=sea_heading(),cross_axis=vec2(-axis.y,axis.x);
+	float exposure=.68+.32*abs(dot(axis,founders_wind.xy));
 	float bands=sea_field(atlas*.082+vec2(15.,73.));
 	float swell=sea_field(atlas*.213+vec2(38.,64.));
 	float bend=(bands-.5)*2.65+(swell-.5)*.51;
-	vec2 k1=wind*.60+across*.16;
-	vec2 k2=wind*.95-across*.72;
-	float phase_a=dot(atlas,k1)-wind_time*1.16+bend;
-	float phase_b=dot(atlas,k2)-wind_time*1.83-bend*.38;
-	float fade_a=1.-smoothstep(.8,2.4,fwidth(phase_a));
-	float fade_b=1.-smoothstep(.70,2.0,fwidth(phase_b));
-	float wave=sin(phase_a)*.59*fade_a+sin(phase_b)*.41*fade_b;
-	shallows=1.-smoothstep(.13,2.13,depth);
-	float shelf=1.-smoothstep(.03,.78,depth);
-	tilt=(k1*cos(phase_a)*fade_a*.10+k2*cos(phase_b)*fade_b*.052)*strength*(1.-shelf*.71);
+	float a=sea_swell_phase(atlas,axis);
+	vec2 k2=axis*.80-cross_axis*.41;
+	// An oblique shorter wind sea rides over the smooth rolling swell.
+	// Its height and curvature come and go in broader patches.
+	float b=dot(atlas,k2)+bend+1.12*sin(dot(atlas,cross_axis)*.087-t*.11)-t*1.38;
+	float fade_a=1.-smoothstep(.81,2.4,fwidth(a));
+	float fade_b=1.-smoothstep(.72,2.1,fwidth(b));
+	float ha=sin(a),hb=sin(b);
+	float broad=(ha+.24*(2.*ha*ha-1.))*.66*fade_a;
+	float chop=(hb+.13*(2.*hb*hb-1.))*(.21+.30*swell)*fade_b;
+	float wave=broad+chop;
+	shallows=1.-smoothstep(.13,2.21,depth);
+	float shelf=1.-smoothstep(.03,.93,depth);
+	vec2 ray=.335*axis+.125*cross_axis*cos(dot(atlas,cross_axis)*.152+founders_coast_phase);
+	tilt=(ray*cos(a)*(1.+.96*ha)*fade_a*.29+k2*cos(b)*(1.+.52*hb)*fade_b*.083)
+	     *(.67+.33*strength)*(1.-shelf*.69);
 
-	vec3 offshore=mix(vec3(.033,.122,.222),vec3(.052,.214,.302),bands);
-	vec3 nearshore=mix(vec3(.101,.349,.338),vec3(.182,.442,.377),bands);
+	vec3 offshore=mix(vec3(.026,.106,.183),vec3(.049,.201,.266),bands);
+	vec3 nearshore=mix(vec3(.102,.366,.397),vec3(.164,.490,.451),bands);
 	vec3 ink=mix(offshore,nearshore,shallows);
-	ink=mix(ink,vec3(.317,.433,.349),shelf*.48);
-	ink=mix(ink,paint,.105+shallows*.075);
-	ink*=.98+wave*.061*(1.-shelf*.56);
-
-	float contour=depth*7.9+wind_time*(.89+strength*.67)+bend;
-	float stripe=sin(contour);
-	float crest=smoothstep(.75,.989,stripe);
+	ink=mix(ink,vec3(.212,.429,.397),shelf*.34);
+	ink=mix(ink,paint,.076+shallows*.031);
+	float trough=smoothstep(.03,.83,-wave);
+	ink*=1.-trough*(.154-.058*shelf);
+	// A soft cool facing plane and a narrow, intermittent crest accent.
 	float cover=sea_field(atlas*.34+vec2(113.,72.));
-	float gaps=smoothstep(.24,.76,cover*.73+bands*.27);
-	float coast=smoothstep(.028,.12,depth)*(1.-smoothstep(.48,1.21,depth));
+	float face=smoothstep(-.17,.92,wave)*(.46+.54*cover);
+	ink+=face*vec3(.021,.069,.070)*(.48+strength*.52)*(1.-shelf*.69);
+	float fleck=smoothstep(.52,.92,cover*.70+swell*.30);
+	float glint=smoothstep(.60,1.02,wave)*fleck;
+	ink=mix(ink,vec3(.30,.57,.60),glint*.49*exposure*(1.-shallows*.85));
+
+	// Small, broken calligraphic strokes over the long dark swells. Use
+	// a fresh phase, not a second threshold of the same sinusoidal hill.
+	float ripple_phase=dot(atlas,axis*2.7+cross_axis*.86)+1.85*hb+2.15*swell-.91*t;
+	float ripple_aa=1.-smoothstep(.72,2.4,fwidth(ripple_phase));
+	float whisker=smoothstep(.70,.99,sin(ripple_phase))*
+	              smoothstep(.34,.75,swell*.36+cover*.64)*ripple_aa;
+	ink+=vec3(.039,.070,.073)*whisker*face*(1.-.79*shelf);
+	// Meter-scale short windlets interrupt the broad swell at a low camera.
+	// Use a pixel-frequency gate rather than a fixed distance, especially
+	// at the horizon where the projected footprint stretches into a line.
+	float cat_phase=dot(atlas,axis*14.2+cross_axis*3.4)+
+	                1.51*sin(dot(atlas,cross_axis)*1.79+.61*t)+2.35*swell-3.63*t;
+	float cat_read=1.-smoothstep(.46,2.36,fwidth(cat_phase));
+	float wind_patch=smoothstep(.23,.74,cover*.68+swell*.32);
+	float short_scale=cat_read*wind_patch*strength*(1.-shelf*.62);
+	tilt+=(axis+cross_axis*.23)*cos(cat_phase)*.036*short_scale;
+	float small_face=smoothstep(.81,.985,sin(cat_phase))*.85-.12;
+	ink+=vec3(.043,.061,.061)*small_face*short_scale;
+	// All later work is shoreline foam. An offshore tile must not pay
+	// for its extra noise field and filament lattice or a dummy foam sample.
+	if (depth>=1.55) {
+		foam=0.;
+		return ink;
+	}
+	// In the shallows compressed swells reveal a braided band of backwash,
+	// then flatten out into a quieter wash at the slope rather than a white rim.
+	float stretch=dot(atlas,cross_axis);
+	float contour=depth*7.15+2.9*(1.-exp(-3.8*depth))+t*1.32+bend+.49*sin(stretch*.49+t*.18);
+	float crest=smoothstep(.88,.996,sin(contour));
+	float lace_field=sea_field(atlas*.91+vec2(23.1,19.1));
+	float gaps=smoothstep(.13,.68,cover*.73+bands*.27);
+	float coast=smoothstep(.015,.095,depth)*(1.-smoothstep(.62,1.55,depth));
 	float contour_aa=1.-smoothstep(.66,2.9,fwidth(contour));
-	float lacing=smoothstep(.29,.76,sea_field(atlas*.92+vec2(23.1,19.1)));
-	foam=crest*gaps*coast*(.25+.75*lacing)*contour_aa;
-	// Thin remnants of spent waves at the water's edge; never on dry land.
-	float residue=smoothstep(.014,.041,depth)*(1.-smoothstep(.052,.135,depth));
+	float lace=smoothstep(.23,.72,lace_field);
+	float veil=smoothstep(.32,.94,sin(contour-.57))*(.30+.70*lace);
+	ink+=coast*contour_aa*veil*vec3(.029,.096,.092);
+	// A deeper teal lee immediately behind the breaking face lets foam
+	// read as the top of a wave instead of a light stripe on the sand.
+	float lee=smoothstep(.38,.93,sin(contour+.69));
+	ink*=1.-.12*coast*lee*contour_aa;
+
+	// Small irregular openings in the foam sheet, not a row of white blobs.
+	// Across the full planet the fine network is filtered back to its mean.
+	// These are *cells* per atlas unit, not radians. An earlier crossed-sine
+	// grid made conspicuous ten-metre ribbons around the foot of a cliff.
+	vec2 mesh_uv=vec2(dot(atlas,axis)*3.35,dot(atlas,cross_axis)*2.65);
+	float footprint=max(fwidth(mesh_uv.x),fwidth(mesh_uv.y));
+	float read=1.-smoothstep(.19,.86,footprint);
+	mesh_uv+=vec2(lace_field*1.65-.31*t,cover*1.40+.17*t);
+	float bubbles=sea_field(mesh_uv);
+	float cell_edge=abs(bubbles-.48);
+	float strand=1.-smoothstep(.025,.075+.10*min(footprint,.45),cell_edge);
+	float broken=smoothstep(.22,.67,lace_field*.68+cover*.32);
+	float net=mix(.19,strand*(.26+.74*broken),read);
+	float remnants=smoothstep(.61,.96,sin(contour-.63+.47*lace_field));
+	float fold=smoothstep(.91,.999,sin(2.*contour+.84+2.15*lace_field));
+	foam=coast*gaps*contour_aa*(crest*(.22+.48*net+.19*lace)+
+	     remnants*net*(.40+.21*lace)+fold*(.06+.20*net));
+	float residue=smoothstep(.014,.054,depth)*(1.-smoothstep(.076,.18,depth));
 	foam=max(foam,residue*gaps*(.20+.22*strength)*contour_aa);
-	float glint=smoothstep(.66,.93,wave)*smoothstep(.26,.77,cover*.55+swell*.45)*(1.-shallows*.80);
-	ink+=glint*vec3(.061,.098,.116)*strength;
-	return mix(ink,vec3(.69,.78,.721),foam*.86);
+	return mix(ink,vec3(.77,.85,.803),clamp(foam*.94,0.,.95));
 }
 #endif

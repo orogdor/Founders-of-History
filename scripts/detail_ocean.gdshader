@@ -11,21 +11,28 @@ varying vec2 atlas_position;
 
 void vertex() {
 	atlas_position=atlas_origin+VERTEX.xz/vec2(4.5,3.9);
+	vec2 height_uv=UV*((grid_size-1.)/grid_size)+vec2(.5/grid_size);
+	float depth=-textureLod(ground_heights,height_uv,0.).r;
+	VERTEX.y+=sea_surface_height(atlas_position,depth);
 }
 void fragment() {
 	vec2 height_uv=UV*((grid_size-1.)/grid_size)+vec2(.5/grid_size);
 	float depth=-texture(ground_heights,height_uv).r;
 	if(depth<=0.)discard;
-	vec4 pigment=texture(painted_water,atlas_position*.125-founders_wind.xy*founders_wind.w*.023);
+	vec4 pigment=texture(painted_water,atlas_position*.125-sea_heading()*founders_wind.w*.023);
 	vec2 tilt;float foam;float shore;
 	vec3 ink=sea_ink(atlas_position,depth,pigment.rgb,tilt,foam,shore);
 	NORMAL=normalize(mat3(VIEW_MATRIX)*vec3(-tilt.x,1.,-tilt.y));
 	NORMAL=painted_relief(VERTEX,NORMAL,pigment.a,.014*(1.-shore*.53));
 	float grazing=pow(1.-clamp(abs(dot(NORMAL,VIEW)),0.,1.),4.);
-	float absorption=mix(.24,.96,smoothstep(.05,1.85,depth));
-	ALBEDO=ink;
+	float absorption=mix(.33,.96,smoothstep(.035,1.56,depth));
+	// Cheap sky reflection: low viewing angles pick up blue-grey sky on
+	// the facing side of a swell, rather than a black horizontal cutout.
+	// An albedo wash (not emission) keeps night and weather lighting intact.
+	float sky=grazing*(.54-.25*shore)*(1.-foam*.82);
+	ALBEDO=mix(ink,vec3(.35,.50,.55),sky);
 	ROUGHNESS=mix(.40,.63,max(shore*.73,foam));
 	SPECULAR=.32;
 	METALLIC=0.;
-	ALPHA=max(foam*.79,min(.96,absorption+grazing*.26))*smoothstep(0.,.062,depth);
+	ALPHA=max(foam*.91,min(.97,absorption+grazing*.29))*smoothstep(0.,.047,depth);
 }
