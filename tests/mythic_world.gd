@@ -28,6 +28,78 @@ func advance(s: Dictionary,seconds: int) -> void:
 	for i in seconds:
 		s.time+=1.0;Rules.tick(s,cells,1.0)
 
+func tribe_behaviour() -> void:
+	var s:=state();var orc:=add_site(s,"orc");var city:=town()
+	city.c=11;s.cities.append(city)
+	city.world={"resources":[{"kind":"tree","amount":32.},{"kind":"game","amount":32.}]}
+	city.economy.buildings.append({"type":"lumber","ready":true,"hp":100,"assigned":1})
+	advance(s,34)
+	check(Rules.Tribes.nature_level(orc,0)==0.,"A mere lumber crew angered the tribe")
+	city.world.resources[1].amount=0.
+	advance(s,34)
+	check(Rules.Tribes.nature_level(orc,0)==0.,"Non-active hunting was attributed to this team")
+	city.world.resources[0].amount=0.;advance(s,34)
+	check(Rules.Tribes.range_for(orc,0,1.5)>2. and Rules.Tribes.range_for(orc,1,1.5)==1.5,"Resource depletion was not attributed only to the offending kingdom")
+	var visitor:={"id":5,"team":0,"c":12,"r":10};var neighbour:=visitor.merged({"team":1},true)
+	s.settlers=[neighbour,visitor];advance(s,16)
+	check(visitor.has("mythicHp") and not neighbour.has("mythicHp"),"Orcs did not distinguish neutral and encroaching settlements")
+	var saved:Dictionary=JSON.parse_string(JSON.stringify(s))
+	check(Rules.Tribes.nature_level(saved.mythicWorld.sites[0],0)>0.,"Save round trip lost nature pressure")
+	var reset:=Rules.new_site("orc",3,Vector2i(12,12),789,1)
+	orc.settled=true;orc.campStores={"food":22.,"wood":2.}
+	reset.campStores={"food":2.,"wood":22.}
+	check(Rules.Tribes.barter_orcs(orc,reset,150.) and orc.campStores.food==19. and reset.campStores.wood==19.,"Clans did not exchange real camp stock")
+	check(not Rules.Tribes.barter_orcs(orc,reset,151.),"Camp barter ignored its cadence")
+	orc.members[0].hp=float(orc.members[0].maxHp)-20.
+	orc.members[1].hp=0.
+	var before:float=orc.members[0].hp
+	Rules.Tribes.sustain_orcs(orc,true,999.)
+	check(orc.members[0].hp>before and orc.members[1].hp==0.,"Camp supplies failed to heal the wounded or resurrected the dead")
+
+	s=state();city=town();s.cities.append(city)
+	city.economy.buildings.append({"type":"smith","ready":true,"hp":100.})
+	var goblin:=add_site(s,"goblin")
+	Rules.dispatch(s,cells,goblin,0)
+	advance(s,40);var raid: Dictionary=s.mythicWorld.raids[0]
+	check(raid.get("craftSample","")=="metalwork" and goblin.get("crafts",[]).is_empty(),"Goblin copied metallurgy before returning or failed to take a sample")
+	Rules.hurt(goblin,10000.);advance(s,2)
+	check(goblin.get("crafts",[]).is_empty() and Rules.city_stock(city).iron==100.,"An intercepted sample granted knowledge or lost the reclaimed iron")
+	s=state();city=town();s.cities.append(city)
+	city.economy.buildings.append({"type":"smith","ready":true,"hp":100.})
+	goblin=add_site(s,"goblin");Rules.dispatch(s,cells,goblin,0);advance(s,75)
+	check(goblin.get("crafts",[])==["metalwork"] and float(goblin.members[0].maxHp)==100.,"A successful theft did not adapt human technology")
+	check(not Rules.Tribes.adapt(goblin,"metalwork") and float(goblin.members[0].maxHp)==100.,"Repeated metalwork inflated equipment stats")
+	saved=JSON.parse_string(JSON.stringify(s))
+	check(saved.mythicWorld.sites[0].crafts==["metalwork"],"Goblin techniques did not survive a save round trip")
+
+	s=state();var protected_city:=town();s.cities.append(protected_city)
+	protected_city.economy.buildings.append({"type":"watchtower","ready":true,"hp":100,"assigned":1})
+	var weak:=town();weak.id=2;weak.c=14;s.cities.append(weak)
+	goblin=add_site(s,"goblin");Rules.dispatch(s,cells,goblin,0)
+	check(int(s.mythicWorld.raids[0].target)==2,"Goblin ignored an easier reachable store")
+	s=state();city=town();s.cities.append(city);goblin=add_site(s,"goblin")
+	city.economy.buildings.append({"id":7,"type":"warehouse","x":11.,"z":0.,"ready":true,"hp":100.})
+	Rules.dispatch(s,cells,goblin,0);raid=s.mythicWorld.raids[0]
+	check(raid.get("storeType")=="warehouse","Goblin did not pick the physical warehouse")
+	city.economy.buildings[1].hp=0.;advance(s,75)
+	check(Rules.city_stock(city).gold==100.,"Destroyed target was silently replaced by the hall en route")
+	s=state();orc=add_site(s,"orc",Vector2i(13,10));orc.settled=true
+	goblin=add_site(s,"goblin")
+	goblin.clock=360.;s.time=500.;s.mythicWorld.time=500.
+	advance(s,70)
+	check(s.mythicWorld.raids.is_empty(),"Goblin began a routine raid in daylight")
+	s.time=800.;s.mythicWorld.time=800.;advance(s,2)
+	check(s.mythicWorld.raids.size()==1 and int(s.mythicWorld.raids[0].tribeTarget)==int(orc.id),"Night raid could not learn from a nearby orc settlement")
+	advance(s,140)
+	check(goblin.get("crafts",[])==["orc_tools"] and float(goblin.members[0].damage)==6.,"Orc tools were not taken home and adapted")
+	check(float(goblin.loot.get("wood",0.))==1.,"Orc sample was not transported as real cargo")
+	# Refusing a stranded sample must return the actual stolen camp wood.
+	var old_wood:float=orc.campStores.wood
+	orc.campStores.wood-=1.
+	Rules.return_cargo(s,{"kind":"goblin","tribeTarget":orc.id,"cargo":{"wood":1.}})
+	check(float(orc.campStores.wood)==old_wood,"Recovered cargo from an orc raid did not go back to that camp")
+
+
 func _initialize() -> void:
 	Grid.set_size(Vector2i(40,40))
 	for r in 40:
@@ -41,6 +113,8 @@ func _initialize() -> void:
 	for site: Dictionary in a.mythicWorld.sites:
 		check(not site.has("team") and not site.has("owner"),"A creature camp claimed a kingdom")
 		check(Rules.distance(site,{"c":1,"r":1})>=5,"Starting camp is unsafe")
+	var seeded_orcs: Array=a.mythicWorld.sites.filter(func(site):return site.kind=="orc")
+	check(seeded_orcs.size()>=2 and Rules.distance(seeded_orcs[0],seeded_orcs[1])<=4. and not Rules.route(cells,seeded_orcs[0],seeded_orcs[1]).is_empty(),"Seeded clan neighbours cannot interact")
 	var variants: Dictionary={}
 	for i in 20:variants[Catalog.appearance(12,3,i)]=true
 	check(variants.size()==5,"Not all five stable appearances are reachable")
@@ -197,6 +271,7 @@ func _initialize() -> void:
 		Rules.territorial_encounter(s,troll,1,at);Rules.territorial_encounter(s,troll,1,at+10)
 		troll_damage.append(350.0-float(s.units[0].hp))
 	check(troll_damage[1]>troll_damage[0] and is_equal_approx(troll_damage[1],troll_damage[2]),"Troll lost its night strength after midnight")
+	tribe_behaviour()
 	var frozen:=JSON.stringify(s.mythicWorld);Rules.tick(s,cells,0)
 	check(JSON.stringify(s.mythicWorld)==frozen,"Paused simulation changed the creature world")
 	print("MYTHIC_WORLD_CHECKS=",checks," FAILURES=",failures)

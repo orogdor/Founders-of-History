@@ -1,6 +1,7 @@
 class_name MythicRules
 extends RefCounted
 
+const Tribes=preload("res://scripts/mythic_tribes.gd")
 const VillageLife=preload("res://scripts/mythic_village_life.gd")
 const Catalog=preload("res://scripts/mythic_catalog.gd")
 const Grid=preload("res://scripts/campaign_grid.gd")
@@ -45,9 +46,23 @@ static func ensure(state: Dictionary,grid: Array,starts: Array) -> void:
 	for kind: String in Catalog.KINDS:
 		var spec: Dictionary=Catalog.entry(kind)
 		for j in maxi(1,roundi(int(spec.count)*scale)):
+			var pool:=candidates
+			var neighbour: Dictionary={}
+			if kind=="orc":
+				# Some clans start near another clan, or a goblin cave. The
+				# common start and occupied-tile exclusions still apply.
+				var neighbours: Array=data.sites.filter(func(other):return other.kind==("goblin" if j%3==0 else "orc"))
+				if not neighbours.is_empty():
+					neighbour=neighbours[posmod(j+int(state.get("seed",1)),neighbours.size())]
+					var local:=candidates.filter(func(cell):
+						var d:=distance(cell,neighbour)
+						return d>=3. and d<=4.)
+					if not local.is_empty():pool=local
 			var best: Dictionary={};var score:=-INF
+			# Retain a global fallback for islands or a packed neighbourhood.
 			for attempt in mini(300,candidates.size()):
-				var cell: Dictionary=candidates[rng.randi_range(0,candidates.size()-1)]
+				var source:=pool if attempt<150 else candidates
+				var cell: Dictionary=source[rng.randi_range(0,source.size()-1)]
 				var near:=false
 				for other: Dictionary in occupied:
 					if distance(cell,other)<2.5:near=true;break
@@ -58,6 +73,10 @@ static func ensure(state: Dictionary,grid: Array,starts: Array) -> void:
 					"hills":suitability+=minf(8.0,float(cell.get("h",0))*0.25)
 					"marsh":suitability+=5.0 if cell.get("river",false) else 0.0;suitability-=float(cell.get("h",0))*0.15
 					"plains":suitability+=5.0 if cell.get("biome","")=="plains" else 0.0
+				if not neighbour.is_empty() and distance(cell,neighbour)<=4.:
+					if suitability+6.>score:
+						var link:=route(grid,cell,neighbour)
+						if not link.is_empty() and link.size()<=8:suitability+=6.
 				if suitability>score:best=cell;score=suitability
 			if best.is_empty():continue
 			var id: int=data.sites.size()+1
@@ -126,7 +145,7 @@ static func buildings(city: Dictionary) -> Array:
 	return result
 
 static func active(building: Dictionary) -> bool:
-	return bool(building.get("ready",false)) and float(building.get("hp",0))>0 and not building.get("disabled",false)
+	return bool(building.get("ready",false)) and float(building.get("hp",0))>0 and not building.get("disabled",false) and not building.get("virtual",false)
 
 static func guards(state: Dictionary,city: Dictionary,flying:=false) -> float:
 	var power:=0.0
@@ -193,7 +212,21 @@ static func step(state: Dictionary,grid: Array,dt: float,now: float) -> void:
 		if not site.discovered and Campaign.visible_now(state,0,site):
 			site.discovered=true;event(state,site,"Avastatud: "+Catalog.title(site)+". Olendite atlas · B")
 		site.cooldown=maxf(0,float(site.get("cooldown",0))-dt)
-		if site.kind=="orc":advance_orcs(state,grid,site,dt)
+		if site.kind=="orc":
+			advance_orcs(state,grid,site,dt)
+			var sample_due:=now>=float(site.get("natureSampleAt",0))
+			for team: int in Tribes.sample_nature(state,site,now):
+				event(state,site,"Orkid kaitsevad nüüd suuremat ala: raie või küttimine on nende ümbrust kurnanud.",team)
+			if sample_due:
+				var at:=int(site.r)*Grid.COLS+int(site.c)
+				Tribes.sustain_orcs(site,at>=0 and at<grid.size() and grid[at].get("biome","")=="forest",now)
+				if site.settled and now>=float(site.get("barterUntil",0)):
+					for other: Dictionary in data.sites:
+						if other.kind!="orc" or int(other.id)==int(site.id) or not other.settled or not alive(other) or distance(site,other)>4.:continue
+						if now<float(other.get("barterUntil",0)):continue
+						var path:=route(grid,site,other)
+						if path.is_empty() or path.size()>8:continue
+						if Tribes.barter_orcs(site,other,now):break
 		VillageLife.update_duties(site,now,data.raids)
 		if float(site.get("pacifiedUntil",0))>now:continue
 		if site.kind in ["forest_spirit","stone_golem"]:check_extraction(state,site)
@@ -203,7 +236,9 @@ static func step(state: Dictionary,grid: Array,dt: float,now: float) -> void:
 		if site.kind in ["goblin","wolf","griffin","harpy"] and now>=float(state.get("peaceUntilV276",1200)):
 			site.clock+=dt
 			if float(site.clock)>=float(Catalog.entry(site.kind).interval) and (site.kind!="goblin" or VillageLife.period(now)=="night"):
-				site.clock=0.0;dispatch(state,grid,site,now)
+				site.clock=0.0
+				dispatch(state,grid,site,now)
+				if site.kind=="goblin" and site.phase!="away":site.clock=maxf(0.,float(Catalog.entry(site.kind).interval)-60.)
 		elif site.kind=="dragon" and int(site.get("angerTeam",-1))>=0:
 			site.clock+=dt
 			if float(site.clock)>=30.0 and float(site.get("retaliatedUntil",0))<=now:
@@ -266,7 +301,7 @@ static func territorial_encounter(state: Dictionary,site: Dictionary,radius: flo
 	var defenders:=home_members(state,site)
 	if defenders.is_empty():return
 	for army: Dictionary in state.get("armies",[]):
-		if army.get("embarked")!=null or army.get("hiddenInBandV274",false) or distance(site,army)>radius:continue
+		if army.get("embarked")!=null or army.get("hiddenInBandV274",false) or distance(site,army)>Tribes.range_for(site,int(army.team),radius):continue
 		if state.get("battle")!=null:continue
 		var units:=army_units(state,army)
 		if units.is_empty():continue
@@ -297,7 +332,7 @@ static func territorial_civilians(state: Dictionary,site: Dictionary,radius: flo
 	if state.get("battle")!=null:return false
 	for category: String in ["settlers","shipments"]:
 		for actor: Dictionary in state.get(category,[]).duplicate():
-			if not actor.has("c") or not actor.has("r") or actor.get("embarked")!=null or actor.get("mode","")=="sea" or distance(site,actor)>radius:continue
+			if not actor.has("c") or not actor.has("r") or actor.get("embarked")!=null or actor.get("mode","")=="sea" or distance(site,actor)>Tribes.range_for(site,int(actor.get("team",0)),radius):continue
 			var team:=int(actor.get("team",0))
 			if site.kind in ["dragon","forest_spirit","stone_golem"] and team!=int(site.get("angerTeam",-1)):continue
 			var identity:="%s:%s:%s"%[category,team,actor.get("id",0)]
@@ -320,11 +355,49 @@ static func territorial_civilians(state: Dictionary,site: Dictionary,radius: flo
 			return true
 	return false
 
+static func goblin_target(state: Dictionary,grid: Array,site: Dictionary) -> Dictionary:
+	var candidates:=[]
+	var range_:float=Catalog.entry("goblin").range
+	var known:Array=site.get("crafts",[])
+	for city: Dictionary in state.get("cities",[]):
+		if city.get("districtOf")!=null:continue
+		var stock:=city_stock(city)
+		var carryable:=0.
+		for key: String in ["gold","bread","wood","iron","bronze"]:carryable+=minf(8.,floorf(float(stock.get(key,0))*.08))
+		if carryable<=0.:continue
+		for context: Dictionary in [city]+city.get("districts",{}).values():
+			var d:=distance(site,context)
+			if d>range_:continue
+			var storage: Dictionary={}
+			for b: Dictionary in context.get("economy",{}).get("buildings",[]):
+				if b.type in ["warehouse","hall","cellar"] and active(b):
+					if storage.is_empty() or (b.type=="warehouse" and storage.type!="warehouse"):storage=b
+			if storage.is_empty():continue
+			var at:={"team":city.team,"c":context.c,"r":context.r,"economy":context.economy}
+			var penalty:=12. if guards(state,at)>=18. else 0.
+			candidates.append({"id":city.id,"team":city.team,"name":city.name,"c":context.c,"r":context.r,"building":storage,"rank":d+penalty-carryable*.06})
+	if not "orc_tools" in known:
+		for camp: Dictionary in state.mythicWorld.sites:
+			if camp.kind!="orc" or not camp.settled or not alive(camp) or camp.has("migration"):continue
+			var d:=distance(site,camp)
+			if d>range_:continue
+			candidates.append({"id":-1,"team":-1,"c":camp.c,"r":camp.r,"tribeTarget":camp.id,"rank":d+2.})
+	candidates.sort_custom(func(a,b):
+		if not is_equal_approx(float(a.rank),float(b.rank)):return a.rank<b.rank
+		return "%d:%d:%d:%d"%[a.team,a.id,a.c,a.r] < "%d:%d:%d:%d"%[b.team,b.id,b.c,b.r])
+	for target: Dictionary in candidates.slice(0,8):
+		var path:=route(grid,site,target)
+		if path.is_empty() and tile(site)!=tile(target):continue
+		if path.size()>int(range_)*3:continue
+		target.route=path
+		return target
+	return {}
+
 static func dispatch(state: Dictionary,grid: Array,site: Dictionary,now: float) -> void:
 	for active_raid: Dictionary in state.mythicWorld.raids:
 		if active_raid.site==site.id:return
-	var best:=float(Catalog.entry(site.kind).range)+1.0;var target: Dictionary={}
-	for city: Dictionary in state.get("cities",[]):
+	var best:=float(Catalog.entry(site.kind).range)+1.0;var target: Dictionary=goblin_target(state,grid,site) if site.kind=="goblin" else {}
+	for city: Dictionary in ([] if site.kind=="goblin" else state.get("cities",[])):
 		if city.get("districtOf")!=null:continue
 		if site.kind=="dragon" and int(city.team)!=int(site.angerTeam):continue
 		if site.kind=="harpy":continue
@@ -347,11 +420,18 @@ static func dispatch(state: Dictionary,grid: Array,site: Dictionary,now: float) 
 			var d:=distance(site,shipment)
 			if d<best and not shipment.get("goods",{}).is_empty():target=shipment;best=d
 	if target.is_empty():return
-	var path:=route(grid,site,target,Catalog.flying(site.kind))
-	if path.is_empty():return
+	var path:Array=target.route if target.has("route") else route(grid,site,target,Catalog.flying(site.kind))
+	if path.is_empty() and not (site.kind=="goblin" and tile(site)==tile(target)):return
 	var raid:={"id":"%s-%d"%[site.id,int(now)],"site":site.id,"kind":site.kind,"c":site.c,"r":site.r,"fromC":site.c,"fromR":site.r,"path":path,"travel":0.0,"stepTime":1.6 if site.kind=="harpy" else 8.0 if Catalog.flying(site.kind) else 14.0,"phase":"outbound","target":target.get("id",-1),"team":int(target.get("team",0)),"cargo":{},"variant":site.members[0].variant,"started":now,"targetC":target.c,"targetR":target.r}
+	if target.has("tribeTarget"):
+		raid.tribeTarget=target.tribeTarget
+		var camp:=site_by_id(state,int(target.tribeTarget))
+		raid.targetX=float(camp.get("x",0));raid.targetZ=float(camp.get("z",0))+5.
+	if site.kind=="goblin" and "carpentry" in site.get("crafts",[]):raid.stepTime=12.
 	if target.has("building"):
 		var building: Dictionary=target.building
+		if site.kind=="goblin":
+			raid.storeType=building.type;raid.storeX=float(building.get("x",0));raid.storeZ=float(building.get("z",0))
 		raid.buildingId=building.get("id",-1);raid.targetX=float(building.get("x",0));raid.targetZ=float(building.get("z",0))+5.0
 	for i in site.members.size():
 		if float(site.members[i].hp)>0:raid.member=i;raid.variant=site.members[i].variant;break
@@ -436,10 +516,19 @@ static func advance_raid(state: Dictionary,grid: Array,raid: Dictionary,dt: floa
 	else:finish_raid(state,raid,site)
 
 static func finish_raid(state: Dictionary,raid: Dictionary,site: Dictionary) -> void:
+	if tile(raid)!=tile(site):
+		return_cargo(state,raid);site.phase="idle";state.mythicWorld.raids.erase(raid);return
+	if raid.kind=="goblin" and Tribes.adapt(site,str(raid.get("craftSample",""))) and site.get("discovered",false):
+		event(state,site,"Goblinid kohandasid varastatud võtet: "+Tribes.CRAFT_NAMES[raid.craftSample]+".")
 	for key: String in raid.cargo:site.loot[key]=float(site.loot.get(key,0))+float(raid.cargo[key])
 	site.phase="idle";state.mythicWorld.raids.erase(raid)
 
 static func return_cargo(state: Dictionary,raid: Dictionary) -> void:
+	if raid.kind=="goblin" and raid.has("tribeTarget"):
+		var origin:=site_by_id(state,int(raid.tribeTarget))
+		if not origin.is_empty() and origin.has("campStores"):
+			origin.campStores.wood=minf(24.,float(origin.campStores.wood)+float(raid.cargo.get("wood",0.)))
+		return
 	if raid.kind=="harpy":
 		for shipment: Dictionary in state.get("shipments",[]):
 			if str(shipment.get("id",""))!=str(raid.target):continue
@@ -453,6 +542,15 @@ static func return_cargo(state: Dictionary,raid: Dictionary) -> void:
 		return
 
 static func resolve_raid(state: Dictionary,raid: Dictionary,site: Dictionary,now: float) -> void:
+	if raid.kind=="goblin" and raid.has("tribeTarget"):
+		var camp:=site_by_id(state,int(raid.tribeTarget))
+		if not camp.is_empty() and camp.kind=="orc" and alive(camp) and camp.settled and tile(raid)==tile(camp):
+			var stores: Dictionary=camp.get("campStores",{})
+			if float(stores.get("wood",0.))>=1.:
+				stores.wood-=1.
+				raid.cargo.wood=1.
+				raid.craftSample="orc_tools"
+		return
 	var city: Dictionary={}
 	for candidate: Dictionary in state.get("cities",[]):
 		if int(candidate.id)==int(raid.target):city=candidate;break
@@ -478,13 +576,20 @@ static func resolve_raid(state: Dictionary,raid: Dictionary,site: Dictionary,now
 	var stock:=city_stock(city)
 	match str(site.kind):
 		"goblin":
+			if tile(context)!=Vector2i(int(raid.get("targetC",raid.c)),int(raid.get("targetR",raid.r))):return
 			var storage_exists:=false
 			for storage: Dictionary in context.economy.buildings:
-				if storage.type in ["warehouse","hall","cellar"] and active(storage):storage_exists=true;break
+				if storage.type not in ["warehouse","hall","cellar"] or not active(storage):continue
+				# Old saves lack the target footprint and keep their original fallback.
+				if raid.has("storeType") and (storage.type!=raid.storeType or absf(float(storage.get("x",0))-float(raid.storeX))>.1 or absf(float(storage.get("z",0))-float(raid.storeZ))>.1):continue
+				if int(raid.get("buildingId",-1))>=0 and int(storage.get("id",-1))!=int(raid.buildingId):continue
+				storage_exists=true;break
 			if not storage_exists:return
-			for key: String in ["gold","bread","wood","iron"]:
+			for key: String in ["gold","bread","wood","iron","bronze"]:
 				var amount:=minf(8.0,floorf(float(stock.get(key,0))*.08))
 				if amount>0:stock[key]-=amount;raid.cargo[key]=amount
+			var sample:=Tribes.craft_for_storage(context,raid.cargo,site)
+			if not sample.is_empty():raid.craftSample=sample
 			if not raid.cargo.is_empty():event(state,site,str(city.name)+": goblin varastas laost kaupa. Ta põgeneb koopasse!",int(city.team))
 		"wolf","griffin":
 			if Policy.sheltering(city):
