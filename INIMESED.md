@@ -107,11 +107,11 @@ Kõik siin on ainult välimus: simulatsiooni olekut, töö tempot, toodangut ega
 
 - **Töörütmid** (`Clips.ROUTINES`): iga tegevus on lõikude jada, nt ehitaja vasardab, laskub põlvele, sätib, tõstab materjali; raiuja raiub mitu korda ja puhkab hetke; valvur vaatab ringi; jutustaja noogutab ja raputab pead. Inimene alustab jada oma seemnest sõltuvast kohast, korduste arv muutub ±30 %, igaühel on veidi oma töötempo (±7 %) ning korduv klipp algab inimese oma kohast, nii et kõrvuti töötajad ei liigu ühes taktis.
 - **Seisjad** vaatavad aeg-ajalt ringi ja muudavad asendit; lapsed vahel hüplevad.
-- **Maas istumine**: teegi `sit` eeldab tooli, mida külas pole, seega istuvad elanikud nüüd maas (jalad ees või põlved üleval). Istuma laskutakse ja püsti tõustakse eraldi üleminekuga (`activity_sit_ground_down/_up`, tehakse luustikule mängu käivitamisel nagu teisedki `activity_*` klipid).
+- **Maas istumine ja söömine**: teegi `sit` eeldab tooli, mida külas pole, seega istuvad elanikud nüüd maas (jalad ees või põlved üleval) ja söövad maas istudes (kauss süles, käsi suhu). Istumiselt söömisele minnes ei tõusta vahepeal püsti; maast kohe minema hakates on üleminek pikem. Istuma laskutakse ja püsti tõustakse eraldi üleminekuga (`activity_sit_ground_down/_up`, tehakse luustikule mängu käivitamisel nagu teisedki `activity_*` klipid).
 - **Kõnnak kiiruse järgi**: kõnd, sörk või jooks valitakse mõõdetud liikumiskiiruse järgi (piirid `JOG_SPEED` 3,7 ja `SPRINT_SPEED` 5,3 m/s); vahetus toimub alles siis, kui uus kiirus püsib 0,4 s.
 - **Sujuv pööramine**: kutsuja annab suuna nagu varem (`rotation.y`), inimene keerab sinna piiratud nurkkiirusega (lühemat teed). Käänakus kaldub keha veidi sissepoole ja pea vaatab pöörde suunda ette (lähemal kui 45 m). Mudelil meta `motion_no_turn` lülitab selle välja.
 - **Seltskond** (`village_life.gd`): vestlejad pööravad näo lähima vestluskaaslase poole, istujad ja sööjad lähedal olijate keskpunkti poole.
-- **Raiumise ja kaevandamise heli** tuleb ainult löögiklipi ajal (mitte puhkehetkel).
+- **Löögiheli**: raiumise, kaevandamise ja vasardamise heli tuleb ainult löögiklipi löögihetkel (mitte puhkehetkel); ehitaja vasar kõlab puiduna, sepp ja müürsepp kivina/metallina.
 
 | Tegevus | Töörütm (klipid) |
 |---|---|
@@ -129,14 +129,14 @@ Kõik siin on ainult välimus: simulatsiooni olekut, töö tempot, toodangut ega
 | õpib, kaupleb | activity_study / activity_trade, rääkimine, noogutus |
 | räägib | talk, noogutus, peaga eitamine, käed rinnal |
 | istub | maas istumine (jalad ees / põlved üleval) |
-| sööb | eat, puhkehetk |
+| sööb | maas istudes söömine (activity_sit_eat), vahepeal lihtsalt istub |
 | mängib | dance, viskamine, noogutus |
 | valvab | kilbiga seis, ringivaatamine |
 | harjutab (sõdur) | sword_idle, sword_a/b/c, sword_block, shield_bash, sword_attack |
 
 Sõdurite jalad (sammud, labajalad, seisuasend) tulevad samast teegist, ülakeha ja relvad sõduri enda liigutusest, et relv jääks kätte (test: käsi relvakäest alla 0,22 m). Rünnaku ja tabamuse ajal on jalad võitlusasendis (`sword_idle`). Surma, odaseina (`brace`) ja kilbimüüri (`shield_wall`) ajal järgib kogu keha (ka jalad) sõduri enda liigutust, et keha ja relv kukuksid/laskuksid koos.
 
-Lahinguvaates (`battle_view.gd`): haavatud sõdur võpatab (`hit`), paigal seisev odasein ja kilbimüür kasutavad oma seisuliigutust ning langenud sõdur ei kao enam kohe: ta mängib surmaliigutuse (oma animatsioonita sõdur kukub selili), lamab umbes 9 s ja vajub siis maasse. Korraga hoitakse kuni 180 langenut. Põgenenud sõdur kaob nagu varem. Proov: `tests/battle_fallen.gd`.
+Detailkaardil teel liikuv vägi marsib rivisammul (`walk_formal`). Lahinguvaates (`battle_view.gd`): haavatud sõdur võpatab (`hit`; oma animatsioonita kiviaja sõdalastel arvutatud võpatus), paigal seisev odasein ja kilbimüür kasutavad oma seisuliigutust (animatsioonita sõdalased laskuvad madalasse valmisasendisse) ning langenud sõdur ei kao enam kohe: ta mängib surmaliigutuse (oma animatsioonita sõdur kukub selili), lamab umbes 9 s ja vajub siis maasse. Korraga hoitakse kuni 180 langenut. Põgenenud sõdur kaob nagu varem. Proov: `tests/battle_fallen.gd`.
 
 Ratsanikel jääb senine liigutus. Seelikud on reite küljes pehmemalt, et kükitades ei paisuks.
 

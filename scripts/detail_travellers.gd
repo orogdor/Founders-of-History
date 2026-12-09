@@ -137,7 +137,7 @@ func show_entry(key: String,kind: String,team: int,pose: Dictionary,unit: Dictio
     if animator.current_animation!=name:animator.play(name)
     animator.speed_scale=clampf(distance*animator.current_animation_length/(Motion.STRIDE_METRES*maxf(dt,0.001)),0,5) if name=="walk" else 1.0
   if Humans.is_dressed_soldier(person):
-   person.set_meta("soldier_anim","walk" if pose.moving else "idle")
+   person.set_meta("soldier_anim","march" if pose.moving else "idle")
    Humans.follow_soldier(person,dt,distance if pose.moving else -1.0)
 
 func sync() -> void:

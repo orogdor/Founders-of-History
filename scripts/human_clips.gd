@@ -9,7 +9,7 @@ const ACTIVITY_SECONDS:={"saw":1.1,"mill":1.3,"mine":1.75,"forge":1.45,"bake":2.
 	"fishing":4.0,"study":3.4,"herd":4.5,"trade":2.6,"dig":1.7}
 ## Maas istumine (teegi „sit“ eeldab tooli, mida külas pole): jalad ees, põlved üleval,
 ## istuma laskumine ja püsti tõusmine. Need on klipid, mitte mängu tegevused.
-const GROUND_CLIPS:={"sit_ground":4.0,"sit_knees":4.6,"sit_ground_down":1.15,"sit_ground_up":1.05}
+const GROUND_CLIPS:={"sit_ground":4.0,"sit_knees":4.6,"sit_eat":3.2,"sit_ground_down":1.15,"sit_ground_up":1.05}
 const GROUND_ONCE:=["sit_ground_down","sit_ground_up"]
 ## Klipid, mis mängivad ühe korra (ülejäänud korduvad).
 const ONCE:=["death","sit_down","sit_up","get_up","hit","hit_back","activity_sit_ground_down","activity_sit_ground_up"]
@@ -47,7 +47,7 @@ const ROUTINES:={
 	"trade":[["activity_trade",2],["talk",1],["yes",0.6],["interact",1],["activity_trade",1]],
 	"talk":[["talk",2],["yes",0.6],["talk",1],["idle_no",0.5],["idle_arms",0.7],["talk",1]],
 	"sit":[["activity_sit_ground",3],["activity_sit_knees",2],["activity_sit_ground",2]],
-	"eat":[["eat",3],["idle",0.4],["eat",2]],
+	"eat":[["activity_sit_eat",3],["activity_sit_ground",1],["activity_sit_eat",2]],
 	"play":[["dance",3],["throw",1],["yes",0.6],["dance",2],["idle_no",0.4]],
 	"guard":[["shield_idle",2],["idle_no",1],["idle_arms",1.2],["shield_idle",1]],
 	"train":[["sword_idle",1],["sword_a",2],["sword_b",2],["sword_block",1],["sword_c",1],["shield_bash",1],["sword_attack",1],["sword_idle",1]],
@@ -63,9 +63,9 @@ const ROUTINES:={
 const IDLE_ROUTINE:=[["",3],["idle_no",1],["",2],["idle_arms",0.8]]
 const CHILD_IDLE_ROUTINE:=[["",2],["idle_no",1],["dance",1],["",2]]
 ## Tegevusse sisenemine: enne korduvat klippi mängitakse üleminek (istuma laskumine).
-const ENTER:={"sit":"activity_sit_ground_down"}
+const ENTER:={"sit":"activity_sit_ground_down","eat":"activity_sit_ground_down"}
 ## Tegevusest väljumine paigal seistes (istumisest püsti tõusmine).
-const EXIT:={"sit":"activity_sit_ground_up"}
+const EXIT:={"sit":"activity_sit_ground_up","eat":"activity_sit_ground_up"}
 ## Žestid, mis algavad alati algusest (korduvad tööklipid algavad inimese oma kohast).
 const GESTURES:=["pick_up","yes","idle_no","throw","shield_bash","sword_a","sword_b","sword_c","sword_attack","sword_block",
 	"fix_kneel","push","hold_up","interact"]
@@ -189,8 +189,8 @@ static func ground_pose(kind: String,t: float) -> Dictionary:
 	var look:=sin(t*TAU)*0.35
 	pose={"thigh_L":Vector3(-1.5,0,0.22),"thigh_R":Vector3(-1.38,0,-0.2),"shin_L":Vector3(0.1,0,0),"shin_R":Vector3(0.55,0,0),
 		"foot_L":Vector3(0.25,0,0),"foot_R":Vector3(0.1,0,0),"spine":Vector3(0.14+0.015*breath,0.05*look,0),"chest":Vector3(0.02*breath,0,0),
-		"head":Vector3(-0.05+0.03*sin(t*TAU*2.0),look,0),"upperArm_L":Vector3(-0.42,0,0.2),"upperArm_R":Vector3(-0.42,0,-0.2),
-		"forearm_L":Vector3(-0.78,0,0),"forearm_R":Vector3(-0.78,0,0)}
+		"head":Vector3(-0.05+0.03*sin(t*TAU*2.0),look,0),"upperArm_L":Vector3(-0.3,0,0.06),"upperArm_R":Vector3(-0.3,0,-0.06),
+		"forearm_L":Vector3(-0.5,0,0),"forearm_R":Vector3(-0.5,0,0)}
 	return {"poses":pose,"hip_y":0.1}
 
 static func blend_pose(a: Dictionary,b: Dictionary,w: float) -> Dictionary:
@@ -201,6 +201,14 @@ static func blend_pose(a: Dictionary,b: Dictionary,w: float) -> Dictionary:
 
 static func activity_pose(activity: String,t: float) -> Dictionary:
 	match activity:
+		"sit_eat":
+			# istub maas, kauss vasakus käes süles, parem käsi viib toidu suhu
+			var r:=ground_pose("ground",t)
+			var bite:=smoothstep(0.12,0.32,t)*(1.0-smoothstep(0.42,0.62,t))
+			r.poses.upperArm_L=Vector3(-0.42,0,0.02);r.poses.forearm_L=Vector3(-1.35,0,0)
+			r.poses.upperArm_R=Vector3(-0.38-0.45*bite,0,-0.04);r.poses.forearm_R=Vector3(-1.2-0.9*bite,0,0)
+			r.poses.head=Vector3(0.12-0.2*bite,0,0);r.poses.spine=Vector3(0.2+0.06*bite,0,0)
+			return r
 		"sit_ground":return ground_pose("ground",t)
 		"sit_knees":return ground_pose("knees",t)
 		"sit_ground_down","sit_ground_up":

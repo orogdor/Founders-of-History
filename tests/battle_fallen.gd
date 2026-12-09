@@ -55,6 +55,10 @@ func run() -> void:
 	# tabamus
 	view.battle.elapsed=0.5;view.battle.squads[0].men[1].hp=6.0;view.animation_clock=0.0;view.sync_models()
 	check(str(view.animation_state.get("0:1",""))=="hit","haavatu peab võpatama (hit), oli %s" % view.animation_state.get("0:1",""))
+	# oma animatsioonita sõdur (HumanMotion): tabamus ja odasein
+	view.battle.elapsed=0.7;view.battle.squads[1].men[2].hp=5.0;view.animation_clock=0.0;view.sync_models()
+	var hurt_model: Node3D=view.models["1:2"]
+	check(view.motions.has("1:2"),"kiviaja sõdalasel peab olema HumanMotion")
 	# langemine
 	view.battle.elapsed=1.0;view.battle.squads[0].men[0].hp=0.0;view.battle.squads[1].men[0].hp=0.0
 	var anim_model: Node3D=view.models["0:0"];var proc_model: Node3D=view.models["1:0"]

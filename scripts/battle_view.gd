@@ -368,6 +368,11 @@ func soldier_scene(kind: String,team: int) -> Dictionary:
  soldier_scenes[key]={"scene":HUMAN,"scale":1.66,"animated":false};return soldier_scenes[key]
 
 func animate_model(key: String,man: Dictionary,unit: Dictionary) -> void:
+ var now:=float(battle.elapsed)
+ var hp:=float(man.get("hp",0))
+ if last_hp.has(key) and hp<float(last_hp[key])-0.01:hit_until[key]=now+0.38
+ last_hp[key]=hp
+ var hurt: bool=float(hit_until.get(key,-1.0))>now
  if animations.has(key):
   var player: AnimationPlayer=animations[key]
   player.speed_scale=0.0 if host.simulation_paused or host.paused or host.menu_open else 1.0
@@ -376,11 +381,6 @@ func animate_model(key: String,man: Dictionary,unit: Dictionary) -> void:
   if bow is Node3D:bow.visible=not sword_drawn
   if sword is Node3D:sword.visible=sword_drawn
   var attacking: bool=float(battle.elapsed)-float(man.get("attackTime",-100))<0.6
-  var now:=float(battle.elapsed)
-  var hp:=float(man.get("hp",0))
-  if last_hp.has(key) and hp<float(last_hp[key])-0.01:hit_until[key]=now+0.38
-  last_hp[key]=hp
-  var hurt: bool=float(hit_until.get(key,-1.0))>now
   var name: String="attack_sword" if attacking and man.get("weapon")=="sword" and player.has_animation("attack_sword") else "attack" if attacking and player.has_animation("attack") else "hit" if hurt and player.has_animation("hit") else "walk" if man.get("moving",false) and player.has_animation("walk") else "idle"
   # paigal seisev rivi: odasein laskub põlvele, kilbimüür kükitab kilpide taha
   if name=="idle":
@@ -400,8 +400,12 @@ func animate_model(key: String,man: Dictionary,unit: Dictionary) -> void:
    player.play(name,0.08 if name=="hit" else 0.12 if name!="brace" and name!="shield_wall" else 0.3)
  else:
   var training: bool=float(battle.elapsed)-float(man.get("attackTime",-100))<0.4
-  models[key].set_meta("soldier_anim","attack" if training else "walk" if man.get("moving",false) else "idle")
-  motions[key].apply(models[key],float(battle.elapsed),man.get("moving",false),"train" if training else "")
+  var moving: bool=man.get("moving",false)
+  # oma animatsioonita sõdur: võpatab tabamusel, odaseinas/kilbimüüris laskub kükki
+  var braced: bool=not moving and str(unit.get("formation","")) in ["spear_wall","shield_wall"]
+  var action:="train" if training else "hit" if hurt else "brace" if braced else ""
+  models[key].set_meta("soldier_anim","attack" if training else "walk" if moving else "idle")
+  motions[key].apply(models[key],float(battle.elapsed),moving,action)
  var dog=models[key].get_node_or_null("ScoutDog")
  if dog!=null:dog.pose(float(battle.elapsed),man.get("moving",false))
 

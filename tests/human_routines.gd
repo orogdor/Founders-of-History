@@ -79,7 +79,9 @@ func run() -> void:
 	var hips:=(Rig.find_skeleton(s).global_transform*Rig.find_skeleton(s).get_bone_global_pose(srig.index["hips"]).origin).y-s.global_position.y
 	check(hips<0.45,"istuja puus on liiga kõrgel (%.2f m)" % hips)
 	print("ISTUJA PUUS %.2f m" % hips)
-	var up:=run_action(s,ms,"talk",3.0,9.0)
+	var meal:=run_action(s,ms,"eat",4.0,9.0)
+	check(not str(meal[0][0]).ends_with("_down") and not str(meal[0][0]).ends_with("_up"),"istumiselt söömisele ei tohi uuesti maha istuda ega tõusta, oli %s" % meal[0][0])
+	var up:=run_action(s,ms,"talk",3.0,13.0)
 	check(up[0][0]=="activity_sit_ground_up","istumisest rääkima peab esmalt tõusma, oli %s" % up[0][0])
 	print("ISTUMINE ",sit.map(func(u):return u[0])," -> ",up.map(func(u):return u[0]))
 	s.free()

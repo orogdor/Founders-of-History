@@ -416,6 +416,7 @@ const SOLDIER_FULL_BODY:=["death","brace","shield_wall","dismounted","dismounted
 static func soldier_clip(kind: String,state: String,seed: int) -> String:
 	if state in SOLDIER_FULL_BODY:return ""
 	if state in ["walk"]:return "walk"
+	if state=="march":return "walk_formal"   # teel liikuv vägi marsib rivis
 	if state in ["run"]:return "jog"
 	if state.begins_with("attack") or state=="hit":return "sword_idle"
 	return "idle"
@@ -431,6 +432,7 @@ static func follow_soldier(model: Node3D,dt:=0.0,metres: float=-1.0) -> void:
 	var clip:=soldier_clip(str(model.get_meta("soldier_kind","")),str(model.get_meta("soldier_anim","idle")),stable_hash(str(model.get_instance_id())))
 	if clip.is_empty():has_player=false   # kogu keha sõduri enda liigutusest
 	if has_player:
+		if not player.has_animation(clip):clip="walk" if clip.begins_with("walk") else "idle"
 		if player.current_animation!=clip:
 			var first:=str(player.current_animation)==""
 			player.play(clip,0.0 if first else 0.2)

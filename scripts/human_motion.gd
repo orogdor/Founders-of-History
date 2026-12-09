@@ -156,10 +156,23 @@ func calculate(time: float,moving: bool,action: String="",work_rate:=1.0,metres:
 		point(poses,"spine",0.30+0.25*push,0,0,work);point(poses,"chest",0.08,0,0,work);point(poses,"head",-0.18,0,0,work)
 		point(poses,"thigh_L",-0.30-0.15*push,0,0.06,work);point(poses,"thigh_R",0.10,0,-0.05,work);point(poses,"shin_L",0.35+0.2*push,0,0,work)
 		hip_y-=0.03*work*push
-	elif work>0.0001:
+	elif work>0.0001 and action not in ["hit","brace"]:
 		var wave:=sin(work_t*3.2)
 		point(poses,"upperArm_L",-0.54+0.25*wave,0,0.06,work);point(poses,"upperArm_R",-0.54-0.25*wave,0,-0.06,work)
 		point(poses,"forearm_L",-0.55,0,0,work);point(poses,"forearm_R",-0.55,0,0,work);point(poses,"spine",0.12,0,0,work)
+	if action=="hit":
+		# võpatus: ülakeha ja pea löögist eemale, käed üles kaitseks (ka liikudes)
+		point(poses,"spine",-0.22,0.12,0,0.85);point(poses,"chest",-0.12,0,0,0.85);point(poses,"head",-0.25,-0.2,0,0.85)
+		point(poses,"upperArm_L",-0.95,0,0.3,0.7);point(poses,"upperArm_R",-0.8,0,-0.3,0.7)
+		point(poses,"forearm_L",-1.2,0,0,0.7);point(poses,"forearm_R",-1.1,0,0,0.7)
+	if action=="brace" and work>0.0001:
+		# madal valmisasend: põlved kõverdatud, ülakeha ettepoole, relv/kilp ees
+		point(poses,"thigh_L",-0.75,0,0.12,work);point(poses,"thigh_R",-0.2,0,-0.1,work)
+		point(poses,"shin_L",0.95,0,0,work);point(poses,"shin_R",0.65,0,0,work)
+		point(poses,"spine",0.3,0,0,work);point(poses,"head",-0.2,0,0,work)
+		point(poses,"upperArm_R",-0.9,0,-0.2,work);point(poses,"forearm_R",-0.7,0,0,work)
+		point(poses,"upperArm_L",-0.85,0,0.25,work);point(poses,"forearm_L",-1.0,0,0,work)
+		hip_y-=0.09*work
 	if action=="carry":
 		point(poses,"upperArm_L",-0.80,0,0.12,0.93);point(poses,"upperArm_R",-0.80,0,-0.12,0.93)
 		point(poses,"forearm_L",-1.07,0,0,0.93);point(poses,"forearm_R",-1.07,0,0,0.93)
@@ -335,7 +348,7 @@ func play_clip(model: Node,player: AnimationPlayer,time: float,moving: bool,acti
 			var enter_clip:=str(Clips.ENTER.get(action,""))
 			if not exit_clip.is_empty() and previous_still!=action and Clips.EXIT.get(action,"")=="" and player.has_animation(exit_clip):
 				once_clip=exit_clip
-			elif not enter_clip.is_empty() and not current_clip.is_empty() and player.has_animation(enter_clip):
+			elif not enter_clip.is_empty() and not current_clip.is_empty() and not Clips.EXIT.has(previous_still) and player.has_animation(enter_clip):
 				once_clip=enter_clip
 			if not once_clip.is_empty():once_left=player.get_animation(once_clip).length
 			last_still_action=action
@@ -356,7 +369,9 @@ func play_clip(model: Node,player: AnimationPlayer,time: float,moving: bool,acti
 	if clip.is_empty() or not player.has_animation(clip):clip="interact" if not action.is_empty() and player.has_animation("interact") else "idle"
 	if clip!=current_clip:
 		var first:=current_clip==""
-		player.play(clip,0.0 if first else (0.18 if clip in Clips.ONCE or current_clip in Clips.ONCE else Clips.BLEND))
+		var blend:=0.18 if clip in Clips.ONCE or current_clip in Clips.ONCE else Clips.BLEND
+		if moving and current_clip.begins_with("activity_sit_"):blend=0.55   # maast tõustes kohe minema: pikem üleminek
+		player.play(clip,0.0 if first else blend)
 		# korduv klipp algab inimese oma kohast, et kõrvuti töötajad ei liiguks ühes taktis
 		if not clip in Clips.ONCE and (first or (not moving and not clip in Clips.GESTURES)):
 			player.seek(fposmod(phase*1.37+float(absi(seed)%97)*0.113+float(routine_round)*0.37,player.current_animation_length),true)
