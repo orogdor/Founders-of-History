@@ -1,8 +1,7 @@
 #include "res://scripts/coastal_pigment.gdshaderinc"
 #include "res://scripts/landscape_pasture.gdshaderinc"
 global uniform float founders_autumn;
-// R grass crowns, G loose earth, B gravel. Linear heights, not color.
-uniform sampler2D ground_micro_height : hint_default_white, repeat_enable, filter_linear_mipmap;
+#include "res://scripts/ground_micro_patch.gdshaderinc"
 
 float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(h(i),h(i+vec2(1.0,0.0)),f.x),mix(h(i+vec2(0.0,1.0)),h(i+vec2(1.0,1.0)),f.x),f.y);}
@@ -14,6 +13,7 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
  vec2 atlas=point/vec2(4.5,3.9)+vec2(-625.0,-525.0);
  vec2 pasture=pasture_fields(atlas);
  float broad=pasture.x;
+ vec3 cover_zones=pasture_cover_zones(atlas,pasture);
  // Keep the small marks separate from the wash; rotating them avoids N/S bands.
  vec2 brush_point=vec2(dot(point,vec2(.81,.59)),dot(point,vec2(-.59,.81)));
  float brush=n(brush_point*.18+vec2(7.7,20.1));
@@ -62,7 +62,9 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
   // Use one warped, rotated continuous projection for the small fibres. Region
   // selection is independently curved and anchored in world metres, never per tile.
   vec2 offset=vec2(pasture.y-.5,broad-.5);
-  vec2 uv=brush_point*.25+offset*1.9;
+  vec2 bent_pigment=vec2(cover_zones.z+.45*cover_zones.x-.36*cover_zones.y,
+                         .31*cover_zones.z-.53*cover_zones.x+.68*cover_zones.y);
+  vec2 uv=brush_point*.25+offset*1.9+bent_pigment*1.58;
   vec2 region=brush_point+offset*17.;
   if(temperate>0.025){
    vec4 meadow=painted_regions(painted_meadow,uv,region/27.0);
@@ -74,7 +76,7 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
    vec2 grass_alt=vec2(dot(grass_uv,axis),dot(grass_uv,vec2(-axis.y,axis.x)))*1.24+vec2(.34,.71);
    vec2 dx_a=dFdx(grass_uv)*mip_softness, dy_a=dFdy(grass_uv)*mip_softness;
    vec2 dx_b=dFdx(grass_alt)*mip_softness, dy_b=dFdy(grass_alt)*mip_softness;
-   float turn=smoothstep(.35,.68,pasture.y*.65+brush*.35);
+   float turn=smoothstep(.21,.79,micro_frame_weight(brush_point,pasture)*.67+pasture.y*.33);
    vec4 grass;
    if(turn>=1.) grass=textureGrad(wild_grass,grass_alt,dx_b,dy_b);
    else {
@@ -97,7 +99,8 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
    ground=vec4(distant*(0.75+0.78*dot(earth.rgb,vec3(.30,.59,.11))),earth.a);
   }
   float rocky=smoothstep(0.09,0.28,surface_slope+(brush-0.5)*0.10);
-  float gravel=max(bare*(.33+.67*smoothstep(.37,.69,brush))*(1.-woodland*.65),talus*.63);
+  float exposed_patch=cover_zones.z*(1.-woodland)*smoothstep(2.4,6.1,raw_height)*temperate;
+  float gravel=max(max(bare*(.33+.67*smoothstep(.37,.69,brush))*(1.-woodland*.65),talus*.63),exposed_patch*.67);
   rocky*=.73+.27*smoothstep(.40,.64,brush*.38+talus_pattern*.62);
   if(gravel>0.025){
    vec4 dirt=painted_regions(painted_soil,uv*0.73,region/28.0);
@@ -122,6 +125,8 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
  float exposed=smoothstep(.27,2.50,topsoil+(brush-.5)*.49);
  float sheltered=(1.-smoothstep(-.48,.13,topsoil))*(.60+.40*pasture.y);
  vec3 surface=pasture_drainage(mix(distant,ground.rgb,near_amount),exposed,sheltered,grassy_dry);
+ vec3 ground_cover=cover_zones*vec3(.75+.25*sheltered,.77+.23*exposed, .84+.16*exposed);
+ surface=pasture_paint_patches(surface,ground_cover,open_meadow);
  // Under trees, broad beds of cool moss give way to ochre leaf mould.
  // Keep these changes in the underpainting as well as the near textures;
  // a whole valley of uniformly olive ground used to appear at RTS distance.
@@ -187,11 +192,13 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
  float micro_fade=(1.-smoothstep(28.,111.,distance_to_camera))
                   *smoothstep(.95,3.8,raw_height)*(1.-sand)*(1.-face);
  float grit_mix=clamp(gravel_relief*.78+talus*.38,0.,1.);
- vec2 plate_uv=brush_point/vec2(6.8,7.3)+vec2(broad,pasture.y)*.71;
+ // Reading both projections uses explicit derivatives; no derivative is
+ // taken inside a divergent sampling branch at the transition.
+ vec2 plate_uv=brush_point/vec2(6.8,7.3)+vec2(broad,pasture.y)*1.12;
  vec2 plate_dx=dFdx(plate_uv), plate_dy=dFdy(plate_uv);
  if(micro_fade>.008){
-  vec3 height_plate=textureGrad(ground_micro_height,plate_uv,plate_dx,plate_dy).rgb
-                    -vec3(.48,.44,.42);
+  float cell_mix=micro_frame_weight(brush_point,pasture);
+  vec3 height_plate=sample_micro_fields(plate_uv,plate_dx,plate_dy,cell_mix)-vec3(.48,.44,.42);
   float grain=mix(mix(height_plate.r,height_plate.g,clamp(bare*.72+woodland*.51,0.,1.)),height_plate.b,grit_mix);
   float exposed_grain=clamp(grain*1.35,-.24,.34);
   relief+=exposed_grain*micro_fade*(2.65+grit_mix*1.05);

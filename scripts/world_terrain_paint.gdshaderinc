@@ -68,6 +68,8 @@ vec3 paint_world(vec3 surface_pos, vec3 surface_normal, vec3 base_color, float r
  float drained=smoothstep(.04,.31,aspect+(.5-mid)*.06);
  float damp=smoothstep(.06,.30,-aspect+(.5-mid)*.05);
  col=pasture_drainage(col,drained,damp,grassy*(1.-rock)*smoothstep(4.,14.,raw_height)*.80);
+ float open_ground=grassy*smoothstep(.115,.224,base_color.g)*(1.-rock)*smoothstep(3.,10.,raw_height);
+ col=pasture_paint_patches(col,pasture_cover_zones(lp,pasture),open_ground*.65);
  vec2 coast_uv=(lp+vec2(broad,mid)*2.0)/18.0;
  vec2 coast_dx=dFdx(coast_uv),coast_dy=dFdy(coast_uv);
  float proximity=raw_height<22.0 ? coast_proximity(lp) : 0.0;
