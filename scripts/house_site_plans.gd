@@ -615,13 +615,24 @@ static func street_variants(plan:Dictionary,position:Vector2,lot_width:float,age
 	return result
 
 # Plot frame for a street house: the front edge faces the street.
-static func plot_frame(parcel:PackedVector2Array,center:Vector2,yaw:float)->Dictionary:
+static func plot_frame(parcel:PackedVector2Array,center:Vector2,yaw:float,address:Dictionary={})->Dictionary:
 	var axis:=Vector2.RIGHT.rotated(-yaw)
 	var inward:=Vector2.DOWN.rotated(-yaw)
 	var front:=-INF;var left:=INF;var right:=-INF
 	for v:Vector2 in parcel:
 		front=maxf(front,(v-center).dot(inward))
 		left=minf(left,(v-center).dot(axis));right=maxf(right,(v-center).dot(axis))
+	# The rear yard can flare behind a narrow frontage. Use the surveyed
+	# curb, not the widest projection of the yard, for the house front.
+	if address.has("from") and address.has("to") and float(address.get("width",0.))>0.:
+		var a:=Vector2(address.from.x,address.from.z)
+		var b:=Vector2(address.to.x,address.to.z)
+		if a.distance_to(b)>1.8 and absf(a.direction_to(b).dot(axis))>.99:
+			var curb:=(a+b)*.5-inward*float(address.width)*.5
+			if Geometry2D.is_point_in_polygon(curb-inward*.08,parcel):
+				var u:=(a-center).dot(axis)
+				var v:=(b-center).dot(axis)
+				left=minf(u,v);right=maxf(u,v);front=(curb-center).dot(inward)
 	return {"front":front,"left":left,"right":right,"width":right-left,"axis":axis,"inward":inward}
 
 # Put the house on the street line instead of in the middle of its plot.
@@ -642,7 +653,7 @@ static func street_line_position(plan:Dictionary,center:Vector2,yaw:float,frame:
 	var along:=(float(frame.left)+float(frame.right))*.5+hand*spare-box.get_center().x
 	return center+frame.inward*(float(frame.front)-.75-box.end.y)+frame.axis*along
 
-static func fit_automatic(id:String, position:Vector2, angles:Array, nav:LocalNavigation, buildings:Array, heights:Array, stock:Dictionary, shapes:Array, visual:=PackedVector4Array(), depth:=4., anchor:=false, inside:=Callable(), clear:=Callable(), parcel:=PackedVector2Array(),strict_parcel:=false,strict_larger:=false,street_front:=false,party:=0.,zone:="",dense_row:=false)->Dictionary:
+static func fit_automatic(id:String, position:Vector2, angles:Array, nav:LocalNavigation, buildings:Array, heights:Array, stock:Dictionary, shapes:Array, visual:=PackedVector4Array(), depth:=4., anchor:=false, inside:=Callable(), clear:=Callable(), parcel:=PackedVector2Array(),strict_parcel:=false,strict_larger:=false,street_front:=false,party:=0.,zone:="",dense_row:=false,street_address:Dictionary={})->Dictionary:
 	var blockers:Array=[]
 	var Fort:=preload("res://scripts/fortress_frontage.gd")
 	var Parcel:=preload("res://scripts/urban_building_parcels.gd")
@@ -671,7 +682,7 @@ static func fit_automatic(id:String, position:Vector2, angles:Array, nav:LocalNa
 			var wing:=street_house(plan.duplicate(true),position)
 			if wing.has("streetWing"):plans.push_front(wing)
 		if street_front and parcel.size()>=3:
-			var width:=float(plot_frame(parcel,position,float(angles[0]) if not angles.is_empty() else 0.).width)
+			var width:=float(plot_frame(parcel,position,float(angles[0]) if not angles.is_empty() else 0.,street_address).width)
 			var shaped:=street_variants(plan,position,width,Period.age_of(id))
 			if not shaped.is_empty():
 				# Two-room plans keep their own proportions after the reshaped
@@ -716,7 +727,7 @@ static func fit_automatic(id:String, position:Vector2, angles:Array, nav:LocalNa
 			var front:=(FreeLot.align_front(candidate)-origin)*factor+Vector2(model.offset[0],model.offset[2])
 			for yaw:float in angles:
 				var at:=position-(front+Vector2.DOWN*1.7).rotated(-yaw) if anchor else position
-				if street_front and parcel.size()>=3:at=street_line_position(candidate,position,yaw,plot_frame(parcel,position,yaw),party)
+				if street_front and parcel.size()>=3:at=street_line_position(candidate,position,yaw,plot_frame(parcel,position,yaw,street_address),party)
 				if nav!=null and not nav.is_site_open(at.x,at.y):continue
 				if is_same(candidate,plan) and not street_front:
 					if not level_house(shape,id,at,yaw,heights,visual):continue

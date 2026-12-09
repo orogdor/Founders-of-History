@@ -75,10 +75,34 @@ static func assemble(lot:Dictionary,needed:PackedVector2Array,index:Dictionary,a
 		if not enlarged:break
 	return {}
 
+# Keep the usable land on either side of a public reserve. Clipper returns
+# enclosed holes as reversed rings; split through the reserve so subsequent
+# plot carving only has to represent simple polygons.
+static func subtract_reserve(block: PackedVector2Array, reserve: PackedVector2Array, split := true) -> Array:
+	var bounds := Land.bounds(reserve)
+	if not Land.bounds(block).intersects(bounds):return [block]
+	var kept := []
+	for piece in Geometry2D.clip_polygons(block,reserve):
+		if Geometry2D.is_polygon_clockwise(piece):
+			if not split:return []
+			var axis := Vector2.RIGHT if bounds.size.x>=bounds.size.y else Vector2.DOWN
+			var result := []
+			for half in bisect(block,axis,bounds.get_center().dot(axis)):
+				result.append_array(subtract_reserve(half,reserve,false))
+			return result
+		if Land.area(piece)>=20.:kept.append(piece)
+	return kept
+
+static func overlaps_reserve(polygon: PackedVector2Array, reserve: Rect2, offset := Vector2.ZERO) -> bool:
+	var local := Rect2(reserve.position-offset,reserve.size)
+	if not local.has_area() or not Land.bounds(polygon).intersects(local):return false
+	for overlap in Geometry2D.intersect_polygons(polygon,Land.rect_points(local)):
+		if Land.area(overlap)>.01:return true
+	return false
+
 static func survey(boundary: PackedVector2Array, lanes: Array, center: Vector2, offset: Vector2, walled: bool, plaza: Rect2) -> Array:
 	var blocks: Array = [boundary]
 	var index := {}
-	var holes := []
 	for lane: Dictionary in lanes:
 		var half := width(lane)*.5
 		for i in range(1,lane.points.size()):
@@ -91,16 +115,14 @@ static func survey(boundary: PackedVector2Array, lanes: Array, center: Vector2, 
 				index[cell].append(segment)
 		for strip in Geometry2D.offset_polyline(lane.points,half,Geometry2D.JOIN_MITER,Geometry2D.END_SQUARE):
 			var next := []
-			var envelope := Land.bounds(strip)
 			for block:PackedVector2Array in blocks:
-				if not Land.bounds(block).intersects(envelope):
-					next.append(block)
-					continue
-				for piece in Geometry2D.clip_polygons(block,strip):
-					if Geometry2D.is_polygon_clockwise(piece):holes.append(piece)
-					elif Land.area(piece)>=20.:next.append(piece)
+				next.append_array(subtract_reserve(block,strip))
 			blocks=next
-	if plaza.has_area():holes.append(Land.rect_points(plaza))
+	if plaza.has_area():
+		var free := []
+		for block:PackedVector2Array in blocks:
+			free.append_array(subtract_reserve(block,Land.rect_points(plaza)))
+		blocks=free
 	var result := []
 	while not blocks.is_empty():
 		var plot:PackedVector2Array=blocks.pop_back()
@@ -123,16 +145,20 @@ static func survey(boundary: PackedVector2Array, lanes: Array, center: Vector2, 
 				var lo:=box.position.y if depth else box.position.x
 				var span:=box.size.y if depth else box.size.x
 				if span<(15. if depth else 10.):continue
-				var t:=lo+span*(.46+.01*posmod(hash(front.mid.round()),9))
-				var parts:=bisect(plot,normal,t)
-				if parts.size()<2 or not parts.all(func(p):return Land.area(p)>=(32. if walled else 16.) and Land.area(p)<area-1.):continue
-				if parts.all(func(p):return not street_edge(p,index).is_empty()):
+				# Keep the organic, off-centre cut when it works. A notch can
+				# leave a small inaccessible sliver; try the centre before
+				# abandoning a whole large block.
+				var jitter:=.46+.01*posmod(hash(front.mid.round()),9)
+				for fraction:float in [jitter,.5,.4,.6]:
+					var parts:=bisect(plot,normal,lo+span*fraction)
+					if parts.size()<2 or not parts.all(func(p):return Land.area(p)>=(32. if walled else 16.) and Land.area(p)<area-1.):continue
+					if not parts.all(func(p):return not street_edge(p,index).is_empty()):continue
 					blocks.append_array(parts)
 					divided=true
 					break
+				if divided:break
 			if divided:continue
 		if area<32. or area>300.:continue
-		if holes.any(func(h):return not Geometry2D.intersect_polygons(plot,h).is_empty()):continue
 		var at:Vector2=front.mid+inward*minf(4.,box.size.y*.45)
 		if not Geometry2D.is_point_in_polygon(at,plot):continue
 		var yaw:=atan2(-inward.x,-inward.y)

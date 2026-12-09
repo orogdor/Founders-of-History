@@ -8,6 +8,7 @@ const Parcels=preload("res://scripts/urban_building_parcels.gd")
 const District=preload("res://scripts/district_context.gd")
 const Market=preload("res://scripts/land_market.gd")
 
+const Blocks=preload("res://scripts/urban_blocks.gd")
 const Streets=preload("res://scripts/historical_streets.gd")
 const TOWN_LOT:=Streets.LOT
 
@@ -52,6 +53,23 @@ static func row_index(entries:Array,tile:Vector2i)->Dictionary:
 		index[cell].append(lot)
 	return index
 
+# Polygonal titles can flare out behind the house. The ends of their
+# surveyed curb are stable even when the yard is wide or asymmetrical.
+static func curb_span(address:Dictionary,axis:Vector2)->PackedVector2Array:
+	var start:Variant=address.get("from")
+	var finish:Variant=address.get("to")
+	if not start is Dictionary or not finish is Dictionary:return PackedVector2Array()
+	if not start.has_all(["x","z"]) or not finish.has_all(["x","z"]):return PackedVector2Array()
+	var a:=Vector2(start.x,start.z)
+	var b:=Vector2(finish.x,finish.z)
+	if not a.is_finite() or not b.is_finite() or a.distance_to(b)<1.8 or absf(a.direction_to(b).dot(axis))<.99:return PackedVector2Array()
+	return PackedVector2Array([a,b] if a.dot(axis)<=b.dot(axis) else [b,a])
+
+static func curb_side(current:PackedVector2Array,next:PackedVector2Array)->float:
+	if current[0].distance_squared_to(next[1])<=.25:return -1.
+	if current[1].distance_squared_to(next[0])<=.25:return 1.
+	return 0.
+
 static func row_ends(buildings:Array,index:Dictionary,hamlet:bool)->Array:
 	var ends:Array=[]
 	var occupied:Dictionary={}
@@ -64,6 +82,7 @@ static func row_ends(buildings:Array,index:Dictionary,hamlet:bool)->Array:
 		if address.is_empty() or not b.get("streetHome",false) or b.get("hp",0)<=0:continue
 		var yaw:=float(b.get("buildingRotationV228",0.))
 		var axis:=Vector2.RIGHT.rotated(-yaw)
+		var frontage:=curb_span(address,axis)
 		var occupied_width:=TOWN_LOT.x
 		# Street houses stand on the front line of their plot, not at its
 		# centre. Measure neighbours from the plot itself.
@@ -82,11 +101,15 @@ static func row_ends(buildings:Array,index:Dictionary,hamlet:bool)->Array:
 				back=minf(back,depth_at);front=maxf(front,depth_at)
 			occupied_width=clampf(right-left,4.,24.)
 			if b.get("houseDesignV354",{}).has("streetLineV1"):base+=axis*(left+right)*.5+inward*(back+front)*.5
+		if frontage.size()==2:
+			occupied_width=frontage[0].distance_to(frontage[1])
+			var curb_mid:=(frontage[0]+frontage[1])*.5
+			base+=axis*(curb_mid-base).dot(axis)
 		for hand:float in [-1.,1.]:
 			var shift:=axis*hand*((occupied_width+TOWN_LOT.x)*.5+.01)
 			var at:=base+shift
 			var key:=Vector2i(at.round())
-			if occupied.has(key):continue
+			if frontage.is_empty() and occupied.has(key):continue
 			var cell:=Vector2i((at/8.).floor())
 			var door:=Vector2(address.x,address.z)+shift
 			var best:Dictionary={}
@@ -96,6 +119,15 @@ static func row_ends(buildings:Array,index:Dictionary,hamlet:bool)->Array:
 					for lot:Dictionary in index.get(cell+Vector2i(dx,dz),[]):
 						var lane:String=("hamlet/" if hamlet else "")+str(lot.streetAddress.lane)
 						if lane!=address.lane or absf(angle_difference(lot.angle,yaw))>.12:continue
+						var next_front:=curb_span(lot.streetAddress,axis)
+						if frontage.size()==2 and next_front.size()==2:
+							if curb_side(frontage,next_front)!=hand:continue
+							if occupied.has(Vector2i(Vector2(lot.x,lot.z).round())):continue
+							var join_point:=frontage[0] if hand<0. else frontage[1]
+							var next_point:=next_front[1] if hand<0. else next_front[0]
+							var gap:=join_point.distance_to(next_point)-.6
+							if gap<distance:distance=gap;best=lot
+							continue
 						# Surveyed plots have different widths. Compare each one
 						# with the place it would take beside this house.
 						var reach:=axis*hand*((occupied_width+float(lot.width))*.5+.18)
@@ -109,7 +141,7 @@ static func row_ends(buildings:Array,index:Dictionary,hamlet:bool)->Array:
 				var surveyed:=best.duplicate(true)
 				surveyed.streetAddress.lane=address.lane
 				ends.append(surveyed)
-				occupied[key]=true
+				occupied[Vector2i(Vector2(surveyed.x,surveyed.z).round())]=true
 				continue
 			# Titles of different widths meet at the side without intersecting.
 			shift=axis*hand*((occupied_width+float(best.width))*.5+.01)
@@ -144,6 +176,8 @@ static func lean_side(lot:Dictionary,buildings:Array,fallback:float)->float:
 	var axis:=Vector2.RIGHT.rotated(-yaw)
 	var inward:=Vector2.DOWN.rotated(-yaw)
 	var centre:=Vector2(float(lot.x),float(lot.z))
+	var address:Dictionary=lot.get("streetAddress",{})
+	var frontage:=curb_span(address,axis)
 	var join:=0.
 	var away:=0.
 	for b:Dictionary in buildings:
@@ -152,6 +186,16 @@ static func lean_side(lot:Dictionary,buildings:Array,fallback:float)->float:
 		if not plan.get("streetLineV1",false):continue
 		if Vector2(b.x,b.z).distance_squared_to(centre)>900.:continue
 		if absf(angle_difference(float(b.get("buildingRotationV228",0.)),yaw))>.15:continue
+		var neighbor_address:Dictionary=b.get("streetAddress",{})
+		var neighbor_front:=curb_span(neighbor_address,axis)
+		if frontage.size()==2 and neighbor_front.size()==2:
+			if address.get("lane")!=neighbor_address.get("lane"):continue
+			var curb_hand:=curb_side(frontage,neighbor_front)
+			if curb_hand==0.:continue
+			var wall_side:=float(plan.get("partyWallSide",0.))
+			if plan.get("denseRow",false) or wall_side==-curb_hand:join=curb_hand
+			elif wall_side==curb_hand and away==0.:away=-curb_hand
+			continue
 		var parcel:=preload("res://scripts/house_site_plans.gd").saved_parcel(b)
 		if parcel.size()<3:continue
 		var low:=INF;var high:=-INF;var middle:=Vector2.ZERO
@@ -375,10 +419,8 @@ static func offer(host:Node,city:Dictionary)->void:
 			if not Layout.placement_error(layout,global_site).is_empty():continue
 			if attempt<wall_attempts+row_attempts and str(lot.streetAddress.lane).begins_with("core/") and not Layout.contains_parcel(layout.inner,Market.polygon(global_site)):continue
 		var boundary:=Market.polygon(lot)
-		if plaza.has_area():
-			var world_box:=Parcels.box_of(boundary)
-			world_box.position+=Vector2((int(ctx.c)-int(city.c))*225.,(int(ctx.r)-int(city.r))*195.)
-			if world_box.intersects(plaza):continue
+		var tile_offset:=Vector2((int(ctx.c)-int(city.c))*225.,(int(ctx.r)-int(city.r))*195.)
+		if Blocks.overlaps_reserve(boundary,plaza,tile_offset):continue
 		if Market.intersects_offers(ctx,boundary) or preload("res://scripts/fortress_frontage.gd").blocks_passage(boundary,obstacles):continue
 		if not boundaries_ready:
 			for b:Dictionary in obstacles:

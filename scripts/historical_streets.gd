@@ -137,8 +137,10 @@ static func link_gates(lanes:Array,layout:Dictionary,polygon:PackedVector2Array)
 		if distance>4. and distance<1600.:path.append(nearest)
 		add_lane(lanes,path,"gate%d_%d"%[roundi(opening.x),roundi(opening.y)],0.)
 
-static func link_market(lanes:Array,layout:Dictionary,polygon:PackedVector2Array)->void:
-	var square:=Patterns.market_buffer(layout,null)
+static func link_market(lanes:Array,layout:Dictionary,polygon:PackedVector2Array,reserve:Variant=null)->void:
+	# Titles can be listed before the market is built. Keep its connecting
+	# street public at the same time as the future square.
+	var square:=Patterns.market_buffer(layout,reserve)
 	if not square.has_area():return
 	var center:=square.get_center()
 	var existing:=lanes.duplicate()
@@ -172,7 +174,7 @@ static func level_quarter(center:Vector2,axis:Vector2,terrain:Callable)->bool:
 		high=maxf(high,float(point.height))
 	return high-low<2.6
 
-static func lanes_for(layout:Dictionary,polygon:PackedVector2Array,block:bool,compact:=false)->Array:
+static func lanes_for(layout:Dictionary,polygon:PackedVector2Array,block:bool,compact:=false,reserve:Variant=null)->Array:
 	var center:Vector2=layout.center
 	if not Geometry2D.is_point_in_polygon(center,polygon):center=Parcels.box_of(polygon).get_center()
 	var yaw:=float(layout.get("streetBearing",bearing(center,layout.gates,0)))
@@ -190,7 +192,7 @@ static func lanes_for(layout:Dictionary,polygon:PackedVector2Array,block:bool,co
 	if not block or style==3:
 		lanes=ridge_lanes(center,axis,bounds,phase,layout.get("streetGround",Callable()),style==3,compact)
 		link_gates(lanes,layout,polygon)
-		link_market(lanes,layout,polygon)
+		link_market(lanes,layout,polygon,reserve)
 		return lanes
 	var span:=maxf(24.,bounds.size.x)
 	var mid:=bend(BLOCK,-bounds.position.x/span)
@@ -222,7 +224,7 @@ static func lanes_for(layout:Dictionary,polygon:PackedVector2Array,block:bool,co
 			add_lane(lanes,PackedVector2Array([a,b]),"alley%d_%d"%[i,roundi(station)],9.)
 			station+=step
 	link_gates(lanes,layout,polygon)
-	link_market(lanes,layout,polygon)
+	link_market(lanes,layout,polygon,reserve)
 	return lanes
 
 static func street_plot(at:Vector2,inward:Vector2)->Dictionary:
@@ -317,7 +319,7 @@ static func frontages(layout:Dictionary,reserve:Variant,polygon:PackedVector2Arr
 	var walled:bool=layout.get("packedOutlines",[]).has(polygon)
 	# Towns founded with the compact survey pack their walled quarter.
 	var compact:bool=walled and layout.get("compactStreets",false) and int(layout.age)>=1
-	var lanes:=lanes_for(layout,polygon,block,compact)
+	var lanes:=lanes_for(layout,polygon,block,compact,reserve)
 	if layout.get("parcelBlocks",false) and int(layout.age)>0:
 		var result: Array=[]
 		for region in Geometry2D.intersect_polygons(polygon,preload("res://scripts/house_free_lot.gd").rect_points(bounds)):
