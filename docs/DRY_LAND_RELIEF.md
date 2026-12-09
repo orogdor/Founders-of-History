@@ -32,3 +32,19 @@ falloff, continuity of the fine grade, and nonzero lowland relief in the
 atlas. A measured maximum cross-grade of approximately 0.166 is the fine
 relief contribution on the flat fixture, not a global slope limit. Windows
 and Android performance require separate hardware testing.
+
+## Verification for this pass
+
+- Seed 12345, Uduoru (atlas tile 90:141): adjacent detail meshes matched
+  on all four edges (maximum numerical residual below 0.000001).
+  The waterfall remained seated at its upper step (0.313 gap), and the
+  water level at its lower pool was unchanged from the baseline.
+- The worker crossed the ford via 39 route nodes in 14 simulation seconds;
+  the neighboring deeper reach remained closed. All 139 river reach checks
+  passed. The same test also confirmed that known tiles stream without
+  moving the camera and that unknown tiles remain blocked.
+- A generated save recorded on the parent commit loaded with matching seed,
+  discovery, waterfall coordinates, four cities, and all 39 encounter records.
+- GPU terrain texture seams were zero on both axes with the aligned
+  projection. Deliberately offset controls measured 7.812 and 14.679
+  mean RGB levels, so the comparison detected mismatches.
