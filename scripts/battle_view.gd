@@ -32,6 +32,7 @@ var animations: Dictionary={}
 var animation_state: Dictionary={}
 ## Langenud sõdurid: surmaliigutus, lamavad hetke ja vajuvad siis maasse (ainult välimus).
 var fallen: Dictionary={}
+var soldier_steps: Dictionary={}
 var last_hp: Dictionary={}
 var hit_until: Dictionary={}
 const FALLEN_LIE:=9.0
@@ -521,7 +522,7 @@ func sync_models() -> void:
   if not alive_ids.has(key):
    if dead_ids.has(key):fall(key)
    else:models[key].queue_free()
-   models.erase(key);motions.erase(key);animations.erase(key);animation_state.erase(key);last_hp.erase(key);hit_until.erase(key)
+   models.erase(key);motions.erase(key);animations.erase(key);animation_state.erase(key);last_hp.erase(key);hit_until.erase(key);soldier_steps.erase(key)
  for key in markers.keys():
   if not visible_markers.has(key):markers[key].visible=false
 
@@ -658,7 +659,15 @@ func follow_soldiers(dt:=0.0) -> void:
  var eye:=camera.global_position;var limit:=Humans.SOLDIER_DETAIL_DISTANCE+4.0
  for key in models:
   var model: Node3D=models[key]
-  if Humans.is_dressed_soldier(model) and model.visible and model.global_position.distance_to(eye)<limit:Humans.follow_soldier(model,dt)
+  if Humans.is_dressed_soldier(model) and model.visible and model.global_position.distance_to(eye)<limit:
+   # läbitud maa järgi sammud (kõnnil ja jooksul), et jalad ei libiseks
+   var here:=Vector2(model.global_position.x,model.global_position.z)
+   var metres:=-1.0
+   if str(model.get_meta("soldier_anim","")) in ["walk","run"] and dt>0.0 and soldier_steps.has(key):
+    metres=here.distance_to(soldier_steps[key])
+    if metres>4.0:metres=-1.0
+   soldier_steps[key]=here
+   Humans.follow_soldier(model,dt,metres)
 
 func ground_hit(screen: Vector2) -> Variant:
  var ray_origin: Vector3=host.camera.project_ray_origin(screen);var ray_direction: Vector3=host.camera.project_ray_normal(screen)

@@ -437,7 +437,10 @@ static func follow_soldier(model: Node3D,dt:=0.0,metres: float=-1.0) -> void:
 			var first:=str(player.current_animation)==""
 			player.play(clip,0.0 if first else 0.2)
 			if first:player.seek(fposmod(float(stable_hash(str(model.get_instance_id()))%100)*0.037,player.current_animation_length),true)
-		player.advance(metres*player.current_animation_length/preload("res://scripts/human_motion.gd").STRIDE_METRES if metres>=0 else dt)
+		var motion_script=preload("res://scripts/human_motion.gd")
+		var stride: float=motion_script.STRIDES.get(clip,motion_script.STRIDE_METRES)
+		# askelpikkus kiiruse järgi (jalad ei libise); paigal seistes aeg mänguajast
+		player.advance(metres*player.current_animation_length/stride if metres>=0 and clip in ["walk","jog","walk_formal"] else dt)
 		if model.find_child("SoldierGear",true,false)==null:return   # relvi pole (nt maakuulaja): kogu keha liigutusteegist
 		var sk: Skeleton3D=rig.skeleton
 		for name in SOLDIER_REST_BONES:

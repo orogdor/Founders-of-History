@@ -136,7 +136,7 @@ Kõik siin on ainult välimus: simulatsiooni olekut, töö tempot, toodangut ega
 
 Sõdurite jalad (sammud, labajalad, seisuasend) tulevad samast teegist, ülakeha ja relvad sõduri enda liigutusest, et relv jääks kätte (test: käsi relvakäest alla 0,22 m). Rünnaku ja tabamuse ajal on jalad võitlusasendis (`sword_idle`). Surma, odaseina (`brace`) ja kilbimüüri (`shield_wall`) ajal järgib kogu keha (ka jalad) sõduri enda liigutust, et keha ja relv kukuksid/laskuksid koos.
 
-Detailkaardil teel liikuv vägi marsib rivisammul (`walk_formal`). Lahinguvaates (`battle_view.gd`): haavatud sõdur võpatab (`hit`; oma animatsioonita kiviaja sõdalastel arvutatud võpatus), paigal seisev odasein ja kilbimüür kasutavad oma seisuliigutust (animatsioonita sõdalased laskuvad madalasse valmisasendisse) ning langenud sõdur ei kao enam kohe: ta mängib surmaliigutuse (oma animatsioonita sõdur kukub selili), lamab umbes 9 s ja vajub siis maasse. Korraga hoitakse kuni 180 langenut. Põgenenud sõdur kaob nagu varem. Proov: `tests/battle_fallen.gd`.
+Detailkaardil teel liikuv vägi marsib rivisammul (`walk_formal`). Lahingus ja teel järgivad riietatud sõdurite sammud läbitud maad (jalad ei libise). Lahinguvaates (`battle_view.gd`): haavatud sõdur võpatab (`hit`; oma animatsioonita kiviaja sõdalastel arvutatud võpatus), paigal seisev odasein ja kilbimüür kasutavad oma seisuliigutust (animatsioonita sõdalased laskuvad madalasse valmisasendisse) ning langenud sõdur ei kao enam kohe: ta mängib surmaliigutuse (oma animatsioonita sõdur kukub selili), lamab umbes 9 s ja vajub siis maasse. Korraga hoitakse kuni 180 langenut. Põgenenud sõdur kaob nagu varem. Proov: `tests/battle_fallen.gd`.
 
 Ratsanikel jääb senine liigutus. Seelikud on reite küljes pehmemalt, et kükitades ei paisuks.
 
@@ -144,6 +144,8 @@ Pildid ja testid:
 - `godot --headless --path . -s tests/human_routines.gd` (töörütmid, istumine, kõnnak, pööramine, paus, löögiheli)
 - `godot --path . --resolution 1600x900 -s tests/human_behaviour_showcase.gd -- <kaust>` (töörütmid ajas, `kaitumine.png`)
 - `godot --path . --resolution 1600x900 -s tests/battle_fallen.gd -- <kaust>` (lahingus langemine, `lahing_langemine.png`)
+- `godot --path . --resolution 1600x900 -s tests/battle_live_view.gd -- <kaust>` (päris mängu välilahing: tabamused, surmaliigutus, langenud; `FOH_BATTLE_ZOOM=16` lähivaateks)
+- `godot --headless --path . -s tests/human_motion_bench.gd` (150 inimese liigutuste arvutuse aeg kaadris)
 - `godot --path . --resolution 1600x900 -s tests/human_showcase.gd -- <kaust>` (üldvaade majaga; lisa `lähivaade` või `nägu`)
 - `godot --path . --resolution 1600x900 -s tests/human_detail_workers.gd -- <kaust>` (detailvaate töölised, ajastu vahetus)
 - `godot --path . --resolution 1600x900 -s tests/human_animations.gd -- <kaust>` (kõik liigutused)

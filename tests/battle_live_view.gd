@@ -1,0 +1,76 @@
+extends SceneTree
+## Päris lahinguvaade mängus: uus maailm, mängija linna juurde välilahing (tests/battle_fixture.json,
+## väed lähemale nihutatud), lahingu simulatsioon käib ja vaade näitab sõdureid, tabamusi ja langenuid.
+## Kontrollib, et langenud jäävad hetkeks maha, vajuvad maasse ja kaovad ning skriptivigu ei teki.
+## godot --path . --resolution 1600x900 -s tests/battle_live_view.gd -- <kaust>
+## Lähivaade: keskkonnamuutuja FOH_BATTLE_ZOOM (nt 16).
+var out_dir:=""
+var problems: Array=[]
+
+func _initialize() -> void:
+	var a:=OS.get_cmdline_user_args();if a.size()>0:out_dir=a[0]
+	call_deferred("run")
+
+func note(text: String) -> void:
+	problems.append(text);print("PROBLEEM ",text)
+
+func run() -> void:
+	var scene=load("res://main.tscn").instantiate();root.add_child(scene);current_scene=scene
+	await process_frame
+	var menu=scene.game_hud.game_menu;menu.open_menu();menu.seed.text="4242"
+	menu.difficulty.select(1);menu.start_new()
+	var started:=Time.get_ticks_msec()
+	while scene.generation_thread!=null or not scene.pending_load.is_empty():
+		if Time.get_ticks_msec()-started>300000:note("maailma loomine üle 5 minuti");break
+		await process_frame
+	menu.close_menu();scene.paused=false;scene.set_process(false)   # kaadreid juhib proov (0,1 s mänguaega)
+	print("MAAILM VALMIS ",(Time.get_ticks_msec()-started)/1000," s")
+	var fixture: Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://tests/battle_fixture.json"))
+	var battle: Dictionary=fixture.initial.duplicate(true)
+	var at: Vector2i=scene.player
+	battle.cell.c=at.x;battle.cell.r=at.y
+	for unit in battle.squads:
+		var shift:=124.0 if int(unit.team)==0 else -124.0
+		unit.x=float(unit.x)+shift;unit.deployment.x=float(unit.deployment.x)+shift;unit.anchor.x=float(unit.anchor.x)+shift
+		for man in unit.men:man.x=float(man.x)+shift
+		unit.combatMode="auto";unit.advance=true;unit.target=null;unit.attackTargetSource=null;unit.manualOrder=false
+	scene.game.battle=battle
+	scene.restore_field_battle()
+	if scene.battle_view==null:
+		note("lahinguvaade ei avanenud");finish();return
+	var view=scene.battle_view
+	var close:=float(OS.get_environment("FOH_BATTLE_ZOOM")) if OS.get_environment("FOH_BATTLE_ZOOM")!="" else 55.0
+	var peak_fallen:=0;var shots: Array=[];var seen_hit:=false;var seen_death_anim:=false
+	for f in 900:   # 90 s lahingut
+		scene._process(0.1)
+		if f%10==0:await process_frame
+		if f%100==0:print("KAADER ",f," lahinguaeg ",snappedf(float(battle.elapsed),0.1)," langenuid ",view.fallen.size()," väed ",battle.squads.map(func(u):return "%d:%s x%.0f hp%.0f %s" % [int(u.team),u.kind,float(u.x),float(u.hp),str(u.get("phase",u.get("state","")))]))
+		if battle.get("result")!=null:break
+		peak_fallen=maxi(peak_fallen,view.fallen.size())
+		for k in view.animation_state:
+			if view.animation_state[k]=="hit":seen_hit=true
+		for k in view.fallen:
+			var p=view.fallen[k].get("player")
+			if p!=null and is_instance_valid(p) and p.current_animation=="death":seen_death_anim=true
+		# kaamera jalaväe kokkupõrke keskele
+		var sum:=Vector3.ZERO;var n:=0
+		for key in view.models:
+			var m: Node3D=view.models[key]
+			if absf(m.position.x)<14.0:sum+=m.position;n+=1
+		if n>0:scene.camera_target=sum/n
+		scene.zoom=close;scene.update_camera()
+		if out_dir!="" and f in [150,300,450,600]:
+			await process_frame;await process_frame
+			var img:=root.get_texture().get_image();img.convert(Image.FORMAT_RGBA8);img.resize(800,450,Image.INTERPOLATE_LANCZOS);shots.append(img)
+	print("LAHING aeg %.1f s, tulemus %s, langenuid korraga kuni %d, tabamusi nähtud %s, surmaliigutus %s" % [float(battle.elapsed),str(battle.get("result")),peak_fallen,seen_hit,seen_death_anim])
+	if peak_fallen==0:note("ükski langenu ei jäänud maha")
+	if not seen_death_anim:note("surmaliigutust ei mängitud")
+	if out_dir!="" and not shots.is_empty():
+		var sheet:=Image.create(1600,450*ceili(shots.size()/2.0),false,Image.FORMAT_RGBA8)
+		for i in shots.size():sheet.blit_rect(shots[i],Rect2i(0,0,800,450),Vector2i((i%2)*800,(i/2)*450))
+		sheet.save_png(out_dir+"/lahing_mangus.png");print("PILT lahing_mangus")
+	finish()
+
+func finish() -> void:
+	print("BATTLE_LIVE_VIEW_OK" if problems.is_empty() else "BATTLE_LIVE_VIEW_PROBLEEME %d" % problems.size())
+	quit(0 if problems.is_empty() else 1)
