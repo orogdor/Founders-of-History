@@ -38,9 +38,17 @@ void fragment() {
 	stone*=mix(.72,1.17,smoothstep(.06,.48,value));
 	float brush=dot(COLOR.rgb,vec3(.30,.53,.17));
 	stone*=mix(.76,1.06,smoothstep(.05,.46,brush));
-	float layer=p.y*.35+warp.x*.43+.12*sin(6.28318*(p.x+p.z)*.04);
-	float seam=1.-smoothstep(.025,.15,abs(fract(layer)-.48));
-	stone*=1.-seam*(1.-axis.y)*(.035+.12*smoothstep(.18,.55,cut.a));
+	// Offset successive bedding layers at sparse faults. Broken seam edges
+	// and a lit lip read from the strategy camera without adding geometry.
+	float fault= smoothstep(.42,.64,macro.a)-.5;
+	float layer=p.y*.32+.55*warp.x+.15*sin(6.28318*(p.x*.04+p.z*.02))+fault*.24;
+	float position_in_layer=fract(layer);
+	float seam=1.-smoothstep(.024,.135,abs(position_in_layer-.45));
+	float lip=1.-smoothstep(.026,.12,abs(position_in_layer-.59));
+	float wall=1.-axis.y;
+	float strata_strength=wall*(.46+.54*smoothstep(.13,.60,cut.a));
+	stone*=1.-seam*strata_strength*.29;
+	stone*=1.+lip*strata_strength*.12;
 	vec4 grass=texture(turf,top+vec2(.17,.61));
 	float ledge=smoothstep(.25,.79,n.y);
 	float pocket=smoothstep(.35,.68,macro.a*.65+grass.a*.35);
@@ -51,7 +59,7 @@ void fragment() {
 	if (shore) wet=1.-smoothstep(-.05,.21,local_rock.y+warp.x*.29);
 	if (spring) wet=(1.-smoothstep(.13,.74,abs(local_rock.x)+warp.y*.55))*(1.-smoothstep(.89,1.06,local_rock.y));
 	ALBEDO=mix(stone,stone*vec3(.44,.55,.55),wet*.84);
-	vec3 chipped=painted_relief(VERTEX,NORMAL,cut.a-seam*.055,relief_scale);
+	vec3 chipped=painted_relief(VERTEX,NORMAL,cut.a+wall*(lip*.065-seam*.103),relief_scale);
 	NORMAL=normalize(mix(NORMAL,chipped,.36));
 	ROUGHNESS=mix(.92,.56,wet);
 	SPECULAR=mix(.14,.26,wet);

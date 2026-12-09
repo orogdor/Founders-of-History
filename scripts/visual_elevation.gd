@@ -34,6 +34,22 @@ static func smooth_atlas(heights: PackedFloat32Array,x: float,z: float) -> float
 		h+=wv[j]*row
 	return lerpf(original,h,blend)
 
+# Shared, elongated clusters of dry-ground hills, with quieter lanes between
+# them. Coordinates are atlas-wide, not tile-local; no new geography flags.
+static func lowland_folds(x:float,z:float,h:float,seed:int) -> float:
+	var weight := smoothstep(8.0,16.0,h)*(1.0-smoothstep(27.0,39.0,h))
+	if weight <= 0.0:return 0.0
+	var field := seeded_smooth(x/122.0+71.2,z/126.0+12.6,seed)
+	var gate := smoothstep(.29,.72,field)
+	var axis := .21*float(posmod(seed,13))+.33
+	var along := x*cos(axis)+z*sin(axis)
+	var across := -x*sin(axis)+z*cos(axis)
+	var bend := (field-.5)*43.0+15.0*sin(along/84.0)
+	var shoulders := seeded_smooth(along/92.0+23.1,(across+bend)/36.0+81.4,seed)
+	var crest := smoothstep(.43,.88,shoulders)
+	var hollow := 1.0-smoothstep(.15,.43,shoulders)
+	return weight*gate*(7.2*crest-1.6*hollow)
+
 static func base(heights: PackedFloat32Array,x: float,z: float,seed: int) -> float:
 	var h:=smooth_atlas(heights,x,z)
 	var coast_weight:=1.0-smooth((absf(h-0.72)-2.5)/4.5)
@@ -71,7 +87,7 @@ static func base(heights: PackedFloat32Array,x: float,z: float,seed: int) -> flo
 		# A continuous crest feeding smaller spurs and intervening saddles.
 		var fold:=absf(sin(wx*0.021+wz*0.013+1.55*sin(wz*0.024)))
 		relief+=14.0*steep*steep*(1.0-smoothstep(0.04,0.55,fold))
-	return h+shore_relief+roll+relief-ocean_floor
+	return h+shore_relief+roll+relief+lowland_folds(x,z,h,seed)-ocean_floor
 
 # Round corners inherited from the campaign's square cells. Sample the
 # underlying elevations before the seabed and terrain relief are applied.

@@ -171,19 +171,24 @@ static func height(heights: PackedFloat32Array,x: float,z: float,seed: int,river
 		return lerpf(base,shaped,coastal)
 	return base
 
+# Fine-scale dry relief in scene metres. Stream beds, foreshores and flat
+# meadows remain quiet; grass-covered shoulders have smaller rolling ribs
+# and hollows instead of a separate mesh or random miniature peaks.
 static func detail_relief(x: float, z: float, color_height: float, bank: Dictionary, seed: int) -> float:
-	var inland := Visual.smooth((color_height - 0.70) / 2.8)
-	if inland <= 0.0:
-		return 0.0
+	var inland := Visual.smooth((color_height - 0.72) / 3.2)
+	if inland <= 0.0:return 0.0
 	if not bank.is_empty():
-		inland *= Visual.smooth((float(bank.distance) - float(bank.width) * 1.8 - 3.0) / 12.0)
-	var roll := Visual.seeded_smooth(x / 25.0 + 59.1, z / 29.0 + 10.7, seed)
-	var swales := Visual.seeded_smooth(x / 12.5 + 31.0, z / 17.0 + 47.5, seed)
-	var bumps := Visual.seeded_smooth(x / 6.8 + 2.7, z / 8.0 + 19.4, seed)
-	var rise := Visual.smooth((roll * 0.72 + swales * 0.28 - 0.46) / 0.42)
-	var upland := Visual.smooth((color_height - 2.0) / 6.0)
-	var shelf := Visual.smooth((swales * 0.52 + bumps * 0.48 - 0.60) / 0.27)
-	return inland * ((roll - 0.50) * 1.85 + (swales - 0.5) * 1.48 + (bumps - 0.5) * 0.42 + rise * (2.65 + upland * 1.25) + shelf * 1.35)
+		inland *= Visual.smooth((float(bank.distance) - float(bank.width) * 1.8 - 3.0) / 16.0)
+		if inland <= 0.0:return 0.0
+	var roll := Visual.seeded_smooth(x / 27.0 + 59.1, z / 32.0 + 10.7, seed)
+	var swales := Visual.seeded_smooth((x+.38*z) / 19.0 + 31.0, (z-.28*x) / 11.0 + 47.5, seed)
+	var bumps := Visual.seeded_smooth(x / 8.0 + 2.7, z / 9.0 + 19.4, seed)
+	var patches := Visual.smooth((Visual.seeded_smooth(x/70.0+11.0,z/67.0+48.0,seed)-.28)/.46)
+	var shoulder := Visual.smooth((roll * .65 + swales * .35 - .43) / .42)
+	var trough := 1.0-Visual.smooth((swales-.14)/.34)
+	var upland := Visual.smooth((color_height-3.0)/7.0)
+	var uneven := .44+.56*patches
+	return inland*(uneven*((roll-.50)*1.6+(swales-.50)*1.15+shoulder*(2.9+upland*1.35)-trough*.76)+(bumps-.50)*(.29+.32*patches))
 
 static func color_heights(cells: Array,heights: PackedFloat32Array,c: int,r: int,seed: int,graph: Dictionary) -> PackedVector4Array:
 	var river_segments:=segments(cells,heights,c,r,graph);var mouths:=mouths_near(cells,heights,c,r,seed,graph);var center:=Grid.center(c,r)

@@ -136,7 +136,12 @@ static func coast_mask(cells: Array) -> PackedByteArray:
 static func coast_height(heights: PackedFloat32Array,x: float,z: float,seed: int,mask: PackedByteArray) -> float:
 	var c:=clampi(floori((x-Grid.ORIGIN_X)/50.0),0,Grid.COLS-1);var r:=clampi(floori((z-Grid.ORIGIN_Z)/50.0),0,Grid.ROWS-1)
 	var original:=height_at(heights,x,z)
-	if not mask[r*Grid.COLS+c] and original<18.0:return original
+	if not mask[r*Grid.COLS+c] and original<16.0:
+		# The fast interior path shares the same broad hills as the detail
+		# surface. Near 16 the two paths blend instead of making a shelf.
+		var interior:=original+Visual.lowland_folds(x,z,original,seed)
+		if original<=13.0:return interior
+		return lerpf(interior,Visual.base(heights,x,z,seed),smoothstep(13.0,16.0,original))
 	var h:=Visual.base(heights,x,z,seed)
 	if h<34.0:return h
 	var radius:=50.0/SUBDIVISIONS*0.55

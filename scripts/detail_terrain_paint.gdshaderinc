@@ -36,6 +36,13 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
  distant=mix(distant,vec3(0.082,0.095,0.051),woodland*0.55*temperate);
  distant*=mix(vec3(1.0),pasture_sunlight(broad),temperate)*(0.97+0.055*brush+0.015*fine);
 
+ // Short tongues of loose stone trail out of the outcrops; avoid
+ // painting all slopes gray or putting rubble on the wet shore.
+ float talus_pattern=n(vec2(dot(atlas,vec2(.73,.68))*.10,dot(atlas,vec2(-.68,.73))*.27)+vec2(23.,17.));
+ float talus=smoothstep(.22,.62,talus_pattern*.77+pasture.y*.23)
+             *smoothstep(.032,.16,surface_slope)*smoothstep(2.4,6.8,raw_height)
+             *(1.-woodland*.76);
+ distant=mix(distant,distant*vec3(1.13,1.08,.97),talus*.45);
  vec4 ground=vec4(distant,0.5);
  if(near_amount>0.02){
   // Use one warped, rotated continuous projection for the small fibres. Region
@@ -76,7 +83,8 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
    ground=vec4(distant*(0.75+0.78*dot(earth.rgb,vec3(.30,.59,.11))),earth.a);
   }
   float rocky=smoothstep(0.09,0.28,surface_slope+(brush-0.5)*0.10);
-  float gravel=bare*(.33+.67*smoothstep(.37,.69,brush))*(1.-woodland*.65);
+  float gravel=max(bare*(.33+.67*smoothstep(.37,.69,brush))*(1.-woodland*.65),talus*.63);
+  rocky*=.73+.27*smoothstep(.40,.64,brush*.38+talus_pattern*.62);
   if(gravel>0.025){
    vec4 dirt=painted_regions(painted_soil,uv*0.73,region/28.0);
    vec4 grit=texture(scree,uv*0.85+vec2(broad,brush));
@@ -118,7 +126,7 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
  }
  // Larger grains of gravel can catch the light; a lawn cannot look hammered.
  // Reduce slope detail with distance rather than letting it sparkle at RTS zoom.
- float gravel_relief=smoothstep(.40,.82,bare*.64+surface_slope*.80);
+ float gravel_relief=smoothstep(.40,.82,max(bare,talus*.86)*.64+surface_slope*.80);
  float relief_scale=mix(.021,.040,max(gravel_relief,face));
  normal=painted_relief(view_vertex,normal,relief,relief_scale*fine_detail);
  roughness=mix(mix(0.96,0.88,bare),mix(.63,.95,tide),sand);
