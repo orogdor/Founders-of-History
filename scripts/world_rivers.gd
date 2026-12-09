@@ -145,9 +145,9 @@ static func bank_vertex(p: Dictionary,side: Vector2,factor: float,terrain_sample
 	var y:=Terrain.mesh_elevation(terrain_samples,x,z) if not terrain_samples.is_empty() else Terrain.elevation(heights,x,z)
 	return Vector3((x-Grid.WORLD_CENTER_X)*WORLD_SCALE,y+0.075,(z-Grid.WORLD_CENTER_Z)*WORLD_SCALE)
 
-static func bank_strip(surface: SurfaceTool,points: Array,colors: Array,ford_weights:Vector2) -> void:
+static func bank_strip(surface: SurfaceTool,points: Array,colors: Array,ford_weights:Vector2,band:Vector2) -> void:
 	for j in [0,1,2,2,1,3]:
-		surface.set_normal(Vector3.UP);surface.set_color(colors[j]);surface.set_uv(Vector2(ford_weights.x if j<2 else ford_weights.y,0.));surface.add_vertex(points[j])
+		surface.set_normal(Vector3.UP);surface.set_color(colors[j]);surface.set_uv(Vector2(ford_weights.x if j<2 else ford_weights.y,band.x if j%2==0 else band.y));surface.add_vertex(points[j])
 
 static func add_surface(mesh: ArrayMesh,cells: Array,heights: PackedFloat32Array,seed: int,graph: Dictionary={}) -> void:
 	if graph.is_empty():graph=prepare(cells,seed)
@@ -185,8 +185,8 @@ static func add_surface(mesh: ArrayMesh,cells: Array,heights: PackedFloat32Array
 				var inner_a:=bank_vertex(a,sa2,1.0,terrain_samples,heights);var inner_b:=bank_vertex(b,sb2,1.0,terrain_samples,heights)
 				var wet_a:=bank_vertex(a,sa2,1.4,terrain_samples,heights);var wet_b:=bank_vertex(b,sb2,1.4,terrain_samples,heights)
 				var outer_a:=bank_vertex(a,sa2,2.18,terrain_samples,heights);var outer_b:=bank_vertex(b,sb2,2.18,terrain_samples,heights)
-				bank_strip(banks,[inner_a,wet_a,inner_b,wet_b],[Color(bank_a.darkened(.13),.79*fade_a),Color(bank_a,.28*fade_a),Color(bank_b.darkened(.13),.79*fade_b),Color(bank_b,.28*fade_b)],Vector2(ca.z,cb.z))
-				bank_strip(banks,[wet_a,outer_a,wet_b,outer_b],[Color(bank_a,.28*fade_a),Color(bank_a,0.),Color(bank_b,.28*fade_b),Color(bank_b,0.)],Vector2(ca.z,cb.z))
+				bank_strip(banks,[inner_a,wet_a,inner_b,wet_b],[Color(bank_a.darkened(.13),.79*fade_a),Color(bank_a,.28*fade_a),Color(bank_b.darkened(.13),.79*fade_b),Color(bank_b,.28*fade_b)],Vector2(ca.z,cb.z),Vector2(0.,.34))
+				bank_strip(banks,[wet_a,outer_a,wet_b,outer_b],[Color(bank_a,.28*fade_a),Color(bank_a,0.),Color(bank_b,.28*fade_b),Color(bank_b,0.)],Vector2(ca.z,cb.z),Vector2(.34,1.))
 			var pa:=Vector3((float(a.x)-Grid.WORLD_CENTER_X)*WORLD_SCALE,0,(float(a.z)-Grid.WORLD_CENTER_Z)*WORLD_SCALE)
 			var pb:=Vector3((float(b.x)-Grid.WORLD_CENTER_X)*WORLD_SCALE,0,(float(b.z)-Grid.WORLD_CENTER_Z)*WORLD_SCALE)
 			var sa:=Vector3(side_a.x,0,side_a.y)*float(a.width)*WORLD_SCALE

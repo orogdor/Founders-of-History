@@ -1,9 +1,22 @@
 shader_type spatial;
 render_mode cull_disabled, depth_draw_never;
+#include "res://scripts/river_paint.gdshaderinc"
 
 uniform bool high_water=false;
+uniform vec2 world_center=vec2(0.);
+varying vec2 atlas_position;
+
+void vertex() {
+	atlas_position=(MODEL_MATRIX*vec4(VERTEX,1.)).xz*25.+world_center;
+}
+
 void fragment() {
-	ALBEDO = mix(COLOR.rgb,vec3(.59,.53,.398), high_water ? 0. : UV.x*.81);
-	ALPHA = COLOR.a;
-	ROUGHNESS = 0.95;
+	float patches=fluvial_grain(atlas_position*.23);
+	float dry=clamp(UV.y,0.,1.);
+	float damp=(1.-dry)*(.52+.33*patches);
+	vec3 stones=vec3(.59,.53,.398);
+	vec3 bank=mix(COLOR.rgb,stones,high_water ? 0. : UV.x*.74);
+	ALBEDO=bank*mix(vec3(.71,.81,.81),vec3(1.12,1.08,.96),1.-damp);
+	ALPHA=COLOR.a*(.78+.22*smoothstep(.22,.80,patches));
+	ROUGHNESS=mix(.81,.96,dry);
 }

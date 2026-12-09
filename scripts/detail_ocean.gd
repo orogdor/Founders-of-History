@@ -4,7 +4,7 @@ const SHADER=preload("res://scripts/detail_ocean.gdshader")
 const Terrain=preload("res://scripts/detail_terrain.gd")
 const Painted=preload("res://scripts/painted_building_materials.gd")
 
-static func make_material(heights: Array,visual_heights:=PackedVector4Array()) -> ShaderMaterial:
+static func make_material(heights: Array,visual_heights:=PackedVector4Array(),atlas_origin:=Vector2.ZERO) -> ShaderMaterial:
 	var n:=33 if visual_heights.size()==17*17 else 9
 	var image:=Image.create(n,n,false,Image.FORMAT_RF)
 	for z in n:
@@ -15,4 +15,5 @@ static func make_material(heights: Array,visual_heights:=PackedVector4Array()) -
 	Painted.add_water_texture(material)
 	material.set_shader_parameter("ground_heights",ImageTexture.create_from_image(image))
 	material.set_shader_parameter("grid_size",float(n))
+	material.set_shader_parameter("atlas_origin",atlas_origin)
 	return material

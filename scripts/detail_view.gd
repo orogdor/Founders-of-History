@@ -1,4 +1,5 @@
 extends Node3D
+const Grid = preload("res://scripts/campaign_grid.gd")
 const Terrain = preload("res://scripts/detail_terrain.gd")
 const RiverCrossing = preload("res://scripts/period_river_crossing.gd")
 const Landscape = preload("res://scripts/detail_landscape.gd")
@@ -184,7 +185,7 @@ func build(cells: Array, c: int, r: int, terrain_color: Color, biome: String, se
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(225,195)
 	water.mesh = plane
-	water.material_override=cache_host.detail_ocean_for(c,r,heights,visual_heights) if cache_host!=null and cache_host.has_method("detail_ocean_for") else DetailOcean.make_material(heights,visual_heights)
+	water.material_override=cache_host.detail_ocean_for(c,r,heights,visual_heights) if cache_host!=null and cache_host.has_method("detail_ocean_for") else DetailOcean.make_material(heights,visual_heights,Grid.center(c,r))
 	add_child(water)
 	var host:=get_parent()
 	river_segments=host.detail_landscape_for(self,c,r,heights,visual_heights) if host!=null and host.has_method("detail_landscape_for") else Landscape.build(self,cells,c,r,heights,seed,world_heights,river_graph,true,visual_heights)

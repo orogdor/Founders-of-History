@@ -16,12 +16,18 @@ float bank_noise(vec2 p) {
 }
 void fragment() {
 	vec2 atlas=UV;
-	float broad=bank_noise(atlas*.35), gravel=bank_noise(atlas*1.41+4.9);
+	float broad=bank_noise(atlas*.35), gravel=bank_noise(atlas*1.53+4.9);
 	float shore=UV2.x;
-	float shift=(broad-.5)*.24+(gravel-.5)*.07;
-	float inner=smoothstep(-.49,-.20,shore+shift*.2);
-	float outer=1.-smoothstep(-.16+shift,.40+min(shift,0.),shore);
-	float erase=.56+.44*smoothstep(.22,.80,broad*.61+gravel*.39);
-	ALBEDO=COLOR.rgb*(.91+.13*broad+.06*gravel);
-	ALPHA=.74*COLOR.a*inner*outer*erase;
+	float shift=(broad-.5)*.37+(gravel-.5)*.065;
+	float inner=smoothstep(-.51,-.22,shore+shift*.16);
+	float outer=1.-smoothstep(-.13+shift,.38+min(shift,0.),shore);
+	float wet=1.-smoothstep(-.09,.29,shore+(broad-.5)*.12);
+	float mottling=smoothstep(.27,.75,broad*.69+gravel*.31);
+	float ford=clamp(UV2.y,0.,1.);
+	vec3 earth=COLOR.rgb*(.82+.24*broad);
+	vec3 darker=earth*vec3(.72,.80,.79);
+	vec3 damp=mix(earth,darker,wet*.65);
+	vec3 grain=mix(damp,damp*vec3(1.24,1.20,1.15),gravel*(.38+.34*ford));
+	ALBEDO=grain;
+	ALPHA=COLOR.a*inner*outer*(.46+.33*mottling+.10*ford);
 }

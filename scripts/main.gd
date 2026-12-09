@@ -483,11 +483,13 @@ func build_world(saved_world: Dictionary = {}) -> void:
 		mesh_instance.set_surface_override_material(1,river)
 	if mesh.get_surface_count()>2:
 		var banks:=ShaderMaterial.new();banks.shader=load("res://scripts/world_river_banks.gdshader")
+		banks.set_shader_parameter("world_center",Vector2(Grid.WORLD_CENTER_X,Grid.WORLD_CENTER_Z))
 		mesh_instance.set_surface_override_material(2,banks)
 	WorldRivers.set_flood_appearance(mesh_instance,Geography.high_water(float(game.get("time",0.0))))
 	add_child(mesh_instance)
 	var ocean:=MeshInstance3D.new();ocean.mesh=WorldTerrain.build_ocean(mesh)
 	var water:=ShaderMaterial.new();water.shader=load("res://scripts/world_ocean.gdshader")
+	water.set_shader_parameter("world_center",Vector2(Grid.WORLD_CENTER_X,Grid.WORLD_CENTER_Z))
 	PaintedMaterials.add_water_texture(water)
 	ocean.material_override=water;mesh_instance.add_child(ocean)
 	if fantasy_sites.get_parent()==null:add_child(fantasy_sites)
@@ -4036,7 +4038,8 @@ func refresh_world_rivers() -> void:
 	if mesh.get_surface_count()>1:
 		var river:=ShaderMaterial.new();river.shader=load("res://scripts/world_river.gdshader");PaintedMaterials.add_water_texture(river);terrain.set_surface_override_material(1,river)
 	if mesh.get_surface_count()>2:
-		var banks:=ShaderMaterial.new();banks.shader=load("res://scripts/world_river_banks.gdshader");terrain.set_surface_override_material(2,banks)
+		var banks:=ShaderMaterial.new();banks.shader=load("res://scripts/world_river_banks.gdshader")
+		banks.set_shader_parameter("world_center",Vector2(Grid.WORLD_CENTER_X,Grid.WORLD_CENTER_Z));terrain.set_surface_override_material(2,banks)
 	WorldRivers.set_flood_appearance(terrain,ford_flood_active)
 
 func refresh_after_bridge(message:="Sild valmis; jõgi on ületatav.",rebuild_world_rivers:=true) -> void:
@@ -4156,7 +4159,7 @@ func detail_ocean_for(c: int,r: int,heights: Array,visual: PackedVector4Array) -
 		var cached: ShaderMaterial=detail_ocean_cache[key]
 		detail_ocean_cache.erase(key);detail_ocean_cache[key]=cached
 		return cached
-	var material:=DetailOcean.make_material(heights,visual);detail_ocean_cache[key]=material
+	var material:=DetailOcean.make_material(heights,visual,Grid.center(c,r));detail_ocean_cache[key]=material
 	while detail_ocean_cache.size()>60:detail_ocean_cache.erase(detail_ocean_cache.keys()[0])
 	return material
 

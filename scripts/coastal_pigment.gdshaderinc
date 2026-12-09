@@ -56,7 +56,17 @@ vec4 coastal_paint(vec2 atlas, vec2 uv, vec2 dx, vec2 dy, float tide, float mott
 		paint = coast_swatch(layer, uv, dx, dy);
 		if (join > 0.0) paint = mix(paint, coast_swatch((layer + 1) % 9, uv, dx, dy), join);
 	}
-	paint.rgb *= mix(vec3(.60, .65, .68), vec3(1.04, 1.02, .99), tide) * (.86 + .27 * mottle);
+	// Wet sand, wrack and dry strands blend into the existing nine habitats.
+	// Keep the lowest band irregular. An unbroken dark outline looks painted
+	// on top of the map and hides the gently sloped approach to the sea.
+	float wash=.50+.5*sin(dot(atlas,vec2(.056,-.092))+1.8*sin(atlas.y*.088));
+	float tide_wash=clamp(tide+(wash-.5)*.13,0.,1.);
+	float damp=1.-smoothstep(.07,.62,tide_wash);
+	float wrack=smoothstep(.33,.80,mottle*.76+wash*.24)
+	            *smoothstep(.19,.37,tide_wash)*(1.-smoothstep(.45,.64,tide_wash));
+	paint.rgb *= mix(vec3(.73,.80,.81),vec3(1.07,1.04,.98),tide_wash)*(.91+.20*mottle);
+	paint.rgb = mix(paint.rgb,paint.rgb*vec3(.67,.72,.69),wrack*.23);
+	paint.a = mix(paint.a,.48,damp*.34);
 	return paint;
 }
 #endif
