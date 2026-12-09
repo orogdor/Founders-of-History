@@ -236,9 +236,22 @@ func index_fires() -> void:
 
 func blocks_walker(x: float,z: float) -> bool:
 	var point:=Vector2(x,z)
+	for record: Dictionary in detail_tiles:
+		var parent: Node3D=record.node.get_ref()
+		if not is_instance_valid(parent) or not parent.is_visible_in_tree():continue
+		for lair: Node3D in record.items.values():
+			if not is_instance_valid(lair) or not lair.name.begins_with("Lair_"):continue
+			if lair.name not in ["Lair_orc","Lair_goblin"]:continue
+			if Vector2(lair.global_position.x,lair.global_position.z).distance_squared_to(point)>36.*36.:continue
+			for structure: Node3D in lair.get_children():
+				var role:=str(structure.get_meta("village_role",""))
+				if role not in ["hall","home"]:continue
+				var p:=structure.to_local(Vector3(x,structure.global_position.y,z))
+				var limit:=Vector2(3.0,2.1) if role=="hall" or lair.name=="Lair_orc" else Vector2(2.1,1.35)
+				if absf(p.x)<limit.x and absf(p.z)<limit.y:return true
 	for handle: WeakRef in models:
 		var model: Node3D=handle.get_ref()
-		if not is_instance_valid(model) or not model.is_visible_in_tree() or model.is_queued_for_deletion():continue
+		if not is_instance_valid(model) or not model.is_visible_in_tree() or model.is_queued_for_deletion() or model.has_meta("tent_sleepers"):continue
 		var at:=model.global_position
 		if at.y>host.detail_rendered_height(at.x,at.z)+2.5:continue
 		var radius:=clampf(float(Catalog.entry(str(model.get_meta("kind"))).height)*.22,.3,1.3)+.3
@@ -252,7 +265,7 @@ func refresh_overview() -> void:
 	for site: Dictionary in host.game.mythicWorld.sites:
 		if not seen(site):continue
 		var key:="site:%d"%int(site.id);keep[key]=true
-		var stamp:="%s:%s:%s:%s"%[site.kind,site.age,site.settled,site.get("cleared",false)]
+		var stamp:="%s:%s:%s:%s:%s"%[site.kind,site.age,site.settled,site.get("cleared",false),site.get("villageStyle","")]
 		if not overview_nodes.has(key) or overview_nodes[key].get_meta("stamp","")!=stamp:
 			if overview_nodes.has(key):overview_nodes[key].queue_free()
 			var marker:=Habitats.build(site,false);marker.set_meta("stamp",stamp);overview.add_child(marker);overview_nodes[key]=marker;marker.scale=Vector3.ONE*.045
@@ -321,7 +334,7 @@ func refresh_detail(record: Dictionary) -> void:
 	for site: Dictionary in host.game.mythicWorld.sites:
 		if Rules.tile(site)!=record.tile:continue
 		var key:="lair:%d"%int(site.id);keep[key]=true
-		var stamp:="%s:%s:%s"%[site.age,site.settled,site.loot.is_empty()]
+		var stamp:="%s:%s:%s:%s"%[site.age,site.settled,site.loot.is_empty(),site.get("villageStyle","")]
 		if not record.items.has(key) or record.items[key].get_meta("stamp","")!=stamp:
 			if record.items.has(key):record.items[key].queue_free()
 			var lair:=Habitats.build(site,true);lair.set_meta("stamp",stamp);parent.add_child(lair);record.items[key]=lair
@@ -474,7 +487,7 @@ func update_models(stopped: bool,delta:=1.0/60.0) -> void:
 			set_clip(model,clip,stopped,1.0 if walking else float(life.rate))
 			model.set_meta("village_act",str(life.act))
 			# orkid magavad telgis: kohale jõudes peidetakse keha (sõlm ise jääb nähtavaks, et uuendus jätkuks)
-			var inside: bool=site.kind=="orc" and life.act=="sleep" and not walking
+			var inside: bool=site.kind in ["orc","goblin"] and life.act=="sleep" and not walking
 			sleeping_in_tent(model,inside)
 			continue
 		else:
@@ -486,12 +499,12 @@ func update_models(stopped: bool,delta:=1.0/60.0) -> void:
 			x=float(site.x)+sin(phase if patrol else member*2.4)*radius;z=float(site.z)+cos(phase if patrol else member*2.4)*radius+4
 			if site.kind=="orc":
 				var point:=Vector2(x,z)
-				var settled_houses: bool=site.get("settled",false) and int(site.age)>0
-				var spread:=1.35 if settled_houses else 1.0
-				var clearance:=6.0 if settled_houses else 5.0 if site.get("settled",false) else 3.5
-				for tent in 4:
-					var angle:=tent*TAU/4+.4;var center:=Vector2(site.x+cos(angle)*10*spread,site.z+sin(angle)*9*spread)
-					if point.distance_to(center)<clearance:point=center+(point-center).normalized()*clearance
+				for plot: Dictionary in Village.layout(site).plots:
+					var center:=Vector2(site.x,site.z)+Vector2(plot.at)
+					var clearance:=3.7 if plot.role=="hall" else 2.5
+					if point.distance_to(center)<clearance:
+						var delta_to_center:=point-center
+						point=center+(delta_to_center.normalized() if delta_to_center!=Vector2.ZERO else Vector2.DOWN)*clearance
 				var key: String=str(site.id)
 				for other: Vector2 in occupied.get(key,[]):
 					if point.distance_to(other)<1.5:point=other+(point-other).normalized()*1.5

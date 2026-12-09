@@ -103,7 +103,7 @@ func tribe_behaviour() -> void:
 func _initialize() -> void:
 	Grid.set_size(Vector2i(40,40))
 	for r in 40:
-		for c in 40:cells.append({"c":c,"r":r,"land":true,"mountain":false,"river":false,"h":15.0,"biome":"forest" if c%3==0 else "plains"})
+		for c in 40:cells.append({"c":c,"r":r,"land":true,"mountain":false,"river":r in [27,32],"h":15.0,"biome":"forest" if c%3==0 else "plains"})
 	var a:=state();a.erase("mythicWorld");var b:=a.duplicate(true)
 	Rules.ensure(a,cells,[{"c":1,"r":1}]);Rules.ensure(b,cells,[{"c":1,"r":1}])
 	check(JSON.stringify(a.mythicWorld)==JSON.stringify(b.mythicWorld),"World generation is not deterministic")

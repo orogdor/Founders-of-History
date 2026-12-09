@@ -94,14 +94,14 @@ static func adapt(site:Dictionary,key:String)->bool:
 
 # Both settled camps and nomads gather off-camera. Reserves and exchanges are
 # local to the camp and stay in the same save as its injuries and patrols.
-static func sustain_orcs(site: Dictionary,forest: bool,now: float) -> void:
+static func sustain_orcs(site: Dictionary,forest: bool,now: float,watered:=true) -> void:
 	var stores: Dictionary=site.get("campStores",{"food":4.,"wood":4.})
 	var strain:=0.
 	for value: Variant in site.get("naturePressure",{}).values():strain=maxf(strain,float(value))
-	var gathered:=1. if strain>=nature_limit(site) else 3. if forest else 2.
+	var gathered:=1. if not watered or strain>=nature_limit(site) else 3. if forest else 2.
 	stores.food=clampf(float(stores.food)+gathered-1.,0.,24.)
 	stores.wood=minf(24.,float(stores.wood)+(3. if forest else 1.))
-	if float(site.get("combatUntil",0))<=now and float(stores.food)>=2.:
+	if watered and float(site.get("combatUntil",0))<=now and float(stores.food)>=2.:
 		for member: Dictionary in site.members:
 			if float(member.hp)<=0. or float(member.hp)>=float(member.maxHp):continue
 			member.hp=minf(float(member.maxHp),float(member.hp)+8.)

@@ -1,6 +1,6 @@
 extends RefCounted
 const Materials=preload("res://scripts/painted_building_materials.gd")
-const OrcArchitecture=preload("res://scripts/orc_architecture.gd")
+const VillageBuildings=preload("res://scripts/mythic_village_buildings.gd")
 const Village=preload("res://scripts/mythic_village_life.gd")
 static var meshes: Dictionary={}
 static var materials: Dictionary={}
@@ -29,26 +29,17 @@ static func beam(parent: Node3D,a: Vector3,b: Vector3,radius: float) -> void:
 	var direction:=(b-a).normalized()
 	node.quaternion=Quaternion(Vector3.UP,direction)
 
-static func tent(parent: Node3D,at: Vector3,variant: int,settled: bool,age: int,detail: bool) -> void:
-	var home:=OrcArchitecture.dwelling(variant,settled,age,detail)
-	home.position=at
-	# Doors face the shared campfire instead of being randomly turned away.
-	home.rotation.y=atan2(-at.x,-at.z)
-	parent.add_child(home)
-
 static func build(site: Dictionary,detail: bool) -> Node3D:
 	var root:=Node3D.new();root.name="Lair_"+str(site.kind)
 	var kind: String=site.kind
-	if kind=="orc":
-		for i in (4 if detail else 3):
-			var angle:=i*TAU/4+.4
-			var spread:=1.35 if detail and site.get("settled",false) and int(site.get("age",0))>0 else 1.0
-			tent(root,Vector3(cos(angle)*10*spread,0,sin(angle)*9*spread),i,site.get("settled",false),int(site.get("age",0)),detail)
-		for i in 8:rock(root,Vector3(cos(i*TAU/8)*1.6,.15,sin(i*TAU/8)*1.6),Vector3(.38,.3,.3),i)
-		for i in 3:beam(root,Vector3(-1,.3,i*.4-.4),Vector3(1,.3,-i*.4+.4),.15)
-		if detail:
-			var fire:=preload("res://scripts/mythic_effects.gd").fire(.65);fire.position.y=.35;root.add_child(fire)
-	elif kind in ["goblin","dragon","troll","wolf"]:
+	if kind in ["orc","goblin"]:
+		VillageBuildings.new().build(root,site,detail)
+		if detail and kind=="orc":
+			var spot: Vector2=Village.layout(site).fire
+			var fire:=preload("res://scripts/mythic_effects.gd").fire(.65)
+			fire.position=Vector3(spot.x,.35,spot.y);fire.set_meta("ground_home",true);fire.set_meta("ground_offset",.35);root.add_child(fire)
+			for i in 8:rock(root,Vector3(spot.x+cos(i*TAU/8)*1.6,.15,spot.y+sin(i*TAU/8)*1.6),Vector3(.38,.3,.3),i)
+	elif kind in ["dragon","troll","wolf"]:
 		var size:=1.5 if kind=="dragon" else .65 if kind=="wolf" else 1.0
 		# Irregular stone arch, a recessed dark interior and a broken rock roof.
 		for i in 7:

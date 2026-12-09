@@ -1,6 +1,7 @@
 class_name MythicRules
 extends RefCounted
 
+const Water=preload("res://scripts/mythic_water.gd")
 const Tribes=preload("res://scripts/mythic_tribes.gd")
 const VillageLife=preload("res://scripts/mythic_village_life.gd")
 const Catalog=preload("res://scripts/mythic_catalog.gd")
@@ -24,7 +25,10 @@ static func strength_scale(kind: String,now: float) -> float:
 	return 1.35 if hour>=18.0 or hour<6.0 else 0.65
 
 static func ensure(state: Dictionary,grid: Array,starts: Array) -> void:
-	if state.has("mythicWorld"):return
+	Water.classify_lakes(grid)
+	if state.has("mythicWorld"):
+		for site: Dictionary in state.mythicWorld.sites:Water.sync_site(site,grid)
+		return
 	var data:={"version":Catalog.VERSION,"sites":[],"raids":[],"clock":0.0,"time":float(state.get("time",0)),"revision":0}
 	state.mythicWorld=data
 	if grid.is_empty():return
@@ -40,28 +44,34 @@ static func ensure(state: Dictionary,grid: Array,starts: Array) -> void:
 			if distance(cell,city)<4.0:safe=false;break
 		if not safe:continue
 		candidates.append(cell)
+	var banks:=candidates.filter(func(cell):return not cell.get("river",false) and not Water.bank(grid,tile(cell)).is_empty())
+	var wet_banks:=banks.filter(func(cell):return Water.wet_bank(cell))
 	var occupied: Array=state.get("landmarks",[]).duplicate()
 	occupied.append_array(state.get("fantasySites",[]))
 	var scale:=clampf(float(candidates.size())/18000.0,0.25,1.3)
 	for kind: String in Catalog.KINDS:
 		var spec: Dictionary=Catalog.entry(kind)
+		var available: Array=banks if Water.tribe(kind) else candidates
+		if available.is_empty():continue
 		for j in maxi(1,roundi(int(spec.count)*scale)):
-			var pool:=candidates
+			var pool:=available
+			if kind=="goblin" and j%3==1 and not wet_banks.is_empty():pool=wet_banks
 			var neighbour: Dictionary={}
 			if kind=="orc":
-				# Some clans start near another clan, or a goblin cave. The
+				# Some clans start near another clan, or a goblin village. The
 				# common start and occupied-tile exclusions still apply.
 				var neighbours: Array=data.sites.filter(func(other):return other.kind==("goblin" if j%3==0 else "orc"))
 				if not neighbours.is_empty():
 					neighbour=neighbours[posmod(j+int(state.get("seed",1)),neighbours.size())]
-					var local:=candidates.filter(func(cell):
+					var local:=available.filter(func(cell):
 						var d:=distance(cell,neighbour)
 						return d>=3. and d<=4.)
 					if not local.is_empty():pool=local
 			var best: Dictionary={};var score:=-INF
 			# Retain a global fallback for islands or a packed neighbourhood.
-			for attempt in mini(300,candidates.size()):
-				var source:=pool if attempt<150 else candidates
+			var attempts:=mini(300,maxi(40,available.size()))
+			for attempt in attempts:
+				var source:=pool if attempt*2<attempts else available
 				var cell: Dictionary=source[rng.randi_range(0,source.size()-1)]
 				var near:=false
 				for other: Dictionary in occupied:
@@ -77,12 +87,14 @@ static func ensure(state: Dictionary,grid: Array,starts: Array) -> void:
 					if suitability+6.>score:
 						var link:=route(grid,cell,neighbour)
 						if not link.is_empty() and link.size()<=8:suitability+=6.
+				if kind=="goblin" and j%3==1 and Water.wet_bank(cell):suitability+=9.
 				if suitability>score:best=cell;score=suitability
 			if best.is_empty():continue
 			var id: int=data.sites.size()+1
 			var site:=new_site(kind,id,tile(best),int(state.get("seed",1)),int(state.get("ages",[0])[0]))
 			site.clock=rng.randf()*float(spec.interval)*0.45
 			site.x=rng.randf_range(-32.0,32.0);site.z=rng.randf_range(-28.0,28.0)
+			Water.sync_site(site,grid,true)
 			data.sites.append(site);occupied.append(site)
 
 static func new_site(kind: String,id: int,p: Vector2i,seed: int,player_age: int) -> Dictionary:
@@ -212,6 +224,7 @@ static func step(state: Dictionary,grid: Array,dt: float,now: float) -> void:
 		if not site.discovered and Campaign.visible_now(state,0,site):
 			site.discovered=true;event(state,site,"Avastatud: "+Catalog.title(site)+". Olendite atlas · B")
 		site.cooldown=maxf(0,float(site.get("cooldown",0))-dt)
+		Water.supply(site,grid,now)
 		if site.kind=="orc":
 			advance_orcs(state,grid,site,dt)
 			var sample_due:=now>=float(site.get("natureSampleAt",0))
@@ -219,7 +232,7 @@ static func step(state: Dictionary,grid: Array,dt: float,now: float) -> void:
 				event(state,site,"Orkid kaitsevad nüüd suuremat ala: raie või küttimine on nende ümbrust kurnanud.",team)
 			if sample_due:
 				var at:=int(site.r)*Grid.COLS+int(site.c)
-				Tribes.sustain_orcs(site,at>=0 and at<grid.size() and grid[at].get("biome","")=="forest",now)
+				Tribes.sustain_orcs(site,at>=0 and at<grid.size() and grid[at].get("biome","")=="forest",now,not Water.dry(site))
 				if site.settled and now>=float(site.get("barterUntil",0)):
 					for other: Dictionary in data.sites:
 						if other.kind!="orc" or int(other.id)==int(site.id) or not other.settled or not alive(other) or distance(site,other)>4.:continue
@@ -227,7 +240,16 @@ static func step(state: Dictionary,grid: Array,dt: float,now: float) -> void:
 						var path:=route(grid,site,other)
 						if path.is_empty() or path.size()>8:continue
 						if Tribes.barter_orcs(site,other,now):break
+		if site.kind=="goblin" and site.has("waterStore") and now>=float(site.get("nextGatherAt",0.)):
+			site.nextGatherAt=now+30.
+			var stores: Dictionary=site.get("campStores",{"food":4.,"wood":4.})
+			stores.food=clampf(float(stores.food)+(1. if Water.dry(site) else 2.)-1.,0.,24.)
+			stores.wood=minf(24.,float(stores.wood)+1.)
+			site.campStores=stores
 		VillageLife.update_duties(site,now,data.raids)
+		if site.has("workshopTools") and now>=float(site.nextWorkAt):
+			var working: bool=site.members.any(func(member):return member.get("duty","")=="craft")
+			Water.workshop(site,now,not working)
 		if float(site.get("pacifiedUntil",0))>now:continue
 		if site.kind in ["forest_spirit","stone_golem"]:check_extraction(state,site)
 		var radius: float=Catalog.entry(site.kind).radius
@@ -235,7 +257,7 @@ static func step(state: Dictionary,grid: Array,dt: float,now: float) -> void:
 		if radius>0 and float(site.cooldown)<=0:territorial_encounter(state,site,radius,now)
 		if site.kind in ["goblin","wolf","griffin","harpy"] and now>=float(state.get("peaceUntilV276",1200)):
 			site.clock+=dt
-			if float(site.clock)>=float(Catalog.entry(site.kind).interval) and (site.kind!="goblin" or VillageLife.period(now)=="night"):
+			if float(site.clock)>=float(Catalog.entry(site.kind).interval) and (site.kind!="goblin" or (VillageLife.period(now)=="night" and not Water.dry(site))):
 				site.clock=0.0
 				dispatch(state,grid,site,now)
 				if site.kind=="goblin" and site.phase!="away":site.clock=maxf(0.,float(Catalog.entry(site.kind).interval)-60.)
@@ -253,7 +275,7 @@ static func advance_orcs(state: Dictionary,grid: Array,site: Dictionary,dt: floa
 			member.hp=float(stats.hp)*clampf(float(member.hp)/maxf(1,float(member.maxHp)),0,1)
 			member.maxHp=stats.hp;member.damage=stats.damage
 		site.age=age
-	if player_age>=1 and not site.settled:
+	if player_age>=1 and not site.settled and (not site.has("waterStore") or not Water.bank(grid,tile(site)).is_empty()) and (not site.has("waterStore") or not site.has("migration")):
 		if site.has("migration"):site.c=site.homeC;site.r=site.homeR
 		site.settled=true;site.phase="idle";site.erase("migration");site.homeC=site.c;site.homeR=site.r
 		state.mythicWorld.revision+=1
@@ -274,6 +296,8 @@ static func advance_orcs(state: Dictionary,grid: Array,site: Dictionary,dt: floa
 	for attempt in 12:
 		var target:={"c":clampi(int(site.c)+rng.randi_range(-4,4),0,Grid.COLS-1),"r":clampi(int(site.r)+rng.randi_range(-4,4),0,Grid.ROWS-1)}
 		if distance(site,target)<2:continue
+		var cell:=Water.at(grid,tile(target))
+		if site.has("waterStore") and (cell.get("river",false) or Water.bank(grid,tile(target)).is_empty()):continue
 		var occupied:=false
 		for city: Dictionary in state.get("cities",[]):
 			if distance(city,target)<4:occupied=true;break
@@ -426,7 +450,8 @@ static func dispatch(state: Dictionary,grid: Array,site: Dictionary,now: float) 
 	if target.has("tribeTarget"):
 		raid.tribeTarget=target.tribeTarget
 		var camp:=site_by_id(state,int(target.tribeTarget))
-		raid.targetX=float(camp.get("x",0));raid.targetZ=float(camp.get("z",0))+5.
+		var material_door: Vector2=VillageLife.layout(camp).wood
+		raid.targetX=float(camp.get("x",0))+material_door.x;raid.targetZ=float(camp.get("z",0))+material_door.y
 	if site.kind=="goblin" and "carpentry" in site.get("crafts",[]):raid.stepTime=12.
 	if target.has("building"):
 		var building: Dictionary=target.building
@@ -590,7 +615,7 @@ static func resolve_raid(state: Dictionary,raid: Dictionary,site: Dictionary,now
 				if amount>0:stock[key]-=amount;raid.cargo[key]=amount
 			var sample:=Tribes.craft_for_storage(context,raid.cargo,site)
 			if not sample.is_empty():raid.craftSample=sample
-			if not raid.cargo.is_empty():event(state,site,str(city.name)+": goblin varastas laost kaupa. Ta põgeneb koopasse!",int(city.team))
+			if not raid.cargo.is_empty():event(state,site,str(city.name)+": goblin varastas laost kaupa. Ta põgeneb oma külla!",int(city.team))
 		"wolf","griffin":
 			if Policy.sheltering(city):
 				event(state,site,str(city.name)+": varju viidud kari jäi terveks.",int(city.team))

@@ -200,12 +200,18 @@ func refresh_site() -> void:
 	var stopped: bool=host.paused or host.simulation_paused or host.menu_open
 	var can_act:=not party.is_empty() and not stopped
 	var can_attack: bool=can_act and host.game.get("armies",[]).has(party)
-	var stamp:=str([site.phase,Rules.health(site),site.age,site.settled,site.loot,can_act,can_attack,stopped,site.get("pacifiedUntil",0)>float(host.game.time),site.get("naturePressure",{}),site.get("campStores",{}),site.get("crafts",[])])
+	var stamp:=str([site.phase,Rules.health(site),site.age,site.settled,site.loot,can_act,can_attack,stopped,site.get("pacifiedUntil",0)>float(host.game.time),site.get("naturePressure",{}),site.get("campStores",{}),site.get("crafts",[]),site.get("waterStore",0),site.get("workshopTools",0)])
 	if stamp==detail_stamp:return
 	detail_stamp=stamp;name_label.text=Catalog.title(site);portrait.texture=portrait_texture(site.kind,int(site.members[0].variant))
 	var peaceful: bool=float(site.get("pacifiedUntil",0))>float(host.game.time)
 	state_label.text="Rahustatud" if peaceful else "Alistatud" if not Rules.alive(site) else "Küla kaitseb ümbrust" if site.kind=="orc" and site.settled else "Rändab" if site.phase=="migrate" else "Retkel" if site.phase=="away" else "Ärritatud" if int(site.angerTeam)>=0 else "Valvab aaret" if site.kind=="dragon" else "Rahumeelne" if site.kind in ["unicorn","forest_spirit","stone_golem"] else "Valvab pesa"
 	hint.text=Catalog.entry(site.kind).hint
+	if site.kind in ["orc","goblin"] and site.has("waterStore"):
+		var source: Dictionary=site.get("waterSource",{})
+		var water_label: String = {"river":"jõgi","lake":"järv","spring":"allikas"}.get(source.get("kind",""),"puudub")
+		hint.text+="
+Magevesi: %s (%d varus) · tarberiistad: %d."%[water_label,int(site.waterStore),int(site.get("workshopTools",0))]
+		if Rules.Water.dry(site):state_label.text="Magevesi otsas"
 	if site.kind=="orc" and Rules.Tribes.nature_level(site,0)>=Rules.Tribes.nature_limit(site):
 		state_label.text="Valvab sinu tegevuse tõttu suuremat ala"
 	if site.kind=="goblin":
@@ -221,8 +227,8 @@ func refresh_site() -> void:
 	stat("paw",str(living),"Elus olendeid")
 	stat("home","%d · %d"%[int(site.c)+1,int(site.r)+1],"Pesa kaardiruut")
 	if site.kind=="orc":stat("sword","×2",AGES[clampi(int(site.age),0,6)]+" · lähivõitlus ×2, kiviheide vibu /3")
-	if site.kind=="orc" and site.has("campStores"):
-		stat("home","%d / %d"%[int(site.campStores.food),int(site.campStores.wood)],"Orkide varud: toit / puit")
+	if site.kind in ["orc","goblin"] and site.has("campStores"):
+		stat("home","%d / %d"%[int(site.campStores.food),int(site.campStores.wood)],"Küla varud: toit / puit")
 	if site.kind=="goblin" and not site.get("crafts",[]).is_empty():
 		stat("book",str(site.crafts.size()),Rules.Tribes.craft_status(site))
 	for node in action_row.get_children():action_row.remove_child(node);node.queue_free()

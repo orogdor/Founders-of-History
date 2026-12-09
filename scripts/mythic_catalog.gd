@@ -5,7 +5,7 @@ const VERSION := 1
 const VARIANTS := 5
 const KINDS := ["goblin","wolf","griffin","dragon","orc","troll","forest_spirit","bog_beast","stone_golem","harpy","unicorn"]
 const DATA := {
-	"goblin":{"name":"Goblin","home":"Goblinikoobas","habitat":"hills","count":8,"hp":90.0,"damage":5.0,"radius":1.0,"range":8,"interval":360.0,"height":1.3,"color":"8f9a55","hint":"Öösel otsib ligipääsetavat ladu või orkide asulat. Koju jõudnud varas võib kohandada leitud töövõtteid. Kaitsjad saavad varastatud koorma tagasi."},
+	"goblin":{"name":"Goblin","home":"Goblinite küla","habitat":"hills","count":8,"hp":90.0,"damage":5.0,"radius":1.0,"range":8,"interval":360.0,"height":1.3,"color":"8f9a55","hint":"Öösel otsib ligipääsetavat ladu või orkide asulat. Koju jõudnud varas võib kohandada leitud töövõtteid. Kaitsjad saavad varastatud koorma tagasi."},
 	"wolf":{"name":"Hunt","home":"Hundikoobas","habitat":"forest","count":12,"hp":100.0,"damage":8.0,"radius":0.7,"range":6,"interval":300.0,"height":1.0,"color":"aab1b4","hint":"Jahib kaitseta kariloomi. Karjane, piirded ja valvurid kaitsevad karja."},
 	"griffin":{"name":"Grifoon","home":"Grifoonipesa","habitat":"hills","count":5,"hp":650.0,"damage":22.0,"radius":1.0,"range":10,"interval":540.0,"height":2.7,"color":"d4b77a","flying":true,"hint":"Lendab kariloomi jahtima. Vibukütid ja mehitatud tornid peletavad ta eemale."},
 	"dragon":{"name":"Draakon","home":"Draakoni aardekoobas","habitat":"hills","count":3,"hp":2400.0,"damage":60.0,"radius":0.0,"range":24,"interval":600.0,"height":5.5,"color":"bd754d","flying":true,"hint":"Valvab aaret. Rahulikult möödumine on ohutu; ründamine või aarde võtmine vallandab kättemaksu sinu linnale."},
@@ -25,6 +25,7 @@ static func flying(kind: String) -> bool:
 	return bool(entry(kind).get("flying",false))
 
 static func title(site: Dictionary) -> String:
+	if site.kind=="goblin" and site.get("villageStyle","")=="stilt":return "Goblinite sooküla"
 	if site.kind=="orc":return "Orkide küla" if site.get("settled",false) else "Orkide rändlaager"
 	return str(entry(str(site.kind)).home)
 

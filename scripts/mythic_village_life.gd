@@ -8,6 +8,7 @@ extends RefCounted
 ## Päev: 1 mänguminut = 1 tund (sama nagu village_life.gd). Trollid on öised: päeval magavad koopasuul,
 ## öösel söövad lõkke ääres ja lõhuvad kive. Goblinid on samuti pigem öised. Orkid töötavad päeval.
 
+const Plan=preload("res://scripts/mythic_village_plan.gd")
 const Effects=preload("res://scripts/mythic_effects.gd")
 const KINDS:=["orc","goblin","troll"]
 const SPEED:={"orc":1.45,"goblin":1.75,"troll":1.15}
@@ -22,19 +23,7 @@ static func has_life(site: Dictionary) -> bool:
 ## Küla kohad (lõke, istekohad, varud) laagri keskpunkti suhtes.
 static func layout(site: Dictionary) -> Dictionary:
 	var kind:=str(site.kind)
-	if kind=="orc":
-		var s:=1.35 if site.get("settled",false) and int(site.get("age",0))>0 else 1.0
-		var tents: Array=[]
-		for k in 4:
-			var a:=k*TAU/4+.4;var tent:=Vector2(cos(a)*10*s,sin(a)*9*s)
-			tents.append(tent+(-tent).normalized()*4.2)   # ukse ees, lõkke pool
-		return {"fire":Vector2.ZERO,"seat":2.9,"wood":Vector2(cos(.4+PI*.25)*7.6*s,sin(.4+PI*.25)*6.9*s),
-			"rack":Vector2(cos(.4+PI*1.25)*7.6*s,sin(.4+PI*1.25)*6.9*s),"beds":tents,"patrol":15.0*s,
-			"lookout":Vector2(cos(.4+PI*.75)*13*s,sin(.4+PI*.75)*12*s)}
-	if kind=="goblin":
-		return {"fire":Vector2(0,5.5),"seat":1.9,"wood":Vector2(4.6,4.2),"rack":Vector2(-3.8,3.4),
-			"beds":[Vector2(-1.1,-.6),Vector2(1.1,-.6),Vector2(0,-1.4),Vector2(-2.0,.4),Vector2(2.0,.4)],
-			"patrol":10.0,"lookout":Vector2(6.5,10.5)}
+	if kind in Plan.KINDS:return Plan.layout(site)
 	# troll
 	return {"fire":Vector2(0,7.0),"seat":2.9,"wood":Vector2(-5.0,4.6),"rack":Vector2(4.2,3.6),
 		"beds":[Vector2(-1.4,-.4),Vector2(1.4,-.4),Vector2(0,-1.2)],"patrol":12.0,"lookout":Vector2(0,13.0)}
@@ -57,11 +46,14 @@ static func duty(site: Dictionary, member: int, time: float, sentry: int) -> Str
 		if hour<6.0 or hour>=21.0:return "sleep"
 		if hour<8.0 or (hour>=12 and hour<13) or (hour>=18 and hour<19):return "eat"
 		if hour>=17.0:return "sit"
+		if member==((sentry+1)%site.members.size()):return "craft" if hour<15. else "fetch"
 		return ["chop","hides","carry","patrol"][posmod(member+floori(time/1440.),4)]
 	if hour>=8 and hour<17:return "sleep"
 	if hour>=17 and hour<19 or hour>=5 and hour<6:return "eat"
 	if hour>=6 and hour<8 or hour>=19 and hour<21:return "sit"
 	if kind=="troll":return ["smash","carry","patrol"][posmod(floori(time/180.)+member,3)]
+	if member==((sentry+1)%site.members.size()):
+		return "fetch" if fposmod(time,90.)<24. else "craft"
 	return ["loot","sneak","carry","patrol"][posmod(member+floori(time/180.),4)]
 
 static func update_duties(site: Dictionary, time: float, raids: Array) -> void:
@@ -80,7 +72,7 @@ static func update_duties(site: Dictionary, time: float, raids: Array) -> void:
 static func plan(site: Dictionary,member: int,time: float) -> Dictionary:
 	var kind:=str(site.kind);var place:=layout(site)
 	var act:=str(site.members[member].get("duty",""))
-	if act not in ["guard","sit","eat","sleep","chop","smash","hides","loot","carry","patrol","sneak"]:
+	if act not in ["guard","sit","eat","sleep","chop","smash","hides","loot","carry","patrol","sneak","craft","fetch"]:
 		act=duty(site,member,time,watch(site,time))
 	var fire: Vector2=place.fire;var beds: Array=place.beds
 	var goal:=fire;var face:=fire;var clip:="idle";var rate:=1.0
@@ -100,6 +92,12 @@ static func plan(site: Dictionary,member: int,time: float) -> Dictionary:
 			var r: Vector2=place.rack
 			goal=r+(fire-r).normalized()*1.2+Vector2(.5*(member%2*2-1),0);face=r
 			clip="loot" if act=="loot" else "forage";rate=.85
+		"craft":
+			goal=place.get("craft",fire);face=goal+(goal-fire).normalized();clip="work";rate=.76
+		"fetch":
+			var point: Vector2=place.get("water",fire)
+			goal=point if floori((time+member*11.0)/18.)%2==0 else fire+(point-fire).normalized()*float(place.seat)
+			face=point;clip="carry";rate=.8
 		"carry":
 			# kannab koormat varude ja lõkke vahel
 			var leg:=floori((time+member*11.0)/14.0)%2
