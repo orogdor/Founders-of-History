@@ -129,6 +129,19 @@ func run() -> void:
 	check(hits>10 and during_rest==0,"raiumise löögid: %d, puhkehetkel %d" % [hits,during_rest])
 	print("LÖÖKE 30 s jooksul ",hits)
 	c.free()
+	# 8. Pilk: pea pöörab sujuvalt vestluskaaslase poole, aga mitte üle õla selja taha.
+	var h:=person(world,"woman",71);var mh:=Motion.new()
+	h.rotation.y=0.0;h.position=Vector3(40,0,0)
+	var rig=Rig.of(Rig.find_skeleton(h));var hsk:=Rig.find_skeleton(h)
+	mh.look_point=h.global_position+Vector3(3.0,1.6,1.0)   # paremal-ees
+	for f in int(2.0*FPS):mh.apply(h,90.0+f/FPS,false,"talk")
+	var side_yaw:=mh.head_yaw
+	check(side_yaw>0.4 and side_yaw<=Motion.HEAD_LIMIT,"pea peab pöörama vestluskaaslase poole (%.2f)" % side_yaw)
+	mh.look_point=h.global_position+Vector3(0.2,1.6,-3.0)   # selja taga
+	for f in int(2.0*FPS):mh.apply(h,92.0+f/FPS,false,"talk")
+	check(absf(mh.head_yaw)<0.1,"selja taha ei tohi pead väänata (%.2f)" % mh.head_yaw)
+	print("PILK kaaslase poole %.2f rad, selja taha %.2f rad" % [side_yaw,mh.head_yaw])
+	h.free()
 	for x in bad:print("VIGA ",x)
 	print("HUMAN_ROUTINES_OK" if bad.is_empty() else "HUMAN_ROUTINES_VIGU %d" % bad.size())
 	quit(0 if bad.is_empty() else 1)

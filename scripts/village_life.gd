@@ -83,11 +83,13 @@ func refresh_people() -> void:
 			actors[i]=actor
 
 ## Seltskond: jutustajad pööravad näo lähima vestluskaaslase poole, istujad ja sööjad lähedal
-## istuvate keskpunkti poole (nagu lõkke ümber). Eelmise kaadri asukohtade järgi; ainult välimus.
+## istuvate keskpunkti poole (nagu lõkke ümber) ja vaatavad vaheldumisi seltskonna liikmeid.
+## Eelmise kaadri asukohtade järgi; ainult välimus.
 const TALKERS:=["chat","family"]
 const GATHERED:=["eat","rest","sit","idle","learn","hungry","waiting","celebrate"]
 const SOCIAL_RADIUS:=4.0
 func social_facing() -> Dictionary:
+	var now:=float(host.game.time) if host!=null and "game" in host and host.game is Dictionary else 0.0
 	var found: Array=[]
 	for actor in actors:
 		var act:=str(actor.get("activity",""))
@@ -96,15 +98,18 @@ func social_facing() -> Dictionary:
 	var out: Dictionary={}
 	for a in found:
 		var nearest:=SOCIAL_RADIUS*SOCIAL_RADIUS;var partner: Variant=null
-		var sum:=Vector2.ZERO;var count:=0
+		var sum:=Vector2.ZERO;var members: Array=[]
 		for b in found:
 			if a[0]==b[0]:continue
 			var d: float=(a[1] as Vector2).distance_squared_to(b[1])
 			if d>SOCIAL_RADIUS*SOCIAL_RADIUS:continue
-			sum+=b[1];count+=1
+			sum+=b[1];members.append(b[1])
 			if b[2] and d<nearest:nearest=d;partner=b[1]
-		if a[2] and partner!=null:out[a[0]]=partner
-		elif count>0:out[a[0]]=sum/count
+		if a[2] and partner!=null:out[a[0]]={"face":partner,"look":partner}
+		elif not members.is_empty():
+			# vaatab paar sekundit üht, siis teist seltskonna liiget (igaühel oma rütm)
+			var pick:=int(floor(now/(3.0+float(a[0]%3))+float(a[0])*0.7))%members.size()
+			out[a[0]]={"face":sum/members.size(),"look":members[pick]}
 	return out
 
 ## Ajastu vahetus jõuab ka elanike riietesse (set_era muudab midagi ainult siis, kui ajastu muutus).
@@ -314,9 +319,14 @@ func _process(delta: float) -> void:
 		if actor.basket!=null:actor.basket.visible=act=="carry"
 		var motion: HumanMotion=actor.motion
 		var metres:=motion.distance_at(p)
+		motion.look_point=null
 		if not moving and social.has(int(actor.slot)) and root.visible:
-			var toward: Vector2=social[int(actor.slot)]-Vector2(root.position.x,root.position.z)
+			var spot: Dictionary=social[int(actor.slot)]
+			var toward: Vector2=spot.face-Vector2(root.position.x,root.position.z)
 			if toward.length_squared()>0.04:actor.figure.rotation.y=atan2(toward.x,toward.y)
+			# pilk: vestluskaaslane või vaheldumisi keegi seltskonnast (istujatel pea madalamal)
+			var eye: Vector2=spot.look
+			motion.look_point=to_global(Vector3(eye.x,root.position.y+(0.85 if act in GATHERED else 1.55),eye.y))
 		var action:=str(ACTIONS.get(act,""))
 		if act=="work":
 			action=str({"lumber":"chop","quarry":"mine","mine":"mine","farm":"farm","study":"sit","market":"talk","merchant_house":"talk","watchtower":"guard","barracks":"train"}.get(person.get("jobKind",""),"build"))

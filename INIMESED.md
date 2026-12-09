@@ -110,7 +110,8 @@ Kõik siin on ainult välimus: simulatsiooni olekut, töö tempot, toodangut ega
 - **Maas istumine ja söömine**: teegi `sit` eeldab tooli, mida külas pole, seega istuvad elanikud nüüd maas (jalad ees või põlved üleval) ja söövad maas istudes (kauss süles, käsi suhu). Istumiselt söömisele minnes ei tõusta vahepeal püsti; maast kohe minema hakates on üleminek pikem. Istuma laskutakse ja püsti tõustakse eraldi üleminekuga (`activity_sit_ground_down/_up`, tehakse luustikule mängu käivitamisel nagu teisedki `activity_*` klipid).
 - **Kõnnak kiiruse järgi**: kõnd, sörk või jooks valitakse mõõdetud liikumiskiiruse järgi (piirid `JOG_SPEED` 3,7 ja `SPRINT_SPEED` 5,3 m/s); vahetus toimub alles siis, kui uus kiirus püsib 0,4 s.
 - **Sujuv pööramine**: kutsuja annab suuna nagu varem (`rotation.y`), inimene keerab sinna piiratud nurkkiirusega (lühemat teed). Käänakus kaldub keha veidi sissepoole ja pea vaatab pöörde suunda ette (lähemal kui 45 m). Mudelil meta `motion_no_turn` lülitab selle välja.
-- **Seltskond** (`village_life.gd`): vestlejad pööravad näo lähima vestluskaaslase poole, istujad ja sööjad lähedal olijate keskpunkti poole.
+- **Seltskond ja pilk** (`village_life.gd`): vestlejad pööravad näo ja pilgu lähima vestluskaaslase poole; istujad ja sööjad on näoga seltskonna keskele ning vaatavad paar sekundit korraga eri liikmeid. `HumanMotion.look_point` (maailmapunkt) pöörab pead sujuvalt kuni 0,95 rad, selja taha ei väänata.
+- **Kalur** tõstab töörütmi `hold_up` lõigus saagi üles (kala on siis nähtav).
 - **Löögiheli**: raiumise, kaevandamise ja vasardamise heli tuleb ainult löögiklipi löögihetkel (mitte puhkehetkel); ehitaja vasar kõlab puiduna, sepp ja müürsepp kivina/metallina.
 
 | Tegevus | Töörütm (klipid) |
@@ -143,6 +144,7 @@ Ratsanikel jääb senine liigutus. Seelikud on reite küljes pehmemalt, et küki
 Pildid ja testid:
 - `godot --headless --path . -s tests/human_routines.gd` (töörütmid, istumine, kõnnak, pööramine, paus, löögiheli)
 - `godot --path . --resolution 1600x900 -s tests/human_behaviour_showcase.gd -- <kaust>` (töörütmid ajas, `kaitumine.png`)
+- `godot --path . --resolution 1600x900 -s tests/human_social_showcase.gd -- <kaust>` (ringis istujad ja vestlejad, `seltskond.png`)
 - `godot --path . --resolution 1600x900 -s tests/battle_fallen.gd -- <kaust>` (lahingus langemine, `lahing_langemine.png`)
 - `godot --path . --resolution 1600x900 -s tests/battle_live_view.gd -- <kaust>` (päris mängu välilahing: tabamused, surmaliigutus, langenud; `FOH_BATTLE_ZOOM=16` lähivaateks)
 - `godot --headless --path . -s tests/human_motion_bench.gd` (150 inimese liigutuste arvutuse aeg kaadris)

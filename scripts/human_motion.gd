@@ -221,6 +221,12 @@ const TURN_RATE_MOVING:=9.0
 const TURN_RATE_STILL:=8.0
 const TURN_MAX_SPEED:=7.5
 const ACCENT_DISTANCE:=45.0
+## Pilk: kutsuja võib anda maailmapunkti (nt vestluskaaslase pea), kuhu inimene vaatab.
+## null = vaatab otse. Pea pöörab sujuvalt ja kuni HEAD_LIMIT radiaani keha suhtes.
+var look_point: Variant=null
+var head_yaw:=0.0
+var head_pitch:=0.0
+const HEAD_LIMIT:=0.95
 const PACED:=["walk","jog","sprint"]
 ## Löögiheli: tegevused ja klipid ning löögi hetk klipi pikkuse osana (impact=true sel kaadril).
 const IMPACT_ACTIONS:=["chop","mine","build","forge"]
@@ -237,7 +243,7 @@ func apply(model: Node,time: float,moving: bool,action: String="",work_rate:=1.0
 	turn_time=time
 	if model is Node3D and not model.has_meta("motion_no_turn"):turn(model,dt,moving)
 	animate_pose(model,skeleton,time,moving,action,work_rate,metres)
-	if model is Node3D:accent(model,skeleton,moving)
+	if model is Node3D:accent(model,skeleton,moving,dt)
 	if model is Node3D and (support.is_valid() or action=="carry"):
 		contacts.adjust(model,skeleton,support,action=="carry",moving)
 
@@ -262,13 +268,24 @@ func turn(model: Node3D,dt: float,moving: bool) -> void:
 
 ## Väikesed lisaliigutused animatsiooni peale: käänakus kallutab keha sissepoole ja pea vaatab
 ## pöörde suunda ette.
-func accent(model: Node3D,skeleton: Skeleton3D,moving: bool) -> void:
+func accent(model: Node3D,skeleton: Skeleton3D,moving: bool,dt:=1.0/30.0) -> void:
 	var rig: Variant=Rig.of(skeleton)
 	if rig==null or not model.is_visible_in_tree():return
 	var pending:=wrapf(target_yaw-float(visual_yaw if visual_yaw!=null else target_yaw),-PI,PI)
 	var lean:=clampf(-turn_rate*maxf(speed_average,1.2)*0.03,-0.16,0.16) if moving else 0.0
-	var look:=clampf(pending*0.55,-0.55,0.55)
-	if absf(lean)<0.004 and absf(look)<0.01:return
+	# pilgu suund keha suhtes (sujuvalt); pöörde ettevaatamine liidetakse
+	var want_yaw:=0.0;var want_pitch:=0.0
+	if look_point is Vector3 and not moving:
+		var local:Vector3=model.global_transform.affine_inverse()*(look_point as Vector3)
+		var flat:=Vector2(local.x,local.z).length()
+		if flat>0.05:
+			want_yaw=clampf(atan2(local.x,local.z),-HEAD_LIMIT,HEAD_LIMIT)
+			want_pitch=clampf(atan2(local.y-1.0,flat),-0.35,0.3)   # silmad ~1 m kõrgusel mudeli ühikutes
+			if absf(atan2(local.x,local.z))>2.3:want_yaw=0.0   # selja taga: ei väänata kaela
+	var follow:=1.0-exp(-clampf(dt,0.0,0.2)*5.0)
+	head_yaw=lerpf(head_yaw,want_yaw,follow);head_pitch=lerpf(head_pitch,want_pitch,follow)
+	var look:=clampf(pending*0.55+head_yaw,-HEAD_LIMIT,HEAD_LIMIT)
+	if absf(lean)<0.004 and absf(look)<0.01 and absf(head_pitch)<0.01:return
 	var camera:=model.get_viewport().get_camera_3d()
 	if camera!=null and camera.global_position.distance_squared_to(model.global_position)>ACCENT_DISTANCE*ACCENT_DISTANCE:return   # kaugelt ei paista
 	var to_skeleton:=skeleton.global_transform.basis.inverse()*model.global_transform.basis
@@ -279,6 +296,9 @@ func accent(model: Node3D,skeleton: Skeleton3D,moving: bool) -> void:
 	if absf(look)>=0.01 and rig.index.has("head"):
 		if rig.index.has("neck"):turns.append([int(rig.index["neck"]),up,look*0.4])
 		turns.append([int(rig.index["head"]),up,look*0.6])
+	if absf(head_pitch)>=0.01 and rig.index.has("head"):
+		var side:=(to_skeleton*Vector3.RIGHT).normalized()
+		turns.append([int(rig.index["head"]),side,-head_pitch])
 	var frames: Array=[]
 	for t in turns:frames.append(skeleton.get_bone_global_pose(t[0]).basis.orthonormalized())
 	for i in turns.size():
