@@ -1,6 +1,8 @@
 #include "res://scripts/coastal_pigment.gdshaderinc"
 #include "res://scripts/landscape_pasture.gdshaderinc"
 global uniform float founders_autumn;
+// R grass crowns, G loose earth, B gravel. Linear heights, not color.
+uniform sampler2D ground_micro_height : hint_default_white, repeat_enable, filter_linear_mipmap;
 
 float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(h(i),h(i+vec2(1.0,0.0)),f.x),mix(h(i+vec2(0.0,1.0)),h(i+vec2(1.0,1.0)),f.x),f.y);}
@@ -100,7 +102,12 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
   if(gravel>0.025){
    vec4 dirt=painted_regions(painted_soil,uv*0.73,region/28.0);
    vec4 grit=texture(scree,uv*0.85+vec2(broad,brush));
-   ground=mix(ground,mix(dirt,grit,0.42),gravel*0.73);
+   vec4 soil_cover=mix(dirt,grit,0.42);
+   // Pigment and height change together in the mottled transition.
+   // Taller clumps break up the soil edge, but the biome mask still wins.
+   float soil_weight=gravel*.73;
+   float height_edge=(soil_cover.a-ground.a)*smoothstep(.02,.24,soil_weight)*(1.-soil_weight);
+   ground=mix(ground,soil_cover,clamp(soil_weight+height_edge*.39,0.,1.));
   }
   if(rocky>0.025){
    vec4 rock=texture(limestone,vec2(point.x*.12+point.y*.067,surface_height*.42+point.y*.09));
@@ -177,7 +184,22 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
  // Reduce slope detail with distance rather than letting it sparkle at RTS zoom.
  float gravel_relief=smoothstep(.40,.82,max(bare,talus*.86)*.64+surface_slope*.80);
  float relief_scale=mix(.021,.040,max(gravel_relief,face));
- normal=painted_relief(view_vertex,normal,relief,relief_scale*fine_detail);
+ float micro_fade=(1.-smoothstep(28.,111.,distance_to_camera))
+                  *smoothstep(.95,3.8,raw_height)*(1.-sand)*(1.-face);
+ float grit_mix=clamp(gravel_relief*.78+talus*.38,0.,1.);
+ vec2 plate_uv=brush_point/vec2(6.8,7.3)+vec2(broad,pasture.y)*.71;
+ vec2 plate_dx=dFdx(plate_uv), plate_dy=dFdy(plate_uv);
+ if(micro_fade>.008){
+  vec3 height_plate=textureGrad(ground_micro_height,plate_uv,plate_dx,plate_dy).rgb
+                    -vec3(.48,.44,.42);
+  float grain=mix(mix(height_plate.r,height_plate.g,clamp(bare*.72+woodland*.51,0.,1.)),height_plate.b,grit_mix);
+  float exposed_grain=clamp(grain*1.35,-.24,.34);
+  relief+=exposed_grain*micro_fade*(2.65+grit_mix*1.05);
+  // Small pits hold a little cool pigment; dry crowns catch warmer light.
+  surface*=1.+grain*micro_fade*(.25+grit_mix*.28);
+  surface+=vec3(.054,.044,.024)*smoothstep(.065,.30,grain)*micro_fade*(.47+.53*grit_mix);
+ }
+ normal=painted_relief(view_vertex,normal,relief,relief_scale*max(fine_detail,micro_fade*.89));
  roughness=mix(mix(0.96,0.88,bare),mix(.63,.95,tide),sand);
  float seasonal_mix=founders_autumn*temperate*(1.0-sand)*(1.0-face)*smoothstep(0.22,0.72,windrow);
  return surface*mix(vec3(1.0),vec3(1.12,0.91,0.74),seasonal_mix);

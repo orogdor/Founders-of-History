@@ -41,6 +41,19 @@ static func mesh_for(kind:String)->Mesh:
 		else:
 			Flora.head(builder,tip,rng.randf_range(.105,.175),.068,gold)
 			if i%3==0:Flora.head(builder,tip-d*.18-Vector3.UP*.10,.088,.048,gold.darkened(.07))
+	# A few broken leaves and seed husks sit below the taller silhouettes.
+	# Part of the existing mesh surface, so it adds no second draw batch.
+	for j in 9:
+		var offset:=Vector3(cos(j*2.39996),0.,sin(j*2.39996))
+		var at:=offset*sqrt(rng.randf())*Vector3(1.34,0.,.86)+Vector3.UP*.075
+		var forward:=offset.rotated(Vector3.UP,rng.randf_range(-.7,.7))*rng.randf_range(.075,.16)
+		var flap:=forward.rotated(Vector3.UP,PI*.5)*.37
+		var crease:=at+Vector3.UP*.034
+		var tint:=Color("8e8050").lerp(Color("b4a171"),rng.randf())
+		Flora.triangle(builder, at-forward,at+flap,crease,tint.darkened(.13))
+		Flora.triangle(builder, crease,at+flap,at+forward,tint)
+		Flora.triangle(builder, at-forward,crease,at-flap,tint)
+		Flora.triangle(builder, crease,at+forward,at-flap,tint.lightened(.10))
 	var mesh:=builder.commit()
 	meshes[kind]=mesh
 	return mesh

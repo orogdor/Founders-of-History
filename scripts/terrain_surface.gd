@@ -187,7 +187,7 @@ static func apply_paint(surface: Resource, job: Dictionary, images: Dictionary) 
 		var path := CAMPAIGN_PAINT + family + ".webp" if job.campaign and family != "sand" else DETAIL_PAINT + family + "_atlas.png"
 		surface.set_shader_param("painted_" + family, load(path))
 	surface.set_shader_param("painted_stone", load(CAMPAIGN_PAINT + "stone.webp"))
-	for family: String in ["wild_grass", "limestone", "scree"]:
+	for family: String in ["wild_grass", "limestone", "scree", "ground_micro_height"]:
 		surface.set_shader_param(family, load(NATURE_PAINT + family + ".png"))
 	# The extension adds a checker preview when its built-in texture array is empty.
 	surface.show_checkered = false
