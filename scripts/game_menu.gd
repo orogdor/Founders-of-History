@@ -38,6 +38,7 @@ var heading: Label
 var back_button: Button
 var create_world_button: Button
 var home: GridContainer
+var uduoru_tile: Button
 var new_tile: Button
 var title_tile: Button
 var exit_tile: Button
@@ -134,6 +135,7 @@ func _ready() -> void:
 	home=GridContainer.new();home.columns=1;home.add_theme_constant_override("h_separation",9);home.add_theme_constant_override("v_separation",7);content.add_child(home)
 	continue_button=tile("Jätka","v306_play",continue_game,true)
 	new_tile=tile("Uus mäng","v263_cmd_explore",func():show_page(world_body,"Uus mäng"))
+	uduoru_tile=tile(tr("Uduoru Pass · 25 min"),"v306_card_journal",host.start_uduoru)
 	tile("Salvestused","v306_card_journal",func():refresh_slots();show_page(saves_body,"Salvestused"))
 	tile("Seaded","v306_settings",func():show_page(options_body,"Seaded"))
 	title_tile=tile("Peamenüü","v263_bld_hall",func():open_menu(true))
@@ -360,6 +362,7 @@ func show_page(page: Control,title: String) -> void:
 
 func show_home() -> void:
 	new_tile.visible=at_title
+	uduoru_tile.visible=at_title
 	exit_tile.visible=at_title
 	title_tile.visible=not at_title
 	controls_body.visible=not at_title
@@ -616,6 +619,9 @@ func slot_path(index: int) -> String:
 
 func refresh_slots() -> void:
 	for child in slots.get_children():slots.remove_child(child);child.queue_free()
+	var uduoru_path:String=host.UDUORU_SAVE_FILE
+	if FileAccess.file_exists(uduoru_path) or FileAccess.file_exists(uduoru_path+".bak"):
+		add_button(slots,tr("Load Uduoru autosave"),host.load_partial.bind(uduoru_path))
 	for index in range(1,4):
 		var row:=HBoxContainer.new();row.add_theme_constant_override("separation",6);slots.add_child(row)
 		var path:=slot_path(index);var data: Variant=host.read_partial_json(path) if FileAccess.file_exists(path) else null

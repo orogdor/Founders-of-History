@@ -2,6 +2,7 @@ extends PanelContainer
 
 const ActionArt=preload("res://scripts/ui_action_art.gd")
 
+const Uduoru=preload("res://scripts/uduoru_opening.gd")
 const Projects = preload("res://scripts/neighbourhood_projects.gd")
 const BuildFeedback = preload("res://scripts/build_feedback.gd")
 const CityNeeds = preload("res://scripts/city_needs.gd")
@@ -122,7 +123,7 @@ func make_button() -> Button:
 func relayout(viewport: Vector2, scale: float) -> void:
 	layout_width = minf(350.0 * maxf(0.86, scale), viewport.x * (0.62 if viewport.x<720.0 else 0.43))
 	rows.custom_minimum_size.x = layout_width - 24.0
-	actions.vertical = layout_width < 260.0
+	actions.vertical = layout_width < (340.0 if menu_phase=="uduoru" else 260.0)
 	position = Vector2(viewport.x - layout_width - 12.0, 113.0 if viewport.x<720.0 else maxf(56.0, 68.0 * scale))
 	size = Vector2(layout_width, 0.0)
 	var body_size := clampi(roundi(16.0 * scale), 13, 21)
@@ -145,6 +146,9 @@ func _process(delta: float) -> void:
 	if refresh_elapsed < refresh_interval and visible and menu_phase != "placement":
 		return
 	refresh_elapsed = 0.0
+	if host.game.has("uduoru") and not host.game.uduoru.get("dismissed",false) and not host.detail_inspection:
+		show_uduoru()
+		return
 	var city: Dictionary = host.current_build_context()
 	var tracked := str(city.get("trackedNeighbourhood",""))
 	if Projects.PLANS.has(tracked) and int(city.team)==0 and (not host.detail_inspection or host.can_build_on_detail()):
@@ -170,6 +174,9 @@ func _process(delta: float) -> void:
 	show_settlement(city)
 
 func focus_project() -> void:
+	if menu_phase=="uduoru":
+		focus_uduoru_village()
+		return
 	if project_anchor.is_empty():return
 	if not host.detail_mode:host.toggle_detail()
 	if host.can_build_on_detail():
@@ -179,7 +186,9 @@ func focus_project() -> void:
 		host.update_camera()
 
 func dismiss_panel() -> void:
-	if menu_phase=="project":
+	if menu_phase=="uduoru":
+		host.game.uduoru.dismissed=true
+	elif menu_phase=="project":
 		host.current_build_context().erase("trackedNeighbourhood")
 	else:
 		host.game.openingGuideDismissed=true
@@ -187,6 +196,8 @@ func dismiss_panel() -> void:
 
 func show_project(city: Dictionary, id: String) -> void:
 	menu_phase="project"
+	project_focus.tooltip_text="Näita kvartalit detailkaardil"
+	project_focus.accessibility_name=project_focus.tooltip_text
 	var plan: Dictionary=Projects.PLANS[id]
 	var state:=Projects.progress(id,Projects.survey(city.economy.buildings))
 	project_anchor=state.anchor
@@ -547,6 +558,7 @@ func guide_art(label: String) -> String:
 	return str(GUIDE_ART.get(label,"build"))
 
 func set_buttons(a: String, action_a: Callable, b: String, action_b: Callable) -> void:
+	actions.vertical=layout_width < (340.0 if menu_phase=="uduoru" else 260.0)
 	primary_action = action_a
 	secondary_action = action_b
 	primary.visible = not a.is_empty()
@@ -560,3 +572,71 @@ func set_buttons(a: String, action_a: Callable, b: String, action_b: Callable) -
 		ActionArt.decorate(button,guide_art(label),19)
 	actions.visible = primary.visible or secondary.visible
 	size = Vector2(layout_width, 0.0)
+
+func show_uduoru()->void:
+	var s:Dictionary=host.game.uduoru
+	var town:=Uduoru.city_for(host.game)
+	if town.is_empty():
+		hide()
+		return
+	menu_phase="uduoru"
+	var now:=floori(float(s.time))
+	var time:="%d:%02d" % [now/60,now%60]
+	var stats:=tr("%s / 25:00 · %d delivered · %d lost") % [time,int(s.arrived),int(s.lost)]
+	var stock:Dictionary=town.economy.realms[0].resources
+	stats+="\n"+tr("Imported: %d wood / %d food · Pantry: %d food") % [roundi(float(s.wood)),roundi(float(s.food)),roundi(CityNeeds.food_total(stock))]
+	if s.plan=="":
+		set_panel(tr("Uduoru Pass"),
+			tr("The cliff shelters Uduoru. Goblin patrols threaten the road and town stores. Take two workers off their jobs to escort caravans, or spend 18 wood and 8 stone on a watchtower. Keep Uduoru supplied for 25 minutes."),
+			stats,false)
+		set_buttons(tr("Escort caravans"),host.choose_uduoru.bind("trade"),tr("Build watchtower"),host.choose_uduoru.bind("watch"))
+	elif s.complete:
+		var close:=tr("Opening complete. Store raids: %d; stopped by the watch: %d. Continue in the same city.") % [int(s.get("stockRaids",0)),int(s.get("stockSaved",0))]
+		set_panel(tr("Uduoru · Opening review"),close,stats)
+		set_buttons(tr("Return to the pass"),Uduoru.focus.bind(host),"",Callable())
+	else:
+		var note:=""
+		match str(s.event):
+			"trade_order":note=tr("The first caravan leaves in 30 seconds. Two escorts leave their city jobs while each caravan is on the road.")
+			"tower_order","tower_wait":
+				var tower:=Uduoru.tower_for(town)
+				note=tr("The builders are preparing the pass. Traders will wait for a staffed watchtower.")
+				if not tower.is_empty() and float(tower.get("materialsRemaining",0.))>0.:
+					note+=" "+tr("Materials still to carry: %d.") % ceili(float(tower.materialsRemaining))
+			"staff_tower":note=tr("The tower is ready, but the caravan waits for one guard. Use the defense labor priority to assign one.")
+			"moving":
+				var hold:=int(s.get("reserved",0))
+				var arrival:=maxi(0,ceili(float(s.trip.end)-float(s.time)))
+				note=tr("Caravan reaches the market in %d s. Workers away: %d.") % [arrival,hold]
+				if int(s.trip.number)%3==0:
+					note+=" "+tr("Goblin patrol at the pass. This trip needs two escorts or an occupied watchtower.")
+			"safe_delivery":note=tr("The goblin patrol turned back. The cargo arrived intact.")
+			"ambush":note=tr("A goblin patrol took the cargo. The trader escaped, but the next trip must wait.")
+			"stock_raid":note=tr("A patrol slipped past the unguarded pass and took up to 12 wood and 8 food from town.")
+			"town_safe":note=tr("The watch saw off a patrol before it could reach the town stores.")
+			"delivered":note=tr("The cargo is in the city stores. Next departure in %d s.") % maxi(0,ceili(float(s.next)-float(s.time)))
+			"market_closed":note=tr("The market cannot unload goods. Reopen or rebuild it to resume deliveries.")
+		var title_:=tr("Uduoru · Trade first") if s.plan=="trade" else tr("Uduoru · Watch first")
+		set_panel(title_,note,stats,false)
+		if s.plan=="trade":
+			var toggle:=tr("Use 2 escorts next trip") if int(s.escort)==0 else tr("No escort next trip")
+			set_buttons(toggle,toggle_uduoru_escort,tr("Show pass"),Uduoru.focus.bind(host))
+		else:
+			set_buttons(tr("Show pass"),Uduoru.focus.bind(host),"",Callable())
+	if int(s.get("village",{}).get("id",-1))>=0:
+		project_focus.show()
+		project_focus.tooltip_text=tr("Show goblin village")
+		project_focus.accessibility_name=project_focus.tooltip_text
+
+func toggle_uduoru_escort()->void:
+	var s:Dictionary=host.game.get("uduoru",{})
+	if s.is_empty() or s.plan!="trade" or s.complete:return
+	s.escort=2 if int(s.escort)==0 else 0
+	show_uduoru()
+
+func focus_uduoru_village()->void:
+	var target:Dictionary=host.game.get("uduoru",{}).get("village",{})
+	if target.is_empty():return
+	if host.detail_mode:host.toggle_detail()
+	host.selected=Vector2i(target.c,target.r)
+	host.open_selected_tile()

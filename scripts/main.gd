@@ -190,6 +190,8 @@ const Setup = preload("res://scripts/match_setup.gd")
 var pending_size := 2
 var pending_teams := 4
 var pending_colors: Array = Setup.PALETTE.duplicate()
+const Uduoru=preload("res://scripts/uduoru_opening.gd")
+var pending_uduoru:=false
 var pending_world_type := "tectonic"
 var world_source_lock:=Mutex.new()
 var world_source_key: Array=[]
@@ -316,6 +318,7 @@ var selected_world: Dictionary = {}
 var pending_load: Dictionary = {}
 var pending_from_backup := false
 const SAVE_FILE := "user://kuningriigid_godot_partial_v1.json"
+const UDUORU_SAVE_FILE := "user://founders_uduoru_autosave.json"
 const FortProfile=preload("res://scripts/fortification_profile.gd")
 const FortModels=preload("res://scripts/fortification_models.gd")
 const WallDraw=preload("res://scripts/wall_draw.gd")
@@ -2866,6 +2869,7 @@ func _process(delta: float) -> void:
 		var strength := 0.64 + 0.21 * sin(wind_time * 0.17)
 		RenderingServer.global_shader_parameter_set(&"founders_wind", Vector4(cos(heading), sin(heading), strength, wind_time))
 	DetailView.poll_nature_assets();DetailGroundMaterial.poll()
+	if game.has("uduoru") and not menu_open:Uduoru.show_scene(self)
 	if is_instance_valid(detail_loading_overlay):
 		var view_id:=detail_root.get_instance_id() if detail_mode and is_instance_valid(detail_root) else 0
 		if view_id!=detail_loading_view_id:
@@ -2893,6 +2897,7 @@ func _process(delta: float) -> void:
 		return
 	elapsed += delta
 	game.time = elapsed
+	if game.has("uduoru") and Uduoru.update(game,delta):update_resources_status()
 	tick_living_map()
 	update_daylight()
 	Diplomacy.tick(game,delta)
@@ -3200,11 +3205,36 @@ func _process(delta: float) -> void:
 
 func start_generation() -> void:
 	if generation_thread!=null:return
+	pending_uduoru=false
 	if detail_mode:toggle_detail()
 	pending_tempo=tempo_select.get_item_metadata(tempo_select.selected)
 	var value:=seed_input.text.strip_edges()
 	var world_seed:=Campaign.seed_from_text(value) if not value.is_empty() else (randi() & 0x7fffffff)
 	begin_world_generation(world_seed)
+
+func start_uduoru() -> void:
+	if generation_thread!=null:return
+	if detail_mode:toggle_detail()
+	pending_uduoru=true
+	pending_size=2;pending_teams=2
+	pending_colors=Setup.PALETTE.duplicate()
+	pending_difficulty="normal";pending_world_type="tectonic"
+	pending_tempo=tempo_select.get_item_metadata(0)
+	seed_input.text=str(Uduoru.SEED)
+	begin_world_generation(Uduoru.SEED)
+
+func choose_uduoru(plan:String) -> bool:
+	if not Uduoru.choose(game,plan):return false
+	var city:=Uduoru.city_for(game)
+	if plan=="watch":
+		city.laborPriority="defense"
+		var runtime:=ensure_city_runtime(city)
+		runtime.nav.rebuild(city.economy.buildings,city.world.resources)
+		if detail_mode and player==Uduoru.TILE:
+			detail_root.sync_buildings(city,DetailView.Period.campaign_age(game,0))
+	if simulation_paused:toggle_simulation_pause()
+	update_resources_status()
+	return true
 
 func begin_world_generation(world_seed: int,saved_world: Dictionary={}) -> void:
 	campaign_pick.clear()
@@ -3271,6 +3301,8 @@ static func finish_geography(data: Dictionary,value: int,world_type: String) -> 
 	data.grid = prepare_geography(data.heights,value,data.coastal_starts,world_type)
 
 func finish_generation(data: Dictionary) -> void:
+	var enter_uduoru:=pending_uduoru and pending_load.is_empty()
+	pending_uduoru=false
 	background_city_cursor=0;city_marker_clock=0.0;background_city_credit=0.0
 	resident_simulation=preload("res://scripts/settlement_residents.gd").new()
 	generation_thread.wait_to_finish()
@@ -3350,7 +3382,13 @@ func finish_generation(data: Dictionary) -> void:
 		apply_loaded_game()
 	else:
 		autosave_suspended=false
-		update_status("Uus maailm valmis; vali asunikule sihtkoht.")
+		if enter_uduoru and Uduoru.start(self):
+			simulation_paused=true
+			simulation_pause_button.text="Jätka mängu"
+		elif enter_uduoru:
+			update_status(tr("The Uduoru scenario could not find a valid starting site."))
+		else:
+			update_status("Uus maailm valmis; vali asunikule sihtkoht.")
 	game_hud.game_menu.finish_world_loading()
 
 func _exit_tree() -> void:
@@ -4293,6 +4331,7 @@ func run_autosave() -> void:
 		autosave_pending=false
 
 func save_partial(automatic := false,destination: String=SAVE_FILE) -> bool:
+	if destination==SAVE_FILE and game.has("uduoru"):destination=UDUORU_SAVE_FILE
 	if automatic and autosave_suspended:return false
 	if paused or game.is_empty():
 		update_status("Oota maailma loomise lõpetamist.")
@@ -4753,6 +4792,7 @@ func update_resources_status() -> void:
 
 
 func generation_failed(message: String) -> void:
+	pending_uduoru=false
 	if generation_thread!=null and generation_thread.is_started():generation_thread.wait_to_finish()
 	generation_thread=null
 	pending_load={}

@@ -86,6 +86,9 @@ static func allocate(state: Dictionary,city: Dictionary) -> void:
 	var stock: Dictionary=realm.resources
 	var dependents:=int(city.get("residentLife",{}).get("children",0))
 	var budget:=maxf(0,float(realm.pop)-dependents)
+	var scenario:Dictionary=state.get("uduoru",{})
+	if not scenario.is_empty() and int(city.get("id",-2))==int(scenario.city) and int(city.team)==0:
+		budget=maxf(0.,budget-float(scenario.get("reserved",0.)))
 	if realm.get("needsShortage",realm.get("foodShortage",false) or realm.get("waterShortage",false)):budget=minf(budget,maxf(3,budget*0.75))
 	var battle: Variant=state.get("battle")
 	if battle is Dictionary and battle.get("civilianCityId")!=null and battle.get("civilianCityId")==city.get("id"):
