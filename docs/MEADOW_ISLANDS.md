@@ -1,0 +1,4 @@
+# Open meadows at strategy distance
+Seeded crescents of broad flowering plants, tall seed heads and exposed stone give open grassland and steppe recognizable patches. Ordinary grass is slightly reduced where these groups are placed. A streamed outer tile adds at most two mesh batches; each plant family is one cached single-surface mesh. Warm grazing ridges and darker damp hollows use the continuous existing terrain-paint fields, not tile-relative patterns. No saved state, resources or collisions are introduced. The existing road, footpath, plot, water and deposit masks keep the decorative groups out of gameplay routes and sites.
+
+`godot --headless --path . -s tests/meadow_islands.gd` runs the seeded placement, mask, mesh and peripheral budget checks. `godot --path . --rendering-method gl_compatibility -s tests/landscape_showcase.gd -- out/meadow meadow` takes fixed screenshots from the real game in grassland and steppe.

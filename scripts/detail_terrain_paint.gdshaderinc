@@ -39,6 +39,15 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
  distant=mix(distant,vec3(0.082,0.095,0.051),woodland*0.55*temperate);
  distant*=mix(vec3(1.0),pasture_sunlight(broad),temperate)*(0.97+0.055*brush+0.015*fine);
 
+ // In open meadows, broad damp greens and straw-colored shoulders
+ // survive strategy distance instead of relying on tiny grass textures.
+ float open_meadow=temperate*(1.-forest_core)*smoothstep(2.4,6.1,raw_height);
+ float grasses=smoothstep(.40,.69,broad*.61+pasture.y*.32+brush*.07);
+ float hollows=1.-smoothstep(.19,.42,broad*.73+brush*.27);
+ distant=mix(distant,distant*vec3(.75,.91,.80),hollows*open_meadow*.57);
+ distant=mix(distant,distant*vec3(1.37,1.16,.71)+vec3(.035,.019,.005),
+             grasses*open_meadow*(1.-bare*.72)*.66);
+
  // Short tongues of loose stone trail out of the outcrops; avoid
  // painting all slopes gray or putting rubble on the wet shore.
  float talus_pattern=n(vec2(dot(atlas,vec2(.73,.68))*.10,dot(atlas,vec2(-.68,.73))*.27)+vec2(23.,17.));

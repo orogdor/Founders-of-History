@@ -3,12 +3,14 @@ extends Node3D
 const Terrain=preload("res://scripts/detail_terrain.gd")
 const Landscape=preload("res://scripts/detail_landscape.gd")
 const PaintedTrees=preload("res://scripts/painted_tree_models.gd")
+const Islands=preload("res://scripts/meadow_islands.gd")
 const Scenic=preload("res://scripts/weathered_scenery.gd")
 const Nature=preload("res://scripts/detail_nature_models.gd")
 const Coast=preload("res://scripts/coastal_habitats.gd")
 const Flora=preload("res://scripts/coastal_flora.gd")
 var habitat_anchors:Dictionary={}
 var coast_tile:=Vector2i.ZERO
+var meadow_sites:Array[Vector2]=[]
 const Ecology = preload("res://scripts/woodland_ecology.gd")
 const Batches = preload("res://scripts/detail_cover_batches.gd")
 signal clearance_changed
@@ -19,7 +21,7 @@ const ROCKS := ["stone", "boulder", "ledge"]
 const SHORE_STONES := {"shingle": "stone", "shore_boulder": "boulder", "shore_shelf": "ledge"}
 const SHORE_TIMBER_HABITATS := [0, 1, 2, 5, 6, 7, 8]
 const STONE_HABITATS := {"shingle":[1,6,8], "shore_boulder":[8], "shore_shelf":[4,6]}
-const FOOTPRINTS := {"rush":1.45, "shingle":0.48, "shore_boulder":1.7, "shore_shelf":4.42, "stone": 0.42, "boulder": 1.7, "ledge": 4.42, "shrub": 0.97, "drybush": 0.46, "log": 1.82, "stump":.82, "bank_reed":.9, "fern":.48, "dry_tuft":.42,"bank_gravel":1.55,"driftwood":2.65}
+const FOOTPRINTS := {"rush":1.45, "shingle":0.48, "shore_boulder":1.7, "shore_shelf":4.42, "stone": 0.42, "boulder": 1.7, "ledge": 4.42, "shrub": 0.97, "drybush": 0.46, "log": 1.82, "stump":.82, "bank_reed":.9, "fern":.48, "dry_tuft":.42,"bank_gravel":1.55,"driftwood":2.65,"meadow_bloom":1.58,"meadow_gold":1.58,"meadow_scrub":1.58,"meadow_rock":4.05}
 static var meshes: Dictionary={}
 var heights: Array=[]
 var visual_heights:=PackedVector4Array()
@@ -58,6 +60,8 @@ static func fbm(x: float,z: float,seed: float) -> float:
 	return noise(x,z,seed)*0.6+noise(x*2.1,z*2.1,seed+7)*0.3+noise(x*4.3,z*4.3,seed+13)*0.1
 
 static func mesh_for(name: String, variant := 0) -> Mesh:
+	if name in Islands.NAMES:return Islands.mesh_for(name)
+	if name=="meadow_rock":return Scenic.mesh_for("ledge",variant)
 	if name in ["bank_reed","dry_tuft","fern","leaf_litter"]:return Ecology.meadow_mesh(name)
 	if name in Flora.TYPES:return Flora.mesh_for(name)
 	if name in ["grass","tall"]:return PaintedTrees.grass_mesh(name=="tall")
@@ -166,8 +170,32 @@ func setup(c: int,r: int,visual_biome: String,tile_heights: Array,water: Array,s
 	if not dry and not land.wood_sites.is_empty():
 		add_job("fern",165*(1.8 if woods else .43)*(1.2 if biome=="jungle" else 1.0))
 		add_job("leaf_litter",340 if woods else 62)
-	add_job("tall",520*tall)
-	add_job("grass",1900*grass)
+	# Larger islands first, so cover streaming reaches visible landmarks
+	# before the thousands of foreground grass blades.
+	if biome in ["grassland","steppe","lush_river","hills"] and fraction>=.12:
+		for j in 4:
+			for i in 5:
+				var slot:=j*5+i
+				if hash_value(slot,seed_value,77)<.14:continue
+				var p:=Vector2(-88.+i*44.,-70.+j*46.5)
+				p+=Vector2(hash_value(slot,seed_value,78)-.5,hash_value(slot,seed_value,79)-.5)*29.
+				var at:=tile_origin+p
+				if Scatter.canopy(at.x,at.y,forest_seed)>.69:continue
+				var h:=Terrain.visual_rendered_height(heights,visual_heights,p.x,p.y)
+				if h<2.8 or Landscape.near_water(p,river_segments,1.4,8.):continue
+				meadow_sites.append(p)
+		if not meadow_sites.is_empty():
+			if fraction>=.34:
+				if biome!="steppe":add_job("meadow_bloom",meadow_sites.size()*3.2)
+				add_job("meadow_gold",meadow_sites.size()*3.0)
+				add_job("meadow_scrub",meadow_sites.size()*3.2)
+			else:
+				# Streamed neighbors retain the most visible silhouettes,
+				# with no more than two added draw batches in total.
+				add_job("meadow_gold",meadow_sites.size()*6.3)
+			add_job("meadow_rock",meadow_sites.size()*.52,0,true)
+	add_job("tall",(520. if meadow_sites.is_empty() else 420.)*tall)
+	add_job("grass",(1900. if meadow_sites.is_empty() else 1680.)*grass)
 	var flowers:=["f4f1e6","f2d24a","b58ad6","e6795c","8fb1e6","f3a6c4"]
 	for k in flowers.size():add_job("flower_"+flowers[k],145*flower/6.0*(1.6 if k<2 else 0.8),k)
 	if not land.wood_sites.is_empty() and (woods or biome in ["grassland","lush_river"]):
@@ -226,7 +254,11 @@ func _process(_delta: float) -> void:
 		# Put related marks together. Individual chips below a face echo their
 		# larger boulders; logs and fungi follow an actual stand, not an imaginary one.
 		var sites:Array[Vector2]=NO_SITES;var spread:=0.0
-		if name in ["bank_reed","bank_gravel"]: sites=land.bank_sites;spread=4.8 if name=="bank_gravel" else 2.8
+		var island:=name in Islands.NAMES or name=="meadow_rock"
+		if island:
+			sites=meadow_sites
+			spread=7.6 if name=="meadow_rock" else 6.7
+		elif name in ["bank_reed","bank_gravel"]: sites=land.bank_sites;spread=4.8 if name=="bank_gravel" else 2.8
 		elif name in ["log","stump","mushroom","fern","leaf_litter"]:
 			sites=land.wood_sites;spread=6.9 if name in ["fern","leaf_litter","mushroom"] else 8.5
 		elif name in ROCKS and not land.scree_sites.is_empty() and hash_value(i,seed_value,68)<(.91 if name=="stone" else .78):
@@ -234,6 +266,11 @@ func _process(_delta: float) -> void:
 		if not sites.is_empty():
 			var center:Vector2=sites[posmod(i,sites.size())]
 			var offset:=Vector2.from_angle(hash_value(i,seed_value,69)*TAU)*sqrt(hash_value(i,seed_value,70))*spread
+			if island:
+				# Multiple objects share an asymmetric crescent, with clear ground
+				# between crescents; the whole tile never becomes even scatter.
+				var heading:=hash_value(posmod(i,sites.size()),seed_value,83)*TAU
+				offset=(offset*Vector2(1.44,.68)+Vector2(0.,2.3*sin(offset.x*.3))).rotated(heading)
 			x=center.x+offset.x;z=center.y+offset.y
 		# Most props do not use meadow or geology noise. Keep fern, reed, and
 		# leaf-litter attempts out of those expensive independent noise passes.
@@ -255,6 +292,8 @@ func _process(_delta: float) -> void:
 		if blocked(point,radius):continue
 		if name in ["boulder","ledge","shore_shelf","shore_boulder","driftwood"] and near_deposit(point,radius):continue
 		if name=="ledge" and not woods and near_tree(point,radius+3.3):continue
+		if island and (near_tree(point,radius+2.55) or near_deposit(point,radius)):continue
+		if island and name!="meadow_rock" and job.points.any(func(other):return point.distance_squared_to(other)<2.72):continue
 		if name in ["log","stump"] and (near_tree(point,1.35) or not near_tree(point,12.)):continue
 		if name in ["ledge","boulder","shrub","log","stump","drybush"] and in_glade(point):continue
 		var y:=Terrain.visual_rendered_height(heights,visual_heights,x,z)
@@ -267,16 +306,17 @@ func _process(_delta: float) -> void:
 		var yaw:=hash_value(i,seed_value,4)*TAU
 		var basis:=Basis(Vector3.UP,yaw)
 		var sink:=0.0
-		if name in ROCKS or name in SHORE_STONES or name in ["driftwood","bank_gravel","log"]:
+		if name in ROCKS or name in SHORE_STONES or name in ["driftwood","bank_gravel","log","meadow_rock"] or island:
 			var gx:=Terrain.visual_rendered_height(heights,visual_heights,x+2,z)-y
 			var gz:=Terrain.visual_rendered_height(heights,visual_heights,x,z+2)-y
 			if name in ["shore_shelf","driftwood"] and Vector2(gx,gz).length_squared()>.012:
 				basis=Basis(Vector3.UP,atan2(gx,gz)+(hash_value(i,seed_value,6)-.5)*(.46 if name=="driftwood" else .28))
 			if name in ["driftwood","log"] and absf(gx)+absf(gz)>1.18:continue
+			if island and absf(gx)+absf(gz)>1.27:continue
 			if name=="bank_gravel" and absf(gx)+absf(gz)>1.85:continue
 			basis=Basis(Vector3(1,gx*0.45,0),Vector3(-gx*0.45,1,-gz*0.45),Vector3(0,gz*0.45,1)).orthonormalized()*basis
-			sink=size*(0.26 if name in ["ledge","shore_shelf"] else 0.04)
-		if name in ROCKS or name in SHORE_STONES or name in ["bank_gravel","driftwood","log"]:
+			sink=size*(0.26 if name in ["ledge","shore_shelf","meadow_rock"] else 0.04)
+		if name in ROCKS or name in SHORE_STONES or name in ["bank_gravel","driftwood","log","meadow_rock"]:
 			var spread_radius:=radius*(.86 if name in ["bank_gravel","driftwood"] else .68)
 			if not land.stone_fits(point,spread_radius,true):continue
 		var transform:=Transform3D(basis.scaled(Vector3.ONE*size),Vector3(x,y-sink,z))
@@ -319,6 +359,8 @@ func chance(name: String,x: float,z: float,meadow: float,variant: int) -> float:
 	return 0.7
 
 func scale_for(name: String,i: int) -> float:
+	if name in Islands.NAMES:return .91+hash_value(i,seed_value,84)*.54
+	if name=="meadow_rock":return .83+hash_value(i,seed_value,86)*.51
 	if name in ["bank_reed","dry_tuft"]:return .73+hash_value(i,seed_value,72)*.66
 	if name in Flora.TYPES:return (1.25 if name=="rush" else 1.0)*(.88+hash_value(i,seed_value,23)*.62)
 	if name in ["grass","tall"]:return 0.92+hash_value(i,seed_value,7 if name=="grass" else 8)*(1.55 if name=="tall" else 0.92)
