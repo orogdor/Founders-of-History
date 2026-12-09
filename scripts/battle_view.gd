@@ -30,6 +30,13 @@ var models: Dictionary={}
 var motions: Dictionary={}
 var animations: Dictionary={}
 var animation_state: Dictionary={}
+## Langenud sõdurid: surmaliigutus, lamavad hetke ja vajuvad siis maasse (ainult välimus).
+var fallen: Dictionary={}
+var last_hp: Dictionary={}
+var hit_until: Dictionary={}
+const FALLEN_LIE:=9.0
+const FALLEN_SINK:=2.5
+const FALLEN_MAX:=180
 var soldier_scenes: Dictionary={}
 var markers: Dictionary={}
 var siege_models: Dictionary={}
@@ -369,7 +376,16 @@ func animate_model(key: String,man: Dictionary,unit: Dictionary) -> void:
   if bow is Node3D:bow.visible=not sword_drawn
   if sword is Node3D:sword.visible=sword_drawn
   var attacking: bool=float(battle.elapsed)-float(man.get("attackTime",-100))<0.6
-  var name: String="attack_sword" if attacking and man.get("weapon")=="sword" and player.has_animation("attack_sword") else "attack" if attacking and player.has_animation("attack") else "walk" if man.get("moving",false) and player.has_animation("walk") else "idle"
+  var now:=float(battle.elapsed)
+  var hp:=float(man.get("hp",0))
+  if last_hp.has(key) and hp<float(last_hp[key])-0.01:hit_until[key]=now+0.38
+  last_hp[key]=hp
+  var hurt: bool=float(hit_until.get(key,-1.0))>now
+  var name: String="attack_sword" if attacking and man.get("weapon")=="sword" and player.has_animation("attack_sword") else "attack" if attacking and player.has_animation("attack") else "hit" if hurt and player.has_animation("hit") else "walk" if man.get("moving",false) and player.has_animation("walk") else "idle"
+  # paigal seisev rivi: odasein laskub põlvele, kilbimüür kükitab kilpide taha
+  if name=="idle":
+   var stance: String={"spear_wall":"brace","shield_wall":"shield_wall"}.get(str(unit.get("formation","")),"")
+   if not stance.is_empty() and player.has_animation(stance):name=stance
   if man.get("dismounted",false) and player.has_animation("dismounted"):
    name="dismounted_attack" if attacking and player.has_animation("dismounted_attack") else "dismounted"
   elif name=="walk" and player.has_animation("run") and (man.get("routing",false) or unit.get("routing",false) or unit.get("formation")=="charge"):
@@ -379,8 +395,9 @@ func animate_model(key: String,man: Dictionary,unit: Dictionary) -> void:
   if animation_state.get(key)!=name:
    animation_state[key]=name
    var animation:=player.get_animation(name)
-   if name in ["walk","run","idle","dismounted"]:animation.loop_mode=Animation.LOOP_LINEAR
-   player.play(name,0.12)
+   if name in ["walk","run","idle","dismounted","brace","shield_wall"]:animation.loop_mode=Animation.LOOP_LINEAR
+   elif name=="hit":animation.loop_mode=Animation.LOOP_NONE
+   player.play(name,0.08 if name=="hit" else 0.12 if name!="brace" and name!="shield_wall" else 0.3)
  else:
   var training: bool=float(battle.elapsed)-float(man.get("attackTime",-100))<0.4
   models[key].set_meta("soldier_anim","attack" if training else "walk" if man.get("moving",false) else "idle")
@@ -467,9 +484,11 @@ func sync_ballistas() -> void:
 func sync_models() -> void:
  var alive_ids: Dictionary={}
  var visible_markers: Dictionary={}
+ var dead_ids: Dictionary={}
  for unit in battle.squads:
   if unit.get("reserve",false) or unit.get("retreated",false):continue
   for man in unit.get("men",[]):
+   if float(man.hp)<=0 and not man.get("escaped",false):dead_ids[str(int(unit.team))+":"+str(man.id)]=true
    if float(man.hp)<=0 or man.get("escaped",false):continue
    var key: String=str(int(unit.team))+":"+str(man.id);alive_ids[key]=true
    if not models.has(key):
@@ -495,7 +514,10 @@ func sync_models() -> void:
   markers[id].visible=float(unit.hp)>0
   markers[id].scale=Vector3.ONE*(1.35 if is_selected(unit) else 1.0)
  for key in models.keys():
-  if not alive_ids.has(key):models[key].queue_free();models.erase(key);motions.erase(key);animations.erase(key);animation_state.erase(key)
+  if not alive_ids.has(key):
+   if dead_ids.has(key):fall(key)
+   else:models[key].queue_free()
+   models.erase(key);motions.erase(key);animations.erase(key);animation_state.erase(key);last_hp.erase(key);hit_until.erase(key)
  for key in markers.keys():
   if not visible_markers.has(key):markers[key].visible=false
 
@@ -620,6 +642,7 @@ func _process(delta: float) -> void:
  if battle.is_empty():return
  if not outer_tiles_pending.is_empty():load_outer_tile()
  animation_clock-=delta;sync_models();sync_siege_models();sync_ballistas();sync_projectiles();follow_soldiers(0.0 if host.simulation_paused or host.paused or host.menu_open else delta)
+ update_fallen(0.0 if host.simulation_paused or host.paused or host.menu_open else delta)
  if animation_clock<=0:animation_clock=0.08
  ui_clock+=delta
  if ui_clock>=0.3:ui_clock=0;refresh_ui()
@@ -708,3 +731,47 @@ func handle_click(screen: Vector2,order: bool,additive:=false,same_kind:=false,w
   for unit in units:Orders.attack(unit,clicked,float(battle.elapsed))
   status.text="Rünnakukäsk · %d salka" % units.size()
  else:issue_move(Vector2(hit.x,hit.z))
+
+
+## Sõdur langes: mängib surmaliigutuse (või kukub protseduurselt), jääb lamama ja vajub siis maasse.
+## Lahingu tulemust see ei mõjuta: mudel on juba simulatsioonist väljas.
+func fall(key: String) -> void:
+ var model: Node3D=models[key]
+ if not is_instance_valid(model):return
+ var entry:={"model":model,"age":0.0,"y":model.position.y,"player":null,"topple":0.0,"side":1.0 if Humans.stable_hash(key)%2==0 else -1.0}
+ var player: Variant=animations.get(key)
+ if is_instance_valid(player) and player.has_animation("death"):
+  var clip: Animation=player.get_animation("death");clip.loop_mode=Animation.LOOP_NONE
+  player.speed_scale=1.0;player.play("death",0.1);entry.player=player
+  model.set_meta("soldier_anim","death")
+ else:
+  entry.topple=0.001   # protseduurne kukkumine selili
+  model.set_meta("soldier_anim","death")
+ fallen[key+"@"+str(model.get_instance_id())]=entry
+ if fallen.size()>FALLEN_MAX:
+  var oldest: String="";var age:=-1.0
+  for k in fallen:
+   if float(fallen[k].age)>age:age=float(fallen[k].age);oldest=k
+  if is_instance_valid(fallen[oldest].model):fallen[oldest].model.queue_free()
+  fallen.erase(oldest)
+
+func update_fallen(dt: float) -> void:
+ if fallen.is_empty():return
+ var camera: Camera3D=host.camera if host!=null and "camera" in host else get_viewport().get_camera_3d()
+ var eye:=camera.global_position if camera!=null else Vector3.ZERO
+ for k in fallen.keys():
+  var entry: Dictionary=fallen[k]
+  var model: Node3D=entry.model
+  if not is_instance_valid(model):fallen.erase(k);continue
+  entry.age=float(entry.age)+dt
+  if entry.player!=null and is_instance_valid(entry.player):entry.player.speed_scale=0.0 if dt<=0.0 else 1.0
+  if float(entry.topple)>0.0:
+   # kukub ~0,7 s jooksul selili, kerge kõrvalekaldega
+   var t:=clampf(float(entry.age)/0.7,0,1);var fall_t:=t*t*(3.0-2.0*t)
+   model.rotation.x=-1.45*fall_t;model.rotation.z=0.18*float(entry.side)*fall_t
+   entry.topple=maxf(0.001,fall_t)
+  if Humans.is_dressed_soldier(model) and camera!=null and model.global_position.distance_to(eye)<Humans.SOLDIER_DETAIL_DISTANCE+4.0:
+   Humans.follow_soldier(model,dt)
+  var sink:=clampf((float(entry.age)-FALLEN_LIE)/FALLEN_SINK,0,1)
+  if sink>0.0:model.position.y=float(entry.y)-sink*1.1
+  if sink>=1.0:model.queue_free();fallen.erase(k)

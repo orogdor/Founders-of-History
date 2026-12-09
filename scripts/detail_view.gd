@@ -1026,6 +1026,7 @@ func update_builder(city: Dictionary,time: float,age:=0) -> void:
 		if person.has_meta("job_load"):person.get_meta("job_load").visible=action=="carry"
 		var motion: HumanMotion=builder_motions[i]
 		motion.apply(person,time,worker.get("moving",false),action,1.0,motion.distance_at(Vector2(worker.x,worker.z)),step_support)
+		if person.visible and motion.impact:Feedback.work_sound(self,person.position,"chop")   # vasar puidul
 
 var shipyard_work=preload("res://scripts/shipyard_work.gd").new()
 

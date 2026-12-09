@@ -1,5 +1,6 @@
 extends SceneTree
-## Sõdurid liikumises: uus inimene järgib sõduri animatsiooni (kõnd, rünnak) mitu kaadrit järjest.
+## Sõdurid liikumises: uus inimene järgib sõduri animatsiooni (kõnd, rünnak, tabamus, odasein,
+## kilbimüür, surm) mitu kaadrit järjest.
 ## Kontrollib igal kaadril, et käsi püsib relvakäe juures ja keha ei vaju kokku.
 ## Peata: godot --headless --path . -s tests/hc_soldier_motion.gd
 ## Pildiga: godot --path . --resolution 1600x900 -s tests/hc_soldier_motion.gd -- <kaust>
@@ -7,6 +8,9 @@ const View=preload("res://scripts/battle_view.gd")
 const Humans=preload("res://scripts/human_factory.gd")
 const UNITS:=["spearman","archer","bronze_spearman","bronze_axeman","bronze_archer","infantry","iron_archer","javelinman"]
 const FRAMES:=4
+const ANIMS:=["walk","attack","hit","brace","shield_wall","death"]
+## Nendes seisudes laskub keha teadlikult madalale (põlv maas, kükis, kukub).
+const LOW:=["brace","shield_wall","death"]
 var out_dir:=""
 func _initialize() -> void:
 	var a:=OS.get_cmdline_user_args();if a.size()>0:out_dir=a[0]
@@ -25,19 +29,21 @@ func run() -> void:
 	var worst:=0.0;var rows: Array=[];var bad: Array=[]
 	for i in UNITS.size():
 		var kind: String=UNITS[i]
-		for anim_name in ["walk","attack"]:
+		for anim_name in ANIMS:
 			var info: Dictionary=factory.soldier_scene(kind,i%2)
 			var model: Node3D=info.scene.instantiate();model.scale=Vector3.ONE*float(info.scale);world.add_child(model)
-			model.position=Vector3(i*8.0,0,0 if anim_name=="walk" else 12.0);model.rotation.y=0.5
+			model.position=Vector3(i*8.0,0,ANIMS.find(anim_name)*12.0);model.rotation.y=0.5
 			factory.correct_soldier_materials(model,i%2)
 			assert(Humans.dress_soldier(model,kind,i%2,Humans.stable_hash(kind),float(info.scale)),kind+" peab saama uue inimese")
 			var ap: AnimationPlayer=factory.animation_player(model)
-			if ap==null or not ap.has_animation(anim_name):
+			# kiviaja sõdalastel pole oma animatsioone (lahingus liigutab neid HumanMotion): leitud mängija on inimese liigutusteek
+			if ap==null or not ap.has_animation(anim_name) or (ap.name=="Clips" and anim_name!="walk"):
 				model.queue_free();continue
 			ap.play(anim_name);ap.speed_scale=0.0;model.set_meta("soldier_anim",anim_name)   # kaadrid seek-iga, mitte reaalajas
 			var length:=ap.get_animation(anim_name).length;var row: Array=[]
+			var lowest:=9.0
 			for f in FRAMES:
-				ap.seek(length*f/float(FRAMES),true)
+				ap.seek(length*(f/float(FRAMES-1) if anim_name=="death" else f/float(FRAMES)),true)
 				await process_frame
 				Humans.follow_soldier(model)
 				await process_frame
@@ -50,7 +56,8 @@ func run() -> void:
 					var d:=a.distance_to(b);worst=maxf(worst,d)
 					if d>=0.3:bad.append("%s %s kaader %d: käsi relvast %.2f m" % [kind,anim_name,f,d])
 					var head: Vector3=sk.global_transform*sk.get_bone_global_pose(sk.find_bone("Head")).origin
-					if head.y-model.global_position.y<=0.9:bad.append("%s %s kaader %d: keha vajus kokku" % [kind,anim_name,f])
+					lowest=minf(lowest,head.y-model.global_position.y)
+					if head.y-model.global_position.y<=0.9 and not anim_name in LOW:bad.append("%s %s kaader %d: keha vajus kokku" % [kind,anim_name,f])
 				if out_dir!="":
 					var c:=model.global_position;cam.position=c+Vector3(2.4,1.35,3.6);cam.look_at(c+Vector3(0,0.95,0))
 					await process_frame;await process_frame
@@ -58,7 +65,8 @@ func run() -> void:
 					var w:=img.get_width();var h:=img.get_height()
 					var crop:=img.get_region(Rect2i(w/2-int(h*0.3),0,int(h*0.6),h));crop.resize(150,250,Image.INTERPOLATE_LANCZOS)
 					row.append(crop)
-			print("LIIGUB ",kind," ",anim_name," ",snappedf(length,0.01)," s")
+			if anim_name=="death" and lowest>0.7:bad.append("%s surm: uus inimene ei kukkunud (pea %.2f m)" % [kind,lowest])
+			print("LIIGUB ",kind," ",anim_name," ",snappedf(length,0.01)," s, madalaim pea ",snappedf(lowest,0.01)," m")
 			if out_dir!="":rows.append(row)
 	print("SUURIM KÄE KAUGUS ",snappedf(worst,0.01)," m")
 	if out_dir!="" and not rows.is_empty():

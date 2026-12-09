@@ -409,11 +409,15 @@ const LEG_BONES:=["thigh_L","shin_L","foot_L","thigh_R","shin_R","foot_R"]
 ## Luud, mille liigutusteegi poos lähtestatakse, sest sõduri ülakeha arvutus eeldab nende puhkeasendit.
 const SOLDIER_REST_BONES:=["spine_02","clavicle_l","clavicle_r"]
 
-## Sõduri seis (battle_view: idle/walk/run/attack...) -> liigutusteegi klipp jalgadele ja kehale.
-## Jalgade liigutus: ülakeha ja relvad tulevad sõduri enda liigutusest.
+## Sõduri seis (battle_view: idle/walk/run/attack/hit/death/brace/shield_wall) -> liigutusteegi klipp jalgadele.
+## Ülakeha ja relvad tulevad sõduri enda liigutusest. Tühi vastus: kogu keha (ka jalad) järgib
+## sõduri enda liigutust (surm, kükis kilbimüür ja odasein), et keha ja relv kukuksid/laskuksid koos.
+const SOLDIER_FULL_BODY:=["death","brace","shield_wall","dismounted","dismounted_attack"]
 static func soldier_clip(kind: String,state: String,seed: int) -> String:
+	if state in SOLDIER_FULL_BODY:return ""
 	if state in ["walk"]:return "walk"
 	if state in ["run"]:return "jog"
+	if state.begins_with("attack") or state=="hit":return "sword_idle"
 	return "idle"
 
 ## Kannab sõduri luustiku hetkeasendi inimesele. Kutsu igal kaadril lähedal olevatele sõduritele.
@@ -424,8 +428,9 @@ static func follow_soldier(model: Node3D,dt:=0.0,metres: float=-1.0) -> void:
 	if not is_instance_valid(source) or rig==null:return
 	var player: Variant=model.get_meta("soldier_player") if model.has_meta("soldier_player") else null
 	var has_player:=is_instance_valid(player)
+	var clip:=soldier_clip(str(model.get_meta("soldier_kind","")),str(model.get_meta("soldier_anim","idle")),stable_hash(str(model.get_instance_id())))
+	if clip.is_empty():has_player=false   # kogu keha sõduri enda liigutusest
 	if has_player:
-		var clip:=soldier_clip(str(model.get_meta("soldier_kind","")),str(model.get_meta("soldier_anim","idle")),stable_hash(str(model.get_instance_id())))
 		if player.current_animation!=clip:
 			var first:=str(player.current_animation)==""
 			player.play(clip,0.0 if first else 0.2)
