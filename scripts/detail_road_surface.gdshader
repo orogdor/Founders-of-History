@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode blend_mix, cull_disabled, diffuse_burley;
 
 #include "res://scripts/painted_relief.gdshaderinc"
+#include "res://scripts/rain_rings.gdshaderinc"
 
 uniform sampler2D albedo_map : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D height_map : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -135,8 +136,20 @@ void fragment() {
 		float ridge = (1.0-smoothstep(.06,.29,across)) * traffic_wear.y*.87;
 		ALPHA *= 1.0-sprigs*(verge+ridge)*lane;
 	}
+	// Vihmas muutub tee tumedaks ja libedaks, rööbastesse ja tallatud keskele kogunevad lombid.
+	float wet = founders_rain;
+	float puddle = 0.0;
+	if (wet > 0.01) {
+		float dips = sin(dot(world, vec2(0.41, 0.23))) * sin(dot(world, vec2(-0.19, 0.37))) * 0.5 + 0.5;
+		puddle = smoothstep(0.55, 0.68, dips * 0.55 + rut * 0.45 + rubbed * 0.25 + (1.0 - body_height) * 0.2)
+			* (1.0 - bank) * smoothstep(0.3, 0.85, wet);
+		ALBEDO *= 1.0 - 0.30 * wet;
+		ALBEDO = mix(ALBEDO, ALBEDO * 0.5 + vec3(0.02, 0.025, 0.03), puddle * 0.85);
+		ALBEDO += vec3(0.10, 0.11, 0.12) * rain_rings(world, TIME) * puddle;
+		height = mix(height, 0.0, puddle);
+	}
 	float height_strength = 1.0 - smoothstep(35.0, 92.0, distance_to_camera);
 	NORMAL = painted_relief(VERTEX, normal, height, 0.64 * height_strength);
-	ROUGHNESS = 0.96;
-	SPECULAR = 0.13;
+	ROUGHNESS = mix(mix(0.96, 0.55, wet * 0.7), 0.07, puddle);
+	SPECULAR = mix(mix(0.13, 0.3, wet * 0.5), 0.48, puddle);
 }

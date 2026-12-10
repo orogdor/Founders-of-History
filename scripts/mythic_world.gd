@@ -102,6 +102,10 @@ func prepare_creature_clips(model: Node3D,player: AnimationPlayer,kind: String) 
 	if library.has_animation("alert"):return
 	var skeleton:=model.find_child("Skeleton3D",true,false) as Skeleton3D
 	if skeleton==null:return
+	if Village.has_life({"kind":kind}):
+		# A-asendi käed keha kõrvale (seis, kõnd, jooks); tuletatud klipid pärivad selle
+		var idle_path:=str(library.get_animation("idle").track_get_path(0)) if library.has_animation("idle") else ""
+		if idle_path!="":Motion.relax_arms(library,skeleton,idle_path.get_slice(":",0),kind)
 	var actions: Dictionary={"alert":"idle"}
 	if kind in ["wolf","unicorn","griffin","bog_beast"]:actions["forage"]="idle"
 	if kind=="goblin":actions["prowl"]="walk";actions["loot"]="attack"
@@ -147,7 +151,7 @@ func prepare_creature_clips(model: Node3D,player: AnimationPlayer,kind: String) 
 	if Village.has_life({"kind":kind}) and library.has_animation("idle"):
 		# küla tegevuste klipid (raiumine, sepistamine, trummeldamine, saagi sorimine, kivide lõhkumine...)
 		var track_path:=str(library.get_animation("idle").track_get_path(0))
-		Motion.add_clips(library,skeleton,track_path.get_slice(":",0))
+		Motion.add_clips(library,skeleton,track_path.get_slice(":",0),kind)
 
 func creature_gesture(action: String,bone: String,t: float) -> Vector3:
 	var pulse:=sin(t*PI)**2

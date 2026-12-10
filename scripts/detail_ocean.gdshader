@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode cull_disabled, depth_draw_never;
 #include "res://scripts/ocean_paint.gdshaderinc"
 #include "res://scripts/painted_relief.gdshaderinc"
+#include "res://scripts/rain_rings.gdshaderinc"
 
 uniform sampler2D ground_heights : filter_linear, repeat_disable;
 uniform sampler2D painted_water : source_color, filter_linear_mipmap, repeat_enable;
@@ -31,6 +32,8 @@ void fragment() {
 	// An albedo wash (not emission) keeps night and weather lighting intact.
 	float sky=grazing*(.54-.25*shore)*(1.-foam*.82);
 	ALBEDO=mix(ink,vec3(.35,.50,.55),sky);
+	vec3 world=(INV_VIEW_MATRIX*vec4(VERTEX,1.)).xyz;
+	ALBEDO=mix(ALBEDO,vec3(.78,.86,.88),rain_rings(world.xz,TIME)*.45*(1.-foam));
 	ROUGHNESS=mix(.40,.63,max(shore*.73,foam));
 	SPECULAR=.32;
 	METALLIC=0.;

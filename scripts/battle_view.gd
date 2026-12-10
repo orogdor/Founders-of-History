@@ -18,6 +18,7 @@ const Formations=preload("res://scripts/battle_formations.gd")
 const Field=preload("res://scripts/battlefield.gd")
 const DATA=preload("res://data/economy.json")
 const Humans=preload("res://scripts/human_factory.gd")
+const Effects=preload("res://scripts/battle_effects.gd")
 const WARRIOR_FILES={"spearman":"spearman_v262","axeman":"axeman_v262","slinger":"slinger_v262","stone_guard":"axeman_v262"}
 const HUMAN=preload("res://assets/people/human_far.glb")
 const WARRIORS={"spearman":preload("res://assets/people/spearman_v262.glb"),"axeman":preload("res://assets/people/axeman_v262.glb"),"slinger":preload("res://assets/people/slinger_v262.glb"),"stone_guard":preload("res://assets/people/axeman_v262.glb")}
@@ -44,6 +45,8 @@ var siege_models: Dictionary={}
 var ballista_models: Dictionary={}
 var ballista_bolts: Dictionary={}
 var shot_models: Dictionary={}
+## Tolm, maasse jäävad nooled ja tabamuse tagasilöök (scripts/battle_effects.gd).
+var effects: Node3D
 var impact_models: Dictionary={}
 var faction_materials: Dictionary={}
 var soldier_materials: Dictionary={}
@@ -79,6 +82,7 @@ var formation_stamp: String=""
 
 func setup(owner: Node,state: Dictionary) -> void:
  host=owner;battle=state
+ effects=Effects.new();effects.ground=ground;add_child(effects)
  build_ground();build_nature();build_border();build_ui();sync_models();refresh_ui()
 
 func build_ground() -> void:
@@ -371,7 +375,10 @@ func soldier_scene(kind: String,team: int) -> Dictionary:
 func animate_model(key: String,man: Dictionary,unit: Dictionary) -> void:
  var now:=float(battle.elapsed)
  var hp:=float(man.get("hp",0))
- if last_hp.has(key) and hp<float(last_hp[key])-0.01:hit_until[key]=now+0.38
+ if last_hp.has(key) and hp<float(last_hp[key])-0.01:
+  hit_until[key]=now+0.38
+  var facing:=float(man.get("heading",0))
+  if effects!=null:effects.recoil(key,-Vector3(sin(facing),0,cos(facing)))
  last_hp[key]=hp
  var hurt: bool=float(hit_until.get(key,-1.0))>now
  if animations.has(key):
@@ -510,6 +517,7 @@ func sync_models() -> void:
     else:
      var motion:=Motion.new();motion.phase=float(man.get("index",0))*0.17;motions[key]=motion
    var model: Node3D=models[key];model.position=Vector3(man.x,ground(man.x,man.z)+float(man.get("elevation",unit.get("wallElevation",0))),man.z);model.rotation.y=float(man.get("heading",0))
+   if effects!=null:model.position+=effects.recoil_offset(key)
    if animation_clock<=0:animate_model(key,man,unit)
   var id: String=str(int(unit.team))+":"+str(int(unit.source));visible_markers[id]=true
   if not markers.has(id):
@@ -536,6 +544,10 @@ func sync_projectiles() -> void:
    if shot==null or projectile==null or at==null or unit.get("retreated",false):continue
    var gun: bool=unit.kind in firearms;var duration:=1.1 if projectile=="stone" else 0.24 if unit.kind=="musketeer" else 0.14 if gun else 0.65
    var f: float=(float(battle.elapsed)-float(at))/duration
+   if f>=0.9 and effects!=null and projectile!="stone" and not gun:
+    # nool maandus: jääb sihtmärgi lähedale maasse
+    var heading:=Vector3(float(shot.toX)-float(shot.x),0,float(shot.toZ)-float(shot.z))
+    effects.arrow_landed(str(int(unit.team))+":"+str(man.id)+"@"+str(at),Vector3(float(shot.toX),0,float(shot.toZ)),heading.normalized() if heading.length_squared()>0 else Vector3.FORWARD)
    if f<0 or f>=1:continue
    var key: String=str(int(unit.team))+":"+str(man.id);shown[key]=true
    if not shot_models.has(key):
@@ -648,6 +660,9 @@ func _process(delta: float) -> void:
  if not outer_tiles_pending.is_empty():load_outer_tile()
  animation_clock-=delta;sync_models();sync_siege_models();sync_ballistas();sync_projectiles();follow_soldiers(0.0 if host.simulation_paused or host.paused or host.menu_open else delta)
  update_fallen(0.0 if host.simulation_paused or host.paused or host.menu_open else delta)
+ if effects!=null:
+  var cam: Camera3D=host.camera if "camera" in host else get_viewport().get_camera_3d()
+  effects.update(0.0 if host.simulation_paused or host.paused or host.menu_open else delta,models,battle,cam.global_position if cam!=null else Vector3.ZERO)
  if animation_clock<=0:animation_clock=0.08
  ui_clock+=delta
  if ui_clock>=0.3:ui_clock=0;refresh_ui()

@@ -2,6 +2,7 @@
 #include "res://scripts/landscape_pasture.gdshaderinc"
 global uniform float founders_autumn;
 #include "res://scripts/ground_micro_patch.gdshaderinc"
+#include "res://scripts/rain_rings.gdshaderinc"
 
 float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(h(i),h(i+vec2(1.0,0.0)),f.x),mix(h(i+vec2(0.0,1.0)),h(i+vec2(1.0,1.0)),f.x),f.y);}
@@ -140,10 +141,17 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
  float floor_cover=woodland*temperate*smoothstep(.70,2.4,raw_height);
  float floor_patch=.33*broad+.28*pasture.y+.16*brush+.23*(1.-tree_stand);
  float moss=(1.-smoothstep(.31,.53,floor_patch+.08*exposed));
- float leafbed=smoothstep(.50,.73,floor_patch+.065*exposed);
- vec3 floor_pigment=surface*mix(vec3(1.),vec3(.75,.99,.86),moss);
+ float leafbed=smoothstep(.47,.71,floor_patch+.065*exposed);
+ vec3 floor_pigment=surface*mix(vec3(1.),vec3(.80,.97,.80),moss);
  floor_pigment=mix(floor_pigment,
     surface*vec3(1.29,.95,.71)+vec3(.012,.006,.003),leafbed*.90);
+ // Kaugelt vaadates (kui lähitekstuurid on kadunud) jääb metsaalune muidu ühtlaselt
+ // sinakasroheliseks. Suured heledamad ja tumedamad laigud ning soojem lehekõdu
+ // hoiavad selle elavana; lähedal ei muutu midagi.
+ float far_floor=(1.-near_amount)*floor_cover;
+ float mottle=fractal(point*.043+vec2(5.3,11.7));
+ floor_pigment*=mix(1.,.80+.42*mottle,far_floor*.85);
+ floor_pigment=mix(floor_pigment,floor_pigment*vec3(1.10,.97,.80),far_floor*.55);
  surface=mix(surface,floor_pigment,floor_cover);
  // Occasional slivers of limestone pavement, not stripes around every hill:
  // fractured light lips alternate with a mossy seam. Fade out when the
@@ -211,6 +219,18 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
   surface*=1.+grain*micro_fade*(.25+grit_mix*.28);
   surface+=vec3(.054,.044,.024)*smoothstep(.065,.30,grain)*micro_fade*(.47+.53*grit_mix);
  }
+ // Vihma ajal (founders_rain): maa tumeneb ja läigib, tasastes lohkudes ja paljal mullal
+ // tekivad lombid, kuhu langevad vihmarõngad. Kuival ajal ei muutu midagi.
+ float wet=0.,puddle=0.;
+ if(founders_rain>.01){
+  float flat_ground=1.-smoothstep(.035,.12,max(surface_slope,steep));
+  wet=founders_rain*(1.-face*.45)*(1.-sand*(1.-tide)*.5);
+  float hollow=1.-smoothstep(.30,.62,relief);
+  float puddle_field=fractal(point*.19+vec2(31.,9.))*.62+hollow*.24+bare*.22;
+  puddle=smoothstep(.60,.70,puddle_field)*flat_ground*smoothstep(.30,.85,founders_rain)
+        *(1.-sand)*(1.-face)*(1.-woodland*.55)*near_amount;
+  relief=mix(relief,.36,puddle);
+ }
  normal=painted_relief(view_vertex,normal,relief,relief_scale*max(fine_detail,micro_fade*.89));
  // Reflectance is a surface property, not another sun painted onto the texture.
  float wet_sand=sand*(1.-tide);
@@ -220,6 +240,14 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
  // The near height plate already contains the grain; no extra texture reads.
  float recess=1.-smoothstep(.24,.56,relief);
  occlusion=1.-recess*max(near_amount,micro_fade)*mix(.09,.17,stone_share)*(1.-wet_sand*.55);
+ if(wet>0.){
+  surface*=1.-.27*wet;
+  surface=mix(surface,surface*.52+vec3(.022,.028,.034),puddle*.85);
+  surface+=vec3(.10,.11,.12)*rain_rings(point,TIME)*puddle;
+  roughness=mix(mix(roughness,.52,wet*.65),.07,puddle);
+  reflectance=mix(mix(reflectance,.30,wet*.5),.48,puddle);
+  occlusion=mix(occlusion,1.,puddle);
+ }
  float seasonal_mix=founders_autumn*temperate*(1.0-sand)*(1.0-face)*smoothstep(0.22,0.72,windrow);
  return surface*mix(vec3(1.0),vec3(1.12,0.91,0.74),seasonal_mix);
 

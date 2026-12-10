@@ -27,6 +27,8 @@ static func particles(smoke:=false) -> CPUParticles3D:
 static func fire(size:=1.0) -> Node3D:
 	var root:=Node3D.new();root.name="MythicFire";root.scale=Vector3.ONE*size
 	root.add_child(particles());var smoke:=particles(true);smoke.position.y=.6;root.add_child(smoke)
+	# tule valgus ümbrusele (öösel tugevam) ja hõõguv kuma maapinnal
+	var light: OmniLight3D=preload("res://scripts/campfire_light.gd").new();light.name="FireLight";light.position.y=.9;root.add_child(light)
 	return root
 
 static func breath(model: Node3D) -> CPUParticles3D:

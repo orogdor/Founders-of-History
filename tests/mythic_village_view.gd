@@ -2,11 +2,15 @@ extends SceneTree
 ## Orkide, goblinite ja trollide küla elu: laagrid rekvisiidiga ja elanikud oma tegevustes.
 ## godot --path . --resolution 1600x900 -s tests/mythic_village_view.gd -- <kaust> [mänguaeg]
 ## Ilma kaustata kontrollib ainult, et iga elanik saab tegevuse, sihtkoha ja olemasoleva klipi.
+## FOH_NIGHT=1 teeb pildid öösel (lõkete valgus).
 const Rules=preload("res://scripts/mythic_rules.gd")
 const Habitats=preload("res://scripts/mythic_habitats.gd")
 const Village=preload("res://scripts/mythic_village_life.gd")
 const MythicWorld=preload("res://scripts/mythic_world.gd")
 var out_dir:=""
+class NightClock:
+	extends Node
+	func daylight_hour() -> float:return 22.5
 func _initialize():
 	var a:=OS.get_cmdline_user_args();if a.size()>0:out_dir=a[0]
 	call_deferred("run")
@@ -17,6 +21,9 @@ func run():
 		e.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR;e.ambient_light_color=Color("aeb8c4");e.ambient_light_energy=0.6;e.tonemap_mode=Environment.TONE_MAPPER_ACES;e.tonemap_exposure=0.85;env.environment=e;w.add_child(env)
 		var sun:=DirectionalLight3D.new();sun.rotation_degrees=Vector3(-45,35,0);sun.shadow_enabled=true;w.add_child(sun)
 		var g:=MeshInstance3D.new();var pm:=PlaneMesh.new();pm.size=Vector2(400,400);g.mesh=pm;var gm:=StandardMaterial3D.new();gm.albedo_color=Color(0.33,0.42,0.24);g.material_override=gm;w.add_child(g)
+		if OS.get_environment("FOH_NIGHT")!="":
+			sun.light_energy=0.06;sun.light_color=Color("8fa6d6");e.ambient_light_color=Color("1c2638");e.ambient_light_energy=0.35;e.background_mode=Environment.BG_COLOR;e.background_color=Color("0b1220")
+			var clock:=NightClock.new();root.add_child(clock);current_scene=clock
 	var mw:=MythicWorld.new()
 	var problems:=0
 	for t in ([240.0,900.0] if out_dir=="" else [float(OS.get_cmdline_user_args()[1]) if OS.get_cmdline_user_args().size()>1 else 240.0]):
