@@ -779,11 +779,11 @@ func modern() -> void:
 		box("light",Vector3(-3.85,4.17-i*.15,2.012),Vector3(1.0-i*.22,.052,.026))
 	stage_mask("light","dark",Vector3(-4.10,4.65,2.008),.45,-.20)
 	stage_mask("light","dark",Vector3(-3.60,4.56,2.008),.44,.20)
+	# Seat joints on the actual right-hand wall of the offset auditorium.
+	for j in 3:
+		var y:=4.59+.40*j
+		box("dark",Vector3(4.485,y,-2.76),Vector3(.024,.024,5.48),0,.94)
 	for side: float in [-1,1]:
-		for j in 3:
-			var y:=4.59+.40*j
-			var x:=side*4.47+(0.04 if side>0.0 else -.04)
-			box("dark",Vector3(x,y,-2.76),Vector3(.031,.024,5.48),0,.94)
 		for j in 3:
 			var x:=side*(2.25+j*.46)
 			box("dark",Vector3(x,.114,4.46),Vector3(.016,.023,.34),0,.95)
