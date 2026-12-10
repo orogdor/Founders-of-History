@@ -9,7 +9,7 @@ const HUMAN=preload("res://assets/people/human_far.glb")
 const GUARD=preload("res://assets/people/spearman_v262.glb")
 const Humans=preload("res://scripts/human_factory.gd")
 const HOMES:=[Vector2(-15,-15),Vector2(14,-16),Vector2(0,16),Vector2(-17,13),Vector2(17,12),Vector2(-9,18),Vector2(19,-3),Vector2(-21,0),Vector2(9,-17),Vector2(5,19)]
-const ACTIONS:={"fetch_water":"carry","learn":"sit","family":"talk","chat":"talk","work":"build","carry":"carry","sit":"sit","rest":"sit","eat":"eat","play":"play","celebrate":"play","guard":"guard","idle":"sit","hungry":"sit","waiting":"sit"}
+const ACTIONS:={"fair":"talk","performance":"sit","fetch_water":"carry","learn":"sit","family":"talk","chat":"talk","work":"build","carry":"carry","sit":"sit","rest":"sit","eat":"eat","play":"play","celebrate":"play","guard":"guard","idle":"sit","hungry":"sit","waiting":"sit"}
 const Residents = preload("res://scripts/settlement_residents.gd")
 const Diplomacy = preload("res://scripts/diplomacy_rules.gd")
 var site: Dictionary = {}
@@ -51,7 +51,22 @@ func setup(owner: Node,id: String,tile: Vector2i,tile_heights: Array,owner_team:
 func refresh_people() -> void:
 	var people: Array=site.residentLife.people
 	var present:Array[int]=[]
+	var guests:Dictionary=site.residentLife.get("cultureGuestsV1",{})
+	var returning:Dictionary=site.residentLife.get("cultureReturnV1",{})
+	if not guests.is_empty() or not returning.is_empty():
+		# The spectator limit is unchanged. Show real event participants
+		# in the existing slots before spending the budget on background actors.
+		for group:Dictionary in [guests,returning]:
+			for id: String in group:
+				var k:=int(group[id].get("index",-1))
+				if k>=0 and k<people.size() and str(int(people[k].id))==id and Terrain.contains_local(Vector2(people[k].x,people[k].z)-tile_offset):
+					present.append(k)
+					if present.size()>=actor_limit:break
+			if present.size()>=actor_limit:break
+		present.sort()
 	for k in people.size():
+		if present.size()>=actor_limit:break
+		if (not guests.is_empty() or not returning.is_empty()) and (guests.has(str(int(people[k].id))) or returning.has(str(int(people[k].id)))):continue
 		var point:=Vector2(people[k].x,people[k].z)-tile_offset
 		if Terrain.contains_local(point):present.append(k)
 		if present.size()>=actor_limit:break
@@ -85,7 +100,7 @@ func refresh_people() -> void:
 ## Seltskond: jutustajad pööravad näo lähima vestluskaaslase poole, istujad ja sööjad lähedal
 ## istuvate keskpunkti poole (nagu lõkke ümber) ja vaatavad vaheldumisi seltskonna liikmeid.
 ## Eelmise kaadri asukohtade järgi; ainult välimus.
-const TALKERS:=["chat","family"]
+const TALKERS:=["chat","family","fair"]
 const GATHERED:=["eat","rest","sit","idle","learn","hungry","waiting","celebrate"]
 const SOCIAL_RADIUS:=4.0
 func social_facing() -> Dictionary:
@@ -193,6 +208,8 @@ func update_resident_dialog()->void:
 	var occupations:={"builder":"Ehitaja","gather_wood":"Puidukoguja","gather_berries":"Marjakorjaja","gather_stone":"Kivikorjaja","child":"Laps"}
 	var work:=str(occupations.get(kind,Residents.Economy.DATA.data.buildings.get(kind,{}).get("name","Töökohta pole")))
 	var activities:={"sleep":"Magab","home":"Kodus","family":"Perega kodus","walk":"Teel","work":"Tööl","eat":"Sööb","fetch_water":"Toob vett","learn":"Õpib","play":"Mängib","chat":"Veedab vaba aega","hungry":"Ootab toitu","waiting":"Ootab läbipääsu","panic":"Otsib varju","idle":"Puhkab"}
+	activities["fair"]=tr("Visiting the market fair")
+	activities["performance"]=tr("Watching the play")
 	var lines:=PackedStringArray([activities.get(person.activity,"Kodus"),"Kodu (%d, %d) m"%[roundi(home.x),roundi(home.y)],work])
 	if job.size()>=2:
 		var metres:=home.distance_to(Vector2(job[0],job[1]))
@@ -231,6 +248,7 @@ func _process(delta: float) -> void:
 		var person: Dictionary = {}
 		var act: String
 		var goal: Vector2
+		var stage: Variant=null
 		if not site.is_empty():
 			if i>=site.residentLife.people.size():
 				actor.root.visible=false
@@ -238,6 +256,7 @@ func _process(delta: float) -> void:
 			person=site.residentLife.people[i]
 			var plan:=Residents.routine(person,site.residentLife,time)
 			act="panic" if threat else str(plan.activity)
+			if act=="performance":stage=Vector2(plan.face)-tile_offset
 			goal=(Residents.home_for(person,site.residentLife) if threat else Vector2(plan.goal))-tile_offset
 			# The physical farmhand, hunter or craftsperson is this resident
 			# while on duty. Keep a single visible body and a single location.
@@ -296,8 +315,10 @@ func _process(delta: float) -> void:
 		var distance:=p.distance_to(target);var speed:=5.5 if act=="panic" else 3.0 if act=="play" else 1.8 if act=="patrol" else 2.1
 		var dt:=delta if person.is_empty() else maxf(0.0,time-float(person.at))
 		if distance>0.05:p=p.move_toward(target,minf(0.2,dt)*speed)
+		if act in ["fair","performance"] and path.is_empty() and p.distance_squared_to(goal)>2.25:
+			act="waiting";stage=null
 		if not person.is_empty():
-			var walking:=p.distance_squared_to(actor.get("goal",goal))>1.0 and act!="panic"
+			var walking:=act!="waiting" and p.distance_squared_to(actor.get("goal",goal))>1.0 and act!="panic"
 			Residents.travel(host.game,site,person,p+tile_offset,time,tracks,"walk" if walking else act)
 			person.detailAt=time
 			person.erase("route")
@@ -327,6 +348,10 @@ func _process(delta: float) -> void:
 			# pilk: vestluskaaslane või vaheldumisi keegi seltskonnast (istujatel pea madalamal)
 			var eye: Vector2=spot.look
 			motion.look_point=to_global(Vector3(eye.x,root.position.y+(0.85 if act in GATHERED else 1.55),eye.y))
+		if not moving and stage!=null and root.visible:
+			var toward:Vector2=stage-Vector2(root.position.x,root.position.z)
+			if toward.length_squared()>.04:actor.figure.rotation.y=atan2(toward.x,toward.y)
+			motion.look_point=to_global(Vector3(stage.x,root.position.y+1.65,stage.y))
 		var action:=str(ACTIONS.get(act,""))
 		if act=="work":
 			action=str({"lumber":"chop","quarry":"mine","mine":"mine","farm":"farm","study":"sit","market":"talk","merchant_house":"talk","watchtower":"guard","barracks":"train"}.get(person.get("jobKind",""),"build"))

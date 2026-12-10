@@ -6,7 +6,7 @@ extends RefCounted
 static var libraries: Dictionary={}
 const Rig=preload("res://scripts/human_rig.gd")
 const ACTIVITY_SECONDS:={"saw":1.1,"mill":1.3,"mine":1.75,"forge":1.45,"bake":2.5,"pottery":2.4,
-	"fishing":4.0,"study":3.4,"herd":4.5,"trade":2.6,"dig":1.7}
+	"fishing":4.0,"study":3.4,"herd":4.5,"trade":2.6,"dig":1.7,"weave":2.4,"dress_stone":1.5}
 ## Maas istumine (teegi „sit“ eeldab tooli, mida külas pole): jalad ees, põlved üleval,
 ## istuma laskumine ja püsti tõusmine. Need on klipid, mitte mängu tegevused.
 const GROUND_CLIPS:={"sit_ground":4.0,"sit_knees":4.6,"sit_eat":3.2,"sit_ground_down":1.15,"sit_ground_up":1.05}
@@ -55,6 +55,8 @@ const ROUTINES:={
 	"mill":[["activity_mill",6],["idle",0.3]],
 	"bake":[["activity_bake",3],["pick_up",1],["activity_bake",2]],
 	"pottery":[["activity_pottery",4],["idle",0.3]],
+	"weave":[["activity_weave",4],["idle",0.28]],
+	"dress_stone":[["activity_dress_stone",5],["idle_arms",0.25]],
 	"dig":[["activity_dig",5],["idle_arms",0.35]],
 	"stalk":[["crouch",2],["idle_no",0.5]],
 	"carry":[["idle",1]],
@@ -229,6 +231,30 @@ static func activity_pose(activity: String,t: float) -> Dictionary:
 			pose.forearm_R=Vector3(-0.68-wave*0.46,0,0)
 			pose.upperArm_L=Vector3(-0.70,0,0.12)
 			dip=0.07
+		"weave":
+			# One shuttle hand reaches across, followed by a short pull
+			# against the cloth. Both movements share the loom's stroke.
+			var slide:=smoothstep(.0,.30,t)-smoothstep(.58,.88,t)
+			var pack:=smoothstep(.33,.51,t)*(1.0-smoothstep(.70,.97,t))
+			pose.spine=Vector3(.34+pack*.17,(slide-.5)*.24,0)
+			pose.head=Vector3(.19,slide*.31-.15,0)
+			pose.upperArm_R=Vector3(-.75-pack*.14,.16-slide*.38,-.20)
+			pose.upperArm_L=Vector3(-.68-pack*.17,.08+slide*.22,.20)
+			pose.forearm_R=Vector3(-.89+slide*.53,0,0)
+			pose.forearm_L=Vector3(-.61-pack*.38,0,0)
+			dip=.07+pack*.025
+		"dress_stone":
+			# Left hand holds the chisel point; a compact downstroke
+			# distinguishes masonry from felling, mining and smithing.
+			var lift:=smoothstep(.085,.45,t)*(1.0-smoothstep(.46,.61,t))
+			var hit:=smoothstep(.46,.61,t)*(1.0-smoothstep(.64,.89,t))
+			pose.spine=Vector3(.32+hit*.17,.11*lift,0)
+			pose.head=Vector3(.25+.07*hit,0,0)
+			pose.upperArm_R=Vector3(-.63-lift*.79+hit*.12,0,-.10)
+			pose.forearm_R=Vector3(-.89-lift*.40+hit*.45,0,0)
+			pose.upperArm_L=Vector3(-.69,.12,.17)
+			pose.forearm_L=Vector3(-.82,0,0)
+			dip=.11+hit*.028
 		"mill","pottery":
 			var grind:=activity=="mill"
 			pose.spine=Vector3((0.37 if grind else 0.53)+roll*0.035,wave*0.13 if grind else 0.02,0)

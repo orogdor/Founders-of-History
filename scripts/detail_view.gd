@@ -16,6 +16,7 @@ const CultureVenues = preload("res://scripts/culture_venues.gd")
 const Fortifications = preload("res://scripts/fortification_profile.gd")
 const Equipment = preload("res://scripts/human_equipment.gd")
 const Motion = preload("res://scripts/human_motion.gd")
+const WorkshopMotion = preload("res://scripts/workshop_motion.gd")
 const Humans = preload("res://scripts/human_factory.gd")
 const Forest = preload("res://scripts/forest_scatter.gd")
 const PaintedTrees = preload("res://scripts/painted_tree_models.gd")
@@ -156,6 +157,7 @@ var river_crossings: Array[Node] = []
 var construction_models: Array=[]
 var field_meshes:Dictionary={}
 var mill_rotors: Array[Node3D]=[]
+var workshop_stages: Dictionary={}
 var hall_model: Node3D
 var builder_person: Node3D
 var builder_people: Array[Node3D]=[]
@@ -1524,6 +1526,8 @@ func update_workers(city: Dictionary,time: float,age:=0,nav=null) -> void:
 	if trainer_person!=null and trainer_person.visible:
 		place_visible_person(trainer_person,Vector2(trainer_person.position.x,trainer_person.position.z),"trainer",nav)
 	var workers: Dictionary=city.world.get("workers",{})
+	var buildings: Array=city.economy.buildings
+	WorkshopMotion.clear_stale(self,workshop_stages,workers,buildings)
 	for key in worker_models:
 		worker_models[key].visible=false
 	for key in workers:
@@ -1561,6 +1565,8 @@ func update_workers(city: Dictionary,time: float,age:=0,nav=null) -> void:
 		var motion: HumanMotion=worker_motions[key]
 		var distance:=motion.distance_at(Vector2(worker.x,worker.z))
 		motion.apply(model,time,worker.get("moving",false),action,float(worker.get("workRate",1)),distance,step_support)
+		if WorkshopMotion.update(self,workshop_stages,model,str(key),worker,buildings,time,nav,display_height) and model.has_meta("job_tool"):
+			model.get_meta("job_tool").visible=false
 		# kalur tõstab vahel saagi üles (töörütmi hold_up lõik)
 		if model.has_meta("catch") and action=="fishing":model.get_meta("catch").visible=motion.current_clip=="hold_up"
 		if model.visible and motion.impact:Feedback.work_sound(self,model.position,"chop" if action=="chop" else "stone")

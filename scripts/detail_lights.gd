@@ -12,8 +12,9 @@ const Districts=preload("res://scripts/district_context.gd")
 const Campaign=preload("res://scripts/campaign_state.gd")
 const Landscape=preload("res://scripts/detail_landscape.gd")
 const Residents=preload("res://scripts/settlement_residents.gd")
+const Culture = preload("res://scripts/city_culture.gd")
 const NIGHT_TINTS:=["ffab50","ffba75","ffce8c","ef9e5c","ffd099","f6d6ac","d1e6f7"]
-const DOORS:={"house":[3.5,[1.25]],"hall":[4.5,[-2.05,2.05]],"market":[3.4,[-1.9,1.9]],"tavern":[3.1,[-1.55,1.55]],"barracks":[3.8,[-1.8,1.8]],"warehouse":[3.2,[-1.7,1.7]],"farm":[3.4,[1.45]],"lumber":[3.2,[1.45]],"quarry":[3.4,[1.45]],"mason":[3.1,[1.35]],"pottery_kiln":[3.0,[1.25]],"workshop":[3.2,[1.5]],"watchtower":[3.0,[1.35]],"stonetower":[3.1,[1.5]],"woodgate":[1.4,[-2.35,2.35]],"gatehouse":[1.5,[-2.55,2.55]],"harbor":[3.1,[1.3]],"port":[3.1,[1.4]],"library":[3.2,[-1.5,1.5]],"school":[3.1,[1.4]],"study":[3.0,[1.3]],"blacksmith":[3.0,[1.4]],"baker":[3.0,[1.3]],"mill":[3.0,[1.4]]}
+const DOORS:={"house":[3.5,[1.25]],"hall":[4.5,[-2.05,2.05]],"market":[3.4,[-1.9,1.9]],"theater":[4.1,[-1.8,1.8]],"tavern":[3.1,[-1.55,1.55]],"barracks":[3.8,[-1.8,1.8]],"warehouse":[3.2,[-1.7,1.7]],"farm":[3.4,[1.45]],"lumber":[3.2,[1.45]],"quarry":[3.4,[1.45]],"mason":[3.1,[1.35]],"pottery_kiln":[3.0,[1.25]],"workshop":[3.2,[1.5]],"watchtower":[3.0,[1.35]],"stonetower":[3.1,[1.5]],"woodgate":[1.4,[-2.35,2.35]],"gatehouse":[1.5,[-2.55,2.55]],"harbor":[3.1,[1.3]],"port":[3.1,[1.4]],"library":[3.2,[-1.5,1.5]],"school":[3.1,[1.4]],"study":[3.0,[1.3]],"blacksmith":[3.0,[1.4]],"baker":[3.0,[1.3]],"mill":[3.0,[1.4]]}
 var host: Node
 var city_id:=0
 var tile:=Vector2i.ZERO
@@ -27,6 +28,7 @@ var was_dark:=false
 var fixtures: Array[Dictionary]=[]
 var windows: Array[Dictionary]=[]
 var occupied: Dictionary={}
+var performing_doors: Dictionary={}
 var window_material: StandardMaterial3D
 static var glow_texture: ImageTexture
 
@@ -93,7 +95,7 @@ static func locations(buildings: Array,use_clearance:=false,age:=0,allowed:=Call
 			var entryway:=period_entry(b,age)
 			if not entryway.is_empty():
 				angle+=float(entryway.get("coastYaw",0.0))
-				var positions: Array=[-1.0,1.0] if b.type in ["hall","barracks","gatehouse","market","harbor","warehouse"] else [1.0]
+				var positions: Array=[-1.0,1.0] if b.type in ["hall","barracks","gatehouse","market","theater","harbor","warehouse"] else [1.0]
 				for side in positions:
 					var local_point: Vector2=entryway.point+entryway.normal*(0.83 if age>=4 else 0.52)+entryway.axis*float(side)*(1.16 if age>=4 else 0.95)
 					var point:=Vector2(float(b.x),float(b.z))+local_point.rotated(-angle)
@@ -118,7 +120,7 @@ static func locations(buildings: Array,use_clearance:=false,age:=0,allowed:=Call
 	return sites
 
 static func priority(kind: String) -> int:
-	return 0 if kind in ["woodgate","gatehouse","hall","market","tavern","inn"] else 1 if kind=="house" else 2
+	return -1 if kind in ["market","theater"] else 0 if kind in ["woodgate","gatehouse","hall","market","tavern","inn"] else 1 if kind=="house" else 2
 
 func setup(owner: Node,id: int,at: Vector2i,tile_heights: Array,visual:=PackedVector4Array(),river_segments: Array=[]) -> void:
 	host=owner;city_id=id;tile=at;heights=tile_heights;visual_heights=visual;rivers=river_segments
@@ -189,6 +191,7 @@ func entry_key(point: Vector2) -> Vector2i:
 
 func refresh_activity(city: Dictionary,hour: float,clock: float,override_time: bool) -> void:
 	occupied.clear()
+	performing_doors.clear()
 	var parent: Dictionary=city
 	for candidate: Dictionary in host.game.get("cities",[]):
 		if int(candidate.id)==city_id:
@@ -197,6 +200,11 @@ func refresh_activity(city: Dictionary,hour: float,clock: float,override_time: b
 	var life: Dictionary=parent.get("residentLife",{})
 	if life.get("homes",[]).is_empty():return
 	var offset:=Vector2((tile.x-int(parent.c))*225.0,(tile.y-int(parent.r))*195.0)
+	# Active light belongs to the selected, staffed venue, not every door
+	# of the same kind. Keep the existing 22-fixture / dynamic-light budgets.
+	for value: Dictionary in life.get("cultureGuestsV1",{}).values():
+		var center := Residents.Attendance.pos(value.center) - offset
+		performing_doors[Vector3i(roundi(center.x),roundi(center.y),1 if value.act=="fair" else 2)]=true
 	var now:=floorf((clock+480.0)/1440.0)*1440.0+hour*60.0-480.0 if override_time else clock
 	for person: Dictionary in life.get("people",[]):
 		var duty:=Residents.routine(person,life,now)
@@ -217,9 +225,12 @@ func activity_at(building: Dictionary) -> float:
 	if building.get("disabled",false):return 0.0
 	var kind:=str(building.type)
 	if kind in ["woodgate","gatehouse","hall"]:return 1.0
+	if kind in ["market","theater"] and Culture.staffed(building):
+		var spot:=Vector3i(roundi(building.x),roundi(building.z),1 if kind=="market" else 2)
+		if performing_doors.has(spot):return 1.0
 	var door:=LocalNav.door(building)
 	var local_activity:=float(occupied.get(entry_key(Vector2(door.x,door.z)),0))
-	if kind in ["market","merchant_house","tavern","inn"] and float(building.get("assigned",0))>0.0:
+	if kind in ["market","theater","merchant_house","tavern","inn"] and float(building.get("assigned",0))>0.0:
 		return maxf(local_activity,0.56)
 	return local_activity
 

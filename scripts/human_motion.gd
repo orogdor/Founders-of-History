@@ -87,6 +87,12 @@ func calculate(time: float,moving: bool,action: String="",work_rate:=1.0,metres:
 		point(poses,"head",-0.12,0,0,work)
 		point(poses,"thigh_L",-0.18,0,0.06,work);point(poses,"thigh_R",0.12,0,-0.05,work);point(poses,"shin_L",0.18,0,0,work)
 		hip_y-=0.018*work*strike
+	elif work>0.0001 and action in ["weave","dress_stone"]:
+		var cycle:=Clips.activity_pose(action,fposmod(work_t/float(Clips.ACTIVITY_SECONDS[action]),1.0))
+		for bone: String in cycle.poses:
+			var joint: Vector3=cycle.poses[bone]
+			point(poses,bone,joint.x,joint.y,joint.z,work)
+		hip_y-=maxf(0.0,.50-float(cycle.hip_y))*work
 	elif work>0.0001 and action in ["gather","plant","farm"]:
 		var u:=fposmod(work_t/2.2,1.0)
 		var reach:=smooth_ease(0.12,0.4,u)*(1-smooth_ease(0.68,0.93,u))
@@ -229,8 +235,8 @@ var head_pitch:=0.0
 const HEAD_LIMIT:=0.95
 const PACED:=["walk","jog","sprint"]
 ## Löögiheli: tegevused ja klipid ning löögi hetk klipi pikkuse osana (impact=true sel kaadril).
-const IMPACT_ACTIONS:=["chop","mine","build","forge"]
-const IMPACT_CLIPS:={"chop":0.60,"activity_mine":0.64,"activity_forge":0.62}
+const IMPACT_ACTIONS:=["chop","mine","build","forge","dress_stone"]
+const IMPACT_CLIPS:={"chop":0.60,"activity_mine":0.64,"activity_forge":0.62,"activity_dress_stone":0.61}
 const STRIDES:={"walk_carry":2.1,"sneak":1.65,"jog":3.35,"sprint":4.3}
 
 func apply(model: Node,time: float,moving: bool,action: String="",work_rate:=1.0,metres: float=-1.0,support:=Callable()) -> void:

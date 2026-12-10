@@ -217,8 +217,10 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 			work_dt*=clampf(float(building.get("mythicHerd",6))/6.0,0.0,1.0)
 			if work_dt<=0:building.status="Kari on tühi · taasta kari hoone menüüst";continue
 		if not nav.move(worker,Nav.door(building),work_dt,3.0,true):building.status="Töötaja liigub kohale";continue
-		worker.working=true
-		worker.action={"saw":"saw","mill":"mill","bakery":"bake","pottery_kiln":"pottery","mason":"build",
+		if float(building.get("fixtureOutput",1.))<=0.:building.status="Vaja sepaääsi või ahju";continue
+		worker.working=work_dt>0.0
+		worker.action={"saw":"saw","mill":"mill","bakery":"bake","pottery_kiln":"pottery","mason":"dress_stone",
+			"weaver":"weave","silk_weaver":"weave",
 			"vegetable_garden":"farm","orchard":"farm","spice_garden":"farm","coffee_farm":"farm",
 			"flax_farm":"farm","silk_farm":"farm","dye_garden":"farm","cocoa_farm":"farm","rubber_farm":"farm",
 			"pasture":"herd","master_workshop":"saw","armor_workshop":"forge","smith":"forge",
@@ -226,7 +228,6 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 			"cartwright":"saw","coal":"dig","nitrate":"dig","powdermill":"mill","printer":"study",
 			"dairy":"pottery","chocolatier":"bake"}.get(building.type,"work")
 		worker.heading=atan2(building.x-worker.x,building.z-worker.z)
-		if float(building.get("fixtureOutput",1.))<=0.:building.status="Vaja sepaääsi või ahju";continue
 		building.status="Toodab";building.timer=float(building.get("timer",0))+work_dt*rate/4.5*float(building.get("fixtureOutput",1.))
 		if building.timer+0.00000001>=float(definition.cycle):
 			building.timer=maxf(0,building.timer-definition.cycle)

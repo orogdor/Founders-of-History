@@ -788,7 +788,10 @@ func _process(delta: float) -> void:
 	elements.wall_tier.visible=host.timber_size_active();elements.wall_tier.text=host.timber_size_label()
 	elements.wall_tier.tooltip_text="Suurus (T): väike / tavaline torn" if host.build_select.item_count>0 and host.build_select.get_item_metadata(host.build_select.selected)=="watchtower" else "Kõrgus (T): väike / madal / kõrge puitvall"
 	tile_clock+=delta
-	if tile_clock>=0.4:tile_clock=0.0;refresh_tile_resources()
+	if tile_clock>=0.4:
+		tile_clock=0.0
+		refresh_tile_resources()
+		host.refresh_active_build_preview()
 	if stores_panel!=null and stores_panel.visible:
 		stores_clock+=delta
 		if stores_clock>=1.0:stores_clock=0.0;refresh_stores();position_stores()
@@ -827,9 +830,15 @@ func _process(delta: float) -> void:
 	var revision:=int(host.status.get_meta("revision",0))
 	if revision!=status_revision:status_revision=revision;status_clock=0.0
 	else:status_clock+=delta
-	labels.status_line.text=str(host.status.get_meta("message",host.status.text));labels.status_line.tooltip_text=host.status.text
-	labels.status_line.visible=status_clock<8.0;elements.status_back.visible=labels.status_line.visible
-	if host.migration_active():labels.status_line.text+=" · Rahvasteränne %d s" % maxi(0,ceili(float(host.game.migrationV274.until)-host.elapsed))
+	# Retain the current placement verdict until the ghost changes or closes.
+	# Ambient notifications still update the normal timed status behind it.
+	var placement_note: String=host.build_preview_note if host.build_placement_mode and host.detail_mode and not host.menu_open else ""
+	labels.status_line.text=str(host.status.get_meta("message",host.status.text)) if placement_note.is_empty() else placement_note
+	labels.status_line.tooltip_text=host.status.text if placement_note.is_empty() else placement_note
+	labels.status_line.modulate=Color.WHITE if placement_note.is_empty() or not host.build_preview_blocked else Color("ffb29c")
+	labels.status_line.visible=not placement_note.is_empty() or status_clock<8.0
+	elements.status_back.visible=labels.status_line.visible
+	if placement_note.is_empty() and host.migration_active():labels.status_line.text+=" · Rahvasteränne %d s" % maxi(0,ceili(float(host.game.migrationV274.until)-host.elapsed))
 	var minutes:=int(host.elapsed)
 	labels.clock.text="K%d · %02d:%02d" % [1+minutes/60,(8+minutes/60)%24,minutes%60]
 	var research: Dictionary=host.game.research[0]

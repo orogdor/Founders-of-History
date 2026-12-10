@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Attendance = preload("res://scripts/culture_attendance.gd")
 const Commutes=preload("res://scripts/resident_commutes.gd")
 const Shifts=preload("res://scripts/resident_shifts.gd")
 const Families=preload("res://scripts/resident_families.gd")
@@ -202,9 +203,15 @@ static func prepare(site: Dictionary, now: float) -> Dictionary:
 			work_phases[kind].append(float(person.phase)+Shifts.offset(kind,int(person.id)))
 		life.workPhases=work_phases
 		if site.has("economy"):bind_workers(site,life)
+	if site.has("economy"): Attendance.refresh(site,life,now,baseline_routine)
 	return life
 
 static func routine(person: Dictionary, life: Dictionary, now: float) -> Dictionary:
+	var base := baseline_routine(person, life, now)
+	if not life.has("cultureGuestsV1") and not life.has("cultureReturnV1"): return base
+	return Attendance.plan(person,life,now,base,home_for(person,life))
+
+static func baseline_routine(person: Dictionary, life: Dictionary, now: float) -> Dictionary:
 	var id := int(person.id)
 	var home := home_for(person,life)
 	var square := point(life.square)
@@ -398,6 +405,7 @@ static func move_resident(state: Dictionary, site: Dictionary, person: Dictionar
 		var p := Vector2(person.x, person.z)
 		var goal: Vector2 = plan.goal
 		var until := now
+		if life.has("cultureGuestsV1") or life.has("cultureReturnV1"): until=Attendance.next_boundary(person,life,start,until)
 		if plan.activity == "panic":
 			until = minf(until, float(person.until))
 		else:

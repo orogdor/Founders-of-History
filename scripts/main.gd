@@ -48,6 +48,7 @@ const LocalNav = preload("res://scripts/local_navigation.gd")
 const CityRules = preload("res://scripts/city_build_rules.gd")
 const BuildingOperations = preload("res://scripts/building_operations.gd")
 const BuildFeedback = preload("res://scripts/build_feedback.gd")
+const PlacementGuide = preload("res://scripts/build_placement_guide.gd")
 const Builder = preload("res://scripts/builder_sim.gd")
 const Lumber = preload("res://scripts/lumber_production.gd")
 const DetailWorldScript = preload("res://scripts/detail_world.gd")
@@ -2148,8 +2149,12 @@ func _unhandled_input(event: InputEvent) -> void:
 				if hit!=null:
 					house_gate_anchor=Vector2(hit.x,hit.z);house_yard_depth=4.;drag_origin=event.position
 			elif lot_mode and not event.pressed and house_gate_anchor!=null:
-				build_position=house_gate_anchor
-				place_city_building()
+				var yard_site: Variant = house_gate_anchor
+				if event.device==InputEvent.DEVICE_ID_EMULATION:
+					yard_site=stage_touch_build(event.position,house_gate_anchor,event.position.distance_to(drag_origin)<7.)
+				if yard_site!=null:
+					build_position=yard_site
+					place_city_building()
 				house_gate_anchor=null;house_yard_depth=4.;preview_site_cache.clear()
 			elif wall_mode and event.pressed:
 				var start:Variant=detail_point(event.position);wall_stroke=[];drag_origin=event.position;dragging=false;drag_button=0;drag_moved=false
@@ -2168,7 +2173,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				elif not drag_moved and not detail_mode and not settler_mode and not (army_command_mode or ship_command_mode or settler_command_mode) and not drag_double_click and campaign_pick.pick(self,event.position,event.shift_pressed,false):pass
 				elif not drag_moved:
 					var open_tile: bool=drag_double_click and not detail_mode and not (army_command_mode or settler_command_mode or ship_command_mode or build_placement_mode)
-					select_destination(event.position)
+					select_destination(event.position,false,event.device==InputEvent.DEVICE_ID_EMULATION)
 					if open_tile:open_selected_tile()
 				drag_button=0
 				drag_double_click=false
@@ -2226,12 +2231,20 @@ func detail_rendered_height(x: float,z: float) -> float:
 
 var preview_site_cache: Dictionary = {}
 var preview_entrance:MeshInstance3D
+var preview_entrance_label:Label3D
+var build_preview_note := ""
+var build_preview_blocked := false
+var preview_touch_site: Dictionary = {}
 var preview_cursor:=Vector2.ZERO
 var preview_has_materials:=true
 
 func clear_building_preview() -> void:
 	if is_instance_valid(preview_entrance):preview_entrance.queue_free()
 	preview_entrance=null
+	if is_instance_valid(preview_entrance_label):preview_entrance_label.queue_free()
+	preview_entrance_label=null
+	build_preview_note="";build_preview_blocked=false
+	preview_touch_site.clear()
 	preview_site_cache.clear()
 	if is_instance_valid(building_preview):building_preview.queue_free()
 	building_preview=null;building_preview_type="";building_preview_error=""
@@ -2256,7 +2269,8 @@ func rotate_build_preview(screen: Vector2,direction: int) -> void:
 	if not wall_stroke.is_empty():show_wall_preview(wall_points_rotated(wall_stroke))
 	elif field_drag_start!=null:update_field_preview(screen)
 	else:update_building_preview(screen)
-	update_status("Pööre: %d° · Ctrl + hiireratas muudab nurka." % roundi(rad_to_deg(float(build_angle))))
+	if build_preview_note.is_empty():
+		update_status("Pööre: %d° · Ctrl + hiireratas muudab nurka." % roundi(rad_to_deg(float(build_angle))))
 
 func tint_building_preview(node: Node,material: Material) -> void:
 	if node is MeshInstance3D:node.material_override=material
@@ -2269,6 +2283,17 @@ func refresh_preview_materials(affordable: bool) -> void:
 	if is_instance_valid(field_preview):update_field_preview(preview_cursor)
 	elif not wall_stroke.is_empty():show_wall_preview(wall_points_rotated(wall_stroke))
 	elif is_instance_valid(building_preview) or is_instance_valid(wall_preview):update_building_preview(preview_cursor)
+
+func refresh_active_build_preview() -> void:
+	if not build_placement_mode or not detail_mode or menu_open or settler_mode or not is_instance_valid(building_preview) or not building_preview.visible or preview_site_cache.is_empty():
+		return
+	var city:=current_build_context()
+	if city.is_empty():return
+	var nav: LocalNavigation=ensure_city_runtime(city).nav
+	# Do not leave a stale green path over a freshly blocked walk. Trail
+	# fading is slower than construction; recheck it on a coarser clock.
+	if int(preview_site_cache.get("nav_revision",-1))!=nav.revision or absf(nav.trail_time-float(preview_site_cache.get("trail_time",0.0)))>=5.0 or int(preview_site_cache.get("terrain_revision",-1))!=int(game.get("terrainRevision",0)):
+		update_building_preview(preview_cursor)
 
 # The same checks and snapped position are used by both the ghost and placement.
 func city_build_error(city: Dictionary, type: String) -> String:
@@ -2472,7 +2497,8 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2, offer
 			if close_houses and offer.get("streetHome",false) and other.get("streetHome",false) and other.has("retainedLot"):continue
 			var factor:=0.85 if close_houses else 0.95;var margin:=0.0 if close_houses else 0.3
 			if absf(float(other.x)-target.x)<(float(existing.rx)+float(footprint.rx))*factor+margin and absf(float(other.z)-target.y)<(float(existing.rz)+float(footprint.rz))*factor+margin:
-				return {"error":"Teine ehitis on liiga lähedal. Jäta ehitiste vahele ruumi.","point":target}
+				return {"error":"Teine ehitis on liiga lähedal. Jäta ehitiste vahele ruumi.","point":target,
+					"preview_obstacle":{"type":other.type,"centre":Vector2(other.x,other.z),"extent":Vector2(existing.rx,existing.rz)}}
 	if type=="dock":passable=func(_x,_z,_team):return true
 	var shape:=int(house_choice.get("shape",-1))
 	if type not in FortProfile.TYPES and type not in ["field","bridge","dock","pasture"]:
@@ -2504,11 +2530,12 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2, offer
 	var site_cost:Dictionary=house_choice.quote.cost if house_choice.has("quote") else offer.get("cost",placement_cost(city,type,shape))
 	var missing := BuildFeedback.shortage(city.economy.realms[city.team].resources, site_cost)
 	if not missing.is_empty():
-		return {"error":"Puudu: " + BuildFeedback.format(missing), "point":target, "coast":coast, "deposit_id":deposit_id, "attachment":attachment,"house":house_choice}
+		return {"error":"Puudu: " + BuildFeedback.format(missing), "point":target, "coast":coast, "deposit_id":deposit_id, "attachment":attachment,"house":house_choice,"preview_candidate":candidate}
 	var result:=Economy.build_rule(placement_economy(city),city.team,type,target,passable,func(x,z,t,_team):return city_site_clear(city,x,z,t),true,site_cost,attachment.get("angle"))
 	if not result.has("error") and not nav.preserves_access(candidate,city.economy.buildings,city.world.get("workers",{}),city.economy.get("cargo",[])):
 		result={"error":"Hoone sulgeks sissepääsu või töötaja tagasitee. Jäta majade vahele läbipääs."}
 	result.house=house_choice;result.point=target;result.coast=coast;result.deposit_id=deposit_id;result.attachment=attachment
+	result.preview_candidate=candidate
 	if type not in FortProfile.TYPES and not result.has("error"):result.entrance=LocalNav.door(candidate)
 	return result
 
@@ -2517,16 +2544,24 @@ func update_building_preview(screen: Vector2) -> void:
 	preview_cursor=screen
 	var type: String=build_select.get_item_metadata(build_select.selected)
 	if drawing_custom_plot():
+		build_preview_note=""
 		var plot_cursor:Variant=detail_point(screen)
 		draw_custom_plot(Vector2(roundf(plot_cursor.x),roundf(plot_cursor.z)) if plot_cursor!=null else null)
 		return
 	if not offer_draft.is_empty():
+		build_preview_note=""
 		var cursor:Variant=detail_point(screen)
 		if cursor!=null:preview_offer(Vector2(roundf(cursor.x),roundf(cursor.z)))
 		return
 	if type=="field":clear_building_preview();return
 	var hit: Variant=detail_point(screen)
-	if hit==null:return
+	if hit==null:
+		if is_instance_valid(building_preview):building_preview.hide()
+		if is_instance_valid(preview_entrance):preview_entrance.hide()
+		if is_instance_valid(preview_entrance_label):preview_entrance_label.hide()
+		build_preview_note=tr("Point at the terrain to preview a site.")
+		build_preview_blocked=true
+		return
 	if wall_drawing_active():
 		clear_building_preview()
 		show_wall_preview(single_wall_points(Vector2(hit.x,hit.z)))
@@ -2538,10 +2573,12 @@ func update_building_preview(screen: Vector2) -> void:
 	var preferred := HouseSites.preferred_roman(house_mode,city.economy.realms[city.team].resources) if material_index>=0 else -1
 	var rental:=rental_plot_at(city,requested) if type=="house" else {}
 	if not rental.is_empty():requested=Vector2(rental.x,rental.z)
-	var site_key := [rental.get("outline",[]),city.get("landRevision",0),city.id, city.c, city.r, type, requested, build_angle, tower_tier, house_mode, house_yard_depth, material_index, preferred, city_nav.revision if city_nav != null else -1]
+	var nav: LocalNavigation=ensure_city_runtime(city).nav
+	var site_key := [rental.get("outline",[]),city.get("landRevision",0),city.id, city.c, city.r, type, requested, build_angle, tower_tier, house_mode, house_yard_depth, material_index, preferred, nav.revision, int(game.ages[city.team]), int(game.get("terrainRevision",0))]
 	var now := Time.get_ticks_msec()
 	if preview_site_cache.get("key") != site_key or now >= int(preview_site_cache.get("expires", 0)):
-		preview_site_cache = {"key":site_key, "expires":now + 180, "check":building_site_check(city, type, requested,rental,"",true)}
+		preview_site_cache = {"key":site_key, "expires":now+180, "nav_revision":nav.revision, "trail_time":nav.trail_time,
+			"terrain_revision":int(game.get("terrainRevision",0)), "check":building_site_check(city,type,requested,rental,"",true)}
 	var check: Dictionary = preview_site_cache.check
 	var house: Dictionary = check.get("house",{})
 	var shape := int(house.get("shape",preferred)) if material_index>=0 else -1
@@ -2561,38 +2598,113 @@ func update_building_preview(screen: Vector2) -> void:
 	var elevation: float=detail_root.display_height(point.x,point.y)
 	if coast.has("baseY"):elevation=elevation+float(coast.baseY)-ground if coast.get("riverBankV276",false) else float(coast.baseY)
 	building_preview.position=Vector3(point.x,elevation+0.12,point.y)
+	building_preview.show()
 	var placement_yaw:=float(build_angle) if build_angle!=null and type!="dock" else float(coast.get("shoreAngle",0.0))
 	if house.has("yaw"):placement_yaw=house.yaw
 	if not check.get("attachment",{}).is_empty():placement_yaw=check.attachment.angle
 	building_preview.set_meta("placement_yaw",placement_yaw)
 	building_preview.rotation.y=placement_yaw+float(building_preview.get_meta("coast_art_yaw",0.0)) if coast.has("shoreAngle") else placement_yaw
-	if check.has("entrance") and not check.has("streetEnd"):
-		var door:=Vector2(check.entrance.x,check.entrance.z)
-		var front:=point.direction_to(door)
-		var nav:LocalNavigation=ensure_city_runtime(city).nav
-		var fields:Array=detail_root.street_fields
-		check.streetEnd=preload("res://scripts/settlement_ground.gd").connection(nav,door,{},fields,front)
-		var idx:=nav.index(door.x,door.y)
-		check.streetConnected=door.distance_to(check.streetEnd)>.01 or (idx>=0 and nav.road_strength(idx)>=4. and nav.mask[idx]!=0)
-		if not is_instance_valid(preview_entrance):
-			preview_entrance=MeshInstance3D.new()
-			preview_entrance.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			detail_root.add_child(preview_entrance)
-		var stamp:=[door,front,check.streetEnd,hash(house.get("parcel",[]))]
-		if stamp!=preview_entrance.get_meta("stamp",[]):
-			preview_entrance.mesh=BuildFeedback.entrance_marker(door,front,check.streetEnd,detail_root.display_height,house.get("parcel",PackedVector2Array()))
-			preview_entrance.set_meta("stamp",stamp)
-	if is_instance_valid(preview_entrance):preview_entrance.visible=check.has("entrance")
 	var error: String=check.get("error","")
 	if error!=building_preview_error or not building_preview.has_meta("preview_material"):
 		building_preview_error=error
 		var material:=StandardMaterial3D.new();material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 		material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA;material.albedo_color=Color(0.75,0.3,0.24,0.56) if not error.is_empty() else Color(0.48,0.78,0.36,0.56)
 		tint_building_preview(building_preview,material);building_preview.set_meta("preview_material",true)
-		var hint:String=Economy.DATA.data.buildings[type].name+" · sobiv koht"
+	update_placement_guide(check,nav,type,point,placement_yaw,error)
+	build_preview_blocked=not error.is_empty()
+	if build_preview_blocked:
+		build_preview_note=tr(error)
+		if check.has("preview_obstacle"):
+			var blocked_kind:=str(check.preview_obstacle.type)
+			var blocked_name:=str(Economy.DATA.data.buildings.get(blocked_kind,{}).get("name",blocked_kind))
+			build_preview_note=tr("Too close to %s. Leave space between the buildings.")%tr(blocked_name)
+	elif type=="bridge":
+		build_preview_note=tr("Bridge site ready.")
+	else:
+		var link: Dictionary=check.get("preview_route",{})
+		if not link.get("approachable",false):
+			build_preview_note=tr("Site ready. No walkable approach to this entrance.")
+		elif not link.path.is_empty():
+			build_preview_note=tr("Site ready. Walkable connection to street: %d m.")%roundi(float(link.distance))
+		else:
+			build_preview_note=tr("Site ready. No reachable street within %d m.")%PlacementGuide.ROAD_RANGE
+	if not build_preview_blocked:
+		build_preview_note = "%s · %s"%[tr(str(Economy.DATA.data.buildings[type].name)),build_preview_note]
+		if not preview_touch_site.is_empty():
+			build_preview_note += " " + tr("Tap this spot again to build.")
+		elif build_angle!=null and type not in ["bridge","dock"] and not house.has("quote"):
+			build_preview_note += " " + tr("Rotation: %d°.")%(roundi(fposmod(rad_to_deg(placement_yaw),360.0))%360)
 		if house.has("quote"):
-			hint="%s · %.0f m² · %s · %.0f kulda · lohista hoovi sügavust"%[HouseSites.ROMAN_NAMES[int(house.shape)+1],house.design.lotArea,house.quote.label,house.quote.fee]
-		update_status(error if not error.is_empty() else hint,false)
+			build_preview_note += "\n" + tr("%s · %.0f m² · %s · %.0f gold.")%[HouseSites.ROMAN_NAMES[int(house.shape)+1],float(house.design.lotArea),tr(str(house.quote.label)),float(house.quote.fee)]
+	if build_preview_note!=str(status.get_meta("message","")):
+		update_status(build_preview_note,false)
+
+func update_placement_guide(check: Dictionary,nav: LocalNavigation,type: String,point: Vector2,yaw: float,error: String) -> void:
+	if type=="bridge" or not DetailTerrainScript.contains_local(point):
+		if is_instance_valid(preview_entrance):preview_entrance.hide()
+		if is_instance_valid(preview_entrance_label):preview_entrance_label.hide()
+		return
+	var candidate: Dictionary=check.get("preview_candidate",{})
+	if candidate.is_empty():
+		# Early errors still show the orientation of the proposed ghost.
+		candidate={"type":type,"x":point.x,"z":point.y,"buildingRotationV228":yaw}
+		if type=="watchtower":candidate.woodFortTierV1757=tower_tier
+		var house: Dictionary=check.get("house",{})
+		if house.has("gate"):candidate.accessEntry={"x":house.gate.x,"z":house.gate.y}
+	var entry := PlacementGuide.doorway(candidate,yaw)
+	var door: Vector2=entry.door
+	var front: Vector2=entry.front
+	if not DetailTerrainScript.contains_local(door):
+		if is_instance_valid(preview_entrance):preview_entrance.hide()
+		if is_instance_valid(preview_entrance_label):preview_entrance_label.hide()
+		return
+	var path := PackedVector2Array()
+	if error.is_empty():
+		if not check.has("preview_route"):
+			check.preview_route=PlacementGuide.connect_street(nav,candidate,door,front,detail_root.street_fields)
+		path=check.preview_route.path
+	if not is_instance_valid(preview_entrance):
+		preview_entrance=MeshInstance3D.new()
+		preview_entrance.name="BuildingPublicApproach"
+		preview_entrance.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		detail_root.add_child(preview_entrance)
+	if not is_instance_valid(preview_entrance_label):
+		preview_entrance_label=Label3D.new()
+		preview_entrance_label.name="BuildingEntranceLabel"
+		preview_entrance_label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+		preview_entrance_label.pixel_size=.022
+		preview_entrance_label.font_size=42
+		preview_entrance_label.outline_size=13
+		preview_entrance_label.outline_modulate=PlacementGuide.OUTLINE
+		detail_root.add_child(preview_entrance_label)
+	var parcel: PackedVector2Array=check.get("house",{}).get("parcel",PackedVector2Array())
+	var blocker: Dictionary=check.get("preview_obstacle",{})
+	var stamp: Array=[door,front,path,hash(parcel),not error.is_empty(),hash(blocker)]
+	if stamp!=preview_entrance.get_meta("stamp",[]):
+		preview_entrance.mesh=PlacementGuide.guide_mesh(door,front,path,detail_root.display_height,parcel,not error.is_empty(),blocker)
+		preview_entrance.set_meta("stamp",stamp)
+		var text_at:=door+front*1.7
+		preview_entrance_label.position=Vector3(text_at.x,detail_root.display_height(text_at.x,text_at.y)+1.30,text_at.y)
+		preview_entrance_label.text=tr("Gate passage") if type in FortProfile.GATES else tr("Entrance")
+		preview_entrance_label.modulate=PlacementGuide.ENTRANCE if error.is_empty() else PlacementGuide.WARNING
+	preview_entrance.show();preview_entrance_label.show()
+
+func stage_touch_build(screen: Vector2, at: Vector2, allow_confirm := true) -> Variant:
+	# The mouse pointer previews automatically; a finger has no hover. On
+	# touch, survey first and keep the exact inspected site for the next tap.
+	var city := current_build_context()
+	var kind := str(build_select.get_item_metadata(build_select.selected))
+	var selection: Array=[city.id,city.c,city.r,kind,build_angle,house_mode,tower_tier]
+	var radius:=clampf(zoom*.02,1.8,5.0)
+	if allow_confirm and preview_touch_site.get("selection",[])==selection:
+		var previous: Vector2=preview_touch_site.point
+		if at.distance_to(previous)<=radius:
+			house_yard_depth=float(preview_touch_site.depth)
+			preview_touch_site.clear()
+			return previous
+	preview_touch_site={"selection":selection,"point":at,"depth":house_yard_depth}
+	update_building_preview(screen)
+	return null
 
 func update_field_preview(screen: Vector2) -> void:
 	preview_cursor=screen
@@ -2669,9 +2781,9 @@ func finish_field_drag(screen: Vector2) -> void:
 	if build_placement_mode:place_city_building()
 	else:update_status("Põllu ala: %d × %d. Vajuta ehitusnuppu." % [area.width,area.depth])
 
-func select_destination(screen: Vector2,force_move:=false) -> void:
+func select_destination(screen: Vector2,force_move:=false,touch_preview:=false) -> void:
 	if detail_mode:
-		select_detail_position(screen,force_move)
+		select_detail_position(screen,force_move,touch_preview)
 		return
 	var ray_origin := camera.project_ray_origin(screen)
 	var ray_direction := camera.project_ray_normal(screen)
@@ -3842,7 +3954,7 @@ func stop_detail_unit() -> void:
 	var deployment:Dictionary=DetailDeployments.get_deployment(game,tile,detail_unit_source,unit)
 	deployment.target=null;deployment.moving=false;detail_unit_order=false;update_status("Üksus peatatud.")
 
-func select_detail_position(screen: Vector2,force_move:=false) -> void:
+func select_detail_position(screen: Vector2,force_move:=false,touch_preview:=false) -> void:
 	if detail_root == null: return
 	if not build_placement_mode:
 		var local_hit:Variant=detail_point(screen)
@@ -3884,7 +3996,13 @@ func select_detail_position(screen: Vector2,force_move:=false) -> void:
 		if build_placement_mode and build_select.get_item_metadata(build_select.selected)!="field":
 			target={"x":hit.x,"z":hit.z}
 		build_position = Vector2(target.x,target.z)
-		if build_placement_mode:place_city_building();return
+		if build_placement_mode:
+			if touch_preview and offer_draft.is_empty() and build_select.get_item_metadata(build_select.selected)!="field":
+				var chosen: Variant=stage_touch_build(screen,build_position)
+				if chosen==null:return
+				build_position=chosen
+			place_city_building()
+			return
 		for lot: Dictionary in current_build_context().get("landOffers",[]):
 			if Geometry2D.is_point_in_polygon(build_position,LandMarket.polygon(lot)):
 				update_status("%s · %d × %d m · %s"%[Economy.DATA.data.buildings[lot.type].name,lot.width,lot.depth,lot.get("status","Krunt ootab huvilist")])
