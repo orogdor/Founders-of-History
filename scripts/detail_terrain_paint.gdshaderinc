@@ -153,38 +153,45 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
  floor_pigment*=mix(1.,.80+.42*mottle,far_floor*.85);
  floor_pigment=mix(floor_pigment,floor_pigment*vec3(1.10,.97,.80),far_floor*.55);
  surface=mix(surface,floor_pigment,floor_cover);
- // The micro layer is intentionally gone by town zoom. Replace it with
- // continuous 7–13 m pigment, not a flat interpolation of the atlas tint.
- // World-space projections cross chunk borders and do not crawl on zoom.
+ // Carry the actual grass, litter and soil paint through overview zoom,
+ // projected as metre-scale marks rather than upscaling the tiny relief or
+ // tinting the whole map. Keep both bands continuous in world coordinates.
  float town_distance=smoothstep(83.,153.,distance_to_camera);
- float town_mix=town_distance*temperate*smoothstep(.80,2.50,raw_height);
- vec2 town_uv=vec2(brush_point.x*.103,brush_point.y*.081)
-             +vec2(pasture.y*.68,brush*.57);
+ float town_mix=town_distance*temperate*smoothstep(.72,2.50,raw_height);
+ float town_relief=0.;
+ vec2 stain=vec2(n(point*.087+vec2(4.,17.)),n(point*.097+vec2(28.,15.)));
+ vec2 town_uv=vec2(brush_point.x*.194,brush_point.y*.232)+(stain-.5)*1.47;
  vec2 town_dx=dFdx(town_uv),town_dy=dFdy(town_uv);
  float mark_size=max(length(dFdx(brush_point)),length(dFdy(brush_point)));
+ float town_resolution=1.-smoothstep(.70,1.66,mark_size);
  if(town_mix>.002){
-  vec3 turf=painted_atlas_grad(painted_meadow,town_uv,2.,town_dx,town_dy).rgb;
-  vec3 litter=painted_atlas_grad(painted_forest,town_uv*.76+vec2(.31,.67),5.,
-                                 town_dx*.76,town_dy*.76).rgb;
+  vec4 turf=painted_atlas_grad(painted_meadow,town_uv,2.,town_dx,town_dy);
+  vec4 litter=painted_atlas_grad(painted_forest,town_uv*.85+vec2(.31,.67),5.,
+                                 town_dx*.85,town_dy*.85);
+  vec2 dirt_uv=vec2(-town_uv.y,town_uv.x)*.71+vec2(.17,.61);
+  vec4 earth=painted_atlas_grad(painted_soil,dirt_uv,1.,
+                               vec2(-town_dx.y,town_dx.x)*.71,vec2(-town_dy.y,town_dy.x)*.71);
   const vec3 luma=vec3(.26,.64,.10);
-  float forest_ink=clamp(woodland*(.66+.22*moss+.24*leafbed)+tree_stand*.16,0.,.94);
-  vec3 pigment=mix(turf,litter,forest_ink);
-  float brush_islands=fractal(brush_point*.32+vec2(13.5,29.4));
-  float dry_patches=smoothstep(.48,.72,brush_islands*.77+pasture.y*.23);
-  float ochre=clamp(bare*(.42+.58*exposed)*.56+leafbed*floor_cover*.24
-                   +dry_patches*(.25+.28*exposed)*(1.-forest_ink*.58),0.,.75);
-  pigment=mix(pigment,vec3(.145,.107,.062),ochre);
+  // Soft glades and narrower exposed trails of soil, not flat clouds of color.
+  float mottled=fractal(brush_point*.29+vec2(13.5,29.4));
+  float forest_ink=clamp(woodland*(.46+.33*moss+.24*leafbed)+tree_stand*.30,0.,.94);
+  float exposed_ink=smoothstep(.46,.79,mottled*.68+stain.y*.14+bare*.18);
+  float soil_ink=clamp(exposed_ink*(.65+.22*exposed)*(1.-forest_ink*.57)+leafbed*floor_cover*.13,0.,.78);
+  vec4 ink=mix(mix(turf,litter,forest_ink),earth,soil_ink);
   float old_value=dot(surface,luma);
-  float ink_value=dot(pigment,luma);
-  // Keep the hill shading but let the real pigment set the distant hue.
-  // Limit lift on dark forest floors instead of bleaching the whole map.
-  vec3 painted= pigment*clamp(old_value/max(.028,ink_value),.62,1.52);
-  float grain=dot(mix(turf,litter,forest_ink),luma);
-  float brush_read=1.-smoothstep(.75,1.8,mark_size);
-  float brush_value=.92+(grain-.115)*2.4+(brush_islands-.5)*.49+(brush-.5)*.19;
-  painted*=mix(1.,clamp(brush_value,.73,1.26),brush_read);
-  painted=mix(painted,painted*vec3(1.09,.94,.84),ochre*.45);
-  surface=mix(surface,painted,town_mix*.77);
+  float ink_value=dot(ink.rgb,luma);
+  // Match average exposure rather than matching each pixel's luminance;
+  // the latter erased the texture from the first overview pass.
+  float reference=mix(mix(.120,.082,forest_ink),.106,soil_ink);
+  vec3 pigment=ink.rgb*clamp(old_value/reference,.55,2.15);
+  pigment=mix(pigment,vec3(dot(pigment,luma)),.20);
+  // Cooler moss pockets balance the warm earth without bringing back teal.
+  pigment*=mix(vec3(.88,.96,.91),vec3(1.09,.97,.87),soil_ink);
+  float grain=clamp(.94+(mottled-.5)*.51+(brush-.5)*.16,.71,1.19);
+  pigment*=mix(1.,grain,town_resolution);
+  surface=mix(surface,pigment,town_mix*.64);
+  town_relief=clamp((ink.a-.48)*.82+(ink_value-reference)*.76,-.24,.24)
+              *town_mix*town_resolution;
  }
  // Occasional slivers of limestone pavement, not stripes around every hill:
  // fractured light lips alternate with a mossy seam. Fade out when the
@@ -264,7 +271,10 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
         *(1.-sand)*(1.-face)*(1.-woodland*.55)*near_amount;
   relief=mix(relief,.36,puddle);
  }
- normal=painted_relief(view_vertex,normal,relief,relief_scale*max(fine_detail,micro_fade*.89));
+ // Coarse bumps survive an overview; sand/cliff shaders still own their surfaces.
+ relief+=town_relief*(1.-sand)*(1.-face);
+ float normal_band=max(max(fine_detail,micro_fade*.89),town_mix*town_resolution*.46);
+ normal=painted_relief(view_vertex,normal,relief,relief_scale*normal_band);
  // Reflectance is a surface property, not another sun painted onto the texture.
  float wet_sand=sand*(1.-tide);
  float stone_share=max(face,gravel_relief*.76)*(1.-sand);
