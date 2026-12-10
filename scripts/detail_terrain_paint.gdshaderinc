@@ -153,6 +153,39 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
  floor_pigment*=mix(1.,.80+.42*mottle,far_floor*.85);
  floor_pigment=mix(floor_pigment,floor_pigment*vec3(1.10,.97,.80),far_floor*.55);
  surface=mix(surface,floor_pigment,floor_cover);
+ // The micro layer is intentionally gone by town zoom. Replace it with
+ // continuous 7–13 m pigment, not a flat interpolation of the atlas tint.
+ // World-space projections cross chunk borders and do not crawl on zoom.
+ float town_distance=smoothstep(83.,153.,distance_to_camera);
+ float town_mix=town_distance*temperate*smoothstep(.80,2.50,raw_height);
+ vec2 town_uv=vec2(brush_point.x*.103,brush_point.y*.081)
+             +vec2(pasture.y*.68,brush*.57);
+ vec2 town_dx=dFdx(town_uv),town_dy=dFdy(town_uv);
+ float mark_size=max(length(dFdx(brush_point)),length(dFdy(brush_point)));
+ if(town_mix>.002){
+  vec3 turf=painted_atlas_grad(painted_meadow,town_uv,2.,town_dx,town_dy).rgb;
+  vec3 litter=painted_atlas_grad(painted_forest,town_uv*.76+vec2(.31,.67),5.,
+                                 town_dx*.76,town_dy*.76).rgb;
+  const vec3 luma=vec3(.26,.64,.10);
+  float forest_ink=clamp(woodland*(.66+.22*moss+.24*leafbed)+tree_stand*.16,0.,.94);
+  vec3 pigment=mix(turf,litter,forest_ink);
+  float brush_islands=fractal(brush_point*.32+vec2(13.5,29.4));
+  float dry_patches=smoothstep(.48,.72,brush_islands*.77+pasture.y*.23);
+  float ochre=clamp(bare*(.42+.58*exposed)*.56+leafbed*floor_cover*.24
+                   +dry_patches*(.25+.28*exposed)*(1.-forest_ink*.58),0.,.75);
+  pigment=mix(pigment,vec3(.145,.107,.062),ochre);
+  float old_value=dot(surface,luma);
+  float ink_value=dot(pigment,luma);
+  // Keep the hill shading but let the real pigment set the distant hue.
+  // Limit lift on dark forest floors instead of bleaching the whole map.
+  vec3 painted= pigment*clamp(old_value/max(.028,ink_value),.62,1.52);
+  float grain=dot(mix(turf,litter,forest_ink),luma);
+  float brush_read=1.-smoothstep(.75,1.8,mark_size);
+  float brush_value=.92+(grain-.115)*2.4+(brush_islands-.5)*.49+(brush-.5)*.19;
+  painted*=mix(1.,clamp(brush_value,.73,1.26),brush_read);
+  painted=mix(painted,painted*vec3(1.09,.94,.84),ochre*.45);
+  surface=mix(surface,painted,town_mix*.77);
+ }
  // Occasional slivers of limestone pavement, not stripes around every hill:
  // fractured light lips alternate with a mossy seam. Fade out when the
  // pattern becomes smaller than a pixel, independently of camera tilt.
