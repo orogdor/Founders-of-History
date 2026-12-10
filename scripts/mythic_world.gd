@@ -11,6 +11,7 @@ const Effects=preload("res://scripts/mythic_effects.gd")
 const AnimalMotion=preload("res://scripts/animal_motion.gd")
 const Livestock=preload("res://scripts/mythic_livestock.gd")
 const Village=preload("res://scripts/mythic_village_life.gd")
+const Motion=preload("res://scripts/mythic_creature_motion.gd")
 var host: Node
 var overview: Node3D
 var overview_nodes: Dictionary={}
@@ -143,6 +144,10 @@ func prepare_creature_clips(model: Node3D,player: AnimationPlayer,kind: String) 
 					base=base*Quaternion(axes*Vector3.RIGHT,delta.x)*Quaternion(axes*Vector3.UP,delta.y)*Quaternion(axes*Vector3.BACK,delta.z)
 				clip.track_set_key_value(track,key,base.normalized())
 		library.add_animation(name,clip)
+	if Village.has_life({"kind":kind}) and library.has_animation("idle"):
+		# küla tegevuste klipid (raiumine, sepistamine, trummeldamine, saagi sorimine, kivide lõhkumine...)
+		var track_path:=str(library.get_animation("idle").track_get_path(0))
+		Motion.add_clips(library,skeleton,track_path.get_slice(":",0))
 
 func creature_gesture(action: String,bone: String,t: float) -> Vector3:
 	var pulse:=sin(t*PI)**2
@@ -197,7 +202,8 @@ func set_clip(model: Node3D,clip: String,paused: bool,rate:=1.0) -> void:
 	if not is_instance_valid(player):return
 	if not player.has_animation(clip):clip="idle"
 	if model.get_meta("clip","")!=clip:
-		player.play(clip,.18);model.set_meta("clip",clip)
+		player.play(clip,.18 if clip in ["idle","walk","run","prowl"] else .3);model.set_meta("clip",clip)
+		Motion.show_tool(model,clip)
 	player.speed_scale=0.0 if paused else rate
 	if not paused and clip!="death" and not player.is_playing():player.play()
 
@@ -478,7 +484,8 @@ func update_models(stopped: bool,delta:=1.0/60.0) -> void:
 			var walking:=here.distance_to(goal)>.3
 			var face:Vector2=Vector2(float(site.x),float(site.z))+Vector2(life.face)
 			heading=atan2(goal.x-here.x,goal.y-here.y) if walking else atan2(face.x-here.x,face.y-here.y)
-			clip=("prowl" if site.kind=="goblin" else "carry" if life.act=="carry" else "walk") if walking else str(life.clip)
+			var hauling: bool=life.act in ["carry","fetch"]
+			clip=("shoulder" if site.kind=="troll" and hauling else "haul" if hauling else "prowl" if site.kind=="goblin" else "walk") if walking else str(life.clip)
 			var ground_here:=Terrain.visual_rendered_height(record.heights,record.visual,here.x,here.y)
 			if not model.has_meta("motion_started"):model.set_meta("motion_started",true);model.rotation.y=heading
 			if not stopped:

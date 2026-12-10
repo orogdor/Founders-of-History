@@ -46,7 +46,8 @@ func geometry(site: Dictionary) -> void:
 				check(person.goal==layout.craft,"Craftsperson worked away from the workshop")
 				last|=1
 			if person.act=="fetch":
-				check(person.clip=="carry","Water runner did not carry a load")
+				# kohal ammutab (scoop, ämber käes) või tõstab koorma (lift); teel kannab (haul, mythic_world.gd)
+				check(person.clip in ["scoop","lift"],"Water runner did not carry a load")
 				last|=2
 	check(last==3,"Missing worker/water runner in daily routine")
 	model.free()
