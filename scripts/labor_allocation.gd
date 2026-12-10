@@ -4,7 +4,7 @@ const Econ=preload("res://scripts/economy_rules.gd")
 const Needs=preload("res://scripts/city_needs.gd")
 const Policy=preload("res://scripts/city_policy.gd")
 const LandMarket=preload("res://scripts/land_market.gd")
-const IMPLEMENTED:=["hunter","fisher","well","lumber","quarry","study","farm","saw","mill","bakery","warehouse","forester","mine","coppermine","tinmine","claypit","gem_mine","oilwell","pottery_kiln","mason","bronze_foundry","cartwright","coal","smelter","smith","scriptorium","library","academy","vegetable_garden","orchard","dairy","spice_garden","coffee_farm","flax_farm","silk_farm","dye_garden","cocoa_farm","rubber_farm","weaver","tailor","tannery","jeweler","silk_weaver","perfumery","chocolatier","electronics_factory","market","merchant_house","trading_post","taberna","pasture","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory","printer","nitrate","powdermill","steelworks","engineworks","refinery","powerplant","autofactory","watermill","windmill","guildhall","master_workshop","armor_workshop","infirmary","inn","railstation","airfield","siegeworkshop","watchtower","stonetower","keep","gatehouse","trade_yard","harbor"]
+const IMPLEMENTED:=["story_circle","theater","hunter","fisher","well","lumber","quarry","study","farm","saw","mill","bakery","warehouse","forester","mine","coppermine","tinmine","claypit","gem_mine","oilwell","pottery_kiln","mason","bronze_foundry","cartwright","coal","smelter","smith","scriptorium","library","academy","vegetable_garden","orchard","dairy","spice_garden","coffee_farm","flax_farm","silk_farm","dye_garden","cocoa_farm","rubber_farm","weaver","tailor","tannery","jeweler","silk_weaver","perfumery","chocolatier","electronics_factory","market","merchant_house","trading_post","taberna","pasture","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory","printer","nitrate","powdermill","steelworks","engineworks","refinery","powerplant","autofactory","watermill","windmill","guildhall","master_workshop","armor_workshop","infirmary","inn","railstation","airfield","siegeworkshop","watchtower","stonetower","keep","gatehouse","trade_yard","harbor"]
 
 const FOUNDATION=["well","hunter","fisher","lumber","quarry","saw","house","study","mine","coal","smelter","smith","farm","pasture","forester","bronze_foundry","coppermine","tinmine"]
 const HISTORIC_SERVICES=["trading_post","taberna"]
@@ -62,6 +62,7 @@ static func priority(b: Dictionary,food_critical: bool,water_critical: bool,shor
 	if type in ["market","merchant_house","trading_post"]:return 42
 	if type in ["library","school","public_school","high_school","study","scriptorium","academy","university","observatory","polytechnic","laboratory"]:return 35 if food_critical or water_critical else 61
 	if type in ["keep","gatehouse","infirmary"]:return 22 if food_critical else 72
+	if type in ["story_circle","theater"]:return 17 if food_critical or water_critical else 58
 	if type in ["guildhall","trade_yard","inn","taberna","monastery","chapel","siegeworkshop"]:return 20 if food_critical else 56
 	if type=="forester":return 35
 	if type=="saw":return 86 if float(stock.get("plank",0))<50 else 65

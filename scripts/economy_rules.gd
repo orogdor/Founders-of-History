@@ -291,6 +291,8 @@ static func demographics_turn(city: Dictionary, economy: Dictionary, buildings: 
 	realm.growthNeed = (1.6+sqrt(maxf(1,float(realm.pop)))*.52)*growth_factor/(maxf(1,growth.multiplier)*maxf(1,prosperity))
 	var wellbeing:=Needs.calculate(city,age)
 	var happiness_growth:float=wellbeing.get("happiness_growth",1.0)
+	var culture_bonus:=preload("res://scripts/city_culture.gd").growth_bonus(city,buildings,supplied,cap-float(realm.pop))
+	realm.cultureGrowthV1=culture_bonus
 	# Supplied towns with spare homes attract additional settlers. Hunger,
 	# overcrowding and distant water still limit the ordinary growth loop.
 	if realm.pop>=8 and cap-realm.pop>=2 and float(wellbeing.food_minutes)>=2. and (float(wellbeing.water_minutes)>=1. or (city.get("waterFetchV267",false) and not city.get("waterFetchFarV280",false))):
@@ -300,7 +302,7 @@ static func demographics_turn(city: Dictionary, economy: Dictionary, buildings: 
 		realm.shortageTurns = 0
 		if realm.pop>0 and realm.pop < floor(cap):
 			var reserves := 1.2 if float(realm.resources.get("bread",0))>=realm.pop*2 and float(realm.resources.get("water",0))>=realm.pop*1.5 else 1.0
-			realm.growthProgress += reserves*happiness_growth
+			realm.growthProgress += reserves*happiness_growth*(1.+culture_bonus)
 			if realm.growthProgress >= realm.growthNeed:
 				realm.growthProgress -= realm.growthNeed
 				realm.pop += 1

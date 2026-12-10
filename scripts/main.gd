@@ -83,6 +83,7 @@ const WorldRivers = preload("res://scripts/world_rivers.gd")
 const WorldMarkerModels = preload("res://scripts/world_marker_models.gd")
 const WorldCityLayout = preload("res://scripts/world_city_layout.gd")
 const Discoveries = preload("res://scripts/world_discoveries.gd")
+const Culture = preload("res://scripts/city_culture.gd")
 const CELL_SIZE := 2.0
 var world_height_samples: PackedFloat32Array
 var world_base_mesh_samples: Variant
@@ -1446,6 +1447,28 @@ func update_landmark_glow() -> void:
 		glow.visible=torch>0.02
 		var tile: Vector2i=icon.get_meta("tile",Vector2i.ZERO)
 		glow.modulate=Color(1.0,0.70,0.36,minf(0.9,torch*0.85*(0.9+0.1*sin(elapsed*3.1+tile.x))))
+func culture_buyer(id:String)->Dictionary:
+	for village:Dictionary in game.get("landmarks",[]):
+		if str(village.id)==id and not village.get("destroyedV276",false) and Discoveries.village_type(village)=="traders":
+			return village
+	return {}
+
+func culture_fair_buyer(city:Dictionary)->Dictionary:
+	var team:=int(city.team)
+	var explored:Dictionary=game.explored[team]
+	var choices:Array=[]
+	for village:Dictionary in game.get("landmarks",[]):
+		if Discoveries.village_type(village)!="traders" or village.get("destroyedV276",false):continue
+		if not explored.has("%d:%d"%[int(village.c),int(village.r)]):continue
+		if float(village.get("villageEconomy",{}).get("stock",{}).get("gold",0.))<Culture.ORDER_PRICE:continue
+		var distance:=absi(int(city.c)-int(village.c))+absi(int(city.r)-int(village.r))
+		if distance<=16:choices.append({"village":village,"distance":distance})
+	choices.sort_custom(func(a,b):return int(a.distance)<int(b.distance))
+	for row:Dictionary in choices:
+		var path:Variant=merchant_land_path(row.village,city,team)
+		if path is Array and path.size()<=25:return row.village
+	return {}
+
 func merchant_land_path(from: Dictionary,to: Dictionary,team: int) -> Variant:
 	var start := Vector2i(int(from.c),int(from.r))
 	var goal := Vector2i(int(to.c),int(to.r))
@@ -1889,9 +1912,9 @@ func build_ui() -> void:
 	build_row.add_child(build_primary)
 	build_select = OptionButton.new()
 	build_select.custom_minimum_size.x = 220
-	for type in ["lumber","house","quarry","hunter","fisher","dock","well","study","farm","field","saw","mill","bakery","warehouse","cellar","forester","claypit","coppermine","tinmine","mine","gem_mine","pottery_kiln","mason","bronze_foundry","cartwright","road_depot","coal","smelter","smith","scriptorium","library","academy","vegetable_garden","orchard","dairy","spice_garden","coffee_farm","flax_farm","silk_farm","dye_garden","cocoa_farm","rubber_farm","weaver","tailor","tannery","jeweler","silk_weaver","perfumery","chocolatier","electronics_factory","barracks","archery","harbor","market","merchant_house","pasture","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory","printer","nitrate","powdermill","steelworks","engineworks","oilwell","refinery","powerplant","autofactory","watermill","windmill","guildhall","master_workshop","armor_workshop","infirmary","trade_yard","trading_post","taberna","inn","railstation","airfield","stable","crossbow_range","siegeworkshop","bridge","palisade","stonewall","reinforced_wall","woodgate","gatehouse","watchtower","stonetower","keep"]:
+	for type in ["story_circle","theater","lumber","house","quarry","hunter","fisher","dock","well","study","farm","field","saw","mill","bakery","warehouse","cellar","forester","claypit","coppermine","tinmine","mine","gem_mine","pottery_kiln","mason","bronze_foundry","cartwright","road_depot","coal","smelter","smith","scriptorium","library","academy","vegetable_garden","orchard","dairy","spice_garden","coffee_farm","flax_farm","silk_farm","dye_garden","cocoa_farm","rubber_farm","weaver","tailor","tannery","jeweler","silk_weaver","perfumery","chocolatier","electronics_factory","barracks","archery","harbor","market","merchant_house","pasture","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory","printer","nitrate","powdermill","steelworks","engineworks","oilwell","refinery","powerplant","autofactory","watermill","windmill","guildhall","master_workshop","armor_workshop","infirmary","trade_yard","trading_post","taberna","inn","railstation","airfield","stable","crossbow_range","siegeworkshop","bridge","palisade","stonewall","reinforced_wall","woodgate","gatehouse","watchtower","stonetower","keep"]:
 		var label: String=Economy.DATA.data.buildings[type].name
-		build_select.add_item(label)
+		build_select.add_item(tr(label))
 		build_select.set_item_metadata(build_select.item_count-1,type)
 	build_primary.add_child(build_select)
 	var build_button := Button.new()
@@ -3098,7 +3121,11 @@ func _process(delta: float) -> void:
 			city.textileElapsedV1=float(city.get("textileElapsedV1",0))+basic_dt
 			if float(city.textileElapsedV1)>=1.:
 				var banks:Array=production.city_wide_buildings if not production.city_wide_buildings.is_empty() else city.economy.buildings
-				var textile_changed:=preload("res://scripts/clothing_economy.gd").tick(city,int(game.ages[city.team]),float(city.textileElapsedV1),banks)
+				var export_first:=Culture.export_priority(city,banks)
+				var culture_event:=Culture.tick(city,banks,float(city.textileElapsedV1),float(game.time),culture_buyer,merchant_land_path,int(game.get("crossingRevision",0))+int(game.get("terrainRevision",0)))
+				if not culture_event.is_empty() and int(city.team)==0:
+					update_status(tr("The fair order was collected and paid for.") if culture_event=="order_done" else tr("The fair order expired. No goods were charged."))
+				var textile_changed:=preload("res://scripts/clothing_economy.gd").tick(city,int(game.ages[city.team]),float(city.textileElapsedV1),banks,not export_first)
 				city.textileElapsedV1=0.
 				if textile_changed:
 					DistrictContexts.restore(city)

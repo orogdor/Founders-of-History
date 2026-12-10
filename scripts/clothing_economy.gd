@@ -131,7 +131,7 @@ static func legacy_population(city: Dictionary,buildings: Array) -> Dictionary:
 	if legacy.is_empty():return {}
 	return {"pop":pop,"lots":[{"count":pop,"quality":50.,"designs":legacy.duplicate(true),"target":"legacy","finish":""}]}
 
-static func tick(city: Dictionary,age: int,dt: float,buildings: Array) -> bool:
+static func tick(city: Dictionary,age: int,dt: float,buildings: Array,resident_orders:=true) -> bool:
 	if dt<=0:return false
 	var realm: Dictionary=city.economy.realms[city.team]
 	var stock: Dictionary=realm.resources
@@ -162,7 +162,7 @@ static func tick(city: Dictionary,age: int,dt: float,buildings: Array) -> bool:
 				# The small workshop can tan its own leather. It need not wait for
 				# another building before making early belts and shoes.
 				process_stock(stock,"raw_hide","tanned_hide",amount*1.6,cap,1.3,1.)
-	if pop>0:
+	if pop>0 and resident_orders:
 		var town_order: Dictionary={}
 		var labor:=0.
 		for candidate: Dictionary in buildings:

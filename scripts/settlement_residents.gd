@@ -112,7 +112,7 @@ static func prepare(site: Dictionary, now: float) -> Dictionary:
 						work_sites.append({"point":door,"amount":assigned,"kind":str(b.type)});work_total+=assigned
 			if b.type=="well" and not b.get("disabled",false):well_door=door
 			if b.type in ["school","public_school","academy"] and not b.get("disabled",false):school=door
-			if b.type in ["inn","taberna","trading_post","market","chapel","well"] and not b.get("disabled",false):leisure.append(door)
+			if b.type in ["inn","taberna","trading_post","market","chapel","well","story_circle","theater"] and not b.get("disabled",false):leisure.append(door)
 			if b.type in ["market","trading_post","merchant_house"] and not b.get("disabled",false):meal_site=door
 		if not city and not site.has("residentPopulation"):
 			site.residentPopulation = village_houses*2

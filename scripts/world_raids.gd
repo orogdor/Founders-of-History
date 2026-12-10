@@ -86,6 +86,7 @@ static func tick(state: Dictionary,dt: float,peace: bool) -> Array:
 		state.residentRaidTail.append(raid)
 		var age:=int(raid.get("age",0));var guard:=defence(state,town,age,raid)
 		if guard.full:
+			preload("res://scripts/city_culture.gd").remember(town,"defence",float(state.time))
 			if int(town.team)==0:messages.append({"text":"Röövsalk löödi "+str(town.name)+" juures tagasi."})
 			for landmark in state.landmarks:
 				if landmark.id==raid.from:landmark.raidClockV276=-INTERVAL*0.5;break

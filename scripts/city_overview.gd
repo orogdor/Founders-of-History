@@ -12,6 +12,7 @@ const Mythic=preload("res://scripts/mythic_rules.gd")
 const Raids=preload("res://scripts/world_raids.gd")
 const UiTheme=preload("res://scripts/ui_theme.gd")
 const Trends=preload("res://scripts/stock_trends.gd")
+const Culture=preload("res://scripts/city_culture.gd")
 const LandMarket=preload("res://scripts/land_market.gd")
 var good_choice:=OptionButton.new()
 var rate_choice:=OptionButton.new()
@@ -43,6 +44,20 @@ var residential_button:=CheckButton.new()
 var recruit_button:Button
 var shelter_button: CheckButton
 var policy_note: Label
+
+const CULTURE_STORIES={"founding":"Founding of the city","growth":"The first eight residents","bridge":"The river bridge","defence":"The defence of the city","first_fair":"The first market fair","first_order":"The first clothiers' order"}
+const CULTURE_VENUES={"story_circle":"Story Circle","theater":"Theater","guildhall":"Guildhall","library":"Library"}
+const ORDER_REASONS={"local_first":"The tailor is clothing residents first.","market":"Waiting for market staff.","tailor":"Waiting for a tailor.","materials":"Waiting for materials.","work":"The tailor is working on the order.","route":"Waiting for the road to reopen.","buyer_gold":"Waiting for payment funds at the village."}
+var culture_summary:=Label.new()
+var culture_details:=Label.new()
+var culture_order:=Label.new()
+var culture_fair:=Button.new()
+var culture_perform:=Button.new()
+var culture_story:=OptionButton.new()
+var culture_priority:=CheckButton.new()
+var culture_story_stamp:=""
+var culture_panel_city:=-1
+var culture_result:=""
 
 func _ready() -> void:
  title="Linna ülevaade";get_ok_button().text="Sulge"
@@ -128,6 +143,7 @@ func _ready() -> void:
   var city:Dictionary=host.game.cities[host.active_city_index]
   if city.team==0:selected_lot.city.landOffers.erase(selected_lot.lot)
   refresh())
+ build_culture_panel(body)
  body.add_child(UiTheme.section("Kaubavedu"))
  trade_button=CheckButton.new();trade_button.text="Linnadevaheline kaubavedu";trade_button.tooltip_text="Kärud ja laevad veavad kaupa sinu linnade vahel."
  trade_button.toggled.connect(func(_on):toggle_city_trade());body.add_child(trade_button)
@@ -144,6 +160,102 @@ func _ready() -> void:
  var foreign:=HFlowContainer.new();foreign.add_theme_constant_override("h_separation",14);foreign_box.add_child(foreign)
  for team in range(1,6):
   var button:=CheckButton.new();button.toggled.connect(func(_on):toggle_foreign_merchant(team));foreign.add_child(button);merchant_buttons.append(button)
+
+func build_culture_panel(body:VBoxContainer)->void:
+ body.add_child(HSeparator.new())
+ body.add_child(UiTheme.section(tr("Culture")))
+ for label:Label in [culture_summary,culture_details]:
+  label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;body.add_child(label)
+ var row:=HFlowContainer.new();body.add_child(row)
+ culture_fair.text=tr("Host a fair · 2 bread");culture_fair.pressed.connect(host_culture_fair)
+ culture_fair.custom_minimum_size.y=UiTheme.TOUCH_MIN;row.add_child(culture_fair)
+ culture_story.custom_minimum_size.y=UiTheme.TOUCH_MIN;row.add_child(culture_story)
+ culture_perform.text=tr("Stage story · 4 gold");culture_perform.pressed.connect(stage_culture_story)
+ culture_perform.custom_minimum_size.y=UiTheme.TOUCH_MIN;row.add_child(culture_perform)
+ culture_order.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;body.add_child(culture_order)
+ culture_priority.text=tr("Make the fair order before clothing residents")
+ culture_priority.toggled.connect(func(enabled:bool):
+  var city:=culture_city()
+  if city.is_empty() or int(city.team)!=0:return
+  var order:Dictionary=city.get("cultureV1",{}).get("order",{})
+  if not order.is_empty():order.priority=enabled
+  refresh())
+ body.add_child(culture_priority)
+
+func culture_city()->Dictionary:
+ if not host.city_created or host.active_city_index<0 or host.active_city_index>=host.game.cities.size():return {}
+ return host.game.cities[host.active_city_index]
+
+func host_culture_fair()->void:
+ var city:=culture_city()
+ if city.is_empty() or int(city.team)!=0:return
+ var buildings:=District.all_buildings(city)
+ var age:=int(host.game.ages[city.team])
+ var buyer:Dictionary=host.culture_fair_buyer(city) if age>=1 and not Culture.tailor(buildings).is_empty() and not city.get("cultureV1",{}).has("order") else {}
+ var result:=Culture.host_fair(city,buildings,age,float(host.game.time),buyer)
+ if result.has("error"):culture_result=tr(result.error)
+ elif result.get("order",false):culture_result=tr("A visiting merchant placed a wool-clothing order.")
+ else:culture_result=tr("Fair opened. No new clothing order: check trade routes, village funds and tailor staff.")
+ if not result.has("error"):host.update_status(culture_result)
+ refresh()
+
+func stage_culture_story()->void:
+ var city:=culture_city()
+ if city.is_empty() or int(city.team)!=0 or culture_story.selected<0:return
+ var story:=str(culture_story.get_selected_metadata())
+ var result:=Culture.perform(city,District.all_buildings(city),story)
+ culture_result=tr(result) if not result.is_empty() else tr("The theater is performing: %s")%tr(CULTURE_STORIES.get(story,story))
+ if result.is_empty():host.update_status(culture_result)
+ refresh()
+
+func refresh_culture(city:Dictionary,buildings:Array)->void:
+ if int(city.id)!=culture_panel_city:
+  culture_panel_city=int(city.id);culture_result=""
+ var c:Dictionary=city.get("cultureV1",{})
+ var realm:Dictionary=city.economy.realms[int(city.team)]
+ var points:=Culture.score(city,buildings)
+ var actual:=float(realm.get("cultureGrowthV1",0.))
+ culture_summary.text=tr("Culture strength %d · Stories %d · Venues %d · Events %d")%[points.total,points.stories,points.venues,points.events]
+ if float(points.growth)>0.:
+  culture_summary.text+="\n"+tr("Growth from culture: +%d%% last cycle, up to +%d%% with food, water and homes.")%[roundi(actual*100.),roundi(float(points.growth)*100.)]
+ var story_labels:=PackedStringArray()
+ var keys:Array=c.get("stories",{}).keys()
+ var stamp:="%s:%s"%[city.id,str(keys)]
+ if stamp!=culture_story_stamp:
+  culture_story_stamp=stamp;culture_story.clear()
+  for key:String in keys:
+   culture_story.add_item(tr(CULTURE_STORIES.get(key,key)))
+   culture_story.set_item_metadata(culture_story.item_count-1,key)
+ if culture_story.item_count>0 and culture_story.selected<0:culture_story.select(0)
+ for key:String in keys:story_labels.append(tr(CULTURE_STORIES.get(key,key))+" +"+str(Culture.STORIES.get(key,0)))
+ var venues:=PackedStringArray()
+ for key:String in CULTURE_VENUES:
+  if Culture.open_venue(buildings,key):venues.append(tr(CULTURE_VENUES[key])+" +"+str(Culture.VENUES[key]))
+ culture_details.text=tr("Stories: %s")%(", ".join(story_labels) if not story_labels.is_empty() else tr("None yet"))
+ if not venues.is_empty():culture_details.text+="\n"+tr("Staffed venues: %s")%", ".join(venues)
+ if float(c.get("fairLeft",0.))>0.:culture_details.text+="\n"+tr("Market fair: %ds left.")%ceili(float(c.fairLeft))
+ if float(c.get("showLeft",0.))>0.:culture_details.text+="\n"+tr("Now playing: %s · %ds left.")%[tr(CULTURE_STORIES.get(str(c.showStory),"Story")),ceili(float(c.showLeft))]
+ var fair_reason:=Culture.reason_fair(city,buildings)
+ var show_reason:=Culture.reason_show(city,buildings)
+ culture_fair.disabled=int(city.team)!=0 or not fair_reason.is_empty()
+ culture_fair.tooltip_text=tr(fair_reason) if not fair_reason.is_empty() else tr("Open the fair; a reachable trade village may place a tailor's order.")
+ culture_perform.disabled=int(city.team)!=0 or not show_reason.is_empty()
+ culture_perform.tooltip_text=tr(show_reason) if not show_reason.is_empty() else tr("A staffed theater earns 6 extra culture strength while performing.")
+ culture_story.disabled=culture_story.item_count==0
+ var order:Dictionary=c.get("order",{})
+ culture_priority.visible=not order.is_empty() and int(city.team)==0
+ culture_priority.set_pressed_no_signal(bool(order.get("priority",false)))
+ culture_order.text=""
+ if not order.is_empty():
+  var buyer:Dictionary=host.culture_buyer(str(order.buyer))
+  var label:=tr("Trading village (%d, %d)")%[int(buyer.c)+1,int(buyer.r)+1] if not buyer.is_empty() else tr("Trading village")
+  var quote:String=Culture.Clothes.cost_text(order.cost)
+  culture_order.text=tr("%s: %d outfits for %.0f gold · %d%% worked · %ds to deadline.")%[label,int(order.units),float(order.price),roundi(float(order.progress)/Culture.ORDER_WORK*100.),ceili(float(order.left))]
+  culture_order.text+="\n"+tr("Materials: %s")%quote+"\n"+tr(ORDER_REASONS.get(str(order.status),""))
+ elif c.has("lastTrade"):
+  culture_order.text=tr("Last fair order: %d outfits, paid %.0f gold.")%[int(c.lastTrade.units),float(c.lastTrade.gold)]
+ if not culture_result.is_empty():culture_order.text+=("\n" if not culture_order.text.is_empty() else "")+culture_result
+ culture_order.visible=not culture_order.text.is_empty()
 
 func set_housing_permission(enabled:bool,field:String)->void:
  if not host.city_created or host.active_city_index<0:return
@@ -354,6 +466,7 @@ func refresh() -> void:
   merchant_buttons[i].set_pressed_no_signal(not blocked)
  merchant_section.visible=nations>0
  var buildings: Array=District.all_buildings(city);var pop:=float(realm.pop);var capacity:=Economy.housing_capacity(buildings);var food:=Needs.food_total(stock);var water:=float(stock.get("water",0))
+ refresh_culture(city,buildings)
  var food_storage:=Economy.food_storage_total(stock)
  var food_need:=pop*0.6;var water_need:=pop*0.45;var growth:=float(realm.get("growthProgress",0))/maxf(1,float(realm.get("growthNeed",4)))
  var needs:=Needs.calculate(city,int(host.game.ages[city.team]));var employed:=float(realm.get("employed",0));var incoming:=0;var outgoing:=0
