@@ -100,8 +100,9 @@ func venue_art() -> void:
 		var triangles:=0
 		for surface in mesh.get_surface_count():
 			var material:=mesh.surface_get_material(surface) as StandardMaterial3D
-			if float(Art.FINISHES[material.resource_name][2])>0.0:
-				check(material.albedo_texture!=null,"era %d has the shipped painted texture for %s"%[age,material.resource_name])
+			var detail: Array=Art.DETAIL_BY_AGE.get(age,{}).get(material.resource_name,Art.DEFAULT_DETAIL.get(material.resource_name,[]))
+			if not detail.is_empty():
+				check(material.albedo_texture!=null and material.normal_texture!=null and material.normal_enabled,"era %d has matching painted colour and relief for %s"%[age,material.resource_name])
 			triangles+=mesh.surface_get_array_index_len(surface)/3
 		var mini:=Art.map_mesh(kind,age)
 		var mini_triangles:=mini.surface_get_array_index_len(0)/3
@@ -116,3 +117,23 @@ func venue_art() -> void:
 		model.free()
 		other.free()
 	check(Art.visual_age("story_circle",6)==1,"old courts remain in later towns")
+	var site:=Art.create("story_circle",0)
+	site.position=Vector3(10,5,-12)
+	site.rotation.y=.73
+	var height:=func(x: float,z: float):return 3.2+x*.072-z*.026
+	Art.attach_court_ground(site,"story_circle",0,height)
+	var ground:=site.get_node_or_null("CourtGroundFinish") as MeshInstance3D
+	check(ground!=null,"outdoor court has a separate terrain-following surface")
+	if ground!=null:
+		var arrays:=ground.mesh.surface_get_arrays(0)
+		var faded:=false
+		var central:=false
+		var conforms:=true
+		for i in arrays[Mesh.ARRAY_VERTEX].size():
+			var p: Vector3=site.transform*arrays[Mesh.ARRAY_VERTEX][i]
+			conforms=conforms and absf(p.y-float(height.call(p.x,p.z))-.045)<.00001
+			var a: float=arrays[Mesh.ARRAY_COLOR][i].a
+			faded=faded or a<.01
+			central=central or a>.7
+		check(conforms and faded and central and ground.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,"paint follows tilted terrain, with a transparent edge and no floating shadow")
+	site.free()

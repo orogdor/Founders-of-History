@@ -1,23 +1,53 @@
 extends RefCounted
 ## Seven original diorama meshes, batched by finish. +Z is the public approach.
 ## Early courts use the Story Circle plot; a separate Theater unlocks in the Iron Age.
-const PAINT := "res://assets/painted/"
-const FINISHES := {
-	"oak": ["wood","ae8458",1.20], "beam": ["wood","684a34",1.08],
-	"raw": ["stone","b2a693",1.36], "ashlar": ["plaster","d9c7a6",1.25],
-	"clay": ["brick","c88a5f",1.50], "brick": ["brick","a56856",1.35],
-	"reed": ["reed","d7b371",1.14], "roof": ["tile","b77156",1.25],
-	"cloth": ["linen","a34130",1.18], "blue": ["linen","467c8d",1.12],
-	"gold": ["metal","cd9a54",1.32], "dark": ["plaster","36302d",0.0],
-	"slate": ["stone","737d7e",1.32], "glass": ["plaster","386271",0.0],
-	"light": ["plaster","ffe0a6",0.0], "soil": ["earth","8f8867",1.56],
-	"concrete": ["plaster","b4b1a2",1.84], "orange": ["plaster","a65039",0.0]
+const PAINT := "res://assets/painted/variants/"
+const BASE_COLOURS := {
+	"oak": "ae8458", "beam": "684a34",
+	"raw": "b2a693", "ashlar": "d9c7a6",
+	"clay": "c88a5f", "brick": "a56856",
+	"reed": "d7b371", "roof": "b77156",
+	"cloth": "a34130", "blue": "467c8d",
+	"gold": "cd9a54", "dark": "36302d",
+	"slate": "737d7e", "glass": "386271",
+	"light": "ffe0a6", "soil": "8f8867",
+	"concrete": "b4b1a2", "orange": "a65039", "ember":"cf6834"
+}
+# Colour, pore/groove size and reflection are different materials, not one
+# general building finish. Keep their source tiles in the shared city palette.
+const DEFAULT_DETAIL := {
+	"oak": ["wood",3,1.56,.62,.86,"c09e79"],
+	"beam": ["wood",2,1.30,.55,.88,"8a7760"],
+	"raw": ["stone",3,1.14,.86,.92,"c5baaa"],
+	"ashlar": ["plaster",2,1.81,.42,.88,"e0d5bd"],
+	"clay": ["brick",3,1.68,.73,.92,"d0a28e"],
+	"brick": ["period_millBrick",2,1.66,.86,.91,"daa793"],
+	"reed": ["reed",3,1.48,.78,.91,"d6bd99"],
+	"roof": ["period_romanTile",2,1.33,.81,.76,"d0a998"],
+	"cloth": ["linen",1,.69,.32,.96,"aa4e44"],
+	"blue": ["linen",3,.76,.32,.94,"56859e"],
+	"gold": ["metal",3,.55,.26,.61,"dcab66"],
+	"slate": ["period_slate",2,1.64,.77,.86,"c0c6c7"],
+	"soil": ["period_aegeanGravel",1,1.23,.52,.96,"c6b499"],
+	"concrete": ["period_boardConcrete",2,1.63,.65,.82,"c8c0af"],
+	"woven_floor": ["weave",1,.83,.68,.96,"d0ac83"]
+}
+const DETAIL_BY_AGE := {
+	0: {"raw":["stone",2,.93,.74,.92,"d8cdbc"]},
+	1: {"clay":["period_cutClay",1,1.52,.68,.94,"d7ad95"],"beam":["period_norseTimber",2,1.52,.51,.89,"9a8066"]},
+	2: {"raw":["period_aegeanStone",2,1.38,.67,.91,"c3b4a1"],"ashlar":["period_aegeanPlaster",2,1.55,.47,.86,"e8ddc6"],"soil":["period_aegeanGravel",3,1.16,.60,.95,"d7c9ae"]},
+	3: {"roof":["period_norseShingle",2,1.40,.77,.88,"b78d72"],"oak":["period_norseTimber",3,1.62,.65,.87,"c3a17b"],"raw":["period_medievalMasonry",3,1.46,.82,.92,"d5c9b8"],"ashlar":["period_medievalLime",2,1.44,.50,.92,"ebe1c7"]},
+	4: {"clay":["period_romanBrick",2,1.71,.72,.90,"ddb29c"],"ashlar":["plaster",1,1.72,.44,.82,"e8dac0"]},
+	5: {"raw":["period_pavingSetts",3,1.65,.73,.88,"c3c0ae"],"blue":["period_maritimePaint",2,1.04,.49,.69,"8ac0d0"],"gold":["period_castIron",0,.66,.42,.64,"c6ac7d"]},
+	6: {"slate":["period_membrane",2,2.13,.37,.83,"858d96"],"ashlar":["period_boardConcrete",3,1.92,.52,.85,"e3daca"]}
 }
 static var meshes: Dictionary = {}
 static var map_meshes: Dictionary = {}
 static var materials: Dictionary = {}
 var batches: Dictionary = {}
 var map_scale := false
+var material_age := -1
+static var stamp_material: StandardMaterial3D
 
 static func visual_age(kind: String, age: int) -> int:
 	# Historic circles survive in later cities in the Bronze court form.
@@ -28,6 +58,7 @@ static func create(kind: String, age: int) -> Node3D:
 	var period := visual_age(kind,age)
 	if not meshes.has(period):
 		var maker := new()
+		maker.material_age = period
 		match period:
 			0: maker.stone()
 			1: maker.bronze()
@@ -44,6 +75,69 @@ static func create(kind: String, age: int) -> Node3D:
 	wrapper.add_child(model)
 	return wrapper
 
+## A floor stain instead of a floating slab. Preview and world-map silhouettes
+## don't need it; in a placed detail view it follows precisely the same ground.
+static func attach_court_ground(wrapper: Node3D, kind: String, age: int, sample_height: Callable) -> void:
+	var period := visual_age(kind,age)
+	if period not in [0,1,3]:
+		return
+	if stamp_material==null:
+		stamp_material=StandardMaterial3D.new()
+		stamp_material.albedo_color=Color("a99b80")
+		stamp_material.albedo_texture=load(PAINT+"period_aegeanGravel_2.png")
+		stamp_material.roughness=.97
+		stamp_material.metallic_specular=.13
+		stamp_material.vertex_color_use_as_albedo=true
+		stamp_material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+		stamp_material.depth_draw_mode=BaseMaterial3D.DEPTH_DRAW_DISABLED
+		stamp_material.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	var t := SurfaceTool.new()
+	t.begin(Mesh.PRIMITIVE_TRIANGLES)
+	t.set_material(stamp_material)
+	var radii := Vector2(3.76,3.10) if period==0 else (Vector2(3.17,2.50) if period==1 else Vector2(3.62,3.54))
+	var offset := 0.0 if period==0 else (0.50 if period==1 else .99)
+	var rings: Array[PackedVector3Array]=[]
+	var colours: Array[PackedColorArray]=[]
+	var pose := wrapper.transform
+	var inverse := pose.affine_inverse()
+	var bands := 6
+	var segments := 32
+	for band in range(bands+1):
+		var ring := PackedVector3Array()
+		var colors := PackedColorArray()
+		var fraction := float(band)/float(bands)
+		for i in segments:
+			var a := TAU*float(i)/float(segments)
+			var radius := fraction*(1.0+.043*sin(a*5.0)+.039*cos(a*3.0))
+			var px := cos(a)*radii.x*radius
+			var pz := sin(a)*radii.y*radius+offset
+			var world := pose*Vector3(px,0.0,pz)
+			world.y = float(sample_height.call(world.x,world.z))+.045
+			ring.append(inverse*world)
+			var mask:=1.0-smoothstep(.55,1.0,fraction)
+			var tint:=.945+.055*cos(a*4.3+fraction*4.)
+			colors.append(Color(tint,tint,tint,mask*(.81 if period==0 else .60)))
+		rings.append(ring)
+		colours.append(colors)
+	for band in bands:
+		for i in segments:
+			var j := (i+1)%segments
+			var indices: Array[Vector2i]=[Vector2i(band,i),Vector2i(band+1,i),Vector2i(band+1,j)]
+			if band>0:
+				indices.append_array([Vector2i(band,i),Vector2i(band+1,j),Vector2i(band,j)])
+			for k in indices:
+				var pos := rings[k.x][k.y]
+				t.set_color(colours[k.x][k.y])
+				t.set_normal(Vector3.UP)
+				t.set_uv(Vector2(pos.x,pos.z)*.65)
+				t.add_vertex(pos)
+	t.index()
+	var ground := MeshInstance3D.new()
+	ground.name="CourtGroundFinish"
+	ground.mesh=t.commit()
+	ground.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	wrapper.add_child(ground)
+
 static func map_mesh(kind: String, age: int) -> ArrayMesh:
 	var period := visual_age(kind,age)
 	if not map_meshes.has(period):
@@ -53,33 +147,47 @@ static func map_mesh(kind: String, age: int) -> ArrayMesh:
 		map_meshes[period] = maker.bake()
 	return map_meshes[period]
 
-static func finish(key: String) -> StandardMaterial3D:
-	if not materials.has(key):
-		var data: Array = FINISHES.get(key,["","ffffff",0.0])
+static func finish(key: String, age := -1) -> StandardMaterial3D:
+	var cache_key := "%s:%d" % [key,age]
+	if not materials.has(cache_key):
+		var base: String = BASE_COLOURS.get(key,"ffffff")
+		var detail: Array = DETAIL_BY_AGE.get(age,{}).get(key,DEFAULT_DETAIL.get(key,[]))
 		var material := StandardMaterial3D.new()
 		material.resource_name = key
-		material.albedo_color = Color(data[1])
+		material.albedo_color = Color(detail[5]) if not detail.is_empty() else Color(base)
 		material.vertex_color_use_as_albedo = true
-		material.roughness = 0.88
+		material.roughness = .88
+		if key!="map":material.metallic_specular = .28
 		material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-		if float(data[2]) > 0.0:
-			material.albedo_texture = load(PAINT + str(data[0]) + ".webp")
+		if not detail.is_empty():
+			var base_path := PAINT + "%s_%d" % [detail[0],detail[1]]
+			material.albedo_texture = load(base_path+".png")
+			material.normal_texture = load(base_path+"_normal.png")
+			material.normal_enabled = material.normal_texture != null
+			material.normal_scale = float(detail[3])
+			material.roughness = float(detail[4])
 			material.texture_repeat = true
-			material.uv1_scale = Vector3.ONE / float(data[2])
+			material.uv1_scale = Vector3.ONE / float(detail[2])
 			material.uv1_triplanar = true
-			material.uv1_triplanar_sharpness = 3.5
+			material.uv1_triplanar_sharpness = 5.0
 		match key:
 			"glass":
-				material.roughness = .27
-				material.metallic = .23
+				material.albedo_color = Color("527681")
+				material.roughness = .31
+				material.metallic_specular = .48
+				material.metallic = .10
 			"gold":
-				material.metallic = .23
+				material.metallic = .38 if age<5 else .22
+			"ember":
+				material.emission_enabled=true
+				material.emission=Color("f55322")
+				material.emission_energy_multiplier=.59
 			"light":
 				material.emission_enabled = true
 				material.emission = Color("ffc879")
 				material.emission_energy_multiplier = .38
-		materials[key] = material
-	return materials[key]
+		materials[cache_key] = material
+	return materials[cache_key]
 
 func surface(key: String) -> SurfaceTool:
 	if map_scale:
@@ -87,7 +195,7 @@ func surface(key: String) -> SurfaceTool:
 	if not batches.has(key):
 		var t := SurfaceTool.new()
 		t.begin(Mesh.PRIMITIVE_TRIANGLES)
-		t.set_material(finish(key))
+		t.set_material(finish(key,material_age))
 		batches[key] = t
 	return batches[key]
 
@@ -112,10 +220,28 @@ func face(key: String, points: Array[Vector3], outward: Vector3, value: float) -
 			t.set_normal(norm)
 			var tint := Color(value,value,value,1)
 			if map_scale:
-				tint *= Color(FINISHES[key][1])
+				tint *= Color(BASE_COLOURS[key])
+			else:
+				tint *= pigment(key,points[k],norm)
 			t.set_color(tint)
 			t.set_uv(Vector2(points[k].x,points[k].z))
 			t.add_vertex(points[k])
+
+func pigment(key: String, p: Vector3, norm: Vector3) -> Color:
+	# Hand-painted hue bands are much larger than the normal map. They keep
+	# adjacent tiling and panels from reading as a single stamped surface.
+	var warm := sin(p.x*.93+p.z*.64+p.y*.41)
+	var mottled := sin(p.z*1.29-p.x*.52+p.y*.84)
+	if key=="glass":
+		var sky := smoothstep(.44,3.98,p.y)
+		return Color(.57+sky*.31,.74+sky*.25,.87+sky*.23)*(.92+warm*.095)
+	if key=="dark" or key=="light":
+		return Color.WHITE
+	var value := .965+warm*.054+mottled*.038
+	var vertical := 1.0-absf(norm.y)
+	if key in ["ashlar","raw","clay","brick","concrete"]:
+		value *= 1.0-vertical*(1.0-smoothstep(.15,1.28,p.y))*.12
+	return Color(value+warm*.033,value,value-warm*.032)
 
 func box(key: String, p: Vector3, dims: Vector3, yaw := 0.0, value := 1.0) -> void:
 	var d := dims * .5
@@ -150,8 +276,14 @@ func disk(key: String, p: Vector3, r: float, top: float, h: float, n := 12, z_sc
 		var tx := p+va*taper+Vector3.UP*top
 		var ty := p+vb*taper+Vector3.UP*top
 		var tint := 1. + sin(float(i)*5.73)*.10
-		face(key,[x,y,ty,tx],va+vb,tint)
-		face(key,[tx,ty,p+Vector3.UP*top],Vector3.UP,tint)
+		if material_age==0 and key=="raw":
+			var bx := p+va*.91+Vector3.UP*(top-h*.26)
+			var by := p+vb*.91+Vector3.UP*(top-h*.26)
+			face(key,[x,y,by,bx],va+vb,tint*.83)
+			face(key,[bx,by,ty,tx],va+vb+Vector3.UP*r,tint)
+		else:
+			face(key,[x,y,ty,tx],va+vb,tint)
+		face(key,[tx,ty,p+Vector3.UP*top],Vector3.UP,tint if map_scale else tint*1.04)
 		face(key,[x,y,p+Vector3.UP*(top-h)],Vector3.DOWN,tint)
 
 func arc(key: String, p: Vector3, r: float, width: float, low: float, high: float, a: float, b: float, n: int, squash := 1.0, lintel := false) -> void:
@@ -182,9 +314,43 @@ func banner(key: String, x: float, y: float, z: float, w: float, h: float, insig
 		var d := Vector3(x,y-h,z+.15)
 		var e := Vector3(x-w*.47,y-h*.82,z+.06)
 		face(key,[a,b,c,d,e],Vector3(0,0,side),1.0)
+	if not map_scale:
+		# Selvages read against the canopy shadow without brightening the whole flag.
+		for side: float in [-1,1]:
+			var a := Vector3(x+side*w*.43,y-.07,z+.008)
+			var b := Vector3(x+side*w*.40,y-h*.79,z+.061)
+			var c := Vector3(x,y-h*.942,z+.145)
+			bar("gold",a,b,.019,.016,.86)
+			bar("gold",b,c,.018,.016,.86)
 	if insignia:
 		var p := Vector3(x,y-h*.43,z+.075)
 		face("gold",[p+Vector3(0,w*.21,0),p+Vector3(w*.18,0,0),p+Vector3(0,-w*.21,0),p+Vector3(-w*.18,0,0)],Vector3.BACK,1.08)
+
+# Facade artwork uses the same opaque batches as bodies and trims. The
+# shapes are readable before tiny brush and fabric details become visible.
+func emblem(key: String, p: Vector3, w: float, h: float, tint: float) -> void:
+	face(key,[p+Vector3(0,h*.50,0),p+Vector3(w*.50,h*.12,0),p+Vector3(w*.42,-h*.23,0),
+		p+Vector3(0,-h*.50,0),p+Vector3(-w*.42,-h*.23,0),p+Vector3(-w*.50,h*.12,0)],Vector3.BACK,tint)
+
+func rosette(key: String, p: Vector3, r: float, n: int, tint: float) -> void:
+	for i in n:
+		var u:=float(i)*TAU/n
+		var point:=Vector3(cos(u),sin(u),0.)
+		var left:=Vector3(cos(u-.22),sin(u-.22),0.)
+		var right:=Vector3(cos(u+.22),sin(u+.22),0.)
+		face(key,[p+point*r,p+left*r*.53,p+point*r*.33,p+right*r*.53],Vector3.BACK,tint-.10*sin(i*3.1))
+
+func stage_mask(key: String, dark_key: String, p: Vector3, scale_value: float, tilt: float) -> void:
+	var shape: Array[Vector3]=[]
+	for v: Vector3 in [Vector3(-.44,.45,0),Vector3(-.10,.37,0),Vector3(.34,.48,0),Vector3(.39,.12,0),
+		Vector3(.30,-.20,0),Vector3(.10,-.44,0),Vector3(-.11,-.39,0),Vector3(-.35,-.18,0)]:
+		shape.append(p+v.rotated(Vector3.BACK,tilt)*scale_value)
+	face(key,shape,Vector3.BACK,1.08)
+	for side: float in [-1,1]:
+		var eye:=p+Vector3(side*.174,.135,.015).rotated(Vector3.BACK,tilt)*scale_value
+		emblem(dark_key,eye,scale_value*.21,scale_value*.11,.91)
+	var mouth:=p+Vector3(0,-.17,.016).rotated(Vector3.BACK,tilt)*scale_value
+	emblem(dark_key,mouth,scale_value*.25,scale_value*.13,.92)
 
 func gable(key: String, p: Vector3, w: float, depth: float, rise: float, rows: int) -> void:
 	for side: float in [-1,1]:
@@ -211,7 +377,6 @@ func stairs(key: String, x: float, z: float, w: float, steps: int, rise: float, 
 		box(key,Vector3(x,h*.5,z-(i+.5)*run),Vector3(w,h,run+.009),0,1.08-i*.035)
 
 func stone() -> void:
-	disk("soil",Vector3.ZERO,3.55,.14,.46,18,.89,.98,.045)
 	# The rear windbreak gives the storytelling court its silhouette, while
 	# the open side facing the path still reads as an entrance.
 	for i in 7:
@@ -221,7 +386,7 @@ func stone() -> void:
 		disk("raw",p,.38+.065*sin(i*1.6),h,h+.19,7,.90,.63,.17)
 		if i%2==0:
 			disk("slate",p*1.035,.25,.23,.47,7,.82,.71,.18)
-	disk("reed",Vector3(0,0,-.93),1.54,.21,.08,14,.62,1,.04)
+	disk("woven_floor",Vector3(0,0,-.93),1.54,.21,.08,14,.62,1,.04)
 	for i in 13:
 		var a := .16+float(i)*.428
 		if i in [3,4,9,10,11,12]:
@@ -240,11 +405,18 @@ func stone() -> void:
 			disk("reed",Vector3(x*.95,0,-1.76),.133,2.08+n*.062,.039,8)
 		banner("cloth",x*.81,2.1,-1.6,.38,.84)
 	bar("oak",Vector3(-1.39,2.31,-1.72),Vector3(1.37,2.42,-1.79),.13,.15)
+	for x: float in [-1.22,1.22]:
+		emblem("gold",Vector3(x,2.34,-1.637),.155,.145,.92)
 	for i in 9:
 		var a := i*TAU/9.
 		var p := Vector3(cos(a)*.37,0,.62+sin(a)*.37)
 		disk("raw",p,.142,.27,.15,6,.86,.75,.11)
 	disk("dark",Vector3(0,0,.62),.276,.152,.025,10)
+	for i in 9:
+		var a:=i*2.39
+		var rr:=.062+float(i)*.019
+		var at:=Vector3(cos(a)*rr,0,.62+sin(a)*rr)
+		disk("ember",at,.027+.014*sin(i*7.7),.244+.064*sin(i*2.3),.032,5,1.0,.62)
 	for side: float in [-1,1]:
 		var p := Vector3(side*.22,.19,.62)
 		bar("beam",p+Vector3(-.12,0,-.17),p+Vector3(.1,.063,.17),.075,.087)
@@ -256,6 +428,10 @@ func stone() -> void:
 	for side: float in [-1,1]:
 		disk("clay",Vector3(side*1.88,0,-1.85),.21,.44,.32,9,1,.66)
 		disk("clay",Vector3(side*1.88,0,-1.85),.17,.49,.06,9)
+		disk("dark",Vector3(side*1.88,0,-1.85),.125,.493,.019,9)
+	for i in 2:
+		var x := -.9+i*.42
+		bar("beam",Vector3(x,.13,1.42),Vector3(x+.18,.13,1.69),.04,.051,.87)
 
 func bronze() -> void:
 	box("clay",Vector3(0,.04,-1.42),Vector3(5.95,.58,2.58))
@@ -286,7 +462,23 @@ func bronze() -> void:
 			disk("clay",Vector3(x,0,-2.03),.12,.83,.33,9,1,.72)
 	gable("reed",Vector3(0,2.36,-1.48),6.37,2.83,.96,8)
 	banner("cloth",0,2.17,-2.20,.85,1.38)
+	bar("beam",Vector3(-2.87,2.297,-.323),Vector3(2.87,2.297,-.323),.113,.105,.94)
+	for side: float in [-1,1]:
+		for j in 4:
+			var p := Vector3(side*(.33+j*.61),2.299,-.264)
+			emblem("gold",p,.21,.084,.95+.028*j)
+		for i in 5:
+			var x := side*(.55+i*.43)
+			var p := Vector3(x,1.58,-2.181)
+			face("blue",[p+Vector3(0,.068,0),p+Vector3(.080,0,0),p+Vector3(0,-.068,0),p+Vector3(-.080,0,0)],Vector3.BACK,.93)
+		for y: float in [.62,2.18]:
+			box("gold",Vector3(side*2.75,y,-.374),Vector3(.18,.044,.035),0,.87)
 	disk("gold",Vector3(0,0,-.95),.39,.57,.055,12,.87)
+	for side: float in [-1,1]:
+		var x:=side*2.48
+		disk("clay",Vector3(x,0,-.81),.193,.71,.24,7,1.,.71,.031)
+		disk("gold",Vector3(x,0,-.81),.128,.745,.045,7)
+		disk("dark",Vector3(x,0,-.81),.079,.748,.019,7)
 
 func iron() -> void:
 	var p := Vector3(0,0,-2.07)
@@ -322,14 +514,35 @@ func iron() -> void:
 		var b:=Vector3(0,4.32,-3.99)
 		bar("ashlar",a,b,.14,.16)
 		face("roof",[a,b,b-Vector3.BACK*2.05,a-Vector3.BACK*2.05],Vector3.UP,.97)
+	for i in 21:
+		var inlay := Vector3((i-10)*.345,3.105,-4.003)
+		emblem("clay",inlay,.22,.102,.90+.054*sin(i*4.8))
+	stage_mask("ashlar","clay",Vector3(-.30,3.724,-4.013),.34,-.13)
+	stage_mask("ashlar","clay",Vector3(.30,3.724,-4.013),.34,.16)
+	bar("ashlar",Vector3(-3.9,3.15,-4.06),Vector3(3.9,3.15,-4.06),.075,.07,1.10)
+	bar("clay",Vector3(-2.70,3.42,-4.03),Vector3(2.70,3.42,-4.03),.058,.064,.94)
 	for x: float in [-1.23,1.23]:
 		banner("cloth",x,2.91,-5.33,.81,1.74)
+		for i in 4:
+			box("ashlar",Vector3(x+(i-1.5)*.24,2.73,-5.361),Vector3(.15,.06,.025),0,1.06)
 	disk("soil",Vector3(0,0,-1.99),1.14,.186,.035,16)
 	disk("raw",Vector3(0,0,-1.99),.65,.209,.029,12)
 	disk("clay",Vector3(0,0,-1.99),.48,.218,.019,12)
+	arc("ashlar",Vector3(0,0,-1.99),.88,.085,.185,.210,0.,TAU,14,.87)
+	for i in 12:
+		var a := i*TAU/12.0
+		var d := Vector3(cos(a),0,sin(a))
+		var t := d.cross(Vector3.UP)
+		var c := Vector3(0,.222,-1.99)+d*.60
+		face("clay",[c+d*.122,c+t*.049,c-d*.108,c-t*.049],Vector3.UP,.96+.10*cos(i*4.1))
+	# Narrow coping returns catch the light without broadening the terraces.
+	for i in 4:
+		var z:=1.52+i*.68
+		var y:=.23+i*.255
+		for side: float in [-1,1]:
+			box("ashlar",Vector3(side*.50,y,z),Vector3(.13,.092,.23),-side*.14,.96)
 
 func medieval() -> void:
-	box("soil",Vector3(0,-.095,.9),Vector3(9.4,.60,7.6))
 	box("raw",Vector3(0,.26,-3.86),Vector3(9.48,1.23,4.0))
 	for step in 4:
 		var x := -4.06+step*2.7
@@ -373,6 +586,22 @@ func medieval() -> void:
 	for i in 6:
 		box("oak",Vector3((i-2.5)*.81,.42,3.58),Vector3(.79,.18,.38),0,1.+.09*sin(i*2.9))
 	banner("blue",0,3.54,-4.85,1.36,2.12)
+	for side: float in [-1,1]:
+		# Curtain folds, openings and brass tie-backs stay in the stage recess.
+		for fold in 6:
+			var x:=side*(2.70+float(fold)*.21)
+			var value:=1.04-.16*(fold%2)
+			bar("cloth",Vector3(x,3.65,-4.53),Vector3(x+side*.30,1.25,-4.57+float(fold%2)*.07),.19,.13,value)
+		bar("gold",Vector3(side*2.94,1.90,-4.382),Vector3(side*4.035,1.98,-4.382),.036,.039,.93)
+		emblem("gold",Vector3(side*3.96,2.02,-4.36),.20,.31,1.01)
+		for i in 3:
+			var x:=side*(.56+.16*i)
+			box("beam",Vector3(x,.82,-1.78),Vector3(.039,.10,.045),0,.87)
+	for side: float in [-1,1]:
+		for i in 3:
+			var x := side*(.74+i*.62)
+			box("raw",Vector3(x,.96,-1.96),Vector3(.24,.16,.12),0,.87+.07*i)
+		box("gold",Vector3(side*2.28,3.05,-2.048),Vector3(.10,.19,.05),0,.80)
 
 func arch_panel(x: float, z: float, bottom: float, width: float, height: float, trim: String, infill: String) -> void:
 	var r := width*.5
@@ -440,7 +669,23 @@ func renaissance() -> void:
 	for side: float in [-1,1]:
 		bar("ashlar",Vector3(side*2.88,4.07,4.15),Vector3(0,5.22,4.15),.17,.14)
 		face("roof",[Vector3(side*2.91,4.10,4.19),Vector3(0,5.27,4.19),Vector3(0,5.27,2.17),Vector3(side*2.91,4.10,2.17)],Vector3.UP,.95)
-	box("gold",Vector3(0,4.45,4.15),Vector3(.54,.42,.075),0,1.06)
+	emblem("gold",Vector3(0,4.47,4.153),.80,.59,.98)
+	rosette("ashlar",Vector3(0,4.48,4.178),.24,10,1.04)
+	box("ashlar",Vector3(0,2.70,3.33),Vector3(.19,.178,.13),0,1.08)
+	for side: float in [-1,1]:
+		var x:=side*.33
+		box("oak",Vector3(x,1.38,3.322),Vector3(.597,1.43,.040),0,.63)
+		for inset in 2:
+			var y:=.97+inset*.55
+			box("beam",Vector3(x,y,3.345),Vector3(.445,.39,.024),0,.83)
+		box("gold",Vector3(side*.09,1.45,3.362),Vector3(.045,.15,.058),0,.94)
+	for side: float in [-1,1]:
+		for j in 3:
+			var y := 1.0+j*.56
+			box("ashlar",Vector3(side*4.68,y,3.212),Vector3(.31,.26,.10),0,1.04-.045*j)
+		for x: float in [1.71,3.22]:
+			box("dark",Vector3(side*x,1.55,3.326),Vector3(.039,1.12,.03))
+			box("gold",Vector3(side*x,1.61,3.326),Vector3(.61,.041,.046),0,.83)
 
 func industrial() -> void:
 	box("raw",Vector3(0,.04,-.57),Vector3(10.2,.82,10.19))
@@ -485,6 +730,18 @@ func industrial() -> void:
 	box("dark",Vector3(0,2.34,4.247),Vector3(3.21,.205,.059))
 	for i in 13:
 		box("light",Vector3((i-6)*.38,2.31,4.257),Vector3(.073,.073,.065))
+	for side: float in [-1,1]:
+		var x:=side*2.03
+		stage_mask("gold","dark",Vector3(x,2.366,4.302),.23,side*.17)
+		rosette("gold",Vector3(side*4.49,4.19,3.154),.155,7,.94)
+		for j in 4:
+			var x2:=side*(2.89+j*.47)
+			box("gold",Vector3(x2,3.911,3.043),Vector3(.11,.055,.069),0,.87)
+	for side: float in [-1,1]:
+		for i in 2:
+			bar("gold",Vector3(side*(4.42-i*.42),2.52,3.205),Vector3(side*(2.5-i*.36),2.52,4.14),.045,.047,.90)
+		for x: float in [1.92,3.8]:
+			box("gold",Vector3(side*x,3.46,3.181),Vector3(.55,.043,.045),0,.91)
 
 func modern() -> void:
 	box("slate",Vector3(0,-.075,-.43),Vector3(10.26,.56,10.48))
@@ -496,12 +753,18 @@ func modern() -> void:
 	for i in 9:
 		var x := (i-4)*.966
 		var z := 3.78-.054*absf(float(i)-4.)
-		box("glass",Vector3(x,1.61,z),Vector3(.94,2.50,.28),0,.87+.11*sin(i*2.7))
+		box("glass",Vector3(x,1.61,z),Vector3(.94,2.50,.28),0,.91+.11*sin(i*2.7))
+		var front := z+.143
+		var l := Vector3(x-.46,1.31,front)
+		var r := Vector3(x+.46,1.57,front)
+		face("glass",[l,r,r+Vector3.UP*.49,l+Vector3.UP*.49],Vector3.BACK,1.21+.052*cos(i))
+		box("slate",Vector3(x,1.12,front),Vector3(.94,.046,.026),0,1.15)
 		box("light",Vector3(x,2.51,z+.145),Vector3(.72,.055,.038))
 		box("slate",Vector3(x-.483,1.61,z+.138),Vector3(.073,2.53,.14))
 		var roof_y := 3.47+cos((i-4)*.26)*.23
 		box("ashlar",Vector3(x,roof_y,z-.55),Vector3(.977,.19,2.42),0,.97+.06*sin(i))
 		box("orange",Vector3(x,roof_y-.013,z+.665),Vector3(.978,.174,.144))
+		box("slate",Vector3(x,roof_y+.088,z-.57),Vector3(.018,.021,2.34),0,.84)
 		bar("slate",Vector3(x-.483,2.99,z),Vector3(x-.483,roof_y-.085,z+.01),.070,.11)
 	for side: float in [-1,1]:
 		for i in 10:
@@ -513,7 +776,17 @@ func modern() -> void:
 	box("orange",Vector3(-3.85,4.26,1.83),Vector3(1.67,2.13,.23))
 	box("dark",Vector3(-3.85,4.28,1.958),Vector3(1.33,1.77,.07))
 	for i in 3:
-		box("light",Vector3(-3.85,4.61-i*.19,2.012),Vector3(1.0-i*.22,.074,.032))
+		box("light",Vector3(-3.85,4.17-i*.15,2.012),Vector3(1.0-i*.22,.052,.026))
+	stage_mask("light","dark",Vector3(-4.10,4.65,2.008),.45,-.20)
+	stage_mask("light","dark",Vector3(-3.60,4.56,2.008),.44,.20)
+	for side: float in [-1,1]:
+		for j in 3:
+			var y:=4.59+.40*j
+			var x:=side*4.47+(0.04 if side>0.0 else -.04)
+			box("dark",Vector3(x,y,-2.76),Vector3(.031,.024,5.48),0,.94)
+		for j in 3:
+			var x:=side*(2.25+j*.46)
+			box("dark",Vector3(x,.114,4.46),Vector3(.016,.023,.34),0,.95)
 	for x: float in [-1.37,0,1.37]:
 		box("glass",Vector3(x,1.24,4.005),Vector3(.98,1.93,.105))
 		box("gold",Vector3(x+.28,1.22,4.071),Vector3(.061,.32,.085))

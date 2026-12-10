@@ -12,6 +12,7 @@ const WildlifeMotion = preload("res://scripts/wildlife_motion.gd")
 const VillageLife = preload("res://scripts/village_life.gd")
 const CityLights = preload("res://scripts/detail_lights.gd")
 const ContactShades = preload("res://scripts/detail_contact_shades.gd")
+const CultureVenues = preload("res://scripts/culture_venues.gd")
 const Fortifications = preload("res://scripts/fortification_profile.gd")
 const Equipment = preload("res://scripts/human_equipment.gd")
 const Motion = preload("res://scripts/human_motion.gd")
@@ -336,7 +337,7 @@ static func building_design_id(type: String,age: int,design: Dictionary,tier:=1)
 	return "palisade-tier2" if id=="palisade" and tier==2 else id
 
 func create_designed_building(type: String,age: int,design: Dictionary={},tier:=1,variation:=0,inland_coast:=false) -> Node3D:
-	if type in ["story_circle","theater"]:return preload("res://scripts/culture_venues.gd").create(type,age)
+	if type in ["story_circle","theater"]:return CultureVenues.create(type,age)
 	if type in preload("res://scripts/fortification_profile.gd").TYPES and design.is_empty():
 		return preload("res://scripts/fortification_models.gd").create({"type":type,"woodFortTierV1757":tier,"x":0,"z":0},age)
 	if type=="dock":
@@ -917,6 +918,8 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 		shade_count+=ContactShades.add_building(shade,self,model,b,design)
 		model.set_meta("building_index",building_index)
 		var ready: bool=b.get("ready",false)
+		if ready and b.type in ["story_circle","theater"]:
+			CultureVenues.attach_court_ground(model,b.type,age,display_height)
 		if ready and not b.get("disabled",false):add_hearth_smoke(model,str(b.get("shellType",b.type)),age,variation)
 		if ready:
 			if not b.get("disabled",false) and preload("res://scripts/fortification_profile.gd").uses_model(b):fort_models[building_index]=model
