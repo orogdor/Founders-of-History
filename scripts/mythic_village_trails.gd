@@ -15,6 +15,7 @@ var plots:Array=[]
 var paths:Dictionary={}
 var bank_kind:=""
 var bank_wet:Vector2
+var apron:=PackedVector2Array()
 var valid:=false
 var signature:=""
 var edge_cache:Dictionary={}
@@ -34,6 +35,14 @@ func altitude(p:Vector2) -> float:
 	if data.is_empty():return -10.
 	var q:=p-Vector2(k)*SIZE
 	return Terrain.visual_rendered_height(data.h,data.v,q.x,q.y)
+
+# DetailOcean uses the signed W channel for its drawn surface; the nav grid
+# uses Z. A standable bank and visible water are separate conditions.
+func lake_depth(p:Vector2) -> float:
+	var k:=point_tile(p);var data:Dictionary=tiles.get(k,{})
+	if data.is_empty():return -10.
+	var q:=p-Vector2(k)*SIZE
+	return -Terrain.visual_sample(data.v,q.x,q.y).w if data.v.size()==289 else -Terrain.detail_height(data.h,q.x,q.y)
 
 func river_wet(p:Vector2,margin:=0.) -> bool:
 	var k:=point_tile(p)
@@ -71,7 +80,14 @@ func ground(p:Vector2,margin:=.45) -> bool:
 	if not tiles.has(k):return false
 	if cliff_blocks.is_valid() and cliff_blocks.call(atlas_center+p/Vector2(4.5,3.9)):return false
 	var q:=p-Vector2(k)*SIZE;var data:Dictionary=tiles[k]
-	return Terrain.dry_ground(data.h,data.v,q.x,q.y) and not river_wet(p,margin)
+	var depth:=lake_depth(p)
+	if depth>.005 or river_wet(p,margin):return false
+	if Terrain.dry_ground(data.h,data.v,q.x,q.y):return true
+	# On gently shelving beaches the usual +5 cm navigation margin can end
+	# several metres before even the dry foreshore. Permit ONLY the terminal
+	# approach from the last normal nav point to the dry lip of this lake.
+	# Nothing connects to the far bank; all other cliff/river tests still apply.
+	return apron.size()==2 and depth<=-.005 and altitude(p)>=.002 and Geometry2D.get_closest_point_to_segment(p,apron[0],apron[1]).distance_squared_to(p)<=.49
 
 func walkable(p:Vector2) -> bool:
 	if not ground(p) or obstacles_at(p,.42):return false
@@ -232,6 +248,32 @@ func heap_pop(heap:Array) -> Array:
 	heap[i]=last
 	return result
 
+# A low patch on the bank tile could also be open sea. Follow the contiguous
+# water surface into the classified lake before labelling it fresh.
+func connected_lake_surface(wet:Vector2,dir:Vector2,source_tile:Vector2i) -> bool:
+	if not tiles.has(point_tile(wet)) or lake_depth(wet)<=0.:return false
+	for i in 95:
+		var q:=wet+dir*(float(i)*2.)
+		if not tiles.has(point_tile(q)) or lake_depth(q)<=0.:break
+		if point_tile(q)==source_tile:return true
+	# A spit or small island may hide the lake tile down that one ray. Flood a
+	# small, water-only neighbourhood instead, without hopping a dry causeway.
+	var open:Array[Vector2i]=[Vector2i.ZERO];var seen:={Vector2i.ZERO:true};var head:=0
+	var dirs:Array[Vector2i]=[Vector2i.RIGHT,Vector2i.LEFT,Vector2i.UP,Vector2i.DOWN]
+	dirs.sort_custom(func(a,b):return Vector2(a).dot(dir)>Vector2(b).dot(dir))
+	while head<open.size() and head<1400:
+		var k:=open[head];head+=1;var a:=wet+Vector2(k)*3.
+		for d:Vector2i in dirs:
+			var n:=k+d
+			if seen.has(n):continue
+			var to:=wet+Vector2(n)*3.
+			if not tiles.has(point_tile(to)):continue
+			if lake_depth(to)<=0. or lake_depth(a.lerp(to,.36))<=0. or lake_depth(a.lerp(to,.7))<=0.:continue
+			seen[n]=true
+			if point_tile(to)==source_tile:return true
+			open.append(n)
+	return false
+
 func bank_candidates(site:Dictionary) -> Array:
 	var src:Dictionary=site.get("waterSource",{})
 	var candidates:Array=[]
@@ -261,15 +303,32 @@ func bank_candidates(site:Dictionary) -> Array:
 		var dir:=Vector2(source_tile)*SIZE-hub
 		var reach:=dir.length()+70.
 		for ang in [0.,-.18,.18,-.34,.34,-.53,.53,-.75,.75]:
-			var v:=dir.normalized().rotated(ang);var before:=hub
-			for d in range(2,ceili(reach),2):
+			var v:=dir.normalized().rotated(ang);var skip_pocket:=false
+			for d in range(1,ceili(reach)):
 				var q:=hub+v*d
 				if not tiles.has(point_tile(q)):break
-				if altitude(q)<=.04:
-					if (point_tile(q)==source_tile or point_tile(q)==Vector2i(int(src.bankC),int(src.bankR))-tile) and not river_wet(q) and walkable(before):
-						candidates.append([before.distance_to(hub),before,q,"lake"])
-					break
-				before=q
+				if skip_pocket:
+					if lake_depth(q)<=0.:skip_pocket=false
+					continue
+				if lake_depth(q)>=.012:
+					var before:=candidates.size()
+					if (point_tile(q)==source_tile or point_tile(q)==Vector2i(int(src.bankC),int(src.bankR))-tile) and connected_lake_surface(q,v,source_tile):
+						var wet:=q
+						# Locate the visible edge separately from the deeper evidence sample.
+						for j in range(1,17):
+							var tip:=q-v*j*.20
+							if lake_depth(tip)<.003:break
+							wet=tip
+						for j in range(1,12):
+							var dry:=wet-v*j*.21
+							if lake_depth(dry)>-.006 or altitude(dry)<.002 or obstacles_at(dry,.55) or river_wet(dry,.45):continue
+							for back in 13:
+								var firm:=dry-v*float(back)*.8
+								if walkable(firm):
+									candidates.append([dry.distance_to(hub),dry,wet,"lake",firm]);break
+							break
+					if candidates.size()>before:break
+					skip_pocket=true
 	candidates.sort_custom(func(a,b):return float(a[0])<float(b[0]))
 	return candidates
 
@@ -304,7 +363,18 @@ func survey(site:Dictionary) -> void:
 		var target:Vector2=candidate[1]
 		if attempted.any(func(p):return Vector2(p).distance_squared_to(target)<16.):continue
 		attempted.append(target)
-		var way:=route(fire+fire.direction_to(target)*(float(layout.seat)*.77),target)
+		var start:=fire+fire.direction_to(target)*(float(layout.seat)*.77)
+		var way:=PackedVector2Array()
+		apron=PackedVector2Array()
+		if candidate.size()>4:
+			var firm:Vector2=candidate[4];apron=PackedVector2Array([firm,target])
+			# Commit to the normal-land route first. Only the final dry spur uses
+			# the lower beach threshold; A* can never use it to bypass a river.
+			way=route(start,firm)
+			if not way.is_empty() and path_clear(firm,target):
+				if firm.distance_squared_to(target)>.002:way.append(target)
+			else:way=PackedVector2Array()
+		else:way=route(start,target)
 		if way.size()>1:
 			layout.water=target-base
 			var toward:Vector2=target.direction_to(way[-2])
@@ -317,3 +387,26 @@ func survey(site:Dictionary) -> void:
 			paths["bank"]=way;layout.bank_valid=true
 			bank_kind=candidate[3];bank_wet=candidate[2];break
 		if attempted.size()>=10:break
+	if not layout.bank_valid:apron=PackedVector2Array()
+
+
+# The orc ritual grove used to be a clump of identical cones. Place a few
+# locally appropriate saplings on verified soil clear of doors and footways;
+# these are tended village trees, not a new supply of harvestable timber.
+func grove_positions() -> Array[Vector2]:
+	var result:Array[Vector2]=[]
+	var center:Vector2=base+Vector2(layout.grove)
+	for delta:Vector2 in [Vector2(-1.5,-1.7),Vector2(.6,1.8),Vector2(1.7,-.7),Vector2(-6.0,2.1),Vector2(-3.8,5.3),Vector2(2.4,6.35)]:
+		var at:=center+delta
+		if point_tile(at)!=Vector2i.ZERO or not footprint(at,1.1) or not walkable(at):continue
+		var clear:=true
+		for plot:Dictionary in layout.plots:
+			if at.distance_to(base+Vector2(plot.at))<plot_radius(plot,true)+1.4:clear=false;break
+		if not clear:continue
+		for route_:PackedVector2Array in paths.values():
+			for i in range(1,route_.size()):
+				if Geometry2D.get_closest_point_to_segment(at,route_[i-1],route_[i]).distance_to(at)<2.1:
+					clear=false;break
+			if not clear:break
+		if clear:result.append(at-base)
+	return result

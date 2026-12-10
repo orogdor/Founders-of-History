@@ -176,11 +176,23 @@ static func props(site: Dictionary,parent: Node3D,places: Dictionary={}) -> void
 	if kind=="orc":
 		# püha salu: noored puud kivide ringis; harjutusnukk (post, põikpuu, õlgedest keha)
 		var grove: Vector2=place.grove;var leaf:=mat(Color("7fae55"),"plaster")
-		for i in 5:
-			var a:=i*TAU/5.0+.4;var at:=grove+Vector2(cos(a),sin(a))*1.2
-			add_mesh(parent,log_mesh(.05,.9),dark,Vector3(at.x,.45,at.y),Vector3.ONE,0.0,false,true)
-			var crown:=CylinderMesh.new();crown.top_radius=0.0;crown.bottom_radius=.38;crown.height=.9;crown.radial_segments=7
-			add_mesh(parent,crown,leaf,Vector3(at.x,1.05,at.y),Vector3.ONE,0.0,false,true)
+		if place.has("grove_saplings"):
+			var trees=preload("res://scripts/painted_tree_models.gd")
+			var species:String=place.grove_species
+			for i in place.grove_saplings.size():
+				var loc:Vector2=place.grove_saplings[i]
+				var sapling:=MeshInstance3D.new();sapling.name="TendedSapling%d"%i
+				sapling.mesh=trees.mesh_for(species,(i+int(site.id))%5,"mid")
+				var m:float=([2.35,3.8,2.95,6.3,4.7,5.6][i%6])/float(trees.HEIGHTS[species])
+				sapling.scale=Vector3.ONE*m;sapling.rotation.y=i*2.39
+				sapling.position=Vector3(loc.x,0,loc.y);sapling.set_meta("ground_home",true)
+				parent.add_child(sapling)
+		else:
+			for i in 5:
+				var a:=i*TAU/5.0+.4;var at:=grove+Vector2(cos(a),sin(a))*1.2
+				add_mesh(parent,log_mesh(.05,.9),dark,Vector3(at.x,.45,at.y),Vector3.ONE,0.0,false,true)
+				var crown:=CylinderMesh.new();crown.top_radius=0.0;crown.bottom_radius=.38;crown.height=.9;crown.radial_segments=7
+				add_mesh(parent,crown,leaf,Vector3(at.x,1.05,at.y),Vector3.ONE,0.0,false,true)
 		for i in 9:
 			var a:=i*TAU/9.0;add_mesh(parent,sphere(.16),stone,Vector3(grove.x+cos(a)*2.1,.08,grove.y+sin(a)*2.1),Vector3(1,.6,1))
 		var d: Vector2=place.dummy;var straw:=mat(Color("c9b27a"),"plaster")

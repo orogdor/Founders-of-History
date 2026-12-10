@@ -42,5 +42,29 @@ func _initialize()->void:
 	cliff.add_tile(Vector2i.ZERO,heights(),PackedVector4Array(),[])
 	cliff.cliff_blocks=func(p:Vector2):return p.x>2. and p.x<2.8
 	check(not cliff.path_clear(Vector2(0,20),Vector2(22,20)),"Route crosses a blocked cliff face")
+	# A low patch separated from the lake by a dry ridge is not the lake.
+	var lake:=Trails.new()
+	var floor_:=heights();floor_.fill(-.9)
+	lake.add_tile(Vector2i.ZERO,floor_,PackedVector4Array(),[])
+	lake.add_tile(Vector2i.RIGHT,floor_,PackedVector4Array(),[])
+	check(lake.connected_lake_surface(Vector2(55,0),Vector2.RIGHT,Vector2i.RIGHT),"Real adjoining lake disconnected")
+	var ridge:=floor_.duplicate()
+	for row in 9:ridge[row*9+7]=3.0
+	lake.add_tile(Vector2i.ZERO,ridge,PackedVector4Array(),[])
+	check(not lake.connected_lake_surface(Vector2(48,0),Vector2.RIGHT,Vector2i.RIGHT),"Pond or coastal inlet mislabelled as fresh lake")
+	var split:=PackedVector4Array();split.resize(289);split.fill(Vector4(0,0,.4,-.23))
+	lake.add_tile(Vector2i.ZERO,heights(),split,[])
+	check(not lake.ground(Vector2.ZERO) and lake.lake_depth(Vector2.ZERO)>.22,"Standing in water drawn from W despite walkable Z")
+	split.fill(Vector4(0,0,-.2,.3));lake.add_tile(Vector2i.ZERO,heights(),split,[])
+	check(not lake.ground(Vector2.ZERO) and lake.lake_depth(Vector2.ZERO)<0.,"Nav flood mistaken for a rendered lake")
+	# A spit blocks the direct ray, but the same real lake wraps around it.
+	var lagoon:=floor_.duplicate();lagoon[4*9+7]=3.0
+	lake.add_tile(Vector2i.ZERO,lagoon,PackedVector4Array(),[])
+	check(lake.connected_lake_surface(Vector2(50,0),Vector2.RIGHT,Vector2i.RIGHT),"Bent but connected lake rejected")
+	split.fill(Vector4(0,0,.026,.026));lake.add_tile(Vector2i.ZERO,heights(),split,[])
+	lake.apron=PackedVector2Array([Vector2(-4,0),Vector2(4,0)])
+	check(lake.ground(Vector2(2,0)) and not lake.ground(Vector2(2,2)),"Dry lake approach widened ordinary navigation")
+	split.fill(Vector4(0,0,.026,-.05));lake.add_tile(Vector2i.ZERO,heights(),split,[])
+	check(not lake.ground(Vector2.ZERO),"Terminal collection approach crossed physical water")
 	var changed:=site("orc");var original:=changed.duplicate(true);fixture(changed);check(changed==original,"Survey changed authoritative site/save")
 	print("VILLAGE_TRAIL_CHECKS=",checks," FAILURES=",fails);quit(1 if fails else 0)

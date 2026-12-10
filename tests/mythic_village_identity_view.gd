@@ -11,37 +11,89 @@ func _initialize()->void:
 	run.call_deferred()
 func check(ok:bool,why:String)->void:
 	if not ok:failures+=1;push_error(why)
+# Evidence frames can use an elevated three-quarter camera to keep foreground
+# crowns out of the picture. No in-game mesh, material or tree is removed.
+func photo(survey:Trails,aim:Vector2,span:float,positions:Array,filename:String) -> void:
+	var target:=Vector3(aim.x,survey.altitude(aim)+1.2,aim.y)
+	var trees:Array[Vector3]=[]
+	for q:Vector2 in survey.trees:
+		if q.distance_squared_to(aim)<pow(span+18.,2.):trees.append(Vector3(q.x,survey.altitude(q)+7.,q.y))
+	if "tree_transforms" in h.detail_root:
+		for group:Array in h.detail_root.tree_transforms.values():
+			for pose:Transform3D in group:
+				if pose.basis.get_scale().y<.08:continue
+				var q:=pose.origin
+				if Vector2(q.x,q.z).distance_squared_to(aim)<pow(span+18.,2.):trees.append(q+Vector3.UP*7.)
+	var best:=INF;var eye:=Vector3.ZERO
+	var bank_photo:=filename.get_file().begins_with("bank_")
+	var water_dir:=Vector2.ZERO
+	if bank_photo:water_dir=Vector2(survey.paths.bank[-1]).direction_to(survey.bank_wet)
+	for i in 12:
+		var az:=.44+TAU*i/12.;var angle:=deg_to_rad(37. if bank_photo else 52.)
+		var dir:=Vector3(cos(az)*cos(angle),sin(angle),sin(az)*cos(angle))
+		var pt:=target+dir*span/(2.*tan(deg_to_rad(h.camera.fov/2.)))
+		var cost:=float(mini(i,12-i))*.018
+		if bank_photo:
+			var ideal:=(-water_dir+water_dir.orthogonal()*.95).normalized()
+			cost+=(1.-Vector2(cos(az),sin(az)).dot(ideal))*2.4
+		for point:Vector2 in positions:
+			var start:=Vector3(point.x,survey.altitude(point)+1.3,point.y)
+			for crown:Vector3 in trees:
+				var q:=Geometry3D.get_closest_point_to_segment(crown,start,pt)
+				var d:=q.distance_to(crown)
+				if d<4.2:cost+=4.2-d
+		if cost<best:eye=pt;best=cost
+	h.zoom=span;h.map_change_time=0.;h.camera_target=Vector3(aim.x,0,aim.y);h.update_camera()
+	h.camera.position=eye;h.camera.look_at(target,Vector3.UP)
+	for i in 3:await process_frame
+	await RenderingServer.frame_post_draw
+	var im:=root.get_texture().get_image()
+	check(im!=null and not im.is_empty() and im.save_png(filename)==OK,"PNG save failed")
 # Take a short, isolated sample of the actual actor/view update. Begin at a
 # naturally scheduled water shift, step the view until one trip is complete.
 # No production times, water stores, member counts or map geometry are edited.
-func watch_runner(site:Dictionary,survey:Trails,items:Dictionary) -> void:
+func watch_runner(site:Dictionary,survey:Trails,items:Dictionary,bank_photo:String="") -> void:
 	var worker:Node3D;var shift:=0.
-	for tt in range(0,1440,6):
-		Life.update_duties(site,float(tt),h.game.mythicWorld.raids)
+	var path:PackedVector2Array=survey.paths.bank
+	var length:=0.
+	for i in range(1,path.size()):length+=path[i-1].distance_to(path[i])
+	# Select the start of a real duty window long enough for this distance:
+	# an impending guard shift or sleep is allowed to cancel a shorter trip.
+	var budget:=ceili((length*2.+22.)/float(Life.SPEED[site.kind])+12.)
+	for tt in range(0,2880,3):
 		for i in site.members.size():
-			if site.members[i].get("duty","")!="fetch":continue
+			if Life.duty(site,i,tt,Life.watch(site,tt))!="fetch":continue
+			var clear:=true
+			for dt in range(0,budget,5):
+				if Life.duty(site,i,tt+dt,Life.watch(site,tt+dt)) in ["guard","eat","sit","sleep"]:
+					clear=false;break
+			if not clear:continue
 			worker=items.get("actor:%d:%d:%d"%[int(site.id),i,int(site.age)])
 			if worker!=null:break
 		if worker!=null:shift=float(tt);break
 	check(worker!=null,"No scheduled water collector entered scene")
 	if worker==null:return
-	var path:PackedVector2Array=survey.paths.bank
 	var collected:=false;var returned:=false;var previous:=Vector2.ZERO;var steps:=0
 	var water:float=site.waterStore
 	# Stop immediately on first complete trip. This is not a campaign playthrough.
 	for i in 900:
 		h.game.time=shift+i*.5
+		Life.update_duties(site,h.game.time,h.game.mythicWorld.raids)
 		h.mythic_world.update_models(false,.5)
 		var at:=Vector2(worker.position.x,worker.position.z)
 		if i>0 and at.distance_squared_to(previous)>.0001:
 			check(survey.path_clear(previous,at),"Collector stepped outside dry path at "+str(at))
 			steps+=1
 		previous=at
-		if at.distance_to(path[-1])<.45 and worker.get_meta("clip","")=="scoop":collected=true
+		if not collected and at.distance_to(path[-1])<.45 and worker.get_meta("clip","")=="scoop":
+			collected=true
+			if bank_photo!="":
+				var aim:=at+at.direction_to(survey.bank_wet)*1.5
+				await photo(survey,aim,16.,[at,survey.bank_wet],bank_photo)
 		if collected and at.distance_to(path[0])<.45:returned=true;break
 	check(collected and returned and steps>2,"Water trip never reached bank and returned: "+str(site.kind))
 	check(is_equal_approx(site.waterStore,water),"Watching the collection granted water twice")
-	print("VILLAGE_TRIP ",site.kind," scooped=",collected," returned=",returned," walking_steps=",steps)
+	print("VILLAGE_TRIP ",site.kind," scooped=",collected," returned=",returned," walking_steps=",steps," shift=",shift)
 	h.game.time=121.;Life.update_duties(site,121.,h.game.mythicWorld.raids)
 
 func run()->void:
@@ -88,23 +140,17 @@ func run()->void:
 		check(roles.get("home")==3,"Missing dwellings")
 		if not survey.layout.bank_valid:
 			sample_rows.append([site.kind,p,"no verified bank"]);continue
-		if DisplayServer.get_name()=="headless":watch_runner(site,survey,items)
+		if survey.bank_kind=="lake":
+			check(survey.lake_depth(path[-1])<=-.005 and survey.lake_depth(survey.bank_wet)>.0,"Collector must stand dry beside physically visible lake")
+			print("LAKE_EVIDENCE dry=",path[-1]," wet=",survey.bank_wet," gap=",path[-1].distance_to(survey.bank_wet)," dry_surface_depth=",survey.lake_depth(path[-1])," wet_surface_depth=",survey.lake_depth(survey.bank_wet))
 		got[site.kind]=true
 		var aim:=survey.base+Vector2(survey.layout.fire)
-		h.zoom=47. if site.kind=="orc" else 34.;h.map_change_time=0.;h.camera_target=Vector3(aim.x,0,aim.y);h.update_camera()
-		if out!="" and DisplayServer.get_name()!="headless":
-			for i in 12:await process_frame
-			await RenderingServer.frame_post_draw
-			var im:=root.get_texture().get_image()
-			check(im!=null and not im.is_empty() and im.save_png(out.path_join("village_"+str(site.kind)+".png"))==OK,"PNG save failed")
-		if out!="" and DisplayServer.get_name()!="headless":
-			var water:Vector2=path[-1]
-			var mid:=path[maxi(0,path.size()-2)].lerp(water,.76)
-			h.zoom=26.;h.map_change_time=0.;h.camera_target=Vector3(mid.x,0,mid.y);h.update_camera()
-			for i in 6:await process_frame
-			await RenderingServer.frame_post_draw
-			var im:=root.get_texture().get_image()
-			check(im!=null and not im.is_empty() and im.save_png(out.path_join("bank_"+str(site.kind)+".png"))==OK,"Bank PNG save failed")
+		var rendered:=out!="" and DisplayServer.get_name()!="headless"
+		if rendered:
+			var poi:Array=[aim]
+			for plot:Dictionary in survey.layout.plots:poi.append(survey.base+Vector2(plot.at))
+			await photo(survey,aim,41. if site.kind=="orc" else 27.,poi,out.path_join("village_"+str(site.kind)+".png"))
+		await watch_runner(site,survey,items,out.path_join("bank_"+str(site.kind)+".png") if rendered else "")
 		if got.size()==2:break
 	check(got.size()==2,"Did not see two grounded riverside settlements: "+str(sample_rows))
 	print("VILLAGE_GAME_CHECK got=",got," failures=",failures)

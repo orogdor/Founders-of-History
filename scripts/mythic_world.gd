@@ -387,6 +387,13 @@ func survey_village(record:Dictionary,site:Dictionary,parent:Node3D) -> VillageT
 	var view:=parent.get_parent()
 	if view!=null and "resources" in view:survey.record_resources(view.resources)
 	survey.survey(site)
+	if survey.valid and site.kind=="orc":
+		var idx:=survey.tile.y*Grid.COLS+survey.tile.x
+		var biome:String=host.visual_biome(idx)
+		var species:String=preload("res://scripts/forest_scatter.gd").kind(biome,float(host.heat[idx]),float(host.moisture[idx]),.31)
+		if species!="":
+			survey.layout.grove_species=species
+			survey.layout.grove_saplings=survey.grove_positions()
 	return survey
 
 func refresh_detail(record: Dictionary) -> void:
@@ -467,6 +474,8 @@ func refresh_detail(record: Dictionary) -> void:
 		var fire:=Effects.fire(1.3);parent.add_child(fire);record.items[key]=fire
 		var x:=float(building.get("x",0));var z:=float(building.get("z",0))
 		fire.position=Vector3(x,Terrain.visual_rendered_height(record.heights,record.visual,x,z)+2.5,z)
+	for id:Variant in record.surveys.keys():
+		if not keep.has("lair:%d"%int(id)):record.surveys.erase(id)
 	for key: String in record.items.keys():
 		if keep.has(key):continue
 		var old: Node3D=record.items[key]
@@ -544,6 +553,16 @@ func route_waypoint(model:Node3D,survey:VillageTrails,here:Vector2,goal:Vector2)
 				path=lane.duplicate();break
 			if here.distance_squared_to(lane[-1])<1. and goal.distance_squared_to(lane[0])<.42:
 				path=lane.duplicate();path.reverse();break
+		# A carrier starting at a house first joins the known bank trail.
+		# In particular, do not ask a coarse grid to independently rediscover
+		# the narrow, fully dry last few metres at a shelving lake edge.
+		if path.is_empty() and survey.paths.has("bank"):
+			var bank:PackedVector2Array=survey.paths.bank
+			if goal.distance_squared_to(bank[-1])<.20:
+				var join:=survey.route(here,bank[0])
+				if join.size()>0:
+					path=join
+					for j in range(1,bank.size()):path.append(bank[j])
 		if path.is_empty():path=survey.route(here,goal)
 		model.set_meta("way_path",path);model.set_meta("way_goal",goal);model.set_meta("way_i",1)
 	var path:PackedVector2Array=model.get_meta("way_path",PackedVector2Array())

@@ -22,7 +22,10 @@ A single ground-following earth mesh feathers each footway into the ground.
 The plaza, seven doorways, direct store-to-workshop lane and waterside path
 share the same entrance geometry as the residents. The route and buildings
 avoid existing resource trunks, solid deposits, cliff faces, steep steps and
-wet ground. There is no new bridge or ford. If the original anchor is
+wet ground. A gently sloping freshwater beach may have a short terminal
+footway on the **exposed** foreshore between the ordinary +5 cm navigation
+margin and the visible waterline. The actor stops on dry terrain; the visual
+water surface must connect to the classified lake. There is no new bridge or ford. If the original anchor is
 obstructed the detail view seeks a nearby clearing on the **same world tile**,
 then tries small individual parcel adjustments. This does not move the tribe
 in the campaign, fell a tree or modify a save.
