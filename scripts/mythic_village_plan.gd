@@ -34,4 +34,6 @@ static func layout(site: Dictionary) -> Dictionary:
 			water_point=d.normalized()*14.1*scale_
 	return {"plots":slots,"fire":fire,"seat":2.55*scale_,"wood":slots[2].entry,"rack":slots[1].entry,
 		"craft":slots[3].entry,"water":water_point,"hall":slots[0].entry,"beds":beds,
-		"patrol":17.5*scale_,"lookout":Vector2(2.4,11.1)*scale_}
+		"patrol":17.5*scale_,"lookout":Vector2(2.4,11.1)*scale_,
+		# orkide püha salu (noored puud) ja harjutusnukk; vabad kohad hoonete vahel
+		"grove":Vector2(-6.2,9.6)*scale_,"dummy":Vector2(6.2,1.2)*scale_}

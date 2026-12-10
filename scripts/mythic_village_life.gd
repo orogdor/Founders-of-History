@@ -1,8 +1,10 @@
 extends RefCounted
 ## Orkide, goblinite ja trollide küla elu detailkaardil.
 ##
-## Iga elanik teeb kellaaja järgi oma tööd: istub lõkke ääres, raiub puid, kannab koormat, sorib saaki,
-## kraabib nahku, patrullib või magab. Graafikut jagavad taustasimulatsioon ja detailvaade. Häire, valve, rändamine,
+## Iga elanik teeb kellaaja järgi oma tööd: istub lõkke ääres (trummeldab, teritab tera, naerab, tantsib),
+## sööb (küpsetab vardas, närib kondit, joob sarvest), raiub puid, kannab koormat, sorib ja loeb saaki,
+## kraabib nahku, sepistab või nokitseb vidinaga, hoolitseb pühas salus, harjutab puunuku vastu,
+## seab püüniseid, veeretab kivirahne, ammutab vett, patrullib, vahib kaugusse või magab. Graafikut jagavad taustasimulatsioon ja detailvaade. Häire, valve, rändamine,
 ## röövretk ja lahing on igapäevastest tegevustest ülimuslikud.
 ##
 ## Päev: 1 mänguminut = 1 tund (sama nagu village_life.gd). Trollid on öised: päeval magavad koopasuul,
@@ -12,6 +14,23 @@ const Plan=preload("res://scripts/mythic_village_plan.gd")
 const Effects=preload("res://scripts/mythic_effects.gd")
 const KINDS:=["orc","goblin","troll"]
 const SPEED:={"orc":1.45,"goblin":1.75,"troll":1.15}
+## Igapäevased tööd (valvur, käsitööline ja veekandja määratakse eraldi).
+## Orkid hoiavad ka loodust: istutavad ja hoolitsevad pühas salus. Goblinid seavad laagri ümber püüniseid.
+## Trollid veeretavad kivirahne. „trap“ on mythic_rules.gd röövretke liikmete loetelus nagu teised välitööd.
+const ORC_DAY:=["chop","hides","carry","patrol","tend","train"]
+const GOBLIN_NIGHT:=["loot","sneak","carry","patrol","trap"]
+const TROLL_NIGHT:=["smash","carry","patrol","boulder"]
+const ACTS:=["guard","sit","eat","sleep","chop","smash","hides","loot","carry","patrol","sneak","craft","fetch","tend","train","trap","boulder"]
+## Sama tegevuse eri vormid (klipid), vahelduvad umbes 45 mänguminuti kaupa ja on igal elanikul eri ajal.
+const VARIANTS:={
+	"orc":{"eat":["eat_bowl","roast","gnaw","drink"],"sit":["sit_rest","drum","sharpen","laugh"],"craft":["hammer","hammer","sharpen"],"guard":["lookout","alert","idle"]},
+	"goblin":{"eat":["eat_bowl","gnaw","drink"],"sit":["sit_rest","laugh","count","dance"],"loot":["rummage","count","rummage"],"craft":["tinker"],"guard":["lookout","alert"]},
+	"troll":{"eat":["gnaw","eat_bowl","gnaw","drink"],"sit":["sit_rest","stretch","laugh"],"guard":["alert","lookout","idle"]},
+}
+static func variant(kind: String,act: String,member: int,time: float,fallback: String) -> String:
+	var list: Array=VARIANTS.get(kind,{}).get(act,[])
+	if list.is_empty():return fallback
+	return str(list[posmod(floori((time+member*17.0)/45.0)+member,list.size())])
 
 static func period(time: float) -> String:
 	var hour:=fposmod(8.0+time/60.0,24.0)
@@ -47,14 +66,14 @@ static func duty(site: Dictionary, member: int, time: float, sentry: int) -> Str
 		if hour<8.0 or (hour>=12 and hour<13) or (hour>=18 and hour<19):return "eat"
 		if hour>=17.0:return "sit"
 		if member==((sentry+1)%site.members.size()):return "craft" if hour<15. else "fetch"
-		return ["chop","hides","carry","patrol"][posmod(member+floori(time/1440.),4)]
+		return ORC_DAY[posmod(member+floori(time/1440.),ORC_DAY.size())]
 	if hour>=8 and hour<17:return "sleep"
 	if hour>=17 and hour<19 or hour>=5 and hour<6:return "eat"
 	if hour>=6 and hour<8 or hour>=19 and hour<21:return "sit"
-	if kind=="troll":return ["smash","carry","patrol"][posmod(floori(time/180.)+member,3)]
+	if kind=="troll":return TROLL_NIGHT[posmod(floori(time/180.)+member,TROLL_NIGHT.size())]
 	if member==((sentry+1)%site.members.size()):
 		return "fetch" if fposmod(time,90.)<24. else "craft"
-	return ["loot","sneak","carry","patrol"][posmod(member+floori(time/180.),4)]
+	return GOBLIN_NIGHT[posmod(member+floori(time/180.),GOBLIN_NIGHT.size())]
 
 static func update_duties(site: Dictionary, time: float, raids: Array) -> void:
 	if not has_life(site):return
@@ -72,7 +91,7 @@ static func update_duties(site: Dictionary, time: float, raids: Array) -> void:
 static func plan(site: Dictionary,member: int,time: float) -> Dictionary:
 	var kind:=str(site.kind);var place:=layout(site)
 	var act:=str(site.members[member].get("duty",""))
-	if act not in ["guard","sit","eat","sleep","chop","smash","hides","loot","carry","patrol","sneak","craft","fetch"]:
+	if act not in ACTS:
 		act=duty(site,member,time,watch(site,time))
 	var fire: Vector2=place.fire;var beds: Array=place.beds
 	var goal:=fire;var face:=fire;var clip:="idle";var rate:=1.0
@@ -80,29 +99,48 @@ static func plan(site: Dictionary,member: int,time: float) -> Dictionary:
 		"sleep":
 			goal=beds[member%beds.size()];face=goal+Vector2(0,1);clip="sleep";rate=.7
 		"guard":
-			goal=place.lookout;face=goal*1.4;clip="alert" if fposmod(time+member,9.0)<4.5 else "idle"
+			goal=place.lookout;face=goal*1.4;clip=variant(kind,act,member,time,"alert")
 		"sit","eat":
 			var a:=member*2.39+float(site.get("id",0))
 			goal=fire+Vector2(cos(a),sin(a))*float(place.seat);face=fire
-			clip="sit" if act=="sit" else "eat";rate=.8
+			clip=variant(kind,act,member,time,act);rate=.8
+			if clip=="dance":rate=1.0
 		"chop","smash":
 			var w: Vector2=place.wood
-			goal=w+(fire-w).normalized()*1.3;face=w;clip="work";rate=.75
+			goal=w+(fire-w).normalized()*1.3;face=w;clip="smash" if kind=="troll" else "chop";rate=.85
 		"hides","loot":
 			var r: Vector2=place.rack
 			goal=r+(fire-r).normalized()*1.2+Vector2(.5*(member%2*2-1),0);face=r
-			clip="loot" if act=="loot" else "forage";rate=.85
+			clip=variant(kind,"loot",member,time,"loot") if act=="loot" else "scrape";rate=.85
 		"craft":
-			goal=place.get("craft",fire);face=goal+(goal-fire).normalized();clip="work";rate=.76
+			goal=place.get("craft",fire);face=goal+(goal-fire).normalized();clip=variant(kind,act,member,time,"hammer");rate=.9
 		"fetch":
 			var point: Vector2=place.get("water",fire)
-			goal=point if floori((time+member*11.0)/18.)%2==0 else fire+(point-fire).normalized()*float(place.seat)
-			face=point;clip="carry";rate=.8
+			var at_water:=floori((time+member*11.0)/18.)%2==0
+			goal=point if at_water else fire+(point-fire).normalized()*float(place.seat)
+			face=point if at_water else fire;clip="scoop" if at_water else "lift";rate=.8
 		"carry":
-			# kannab koormat varude ja lõkke vahel
+			# kannab koormat varude ja lõkke vahel; kohale jõudes paneb maha / tõstab uue
 			var leg:=floori((time+member*11.0)/14.0)%2
 			goal=(place.wood if leg==0 else fire+(place.wood-fire).normalized()*float(place.seat)*.7) as Vector2
-			face=goal;clip="carry"
+			face=goal;clip="lift"
+		"tend":
+			# püha salu: istutab ja hoolitseb noorte puude eest
+			var grove: Vector2=place.get("grove",fire)
+			var a:=member*1.7+floori(time/60.0)*.9
+			goal=grove+Vector2(cos(a),sin(a))*1.2;face=grove;clip="tend";rate=.9
+		"train":
+			var dummy: Vector2=place.get("dummy",fire)
+			var a:=member*2.1
+			goal=dummy+Vector2(cos(a),sin(a))*1.25;face=dummy;clip="spar"
+		"trap":
+			# püünis laagri serval: kaevab augu ja seab silmuse
+			var a:=member*2.6+float(site.get("id",0))*.7+floori(time/90.0)*1.3
+			goal=Vector2(cos(a),sin(a))*float(place.patrol)*.85+fire*.3;face=goal+Vector2(cos(a),sin(a));clip="dig";rate=.9
+		"boulder":
+			var w: Vector2=place.wood
+			var side:=(w-fire).normalized().orthogonal()*(1.0 if member%2==0 else -1.0)
+			goal=w+side*1.9;face=w;clip="push";rate=.8
 		"patrol","sneak":
 			var ph:=(time+member*17.0)*.05
 			goal=Vector2(cos(ph),sin(ph))*float(place.patrol)+fire*.5;face=goal+Vector2(-sin(ph),cos(ph))
@@ -135,6 +173,27 @@ static func props(site: Dictionary,parent: Node3D) -> void:
 			for i in 4-row:
 				add_mesh(parent,log_mesh(.16,1.7),wood_mat,Vector3(w.x,.16+row*.28,w.y+(i-(3-row)*.5)*.34),Vector3.ONE,0.0,true)
 		add_mesh(parent,log_mesh(.34,.6),dark,Vector3(w.x+(fire-w).normalized().x*.8,.3,w.y+(fire-w).normalized().y*.8),Vector3.ONE,0.0,false)
+	if kind=="orc":
+		# püha salu: noored puud kivide ringis; harjutusnukk (post, põikpuu, õlgedest keha)
+		var grove: Vector2=place.grove;var leaf:=mat(Color("7fae55"),"plaster")
+		for i in 5:
+			var a:=i*TAU/5.0+.4;var at:=grove+Vector2(cos(a),sin(a))*1.2
+			add_mesh(parent,log_mesh(.05,.9),dark,Vector3(at.x,.45,at.y),Vector3.ONE,0.0,false,true)
+			var crown:=CylinderMesh.new();crown.top_radius=0.0;crown.bottom_radius=.38;crown.height=.9;crown.radial_segments=7
+			add_mesh(parent,crown,leaf,Vector3(at.x,1.05,at.y),Vector3.ONE,0.0,false,true)
+		for i in 9:
+			var a:=i*TAU/9.0;add_mesh(parent,sphere(.16),stone,Vector3(grove.x+cos(a)*2.1,.08,grove.y+sin(a)*2.1),Vector3(1,.6,1))
+		var d: Vector2=place.dummy;var straw:=mat(Color("c9b27a"),"plaster")
+		add_mesh(parent,log_mesh(.09,2.0),wood_mat,Vector3(d.x,1.0,d.y),Vector3.ONE,0.0,false,true)
+		add_mesh(parent,log_mesh(.06,1.2),wood_mat,Vector3(d.x,1.55,d.y),Vector3.ONE,0.0,true)
+		add_mesh(parent,sphere(.34),straw,Vector3(d.x,1.2,d.y),Vector3(1,1.4,.8))
+		add_mesh(parent,sphere(.2),straw,Vector3(d.x,1.85,d.y))
+	if kind=="goblin":
+		# püüniste vaiad laagri serval
+		for i in 6:
+			var a:=i*TAU/6.0+float(site.get("id",0))*.7
+			var at:=Vector2(cos(a),sin(a))*float(place.patrol)*.85+fire*.3
+			for j in 3:add_mesh(parent,log_mesh(.03,.6),dark,Vector3(at.x+(j-1)*.25,.25,at.y+.15*(j%2)),Vector3.ONE,0.0,false,true)
 	var r: Vector2=place.rack
 	if kind=="goblin":
 		# saagihunnik: kotid ja kastid

@@ -27,6 +27,37 @@ banks; neither village uses a cave as a home.
 * The creature atlas reports water, food/timber and tools; no kingdom's stocks
   or construction lists are used to store tribal goods.
 
+## Daily activities and animations
+
+Residents follow a day plan (`scripts/mythic_village_life.gd`). Orcs work by
+day, goblins and trolls by night. The guard, the craftsperson and the water
+runner are assigned as before, so workshop production and the choice of the
+goblin raider still follow the same duties (`trap` counts as outdoor work for
+the raider, like `loot`, `sneak`, `patrol` and `carry`).
+
+| Kind | Work | Around the fire |
+|---|---|---|
+| Orc | chop wood, scrape hides, haul loads, patrol, tend the sacred grove (new), spar with the training dummy (new); craftsperson hammers or sharpens blades; water runner scoops and carries | eats from a bowl, roasts meat on a spit, gnaws a bone, drinks from a horn; sits, drums, sharpens, laughs |
+| Goblin | rummage through and count loot, sneak, haul, patrol, set traps at the camp edge (new); craftsperson tinkers with a stolen gadget | eats, gnaws, drinks; sits, laughs, counts coins, dances |
+| Troll | smash rocks with a club, carry a boulder on the shoulder, patrol, push boulders (new) | gnaws, eats, drinks; sits, stretches and scratches, laughs |
+
+Every activity has its own clip (`scripts/mythic_creature_motion.gd`). The
+clips are built once per model from the rigged idle/walk/attack clips: the
+base motion is stretched to the activity length and each of the 17 bones gets
+the activity's offset; the hips drop for sitting, kneeling and crouching. The
+elbow bends as a hinge in the plane of the arm and the forward direction, so
+hands reach the mouth, the workpiece or the ground. A simple tool appears in
+the right hand for the activity (axe, hammer, club, blade, bone, horn, spit,
+gadget, coin, stick, bundle of logs, bucket; a troll carries a boulder on the
+shoulder). Variants of the same duty alternate about every 45 game minutes and
+differ between residents. New props: a sacred grove with young trees and a
+training dummy in orc villages, trap stakes around goblin camps.
+
+All of this is visual. Resources, raids and saves are unchanged.
+
 Godot regression: `godot --headless -s tests/mythic_villages.gd`; related:
-`tests/mythic_world.gd`, `tests/mythic_campaign.gd`, and
-`tests/mythic_village_view.gd`.
+`tests/mythic_world.gd`, `tests/mythic_campaign.gd`,
+`tests/mythic_village_view.gd`, `tests/mythic_activity_schedule.gd` (every
+activity appears in two game days and has a clip), and
+`tests/mythic_activity_showcase.gd` (each clip with its tool; with an output
+folder it renders `tegevused_<kind>.png`).

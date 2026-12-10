@@ -463,7 +463,7 @@ static func dispatch(state: Dictionary,grid: Array,site: Dictionary,now: float) 
 	if site.kind=="goblin":
 		for i in site.members.size():
 			var goblin: Dictionary=site.members[i]
-			if float(goblin.hp)>0 and goblin.get("duty","") in ["loot","sneak","patrol","carry"]:
+			if float(goblin.hp)>0 and goblin.get("duty","") in ["loot","sneak","patrol","carry","trap"]:
 				raid.member=i;raid.variant=goblin.variant;break
 	if raid.team==0 and site.kind!="harpy":
 		raid.strikeNotBefore=now+28.
