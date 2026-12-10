@@ -6,7 +6,7 @@ extends RefCounted
 static var libraries: Dictionary={}
 const Rig=preload("res://scripts/human_rig.gd")
 const ACTIVITY_SECONDS:={"saw":1.1,"mill":1.3,"mine":1.75,"forge":1.45,"bake":2.5,"pottery":2.4,
-	"fishing":4.0,"study":3.4,"herd":4.5,"trade":2.6,"dig":1.7,"weave":2.4,"dress_stone":1.5}
+	"fishing":4.0,"study":3.4,"herd":4.5,"trade":2.6,"dig":1.7,"weave":2.4,"dress_stone":1.5,"sew":2.2}
 ## Maas istumine (teegi „sit“ eeldab tooli, mida külas pole): jalad ees, põlved üleval,
 ## istuma laskumine ja püsti tõusmine. Need on klipid, mitte mängu tegevused.
 const GROUND_CLIPS:={"sit_ground":4.0,"sit_knees":4.6,"sit_eat":3.2,"sit_ground_down":1.15,"sit_ground_up":1.05}
@@ -57,6 +57,7 @@ const ROUTINES:={
 	"pottery":[["activity_pottery",4],["idle",0.3]],
 	"weave":[["activity_weave",4],["idle",0.28]],
 	"dress_stone":[["activity_dress_stone",5],["idle_arms",0.25]],
+	"sew":[["activity_sew",5],["activity_sew",3]],
 	"dig":[["activity_dig",5],["idle_arms",0.35]],
 	"stalk":[["crouch",2],["idle_no",0.5]],
 	"carry":[["idle",1]],
@@ -255,6 +256,20 @@ static func activity_pose(activity: String,t: float) -> Dictionary:
 			pose.upperArm_L=Vector3(-.69,.12,.17)
 			pose.forearm_L=Vector3(-.82,0,0)
 			dip=.11+hit*.028
+		"sew":
+			var stitch:=smoothstep(.0,.28,t)*(1.0-smoothstep(.35,.68,t))
+			var pull:=smoothstep(.37,.69,t)*(1.0-smoothstep(.72,.99,t))
+			pose.spine=Vector3(.16+stitch*.07,.04-stitch*.064,0)
+			pose.head=Vector3(.17+stitch*.12,-.14+.09*pull,0)
+			# Keep the patch in front of the chest while the needle crosses
+			# to the cloth, then pull the thread back away from the seam.
+			pose.upperArm_L=Vector3(-.65,-.42,.09).lerp(Vector3(-.74,-.26,-.03),stitch).lerp(Vector3(-.60,-.46,.17),pull)
+			pose.forearm_L=Vector3(-1.34,-.03,0).lerp(Vector3(-1.26,-.05,-.04),stitch)
+			pose.hand_L=Vector3(.10-.08*stitch,0,.13+.07*pull)
+			pose.upperArm_R=Vector3(-.32,.12,.63).lerp(Vector3(-.65,1.25,-.36),stitch).lerp(Vector3(-.70,-.12,.03),pull)
+			pose.forearm_R=Vector3(-1.04,.20,.02).lerp(Vector3(-.95,-.14,0),stitch).lerp(Vector3(-1.29,.24,.04),pull)
+			pose.hand_R=Vector3(.23*stitch-.20*pull,.05-.16*stitch,0)
+			dip=.035
 		"mill","pottery":
 			var grind:=activity=="mill"
 			pose.spine=Vector3((0.37 if grind else 0.53)+roll*0.035,wave*0.13 if grind else 0.02,0)

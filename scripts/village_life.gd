@@ -1,7 +1,9 @@
 extends Node3D
 
+const Bunting=preload("res://scripts/culture_bunting.gd")
 const Terrain=preload("res://scripts/detail_terrain.gd")
 const Motion=preload("res://scripts/human_motion.gd")
+const TailorMotion=preload("res://scripts/tailor_motion.gd")
 const Discoveries=preload("res://scripts/world_discoveries.gd")
 const Equipment=preload("res://scripts/human_equipment.gd")
 const MarkerModels=preload("res://scripts/world_marker_models.gd")
@@ -30,6 +32,8 @@ var selected_resident:=-1
 var dialog_refresh:=-1.
 var refresh_at:=-1.
 var last_population:=-1
+var pennants: Dictionary={}
+var pennant_check_at:=-1.0
 
 func setup(owner: Node,id: String,tile: Vector2i,tile_heights: Array,owner_team: int,nearby:=false,visual:=PackedVector4Array()) -> void:
 	host=owner;site_id=id;site_tile=tile;heights=tile_heights;visual_heights=visual;team=owner_team
@@ -221,6 +225,31 @@ func update_resident_dialog()->void:
 	resident_dialog.dialog_text="\n".join(lines)
 	dialog_refresh=float(host.game.time)+1.
 
+func update_event_markers(time: float) -> void:
+	# Two small mesh instances at most, on the tile with the real local doors.
+	# There is no timer, placement obstruction or culture effect in the view.
+	var detail:=get_parent()
+	if not site_id.begins_with("city:") or actor_limit<3 or not detail.has_method("display_height"):return
+	if time>=pennant_check_at-0.7 and time<pennant_check_at:return
+	pennant_check_at=time+.6
+	var events:=Residents.Attendance.venues(site,site.get("cultureV1",{}),time)
+	for key: String in ["fair","performance"]:
+		var event: Dictionary=events.get(key,{})
+		var at:=Residents.Attendance.pos(event.door)-tile_offset if not event.is_empty() else Vector2.INF
+		var normal:=Residents.Attendance.pos(event.front) if not event.is_empty() else Vector2.ZERO
+		var stamp: Array=[at,normal]
+		var current: Dictionary=pennants.get(key,{})
+		# Rebuild only when a different venue is active, not on every tick.
+		if current.get("stamp",[])==stamp:continue
+		if is_instance_valid(current.get("node")):current.node.queue_free()
+		pennants.erase(key)
+		if event.is_empty() or not Terrain.contains_local(at):continue
+		var node:=Bunting.draw(at,normal,key,detail.display_height,Terrain.contains_local)
+		pennants[key]={"stamp":stamp,"node":node}
+		if node!=null:
+			node.name="MarketFairBunting" if key=="fair" else "TheaterPerformanceBunting"
+			add_child(node)
+
 func _process(delta: float) -> void:
 	if is_instance_valid(resident_dialog) and resident_dialog.visible and float(host.game.time)>=dialog_refresh:update_resident_dialog()
 	if not is_visible_in_tree() or host==null or site.is_empty() or host.paused or host.simulation_paused or host.menu_open or not host.detail_mode:return
@@ -228,6 +257,7 @@ func _process(delta: float) -> void:
 		refresh_people()
 	sync_era()
 	var time:=float(host.game.time);var threat:=false
+	update_event_markers(time)
 	for army in host.game.get("armies",[]):
 		if int(army.team)!=0 and int(army.team)!=team and int(army.c)==site_tile.x and int(army.r)==site_tile.y and float(army.get("hp",1))!=0:threat=true;break
 	var nav: Variant=null
@@ -364,5 +394,15 @@ func _process(delta: float) -> void:
 			action=str({"lumber":"chop","quarry":"mine","mine":"mine","farm":"farm","study":"sit","market":"talk","merchant_house":"talk","watchtower":"guard","barracks":"train"}.get(person.get("jobKind",""),"build"))
 		if telling and remaining<=1.5:action="talk"
 		if moving:action=""
+		var sewing:=false
+		if act=="work" and person.get("jobKind","")=="tailor" and site_id.begins_with("city:"):
+			var producer: Dictionary=host.city_runtimes.get(site_id.trim_prefix("city:"),{}).get("workingTailor",{})
+			var building:=TailorMotion.active_building(producer,person,tile_site.economy.buildings,site_tile,act,moving,remaining,root.visible)
+			sewing=not building.is_empty()
+			action="sew" if sewing else ""
+			if sewing:
+				var work_direction:=Vector2(building.x-root.position.x,building.z-root.position.z)
+				if work_direction.length_squared()>.04:actor.figure.rotation.y=atan2(work_direction.x,work_direction.y)
 		motion.apply(actor.figure,time,moving,"panic" if act=="panic" else action,1.0,metres,get_parent().step_support)
+		TailorMotion.show(actor.figure,sewing,time)
 	cursor=(cursor+1)%maxi(1,actors.size())

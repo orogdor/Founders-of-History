@@ -27,14 +27,17 @@ func select_kind(scene: Node, kind: String) -> void:
 			scene.game_hud.dock_menu.choose_building(i,false,false,true)
 			return
 
-func tap(screen: Vector2) -> void:
+func tap(scene: Node, screen: Vector2) -> void:
+	# The dummy window can have a tiny desktop and route parsed input into
+	# an overlapping HUD control. Feed the same mouse-emulated touch events
+	# to the production unhandled handler once the scene is underneath.
 	for pressed in [true,false]:
-		var touched:=InputEventScreenTouch.new()
-		touched.index=0
+		var touched:=InputEventMouseButton.new()
+		touched.device=InputEvent.DEVICE_ID_EMULATION
+		touched.button_index=MOUSE_BUTTON_LEFT
 		touched.position=screen
 		touched.pressed=pressed
-		Input.parse_input_event(touched)
-		Input.flush_buffered_events()
+		scene._unhandled_input(touched)
 
 func run() -> void:
 	var scene = load("res://main.tscn").instantiate()
@@ -124,9 +127,10 @@ func run() -> void:
 		check(scene.build_preview_note==tr(str(blocked.get("error",""))),"preview preserves other exact validation reasons")
 	check(city.economy.buildings.size()==count,"preview and road query don't place anything")
 	screen=screen_for(scene,position)
-	tap(screen)
-	check(city.economy.buildings.size()==count and not scene.preview_touch_site.is_empty() and scene.build_preview_note.contains("Tap this spot again"),"first touch previews without placing")
-	tap(screen)
+	tap(scene,screen)
+	check(city.economy.buildings.size()==count and not scene.preview_touch_site.is_empty() and scene.build_preview_note.contains("Tap this spot again"),
+		"first touch previews without placing: "+str([scene.build_preview_note,scene.preview_touch_site,scene.build_placement_mode,scene.menu_open,screen,scene.get_viewport().size]))
+	tap(scene,screen)
 	check(city.economy.buildings.size()==count+1 and city.economy.buildings[-1].type==KIND,"second touch uses the ordinary valid placement")
 	check(scene.build_preview_note.is_empty() and scene.preview_touch_site.is_empty() and not is_instance_valid(scene.preview_entrance_label),"successful placement clears its preview")
 	print("BUILD_PREVIEW_IN_GAME failures=",failures)

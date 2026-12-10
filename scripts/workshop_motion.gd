@@ -212,7 +212,7 @@ static func phase_of(actor: Node3D, role: String, time: float) -> Vector2:
 			return Vector2.ZERO
 		return Vector2(player.current_animation_position/maxf(.001,player.current_animation_length),1.0)
 	var seed:=int(actor.get_meta("human_seed",0))
-	var period: float = {"saw":1.1,"dress_stone":1.5,"weave":2.4,"pottery":2.4}.get(role,2.)
+	var period: float = {"saw":1.1,"dress_stone":1.5,"weave":2.4,"pottery":2.4,"sew":2.2}.get(role,2.)
 	return Vector2(fposmod(time/period+float(posmod(seed,137))/137.0,1.0),1.0)
 
 static func building_for(key: String, buildings: Array) -> Dictionary:

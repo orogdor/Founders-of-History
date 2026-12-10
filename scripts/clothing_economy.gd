@@ -131,7 +131,7 @@ static func legacy_population(city: Dictionary,buildings: Array) -> Dictionary:
 	if legacy.is_empty():return {}
 	return {"pop":pop,"lots":[{"count":pop,"quality":50.,"designs":legacy.duplicate(true),"target":"legacy","finish":""}]}
 
-static func tick(city: Dictionary,age: int,dt: float,buildings: Array,resident_orders:=true) -> bool:
+static func tick(city: Dictionary,age: int,dt: float,buildings: Array,resident_orders:=true,on_sewing:=Callable()) -> bool:
 	if dt<=0:return false
 	var realm: Dictionary=city.economy.realms[city.team]
 	var stock: Dictionary=realm.resources
@@ -196,7 +196,8 @@ static func tick(city: Dictionary,age: int,dt: float,buildings: Array,resident_o
 			if n<=0:
 				b.tailorStatusV1="Linn on varustatud%s"%(" · looduslik toon" if not dyes_removed.is_empty() else "")
 				break
-			var progress:=minf(PERIOD,float(b.get("tailorProgressV1",0))+dt*labor)
+			var previous:=float(b.get("tailorProgressV1",0))
+			var progress:=minf(PERIOD,previous+dt*labor)
 			b.tailorProgressV1=progress
 			r=recipe(era,tier,issued,n)
 			var cost: Dictionary=r.cost
@@ -210,6 +211,8 @@ static func tick(city: Dictionary,age: int,dt: float,buildings: Array,resident_o
 				b.tailorStatusV1="Puudu: "+missing_text(stock,cost)
 				break
 			b.tailorStatusV1="Õmbleb %d komplekti · %d%%"%[n,roundi(progress/PERIOD*100.)]
+			# Presentation observes real, supplied ongoing work. No new save field.
+			if on_sewing.is_valid() and progress>previous and progress<PERIOD and float(b.get("efficiency",b.assigned))>0.:on_sewing.call(b)
 			if progress>=PERIOD:
 				spend(stock,cost)
 				if not lots.is_empty() and str(lots.back().get("target",""))==target_id and str(lots.back().get("finish",""))==finish_id:

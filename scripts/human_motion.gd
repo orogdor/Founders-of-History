@@ -87,7 +87,7 @@ func calculate(time: float,moving: bool,action: String="",work_rate:=1.0,metres:
 		point(poses,"head",-0.12,0,0,work)
 		point(poses,"thigh_L",-0.18,0,0.06,work);point(poses,"thigh_R",0.12,0,-0.05,work);point(poses,"shin_L",0.18,0,0,work)
 		hip_y-=0.018*work*strike
-	elif work>0.0001 and action in ["weave","dress_stone"]:
+	elif work>0.0001 and action in ["weave","dress_stone","sew"]:
 		var cycle:=Clips.activity_pose(action,fposmod(work_t/float(Clips.ACTIVITY_SECONDS[action]),1.0))
 		for bone: String in cycle.poses:
 			var joint: Vector3=cycle.poses[bone]

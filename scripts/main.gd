@@ -3241,7 +3241,11 @@ func _process(delta: float) -> void:
 				var culture_event:=Culture.tick(city,banks,float(city.textileElapsedV1),float(game.time),culture_buyer,merchant_land_path,int(game.get("crossingRevision",0))+int(game.get("terrainRevision",0)))
 				if not culture_event.is_empty() and int(city.team)==0:
 					update_status(tr("The fair order was collected and paid for.") if culture_event=="order_done" else tr("The fair order expired. No goods were charged."))
-				var textile_changed:=preload("res://scripts/clothing_economy.gd").tick(city,int(game.ages[city.team]),float(city.textileElapsedV1),banks,not export_first)
+				var textile_visual:=Callable()
+				runtime.erase("workingTailor")
+				if detail_mode:
+					textile_visual=func(building: Dictionary):runtime.workingTailor=building
+				var textile_changed:=preload("res://scripts/clothing_economy.gd").tick(city,int(game.ages[city.team]),float(city.textileElapsedV1),banks,not export_first,textile_visual)
 				city.textileElapsedV1=0.
 				if textile_changed:
 					DistrictContexts.restore(city)
