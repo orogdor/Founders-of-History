@@ -9,6 +9,7 @@ uniform sampler2D leaf_height : filter_linear_mipmap, repeat_disable;
 uniform sampler2D leaf_paint : source_color, filter_linear_mipmap, repeat_enable;
 uniform vec4 species_tint : source_color = vec4(1.0);
 uniform float cutoff = 0.36;
+global uniform float founders_rain;
 varying vec3 branch_position;
 varying float tree_tone;
 
@@ -17,7 +18,8 @@ void vertex() {
 	float distance_to_tree=length((VIEW_MATRIX*vec4(anchor,1.0)).xyz);
 	float flexibility=smoothstep(0.65,3.8,VERTEX.y);
 	float close_detail=1.0-smoothstep(42.0,142.0,distance_to_tree);
-	VERTEX+=local_wind(MODEL_MATRIX,wind_at(anchor.xz))*flexibility*(0.035+0.18*close_detail);
+	float wave=gust_wave(anchor.xz)*close_detail;
+	VERTEX+=local_wind(MODEL_MATRIX,wind_at(anchor.xz))*flexibility*(0.035+0.18*close_detail+0.10*wave);
 	branch_position = VERTEX;
 	vec2 root = MODEL_MATRIX[3].xz;
 	tree_tone = fract(sin(dot(root, vec2(12.9898, 78.233))) * 43758.5453);
@@ -40,7 +42,9 @@ void fragment() {
 	float near_detail = 1.0 - smoothstep(13.0, 40.0, length(VERTEX));
 	float relief = has_detail_height ? texture(leaf_height, UV).r : pigment.a;
 	NORMAL = painted_relief(VERTEX, normal, relief, near_detail * 0.014);
+	// Märjad lehed on tumedamad ja läikivamad.
+	ALBEDO *= 1.0 - 0.16 * founders_rain;
 	BACKLIGHT = ALBEDO * 0.09;
-	ROUGHNESS = 0.87;
-	SPECULAR = 0.18;
+	ROUGHNESS = mix(0.87, 0.5, founders_rain);
+	SPECULAR = mix(0.18, 0.34, founders_rain);
 }

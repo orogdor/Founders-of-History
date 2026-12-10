@@ -7,7 +7,9 @@ static func add(parent: Node3D,at: Vector3,size: Vector2,style: String,variant: 
 	if not finishes.has(key):
 		var material:=ShaderMaterial.new()
 		material.shader=SHADE
-		material.set_shader_parameter("vapor_tint",Color("b9bbc480") if style=="steam" else Color("85746b69"))
+		# "hearth" = kiviaja–rauaaja kolde suits katuse harjalt (detail_view.add_hearth_smoke):
+		# paksem ja heledam, et ülalt vaadates katuse kohal paista
+		material.set_shader_parameter("vapor_tint",Color("b9bbc480") if style=="steam" else Color("9a9189a8") if style=="hearth" else Color("85746b69"))
 		material.set_shader_parameter("phase",float(variant)*2.7)
 		finishes[key]=material
 	var quad:=QuadMesh.new()

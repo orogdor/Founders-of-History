@@ -114,6 +114,10 @@ var sunlight: DirectionalLight3D
 var fill_light: DirectionalLight3D
 var world_environment: WorldEnvironment
 var period_sky:=DetailPeriodSky.new()
+## Vihm/lumi detail- ja lahinguvaates (scripts/weather_precipitation.gd); ainult välimus.
+var precipitation: MeshInstance3D
+## Kerge serva tumendus detail- ja lahinguvaates (kasutajaliidese all).
+var vignette: CanvasLayer
 var previous_autumn:=-1.0
 var marker: MeshInstance3D
 var other_settler_root: Node3D
@@ -525,6 +529,10 @@ func build_environment() -> void:
 	env.environment.adjustment_brightness=0.89
 	env.environment.adjustment_saturation=0.82
 	add_child(env)
+	vignette=CanvasLayer.new();vignette.name="Vignette";vignette.layer=-1
+	var shade:=ColorRect.new();shade.set_anchors_preset(Control.PRESET_FULL_RECT);shade.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var vignette_material:=ShaderMaterial.new();vignette_material.shader=load("res://scripts/screen_vignette.gdshader");shade.material=vignette_material
+	vignette.add_child(shade);vignette.visible=false;add_child(vignette)
 	sunlight = DirectionalLight3D.new()
 	sunlight.light_color=Color("ffe4be");sunlight.light_energy=0.55
 	sunlight.directional_shadow_blend_splits=true
@@ -539,7 +547,7 @@ func build_environment() -> void:
 func daylight_hour() -> float:
 	match graphics_daylight:
 		"day":return 12.0
-		"evening":return 18.0
+		"evening":return 17.4   # kuldne tund (päike madalal, veel üleval), mitte juba hämarik
 		"night":return 0.0
 		_:return fposmod(8.0+elapsed/60.0,24.0)
 
@@ -551,26 +559,45 @@ func update_daylight() -> void:
 	if autumn!=previous_autumn:
 		RenderingServer.global_shader_parameter_set(&"founders_autumn",autumn)
 		previous_autumn=autumn
-	var weather_clock:=elapsed/410.+float(posmod(int(game.get("seed",0)),47))
-	var cloud:=smoothstep(-.35,.78,.66*sin(weather_clock)+.34*sin(weather_clock*2.17+.9))
+	var cloud:=smoothstep(-.35,.78,weather_raw())
+	# sajab: päike tuhmub, valgus läheb hallimaks
+	var wet:=float(precipitation.get("amount")) if is_instance_valid(precipitation) else 0.0
 	var angle:=(hour-6.0)*PI/12.0;var elevation:=sin(angle)
 	var daylight:=clampf((elevation+0.09)/0.52,0.0,1.0)
 	sunlight.shadow_enabled=graphics_shadows and elevation>0.07 and (detail_mode or zoom<19.2)
 	var direction:=LightLook.direction(angle,elevation)
 	sunlight.position=direction*150.0;sunlight.look_at(Vector3.ZERO,Vector3.UP)
-	sunlight.light_energy=LightLook.key_energy(elevation,daylight,cloud)
+	sunlight.light_energy=LightLook.key_energy(elevation,daylight,cloud)*(1.0-.42*wet)
 	sunlight.light_color=LightLook.key_color(elevation)
 	sunlight.shadow_blur=1.28+.50*cloud
 	fill_light.light_energy=LightLook.fill_energy(daylight,cloud)
 	var atmosphere:=world_environment.environment
-	atmosphere.ambient_light_color=LightLook.ambient_color(daylight)
-	atmosphere.ambient_light_energy=LightLook.ambient_energy(daylight,cloud,graphics_ambient)
+	atmosphere.ambient_light_color=LightLook.ambient_color(daylight,elevation)
+	atmosphere.ambient_light_energy=LightLook.ambient_energy(daylight,cloud,graphics_ambient)*(1.0-.12*wet)
 	atmosphere.background_color=Color("111a2b").lerp(Color("617f98"),daylight)
 	var haze:=Color("637a83").lerp(Color("7f8e93"),cloud*.42)
-	haze=haze.lerp(Color("a49275"),LightLook.twilight(elevation)*.35)
+	haze=haze.lerp(Color("a49275"),LightLook.twilight(elevation)*.35*(1.0-wet))
+	haze=haze.lerp(Color("737d84"),wet*.6)
 	atmosphere.fog_light_color=Color("202e43").lerp(haze,daylight)
 	var age: int=detail_root.visual_period if detail_mode and is_instance_valid(detail_root) and battle_view==null else -1
 	period_sky.apply(world_environment.environment,age,hour,daylight,elevation,direction,cloud)
+
+## Ilmakella toorväärtus (-1..1): sama, millest tulevad pilvisus ja sademed.
+func weather_raw() -> float:
+	var weather_clock:=elapsed/410.+float(posmod(int(game.get("seed",0)),47))
+	return .66*sin(weather_clock)+.34*sin(weather_clock*2.17+.9)
+
+## Sademed kaamera ümber detail- ja lahinguvaates; kõrbes ei saja, külmas sajab lund.
+func update_precipitation(dt: float) -> void:
+	var local_view:=(detail_mode and is_instance_valid(detail_root)) or battle_view!=null
+	if not local_view and not is_instance_valid(precipitation):return
+	if not is_instance_valid(precipitation):
+		precipitation=load("res://scripts/weather_precipitation.gd").new();precipitation.name="Precipitation";add_child(precipitation)
+	var cell:=Vector2i(-1,-1)
+	if battle_view!=null and game.get("battle") is Dictionary and game.battle.has("cell"):cell=Vector2i(int(game.battle.cell.c),int(game.battle.cell.r))
+	elif detail_mode and is_instance_valid(detail_root):cell=detail_root.tree_cell
+	var biome:=visual_biome(cell.y*Grid.COLS+cell.x) if cell.x>=0 and cell.y>=0 and cell.y*Grid.COLS+cell.x<grid.size() else "sea"
+	precipitation.step(dt,weather_raw(),biome,camera,local_view)
 
 func build_camera() -> void:
 	camera = Camera3D.new()
@@ -614,11 +641,16 @@ func update_camera() -> void:
 		environment.adjustment_brightness = LightLook.exposure(local_view,graphics_ambient)
 		environment.adjustment_contrast = 1.025 if local_view else 1.014
 		environment.adjustment_saturation = .85 if local_view else .94
+		# ajastu värvitoon ja sära tule/akende ümber (detail- ja lahinguvaade)
+		var period:int=detail_root.visual_period if detail_mode and is_instance_valid(detail_root) else -1
+		environment.adjustment_color_correction=LightLook.era_grade(period) if local_view and period>=0 else null
+		LightLook.apply_glow(environment,local_view)
+		if is_instance_valid(vignette):vignette.visible=local_view and not walking
 		# Measure haze from the part of the detail map the strategy camera is looking at.
 		# Walking and battles keep their existing near-field atmospheric depth.
 		var strategy_detail := detail_mode and battle_view == null and not walking
 		var focus_distance := zoom / (2.0 * tan(deg_to_rad(camera.fov / 2.0))) if strategy_detail else 0.0
-		environment.fog_density = 0.34 if strategy_detail else 0.36
+		environment.fog_density = (0.34 if strategy_detail else 0.36)+(0.14*float(precipitation.get("amount")) if is_instance_valid(precipitation) else 0.0)
 		environment.fog_depth_begin = maxf(42.0, focus_distance * 1.21)
 		environment.fog_depth_end = maxf(210.0, focus_distance * 1.94)
 		if sunlight!=null:
@@ -2867,6 +2899,8 @@ func _process(delta: float) -> void:
 		wind_time += delta
 		var heading := float(int(game.get("seed",0)) % 997) * 0.143 + sin(wind_time * 0.025) * 0.55
 		var strength := 0.64 + 0.21 * sin(wind_time * 0.17)
+		# Vihmasajuga käib kaasas tugevam tuul (puud, rohi, lipud ja suits liiguvad rohkem).
+		if is_instance_valid(precipitation):strength+=0.38*float(precipitation.get("amount"))
 		RenderingServer.global_shader_parameter_set(&"founders_wind", Vector4(cos(heading), sin(heading), strength, wind_time))
 	DetailView.poll_nature_assets();DetailGroundMaterial.poll()
 	if game.has("uduoru") and not menu_open:Uduoru.show_scene(self)
@@ -2893,6 +2927,7 @@ func _process(delta: float) -> void:
 	if not is_instance_valid(fpv_walker) or not fpv_walker.active:
 		update_camera_keys(delta)
 		follow_detail_camera()
+	update_precipitation(0.0 if paused or simulation_paused or menu_open else delta)
 	if settler.is_empty() or paused or simulation_paused or menu_open or (game.get("winner")!=null and game.get("battle")==null):
 		return
 	elapsed += delta

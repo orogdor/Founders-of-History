@@ -51,8 +51,35 @@ const INWARD:={"chop":.55,"smash":.5,"hammer":.45,"scrape":.55,"push":.45,"lift"
 const BONES:=["root","leg_upper_L","leg_lower_L","foot_L","leg_upper_R","leg_lower_R","foot_R","spine","chest",
 	"arm_upper_L","arm_lower_L","hand_L","arm_upper_R","arm_lower_R","hand_R","neck","head"]
 
+## Mudelite käed on puhkeasendis ~40° kehast eemal (A-asend) ja jäid nii ka seistes ja kõndides.
+## Lõdvestus toob õlavarre keha poole (radiaanides); suure kõhuga troll vähem, et käsi ei läheks kehast läbi.
+const RELAX:={"orc":.42,"goblin":.45,"troll":.3}
+const RELAX_CLIPS:=["idle","walk","run"]
+
+## Toob põhiklippides (seis, kõnd, jooks) käed keha kõrvale. Teeb seda üks kord teegi kohta.
+static func relax_arms(library: AnimationLibrary,skeleton: Skeleton3D,skeleton_path: String,kind: String) -> void:
+	var amount: float=RELAX.get(kind,0.0)
+	if amount<=0.0 or library.has_meta("arms_relaxed"):return
+	library.set_meta("arms_relaxed",true)
+	for clip_name in RELAX_CLIPS:
+		if not library.has_animation(clip_name):continue
+		var clip:=library.get_animation(clip_name)
+		for bone in ["arm_upper_L","arm_upper_R"]:
+			var index:=skeleton.find_bone(bone)
+			if index<0:continue
+			var axes:=skeleton.get_bone_global_rest(index).basis.orthonormalized().inverse()
+			var turn:=Quaternion(axes*Vector3.BACK,(-1.0 if bone.ends_with("L") else 1.0)*amount)
+			var path:=NodePath("%s:%s" % [skeleton_path,bone])
+			var track:=clip.find_track(path,Animation.TYPE_ROTATION_3D)
+			if track<0:
+				track=clip.add_track(Animation.TYPE_ROTATION_3D);clip.track_set_path(track,path)
+				clip.rotation_track_insert_key(track,0.0,skeleton.get_bone_rest(index).basis.get_rotation_quaternion())
+			for key in clip.track_get_key_count(track):
+				var q: Quaternion=clip.track_get_key_value(track,key)
+				clip.track_set_key_value(track,key,(q*turn).normalized())
+
 ## Lisab puuduvad tegevusklipid mudeli liigutusteeki.
-static func add_clips(library: AnimationLibrary,skeleton: Skeleton3D,skeleton_path: String) -> void:
+static func add_clips(library: AnimationLibrary,skeleton: Skeleton3D,skeleton_path: String,kind:="") -> void:
 	if library.has_animation("chop"):return
 	var thigh:=skeleton.find_bone("leg_lower_L");var shin:=skeleton.find_bone("foot_L")
 	var thigh_len:=skeleton.get_bone_rest(thigh).origin.length() if thigh>=0 else .45
@@ -60,11 +87,12 @@ static func add_clips(library: AnimationLibrary,skeleton: Skeleton3D,skeleton_pa
 	for name: String in CLIPS:
 		var spec: Array=CLIPS[name]
 		if not library.has_animation(spec[0]):continue
-		library.add_animation(name,build(library.get_animation(spec[0]),skeleton,skeleton_path,name,float(spec[1]),str(spec[2]),thigh_len,shin_len))
+		library.add_animation(name,build(library.get_animation(spec[0]),skeleton,skeleton_path,name,float(spec[1]),str(spec[2]),thigh_len,shin_len,float(RELAX.get(kind,0.0)) if library.has_meta("arms_relaxed") else 0.0))
 
-static func build(base: Animation,skeleton: Skeleton3D,skeleton_path: String,name: String,seconds: float,stance: String,thigh_len: float,shin_len: float) -> Animation:
+static func build(base: Animation,skeleton: Skeleton3D,skeleton_path: String,name: String,seconds: float,stance: String,thigh_len: float,shin_len: float,relaxed:=0.0) -> Animation:
 	var length:=base.length if seconds<=0.0 else seconds
 	var clip:=Animation.new();clip.length=length;clip.loop_mode=Animation.LOOP_LINEAR
+	var base_name: String=str(CLIPS.get(name,["idle"])[0])
 	var keys:=maxi(8,int(ceil(length*FPS)))
 	# puusa langus asendi järgi (sama mõte kui mythic_world.gd istumisel)
 	var drop: float={"sit":thigh_len*.9,"kneel":shin_len*.95,"crouch":(thigh_len+shin_len)*.42}.get(stance,0.0)
@@ -87,7 +115,8 @@ static func build(base: Animation,skeleton: Skeleton3D,skeleton_path: String,nam
 			var value: Quaternion=base.rotation_track_interpolate(source,at) if source>=0 else rest
 			var d:=stance_pose(stance,bone)+gesture(name,bone,fposmod(t,1.0))
 			# mudelite käed on puhkeasendis ~40° kehast eemal: töös tuuakse need keha ette
-			if bone.begins_with("arm_upper") and INWARD.has(name):d.z+=(-1.0 if bone.ends_with("L") else 1.0)*float(INWARD[name])
+			# põhiklipp on juba lõdvestatud (relax_arms): sissepoole tuuakse ainult ülejäänu
+			if bone.begins_with("arm_upper") and INWARD.has(name):d.z+=(-1.0 if bone.ends_with("L") else 1.0)*(float(INWARD[name])-relaxed*(1.0 if base_name in RELAX_CLIPS else 0.0))
 			if not d.is_zero_approx():
 				if hinge!=Vector3.ZERO:
 					# küünarnukk on hing: kõverdub käe ja ettesuuna tasandis (käsi tuleb keha ette ja üles)
@@ -386,62 +415,124 @@ static func gesture(name: String,bone: String,t: float) -> Vector3:
 
 # ---------------------------------------------------------------- tööriistad käes
 
-## Tööriist paremasse kätte (vasak käsi: münt ja vidin). Mõõdud trolli/orki/goblini järgi (size = puusa kõrgus).
+## Tööriist paremasse kätte. Mõõdud olendi järgi (size = puusa kõrgus). Puit, kivi ja nahk
+## kasutavad samu käsitsi maalitud tekstuure nagu külade hooned; terad on vormitud
+## (väljapressitud kontuurid), mitte kastid.
 static func tool_mesh(tool: String,size: float) -> Node3D:
 	var root:=Node3D.new();root.name="Tool_"+tool
-	var wood:=material(Color("8a6b4a"));var metal:=material(Color("8d9096"),.45);var bone_:=material(Color("e7dcc2"))
+	var wood:=painted(Color("9a7a55"),"bark");var dark_wood:=painted(Color("6e5238"),"bark")
+	var iron:=material(Color("7f858c"),.4);var bronze:=material(Color("a8773f"),.45)
+	var stone:=painted(Color("9b968a"),"stone");var bone_:=material(Color("e9dfc6"),.8);var hide:=painted(Color("8a6a4c"),"hide")
 	var k:=size
 	match tool:
 		"axe":
-			part(root,cylinder(.025*k,.75*k),wood,Vector3(0,0,0))
-			part(root,box(Vector3(.05*k,.16*k,.2*k)),metal,Vector3(0,.33*k,.09*k))
+			part(root,cylinder(.024*k,.78*k,-1.0,8),wood,Vector3(0,0,0))
+			# kirvetera: kaardus lõikeserv, kitsenev kael
+			var blade:=PackedVector2Array([Vector2(0,-.05),Vector2(.07,-.07),Vector2(.17,-.12),Vector2(.2,-.02),Vector2(.2,.07),Vector2(.17,.15),Vector2(.07,.07),Vector2(0,.05)])
+			part(root,prism(scaled(blade,k),.035*k),iron,Vector3(.012*k,.31*k,0))
+			part(root,cylinder(.03*k,.07*k,-1.0,8),hide,Vector3(0,.27*k,0))   # sidumine
 		"hammer":
-			part(root,cylinder(.022*k,.45*k),wood,Vector3(0,0,0))
-			part(root,box(Vector3(.09*k,.09*k,.16*k)),metal,Vector3(0,.22*k,0))
+			part(root,cylinder(.022*k,.48*k,-1.0,8),wood,Vector3(0,0,0))
+			var head:=cylinder(.055*k,.2*k,.05*k,8);var h:=part(root,head,iron,Vector3(0,.24*k,0));h.rotation.z=PI*.5
 		"club":
-			part(root,cylinder(.045*k,.85*k,.09*k),wood,Vector3(0,.1*k,0))
+			part(root,cylinder(.03*k,.9*k,.075*k,8),dark_wood,Vector3(0,.1*k,0))
+			for i in 4:   # oksakohad ja kivinaelad nuia otsas
+				var a:=i*TAU/4.0+.4
+				part(root,sphere(.035*k),stone,Vector3(cos(a)*.07*k,(.4+.06*(i%2))*k,sin(a)*.07*k))
 		"blade":
-			part(root,box(Vector3(.018*k,.5*k,.06*k)),metal,Vector3(0,.12*k,0))
+			var sword:=PackedVector2Array([Vector2(-.025,0),Vector2(.025,0),Vector2(.02,.42),Vector2(0,.5),Vector2(-.02,.42)])
+			part(root,prism(scaled(sword,k),.012*k),iron,Vector3(0,.05*k,0))
+			part(root,box(Vector3(.12*k,.02*k,.03*k)),bronze,Vector3(0,.05*k,0))
+			part(root,cylinder(.016*k,.12*k,-1.0,6),hide,Vector3(0,-.02*k,0))
 		"bone":
-			part(root,cylinder(.03*k,.38*k),bone_,Vector3(0,0,0))
-			part(root,sphere(.055*k),bone_,Vector3(0,.19*k,0));part(root,sphere(.055*k),bone_,Vector3(0,-.19*k,0))
-		"horn":
-			part(root,cylinder(.035*k,.3*k,.018*k),bone_,Vector3(0,.08*k,0))
+			part(root,cylinder(.026*k,.36*k,.022*k,8),bone_,Vector3(0,0,0))
+			for end in [-1.0,1.0]:
+				part(root,sphere(.042*k),bone_,Vector3(.025*k,end*.18*k,0));part(root,sphere(.042*k),bone_,Vector3(-.025*k,end*.18*k,0))
+		"horn":   # kaardus joogisarv: kolm kitsenevat lüli kaares, ots kitsas
+			var r:=.045*k;var at:=Vector3.ZERO;var angle:=0.0
+			for i in 4:
+				var length:=.09*k
+				var seg:=part(root,cylinder(r*.78,length,r,8),bone_ if i<3 else material(Color("4a3a2a"),.6),at+Vector3(sin(angle),cos(angle),0)*length*.5)
+				seg.rotation.z=-angle
+				at+=Vector3(sin(angle),cos(angle),0)*length;angle+=.35;r*=.78
 		"spit":
-			part(root,cylinder(.012*k,.9*k),wood,Vector3(0,0,0))
-			part(root,sphere(.09*k),material(Color("7a3f26")),Vector3(0,.25*k,0))
+			part(root,cylinder(.011*k,.9*k,-1.0,6),dark_wood,Vector3(0,0,0))
+			var meat:=part(root,sphere(.09*k),painted(Color("8c4a2c"),"hide"),Vector3(0,.25*k,0));meat.scale=Vector3(1,1.5,1)
 		"gadget":
-			part(root,box(Vector3(.12*k,.08*k,.1*k)),metal,Vector3(0,.04*k,0))
-			part(root,cylinder(.03*k,.05*k),material(Color("b07a3a"),.5),Vector3(.06*k,.08*k,0))
+			part(root,box(Vector3(.12*k,.08*k,.1*k)),bronze,Vector3(0,.04*k,0))
+			var gear:=part(root,cylinder(.045*k,.02*k,-1.0,10),iron,Vector3(.06*k,.09*k,0))
+			for i in 8:part(gear,box(Vector3(.016*k,.02*k,.016*k)),iron,Vector3(cos(i*TAU/8)*.05*k,0,sin(i*TAU/8)*.05*k))
 		"coin":
-			part(root,cylinder(.035*k,.012*k),material(Color("d8b04a"),.35),Vector3(0,.02*k,0))
+			part(root,cylinder(.035*k,.01*k,-1.0,12),material(Color("d8b04a"),.3),Vector3(0,.02*k,0))
 		"stick":
-			part(root,cylinder(.018*k,.45*k),wood,Vector3(0,.08*k,0))
-		"load":   # puuhalgude kimp
-			for i in 3:part(root,cylinder(.05*k,.55*k),wood,Vector3((i-1)*.1*k,0,.12*k))
+			part(root,cylinder(.016*k,.45*k,.012*k,6),wood,Vector3(0,.08*k,0))
+		"load":   # halukimp nahkrihmaga
+			for i in 3:
+				var log_:=part(root,cylinder(.05*k,.55*k,-1.0,7),wood,Vector3((i-1)*.1*k,0,.12*k));log_.rotation.y=(i-1)*.08
+			var band:=TorusMesh.new();band.inner_radius=.14*k;band.outer_radius=.16*k;band.rings=12;band.ring_segments=4
+			var strap:=part(root,band,hide,Vector3(0,0,.12*k));strap.rotation.x=PI*.5;strap.scale=Vector3(1.05,1,.55)
 		"boulder":
-			part(root,sphere(.24*k),material(Color("8f8b80")),Vector3.ZERO)
+			var rock:=part(root,sphere(.24*k),stone,Vector3.ZERO);rock.scale=Vector3(1.1,.85,1.0)
 		"meat":
-			part(root,sphere(.07*k),material(Color("8a4a32")),Vector3(0,.05*k,0))
+			var chunk:=part(root,sphere(.07*k),painted(Color("8a4a32"),"hide"),Vector3(0,.05*k,0));chunk.scale=Vector3(1,.8,1.2)
 		"bucket":
-			part(root,cylinder(.1*k,.16*k,.12*k),wood,Vector3(0,-.12*k,0))
+			part(root,cylinder(.1*k,.16*k,.12*k,10),wood,Vector3(0,-.12*k,0))
+			var hoop:=TorusMesh.new();hoop.inner_radius=.105*k;hoop.outer_radius=.118*k;hoop.rings=14;hoop.ring_segments=4
+			part(root,hoop,iron,Vector3(0,-.08*k,0))
 	return root
 
 static var _materials: Dictionary={}
 static func material(c: Color,rough:=1.0) -> StandardMaterial3D:
 	var key:=c.to_html()+str(rough)
 	if not _materials.has(key):
-		var m:=StandardMaterial3D.new();m.albedo_color=c;m.roughness=rough;m.metallic=.5 if rough<.6 else 0.0;_materials[key]=m
+		var m:=StandardMaterial3D.new();m.albedo_color=c;m.roughness=rough;m.metallic=.55 if rough<.6 else 0.0
+		m.cull_mode=BaseMaterial3D.CULL_DISABLED;_materials[key]=m
 	return _materials[key]
-static func part(root: Node3D,mesh: Mesh,mat: Material,at: Vector3) -> void:
+## Maalitud tekstuuriga materjal (bark, stone, hide ...) nagu külade hoonetel.
+static func painted(c: Color,family: String) -> StandardMaterial3D:
+	var key:=family+c.to_html()
+	if not _materials.has(key):
+		var m:=StandardMaterial3D.new();m.albedo_color=c;m.roughness=1.0
+		m.albedo_texture=preload("res://scripts/painted_building_materials.gd").texture(family,0)
+		m.uv1_scale=Vector3(3,3,3);m.cull_mode=BaseMaterial3D.CULL_DISABLED;_materials[key]=m
+	return _materials[key]
+static func part(root: Node3D,mesh: Mesh,mat: Material,at: Vector3) -> MeshInstance3D:
 	var n:=MeshInstance3D.new();n.mesh=mesh;n.material_override=mat;n.position=at
 	n.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;root.add_child(n)
-static func cylinder(r: float,h: float,top:=-1.0) -> Mesh:
-	var m:=CylinderMesh.new();m.bottom_radius=r;m.top_radius=r if top<0 else top;m.height=h;m.radial_segments=6;m.rings=1;return m
+	return n
+static func cylinder(r: float,h: float,top:=-1.0,sides:=6) -> Mesh:
+	var m:=CylinderMesh.new();m.bottom_radius=r;m.top_radius=r if top<0 else top;m.height=h;m.radial_segments=sides;m.rings=1;return m
 static func box(size: Vector3) -> Mesh:
 	var m:=BoxMesh.new();m.size=size;return m
 static func sphere(r: float) -> Mesh:
-	var m:=SphereMesh.new();m.radius=r;m.height=r*2;m.radial_segments=6;m.rings=3;return m
+	var m:=SphereMesh.new();m.radius=r;m.height=r*2;m.radial_segments=8;m.rings=4;return m
+static func scaled(points: PackedVector2Array,k: float) -> PackedVector2Array:
+	var out:=PackedVector2Array()
+	for p in points:out.append(p*k)
+	return out
+## Kumer kontuur XY-tasandil, välja pressitud Z suunas (paksus). Terade ja kirvepeade jaoks.
+static func prism(outline: PackedVector2Array,thickness: float) -> ArrayMesh:
+	var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var half:=thickness*.5;var n:=outline.size()
+	var centre:=Vector2.ZERO
+	for p in outline:centre+=p
+	centre/=n
+	for side in [1.0,-1.0]:
+		for i in n:
+			var a:=outline[i];var b:=outline[(i+1)%n]
+			st.set_normal(Vector3(0,0,side))
+			# tera serv on õhem: keskpunkt paksem
+			var tri:=[Vector3(centre.x,centre.y,half*side*1.4),Vector3(a.x,a.y,half*side),Vector3(b.x,b.y,half*side)]
+			if side<0:tri=[tri[0],tri[2],tri[1]]
+			for v in tri:st.set_uv(Vector2(v.x,v.y)*4.0);st.add_vertex(v)
+	for i in n:
+		var a:=outline[i];var b:=outline[(i+1)%n]
+		var edge:=(b-a).normalized();var normal:=Vector3(edge.y,-edge.x,0)
+		st.set_normal(normal)
+		for v in [Vector3(a.x,a.y,half),Vector3(a.x,a.y,-half),Vector3(b.x,b.y,-half),Vector3(a.x,a.y,half),Vector3(b.x,b.y,-half),Vector3(b.x,b.y,half)]:
+			st.set_uv(Vector2(v.x+v.z,v.y)*4.0);st.add_vertex(v)
+	st.generate_normals()
+	return st.commit()
 
 ## Näitab käes selle klipi tööriista (teised peidetakse). Kinnitused tehakse esimesel vajadusel.
 static func show_tool(model: Node3D,clip: String) -> void:

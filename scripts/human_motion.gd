@@ -234,18 +234,45 @@ const IMPACT_CLIPS:={"chop":0.60,"activity_mine":0.64,"activity_forge":0.62}
 const STRIDES:={"walk_carry":2.1,"sneak":1.65,"jog":3.35,"sprint":4.3}
 
 func apply(model: Node,time: float,moving: bool,action: String="",work_rate:=1.0,metres: float=-1.0,support:=Callable()) -> void:
+	var dt:=0.0 if turn_time==null else clampf(time-float(turn_time),0,0.5)
+	# Kaugvaate säästmine: kaugel olev inimene arvutab liigutuse harvem (aeg liigub edasi sama
+	# kiiresti, ainult kaadrite vahel jääb asend paigale). Pööre on igal kaadril sujuv.
+	if model is Node3D and skip_far_frame(model as Node3D):
+		turn_time=time
+		contacts.clear();impact=false
+		if metres>0.0:skipped_metres+=metres
+		if not model.has_meta("motion_no_turn"):turn(model,dt,moving)
+		return
+	if metres>=0.0:metres+=skipped_metres
+	skipped_metres=0.0
 	contacts.clear()
 	impact=false
 	if moving or action not in IMPACT_ACTIONS:previous_contact=-1.0
 	var skeleton:=find_skeleton(model)
 	if skeleton==null:return
-	var dt:=0.0 if turn_time==null else clampf(time-float(turn_time),0,0.5)
 	turn_time=time
 	if model is Node3D and not model.has_meta("motion_no_turn"):turn(model,dt,moving)
 	animate_pose(model,skeleton,time,moving,action,work_rate,metres)
 	if model is Node3D:accent(model,skeleton,moving,dt)
 	if model is Node3D and (support.is_valid() or action=="carry"):
 		contacts.adjust(model,skeleton,support,action=="carry",moving)
+
+## Kaugusel põhinev uuendamise sagedus: alla 55 m iga kaader, 55–110 m iga teine, kaugemal iga
+## neljas (inimesed jagatakse kaadrite vahel ühtlaselt). Kaugelt ei paista vahe välja.
+const FAR_EVERY_2:=55.0
+const FAR_EVERY_4:=110.0
+static var far_lod:=true
+var lod_frame:=0
+var skipped_metres:=0.0
+func skip_far_frame(model: Node3D) -> bool:
+	if not far_lod or not model.is_inside_tree():return false
+	var camera:=model.get_viewport().get_camera_3d()
+	if camera==null:return false
+	var d2:=camera.global_position.distance_squared_to(model.global_position)
+	var every:=1 if d2<FAR_EVERY_2*FAR_EVERY_2 else 2 if d2<FAR_EVERY_4*FAR_EVERY_4 else 4
+	lod_frame+=1
+	if every==1:return false
+	return (lod_frame+int(model.get_instance_id()%4))%every!=0
 
 ## Sujuv pööre: kutsuja kirjutab rotation.y igal kaadril (või ainult suuna muutudes);
 ## siin keeratakse nähtav suund sinna piiratud nurkkiirusega.

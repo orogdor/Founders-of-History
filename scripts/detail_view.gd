@@ -27,6 +27,7 @@ const PALM = preload("res://assets/world/palm_high.glb")
 const ROCK = preload("res://assets/world/rock_high.glb")
 const HousePlanModel=preload("res://scripts/house_plan_model.gd")
 const Period = preload("res://scripts/house_period_styles.gd")
+const PeriodVapor=preload("res://scripts/period_vapor.gd")
 const HOUSE_DESIGNS = preload("res://data/house_default_designs.json")
 const MODEL_FITS = preload("res://data/building_fits.json")
 const PaintedMaterials = preload("res://scripts/painted_building_materials.gd")
@@ -398,6 +399,29 @@ func create_designed_building(type: String,age: int,design: Dictionary={},tier:=
 	wrapper.add_child(raw)
 	return wrapper
 
+## Kiviaja, pronksi- ja rauaaja valmis eluasemetes ja töökodades põleb kolle: katuse harjalt
+## tõuseb suits (sama suitsuvarjutaja nagu hilisemate korstnate juures). Lisatakse ainult siis,
+## kui mudelil endal suitsu pole. Kaks kolmandikku majadest suitsevad (kõik ei küta korraga).
+## Ehitusjärgus hoonel, ehituse eelvaatel ja kaardiikoonil suitsu ei ole.
+const HEARTH_TYPES:=["house","hall","hunter","tavern","bakery","baker","smith","blacksmith","pottery_kiln","bronze_foundry","workshop"]
+func add_hearth_smoke(wrapper: Node3D,type: String,age: int,variation: int) -> void:
+	if age>2 or type not in HEARTH_TYPES:return
+	if type=="house" and posmod(variation,3)==2:return
+	if not wrapper.find_children("PeriodVapor","",true,false).is_empty():return
+	# Suits tuleb kõige kõrgema osa (katuse) keskelt, mitte kogu krundi (hoovi) keskelt.
+	var roof:=AABB();var found:=false
+	for node in wrapper.find_children("*","MeshInstance3D",true,false):
+		var mesh_node:=node as MeshInstance3D
+		var to_wrapper:=Transform3D.IDENTITY;var step: Node=mesh_node
+		while step!=null and step!=wrapper:
+			if step is Node3D:to_wrapper=(step as Node3D).transform*to_wrapper
+			step=step.get_parent()
+		var part:=to_wrapper*mesh_node.get_aabb()
+		if not found or part.end.y>roof.end.y:roof=part;found=true
+	if not found or roof.end.y<1.0:return
+	var top:=Vector3(roof.get_center().x,roof.end.y,roof.get_center().z)
+	PeriodVapor.add(wrapper,top-Vector3(0,.25,0),Vector2(2.3,4.2) if type=="house" else Vector2(2.7,4.8),"hearth",variation)
+
 func instantiate_baked_building(id: String, file: String, variation: int) -> Node3D:
 	var key := id + ":" + str(variation)
 	if baked_buildings.has(key):
@@ -706,6 +730,7 @@ func place_hall(x: float, z: float,age:=0,rotation:=0.0,design: Dictionary={}) -
 	hall_model.position = Vector3(x,display_height(x,z),z)
 	hall_model.rotation.y=rotation
 	add_child(hall_model);conform_designed_yard(hall_model)
+	add_hearth_smoke(hall_model,"hall",age,PaintedMaterials.variant_at(tree_cell,Vector2(x,z),"hall"))
 	person.visible = false
 
 
@@ -891,6 +916,7 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 		shade_count+=ContactShades.add_building(shade,self,model,b,design)
 		model.set_meta("building_index",building_index)
 		var ready: bool=b.get("ready",false)
+		if ready and not b.get("disabled",false):add_hearth_smoke(model,str(b.get("shellType",b.type)),age,variation)
 		if ready:
 			if not b.get("disabled",false) and preload("res://scripts/fortification_profile.gd").uses_model(b):fort_models[building_index]=model
 			register_stair_surfaces(model)
