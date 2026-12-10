@@ -82,6 +82,36 @@ func refresh_people() -> void:
 			actors[i].root.queue_free()
 			actors[i]=actor
 
+## Seltskond: jutustajad pööravad näo lähima vestluskaaslase poole, istujad ja sööjad lähedal
+## istuvate keskpunkti poole (nagu lõkke ümber) ja vaatavad vaheldumisi seltskonna liikmeid.
+## Eelmise kaadri asukohtade järgi; ainult välimus.
+const TALKERS:=["chat","family"]
+const GATHERED:=["eat","rest","sit","idle","learn","hungry","waiting","celebrate"]
+const SOCIAL_RADIUS:=4.0
+func social_facing() -> Dictionary:
+	var now:=float(host.game.time) if host!=null and "game" in host and host.game is Dictionary else 0.0
+	var found: Array=[]
+	for actor in actors:
+		var act:=str(actor.get("activity",""))
+		if not (act in TALKERS or act in GATHERED) or not actor.root.visible:continue
+		found.append([int(actor.slot),Vector2(actor.root.position.x,actor.root.position.z),act in TALKERS])
+	var out: Dictionary={}
+	for a in found:
+		var nearest:=SOCIAL_RADIUS*SOCIAL_RADIUS;var partner: Variant=null
+		var sum:=Vector2.ZERO;var members: Array=[]
+		for b in found:
+			if a[0]==b[0]:continue
+			var d: float=(a[1] as Vector2).distance_squared_to(b[1])
+			if d>SOCIAL_RADIUS*SOCIAL_RADIUS:continue
+			sum+=b[1];members.append(b[1])
+			if b[2] and d<nearest:nearest=d;partner=b[1]
+		if a[2] and partner!=null:out[a[0]]={"face":partner,"look":partner}
+		elif not members.is_empty():
+			# vaatab paar sekundit üht, siis teist seltskonna liiget (igaühel oma rütm)
+			var pick:=int(floor(now/(3.0+float(a[0]%3))+float(a[0])*0.7))%members.size()
+			out[a[0]]={"face":sum/members.size(),"look":members[pick]}
+	return out
+
 ## Ajastu vahetus jõuab ka elanike riietesse (set_era muudab midagi ainult siis, kui ajastu muutus).
 func sync_era() -> void:
 	if team<0 or not ("game" in host) or not host.game is Dictionary or not host.game.has("ages") or team>=host.game.ages.size():return
@@ -194,6 +224,7 @@ func _process(delta: float) -> void:
 		tracks = Residents.local_tracks(host.game,site,time-delta-0.25,time)
 	var neighbors = get_parent().get("people_spacing")
 	spacing.cells.clear()
+	var social:=social_facing()
 	for actor in actors:
 		actor.erase("workFigure")
 		var i:=int(actor.index)
@@ -275,7 +306,8 @@ func _process(delta: float) -> void:
 		actor.position=p;actor.activity=act
 		var remaining:=p.distance_to(actor.get("goal",goal));var moving:=remaining>0.35 and not path.is_empty()
 		var root: Node3D=actor.root
-		if distance>0.1:root.rotation.y=atan2(target.x-p.x,target.y-p.y)
+		# Suund antakse inimesele endale (mitte juursõlmele), et HumanMotion saaks pööret sujuvalt teha.
+		if distance>0.1:actor.figure.rotation.y=atan2(target.x-p.x,target.y-p.y)
 		root.visible=not (act=="sleep" and remaining<0.8)
 		if root.visible:
 			var offset: Vector2=actor.get("standingOffset",Vector2.ZERO)
@@ -287,9 +319,17 @@ func _process(delta: float) -> void:
 		if actor.basket!=null:actor.basket.visible=act=="carry"
 		var motion: HumanMotion=actor.motion
 		var metres:=motion.distance_at(p)
+		motion.look_point=null
+		if not moving and social.has(int(actor.slot)) and root.visible:
+			var spot: Dictionary=social[int(actor.slot)]
+			var toward: Vector2=spot.face-Vector2(root.position.x,root.position.z)
+			if toward.length_squared()>0.04:actor.figure.rotation.y=atan2(toward.x,toward.y)
+			# pilk: vestluskaaslane või vaheldumisi keegi seltskonnast (istujatel pea madalamal)
+			var eye: Vector2=spot.look
+			motion.look_point=to_global(Vector3(eye.x,root.position.y+(0.85 if act in GATHERED else 1.55),eye.y))
 		var action:=str(ACTIONS.get(act,""))
 		if act=="work":
-			action=str({"lumber":"chop","quarry":"stone","mine":"stone","farm":"farm","study":"sit","market":"talk","merchant_house":"talk","watchtower":"guard","barracks":"train"}.get(person.get("jobKind",""),"build"))
+			action=str({"lumber":"chop","quarry":"mine","mine":"mine","farm":"farm","study":"sit","market":"talk","merchant_house":"talk","watchtower":"guard","barracks":"train"}.get(person.get("jobKind",""),"build"))
 		if moving:action=""
 		motion.apply(actor.figure,time,moving,"panic" if act=="panic" else action,1.0,metres,get_parent().step_support)
 	cursor=(cursor+1)%maxi(1,actors.size())

@@ -1026,6 +1026,7 @@ func update_builder(city: Dictionary,time: float,age:=0) -> void:
 		if person.has_meta("job_load"):person.get_meta("job_load").visible=action=="carry"
 		var motion: HumanMotion=builder_motions[i]
 		motion.apply(person,time,worker.get("moving",false),action,1.0,motion.distance_at(Vector2(worker.x,worker.z)),step_support)
+		if person.visible and motion.impact:Feedback.work_sound(self,person.position,"chop")   # vasar puidul
 
 var shipyard_work=preload("res://scripts/shipyard_work.gd").new()
 
@@ -1530,6 +1531,8 @@ func update_workers(city: Dictionary,time: float,age:=0,nav=null) -> void:
 		var motion: HumanMotion=worker_motions[key]
 		var distance:=motion.distance_at(Vector2(worker.x,worker.z))
 		motion.apply(model,time,worker.get("moving",false),action,float(worker.get("workRate",1)),distance,step_support)
+		# kalur tõstab vahel saagi üles (töörütmi hold_up lõik)
+		if model.has_meta("catch") and action=="fishing":model.get_meta("catch").visible=motion.current_clip=="hold_up"
 		if model.visible and motion.impact:Feedback.work_sound(self,model.position,"chop" if action=="chop" else "stone")
 	var active_cargo: Dictionary={}
 	for cargo in city.economy.cargo:

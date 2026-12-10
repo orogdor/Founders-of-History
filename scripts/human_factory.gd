@@ -409,11 +409,16 @@ const LEG_BONES:=["thigh_L","shin_L","foot_L","thigh_R","shin_R","foot_R"]
 ## Luud, mille liigutusteegi poos lähtestatakse, sest sõduri ülakeha arvutus eeldab nende puhkeasendit.
 const SOLDIER_REST_BONES:=["spine_02","clavicle_l","clavicle_r"]
 
-## Sõduri seis (battle_view: idle/walk/run/attack...) -> liigutusteegi klipp jalgadele ja kehale.
-## Jalgade liigutus: ülakeha ja relvad tulevad sõduri enda liigutusest.
+## Sõduri seis (battle_view: idle/walk/run/attack/hit/death/brace/shield_wall) -> liigutusteegi klipp jalgadele.
+## Ülakeha ja relvad tulevad sõduri enda liigutusest. Tühi vastus: kogu keha (ka jalad) järgib
+## sõduri enda liigutust (surm, kükis kilbimüür ja odasein), et keha ja relv kukuksid/laskuksid koos.
+const SOLDIER_FULL_BODY:=["death","brace","shield_wall","dismounted","dismounted_attack"]
 static func soldier_clip(kind: String,state: String,seed: int) -> String:
+	if state in SOLDIER_FULL_BODY:return ""
 	if state in ["walk"]:return "walk"
+	if state=="march":return "walk_formal"   # teel liikuv vägi marsib rivis
 	if state in ["run"]:return "jog"
+	if state.begins_with("attack") or state=="hit":return "sword_idle"
 	return "idle"
 
 ## Kannab sõduri luustiku hetkeasendi inimesele. Kutsu igal kaadril lähedal olevatele sõduritele.
@@ -424,13 +429,18 @@ static func follow_soldier(model: Node3D,dt:=0.0,metres: float=-1.0) -> void:
 	if not is_instance_valid(source) or rig==null:return
 	var player: Variant=model.get_meta("soldier_player") if model.has_meta("soldier_player") else null
 	var has_player:=is_instance_valid(player)
+	var clip:=soldier_clip(str(model.get_meta("soldier_kind","")),str(model.get_meta("soldier_anim","idle")),stable_hash(str(model.get_instance_id())))
+	if clip.is_empty():has_player=false   # kogu keha sõduri enda liigutusest
 	if has_player:
-		var clip:=soldier_clip(str(model.get_meta("soldier_kind","")),str(model.get_meta("soldier_anim","idle")),stable_hash(str(model.get_instance_id())))
+		if not player.has_animation(clip):clip="walk" if clip.begins_with("walk") else "idle"
 		if player.current_animation!=clip:
 			var first:=str(player.current_animation)==""
 			player.play(clip,0.0 if first else 0.2)
 			if first:player.seek(fposmod(float(stable_hash(str(model.get_instance_id()))%100)*0.037,player.current_animation_length),true)
-		player.advance(metres*player.current_animation_length/preload("res://scripts/human_motion.gd").STRIDE_METRES if metres>=0 else dt)
+		var motion_script=preload("res://scripts/human_motion.gd")
+		var stride: float=motion_script.STRIDES.get(clip,motion_script.STRIDE_METRES)
+		# askelpikkus kiiruse järgi (jalad ei libise); paigal seistes aeg mänguajast
+		player.advance(metres*player.current_animation_length/stride if metres>=0 and clip in ["walk","jog","walk_formal"] else dt)
 		if model.find_child("SoldierGear",true,false)==null:return   # relvi pole (nt maakuulaja): kogu keha liigutusteegist
 		var sk: Skeleton3D=rig.skeleton
 		for name in SOLDIER_REST_BONES:

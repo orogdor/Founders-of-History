@@ -3,6 +3,7 @@ extends RefCounted
 ## Uutel inimestel (MPFB2) mängitakse liigutusteegi klippe (scripts/human_clips.gd),
 ## vanal mudelil ja sõduritel arvutatakse poos siin protseduurselt.
 const Clips=preload("res://scripts/human_clips.gd")
+const Rig=preload("res://scripts/human_rig.gd")
 const BONES := ["hips","spine","chest","neck","head","upperArm_L","forearm_L","hand_L","upperArm_R","forearm_R","hand_R","thigh_L","shin_L","foot_L","thigh_R","shin_R","foot_R"]
 var last_time: Variant=null
 var motion_move: Variant=null
@@ -155,10 +156,23 @@ func calculate(time: float,moving: bool,action: String="",work_rate:=1.0,metres:
 		point(poses,"spine",0.30+0.25*push,0,0,work);point(poses,"chest",0.08,0,0,work);point(poses,"head",-0.18,0,0,work)
 		point(poses,"thigh_L",-0.30-0.15*push,0,0.06,work);point(poses,"thigh_R",0.10,0,-0.05,work);point(poses,"shin_L",0.35+0.2*push,0,0,work)
 		hip_y-=0.03*work*push
-	elif work>0.0001:
+	elif work>0.0001 and action not in ["hit","brace"]:
 		var wave:=sin(work_t*3.2)
 		point(poses,"upperArm_L",-0.54+0.25*wave,0,0.06,work);point(poses,"upperArm_R",-0.54-0.25*wave,0,-0.06,work)
 		point(poses,"forearm_L",-0.55,0,0,work);point(poses,"forearm_R",-0.55,0,0,work);point(poses,"spine",0.12,0,0,work)
+	if action=="hit":
+		# võpatus: ülakeha ja pea löögist eemale, käed üles kaitseks (ka liikudes)
+		point(poses,"spine",-0.22,0.12,0,0.85);point(poses,"chest",-0.12,0,0,0.85);point(poses,"head",-0.25,-0.2,0,0.85)
+		point(poses,"upperArm_L",-0.95,0,0.3,0.7);point(poses,"upperArm_R",-0.8,0,-0.3,0.7)
+		point(poses,"forearm_L",-1.2,0,0,0.7);point(poses,"forearm_R",-1.1,0,0,0.7)
+	if action=="brace" and work>0.0001:
+		# madal valmisasend: põlved kõverdatud, ülakeha ettepoole, relv/kilp ees
+		point(poses,"thigh_L",-0.75,0,0.12,work);point(poses,"thigh_R",-0.2,0,-0.1,work)
+		point(poses,"shin_L",0.95,0,0,work);point(poses,"shin_R",0.65,0,0,work)
+		point(poses,"spine",0.3,0,0,work);point(poses,"head",-0.2,0,0,work)
+		point(poses,"upperArm_R",-0.9,0,-0.2,work);point(poses,"forearm_R",-0.7,0,0,work)
+		point(poses,"upperArm_L",-0.85,0,0.25,work);point(poses,"forearm_L",-1.0,0,0,work)
+		hip_y-=0.09*work
 	if action=="carry":
 		point(poses,"upperArm_L",-0.80,0,0.12,0.93);point(poses,"upperArm_R",-0.80,0,-0.12,0.93)
 		point(poses,"forearm_L",-1.07,0,0,0.93);point(poses,"forearm_R",-1.07,0,0,0.93)
@@ -178,15 +192,121 @@ static func find_skeleton(node: Node) -> Skeleton3D:
 
 var contacts=preload("res://scripts/human_contact_pose.gd").new()
 
+# ---------------------------------------------------------------- käitumiskiht
+# Kõik allolev on ainult välimus: simulatsiooni olekut, töö tempot ega asukohta ei muudeta.
+## Töörütmi seis (vt Clips.ROUTINES).
+var state_moving:=false
+var state_action:="?"   # ei vasta ühelegi tegevusele: esimene kaader algab uue seisuga
+var base_idle:=""
+var routine_steps: Array=[]
+var routine_index:=0
+var routine_round:=0
+var segment_clip:=""
+var segment_left:=0.0
+## Ühekordne üleminek (istuma, püsti, koorma tõstmine) enne/pärast korduvat tegevust.
+var once_clip:=""
+var once_left:=0.0
+var last_still_action:=""
+var was_moving:=false
+var speed_average:=0.0
+var gait:=""
+var gait_hold:=0.0
+## Pööramine: kutsuja annab suuna, inimene keerab sinna sujuvalt (ja kallutab käänakus keha).
+var visual_yaw: Variant=null
+var target_yaw:=0.0
+var written_yaw:=0.0
+var turn_rate:=0.0
+var turn_time: Variant=null
+const TURN_RATE_MOVING:=9.0
+const TURN_RATE_STILL:=8.0
+const TURN_MAX_SPEED:=7.5
+const ACCENT_DISTANCE:=45.0
+## Pilk: kutsuja võib anda maailmapunkti (nt vestluskaaslase pea), kuhu inimene vaatab.
+## null = vaatab otse. Pea pöörab sujuvalt ja kuni HEAD_LIMIT radiaani keha suhtes.
+var look_point: Variant=null
+var head_yaw:=0.0
+var head_pitch:=0.0
+const HEAD_LIMIT:=0.95
+const PACED:=["walk","jog","sprint"]
+## Löögiheli: tegevused ja klipid ning löögi hetk klipi pikkuse osana (impact=true sel kaadril).
+const IMPACT_ACTIONS:=["chop","mine","build","forge"]
+const IMPACT_CLIPS:={"chop":0.60,"activity_mine":0.64,"activity_forge":0.62}
+const STRIDES:={"walk_carry":2.1,"sneak":1.65,"jog":3.35,"sprint":4.3}
+
 func apply(model: Node,time: float,moving: bool,action: String="",work_rate:=1.0,metres: float=-1.0,support:=Callable()) -> void:
 	contacts.clear()
 	impact=false
-	if moving or action not in ["chop","mine"]:previous_contact=-1.0
+	if moving or action not in IMPACT_ACTIONS:previous_contact=-1.0
 	var skeleton:=find_skeleton(model)
 	if skeleton==null:return
+	var dt:=0.0 if turn_time==null else clampf(time-float(turn_time),0,0.5)
+	turn_time=time
+	if model is Node3D and not model.has_meta("motion_no_turn"):turn(model,dt,moving)
 	animate_pose(model,skeleton,time,moving,action,work_rate,metres)
+	if model is Node3D:accent(model,skeleton,moving,dt)
 	if model is Node3D and (support.is_valid() or action=="carry"):
 		contacts.adjust(model,skeleton,support,action=="carry",moving)
+
+## Sujuv pööre: kutsuja kirjutab rotation.y igal kaadril (või ainult suuna muutudes);
+## siin keeratakse nähtav suund sinna piiratud nurkkiirusega.
+func turn(model: Node3D,dt: float,moving: bool) -> void:
+	var y:=model.rotation.y
+	if visual_yaw==null:
+		visual_yaw=y;target_yaw=y;written_yaw=y;return
+	if not is_equal_approx(y,written_yaw):target_yaw=y
+	if dt<=0.0:
+		model.rotation.y=float(visual_yaw);written_yaw=model.rotation.y;return
+	var diff:=wrapf(target_yaw-float(visual_yaw),-PI,PI)
+	var step:=0.0
+	if dt>0.45 or absf(diff)<0.0005:step=diff   # pikk paus (mudel polnud nähtav): kohe õigesse suunda
+	else:
+		step=diff*(1.0-exp(-dt*(TURN_RATE_MOVING if moving else TURN_RATE_STILL)))
+		step=clampf(step,-TURN_MAX_SPEED*dt,TURN_MAX_SPEED*dt)
+	visual_yaw=wrapf(float(visual_yaw)+step,-PI,PI)
+	turn_rate=damp(turn_rate,step/dt if dt>0.0 else 0.0,dt,10.0)
+	model.rotation.y=float(visual_yaw);written_yaw=model.rotation.y
+
+## Väikesed lisaliigutused animatsiooni peale: käänakus kallutab keha sissepoole ja pea vaatab
+## pöörde suunda ette.
+func accent(model: Node3D,skeleton: Skeleton3D,moving: bool,dt:=1.0/30.0) -> void:
+	var rig: Variant=Rig.of(skeleton)
+	if rig==null or not model.is_visible_in_tree():return
+	var pending:=wrapf(target_yaw-float(visual_yaw if visual_yaw!=null else target_yaw),-PI,PI)
+	var lean:=clampf(-turn_rate*maxf(speed_average,1.2)*0.03,-0.16,0.16) if moving else 0.0
+	# pilgu suund keha suhtes (sujuvalt); pöörde ettevaatamine liidetakse
+	var want_yaw:=0.0;var want_pitch:=0.0
+	if look_point is Vector3 and not moving:
+		var local:Vector3=model.global_transform.affine_inverse()*(look_point as Vector3)
+		var flat:=Vector2(local.x,local.z).length()
+		if flat>0.05:
+			want_yaw=clampf(atan2(local.x,local.z),-HEAD_LIMIT,HEAD_LIMIT)
+			want_pitch=clampf(atan2(local.y-1.0,flat),-0.35,0.3)   # silmad ~1 m kõrgusel mudeli ühikutes
+			if absf(atan2(local.x,local.z))>2.3:want_yaw=0.0   # selja taga: ei väänata kaela
+	var follow:=1.0-exp(-clampf(dt,0.0,0.2)*5.0)
+	head_yaw=lerpf(head_yaw,want_yaw,follow);head_pitch=lerpf(head_pitch,want_pitch,follow)
+	var look:=clampf(pending*0.55+head_yaw,-HEAD_LIMIT,HEAD_LIMIT)
+	if absf(lean)<0.004 and absf(look)<0.01 and absf(head_pitch)<0.01:return
+	var camera:=model.get_viewport().get_camera_3d()
+	if camera!=null and camera.global_position.distance_squared_to(model.global_position)>ACCENT_DISTANCE*ACCENT_DISTANCE:return   # kaugelt ei paista
+	var to_skeleton:=skeleton.global_transform.basis.inverse()*model.global_transform.basis
+	var up:=(to_skeleton*Vector3.UP).normalized();var forward:=(to_skeleton*Vector3.BACK).normalized()
+	# Kõik maailmapöörded loetakse enne muutmist (luustik arvutatakse ümber ainult üks kord).
+	var turns: Array=[]
+	if absf(lean)>=0.004 and rig.index.has("spine"):turns.append([int(rig.index["spine"]),forward,lean])
+	if absf(look)>=0.01 and rig.index.has("head"):
+		if rig.index.has("neck"):turns.append([int(rig.index["neck"]),up,look*0.4])
+		turns.append([int(rig.index["head"]),up,look*0.6])
+	if absf(head_pitch)>=0.01 and rig.index.has("head"):
+		var side:=(to_skeleton*Vector3.RIGHT).normalized()
+		turns.append([int(rig.index["head"]),side,-head_pitch])
+	var frames: Array=[]
+	for t in turns:frames.append(skeleton.get_bone_global_pose(t[0]).basis.orthonormalized())
+	for i in turns.size():
+		var t: Array=turns[i];var g: Basis=frames[i]
+		# pööre ümber luustiku telje, väljendatud luu enda ruumis: local' = local * (G⁻¹ R G)
+		var local:=Basis(skeleton.get_bone_pose_rotation(t[0]))
+		var spin:=g.inverse()*Basis(t[1],t[2])*g
+		skeleton.set_bone_pose_rotation(t[0],(local*spin).orthonormalized().get_rotation_quaternion())
 
 func animate_pose(model: Node,skeleton: Skeleton3D,time: float,moving: bool,action: String,work_rate: float,metres: float) -> void:
 	if model.has_meta("human_player"):
@@ -203,25 +323,93 @@ func animate_pose(model: Node,skeleton: Skeleton3D,time: float,moving: bool,acti
 	if hips>=0:
 		var p:=skeleton.get_bone_rest(hips).origin;p.y=result.hip_y;skeleton.set_bone_pose_position(hips,p)
 
+static func jitter(seed: int,step: int) -> float:
+	return 0.7+float(absi(hash("%d:%d" % [seed,step]))%600)/1000.0
 
-## Liigutusteegi klipp: valik tegevuse järgi, sujuv üleminek, aeg mänguajast (paus peatab liigutuse).
+## Lõigu pikkus animatsiooniaja sekundites.
+static func segment_length(player: AnimationPlayer,clip: String,cycles: float,seed: int,step: int) -> float:
+	var length:=player.get_animation(clip).length
+	if clip in Clips.ONCE or cycles<1.0:return length*maxf(cycles,0.05)
+	if cycles<=1.0:return length
+	return length*maxf(1.0,roundf(cycles*jitter(seed,step)))
+
+## Valib töörütmi järgmise olemasoleva lõigu.
+func next_segment(player: AnimationPlayer,idle_clip: String,seed: int) -> void:
+	for attempt in routine_steps.size():
+		var step: Array=routine_steps[routine_index%routine_steps.size()]
+		routine_index+=1;routine_round+=1
+		var clip:=str(step[0])
+		if clip.is_empty():clip=idle_clip
+		if player.has_animation(clip):
+			segment_clip=clip;segment_left=segment_length(player,clip,float(step[1]),seed,routine_round);return
+	segment_clip="";segment_left=0.0
+
+## Liigutusteegi klipp: valik tegevuse, töörütmi ja kiiruse järgi; sujuv üleminek;
+## aeg mänguajast (paus peatab liigutuse).
 func play_clip(model: Node,player: AnimationPlayer,time: float,moving: bool,action: String,work_rate: float,metres: float=-1.0) -> void:
 	var dt:=0.0 if last_time==null else clampf(time-float(last_time),0,0.25)
 	last_time=time
 	var seed:=int(model.get_meta("human_seed",0))+int(phase*1000.0)
-	var clip:=Clips.clip_for(moving,action,seed,model.has_meta("human_child"))
-	if not player.has_animation(clip):clip="interact" if not action.is_empty() else "idle"
+	var child:=model.has_meta("human_child")
+	if moving and metres>=0.0 and dt>0.0:speed_average=damp(speed_average,metres/dt,dt,4.0)
+	elif not moving:speed_average=damp(speed_average,0.0,dt,6.0)
+	if base_idle.is_empty():
+		base_idle=Clips.pick(Clips.IDLE,seed)
+		if not player.has_animation(base_idle):base_idle="idle"
+	if moving!=state_moving or action!=state_action:
+		state_moving=moving;state_action=action
+		var previous_still:=last_still_action if not was_moving else ""
+		once_clip="";once_left=0.0
+		if not moving:
+			routine_steps=Clips.routine(action,child)
+			routine_index=absi(seed)%maxi(1,routine_steps.size());routine_round=0
+			next_segment(player,base_idle,seed)
+			var exit_clip:=str(Clips.EXIT.get(previous_still,""))
+			var enter_clip:=str(Clips.ENTER.get(action,""))
+			if not exit_clip.is_empty() and previous_still!=action and Clips.EXIT.get(action,"")=="" and player.has_animation(exit_clip):
+				once_clip=exit_clip
+			elif not enter_clip.is_empty() and not current_clip.is_empty() and not Clips.EXIT.has(previous_still) and player.has_animation(enter_clip):
+				once_clip=enter_clip
+			if not once_clip.is_empty():once_left=player.get_animation(once_clip).length
+			last_still_action=action
+	was_moving=moving
+	var clip:=""
+	var speed:=1.0
+	if moving:
+		# kõnnaku vahetus (kõnd/sörk/jooks) alles siis, kui uus kiirus püsib (lühike kiirendus ei tõmble)
+		var wanted:=Clips.locomotion(action,speed_average,seed,child,gait)
+		if not (gait in PACED and wanted in PACED) or wanted==gait:gait_hold=0.0;gait=wanted
+		else:
+			gait_hold+=dt
+			if gait_hold>=0.4:gait=wanted;gait_hold=0.0
+		clip=gait
+	else:
+		clip=once_clip if not once_clip.is_empty() else segment_clip
+		if not action.is_empty():speed=clampf(work_rate,0.6,1.6)
+	if clip.is_empty() or not player.has_animation(clip):clip="interact" if not action.is_empty() and player.has_animation("interact") else "idle"
 	if clip!=current_clip:
 		var first:=current_clip==""
-		player.play(clip,0.0 if first else Clips.BLEND)
-		if first:player.seek(fposmod(phase*1.37+float(absi(seed)%97)*0.113,player.current_animation_length),true)
+		var blend:=0.18 if clip in Clips.ONCE or current_clip in Clips.ONCE else Clips.BLEND
+		if moving and current_clip.begins_with("activity_sit_"):blend=0.55   # maast tõustes kohe minema: pikem üleminek
+		player.play(clip,0.0 if first else blend)
+		# korduv klipp algab inimese oma kohast, et kõrvuti töötajad ei liiguks ühes taktis
+		if not clip in Clips.ONCE and (first or (not moving and not clip in Clips.GESTURES)):
+			player.seek(fposmod(phase*1.37+float(absi(seed)%97)*0.113+float(routine_round)*0.37,player.current_animation_length),true)
 		current_clip=clip
-	var speed:=1.0
-	if not moving and not action.is_empty():speed=clampf(work_rate,0.6,1.6)
+	# igaühel veidi oma töötempo (±7 %): sama töö tegijad ei liigu ühes taktis
+	if not moving and not action.is_empty():speed*=0.93+float(absi(seed)%15)*0.01
 	var advance:=dt*speed
 	if moving and metres>=0:
-		var stride: float={"walk_carry":2.1,"sneak":1.65,"jog":3.35,"sprint":4.3}.get(clip,STRIDE_METRES)
+		var stride: float=STRIDES.get(clip,STRIDE_METRES)
 		advance=metres*player.current_animation_length/stride
 	player.advance(advance)
-	if not moving and action in ["chop","mine"]:
-		contact(player.current_animation_position/maxf(0.001,player.current_animation_length),0.64 if clip=="activity_mine" else 0.60)
+	if not moving:
+		if not once_clip.is_empty():
+			once_left-=advance
+			if once_left<=0.0:once_clip=""
+		else:
+			segment_left-=advance
+			if segment_left<=0.0 and not routine_steps.is_empty():next_segment(player,base_idle,seed)
+	if not moving and action in IMPACT_ACTIONS and IMPACT_CLIPS.has(clip):
+		contact(player.current_animation_position/maxf(0.001,player.current_animation_length),float(IMPACT_CLIPS[clip]))
+	elif not moving:previous_contact=-1.0

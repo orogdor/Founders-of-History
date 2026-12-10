@@ -41,7 +41,8 @@ func run() -> void:
 		var head:=skeleton.get_bone_global_pose(rig.index["head"]).origin
 		var foot:=skeleton.get_bone_global_pose(rig.index["foot_L"]).origin
 		var hips:=skeleton.get_bone_global_pose(rig.index["hips"]).origin
-		assert(head.y>hips.y and hips.y>foot.y,"Poos '%s' pöörab keha valesti" % p[2])
+		# Korjamisel/külvamisel kummardub inimene maani (pea võib olla veidi puusast madalamal).
+		assert(head.y>hips.y-0.15 and hips.y>foot.y and head.y>foot.y,"Poos '%s' pöörab keha valesti" % p[2])
 		heights.append(snappedf(head.y-foot.y,0.01))
 	print("PEA KÕRGUS JALGADEST (luustiku ühikutes): ",heights)
 	if out_dir!="":

@@ -99,30 +99,55 @@ Liigutused tulevad Quaternius Universal Animation Library 1 ja 2 teegist (CC0, 4
 - puusa nihe skaleeritakse puusa kõrguste suhtega;
 - seisuasendites tuuakse jalad lähemale ja pannakse maapinnale (allika „valmis” asend on laiade jalgadega).
 
-Mängus lisab `HumanFactory.create` igale uuele inimesele AnimationPlayeri ja `HumanMotion.apply` valib klipi tegevuse järgi (`scripts/human_clips.gd`, tabel `WORK`), teeb sujuva ülemineku ja liigutab aega mänguaja järgi (paus peatab). Sama tegevusega inimesed ei liigu ühes taktis ja seisjatel on eri seisuasendid. Tööriist on rusikas (`HumanRig.grip_frame`): vars läheb väikese sõrme poolt pöidla poole ja kirve pea kaldub löögi suunas.
+Mängus lisab `HumanFactory.create` igale uuele inimesele AnimationPlayeri ja `HumanMotion.apply` valib klipi tegevuse järgi (`scripts/human_clips.gd`), teeb sujuva ülemineku ja liigutab aega mänguaja järgi (paus peatab). Tööriist on rusikas (`HumanRig.grip_frame`): vars läheb väikese sõrme poolt pöidla poole ja kirve pea kaldub löögi suunas.
 
-| Tegevus | Klipp |
+### Käitumiskiht (töörütmid, üleminekud, pööramine)
+
+Kõik siin on ainult välimus: simulatsiooni olekut, töö tempot, toodangut ega asukohti ei muudeta (ehitajate proovis jäid staatused ja valmis hooned samaks).
+
+- **Töörütmid** (`Clips.ROUTINES`): iga tegevus on lõikude jada, nt ehitaja vasardab, laskub põlvele, sätib, tõstab materjali; raiuja raiub mitu korda ja puhkab hetke; valvur vaatab ringi; jutustaja noogutab ja raputab pead. Inimene alustab jada oma seemnest sõltuvast kohast, korduste arv muutub ±30 %, igaühel on veidi oma töötempo (±7 %) ning korduv klipp algab inimese oma kohast, nii et kõrvuti töötajad ei liigu ühes taktis.
+- **Seisjad** vaatavad aeg-ajalt ringi ja muudavad asendit; lapsed vahel hüplevad.
+- **Maas istumine ja söömine**: teegi `sit` eeldab tooli, mida külas pole, seega istuvad elanikud nüüd maas (jalad ees või põlved üleval) ja söövad maas istudes (kauss süles, käsi suhu). Istumiselt söömisele minnes ei tõusta vahepeal püsti; maast kohe minema hakates on üleminek pikem. Istuma laskutakse ja püsti tõustakse eraldi üleminekuga (`activity_sit_ground_down/_up`, tehakse luustikule mängu käivitamisel nagu teisedki `activity_*` klipid).
+- **Kõnnak kiiruse järgi**: kõnd, sörk või jooks valitakse mõõdetud liikumiskiiruse järgi (piirid `JOG_SPEED` 3,7 ja `SPRINT_SPEED` 5,3 m/s); vahetus toimub alles siis, kui uus kiirus püsib 0,4 s.
+- **Sujuv pööramine**: kutsuja annab suuna nagu varem (`rotation.y`), inimene keerab sinna piiratud nurkkiirusega (lühemat teed). Käänakus kaldub keha veidi sissepoole ja pea vaatab pöörde suunda ette (lähemal kui 45 m). Mudelil meta `motion_no_turn` lülitab selle välja.
+- **Seltskond ja pilk** (`village_life.gd`): vestlejad pööravad näo ja pilgu lähima vestluskaaslase poole; istujad ja sööjad on näoga seltskonna keskele ning vaatavad paar sekundit korraga eri liikmeid. `HumanMotion.look_point` (maailmapunkt) pöörab pead sujuvalt kuni 0,95 rad, selja taha ei väänata.
+- **Kalur** tõstab töörütmi `hold_up` lõigus saagi üles (kala on siis nähtav).
+- **Löögiheli**: raiumise, kaevandamise ja vasardamise heli tuleb ainult löögiklipi löögihetkel (mitte puhkehetkel); ehitaja vasar kõlab puiduna, sepp ja müürsepp kivina/metallina.
+
+| Tegevus | Töörütm (klipid) |
 |---|---|
-| seisab | idle / idle_arms (käed rinnal) / idle_no |
-| kõnnib, kannab | walk, walk_carry; lapsed vahel jog |
-| raiub, sepistab, kaevandab | chop (TreeChopping) |
-| ehitab | fix_kneel / interact |
-| korjab, kaevab | harvest |
-| harib, külvab | plant / harvest |
-| kannab vett | water |
-| püüab kala, karjatab | hold_up (ritv või kepp ees) |
-| jahib | throw |
-| õpib, räägib | talk |
-| istub | crouch (kükitab) |
-| sööb | eat |
-| mängib | dance |
-| valvab | idle_arms |
-| hiilib | sneak / crouch |
-| harjutab (sõdur) | sword_a / sword_b / sword_c / sword_attack |
+| seisab | oma seisuasend, ringivaatamine, käed rinnal |
+| kõnnib | walk / jog / sprint kiiruse järgi; kannab: walk_carry; hiilib: sneak |
+| raiub | chop (mitu lööki), puhkehetk |
+| kaevandab | activity_mine, puhkehetk |
+| ehitab | vasardamine, põlvitamine, sättimine, materjali tõstmine |
+| sepistab, sulatab | activity_forge, sättimine |
+| korjab | harvest, pick_up |
+| harib, külvab | plant, harvest, activity_dig |
+| püüab kala | activity_fishing, saagi tõstmine, ringivaatamine |
+| jahib | kükk, viskamine, ringivaatamine |
+| karjatab | activity_herd, kepp ees, ringivaatamine |
+| õpib, kaupleb | activity_study / activity_trade, rääkimine, noogutus |
+| räägib | talk, noogutus, peaga eitamine, käed rinnal |
+| istub | maas istumine (jalad ees / põlved üleval) |
+| sööb | maas istudes söömine (activity_sit_eat), vahepeal lihtsalt istub |
+| mängib | dance, viskamine, noogutus |
+| valvab | kilbiga seis, ringivaatamine |
+| harjutab (sõdur) | sword_idle, sword_a/b/c, sword_block, shield_bash, sword_attack |
 
-Sõdurite jalad (sammud, labajalad, seisuasend) tulevad samast teegist, ülakeha ja relvad sõduri enda liigutusest, et relv jääks kätte (test: käsi relvakäest alla 0,22 m). Ratsanikel jääb senine liigutus. Seelikud on reite küljes pehmemalt, et kükitades ei paisuks.
+Sõdurite jalad (sammud, labajalad, seisuasend) tulevad samast teegist, ülakeha ja relvad sõduri enda liigutusest, et relv jääks kätte (test: käsi relvakäest alla 0,22 m). Rünnaku ja tabamuse ajal on jalad võitlusasendis (`sword_idle`). Surma, odaseina (`brace`) ja kilbimüüri (`shield_wall`) ajal järgib kogu keha (ka jalad) sõduri enda liigutust, et keha ja relv kukuksid/laskuksid koos.
+
+Detailkaardil teel liikuv vägi marsib rivisammul (`walk_formal`). Lahingus ja teel järgivad riietatud sõdurite sammud läbitud maad (jalad ei libise). Lahinguvaates (`battle_view.gd`): haavatud sõdur võpatab (`hit`; oma animatsioonita kiviaja sõdalastel arvutatud võpatus), paigal seisev odasein ja kilbimüür kasutavad oma seisuliigutust (animatsioonita sõdalased laskuvad madalasse valmisasendisse) ning langenud sõdur ei kao enam kohe: ta mängib surmaliigutuse (oma animatsioonita sõdur kukub selili), lamab umbes 9 s ja vajub siis maasse. Korraga hoitakse kuni 180 langenut. Põgenenud sõdur kaob nagu varem. Proov: `tests/battle_fallen.gd`.
+
+Ratsanikel jääb senine liigutus. Seelikud on reite küljes pehmemalt, et kükitades ei paisuks.
 
 Pildid ja testid:
+- `godot --headless --path . -s tests/human_routines.gd` (töörütmid, istumine, kõnnak, pööramine, paus, löögiheli)
+- `godot --path . --resolution 1600x900 -s tests/human_behaviour_showcase.gd -- <kaust>` (töörütmid ajas, `kaitumine.png`)
+- `godot --path . --resolution 1600x900 -s tests/human_social_showcase.gd -- <kaust>` (ringis istujad ja vestlejad, `seltskond.png`)
+- `godot --path . --resolution 1600x900 -s tests/battle_fallen.gd -- <kaust>` (lahingus langemine, `lahing_langemine.png`)
+- `godot --path . --resolution 1600x900 -s tests/battle_live_view.gd -- <kaust>` (päris mängu välilahing: tabamused, surmaliigutus, langenud; `FOH_BATTLE_ZOOM=16` lähivaateks)
+- `godot --headless --path . -s tests/human_motion_bench.gd` (150 inimese liigutuste arvutuse aeg kaadris)
 - `godot --path . --resolution 1600x900 -s tests/human_showcase.gd -- <kaust>` (üldvaade majaga; lisa `lähivaade` või `nägu`)
 - `godot --path . --resolution 1600x900 -s tests/human_detail_workers.gd -- <kaust>` (detailvaate töölised, ajastu vahetus)
 - `godot --path . --resolution 1600x900 -s tests/human_animations.gd -- <kaust>` (kõik liigutused)
