@@ -2422,13 +2422,17 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2, offer
 		var xs: Array=[-10.0,0.0,10.0] if type=="market" else [-3.0,0.0,3.0]
 		var zs: Array=[-9.0,0.0,9.0] if type=="market" else [-2.8,0.0,2.8]
 		if type=="watchtower" and tower_tier==FortProfile.TIMBER_SMALL:xs=[-2.65,0.,2.65];zs=[-3.6,0.,3.6]
+		var cultural_site:=type in ["story_circle","theater"]
+		if cultural_site:
+			xs=[-3.50,0.,3.50] if type=="story_circle" else [-5.20,0.,5.20]
+			zs=[-3.20,0.,3.20] if type=="story_circle" else [-5.98,0.,5.0]
 		for dx in xs:
 			for dz in zs:
 				var x: float=target.x+dx*c+dz*s;var z: float=target.y-dx*s+dz*c
 				if not DetailTerrainScript.contains_local(Vector2(x,z)):return {"error":"Kogu hoone peab mahtuma avatud kaardiruudule.","point":target}
 				if not passable.call(x,z,city.team):return {"error":"Hoone alla jääb vesi või läbimatu kaldariba.","point":target}
-				if dx!=0 and dz!=0:levels.append(DetailTerrainScript.visual_sample(runtime.visual,x,z).z)
-		if float(levels.max())-float(levels.min())>1.8:return {"error":"Maapind on hoone jaoks liiga järsk.","point":target}
+				if cultural_site or (dx!=0 and dz!=0):levels.append(DetailTerrainScript.visual_sample(runtime.visual,x,z).z)
+		if float(levels.max())-float(levels.min())>(0.75 if cultural_site else 1.8):return {"error":"Maapind on hoone jaoks liiga järsk.","point":target}
 	var candidate: Dictionary={"type":type,"x":target.x,"z":target.y,"team":city.team}
 	if type=="watchtower":candidate.woodFortTierV1757=tower_tier
 	if not house_choice.is_empty():candidate.buildingRotationV228=house_choice.yaw

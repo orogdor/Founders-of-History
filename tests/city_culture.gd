@@ -2,6 +2,8 @@ extends SceneTree
 const C=preload("res://scripts/city_culture.gd")
 const E=preload("res://scripts/economy_rules.gd")
 const Art=preload("res://scripts/culture_venues.gd")
+const Nav=preload("res://scripts/local_navigation.gd")
+const Town=preload("res://scripts/world_city_layout.gd")
 var failures:=0
 var buyer:Dictionary
 var road:=true
@@ -74,8 +76,43 @@ func run()->void:
 	var quota_before:=float(expired.economy.realms[0].resources.wool_cloth)
 	check(C.tick(expired,expired_buildings,721.,722.,find_buyer,path,0)=="order_expired","default resident priority lets an unworked order expire")
 	check(quota_before==float(expired.economy.realms[0].resources.wool_cloth),"expired order did not consume fabric")
-	var model:=Art.create("theater",2)
-	check(model.get_child_count()>20,"theater is a specific open-air model")
-	model.free()
+	venue_art()
 	print("CITY_CULTURE failures=",failures)
 	quit(failures)
+
+
+func venue_art() -> void:
+	var unique: Dictionary={}
+	for age in range(7):
+		var kind: String = "story_circle" if age<2 else "theater"
+		var model:=Art.create(kind,age)
+		var other:=Art.create(kind,age)
+		var visual:=model.get_child(0) as MeshInstance3D
+		var mesh:=visual.mesh as ArrayMesh
+		var bounds:=mesh.get_aabb()
+		var footprint: Array=Nav.FOOTPRINTS[kind]
+		check(absf(bounds.position.x)<=float(footprint[0]) and bounds.end.x<=float(footprint[0]) and absf(bounds.position.z)<=float(footprint[1]) and bounds.end.z<=float(footprint[1]),"era %d fits the established navigation plot"%age)
+		check(bounds.size.y>2.0 and bounds.size.y<7.5,"era %d has a correctly scaled silhouette"%age)
+		check(mesh.get_surface_count()>=4 and mesh.get_surface_count()<=12 and model.get_child_count()==1,"era %d shares one mesh, batched by finish"%age)
+		check(visual.mesh==other.get_child(0).mesh and visual!=other.get_child(0),"era %d reuses geometry, never shares scene nodes"%age)
+		check(not unique.has(mesh.get_instance_id()),"era %d owns original geometry"%age)
+		unique[mesh.get_instance_id()]=true
+		var triangles:=0
+		for surface in mesh.get_surface_count():
+			var material:=mesh.surface_get_material(surface) as StandardMaterial3D
+			if float(Art.FINISHES[material.resource_name][2])>0.0:
+				check(material.albedo_texture!=null,"era %d has the shipped painted texture for %s"%[age,material.resource_name])
+			triangles+=mesh.surface_get_array_index_len(surface)/3
+		var mini:=Art.map_mesh(kind,age)
+		var mini_triangles:=mini.surface_get_array_index_len(0)/3
+		check(triangles>=240 and triangles<=4200 and mini_triangles<triangles and mini_triangles<550 and mini.get_surface_count()==1,"era %d artwork budget (%d detail / %d strategic triangles)"%[age,triangles,mini_triangles])
+		var b:=building(kind)
+		b.merge({"x":0.0,"z":0.0})
+		var world:=Town.build([b],Vector3.ZERO,func(_p):return 0.0,Vector2i.ZERO,age)
+		var world_visual:=world.get_child(0) as MultiMeshInstance3D
+		check(world_visual.multimesh.mesh==mini,"era %d strategic town shows the venue rather than a generic house"%age)
+		print("VENUE ",age," ",triangles," detail / ",mini_triangles," map triangles")
+		world.free()
+		model.free()
+		other.free()
+	check(Art.visual_age("story_circle",6)==1,"old courts remain in later towns")

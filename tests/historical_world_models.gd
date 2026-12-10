@@ -25,11 +25,16 @@ func _initialize()->void:
 			count+=1
 			var label:="%s (age %d)"%[kind,age]
 			var id:=View.designer_id(kind,age)
-			check(View.Period.age_of(id)==age,label+" is missing its period plan")
+			var custom_venue:=kind in ["story_circle","theater"]
+			if not custom_venue:
+				check(View.Period.age_of(id)==age,label+" is missing its period plan")
 			var model:=view.create_designed_building(kind,age)
 			check(model!=null,label+" is missing from the detail view")
 			if model==null:continue
 			var bounds:=Parcels.mesh_bounds(model)
+			if custom_venue:
+				var art=preload("res://scripts/culture_venues.gd")
+				check(model.has_node("PerformanceVenueAge"+str(art.visual_age(kind,age))),label+" is missing its authored performance venue")
 			model.free()
 			if kind in Fort.TYPES or kind in TERRAIN_SITES:continue
 			check(bounds.size.length_squared()>.001,label+" cannot be seen in the detail view")
@@ -41,7 +46,7 @@ func _initialize()->void:
 			var from:Variant=walk.nearest(Navigation.door(depot))
 			var to:Variant=walk.nearest(Navigation.door(workplace))
 			check(from!=null and to!=null and walk.reachable(from,to),label+" does not connect to the city walk network")
-		check(count==(46 if age==1 else 60),"Unexpected number of buildable types in age %d: %d"%[age,count])
+		check(count==(47 if age==1 else 62),"Unexpected number of buildable types in age %d: %d"%[age,count])
 	for id:String in ["warehouse","tannery@2","dye_garden@2"]:
 		var plan:Dictionary=View.Period.get_plan(id)
 		var edit_model:=View.HousePlanModel.from_design(plan,0,false)
@@ -55,5 +60,5 @@ func _initialize()->void:
 		city_model.free()
 	view.free()
 	View.HousePlanModel.clear_cache()
-	if failures==0:print("HISTORICAL_WORLD_MODELS_OK 106 buildable age/type pairs")
+	if failures==0:print("HISTORICAL_WORLD_MODELS_OK 109 buildable age/type pairs")
 	quit(0 if failures==0 else 1)
