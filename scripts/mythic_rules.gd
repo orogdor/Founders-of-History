@@ -83,6 +83,7 @@ static func ensure(state: Dictionary,grid: Array,starts: Array) -> void:
 					"hills":suitability+=minf(8.0,float(cell.get("h",0))*0.25)
 					"marsh":suitability+=5.0 if cell.get("river",false) else 0.0;suitability-=float(cell.get("h",0))*0.15
 					"plains":suitability+=5.0 if cell.get("biome","")=="plains" else 0.0
+				if kind=="orc" and Water.forest_edge(grid,tile(cell)):suitability+=7.
 				if not neighbour.is_empty() and distance(cell,neighbour)<=4.:
 					if suitability+6.>score:
 						var link:=route(grid,cell,neighbour)

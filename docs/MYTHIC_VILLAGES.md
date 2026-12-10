@@ -1,12 +1,40 @@
 # Orc and goblin villages
 
 A village has three dwellings, a common square, a chief's hall, a dry food
-store, a material shelter, and a general workshop. A bucket cache marks the
-direction of freshwater. House entrances and the resident schedules use the
+store, a material shelter, and a general workshop. In the detail view a worn path runs all the way to a surveyed freshwater
+bank; the pots are set back from the waterline. House entrances and the resident schedules use the
 same blueprint; the square stays open. Nomadic orcs use a larger hide tent as
 their hall and become a permanent village at Bronze Age. Goblins reuse the
 sod-roof prototype on dry banks and use the stilt-house version on low wet
 banks; neither village uses a cave as a home.
+
+## Reading a settlement from above
+
+The layouts are different plans, not a rescaled grid. Orcs use a broad
+horseshoe around the meeting fire; when the map offers both wood and open
+country they prefer a woodland margin. Goblins stagger houses around a shorter
+service lane. The food store, material shelter and general craft bench have
+separate doors. The goblin workshop hangs everyday tools on a salvaged wooden
+hoop beside a pieced-together slat chest. The hide tents/permanent orc
+buildings and dry-bank sod/wet-bank stilt goblin homes are preserved.
+
+A single ground-following earth mesh feathers each footway into the ground.
+The plaza, seven doorways, direct store-to-workshop lane and waterside path
+share the same entrance geometry as the residents. The route and buildings
+avoid existing resource trunks, solid deposits, cliff faces, steep steps and
+wet ground. There is no new bridge or ford. If the original anchor is
+obstructed the detail view seeks a nearby clearing on the **same world tile**,
+then tries small individual parcel adjustments. This does not move the tribe
+in the campaign, fell a tree or modify a save.
+
+Water runners pause to scoop on land beside the actual water surface and carry
+the load home; distance does not cause a turnaround half-way down the path.
+Guard duty, sleep, raids and migration retain priority. Surveyed paths are
+visual: they do not depend on watching the village to produce water. A local
+reach or an adjoining source tile can be surveyed. A legacy long-distance
+source, a spring with no rendered stream, or a wholly obstructed bank is not
+represented by a fake water pickup. On such sites the worker stays on the
+village side and the established atlas supply rule remains unchanged.
 
 ## Water and supplies
 
@@ -61,3 +89,9 @@ Godot regression: `godot --headless -s tests/mythic_villages.gd`; related:
 activity appears in two game days and has a clip), and
 `tests/mythic_activity_showcase.gd` (each clip with its tool; with an output
 folder it renders `tegevused_<kind>.png`).
+
+Additional focused checks: `tests/mythic_village_trails.gd` (dry corridors,
+obstacles, parcel density and waterline) and
+`tests/mythic_village_identity_view.gd -- OUTPUT_DIR 3141` (real seeded
+campaign, standard atlas -> detail control; omit a display for headless
+assertions, or use one to capture the village and its bank).

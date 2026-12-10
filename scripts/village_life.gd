@@ -56,17 +56,20 @@ func refresh_people() -> void:
 	if not guests.is_empty() or not returning.is_empty():
 		# The spectator limit is unchanged. Show real event participants
 		# in the existing slots before spending the budget on background actors.
-		for group:Dictionary in [guests,returning]:
+		var storyteller:Dictionary=site.residentLife.get("cultureStorytellerV1",{})
+		var lead:Dictionary={}
+		if not storyteller.is_empty():lead[storyteller.id]=storyteller
+		for group:Dictionary in [lead,guests,returning]:
 			for id: String in group:
 				var k:=int(group[id].get("index",-1))
-				if k>=0 and k<people.size() and str(int(people[k].id))==id and Terrain.contains_local(Vector2(people[k].x,people[k].z)-tile_offset):
+				if k>=0 and k<people.size() and k not in present and str(int(people[k].id))==id and Terrain.contains_local(Vector2(people[k].x,people[k].z)-tile_offset):
 					present.append(k)
 					if present.size()>=actor_limit:break
 			if present.size()>=actor_limit:break
 		present.sort()
 	for k in people.size():
 		if present.size()>=actor_limit:break
-		if (not guests.is_empty() or not returning.is_empty()) and (guests.has(str(int(people[k].id))) or returning.has(str(int(people[k].id)))):continue
+		if (not guests.is_empty() or not returning.is_empty()) and k in present:continue
 		var point:=Vector2(people[k].x,people[k].z)-tile_offset
 		if Terrain.contains_local(point):present.append(k)
 		if present.size()>=actor_limit:break
@@ -249,6 +252,7 @@ func _process(delta: float) -> void:
 		var act: String
 		var goal: Vector2
 		var stage: Variant=null
+		var telling:=false
 		if not site.is_empty():
 			if i>=site.residentLife.people.size():
 				actor.root.visible=false
@@ -257,6 +261,9 @@ func _process(delta: float) -> void:
 			var plan:=Residents.routine(person,site.residentLife,time)
 			act="panic" if threat else str(plan.activity)
 			if act=="performance":stage=Vector2(plan.face)-tile_offset
+			elif act=="work" and person.get("jobKind","")=="theater":
+				var spectators:Variant=Residents.Attendance.audience_focus(person,site.residentLife,time)
+				if spectators!=null:stage=Vector2(spectators)-tile_offset;telling=true
 			goal=(Residents.home_for(person,site.residentLife) if threat else Vector2(plan.goal))-tile_offset
 			# The physical farmhand, hunter or craftsperson is this resident
 			# while on duty. Keep a single visible body and a single location.
@@ -348,13 +355,14 @@ func _process(delta: float) -> void:
 			# pilk: vestluskaaslane või vaheldumisi keegi seltskonnast (istujatel pea madalamal)
 			var eye: Vector2=spot.look
 			motion.look_point=to_global(Vector3(eye.x,root.position.y+(0.85 if act in GATHERED else 1.55),eye.y))
-		if not moving and stage!=null and root.visible:
+		if not moving and stage!=null and root.visible and remaining<=1.5:
 			var toward:Vector2=stage-Vector2(root.position.x,root.position.z)
 			if toward.length_squared()>.04:actor.figure.rotation.y=atan2(toward.x,toward.y)
 			motion.look_point=to_global(Vector3(stage.x,root.position.y+1.65,stage.y))
 		var action:=str(ACTIONS.get(act,""))
 		if act=="work":
 			action=str({"lumber":"chop","quarry":"mine","mine":"mine","farm":"farm","study":"sit","market":"talk","merchant_house":"talk","watchtower":"guard","barracks":"train"}.get(person.get("jobKind",""),"build"))
+		if telling and remaining<=1.5:action="talk"
 		if moving:action=""
 		motion.apply(actor.figure,time,moving,"panic" if act=="panic" else action,1.0,metres,get_parent().step_support)
 	cursor=(cursor+1)%maxi(1,actors.size())

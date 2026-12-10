@@ -26,7 +26,7 @@ static func venues(site: Dictionary, culture: Dictionary, now: float) -> Diction
 		for district: Dictionary in District.contexts(site):
 			var offset := Vector2((int(district.c) - int(site.c)) * 225, (int(district.r) - int(site.r)) * 195)
 			for b: Dictionary in district.economy.buildings:
-				if b.get("type") != spec[1] or b.get("virtual", false) or not Culture.staffed(b): continue
+				if b.get("type") != spec[1] or b.get("virtual", false) or not b.has("x") or not b.has("z") or not Culture.staffed(b): continue
 				var entry := Nav.door(b)
 				var door := Vector2(entry.x, entry.z) + offset
 				var center := Vector2(b.x, b.z) + offset
@@ -52,7 +52,9 @@ static func refresh(site: Dictionary, life: Dictionary, now: float, base_routine
 			returns.erase(key)
 	if returns.is_empty(): life.erase("cultureReturnV1")
 	var running := float(culture.get("fairLeft", 0.)) > 0. or float(culture.get("showLeft", 0.)) > 0.
-	if not running and old.is_empty(): return
+	if not running and old.is_empty():
+		life.erase("cultureStorytellerV1")
+		return
 	var events := venues(site, culture, now) if running else {}
 	# First release guests whose own venue ended or closed. They should
 	# not be immediately recruited by the other festival on their way home.
@@ -64,6 +66,7 @@ static func refresh(site: Dictionary, life: Dictionary, now: float, base_routine
 	var here_by_id := {}
 	var index_by_id := {}
 	var used := {}
+	var lead := {}
 	for act: String in events: used[act] = {}
 	# Keep seats stable for existing guests. A second simultaneous event
 	# shares the free roster instead of capturing everyone at the first event.
@@ -71,8 +74,15 @@ static func refresh(site: Dictionary, life: Dictionary, now: float, base_routine
 	for index: int in life.people.size():
 		var person: Dictionary = life.people[index]
 		var id := str(int(person.id))
-		if returns.has(id): continue
-		if not free_activity(str(base_routine.call(person, life, now).activity)): continue
+		var scheduled := str(base_routine.call(person, life, now).activity)
+		if lead.is_empty() and scheduled == "work" and person.get("jobKind","") == "theater" and events.has("performance"):
+			var job: Array = person.get("job", [])
+			var address := pos(events.performance.door)
+			if job.size()==2 and pos(job).is_equal_approx(address.round()):
+				# This is an actual worker at THIS theatre. Their working hours
+				# and position remain entirely under the normal shift scheduler.
+				lead = {"index":index, "id":id, "door":events.performance.door}
+		if returns.has(id) or not free_activity(scheduled): continue
 		here_by_id[id] = Vector2(person.x, person.z)
 		index_by_id[id] = index
 		var record: Dictionary = old.get(id, {})
@@ -116,6 +126,8 @@ static func refresh(site: Dictionary, life: Dictionary, now: float, base_routine
 				break
 	for id: String in guests:
 		guests[id].index = index_by_id[id]
+	if not lead.is_empty() and not used.get("performance",{}).is_empty(): life.cultureStorytellerV1 = lead
+	else: life.erase("cultureStorytellerV1")
 	if guests.is_empty(): life.erase("cultureGuestsV1")
 	else: life.cultureGuestsV1 = guests
 	if not returns.is_empty(): life.cultureReturnV1 = returns
@@ -151,3 +163,24 @@ static func next_boundary(person: Dictionary, life: Dictionary, now: float, limi
 			var time_edge := float(window[edge])
 			if time_edge > now + .00001: limit = minf(limit, time_edge)
 	return limit
+
+## The on-duty storyteller acknowledges people who actually reached the
+## forecourt, rather than miming at a distant or obstructed crowd.
+static func audience_focus(person: Dictionary, life: Dictionary, now: float) -> Variant:
+	var lead: Dictionary = life.get("cultureStorytellerV1", {})
+	if lead.is_empty() or str(int(person.id)) != lead.id or person.get("jobKind","") != "theater":
+		return null
+	var count := 0
+	var sum := Vector2.ZERO
+	for id: String in life.get("cultureGuestsV1", {}):
+		var g: Dictionary = life.cultureGuestsV1[id]
+		if g.act != "performance" or g.door != lead.door or now < float(g.start) or now >= float(g.end): continue
+		var ix := int(g.index)
+		if ix < 0 or ix >= life.people.size(): continue
+		var member: Dictionary = life.people[ix]
+		if str(int(member.id)) != id or member.get("activity","") != "performance": continue
+		var at := Vector2(member.x, member.z)
+		if at.distance_squared_to(pos(g.goal)) > 2.25: continue
+		sum += at
+		count += 1
+	return sum / float(count) if count > 0 else null

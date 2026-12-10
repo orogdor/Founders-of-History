@@ -74,6 +74,14 @@ func _initialize()->void:
 			var target:Variant=nav.nearest({"x":plan.goal.x,"z":plan.goal.y})
 			if target!=null and Vector2(person.x,person.z).distance_to(Vector2(target.x,target.z))<.01 and nav.is_open(person.x,person.z):seated+=1
 	check(seated==10,"All ten walked from their homes to separate event positions")
+	var teller:Dictionary=life.get("cultureStorytellerV1",{})
+	check(not teller.is_empty(),"A real on-duty theatre employee can tell the story")
+	if not teller.is_empty():
+		var person:Dictionary=life.people[int(teller.index)]
+		var focus:Variant=R.Attendance.audience_focus(person,life,390.)
+		check(focus is Vector2 and focus.distance_to(R.Attendance.pos(teller.door))<8.,"The real storyteller faces the audience who actually arrived")
+		check(R.routine(person,life,390.).activity=="work","Storytelling leaves the existing shift and workplace unchanged")
+		check(R.Attendance.audience_focus(life.people[int(guests.keys()[0])],life,390.)==null,"A spectator cannot become a second storyteller")
 	var real_guests:Dictionary=life.cultureGuestsV1.duplicate(true)
 	var outcome:=R.routine(life.people[int(real_guests.keys()[0])],life,390.)
 	check(outcome.has("face"),"Visitors carry real venue orientation")
@@ -81,6 +89,7 @@ func _initialize()->void:
 	bs[4].disabled=true
 	sim.update_site(state,city,392.,true,runtime)
 	check(life.get("cultureGuestsV1",{}).values().all(func(g):return g.act!="performance"),"Closing a theatre disperses that audience")
+	check(not life.has("cultureStorytellerV1"),"A shut theatre has no performing employee")
 	var any_return:=false
 	for key:String in real_guests:
 		if real_guests[key].act=="performance" and life.get("cultureReturnV1",{}).has(key):

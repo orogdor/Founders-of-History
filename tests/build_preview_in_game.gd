@@ -4,6 +4,7 @@ extends SceneTree
 
 const Economy=preload("res://scripts/economy_rules.gd")
 const Guide=preload("res://scripts/build_placement_guide.gd")
+const KIND := "tailor"
 var failures := 0
 
 func _initialize() -> void:call_deferred("run")
@@ -60,17 +61,21 @@ func run() -> void:
 	for key in Economy.DATA.data.resource_names:stock[key]=900.
 	var hall: Dictionary=city.economy.buildings[0]
 	var origin:=Vector2(hall.x,hall.z)
-	select_kind(scene,"well")
+	select_kind(scene,KIND)
 	scene.build_angle=PI/2.
 	var position:=Vector2.INF
 	var nav: LocalNavigation=scene.ensure_city_runtime(city).nav
 	# Add a controlled worn street cell to the usual city route graph, then
 	# confirm the real preview finds it from the rotated doorway.
-	for step_x in range(10,38,5):
-		for step_z in range(-20,25,5):
+	var rejected: Dictionary={}
+	for step_x: int in [14,-14,20,-20,26,-26,32,-32,0]:
+		for step_z in range(-24,29,6):
 			var p:=origin+Vector2(step_x,step_z)
-			var site: Dictionary=scene.building_site_check(city,"well",p,{},"",true)
-			if site.has("error"):continue
+			var site: Dictionary=scene.building_site_check(city,KIND,p,{},"",true)
+			if site.has("error"):
+				var reason:=str(site.error)
+				rejected[reason]=int(rejected.get(reason,0))+1
+				continue
 			var door := Vector2(site.entrance.x,site.entrance.z)
 			for offset: Vector2 in [Vector2(7,4),Vector2(8,0),Vector2(5,-3)]:
 				var road:=door+offset
@@ -85,7 +90,7 @@ func run() -> void:
 			if position.is_finite():break
 		if position.is_finite():break
 	if not position.is_finite():
-		check(false,"No suitable well + street pair found in starter city.")
+		check(false,"No suitable building + street pair found in starter city: "+str(rejected))
 		quit(1)
 		return
 	var screen:=screen_for(scene,position)
@@ -98,7 +103,7 @@ func run() -> void:
 	scene.game_hud._process(9.)
 	check(str(scene.game_hud.labels.status_line.text)==scene.build_preview_note and scene.game_hud.labels.status_line.visible,"placement verdict survives a notification and does not time out")
 	# Stocks may change after the build catalogue has already opened.
-	var price: Dictionary=scene.placement_cost(city,"well")
+	var price: Dictionary=scene.placement_cost(city,KIND)
 	var good: String=price.keys()[0]
 	var stocked: float=stock[good]
 	stock[good]=0.0
@@ -122,7 +127,7 @@ func run() -> void:
 	tap(screen)
 	check(city.economy.buildings.size()==count and not scene.preview_touch_site.is_empty() and scene.build_preview_note.contains("Tap this spot again"),"first touch previews without placing")
 	tap(screen)
-	check(city.economy.buildings.size()==count+1 and city.economy.buildings[-1].type=="well","second touch uses the ordinary valid placement")
+	check(city.economy.buildings.size()==count+1 and city.economy.buildings[-1].type==KIND,"second touch uses the ordinary valid placement")
 	check(scene.build_preview_note.is_empty() and scene.preview_touch_site.is_empty() and not is_instance_valid(scene.preview_entrance_label),"successful placement clears its preview")
 	print("BUILD_PREVIEW_IN_GAME failures=",failures)
 	quit(failures)

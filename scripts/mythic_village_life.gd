@@ -88,8 +88,8 @@ static func update_duties(site: Dictionary, time: float, raids: Array) -> void:
 		elif site.phase in ["alert","attack","migrate"]:person.duty=site.phase
 		else:person.duty=duty(site,i,time,guard)
 
-static func plan(site: Dictionary,member: int,time: float) -> Dictionary:
-	var kind:=str(site.kind);var place:=layout(site)
+static func plan(site: Dictionary,member: int,time: float,places: Dictionary={}) -> Dictionary:
+	var kind:=str(site.kind);var place:=layout(site) if places.is_empty() else places
 	var act:=str(site.members[member].get("duty",""))
 	if act not in ACTS:
 		act=duty(site,member,time,watch(site,time))
@@ -148,8 +148,8 @@ static func plan(site: Dictionary,member: int,time: float) -> Dictionary:
 	return {"act":act,"goal":goal,"face":face,"clip":clip,"rate":rate}
 
 ## Külarekvisiit: istumispakud, puuvirn ja hakkpakk, nahaaluse / saagihunniku, kivihunnik ja kondid.
-static func props(site: Dictionary,parent: Node3D) -> void:
-	var kind:=str(site.kind);var place:=layout(site)
+static func props(site: Dictionary,parent: Node3D,places: Dictionary={}) -> void:
+	var kind:=str(site.kind);var place:=layout(site) if places.is_empty() else places
 	var wood_mat:=mat(Color("c8b49a"),"bark");var dark:=mat(Color("8c7a66"),"bark");var stone:=mat(Color("b3ad9d"),"stone");var hide:=mat(Color("ffffff"),"hide");var bone:=mat(Color("e6dcc4"),"plaster")
 	var fire: Vector2=place.fire
 	if kind!="orc":

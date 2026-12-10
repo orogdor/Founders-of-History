@@ -1,0 +1,69 @@
+extends SceneTree
+# Target the exact normal resident-view and motion classes; economy loads and
+# venue/actor positions come from real simulation, not a row of staged models.
+const R=preload("res://scripts/settlement_residents.gd")
+const C=preload("res://scripts/city_culture.gd")
+const V=preload("res://scripts/village_life.gd")
+const E=preload("res://scripts/economy_rules.gd")
+class Client extends Node:
+	var game:Dictionary
+	var city_runtimes:={}
+	var paused:=false
+	var simulation_paused:=false
+	var menu_open:=false
+	var detail_mode:=true
+	var city_created:=true
+	var settler_mode:=false
+	var player:=Vector2i(3,4)
+	var city_nav
+class TerrainStub extends Node3D:
+	var people_spacing=preload("res://scripts/person_spacing.gd").new()
+	var worker_models:={}
+	var builder_people:=[]
+	func step_support(_x:float,_z:float,_y:float)->float:return 0.3
+func b(kind:String,x:float,z:float,staff:=0.)->Dictionary:
+	return {"type":kind,"team":0,"x":x,"z":z,"hp":100.,"ready":true,"assigned":staff,"efficiency":staff}
+func _initialize()->void:
+	run.call_deferred()
+func run()->void:
+	var e:=E.initial_state(3141,"tectonic",1)
+	var bs:=[b("hall",0.,0.),b("house",-20.,8.),b("house",-11.,-12.),b("market",-15.,24.,1.),b("theater",16.,16.,1.),b("farm",15.,-14.,1.)]
+	e.buildings=bs;e.realms[0].pop=18.;e.realms[0].resources={"bread":110.,"gold":80.}
+	var city:={"team":0,"id":1,"name":"Ukuvere","c":3,"r":4,"foundedAt":0.,"economy":e}
+	var h:=Client.new();root.add_child(h)
+	var detail:=TerrainStub.new();h.add_child(detail)
+	var sim:=R.new()
+	var nav:=R.Navigation.new(-45,-42,91,88,func(_x,_z):return true)
+	nav.rebuild(bs,[])
+	h.city_nav=nav
+	h.game={"cities":[city],"landmarks":[],"raidsV276":[],"units":[],"time":330.,"ages":[2]}
+	var life:=R.prepare(city,330.)
+	for p:Dictionary in life.people:p.phase=0.
+	C.remember(city,"founding",0.);C.host_fair(city,bs,2,330.,{});C.perform(city,bs,"founding")
+	for t in range(330,393,2):
+		h.game.time=float(t)
+		sim.update_site(h.game,city,float(t),true,{"nav":nav})
+		C.tick(city,bs,2.,float(t),Callable(),Callable(),0)
+	var v:=V.new();detail.add_child(v)
+	v.setup(h,"city:1",Vector2i(3,4),[],0,false)
+	# A shift can begin while a saved homeward trip from a previous fair
+	# still exists. One ID in two priorities must never create two bodies.
+	var lead:Dictionary=life.cultureStorytellerV1
+	life.cultureReturnV1={str(lead.id):{"index":lead.index,"start":391.,"end":480.}}
+	v.refresh_people()
+	for i in 30:
+		h.game.time+=.1
+		v._process(.1)
+	var bad:=0;var real_bodies:=0;var seen:={};var seated:=0;var market:=0;var host_ok:=false
+	for a:Dictionary in v.actors:
+		if V.Humans.is_real(a.figure):real_bodies+=1
+		if seen.has(a.resident):bad+=1
+		seen[a.resident]=true
+		if a.activity=="performance" and a.root.visible and a.motion.state_action=="sit" and a.motion.look_point!=null:seated+=1
+		if a.activity=="fair" and a.root.visible and a.motion.state_action=="talk":market+=1
+		if a.resident==int(life.cultureStorytellerV1.id):
+			print("PRESENTER activity=",a.activity," pose=",a.motion.state_action," clip=",a.motion.current_clip," facing=",a.motion.look_point)
+			host_ok=a.activity=="work" and a.root.visible and a.motion.state_action=="talk" and a.motion.look_point!=null
+	if v.actors.size()>12 or real_bodies!=v.actors.size() or seated!=5 or market!=5 or not host_ok:bad+=1
+	print("NATIVE_EVENT_ACTORS slots=",v.actors.size()," seated=",seated," market=",market," genuine humanoids=",real_bodies," individual ids=",seen.size()," failures=",bad)
+	h.free();quit(1 if bad else 0)

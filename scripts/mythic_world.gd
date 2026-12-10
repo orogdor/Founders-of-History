@@ -10,6 +10,9 @@ const Equipment=preload("res://scripts/mythic_equipment.gd")
 const Effects=preload("res://scripts/mythic_effects.gd")
 const AnimalMotion=preload("res://scripts/animal_motion.gd")
 const Livestock=preload("res://scripts/mythic_livestock.gd")
+const DetailLandscape=preload("res://scripts/detail_landscape.gd")
+const VillageTrails=preload("res://scripts/mythic_village_trails.gd")
+const TrailSurface=preload("res://scripts/mythic_trail_surface.gd")
 const Village=preload("res://scripts/mythic_village_life.gd")
 const Motion=preload("res://scripts/mythic_creature_motion.gd")
 var host: Node
@@ -69,13 +72,33 @@ func glades(p: Vector2i) -> Array:
 	var result: Array=[]
 	for site: Dictionary in host.game.get("mythicWorld",{}).get("sites",[]):
 		if Rules.tile(site)!=p:continue
-		var center:=Grid.center(p.x,p.y)+Vector2(float(site.x)/4.5,float(site.z)/3.9)
+		var pos:=Vector2(site.x,site.z)
+		for record:Dictionary in detail_tiles:
+			if record.tile!=p:continue
+			var survey:VillageTrails=record.get("surveys",{}).get(site.id)
+			if survey!=null and survey.valid:
+				pos=survey.base
+				break
+		var center:=Grid.center(p.x,p.y)+pos/Vector2(4.5,3.9)
 		result.append(Vector3(center.x,7.0 if site.kind=="orc" else 4.0,center.y))
+	# Decorative forest fill yields narrowly along the worn bank trail. Actual
+	# harvestable trees were treated as obstacles, never hidden or removed.
+	for record:Dictionary in detail_tiles:
+		for survey:VillageTrails in record.get("surveys",{}).values():
+			if not survey.valid or not survey.paths.has("bank"):continue
+			var path:PackedVector2Array=survey.paths.bank
+			for i in range(1,path.size()):
+				var count:=maxi(1,ceili(path[i-1].distance_to(path[i])/6.))
+				for j in count:
+					var v:=path[i-1].lerp(path[i],float(j)/count)
+					if survey.tile+survey.point_tile(v)!=p:continue
+					var k:=survey.atlas_center+v/Vector2(4.5,3.9)
+					result.append(Vector3(k.x,.70,k.y))
 	return result
 
 func attach_detail(parent: Node3D,p: Vector2i,heights: Array,visual: PackedVector4Array) -> void:
 	var container:=Node3D.new();container.name="MythicDetail";parent.add_child(container)
-	var record:={"node":weakref(container),"tile":p,"heights":heights,"visual":visual,"items":{}}
+	var record:={"node":weakref(container),"tile":p,"heights":heights,"visual":visual,"items":{},"surveys":{}}
 	detail_tiles.append(record);refresh_detail(record)
 
 func instantiate_creature(kind: String,variant: int,far:=false) -> Node3D:
@@ -331,7 +354,43 @@ func index_herds() -> void:
 				if not city.get("shelterHerds",false):
 					pasture_tiles[p].append({"city":city.id,"building":building})
 
+# Only streamed village tiles pay for the terrain survey. Adjacent water tiles
+# are sampled with the same heights and river widths as the visible landscape.
+func survey_village(record:Dictionary,site:Dictionary,parent:Node3D) -> VillageTrails:
+	var survey:=VillageTrails.new()
+	survey.tile=record.tile
+	survey.atlas_center=Grid.center(survey.tile.x,survey.tile.y)
+	if host.cliff_ground!=null:survey.cliff_blocks=host.cliff_ground.blocks
+	var water:Dictionary=site.get("waterSource",{})
+	var offsets:Array[Vector2i]=[Vector2i.ZERO]
+	if not water.is_empty():
+		var target:=Vector2i(int(water.c),int(water.r))-survey.tile
+		if target!=Vector2i.ZERO and absi(target.x)+absi(target.y)==1:offsets.append(target)
+	for offset:Vector2i in offsets:
+		var p:Vector2i=survey.tile+offset
+		if p.x<0 or p.y<0 or p.x>=Grid.COLS or p.y>=Grid.ROWS:continue
+		var h:Array=record.heights if offset==Vector2i.ZERO else Terrain.tile_heights(host.grid,p.x,p.y)
+		var v:PackedVector4Array=record.visual if offset==Vector2i.ZERO else host.detail_visual_for(p.x,p.y)
+		var segments:Array=host.detail_landscape_for(null,p.x,p.y,h,v) if offset==Vector2i.ZERO else DetailLandscape.build(null,host.grid,p.x,p.y,h,int(host.game.seed),host.world_height_samples,host.world_river_graph,false,v)
+		survey.add_tile(offset,h,v,segments)
+		if offset!=Vector2i.ZERO:
+			var world:Dictionary=host.game.get("tileWorlds",{}).get("%d:%d"%[p.x,p.y],{})
+			if world.is_empty():
+				var cell:Dictionary=host.grid[p.y*Grid.COLS+p.x].duplicate(true)
+				# This is only an obstruction survey: do not discover the adjacent
+				# tile or mutate its deposits. Include potential solid resources.
+				if not cell.get("webGeneratedV331",false):
+					cell.deposits=cell.get("deposits",{}).duplicate()
+					for key:String in ["wood","stone","ore"]:cell.deposits[key]=true
+				world=preload("res://scripts/detail_world.gd").create(host.grid,cell,host.visual_biome(p.y*Grid.COLS+p.x),int(host.game.seed))
+			survey.record_resources(world.get("resources",[]),Vector2(offset)*VillageTrails.SIZE)
+	var view:=parent.get_parent()
+	if view!=null and "resources" in view:survey.record_resources(view.resources)
+	survey.survey(site)
+	return survey
+
 func refresh_detail(record: Dictionary) -> void:
+	if not record.has("surveys"):record.surveys={}
 	var parent: Node3D=record.node.get_ref()
 	if not parent:return
 	var keep: Dictionary={}
@@ -344,14 +403,30 @@ func refresh_detail(record: Dictionary) -> void:
 	for site: Dictionary in host.game.mythicWorld.sites:
 		if Rules.tile(site)!=record.tile:continue
 		var key:="lair:%d"%int(site.id);keep[key]=true
-		var stamp:="%s:%s:%s:%s"%[site.age,site.settled,site.loot.is_empty(),site.get("villageStyle","")]
+		var sig:="%s:%s:%s:%s"%[site.x,site.z,site.get("waterSource",{}),host.game.get("terrainRevision",0)] if site.kind in ["orc","goblin"] else ""
+		var stamp:="%s:%s:%s:%s:%s"%[site.age,site.settled,site.loot.is_empty(),site.get("villageStyle",""),sig]
 		if not record.items.has(key) or record.items[key].get_meta("stamp","")!=stamp:
 			if record.items.has(key):record.items[key].queue_free()
-			var lair:=Habitats.build(site,true);lair.set_meta("stamp",stamp);parent.add_child(lair);record.items[key]=lair
-			lair.position=Vector3(site.x,Terrain.visual_rendered_height(record.heights,record.visual,site.x,site.z),site.z)
+			var origin:=Vector2(site.x,site.z)
+			var survey:VillageTrails=record.surveys.get(site.id)
+			if site.kind in ["orc","goblin"] and (survey==null or survey.signature!=sig):
+				survey=survey_village(record,site,parent);survey.signature=sig
+				record.surveys[site.id]=survey
+			var lair:Node3D
+			if survey!=null and not survey.valid:
+				# No viable unoccupied parcel. Don't place a roof under water or on
+				# top of a resource; the authoritative atlas settlement is untouched.
+				lair=Node3D.new();lair.name="Lair_"+str(site.kind)
+			else:
+				lair=Habitats.build(site,true,survey.layout if survey!=null else {})
+				if survey!=null:
+					origin=survey.base;TrailSurface.surface(lair,survey,site.kind=="orc")
+			lair.set_meta("stamp",stamp);parent.add_child(lair);record.items[key]=lair
+			lair.position=Vector3(origin.x,Terrain.visual_rendered_height(record.heights,record.visual,origin.x,origin.y),origin.y)
 			for home: Node in lair.get_children():
 				if home is Node3D and home.has_meta("ground_home"):
-					home.position.y=Terrain.visual_rendered_height(record.heights,record.visual,float(site.x)+home.position.x,float(site.z)+home.position.z)-lair.position.y+float(home.get_meta("ground_offset",0.0))
+					var loc:=origin+Vector2(home.position.x,home.position.z)
+					home.position.y=(survey.altitude(loc) if survey!=null else Terrain.visual_rendered_height(record.heights,record.visual,loc.x,loc.y))-lair.position.y+float(home.get_meta("ground_offset",0.0))
 				elif home is MeshInstance3D and home.has_meta("terrain_patch"):
 					var pool:=SurfaceTool.new();pool.begin(Mesh.PRIMITIVE_TRIANGLES)
 					for segment in 32:
@@ -441,6 +516,43 @@ func sleeping_in_tent(model:Node3D,inside:bool)->void:
 			if part:part.show()
 		model.remove_meta("tent_sleepers")
 
+# The worker does not turn around halfway down a long bank path when the
+# 18-second animation timer expires. The arrival, pause and return are visual;
+# water/raid/workshop production still belong to the offscreen simulation.
+func fetch_leg(model:Node3D,survey:VillageTrails,life:Dictionary,now:float) -> void:
+	if not survey.layout.bank_valid:
+		life.goal=survey.layout.craft;life.face=survey.layout.fire;life.clip="idle";return
+	var path:PackedVector2Array=survey.paths.bank
+	var outbound:bool=model.get_meta("fetch_leg",true)
+	var target:Vector2=path[-1] if outbound else path[0]
+	if model.has_meta("motion_started") and Vector2(model.position.x,model.position.z).distance_squared_to(target)<.20:
+		if not model.has_meta("fetch_arrival"):model.set_meta("fetch_arrival",now)
+		if now-float(model.get_meta("fetch_arrival"))>3.5:
+			outbound=not outbound;target=path[-1] if outbound else path[0]
+			model.remove_meta("fetch_arrival")
+	elif model.has_meta("fetch_arrival"):model.remove_meta("fetch_arrival")
+	model.set_meta("fetch_leg",outbound)
+	life.goal=target-survey.base;life.face=survey.bank_wet-survey.base if outbound else survey.layout.fire
+	life.clip="scoop" if outbound else "lift"
+
+func route_waypoint(model:Node3D,survey:VillageTrails,here:Vector2,goal:Vector2) -> Vector2:
+	if not model.has_meta("way_goal") or Vector2(model.get_meta("way_goal")).distance_squared_to(goal)>.4:
+		var path:=PackedVector2Array()
+		for key:String in survey.paths:
+			var lane:PackedVector2Array=survey.paths[key]
+			if goal.distance_squared_to(lane[-1])<.42 and here.distance_squared_to(lane[0])<1.:
+				path=lane.duplicate();break
+			if here.distance_squared_to(lane[-1])<1. and goal.distance_squared_to(lane[0])<.42:
+				path=lane.duplicate();path.reverse();break
+		if path.is_empty():path=survey.route(here,goal)
+		model.set_meta("way_path",path);model.set_meta("way_goal",goal);model.set_meta("way_i",1)
+	var path:PackedVector2Array=model.get_meta("way_path",PackedVector2Array())
+	var i:=int(model.get_meta("way_i",1))
+	while i<path.size() and here.distance_squared_to(path[i])<.05:i+=1
+	model.set_meta("way_i",i)
+	# If no dry connection exists, wait rather than cutting across water.
+	return path[i] if i<path.size() else here
+
 func update_models(stopped: bool,delta:=1.0/60.0) -> void:
 	var occupied: Dictionary={}
 	for i in range(models.size()-1,-1,-1):
@@ -475,23 +587,40 @@ func update_models(stopped: bool,delta:=1.0/60.0) -> void:
 		elif Village.has_life(context.site) and str(context.site.phase) in ["idle","away"] and not context.site.has("migration"):
 			# küla elu: elanik kõnnib oma töökohta ja teeb seal tööd (vt mythic_village_life.gd)
 			var site: Dictionary=context.site;var member:=int(context.member)
-			var life:=Village.plan(site,member,float(host.game.time))
-			var goal:=Vector2(float(site.x),float(site.z))+Vector2(life.goal)
+			var survey:VillageTrails=record.get("surveys",{}).get(site.id)
+			if survey!=null and not survey.valid:
+				model.hide();continue
+			var origin:=survey.base if survey!=null else Vector2(float(site.x),float(site.z))
+			var life:=Village.plan(site,member,float(host.game.time),survey.layout if survey!=null else {})
+			var finish_trip:=false
+			if survey!=null and survey.layout.bank_valid and model.has_meta("fetch_leg") and life.act in ["carry","craft","loot","chop","hides","trap","tend","train"]:
+				var at_home:=Vector2(model.position.x,model.position.z).distance_squared_to(survey.paths.bank[0])<.20
+				finish_trip=bool(model.get_meta("fetch_leg")) or not at_home
+			if survey!=null and (life.act=="fetch" or finish_trip):
+				life.act="fetch";fetch_leg(model,survey,life,float(host.game.time))
+			else:
+				if model.has_meta("fetch_leg"):model.remove_meta("fetch_leg")
+			var goal:=origin+Vector2(life.goal)
 			var key: String=str(site.id)
 			for other: Vector2 in occupied.get(key,[]):
-				if goal.distance_to(other)<1.3:goal=other+(goal-other).normalized()*1.3 if goal!=other else other+Vector2(1.3,0)
+				if goal.distance_to(other)<1.3 and (survey==null or life.act not in ["fetch","carry","craft"]):goal=other+(goal-other).normalized()*1.3 if goal!=other else other+Vector2(1.3,0)
 			if not occupied.has(key):occupied[key]=[]
 			occupied[key].append(goal)
-			var here:=Vector2(model.position.x,model.position.z) if model.has_meta("motion_started") else goal
+			var here:Vector2=Vector2(model.position.x,model.position.z) if model.has_meta("motion_started") else (survey.paths.bank[0] if survey!=null and life.act=="fetch" and survey.paths.has("bank") else goal)
+			var target:=goal
+			if survey!=null and life.act in ["fetch","carry","craft"] and here.distance_squared_to(goal)>.12:
+				target=route_waypoint(model,survey,here,goal)
+			elif model.has_meta("way_goal"):model.remove_meta("way_goal")
 			var away:=here.distance_to(goal)
-			if away>.3 and not stopped:here=here.move_toward(goal,minf(away,delta*float(Village.SPEED.get(str(site.kind),1.4))))
-			var walking:=here.distance_to(goal)>.3
-			var face:Vector2=Vector2(float(site.x),float(site.z))+Vector2(life.face)
-			heading=atan2(goal.x-here.x,goal.y-here.y) if walking else atan2(face.x-here.x,face.y-here.y)
+			if away>.3 and not stopped:here=here.move_toward(target,delta*float(Village.SPEED.get(str(site.kind),1.4)))
+			var stranded:=here.distance_squared_to(target)<.00001 and here.distance_to(goal)>.3
+			var walking:=here.distance_to(goal)>.3 and not stranded
+			var face:Vector2=origin+Vector2(life.face)
+			heading=atan2(target.x-here.x,target.y-here.y) if walking else atan2(face.x-here.x,face.y-here.y)
 			var hauling: bool=life.act in ["carry","fetch"]
-			clip=("shoulder" if site.kind=="troll" and hauling else "haul" if hauling else "prowl" if site.kind=="goblin" else "walk") if walking else str(life.clip)
-			var ground_here:=Terrain.visual_rendered_height(record.heights,record.visual,here.x,here.y)
-			if not model.has_meta("motion_started"):model.set_meta("motion_started",true);model.rotation.y=heading
+			clip=("shoulder" if site.kind=="troll" and hauling else "haul" if hauling else "prowl" if site.kind=="goblin" else "walk") if walking else ("idle" if stranded else str(life.clip))
+			var ground_here:=survey.altitude(here) if survey!=null else Terrain.visual_rendered_height(record.heights,record.visual,here.x,here.y)
+			if not model.has_meta("motion_started"):model.set_meta("motion_started",true);model.rotation.y=heading;model.position=Vector3(here.x,ground_here,here.y)
 			if not stopped:
 				model.position=Vector3(here.x,maxf(0,ground_here),here.y)
 				model.rotation.y=lerp_angle(model.rotation.y,heading,1.0-exp(-delta*8.0))
@@ -507,11 +636,13 @@ func update_models(stopped: bool,delta:=1.0/60.0) -> void:
 			var phase:=visual_time*.13+member*2.4+int(site.id)
 			var patrol: bool=(member%2==1 or site.phase=="migrate") and site.phase not in ["alert","attack"]
 			var radius:=3.5+member*.7
-			x=float(site.x)+sin(phase if patrol else member*2.4)*radius;z=float(site.z)+cos(phase if patrol else member*2.4)*radius+4
+			var survey:VillageTrails=record.get("surveys",{}).get(site.id)
+			var origin:=survey.base if survey!=null and survey.valid else Vector2(float(site.x),float(site.z))
+			x=origin.x+sin(phase if patrol else member*2.4)*radius;z=origin.y+cos(phase if patrol else member*2.4)*radius+4
 			if site.kind=="orc":
 				var point:=Vector2(x,z)
 				for plot: Dictionary in Village.layout(site).plots:
-					var center:=Vector2(site.x,site.z)+Vector2(plot.at)
+					var center:=origin+Vector2(plot.at)
 					var clearance:=3.7 if plot.role=="hall" else 2.5
 					if point.distance_to(center)<clearance:
 						var delta_to_center:=point-center

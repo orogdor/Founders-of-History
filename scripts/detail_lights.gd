@@ -317,6 +317,7 @@ func rebuild(buildings: Array,age: int) -> void:
 	var sites:=locations(buildings,true,age,dry_site)
 	var scene: PackedScene=load(path)
 	var lamp_tint:=Color(NIGHT_TINTS[clampi(age,0,6)])
+	var lit_venues:Dictionary={}
 	add_windows(buildings,lamp_tint)
 	for i in sites.size():
 		var site: Dictionary=sites[i];var root:=Node3D.new();root.position=Vector3(site.x,Terrain.visual_rendered_height(heights,visual_heights,site.x,site.z)+0.035,site.z);root.rotation.y=float(site.angle);add_child(root)
@@ -328,7 +329,7 @@ func rebuild(buildings: Array,age: int) -> void:
 		halo.position.y=0.25;flame.add_child(halo)
 		var pool:=MeshInstance3D.new()
 		var lamp_origin:=root.transform*Vector3(pos.x,0,0)
-		var important: bool=site.kind in ["hall","gatehouse","woodgate","market","tavern","inn"]
+		var important: bool=site.kind in ["hall","gatehouse","woodgate","market","theater","tavern","inn"]
 		pool.mesh=ground_pool(Vector2(lamp_origin.x,lamp_origin.z),4.4 if important else 3.2,root.transform.affine_inverse())
 		pool.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var pool_material:=StandardMaterial3D.new()
@@ -348,7 +349,12 @@ func rebuild(buildings: Array,age: int) -> void:
 			for part in 3:
 				var mesh:=MeshInstance3D.new();var plane:=QuadMesh.new();plane.size=Vector2(0.5,1)*scale_factor;mesh.mesh=plane;mesh.position.y=0.5*scale_factor;mesh.rotation.y=part*PI/3;mesh.material_override=material;flame.add_child(mesh)
 		var light: OmniLight3D=null
-		if important and lights.size()<6:
+		var at_venue:bool=site.kind in ["market","theater"]
+		var venue_key:=Vector2(float(site.doorX),float(site.doorZ))
+		# A pair of lanterns shares one actual light; reserve the other
+		# real lights for another public venue and the rest of the city.
+		if important and lights.size()<6 and (not at_venue or not lit_venues.has(venue_key)):
+			if at_venue:lit_venues[venue_key]=true
 			light=OmniLight3D.new()
 			light.position=pos
 			light.light_color=lamp_tint

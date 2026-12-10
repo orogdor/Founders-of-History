@@ -40,6 +40,17 @@ static func classify_lakes(grid: Array) -> void:
 		if not ocean and queue.size()<=600:
 			for j: int in queue:grid[j].tribalLake=true
 
+# Orcs favour woodland margins, not the middle of unbroken forest. This is a
+# soft site preference: a dry, reachable drinking-water bank is still mandatory.
+static func forest_edge(grid:Array,p:Vector2i) -> bool:
+	var tree:=false;var open:=false
+	for delta:Vector2i in [Vector2i.ZERO,Vector2i.RIGHT,Vector2i.DOWN,Vector2i.LEFT,Vector2i.UP]:
+		var cell:=at(grid,p+delta)
+		if cell.is_empty() or not Geo.traversable(cell):continue
+		if cell.get("biome","") in ["forest","taiga","jungle"]:tree=true
+		else:open=true
+	return tree and open
+
 static func source_kind(cell: Dictionary) -> String:
 	if cell.get("spring",false) and cell.get("land",false):return "spring"
 	if cell.get("river",false) and cell.get("land",false):return "river"

@@ -205,6 +205,27 @@ func make_workshop(p: Node3D,orc: bool) -> void:
 		rod(p,Vector3(x,.02,1.26),Vector3(x+.13,.53,1.32),.036,wood)
 	clay(p,Vector3(1.25,.04,-.2),1)
 
+# A discarded cart wheel becomes the goblin smith's tool rack. A broken
+# spoke, hide lashings and mismatched patches read even at settlement zoom.
+func salvage_rack(p: Node3D) -> void:
+	var ash:=mat("wood","85745b");var tar:=mat("wood","634e3e")
+	var rim:=TorusMesh.new();rim.inner_radius=.67;rim.outer_radius=.83;rim.rings=14;rim.ring_segments=5
+	var hub:=Vector3(-1.42,1.40,-1.45)
+	var wheel:=mesh(p,rim,hub,tar);wheel.rotation.x=PI*.5
+	rod(p,hub+Vector3(0,0,-.18),hub+Vector3(0,0,.2),.15,ash)
+	for i in 7:
+		var a:=TAU*i/7.
+		var dir:=Vector3(cos(a),sin(a),0)
+		rod(p,hub+dir*.14,hub+dir*(.41 if i==5 else .72),.053,ash)
+	for j in 3:
+		var tip:=hub+Vector3(-.48+j*.39,.27 if j%2==0 else .45,.13)
+		rod(p,tip,tip+Vector3(.06,-.53,.1),.052,ash)
+		var head:=block(p,tip+Vector3(.01,-.53,.11),Vector3(.26,.17,.13),mat("stone","9c9585"))
+		head.rotation.z=.33-j*.3
+	# Split slats and a cart axle reused as a tool chest, not another hut.
+	for j in 4:
+		block(p,Vector3(1.34,.14+j*.13,-.73),Vector3(1.05,.11,.73),ash if j%2 else tar,.02*j)
+
 func make_bucket_cache(p: Node3D) -> void:
 	var wood:=mat("wood","83664b")
 	for j in 3:
@@ -244,7 +265,9 @@ func baked(key: String,kind: String,role: String,style: String,variant: int,sett
 				if role=="hall":p.scale=Vector3(1.50,1.28,1.23)
 				hut(p,1 if style=="stilt" else 0,variant,role=="hall")
 		"food","materials":make_store(temporary,role=="food",kind=="orc")
-		"craft":make_workshop(temporary,kind=="orc")
+		"craft":
+			make_workshop(temporary,kind=="orc")
+			if detail and kind=="goblin":salvage_rack(temporary)
 		"water":make_bucket_cache(temporary)
 	var buckets:={}
 	collect(temporary,Transform3D.IDENTITY,buckets)
@@ -264,14 +287,15 @@ func add_role(parent: Node3D,site: Dictionary,role: String,position_: Vector2,ya
 	body.set_meta("ground_home",true)
 	mesh(body,baked(key,kind,role,style,variant,settled,age,detail),Vector3.ZERO,null)
 
-func build(parent: Node3D,site: Dictionary,detail: bool) -> void:
-	var plan:=Plan.layout(site)
+func build(parent: Node3D,site: Dictionary,detail: bool,plan: Dictionary={}) -> void:
+	if plan.is_empty():plan=Plan.layout(site)
 	for i in plan.plots.size():
 		var p: Dictionary=plan.plots[i]
 		if not detail and p.role not in ["hall","home"]:continue
 		add_role(parent,site,p.role,p.at,p.yaw,p.scale,i%3,detail)
 	if not detail:return
-	add_role(parent,site,"water",plan.water,0.,1.,0,detail)
+	if not plan.has("bank_valid") or bool(plan.bank_valid):
+		add_role(parent,site,"water",plan.get("cache",plan.water),0.,1.,0,detail)
 	# A packed path ring gives the shared square a readable perimeter without
 	# painting a flat platform over height-varying detail terrain.
 	for i in 12:

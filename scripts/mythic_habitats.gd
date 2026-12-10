@@ -29,13 +29,13 @@ static func beam(parent: Node3D,a: Vector3,b: Vector3,radius: float) -> void:
 	var direction:=(b-a).normalized()
 	node.quaternion=Quaternion(Vector3.UP,direction)
 
-static func build(site: Dictionary,detail: bool) -> Node3D:
+static func build(site: Dictionary,detail: bool,plan: Dictionary={}) -> Node3D:
 	var root:=Node3D.new();root.name="Lair_"+str(site.kind)
 	var kind: String=site.kind
 	if kind in ["orc","goblin"]:
-		VillageBuildings.new().build(root,site,detail)
+		VillageBuildings.new().build(root,site,detail,plan)
 		if detail and kind=="orc":
-			var spot: Vector2=Village.layout(site).fire
+			var spot: Vector2=(Village.layout(site) if plan.is_empty() else plan).fire
 			var fire:=preload("res://scripts/mythic_effects.gd").fire(.65)
 			fire.position=Vector3(spot.x,.35,spot.y);fire.set_meta("ground_home",true);fire.set_meta("ground_offset",.35);root.add_child(fire)
 			for i in 8:rock(root,Vector3(spot.x+cos(i*TAU/8)*1.6,.15,spot.y+sin(i*TAU/8)*1.6),Vector3(.38,.3,.3),i)
@@ -80,5 +80,5 @@ static func build(site: Dictionary,detail: bool) -> Node3D:
 				for vertex: Vector3 in [p+Vector3(0,.15,0),p+Vector3(side*.6,.8,.2),p+Vector3(.04,1.1,0)]:leaf.add_vertex(vertex)
 			leaf.generate_normals();var blades:=MeshInstance3D.new();blades.mesh=leaf.commit();blades.material_override=reed_material;root.add_child(blades)
 	# Orkide, goblinite ja trollide külarekvisiit (lõkked, pakud, varud) ainult detailkaardil.
-	if detail and Village.has_life(site) and not site.get("cleared",false):Village.props(site,root)
+	if detail and Village.has_life(site) and not site.get("cleared",false):Village.props(site,root,plan)
 	return root
