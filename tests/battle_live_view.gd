@@ -48,6 +48,7 @@ func run() -> void:
 	var view=scene.battle_view
 	var close:=float(OS.get_environment("FOH_BATTLE_ZOOM")) if OS.get_environment("FOH_BATTLE_ZOOM")!="" else 55.0
 	var peak_fallen:=0;var shots: Array=[];var seen_hit:=false;var seen_death_anim:=false
+	var peak_litter:=0;var peak_smoke:=0   # maha kukkunud relvad, püssirohusuits
 	var arms_seen: Dictionary={}   # relvaliigutused (weapon_arsenal/combat_moves), mida lahingus mängiti
 	for f in 900:   # 90 s lahingut
 		scene._process(0.1)
@@ -55,6 +56,9 @@ func run() -> void:
 		if f%100==0:print("KAADER ",f," lahinguaeg ",snappedf(float(battle.elapsed),0.1)," langenuid ",view.fallen.size()," väed ",battle.squads.map(func(u):return "%d:%s x%.0f hp%.0f %s" % [int(u.team),u.kind,float(u.x),float(u.hp),str(u.get("phase",u.get("state","")))]))
 		if battle.get("result")!=null:break
 		peak_fallen=maxi(peak_fallen,view.fallen.size())
+		if view.effects!=null:
+			peak_litter=maxi(peak_litter,view.effects.litter.size())
+			peak_smoke=maxi(peak_smoke,view.effects.smoke_state.filter(func(st):return float(st[0])>=0.0).size())
 		for k in view.animation_state:
 			if view.animation_state[k]=="hit":seen_hit=true
 			var state: String=str(view.animation_state[k])
@@ -77,6 +81,8 @@ func run() -> void:
 	print("RELVALIIGUTUSED ",arms_list.size()," ",arms_list)
 	if not arms_list.any(func(c):return "_attack_" in c):note("ühtegi relvarünnakut ei mängitud")
 	if not arms_list.any(func(c):return "_guard_" in c):note("ühtegi kaitseliigutust ei mängitud")
+	print("LAHINGUVÄLI maha kukkunud relvi ",peak_litter," suitsupahvakuid ",peak_smoke)
+	if peak_fallen>0 and peak_litter==0:note("langenute relvad ei kukkunud maha")
 	if peak_fallen==0:note("ükski langenu ei jäänud maha")
 	if not seen_death_anim:note("surmaliigutust ei mängitud")
 	if out_dir!="" and not shots.is_empty():

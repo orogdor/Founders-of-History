@@ -64,6 +64,8 @@ func triangles(model: Node) -> int:
 
 func peak(family: String,action: String,number: int) -> float:
 	if action=="carry":return 0.3
+	if action=="cheer":return Moves.CHEER_LENGTH*0.5
+	if action.begins_with("hold_"):return 0.2
 	var keys: Array=Moves.FAMILIES[family][action][number-1]
 	if action=="carry":return 0.3
 	if action=="reload":return float(keys[1][0])
@@ -106,6 +108,11 @@ func run() -> void:
 		var poses:=[["",0,"ready"],["attack",1,"attack 1"],["attack",2,"attack 2"],["attack",3,"attack 3"],["guard",1,"guard 1"],["guard",2,"guard 2"]]
 		if Moves.FAMILIES[family].has("reload"):poses.append(["reload",1,"reload"])
 		if Moves.CARRY.has(family):poses.append(["carry",0,"carry"])
+		if OS.get_environment("FOH_WAR_POSES")!="":
+			# rivi hoiakud ja võidurõõm (sõjapidamise pildid)
+			poses=[["",0,"ready"]]
+			for hold in Moves.HOLDS.get(family,{}):poses.append(["hold_"+hold,0,hold])
+			poses.append(["cheer",0,"cheer"])
 		var models: Array=[]
 		for i in poses.size():
 			var m:=soldier(kind,weapon,row,i*7+3)
@@ -115,7 +122,7 @@ func run() -> void:
 		await process_frame
 		for i in poses.size():
 			var m: Node3D=models[i];var player: AnimationPlayer=m.get_meta("arsenal_player")
-			var name:=Moves.clip(family,"attack",1) if poses[i][0]=="" else Moves.carry_clip(family) if poses[i][0]=="carry" else Moves.clip(family,poses[i][0],poses[i][1])
+			var name:=Moves.clip(family,"attack",1) if poses[i][0]=="" else Moves.carry_clip(family) if poses[i][0]=="carry" else Moves.cheer_clip(family) if poses[i][0]=="cheer" else Moves.hold_clip(family,str(poses[i][0]).trim_prefix("hold_")) if str(poses[i][0]).begins_with("hold_") else Moves.clip(family,poses[i][0],poses[i][1])
 			check(player.has_animation(name),family+": klipp "+name)
 			check(player.has_animation(Moves.ready_clip(family)),family+": valveloleku klipp")
 			if not player.has_animation(name):continue
