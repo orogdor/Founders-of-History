@@ -102,6 +102,29 @@ func test_layers() -> void:
 	check(chemise.mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX].size()==exposed,"Removing the gown restores the complete underlayer")
 	model.free()
 
+	# Boots taper separate trouser legs. A skirt must keep its entire hem.
+	var man:=Humans.create("man",5,"",4,0,"line_infantry")
+	root.add_child(man)
+	var trousers: MeshInstance3D=man.find_child("Tailor_mil_white_trousers",true,false)
+	if trousers!=null:
+		var tucked:=trousers.find_blend_shape_by_name("tuck_high")
+		check(tucked>=0 and trousers.get_blend_shape_value(tucked)>.99,"Trousers slip inside the boot opening")
+	else:check(false,"Line infantry wears trousers")
+	man.free()
+	var woman:=Humans.create("woman",5,"",3)
+	root.add_child(woman)
+	var skirt_design:=Tailor.standard(5,"female")
+	var footwear: Dictionary=skirt_design.pieces.jalad
+	skirt_design.pieces.erase("jalad")
+	Tailor.apply(woman.get_node("Body"),skirt_design)
+	var skirt: MeshInstance3D=woman.find_child("Tailor_ind_long_skirt",true,false)
+	var before: Mesh=skirt.mesh
+	skirt_design.pieces.jalad=footwear
+	Tailor.apply(woman.get_node("Body"),skirt_design)
+	skirt=woman.find_child("Tailor_ind_long_skirt",true,false)
+	check(skirt.mesh==before,"Boots preserve every triangle of an undivided skirt")
+	woman.free()
+
 func test_training() -> void:
 	var fixture:=preload("res://tests/recruitment_fixture.json")
 	var state: Dictionary=fixture.data.cases[0].state.duplicate(true)

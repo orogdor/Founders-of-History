@@ -8,7 +8,7 @@ import json
 import struct
 from headwear import make as make_headwear
 from belts import make as make_belt
-from drape import shape, simplify, cut_options
+from drape import shape, simplify, cut_options, boot_tucks
 from copy import deepcopy
 from pathlib import Path
 
@@ -195,6 +195,9 @@ class Fitter:
         hide="" if custom else self.coverage(pos[faces])
         options={} if custom else cut_options(pos,item,slot,self.sex)
         cuts={key:{"index":i,"hide":self.coverage((pos+delta)[faces])} for i,(key,delta) in enumerate(options.items())}
+        # Fit morphs belong to the footwear, independently of the player's hem choice.
+        if not custom:
+            options.update(boot_tucks(pos,item))
         nrm=np.concatenate(normals);skin_joints=np.concatenate(joints);skin_weights=np.concatenate(weights)
         ao=np.concatenate(shading)
         if not custom:
@@ -236,7 +239,12 @@ class Fitter:
         filename=f"{item}_{self.sex}.glb"
         target=OUT/filename
         target.write_bytes(struct.pack("<4sIIII",b"glTF",2,28+len(payload)+len(blob),len(payload),0x4e4f534a)+payload+struct.pack("<II",len(blob),0x004e4942)+blob)
-        return {"file":"fitted/"+filename,"hide":hide,**({"cuts":cuts} if cuts else {})}
+        entry = {"file":"fitted/"+filename,"hide":hide}
+        if cuts:
+            entry["cuts"] = cuts
+        if not custom and slot == "feet":
+            entry["tuck"] = "tuck_high" if pos[:,1].max() > .25 else "tuck_low"
+        return entry
 
 
 if __name__=="__main__":

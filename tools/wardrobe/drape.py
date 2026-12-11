@@ -47,6 +47,40 @@ def simplify(pos,faces,budget):
     reduced=vtk_to_numpy(out.GetPolys().GetConnectivityArray()).copy().reshape(-1,3)
     return keep,reduced
 
+def boot_tucks(pos, item):
+    """Narrow a divided trouser leg at a boot opening in its unposed mesh.
+
+    Boots share a last on each body rig. Follow the centre of each trouser
+    leg by height and taper just above the opening. The continuous trouser
+    fabric can move with the knees without exposing triangle cut edges.
+    """
+    if not any(key in item for key in ("trousers", "pants", "hose", "jeans", "chinos", "stockings", "leggings")):
+        return {}
+    y = pos[:, 1]
+    shapes = {}
+    for name, rim in (("tuck_low", .15), ("tuck_high", .40)):
+        result = np.zeros_like(pos)
+        for side in (-1, 1):
+            leg = pos[:, 0] * side > 0
+            levels = np.linspace(.07, rim + .15, 16)
+            slices = []
+            for level in levels:
+                band = pos[leg & (abs(y - level) < .05)][:, [0, 2]]
+                if len(band):
+                    center = (band.max(axis=0) + band.min(axis=0)) / 2
+                    slices.append((level, *center))
+            if not slices:
+                continue
+            h, cx, cz = np.asarray(slices).T
+            # At the rim and underneath, leave room for the foot to flex.
+            fade = np.clip((rim + .12 - y[leg]) / .12, 0, 1)
+            smooth = fade * fade * (3 - 2 * fade) * .52
+            result[leg, 0] = (np.interp(y[leg], h, cx) - pos[leg, 0]) * smooth
+            result[leg, 2] = (np.interp(y[leg], h, cz) - pos[leg, 2]) * smooth
+        shapes[name] = result
+    return shapes
+
+
 def cut_options(pos,item,slot,sex):
     # Work in the panel's bind pose. Waist, armholes and cuffs stay sewn in
     # their original positions as the pattern changes below the hip.

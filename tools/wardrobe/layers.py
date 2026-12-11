@@ -34,7 +34,7 @@ def combinations(sex):
     for group in groups:
         for inside,outside in itertools.permutations(group,2):
             inner_slot,outer_slot = (SOURCE["items"][name]["slot"] for name in (inside,outside))
-            if (inner_slot == "legs" and outer_slot == "feet") or (inner_slot in ORDER and outer_slot in ORDER and ORDER[inner_slot] < ORDER[outer_slot]):
+            if inner_slot in ORDER and outer_slot in ORDER and ORDER[inner_slot] < ORDER[outer_slot]:
                 pairs.add((inside+"_"+sex,outside+"_"+sex))
     return sorted(pairs)
 
@@ -47,7 +47,8 @@ def cuts(name):
     faces = indices.astype(int)
     offsets = [(name, 0.)]
     for label,target in zip(mesh.get("extras",{}).get("targetNames",[]),mesh["primitives"][0].get("targets",[])):
-        offsets.append((name+"~"+label,glb.array(target["POSITION"])))
+        if not label.startswith("tuck_"):
+            offsets.append((name+"~"+label,glb.array(target["POSITION"])))
     output = {}
     for key,offset in offsets:
         tri = (data["POSITION"] + offset)[faces]

@@ -187,6 +187,7 @@ static func apply(model: Node3D,design: Dictionary) -> void:
 	var sex:=str(design.get("sex",app.get("sex","male")))
 	var patterns: Dictionary={}
 	var fabrics: Dictionary={}
+	var boot_tuck:=""
 	var hides_hair:=false
 	var closed_helm:=false
 	for slot: String in design.get("pieces",{}):
@@ -194,6 +195,7 @@ static func apply(model: Node3D,design: Dictionary) -> void:
 		var v:=variant(era,sex,str(piece.get("id","")))
 		if v.is_empty():continue
 		patterns[v.id]=v
+		if v.has("tuck"):boot_tuck=v.tuck
 		fabrics[v.id]=piece.get("f",v.get("f",{}))
 		hides_hair=hides_hair or bool(v.get("hides_hair",false))
 		closed_helm=closed_helm or str(v.id).begins_with("mil_great_helm_")
@@ -233,6 +235,9 @@ static func apply(model: Node3D,design: Dictionary) -> void:
 			if v.get("cuts",{}).has(cut_name):
 				var index: int=mi.find_blend_shape_by_name(cut_name)
 				if index>=0:mi.set_blend_shape_value(index,1.)
+			if not boot_tuck.is_empty():
+				var tuck_index: int=mi.find_blend_shape_by_name(boot_tuck)
+				if tuck_index>=0:mi.set_blend_shape_value(tuck_index,1.)
 			mi.set_meta("tailor_piece",id)
 			mi.set_meta("tailor_role",role)
 			if over!=null:mi.set_meta("tailor_overlay",over)
