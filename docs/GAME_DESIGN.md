@@ -45,7 +45,75 @@ Eesmärk: kirjeldada soovitud lõppmängu, mitte väita, et kõik funktsioonid o
 - Eristatakse mängijale kuuluvaid ja eraomandis elamuid. Eraomanikud võivad oma võimaluste järgi ise ehitada ja laiendada. Mängija saab määrata ehituspiiranguid.
 - Mängija ehitatud ja elanike kasutuses olev elumaja on praeguse mänguloogika järgi välja üüritud. Mängija võib pakkuda elanikele võimalust maja välja osta; pärast müüki on omanik pere.
 
-## 7. AI arendamise kohustuslikud reeglid
+## 7. Trade, ports, goods and household needs
+
+### Trade networks and merchant taxes
+
+- Cities can place one-off orders and make standing supply agreements with other cities. Independent merchants have no home city. They look for stock surpluses and unmet household demand, then choose where to buy, sell and travel. Resident merchants are separate from independent merchants.
+- A travelling merchant can cross a limited number of world tiles before resting. A town stop needs an inn, or a hotel in later eras, to provide lodging. Exact range and rest times are open balance values.
+- Each city has a tax panel with separate settings for independent merchants, visiting merchants based in another city, resident merchants and households. Visiting and independent merchants pay the applicable entry duty in gold or as a percentage of cargo. A resident merchant pays their home city's sales tax on sales made in that city, not a duty for returning home. A single visit is not taxed twice at the harbor and gate. Higher household taxes reduce satisfaction.
+- Cities start with the same default schedule for each tax category. Player and AI cities can change their rates afterward. AI cities use different tax strategies. An AI trade hub can prefer low duties to attract traffic, while another city can prioritize immediate revenue. Exact tax rates are open.
+- A trade city emerges from sustained trade and redistribution, not from assigning it a label. A small river or coastal settlement can become a hub when routes, docks, exchanges, labor, lodging and taxes make it worth stopping. A proposed city view shows sources, destinations and why merchants choose that stop.
+
+### Docks, freight and fishing
+
+- A harbor starts with a player-built dock, not a combined harbor building. Ships can load and unload at a bare dock more slowly. An optional harbor master's office enables harbor duty collection and staffed unloading jobs. Assigned workers shorten unloading, and the detail view shows workers physically carrying cargo ashore. Cargo enters city stock as it is unloaded. The same simulation continues offscreen.
+- New ships are built in a separate shipyard. The harbor master handles repairs to existing ships. A fisher can build their own small boat beside the fishing hut, where it may be stored against the wall. A separate boathouse is deferred.
+- A small settlement can exchange cargo at a spot beside its market. Larger cities use a separate trade yard for bulk exchange and a market for household purchases. A port can feed the yard or warehouse and then the market or onward transport. Navigable larger rivers support fishing boats and trade boats, with trade boats serving constructed docks.
+- Stone Age: spear fishing from riverbanks and coasts, with a much slower yield than later boat fishing. Bronze Age: add rod fishing from small boats on the sea and larger rivers, while keeping spear fishing. Iron Age: retain Bronze Age methods. Medieval: add nets for substantially greater yields. Renaissance: improve net fishing further. Exact catch rates and upgrade details remain open.
+
+### Household needs and production
+
+- The quantity of basic food and the variety of goods are tracked separately. High satisfaction requires regular household access to different kinds of goods at the market. Unsold stock in a warehouse is not household access. Food and other goods do not spoil.
+- Stone Age high-satisfaction target: two basic foods. Bronze Age: three basic foods, one clothing material and two distinct luxuries. Iron Age: at least four basic foods, two clothing materials with a third as a bonus, and three distinct luxury foods. From the Medieval era onward the target rises. Three clothing materials become the Medieval baseline, with the emphasis shifting toward luxury variety in later eras. Detailed later-era counts are balance proposals.
+- When a product has both a raw and a processed form, both can be traded separately. For example, grapes are ordinarily cheaper per comparable unit than wine. A city can buy grapes for direct consumption, purchase finished wine for immediate distribution, or import grapes and send them to a local winery. That winery turns the grapes into wine the city can sell locally or export. Prices still respond to local supply and demand. The goods have separate stocks, prices, uses and production unlocks.
+- A raw good can meet a household need directly only if it has an actual direct use in that form. The same stock can instead be spent as a production input. For example, households can eat grapes as a basic food, or a winery can consume those grapes to make wine, a separate luxury good. Do not count the same units as both consumed by households and processed. A good with no direct household use, such as raw amber, remains a tradable production input and does not satisfy a household need until processed into a usable good such as jewelry. Closely related grades of one finished product do not count as separate luxuries merely to inflate variety. Different goods, such as cinnamon and cloves, can count separately.
+- New processing buildings or production lines should match their role. These are candidate names and recipes, not fixed costs or production rates.
+
+| Tradable input | Processing building or line | Tradable output |
+| --- | --- | --- |
+| Grapes | Winery | Wine |
+| Milk | Cheese dairy | Aged cheese |
+| Honey | Meadery | Mead |
+| Olives | Oil press | Olive oil |
+| Flax, wool, cotton or raw silk | Weaving workshop and, where appropriate, dyehouse | Linen, wool cloth, cotton cloth or silk fabric |
+| Amber, precious stones and precious metals | Jeweler | Jewelry |
+| Sugarcane | Sugar mill or refinery | Cane sugar |
+| Cacao | Chocolate workshop, later factory | Chocolate drink, later solid chocolate |
+| Limestone, granite or marble | Stonecutter | Cut stone or polished slabs for suitable buildings |
+
+### City needs panel
+
+- Show available distinct goods against each current-era variety target. Let the player expand each row to see which goods count and which alternatives could fill the deficit. If a revealed neighbor offers a suggested good and trade is permitted, let the player open an import order directly from the panel.
+- The panel reflects goods actually available to households. The example's suggestions are interchangeable eligible goods, not mandatory recipes or unique prerequisites.
+- Approved illustrative example for Iron Age Uduoru:
+
+| City needs | Available / target | Goods available |
+| --- | --- | --- |
+| Basic food | 4 / 4 | Grain, fish, berries, grapes |
+| Clothing materials | 2 / 2 | Linen, wool cloth |
+| Luxury food | 1 / 3 | Wine |
+
+English status text: **Needs 2 more luxury foods for high satisfaction.** Suggested imports: **Aged cheese** and **Black pepper**, when available from a known trade partner.
+
+### Goods by era
+
+The list is a design catalogue, not a claim that every culture historically adopted each item at the same time. Local goods depend on geography, climate and technology. Remote markets also need a viable route. Earlier goods remain in circulation. Future-era examples and exact unlock technologies remain open for balancing.
+
+| Era | Foods, drinks and spices | Clothing materials | Other luxuries and valuable materials |
+| --- | --- | --- | --- |
+| Stone Age | Wild honey, hazelnuts, wild berries, regional grapes and early wine. No mandatory luxuries. | Hides and furs, without a separate clothing-material requirement. | Shell jewelry, bone carvings, ochre, obsidian, flint, limestone, granite. |
+| Bronze Age | Wider wine trade, mead, aged cheese, dried figs, dates, olives and olive oil. | Linen, wool cloth, soft leather. | Amber, gold and silver jewelry, cut gems, lapis lazuli, colored glass beads, painted pottery, salt. |
+| Iron Age | Imported black pepper and ginger, seasoned olives, spiced fish sauce, sweet wine, almond pastries. | Fine wool, dyed linen, regional cotton, rare imported silk. | Blown glass, silverware, enameled jewelry, mosaic stone, polished marble, purple dye. |
+| Medieval | Cinnamon, cloves, nutmeg, saffron, cane sugar, marzipan, spiced wine, candied fruit. | Velvet, brocade, fine dyed wool, more widely traded silk. | Fine carpets, imported porcelain, stained glass, decorated manuscripts, pearls, scented oils, dyes. |
+| Renaissance | Cacao and cacao drink, vanilla, chili, pineapple and cashews on intercontinental routes. Coffee and tea as late-era arrivals in distant markets. | Printed cotton, lace, fine silk satin. | Large mirrors, fine glassware, perfume, mechanical clocks, lacquered furniture. |
+| Industrial | Chocolate bars, milk chocolate, candies, canned tropical fruit, specialty preserves, bottled soft drinks. | Machine-woven fine cloth, merino wool, late-era viscose. | Crystal glass, porcelain sets, pianos, pocket watches, cameras, rubber goods, synthetic dyes. |
+| Modern | Specialty coffee, regional cheeses and wines, premium chocolate, ice cream, gourmet foods. | Nylon, polyester, technical fabrics, fine cashmere. | Consumer electronics, designer furniture, premium cosmetics, audio equipment, composites and carbon fiber. |
+| Future | Cultivated gourmet foods, rare greenhouse crops, precision-fermented cheeses and flavorings. | Self-repairing fabric, temperature-regulating textiles and biofibers. | Smart glass, luminous ceramics, engineered biocomposites, customizable jewelry and orbit-made rarities. |
+
+Bananas are a regional tropical food, not a globally synchronized unlock. Initial trade-region examples are a northern coast exporting salt, amber and wool, warm valleys exporting grapes, wine, olives and figs, and eastern routes offering silk and pepper.
+
+## 8. AI arendamise kohustuslikud reeglid
 
 - Enne muudatust kontrolli käesoleva juhendi vastavat peatükki ja sõltuvaid süsteeme.
 - Ära muuda kinnitatud visiooni ega lisa lahtistele süsteemidele omavoliliselt lõplikke reegleid.
@@ -53,7 +121,7 @@ Eesmärk: kirjeldada soovitud lõppmängu, mitte väita, et kõik funktsioonid o
 - Kontrolli muudatuse järel mänguloogikat, salvestamist, jõudlust, visuaalset sobivust ja ajastukohasust.
 - Kirjelda tehtud muudatus, testid, võimalikud vastuolud ja küsimused. Dokumenti uuendatakse alles pärast otsuse kinnitamist.
 
-## 8. Lahtised otsused ja järgmine arutelu
+## 9. Lahtised otsused ja järgmine arutelu
 
 - Orkidega kauplemise ja looduse hoidmise kaudu suhete parandamise täpsed mehhanismid.
 - Krundi joonistamise kasutajaliides, hoonete genereerimise algoritm, eraomanike ehitamise majanduslikud piirangud.
