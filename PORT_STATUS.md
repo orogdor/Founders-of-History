@@ -363,3 +363,12 @@ Metsikud koletised elavad nüüd oma pesa ümber loomulikumalt (`scripts/mythic_
 - Kivigargui magab ja ärkab vahel.
 
 Kontrolliti testidega `mythic_beast_life` (kahe mängupäeva plaanid on pidevad, klipid on olemas, jaht vahel õnnestub ja vahel mitte, hunt ei lähe vette) ja `mythic_beast_view`. Viimases loodi päris maailm ning avati hundi, grifooni, harpia, draakoni, ükssarviku ja sookolli pesa. Läbisid ka `mythic_world`, `mythic_activity_showcase` ja `mythic_assets`. Kas koletised peaksid mängu ulukeid päriselt vähendama, on veel lahtine otsus.
+
+Orkide, goblinite ja trollide liikumine külas on loomulikum (`scripts/mythic_villager_motion.gd`, `docs/MYTHIC_VILLAGES.md`). Muudatus on ainult välimuses ja päevakava jäi samaks.
+
+- Igaühel on oma tempo. Paigalt kiirendatakse ja sihtkoha ees pidurdatakse, ning kõnniklipp järgib tegelikku kiirust.
+- Kõndijad hoiavad üksteisest vahet.
+- Kohale jõudes seisatatakse hetk ja istumast tõustakse enne minekut.
+- Lõkke ääres vaatavad kuulajad rääkijat ja rääkija vaatab kuulajaid. Kõndija heidab pilgu möödujale.
+
+Inimesed vaatavad seistes, istudes, süües ja valvates aeg-ajalt kõrvale. Kõndijad vaatavad harvem ja töö ajal ei vaadata kõrvale (`scripts/human_motion.gd`, `glance`). Kontrolliti testidega `mythic_villager_motion`, `mythic_village_behaviour` (päris maailm, orkide ja goblinite küla), `mythic_village_view`, `mythic_village_identity_view`, `mythic_activity_schedule`, `mythic_world`, `human_animations`, `human_routines`, `hc_soldier_motion` ja `settlement_residents`. Pilgu tõttu kasvas `human_motion_bench` 150 lähedal oleva inimese kohta 3,9 ms-lt 4,8 ms-le kaadris. Androidis ei ole mõõdetud.
