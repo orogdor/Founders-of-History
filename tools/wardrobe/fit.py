@@ -7,6 +7,7 @@ import base64
 import json
 import struct
 from headwear import make as make_headwear
+from preserved_textiles import ITEMS as PAINTED
 from belts import make as make_belt
 from drape import shape, simplify, cut_options, boot_tucks
 from copy import deepcopy
@@ -59,6 +60,14 @@ def blend(points, joints, weights, matrices, offsets):
     return ((aligned+offsets[joints])*weights[:,:,None]).sum(axis=1)
 
 
+def face_skin(body, part, triangles):
+    # A ray from the underside of the chin can reach a shirt even though
+    # the chin is above its neckline. A turned head must keep that skin.
+    head = body.bind()[0].index("head")
+    weights = (part["WEIGHTS_0"] * (part["JOINTS_0"] == head)).sum(axis=1)
+    return weights[triangles].max(axis=1) > .10
+
+
 class Fitter:
     def __init__(self, sex):
         body = "man" if sex=="male" else "woman"
@@ -87,6 +96,7 @@ class Fitter:
         _, hc, faces = next(self.hc.parts())
         self.hc_positions = hc["POSITION"]
         self.centers = hc["POSITION"][faces].mean(axis=1)
+        self.face_skin = face_skin(self.hc,hc,faces)
         self.normals = unit(hc["NORMAL"][faces].mean(axis=1))
         # Smooth displacement between the two body surfaces. Normals in the
         # search metric keep the front and back of a thin limb separate.
@@ -116,7 +126,7 @@ class Fitter:
         pos += (self.shift[index]*weights[:,:,None]).sum(axis=1)/weights.sum(axis=1)[:,None]
         return pos+normal*.004, normal
 
-    def coverage(self, triangles):
+    def coverage(self, triangles, covers_head=False):
         # Test short outward rays from HC skin triangles against the garment.
         # Openings at a collar or sleeve naturally leave the underlying skin.
         tree = cKDTree(triangles.mean(axis=1))
@@ -133,6 +143,7 @@ class Fitter:
         v = (direction*q).sum(axis=2)*inv
         t = (b*q).sum(axis=2)*inv
         hidden = ((abs(det)>1e-9)&(u>=0)&(v>=0)&(u+v<=1)&(t>=-.025)&(t<.22)).any(axis=1)
+        if not covers_head:hidden &= ~self.face_skin
         keys=np.unique(np.rint(self.centers[hidden]*1000).astype("<i2"),axis=0)
         return base64.b64encode(keys.tobytes()).decode()
 
@@ -159,6 +170,7 @@ class Fitter:
         for node in doc["nodes"]:
             node.pop("mesh",None);node.pop("skin",None)
         positions=[];normals=[];joints=[];weights=[];shading=[];indices=[];count=0
+        paint_uv=[]
         names=self.hc.bind()[0]
         custom=make_headwear(item,self.sex,names.index("head"))
         if item=="med_belt_pouch":
@@ -186,15 +198,16 @@ class Fitter:
             src = GLB(PEOPLE / f"clothes/{item}/{self.body}.glb")
             for _,part,faces in src.parts():
                 pos,normal=self.fit(part)
+                if item in PAINTED:paint_uv.append(part["TEXCOORD_0"])
                 pos=shape(pos,normal,item,slot,self.sex)+normal*lift
                 positions.append(pos);normals.append(normal);joints.append(self.joint_map[part["JOINTS_0"]])
                 weights.append(part["WEIGHTS_0"]);indices.append(faces.astype(int)+count);count+=len(pos)
                 shading.append(part["COLOR_0"][:,0] if "COLOR_0" in part else np.ones(len(pos)))
         pos=np.concatenate(positions);faces=np.concatenate(indices)
         # Bake coverage before decimation along the original, finely sampled cut.
-        hide="" if custom else self.coverage(pos[faces])
+        hide="" if custom else self.coverage(pos[faces],slot=="head")
         options={} if custom else cut_options(pos,item,slot,self.sex)
-        cuts={key:{"index":i,"hide":self.coverage((pos+delta)[faces])} for i,(key,delta) in enumerate(options.items())}
+        cuts={key:{"index":i,"hide":self.coverage((pos+delta)[faces],slot=="head")} for i,(key,delta) in enumerate(options.items())}
         # Fit morphs belong to the footwear, independently of the player's hem choice.
         if not custom:
             options.update(boot_tucks(pos,item))
@@ -206,6 +219,7 @@ class Fitter:
             keep,faces=simplify(pos,faces,budget)
             pos,nrm,skin_joints,skin_weights,ao=(v[keep] for v in (pos,nrm,skin_joints,skin_weights,ao))
             options={key:delta[keep] for key,delta in options.items()}
+            if paint_uv:paint_uv=np.concatenate(paint_uv)[keep]
         # Distances to actual cut edges drive hems and stitches in the shader.
         _,unique=np.unique(np.rint(pos*100000).astype(int),axis=0,return_inverse=True)
         welded=unique[faces]
@@ -221,7 +235,7 @@ class Fitter:
         colors[:,3]=(pos[:,1]-pos[:,1].min())/max(np.ptp(pos[:,1]),.001)
         attributes={k:add(np.asarray(v),t,c) for k,v,t,c in [
             ("POSITION",pos,"VEC3",5126),("NORMAL",nrm,"VEC3",5126),
-            ("TEXCOORD_0",uv,"VEC2",5126),("TEXCOORD_1",np.column_stack((dist,uv[:,0]+uv[:,1])),"VEC2",5126),
+            ("TEXCOORD_0",uv,"VEC2",5126),("TEXCOORD_1",paint_uv if item in PAINTED else np.column_stack((dist,uv[:,0]+uv[:,1])),"VEC2",5126),
             ("COLOR_0",colors,"VEC4",5126),("JOINTS_0",skin_joints,"VEC4",5123),("WEIGHTS_0",skin_weights,"VEC4",5126)]}
         prim={"attributes":attributes,"indices":add(faces.ravel(),"SCALAR",5123 if len(pos)<65536 else 5125),"material":0}
         doc["materials"]=[{"name":"Cloth","doubleSided":True}]

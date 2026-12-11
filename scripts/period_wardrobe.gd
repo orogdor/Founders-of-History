@@ -55,6 +55,7 @@ static func military(kind: String,era: int,team: Color,issue: String="standard",
 		set_item(design,item,item)
 		var pattern: Dictionary=BOOK.data.items[item]
 		var f: Dictionary=design.pieces[item].f
+		if era==0 and item=="mil_team_sash":f.mat="bast"
 		var dyed:=rules.pigment(team)
 		if bool(pattern.get("team",false)):f.c1="#"+dyed.to_html(false)
 		f.wear=.26 if grade=="mobilized" else .05 if grade=="elite" else .13

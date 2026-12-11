@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 from panels import STYLES, style
+from preserved_textiles import ITEMS as PAINTED
 
 # Separate compatible combinations for the two mannequin shapes. The civilian
 # editor can combine individual patterns; a whole issued order supersedes these.
@@ -82,11 +83,15 @@ def cloth(item, info):
     palette=["#"+c for c in info.get("tints",[])] or ["#365a80"]
     pattern={"brocade":"diamond","herringbone":"herring","plaid":"plaid","stripe":"stripes",
              "mail":"mail","quilted":"quilted","camo":"camouflage"}.get(material,"plain")
+    if item in PAINTED:
+        fabric={"mhc_viking_tunic":"iron","mhc_viking_pants":"wool","mhc_viking_boots":"leather"}[item]
+        palette=[{"mhc_viking_tunic":"#68645c","mhc_viking_pants":"#78553e","mhc_viking_boots":"#865d3e"}[item]]
     accent=palette[1] if len(palette)>1 else "#5a574d"
     if pattern=="camouflage":palette=["#626743"];accent="#39463b"
     return {"mat":fabric,"pat":pattern,"c1":palette[0],"c2":accent,"c3":"#948975",
             "scale":.014 if pattern=="mail" else .092 if pattern=="camouflage" else .065 if pattern in ["plaid","diamond"] else .034,
             "cutDetail":STYLES.index(style(item,info["slot"]))+1,
+            **({"paint":PAINTED.index(item)+1} if item in PAINTED else {}),
             "stitch":"none",
             "wear":.12}
 

@@ -17,6 +17,12 @@ func _initialize():run.call_deferred()
 
 func run() -> void:
 	Tailor.data()
+	for item: String in Tailor.Wardrobe.BOOK.data.items:
+		var fabric: Dictionary=Tailor.Wardrobe.BOOK.data.items[item].f
+		check(Tailor.tables().materials.has(fabric.mat),"Known material for "+item)
+	var iron_foot:=Tailor.Wardrobe.military("infantry",2,Color.BISQUE)
+	var mail: Dictionary=iron_foot.pieces.mhc_viking_tunic.f
+	check(mail.mat=="iron" and Tailor.material_for(mail).get_shader_parameter("uPaint")==1,"Historic mail and textile use the source costume painting")
 	for era in 7:
 		var age_units: Array=Humans.config().units.keys().filter(func(k):return int(Humans.config().units[k].era)==era)
 		for kind: String in age_units:

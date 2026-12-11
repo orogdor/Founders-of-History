@@ -28,3 +28,6 @@ Rätsepa sobitatud rõivaste lähteks on projekti MPFB2 riided ja HC-kehad. Uued
 
 
 Rauaaja jalaväe ja ratsaväe avatud pronkskiivri kuju lähtub Walters Art Museumi etruski Negau-tüüpi eksemplarist, 5. sajand eKr, inventarinumber 54.167. Renessansi morioni harja, ülespööratud serva ja neetide eeskuju on Saksi kuurvürsti kaardiväe kiiver aastatest 1586–1591, inventarinumber 51.472. Mõlema mängumudeli geomeetria on joonistatud projekti jaoks. [Negau kiiver](https://purl.thewalters.org/art/54.167) · [Morion](https://purl.thewalters.org/art/51.472) · [Muuseumi avatud kataloog](https://github.com/WaltersArtMuseum/api-thewalters-org/blob/master/art.csv)
+
+
+Rauaaja jalaväe kuue, pükste ja saabaste maalingud pärinevad projekti MakeHumani CC0-kollektsioonist. Mäng kasutab nende algset tekstuuripaigutust. Skript `tools/wardrobe/preserved_textiles.py` koondab kolm maalingut ühele tekstuurile ja eristab kuue rõngaskoe selle all olevast kangast.

@@ -229,7 +229,7 @@ static func dress(root: Node3D,era: int,job:="") -> void:
 			var issue:=str(root.get_meta("human_issue","standard"))
 			var grade:=str(root.get_meta("human_grade","standard"))
 			var kit: Dictionary=root.get_meta("human_kit",{})
-			if (not kit.is_empty() or era>=3 or issue!="standard" or grade!="standard" or kind in ["stone_guard","axeman","bronze_cavalry","javelinman"]) and Tailor.Wardrobe.BOOK.data.army.has(kind):
+			if Tailor.Wardrobe.BOOK.data.army.has(kind):
 				Tailor.data()
 				Tailor.apply(model,Tailor.Wardrobe.military(kind,era,team_color(maxi(0,team)),issue,grade,kit))
 			else:HC.dress(model,str(HC.UNIT_OUTFITS.get(kind,"")),false,team)
