@@ -66,6 +66,8 @@ func peak(family: String,action: String,number: int) -> float:
 	if action=="carry":return 0.3
 	if action=="cheer":return Moves.CHEER_LENGTH*0.5
 	if action.begins_with("hold_"):return 0.2
+	if action=="tired":return Moves.TIRED_LENGTH*0.45
+	if action=="waver":return 0.55
 	var keys: Array=Moves.FAMILIES[family][action][number-1]
 	if action=="carry":return 0.3
 	if action=="reload":return float(keys[1][0])
@@ -113,6 +115,9 @@ func run() -> void:
 			poses=[["",0,"ready"]]
 			for hold in Moves.HOLDS.get(family,{}):poses.append(["hold_"+hold,0,hold])
 			poses.append(["cheer",0,"cheer"])
+		if OS.get_environment("FOH_MOOD_POSES")!="":
+			# sõdurite meeleolu: valvel, väsinud, kõikuv moraal (pilk üle õla)
+			poses=[["",0,"ready"],["tired",0,"tired"],["waver",0,"waver"]]
 		var models: Array=[]
 		for i in poses.size():
 			var m:=soldier(kind,weapon,row,i*7+3)
@@ -122,7 +127,7 @@ func run() -> void:
 		await process_frame
 		for i in poses.size():
 			var m: Node3D=models[i];var player: AnimationPlayer=m.get_meta("arsenal_player")
-			var name:=Moves.clip(family,"attack",1) if poses[i][0]=="" else Moves.carry_clip(family) if poses[i][0]=="carry" else Moves.cheer_clip(family) if poses[i][0]=="cheer" else Moves.hold_clip(family,str(poses[i][0]).trim_prefix("hold_")) if str(poses[i][0]).begins_with("hold_") else Moves.clip(family,poses[i][0],poses[i][1])
+			var name:=Moves.clip(family,"attack",1) if poses[i][0]=="" else Moves.carry_clip(family) if poses[i][0]=="carry" else Moves.cheer_clip(family) if poses[i][0]=="cheer" else Moves.tired_clip(family) if poses[i][0]=="tired" else Moves.waver_clip(family) if poses[i][0]=="waver" else Moves.hold_clip(family,str(poses[i][0]).trim_prefix("hold_")) if str(poses[i][0]).begins_with("hold_") else Moves.clip(family,poses[i][0],poses[i][1])
 			check(player.has_animation(name),family+": klipp "+name)
 			check(player.has_animation(Moves.ready_clip(family)),family+": valveloleku klipp")
 			if not player.has_animation(name):continue
