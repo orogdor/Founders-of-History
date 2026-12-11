@@ -410,3 +410,15 @@ Inimeste linnas on nüüd koduloomad (`scripts/town_animals.gd`, `docs/TOWN_ANIM
 - Umbes igal kolmandal majal lebab ukse ees koer. Ta tõuseb möödujat vaatama ja käib vahel hoovis ringi.
 
 Kontrolliti testiga `town_animals` (rauaaja salvestusest avati mängija linn) ja pildiga. Uus mõõteproov `street_usage` näitab, kui suur osa kõndimisest toimub tallatud tänaval ja kui kaugel on hoonete uksed lähimast tänavast.
+
+Kivi- ja pronksiaja tornid ja väravad on tehtud uuesti ajaloolise eeskuju järgi. Kirjeldus ja mõõdud on failis `docs/WALL_CONSTRUCTION.md`, osas „Towers and gates rebuilt“.
+
+- **Kiviajal saab ehitada ainult väikest vahitorni.** See kehtib mängijale, AI kaitseplaanile, AI tavaehitusele ja Uduoru algusele. Salvestustes olevad vanad suured tornid jäävad alles.
+- **Väike vahitorn on nüüd väiksem.** Jalam on 2,8 × 2,6 m (enne 3,7 × 3,6 m) ja platvormil on kuus kaitsjakohta (enne kaheksa). Müüri väljalõige, navigeerimise jalajälg ja kaitsjate kohad on muudetud samaga kokku.
+- **Kiviaja vahitorn on ainult puidust.** Sellel on koorega postid, jalamil vitsaaed, punutud rinnatis, väike õlgkatus, köiega seotud redel, kariloomakolp ja tõrvikud.
+- **Pronksiaja puittorn** on alt nurkadest ristuvatest palkidest, peal on lõhestatud laudadest rinnatis ja õlgkatus. Hilisematel ajastutel on katus laastudest.
+- **Pronksiaja kivitorn on nuraag.** Väljaulatuvat rinnatist kannavad konsoolkivid, peal on lame terrass, silluse kohal on kergendusaken.
+- **Väravad:** Lõvivärava moodi pronksiaja värav, kiviaja kivivärav menhiridega ja nikerdatud postidega palkväravad.
+
+Kontrolliti testidega `stone_age_watchtower` (uus), `wall_construction`, `wall_security`, `historic_city_layout`, `walled_town_density`, `ai_perimeter`, `ai_town_growth`, `build_placement_guide`, `uduoru_opening -- watch` ja lahingutestidega. Välimust kontrolliti testi `fortification_showcase` piltidelt, nii lähedalt kui ka kauge mudeliga.
+

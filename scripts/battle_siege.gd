@@ -119,13 +119,14 @@ static func fortify(battle: Dictionary,city: Dictionary,state: Dictionary) -> vo
   for saved in building.get("towerGuards",[]):
    var slot:=int(saved.slot);var source: int=-100000-int(index)*5-slot
    var spawn:=FortProfile.world_point(Vector2((slot-2)*.8,0),building)
-   var visual_version:=2 if FortProfile.small_tower(building) else 1
+   # 3: väike torn sai väiksema platvormi, vanad salvestatud kohad paigutatakse ümber.
+   var visual_version:=3 if FortProfile.small_tower(building) else 1
    if FortProfile.small_tower(building):
     var rank:=Walk.rank_point(building,slot,5);spawn=Vector2(rank.x,rank.z)
    if int(saved.get("fortificationVisualVersion",0))!=visual_version:
     if not saved.get("groundPatrolV1757",false):
      saved.elevation=height
-     if visual_version==2:saved.x=spawn.x;saved.z=spawn.y
+     if visual_version>=2:saved.x=spawn.x;saved.z=spawn.y
     saved.fortificationVisualVersion=visual_version
    var ground_patrol:=bool(saved.get("groundPatrolV1757",false));var x:float=spawn.x if ground_patrol else float(saved.get("x",spawn.x));var z:float=spawn.y if ground_patrol else float(saved.get("z",spawn.y));var elevation:float=height if ground_patrol else float(saved.get("elevation",height))
    var men:=[]

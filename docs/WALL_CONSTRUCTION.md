@@ -101,3 +101,91 @@ clear. Normal and custom towers retain their dimensions. Compact guard slots,
 patrol limits and saved guard positions follow the resized deck; five guards
 remain active. Body clearance, the front doorway and saved guard migration are
 covered by geometric and simulation checks, alongside native-game placement QA.
+
+## Towers and gates rebuilt for the Stone and Bronze Ages (2026-12-11)
+
+Decision confirmed by the player: **the Stone Age builds only the small
+watchtower.** The size toggle (T) stays on *Väike* until the Bronze Age and
+explains why. AI defence plans, the general AI builder and the Uduoru opening
+create the small tower as well (`FortificationProfile.watchtower_tier` /
+`apply_watchtower_era`, applied only when a tower is created). Large Stone Age
+towers that already exist in saves are kept.
+
+The small watchtower is also physically smaller:
+
+| | before | now |
+| --- | --- | --- |
+| base footprint | 3.7 × 3.6 m | 2.8 × 2.6 m |
+| deck (rim) | 3.2 × 3.0 m | 2.6 × 2.3 m |
+| guard places on the deck | 8 (4 × 2) | 6 (3 × 2); five guards are still posted |
+| wall cut-out radius | 1.65 m | 1.2 m |
+| navigation footprint | 2.65 × 3.6 | 2.2 × 3.1 |
+
+The deck height (2.1 m), cost, health and staffing are unchanged. Saved guard
+positions on small towers move to the new deck (`fortificationVisualVersion` 3).
+
+All timber towers are new models (`scripts/timber_towers.gd`); dimensions still
+come from `timber_tower_layout`:
+
+- **Stone Age lookout:** slender bark-covered posts with stones packed around
+  their feet, a low wattle fence at the foot, cross-braces, a split-pole deck,
+  a wattle parapet with a lashed top rail and a small thatch roof. It also has
+  a lashed pole ladder, a cattle skull on the parapet, a hide drying on the
+  side and two torches. It is built from wood, withies, hide and straw only.
+- **Bronze Age and later:** the lower storey is horizontal logs with crossing
+  corner ends (Blockbau) on a stone sill. It has a hewn door frame, a deck with
+  projecting beam ends and a cleft-plank parapet. Bronze Age towers have a
+  thatched roof and bronze shields; later eras use wooden shingles.
+
+Stone towers (`round_tower` in `fortification_models.gd`):
+
+- **Stone Age:** a Jericho-style dry fieldstone tower. It has a flat top and a
+  low stone parapet; there is no thatch or stake ring, which nothing attests.
+  Stone fortifications unlock in the Bronze Age, so this model appears only in
+  old saves.
+- **Bronze Age:** a nuraghe built of cyclopean courses. The door has a lintel
+  and a relieving window, and there are slit windows. Long corbels carry a
+  projecting parapet around a flat terrace that holds an unlit beacon pile.
+  The earlier cone roof was removed.
+- The small Bronze Age tower (`bronzeWall`) is built at its real 2.25 m radius
+  instead of being squeezed sideways.
+
+Gates and walls of the Stone and Bronze Ages:
+
+- Stone Age stone walls use dry fieldstone and Bronze Age walls use cyclopean
+  blocks; later eras keep ashlar.
+- The Stone Age parapet is a low stone breastwork with a stake fence; it has no
+  merlons.
+- The Stone Age stone gate has a log lintel and deck, a stake breastwork, a
+  cattle skull and two standing stones with torches.
+- The Bronze Age gate follows the Lion Gate: a monolithic lintel, a relieving
+  triangle with a relief, horns of consecration and torches.
+- Timber gates have plank leaves with braces, carved gateposts with rope
+  rings and stone footings.
+
+Validation:
+
+- `tests/stone_age_watchtower.gd` covers the era rule for players and the AI.
+  It also checks the AI defence plan in the Stone Age, the small footprint,
+  the six guard places and the lookout's size.
+- `tests/wall_construction.gd` now reads compact guard places and the wall
+  cut-out from the profile. All 1502 checks pass.
+- These tests also pass: `wall_security`, `historic_city_layout`,
+  `walled_town_density`, `ai_perimeter`, `ai_town_growth`,
+  `build_placement_guide`, `household_lots`, `economy_balance`,
+  `settlement_residents`, `mythic_world`, `battle_targeting`, `battle_full`
+  and `uduoru_opening -- watch`. The Uduoru tower is built small and keeps the
+  route safe.
+- `tests/fortification_showcase.gd` renders 18 scenes, including outside views
+  and the far LOD with `far`.
+
+Triangle counts (near / far):
+
+| | before | now |
+| --- | --- | --- |
+| small Stone Age tower | 6.4k / 2.6k | 8.8k / 1.2k |
+| large Bronze Age tower | 10.8k / 3.4k | 11.0k / 3.2k |
+| Bronze Age stone tower | 3.3k / 0.5k | 3.3k / 0.5k |
+
+Fortification posts no longer build hidden end caps, so palisades are cheaper:
+2.1k / 0.8k became 1.7k / 0.6k.

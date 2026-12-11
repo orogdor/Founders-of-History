@@ -9,7 +9,10 @@ const DARK=5
 const ROOF=8
 const ROPE=9
 const FLAME=14
-const BLUE_WOOD=15
+const STONE=0
+const CAP=3
+const THATCH=10
+const HIDE=12
 const Profile=preload("res://scripts/fortification_profile.gd")
 
 static func variation(seed:float) -> float:
@@ -17,11 +20,14 @@ static func variation(seed:float) -> float:
 
 static func post(b,at:Vector3,height:float,radius:float,detail:bool,pointed:=false) -> void:
 	if height<.02:return
+	# Alumine ots on maas või talal ja teravatipulise palgi ülemine ots on tipu all peidus,
+	# seega neid kaasi ei ehitata.
 	var timber:=CylinderMesh.new();timber.radial_segments=7 if detail else 4;timber.rings=1
 	timber.height=height;timber.top_radius=radius*.94;timber.bottom_radius=radius
+	timber.cap_bottom=false;timber.cap_top=not pointed
 	b.primitive(WOOD,timber,Transform3D(Basis.IDENTITY,at+Vector3(0,height*.5,0)))
 	if pointed:
-		var tip:=CylinderMesh.new();tip.radial_segments=timber.radial_segments;tip.rings=1
+		var tip:=CylinderMesh.new();tip.radial_segments=timber.radial_segments;tip.rings=1;tip.cap_top=false;tip.cap_bottom=false
 		tip.height=radius*2.9;tip.top_radius=0;tip.bottom_radius=radius*.94
 		b.primitive(WOOD,tip,Transform3D(Basis.IDENTITY,at+Vector3(0,height+tip.height*.5,0)))
 
@@ -122,6 +128,68 @@ static func roof(b,half:Vector2,eave:float,peak:float,detail:bool) -> void:
 		for x in [-half.x,half.x]:
 			for z in [-half.y,half.y]:b.bar(WOOD,Vector3(x,eave+.025,z),Vector3(0,peak+.035,0),.055,5)
 
+## Kariloomakolp ehk bukraanium (sarvedega kolp) kaitsemärgina ukse või värava kohal.
+static func bucranium(b,at:Vector3,size:float) -> void:
+	b.color=Color(1.08,1.04,.96)
+	var skull:=SphereMesh.new();skull.radius=.13*size;skull.height=.3*size;skull.radial_segments=8;skull.rings=5
+	b.primitive(CAP,skull,Transform3D(Basis.IDENTITY.scaled(Vector3(1.,1.15,.55)),at))
+	var snout:=SphereMesh.new();snout.radius=.08*size;snout.height=.2*size;snout.radial_segments=7;snout.rings=4
+	b.primitive(CAP,snout,Transform3D(Basis.IDENTITY.scaled(Vector3(.9,1.3,.6)),at+Vector3(0,-.17*size,.02)))
+	b.color=Color(.16,.13,.1)
+	for side in [-1,1]:b.box(DARK,at+Vector3(side*.055*size,.01*size,.075*size),Vector3(.05*size,.05*size,.02))
+	b.color=Color(1.,.95,.84)
+	for side in [-1,1]:
+		var base:=at+Vector3(side*.11*size,.07*size,0)
+		var mid:=base+Vector3(side*.2*size,.06*size,.03)
+		b.bar(CAP,base,mid,.035*size,5)
+		b.bar(CAP,mid,mid+Vector3(side*.08*size,.2*size,.02),.025*size,5)
+	b.color=Color.WHITE
+
+## Neljakandiline õlgkatus (kõrred jooksevad mööda katusekallet), paksu räästaga; tipus varras.
+static func thatch_pyramid(b,half:Vector2,eave:float,rise:float,detail:bool,finial:=.8) -> void:
+	var apex:=Vector3(0,eave+rise,0)
+	var corners:=[Vector3(-half.x,eave,half.y),Vector3(half.x,eave,half.y),Vector3(half.x,eave,-half.y),Vector3(-half.x,eave,-half.y)]
+	for i in 4:
+		var p: Vector3=corners[i];var q: Vector3=corners[(i+1)%4]
+		var span:=p.distance_to(q);var slope:=Vector2(Vector2(p.x,p.z).length(),rise).length()
+		b.triangle(THATCH,p,q,apex,Vector2(0,0),Vector2(span*.5,0),Vector2(span*.25,slope*.62))
+		# paks õlgserv
+		var drop:=Vector3(0,-.28,0);var out:=Vector3(p.x,0,p.z).normalized()*.03
+		b.quad(THATCH,p+drop+out,q+drop+out,q,p,Vector2(span*.5,.18))
+		b.quad(THATCH,q+drop+out,p+drop+out,p*Vector3(.9,1,.9)+Vector3(0,.25,0),q*Vector3(.9,1,.9)+Vector3(0,.25,0),Vector2(span*.5,.2))
+	if detail:
+		b.bar(WOOD,apex-Vector3.UP*.3,apex+Vector3.UP*finial,.07,6)
+		for k in 3:b.ring(ROPE,Vector2(.1+k*.04,.1+k*.04),apex.y-.15-k*.16,.022,8)
+
+## Maakividest sokkel ümber puittorni jalami (kuivlaotud, eri suurusega kivid); ukse kohalt vaba.
+static func stone_plinth(b,half:Vector2,door:float,detail:bool) -> void:
+	if not detail:
+		for side in 4:
+			var basis:=Basis(Vector3.UP,side*PI*.5)
+			var length:=(half.x if side%2==0 else half.y)*2.
+			var depth:=half.y if side%2==0 else half.x
+			if side==0:
+				for sign_ in [-1,1]:b.box(STONE,basis*Vector3(sign_*(length*.25+door*.5),.12,depth),Vector3(length*.5-door,.42,.5),side*PI*.5)
+			else:b.box(STONE,basis*Vector3(0,.12,depth),Vector3(length,.42,.5),side*PI*.5)
+		return
+	var saved:Transform3D=b.pose
+	for side in 4:
+		var length:float=(half.x if side%2==0 else half.y)*2.+.5
+		var depth:float=(half.y if side%2==0 else half.x)+.12
+		var x:=-length*.5;var i:=0
+		while x<length*.5-.1:
+			var w:=.42+variation(side*31.+i*7.3)*.42
+			var right:=minf(x+w,length*.5)
+			var mid:=(x+right)*.5
+			if not (side==0 and absf(mid)<door+.25):
+				var h:=.32+variation(side*13.+i*3.1)*.22
+				b.pose=saved*Transform3D(Basis(Vector3.UP,side*PI*.5),Vector3.ZERO)*Transform3D(Basis.IDENTITY,Vector3(mid,-.12,depth))
+				b.color=Color.WHITE*(.76+variation(side*5.+i)*.34)
+				var hw:=(right-x)*.5-.03
+				b.stone(STONE,[Vector2(-hw,0),Vector2(hw,0),Vector2(hw*.86,h),Vector2(-hw*.9,h*.95)],.18+variation(i*2.2+side)*.12,.08,.07)
+			x=right;i+=1
+	b.pose=saved;b.color=Color.WHITE
+
 static func wall(b,length:float,y:float,tier:int,detail:bool) -> void:
 	var saved:Transform3D=b.pose
 	if tier==Profile.TIMBER_SMALL:
@@ -169,33 +237,6 @@ static func wall(b,length:float,y:float,tier:int,detail:bool) -> void:
 		for x in [-length*.4,length*.4]:post(b,Vector3(x,y,1.02),.95,.075,detail)
 
 # Shape the shaft and the pointed gallery rail from the same continuous logs.
-static func watch_log(b,foot: Vector3,top: Vector3,radius: float,band: Vector2,detail: bool,seed: float) -> void:
-	var sides:=8 if detail else 4
-	var color:=Color.WHITE*(0.78+variation(seed)*0.32)
-	var cut:=[foot.y,band.x-0.04,band.x,band.y,band.y+0.04,top.y] if detail else [foot.y,band.x,band.y,top.y]
-	var rings: Array[PackedVector3Array]=[]
-	for height: float in cut:
-		var ratio:=inverse_lerp(foot.y,top.y,height)
-		var center:=foot.lerp(top,ratio)
-		var ring:=PackedVector3Array()
-		for i in sides:
-			var angle:=TAU*float(i)/sides+seed
-			var width:=radius*lerpf(1.0,0.84,ratio)*(0.94+variation(seed+i*11.7)*0.16)
-			ring.append(center+Vector3(cos(angle)*width,0.0,sin(angle)*width))
-		rings.append(ring)
-	b.color=color
-	for j in rings.size()-1:
-		var painted:=j==(2 if detail else 1)
-		var center_z:=lerpf(foot.z,top.z,inverse_lerp(foot.y,top.y,cut[j]))
-		for i in sides:
-			var n:=(i+1)%sides
-			var outside: bool=(rings[j][n].z+rings[j][i].z)*0.5>center_z
-			b.quad(BLUE_WOOD if painted and outside else WOOD,rings[j][n],rings[j][i],rings[j+1][i],rings[j+1][n])
-	var point:=top+Vector3(0.025,radius*(2.1+variation(seed)),0.012)
-	for i in sides:
-		b.triangle(WOOD,rings[-1][(i+1)%sides],rings[-1][i],point)
-	b.color=Color.WHITE
-
 static func watch_floor(b,half: Vector2,hatch: Rect2,y: float,small_door: float,detail: bool) -> void:
 	# Cut the real opening through the floor, decking and joists.
 	var rows:=ceili(half.x*2.0/(0.245 if detail else 0.72))
@@ -240,25 +281,6 @@ static func watch_ladder(b,layout: Dictionary,y: float,detail: bool) -> void:
 			for side in [-1,1]:
 				b.bar(ROOF,Vector3(side*half_width,height,z),Vector3(side*half_width,height,z+0.075),0.022,5)
 
-static func watch_canopy(b,half: Vector2,y: float,small: bool,detail: bool) -> void:
-	var slope:=0.08 if small else 0.165
-	var count:=ceili(half.x*2.0/(0.24 if detail else 0.70))
-	var width:=half.x*2.0/count
-	b.pose=Transform3D(Basis(Vector3.RIGHT,slope),Vector3(0,y,0))
-	b.box(DARK,Vector3(0,-0.062,0),Vector3(half.x*2.0-0.045,0.11,half.y*2.0-0.10))
-	for i in count:
-		b.color=Color.WHITE*(0.75+variation(i*3.79)*0.31)
-		var depth:=half.y+((variation(i+4.0)-0.5)*0.10 if detail else 0.0)
-		var x: float=-half.x+(i+0.5)*width
-		var irregularity:=(variation(i*8.01)-0.5)*0.017 if detail else 0.0
-		b.box(ROOF,Vector3(x,irregularity,0),Vector3(width-0.012,0.11,depth*2.0))
-	b.color=Color.WHITE
-	for z in [-half.y,half.y]:
-		b.box(WOOD,Vector3(0,-0.075,z),Vector3(half.x*2.0+0.16,0.18,0.16))
-	for x in [-half.x+0.02,half.x-0.02]:
-		b.box(WOOD,Vector3(x,-0.06,0),Vector3(0.15,0.21,half.y*2.0))
-	b.pose=Transform3D.IDENTITY
-
 static func watch_torch(b,at: Vector3,detail: bool) -> void:
 	b.bar(WOOD,at-Vector3.UP*0.45,at+Vector3.UP*0.16,0.066,6 if detail else 4)
 	b.bar(DARK,at+Vector3.UP*0.05,at+Vector3.UP*0.16,0.099,6 if detail else 4)
@@ -270,75 +292,7 @@ static func watch_torch(b,at: Vector3,detail: bool) -> void:
 		# Flame shader uses the V axis from the tip down to the wick.
 		b.quad(FLAME,top-side*0.16,top+side*0.16,bottom+side*0.16,bottom-side*0.16)
 
-static func watch_tower(b,y: float,small: bool,detail: bool) -> void:
-	var layout:=Profile.timber_tower_layout(small)
-	var base: Vector2=layout.base
-	var rim: Vector2=layout.rim
-	var band:=Vector2(y*0.47,y*0.57)
-	var roof_y:=y+2.28 if small else y+2.59
-	var parapet:=0.68 if small else 0.87
-	var door: float=layout.door
-	for side in 4:
-		var rotation:=Basis(Vector3.UP,side*PI*0.5)
-		b.pose=Transform3D(rotation,Vector3.ZERO)
-		var foot_width:=base.x if side%2==0 else base.y
-		var foot_depth:=base.y if side%2==0 else base.x
-		var top_width:=rim.x if side%2==0 else rim.y
-		var top_depth:=rim.y if side%2==0 else rim.x
-		# Side doorways on the large tower meet the existing elevated wall walk.
-		var wall_passage:=not small and side%2==1
-		var counts:=ceili(foot_width*2.0/(0.30 if small else 0.36 if detail else 0.45))
-		var gap_count:=maxi(1,ceili(door/(foot_width*2.0/counts)))
-		for i in counts:
-			var position:=(i+0.5)/counts*2.0-1.0
-			var x: float=position*foot_width
-			var lean: float=position*top_width
-			var radius:=foot_width/counts*1.22
-			var top:=y+parapet+(variation(i*6.7+side*19.0)-0.5)*0.18
-			if side==0 and absf(x)<door+radius*0.8:continue
-			if wall_passage and absf(lean)<0.99:top=y-0.58
-			watch_log(b,Vector3(x,-1.05,foot_depth),Vector3(lean,top,top_depth),radius,band,detail,i*2.31+side*11.2)
-		for height in [0.18,y-0.12]:
-			var fraction:=clampf(height/y,0,1)
-			var depth:=lerpf(foot_depth,top_depth,fraction)+0.135
-			var half:=lerpf(foot_width,top_width,fraction)+0.14
-			if side==0 and height<2.22:
-				for sign_ in [-1,1]:
-					b.front_block(ROOF,Vector3(sign_*(half+door)*0.5,height,depth),Vector3(half-door,0.15,0.17),0.022)
-			else:
-				b.front_block(ROOF,Vector3(0,height,depth),Vector3(2.0*half,0.16,0.18),0.022)
-		if side==0:
-			var lintel_height:=minf(2.25,y-0.11)
-			var door_depth:=lerpf(foot_depth,top_depth,lintel_height/y)
-			b.front_block(WOOD,Vector3(0,lintel_height,door_depth),Vector3(door*2.0+0.48,0.18,0.30),0.035)
-			for sign_ in [-1,1]:
-				b.bar(WOOD,Vector3(sign_*(door+0.13),-0.70,foot_depth),Vector3(sign_*(door+0.09),lintel_height,door_depth),0.14,8 if detail else 4)
-			for line in maxi(0,roundi((y-lintel_height-0.23)/0.25)):
-				b.box(WOOD,Vector3(0,lintel_height+0.22+line*0.25,door_depth-0.06-line*0.009),Vector3(door*2.0+0.26,0.253,0.16))
-			for i in gap_count*2:
-				var x:=lerpf(-door,door,(i+0.5)/(gap_count*2))
-				post(b,Vector3(x,y-0.03,top_depth),parapet-0.18,door/gap_count*0.59,detail,true)
-		if wall_passage:
-			for step in 3:
-				b.box(WOOD,Vector3(0,y-0.55+(step+1)*0.55/3.0-0.058,top_depth+0.27-step*0.21),Vector3(1.74,0.12,0.25))
-	b.pose=Transform3D.IDENTITY
-	for x in [-1.0,1.0]:
-		for z in [-1.0,1.0]:
-			var foot:=Vector3(x*base.x,-0.86,z*base.y)
-			var top:=Vector3(x*rim.x,roof_y-z*rim.y*(0.08 if small else 0.165),z*rim.y)
-			b.bar(WOOD,foot,top,0.193 if small else 0.258,8 if detail else 5)
-			for offset in [Vector3(-x*0.53,0,0),Vector3(0,0,-z*0.53)]:
-				b.bar(WOOD,top-Vector3.UP*0.62,top+offset-Vector3.UP*0.11,0.066 if small else 0.087,6 if detail else 4)
-	watch_floor(b,rim+Vector2(0.07,0.06),layout.hatch,y,door if small else 0.0,detail)
-	watch_ladder(b,layout,y,detail)
-	# Body floor and a shallow threshold instead of a stair against the door.
-	b.box(WOOD,Vector3(0,-0.035,0),Vector3(base.x*2.0-0.14,0.095,base.y*2.0-0.12))
-	b.front_block(WOOD,Vector3(0,-0.012,base.y+0.11),Vector3(door*2.0+0.21,0.12,0.39),0.026)
-	watch_canopy(b,layout.roof,roof_y,small,detail)
-	for point in [Vector2(-rim.x,-rim.y),Vector2(rim.x,-rim.y)]:
-		watch_torch(b,Vector3(point.x,roof_y-point.y*(0.08 if small else 0.165)+0.45,point.y),detail)
-
-static func gate(b,y:float,detail:bool) -> void:
+static func gate(b,y:float,detail:bool,age:=0) -> void:
 	var saved:Transform3D=b.pose
 	for side in [-1,1]:
 		b.pose=saved*Transform3D(Basis.IDENTITY,Vector3(side*2.7,0,0))
@@ -357,5 +311,32 @@ static func gate(b,y:float,detail:bool) -> void:
 	b.pose=saved*Transform3D(Basis.IDENTITY,Vector3(0,y,-.92));panel(b,3.85,-.03,.82,detail,true);b.pose=saved
 	for x in [-1.77,1.77]:
 		# Open leaves preserve the existing traversable central passage.
-		b.box(WOOD,Vector3(x,1.28,.6),Vector3(.16,2.56,1.48))
-		for h in [.42,2.1]:b.box(IRON,Vector3(x-signf(x)*.1,h,.6),Vector3(.06,.12,1.5))
+		if not detail:
+			b.box(WOOD,Vector3(x,1.28,.6),Vector3(.16,2.56,1.48));continue
+		var side:=signf(x)
+		for i in 6:
+			var z:=.6-.74+(i+.5)*1.48/6.
+			b.color=Color.WHITE*(.8+variation(i*4.1+x)*.26)
+			b.box(WOOD,Vector3(x,1.28,z),Vector3(.11,2.56-variation(i*7.7)*.1,.235))
+		b.color=Color.WHITE*.85
+		for h in [.42,2.1]:b.box(WOOD,Vector3(x-side*.09,h,.6),Vector3(.07,.17,1.42))
+		b.bar(WOOD,Vector3(x-side*.09,.5,.6-.6),Vector3(x-side*.09,2.02,.6+.6),.06,5)
+		b.color=Color.WHITE
+	# Väravapostid: kõrged nikerdatud postid läbikäigu ees (rõngad ja nupp); kiviajal kolp sillusel.
+	for side in [-1,1]:
+		var at:=Vector3(side*1.98,0,-1.05)
+		b.color=Color.WHITE*.92
+		post(b,at,y+1.85,.2,detail)
+		if detail:
+			for k in 4:
+				var ring_y:=y*.35+k*(y+1.2-y*.35)/4.
+				b.ring(ROPE,Vector2(.215,.215),ring_y,.035,8,at)
+			var knob:=SphereMesh.new();knob.radius=.23;knob.height=.4;knob.radial_segments=8;knob.rings=4
+			b.primitive(WOOD,knob,Transform3D(Basis.IDENTITY,at+Vector3(0,y+2.0,0)))
+		b.color=Color.WHITE
+	if detail:
+		for side in [-1,1]:
+			b.pose=saved*Transform3D(Basis.IDENTITY,Vector3(side*2.7,0,0))
+			stone_plinth(b,Vector2(.86,.86),-1.0,detail)
+		b.pose=saved
+		if age==0:bucranium(b,Vector3(0,y+.42,-1.12),1.1)

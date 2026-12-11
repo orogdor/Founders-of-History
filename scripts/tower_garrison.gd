@@ -84,7 +84,7 @@ static func on_walk(battle: Dictionary,point: Dictionary) -> bool:
  for wall in Walk.nodes(battle):
   var dx:=absf(float(point.x)-float(wall.x));var dz:=absf(float(point.z)-float(wall.z));var axis:=bool(wall.get("wallAxis",false))
   var local:=FortProfile.local_point(Vector2(float(point.x),float(point.z)),wall)
-  if wall.get("tower",false) and maxf(absf(local.x),absf(local.y))<=(1.08 if FortProfile.small_tower(wall) else 1.7):
+  if wall.get("tower",false) and maxf(absf(local.x),absf(local.y))<=(.95 if FortProfile.small_tower(wall) else 1.7):
    if not in_watchtower_hatch(point,wall):return true
   if not wall.get("tower",false) and absf(local.x)<FortProfile.span(wall)*.5 and absf(local.y)<1.0:return true
  return false
