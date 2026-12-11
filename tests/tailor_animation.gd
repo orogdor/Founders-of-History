@@ -104,11 +104,13 @@ func exercise_resident_view(city: Dictionary, workshop: Dictionary, present: Dic
 	var at:=preload("res://scripts/local_navigation.gd").door(workshop)
 	person.merge({"x":at.x,"z":at.z,"at":59.95,"phase":0.,"home":[at.x+1.,at.z+2.],"job":[at.x,at.z]})
 	city.residentLife={"people":[person],"homes":[person.home],"square":[0,7]}
-	villager.host=host
+	# Save files load numeric identifiers as floats. A district outside
+	# the city lets us exercise setup before attaching this single-worker fixture.
+	villager.setup(host,"city:1.0",Vector2i(9,9),[],0)
+	check(villager.site_id=="city:1","Reloaded city shares the integer key for its paid orders and its residents")
 	villager.site=city
 	villager.tile_site=city
 	villager.site_tile=Vector2i.ONE
-	villager.site_id="city:1"
 	villager.team=0
 	villager.refresh_people()
 	villager._process(.05)

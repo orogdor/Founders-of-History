@@ -37,12 +37,16 @@ var pennant_check_at:=-1.0
 
 func setup(owner: Node,id: String,tile: Vector2i,tile_heights: Array,owner_team: int,nearby:=false,visual:=PackedVector4Array()) -> void:
 	host=owner;site_id=id;site_tile=tile;heights=tile_heights;visual_heights=visual;team=owner_team
+	var city_site:=id.begins_with("city:")
+	# JSON may restore a city number as a float. Navigation, residents'
+	# appearance seeds and paid workshop orders all use the same integer ID.
+	if city_site:site_id="city:%d"%int(id.trim_prefix("city:"))
 	if "game" in host and host.game is Dictionary:
-		var places: Array = host.game.get("cities", []) if id.begins_with("city:") else host.game.get("landmarks", [])
+		var places: Array = host.game.get("cities", []) if city_site else host.game.get("landmarks", [])
 		for candidate in places:
-			var candidate_id: String=("city:" if id.begins_with("city:") else "landmark:")+str(candidate.id)
-			if candidate_id!=id:continue
-			var local:Variant=Residents.District.existing(candidate,tile) if id.begins_with("city:") else candidate if Vector2i(candidate.c,candidate.r)==tile else null
+			var candidate_id: String="city:%d"%int(candidate.id) if city_site else "landmark:"+str(candidate.id)
+			if candidate_id!=site_id:continue
+			var local:Variant=Residents.District.existing(candidate,tile) if city_site else candidate if Vector2i(candidate.c,candidate.r)==tile else null
 			if local is Dictionary:
 				site=candidate;tile_site=local
 				tile_offset=Vector2(tile-Vector2i(candidate.c,candidate.r))*Residents.TILE
