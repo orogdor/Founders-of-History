@@ -46,6 +46,16 @@ func run()->void:
 	town.economy.realms[0].resources.bread=0.;town.economy.realms[0].resources.water=0.
 	check(not Growth.can_develop("inn",town),"Missing drinking water blocks prestige development")
 	check(Growth.can_develop("well",town),"Water shortage never blocks its well remedy")
+	var riverside:=town.duplicate(true)
+	riverside.waterFetchV267=true
+	riverside.economy.realms[0].pop=56.
+	check(Growth.can_develop("weaver",riverside),"A reliable nearby well lets a well-fed city develop textiles")
+	check(not Growth.can_develop("academy",riverside),"Water collection does not release the prestige building reserve")
+	riverside.waterFetchFarV280=true
+	check(not Growth.can_develop("weaver",riverside),"A distant spring does not unlock the water exception")
+	riverside.waterFetchFarV280=false
+	riverside.economy.realms[0].foodShortage=true
+	check(not Growth.can_develop("tannery",riverside),"Town remedies actual food shortages first")
 	var understaffed:=building("hunter");understaffed.assigned=0.
 	check(not Growth.source_staffed("hunter",[understaffed]),"Shortage caused by unstaffed existing production does not request a duplicate")
 	understaffed.assigned=10.

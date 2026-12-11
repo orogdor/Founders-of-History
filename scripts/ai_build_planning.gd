@@ -152,14 +152,15 @@ func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Ar
  for type in BuildData.data.good_buildings:
   var d: Dictionary=BuildData.data.good_buildings[type]
   if d.get("deposit")!=null:resource_types[d.deposit]=type
- if age>=1 and pop>=10 and Needs.food_total(stock)>=pop*1.2 and Economy.ready(city.economy,team,"market"):
+ var shops:=Economy.ready(city.economy,team,"market") or Economy.ready(city.economy,team,"trading_post")
+ if age>=1 and pop>=10 and Needs.food_total(stock)>=pop*1.2 and shops:
   var needs:=Needs.calculate(city,age)
   if needs.fabrics.size()<int(needs.need.fabric):
-   add_candidate("tannery",193,TranslationServer.translate("Households need clothing materials"))
+   add_candidate("tannery",216 if float(stock.get("raw_hide",0))>=4 else 193,TranslationServer.translate("Households need clothing materials"))
    add_candidate("flax_farm",191,TranslationServer.translate("Grow flax for local weavers"))
-   if float(stock.get("flax",0))>=2:add_candidate("weaver",195,TranslationServer.translate("Weave the local flax harvest"))
+   if float(stock.get("flax",0))>=2:add_candidate("weaver",218,TranslationServer.translate("Weave the local flax harvest"))
   if needs.luxuries.size()<int(needs.need.luxury):
-   add_candidate("pasture",184,TranslationServer.translate("Milk and cheese for the market"))
+   add_candidate("pasture",208,TranslationServer.translate("Milk and cheese for the market"))
    add_candidate("forester",178,TranslationServer.translate("Wild honey for the market"))
    if age>=2:add_candidate("vegetable_garden",182,TranslationServer.translate("Regional crops for trade"))
  var trade:Dictionary=city.get("exchange",{})
@@ -168,7 +169,7 @@ func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Ar
   for qty in trade.stock.values():used+=float(qty)
   if used>=float(trade.capacity)*.55:add_candidate("warehouse",168,"Kaupmehe laoruum täitub")
   if float(trade.ledger.get("traded",0))>40.:add_candidate("merchant_house",161,"Kasvav kohalik kaubavedu")
- if age>=1 and pop>=10:add_candidate("trading_post",180 if age in [1,2] else 172,"Kaubavahetuspunkt värava või tänava ääres")
+ if age>=1 and pop>=10:add_candidate("trading_post",254 if not shops else (180 if age in [1,2] else 172),"Kaubavahetuspunkt värava või tänava ääres")
  if age>=1 and pop>=14 and float(stock.get("raw_hide",0))>=2:add_candidate("tannery",164,"Kohalik nahatöö")
  if age>=2 and pop>=16:add_candidate("taberna",185 if age==2 else 177,"Turulised ja kohalikud vajavad söögikohta")
  if age==2 and pop>=20 and Economy.ready(city.economy,team,"market"):

@@ -119,8 +119,10 @@ static func produce(city:Dictionary,age:int,dt:float,buildings:Array,capacity:fl
 		for site:String in works(product):workplaces+=int(shops.get(site,0))
 		if workplaces==0:continue
 		var material:String=line[0]
-		var keep:=maxf(1.,realm.pop*.1) if material in ECONOMY.data.food_keys else 0.
-		keep=maxf(keep,float(stock.get(material,0))-Taxes.export_limit(city,material))
+		# Reserve actual meals across the basket. Keeping a separate tenth
+		# of the whole population in each fruit made a large city's winery
+		# permanently idle even with a cellar full of other food.
+		var keep:=maxf(0.,float(stock.get(material,0))-Taxes.export_limit(city,material))
 		var count:=minf(16.-float(stock.get(product,0)),minf(cycles*float(workplaces),floorf((float(stock.get(material,0))-keep)/line[2])))
 		if product in ECONOMY.data.food_keys and material not in ECONOMY.data.food_keys:
 			var held:=0.

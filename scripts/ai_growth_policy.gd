@@ -4,6 +4,7 @@ const Economy=preload("res://scripts/economy_rules.gd")
 const Needs=preload("res://scripts/city_needs.gd")
 const EDUCATION=["study","scriptorium","library","school","academy","university","monastery","observatory","public_school","high_school","polytechnic","laboratory"]
 const BASIC=["well","hunter","fisher","farm","lumber","quarry","claypit","saw","mill","bakery","forester","warehouse","cellar","market"]
+const LOCAL_SUPPLY=["tannery","weaver","tailor","flax_farm","trading_post","vegetable_garden","orchard","pasture","dairy","inn","trade_yard"]
 const CIVIC=["inn","trade_yard","guildhall","chapel","infirmary","road_depot"]
 const MILITARY=["barracks","archery","stable","crossbow_range","siegeworkshop","armor_workshop"]
 
@@ -75,7 +76,12 @@ static func can_develop(type:String,city:Dictionary,foundation:Array=[],priority
 	var food:=Needs.food_total(stock);var water:=float(stock.get("water",0))
 	# A shortage may justify its actual production chain; it cannot justify
 	# a parade of staffed prestige buildings while basic supply is failing.
-	if (food<pop*2. or water<pop*1.3) and type not in BASIC:return false
+	if type not in BASIC and (food<pop*2. or water<pop*1.3):
+		# Households fetching nearby water have a reliable drinking source,
+		# but that does not give industrial recipes free stored water.
+		var nearby:bool=city.get("waterFetchV267",false) and not city.get("waterFetchFarV280",false)
+		if type not in LOCAL_SUPPLY or (water<pop*1.3 and not nearby) or realm.get("waterShortage",false):return false
+		if food<pop*1.2 or realm.get("foodShortage",false):return false
 	if type in EDUCATION:
 		var existing:=0
 		for b:Dictionary in buildings:

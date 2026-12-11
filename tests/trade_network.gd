@@ -226,6 +226,21 @@ func relief()->void:
 	var at:=preload("res://scripts/settlement_rules.gd").hall_site(band,Vector2.ZERO,[],func(x,z):return x>=27 and z<=-15,[])
 	check(at.is_finite() and at.x>=31 and at.y<=-19,"Settlement can use the far side of the legal area")
 
+func urban_production()->void:
+	var city:=town(1)
+	var realm:Dictionary=city.economy.realms[0]
+	var stock:Dictionary=realm.resources
+	realm.pop=100.
+	city.pantryReserve=3.
+	stock.grapes=2.
+	Access.produce(city,2,60.,city.economy.buildings,300.)
+	check(stock.grapes==2. and stock.get("wine",0)==0.,"Winery never cuts into meal reserves")
+	stock.bread=182.
+	Access.produce(city,2,60.,city.economy.buildings,300.)
+	check(stock.grapes==0. and stock.wine==1.,"A large town can process a small grape harvest when fed")
+	Access.tick(city,2,4.,W.Needs.household_snapshot(city))
+	check("wine" in W.Needs.calculate(city,2).luxuries and stock.wine<1.,"Wine is served at an open market")
+
 func planner_food()->void:
 	var city:=town(1)
 	var stock:=W.city_stock(city)
@@ -276,6 +291,7 @@ func _initialize()->void:
 	visits()
 	hub_routes()
 	planner_food()
+	urban_production()
 	contracts()
 	freight()
 	protected_stocks()
