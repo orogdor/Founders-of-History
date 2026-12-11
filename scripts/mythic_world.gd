@@ -15,6 +15,7 @@ const VillageTrails=preload("res://scripts/mythic_village_trails.gd")
 const TrailSurface=preload("res://scripts/mythic_trail_surface.gd")
 const Village=preload("res://scripts/mythic_village_life.gd")
 const Motion=preload("res://scripts/mythic_creature_motion.gd")
+const VillagerMotion=preload("res://scripts/mythic_villager_motion.gd")
 var host: Node
 var overview: Node3D
 var overview_nodes: Dictionary={}
@@ -30,6 +31,10 @@ var fire_revision:=-1
 var next_fire_expiry:=0.0
 var pasture_tiles: Dictionary={}
 var last_detail_mode:=false
+## Külaelanike eelmise kaadri asukohad, pead ja lõkkeringid (mythic_villager_motion.gd: vahe hoidmine, pilk).
+var village_spots: Dictionary={}
+var village_heads: Dictionary={}
+var village_circle: Dictionary={}
 
 func bind_world(owner_node: Node) -> void:
 	host=owner_node
@@ -572,13 +577,23 @@ func route_waypoint(model:Node3D,survey:VillageTrails,here:Vector2,goal:Vector2)
 	# If no dry connection exists, wait rather than cutting across water.
 	return path[i] if i<path.size() else here
 
+## Külaelaniku animatsiooni liigutab külaharu käsitsi (pea pööratakse pärast seda); mujal jälle ise.
+func release_manual(model: Node3D) -> void:
+	if not model.has_meta("manual_anim"):return
+	model.remove_meta("manual_anim")
+	var player: AnimationPlayer=model.get_meta("player",null)
+	if is_instance_valid(player):player.callback_mode_process=AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
+
 func update_models(stopped: bool,delta:=1.0/60.0) -> void:
 	var occupied: Dictionary={}
+	var spots_before:=village_spots;var heads_before:=village_heads;var circle_before:=village_circle
+	if not stopped:village_spots={};village_heads={};village_circle={}
 	for i in range(models.size()-1,-1,-1):
 		var model: Node3D=models[i].get_ref()
 		if not is_instance_valid(model) or model.is_queued_for_deletion():models.remove_at(i);continue
 		if not model.is_visible_in_tree():continue
 		if model.has_meta("death_until"):
+			release_manual(model)
 			sleeping_in_tent(model,false)
 			set_clip(model,"death",stopped)
 			var flame:=model.get_node_or_null("DragonBreath")
@@ -589,6 +604,7 @@ func update_models(stopped: bool,delta:=1.0/60.0) -> void:
 		var x:=0.0;var z:=0.0;var heading:=0.0;var clip:="idle";var flying:=false
 		var altitude:=0.0
 		if context.raid:
+			release_manual(model)
 			sleeping_in_tent(model,false)
 			var raid: Dictionary=context.data;var at:=raid_position(raid)
 			x=(at.x-record.tile.x)*225;z=(at.y-record.tile.y)*195
@@ -631,25 +647,49 @@ func update_models(stopped: bool,delta:=1.0/60.0) -> void:
 				target=route_waypoint(model,survey,here,goal)
 			elif model.has_meta("way_goal"):model.remove_meta("way_goal")
 			var away:=here.distance_to(goal)
-			if away>.3 and not stopped:here=here.move_toward(target,delta*float(Village.SPEED.get(str(site.kind),1.4)))
+			# loomulik liikumine: oma tempo, kiirendus ja pidurdus, vahe teistega, seisatamine (mythic_villager_motion.gd)
+			var base_speed:=float(Village.SPEED.get(str(site.kind),1.4))
+			var pause:=str(model.get_meta("pause_state",""))
+			if not stopped:pause=VillagerMotion.pause_state(model,away>.3,str(life.act),visual_time,member);model.set_meta("pause_state",pause)
+			var others: Array=[]
+			var site_spots: Dictionary=spots_before.get(key,{})
+			for m in site_spots:
+				if int(m)!=member:others.append(site_spots[m])
+			if away>.3 and not stopped and pause!="rise":here=VillagerMotion.move(model,here,target,goal,base_speed*VillagerMotion.pace(int(site.id),member),delta,others)
+			elif pause=="rise" and not stopped:model.set_meta("walk_speed",0.0)
 			var stranded:=here.distance_squared_to(target)<.00001 and here.distance_to(goal)>.3
-			var walking:=here.distance_to(goal)>.3 and not stranded
+			var walking:=here.distance_to(goal)>.3 and not stranded and pause!="rise"
 			var face:Vector2=origin+Vector2(life.face)
 			heading=atan2(target.x-here.x,target.y-here.y) if walking else atan2(face.x-here.x,face.y-here.y)
 			var hauling: bool=life.act in ["carry","fetch"]
-			clip=("shoulder" if site.kind=="troll" and hauling else "haul" if hauling else "prowl" if site.kind=="goblin" else "walk") if walking else ("idle" if stranded else str(life.clip))
+			clip=("shoulder" if site.kind=="troll" and hauling else "haul" if hauling else "prowl" if site.kind=="goblin" else "walk") if walking else ("idle" if stranded or pause!="" else str(life.clip))
 			var ground_here:=survey.altitude(here) if survey!=null else Terrain.visual_rendered_height(record.heights,record.visual,here.x,here.y)
 			if not model.has_meta("motion_started"):model.set_meta("motion_started",true);model.rotation.y=heading;model.position=Vector3(here.x,ground_here,here.y)
 			if not stopped:
 				model.position=Vector3(here.x,maxf(0,ground_here),here.y)
 				model.rotation.y=lerp_angle(model.rotation.y,heading,1.0-exp(-delta*8.0))
-			set_clip(model,clip,stopped,1.0 if walking else float(life.rate))
+			if not model.has_meta("manual_anim"):
+				var own: AnimationPlayer=model.get_meta("player",null)
+				if is_instance_valid(own):own.callback_mode_process=AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL;model.set_meta("manual_anim",true)
+			var stride_rate:=clampf(float(model.get_meta("walk_speed",base_speed))/base_speed,0.3,1.25)
+			set_clip(model,clip,stopped,stride_rate if walking else float(life.rate))
 			model.set_meta("village_act",str(life.act))
+			if not stopped:
+				var player_now: AnimationPlayer=model.get_meta("player",null)
+				if is_instance_valid(player_now):player_now.advance(delta)
+				var eye:=float(Catalog.entry(str(site.kind)).height)*0.88
+				var head_at:=model.global_position+Vector3.UP*eye
+				if not village_spots.has(key):village_spots[key]={};village_heads[key]={};village_circle[key]=[]
+				village_spots[key][member]=here;village_heads[key][member]=head_at
+				if str(life.act) in VillagerMotion.SITTING and not walking:village_circle[key].append({"member":member,"head":head_at})
+				var look: Variant=VillagerMotion.look_target(member,str(life.act),pause,walking,visual_time,int(site.id),model.global_position,heading,eye,circle_before.get(key,[]),heads_before.get(key,{}))
+				VillagerMotion.turn_head(model,look,eye,delta)
 			# orkid magavad telgis: kohale jõudes peidetakse keha (sõlm ise jääb nähtavaks, et uuendus jätkuks)
 			var inside: bool=site.kind in ["orc","goblin"] and life.act=="sleep" and not walking
 			sleeping_in_tent(model,inside)
 			continue
 		else:
+			release_manual(model)
 			sleeping_in_tent(model,false)
 			var site: Dictionary=context.site;var member:=int(context.member)
 			var phase:=visual_time*.13+member*2.4+int(site.id)
