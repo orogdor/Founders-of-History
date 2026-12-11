@@ -29,6 +29,13 @@ func run() -> void:
 	var battle: Dictionary=fixture.initial.duplicate(true)
 	var at: Vector2i=scene.player
 	battle.cell.c=at.x;battle.cell.r=at.y
+	# FOH_BATTLE_KINDS="0:infantry=man_at_arms,1:infantry=halberdier": teised väeliigid samas lahingus (relvade pildid)
+	var swap: Dictionary={}
+	for pair in OS.get_environment("FOH_BATTLE_KINDS").split(",",false):
+		var parts:=pair.split("=");if parts.size()==2:swap[parts[0]]=parts[1]
+	for unit in battle.squads:
+		var swap_key:="%d:%s" % [int(unit.team),str(unit.kind)]
+		if swap.has(swap_key):unit.kind=swap[swap_key]
 	for unit in battle.squads:
 		var shift:=124.0 if int(unit.team)==0 else -124.0
 		unit.x=float(unit.x)+shift;unit.deployment.x=float(unit.deployment.x)+shift;unit.anchor.x=float(unit.anchor.x)+shift
@@ -41,6 +48,7 @@ func run() -> void:
 	var view=scene.battle_view
 	var close:=float(OS.get_environment("FOH_BATTLE_ZOOM")) if OS.get_environment("FOH_BATTLE_ZOOM")!="" else 55.0
 	var peak_fallen:=0;var shots: Array=[];var seen_hit:=false;var seen_death_anim:=false
+	var arms_seen: Dictionary={}   # relvaliigutused (weapon_arsenal/combat_moves), mida lahingus mängiti
 	for f in 900:   # 90 s lahingut
 		scene._process(0.1)
 		if f%10==0:await process_frame
@@ -49,6 +57,8 @@ func run() -> void:
 		peak_fallen=maxi(peak_fallen,view.fallen.size())
 		for k in view.animation_state:
 			if view.animation_state[k]=="hit":seen_hit=true
+			var state: String=str(view.animation_state[k])
+			if state.begins_with("arms/"):arms_seen[state.split("@")[0]]=true
 		for k in view.fallen:
 			var p=view.fallen[k].get("player")
 			if p!=null and is_instance_valid(p) and p.current_animation=="death":seen_death_anim=true
@@ -63,6 +73,10 @@ func run() -> void:
 			await process_frame;await process_frame
 			var img:=root.get_texture().get_image();img.convert(Image.FORMAT_RGBA8);img.resize(800,450,Image.INTERPOLATE_LANCZOS);shots.append(img)
 	print("LAHING aeg %.1f s, tulemus %s, langenuid korraga kuni %d, tabamusi nähtud %s, surmaliigutus %s" % [float(battle.elapsed),str(battle.get("result")),peak_fallen,seen_hit,seen_death_anim])
+	var arms_list: Array=arms_seen.keys();arms_list.sort()
+	print("RELVALIIGUTUSED ",arms_list.size()," ",arms_list)
+	if not arms_list.any(func(c):return "_attack_" in c):note("ühtegi relvarünnakut ei mängitud")
+	if not arms_list.any(func(c):return "_guard_" in c):note("ühtegi kaitseliigutust ei mängitud")
 	if peak_fallen==0:note("ükski langenu ei jäänud maha")
 	if not seen_death_anim:note("surmaliigutust ei mängitud")
 	if out_dir!="" and not shots.is_empty():
