@@ -24,6 +24,7 @@ var primary: Button
 var secondary: Button
 var dismiss: Button
 var actions: BoxContainer
+var heading_icon: TextureRect
 var project_focus: Button
 var project_anchor: Dictionary={}
 var project_bar: ProgressBar
@@ -39,21 +40,15 @@ var secondary_action: Callable
 func _ready() -> void:
 	hide()
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	var frame := StyleBoxFlat.new()
-	frame.bg_color = Color("152735ee")
-	frame.border_color = Color("ad884b")
-	frame.set_border_width_all(1)
-	frame.set_corner_radius_all(7)
-	frame.content_margin_left = 12
-	frame.content_margin_right = 12
-	frame.content_margin_top = 9
-	frame.content_margin_bottom = 10
+	var frame := preload("res://scripts/ui_theme.gd").gilt()
 	add_theme_stylebox_override("panel", frame)
 	rows = VBoxContainer.new()
 	rows.add_theme_constant_override("separation", 6)
 	add_child(rows)
 	var heading := HBoxContainer.new()
 	rows.add_child(heading)
+	heading_icon=ActionArt.picture("medallions/map",Vector2(35,35))
+	heading.add_child(heading_icon)
 	title = make_label(Color("f6dfac"))
 	title.add_theme_font_override("font", hud.ui_bold)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -66,7 +61,9 @@ func _ready() -> void:
 	project_focus.hide()
 	heading.add_child(project_focus)
 	dismiss = Button.new()
-	dismiss.text = "×"
+	dismiss.flat=true
+	dismiss.custom_minimum_size=Vector2(34,34)
+	ActionArt.decorate(dismiss,"medallions/close",28)
 	dismiss.tooltip_text = "Peida algusjuhis selleks mänguks"
 	dismiss.accessibility_name=dismiss.tooltip_text
 	dismiss.pressed.connect(dismiss_panel)
@@ -106,18 +103,7 @@ func make_button() -> Button:
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.custom_minimum_size.y = 31.0
 	button.add_theme_color_override("font_color", Color("f6dfac"))
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color("294051")
-	style.border_color = Color("957a50")
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(5)
-	style.content_margin_left = 6
-	style.content_margin_right = 6
-	button.add_theme_stylebox_override("normal", style)
-	var hover := style.duplicate()
-	hover.bg_color = Color("36566d")
-	button.add_theme_stylebox_override("hover", hover)
-	button.add_theme_stylebox_override("pressed", hover)
+	button.theme=hud.legacy_panel.theme
 	return button
 
 func relayout(viewport: Vector2, scale: float) -> void:
@@ -133,11 +119,14 @@ func relayout(viewport: Vector2, scale: float) -> void:
 
 func _process(delta: float) -> void:
 	if host.game.is_empty() or host.menu_open or host.battle_view != null or is_instance_valid(host.house_designer_layer) or (is_instance_valid(host.fpv_walker) and host.fpv_walker.active) or hud.research_screen.visible or hud.diplomacy_screen.visible or hud.stores_panel.visible or hud.city_overview.visible:
+		hud.construction.dismiss()
 		hide()
 		return
 	if host.build_placement_mode and host.city_created and host.can_build_on_detail():
+		hide()
 		show_placement()
 		return
+	hud.construction.dismiss()
 	if hud.tile_panel.visible or hud.dock_menu.visible or hud.building_inspector.visible:
 		hide()
 		return
@@ -244,7 +233,7 @@ func show_project(city: Dictionary, id: String) -> void:
 func request_project_materials(type: String) -> void:
 	for i in host.build_select.item_count:
 		if host.build_select.get_item_metadata(i)==type:
-			hud.dock_menu.choose_building(i,true)
+			hud.dock_menu.choose_building(i)
 			return
 
 func show_migration() -> void:
@@ -486,14 +475,21 @@ func show_placement() -> void:
 	menu_phase = "placement"
 	var type: String = host.build_select.get_item_metadata(host.build_select.selected)
 	var city: Dictionary = host.current_build_context()
+	if not host.offer_draft.is_empty():
+		hud.construction.present(type,city,{},{},"")
+		return
 	var wall: bool = host.wall_drawing_active()
 	var segments := maxi(1, int(host.wall_preview_segments))
 	var preview_house: Dictionary=host.preview_site_cache.get("check",{}).get("house",{}) if type=="house" else {}
-	var cost: Dictionary = host.wall_cost(type, segments) if wall else host.placement_cost(city,type,int(preview_house.get("shape",-1)))
+	var cost: Dictionary
+	if wall:cost=host.wall_cost(type,segments)
+	elif preview_house.has("quote"):
+		# Same final price as place_city_building, including lot area and upper floors.
+		cost=preview_house.quote.cost
+	else:cost=host.placement_cost(city,type,int(preview_house.get("shape",-1)))
 	var stock: Dictionary = city.economy.realms[city.team].resources
 	var missing := BuildFeedback.shortage(stock, cost)
 	host.refresh_preview_materials(missing.is_empty())
-	var title_text: String = Economy.DATA.data.buildings[type].name
 	var hint: String = host.building_preview_error
 	if not missing.is_empty() and (hint.is_empty() or hint.begins_with("Puudu:")):
 		hint = "Ehitusmaterjale ei jätku."
@@ -509,17 +505,9 @@ func show_placement() -> void:
 			else:hint="Sobiv koht. Klõpsa ehitamiseks või vajuta Esc tühistamiseks."
 		else:
 			hint = "Vali kaardil ehituskoht. Esc tühistab."
-	var price := ("Hind %d lõigule · " % segments if wall else "Hind · ") + BuildFeedback.cost_line(cost)
-	if not missing.is_empty():
-		price += "\nPuudu · " + BuildFeedback.format(missing)
-	if type=="house":
-		title_text += " · " + host.house_mode_name(city)
-		if host.house_mode==0 and host.house_designer_id(type,city)=="house@2" and preview_house.has("shape"):
-			title_text += " · " + str(host.HouseSites.ROMAN_NAMES[int(preview_house.shape)+1])
-		if host.house_mode==host.HouseSites.MANUAL and not host.manual_house_ready:
-			hint="Klõpsa krundil, et avada majaplaani joonistamine."
-		set_buttons("‹ Eelmine",host.cycle_house_mode.bind(-1),"Järgmine ›",host.cycle_house_mode.bind(1))
-	else:set_buttons("", Callable(), "", Callable())
+	if wall:hint=tr("%d segments") % segments+" • "+hint
+	if type=="house" and host.house_mode==0 and host.house_designer_id(type,city)=="house@2" and preview_house.has("shape"):
+		hint=str(host.HouseSites.ROMAN_NAMES[int(preview_house.shape)+1])+" • "+hint
 	var tracked:=str(city.get("trackedNeighbourhood",""))
 	if Projects.PLANS.has(tracked) and is_instance_valid(host.building_preview) and host.building_preview_error.is_empty() and missing.is_empty():
 		var at:=Vector2(host.building_preview.position.x,host.building_preview.position.z)
@@ -529,11 +517,14 @@ func show_placement() -> void:
 			preview_project_key=key
 			preview_tip_time=now+800
 			preview_project_tip=Projects.placement_hint(tracked,type,at,Projects.survey(city.economy.buildings))
-		if not preview_project_tip.is_empty(): price+="\n"+preview_project_tip
-	set_panel(title_text, hint, price, false)
+		if not preview_project_tip.is_empty():hint=preview_project_tip+" • "+hint
+	hud.construction.present(type,city,cost,missing,hint)
 
 func set_panel(heading: String, description: String, summary: String, close := true) -> void:
-	if title.text != heading:title.text = heading
+	if title.text != heading:
+		title.text = heading
+		var art: String={"project":"map","settlement":"castle","defense":"castle","migration":"map","uduoru":"bridge","food":"grain"}.get(menu_phase,"book")
+		heading_icon.texture=ActionArt.texture("medallions/"+art)
 	if explanation.text != description:explanation.text = description
 	if stocks.text != summary:stocks.text = summary
 	project_focus.visible = menu_phase=="project" and not project_anchor.is_empty()

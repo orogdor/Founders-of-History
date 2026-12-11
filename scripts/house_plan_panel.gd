@@ -440,7 +440,10 @@ func editor_panel_style() -> StyleBoxTexture:
 
 func make_button(parent: Node,text: String,action: Callable) -> Button:
  var button:=Button.new();button.text=text;button.custom_minimum_size.y=34;style_web_button(button);button.pressed.connect(action);parent.add_child(button)
- var symbols: Dictionary={"Salvesta":"save","Sulge":"stop","☰":"settings","Kõnni":"walk","Plaan / 3D":"map","Ülevaade":"journal","Kogu plaan":"focus","Katus sees / väljas":"house"}
+ var symbols: Dictionary={
+  "Salvesta":"medallions/accept","Sulge":"medallions/close","☰":"settings","Kõnni":"walk",
+  "Plaan / 3D":"medallions/design","Ülevaade":"medallions/book","Kogu plaan":"focus",
+  "Katus sees / väljas":"house","Võta tagasi":"medallions/return","Tee uuesti":"medallions/rotate"}
  if symbols.has(text):
   if text=="☰":button.text="";button.tooltip_text="Rohkem kujundaja tööriistu"
   ActionArt.decorate(button,symbols[text],18)

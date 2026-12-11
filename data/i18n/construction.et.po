@@ -1,0 +1,118 @@
+msgid ""
+msgstr ""
+"Language: et\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "Order missing materials from the placement bar."
+msgstr "Materjale saab tellida paigutusribalt."
+
+msgid "Buildings"
+msgstr "Ehitised"
+
+msgid "Build"
+msgstr "Ehitan ise"
+
+msgid "Offer plot"
+msgstr "Paku krunti"
+
+msgid "Use your materials and collect rent and taxes."
+msgstr "Maksad oma varudest, saad üüri ja makse."
+
+msgid "Use your own materials."
+msgstr "Kasuta oma varusid."
+
+msgid "The family builds at its own expense and pays taxes."
+msgstr "Pere ehitab oma kulul ja maksab makse."
+
+msgid "Design"
+msgstr "Kujunda"
+
+msgid "Rotate"
+msgstr "Pööra"
+
+msgid "Order"
+msgstr "Telli"
+
+msgid "Auto"
+msgstr "Automaatne"
+
+msgid "Mark corners on the map • %d selected"
+msgstr "Märgi kaardil nurgad • valitud %d"
+
+msgid "Place the plot on the map • The family builds and pays taxes"
+msgstr "Vali krundi asukoht • Pere ehitab oma kulul ja maksab makse"
+
+msgid "Width"
+msgstr "Laius"
+
+msgid "Depth"
+msgstr "Sügavus"
+
+msgid "Rectangle"
+msgstr "Ristkülik"
+
+msgid "Cut corner"
+msgstr "Lõikenurk"
+
+msgid "Draw"
+msgstr "Joonista"
+
+msgid "Undo"
+msgstr "Võta tagasi"
+
+msgid "List plot"
+msgstr "Kinnita krunt"
+
+msgid "Order missing materials"
+msgstr "Telli puuduvad materjalid"
+
+msgid "Materials requested. A trader needs an open route and a supplier."
+msgstr "Tellimus esitatud. Kaupmees vajab avatud teed ja tarnijat."
+
+msgid "%d segments"
+msgstr "%d lõiku"
+
+msgid "Click the plot corners. Enter to list the plot, Backspace to undo, Esc to cancel."
+msgstr "Märgi krundi nurgad. Enter kinnitab, tagasilükkeklahv võtab nurga tagasi ja Esc tühistab."
+
+msgid "Keep this plot within the open map tile."
+msgstr "Krunt peab jääma avatud kaardiala sisse."
+
+msgid "Finish the plot or undo the last corner."
+msgstr "Kinnita krunt või võta viimane nurk tagasi."
+
+msgid "Draw a plot with at least three corners and no crossing sides."
+msgstr "Märgi vähemalt kolm nurka. Krundi servad ei tohi ristuda."
+
+msgid "Point at the terrain to preview a site."
+msgstr "Näita kaardil ehituskohta."
+
+msgid "Too close to %s. Leave space between the buildings."
+msgstr "Liiga lähedal hoonele „%s“. Jäta hoonete vahele ruumi."
+
+msgid "Bridge site ready."
+msgstr "Sillale sobiv koht."
+
+msgid "Site ready. No walkable approach to this entrance."
+msgstr "Koht sobib. Sissepääsuni ei saa praegu kõndida."
+
+msgid "Site ready. Walkable connection to street: %d m."
+msgstr "Koht sobib. Tänavani on jalgsi %d m."
+
+msgid "Site ready. No reachable street within %d m."
+msgstr "Koht sobib. %d m raadiuses pole ligipääsetavat tänavat."
+
+msgid "Tap this spot again to build."
+msgstr "Ehitamiseks puuduta sama kohta uuesti."
+
+msgid "Rotation: %d°."
+msgstr "Pööre %d°."
+
+msgid "Gate passage"
+msgstr "Väravakäik"
+
+msgid "Entrance"
+msgstr "Sissepääs"
+
+msgid "Uduoru Pass · 25 min"
+msgstr "Uduoru kuru · 25 min"

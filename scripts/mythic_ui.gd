@@ -62,11 +62,13 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);mouse_filter=Control.MOUSE_FILTER_IGNORE
 	var font:=SystemFont.new();font.font_names=PackedStringArray(["Georgia","Times New Roman","serif"])
 	theme=Theme.new();theme.default_font=font;theme.default_font_size=15;theme.set_color("font_color","Label",Color("e4e6d9"));theme.set_color("font_color","Button",Color("e9dfc5"))
-	launcher=button("book","","Olendite atlas · B",toggle_catalog);add_child(launcher)
+	launcher=preload("res://scripts/ui_action_art.gd").medal("book","",toggle_catalog)
+	launcher.tooltip_text="Olendite atlas · B"
+	add_child(launcher)
 	shade=ColorRect.new();shade.color=Color(0.015,.025,.02,.72);shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);shade.visible=false;add_child(shade)
 	shade.gui_input.connect(func(event):
 		if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:catalog.hide();shade.hide())
-	catalog=PanelContainer.new();catalog.add_theme_stylebox_override("panel",style(Color("102333"),Color("a48a55"),22));catalog.visible=false;add_child(catalog)
+	catalog=PanelContainer.new();catalog.add_theme_stylebox_override("panel",preload("res://scripts/ui_theme.gd").gilt(20,22,22));catalog.visible=false;add_child(catalog)
 	var body:=VBoxContainer.new();body.add_theme_constant_override("separation",16);catalog.add_child(body)
 	var header:=HBoxContainer.new();body.add_child(header)
 	var title:=Label.new();title.text="Metsiku maailma atlas";title.add_theme_font_size_override("font_size",27);title.size_flags_horizontal=Control.SIZE_EXPAND_FILL;header.add_child(title)
@@ -106,7 +108,7 @@ func _input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	var walking: bool=is_instance_valid(host.fpv_walker) and host.fpv_walker.active
-	launcher.visible=not host.menu_open and not host.paused and not walking and host.battle_view==null and not is_instance_valid(host.house_designer_layer) and not host.game_hud.research_screen.visible and not host.game_hud.building_inspector.visible
+	launcher.visible=not host.game_hud.dock_menu.visible and not host.build_placement_mode and not host.menu_open and not host.paused and not walking and host.battle_view==null and not is_instance_valid(host.house_designer_layer) and not host.game_hud.research_screen.visible and not host.game_hud.building_inspector.visible
 	if host.menu_open or walking or host.battle_view!=null:catalog.hide();shade.hide();inspector.hide()
 	if host.game_hud and (host.game_hud.dock_menu.visible or host.game_hud.research_screen.visible or host.game_hud.building_inspector.visible):
 		catalog.hide();shade.hide();inspector.hide()
@@ -125,9 +127,6 @@ func relayout() -> void:
 	launcher.custom_minimum_size=Vector2(side,side)
 	launcher.size=launcher.custom_minimum_size
 	launcher.accessibility_name="Olendite atlas"
-	if compact:
-		launcher.add_theme_stylebox_override("normal",style(Color("1c3344"),Color("887044"),3))
-		launcher.add_theme_stylebox_override("hover",style(Color("30485a"),Color("cfb570"),3))
 	var width:=minf(940,viewport.x-30);var height:=minf(690,viewport.y-80)
 	catalog.position=Vector2((viewport.x-width)*.5,(viewport.y-height)*.5);catalog.size=Vector2(width,height)
 	cards.columns=4 if width>=800 else 3 if width>=600 else 2

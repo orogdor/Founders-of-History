@@ -69,15 +69,22 @@ func _ready() -> void:
 	var header:=HBoxContainer.new();body.add_child(header)
 	title_label=Label.new();title_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL;title_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	title_label.add_theme_font_size_override("font_size",19);title_label.add_theme_font_override("font",bold);title_label.add_theme_color_override("font_color",Color("f1d795"));header.add_child(title_label)
-	var close:=Button.new();close.text="✕";close.custom_minimum_size=Vector2(40,40);close.tooltip_text="Sulge hoone info";close.accessibility_name=close.tooltip_text;close.pressed.connect(dismiss);header.add_child(close)
+	var close:=ActionArt.medal("close","",dismiss)
+	close.size_flags_horizontal=Control.SIZE_SHRINK_END
+	close.custom_minimum_size=Vector2(40,40)
+	close.tooltip_text="Sulge hoone info"
+	close.accessibility_name=close.tooltip_text
+	header.add_child(close)
 	preview=TextureRect.new();preview.custom_minimum_size.y=112;preview.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;preview.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;preview.mouse_filter=Control.MOUSE_FILTER_IGNORE;body.add_child(preview)
 	fort_choices=HBoxContainer.new();fort_choices.visible=false;fort_choices.add_theme_constant_override("separation",6);body.add_child(fort_choices)
 	caption=Label.new();caption.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;caption.add_theme_font_size_override("font_size",11);body.add_child(caption)
 	owner_options=Button.new();owner_options.toggle_mode=true;body.add_child(owner_options)
+	ActionArt.decorate(owner_options,"medallions/deed",29)
 	owner_options.toggled.connect(func(enabled):
 		var b:Variant=selected()
 		if b is Dictionary and int(host.game.cities[host.active_city_index].team)==0:b.ownerAuto=enabled;refresh())
 	sale_button=Button.new();sale_button.pressed.connect(open_house_sale);body.add_child(sale_button)
+	ActionArt.decorate(sale_button,"medallions/coins",29)
 	sale_note=Label.new();sale_note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;body.add_child(sale_note)
 	sale_dialog=ConfirmationDialog.new();sale_dialog.title=tr("Offer this house to its tenants")
 	sale_dialog.ok_button_text=tr("Make offer");sale_dialog.cancel_button_text=tr("Cancel")
@@ -97,6 +104,11 @@ func _ready() -> void:
 		var item:=PanelContainer.new();var line:=StyleBoxFlat.new();line.bg_color=Color.TRANSPARENT;line.border_color=Color(0.84,0.74,0.50,0.17);line.border_width_bottom=1;line.content_margin_top=5;line.content_margin_bottom=5
 		item.add_theme_stylebox_override("panel",line);list.add_child(item)
 		var row:=HBoxContainer.new();row.add_theme_constant_override("separation",8);item.add_child(row)
+		var symbol: String={
+			"status":"medallions/accept","hp":"medallions/castle","workers":"workers","efficiency":"medallions/tools",
+			"design_points":"medallions/design","production":"medallions/grain","input":"wood","cost":"medallions/coins",
+			"technology":"medallions/search","progress":"medallions/hammer","remaining":"stone"}.get(pair[0],"medallions/book")
+		row.add_child(ActionArt.picture(symbol,Vector2(20,20)))
 		var name:=Label.new();name.text=pair[1];name.size_flags_horizontal=Control.SIZE_EXPAND_FILL;name.add_theme_font_size_override("font_size",11);row.add_child(name)
 		var value:=Label.new();value.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;value.add_theme_font_size_override("font_size",12);value.add_theme_font_override("font",bold);value.add_theme_color_override("font_color",Color("fff1c7"));row.add_child(value)
 		values[pair[0]]={"row":item,"value":value}
@@ -138,12 +150,12 @@ func _ready() -> void:
 	remove=Button.new();remove.text="Kustuta hoone";remove.pressed.connect(request_removal);actions.add_child(remove)
 	var staff:=Button.new();staff.text="Töölised";staff.pressed.connect(func():host.show_basic_labor());actions.add_child(staff)
 	toggle=Button.new();toggle.pressed.connect(toggle_building);actions.add_child(toggle)
-	for pair in [[design_button,"edit"],[armour_button,"guard"],[station_guard,"guard"],[release_guard,"back"],[wood_upgrade,"wood_wall"],[stone_upgrade,"wall"],[upgrade,"house"],[restock_herd,"pasture"],[rotate,"focus"],[remove,"stop"],[staff,"workers"],[toggle,"pause"]]:
+	for pair in [[design_button,"medallions/design"],[armour_button,"guard"],[station_guard,"guard"],[release_guard,"back"],[wood_upgrade,"wood_wall"],[stone_upgrade,"wall"],[upgrade,"house"],[restock_herd,"pasture"],[rotate,"medallions/rotate"],[remove,"medallions/close"],[staff,"workers"],[toggle,"pause"]]:
 		var action: Button=pair[0]
 		ActionArt.decorate(action,pair[1],20)
 		action.custom_minimum_size=Vector2(100,43);action.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		action.add_theme_font_size_override("font_size",12)
-	refit_button=Button.new();refit_button.text="Ehita ümber";ActionArt.decorate(refit_button,"edit",20)
+	refit_button=Button.new();refit_button.text="Ehita ümber";ActionArt.decorate(refit_button,"medallions/tools",26)
 	refit_button.pressed.connect(open_refit);actions.add_child(refit_button)
 	refit_dialog=ConfirmationDialog.new();refit_dialog.title="Hoone ümberehitus";refit_dialog.ok_button_text="Alusta tööd";refit_dialog.cancel_button_text="Loobu"
 	preload("res://scripts/ui_theme.gd").style_dialog(refit_dialog,"");add_child(refit_dialog)

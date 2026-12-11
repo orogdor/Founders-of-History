@@ -24,7 +24,7 @@ func screen_for(scene: Node, at: Vector2) -> Vector2:
 func select_kind(scene: Node, kind: String) -> void:
 	for i in scene.build_select.item_count:
 		if scene.build_select.get_item_metadata(i)==kind:
-			scene.game_hud.dock_menu.choose_building(i,false,false,true)
+			scene.game_hud.dock_menu.choose_building(i)
 			return
 
 func tap(scene: Node, screen: Vector2) -> void:

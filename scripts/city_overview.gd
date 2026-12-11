@@ -10,6 +10,7 @@ const Policy=preload("res://scripts/city_policy.gd")
 const Labor=preload("res://scripts/labor_allocation.gd")
 const Mythic=preload("res://scripts/mythic_rules.gd")
 const Raids=preload("res://scripts/world_raids.gd")
+const Art=preload("res://scripts/ui_action_art.gd")
 const UiTheme=preload("res://scripts/ui_theme.gd")
 const Trends=preload("res://scripts/stock_trends.gd")
 const Culture=preload("res://scripts/city_culture.gd")
@@ -65,8 +66,9 @@ func _ready() -> void:
  scroll=ScrollContainer.new();scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;add_child(scroll)
  var body:=VBoxContainer.new();body.size_flags_horizontal=Control.SIZE_EXPAND_FILL;body.add_theme_constant_override("separation",10);scroll.add_child(body)
  grid=GridContainer.new();grid.columns=3;grid.add_theme_constant_override("h_separation",6);grid.add_theme_constant_override("v_separation",6);body.add_child(grid)
- for item in [["population","👥","Elanikud"],["food","🍞","Toit"],["water","💧","Vesi"],["workers","⚒","Töölised"],["productivity","☺","Õnnelikkus"],["trade","⇄","Kaubandus"]]:make_card(item[0],item[1],item[2])
+ for item in [["population","tech/village_council","Elanikud"],["food","buildings/farm","Toit"],["water","buildings/well","Vesi"],["workers","tech/woodworking","Töölised"],["productivity","tech/city_trade","Õnnelikkus"],["trade","tech/commerce","Kaubandus"]]:make_card(item[0],item[1],item[2])
  town_goals=Button.new()
+ Art.decorate(town_goals,"medallions/map",40)
  town_goals.alignment=HORIZONTAL_ALIGNMENT_LEFT
  town_goals.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  town_goals.pressed.connect(open_era_goal)
@@ -88,6 +90,7 @@ func _ready() -> void:
  shelter_button.toggled.connect(toggle_shelter)
  body.add_child(shelter_button)
  detail_toggle=Button.new();detail_toggle.text="▸ Linna üksikasjad";detail_toggle.alignment=HORIZONTAL_ALIGNMENT_LEFT;detail_toggle.pressed.connect(toggle_details);body.add_child(detail_toggle)
+ Art.decorate(detail_toggle,"medallions/search",28)
  resident_row=HBoxContainer.new();resident_row.visible=false;body.add_child(resident_row)
  var resident_label:=Label.new();resident_label.text="Vaata elanikku";resident_row.add_child(resident_label)
  resident_selection=SpinBox.new();resident_selection.min_value=1;resident_selection.max_value=1;resident_selection.step=1;resident_row.add_child(resident_selection)
@@ -96,6 +99,9 @@ func _ready() -> void:
  var row:=HBoxContainer.new();row.add_theme_constant_override("separation",6);body.add_child(row)
  for item in [["Ehita","Ava ehitusmenüü (B)",func():hide();host.game_hud.dock_menu.open_menu("build")],["Varud","Kõik linna varud ja nende muutus",func():hide();host.show_resource_details()],["Töölised","Tööjõu jaotus hoonetes",func():hide();host.show_basic_labor()],["Värbamine","Sõdurite väljaõpe",func():hide();host.show_training()],["Värba asunik","Asunik uue linna rajamiseks",hire_settler]]:
   var button:=Button.new();button.text=item[0];button.tooltip_text=item[1];button.size_flags_horizontal=Control.SIZE_EXPAND_FILL;button.custom_minimum_size.y=UiTheme.TOUCH_MIN;button.clip_text=true;button.pressed.connect(item[2]);row.add_child(button)
+  var graphic:String={"Ehita":"medallions/hammer","Varud":"medallions/grain","Töölised":"medallions/tools","Värbamine":"medallions/castle","Värba asunik":"medallions/map"}[item[0]]
+  Art.decorate(button,graphic,32)
+  button.add_theme_font_size_override("font_size",13)
   if item[0]=="Värba asunik":recruit_button=button
  body.add_child(HSeparator.new())
  body.add_child(UiTheme.section("Krundid ja varad"))
@@ -103,11 +109,12 @@ func _ready() -> void:
  body.add_child(goods_row)
  for good:String in Economy.DATA.data.resource_names:
   if good in ["gold","power"]:continue
-  good_choice.add_item(Economy.DATA.data.resource_names[good])
+  Art.add_choice(good_choice,Art.texture(Art.good(good)),Economy.DATA.data.resource_names[good])
   good_choice.set_item_metadata(good_choice.item_count-1,good)
  goods_row.add_child(good_choice)
  for percent in [0,10,20,30,50]:rate_choice.add_item("Maks "+str(percent)+"%",percent)
  goods_row.add_child(rate_choice)
+ Art.decorate(purchase,"medallions/coins",27)
  goods_row.add_child(purchase)
  good_choice.item_selected.connect(func(_i):refresh())
  rate_choice.item_selected.connect(func(i):
@@ -136,6 +143,7 @@ func _ready() -> void:
  body.add_child(land_row)
  land_row.add_child(offers)
  withdraw.text="Võta krunt pakkumisest maha"
+ Art.decorate(withdraw,"medallions/return",25)
  land_row.add_child(withdraw)
  withdraw.pressed.connect(func():
   if offers.selected<0:return
@@ -167,6 +175,8 @@ func build_culture_panel(body:VBoxContainer)->void:
  for label:Label in [culture_summary,culture_details]:
   label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;body.add_child(label)
  var row:=HFlowContainer.new();body.add_child(row)
+ Art.decorate(culture_fair,"buildings/market",32)
+ Art.decorate(culture_perform,"medallions/book",32)
  culture_fair.text=tr("Host a fair · 2 bread");culture_fair.pressed.connect(host_culture_fair)
  culture_fair.custom_minimum_size.y=UiTheme.TOUCH_MIN;row.add_child(culture_fair)
  culture_story.custom_minimum_size.y=UiTheme.TOUCH_MIN;row.add_child(culture_story)
@@ -270,7 +280,8 @@ func make_picker(parent: Control, heading: String, choices: Dictionary) -> Optio
  picker.tooltip_text=heading
  for key in choices:
   var value: Variant=choices[key]
-  picker.add_item(str(value[0]) if value is Array else str(value))
+  var art:String={"balanced":"medallions/deed","supplies":"medallions/grain","building":"medallions/hammer","defense":"medallions/castle","trade":"buildings/market","food":"buildings/farm","timber":"buildings/lumber","industry":"buildings/mine","craft":"buildings/smith","port":"tech/shipbuilding","energy":"tech/electricity"}.get(key,"city")
+  Art.add_choice(picker,Art.texture(art),str(value[0]) if value is Array else str(value))
   picker.set_item_metadata(picker.item_count-1,key)
   if value is Array and value.size()>1:picker.set_item_tooltip(picker.item_count-1,str(value[1]))
  parent.add_child(UiTheme.labelled(heading,picker))
@@ -309,10 +320,23 @@ func select_key(picker: OptionButton, key: String) -> void:
 
 func make_card(key: String,icon: String,label: String) -> void:
  var panel:=PanelContainer.new();panel.size_flags_horizontal=Control.SIZE_EXPAND_FILL;panel.custom_minimum_size=Vector2(110,96)
- var box:=UiTheme.card_box();panel.add_theme_stylebox_override("panel",box);grid.add_child(panel)
- var column:=VBoxContainer.new();column.add_theme_constant_override("separation",3);panel.add_child(column)
- var heading:=Label.new();heading.text=icon+"  "+label.to_upper();heading.add_theme_font_size_override("font_size",UiTheme.SMALL_FONT_SIZE-1);heading.add_theme_color_override("font_color",Color("c8bb9d"));heading.clip_text=true;column.add_child(heading)
- var value:=Label.new();value.add_theme_font_size_override("font_size",19);value.add_theme_font_override("font",UiTheme.bold());value.clip_text=true;column.add_child(value)
+ var box:=UiTheme.card_box()
+ box.set_content_margin_all(4)
+ panel.add_theme_stylebox_override("panel",box)
+ grid.add_child(panel)
+ var content:=HBoxContainer.new()
+ content.add_theme_constant_override("separation",9)
+ panel.add_child(content)
+ var painting:=Art.picture(icon,Vector2(62,74))
+ painting.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
+ content.add_child(painting)
+ # On a narrow card the numbers and the warning bar take priority.
+ panel.resized.connect(func():
+  painting.visible=panel.size.x>=205
+  painting.custom_minimum_size.x=clampf(panel.size.x*.29,55,98))
+ var column:=VBoxContainer.new();column.add_theme_constant_override("separation",3);column.size_flags_horizontal=Control.SIZE_EXPAND_FILL;column.alignment=BoxContainer.ALIGNMENT_CENTER;content.add_child(column)
+ var heading:=Label.new();heading.text=label.to_upper();heading.add_theme_font_size_override("font_size",UiTheme.SMALL_FONT_SIZE-1);heading.add_theme_color_override("font_color",Color("c8bb9d"));heading.clip_text=true;column.add_child(heading)
+ var value:=Label.new();value.add_theme_font_size_override("font_size",19);value.add_theme_color_override("font_color",Color("ffdf96"));value.add_theme_font_override("font",UiTheme.bold());value.clip_text=true;column.add_child(value)
  var bar:=ProgressBar.new();bar.custom_minimum_size.y=5;bar.show_percentage=false;bar.min_value=0;bar.max_value=100
  var track:=StyleBoxFlat.new();track.bg_color=Color("34424a");track.set_corner_radius_all(3);bar.add_theme_stylebox_override("background",track)
  var fill:=StyleBoxFlat.new();fill.bg_color=Color("93b887");fill.set_corner_radius_all(3);bar.add_theme_stylebox_override("fill",fill);column.add_child(bar)
@@ -320,7 +344,7 @@ func make_card(key: String,icon: String,label: String) -> void:
  cards[key]={"panel":panel,"box":box,"value":value,"bar":bar,"sub":sub,"fill":fill}
 
 func set_card(key: String,value: String,sub: String,ratio: float=-1,warn:=false) -> void:
- var card: Dictionary=cards[key];card.value.text=value;card.sub.text=sub;card.bar.visible=ratio>=0
+ var card: Dictionary=cards[key];card.panel.tooltip_text=value+" • "+sub;card.value.text=value;card.sub.text=sub;card.bar.visible=ratio>=0
  if ratio>=0:card.bar.value=clampf(ratio*100,0,100)
  card.box.border_color=Color("b88146") if warn else Color("594d36");card.box.bg_color=Color("473329") if warn else Color("142b36")
  card.fill.bg_color=Color("dfa85f") if warn else Color("93b887")

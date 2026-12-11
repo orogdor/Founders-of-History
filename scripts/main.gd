@@ -3781,7 +3781,7 @@ func toggle_detail(crossing_to_neighbor:=false) -> void:
 		update_status("Detailkaart avatud.")
 	else:
 		if is_instance_valid(fpv_walker):fpv_walker.on_detail_closed()
-		field_drag_start=null;field_preview=null;build_placement_mode=false;wall_stroke=[];clear_wall_preview()
+		cancel_build_placement()
 		selected_building_index=-1
 		update_selected_building()
 		detail_root.queue_free()
@@ -6727,7 +6727,7 @@ func open_type_house_designer(type: String,index: int) -> void:
 		if can_build_on_detail():
 			if type=="house":
 				house_mode=HouseSites.MANUAL;manual_house_ready=true
-			game_hud.dock_menu.choose_building(index,true,true)
+			game_hud.dock_menu.choose_building(index)
 			if build_placement_mode:update_status("Kujundus salvestatud. Vali uue hoone asukoht.")
 		else:update_status("Kujundus salvestatud. Ava detailkaart, et uus hoone paigutada.")
 	)

@@ -1,5 +1,6 @@
 extends Control
 
+const UiTheme = preload("res://scripts/ui_theme.gd")
 const ActionArt=preload("res://scripts/ui_action_art.gd")
 
 const Economy=preload("res://scripts/economy_rules.gd")
@@ -43,8 +44,8 @@ var build_category: String="all"
 var project_cards: Dictionary={}
 var build_card_entries: Array[Dictionary] = []
 var build_catalogue_stamp: Array = []
-var build_filters: VBoxContainer
-var category_bar: VBoxContainer
+var build_filters: Control
+var category_bar: HBoxContainer
 var base_position:=Vector2.ZERO
 var base_dimensions:=Vector2.ZERO
 var diplomacy_feedback: String=""
@@ -66,14 +67,14 @@ func _ready() -> void:
 	visible=false
 	back=make_card("Tagasi","cmd_map","",func():close_menu())
 	add_child(back)
-	tall_back=Button.new();tall_back.text="Tagasi";ActionArt.decorate(tall_back,"back",19);tall_back.visible=false;tall_back.pressed.connect(close_menu);add_child(tall_back)
-	var tall_style:=StyleBoxFlat.new();tall_style.bg_color=Color("182f40");tall_style.border_color=Color("b38e4c");tall_style.set_border_width_all(1);tall_style.set_corner_radius_all(10)
-	var tall_hover:=tall_style.duplicate();tall_hover.bg_color=Color("294457")
-	tall_back.add_theme_stylebox_override("normal",tall_style);tall_back.add_theme_stylebox_override("hover",tall_hover);tall_back.add_theme_stylebox_override("pressed",tall_hover)
-	tall_back.add_theme_color_override("font_color",Color("f3d997"));tall_back.add_theme_font_override("font",hud.ui_bold)
-	tall_surface=Panel.new();tall_surface.visible=false;tall_surface.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	var background:=StyleBoxFlat.new();background.bg_color=Color(0.063,0.133,0.208,0.96);background.border_color=Color("b38e4c");background.set_border_width_all(1);background.set_corner_radius_all(10)
-	tall_surface.add_theme_stylebox_override("panel",background);add_child(tall_surface)
+	tall_back=ActionArt.medal("return","Tagasi",close_menu,false,false)
+	tall_back.hide()
+	add_child(tall_back)
+	tall_surface=Panel.new()
+	tall_surface.hide()
+	tall_surface.mouse_filter=Control.MOUSE_FILTER_STOP
+	tall_surface.add_theme_stylebox_override("panel",UiTheme.gilt(16,0,0))
+	add_child(tall_surface)
 	tall_back.move_to_front()
 	tall_title=Label.new();tall_title.visible=false;tall_title.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	tall_title.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -96,6 +97,7 @@ func make_page_button(label: String,tooltip: String,direction: int) -> Button:
 	var button:=Button.new();button.text=label;button.tooltip_text=tooltip;button.focus_mode=Control.FOCUS_ALL
 	button.visible=false;button.pressed.connect(page_cards.bind(direction))
 	var normal:=StyleBoxFlat.new();normal.bg_color=Color("183043");normal.border_color=Color("be9854");normal.set_border_width_all(2);normal.set_corner_radius_all(8)
+	normal.set_content_margin_all(0)
 	var hover:=normal.duplicate();hover.bg_color=Color("365267");hover.border_color=Color("f3d997")
 	var disabled:=normal.duplicate();disabled.bg_color=Color(0.09,0.15,0.2,0.32);disabled.border_color=Color(0.75,0.60,0.33,0.30)
 	button.add_theme_stylebox_override("normal",normal);button.add_theme_stylebox_override("hover",hover);button.add_theme_stylebox_override("pressed",hover);button.add_theme_stylebox_override("disabled",disabled)
@@ -116,6 +118,9 @@ func update_paging() -> void:
 func page_cards(direction: int) -> void:
 	var bar:=scroller.get_h_scroll_bar()
 	var distance:=maxf(scroller.size.x*0.8,card_size.x*0.8)
+	if kind=="build" and not build_card_entries.is_empty():
+		var stride: float=build_card_entries[0].card.size.x+row.get_theme_constant("separation")
+		distance=maxf(1,roundf(scroller.size.x/stride))*stride
 	var target:=clampf(float(scroller.scroll_horizontal)+direction*distance,0,maxf(0,bar.max_value-bar.page))
 	if page_tween!=null and page_tween.is_valid():page_tween.kill()
 	page_tween=create_tween();page_tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
@@ -124,31 +129,35 @@ func page_cards(direction: int) -> void:
 func set_geometry(pos: Vector2,dimensions: Vector2,card: Vector2) -> void:
 	base_position=pos;base_dimensions=dimensions;card_size=card
 	var tall: bool=visible and kind in ["build","diplomacy","trade","journal","city","labor"]
-	var desired_height:=264.0 if kind=="diplomacy" else 280.0 if kind=="build" else 440.0 if kind in ["city","labor"] else 380.0
+	var desired_height:=264.0 if kind=="diplomacy" else 344.0 if kind=="build" else 440.0 if kind in ["city","labor"] else 380.0
 	var height:=minf(maxf(card.y,desired_height),maxf(card.y,pos.y+card.y-82.0)) if tall else card.y
 	position=pos-Vector2(0,height-card.y);size=Vector2(dimensions.x,height)
 	back.visible=not tall;tall_back.visible=tall
 	back.position=Vector2(0,height-card.y);back.custom_minimum_size=card_size;back.size=card_size
-	tall_back.position=Vector2(12,9);tall_back.size=Vector2(95,32)
+	tall_back.text="" if size.x<550 else "Tagasi"
+	tall_back.position=Vector2(17,12);tall_back.size=Vector2(40 if size.x<550 else 90,36)
 	tall_back.add_theme_font_size_override("font_size",13)
 	tall_surface.visible=tall;tall_surface.size=size
 	tall_title.visible=tall;tall_title.text={"build":"Ehitised","diplomacy":"Diplomaatia","trade":"Kaubandus","journal":"Päevik","city":"Linna ülevaade","labor":"Tööjõud"}.get(kind,"")
-	tall_title.position=Vector2(106,9);tall_title.size=Vector2(maxf(0,size.x-212),32)
+	tall_title.position=Vector2(106,12);tall_title.size=Vector2(maxf(0,size.x-212),32)
 	tall_title.add_theme_font_size_override("font_size",17)
-	scroller.position=Vector2(12,49) if tall else Vector2(card.x+6,0)
-	if kind=="build":scroller.position.x+=clampf(dimensions.x*0.23,102.0,148.0)+10.0
-	var gutter:=12.0 if tall else 0.0
+	scroller.position=Vector2(18,50) if tall else Vector2(card.x+6,0)
+	if kind=="build":
+		scroller.position=Vector2(20,117 if size.x>=600 and height>=286 else 95)
+		tall_title.visible=size.x>=710
+	var gutter:=20.0 if tall else 0.0
 	# Keep content minimum heights from forcing the dock beyond the viewport.
 	scroller.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_AUTO
 	scroller.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED if kind in ["journal","city","labor"] else ScrollContainer.SCROLL_MODE_AUTO
+	row.size_flags_vertical=Control.SIZE_SHRINK_BEGIN if kind=="build" else Control.SIZE_FILL
 	row.size_flags_horizontal=Control.SIZE_EXPAND_FILL if kind in ["journal","city","labor"] else Control.SIZE_FILL
 	scroller.size=Vector2(maxf(0,size.x-scroller.position.x-gutter),maxf(0,size.y-scroller.position.y-gutter))
 	row.add_theme_constant_override("separation",12 if tall else 6)
 	var paging_size:=Vector2(38,32) if tall else Vector2(maxf(24.0,card.x*0.28),maxf(34.0,card.y*0.32))
-	page_previous.position=Vector2(size.x-96,9) if tall else Vector2(scroller.position.x+4,(height-paging_size.y)*0.5)
-	page_next.position=Vector2(size.x-50,9) if tall else Vector2(size.x-paging_size.x-4,(height-paging_size.y)*0.5)
+	page_previous.position=Vector2(size.x-106,12) if tall else Vector2(scroller.position.x+4,(height-paging_size.y)*0.5)
+	page_next.position=Vector2(size.x-60,12) if tall else Vector2(size.x-paging_size.x-4,(height-paging_size.y)*0.5)
 	page_previous.size=paging_size;page_next.size=paging_size
-	var font_size:=22 if tall else maxi(15,roundi(card.x*0.24));page_previous.add_theme_font_size_override("font_size",font_size);page_next.add_theme_font_size_override("font_size",font_size)
+	var font_size:=18 if tall else maxi(15,roundi(card.x*0.24));page_previous.add_theme_font_size_override("font_size",font_size);page_next.add_theme_font_size_override("font_size",font_size)
 	update_paging()
 	if visible:rebuild()
 
@@ -158,7 +167,12 @@ func open_menu(mode: String) -> void:
 	if mode=="build":
 		if host.detail_inspection and host.detail_district.is_empty():host.update_status("Ava ehitamiseks oma linn.");return
 		if host.settler_mode:host.update_status("Vali esmalt linn.");return
-	if mode!=kind and search!=null:search.text=""
+	if host.build_placement_mode:host.cancel_build_placement()
+	var returning_to_build:=mode=="build" and is_instance_valid(build_filters)
+	if mode!=kind and not returning_to_build:
+		if search!=null:search.text=""
+		scroller.scroll_horizontal=0
+		scroller.scroll_vertical=0
 	if mode=="diplomacy" and kind!="diplomacy":diplomacy_feedback="";diplomacy_feedback_team=-1
 	kind=mode;visible=true;last_stamp=""
 	hud.set_main_cards_visible(false)
@@ -289,20 +303,23 @@ func rebuild_categories(available: Array) -> void:
 	for i in available:
 		var category:=building_category(str(host.build_select.get_item_metadata(i)))
 		counts[category]=int(counts.get(category,0))+1
-	for entry in CATEGORIES:
-		var id: String=entry[0];var count:=int(counts.get(id,0))
-		if count==0:continue
-		var button:=Button.new();button.text=str(entry[1])+" "+str(count)
-		ActionArt.decorate(button,{"all":"build","housing":"house","food":"food","resources":"wood","military":"wall","science":"research","services":"services"}[id],19)
-		button.toggle_mode=true;button.button_pressed=build_category==id
-		button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-		button.custom_minimum_size.y=24.0
-		button.add_theme_font_size_override("font_size",13)
-		button.pressed.connect(select_build_category.bind(id));category_bar.add_child(button)
+	var pictures := {"all":"hammer","housing":"parcel","food":"grain","resources":"tools",
+		"military":"castle","science":"book","services":"bridge","plans":"map"}
+	var compact := scroller.position.y<100
+	for entry in CATEGORIES+[["plans","Linnaplaan"]]:
+		var id: String=entry[0]
+		var count:=int(counts.get(id,0))
+		if count==0 and id!="plans":continue
+		var text: String=entry[1]
+		var button:=ActionArt.medal(pictures[id],"" if compact else text,select_build_category.bind(id),build_category==id)
+		button.tooltip_text=text+(" · "+str(count) if count else "")
+		button.accessibility_name=button.tooltip_text
+		button.add_theme_font_size_override("font_size",12 if size.x<760 else 14)
+		category_bar.add_child(button)
 
 func select_build_category(id: String) -> void:
 	build_category=id
-	if id=="plans" and is_instance_valid(search):search.text=""
+	if is_instance_valid(search):search.text=""
 	scroller.scroll_horizontal=0
 	rebuild()
 
@@ -320,7 +337,7 @@ func make_card(title: String,art_name: String,subtitle: String,action: Callable,
 	if ResourceLoader.exists(path):image.texture=load(path)
 	image.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;image.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	image.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	image.anchor_left=0.065;image.anchor_right=0.935;image.anchor_top=0.05;image.anchor_bottom=0.60 if catalogue else 0.69
+	image.anchor_left=0.065;image.anchor_right=0.935;image.anchor_top=0.05;image.anchor_bottom=0.69
 	image.mouse_filter=Control.MOUSE_FILTER_IGNORE;button.add_child(image)
 	var frame:=TextureRect.new();frame.texture=load(UI+"ui-art-v310_card_frame.webp")
 	frame.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;frame.stretch_mode=TextureRect.STRETCH_SCALE
@@ -328,9 +345,16 @@ func make_card(title: String,art_name: String,subtitle: String,action: Callable,
 	var label:=Label.new();label.text=title
 	label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 	label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;label.clip_text=true
-	label.add_theme_color_override("font_color",Color("24170d"));label.add_theme_font_size_override("font_size",maxi(13 if catalogue else 8,roundi(dimensions.x*0.12)));label.add_theme_font_override("font",hud.ui_bold)
+	label.add_theme_color_override("font_color",Color("24170d"));label.add_theme_font_size_override("font_size",clampi(roundi(dimensions.x*0.099),11,16) if catalogue else maxi(8,roundi(dimensions.x*0.12)));label.add_theme_font_override("font",hud.ui_bold)
 	label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	label.anchor_left=0.09;label.anchor_right=0.91;label.anchor_top=0.64 if catalogue else 0.70;label.anchor_bottom=0.80 if catalogue else 0.86 if not subtitle.is_empty() else 0.93
+	label.anchor_left=0.09;label.anchor_right=0.91;label.anchor_top=0.65 if catalogue else 0.70;label.anchor_bottom=0.80 if catalogue else 0.86 if not subtitle.is_empty() else 0.93
+	if catalogue:
+		var font_size:=label.get_theme_font_size("font_size")
+		while font_size>10 and hud.ui_bold.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x>dimensions.x*.81:
+			font_size-=1
+		label.add_theme_font_size_override("font_size",font_size)
+		label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+		label.autowrap_mode=TextServer.AUTOWRAP_OFF
 	label.mouse_filter=Control.MOUSE_FILTER_IGNORE;button.add_child(label)
 	if not subtitle.is_empty():
 		var detail:=Label.new();detail.text=subtitle;detail.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;detail.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
@@ -338,6 +362,11 @@ func make_card(title: String,art_name: String,subtitle: String,action: Callable,
 		detail.add_theme_color_override("font_color",Color("3d2815"));detail.add_theme_font_size_override("font_size",maxi(11 if catalogue else 7,roundi(dimensions.x*0.08)))
 		detail.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);detail.anchor_left=0.09;detail.anchor_right=0.91;detail.anchor_top=0.84;detail.anchor_bottom=0.97;button.add_child(detail)
 	if not enabled:button.modulate=Color(0.6,0.6,0.6,1)
+	if catalogue:
+		button.accessibility_name=title
+		button.add_theme_stylebox_override("normal",StyleBoxEmpty.new())
+		button.mouse_entered.connect(func():button.modulate=Color(1.13,1.12,1.08) if not button.disabled else Color.WHITE)
+		button.mouse_exited.connect(func():button.modulate=Color.WHITE)
 	return button
 
 func add_card(title: String,art_name: String,subtitle: String,action: Callable,enabled:=true) -> void:
@@ -527,12 +556,12 @@ func populate_city_overview() -> void:
 	overview_title=Label.new();overview_title.add_theme_font_override("font",hud.ui_bold)
 	overview_title.add_theme_font_size_override("font_size",maxi(12,roundi(card_size.x*0.16)));overview_title.clip_text=true;body.add_child(overview_title)
 	overview_resources=HBoxContainer.new();overview_resources.add_theme_constant_override("separation",7);body.add_child(overview_resources)
-	overview_research=Button.new();overview_research.alignment=HORIZONTAL_ALIGNMENT_LEFT;overview_research.icon=preload("res://scripts/mythic_ui.gd").icon("book");overview_research.expand_icon=true;overview_research.add_theme_constant_override("icon_max_width",22)
+	overview_research=Button.new();overview_research.alignment=HORIZONTAL_ALIGNMENT_LEFT;ActionArt.decorate(overview_research,"medallions/book",30)
 	overview_research.pressed.connect(hud.open_research);body.add_child(overview_research)
 	var dialog:=CityOverview.new();dialog.host=host;body.add_child(dialog)
 	var statistics: Control=dialog.scroll.get_child(0)
 	statistics.reparent(body);statistics.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	dialog.grid.columns=3
+	dialog.grid.columns=2 if scroller.size.x<620 else 3
 	embedded_overview=dialog;overview_city_id=int(city.id)
 	refresh_city_overview(city)
 
@@ -591,7 +620,7 @@ func refresh_build_card(city: Dictionary, entry: Dictionary) -> void:
 		subtitle += "\n" + rule
 	elif not missing.is_empty():
 		subtitle += "\nPuudu " + BuildFeedback.format(missing)
-		extra = "\nKlõpsa puuduva materjali tellimiseks."
+		extra = "\n"+tr("Order missing materials from the placement bar.")
 	var card: Button = entry.card
 	var detail: Label = entry.detail
 	card.disabled = not rule.is_empty()
@@ -605,64 +634,92 @@ func refresh_build_card(city: Dictionary, entry: Dictionary) -> void:
 		if entry.get("cost_stamp","")!=icon_stamp:
 			entry.cost_stamp=icon_stamp
 			for child in entry.cost_icons.get_children():entry.cost_icons.remove_child(child);child.queue_free()
+			var compact:=cost.size()>2
+			var two_rows:=cost.size()>3
+			var narrow:=cost.size()==3 and card.size.x<125
+			var icon_size:=12 if narrow else 13 if two_rows else 15 if compact else 20
+			var font_size:=9 if narrow else 10 if compact else 12
+			var rows:=GridContainer.new()
+			rows.columns=2 if two_rows else maxi(1,cost.size())
+			rows.mouse_filter=Control.MOUSE_FILTER_IGNORE
+			rows.add_theme_constant_override("h_separation",1 if narrow else 3 if compact else 5)
+			rows.add_theme_constant_override("v_separation",0)
+			entry.cost_icons.anchor_top=.775 if two_rows else .80
+			entry.cost_icons.add_child(rows)
 			for key: String in cost:
-				var pair:=HBoxContainer.new();pair.add_theme_constant_override("separation",1);pair.mouse_filter=Control.MOUSE_FILTER_IGNORE;entry.cost_icons.add_child(pair)
-				var art_key: String={"bread":"food","plank":"wood","cutstone":"stone","steel":"iron","ore":"iron","bronze":"copper","flour":"grain","pottery":"clay"}.get(key,key)
-				var path:=UI+"ui-art-v263_res_"+art_key+".webp"
-				if ResourceLoader.exists(path):
-					var icon:=TextureRect.new();icon.texture=load(path);icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;icon.custom_minimum_size=Vector2(19,19);icon.mouse_filter=Control.MOUSE_FILTER_IGNORE;pair.add_child(icon)
-				else:
-					var abbr:=Label.new();abbr.text=str(Economy.DATA.data.resource_names.get(key,key)).substr(0,3);abbr.add_theme_font_size_override("font_size",10);abbr.add_theme_color_override("font_color",Color("3d2815"));pair.add_child(abbr)
-				var amount:=Label.new();amount.text=str(ceili(float(cost[key])));amount.add_theme_font_size_override("font_size",12);amount.add_theme_font_override("font",hud.ui_bold)
-				amount.add_theme_color_override("font_color",Color("a12d23") if missing.has(key) else Color("2c2417"));pair.add_child(amount)
-	if entry.has("mode_label"):
-		entry.mode_label.text=host.house_mode_name(city)
-		var preview: Control = entry.preview
-		preview.visible=host.house_mode!=host.HouseSites.MANUAL
-		if preview.visible:
-			var material_index: int = host.HouseSites.recipe(city.economy.realms[city.team].resources)
-			var plan_id: String=host.house_designer_id("house",city)
-			var shape:int=host.house_mode-1
-			if host.house_mode==0:
-				if plan_id=="house":shape=host.HouseSites.automatic_shapes(plan_id,host.build_position,int(host.game.seed),city.economy.realms[city.team].resources)[0]
-				else:
-					var parent:Dictionary=host.FamilyBudget.parent_of(host.game,city)
-					var wallet:Dictionary=parent.get("familyAccounts",{}).get(host.FamilyBudget.sponsor(parent),{})
-					shape=host.FamilyBudget.shapes(int(host.game.ages[city.team]),wallet,city.economy.realms[city.team].resources)[0]
-			if preview.shape!=shape or preview.material_index!=material_index or preview.plan_id!=plan_id:
-				preview.shape=shape;preview.material_index=material_index
-				preview.floor_polygons=host.HouseSites.preview_floors(plan_id,preview.shape)
-				preview.plan_id=plan_id;preview.floor_outline=host.HouseSites.footprint(preview.shape,plan_id)
-				preview.yard=host.HouseSites.boundary(preview.shape,plan_id);preview.queue_redraw()
+				var pair:=HBoxContainer.new()
+				pair.add_theme_constant_override("separation",1)
+				pair.mouse_filter=Control.MOUSE_FILTER_IGNORE
+				rows.add_child(pair)
+				pair.add_child(ActionArt.picture(ActionArt.good(key),Vector2(icon_size,icon_size)))
+				var amount:=Label.new()
+				amount.text=str(ceili(float(cost[key])))
+				amount.add_theme_font_size_override("font_size",font_size)
+				amount.add_theme_font_override("font",hud.ui_bold)
+				amount.add_theme_color_override("font_color",Color("a12d23") if missing.has(key) else Color("2c2417"))
+				pair.add_child(amount)
+
+# These are catalogue illustrations. The placement ghost still uses the city's
+# actual era, material, footprint and any saved design.
+const SCENES := {
+	"hall":"village_council","hunter":"hunting","fisher":"fishing","harbor":"shipbuilding",
+	"dock":"harbor_cranes","bridge":"bridges","field":"agriculture","pasture":"animal_husbandry",
+	"mill":"milling","watermill":"watermills","stable":"horsemanship","library":"learning",
+	"school":"literacy","merchant_house":"merchant_banking","trading_post":"commerce",
+	"palisade":"fortifications","stonewall":"stone_fortifications","stonetower":"city_fortifications",
+	"watchtower":"garrison_system","barracks":"military_supply","claypit":"pottery",
+	"guildhall":"guilds","coal":"shaft_timbering","mason":"masonry","weaver":"medieval_crafts"
+}
+
+func building_art(type: String, city: Dictionary) -> String:
+	var age: int = host.DetailView.Period.campaign_age(host.game,int(city.team))
+	var painted := UI+"buildings/"+type+".webp"
+	if age==0 and type=="house":return "tech/settlement"
+	if (age>=3 or type in ["mine","smelter","smith","forester","quarry","lumber"]) and ResourceLoader.exists(painted):
+		return painted
+	if SCENES.has(type):return "tech/"+SCENES[type]
+	var portrait := Period.portrait_path(host.house_designer_id(type,city))
+	if not portrait.is_empty():return portrait
+	var icon:="bld_"+type
+	if ResourceLoader.exists(UI+"ui-art-v263_"+icon+".webp"):return icon
+	var tech := "tech/"+str(Research.DATA.data.build_tech.get(type,"settlement"))
+	return tech if ResourceLoader.exists(UI+tech+".webp") else "tech/settlement"
 
 func populate_buildings(filter: String) -> void:
 	var city: Dictionary=host.current_build_context()
 	build_catalogue_stamp = catalogue_stamp(city)
 	tall_title.text="Linnaplaan" if build_category=="plans" and filter.strip_edges().is_empty() else "Ehitised"
 	var available:=available_buildings(city)
-	build_filters=VBoxContainer.new()
-	build_filters.position=Vector2(12,scroller.position.y)
-	build_filters.size=Vector2(scroller.position.x-22.0,scroller.size.y)
-	build_filters.add_theme_constant_override("separation",6)
+	build_filters=Control.new()
+	build_filters.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	build_filters.size=Vector2(size.x,scroller.position.y)
 	add_child(build_filters)
-	search=LineEdit.new();search.placeholder_text="Otsi ehitist…";search.text=filter;search.text_changed.connect(search_changed)
-	search.custom_minimum_size.y=28
-	search.add_theme_font_size_override("font_size",13)
-	var search_style:=StyleBoxFlat.new();search_style.bg_color=Color("edce8c");search_style.content_margin_left=3;search_style.content_margin_right=3
-	search.add_theme_stylebox_override("normal",search_style);search.add_theme_stylebox_override("focus",search_style)
-	search.add_theme_color_override("font_color",Color("24170d"));search.add_theme_color_override("font_placeholder_color",Color("816d49"))
+	search=LineEdit.new()
+	search.placeholder_text="Otsi ehitist…"
+	search.text=filter
+	search.clear_button_enabled=true
+	search.text_changed.connect(search_changed)
+	search.add_theme_font_size_override("font_size",14)
+	search.add_theme_stylebox_override("normal",UiTheme.gilt(7,9,5,Color(1.5,1.55,1.55)))
+	var left:=59.0 if size.x<550 else 119.0
+	var width:=minf(188,minf(size.x-left-158,size.x*0.25 if tall_title.visible else size.x))
+	var spyglass:=ActionArt.picture("medallions/search",Vector2(29,29))
+	spyglass.position=Vector2(left,16)
+	build_filters.add_child(spyglass)
+	search.position=Vector2(left+33,14)
+	search.size=Vector2(maxf(70,width),32)
 	build_filters.add_child(search)
-	var plans := Button.new()
-	plans.text = "Linnaplaan"
-	plans.toggle_mode = true
-	plans.button_pressed = build_category == "plans"
-	ActionArt.decorate(plans,"map",19)
-	plans.pressed.connect(select_build_category.bind("plans"))
-	build_filters.add_child(plans)
-	var filters:=ScrollContainer.new();filters.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;filters.size_flags_vertical=Control.SIZE_EXPAND_FILL;filters.follow_focus=true
-	category_bar=VBoxContainer.new();category_bar.add_theme_constant_override("separation",2);category_bar.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	filters.add_child(category_bar);build_filters.add_child(filters);rebuild_categories(available)
-	var dimensions:=Vector2(minf(maxf(118.0,card_size.x),maxf(106.0,scroller.size.x*0.44)),maxf(108.0,minf(210.0,scroller.size.y-16.0)))
+	category_bar=HBoxContainer.new()
+	category_bar.add_theme_constant_override("separation",1)
+	category_bar.position=Vector2(15,49)
+	category_bar.size=Vector2(size.x-30,scroller.position.y-52)
+	build_filters.add_child(category_bar)
+	rebuild_categories(available)
+	var height:=clampf(scroller.size.y-16.0,105,215)
+	var gap:=row.get_theme_constant("separation")
+	var columns:=maxi(1,roundi((scroller.size.x+gap)/(clampf(height*.735,110,162)+gap)))
+	var fit:=floorf((scroller.size.x+gap)/columns)-gap
+	var dimensions:=Vector2(clampf(fit,105,168),height)
 	if build_category=="plans" and filter.strip_edges().is_empty():
 		populate_projects(city,dimensions)
 		return
@@ -674,49 +731,22 @@ func populate_buildings(filter: String) -> void:
 		if build_category not in ["all","plans"] and category!=build_category:continue
 		if not filter.strip_edges().is_empty() and not (type+" "+str(definition.name)+" "+category).to_lower().contains(filter.strip_edges().to_lower()):continue
 		var cost := BuildFeedback.cost_for(type)
-		var designer_id: String=host.house_designer_id(type,city)
-		var local_art:="tech/harbor_cranes" if type=="dock" else Period.portrait_path(designer_id)
-		if local_art.is_empty():
-			local_art="bld_"+type
-			if not ResourceLoader.exists(UI+"ui-art-v263_"+local_art+".webp"):
-				local_art="tech/"+str(Research.DATA.data.build_tech.get(type,"settlement"))
+		var local_art:=building_art(type,city)
 		var card := make_card(str(definition.name), local_art, BuildFeedback.cost_line(cost), choose_building.bind(i), true, dimensions)
 		row.add_child(card)
 		var entry := {"card":card, "detail":card.get_child(3), "type":type, "name":str(definition.name), "cost":cost}
 		entry.detail.hide()
-		var costs:=HFlowContainer.new();costs.alignment=FlowContainer.ALIGNMENT_CENTER;costs.add_theme_constant_override("h_separation",5);costs.add_theme_constant_override("v_separation",0)
-		costs.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);costs.anchor_left=.09;costs.anchor_right=.91;costs.anchor_top=.80;costs.anchor_bottom=.99;costs.mouse_filter=Control.MOUSE_FILTER_IGNORE;card.add_child(costs);entry.cost_icons=costs
+		var costs:=HBoxContainer.new()
+		costs.alignment=BoxContainer.ALIGNMENT_CENTER
+		costs.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		costs.anchor_left=.08
+		costs.anchor_right=.92
+		costs.anchor_bottom=.94
+		costs.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		card.add_child(costs)
+		entry.cost_icons=costs
 		build_card_entries.append(entry)
 		refresh_build_card(city, entry)
-		if type=="house":
-			var preview: Control = host.HouseSites.CardPreview.new()
-			preview.mouse_filter=Control.MOUSE_FILTER_IGNORE
-			var art: Control = card.get_child(0)
-			art.add_child(preview);preview.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-			entry.preview=preview
-			var choices:=HBoxContainer.new()
-			choices.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-			choices.offset_top=3;choices.offset_left=2;choices.offset_right=-2
-			choices.add_theme_constant_override("separation",0)
-			choices.mouse_filter=Control.MOUSE_FILTER_IGNORE
-			card.add_child(choices)
-			for direction in [-1,1]:
-				if direction==1:
-					var label:=Button.new()
-					label.text=host.house_mode_name(city)
-					label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-					label.add_theme_font_size_override("font_size",11)
-					label.pressed.connect(choose_building.bind(i))
-					choices.add_child(label);entry.mode_label=label
-				var arrow:=Button.new()
-				arrow.text="‹" if direction<0 else "›"
-				arrow.custom_minimum_size=Vector2(28,32)
-				arrow.tooltip_text="Eelmine majaplaan" if direction<0 else "Järgmine majaplaan"
-				arrow.pressed.connect(cycle_house_card.bind(direction))
-				choices.add_child(arrow)
-			refresh_build_card(city,entry)
-		elif not designer_id.is_empty():
-			var design:=Button.new();design.tooltip_text="Kujunda uute hoonete plaan";ActionArt.decorate(design,"edit",17);design.set_anchors_preset(Control.PRESET_TOP_RIGHT);design.position=Vector2(-25,2);design.custom_minimum_size=Vector2(23,23);design.pressed.connect(host.open_type_house_designer.bind(type,i));card.add_child(design)
 		visible_count+=1
 	if visible_count==0:
 		var empty:=Label.new();empty.text="Ehitisi ei leitud."
@@ -762,49 +792,29 @@ func open_projects() -> void:
 	if is_instance_valid(search): search.text=""
 	open_menu("build")
 
-func cycle_house_card(direction: int) -> void:
-	host.cycle_house_mode(direction)
-	refresh_build_cards(host.current_build_context())
-
 func search_changed(_value: String) -> void:
 	if not refreshing:rebuild()
 
 func choose_building_type(type: String) -> void:
 	for index in host.build_select.item_count:
 		if host.build_select.get_item_metadata(index) == type:
-			choose_building(index, false)
+			choose_building(index)
 			return
 
-func choose_building(index: int, request_import := true, from_designer := false, financing_chosen := false) -> void:
+func choose_building(index: int) -> void:
 	var city: Dictionary=host.current_build_context()
 	if city.is_empty() or host.settler_mode:
 		return
 	var type: String=host.build_select.get_item_metadata(index)
 	var rule: String = host.city_build_error(city, type)
 	if not rule.is_empty():host.update_status(rule);return
-	if host.LandMarket.eligible(type) and not from_designer and not financing_chosen:
-		choose_tenure(index,type,request_import)
-		return
-	host.offer_draft={}
-	var cost: Dictionary = host.placement_cost(city,type)
-	var missing := BuildFeedback.shortage(city.economy.realms[city.team].resources, cost)
-	if not missing.is_empty():
-		if not request_import:
-			host.update_status("Puudu: " + BuildFeedback.format(missing) + ". Määra korjajad materjale varuma.")
-			return
-		if not city.has("importRequests"):city.importRequests={}
-		city.importRequests.merge(cost,true)
-		host.update_status("Materjalide tellimus lisatud. Kaupmees vajab ülejäägiga linna ja lubatud peatustega teed.")
-		rebuild();return
-	if not host.detail_mode:
-		host.toggle_detail()
-		if not host.can_build_on_detail():return
+	if not host.detail_mode:host.toggle_detail()
+	if not host.can_build_on_detail():return
 	if visible:close_menu()
-	if type=="house" and not from_designer:
-		host.manual_house_ready=false
-		if host.house_mode==host.HouseSites.MANUAL:
-			host.open_type_house_designer(type,index)
-			return
+	else:host.cancel_build_placement()
+	hud.building_inspector.hide()
+	if type=="house" and host.house_mode==host.HouseSites.MANUAL and not host.manual_house_ready:
+		host.house_mode=1
 	host.build_select.select(index);host.update_field_controls(index)
 	host.clear_building_preview();host.build_angle=null;host.wall_interior_flipped=false;host.build_placement_mode=true
 	if type=="house" and host.house_mode==0 and host.house_designer_id(type,city)!="house":
@@ -1001,58 +1011,3 @@ func choose_army(index: int) -> void:
 
 func choose_ship(id: int) -> void:
 	host.select_ship_by_id(id);close_menu()
-
-
-func choose_tenure(index: int, kind_id: String, request_import: bool) -> void:
-	var dialog := ConfirmationDialog.new()
-	dialog.title = str(Economy.DATA.data.buildings[kind_id].name)
-	dialog.get_ok_button().text = "Ehitan ise"
-	dialog.get_cancel_button().text = "Loobu"
-	var layout := VBoxContainer.new()
-	var explanation := Label.new()
-	explanation.text = "Ise ehitades annad materjalid ja saad renti ning makse.\nKrundi pakkumisel ehitab pere oma kulul ja maksab makse."
-	layout.add_child(explanation)
-	var options := HBoxContainer.new()
-	layout.add_child(options)
-	var dimensions: Array[SpinBox] = []
-	for caption in ["Krundi laius","Krundi sügavus"]:
-		var size_input := SpinBox.new()
-		size_input.min_value=12
-		size_input.max_value=60
-		size_input.step=2
-		size_input.value=28
-		size_input.suffix="m"
-		options.add_child(preload("res://scripts/ui_theme.gd").labelled(caption,size_input))
-		dimensions.append(size_input)
-	var shape := OptionButton.new()
-	shape.add_item("Ristkülik")
-	shape.add_item("Lõigatud nurgaga")
-	if kind_id=="house":shape.add_item(tr("Draw custom plot"))
-	shape.item_selected.connect(func(selected:int):
-		for dimension:SpinBox in dimensions:dimension.editable=selected!=2)
-	options.add_child(preload("res://scripts/ui_theme.gd").labelled("Krundi kuju",shape))
-	dialog.add_child(layout)
-	dialog.add_button("Paku krunti",true,"offer")
-	if not host.house_designer_id(kind_id,host.current_build_context()).is_empty() and kind_id!="field":
-		dialog.add_button("Kujundan ise",true,"design")
-	dialog.confirmed.connect(func():choose_building(index,request_import,false,true))
-	dialog.custom_action.connect(func(action):
-		if action=="design":
-			dialog.hide()
-			host.open_type_house_designer(kind_id,index)
-			return
-		if action!="offer":return
-		if not host.detail_mode:host.toggle_detail()
-		if not host.can_build_on_detail():return
-		close_menu()
-		host.cancel_build_placement()
-		host.offer_draft={"type":kind_id,"width":dimensions[0].value,"depth":dimensions[1].value,"clipped":shape.selected==1,"drawOutline":shape.selected==2}
-		host.build_select.select(index)
-		host.build_angle=null
-		host.build_placement_mode=true
-		host.update_status(tr("Click the plot corners. Enter to list the plot, Backspace to undo, Esc to cancel.") if shape.selected==2 else "Klõpsa pakutava krundi keskpunkti. Ctrl + hiireratas pöörab krunti.")
-		dialog.hide())
-	dialog.visibility_changed.connect(func():
-		if not dialog.visible:dialog.queue_free())
-	host.add_child(dialog)
-	dialog.popup_centered()

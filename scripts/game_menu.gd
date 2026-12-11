@@ -1,5 +1,6 @@
 extends Control
 
+const MenuTheme=preload("res://scripts/ui_theme.gd")
 const ActionArt=preload("res://scripts/ui_action_art.gd")
 
 var host: Node
@@ -85,11 +86,7 @@ func _ready() -> void:
 	menu_alignment=CenterContainer.new()
 	menu_alignment.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);add_child(menu_alignment)
 	menu_card=PanelContainer.new();menu_alignment.add_child(menu_card)
-	var outer:=StyleBoxFlat.new()
-	outer.bg_color=Color(0.043,0.078,0.087,0.96)
-	outer.border_color=Color("716047")
-	outer.set_border_width_all(1);outer.set_corner_radius_all(11)
-	outer.shadow_color=Color(0.015,0.024,0.028,0.62);outer.shadow_size=20
+	var outer:=MenuTheme.gilt(22,0,0)
 	menu_card.add_theme_stylebox_override("panel",outer)
 
 	menu_pages=MarginContainer.new()
@@ -106,7 +103,7 @@ func _ready() -> void:
 	if hud.ui_bold!=null:heading.add_theme_font_override("font",hud.ui_bold)
 	back_button=add_button(page_header,"Tagasi",show_home)
 	back_button.size_flags_vertical=Control.SIZE_SHRINK_CENTER
-	ActionArt.decorate(back_button,"back",20)
+	ActionArt.decorate(back_button,"medallions/return",26)
 	var divider:=HSeparator.new();page_layout.add_child(divider)
 	var rule:=StyleBoxLine.new();rule.color=Color("77664a");rule.thickness=1
 	divider.add_theme_stylebox_override("separator",rule)
@@ -135,7 +132,7 @@ func _ready() -> void:
 	home=GridContainer.new();home.columns=1;home.add_theme_constant_override("h_separation",9);home.add_theme_constant_override("v_separation",7);content.add_child(home)
 	continue_button=tile("Jätka","v306_play",continue_game,true)
 	new_tile=tile("Uus mäng","v263_cmd_explore",func():show_page(world_body,"Uus mäng"))
-	uduoru_tile=tile(tr("Uduoru Pass · 25 min"),"v306_card_journal",host.start_uduoru)
+	uduoru_tile=tile(tr("Uduoru Pass · 25 min"),"v306_card_journal",host.start_uduoru,false,"tech/bridges")
 	tile("Salvestused","v306_card_journal",func():refresh_slots();show_page(saves_body,"Salvestused"))
 	tile("Seaded","v306_settings",func():show_page(options_body,"Seaded"))
 	title_tile=tile("Peamenüü","v263_bld_hall",func():open_menu(true))
@@ -153,7 +150,9 @@ func _ready() -> void:
 	world_type.fit_to_longest_item=false
 	world_type.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 	for entry in [["Loogiline maailm: laamad ja kliima","tectonic"],["Juhuslikud 2–4 kontinenti","continents"],["Suur manner rannikutega","inland"]]:
-		world_type.add_item(entry[0]);world_type.set_item_metadata(world_type.item_count-1,entry[1])
+		var picture: String={"tectonic":"tech/modern_cartography","continents":"tech/ocean_sailing","inland":"tech/regional_roads"}[entry[1]]
+		ActionArt.add_choice(world_type,ActionArt.texture(picture),entry[0])
+		world_type.set_item_metadata(world_type.item_count-1,entry[1])
 	world_body.add_child(world_type)
 	size_choice=choice(world_body,"Kaardi suurus",["Väike · 132 × 99","Keskmine · 176 × 132","Suur · 220 × 165"],2)
 	add_label(world_body,"Maailma seeme",13,Color("d9e4d8"))
@@ -251,10 +250,8 @@ func _ready() -> void:
 	for type in ["Button","OptionButton"]:
 		if hud.ui_bold!=null:theme.set_font("font",type,hud.ui_bold)
 		for state in ["normal","hover","pressed"]:
-			var box:=StyleBoxFlat.new();box.bg_color=Color("293f42") if state=="hover" else Color("16282e")
-			box.border_color=Color("9e8058") if state=="hover" else Color("485653")
-			box.set_border_width_all(1);box.set_corner_radius_all(5)
-			box.content_margin_left=15;box.content_margin_right=15;box.content_margin_top=8;box.content_margin_bottom=8
+			var tint:=Color(1.7,1.8,1.8) if state=="hover" else Color(1.2,1.25,1.3)
+			var box:=MenuTheme.gilt(7,12,7,tint)
 			theme.set_stylebox(state,type,box)
 		var focus:=StyleBoxFlat.new();focus.draw_center=false;focus.border_color=Color("f0cf89")
 		focus.set_border_width_all(2);focus.set_corner_radius_all(5)
@@ -270,7 +267,7 @@ func layout_menu() -> void:
 	menu_alignment.anchor_left=0.52 if wide else 0.0
 	var width:=minf(400.0 if at_title else 440.0,viewport.x-24.0)
 	if wide:width=minf(width,viewport.x*0.48-36.0)
-	var page_height:=488.0 if at_title else 270.0
+	var page_height:=584.0 if at_title else 310.0
 	if active_page!=null:page_height=700.0
 	if world_loading:page_height=170.0
 	var height:=minf(viewport.y-28.0,page_height)
@@ -278,7 +275,7 @@ func layout_menu() -> void:
 	var edge:=28 if width>=350.0 else 16
 	menu_pages.add_theme_constant_override("margin_left",edge)
 	menu_pages.add_theme_constant_override("margin_right",edge)
-	menu_pages.add_theme_constant_override("margin_top",24 if viewport.y>=560 else 13)
+	menu_pages.add_theme_constant_override("margin_top",34 if viewport.y>=560 else 18)
 	menu_pages.add_theme_constant_override("margin_bottom",20 if viewport.y>=560 else 12)
 	home.columns=1 if at_title or width<340 else 2
 	var title:=at_title and active_page==null and not world_loading
@@ -315,7 +312,25 @@ func icon_for(button: Button,key: String) -> void:
 	button.add_theme_constant_override("icon_max_width",34)
 	button.accessibility_name=button.text
 
-func tile(caption: String,key: String,action: Callable,primary:=false) -> Button:
+# Fade an illustration into the free space at the end of each title action.
+# Measure the caption so that translated text and the two-column pause menu fit.
+class MenuPicture extends Control:
+	var painting: Texture2D
+	func _draw() -> void:
+		var button:=get_parent() as Button
+		var text_width:=button.get_theme_font("font").get_string_size(button.text,HORIZONTAL_ALIGNMENT_LEFT,-1,button.get_theme_font_size("font_size")).x
+		var width:=minf(size.x*.53,size.x-text_width-66)
+		if width<36:return
+		var height:=size.y-10
+		var origin:=Vector2(size.x-width-6,5)
+		var dy:=minf(.5,height*.5*painting.get_width()/(width*painting.get_height()))
+		var clear:=Color(1,1,1,0)
+		var ink:=Color(1,1,1,.48 if button.disabled else 1.0)
+		var corners:=PackedVector2Array([origin,origin+Vector2(width,0),origin+Vector2(width,height),origin+Vector2(0,height)])
+		var uv:=PackedVector2Array([Vector2(0,.5-dy),Vector2(1,.5-dy),Vector2(1,.5+dy),Vector2(0,.5+dy)])
+		draw_polygon(corners,PackedColorArray([clear,ink,ink,clear]),uv,painting)
+
+func tile(caption: String,key: String,action: Callable,primary:=false,art: String="") -> Button:
 	var button:=add_button(home,caption,action,primary)
 	button.tooltip_text=caption
 	button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -323,8 +338,19 @@ func tile(caption: String,key: String,action: Callable,primary:=false) -> Button
 	button.alignment=HORIZONTAL_ALIGNMENT_LEFT
 	button.icon_alignment=HORIZONTAL_ALIGNMENT_LEFT
 	button.add_theme_constant_override("h_separation",13)
-	icon_for(button,key)
-	button.add_theme_constant_override("icon_max_width",30)
+	var paintings:={"v306_play":"tech/settlement","v263_cmd_explore":"tech/modern_cartography",
+		"v306_card_journal":"tech/writing","v306_settings":"tech/mechanics",
+		"v263_bld_hall":"buildings/house","v303_action_stop":"tech/city_fortifications"}
+	var emblem:={"v263_cmd_explore":"map","v306_card_journal":"book",
+		"v263_bld_hall":"castle","v303_action_stop":"close"}
+	if not art.is_empty():ActionArt.decorate(button,"medallions/bridge",36)
+	elif emblem.has(key):ActionArt.decorate(button,"medallions/"+emblem[key],36)
+	else:icon_for(button,key)
+	var scene:=MenuPicture.new()
+	scene.painting=ActionArt.texture(paintings[key] if art.is_empty() else art)
+	scene.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	button.add_child(scene)
+	scene.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	return button
 
 func choice(parent: Control,caption: String,items: Array,selected: int) -> OptionButton:

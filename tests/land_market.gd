@@ -7,6 +7,8 @@ func check(ok:bool,message:String)->void:
 		push_error(message)
 func _initialize()->void:run.call_deferred()
 func run()->void:
+	# Godot headless defaults to a 64 by 64 window. Use a gameplay viewport for layout checks.
+	root.size=Vector2i(1320,780)
 	var scene=load("res://main.tscn").instantiate()
 	root.add_child(scene)
 	await process_frame
@@ -95,12 +97,76 @@ func run()->void:
 	var dock=scene.game_hud.dock_menu
 	var idx:=0
 	while scene.build_select.get_item_metadata(idx)!="house":idx+=1
-	dock.choose_building(idx)
-	var prompt:ConfirmationDialog=null
+	var strip=scene.game_hud.construction
+	var previous_requests: Dictionary=city.get("importRequests",{}).duplicate(true)
+	var old_stock:=stock.duplicate()
+	for key in stock:stock[key]=0.
+	dock.open_menu("city")
+	await process_frame
+	await process_frame
+	dock.open_menu("build")
+	await process_frame
+	await process_frame
+	check(dock.scroller.size.y>100 and dock.scroller.get_rect().end.y<=dock.size.y+1,"Long town report does not push the building carousel outside its frame")
+	root.size=Vector2i(412,820)
+	await process_frame
+	await process_frame
+	check(dock.scroller.size.x>300 and dock.scroller.get_rect().end.y<=dock.size.y+1,"Catalogue fits a portrait phone")
+	root.size=Vector2i(1320,780)
+	await process_frame
+	await process_frame
+	dock.select_build_category("housing")
+	var chosen:=false
+	for entry in dock.build_card_entries:
+		if entry.type=="house":
+			entry.card.pressed.emit()
+			chosen=true
+			break
+	check(chosen and scene.build_placement_mode and not dock.visible and scene.can_build_on_detail(),"A single house card press enters site placement")
 	for child in scene.get_children():
-		if child is ConfirmationDialog and child.get_ok_button().text=="Ehitan ise":prompt=child
-	check(prompt!=null and prompt.visible,"Building card offers both financing paths")
-	if prompt!=null:prompt.hide()
+		if child is ConfirmationDialog:check(not child.visible,"No funding modal over the map")
+	scene.game_hud.opening_guide._process(.1)
+	check(strip.visible and strip.order.visible and city.get("importRequests",{})==previous_requests,"Missing materials show an explicit order action without placing an order")
+	strip.actions.get_node("parcel").pressed.emit()
+	scene.game_hud.opening_guide._process(.1)
+	check(scene.offer_draft.type=="house" and not strip.order.visible and strip.costs.get_child_count()==0,"Family construction does not display a ruler cost")
+	strip.options.get_child(0).get_child(2).pressed.emit()
+	strip.options.get_child(1).get_child(0).pressed.emit()
+	strip.plot_shape(true,false)
+	strip.actions.get_node("rotate").pressed.emit()
+	check(is_equal_approx(scene.build_angle,deg_to_rad(30.0)),"Rotate a plot without a wheel")
+	check(scene.offer_draft.clipped and scene.offer_draft.width==30 and scene.offer_draft.depth==26,"Plot shape keeps dimensions")
+	strip.plot_shape(false,true)
+	scene.add_custom_plot_corner(Vector2(0,0))
+	check(scene.drawing_custom_plot() and scene.custom_plot_vertices.size()==1,"House outline stays editable")
+	strip.plot_shape(false,true)
+	check(scene.custom_plot_vertices.size()==1,"Re-selecting Draw keeps the draft intact")
+	strip.undo_corner()
+	check(scene.custom_plot_vertices.is_empty(),"Touch undo removes a corner")
+	scene.add_custom_plot_corner(Vector2(1,1))
+	strip.choose_mode(false)
+	check(scene.offer_draft.is_empty() and scene.custom_plot_vertices.is_empty() and not is_instance_valid(scene.custom_plot_line),"Switching to self-build clears plot geometry")
+	scene.game_hud.opening_guide._process(.1)
+	strip.order.pressed.emit()
+	check(city.get("importRequests",{})!=previous_requests,"Explicit order requests missing goods")
+	city.importRequests=previous_requests
+	stock.merge(old_stock,true)
+	scene.game_hud.opening_guide._process(.1)
+	check(not strip.order.visible,"Available materials hide the order action")
+	strip.choose_plan(0)
+	check(scene.house_mode==0 and scene.build_placement_mode,"Automatic plan is available without the editor")
+	scene.preview_site_cache={"check":{"house":{"shape":0,"quote":{"cost":{"wood":37.}}}}}
+	scene.game_hud.opening_guide._process(.1)
+	check(strip.price_key[0]=={"wood":37.},"A quoted street-house price overrides the catalogue estimate")
+	strip.choose_plan(2)
+	check(scene.house_mode==2 and scene.build_placement_mode,"Choose a different plan in place")
+	strip.actions.get_node("return").pressed.emit()
+	check(dock.visible and dock.build_category=="housing" and not scene.build_placement_mode,"Return to the same catalogue")
+	dock.choose_building(idx)
+	scene.game_hud.opening_guide._process(.1)
+	strip.actions.get_node("close").pressed.emit()
+	scene.game_hud.opening_guide._process(.1)
+	check(not scene.build_placement_mode and not strip.visible and scene.game_hud.elements.card_build.visible and stock==old_stock,"Cancel restores the HUD and leaves materials untouched")
 	var overview=scene.game_hud.city_overview
 	overview.open_screen()
 	check(overview.land_note.text.contains("perede laos") and overview.rate_choice.item_count>1,"Town menu displays inventories and tax controls")

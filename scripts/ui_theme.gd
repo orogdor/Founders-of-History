@@ -53,6 +53,24 @@ static func panel_box(margin:=16.0) -> StyleBoxFlat:
 static func card_box(warn:=false) -> StyleBoxFlat:
 	return box(Color("473329") if warn else Color("142b36"),Color("b88146") if warn else Color("594d36"),1,8,10,8)
 
+# Nine-slice the HUD artwork so filigree stays sharp on long panels.
+class GiltBox extends StyleBox:
+	var edge := 12.0
+	var tint := Color.WHITE
+	func _draw(canvas_item: RID, rect: Rect2) -> void:
+		var texture := preload("res://assets/ui/ui-art-v304_panel.webp")
+		preload("res://scripts/panel_frame.gd").draw_region(canvas_item,texture,rect,edge,tint)
+
+static func gilt(edge := 12.0, pad_x := 12.0, pad_y := 10.0, tint := Color.WHITE) -> StyleBox:
+	var style := GiltBox.new()
+	style.edge = edge
+	style.tint = tint
+	style.content_margin_left = pad_x
+	style.content_margin_right = pad_x
+	style.content_margin_top = pad_y
+	style.content_margin_bottom = pad_y
+	return style
+
 static func shared() -> Theme:
 	if _theme==null:_theme=build()
 	return _theme
@@ -62,8 +80,8 @@ static func build() -> Theme:
 	theme.default_font=font()
 	theme.default_font_size=FONT_SIZE
 	# Nupud
-	var normal:=box(NAVY_LIGHT,Color("9c7b43"))
-	var hover:=box(Color("30485a"),GOLD_BRIGHT)
+	var normal:=gilt(6.0,10,6,Color(1.21,1.28,1.29))
+	var hover:=gilt(7.0,10,6,Color(1.65,1.72,1.65))
 	var pressed:=box(Color("544b35"),Color("edce87"))
 	var disabled:=box(Color("15232c"),Color("4f4532"))
 	var focus:=box(Color(0,0,0,0),Color("ffe2a0"),2)

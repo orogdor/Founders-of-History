@@ -28,7 +28,11 @@ const GOODS:={
 	"clay":"ui-art-v263_res_clay","pottery":"tech/pottery","plank":"tech/woodworking",
 	"copper":"ui-art-v263_res_copper","tin":"ui-art-v263_res_tin",
 	"bronze":"tech/bronze","cutstone":"stone","iron":"ui-art-v263_res_iron",
-	"weapons":"army","coal":"ui-art-v263_res_coal"
+	"weapons":"army","coal":"ui-art-v263_res_coal","ore":"ui-art-v263_res_iron",
+	"machines":"tech/mechanics","paper":"tech/writing","fuel":"tech/petroleum",
+	"steel":"tech/steelmaking","water":"ui-art-v263_res_water","flour":"tech/milling",
+	"oil":"tech/oil_drilling","cloth":"tech/medieval_crafts","leather":"tech/animal_husbandry",
+	"wool":"tech/animal_husbandry","tools":"medallions/tools","power":"tech/electricity"
 }
 
 static func texture(key: String) -> Texture2D:
@@ -65,3 +69,50 @@ static func workplace(kind: String) -> String:
 static func good(key: String) -> String:
 	return str(GOODS.get(key, key if ART.has(key) else "trade"))
 
+
+# Use the same artwork for pointer, touch and keyboard controls. The hit area
+# includes the caption, even on a transparent part of the button.
+static func medal(id: String, caption: String, action: Callable, selected := false, stacked := true) -> Button:
+	var button := Button.new()
+	button.flat = false
+	button.icon = texture("medallions/" + id)
+	button.expand_icon = true
+	button.text = caption
+	button.accessibility_name = caption
+	button.tooltip_text = caption
+	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER if stacked or caption.is_empty() else HORIZONTAL_ALIGNMENT_LEFT
+	button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP if stacked and not caption.is_empty() else VERTICAL_ALIGNMENT_CENTER
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.add_theme_constant_override("h_separation", 3)
+	button.add_theme_constant_override("v_separation", 1)
+	button.add_theme_font_size_override("font_size", 13)
+	button.add_theme_font_override("font", preload("res://scripts/ui_theme.gd").bold())
+	button.add_theme_color_override("font_color", Color("ffe198") if selected else Color("eddebd"))
+	button.add_theme_color_override("icon_normal_color", Color.WHITE if selected else Color("e6e2d9"))
+	button.add_theme_color_override("icon_hover_color", Color(1.2, 1.15, 1.05))
+	# Transparent corners let the gilded surround show through.
+	for state in ["normal", "hover", "pressed", "focus", "disabled"]:
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color(0,0,0,0)
+		style.set_corner_radius_all(5)
+		style.set_content_margin_all(3)
+		if selected or state in ["hover","pressed"]:
+			style.bg_color = Color("7a541b80") if selected else Color("6894b334")
+			style.border_color = Color("ffcb69") if selected else Color("a58752")
+			style.border_width_bottom = 2
+		if state == "focus":
+			style.bg_color = Color.TRANSPARENT
+			style.border_color = Color("ffe198")
+			style.set_border_width_all(1)
+		button.add_theme_stylebox_override(state,style)
+	button.pressed.connect(action)
+	return button
+
+static func picture(id: String, dimensions: Vector2) -> TextureRect:
+	var rect := TextureRect.new()
+	rect.texture = texture(id)
+	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	rect.custom_minimum_size = dimensions
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return rect

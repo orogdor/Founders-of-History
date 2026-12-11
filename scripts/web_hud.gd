@@ -29,6 +29,7 @@ var status_clock:=0.0
 const SETTINGS_PATH:="user://kuningriigid_godot_settings.cfg"
 var last_research_art := ""
 var research_screen: Control
+var construction: PanelContainer
 var dock_menu: Control
 var resource_overlay: Control
 var map_actions: PopupMenu
@@ -89,6 +90,11 @@ func _ready() -> void:
 	dock_menu.set_script(DockMenu)
 	dock_menu.host=host;dock_menu.hud=self;dock_menu.theme=legacy_panel.theme
 	add_child(dock_menu)
+	construction=preload("res://scripts/construction_strip.gd").new()
+	construction.host=host
+	construction.hud=self
+	construction.theme=legacy_panel.theme
+	add_child(construction)
 	building_inspector=BuildingInspector.new();building_inspector.host=host;building_inspector.theme=legacy_panel.theme;add_child(building_inspector)
 	research_screen=Control.new()
 	research_screen.set_script(ResearchScreen)
@@ -99,11 +105,10 @@ func _ready() -> void:
 	diplomacy_screen=AcceptDialog.new();diplomacy_screen.set_script(DiplomacyScreen);diplomacy_screen.host=host;diplomacy_screen.theme=legacy_panel.theme;add_child(diplomacy_screen)
 	city_overview=AcceptDialog.new();city_overview.set_script(CityOverview);city_overview.host=host;add_child(city_overview)
 	stores_panel=PanelContainer.new();stores_panel.visible=false;stores_panel.mouse_filter=Control.MOUSE_FILTER_STOP
-	stores_panel.add_theme_stylebox_override("panel",UiTheme.panel_box(14));stores_panel.theme=legacy_panel.theme;add_child(stores_panel)
+	stores_panel.add_theme_stylebox_override("panel",UiTheme.gilt(16,16,15));stores_panel.theme=legacy_panel.theme;add_child(stores_panel)
 	stores_body=VBoxContainer.new();stores_panel.add_child(stores_body)
 	tile_panel=PanelContainer.new();tile_panel.visible=false;tile_panel.mouse_filter=Control.MOUSE_FILTER_STOP
-	var tile_style:=StyleBoxFlat.new();tile_style.bg_color=Color(0.04,0.12,0.17,0.95);tile_style.border_color=Color("b38e4c");tile_style.set_border_width_all(1);tile_style.set_corner_radius_all(8)
-	tile_style.content_margin_left=12;tile_style.content_margin_right=12;tile_style.content_margin_top=10;tile_style.content_margin_bottom=10
+	var tile_style:=UiTheme.gilt()
 	tile_panel.add_theme_stylebox_override("panel",tile_style);tile_panel.theme=legacy_panel.theme;add_child(tile_panel)
 	var tile_body:=VBoxContainer.new();tile_body.add_theme_constant_override("separation",5);tile_panel.add_child(tile_body)
 	tile_title=Label.new();tile_title.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;tile_body.add_child(tile_title)
@@ -217,7 +222,7 @@ func build_hud() -> void:
 	text_item("world_title","Maailmakaart",26)
 	text_item("clock","08:00",16)
 	var status_back:=Panel.new();status_back.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	status_back.add_theme_stylebox_override("panel",menu_box(Color(.04,.09,.13,.86),Color("8c774c")));add_child(status_back);elements.status_back=status_back
+	status_back.add_theme_stylebox_override("panel",UiTheme.gilt(9,0,0,Color(1,1,1,.95)));add_child(status_back);elements.status_back=status_back
 	var hint:=text_item("status_line","",15)
 	hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	hint.max_lines_visible=2;hint.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -260,7 +265,10 @@ func build_hud() -> void:
 	image_button("layers","ui-art-v303_map_layers","Kaardi tegevused",show_map_actions)
 	image_button("resource_layer","ui-art-v291_map_show","Näita või peida maardlaid",toggle_resource_layer)
 	image_button("map_switch","ui-art-v263_cmd_map","Vaheta kaardivaadet",func():host.toggle_detail())
-	var walk:=Button.new();walk.text="Kõnni";walk.tooltip_text="Kõnni detailkaardil esimese isiku vaates";walk.pressed.connect(func():host.fpv_walker.start());add_child(walk);elements.walk=walk;ActionArt.decorate(walk,"walk",20)
+	var walk:=Button.new();walk.text="Kõnni";walk.tooltip_text="Kõnni detailkaardil esimese isiku vaates";walk.pressed.connect(func():host.fpv_walker.start());walk.theme=UiTheme.shared()
+	walk.add_theme_font_size_override("font_size",12)
+	walk.add_theme_stylebox_override("normal",UiTheme.gilt(6,5,3))
+	add_child(walk);elements.walk=walk;ActionArt.decorate(walk,"walk",20)
 	var wall_shape:=Button.new();wall_shape.tooltip_text="Sirge või kumer müür (C)";wall_shape.pressed.connect(host.toggle_wall_shape);add_child(wall_shape);elements.wall_shape=wall_shape;ActionArt.decorate(wall_shape,"wall",20)
 	var wall_tier:=Button.new();wall_tier.tooltip_text="Puitvalli kõrgus: väike, madal, kõrge (T)";wall_tier.pressed.connect(host.toggle_wall_tier);add_child(wall_tier);elements.wall_tier=wall_tier;ActionArt.decorate(wall_tier,"wood_wall",20)
 	for item in [["cities","Linnad","card_cities"],["build","Ehitamine","card_build"],["armies","Armeed","card_armies"],["trade","Kaubandus","card_trade"],["diplomacy","Diplomaatia","card_diplomacy"],["journal","Päevik","card_journal"]]:
@@ -305,9 +313,9 @@ func layout() -> void:
 	place("clock",right*0.824,5,100,40)
 	place("status_line",right*0.30,62,right*0.40,42)
 	place("status_back",right*.30-7,60,right*.40+14,46)
-	place("walk",265,60,90,36)
-	place("wall_shape",360,60,100,36)
-	place("wall_tier",465,60,105,36)
+	place("walk",265,60,116,43)
+	place("wall_shape",388,60,100,36)
+	place("wall_tier",493,60,105,36)
 	place("pause",right*0.91,4,48,45)
 	place("settings",right*0.952,4,42,43)
 	place("research_frame",7,54,248,356)
@@ -465,7 +473,7 @@ func layout_compact_bottom(viewport: Vector2) -> void:
 		var caption: Panel=card.get_node_or_null("Caption")
 		if not caption:
 			caption=Panel.new();caption.name="Caption";caption.mouse_filter=Control.MOUSE_FILTER_IGNORE;card.add_child(caption)
-			caption.add_theme_stylebox_override("panel",menu_box(Color(.045,.09,.13,.94),Color("9c7b43")))
+			caption.add_theme_stylebox_override("panel",UiTheme.gilt(5,0,0))
 			var label:=Label.new();label.name="Name";label.mouse_filter=Control.MOUSE_FILTER_IGNORE;label.text=names[i];label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);caption.add_child(label)
 		var caption_height:=16.0 if narrow else 24.0
 		caption.show();caption.position=Vector2(0,card.size.y-caption_height);caption.size=Vector2(card.size.x,caption_height)
