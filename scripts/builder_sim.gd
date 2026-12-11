@@ -126,7 +126,8 @@ static func tick_worker(state: Dictionary,city: Dictionary,worker: Dictionary,jo
 			var depot: Variant=usable_depot(city,worker,job,nav)
 			if depot==null:worker.status="Puudub ligipääsetav ladu";return false
 			worker.status="Läheb materjalilattu"
-			if nav.move(worker,Nav.door(depot),dt,3.0,true):
+			var loading:Variant=nav.loading_bay(depot,worker)
+			if loading!=null and nav.move(worker,loading,dt,3.0,true):
 				worker.materialLoad=minf(24,float(job.materialsRemaining));worker.carried=worker.materialLoad;worker.status="Võttis ehitusmaterjalid"
 			return false
 		worker.status="Viib materjali ehitusplatsile"
@@ -196,7 +197,7 @@ static func usable_depot(city: Dictionary,worker: Dictionary,job: Dictionary,nav
 
 static func depot_reachable(building: Dictionary,from: Dictionary,destination: Dictionary,nav: LocalNavigation) -> bool:
 	if building.get("virtual",false) or not building.get("ready",false) or float(building.get("hp",0))<=0 or building.type not in ["hall","warehouse"]:return false
-	var door: Variant=nav.nearest(Nav.door(building),9)
+	var door: Variant=nav.loading_bay(building,from)
 	return door!=null and nav.reachable(from,door) and nav.reachable(door,destination)
 
 static func clear_footprint(world: Dictionary, building: Dictionary) -> void:

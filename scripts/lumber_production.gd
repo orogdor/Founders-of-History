@@ -353,7 +353,15 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 				if b.type==depot_type and b.team==cargo.team and b.get("ready",false) and float(b.get("hp",0))>0:depot=b;break
 		var parent_index: int=int(cargo.get("parent",-1))
 		var target: Dictionary=depot if depot!=null else (economy.buildings[parent_index] if parent_index>=0 and parent_index<economy.buildings.size() else hall)
-		if nav.move(cargo,Nav.door(target),dt,4.0,true):
+		var entry:Variant=Nav.door(target)
+		if target.type in ["hall","warehouse","cellar"] and (int(cargo.get("pathFailure",0))>0 or not nav.is_open(entry.x,entry.z)):
+			entry=nav.loading_bay(target,cargo)
+			if entry==null and depot!=null:
+				entry=nav.loading_bay(hall,cargo)
+			if entry==null:
+				cargo.moving=false
+				continue
+		if nav.move(cargo,entry,dt,4.0,true):
 			if depot==null and target.has("parent") and target.parent!=null:
 				cargo.parent=target.parent
 				continue

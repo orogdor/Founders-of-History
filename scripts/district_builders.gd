@@ -10,7 +10,7 @@ const Operations=preload("res://scripts/building_operations.gd")
 
 # Builders remain owned by the parent city. They travel to the chosen depot
 # and construction site across real detail-tile edges, like builders.js.
-static func travel(state: Dictionary,worker: Dictionary,target: Dictionary,dt: float,context_at: Callable,nav_for: Callable,path_for: Callable,goal:Dictionary={}) -> bool:
+static func travel(state: Dictionary,worker: Dictionary,target: Dictionary,dt: float,context_at: Callable,nav_for: Callable,path_for: Callable,goal:Dictionary={},depot:Dictionary={}) -> bool:
  if int(worker.c)==int(target.c) and int(worker.r)==int(target.r):return true
  var path:Variant=path_for.call(worker,target,int(worker.team))
  if path==null or path.is_empty():worker.status="Ehitusplatsile puudub tee";return false
@@ -26,7 +26,13 @@ static func travel(state: Dictionary,worker: Dictionary,target: Dictionary,dt: f
  var passage:Dictionary=worker.get("districtCrossing",{})
  if passage.get("stamp","")!=stamp:
   passage=Commutes.crossing(nav,dest_nav,worker,Vector2i(dc,dr),endpoint)
-  passage.stamp=stamp;worker.districtCrossing=passage
+  if not passage.has("exit") and last and not depot.is_empty():
+   for face:Vector2i in dest_nav.loading_faces(depot):
+    passage=Commutes.crossing(nav,dest_nav,worker,Vector2i(dc,dr),{"x":face.x,"z":face.y})
+    if passage.has("exit"):break
+  # The crossing dictionary is shared by workers of the same component.
+  worker.districtCrossing=passage.duplicate()
+  worker.districtCrossing.stamp=stamp
  if not passage.has("exit"):worker.status="Ootab läbipääsu";return false
  worker.status="Liigub järgmisse piirkonda"
  if nav.move(worker,passage.exit,dt,3.0,true):
@@ -195,9 +201,10 @@ static func tick(state: Dictionary,parent: Dictionary,dt: float,context_at: Call
     worker.status="Ootab veotöö jätkamist";attach(parent,worker,context_at);continue
    if hall.is_empty():worker.visible=false;attach(parent,worker,context_at);continue
    worker.status="Naaseb linnakeskusse"
-   if travel(state,worker,parent,dt,context_at,nav_for,path_for,Nav.door(hall)):
+   if travel(state,worker,parent,dt,context_at,nav_for,path_for,Nav.door(hall),hall):
     var idle_nav:Variant=nav_for.call(parent,worker)
-    if idle_nav.move(worker,Nav.door(hall),dt,3.0,true):worker.status="Ootab järgmist ehitust";worker.visible=i<count
+    var idle_bay:Variant=idle_nav.loading_bay(hall,worker)
+    if idle_bay!=null and idle_nav.move(worker,idle_bay,dt,3.0,true):worker.status="Ootab järgmist ehitust";worker.visible=i<count
    attach(parent,worker,context_at);continue
   if return_masonry_cart(parent,worker,dt,nav_for):
    attach(parent,worker,context_at);continue
@@ -213,9 +220,10 @@ static func tick(state: Dictionary,parent: Dictionary,dt: float,context_at: Call
     var depot:Variant=find_depot(contexts,ctx,worker,path_for,int(state.get("crossingRevision",0)),int(state.get("terrainRevision",0)),nav_for,job)
     if depot==null:worker.status="Puudub ligipääsetav ladu";continue
     worker.status="Läheb materjalilattu"
-    if not travel(state,worker,depot.ctx,dt,context_at,nav_for,path_for,Nav.door(depot.building)):attach(parent,worker,context_at);continue
+    if not travel(state,worker,depot.ctx,dt,context_at,nav_for,path_for,Nav.door(depot.building),depot.building):attach(parent,worker,context_at);continue
     var nav:Variant=nav_for.call(depot.ctx,worker)
-    if nav.move(worker,Nav.door(depot.building),dt,3.0,true):worker.materialLoad=minf(24.0,float(job.materialsRemaining));worker.carried=worker.materialLoad;worker.status="Võttis ehitusmaterjalid"
+    var bay:Variant=nav.loading_bay(depot.building,worker)
+    if bay!=null and nav.move(worker,bay,dt,3.0,true):worker.materialLoad=minf(24.0,float(job.materialsRemaining));worker.carried=worker.materialLoad;worker.status="Võttis ehitusmaterjalid"
     continue
    worker.status="Viib materjali ehitusplatsile"
    if not travel(state,worker,ctx,dt,context_at,nav_for,path_for,Nav.door(job)):attach(parent,worker,context_at);continue
@@ -253,7 +261,7 @@ static func local_depot_access(ctx:Dictionary,depot:Dictionary,target:Dictionary
  var at_site:bool=not job.is_empty() and int(target.c)==int(ctx.c) and int(target.r)==int(ctx.r)
  if not at_worker and not at_site:return true
  var nav:LocalNavigation=nav_for.call(ctx,worker)
- var entrance:Variant=nav.nearest(Nav.door(depot))
+ var entrance:Variant=nav.loading_bay(depot,worker if at_worker else Nav.door(job))
  if entrance==null:return false
  if at_worker:
   var start:Variant=nav.nearest(worker)

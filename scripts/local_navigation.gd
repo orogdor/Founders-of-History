@@ -547,6 +547,37 @@ func reachable(from: Dictionary,to: Dictionary) -> bool:
 	label_access_components()
 	return access_components[a]!=0 and access_components[a]==access_components[b]
 
+# A courtyard can isolate the front door of an older depot. A cart may
+# then unload at another face of that same building. Only the first cell
+# outside each solid face is eligible, never a point beyond a fence/river.
+func loading_bay(depot:Dictionary,origin:Dictionary)->Variant:
+	var start:Variant=nearest(origin)
+	if start==null:return null
+	var front:Variant=nearest(door(depot),0)
+	if front!=null and reachable(start,front):return front
+	if depot.type not in ["hall","warehouse","cellar"]:return null
+	var best:Variant=null
+	var distance:=INF
+	for at:Vector2i in loading_faces(depot):
+		var d:=Vector2(start.x,start.z).distance_squared_to(at)
+		if d>=distance:continue
+		var bay:={"x":at.x,"z":at.y}
+		if reachable(start,bay):
+			distance=d
+			best=bay
+	return best
+
+func loading_faces(depot:Dictionary)->Array[Vector2i]:
+	var faces:Array[Vector2i]=[]
+	var size:Variant=clearance(depot)
+	if size==null:return faces
+	var x:=floori(float(depot.x)+.5)
+	var z:=floori(float(depot.z)+.5)
+	for at:Vector2i in [Vector2i(floori(depot.x+size.rx)+1,z),Vector2i(ceili(depot.x-size.rx)-1,z),Vector2i(x,floori(depot.z+size.rz)+1),Vector2i(x,ceili(depot.z-size.rz)-1)]:
+		if not is_open(at.x,at.y):continue
+		faces.append(at)
+	return faces
+
 func open_perimeter(rect: Rect2i) -> bool:
 	if not rect.has_area():return false
 	var low := rect.position - Vector2i(min_x,min_z) - Vector2i.ONE
