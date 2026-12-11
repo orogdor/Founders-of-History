@@ -5,6 +5,7 @@ const TILE:=Vector2i(89,140)
 const DURATION:=1500.
 const TOWER_COST:={"wood":18.,"stone":8.}
 const Econ=preload("res://scripts/economy_rules.gd")
+const Profile=preload("res://scripts/fortification_profile.gd")
 const Grid=preload("res://scripts/campaign_grid.gd")
 const Terrain=preload("res://scripts/detail_terrain.gd")
 const Nav=preload("res://scripts/local_navigation.gd")
@@ -214,6 +215,8 @@ static func choose(game:Dictionary,plan:String)->bool:
 		city.economy.buildings.append({"type":"watchtower","x":s.towerPlot.x,"z":s.towerPlot.z,"team":0,"hp":350,
 			"ready":false,"parent":0,"materialsRemaining":26.,"materialsTotal":26.,"constructionReservation":TOWER_COST.duplicate(),
 			"progress":0.,"timer":0.,"workerLimit":1.,"uduoruTower":true})
+		# Kiviajal on vahitorn väike (sama reegel nagu mängija ja AI ehitustel).
+		Profile.apply_watchtower_era(city.economy.buildings.back(),int(game.get("ages",[0])[0]))
 		s.next=155.
 		s.event="tower_order"
 	else:

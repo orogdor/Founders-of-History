@@ -27,6 +27,17 @@ static func small_timber(b:Dictionary) -> bool:
 static func small_tower(b:Dictionary) -> bool:
 	return b.get("type","")=="watchtower" and int(b.get("woodFortTierV1757",1))==TIMBER_SMALL and b.get("houseDesignV354",{}).is_empty()
 
+## Kiviajal ehitatakse ainult väikest puidust vahitorni; tavaline (suur) torn tuleb pronksiajal.
+## Kehtib uutele tornidele (mängija ja AI); salvestustes olevad vanad tornid jäävad muutmata.
+static func watchtower_tier(requested:int,age:int) -> int:
+	return TIMBER_SMALL if age<=0 else requested
+
+## Rakendab ajastu reegli äsja rajatud vahitornile: kiviajal väike ja ilma oma plaanita (mudelitorn).
+static func apply_watchtower_era(b:Dictionary,age:int) -> void:
+	if b.get("type","")!="watchtower" or age>0:return
+	b.woodFortTierV1757=TIMBER_SMALL
+	b.erase("houseDesignV354")
+
 static func timber_tier_label(tier:int) -> String:
 	return "Väike" if tier==TIMBER_SMALL else "Kõrge" if tier==2 else "Madal"
 
@@ -77,12 +88,13 @@ static func uses_model(b: Dictionary) -> bool:
 
 static func timber_tower_layout(small: bool) -> Dictionary:
 	# Positive Z is the door; the hatch stays behind the guard positions.
+	# Väike torn (ainus kiviaja torn): 2,8 × 2,6 m jalam, platvormil kuni kuus kaitsjat (3 × 2).
 	if small:
-		return {"base":Vector2(1.86,1.79),"rim":Vector2(1.58,1.48),"roof":Vector2(1.97,1.87),
-			"door":0.62,"hatch":Rect2(-0.45,-1.34,0.90,0.72),"ladder_z":-1.24,"landing_z":-0.44}
+		return {"base":Vector2(1.40,1.30),"rim":Vector2(1.28,1.15),"roof":Vector2(1.48,1.35),
+			"door":0.52,"hatch":Rect2(-0.36,-1.10,0.72,0.44),"ladder_z":-1.0,"landing_z":-0.42}
 	return {"base":Vector2(4.40,3.05),"rim":Vector2(4.08,2.61),"roof":Vector2(4.57,3.05),
 		"door":0.83,"hatch":Rect2(-0.52,-2.36,1.04,0.93),"ladder_z":-2.23,"landing_z":-1.18}
 
 static func tower_radius(b:Dictionary) -> float:
-	if small_tower(b):return 1.65
+	if small_tower(b):return 1.2
 	return 2.25 if b.get("bronzeWall",false) and b.get("type","")=="stonetower" else 4.35
