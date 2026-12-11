@@ -468,6 +468,10 @@ func animate_arms(key: String,man: Dictionary,unit: Dictionary,hurt: bool) -> bo
  if animation_state.get(key)!=state:
   animation_state[key]=state
   player.play(clip,0.1)
+  # vastase löök püütakse kinni: sädemed relva/kilbi kohal (mitte ootepoosis ega tabamuse võpatusel)
+  if stamp.begins_with("g") and effects!=null and family in ["sword","axe","mace","spear","polearm","pike","javelin","lance"]:
+   var facing:=float(man.get("heading",0))
+   effects.clash(model.global_position+Vector3(sin(facing),0,cos(facing))*0.5+Vector3.UP*1.35)
  return true
 
 ## Sõduri vastane (lähim vaenlane, kelle poole ta liigub või keda ründab).

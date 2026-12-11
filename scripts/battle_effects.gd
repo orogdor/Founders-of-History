@@ -12,6 +12,8 @@ const DUST_DISTANCE:=70.0       # kaugemal tolmu ei tehta
 const ARROW_MAX:=140
 const ARROW_LIFE:=14.0
 const ARROW_SINK:=2.0
+const SPARK_MAX:=48
+const SPARK_LIFE:=0.22
 const RECOIL_DISTANCE:=0.32
 const RECOIL_TIME:=0.35
 
@@ -25,6 +27,9 @@ var arrow_mesh: Mesh
 var arrow_material: StandardMaterial3D
 var landed: Dictionary={}       # lasu võti -> true (iga nool jääb maha üks kord)
 var recoils: Dictionary={}      # sõduri võti -> [suund (Vector3), vanus]
+var spark_pool: Array[MeshInstance3D]=[]
+var spark_age: Array=[]         # vanus (<0 = vaba)
+var spark_cursor:=0
 
 func _ready() -> void:
 	var quad:=QuadMesh.new();quad.size=Vector2(1,1)
@@ -40,6 +45,15 @@ func _ready() -> void:
 		var puff:=MeshInstance3D.new();puff.mesh=quad;puff.material_override=material.duplicate()
 		puff.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;puff.visible=false
 		add_child(puff);dust_pool.append(puff);dust_state.append([-1.0,1.0])
+	# sädemed tõrjel (relv relva või kilbi vastu): lühike hele välgatus
+	var flash:=StandardMaterial3D.new()
+	flash.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA;flash.blend_mode=BaseMaterial3D.BLEND_MODE_ADD
+	flash.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;flash.billboard_mode=BaseMaterial3D.BILLBOARD_ENABLED
+	flash.albedo_texture=puff_texture();flash.albedo_color=Color(1.0,0.82,0.45,1.0)
+	for i in SPARK_MAX:
+		var spark:=MeshInstance3D.new();spark.mesh=quad;spark.material_override=flash.duplicate()
+		spark.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;spark.visible=false
+		add_child(spark);spark_pool.append(spark);spark_age.append(-1.0)
 	var shaft:=CylinderMesh.new();shaft.top_radius=.018;shaft.bottom_radius=.018;shaft.height=.75;shaft.radial_segments=5;shaft.rings=1
 	arrow_mesh=shaft
 	arrow_material=StandardMaterial3D.new();arrow_material.albedo_color=Color("8a6f4d");arrow_material.roughness=1.0
@@ -81,6 +95,14 @@ func update(dt: float,models: Dictionary,battle: Dictionary,eye: Vector3) -> voi
 		node.scale=Vector3.ONE*float(state[1])*(0.55+1.1*t)
 		node.position.y+=dt*0.35
 		(node.material_override as StandardMaterial3D).albedo_color.a=0.5*(1.0-t)*minf(1.0,t*6.0)
+	for i in SPARK_MAX:
+		if float(spark_age[i])<0.0:continue
+		spark_age[i]=float(spark_age[i])+dt
+		var u:=float(spark_age[i])/SPARK_LIFE
+		var spark:=spark_pool[i]
+		if u>=1.0:spark_age[i]=-1.0;spark.visible=false;continue
+		spark.scale=Vector3.ONE*(0.12+0.5*u)
+		(spark.material_override as StandardMaterial3D).albedo_color.a=1.0-u
 	# maasse jäänud nooled
 	for i in range(arrows.size()-1,-1,-1):
 		var arrow: Dictionary=arrows[i]
@@ -94,6 +116,14 @@ func update(dt: float,models: Dictionary,battle: Dictionary,eye: Vector3) -> voi
 		recoils[key][1]=float(recoils[key][1])+dt
 		if float(recoils[key][1])>=RECOIL_TIME:recoils.erase(key)
 	if landed.size()>4000:landed.clear()
+
+## Tõrje sädemed (kilbi või relvaga löögi kinni püüdmine).
+func clash(at: Vector3) -> void:
+	for k in 2:
+		var i:=spark_cursor;spark_cursor=(spark_cursor+1)%SPARK_MAX
+		var spark:=spark_pool[i]
+		spark.position=at+Vector3(randf_range(-.08,.08),randf_range(-.06,.08),randf_range(-.08,.08))
+		spark.visible=true;spark_age[i]=0.0
 
 ## Üks tolmupahvak jalgade juures (müüril seisjatel mitte).
 func puff(at: Vector3,on_wall: bool) -> void:
