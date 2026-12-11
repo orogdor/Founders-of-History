@@ -40,6 +40,7 @@ func run() -> void:
 		await process_frame
 	test_workwear()
 	test_layers()
+	test_necklines()
 	test_training()
 	print("WARDROBE_WORKSHOP_OK" if failures==0 else "WARDROBE_WORKSHOP_FAILED %d"%failures)
 	quit(0 if failures==0 else 1)
@@ -155,6 +156,35 @@ func test_layers() -> void:
 	skirt=woman.find_child("Tailor_ind_long_skirt",true,false)
 	check(skirt.mesh==before,"Boots preserve every triangle of an undivided skirt")
 	woman.free()
+
+func head_triangles(skin_node: MeshInstance3D) -> int:
+	var head:=-1
+	for bind in skin_node.skin.get_bind_count():
+		if str(skin_node.skin.get_bind_name(bind)).to_lower()=="head":head=bind
+	if head<0:return -1
+	var total:=0
+	var arrays:=skin_node.mesh.surface_get_arrays(0)
+	var joints: PackedInt32Array=arrays[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array=arrays[Mesh.ARRAY_WEIGHTS]
+	var indices: PackedInt32Array=arrays[Mesh.ARRAY_INDEX]
+	for i in range(0,indices.size(),3):
+		var face:=false
+		for j in 3:
+			var first:=indices[i+j]*4
+			for k in range(first,first+4):
+				if joints[k]==head and weights[k]>.10:face=true
+		if face:total+=1
+	return total
+
+func test_necklines() -> void:
+	for sex: String in ["man","woman"]:
+		var citizen:=Humans.create(sex,3,"",19)
+		root.add_child(citizen)
+		var rig:=Tailor.HC.find_skeleton(citizen)
+		var complete:=head_triangles(rig.get_node("Body"))
+		var dressed:=head_triangles(rig.get_node("BodyCut"))
+		check(complete>0 and complete==dressed,"A tunic neckline preserves the complete moving jaw on "+sex)
+		citizen.free()
 
 func test_training() -> void:
 	var fixture:=preload("res://tests/recruitment_fixture.json")
