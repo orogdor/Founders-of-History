@@ -364,6 +364,15 @@ Metsikud koletised elavad nüüd oma pesa ümber loomulikumalt (`scripts/mythic_
 
 Kontrolliti testidega `mythic_beast_life` (kahe mängupäeva plaanid on pidevad, klipid on olemas, jaht vahel õnnestub ja vahel mitte, hunt ei lähe vette) ja `mythic_beast_view`. Viimases loodi päris maailm ning avati hundi, grifooni, harpia, draakoni, ükssarviku ja sookolli pesa. Läbisid ka `mythic_world`, `mythic_activity_showcase` ja `mythic_assets`. Kas koletised peaksid mängu ulukeid päriselt vähendama, on veel lahtine otsus.
 
+Orkide, goblinite ja trollide liikumine külas on loomulikum (`scripts/mythic_villager_motion.gd`, `docs/MYTHIC_VILLAGES.md`). Muudatus on ainult välimuses ja päevakava jäi samaks.
+
+- Igaühel on oma tempo. Paigalt kiirendatakse ja sihtkoha ees pidurdatakse, ning kõnniklipp järgib tegelikku kiirust.
+- Kõndijad hoiavad üksteisest vahet.
+- Kohale jõudes seisatatakse hetk ja istumast tõustakse enne minekut.
+- Lõkke ääres vaatavad kuulajad rääkijat ja rääkija vaatab kuulajaid. Kõndija heidab pilgu möödujale.
+
+Inimesed vaatavad seistes, istudes, süües ja valvates aeg-ajalt kõrvale. Kõndijad vaatavad harvem ja töö ajal ei vaadata kõrvale (`scripts/human_motion.gd`, `glance`). Kontrolliti testidega `mythic_villager_motion`, `mythic_village_behaviour` (päris maailm, orkide ja goblinite küla), `mythic_village_view`, `mythic_village_identity_view`, `mythic_activity_schedule`, `mythic_world`, `human_animations`, `human_routines`, `hc_soldier_motion` ja `settlement_residents`. Pilgu tõttu kasvas `human_motion_bench` 150 lähedal oleva inimese kohta 3,9 ms-lt 4,8 ms-le kaadris. Androidis ei ole mõõdetud.
+
 Relvad said uued mudelid ja võitlusliigutused (`docs/WEAPONS.md`, `scripts/weapon_arsenal.gd`, `scripts/combat_moves.gd`). Kõik muudatused on ainult välimuses. Igale väeliigile on ajastu järgi koostatud relvad, kokku 37. Neist 17 on uued varustuse variandid, näiteks tules karastatud oda, nui, hopeš, pikk mõõk, habemega kirves, seax, sõjakonks, sõjakirves, falšion, ribidega nui, sõjavasar ja rattalukuga püstol. Salgas kannavad sõdurid eri relvi. Väeliikide näitajad ja lahingureeglid ei muutunud. Igal relvatüübil on 3 rünnakut ja 2 kaitset; tüüpe on 12 (oda, heiteoda, piik, varrelised, mõõk, kirves, nui, ling, vibu, ammukaar, püss, ratsaniku oda). Rünnaku variant sõltub löögist ja kaugusest. Kaitset tehakse siis, kui vastane lööb lähedalt. Kahe käega relvade puhul hoiab vasak käsi relva varrest ja püssimees sihib, seda teeb lihtne IK. Lähedal on relv riietatud inimese enda käe küljes. Kontrolliti proovidega `tests/weapon_showcase.gd` (pildid iga relvatüübi ja relvakogu kohta), `battle_live_view` (lahingus mängiti 13 eri rünnakut ja kaitset), `battle_fallen` ja `hc_soldier_motion`. Kuidas relvad lahingus mõjuma peaksid (näiteks nui soomuse vastu), on tasakaalu küsimus ja seda ei muudetud.
 
 Lahinguväli sai juurde välimuse muudatusi (`docs/WEAPONS.md`, osa „Lahinguväli“). Lahingureegleid need ei muuda.
