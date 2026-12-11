@@ -50,6 +50,8 @@ const WEAPONS:={
 	"rifle":{"family":"gun","era":5,"name":"Rifle with bayonet"},
 	# vibu juurde: nool vinnas (näidatakse ainult tõmbe ajal)
 	"arrow":{"family":"bow","era":0,"name":"Arrow","item":true},
+	# tornikaitsja viskekivi (heiteoda liigutustega: vise üle õla või küljelt)
+	"throw_stone":{"family":"javelin","era":0,"name":"Throwing stone","item":true},
 	"carbine":{"family":"gun","era":5,"name":"Carbine"},
 }
 
@@ -59,7 +61,7 @@ const WEAPONS:={
 const LOADOUTS:={
 	"scout":{"melee":["spear_flint","spear_fire"]},
 	"militia":{"melee":["club_wood","spear_fire","axe_stone","club_wood"]},
-	"stone_guard":{"melee":["mace_stone"]},
+	"stone_guard":{"melee":["mace_stone"],"ranged":"throw_stone"},
 	"slinger":{"melee":[],"ranged":"sling"},
 	"spearman":{"melee":["spear_flint","spear_fire","spear_flint"]},
 	"axeman":{"melee":["axe_stone","mace_stone","axe_stone","club_wood"]},
@@ -225,14 +227,18 @@ static func strip_old_weapons(model: Node3D,skeleton: Skeleton3D) -> void:
 			(node as MeshInstance3D).visible=false;node.set_meta("arsenal_hidden",true)
 	var hands:=PackedInt32Array([skeleton.find_bone("hand_R"),skeleton.find_bone("hand_L")])
 	var limit:=0.2*rig_scale(skeleton)
+	var wrist:=PackedInt32Array()
+	if skeleton.find_bone("hips")>=0:
+		# kiviaja sõdalase (v262) relv on maalitud paljudest väikestest tükkidest käe ja randme ümber
+		limit=0.0;wrist.append(skeleton.find_bone("forearm_R"))
 	for node in model.find_children("SoldierGear","MeshInstance3D",true,false):
 		var gear:=node as MeshInstance3D
 		if gear.mesh==null:continue
 		var key:=str(gear.mesh.get_instance_id())
-		if not stripped.has(key):stripped[key]=without_held(gear.mesh as ArrayMesh,hands,limit,gear.skin,skeleton)
+		if not stripped.has(key):stripped[key]=without_held(gear.mesh as ArrayMesh,hands,limit,gear.skin,skeleton,wrist)
 		if stripped[key]!=null:gear.mesh=stripped[key]
 
-static func without_held(mesh: ArrayMesh,hands: PackedInt32Array,limit: float,skin: Skin,skeleton: Skeleton3D) -> ArrayMesh:
+static func without_held(mesh: ArrayMesh,hands: PackedInt32Array,limit: float,skin: Skin,skeleton: Skeleton3D,wrist:=PackedInt32Array()) -> ArrayMesh:
 	if mesh==null:return null
 	# nahastuse luuindeksid viitavad skin-i seostele; teisenda luunumbriteks
 	var bind_bone: Array=[]
@@ -264,16 +270,17 @@ static func without_held(mesh: ArrayMesh,hands: PackedInt32Array,limit: float,sk
 			for k in [1,2]:
 				var b:=root_of(parent,index[t+k])
 				if b!=a:parent[b]=a
-		var lo: Dictionary={};var hi: Dictionary={};var held: Dictionary={}
+		var lo: Dictionary={};var hi: Dictionary={};var held: Dictionary={};var in_hand: Dictionary={}
 		for v in verts.size():
 			var r:=root_of(parent,v)
-			if not held.has(r):held[r]=true;lo[r]=verts[v];hi[r]=verts[v]
-			if not dominant[v] in hands:held[r]=false
+			if not held.has(r):held[r]=true;lo[r]=verts[v];hi[r]=verts[v];in_hand[r]=false
+			if dominant[v] in hands:in_hand[r]=true
+			elif not dominant[v] in wrist:held[r]=false
 			lo[r]=(lo[r] as Vector3).min(verts[v]);hi[r]=(hi[r] as Vector3).max(verts[v])
 		var keep:=PackedInt32Array()
 		for t in range(0,index.size(),3):
 			var r:=root_of(parent,index[t])
-			if held[r] and ((hi[r] as Vector3)-(lo[r] as Vector3)).length()>=limit:changed=true;continue
+			if held[r] and in_hand[r] and ((hi[r] as Vector3)-(lo[r] as Vector3)).length()>=limit:changed=true;continue
 			keep.append(index[t]);keep.append(index[t+1]);keep.append(index[t+2])
 		if keep.is_empty():keep=PackedInt32Array([0,0,0])   # pind jääb alles (materjalide järjekord)
 		arrays[Mesh.ARRAY_INDEX]=keep
@@ -448,6 +455,8 @@ static func build(b: Builder,id: String) -> void:
 			b.box(Vector3(0,-0.095,0.64),Vector3(0.055,0.012,0.055),STEEL,true)
 			b.spike(Vector3(0,0.02,0.64),Vector3(0,0.14,0.60),0.016,STEEL)
 			b.cone(0.66,0.76,0.012,STEEL,true)
+		"throw_stone":
+			b.sphere(Vector3(0,0.0,0.02),0.055,STONE,false,Vector3(1.0,0.85,1.15))
 		"arrow":
 			b.shaft(-0.02,0.70,0.0045,0.0045,ASH);b.cone(0.70,0.76,0.008,IRON,true,4)
 			for a in 3:

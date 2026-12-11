@@ -17,7 +17,7 @@ Relvad on koostatud koodis ega vaja eraldi mudelifaile.
 - **Detail.** Lähivaates on relval rohkem detaili: lehekujulised terad keskroiega, kirvepead, nöörsidemed, ristpuud, nupud ja lukud. Kaugemal kui 45 m kasutatakse lihtsamat võrku.
 - **Kinnitus.** Kaugel on relv nahastatud sõdurimudeli käeluu külge. Liigutamist teeb graafikakaart, protsessorit relvad ei koorma. Sama võrk sobib nii jagatud sõdurimudelile kui ka kiviaja sõdalasele.
 - **Lähedal (alla 40 m).** Sõduri asemel on riietatud HumanCreatori inimene ja relv on tema enda käe küljes (`attach_near`, BoneAttachment3D ja `Rig.prop_frame`). Nii on relv täpselt nähtavas käes ka siis, kui inimese ja sõdurimudeli käte pikkus erineb, nagu kiviaja sõdalastel.
-- **Vanade relvade eemaldamine.** Vana relv on sõduri varustusvõrgu (`SoldierGear`) sidus osa, mille tipud on peamiselt käeluu küljes ja mis on pikem kui käsi. Selline osa eemaldatakse üks kord mudeli kohta. Kilbid, tupped ja nooletupp jäävad alles. Eraldi relvavõrgud (`bowWeapon`, `swordWeapon`, `sideWeapon`, `mountedGun`) peidetakse.
+- **Vanade relvade eemaldamine.** Vana relv on sõduri varustusvõrgu (`SoldierGear`) sidus osa, mille tipud on peamiselt käeluu küljes ja mis on pikem kui käsi. Selline osa eemaldatakse üks kord mudeli kohta. Kilbid, tupped ja nooletupp jäävad alles. Eraldi relvavõrgud (`bowWeapon`, `swordWeapon`, `sideWeapon`, `mountedGun`) peidetakse. Kiviaja sõdalase (v262) relv on maalitud paljudest väikestest tükkidest, seepärast eemaldatakse seal kõik käe küljes olevad tükid koos randme tükkidega.
 
 | Ajastu | Relvad (* = uus) |
 | --- | --- |
@@ -28,7 +28,7 @@ Relvad on koostatud koodis ega vaja eraldi mudelifaile.
 | Varauusaeg | pikk piik, arkebuus, musket, saabel, rattalukuga püstol* |
 | Tööstusaeg | tääkiga vintpüss, karabiin |
 
-Väeliikide relvavalik on tabelis `LOADOUTS`. Iga sõdur saab relva oma võtme järgi, nii et sama sõdur kannab alati sama relva. Vibukütid ja ammukütid võtavad lähivõitluses noa või mõõga, ratsalaskurid ja kürassiirid vahetavad püssi või püstoli saabli vastu. Heiteodamehe vasakus käes on odakimp. Vibukütil on nool vinnas tõmbe algusest vabastuseni ja vibukäe poole suunatud. Heiteoda kaob pärast viset käest ja ilmub klipi lõpus uuesti.
+Väeliikide relvavalik on tabelis `LOADOUTS`. Iga sõdur saab relva oma võtme järgi, nii et sama sõdur kannab alati sama relva. Vibukütid ja ammukütid võtavad lähivõitluses noa või mõõga, ratsalaskurid ja kürassiirid vahetavad püssi või püstoli saabli vastu. Heiteodamehe vasakus käes on odakimp. Vibukütil on nool vinnas tõmbe algusest vabastuseni ja vibukäe poole suunatud. Heiteoda kaob pärast viset käest ja ilmub klipi lõpus uuesti. Kiviaja tornikaitsja viskab kivi heiteoda liigutustega ja võtab lähivõitluses kivinuia.
 
 ## Liigutused
 
