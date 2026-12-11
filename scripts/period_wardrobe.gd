@@ -45,7 +45,7 @@ static func military(kind: String,era: int,team: Color,issue: String="standard",
 			var item: String=cuts[i]
 			if BOOK.data.items[item].get("slot","")!="head":continue
 			head_count+=1
-			if not item in ["mil_great_helm","mil_bronze_helmet","mil_spangenhelm","mil_morion","mil_combat_helmet"]:cuts[i]=head
+			if not item in ["mil_great_helm","mil_bronze_helmet","mil_negau_bronze","mil_spangenhelm","mil_morion","mil_combat_helmet"]:cuts[i]=head
 		if head_count==0:cuts.append(head)
 	elif issue=="dress" and not cuts.has("mil_team_sash") and era<6:
 		cuts.append("mil_team_sash")

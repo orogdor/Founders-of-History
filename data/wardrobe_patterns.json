@@ -168,7 +168,7 @@
       "mhc_viking_tunic",
       "mhc_viking_pants",
       "mhc_viking_boots",
-      "mil_spangenhelm",
+      "mil_negau_bronze",
       "mil_team_sash"
     ],
     "cavalry": [
@@ -177,7 +177,7 @@
       "mil_mail_shirt",
       "iron_wool_trousers",
       "iron_pastlad",
-      "mil_spangenhelm",
+      "mil_negau_bronze",
       "iron_cloak_brooch"
     ],
     "iron_archer": [
@@ -1839,7 +1839,7 @@
         "c2": "#5a574d",
         "c3": "#948975",
         "scale": 0.034,
-        "cutDetail": 20,
+        "cutDetail": 1,
         "stitch": "none",
         "wear": 0.12
       },
@@ -1847,6 +1847,26 @@
       "team": false,
       "colors": [
         "#b9bcc2"
+      ]
+    },
+    "mil_negau_bronze": {
+      "name": "Negau-type bronze helmet",
+      "slot": "head",
+      "f": {
+        "mat": "bronze",
+        "pat": "plain",
+        "c1": "#b08a4a",
+        "c2": "#5a574d",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": true,
+      "team": false,
+      "colors": [
+        "#b08a4a"
       ]
     },
     "mil_plate_arms": {
@@ -1960,7 +1980,7 @@
         "c2": "#5a574d",
         "c3": "#948975",
         "scale": 0.034,
-        "cutDetail": 19,
+        "cutDetail": 1,
         "stitch": "none",
         "wear": 0.12
       },

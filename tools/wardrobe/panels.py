@@ -95,11 +95,9 @@ def panel(name):
         line([(40,band),(216,band)],FAC,12)
         for x in range(62,202,18):buttons(x,[band],True,2)
         if name=="great_helm":
-            for x in (95,147):
-                d.rounded_rectangle((x-17,102,x+17,111),radius=3,fill=(255,0,0))
             line([(128,4),(128,171)],FAC,7)
-            for x in range(84,174,11):
-                for y in range(138,180,12):d.ellipse((x,y,x+4,y+4),fill=(255,0,0))
+            for x in range(140,173,10):
+                for y in range(162,208,13):d.ellipse((x,y,x+4,y+4),fill=(255,0,0))
         else:
             for x in (94,162):edge([(117 if x<128 else 139,9),(x,66),(x,151)])
     if name=="shako":
@@ -119,7 +117,8 @@ def panel(name):
 def style(k,slot):
     if k=="mil_crossbelts":return "plain"
     if k=="work_hi_vis_vest":return "hi_vis"
-    if k in ["mil_great_helm","mil_spangenhelm"]:return "great_helm"
+    if k=="mil_great_helm":return "great_helm"
+    if k in ["mil_spangenhelm","mil_negau_bronze","mil_morion"]:return "plain"
     if k=="work_hard_hat":return "hard_hat"
     if k=="mil_plate_carrier":return "carrier"
     if k=="mil_gambeson":return "gambeson"

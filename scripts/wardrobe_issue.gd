@@ -22,8 +22,8 @@ const UNITS=preload("res://data/human_outfits.json")
 const PATTERNS=preload("res://data/wardrobe_patterns.json")
 const Sewing=preload("res://scripts/garment_construction.gd")
 const CAPS:=[
-	["stone_fur_hood"],["bronze_felt_cap","mil_bronze_helmet"],["iron_wool_cap","mil_spangenhelm"],
-	["mil_mail_coif","mil_kettle_hat","mil_great_helm"],["mil_felt_hat","mil_morion"],
+	["stone_fur_hood"],["bronze_felt_cap","mil_bronze_helmet"],["iron_wool_cap","mil_negau_bronze"],
+	["mil_mail_coif","mil_spangenhelm","mil_kettle_hat","mil_great_helm"],["mil_felt_hat","mil_morion"],
 	["mil_kepi","mil_shako"],["mod_cap","mil_combat_helmet"]]
 const ARMOUR:=[
 	["mil_hide_armor"],["mil_leather_cuirass","mil_bronze_cuirass"],["mil_leather_cuirass","mil_mail_shirt"],
@@ -42,6 +42,7 @@ static func clean(kind: String,draft: Dictionary) -> Dictionary:
 	var output: Dictionary={}
 	for field: String in ["head","body"]:
 		var id:=str(draft.get(field,""))
+		if field=="head" and era==2 and id=="mil_spangenhelm":id="mil_negau_bronze"
 		if id in (CAPS[era] if field=="head" else ARMOUR[era]):output[field]=id
 	for field: String in ["closure","lining"]:
 		var id:=str(draft.get(field,"none"))
@@ -62,7 +63,7 @@ static func cut_cost(mat: String,era: int) -> String:
 static func pattern_cost(kind: String,draft: Dictionary) -> Dictionary:
 	var result: Dictionary={}
 	var spec:=clean(kind,draft)
-	var original: Array=UNITS.data.units.get(kind,{}).get("items",[])
+	var original: Array=PATTERNS.data.army.get(kind,[])
 	for slot: String in ["head","body"]:
 		var id:=str(spec.get(slot,""))
 		if id.is_empty() or id in original:continue
@@ -78,7 +79,7 @@ static func pattern_cost(kind: String,draft: Dictionary) -> Dictionary:
 static func fitting_time(kind: String,issue: String,draft: Dictionary) -> float:
 	var spec:=clean(kind,draft)
 	var seconds:=3. if issue=="field" else 6. if issue=="dress" else 0.
-	var originals: Array=UNITS.data.units.get(kind,{}).get("items",[])
+	var originals: Array=PATTERNS.data.army.get(kind,[])
 	for slot: String in ["head","body"]:
 		if spec.has(slot) and spec[slot] not in originals:seconds+=2. if slot=="head" else 4.
 	for field: String in ["closure","lining"]:

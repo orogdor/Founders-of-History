@@ -121,6 +121,7 @@ var precipitation: MeshInstance3D
 ## Kerge serva tumendus detail- ja lahinguvaates (kasutajaliidese all).
 var vignette: CanvasLayer
 var previous_autumn:=-1.0
+var seasonal_residents: Array[Node]=[]
 var marker: MeshInstance3D
 var other_settler_root: Node3D
 var other_settler_markers: Dictionary={}
@@ -568,9 +569,13 @@ func update_daylight() -> void:
 		var climate:=tailor.climate_for(detail_root.tree_biome,detail_root.tree_temperature,detail_root.tree_moisture,elapsed)
 		if tailor.climate!=climate:
 			tailor.climate=climate
-			for actor in detail_root.find_children("*","Node3D",true,false):
-				if actor.has_meta("human_hc") and not actor.has_meta("human_unit"):
-					preload("res://scripts/human_factory.gd").dress(actor,int(actor.get_meta("human_era",0)),str(actor.get_meta("human_job","")))
+			seasonal_residents=get_tree().get_nodes_in_group(&"dressed_residents")
+		# Phase seasonal changes across frames when a populated district opens.
+		for i in mini(3,seasonal_residents.size()):
+			var actor: Variant=seasonal_residents.pop_back()
+			if is_instance_valid(actor) and detail_root.is_ancestor_of(actor) and not actor.has_meta("human_unit"):
+				preload("res://scripts/human_factory.gd").dress(actor,int(actor.get_meta("human_era",0)),str(actor.get_meta("human_job","")))
+
 	var cloud:=smoothstep(-.35,.78,weather_raw())
 	# sajab: päike tuhmub, valgus läheb hallimaks
 	var wet:=float(precipitation.get("amount")) if is_instance_valid(precipitation) else 0.0
@@ -6844,9 +6849,11 @@ func redress_city_people(city: Dictionary,age: int) -> void:
 	preload("res://scripts/tailor_outfits.gd").set_city(city)
 	if not is_instance_valid(detail_root):return
 	var humans:=preload("res://scripts/human_factory.gd")
-	for node in detail_root.find_children("*","Node3D",true,false):
-		if node.has_meta("human_hc") and not node.has_meta("human_unit"):
-			humans.dress(node,int(node.get_meta("human_era",age)),str(node.get_meta("human_job","")))
+	for node in get_tree().get_nodes_in_group(&"dressed_residents"):
+		if not detail_root.is_ancestor_of(node) or node.has_meta("human_unit"):continue
+		if node.has_meta("wardrobe_town") and not is_same(node.get_meta("wardrobe_town"),city):continue
+		humans.dress(node,age,str(node.get_meta("human_job","")))
+
 
 func open_house_design_panel(id: String,title: String,current: Dictionary) -> Control:
 	if is_instance_valid(house_designer_layer):return null

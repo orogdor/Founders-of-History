@@ -32,6 +32,7 @@ func run() -> void:
 		var town:=make_town(era)
 		test_clothing(era,town)
 		await process_frame
+	test_workwear()
 	test_layers()
 	test_training()
 	print("WARDROBE_WORKSHOP_OK" if failures==0 else "WARDROBE_WORKSHOP_FAILED %d"%failures)
@@ -74,6 +75,30 @@ func test_clothing(era: int,town: Dictionary) -> void:
 	Tailor.apply(model,changed)
 	check(previous==model.get_meta("hc_garments"),"Re-dye retains geometry")
 	p.free()
+
+func test_workwear() -> void:
+	var woman:={"sex":"female","pick":15}
+	var empty:={"clothingV1":{}}
+	Tailor.climate="mild"
+	var smith:=Tailor.villager_design(woman,3,15,"armor_workshop",empty)
+	check(str(smith.pieces.pell.id).begins_with("work_leather_apron"),"Actual armour workshop wears its leather apron")
+	var field:=Tailor.villager_design(woman,4,15,"flax_farm",empty)
+	check(str(field.pieces.pea.id).begins_with("work_straw_hat"),"Renaissance flax worker has sun protection")
+	var child:={"sex":"male","pick":11,"child":true}
+	for seed_value in 18:
+		child.pick=seed_value
+		var everyday:=Tailor.villager_design(child,6,seed_value,"builder",empty)
+		check(not str(everyday.pieces.get("pea",{}).get("id","")).begins_with("work_hard_hat"),"Children's everyday headwear")
+	Tailor.climate="wet"
+	var fisher:=Tailor.villager_design(woman,5,15,"fisher",empty)
+	check(fisher.pieces.ule.f.mat=="oilcloth","Industrial fisher wears oilskin in a wet region")
+	Tailor.climate="cold"
+	var winter:=Tailor.villager_design(woman,3,15,"",empty)
+	check(winter.pieces.ule.f.mat=="wool","Medieval outer wool")
+	Tailor.climate="mild"
+	check(Humans.tool_name("armor_workshop",3)=="iron_smith_hammer","Armour workshop uses a period craft tool")
+	check(Humans.tool_name("gem_mine",5)=="steel_pick","Mine jobs share the introduced steel pick")
+	check(Humans.tool_name("weaver",2)=="tailor_spindle","Weaver keeps the spindle")
 
 func test_layers() -> void:
 	var model:=Humans.create("woman",3,"",19)

@@ -185,3 +185,6 @@ msgstr "Varustuse viimistlemine"
 
 msgid "Unit training"
 msgstr "Üksuse väljaõpe"
+
+msgid "Negau-type bronze helmet"
+msgstr "Negau tüüpi pronkskiiver"

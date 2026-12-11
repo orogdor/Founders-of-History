@@ -105,6 +105,7 @@ static func create_hc(body: String,era: int,job: String,seed: int,team: int,unit
 		root.free();return null
 	root.set_meta("human_real",true);root.set_meta("human_hc",true);root.set_meta("human_zones",{})
 	if unit=="":
+		root.add_to_group(&"dressed_residents")
 		var player:=Clips.attach(model,HC.anim_path(HC.sex_of(body)))
 		if player!=null:root.set_meta("human_player",player)
 	root.set_meta("human_body",body);root.set_meta("human_seed",seed)
@@ -312,14 +313,26 @@ static func tint(mesh: MeshInstance3D,item: Dictionary,seed: int,id: String,team
 			tinted[key]=copy
 		mesh.set_surface_override_material(s,tinted[key])
 
-## Ajastu tööriista nimi ametile (kiviajal senised tööriistad).
+## Use a workshop's actual job identifier. A tool introduced in an earlier
+## period stays in service until a successor for that trade becomes available.
+const TOOL_TRADES:={
+	"armor_workshop":"smith","master_workshop":"smith","engineworks":"steelworks",
+	"smelter":"bronze_foundry","gem_mine":"mine","coal":"mine","nitrate":"mine",
+	"coppermine":"mine","tinmine":"mine","quarry":"mine","forester":"lumber",
+	"cartwright":"builder","vegetable_garden":"farm","flax_farm":"farm",
+}
 static func tool_name(kind: String,era: int) -> String:
-	if kind in ["tailor","weaver","silk_weaver"]:return "tailor_shears" if era>=3 and kind=="tailor" else "tailor_spindle"
+	if kind in ["tailor","weaver","silk_weaver"]:
+		if kind!="tailor":return "tailor_spindle"
+		return ["tailor_flake","tailor_bronze_edge","tailor_spring_shears","tailor_spring_shears","tailor_shears","tailor_shears","tailor_shears"][clampi(era,0,6)]
 	if era<=0:return ""
 	var eras: Array=config().get("eras",[])
-	if eras.is_empty():return ""
-	var tools: Dictionary=eras[clampi(era,0,eras.size()-1)].get("tools",{})
-	return str(tools.get(kind,""))
+	var trade: String=TOOL_TRADES.get(kind,kind)
+	for age in range(mini(era,eras.size()-1),0,-1):
+		var tools: Dictionary=eras[age].get("tools",{})
+		if tools.has(kind):return tools[kind]
+		if tools.has(trade):return tools[trade]
+	return ""
 
 ## Paneb ametile ja ajastule vastava tööriista kätte ning jätab selle meeles (meta "job_tool").
 static func equip_job(model: Node3D,kind: String,era: int) -> Node3D:

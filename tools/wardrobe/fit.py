@@ -137,7 +137,6 @@ class Fitter:
         return base64.b64encode(keys.tobytes()).decode()
 
     def export(self, item):
-        src = GLB(PEOPLE / f"clothes/{item}/{self.body}.glb")
         doc = deepcopy(self.hc.doc)
         for key in ["meshes","materials","bufferViews","accessors"]:doc[key]=[]
         for key in ["images","textures","samplers","animations"]:doc.pop(key,None)
@@ -184,6 +183,7 @@ class Fitter:
             lift={"shirt":0.0,"legs":.002,"feet":.004,"torso":.008,"armor":.012,"cuirass":.018,
                   "outer":.022,"belt":.026,"apron":.030,"jewelry":.031}.get(slot,.004)
             if item=="mil_team_surcoat":lift=.027
+            src = GLB(PEOPLE / f"clothes/{item}/{self.body}.glb")
             for _,part,faces in src.parts():
                 pos,normal=self.fit(part)
                 pos=shape(pos,normal,item,slot,self.sex)+normal*lift

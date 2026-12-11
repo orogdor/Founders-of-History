@@ -25,3 +25,6 @@ python3 tools/retarget_ual.py <mpfb2>/src/mpfb/data <makehuman>/makehuman/data .
 ```
 
 Rätsepa sobitatud rõivaste lähteks on projekti MPFB2 riided ja HC-kehad. Uued mütside ja kiivrite võrgud, kangapaneelide maskid, tööriistad ja näomaskid genereeritakse projekti skriptidega kaustas `tools/wardrobe/`. Kausta `hc/hair/fitted/` soengud kasutavad projekti MakeHumani juuksekaarte ja nende algseid tekstuure.
+
+
+Rauaaja jalaväe ja ratsaväe avatud pronkskiivri kuju lähtub Walters Art Museumi etruski Negau-tüüpi eksemplarist, 5. sajand eKr, inventarinumber 54.167. Renessansi morioni harja, ülespööratud serva ja neetide eeskuju on Saksi kuurvürsti kaardiväe kiiver aastatest 1586–1591, inventarinumber 51.472. Mõlema mängumudeli geomeetria on joonistatud projekti jaoks. [Negau kiiver](https://purl.thewalters.org/art/54.167) · [Morion](https://purl.thewalters.org/art/51.472) · [Muuseumi avatud kataloog](https://github.com/WaltersArtMuseum/api-thewalters-org/blob/master/art.csv)

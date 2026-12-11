@@ -105,7 +105,17 @@ static func villager_design(app: Dictionary,era: int,seed:=0,job: String="",town
 		rank-=int(lot.get("count",0))
 		if rank<0:
 			var issued: Dictionary=lot.get("designs",{})
-			if issued.has(key):return issued[key]
+			if issued.has(key):
+				var paid: Dictionary=issued[key]
+				if climate not in ["cold","wet"] and (job.is_empty() or bool(app.get("child",false))):return paid
+				# Keep every specified piece and dye. Optional empty slots can
+				# take a removable working apron or coat over the order.
+				var supplemented:=paid.duplicate(true)
+				add_outerwear(supplemented,climate)
+				if not bool(app.get("child",false)):dress_for_work(supplemented,job,climate)
+				for slot: String in paid.get("pieces",{}):
+					if not str(paid.pieces[slot].get("id","")).is_empty():supplemented.pieces[slot]=paid.pieces[slot]
+				return supplemented
 			break
 	var pick:=int(app.get("pick",seed))
 	var d:=standard(era,sex)
@@ -115,25 +125,41 @@ static func villager_design(app: Dictionary,era: int,seed:=0,job: String="",town
 	for slot: String in ["kuub","seelik","puksid","jalad","pea"]:
 		var list:=variants(era,sex,slot)
 		if list.size()<2:continue
+		if slot=="pea":
+			list=list.filter(func(v: Dictionary):return not str(v.get("id","")).begins_with("work_hard_hat"))
+		if list.is_empty():continue
 		var ix:=posmod(silhouette+slot.length(),list.size()) if silhouette>=2 else 0
 		var v: Dictionary=list[ix]
 		if str(v.get("id","")).is_empty():continue
 		d.pieces[slot]={"id":v.id,"f":v.f.duplicate(true)}
-	if climate=="cold" or climate=="wet":
-		var outer:=variants(era,sex,"ule")
-		for v: Dictionary in outer:
-			if str(v.get("id","")).is_empty():continue
-			d.pieces.ule={"id":v.id,"f":v.f.duplicate(true)}
-			if climate=="cold" and str(v.f.get("mat","")) in ["fur","wool","felt"]:break
-			if climate=="wet" and str(v.f.get("mat",""))=="oilcloth":break
-	elif climate=="hot" and d.pieces.has("ule"):d.pieces.erase("ule")
+	if climate=="hot":d.pieces.erase("ule")
+	else:add_outerwear(d,climate)
 	if not bool(app.get("child",false)):
 		dress_for_work(d,job,climate)
 	return varied(d,pick)
 
+static func add_outerwear(d: Dictionary,weather: String) -> void:
+	if weather not in ["cold","wet"] or not str(d.pieces.get("ule",{}).get("id","")).is_empty():return
+	var best: Dictionary={}
+	var score:=0
+	var preference:=["fur","wool","felt","knit","twill","leather","linen","cotton"]
+	if weather=="wet":preference=["oilcloth","leather","wool","felt","fur","twill","linen","cotton"]
+	for v: Dictionary in variants(int(d.era),str(d.sex),"ule"):
+		var id:=str(v.get("id",""))
+		var rank:=preference.find(str(v.get("f",{}).get("mat","")))
+		if id.is_empty() or rank<0 or id.begins_with("work_hi_vis"):continue
+		var weight:=(preference.size()-rank)*3
+		if "coat" in id or "mantle" in id or "jacket" in id:weight+=2
+		if weight>score:
+			score=weight;best=v
+	if not best.is_empty():d.pieces.ule={"id":best.id,"f":best.f.duplicate(true)}
+
+const HOT_TRADES:=["smith","smelter","workshop","armor_workshop","bronze_foundry","steelworks","engineworks","master_workshop","armorer","armourer","mason","carpenter","potter","pottery_kiln","cartwright","tannery","builder","tailor"]
+const FIELD_TRADES:=["farm","orchard","pasture","flax_farm","vegetable_garden","dye_garden","spice_garden","coffee_farm","cocoa_farm"]
+const HELMET_TRADES:=["mine","quarry","coppermine","tinmine","gem_mine","coal","claypit","builder","lumber","saw","mason","steelworks","oilwell","refinery","engineworks"]
 static func dress_for_work(d: Dictionary,job: String,weather: String) -> void:
 	var age:=int(d.era)
-	var craft:=job in ["smith","smelter","workshop","armorer","armourer","mason","carpenter","potter","builder","tailor"]
+	var craft:=job in HOT_TRADES
 	if age<3:
 		if craft:
 			for v: Dictionary in variants(age,str(d.sex),"pell"):
@@ -142,11 +168,11 @@ static func dress_for_work(d: Dictionary,job: String,weather: String) -> void:
 					break
 		return
 	if age<6 and craft:Wardrobe.set_item(d,"pell","work_leather_apron")
-	if weather!="cold" and job in ["farm","orchard","pasture"] and age in [3,4]:Wardrobe.set_item(d,"pea","work_straw_hat")
-	if age==6 and job in ["mine","quarry","coppermine","tinmine","builder","lumber","mason"]:
+	if weather!="cold" and job in FIELD_TRADES and age in [3,4]:Wardrobe.set_item(d,"pea","work_straw_hat")
+	if age==6 and job in HELMET_TRADES:
 		Wardrobe.set_item(d,"pea","work_hard_hat")
 		Wardrobe.set_item(d,"ule","work_hi_vis_vest")
-	if age>=5 and weather=="wet" and job in ["fisher","farm","lumber","forester"]:Wardrobe.set_item(d,"ule","work_oilskin_coat")
+	if age>=5 and weather=="wet" and (job in FIELD_TRADES or job in ["fisher","harbor","dock","forester"]):Wardrobe.set_item(d,"ule","work_oilskin_coat")
 
 ## Värvivariandid: kangastel looduslik värv ajastu värvidest, nahkadel nahatoon.
 static func varied(design: Dictionary,seed: int) -> Dictionary:

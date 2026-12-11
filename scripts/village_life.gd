@@ -83,6 +83,7 @@ func refresh_people() -> void:
 		var removed: Dictionary=actors.pop_back()
 		removed.root.queue_free()
 	var now:=float(host.game.time)
+	var era:=int(host.game.ages[team]) if team>=0 and team<host.game.get("ages",[]).size() else 0
 	for i in wanted:
 		var index:=present[i]
 		var person: Dictionary=people[index]
@@ -91,10 +92,9 @@ func refresh_people() -> void:
 		if i<actors.size() and actors[i].resident==int(person.id) and actors[i].young==young:
 			actors[i].index=index
 			var figure: Node3D=actors[i].figure
-			if str(figure.get_meta("human_job",""))!=job:Humans.dress(figure,int(figure.get_meta("human_era",0)),job)
+			if int(figure.get_meta("human_era",-1))!=era or str(figure.get_meta("human_job",""))!=job:Humans.dress(figure,era,job)
 			continue
 		var key:="%s:%d"%[site_id,int(person.id)]
-		var era:=int(host.game.ages[team]) if team>=0 and team<host.game.get("ages",[]).size() else 0
 		var root:=Node3D.new()
 		var figure:=Humans.resident(Humans.pick_body(key,"",young),era,job,Humans.stable_hash(key),site)
 		figure.scale=Vector3.ONE*1.66*Humans.size_factor(figure)

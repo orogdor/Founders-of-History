@@ -30,10 +30,15 @@ CLOTHES = {
 }
 
 SOURCE = json.loads(Path("data/human_outfits.json").read_text())
+SOURCE["items"]["mil_negau_bronze"] = dict(SOURCE["items"]["mil_bronze_helmet"], name="Negau-type bronze helmet")
 # Use the unit's own period, even when a later-age realm still fields the unit.
 ARMY = {unit:spec["items"] for unit,spec in SOURCE["units"].items()}
+for unit, spec in SOURCE["units"].items():
+    if spec["era"] == 2:
+        ARMY[unit] = ["mil_negau_bronze" if item == "mil_spangenhelm" else item for item in spec["items"]]
+
 # Full-figure plate in place of a more open metal hat suits the mounted elite.
-EXTRAS = ["mil_mail_coif","mil_kettle_hat","mil_felt_hat","mil_team_sash",
+EXTRAS = ["mil_spangenhelm","mil_mail_coif","mil_kettle_hat","mil_felt_hat","mil_team_sash",
           "stone_fur_hood","bronze_felt_cap","iron_wool_cap","mil_kepi","mod_cap"]
 
 def assets():
