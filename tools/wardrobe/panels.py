@@ -74,8 +74,8 @@ def panel(name):
         edge([(51,0),(68,36),(186,36),(203,0)]);pockets(136,True)
         edge([(31,222),(37,247),(221,247),(227,222)])
     if name=="belt":
-        d.rounded_rectangle((104,70,150,182),radius=8,outline=BRASS,width=8)
-        line([(130,125),(153,125)],BRASS,6)
+        d.rounded_rectangle((117,5,139,36),radius=4,outline=BRASS,width=4)
+        line([(127,21),(140,21)],BRASS,3)
     if name in ["laced_boot","brogue"]:
         for x in (76,181):
             edge([(x-14,38),(x-9,189)]);edge([(x+14,38),(x+9,189)])
@@ -117,6 +117,7 @@ def panel(name):
     return img
 
 def style(k,slot):
+    if k=="mil_crossbelts":return "plain"
     if k=="work_hi_vis_vest":return "hi_vis"
     if k in ["mil_great_helm","mil_spangenhelm"]:return "great_helm"
     if k=="work_hard_hat":return "hard_hat"

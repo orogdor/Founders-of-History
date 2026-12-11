@@ -28,7 +28,7 @@ func open(unit_kind: String,unit_team: int,issue_name: String,quality: String,sa
 	get_ok_button().text=tr("Use this design")
 	add_cancel_button(tr("Cancel"))
 	transient=true;exclusive=true
-	var columns:=HBoxContainer.new()
+	var columns:=BoxContainer.new()
 	columns.add_theme_constant_override("separation",14)
 	add_child(columns)
 	columns.add_child(preview)
@@ -37,6 +37,11 @@ func open(unit_kind: String,unit_team: int,issue_name: String,quality: String,sa
 	side.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	columns.add_child(side)
 	side.add_child(controls)
+	side.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	var reflow:=func():
+		columns.vertical=size.x<640 and size.y>size.x*.82
+		preview.size_flags_stretch_ratio=.82 if columns.vertical else 1.
+	size_changed.connect(reflow)
 	controls.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	controls.add_theme_constant_override("separation",6)
 	var title_line:=Label.new()
@@ -66,10 +71,12 @@ func open(unit_kind: String,unit_team: int,issue_name: String,quality: String,sa
 	confirmed.connect(func():pattern_selected.emit(Rules.clean(kind,draft));queue_free())
 	canceled.connect(queue_free)
 	popup_centered_clamped(Vector2i(850,610),.94)
+	reflow.call()
 
 func add_picker(field: String,caption: String,options: Array) -> void:
 	var label:=Label.new();label.text=caption;controls.add_child(label)
 	var select:=OptionButton.new()
+	select.fit_to_longest_item=false;select.clip_text=true
 	select.name=field
 	select.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	for pair: Array in options:

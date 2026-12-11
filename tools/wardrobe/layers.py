@@ -34,7 +34,7 @@ def combinations(sex):
     for group in groups:
         for inside,outside in itertools.permutations(group,2):
             inner_slot,outer_slot = (SOURCE["items"][name]["slot"] for name in (inside,outside))
-            if inner_slot in ORDER and outer_slot in ORDER and ORDER[inner_slot] < ORDER[outer_slot]:
+            if (inner_slot == "legs" and outer_slot == "feet") or (inner_slot in ORDER and outer_slot in ORDER and ORDER[inner_slot] < ORDER[outer_slot]):
                 pairs.add((inside+"_"+sex,outside+"_"+sex))
     return sorted(pairs)
 

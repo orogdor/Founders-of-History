@@ -4,6 +4,7 @@ var pivot:=Node3D.new()
 var camera:=Camera3D.new()
 var dragging:=false
 var distance:=3.95
+var fingers: Dictionary={}
 
 func _ready() -> void:
 	stretch=true
@@ -52,8 +53,27 @@ func frame() -> void:
 	camera.look_at(Vector3(0,height,0))
 
 func _gui_input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		if event.pressed:fingers[event.index]=event.position
+		else:fingers.erase(event.index)
+		accept_event()
+		return
+	if event is InputEventScreenDrag and fingers.has(event.index):
+		var points:=fingers.values()
+		var old_span:float=points[0].distance_to(points[1]) if points.size()==2 else 0.
+		fingers[event.index]=event.position
+		if fingers.size()==1:pivot.rotation.y+=event.relative.x*.012
+		elif old_span>2.:
+			points=fingers.values()
+			var span:float=points[0].distance_to(points[1])
+			if span>2.:
+				distance=clampf(distance*old_span/span,1.65,5.25)
+				frame()
+		accept_event()
+		return
+	if event is InputEventMouse and event.device==InputEvent.DEVICE_ID_EMULATION:return
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:dragging=event.pressed
-	if event is InputEventMouseMotion and dragging or event is InputEventScreenDrag:
+	if event is InputEventMouseMotion and dragging:
 		pivot.rotation.y+=event.relative.x*.012
 	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 		distance=clampf(distance+(-.32 if event.button_index==MOUSE_BUTTON_WHEEL_UP else .32),1.65,5.25)

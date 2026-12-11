@@ -7,6 +7,7 @@ import base64
 import json
 import struct
 from headwear import make as make_headwear
+from belts import make as make_belt
 from drape import shape, simplify, cut_options
 from copy import deepcopy
 from pathlib import Path
@@ -159,9 +160,22 @@ class Fitter:
         for node in doc["nodes"]:
             node.pop("mesh",None);node.pop("skin",None)
         positions=[];normals=[];joints=[];weights=[];shading=[];indices=[];count=0
-        head=make_headwear(item,self.sex,self.hc.bind()[0].index("head"))
-        if head:
-            pos,normal,bind,weight,faces=head
+        names=self.hc.bind()[0]
+        custom=make_headwear(item,self.sex,names.index("head"))
+        if item=="med_belt_pouch":
+            custom=make_belt(item,self.sex,names)
+        elif item=="mil_crossbelts":
+            shell=[];coat_faces=[];coat_bones=[];coat_weights=[];offset=0
+            for _,part,faces in GLB(PEOPLE / f"clothes/mil_team_coat/{self.body}.glb").parts():
+                coat,norm=self.fit(part)
+                shell.append(coat+norm*.022)
+                coat_faces.append(faces.astype(int)+offset)
+                coat_bones.append(self.joint_map[part["JOINTS_0"]])
+                coat_weights.append(part["WEIGHTS_0"])
+                offset+=len(coat)
+            custom=make_belt(item,self.sex,names,tuple(np.concatenate(v) for v in (shell,coat_faces,coat_bones,coat_weights)))
+        if custom:
+            pos,normal,bind,weight,faces=custom
             positions.append(pos);normals.append(normal);joints.append(bind);weights.append(weight);indices.append(faces)
             shading.append(np.ones(len(pos))*.95)
         else:
@@ -178,12 +192,12 @@ class Fitter:
                 shading.append(part["COLOR_0"][:,0] if "COLOR_0" in part else np.ones(len(pos)))
         pos=np.concatenate(positions);faces=np.concatenate(indices)
         # Bake coverage before decimation along the original, finely sampled cut.
-        hide="" if head else self.coverage(pos[faces])
-        options={} if head else cut_options(pos,item,slot,self.sex)
+        hide="" if custom else self.coverage(pos[faces])
+        options={} if custom else cut_options(pos,item,slot,self.sex)
         cuts={key:{"index":i,"hide":self.coverage((pos+delta)[faces])} for i,(key,delta) in enumerate(options.items())}
         nrm=np.concatenate(normals);skin_joints=np.concatenate(joints);skin_weights=np.concatenate(weights)
         ao=np.concatenate(shading)
-        if not head:
+        if not custom:
             budget={"feet":540,"belt":380,"head":520,"shirt":780,"armor":1040,"cuirass":920,
                     "outer":1160,"torso":1120,"legs":940}.get(slot,790)
             keep,faces=simplify(pos,faces,budget)

@@ -42,7 +42,7 @@ func build_ui() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);mouse_filter=Control.MOUSE_FILTER_STOP
 	var bg:=ColorRect.new();bg.color=Color(0.07,0.075,0.085,0.97);bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);add_child(bg)
 	var root:=VBoxContainer.new();root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);root.offset_left=14;root.offset_right=-14;root.offset_top=10;root.offset_bottom=-10;add_child(root)
-	var head:=HBoxContainer.new();root.add_child(head)
+	var head:=HFlowContainer.new();root.add_child(head)
 	title=Label.new();title.add_theme_font_size_override("font_size",22);title.size_flags_horizontal=Control.SIZE_EXPAND_FILL;head.add_child(title)
 	for pair in [["male","Mees"],["female","Naine"]]:
 		var b:=Button.new();b.text=pair[1];b.toggle_mode=true;b.name="sex_"+pair[0];b.pressed.connect(func():sex=pair[0];show_person();rebuild_side());head.add_child(b)
@@ -50,12 +50,17 @@ func build_ui() -> void:
 	var rnd:=Button.new();rnd.text="Juhuslikud värvid";rnd.pressed.connect(func():designs[sex]=Tailor.varied(designs[sex],randi());show_person();rebuild_side());head.add_child(rnd)
 	var cancel:=Button.new();cancel.text="Loobu";cancel.pressed.connect(func():cancelled.emit();queue_free());head.add_child(cancel)
 	var save:=Button.new();save.text="Telli rõivad";save.pressed.connect(accept);head.add_child(save)
-	var body:=HBoxContainer.new();body.size_flags_vertical=Control.SIZE_EXPAND_FILL;body.add_theme_constant_override("separation",12);root.add_child(body)
+	var body:=BoxContainer.new();body.size_flags_vertical=Control.SIZE_EXPAND_FILL;body.add_theme_constant_override("separation",12);root.add_child(body)
 	var view:=preload("res://scripts/wardrobe_preview.gd").new()
 	view.size_flags_stretch_ratio=1.1
 	body.add_child(view)
 	pivot=view.pivot
-	var side:=ScrollContainer.new();side.size_flags_horizontal=Control.SIZE_EXPAND_FILL;side.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;body.add_child(side)
+	var side:=ScrollContainer.new();side.size_flags_horizontal=Control.SIZE_EXPAND_FILL;side.size_flags_vertical=Control.SIZE_EXPAND_FILL;side.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;body.add_child(side)
+	var reflow:=func():
+		body.vertical=size.x<700. and size.y>size.x*.82
+		view.size_flags_stretch_ratio=.78 if body.vertical else 1.1
+	resized.connect(reflow)
+	reflow.call()
 	var col:=VBoxContainer.new();col.size_flags_horizontal=Control.SIZE_EXPAND_FILL;col.add_theme_constant_override("separation",6);side.add_child(col)
 	var quality_picker:=OptionButton.new()
 	for i in range(Clothing.quality_cap(era)+1):quality_picker.add_item(Clothing.LEVELS[i])
@@ -81,7 +86,7 @@ func show_person() -> void:
 	for b in ["male","female"]:
 		var btn: Button=find_child("sex_"+b,true,false)
 		if btn!=null:btn.button_pressed=b==sex
-	title.text="Rätsepa maja · %s · %s" % [tr(ERA_NAMES[era]),"mehed" if sex=="male" else "naised"]
+	title.text="Rätsepa maja · %s"%tr(ERA_NAMES[era])
 
 func refresh_person() -> void:
 	if is_instance_valid(person):Tailor.apply(person.get_node("Body"),designs[sex])
@@ -97,7 +102,7 @@ func rebuild_side() -> void:
 		var row:=HBoxContainer.new();slot_list.add_child(row)
 		var pick:=Button.new();pick.text=str(s[1]);pick.toggle_mode=true;pick.button_pressed=s[0]==slot;pick.custom_minimum_size.x=150
 		pick.pressed.connect(func():slot=s[0];rebuild_side());row.add_child(pick)
-		var opt:=OptionButton.new();opt.size_flags_horizontal=Control.SIZE_EXPAND_FILL;row.add_child(opt)
+		var opt:=OptionButton.new();opt.fit_to_longest_item=false;opt.clip_text=true;opt.size_flags_horizontal=Control.SIZE_EXPAND_FILL;row.add_child(opt)
 		var list:=Tailor.variants(era,sex,s[0]);var cur:=str(design().pieces.get(s[0],{}).get("id",""))
 		var have_none:=false
 		for v in list:
@@ -204,7 +209,7 @@ func add_label(text: String) -> void:
 func add_choice(label: String,options: Array,current: String,on_pick: Callable) -> void:
 	var row:=HBoxContainer.new();fabric_box.add_child(row)
 	var l:=Label.new();l.text=label;l.custom_minimum_size.x=150;row.add_child(l)
-	var opt:=OptionButton.new();opt.size_flags_horizontal=Control.SIZE_EXPAND_FILL;row.add_child(opt)
+	var opt:=OptionButton.new();opt.fit_to_longest_item=false;opt.clip_text=true;opt.size_flags_horizontal=Control.SIZE_EXPAND_FILL;row.add_child(opt)
 	for o in options:
 		opt.add_item(str(o[1]));opt.set_item_metadata(opt.item_count-1,str(o[0]))
 		if str(o[0])==current:opt.select(opt.item_count-1)
