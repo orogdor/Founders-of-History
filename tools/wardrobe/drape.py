@@ -12,6 +12,13 @@ def shape(points,normal,item,slot,sex):
     z0=-.020
     angle=np.arctan2(x,z-z0)
     radial=np.sqrt(x*x+(z-z0)**2)
+    if item=="med_wool_mantle":
+        # A wool cloak hangs clear of the girdle and the skirt's widest cut.
+        # Its shoulder opening stays fitted while the hem falls away from the hips.
+        ease=np.clip((1.22-y)/.32,0.,1.)
+        ease=ease*ease*(3.-2.*ease)
+        pos[:,0]+=.075*ease*np.sin(angle)
+        pos[:,2]+=.082*ease*np.cos(angle)
     if slot in ["legs","torso","outer","apron"] and any(n in item for n in ("skirt","kirtle","robe","gown","cote","mantle","surcoat","greatcoat","apron","shawl")):
         drop=np.clip((waist-y)/max(.15,waist-y.min()),0,1)
         flow=drop**1.25

@@ -109,6 +109,13 @@ func test_workwear() -> void:
 	check(Humans.tool_name("weaver",2)=="tailor_spindle","Weaver keeps the spindle")
 
 func test_layers() -> void:
+	var coverage: Dictionary=Tailor.Layers.book("female").med_wool_kirtle_female
+	var keys:=Marshalls.base64_to_raw(coverage["keys"])
+	var mask:=Marshalls.base64_to_raw(coverage.cuts.med_wool_kirtle_female.med_wool_mantle_female)
+	var hidden_skirt:=0
+	for face in range(keys.size()/6):
+		if keys.decode_s16(face*6+2)<1100 and mask[face>>3]&(1<<(face&7)):hidden_skirt+=1
+	check(hidden_skirt==0,"The wool mantle leaves a continuous skirt behind its open sides")
 	var model:=Humans.create("woman",3,"",19)
 	root.add_child(model)
 	var body:=model.get_node("Body")

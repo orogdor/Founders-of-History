@@ -93,6 +93,10 @@ def bake(sex):
             masks = result[inner]["cuts"].setdefault(low_id,{})
             for high_id,high in cuts(outer).items():
                 mask = covered(low,high)
+                if outer.startswith("med_wool_mantle_"):
+                    # Its open sides reveal the skirt as the wearer moves.
+                    # Keep fabric behind the cloak hem, including the lining.
+                    mask &= low[1][:,1] > 1.16
                 if mask.any():
                     masks[high_id] = pack(np.packbits(mask,bitorder="little"))
     result = {k:v for k,v in result.items() if any(v["cuts"].values())}
