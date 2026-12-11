@@ -118,6 +118,7 @@ var world_environment: WorldEnvironment
 var period_sky:=DetailPeriodSky.new()
 ## Vihm/lumi detail- ja lahinguvaates (scripts/weather_precipitation.gd); ainult välimus.
 var precipitation: MeshInstance3D
+var ambient_life: Node3D   # kaardi elu detailvaates (scripts/ambient_life.gd); ainult välimus
 ## Kerge serva tumendus detail- ja lahinguvaates (kasutajaliidese all).
 var vignette: CanvasLayer
 var previous_autumn:=-1.0
@@ -598,6 +599,18 @@ func update_daylight() -> void:
 	atmosphere.fog_light_color=Color("202e43").lerp(haze,daylight)
 	var age: int=detail_root.visual_period if detail_mode and is_instance_valid(detail_root) and battle_view==null else -1
 	period_sky.apply(world_environment.environment,age,hour,daylight,elevation,direction,cloud)
+
+## Kaardi elu detailvaates: liblikad, jaaniussid, linnuparv, hüppavad kalad (scripts/ambient_life.gd).
+func update_ambient_life(dt: float) -> void:
+	if not detail_mode or not is_instance_valid(detail_root) or battle_view!=null:
+		if is_instance_valid(ambient_life):ambient_life.hide()
+		return
+	if not is_instance_valid(ambient_life) or ambient_life.get_parent()!=detail_root:
+		ambient_life=preload("res://scripts/ambient_life.gd").new();ambient_life.name="AmbientLife"
+		ambient_life.view=detail_root;detail_root.add_child(ambient_life)
+	ambient_life.show()
+	var wet:=float(precipitation.get("amount")) if is_instance_valid(precipitation) else 0.0
+	ambient_life.step(dt,daylight_hour(),posmod(floori(elapsed/4320.0),4),wet,detail_root.tree_biome,detail_root.tree_temperature,detail_root.to_local(camera_target))
 
 ## Ilmakella toorväärtus (-1..1): sama, millest tulevad pilvisus ja sademed.
 func weather_raw() -> float:
@@ -3092,6 +3105,7 @@ func _process(delta: float) -> void:
 		update_camera_keys(delta)
 		follow_detail_camera()
 	update_precipitation(0.0 if paused or simulation_paused or menu_open else delta)
+	update_ambient_life(0.0 if paused or simulation_paused or menu_open else delta)
 	if settler.is_empty() or paused or simulation_paused or menu_open or (game.get("winner")!=null and game.get("battle")==null):
 		return
 	elapsed += delta
