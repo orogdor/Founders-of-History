@@ -10,11 +10,13 @@ extends RefCounted
 ## - ükssarvik ja metsavaim: rändavad aeglaselt paigast paika, söövad või hoolitsevad taimede eest,
 ##   tõstavad vahel pea ja kuulatavad; ükssarvik puhkab öösel;
 ## - sookoll: varitseb paigal, hiilib, sööstab joogile tulnud jänese peale (vahel see pääseb);
-## - draakon ja kivigargui: magavad pikalt, ärkavad, vaatavad ringi, käivad tiiru; draakon möirgab
-##   leegiga taeva poole ja teeb lennuringi.
+## - draakon: magab aarde peal, ärkab, möirgab leegiga, lendab vabalt oma maa-ala kohal ja jahib
+##   kitsekarja: sukeldub, haarab kitse küünistesse, viib aarde juurde ja sööb (vahel kari pääseb);
+## - kivigargui: magab pikalt, ärkab, vaatab ringi ja astub mõne sammu.
 ##
 ## plan() tagastab: at (Vector2, pesa keskpunkti suhtes), alt (kõrgus maast), clip, rate,
-## dir (Vector2, kuhu vaatab), valikuliselt prey {at, run, visible} (jänes).
+## dir (Vector2, kuhu vaatab), valikuliselt prey: üks saakloom või nende loend
+## {kind (hare/goat), at, state (graze/run/carried/carcass), visible, dir}.
 
 const KINDS:=["wolf","griffin","harpy","unicorn","forest_spirit","bog_beast","dragon","stone_golem"]
 const HUNT_CYCLE:=150.0
@@ -41,7 +43,7 @@ static func plan(site: Dictionary,member: int,time: float,open: Callable) -> Dic
 		"unicorn":return grazer(site,member,time,open,{"dwell":22.0,"move":9.0,"range":10.0,"rate":0.6,"rests":true})
 		"forest_spirit":return grazer(site,member,time,open,{"dwell":16.0,"move":12.0,"range":12.0,"rate":0.45,"rests":false})
 		"bog_beast":return ambusher(site,member,time,open)
-		"dragon":return sleeper(site,member,time,true)
+		"dragon":return dragon(site,member,time,open)
 		"stone_golem":return sleeper(site,member,time,false)
 	return {"at":DEN,"clip":"idle","rate":1.0,"dir":Vector2(0,1)}
 
@@ -156,8 +158,9 @@ static func wolf_hunt(site: Dictionary,member: int,time: float,open: Callable,re
 		var hare_keys:=[{"t":0.0,"at":p0,"clip":"graze"},{"t":33.0,"at":p0,"clip":"run"},{"t":36.0,"at":p1,"clip":"run"},{"t":39.0,"at":p2,"clip":"run"},
 			{"t":41.6,"at":p3,"clip":"run"},{"t":44.5,"at":p3+dir*14.0,"clip":"gone"}]
 		var hare:=sample(hare_keys,u)
-		var visible:=u>=6.0 and (u<41.7 if caught else u<44.4)
-		out["prey"]={"at":hare.at,"run":hare.clip=="run","visible":visible,"dir":hare.dir if hare.dir!=Vector2.ZERO else lat}
+		var visible:=u>=6.0 and (u<82.0 if caught else u<44.4)
+		var state:="carcass" if caught and u>=41.7 else "run" if hare.clip=="run" else "graze"
+		out["prey"]={"at":p3 if state=="carcass" else hare.at,"state":state,"visible":visible,"dir":hare.dir if hare.dir!=Vector2.ZERO else lat}
 	return out
 
 ## Lendav kütt: tõuseb pesast, tiirutab, sukeldub jänesele, viib saagi pessa ja sööb.
@@ -209,8 +212,12 @@ static func sky(site: Dictionary,member: int,time: float,open: Callable,p: Dicti
 		running=true
 		if miss:hare_at=hare_from+away*clampf((u-soar_end-2.5)/4.0,0.0,1.0)*12.0
 		else:hare_at=hare_from.lerp(kill,clampf((u-soar_end-2.5)/2.7,0.0,1.0))
-	var shown:=u>=soar_end-14.0 and u<(soar_end+6.5 if miss else soar_end+5.2)
-	out["prey"]={"at":hare_at,"run":running,"visible":shown,"dir":away if miss and running else (kill-hare_from).normalized()}
+	var shown:=u>=soar_end-14.0 and (u<soar_end+6.5 if miss else true)
+	var state:="run" if running else "graze"
+	if not miss and u>=soar_end+5.2:
+		state="carried" if u<soar_end+16.0 else "carcass"
+		hare_at=kill if state=="carried" else nest+(nest-kill).normalized()*0.7
+	out["prey"]={"at":hare_at,"state":state,"visible":shown,"dir":away if miss and running else (kill-hare_from).normalized()}
 	return out
 
 ## Rahulik rändaja: seisab ja sööb (või hoolitseb taimede eest), tõstab pea, liigub järgmisse paika.
@@ -261,7 +268,8 @@ static func ambusher(site: Dictionary,member: int,time: float,open: Callable) ->
 	var hare_keys:=[{"t":0.0,"at":prey_at,"clip":"graze"},{"t":62.4,"at":prey_at,"clip":"run"},{"t":65.0,"at":flee,"clip":"gone"}]
 	if caught:hare_keys=[{"t":0.0,"at":prey_at,"clip":"graze"},{"t":62.8,"at":prey_at,"clip":"run"},{"t":63.6,"at":prey_at+Vector2.from_angle(angle)*0.8,"clip":"gone"}]
 	var hare:=sample(hare_keys,u)
-	out["prey"]={"at":hare.at,"run":hare.clip=="run","visible":u>=44.0 and (u<63.7 if caught else u<65.0),"dir":Vector2.from_angle(angle)}
+	var state:="carcass" if caught and u>=63.6 else "run" if hare.clip=="run" else "graze"
+	out["prey"]={"at":prey_at+Vector2.from_angle(angle)*0.8 if state=="carcass" else hare.at,"state":state,"visible":u>=44.0 and (u<86.0 if caught else u<65.0),"dir":Vector2.from_angle(angle)}
 	return out
 
 ## Magaja: magab kaua, ärkab, vaatab ringi, käib tiiru. Draakon möirgab ja teeb lennuringi.
@@ -303,3 +311,104 @@ static func sleeper(site: Dictionary,member: int,time: float,flies: bool) -> Dic
 		var from: Vector2=lap.call(80.0)
 		return {"at":from.lerp(bed,f),"alt":22.0*(1.0-f)*(1.0-f),"clip":"glide","rate":0.8,"dir":(bed-from).normalized()}
 	return {"at":bed,"clip":"idle","rate":0.7,"dir":out_dir}
+
+# --- draakon ------------------------------------------------------------------------------
+
+const DRAGON_CYCLE:=420.0
+const DRAGON_ALT:=24.0
+
+## Draakoni päev: uni aarde peal, ärkamine ja tiir ümber aarde, möire leegiga, vaba lend maa-ala
+## kohal (kaheksakujuline, kõrgus kõigub) ning jaht kitsekarjale või maandumine. Öösel alanud
+## tsükli magab draakon läbi. Tsükkel algab ja lõpeb aarde peal, nii et liikumine on pidev.
+static func dragon(site: Dictionary,member: int,time: float,open: Callable) -> Dictionary:
+	var shift:=float(posmod(int(site.id)*97+member*151,int(DRAGON_CYCLE)))
+	var k:=floori((time+shift)/DRAGON_CYCLE);var u:=time+shift-k*DRAGON_CYCLE
+	var hoard:=Vector2(0,2)
+	var bed:=hoard+Vector2.from_angle(member*2.5)*(0.0 if member==0 else 3.5+member)
+	var out_dir:=bed.normalized() if bed.length()>0.1 else Vector2(0,1)
+	var start_hour:=hour(time-u)
+	if start_hour>=22.0 or start_hour<5.0:return {"at":bed,"clip":"sleep","rate":0.6,"dir":out_dir}
+	if u<110.0:return {"at":bed,"clip":"sleep","rate":0.6,"dir":out_dir}
+	if u<122.0:return {"at":bed,"clip":"alert","rate":0.8,"dir":out_dir.rotated(sin(u*0.6)*0.8)}
+	var first:=hoard+out_dir*4.0
+	if u<125.0:return {"at":bed.lerp(first,(u-122.0)/3.0),"clip":"walk","rate":0.7,"dir":(first-bed).normalized() if first.distance_to(bed)>0.1 else out_dir}
+	if u<140.0:
+		var angle:=lerpf(0.0,PI,(u-125.0)/15.0)
+		return {"at":hoard+Vector2.from_angle(out_dir.angle()+angle)*4.0,"clip":"walk","rate":0.7,"dir":Vector2.from_angle(out_dir.angle()+angle+PI*0.5)}
+	var perch:=hoard+Vector2.from_angle(out_dir.angle()+PI)*4.0
+	var away:=perch-hoard
+	if u<144.0:return {"at":perch,"clip":"breath","rate":1.0,"dir":away.normalized(),"roar":true}
+	# vaba lend: kaheksakujuline tiir maa-ala kohal
+	var phase:=noise(int(site.id)*5+member,k)*TAU
+	var tour:=func(s: float)->Vector2:return hoard+Vector2(sin(0.05*s+phase)*52.0,sin(0.1*s+phase*2.0)*30.0)
+	if u<152.0:
+		var f:=(u-144.0)/8.0
+		var to: Vector2=tour.call(0.0)
+		return {"at":perch.lerp(to,f),"alt":DRAGON_ALT*f,"clip":"fly","rate":1.0,"dir":(to-perch).normalized()}
+	var herd:=goat_herd(site,member,k,open)
+	if u<242.0:
+		var s:=u-152.0
+		var ahead: Vector2=(tour.call(s+0.5) as Vector2)-(tour.call(s) as Vector2)
+		var out:={"at":tour.call(s),"alt":DRAGON_ALT+3.0*sin(s*0.21),"clip":"glide" if fposmod(s,11.0)>6.0 else "fly","rate":0.8,"dir":ahead.normalized() if ahead.length()>0.001 else out_dir}
+		if not herd.is_empty():out["prey"]=goats(herd,u)
+		return out
+	var end: Vector2=tour.call(90.0)
+	if herd.is_empty():
+		# saaki ei leitud: laskub tagasi aarde peale
+		if u<256.0:
+			var f:=(u-242.0)/14.0
+			return {"at":end.lerp(bed,f),"alt":DRAGON_ALT*(1.0-f)*(1.0-f),"clip":"glide","rate":0.8,"dir":(bed-end).normalized()}
+		if u<270.0:return {"at":bed,"clip":"idle","rate":0.7,"dir":out_dir}
+		return {"at":bed,"clip":"sleep","rate":0.6,"dir":out_dir}
+	var target: Vector2=herd.at;var dir: Vector2=herd.dir
+	var above:=target-dir*22.0
+	var out: Dictionary
+	if u<254.0:
+		var f:=(u-242.0)/12.0
+		out={"at":end.lerp(above,f),"alt":lerpf(DRAGON_ALT,14.0,f),"clip":"fly","rate":1.1,"dir":(above-end).normalized()}
+	elif u<260.0:
+		var f:=(u-254.0)/6.0
+		out={"at":above.lerp(target,f),"alt":lerpf(14.0,1.2,f*f),"clip":"dive","rate":1.0,"dir":dir}
+	elif u<262.0:
+		out={"at":target,"alt":1.2,"clip":"attack","rate":1.1,"dir":dir}
+	elif u<276.0:
+		var f:=(u-262.0)/14.0
+		var lift:=10.0*sin(PI*f) if bool(herd.caught) else lerpf(1.2,0.0,f)+9.0*sin(PI*f)
+		out={"at":target.lerp(bed,f),"alt":lift,"clip":"fly","rate":1.1,"dir":(bed-target).normalized()}
+	elif u<330.0 and bool(herd.caught):
+		out={"at":bed,"clip":"feed","rate":0.8,"dir":out_dir}   # sööb saaki aarde juures
+	elif u<340.0:
+		out={"at":bed,"clip":"idle" if bool(herd.caught) else "alert","rate":0.7,"dir":out_dir}
+	else:
+		out={"at":bed,"clip":"sleep","rate":0.6,"dir":out_dir}
+	out["prey"]=goats(herd,u,bed+out_dir*2.4)
+	return out
+
+## Kitsekari (3 looma) kuival lagendikul 30-45 m aarde juurest; jahi õnnestumine on selle tsükli oma.
+static func goat_herd(site: Dictionary,member: int,k: int,open: Callable) -> Dictionary:
+	if noise(int(site.id)*19+member,k)<0.25:return {}   # seekord ainult lend
+	var start:=noise(int(site.id)*23+member,k)*TAU
+	for i in 6:
+		var angle:=start+i*TAU/6.0
+		var at:=Vector2(0,2)+Vector2.from_angle(angle)*(30.0+noise(int(site.id)+member,k*7+i)*15.0)
+		var dir:=(at-Vector2(0,2)).normalized().rotated(0.9)   # draakon tuleb külje pealt
+		if clear(open,[at,at-dir*22.0,at+dir*14.0,at+dir.rotated(0.8)*14.0,at+dir.rotated(-0.8)*14.0]):
+			return {"at":at,"dir":dir,"caught":noise(int(site.id)*29+member,k)>0.3}
+	return {}
+
+## Kitsede asukohad: söövad rohtu, pagevad sukelduva draakoni eest; püütu on küünistes ja siis maas.
+static func goats(herd: Dictionary,u: float,carcass:=Vector2.ZERO) -> Array:
+	var out: Array=[]
+	var at: Vector2=herd.at;var dir: Vector2=herd.dir
+	for i in 3:
+		var home:=at if i==0 else at+Vector2.from_angle(i*2.1+0.4)*1.8
+		var flee:=home+dir.rotated([0.0,0.8,-0.8][i])*(1.0 if i==0 and bool(herd.caught) else 14.0)
+		var entry:={"kind":"goat","at":home,"state":"graze","visible":u>=112.0 and u<340.0,"dir":Vector2.from_angle(i*1.7+u*0.02)}
+		if u>=257.0:
+			var f:=clampf((u-257.0)/4.0,0.0,1.0)
+			entry.at=home.lerp(flee,f);entry.state="run" if f<1.0 else "graze";entry.dir=(flee-home).normalized()
+		if i==0 and bool(herd.caught) and u>=261.0:
+			entry.at=home;entry.state="carried" if u<276.0 else "carcass"
+			if u>=276.0:entry.at=carcass
+		out.append(entry)
+	return out

@@ -35,6 +35,7 @@ func run() -> void:
 	var args:=OS.get_cmdline_user_args()
 	var out:=args[0] if not args.is_empty() else ""
 	var seed_value:=int(args[1]) if args.size()>1 else 3141
+	var only:=(args[2] as String).split(",") if args.size()>2 else PackedStringArray()   # nt "dragon"
 	h=load("res://main.tscn").instantiate();root.add_child(h);current_scene=h
 	h.autosave_suspended=true;h.set_process(false);h.pending_size=0;h.pending_teams=2
 	h.begin_world_generation(seed_value)
@@ -51,6 +52,7 @@ func run() -> void:
 	for site: Dictionary in h.game.mythicWorld.sites:
 		var kind:=str(site.kind)
 		if not wanted.has(kind) or tested.has(kind) or str(site.phase)!="idle":continue
+		if not only.is_empty() and not kind in only:continue
 		if h.detail_mode:h.toggle_detail()
 		var p:=Vector2i(site.c,site.r);h.selected=p
 		h.game.explored[0]["%d:%d"%[p.x,p.y]]=true
@@ -66,22 +68,23 @@ func run() -> void:
 		tested[kind]=true
 		h.game.time=start
 		var from:=leader.position;var farthest:=0.0;var clips:={};var prey_seen:=false;var prey_gone_after:=false;var top:=0.0
-		for i in 240:   # 2 minutit mänguaega
+		var steps:=560 if kind=="dragon" else 240   # 2 minutit mänguaega (draakonil lend ja jaht: üle 4 minuti)
+		for i in steps:
 			h.game.time=start+i*0.5
 			h.mythic_world.update_models(false,0.5);h.mythic_world.hide_stale_prey()
 			farthest=maxf(farthest,Vector2(leader.position.x,leader.position.z).distance_to(Vector2(from.x,from.z)))
 			top=maxf(top,leader.position.y-maxf(0.0,h.detail_rendered_height(leader.position.x,leader.position.z)))
 			clips[str(leader.get_meta("clip",""))]=true
-			var hare: Variant=record.get("prey",{}).get("%d:0"%int(site.id))
+			var hare: Variant=record.get("prey",{}).get("%d:0:0"%int(site.id))
 			if is_instance_valid(hare) and (hare as Node3D).visible:prey_seen=true
 			elif prey_seen:prey_gone_after=true
-			if out!="" and i in [20,70,130]:
+			if out!="" and (i in [20,70,130] if kind!="dragon" else i in [70,240,290,330,400]):
 				await snapshot(leader,"%s · %s" % [kind,str(leader.get_meta("clip",""))])
 			if i%20==0:await process_frame
 		print("KOLETIS %s pesa %s: liikus kuni %.1f m, kõrgeim %.1f m, klipid %s, jänes nähtud %s, kadus %s" % [kind,p,farthest,top,clips.keys(),prey_seen,prey_gone_after])
 		if kind in ["wolf","griffin","harpy","dragon","unicorn"] and farthest<6.0:fail(kind+" ei liikunud pesast eemale")
 		if kind in ["griffin","harpy","dragon"] and top<4.0:fail(kind+" ei tõusnud lendu")
-		if kind in ["wolf","griffin","harpy","bog_beast"] and not (prey_seen and prey_gone_after):fail(kind+": saakjänest ei näidatud või see ei kadunud")
+		if kind in ["wolf","griffin","harpy","bog_beast","dragon"] and not (prey_seen and prey_gone_after):fail(kind+": saakjänest ei näidatud või see ei kadunud")
 	if tested.is_empty():fail("maailmas polnud ühtegi kontrollitavat koletise pesa")
 	print("KONTROLLITUD ",tested.keys())
 	if out!="" and not shots.is_empty():

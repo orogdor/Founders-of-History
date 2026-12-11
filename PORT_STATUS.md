@@ -359,6 +359,7 @@ Metsikud koletised elavad nüüd oma pesa ümber loomulikumalt (`scripts/mythic_
 - Grifoon ja harpia tiirutavad ja sukelduvad jänesele. Saagi viivad nad pessa ja söövad seal. Vahel jänes pääseb.
 - Ükssarvik ja metsavaim rändavad aeglaselt paigast paika ning söövad või hoolitsevad taimede eest. Ükssarvik puhkab öösel pikali.
 - Sookoll varitseb ja sööstab joogile tulnud jänese peale.
-- Draakon magab aarde peal, ärkab, käib tiiru, möirgab leegiga ja teeb lennuringi. Kivigargui magab ja ärkab vahel.
+- Draakon magab aarde peal ja ärkab. Siis möirgab ta leegiga ja lendab vabalt oma maa-ala kohal. Lennu ajal jahib ta kitsekarja: sukeldub ja haarab kitse küünistesse või jääb ilma. Saagi viib ta aarde juurde ja sööb seal.
+- Kivigargui magab ja ärkab vahel.
 
 Kontrolliti testidega `mythic_beast_life` (kahe mängupäeva plaanid on pidevad, klipid on olemas, jaht vahel õnnestub ja vahel mitte, hunt ei lähe vette) ja `mythic_beast_view`. Viimases loodi päris maailm ning avati hundi, grifooni, harpia, draakoni, ükssarviku ja sookolli pesa. Läbisid ka `mythic_world`, `mythic_activity_showcase` ja `mythic_assets`. Kas koletised peaksid mängu ulukeid päriselt vähendama, on veel lahtine otsus.

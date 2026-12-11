@@ -45,7 +45,8 @@ func run() -> void:
 				if kind=="wolf" and member==0 and str(life.clip)=="run" and life.has("prey"):
 					var h:=BeastLife.hour(t)
 					if h>=7.0 and h<17.0:day_hunts+=1
-				var prey: Dictionary=life.get("prey",{})
+				var prey_any: Variant=life.get("prey",{})
+				var prey: Dictionary=(prey_any[0] if not (prey_any as Array).is_empty() else {}) if prey_any is Array else prey_any
 				var visible: bool=bool(prey.get("visible",false))
 				if prey_was and not visible:
 					if prey_last.distance_to(hunter_last)<3.0:caught+=1
@@ -55,8 +56,8 @@ func run() -> void:
 				t+=STEP
 		print("%s: klipid %s, suurim samm %.2f m, saak %d, pääses %d" % [kind,clips.keys(),worst,caught,escaped])
 		if worst>MAX_JUMP:fail("%s hüppab %.1f m ühe sammuga" % [kind,worst])
-		if kind in ["wolf","griffin","harpy","bog_beast"] and caught==0:fail(kind+" ei saanud kahe päevaga ühtegi saaki")
-		if kind in ["wolf","bog_beast","griffin","harpy"] and escaped==0:fail(kind+": saak ei pääsenud kordagi (jaht ei tohi alati õnnestuda)")
+		if kind in ["wolf","griffin","harpy","bog_beast","dragon"] and caught==0:fail(kind+" ei saanud kahe päevaga ühtegi saaki")
+		if kind in ["wolf","bog_beast","griffin","harpy","dragon"] and escaped==0:fail(kind+": saak ei pääsenud kordagi (jaht ei tohi alati õnnestuda)")
 		if day_hunts>0:fail("hundid alustasid jahti päeval")
 		var model:=mw.instantiate_creature(kind,0)
 		var player: AnimationPlayer=model.get_meta("player")
@@ -102,18 +103,24 @@ func render(mw: Node) -> void:
 		["Päeval: vahimees ja puhkajad",wolf,func(l,t):return BeastLife.hour(t)>11.0 and BeastLife.hour(t)<14.0 and str(l.clip)=="rest"],
 		["Grifoon sukeldub jänesele",griffin,func(l,_t):return str(l.clip)=="dive" and float(l.alt)<9.0],
 		["Draakon möirgab aarde juures",dragon,func(l,_t):return str(l.clip)=="breath"],
+		["Draakon sukeldub kitsekarjale",dragon,func(l,_t):return str(l.clip)=="dive" and float(l.alt)<6.0],
+		["Draakon kannab saaki aarde juurde",dragon,func(l,_t):return str(l.clip)=="fly" and l.has("prey") and l.prey is Array and str(l.prey[0].state)=="carried" and float(l.alt)>6.0],
+		["Draakon sööb aarde juures",dragon,func(l,_t):return str(l.clip)=="feed"],
 		["Sookoll sööstab joogile tulnud jänesele",bog,func(l,_t):return str(l.clip)=="run" and l.has("prey") and bool(l.prey.visible)],
 		["Ükssarvikud rohul",unicorn,func(l,t):return str(l.clip)=="forage" and BeastLife.hour(t)>9.0],
 	]
 	var tiles: Array=[]
 	var anywhere:=func(_p: Vector2)->bool:return true
+	var only:=OS.get_cmdline_user_args()[1] if OS.get_cmdline_user_args().size()>1 else ""   # nt "Draakon"
 	for scene in scenes:
+		if only!="" and not only in str(scene[0]):continue
 		var site: Dictionary=scene[1]
 		var t:=find_time(site,scene[2])
 		if t<0.0:fail("ei leidnud hetke: "+str(scene[0]));continue
 		var nodes: Array=[]
 		var lo:=Vector3(INF,INF,INF);var hi:=-lo
 		var hare_at: Variant=null
+		var leader_node: Node3D=null
 		for member in site.members.size():
 			var life:=BeastLife.plan(site,member,t,anywhere)
 			var model: Node3D=mw.instantiate_creature(str(site.kind),member)
@@ -129,14 +136,27 @@ func render(mw: Node) -> void:
 			if str(life.clip)=="breath":
 				var flame=model.get_node_or_null("DragonBreath")
 				if flame:flame.emitting=true;player.seek(player.get_animation("breath").length*0.5,true)
-			lo=lo.min(model.position);hi=hi.max(model.position+Vector3.UP*float(Catalog.entry(str(site.kind)).height))
-			if life.has("prey") and bool(life.prey.visible):hare_at=life.prey
+			# lendajate ja üksikkütide puhul kaadris ainult jahtija ja saak, karjal kogu kari
+			if member==0 or str(site.kind) in ["wolf","unicorn"]:
+				lo=lo.min(model.position);hi=hi.max(model.position+Vector3.UP*float(Catalog.entry(str(site.kind)).height))
+			if member==0 and life.has("prey"):hare_at=life.prey if life.prey is Array else [life.prey]
+			if member==0:leader_node=model
 		if hare_at!=null:
-			var hare:=HabitatFauna.hare(3);w.add_child(hare);nodes.append(hare)
-			var p: Vector2=hare_at.at;hare.position=Vector3(p.x,0,p.y)
-			HabitatFauna.pose(hare,1.3,1.0 if bool(hare_at.run) else 0.1)
-			lo=lo.min(hare.position);hi=hi.max(hare.position)
-		var center:=(lo+hi)*0.5;var span:=maxf(6.0,(hi-lo).length())
+			for entry: Dictionary in hare_at:
+				if not bool(entry.visible):continue
+				var goat:=str(entry.get("kind","hare"))=="goat"
+				var animal: Node3D=preload("res://assets/livestock/goat.glb").instantiate() if goat else HabitatFauna.hare(3)
+				w.add_child(animal);nodes.append(animal)
+				var p: Vector2=entry.at;animal.position=Vector3(p.x,0,p.y)
+				var state:=str(entry.get("state","graze"))
+				if state=="carried":animal.position=leader_node.position-Vector3(0,1.7 if goat else 0.55,0);animal.rotation.y=leader_node.rotation.y
+				elif state=="carcass":animal.rotation.z=PI*0.5;animal.position.y=0.35 if goat else 0.15
+				var look: Vector2=entry.get("dir",Vector2.ZERO)
+				if look!=Vector2.ZERO and state!="carried":animal.rotation.y=atan2(look.x,look.y)
+				if goat:preload("res://scripts/animal_motion.gd").pose(animal,"run" if state in ["run","carried"] else "graze",1.3,0.0,true)
+				else:HabitatFauna.pose(animal,1.3,1.0 if state=="run" else 0.1)
+				if leader_node==null or animal.position.distance_to(leader_node.position)<20.0:lo=lo.min(animal.position);hi=hi.max(animal.position)
+		var center:=(lo+hi)*0.5;var span:=maxf(maxf(6.0,(hi-lo).length()),float(Catalog.entry(str(site.kind)).height)*2.6)
 		cam.position=center+Vector3(0.55,0.5,1.0).normalized()*span*1.25;cam.look_at(center,Vector3.UP)
 		label.text=str(scene[0])
 		for f in 12:await process_frame
