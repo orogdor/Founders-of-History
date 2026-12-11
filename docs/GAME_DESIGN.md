@@ -82,6 +82,20 @@ Eesmärk: kirjeldada soovitud lõppmängu, mitte väita, et kõik funktsioonid o
 | Cacao | Chocolate workshop, later factory | Chocolate drink, later solid chocolate |
 | Limestone, granite or marble | Stonecutter | Cut stone or polished slabs for suitable buildings |
 
+### City needs panel
+
+- Show available distinct goods against each current-era variety target. Let the player expand each row to see which goods count and which alternatives could fill the deficit. If a revealed neighbor offers a suggested good and trade is permitted, let the player open an import order directly from the panel.
+- The panel reflects goods actually available to households. The example's suggestions are interchangeable eligible goods, not mandatory recipes or unique prerequisites.
+- Approved illustrative example for Iron Age Uduoru:
+
+| City needs | Available / target | Goods available |
+| --- | --- | --- |
+| Basic food | 4 / 4 | Grain, fish, berries, grapes |
+| Clothing materials | 2 / 2 | Linen, wool cloth |
+| Luxury food | 1 / 3 | Wine |
+
+English status text: **Needs 2 more luxury foods for high satisfaction.** Suggested imports: **Aged cheese** and **Black pepper**, when available from a known trade partner.
+
 ### Goods by era
 
 The list is a design catalogue, not a claim that every culture historically adopted each item at the same time. Local goods depend on geography, climate and technology. Remote markets also need a viable route. Earlier goods remain in circulation. Future-era examples and exact unlock technologies remain open for balancing.
