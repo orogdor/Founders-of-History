@@ -86,6 +86,26 @@ FOH_WAR_POSES=1 godot --path . --resolution 1600x900 -s tests/weapon_showcase.gd
 
 `battle_live_view` näitab, mitu relva oli korraga maas ja mitu suitsupahvakut oli korraga õhus (`LAHINGUVÄLI`). Kui lahing 90 sekundiga ei lõpe, kuulutab proov võidu, et võidurõõmu saaks kontrollida.
 
+## Sõdurite käitumine
+
+Ka need muudatused on ainult välimuses. Simulatsiooni suund, väsimus ja moraal ei muutu. Vaade ainult näitab neid.
+
+- **Nägu vastase poole.** Lähivõitluses (vastane on lähemal kui 4,5 m) pöörab sõdur end oma vastase poole, isegi kui rüsinas nihutatakse teda külgsuunas. Pööre on sujuv, kuni 7 rad/s. Rivis (odasein, kilbimüür) ja põgenedes kasutatakse simulatsiooni suunda.
+- **Valmis enne kokkupõrget.** Kui vastane on kuni 16 m kaugusel, võtab sõdur relva valmis. Lähivõitlejal peab vastane selleks lähenema või hiljuti löönud olema. Kaugrelvaga sõdur võtab relva valmis alati.
+- **Ratsarünnaku ootamine.** Kui vaenlase ratsavägi kihutab peale (2–14 m), toetavad oda-, piigi- ja hellebardimehed relva maha (`hold_brace`). Kilbiga sõdurid tõstavad kilbi ette (`hold_wall`).
+- **Väsimus ja haavad.** Kui väsimus on üle 45 või elu alla 30%, vajub relv alla, keha ja pea kalduvad ette ning hingamine on raske (`<tüüp>_tired`). Pikad relvad (piik, oda, püss) võetakse püsti, et ots ei läheks maasse.
+- **Kõikuv moraal.** Kui moraal langeb alla 40, aga sõdur veel ei põgene (põgenemine algab alla 24), hoiab ta relva keha lähedal ja vaatab üle õla tagasi (`<tüüp>_waver`).
+- **Kaotajad.** Lahingu lõpus lasevad kaotanud poole sõdurid relvad alla.
+- **Rivi ei liigu ühes taktis.** Korduvad poosid (valmisolek, rivihoiak, võidurõõm, väsimus, kõhklus, relva kandmine) algavad igal sõduril eri kohast ja on veidi erineva tempoga (0,88–1,12).
+
+`FOH_MOOD_POSES=1` näitab relvaproovis valmisolekut, väsimust ja kõhklust:
+
+```sh
+FOH_MOOD_POSES=1 godot --path . --resolution 1600x900 -s tests/weapon_showcase.gd -- out/meeleolu spear,pike,sword,bow,gun,axe
+```
+
+`battle_live_view` prindib iga 10 lahingusekundi järel väsimuse ja moraali (`VÄSIMUS`). Lõpus näitab ta, mitu sõdurit oli korraga vastase poole pööranud.
+
 ## Kontroll
 
 ```sh

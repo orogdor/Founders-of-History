@@ -40,6 +40,7 @@ var last_hp: Dictionary={}
 var hit_until: Dictionary={}
 ## sõdurid võtme järgi (vastase leidmiseks relvaliigutuste jaoks) ja lahingus olevad pooled
 var men_lookup: Dictionary={}
+var unit_lookup: Dictionary={}   # sõduri võti -> tema salk (vastase ratsarünnaku äratundmiseks)
 var battle_teams: Dictionary={}
 const FALLEN_LIE:=9.0
 const FALLEN_SINK:=2.5
@@ -58,6 +59,7 @@ var soldier_materials: Dictionary={}
 var soldier_color_surfaces: Dictionary={}
 const Orders = preload("res://scripts/battle_orders.gd")
 const Standards = preload("res://scripts/battle_standards.gd")
+const Contact = preload("res://scripts/battle_contact.gd")
 const GROUPS = ["all","foot","missile","mounted"]
 const GROUP_NAMES = ["Kõik salgad","Jalavägi","Laskurid ja suurtükid","Ratsavägi ja sõidukid"]
 var group_filter := ""
@@ -80,6 +82,10 @@ var pause_button: Button
 var retreat: Button
 var close_button: Button
 var animation_clock:=0.0
+var shown_yaw: Dictionary={}   # sõduri võti -> nähtav suund (pöörab vastase poole, simulatsiooni suund ei muutu)
+var face_dt:=0.0
+const FACE_REACH:=4.5          # nii lähedal olevale vastasele pöörab sõdur näo
+const FACE_TURN:=7.0           # rad/s
 var ui_clock:=0.0
 var outer_tiles_pending: Array[Vector2i]=[]
 var selection_stamp: String=""
@@ -482,12 +488,22 @@ func animate_arms(key: String,man: Dictionary,unit: Dictionary,hurt: bool) -> bo
  elif won and not man.get("moving",false):
   # võitjad tõstavad relvad
   stamp="cheer";clip=Moves.cheer_clip(family)
+ elif result!=null and not man.get("moving",false) and player.has_animation(Moves.tired_clip(family)):
+  # kaotanud pool: relvad langevad, pead norgus
+  stamp="tired";clip=Moves.tired_clip(family)
  elif not man.get("moving",false) and formation in ["spear_wall","shield_wall"] and (player.has_animation(Moves.hold_clip(family,"brace" if formation=="spear_wall" else "wall")) or player.has_animation(Moves.hold_clip(family,"wall"))):
   # rivi hoiak: odasein põlvel/madalal, kilbimüür kilpide taga
   var hold:="brace" if formation=="spear_wall" and player.has_animation(Moves.hold_clip(family,"brace")) else "wall"
   stamp="hold";clip=Moves.hold_clip(family,hold)
- elif not hurt and not foe.is_empty() and distance>=0.0 and distance<4.5 and not man.get("moving",false):
-  # löökide vahel valvel (relvatüübi ootepoos), mitte tavaline seismine
+ elif not hurt and not man.get("moving",false) and mood(man)!="" and player.has_animation(Moves.clip_for_mood(family,mood(man))):
+  # väsinud või haavatud: relv vajub; kõikuv moraal: piilub üle õla tagasi (enne põgenemist)
+  stamp=mood(man);clip=Moves.clip_for_mood(family,stamp)
+ elif not hurt and not man.get("moving",false) and charging_at(foe,unit,distance) and (player.has_animation(Moves.hold_clip(family,"brace")) or player.has_animation(Moves.hold_clip(family,"wall"))):
+  # vastase ratsavägi kihutab peale: odad ja piigid toetatakse maha, kilbid tõstetakse ette
+  var brace:="brace" if player.has_animation(Moves.hold_clip(family,"brace")) else "wall"
+  stamp="hold";clip=Moves.hold_clip(family,brace)
+ elif not hurt and not foe.is_empty() and distance>=0.0 and not man.get("moving",false) and (distance<4.5 or distance<READY_REACH and (family in RANGED_FAMILIES or now-float(foe.get("attackTime",-100))<6.0 or foe.get("moving",false))):
+  # löökide vahel valvel; ka siis, kui vastane läheneb (lähivõitlus) või on laskekaugusel (kaugrelv)
   stamp="ready";clip=Moves.ready_clip(family)
  Arsenal.hold(model,"nock",nock)
  if family=="javelin":Arsenal.hold(model,"ranged",not thrown)
@@ -495,21 +511,69 @@ func animate_arms(key: String,man: Dictionary,unit: Dictionary,hurt: bool) -> bo
  if clip.is_empty() and man.get("moving",false) and not man.get("routing",false) and not unit.get("routing",false) and unit.get("formation")!="charge" and player.has_animation(Moves.carry_clip(family)):
   stamp="carry";clip=Moves.carry_clip(family)
   model.set_meta("soldier_anim","walk")
-  if animation_state.get(key)!=clip+"@"+stamp:animation_state[key]=clip+"@"+stamp;player.play(clip,0.2)
+  if animation_state.get(key)!=clip+"@"+stamp:
+   animation_state[key]=clip+"@"+stamp;player.play(clip,0.2);player.seek(Moves.phase_of(Humans.stable_hash(key),player.current_animation_length),false)
+  player.speed_scale*=Moves.tempo_of(Humans.stable_hash(key))
   return true
  if clip.is_empty() or not player.has_animation(clip):
   if model.has_meta("arsenal_player_own") and player.is_playing():player.stop()
   return false
  model.set_meta("soldier_anim","combat")
  var state:=clip+"@"+stamp
+ var looping: bool=stamp in LOOPING_STAMPS
+ if looping:player.speed_scale*=Moves.tempo_of(Humans.stable_hash(key))
  if animation_state.get(key)!=state:
   animation_state[key]=state
-  player.play(clip,0.1)
+  player.play(clip,0.25 if looping else 0.1)
+  # korduv ootepoos algab igal sõduril eri kohast (rivi ei liigu ühes taktis)
+  if looping:player.seek(Moves.phase_of(Humans.stable_hash(key),player.current_animation_length),false)
   # vastase löök püütakse kinni: sädemed relva/kilbi kohal (mitte ootepoosis ega tabamuse võpatusel)
   if stamp.begins_with("g") and effects!=null and family in ["sword","axe","mace","spear","polearm","pike","javelin","lance"]:
    var facing:=float(man.get("heading",0))
    effects.clash(model.global_position+Vector3(sin(facing),0,cos(facing))*0.5+Vector3.UP*1.35)
  return true
+
+## Nähtav suund: lähivõitluses pöörab sõdur end oma vastase poole (ka siis, kui rüsinas nihutatakse
+## külgsuunas); rivis (odasein, kilbimüür) ja põgenedes jääb simulatsiooni suund. Pööre on sujuv.
+## Ainult välimus: simulatsiooni man.heading ei muutu.
+func facing(key: String,man: Dictionary,unit: Dictionary) -> float:
+ var want:=float(man.get("heading",0))
+ if not str(unit.get("formation","")) in ["spear_wall","shield_wall"] and not man.get("routing",false) and not unit.get("routing",false):
+  var foe:=opponent(man,unit)
+  if not foe.is_empty():
+   var dx:=float(foe.x)-float(man.x);var dz:=float(foe.z)-float(man.z)
+   var near:=dx*dx+dz*dz
+   if near<FACE_REACH*FACE_REACH and near>0.0001:want=atan2(dx,dz)
+ if not shown_yaw.has(key):shown_yaw[key]=want;return want
+ var yaw:=float(shown_yaw[key])
+ var turn:=wrapf(want-yaw,-PI,PI)
+ yaw=wrapf(yaw+clampf(turn,-FACE_TURN*face_dt,FACE_TURN*face_dt),-PI,PI)
+ shown_yaw[key]=yaw
+ return yaw
+
+const READY_REACH:=16.0       # nii lähedale jõudnud vastase puhul võetakse relv valmis
+const RANGED_FAMILIES:=["bow","crossbow","gun","sling","javelin"]
+const CHARGE_REACH:=14.0      # ratsarünnakut oodatakse sellest kaugusest
+## Kas vastane on ratsanik (või vanker), kes kihutab peale (lähemal kui CHARGE_REACH, kuid veel mitte kokkupõrkes)?
+func charging_at(foe: Dictionary,unit: Dictionary,distance: float) -> bool:
+ if foe.is_empty() or distance<2.0 or distance>CHARGE_REACH or not foe.get("moving",false):return false
+ for team in battle_teams:
+  if int(team)==int(unit.team):continue
+  var foe_unit: Variant=unit_lookup.get(str(team)+":"+str(foe.get("id")))
+  if foe_unit is Dictionary:
+   return Contact.troop_role(str(foe_unit.kind))=="cavalry" or str(foe_unit.get("formation",""))=="charge" and str(foe_unit.kind)=="chariot"
+ return false
+
+## Sõduri meeleolu simulatsiooni järgi: "tired" (väsimus üle TIRED_AT või elu alla WOUNDED_AT),
+## "waver" (moraal alla WAVER_AT, kuid ei põgene), muidu "".
+const TIRED_AT:=45.0
+const WOUNDED_AT:=0.3
+const WAVER_AT:=40.0
+const LOOPING_STAMPS:=["ready","hold","cheer","tired","waver"]
+func mood(man: Dictionary) -> String:
+ if float(man.get("morale",100))<WAVER_AT:return "waver"
+ if float(man.get("fatigue",0))>=TIRED_AT or float(man.get("hp",1))<float(man.get("maxHp",1))*WOUNDED_AT:return "tired"
+ return ""
 
 ## Sõduri vastane (lähim vaenlane, kelle poole ta liigub või keda ründab).
 func opponent(man: Dictionary,unit: Dictionary) -> Dictionary:
@@ -618,7 +682,7 @@ func sync_models() -> void:
    if float(man.hp)<=0 and not man.get("escaped",false):dead_ids[str(int(unit.team))+":"+str(man.id)]=true
    if float(man.hp)<=0 or man.get("escaped",false):continue
    var key: String=str(int(unit.team))+":"+str(man.id);alive_ids[key]=true
-   men_lookup[key]=man;battle_teams[int(unit.team)]=true
+   men_lookup[key]=man;unit_lookup[key]=unit;battle_teams[int(unit.team)]=true
    if not models.has(key):
     var model_info:=soldier_scene(str(unit.kind),int(unit.team));var scene: PackedScene=model_info.scene
     var model: Node3D=scene.instantiate();model.scale=Vector3.ONE*float(model_info.scale);add_child(model);models[key]=model
@@ -634,7 +698,7 @@ func sync_models() -> void:
     if player!=null and model_info.animated:animations[key]=player
     else:
      var motion:=Motion.new();motion.phase=float(man.get("index",0))*0.17;motions[key]=motion
-   var model: Node3D=models[key];model.position=Vector3(man.x,ground(man.x,man.z)+float(man.get("elevation",unit.get("wallElevation",0))),man.z);model.rotation.y=float(man.get("heading",0))
+   var model: Node3D=models[key];model.position=Vector3(man.x,ground(man.x,man.z)+float(man.get("elevation",unit.get("wallElevation",0))),man.z);model.rotation.y=facing(key,man,unit)
    if effects!=null:model.position+=effects.recoil_offset(key)
    if animation_clock<=0:animate_model(key,man,unit)
   var id: String=str(int(unit.team))+":"+str(int(unit.source));visible_markers[id]=true
@@ -648,7 +712,7 @@ func sync_models() -> void:
   if not alive_ids.has(key):
    if dead_ids.has(key):fall(key)
    else:models[key].queue_free()
-   models.erase(key);motions.erase(key);animations.erase(key);animation_state.erase(key);last_hp.erase(key);hit_until.erase(key);soldier_steps.erase(key);men_lookup.erase(key)
+   models.erase(key);motions.erase(key);animations.erase(key);animation_state.erase(key);last_hp.erase(key);hit_until.erase(key);soldier_steps.erase(key);men_lookup.erase(key);unit_lookup.erase(key);shown_yaw.erase(key)
  for key in markers.keys():
   if not visible_markers.has(key):markers[key].visible=false
 
@@ -776,6 +840,7 @@ func refresh_ui() -> void:
 func _process(delta: float) -> void:
  if battle.is_empty():return
  if not outer_tiles_pending.is_empty():load_outer_tile()
+ face_dt=0.0 if host.simulation_paused or host.paused or host.menu_open else delta
  animation_clock-=delta;sync_models();sync_siege_models();sync_ballistas();sync_projectiles();follow_soldiers(0.0 if host.simulation_paused or host.paused or host.menu_open else delta)
  update_fallen(0.0 if host.simulation_paused or host.paused or host.menu_open else delta)
  if effects!=null:

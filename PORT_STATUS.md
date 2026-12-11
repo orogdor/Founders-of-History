@@ -364,6 +364,16 @@ Lahinguväli sai juurde välimuse muudatusi (`docs/WEAPONS.md`, osa „Lahinguv�
 
 Kontrolliti testidega `battle_live_view` (keskajal ja püssirohuajastul: 13–14 maha kukkunud relva ja kuni 96 suitsupahvakut), `weapon_showcase` ning rivihoiakute ja võidurõõmu piltidega. Androidis ega suure armeega ei ole jõudlust mõõdetud.
 
+Sõdurid käituvad lahinguväljal loomulikumalt (`docs/WEAPONS.md`, osa „Sõdurite käitumine“). Kõik muutused on ainult välimuses: simulatsiooni suund, väsimus ja moraal ei muutu.
+
+- Lähivõitluses pööravad sõdurid end vastase poole.
+- Lähenevat vastast oodatakse relv valmis.
+- Ratsarünnaku vastu toetatakse odad maha.
+- Väsinud ja haavatud sõdurid lasevad relva alla. Kõikuva moraaliga sõdurid vaatavad üle õla tagasi. Kaotajad langetavad relvad.
+- Rivi korduvad poosid ei liigu enam ühes taktis.
+
+Kontrolliti testidega `battle_live_view` (tavaline lahing ning odamehed ratsaväe vastu: vastase poole oli korraga pööranud kuni 33 sõdurit, mängiti `spear_hold_brace`, `*_tired` ja `*_ready`), `weapon_showcase` ja `hc_soldier_motion`, lisaks piltidega. Kõikuvat moraali ei jõudnud proovilahingus ükski sõdur. See poos on kontrollitud ainult piltidel.
+
 Inimeste linnas on nüüd koduloomad (`scripts/town_animals.gd`, `docs/TOWN_ANIMALS.md`). Need on ainult välimuses: toitu ega majandust ei mõjuta ja salvestusse ei lähe.
 
 - Pronksiajast alates nokivad majade hoovides kanad. Kui inimene tuleb lähedale, pagevad nad tiibu lehvitades. Öösel on kanad kanalas.

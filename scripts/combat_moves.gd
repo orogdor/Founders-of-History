@@ -481,6 +481,20 @@ static func build_library(skeleton: Skeleton3D,path: String,mounted: bool,famili
 				var held:=bake(skeleton,path,family,breathe,READY_LENGTH,mounted,pose)
 				held.loop_mode=Animation.LOOP_LINEAR;baked[sig+hold_name]=held
 			library.add_animation(hold_name,baked[sig+hold_name])
+		# väsinud/haavatud (relv langeb, raske hingamine) ja kõikuv moraal (pilk üle õla)
+		var tired:="%s_tired" % family
+		if not baked.has(sig+tired):
+			var low:=resolve(stance(family),tired_pose(family))
+			var gasp:=[[TIRED_LENGTH*0.45,{"C":(low.get("C",Vector3.ZERO) as Vector3)+Vector3(6,0,0),"H":(low.get("H",Vector3.ZERO) as Vector3)+Vector3(-5,0,0),"dy":float(low.get("dy",0.0))-0.018}]]
+			var anim:=bake(skeleton,path,family,gasp,TIRED_LENGTH,mounted,low)
+			anim.loop_mode=Animation.LOOP_LINEAR;baked[sig+tired]=anim
+		library.add_animation(tired,baked[sig+tired])
+		var waver:="%s_waver" % family
+		if not baked.has(sig+waver):
+			var close:=resolve(stance(family),waver_pose(family))
+			var anim:=bake(skeleton,path,family,waver_keys(close),WAVER_LENGTH,mounted,close)
+			anim.loop_mode=Animation.LOOP_LINEAR;baked[sig+waver]=anim
+		library.add_animation(waver,baked[sig+waver])
 		var cheer:="%s_cheer" % family
 		if not baked.has(sig+cheer):
 			var up:=resolve(stance(family),cheer_pose(family,0.0))
@@ -501,6 +515,54 @@ static func cheer_pose(family: String,phase: float) -> Dictionary:
 	if not family in ["pike","polearm","gun","crossbow"]:
 		pose.merge({"twohand":null,"UL":Vector3(-150+20*phase,0,20),"FL":Vector3(-30,0,0),"HL":Vector3(0,0,0)},true)
 	return pose
+
+## Väsinud, haavatud või kaotanud sõdur: relv vajub (pikad varrerelvad vähem, et ots maad ei riivaks),
+## keha ja pea kalduvad ette, põlved nõtkuvad.
+const TIRED_LENGTH:=1.0
+const LOWER:={"pike":0.9,"polearm":0.84,"lance":1.0,"gun":0.75}
+static func tired_pose(family: String) -> Dictionary:
+	var base:=stance(family)
+	var k:=float(LOWER.get(family,0.6))
+	var pose:={"legs":"stand","B":Vector3(12,0,0),"C":(base.get("C",Vector3.ZERO) as Vector3)*Vector3(1,0.5,1)+Vector3(10,0,0),"H":Vector3(18,0,0),"dy":-0.045}
+	for side in ["R","L"]:
+		if base.has("U"+side):pose["U"+side]=(base["U"+side] as Vector3)*Vector3(lerpf(1.0,k,0.8),1,1)
+		if base.has("F"+side):pose["F"+side]=(base["F"+side] as Vector3)*Vector3(k,1,1)
+	if CARRY.has(family):
+		# pikk relv püsti (toetub sellele), mitte otsaga maas
+		pose.merge(CARRY[family],true)
+		if not CARRY[family].has("twohand"):pose["twohand"]=null
+	elif family in ["bow","sling"]:
+		pose.merge({"UL":Vector3(-12,0,10),"FL":Vector3(-16,0,0),"HL":Vector3(0,0,0),"UR":Vector3(-4,0,-8),"FR":Vector3(-14,0,0),"HR":Vector3(0,0,0)},true)
+	return pose
+
+## Kõikuv moraal (enne põgenemist): relv keha lähedal, kerge kükk, pilk käib üle mõlema õla tagasi.
+const WAVER_LENGTH:=2.4
+static func waver_pose(family: String) -> Dictionary:
+	var base:=stance(family)
+	var pose:={"B":Vector3(-3,0,0),"dy":-0.03}
+	for side in ["R","L"]:
+		if base.has("F"+side):pose["F"+side]=(base["F"+side] as Vector3)*Vector3(1.12,1,1)
+	return pose
+
+static func waver_keys(pose: Dictionary) -> Array:
+	var c: Vector3=pose.get("C",Vector3.ZERO);var h: Vector3=pose.get("H",Vector3.ZERO)
+	return [[0.55,{"C":c+Vector3(-3,18,0),"H":h+Vector3(-6,58,0)}],[1.05,{"C":c,"H":h}],[1.7,{"C":c+Vector3(-3,-16,0),"H":h+Vector3(-6,-52,0)}],[2.15,{"C":c,"H":h}]]
+
+static func clip_for_mood(family: String,mood: String) -> String:
+	return tired_clip(family) if mood=="tired" else waver_clip(family)
+
+static func tired_clip(family: String) -> String:
+	return "arms/%s_tired" % family
+
+static func waver_clip(family: String) -> String:
+	return "arms/%s_waver" % family
+
+## Korduvate klippide algushetk ja tempo on igal sõduril veidi erinev (rivi ei hinga ühes taktis).
+static func phase_of(seed: int,length: float) -> float:
+	return float(posmod(seed,997))/997.0*length
+
+static func tempo_of(seed: int) -> float:
+	return 0.88+float(posmod(seed/7,25))/100.0
 
 static func hold_clip(family: String,hold: String) -> String:
 	return "arms/%s_hold_%s" % [family,hold]
