@@ -134,11 +134,20 @@ static func replenish(city:Dictionary,buildings:Array)->float:
 	if not city.get("localFoodOrders",int(city.team)>0):return 0.
 	if not buildings.any(func(b):return b.type in ["market","trading_post"] and Economy.Access.open(b)):return 0.
 	var realm:Dictionary=city.economy.realms[city.team]
-	var stock:Dictionary=realm.resources
 	var target:=maxf(2.,float(city.get("pantryReserve",0)))*.6*float(realm.pop)
+	return buy_meals(city,buildings,target)
+
+# The city builder can purchase directly, just like a manual purchase
+# before the first market opens. Even a large contract cannot empty the
+# seller's own pantry or spend money committed to wages.
+static func buy_meals(city:Dictionary,buildings:Array,target:float,wages:=0.)->float:
+	var realm:Dictionary=city.economy.realms[city.team]
+	var stock:Dictionary=realm.resources
 	var missing:=target-CityNeeds.food_total(stock)
 	if missing<=0:return 0.
 	var free:=Economy.storage_limit(buildings,"bread")-Economy.food_storage_total(stock)
+	var budget:=minf(preload("res://scripts/trade_policy.gd").funds(city),float(stock.get("gold",0))-wages)
+	if budget<=0. or free<=0.:return 0.
 	var inhabitants:Dictionary={}
 	for household:Dictionary in Economy.household_occupancy(buildings,float(realm.pop)):
 		var key:=str(household.building.get("ownerFamily",""))
@@ -150,12 +159,13 @@ static func replenish(city:Dictionary,buildings:Array)->float:
 		var available:=CityNeeds.food_total(goods)-1.2*maxf(1.,float(inhabitants.get(str(id),0)))
 		for good:String in goods:
 			if available<=0 or missing<=0 or free<=0:break
-			if good not in Economy.DATA.data.food_keys or float(goods[good])<=0.:continue
+			if good not in Economy.Access.CEREALS and good not in Economy.Access.DATA.data.food_varieties:continue
+			if float(goods[good])<=0.:continue
 			var factor:=float(Economy.DATA.data.food_nutrition[good])
 			var price:=Budget.price({good:1.})
-			var budget:=preload("res://scripts/trade_policy.gd").funds(city)
 			var qty:=minf(minf(available,missing)/factor,minf(free,minf(float(goods[good]),budget/price)))
 			if qty<=.00001:continue
+			budget-=qty*price
 			wallet.gold+=qty*price
 			stock.gold=maxf(0.,stock.gold-qty*price)
 			stock[good]=float(stock.get(good,0))+qty
@@ -165,6 +175,12 @@ static func replenish(city:Dictionary,buildings:Array)->float:
 			available-=qty*factor
 			free-=qty
 	return supplied
+
+static func buy_for_planner(city:Dictionary,good:String,wanted:float)->float:
+	var gold:=float(city.economy.realms[city.team].resources.get("gold",0))
+	var budget:=minf(preload("res://scripts/trade_policy.gd").funds(city),gold-15.)
+	if budget<=0:return 0.
+	return buy(city,good,minf(wanted,budget/Budget.price({good:1.})))
 
 static func buy(city: Dictionary, good: String, wanted: float) -> float:
 	var stock: Dictionary = city.economy.realms[city.team].resources

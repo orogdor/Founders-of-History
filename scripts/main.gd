@@ -5818,15 +5818,18 @@ func tick_ai_build(city: Dictionary,runtime: Dictionary) -> void:
 
 func buy_planner_supplies(city:Dictionary)->void:
 	var stock: Dictionary=city.economy.realms[int(city.team)].resources
-	for good in ["bread", "grain", "meat", "fish", "berries", "wood", "stone"]:
-		var target := 35. if good in ["wood", "stone"] else 25.
-		if float(stock.get(good,0)) < target:
-			LandMarket.buy(city,good,target-float(stock.get(good,0)))
+	var pop:=float(city.economy.realms[city.team].pop)
+	var meals:=maxf(12.,pop*.6*maxf(2.,float(city.get("pantryReserve",3))))
+	if CityNeeds.food_total(stock)<meals:
+		LandMarket.buy_meals(city,DistrictContexts.all_buildings(city),meals,15.)
+	for good in ["wood","stone"]:
+		if float(stock.get(good,0))<35.:
+			LandMarket.buy_for_planner(city,good,35.-float(stock.get(good,0)))
 	var active:Variant=game.research[int(city.team)].get("active")
 	if active in ["bronze","iron"]:
 		var deficit:=EraEconomy.age_deficit(game,int(city.team),active)
 		for material:String in deficit:
-			if material!="bread":LandMarket.buy(city,material,float(deficit[material]))
+			if material!="bread":LandMarket.buy_for_planner(city,material,float(deficit[material]))
 	# The planner already requests missing construction goods from merchants.
 	# Fill those orders locally first, while keeping everyday wages available.
 	var requests:Dictionary=city.get("aiImportRequestsV128",{}).duplicate()
@@ -5837,7 +5840,7 @@ func buy_planner_supplies(city:Dictionary)->void:
 	for material:String in requests:
 		var missing:=float(requests[material])-float(stock.get(material,0))
 		var budget:=maxf(0.,float(stock.get("gold",0))-15.)/FamilyBudget.price({material:1.})
-		if missing>0. and budget>0.:LandMarket.buy(city,material,minf(8.,minf(budget,missing)))
+		if missing>0. and budget>0.:LandMarket.buy_for_planner(city,material,minf(8.,minf(budget,missing)))
 
 func step_plot_survey(city:Dictionary,runtime:Dictionary)->void:
 	var survey:Dictionary=runtime.plotSurvey

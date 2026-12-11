@@ -53,15 +53,25 @@ static func record(state:Dictionary,city:Dictionary,other:int,key:String,amount:
 	if history.size()>48:history.pop_back()
 
 static func hub(state:Dictionary,city:Dictionary)->bool:
+	# Repeated imports of one resource and exports of an unrelated resource
+	# indicate an ordinary producer, not a redistribution stop. Match onward
+	# movements to prior arrivals of that same good from another partner.
 	var periods:Dictionary={}
-	var sources:Dictionary={}
-	var destinations:Dictionary={}
-	for row:Dictionary in city.get("tradeHistory",[]):
-		if floori(float(state.time)/120.)-int(row.slot)>7:continue
-		periods[int(row.slot)]=true
-		var partners:=sources if row.incoming else destinations
-		partners[int(row.partner)]=true
-	return periods.size()>=3 and not sources.is_empty() and not destinations.is_empty() and (sources.size()>1 or destinations.size()>1 or sources.keys()[0]!=destinations.keys()[0])
+	var arrivals:Dictionary={}
+	var now:=floori(float(state.time)/120.)
+	var rows:Array=city.get("tradeHistory",[])
+	for row:Dictionary in rows:
+		if not row.incoming or now-int(row.slot)>7 or int(row.slot)>now:continue
+		if not arrivals.has(row.key):arrivals[row.key]=[]
+		arrivals[row.key].append(row)
+	for row:Dictionary in rows:
+		if row.incoming or int(row.slot)>now:continue
+		for earlier:Dictionary in arrivals.get(row.key,[]):
+			if int(earlier.partner)==int(row.partner) or int(earlier.slot)>int(row.slot):continue
+			periods[int(row.slot)]=true
+			if periods.size()>=3:return true
+			break
+	return false
 
 # Player-set floors constrain automatic commerce, not household meals,
 # manual construction or the gifts and purchases made by the player.

@@ -112,7 +112,11 @@ static func allocate(state: Dictionary,city: Dictionary) -> void:
 	# A supplied sawmill can release a worker and leave logs for housing and the
 	# unfinished curtain while the lumber crew replenishes the town's timber.
 	var timber_reserve:=float(Econ.DATA.data.buildings.house.cost.wood)+2.*float(Econ.DATA.data.buildings.palisade.cost.wood)
-	var reserve_logs: bool=is_ai and city.get("stoneDefensePlanV166") is Dictionary and not city.get("perimeterIntegrity",{}).get("closed",false) and float(stock.get("wood",0))<timber_reserve and float(stock.get("plank",0))>=24. and float(shortages.get("plank",0))<=0.
+	var enclosing:bool=city.get("stoneDefensePlanV166") is Dictionary and not city.get("perimeterIntegrity",{}).get("closed",false)
+	# Keep enough logs for the first market and cellar after the wall closes.
+	if age>=1 and float(realm.pop)>=10.:
+		timber_reserve=maxf(timber_reserve,36.)
+	var reserve_logs:bool=is_ai and (enclosing or (age>=1 and float(realm.pop)>=10.)) and float(stock.get("wood",0))<timber_reserve and float(stock.get("plank",0))>=24. and float(shortages.get("plank",0))<=0.
 	var scarce_wood:=float(stock.get("wood",0))<(30 if float(shortages.get("plank",0))>0 else 12)
 	var masonry:bool=is_ai and preload("res://scripts/ai_growth_policy.gd").needs_masonry(state,city)
 	# A new Iron Age settlement cannot start its first home without clay.

@@ -196,7 +196,9 @@ func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Ar
   if not barracks:add_candidate("barracks",268 if pop>=14 else 243,"Linna esimene kasarm ja väliväe väljaõpe")
  if age>=1 and pop>=6:add_candidate("market",minf(298,268+(24 if pop>=10 else 0)),"Esimene turg ja mitmekesine toit kiirendavad linna kasvu")
  if age>=1 and pop>=8:add_candidate("warehouse",172,"Kaubanduse ja ehitusmaterjalide põhilaod")
- if age>=1 and pop>=10:add_candidate("cellar",168,"Linnakodanike ühine toidukelder")
+ if age>=1 and pop>=10:
+  var limited:=Economy.storage_limit(buildings,"bread")<pop*.6*maxf(2.,float(city.get("pantryReserve",3)))
+  add_candidate("cellar",275 if limited else 168,"Linnakodanike ühine toidukelder")
  if age>=3 and pop>=11:
   add_candidate("inn",129,"Ajalooline võõrastemaja");add_candidate("trade_yard",126,"Kaupmeeste õu")
  if age>=1 and pop>=12:add_candidate("road_depot",126,"Linna peatänavate ja teede korrashoid")

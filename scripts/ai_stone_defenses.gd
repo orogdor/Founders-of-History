@@ -52,20 +52,8 @@ static func food_for_builders(city:Dictionary,realm:Dictionary,per_person:float)
 # when the town has farms but no bread on the market yet.
 static func buy_crew_rations(city:Dictionary)->void:
  var realm:Dictionary=city.economy.realms[int(city.team)]
- var stock:Dictionary=realm.resources
- var missing:=float(realm.pop)*.85-Needs.food_total(stock)
- if missing<=0. or stock.get("gold",0)<=15.:return
- var private_food:=0.
- for wallet:Dictionary in city.get("familyAccounts",{}).values():private_food+=Needs.food_total(wallet.get("goods",{}))
- var surplus:=private_food-float(realm.pop)*1.25
- for good in ["bread","grain","meat","fish","berries","vegetables","fruit","cheese","flour"]:
-  if missing<=0. or surplus<=0.:break
-  var nutrition:=float(Econ.DATA.data.food_nutrition[good])
-  var price:=preload("res://scripts/house_family_budget.gd").price({good:1.})
-  var quantity:=minf(minf(missing,surplus)/nutrition,maxf(0.,float(stock.gold)-15.)/price)
-  var bought:=preload("res://scripts/land_market.gd").buy(city,good,quantity)*nutrition
-  missing-=bought
-  surplus-=bought
+ var sites:=District.all_buildings(city) if city.economy.has("buildings") else []
+ preload("res://scripts/land_market.gd").buy_meals(city,sites,float(realm.pop)*.85,15.)
 
 static func budget_error(state:Dictionary,city:Dictionary,cost:Dictionary,repair:=false)->String:
  var team:=int(city.team);var realm:Dictionary=city.economy.realms[team];var pop:=float(realm.pop);var stock:Dictionary=realm.resources

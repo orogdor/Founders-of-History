@@ -99,6 +99,18 @@ func visits()->void:
 	state.time+=1200.
 	check(not Policy.hub(state,city),"Hub status fades without traffic")
 
+func hub_routes()->void:
+	var state:=game()
+	var city:Dictionary=state.cities[0]
+	for slot in 3:
+		state.time=slot*120.
+		Policy.record(state,city,2,"wood",10.,true)
+		Policy.record(state,city,3,"fish",2.,false)
+		Policy.record(state,city,2,"wood",1.,false)
+	check(not Policy.hub(state,city),"Unrelated goods and returns to the supplier do not count as redistribution")
+	Policy.record(state,city,3,"wood",3.,false)
+	check(not Policy.hub(state,city),"An isolated onward sale does not establish a hub")
+
 func contracts()->void:
 	var state:=game()
 	var buyer:Dictionary=state.cities[0]
@@ -214,6 +226,24 @@ func relief()->void:
 	var at:=preload("res://scripts/settlement_rules.gd").hall_site(band,Vector2.ZERO,[],func(x,z):return x>=27 and z<=-15,[])
 	check(at.is_finite() and at.x>=31 and at.y<=-19,"Settlement can use the far side of the legal area")
 
+func planner_food()->void:
+	var city:=town(1)
+	var stock:=W.city_stock(city)
+	var stores:=preload("res://scripts/land_market.gd")
+	stock.bread=0.
+	city.economy.realms[0].pop=100.
+	city.economy.buildings=[building("hall")]
+	var farmer:={"gold":0.,"goods":{"vegetables":200.,"wood":200.}}
+	city.familyAccounts={"farm":farmer}
+	var supplied:=stores.buy_meals(city,city.economy.buildings,180.,15.)
+	check(is_equal_approx(supplied,100.) and stock.vegetables==100. and farmer.goods.vegetables==100.,"Direct purchases include vegetables and obey food storage")
+	check(stores.buy_for_planner(city,"wood",20.)==5. and stock.gold==15.,"Planner keeps wage money available")
+	stock.vegetables=0.;stock.gold=150.;city.treasuryReserve=148.
+	check(stores.buy_meals(city,city.economy.buildings,180.,15.)==2. and stock.gold==148.,"Direct purchases respect a higher treasury reserve")
+	stock.gold=150.;city.treasuryReserve=0.;farmer.goods.vegetables=2.
+	var sold:=stores.buy_meals(city,city.economy.buildings,180.,15.)
+	check(is_equal_approx(sold,.8) and is_equal_approx(farmer.goods.vegetables,1.2),"Keep two meals for the seller")
+
 func regions()->void:
 	var city:=town(1)
 	var stock:=W.city_stock(city)
@@ -244,6 +274,8 @@ func regions()->void:
 func _initialize()->void:
 	households()
 	visits()
+	hub_routes()
+	planner_food()
 	contracts()
 	freight()
 	protected_stocks()
