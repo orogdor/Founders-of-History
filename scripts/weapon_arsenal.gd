@@ -114,8 +114,8 @@ static func arm(model: Node3D,kind: String,seed: int) -> bool:
 	for slot in ["melee","ranged","extra"]:
 		var id: String=kit[slot]
 		if id.is_empty():continue
-		var hand:="L" if WEAPONS.get(id,{}).get("hand","")=="L" or slot=="extra" else "R"
-		nodes[slot]=attach(skeleton,id,hand,size)
+		var holder:=attach(skeleton,id,hand_of(id,slot),size)
+		nodes[slot]=holder.get_children()
 	model.set_meta("arsenal",kit);model.set_meta("arsenal_nodes",nodes)
 	model.set_meta("arsenal_mode","")
 	show_mode(model,"ranged" if kit.melee.is_empty() else "melee")
@@ -138,8 +138,47 @@ static func show_mode(model: Node3D,mode: String) -> void:
 	var nodes: Dictionary=model.get_meta("arsenal_nodes")
 	for slot in nodes:
 		var shown: bool=slot==mode or (slot=="extra" and mode=="ranged")
-		for child in (nodes[slot] as Node3D).get_children():
-			(child as Node3D).visible=shown
+		for child in nodes[slot]:
+			if is_instance_valid(child):(child as Node3D).visible=shown
+
+static func hand_of(id: String,slot: String) -> String:
+	return "L" if WEAPONS.get(id,{}).get("hand","")=="L" or slot=="extra" else "R"
+
+## Riietatud sõdur (HumanCreatori inimene lähedal): lähivaate relv läheb inimese enda käe külge
+## (BoneAttachment3D + Rig.prop_frame), et relv oleks täpselt nähtavas käes ka siis, kui inimese ja
+## sõdurimudeli käte pikkus erineb. Kaugvaates jääb sõdurimudeli käe külge seotud lihtne relv.
+static func attach_near(model: Node3D,detail_distance: float) -> void:
+	if not model.has_meta("arsenal") or not model.has_meta("soldier_rig") or model.has_meta("arsenal_near"):return
+	var rig: Variant=model.get_meta("soldier_rig")
+	if rig==null:return
+	var human_skeleton: Skeleton3D=rig.skeleton
+	var kit: Dictionary=model.get_meta("arsenal");var nodes: Dictionary=model.get_meta("arsenal_nodes")
+	for slot in nodes:
+		var id: String=kit[slot]
+		var hand:=hand_of(id,slot)
+		var bone_name: String=rig.bone_name("hand_"+hand)
+		if human_skeleton.find_bone(bone_name)<0:continue
+		var attachment:=BoneAttachment3D.new();attachment.name="Arsenal_"+id;attachment.bone_name=bone_name;human_skeleton.add_child(attachment)
+		var frame: Node3D=rig.prop_frame("hand_"+hand);attachment.add_child(frame)
+		var mi:=MeshInstance3D.new();mi.name="Near";mi.mesh=static_mesh(id,hand);frame.add_child(mi)
+		mi.visibility_range_end=detail_distance;mi.visibility_range_end_margin=3.0
+		var parts: Array=[]
+		for node in nodes[slot]:
+			if not is_instance_valid(node):continue
+			if str(node.name)=="Near":node.queue_free();continue   # nahastatud lähivõrk asendub
+			(node as GeometryInstance3D).visibility_range_begin=detail_distance;parts.append(node)
+		parts.append(mi);nodes[slot]=parts
+	model.set_meta("arsenal_near",true)
+	var mode:=str(model.get_meta("arsenal_mode",""));model.set_meta("arsenal_mode","");show_mode(model,mode)
+
+## Nahastuseta relvavõrk (käe kinnituse jaoks), sama kuju ja asend käe suhtes.
+static func static_mesh(id: String,hand: String) -> ArrayMesh:
+	var key:="%s:static:%s" % [id,hand]
+	if not meshes.has(key):
+		var b:=Builder.new(true)
+		build(b,id)
+		meshes[key]=b.commit(grip_transform(1.0,hand),false)
+	return meshes[key]
 
 ## Relv, mida sõdur hetkel kasutab.
 static func current(model: Node3D) -> String:
@@ -596,7 +635,7 @@ class Builder:
 	func flag(z0: float,z1: float,length: float,color: Color) -> void:
 		var a:=Vector3(0,0.03,z0);var b:=Vector3(0,0.03,z1);var tip:=Vector3(0,0.03+length,(z0+z1)*0.5-0.04)
 		tri(a,b,tip,color,false);tri(a,tip,b,color.darkened(0.15),false)
-	func commit(grip: Transform3D) -> ArrayMesh:
+	func commit(grip: Transform3D,skinned:=true) -> ArrayMesh:
 		var mesh:=ArrayMesh.new()
 		for metal in [false,true]:
 			var p: Dictionary=parts[1 if metal else 0]
@@ -608,7 +647,7 @@ class Builder:
 				bones.append_array([0,0,0,0]);weights.append_array([1.0,0.0,0.0,0.0])
 			var arrays:=[];arrays.resize(Mesh.ARRAY_MAX)
 			arrays[Mesh.ARRAY_VERTEX]=verts;arrays[Mesh.ARRAY_NORMAL]=normals;arrays[Mesh.ARRAY_COLOR]=colors
-			arrays[Mesh.ARRAY_BONES]=bones;arrays[Mesh.ARRAY_WEIGHTS]=weights
+			if skinned:arrays[Mesh.ARRAY_BONES]=bones;arrays[Mesh.ARRAY_WEIGHTS]=weights
 			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 			mesh.surface_set_material(mesh.get_surface_count()-1,material(metal))
 		return mesh

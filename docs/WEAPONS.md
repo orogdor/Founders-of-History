@@ -15,7 +15,8 @@ Relvad on koostatud koodis ega vaja eraldi mudelifaile.
 
 - **Pinnad.** Igal relval on kaks pinda: puit, nahk ja kivi ühel, metall (pronks, raud, teras, messing) teisel.
 - **Detail.** Lähivaates on relval rohkem detaili: lehekujulised terad keskroiega, kirvepead, nöörsidemed, ristpuud, nupud ja lukud. Kaugemal kui 45 m kasutatakse lihtsamat võrku.
-- **Kinnitus.** Relv on nahastatud käeluu külge. Liigutamist teeb graafikakaart, protsessorit relvad ei koorma. Sama võrk sobib nii jagatud sõdurimudelile kui ka kiviaja sõdalasele.
+- **Kinnitus.** Kaugel on relv nahastatud sõdurimudeli käeluu külge. Liigutamist teeb graafikakaart, protsessorit relvad ei koorma. Sama võrk sobib nii jagatud sõdurimudelile kui ka kiviaja sõdalasele.
+- **Lähedal (alla 40 m).** Sõduri asemel on riietatud HumanCreatori inimene ja relv on tema enda käe küljes (`attach_near`, BoneAttachment3D ja `Rig.prop_frame`). Nii on relv täpselt nähtavas käes ka siis, kui inimese ja sõdurimudeli käte pikkus erineb, nagu kiviaja sõdalastel.
 - **Vanade relvade eemaldamine.** Vana relv on sõduri varustusvõrgu (`SoldierGear`) sidus osa, mille tipud on peamiselt käeluu küljes ja mis on pikem kui käsi. Selline osa eemaldatakse üks kord mudeli kohta. Kilbid, tupped ja nooletupp jäävad alles. Eraldi relvavõrgud (`bowWeapon`, `swordWeapon`, `sideWeapon`, `mountedGun`) peidetakse.
 
 | Ajastu | Relvad (* = uus) |

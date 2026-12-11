@@ -578,6 +578,7 @@ func sync_models() -> void:
      var dog:=Dog.new();dog.name="ScoutDog"
      dog.position=Vector3(0.55,0,-0.15)/float(model_info.scale);dog.scale=Vector3.ONE/float(model_info.scale);model.add_child(dog)
     var dressed:=Humans.dress_soldier(model,str(unit.kind),int(unit.team),Humans.stable_hash(key),float(model_info.scale),str(unit.get("kitIssue","standard")),str(unit.get("grade","standard")),unit.get("kitPattern",{}))
+    if dressed:Arsenal.attach_near(model,Humans.SOLDIER_DETAIL_DISTANCE)
     if not model_info.animated and not dressed:add_faction_strip(model,int(unit.team))
     var player:=animation_player(model)
     if player!=null and model_info.animated:animations[key]=player

@@ -49,7 +49,8 @@ func soldier(kind: String,weapon: String,parent: Node3D,seed: int) -> Node3D:
 			if not (node as MeshInstance3D).visible:hidden_nodes+=1
 	# kiviaja lingumehel pole eraldi varustusvõrku (ling on kaugkeha osa, lähedal inimene katab)
 	if model.find_child("SoldierGear",true,false)!=null:check(triangles(model)<tri_before or hidden_nodes>0,kind+": vana relv eemaldati")
-	Humans.dress_soldier(model,kind,0,seed,float(info.scale))
+	if Humans.dress_soldier(model,kind,0,seed,float(info.scale)) and OS.get_environment("FOH_SKINNED_NEAR")=="":
+		Arsenal.attach_near(model,Humans.SOLDIER_DETAIL_DISTANCE)
 	return model
 
 func triangles(model: Node) -> int:
