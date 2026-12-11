@@ -104,6 +104,10 @@ func battle() -> void:
 	check(fx.recoil_offset("s1").length()<0.001,"tagasilöök lõpeb")
 	for i in 160:fx.update(0.1,{},{},Vector3.ZERO)
 	check(fx.arrows.is_empty(),"maha jäänud nooled kaovad aja jooksul")
+	fx.clash(Vector3(1,1.3,1))
+	check(fx.spark_pool.filter(func(n):return n.visible).size()==2,"tõrjel lööb sädemeid")
+	fx.update(0.3,{},{},Vector3.ZERO)
+	check(fx.spark_pool.filter(func(n):return n.visible).is_empty(),"sädemed kustuvad kiiresti")
 	fx.free()
 
 func arms() -> void:
