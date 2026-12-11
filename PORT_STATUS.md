@@ -373,3 +373,10 @@ Sõdurid käituvad lahinguväljal loomulikumalt (`docs/WEAPONS.md`, osa „Sõdu
 - Rivi korduvad poosid ei liigu enam ühes taktis.
 
 Kontrolliti testidega `battle_live_view` (tavaline lahing ning odamehed ratsaväe vastu: vastase poole oli korraga pööranud kuni 33 sõdurit, mängiti `spear_hold_brace`, `*_tired` ja `*_ready`), `weapon_showcase` ja `hc_soldier_motion`, lisaks piltidega. Kõikuvat moraali ei jõudnud proovilahingus ükski sõdur. See poos on kontrollitud ainult piltidel.
+
+Inimeste linnas on nüüd koduloomad (`scripts/town_animals.gd`, `docs/TOWN_ANIMALS.md`). Need on ainult välimuses: toitu ega majandust ei mõjuta ja salvestusse ei lähe.
+
+- Pronksiajast alates nokivad majade hoovides kanad. Kui inimene tuleb lähedale, pagevad nad tiibu lehvitades. Öösel on kanad kanalas.
+- Umbes igal kolmandal majal lebab ukse ees koer. Ta tõuseb möödujat vaatama ja käib vahel hoovis ringi.
+
+Kontrolliti testiga `town_animals` (rauaaja salvestusest avati mängija linn) ja pildiga. Uus mõõteproov `street_usage` näitab, kui suur osa kõndimisest toimub tallatud tänaval ja kui kaugel on hoonete uksed lähimast tänavast.
