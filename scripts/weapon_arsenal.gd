@@ -48,6 +48,8 @@ const WEAPONS:={
 	"sabre":{"family":"sword","era":4,"name":"Sabre"},
 	"pistol":{"family":"gun","era":4,"name":"Wheellock pistol","new":true},
 	"rifle":{"family":"gun","era":5,"name":"Rifle with bayonet"},
+	# vibu juurde: nool vinnas (näidatakse ainult tõmbe ajal)
+	"arrow":{"family":"bow","era":0,"name":"Arrow","item":true},
 	"carbine":{"family":"gun","era":5,"name":"Carbine"},
 }
 
@@ -108,10 +110,11 @@ static func arm(model: Node3D,kind: String,seed: int) -> bool:
 	var skeleton:=find_skeleton(model)
 	if skeleton==null or skeleton.find_bone("hand_R")<0:return false
 	var kit:=pick(kind,seed)
+	kit["nock"]="arrow" if family(kit.ranged)=="bow" else ""
 	strip_old_weapons(model,skeleton)
 	var size:=rig_scale(skeleton)
 	var nodes: Dictionary={}
-	for slot in ["melee","ranged","extra"]:
+	for slot in ["melee","ranged","extra","nock"]:
 		var id: String=kit[slot]
 		if id.is_empty():continue
 		var holder:=attach(skeleton,id,hand_of(id,slot),size)
@@ -140,6 +143,13 @@ static func show_mode(model: Node3D,mode: String) -> void:
 		var shown: bool=slot==mode or (slot=="extra" and mode=="ranged")
 		for child in nodes[slot]:
 			if is_instance_valid(child):(child as Node3D).visible=shown
+
+## Ühe relvaosa nähtavus (nool vinnas tõmbe ajal, heiteoda kaob käest pärast viset).
+static func hold(model: Node3D,slot: String,shown: bool) -> void:
+	var nodes: Dictionary=model.get_meta("arsenal_nodes",{})
+	if not nodes.has(slot):return
+	for child in nodes[slot]:
+		if is_instance_valid(child) and (child as Node3D).visible!=shown:(child as Node3D).visible=shown
 
 static func hand_of(id: String,slot: String) -> String:
 	return "L" if WEAPONS.get(id,{}).get("hand","")=="L" or slot=="extra" else "R"
@@ -438,6 +448,11 @@ static func build(b: Builder,id: String) -> void:
 			b.box(Vector3(0,-0.095,0.64),Vector3(0.055,0.012,0.055),STEEL,true)
 			b.spike(Vector3(0,0.02,0.64),Vector3(0,0.14,0.60),0.016,STEEL)
 			b.cone(0.66,0.76,0.012,STEEL,true)
+		"arrow":
+			b.shaft(-0.02,0.70,0.0045,0.0045,ASH);b.cone(0.70,0.76,0.008,IRON,true,4)
+			for a in 3:
+				var angle:=TAU*a/3.0
+				b.plate_at(Vector3(cos(angle),sin(angle),0),[Vector2(0.0,0.004),Vector2(0.03,0.022),Vector2(0.13,0.016),Vector2(0.12,0.004)],0.001,Color("c9c2b0"),true)
 		"sling":
 			for side in [-1,1]:b.arc([Vector3(0.0,0,0.0),Vector3(0.012*side,0.0,0.24),Vector3(0.03*side,0.0,0.46)],0.0035,CORD)
 			b.sphere(Vector3(0,0,0.5),0.035,LEATHER,false,Vector3(1.3,0.6,1.0));b.sphere(Vector3(0,0.01,0.5),0.026,STONE)

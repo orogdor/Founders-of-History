@@ -441,9 +441,15 @@ func animate_arms(key: String,man: Dictionary,unit: Dictionary,hurt: bool) -> bo
  var distance:=-1.0 if foe.is_empty() else Vector2(float(man.x),float(man.z)).distance_to(Vector2(float(foe.x),float(foe.z)))
  var clip:="";var stamp:=""
  var since:=now-float(man.get("attackTime",-100))
+ var nock:=false;var thrown:=false
  if since>=0.0 and since<Moves.ATTACK_LENGTH:
   stamp=str(man.get("attackTime"))
-  clip=Moves.clip(family,"attack",Moves.attack_number(family,distance,Humans.stable_hash(key+stamp)))
+  var number:=Moves.attack_number(family,distance,Humans.stable_hash(key+stamp))
+  clip=Moves.clip(family,"attack",number)
+  if family=="bow":nock=since>=float(Moves.NOCK_WINDOWS[number][0]) and since<float(Moves.NOCK_WINDOWS[number][1])
+  if family=="javelin" and Moves.THROW_RELEASE.has(number):thrown=since>=float(Moves.THROW_RELEASE[number])
+ Arsenal.hold(model,"nock",nock)
+ if family=="javelin":Arsenal.hold(model,"ranged",not thrown)
  elif not foe.is_empty() and distance>=0.0 and distance<4.5 and now-float(foe.get("attackTime",-100))>=0.0 and now-float(foe.get("attackTime",-100))<Moves.GUARD_LENGTH:
   # vastane lööb lähedalt: kilbi, varre või relvaga tõrje või põige
   stamp="g"+str(foe.get("attackTime"))

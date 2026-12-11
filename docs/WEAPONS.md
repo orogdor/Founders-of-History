@@ -28,7 +28,7 @@ Relvad on koostatud koodis ega vaja eraldi mudelifaile.
 | Varauusaeg | pikk piik, arkebuus, musket, saabel, rattalukuga püstol* |
 | Tööstusaeg | tääkiga vintpüss, karabiin |
 
-Väeliikide relvavalik on tabelis `LOADOUTS`. Iga sõdur saab relva oma võtme järgi, nii et sama sõdur kannab alati sama relva. Vibukütid ja ammukütid võtavad lähivõitluses noa või mõõga, ratsalaskurid ja kürassiirid vahetavad püssi või püstoli saabli vastu. Heiteodamehe vasakus käes on odakimp.
+Väeliikide relvavalik on tabelis `LOADOUTS`. Iga sõdur saab relva oma võtme järgi, nii et sama sõdur kannab alati sama relva. Vibukütid ja ammukütid võtavad lähivõitluses noa või mõõga, ratsalaskurid ja kürassiirid vahetavad püssi või püstoli saabli vastu. Heiteodamehe vasakus käes on odakimp. Vibukütil on nool vinnas tõmbe algusest vabastuseni ja vibukäe poole suunatud. Heiteoda kaob pärast viset käest ja ilmub klipi lõpus uuesti.
 
 ## Liigutused
 

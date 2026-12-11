@@ -231,18 +231,18 @@ const FAMILIES:={
 		"stance":{"legs":"stand","C":Vector3(0,-10,0),"UL":Vector3(-14,0,10),"FL":Vector3(-28,0,0),"HL":Vector3(-10,0,0),"UR":Vector3(0,0,-10),"FR":Vector3(-30,0,0),"HR":Vector3(0,0,0)},
 		"attack":[
 			# sihitud lask: külg ette, vinna kõrvani, vabastus
-			[[0.18,{"legs":"ready","C":Vector3(0,-42,0),"H":Vector3(0,36,0),"UL":Vector3(-88,40,0),"FL":Vector3(-4,0,0),"HL":Vector3(0,0,0),"reach":Vector3(0.12,0.3,0.42)}],
-			 [0.36,{"reach":Vector3(-0.04,0.34,0.12)}],
+			[[0.18,{"legs":"ready","C":Vector3(0,-42,0),"H":Vector3(0,36,0),"UL":Vector3(-88,40,0),"FL":Vector3(-4,0,0),"HL":Vector3(0,0,0),"aim":[Vector3(0.12,0.3,0.42),Vector3(0.9,0.0,0.44)]}],
+			 [0.36,{"aim":[Vector3(-0.04,0.34,0.12),Vector3(0.88,-0.03,0.47)]}],
 			 [0.5,{}],
-			 [0.56,{"reach":Vector3(-0.2,0.33,-0.02)}]],
+			 [0.56,{"aim":null,"reach":Vector3(-0.2,0.33,-0.02)}]],
 			# kiire lask puusalt
-			[[0.12,{"C":Vector3(0,-30,0),"H":Vector3(0,24,0),"UL":Vector3(-72,30,0),"FL":Vector3(-6,0,0),"reach":Vector3(0.1,0.2,0.4)}],
-			 [0.26,{"reach":Vector3(-0.04,0.24,0.14)}],
-			 [0.32,{"reach":Vector3(-0.18,0.24,0.0)}],[0.46,{"reach":null}]],
+			[[0.12,{"C":Vector3(0,-30,0),"H":Vector3(0,24,0),"UL":Vector3(-72,30,0),"FL":Vector3(-6,0,0),"aim":[Vector3(0.1,0.2,0.4),Vector3(0.85,0.0,0.52)]}],
+			 [0.26,{"aim":[Vector3(-0.04,0.24,0.14),Vector3(0.85,-0.03,0.52)]}],
+			 [0.32,{"aim":null,"reach":Vector3(-0.18,0.24,0.0)}],[0.46,{"reach":null}]],
 			# kõrge kaarega lask (üle oma rivi)
-			[[0.2,{"legs":"ready","B":Vector3(-6,0,0),"C":Vector3(-14,-40,0),"H":Vector3(-18,34,0),"UL":Vector3(-128,40,0),"FL":Vector3(-2,0,0),"reach":Vector3(0.1,0.42,0.36)}],
-			 [0.44,{"reach":Vector3(-0.04,0.36,0.1)}],
-			 [0.52,{"reach":Vector3(-0.2,0.35,-0.03)}]],
+			[[0.2,{"legs":"ready","B":Vector3(-6,0,0),"C":Vector3(-14,-40,0),"H":Vector3(-18,34,0),"UL":Vector3(-128,40,0),"FL":Vector3(-2,0,0),"aim":[Vector3(0.1,0.42,0.36),Vector3(0.88,0.1,0.46)]}],
+			 [0.44,{"aim":[Vector3(-0.04,0.36,0.1),Vector3(0.88,0.08,0.46)]}],
+			 [0.52,{"aim":null,"reach":Vector3(-0.2,0.35,-0.03)}]],
 		],
 		"guard":[
 			# samm tagasi, vibu põiki ette
@@ -316,6 +316,11 @@ static func clip(family: String,action: String,number: int) -> String:
 	return "arms/%s_%s_%d" % [family,action,number]
 
 ## Valvel olek lähivõitluses löökide vahel (kordub): relvatüübi ootepoos, kerge hingamine ja raskuse nihe.
+## Vibu: nool on vinnas tõmbe algusest vabastuseni (sekundites rünnaku alguse suhtes).
+const NOCK_WINDOWS:={1:[0.1,0.53],2:[0.06,0.29],3:[0.12,0.5]}
+## Heiteoda: vise lahkub käest (rünnaku number -> aeg); oda ilmub tagasi klipi lõpus (uus kimbust).
+const THROW_RELEASE:={1:0.4,3:0.34}
+
 static func ready_clip(family: String) -> String:
 	return "arms/%s_ready" % family
 const READY_LENGTH:=1.3

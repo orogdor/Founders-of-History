@@ -114,7 +114,10 @@ func run() -> void:
 			check(player.has_animation(name),family+": klipp "+name)
 			check(player.has_animation(Moves.ready_clip(family)),family+": valveloleku klipp")
 			if not player.has_animation(name):continue
-			player.play(name);player.seek(0.0 if poses[i][0]=="" else peak(family,poses[i][0],poses[i][1]),true);player.pause()
+			var at:=0.0 if poses[i][0]=="" else peak(family,poses[i][0],poses[i][1])
+			player.play(name);player.seek(at,true);player.pause()
+			if family=="bow" and poses[i][0]=="attack":
+				var window: Array=Moves.NOCK_WINDOWS[poses[i][1]];Arsenal.hold(m,"nock",at>=float(window[0]) and at<float(window[1]))
 			if Humans.is_dressed_soldier(m):Humans.follow_soldier(m,0.0)
 		if rendering:
 			var mounted: bool=Arsenal.LOADOUTS[kind].get("mounted",false)
@@ -146,7 +149,7 @@ func gallery(w: Node3D,cam: Camera3D,label: Label) -> void:
 	for era in 6:
 		var list: Array=[]
 		for id in Arsenal.WEAPONS:
-			if int(Arsenal.WEAPONS[id].era)==era:list.append(id)
+			if int(Arsenal.WEAPONS[id].era)==era and not Arsenal.WEAPONS[id].get("item",false):list.append(id)
 		var col:=era%3;var row:=era/3
 		var x0:=-5.4+col*3.75;var y0:=2.85-row*3.2
 		var title:=Label.new();title.text=names[era];title.add_theme_font_size_override("font_size",26)
