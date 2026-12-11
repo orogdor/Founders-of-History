@@ -258,6 +258,7 @@ static func apply(model: Node3D,design: Dictionary) -> void:
 					mi.free()
 					continue
 				mi.mesh=visible_mesh
+			else:mi.mesh=Layers.early_mesh(mi.mesh,str(v.file),str(mi.name))
 			if v.get("cuts",{}).has(cut_name):
 				var index: int=mi.find_blend_shape_by_name(cut_name)
 				if index>=0:mi.set_blend_shape_value(index,1.)
@@ -319,7 +320,8 @@ static func body_cut(skeleton: Skeleton3D,ids: Array,era: int,sex: String) -> Me
 			arrays[Mesh.ARRAY_INDEX]=kept
 			for k in [Mesh.ARRAY_TANGENT]:
 				if arrays[k]!=null and arrays[k] is PackedFloat32Array and arrays[k].is_empty():arrays[k]=null
-			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+			var lods:=Layers.clipped_lods(src,s,kept,verts.size())
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays,[],lods)
 			mesh.surface_set_material(mesh.get_surface_count()-1,src.surface_get_material(s))
 		if cuts.size()>=MAX_CUTS:cuts.erase(cuts.keys()[0])
 		cuts[key]=mesh

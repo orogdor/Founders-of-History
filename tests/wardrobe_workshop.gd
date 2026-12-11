@@ -184,6 +184,8 @@ func test_necklines() -> void:
 		var complete:=head_triangles(rig.get_node("Body"))
 		var dressed:=head_triangles(rig.get_node("BodyCut"))
 		check(complete>0 and complete==dressed,"A tunic neckline preserves the complete moving jaw on "+sex)
+		var body_cut: MeshInstance3D=rig.get_node("BodyCut")
+		check(not RenderingServer.mesh_get_surface(body_cut.mesh.get_rid(),0).get("lods",[]).is_empty(),"A masked body keeps distant geometry")
 		citizen.free()
 
 func test_training() -> void:

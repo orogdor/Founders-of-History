@@ -33,6 +33,67 @@ static func face_indices(id: String,source: Dictionary,vertices: PackedVector3Ar
 		source_indices[id]=faces
 	return source_indices[id]
 
+## Godot supplies reduced index sets on the imported body and fitted garments.
+## Keep their original vertex order, bone weights and fabric coordinates when
+## adding distance levels to a masked surface. Near views use the exact cut.
+static var source_lods: Dictionary={}
+
+static func clipped_lods(mesh: Mesh,surface: int,kept: PackedInt32Array,vertex_count: int) -> Dictionary:
+	var source_key:="%d:%d"%[mesh.get_instance_id(),surface]
+	if not source_lods.has(source_key):
+		var raw:=RenderingServer.mesh_get_surface(mesh.get_rid(),surface)
+		var levels: Dictionary={}
+		for entry: Dictionary in raw.get("lods",[]):
+			var bytes: PackedByteArray=entry.index_data
+			var indices: PackedInt32Array
+			if vertex_count>65536:indices=bytes.to_int32_array()
+			else:
+				indices.resize(bytes.size()/2)
+				for k in indices.size():indices[k]=bytes.decode_u16(k*2)
+			levels[float(entry.edge_length)]=indices
+		source_lods[source_key]=levels
+	var source: Dictionary=source_lods[source_key]
+	if source.is_empty():return {}
+	var exposed:=PackedByteArray()
+	exposed.resize(vertex_count)
+	for vertex in kept:exposed[vertex]=1
+	var result: Dictionary={}
+	for size: float in source:
+		var indices: PackedInt32Array=source[size]
+		var reduced:=PackedInt32Array()
+		reduced.resize(indices.size())
+		var written:=0
+		for i in range(0,indices.size(),3):
+			var a:=indices[i];var b:=indices[i+1];var c:=indices[i+2]
+			if exposed[a]+exposed[b]+exposed[c]<2:continue
+			reduced[written]=a;reduced[written+1]=b;reduced[written+2]=c
+			written+=3
+		if written>0 and written<kept.size():
+			reduced.resize(written)
+			result[size]=reduced
+	return result
+
+const EARLY_DISTANCE:=preload("res://assets/people/hc/tailor/fitted/early_distance.res")
+static var early_meshes: Dictionary={}
+
+static func early_mesh(mesh: Mesh,path: String,node: String) -> Mesh:
+	var key:=path+"|"+node
+	if early_meshes.has(key):return early_meshes[key]
+	var records: Dictionary=EARLY_DISTANCE.get_meta(&"garments")
+	if not records.has(key):return mesh
+	var record: Dictionary=records[key]
+	var arrays:=mesh.surface_get_arrays(0)
+	# If another Godot version reorders points on import, keep its original.
+	if hash(arrays[Mesh.ARRAY_VERTEX])!=record.points or hash(arrays[Mesh.ARRAY_INDEX])!=record.indices:
+		early_meshes[key]=mesh
+		return mesh
+	var result:=ArrayMesh.new()
+	if arrays[Mesh.ARRAY_TANGENT]!=null and arrays[Mesh.ARRAY_TANGENT].is_empty():arrays[Mesh.ARRAY_TANGENT]=null
+	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays,[],record.levels)
+	result.surface_set_material(0,mesh.surface_get_material(0))
+	early_meshes[key]=result
+	return result
+
 static func visible_mesh(mesh: Mesh,sex: String,id: String,cut: String,worn: Array) -> Mesh:
 	var source: Dictionary=book(sex).get(id,{})
 	if source.is_empty() or mesh.get_surface_count()!=1:return mesh
@@ -71,7 +132,8 @@ static func visible_mesh(mesh: Mesh,sex: String,id: String,cut: String,worn: Arr
 		filtered.blend_shape_mode=mesh.blend_shape_mode
 		arrays[Mesh.ARRAY_INDEX]=kept
 		if arrays[Mesh.ARRAY_TANGENT]!=null and arrays[Mesh.ARRAY_TANGENT].is_empty():arrays[Mesh.ARRAY_TANGENT]=null
-		filtered.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays,mesh.surface_get_blend_shape_arrays(0))
+		var lods:=clipped_lods(mesh,0,kept,arrays[Mesh.ARRAY_VERTEX].size())
+		filtered.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays,mesh.surface_get_blend_shape_arrays(0),lods)
 		filtered.surface_set_material(0,mesh.surface_get_material(0))
 		result=filtered
 	if trimmed.size()>=CACHE_SIZE:trimmed.erase(trimmed.keys()[0])
