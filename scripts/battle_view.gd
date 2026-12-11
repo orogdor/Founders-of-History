@@ -19,6 +19,8 @@ const Field=preload("res://scripts/battlefield.gd")
 const DATA=preload("res://data/economy.json")
 const Humans=preload("res://scripts/human_factory.gd")
 const Effects=preload("res://scripts/battle_effects.gd")
+const Arsenal=preload("res://scripts/weapon_arsenal.gd")
+const Moves=preload("res://scripts/combat_moves.gd")
 const WARRIOR_FILES={"spearman":"spearman_v262","axeman":"axeman_v262","slinger":"slinger_v262","stone_guard":"axeman_v262"}
 const HUMAN=preload("res://assets/people/human_far.glb")
 const WARRIORS={"spearman":preload("res://assets/people/spearman_v262.glb"),"axeman":preload("res://assets/people/axeman_v262.glb"),"slinger":preload("res://assets/people/slinger_v262.glb"),"stone_guard":preload("res://assets/people/axeman_v262.glb")}
@@ -36,6 +38,9 @@ var fallen: Dictionary={}
 var soldier_steps: Dictionary={}
 var last_hp: Dictionary={}
 var hit_until: Dictionary={}
+## sõdurid võtme järgi (vastase leidmiseks relvaliigutuste jaoks) ja lahingus olevad pooled
+var men_lookup: Dictionary={}
+var battle_teams: Dictionary={}
 const FALLEN_LIE:=9.0
 const FALLEN_SINK:=2.5
 const FALLEN_MAX:=180
@@ -382,13 +387,17 @@ func animate_model(key: String,man: Dictionary,unit: Dictionary) -> void:
   if effects!=null:effects.recoil(key,-Vector3(sin(facing),0,cos(facing)))
  last_hp[key]=hp
  var hurt: bool=float(hit_until.get(key,-1.0))>now
+ if models[key].has_meta("arsenal") and animate_arms(key,man,unit,hurt):
+  var armed_dog=models[key].get_node_or_null("ScoutDog")
+  if armed_dog!=null:armed_dog.pose(float(battle.elapsed),man.get("moving",false))
+  return
  if animations.has(key):
   var player: AnimationPlayer=animations[key]
   player.speed_scale=0.0 if host.simulation_paused or host.paused or host.menu_open else 1.0
   var bow: Node=models[key].find_child("bowWeapon",true,false);var sword: Node=models[key].find_child("swordWeapon",true,false)
   var sword_drawn: bool=man.get("weapon")=="sword"
-  if bow is Node3D:bow.visible=not sword_drawn
-  if sword is Node3D:sword.visible=sword_drawn
+  if bow is Node3D and not bow.has_meta("arsenal_hidden"):bow.visible=not sword_drawn
+  if sword is Node3D and not sword.has_meta("arsenal_hidden"):sword.visible=sword_drawn
   var attacking: bool=float(battle.elapsed)-float(man.get("attackTime",-100))<0.6
   var name: String="attack_sword" if attacking and man.get("weapon")=="sword" and player.has_animation("attack_sword") else "attack" if attacking and player.has_animation("attack") else "hit" if hurt and player.has_animation("hit") else "walk" if man.get("moving",false) and player.has_animation("walk") else "idle"
   # paigal seisev rivi: odasein laskub põlvele, kilbimüür kükitab kilpide taha
@@ -417,6 +426,50 @@ func animate_model(key: String,man: Dictionary,unit: Dictionary) -> void:
   motions[key].apply(models[key],float(battle.elapsed),moving,action)
  var dog=models[key].get_node_or_null("ScoutDog")
  if dog!=null:dog.pose(float(battle.elapsed),man.get("moving",false))
+
+## Relvaliigutus (weapon_arsenal + combat_moves): rünnak (variant kauguse ja löögi järgi) või
+## kaitse, kui vastane lööb lähedalt (või tabamuse korral). false: tavaline liigutus (kõnd, ootamine).
+func animate_arms(key: String,man: Dictionary,unit: Dictionary,hurt: bool) -> bool:
+ var model: Node3D=models[key]
+ Arsenal.show_mode(model,Arsenal.mode_for(str(unit.kind),man.get("weapon")))
+ var player: AnimationPlayer=model.get_meta("arsenal_player")
+ if not is_instance_valid(player):return false
+ player.speed_scale=0.0 if host.simulation_paused or host.paused or host.menu_open else 1.0
+ var family:=Arsenal.family(Arsenal.current(model))
+ var now:=float(battle.elapsed)
+ var foe:=opponent(man,unit)
+ var distance:=-1.0 if foe.is_empty() else Vector2(float(man.x),float(man.z)).distance_to(Vector2(float(foe.x),float(foe.z)))
+ var clip:="";var stamp:=""
+ var since:=now-float(man.get("attackTime",-100))
+ if since>=0.0 and since<Moves.ATTACK_LENGTH:
+  stamp=str(man.get("attackTime"))
+  clip=Moves.clip(family,"attack",Moves.attack_number(family,distance,Humans.stable_hash(key+stamp)))
+ elif not foe.is_empty() and distance>=0.0 and distance<4.5 and now-float(foe.get("attackTime",-100))>=0.0 and now-float(foe.get("attackTime",-100))<Moves.GUARD_LENGTH:
+  # vastane lööb lähedalt: kilbi, varre või relvaga tõrje või põige
+  stamp="g"+str(foe.get("attackTime"))
+  clip=Moves.clip(family,"guard",1+posmod(Humans.stable_hash(key+stamp),2))
+ elif hurt and posmod(Humans.stable_hash(key+str(hit_until.get(key,0.0))),3)==0:
+  stamp="h"+str(hit_until.get(key,0.0))
+  clip=Moves.clip(family,"guard",1+posmod(Humans.stable_hash(stamp+key),2))
+ if clip.is_empty() or not player.has_animation(clip):
+  if model.has_meta("arsenal_player_own") and player.is_playing():player.stop()
+  return false
+ model.set_meta("soldier_anim","combat")
+ var state:=clip+"@"+stamp
+ if animation_state.get(key)!=state:
+  animation_state[key]=state
+  player.play(clip,0.1)
+ return true
+
+## Sõduri vastane (lähim vaenlane, kelle poole ta liigub või keda ründab).
+func opponent(man: Dictionary,unit: Dictionary) -> Dictionary:
+ var id: Variant=man.get("targetId")
+ if id==null:return {}
+ for team in battle_teams:
+  if int(team)==int(unit.team):continue
+  var other: Variant=men_lookup.get(str(team)+":"+str(id))
+  if other is Dictionary:return other
+ return {}
 
 func correct_soldier_materials(node: Node,team: int) -> void:
  _correct_soldier_materials(node,team)
@@ -515,9 +568,11 @@ func sync_models() -> void:
    if float(man.hp)<=0 and not man.get("escaped",false):dead_ids[str(int(unit.team))+":"+str(man.id)]=true
    if float(man.hp)<=0 or man.get("escaped",false):continue
    var key: String=str(int(unit.team))+":"+str(man.id);alive_ids[key]=true
+   men_lookup[key]=man;battle_teams[int(unit.team)]=true
    if not models.has(key):
     var model_info:=soldier_scene(str(unit.kind),int(unit.team));var scene: PackedScene=model_info.scene
     var model: Node3D=scene.instantiate();model.scale=Vector3.ONE*float(model_info.scale);add_child(model);models[key]=model
+    Arsenal.arm(model,str(unit.kind),Humans.stable_hash(key))
     correct_soldier_materials(model,int(unit.team))
     if unit.kind=="scout":
      var dog:=Dog.new();dog.name="ScoutDog"
@@ -542,7 +597,7 @@ func sync_models() -> void:
   if not alive_ids.has(key):
    if dead_ids.has(key):fall(key)
    else:models[key].queue_free()
-   models.erase(key);motions.erase(key);animations.erase(key);animation_state.erase(key);last_hp.erase(key);hit_until.erase(key);soldier_steps.erase(key)
+   models.erase(key);motions.erase(key);animations.erase(key);animation_state.erase(key);last_hp.erase(key);hit_until.erase(key);soldier_steps.erase(key);men_lookup.erase(key)
  for key in markers.keys():
   if not visible_markers.has(key):markers[key].visible=false
 
