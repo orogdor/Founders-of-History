@@ -9,6 +9,7 @@ uniform int uStitch = 0; uniform vec3 uStC = vec3(0.8,0.72,0.58); uniform vec4 u
 uniform float uGain = 1.0;
 uniform int uCut = 0;
 uniform vec2 uBuild;
+uniform int uFinish=0;
 uniform sampler2D cut_details : filter_linear_mipmap,repeat_disable;
 varying vec3 cut_vertex;
 varying float v_height; varying float v_edge; varying vec2 v_seam;
@@ -245,11 +246,18 @@ void fragment(){
   // Pigment swatches are stored as sRGB HTML colours in the order.
   // Compatibility shades in sRGB; the mobile and forward renderers need
   // the linear equivalent. Applying the same gamma twice blacks out wool.
+  if(uFinish==1){base=mix(base,base*vec3(.69,.55,.44),.76);spec*=.64;}
+  else if(uFinish==2){base=mix(base,vec3(.93,.90,.82),.12);spec=max(spec,.89);}
+  else if(uFinish==3){base=base*vec3(.43,.48,.54);spec=clamp(spec,.35,.64);}
+  else if(uFinish==4){base=base*.83;spec=max(spec,.72);}
+  else if(uFinish==5){base=base*.93;spec=min(spec,.17);}
   vec3 pigment=clamp(base*uGain*.93+.027,0.,1.);
   vec3 linear=mix(pigment/12.92,pow((pigment+.055)/1.055,vec3(2.4)),step(vec3(.04045),pigment));
   ALBEDO=OUTPUT_IS_SRGB?pigment:linear;
   float metal = uMat==6 ? 1.0 : 0.0;
   ROUGHNESS = mix(0.95, 0.38, clamp(spec,0.0,1.0));
+  if(uFinish==2)ROUGHNESS=.29;
+  if(uFinish==5)ROUGHNESS=.97;
   METALLIC = 0.45*metal*clamp(spec,0.0,1.0);
   SPECULAR = mix(0.2, 0.55, clamp(spec,0.0,1.0));
   if(!FRONT_FACING) NORMAL = -NORMAL;

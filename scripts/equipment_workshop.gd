@@ -16,6 +16,7 @@ var draft: Dictionary
 var preview:=Preview.new()
 var controls:=VBoxContainer.new()
 var quote:=Label.new()
+var surface_picker: OptionButton
 var actor: Node3D
 var motion:=Motion.new()
 var clock:=0.
@@ -45,14 +46,14 @@ func open(unit_kind: String,unit_team: int,issue_name: String,quality: String,sa
 	controls.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	controls.add_theme_constant_override("separation",6)
 	var title_line:=Label.new()
-	title_line.text=tr(Clothes.DATA.data.troops.get(kind,{}).get("name",kind))
+	title_line.text=preload("res://scripts/wardrobe_text.gd").label(Clothes.DATA.data.troops.get(kind,{}).get("name",kind))
 	title_line.add_theme_font_size_override("font_size",19)
 	controls.add_child(title_line)
 	var age:=Rules.era_of(kind)
 	for field: String in ["head","body"]:
 		var options: Array=[["",tr("Unit pattern")]]
 		for id: String in (Rules.CAPS[age] if field=="head" else Rules.ARMOUR[age]):
-			options.append([id,tr(Rules.PATTERNS.data.items[id].name)])
+			options.append([id,preload("res://scripts/wardrobe_text.gd").label(Rules.PATTERNS.data.items[id].name)])
 		add_picker(field,tr("Headwear") if field=="head" else tr("Body armour"),options)
 	for field: String in ["closure","lining"]:
 		add_picker(field,tr("Fastening") if field=="closure" else tr("Lining"),Rules.Sewing.choices(field,age))
@@ -60,6 +61,8 @@ func open(unit_kind: String,unit_team: int,issue_name: String,quality: String,sa
 	for id: String in Rules.EDGING:
 		if id!="indigo" or age>=2:edges.append([id,tr(Rules.EDGING[id])])
 	add_picker("edging",tr("Binding"),edges)
+	surface_picker=add_picker("surface",tr("Surface finish"),[])
+	refresh_surfaces()
 	quote.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	controls.add_child(quote)
 	actor=Humans.create("man",age,"",380,team)
@@ -73,7 +76,7 @@ func open(unit_kind: String,unit_team: int,issue_name: String,quality: String,sa
 	popup_centered_clamped(Vector2i(850,610),.94)
 	reflow.call()
 
-func add_picker(field: String,caption: String,options: Array) -> void:
+func add_picker(field: String,caption: String,options: Array) -> OptionButton:
 	var label:=Label.new();label.text=caption;controls.add_child(label)
 	var select:=OptionButton.new()
 	select.fit_to_longest_item=false;select.clip_text=true
@@ -88,7 +91,22 @@ func add_picker(field: String,caption: String,options: Array) -> void:
 		var id:=str(select.get_item_metadata(i))
 		if id in ["","none"]:draft.erase(field)
 		else:draft[field]=id
+		if field in ["head","body"]:refresh_surfaces()
 		update_preview())
+	return select
+
+func refresh_surfaces() -> void:
+	var options:=Rules.surface_options(kind,draft)
+	surface_picker.clear()
+	surface_picker.add_item(tr("Natural surface"))
+	surface_picker.set_item_metadata(0,"")
+	if draft.has("surface") and draft.surface not in options:draft.erase("surface")
+	for id: String in options:
+		surface_picker.add_item(tr(Rules.FINISHES[id].name))
+		var index:=surface_picker.item_count-1
+		surface_picker.set_item_metadata(index,id)
+		if draft.get("surface","")==id:surface_picker.select(index)
+	surface_picker.disabled=options.is_empty()
 
 func update_preview() -> void:
 	actor.set_meta("human_kit",draft)

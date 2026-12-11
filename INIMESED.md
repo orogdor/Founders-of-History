@@ -34,6 +34,8 @@ Kõigi seitsme ajastu linlased kannavad rätsepa kujundatud rõivaid. Need on sa
 - Iga variant on tehtud selle ajastu standardkomplekti sees, nii et kihid ja vöö kokkutõmme klapivad. Keha osad, mis jäävad riiete alla, eemaldatakse (`BodyCut`, kolmnurkade keskpunktide järgi).
 - Standardriietus = iga pesa esimene variant. Linlastel varieeruvad värvid (ajastu looduslikud värvid, nahatoonid) inimese seemne järgi.
 - **Rätsepa maja** (`tailor`, kiviajast alates): valmis hoone infopaneelis on nupp **„Disaini riideid“**. Kujundaja on mängusisene rõivadisaineri versioon: 3D eelvaade (pööramine lohistades, suum rulliga), igas pesas rõiva valik ning kangas: materjal, põhivärv, muster ja teine värv, äärepael ja selle värvid ja laius, õmbluste pistetüüp ja niit, kudumisviis (villane või linane kangas) ning kulumine. Kujundus salvestub hoonesse (`tailorOutfits`, mängu salvestusega kaasas) ja kehtib selle linna meestele ja naistele.
+- Rätsepa põhilõiget täiendavad ameti- ja kliimakihid. Rätsepa tellitud rõivas ning selle värv ja muster jäävad alles. Vajadusel lisab elanik vaba üleriide- või põllepesa kaudu tööpõlle või ilmastikule sobiva mantli.
+- Turvisetöökoja pinnaviimistlused sõltuvad tellitud peakattest ja rüüst. Mäng kuvab tellimise eel viimistluse materjalikulu ja lisatööaja. Viimistlus on nähtav töökoja alusel, linna jõudnud üksusel ja lahinguvaates.
 - Rätsep arvestab eraldi voodri ja kinnituste materjali ning tööaega. Kohaliku töökoja viimistletud partii jõuab selle linna elanikeni. Valitud pikematel rõivastel saab muuta ka allääre pikkust või laiust.
 - Hilisemate lõigete ehitamiseks käivita projekti juurkaustas `python tools/wardrobe/patterns.py`, `python tools/wardrobe/panels.py` ning seejärel `python tools/wardrobe/fit.py` ja `python tools/wardrobe/layers.py`. Juba küpsetatud võrgud, lõikevariandid ja naha katvuse andmed asuvad kaustas `assets/people/hc/tailor/fitted/`. Mäng kasutab neid otse.
 
@@ -332,8 +334,8 @@ Igal ajastul on 5 riietust mehele ja 5 naisele, 5 soengut kummalegi ning habemet
 | Pronksiaja vibukütt (`bronze_archer`) | Pronksiaeg | Vägede värvi kuub, Nahkkingad, Nahkvöö pronkspandlaga, Villane vildikübar |
 | Sõjavanker (`chariot`) | Pronksiaeg | Vägede värvi kuub, Pronksist rinnaturvis, Nahkkingad, Pronkskiiver |
 | Varajane ratsavägi (vana üksus) (`bronze_cavalry`) | Rauaaeg | Vägede värvi kuub, Nahkrinnaturvis, Villased püksid, Pastlad ja säärepaelad, Pronkskiiver |
-| Raudmõõgamehed (`infantry`) | Rauaaeg | Linane särk, Vägede värvi kuub, Rõngassärk, Villased püksid, Pastlad ja säärepaelad, Spangenhelm |
-| Ratsavägi (`cavalry`) | Rauaaeg | Linane särk, Vägede värvi kuub, Rõngassärk, Villased püksid, Pastlad ja säärepaelad, Spangenhelm, Mantel hoburaudsõlega |
+| Raudmõõgamehed (`infantry`) | Rauaaeg | Linane särk, Vägede värvi kuub, Rõngassärk, Villased püksid, Pastlad ja säärepaelad, Negau tüüpi pronkskiiver |
+| Ratsavägi (`cavalry`) | Rauaaeg | Linane särk, Vägede värvi kuub, Rõngassärk, Villased püksid, Pastlad ja säärepaelad, Negau tüüpi pronkskiiver, Mantel hoburaudsõlega |
 | Rauaaja vibukütt (`iron_archer`) | Rauaaeg | Linane särk, Vägede värvi kuub, Villased püksid, Pastlad ja säärepaelad, Vöö ja nuga, Villane müts |
 | Heiteodamees (`javelinman`) | Rauaaeg | Linane särk, Vägede värvi kuub, Villased püksid, Pastlad ja säärepaelad, Nahkrinnaturvis |
 | Müürilõhkuja (`battering_ram`) | Rauaaeg | Linane särk, Vägede värvi kuub, Villased püksid, Pastlad ja säärepaelad |

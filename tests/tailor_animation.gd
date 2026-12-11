@@ -119,4 +119,9 @@ func exercise_resident_view(city: Dictionary, workshop: Dictionary, present: Dic
 	host.game.time=60.06
 	villager._process(.05)
 	check(not attached.is_empty() and not attached.cloth.visible,"No work signal clears the swatch through the real VillageLife action hook.")
+	var original_body:=figure.get_node("Body")
+	host.game.ages[0]=3
+	villager.refresh_people()
+	check(villager.actors[0].figure==figure and figure.get_node("Body")==original_body,"Changing era keeps this resident and skeleton")
+	check(int(figure.get_meta("human_era",-1))==3 and str(original_body.get_meta("hc_outfit","")).contains("med_"),"A resident already on screen wears the new period")
 	host.queue_free()

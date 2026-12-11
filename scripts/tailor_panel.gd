@@ -28,6 +28,9 @@ var slot_list: VBoxContainer
 var fabric_box: VBoxContainer
 var title: Label
 
+func label_for(source: String) -> String:
+	return preload("res://scripts/wardrobe_text.gd").label(source)
+
 func open_tailor(city_age: int,saved: Dictionary,tier:=0) -> bool:
 	era=clampi(city_age,0,6)
 	quality=clampi(tier,0,Clothing.quality_cap(era))
@@ -45,11 +48,11 @@ func build_ui() -> void:
 	var head:=HFlowContainer.new();root.add_child(head)
 	title=Label.new();title.add_theme_font_size_override("font_size",22);title.size_flags_horizontal=Control.SIZE_EXPAND_FILL;head.add_child(title)
 	for pair in [["male","Mees"],["female","Naine"]]:
-		var b:=Button.new();b.text=pair[1];b.toggle_mode=true;b.name="sex_"+pair[0];b.pressed.connect(func():sex=pair[0];show_person();rebuild_side());head.add_child(b)
-	var std:=Button.new();std.text="Standard";std.tooltip_text="Ajastu tavapärane riietus";std.pressed.connect(func():designs[sex]=Tailor.standard(era,sex);show_person();rebuild_side());head.add_child(std)
-	var rnd:=Button.new();rnd.text="Juhuslikud värvid";rnd.pressed.connect(func():designs[sex]=Tailor.varied(designs[sex],randi());show_person();rebuild_side());head.add_child(rnd)
-	var cancel:=Button.new();cancel.text="Loobu";cancel.pressed.connect(func():cancelled.emit();queue_free());head.add_child(cancel)
-	var save:=Button.new();save.text="Telli rõivad";save.pressed.connect(accept);head.add_child(save)
+		var b:=Button.new();b.text=label_for(pair[1]);b.toggle_mode=true;b.name="sex_"+pair[0];b.pressed.connect(func():sex=pair[0];show_person();rebuild_side());head.add_child(b)
+	var std:=Button.new();std.text="Standard";std.tooltip_text=label_for("Ajastu tavapärane riietus");std.pressed.connect(func():designs[sex]=Tailor.standard(era,sex);show_person();rebuild_side());head.add_child(std)
+	var rnd:=Button.new();rnd.text=label_for("Juhuslikud värvid");rnd.pressed.connect(func():designs[sex]=Tailor.varied(designs[sex],randi());show_person();rebuild_side());head.add_child(rnd)
+	var cancel:=Button.new();cancel.text=label_for("Loobu");cancel.pressed.connect(func():cancelled.emit();queue_free());head.add_child(cancel)
+	var save:=Button.new();save.text=label_for("Telli rõivad");save.pressed.connect(accept);head.add_child(save)
 	var body:=BoxContainer.new();body.size_flags_vertical=Control.SIZE_EXPAND_FILL;body.add_theme_constant_override("separation",12);root.add_child(body)
 	var view:=preload("res://scripts/wardrobe_preview.gd").new()
 	view.size_flags_stretch_ratio=1.1
@@ -63,7 +66,7 @@ func build_ui() -> void:
 	reflow.call()
 	var col:=VBoxContainer.new();col.size_flags_horizontal=Control.SIZE_EXPAND_FILL;col.add_theme_constant_override("separation",6);side.add_child(col)
 	var quality_picker:=OptionButton.new()
-	for i in range(Clothing.quality_cap(era)+1):quality_picker.add_item(Clothing.LEVELS[i])
+	for i in range(Clothing.quality_cap(era)+1):quality_picker.add_item(label_for(Clothing.LEVELS[i]))
 	quality_picker.select(quality)
 	quality_picker.item_selected.connect(func(i):quality=i;refresh_order_summary())
 	col.add_child(quality_picker)
@@ -86,7 +89,7 @@ func show_person() -> void:
 	for b in ["male","female"]:
 		var btn: Button=find_child("sex_"+b,true,false)
 		if btn!=null:btn.button_pressed=b==sex
-	title.text="Rätsepa maja · %s"%tr(ERA_NAMES[era])
+	title.text=label_for("Rätsepa maja · %s")%label_for(ERA_NAMES[era])
 
 func refresh_person() -> void:
 	if is_instance_valid(person):Tailor.apply(person.get_node("Body"),designs[sex])
@@ -100,17 +103,17 @@ func rebuild_side() -> void:
 	if slot=="" or not slots.any(func(s):return s[0]==slot):slot=str(slots[0][0]) if not slots.is_empty() else ""
 	for s in slots:
 		var row:=HBoxContainer.new();slot_list.add_child(row)
-		var pick:=Button.new();pick.text=str(s[1]);pick.toggle_mode=true;pick.button_pressed=s[0]==slot;pick.custom_minimum_size.x=150
+		var pick:=Button.new();pick.text=label_for(s[1]);pick.toggle_mode=true;pick.button_pressed=s[0]==slot;pick.custom_minimum_size.x=150
 		pick.pressed.connect(func():slot=s[0];rebuild_side());row.add_child(pick)
 		var opt:=OptionButton.new();opt.fit_to_longest_item=false;opt.clip_text=true;opt.size_flags_horizontal=Control.SIZE_EXPAND_FILL;row.add_child(opt)
 		var list:=Tailor.variants(era,sex,s[0]);var cur:=str(design().pieces.get(s[0],{}).get("id",""))
 		var have_none:=false
 		for v in list:
-			opt.add_item(tr(str(v.get("name",""))));opt.set_item_metadata(opt.item_count-1,str(v.get("id","")))
+			opt.add_item(label_for(str(v.get("name",""))));opt.set_item_metadata(opt.item_count-1,str(v.get("id","")))
 			if str(v.get("id",""))=="":have_none=true
 			if str(v.get("id",""))==cur:opt.select(opt.item_count-1)
 		if not have_none:
-			opt.add_item("Puudub");opt.set_item_metadata(opt.item_count-1,"")
+			opt.add_item(label_for("Puudub"));opt.set_item_metadata(opt.item_count-1,"")
 			if cur=="":opt.select(opt.item_count-1)
 		opt.item_selected.connect(func(i):
 			var id:=str(opt.get_item_metadata(i))
@@ -123,7 +126,7 @@ func rebuild_fabric() -> void:
 	refresh_order_summary()
 	for c in fabric_box.get_children():c.queue_free()
 	var piece: Dictionary=design().pieces.get(slot,{})
-	if piece.is_empty():
+	if str(piece.get("id","")).is_empty():
 		add_label("Selles pesas pole rõivast. Vali loendist rõivas.");return
 	var v:=Tailor.variant(era,sex,str(piece.id));var f: Dictionary=piece.f
 	if v.has("cuts"):
@@ -132,7 +135,7 @@ func rebuild_fabric() -> void:
 			else:f.cut=k
 			changed(false))
 	var t:=Tailor.tables();var mats: Dictionary=t.get("materials",{})
-	add_heading("%s – kangas" % str(v.get("name","")))
+	add_heading(label_for("%s – kangas") % label_for(str(v.get("name",""))))
 	var cur_mat: Dictionary=mats.get(str(f.get("mat","wool")),{})
 	var hard:=int(cur_mat.get("code",0)) in [6,7,8,17]
 	var mat_opts: Array=[]
@@ -191,7 +194,7 @@ func rebuild_fabric() -> void:
 		if era==0:ms=[["bone","Luu"]]
 		add_choice("Pannal / metallosad",ms,str(f.get("metal","bronze")),func(k):f.metal=k;changed(true))
 	add_slider("Kulumine",f,"wear",0.0,1.0)
-	var all:=Button.new();all.text="Sama kulumine kõigile rõivastele";fabric_box.add_child(all)
+	var all:=Button.new();all.text=label_for("Sama kulumine kõigile rõivastele");fabric_box.add_child(all)
 	all.pressed.connect(func():
 		for s in design().pieces:design().pieces[s].f.wear=float(f.get("wear",0.0))
 		changed(false))
@@ -201,25 +204,25 @@ func changed(rebuild: bool) -> void:
 	if rebuild:rebuild_fabric()
 
 func add_heading(text: String) -> void:
-	var l:=Label.new();l.text=text;l.add_theme_font_size_override("font_size",18);fabric_box.add_child(l)
+	var l:=Label.new();l.text=label_for(text);l.add_theme_font_size_override("font_size",18);fabric_box.add_child(l)
 
 func add_label(text: String) -> void:
-	var l:=Label.new();l.text=text;l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;fabric_box.add_child(l)
+	var l:=Label.new();l.text=label_for(text);l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;fabric_box.add_child(l)
 
 func add_choice(label: String,options: Array,current: String,on_pick: Callable) -> void:
 	var row:=HBoxContainer.new();fabric_box.add_child(row)
-	var l:=Label.new();l.text=label;l.custom_minimum_size.x=150;row.add_child(l)
+	var l:=Label.new();l.text=label_for(label);l.custom_minimum_size.x=150;row.add_child(l)
 	var opt:=OptionButton.new();opt.fit_to_longest_item=false;opt.clip_text=true;opt.size_flags_horizontal=Control.SIZE_EXPAND_FILL;row.add_child(opt)
 	for o in options:
-		opt.add_item(str(o[1]));opt.set_item_metadata(opt.item_count-1,str(o[0]))
+		opt.add_item(label_for(str(o[1])));opt.set_item_metadata(opt.item_count-1,str(o[0]))
 		if str(o[0])==current:opt.select(opt.item_count-1)
 	opt.item_selected.connect(func(i):on_pick.call(str(opt.get_item_metadata(i))))
 
 func add_swatches(label: String,colors: Array,f: Dictionary,key: String) -> void:
-	var l:=Label.new();l.text=label;fabric_box.add_child(l)
+	var l:=Label.new();l.text=label_for(label);fabric_box.add_child(l)
 	var flow:=HFlowContainer.new();flow.add_theme_constant_override("h_separation",4);flow.add_theme_constant_override("v_separation",4);fabric_box.add_child(flow)
 	for c in colors:
-		var b:=Button.new();b.custom_minimum_size=Vector2(30,30);b.tooltip_text=str(c[1])
+		var b:=Button.new();b.custom_minimum_size=Vector2(30,30);b.tooltip_text=label_for(str(c[1]))
 		var sb:=StyleBoxFlat.new();sb.bg_color=Color(str(c[0]));sb.set_corner_radius_all(15)
 		var on:=str(f.get(key,"")).to_lower()==str(c[0]).to_lower()
 		sb.border_color=Color(1,0.7,0.25) if on else Color(0,0,0,0.5);sb.set_border_width_all(3 if on else 1)
@@ -229,7 +232,7 @@ func add_swatches(label: String,colors: Array,f: Dictionary,key: String) -> void
 
 func add_slider(label: String,f: Dictionary,key: String,lo: float,hi: float) -> void:
 	var row:=HBoxContainer.new();fabric_box.add_child(row)
-	var l:=Label.new();l.text=label;l.custom_minimum_size.x=150;row.add_child(l)
+	var l:=Label.new();l.text=label_for(label);l.custom_minimum_size.x=150;row.add_child(l)
 	var s:=HSlider.new();s.min_value=lo;s.max_value=hi;s.step=(hi-lo)/100.0;s.value=float(f.get(key,lo));s.size_flags_horizontal=Control.SIZE_EXPAND_FILL;row.add_child(s)
 	s.value_changed.connect(func(x):f[key]=x;changed(false))
 
@@ -238,7 +241,7 @@ func refresh_order_summary() -> void:
 	var order: Dictionary={}
 	for k in designs:order[Tailor.key_of(era,k)]=designs[k]
 	var quote:=Clothing.recipe(era,quality,order,Clothing.BATCH)
-	order_summary.text="5 komplekti · kvaliteet %.0f/100\n%s\nPuuduva värvi korral kasutab rätsep looduslikku tooni." % [float(quote.quality),Clothing.cost_text(quote.cost)]
+	order_summary.text=label_for("5 komplekti · kvaliteet %.0f/100\n%s\nPuuduva värvi korral kasutab rätsep looduslikku tooni.") % [float(quote.quality),Clothing.cost_text(quote.cost)]
 	order_summary.text+="\n"+tr("Workshop time at full staffing: %.0f s")%float(quote.work)
 
 func accept() -> void:

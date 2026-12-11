@@ -68,6 +68,8 @@ static func military(kind: String,era: int,team: Color,issue: String="standard",
 				f.trim="band";f.trimW=.022;f.t1="#aa8150" if era>0 else "#d2b997"
 				f.stitch="back"
 		var at:=str(pattern.get("slot",""))
+		var finish: Dictionary=rules.FINISHES.get(custom.get("surface",""),{})
+		if at in rules.FINISH_SLOTS and f.mat in finish.get("materials",[]):f.surface=int(finish.code)
 		if at in ["torso","outer","armor","cuirass"]:
 			for field: String in ["lining","closure"]:
 				if custom.has(field):f[field]=custom[field]

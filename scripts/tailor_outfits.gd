@@ -365,7 +365,7 @@ static func uniforms(f: Dictionary,metal_override:="") -> Dictionary:
 	var weave:=0
 	if str(f.get("mat",""))in ["wool","linen","cotton","twill","denim"]:weave=int(t.get("weave_code",{}).get(str(f.get("weave","plain")),0))
 	return {
-		"uBuild":Vector2(int(preload("res://scripts/garment_construction.gd").FASTENINGS.get(str(f.get("closure","none")),{}).get("code",0)),int(preload("res://scripts/garment_construction.gd").LININGS.get(str(f.get("lining","none")),{}).get("code",0))),"uCut":int(f.get("cutDetail",0)),"uC1":rgb(c1),"uC2":rgb(str(f.get("c2","#444444"))),"uC3":rgb(str(f.get("c3","#dddddd"))),
+		"uFinish":clampi(int(f.get("surface",0)),0,5),"uBuild":Vector2(int(preload("res://scripts/garment_construction.gd").FASTENINGS.get(str(f.get("closure","none")),{}).get("code",0)),int(preload("res://scripts/garment_construction.gd").LININGS.get(str(f.get("lining","none")),{}).get("code",0))),"uCut":int(f.get("cutDetail",0)),"uC1":rgb(c1),"uC2":rgb(str(f.get("c2","#444444"))),"uC3":rgb(str(f.get("c3","#dddddd"))),
 		"uPat":int(t.get("pat_code",{}).get(str(f.get("pat","plain")),0)),"uScale":float(f.get("scale",0.06)),"uMat":int(m.get("code",0)),
 		"uTrim":int(t.get("trim_code",{}).get(str(f.get("trim","none")),0)),"uTrimW":float(f.get("trimW",0.03)),
 		"uT1":rgb(str(f.get("t1","#2f4f73"))),"uT2":rgb(str(f.get("t2","#d9cdb2"))),

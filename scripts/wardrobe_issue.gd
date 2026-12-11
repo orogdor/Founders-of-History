@@ -33,6 +33,31 @@ const BODY_SLOTS:=["armor","cuirass"]
 const EDGING:={"": "Unit colours","undyed":"Undyed binding","ochre":"Ochre trim","indigo":"Indigo trim"}
 const EDGE_COLOUR:={"undyed":"#c7b59b","ochre":"#ac8055","indigo":"#445b78"}
 
+const FINISHES:={
+	"smoked":{"name":"Smoked hide","materials":["leather"],"first":0,"code":1,"work":2.,"stock":"wood","amount":.15},
+	"burnished":{"name":"Burnished metal","materials":["bronze","iron","steel"],"first":1,"code":2,"work":2.5},
+	"darkened":{"name":"Darkened iron or steel","materials":["iron","steel"],"first":2,"code":3,"work":3.,"stock":"wood","amount":.20},
+	"waxed":{"name":"Waxed fabric","materials":["twill","cotton","wool","linen","nylon"],"first":5,"code":4,"work":2.,"stock":"oil","amount":.10},
+	"matte":{"name":"Matte surface","materials":["composite","nylon"],"first":6,"code":5,"work":1.5},
+}
+const FINISH_SLOTS:=["head","armor","cuirass","outer","torso"]
+## Only offer a finish if one of the selected pieces can actually show it.
+static func surface_options(kind: String,custom: Dictionary) -> Array:
+	var available: Array=[]
+	var safe: Dictionary={}
+	var age:=era_of(kind)
+	for field: String in ["head","body"]:
+		if custom.get(field,"") in (CAPS[age] if field=="head" else ARMOUR[age]):safe[field]=custom[field]
+	var materials: Array=[]
+	for id: String in select_cuts(PATTERNS.data.army.get(kind,[]),safe):
+		var item: Dictionary=PATTERNS.data.items[id]
+		if item.slot in FINISH_SLOTS and item.f.mat not in materials:materials.append(item.f.mat)
+	for key: String in FINISHES:
+		var recipe: Dictionary=FINISHES[key]
+		if age>=int(recipe.first) and materials.any(func(mat):return mat in recipe.materials):available.append(key)
+	return available
+
+
 static func era_of(kind: String) -> int:
 	return int(UNITS.data.units.get(kind,{}).get("era",0))
 
@@ -49,6 +74,8 @@ static func clean(kind: String,draft: Dictionary) -> Dictionary:
 		if id!="none" and int(Sewing.choice(field,id,era).code)>0:output[field]=id
 	var edging:=str(draft.get("edging",""))
 	if not edging.is_empty() and EDGING.has(edging) and (edging!="indigo" or era>=2):output.edging=edging
+	var finish:=str(draft.get("surface",""))
+	if not finish.is_empty() and finish in surface_options(kind,output):output.surface=finish
 	return output
 
 static func cut_cost(mat: String,era: int) -> String:
@@ -69,6 +96,8 @@ static func pattern_cost(kind: String,draft: Dictionary) -> Dictionary:
 		if id.is_empty() or id in original:continue
 		var stock:=cut_cost(str(PATTERNS.data.items[id].f.mat),era_of(kind))
 		result[stock]=float(result.get(stock,0.))+(.5 if slot=="head" else 1.)
+	var surface: Dictionary=FINISHES.get(spec.get("surface",""),{})
+	if surface.has("stock"):result[surface.stock]=float(result.get(surface.stock,0.))+float(surface.amount)
 	Sewing.stock_needs(spec,era_of(kind),4,result)
 	if spec.get("edging","")=="indigo":result.dyes=float(result.get("dyes",0.))+.25
 	if spec.get("edging","")=="ochre":result.cloth_pigment=float(result.get("cloth_pigment",0.))+.2
@@ -85,6 +114,7 @@ static func fitting_time(kind: String,issue: String,draft: Dictionary) -> float:
 	for field: String in ["closure","lining"]:
 		if spec.has(field):seconds+=10.*float(Sewing.choice(field,spec[field],era_of(kind)).get("work",0.))
 	if spec.has("edging"):seconds+=1.5
+	if spec.has("surface"):seconds+=float(FINISHES[spec.surface].work)
 	return seconds
 
 static func stage(job: Dictionary) -> String:

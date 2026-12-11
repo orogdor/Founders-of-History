@@ -155,6 +155,16 @@ func test_training() -> void:
 	var state: Dictionary=fixture.data.cases[0].state.duplicate(true)
 	var city: Dictionary=state.cities[0]
 	var realm: Dictionary=city.economy.realms[0]
+	var polished:={"head":"mil_great_helm","surface":"burnished"}
+	var dark:={"head":"mil_great_helm","surface":"darkened"}
+	var standard:={"head":"mil_great_helm"}
+	check(Recruit.Issue.fitting_time("man_at_arms","standard",polished)>Recruit.Issue.fitting_time("man_at_arms","standard",standard),"Burnishing consumes workshop time")
+	check(Recruit.Issue.pattern_cost("man_at_arms",dark).get("wood",0.)>0.,"Dark finish consumes fuel")
+	check(not Recruit.Issue.clean("scout",{"surface":"burnished"}).has("surface"),"Hide cannot take the metal finish")
+	check(Recruit.Issue.clean("infantry",{"head":"mil_spangenhelm"}).get("head","")=="mil_negau_bronze","Legacy Iron Age helmet maps to current period cut")
+	var result:=Tailor.Wardrobe.military("man_at_arms",3,Color.BISQUE,"standard","standard",dark)
+	var fabric: Dictionary=result.pieces.mil_great_helm.f
+	check(Tailor.material_for(fabric).get_shader_parameter("uFinish")==3,"Ordered finish reaches the worn metal surface")
 	var draft:={"head":"mil_great_helm","body":"mil_plate_cuirass","lining":"wool","closure":"pin","edging":"indigo"}
 	state.nextArmyId=4;state.ages[0]=3;state.research[0].known=["armor_craft"]
 	for type: String in ["armor_workshop","hall"]:

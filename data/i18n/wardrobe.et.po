@@ -188,3 +188,24 @@ msgstr "Üksuse väljaõpe"
 
 msgid "Negau-type bronze helmet"
 msgstr "Negau tüüpi pronkskiiver"
+
+msgid "Surface finish"
+msgstr "Pinnaviimistlus"
+
+msgid "Natural surface"
+msgstr "Loomulik pind"
+
+msgid "Smoked hide"
+msgstr "Suitsutatud nahk"
+
+msgid "Burnished metal"
+msgstr "Läikima hõõrutud metall"
+
+msgid "Darkened iron or steel"
+msgstr "Tumedaks viimistletud raud või teras"
+
+msgid "Waxed fabric"
+msgstr "Vahatatud kangas"
+
+msgid "Matte surface"
+msgstr "Matt pind"

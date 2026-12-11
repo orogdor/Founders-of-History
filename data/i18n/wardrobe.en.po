@@ -1,0 +1,1464 @@
+msgid ""
+msgstr ""
+"Language: en\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgctxt "wardrobe"
+msgid "%s – kangas"
+msgstr "Fabric for %s"
+
+msgctxt "wardrobe"
+msgid "5 komplekti · kvaliteet %.0f/100\n%s\nPuuduva värvi korral kasutab rätsep looduslikku tooni."
+msgstr "5 outfits · quality %.0f/100\n%s\nIf a dye is unavailable, the tailor uses the natural colour."
+
+msgctxt "wardrobe"
+msgid "Ajastu tavapärane riietus"
+msgstr "Everyday clothing of this period"
+
+msgctxt "wardrobe"
+msgid "Arkebuusimees"
+msgstr "Arquebusier"
+
+msgctxt "wardrobe"
+msgid "Avastaja"
+msgstr "Scout"
+
+msgctxt "wardrobe"
+msgid "Barett"
+msgstr "Flat cap"
+
+msgctxt "wardrobe"
+msgid "Brokaatvamss"
+msgstr "Brocade doublet"
+
+msgctxt "wardrobe"
+msgid "Disaini riideid"
+msgstr "Design clothing"
+
+msgctxt "wardrobe"
+msgid "Eelpiste"
+msgstr "Running stitch"
+
+msgctxt "wardrobe"
+msgid "Ehted"
+msgstr "Jewelry"
+
+msgctxt "wardrobe"
+msgid "Elektrienergia"
+msgstr "Power"
+
+msgctxt "wardrobe"
+msgid "Elektroonika"
+msgstr "Electronics"
+
+msgctxt "wardrobe"
+msgid "Hall vill"
+msgstr "Grey wool"
+
+msgctxt "wardrobe"
+msgid "Heiteodamees"
+msgstr "Javelinman"
+
+msgctxt "wardrobe"
+msgid "Helkurvest"
+msgstr "High-visibility vest"
+
+msgctxt "wardrobe"
+msgid "Hellebardimees"
+msgstr "Halberdier"
+
+msgctxt "wardrobe"
+msgid "Helmed"
+msgstr "Beads"
+
+msgctxt "wardrobe"
+msgid "Hirvenahk"
+msgstr "Deerskin"
+
+msgctxt "wardrobe"
+msgid "Hoburaudsõlg"
+msgstr "Penannular brooch"
+
+msgctxt "wardrobe"
+msgid "Hundinahk"
+msgstr "Wolf pelt"
+
+msgctxt "wardrobe"
+msgid "Hõbe"
+msgstr "Silver"
+
+msgctxt "wardrobe"
+msgid "Jahu"
+msgstr "Flour"
+
+msgctxt "wardrobe"
+msgid "Jalanõud"
+msgstr "Footwear"
+
+msgctxt "wardrobe"
+msgid "Jalasoomus"
+msgstr "Plate leg defences"
+
+msgctxt "wardrobe"
+msgid "Jope"
+msgstr "Work jacket"
+
+msgctxt "wardrobe"
+msgid "Juhuslikud värvid"
+msgstr "Randomise colours"
+
+msgctxt "wardrobe"
+msgid "Juust"
+msgstr "Cheese"
+
+msgctxt "wardrobe"
+msgid "Kaelaehe"
+msgstr "Neck jewellery"
+
+msgctxt "wardrobe"
+msgid "Kaelavõru"
+msgstr "Neck ring"
+
+msgctxt "wardrobe"
+msgid "Kakao"
+msgstr "Cocoa"
+
+msgctxt "wardrobe"
+msgid "Kala"
+msgstr "Fish"
+
+msgctxt "wardrobe"
+msgid "Kalasabamuster (2 värvi)"
+msgstr "Two-tone herringbone"
+
+msgctxt "wardrobe"
+msgid "Kalasabatoimne"
+msgstr "Herringbone twill"
+
+msgctxt "wardrobe"
+msgid "Kapuuts"
+msgstr "Hood"
+
+msgctxt "wardrobe"
+msgid "Kapuuts õlakattega"
+msgstr "Hood"
+
+msgctxt "wardrobe"
+msgid "Kapuutsiga dressipluus"
+msgstr "Hoodie"
+
+msgctxt "wardrobe"
+msgid "Karusnahaga pastlad"
+msgstr "Fur-lined hide shoes"
+
+msgctxt "wardrobe"
+msgid "Karusnahk"
+msgstr "Fur"
+
+msgctxt "wardrobe"
+msgid "Karusnahkne kapuuts"
+msgstr "Fur hood"
+
+msgctxt "wardrobe"
+msgid "Karusnahkne keep"
+msgstr "Fur cape"
+
+msgctxt "wardrobe"
+msgid "Karusnahkne müts"
+msgstr "Fur cap"
+
+msgctxt "wardrobe"
+msgid "Karusnahkne vest"
+msgstr "Fur vest"
+
+msgctxt "wardrobe"
+msgid "Karusnahkne äär"
+msgstr "Fur edging"
+
+msgctxt "wardrobe"
+msgid "Karusnahkne õlakate"
+msgstr "Fur cape"
+
+msgctxt "wardrobe"
+msgid "Karusnahksed säärsaapad"
+msgstr "Fur boots"
+
+msgctxt "wardrobe"
+msgid "Katapult"
+msgstr "Catapult"
+
+msgctxt "wardrobe"
+msgid "Kaunistatud plekk"
+msgstr "Decorated plate"
+
+msgctxt "wardrobe"
+msgid "Kaunistuspiste (siksak)"
+msgstr "Decorative zigzag"
+
+msgctxt "wardrobe"
+msgid "Kautšuk"
+msgstr "Rubber"
+
+msgctxt "wardrobe"
+msgid "Keep"
+msgstr "Cloak"
+
+msgctxt "wardrobe"
+msgid "Keraamika"
+msgstr "Pottery"
+
+msgctxt "wardrobe"
+msgid "Kiiludega pikk kuub"
+msgstr "Long gored tunic"
+
+msgctxt "wardrobe"
+msgid "Kiiludega seelik"
+msgstr "Gored skirt"
+
+msgctxt "wardrobe"
+msgid "Kiiver"
+msgstr "Hard hat"
+
+msgctxt "wardrobe"
+msgid "Kingad"
+msgstr "Shoes"
+
+msgctxt "wardrobe"
+msgid "Kirivöö"
+msgstr "Patterned sash"
+
+msgctxt "wardrobe"
+msgid "Kitsad püksid"
+msgstr "Fitted trousers"
+
+msgctxt "wardrobe"
+msgid "Kitse karv"
+msgstr "Goat hair"
+
+msgctxt "wardrobe"
+msgid "Kivi"
+msgstr "Stone"
+
+msgctxt "wardrobe"
+msgid "Kiviaeg"
+msgstr "Stone Age"
+
+msgctxt "wardrobe"
+msgid "Kivikirvemehed"
+msgstr "Axeman"
+
+msgctxt "wardrobe"
+msgid "Kiviviskajad"
+msgstr "Slinger"
+
+msgctxt "wardrobe"
+msgid "Kleit"
+msgstr "Dress"
+
+msgctxt "wardrobe"
+msgid "Kohalik värvaine"
+msgstr "Natural pigment"
+
+msgctxt "wardrobe"
+msgid "Kohv"
+msgstr "Coffee"
+
+msgctxt "wardrobe"
+msgid "Kollane (kaselehed)"
+msgstr "Birch-leaf yellow"
+
+msgctxt "wardrobe"
+msgid "Kollane lõng"
+msgstr "Yellow yarn"
+
+msgctxt "wardrobe"
+msgid "Kootud jakk"
+msgstr "Cardigan"
+
+msgctxt "wardrobe"
+msgid "Kootud kampsun"
+msgstr "Sweater"
+
+msgctxt "wardrobe"
+msgid "Korralik"
+msgstr "Well made"
+
+msgctxt "wardrobe"
+msgid "Krae ja kurrutatud kätistega särk"
+msgstr "Shirt"
+
+msgctxt "wardrobe"
+msgid "Kudumisviis"
+msgstr "Weave"
+
+msgctxt "wardrobe"
+msgid "Kuld"
+msgstr "Gold"
+
+msgctxt "wardrobe"
+msgid "Kulumine"
+msgstr "Wear"
+
+msgctxt "wardrobe"
+msgid "Kuub"
+msgstr "Tunic"
+
+msgctxt "wardrobe"
+msgid "Kuub / kleit"
+msgstr "Tunic or dress"
+
+msgctxt "wardrobe"
+msgid "Kuulipildujameeskond"
+msgstr "Machinegun team"
+
+msgctxt "wardrobe"
+msgid "Kuulivest"
+msgstr "Plate carrier"
+
+msgctxt "wardrobe"
+msgid "Käeehted"
+msgstr "Wrist jewellery"
+
+msgctxt "wardrobe"
+msgid "Käesoomus"
+msgstr "Plate arm defences"
+
+msgctxt "wardrobe"
+msgid "Käevõrud"
+msgstr "Bracelets"
+
+msgctxt "wardrobe"
+msgid "Kõvakübar"
+msgstr "Bowler"
+
+msgctxt "wardrobe"
+msgid "Kõõlus / soon"
+msgstr "Sinew"
+
+msgctxt "wardrobe"
+msgid "Köögiviljad"
+msgstr "Vegetables"
+
+msgctxt "wardrobe"
+msgid "Kürassiir"
+msgstr "Cuirassier"
+
+msgctxt "wardrobe"
+msgid "Kütus"
+msgstr "Fuel"
+
+msgctxt "wardrobe"
+msgid "Labane (lõim ja kude vaheldumisi)"
+msgstr "Plain weave"
+
+msgctxt "wardrobe"
+msgid "Lahingukiiver"
+msgstr "Combat helmet"
+
+msgctxt "wardrobe"
+msgid "Laia äärega viltkübar"
+msgstr "Broad-brimmed felt hat"
+
+msgctxt "wardrobe"
+msgid "Laiad püksid"
+msgstr "Trousers"
+
+msgctxt "wardrobe"
+msgid "Laigulise mustriga välivormi jope"
+msgstr "Camouflage jacket"
+
+msgctxt "wardrobe"
+msgid "Laigulise mustriga välivormi püksid"
+msgstr "Camouflage trousers"
+
+msgctxt "wardrobe"
+msgid "Lamellid"
+msgstr "Lamellar plates"
+
+msgctxt "wardrobe"
+msgid "Lauad"
+msgstr "Planks"
+
+msgctxt "wardrobe"
+msgid "Liha"
+msgstr "Meat"
+
+msgctxt "wardrobe"
+msgid "Lihtne"
+msgstr "Basic"
+
+msgctxt "wardrobe"
+msgid "Liibuga kleit"
+msgstr "Bodiced gown"
+
+msgctxt "wardrobe"
+msgid "Liivik"
+msgstr "Bodice"
+
+msgctxt "wardrobe"
+msgid "Lina"
+msgstr "Linen"
+
+msgctxt "wardrobe"
+msgid "Linane alussärk"
+msgstr "Linen chemise"
+
+msgctxt "wardrobe"
+msgid "Linane kangas"
+msgstr "Cloth"
+
+msgctxt "wardrobe"
+msgid "Linane niit"
+msgstr "Linen thread"
+
+msgctxt "wardrobe"
+msgid "Linane peakate"
+msgstr "Headcloth"
+
+msgctxt "wardrobe"
+msgid "Linane särk"
+msgstr "Linen shirt"
+
+msgctxt "wardrobe"
+msgid "Linik"
+msgstr "Headcloth"
+
+msgctxt "wardrobe"
+msgid "Linna kaitsjad"
+msgstr "Militia"
+
+msgctxt "wardrobe"
+msgid "Loobu"
+msgstr "Cancel"
+
+msgctxt "wardrobe"
+msgid "Luu"
+msgstr "Bone"
+
+msgctxt "wardrobe"
+msgid "Luu/kivi"
+msgstr "Bone or stone"
+
+msgctxt "wardrobe"
+msgid "Luuhelmed"
+msgstr "Bone beads"
+
+msgctxt "wardrobe"
+msgid "Lühike nahkkuub"
+msgstr "Short hide coat"
+
+msgctxt "wardrobe"
+msgid "Lühike särk"
+msgstr "Short shirt"
+
+msgctxt "wardrobe"
+msgid "Lühike villane kuub"
+msgstr "Short cote"
+
+msgctxt "wardrobe"
+msgid "Maak"
+msgstr "Ore"
+
+msgctxt "wardrobe"
+msgid "Madar (punane)"
+msgstr "Madder red"
+
+msgctxt "wardrobe"
+msgid "Malev"
+msgstr "Checkerboard"
+
+msgctxt "wardrobe"
+msgid "Mantel hoburaudsõlega"
+msgstr "Cloak brooch"
+
+msgctxt "wardrobe"
+msgid "Marjad"
+msgstr "Berries"
+
+msgctxt "wardrobe"
+msgid "Masinad"
+msgstr "Machines"
+
+msgctxt "wardrobe"
+msgid "Materjal"
+msgstr "Material"
+
+msgctxt "wardrobe"
+msgid "Mees"
+msgstr "Man"
+
+msgctxt "wardrobe"
+msgid "Meistritöö"
+msgstr "Masterwork"
+
+msgctxt "wardrobe"
+msgid "Merevaik"
+msgstr "Amber"
+
+msgctxt "wardrobe"
+msgid "Moodne jalavägi"
+msgstr "Modern infantry"
+
+msgctxt "wardrobe"
+msgid "Morion-kiiver"
+msgstr "Morion"
+
+msgctxt "wardrobe"
+msgid "Motoriseeritud jalavägi"
+msgstr "Motorized"
+
+msgctxt "wardrobe"
+msgid "Musketärid"
+msgstr "Musketeer"
+
+msgctxt "wardrobe"
+msgid "Must lammas"
+msgstr "Black fleece"
+
+msgctxt "wardrobe"
+msgid "Muster"
+msgstr "Pattern"
+
+msgctxt "wardrobe"
+msgid "Mustri suurus"
+msgstr "Pattern scale"
+
+msgctxt "wardrobe"
+msgid "Mähis õlarihmadega"
+msgstr "Shoulder-strapped wrap"
+
+msgctxt "wardrobe"
+msgid "Mähised"
+msgstr "Leg wraps"
+
+msgctxt "wardrobe"
+msgid "Müürilõhkuja"
+msgstr "Battering ram"
+
+msgctxt "wardrobe"
+msgid "Nafta"
+msgstr "Oil"
+
+msgctxt "wardrobe"
+msgid "Nahapael"
+msgstr "Leather thong"
+
+msgctxt "wardrobe"
+msgid "Nahapaelaga ülepiste"
+msgstr "Leather thong overcast"
+
+msgctxt "wardrobe"
+msgid "Nahk"
+msgstr "Leather"
+
+msgctxt "wardrobe"
+msgid "Nahkkingad"
+msgstr "Leather shoes"
+
+msgctxt "wardrobe"
+msgid "Nahkkingad (mokassiinid)"
+msgstr "Moccasins"
+
+msgctxt "wardrobe"
+msgid "Nahkkuub"
+msgstr "Hide coat"
+
+msgctxt "wardrobe"
+msgid "Nahkne kuub"
+msgstr "Hide tunic"
+
+msgctxt "wardrobe"
+msgid "Nahkne niudevöö"
+msgstr "Hide loincloth"
+
+msgctxt "wardrobe"
+msgid "Nahkpõll"
+msgstr "Leather apron"
+
+msgctxt "wardrobe"
+msgid "Nahkrinnaturvis"
+msgstr "Leather cuirass"
+
+msgctxt "wardrobe"
+msgid "Nahksaapad"
+msgstr "Leather boots"
+
+msgctxt "wardrobe"
+msgid "Nahksäärised"
+msgstr "Hide leggings"
+
+msgctxt "wardrobe"
+msgid "Nahktuunika"
+msgstr "Leather tunic"
+
+msgctxt "wardrobe"
+msgid "Nahkvest"
+msgstr "Jerkin"
+
+msgctxt "wardrobe"
+msgid "Nahkvöö"
+msgstr "Leather belt"
+
+msgctxt "wardrobe"
+msgid "Nahkvöö pronkspandlaga"
+msgstr "Belt"
+
+msgctxt "wardrobe"
+msgid "Naine"
+msgstr "Woman"
+
+msgctxt "wardrobe"
+msgid "Naturaalne vill"
+msgstr "Natural wool"
+
+msgctxt "wardrobe"
+msgid "Niin"
+msgstr "Bast fibre"
+
+msgctxt "wardrobe"
+msgid "Niit"
+msgstr "Thread"
+
+msgctxt "wardrobe"
+msgid "Niudevöö"
+msgstr "Loincloth"
+
+msgctxt "wardrobe"
+msgid "Nokamüts"
+msgstr "Flat cap"
+
+msgctxt "wardrobe"
+msgid "Nokkmüts"
+msgstr "Cap"
+
+msgctxt "wardrobe"
+msgid "Nööpidega särk"
+msgstr "Shirt"
+
+msgctxt "wardrobe"
+msgid "Nöörseelik"
+msgstr "Cord skirt"
+
+msgctxt "wardrobe"
+msgid "Paber"
+msgstr "Paper"
+
+msgctxt "wardrobe"
+msgid "Pael / nahariba"
+msgstr "Woven band or leather strip"
+
+msgctxt "wardrobe"
+msgid "Paela laius"
+msgstr "Edging width"
+
+msgctxt "wardrobe"
+msgid "Paela teine värv"
+msgstr "Secondary edging colour"
+
+msgctxt "wardrobe"
+msgid "Paela värv"
+msgstr "Edging colour"
+
+msgctxt "wardrobe"
+msgid "Paksust nahast rüü"
+msgstr "Hide armour"
+
+msgctxt "wardrobe"
+msgid "Pannal / metallosad"
+msgstr "Buckle and fittings"
+
+msgctxt "wardrobe"
+msgid "Parfüüm"
+msgstr "Perfume"
+
+msgctxt "wardrobe"
+msgid "Pargitud nahk"
+msgstr "Tanned hide"
+
+msgctxt "wardrobe"
+msgid "Pastlad"
+msgstr "One-piece hide shoes"
+
+msgctxt "wardrobe"
+msgid "Pastlad ja säärepaelad"
+msgstr "One-piece hide shoes"
+
+msgctxt "wardrobe"
+msgid "Peakate"
+msgstr "Headwear"
+
+msgctxt "wardrobe"
+msgid "Peapael"
+msgstr "Headband"
+
+msgctxt "wardrobe"
+msgid "Pearätt"
+msgstr "Headscarf"
+
+msgctxt "wardrobe"
+msgid "Peidetud õmblus"
+msgstr "Concealed seam"
+
+msgctxt "wardrobe"
+msgid "Piigimees"
+msgstr "Pikeman"
+
+msgctxt "wardrobe"
+msgid "Piiramistorn"
+msgstr "Siege tower"
+
+msgctxt "wardrobe"
+msgid "Pikitriibud / nahaliistud"
+msgstr "Lengthwise stripes or hide strips"
+
+msgctxt "wardrobe"
+msgid "Pikk kuub"
+msgstr "Long tunic"
+
+msgctxt "wardrobe"
+msgid "Pikk mantel"
+msgstr "Long cloak"
+
+msgctxt "wardrobe"
+msgid "Pikk nahkkuub"
+msgstr "Long hide coat"
+
+msgctxt "wardrobe"
+msgid "Pikk rõngasrüü"
+msgstr "Mail hauberk"
+
+msgctxt "wardrobe"
+msgid "Pikk seelik"
+msgstr "Long skirt"
+
+msgctxt "wardrobe"
+msgid "Pikk villane kleit"
+msgstr "Wool kirtle"
+
+msgctxt "wardrobe"
+msgid "Pikk villane rüü"
+msgstr "Long robe"
+
+msgctxt "wardrobe"
+msgid "Pikkade varrukatega pluus"
+msgstr "Long-sleeved blouse"
+
+msgctxt "wardrobe"
+msgid "Pistepiste"
+msgstr "Stitched edging"
+
+msgctxt "wardrobe"
+msgid "Plaatrinnaturvis"
+msgstr "Plate cuirass"
+
+msgctxt "wardrobe"
+msgid "Pleegitud niin"
+msgstr "Bleached bast"
+
+msgctxt "wardrobe"
+msgid "Pluuderpüksid"
+msgstr "Breeches"
+
+msgctxt "wardrobe"
+msgid "Pluus"
+msgstr "Blouse"
+
+msgctxt "wardrobe"
+msgid "Pronks"
+msgstr "Bronze"
+
+msgctxt "wardrobe"
+msgid "Pronksiaeg"
+msgstr "Bronze Age"
+
+msgctxt "wardrobe"
+msgid "Pronksiaja vibukütt"
+msgstr "Bronze archer"
+
+msgctxt "wardrobe"
+msgid "Pronksist rinnaturvis"
+msgstr "Bronze cuirass"
+
+msgctxt "wardrobe"
+msgid "Pronksketasega vöö"
+msgstr "Bronze disc belt"
+
+msgctxt "wardrobe"
+msgid "Pronkskiiver"
+msgstr "Bronze helmet"
+
+msgctxt "wardrobe"
+msgid "Pronkskirvemees"
+msgstr "Bronze axeman"
+
+msgctxt "wardrobe"
+msgid "Pronksodamees"
+msgstr "Bronze spearman"
+
+msgctxt "wardrobe"
+msgid "Pronkspandlaga vöö"
+msgstr "Bronze-buckled belt"
+
+msgctxt "wardrobe"
+msgid "Pronksspiraalid"
+msgstr "Bronze spirals"
+
+msgctxt "wardrobe"
+msgid "Puit"
+msgstr "Wood"
+
+msgctxt "wardrobe"
+msgid "Punane lõng"
+msgstr "Red yarn"
+
+msgctxt "wardrobe"
+msgid "Punane ooker"
+msgstr "Red ochre"
+
+msgctxt "wardrobe"
+msgid "Puudub"
+msgstr "None"
+
+msgctxt "wardrobe"
+msgid "Puuodamehed"
+msgstr "Spearman"
+
+msgctxt "wardrobe"
+msgid "Puuviljad"
+msgstr "Fruit"
+
+msgctxt "wardrobe"
+msgid "Puuvillane särk"
+msgstr "Cotton shirt"
+
+msgctxt "wardrobe"
+msgid "Pähklipruun"
+msgstr "Walnut brown"
+
+msgctxt "wardrobe"
+msgid "Põhivärv"
+msgstr "Main colour"
+
+msgctxt "wardrobe"
+msgid "Põiktriibud"
+msgstr "Crosswise stripes"
+
+msgctxt "wardrobe"
+msgid "Põll"
+msgstr "Apron"
+
+msgctxt "wardrobe"
+msgid "Põlvini kuub"
+msgstr "Coat"
+
+msgctxt "wardrobe"
+msgid "Põlvini villane kuub"
+msgstr "Wool cote"
+
+msgctxt "wardrobe"
+msgid "Pöördkingad"
+msgstr "Turnshoes"
+
+msgctxt "wardrobe"
+msgid "Püksid"
+msgstr "Trousers"
+
+msgctxt "wardrobe"
+msgid "Püksid / säärised"
+msgstr "Trousers or leggings"
+
+msgctxt "wardrobe"
+msgid "Püssimehed"
+msgstr "Rifleman"
+
+msgctxt "wardrobe"
+msgid "Püssirohi"
+msgstr "Gunpowder"
+
+msgctxt "wardrobe"
+msgid "Raam ja needid"
+msgstr "Bands and rivets"
+
+msgctxt "wardrobe"
+msgid "Randmekaitsmed"
+msgstr "Wrist guards"
+
+msgctxt "wardrobe"
+msgid "Raskeratsavägi"
+msgstr "Heavy cavalry"
+
+msgctxt "wardrobe"
+msgid "Ratsalaskur"
+msgstr "Dragoon"
+
+msgctxt "wardrobe"
+msgid "Ratsavägi"
+msgstr "Cavalry"
+
+msgctxt "wardrobe"
+msgid "Rauaaeg"
+msgstr "Iron Age"
+
+msgctxt "wardrobe"
+msgid "Rauaaja vibukütt"
+msgstr "Iron archer"
+
+msgctxt "wardrobe"
+msgid "Rauast kübarkiiver"
+msgstr "Kettle hat"
+
+msgctxt "wardrobe"
+msgid "Raud"
+msgstr "Iron"
+
+msgctxt "wardrobe"
+msgid "Raudmõõgamehed"
+msgstr "Infantry"
+
+msgctxt "wardrobe"
+msgid "Relvad"
+msgstr "Weapons"
+
+msgctxt "wardrobe"
+msgid "Riidest püksid"
+msgstr "Chinos"
+
+msgctxt "wardrobe"
+msgid "Rinnaketid"
+msgstr "Chest chains"
+
+msgctxt "wardrobe"
+msgid "Ristirihmad"
+msgstr "Crossbelts"
+
+msgctxt "wardrobe"
+msgid "Ristiti paelaga (läbitõmme)"
+msgstr "Cross lacing"
+
+msgctxt "wardrobe"
+msgid "Ristvibumees"
+msgstr "Crossbowman"
+
+msgctxt "wardrobe"
+msgid "Rivijalavägi"
+msgstr "Line infantry"
+
+msgctxt "wardrobe"
+msgid "Roheline"
+msgstr "Green"
+
+msgctxt "wardrobe"
+msgid "Rombid"
+msgstr "Diamonds"
+
+msgctxt "wardrobe"
+msgid "Rombipael"
+msgstr "Diamond band"
+
+msgctxt "wardrobe"
+msgid "Rombitoimne"
+msgstr "Diamond twill"
+
+msgctxt "wardrobe"
+msgid "Ruuduline"
+msgstr "Plaid"
+
+msgctxt "wardrobe"
+msgid "Ruuduline seelik"
+msgstr "Plaid skirt"
+
+msgctxt "wardrobe"
+msgid "Rätsepa maja · %s"
+msgstr "Tailor’s workshop · %s"
+
+msgctxt "wardrobe"
+msgid "Rõngad"
+msgstr "Mail rings"
+
+msgctxt "wardrobe"
+msgid "Rõngaskapuuts"
+msgstr "Mail coif"
+
+msgctxt "wardrobe"
+msgid "Rõngassärk"
+msgstr "Mail shirt"
+
+msgctxt "wardrobe"
+msgid "Rüütel"
+msgstr "Knight"
+
+msgctxt "wardrobe"
+msgid "Salpeeter"
+msgstr "Saltpeter"
+
+msgctxt "wardrobe"
+msgid "Sama kulumine kõigile rõivastele"
+msgstr "Apply wear to the whole outfit"
+
+msgctxt "wardrobe"
+msgid "Savi"
+msgstr "Clay"
+
+msgctxt "wardrobe"
+msgid "Seelik / niudevöö"
+msgstr "Skirt or loincloth"
+
+msgctxt "wardrobe"
+msgid "Selles pesas pole rõivast. Vali loendist rõivas."
+msgstr "Choose a garment from the list."
+
+msgctxt "wardrobe"
+msgid "Siid"
+msgstr "Silk"
+
+msgctxt "wardrobe"
+msgid "Siidkangas"
+msgstr "Silk cloth"
+
+msgctxt "wardrobe"
+msgid "Siksak (kirjatud pael)"
+msgstr "Zigzag woven band"
+
+msgctxt "wardrobe"
+msgid "Sile (ilma detailita)"
+msgstr "Smooth"
+
+msgctxt "wardrobe"
+msgid "Sinine lõng"
+msgstr "Blue yarn"
+
+msgctxt "wardrobe"
+msgid "Soomused"
+msgstr "Scales"
+
+msgctxt "wardrobe"
+msgid "Soomustatud jalaväelane"
+msgstr "Man at arms"
+
+msgctxt "wardrobe"
+msgid "Spiraaltriibud"
+msgstr "Spiral stripes"
+
+msgctxt "wardrobe"
+msgid "Spordijalatsid"
+msgstr "Sneakers"
+
+msgctxt "wardrobe"
+msgid "Suurkiiver"
+msgstr "Great helm"
+
+msgctxt "wardrobe"
+msgid "Särk"
+msgstr "Shirt"
+
+msgctxt "wardrobe"
+msgid "Säärepaelad"
+msgstr "Leg ties"
+
+msgctxt "wardrobe"
+msgid "Säärised"
+msgstr "Leggings"
+
+msgctxt "wardrobe"
+msgid "Säärsaapad"
+msgstr "Boots"
+
+msgctxt "wardrobe"
+msgid "Sõba"
+msgstr "Woven wrap"
+
+msgctxt "wardrobe"
+msgid "Sõidukid"
+msgstr "Vehicles"
+
+msgctxt "wardrobe"
+msgid "Sõjalaev"
+msgstr "Warship"
+
+msgctxt "wardrobe"
+msgid "Sõjavanker"
+msgstr "Chariot"
+
+msgctxt "wardrobe"
+msgid "Sõjaväesaapad"
+msgstr "Army boots"
+
+msgctxt "wardrobe"
+msgid "Sõlg"
+msgstr "Brooch"
+
+msgctxt "wardrobe"
+msgid "Süsi"
+msgstr "Coal"
+
+msgctxt "wardrobe"
+msgid "T-särk"
+msgstr "T-shirt"
+
+msgctxt "wardrobe"
+msgid "Tagapiste"
+msgstr "Backstitch"
+
+msgctxt "wardrobe"
+msgid "Tahutud kivi"
+msgstr "Cutstone"
+
+msgctxt "wardrobe"
+msgid "Taimne kiud"
+msgstr "Textile fibre"
+
+msgctxt "wardrobe"
+msgid "Tammekoor"
+msgstr "Oak bark"
+
+msgctxt "wardrobe"
+msgid "Tankitõrjerühm"
+msgstr "Rocket team"
+
+msgctxt "wardrobe"
+msgid "Tanu"
+msgstr "Coif"
+
+msgctxt "wardrobe"
+msgid "Teine värv"
+msgstr "Secondary colour"
+
+msgctxt "wardrobe"
+msgid "Teksapüksid"
+msgstr "Jeans"
+
+msgctxt "wardrobe"
+msgid "Telli rõivad"
+msgstr "Order outfits"
+
+msgctxt "wardrobe"
+msgid "Tepitud"
+msgstr "Quilting"
+
+msgctxt "wardrobe"
+msgid "Teras"
+msgstr "Steel"
+
+msgctxt "wardrobe"
+msgid "Teraviljatoit"
+msgstr "Bread"
+
+msgctxt "wardrobe"
+msgid "Tina"
+msgstr "Tin"
+
+msgctxt "wardrobe"
+msgid "Toimne / kiper (2/2)"
+msgstr "2/2 twill"
+
+msgctxt "wardrobe"
+msgid "Toornahk"
+msgstr "Raw hide"
+
+msgctxt "wardrobe"
+msgid "Toorvill"
+msgstr "Raw wool"
+
+msgctxt "wardrobe"
+msgid "Tornikaitsja"
+msgstr "Stone guard"
+
+msgctxt "wardrobe"
+msgid "Transpordilaev"
+msgstr "Transport"
+
+msgctxt "wardrobe"
+msgid "Triibuline rahvaseelik"
+msgstr "Striped skirt"
+
+msgctxt "wardrobe"
+msgid "Triibuline seelik"
+msgstr "Striped skirt"
+
+msgctxt "wardrobe"
+msgid "Triibuline villane kleit"
+msgstr "Striped kirtle"
+
+msgctxt "wardrobe"
+msgid "Tume nahk"
+msgstr "Dark hide"
+
+msgctxt "wardrobe"
+msgid "Tumepunane"
+msgstr "Deep red"
+
+msgctxt "wardrobe"
+msgid "Tumesinine"
+msgstr "Dark blue"
+
+msgctxt "wardrobe"
+msgid "Täpid"
+msgstr "Spots"
+
+msgctxt "wardrobe"
+msgid "Vaheldumisi (helmed)"
+msgstr "Alternating beads"
+
+msgctxt "wardrobe"
+msgid "Vaid (sinine)"
+msgstr "Woad blue"
+
+msgctxt "wardrobe"
+msgid "Vaipseelik"
+msgstr "Wrap skirt"
+
+msgctxt "wardrobe"
+msgid "Valged vormipüksid"
+msgstr "White trousers"
+
+msgctxt "wardrobe"
+msgid "Valgendamata lina"
+msgstr "Unbleached linen"
+
+msgctxt "wardrobe"
+msgid "Vamss"
+msgstr "Doublet"
+
+msgctxt "wardrobe"
+msgid "Vankrid"
+msgstr "Carts"
+
+msgctxt "wardrobe"
+msgid "Vapikuub"
+msgstr "Livery surcoat"
+
+msgctxt "wardrobe"
+msgid "Varajane ratsavägi (vana üksus)"
+msgstr "Bronze cavalry"
+
+msgctxt "wardrobe"
+msgid "Varane kiviviskemasin"
+msgstr "Bronze catapult"
+
+msgctxt "wardrobe"
+msgid "Varrukateta pealiskleit"
+msgstr "Sideless gown"
+
+msgctxt "wardrobe"
+msgid "Varrukateta pealiskuub"
+msgstr "Surcoat"
+
+msgctxt "wardrobe"
+msgid "Vask"
+msgstr "Copper"
+
+msgctxt "wardrobe"
+msgid "Vatitikkimisega kuub"
+msgstr "Gambeson"
+
+msgctxt "wardrobe"
+msgid "Vesi"
+msgstr "Water"
+
+msgctxt "wardrobe"
+msgid "Vest"
+msgstr "Waistcoat"
+
+msgctxt "wardrobe"
+msgid "Vibukütid"
+msgstr "Archer"
+
+msgctxt "wardrobe"
+msgid "Viikingi püksid"
+msgstr "Viking pants"
+
+msgctxt "wardrobe"
+msgid "Viikingi rõngasrüüga kuub"
+msgstr "Viking tunic"
+
+msgctxt "wardrobe"
+msgid "Viikingi saapad"
+msgstr "Viking boots"
+
+msgctxt "wardrobe"
+msgid "Vili"
+msgstr "Grain"
+
+msgctxt "wardrobe"
+msgid "Vill"
+msgstr "Wool"
+
+msgctxt "wardrobe"
+msgid "Villane kangas"
+msgstr "Wool cloth"
+
+msgctxt "wardrobe"
+msgid "Villane kuub"
+msgstr "Wool tunic"
+
+msgctxt "wardrobe"
+msgid "Villane lõng"
+msgstr "Wool yarn"
+
+msgctxt "wardrobe"
+msgid "Villane mantel"
+msgstr "Wool mantle"
+
+msgctxt "wardrobe"
+msgid "Villane müts"
+msgstr "Wool cap"
+
+msgctxt "wardrobe"
+msgid "Villane peapael"
+msgstr "Wool headband"
+
+msgctxt "wardrobe"
+msgid "Villane pintsak"
+msgstr "Wool jacket"
+
+msgctxt "wardrobe"
+msgid "Villane pluus"
+msgstr "Wool blouse"
+
+msgctxt "wardrobe"
+msgid "Villane põlvseelik"
+msgstr "Kilt"
+
+msgctxt "wardrobe"
+msgid "Villane seelik"
+msgstr "Wool skirt"
+
+msgctxt "wardrobe"
+msgid "Villane suurrätt"
+msgstr "Wool shawl"
+
+msgctxt "wardrobe"
+msgid "Villane särk"
+msgstr "Wool shirt"
+
+msgctxt "wardrobe"
+msgid "Villane vildikübar"
+msgstr "Felt cap"
+
+msgctxt "wardrobe"
+msgid "Villased püksid"
+msgstr "Wool trousers"
+
+msgctxt "wardrobe"
+msgid "Villased püksid traksidega"
+msgstr "Trousers with braces"
+
+msgctxt "wardrobe"
+msgid "Villased sukad"
+msgstr "Stockings"
+
+msgctxt "wardrobe"
+msgid "Villased sukkpüksid"
+msgstr "Wool hose"
+
+msgctxt "wardrobe"
+msgid "Vilt"
+msgstr "Felt"
+
+msgctxt "wardrobe"
+msgid "Viltmüts"
+msgstr "Felt cap"
+
+msgctxt "wardrobe"
+msgid "Vintraudne suurtükk"
+msgstr "Industrial artillery"
+
+msgctxt "wardrobe"
+msgid "Vormikuub"
+msgstr "Livery coat"
+
+msgctxt "wardrobe"
+msgid "Vormimüts"
+msgstr "Kepi"
+
+msgctxt "wardrobe"
+msgid "Vägede värvi kuub"
+msgstr "Livery tunic"
+
+msgctxt "wardrobe"
+msgid "Vägede värvi käepael"
+msgstr "Livery armband"
+
+msgctxt "wardrobe"
+msgid "Vägede värvi vamss"
+msgstr "Livery doublet"
+
+msgctxt "wardrobe"
+msgid "Vägede värvi vööpael"
+msgstr "Livery sash"
+
+msgctxt "wardrobe"
+msgid "Välisuurtükk"
+msgstr "Field cannon"
+
+msgctxt "wardrobe"
+msgid "Värvitaimed"
+msgstr "Dyes"
+
+msgctxt "wardrobe"
+msgid "Vääriskivid"
+msgstr "Gems"
+
+msgctxt "wardrobe"
+msgid "Vöö"
+msgstr "Belt"
+
+msgctxt "wardrobe"
+msgid "Vöö ja kukkur"
+msgstr "Belt and purse"
+
+msgctxt "wardrobe"
+msgid "Vöö ja nuga"
+msgstr "Belt with utility knife"
+
+msgctxt "wardrobe"
+msgid "Vürtsid"
+msgstr "Spices"
+
+msgctxt "wardrobe"
+msgid "Äärepael"
+msgstr "Edging"
+
+msgctxt "wardrobe"
+msgid "Õlakeep"
+msgstr "Shoulder cape"
+
+msgctxt "wardrobe"
+msgid "Õlarätt"
+msgstr "Shawl"
+
+msgctxt "wardrobe"
+msgid "Õlgkübar"
+msgstr "Straw hat"
+
+msgctxt "wardrobe"
+msgid "Õlirõivast vihmamantel"
+msgstr "Oilskin coat"
+
+msgctxt "wardrobe"
+msgid "Õmblused"
+msgstr "Seams"
+
+msgctxt "wardrobe"
+msgid "Ühest nahast kuub"
+msgstr "Single-hide coat"
+
+msgctxt "wardrobe"
+msgid "Ühevärviline"
+msgstr "Solid"
+
+msgctxt "wardrobe"
+msgid "Üleriie"
+msgstr "Outerwear"
+
+msgctxt "wardrobe"
+msgid "Üleservapiste"
+msgstr "Whipstitch"
+
+msgctxt "wardrobe"
+msgid "Šako"
+msgstr "Shako"
+
+msgctxt "wardrobe"
+msgid "Šokolaad"
+msgstr "Chocolate"

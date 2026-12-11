@@ -69,12 +69,12 @@ static func missing_text(stock: Dictionary,cost: Dictionary) -> String:
 	var names:=PackedStringArray()
 	for key in cost:
 		if float(stock.get(key,0))+0.00001<float(cost[key]):
-			names.append("%s %.1f"%[DATA.data.resource_names.get(key,key),float(cost[key])-float(stock.get(key,0))])
+			names.append("%s %.1f"%[preload("res://scripts/wardrobe_text.gd").label(DATA.data.resource_names.get(key,key)),float(cost[key])-float(stock.get(key,0))])
 	return ", ".join(names)
 
 static func cost_text(cost: Dictionary) -> String:
 	var parts:=PackedStringArray()
-	for key in cost:parts.append("%s %.1f"%[DATA.data.resource_names.get(key,key),float(cost[key])])
+	for key in cost:parts.append("%s %.1f"%[preload("res://scripts/wardrobe_text.gd").label(DATA.data.resource_names.get(key,key)),float(cost[key])])
 	return " · ".join(parts)
 
 static func add_stock(stock: Dictionary,key: String,amount: float,cap: float) -> void:
