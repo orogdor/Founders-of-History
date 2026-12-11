@@ -16,6 +16,14 @@ const BONES:={"B":["body","hips"],"C":["chest"],"H":["head"],"UR":["upperArm_R"]
 const UPPER:=["C","H","UR","FR","HR","UL","FL","HL"]
 const ATTACK_LENGTH:=0.72
 const GUARD_LENGTH:=0.62
+## Pikkade relvade kandmine kõndides (käte asend; jalad ja keha mudeli enda kõnnist):
+## piik ja hellebard püsti õlal, oda püsti, püss õlal.
+const CARRY:={
+	"pike":{"aim":[Vector3(-0.16,0.02,0.12),Vector3(0.0,1.0,-0.1)],"twohand":-0.32},
+	"polearm":{"aim":[Vector3(-0.16,0.0,0.14),Vector3(0.0,1.0,-0.04)],"twohand":-0.3},
+	"spear":{"aim":[Vector3(-0.14,-0.1,0.16),Vector3(0.0,1.0,0.12)]},
+	"gun":{"aim":[Vector3(-0.2,0.24,0.02),Vector3(0.0,0.72,-0.7)]},
+}
 ## Kaugrelva uuesti laadimine pärast lasku (vibu: uus nool, amb: vinnastamine, püss: laadimisvarras).
 const RELOAD_LENGTHS:={"bow":1.1,"crossbow":1.5,"gun":1.8}
 const FPS:=30.0
@@ -342,6 +350,30 @@ const NOCK_WINDOWS:={1:[0.1,0.53],2:[0.06,0.29],3:[0.12,0.5]}
 ## Heiteoda: vise lahkub käest (rünnaku number -> aeg); oda ilmub tagasi klipi lõpus (uus kimbust).
 const THROW_RELEASE:={1:0.4,3:0.34}
 
+static func carry_clip(family: String) -> String:
+	return "arms/%s_carry" % family
+
+## Kandekõnd: mudeli enda "walk" klipp, kus käed hoiavad relva kandeasendis.
+static func add_carry(library: AnimationLibrary,walk: Animation,skeleton: Skeleton3D,path: String,families: Array) -> void:
+	var rig:=rig_of(skeleton)
+	for family in families:
+		if not CARRY.has(family) or library.has_animation(family+"_carry"):continue
+		var pose:=solve(resolve(stance(family),CARRY[family].merged({"twohand":null} if not CARRY[family].has("twohand") else {})),rig)
+		var anim:=walk.duplicate(true) as Animation
+		anim.loop_mode=Animation.LOOP_LINEAR
+		var arms:=["UR","FR","HR"]
+		if pose.has("twohand"):arms.append_array(["UL","FL","HL"])
+		for short in arms:
+			var bone_name: String=BONES[short][0]
+			var bone:=skeleton.find_bone(bone_name)
+			if bone<0:continue
+			var track:=anim.find_track(NodePath(path+":"+bone_name),Animation.TYPE_ROTATION_3D)
+			if track>=0:anim.remove_track(track)
+			track=anim.add_track(Animation.TYPE_ROTATION_3D);anim.track_set_path(track,NodePath(path+":"+bone_name))
+			var q:=Basis.from_euler((pose.get(short,Vector3.ZERO) as Vector3)*(PI/180.0)).get_rotation_quaternion()
+			anim.rotation_track_insert_key(track,0.0,q);anim.rotation_track_insert_key(track,anim.length,q)
+		library.add_animation(family+"_carry",anim)
+
 static func ready_clip(family: String) -> String:
 	return "arms/%s_ready" % family
 const READY_LENGTH:=1.3
@@ -376,6 +408,7 @@ static func install(model: Node3D,skeleton: Skeleton3D,mounted: bool,families: A
 	var key:="%s|%s|%s" % [signature(skeleton,path,mounted),",".join(wanted),skeleton.get_bone_count()]
 	if not libraries.has(key):
 		libraries[key]=build_library(skeleton,path,mounted,wanted)
+		if not mounted and player.has_animation("walk"):add_carry(libraries[key],player.get_animation("walk"),skeleton,path,wanted)
 	if not player.has_animation_library("arms"):player.add_animation_library("arms",libraries[key])
 	model.set_meta("arsenal_player",player)
 	return player

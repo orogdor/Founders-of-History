@@ -467,6 +467,12 @@ func animate_arms(key: String,man: Dictionary,unit: Dictionary,hurt: bool) -> bo
  elif not hurt and not foe.is_empty() and distance>=0.0 and distance<4.5 and not man.get("moving",false):
   # löökide vahel valvel (relvatüübi ootepoos), mitte tavaline seismine
   stamp="ready";clip=Moves.ready_clip(family)
+ # pikad relvad kõndides õlal/püsti (jalad mudeli enda kõnnist); joostes ja taganedes tavaline jooks
+ if clip.is_empty() and man.get("moving",false) and not man.get("routing",false) and not unit.get("routing",false) and unit.get("formation")!="charge" and player.has_animation(Moves.carry_clip(family)):
+  stamp="carry";clip=Moves.carry_clip(family)
+  model.set_meta("soldier_anim","walk")
+  if animation_state.get(key)!=clip+"@"+stamp:animation_state[key]=clip+"@"+stamp;player.play(clip,0.2)
+  return true
  if clip.is_empty() or not player.has_animation(clip):
   if model.has_meta("arsenal_player_own") and player.is_playing():player.stop()
   return false

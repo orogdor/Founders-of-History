@@ -63,7 +63,9 @@ func triangles(model: Node) -> int:
 	return n
 
 func peak(family: String,action: String,number: int) -> float:
+	if action=="carry":return 0.3
 	var keys: Array=Moves.FAMILIES[family][action][number-1]
+	if action=="carry":return 0.3
 	if action=="reload":return float(keys[1][0])
 	return float(keys[mini(1,keys.size()-1)][0]) if action=="attack" else float(keys[0][0])+0.08
 
@@ -103,6 +105,7 @@ func run() -> void:
 		var row:=Node3D.new();w.add_child(row)
 		var poses:=[["",0,"ready"],["attack",1,"attack 1"],["attack",2,"attack 2"],["attack",3,"attack 3"],["guard",1,"guard 1"],["guard",2,"guard 2"]]
 		if Moves.FAMILIES[family].has("reload"):poses.append(["reload",1,"reload"])
+		if Moves.CARRY.has(family):poses.append(["carry",0,"carry"])
 		var models: Array=[]
 		for i in poses.size():
 			var m:=soldier(kind,weapon,row,i*7+3)
@@ -112,7 +115,7 @@ func run() -> void:
 		await process_frame
 		for i in poses.size():
 			var m: Node3D=models[i];var player: AnimationPlayer=m.get_meta("arsenal_player")
-			var name:=Moves.clip(family,"attack",1) if poses[i][0]=="" else Moves.clip(family,poses[i][0],poses[i][1])
+			var name:=Moves.clip(family,"attack",1) if poses[i][0]=="" else Moves.carry_clip(family) if poses[i][0]=="carry" else Moves.clip(family,poses[i][0],poses[i][1])
 			check(player.has_animation(name),family+": klipp "+name)
 			check(player.has_animation(Moves.ready_clip(family)),family+": valveloleku klipp")
 			if not player.has_animation(name):continue
@@ -128,7 +131,7 @@ func run() -> void:
 			var wide:=spacing(family,kind)*6.0
 			# alla 40 m (lähivaate inimene ja relv); kaugemal näidatakse sõduri lihtsat kaugkeha
 			cam.position=Vector3(0,2.4 if mounted else 1.7,minf(wide*1.5,34.0));cam.look_at(Vector3(0,1.5 if mounted else 1.0,0))
-			label.text="%s — %s (%s): ready · attack 1-3 · guard 1-2%s" % [family,Arsenal.WEAPONS[weapon].name,kind," · reload" if poses.size()>6 else ""]
+			label.text="%s — %s (%s): ready · attack 1-3 · guard 1-2%s%s" % [family,Arsenal.WEAPONS[weapon].name,kind," · reload" if Moves.FAMILIES[family].has("reload") else ""," · carry" if Moves.CARRY.has(family) else ""]
 			await process_frame;await process_frame;await process_frame
 			var img:=root.get_texture().get_image();img.convert(Image.FORMAT_RGB8)
 			img.save_png("%s/relvad_%s.png" % [out_dir,family]);print("PILT ",family)

@@ -63,6 +63,7 @@ Liigutused küpsetatakse üks kord iga luustiku ja relvatüübi kohta AnimationP
 
 - Rünnak algab sõduri `attackTime` ajal. Variant valitakse löögi järgi ja kaugrelvadel kauguse järgi: kaugel lastakse, lähedal (alla 3,4 m) kasutatakse tääki, tagumikku või torget.
 - Kui vastane lööb lähemalt kui 4,5 m, teeb sõdur ühe kahest kaitsest. Lähivõitlusrelvadega tõrjel lööb relva või kilbi kohal korraks sädemeid (`battle_effects.clash`). Ka iga kolmanda tabamuse peale tuleb kaitseliigutus, ülejäänud tabamuste peale on endine võpatus.
+- Kõndides kantakse pikki relvi (oda, piik, hellebard, püss) püsti või õlal. Jalad ja keha liiguvad mudeli enda kõnnist, käed hoiavad relva (`<tüüp>_carry`). Joostes ja taganedes jääb tavaline jooks.
 - Pärast lasku laeb kaugrelva kasutaja uuesti: vibukütt võtab nooletupest uue noole, ammukütt vinnastab ammu jalaga jalusel ja musketär lükkab laadimisvarda suudmesse (`<tüüp>_reload_1`, kui vastane pole lähivõitluses).
 - Löökide vahel, kui vastane on lähemal kui 4,5 m ja sõdur seisab, on ta valvel: relvatüübi ootepoos, kerge hingamine ja raskuse nihe (`<tüüp>_ready`, kordub).
 - Riietatud lähisõdur järgib relvaliigutust terve kehaga (`soldier_anim` = `combat`).
