@@ -46,6 +46,7 @@ const ROUTINES:={
 	"study":[["activity_study",3],["talk",1],["activity_study",2],["yes",0.6]],
 	"trade":[["activity_trade",2],["talk",1],["yes",0.6],["interact",1],["activity_trade",1]],
 	"talk":[["talk",2],["yes",0.6],["talk",1],["idle_no",0.5],["idle_arms",0.7],["talk",1]],
+	"bench":[["sit",1]],
 	"sit":[["activity_sit_ground",3],["activity_sit_knees",2],["activity_sit_ground",2]],
 	"eat":[["activity_sit_eat",3],["activity_sit_ground",1],["activity_sit_eat",2]],
 	"play":[["dance",3],["throw",1],["yes",0.6],["dance",2],["idle_no",0.4]],
@@ -66,9 +67,9 @@ const ROUTINES:={
 const IDLE_ROUTINE:=[["",3],["idle_no",1],["",2],["idle_arms",0.8]]
 const CHILD_IDLE_ROUTINE:=[["",2],["idle_no",1],["dance",1],["",2]]
 ## Tegevusse sisenemine: enne korduvat klippi mängitakse üleminek (istuma laskumine).
-const ENTER:={"sit":"activity_sit_ground_down","eat":"activity_sit_ground_down"}
+const ENTER:={"bench":"sit_down","sit":"activity_sit_ground_down","eat":"activity_sit_ground_down"}
 ## Tegevusest väljumine paigal seistes (istumisest püsti tõusmine).
-const EXIT:={"sit":"activity_sit_ground_up","eat":"activity_sit_ground_up"}
+const EXIT:={"bench":"sit_up","sit":"activity_sit_ground_up","eat":"activity_sit_ground_up"}
 ## Žestid, mis algavad alati algusest (korduvad tööklipid algavad inimese oma kohast).
 const GESTURES:=["pick_up","yes","idle_no","throw","shield_bash","sword_a","sword_b","sword_c","sword_attack","sword_block",
 	"fix_kneel","push","hold_up","interact"]

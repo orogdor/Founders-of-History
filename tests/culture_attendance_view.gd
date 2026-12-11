@@ -59,11 +59,15 @@ func run()->void:
 		if V.Humans.is_real(a.figure):real_bodies+=1
 		if seen.has(a.resident):bad+=1
 		seen[a.resident]=true
-		if a.activity=="performance" and a.root.visible and a.motion.state_action=="sit" and a.motion.look_point!=null:seated+=1
+		if a.activity=="performance" and a.root.visible and a.motion.state_action=="bench" and a.motion.look_point!=null:
+			var seat:=R.Attendance.Layout.seat(life.cultureGuestsV1[str(a.resident)].seat)
+			var expected:=Vector3(16.+seat.x,.3+seat.y-.48,16.+seat.z)
+			if a.root.position.distance_to(expected)<.02 and a.motion.current_clip=="sit":seated+=1
 		if a.activity=="fair" and a.root.visible and a.motion.state_action=="talk":market+=1
 		if a.resident==int(life.cultureStorytellerV1.id):
 			print("PRESENTER activity=",a.activity," pose=",a.motion.state_action," clip=",a.motion.current_clip," facing=",a.motion.look_point)
-			host_ok=a.activity=="work" and a.root.visible and a.motion.state_action=="talk" and a.motion.look_point!=null
+			var on_stage:bool=a.root.position.distance_to(Vector3(16.,.3,16.)+R.Attendance.Layout.STAGE)<.02
+			host_ok=on_stage and a.activity=="work" and a.root.visible and a.motion.state_action=="talk" and a.motion.look_point!=null
 	if v.actors.size()>12 or real_bodies!=v.actors.size() or seated!=5 or market!=5 or not host_ok:bad+=1
 	print("NATIVE_EVENT_ACTORS slots=",v.actors.size()," seated=",seated," market=",market," genuine humanoids=",real_bodies," individual ids=",seen.size()," failures=",bad)
 	h.free();quit(1 if bad else 0)

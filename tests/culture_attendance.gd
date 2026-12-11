@@ -79,7 +79,7 @@ func _initialize()->void:
 	if not teller.is_empty():
 		var person:Dictionary=life.people[int(teller.index)]
 		var focus:Variant=R.Attendance.audience_focus(person,life,390.)
-		check(focus is Vector2 and focus.distance_to(R.Attendance.pos(teller.door))<8.,"The real storyteller faces the audience who actually arrived")
+		check(focus is Vector2 and focus.distance_to(Vector2(16.,18.5))<2.5,"The real storyteller faces the audience who actually arrived")
 		check(R.routine(person,life,390.).activity=="work","Storytelling leaves the existing shift and workplace unchanged")
 		check(R.Attendance.audience_focus(life.people[int(guests.keys()[0])],life,390.)==null,"A spectator cannot become a second storyteller")
 	var real_guests:Dictionary=life.cultureGuestsV1.duplicate(true)
@@ -113,8 +113,18 @@ func _initialize()->void:
 	var venues:=R.Attendance.venues(city,{"showLeft":44.},700.)
 	var entry:=R.Navigation.door(outside)
 	check(venues.has("performance") and R.Attendance.pos(venues.performance.door).is_equal_approx(Vector2(225.+entry.x,entry.z)),"A staffed district theatre uses the rotated real door; inadequate staffing is skipped")
+	var district_nav:=R.Navigation.new(-110,-90,221,181,func(_x,_z):return true)
+	district_nav.rebuild([outside],[])
+	for i in R.Attendance.CAP_PER_VENUE:
+		var g:=R.Attendance.guest("performance",venues.performance,i)
+		var spot:=R.Attendance.pos(g.goal)-Vector2(225,0)
+		var local:=(spot-Vector2(outside.x,outside.z)).rotated(outside.buildingRotationV228)
+		var bench:=R.Attendance.Layout.seat(i)
+		check(local.distance_to(Vector2(bench.x,bench.z))<.001,"Rotated district seat lies on its bench")
+		var cell:=district_nav.index(roundi(spot.x),roundi(spot.y))
+		check(district_nav.is_open(spot.x,spot.y) and district_nav.site_mask[cell]==0 and district_nav.walk_route(entry,{"x":spot.x,"z":spot.y})!=null,"Interior seat is reachable and reserved against construction")
 	var lamps:=LightSetup.locations(bs,true,2)
 	check(lamps.filter(func(s):return s.kind=="theater").size()>=1 and lamps.size()<=22,"Theater and market use existing bounded entrance fixtures")
-	check(View.ACTIONS.fair=="talk" and View.ACTIONS.performance=="sit","The view has social and seated spectator poses")
+	check(View.ACTIONS.fair=="talk" and View.ACTIONS.performance=="bench","The view has social and seated spectator poses")
 	print("CULTURE_ATTENDANCE checks=",checks," failures=",failures," arrived=",seated," crowd split=",acts)
 	quit(1 if failures>0 else 0)

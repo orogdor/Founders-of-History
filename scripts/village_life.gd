@@ -11,7 +11,7 @@ const HUMAN=preload("res://assets/people/human_far.glb")
 const GUARD=preload("res://assets/people/spearman_v262.glb")
 const Humans=preload("res://scripts/human_factory.gd")
 const HOMES:=[Vector2(-15,-15),Vector2(14,-16),Vector2(0,16),Vector2(-17,13),Vector2(17,12),Vector2(-9,18),Vector2(19,-3),Vector2(-21,0),Vector2(9,-17),Vector2(5,19)]
-const ACTIONS:={"fair":"talk","performance":"sit","fetch_water":"carry","learn":"sit","family":"talk","chat":"talk","work":"build","carry":"carry","sit":"sit","rest":"sit","eat":"eat","play":"play","celebrate":"play","guard":"guard","idle":"sit","hungry":"sit","waiting":"sit"}
+const ACTIONS:={"fair":"talk","performance":"bench","fetch_water":"carry","learn":"sit","family":"talk","chat":"talk","work":"build","carry":"carry","sit":"sit","rest":"sit","eat":"eat","play":"play","celebrate":"play","guard":"guard","idle":"sit","hungry":"sit","waiting":"sit"}
 const Residents = preload("res://scripts/settlement_residents.gd")
 const Diplomacy = preload("res://scripts/diplomacy_rules.gd")
 var site: Dictionary = {}
@@ -282,18 +282,18 @@ func _process(delta: float) -> void:
 		var act: String
 		var goal: Vector2
 		var stage: Variant=null
-		var telling:=false
+		var plan:Dictionary={}
 		if not site.is_empty():
 			if i>=site.residentLife.people.size():
 				actor.root.visible=false
 				continue
 			person=site.residentLife.people[i]
-			var plan:=Residents.routine(person,site.residentLife,time)
+			plan=Residents.routine(person,site.residentLife,time)
 			act="panic" if threat else str(plan.activity)
 			if act=="performance":stage=Vector2(plan.face)-tile_offset
 			elif act=="work" and person.get("jobKind","")=="theater":
 				var spectators:Variant=Residents.Attendance.audience_focus(person,site.residentLife,time)
-				if spectators!=null:stage=Vector2(spectators)-tile_offset;telling=true
+				if spectators!=null:stage=Vector2(spectators)-tile_offset
 			goal=(Residents.home_for(person,site.residentLife) if threat else Vector2(plan.goal))-tile_offset
 			# The physical farmhand, hunter or craftsperson is this resident
 			# while on duty. Keep a single visible body and a single location.
@@ -363,6 +363,7 @@ func _process(delta: float) -> void:
 			if person.activity=="panic":act="panic"
 		actor.position=p;actor.activity=act
 		var remaining:=p.distance_to(actor.get("goal",goal));var moving:=remaining>0.35 and not path.is_empty()
+		var on_place:bool=plan.has("venueCenter") and not moving and p.distance_squared_to(goal)<1.0 and act==plan.activity
 		var root: Node3D=actor.root
 		# Suund antakse inimesele endale (mitte juursõlmele), et HumanMotion saaks pööret sujuvalt teha.
 		if distance>0.1:actor.figure.rotation.y=atan2(target.x-p.x,target.y-p.y)
@@ -370,8 +371,13 @@ func _process(delta: float) -> void:
 		if root.visible:
 			var offset: Vector2=actor.get("standingOffset",Vector2.ZERO)
 			var shown := spacing.claim(p,str(i),p+offset,nav,neighbors)
+			if on_place:shown=goal
 			actor.standingOffset=shown-p
 			var y: float=get_parent().step_support(shown.x,shown.y,root.position.y)
+			if on_place:
+				var center:Vector2=plan.venueCenter-tile_offset
+				var floor_y:float=plan.baseY if plan.has("baseY") else get_parent().step_support(center.x,center.y,root.position.y)
+				y=floor_y+float(plan.rise)
 			root.position=Vector3(shown.x,y,shown.y)
 			root.visible=Terrain.contains_local(shown) and y>0.05
 		if actor.basket!=null:actor.basket.visible=act=="carry"
@@ -392,7 +398,9 @@ func _process(delta: float) -> void:
 		var action:=str(ACTIONS.get(act,""))
 		if act=="work":
 			action=str({"lumber":"chop","quarry":"mine","mine":"mine","farm":"farm","study":"sit","market":"talk","merchant_house":"talk","watchtower":"guard","barracks":"train"}.get(person.get("jobKind",""),"build"))
-		if telling and remaining<=1.5:action="talk"
+		if plan.has("venueCenter"):
+			if not on_place:action=""
+			elif act=="work":action="talk"
 		if moving:action=""
 		var sewing:=false
 		if act=="work" and person.get("jobKind","")=="tailor" and site_id.begins_with("city:"):

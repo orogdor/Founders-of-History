@@ -1,6 +1,7 @@
 extends RefCounted
 ## Pure simulation projection: existing residents and real venue doors, never a
 ## second population, economic timer, ticket sale or actor spawner.
+const Layout = preload("res://scripts/theater_layout.gd")
 const Culture = preload("res://scripts/city_culture.gd")
 const District = preload("res://scripts/district_context.gd")
 const Nav = preload("res://scripts/local_navigation.gd")
@@ -33,6 +34,11 @@ static func venues(site: Dictionary, culture: Dictionary, now: float) -> Diction
 				var normal := center.direction_to(door)
 				if normal.is_zero_approx(): normal = Vector2.DOWN.rotated(-float(b.get("buildingRotationV228", 0.)))
 				result[spec[0]] = {"door": pack(door), "front": pack(normal), "center": pack(center), "start": now - maxf(0., float(spec[3]) - left), "end": now + left}
+				if spec[0]=="performance":
+					var e:Dictionary=result.performance
+					e.yaw=float(b.get("buildingRotationV228",0.))
+					e.stage=pack(center+Vector2(Layout.STAGE.x,Layout.STAGE.z).rotated(-e.yaw))
+					if b.has("baseY"):e.baseY=b.baseY
 				break
 			if result.has(spec[0]): break
 	return result
@@ -79,9 +85,9 @@ static func refresh(site: Dictionary, life: Dictionary, now: float, base_routine
 			var job: Array = person.get("job", [])
 			var address := pos(events.performance.door)
 			if job.size()==2 and pos(job).is_equal_approx(address.round()):
-				# This is an actual worker at THIS theatre. Their working hours
-				# and position remain entirely under the normal shift scheduler.
-				lead = {"index":index, "id":id, "door":events.performance.door}
+				# A real employee takes the stage during their scheduled shift.
+				lead = events.performance.duplicate()
+				lead.merge({"index":index,"id":id})
 		if returns.has(id) or not free_activity(scheduled): continue
 		here_by_id[id] = Vector2(person.x, person.z)
 		index_by_id[id] = index
@@ -133,6 +139,12 @@ static func refresh(site: Dictionary, life: Dictionary, now: float, base_routine
 	if not returns.is_empty(): life.cultureReturnV1 = returns
 
 static func guest(act: String, e: Dictionary, seat: int) -> Dictionary:
+	if act=="performance":
+		var seat_at:=Layout.seat(seat)
+		var spot:=pos(e.center)+Vector2(seat_at.x,seat_at.z).rotated(-float(e.yaw))
+		var g:=e.duplicate()
+		g.merge({"act":act,"goal":pack(spot),"seat":seat,"rise":seat_at.y-.48})
+		return g
 	var normal := pos(e.front)
 	var side := Vector2(normal.y, -normal.x)
 	# Side groups leave the central public approach open; the back row can
@@ -143,16 +155,25 @@ static func guest(act: String, e: Dictionary, seat: int) -> Dictionary:
 	return {"act": act, "start": e.start, "end": e.end, "door": e.door, "center": e.center, "goal": pack(at), "seat": seat}
 
 static func plan(person: Dictionary, life: Dictionary, now: float, base: Dictionary, home: Vector2) -> Dictionary:
+	var lead:Dictionary=life.get("cultureStorytellerV1",{})
+	if base.activity=="work" and lead.get("id","")==str(int(person.id)) and lead.has("stage") and now>=lead.start and now<lead.end:
+		return venue_plan("work",lead,pos(lead.stage),Layout.STAGE.y)
 	if not free_activity(str(base.activity)): return base
 	var id := str(int(person.id))
 	var g: Dictionary = life.get("cultureGuestsV1", {}).get(id, {})
 	if not g.is_empty() and now + 0.00001 >= float(g.start) and now < float(g.end):
+		if g.has("stage"):return venue_plan(g.act,g,pos(g.goal),g.rise)
 		return {"activity": g.act, "goal": pos(g.goal), "face": pos(g.center)}
 	var trip: Dictionary = life.get("cultureReturnV1", {}).get(id, {})
 	if not trip.is_empty() and now >= float(trip.start) and now < float(trip.end):
 		return {"activity": "family", "goal": home}
 	return base
 
+
+static func venue_plan(act:String, venue:Dictionary, goal:Vector2, rise:float) -> Dictionary:
+	var plan:={"activity":act,"goal":goal,"face":pos(venue.stage),"venueCenter":pos(venue.center),"rise":rise}
+	if venue.has("baseY"):plan.baseY=venue.baseY
+	return plan
 
 static func next_boundary(person: Dictionary, life: Dictionary, now: float, limit: float) -> float:
 	var id := str(int(person.id))
@@ -165,7 +186,7 @@ static func next_boundary(person: Dictionary, life: Dictionary, now: float, limi
 	return limit
 
 ## The on-duty storyteller acknowledges people who actually reached the
-## forecourt, rather than miming at a distant or obstructed crowd.
+## auditorium and settled into their seats.
 static func audience_focus(person: Dictionary, life: Dictionary, now: float) -> Variant:
 	var lead: Dictionary = life.get("cultureStorytellerV1", {})
 	if lead.is_empty() or str(int(person.id)) != lead.id or person.get("jobKind","") != "theater":

@@ -1,6 +1,8 @@
 extends RefCounted
 ## Seven original diorama meshes, batched by finish. +Z is the public approach.
 ## Early courts use the Story Circle plot; a separate Theater unlocks in the Iron Age.
+const Layout = preload("res://scripts/theater_layout.gd")
+var backstage := false
 const PAINT := "res://assets/painted/variants/"
 const BASE_COLOURS := {
 	"oak": "ae8458", "beam": "684a34",
@@ -59,6 +61,7 @@ static func create(kind: String, age: int) -> Node3D:
 	if not meshes.has(period):
 		var maker := new()
 		maker.material_age = period
+		maker.backstage = period >= 4
 		match period:
 			0: maker.stone()
 			1: maker.bronze()
@@ -67,6 +70,8 @@ static func create(kind: String, age: int) -> Node3D:
 			4: maker.renaissance()
 			5: maker.industrial()
 			6: maker.modern()
+		maker.backstage = false
+		if period >= 2: maker.auditorium(period)
 		meshes[period] = maker.bake()
 	var wrapper := Node3D.new()
 	var model := MeshInstance3D.new()
@@ -143,7 +148,10 @@ static func map_mesh(kind: String, age: int) -> ArrayMesh:
 	if not map_meshes.has(period):
 		var maker := new()
 		maker.map_scale = true
+		maker.backstage = period >= 4
 		maker.miniature(period)
+		maker.backstage = false
+		if period >= 2: maker.auditorium(period)
 		map_meshes[period] = maker.bake()
 	return map_meshes[period]
 
@@ -217,7 +225,7 @@ func face(key: String, points: Array[Vector3], outward: Vector3, value: float) -
 	for i in range(1,points.size()-1):
 		var ids := [0,i+1,i] if reverse else [0,i,i+1]
 		for k: int in ids:
-			t.set_normal(norm)
+			t.set_normal(Vector3(norm.x,norm.y,norm.z/.32).normalized() if backstage else norm)
 			var tint := Color(value,value,value,1)
 			if map_scale:
 				tint *= Color(BASE_COLOURS[key])
@@ -225,7 +233,9 @@ func face(key: String, points: Array[Vector3], outward: Vector3, value: float) -
 				tint *= pigment(key,points[k],norm)
 			t.set_color(tint)
 			t.set_uv(Vector2(points[k].x,points[k].z))
-			t.add_vertex(points[k])
+			var vertex := points[k]
+			if backstage: vertex.z = vertex.z*.32-5.45
+			t.add_vertex(vertex)
 
 func pigment(key: String, p: Vector3, norm: Vector3) -> Color:
 	# Hand-painted hue bands are much larger than the normal map. They keep
@@ -481,22 +491,6 @@ func bronze() -> void:
 		disk("dark",Vector3(x,0,-.81),.079,.748,.019,7)
 
 func iron() -> void:
-	var p := Vector3(0,0,-2.07)
-	disk("soil",p,2.53,.145,.43,24,.87)
-	for i in 4:
-		var rr := 3.02+i*.68
-		var high := .32+i*.26
-		for s: Vector2 in [Vector2(-.28,1.48),Vector2(1.66,3.42)]:
-			arc("raw",p,rr,.70,-.34,high,s.x,s.y,9,1.32)
-			arc("ashlar",p,rr+.028,.59,high-.03,high+.11,s.x,s.y,9,1.32,true)
-	for s: Vector2 in [Vector2(-.30,1.45),Vector2(1.69,3.44)]:
-		arc("raw",p,5.17,.29,-.34,1.53,s.x,s.y,12,1.32)
-		arc("ashlar",p,5.20,.36,1.51,1.66,s.x,s.y,12,1.32,true)
-	for i in 6:
-		var a := .02+i*.265
-		for side: float in [-1,1]:
-			var q := p+Vector3(side*cos(a)*5.035,0,sin(a)*6.65)
-			disk("ashlar",q,.17,1.62,1.53,7,1,.94)
 	box("raw",Vector3(0,.12,-4.75),Vector3(8.9,.86,2.34))
 	box("ashlar",Vector3(0,.57,-4.75),Vector3(8.75,.09,2.33))
 	stairs("ashlar",0,-3.18,1.78,4,.146,.21)
@@ -535,13 +529,6 @@ func iron() -> void:
 		var t := d.cross(Vector3.UP)
 		var c := Vector3(0,.222,-1.99)+d*.60
 		face("clay",[c+d*.122,c+t*.049,c-d*.108,c-t*.049],Vector3.UP,.96+.10*cos(i*4.1))
-	# Narrow coping returns catch the light without broadening the terraces.
-	for i in 4:
-		var z:=1.52+i*.68
-		var y:=.23+i*.255
-		for side: float in [-1,1]:
-			box("ashlar",Vector3(side*.50,y,z),Vector3(.13,.092,.23),-side*.14,.96)
-
 func medieval() -> void:
 	box("raw",Vector3(0,.26,-3.86),Vector3(9.48,1.23,4.0))
 	for step in 4:
@@ -558,33 +545,7 @@ func medieval() -> void:
 	bar("beam",Vector3(-4.65,3.8,-2.19),Vector3(4.65,3.8,-2.19),.24,.23)
 	gable("roof",Vector3(0,3.91,-3.82),9.98,4.6,1.52,11)
 	for side: float in [-1,1]:
-		var x := side*3.93
-		for i in 3:
-			var zz := i*2.01-.18
-			box("raw",Vector3(x,.26,zz),Vector3(1.31,.84,.51))
-			bar("beam",Vector3(x+side*.64,.48,zz),Vector3(x+side*.64,2.54,zz),.19,.24)
-			bar("oak",Vector3(x-side*.62,.58,zz),Vector3(x-side*.62,2.46,zz),.155,.17)
-		for k in 2:
-			var zz := k*2.01+.827
-			box("oak",Vector3(x,.91,zz),Vector3(1.43,.17,1.97))
-			box("ashlar",Vector3(x+side*.66,1.42,zz),Vector3(.12,.79,1.98))
-			box("beam",Vector3(x+side*.66,1.82,zz),Vector3(.18,.16,2.01))
-			for j in 3:
-				box("oak",Vector3(x-side*.66,1.18,zz+(j-1)*.52),Vector3(.092,.42,.092))
-			bar("beam",Vector3(x-side*.66,1.43,zz-.99),Vector3(x-side*.66,1.43,zz+.99),.105,.105)
-			bar("beam",Vector3(x+side*.75,1.03,zz-.87),Vector3(x+side*.75,1.8,zz+.89),.092,.1)
-		var low := x-side*.84
-		var high := x+side*.88
-		face("roof",[Vector3(low,2.42,-.34),Vector3(low,2.42,4.03),Vector3(high,2.98,4.03),Vector3(high,2.98,-.34)],Vector3.UP,.90)
-		bar("oak",Vector3(low,2.42,-.35),Vector3(low,2.42,4.04),.13,.154)
-		bar("beam",Vector3(high,2.98,-.35),Vector3(high,2.98,4.04),.12,.13)
 		banner("cloth" if side<0 else "blue",side*2.97,3.64,-2.06,.64,1.67)
-		banner("cloth",x,2.44,4.05,.48,.92)
-		for step in 4:
-			box("oak",Vector3(x,(step+1)*.102,4.63-step*.18),Vector3(.85,(step+1)*.205,.18))
-
-	for i in 6:
-		box("oak",Vector3((i-2.5)*.81,.42,3.58),Vector3(.79,.18,.38),0,1.+.09*sin(i*2.9))
 	banner("blue",0,3.54,-4.85,1.36,2.12)
 	for side: float in [-1,1]:
 		# Curtain folds, openings and brass tie-backs stay in the stage recess.
@@ -811,8 +772,6 @@ func miniature(period: int) -> void:
 				box("raw",Vector3(side*1.5,.20,1.72),Vector3(2.63,.40,1.42))
 			gable("reed",Vector3(0,2.47,-1.44),6.37,2.83,.96,1)
 		2:
-			for i in 3:
-				arc("raw",Vector3(0,0,-1.54),3.49+i*.73,.75,0,.31+i*.39,-.24,PI+.24,9,1.28)
 			box("ashlar",Vector3(0,.41,-4.55),Vector3(8.61,.82,2.3))
 			box("ashlar",Vector3(0,1.92,-5.49),Vector3(8.3,2.5,.72))
 			box("roof",Vector3(0,3.22,-5.02),Vector3(8.52,.23,1.88))
@@ -821,7 +780,6 @@ func miniature(period: int) -> void:
 			for side: float in [-1,1]:
 				box("beam",Vector3(side*4.05,2.11,-3.76),Vector3(.46,3.34,3.48))
 				box("cloth",Vector3(side*2.98,2.86,-2.14),Vector3(.78,1.42,.16))
-				box("oak",Vector3(side*4.22,.55,1.11),Vector3(.90,.71,5.62))
 			gable("roof",Vector3(0,3.79,-3.77),10.02,4.52,1.54,1)
 		4:
 			box("ashlar",Vector3(0,2.29,-1.20),Vector3(9.94,4.58,8.52))
@@ -843,3 +801,31 @@ func miniature(period: int) -> void:
 			box("ashlar",Vector3(0,3.29,2.21),Vector3(10.03,.22,4.77))
 			box("clay",Vector3(0,3.29,4.57),Vector3(10.09,.24,.21))
 			box("clay",Vector3(-3.71,4.16,1.80),Vector3(1.70,2.13,.37))
+
+func auditorium(period:int) -> void:
+	var wall:String=["ashlar","beam","ashlar","brick","concrete"][period-2]
+	var seat_key:String=["ashlar","oak","oak","cloth","blue"][period-2]
+	var floor_key:="raw" if period==2 else wall
+	var corners:Array[Vector3]=[Vector3(-5,Layout.FLOOR,-3),Vector3(5,Layout.FLOOR,-3),
+		Vector3(6.35,Layout.FLOOR,6.45),Vector3(-6.35,Layout.FLOOR,6.45)]
+	face("soil" if period<=3 else floor_key,corners,Vector3.UP,1.)
+	for side:int in [-1,1]:
+		var a:=Vector3(side*5.,.66,-3.3)
+		var b:=Vector3(side*6.35,.66,6.45)
+		# Upright parapets frame the fan-shaped auditorium and leave an entrance.
+		for pair:Array in [[a,b],[b,Vector3(side*1.65,.66,6.45)]]:
+			var start:Vector3=pair[0]
+			var end:Vector3=pair[1]
+			var delta:=end-start
+			box(wall,(start+end)*.5,Vector3(delta.length(),1.72,.35),-atan2(delta.z,delta.x))
+		for row in Layout.ROWS:
+			var seat:=Layout.bench(row,side)
+			var width:=2.8+.45*row
+			box(floor_key,Vector3(seat.x,(seat.y-.48)*.5,seat.z),Vector3(width,seat.y-.48,1.63))
+			box(seat_key,seat-Vector3.UP*.14,Vector3(width,.28,.66))
+			if not map_scale:
+				for leg:int in [-1,1]:
+					box(wall,seat+Vector3(leg*width*.36,-.37,0),Vector3(.28,.26,.45))
+	var stage:=Layout.STAGE
+	box(wall,Vector3(0,stage.y*.5,-3.22),Vector3(8.7,stage.y,2.72))
+	stairs(floor_key,0,-.7,2.2,4,stage.y/4.,.30)

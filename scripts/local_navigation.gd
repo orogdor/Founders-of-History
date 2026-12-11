@@ -1,5 +1,6 @@
 class_name LocalNavigation
 extends RefCounted
+const Theater = preload("res://scripts/theater_layout.gd")
 const Walls=preload("res://scripts/wall_draw.gd")
 const Heap=preload("res://scripts/min_priority_queue.gd")
 const DIRS := [Vector2i(1,0),Vector2i(-1,0),Vector2i(0,1),Vector2i(0,-1),Vector2i(1,1),Vector2i(1,-1),Vector2i(-1,1),Vector2i(-1,-1)]
@@ -421,6 +422,17 @@ func rebuild(buildings: Array,resources: Array) -> void:
 				for side in [-1,1]:
 					if b.get("wallAxis",false):paint(b.x,float(b.z)+side*offset,0.95,post,false)
 					else:paint(float(b.x)+side*offset,b.z,post,0.95,false)
+			continue
+		if b.type=="theater" and b.get("ready",true):
+			var extent:Dictionary=clearance(b)
+			var yaw:=float(b.get("buildingRotationV228",0.))
+			var center:=Vector2(b.x,b.z)
+			for z in range(floori(b.z-extent.rz),ceili(b.z+extent.rz)+1):
+				for x in range(floori(b.x-extent.rx),ceili(b.x+extent.rx)+1):
+					var cell:=index(x,z)
+					if cell>=0 and Theater.blocked((Vector2(x,z)-center).rotated(yaw)):
+						mask[cell]=0
+			courtyard_sites.append(b)
 			continue
 		# A street-line town house blocks its real rooms, not a generic box.
 		# The rotated box of a small house reached into neighbouring plots.
