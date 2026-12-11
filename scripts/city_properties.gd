@@ -294,7 +294,7 @@ static func tick(state:Dictionary,city:Dictionary,wall_cache:Dictionary={},featu
 	if now<float(city.get("nextPropertyReview",0.)):return
 	var first:=not city.has("nextPropertyReview")
 	city.nextPropertyReview=now+60.
-	var life:=Residents.prepare(city,now)
+	var life:=Residents.prepare(city,now,int(state.ages[city.team]))
 	var zones:=Security.protected_zones(city,wall_cache,feature,Vector2i(int(state.get("terrainRevision",0)),int(state.get("crossingRevision",0))))
 	var protected_homes:Dictionary={}
 	var adults:Dictionary={}

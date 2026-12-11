@@ -204,7 +204,7 @@ func stage_culture_story()->void:
  if city.is_empty() or int(city.team)!=0 or culture_story.selected<0:return
  var story:=str(culture_story.get_selected_metadata())
  var result:=Culture.perform(city,District.all_buildings(city),story)
- culture_result=tr(result) if not result.is_empty() else tr("The theater is performing: %s")%tr(CULTURE_STORIES.get(story,story))
+ culture_result=tr(result) if not result.is_empty() else tr("Now playing: %s")%tr(CULTURE_STORIES.get(story,story))
  if result.is_empty():host.update_status(culture_result)
  refresh()
 
@@ -240,7 +240,7 @@ func refresh_culture(city:Dictionary,buildings:Array)->void:
  culture_fair.disabled=int(city.team)!=0 or not fair_reason.is_empty()
  culture_fair.tooltip_text=tr(fair_reason) if not fair_reason.is_empty() else tr("Open the fair; a reachable trade village may place a tailor's order.")
  culture_perform.disabled=int(city.team)!=0 or not show_reason.is_empty()
- culture_perform.tooltip_text=tr(show_reason) if not show_reason.is_empty() else tr("A staffed theater earns 6 extra culture strength while performing.")
+ culture_perform.tooltip_text=tr(show_reason) if not show_reason.is_empty() else tr("Stage a recorded story at a staffed Story Circle or Theater for 6 extra culture strength.")
  culture_story.disabled=culture_story.item_count==0
  var order:Dictionary=c.get("order",{})
  culture_priority.visible=not order.is_empty() and int(city.team)==0

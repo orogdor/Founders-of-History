@@ -46,7 +46,7 @@ func setup(owner: Node,id: String,tile: Vector2i,tile_heights: Array,owner_team:
 			if local is Dictionary:
 				site=candidate;tile_site=local
 				tile_offset=Vector2(tile-Vector2i(candidate.c,candidate.r))*Residents.TILE
-				Residents.prepare(site,float(host.game.get("time",0)))
+				Residents.prepare(site,float(host.game.get("time",0)),int(host.game.ages[team]) if team>=0 and team<host.game.get("ages",[]).size() else 0)
 				break
 	if site.is_empty():return
 	actor_limit=2 if nearby else 12
@@ -291,7 +291,7 @@ func _process(delta: float) -> void:
 			plan=Residents.routine(person,site.residentLife,time)
 			act="panic" if threat else str(plan.activity)
 			if act=="performance":stage=Vector2(plan.face)-tile_offset
-			elif act=="work" and person.get("jobKind","")=="theater":
+			elif act=="work" and plan.has("venueCenter"):
 				var spectators:Variant=Residents.Attendance.audience_focus(person,site.residentLife,time)
 				if spectators!=null:stage=Vector2(spectators)-tile_offset
 			goal=(Residents.home_for(person,site.residentLife) if threat else Vector2(plan.goal))-tile_offset
@@ -401,6 +401,7 @@ func _process(delta: float) -> void:
 		if plan.has("venueCenter"):
 			if not on_place:action=""
 			elif act=="work":action="talk"
+			elif plan.get("groundSeated",false):action="sit"
 		if moving:action=""
 		var sewing:=false
 		if act=="work" and person.get("jobKind","")=="tailor" and site_id.begins_with("city:"):

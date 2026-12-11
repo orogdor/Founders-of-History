@@ -18,16 +18,17 @@ static func pack(p: Vector2) -> Array:
 static func pos(values: Array) -> Vector2:
 	return Vector2(values[0], values[1])
 
-static func venues(site: Dictionary, culture: Dictionary, now: float) -> Dictionary:
+static func venues(site: Dictionary, culture: Dictionary, now: float, age:=0) -> Dictionary:
 	var result := {}
 	for spec: Array in SPECS:
 		var left := float(culture.get(spec[2], 0.0))
 		if left <= 0.0: continue
+		var kind:String=culture.get("showVenue","theater") if spec[0]=="performance" else spec[1]
 		# Iterate actual structures; never pick a virtual district placeholder.
 		for district: Dictionary in District.contexts(site):
 			var offset := Vector2((int(district.c) - int(site.c)) * 225, (int(district.r) - int(site.r)) * 195)
 			for b: Dictionary in district.economy.buildings:
-				if b.get("type") != spec[1] or b.get("virtual", false) or not b.has("x") or not b.has("z") or not Culture.staffed(b): continue
+				if b.get("type") != kind or b.get("virtual", false) or not b.has("x") or not b.has("z") or not Culture.staffed(b): continue
 				var entry := Nav.door(b)
 				var door := Vector2(entry.x, entry.z) + offset
 				var center := Vector2(b.x, b.z) + offset
@@ -37,13 +38,17 @@ static func venues(site: Dictionary, culture: Dictionary, now: float) -> Diction
 				if spec[0]=="performance":
 					var e:Dictionary=result.performance
 					e.yaw=float(b.get("buildingRotationV228",0.))
-					e.stage=pack(center+Vector2(Layout.STAGE.x,Layout.STAGE.z).rotated(-e.yaw))
+					e.kind=kind
+					e.period=mini(age,1) if kind=="story_circle" else maxi(age,2)
+					var stage:=Layout.performer_position(e.period)
+					e.stage=pack(center+Vector2(stage.x,stage.z).rotated(-e.yaw))
+					e.stageRise=stage.y
 					if b.has("baseY"):e.baseY=b.baseY
 				break
 			if result.has(spec[0]): break
 	return result
 
-static func refresh(site: Dictionary, life: Dictionary, now: float, base_routine: Callable) -> void:
+static func refresh(site: Dictionary, life: Dictionary, now: float, base_routine: Callable, age:=0) -> void:
 	var culture: Dictionary = site.get("cultureV1", {})
 	var old: Dictionary = life.get("cultureGuestsV1", {})
 	var returns: Dictionary = life.get("cultureReturnV1", {})
@@ -61,7 +66,7 @@ static func refresh(site: Dictionary, life: Dictionary, now: float, base_routine
 	if not running and old.is_empty():
 		life.erase("cultureStorytellerV1")
 		return
-	var events := venues(site, culture, now) if running else {}
+	var events := venues(site, culture, now, age) if running else {}
 	# First release guests whose own venue ended or closed. They should
 	# not be immediately recruited by the other festival on their way home.
 	for id: String in old:
@@ -81,7 +86,7 @@ static func refresh(site: Dictionary, life: Dictionary, now: float, base_routine
 		var person: Dictionary = life.people[index]
 		var id := str(int(person.id))
 		var scheduled := str(base_routine.call(person, life, now).activity)
-		if lead.is_empty() and scheduled == "work" and person.get("jobKind","") == "theater" and events.has("performance"):
+		if lead.is_empty() and scheduled == "work" and events.has("performance") and person.get("jobKind","") == events.performance.kind:
 			var job: Array = person.get("job", [])
 			var address := pos(events.performance.door)
 			if job.size()==2 and pos(job).is_equal_approx(address.round()):
@@ -140,10 +145,10 @@ static func refresh(site: Dictionary, life: Dictionary, now: float, base_routine
 
 static func guest(act: String, e: Dictionary, seat: int) -> Dictionary:
 	if act=="performance":
-		var seat_at:=Layout.seat(seat)
+		var seat_at:=Layout.listener_position(seat,e.period)
 		var spot:=pos(e.center)+Vector2(seat_at.x,seat_at.z).rotated(-float(e.yaw))
 		var g:=e.duplicate()
-		g.merge({"act":act,"goal":pack(spot),"seat":seat,"rise":seat_at.y-.48})
+		g.merge({"act":act,"goal":pack(spot),"seat":seat,"rise":seat_at.y})
 		return g
 	var normal := pos(e.front)
 	var side := Vector2(normal.y, -normal.x)
@@ -157,7 +162,7 @@ static func guest(act: String, e: Dictionary, seat: int) -> Dictionary:
 static func plan(person: Dictionary, life: Dictionary, now: float, base: Dictionary, home: Vector2) -> Dictionary:
 	var lead:Dictionary=life.get("cultureStorytellerV1",{})
 	if base.activity=="work" and lead.get("id","")==str(int(person.id)) and lead.has("stage") and now>=lead.start and now<lead.end:
-		return venue_plan("work",lead,pos(lead.stage),Layout.STAGE.y)
+		return venue_plan("work",lead,pos(lead.stage),lead.get("stageRise",Layout.STAGE.y))
 	if not free_activity(str(base.activity)): return base
 	var id := str(int(person.id))
 	var g: Dictionary = life.get("cultureGuestsV1", {}).get(id, {})
@@ -172,6 +177,7 @@ static func plan(person: Dictionary, life: Dictionary, now: float, base: Diction
 
 static func venue_plan(act:String, venue:Dictionary, goal:Vector2, rise:float) -> Dictionary:
 	var plan:={"activity":act,"goal":goal,"face":pos(venue.stage),"venueCenter":pos(venue.center),"rise":rise}
+	plan.groundSeated=act=="performance" and int(venue.get("period",2))==0
 	if venue.has("baseY"):plan.baseY=venue.baseY
 	return plan
 
@@ -189,7 +195,7 @@ static func next_boundary(person: Dictionary, life: Dictionary, now: float, limi
 ## auditorium and settled into their seats.
 static func audience_focus(person: Dictionary, life: Dictionary, now: float) -> Variant:
 	var lead: Dictionary = life.get("cultureStorytellerV1", {})
-	if lead.is_empty() or str(int(person.id)) != lead.id or person.get("jobKind","") != "theater":
+	if lead.is_empty() or str(int(person.id)) != lead.id or person.get("jobKind","") != lead.get("kind","theater"):
 		return null
 	var count := 0
 	var sum := Vector2.ZERO

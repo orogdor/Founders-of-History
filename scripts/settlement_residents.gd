@@ -69,7 +69,7 @@ static func bind_workers(site:Dictionary,life:Dictionary)->void:
 		used[place]=lane+1
 
 # Anchors are outside building entrances. Persist only plain JSON values.
-static func prepare(site: Dictionary, now: float) -> Dictionary:
+static func prepare(site: Dictionary, now: float, age:=0) -> Dictionary:
 	var life: Dictionary = site.get("residentLife", {})
 	if life.is_empty():
 		life = {"people": [], "nextId": 0, "layoutAt": -1.0, "encounters": 0}
@@ -203,7 +203,7 @@ static func prepare(site: Dictionary, now: float) -> Dictionary:
 			work_phases[kind].append(float(person.phase)+Shifts.offset(kind,int(person.id)))
 		life.workPhases=work_phases
 		if site.has("economy"):bind_workers(site,life)
-	if site.has("economy"): Attendance.refresh(site,life,now,baseline_routine)
+	if site.has("economy"): Attendance.refresh(site,life,now,baseline_routine,age)
 	return life
 
 static func routine(person: Dictionary, life: Dictionary, now: float) -> Dictionary:
@@ -446,7 +446,9 @@ static func move_resident(state: Dictionary, site: Dictionary, person: Dictionar
 		travel(state, site, person, p.move_toward(next, (arrival - start)*speed), arrival, tracks, "panic" if plan.activity=="panic" else "walk")
 
 func update_site(state: Dictionary, site: Dictionary, now: float, peace: bool, runtime: Dictionary={}) -> void:
-	var life := prepare(site, now)
+	var ages:Array=state.get("ages",[])
+	var team:=int(site.get("team",-1))
+	var life := prepare(site, now, int(ages[team]) if team>=0 and team<ages.size() else 0)
 	var since := float(life.get("updated", now))
 	var tracks := []
 	if not peace and (not state.get("raidsV276", []).is_empty() or not state.get("residentRaidTail", []).is_empty()):

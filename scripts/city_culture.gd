@@ -37,6 +37,11 @@ static func open_venue(buildings:Array,kind:String)->bool:
 		if b.get("type","")==kind and staffed(b):return true
 	return false
 
+static func performance_venue(buildings:Array)->String:
+	for kind:String in ["theater", "story_circle"]:
+		if open_venue(buildings,kind):return kind
+	return ""
+
 static func score(city:Dictionary,buildings:Array)->Dictionary:
 	var c:Dictionary=city.get("cultureV1",{})
 	var story_points:=0
@@ -46,7 +51,7 @@ static func score(city:Dictionary,buildings:Array)->Dictionary:
 	for venue:String in VENUES:
 		if open_venue(buildings,venue):venue_points+=int(VENUES[venue])
 	if float(c.get("fairLeft",0.))>0. and open_venue(buildings,"market"):festival+=8
-	if float(c.get("showLeft",0.))>0. and open_venue(buildings,"theater"):festival+=6
+	if float(c.get("showLeft",0.))>0. and open_venue(buildings,c.get("showVenue","theater")):festival+=6
 	var total:=story_points+venue_points+festival
 	return {"total":total,"stories":story_points,"venues":venue_points,"events":festival,"growth":clampf(float(total-3)*.005,0.,MAX_GROWTH)}
 
@@ -95,9 +100,9 @@ static func host_fair(city:Dictionary,buildings:Array,age:int,now:float,buyer:Di
 
 static func reason_show(city:Dictionary,buildings:Array)->String:
 	var c:Dictionary=city.get("cultureV1",{})
-	if not open_venue(buildings,"theater"):return "A ready, staffed theater is required."
+	if performance_venue(buildings).is_empty():return "A ready, staffed Story Circle or Theater is required."
 	if c.get("stories",{}).is_empty():return "The city has no story to perform."
-	if float(c.get("showCooldown",0.))>0.:return "The theater is preparing its next performance."
+	if float(c.get("showCooldown",0.))>0.:return "The next performance is still being prepared."
 	if float(city.economy.realms[int(city.team)].resources.get("gold",0.))<4.:return "A performance costs 4 gold."
 	return ""
 
@@ -108,6 +113,7 @@ static func perform(city:Dictionary,buildings:Array,story:String)->String:
 	if not c.stories.has(story):return "This story is not recorded here."
 	var stock:Dictionary=city.economy.realms[int(city.team)].resources
 	stock.gold=float(stock.get("gold",0.))-4.
+	c.showVenue=performance_venue(buildings)
 	c.showStory=story;c.showLeft=SHOW_LENGTH;c.showCooldown=SHOW_COOLDOWN
 	return ""
 

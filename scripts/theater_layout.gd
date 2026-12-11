@@ -12,6 +12,22 @@ static func seat(index:int) -> Vector3:
 	var place:Vector2i=PLACES[index]
 	return bench(place.y,place.x)
 
+# Root positions for the floor-seated listeners and the two raked stone benches.
+const STONE_LISTENERS := [Vector3(-1.9,0,1.35), Vector3(-.75,0,2.1), Vector3(.65,0,2.05),
+	Vector3(1.7,0,1.25), Vector3(2.1,0,.1)]
+const BRONZE_LISTENERS := [Vector3(-1.9,.05,1.27), Vector3(-1.1,.05,1.37), Vector3(1.6,.05,1.27),
+	Vector3(-1.7,.28,2.06), Vector3(1.85,.28,2.06)]
+
+static func listener_position(index:int, period:int) -> Vector3:
+	if period==0:return STONE_LISTENERS[index]
+	if period==1:return BRONZE_LISTENERS[index]
+	return seat(index)-Vector3.UP*.48
+
+static func performer_position(period:int) -> Vector3:
+	if period==0:return Vector3(0,.21,-1.)
+	if period==1:return Vector3(0,.52,-1.)
+	return STAGE
+
 static func width_at(z:float) -> float:
 	return lerpf(5.,6.35,clampf((z+3.)/9.,0.,1.))
 

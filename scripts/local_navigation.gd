@@ -423,14 +423,17 @@ func rebuild(buildings: Array,resources: Array) -> void:
 					if b.get("wallAxis",false):paint(b.x,float(b.z)+side*offset,0.95,post,false)
 					else:paint(float(b.x)+side*offset,b.z,post,0.95,false)
 			continue
-		if b.type=="theater" and b.get("ready",true):
+		if b.type in ["story_circle","theater"] and b.get("ready",true):
 			var extent:Dictionary=clearance(b)
 			var yaw:=float(b.get("buildingRotationV228",0.))
 			var center:=Vector2(b.x,b.z)
 			for z in range(floori(b.z-extent.rz),ceili(b.z+extent.rz)+1):
 				for x in range(floori(b.x-extent.rx),ceili(b.x+extent.rx)+1):
 					var cell:=index(x,z)
-					if cell>=0 and Theater.blocked((Vector2(x,z)-center).rotated(yaw)):
+					var local:=(Vector2(x,z)-center).rotated(yaw)
+					# The small courts open to the paths on three sides; keep the rear scenery solid.
+					var solid:=absf(local.x)<=3.2 and local.y<=-1.85 and local.y>=-3.1 if b.type=="story_circle" else Theater.blocked(local)
+					if cell>=0 and solid:
 						mask[cell]=0
 			courtyard_sites.append(b)
 			continue
