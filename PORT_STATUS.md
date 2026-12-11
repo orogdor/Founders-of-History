@@ -363,3 +363,32 @@ Metsikud koletised elavad nüüd oma pesa ümber loomulikumalt (`scripts/mythic_
 - Kivigargui magab ja ärkab vahel.
 
 Kontrolliti testidega `mythic_beast_life` (kahe mängupäeva plaanid on pidevad, klipid on olemas, jaht vahel õnnestub ja vahel mitte, hunt ei lähe vette) ja `mythic_beast_view`. Viimases loodi päris maailm ning avati hundi, grifooni, harpia, draakoni, ükssarviku ja sookolli pesa. Läbisid ka `mythic_world`, `mythic_activity_showcase` ja `mythic_assets`. Kas koletised peaksid mängu ulukeid päriselt vähendama, on veel lahtine otsus.
+
+Relvad said uued mudelid ja võitlusliigutused (`docs/WEAPONS.md`, `scripts/weapon_arsenal.gd`, `scripts/combat_moves.gd`). Kõik muudatused on ainult välimuses. Igale väeliigile on ajastu järgi koostatud relvad, kokku 37. Neist 17 on uued varustuse variandid, näiteks tules karastatud oda, nui, hopeš, pikk mõõk, habemega kirves, seax, sõjakonks, sõjakirves, falšion, ribidega nui, sõjavasar ja rattalukuga püstol. Salgas kannavad sõdurid eri relvi. Väeliikide näitajad ja lahingureeglid ei muutunud. Igal relvatüübil on 3 rünnakut ja 2 kaitset; tüüpe on 12 (oda, heiteoda, piik, varrelised, mõõk, kirves, nui, ling, vibu, ammukaar, püss, ratsaniku oda). Rünnaku variant sõltub löögist ja kaugusest. Kaitset tehakse siis, kui vastane lööb lähedalt. Kahe käega relvade puhul hoiab vasak käsi relva varrest ja püssimees sihib, seda teeb lihtne IK. Lähedal on relv riietatud inimese enda käe küljes. Kontrolliti proovidega `tests/weapon_showcase.gd` (pildid iga relvatüübi ja relvakogu kohta), `battle_live_view` (lahingus mängiti 13 eri rünnakut ja kaitset), `battle_fallen` ja `hc_soldier_motion`. Kuidas relvad lahingus mõjuma peaksid (näiteks nui soomuse vastu), on tasakaalu küsimus ja seda ei muudetud.
+
+Lahinguväli sai juurde välimuse muudatusi (`docs/WEAPONS.md`, osa „Lahinguväli“). Lahingureegleid need ei muuda.
+
+- Kilbimüüris ja odamüüris hoiavad sõdurid rivihoiakut.
+- Pärast võitu tõstavad võitjad relvad õhku.
+- Langenud ja põgenejad pillavad relvi, mis jäävad lahinguväljale.
+- Püssilasu järel jääb õhku suits.
+- Parandatud viga: kaitseliigutus ei katkesta enam rünnakut.
+
+Kontrolliti testidega `battle_live_view` (keskajal ja püssirohuajastul: 13–14 maha kukkunud relva ja kuni 96 suitsupahvakut), `weapon_showcase` ning rivihoiakute ja võidurõõmu piltidega. Androidis ega suure armeega ei ole jõudlust mõõdetud.
+
+Sõdurid käituvad lahinguväljal loomulikumalt (`docs/WEAPONS.md`, osa „Sõdurite käitumine“). Kõik muutused on ainult välimuses: simulatsiooni suund, väsimus ja moraal ei muutu.
+
+- Lähivõitluses pööravad sõdurid end vastase poole.
+- Lähenevat vastast oodatakse relv valmis.
+- Ratsarünnaku vastu toetatakse odad maha.
+- Väsinud ja haavatud sõdurid lasevad relva alla. Kõikuva moraaliga sõdurid vaatavad üle õla tagasi. Kaotajad langetavad relvad.
+- Rivi korduvad poosid ei liigu enam ühes taktis.
+
+Kontrolliti testidega `battle_live_view` (tavaline lahing ning odamehed ratsaväe vastu: vastase poole oli korraga pööranud kuni 33 sõdurit, mängiti `spear_hold_brace`, `*_tired` ja `*_ready`), `weapon_showcase` ja `hc_soldier_motion`, lisaks piltidega. Kõikuvat moraali ei jõudnud proovilahingus ükski sõdur. See poos on kontrollitud ainult piltidel.
+
+Inimeste linnas on nüüd koduloomad (`scripts/town_animals.gd`, `docs/TOWN_ANIMALS.md`). Need on ainult välimuses: toitu ega majandust ei mõjuta ja salvestusse ei lähe.
+
+- Pronksiajast alates nokivad majade hoovides kanad. Kui inimene tuleb lähedale, pagevad nad tiibu lehvitades. Öösel on kanad kanalas.
+- Umbes igal kolmandal majal lebab ukse ees koer. Ta tõuseb möödujat vaatama ja käib vahel hoovis ringi.
+
+Kontrolliti testiga `town_animals` (rauaaja salvestusest avati mängija linn) ja pildiga. Uus mõõteproov `street_usage` näitab, kui suur osa kõndimisest toimub tallatud tänaval ja kui kaugel on hoonete uksed lähimast tänavast.

@@ -1462,6 +1462,26 @@ func update_fish(time: float) -> void:
 		var fish: Node3D=fish_models[id]
 		if fish.visible:AnimalMotion.pose(fish,"swim",time,float(id)*.73)
 
+## Linna koduloomad (kanad hoovides, koerad ukse ees; scripts/town_animals.gd). Ainult välimus.
+var town_animals: Node3D
+func update_town_animals(city: Dictionary,time: float,delta: float,nav: Variant,people: Array) -> void:
+	var host:=get_parent()
+	if city.is_empty() or nav==null or host==null or not "game" in host or not host.has_method("daylight_hour"):return
+	if town_animals==null or not is_instance_valid(town_animals):
+		town_animals=preload("res://scripts/town_animals.gd").new();town_animals.name="TownAnimals";town_animals.view=self;add_child(town_animals)
+	var spots: Array=[]
+	for p in people:spots.append(Vector2(float(p.x),float(p.z)))
+	for child in get_children():
+		if child.has_method("refresh_people") and "actors" in child:
+			for actor: Dictionary in child.actors:
+				var root: Node3D=actor.root
+				if is_instance_valid(root) and root.visible:spots.append(Vector2(root.position.x,root.position.z))
+	var camera:=get_viewport().get_camera_3d()
+	var eye:=to_local(camera.global_position) if camera!=null else Vector3.ZERO
+	var team:=int(city.get("team",0))
+	var era:=int(host.game.ages[team]) if team>=0 and team<host.game.get("ages",[]).size() else 0
+	town_animals.update(city,time,delta,nav,era,float(host.daylight_hour()),spots,eye)
+
 func update_wildlife(city: Dictionary,time: float,delta: float,nav: Variant,extra_people: Array=[]) -> void:
 	update_hoofprints(time)
 	update_fish(time)
@@ -1474,6 +1494,7 @@ func update_wildlife(city: Dictionary,time: float,delta: float,nav: Variant,extr
 		if is_hunter:hunters[target]=worker
 	for actor in builder_people+[trainer_person]:
 		if actor!=null and actor.visible:people.append({"x":actor.position.x,"z":actor.position.z})
+	update_town_animals(city,time,delta,nav,people)
 	for resource in resources:
 		if resource.kind!="game" or not visible_animals.has(resource.id):continue
 		var animal: Node3D=visible_animals[resource.id]
