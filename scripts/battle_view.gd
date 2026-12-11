@@ -454,6 +454,9 @@ func animate_arms(key: String,man: Dictionary,unit: Dictionary,hurt: bool) -> bo
   if family=="javelin" and Moves.THROW_RELEASE.has(number):thrown=since>=float(Moves.THROW_RELEASE[number])
  Arsenal.hold(model,"nock",nock)
  if family=="javelin":Arsenal.hold(model,"ranged",not thrown)
+ elif Moves.RELOAD_LENGTHS.has(family) and since>=Moves.ATTACK_LENGTH and since<Moves.ATTACK_LENGTH+float(Moves.RELOAD_LENGTHS[family]) and (distance<0.0 or distance>=3.4) and not man.get("moving",false):
+  # kaugrelv laetakse pärast lasku uuesti
+  stamp=str(man.get("attackTime"))+"r";clip=Moves.clip(family,"reload",1)
  elif not foe.is_empty() and distance>=0.0 and distance<4.5 and now-float(foe.get("attackTime",-100))>=0.0 and now-float(foe.get("attackTime",-100))<Moves.GUARD_LENGTH:
   # vastane lööb lähedalt: kilbi, varre või relvaga tõrje või põige
   stamp="g"+str(foe.get("attackTime"))

@@ -64,6 +64,7 @@ func triangles(model: Node) -> int:
 
 func peak(family: String,action: String,number: int) -> float:
 	var keys: Array=Moves.FAMILIES[family][action][number-1]
+	if action=="reload":return float(keys[1][0])
 	return float(keys[mini(1,keys.size()-1)][0]) if action=="attack" else float(keys[0][0])+0.08
 
 func run() -> void:
@@ -101,10 +102,11 @@ func run() -> void:
 		var kind: String=samples[family][0];var weapon: String=samples[family][1]
 		var row:=Node3D.new();w.add_child(row)
 		var poses:=[["",0,"ready"],["attack",1,"attack 1"],["attack",2,"attack 2"],["attack",3,"attack 3"],["guard",1,"guard 1"],["guard",2,"guard 2"]]
+		if Moves.FAMILIES[family].has("reload"):poses.append(["reload",1,"reload"])
 		var models: Array=[]
 		for i in poses.size():
 			var m:=soldier(kind,weapon,row,i*7+3)
-			m.position=Vector3((i-2.5)*spacing(family,kind),0,0)
+			m.position=Vector3((i-(poses.size()-1)*0.5)*spacing(family,kind),0,0)
 			m.rotation.y=deg_to_rad(62)   # küljelt, et relva suund paistaks
 			models.append(m)
 		await process_frame
@@ -126,7 +128,7 @@ func run() -> void:
 			var wide:=spacing(family,kind)*6.0
 			# alla 40 m (lähivaate inimene ja relv); kaugemal näidatakse sõduri lihtsat kaugkeha
 			cam.position=Vector3(0,2.4 if mounted else 1.7,minf(wide*1.5,34.0));cam.look_at(Vector3(0,1.5 if mounted else 1.0,0))
-			label.text="%s — %s (%s): ready · attack 1-3 · guard 1-2" % [family,Arsenal.WEAPONS[weapon].name,kind]
+			label.text="%s — %s (%s): ready · attack 1-3 · guard 1-2%s" % [family,Arsenal.WEAPONS[weapon].name,kind," · reload" if poses.size()>6 else ""]
 			await process_frame;await process_frame;await process_frame
 			var img:=root.get_texture().get_image();img.convert(Image.FORMAT_RGB8)
 			img.save_png("%s/relvad_%s.png" % [out_dir,family]);print("PILT ",family)

@@ -16,6 +16,8 @@ const BONES:={"B":["body","hips"],"C":["chest"],"H":["head"],"UR":["upperArm_R"]
 const UPPER:=["C","H","UR","FR","HR","UL","FL","HL"]
 const ATTACK_LENGTH:=0.72
 const GUARD_LENGTH:=0.62
+## Kaugrelva uuesti laadimine pärast lasku (vibu: uus nool, amb: vinnastamine, püss: laadimisvarras).
+const RELOAD_LENGTHS:={"bow":1.1,"crossbow":1.5,"gun":1.8}
 const FPS:=30.0
 
 const LEGS:={
@@ -244,6 +246,13 @@ const FAMILIES:={
 			 [0.44,{"aim":[Vector3(-0.04,0.36,0.1),Vector3(0.88,0.08,0.46)]}],
 			 [0.52,{"aim":null,"reach":Vector3(-0.2,0.35,-0.03)}]],
 		],
+		# uus nool nooletupest (üle parema õla) ja vinna
+		"reload":[
+			[[0.3,{"reach":Vector3(-0.16,0.46,-0.16),"H":Vector3(0,-20,0)}],
+			 [0.55,{"reach":Vector3(-0.12,0.3,0.05)}],
+			 [0.8,{"reach":Vector3(0.08,0.12,0.32),"H":Vector3(10,10,0),"UL":Vector3(-40,20,10),"FL":Vector3(-20,0,0)}],
+			 [1.0,{"reach":null}]],
+		],
 		"guard":[
 			# samm tagasi, vibu põiki ette
 			[[0.14,{"legs":"back","UL":Vector3(-100,16,0),"FL":Vector3(-60,0,0),"HL":Vector3(40,0,0),"UR":Vector3(-30,0,-20),"FR":Vector3(-90,0,0)}],[0.42,{}]],
@@ -264,6 +273,12 @@ const FAMILIES:={
 			[[0.18,{"C":Vector3(0,-30,0),"UR":Vector3(-20,0,-20),"FR":Vector3(-100,0,0),"HR":Vector3(40,0,0)}],
 			 [0.32,{"legs":"lunge","C":Vector3(4,30,0),"UR":Vector3(-90,0,-5),"FR":Vector3(-30,0,0),"HR":Vector3(0,0,0)}],[0.46,{}]],
 		],
+		# vinnastamine: ammu nina maas jalaga jalusel, kummardus ja nööri tõmme üles
+		"reload":[
+			[[0.3,{"legs":"ready","B":Vector3(34,0,0),"C":Vector3(12,0,0),"H":Vector3(-20,0,0),"aim":[Vector3(-0.06,-0.28,0.32),Vector3(0,-1,0.12)],"twohand":0.12}],
+			 [0.9,{"B":Vector3(18,0,0),"C":Vector3(4,0,0),"aim":[Vector3(-0.06,-0.1,0.28),Vector3(0,-1,0.1)],"twohand":0.18}],
+			 [1.3,{"B":Vector3(0,0,0),"C":Vector3(0,-12,0),"aim":null,"twohand":0.24}]],
+		],
 		"guard":[
 			[[0.14,{"legs":"back","aim":[Vector3(-0.2,0.48,0.26),Vector3(1,0.1,0)]}],[0.42,{}],[0.5,{"aim":null}]],
 			[[0.14,{"legs":"crouch","B":Vector3(16,0,0),"C":Vector3(10,0,0),"H":Vector3(14,0,0),"UR":Vector3(-10,0,-20),"FR":Vector3(-70,0,0)}],[0.42,{}]],
@@ -282,6 +297,12 @@ const FAMILIES:={
 			[[0.2,{"C":Vector3(0,-26,0),"UR":Vector3(2,0,-20),"FR":Vector3(-90,0,0),"HR":Vector3(0,0,0),"UL":Vector3(-40,0,-26),"FL":Vector3(-62,0,0)}],
 			 [0.34,{"legs":"lunge","B":Vector3(10,0,0),"C":Vector3(4,24,0),"UR":Vector3(-60,0,-5),"FR":Vector3(-30,0,0),"UL":Vector3(-90,0,-14),"FL":Vector3(0,0,0)}],
 			 [0.48,{}]],
+		],
+		# laadimine: püss püsti ees, vasak käsi lükkab laadimisvarrast suudmesse (üles-alla)
+		"reload":[
+			[[0.3,{"aim":[Vector3(-0.02,-0.12,0.3),Vector3(0.05,1,0.2)],"twohand":0.55,"H":Vector3(12,0,0)}],
+			 [0.6,{"twohand":0.95}],[0.85,{"twohand":0.7}],[1.1,{"twohand":0.95}],[1.35,{"twohand":0.55}],
+			 [1.6,{"aim":null,"twohand":0.42,"H":Vector3(0,0,0)}]],
 		],
 		"guard":[
 			# püss põiki ette (kolvi ja raua vahel tõrje)
@@ -325,7 +346,8 @@ static func ready_clip(family: String) -> String:
 	return "arms/%s_ready" % family
 const READY_LENGTH:=1.3
 
-static func length(action: String) -> float:
+static func length(action: String,family:="") -> float:
+	if action=="reload":return float(RELOAD_LENGTHS.get(family,1.2))
 	return ATTACK_LENGTH if action=="attack" else GUARD_LENGTH
 
 ## Rünnaku valik: kaugrelvad lasevad kaugele (1-2), lähedal kasutavad lähivõitluse liigutust (3).
@@ -382,11 +404,11 @@ static func build_library(skeleton: Skeleton3D,path: String,mounted: bool,famili
 	var sig:=signature(skeleton,path,mounted)
 	for family in families:
 		if not FAMILIES.has(family):continue
-		for action in ["attack","guard"]:
-			var list: Array=FAMILIES[family][action]
+		for action in ["attack","guard","reload"]:
+			var list: Array=FAMILIES[family].get(action,[])
 			for i in list.size():
 				var name:="%s_%s_%d" % [family,action,i+1]
-				if not baked.has(sig+name):baked[sig+name]=bake(skeleton,path,family,list[i],length(action),mounted)
+				if not baked.has(sig+name):baked[sig+name]=bake(skeleton,path,family,list[i],length(action,family),mounted)
 				library.add_animation(name,baked[sig+name])
 		var ready:="%s_ready" % family
 		if not baked.has(sig+ready):
