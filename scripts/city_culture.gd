@@ -87,7 +87,7 @@ static func host_fair(city:Dictionary,buildings:Array,age:int,now:float,buyer:Di
 	if age<1 or buyer.is_empty() or worker.is_empty() or c.has("order"):return {"order":false}
 	var wallet:Dictionary=buyer.get("villageEconomy",{}).get("stock",{})
 	if float(wallet.get("gold",0.))<ORDER_PRICE:return {"order":false}
-	var era:=mini(age,2)
+	var era:=clampi(age,0,6)
 	var design:Dictionary={}
 	var saved:Dictionary=worker.get("tailorOutfits",{})
 	for key:String in saved:

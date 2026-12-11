@@ -257,6 +257,8 @@ var city_runtimes: Dictionary={}
 var prepared_city_terrain: Dictionary = {}
 var training_dialog: AcceptDialog
 var unit_select: OptionButton
+var kit_button: Button
+var issue_select: OptionButton
 var grade_select: OptionButton
 var retrain_select: OptionButton
 var training_status: Label
@@ -561,6 +563,14 @@ func update_daylight() -> void:
 	if autumn!=previous_autumn:
 		RenderingServer.global_shader_parameter_set(&"founders_autumn",autumn)
 		previous_autumn=autumn
+	if detail_mode and is_instance_valid(detail_root):
+		var tailor:=preload("res://scripts/tailor_outfits.gd")
+		var climate:=tailor.climate_for(detail_root.tree_biome,detail_root.tree_temperature,detail_root.tree_moisture,elapsed)
+		if tailor.climate!=climate:
+			tailor.climate=climate
+			for actor in detail_root.find_children("*","Node3D",true,false):
+				if actor.has_meta("human_hc") and not actor.has_meta("human_unit"):
+					preload("res://scripts/human_factory.gd").dress(actor,int(actor.get_meta("human_era",0)),str(actor.get_meta("human_job","")))
 	var cloud:=smoothstep(-.35,.78,weather_raw())
 	# sajab: päike tuhmub, valgus läheb hallimaks
 	var wet:=float(precipitation.get("amount")) if is_instance_valid(precipitation) else 0.0
@@ -1786,6 +1796,16 @@ func build_ui() -> void:
 		grade_select.add_item(Recruitment.GRADES[grade].name)
 		grade_select.set_item_metadata(grade_select.item_count-1,grade)
 	grade_select.select(1);training_box.add_child(grade_select)
+	issue_select=OptionButton.new()
+	issue_select.tooltip_text=tr("Workshop finish for this unit")
+	for issue: String in Recruitment.Issue.NAMES:
+		issue_select.add_item(Recruitment.Issue.label(issue))
+		issue_select.set_item_metadata(issue_select.item_count-1,issue)
+	issue_select.item_selected.connect(func(_index):refresh_recruitment_info())
+	var outfit_row:=HBoxContainer.new();training_box.add_child(outfit_row)
+	issue_select.size_flags_horizontal=Control.SIZE_EXPAND_FILL;outfit_row.add_child(issue_select)
+	kit_button=Button.new();kit_button.text=tr("Equipment workshop")
+	kit_button.pressed.connect(open_kit_workshop);outfit_row.add_child(kit_button)
 	recruitment_info=Label.new()
 	recruitment_info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	training_box.add_child(recruitment_info)
@@ -4778,18 +4798,36 @@ func show_training() -> void:
 	refresh_retraining_options()
 	training_dialog.popup_centered(Vector2i(500,430));fit_game_dialog(training_dialog,Vector2i(500,430))
 
+func open_kit_workshop() -> void:
+	if not city_created or unit_select.selected<0:return
+	var kind:=str(unit_select.get_selected_metadata())
+	if not Recruitment.Issue.UNITS.data.units.has(kind):return
+	var workshop:=preload("res://scripts/equipment_workshop.gd").new()
+	training_dialog.add_child(workshop)
+	var city: Dictionary=game.cities[active_city_index]
+	workshop.pattern_selected.connect(func(spec: Dictionary):
+		if not city.has("equipmentPatterns"):city.equipmentPatterns={}
+		if spec.is_empty():city.equipmentPatterns.erase(kind)
+		else:city.equipmentPatterns[kind]=spec
+		refresh_recruitment_info())
+	workshop.open(kind,int(city.team),str(issue_select.get_selected_metadata()),str(grade_select.get_selected_metadata()),city.get("equipmentPatterns",{}).get(kind,{}))
+
 func refresh_recruitment_info() -> void:
 	if not city_created or unit_select.item_count==0:return
 	var kind: String=unit_select.get_item_metadata(unit_select.selected)
 	var grade: String=grade_select.get_item_metadata(grade_select.selected)
 	var definition: Dictionary=Naval.SHIPS.data[kind] if Naval.SHIPS.data.has(kind) else Economy.DATA.data.troops[kind]
-	var cost:=Recruitment.troop_cost(definition,grade)
+	issue_select.visible=not Naval.SHIPS.data.has(kind)
+	var issue: String=issue_select.get_selected_metadata() if issue_select.visible else "standard"
+	kit_button.visible=issue_select.visible and Recruitment.Issue.UNITS.data.units.has(kind)
+	var city: Dictionary=game.cities[active_city_index]
+	var kit: Dictionary=city.get("equipmentPatterns",{}).get(kind,{})
+	var cost:=Recruitment.troop_cost(definition,grade,issue,Recruitment.Issue.pattern_cost(kind,kit))
 	var parts: Array[String]=[]
 	for key in cost:parts.append("%s %.1f" % [Economy.DATA.data.resource_names.get(key,key),float(cost[key])])
 	var info: String="Maksumus: "+(", ".join(parts) if not parts.is_empty() else "tasuta")
-	var city: Dictionary=game.cities[active_city_index]
 	var preview_city={"team":city.team,"c":city.c,"r":city.r,"economy":{"realms":city.economy.realms.duplicate(true),"buildings":city.economy.buildings},"training":city.get("training",[]).duplicate(true),"districts":city.get("districts",{})}
-	var preview: Dictionary=Naval.queue_ship(game,preview_city,kind,grade,grid,ensure_sea_distances()) if Naval.SHIPS.data.has(kind) else Recruitment.queue_land_unit(game,preview_city,kind,grade)
+	var preview: Dictionary=Naval.queue_ship(game,preview_city,kind,grade,grid,ensure_sea_distances()) if Naval.SHIPS.data.has(kind) else Recruitment.queue_land_unit(game,preview_city,kind,grade,issue,kit)
 	if preview.has("error"):info+="\n"+str(preview.error)
 	recruitment_info.text=info
 
@@ -4797,7 +4835,7 @@ func queue_selected_unit() -> void:
 	if not city_created or unit_select.item_count==0:return
 	var kind: String=unit_select.get_item_metadata(unit_select.selected)
 	var grade: String=grade_select.get_item_metadata(grade_select.selected)
-	var result: Dictionary=Naval.queue_ship(game,game.cities[active_city_index],kind,grade,grid,ensure_sea_distances()) if Naval.SHIPS.data.has(kind) else Recruitment.queue_land_unit(game,game.cities[active_city_index],kind,grade)
+	var result: Dictionary=Naval.queue_ship(game,game.cities[active_city_index],kind,grade,grid,ensure_sea_distances()) if Naval.SHIPS.data.has(kind) else Recruitment.queue_land_unit(game,game.cities[active_city_index],kind,grade,str(issue_select.get_selected_metadata()),game.cities[active_city_index].get("equipmentPatterns",{}).get(kind,{}))
 	if result.has("error"):
 		training_status.text=result.error
 		update_status(result.error)

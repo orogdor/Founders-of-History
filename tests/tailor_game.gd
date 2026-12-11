@@ -1,7 +1,7 @@
 extends SceneTree
 ## Rätsepa maja mängus: ehitatakse mängija linna, avatakse „Disaini riideid“, salvestatakse kujundus
 ## ja kontrollitakse, et detailkaardi linlased kannavad uusi riideid.
-## Käivita: godot --path . --resolution 1600x900 -s tests/tailor_game.gd -- <pilt.png> [ajastu 0-2] [seeme]
+## Käivita: godot --path . --resolution 1600x900 -s tests/tailor_game.gd -- <pilt.png> [ajastu 0-6] [seeme]
 const Tailor=preload("res://scripts/tailor_outfits.gd")
 const Research=preload("res://scripts/research_rules.gd")
 func _initialize():call_deferred("run")
@@ -57,10 +57,10 @@ func run():
 	panel.accept()
 	for f in 30:
 		scene._process(1.0/30.0);await process_frame
-	assert(tailor.has("tailorOutfits") and tailor.tailorOutfits.has(Tailor.key_of(clampi(era,0,2),"male")),"kujundus peab salvestuma hoonesse")
+	assert(tailor.has("tailorOutfits") and tailor.tailorOutfits.has(Tailor.key_of(clampi(era,0,6),"male")),"kujundus peab salvestuma hoonesse")
 	var Clothes=preload("res://scripts/clothing_economy.gd")
 	var stock:Dictionary=city.economy.realms[0].resources
-	for key in ["cloth_fiber","cloth_pigment","raw_hide","tanned_hide","cloth","wool_cloth","bronze","iron","dyes","jewelry","wood","stone"]:stock[key]=30.
+	for key in ["cloth_fiber","cloth_pigment","raw_hide","tanned_hide","cloth","wool_cloth","bronze","iron","dyes","jewelry","wood","stone","steel","oil","rubber","silkcloth"]:stock[key]=30.
 	tailor.assigned=1.;tailor.efficiency=1.;tailor.disabled=false
 	assert(Clothes.tick(city,era,Clothes.PERIOD,city.economy.buildings),"Rõivapartii peab valmima")
 	Tailor.set_city(city)

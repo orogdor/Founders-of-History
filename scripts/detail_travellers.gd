@@ -38,10 +38,10 @@ func eligible(entity: Dictionary) -> bool:
  var pose:=travel_pose(entity,center)
  return absf(float(pose.x))<=330 and absf(float(pose.z))<=285
 
-func make_person(kind: String,team: int,phase: float) -> Node3D:
+func make_person(kind: String,team: int,phase: float,unit: Dictionary={}) -> Node3D:
  var info:Dictionary=factory.soldier_scene(kind,team);var person:Node3D=info.scene.instantiate();person.scale=Vector3.ONE*float(info.scale)
  factory.correct_soldier_materials(person,team)
- Humans.dress_soldier(person,kind,team,Humans.stable_hash("%s:%d:%f" % [kind,team,phase]),float(info.scale))
+ Humans.dress_soldier(person,kind,team,Humans.stable_hash("%s:%d:%f" % [kind,team,phase]),float(info.scale),str(unit.get("kitIssue","standard")),str(unit.get("grade","standard")),unit.get("kitPattern",{}))
  if kind=="scout":
   var dog:=Dog.new();dog.name="ScoutDog";dog.position=Vector3(0.55,0,-0.15)/float(info.scale);dog.scale=Vector3.ONE/float(info.scale);person.add_child(dog)
  var animator:AnimationPlayer=factory.animation_player(person)
@@ -59,7 +59,7 @@ func team_era(team: int) -> int:
 
 func visual_stamp(kind: String,team: int,unit: Dictionary) -> String:
  if kind=="army":
-  return str(unit.get("kind",""))+":"+str(Battle.living(unit))
+  return str(unit.get("kind",""))+":"+str(Battle.living(unit))+":"+str(unit.get("kitIssue","standard"))+":"+str(unit.get("grade","standard"))+":"+str(unit.get("kitPattern",{}).hash())
  if kind=="boat":return "%s:%d" % [unit.get("kind","transport"),team_era(team)]
  if kind in ["caravan","rail","air","settler"]:
   return "%s:%d" % [kind,team_era(team)]
@@ -72,7 +72,7 @@ func create_entry(key: String,kind: String,team: int,unit: Dictionary={}) -> Dic
  if kind=="army":
   var count:=maxi(1,Battle.living(unit))
   for i in count:
-   var person:=make_person(str(unit.kind),team,float(i)*0.17);person.position=Vector3((i%4-1.5)*0.7,0,floori(float(i)/4)*0.8);root.add_child(person);people.append(person)
+   var person:=make_person(str(unit.kind),team,float(i)*0.17,unit);person.position=Vector3((i%4-1.5)*0.7,0,floori(float(i)/4)*0.8);root.add_child(person);people.append(person)
  elif kind=="settler":
   for i in 3:
    var person:=Humans.create(["man","woman","boy" if Humans.stable_hash(key)%2==0 else "girl"][i],era,"settler",Humans.stable_hash(key+str(i)));person.scale=Vector3.ONE*(1.66*Humans.size_factor(person));person.position=Vector3((i-1)*0.9,0,-i*0.5);root.add_child(person)

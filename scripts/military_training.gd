@@ -79,6 +79,9 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,fin
   var ratio:=minf(1,float(old.hp)/previous) if previous>0 else 0.0
   var grade: String=job.get("grade","standard");var strength: float=Recruitment.GRADES.get(grade,Recruitment.GRADES.standard).strength
   var max_hp: float=Econ.DATA.data.troops[job.kind].hp*strength
+  old.erase("kitIssue");old.erase("kitPattern")
+  if job.has("kitPattern"):old.kitPattern=job.kitPattern.duplicate(true)
+  if job.has("kitIssue"):old.kitIssue=job.kitIssue
   old.kind=job.kind;old.grade=grade;old.maxHp=max_hp;old.hp=max_hp*ratio;old.erase("soldiers");old.erase("menCount")
   for group in state.armies:
    if int(group.team)==int(old.team) and int(group.get("id",0))==int(old.get("armyId",0)):Army.sync_army_stats(state,group);break
@@ -105,6 +108,8 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,fin
  var grade: String=job.get("grade","standard")
  var strength: float=Recruitment.GRADES.get(grade,Recruitment.GRADES.standard).strength
  state.units.append({"kind":job.kind,"team":city.team,"armyId":int(army.get("id",0)),"cityId":city.id,"x":hall.x,"z":float(hall.z)+6,"grade":grade,"hp":float(definition.hp)*strength,"morale":100})
+ if job.has("kitIssue"):state.units.back().kitIssue=job.kitIssue
+ if job.has("kitPattern"):state.units.back().kitPattern=job.kitPattern.duplicate(true)
  Army.sync_army_stats(state,army)
  queue.pop_front()
  return {"completed":job.kind}

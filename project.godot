@@ -25,6 +25,10 @@ GameUpdates="*res://scripts/game_updates.gd"
 window/size/viewport_width=1280
 window/size/viewport_height=720
 
+[internationalization]
+
+locale/translations=PackedStringArray("res://data/i18n/wardrobe.et.po")
+
 [rendering]
 
 renderer/rendering_method="gl_compatibility"

@@ -23,3 +23,5 @@ python3 tools/mpfb_bodies.py <mpfb2>/src/mpfb/data <makehuman>/makehuman/data . 
 python3 tools/split_soldiers.py .
 python3 tools/retarget_ual.py <mpfb2>/src/mpfb/data <makehuman>/makehuman/data . UAL1_Standard.glb UAL2_Standard.glb
 ```
+
+Rätsepa sobitatud rõivaste lähteks on projekti MPFB2 riided ja HC-kehad. Uued mütside ja kiivrite võrgud, kangapaneelide maskid, tööriistad ja näomaskid genereeritakse projekti skriptidega kaustas `tools/wardrobe/`. Kausta `hc/hair/fitted/` soengud kasutavad projekti MakeHumani juuksekaarte ja nende algseid tekstuure.

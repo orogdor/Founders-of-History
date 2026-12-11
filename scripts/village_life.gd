@@ -87,12 +87,16 @@ func refresh_people() -> void:
 		var index:=present[i]
 		var person: Dictionary=people[index]
 		var young:=Residents.Families.child(person,now)
+		var job:="" if young else str(person.get("jobKind",""))
 		if i<actors.size() and actors[i].resident==int(person.id) and actors[i].young==young:
-			actors[i].index=index;continue
+			actors[i].index=index
+			var figure: Node3D=actors[i].figure
+			if str(figure.get_meta("human_job",""))!=job:Humans.dress(figure,int(figure.get_meta("human_era",0)),job)
+			continue
 		var key:="%s:%d"%[site_id,int(person.id)]
 		var era:=int(host.game.ages[team]) if team>=0 and team<host.game.get("ages",[]).size() else 0
 		var root:=Node3D.new()
-		var figure:=Humans.create(Humans.pick_body(key,"",young),era,"",Humans.stable_hash(key))
+		var figure:=Humans.resident(Humans.pick_body(key,"",young),era,job,Humans.stable_hash(key),site)
 		figure.scale=Vector3.ONE*1.66*Humans.size_factor(figure)
 		root.add_child(figure);add_child(root)
 		var p:=Vector2(person.x,person.z)-tile_offset

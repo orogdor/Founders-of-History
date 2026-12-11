@@ -97,6 +97,8 @@ static func fortify(battle: Dictionary,city: Dictionary,state: Dictionary) -> vo
     var guard_count:=int({"palisade":2,"stonewall":3,"reinforced_wall":4,"keep":6}.get(type,2))
     var rank:=Walk.rank_point(platform,slot,guard_count);var guard_point:=Vector2(rank.x,rank.z)
     var squad={"source":source,"team":unit.team,"kind":unit.kind,"grade":unit.get("grade","standard"),"experienceMultiplier":unit.get("experienceMultiplier",1),"wallWalk":not FortProfile.small_timber(platform),"hp":unit.hp,"maxHp":unit.get("maxHp",unit.hp),"morale":unit.get("morale",100),"x":guard_point.x,"z":guard_point.y,"heading":PI/2 if axis else 0,"target":null,"cool":0,"guardPost":true,"wallElevation":height,"wallType":type,"advance":false}
+    if unit.has("kitPattern"):squad.kitPattern=unit.kitPattern
+    if unit.has("kitIssue"):squad.kitIssue=unit.kitIssue
     if unit.has("menCount"):squad.menCount=unit.menCount
     if unit.get("soldiers") is Array:squad.soldiers=unit.soldiers.duplicate(true)
     battle.squads.append(squad);slot+=1

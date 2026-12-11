@@ -1,0 +1,3028 @@
+{
+  "outfits": {
+    "3": {
+      "male": {
+        "alus": "med_linen_shirt",
+        "kuub": "med_wool_cote med_short_cote med_long_robe",
+        "puksid": "med_wool_hose",
+        "jalad": "med_turnshoes med_boots",
+        "voo": "med_belt_pouch",
+        "pea": "- med_hood work_straw_hat",
+        "ule": "- med_wool_mantle med_surcoat",
+        "pell": "- work_leather_apron"
+      },
+      "female": {
+        "alus": "med_linen_chemise",
+        "kuub": "med_wool_kirtle med_kirtle_striped",
+        "jalad": "med_turnshoes med_boots",
+        "voo": "med_belt_pouch",
+        "pea": "med_headcloth med_hood -",
+        "ule": "- med_wool_mantle med_sideless_gown",
+        "pell": "- med_apron work_leather_apron"
+      }
+    },
+    "4": {
+      "male": {
+        "alus": "ren_shirt",
+        "kuub": "ren_doublet ren_doublet_brocade",
+        "puksid": "ren_breeches ren_trousers",
+        "saared": "ren_stockings",
+        "jalad": "ren_shoes ren_boots",
+        "pea": "ren_flat_cap -",
+        "ule": "- ren_jerkin ren_coat",
+        "pell": "- work_leather_apron"
+      },
+      "female": {
+        "alus": "ren_smock",
+        "kuub": "ren_bodice ren_bodice_gown",
+        "seelik": "ren_skirt ren_skirt_striped",
+        "jalad": "ren_shoes ren_boots",
+        "pea": "ren_coif ren_flat_cap -",
+        "ule": "- ren_shawl ren_coat",
+        "pell": "- ren_apron work_leather_apron"
+      }
+    },
+    "5": {
+      "male": {
+        "alus": "ind_cotton_shirt",
+        "kuub": "ind_waistcoat ind_sweater -",
+        "puksid": "ind_trousers_braces",
+        "jalad": "ind_boots",
+        "pea": "ind_flat_cap ind_bowler -",
+        "ule": "- ind_greatcoat ind_wool_jacket work_oilskin_coat",
+        "pell": "- work_leather_apron"
+      },
+      "female": {
+        "alus": "ind_blouse",
+        "seelik": "ind_long_skirt ind_skirt_striped ind_skirt_plaid",
+        "jalad": "ind_boots",
+        "pea": "ind_headscarf ind_flat_cap -",
+        "ule": "ind_cardigan ind_wool_shawl work_oilskin_coat -",
+        "pell": "- ind_apron work_leather_apron"
+      }
+    },
+    "6": {
+      "male": {
+        "alus": "mod_shirt mod_tshirt",
+        "kuub": "- mod_sweater",
+        "puksid": "mod_jeans mod_chinos",
+        "jalad": "mod_shoes mod_sneakers",
+        "pea": "- mod_cap work_hard_hat",
+        "ule": "- mod_hoodie mod_work_jacket work_oilskin_coat work_hi_vis_vest"
+      },
+      "female": {
+        "alus": "mod_blouse mod_tshirt",
+        "kuub": "- mod_sweater",
+        "puksid": "mod_chinos mod_jeans",
+        "jalad": "mod_sneakers mod_shoes",
+        "pea": "- mod_cap work_hard_hat",
+        "ule": "- mod_work_jacket mod_hoodie work_oilskin_coat work_hi_vis_vest"
+      }
+    }
+  },
+  "army": {
+    "scout": [
+      "stone_hide_loincloth",
+      "stone_hide_tunic",
+      "stone_hide_leggings",
+      "stone_moccasins",
+      "stone_fur_hood",
+      "mil_team_sash"
+    ],
+    "militia": [
+      "stone_hide_loincloth",
+      "stone_hide_tunic",
+      "stone_hide_leggings",
+      "stone_moccasins",
+      "mil_team_sash"
+    ],
+    "stone_guard": [
+      "stone_hide_loincloth",
+      "mil_hide_armor",
+      "stone_hide_leggings",
+      "stone_fur_boots",
+      "mil_team_sash"
+    ],
+    "slinger": [
+      "stone_hide_loincloth",
+      "stone_hide_tunic",
+      "stone_hide_leggings",
+      "stone_moccasins",
+      "mil_team_sash"
+    ],
+    "spearman": [
+      "stone_hide_loincloth",
+      "stone_fur_vest",
+      "stone_hide_leggings",
+      "stone_moccasins",
+      "stone_fur_cape",
+      "mil_team_sash"
+    ],
+    "axeman": [
+      "stone_hide_loincloth",
+      "mil_hide_armor",
+      "stone_hide_leggings",
+      "stone_fur_boots",
+      "mil_team_sash"
+    ],
+    "archer": [
+      "stone_hide_loincloth",
+      "stone_hide_tunic",
+      "stone_hide_leggings",
+      "stone_moccasins",
+      "mil_team_sash"
+    ],
+    "bronze_spearman": [
+      "mil_team_tunic",
+      "mil_bronze_cuirass",
+      "bronze_kilt",
+      "bronze_leather_shoes",
+      "mil_bronze_helmet"
+    ],
+    "bronze_axeman": [
+      "mil_team_tunic",
+      "mil_leather_cuirass",
+      "bronze_leather_shoes",
+      "mil_bronze_helmet"
+    ],
+    "bronze_archer": [
+      "mil_team_tunic",
+      "bronze_leather_shoes",
+      "bronze_belt",
+      "bronze_felt_cap"
+    ],
+    "chariot": [
+      "mil_team_tunic",
+      "mil_bronze_cuirass",
+      "bronze_leather_shoes",
+      "mil_bronze_helmet"
+    ],
+    "bronze_cavalry": [
+      "mil_team_tunic",
+      "mil_leather_cuirass",
+      "iron_wool_trousers",
+      "iron_pastlad",
+      "mil_bronze_helmet"
+    ],
+    "infantry": [
+      "mhc_viking_tunic",
+      "mhc_viking_pants",
+      "mhc_viking_boots",
+      "mil_spangenhelm",
+      "mil_team_sash"
+    ],
+    "cavalry": [
+      "iron_linen_shirt",
+      "mil_team_tunic",
+      "mil_mail_shirt",
+      "iron_wool_trousers",
+      "iron_pastlad",
+      "mil_spangenhelm",
+      "iron_cloak_brooch"
+    ],
+    "iron_archer": [
+      "iron_linen_shirt",
+      "mil_team_tunic",
+      "iron_wool_trousers",
+      "iron_pastlad",
+      "iron_belt_knife",
+      "iron_wool_cap"
+    ],
+    "javelinman": [
+      "iron_linen_shirt",
+      "mil_team_tunic",
+      "iron_wool_trousers",
+      "iron_pastlad",
+      "mil_leather_cuirass"
+    ],
+    "battering_ram": [
+      "iron_linen_shirt",
+      "mil_team_tunic",
+      "iron_wool_trousers",
+      "iron_pastlad"
+    ],
+    "siege_tower": [
+      "iron_linen_shirt",
+      "mil_team_tunic",
+      "iron_wool_trousers",
+      "iron_pastlad"
+    ],
+    "knight": [
+      "med_linen_shirt",
+      "mil_mail_hauberk",
+      "mil_team_surcoat",
+      "mil_plate_legs",
+      "med_boots",
+      "mil_great_helm"
+    ],
+    "heavy_cavalry": [
+      "med_linen_shirt",
+      "mil_mail_hauberk",
+      "mil_plate_cuirass",
+      "mil_team_surcoat",
+      "mil_plate_legs",
+      "med_boots",
+      "mil_great_helm"
+    ],
+    "man_at_arms": [
+      "med_linen_shirt",
+      "mil_gambeson",
+      "mil_mail_shirt",
+      "mil_team_surcoat",
+      "med_wool_hose",
+      "med_boots",
+      "mil_kettle_hat"
+    ],
+    "halberdier": [
+      "med_linen_shirt",
+      "mil_gambeson",
+      "mil_team_surcoat",
+      "med_wool_hose",
+      "med_boots",
+      "mil_kettle_hat"
+    ],
+    "crossbowman": [
+      "med_linen_shirt",
+      "mil_gambeson",
+      "mil_team_surcoat",
+      "med_wool_hose",
+      "med_boots",
+      "mil_kettle_hat"
+    ],
+    "catapult": [
+      "med_linen_shirt",
+      "med_short_cote",
+      "mil_team_sash",
+      "med_wool_hose",
+      "med_boots"
+    ],
+    "pikeman": [
+      "ren_shirt",
+      "mil_team_doublet",
+      "mil_plate_cuirass",
+      "ren_breeches",
+      "ren_stockings",
+      "ren_shoes",
+      "mil_morion"
+    ],
+    "musketeer": [
+      "ren_shirt",
+      "mil_team_doublet",
+      "ren_breeches",
+      "ren_stockings",
+      "ren_boots",
+      "mil_felt_hat",
+      "mil_crossbelts"
+    ],
+    "arquebusier": [
+      "ren_shirt",
+      "mil_team_doublet",
+      "ren_breeches",
+      "ren_stockings",
+      "ren_shoes",
+      "mil_morion"
+    ],
+    "cuirassier": [
+      "ren_shirt",
+      "mil_team_doublet",
+      "mil_plate_cuirass",
+      "mil_plate_arms",
+      "ren_breeches",
+      "ren_boots",
+      "mil_morion"
+    ],
+    "field_cannon": [
+      "ren_shirt",
+      "mil_team_doublet",
+      "ren_breeches",
+      "ren_stockings",
+      "ren_shoes",
+      "mil_felt_hat"
+    ],
+    "rifleman": [
+      "ind_cotton_shirt",
+      "mil_team_coat",
+      "mil_white_trousers",
+      "mil_army_boots",
+      "mil_shako",
+      "mil_crossbelts"
+    ],
+    "line_infantry": [
+      "ind_cotton_shirt",
+      "mil_team_coat",
+      "mil_white_trousers",
+      "mil_army_boots",
+      "mil_shako",
+      "mil_crossbelts"
+    ],
+    "dragoon": [
+      "ind_cotton_shirt",
+      "mil_team_coat",
+      "mil_white_trousers",
+      "mil_army_boots",
+      "mil_kepi"
+    ],
+    "industrial_artillery": [
+      "ind_cotton_shirt",
+      "mil_team_coat",
+      "ind_trousers_braces",
+      "mil_army_boots",
+      "mil_kepi"
+    ],
+    "modern_infantry": [
+      "mod_tshirt",
+      "mil_camo_jacket",
+      "mil_camo_trousers",
+      "mil_army_boots",
+      "mil_combat_helmet",
+      "mil_plate_carrier",
+      "mil_team_armband"
+    ],
+    "machinegun_team": [
+      "mod_tshirt",
+      "mil_camo_jacket",
+      "mil_camo_trousers",
+      "mil_army_boots",
+      "mil_combat_helmet",
+      "mil_plate_carrier",
+      "mil_team_armband"
+    ],
+    "rocket_team": [
+      "mod_tshirt",
+      "mil_camo_jacket",
+      "mil_camo_trousers",
+      "mil_army_boots",
+      "mil_combat_helmet",
+      "mil_plate_carrier",
+      "mil_team_armband"
+    ],
+    "motorized": [
+      "mod_tshirt",
+      "mil_camo_jacket",
+      "mil_camo_trousers",
+      "mil_army_boots",
+      "mil_combat_helmet",
+      "mil_team_armband"
+    ]
+  },
+  "finishes": {
+    "cotton": {
+      "name": "Cotton weave",
+      "code": 9,
+      "eras": [
+        4,
+        5,
+        6
+      ],
+      "stock": "cloth"
+    },
+    "silk": {
+      "name": "Silk damask",
+      "code": 10,
+      "eras": [
+        3,
+        4,
+        5,
+        6
+      ],
+      "stock": "silkcloth"
+    },
+    "velvet": {
+      "name": "Velvet",
+      "code": 11,
+      "eras": [
+        3,
+        4,
+        5,
+        6
+      ],
+      "stock": "silkcloth"
+    },
+    "twill": {
+      "name": "Heavy twill",
+      "code": 12,
+      "eras": [
+        3,
+        4,
+        5,
+        6
+      ],
+      "stock": "cloth"
+    },
+    "denim": {
+      "name": "Indigo denim",
+      "code": 12,
+      "eras": [
+        5,
+        6
+      ],
+      "stock": "cloth"
+    },
+    "knit": {
+      "name": "Knitted wool",
+      "code": 13,
+      "eras": [
+        3,
+        4,
+        5,
+        6
+      ],
+      "stock": "wool_cloth"
+    },
+    "oilcloth": {
+      "name": "Oiled canvas",
+      "code": 14,
+      "eras": [
+        5,
+        6
+      ],
+      "stock": "oil"
+    },
+    "rubber": {
+      "name": "Rubber",
+      "code": 15,
+      "eras": [
+        5,
+        6
+      ],
+      "stock": "rubber"
+    },
+    "nylon": {
+      "name": "Ripstop nylon",
+      "code": 16,
+      "eras": [
+        6
+      ],
+      "stock": "oil"
+    },
+    "composite": {
+      "name": "Helmet composite",
+      "code": 17,
+      "eras": [
+        6
+      ],
+      "stock": "oil"
+    },
+    "steel": {
+      "name": "Polished steel",
+      "code": 6,
+      "eras": [
+        3,
+        4,
+        5,
+        6
+      ],
+      "stock": "steel",
+      "metal": "#aab1b6"
+    }
+  },
+  "items": {
+    "bronze_belt": {
+      "name": "Nahkvöö pronkspandlaga",
+      "slot": "belt",
+      "f": {
+        "mat": "leather",
+        "pat": "plain",
+        "c1": "#6b4a2f",
+        "c2": "#5a574d",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 11,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#6b4a2f"
+      ]
+    },
+    "bronze_felt_cap": {
+      "name": "Villane vildikübar",
+      "slot": "head",
+      "f": {
+        "mat": "felt",
+        "pat": "plain",
+        "c1": "#2e2925",
+        "c2": "#7a5a3a",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": true,
+      "team": false,
+      "colors": [
+        "#2e2925",
+        "#7a5a3a"
+      ]
+    },
+    "bronze_kilt": {
+      "name": "Villane põlvseelik",
+      "slot": "legs",
+      "f": {
+        "mat": "wool",
+        "pat": "plain",
+        "c1": "#7a5a3a",
+        "c2": "#d9cdb1",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#7a5a3a",
+        "#d9cdb1"
+      ]
+    },
+    "bronze_leather_shoes": {
+      "name": "Nahkkingad",
+      "slot": "feet",
+      "f": {
+        "mat": "leather",
+        "pat": "plain",
+        "c1": "#6b4a2f",
+        "c2": "#5a574d",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#6b4a2f"
+      ]
+    },
+    "ind_apron": {
+      "name": "Põll",
+      "slot": "apron",
+      "f": {
+        "mat": "linen",
+        "pat": "plain",
+        "c1": "#f1efe8",
+        "c2": "#c9d3dc",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 10,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#f1efe8",
+        "#c9d3dc"
+      ]
+    },
+    "ind_blouse": {
+      "name": "Pikkade varrukatega pluus",
+      "slot": "shirt",
+      "f": {
+        "mat": "linen",
+        "pat": "plain",
+        "c1": "#f1efe8",
+        "c2": "#c9d3dc",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 7,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#f1efe8",
+        "#c9d3dc",
+        "#b7c2cc"
+      ]
+    },
+    "ind_boots": {
+      "name": "Säärsaapad",
+      "slot": "feet",
+      "f": {
+        "mat": "leather",
+        "pat": "plain",
+        "c1": "#2e2925",
+        "c2": "#6b4a2f",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 12,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#2e2925",
+        "#6b4a2f"
+      ]
+    },
+    "ind_bowler": {
+      "name": "Kõvakübar",
+      "slot": "head",
+      "f": {
+        "mat": "felt",
+        "pat": "plain",
+        "c1": "#2e2925",
+        "c2": "#7a5a3a",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": true,
+      "team": false,
+      "colors": [
+        "#2e2925",
+        "#7a5a3a"
+      ]
+    },
+    "ind_cardigan": {
+      "name": "Kootud jakk",
+      "slot": "outer",
+      "f": {
+        "mat": "knit",
+        "pat": "plain",
+        "c1": "#6f7d6a",
+        "c2": "#7d7a73",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 8,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#6f7d6a",
+        "#7d7a73",
+        "#9c3b2e"
+      ]
+    },
+    "ind_cotton_shirt": {
+      "name": "Puuvillane särk",
+      "slot": "shirt",
+      "f": {
+        "mat": "cotton",
+        "pat": "plain",
+        "c1": "#f1efe8",
+        "c2": "#e8e1cf",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 7,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#f1efe8",
+        "#e8e1cf",
+        "#b8c4cc"
+      ]
+    },
+    "ind_flat_cap": {
+      "name": "Nokamüts",
+      "slot": "head",
+      "f": {
+        "mat": "wool",
+        "pat": "herring",
+        "c1": "#7d7a73",
+        "c2": "#7a5a3a",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": true,
+      "team": false,
+      "colors": [
+        "#7d7a73",
+        "#7a5a3a"
+      ]
+    },
+    "ind_greatcoat": {
+      "name": "Pikk mantel",
+      "slot": "outer",
+      "f": {
+        "mat": "wool",
+        "pat": "plain",
+        "c1": "#2e2925",
+        "c2": "#7d7a73",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 16,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#2e2925",
+        "#7d7a73",
+        "#7a5a3a"
+      ]
+    },
+    "ind_headscarf": {
+      "name": "Pearätt",
+      "slot": "head",
+      "f": {
+        "mat": "linen",
+        "pat": "plain",
+        "c1": "#9c3b2e",
+        "c2": "#3f5a7a",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": true,
+      "team": false,
+      "colors": [
+        "#9c3b2e",
+        "#3f5a7a",
+        "#d9cdb1"
+      ]
+    },
+    "ind_long_skirt": {
+      "name": "Pikk seelik",
+      "slot": "legs",
+      "f": {
+        "mat": "wool",
+        "pat": "plain",
+        "c1": "#2c3448",
+        "c2": "#7a5a3a",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#2c3448",
+        "#7a5a3a",
+        "#2e2925",
+        "#7d7a73"
+      ]
+    },
+    "ind_skirt_plaid": {
+      "name": "Ruuduline seelik",
+      "slot": "legs",
+      "f": {
+        "mat": "wool",
+        "pat": "plaid",
+        "c1": "#4f5f3a",
+        "c2": "#9c3b2e",
+        "c3": "#948975",
+        "scale": 0.065,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#4f5f3a",
+        "#9c3b2e",
+        "#2c3448"
+      ]
+    },
+    "ind_skirt_striped": {
+      "name": "Triibuline rahvaseelik",
+      "slot": "legs",
+      "f": {
+        "mat": "linen",
+        "pat": "stripes",
+        "c1": "#9c3b2e",
+        "c2": "#c8a64a",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#9c3b2e",
+        "#c8a64a",
+        "#4f5f3a",
+        "#3f5a7a"
+      ]
+    },
+    "ind_sweater": {
+      "name": "Kootud kampsun",
+      "slot": "torso",
+      "f": {
+        "mat": "knit",
+        "pat": "plain",
+        "c1": "#8a8f7a",
+        "c2": "#7d7a73",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 8,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#8a8f7a",
+        "#7d7a73",
+        "#2c3448",
+        "#7a5a3a"
+      ]
+    },
+    "ind_trousers_braces": {
+      "name": "Villased püksid traksidega",
+      "slot": "legs",
+      "f": {
+        "mat": "wool",
+        "pat": "plain",
+        "c1": "#7d7a73",
+        "c2": "#7a5a3a",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#7d7a73",
+        "#7a5a3a",
+        "#2e2925"
+      ]
+    },
+    "ind_waistcoat": {
+      "name": "Vest",
+      "slot": "torso",
+      "f": {
+        "mat": "wool",
+        "pat": "plain",
+        "c1": "#2e2925",
+        "c2": "#7d7a73",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 5,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#2e2925",
+        "#7d7a73",
+        "#7a5a3a"
+      ]
+    },
+    "ind_wool_jacket": {
+      "name": "Villane pintsak",
+      "slot": "outer",
+      "f": {
+        "mat": "wool",
+        "pat": "herring",
+        "c1": "#7d7a73",
+        "c2": "#7a5a3a",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 6,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#7d7a73",
+        "#7a5a3a",
+        "#2c3448"
+      ]
+    },
+    "ind_wool_shawl": {
+      "name": "Villane suurrätt",
+      "slot": "outer",
+      "f": {
+        "mat": "wool",
+        "pat": "plaid",
+        "c1": "#7d7a73",
+        "c2": "#7a5a3a",
+        "c3": "#948975",
+        "scale": 0.065,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#7d7a73",
+        "#7a5a3a",
+        "#9c3b2e"
+      ]
+    },
+    "iron_belt_knife": {
+      "name": "Vöö ja nuga",
+      "slot": "belt",
+      "f": {
+        "mat": "leather",
+        "pat": "plain",
+        "c1": "#6b4a2f",
+        "c2": "#5a574d",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 11,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#6b4a2f"
+      ]
+    },
+    "iron_cloak_brooch": {
+      "name": "Mantel hoburaudsõlega",
+      "slot": "outer",
+      "f": {
+        "mat": "wool",
+        "pat": "plain",
+        "c1": "#7a5a3a",
+        "c2": "#3f5a7a",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#7a5a3a",
+        "#3f5a7a",
+        "#7d7a73"
+      ]
+    },
+    "iron_linen_shirt": {
+      "name": "Linane särk",
+      "slot": "shirt",
+      "f": {
+        "mat": "linen",
+        "pat": "plain",
+        "c1": "#e8e1cf",
+        "c2": "#5a574d",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 2,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#e8e1cf"
+      ]
+    },
+    "iron_pastlad": {
+      "name": "Pastlad ja säärepaelad",
+      "slot": "feet",
+      "f": {
+        "mat": "leather",
+        "pat": "plain",
+        "c1": "#6b4a2f",
+        "c2": "#5a574d",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#6b4a2f"
+      ]
+    },
+    "iron_wool_cap": {
+      "name": "Villane müts",
+      "slot": "head",
+      "f": {
+        "mat": "wool",
+        "pat": "plain",
+        "c1": "#7a5a3a",
+        "c2": "#7d7a73",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": true,
+      "team": false,
+      "colors": [
+        "#7a5a3a",
+        "#7d7a73"
+      ]
+    },
+    "iron_wool_trousers": {
+      "name": "Villased püksid",
+      "slot": "legs",
+      "f": {
+        "mat": "wool",
+        "pat": "plain",
+        "c1": "#7a5a3a",
+        "c2": "#d9cdb1",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#7a5a3a",
+        "#d9cdb1",
+        "#7d7a73"
+      ]
+    },
+    "med_apron": {
+      "name": "Põll",
+      "slot": "apron",
+      "f": {
+        "mat": "linen",
+        "pat": "plain",
+        "c1": "#e8e1cf",
+        "c2": "#d9cdb1",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 10,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#e8e1cf",
+        "#d9cdb1"
+      ]
+    },
+    "med_belt_pouch": {
+      "name": "Vöö ja kukkur",
+      "slot": "belt",
+      "f": {
+        "mat": "leather",
+        "pat": "plain",
+        "c1": "#6b4a2f",
+        "c2": "#5a574d",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 11,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#6b4a2f"
+      ]
+    },
+    "med_boots": {
+      "name": "Nahksaapad",
+      "slot": "feet",
+      "f": {
+        "mat": "leather",
+        "pat": "plain",
+        "c1": "#6b4a2f",
+        "c2": "#2e2925",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 12,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#6b4a2f",
+        "#2e2925"
+      ]
+    },
+    "med_headcloth": {
+      "name": "Linane peakate",
+      "slot": "head",
+      "f": {
+        "mat": "linen",
+        "pat": "plain",
+        "c1": "#e8e1cf",
+        "c2": "#5a574d",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": true,
+      "team": false,
+      "colors": [
+        "#e8e1cf"
+      ]
+    },
+    "med_hood": {
+      "name": "Kapuuts õlakattega",
+      "slot": "head",
+      "f": {
+        "mat": "wool",
+        "pat": "plain",
+        "c1": "#9c3b2e",
+        "c2": "#3f5a7a",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": true,
+      "team": false,
+      "colors": [
+        "#9c3b2e",
+        "#3f5a7a",
+        "#4f5f3a",
+        "#7a5a3a"
+      ]
+    },
+    "med_kirtle_striped": {
+      "name": "Triibuline villane kleit",
+      "slot": "torso",
+      "f": {
+        "mat": "linen",
+        "pat": "stripes",
+        "c1": "#9c3b2e",
+        "c2": "#3f5a7a",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 3,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#9c3b2e",
+        "#3f5a7a",
+        "#4f5f3a"
+      ]
+    },
+    "med_linen_chemise": {
+      "name": "Linane alussärk",
+      "slot": "shirt",
+      "f": {
+        "mat": "linen",
+        "pat": "plain",
+        "c1": "#e8e1cf",
+        "c2": "#5a574d",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 2,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#e8e1cf"
+      ]
+    },
+    "med_linen_shirt": {
+      "name": "Linane särk",
+      "slot": "shirt",
+      "f": {
+        "mat": "linen",
+        "pat": "plain",
+        "c1": "#e8e1cf",
+        "c2": "#5a574d",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 2,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#e8e1cf"
+      ]
+    },
+    "med_long_robe": {
+      "name": "Pikk villane rüü",
+      "slot": "torso",
+      "f": {
+        "mat": "wool",
+        "pat": "plain",
+        "c1": "#7a5a3a",
+        "c2": "#7d7a73",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 2,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#7a5a3a",
+        "#7d7a73",
+        "#2e2925",
+        "#d9cdb1"
+      ]
+    },
+    "med_short_cote": {
+      "name": "Lühike villane kuub",
+      "slot": "torso",
+      "f": {
+        "mat": "wool",
+        "pat": "plain",
+        "c1": "#d9cdb1",
+        "c2": "#7a5a3a",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 2,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#d9cdb1",
+        "#7a5a3a",
+        "#9c3b2e",
+        "#3f5a7a",
+        "#c8a64a",
+        "#4f5f3a",
+        "#7d7a73"
+      ]
+    },
+    "med_sideless_gown": {
+      "name": "Varrukateta pealiskleit",
+      "slot": "outer",
+      "f": {
+        "mat": "wool",
+        "pat": "plain",
+        "c1": "#9c3b2e",
+        "c2": "#3f5a7a",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 3,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#9c3b2e",
+        "#3f5a7a",
+        "#4f5f3a",
+        "#7a5a3a"
+      ]
+    },
+    "med_surcoat": {
+      "name": "Varrukateta pealiskuub",
+      "slot": "outer",
+      "f": {
+        "mat": "wool",
+        "pat": "plain",
+        "c1": "#9c3b2e",
+        "c2": "#3f5a7a",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 6,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#9c3b2e",
+        "#3f5a7a",
+        "#4f5f3a"
+      ]
+    },
+    "med_turnshoes": {
+      "name": "Pöördkingad",
+      "slot": "feet",
+      "f": {
+        "mat": "leather",
+        "pat": "plain",
+        "c1": "#6b4a2f",
+        "c2": "#5a574d",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#6b4a2f"
+      ]
+    },
+    "med_wool_cote": {
+      "name": "Põlvini villane kuub",
+      "slot": "torso",
+      "f": {
+        "mat": "wool",
+        "pat": "plain",
+        "c1": "#d9cdb1",
+        "c2": "#7a5a3a",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 2,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#d9cdb1",
+        "#7a5a3a",
+        "#9c3b2e",
+        "#3f5a7a",
+        "#c8a64a",
+        "#4f5f3a",
+        "#7d7a73"
+      ]
+    },
+    "med_wool_hose": {
+      "name": "Villased sukkpüksid",
+      "slot": "legs",
+      "f": {
+        "mat": "wool",
+        "pat": "plain",
+        "c1": "#7a5a3a",
+        "c2": "#9c3b2e",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#7a5a3a",
+        "#9c3b2e",
+        "#3f5a7a",
+        "#7d7a73"
+      ]
+    },
+    "med_wool_kirtle": {
+      "name": "Pikk villane kleit",
+      "slot": "torso",
+      "f": {
+        "mat": "wool",
+        "pat": "plain",
+        "c1": "#d9cdb1",
+        "c2": "#7a5a3a",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 3,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#d9cdb1",
+        "#7a5a3a",
+        "#9c3b2e",
+        "#3f5a7a",
+        "#c8a64a",
+        "#4f5f3a",
+        "#7d7a73"
+      ]
+    },
+    "med_wool_mantle": {
+      "name": "Villane mantel",
+      "slot": "outer",
+      "f": {
+        "mat": "wool",
+        "pat": "plain",
+        "c1": "#7a5a3a",
+        "c2": "#3f5a7a",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#7a5a3a",
+        "#3f5a7a",
+        "#4f5f3a"
+      ]
+    },
+    "mhc_viking_boots": {
+      "name": "Viikingi saapad",
+      "slot": "feet",
+      "f": {
+        "mat": "mhc",
+        "pat": "plain",
+        "c1": "#365a80",
+        "c2": "#5a574d",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 12,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": []
+    },
+    "mhc_viking_pants": {
+      "name": "Viikingi püksid",
+      "slot": "legs",
+      "f": {
+        "mat": "mhc",
+        "pat": "plain",
+        "c1": "#365a80",
+        "c2": "#5a574d",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": []
+    },
+    "mhc_viking_tunic": {
+      "name": "Viikingi rõngasrüüga kuub",
+      "slot": "torso",
+      "f": {
+        "mat": "mhc",
+        "pat": "plain",
+        "c1": "#365a80",
+        "c2": "#5a574d",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 2,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": []
+    },
+    "mil_army_boots": {
+      "name": "Sõjaväesaapad",
+      "slot": "feet",
+      "f": {
+        "mat": "leather",
+        "pat": "plain",
+        "c1": "#2e2925",
+        "c2": "#5a574d",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 12,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#2e2925"
+      ]
+    },
+    "mil_bronze_cuirass": {
+      "name": "Pronksist rinnaturvis",
+      "slot": "cuirass",
+      "f": {
+        "mat": "bronze",
+        "pat": "plain",
+        "c1": "#b08a4a",
+        "c2": "#5a574d",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 18,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#b08a4a"
+      ]
+    },
+    "mil_bronze_helmet": {
+      "name": "Pronkskiiver",
+      "slot": "head",
+      "f": {
+        "mat": "bronze",
+        "pat": "plain",
+        "c1": "#b08a4a",
+        "c2": "#5a574d",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 20,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": true,
+      "team": false,
+      "colors": [
+        "#b08a4a"
+      ]
+    },
+    "mil_camo_jacket": {
+      "name": "Laigulise mustriga välivormi jope",
+      "slot": "outer",
+      "f": {
+        "mat": "nylon",
+        "pat": "camouflage",
+        "c1": "#626743",
+        "c2": "#39463b",
+        "c3": "#948975",
+        "scale": 0.092,
+        "cutDetail": 6,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#ffffff"
+      ]
+    },
+    "mil_camo_trousers": {
+      "name": "Laigulise mustriga välivormi püksid",
+      "slot": "legs",
+      "f": {
+        "mat": "nylon",
+        "pat": "camouflage",
+        "c1": "#626743",
+        "c2": "#39463b",
+        "c3": "#948975",
+        "scale": 0.092,
+        "cutDetail": 9,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#ffffff"
+      ]
+    },
+    "mil_combat_helmet": {
+      "name": "Lahingukiiver",
+      "slot": "head",
+      "f": {
+        "mat": "composite",
+        "pat": "plain",
+        "c1": "#5b5d3b",
+        "c2": "#5a574d",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 20,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": true,
+      "team": false,
+      "colors": [
+        "#5b5d3b"
+      ]
+    },
+    "mil_crossbelts": {
+      "name": "Ristirihmad",
+      "slot": "belt",
+      "f": {
+        "mat": "leather",
+        "pat": "plain",
+        "c1": "#f1efe8",
+        "c2": "#5a574d",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 11,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#f1efe8"
+      ]
+    },
+    "mil_felt_hat": {
+      "name": "Laia äärega viltkübar",
+      "slot": "head",
+      "f": {
+        "mat": "felt",
+        "pat": "plain",
+        "c1": "#2e2925",
+        "c2": "#7a5a3a",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": true,
+      "team": false,
+      "colors": [
+        "#2e2925",
+        "#7a5a3a"
+      ]
+    },
+    "mil_gambeson": {
+      "name": "Vatitikkimisega kuub",
+      "slot": "torso",
+      "f": {
+        "mat": "linen",
+        "pat": "quilted",
+        "c1": "#d9cdb1",
+        "c2": "#b9a888",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 17,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#d9cdb1",
+        "#b9a888"
+      ]
+    },
+    "mil_great_helm": {
+      "name": "Suurkiiver",
+      "slot": "head",
+      "f": {
+        "mat": "steel",
+        "pat": "plain",
+        "c1": "#b9bcc2",
+        "c2": "#5a574d",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 19,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": true,
+      "team": false,
+      "colors": [
+        "#b9bcc2"
+      ]
+    },
+    "mil_hide_armor": {
+      "name": "Paksust nahast rüü",
+      "slot": "armor",
+      "f": {
+        "mat": "leather",
+        "pat": "plain",
+        "c1": "#8f6e4b",
+        "c2": "#5a574d",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#8f6e4b"
+      ]
+    },
+    "mil_kepi": {
+      "name": "Vormimüts",
+      "slot": "head",
+      "f": {
+        "mat": "felt",
+        "pat": "plain",
+        "c1": "#365a80",
+        "c2": "#5a574d",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 21,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": true,
+      "team": true,
+      "colors": []
+    },
+    "mil_kettle_hat": {
+      "name": "Rauast kübarkiiver",
+      "slot": "head",
+      "f": {
+        "mat": "steel",
+        "pat": "plain",
+        "c1": "#8e9196",
+        "c2": "#5a574d",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 20,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": true,
+      "team": false,
+      "colors": [
+        "#8e9196"
+      ]
+    },
+    "mil_leather_cuirass": {
+      "name": "Nahkrinnaturvis",
+      "slot": "cuirass",
+      "f": {
+        "mat": "leather",
+        "pat": "plain",
+        "c1": "#6b4a2f",
+        "c2": "#5a574d",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 18,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#6b4a2f"
+      ]
+    },
+    "mil_mail_coif": {
+      "name": "Rõngaskapuuts",
+      "slot": "head",
+      "f": {
+        "mat": "iron",
+        "pat": "mail",
+        "c1": "#8e9196",
+        "c2": "#5a574d",
+        "c3": "#948975",
+        "scale": 0.014,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": true,
+      "team": false,
+      "colors": [
+        "#8e9196"
+      ]
+    },
+    "mil_mail_hauberk": {
+      "name": "Pikk rõngasrüü",
+      "slot": "armor",
+      "f": {
+        "mat": "iron",
+        "pat": "mail",
+        "c1": "#8e9196",
+        "c2": "#5a574d",
+        "c3": "#948975",
+        "scale": 0.014,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#8e9196"
+      ]
+    },
+    "mil_mail_shirt": {
+      "name": "Rõngassärk",
+      "slot": "armor",
+      "f": {
+        "mat": "iron",
+        "pat": "mail",
+        "c1": "#8e9196",
+        "c2": "#5a574d",
+        "c3": "#948975",
+        "scale": 0.014,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#8e9196"
+      ]
+    },
+    "mil_morion": {
+      "name": "Morion-kiiver",
+      "slot": "head",
+      "f": {
+        "mat": "steel",
+        "pat": "plain",
+        "c1": "#b9bcc2",
+        "c2": "#5a574d",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 20,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": true,
+      "team": false,
+      "colors": [
+        "#b9bcc2"
+      ]
+    },
+    "mil_plate_arms": {
+      "name": "Käesoomus",
+      "slot": "armarm",
+      "f": {
+        "mat": "steel",
+        "pat": "plain",
+        "c1": "#b9bcc2",
+        "c2": "#5a574d",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 18,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#b9bcc2"
+      ]
+    },
+    "mil_plate_carrier": {
+      "name": "Kuulivest",
+      "slot": "cuirass",
+      "f": {
+        "mat": "nylon",
+        "pat": "plain",
+        "c1": "#5b5d3b",
+        "c2": "#6e6a4e",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 22,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#5b5d3b",
+        "#6e6a4e"
+      ]
+    },
+    "mil_plate_cuirass": {
+      "name": "Plaatrinnaturvis",
+      "slot": "cuirass",
+      "f": {
+        "mat": "steel",
+        "pat": "plain",
+        "c1": "#b9bcc2",
+        "c2": "#5a574d",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 18,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#b9bcc2"
+      ]
+    },
+    "mil_plate_legs": {
+      "name": "Jalasoomus",
+      "slot": "socks",
+      "f": {
+        "mat": "steel",
+        "pat": "plain",
+        "c1": "#b9bcc2",
+        "c2": "#5a574d",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#b9bcc2"
+      ]
+    },
+    "mil_shako": {
+      "name": "Šako",
+      "slot": "head",
+      "f": {
+        "mat": "felt",
+        "pat": "plain",
+        "c1": "#2e2925",
+        "c2": "#5a574d",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 21,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": true,
+      "team": false,
+      "colors": [
+        "#2e2925"
+      ]
+    },
+    "mil_spangenhelm": {
+      "name": "Spangenhelm",
+      "slot": "head",
+      "f": {
+        "mat": "iron",
+        "pat": "plain",
+        "c1": "#8e9196",
+        "c2": "#5a574d",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 19,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": true,
+      "team": false,
+      "colors": [
+        "#8e9196"
+      ]
+    },
+    "mil_team_armband": {
+      "name": "Vägede värvi käepael",
+      "slot": "jewelry",
+      "f": {
+        "mat": "wool",
+        "pat": "plain",
+        "c1": "#365a80",
+        "c2": "#5a574d",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": true,
+      "colors": []
+    },
+    "mil_team_coat": {
+      "name": "Vormikuub",
+      "slot": "outer",
+      "f": {
+        "mat": "wool",
+        "pat": "plain",
+        "c1": "#365a80",
+        "c2": "#5a574d",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 16,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": true,
+      "colors": []
+    },
+    "mil_team_doublet": {
+      "name": "Vägede värvi vamss",
+      "slot": "torso",
+      "f": {
+        "mat": "wool",
+        "pat": "plain",
+        "c1": "#365a80",
+        "c2": "#5a574d",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 4,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": true,
+      "colors": []
+    },
+    "mil_team_sash": {
+      "name": "Vägede värvi vööpael",
+      "slot": "belt",
+      "f": {
+        "mat": "wool",
+        "pat": "plain",
+        "c1": "#365a80",
+        "c2": "#5a574d",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": true,
+      "colors": []
+    },
+    "mil_team_surcoat": {
+      "name": "Vapikuub",
+      "slot": "outer",
+      "f": {
+        "mat": "wool",
+        "pat": "plain",
+        "c1": "#365a80",
+        "c2": "#5a574d",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 14,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": true,
+      "colors": []
+    },
+    "mil_team_tunic": {
+      "name": "Vägede värvi kuub",
+      "slot": "torso",
+      "f": {
+        "mat": "wool",
+        "pat": "plain",
+        "c1": "#365a80",
+        "c2": "#5a574d",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 2,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": true,
+      "colors": []
+    },
+    "mil_white_trousers": {
+      "name": "Valged vormipüksid",
+      "slot": "legs",
+      "f": {
+        "mat": "twill",
+        "pat": "plain",
+        "c1": "#f1efe8",
+        "c2": "#d9d4c4",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#f1efe8",
+        "#d9d4c4"
+      ]
+    },
+    "mod_blouse": {
+      "name": "Pluus",
+      "slot": "shirt",
+      "f": {
+        "mat": "cotton",
+        "pat": "plain",
+        "c1": "#f1efe8",
+        "c2": "#c9d3dc",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 7,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#f1efe8",
+        "#c9d3dc",
+        "#9c3b2e",
+        "#4f5f3a"
+      ]
+    },
+    "mod_cap": {
+      "name": "Nokkmüts",
+      "slot": "head",
+      "f": {
+        "mat": "twill",
+        "pat": "plain",
+        "c1": "#2c3448",
+        "c2": "#2e2925",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": true,
+      "team": false,
+      "colors": [
+        "#2c3448",
+        "#2e2925",
+        "#9c3b2e"
+      ]
+    },
+    "mod_chinos": {
+      "name": "Riidest püksid",
+      "slot": "legs",
+      "f": {
+        "mat": "twill",
+        "pat": "plain",
+        "c1": "#8a8160",
+        "c2": "#6b6355",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 9,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#8a8160",
+        "#6b6355",
+        "#2c3448"
+      ]
+    },
+    "mod_hoodie": {
+      "name": "Kapuutsiga dressipluus",
+      "slot": "outer",
+      "f": {
+        "mat": "cotton",
+        "pat": "plain",
+        "c1": "#7d7a73",
+        "c2": "#2e2925",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 25,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#7d7a73",
+        "#2e2925",
+        "#2c3448",
+        "#9c3b2e"
+      ]
+    },
+    "mod_jeans": {
+      "name": "Teksapüksid",
+      "slot": "legs",
+      "f": {
+        "mat": "denim",
+        "pat": "plain",
+        "c1": "#3a4c66",
+        "c2": "#2c3448",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 9,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#3a4c66",
+        "#2c3448",
+        "#2e2925"
+      ]
+    },
+    "mod_shirt": {
+      "name": "Nööpidega särk",
+      "slot": "shirt",
+      "f": {
+        "mat": "linen",
+        "pat": "plain",
+        "c1": "#f1efe8",
+        "c2": "#b8c4cc",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 7,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#f1efe8",
+        "#b8c4cc",
+        "#9fb0c4"
+      ]
+    },
+    "mod_shoes": {
+      "name": "Kingad",
+      "slot": "feet",
+      "f": {
+        "mat": "leather",
+        "pat": "plain",
+        "c1": "#2e2925",
+        "c2": "#7a5a3a",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#2e2925",
+        "#7a5a3a"
+      ]
+    },
+    "mod_sneakers": {
+      "name": "Spordijalatsid",
+      "slot": "feet",
+      "f": {
+        "mat": "rubber",
+        "pat": "plain",
+        "c1": "#f1efe8",
+        "c2": "#7d7a73",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 12,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#f1efe8",
+        "#7d7a73",
+        "#2e2925"
+      ]
+    },
+    "mod_sweater": {
+      "name": "Kootud kampsun",
+      "slot": "torso",
+      "f": {
+        "mat": "knit",
+        "pat": "plain",
+        "c1": "#7d7a73",
+        "c2": "#2c3448",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 8,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#7d7a73",
+        "#2c3448",
+        "#4f5f3a",
+        "#8c6f5a"
+      ]
+    },
+    "mod_tshirt": {
+      "name": "T-särk",
+      "slot": "shirt",
+      "f": {
+        "mat": "cotton",
+        "pat": "plain",
+        "c1": "#f1efe8",
+        "c2": "#7d7a73",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 7,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#f1efe8",
+        "#7d7a73",
+        "#2c3448",
+        "#4f5f3a",
+        "#9c3b2e"
+      ]
+    },
+    "mod_work_jacket": {
+      "name": "Jope",
+      "slot": "outer",
+      "f": {
+        "mat": "denim",
+        "pat": "plain",
+        "c1": "#8a8160",
+        "c2": "#2c3448",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 6,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#8a8160",
+        "#2c3448",
+        "#2e2925",
+        "#4f5f3a"
+      ]
+    },
+    "ren_apron": {
+      "name": "Põll",
+      "slot": "apron",
+      "f": {
+        "mat": "linen",
+        "pat": "plain",
+        "c1": "#f1efe8",
+        "c2": "#e8e1cf",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 10,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#f1efe8",
+        "#e8e1cf"
+      ]
+    },
+    "ren_bodice": {
+      "name": "Liivik",
+      "slot": "torso",
+      "f": {
+        "mat": "wool",
+        "pat": "plain",
+        "c1": "#2e2925",
+        "c2": "#9c3b2e",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 4,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#2e2925",
+        "#9c3b2e",
+        "#4f5f3a"
+      ]
+    },
+    "ren_bodice_gown": {
+      "name": "Liibuga kleit",
+      "slot": "torso",
+      "f": {
+        "mat": "wool",
+        "pat": "plain",
+        "c1": "#9c3b2e",
+        "c2": "#4f5f3a",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 4,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#9c3b2e",
+        "#4f5f3a",
+        "#7a5a3a",
+        "#3f5a7a"
+      ]
+    },
+    "ren_boots": {
+      "name": "Säärsaapad",
+      "slot": "feet",
+      "f": {
+        "mat": "leather",
+        "pat": "plain",
+        "c1": "#6b4a2f",
+        "c2": "#2e2925",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 12,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#6b4a2f",
+        "#2e2925"
+      ]
+    },
+    "ren_breeches": {
+      "name": "Pluuderpüksid",
+      "slot": "legs",
+      "f": {
+        "mat": "wool",
+        "pat": "plain",
+        "c1": "#2e2925",
+        "c2": "#7a5a3a",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#2e2925",
+        "#7a5a3a",
+        "#7d7a73"
+      ]
+    },
+    "ren_coat": {
+      "name": "Põlvini kuub",
+      "slot": "outer",
+      "f": {
+        "mat": "wool",
+        "pat": "plain",
+        "c1": "#2e2925",
+        "c2": "#7a5a3a",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 6,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#2e2925",
+        "#7a5a3a",
+        "#4f5f3a"
+      ]
+    },
+    "ren_coif": {
+      "name": "Tanu",
+      "slot": "head",
+      "f": {
+        "mat": "linen",
+        "pat": "plain",
+        "c1": "#f1efe8",
+        "c2": "#5a574d",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": true,
+      "team": false,
+      "colors": [
+        "#f1efe8"
+      ]
+    },
+    "ren_doublet": {
+      "name": "Vamss",
+      "slot": "torso",
+      "f": {
+        "mat": "wool",
+        "pat": "plain",
+        "c1": "#2e2925",
+        "c2": "#7a5a3a",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 4,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#2e2925",
+        "#7a5a3a",
+        "#9c3b2e",
+        "#4f5f3a"
+      ]
+    },
+    "ren_doublet_brocade": {
+      "name": "Brokaatvamss",
+      "slot": "torso",
+      "f": {
+        "mat": "silk",
+        "pat": "diamond",
+        "c1": "#9c3b2e",
+        "c2": "#4f5f3a",
+        "c3": "#948975",
+        "scale": 0.065,
+        "cutDetail": 4,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#9c3b2e",
+        "#4f5f3a",
+        "#2c3448",
+        "#c8a64a"
+      ]
+    },
+    "ren_flat_cap": {
+      "name": "Barett",
+      "slot": "head",
+      "f": {
+        "mat": "felt",
+        "pat": "plain",
+        "c1": "#2e2925",
+        "c2": "#7a5a3a",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": true,
+      "team": false,
+      "colors": [
+        "#2e2925",
+        "#7a5a3a"
+      ]
+    },
+    "ren_jerkin": {
+      "name": "Nahkvest",
+      "slot": "outer",
+      "f": {
+        "mat": "leather",
+        "pat": "plain",
+        "c1": "#6b4a2f",
+        "c2": "#7a5a3a",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 5,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#6b4a2f",
+        "#7a5a3a"
+      ]
+    },
+    "ren_shawl": {
+      "name": "Õlarätt",
+      "slot": "outer",
+      "f": {
+        "mat": "wool",
+        "pat": "plain",
+        "c1": "#d9cdb1",
+        "c2": "#9c3b2e",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#d9cdb1",
+        "#9c3b2e"
+      ]
+    },
+    "ren_shirt": {
+      "name": "Krae ja kurrutatud kätistega särk",
+      "slot": "shirt",
+      "f": {
+        "mat": "linen",
+        "pat": "plain",
+        "c1": "#f1efe8",
+        "c2": "#e8e1cf",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 2,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#f1efe8",
+        "#e8e1cf"
+      ]
+    },
+    "ren_shoes": {
+      "name": "Nahkkingad",
+      "slot": "feet",
+      "f": {
+        "mat": "leather",
+        "pat": "plain",
+        "c1": "#6b4a2f",
+        "c2": "#2e2925",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#6b4a2f",
+        "#2e2925"
+      ]
+    },
+    "ren_skirt": {
+      "name": "Pikk seelik",
+      "slot": "legs",
+      "f": {
+        "mat": "wool",
+        "pat": "plain",
+        "c1": "#7a5a3a",
+        "c2": "#3f5a7a",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#7a5a3a",
+        "#3f5a7a",
+        "#4f5f3a"
+      ]
+    },
+    "ren_skirt_striped": {
+      "name": "Triibuline seelik",
+      "slot": "legs",
+      "f": {
+        "mat": "linen",
+        "pat": "stripes",
+        "c1": "#9c3b2e",
+        "c2": "#3f5a7a",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#9c3b2e",
+        "#3f5a7a",
+        "#4f5f3a"
+      ]
+    },
+    "ren_smock": {
+      "name": "Linane särk",
+      "slot": "shirt",
+      "f": {
+        "mat": "linen",
+        "pat": "plain",
+        "c1": "#f1efe8",
+        "c2": "#e8e1cf",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 2,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#f1efe8",
+        "#e8e1cf"
+      ]
+    },
+    "ren_stockings": {
+      "name": "Villased sukad",
+      "slot": "socks",
+      "f": {
+        "mat": "knit",
+        "pat": "plain",
+        "c1": "#d9cdb1",
+        "c2": "#7d7a73",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#d9cdb1",
+        "#7d7a73",
+        "#9c3b2e"
+      ]
+    },
+    "ren_trousers": {
+      "name": "Laiad püksid",
+      "slot": "legs",
+      "f": {
+        "mat": "wool",
+        "pat": "plain",
+        "c1": "#7a5a3a",
+        "c2": "#7d7a73",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#7a5a3a",
+        "#7d7a73",
+        "#d9cdb1"
+      ]
+    },
+    "stone_fur_boots": {
+      "name": "Karusnahksed säärsaapad",
+      "slot": "feet",
+      "f": {
+        "mat": "fur",
+        "pat": "plain",
+        "c1": "#6e5640",
+        "c2": "#5a574d",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 12,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#6e5640"
+      ]
+    },
+    "stone_fur_cape": {
+      "name": "Karusnahkne õlakate",
+      "slot": "outer",
+      "f": {
+        "mat": "fur",
+        "pat": "plain",
+        "c1": "#6e5640",
+        "c2": "#8a7258",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#6e5640",
+        "#8a7258"
+      ]
+    },
+    "stone_fur_hood": {
+      "name": "Karusnahkne kapuuts",
+      "slot": "head",
+      "f": {
+        "mat": "fur",
+        "pat": "plain",
+        "c1": "#6e5640",
+        "c2": "#5a574d",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": true,
+      "team": false,
+      "colors": [
+        "#6e5640"
+      ]
+    },
+    "stone_fur_vest": {
+      "name": "Karusnahkne vest",
+      "slot": "torso",
+      "f": {
+        "mat": "fur",
+        "pat": "plain",
+        "c1": "#6e5640",
+        "c2": "#8a7258",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 2,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#6e5640",
+        "#8a7258"
+      ]
+    },
+    "stone_hide_leggings": {
+      "name": "Nahksäärised",
+      "slot": "socks",
+      "f": {
+        "mat": "leather",
+        "pat": "plain",
+        "c1": "#8f6e4b",
+        "c2": "#7a5a3a",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#8f6e4b",
+        "#7a5a3a"
+      ]
+    },
+    "stone_hide_loincloth": {
+      "name": "Nahkne niudevöö",
+      "slot": "underwear",
+      "f": {
+        "mat": "leather",
+        "pat": "plain",
+        "c1": "#8f6e4b",
+        "c2": "#5a574d",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#8f6e4b"
+      ]
+    },
+    "stone_hide_tunic": {
+      "name": "Nahkne kuub",
+      "slot": "torso",
+      "f": {
+        "mat": "leather",
+        "pat": "plain",
+        "c1": "#8f6e4b",
+        "c2": "#7a5a3a",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 2,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#8f6e4b",
+        "#7a5a3a"
+      ]
+    },
+    "stone_moccasins": {
+      "name": "Nahkkingad (mokassiinid)",
+      "slot": "feet",
+      "f": {
+        "mat": "leather",
+        "pat": "plain",
+        "c1": "#6b4a2f",
+        "c2": "#5a574d",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#6b4a2f"
+      ]
+    },
+    "work_hard_hat": {
+      "name": "Kiiver",
+      "slot": "head",
+      "f": {
+        "mat": "composite",
+        "pat": "plain",
+        "c1": "#e0b030",
+        "c2": "#f1efe8",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 23,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": true,
+      "team": false,
+      "colors": [
+        "#e0b030",
+        "#f1efe8"
+      ]
+    },
+    "work_hi_vis_vest": {
+      "name": "Helkurvest",
+      "slot": "outer",
+      "f": {
+        "mat": "nylon",
+        "pat": "plain",
+        "c1": "#d8e030",
+        "c2": "#e07030",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 24,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#d8e030",
+        "#e07030"
+      ]
+    },
+    "work_leather_apron": {
+      "name": "Nahkpõll",
+      "slot": "apron",
+      "f": {
+        "mat": "leather",
+        "pat": "plain",
+        "c1": "#6b4a2f",
+        "c2": "#5a574d",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 10,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#6b4a2f"
+      ]
+    },
+    "work_oilskin_coat": {
+      "name": "Õlirõivast vihmamantel",
+      "slot": "outer",
+      "f": {
+        "mat": "oilcloth",
+        "pat": "plain",
+        "c1": "#c8a64a",
+        "c2": "#8a8160",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 6,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#c8a64a",
+        "#8a8160"
+      ]
+    },
+    "work_straw_hat": {
+      "name": "Õlgkübar",
+      "slot": "head",
+      "f": {
+        "mat": "bast",
+        "pat": "plain",
+        "c1": "#c8a64a",
+        "c2": "#5a574d",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": true,
+      "team": false,
+      "colors": [
+        "#c8a64a"
+      ]
+    }
+  }
+}

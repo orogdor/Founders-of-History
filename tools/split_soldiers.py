@@ -4,7 +4,7 @@ Animatsioonid, luustik ja materjalid jäävad samaks; ainult ühe võrgu kolmnur
 Mäng näitab lähedal uut inimest + SoldierGear ja kaugel vana SoldierBody (LOD).
 Kasutus: python3 split_soldiers.py <projekt>
 """
-import json, os, struct, sys
+import json, os, re, struct, sys
 import numpy as np
 
 PROJECT = sys.argv[1]
@@ -190,7 +190,7 @@ if __name__ == "__main__":
     SOLD = f"{PROJECT}/assets/soldiers"
     done = {}
     for fn in sorted(os.listdir(SOLD)):
-        if not fn.endswith(".glb") or "_team" in fn: continue
+        if not fn.endswith(".glb") or re.search(r"_team[0-9]+\.glb$",fn): continue
         kind = fn[:-4]
         st = split(f"{SOLD}/{fn}", f"{SOLD}/split/{fn}")
         done[kind] = st

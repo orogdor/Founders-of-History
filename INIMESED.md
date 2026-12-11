@@ -2,7 +2,7 @@
 
 ## HumanCreatori inimesed (praegu kasutusel)
 
-Mängu inimesed tulevad nüüd HumanCreatorist: Quaterniuse baaskeha (CC0, Warcrafti-laadne nägu, alla 5000 kolmnurga koos riietega), kulmud, soengud, habe ja ise tehtud ajastu riided samal luustikul. Kood: `scripts/hc_body.gd`; `scripts/human_factory.gd` kasutab seda automaatselt, kui failid `assets/people/hc/base/base_male.glb` ja `base_female.glb` on olemas (muidu jääb kehtima allpool kirjeldatud MPFB2 süsteem).
+Mängu inimesed tulevad nüüd HumanCreatorist: Quaterniuse baaskeha (CC0, stiliseeritud nägu), kulmud, soengud, habe ja ise tehtud ajastu riided samal luustikul. Kood: `scripts/hc_body.gd`; `scripts/human_factory.gd` kasutab seda automaatselt, kui failid `assets/people/hc/base/base_male.glb` ja `base_female.glb` on olemas (muidu jääb kehtima allpool kirjeldatud MPFB2 süsteem).
 
 - Kehad: `assets/people/hc/base/` (mees, naine; laps = sama keha 0,62 korda väiksem ja suurema peaga)
 - Soengud ja habe: `assets/people/hc/hair/`
@@ -10,28 +10,32 @@ Mängu inimesed tulevad nüüd HumanCreatorist: Quaterniuse baaskeha (CC0, Warcr
 - Liigutused: `assets/people/hc/animations/hc_<sugu>.glb` – sama Quaterniuse liigutusteek, mis MPFB2 kehadel, üle kantud skriptiga `python3 tools/hc_anims.py .`
 - Välimus (pikkus, kehaehitus, nahk, juuksed, soeng, habe, riiete tekstuurivariandid) valitakse inimese seemne järgi püsivalt.
 
-Ajastute riided (`ERA_OUTFITS` failis `hc_body.gd`):
+Linnavaate ajasturõivad
 
 | Ajastu | Mees | Naine |
 |---|---|---|
 | Kiviaeg | karusnahast kütiriided | karusnahast kütiriided |
 | Pronksiaeg | villane kuub, nöörseelik/villane seelik, pronksketas | pronksiaja riided või Vana-Kreeka pikk kleit |
 | Rauaaeg | kuub ja mähistega püksid | särk, villane seelik, põll ja sõba |
-| Keskaeg ja hilisemad | (riideid veel pole: alusriided) | (riideid veel pole: alusriided) |
+| Keskaeg | linane särk, villane kuub, sukad | alusrõivas, villane kleit, linane peakate |
+| Renessanss | särk, vammus, põlvpüksid, barett | piht, seelik, põll või õlarätt |
+| Tööstusajastu | traksidega püksid, vest, mantel | pluus, pikk seelik, kampsun |
+| Moodne ajastu | T-särk, teksad, tööjakk | pluus või T-särk, pikad püksid, jakk |
 
-Sõdurid (`UNIT_OUTFITS`): kiviaja väeliigid kütiriietes, pronksiodamees ja vankrisõdur Kreeka raskes varustuses, pronkskirvemees Kreeka kerges varustuses, pronksiaja vibukütt pronksiaja riietes, rauaaja jalavägi ja ratsavägi rõngassärgi ja kiivriga, ülejäänud rauaaja väeliigid kerges varustuses. Relvad, kilbid ja hobused tulevad endiselt sõdurimudelist. Keskaja ja hilisemate väeliikide jaoks riideid veel pole, seega jääb neil senine sõdurimudel.
+Värbamisakna varustuse töökojas saab enne tellimist valida ajastule sobiva peakatte, rüü, kinnituse, voodri ja kandi. Valitud lõiked ja nende lisamaksumus lähevad värbamistellimusele. Valminud üksus kannab sama komplekti detailkaardil ja lahingus.
 
 Proovipilt: `godot --path . --resolution 1600x900 -s tests/hc_showcase.gd -- pilt.png <ajastu 0-6>`
 
 ## Rätsepa riided (rõivadisainerist)
 
-Kiviaja, pronksiaja ja rauaaja linlased kannavad rõivadisaineris kujundatud riideid. Need on samal HC-luustikul nagu kehad. Kood: `scripts/tailor_outfits.gd`, varjutaja `scripts/tailor_cloth.gdshader`.
+Kõigi seitsme ajastu linlased kannavad rätsepa kujundatud rõivaid. Need on samal HC-luustikul nagu kehad. Kood: `scripts/tailor_outfits.gd`, varjutaja `scripts/tailor_cloth.gdshader`.
 
 - Failid: `assets/people/hc/tailor/<ajastu>_<sugu>_<pesa>_<n>.glb` ja `catalog.json`. Kataloogis on pesad (särk, kuub, püksid, seelik, põll, mähised, jalanõud, vöö, üleriie, peakate, kaelaehe, sõlg, käeehted), iga ajastu ja soo rõivavariandid, nende kangas ning kangatabelid (materjalid, värvid, mustrid, äärepaelad, pisted, niidid, kudumisviisid).
 - Iga variant on tehtud selle ajastu standardkomplekti sees, nii et kihid ja vöö kokkutõmme klapivad. Keha osad, mis jäävad riiete alla, eemaldatakse (`BodyCut`, kolmnurkade keskpunktide järgi).
 - Standardriietus = iga pesa esimene variant. Linlastel varieeruvad värvid (ajastu looduslikud värvid, nahatoonid) inimese seemne järgi.
 - **Rätsepa maja** (`tailor`, kiviajast alates): valmis hoone infopaneelis on nupp **„Disaini riideid“**. Kujundaja on mängusisene rõivadisaineri versioon: 3D eelvaade (pööramine lohistades, suum rulliga), igas pesas rõiva valik ning kangas: materjal, põhivärv, muster ja teine värv, äärepael ja selle värvid ja laius, õmbluste pistetüüp ja niit, kudumisviis (villane või linane kangas) ning kulumine. Kujundus salvestub hoonesse (`tailorOutfits`, mängu salvestusega kaasas) ja kehtib selle linna meestele ja naistele.
-- Hilisematel ajastutel (keskaeg ja edasi) jäävad praegu senised riided; sõdurid kannavad endiselt `UNIT_OUTFITS` riideid.
+- Rätsep arvestab eraldi voodri ja kinnituste materjali ning tööaega. Kohaliku töökoja viimistletud partii jõuab selle linna elanikeni. Valitud pikematel rõivastel saab muuta ka allääre pikkust või laiust.
+- Hilisemate lõigete ehitamiseks käivita projekti juurkaustas `python tools/wardrobe/patterns.py`, `python tools/wardrobe/panels.py` ja `python tools/wardrobe/fit.py`. Juba küpsetatud võrgud, lõikevariandid ja naha katvuse andmed asuvad kaustas `assets/people/hc/tailor/fitted/`. Mäng kasutab neid otse.
 
 Uute riiete eksport (rõivadisaineri kaustas): `python3 tools/export_game.py <mängu kaust>` (vajab käimas `web/` serverit) ja varjutaja `python3 tools/export_shader.py <mängu kaust>`. Pärast eksporti pane uute `.glb.import` failide sisse `meshes/force_disable_compression=true` ja `meshes/generate_lods=false`, siis seamete täpsus jääb alles.
 

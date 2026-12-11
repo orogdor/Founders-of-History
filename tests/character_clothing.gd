@@ -10,7 +10,7 @@ func _initialize() -> void:
 
 func run() -> void:
 	for body in ["man","woman","boy","girl"]:
-		for age in 3:
+		for age in 7:
 			var human := Humans.create(body,age,"lumber",91)
 			var painted_clothes := 0
 			var painted_skin := false

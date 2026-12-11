@@ -41,8 +41,8 @@ func run() -> void:
 		await process_frame
 		Humans.follow_soldier(model)
 		await process_frame
-		var src: Skeleton3D=model.get_meta("soldier_source");var rig=model.get_meta("soldier_rig")
-		var hs:=src.find_bone("hand_R")
+		var src: Skeleton3D=model.get_meta("soldier_source") if model.has_meta("soldier_source") else null;var rig=model.get_meta("soldier_rig") if model.has_meta("soldier_rig") else null
+		var hs:=src.find_bone("hand_R") if src!=null else -1
 		if hs>=0 and rig!=null and model.find_child("SoldierGear",true,false)!=null:
 			var a: Vector3=src.global_transform*src.get_bone_global_pose(hs).origin
 			var hsk: Skeleton3D=rig.skeleton;var b: Vector3=hsk.global_transform*hsk.get_bone_global_pose(rig.index["hand_R"]).origin
@@ -51,9 +51,7 @@ func run() -> void:
 		shots.append([model,kind])
 		i+=1
 	print("SÕDUREID RIIETATUD: ",dressed," / ",units.size(),", käsi kontrollitud: ",checked,"; masinamudeliga (vana meeskond): ",skipped)
-	# HumanCreatori riided on kivi-, pronksi- ja rauaaja väeliikidel (hilisemad jäävad senise sõdurimudeliga).
-	var expected:=12 if Humans.HC.enabled() else 25
-	assert(dressed>=expected,"Jalaväe ja ratsaväe väeliigid peavad saama uue inimese")
+	assert(dressed==units.size(),"Every unit and vehicle crew must display period clothing")
 	if out_dir!="":
 		var cols:=6;var tw:=280;var th:=380;var rows:=ceili(shots.size()/float(cols));var sheet:=Image.create(tw*cols,th*rows,false,Image.FORMAT_RGBA8)
 		for k in shots.size():

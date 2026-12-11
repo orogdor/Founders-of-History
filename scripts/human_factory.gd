@@ -16,6 +16,7 @@ const Clips=preload("res://scripts/human_clips.gd")
 ## HumanCreatori inimesed (Quaterniuse keha + ise tehtud ajastu riided). Kui failid on olemas, kasutatakse neid
 ## MPFB2 kehade asemel; vt scripts/hc_body.gd.
 const HC=preload("res://scripts/hc_body.gd")
+const Crew=preload("res://scripts/vehicle_crew.gd")
 const Tailor=preload("res://scripts/tailor_outfits.gd")
 const FALLBACK=preload("res://assets/people/human_far.glb")
 const DATA_PATH:="res://data/human_outfits.json"
@@ -57,9 +58,9 @@ static func size_factor(model: Node) -> float:
 	if model!=null and not is_real(model) and model.has_meta("human_child"):return CHILD_FALLBACK_SCALE
 	return 1.0
 
-static func create(body: String,era:=0,job:="",seed:=0,team:=-1,unit:="") -> Node3D:
+static func create(body: String,era:=0,job:="",seed:=0,team:=-1,unit:="",issue:="standard",grade:="standard",kit: Dictionary={},town: Variant=null) -> Node3D:
 	if HC.enabled():
-		var made:=create_hc(body,era,job,seed,team,unit)
+		var made:=create_hc(body,era,job,seed,team,unit,issue,grade,kit,town)
 		if made!=null:return made
 	var cfg: Dictionary=config().get("bodies",{}).get(body,{})
 	var scene:=packed(str(cfg.get("scene","")))
@@ -89,8 +90,13 @@ static func create(body: String,era:=0,job:="",seed:=0,team:=-1,unit:="") -> Nod
 	dress(root,era,job)
 	return root
 
+## Pin residents to the settlement that supplies their clothing. A neighbouring
+## detail tile can load or redress its people in a different order.
+static func resident(body: String,era: int,job: String,seed: int,town: Dictionary) -> Node3D:
+	return create(body,era,job,seed,-1,"","standard","standard",{},town)
+
 ## HumanCreatori inimene: sama sõlmepuu nagu MPFB2 kehal (Human -> Body -> Armature/Skeleton3D).
-static func create_hc(body: String,era: int,job: String,seed: int,team: int,unit: String) -> Node3D:
+static func create_hc(body: String,era: int,job: String,seed: int,team: int,unit: String,issue: String,grade: String,kit: Dictionary,town: Variant) -> Node3D:
 	var model:=HC.build(body,seed,CALLER_SCALE,unit!="")
 	if model==null:return null
 	var root:=Node3D.new();root.name="Human";root.add_child(model)
@@ -103,7 +109,10 @@ static func create_hc(body: String,era: int,job: String,seed: int,team: int,unit
 		if player!=null:root.set_meta("human_player",player)
 	root.set_meta("human_body",body);root.set_meta("human_seed",seed)
 	if team>=0:root.set_meta("human_team",team)
-	if unit!="":root.set_meta("human_unit",unit)
+	if unit!="":
+		root.set_meta("human_unit",unit);root.set_meta("human_issue",issue);root.set_meta("human_grade",grade)
+		if not kit.is_empty():root.set_meta("human_kit",kit)
+	if town is Dictionary:root.set_meta("wardrobe_town",town)
 	if HC.is_child(body):root.set_meta("human_child",true)
 	dress(root,era,job)
 	return root
@@ -212,11 +221,20 @@ static func dress(root: Node3D,era: int,job:="") -> void:
 	if not is_real(root):return
 	if root.has_meta("human_hc"):
 		var model: Node3D=root.get_node("Body")
+		HC.groom(model,era)
 		if root.has_meta("human_unit"):
-			HC.dress(model,str(HC.UNIT_OUTFITS.get(str(root.get_meta("human_unit")),"")),false,int(root.get_meta("human_team",-1)))
+			var kind:=str(root.get_meta("human_unit"))
+			var team:=int(root.get_meta("human_team",-1))
+			var issue:=str(root.get_meta("human_issue","standard"))
+			var grade:=str(root.get_meta("human_grade","standard"))
+			var kit: Dictionary=root.get_meta("human_kit",{})
+			if (not kit.is_empty() or era>=3 or issue!="standard" or grade!="standard" or kind in ["stone_guard","axeman","bronze_cavalry","javelinman"]) and Tailor.Wardrobe.BOOK.data.army.has(kind):
+				Tailor.data()
+				Tailor.apply(model,Tailor.Wardrobe.military(kind,era,team_color(maxi(0,team)),issue,grade,kit))
+			else:HC.dress(model,str(HC.UNIT_OUTFITS.get(kind,"")),false,team)
 		else:
 			var app: Dictionary=model.get_meta("hc_app")
-			if Tailor.has_era(era,str(app.sex)):Tailor.apply(model,Tailor.villager_design(app,era,int(root.get_meta("human_seed",0))))
+			if Tailor.has_era(era,str(app.sex)):Tailor.apply(model,Tailor.villager_design(app,era,int(root.get_meta("human_seed",0)),job,root.get_meta("wardrobe_town") if root.has_meta("wardrobe_town") else null))
 			else:HC.dress(model,HC.era_outfit(app,era))
 		return
 	var skeleton:=Rig.find_skeleton(root)
@@ -296,6 +314,7 @@ static func tint(mesh: MeshInstance3D,item: Dictionary,seed: int,id: String,team
 
 ## Ajastu tööriista nimi ametile (kiviajal senised tööriistad).
 static func tool_name(kind: String,era: int) -> String:
+	if kind in ["tailor","weaver","silk_weaver"]:return "tailor_shears" if era>=3 and kind=="tailor" else "tailor_spindle"
 	if era<=0:return ""
 	var eras: Array=config().get("eras",[])
 	if eras.is_empty():return ""
@@ -306,12 +325,12 @@ static func tool_name(kind: String,era: int) -> String:
 static func equip_job(model: Node3D,kind: String,era: int) -> Node3D:
 	if model.has_meta("job_tool"):
 		detach(model.get_meta("job_tool"));model.remove_meta("job_tool")
-	var tool: Node3D=Equipment.job(model,kind) if era<=0 else null
+	var name:=tool_name(kind,era)
+	var tool: Node3D=Equipment.attach(model,"hand_R",name) if not name.is_empty() else null
+	if era==0 and tool==null:tool=Equipment.job(model,kind)
 	if era>0:
-		var name:=tool_name(kind,era)
-		if not name.is_empty():tool=Equipment.attach(model,"hand_R",name)
 		if tool==null and model.has_meta("human_hc"):
-			# omi pronksi- ja rauaaja tööriistu veel pole: kiviaja tööriist metallist teraga
+			# Shared grip for jobs without a dedicated period tool.
 			tool=Equipment.job(model,kind)
 			if tool!=null:Equipment.metal_head(tool,era)
 	if tool!=null:model.set_meta("job_tool",tool)
@@ -346,10 +365,18 @@ const SOLDIER_STAND_HEIGHT:=0.96
 
 ## Riietab jagatud sõdurimudeli (assets/soldiers/split): lisab väeliigi riietes inimese, kes järgib
 ## sõduri luustikku ja animatsioone. Relvad, kilbid ja hobune jäävad sõdurimudelist.
-static func dress_soldier(model: Node3D,kind: String,team: int,seed: int,model_scale:=1.0) -> bool:
+static func dress_soldier(model: Node3D,kind: String,team: int,seed: int,model_scale:=1.0,issue: String="standard",grade: String="standard",kit: Dictionary={}) -> bool:
 	if not config().get("units",{}).has(kind):return false
-	# HumanCreatori riided on kivi-, pronksi- ja rauaaja väeliikidel; hilisemad jäävad senise sõdurimudeliga.
-	if HC.enabled() and not HC.UNIT_OUTFITS.has(kind):return false
+	if HC.enabled() and not HC.UNIT_OUTFITS.has(kind) and not Tailor.Wardrobe.BOOK.data.army.has(kind):return false
+	if Crew.LAYOUT.has(kind) and HC.enabled():
+		var dress_crew:=func(index: int) -> Node3D:
+			var age:=int(config().units[kind].era)
+			var actor:=create("man",age,"",seed+index*47,team)
+			actor.set_meta("human_unit",kind);actor.set_meta("human_issue",issue);actor.set_meta("human_grade",grade)
+			if not kit.is_empty():actor.set_meta("human_kit",kit)
+			dress(actor,age)
+			return actor
+		return Crew.mount(model,kind,dress_crew,SOLDIER_DETAIL_DISTANCE)
 	var source:=Rig.find_skeleton(model)
 	if source==null:return false
 	var old_bodies: Array=[]
@@ -360,7 +387,7 @@ static func dress_soldier(model: Node3D,kind: String,team: int,seed: int,model_s
 		for node in all_children(source):
 			if node is MeshInstance3D:old_bodies.append(node)
 	if old_bodies.is_empty():return false
-	var human:=create("man",0,"",seed,team,kind)
+	var human:=create("man",int(config().units[kind].era),"",seed,team,kind,issue,grade,kit)
 	if not is_real(human):
 		human.free();return false
 	human.name="SoldierHuman";human.scale=Vector3.ONE*(CALLER_SCALE/maxf(model_scale,0.001))
@@ -424,6 +451,8 @@ static func soldier_clip(kind: String,state: String,seed: int) -> String:
 ## Kannab sõduri luustiku hetkeasendi inimesele. Kutsu igal kaadril lähedal olevatele sõduritele.
 ## dt: mänguaja samm liigutusteegi klipi jaoks (0 pausi ajal).
 static func follow_soldier(model: Node3D,dt:=0.0,metres: float=-1.0) -> void:
+	if model.has_meta("crew_people"):
+		Crew.animate(model,dt,metres);return
 	var source: Skeleton3D=model.get_meta("soldier_source")
 	var rig: Variant=model.get_meta("soldier_rig")
 	if not is_instance_valid(source) or rig==null:return

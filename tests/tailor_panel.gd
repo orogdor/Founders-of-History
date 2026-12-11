@@ -1,6 +1,6 @@
 extends SceneTree
 ## Rätsepa maja kujundaja: avab paneeli, valib rõivaid ja kangaid, salvestab ja kontrollib, et linlased saavad uued riided.
-## Käivita: godot --path . --resolution 1280x800 -s tests/tailor_panel.gd -- <pilt.png> <ajastu 0-2>
+## Käivita: godot --path . --resolution 1280x800 -s tests/tailor_panel.gd -- <pilt.png> <ajastu 0-6>
 const TailorPanel=preload("res://scripts/tailor_panel.gd")
 const Tailor=preload("res://scripts/tailor_outfits.gd")
 const Clothes=preload("res://scripts/clothing_economy.gd")
@@ -32,7 +32,7 @@ func run():
 	# Saving the design is free. The player model changes only after a paid lot.
 	var tailor: Dictionary={"type":"tailor","ready":true,"hp":350,"assigned":1.,"tailorOrderV1":1,"tailorOutfits":got[0]}
 	var stock: Dictionary={}
-	for key in ["cloth_fiber","cloth_pigment","raw_hide","tanned_hide","cloth","wool_cloth","bronze","iron","dyes","jewelry","wood","stone"]:stock[key]=20.
+	for key in ["cloth_fiber","cloth_pigment","raw_hide","tanned_hide","cloth","wool_cloth","bronze","iron","dyes","jewelry","wood","stone","steel","oil","rubber","silkcloth"]:stock[key]=20.
 	var town: Dictionary={"team":0,"economy":{"realms":[{"pop":3,"resources":stock}],"buildings":[tailor]}}
 	Tailor.set_city(town)
 	var p:=Humans.create("man",era,"",42);root.add_child(p)

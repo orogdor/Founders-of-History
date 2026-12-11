@@ -1041,7 +1041,7 @@ func update_builder(city: Dictionary,time: float,age:=0) -> void:
 	var agents: Array=city.get("builderAgents",[])
 	while builder_people.size()<agents.size():
 		var builder_key:="builder:%d" % builder_people.size()
-		var person: Node3D=Humans.create(Humans.pick_body(builder_key,"builder"),age,"builder",Humans.stable_hash(builder_key));person.scale=Vector3.ONE*1.66;add_child(person)
+		var person: Node3D=Humans.resident(Humans.pick_body(builder_key,"builder"),age,"builder",Humans.stable_hash(builder_key),city);person.scale=Vector3.ONE*1.66;add_child(person)
 		Humans.equip_job(person,"builder",age)
 		var pack:=Equipment.load_for(person,"builder");if pack!=null:person.set_meta("job_load",pack)
 		builder_people.append(person);builder_motions.append(Motion.new())
@@ -1069,7 +1069,7 @@ func update_trainer(city: Dictionary,time: float,age:=0) -> void:
 		if trainer_person!=null:trainer_person.visible=false
 		return
 	if trainer_person==null:
-		trainer_person=Humans.create("man",age,"worker",7)
+		trainer_person=Humans.resident("man",age,"worker",7,city)
 		trainer_person.scale=Vector3.ONE*1.66
 		add_child(trainer_person)
 		Humans.equip_job(trainer_person,"worker",age)
@@ -1535,7 +1535,7 @@ func update_workers(city: Dictionary,time: float,age:=0,nav=null) -> void:
 		if worker.get("offDuty",false):continue
 		if worker.get("kind","") not in ["lumber","quarry","hunter","well","fisher","berries","farm","saw","mill","bakery","study","forester","mine","coppermine","tinmine","claypit","gem_mine","oilwell","pottery_kiln","mason","bronze_foundry","cartwright","coal","smelter","smith","scriptorium","library","academy","vegetable_garden","orchard","dairy","spice_garden","coffee_farm","flax_farm","silk_farm","dye_garden","cocoa_farm","rubber_farm","weaver","tailor","jeweler","silk_weaver","perfumery","chocolatier","electronics_factory","market_woman","pasture","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory","printer","nitrate","powdermill","steelworks","engineworks","refinery","powerplant","autofactory","watermill","windmill","master_workshop","armor_workshop"]:continue
 		if not worker_models.has(key):
-			var model: Node3D=Humans.create(Humans.pick_body(str(key),str(worker.kind)),age,str(worker.kind),Humans.stable_hash(str(key)))
+			var model: Node3D=Humans.resident(Humans.pick_body(str(key),str(worker.kind)),age,str(worker.kind),Humans.stable_hash(str(key)),city)
 			model.scale=Vector3.ONE*1.66
 			add_child(model)
 			worker_models[key]=model
@@ -1575,7 +1575,7 @@ func update_workers(city: Dictionary,time: float,age:=0,nav=null) -> void:
 		var key: String="cargo:"+str(int(cargo.get("portCargoId",city.economy.cargo.find(cargo))))
 		active_cargo[key]=true
 		if not worker_models.has(key):
-			var model: Node3D=Humans.create(Humans.pick_body(key,"worker"),age,"porter",Humans.stable_hash(key))
+			var model: Node3D=Humans.resident(Humans.pick_body(key,"worker"),age,"porter",Humans.stable_hash(key),city)
 			model.scale=Vector3.ONE*1.66
 			add_child(model)
 			worker_models[key]=model;worker_motions[key]=Motion.new()

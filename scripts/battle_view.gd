@@ -346,6 +346,7 @@ func withdraw() -> void:
  Field.withdraw(battle,unit);status.text="Armee taganeb punase piiri taha."
 
 func animation_player(node: Node) -> AnimationPlayer:
+ if node.has_meta("human_real"):return null
  if node is AnimationPlayer:return node
  for child in node.get_children():
   var player:=animation_player(child)
@@ -436,7 +437,7 @@ func _correct_soldier_materials(node: Node,team: int) -> void:
    if not soldier_materials.has(key):
     var material: BaseMaterial3D=original.duplicate()
     if soldier_color_surfaces[mesh_key]:material.vertex_color_use_as_albedo=true
-    if faction:material.albedo_color=preload("res://scripts/match_setup.gd").tint(team)
+    if faction:material.albedo_color=preload("res://scripts/wardrobe_issue.gd").pigment(preload("res://scripts/match_setup.gd").tint(team))
     soldier_materials[key]=material
    node.set_surface_override_material(surface,soldier_materials[key])
  for child in node.get_children():_correct_soldier_materials(child,team)
@@ -510,7 +511,7 @@ func sync_models() -> void:
     if unit.kind=="scout":
      var dog:=Dog.new();dog.name="ScoutDog"
      dog.position=Vector3(0.55,0,-0.15)/float(model_info.scale);dog.scale=Vector3.ONE/float(model_info.scale);model.add_child(dog)
-    var dressed:=Humans.dress_soldier(model,str(unit.kind),int(unit.team),Humans.stable_hash(key),float(model_info.scale))
+    var dressed:=Humans.dress_soldier(model,str(unit.kind),int(unit.team),Humans.stable_hash(key),float(model_info.scale),str(unit.get("kitIssue","standard")),str(unit.get("grade","standard")),unit.get("kitPattern",{}))
     if not model_info.animated and not dressed:add_faction_strip(model,int(unit.team))
     var player:=animation_player(model)
     if player!=null and model_info.animated:animations[key]=player

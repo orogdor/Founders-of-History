@@ -1,0 +1,175 @@
+msgid ""
+msgstr ""
+"Language: et\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "%s · %d outfits · %d%%"
+msgstr "%s · %d komplekti · %d%%"
+
+msgid "Additional workshop materials: %s"
+msgstr "Töökoja lisamaterjalid: %s"
+
+msgid "Binding"
+msgstr "Kant"
+
+msgid "Body armour"
+msgstr "Kaitserüü"
+
+msgid "Buttoned front"
+msgstr "Nööpkinnis"
+
+msgid "Camouflage"
+msgstr "Laiguline muster"
+
+msgid "Cancel"
+msgstr "Loobu"
+
+msgid "Cord ties"
+msgstr "Paelsidemed"
+
+msgid "Cotton weave"
+msgstr "Puuvillkangas"
+
+msgid "Cutting panels"
+msgstr "Lõikab kangast"
+
+msgid "Dress issue"
+msgstr "Pidulik varustus"
+
+msgid "Equipment workshop"
+msgstr "Varustuse töökoda"
+
+msgid "Fastening"
+msgstr "Kinnitus"
+
+msgid "Field issue"
+msgstr "Välivarustus"
+
+msgid "Finishing edges"
+msgstr "Viimistleb servi"
+
+msgid "Fuller hem"
+msgstr "Laiem alläär"
+
+msgid "Fur facing"
+msgstr "Karusnahkne vooder"
+
+msgid "Headwear"
+msgstr "Peakate"
+
+msgid "Heavy twill"
+msgstr "Tugev toimne kangas"
+
+msgid "Helmet composite"
+msgstr "Kiivrikomposiit"
+
+msgid "Included in the unit price"
+msgstr "Üksuse hinnas"
+
+msgid "Indigo denim"
+msgstr "Teksariie"
+
+msgid "Indigo trim"
+msgstr "Indigosinine kant"
+
+msgid "Industrial Age"
+msgstr "Tööstusajastu"
+
+msgid "Joining panels"
+msgstr "Ühendab rõivaosi"
+
+msgid "Knitted wool"
+msgstr "Villane trikotaaž"
+
+msgid "Linen lining"
+msgstr "Linane vooder"
+
+msgid "Lining"
+msgstr "Vooder"
+
+msgid "Metal brooch"
+msgstr "Metallsõlg"
+
+msgid "Middle Ages"
+msgstr "Keskaeg"
+
+msgid "Modern Age"
+msgstr "Moodne ajastu"
+
+msgid "Ochre trim"
+msgstr "Ookrikarva kant"
+
+msgid "Oiled canvas"
+msgstr "Õlitatud purjeriie"
+
+msgid "Original cut"
+msgstr "Põhilõige"
+
+msgid "Pattern cut"
+msgstr "Lõige"
+
+msgid "Polished steel"
+msgstr "Poleeritud teras"
+
+msgid "Pullover / open front"
+msgstr "Ülepea / eest lahtine"
+
+msgid "Quilted lining"
+msgstr "Tepitud vooder"
+
+msgid "Raised hem"
+msgstr "Lühem alläär"
+
+msgid "Renaissance"
+msgstr "Renessanss"
+
+msgid "Ripstop nylon"
+msgstr "Rebenemiskindel nailon"
+
+msgid "Rubber"
+msgstr "Kummi"
+
+msgid "Silk damask"
+msgstr "Siididamast"
+
+msgid "Silk lining"
+msgstr "Siidvooder"
+
+msgid "Standard issue"
+msgstr "Tavavarustus"
+
+msgid "Undyed binding"
+msgstr "Värvimata kant"
+
+msgid "Unit colours"
+msgstr "Väe värvid"
+
+msgid "Unit pattern"
+msgstr "Väeliigi põhilõige"
+
+msgid "Unknown equipment issue."
+msgstr "Tundmatu varustuse valik."
+
+msgid "Unlined"
+msgstr "Voodrita"
+
+msgid "Use this design"
+msgstr "Kasuta seda kavandit"
+
+msgid "Velvet"
+msgstr "Samet"
+
+msgid "Wooden toggles"
+msgstr "Puidust pöörad"
+
+msgid "Wool lining"
+msgstr "Villane vooder"
+
+msgid "Workshop finish for this unit"
+msgstr "Selle üksuse varustuse viimistlus"
+
+msgid "Workshop time at full staffing: %.0f s"
+msgstr "Tööaeg täie koosseisuga: %.0f s"
+
+msgid "Zip front"
+msgstr "Tõmblukk"

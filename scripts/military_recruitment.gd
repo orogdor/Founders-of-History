@@ -4,17 +4,21 @@ const District=preload("res://scripts/district_context.gd")
 const ECON=preload("res://scripts/economy_rules.gd")
 const AVAILABILITY=preload("res://scripts/era_availability.gd")
 const RESEARCH=preload("res://data/research.json")
+const Issue=preload("res://scripts/wardrobe_issue.gd")
 const GRADES={"mobilized":{"name":"Mobiliseeritud","cost":0.5,"strength":0.4},"standard":{"name":"Standard","cost":1.0,"strength":1.0},"elite":{"name":"Eliit","cost":1.3,"strength":1.4}}
 
-static func troop_cost(definition: Dictionary,grade := "standard") -> Dictionary:
+static func troop_cost(definition: Dictionary,grade := "standard",issue := "standard",pattern_cost: Dictionary={}) -> Dictionary:
  var factor: float=GRADES.get(grade,{"cost":1.0}).cost
  var result: Dictionary={}
  for key in definition.get("cost",{}):result[key]=round(float(definition.cost[key])*factor*1000000.0)/1000000.0
+ for addition: Dictionary in [Issue.surcharge(int(definition.get("age",0)),issue),pattern_cost]:
+  for key in addition:result[key]=float(result.get(key,0))+float(addition[key])
  return result
 
 # This queues land units. Ship construction and completion/training require their
 # own systems and are deliberately not dispatched by this function.
-static func queue_land_unit(state: Dictionary,city: Dictionary,kind: String,grade := "standard") -> Dictionary:
+static func queue_land_unit(state: Dictionary,city: Dictionary,kind: String,grade := "standard",issue := "standard",kit: Dictionary={}) -> Dictionary:
+ if not Issue.NAMES.has(issue):return {"error":TranslationServer.translate("Unknown equipment issue.")}
  if not GRADES.has(grade):return {"error":"Tundmatu varustustase."}
  if kind in ["transport","warship"]:return {"error":"Laevade ehitamine ei ole veel avatud."}
  if kind=="militia":return {"error":"Elanikud kaitsevad linna automaatselt."}
@@ -35,10 +39,13 @@ static func queue_land_unit(state: Dictionary,city: Dictionary,kind: String,grad
  if not missing.is_empty():return {"error":"Ehita esmalt "+", ".join(missing)}
  if not city.has("training"):city.training=[]
  if city.training.size()>=4:return {"error":"Väljaõppe järjekord on täis (4)."}
- var cost:=troop_cost(d,grade);var realm: Dictionary=city.economy.realms[team]
+ var pattern:=Issue.clean(kind,kit)
+ var cost:=troop_cost(d,grade,issue,Issue.pattern_cost(kind,pattern));var realm: Dictionary=city.economy.realms[team]
  if not ECON.can_afford(realm.resources,cost) or float(realm.pop)<6:return {"error":"Toorainet või elanikke napib."}
  ECON.spend_resources(realm.resources,cost);realm.pop-=float(d.get("population",1))
  var job={"kind":kind,"grade":grade,"paidCost":cost,"team":team,"total":float(d.time)*ECON.tempo_factor(state),"progress":0,"assigned":0,"efficiency":0}
+ if issue!="standard":job.kitIssue=issue
+ if not pattern.is_empty():job.kitPattern=pattern
  city.training.append(job)
  return {"unit":job,"queued":job}
 

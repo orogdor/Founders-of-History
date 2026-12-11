@@ -45,6 +45,7 @@ const SHIELD_MATERIALS:=["shield_round","aspis"]
 ## Tekstuuride keskmine värv: soovitud naha-/juuksevärv jagatakse sellega.
 const HAIR_REF:=Color(0.556,0.560,0.546)
 ## Mängu valgus (ACES) teeb naha heledamaks kui HumanCreatoris: toon veidi tumedamaks.
+const FACE_MARKS={"male":preload("res://assets/people/hc/base/face_marks_male.png"),"female":preload("res://assets/people/hc/base/face_marks_female.png")}
 const SKIN_GAIN:=0.8
 const SKIN_TONES:=["#dcae8d","#d9a988","#cf9c7b","#c48d6a","#b57d5c","#a8704f","#8a5538"]
 const HAIR_GAIN:=0.8
@@ -105,6 +106,37 @@ static func era_outfit(app: Dictionary,era: int) -> String:
 	var list: Array=ERA_OUTFITS[era][app.sex]
 	return str(list[int(app.pick)%list.size()])
 
+const PERIOD_HAIR:={
+	"male":[["mh_short_messy","mh_curly_long"],["mh_short_messy","mh_curly_long"],["mh_short03","mh_curly_long"],["mh_bob_page","mh_curly_long"],["mh_bob_page","mh_short03"],["mh_short03","mh_short_messy"],["mh_short03","mh_short_messy"]],
+	"female":[["mh_braid","mh_ponytail"],["mh_braid","mh_bun_braid"],["mh_braid","mh_curly_long"],["mh_bun_braid","mh_braid"],["mh_bun_braid","mh_curly_long"],["mh_bun_braid","mh_ponytail"],["mh_short_messy","mh_ponytail"]]
+}
+
+static func groom(model: Node3D,era: int) -> void:
+	var app: Dictionary=model.get_meta("hc_app")
+	var pick:=int(app.pick)
+	var sex:=str(app.sex)
+	var style:=str(app.hair_style)
+	var beard: String="hair_beard" if app.beard else ""
+	if pick%5>=2 and not style.is_empty():
+		style="fitted/"+str(PERIOD_HAIR[sex][clampi(era,0,6)][pick%2])+"_"+sex
+	if app.beard and pick%3!=0:
+		beard="fitted/"+("mh_moustache" if era>=4 and pick%2==0 else "mh_beard_goatee")+"_male"
+	var tag:=style+"|"+beard
+	if model.get_meta("groom_style","")==tag:return
+	var skeleton:=find_skeleton(model)
+	for mesh in model.get_meta("groom_meshes",[]):
+		skeleton.remove_child(mesh);mesh.queue_free()
+	var added: Array=[]
+	for cut in [style,beard]:
+		if cut.is_empty():continue
+		for mesh in attach(skeleton,DIR+"hair/"+cut+".glb",""):
+			if cut==beard:mesh.name="Hair_Beard"
+			paint(mesh,app)
+			added.append(mesh)
+	model.set_meta("groom_style",tag);model.set_meta("groom_meshes",added)
+	# Reevaluate cap/helmet occlusion even if the clothes stayed the same.
+	if model.has_meta("hc_outfit"):model.remove_meta("hc_outfit")
+
 ## Loob keha sõlme (nimega "Body"), mille all on Armature/Skeleton3D. Skaala: meetrid / caller_scale.
 static func build(body: String,seed: int,caller_scale: float,neutral:=false) -> Node3D:
 	var app:=appearance(body,seed)
@@ -118,10 +150,9 @@ static func build(body: String,seed: int,caller_scale: float,neutral:=false) -> 
 	if skeleton==null:
 		model.free();return null
 	attach(skeleton,DIR+"base/eyebrows_%s.glb" % app.sex,"")
-	if str(app.hair_style)!="":attach(skeleton,DIR+"hair/%s.glb" % app.hair_style,"")
-	if bool(app.beard):attach(skeleton,DIR+"hair/hair_beard.glb","")
 	model.set_meta("hc_app",app)
 	var head:=skeleton.find_bone("Head")
+	if head<0:head=skeleton.find_bone("head")
 	if head>=0:skeleton.set_bone_pose_scale(head,Vector3.ONE*float(app.head)*(CHILD_HEAD if app.child else 1.0))
 	# HC kehade jalalabad on liiga suured (naisel 26 x 11 cm): luu teljed X = laius, Y = pikkus (varvaste poole), Z = kõrgus
 	var foot_scale: Vector3=FOOT_SCALE[app.sex]
@@ -186,7 +217,7 @@ static func paint(mesh: MeshInstance3D,app: Dictionary,team:=-1) -> void:
 		var key:="";var color:=Color.WHITE;var tex: Texture2D=null
 		var finish_path := ""
 		if role=="skin":
-			color=Color(str(app.skin))*SKIN_GAIN;color.a=1.0;key="skin:%s" % app.skin
+			color=Color(str(app.skin))*SKIN_GAIN;color.a=1.0;key="skin:%s:%d:%s" % [app.skin,int(app.pick)%4,app.child]
 		elif role=="hair":
 			color=tint(Color(str(app.hair)),HAIR_REF)*HAIR_GAIN;color.a=1.0;key="hair:%s" % app.hair
 		elif role=="keep" and OUTFIT_TEX.has(mname):
@@ -196,7 +227,7 @@ static func paint(mesh: MeshInstance3D,app: Dictionary,team:=-1) -> void:
 			tex=texture(finish_path+".jpg")
 			var sh:=snappedf(float(app.shade),0.02);color=Color(sh,sh,sh)
 			if team>=0 and mname in SHIELD_MATERIALS:
-				color=preload("res://scripts/match_setup.gd").tint(team).lerp(Color.WHITE,0.35)
+				color=preload("res://scripts/wardrobe_issue.gd").pigment(preload("res://scripts/match_setup.gd").tint(team)).lerp(Color("bfb49a"),0.22)
 			key="%s:%d:%s" % [mname,v,color.to_html(false)]
 		else:continue
 		key="%d:%s" % [mat.get_instance_id(),key]
@@ -207,6 +238,12 @@ static func paint(mesh: MeshInstance3D,app: Dictionary,team:=-1) -> void:
 				painted_skin.set_shader_parameter("skin_map",Paint.SKIN[app.sex])
 				Paint.Relief.bind_shader(painted_skin,Paint.SKIN[app.sex],&"skin_height")
 				painted_skin.set_shader_parameter("complexion",color)
+				painted_skin.set_shader_parameter("face_marks",FACE_MARKS[app.sex])
+				painted_skin.set_shader_parameter("face_variant",float(int(app.pick)%4))
+				painted_skin.set_shader_parameter("young_face",bool(app.child))
+				if mat.normal_texture!=null:
+					painted_skin.set_shader_parameter("skin_normal",mat.normal_texture)
+					painted_skin.set_shader_parameter("has_skin_normal",true)
 				painted_skin.set_shader_parameter("brush",Paint.SWATCHES.cloth)
 				materials[key]=painted_skin
 			elif tex!=null:

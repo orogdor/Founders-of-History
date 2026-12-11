@@ -2,6 +2,7 @@ extends RefCounted
 ## City-wide textile production. Outfits become wearable only after a staffed
 ## tailor pays for and completes a lot. All persistent state is plain save data.
 const DATA:=preload("res://data/economy.json")
+const Construction=preload("res://scripts/garment_construction.gd")
 const BATCH:=5
 const PERIOD:=45.0
 const LEVELS:=["Lihtne","Korralik","Meistritöö"]
@@ -23,17 +24,23 @@ static func recipe(age: int,requested: int,designs: Dictionary,count: int) -> Di
 	if tier==1:cost["tanned_hide" if age==0 else "cloth"]=count*.45
 	if tier==2:cost["cloth"]=count*.6;cost["wool_cloth"]=count*.4;cost["iron"]=count*.12
 	var fade:=0.0
+	var extra_work:=0.0
 	var pieces:=0
 	var local_dye:=false
 	var rare_dye:=false
 	for key in designs:
 		if not str(key).begins_with("%d_"%age):continue
 		for piece: Dictionary in designs[key].get("pieces",{}).values():
+			if str(piece.get("id","")).is_empty():continue
 			var f: Dictionary=piece.get("f",{})
+			extra_work+=Construction.stock_needs(f,age,count,cost)
 			var mat:=str(f.get("mat","bast"))
-			var stock_key:=str(MATERIALS.get(mat,"cloth_fiber"))
+			var stock_key:=str(preload("res://data/wardrobe_patterns.json").data.finishes.get(mat,{}).get("stock",MATERIALS.get(mat,"cloth_fiber")))
 			if (age==0 and stock_key in ["cloth","wool_cloth","bronze","iron","jewelry"]) or (age==1 and stock_key in ["iron","jewelry"]):stock_key="cloth_fiber"
-			add_cost(cost,stock_key,count*.055)
+			var cut:=str(f.get("cut",""))
+			var allowance:=1.22 if cut=="full" else .86 if cut=="short" else 1.
+			add_cost(cost,stock_key,count*.055*allowance)
+			if cut=="full":extra_work+=.09
 			var metal:=str(f.get("metal",""))
 			if (metal=="bronze" and age>=1) or (metal=="iron" and age>=2):add_cost(cost,metal,count*.045)
 			if metal=="silver" and age>=2:add_cost(cost,"jewelry",count*.045)
@@ -48,7 +55,7 @@ static func recipe(age: int,requested: int,designs: Dictionary,count: int) -> Di
 			fade+=clampf(float(f.get("wear",0)),0,1)
 	if local_dye:cost["cloth_pigment"]=count*.18
 	if rare_dye:cost["dyes"]=count*.24
-	return {"cost":cost,"quality":clampf(52.+tier*(16. if age==0 else 21.)-(fade/maxi(1,pieces))*16.,25.,94.),"tier":tier}
+	return {"cost":cost,"work":PERIOD*(1.+extra_work/maxi(1,pieces)),"quality":clampf(52.+tier*(16. if age==0 else 21.)-(fade/maxi(1,pieces))*16.,25.,94.),"tier":tier}
 
 static func can_pay(stock: Dictionary,cost: Dictionary) -> bool:
 	for key in cost:
@@ -171,7 +178,7 @@ static func tick(city: Dictionary,age: int,dt: float,buildings: Array,resident_o
 			if town_order.is_empty() or int(candidate.get("tailorOrderV1",0))>int(town_order.get("tailorOrderV1",0)):
 				town_order=candidate
 		for b: Dictionary in ([town_order] if not town_order.is_empty() else []):
-			var era:=mini(age,2)
+			var era:=clampi(age,0,6)
 			var saved: Dictionary=b.get("tailorOutfits",{})
 			var designs: Dictionary={}
 			for key in saved:
@@ -197,7 +204,8 @@ static func tick(city: Dictionary,age: int,dt: float,buildings: Array,resident_o
 				b.tailorStatusV1="Linn on varustatud%s"%(" · looduslik toon" if not dyes_removed.is_empty() else "")
 				break
 			var previous:=float(b.get("tailorProgressV1",0))
-			var progress:=minf(PERIOD,previous+dt*labor)
+			var work:=float(r.work)
+			var progress:=minf(work,previous+dt*labor)
 			b.tailorProgressV1=progress
 			r=recipe(era,tier,issued,n)
 			var cost: Dictionary=r.cost
@@ -210,10 +218,10 @@ static func tick(city: Dictionary,age: int,dt: float,buildings: Array,resident_o
 			if not can_pay(stock,cost):
 				b.tailorStatusV1="Puudu: "+missing_text(stock,cost)
 				break
-			b.tailorStatusV1="Õmbleb %d komplekti · %d%%"%[n,roundi(progress/PERIOD*100.)]
+			b.tailorStatusV1=TranslationServer.translate("%s · %d outfits · %d%%")%[Construction.stage(progress/work),n,roundi(progress/work*100.)]
 			# Presentation observes real, supplied ongoing work. No new save field.
-			if on_sewing.is_valid() and progress>previous and progress<PERIOD and float(b.get("efficiency",b.assigned))>0.:on_sewing.call(b)
-			if progress>=PERIOD:
+			if on_sewing.is_valid() and progress>previous and progress<work and float(b.get("efficiency",b.assigned))>0.:on_sewing.call(b)
+			if progress>=work:
 				spend(stock,cost)
 				if not lots.is_empty() and str(lots.back().get("target",""))==target_id and str(lots.back().get("finish",""))==finish_id:
 					lots.back().count=int(lots.back().count)+n

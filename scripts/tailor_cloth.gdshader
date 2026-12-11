@@ -1,4 +1,4 @@
-// Tehtud automaatselt rõivadisaineri varjutajast (riidedisainer/tools/export_shader.py). Ära muuda käsitsi.
+// Native tailor shader with period cloth and armour finishes.
 // UV = kanga koordinaadid meetrites, UV2 = (kaugus õmblusest, koht piki õmblust), COLOR.r = kaugus servast / 0.25.
 shader_type spatial;
 render_mode cull_disabled, diffuse_toon, specular_schlick_ggx;
@@ -7,8 +7,12 @@ uniform int uPat = 0; uniform float uScale = 0.06; uniform int uMat = 0;
 uniform int uTrim = 0; uniform float uTrimW = 0.03; uniform vec3 uT1 = vec3(0.2,0.3,0.45); uniform vec3 uT2 = vec3(0.85,0.8,0.7);
 uniform int uStitch = 0; uniform vec3 uStC = vec3(0.8,0.72,0.58); uniform vec4 uExtra = vec4(0.0); uniform vec4 uFab = vec4(0.0);
 uniform float uGain = 1.0;
+uniform int uCut = 0;
+uniform vec2 uBuild;
+uniform sampler2D cut_details : filter_linear_mipmap,repeat_disable;
+varying vec3 cut_vertex;
 varying float v_height; varying float v_edge; varying vec2 v_seam;
-void vertex(){ v_height = VERTEX.y; v_edge = COLOR.r * 0.25; v_seam = UV2; }
+void vertex(){ v_height = VERTEX.y; v_edge = COLOR.r * 0.25; v_seam = UV2; cut_vertex=COLOR.gba; }
 float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 float vnoise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
   return mix(mix(h21(i),h21(i+vec2(1.0,0.0)),f.x),mix(h21(i+vec2(0.0,1.0)),h21(i+vec2(1.0,1.0)),f.x),f.y); }
@@ -16,6 +20,10 @@ float fbm(vec2 p){ float a=0.5, s=0.0; for(int i=0;i<4;i++){ s+=a*vnoise(p); p*=
 // kanga põhimuster (u ümber keha, v pikkuses, meetrites)
 vec3 pattern(vec2 uv){
   float s=max(uScale,0.005); vec2 q=uv/s;
+  if(uPat==24){
+    float island=vnoise(q*0.68)+0.23*vnoise(q*2.7);
+    return mix(mix(uC1,uC2,smoothstep(.43,.48,island)),uC3,smoothstep(.76,.80,island));
+  }
   if(uPat==1){ float f=fract(q.y); return f<0.5?uC1:(f<0.75?uC2:uC3); }                      // põiktriibud
   if(uPat==2){ float f=fract(q.x); return f<0.55?uC1:(f<0.8?uC2:uC3); }                      // pikitriibud
   if(uPat==3){ float a=fract(q.x), b=fract(q.y);                                              // ruuduline (tartan)
@@ -67,12 +75,21 @@ vec3 material(vec3 c, vec2 uv, out float spec){
   else if(uMat==6){ c*=0.85+0.25*fbm(uv*12.0); spec=0.85; }                                                                          // metall
   else if(uMat==7){ float gr=sin((uv.y+fbm(uv*vec2(6.0,40.0))*0.08)*160.0)*0.5+0.5; c*=0.72+0.3*gr; spec=0.08; }                    // puit
   else if(uMat==8){ c*=0.8+0.3*fbm(uv*40.0); spec=0.1; }                                                                             // kivi/luu
+  else if(uMat==9){ c*=0.94+0.10*vnoise(uv*200.0); spec=0.07; }
+  else if(uMat==10){ float weft=sin((uv.y+uv.x*.19)*530.0); c*=0.94+.10*weft; spec=.56; }
+  else if(uMat==11){ c*=.81+.20*vnoise(uv*115.0); spec=.26; }
+  else if(uMat==12){ c*=.91+.09*sin((uv.x+uv.y)*630.0); spec=.11; }
+  else if(uMat==13){ float rib=abs(sin(uv.x*235.0+sin(uv.y*290.0))); c*=.81+.24*rib; spec=.045; }
+  else if(uMat==14){ c*=.91+.11*fbm(uv*11.0); spec=.46; }
+  else if(uMat==15){ c*=.94+.09*vnoise(uv*170.0); spec=.20; }
+  else if(uMat==16){ vec2 cell=abs(fract(uv*75.0)-.5); c*=.95+.10*smoothstep(.42,.49,max(cell.x,cell.y)); spec=.25; }
+  else if(uMat==17){ c*=.89+.14*vnoise(uv*95.0); spec=.21; }
   return c;
 }
 // kudumisviis: niitide üle-ja-alt muster (uFab.x), sumbub kaugelt vaadates, et ei tekiks virvendust
 float pxSize(vec2 uv){ vec2 fw=fwidth(uv); return max(fw.x,fw.y); }
 vec3 weave(vec3 c, vec2 uv){
-  int w=int(uFab.x+0.5); if(w==0||(uMat!=0&&uMat!=1)) return c;
+  int w=int(uFab.x+0.5); if(w==0||(uMat!=0&&uMat!=1&&uMat!=9&&uMat!=12)) return c;
   float th=uMat==1?0.0016:0.0026; vec2 q=uv/th, i=floor(q), f=fract(q); float over;
   if(w==1) over=mod(i.x+i.y,2.0);                                                                   // labane
   else if(w==2) over=step(mod(i.x+i.y,4.0),1.5);                                                    // toimne (2/2)
@@ -126,6 +143,7 @@ vec3 trim(vec3 c, float d, float u, inout float spec){
 // õmblused: v_seam.x = märgiga kaugus õmblusest (m), v_seam.y = koht piki õmblust
 vec3 seam(vec3 c, inout float spec){
   float s=v_seam.x, a=v_seam.y; bool edge=false; if(s>5.0&&s<20.0){ s-=10.0; edge=true; } float asd=abs(s);
+  if(uCut>0) asd=max(asd,min(cut_vertex.z,1.0-cut_vertex.z)*.11);
   if(asd>0.05) return c;
   if(edge){ return (uTrim>0 && asd<uTrimW) ? trim(c, asd, a, spec) : c*(1.0-0.25*(1.0-smoothstep(0.0,0.004,asd))); }
   if(uStitch==0) return c;
@@ -140,14 +158,68 @@ vec3 seam(vec3 c, inout float spec){
   return c;
 }
 
+vec3 construction(vec3 c,vec2 uv,float edge,float px,bool front_face,inout float spec){
+  int fastening=int(uBuild.x+.5), lining=int(uBuild.y+.5);
+  if(lining>0){
+    vec3 fc=lining==1?vec3(.49,.39,.29):(lining==2?vec3(.78,.74,.62):
+            (lining==4?uC2*1.25:mix(uC2,uC1,.40)));
+    float band=1.0-smoothstep(.008,.015,edge);
+    if(lining==1)fc*=.83+.28*vnoise(uv*vec2(180.,40.));
+    if(lining==5)fc*=.88+.12*smoothstep(.08,.2,abs(sin((uv.y+uv.x)*110.)*sin((uv.y-uv.x)*110.)));
+    c=mix(c,fc,front_face?band:.90);
+    if(lining==4)spec=max(spec,(front_face?band:1.0)*.46);
+  }
+  if(fastening==0)return c;
+  float front=uCut>0?smoothstep(.45,.90,cut_vertex.y):1.;
+  float h=uCut>0?cut_vertex.z:clamp((v_height-.78)/.75,0.,1.);
+  if(h<.28||front<.01)return c;
+  float x=uCut>0?uv.x:mod(uv.x+.31,.62)-.31;
+  float w=max(.001,px*.52);
+  if(abs(x)>.051||h>.97)return c;
+  c*=1.0-front*.27*(1.0-smoothstep(.002,.003+w,abs(x)));
+  float repeat=fastening==5?.018:.139;
+  float y=(fract((h-.30)/repeat+.5)-.5)*repeat*.65;
+  vec3 trimColor=fastening==3?vec3(.69,.53,.27):fastening==2||fastening==4?vec3(.44,.33,.23):uT2;
+  float mask;
+  if(fastening==1)mask=1.0-smoothstep(.002,.002+w,abs(abs(x)*.37-abs(y))+.4*max(abs(x)-.024,0.));
+  else if(fastening==2)mask=1.0-smoothstep(.006,.006+w,length(vec2(x*.45,y)));
+  else if(fastening==3){mask=1.0-smoothstep(.003,.003+w,abs(length(vec2(x,(h-.8)*.58))-.018));}
+  else if(fastening==4)mask=1.0-smoothstep(.009,.009+w,length(vec2(x-.009,y)));
+  else mask=(1.-smoothstep(.003,.003+w,abs(x)))*(.65+.35*step(0.,y));
+  c=mix(c,trimColor,mask*front);if(fastening==3||fastening==5)spec=max(spec,.58*mask*front);
+  return c;
+}
+
 void fragment(){
   vec2 uv = UV; float spec = 0.04;
   if(uFab.y>0.25&&(uMat<=1||uMat==4||uMat==5)&&v_edge<0.03){ float fr=vnoise(vec2(uv.x*420.0,1.7))*0.7+vnoise(vec2(uv.x*90.0,4.2))*0.6; if(v_edge<0.011*(uFab.y-0.2)*fr) discard; }
   // kaugelt vaadates sumbuvad peened detailid (lõngad, pisted), et pilt ei virvendaks
   float px = pxSize(uv), near_fine = 1.0-smoothstep(0.0015,0.006,px), near_seam = 1.0-smoothstep(0.003,0.012,px);
   vec3 base=pattern(uv); base=shieldExtra(base,uv); base=weave(base,uv);
-  vec3 pre=base; base=material(base,uv,spec); base=mix(pre*0.94,base,near_fine);
-  base=trim(base,v_edge,uv.x,spec); vec3 ps=base; base=seam(base,spec); base=mix(ps,base,near_seam); base=wear(base,uv,v_edge,spec);
+  vec3 pre=base;
+  if(near_fine>0.001){base=material(base,uv,spec);base=mix(pre*0.94,base,near_fine);}
+  else {base*=.94;spec=uMat==6?.85:(uMat==10?.56:(uMat==14?.46:.09));}
+  float hem=uCut>0?max(v_edge,min(cut_vertex.z,1.0-cut_vertex.z)*.11):v_edge;
+  base=trim(base,hem,uv.x,spec); vec3 ps=base; base=seam(base,spec); base=mix(ps,base,near_seam); base=wear(base,uv,v_edge,spec);
+  if(uCut>0){
+    // UVs and vertex channels live in the garment bind pose. Facing,
+    // height and painted folds follow the garment throughout the animation.
+    int index=uCut-1;
+    vec2 cell=vec2(float(index%5),float(index/5));
+    float across=uv.x/.54+.5;
+    vec2 local=clamp(vec2(across,1.0-cut_vertex.z),vec2(.008),vec2(.992));
+    vec3 detail=texture(cut_details,(cell+local)/5.0).rgb;
+    float front=smoothstep(.35,.8,cut_vertex.y)*(1.0-smoothstep(.47,.52,abs(across-.5)));
+    base*=mix(.67,1.07,cut_vertex.x);
+    base*=1.0-detail.r*.73*front;
+    vec3 facing=mix(base*.63,base*1.35+vec3(.06,.046,.026),.68);
+    if(uCut==24)facing=vec3(.80,.84,.72);
+    base=mix(base,facing,detail.g*front);
+    vec3 fittings=uMat==6?vec3(.65,.61,.52):vec3(.68,.53,.32);
+    base=mix(base,fittings,detail.b*front);
+    spec=max(spec,.72*detail.b*front);
+  }
+  if(uBuild.x>0.0||uBuild.y>0.0)base=construction(base,uv,hem,px,FRONT_FACING,spec);
   ALBEDO = pow(clamp(base*uGain*0.93+0.035,0.0,1.0), vec3(1.9))*1.12;
   float metal = uMat==6 ? 1.0 : 0.0;
   ROUGHNESS = mix(0.95, 0.38, clamp(spec,0.0,1.0));

@@ -37,6 +37,8 @@ static func create(cell: Dictionary,units: Array,state: Variant=null) -> Diction
     if int(army.team)==int(u.team) and int(army.get("id",0))==int(u.get("armyId",0)):experience=Army.experience_bonus(army);break
   elif experience==0:experience=1
   var s={"source":source,"team":u.team,"armyId":u.get("armyId",0),"kind":u.kind,"armyLevel":level,"grade":u.get("grade","standard"),"experienceMultiplier":experience,"hp":u.hp,"maxHp":u.get("maxHp",u.hp),"morale":u.get("morale",100),"combatMode":"manual" if u.get("combatMode")=="manual" else "auto","attackTargetSource":null,"x":(1 if int(u.team)!=0 else -1)*((49 if ranged(u.kind) else 34)+floori(float(rank)/8)*4),"z":(rank%8-3.5)*5+(23 if role=="cavalry" else 0),"heading":-PI/2 if int(u.team)!=0 else PI/2,"target":null,"cool":0,"damageDealt":0,"kills":0}
+  if u.has("kitPattern"):s.kitPattern=u.kitPattern
+  if u.has("kitIssue"):s.kitIssue=u.kitIssue
   if u.has("menCount"):s.menCount=u.menCount
   if u.get("soldiers")!=null:s.soldiers=u.soldiers.duplicate(true)
   squads.append(s)
