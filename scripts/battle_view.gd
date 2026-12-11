@@ -451,6 +451,9 @@ func animate_arms(key: String,man: Dictionary,unit: Dictionary,hurt: bool) -> bo
  elif hurt and posmod(Humans.stable_hash(key+str(hit_until.get(key,0.0))),3)==0:
   stamp="h"+str(hit_until.get(key,0.0))
   clip=Moves.clip(family,"guard",1+posmod(Humans.stable_hash(stamp+key),2))
+ elif not hurt and not foe.is_empty() and distance>=0.0 and distance<4.5 and not man.get("moving",false):
+  # löökide vahel valvel (relvatüübi ootepoos), mitte tavaline seismine
+  stamp="ready";clip=Moves.ready_clip(family)
  if clip.is_empty() or not player.has_animation(clip):
   if model.has_meta("arsenal_player_own") and player.is_playing():player.stop()
   return false

@@ -29,6 +29,13 @@ func run() -> void:
 	var battle: Dictionary=fixture.initial.duplicate(true)
 	var at: Vector2i=scene.player
 	battle.cell.c=at.x;battle.cell.r=at.y
+	# FOH_BATTLE_KINDS="0:infantry=man_at_arms,1:infantry=halberdier": teised väeliigid samas lahingus (relvade pildid)
+	var swap: Dictionary={}
+	for pair in OS.get_environment("FOH_BATTLE_KINDS").split(",",false):
+		var parts:=pair.split("=");if parts.size()==2:swap[parts[0]]=parts[1]
+	for unit in battle.squads:
+		var swap_key:="%d:%s" % [int(unit.team),str(unit.kind)]
+		if swap.has(swap_key):unit.kind=swap[swap_key]
 	for unit in battle.squads:
 		var shift:=124.0 if int(unit.team)==0 else -124.0
 		unit.x=float(unit.x)+shift;unit.deployment.x=float(unit.deployment.x)+shift;unit.anchor.x=float(unit.anchor.x)+shift

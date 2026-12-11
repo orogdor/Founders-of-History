@@ -112,6 +112,7 @@ func run() -> void:
 			var m: Node3D=models[i];var player: AnimationPlayer=m.get_meta("arsenal_player")
 			var name:=Moves.clip(family,"attack",1) if poses[i][0]=="" else Moves.clip(family,poses[i][0],poses[i][1])
 			check(player.has_animation(name),family+": klipp "+name)
+			check(player.has_animation(Moves.ready_clip(family)),family+": valveloleku klipp")
 			if not player.has_animation(name):continue
 			player.play(name);player.seek(0.0 if poses[i][0]=="" else peak(family,poses[i][0],poses[i][1]),true);player.pause()
 			if Humans.is_dressed_soldier(m):Humans.follow_soldier(m,0.0)

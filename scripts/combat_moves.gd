@@ -315,6 +315,11 @@ static var libraries: Dictionary={}
 static func clip(family: String,action: String,number: int) -> String:
 	return "arms/%s_%s_%d" % [family,action,number]
 
+## Valvel olek lähivõitluses löökide vahel (kordub): relvatüübi ootepoos, kerge hingamine ja raskuse nihe.
+static func ready_clip(family: String) -> String:
+	return "arms/%s_ready" % family
+const READY_LENGTH:=1.3
+
 static func length(action: String) -> float:
 	return ATTACK_LENGTH if action=="attack" else GUARD_LENGTH
 
@@ -377,6 +382,14 @@ static func build_library(skeleton: Skeleton3D,path: String,mounted: bool,famili
 				var name:="%s_%s_%d" % [family,action,i+1]
 				if not baked.has(sig+name):baked[sig+name]=bake(skeleton,path,family,list[i],length(action),mounted)
 				library.add_animation(name,baked[sig+name])
+		var ready:="%s_ready" % family
+		if not baked.has(sig+ready):
+			var base:=stance(family)
+			var sway:=[[READY_LENGTH*0.5,{"C":(base.get("C",Vector3.ZERO) as Vector3)+Vector3(3,5,0),"H":(base.get("H",Vector3.ZERO) as Vector3)+Vector3(-2,-4,0),"dy":float(base.get("dy",0.0))-0.012}]]
+			var anim:=bake(skeleton,path,family,sway,READY_LENGTH,mounted)
+			anim.loop_mode=Animation.LOOP_LINEAR
+			baked[sig+ready]=anim
+		library.add_animation(ready,baked[sig+ready])
 	return library
 
 ## Võtmeasend: jalgade eelasend + määratud luud; määramata luud jäävad eelmisest võtmest.

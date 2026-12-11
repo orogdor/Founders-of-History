@@ -63,6 +63,7 @@ Liigutused küpsetatakse üks kord iga luustiku ja relvatüübi kohta AnimationP
 
 - Rünnak algab sõduri `attackTime` ajal. Variant valitakse löögi järgi ja kaugrelvadel kauguse järgi: kaugel lastakse, lähedal (alla 3,4 m) kasutatakse tääki, tagumikku või torget.
 - Kui vastane lööb lähemalt kui 4,5 m, teeb sõdur ühe kahest kaitsest. Ka iga kolmanda tabamuse peale tuleb kaitseliigutus, ülejäänud tabamuste peale on endine võpatus.
+- Löökide vahel, kui vastane on lähemal kui 4,5 m ja sõdur seisab, on ta valvel: relvatüübi ootepoos, kerge hingamine ja raskuse nihe (`<tüüp>_ready`, kordub).
 - Riietatud lähisõdur järgib relvaliigutust terve kehaga (`soldier_anim` = `combat`).
 
 ## Kontroll
@@ -73,4 +74,4 @@ godot --headless --path . -s tests/battle_live_view.gd
 godot --path . --resolution 1600x900 -s tests/weapon_showcase.gd -- out/relvad
 ```
 
-`battle_live_view` loetleb lahingus mängitud relvaliigutused (`RELVALIIGUTUSED`) ja annab vea, kui ühtegi rünnakut või kaitset ei mängitud.
+`battle_live_view` loetleb lahingus mängitud relvaliigutused (`RELVALIIGUTUSED`) ja annab vea, kui ühtegi rünnakut või kaitset ei mängitud. `FOH_BATTLE_KINDS="0:infantry=man_at_arms,1:infantry=halberdier"` vahetab proovilahingus väeliigid, et näha teisi relvi.
