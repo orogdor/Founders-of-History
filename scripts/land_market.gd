@@ -128,6 +128,44 @@ static func available(city: Dictionary, good: String) -> float:
 		total += float(wallet.get("goods",{}).get(good,0))
 	return total
 
+# When enabled, buy only uncommitted food and leave two meals per
+# resident with each producer. Purchases move both real stock and gold.
+static func replenish(city:Dictionary,buildings:Array)->float:
+	if not city.get("localFoodOrders",int(city.team)>0):return 0.
+	if not buildings.any(func(b):return b.type in ["market","trading_post"] and Economy.Access.open(b)):return 0.
+	var realm:Dictionary=city.economy.realms[city.team]
+	var stock:Dictionary=realm.resources
+	var target:=maxf(2.,float(city.get("pantryReserve",0)))*.6*float(realm.pop)
+	var missing:=target-CityNeeds.food_total(stock)
+	if missing<=0:return 0.
+	var free:=Economy.storage_limit(buildings,"bread")-Economy.food_storage_total(stock)
+	var inhabitants:Dictionary={}
+	for household:Dictionary in Economy.household_occupancy(buildings,float(realm.pop)):
+		var key:=str(household.building.get("ownerFamily",""))
+		inhabitants[key]=float(inhabitants.get(key,0))+household.occupants
+	var supplied:=0.
+	for id in city.get("familyAccounts",{}):
+		var wallet:Dictionary=city.familyAccounts[id]
+		var goods:Dictionary=wallet.get("goods",{})
+		var available:=CityNeeds.food_total(goods)-1.2*maxf(1.,float(inhabitants.get(str(id),0)))
+		for good:String in goods:
+			if available<=0 or missing<=0 or free<=0:break
+			if good not in Economy.DATA.data.food_keys or float(goods[good])<=0.:continue
+			var factor:=float(Economy.DATA.data.food_nutrition[good])
+			var price:=Budget.price({good:1.})
+			var budget:=preload("res://scripts/trade_policy.gd").funds(city)
+			var qty:=minf(minf(available,missing)/factor,minf(free,minf(float(goods[good]),budget/price)))
+			if qty<=.00001:continue
+			wallet.gold+=qty*price
+			stock.gold=maxf(0.,stock.gold-qty*price)
+			stock[good]=float(stock.get(good,0))+qty
+			goods[good]-=qty
+			supplied+=qty*factor
+			missing-=qty*factor
+			available-=qty*factor
+			free-=qty
+	return supplied
+
 static func buy(city: Dictionary, good: String, wanted: float) -> float:
 	var stock: Dictionary = city.economy.realms[city.team].resources
 	var price := Budget.price({good:1.})

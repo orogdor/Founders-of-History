@@ -75,7 +75,7 @@ static func resource_priorities(state: Dictionary,team: int,city: Dictionary) ->
 
 const CHAINS={"wood":["lumber"],"stone":["quarry"],"bread":["hunter","fisher","farm","mill","bakery"],"water":["well"],"grain":["farm"],"plank":["lumber","saw"],"ore":["mine"],"coal":["coal"],"iron":["mine","coal","smelter"],"weapons":["smith"],"paper":["printer"],"saltpeter":["nitrate"],"gunpowder":["nitrate","coal","powdermill"],"steel":["mine","coal","smelter","steelworks"],"machines":["steelworks","engineworks"],"oil":["oilwell"],"fuel":["oilwell","refinery"],"clay":["claypit"],"pottery":["claypit","pottery_kiln"],"cutstone":["quarry","mason"],"copper":["coppermine"],"tin":["tinmine"],"bronze":["coppermine","tinmine","bronze_foundry"],"carts":["cartwright"]}
 const DEFENSE=["palisade","woodgate","stonewall","reinforced_wall","gatehouse","watchtower","stonetower"]
-const SUPPORTED=["house","merchant_house","taberna","trading_post","tannery","lumber","quarry","well","hunter","fisher","farm","saw","mill","bakery","warehouse","cellar","forester","claypit","pottery_kiln","mason","coppermine","tinmine","bronze_foundry","cartwright","road_depot","coal","mine","smelter","smith","study","scriptorium","library","academy","barracks","archery","vegetable_garden","orchard","flax_farm","weaver","jeweler","harbor","market","pasture","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory","printer","nitrate","powdermill","steelworks","engineworks","oilwell","refinery","powerplant","autofactory","watermill","windmill","guildhall","master_workshop","armor_workshop","infirmary","trade_yard","inn","railstation","airfield","stable","crossbow_range","siegeworkshop","gem_mine","dairy","spice_garden","coffee_farm","silk_farm","dye_garden","cocoa_farm","rubber_farm","silk_weaver","perfumery","chocolatier","electronics_factory"]
+const SUPPORTED=["house","merchant_house","taberna","trading_post","tannery","lumber","quarry","well","hunter","fisher","farm","saw","mill","bakery","warehouse","cellar","forester","claypit","pottery_kiln","mason","coppermine","tinmine","bronze_foundry","cartwright","road_depot","coal","mine","smelter","smith","study","scriptorium","library","academy","barracks","archery","vegetable_garden","orchard","flax_farm","weaver","jeweler","dock","harbor","market","pasture","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory","printer","nitrate","powdermill","steelworks","engineworks","oilwell","refinery","powerplant","autofactory","watermill","windmill","guildhall","master_workshop","armor_workshop","infirmary","trade_yard","inn","railstation","airfield","stable","crossbow_range","siegeworkshop","gem_mine","dairy","spice_garden","coffee_farm","silk_farm","dye_garden","cocoa_farm","rubber_farm","silk_weaver","perfumery","chocolatier","electronics_factory"]
 var plan_state: Dictionary
 var plan_city: Dictionary
 var plan_foundation: Array=[]
@@ -105,7 +105,7 @@ func add_candidate(type: String,priority: float,reason: String) -> void:
   if not food_expand and not wood_expand and not quarry_expand:return
   if not Growth.source_staffed(type,buildings):return
  if type in ["quarry","lumber","hunter","fisher","well","farm"] and count>=(3 if type in ["hunter","fisher","farm"] and float(realm.pop)>=18 else 2):return
- if type=="harbor" and count>0:return
+ if type in ["harbor","dock"] and count>0:return
  var rule:=str(plan_rule.call(type))
  var cost: Dictionary=Economy.DATA.data.buildings[type].cost
  if type=="house" and age==2:cost=HouseSites.roman_cost(HouseSites.preferred_roman(0,stock),stock)
@@ -201,7 +201,9 @@ func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Ar
  if pop>=11:
   for type in ["scriptorium","library","school","academy"]:add_candidate(type,141,"Hariduse järgmine tase")
  if age>=1 and pop>=9:add_candidate("scriptorium",164,"Ajaloolise linna kirjutuskoda")
- if age>=1 and pop>=10:add_candidate("harbor",151,"Rannikulinna vajalik sadam")
+ if age>=1 and pop>=10:
+  add_candidate("dock",155,TranslationServer.translate("Waterborne trade"))
+  add_candidate("harbor",151,TranslationServer.translate("Shipyard"))
  var roles={"food":["farm","pasture","mill","bakery","watermill"],"timber":["lumber","saw","forester","cartwright"],"industry":["mine","coppermine","tinmine","coal","smelter","steelworks","engineworks"],"craft":["pottery_kiln","weaver","jeweler","merchant_house","master_workshop"],"energy":["oilwell","refinery","powerplant","engineworks"],"port":["fisher","harbor","warehouse","cartwright"],"trade":["market","warehouse","saw","trade_yard"]}
  var role: String=city.get("economicRole","trade");var role_types: Array=roles.get(role,[])
  for i in role_types.size():add_candidate(role_types[i],(178 if missing else 152)-i,"Asula eriala")

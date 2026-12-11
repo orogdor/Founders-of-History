@@ -1,0 +1,268 @@
+msgid ""
+msgstr ""
+"Language: et\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "Grapes"
+msgstr "Viinamarjad"
+
+msgid "Hazelnuts"
+msgstr "Sarapuupähklid"
+
+msgid "Honey"
+msgstr "Mesi"
+
+msgid "Milk"
+msgstr "Piim"
+
+msgid "Olives"
+msgstr "Oliivid"
+
+msgid "Dates"
+msgstr "Datlid"
+
+msgid "Bananas"
+msgstr "Banaanid"
+
+msgid "Wine"
+msgstr "Vein"
+
+msgid "Mead"
+msgstr "Mõdu"
+
+msgid "Olive oil"
+msgstr "Oliiviõli"
+
+msgid "Black pepper"
+msgstr "Must pipar"
+
+msgid "Ginger"
+msgstr "Ingver"
+
+msgid "Cinnamon"
+msgstr "Kaneel"
+
+msgid "Cloves"
+msgstr "Nelk"
+
+msgid "Cane sugar"
+msgstr "Roosuhkur"
+
+msgid "Cacao drink"
+msgstr "Kakaojook"
+
+msgid "Tea"
+msgstr "Tee"
+
+msgid "Amber"
+msgstr "Merevaik"
+
+msgid "Sugarcane"
+msgstr "Suhkruroog"
+
+msgid "Cotton"
+msgstr "Puuvill"
+
+msgid "Cotton cloth"
+msgstr "Puuvillakangas"
+
+msgid "Independent merchant"
+msgstr "Rändkaupmees"
+
+msgid "Supply more kinds of food through the market."
+msgstr "Paku turul rohkem eri liiki toitu."
+
+msgid "Supply the market with different clothing materials."
+msgstr "Too turule erinevaid rõivamaterjale."
+
+msgid "Market, orders and taxes"
+msgstr "Turg, tellimused ja maksud"
+
+msgid "City market"
+msgstr "Linnaturg"
+
+msgid "Households"
+msgstr "Pered"
+
+msgid "Supplies"
+msgstr "Tellimused"
+
+msgid "Taxes"
+msgstr "Maksud"
+
+msgid "Routes"
+msgstr "Kaubateed"
+
+msgid "Processing"
+msgstr "Töötlemine"
+
+msgid "Staples"
+msgstr "Põhitoit"
+
+msgid "Cereals"
+msgstr "Teravili"
+
+msgid "Clothing materials"
+msgstr "Rõivamaterjalid"
+
+msgid "Luxury foods"
+msgstr "Luksustoit"
+
+msgid "Independent merchants"
+msgstr "Rändkaupmehed"
+
+msgid "Visiting merchants"
+msgstr "Külaliskaupmehed"
+
+msgid "Local sales"
+msgstr "Kohalike kaupmeeste müük"
+
+msgid "Recently supplied to families · select a row to find alternatives."
+msgstr "Peredeni jõudnud kaubad · vali rida, et näha teisi võimalusi."
+
+msgid "Staff a market to distribute more goods."
+msgstr "Määra turule töötajaid, et pered saaksid rohkem kaupu."
+
+msgid "Delivered · %s"
+msgstr "Peredeni jõudis · %s"
+
+msgid "Trading post"
+msgstr "Kaubapunkt"
+
+msgid "Order cancelled. Shipments already on the road will continue."
+msgstr "Tellimus tühistatud. Teel olevad saadetised jõuavad veel kohale."
+
+msgid "Once"
+msgstr "Ühekordne"
+
+msgid "Maintain"
+msgstr "Püsitellimus"
+
+msgid "Cancel"
+msgstr "Tühista"
+
+msgid "No active orders. Select a good to see suppliers."
+msgstr "Tellimusi pole. Pakkujate leidmiseks vali kaup."
+
+msgid "Choose a good"
+msgstr "Vali kaup"
+
+msgid "%s · in storage %.1f"
+msgstr "%s · laos %.1f"
+
+msgid "Enable trade in the city overview first."
+msgstr "Luba esmalt linna ülevaates kaubavedu."
+
+msgid "Standing order · target stock"
+msgstr "Püsitellimus · soovitud laoseis"
+
+msgid "%s · %d available · %.2f gold each"
+msgstr "%s · saadaval %d · ühik %.2f kulda"
+
+msgid "Order once"
+msgstr "Telli üks kord"
+
+msgid "No known trading partner has a surplus."
+msgstr "Ühelgi teadaoleval kaubapartneril pole ülejääki."
+
+msgid "No open route to this supplier."
+msgstr "Pakkujani ei vii ühtegi avatud kaubateed."
+
+msgid "Supply agreement saved."
+msgstr "Püsitellimus salvestatud."
+
+msgid "Check storage and funds."
+msgstr "Kontrolli laoruumi ja raha."
+
+msgid "Finish or cancel the current one-off order first."
+msgstr "Oota eelmise ühekordse tellimuse täitmist või tühista see."
+
+msgid "Order placed."
+msgstr "Tellimus esitatud."
+
+msgid "One duty per visit. Local merchants pay on local sales. Higher household taxes lower satisfaction."
+msgstr "Ühe külastuse eest võetakse tolli üks kord. Kohalik kaupmees maksab kodulinnas müügilt. Perede suurem maks vähendab rahulolu."
+
+msgid "Redistribution hub"
+msgstr "Kaubanduskeskus"
+
+msgid "Regular imports and onward deliveries develop a trade hub."
+msgstr "Regulaarne sissevedu ja kaupade edasisaatmine kasvatavad linna kaubanduskeskuseks."
+
+msgid "Staffed lodging shortens stops here."
+msgstr "Töötajatega öömaja lühendab peatusi."
+
+msgid "No lodging · travellers must camp."
+msgstr "Öömaja puudub · rändurid peavad laagrisse jääma."
+
+msgid "Processing spends raw stock. Leave a line off to keep its ingredients for families or trade."
+msgstr "Töötlemine kulutab toorainet. Lülita tootmine välja, et hoida varu peredele või müügiks."
+
+msgid "Shipyard"
+msgstr "Laevatehas"
+
+msgid "Waterborne trade"
+msgstr "Kaubavedu veeteedel"
+
+msgid "Harbor office"
+msgstr "Sadamakontor"
+
+msgid "Unload faster, collect duty and repair ships"
+msgstr "Kiirem lossimine, tolli kogumine ja laevade remont"
+
+msgid "Office ready. Assign dock workers to unload and repair."
+msgstr "Sadamakontor valmis. Määra kaile töölisi lossimiseks ja remondiks."
+
+msgid "Check office materials and dock status."
+msgstr "Kontrolli materjalivaru ja kai seisukorda."
+
+msgid "Harbor office · %.1f workers"
+msgstr "Sadamakontor · töölisi %.1f"
+
+msgid "Bare dock · slow unloading"
+msgstr "Kai ilma kontorita · aeglane lossimine"
+
+msgid "Waiting for a dock"
+msgstr "Ootab sadamakaid"
+
+msgid "Waiting for a berth"
+msgstr "Ootab vaba kaikohta"
+
+msgid "Unloading"
+msgstr "Lossib kaupa"
+
+msgid "Reserves"
+msgstr "Varud"
+
+msgid "Food %.1f min · water %.1f min · housing %d / %d"
+msgstr "Toitu %.1f min · vett %.1f min · elukohti %d / %d"
+
+msgid "Find food"
+msgstr "Otsi toitu"
+
+msgid "Build a well"
+msgstr "Ehita kaev"
+
+msgid "Add housing"
+msgstr "Lisa elamu"
+
+msgid "Assign workers"
+msgstr "Jaga tööjõudu"
+
+msgid "Keep food for meals and gold for construction. Limits apply to automatic trade and raw food processing."
+msgstr "Hoia perede toiduvaru ja ehitusraha. Piirangud kehtivad automaatkaubandusele ja toidu töötlemisele."
+
+msgid "Food reserve in minutes"
+msgstr "Toiduvaru minutites"
+
+msgid "Gold reserve"
+msgstr "Kullavaru"
+
+msgid "No safe site found. Choose a settlement location."
+msgstr "Turvalist linnakohta ei leitud. Vali asulale koht."
+
+msgid "Buy spare food from local families"
+msgstr "Osta peredelt toidu ülejääki"
+
+msgid "A staffed market buys up to the reserve, at least two minutes of meals. Last minute · %.1f meals"
+msgstr "Töötajatega turg ostab toitu kuni määratud varuni, vähemalt kaheks minutiks. Viimasel minutil osteti %.1f toidukorda."

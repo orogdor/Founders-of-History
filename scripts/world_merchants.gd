@@ -1,5 +1,8 @@
 class_name WorldMerchants
 extends RefCounted
+const Ports=preload("res://scripts/port_operations.gd")
+const Taxes=preload("res://scripts/trade_policy.gd")
+const FreeTrade=preload("res://scripts/free_traders.gd")
 const Grid=preload("res://scripts/campaign_grid.gd")
 const Diplomacy=preload("res://scripts/diplomacy_rules.gd")
 const Economy=preload("res://scripts/economy_rules.gd")
@@ -21,7 +24,7 @@ const INN_REST:=240.0
 # Sea planning must also run when the town's only port is in a district.
 # Wholesale values in gold per unit. Common local provisions form the base;
 # worked materials and scarce finished wares carry more value in the same cart.
-const UNIT_VALUE:={"plank":1.5,"flour":1.25,"bread":1.5,"pottery":2.,"cutstone":2.,"cloth":2.,"cheese":2.,"raw_hide":1.5,"tanned_hide":2.,"wool_cloth":2.5,"copper":2.,"tin":2.,"iron":2.5,"bronze":3.,"steel":3.,"weapons":4.,"carts":4.,"spices":3.,"silk":3.,"silkcloth":4.,"gems":5.,"jewelry":6.,"perfume":5.,"machines":5.,"vehicles":8.,"electronics":6.}
+const UNIT_VALUE:={"grapes":1.1,"wine":3.5,"mead":3.,"pepper":4.,"ginger":3.5,"cloves":4.,"cinnamon":4.,"olive_oil":2.5,"cotton_cloth":2.5,"sugar":2.5,"tea":3.,"cacao_drink":4.,"plank":1.5,"flour":1.25,"bread":1.5,"pottery":2.,"cutstone":2.,"cloth":2.,"cheese":2.,"raw_hide":1.5,"tanned_hide":2.,"wool_cloth":2.5,"copper":2.,"tin":2.,"iron":2.5,"bronze":3.,"steel":3.,"weapons":4.,"carts":4.,"spices":3.,"silk":3.,"silkcloth":4.,"gems":5.,"jewelry":6.,"perfume":5.,"machines":5.,"vehicles":8.,"electronics":6.}
 
 static func load_value(goods:Dictionary)->float:
 	var value:=0.
@@ -31,7 +34,7 @@ static func load_value(goods:Dictionary)->float:
 static func has_sea_activity(state: Dictionary) -> bool:
 	for city in state.get("cities",[]):
 		for building in buildings(city):
-			if building.type=="harbor" and building.get("ready",false) and float(building.get("hp",0))>0 and not building.get("disabled",false):return true
+			if building.type in ["dock","harbor"] and building.get("ready",false) and float(building.get("hp",0))>0 and not building.get("disabled",false):return true
 	for cargo in state.get("shipments",[]):
 		if cargo.get("mode","")=="sea":return true
 	return false
@@ -54,6 +57,15 @@ static func demand(state: Dictionary,city: Dictionary) -> Dictionary:
 		var definition: Dictionary=Needs.DATA.data.goods[key]
 		if int(definition.get("age",0))>age:continue
 		need[key]=maxf(4,pop*1.2) if definition.get("food",false) else maxf(2,pop*0.3) if definition.get("luxury",false) else 4
+	# A cellar is shared by all foods. Leave room for harvests, staples
+	# and explicit orders when the local market unlocks new varieties.
+	var basket:=0.
+	for key:String in Needs.DATA.data.goods:
+		if key in Economy.DATA.data.food_keys:basket+=float(need.get(key,0))
+	var limit:=Economy.storage_limit(buildings(city),"bread")*.4
+	if basket>limit:
+		for key:String in Needs.DATA.data.goods:
+			if key in Economy.DATA.data.food_keys and need.has(key):need[key]=maxf(1.,floorf(need[key]*limit/basket))
 	if age>=1:need.pottery=maxf(3,pop*0.3)
 	for b in buildings(city):
 		if not b.get("ready",false) or b.get("disabled",false) or b.get("virtual",false) or float(b.get("hp",0))<=0:continue
@@ -66,6 +78,9 @@ static func demand(state: Dictionary,city: Dictionary) -> Dictionary:
 	if int(city.team)>0 and preload("res://scripts/ai_growth_policy.gd").needs_masonry(state,city):requests.append(preload("res://scripts/ai_growth_policy.gd").MASONRY_STOCK)
 	for request in requests:
 		for key in request:need[key]=maxf(float(need.get(key,0)),float(request[key]))
+	# Do not immediately export a reserve that the player just contracted.
+	for agreement:Dictionary in city.get("supplyAgreements",{}).values():
+		need[agreement.key]=maxf(float(agreement.target),float(need.get(agreement.key,0)))
 	return need
 
 static func trade_signals(state: Dictionary,city: Dictionary) -> Dictionary:
@@ -100,17 +115,44 @@ static func import_quote(state:Dictionary,buyer:Dictionary,seller:Dictionary,key
 
 static func request_import(state: Dictionary,city: Dictionary,source: Dictionary,key: String) -> bool:
 	if city.id==source.id or city.get("tradeDisabled",false) or source.get("tradeDisabled",false):return false
+	if not active_order(state,city).is_empty() or key=="power":return false
+	if state.has("explored") and not Taxes.connected(state,city,source):return false
 	if not Diplomacy.merchant_access(state,int(city.team),source):return false
-	var available := floori(float(city_stock(source).get(key,0))-float(demand(state,source).get(key,0)))
+	var available := floori(minf(Taxes.export_limit(source,key),float(city_stock(source).get(key,0))-float(demand(state,source).get(key,0))))
 	if key=="gold" or not Economy.DATA.data.resource_names.has(key) or available<1:return false
 	var stock := city_stock(city)
 	var held := float(stock.get(key,0))
 	var room := floori(Economy.storage_limit(buildings(city),key)-storage_used(stock,key))
 	var amount := mini(12,mini(available,room))
-	if city.team!=source.team:amount=mini(amount,floori(float(stock.get("gold",0))/import_quote(state,city,source,key)))
+	if city.team!=source.team:amount=mini(amount,floori(Taxes.funds(city)/import_quote(state,city,source,key)))
 	if amount<1:return false
-	city.preferredImport={"key":key,"source":source.id,"target":held+amount,"until":float(state.time)+300.}
+	city.preferredImport={"key":key,"source":source.id,"target":held+amount,"quantity":amount,"until":float(state.time)+300.}
 	return true
+
+static func agree(state:Dictionary,city:Dictionary,source:Dictionary,key:String,target:float)->bool:
+	if not Taxes.connected(state,city,source) or key in ["power","gold"] or not Economy.DATA.data.resource_names.has(key):return false
+	if target<1. or target>Economy.storage_limit(buildings(city),key):return false
+	if not city.has("supplyAgreements"):city.supplyAgreements={}
+	city.supplyAgreements[key]={"source":source.id,"target":target,"key":key}
+	return true
+
+static func priority_order(state:Dictionary,city:Dictionary,inbound:Dictionary)->Dictionary:
+	var stock:=city_stock(city)
+	var order:=active_order(state,city)
+	if not order.is_empty():
+		if float(stock.get(order.key,0))+float(inbound.get(order.key,0))+0.0001<float(order.target):return order
+		city.erase("preferredImport")
+	var best:Dictionary={}
+	var ratio:=1.
+	for deal:Dictionary in city.get("supplyAgreements",{}).values():
+		var coverage:float=(float(stock.get(deal.key,0))+float(inbound.get(deal.key,0)))/maxf(1.,deal.target)
+		if coverage>=ratio:continue
+		for source:Dictionary in state.cities:
+			if source.id==deal.source and Taxes.connected(state,city,source) and float(city_stock(source).get(deal.key,0))>float(demand(state,source).get(deal.key,0)):
+				best=deal
+				ratio=coverage
+				break
+	return best
 
 static func active_order(state: Dictionary,city: Dictionary) -> Dictionary:
 	var order: Dictionary=city.get("preferredImport",{})
@@ -128,16 +170,14 @@ static func merchant_route(state: Dictionary,from: Dictionary,to: Dictionary,tea
 			stops.append({"id":"city:"+str(int(endpoint.id)),"cityId":endpoint.id,"team":endpoint.team,"c":endpoint.c,"r":endpoint.r,"port":false})
 	for city in state.cities:
 		if city.get("tradeDisabled",false) or not Diplomacy.merchant_access(state,team,city):continue
-		stops.append({"id":"city:"+str(int(city.id)),"cityId":city.id,"team":city.team,"c":city.c,"r":city.r,"port":false,"tariff":float(city.get("marketToll",1.))})
+		stops.append({"id":"city:"+str(int(city.id)),"cityId":city.id,"team":city.team,"c":city.c,"r":city.r,"port":false,"tariff":Taxes.rate(city,"visitor")*20.})
 		if not cells.is_empty() and distances.size()==cells.size():
 			var contexts: Array=[city];contexts.append_array(city.get("districts",{}).values())
 			for context in contexts:
-				var harbor:=false
-				for b in context.economy.buildings:
-					if b.type=="harbor" and b.get("ready",false) and float(b.get("hp",0))>0 and not b.get("disabled",false):harbor=true;break
-				if not harbor:continue
+				var dock:=Ports.landing(context)
+				if dock.is_empty():continue
 				var exit: Variant=Naval.harbor_exit(cells,distances,state.research[team].known,Vector2i(int(context.c),int(context.r)))
-				if exit!=null:stops.append({"id":"port:%d:%d:%d" % [int(city.id),int(context.c),int(context.r)],"cityId":city.id,"team":city.team,"c":context.c,"r":context.r,"port":true,"exit":exit})
+				if exit!=null:stops.append({"id":"port:%d:%d:%d" % [int(city.id),int(context.c),int(context.r)],"cityId":city.id,"team":city.team,"c":context.c,"r":context.r,"port":true,"exit":exit,"tariff":Taxes.rate(city,"visitor")*20. if dock.get("harborOffice",false) else 0.})
 	var first:="city:"+str(int(from.id));var target:="city:"+str(int(to.id));var start: Dictionary={}
 	for stop in stops:
 		if stop.id==first:start=stop;break
@@ -182,12 +222,17 @@ static func pay_visit(state: Dictionary,cargo: Dictionary,city: Dictionary,rest:
 	var stock:=city_stock(city)
 	var paid: Dictionary={}
 	var value:=load_value(cargo.goods)
-	var lodging:=.35 if rest and cargo.has("exchangeCity") and not cargo.has("barterGood") else 0.
-	var due:=maxf(lodging,minf(3.0,value*.05))*clampf(float(city.get("marketToll",1.)),0.,3.)
-	var gold:=minf(float(cargo.get("purse",0)),due) if rest or cargo.has("privateFamily") else 0.0
+	var home:int=int(cargo.get("homeCity",cargo.get("exchangeCity",cargo.to)))
+	if int(city.id)==home:return
+	if city.get("villageStop",false):return
+	if int(cargo.get("lastDutyCity",-1))==int(city.id):return
+	cargo.lastDutyCity=city.id
+	var category:="independent" if cargo.has("traderId") else "visitor"
+	var due:=value*Taxes.rate(city,category)
+	var gold:=minf(float(cargo.get("purse",0)),due) if rest or cargo.has("privateFamily") or cargo.has("traderId") else 0.0
 	if gold>0:
 		cargo.purse-=gold
-		stock.gold=float(stock.get("gold",0))+gold
+		Taxes.credit(city,category,gold)
 	var share:=(due-gold)/value if value>0.0 else 0.0
 	for key in cargo.goods:
 		var fee:=float(cargo.goods[key])*share
@@ -198,7 +243,7 @@ static func pay_visit(state: Dictionary,cargo: Dictionary,city: Dictionary,rest:
 		stock[key]=float(stock.get(key,0))+fee
 		paid[key]=fee
 	if not cargo.has("fees"):cargo.fees=[]
-	cargo.fees.append({"city":city.id,"time":state.time,"goods":paid,"gold":gold,"rest":rest})
+	cargo.fees.append({"category":category,"city":city.id,"time":state.time,"goods":paid,"gold":gold,"rest":rest})
 	if rest:
 		var ledger: Dictionary=city.get("caravanIncome",{"stops":0,"gold":0.0,"goods":{}})
 		ledger.stops=int(ledger.stops)+1
@@ -206,21 +251,23 @@ static func pay_visit(state: Dictionary,cargo: Dictionary,city: Dictionary,rest:
 		for key in paid:ledger.goods[key]=float(ledger.goods.get(key,0))+float(paid[key])
 		city.caravanIncome=ledger
 
+static func lodging(city:Dictionary)->bool:
+	for b:Dictionary in buildings(city):
+		if b.type in ["inn","hotel"] and Needs.Access.open(b):return true
+	return false
+
 static func rest_city(state: Dictionary,cargo: Dictionary) -> Dictionary:
 	for city: Dictionary in state.cities:
 		if int(city.c)!=int(cargo.c) or int(city.r)!=int(cargo.r):continue
-		if not city.get("tradeDisabled",false) and Diplomacy.merchant_access(state,int(cargo.team),city):
+		if not city.get("tradeDisabled",false) and Diplomacy.merchant_access(state,int(cargo.team),city) and lodging(city):
 			return city
 	return {}
 
 static func begin_rest(state: Dictionary,cargo: Dictionary,city: Dictionary) -> void:
 	var duration:=CAMP_TIME
 	cargo.status="Puhkab ankrus" if cargo.mode=="sea" else "Puhkab teelaagris"
-	if not city.is_empty():
-		duration=TOWN_REST
-		for building: Dictionary in buildings(city):
-			if building.type=="inn" and building.get("ready",false) and not building.get("disabled",false) and float(building.get("hp",1))>0 and float(building.get("assigned",0))>0:
-				duration=INN_REST;break
+	if not city.is_empty() and lodging(city):
+		duration=INN_REST
 		cargo.status="Puhkepeatus · "+str(city.get("name","linn"))
 		pay_visit(state,cargo,city,true)
 	cargo.restLeft=duration
@@ -271,7 +318,7 @@ static func family_shipment(state:Dictionary,to:Dictionary,towns:Array,path:Call
 			if float(wallet.get("gold",0))<value+freight+purse+4.:continue
 			wallet.gold-=value+freight+purse;wallet.materialInTransit=true
 			pile[good]-=quantity;pile.gold=float(pile.get("gold",0))+value+freight
-			var cargo:Dictionary={"id":state.nextShipment,"merchantV87":true,"privateFamily":family,"team":to.team,"from":src.id,"to":to.id,"c":src.c,"r":src.r,"goods":{good:quantity},"purse":purse,"fees":[],"mode":route[0].mode,"leg":0,"legs":route,"path":route[0].path.duplicate(true),"rangeLeft":SEA_RANGE if route[0].mode=="sea" else ROAD_RANGE,"startedAt":state.time,"travelClock":0.,"shiftSteps":0,"status":"Pere materjalitellimus"}
+			var cargo:Dictionary={"id":state.nextShipment,"merchantV87":true,"privateFamily":family,"homeCity":to.id,"team":to.team,"from":src.id,"to":to.id,"c":src.c,"r":src.r,"goods":{good:quantity},"purse":purse,"fees":[],"mode":route[0].mode,"leg":0,"legs":route,"path":route[0].path.duplicate(true),"rangeLeft":SEA_RANGE if route[0].mode=="sea" else ROAD_RANGE,"startedAt":state.time,"travelClock":0.,"shiftSteps":0,"status":"Pere materjalitellimus"}
 			pay_visit(state,cargo,src)
 			state.nextShipment+=1;state.shipments.append(cargo)
 			return true
@@ -280,6 +327,7 @@ static func family_shipment(state:Dictionary,to:Dictionary,towns:Array,path:Call
 static func plan(state: Dictionary,find_path: Callable,cells: Array=[],distances: PackedInt32Array=PackedInt32Array()) -> int:
 	if not state.has("shipments"):state.shipments=[]
 	if not state.has("nextShipment"):state.nextShipment=0
+	if state.cities.size()<2:return 0
 	var towns: Array=[];var count:=0
 	var shop_slots := {}
 	var reserved:Dictionary={}
@@ -288,22 +336,27 @@ static func plan(state: Dictionary,find_path: Callable,cells: Array=[],distances
 			var slot:="%d/%s"%[cargo.to,cargo.key];reserved[slot]=float(reserved.get(slot,0))+float(cargo.qty)
 	for city in state.cities:
 		if not city.get("tradeDisabled",false):towns.append(city)
+	# Buildings and reserve targets do not change during this dispatch pass.
+	# Compute them once per city, even with many partners and many goods.
+	var targets:Dictionary={}
+	var limits:Dictionary={}
+	var bulk:Dictionary={}
+	for town:Dictionary in towns:
+		var sites:=buildings(town)
+		targets[town.id]=demand(state,town)
+		limits[town.id]=Economy.storage_counts(sites)
+		bulk[town.id]=Taxes.bulk(sites)
 	for destination in towns:
 		var arriving:=0
 		for cargo in state.shipments:
 			if cargo.to==destination.id and (not cargo.has("exchangeCity") or (cargo.get("sell",false) and not cargo.get("returning",false))):arriving+=1
 		if arriving>=2:continue
 		if family_shipment(state,destination,towns,find_path,cells,distances,reserved):count+=1;continue
-		var dst:=city_stock(destination);var need:=demand(state,destination);var inbound: Dictionary={}
+		var dst:=city_stock(destination);var need:Dictionary=targets[destination.id];var inbound: Dictionary={}
 		for cargo in state.shipments:
 			if cargo.has("privateFamily") or cargo.to!=destination.id or (cargo.has("exchangeCity") and (cargo.get("returning",false) or not cargo.get("sell",false))):continue
 			for key in cargo.goods:inbound[key]=float(inbound.get(key,0))+float(cargo.goods[key])
-		var order := active_order(state,destination)
-		if not order.is_empty():
-			var requested := str(order.key)
-			if float(dst.get(requested,0))+float(inbound.get(requested,0))>=float(order.target):
-				destination.erase("preferredImport")
-				order={}
+		var order:=priority_order(state,destination,inbound)
 		var ranked: Array=[];var index:=0
 		for key in need:
 			if float(need[key])<=0.:continue
@@ -318,6 +371,7 @@ static func plan(state: Dictionary,find_path: Callable,cells: Array=[],distances
 		sources.sort_custom(func(a,b):return int(a.order)<int(b.order) if a.dist==b.dist else int(a.dist)<int(b.dist))
 		for entry in sources:
 			var from: Dictionary=entry.city
+			if state.has("explored") and not Taxes.connected(state,destination,from):continue
 			if from.id==destination.id or not Diplomacy.merchant_access(state,int(destination.team),from):continue
 			var ordinary_busy := false
 			var shops_busy := 0
@@ -328,39 +382,56 @@ static func plan(state: Dictionary,find_path: Callable,cells: Array=[],distances
 			if ordinary_busy:
 				if not shop_slots.has(from.id):shop_slots[from.id]=staffed_shops(from)
 				if shops_busy>=int(shop_slots[from.id]):continue
-			var src:=city_stock(from);var reserve:=demand(state,from);var goods: Dictionary={};var room:=40.0
+			var src:=city_stock(from);var reserve:Dictionary=targets[from.id];var goods: Dictionary={}
+			var room:=64. if bulk[from.id] and bulk[destination.id] else 40.
+			var meals:=Taxes.spare_meals(from)
 			var prices:Dictionary={}
 			var cost:=0.0
-			var budget:=INF if from.team==destination.team else float(dst.get("gold",0))
+			var budget:=INF if from.team==destination.team else Taxes.funds(destination)
 			var requests := ranked
 			if not order.is_empty() and from.id==order.source:
 				requests=[{"key":order.key}]
 				requests.append_array(ranked.filter(func(row):return row.key!=order.key))
+			var once:=active_order(state,destination)
 			for rank in requests:
 				var key: String=rank.key
 				var goal:=float(need.get(key,0))
-				if not order.is_empty() and from.id==order.source and key==order.key:goal=maxf(goal,float(order.target))
+				var agreement:Dictionary=destination.get("supplyAgreements",{}).get(key,{})
+				if not once.is_empty() and key==once.key:
+					if from.id!=once.source:continue
+					goal=float(once.target)
+				elif not agreement.is_empty():
+					if from.id!=agreement.source or not Taxes.connected(state,destination,from):continue
+					goal=float(agreement.target)
 				var wanted:=goal-float(dst.get(key,0))-float(inbound.get(key,0))
 				var surplus:=float(src.get(key,0))-float(reserve.get(key,0))-float(reserved.get("%d/%s"%[from.id,key],0))
 				var occupying := float(inbound.get(key,0))
 				if key in Economy.DATA.data.food_keys:occupying=Economy.food_storage_total(inbound)
-				var free:=Economy.storage_limit(buildings(destination),key)-storage_used(dst,key)-occupying
+				var nutrition:=float(Economy.DATA.data.food_nutrition.get(key,0))
+				if nutrition>0.:surplus=minf(surplus,meals/nutrition)
+				var free:=Economy.storage_limit_for_counts(limits[destination.id],key)-storage_used(dst,key)-occupying
 				for other in goods:
 					if other==key or (key in Economy.DATA.data.food_keys and other in Economy.DATA.data.food_keys):free-=float(goods[other])
 				var unit_price:=unit_quote(key,float(dst.get(key,0))+float(inbound.get(key,0)),float(need.get(key,0)),surplus,float(reserve.get(key,0)))
 				var quantity:=floori(minf(minf(wanted,surplus),minf(room,minf(budget/unit_price,free))))
+				if not agreement.is_empty() and wanted>.0001 and quantity==0 and surplus>=1 and room>=1 and free>=1 and budget>=unit_price:quantity=1
 				if quantity<1:continue
 				goods[key]=quantity;room-=quantity;budget-=quantity*unit_price
+				meals-=quantity*nutrition
 				prices[key]=unit_price;cost+=quantity*unit_price
 			if goods.is_empty():continue
 			var legs: Variant=merchant_route(state,from,destination,int(destination.team),find_path,cells,distances)
 			if legs==null:continue
 			if from.team!=destination.team:dst.gold=float(dst.get("gold",0))-cost;src.gold=float(src.get("gold",0))+cost
-			for key in goods:src[key]=float(src.get(key,0))-float(goods[key])
-			var cargo={"id":state.nextShipment,"merchantV87":true,"team":destination.team,"from":from.id,"to":destination.id,"c":from.c,"r":from.r,"goods":goods,"unitPrices":prices,"purchaseGold":cost if from.team!=destination.team else 0.0,"legs":legs,"leg":0,"path":legs[0].path.duplicate(true),"mode":legs[0].mode,"rangeLeft":SEA_RANGE if legs[0].mode=="sea" else ROAD_RANGE,"startedAt":state.time,"travelClock":0,"fees":[],"status":"Teel"}
+			for key in goods:
+				src[key]=float(src.get(key,0))-float(goods[key])
+				Taxes.record(state,from,int(destination.id),key,goods[key],false)
+			if not once.is_empty() and once.source==from.id and goods.has(once.key):
+				destination.erase("preferredImport")
+			var cargo={"id":state.nextShipment,"merchantV87":true,"homeCity":destination.id,"team":destination.team,"from":from.id,"to":destination.id,"c":from.c,"r":from.r,"goods":goods,"unitPrices":prices,"purchaseGold":cost if from.team!=destination.team else 0.0,"legs":legs,"leg":0,"path":legs[0].path.duplicate(true),"mode":legs[0].mode,"rangeLeft":SEA_RANGE if legs[0].mode=="sea" else ROAD_RANGE,"startedAt":state.time,"travelClock":0,"fees":[],"status":"Teel"}
 			var steps:=0
 			for leg: Dictionary in legs:steps+=leg.path.size()
-			cargo.purse=minf(floorf(maxf(0.0,float(dst.get("gold",0)))),2.0*(legs.size()-1+floori(float(steps)/ROAD_SHIFT))) if steps>=ROAD_SHIFT or legs.size()>1 else 0.0
+			cargo.purse=minf(floorf(Taxes.funds(destination)),2.0*(legs.size()-1+floori(float(steps)/ROAD_SHIFT))) if steps>=ROAD_SHIFT or legs.size()>1 else 0.0
 			if cargo.purse>0:dst.gold-=cargo.purse
 			cargo.shiftSteps=0
 			if ordinary_busy:cargo.merchantHouseExport=true
@@ -405,11 +476,16 @@ static func advance(state: Dictionary,cargo: Dictionary,dt: float,can_traverse: 
 			var at:=Vector2i(int(next.c),int(next.r))
 			if at.x>=0 and at.x<Grid.COLS and at.y>=0 and at.y<Grid.ROWS and at.y*Grid.COLS+at.x<cells.size():
 				var cell: Dictionary=cells[at.y*Grid.COLS+at.x]
-				valid=(int(next.c)==int(leg.stop.c) and int(next.r)==int(leg.stop.r)) if cell.land else Naval.sea_allowed(cells,distances,state.research[int(cargo.team)].known,at)
+				valid=(cell.land and int(next.c)==int(leg.stop.c) and int(next.r)==int(leg.stop.r)) or Naval.sea_allowed(cells,distances,state.research[int(cargo.team)].known,at)
 		else:valid=bool(can_traverse.call(cargo.team,next))
 		if not valid or int(cargo.rangeLeft)<=0:
 			cargo.blocked=true;cargo.status="Ootab: teekond suletud";return
 		cargo.travelClock=float(cargo.travelClock)-length
+		if int(cargo.get("lastDutyCity",-1))>=0:
+			for previous:Dictionary in state.cities:
+				if previous.id==cargo.lastDutyCity and (int(next.c)!=int(previous.c) or int(next.r)!=int(previous.r)):
+					cargo.erase("lastDutyCity")
+					break
 		var from: Dictionary={"c":cargo.c,"r":cargo.r}
 		var step: Dictionary=cargo.path.pop_front();cargo.c=step.c;cargo.r=step.r
 		if cargo.mode=="road":Roads.record_step(state,from,cargo,"caravan",float(state.time))
@@ -428,12 +504,34 @@ static func receive(state: Dictionary,cargo: Dictionary) -> void:
 		if candidate.id==leg.stop.cityId:city=candidate;break
 	if city.is_empty() and cargo.has("exchangeCity"):city=Exchange.endpoint(state,int(leg.stop.cityId),int(cargo.team))
 	if city.is_empty() or not Diplomacy.merchant_access(state,int(cargo.team),city):return
+	var unloading:bool=leg.mode=="sea" and leg.stop.get("port",false)
+	var dock:Dictionary={}
+	var allowance:=INF
+	if unloading:
+		dock=Ports.at(city,leg.stop)
+		allowance=Ports.allowance(state,cargo,leg.stop,dock)
+		if allowance<=0.:return
+		# Sea routes end with a zero-length hand-off to the parent town.
+		# Ordinary deliveries go straight into stock in individual loads.
+		var final:bool=int(city.id)==int(cargo.to) and (index+1==legs.size() or (index+2==legs.size() and legs[index+1].path.is_empty()))
+		if final and not dock.get("harborOffice",false):cargo.lastDutyCity=city.id
+		if not final or cargo.has("exchangeCity") or cargo.has("privateFamily") or cargo.has("traderId"):
+			var size:=0.
+			for amount in cargo.goods.values():size+=float(amount)
+			cargo.transferred=float(cargo.get("transferred",0))+allowance
+			if cargo.transferred<size:return
+			Ports.release(cargo,dock)
+		if final:index=legs.size()-1
+		elif dock.get("harborOffice",false):pay_visit(state,cargo,city)
 	if index+1<legs.size():
 		# A port and its parent town can share the same tile. Changing mode at
 		# the same stop never creates a second night's lodging.
-		if int(cargo.get("shiftSteps",1))>0:begin_rest(state,cargo,city)
+		if int(cargo.get("shiftSteps",1))>0 and not legs[index+1].path.is_empty():begin_rest(state,cargo,city)
 		cargo.leg=index+1;var next: Dictionary=legs[cargo.leg]
 		cargo.path=next.path.duplicate(true);cargo.mode=next.mode;cargo.rangeLeft=SEA_RANGE if next.mode=="sea" else ROAD_RANGE;cargo.travelClock=0;cargo.visitPaid=false;return
+	if cargo.has("traderId"):
+		FreeTrade.arrive(WorldMerchants,state,cargo,city)
+		return
 	if cargo.has("exchangeCity"):
 		Exchange.arrive(WorldMerchants,state,cargo,city)
 		return
@@ -452,12 +550,17 @@ static func receive(state: Dictionary,cargo: Dictionary) -> void:
 	if float(cargo.get("purse",0))>0:
 		stock.gold=float(stock.get("gold",0))+float(cargo.purse);cargo.purse=0.0
 	for key in cargo.goods.keys():
-		var amount:=minf(float(cargo.goods[key]),maxf(0,Economy.storage_limit(buildings(city),key)-storage_used(stock,key)))
+		var amount:=minf(allowance,minf(float(cargo.goods[key]),maxf(0,Economy.storage_limit(buildings(city),key)-storage_used(stock,key))))
+		allowance-=amount
+		if amount<=0.:continue
 		stock[key]=float(stock.get(key,0))+amount;cargo.goods[key]=float(cargo.goods[key])-amount
 		Production.record_delivery(city.economy.realms[city.team],float(state.time),key,amount)
 		if amount>0.:
+			Taxes.record(state,city,int(cargo.from),key,amount,true)
 			city.lastTradeDelivery={"key":key,"amount":amount,"from":cargo.from,"at":state.time}
 		if float(cargo.goods[key])<=0.0000001:cargo.goods.erase(key)
+	if unloading and allowance<=.00001 and not cargo.goods.is_empty():return
+	if unloading:Ports.release(cargo,dock)
 	if cargo.goods.is_empty():state.shipments.erase(cargo)
 	else:cargo.status="Ootab vaba laoruumi"
 
@@ -467,6 +570,7 @@ static func tick(state: Dictionary,dt: float,find_path: Callable,can_traverse: C
 	if state.tradeClock>=15:
 		state.tradeClock=fmod(float(state.tradeClock),15.0)
 		Exchange.tick(WorldMerchants,state,find_path,cells,distances)
+		FreeTrade.plan(WorldMerchants,state,find_path,cells,distances)
 		plan(state,find_path,cells,distances)
 		if after_trade.is_valid():after_trade.call()
 	for cargo in state.shipments:

@@ -3,7 +3,7 @@ extends SceneTree
 ## N minutit mänguaega (mängija linna ehitab automaatika nagu AI-linnu). Kontrollib majandust,
 ## ehitamist, inimesi ja liigutusi ning teeb pildid mängija linnast ja lähimast orkide/goblinite/
 ## trollide külast.
-## godot --path . --resolution 1600x900 -s tests/era_playtest.gd -- <seemne> <maailm: inland|coast|islands|...> <ajastu 0-2> <minutid> [piltide kaust]
+## godot --path . --resolution 1600x900 -s tests/era_playtest.gd -- <seemne> <maailm: inland|continents|tectonic> <ajastu 0-2> <minutid> [piltide kaust]
 const Humans=preload("res://scripts/human_factory.gd")
 const Research=preload("res://scripts/research_rules.gd")
 const EraEconomy=preload("res://data/era_economy.json")
@@ -86,7 +86,9 @@ func run():
 		for b: Dictionary in town.economy.buildings:
 			if b.get("ready",false) and not b.get("virtual",false):done+=1
 		var realm_end: Dictionary=town.economy.realms[int(town.team)]
-		print("  LINN %s tiim %d hooneid %d rahvas %.1f toit %.0f puit %.0f vesi %.0f" % [town.get("name","?"),int(town.team),done,float(realm_end.get("pop",0)),float(realm_end.resources.get("bread",0)),float(realm_end.resources.get("wood",0)),float(realm_end.resources.get("water",0))])
+		print("  LINN %s tiim %d hooneid %d rahvas %.1f toit %.0f puit %.0f vesi %.0f" % [town.get("name","?"),int(town.team),done,float(realm_end.get("pop",0)),preload("res://scripts/city_needs.gd").food_total(realm_end.resources),float(realm_end.resources.get("wood",0)),float(realm_end.resources.get("water",0))])
+		var needs:=preload("res://scripts/city_needs.gd").calculate(town,int(scene.game.ages[town.team]))
+		print("  MARKET %s meals=%.2f min happiness=%.1f food=%d cloth=%d luxury=%d deliveries=%d" % [town.name,needs.food_minutes,needs.happiness,needs.foods.size(),needs.fabrics.size(),needs.luxuries.size(),town.get("tradeHistory",[]).size()])
 	check_locks(scene)
 	await detail_city(scene,mine,era)
 	await detail_mythic(scene)
@@ -134,7 +136,7 @@ func check_minute(scene,mine: int,step: int,last_ready: Dictionary,stalled: Dict
 		for agent: Dictionary in city.get("builderAgents",[]):
 			if is_nan(float(agent.get("x",0))) or is_nan(float(agent.get("z",0))):note("ehitaja asukoht NaN")
 		if int(city.team)==0:
-			print("MINUT ",minute," mängija: valmis ",ready," ehituses ",pending," rahvas ",snappedf(float(econ.realms[int(city.team)].get("pop",0)),0.1)," puit ",snappedf(float(res.get("wood",0)),1)," toit ",snappedf(float(res.get("bread",0)),1))
+			print("MINUT ",minute," mängija: valmis ",ready," ehituses ",pending," rahvas ",snappedf(float(econ.realms[int(city.team)].get("pop",0)),0.1)," puit ",snappedf(float(res.get("wood",0)),1)," toit ",snappedf(preload("res://scripts/city_needs.gd").food_total(res),1))
 	for army: Dictionary in scene.game.get("armies",[]):
 		if is_nan(float(army.get("c",0))) or is_nan(float(army.get("r",0))):note("armee asukoht NaN")
 
@@ -144,6 +146,28 @@ func check_locks(scene) -> void:
 		if int(scene.game.ages[team])>Research.MAX_AGE:note("tiim %d lukus ajastus %d" % [team,scene.game.ages[team]])
 		for id in scene.game.research[team].known:
 			if int(techs[id].age)>Research.MAX_AGE:note("tiim %d uuris lukus teema %s" % [team,id])
+
+# Check the actual room polygons used by paint_courtyard_rooms.
+# The plot's rotated bounding box also includes usable open courtyards.
+func inside_solid_room(b:Dictionary,local:Vector3)->bool:
+	var plan:Dictionary=b.get("houseDesignV354",{})
+	var offset:=Vector2(local.x-float(b.x),local.z-float(b.z))
+	var size:Variant=Nav.clearance(b)
+	if size==null:return false
+	if b.type=="house" and not plan.get("rooms",[]).is_empty() and (plan.get("streetLineV1",false) or plan.get("fences",[]).any(func(f):return f.get("domesticWall",false))):
+		var fit:Dictionary=preload("res://data/building_fits.json").data[plan.id]
+		var geometry:=preload("res://scripts/house_plan_geometry.gd")
+		var scale:=Vector2(fit.scale[0],fit.scale[2])/geometry.PX_PER_M
+		var point:Vector2=(offset.rotated(float(b.get("buildingRotationV228",0)))-Vector2(fit.offset[0],fit.offset[2]))/scale+preload("res://scripts/house_plan_collision.gd").origin(plan)
+		var path:Array=plan.get("coveredPassage",[])
+		for i in range(1,path.size()):
+			var closest:=Geometry2D.get_closest_point_to_segment(point*scale,geometry.point(path[i-1])*scale,geometry.point(path[i])*scale)
+			if closest.distance_squared_to(point*scale)<=.75:return false
+		for room:Dictionary in plan.rooms:
+			if Geometry2D.is_point_in_polygon(point,geometry.room_polygon(room)):return true
+		return false
+	# clearance() already includes the building yaw.
+	return absf(offset.x)<float(size.rx)*.6 and absf(offset.y)<float(size.rz)*.6
 
 func detail_city(scene,mine: int,era: int) -> void:
 	var city: Dictionary=scene.game.cities[mine]
@@ -170,10 +194,7 @@ func detail_city(scene,mine: int,era: int) -> void:
 		var local: Vector3=detail.to_local(p)
 		for b: Dictionary in city.economy.buildings:
 			if b.get("virtual",false) or not b.get("ready",false) or str(b.type) in ["field","road","palisade","stonewall","reinforced_wall","woodgate","gatehouse","pasture","bridge","farm"]:continue
-			var size: Variant=Nav.clearance(b)
-			if size==null:continue
-			var d: Vector2=Vector2(local.x-float(b.x),local.z-float(b.z)).rotated(float(b.get("buildingRotationV228",0)))
-			if absf(d.x)<float(size.rx)*.6 and absf(d.y)<float(size.rz)*.6:
+			if inside_solid_room(b,local):
 				note("inimene (%s, %s) seisab hoone %s sees" % [node.name,str(node.get_meta("human_job",node.get_meta("human_unit","")))," "+str(b.type)])
 	print("DETAIL ",tag," inimesi ",people," vanu ",old," seisjaid ",still," klipid ",clips)
 	if people==0:note("detailkaardil pole ühtegi inimest")

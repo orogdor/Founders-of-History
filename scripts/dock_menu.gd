@@ -53,6 +53,7 @@ var diplomacy_feedback_team: int=-1
 var page_previous: Button
 var page_next: Button
 var page_tween: Tween
+var market_panel:Control
 var embedded_overview: AcceptDialog
 var overview_title: Label
 var overview_resources: HBoxContainer
@@ -109,7 +110,7 @@ func update_paging() -> void:
 	if page_previous==null or page_next==null:return
 	var bar:=scroller.get_h_scroll_bar()
 	var overflow:=bar.max_value-bar.page>2.0
-	var show: bool=visible and kind not in ["city","labor","journal"] and overflow
+	var show: bool=visible and kind not in ["city","market","labor","journal"] and overflow
 	page_previous.visible=show;page_next.visible=show
 	if not show:return
 	page_previous.disabled=bar.value<=2.0
@@ -128,8 +129,8 @@ func page_cards(direction: int) -> void:
 
 func set_geometry(pos: Vector2,dimensions: Vector2,card: Vector2) -> void:
 	base_position=pos;base_dimensions=dimensions;card_size=card
-	var tall: bool=visible and kind in ["build","diplomacy","trade","journal","city","labor"]
-	var desired_height:=264.0 if kind=="diplomacy" else 344.0 if kind=="build" else 440.0 if kind in ["city","labor"] else 380.0
+	var tall: bool=visible and kind in ["build","diplomacy","trade","journal","city","market","labor"]
+	var desired_height:=264.0 if kind=="diplomacy" else 344.0 if kind=="build" else 440.0 if kind in ["city","market","labor"] else 380.0
 	var height:=minf(maxf(card.y,desired_height),maxf(card.y,pos.y+card.y-82.0)) if tall else card.y
 	position=pos-Vector2(0,height-card.y);size=Vector2(dimensions.x,height)
 	back.visible=not tall;tall_back.visible=tall
@@ -138,7 +139,7 @@ func set_geometry(pos: Vector2,dimensions: Vector2,card: Vector2) -> void:
 	tall_back.position=Vector2(17,12);tall_back.size=Vector2(40 if size.x<550 else 90,36)
 	tall_back.add_theme_font_size_override("font_size",13)
 	tall_surface.visible=tall;tall_surface.size=size
-	tall_title.visible=tall;tall_title.text={"build":"Ehitised","diplomacy":"Diplomaatia","trade":"Kaubandus","journal":"Päevik","city":"Linna ülevaade","labor":"Tööjõud"}.get(kind,"")
+	tall_title.visible=tall;tall_title.text={"build":"Ehitised","diplomacy":"Diplomaatia","trade":"Kaubandus","journal":"Päevik","market":tr("City market"),"city":"Linna ülevaade","labor":"Tööjõud"}.get(kind,"")
 	tall_title.position=Vector2(106,12);tall_title.size=Vector2(maxf(0,size.x-212),32)
 	tall_title.add_theme_font_size_override("font_size",17)
 	scroller.position=Vector2(18,50) if tall else Vector2(card.x+6,0)
@@ -148,9 +149,9 @@ func set_geometry(pos: Vector2,dimensions: Vector2,card: Vector2) -> void:
 	var gutter:=20.0 if tall else 0.0
 	# Keep content minimum heights from forcing the dock beyond the viewport.
 	scroller.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_AUTO
-	scroller.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED if kind in ["journal","city","labor"] else ScrollContainer.SCROLL_MODE_AUTO
+	scroller.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED if kind in ["journal","city","market","labor"] else ScrollContainer.SCROLL_MODE_AUTO
 	row.size_flags_vertical=Control.SIZE_SHRINK_BEGIN if kind=="build" else Control.SIZE_FILL
-	row.size_flags_horizontal=Control.SIZE_EXPAND_FILL if kind in ["journal","city","labor"] else Control.SIZE_FILL
+	row.size_flags_horizontal=Control.SIZE_EXPAND_FILL if kind in ["journal","city","market","labor"] else Control.SIZE_FILL
 	scroller.size=Vector2(maxf(0,size.x-scroller.position.x-gutter),maxf(0,size.y-scroller.position.y-gutter))
 	row.add_theme_constant_override("separation",12 if tall else 6)
 	var paging_size:=Vector2(38,32) if tall else Vector2(maxf(24.0,card.x*0.28),maxf(34.0,card.y*0.32))
@@ -204,6 +205,9 @@ func _process(delta: float) -> void:
 			else:
 				refresh_build_cards(context)
 		return
+	if kind=="market" and not city.is_empty() and is_instance_valid(market_panel):
+		market_panel.refresh(host,city)
+		return
 	if kind=="labor" and not city.is_empty():
 		host.refresh_basic_labor();return
 	if kind=="city" and not city.is_empty() and is_instance_valid(embedded_overview):
@@ -239,7 +243,7 @@ func clear_row() -> void:
 	build_card_entries.clear()
 	project_cards.clear()
 	build_catalogue_stamp.clear()
-	embedded_overview=null;overview_title=null;overview_resources=null;overview_research=null;overview_city_id=-1
+	market_panel=null;embedded_overview=null;overview_title=null;overview_resources=null;overview_research=null;overview_city_id=-1
 
 func rebuild() -> void:
 	if refreshing or not visible:return
@@ -256,6 +260,11 @@ func rebuild() -> void:
 		"labor":populate_labor()
 		"build":populate_buildings(filter)
 		"armies":populate_armies(filter)
+		"market":
+			market_panel=preload("res://scripts/trade_panel.gd").new()
+			market_panel.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+			row.add_child(market_panel)
+			market_panel.refresh(host,host.game.cities[host.active_city_index])
 		"trade":populate_villages()
 		"village_trade":populate_village_offers()
 		"ruins":populate_ruins()
@@ -820,9 +829,20 @@ func choose_building(index: int) -> void:
 	if type=="house" and host.house_mode==0 and host.house_designer_id(type,city)!="house":
 		host.update_status("Klõpsa värava kohta tänava ääres või lohista hoovi sügavust. Ctrl + hiireratas pöörab maja.")
 		return
-	host.update_status("Vali kuiv koht kuni 32 m merest. Laevu saab ehitada valmis sadama paneelist." if type=="harbor" else "Vali kuiv koht mere või jõe lähedal. Mererannal saab kalurimajas ehitada paadi." if type=="fisher" else "Paiguta paadisild otse veepiirile, et üks ots jääks kaldale." if type=="dock" else "Klõpsa ühe vallilõigu jaoks või lohista pikem vall · C kuju · T tase · R sisekülg." if type in ["palisade","stonewall","reinforced_wall"] else "Klõpsa vallile torni kinnitamiseks või vali vaba ehituskoht." if type in ["watchtower","stonetower"] else "Vali detailkaardil ehituskoht · Ctrl + hiireratas pöörab." if type!="field" else "Lohista detailkaardile põllu ala · Ctrl + hiireratas pöörab.")
+	host.update_status("Vali kuiv koht kuni 32 m merest. Laevu saab ehitada laevatehase paneelist." if type=="harbor" else "Vali kuiv koht mere või jõe lähedal. Mererannal saab kalurimajas ehitada paadi." if type=="fisher" else "Paiguta paadisild otse veepiirile, et üks ots jääks kaldale." if type=="dock" else "Klõpsa ühe vallilõigu jaoks või lohista pikem vall · C kuju · T tase · R sisekülg." if type in ["palisade","stonewall","reinforced_wall"] else "Klõpsa vallile torni kinnitamiseks või vali vaba ehituskoht." if type in ["watchtower","stonetower"] else "Vali detailkaardil ehituskoht · Ctrl + hiireratas pöörab." if type!="field" else "Lohista detailkaardile põllu ala · Ctrl + hiireratas pöörab.")
+
+func open_market(tab:String)->void:
+	open_menu("market")
+	if not is_instance_valid(market_panel):rebuild()
+	market_panel.switch(tab)
 
 func populate_villages() -> void:
+	if host.city_created:
+		var city:Dictionary=host.game.cities[host.active_city_index]
+		var market:=make_trade_group(str(city.name),tr("Market, orders and taxes"),"cmd_city")
+		for pair in [["needs","grain","Households"],["orders","parcel","Supplies"],["routes","map","Routes"],["tax","coins","Taxes"]]:
+			var link:=ActionArt.medal(pair[1],tr(pair[2]),open_market.bind(pair[0]),false,false)
+			market.add_child(link)
 	var research: Dictionary=host.game.research[0]
 	var topic: String=str(Research.DATA.data.techs.get(str(research.active),{}).get("name","Ühtegi uuringut pole käimas"))
 	var treasury:=make_trade_group("Kuningriigi kassa",topic,"cmd_research")

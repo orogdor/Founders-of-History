@@ -47,6 +47,8 @@ var tailor_button: Button
 var upgrade: Button
 var restock_herd: Button
 var slipway: HFlowContainer
+var office:Button
+var pier:Button
 var hull_buttons:Dictionary={}
 var refit_button:Button
 var refit_dialog:ConfirmationDialog
@@ -143,7 +145,13 @@ func _ready() -> void:
 		button.accessibility_name=button.tooltip_text
 		ActionArt.decorate(button,"tech/fishing" if kind=="fishing_boat" else "tech/shipbuilding",22)
 		button.pressed.connect(order_boat.bind(kind));slipway.add_child(button);hull_buttons[kind]=button
-	var pier:=Button.new();pier.text="Paadisild";pier.tooltip_text="Paiguta eraldi paadisild veepiirile"
+	office=Button.new()
+	office.text=tr("Harbor office")
+	office.tooltip_text=tr("Unload faster, collect duty and repair ships")+" · "+BuildFeedback.format(preload("res://scripts/port_operations.gd").OFFICE_COST)
+	ActionArt.decorate(office,"trade",24)
+	office.pressed.connect(open_office)
+	slipway.add_child(office)
+	pier=Button.new();pier.text="Paadisild";pier.tooltip_text="Paiguta eraldi paadisild veepiirile"
 	ActionArt.decorate(pier,"tech/harbor_cranes",22)
 	pier.pressed.connect(func():host.game_hud.dock_menu.choose_building_type("dock"));slipway.add_child(pier)
 	rotate=Button.new();rotate.text="Pööra 90°";rotate.pressed.connect(rotate_building);actions.add_child(rotate)
@@ -214,6 +222,17 @@ func format_resources(resources: Dictionary) -> String:
 
 func set_value(key: String,text: String,show:=true) -> void:
 	values[key].row.visible=show;values[key].value.text=text
+
+func open_office()->void:
+	var dock:Variant=selected()
+	if not dock is Dictionary or host.detail_inspection and host.detail_district.is_empty():return
+	var city:Dictionary=host.game.cities[host.active_city_index]
+	if int(city.team)!=0 or host.current_build_context().team!=0:return
+	if preload("res://scripts/port_operations.gd").upgrade(city,dock):
+		host.update_status(tr("Office ready. Assign dock workers to unload and repair."))
+		host.update_resources_status()
+		refresh()
+	else:host.update_status(tr("Check office materials and dock status."))
 
 func order_boat(kind:String)->void:
 	var b:Variant=selected()
@@ -353,12 +372,16 @@ func refresh() -> void:
 			owner_options.tooltip_text+="\nJärgmine ost · %s · %s"%[entry[0],BuildFeedback.format(preload("res://scripts/city_properties.gd").item_cost(item))]
 	elif b.get("ready",false):
 		caption.text+="\nOmanik · linn"
-	slipway.visible=b.type in ["fisher","harbor"] and int(city.team)==0 and b.get("ready",false)
+	slipway.visible=b.type in ["fisher","harbor","dock"] and int(city.team)==0 and b.get("ready",false)
 	if slipway.visible:
+		pier.visible=b.type!="dock"
+		office.visible=b.type=="dock" and not b.get("harborOffice",false)
+		if b.type=="dock":
+			caption.text+="\n"+(tr("Harbor office · %.1f workers")%float(b.get("assigned",0)) if b.get("harborOffice",false) else tr("Bare dock · slow unloading"))
 		var known:bool="shipbuilding" in host.game.research[int(city.team)].known
 		for kind:String in hull_buttons:
 			var button:Button=hull_buttons[kind]
-			button.visible=b.type=="harbor" or kind=="fishing_boat"
+			button.visible=b.type=="harbor" or (b.type=="fisher" and kind=="fishing_boat")
 			button.disabled=not known or b.get("disabled",false)
 			button.tooltip_text=("Uuri laevaehitust" if not known else "Jätka hoone tööd" if b.get("disabled",false) else "Ehita · "+BuildFeedback.format(NavalRules.SHIPS.data[kind].cost))
 		var parent:Dictionary=host.game.cities[host.active_city_index]

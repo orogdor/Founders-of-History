@@ -54,6 +54,8 @@ static func functions_for(kind:String,age:=-1)->Array:
 	if kind in ["tailor","tannery"]:return [["loom","hide","workbench","periodWeaving"],["flaxRow","clothRack","periodDrying","tools","fire"],STORAGE]
 	if kind=="taberna" and age==2:return [["romanTaberna","fire","breadBoard"],TABLE+SEAT,STORAGE+["jar"]]
 	if kind=="dye_garden" and age==2:return [["dyeBed","vegBed"],TOOLS,STORAGE+["jar"]]
+	if kind in ["story_circle","theater"]:
+		return [["periodSeat","periodYardBench","bench"],["signpost","post"],["periodWaterStand","jar","basket"]]
 	if kind=="warehouse":return [STORAGE,["cart","loadingPallet","bronzeSledge","workbench","dockCrane"],["grain","periodCargo","bronzeCargo","logs","stone","jar","storagePithos"]]
 	if kind in ["house","hall","courtyard_house","bronze_noble_house"] or kind in REST:
 		return [SLEEP,TABLE,SHELF+SEAT]
@@ -100,3 +102,11 @@ static func design_points(kind:String,plan:Dictionary,counts:Dictionary,choices:
 	if variety>=3:equipment+=1
 	if variety>=6:equipment+=1
 	return [structure,grounds,equipment]
+
+static func house_capacity(building:Dictionary)->float:
+	if not sleeping(building):return 0.
+	if int(building.get("housingUnitsV1",1))>1 and building.get("houseDesignV354",{}).get("upper") is Dictionary:
+		return 2.*clampi(int(building.housingUnitsV1),1,2)+(1. if int(building.get("houseUpgradeLevelV218",0))>0 else 0.)
+	if building.get("streetHome",false):return 3. if int(building.get("houseUpgradeLevelV218",0))>0 else 2.
+	var definition:Dictionary=preload("res://data/economy.json").data.buildings.house
+	return float(definition.get("housingUpgraded",6) if int(building.get("houseUpgradeLevelV218",0))>=1 else definition.get("housing",4))

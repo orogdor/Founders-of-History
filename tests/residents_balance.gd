@@ -18,18 +18,31 @@ func town()->Dictionary:
 	return {"id":1,"team":0,"c":0,"r":0,"economy":economy,"world":{"workers":{},"resources":[]},"basicAssigned":{"berries":1.},"buildersAssigned":0.}
 func _initialize()->void:
 	var city:=town();var stock:Dictionary=city.economy.realms[0].resources
-	var rich:=Needs.calculate(city,2)
-	for key in ["pottery","cloth","jewelry"]:stock[key]=0.
+	var test_market:={"type":"market","ready":true,"assigned":1.,"hp":100.}
+	Needs.consume_luxuries(city,2,60.)
+	check(stock.pottery==100. and Needs.calculate(city,2).luxuries.is_empty(),"Storage alone does not provide market access")
+	city.economy.buildings.append(test_market)
+	city.erase("wellbeingHouseholds")
+	city.erase("wellbeing")
 	var plain:=Needs.calculate(city,2)
+	stock.wool_cloth=10.
+	stock.wine=10.
+	stock.cheese=10.
+	stock.mead=10.
+	Needs.Access.meal(stock,1.,city.economy.realms[0],true)
+	Needs.consume_luxuries(city,2,60.)
+	var rich:=Needs.calculate(city,2)
 	check(rich.happiness>plain.happiness+10 and rich.productivity>plain.productivity and rich.happiness_growth>plain.happiness_growth,"Luxury goods affect happiness, productivity and growth")
 	check(Needs.food_total({"grain":10.})==10.*float(Economy.DATA.data.food_nutrition.grain),"Need forecasts use nutritious meal equivalents")
 	for key in Economy.DATA.data.food_nutrition:stock[key]=0.
 	for key in ["pottery","cloth","jewelry"]:stock[key]=100.
+	city.erase("wellbeing")
 	var hungry:=Needs.calculate(city,2)
 	check(hungry.happiness<=40 and hungry.food_minutes==0,"Luxury cannot compensate for starvation")
 	stock.bread=100.;stock.water=0.
 	check(Needs.calculate(city,2).happiness<=35,"Thirst is reflected independently of luxury")
 	city=town();stock=city.economy.realms[0].resources;stock.chocolate=10.
+	city.economy.buildings.append(test_market)
 	var bread_before:=float(stock.bread)
 	Needs.consume_luxuries(city,2,60.)
 	check(is_equal_approx(stock.pottery,99.76) and stock.chocolate==10.,"Only age-appropriate luxuries are consumed at the population rate")

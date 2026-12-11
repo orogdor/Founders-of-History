@@ -28,7 +28,6 @@ var scroll: ScrollContainer
 var grid: GridContainer
 var cards: Dictionary={}
 var town_goals:Button
-var toll_choice:OptionButton
 var exchange_info:Label
 var alerts: Label
 var detail_toggle: Button
@@ -155,13 +154,10 @@ func _ready() -> void:
  body.add_child(UiTheme.section("Kaubavedu"))
  trade_button=CheckButton.new();trade_button.text="Linnadevaheline kaubavedu";trade_button.tooltip_text="Kärud ja laevad veavad kaupa sinu linnade vahel."
  trade_button.toggled.connect(func(_on):toggle_city_trade());body.add_child(trade_button)
- var trade_row:=HBoxContainer.new();body.add_child(trade_row)
- var tariff_title:=Label.new();tariff_title.text="Turu- ja peatusetasu";trade_row.add_child(tariff_title)
- toll_choice=OptionButton.new();trade_row.add_child(toll_choice)
- for price in ["Vaba","Tavaline","Kõrge"]:toll_choice.add_item(price)
- toll_choice.item_selected.connect(func(index):
-  var town:Dictionary=host.game.cities[host.active_city_index]
-  if int(town.team)==0:town.marketToll=[0.,1.,2.5][index];refresh())
+ var trade_link:=preload("res://scripts/ui_action_art.gd").medal("coins",tr("Market, orders and taxes"),func():
+  if visible:hide()
+  host.game_hud.dock_menu.open_menu("market"),false,false)
+ body.add_child(trade_link)
  exchange_info=Label.new();exchange_info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;body.add_child(exchange_info)
  var foreign_box:=VBoxContainer.new();foreign_box.add_theme_constant_override("separation",2);body.add_child(foreign_box);merchant_section=foreign_box
  var foreign_heading:=Label.new();foreign_heading.text="Võõrad kaupmehed võivad linnas kaubelda:";foreign_heading.add_theme_font_size_override("font_size",UiTheme.SMALL_FONT_SIZE);foreign_heading.add_theme_color_override("font_color",UiTheme.TEXT_DIM);foreign_box.add_child(foreign_heading)
@@ -466,8 +462,7 @@ func refresh() -> void:
  offers.visible=offers.item_count>0
  withdraw.visible=offers.visible and city.team==0
  trade_button.set_pressed_no_signal(not city.get("tradeDisabled",false))
- toll_choice.disabled=int(city.team)!=0
- var toll:=float(city.get("marketToll",1.));toll_choice.select(0 if toll==0. else 2 if toll>1. else 1)
+
  var book:Dictionary=city.get("exchange",{});var ledger:Dictionary=book.get("ledger",{})
  var stored:=PackedStringArray()
  for key:String in book.get("stock",{}):

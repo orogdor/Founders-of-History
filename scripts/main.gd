@@ -2940,36 +2940,53 @@ func found_other_migration_city(band: Dictionary) -> void:
 	var cell_at=func(c: int,r: int):return grid[r*Grid.COLS+c] if c>=0 and c<Grid.COLS and r>=0 and r<Grid.ROWS else null
 	var suggestions:=Settlement.site_suggestions(game,band,cell_at,prepare_suggestion_cell)
 	var chosen: Dictionary=band.get("chosenSiteV274",{})
-	if not chosen.is_empty():band.c=chosen.c;band.r=chosen.r
-	elif not suggestions.is_empty():band.c=suggestions[0].c;band.r=suggestions[0].r
-	band.path=[];band.travelClock=0.0;band.travelDuration=0.0;band.landed=true;band.localTarget=null
-	var c:=int(band.c);var r:=int(band.r)
-	if c<0 or r<0 or c>=Grid.COLS or r>=Grid.ROWS:return
-	var key:=str(c)+":"+str(r)
-	if not game.has("tileWorlds"):game.tileWorlds={}
-	if not game.tileWorlds.has(key):game.tileWorlds[key]=DetailWorldScript.create(grid,city_cell_data(band),visual_biome(r*Grid.COLS+c),int(game.seed))
-	var world: Dictionary=game.tileWorlds[key]
-	var heights:=DetailTerrainScript.tile_heights(grid,c,r)
-	var coast:=is_coast(c,r) or bool(grid[r*Grid.COLS+c].mountain)
-	var visual:=detail_visual_for(c,r);var river:=river_navigation_for(c,r,heights)
-	var nav:=LocalNav.new(-132 if coast else -109,-117 if coast else -94,265 if coast else 219,235 if coast else 189,func(x,z):return DetailTerrainScript.detail_height(heights,x,z)>0.2 and DetailTerrainScript.visual_sample(visual,x,z).z>0.05 and river.passable(x,z))
-	nav.rebuild([],world.resources)
-	var nearest: Variant=nav.nearest(band,80)
-	if nearest==null:return
-	var origin:=Vector2(float(chosen.get("x",nearest.x)),float(chosen.get("z",nearest.z)))
-	var positions: Array=[origin]
-	for d in range(4,25,4):
-		for delta in [Vector2(d,0),Vector2(-d,0),Vector2(0,d),Vector2(0,-d),Vector2(d,d),Vector2(-d,-d),Vector2(d,-d),Vector2(-d,d)]:positions.append(origin+delta)
-	var passable=func(x,z):return DetailTerrainScript.detail_height(heights,x,z)>0.2 and DetailTerrainScript.visual_sample(visual,x,z).z>0.05 and river.passable(x,z)
-	for position in positions:
-		if not Settlement.site_rule(band,position,game.cities,false,false,passable,world.resources).is_empty():continue
-		band.x=position.x;band.z=position.y
-		var result:=Settlement.found_city(game,band,world)
-		if not result.has("city"):continue
-		result.city.reservePendingV168=true
-		for army in game.armies:
-			if int(army.team)==int(result.city.team):army.c=c;army.r=r;army.path=[];army.travelClock=0.0;break
-		return
+	if not chosen.is_empty():suggestions.push_front(chosen)
+	var result:=found_automatic_site(band,suggestions)
+	if not result.has("city"):return
+	result.city.reservePendingV168=true
+	for army in game.armies:
+		if int(army.team)==int(result.city.team):
+			army.c=result.city.c
+			army.r=result.city.r
+			army.path=[]
+			army.travelClock=0.0
+			break
+
+# A promising world tile can still have a lake, cliff or outcrop under
+# its centre. Validate the whole hall before moving the band or camera.
+func found_automatic_site(band:Dictionary,suggestions:Array)->Dictionary:
+	var candidates:=suggestions.duplicate()
+	candidates.append({"c":band.c,"r":band.r})
+	var checked:={}
+	for choice:Dictionary in candidates:
+		var c:=int(choice.c)
+		var r:=int(choice.r)
+		if c<0 or r<0 or c>=Grid.COLS or r>=Grid.ROWS:continue
+		var key:="%d:%d"%[c,r]
+		if checked.has(key) or not Settlement.spaced(c,r,game.cities):continue
+		checked[key]=true
+		var cell:Dictionary=grid[r*Grid.COLS+c]
+		if not cell.land or cell.get("mountain",false):continue
+		var probe:=band.duplicate()
+		probe.c=c
+		probe.r=r
+		probe.landed=true
+		probe.path=[]
+		probe.localTarget=null
+		var heights:=DetailTerrainScript.tile_heights(grid,c,r)
+		var visual:=detail_visual_for(c,r)
+		var river:=river_navigation_for(c,r,heights)
+		var passable:=func(x,z):return DetailTerrainScript.detail_height(heights,x,z)>.2 and DetailTerrainScript.visual_sample(visual,x,z).z>.05 and river.passable(x,z)
+		var world:Dictionary=game.get("tileWorlds",{}).get(key,{})
+		if world.is_empty():world=DetailWorldScript.create(grid,city_cell_data(probe),visual_biome(r*Grid.COLS+c),int(game.seed))
+		var origin:=Vector2(float(choice.get("x",probe.get("x",0))),float(choice.get("z",probe.get("z",0))))
+		var spot:=Settlement.hall_site(probe,origin,game.cities,passable,world.resources)
+		if not spot.is_finite():continue
+		if not game.has("tileWorlds"):game.tileWorlds={}
+		game.tileWorlds[key]=world
+		band.merge({"c":c,"r":r,"path":[],"travelClock":0.,"travelDuration":0.,"landed":true,"localTarget":null,"x":spot.x,"z":spot.y},true)
+		return Settlement.found_city(game,band,world)
+	return {}
 
 func migration_suggestions() -> Array:
 	var cell_at=func(c: int,r: int):return grid[r*Grid.COLS+c] if c>=0 and c<Grid.COLS and r>=0 and r<Grid.ROWS else null
@@ -2987,43 +3004,18 @@ func prepare_suggestion_cell(cell: Dictionary) -> void:
 	city_cell_data(cell)
 func found_suggested_migration_city() -> void:
 	if settler.get("embarked")!=null:return
-	var suggestions:=migration_suggestions()
-	if not suggestions.is_empty():
-		var best: Dictionary=suggestions[0]
-		if detail_mode:toggle_detail()
-		settler.c=best.c;settler.r=best.r;settler.path=[];settler.travelClock=0.0;settler.travelDuration=0.0;settler.landed=false
-		player=Vector2i(int(best.c),int(best.r));camera_target=cell_position(player);world_camera_target=camera_target
-	if not settler.path.is_empty():return
-	var c:=int(settler.c);var r:=int(settler.r)
-	if c<0 or c>=Grid.COLS or r<0 or r>=Grid.ROWS:return
-	var key:=str(c)+":"+str(r)
-	if not game.has("tileWorlds"):game.tileWorlds={}
-	if not game.tileWorlds.has(key):game.tileWorlds[key]=DetailWorldScript.create(grid,city_cell_data(settler),visual_biome(r*Grid.COLS+c),int(game.seed))
-	var world: Dictionary=game.tileWorlds[key]
-	var local_heights:=DetailTerrainScript.tile_heights(grid,c,r)
-	var visual:=detail_visual_for(c,r);var river:=river_navigation_for(c,r,local_heights)
-	var coast:=is_coast(c,r) or bool(grid[r*Grid.COLS+c].mountain)
-	var min_x: int=-132 if coast else -109;var min_z: int=-117 if coast else -94
-	var w: int=265 if coast else 219;var h: int=235 if coast else 189
-	var nav:=LocalNav.new(min_x,min_z,w,h,func(x,z):return DetailTerrainScript.detail_height(local_heights,x,z)>0.2 and DetailTerrainScript.visual_sample(visual,x,z).z>0.05 and river.passable(x,z))
-	nav.rebuild([],world.resources)
-	var nearest: Variant=nav.nearest(settler,80)
-	if nearest==null:return
-	settler.x=nearest.x;settler.z=nearest.z;settler.landed=true;settler.localTarget=null
-	var original:=Vector2(roundf(float(settler.x)),roundf(float(settler.z)))
-	var positions: Array=[original]
-	for d in range(4,25,4):
-		for delta in [Vector2(d,0),Vector2(-d,0),Vector2(0,d),Vector2(0,-d),Vector2(d,d),Vector2(-d,-d),Vector2(d,-d),Vector2(-d,d)]:positions.append(original+delta)
-	var passable=func(x,z):return DetailTerrainScript.detail_height(local_heights,x,z)>0.2 and DetailTerrainScript.visual_sample(visual,x,z).z>0.05 and river.passable(x,z)
-	for position in positions:
-		if not Settlement.site_rule(settler,position,game.cities,false,false,passable,world.resources).is_empty():continue
-		settler.x=position.x;settler.z=position.y;selected_world=world
-		var result:=Settlement.found_city(game,settler,world)
-		if result.has("city"):
-			finish_city_visuals(result.city,true)
-			update_camera()
-			return
-	update_status("Sobivat linnakohta ei leitud; vali koht ise.")
+	if detail_mode:toggle_detail()
+	var result:=found_automatic_site(settler,migration_suggestions())
+	if not result.has("city"):
+		update_status(tr("No safe site found. Choose a settlement location."))
+		return
+	selected_world=result.city.world
+	player=Vector2i(result.city.c,result.city.r)
+	camera_target=cell_position(player)
+	world_camera_target=camera_target
+	finish_city_visuals(result.city,true)
+	update_camera()
+
 func update_camera_keys(delta: float) -> void:
 	if menu_open or camera==null:return
 	if game_hud!=null and (game_hud.research_screen.visible):return
@@ -3253,6 +3245,10 @@ func _process(delta: float) -> void:
 			if detail_mode and int(city.get("propertyRevision",0))!=revisions:
 				var view:=visible_city_detail(city)
 				if view!=null:view.sync_buildings(city,DetailView.Period.campaign_age(game,int(city.team)))
+			if float(city.get("marketClock",0.))+city_delta>=60.:
+				var active_sites:=DistrictContexts.all_buildings(city)
+				CityNeeds.Access.produce(city,int(game.ages[city.team]),city_delta,active_sites,Economy.storage_limit(active_sites,"bread"))
+			else:city.marketClock=float(city.get("marketClock",0.))+city_delta
 			CityNeeds.consume_luxuries(city,int(game.ages[city.team]),city_delta)
 			Production.apply_building_upgrades(game,city)
 			tick_city_demographics(city,city_delta)
@@ -4800,7 +4796,9 @@ func tick_city_demographics(city: Dictionary,delta: float) -> void:
 	var before := floori(float(economy.time)/60.0)
 	economy.time += delta
 	if floori(float(economy.time)/60.0) > before:
-		Economy.demographics_turn(city,economy,DistrictContexts.all_buildings(city) if not city.get("districts",{}).is_empty() else economy.buildings,nearby_water(city),int(game.ages[city.team]),Economy.tempo_factor(game))
+		var sites:Array=DistrictContexts.all_buildings(city) if not city.get("districts",{}).is_empty() else economy.buildings
+		city.localFoodBought=LandMarket.replenish(city,sites)
+		Economy.demographics_turn(city,economy,sites,nearby_water(city),int(game.ages[city.team]),Economy.tempo_factor(game))
 		economy.resources = economy.realms[city.team].resources
 		economy.pop = economy.realms[city.team].pop
 		economy.tech = economy.realms[city.team].tech
@@ -5302,6 +5300,7 @@ func place_city_building() -> void:
 		if house_choice.has("quote"):
 			result.building.accessEntry={"x":house_choice.gate.x,"z":house_choice.gate.y}
 	if not DetailView.saved_design_id(type,design).is_empty():result.building.houseDesignV354=design.duplicate(true)
+	if type=="harbor":result.building.shipyardOnly=true
 	if not coast_placement.is_empty():
 		for key in ["shoreAngle","landEntry","baseY","riverBankV276","inlandCoast"]:
 			if coast_placement.has(key):result.building[key]=coast_placement[key]
@@ -5953,7 +5952,7 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 	var solids:Array[Dictionary]
 	if type not in FortProfile.TYPES and type not in ["field","bridge","dock","pasture"]:
 		solids=UrbanParcels.index(neighbors,age)
-	var coast_type: bool=type in ["fisher","harbor"]
+	var coast_type: bool=type in ["fisher","harbor","dock"]
 	var sea_bounds := Rect2()
 	var shore_river: RefCounted
 	var title_by_point:Dictionary={}
@@ -6239,6 +6238,7 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 			result.building.freeRotationV243=true
 		city.economy.buildings.append(result.building)
 		if coast_type:
+				if type=="harbor":result.building.shipyardOnly=true
 				for key in ["shoreAngle","landEntry","baseY","riverBankV276","inlandCoast"]:
 					if coast_data.has(key):result.building[key]=coast_data[key]
 		if Minerals.TYPES.has(type):

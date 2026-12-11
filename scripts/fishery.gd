@@ -146,7 +146,7 @@ static func harvest(cells: Array,state: Dictionary,city: Dictionary,b: Dictionar
 		if target==null or not target.deposits.get("fish",false) or stock(state,target)<=0:worker.phase="seek";return 0.0
 		worker.working=true;worker.action="fishing";b.status="Püüab kaldalt" if age==0 else ERA_TEXT[clampi(age,0,6)];worker.work+=dt*work_rate/4.5
 		if worker.work>=definition.cycle:
-			worker.carried=take_catch(state,target,float(definition.rate)*(1+mini(7,int(target.fishDepth)-1)*0.3))
+			worker.carried=take_catch(state,target,float(definition.rate)*catch_factor(age,target)*(1+mini(7,int(target.fishDepth)-1)*0.3))
 			worker.trip=worker.tripTotal;worker.phase="return";worker.work=0.0
 		return 0.0
 	if worker.phase=="return":
@@ -154,3 +154,9 @@ static func harvest(cells: Array,state: Dictionary,city: Dictionary,b: Dictionar
 		if worker.trip<=0:
 			var result: float=worker.get("carried",0);worker.carried=0.0;worker.phase="seek";return result
 	return 0.0
+
+static func catch_factor(age:int,bank:Dictionary)->float:
+	var shore_only:bool=bank.get("land",false) and float(bank.get("riverWidth",0))<6.
+	if age<=0 or shore_only:return .55
+	if age>=4:return 2.45
+	return 1.95 if age>=3 else 1.

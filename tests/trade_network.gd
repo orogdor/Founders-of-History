@@ -1,0 +1,225 @@
+extends SceneTree
+const W=preload("res://scripts/world_merchants.gd")
+const Ports=preload("res://scripts/port_operations.gd")
+const Access=preload("res://scripts/market_access.gd")
+const Policy=preload("res://scripts/trade_policy.gd")
+const Fish=preload("res://scripts/fishery.gd")
+var checks:=0
+var failures:=0
+
+func check(ok:bool,message:String)->void:
+	checks+=1
+	if not ok:
+		failures+=1
+		push_error(message)
+
+func building(kind:String)->Dictionary:
+	return {"type":kind,"team":0,"hp":100.,"assigned":1.,"ready":true,"x":1.,"z":1.}
+
+func town(id:int)->Dictionary:
+	var economy:=W.Economy.initial_state(id,"inland",1)
+	economy.buildings=[building("hall"),building("market"),building("warehouse"),building("cellar")]
+	economy.realms[0].pop=4
+	economy.realms[0].resources={"gold":120.,"water":50.,"bread":50.}
+	return {"id":id,"team":0,"name":"Market %d"%id,"c":id,"r":4,"economy":economy,"world":{"resources":[],"workers":{}}}
+
+func game()->Dictionary:
+	return {"cities":[town(1),town(2),town(3)],"time":0.,"ages":[2],"research":[{"known":["shipbuilding"]}],"landmarks":[],"shipments":[],"nextShipment":1}
+
+func street(_a:Dictionary,b:Dictionary,_team:int)->Array:
+	return [{"c":b.c,"r":b.r}]
+
+func settle(state:Dictionary)->void:
+	for cargo in state.shipments.duplicate():
+		W.advance(state,cargo,600.,func(_t,_c):return true)
+		W.receive(state,cargo)
+
+func households()->void:
+	var city:=town(1)
+	var realm:Dictionary=city.economy.realms[0]
+	var stock:Dictionary=realm.resources
+	stock.grapes=7.
+	stock.amber=12.
+	var works:Array=city.economy.buildings
+	Access.produce(city,2,60.,works,300.)
+	check(stock.grapes==5 and stock.wine==1,"Winemaking consumes actual grapes")
+	city.pausedLines={"wine":true}
+	Access.produce(city,2,60.,works,300.)
+	check(stock.grapes==5 and stock.wine==1,"Raw stock is retained when processing is paused")
+	check(W.Needs.calculate(city,2).foods.is_empty(),"Unsold stock does not imply access")
+	stock.cloth=2.
+	stock.wool_cloth=2.
+	stock.tanned_hide=2.
+	stock.grain=8.
+	stock.flour=8.
+	var before:=W.Needs.food_total(stock)
+	var served:=Access.meal(stock,1.,realm,true)
+	check(is_equal_approx(served,1.) and is_equal_approx(before-W.Needs.food_total(stock),1.),"One meal only")
+	Access.tick(city,2,60.,{"market":true})
+	var needs:=W.Needs.calculate(city,2)
+	check(needs.foods.size()==2 and "cereal" in needs.foods,"Three cereal grades count once")
+	check(needs.fabrics.size()==3 and needs.extra==1,"Third Iron Age clothing material gives a bonus")
+	check(needs.luxuries==["wine"] and stock.amber==12.,"Unprocessed amber does not satisfy a need")
+	check(not Access.eligible("cheese",0) and Access.eligible("wine",0) and Access.DATA.data.needs[0].luxury==0,"Early wine remains optional")
+	var normal:=float(needs.happiness_target)
+	Policy.set_rate(city,"household",.20)
+	check(W.Needs.calculate(city,2).happiness_target<normal,"Household pressure affects happiness")
+	Access.tick(city,2,Access.WINDOW+1.,{"market":false})
+	check(W.Needs.calculate(city,2).luxuries.is_empty() and W.Needs.calculate(city,2).foods.is_empty(),"Access expires without destroying stock")
+	check(W.unit_quote("wine",1.,2.,4.,2.)>W.unit_quote("grapes",1.,2.,4.,2.),"Processed goods have a separate price")
+	check(Fish.catch_factor(0,{})<Fish.catch_factor(1,{}) and Fish.catch_factor(3,{})>Fish.catch_factor(2,{}) and Fish.catch_factor(4,{})>Fish.catch_factor(3,{}),"Era fishing yields")
+	check(Fish.catch_factor(2,{"land":true,"riverWidth":3.})<Fish.catch_factor(2,{"land":true,"riverWidth":7.}),"Shore fishing remains possible")
+
+func visits()->void:
+	var state:=game()
+	var city:Dictionary=state.cities[0]
+	var stock:=W.city_stock(city)
+	var cargo:={"homeCity":2,"to":2,"goods":{"wood":20.},"purse":8.}
+	Policy.set_rate(city,"visitor",.10)
+	Policy.set_rate(city,"independent",.20)
+	W.pay_visit(state,cargo,city)
+	W.pay_visit(state,cargo,city,true)
+	check(cargo.goods.wood==18. and stock.wood==2. and cargo.purse==8. and cargo.fees.size()==1,"Only one entry duty per visit")
+	W.pay_visit(state,cargo,state.cities[1])
+	check(cargo.fees.size()==1,"No home duty")
+	var free:={"traderId":0,"homeCity":-1,"to":1,"goods":{"wood":20.},"purse":8.}
+	W.pay_visit(state,free,city)
+	check(free.purse==4. and free.goods.wood==20. and stock.gold==124.,"Independent duty collected in gold")
+	check(not W.lodging(city),"A market is not lodging")
+	var inn:=building("inn")
+	city.economy.buildings.append(inn)
+	check(W.lodging(city),"Staffed inn permits lodging")
+	inn.assigned=0.
+	check(not W.lodging(city),"Unstaffed inn cannot host")
+	for i in 3:
+		state.time=i*120.
+		Policy.record(state,city,2,"wood",6.,true)
+		Policy.record(state,city,3,"wood",4.,false)
+		check(Policy.hub(state,city)==(i==2),"Hub needs sustained exchanges")
+	state.time+=1200.
+	check(not Policy.hub(state,city),"Hub status fades without traffic")
+
+func contracts()->void:
+	var state:=game()
+	var buyer:Dictionary=state.cities[0]
+	var supplier:Dictionary=state.cities[1]
+	var stock:=W.city_stock(supplier)
+	stock.grapes=40.
+	stock.wood=220.
+	check(W.agree(state,buyer,supplier,"wood",72.),"Standing supply agreement")
+	check(W.request_import(state,buyer,supplier,"grapes"),"One-off order alongside agreement")
+	W.plan(state,street)
+	settle(state)
+	check(W.city_stock(buyer).get("grapes",0)>0,"One-off order actually arrives")
+	for i in 6:
+		W.plan(state,street)
+		settle(state)
+	check(W.city_stock(buyer).get("wood",0)>50.,"Standing order overrides ordinary target")
+	check(buyer.has("supplyAgreements") and W.active_order(state,buyer).is_empty(),"Only standing agreement remains")
+	state=game()
+	W.city_stock(state.cities[0]).grapes=36.
+	W.FreeTrade.plan(W,state,street,[],PackedInt32Array())
+	check(state.shipments.size()==1 and state.shipments[0].has("traderId"),"Independent traveller buys surplus")
+	state=JSON.parse_string(JSON.stringify(state))
+	settle(state)
+	check(state.shipments.is_empty() and state.freeTraders[0].at!=1 and state.freeTraders[0].cash>64.,"Independent profit and destination survive reload")
+
+func freight()->void:
+	var state:=game()
+	var town_a:Dictionary=state.cities[0]
+	var dock:=building("dock")
+	town_a.economy.buildings.append(dock)
+	var stock:=W.city_stock(town_a)
+	var stop:={"port":true,"cityId":1,"c":1,"r":4}
+	var cargo:={"id":1,"team":0,"to":1,"from":2,"homeCity":1,"goods":{"stone":12.},"path":[],"leg":0,
+		"legs":[{"mode":"sea","stop":stop},{"mode":"road","stop":stop,"path":[]}],"mode":"sea"}
+	state.shipments.append(cargo)
+	W.receive(state,cargo)
+	check(not stock.has("stone"),"Cargo does not instantly appear")
+	state.time=3.
+	W.receive(state,cargo)
+	var first:=float(stock.stone)
+	check(first>0 and first<1 and is_equal_approx(first+cargo.goods.stone,12.),"Bare dock unloads slowly")
+	stock.wood=100.
+	stock.plank=50.
+	stock.stone+=20.
+	check(Ports.upgrade(town_a,dock) and not Ports.upgrade(town_a,dock),"One paid harbor office per dock")
+	dock.assigned=2.
+	state.time+=3.
+	W.receive(state,cargo)
+	check(float(stock.stone)-14.-first>first,"Workers increase throughput")
+	var ship:={"c":1,"r":5,"hp":50.,"maxHp":80.,"team":0,"path":[]}
+	Ports.repair(state,ship,10.)
+	check(ship.hp>50 and stock.wood<82.,"Staffed repairs spend wood")
+	state=JSON.parse_string(JSON.stringify(state,"",true,true))
+	state.time+=50.
+	W.receive(state,state.shipments[0])
+	check(state.shipments.is_empty() and is_equal_approx(W.city_stock(state.cities[0]).stone,26.),"Unloading resumes after save without a duplicate")
+	var grid:Array=[]
+	for i in W.Grid.COLS*W.Grid.ROWS:grid.append({"land":true})
+	var depths:=PackedInt32Array()
+	depths.resize(grid.size())
+	for i in range(1,7):grid[W.Grid.COLS+i]={"land":true,"river":true,"riverWidth":7.}
+	check(W.Naval.sea_path(grid,depths,["shipbuilding"],Vector2i(1,1),Vector2i(6,1))!=null,"Boat path along navigable river")
+	grid[W.Grid.COLS+3].riverWidth=2.
+	check(W.Naval.sea_path(grid,depths,["shipbuilding"],Vector2i(1,1),Vector2i(6,1))==null,"Shallow sections break navigation")
+
+func protected_stocks()->void:
+	var state:=game()
+	var source:Dictionary=state.cities[0]
+	var buyer:Dictionary=state.cities[1]
+	var stock:=W.city_stock(source)
+	stock.bread=0.
+	stock.grapes=24.
+	stock.grain=20.
+	source.pantryReserve=15
+	check(Policy.spare_meals(source)==0.,"Pantry floor uses nutritional equivalents")
+	check(not W.request_import(state,buyer,source,"grapes"),"Do not offer protected grapes")
+	Access.produce(source,2,60.,source.economy.buildings,300.)
+	check(stock.grapes==24.,"Processing respects emergency stores")
+	source.pantryReserve=8
+	W.plan(state,street)
+	check(W.Needs.food_total(stock)>=8.*.6*4.,"Combined exports never break the reserve")
+	buyer.treasuryReserve=100.
+	check(Policy.funds(buyer)==20.,"Treasury reserve limits purchases")
+	var tenement:=building("house")
+	tenement.housingUnitsV1=2
+	tenement.houseDesignV354={"upper":{}}
+	tenement.houseUpgradeLevelV218=1
+	buyer.economy.buildings.append(tenement)
+	check(W.Economy.housing_capacity(buyer.economy.buildings)==W.Needs.household_snapshot(buyer).capacity,"Wellbeing and housing share multi-family capacity")
+	check(preload("res://scripts/era_economy.gd").edible_supply(stock)==W.Needs.food_total(stock),"Era and wellbeing food values agree")
+
+func relief()->void:
+	var city:=town(1)
+	var stock:=W.city_stock(city)
+	stock.bread=0.
+	city.familyAccounts={"1":{"goods":{"grain":100.},"gold":0.}}
+	var seller:Dictionary=city.familyAccounts["1"]
+	var market:=preload("res://scripts/land_market.gd")
+	check(W.Needs.calculate(city,2).food_minutes==0.,"Private business stock does not feed the whole town automatically")
+	check(market.replenish(city,city.economy.buildings)==0.,"Player must opt in")
+	city.localFoodOrders=true
+	city.treasuryReserve=119.
+	var served:=market.replenish(city,city.economy.buildings)
+	check(served>0. and stock.gold>=119. and is_equal_approx(stock.gold+seller.gold,120.),"Food relief pays the producer and respects the gold floor")
+	check(is_equal_approx(seller.goods.grain+stock.grain,100.),"Food relief conserves all grain")
+	city.treasuryReserve=0.
+	market.replenish(city,city.economy.buildings)
+	check(is_equal_approx(W.Needs.calculate(city,2).food_minutes,2.),"Stop buying at the relief target")
+	stock.grain=0.
+	city.economy.buildings[1].assigned=0.
+	check(market.replenish(city,city.economy.buildings)==0.,"No remote purchases through a closed market")
+	var band:={"landed":true,"path":[],"c":1,"r":4}
+	var at:=preload("res://scripts/settlement_rules.gd").hall_site(band,Vector2.ZERO,[],func(x,z):return x>=27 and z<=-15,[])
+	check(at.is_finite() and at.x>=31 and at.y<=-19,"Settlement can use the far side of the legal area")
+
+func _initialize()->void:
+	households()
+	visits()
+	contracts()
+	freight()
+	protected_stocks()
+	relief()
+	print("TRADE_NETWORK %d checks, %d failures"%[checks,failures])
+	quit(1 if failures else 0)

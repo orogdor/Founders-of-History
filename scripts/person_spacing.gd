@@ -18,7 +18,7 @@ func reserve(point: Vector2) -> Vector2:
 	return point
 
 func claim(origin: Vector2, key: String, previous: Vector2, nav, neighbors = null) -> Vector2:
-	if available(origin) and (neighbors == null or neighbors.available(origin)):
+	if (nav==null or nav.is_open(origin.x,origin.y)) and available(origin) and (neighbors == null or neighbors.available(origin)):
 		return reserve(origin)
 	var start := posmod(key.hash(),24) * TAU / 24.0
 	for ring in range(0,7):

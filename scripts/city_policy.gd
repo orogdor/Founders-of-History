@@ -23,7 +23,7 @@ const ROLE_JOBS := {
 	"timber": ["lumber","saw","forester","cartwright"],
 	"industry": ["mine","coal","coppermine","tinmine","gem_mine","smelter","steelworks"],
 	"craft": ["pottery_kiln","weaver","jeweler","silk_weaver","mason","merchant_house","master_workshop"],
-	"port": ["fisher","harbor","warehouse","merchant_house"],
+	"port": ["fisher","dock","harbor","trade_yard","warehouse","merchant_house"],
 	"energy": ["oilwell","refinery","powerplant","engineworks"],
 }
 

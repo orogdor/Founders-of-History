@@ -1,0 +1,325 @@
+extends VBoxContainer
+
+const W=preload("res://scripts/world_merchants.gd")
+const Policy=preload("res://scripts/trade_policy.gd")
+const Access=preload("res://scripts/market_access.gd")
+const Art=preload("res://scripts/ui_action_art.gd")
+const TABS:={"needs":["grain","Households"],"orders":["parcel","Supplies"],"tax":["coins","Taxes"],"routes":["map","Routes"],"lines":["tools","Processing"],"safety":["castle","Reserves"]}
+const HEADINGS:={"food":"Staples","fabric":"Clothing materials","luxury":"Luxury foods"}
+const TAX_LABELS:={"independent":"Independent merchants","visitor":"Visiting merchants","resident":"Local sales","household":"Households"}
+
+var host:Node
+var city:Dictionary
+var age:int
+var page:="needs"
+var expanded:=""
+var selected:=""
+var feedback:=""
+var target:=12
+var signature:=""
+var body:VBoxContainer
+
+func refresh(game_host:Node,town:Dictionary)->void:
+	host=game_host
+	if city.is_empty() or city.id!=town.id:
+		page="needs"
+		expanded=""
+		selected=""
+		feedback=""
+		signature=""
+	city=town
+	age=int(host.game.ages[city.team])
+	var realm:Dictionary=city.economy.realms[city.team]
+	var current:=str([int(host.game.time/10.) if page in ["routes","safety"] else 0,age,realm.get("accessSeconds",{}).keys(),city.get("tradeTaxes",{}),city.get("tradeDisabled",false),
+		city.get("supplyAgreements",{}),W.active_order(host.game,city),city.get("pausedLines",{})])
+	if current!=signature:
+		signature=current
+		draw_page()
+
+func caption(key:String)->String:
+	if key=="cereal":return tr("Cereals")
+	return tr(str(W.Economy.DATA.data.resource_names.get(key,key)))
+
+func note(message:String,accent:=false)->Label:
+	var label:=Label.new()
+	label.text=message
+	label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	if accent:label.add_theme_color_override("font_color",Color("ffdc86"))
+	body.add_child(label)
+	return label
+
+func flow()->HFlowContainer:
+	var box:=HFlowContainer.new()
+	box.add_theme_constant_override("h_separation",6)
+	body.add_child(box)
+	return box
+
+func action(box:Container,icon:String,title:String,handler:Callable,active:=false)->Button:
+	var button:=Art.medal(icon,title,handler,active,false)
+	button.custom_minimum_size.y=38
+	box.add_child(button)
+	return button
+
+func switch(tab:String)->void:
+	page=tab
+	feedback=""
+	selected=""
+	draw_page()
+
+func draw_page()->void:
+	if is_instance_valid(body):
+		remove_child(body)
+		body.queue_free()
+	body=VBoxContainer.new()
+	body.add_theme_constant_override("separation",6)
+	add_child(body)
+	var tabs:=flow()
+	for tab:String in TABS:
+		action(tabs,TABS[tab][0],tr(TABS[tab][1]),switch.bind(tab),tab==page)
+	if not feedback.is_empty():note(feedback,true)
+	match page:
+		"needs":show_needs()
+		"orders":show_orders()
+		"tax":show_taxes()
+		"routes":show_routes()
+		"lines":show_lines()
+		"safety":show_safety()
+
+func expand(group:String)->void:
+	expanded="" if expanded==group else group
+	selected=""
+	feedback=""
+	draw_page()
+
+func show_needs()->void:
+	var realm:Dictionary=city.economy.realms[city.team]
+	var need:Dictionary=Access.DATA.data.needs[clampi(age,0,Access.DATA.data.needs.size()-1)]
+	note(tr("Recently supplied to families · select a row to find alternatives."))
+	if not W.Needs.household_snapshot(city).market:note(tr("Staff a market to distribute more goods."),true)
+	for group:String in HEADINGS:
+		if int(need[group])==0:continue
+		var goods:=Access.available(realm,group,age)
+		var text:="%s   %d / %d    %s"%[tr(HEADINGS[group]),goods.size(),need[group],"−" if expanded==group else "+"]
+		var button:=action(body,{"food":"grain","fabric":"parcel","luxury":"coins"}[group],text,expand.bind(group),expanded==group)
+		button.alignment=HORIZONTAL_ALIGNMENT_LEFT
+		if expanded!=group:continue
+		if not goods.is_empty():note(tr("Delivered · %s")%", ".join(goods.map(caption)),true)
+		var options:=flow()
+		for key:String in Access.choices(group,age):
+			if key in goods:continue
+			for item:String in (["grain","bread","flour"] if key=="cereal" else [key]):
+				var good:=Button.new()
+				good.text=caption(item)
+				Art.decorate(good,Art.good(item),24)
+				good.custom_minimum_size=Vector2(good.get_minimum_size().x+32,38)
+				good.pressed.connect(choose.bind(item))
+				options.add_child(good)
+		if not selected.is_empty():show_partners()
+
+func choose(key:String)->void:
+	selected=key
+	feedback=""
+	draw_page()
+
+func partner_name(id:int)->String:
+	for other:Dictionary in host.game.cities:
+		if int(other.id)==id:return str(other.name)
+	return tr("Trading post")
+
+func cancel(key:String)->void:
+	if int(city.team)!=0:return
+	if key=="":city.erase("preferredImport")
+	else:city.get("supplyAgreements",{}).erase(key)
+	feedback=tr("Order cancelled. Shipments already on the road will continue.")
+	draw_page()
+
+func show_orders()->void:
+	var deals:Array=city.get("supplyAgreements",{}).values()
+	var once:=W.active_order(host.game,city)
+	if not once.is_empty():deals.push_front(once)
+	for deal:Dictionary in deals:
+		var row:=flow()
+		var label:=Label.new()
+		label.text="%s · %s → %s  %.0f / %.0f"%[tr("Once") if deal.has("until") else tr("Maintain"),partner_name(deal.source),caption(deal.key),W.city_stock(city).get(deal.key,0),deal.target]
+		row.add_child(label)
+		if int(city.team)==0:action(row,"close",tr("Cancel"),cancel.bind("" if deal.has("until") else deal.key))
+	if deals.is_empty():note(tr("No active orders. Select a good to see suppliers."),true)
+	var goods:=OptionButton.new()
+	goods.fit_to_longest_item=false
+	goods.custom_minimum_size.y=38
+	goods.add_item(tr("Choose a good"))
+	for key:String in W.Economy.DATA.data.resource_names:
+		if key in ["gold","power"]:continue
+		if Access.DATA.data.goods.has(key) and not Access.eligible(key,age):continue
+		Art.add_choice(goods,Art.texture(Art.good(key)),caption(key))
+		goods.set_item_metadata(goods.item_count-1,key)
+		if key==selected:goods.select(goods.item_count-1)
+	goods.item_selected.connect(func(i):choose(str(goods.get_item_metadata(i)) if i else ""))
+	body.add_child(goods)
+	if not selected.is_empty():show_partners()
+
+func show_partners()->void:
+	if int(city.team)!=0:return
+	note(tr("%s · in storage %.1f")%[caption(selected),W.city_stock(city).get(selected,0)],true)
+	if city.get("tradeDisabled",false):
+		note(tr("Enable trade in the city overview first."))
+		return
+	var count:=0
+	for other:Dictionary in host.game.cities:
+		if not Policy.connected(host.game,city,other):continue
+		var qty:=floori(minf(Policy.export_limit(other,selected),float(W.city_stock(other).get(selected,0))-float(W.demand(host.game,other).get(selected,0))))
+		if qty<1:continue
+		if count==0:
+			var setup:=flow()
+			var label:=Label.new()
+			label.text=tr("Standing order · target stock")
+			setup.add_child(label)
+			var amount:=SpinBox.new()
+			amount.min_value=1
+			amount.max_value=mini(999,int(minf(999,W.Economy.storage_limit(W.buildings(city),selected))))
+			amount.value=target
+			target=int(amount.value)
+			amount.value_changed.connect(func(value):target=int(value))
+			setup.add_child(amount)
+		var quote:=W.import_quote(host.game,city,other,selected) if city.team!=other.team else 0.
+		note(tr("%s · %d available · %.2f gold each")%[other.name,qty,quote])
+		var row:=flow()
+		action(row,"parcel",tr("Order once"),order.bind(other,false))
+		action(row,"deed",tr("Maintain"),order.bind(other,true))
+		count+=1
+	if count==0:note(tr("No known trading partner has a surplus."))
+
+func order(source:Dictionary,standing:bool)->void:
+	if int(city.team)!=0 or not Policy.connected(host.game,city,source):return
+	var sea:=W.has_sea_activity(host.game)
+	var legs:Variant=W.merchant_route(host.game,source,city,int(city.team),host.merchant_land_path,host.grid if sea else [],host.ensure_sea_distances() if sea else PackedInt32Array())
+	if legs==null:
+		feedback=tr("No open route to this supplier.")
+	elif standing:
+		feedback=tr("Supply agreement saved.") if W.agree(host.game,city,source,selected,target) else tr("Check storage and funds.")
+	elif not W.active_order(host.game,city).is_empty():
+		feedback=tr("Finish or cancel the current one-off order first.")
+	else:
+		feedback=tr("Order placed.") if W.request_import(host.game,city,source,selected) else tr("Check storage and funds.")
+	draw_page()
+
+func show_taxes()->void:
+	note(tr("One duty per visit. Local merchants pay on local sales. Higher household taxes lower satisfaction."))
+	for category:String in TAX_LABELS:
+		var row:=HBoxContainer.new()
+		body.add_child(row)
+		var picture:=Art.picture({"visitor":"trade","resident":"city","independent":"walk","household":"house"}[category],Vector2(34,34))
+		row.add_child(picture)
+		var label:=Label.new()
+		label.text=tr(TAX_LABELS[category])
+		label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		row.add_child(label)
+		var rate:=OptionButton.new()
+		rate.custom_minimum_size=Vector2(94,38)
+		for value:float in Policy.RATES:
+			rate.add_item("%s%%"%str(snappedf(value*100.,.1)))
+			if is_equal_approx(value,Policy.rate(city,category)):rate.select(rate.item_count-1)
+		rate.disabled=int(city.team)!=0
+		rate.item_selected.connect(func(i):Policy.set_rate(city,category,Policy.RATES[i]))
+		row.add_child(rate)
+
+func show_routes()->void:
+	note(tr("Redistribution hub") if Policy.hub(host.game,city) else tr("Regular imports and onward deliveries develop a trade hub."),true)
+	if W.lodging(city):note(tr("Staffed lodging shortens stops here."))
+	else:note(tr("No lodging · travellers must camp."))
+	for cargo:Dictionary in host.game.get("shipments",[]):
+		if not cargo.has("goods") or not cargo.has("to") or not cargo.has("from"):continue
+		if cargo.to!=city.id and cargo.from!=city.id:continue
+		var contents:PackedStringArray=[]
+		for good:String in cargo.goods:contents.append("%s ×%.1f"%[caption(good),cargo.goods[good]])
+		note("%s → %s · %s · %s"%[partner_name(cargo.from),partner_name(cargo.to),", ".join(contents),cargo.get("status","")],true)
+	for row:Dictionary in city.get("tradeHistory",[]).slice(0,10):
+		var other:=partner_name(int(row.partner))
+		note("%s → %s   ·   %s ×%.1f"%[other if row.incoming else city.name,city.name if row.incoming else other,caption(row.key),row.amount])
+
+func show_lines()->void:
+	note(tr("Processing spends raw stock. Leave a line off to keep its ingredients for families or trade."))
+	for product:String in Access.LINES:
+		if not Access.eligible(product,age):continue
+		var line:Array=Access.LINES[product]
+		var row:=HBoxContainer.new()
+		body.add_child(row)
+		var active:=W.buildings(city).any(func(b):return b.type==line[1] and Access.open(b))
+		var label:=Label.new()
+		label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		label.text="%d %s → %s · %s"%[line[2],caption(line[0]),caption(product),tr(str(W.Economy.DATA.data.buildings.get(line[1],{}).get("name",line[1])))]
+		if not active:label.modulate=Color("aaa89e")
+		row.add_child(label)
+		var toggle:=CheckButton.new()
+		toggle.button_pressed=not city.get("pausedLines",{}).get(product,false)
+		toggle.disabled=int(city.team)!=0
+		toggle.toggled.connect(func(on):
+			if not city.has("pausedLines"):city.pausedLines={}
+			city.pausedLines[product]=not on)
+		row.add_child(toggle)
+
+func show_safety()->void:
+	var needs:=W.Needs.calculate(city,age)
+	var realm:Dictionary=city.economy.realms[city.team]
+	var sites:=W.buildings(city)
+	var beds:=W.Economy.housing_capacity(sites)
+	var supply:=tr("Food %.1f min · water %.1f min · housing %d / %d")%[needs.food_minutes,needs.water_minutes,realm.pop,beds]
+	note(supply,true)
+	if int(city.team)!=0:return
+	var emergency:=CheckButton.new()
+	emergency.text=tr("Buy spare food from local families")
+	emergency.button_pressed=city.get("localFoodOrders",false)
+	emergency.toggled.connect(func(on):city.localFoodOrders=on)
+	body.add_child(emergency)
+	if emergency.button_pressed:
+		note(tr("A staffed market buys up to the reserve, at least two minutes of meals. Last minute · %.1f meals")%city.get("localFoodBought",0))
+	var quick:=flow()
+	if needs.food_minutes<3.:
+		action(quick,"grain",tr("Find food"),find_food)
+	if needs.water_minutes<2. and not needs.waterFetch:
+		action(quick,"hammer",tr("Build a well"),host.game_hud.dock_menu.choose_building_type.bind("well"))
+	if beds<=realm.pop:
+		action(quick,"castle",tr("Add housing"),host.game_hud.dock_menu.choose_building_type.bind("house"))
+	action(quick,"tools",tr("Assign workers"),host.game_hud.dock_menu.open_menu.bind("labor"))
+	note(tr("Keep food for meals and gold for construction. Limits apply to automatic trade and raw food processing."))
+	for key:String in ["pantryReserve","treasuryReserve"]:
+		var food:=key=="pantryReserve"
+		var row:=HBoxContainer.new()
+		body.add_child(row)
+		var label:=Label.new()
+		label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		label.text=tr("Food reserve in minutes") if food else tr("Gold reserve")
+		row.add_child(label)
+		var picker:=OptionButton.new()
+		var values:=[0,2,4,6,10,15] if food else [0,10,25,50,100,200]
+		picker.custom_minimum_size=Vector2(100,38)
+		for value:int in values:
+			picker.add_item(str(value))
+			if int(city.get(key,0))==value:picker.select(picker.item_count-1)
+		picker.item_selected.connect(func(i):city[key]=values[i])
+		row.add_child(picker)
+
+func find_food()->void:
+	var best:=""
+	var meals:=0.
+	for other:Dictionary in host.game.cities:
+		if not Policy.connected(host.game,city,other):continue
+		var stock:=W.city_stock(other)
+		var need:=W.demand(host.game,other)
+		for key:String in W.Economy.DATA.data.food_keys:
+			if Access.DATA.data.goods.has(key) and not Access.eligible(key,age):continue
+			var surplus:=minf(Policy.export_limit(other,key),float(stock.get(key,0))-float(need.get(key,0)))
+			var offered:=minf(12.,floorf(surplus))*float(W.Economy.DATA.data.food_nutrition[key])
+			if offered>meals:
+				best=key
+				meals=offered
+	if best.is_empty():
+		feedback=tr("No known trading partner has a surplus.")
+	else:
+		page="orders"
+		selected=best
+		feedback=""
+	draw_page()

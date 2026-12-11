@@ -28,6 +28,18 @@ static func site_rule(settler: Dictionary, point: Vector2, cities: Array, occupi
 			return "Kivimaardlale ei saa linna rajada."
 	return ""
 
+# The first valid interior site wins. The bounded spiral covers the
+# entire legal centre, including pockets between ridges and rivers.
+static func hall_site(band:Dictionary,origin:Vector2,cities:Array,passable:Callable,resources:Array)->Vector2:
+	if site_rule(band,origin.round(),cities,false,false,passable,resources).is_empty():return origin.round()
+	for radius in range(0,41,4):
+		for z in range(-mini(32,radius),mini(32,radius)+1,4):
+			for x in range(-radius,radius+1,4):
+				if maxi(absi(x),absi(z))!=radius:continue
+				var at:=Vector2(x,z)
+				if site_rule(band,at,cities,false,false,passable,resources).is_empty():return at
+	return Vector2.INF
+
 const Economy = preload("res://scripts/economy_rules.gd")
 const Names = preload("res://scripts/village_names.gd")
 

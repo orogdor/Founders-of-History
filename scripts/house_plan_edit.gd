@@ -114,6 +114,11 @@ static func item_zone(design: Dictionary,type: String,p: Vector2,geometry:Dictio
  if not Catalog.data.itemSizes.has(type):return ""
  var id:=str(design.id);var definition:Dictionary=Catalog.data.catalog.get(id,{})
  if type=="tower" and str(definition.get("base",id))=="watchtower":return "site"
+ # Reserve the performance area and public approach on both court sizes.
+ var base:=id.get_slice("@",0)
+ if base in ["story_circle","theater"]:
+  var clearance:=145. if base=="story_circle" else 248.
+  if absf(p.x-480.)-float(Catalog.data.itemSizes[type][0])*.5<clearance:return ""
  var dims:Array=Catalog.data.itemSizes[type];var half:=Vector2(float(dims[0]),float(dims[1]))/2
  var corners:=PackedVector2Array([p-half,Vector2(p.x+half.x,p.y-half.y),p+half,Vector2(p.x-half.x,p.y+half.y)])
  var coast:=str(definition.get("base",id))=="fisher" or bool(definition.get("coast",false))

@@ -23,7 +23,8 @@ static func sea_distances(cells: Array) -> PackedInt32Array:
 static func sea_allowed(cells: Array,distances: PackedInt32Array,known: Array,p: Vector2i) -> bool:
  if p.x<0 or p.x>=Grid.COLS or p.y<0 or p.y>=Grid.ROWS:return false
  var index:=p.y*Grid.COLS+p.x
- if cells[index].land or "shipbuilding" not in known:return false
+ if "shipbuilding" not in known:return false
+ if cells[index].land:return cells[index].get("river",false) and float(cells[index].get("riverWidth",0))>=6.
  return "ocean_sailing" in known or distances[index]<=(2 if "navigation" in known else 1)
 
 static func sea_path(cells: Array,distances: PackedInt32Array,known: Array,start: Vector2i,goal: Vector2i) -> Variant:
@@ -249,7 +250,8 @@ static func fishing_tick(state:Dictionary,ship:Dictionary,cells:Array,distances:
   return
  if here!=bank:return
  trip.work=float(trip.get("work",0.0))+dt
- if trip.work<22.0:return
+ var age:int=state.ages[ship.team] if state.has("ages") else 1
+ if trip.work<(9. if age>=4 else 12. if age>=3 else 22.):return
  var cell:Dictionary=cells[bank.y*Grid.COLS+bank.x]
  var capacity:=float(SHIPS.data.fishing_boat.capacity)
  var wary:=Fishery.bank_resident(cell,int(state.get("seed",0)))=="kelpie" and posmod(floori(float(state.time)/90.0),2)==0
@@ -270,6 +272,7 @@ static func tick_fleet(state: Dictionary,cells: Array,distances: PackedInt32Arra
   if level>old:ship.hp=float(ship.hp)+(level-old)*float(definition.hp)*0.15*strength
   ship.upgrade=level;ship.maxHp=float(definition.hp)*strength*(1+level*0.15)
   advance_ship_movement(state,ship,cells,distances,dt)
+  preload("res://scripts/port_operations.gd").repair(state,ship,dt)
   if ship.kind=="fishing_boat":
    fishing_tick(state,ship,cells,distances,dt);continue
   var passenger: Variant=cargo_army(state,ship)

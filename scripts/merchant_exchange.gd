@@ -5,8 +5,8 @@ const Discoveries=preload("res://scripts/world_discoveries.gd")
 const Relations=preload("res://scripts/diplomacy_rules.gd")
 const Economy=preload("res://scripts/economy_rules.gd")
 const Grid=preload("res://scripts/campaign_grid.gd")
-const PERISHABLE:=["fish","meat","berries","milk"]
-const MERCHANDISE:=["grain","fish","wood","stone","plank","flour","bread","clay","pottery","copper","tin","bronze","ore","coal","iron","weapons","cloth","wool_cloth","cheese","gems","jewelry","spices","carts"]
+const Taxes=preload("res://scripts/trade_policy.gd")
+const MERCHANDISE:=["grapes","wine","milk","mead","honey","olives","olive_oil","pepper","ginger","cinnamon","cloves","tea","cotton","cotton_cloth","sugar","amber","silkcloth","tanned_hide","cocoa","chocolate","cacao_drink","nuts","bananas","dates","grain","fish","wood","stone","plank","flour","bread","clay","pottery","copper","tin","bronze","ore","coal","iron","weapons","cloth","wool_cloth","cheese","gems","jewelry","spices","carts"]
 const VILLAGE_BASE:=1000000
 
 static func village_id(site:Dictionary)->int:
@@ -69,9 +69,9 @@ static func establish(w:Variant,hub:Dictionary,age:int)->bool:
 	for b:Dictionary in w.buildings(hub):
 		if not b.get("ready",false) or b.get("disabled",false) or b.get("virtual",false) or float(b.get("hp",0))<=0:continue
 		if b.type=="warehouse":capacity+=24.*float(b.get("fixtureOutput",1.))
-		if b.type=="harbor":capacity+=30.*float(b.get("fixtureOutput",1.))
+		if b.type=="trade_yard" and float(b.get("assigned",0))>=.25:capacity+=48.*float(b.get("fixtureOutput",1.))
 		if b.type=="merchant_house":capacity+=24.*float(b.get("fixtureOutput",1.))
-		if b.type in ["market","trading_post","merchant_house"] and b.has("ownerFamily") and float(b.get("assigned",0))>=.25:
+		if b.type in ["market","trading_post","merchant_house","trade_yard"] and b.has("ownerFamily") and float(b.get("assigned",0))>=.25:
 			if merchant.is_empty() or b.type=="merchant_house":merchant=b
 	if age==0:return true
 	if merchant.is_empty():return false
@@ -88,7 +88,7 @@ static func establish(w:Variant,hub:Dictionary,age:int)->bool:
 		var wallet:Dictionary=hub.get("familyAccounts",{}).get(family,{})
 		if wallet.is_empty():return false
 		var treasury:Dictionary=w.city_stock(hub)
-		var advance:=minf(18.,maxf(0.,float(treasury.get("gold",0))-25.))
+		var advance:=minf(18.,maxf(0.,Taxes.funds(hub)-25.))
 		if advance+float(wallet.gold)<4. and age>0:return false
 		treasury.gold=float(treasury.get("gold",0))-advance;wallet.gold+=advance
 		hub.exchange={"family":family,"debt":advance,"stock":{},"basis":{},"ledger":{}}
@@ -104,6 +104,7 @@ static func partners(w:Variant,state:Dictionary,hub:Dictionary,age:int)->Array:
 		towns.append(village_node(site,int(hub.team)))
 	var result:=[]
 	for city:Dictionary in towns:
+		if not city.get("villageStop",false) and state.has("explored") and not Taxes.connected(state,hub,city):continue
 		if int(city.id)==int(hub.id) or city.get("tradeDisabled",false) or not Relations.merchant_access(state,int(hub.team),city):continue
 		var dist:int=w.distance(hub,city)
 		if dist>(10 if age==0 else 60):continue
@@ -127,17 +128,19 @@ static func local_market(w:Variant,state:Dictionary,hub:Dictionary,wanted:Dictio
 		var price:=local_price(w,key,held,goal)
 		var stored:=float(storage.stock.get(key,0))
 		if stored>0. and goal>held:
-			var qty:=floorf(minf(stored,minf(goal-held,minf(free_space(w,hub,key),float(local.get("gold",0))/price))))
+			var qty:=floorf(minf(stored,minf(goal-held,minf(free_space(w,hub,key),Taxes.funds(hub)/price))))
 			var unit_cost:=float(storage.basis.get(key,0))/stored
 			if qty>=1. and price>unit_cost:
 				var cost:=take_wares(storage,key,qty)
 				var revenue:=qty*price
-				local[key]=held+qty;local.gold-=revenue;household.gold+=revenue
-				report(hub,"sales",revenue);report(hub,"margin",revenue-cost);report(hub,"traded",qty)
+				var sales_tax:=revenue*Taxes.rate(hub,"resident")
+				local[key]=held+qty;local.gold-=revenue;household.gold+=revenue-sales_tax
+				Taxes.credit(hub,"resident",sales_tax)
+				report(hub,"sales",revenue);report(hub,"margin",revenue-sales_tax-cost);report(hub,"traded",qty)
 			continue
 		var bid:Dictionary=wanted.get(key,{})
 		if bid.is_empty() or float(bid.price)<price*1.22:continue
-		var count:=floorf(minf(held-maxf(3.,goal),minf(warehouse_space(storage),minf(float(bid.qty)-stored,(float(household.gold)-3.)/price))))
+		var count:=floorf(minf(minf(Taxes.export_limit(hub,key),held-maxf(3.,goal)),minf(warehouse_space(storage),minf(float(bid.qty)-stored,(float(household.gold)-3.)/price))))
 		if count<2.:continue
 		var paid:=price*count
 		local[key]-=count;local.gold+=paid;household.gold-=paid
@@ -177,7 +180,7 @@ static func options(w:Variant,state:Dictionary,hub:Dictionary,markets:Array)->Ar
 			var price:=local_price(w,key,held,target)
 			var supply:=minf(held-maxf(3.,target),minf(room,20.))
 			var funds:=maxf(0.,float(wallet.get("gold",0))-(.55+float(market.distance)*.14))
-			var landed:=price*(1.+.05*float(market.city.get("marketToll",1.)))
+			var landed:=price*(1.+Taxes.rate(market.city,"visitor"))
 			for dest:Dictionary in destinations[key]:
 				if int(dest.id)==int(market.city.id):continue
 				var qty:=floorf(minf(supply,minf(funds/landed,float(dest.qty)-float(book.stock.get(key,0)))))
@@ -207,7 +210,7 @@ static func trip_cost(w:Variant,state:Dictionary,remote:Dictionary,legs:Array)->
 		time+=n*(1.5 if leg.mode=="sea" else 3.)+floori(float(maxi(0,n-1))/shift)*w.CAMP_TIME
 		if int(leg.stop.cityId)!=int(remote.id):time+=w.TOWN_REST
 		charge+=n*(.025 if leg.mode=="sea" else .07)
-	var toll:=clampf(float(remote.get("marketToll",1.)),0.,3.)
+	var toll:=Taxes.rate(remote,"visitor")
 	return {"time":maxf(3.,time),"wage":.25+charge,"tariff":toll,"risk":minf(.25,exposure)}
 
 static func reverse_route(hub:Dictionary,legs:Array)->Array:
@@ -242,10 +245,9 @@ static func send(w:Variant,state:Dictionary,hub:Dictionary,markets:Array,path:Ca
 		var terms:=trip_cost(w,state,remote,legs)
 		var wallet:=owner(hub)
 		var cargo_price:float=offer.qty*offer.price
-		var purchase_charge:=cargo_price*.05*float(terms.tariff)
+		var purchase_charge:=cargo_price*float(terms.tariff)
 		var fee:float=terms.wage*2.
-		var cost:=fee+(float(terms.tariff)*.05+float(terms.risk))*cargo_price
-		if offer.key in PERISHABLE:cost+=minf(.65,terms.time/3200.)*cargo_price
+		var cost:=fee+(float(terms.tariff)+float(terms.risk))*cargo_price
 		var return_gain:=0.
 		if offer.sell:
 			for good:String in hub.exchange.wanted:
@@ -278,7 +280,7 @@ static func send(w:Variant,state:Dictionary,hub:Dictionary,markets:Array,path:Ca
 	var legs:Array=best.legs
 	var wallet:=owner(hub)
 	hub.exchange.status=("Müügireis" if choice.sell else "Ostureis")+" · "+str(Economy.DATA.data.resource_names.get(choice.key,choice.key))+" · "+str(remote.name)
-	var budget:=0. if choice.sell else float(choice.qty)*float(choice.price)*(1.+.05*float(remote.get("marketToll",1.)))
+	var budget:=0. if choice.sell else float(choice.qty)*float(choice.price)*(1.+Taxes.rate(remote,"visitor"))
 	var cash:=float(best.wages)
 	var purse:=minf(2.,maxf(0.,float(wallet.gold)-cash-budget))
 	wallet.gold-=cash+budget+purse
@@ -319,17 +321,16 @@ static func arrive(w:Variant,state:Dictionary,cargo:Dictionary,city:Dictionary)-
 	var price:=local_price(w,key,held,goal)
 	if cargo.sell:
 		var held_cargo:=float(cargo.goods.get(key,0))
-		if key in PERISHABLE:
-			held_cargo*=1.-clampf((float(state.time)-float(cargo.startedAt))/3200.,0.,.65)
-			cargo.goods[key]=held_cargo
-		var qty:=maxf(0.,minf(held_cargo,minf(goal-held,minf(float(stockpile.get("gold",0))/price,free_space(w,city,key)))))
+		var qty:=maxf(0.,minf(held_cargo,minf(goal-held,minf((float(stockpile.get("gold",0)) if city.get("villageStop",false) else Taxes.funds(city))/price,free_space(w,city,key)))))
 		var revenue:=qty*price
-		var duty:=revenue*.05*clampf(float(city.get("marketToll",1.)),0.,3.)
+		var duty:=0. if int(cargo.get("lastDutyCity",-1))==city.id else revenue*Taxes.rate(city,"visitor")
 		stockpile.gold=float(stockpile.get("gold",0))-revenue+duty;stockpile[key]=held+qty
 		cargo.goods[key]=held_cargo-qty
 		var sold_cost:=float(cargo.basis)*qty/maxf(held_cargo,.00001)
 		cargo.basis-=sold_cost;cargo.cash+=revenue-duty
 		if qty>0:
+			Taxes.record(state,city,int(hub.id),key,qty,true)
+			Taxes.record(state,hub,int(city.id),key,qty,false)
 			hub.lastTradeDelivery={"key":key,"amount":qty,"from":city.id,"at":state.time}
 			if not city.get("villageStop",false):city.lastTradeDelivery={"key":key,"amount":qty,"from":hub.id,"at":state.time}
 			report(hub,"sales",revenue);report(hub,"traded",qty);report(hub,"margin",revenue-duty-sold_cost)
@@ -346,14 +347,14 @@ static func arrive(w:Variant,state:Dictionary,cargo:Dictionary,city:Dictionary)-
 		var available:=float(stockpile.get(good,0))
 		var reserve:=float(needs.get(good,0))
 		var unit:=local_price(w,good,available,reserve)
-		var landed:=unit*(1.+.05*clampf(float(city.get("marketToll",1.)),0.,3.))
-		var count:=floorf(minf(minf(available-maxf(3.,reserve),float(cargo.cash)/landed),minf(wanted,warehouse_space(hub.exchange))))
+		var landed:=unit*(1.+Taxes.rate(city,"visitor"))
+		var count:=floorf(minf(minf(minf(Taxes.export_limit(city,good),available-maxf(3.,reserve)),float(cargo.cash)/landed),minf(wanted,warehouse_space(hub.exchange))))
 		var gain:=count*(max_price-unit)
 		if count>=1 and gain>best_gain:best_gain=gain;best_key=good;quantity=count;buy_price=unit
 	if not best_key.is_empty():
 		hub.exchange.lastCargo=best_key
 		var goods_price:=quantity*buy_price
-		var duty:=goods_price*.05*clampf(float(city.get("marketToll",1.)),0.,3.)
+		var duty:=0. if cargo.sell or int(cargo.get("lastDutyCity",-1))==city.id else goods_price*Taxes.rate(city,"visitor")
 		var payment:=goods_price+duty
 		stockpile[best_key]-=quantity;stockpile.gold=float(stockpile.get("gold",0))+payment
 		distribute_sale(w,city,best_key,goods_price)
@@ -380,7 +381,7 @@ static func barter(w:Variant,state:Dictionary,hub:Dictionary,markets:Array,path:
 	for market:Dictionary in markets:
 		if market.distance>6:continue
 		for give:String in staples:
-			var offered:=minf(6.,minf(float(home.get(give,0))-float(reserve.get(give,4)),float(market.need.get(give,0))-float(market.stock.get(give,0))))
+			var offered:=minf(minf(6.,Taxes.export_limit(hub,give)),minf(float(home.get(give,0))-float(reserve.get(give,4)),float(market.need.get(give,0))-float(market.stock.get(give,0))))
 			if offered<2.:continue
 			for take:String in staples:
 				if give==take:continue
@@ -406,6 +407,7 @@ static func settle_barter(w:Variant,state:Dictionary,hub:Dictionary,cargo:Dictio
 	var target:=need(w,state,city)
 	var give:String=cargo.barterGood;var take:String=cargo.wantedGood
 	var qty:=maxf(0.,minf(free_space(w,city,give),minf(float(cargo.goods.get(give,0)),minf(float(target.get(give,0))-float(local.get(give,0)),float(local.get(take,0))-float(target.get(take,4))))))
+	qty=minf(qty,Taxes.export_limit(city,take))
 	if qty>0.:
 		local[give]=float(local.get(give,0))+qty;local[take]-=qty
 		cargo.goods[give]-=qty;cargo.goods[take]=qty
@@ -426,7 +428,7 @@ static func tick(w:Variant,state:Dictionary,path:Callable,cells:Array,dist:Packe
 	if int(hub.team)>0 and age>0 and float(state.time)>=float(hub.get("nextTollReview",0)):
 		var volume:=float(hub.exchange.ledger.get("traded",0))
 		var flow:=volume-float(hub.get("lastTollVolume",0))
-		hub.marketToll=2.5 if flow>35. and float(w.city_stock(hub).get("gold",0))<40. else (0. if flow<4. else 1.)
+		Taxes.review(hub,flow,float(w.city_stock(hub).get("gold",0)))
 		hub.lastTollVolume=volume;hub.nextTollReview=float(state.time)+900.
 	var markets:=partners(w,state,hub,age)
 	if age==0:

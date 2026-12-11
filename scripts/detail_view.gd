@@ -339,7 +339,19 @@ static func building_design_id(type: String,age: int,design: Dictionary,tier:=1)
 	return "palisade-tier2" if id=="palisade" and tier==2 else id
 
 func create_designed_building(type: String,age: int,design: Dictionary={},tier:=1,variation:=0,inland_coast:=false) -> Node3D:
-	if type in ["story_circle","theater"]:return CultureVenues.create(type,age)
+	if type in ["story_circle","theater"]:
+		var venue:=CultureVenues.create(type,age)
+		# The hall, stage and seats belong to the show. Only the side
+		# stalls and other movable fittings come from the plot editor.
+		var plan:=design if design.has("items") else Period.get_plan(Period.designer_id(type,age))
+		if not plan.get("items",[]).is_empty():
+			var equipment:=plan.duplicate()
+			equipment.plot=null
+			equipment.lotOrigin={"x":480,"y":310}
+			var fittings:=HousePlanModel.from_design(equipment,variation,true)
+			fittings.position.y=.2
+			venue.add_child(fittings)
+		return venue
 	if type in preload("res://scripts/fortification_profile.gd").TYPES and design.is_empty():
 		return preload("res://scripts/fortification_models.gd").create({"type":type,"woodFortTierV1757":tier,"x":0,"z":0},age)
 	if type=="dock":
@@ -1061,6 +1073,7 @@ func update_builder(city: Dictionary,time: float,age:=0) -> void:
 		if person.visible and motion.impact:Feedback.work_sound(self,person.position,"chop")   # vasar puidul
 
 var shipyard_work=preload("res://scripts/shipyard_work.gd").new()
+var port_view=preload("res://scripts/port_view.gd").new()
 
 func update_trainer(city: Dictionary,time: float,age:=0) -> void:
 	shipyard_work.update(self,city,age)
@@ -1544,6 +1557,7 @@ func place_visible_person(model: Node3D, at: Vector2, key: String, nav) -> void:
 	model.position = Vector3(at.x,step_support(at.x,at.y,model.position.y),at.y)
 
 func update_workers(city: Dictionary,time: float,age:=0,nav=null) -> void:
+	port_view.update(self,city,time,age)
 	people_spacing.cells.clear()
 	for i in builder_people.size():
 		var person := builder_people[i]

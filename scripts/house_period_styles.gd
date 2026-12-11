@@ -205,6 +205,12 @@ static func frontage(plan: Dictionary, styles: Array) -> void:
 
 static func style_plan(plan: Dictionary,kind: String,age: int) -> void:
 	plan["periodStyle"]=age
+	if kind in ["story_circle","theater"]:
+		if age==1:plan.bronzeFamily="court"
+		if age==2:
+			plan.ironFamily="civic"
+			plan.wallStyle="romanStucco"
+		return
 	if kind=="dock":
 		if age==1:plan.bronzeFamily="dock"
 		elif age==2:plan.ironFamily="dock"

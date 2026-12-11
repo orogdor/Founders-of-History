@@ -99,7 +99,8 @@ func tick(state: Dictionary,city: Dictionary,dt: float,context_at: Callable,nav_
   if not hand_over(worker,market,dt):
    Travelers.attach(city,worker,context_at);continue
   clear_handover(worker)
-  var food_load:=Econ.take_food(stock,food_need)
+  var food_load:=Econ.Access.meal(stock,food_need,city.economy.realms[city.team],true)
+  food_load+=Econ.take_food(stock,food_need-food_load)
   if food_load<0.01 and water_load<0.01:worker.status="Turul puudub toit ja vesi";Travelers.attach(city,worker,context_at);continue
   stock.water=float(stock.get("water",0))-water_load;worker.breadLoad=food_load;worker.waterLoad=water_load;worker.carried=food_load+water_load;worker.shoppingPhase="home";worker.status="Ostis toidu ja vee"
   Travelers.attach(city,worker,context_at)

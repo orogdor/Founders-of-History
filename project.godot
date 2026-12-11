@@ -27,7 +27,7 @@ window/size/viewport_height=720
 
 [internationalization]
 
-locale/translations=PackedStringArray("res://data/i18n/wardrobe.et.po", "res://data/i18n/wardrobe.en.po", "res://data/i18n/construction.et.po")
+locale/translations=PackedStringArray("res://data/i18n/wardrobe.et.po", "res://data/i18n/wardrobe.en.po", "res://data/i18n/construction.et.po", "res://data/i18n/trade.et.po")
 
 [rendering]
 
