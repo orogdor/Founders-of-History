@@ -1,0 +1,86 @@
+extends SceneTree
+
+const Market=preload("res://scripts/trade_panel.gd")
+const W=preload("res://scripts/world_merchants.gd")
+const Art=preload("res://scripts/market_art.gd")
+
+class Harness extends Node:
+	var game:Dictionary
+	var grid:=[]
+	var game_hud:Dictionary
+	func merchant_land_path(_a,b,_team):return [{"c":b.c,"r":b.r}]
+	func choose_building_type(_kind):pass
+	func open_menu(_kind):pass
+	func ensure_sea_distances():return PackedInt32Array()
+
+var failures:=0
+var checks:=0
+
+func check(ok:bool,message:String)->void:
+	checks+=1
+	if not ok:
+		failures+=1
+		push_error(message)
+
+func _initialize()->void:
+	run.call_deferred()
+
+func run()->void:
+	var host:=Harness.new()
+	root.add_child(host)
+	host.game_hud={"dock_menu":host}
+	var state:={"cities":[],"time":15.,"ages":[2],"research":[{"known":[]}],"shipments":[]}
+	host.game=state
+	for i in 2:
+		var economy:=W.Economy.initial_state(i+1,"inland",1)
+		economy.buildings=[{"type":"market","hp":100.,"ready":true,"assigned":1.}]
+		economy.realms[0].resources={"wood":160. if i else 0.,"grapes":40. if i else 0.,"gold":80.}
+		state.cities.append({"id":i+1,"team":0,"name":"Town %d"%i,"c":1+i,"r":1,"economy":economy})
+	var city:Dictionary=state.cities[0]
+	var panel:=Market.new()
+	root.add_child(panel)
+	panel.size.x=420
+	panel.refresh(host,city)
+	panel.expand("food")
+	panel.choose("grapes")
+	var buttons:=panel.find_children("*","Button",true,false)
+	var ordered:=false
+	for b:Button in buttons:
+		if b.text==panel.tr("Order once"):
+			b.pressed.emit()
+			ordered=true
+			break
+	check(ordered and city.has("preferredImport") and city.preferredImport.key=="grapes","Order directly from a needs row")
+	panel.switch("orders")
+	panel.choose("wood")
+	panel.order(state.cities[1],true)
+	check(city.supplyAgreements.wood.target==12,"Standing agreement follows the target picker")
+	panel.switch("tax")
+	var selectors:=panel.find_children("*","OptionButton",true,false)
+	for i in selectors.size():selectors[i].item_selected.emit(i)
+	check(selectors.size()==4 and city.tradeTaxes.size()==4,"Four independent tax controls")
+	check(city.tradeTaxes.independent==0. and city.tradeTaxes.household==.05,"Callbacks bind the displayed category")
+	panel.switch("lines")
+	var toggle:CheckButton=panel.find_children("*","CheckButton",true,false)[0]
+	toggle.button_pressed=false
+	check(city.pausedLines.wine,"Winemaking can be turned off")
+	panel.switch("safety")
+	selectors=panel.find_children("*","OptionButton",true,false)
+	selectors[0].item_selected.emit(2)
+	selectors[1].item_selected.emit(3)
+	check(city.pantryReserve==4 and city.treasuryReserve==50,"Reserve controls bind separate floors")
+	panel.find_food()
+	check(panel.page=="orders" and panel.selected=="grapes","Find food takes a shortage to an actual offer")
+	panel.cancel("")
+	panel.cancel("wood")
+	check(city.supplyAgreements.is_empty() and not city.has("preferredImport"),"Cancel each order independently")
+	panel.refresh(host,state.cities[1])
+	check(panel.page=="needs" and panel.selected.is_empty(),"No stale order when changing towns")
+	for key:String in W.Needs.DATA.data.goods:
+		var token:=Art.texture(key)
+		check(token!=null and token.get_width()>0,"Missing token for "+key)
+	await process_frame
+	panel.free()
+	host.free()
+	print("MARKET_PANEL checks=%d failures=%d"%[checks,failures])
+	quit(1 if failures else 0)

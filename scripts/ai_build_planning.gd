@@ -152,6 +152,16 @@ func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Ar
  for type in BuildData.data.good_buildings:
   var d: Dictionary=BuildData.data.good_buildings[type]
   if d.get("deposit")!=null:resource_types[d.deposit]=type
+ if age>=1 and pop>=10 and Needs.food_total(stock)>=pop*1.2 and Economy.ready(city.economy,team,"market"):
+  var needs:=Needs.calculate(city,age)
+  if needs.fabrics.size()<int(needs.need.fabric):
+   add_candidate("tannery",193,TranslationServer.translate("Households need clothing materials"))
+   add_candidate("flax_farm",191,TranslationServer.translate("Grow flax for local weavers"))
+   if float(stock.get("flax",0))>=2:add_candidate("weaver",195,TranslationServer.translate("Weave the local flax harvest"))
+  if needs.luxuries.size()<int(needs.need.luxury):
+   add_candidate("pasture",184,TranslationServer.translate("Milk and cheese for the market"))
+   add_candidate("forester",178,TranslationServer.translate("Wild honey for the market"))
+   if age>=2:add_candidate("vegetable_garden",182,TranslationServer.translate("Regional crops for trade"))
  var trade:Dictionary=city.get("exchange",{})
  if not trade.is_empty() and float(trade.ledger.get("sales",0))>10.:
   var used:=0.

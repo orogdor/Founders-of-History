@@ -3247,7 +3247,8 @@ func _process(delta: float) -> void:
 				if view!=null:view.sync_buildings(city,DetailView.Period.campaign_age(game,int(city.team)))
 			if float(city.get("marketClock",0.))+city_delta>=60.:
 				var active_sites:=DistrictContexts.all_buildings(city)
-				CityNeeds.Access.produce(city,int(game.ages[city.team]),city_delta,active_sites,Economy.storage_limit(active_sites,"bread"))
+				CityNeeds.Access.produce(city,int(game.ages[city.team]),city_delta,active_sites,Economy.storage_limit(active_sites,"bread"),building_climate(city))
+				if int(city.team)>0:Merchants.review_trade(game,city,active_sites)
 			else:city.marketClock=float(city.get("marketClock",0.))+city_delta
 			CityNeeds.consume_luxuries(city,int(game.ages[city.team]),city_delta)
 			Production.apply_building_upgrades(game,city)

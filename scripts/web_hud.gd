@@ -598,8 +598,9 @@ func rebuild_stores(keys: Array) -> void:
 			var technology: String={"cloth":"guilds","wine":"commerce","jewelry":"bronze_crafts","spices":"city_trade","steel":"steelmaking"}.get(key,"")
 			if not technology.is_empty():path=UI+"tech/"+technology+".webp"
 		if ResourceLoader.exists(path):image.texture=load(path)
+		else:image.texture=preload("res://scripts/market_art.gd").texture(key)
 		grid.add_child(image)
-		var label:=Label.new();label.text="Toit" if key=="bread" else str(Economy.DATA.data.resource_names.get(key,key));label.size_flags_horizontal=Control.SIZE_EXPAND_FILL;grid.add_child(label)
+		var label:=Label.new();label.text="Toit" if key=="bread" else tr(str(Economy.DATA.data.resource_names.get(key,key)));label.size_flags_horizontal=Control.SIZE_EXPAND_FILL;grid.add_child(label)
 		var value:=Label.new();value.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;value.add_theme_font_override("font",ui_bold)
 		grid.add_child(value);stores_values[key]=value
 		var trend:=Label.new();trend.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;trend.custom_minimum_size.x=78;trend.add_theme_font_size_override("font_size",UiTheme.SMALL_FONT_SIZE)
@@ -609,6 +610,10 @@ func rebuild_stores(keys: Array) -> void:
 		var all:=Button.new();all.text="Kõik varud ›";all.custom_minimum_size.y=UiTheme.TOUCH_MIN
 		all.pressed.connect(func():stores_panel.visible=false;host.show_resource_details())
 		stores_body.add_child(all)
+		var orders:=preload("res://scripts/ui_action_art.gd").medal("parcel",tr("Supplies"),func():
+			stores_panel.visible=false
+			dock_menu.open_market("orders"),false,false)
+		stores_body.add_child(orders)
 	legacy_panel.position=Vector2(260,77)*ui_scale
 	legacy_panel.size.x=430*ui_scale
 

@@ -1,5 +1,6 @@
 extends VBoxContainer
 
+const Goods=preload("res://scripts/market_art.gd")
 const W=preload("res://scripts/world_merchants.gd")
 const Policy=preload("res://scripts/trade_policy.gd")
 const Access=preload("res://scripts/market_access.gd")
@@ -110,7 +111,8 @@ func show_needs()->void:
 			for item:String in (["grain","bread","flour"] if key=="cereal" else [key]):
 				var good:=Button.new()
 				good.text=caption(item)
-				Art.decorate(good,Art.good(item),24)
+				Art.decorate(good,Art.good(item),28)
+				good.icon=Goods.texture(item)
 				good.custom_minimum_size=Vector2(good.get_minimum_size().x+32,38)
 				good.pressed.connect(choose.bind(item))
 				options.add_child(good)
@@ -151,7 +153,7 @@ func show_orders()->void:
 	for key:String in W.Economy.DATA.data.resource_names:
 		if key in ["gold","power"]:continue
 		if Access.DATA.data.goods.has(key) and not Access.eligible(key,age):continue
-		Art.add_choice(goods,Art.texture(Art.good(key)),caption(key))
+		Art.add_choice(goods,Goods.texture(key),caption(key))
 		goods.set_item_metadata(goods.item_count-1,key)
 		if key==selected:goods.select(goods.item_count-1)
 	goods.item_selected.connect(func(i):choose(str(goods.get_item_metadata(i)) if i else ""))
@@ -245,11 +247,21 @@ func show_lines()->void:
 		var line:Array=Access.LINES[product]
 		var row:=HBoxContainer.new()
 		body.add_child(row)
-		var active:=W.buildings(city).any(func(b):return b.type==line[1] and Access.open(b))
+		var picture:=TextureRect.new()
+		picture.texture=Goods.texture(product)
+		picture.custom_minimum_size=Vector2(36,36)
+		picture.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		row.add_child(picture)
+		var workshops:=Access.works(product)
+		var labels:PackedStringArray=[]
+		for building:String in workshops:labels.append(tr(str(W.Economy.DATA.data.buildings[building].name)))
+		var active:=W.buildings(city).any(func(b):return b.type in workshops and Access.open(b))
 		var label:=Label.new()
 		label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-		label.text="%d %s → %s · %s"%[line[2],caption(line[0]),caption(product),tr(str(W.Economy.DATA.data.buildings.get(line[1],{}).get("name",line[1])))]
+		label.text="%d %s → %s · %s"%[line[2],caption(line[0]),caption(product)," / ".join(labels)]
+		var held:=W.city_stock(city)
+		label.text+=" · "+tr("%.1f in, %.1f out")%[held.get(line[0],0),held.get(product,0)]
 		if not active:label.modulate=Color("aaa89e")
 		row.add_child(label)
 		var toggle:=CheckButton.new()
@@ -266,12 +278,16 @@ func show_safety()->void:
 	var sites:=W.buildings(city)
 	var beds:=W.Economy.housing_capacity(sites)
 	var supply:=tr("Food %.1f min · water %.1f min · housing %d / %d")%[needs.food_minutes,needs.water_minutes,realm.pop,beds]
+	if needs.waterFetch:
+		supply=tr("Food %.1f min · water carried home · housing %d / %d")%[needs.food_minutes,realm.pop,beds]
 	note(supply,true)
 	if int(city.team)!=0:return
 	var emergency:=CheckButton.new()
 	emergency.text=tr("Buy spare food from local families")
 	emergency.button_pressed=city.get("localFoodOrders",false)
-	emergency.toggled.connect(func(on):city.localFoodOrders=on)
+	emergency.toggled.connect(func(on):
+		city.localFoodOrders=on
+		draw_page.call_deferred())
 	body.add_child(emergency)
 	if emergency.button_pressed:
 		note(tr("A staffed market buys up to the reserve, at least two minutes of meals. Last minute · %.1f meals")%city.get("localFoodBought",0))

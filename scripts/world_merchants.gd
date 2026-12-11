@@ -564,6 +564,21 @@ static func receive(state: Dictionary,cargo: Dictionary) -> void:
 	if cargo.goods.is_empty():state.shipments.erase(cargo)
 	else:cargo.status="Ootab vaba laoruumi"
 
+# Includes public markets that have no resident merchant family.
+static func review_trade(state:Dictionary,city:Dictionary,sites:Array)->void:
+	if int(city.team)==0 or int(state.ages[city.team])<1:return
+	var stock:=city_stock(city)
+	if float(state.time)>=float(city.get("nextTollReview",0)):
+		var flow:=0.
+		var period:=floori(float(state.time)/120.)
+		for row:Dictionary in city.get("tradeHistory",[]):
+			if period-int(row.slot)<7:flow+=float(row.amount)
+		Taxes.review(city,flow,float(stock.get("gold",0)))
+		city.nextTollReview=float(state.time)+900.
+	if city.economy.realms[city.team].pop<14 or float(stock.get("wood",0))<45.:return
+	for site:Dictionary in sites:
+		if site.type=="dock" and not site.get("harborOffice",false) and Ports.upgrade(city,site):return
+
 static func tick(state: Dictionary,dt: float,find_path: Callable,can_traverse: Callable,cells: Array=[],distances: PackedInt32Array=PackedInt32Array(),after_trade: Callable=Callable(),before_receive: Callable=Callable(),receive_other: Callable=Callable()) -> void:
 	if not state.has("shipments"):state.shipments=[]
 	state.tradeClock=float(state.get("tradeClock",0))+dt

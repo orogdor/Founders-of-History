@@ -214,6 +214,33 @@ func relief()->void:
 	var at:=preload("res://scripts/settlement_rules.gd").hall_site(band,Vector2.ZERO,[],func(x,z):return x>=27 and z<=-15,[])
 	check(at.is_finite() and at.x>=31 and at.y<=-19,"Settlement can use the far side of the legal area")
 
+func regions()->void:
+	var city:=town(1)
+	var stock:=W.city_stock(city)
+	var works:Array=city.economy.buildings
+	works.append(building("farm"))
+	works.append(building("pasture"))
+	works.append(building("forester"))
+	works.append(building("trading_post"))
+	Access.produce(city,1,120.,works,300.,"cold")
+	check(stock.has("nuts") and not stock.has("bananas"),"Cold regions harvest nuts")
+	check(stock.get("mead",0)>0 and stock.get("cheese",0)>0,"Bronze makers use accessible workshops")
+	Access.produce(city,1,120.,works,300.,"monsoon")
+	check(stock.get("bananas",0)>0,"Tropical bananas are regional")
+	var state:=game()
+	state.ages.append(1)
+	city.team=1
+	city.economy.realms.append(city.economy.realms[0])
+	city.economy.realms[1].pop=25.
+	stock.wood=50.
+	stock.plank=12.
+	stock.stone=10.
+	var dock:=building("dock")
+	works.append(dock)
+	W.review_trade(state,city,works)
+	check(dock.get("harborOffice",false) and stock.wood==32.,"AI invests in a staffed dock")
+	check(city.tradeTaxes.size()==4 and city.tradeTaxes.independent<.05,"A quiet AI town attracts travelling merchants")
+
 func _initialize()->void:
 	households()
 	visits()
@@ -221,5 +248,6 @@ func _initialize()->void:
 	freight()
 	protected_stocks()
 	relief()
+	regions()
 	print("TRADE_NETWORK %d checks, %d failures"%[checks,failures])
 	quit(1 if failures else 0)

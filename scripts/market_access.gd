@@ -4,6 +4,8 @@ const DATA=preload("res://data/city_needs.json")
 const ECONOMY=preload("res://data/economy.json")
 const Taxes=preload("res://scripts/trade_policy.gd")
 const WINDOW:=150.
+# Small-scale alternatives precede dedicated industrial facilities.
+const EARLY_WORKS:={"mead":"trading_post","cheese":"pasture","wine":"trading_post"}
 const CATEGORIES:=["food","fabric","luxury"]
 const CEREALS:=["bread","grain","flour"]
 const EXTRAS:=["pottery","jewelry","perfume","electronics"]
@@ -13,6 +15,11 @@ const LINES:={
 	"cotton_cloth":["cotton","weaver",2.], "sugar":["cane","mill",2.],
 	"cacao_drink":["cocoa","inn",2.],"jewelry":["amber","jeweler",2.]
 }
+
+static func works(product:String)->Array:
+	var sites:=[LINES[product][1]]
+	if EARLY_WORKS.has(product):sites.append(EARLY_WORKS[product])
+	return sites
 
 static func eligible(key:String,age:int)->bool:
 	return key=="cereal" or key=="pottery" or int(DATA.data.goods.get(key,{}).get("age",99))<=age
@@ -75,7 +82,7 @@ static func tick(city:Dictionary,age:int,dt:float,snapshot:Dictionary)->void:
 
 # Small regional harvests and secondary processing lines. Run once per
 # simulation minute, independent of which settlement is on screen.
-static func produce(city:Dictionary,age:int,dt:float,buildings:Array,capacity:float)->void:
+static func produce(city:Dictionary,age:int,dt:float,buildings:Array,capacity:float,climate:="")->void:
 	city.marketClock=float(city.get("marketClock",0.))+dt
 	if city.marketClock<60.:return
 	var cycles:=floori(city.marketClock/60.)
@@ -87,17 +94,19 @@ static func produce(city:Dictionary,age:int,dt:float,buildings:Array,capacity:fl
 	var stock:Dictionary=realm.resources
 	var belt:=absf(float(city.get("r",0))/maxf(1,preload("res://scripts/campaign_grid.gd").ROWS-1)-.5)
 	var region:=posmod(int(city.get("c",0)),3)
-	var orchard:="nuts" if belt>.30 else ("bananas" if belt<.12 else "grapes")
-	var products:Dictionary={"forester":"honey","farm":orchard,"orchard":["dates","olives","grapes"][region],"pasture":"milk"}
-	if belt>.30:products.quarry="amber"
-	if belt<.26:
+	if climate.is_empty():climate="cold" if belt>.30 else ("monsoon" if belt<.12 else "temperate")
+	var harvest:={"cold":"nuts","dry":"dates","monsoon":"bananas","wet":"honey","temperate":"grapes"}
+	var orchard:={"cold":"nuts","dry":"olives","monsoon":"bananas","wet":"grapes","temperate":["olives","grapes","nuts"][region]}
+	var products:Dictionary={"forester":"honey","farm":harvest.get(climate,"grapes"),"orchard":orchard.get(climate,"grapes"),"pasture":"milk"}
+	if climate=="cold":products.quarry="amber"
+	if climate in ["monsoon","dry","wet"]:
 		products.vegetable_garden=["pepper","ginger","cotton"][region]
 		products.spice_garden=["cloves","cinnamon","cane"][region]
 		products.coffee_farm="tea"
 	for building:String in products:
 		var good:String=products[building]
 		if not shops.has(building) or not eligible(good,age):continue
-		var add:=minf(24.-float(stock.get(good,0)),float(shops[building])*cycles)
+		var add:=minf(24.-float(stock.get(good,0)),float(shops[building])*cycles*(2. if good in ["grapes","milk","honey","olives"] else 1.))
 		if good in ECONOMY.data.food_keys:
 			var used:=0.
 			for food:String in ECONOMY.data.food_keys:used+=float(stock.get(food,0))
@@ -105,12 +114,15 @@ static func produce(city:Dictionary,age:int,dt:float,buildings:Array,capacity:fl
 		if add>0:stock[good]=float(stock.get(good,0))+add
 	for product:String in LINES:
 		var line:Array=LINES[product]
-		if not shops.has(line[1]) or not eligible(product,age) or city.get("pausedLines",{}).get(product,false):continue
+		if not eligible(product,age) or city.get("pausedLines",{}).get(product,false):continue
+		var workplaces:=0
+		for site:String in works(product):workplaces+=int(shops.get(site,0))
+		if workplaces==0:continue
 		var material:String=line[0]
 		var keep:=maxf(1.,realm.pop*.1) if material in ECONOMY.data.food_keys else 0.
 		keep=maxf(keep,float(stock.get(material,0))-Taxes.export_limit(city,material))
-		var count:=minf(16.-float(stock.get(product,0)),minf(cycles*float(shops[line[1]]),floorf((float(stock.get(material,0))-keep)/line[2])))
-		if product in ECONOMY.data.food_keys:
+		var count:=minf(16.-float(stock.get(product,0)),minf(cycles*float(workplaces),floorf((float(stock.get(material,0))-keep)/line[2])))
+		if product in ECONOMY.data.food_keys and material not in ECONOMY.data.food_keys:
 			var held:=0.
 			for food:String in ECONOMY.data.food_keys:held+=float(stock.get(food,0))
 			count=minf(count,capacity-held)

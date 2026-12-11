@@ -179,7 +179,7 @@ static func allocate(state: Dictionary,city: Dictionary) -> void:
 	for e in entries:
 		if not e.builder and e.b.get("type","") in ["hunter","fisher","bakery"] and not str(e.b.get("status","")).to_lower().contains("pole ligipääsetavat") and not str(e.b.get("status","")).to_lower().contains("maardla puudub"):food_source=true;break
 	var jobs: Dictionary=city.get("basicJobs",{"berries":1,"wood":1,"stone":1})
-	var berries_first := (food_critical and not food_source) or Policy.priority(city)=="supplies"
+	var berries_first := (food_critical and (not food_source or float(realm.pop)*.6>Needs.food_total(stock))) or Policy.priority(city)=="supplies"
 	var emergency:=minf(1,minf(budget*0.4,maxf(0,float(jobs.get("berries",1))))) if berries_first else 0.0
 	var remaining:=budget-emergency
 	for e in entries:

@@ -266,3 +266,27 @@ msgstr "Osta peredelt toidu ülejääki"
 
 msgid "A staffed market buys up to the reserve, at least two minutes of meals. Last minute · %.1f meals"
 msgstr "Töötajatega turg ostab toitu kuni määratud varuni, vähemalt kaheks minutiks. Viimasel minutil osteti %.1f toidukorda."
+
+msgid "Food %.1f min · water carried home · housing %d / %d"
+msgstr "Toitu %.1f min · vesi tuuakse koju · elukohti %d / %d"
+
+msgid "%.1f in, %.1f out"
+msgstr "toorainet %.1f, toodet %.1f"
+
+msgid "Households need clothing materials"
+msgstr "Peredel napib rõivamaterjale"
+
+msgid "Grow flax for local weavers"
+msgstr "Kasvata kohalikele kangrutele lina"
+
+msgid "Weave the local flax harvest"
+msgstr "Koo kohalikust linast kangast"
+
+msgid "Milk and cheese for the market"
+msgstr "Piim ja juust turule"
+
+msgid "Wild honey for the market"
+msgstr "Metsamesi turule"
+
+msgid "Regional crops for trade"
+msgstr "Piirkondlik saak kaubanduseks"
