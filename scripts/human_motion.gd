@@ -234,6 +234,10 @@ var head_yaw:=0.0
 var head_pitch:=0.0
 const HEAD_LIMIT:=0.95
 const PACED:=["walk","jog","sprint"]
+## Pilk ringi: seisja (ootamas, istumas, valvamas, söömas) vaatab aeg-ajalt kõrvale ja tagasi,
+## valvur laiemalt; kõndija heidab vahel pilgu kõrvale. Töö ajal vaadatakse tööd (pea otse).
+const GLANCE_ACTIONS:={"":0.6,"idle":0.6,"sit":0.55,"rest":0.5,"wait":0.65,"waiting":0.65,"eat":0.4,"guard":0.9,"talk":0.35,"bench":0.5}
+var current_action:=""
 ## Löögiheli: tegevused ja klipid ning löögi hetk klipi pikkuse osana (impact=true sel kaadril).
 const IMPACT_ACTIONS:=["chop","mine","build","forge","dress_stone"]
 const IMPACT_CLIPS:={"chop":0.60,"activity_mine":0.64,"activity_forge":0.62,"activity_dress_stone":0.61}
@@ -241,6 +245,7 @@ const STRIDES:={"walk_carry":2.1,"sneak":1.65,"jog":3.35,"sprint":4.3}
 
 func apply(model: Node,time: float,moving: bool,action: String="",work_rate:=1.0,metres: float=-1.0,support:=Callable()) -> void:
 	var dt:=0.0 if turn_time==null else clampf(time-float(turn_time),0,0.5)
+	current_action=action
 	# Kaugvaate säästmine: kaugel olev inimene arvutab liigutuse harvem (aeg liigub edasi sama
 	# kiiresti, ainult kaadrite vahel jääb asend paigale). Pööre on igal kaadril sujuv.
 	if model is Node3D and skip_far_frame(model as Node3D):
@@ -315,6 +320,7 @@ func accent(model: Node3D,skeleton: Skeleton3D,moving: bool,dt:=1.0/30.0) -> voi
 			want_yaw=clampf(atan2(local.x,local.z),-HEAD_LIMIT,HEAD_LIMIT)
 			want_pitch=clampf(atan2(local.y-1.0,flat),-0.35,0.3)   # silmad ~1 m kõrgusel mudeli ühikutes
 			if absf(atan2(local.x,local.z))>2.3:want_yaw=0.0   # selja taga: ei väänata kaela
+	if look_point==null and turn_time!=null:want_yaw=glance(float(turn_time),moving)
 	var follow:=1.0-exp(-clampf(dt,0.0,0.2)*5.0)
 	head_yaw=lerpf(head_yaw,want_yaw,follow);head_pitch=lerpf(head_pitch,want_pitch,follow)
 	var look:=clampf(pending*0.55+head_yaw,-HEAD_LIMIT,HEAD_LIMIT)
@@ -340,6 +346,19 @@ func accent(model: Node3D,skeleton: Skeleton3D,moving: bool,dt:=1.0/30.0) -> voi
 		var local:=Basis(skeleton.get_bone_pose_rotation(t[0]))
 		var spin:=g.inverse()*Basis(t[1],t[2])*g
 		skeleton.set_bone_pose_rotation(t[0],(local*spin).orthonormalized().get_rotation_quaternion())
+
+## Pilgu suund keha suhtes (rad), kui kedagi kindlat ei vaadata: iga 4,5–7 s järel üks pilk
+## kõrvale (1,5–3 s), siis tagasi otse. Igaühel oma rütm (faasi järgi).
+func glance(time: float,moving: bool) -> float:
+	var reach: float=0.3 if moving else float(GLANCE_ACTIONS.get(current_action,-1.0))
+	if reach<=0.0:return 0.0
+	var period:=4.5+fposmod(phase*7.3,2.5)
+	var t:=time+phase*13.0
+	var round_:=floori(t/period);var u:=fposmod(t,period)/period
+	var side:=1.0 if posmod(hash(round_)+int(phase*100.0),2)==0 else -1.0
+	var amount:=reach*(0.45+0.55*float(posmod(hash(round_*7+3),100))/100.0)
+	if moving and posmod(round_,3)!=0:return 0.0   # kõndija vaatab harvem kõrvale
+	return side*amount*smooth_ease(0.15,0.25,u)*(1.0-smooth_ease(0.55,0.68,u))
 
 func animate_pose(model: Node,skeleton: Skeleton3D,time: float,moving: bool,action: String,work_rate: float,metres: float) -> void:
 	if model.has_meta("human_player"):

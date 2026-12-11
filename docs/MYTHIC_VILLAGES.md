@@ -86,6 +86,19 @@ training dummy in orc villages, trap stakes around goblin camps.
 
 All of this is visual. Resources, raids and saves are unchanged.
 
+### Movement and gaze
+
+`scripts/mythic_villager_motion.gd` makes how residents move more natural. The day plan stays the same.
+
+- **Pace.** Each resident has an individual pace (±12 %). They speed up from a standstill, brake before the destination, and the walk clip plays at the actual speed, so the feet do not slide.
+- **Spacing.** A walking resident keeps about a metre from others instead of walking through them.
+- **Pauses.** On arrival a resident stands for 0.8–2.2 s before starting work. Someone who was sitting gets up (0.7 s) before walking off.
+- **Gaze around the fire.** One resident at a time is the speaker (the role changes every 5.5 s), and the listeners look at the speaker. The speaker looks at the listeners in turn.
+- **Other gaze.** A walking resident sometimes glances at someone passing nearby. A resident who has just stopped looks around. During work the head stays on the task.
+- **Implementation.** The neck and head are turned after the animation: in the village, the animation is advanced manually so the order is fixed. When a resident leaves village life (alert, raid, migration, death), the animation runs automatically again.
+
+Tests: `tests/mythic_villager_motion.gd` (pace, acceleration, spacing, pauses, gaze, head turn on an orc model) and `tests/mythic_village_behaviour.gd` (a real world with an orc and a goblin village; `-- <dir>` writes pictures).
+
 Godot regression: `godot --headless -s tests/mythic_villages.gd`; related:
 `tests/mythic_world.gd`, `tests/mythic_campaign.gd`,
 `tests/mythic_village_view.gd`, `tests/mythic_activity_schedule.gd` (every

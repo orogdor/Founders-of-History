@@ -451,8 +451,9 @@ const SOLDIER_REST_BONES:=["spine_02","clavicle_l","clavicle_r"]
 
 ## Sõduri seis (battle_view: idle/walk/run/attack/hit/death/brace/shield_wall) -> liigutusteegi klipp jalgadele.
 ## Ülakeha ja relvad tulevad sõduri enda liigutusest. Tühi vastus: kogu keha (ka jalad) järgib
-## sõduri enda liigutust (surm, kükis kilbimüür ja odasein), et keha ja relv kukuksid/laskuksid koos.
-const SOLDIER_FULL_BODY:=["death","brace","shield_wall","dismounted","dismounted_attack"]
+## sõduri enda liigutust (surm, kükis kilbimüür ja odasein, relvaliigutused "combat"), et keha ja relv
+## kukuksid, laskuksid ja lööksid koos.
+const SOLDIER_FULL_BODY:=["death","brace","shield_wall","dismounted","dismounted_attack","combat"]
 static func soldier_clip(kind: String,state: String,seed: int) -> String:
 	if state in SOLDIER_FULL_BODY:return ""
 	if state in ["walk"]:return "walk"
@@ -483,7 +484,8 @@ static func follow_soldier(model: Node3D,dt:=0.0,metres: float=-1.0) -> void:
 		var stride: float=motion_script.STRIDES.get(clip,motion_script.STRIDE_METRES)
 		# askelpikkus kiiruse järgi (jalad ei libise); paigal seistes aeg mänguajast
 		player.advance(metres*player.current_animation_length/stride if metres>=0 and clip in ["walk","jog","walk_formal"] else dt)
-		if model.find_child("SoldierGear",true,false)==null:return   # relvi pole (nt maakuulaja): kogu keha liigutusteegist
+		# relvi pole (nt maakuulaja): kogu keha liigutusteegist; uue relvaga (weapon_arsenal) sõdur järgib luustikku
+		if model.find_child("SoldierGear",true,false)==null and not model.has_meta("arsenal"):return
 		var sk: Skeleton3D=rig.skeleton
 		for name in SOLDIER_REST_BONES:
 			var b:=sk.find_bone(name)
