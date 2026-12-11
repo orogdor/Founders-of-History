@@ -363,3 +363,10 @@ Lahinguväli sai juurde välimuse muudatusi (`docs/WEAPONS.md`, osa „Lahinguv�
 - Parandatud viga: kaitseliigutus ei katkesta enam rünnakut.
 
 Kontrolliti testidega `battle_live_view` (keskajal ja püssirohuajastul: 13–14 maha kukkunud relva ja kuni 96 suitsupahvakut), `weapon_showcase` ning rivihoiakute ja võidurõõmu piltidega. Androidis ega suure armeega ei ole jõudlust mõõdetud.
+
+Inimeste linnas on nüüd koduloomad (`scripts/town_animals.gd`, `docs/TOWN_ANIMALS.md`). Need on ainult välimuses: toitu ega majandust ei mõjuta ja salvestusse ei lähe.
+
+- Pronksiajast alates nokivad majade hoovides kanad. Kui inimene tuleb lähedale, pagevad nad tiibu lehvitades. Öösel on kanad kanalas.
+- Umbes igal kolmandal majal lebab ukse ees koer. Ta tõuseb möödujat vaatama ja käib vahel hoovis ringi.
+
+Kontrolliti testiga `town_animals` (rauaaja salvestusest avati mängija linn) ja pildiga. Uus mõõteproov `street_usage` näitab, kui suur osa kõndimisest toimub tallatud tänaval ja kui kaugel on hoonete uksed lähimast tänavast.
