@@ -352,6 +352,15 @@ Orkide, goblinite ja trollide külaelu sai juurde tegevusi ja igale tegevusele o
 
 Mängu välimust parandati kümnes kohas (`docs/VISUAL_POLISH.md`), kõik ainult välimuses. Lisandusid vihm ja lumi: neid juhib sama ilmakell, mis pilvisust; kõrbes ei saja ja külmas kliimas tuleb lund. Vihmaga on valgus hallim, tuul tugevam, maa ja teed märjad ja läikivad, tekivad lombid ning vee- ja lombipinnal vihmaringid. Lisandusid ka kuldse tunni soe valgus, ajastu värvitoon, pehme kuma ja serva tumendus. Rohust käivad üle tuulepuhangu lained. Orkide, goblinite ja trollide laagrilõkked valgustavad öösel ümbrust; olendite käed ripuvad seistes ja kõndides keha kõrval ning nende tööriistad on kujuga. Varajastest valmis majadest tõuseb kolde suits. Lahingus tõstavad sõdurid tolmu, nooled jäävad maasse ja tabatud sõdur nihkub löögist eemale. Kaugelt nähtav metsaalune on laigulisem ja kaugeid inimesi uuendatakse harvem. Ilma mõju mängureeglitele pole otsustatud ega lisatud. Kontrolliti uue prooviga `tests/beauty_details.gd` ja varasemate proovidega `landscape_lighting`, `woodland_ground_pigment`, `scenic_landscape`, `landscape_sky_modes`, `mythic_villages`, `mythic_village_view`, `mythic_activity_schedule`, `human_routines`, `human_animations`, `hc_soldier_motion`, `battle_fallen` ja `battle_live_view`. Enne ja pärast pildid tehti samast salvestusest prooviga `tests/beauty_capture.gd`, tarkvaralise renderdajaga. Graafikakaardi kulu Androidis ja Windowsis ei ole mõõdetud.
 
+Detailvaade sai juurde elumärke (`scripts/ambient_life.gd`, `docs/MAP_LIFE.md`). Kõik on ainult välimuses: simulatsiooni ega salvestust see ei mõjuta ning midagi ei saa jahtida.
+
+- Päeval lendavad kevadel ja suvel kuival maal liblikad.
+- Suveöödel helendavad jaaniussid.
+- Päeval keerleb maastiku kohal linnuparv.
+- Sügavamas vees hüppavad kalad ja vette jäävad laiuvad ringid.
+
+Vihmaga, külmas kliimas, kõrbes ja merel putukaid ei ole. Külma kliima talvel kalad ei hüppa. Kontrolliti testiga `ambient_life`: päris maailmas avati jõeruut ning kontrolliti suvepäeva, suveööd, talve, liblikate kuival maal paiknemist ja kalade hüppeid vees. Lisaks tehti pildid. Androidis ei ole jõudlust mõõdetud.
+
 Metsikud koletised elavad nüüd oma pesa ümber loomulikumalt (`scripts/mythic_beast_life.gd`, `docs/MYTHIC_BEASTS.md`). Kõik muudatused on ainult välimuses: simulatsiooni rünnakud, häired ja ulukivarud jäävad samaks. Saagiks on jänes, kes on olemas ainult vaates.
 
 - Hundikari puhkab päeval koopa ees pikali. Üks hunt valvab ja noored mängivad.
