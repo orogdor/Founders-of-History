@@ -76,4 +76,10 @@ godot --headless --path . -s tests/battle_live_view.gd
 godot --path . --resolution 1600x900 -s tests/weapon_showcase.gd -- out/relvad
 ```
 
+Video kõigist liigutustest (Godot Movie Maker, 30 kaadrit sekundis, seejärel `ffmpeg` H.264):
+
+```sh
+godot --path . --resolution 1280x720 --fixed-fps 30 --write-movie out/relvad.avi -s tests/weapon_video.gd -- all 6.5
+```
+
 `battle_live_view` loetleb lahingus mängitud relvaliigutused (`RELVALIIGUTUSED`) ja annab vea, kui ühtegi rünnakut või kaitset ei mängitud. `FOH_BATTLE_KINDS="0:infantry=man_at_arms,1:infantry=halberdier"` vahetab proovilahingus väeliigid, et näha teisi relvi.
