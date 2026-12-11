@@ -119,6 +119,8 @@ func run() -> void:
 			if family=="bow" and poses[i][0]=="attack":
 				var window: Array=Moves.NOCK_WINDOWS[poses[i][1]];Arsenal.hold(m,"nock",at>=float(window[0]) and at<float(window[1]))
 			if Humans.is_dressed_soldier(m):Humans.follow_soldier(m,0.0)
+		await process_frame
+		for m in models:Arsenal.update_string(m)
 		if rendering:
 			var mounted: bool=Arsenal.LOADOUTS[kind].get("mounted",false)
 			var wide:=spacing(family,kind)*6.0

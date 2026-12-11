@@ -768,6 +768,7 @@ func follow_soldiers(dt:=0.0) -> void:
     if metres>4.0:metres=-1.0
    soldier_steps[key]=here
    Humans.follow_soldier(model,dt,metres)
+   Arsenal.update_string(model)
 
 func ground_hit(screen: Vector2) -> Variant:
  var ray_origin: Vector3=host.camera.project_ray_origin(screen);var ray_direction: Vector3=host.camera.project_ray_normal(screen)

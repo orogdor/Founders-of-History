@@ -181,16 +181,53 @@ static func attach_near(model: Node3D,detail_distance: float) -> void:
 			(node as GeometryInstance3D).visibility_range_begin=detail_distance;parts.append(node)
 		parts.append(mi);nodes[slot]=parts
 	model.set_meta("arsenal_near",true)
+	if family(str(kit.ranged))=="bow" and nodes.has("ranged") and nodes.has("nock"):
+		add_string(model,(nodes.ranged as Array).back(),(nodes.nock as Array).back(),detail_distance)
 	var mode:=str(model.get_meta("arsenal_mode",""));model.set_meta("arsenal_mode","");show_mode(model,mode)
 
 ## Nahastuseta relvavõrk (käe kinnituse jaoks), sama kuju ja asend käe suhtes.
 static func static_mesh(id: String,hand: String) -> ArrayMesh:
 	var key:="%s:static:%s" % [id,hand]
 	if not meshes.has(key):
-		var b:=Builder.new(true)
+		var b:=Builder.new(true);b.loose_string=true
 		build(b,id)
 		meshes[key]=b.commit(grip_transform(1.0,hand),false)
+		if not b.tips.is_empty():
+			var grip:=grip_transform(1.0,hand)
+			meshes[key].set_meta("string_tips",[grip*(b.tips[0] as Vector3),grip*(b.tips[1] as Vector3)])
 	return meshes[key]
+
+## Vibunöör lähivaates: otsad vibu otstes, tõmbel noole sabas (uuendatakse igal kaadril).
+static var string_material: StandardMaterial3D
+static func add_string(model: Node3D,bow: MeshInstance3D,arrow: MeshInstance3D,detail_distance: float) -> void:
+	if not bow.mesh.has_meta("string_tips"):return
+	if string_material==null:
+		string_material=StandardMaterial3D.new();string_material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+		string_material.albedo_color=Color("d8d0bc")
+	var line:=MeshInstance3D.new();line.name="BowString";line.top_level=true;line.mesh=ImmediateMesh.new()
+	line.material_override=string_material;line.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	line.visibility_range_end=detail_distance;line.custom_aabb=AABB(Vector3(-2,-2,-2),Vector3(4,4,4))
+	model.add_child(line)
+	var nock:=grip_transform(1.0,"R")*Vector3(0,0,-0.01)
+	model.set_meta("arsenal_string",{"line":line,"bow":bow,"arrow":arrow,"nock":nock})
+
+static func update_string(model: Node3D) -> void:
+	if not model.has_meta("arsenal_string"):return
+	var info: Dictionary=model.get_meta("arsenal_string")
+	var line: MeshInstance3D=info.line;var bow: MeshInstance3D=info.bow
+	if not is_instance_valid(line) or not is_instance_valid(bow):return
+	line.visible=bow.is_visible_in_tree()
+	if not line.visible:return
+	var tips: Array=bow.mesh.get_meta("string_tips")
+	var top:=bow.global_transform*(tips[0] as Vector3);var bottom:=bow.global_transform*(tips[1] as Vector3)
+	var arrow: MeshInstance3D=info.arrow
+	var middle:=(top+bottom)*0.5
+	if is_instance_valid(arrow) and arrow.is_visible_in_tree():middle=arrow.global_transform*(info.nock as Vector3)
+	line.global_transform=Transform3D.IDENTITY
+	var mesh: ImmediateMesh=line.mesh;mesh.clear_surfaces()
+	mesh.surface_begin(Mesh.PRIMITIVE_LINES)
+	for p in [top,middle,middle,bottom]:mesh.surface_add_vertex(p)
+	mesh.surface_end()
 
 ## Relv, mida sõdur hetkel kasutab.
 static func current(model: Node3D) -> String:
@@ -510,7 +547,9 @@ static func bow(b: Builder,half: float,bend: float,recurve: float,color: Color,t
 	b.arc(pts,thick,color,true)
 	b.band(-0.07,0.07,thick+0.006,LEATHER,Vector3.UP)
 	var top: Vector3=pts[12];var bottom: Vector3=pts[0]
-	b.arc([top,Vector3(0,0,top.z-0.02),bottom],0.0022,BONE)
+	b.tips=[top,bottom]
+	# lähivaates joonistatakse vibunöör eraldi (tõmbub noolega kaasa), kaugel on see võrgu osa
+	if not b.loose_string:b.arc([top,Vector3(0,0,top.z-0.02),bottom],0.0022,BONE)
 
 static func gun(b: Builder,barrel: float,bore: float,stock: float,match_lock: bool,bayonet: bool) -> void:
 	b.shaft(-0.02,barrel,bore+0.004,bore+0.002,IRON,true)
@@ -538,6 +577,8 @@ static func gun(b: Builder,barrel: float,bore: float,stock: float,match_lock: bo
 class Builder:
 	static var cache: Dictionary={}
 	var detail: bool
+	var loose_string:=false
+	var tips: Array=[]
 	var offset:=Vector3.ZERO
 	var parts:=[{"v":[],"n":[],"c":[]},{"v":[],"n":[],"c":[]}]
 	func _init(fine: bool) -> void:detail=fine
