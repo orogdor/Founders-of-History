@@ -13,14 +13,14 @@ static func baked() -> bool:
 		if data is Dictionary:surfaces=data
 	return not surfaces.is_empty()
 
-static func height_for(texture: Texture2D) -> Texture2D:
+static func height_for(texture: Texture2D,previous_path: String="") -> Texture2D:
 	if texture==null or not baked():return null
-	var keys: Array=surfaces.get(texture.resource_path,[])
+	var keys: Array=surfaces.get(texture.resource_path,surfaces.get(previous_path,[]))
 	return load(keys[0]) as Texture2D if not keys.is_empty() else null
 
-static func bind(material: BaseMaterial3D) -> void:
+static func bind(material: BaseMaterial3D,previous_path: String="") -> void:
 	if material.albedo_texture==null or material.heightmap_texture!=null or not baked():return
-	var keys: Array=surfaces.get(material.albedo_texture.resource_path,[])
+	var keys: Array=surfaces.get(material.albedo_texture.resource_path,surfaces.get(previous_path,[]))
 	if keys.is_empty():return
 	material.heightmap_texture=load(keys[0])
 	material.heightmap_enabled=material.heightmap_texture!=null and not material.uv1_triplanar and material.transparency==BaseMaterial3D.TRANSPARENCY_DISABLED
@@ -32,8 +32,8 @@ static func bind(material: BaseMaterial3D) -> void:
 		material.normal_enabled=material.normal_texture!=null
 		material.normal_scale=0.48
 
-static func bind_shader(material: ShaderMaterial,texture: Texture2D,parameter: StringName) -> void:
-	var depth:=height_for(texture)
+static func bind_shader(material: ShaderMaterial,texture: Texture2D,parameter: StringName,previous_path: String="") -> void:
+	var depth:=height_for(texture,previous_path)
 	if depth!=null:
 		material.set_shader_parameter(parameter,depth)
 		material.set_shader_parameter("has_detail_height",true)

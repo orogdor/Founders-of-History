@@ -42,13 +42,10 @@ const OUTFIT_TEX:={
 ## Materjalid, mis kasutavad teise materjali variandi numbrit (värvid klapivad).
 const OUTFIT_TEX_LINK:={"wool_hem":"wool","bronze_disc":"bronze","linen_hem":"linen"}
 const SHIELD_MATERIALS:=["shield_round","aspis"]
-## Tekstuuride keskmine värv: soovitud naha-/juuksevärv jagatakse sellega.
-const HAIR_REF:=Color(0.556,0.560,0.546)
 ## Mängu valgus (ACES) teeb naha heledamaks kui HumanCreatoris: toon veidi tumedamaks.
 const FACE_MARKS={"male":preload("res://assets/people/hc/base/face_marks_male.png"),"female":preload("res://assets/people/hc/base/face_marks_female.png")}
 const SKIN_GAIN:=0.8
 const SKIN_TONES:=["#dcae8d","#d9a988","#cf9c7b","#c48d6a","#b57d5c","#a8704f","#8a5538"]
-const HAIR_GAIN:=0.8
 const HAIR_COLORS:=["#151110","#2a1d15","#3f2a1c","#5c3f27","#7d5a36","#a8814e","#c9a66c","#7a2f16","#a3471f","#8c8c8c","#cfcfca"]
 
 static var scenes: Dictionary={}
@@ -131,6 +128,7 @@ static func groom(model: Node3D,era: int) -> void:
 		if cut.is_empty():continue
 		for mesh in attach(skeleton,DIR+"hair/"+cut+".glb",""):
 			if cut==beard:mesh.name="Hair_Beard"
+			mesh.set_meta("groom_paint",Paint.groom_paint_name(cut,sex))
 			paint(mesh,app)
 			added.append(mesh)
 	model.set_meta("groom_style",tag);model.set_meta("groom_meshes",added)
@@ -149,7 +147,8 @@ static func build(body: String,seed: int,caller_scale: float,neutral:=false) -> 
 	var skeleton:=find_skeleton(model)
 	if skeleton==null:
 		model.free();return null
-	attach(skeleton,DIR+"base/eyebrows_%s.glb" % app.sex,"")
+	for brows in attach(skeleton,DIR+"base/eyebrows_%s.glb" % app.sex,""):
+		brows.set_meta("groom_paint","eyebrows_"+str(app.sex))
 	model.set_meta("hc_app",app)
 	var head:=skeleton.find_bone("Head")
 	if head<0:head=skeleton.find_bone("head")
@@ -219,7 +218,11 @@ static func paint(mesh: MeshInstance3D,app: Dictionary,team:=-1) -> void:
 		if role=="skin":
 			color=Color(str(app.skin))*SKIN_GAIN;color.a=1.0;key="skin:%s:%d:%s" % [app.skin,int(app.pick)%4,app.child]
 		elif role=="hair":
-			color=tint(Color(str(app.hair)),HAIR_REF)*HAIR_GAIN;color.a=1.0;key="hair:%s" % app.hair
+			color=Color(str(app.hair))
+			key="hair:%s:%s:%s" % [app.hair,n.contains("brow"),n.contains("brow") and app.child]
+			key+=":"+str(mesh.get_meta("groom_paint",""))
+		elif role=="eyes":
+			key="iris:%d" % posmod(int(app.pick),Paint.IRIS.size())
 		elif role=="keep" and OUTFIT_TEX.has(mname):
 			var vkey: String=OUTFIT_TEX_LINK.get(mname,mname)
 			var v:=int(app.tex.get(vkey,0))%int(OUTFIT_TEX[mname])
@@ -236,8 +239,8 @@ static func paint(mesh: MeshInstance3D,app: Dictionary,team:=-1) -> void:
 				var painted_skin:=ShaderMaterial.new()
 				painted_skin.shader=Paint.SKIN_SHADER
 				painted_skin.set_shader_parameter("skin_map",Paint.SKIN[app.sex])
-				Paint.Relief.bind_shader(painted_skin,Paint.SKIN[app.sex],&"skin_height")
-				painted_skin.set_shader_parameter("complexion",color)
+				Paint.Relief.bind_shader(painted_skin,Paint.SKIN[app.sex],&"skin_height",Paint.ROOT+"skin_"+str(app.sex)+".webp")
+				painted_skin.set_shader_parameter("complexion",Vector3(color.r,color.g,color.b))
 				painted_skin.set_shader_parameter("face_marks",FACE_MARKS[app.sex])
 				painted_skin.set_shader_parameter("face_variant",float(int(app.pick)%4))
 				painted_skin.set_shader_parameter("young_face",bool(app.child))
@@ -246,6 +249,10 @@ static func paint(mesh: MeshInstance3D,app: Dictionary,team:=-1) -> void:
 					painted_skin.set_shader_parameter("has_skin_normal",true)
 				painted_skin.set_shader_parameter("brush",Paint.SWATCHES.cloth)
 				materials[key]=painted_skin
+			elif role=="eyes":
+				materials[key]=Paint.eye(int(app.pick))
+			elif role=="hair":
+				materials[key]=Paint.hair(mat,color,n.contains("brow"),bool(app.child),str(mesh.get_meta("groom_paint","")))
 			elif tex!=null:
 				var variant:=int(app.tex.get(OUTFIT_TEX_LINK.get(mname,mname),0))
 				materials[key]=Paint.garment(mname,tex,texture(finish_path+"_height.png"),color,variant)
@@ -262,9 +269,6 @@ static func paint(mesh: MeshInstance3D,app: Dictionary,team:=-1) -> void:
 static func texture(path: String) -> Texture2D:
 	if not textures.has(path):textures[path]=load(path) if ResourceLoader.exists(path) else null
 	return textures[path]
-
-static func tint(want: Color,ref: Color) -> Color:
-	return Color(clampf(want.r/maxf(ref.r,0.01),0,1.6),clampf(want.g/maxf(ref.g,0.01),0,1.6),clampf(want.b/maxf(ref.b,0.01),0,1.6))
 
 static func meshes(node: Node) -> Array:
 	var out: Array=[]

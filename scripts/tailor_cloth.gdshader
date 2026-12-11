@@ -2,6 +2,8 @@
 // UV = kanga koordinaadid meetrites, UV2 = (kaugus õmblusest, koht piki õmblust), COLOR.r = kaugus servast / 0.25.
 shader_type spatial;
 render_mode cull_disabled, diffuse_toon, specular_schlick_ggx;
+#include "res://scripts/costume_brushwork.gdshaderinc"
+#include "res://scripts/character_palette.gdshaderinc"
 uniform vec3 uC1 = vec3(0.6); uniform vec3 uC2 = vec3(0.3); uniform vec3 uC3 = vec3(0.85);
 uniform int uPat = 0; uniform float uScale = 0.06; uniform int uMat = 0;
 uniform int uTrim = 0; uniform float uTrimW = 0.03; uniform vec3 uT1 = vec3(0.2,0.3,0.45); uniform vec3 uT2 = vec3(0.85,0.8,0.7);
@@ -45,33 +47,31 @@ vec3 pattern(vec2 uv){
   if(uPat==12){ float r=length(uv), a=atan(uv.y,uv.x); return fract(r/max(uScale,0.02)*1.0-a/6.2832*2.0)<0.5?uC1:uC2; } // kilp: spiraal
   if(uPat==13){ return fract(uv.x+0.5)<0.5?uC1:uC2; }                                                  // helmed vaheldumisi
   if(uPat==14){
-    // Stagger alternating rows. At map distance several links can cover one
-    // pixel: average the material before the ring highlights start to shimmer.
-    vec2 grid=uv/vec2(s,s*.72);
-    float footprint=max(fwidth(uv.x)/s,fwidth(uv.y)/(s*.72));
-    float detail=1.-smoothstep(.20,.68,footprint);
-    float link=0., crest=0.;
-    for(int row=0;row<2;row++){
-      float y=floor(grid.y)-float(row);
-      vec2 d=vec2(fract(grid.x+.5*mod(y,2.))-.5,(grid.y-y-.25)*.72);
-      d.x+=(mod(y,2.)-.5)*d.y*.32;
-      vec2 oval=d*vec2(1.0,1.26);
-      float rim=1.-smoothstep(.042,.069+min(.08,footprint*.24),abs(length(oval)-.34));
-      link=max(link,rim);
-      crest=max(crest,rim*(.42+.58*clamp(.65+d.y*1.35-d.x*.59,0.,1.)));
-    }
-    return uC1*mix(.73,.44+.29*link+.39*crest,detail);
+    float links=fabric_marks(1,uv/vec2(s*2.,s*1.44)).b;
+    float detail=1.-smoothstep(.32,.85,max(fwidth(uv.x)/s,fwidth(uv.y)/(s*.72)));
+    float bright=.35+.95*smoothstep(.20,.75,links);
+    return uC1*mix(.73,bright,detail);
   }
-  if(uPat==15){ vec2 m=uv/vec2(s,s*3.2); m.x+=0.5*mod(floor(m.y),2.0); vec2 f=fract(m);                        // lamellrüü
-    float e=min(min(f.x,1.0-f.x)*3.2,min(f.y,1.0-f.y)); vec3 c=uC1*(0.75+0.45*(1.0-f.y));
-    if(e<0.06) c*=0.35; if(abs(f.y-0.22)<0.05&&abs(f.x-0.5)<0.18) c=uC2; return c; }
-  if(uPat==16){ vec2 m=uv/s; float a=abs(fract(m.x+m.y)-0.5), b=abs(fract(m.x-m.y)-0.5);                     // topitud
-    float l=min(a,b); return uC1*(0.78+0.3*smoothstep(0.0,0.35,l))*(l<0.035?0.6:1.0); }
+  if(uPat==15){
+    vec2 grid=uv/vec2(s,s*3.2);
+    float plate=fabric_marks(3,grid*.5).b;
+    vec2 cell=fract(vec2(grid.x+.5*mod(floor(grid.y),2.),grid.y));
+    float pixel=max(fwidth(grid.x),fwidth(grid.y));
+    float cord=(1.-smoothstep(.014,.030+pixel*.35,abs(cell.y-.20-.095*(cell.x-.5))))*
+               smoothstep(.27,.34,cell.x)*(1.-smoothstep(.66,.73,cell.x))*(1.-smoothstep(.16,.60,pixel));
+    return mix(uC1*(.38+.90*plate),uC2*.90,cord);
+  }
+  if(uPat==16){
+    float quilting=fabric_marks(0,uv/s).b;
+    return uC1*(.55+.72*quilting);
+  }
   if(uPat==17){ vec2 c1=vec2(abs(uv.x)-0.075,uv.y-0.2); float d=length(c1);                                     // pronksist rinnaturvis
     float rib=step(0.75,fract(d/0.018))*step(d,0.09); float sp=abs(fract(d/0.02-atan(c1.y,c1.x)/6.2832)-0.5); float spi=(d<0.07&&sp<0.12)?1.0:0.0;
     return uC1*(0.85+0.35*max(rib,spi)); }
-  if(uPat==18){ vec2 m=uv/vec2(s,s*0.8); m.x+=0.5*mod(floor(m.y),2.0); vec2 f=fract(m)-vec2(0.5,0.0);           // soomusrüü
-    float d=length(f*vec2(1.0,0.9)); return uC1*(d<0.55?(0.6+0.6*(1.0-d)):0.3); }
+  if(uPat==18){
+    float scale_paint=fabric_marks(2,uv/vec2(s*2.,s*1.6)).b;
+    return uC1*(.38+.96*scale_paint);
+  }
   if(uPat==19){ float per=s; float bx=abs(fract(uv.x/per+0.5)-0.5)*per;                                           // raamkiiver (spangenhelm)
     vec3 c=uC1; if(bx<0.009){ c=uC2; if(abs(fract(uv.y/0.025)-0.5)<0.14&&bx<0.004) c=uC2*1.4; } return c; }
   if(uPat==20){ float w=uExtra.x*0.13; return (abs(uv.x)<w||abs(uv.y)<w)?uC2:uC1; }                            // kilp: rist
@@ -125,14 +125,16 @@ vec3 weave(vec3 c, vec2 uv){
   return c*sh;
 }
 // kulumine (uFab.y): pleekimine, mustus allääres ja servades, plekid; metallil rooste/patiin
-vec3 wear(vec3 c, vec2 uv, float edge, inout float spec){
+vec3 wear(vec3 c, vec2 uv, float edge, float resolution, inout float spec){
   float w=uFab.y; if(w<=0.001) return c;
-  float n=fbm(uv*6.0+vec2(3.1,7.7)), n2=fbm(uv*28.0+vec2(1.3,2.1));
+  vec3 handling=vec3(.50,0.,.50);
+  if(resolution>.002) handling=mix(handling,fabric_marks(4,uv*2.7+vec2(.17,.61)),resolution);
+  float n=handling.b, n2=.22*handling.r+.78*handling.b;
   if(uMat==6){ bool br=c.r>c.b*1.3; vec3 cor=br?vec3(0.30,0.55,0.45):vec3(0.45,0.25,0.12);
     float m=smoothstep(0.7-0.2*w,0.86-0.16*w,n*0.55+n2*0.55)*min(1.0,w*1.3); c=mix(c,cor*(0.45+0.9*dot(c,vec3(0.33))),m); spec*=1.0-0.8*m; return c; }
   if(uMat==7||uMat==8){ c=mix(c,c*vec3(0.8,0.76,0.7),w*0.5*smoothstep(0.4,0.7,n)); return c; }
   float lum=dot(c,vec3(0.3,0.59,0.11)); c=mix(c,vec3(lum)*vec3(1.08,1.0,0.86)*1.18+0.03,0.48*w);
-  float low=smoothstep(0.6,0.0,v_height), ed=1.0-smoothstep(0.0,0.035,edge);
+  float low=1.-smoothstep(0.0,0.6,v_height), ed=1.0-smoothstep(0.0,0.035,edge);
   float dirt=w*(0.75*low+0.45*ed)*(0.55+0.7*n2); c=mix(c,c*vec3(0.5,0.45,0.37),clamp(dirt,0.0,0.85));
   c=mix(c,c*0.8,smoothstep(0.64,0.74,n)*w*0.6);
   if(uMat==2){ c=mix(c,c*1.22+0.04,smoothstep(0.62,0.78,n2)*w*0.55); spec*=1.0-0.5*w; }
@@ -214,18 +216,21 @@ void fragment(){
   if(uFab.y>0.25&&(uMat<=1||uMat==4||uMat==5)&&v_edge<0.03){ float fr=vnoise(vec2(uv.x*420.0,1.7))*0.7+vnoise(vec2(uv.x*90.0,4.2))*0.6; if(v_edge<0.011*(uFab.y-0.2)*fr) discard; }
   // kaugelt vaadates sumbuvad peened detailid (lõngad, pisted), et pilt ei virvendaks
   float px = pxSize(uv), near_fine = 1.0-smoothstep(0.0015,0.006,px), near_seam = 1.0-smoothstep(0.003,0.012,px);
+  float distance_detail=1.-smoothstep(12.,32.,length(VERTEX));
+  near_fine*=distance_detail;
+  near_seam*=distance_detail;
   vec3 base=pattern(uv);
   if(uPat>=1 && uPat<=8){
     float resolved=1.0-smoothstep(uScale*.30,uScale*.90,px);
     vec3 averaged=uPat==4?mix(uC1,uC2,.5):mix(uC1,uC2,uPat==7?.11:.32);
     base=mix(averaged,base,resolved);
   }
-  base=shieldExtra(base,uv); base=weave(base,uv);
+  base=shieldExtra(base,uv); if(distance_detail>.002)base=weave(base,uv);
   vec3 pre=base;
   if(near_fine>0.001){base=material(base,uv,spec);base=mix(pre*0.94,base,near_fine);}
   else {base*=.94;spec=uMat==6?.85:(uMat==10?.56:(uMat==14?.46:.09));}
   float hem=uCut>0?max(v_edge,min(cut_vertex.z,1.0-cut_vertex.z)*.11):v_edge;
-  base=trim(base,hem,uv.x,spec); vec3 ps=base; base=seam(base,spec); base=mix(ps,base,near_seam); base=wear(base,uv,v_edge,spec);
+  base=trim(base,hem,uv.x,spec); if(near_seam>.002)base=mix(base,seam(base,spec),near_seam); base=wear(base,uv,v_edge,distance_detail,spec);
   if(uCut>0){
     // UVs and vertex channels live in the garment bind pose. Facing,
     // height and painted folds follow the garment throughout the animation.
@@ -261,6 +266,7 @@ void fragment(){
       finish_zone=metal_zone;
     }
   }
+  base=illustrate_costume(base,uv,cut_vertex,px,uMat,v_edge,metal_zone,distance_detail);
   vec3 unfinished=base;
   if(uFinish==1){base=mix(base,base*vec3(.69,.55,.44),.76);spec*=.64;}
   else if(uFinish==2){base=mix(base,vec3(.93,.90,.82),.12);spec=max(spec,.89);}
@@ -269,8 +275,7 @@ void fragment(){
   else if(uFinish==5){base=base*.93;spec=min(spec,.17);}
   base=mix(unfinished,base,finish_zone);
   vec3 pigment=clamp(base*uGain*.93+.027,0.,1.);
-  vec3 linear=mix(pigment/12.92,pow((pigment+.055)/1.055,vec3(2.4)),step(vec3(.04045),pigment));
-  ALBEDO=OUTPUT_IS_SRGB?pigment:linear;
+  ALBEDO=pigment_to_renderer(pigment);
   float metal=metal_zone;
   ROUGHNESS = mix(0.95, 0.38, clamp(spec,0.0,1.0));
   if(uFinish==2)ROUGHNESS=mix(ROUGHNESS,.29,finish_zone);

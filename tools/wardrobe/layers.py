@@ -49,17 +49,32 @@ def cuts(name):
     for label,target in zip(mesh.get("extras",{}).get("targetNames",[]),mesh["primitives"][0].get("targets",[])):
         if not label.startswith("tuck_"):
             offsets.append((name+"~"+label,glb.array(target["POSITION"])))
+    # Keep a facing under the open sleeve when the arm bends. Sample
+    # actual boundary edges rather than clipping the inner shirt back to
+    # the vest's bind-pose silhouette, which exposes triangular gaps.
+    positions=data["POSITION"]
+    _,first,welded=np.unique(np.rint(positions*100000).astype(int),axis=0,
+                             return_index=True,return_inverse=True)
+    corners=welded[faces]
+    edges=np.sort(np.concatenate([corners[:,[0,1]],corners[:,[1,2]],corners[:,[2,0]]]),axis=1)
+    edges,counts=np.unique(edges,axis=0,return_counts=True)
+    boundary=positions[first[edges[counts==1]]]
+    arm=boundary[(np.abs(boundary[:,:,0]).min(1)>.132)&(boundary[:,:,1].min(1)>1.16)]
+    sleeve=None
+    if len(arm):
+        samples=np.concatenate([arm[:,0]*(1.-t)+arm[:,1]*t for t in (0.,.25,.5,.75,1.)])
+        sleeve=cKDTree(samples)
     output = {}
     for key,offset in offsets:
         tri = (data["POSITION"] + offset)[faces]
         centers = tri.mean(axis=1)
-        output[key] = (tri,centers,unit(data["NORMAL"][faces].mean(axis=1)),cKDTree(centers))
+        output[key] = (tri,centers,unit(data["NORMAL"][faces].mean(axis=1)),cKDTree(centers),sleeve)
     return output
 
 
 def covered(inside,outside):
-    _,centers,normals,_ = inside
-    triangles,_,_,tree = outside
+    inner_triangles,centers,normals,_,_ = inside
+    triangles,_,_,tree,sleeve = outside
     # Some inner cloth already penetrates the outer in the bind pose. Start
     # the ray a little inside the fabric so those triangles get tucked too.
     # Test the closest intersections along either side of their own normals.
@@ -75,7 +90,16 @@ def covered(inside,outside):
     q = np.cross(offset,a)
     v = (direction*q).sum(2)*inv
     t = (b*q).sum(2)*inv
-    return ((abs(det)>1e-8)&(u>=0)&(v>=0)&(u+v<=1)&(t>=-.060)&(t<.22)).any(axis=1)
+    hidden=((abs(det)>1e-8)&(u>=0)&(v>=0)&(u+v<=1)&(t>=-.060)&(t<.22)).any(axis=1)
+    if sleeve is not None:
+        candidates=np.flatnonzero(hidden & (centers[:,1]>1.10))
+        if len(candidates):
+            faces=inner_triangles[candidates]
+            probes=np.concatenate([faces,centers[candidates,None,:],(faces+np.roll(faces,1,axis=1))*.5],axis=1)
+            dist=sleeve.query(probes)[0]
+            margin=np.where(abs(probes[:,:,0])<.35,.067,.032)
+            hidden[candidates[(dist<margin).any(1)]]=False
+    return hidden
 
 
 def pack(data):

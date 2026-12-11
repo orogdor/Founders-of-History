@@ -8,10 +8,52 @@ const SWATCHES:={
 	"fur":preload(ROOT+"fur.webp"),"leather":preload(ROOT+"leather.webp"),
 	"cloth":preload(ROOT+"cloth.webp"),"metal":preload(ROOT+"metal.webp")
 }
-const SKIN:={"male":preload(ROOT+"skin_male.webp"),"female":preload(ROOT+"skin_female.webp")}
+const SKIN:={"male":preload(ROOT+"illustrated_skin_male.webp"),"female":preload(ROOT+"illustrated_skin_female.webp")}
+const HAIR_SHADER=preload("res://scripts/painted_hair.gdshader")
+const CARD_SHADER=preload("res://scripts/painted_hair_cards.gdshader")
+const EYE_SHADER=preload("res://scripts/painted_eye.gdshader")
+const IRIS:=[Color("#725034"),Color("#674738"),Color("#758071"),Color("#718995"),Color("#8a7847")]
+const EYE_PAINT=preload(ROOT+"groom/iris.png")
+
+static func eye(variant: int) -> ShaderMaterial:
+	var mat:=ShaderMaterial.new()
+	mat.shader=EYE_SHADER
+	mat.set_shader_parameter("portrait_eye",EYE_PAINT)
+	var dye: Color=IRIS[posmod(variant,IRIS.size())]
+	mat.set_shader_parameter("iris_dye",Vector3(dye.r,dye.g,dye.b))
+	return mat
+
+static func groom_paint_name(style: String,sex: String) -> String:
+	if not style.begins_with("fitted/"):return style
+	var cut:=style.get_file().trim_suffix("_"+sex)
+	if cut=="mh_beard_goatee":cut="mh_beard_viking"
+	elif cut=="mh_moustache":cut="mh_moustache_viking"
+	return cut+"_albedo"
+
+static func hair(source: BaseMaterial3D,dye: Color,brow: bool,young: bool,chart: String) -> Material:
+	var name:=chart
+	if name.is_empty() and source.albedo_texture!=null:
+		name=source.albedo_texture.resource_path.get_file().get_basename().trim_suffix("_hair")
+	var path:=ROOT+"groom/"+name+".png"
+	if name.is_empty() or not ResourceLoader.exists(path):
+		var fallback: BaseMaterial3D=source.duplicate()
+		fallback.albedo_color=dye
+		return fallback
+	var mat:=ShaderMaterial.new()
+	var cards:=brow or source.transparency!=BaseMaterial3D.TRANSPARENCY_DISABLED
+	mat.shader=CARD_SHADER if cards else HAIR_SHADER
+	mat.set_shader_parameter("locks",load(path))
+	mat.set_shader_parameter("hair_dye",Vector3(dye.r,dye.g,dye.b))
+	if cards:
+		var threshold:=maxf(.015,source.alpha_scissor_threshold)
+		if brow:threshold=.52 if young else .28
+		mat.set_shader_parameter("cut_alpha",threshold)
+	mat.set_shader_parameter("brow",brow)
+	return mat
+
 const MARKERS:={
-	"human_far_0":preload(ROOT+"human_far.webp"),"spearman_v262_0":preload(ROOT+"spearman_v262.webp"),
-	"axeman_v262_0":preload(ROOT+"axeman_v262.webp"),"slinger_v262_0":preload(ROOT+"slinger_v262.webp")
+	"human_far_0":preload(ROOT+"illustrated_human_far.webp"),"spearman_v262_0":preload(ROOT+"illustrated_spearman_v262.webp"),
+	"axeman_v262_0":preload(ROOT+"illustrated_axeman_v262.webp"),"slinger_v262_0":preload(ROOT+"illustrated_slinger_v262.webp")
 }
 # Roughness, metallic, specular and painted height in metres. Mail keeps
 # dark gaps between links while broad bronze surfaces take a wider highlight.
@@ -59,7 +101,7 @@ static func paint_marker(node: Node,scene_key: String="") -> void:
 				copy.albedo_texture=MARKERS[original_name]
 				copy.heightmap_texture=null
 				copy.heightmap_enabled=false
-				Relief.bind(copy)
+				Relief.bind(copy,ROOT+original_name.trim_suffix("_0")+".webp")
 				copy.diffuse_mode=BaseMaterial3D.DIFFUSE_TOON
 				copy.roughness=0.93
 				marker_materials[original]=copy

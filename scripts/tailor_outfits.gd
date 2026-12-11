@@ -236,7 +236,7 @@ static func apply(model: Node3D,design: Dictionary) -> void:
 	if previous.begins_with("tailor:") and model.get_meta("tailor_shape","")==shape:
 		for mi: MeshInstance3D in old_meshes:
 			if not is_instance_valid(mi) or not mi.has_meta("tailor_piece"):continue
-			mi.set_surface_override_material(0,material_for(fabrics[mi.get_meta("tailor_piece")],mi.get_meta("tailor_role"),mi.get_meta("tailor_overlay") if mi.has_meta("tailor_overlay") else null))
+			mi.set_surface_override_material(0,material_for(fabrics[mi.get_meta("tailor_piece")],mi.get_meta("tailor_role"),mi.get_meta("tailor_overlay") if mi.has_meta("tailor_overlay") else null,brush_plate(patterns[mi.get_meta("tailor_piece")])))
 		model.set_meta("hc_outfit",tag)
 		return
 	for mi: MeshInstance3D in old_meshes:
@@ -268,7 +268,7 @@ static func apply(model: Node3D,design: Dictionary) -> void:
 			mi.set_meta("tailor_piece",id)
 			mi.set_meta("tailor_role",role)
 			if over!=null:mi.set_meta("tailor_overlay",over)
-			mi.set_surface_override_material(0,material_for(fabrics[id],role,over))
+			mi.set_surface_override_material(0,material_for(fabrics[id],role,over,brush_plate(v)))
 			mi.name="Tailor_"+str(mi.name)
 			added.append(mi)
 	var cut:=body_cut(skeleton,ids,era,sex)
@@ -376,15 +376,93 @@ static func uniforms(f: Dictionary,metal_override:="") -> Dictionary:
 		"uFab":Vector4(weave,float(f.get("wear",0.0)),0,0),
 	}
 
-static func material_for(f: Dictionary,role:="main",over: Variant=null) -> ShaderMaterial:
+## Positive plates use the fitted metre UVs. Negative plates use the
+## original designer's cut and its packed bind-space vertex coordinates.
+static func brush_plate(v: Dictionary) -> int:
+	var id:=str(v.get("id",""))
+	var fitted:=v.has("slot")
+	var slot:=str(v.get("slot",id.get_slice("_",2)))
+	var fabric: Dictionary=v.get("f",{})
+	var kind:=str(v.get("type",""))
+	var plate:=0
+	match slot:
+		"shirt","alus","torso","kuub":
+			plate=2 if ("gown" in id or "robe" in id or "kirtle" in id or kind=="dress") else 1
+			if "gambeson" in id:plate=9
+			elif id.begins_with("mod_") or id.begins_with("ind_"):plate=15
+		"outer","ule":
+			plate=12 if fabric.get("mat")=="fur" else 3
+			if "surcoat" in id:plate=2
+			elif "coat" in id or "jacket" in id or "vest" in id:plate=15
+		"legs","puksid","saared":plate=2 if "skirt" in id or "kilt" in id else 4
+		"seelik":plate=5 if kind=="loincloth" else 2
+		"underwear":plate=5
+		"apron","pell":plate=5
+		"feet","jalad":plate=6
+		"belt","voo":plate=7
+		"head","pea":
+			plate=11 if fabric.get("mat") in ["steel","iron","bronze","composite"] else 8
+			if kind=="headband":plate=7
+		"armor","cuirass":
+			plate=10 if fabric.get("mat") in ["iron","steel","bronze"] else 9
+			if "mail" in id:plate=2 if "hauberk" in id else 1
+		"armarm":plate=16
+		"socks":plate=17 if "plate" in id else 4
+		"jewelry","kaed":
+			if "armband" in id or kind=="armguards":plate=18
+		"shield":plate=13
+	return plate if fitted else -plate
+
+# Width in metres, reverse panel, and whether the sleeve has its own painting.
+const BRUSH_CUTS:=[
+	Vector3(.56,0,0),Vector3(.56,24,1),Vector3(.69,25,1),Vector3(.69,26,0),
+	Vector3(.47,27,0),Vector3(.56,5,0),Vector3(.47,30,0),Vector3(.56,7,0),
+	Vector3(.28,29,0),Vector3(.56,24,1),Vector3(.56,28,0),Vector3(.28,29,0),
+	Vector3(.69,12,0),Vector3(.56,13,0),Vector3(.56,14,0),Vector3(.56,31,1),
+	Vector3(.56,28,0),Vector3(.17,28,0),Vector3(.56,7,0)
+]
+# Ground by the material code in the tailor catalogue. The two mixes stay in
+# display-pigment space until the shader hands the result to the renderer.
+const BRUSH_GROUNDS:=[0,1,2,3,0,6,4,6,5,1,5,5,6,0,2,7,7,7]
+const SHADOW_PIGMENT:=[
+	Vector3(.43,.48,.62),Vector3(.51,.55,.63),Vector3(.47,.39,.45),Vector3(.36,.34,.39),
+	Vector3(.31,.38,.48),Vector3(.47,.44,.58),Vector3(.43,.48,.62),Vector3(.49,.53,.58)
+]
+const RAISED_PIGMENT:=[
+	Vector3(.30,.23,.145),Vector3(.25,.235,.195),Vector3(.35,.225,.135),Vector3(.39,.30,.21),
+	Vector3(.45,.50,.53),Vector3(.38,.34,.28),Vector3(.30,.23,.145),Vector3(.225,.235,.24)
+]
+
+static func bind_brush(material: ShaderMaterial,plate: int,surface: int) -> void:
+	var shape: Vector3=BRUSH_CUTS[clampi(absi(plate),0,BRUSH_CUTS.size()-1)]
+	var ground: int=BRUSH_GROUNDS[clampi(surface,0,BRUSH_GROUNDS.size()-1)]
+	var shade: Vector3=SHADOW_PIGMENT[ground]
+	var light: Vector3=RAISED_PIGMENT[ground]
+	var gain:=1.
+	if surface==11: # velvet pile
+		shade=Vector3(.32,.33,.41)
+		light=Vector3(.23,.18,.23)
+	elif surface==14: # oiled cloth
+		light=Vector3(.26,.26,.23)
+		gain=1.08
+	elif surface==2:gain=.83
+	material.set_shader_parameter("brush_cut",Vector4(1./shape.x,shape.y,shape.z,ground))
+	material.set_shader_parameter("brush_front",10 if absi(plate) in [16,17] else (7 if absi(plate)==18 else absi(plate)))
+	material.set_shader_parameter("brush_shadow",shade)
+	material.set_shader_parameter("brush_raised",Vector4(light.x,light.y,light.z,gain))
+
+static func material_for(f: Dictionary,role:="main",over: Variant=null,plate:=0) -> ShaderMaterial:
 	var u: Dictionary
 	if role=="metal":u=uniforms(f,str(f.get("metal","bronze")))
 	elif role=="over" and over is Dictionary:
 		var merged: Dictionary=f.duplicate();merged.merge(over,true);u=uniforms(merged)
 	else:u=uniforms(f)
+	u.uPlate=plate if role!="metal" else 0
 	var key:=var_to_str(u)
 	if not materials.has(key):
 		var mat:=ShaderMaterial.new();mat.shader=SHADER
+		bind_brush(mat,int(u.uPlate),int(u.uMat))
+		mat.set_shader_parameter("stroke_atlas",preload("res://assets/painted/people/costume_brushwork.png"))
 		mat.set_shader_parameter("cut_details",preload("res://assets/people/hc/tailor/fitted/cut_details.png"))
 		if int(u.get("uPaint",0))>0:mat.set_shader_parameter("costume_paint",preload("res://assets/people/hc/tailor/fitted/costume_paint.png"))
 		for k in u:mat.set_shader_parameter(k,u[k])

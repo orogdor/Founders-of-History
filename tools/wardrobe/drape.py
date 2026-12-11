@@ -36,6 +36,92 @@ def shape(points,normal,item,slot,sex):
         pos[:,0]*=1.-taper
     return pos
 
+def finish_openings(pos, faces, slot, item):
+    """Press the collar, cuffs and open armholes, fading into the facing.
+
+    The source proxies end on whole body triangles. Their front neck edge
+    can step up and down by 4 cm. Trace the sewn opening in topology order
+    so an armhole, a sleeve or two nearby panels never get joined.
+    """
+    if slot not in ("shirt", "torso", "outer", "armor", "cuirass"):
+        return pos
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    from scipy.spatial import cKDTree
+
+    _, first, welded = np.unique(np.rint(pos*100000).astype(int), axis=0,
+                                 return_index=True, return_inverse=True)
+    triangles = welded[faces]
+    edges = np.sort(np.concatenate([triangles[:, [0,1]], triangles[:, [1,2]],
+                                    triangles[:, [2,0]]]), axis=1)
+    edges, counts = np.unique(edges, axis=0, return_counts=True)
+    boundary = edges[counts == 1]
+    if not len(boundary):
+        return pos
+    ids, pairs = np.unique(boundary, return_inverse=True)
+    pairs = pairs.reshape(-1, 2)
+    graph = coo_matrix((np.ones(len(pairs)), (pairs[:,0], pairs[:,1])),
+                       shape=(len(ids),len(ids))).tocsr()
+    graph = graph + graph.T
+    count, groups = connected_components(graph, directed=False)
+    for group in range(count):
+        candidates = np.flatnonzero(groups == group)
+        points = pos[first[ids[candidates]]]
+        if len(points)<10 or np.ptp(points[:,2])<.045:
+            continue
+        collar=(points[:,1].min()>1.37 and points[:,0].min()<-.035 and
+                points[:,0].max()>.035 and np.max(np.abs(points[:,0]))<.165)
+        sleeve=(points[:,1].min()>1.16 and
+                (points[:,0].min()>.095 or points[:,0].max()<-.095) and
+                np.ptp(points[:,0])<.23)
+        if not (collar or sleeve):
+            continue
+        if not np.all(np.diff(graph.indptr)[candidates] == 2):
+            continue
+        loop = [candidates[0]]
+        previous = -1
+        for _ in range(len(points)-1):
+            node = loop[-1]
+            linked = graph.indices[graph.indptr[node]:graph.indptr[node+1]]
+            nxt = linked[0] if linked[0] != previous else linked[1]
+            previous = node
+            loop.append(nxt)
+        ring = pos[first[ids[loop]]]
+        # Smooth in loop order instead of sorting by x: front and back of
+        # a collar pass through the same horizontal coordinates.
+        target = ring.copy()
+        for _ in range(3):
+            target = (.25*np.roll(target,1,axis=0) + .50*target +
+                      .25*np.roll(target,-1,axis=0))
+        centre = np.mean(ring,axis=0)
+        if sleeve:
+            # Follow the full oval of the wrist/armhole. Restore the width
+            # lost during pressing so the fabric clears a moving forearm.
+            spread=np.sqrt(np.mean((ring-centre)**2,axis=0))
+            pressed=np.maximum(.001,np.sqrt(np.mean((target-centre)**2,axis=0)))
+            recovery=np.clip(spread/pressed,1.,1.16)
+            recovery[0]=1.
+            target=centre+(target-centre)*recovery
+        else:
+            radial = target[:,[0,2]] - centre[[0,2]]
+            radius = np.linalg.norm(radial,axis=1)
+            radial /= np.maximum(radius[:,None],.001)
+            target[:,[0,2]] += radial*.0035
+            front = np.clip(radial[:,1],0,1)**1.5
+            # An undershirt peeks over the bodice; a coat or shirt has its
+            # own continuous opening. The back still rests against the nape.
+            drop = .028 if "bodice" in item else (.014 if slot in ("outer","torso") else .006)
+            target[:,1] -= front*drop
+            target[:,2] += front*drop*.52
+        distances, indices = cKDTree(ring).query(pos,k=3)
+        falloff = np.clip(1.-distances[:,0]/.053,0,1)
+        falloff = falloff*falloff*(3.-2.*falloff)
+        weights = 1./np.maximum(distances,.00001)**2
+        delta = ((target-ring)[indices]*weights[:,:,None]).sum(1)/weights.sum(1)[:,None]
+        pos = pos + delta*falloff[:,None]
+    return pos
+
+
 def simplify(pos,faces,budget):
     """Select original vertices so bone indices, folds and panel UVs survive."""
     if len(faces)<=budget:return np.arange(len(pos)),faces

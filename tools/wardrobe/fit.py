@@ -5,11 +5,13 @@ stay in their own bind poses. Only the finished skin is loaded by the game.
 """
 import base64
 import json
+import os
 import struct
+import tempfile
 from headwear import make as make_headwear
 from preserved_textiles import ITEMS as PAINTED
 from belts import make as make_belt
-from drape import shape, simplify, cut_options, boot_tucks
+from drape import shape, simplify, cut_options, boot_tucks, finish_openings
 from copy import deepcopy
 from pathlib import Path
 
@@ -21,6 +23,27 @@ PEOPLE = Path("assets/people")
 OUT = PEOPLE / "hc/tailor/fitted"
 TYPES = {5121: "u1", 5123: "<u2", 5125: "<u4", 5126: "<f4"}
 WIDTH = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
+
+
+def write_glb(path, document, blob):
+    """Replace a complete binary asset atomically, leaving unchanged imports alone."""
+    payload = json.dumps(document,separators=(",",":")).encode()
+    payload += b" "*((-len(payload))%4)
+    content = (struct.pack("<4sIIII",b"glTF",2,28+len(payload)+len(blob),len(payload),0x4e4f534a) +
+               payload + struct.pack("<II",len(blob),0x004e4942) + blob)
+    if path.exists() and path.read_bytes()==content:
+        return
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=path.parent,delete=False) as file:
+            temporary = Path(file.name)
+            file.write(content)
+        if path.exists():
+            os.chmod(temporary,path.stat().st_mode & 0o777)
+        os.replace(temporary,path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
 
 
 class GLB:
@@ -98,6 +121,15 @@ class Fitter:
         self.centers = hc["POSITION"][faces].mean(axis=1)
         self.face_skin = face_skin(self.hc,hc,faces)
         self.normals = unit(hc["NORMAL"][faces].mean(axis=1))
+        # The HC back is deeper than some source coats below the shoulder
+        # blades. A sleeve can completely enclose this skin during a pose
+        # even when the bind-pose panel sits several centimetres inside it.
+        chest = target[names_hc.index("spine_03")]
+        self.upper_back = ((abs(self.centers[:,0]) < .27) &
+                           (self.centers[:,1] > chest[1]-.14) &
+                           (self.centers[:,1] < chest[1]+.085) &
+                           (self.centers[:,2] < chest[2]-.045) &
+                           (self.normals[:,2] < -.16))
         # Smooth displacement between the two body surfaces. Normals in the
         # search metric keep the front and back of a thin limb separate.
         reference = cKDTree(np.hstack((hc["POSITION"],hc["NORMAL"]*.045)))
@@ -126,7 +158,7 @@ class Fitter:
         pos += (self.shift[index]*weights[:,:,None]).sum(axis=1)/weights.sum(axis=1)[:,None]
         return pos+normal*.004, normal
 
-    def coverage(self, triangles, covers_head=False):
+    def coverage(self, triangles, covers_head=False, covers_torso=False):
         # Test short outward rays from HC skin triangles against the garment.
         # Openings at a collar or sleeve naturally leave the underlying skin.
         tree = cKDTree(triangles.mean(axis=1))
@@ -142,7 +174,14 @@ class Fitter:
         q = np.cross(offset,a)
         v = (direction*q).sum(axis=2)*inv
         t = (b*q).sum(axis=2)*inv
-        hidden = ((abs(det)>1e-9)&(u>=0)&(v>=0)&(u+v<=1)&(t>=-.025)&(t<.22)).any(axis=1)
+        front = t >= -.025
+        if covers_torso:
+            # Only the panel on the same side of the chest can cover these
+            # triangles. A front opening must not cut through to the back.
+            face = unit(np.cross(a,b))
+            facing = (face*direction).sum(axis=2)
+            front |= self.upper_back[:,None] & (facing > .30) & (t >= -.090)
+        hidden = ((abs(det)>1e-9)&(u>=0)&(v>=0)&(u+v<=1)&front&(t<.22)).any(axis=1)
         if not covers_head:hidden &= ~self.face_skin
         keys=np.unique(np.rint(self.centers[hidden]*1000).astype("<i2"),axis=0)
         return base64.b64encode(keys.tobytes()).decode()
@@ -204,10 +243,13 @@ class Fitter:
                 weights.append(part["WEIGHTS_0"]);indices.append(faces.astype(int)+count);count+=len(pos)
                 shading.append(part["COLOR_0"][:,0] if "COLOR_0" in part else np.ones(len(pos)))
         pos=np.concatenate(positions);faces=np.concatenate(indices)
+        if not custom:
+            pos = finish_openings(pos, faces, slot, item)
         # Bake coverage before decimation along the original, finely sampled cut.
-        hide="" if custom else self.coverage(pos[faces],slot=="head")
+        covers_torso = slot in ("shirt","torso","outer","armor","cuirass")
+        hide="" if custom else self.coverage(pos[faces],slot=="head",covers_torso)
         options={} if custom else cut_options(pos,item,slot,self.sex)
-        cuts={key:{"index":i,"hide":self.coverage((pos+delta)[faces],slot=="head")} for i,(key,delta) in enumerate(options.items())}
+        cuts={key:{"index":i,"hide":self.coverage((pos+delta)[faces],slot=="head",covers_torso)} for i,(key,delta) in enumerate(options.items())}
         # Fit morphs belong to the footwear, independently of the player's hem choice.
         if not custom:
             options.update(boot_tucks(pos,item))
@@ -248,11 +290,8 @@ class Fitter:
         doc["nodes"].append({"name":item,"mesh":0,"skin":0})
         blob.extend(b"\0"*((-len(blob))%4))
         doc["buffers"]=[{"byteLength":len(blob)}]
-        payload=json.dumps(doc,separators=(",",":")).encode()
-        payload+=b" "*((-len(payload))%4)
         filename=f"{item}_{self.sex}.glb"
-        target=OUT/filename
-        target.write_bytes(struct.pack("<4sIIII",b"glTF",2,28+len(payload)+len(blob),len(payload),0x4e4f534a)+payload+struct.pack("<II",len(blob),0x004e4942)+blob)
+        write_glb(OUT/filename,doc,blob)
         entry = {"file":"fitted/"+filename,"hide":hide}
         if cuts:
             entry["cuts"] = cuts

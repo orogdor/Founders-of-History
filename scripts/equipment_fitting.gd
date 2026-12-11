@@ -63,7 +63,7 @@ static func add_piece(parent: Node3D,piece: Dictionary,era: int) -> void:
 	var part:=MeshInstance3D.new()
 	part.name=str(piece.id)
 	part.mesh=mesh
-	part.material_override=Tailor.material_for(piece.f)
+	part.material_override=Tailor.material_for(piece.f,"main",null,Tailor.brush_plate(Tailor.variant(era,"male",piece.id)))
 	parent.add_child(part)
 
 static func show(figure: Node3D,job: Dictionary,working: bool) -> void:

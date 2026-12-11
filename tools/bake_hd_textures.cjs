@@ -38,6 +38,10 @@ async function walk(directory) {
 const flat = name => /(^assets\/(ui|sapling-trees)\/|\/(portraits|preview|previews|icons|unit_cards|cards)\/|^assets\/house_designer\/.*(?:sheet|paper|icon|preview))/i.test(name);
 const defaultRole = name => {
     if (flat(name)) return "flat";
+    // These are brush coefficients and coverage, not a photographic albedo.
+    // Sharpening their channels independently would move the garment's folds.
+    if (name === "assets/painted/people/costume_brushwork.png" ||
+        (/^assets\/painted\/people\/groom\//.test(name) && !name.endsWith("/iris.png"))) return "data";
     const stem = path.posix.parse(name).name.toLowerCase();
     if (/(^|[-_])(normal|normalmap|nrm|nrmgl)($|[-_])/.test(stem)) return "normal";
     if (/(^|[-_])(height|heightmap|depth|displacement|bump)($|[-_])/.test(stem)) return "height";
