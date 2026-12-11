@@ -122,7 +122,8 @@ func run() -> void:
 		if rendering:
 			var mounted: bool=Arsenal.LOADOUTS[kind].get("mounted",false)
 			var wide:=spacing(family,kind)*6.0
-			cam.position=Vector3(0,2.4 if mounted else 1.7,wide*1.5);cam.look_at(Vector3(0,1.5 if mounted else 1.0,0))
+			# alla 40 m (lähivaate inimene ja relv); kaugemal näidatakse sõduri lihtsat kaugkeha
+			cam.position=Vector3(0,2.4 if mounted else 1.7,minf(wide*1.5,34.0));cam.look_at(Vector3(0,1.5 if mounted else 1.0,0))
 			label.text="%s — %s (%s): ready · attack 1-3 · guard 1-2" % [family,Arsenal.WEAPONS[weapon].name,kind]
 			await process_frame;await process_frame;await process_frame
 			var img:=root.get_texture().get_image();img.convert(Image.FORMAT_RGB8)

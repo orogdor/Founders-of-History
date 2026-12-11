@@ -352,7 +352,8 @@ static func install(model: Node3D,skeleton: Skeleton3D,mounted: bool,families: A
 	if families.is_empty():families=FAMILIES.keys()
 	var wanted:=families.duplicate();wanted.sort()
 	var key:="%s|%s|%s" % [signature(skeleton,path,mounted),",".join(wanted),skeleton.get_bone_count()]
-	if not libraries.has(key):libraries[key]=build_library(skeleton,path,mounted,wanted)
+	if not libraries.has(key):
+		libraries[key]=build_library(skeleton,path,mounted,wanted)
 	if not player.has_animation_library("arms"):player.add_animation_library("arms",libraries[key])
 	model.set_meta("arsenal_player",player)
 	return player

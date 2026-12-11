@@ -441,6 +441,10 @@ func animate_arms(key: String,man: Dictionary,unit: Dictionary,hurt: bool) -> bo
  var distance:=-1.0 if foe.is_empty() else Vector2(float(man.x),float(man.z)).distance_to(Vector2(float(foe.x),float(foe.z)))
  var clip:="";var stamp:=""
  var since:=now-float(man.get("attackTime",-100))
+ # liikuv ratsanik: hobuse kõnd/galopp jääb mudeli enda klippidest (relvaliigutus ainult paigal)
+ if bool((model.get_meta("arsenal") as Dictionary).get("mounted",false)) and man.get("moving",false):
+  Arsenal.hold(model,"nock",false)
+  return false
  var nock:=false;var thrown:=false
  if since>=0.0 and since<Moves.ATTACK_LENGTH:
   stamp=str(man.get("attackTime"))
