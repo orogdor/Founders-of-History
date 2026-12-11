@@ -42,7 +42,7 @@ Kõigi seitsme ajastu linlased kannavad rätsepa kujundatud rõivaid. Need on sa
 
 Uute riiete eksport (rõivadisaineri kaustas): `python3 tools/export_game.py <mängu kaust>` (vajab käimas `web/` serverit) ja varjutaja `python3 tools/export_shader.py <mängu kaust>`. Pärast eksporti pane uute `.glb.import` failide sisse `meshes/force_disable_compression=true` ja `meshes/generate_lods=false`, siis seamete täpsus jääb alles.
 
-Töötava rätsepa käes on tellitud kangas. Lõikamisel, ühendamisel ja viimistlemisel muutub töödeldava detaili kuju. Väliskleidi ja kuue all peidab mäng kaetud aluskanga kolmnurgad ning jätab kaeluse, kätised ja palistuse nähtavale vastavalt valitud lõikele.
+Töötava rätsepa käes on tellitud kangas. Lõikamisel, ühendamisel ja viimistlemisel muutub töödeldava detaili kuju. Rätsep töötab linna päevakava järgi. Materjalipuuduse, lõuna või öö ajal jääb pooleliolev töö järgmise vahetuseni ootele. Väliskleidi ja kuue all peidab mäng kaetud aluskanga kolmnurgad ning jätab kaeluse, kätised ja palistuse nähtavale vastavalt valitud lõikele.
 
 Valmis turvisetöökoja infopaneelist ja linna väljaõppemenüüst saab avada varustuse töökoja. Valitud kiivri, turvise, kantide ja voodri hind arvestatakse üksuse tellimisel. Eritellimus sisaldab sobitamisaega. Väljaõpetaja läheb esmalt võimaluse korral turvisetöökotta ja seejärel harjutama. Töö ajal on komplekt nähtav puidust alusel.
 

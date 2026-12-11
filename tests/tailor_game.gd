@@ -62,7 +62,7 @@ func run():
 	var stock:Dictionary=city.economy.realms[0].resources
 	for key in ["cloth_fiber","cloth_pigment","raw_hide","tanned_hide","cloth","wool_cloth","bronze","iron","dyes","jewelry","wood","stone","steel","oil","rubber","silkcloth"]:stock[key]=30.
 	tailor.assigned=1.;tailor.efficiency=1.;tailor.disabled=false
-	assert(Clothes.tick(city,era,Clothes.PERIOD,city.economy.buildings),"Rõivapartii peab valmima")
+	assert(Clothes.tick(city,era,Clothes.PERIOD,city.economy.buildings,true,Callable(),{},120.),"Rõivapartii peab hommikuse töövahetuse ajal valmima")
 	Tailor.set_city(city)
 	var people:=0
 	var dressed:=0

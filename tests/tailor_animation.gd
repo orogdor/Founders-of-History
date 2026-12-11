@@ -39,7 +39,7 @@ func run()->void:
 	stock.cloth_fiber=0.;stock.raw_hide=0.;stock.cloth=0.
 	var watched:Array[Dictionary]=[]
 	var probe:=func(b: Dictionary):watched.append(b)
-	check(not Clothing.tick(city,0,.5,economy.buildings,true,probe) and watched.is_empty(),"Missing cloth blocks visible production even if the old counter advances.")
+	check(not Clothing.tick(city,0,.5,economy.buildings,true,probe) and watched.is_empty() and float(newer.get("tailorProgressV1",0.))==0.,"Missing cloth pauses the cutting work and its animation.")
 	stock.cloth_fiber=80.;stock.raw_hide=80.;stock.tanned_hide=80.;stock.cloth=80.
 	var initial_cloth:=float(stock.cloth_fiber)
 	check(not Clothing.tick(city,0,.5,economy.buildings,true,probe),"A partial lot must not claim completion.")

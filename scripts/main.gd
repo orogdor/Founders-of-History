@@ -3272,7 +3272,7 @@ func _process(delta: float) -> void:
 				if detail_mode:
 					runtime.tailorWorkpiece=workpiece
 					textile_visual=func(building: Dictionary):runtime.workingTailor=building
-				var textile_changed:=preload("res://scripts/clothing_economy.gd").tick(city,int(game.ages[city.team]),float(city.textileElapsedV1),banks,not export_first,textile_visual,workpiece)
+				var textile_changed:=preload("res://scripts/clothing_economy.gd").tick(city,int(game.ages[city.team]),float(city.textileElapsedV1),banks,not export_first,textile_visual,workpiece,float(game.time))
 				city.textileElapsedV1=0.
 				if textile_changed:
 					DistrictContexts.restore(city)

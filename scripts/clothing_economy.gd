@@ -3,6 +3,7 @@ extends RefCounted
 ## tailor pays for and completes a lot. All persistent state is plain save data.
 const DATA:=preload("res://data/economy.json")
 const Construction=preload("res://scripts/garment_construction.gd")
+const Shifts=preload("res://scripts/resident_shifts.gd")
 const BATCH:=5
 const PERIOD:=45.0
 const LEVELS:=["Lihtne","Korralik","Meistritöö"]
@@ -138,7 +139,7 @@ static func legacy_population(city: Dictionary,buildings: Array) -> Dictionary:
 	if legacy.is_empty():return {}
 	return {"pop":pop,"lots":[{"count":pop,"quality":50.,"designs":legacy.duplicate(true),"target":"legacy","finish":""}]}
 
-static func tick(city: Dictionary,age: int,dt: float,buildings: Array,resident_orders:=true,on_sewing:=Callable(),workpiece: Dictionary={}) -> bool:
+static func tick(city: Dictionary,age: int,dt: float,buildings: Array,resident_orders:=true,on_sewing:=Callable(),workpiece: Dictionary={},now: float=-1.) -> bool:
 	if dt<=0:return false
 	var realm: Dictionary=city.economy.realms[city.team]
 	var stock: Dictionary=realm.resources
@@ -203,10 +204,6 @@ static func tick(city: Dictionary,age: int,dt: float,buildings: Array,resident_o
 			if n<=0:
 				b.tailorStatusV1="Linn on varustatud%s"%(" · looduslik toon" if not dyes_removed.is_empty() else "")
 				break
-			var previous:=float(b.get("tailorProgressV1",0))
-			var work:=float(r.work)
-			var progress:=minf(work,previous+dt*labor)
-			b.tailorProgressV1=progress
 			r=recipe(era,tier,issued,n)
 			var cost: Dictionary=r.cost
 			var produced_quality:=float(r.quality)-(2. if not dyes_removed.is_empty() else 0.)
@@ -218,6 +215,18 @@ static func tick(city: Dictionary,age: int,dt: float,buildings: Array,resident_o
 			if not can_pay(stock,cost):
 				b.tailorStatusV1="Puudu: "+missing_text(stock,cost)
 				break
+			var sewing_time:=dt
+			var roster: Dictionary=city.get("residentLife",{})
+			if roster.has("workPhases"):
+				var clock:=now if now>=0. else float(city.economy.get("time",0.))
+				sewing_time=Shifts.available(roster,"tailor",clock,dt)*Shifts.RECIPE_RATE
+			if sewing_time<=0. or labor<=0.:
+				b.tailorStatusV1=TranslationServer.translate("Waiting for the tailor's shift")
+				break
+			var previous:=float(b.get("tailorProgressV1",0))
+			var work:=float(r.work)
+			var progress:=minf(work,previous+sewing_time*labor)
+			b.tailorProgressV1=progress
 			b.tailorStatusV1=TranslationServer.translate("%s · %d outfits · %d%%")%[Construction.stage(progress/work),n,roundi(progress/work*100.)]
 			# Presentation observes real, supplied ongoing work. No new save field.
 			if on_sewing.is_valid() and progress>previous and progress<work and float(b.get("efficiency",b.assigned))>0.:

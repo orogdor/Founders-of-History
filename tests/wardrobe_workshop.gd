@@ -66,7 +66,8 @@ func test_clothing(era: int,town: Dictionary) -> void:
 	stock.wood=0.
 	check(not Sewing.tick(town,era,r.work,[shop]),"Missing toggles stop issue")
 	stock.wood=5.
-	check(Sewing.tick(town,era,1.,[shop]),"Supplied order completes")
+	check(not Sewing.tick(town,era,1.,[shop]) and is_equal_approx(shop.tailorProgressV1,1.),"Delivered fasteners allow the first second of real cutting")
+	check(Sewing.tick(town,era,r.work,[shop]),"Supplied order completes after the paid pattern's work")
 	check(is_equal_approx(stock.wood,5.-float(r.cost.wood)),"Only one payment")
 	var saved: Dictionary=JSON.parse_string(JSON.stringify(town))
 	var p:=Humans.resident("woman",era,"",42,saved);root.add_child(p)

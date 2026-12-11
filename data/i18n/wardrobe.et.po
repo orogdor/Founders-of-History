@@ -39,6 +39,9 @@ msgstr "Pidulik varustus"
 msgid "Equipment workshop"
 msgstr "Varustuse töökoda"
 
+msgid "Waiting for the tailor's shift"
+msgstr "Rätsep tuleb tööle järgmises vahetuses"
+
 msgid "Fastening"
 msgstr "Kinnitus"
 
