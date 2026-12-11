@@ -142,16 +142,48 @@ static func show_mode(model: Node3D,mode: String) -> void:
 	model.set_meta("arsenal_mode",mode)
 	var nodes: Dictionary=model.get_meta("arsenal_nodes")
 	for slot in nodes:
-		var shown: bool=slot==mode or (slot=="extra" and mode=="ranged")
+		var shown: bool=(slot==mode or (slot=="extra" and mode=="ranged")) and not model.has_meta("arsenal_dropped")
 		for child in nodes[slot]:
 			if is_instance_valid(child):(child as Node3D).visible=shown
 
 ## Ühe relvaosa nähtavus (nool vinnas tõmbe ajal, heiteoda kaob käest pärast viset).
 static func hold(model: Node3D,slot: String,shown: bool) -> void:
+	if shown and model.has_meta("arsenal_dropped"):return
 	var nodes: Dictionary=model.get_meta("arsenal_nodes",{})
 	if not nodes.has(slot):return
 	for child in nodes[slot]:
 		if is_instance_valid(child) and (child as Node3D).visible!=shown:(child as Node3D).visible=shown
+
+## Käe asend maailmas (sõdurimudeli luustikult, ilma mõõtkavata): relva kukkumine ja püssi suue.
+static func hand_world(model: Node3D,hand: String) -> Transform3D:
+	var skeleton:=find_skeleton(model)
+	if skeleton==null:return model.global_transform
+	var bone:=skeleton.find_bone("hand_"+hand)
+	if bone<0:return model.global_transform
+	var t:=skeleton.global_transform*skeleton.get_bone_global_pose(bone)
+	return Transform3D(t.basis.orthonormalized(),t.origin)
+
+const BARRELS:={"arquebus":0.78,"musket":1.02,"rifle":0.86,"carbine":0.56,"pistol":0.34}
+## Püssi suu asukoht ja suund maailmas (tühi, kui käes pole tulirelva).
+static func muzzle(model: Node3D) -> Array:
+	var id:=current(model)
+	if not BARRELS.has(id):return []
+	var hand:=hand_world(model,"R")
+	var grip:=grip_transform(1.0,"R")
+	var at:=hand*(grip*Vector3(0,0,float(BARRELS[id])))
+	return [at,(hand.basis*(grip.basis*Vector3(0,0,1))).normalized()]
+
+## Relv kukub käest (langenu või põgeneja): käe relv läheb lahinguvälja efektidesse, käes peidetakse.
+static func drop(model: Node3D,effects: Node) -> void:
+	if not model.has_meta("arsenal") or model.has_meta("arsenal_dropped"):return
+	var id:=current(model)
+	var mode:=str(model.get_meta("arsenal_mode","melee"))
+	if not id.is_empty() and effects!=null and effects.has_method("drop_weapon"):
+		var hand:=hand_of(id,mode)
+		effects.drop_weapon(static_mesh(id,hand),hand_world(model,hand))
+	model.set_meta("arsenal_dropped",true)
+	var nodes: Dictionary=model.get_meta("arsenal_nodes",{})
+	for slot in nodes:hold(model,slot,false)
 
 static func hand_of(id: String,slot: String) -> String:
 	return "L" if WEAPONS.get(id,{}).get("hand","")=="L" or slot=="extra" else "R"

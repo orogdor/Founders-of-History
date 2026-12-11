@@ -48,13 +48,25 @@ func run() -> void:
 	var view=scene.battle_view
 	var close:=float(OS.get_environment("FOH_BATTLE_ZOOM")) if OS.get_environment("FOH_BATTLE_ZOOM")!="" else 55.0
 	var peak_fallen:=0;var shots: Array=[];var seen_hit:=false;var seen_death_anim:=false
+	var peak_litter:=0;var peak_smoke:=0   # maha kukkunud relvad, püssirohusuits
 	var arms_seen: Dictionary={}   # relvaliigutused (weapon_arsenal/combat_moves), mida lahingus mängiti
+	var ended_at:=-1   # lahingu lõpu järel veel 3 s: võitjad tõstavad relvad
 	for f in 900:   # 90 s lahingut
 		scene._process(0.1)
 		if f%10==0:await process_frame
 		if f%100==0:print("KAADER ",f," lahinguaeg ",snappedf(float(battle.elapsed),0.1)," langenuid ",view.fallen.size()," väed ",battle.squads.map(func(u):return "%d:%s x%.0f hp%.0f %s" % [int(u.team),u.kind,float(u.x),float(u.hp),str(u.get("phase",u.get("state","")))]))
-		if battle.get("result")!=null:break
+		if battle.get("result")!=null:
+			if ended_at<0:ended_at=f
+			if f-ended_at>=30:
+				if out_dir!="":
+					await process_frame;await process_frame
+					var img_end:=root.get_texture().get_image();img_end.convert(Image.FORMAT_RGBA8)
+					img_end.resize(800,450,Image.INTERPOLATE_LANCZOS);shots.append(img_end)
+				break
 		peak_fallen=maxi(peak_fallen,view.fallen.size())
+		if view.effects!=null:
+			peak_litter=maxi(peak_litter,view.effects.litter.size())
+			peak_smoke=maxi(peak_smoke,view.effects.smoke_state.filter(func(st):return float(st[0])>=0.0).size())
 		for k in view.animation_state:
 			if view.animation_state[k]=="hit":seen_hit=true
 			var state: String=str(view.animation_state[k])
@@ -72,11 +84,30 @@ func run() -> void:
 		if out_dir!="" and f in [150,300,450,600]:
 			await process_frame;await process_frame
 			var img:=root.get_texture().get_image();img.convert(Image.FORMAT_RGBA8);img.resize(800,450,Image.INTERPOLATE_LANCZOS);shots.append(img)
-	print("LAHING aeg %.1f s, tulemus %s, langenuid korraga kuni %d, tabamusi nähtud %s, surmaliigutus %s" % [float(battle.elapsed),str(battle.get("result")),peak_fallen,seen_hit,seen_death_anim])
+	var natural_result: Variant=battle.get("result")
+	if natural_result==null:
+		# lahing ei jõudnud lõpuni: kuulutame võidu, et näha võitjate liigutust (simulatsioon seisab)
+		battle["result"]="victory"
+		var look: Vector3=scene.camera_target
+		for f in 30:
+			scene._process(0.1)
+			scene.camera_target=look;scene.zoom=close;scene.update_camera()
+			if f%10==0:await process_frame
+			for k in view.animation_state:
+				var state: String=str(view.animation_state[k])
+				if state.begins_with("arms/"):arms_seen[state.split("@")[0]]=true
+		if out_dir!="":
+			await process_frame;await process_frame
+			var img_won:=root.get_texture().get_image();img_won.convert(Image.FORMAT_RGBA8)
+			img_won.resize(800,450,Image.INTERPOLATE_LANCZOS);shots.append(img_won)
+	print("LAHING aeg %.1f s, tulemus %s, langenuid korraga kuni %d, tabamusi nähtud %s, surmaliigutus %s" % [float(battle.elapsed),str(natural_result),peak_fallen,seen_hit,seen_death_anim])
 	var arms_list: Array=arms_seen.keys();arms_list.sort()
 	print("RELVALIIGUTUSED ",arms_list.size()," ",arms_list)
 	if not arms_list.any(func(c):return "_attack_" in c):note("ühtegi relvarünnakut ei mängitud")
 	if not arms_list.any(func(c):return "_guard_" in c):note("ühtegi kaitseliigutust ei mängitud")
+	if not arms_list.any(func(c):return c.ends_with("_cheer")):note("võitjad ei tõstnud relvi")
+	print("LAHINGUVÄLI maha kukkunud relvi ",peak_litter," suitsupahvakuid ",peak_smoke)
+	if peak_fallen>0 and peak_litter==0:note("langenute relvad ei kukkunud maha")
 	if peak_fallen==0:note("ükski langenu ei jäänud maha")
 	if not seen_death_anim:note("surmaliigutust ei mängitud")
 	if out_dir!="" and not shots.is_empty():

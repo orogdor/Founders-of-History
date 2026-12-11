@@ -24,6 +24,27 @@ const CARRY:={
 	"spear":{"aim":[Vector3(-0.14,-0.1,0.16),Vector3(0.0,1.0,0.12)]},
 	"gun":{"aim":[Vector3(-0.2,0.24,0.02),Vector3(0.0,0.72,-0.7)]},
 }
+## Rivi hoiakud: "wall" (kilbimüür) ja "brace" (odasein ratsaväe vastu), relvatüübi kaupa.
+const HOLDS:={
+	"spear":{
+		"wall":{"legs":"ready","dy":-0.12,"B":Vector3(8,0,0),"C":Vector3(6,14,0),"H":Vector3(10,0,0),"UL":Vector3(-84,8,6),"FL":Vector3(-62,0,0),"HL":Vector3(0,0,0),"UR":Vector3(-150,0,-14),"FR":Vector3(-40,0,0),"HR":Vector3(100,0,0)},
+		"brace":{"legs":"kneel","B":Vector3(6,0,0),"UL":Vector3(-70,8,10),"FL":Vector3(-70,0,0),"UR":Vector3(4,0,-16),"FR":Vector3(-58,0,0),"HR":Vector3(36,0,0)},
+	},
+	"javelin":{
+		"wall":{"legs":"ready","dy":-0.12,"B":Vector3(8,0,0),"C":Vector3(6,14,0),"H":Vector3(10,0,0),"UL":Vector3(-84,8,6),"FL":Vector3(-62,0,0),"HL":Vector3(0,0,0),"UR":Vector3(-30,0,-16),"FR":Vector3(-90,0,0),"HR":Vector3(-10,0,0)},
+	},
+	"pike":{
+		"brace":{"legs":"kneel","B":Vector3(8,0,0),"C":Vector3(6,-12,0),"UR":Vector3(10,0,-14),"FR":Vector3(-50,0,0),"HR":Vector3(40,0,0)},
+		"wall":{"legs":"ready","dy":-0.06,"C":Vector3(4,-16,0),"UR":Vector3(-14,0,-12),"FR":Vector3(-78,0,0),"HR":Vector3(8,0,0)},
+	},
+	"polearm":{
+		"brace":{"legs":"deep","B":Vector3(10,0,0),"UR":Vector3(-6,0,-12),"FR":Vector3(-78,0,0),"HR":Vector3(10,0,0)},
+		"wall":{"legs":"ready","dy":-0.06,"UR":Vector3(-20,0,-10),"FR":Vector3(-74,0,0),"HR":Vector3(-6,0,0)},
+	},
+	"sword":{"wall":{"legs":"ready","dy":-0.13,"B":Vector3(8,0,0),"C":Vector3(6,14,0),"H":Vector3(12,0,0),"UL":Vector3(-84,8,6),"FL":Vector3(-62,0,0),"HL":Vector3(0,0,0),"UR":Vector3(-26,0,-18),"FR":Vector3(-100,0,0),"HR":Vector3(-30,0,0)}},
+	"axe":{"wall":{"legs":"ready","dy":-0.13,"B":Vector3(8,0,0),"C":Vector3(6,14,0),"H":Vector3(12,0,0),"UL":Vector3(-84,8,6),"FL":Vector3(-62,0,0),"HL":Vector3(0,0,0),"UR":Vector3(-40,0,-20),"FR":Vector3(-96,0,0),"HR":Vector3(-50,0,0)}},
+	"mace":{"wall":{"legs":"ready","dy":-0.13,"B":Vector3(8,0,0),"C":Vector3(6,14,0),"H":Vector3(12,0,0),"UL":Vector3(-84,8,6),"FL":Vector3(-62,0,0),"HL":Vector3(0,0,0),"UR":Vector3(-36,0,-20),"FR":Vector3(-100,0,0),"HR":Vector3(-50,0,0)}},
+}
 ## Kaugrelva uuesti laadimine pärast lasku (vibu: uus nool, amb: vinnastamine, püss: laadimisvarras).
 const RELOAD_LENGTHS:={"bow":1.1,"crossbow":1.5,"gun":1.8}
 const FPS:=30.0
@@ -451,7 +472,41 @@ static func build_library(skeleton: Skeleton3D,path: String,mounted: bool,famili
 			anim.loop_mode=Animation.LOOP_LINEAR
 			baked[sig+ready]=anim
 		library.add_animation(ready,baked[sig+ready])
+		# rivi hoiakud (odasein, kilbimüür) ja võidurõõm: korduvad, kerge hingamisega
+		for hold in HOLDS.get(family,{}):
+			var hold_name:="%s_hold_%s" % [family,hold]
+			if not baked.has(sig+hold_name):
+				var pose:=resolve(stance(family),HOLDS[family][hold])
+				var breathe:=[[READY_LENGTH*0.5,{"C":(pose.get("C",Vector3.ZERO) as Vector3)+Vector3(2,2,0),"dy":float(pose.get("dy",0.0))-0.01}]]
+				var held:=bake(skeleton,path,family,breathe,READY_LENGTH,mounted,pose)
+				held.loop_mode=Animation.LOOP_LINEAR;baked[sig+hold_name]=held
+			library.add_animation(hold_name,baked[sig+hold_name])
+		var cheer:="%s_cheer" % family
+		if not baked.has(sig+cheer):
+			var up:=resolve(stance(family),cheer_pose(family,0.0))
+			var anim:=bake(skeleton,path,family,[[CHEER_LENGTH*0.5,cheer_pose(family,1.0)]],CHEER_LENGTH,mounted,up)
+			anim.loop_mode=Animation.LOOP_LINEAR;baked[sig+cheer]=anim
+		library.add_animation(cheer,baked[sig+cheer])
 	return library
+
+## Võidurõõm: relv (või vibu ja rusikas) tõuseb pea kohale ja pumpab, pea üleval, kerge hüpe.
+const CHEER_LENGTH:=0.9
+static func cheer_pose(family: String,phase: float) -> Dictionary:
+	var lift:=lerpf(0.0,0.12,phase)
+	var pose:={"legs":"stand","dy":-0.02-0.04*phase,"H":Vector3(-16-6*phase,0,0),"C":Vector3(-6,0,0)}
+	if family in ["bow","sling"]:
+		pose.merge({"UL":Vector3(-165+10*phase,0,14),"FL":Vector3(-20,0,0),"HL":Vector3(0,0,0),"UR":Vector3(-150+15*phase,0,-18),"FR":Vector3(-40,0,0),"HR":Vector3(0,0,0)},true)
+		return pose
+	pose["aim"]=[Vector3(-0.22,0.62+lift,0.08),Vector3(0.05,1.0,0.1)]
+	if not family in ["pike","polearm","gun","crossbow"]:
+		pose.merge({"twohand":null,"UL":Vector3(-150+20*phase,0,20),"FL":Vector3(-30,0,0),"HL":Vector3(0,0,0)},true)
+	return pose
+
+static func hold_clip(family: String,hold: String) -> String:
+	return "arms/%s_hold_%s" % [family,hold]
+
+static func cheer_clip(family: String) -> String:
+	return "arms/%s_cheer" % family
 
 ## Võtmeasend: jalgade eelasend + määratud luud; määramata luud jäävad eelmisest võtmest.
 static func resolve(previous: Dictionary,pose: Dictionary) -> Dictionary:
@@ -470,11 +525,12 @@ static func stance(family: String) -> Dictionary:
 	base=resolve(base,{"legs":"stand"})
 	return resolve(base,FAMILIES[family].stance)
 
-static func bake(skeleton: Skeleton3D,path: String,family: String,keys: Array,duration: float,mounted: bool) -> Animation:
+static func bake(skeleton: Skeleton3D,path: String,family: String,keys: Array,duration: float,mounted: bool,base: Dictionary={}) -> Animation:
 	var arm_rig:=rig_of(skeleton)
-	var start:=solve(stance(family),arm_rig)
+	var first:=stance(family) if base.is_empty() else base
+	var start:=solve(first,arm_rig)
 	var poses: Array=[[0.0,start]]
-	var current:=stance(family)
+	var current:=first
 	for key in keys:
 		current=resolve(current,key[1]);poses.append([float(key[0]),solve(current,arm_rig)])
 	poses.append([duration,start])

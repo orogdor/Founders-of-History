@@ -68,6 +68,24 @@ Liigutused küpsetatakse üks kord iga luustiku ja relvatüübi kohta AnimationP
 - Löökide vahel, kui vastane on lähemal kui 4,5 m ja sõdur seisab, on ta valvel: relvatüübi ootepoos, kerge hingamine ja raskuse nihe (`<tüüp>_ready`, kordub).
 - Riietatud lähisõdur järgib relvaliigutust terve kehaga (`soldier_anim` = `combat`).
 
+## Lahinguväli
+
+Need muudatused on ainult välimuses: lahingureeglid, moraal ja rivid töötavad nagu enne.
+
+- **Rivihoiak.** Kilbimüüris ja odamüüris hoiavad sõdurid relva rivihoiakus, kui nad parajasti ei ründa ega kaitse. Klipid: `<tüüp>_hold_wall` (kilbid ees, relv üle kilbi) ja `<tüüp>_hold_brace` (oda, piik ja varrelised relvad toetatud ja suunatud ratsaväe vastu).
+- **Võidurõõm.** Kui lahing on läbi, tõstavad võitjad relvad õhku (`<tüüp>_cheer`). Vibu- ja linguväed tõstavad mõlemad käed.
+- **Maha kukkunud relvad.** Kaks langenut kolmest pillab relva. Pooled põgenejad viskavad relva ära. Relv kukub maha, jääb lahinguväljale 40 sekundiks ja vajub siis maasse. Korraga on maas kuni 160 relva.
+- **Püssirohusuits.** Kui püssi, arkebuusi või püstoli lask tabab, tekib relva suudmes leek ja kolm suitsupahvakut. Suits kasvab, triivib ja hajub umbes 3,4 sekundiga.
+- **Parandus.** Varem võis kaitse- või valmisolekuliigutus katkestada pooliku rünnaku. Nüüd on järjekord kindel: rünnak, laadimine, kaitse, haavatu kaitse, võidurõõm, rivihoiak, valmisolek.
+
+`FOH_WAR_POSES=1` lisab relvaproovi piltidele valmisoleku, rivihoiakud ja võidurõõmu:
+
+```sh
+FOH_WAR_POSES=1 godot --path . --resolution 1600x900 -s tests/weapon_showcase.gd -- out/soda spear,pike,polearm,sword,bow,gun
+```
+
+`battle_live_view` näitab, mitu relva oli korraga maas ja mitu suitsupahvakut oli korraga õhus (`LAHINGUVÄLI`). Kui lahing 90 sekundiga ei lõpe, kuulutab proov võidu, et võidurõõmu saaks kontrollida.
+
 ## Kontroll
 
 ```sh
