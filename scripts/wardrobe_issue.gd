@@ -73,6 +73,28 @@ static func pattern_cost(kind: String,draft: Dictionary) -> Dictionary:
 	if spec.get("edging","")=="ochre":result.cloth_pigment=float(result.get("cloth_pigment",0.))+.2
 	return result
 
+## Additional labour is budgeted in simulation seconds at full staffing.
+## Ordinary issue is already part of the troop's original training time.
+static func fitting_time(kind: String,issue: String,draft: Dictionary) -> float:
+	var spec:=clean(kind,draft)
+	var seconds:=3. if issue=="field" else 6. if issue=="dress" else 0.
+	var originals: Array=UNITS.data.units.get(kind,{}).get("items",[])
+	for slot: String in ["head","body"]:
+		if spec.has(slot) and spec[slot] not in originals:seconds+=2. if slot=="head" else 4.
+	for field: String in ["closure","lining"]:
+		if spec.has(field):seconds+=10.*float(Sewing.choice(field,spec[field],era_of(kind)).get("work",0.))
+	if spec.has("edging"):seconds+=1.5
+	return seconds
+
+static func stage(job: Dictionary) -> String:
+	var work:=float(job.get("equipmentWork",0.))
+	if work<=0:return ""
+	var progress:=float(job.get("progress",0.))/work
+	if progress>=1.:return TranslationServer.translate("Unit training")
+	if progress<.45:return TranslationServer.translate("Preparing equipment")
+	if progress<.80:return TranslationServer.translate("Fitting the kit")
+	return TranslationServer.translate("Finishing the equipment")
+
 static func select_cuts(cuts: Array,custom: Dictionary) -> Array:
 	var result:=cuts.duplicate()
 	for choice: String in ["head","body"]:

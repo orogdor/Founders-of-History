@@ -120,6 +120,17 @@ def make(key):
         p.rod("wood",(0,-.075,0),(0,-.048,0),.042,.035)
         p.rod("yarn",(0,-.037,0),(0,.071,0),.031,.021,12)
         for y in [-.03,-.014,.003,.021,.040]:p.rod("thread",(0,y,0),(0,y+.004,0),.03-.07*y)
+    elif key=="tailor_flake":
+        p.prism("dark",[(-.037,-.028),(-.012,-.056),(.026,-.036),(.038,.011),(.009,.058),(-.023,.041)],.018)
+        p.face("edge",(-.023,.041,.009),(.009,.058,.009),(.038,.011,.009),(.022,.010,.012))
+    elif key=="tailor_bronze_edge":
+        p.rod("wood",(0,-.071,0),(0,.012,0),.013,.011)
+        p.prism("bronze",[(-.009,.008),(.012,.008),(.022,.081),(.007,.112),(-.008,.076)],.007)
+    elif key=="tailor_spring_shears":
+        bow=[(-.025,.036,0),(-.026,-.028,0),(-.018,-.054,0),(0,-.062,0),(.018,-.054,0),(.026,-.028,0),(.025,.036,0)]
+        for a,b in zip(bow,bow[1:]):p.rod("iron",a,b,.005,n=6)
+        for side in (-1,1):
+            p.prism("iron",[(side*.025,.026),(side*.034,.052),(side*.013,.137),(side*.012,.065)],.007)
     elif key=="tailor_shears":
         for side in [-1,1]:
             ring=[(side*.024+.018*cos(i*tau/10),-.045+.03*sin(i*tau/10),0) for i in range(10)]
@@ -130,4 +141,4 @@ def make(key):
 
 if __name__=="__main__":
     data=json.loads(Path("data/human_outfits.json").read_text())
-    for name in sorted({k for e in data["eras"] for k in e["tools"].values()}|{"tailor_spindle","tailor_shears"}):make(name)
+    for name in sorted({k for e in data["eras"] for k in e["tools"].values()}|{"tailor_spindle","tailor_shears","tailor_flake","tailor_bronze_edge","tailor_spring_shears"}):make(name)

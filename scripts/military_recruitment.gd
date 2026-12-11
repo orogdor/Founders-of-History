@@ -44,6 +44,10 @@ static func queue_land_unit(state: Dictionary,city: Dictionary,kind: String,grad
  if not ECON.can_afford(realm.resources,cost) or float(realm.pop)<6:return {"error":"Toorainet või elanikke napib."}
  ECON.spend_resources(realm.resources,cost);realm.pop-=float(d.get("population",1))
  var job={"kind":kind,"grade":grade,"paidCost":cost,"team":team,"total":float(d.time)*ECON.tempo_factor(state),"progress":0,"assigned":0,"efficiency":0}
+ var fitting:=Issue.fitting_time(kind,issue,pattern)*ECON.tempo_factor(state)
+ if fitting>0.:
+  job.equipmentWork=fitting
+  job.total+=fitting
  if issue!="standard":job.kitIssue=issue
  if not pattern.is_empty():job.kitPattern=pattern
  city.training.append(job)
@@ -61,6 +65,6 @@ static func queue_retraining(state: Dictionary,city: Dictionary,source: int,kind
   if int(candidate.team)==team and int(candidate.get("id",0))==int(old.get("armyId",0)):army=candidate;break
  if army==null or int(army.c)!=int(city.c) or int(army.r)!=int(city.r) or not army.get("path",[]).is_empty():return {"error":"Ümberõppeks peab üksus olema linnas."}
  var realm: Dictionary=city.economy.realms[team];var pop: float=realm.pop
- var result:=queue_land_unit(state,city,kind,"standard")
+ var result:=queue_land_unit(state,city,kind,"standard","standard",city.get("equipmentPatterns",{}).get(kind,{}))
  if result.has("unit"):realm.pop=pop;result.unit.upgradeSource=source;result.unit.populationSpent=0
  return result

@@ -32,6 +32,7 @@ func run() -> void:
 		var town:=make_town(era)
 		test_clothing(era,town)
 		await process_frame
+	test_layers()
 	test_training()
 	print("WARDROBE_WORKSHOP_OK" if failures==0 else "WARDROBE_WORKSHOP_FAILED %d"%failures)
 	quit(0 if failures==0 else 1)
@@ -74,6 +75,33 @@ func test_clothing(era: int,town: Dictionary) -> void:
 	check(previous==model.get_meta("hc_garments"),"Re-dye retains geometry")
 	p.free()
 
+func test_layers() -> void:
+	var model:=Humans.create("woman",3,"",19)
+	root.add_child(model)
+	var body:=model.get_node("Body")
+	var design:=Tailor.standard(3,"female")
+	var body_gown: Dictionary=design.pieces.kuub
+	design.pieces.erase("kuub")
+	Tailor.apply(body,design)
+	var chemise: MeshInstance3D=body.find_child("Tailor_med_linen_chemise",true,false)
+	var exposed: int=chemise.mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX].size()
+	design.pieces.kuub=body_gown
+	for cut: String in ["short","","full"]:
+		body_gown.f.cut=cut
+		Tailor.apply(body,design)
+		chemise=body.find_child("Tailor_med_linen_chemise",true,false)
+		var remaining: int=chemise.mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX].size() if chemise!=null else 0
+		check(remaining<exposed/2,"Chemise tucked under the "+cut+" kirtle")
+		var gown: MeshInstance3D=body.find_child("Tailor_med_wool_kirtle",true,false)
+		if cut!="":
+			var morph:=gown.find_blend_shape_by_name(cut)
+			check(morph>=0 and gown.get_blend_shape_value(morph)>.99,"Selected hem changes real geometry")
+	design.pieces.erase("kuub")
+	Tailor.apply(body,design)
+	chemise=body.find_child("Tailor_med_linen_chemise",true,false)
+	check(chemise.mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX].size()==exposed,"Removing the gown restores the complete underlayer")
+	model.free()
+
 func test_training() -> void:
 	var fixture:=preload("res://tests/recruitment_fixture.json")
 	var state: Dictionary=fixture.data.cases[0].state.duplicate(true)
@@ -94,6 +122,11 @@ func test_training() -> void:
 	check(order.has("unit"),"Recruitment accepts paid historical kit: "+str(order.get("error","")))
 	if not order.has("unit"):return
 	for k: String in price:check(is_equal_approx(float(realm.resources[k]),30.-float(price[k])),"Projected and actual price "+k)
+	var craft_time:=Recruit.Issue.fitting_time("man_at_arms","dress",draft)*Train.Econ.tempo_factor(state)
+	check(is_equal_approx(float(order.unit.equipmentWork),craft_time),"Custom kit budgets fitting time")
+	check(Recruit.Issue.stage(order.unit)==TranslationServer.translate("Preparing equipment"),"Order begins at the outfitter")
+	order.unit.progress=craft_time
+	check(Recruit.Issue.stage(order.unit)==TranslationServer.translate("Unit training"),"Practice starts after fitting")
 	state=JSON.parse_string(JSON.stringify(state));city=state.cities[0]
 	city.trainingAgent={"x":4.,"z":1.}
 	city.training[0].progress=city.training[0].total

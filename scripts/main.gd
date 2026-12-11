@@ -3263,9 +3263,11 @@ func _process(delta: float) -> void:
 					update_status(tr("The fair order was collected and paid for.") if culture_event=="order_done" else tr("The fair order expired. No goods were charged."))
 				var textile_visual:=Callable()
 				runtime.erase("workingTailor")
+				var workpiece: Dictionary=runtime.get("tailorWorkpiece",{})
 				if detail_mode:
+					runtime.tailorWorkpiece=workpiece
 					textile_visual=func(building: Dictionary):runtime.workingTailor=building
-				var textile_changed:=preload("res://scripts/clothing_economy.gd").tick(city,int(game.ages[city.team]),float(city.textileElapsedV1),banks,not export_first,textile_visual)
+				var textile_changed:=preload("res://scripts/clothing_economy.gd").tick(city,int(game.ages[city.team]),float(city.textileElapsedV1),banks,not export_first,textile_visual,workpiece)
 				city.textileElapsedV1=0.
 				if textile_changed:
 					DistrictContexts.restore(city)
@@ -4798,6 +4800,21 @@ func show_training() -> void:
 	refresh_retraining_options()
 	training_dialog.popup_centered(Vector2i(500,430));fit_game_dialog(training_dialog,Vector2i(500,430))
 
+func open_armourer() -> void:
+	if not city_created:return
+	var city: Dictionary=game.cities[active_city_index]
+	if int(city.team)!=0:return
+	var era:=int(game.ages[city.team])
+	var selected_kind:=str(unit_select.get_selected_metadata())
+	if not Recruitment.Issue.UNITS.data.units.has(selected_kind) or Recruitment.Issue.era_of(selected_kind)!=era:
+		for i in unit_select.item_count:
+			var kind:=str(unit_select.get_item_metadata(i))
+			if Recruitment.Issue.UNITS.data.units.has(kind) and Recruitment.Issue.era_of(kind)==era:
+				unit_select.select(i)
+				break
+	show_training()
+	open_kit_workshop()
+
 func open_kit_workshop() -> void:
 	if not city_created or unit_select.selected<0:return
 	var kind:=str(unit_select.get_selected_metadata())
@@ -4810,7 +4827,7 @@ func open_kit_workshop() -> void:
 		if spec.is_empty():city.equipmentPatterns.erase(kind)
 		else:city.equipmentPatterns[kind]=spec
 		refresh_recruitment_info())
-	workshop.open(kind,int(city.team),str(issue_select.get_selected_metadata()),str(grade_select.get_selected_metadata()),city.get("equipmentPatterns",{}).get(kind,{}))
+	workshop.open(kind,int(city.team),str(issue_select.get_selected_metadata()),str(grade_select.get_selected_metadata()),city.get("equipmentPatterns",{}).get(kind,{}),Economy.tempo_factor(game))
 
 func refresh_recruitment_info() -> void:
 	if not city_created or unit_select.item_count==0:return
@@ -4872,6 +4889,8 @@ func refresh_training_status() -> void:
 	var lines: Array[String]=[]
 	for job in city.get("training",[]):
 		lines.append("%s%s · %.0f / %.0f" % ["Ümberõpe: " if job.get("upgradeSource")!=null else "",(Naval.SHIPS.data.get(job.kind,{}) if job.get("ship",false) else Economy.DATA.data.troops.get(job.kind,{})).get("name",job.kind),float(job.progress),float(job.total)])
+		var stage:=Recruitment.Issue.stage(job)
+		if not stage.is_empty():lines[-1]+=" · "+stage
 	var count:=0
 	for unit in game.units:
 		if unit.team==city.team and float(unit.get("hp",0))>0:count+=1

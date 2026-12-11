@@ -42,6 +42,7 @@ var release_guard: Button
 var wood_upgrade: Button
 var stone_upgrade: Button
 var design_button: Button
+var armour_button: Button
 var tailor_button: Button
 var upgrade: Button
 var restock_herd: Button
@@ -106,6 +107,10 @@ func _ready() -> void:
 	var actions:=HFlowContainer.new();actions.add_theme_constant_override("h_separation",6);actions.add_theme_constant_override("v_separation",6);body.add_child(actions)
 	design_button=Button.new();design_button.text="Kujunda";design_button.pressed.connect(host.open_selected_house_designer);actions.add_child(design_button)
 	tailor_button=Button.new();tailor_button.text="Disaini riideid";tailor_button.tooltip_text="Kujunda linlaste riided (rätsepa maja)";tailor_button.pressed.connect(host.open_selected_tailor);actions.add_child(tailor_button)
+	armour_button=Button.new()
+	armour_button.text=tr("Equipment workshop")
+	armour_button.pressed.connect(host.open_armourer)
+	actions.add_child(armour_button)
 	station_guard=Button.new();station_guard.text="Saada müürile";station_guard.pressed.connect(func():host.change_wall_garrison(false);refresh());actions.add_child(station_guard)
 	release_guard=Button.new();release_guard.text="Kutsu müürilt";release_guard.pressed.connect(func():host.change_wall_garrison(true);refresh());actions.add_child(release_guard)
 	wood_upgrade=Button.new();wood_upgrade.pressed.connect(func():host.upgrade_selected_wall("auto");refresh());actions.add_child(wood_upgrade)
@@ -133,7 +138,7 @@ func _ready() -> void:
 	remove=Button.new();remove.text="Kustuta hoone";remove.pressed.connect(request_removal);actions.add_child(remove)
 	var staff:=Button.new();staff.text="Töölised";staff.pressed.connect(func():host.show_basic_labor());actions.add_child(staff)
 	toggle=Button.new();toggle.pressed.connect(toggle_building);actions.add_child(toggle)
-	for pair in [[design_button,"edit"],[station_guard,"guard"],[release_guard,"back"],[wood_upgrade,"wood_wall"],[stone_upgrade,"wall"],[upgrade,"house"],[restock_herd,"pasture"],[rotate,"focus"],[remove,"stop"],[staff,"workers"],[toggle,"pause"]]:
+	for pair in [[design_button,"edit"],[armour_button,"guard"],[station_guard,"guard"],[release_guard,"back"],[wood_upgrade,"wood_wall"],[stone_upgrade,"wall"],[upgrade,"house"],[restock_herd,"pasture"],[rotate,"focus"],[remove,"stop"],[staff,"workers"],[toggle,"pause"]]:
 		var action: Button=pair[0]
 		ActionArt.decorate(action,pair[1],20)
 		action.custom_minimum_size=Vector2(100,43);action.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -357,6 +362,7 @@ func refresh() -> void:
 	refit_button.visible=ready and int(city.team)==0 and b.type in host.Refit.SOURCES
 	design_button.visible=ready and int(city.team)==0 and not host.house_designer_id(str(b.get("shellType",b.type)),city).is_empty()
 	tailor_button.visible=ready and int(city.team)==0 and str(b.type)=="tailor"
+	armour_button.visible=ready and int(city.team)==0 and b.type=="armor_workshop"
 	set_value("status",("Ehitus peatatud" if disabled else "Ehitamisel") if not ready else "Peatatud" if disabled else str(b.get("tailorStatusV1",b.get("status","Valmis")) if b.type=="tailor" and float(b.get("assigned",0))>0 else ("Ootab tööjõudu" if b.type=="tailor" else b.get("status","Valmis"))))
 	var hp:=maxf(0,float(b.get("hp",0)));var max_hp:=maxf(1200 if b.type=="hall" else 350,maxf(hp,float(b.get("maxHp",b.get("damageMaxHp",0)))))
 	set_value("hp","%.0f / %.0f HP" % [hp,max_hp])

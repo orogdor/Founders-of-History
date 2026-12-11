@@ -26,6 +26,8 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,fin
   if not at_city:job.status="Ootab ümberõpetatava üksuse naasmist";return {}
  var ship_job: bool=job.get("ship",false)
  var hall: Variant=null;var barracks: Variant=null;var harbor: Variant=null
+ var fitting:=not ship_job and float(job.get("progress",0))<float(job.get("equipmentWork",0))
+ var outfitter: Variant=null
  var work_context: Dictionary=city
  for b in city.economy.buildings:
   if b.type=="hall" and hall==null and not b.get("virtual",false):hall=b
@@ -42,10 +44,18 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,fin
   job.blocked=false;job.status=""
  elif job.get("blocked",false):return {}
  else:
+  var barracks_context: Dictionary=city
   for ctx in District.contexts(city):
-   for b in ctx.economy.buildings:
-    if b.type=="barracks" and b.get("ready",false) and not b.get("disabled",false) and float(b.get("hp",0))>0:barracks=b;work_context=ctx;break
-   if barracks!=null:break
+   for b: Dictionary in ctx.economy.buildings:
+    if not b.get("ready",false) or b.get("disabled",false) or float(b.get("hp",0))<=0:continue
+    if b.type=="barracks" and barracks==null:
+     barracks=b
+     barracks_context=ctx
+    if fitting and b.type=="armor_workshop" and outfitter==null:
+     outfitter=b
+     work_context=ctx
+   if barracks!=null and (not fitting or outfitter!=null):break
+  if outfitter==null:work_context=barracks_context
  if hall==null:return {}
  if city.get("trainingAgent")==null:
   var initial: Variant=base.nearest(Nav.door(hall))
@@ -56,7 +66,7 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,fin
  var work_dt:=dt*float(job.get("efficiency",0))*Bonuses.national(state,city.team)
  var worked:=0.0
  if work_dt>0:
-  var target: Dictionary=harbor if ship_job else barracks if barracks!=null else hall
+  var target: Dictionary=harbor if ship_job else outfitter if outfitter!=null else barracks if barracks!=null else hall
   var arrived:=true
   if context_at.is_valid() and nav_for.is_valid() and path_for.is_valid():
    arrived=Travelers.travel(state,worker,work_context,work_dt,context_at,nav_for,path_for)
@@ -66,9 +76,12 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,fin
   if arrived:
    trainer_nav.trail_time=base.trail_time
    if trainer_nav.move(worker,Nav.door(target),work_dt,3.0,true):
-    worker.working=true;worker.action="build" if ship_job else "train";worker.heading=atan2(float(target.x)-float(worker.x),float(target.z)-float(worker.z))
+    worker.working=true;worker.action="build" if ship_job else "sew" if fitting else "train";worker.heading=atan2(float(target.x)-float(worker.x),float(target.z)-float(worker.z))
     worked=work_dt*float(target.get("fixtureOutput",1.))
- job.progress=minf(float(job.total),float(job.progress)+worked)
+ # Arrival at the training building starts a separate leg. A long catch-up
+ # tick at the outfitter must not also complete practice at the barracks.
+ var limit:=float(job.equipmentWork) if fitting else float(job.total)
+ job.progress=minf(limit,float(job.progress)+worked)
  if float(job.progress)+0.00000001<float(job.total):return {}
  if ship_job:
   if finish_ship.is_valid() and finish_ship.call(state,city,job):queue.pop_front();return {"completedShip":job.kind}

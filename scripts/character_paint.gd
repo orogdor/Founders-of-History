@@ -13,6 +13,14 @@ const MARKERS:={
 	"human_far_0":preload(ROOT+"human_far.webp"),"spearman_v262_0":preload(ROOT+"spearman_v262.webp"),
 	"axeman_v262_0":preload(ROOT+"axeman_v262.webp"),"slinger_v262_0":preload(ROOT+"slinger_v262.webp")
 }
+# Roughness, metallic, specular and painted height in metres. Mail keeps
+# dark gaps between links while broad bronze surfaces take a wider highlight.
+const FINISH:={
+	"cloth":Vector4(.94,0.,.18,.0025), "linen":Vector4(.87,0.,.23,.0016),
+	"fur":Vector4(.99,0.,.10,.0065), "leather":Vector4(.74,0.,.33,.0030),
+	"bronze":Vector4(.50,.44,.55,.0021), "iron":Vector4(.62,.42,.49,.0028),
+	"mail":Vector4(.69,.46,.54,.0042)
+}
 static var marker_materials: Dictionary={}
 
 static func garment(name: String,pattern: Texture2D,height: Texture2D,tint: Color,variant: int) -> ShaderMaterial:
@@ -28,7 +36,10 @@ static func garment(name: String,pattern: Texture2D,height: Texture2D,tint: Colo
 	material.set_shader_parameter("dye",tint)
 	material.set_shader_parameter("offset",Vector2(variant*0.31,variant*0.19))
 	material.set_shader_parameter("brush_scale",2.1 if family=="fur" else 1.35)
-	material.set_shader_parameter("metal_finish",1.0 if family=="metal" else 0.0)
+	var finish:=family
+	if family=="metal":finish=name if name in ["iron","mail"] else "bronze"
+	elif name in ["linen","linen_hem"]:finish="linen"
+	material.set_shader_parameter("finish",FINISH[finish])
 	material.set_shader_parameter("pattern_weight",0.68 if name in ["trim","linen_hem","wool_hem","mail","aspis","shield_round"] else 0.22)
 	return material
 

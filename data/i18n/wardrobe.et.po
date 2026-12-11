@@ -173,3 +173,15 @@ msgstr "Tööaeg täie koosseisuga: %.0f s"
 
 msgid "Zip front"
 msgstr "Tõmblukk"
+
+msgid "Preparing equipment"
+msgstr "Varustuse ettevalmistamine"
+
+msgid "Fitting the kit"
+msgstr "Varustuse sobitamine"
+
+msgid "Finishing the equipment"
+msgstr "Varustuse viimistlemine"
+
+msgid "Unit training"
+msgstr "Üksuse väljaõpe"

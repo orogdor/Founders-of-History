@@ -19,8 +19,10 @@ var quote:=Label.new()
 var actor: Node3D
 var motion:=Motion.new()
 var clock:=0.
+var tempo:=1.
 
-func open(unit_kind: String,unit_team: int,issue_name: String,quality: String,saved: Dictionary) -> void:
+func open(unit_kind: String,unit_team: int,issue_name: String,quality: String,saved: Dictionary,game_tempo:=1.) -> void:
+	tempo=game_tempo
 	kind=unit_kind;team=unit_team;issue=issue_name;grade=quality;draft=Rules.clean(kind,saved)
 	title=tr("Equipment workshop")
 	get_ok_button().text=tr("Use this design")
@@ -85,7 +87,12 @@ func update_preview() -> void:
 	actor.set_meta("human_kit",draft)
 	Humans.dress(actor,Rules.era_of(kind))
 	var cost:=Rules.pattern_cost(kind,draft)
+	var issue_cost:=Rules.surcharge(Rules.era_of(kind),issue)
+	for key: String in issue_cost:
+		cost[key]=float(cost.get(key,0))+float(issue_cost[key])
 	quote.text=tr("Additional workshop materials: %s")%Clothes.cost_text(cost) if not cost.is_empty() else tr("Included in the unit price")
+	var seconds:=Rules.fitting_time(kind,issue,draft)*tempo
+	if seconds>0:quote.text+="\n"+tr("Workshop time at full staffing: %.0f s")%seconds
 
 func _process(delta: float) -> void:
 	if is_instance_valid(actor) and visible:

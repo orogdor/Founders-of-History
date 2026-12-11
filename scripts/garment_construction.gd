@@ -40,7 +40,25 @@ static func stock_needs(fabric: Dictionary,age: int,count: int,cost: Dictionary)
 			work+=float(spec.work)
 	return work
 
+const STAGES:=["Cutting panels","Joining panels","Finishing edges"]
+
+static func stage_index(progress: float) -> int:
+	if progress<.25:return 0
+	if progress<.75:return 1
+	return 2
+
 static func stage(progress: float) -> String:
-	if progress<.25:return TranslationServer.translate("Cutting panels")
-	if progress<.75:return TranslationServer.translate("Joining panels")
-	return TranslationServer.translate("Finishing edges")
+	return TranslationServer.translate(STAGES[stage_index(progress)])
+
+## Select the body panel being made, including the actual dye the town
+## can supply. The observer receives a reference to the immutable order.
+static func workpiece(issued: Dictionary,age: int,progress: float) -> Dictionary:
+	for design: Dictionary in issued.values():
+		var pieces: Dictionary=design.get("pieces",{})
+		for slot: String in ["kuub","ule","seelik","alus","puksid"]:
+			var piece: Dictionary=pieces.get(slot,{})
+			if not str(piece.get("id","")).is_empty() and not piece.get("f",{}).is_empty():
+				return {"fabric":piece.f,"stage":stage_index(progress)}
+	var material: String=["fur","linen","wool","wool","linen","twill","cotton"][clampi(age,0,6)]
+	var colour: String=["#956a46","#bda989","#657787","#80654f","#718366","#536075","#8d8471"][clampi(age,0,6)]
+	return {"fabric":{"mat":material,"c1":colour},"stage":stage_index(progress)}

@@ -39,6 +39,33 @@ def add_indices(j, b, idx):
     j["accessors"].append({"bufferView": len(j["bufferViews"]) - 1, "componentType": 5125, "count": int(len(idx)), "type": "SCALAR"})
     return len(j["accessors"]) - 1
 
+def shield_face(j, b, primitive, positions, indices):
+    """Attach stable planar paint coordinates to a shield in its bind pose."""
+    points = positions[np.unique(indices)]
+    center = (points.max(0) + points.min(0)) * .5
+    basis = np.linalg.svd(points - center, full_matrices=False)[2]
+    normal = basis[-1]
+    vertical = np.array([0., 1., 0.])
+    up = vertical - normal * (normal @ vertical)
+    if np.linalg.norm(up) < .05:
+        up = basis[0]
+    up /= np.linalg.norm(up)
+    right = np.cross(up, normal)
+    projected = (positions - center) @ np.stack((right, up),axis=1)
+    used = projected[np.unique(indices)]
+    uv = (projected - used.min(0)) / np.maximum(np.ptp(used,axis=0),.001)
+    while len(b) % 4:
+        b.append(0)
+    offset = len(b)
+    data = uv.astype("<f4").tobytes()
+    b.extend(data)
+    j["bufferViews"].append({"buffer":0, "byteOffset":offset, "byteLength":len(data),"target":34962})
+    j["accessors"].append({"bufferView":len(j["bufferViews"])-1, "componentType":5126, "count":len(uv), "type":"VEC2"})
+    primitive["attributes"] = dict(primitive["attributes"], TEXCOORD_0=len(j["accessors"])-1)
+    material = dict(j["materials"][primitive["material"]],name="shield_face")
+    j["materials"].append(material)
+    primitive["material"] = len(j["materials"])-1
+
 def node_globals(j):
     nodes = j["nodes"]; parent = {}
     for i, n in enumerate(nodes):
@@ -145,7 +172,12 @@ def split(path, out, threshold=0.2):
         cids, cnt = np.unique(comp_tri, return_counts=True)
         for cid, c in zip(cids, cnt):
             sel = comp_tri == cid
-            if c > 0.5 * len(tris):
+            vs = np.unique(tris[sel].ravel())
+            if team_mat and np.isin(dom[vs],["forearm_L","hand_L"]).all() and np.linalg.norm(np.ptp(P[vs],axis=0))>.4*sc:
+                # The whole painted board follows the arm, even the middle
+                # directly underneath the hand. Splitting here leaves holes.
+                gmask |= sel
+            elif c > 0.5 * len(tris):
                 # kokkukeevitatud suur tükk: kolmnurga kaupa, ainult käte küljes olev kaugel asuv osa
                 for side in ("L", "R"):
                     tb = np.array([str(x) for x in dom[tris[:, 0]]])
@@ -159,10 +191,17 @@ def split(path, out, threshold=0.2):
                 vs = np.unique(tris[sel].ravel())
                 if classify(vs, c): gmask |= sel
         stats[len(stats)] = (int(gmask.sum()), int((~gmask).sum()))
-        bp = dict(prim); gp = dict(prim)
-        bp["indices"] = add_indices(j, b, tris[~gmask].ravel()); gp["indices"] = add_indices(j, b, tris[gmask].ravel())
-        if (~gmask).any(): body_prims.append(bp)
-        if gmask.any(): gear_prims.append(gp)
+        if (~gmask).any():
+            bp = dict(prim)
+            bp["indices"] = add_indices(j, b, tris[~gmask].ravel())
+            body_prims.append(bp)
+        if gmask.any():
+            gp = dict(prim)
+            indices = tris[gmask].ravel()
+            gp["indices"] = add_indices(j, b, indices)
+            if team_mat and np.isin(dom[indices],["forearm_L","hand_L"]).all():
+                shield_face(j,b,gp,P,indices)
+            gear_prims.append(gp)
     mesh["primitives"] = body_prims or mesh["primitives"][:0]
     mesh["name"] = "SoldierBody"
     j["nodes"][body_mesh_node]["name"] = "SoldierBody"

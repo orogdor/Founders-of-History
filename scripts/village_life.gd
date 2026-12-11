@@ -408,8 +408,11 @@ func _process(delta: float) -> void:
 			elif plan.get("groundSeated",false):action="sit"
 		if moving:action=""
 		var sewing:=false
+		var workpiece: Dictionary={}
 		if act=="work" and person.get("jobKind","")=="tailor" and site_id.begins_with("city:"):
-			var producer: Dictionary=host.city_runtimes.get(site_id.trim_prefix("city:"),{}).get("workingTailor",{})
+			var runtime: Dictionary=host.city_runtimes.get(site_id.trim_prefix("city:"),{})
+			var producer: Dictionary=runtime.get("workingTailor",{})
+			workpiece=runtime.get("tailorWorkpiece",{})
 			var building:=TailorMotion.active_building(producer,person,tile_site.economy.buildings,site_tile,act,moving,remaining,root.visible)
 			sewing=not building.is_empty()
 			action="sew" if sewing else ""
@@ -417,5 +420,5 @@ func _process(delta: float) -> void:
 				var work_direction:=Vector2(building.x-root.position.x,building.z-root.position.z)
 				if work_direction.length_squared()>.04:actor.figure.rotation.y=atan2(work_direction.x,work_direction.y)
 		motion.apply(actor.figure,time,moving,"panic" if act=="panic" else action,1.0,metres,get_parent().step_support)
-		TailorMotion.show(actor.figure,sewing,time)
+		TailorMotion.show(actor.figure,sewing,time,workpiece)
 	cursor=(cursor+1)%maxi(1,actors.size())

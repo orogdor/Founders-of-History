@@ -1079,6 +1079,10 @@ func update_trainer(city: Dictionary,time: float,age:=0) -> void:
 	trainer_person.position=Vector3(worker.x,display_height(worker.x,worker.z),worker.z)
 	trainer_person.rotation.y=float(worker.get("heading",0))
 	trainer_motion.apply(trainer_person,time,worker.get("moving",false),str(worker.get("action","")) if worker.get("working",false) else "")
+	var fitting:bool=worker.get("working",false) and worker.get("action","")=="sew" and not city.get("training",[]).is_empty()
+	if fitting and trainer_person.has_meta("job_tool"):trainer_person.get_meta("job_tool").hide()
+	preload("res://scripts/equipment_fitting.gd").show(trainer_person,city.training[0] if fitting else {},fitting)
+
 
 static func tree_transform(resource: Dictionary,terrain_heights: Array,now: float,visual:=PackedVector4Array()) -> Transform3D:
 	if resource.get("removed",false):return Transform3D(Basis().scaled(Vector3.ZERO),Vector3.ZERO)

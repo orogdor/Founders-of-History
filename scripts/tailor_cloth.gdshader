@@ -41,8 +41,24 @@ vec3 pattern(vec2 uv){
   if(uPat==11){ float r=length(uv); return fract(r/max(uScale,0.02))<0.5?uC1:uC2; }                    // kilp: ringid
   if(uPat==12){ float r=length(uv), a=atan(uv.y,uv.x); return fract(r/max(uScale,0.02)*1.0-a/6.2832*2.0)<0.5?uC1:uC2; } // kilp: spiraal
   if(uPat==13){ return fract(uv.x+0.5)<0.5?uC1:uC2; }                                                  // helmed vaheldumisi
-  if(uPat==14){ vec2 m=uv/s; m.x+=0.5*mod(floor(m.y),2.0); vec2 f=fract(m)-0.5; float rr=length(f*vec2(1.0,1.25));      // rõngasrüü
-    float ring=1.0-smoothstep(0.06,0.13,abs(rr-0.33)); return mix(uC1*0.22,uC1*(0.8+0.4*f.y+0.25),ring); }
+  if(uPat==14){
+    // Stagger alternating rows. At map distance several links can cover one
+    // pixel: average the material before the ring highlights start to shimmer.
+    vec2 grid=uv/vec2(s,s*.72);
+    float footprint=max(fwidth(uv.x)/s,fwidth(uv.y)/(s*.72));
+    float detail=1.-smoothstep(.20,.68,footprint);
+    float link=0., crest=0.;
+    for(int row=0;row<2;row++){
+      float y=floor(grid.y)-float(row);
+      vec2 d=vec2(fract(grid.x+.5*mod(y,2.))-.5,(grid.y-y-.25)*.72);
+      d.x+=(mod(y,2.)-.5)*d.y*.32;
+      vec2 oval=d*vec2(1.0,1.26);
+      float rim=1.-smoothstep(.042,.069+min(.08,footprint*.24),abs(length(oval)-.34));
+      link=max(link,rim);
+      crest=max(crest,rim*(.42+.58*clamp(.65+d.y*1.35-d.x*.59,0.,1.)));
+    }
+    return uC1*mix(.73,.44+.29*link+.39*crest,detail);
+  }
   if(uPat==15){ vec2 m=uv/vec2(s,s*3.2); m.x+=0.5*mod(floor(m.y),2.0); vec2 f=fract(m);                        // lamellrüü
     float e=min(min(f.x,1.0-f.x)*3.2,min(f.y,1.0-f.y)); vec3 c=uC1*(0.75+0.45*(1.0-f.y));
     if(e<0.06) c*=0.35; if(abs(f.y-0.22)<0.05&&abs(f.x-0.5)<0.18) c=uC2; return c; }
@@ -195,7 +211,13 @@ void fragment(){
   if(uFab.y>0.25&&(uMat<=1||uMat==4||uMat==5)&&v_edge<0.03){ float fr=vnoise(vec2(uv.x*420.0,1.7))*0.7+vnoise(vec2(uv.x*90.0,4.2))*0.6; if(v_edge<0.011*(uFab.y-0.2)*fr) discard; }
   // kaugelt vaadates sumbuvad peened detailid (lõngad, pisted), et pilt ei virvendaks
   float px = pxSize(uv), near_fine = 1.0-smoothstep(0.0015,0.006,px), near_seam = 1.0-smoothstep(0.003,0.012,px);
-  vec3 base=pattern(uv); base=shieldExtra(base,uv); base=weave(base,uv);
+  vec3 base=pattern(uv);
+  if(uPat>=1 && uPat<=8){
+    float resolved=1.0-smoothstep(uScale*.30,uScale*.90,px);
+    vec3 averaged=uPat==4?mix(uC1,uC2,.5):mix(uC1,uC2,uPat==7?.11:.32);
+    base=mix(averaged,base,resolved);
+  }
+  base=shieldExtra(base,uv); base=weave(base,uv);
   vec3 pre=base;
   if(near_fine>0.001){base=material(base,uv,spec);base=mix(pre*0.94,base,near_fine);}
   else {base*=.94;spec=uMat==6?.85:(uMat==10?.56:(uMat==14?.46:.09));}
@@ -220,7 +242,12 @@ void fragment(){
     spec=max(spec,.72*detail.b*front);
   }
   if(uBuild.x>0.0||uBuild.y>0.0)base=construction(base,uv,hem,px,FRONT_FACING,spec);
-  ALBEDO = pow(clamp(base*uGain*0.93+0.035,0.0,1.0), vec3(1.9))*1.12;
+  // Pigment swatches are stored as sRGB HTML colours in the order.
+  // Compatibility shades in sRGB; the mobile and forward renderers need
+  // the linear equivalent. Applying the same gamma twice blacks out wool.
+  vec3 pigment=clamp(base*uGain*.93+.027,0.,1.);
+  vec3 linear=mix(pigment/12.92,pow((pigment+.055)/1.055,vec3(2.4)),step(vec3(.04045),pigment));
+  ALBEDO=OUTPUT_IS_SRGB?pigment:linear;
   float metal = uMat==6 ? 1.0 : 0.0;
   ROUGHNESS = mix(0.95, 0.38, clamp(spec,0.0,1.0));
   METALLIC = 0.45*metal*clamp(spec,0.0,1.0);

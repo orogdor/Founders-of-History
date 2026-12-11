@@ -35,9 +35,13 @@ Kõigi seitsme ajastu linlased kannavad rätsepa kujundatud rõivaid. Need on sa
 - Standardriietus = iga pesa esimene variant. Linlastel varieeruvad värvid (ajastu looduslikud värvid, nahatoonid) inimese seemne järgi.
 - **Rätsepa maja** (`tailor`, kiviajast alates): valmis hoone infopaneelis on nupp **„Disaini riideid“**. Kujundaja on mängusisene rõivadisaineri versioon: 3D eelvaade (pööramine lohistades, suum rulliga), igas pesas rõiva valik ning kangas: materjal, põhivärv, muster ja teine värv, äärepael ja selle värvid ja laius, õmbluste pistetüüp ja niit, kudumisviis (villane või linane kangas) ning kulumine. Kujundus salvestub hoonesse (`tailorOutfits`, mängu salvestusega kaasas) ja kehtib selle linna meestele ja naistele.
 - Rätsep arvestab eraldi voodri ja kinnituste materjali ning tööaega. Kohaliku töökoja viimistletud partii jõuab selle linna elanikeni. Valitud pikematel rõivastel saab muuta ka allääre pikkust või laiust.
-- Hilisemate lõigete ehitamiseks käivita projekti juurkaustas `python tools/wardrobe/patterns.py`, `python tools/wardrobe/panels.py` ja `python tools/wardrobe/fit.py`. Juba küpsetatud võrgud, lõikevariandid ja naha katvuse andmed asuvad kaustas `assets/people/hc/tailor/fitted/`. Mäng kasutab neid otse.
+- Hilisemate lõigete ehitamiseks käivita projekti juurkaustas `python tools/wardrobe/patterns.py`, `python tools/wardrobe/panels.py` ning seejärel `python tools/wardrobe/fit.py` ja `python tools/wardrobe/layers.py`. Juba küpsetatud võrgud, lõikevariandid ja naha katvuse andmed asuvad kaustas `assets/people/hc/tailor/fitted/`. Mäng kasutab neid otse.
 
 Uute riiete eksport (rõivadisaineri kaustas): `python3 tools/export_game.py <mängu kaust>` (vajab käimas `web/` serverit) ja varjutaja `python3 tools/export_shader.py <mängu kaust>`. Pärast eksporti pane uute `.glb.import` failide sisse `meshes/force_disable_compression=true` ja `meshes/generate_lods=false`, siis seamete täpsus jääb alles.
+
+Töötava rätsepa käes on tellitud kangas. Lõikamisel, ühendamisel ja viimistlemisel muutub töödeldava detaili kuju. Väliskleidi ja kuue all peidab mäng kaetud aluskanga kolmnurgad ning jätab kaeluse, kätised ja palistuse nähtavale vastavalt valitud lõikele.
+
+Valmis turvisetöökoja infopaneelist ja linna väljaõppemenüüst saab avada varustuse töökoja. Valitud kiivri, turvise, kantide ja voodri hind arvestatakse üksuse tellimisel. Eritellimus sisaldab sobitamisaega. Väljaõpetaja läheb esmalt võimaluse korral turvisetöökotta ja seejärel harjutama. Töö ajal on komplekt nähtav puidust alusel.
 
 Proovid: `tests/tailor_showcase.gd` (inimesed ajastu kaupa), `tests/tailor_panel.gd` (kujundaja), `tests/tailor_house.gd` (hoone mudelid), `tests/tailor_game.gd` (rätsepa maja mängus).
 

@@ -138,7 +138,7 @@ static func legacy_population(city: Dictionary,buildings: Array) -> Dictionary:
 	if legacy.is_empty():return {}
 	return {"pop":pop,"lots":[{"count":pop,"quality":50.,"designs":legacy.duplicate(true),"target":"legacy","finish":""}]}
 
-static func tick(city: Dictionary,age: int,dt: float,buildings: Array,resident_orders:=true,on_sewing:=Callable()) -> bool:
+static func tick(city: Dictionary,age: int,dt: float,buildings: Array,resident_orders:=true,on_sewing:=Callable(),workpiece: Dictionary={}) -> bool:
 	if dt<=0:return false
 	var realm: Dictionary=city.economy.realms[city.team]
 	var stock: Dictionary=realm.resources
@@ -220,7 +220,9 @@ static func tick(city: Dictionary,age: int,dt: float,buildings: Array,resident_o
 				break
 			b.tailorStatusV1=TranslationServer.translate("%s · %d outfits · %d%%")%[Construction.stage(progress/work),n,roundi(progress/work*100.)]
 			# Presentation observes real, supplied ongoing work. No new save field.
-			if on_sewing.is_valid() and progress>previous and progress<work and float(b.get("efficiency",b.assigned))>0.:on_sewing.call(b)
+			if on_sewing.is_valid() and progress>previous and progress<work and float(b.get("efficiency",b.assigned))>0.:
+				workpiece.merge(Construction.workpiece(issued,era,progress/work),true)
+				on_sewing.call(b)
 			if progress>=work:
 				spend(stock,cost)
 				if not lots.is_empty() and str(lots.back().get("target",""))==target_id and str(lots.back().get("finish",""))==finish_id:

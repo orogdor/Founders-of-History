@@ -70,6 +70,13 @@ func run()->void:
 		motion.apply(actor,43.25,false,"sew")
 		Sewing.show(actor,true,43.25)
 		check(not ink.rotation.is_equal_approx(before),"The sleeve moves with the actual stitch cycle.")
+		var paid: Dictionary=Clothing.Construction.workpiece({"3_female":{"pieces":{"kuub":{"id":"gown","f":{"mat":"wool","c1":"#425f76"}}}}},3,.15)
+		Sewing.show(actor,true,43.25,paid)
+		check(swatch.stage==0 and swatch.has("cutter") and swatch.fabric.c1=="#425f76","Cutting uses the supplied design and the cutter attached to the worker")
+		var cut_mesh: Mesh=swatch.cloth.mesh
+		paid.stage=2
+		Sewing.show(actor,true,43.25,paid)
+		check(swatch.stage==2 and swatch.cloth.mesh!=cut_mesh and not swatch.cutter.visible,"Finishing has its own joined shape and puts away the cutting tool")
 		Sewing.show(actor,false,43.25)
 		check(not ink.visible and (not swatch.has("needle") or not swatch.needle.visible),"The held props clear when the resident leaves.")
 	check(Clips.activity_pose("sew",.18).poses!=Clips.activity_pose("sew",.65).poses,"Sewing has a distinct changing body pose.")

@@ -10,6 +10,7 @@ extends RefCounted
 ## Rätsepa majas salvestatud kujundused on hoone sõnastikus väljal "tailorOutfits" ("<ajastu>_<sugu>" -> kujundus).
 
 const HC=preload("res://scripts/hc_body.gd")
+const Layers=preload("res://scripts/garment_layers.gd")
 const Wardrobe=preload("res://scripts/period_wardrobe.gd")
 const DIR:="res://assets/people/hc/tailor/"
 const SHADER=preload("res://scripts/tailor_cloth.gdshader")
@@ -223,6 +224,12 @@ static func apply(model: Node3D,design: Dictionary) -> void:
 				if str(surface.name)==str(mi.name):
 					role=str(surface.role);over=surface.get("over");break
 			var cut_name:=str(fabrics[id].get("cut",""))
+			if Wardrobe.fitted.has(id):
+				var visible_mesh:=Layers.visible_mesh(mi.mesh,sex,id,cut_name,ids)
+				if visible_mesh==null:
+					mi.free()
+					continue
+				mi.mesh=visible_mesh
 			if v.get("cuts",{}).has(cut_name):
 				var index: int=mi.find_blend_shape_by_name(cut_name)
 				if index>=0:mi.set_blend_shape_value(index,1.)

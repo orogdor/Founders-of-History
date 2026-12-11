@@ -175,7 +175,7 @@ static func dress(model: Node3D,outfit: String,shield:=false,team:=-1) -> void:
 	if outfit!="":added=attach(skeleton,outfit_path(outfit,app.sex),"")
 	for mesh in added:
 		paint(mesh,app,team)
-		if str(mesh.name)=="Shield":mesh.visible=shield
+		if str(mesh.name) in ["Shield","Aspis","Pelte"]:mesh.visible=shield
 	model.set_meta("hc_garments",added);model.set_meta("hc_outfit",outfit+":%s:%d" % [shield,team])
 	var names: Dictionary={}
 	for mesh in added:names[str(mesh.name)]=true

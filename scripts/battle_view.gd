@@ -431,6 +431,17 @@ func _correct_soldier_materials(node: Node,team: int) -> void:
     soldier_color_surfaces[mesh_key]=arrays[Mesh.ARRAY_COLOR]!=null and not arrays[Mesh.ARRAY_COLOR].is_empty()
    var original: Material=node.get_active_material(surface)
    if not original is BaseMaterial3D:continue
+   if original.resource_name=="shield_face":
+    var paint_key:="shield:%d"%team
+    if not soldier_materials.has(paint_key):
+     var cover:=ShaderMaterial.new()
+     cover.shader=preload("res://scripts/shield_face.gdshader")
+     cover.set_shader_parameter("hide_paint",preload("res://assets/painted/people/leather.webp"))
+     var dye:=preload("res://scripts/wardrobe_issue.gd").pigment(preload("res://scripts/match_setup.gd").tint(team))
+     cover.set_shader_parameter("tincture",dye.lerp(Color("80765a"),.24))
+     soldier_materials[paint_key]=cover
+    node.set_surface_override_material(surface,soldier_materials[paint_key])
+    continue
    var faction: bool=str(original.resource_name)=="team_color"
    if not faction and (not soldier_color_surfaces[mesh_key] or original.vertex_color_use_as_albedo):continue
    var key:=str(original.get_instance_id())+":"+(str(team) if faction else "base")
