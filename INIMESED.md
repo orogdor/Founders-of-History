@@ -29,7 +29,7 @@ Proovipilt: `godot --path . --resolution 1600x900 -s tests/hc_showcase.gd -- pil
 
 ## Maalitud nahk, juuksed ja rõivad
 
-Linlase, sõduri ja rätsepa eelvaate mudel kasutab sama rõivamaali. Näo ja jäsemete pintslitõmbed on keha tekstuuris. Soengutel on eraldi maalikoordinaadid ja ripsmetel oma ala kulmukaardil. Rõiva esi- ja seljapaani voldid järgivad lõiget, muster ja värv tulevad tellimusest. Maailmakaardi neljal kaugmudelil on nende enda pinnale maalitud tekstuurid.
+Linlase, sõduri ja rätsepa eelvaate mudel kasutab sama rõivamaali. Näo ja jäsemete pintslitõmbed on keha tekstuuris. Soengutel on eraldi maalikoordinaadid ja ripsmetel oma ala kulmukaardil. Läbipaistvatel juuksekaartidel järgib pintslijälg iga loki, patsi ja habemekarva suunda. Rõiva esi- ja seljapaani voldid järgivad lõiget, muster ja värv tulevad tellimusest. Maailmakaardi neljal kaugmudelil on nende enda pinnale maalitud tekstuurid.
 
 Maali uuendamiseks käivita projekti juurkaustas Pythoniga vastav fail kaustast `tools/wardrobe`. `portrait_pigment.py` loob nahatekstuurid, `groom_pigment.py` soengud ja silmad, `costume_pigment.py` rõivapaanid ning `marker_pigment.py` kaugmudelite maali. Skriptid kasutavad Pillow’, NumPy, SciPy ja VTK teeke. Uue soengu esimeste maalikoordinaatide tegemiseks kasutatakse lisaks xatlas 0.0.11. Godot impordib valmis rõivapaanid 32-kihilise tekstuurina ja loob igale kihile eraldi kaugvaate tasemed.
 

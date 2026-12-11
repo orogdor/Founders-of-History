@@ -7,7 +7,7 @@ is retained, including the thin ends of braids, whiskers and flyaway hair.
 from pathlib import Path
 import numpy as np
 from PIL import Image
-from scipy.ndimage import gaussian_filter, distance_transform_edt
+from scipy.ndimage import gaussian_filter, distance_transform_edt, map_coordinates
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from pigment_uv import surface_map
@@ -127,6 +127,44 @@ def paint_solid(name):
     Image.fromarray(rgb).save(DEST/(name+".png"),optimize=True)
 
 
+def strand_brush(luminance, coverage):
+    """Lay tapered bristles along the locks already present in the UV chart."""
+    dy, dx = np.gradient(gaussian_filter(luminance, 1.15))
+    # The structure tensor gives an unsigned tangent, including at a curl
+    # where a fixed top-to-bottom stroke would run straight across the lock.
+    xx = gaussian_filter(dx * dx * coverage, 3.)
+    yy = gaussian_filter(dy * dy * coverage, 3.)
+    xy = gaussian_filter(dx * dy * coverage, 3.)
+    angle = .5 * np.arctan2(2. * xy, xx - yy)
+    tx, ty = -np.sin(angle), np.cos(angle)
+    confidence = np.hypot(xx - yy, 2. * xy) / (xx + yy + .000012)
+    random = np.random.default_rng(6259)
+    ink = gaussian_filter(random.standard_normal(coverage.shape), 2.)
+    y, x = np.indices(coverage.shape, dtype=np.float32)
+    total, weights = ink.copy(), np.ones_like(ink)
+    # Follow the local tangent in both directions. Keep a UV island's
+    # pigment out of the empty space and the next lock across from it.
+    for sign in (-1, 1):
+        u, v = x.copy(), y.copy()
+        along_x, along_y = tx * sign, ty * sign
+        inside = coverage > .3
+        for step in range(1, 13):
+            u += 3. * along_x
+            v += 3. * along_y
+            point = [v, u]
+            inside &= map_coordinates(coverage, point, order=1, mode="constant") > .30
+            weight = (1. - step / 14.) * inside
+            total += weight * map_coordinates(ink, point, order=1, mode="nearest")
+            weights += weight
+            next_x = map_coordinates(tx, point, order=1, mode="nearest")
+            next_y = map_coordinates(ty, point, order=1, mode="nearest")
+            flip = np.where(next_x * along_x + next_y * along_y < 0., -1., 1.)
+            along_x, along_y = next_x * flip, next_y * flip
+    stroke = total / weights
+    low, high = np.quantile(stroke[coverage > .8], (.08, .92))
+    return smooth(low, high, stroke), smooth(.12, .72, confidence)
+
+
 def paint_card(asset):
     im=Image.open(asset).convert("RGBA")
     if max(im.size)>768:im.thumbnail((768,768),Image.Resampling.LANCZOS)
@@ -143,7 +181,13 @@ def paint_card(asset):
     edge=np.clip(.28+(mid-broad)*3.2,0,1)
     glint=smooth(.52,.75,value)*smooth(.13,.60,edge)*.87
     creases=np.clip((broad-mid)*2.65+.08,0,.8)
-    rgba=np.stack((value,glint,creases,coverage),axis=-1)
+    # Fine strands determine the direction. The broader highlight crosses
+    # the fringe and would otherwise turn the brush sideways on a page cut.
+    brush, direction = strand_brush(wash(.75)-wash(4.5), coverage)
+    value += (brush - .5) * direction * .13
+    glint += smooth(.61,.95,brush) * direction * (.09+.17*smooth(.28,.65,value))
+    creases += (1.-smooth(.08,.51,brush)) * direction * .19
+    rgba=np.clip(np.stack((value,glint,creases,coverage),axis=-1),0,1)
     Image.fromarray(np.uint8(rgba*255)).save(DEST/(asset.stem+".png"),optimize=True)
 
 
