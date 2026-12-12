@@ -38,7 +38,22 @@ func adjacent_titles()->void:
 			check(res.parcel!=straight,"Keep terrain, roads and unregistered obstacles clear")
 		check(Geometry2D.intersect_polygons(res.parcel,neighbour).is_empty(),"No claim beyond the shared side")
 
+func block_depths()->void:
+	var blocks:=preload("res://scripts/urban_blocks.gd")
+	var street:={"points":PackedVector2Array([Vector2(-30,0),Vector2(30,0)]),"key":"cross","distances":[0.,60.],"priority":3}
+	var land:=Lots.rect_points(Rect2(-20,-14,40,28))
+	var rural:=blocks.survey(land,[street],Vector2(100,0),Vector2.ZERO,false,Rect2())
+	var centre:=blocks.survey(land,[street],Vector2.ZERO,Vector2.ZERO,false,Rect2())
+	var inner:=blocks.survey(land,[street],Vector2(100,0),Vector2.ZERO,true,Rect2())
+	check(not rural.is_empty() and rural.size()<centre.size(),"A village shares the same block between fewer gardens")
+	check(inner.size()>=centre.size(),"The curtain overrides the distance to the market")
+	for lot:Dictionary in rural:
+		check(lot.urbanZone=="suburb" and lot.has("streetAddress"),"Back gardens keep their entrance")
+	for lot:Dictionary in inner:
+		check(lot.urbanZone!="suburb" and lot.denseRow,"No outlying garden in a walled row")
+
 func _initialize()->void:
+	block_depths()
 	adjacent_titles()
 	var args:=OS.get_cmdline_user_args()
 	var count:=12 if args.is_empty() else clampi(int(args[0]),1,5000)

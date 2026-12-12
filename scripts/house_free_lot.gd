@@ -72,7 +72,7 @@ static func setting(city:Dictionary, position:Vector2, offer:Dictionary={}) -> S
 	var address:String=offer.get("streetAddress",{}).get("lane","")
 	if offer.get("denseRow",false) or offer.get("urbanZone","")=="centre" or address.begins_with("core/") or address.begins_with("wallside/") or address.begins_with("borough/"):
 		return "town"
-	if city.get("villageStop",false) or city.has("districtOf"):
+	if offer.get("urbanZone","")=="suburb" or city.get("villageStop",false) or city.has("districtOf"):
 		return "village"
 	var nearby:=0
 	var settled:=0
