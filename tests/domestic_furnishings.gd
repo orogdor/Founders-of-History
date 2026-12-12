@@ -79,6 +79,16 @@ func _initialize()->void:
 	var hall:=project(4)
 	hall.coveredPassage=[{"x":470,"y":110},{"x":470,"y":400}]
 	check(Edit.item_zone(hall,"linenPress",Vector2(470.,220.)).is_empty(),"Keep the common passage open")
+	# A narrow street house can have a diagonal return from the second door.
+	# Both the editor and the family's search must keep that leg open, too.
+	for era in [1,2]:
+		var through:=project(era)
+		through.coveredPassage=[{"x":470,"y":400},{"x":205,"y":400},{"x":470,"y":110}]
+		through.openings.append({"type":"door","group":"outer","point":{"x":470,"y":110}})
+		var conflict:=Vector2(340.,250.)
+		check(Edit.place_item(through,"paintedCoffer",conflict,false).has("error"),"A chest must not block a bent passage")
+		var alternative:=Properties.free_place(through,"paintedCoffer")
+		check(not alternative.is_empty() and Edit.item_zone(through,"paintedCoffer",Plan.point(alternative.point))=="house","Find a clear spot for the chest")
 	var arranged:=[]
 	for fixture:String in ["bed","panelSettle","trestleTable","paintedCoffer","wovenCarpet"]:
 		var next:=Properties.free_place(hall,fixture)
