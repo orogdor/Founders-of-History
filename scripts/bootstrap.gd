@@ -7,7 +7,15 @@ const RendererSettings := preload("res://scripts/renderer_settings.gd")
 var status: Label
 var progress_bar: ProgressBar
 var retry: Button
-var loading_progress: Array = []
+# Warm the most expensive dependencies over separate frames. Loading the
+# full scene graph with load_threaded_request retains script references in
+# Godot 4.7.2. These are cache hints, not a second list of required scripts.
+const WARMUP := [
+	"naval_rules", "detail_landscape", "human_factory", "detail_view",
+	"battle_view", "ai_research", "world_merchants", "web_hud",
+	"world_vegetation", "mythic_world", "residential_growth", "house_plan_panel"
+]
+var cached_scripts: Array[Resource] = []
 
 func _ready() -> void:
 	set_process(false)
@@ -67,29 +75,25 @@ func start_boot() -> void:
 func load_game() -> void:
 	retry.hide()
 	progress_bar.show()
-	progress_bar.indeterminate = false
 	progress_bar.value = 0
 	status.text = "Mäng laadib…"
-	var result := ResourceLoader.load_threaded_request(GAME_SCENE, "PackedScene")
-	if result != OK:
-		show_error(result)
-	else:
-		set_process(true)
+	cached_scripts.clear()
+	set_process(true)
 
 func _process(_delta: float) -> void:
-	var loading := ResourceLoader.load_threaded_get_status(GAME_SCENE, loading_progress)
-	if loading == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-		if not loading_progress.is_empty():progress_bar.value = float(loading_progress[0]) * 100.0
-		return
-	if loading != ResourceLoader.THREAD_LOAD_LOADED:
-		show_error(ERR_CANT_OPEN)
+	var step := cached_scripts.size()
+	if step < WARMUP.size():
+		var path := "res://scripts/%s.gd" % WARMUP[step]
+		cached_scripts.append(load(path) if ResourceLoader.exists(path) else null)
+		progress_bar.value = (step + 1) * 100.0 / (WARMUP.size() + 1)
 		return
 	set_process(false)
-	var scene := ResourceLoader.load_threaded_get(GAME_SCENE) as PackedScene
+	var scene := load(GAME_SCENE) as PackedScene
+	cached_scripts.clear()
 	if scene == null:
 		show_error(ERR_INVALID_DATA)
 		return
-	progress_bar.indeterminate = true
+	progress_bar.value = 100
 	status.text = "Peamenüü avaneb…"
 	await get_tree().process_frame
 	await get_tree().process_frame
