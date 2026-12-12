@@ -8,6 +8,7 @@ uniform vec3 origin = vec3(0.0);
 uniform float amount = 0.0;
 uniform float snow = 0.0;
 uniform float clock = 0.0;
+global uniform vec4 founders_wind;
 
 varying float keep;
 varying vec2 corner;
@@ -20,11 +21,14 @@ void vertex() {
 	vec3 p;
 	p.x = origin.x + mod(spot.x * box.x - origin.x + sin(clock * 0.9 + r * 31.0) * snow * 1.2, box.x);
 	p.z = origin.z + mod(spot.z * box.z - origin.z + cos(clock * 0.7 + r * 17.0) * snow * 1.2, box.z);
-	p.y = origin.y + fract(spot.y - clock * speed / box.y) * box.y;
+	p.y = origin.y + mod(spot.y * box.y - clock * speed - origin.y, box.y);
+	vec2 drift = founders_wind.xy * founders_wind.z * mix(0.15, 0.34, snow);
+	p.xz -= drift * (p.y - origin.y - box.y * 0.5);
 	// tuul kallutab vihma veidi
-	vec3 fall = normalize(vec3(0.12, -1.0, 0.05) * (1.0 - snow) + vec3(0.0, -1.0, 0.0) * snow);
+	vec3 fall = normalize(vec3(drift.x, -1.0, drift.y));
 	vec3 eye = INV_VIEW_MATRIX[3].xyz;
-	vec3 side = normalize(cross(fall, p - eye));
+	vec3 across = cross(fall, p - eye);
+	vec3 side = length(across) > 0.001 ? normalize(across) : INV_VIEW_MATRIX[0].xyz;
 	// Kaugemal laiem joon, et piisk jääks ekraanil umbes sama paksuks (strateegiavaates ollakse
 	// maapinnast 30–60 m kaugusel); päris kaamera ees ei joonistata (ei teki suuri triipe).
 	float d = distance(p, eye);

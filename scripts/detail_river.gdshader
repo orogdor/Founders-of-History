@@ -20,7 +20,7 @@ void fragment() {
 	float foam;
 	ALBEDO=reach_water(pigment.rgb,edge,water_position,vec3(UV2,COLOR.g),downstream,fwidth(water_position),foam);
 	vec3 world=(INV_VIEW_MATRIX*vec4(VERTEX,1.)).xyz;
-	ALBEDO=mix(ALBEDO,vec3(.80,.86,.88),rain_rings(world.xz,TIME)*.55);
+	ALBEDO=mix(ALBEDO,vec3(.80,.86,.88),rain_rings(world.xz,founders_wind.w)*.55);
 	float transparency=0.93-0.44*pow(edge,2.1)-COLOR.g*.13;
 	ALPHA=COLOR.a*max(transparency,foam*.81);
 }

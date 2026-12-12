@@ -58,7 +58,7 @@ static func tick_resources(state: Dictionary,world: Dictionary,buildings: Array,
 
 const LandMarket=preload("res://scripts/land_market.gd")
 
-func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cells: Array,basic_dt: float=-1.0) -> bool:
+func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cells: Array,basic_dt: float=-1.0,harvest:float=1.) -> bool:
 	delivery_points.clear()
 	var owner_city:=LandMarket.Budget.parent_of(state,city)
 	var changed:=false
@@ -170,7 +170,7 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 		if float(farm.get("assigned",0))>0 and not full:
 			var bonus: float=Bonuses.workplace(state,city,"farm",terrain_modifiers,city_wide_buildings)
 			var work_dt:=dt*float(farm.efficiency)*bonus
-			farm.timer=float(farm.get("timer",0))+farm_sim.work(state,city,farm,work_dt,base)*rate/4.5*float(farm.get("fixtureOutput",1.))
+			farm.timer=float(farm.get("timer",0))+farm_sim.work(state,city,farm,work_dt,base)*harvest*rate/4.5*float(farm.get("fixtureOutput",1.))
 			var definition: Dictionary=Econ.DATA.data.buildings.farm
 			if farm.timer+0.00000001>=float(definition.cycle):
 				farm.timer=maxf(0,farm.timer-definition.cycle)
@@ -218,6 +218,8 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 			if work_dt<=0:building.status="Kari on tühi · taasta kari hoone menüüst";continue
 		if not nav.move(worker,Nav.door(building),work_dt,3.0,true):building.status="Töötaja liigub kohale";continue
 		if float(building.get("fixtureOutput",1.))<=0.:building.status="Vaja sepaääsi või ahju";continue
+		if building.type in ["vegetable_garden","orchard","spice_garden","coffee_farm","flax_farm","dye_garden","cocoa_farm","rubber_farm"]:
+			work_dt*=harvest
 		worker.working=work_dt>0.0
 		worker.action={"saw":"saw","mill":"mill","bakery":"bake","pottery_kiln":"pottery","mason":"dress_stone",
 			"weaver":"weave","silk_weaver":"weave",

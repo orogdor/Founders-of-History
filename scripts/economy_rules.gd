@@ -203,13 +203,14 @@ static func consume_households(city: Dictionary, realm: Dictionary, buildings: A
 	for b in buildings:
 		if b.type == "well" and b.get("ready",false) and float(b.get("hp",0))>0 and not b.get("virtual",false) and not b.get("disabled",false): well = true
 	var pop: float = realm.pop
-	var water_need: float = floor(pop*0.45*100+0.5)/100.0
+	var ration:=float(realm.get("waterPerPerson",.45))
+	var water_need:=pop*ration
 	city.waterFetchV267 = false
 	city.waterFetchFarV280 = false
 	var households:=household_occupancy(buildings,pop)
 	var held_water:=0.
 	for home:Dictionary in households:
-		held_water+=minf(float(home.building.get("waterHeld",0)),float(home.occupants)*.45)
+		held_water+=minf(float(home.building.get("waterHeld",0)),float(home.occupants)*ration)
 	var lack:=maxf(0.,water_need-held_water-float(realm.resources.get("water",0)))
 	if lack>.00001:
 		# A family can draw a bucket even when the professional carrier is at home.
@@ -228,7 +229,7 @@ static func consume_households(city: Dictionary, realm: Dictionary, buildings: A
 			meal-=Access.meal(pantry,meal,realm,true)
 			meal-=take_food(pantry,meal)
 		if not consume_household_item(realm.resources,"bread",meal,home,realm,market):food_ok=false
-		if not consume_household_item(realm.resources,"water",occupants*.45,home):water_ok=false
+		if not consume_household_item(realm.resources,"water",occupants*ration,home):water_ok=false
 	realm.foodShortage=not food_ok;realm.waterShortage=not water_ok
 	return food_ok and water_ok
 
@@ -261,12 +262,13 @@ static func prosperous_town_growth(age: int, pop: float, stock: Dictionary, mark
 	if food < pop*1.6 or float(stock.get("water",0)) < pop*1.1 or housing_free < 1: return 1.0
 	return 1.10+(0.10 if market_varieties>=2 else 0.0)+(0.05 if age>=1 and food>=pop*3 else 0.0)
 
-static func demographics_turn(city: Dictionary, economy: Dictionary, buildings: Array, near_water: bool, age := 0, growth_factor := 1.0) -> void:
+static func demographics_turn(city: Dictionary, economy: Dictionary, buildings: Array, near_water: bool, age := 0, growth_factor := 1.0, water_per_person:=.45) -> void:
 	var team: int = city.team
 	var realm: Dictionary = economy.realms[team]
 	var cap := housing_capacity(buildings)
 	var food_need: float = floor(float(realm.pop)*0.6*100+0.5)/100.0
-	var water_need: float = floor(float(realm.pop)*0.45*100+0.5)/100.0
+	realm.waterPerPerson=water_per_person
+	var water_need:float=float(realm.pop)*water_per_person
 	# Keep the old revenue at the default household rate, with an explicit tax base.
 	Taxes.credit(city,"household",float(realm.pop)*Taxes.rate(city,"household")/Taxes.DEFAULTS.household)
 	realm.housingCapacity = cap

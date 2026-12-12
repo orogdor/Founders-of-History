@@ -10,6 +10,7 @@ uniform sampler2D leaf_paint : source_color, filter_linear_mipmap, repeat_enable
 uniform vec4 species_tint : source_color = vec4(1.0);
 uniform float cutoff = 0.36;
 global uniform float founders_rain;
+global uniform float founders_snow;
 varying vec3 branch_position;
 varying float tree_tone;
 
@@ -44,6 +45,8 @@ void fragment() {
 	NORMAL = painted_relief(VERTEX, normal, relief, near_detail * 0.014);
 	// Märjad lehed on tumedamad ja läikivamad.
 	ALBEDO *= 1.0 - 0.16 * founders_rain;
+	float frost = smoothstep(0.1, 0.87, dot(up, normal) + (relief - 0.5) * 0.45);
+	ALBEDO = mix(ALBEDO, vec3(0.69, 0.76, 0.84) * grading, founders_snow * frost * 0.82);
 	BACKLIGHT = ALBEDO * 0.09;
 	ROUGHNESS = mix(0.87, 0.5, founders_rain);
 	SPECULAR = mix(0.18, 0.34, founders_rain);

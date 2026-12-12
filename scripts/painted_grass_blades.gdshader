@@ -4,6 +4,7 @@ render_mode diffuse_burley;
 
 global uniform float founders_autumn;
 global uniform float founders_rain;
+global uniform float founders_snow;
 varying float tip_tone;
 varying float sheen;
 varying vec3 stem_tint;
@@ -27,6 +28,7 @@ void fragment() {
 	ALBEDO = stem_tint * mix(vec3(1.0), vec3(1.16, 0.85, 0.62), founders_autumn) * mix(0.72, 1.02, tip_tone);
 	ALBEDO *= mix(vec3(1.0), vec3(1.20, 1.18, 1.02), sheen * 0.85);
 	ALBEDO *= 1.0 - 0.22 * founders_rain;
+	ALBEDO = mix(ALBEDO, vec3(0.61, 0.70, 0.78), founders_snow * (0.46 + tip_tone * 0.44));
 	NORMAL = normalize(mix(NORMAL, normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz), 0.78));
 	SPECULAR = mix(0.14, 0.34, founders_rain);
 	ROUGHNESS = mix(0.97, 0.55, founders_rain);

@@ -168,7 +168,7 @@ func _process(delta: float) -> void:
 	var native_host:=host.has_method("daylight_hour")
 	var hour: float=host.daylight_hour() if native_host else fposmod(8.0+clock/60.0,24.0)
 	var override_time: bool=native_host and host.graphics_daylight!="dynamic"
-	var flicker_time: float=host.wind_time if native_host else clock
+	var flicker_time: float=host.elapsed if native_host else clock
 	var elevation:=sin((hour-6.0)*PI/12.0)
 	var power:=1.0-smoothstep(-0.15,0.12,elevation)
 	update_clock+=delta

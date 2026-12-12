@@ -234,6 +234,10 @@ func build_hud() -> void:
 		value.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 	text_item("world_title","Maailmakaart",26)
 	text_item("clock","08:00",16)
+	var weather:=preload("res://scripts/weather_badge.gd").new()
+	weather.pressed.connect(func():host.update_status(weather.tooltip_text,false))
+	add_child(weather)
+	elements.weather=weather
 	var status_back:=Panel.new();status_back.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	status_back.add_theme_stylebox_override("panel",UiTheme.gilt(9,0,0,Color(1,1,1,.95)));add_child(status_back);elements.status_back=status_back
 	var hint:=text_item("status_line","",15)
@@ -323,7 +327,9 @@ func layout() -> void:
 		place(row[0]+"_button",row[1],6,115,40)
 	place("world_title",right*0.396,2,right*0.211,45)
 	place("world_toggle",right*0.396,2,right*0.211,45)
-	place("clock",right*0.824,5,100,40)
+	var badge_x:=maxf(right*.7195+115.,right*.824-40.)
+	place("weather",badge_x,4,40,42)
+	place("clock",badge_x+40.,5,right*.91-badge_x-42.,40)
 	place("status_line",right*0.30,62,right*0.40,42)
 	place("status_back",right*.30-7,60,right*.40+14,46)
 	place("walk",265,60,116,43)
@@ -371,8 +377,9 @@ func layout_narrow_header(viewport: Vector2) -> void:
 	var pixels:=1.0/ui_scale
 	place("header",0,-7,w,58,pixels)
 	place("brand_shield",6,4,34,34,pixels)
-	place("world_title",42,3,w-128,39,pixels)
-	place("world_toggle",42,3,w-128,39,pixels)
+	place("world_title",42,3,w-168,39,pixels)
+	place("world_toggle",42,3,w-168,39,pixels)
+	place("weather",w-124,3,38,38,pixels)
 	labels.world_title.add_theme_font_size_override("font_size",14)
 	place("pause",w-84,3,38,38,pixels)
 	place("settings",w-42,3,38,38,pixels)
@@ -866,7 +873,11 @@ func _process(delta: float) -> void:
 	elements.status_back.visible=labels.status_line.visible
 	if placement_note.is_empty() and host.migration_active():labels.status_line.text+=" · Rahvasteränne %d s" % maxi(0,ceili(float(host.game.migrationV274.until)-host.elapsed))
 	var minutes:=int(host.elapsed)
-	labels.clock.text="K%d · %02d:%02d" % [1+minutes/60,(8+minutes/60)%24,minutes%60]
+	elements.weather.refresh(host.current_weather,host.daylight_hour())
+	if get_viewport_rect().size.x<720 or labels.clock.size.x<80.:
+		labels.clock.text="%02d:%02d" % [(8+minutes/60)%24,minutes%60]
+	else:
+		labels.clock.text="K%d · %02d:%02d" % [1+minutes/60,(8+minutes/60)%24,minutes%60]
 	var research: Dictionary=host.game.research[0]
 	var active: String=str(research.get("active",""))
 	var queue: Array=research.get("queue",[])

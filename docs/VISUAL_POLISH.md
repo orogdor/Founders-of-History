@@ -1,11 +1,16 @@
 # Mängu ilusamaks tegemine (10 punkti)
 
-Kõik muudatused on ainult välimuses: simulatsioon, salvestused, ressursid ja lahingu tulemused ei muutu. Ilm (vihm ja lumi) on samuti ainult välimus — mängureeglites ilma mõju (nt liikumine või saak) ei ole otsustatud ja seda pole lisatud.
+Ilm mõjutab lisaks maastiku ja hoonete välimusele ka taimekasvu ning elanike veevajadust. Kella juures oleva ilmaikooni puudutamine näitab aastaaega, kohalikku ilma, taimekasvu muutust ja veekulu elaniku kohta.
 
 ## 1. Valgus ja ilm
 
-- **Sademed** (`scripts/weather_precipitation.gd`, `.gdshader`): sajab sama ilmakella järgi, mis juhib pilvisust (`main.weather_raw()`), kui pilvisus on väga suur. Kõrbes ja mesal ei saja, külmas kliimas (lumi, lumised mäed, tundra, taiga) sajab lund. Üks võrk 2600 piisa või helbega kaamera vaatepunkti ümber; piisad liigutab varjutaja, protsessorit see ei koorma. Piisad on maailma küljes (kaamerat nihutades ei liigu vihm kaasa), kasti serv ja kaamera vahetu lähedus tuhmuvad. Paus peatab ka sajus.
-- Sadu jõuab ühtlase kiirusega (umbes 8 s) täis ja kaob samuti. Tugevus on globaalne varjutaja parameeter `founders_rain` (project.godot), mida kasutavad vesi, maa, rohi ja puud.
+- `scripts/local_weather.gd` arvutab ilma maailma seemne, asukoha, temperatuuri, niiskuse ja mänguaja järgi. Aastaaeg kestab kolm mängupäeva. Sademed liiguvad üle naaberruutude. Taigas võib suvel sadada vihma ja talvel lund. Mussoonkliimas on suvi märjem. Kõrbes, mesal ja avamerel kehtib senine sademeteta reegel.
+- Sadu ja tuul liiguvad mänguaja järgi ning peatuvad pausil. Detailvaate vahetamine või vana salvestuse laadimine taastab asukohale vastava ilma. Valguse seadistuse muutmine mõjutab üksnes valgust. `FOH_RAIN=1` on pildistamise abivahend ja ei muuda linna majandust.
+- Detailvaate sademetel on üks kuni 2600 piisa või helbega võrk. `founders_rain` juhib vedelaid sademeid, sealhulgas vihmaringe. `founders_snow` lähtub maapinna temperatuurist ja hiljutistest sadudest. Lumekiht tekib maastikule, katustele, teedele, õuedele ja taimedele. Rööbastes ja tallatud radadel jääb lumi hõredamaks.
+- Aastaaeg ja sademed mõjutavad teravilja, viljapuude, aedvilja, lina, värvi- ja vürtsitaimede ning kohvi-, kakao- ja kummipuude tootmiskiirust kuni 8% mõlemas suunas. Iga linnaosa kasutab oma ilma. Kauba kogus ühe tootmistsükli kohta ja laoseisud jäävad samaks.
+- Linna leibkondade veekulu arvutatakse igal tarbimiskorral keskasula ilma järgi. Tavapärane 0,45 ühikut elaniku kohta mänguminutis jääb vahemikku 0,43–0,47. Arvesse lähevad juba kodudesse toodud vesi, ladu ja puudujäägi korral kohapealt toodav vesi. Vana salvestuse puhul kasutatakse esimese arvestuseni varasemat 0,45 ühikut.
+- Kevadise suurvee ja koolmete senised läbipääsureeglid säilivad. Kohalike sadude jaoks ei lisandu liikumiskaristust.
+- `godot --headless -s tests/local_weather.gd` kontrollib kliimade aastaringi, riietust, veekulu, viljapuuaia tootmist ja tõlget. `tests/beauty_details.gd` kontrollib ka sademete vahetumist vaadete vahel.
 - Vihmaga on päike nõrgem, udu tihedam ja taevas hallim; tuul on tugevam (puud, rohi, lipud ja suits liiguvad rohkem).
 - **Kuldne tund** (`scripts/landscape_lighting.gd`): madala päikese valgus on soojem ja tugevam, hajuvalgus saab sooja peegelduse. Õhtune vaade (`daylight_hour("evening")`) on nüüd 17.4, kuldse tunni sees.
 - **Laagrilõkked** (`scripts/campfire_light.gd`): orkide, goblinite ja trollide lõkkel on varjudeta värelev valgus, mis on öösel ja hämaruses tugev ning päeval peaaegu kustunud.

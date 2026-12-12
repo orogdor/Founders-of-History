@@ -114,13 +114,13 @@ static func set_city(city: Dictionary) -> void:
 static func town_record(city: Dictionary) -> Dictionary:
 	return preload("res://scripts/clothing_economy.gd").legacy_population(city,city.get("economy",{}).get("buildings",[]))
 
-## Cold is persistent across winter and polar biomes. Rainwear is chosen for
-## wet regions; a changing weather sample never rebuilds a crowd every frame.
-static func climate_for(biome: String,temp: float,moisture: float,clock: float) -> String:
-	var winter:=posmod(floori(clock/4320.),4)==3
-	if biome in ["snow","snow_mountain","tundra"] or temp<.24 or (winter and temp<.66):return "cold"
-	if biome in ["desert","mesa"] or temp>.76 and moisture<.46:return "hot"
-	if moisture>.74:return "wet"
+## Do not change issued clothes. Select weather protection for optional layers.
+static func climate_for(biome:String,temp:float,moisture:float,clock:float,weather:Dictionary={})->String:
+	if weather.is_empty():
+		weather=preload("res://scripts/local_weather.gd").sample(0,Vector2i.ZERO,clock,biome,temp,moisture)
+	if weather.temperature<.35 or weather.cover>.1:return "cold"
+	if weather.amount>.38 or moisture>.74:return "wet"
+	if biome in ["desert","mesa"] or weather.temperature>.76 and moisture<.46:return "hot"
 	return "mild"
 
 static func villager_design(app: Dictionary,era: int,seed:=0,job: String="",town: Variant=null) -> Dictionary:

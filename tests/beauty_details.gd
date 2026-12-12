@@ -4,7 +4,8 @@ extends SceneTree
 ## valmis varajastel hoonetel, laagrilõkke valgus, lahingu tolm/nooled/tagasilöök,
 ## olendite lõdvestatud käed ja kaugete inimeste harvem uuendus. Kõik on ainult välimus.
 const DetailView=preload("res://scripts/detail_view.gd")
-const Weather=preload("res://scripts/weather_precipitation.gd")
+const Weather=preload("res://scripts/local_weather.gd")
+const Precipitation=preload("res://scripts/weather_precipitation.gd")
 const LightLook=preload("res://scripts/landscape_lighting.gd")
 const MythicEffects=preload("res://scripts/mythic_effects.gd")
 const BattleEffects=preload("res://scripts/battle_effects.gd")
@@ -26,6 +27,7 @@ func run() -> void:
 	battle()
 	await arms()
 	await far_people()
+	DetailView.HousePlanModel.clear_cache()
 	print("BEAUTY_DETAILS checks failures=",bad.size())
 	if bad.is_empty():print("BEAUTY_DETAILS_OK")
 	quit(1 if not bad.is_empty() else 0)
@@ -35,16 +37,22 @@ func weather() -> void:
 	check(Weather.wanted(1.0,"sea")==0.0,"merevaates ei saja")
 	check(Weather.wanted(0.2,"forest")==0.0,"selge ilmaga ei saja")
 	check(Weather.wanted(0.95,"forest")>0.99,"tugeva pilvisusega sajab")
-	var p: MeshInstance3D=Weather.new();root.add_child(p)
+	var p:=Precipitation.new();root.add_child(p)
 	var cam:=Camera3D.new();root.add_child(cam);cam.position=Vector3(0,30,30)
-	for i in 400:p.step(0.1,0.95,"taiga",cam,true)
-	check(p.snow==1.0 and p.amount>0.99,"taigas sajab lund, sadu kasvab sujuvalt täis")
+	var winter:Dictionary={}
+	for sec in range(12960,17280,30):
+		winter=Weather.sample(72,Vector2i(12,5),sec,"taiga",.28,.82)
+		if winter.amount>.99:break
+	p.apply_sample(winter,cam,true)
+	check(p.snow==1.0 and p.amount>0.99,"taigas sajab talvel lund")
 	check(p.visible,"sademed paistavad detailvaates")
-	p.step(0.1,0.95,"forest",cam,false)
-	check(not p.visible,"maailmakaardil sademeid ei joonistata")
-	var before: float=p.amount
-	p.step(0.0,0.0,"forest",cam,true)
-	check(p.amount==before,"paus (dt=0) ei muuda sadu")
+	p.apply_sample(winter,cam,false)
+	check(not p.visible and p.amount==0.,"maailmakaardil sademeid ei joonistata")
+	p.apply_sample(winter,cam,true)
+	check(p.amount==winter.amount and p.material.get_shader_parameter("clock")==winter.clock,"pausil taastub sama sadu")
+	var desert:=Weather.sample(72,Vector2i(45,76),winter.clock,"desert",.89,.1)
+	p.apply_sample(desert,cam,true)
+	check(p.amount==0. and not p.visible,"pausil teise kohta minnes ei järgne sadu kaamerale")
 	p.free();cam.free()
 
 func lighting() -> void:

@@ -3,6 +3,8 @@ render_mode cull_disabled, diffuse_burley;
 #include "res://scripts/founders_wind.gdshaderinc"
 #include "res://scripts/painted_relief.gdshaderinc"
 
+global uniform float founders_snow;
+global uniform float founders_rain;
 uniform sampler2D leaves : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D leaf_height : filter_linear_mipmap, repeat_disable;
 uniform bool has_leaf_height = false;
@@ -35,6 +37,10 @@ void fragment() {
 		vec3 facing = FRONT_FACING ? NORMAL : -NORMAL;
 		float detail = 1.0 - smoothstep(13.0,45.0,length(VERTEX));
 		float surface_height = has_leaf_height && detail > 0.0 ? texture(leaf_height,UV).r : lightness;
+		float up = (INV_VIEW_MATRIX * vec4(facing, 0.0)).y;
+		float frost = smoothstep(0.05, 0.85, up + (surface_height - 0.5) * 0.45);
+		ALBEDO *= 1.0 - founders_rain * 0.16;
+		ALBEDO = mix(ALBEDO, vec3(0.68, 0.76, 0.85), founders_snow * frost * 0.78);
 		NORMAL = painted_relief(VERTEX,facing,surface_height,0.012 * detail);
 		// Thin leaves transmit some light when backlit, not on all faces equally.
 		BACKLIGHT = foliage_tint.rgb * mix(0.06, 0.16, smoothstep(0.12, 0.67, lightness));

@@ -2,6 +2,8 @@ shader_type spatial;
 render_mode cull_disabled;
 #include "res://scripts/painted_relief.gdshaderinc"
 
+#include "res://scripts/roof_weather.gdshaderinc"
+
 uniform sampler2D walls : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D roofs : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D accents : source_color, filter_linear_mipmap, repeat_enable;
@@ -29,6 +31,9 @@ void fragment() {
 		painted = painted_atlas_sample(accents, grain_uv, grain_variant);
 	}
 	ALBEDO = mix(COLOR.rgb, painted.rgb, paint_strength);
+	if (trim >= 0.5 && trim < 1.5) {
+		ALBEDO = roof_weather(ALBEDO, painted.a, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y, grain_uv);
+	}
 	NORMAL = painted_relief(VERTEX, NORMAL, painted.a, 0.0011);
 	ROUGHNESS = 0.92;
 }

@@ -10,11 +10,7 @@ const Homes = preload("res://scripts/envelope_profiles.gd")
 const GOODS := ["stone","clay","wood","plank"]
 
 static func climate(biome:String,temperature:float,moisture:float)->String:
-	if biome in ["snow","snow_mountain","taiga","tundra"] or temperature<.28:return "cold"
-	if biome in ["desert","mesa"] or (temperature>.58 and moisture<.31):return "dry"
-	if biome=="jungle" or (temperature>.66 and moisture>.66):return "monsoon"
-	if biome=="lush_river" or moisture>.75:return "wet"
-	return "temperate"
+	return preload("res://scripts/local_weather.gd").climate(biome,temperature,moisture)
 
 static func applies(kind:String,age:int,plan:Dictionary)->bool:
 	return age>0 and Styles.age_of(str(plan.get("id","")))>0 and kind not in EXTERIOR_SITES and not plan.get("rooms",[]).is_empty() and not plan.get("openSite",false) and plan.get("build","wall")=="wall"

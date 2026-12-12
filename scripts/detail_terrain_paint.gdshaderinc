@@ -3,6 +3,8 @@
 global uniform float founders_autumn;
 #include "res://scripts/ground_micro_patch.gdshaderinc"
 #include "res://scripts/rain_rings.gdshaderinc"
+global uniform vec4 founders_wind;
+global uniform float founders_snow;
 
 float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(h(i),h(i+vec2(1.0,0.0)),f.x),mix(h(i+vec2(0.0,1.0)),h(i+vec2(1.0,1.0)),f.x),f.y);}
@@ -286,12 +288,19 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
  if(wet>0.){
   surface*=1.-.27*wet;
   surface=mix(surface,surface*.52+vec3(.022,.028,.034),puddle*.85);
-  surface+=vec3(.10,.11,.12)*rain_rings(point,TIME)*puddle;
+  surface+=vec3(.10,.11,.12)*rain_rings(point,founders_wind.w)*puddle;
   roughness=mix(mix(roughness,.52,wet*.65),.07,puddle);
   reflectance=mix(mix(reflectance,.30,wet*.5),.48,puddle);
   occlusion=mix(occlusion,1.,puddle);
  }
  float seasonal_mix=founders_autumn*temperate*(1.0-sand)*(1.0-face)*smoothstep(0.22,0.72,windrow);
- return surface*mix(vec3(1.0),vec3(1.12,0.91,0.74),seasonal_mix);
+ surface*=mix(vec3(1.0),vec3(1.12,0.91,0.74),seasonal_mix);
+ if(founders_snow>.001){
+  float drift=founders_snow+(windrow-.5)*.49+(brush-.5)*.32+(relief-.5)*.18;
+  float cover=smoothstep(.04,.91,drift)*smoothstep(0.,.21,founders_snow)*(1.-face*.9)*tide;
+  surface=mix(surface,vec3(.69,.78,.88)*(.77+.25*brush+.15*relief),cover*.91);
+  roughness=mix(roughness,.93,cover);
+ }
+ return surface;
 
 }

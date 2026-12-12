@@ -3,6 +3,8 @@ render_mode cull_disabled, diffuse_burley;
 
 #include "res://scripts/painted_relief.gdshaderinc"
 
+#include "res://scripts/roof_weather.gdshaderinc"
+
 uniform sampler2D albedo_map : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D height_map : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec4 tint : source_color = vec4(1.0);
@@ -94,6 +96,8 @@ void fragment() {
 	if (roof_pigment) {
 		float kiln_tone = sin(object_position.x * 0.87 + object_position.z * 0.65);
 		ALBEDO *= 1.0 + kiln_tone * 0.045;
+		float upward = (INV_VIEW_MATRIX * vec4(normal, 0.0)).y;
+		ALBEDO = roof_weather(ALBEDO, painted.a, upward, object_position.xz);
 	}
 	if (weathered_plaster) {
 		float towards_foot = 1.0 - smoothstep(0.08, 0.82, object_position.y);

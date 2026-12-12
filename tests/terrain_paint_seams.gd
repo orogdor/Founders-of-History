@@ -60,11 +60,11 @@ func difference(a: Image, b: Image, axis: Vector2i, positive_side_only := false)
 			count += 3
 	return result * 255. / count
 
-func measure(axis: Vector2i) -> void:
+func measure(axis: Vector2i, prefix: String = "") -> void:
 	var half_span := Vector2(axis) * TILE * .5
 	var mid := MAP_ORIGIN + half_span
 	var single := tile(Vector2.ZERO, mid, MEADOW, 0.)
-	var label := "east" if axis == Vector2i.RIGHT else "south"
+	var label := prefix + ("east" if axis == Vector2i.RIGHT else "south")
 	var reference := await shot(label + "_reference")
 	single.hide()
 	var left := tile(-half_span, MAP_ORIGIN, MEADOW, 0.)
@@ -139,5 +139,9 @@ func run() -> void:
 	camera.look_at(Vector3(0.,9.,0.),Vector3.FORWARD)
 	await measure(Vector2i.RIGHT)
 	await measure(Vector2i.DOWN)
+	RenderingServer.global_shader_parameter_set("founders_snow", 0.65)
+	await measure(Vector2i.RIGHT, "snow_")
+	await measure(Vector2i.DOWN, "snow_")
+	RenderingServer.global_shader_parameter_set("founders_snow", 0.0)
 	print("GROUND_PIXEL_SEAMS ",failures," failures")
 	quit(1 if failures else 0)

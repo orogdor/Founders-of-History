@@ -3,6 +3,8 @@ render_mode blend_mix, cull_disabled, diffuse_burley;
 
 #include "res://scripts/painted_relief.gdshaderinc"
 #include "res://scripts/rain_rings.gdshaderinc"
+global uniform vec4 founders_wind;
+global uniform float founders_snow;
 
 uniform sampler2D albedo_map : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D height_map : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -145,8 +147,14 @@ void fragment() {
 			* (1.0 - bank) * smoothstep(0.3, 0.85, wet);
 		ALBEDO *= 1.0 - 0.30 * wet;
 		ALBEDO = mix(ALBEDO, ALBEDO * 0.5 + vec3(0.02, 0.025, 0.03), puddle * 0.85);
-		ALBEDO += vec3(0.10, 0.11, 0.12) * rain_rings(world, TIME) * puddle;
+		ALBEDO += vec3(0.10, 0.11, 0.12) * rain_rings(world, founders_wind.w) * puddle;
 		height = mix(height, 0.0, puddle);
+	}
+	if (founders_snow > 0.001) {
+		float packed = clamp(rubbed + rut, 0.0, 1.0);
+		float drift = founders_snow + bank * 0.3 + chips * 0.09 + sweep * 0.16;
+		float cover = smoothstep(0.08, 0.97, drift) * smoothstep(0.0, 0.25, founders_snow);
+		ALBEDO = mix(ALBEDO, vec3(0.62, 0.71, 0.81), cover * (0.79 - 0.51 * packed));
 	}
 	float height_strength = 1.0 - smoothstep(35.0, 92.0, distance_to_camera);
 	NORMAL = painted_relief(VERTEX, normal, height, 0.64 * height_strength);

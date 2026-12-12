@@ -15,7 +15,7 @@ float rain_ring_layer(vec2 p, float t) {
 	vec2 centre = vec2(rain_hash(cell + 3.1), rain_hash(cell + 7.7)) * 0.6 + 0.2;
 	float radius = phase * 0.42;
 	float d = distance(local, centre);
-	return smoothstep(0.035, 0.0, abs(d - radius)) * (1.0 - phase) * step(0.35, h);
+	return (1.0 - smoothstep(0.0, 0.035, abs(d - radius))) * (1.0 - phase) * step(0.35, h);
 }
 
 // world = maailma xz meetrites. Tagastab 0..1 ringide heleduse.

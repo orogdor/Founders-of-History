@@ -487,7 +487,7 @@ func refresh() -> void:
  var buildings: Array=District.all_buildings(city);var pop:=float(realm.pop);var capacity:=Economy.housing_capacity(buildings);var food:=Needs.food_total(stock);var water:=float(stock.get("water",0))
  refresh_culture(city,buildings)
  var food_storage:=Economy.food_storage_total(stock)
- var food_need:=pop*0.6;var water_need:=pop*0.45;var growth:=float(realm.get("growthProgress",0))/maxf(1,float(realm.get("growthNeed",4)))
+ var food_need:=pop*0.6;var water_need:=pop*float(realm.get("waterPerPerson",.45));var growth:=float(realm.get("growthProgress",0))/maxf(1,float(realm.get("growthNeed",4)))
  var needs:=Needs.calculate(city,int(host.game.ages[city.team]));var employed:=float(realm.get("employed",0));var incoming:=0;var outgoing:=0
  for shipment in host.game.get("shipments",[]):
   if int(shipment.get("to",-1))==int(city.id):incoming+=1

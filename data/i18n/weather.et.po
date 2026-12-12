@@ -1,0 +1,37 @@
+msgid ""
+msgstr ""
+"Language: et\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "Spring"
+msgstr "Kevad"
+
+msgid "Summer"
+msgstr "Suvi"
+
+msgid "Autumn"
+msgstr "Sügis"
+
+msgid "Winter"
+msgstr "Talv"
+
+msgid "Snow"
+msgstr "Lumesadu"
+
+msgid "Sleet"
+msgstr "Lörts"
+
+msgid "Rain"
+msgstr "Vihm"
+
+msgid "Overcast"
+msgstr "Pilves"
+
+msgid "Partly cloudy"
+msgstr "Vahelduv pilvisus"
+
+msgid "Clear sky"
+msgstr "Selge"
+
+msgid "Crop growth %+d%%  ·  Water per person %.2f/min"
+msgstr "Taimekasv %+d%%  ·  Vett elaniku kohta %.2f/min"

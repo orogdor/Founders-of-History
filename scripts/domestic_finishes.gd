@@ -38,24 +38,19 @@ static func surface(key:String,variant:int)->StandardMaterial3D:
 
 # Shared, alpha-blended ground follows the original triangulation. No planes
 # reach beyond the legal title or across the street between two gardens.
-static func ground(plan:Dictionary,variant:int)->StandardMaterial3D:
+static func ground(plan:Dictionary,variant:int)->ShaderMaterial:
 	var climate:=str(plan.get("regionalArchitectureV1",{}).get("climate","temperate"))
 	var village:bool=plan.get("yardSetting")=="village"
 	var green:=climate!="dry" and (village or climate in ["wet","monsoon"] or variant%3==0)
 	var i:=posmod(variant,8)
 	var tag:=("grass" if green else "packed")+str(i)
 	if cache.has(tag):return cache[tag]
-	var mat:=StandardMaterial3D.new()
+	var mat:=ShaderMaterial.new()
 	mat.resource_name=tag
-	mat.albedo_texture=HERBAGE if green else TRAMPLED
-	mat.albedo_color=Color(TINTS[i],.67 if green else .57)
-	mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.depth_draw_mode=BaseMaterial3D.DEPTH_DRAW_DISABLED
-	mat.roughness=1.
-	mat.metallic_specular=.11
-	mat.cull_mode=BaseMaterial3D.CULL_DISABLED
-	mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	mat.uv1_scale=Vector3(.456,.456,1.)
-	mat.uv1_offset=Vector3(.25,.37,0.)*i
+	mat.shader=preload("res://scripts/house_domestic_soil.gdshader")
+	mat.set_shader_parameter("painted_yard",true)
+	mat.set_shader_parameter("earth",HERBAGE if green else TRAMPLED)
+	mat.set_shader_parameter("soil",Color(TINTS[i],.67 if green else .57))
+	mat.set_shader_parameter("tile_offset",Vector2(.25,.37)*i)
 	cache[tag]=mat
 	return mat

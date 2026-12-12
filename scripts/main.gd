@@ -116,7 +116,10 @@ var sunlight: DirectionalLight3D
 var fill_light: DirectionalLight3D
 var world_environment: WorldEnvironment
 var period_sky:=DetailPeriodSky.new()
-## Vihm/lumi detail- ja lahinguvaates (scripts/weather_precipitation.gd); ainult välimus.
+const Weather=preload("res://scripts/local_weather.gd")
+var current_weather:Dictionary={}
+var weather_cell:=Vector2i(-1,-1)
+var weather_view_id:=0
 var precipitation: MeshInstance3D
 var ambient_life: Node3D   # kaardi elu detailvaates (scripts/ambient_life.gd); ainult välimus
 ## Kerge serva tumendus detail- ja lahinguvaates (kasutajaliidese all).
@@ -174,7 +177,6 @@ var simulation_paused := false
 var menu_open := false
 var simulation_pause_button: Button
 var elapsed := 0.0
-var wind_time := 0.0
 const BACKGROUND_CITY_INTERVAL := 0.25
 const BACKGROUND_ECONOMY_INTERVAL := 0.5
 var background_city_credit := 0.0
@@ -563,14 +565,14 @@ func daylight_hour() -> float:
 func update_daylight() -> void:
 	if sunlight==null or fill_light==null or world_environment==null:return
 	var hour:=daylight_hour()
-	var phase:=fposmod(elapsed,17280.)/4320.
-	var autumn:=snappedf(smoothstep(1.55,2.30,phase)*(1.-smoothstep(3.0,4.0,phase)),.015625)
+	if current_weather.is_empty():current_weather=weather_at(player)
+	var autumn:=snappedf(current_weather.autumn,.015625)
 	if autumn!=previous_autumn:
 		RenderingServer.global_shader_parameter_set(&"founders_autumn",autumn)
 		previous_autumn=autumn
 	if detail_mode and is_instance_valid(detail_root):
 		var tailor:=preload("res://scripts/tailor_outfits.gd")
-		var climate:=tailor.climate_for(detail_root.tree_biome,detail_root.tree_temperature,detail_root.tree_moisture,elapsed)
+		var climate:=tailor.climate_for(detail_root.tree_biome,detail_root.tree_temperature,detail_root.tree_moisture,elapsed,current_weather)
 		if tailor.climate!=climate:
 			tailor.climate=climate
 			seasonal_residents=get_tree().get_nodes_in_group(&"dressed_residents")
@@ -580,7 +582,7 @@ func update_daylight() -> void:
 			if is_instance_valid(actor) and detail_root.is_ancestor_of(actor) and not actor.has_meta("human_unit"):
 				preload("res://scripts/human_factory.gd").dress(actor,int(actor.get_meta("human_era",0)),str(actor.get_meta("human_job","")))
 
-	var cloud:=smoothstep(-.35,.78,weather_raw())
+	var cloud:float=current_weather.cloud
 	# sajab: päike tuhmub, valgus läheb hallimaks
 	var wet:=float(precipitation.get("amount")) if is_instance_valid(precipitation) else 0.0
 	var angle:=(hour-6.0)*PI/12.0;var elevation:=sin(angle)
@@ -593,6 +595,8 @@ func update_daylight() -> void:
 	sunlight.shadow_blur=1.28+.50*cloud
 	fill_light.light_energy=LightLook.fill_energy(daylight,cloud)
 	var atmosphere:=world_environment.environment
+	var strategy_detail:bool=detail_mode and battle_view==null and not (is_instance_valid(fpv_walker) and fpv_walker.active)
+	atmosphere.fog_density=(.34 if strategy_detail else .36)+.14*wet
 	atmosphere.ambient_light_color=LightLook.ambient_color(daylight,elevation)
 	atmosphere.ambient_light_energy=LightLook.ambient_energy(daylight,cloud,graphics_ambient)*(1.0-.12*wet)
 	atmosphere.background_color=Color("111a2b").lerp(Color("617f98"),daylight)
@@ -613,24 +617,43 @@ func update_ambient_life(dt: float) -> void:
 		ambient_life.view=detail_root;detail_root.add_child(ambient_life)
 	ambient_life.show()
 	var wet:=float(precipitation.get("amount")) if is_instance_valid(precipitation) else 0.0
-	ambient_life.step(dt,daylight_hour(),posmod(floori(elapsed/4320.0),4),wet,detail_root.tree_biome,detail_root.tree_temperature,detail_root.to_local(camera_target))
+	ambient_life.step(dt,daylight_hour(),current_weather.season,wet,detail_root.tree_biome,current_weather.temperature,detail_root.to_local(camera_target))
 
-## Ilmakella toorväärtus (-1..1): sama, millest tulevad pilvisus ja sademed.
-func weather_raw() -> float:
-	var weather_clock:=elapsed/410.+float(posmod(int(game.get("seed",0)),47))
-	return .66*sin(weather_clock)+.34*sin(weather_clock*2.17+.9)
+func weather_at(cell:Vector2i)->Dictionary:
+	var i:=cell.y*Grid.COLS+cell.x
+	var seed_value:=int(game.get("seed",0))
+	if cell.x<0 or cell.y<0 or cell.x>=Grid.COLS or cell.y>=Grid.ROWS or i>=grid.size() or heat==null or moisture==null or i>=heat.size() or i>=moisture.size():
+		return Weather.sample(seed_value,cell,elapsed,"sea",.5,.5)
+	return Weather.sample(seed_value,cell,elapsed,visual_biome(i),float(heat[i]),float(moisture[i]))
 
-## Sademed kaamera ümber detail- ja lahinguvaates; kõrbes ei saja, külmas sajab lund.
-func update_precipitation(dt: float) -> void:
+func update_precipitation()->void:
 	var local_view:=(detail_mode and is_instance_valid(detail_root)) or battle_view!=null
-	if not local_view and not is_instance_valid(precipitation):return
-	if not is_instance_valid(precipitation):
-		precipitation=load("res://scripts/weather_precipitation.gd").new();precipitation.name="Precipitation";add_child(precipitation)
-	var cell:=Vector2i(-1,-1)
-	if battle_view!=null and game.get("battle") is Dictionary and game.battle.has("cell"):cell=Vector2i(int(game.battle.cell.c),int(game.battle.cell.r))
+	var cell:=player
+	if battle_view!=null and game.get("battle") is Dictionary and game.battle.has("cell"):
+		cell=Vector2i(int(game.battle.cell.c),int(game.battle.cell.r))
 	elif detail_mode and is_instance_valid(detail_root):cell=detail_root.tree_cell
-	var biome:=visual_biome(cell.y*Grid.COLS+cell.x) if cell.x>=0 and cell.y>=0 and cell.y*Grid.COLS+cell.x<grid.size() else "sea"
-	precipitation.step(dt,weather_raw(),biome,camera,local_view)
+	var weather:=weather_at(cell)
+	if local_view and OS.get_environment("FOH_RAIN")=="1":
+		# Screenshot tool only. Never change household or production samples.
+		weather.merge({"amount":1.,"snow":0.,"cover":0.,"cloud":1.},true)
+	var view_id:int=battle_view.get_instance_id() if battle_view!=null else detail_root.get_instance_id() if local_view else 0
+	var changed:=weather_view_id!=view_id or weather_cell!=cell or current_weather!=weather
+	if weather_view_id!=view_id:seasonal_residents.clear()
+	weather_view_id=view_id
+	weather_cell=cell
+	current_weather=weather
+	if local_view and not is_instance_valid(precipitation):
+		precipitation=preload("res://scripts/weather_precipitation.gd").new()
+		precipitation.name="Precipitation"
+		add_child(precipitation)
+	if is_instance_valid(precipitation):
+		precipitation.apply_sample(weather,get_viewport().get_camera_3d(),local_view)
+	var wet:float=weather.amount if local_view else 0.
+	var heading:=float(int(game.get("seed",0))%997)*.143+sin(elapsed*.025)*.55
+	var strength:=.64+.21*sin(elapsed*.17)+.38*wet
+	RenderingServer.global_shader_parameter_set(&"founders_wind",Vector4(cos(heading),sin(heading),strength,elapsed))
+	if changed or not seasonal_residents.is_empty():
+		update_daylight()
 
 func build_camera() -> void:
 	camera = Camera3D.new()
@@ -3103,13 +3126,6 @@ func scheduled_cities(delta: float) -> Array:
 	return scheduled
 
 func _process(delta: float) -> void:
-	if not menu_open:
-		wind_time += delta
-		var heading := float(int(game.get("seed",0)) % 997) * 0.143 + sin(wind_time * 0.025) * 0.55
-		var strength := 0.64 + 0.21 * sin(wind_time * 0.17)
-		# Vihmasajuga käib kaasas tugevam tuul (puud, rohi, lipud ja suits liiguvad rohkem).
-		if is_instance_valid(precipitation):strength+=0.38*float(precipitation.get("amount"))
-		RenderingServer.global_shader_parameter_set(&"founders_wind", Vector4(cos(heading), sin(heading), strength, wind_time))
 	DetailView.poll_nature_assets();DetailGroundMaterial.poll()
 	if game.has("uduoru") and not menu_open:Uduoru.show_scene(self)
 	if is_instance_valid(detail_loading_overlay):
@@ -3135,15 +3151,15 @@ func _process(delta: float) -> void:
 	if not is_instance_valid(fpv_walker) or not fpv_walker.active:
 		update_camera_keys(delta)
 		follow_detail_camera()
-	update_precipitation(0.0 if paused or simulation_paused or menu_open else delta)
-	update_ambient_life(0.0 if paused or simulation_paused or menu_open else delta)
-	if settler.is_empty() or paused or simulation_paused or menu_open or (game.get("winner")!=null and game.get("battle")==null):
-		return
-	elapsed += delta
-	game.time = elapsed
+	var stopped:=settler.is_empty() or paused or simulation_paused or menu_open or (game.get("winner")!=null and game.get("battle")==null)
+	if not stopped:
+		elapsed+=delta
+		game.time=elapsed
+	update_precipitation()
+	update_ambient_life(0. if stopped else delta)
+	if stopped:return
 	if game.has("uduoru") and Uduoru.update(game,delta):update_resources_status()
 	tick_living_map()
-	update_daylight()
 	Diplomacy.tick(game,delta)
 	AITreasury.tick(game,delta)
 	DetailDeployments.tick(game,delta,detail_unit_nav)
@@ -3308,7 +3324,7 @@ func _process(delta: float) -> void:
 			var previous_vision: int=game.get("visionRevision",0)
 			DetailView.WildlifeMotion.tick_corridors(city.world,elapsed,nav,runtime.river)
 			production.roster=city.get("residentLife",{})
-			var changed: bool=production.tick(game,city,nav,production_dt,grid,basic_dt)
+			var changed: bool=production.tick(game,city,nav,production_dt,grid,basic_dt,weather_at(Vector2i(city.c,city.r)).harvest)
 			city.textileElapsedV1=float(city.get("textileElapsedV1",0))+basic_dt
 			if float(city.textileElapsedV1)>=1.:
 				var banks:Array=production.city_wide_buildings if not production.city_wide_buildings.is_empty() else city.economy.buildings
@@ -4854,7 +4870,7 @@ func tick_city_demographics(city: Dictionary,delta: float) -> void:
 		var sites:Array=DistrictContexts.all_buildings(city) if not city.get("districts",{}).is_empty() else economy.buildings
 		city.localFoodBought=LandMarket.replenish(city,sites)
 		city.lastHomeCraft=LandMarket.home_crafts(city,sites,int(game.ages[city.team]))
-		Economy.demographics_turn(city,economy,sites,nearby_water(city),int(game.ages[city.team]),Economy.tempo_factor(game))
+		Economy.demographics_turn(city,economy,sites,nearby_water(city),int(game.ages[city.team]),Economy.tempo_factor(game),weather_at(Vector2i(city.c,city.r)).water)
 		economy.resources = economy.realms[city.team].resources
 		economy.pop = economy.realms[city.team].pop
 		economy.tech = economy.realms[city.team].tech
@@ -7080,7 +7096,7 @@ func tick_city_districts(parent: Dictionary,delta: float,production_dt: float,ba
 		runtime.production.city_wide_buildings=city_buildings
 		DetailView.WildlifeMotion.tick_corridors(district.world,elapsed,nav,runtime.river)
 		runtime.production.roster=parent.get("residentLife",{})
-		var changed:bool=runtime.production.tick(game,district,nav,production_dt,grid,basic_dt)
+		var changed:bool=runtime.production.tick(game,district,nav,production_dt,grid,basic_dt,weather_at(Vector2i(district.c,district.r)).harvest)
 		if view!=null:
 			var visible:Dictionary=district.duplicate();visible.builderAgents=[]
 			for worker in parent.get("builderAgents",[]):
