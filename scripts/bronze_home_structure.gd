@@ -50,7 +50,10 @@ static func triangle(builder: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, o
 		normal = -normal
 	for p in [a, b, c]:
 		builder.set_normal(normal)
-		if builder.has_meta("grain_axis"):
+		if builder.has_meta("deck"):
+			var uv := Vector2(p.x,p.z) if absf(normal.y)>.65 else Vector2(p.z if absf(normal.x)>.7 else p.x,-p.y)
+			builder.set_uv(uv*.48)
+		elif builder.has_meta("grain_axis"):
 			var grain: Vector3 = builder.get_meta("grain_axis")
 			builder.set_uv(Vector2(p.dot(grain)*0.47,(p-grain*p.dot(grain)).dot(Vector3.ONE)*1.7))
 		else:
@@ -291,11 +294,18 @@ static func roof(model: Node3D, room: Dictionary, design: Dictionary, height: fl
 	var floor := Plan.room_polygon(room)
 	if floor.size() < 3:
 		return
-	var outlines := Geometry2D.offset_polygon(floor,20.0,Geometry2D.JOIN_ROUND)
+	var profiles=preload("res://scripts/envelope_profiles.gd")
+	var roofs=preload("res://scripts/envelope_roofs.gd")
+	var section:=profiles.get_section(str(design.get("wallStyle","aegeanPlaster")))
+	var reach:=section.reach*Plan.PX_PER_M if model.residential else 20.
+	var outlines := Geometry2D.offset_polygon(floor,reach,Geometry2D.JOIN_ROUND)
 	if outlines.is_empty():
 		return
 	var polygon: PackedVector2Array = outlines[0]
-	var shell := surface(model.material_for(str(design.get("roofMat","earth"))))
+	if model.residential:polygon=roofs.trim_shared(polygon,floor,design)
+	if polygon.size()<3:return
+	var shell := surface(model.roof_surface_material() if model.residential else model.material_for(str(design.get("roofMat","earth"))))
+	if model.residential:shell.set_meta("deck",true)
 	var beams := surface(Finishes.get_finish("wood",model.texture_variant))
 	var low := Vector2(INF,INF)
 	var high := Vector2(-INF,-INF)
@@ -308,9 +318,15 @@ static func roof(model: Node3D, room: Dictionary, design: Dictionary, height: fl
 	var base_at := func(point: Vector2) -> float:
 		return eave + rise*clampf((high.y-point.y)/maxf(high.y-low.y,1.0),0.0,1.0)
 	# A short plaster wedge closes the building under the mild drainage pitch.
-	var wedge := surface(model.material_for(str(design.get("wallStyle","aegeanPlaster"))))
-	var wall_outlines := Geometry2D.offset_polygon(floor,Plan.PX_PER_M*0.14,Geometry2D.JOIN_MITER)
+	var style:=str(design.get("wallStyle","aegeanPlaster"))
+	var wedge := surface(profiles.material(model.material_for(style),style,model.texture_variant) if model.residential else model.material_for(style))
+	var radius:=section.head*.48 if model.residential else .14
+	var wall_outlines := Geometry2D.offset_polygon(floor,Plan.PX_PER_M*radius,Geometry2D.JOIN_MITER)
 	var wall_outline: PackedVector2Array = wall_outlines[0] if not wall_outlines.is_empty() else floor
+	if model.residential:
+		wall_outline=roofs.trim_shared(wall_outline,floor,design)
+		if not design.get("upper") is Dictionary and (design.get("regionalArchitectureV1",{}).get("climate")=="dry" or section.joint in ["cob","adobe"]):
+			roofs.mud_cap(model,design,wall_outline,section,base_at)
 	for side in Plan.edges(wall_outline):
 		var out := Facade.exterior(side,[wall_outline])
 		var a: Vector3 = model.local(side.a,eave-0.016)
@@ -345,6 +361,15 @@ static func roof(model: Node3D, room: Dictionary, design: Dictionary, height: fl
 				var beam_pos := a.lerp(b,(j+0.5)/count)
 				var center: Vector3 = model.local(beam_pos,base_at.call(beam_pos)+0.015)
 				log_end(beams,center-out*0.13,out,0.083+0.013*sin(j),0.27+0.033*cos(j))
+	if model.residential and profiles.attached_row(design):
+		# The hand-built lip fluctuates by a few centimetres. Keep all
+		# its rings, including the underside, within the shared wall.
+		var left:float = model.local(low).x
+		var right:float = model.local(high).x
+		for ring in [inner,shoulder,lower,bottom]:
+			for i in ring.size():
+				if profiles.shared(design,Vector2.LEFT):ring[i].x=maxf(left+.004,ring[i].x)
+				if profiles.shared(design,Vector2.RIGHT):ring[i].x=minf(right-.004,ring[i].x)
 	var footprint := PackedVector2Array()
 	for p in inner:footprint.append(Vector2(p.x,p.z))
 	var triangles := Geometry2D.triangulate_polygon(footprint)

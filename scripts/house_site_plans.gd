@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Sections = preload("res://scripts/envelope_profiles.gd")
 const Geometry = preload("res://scripts/house_plan_geometry.gd")
 const Terrain = preload("res://scripts/detail_terrain.gd")
 const Fits = preload("res://data/building_fits.json")
@@ -218,7 +219,7 @@ static func base_for_house(building:Dictionary,age:int,stock:Dictionary={})->Dic
 	if saved.get("streetLineV1",false) and not saved.get("rooms",[]).is_empty():
 		# A street house was built to its plot. Its as-built rooms, storey
 		# and furnishings are its base plan, not the generic shape.
-		for key in ["rooms","inner","openings","items","modelOrigin","upper","streetProportion","streetStorey","streetWing","streetLineV1","denseRow","denseRowAreaRatio","coveredPassage","plotRoof","floorArea","plotCoverage"]:
+		for key in ["rooms","inner","openings","items","modelOrigin","upper","streetProportion","streetStorey","streetWing","streetLineV1","partyWallSide","denseRow","denseRowAreaRatio","coveredPassage","plotRoof","floorArea","plotCoverage"]:
 			if saved.has(key):plan[key]=saved[key].duplicate(true) if saved[key] is Dictionary or saved[key] is Array else saved[key]
 			else:plan.erase(key)
 	if saved.has("lotOrigin"):
@@ -322,7 +323,7 @@ static func design(id: String, shape: int, material: int) -> Dictionary:
 	if id=="house" and shape==1:
 		door=Vector2.from_angle(TAU*7.0/32.0)*1.78
 	var stone_l := id=="house" and shape==2
-	var opening := {"type":"door","group":"outer","style":"hide" if stone_l else "plank","point":plan_point(door,scale)}
+	var opening := {"type":"door","group":"outer","style":"hide" if stone_l or (id=="house" and shape==1) else "wattle" if id=="house" else "plank","point":plan_point(door,scale)}
 	var age := Period.age_of(id)
 	var roof: String = Period.get_plan(id).get("roofMat","reed")
 	var items:=[{"type":"bed","point":plan_point(Vector2(-1.1,-0.5),scale)},{"type":"basket","point":plan_point(door+Vector2(0.7,0.5),scale)}]
@@ -342,6 +343,7 @@ static func design(id: String, shape: int, material: int) -> Dictionary:
 		plan.roofHeight=stock_plan.roofHeight
 		plan.roofForm=stock_plan.roofForm
 		plan.periodOrnament=stock_plan.get("periodOrnament","")
+		Sections.stock_cover(plan,age)
 		var window_style: String=["","hole","","shutter","sash","sash","pictureWindow"][age]
 		plan.openings[0].style="timberLintel" if age==1 else "double" if age==4 or age==6 else "plank"
 		plan.openings[1].style=window_style
@@ -433,7 +435,7 @@ const FreeLot = preload("res://scripts/house_free_lot.gd")
 # Only new automatic homes opt in. Designer templates and inherited lots retain their borders.
 # Starter families can arrange the same floor area as a front room and a
 # narrower rear wing. Keep the entrance, furnishings and windows attached.
-static func street_house(plan:Dictionary,position:Vector2)->Dictionary:
+static func street_house(plan:Dictionary,position:Vector2,finish:="")->Dictionary:
 	if plan.rooms.size()!=1 or plan.rooms[0].type!="rect":return plan
 	var variant:=posmod(hash(Vector2i(position.round())),5)
 	if variant==0:return plan
@@ -443,8 +445,13 @@ static func street_house(plan:Dictionary,position:Vector2)->Dictionary:
 	var lo:=a.min(b)
 	var hi:=a.max(b)
 	var size:=hi-lo
-	var seam:=lo.y+size.y*(.47 if variant<=2 else .56)
-	var width:=.60 if variant<=2 else .72
+	# A broad load-bearing return, a light framed bay and a stepped
+	# earth wall need different spans. Dividing by the width below keeps
+	# the original floor area and preserves each item in its own room.
+	var section:=Sections.get_section(finish if not finish.is_empty() else str(plan.get("wallStyle","plaster")))
+	var proportions:=section.wing()
+	var seam:=lo.y+size.y*(proportions.y+(-.042 if variant<=2 else .042))
+	var width:=proportions.x+(-.053 if variant<=2 else .053)
 	var left:=lo.x if variant%2==1 else hi.x-size.x*width
 	var back:=seam-(seam-lo.y)/width
 	var wing:=room.duplicate()
@@ -455,6 +462,7 @@ static func street_house(plan:Dictionary,position:Vector2)->Dictionary:
 	room.b=Geometry.dict_point(hi)
 	plan.rooms.append(wing)
 	plan.streetWing=variant
+	if plan.get("roofForm")=="norse":plan.roofForm="gable"
 	for group:String in ["openings","items"]:
 		for part:Dictionary in plan.get(group,[]):
 			var at:=Geometry.point(part.point)
@@ -515,8 +523,10 @@ static func proportioned(source:Dictionary,k:float,depth_scale:=0.)->Dictionary:
 		return Geometry.dict_point(Vector2(cx+(at.x-cx)*k,front-(front-at.y)*depth_factor))
 	for room:Dictionary in plan.rooms:
 		room.a=move.call(room.a);room.b=move.call(room.b)
-	for wall:Dictionary in plan.get("inner",[]):
-		wall.a=move.call(wall.a);wall.b=move.call(wall.b)
+	for group in ["inner","wallFinishes"]:
+		for wall:Dictionary in plan.get(group,[]):
+			wall.a=move.call(wall.a)
+			wall.b=move.call(wall.b)
 	for entry:Dictionary in plan.get("openings",[]):
 		var at:=Vector2(entry.point.x,entry.point.y)
 		# Doors and windows stay on their wall.
@@ -600,13 +610,19 @@ static func with_storey(source:Dictionary)->Dictionary:
 	return plan
 
 # Candidate plans for one street plot, most compact first on a narrow plot.
-static func street_variants(plan:Dictionary,position:Vector2,lot_width:float,age:int)->Array[Dictionary]:
+static func street_variants(plan:Dictionary,position:Vector2,lot_width:float,age:int,finish:="")->Array[Dictionary]:
 	var result:Array[Dictionary]=[]
 	if age<1 or not rect_rooms(plan):return result
 	var spin:=posmod(hash([Vector2i(position.round()),"street"]),6)
 	var order:Array=[[.74,.86,1.18],[.86,1.18,.74],[1.18,.86,.74],[.86,.74,1.18],[.74,1.18,.86],[1.18,.74,.86]][spin]
 	if lot_width<8.:order=[.74,.86]
-	for k:float in order:
+	var section:=Sections.get_section(finish if not finish.is_empty() else str(plan.get("wallStyle","plaster")))
+	for ratio:float in order:
+		# Preserve the deep and divided option even for heavy masonry.
+		# No candidate is accepted without the usual lot and route checks.
+		var k:=ratio*section.frontage()
+		if ratio<.8:k=minf(.79,k)
+		else:k=maxf(.81,k)
 		var variant:=proportioned(plan,k)
 		yard_behind(variant)
 		# Upper storeys were common in Gournia and in Pompeian street houses.
@@ -642,7 +658,57 @@ static func street_line_position(plan:Dictionary,center:Vector2,yaw:float,frame:
 	var along:=(float(frame.left)+float(frame.right))*.5+hand*spare-box.get_center().x
 	return center+frame.inward*(float(frame.front)-.75-box.end.y)+frame.axis*along
 
-static func fit_automatic(id:String, position:Vector2, angles:Array, nav:LocalNavigation, buildings:Array, heights:Array, stock:Dictionary, shapes:Array, visual:=PackedVector4Array(), depth:=4., anchor:=false, inside:=Callable(), clear:=Callable(), parcel:=PackedVector2Array(),strict_parcel:=false,strict_larger:=false,street_front:=false,party:=0.,zone:="",dense_row:=false,context:="")->Dictionary:
+# New automatically fitted rows only. A window on the shared side
+# would open into the neighbour's wall. Prefer the largest clear stretch
+# facing the court, then the street. Never cut into a door or another
+# window. A short landlocked wall may need to lose the opening.
+static func face_openings(level:Dictionary,shared:Dictionary) -> void:
+	if not Sections.attached_row(shared) or level.get("openings",[]).is_empty():return
+	var bounds:=rooms_box(level)
+	if not bounds.has_area():return
+	var left:=Sections.shared(shared,Vector2.LEFT)
+	var right:=Sections.shared(shared,Vector2.RIGHT)
+	# A one-room longhouse can have a second door on the short side.
+	# In a row it leads to the rear instead, or uses the covered passage
+	# already surveyed by row_passage. Preserve stairs and the front entry.
+	var front:=FreeLot.align_front(level)
+	var second_exit:bool=level.rooms.size()==1 and not level.has("stairs")
+	var displaced:=[]
+	var kept:=[]
+	for opening:Dictionary in level.openings:
+		var x:=Geometry.point(opening.point).x
+		var against:bool=(left and absf(x-bounds.position.x)<.1) or (right and absf(x-bounds.end.x)<.1)
+		if against and opening.type=="window" and opening.get("group","outer")=="outer":
+			displaced.append(opening)
+		elif against and second_exit and opening.type=="door" and opening.get("group","outer")=="outer" and not Geometry.point(opening.point).is_equal_approx(front):
+			if not level.has("coveredPassage"):displaced.push_front(opening)
+		else:kept.append(opening)
+	if kept.size()==level.openings.size():return
+	level.openings=kept
+	var geometry:=Geometry.plan_geometry(level)
+	for opening:Dictionary in displaced:
+		var best:=-INF
+		var center:=Vector2.ZERO
+		for edge:Dictionary in geometry.walls:
+			if edge.group!="outer" or edge.get("curved",false) or absf(edge.a.direction_to(edge.b).x)<.94:continue
+			if opening.type=="door" and minf(edge.a.y,edge.b.y)>bounds.position.y+1.:continue
+			var width:=Geometry.opening_width(opening,edge)
+			for span:Dictionary in Geometry.split_wall(edge,level):
+				if span.has("opening"):continue
+				var spare:float=span.a.distance_to(span.b)-width
+				if spare<25.:continue
+				var middle:Vector2=span.a.lerp(span.b,.5)
+				var rank:=spare-(middle.y-bounds.position.y)*.45
+				if rank>best:
+					best=rank
+					center=middle
+		if is_finite(best):
+			var moved:=opening.duplicate(true)
+			moved.point=Geometry.dict_point(center)
+			kept.append(moved)
+
+
+static func fit_automatic(id:String, position:Vector2, angles:Array, nav:LocalNavigation, buildings:Array, heights:Array, stock:Dictionary, shapes:Array, visual:=PackedVector4Array(), depth:=4., anchor:=false, inside:=Callable(), clear:=Callable(), parcel:=PackedVector2Array(),strict_parcel:=false,strict_larger:=false,street_front:=false,party:=0.,zone:="",dense_row:=false,context:="",frontages:Dictionary={})->Dictionary:
 	var blockers:Array=[]
 	var neighbours:Array[PackedVector2Array]=[]
 	var Fort:=preload("res://scripts/fortress_frontage.gd")
@@ -669,13 +735,14 @@ static func fit_automatic(id:String, position:Vector2, angles:Array, nav:LocalNa
 	var material:=recipe(stock)
 	for shape:int in shapes:
 		var plan:=design(id,shape,material)
+		var finish:=str(frontages.get(shape,plan.get("wallStyle","plaster")))
 		var plans:Array[Dictionary]=[plan]
 		if not parcel.is_empty() and shape==0 and Period.age_of(id)>0:
-			var wing:=street_house(plan.duplicate(true),position)
+			var wing:=street_house(plan.duplicate(true),position,finish)
 			if wing.has("streetWing"):plans.push_front(wing)
 		if street_front and parcel.size()>=3:
 			var width:=float(plot_frame(parcel,position,float(angles[0]) if not angles.is_empty() else 0.).width)
-			var shaped:=street_variants(plan,position,width,Period.age_of(id))
+			var shaped:=street_variants(plan,position,width,Period.age_of(id),finish)
 			if not shaped.is_empty():
 				# Two-room plans keep their own proportions after the reshaped
 				# single-room houses; narrow plots try compact plans first.
@@ -687,7 +754,7 @@ static func fit_automatic(id:String, position:Vector2, angles:Array, nav:LocalNa
 			if dense_row and rect_rooms(plan) and Period.age_of(id)>=1 and not angles.is_empty():
 				var row_plan:=plan
 				if shape==0 and posmod(hash([Vector2i(position.round()),"row-wing"]),3)==0:
-					row_plan=street_house(plan.duplicate(true),position)
+					row_plan=street_house(plan.duplicate(true),position,finish)
 				var box:=floor_box(row_plan)
 				var ratio:float=(width-.42)/box.size.x if box.size.x>.01 else 0.
 				if ratio>=.88 and ratio<=1.65:
@@ -736,6 +803,9 @@ static func fit_automatic(id:String, position:Vector2, angles:Array, nav:LocalNa
 				if street_front:
 					fit.design.streetLineV1=true
 					if party!=0.:fit.design.partyWallSide=signf(party)
+					face_openings(fit.design,fit.design)
+					if fit.design.get("upper") is Dictionary:
+						face_openings(fit.design.upper,fit.design)
 				return fit
 	return {"error":"Selle värava taha ei mahu maja ja kasutatav hoov. Nihuta väravat või pööra maja."}
 

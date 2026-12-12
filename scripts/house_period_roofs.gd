@@ -1,5 +1,8 @@
 extends RefCounted
 
+const Roofs=preload("res://scripts/envelope_roofs.gd")
+const Sections=preload("res://scripts/envelope_profiles.gd")
+const Joinery=preload("res://scripts/envelope_kit.gd")
 const Vapor=preload("res://scripts/period_vapor.gd")
 const Plan=preload("res://scripts/house_plan_geometry.gd")
 const WallJoints=preload("res://scripts/house_wall_joints.gd")
@@ -10,6 +13,8 @@ static func build(model: Node3D, room: Dictionary, design: Dictionary, height: f
 	var form:=str(design.get("roofForm",""))
 	if form not in ["norse","sawtooth","roofTerrace","barrelRoof"]:
 		return false
+	if model.residential and Sections.attached_row(design) and form in ["norse","roofTerrace"]:
+		return Roofs.build(model,Plan.room_polygon(room),height,design,3 if form=="norse" else 6,false)
 	var a:=Plan.point(room.a)
 	var b:=Plan.point(room.b)
 	var dimensions:=(a-b).abs()/Plan.PX_PER_M
@@ -34,7 +39,7 @@ static func build(model: Node3D, room: Dictionary, design: Dictionary, height: f
 static func surface(model: Node3D, material: String) -> SurfaceTool:
 	var result:=SurfaceTool.new()
 	result.begin(Mesh.PRIMITIVE_TRIANGLES)
-	result.set_material(model.material_for(material))
+	result.set_material(model.roof_surface_material() if material==model.roof_material else model.material_for(material))
 	return result
 
 static func finish(model: Node3D, mesh_surface: SurfaceTool, name: String) -> void:
@@ -54,11 +59,49 @@ static func norse_point(center: Vector3, ax: Vector3, az: Vector3,length: float,
 	var curve:=sin(t*PI)*0.11
 	return center+ax*((s-0.5)*(length+1.0))+az*sign_*(width/2.0+0.40+belly)*(1.0-t)+Vector3.UP*(lerpf(height-0.18+sweep*0.14,peak+sweep*0.24,t)+curve)
 
+# Sample the longhouse at the wall plane. The upturned roof can be much
+# higher than a straight triangular gable near the two eaves.
+static func carved_ends(model:Node3D,design:Dictionary,st:SurfaceTool,center:Vector3,ax:Vector3,az:Vector3,length:float,width:float,top:float,peak:float) -> void:
+	var profile:=Sections.get_section(str(design.get("wallStyle","norseTimber")))
+	var kit:=Joinery.new()
+	var reach:=profile.head*.48
+	for sign_:float in [-1.,1.]:
+		var origin:=center+ax*sign_*(length*.5+reach)
+		var u:=.5+sign_*(length*.5+reach)/(length+1.)
+		var side_point:=norse_point(center,ax,az,length,width,top,peak,sign_,u,0.)
+		var half_width:=width*.5+reach
+		var t0:=1.-half_width/maxf(.16,absf((side_point-origin).dot(az)))
+		var normal:=ax*sign_
+		var y:=top-.064
+		for side:float in [-1.,1.]:
+			var last:=norse_point(center,ax,az,length,width,top,peak,side,u,t0)
+			for j in 6:
+				var p:=norse_point(center,ax,az,length,width,top,peak,side,u,lerpf(t0,1.,(j+1)/6.))
+				var quad:=[Vector3(last.x,y,last.z),last,p,Vector3(p.x,y,p.z)]
+				for idx in [0,2,1,0,3,2] if side*sign_<0. else [0,1,2,0,2,3]:
+					var v:Vector3=quad[idx]
+					st.set_uv(Vector2(v.dot(az),-v.y)/profile.module)
+					st.add_vertex(v)
+				last=p
+		var rise:=norse_point(center,ax,az,length,width,top,peak,1.,u,1.).y-top
+		if rise>.49 and width>1.3:
+			var face:=Joinery.Face.new(kit,origin+Vector3.UP*(top+.036),normal)
+			Roofs.frame_end(face,Vector2.ONE*half_width,rise-.069,profile,3)
+			if profile.joint in ["stave","trestle"]:
+				# Small pegged joints are visible only at near range.
+				for side:float in [-1.,1.]:
+					face.piece("BeamCap",side*half_width*.73,-.009,.105,.15,.142,.197,Joinery.FRAME)
+					face.piece("SplitLog",side*half_width*.73,-.009,.206,.068,.068,.042,Joinery.HARDWARE)
+	kit.install(model,"RoofCarvedEnd",model.texture_variant)
+
+
 static func norse(model: Node3D, design: Dictionary, center: Vector3,ax: Vector3,az: Vector3,length: float,width: float,height: float) -> void:
-	var peak:=height+clampf(width*0.38*float(design.get("roofHeight",120))/100.0,0.68,3.05)
+	var pitch:=1.
+	if model.residential:pitch=Sections.get_section(str(design.get("wallStyle","norseTimber"))).pitch
+	var peak:=height+clampf(width*0.38*pitch*float(design.get("roofHeight",120))/100.0,0.68,3.05)
 	var roof_name:=str(design.get("roofMat","norseShingle"))
 	var cover:=surface(model,roof_name)
-	var gables:=surface(model,"norseTimber")
+	var gables:=surface(model,str(design.get("wallStyle","norseTimber")))
 	for side in [-1.0,1.0]:
 		var sample:=func(s: float,t: float) -> Vector3:
 			return norse_point(center,ax,az,length,width,height,peak,side,s,t)
@@ -76,9 +119,14 @@ static func norse(model: Node3D, design: Dictionary, center: Vector3,ax: Vector3
 		for s in [0.0,1.0]:
 			for t in 5:
 				along_roof(model,sample.call(s,float(t)/5.0),sample.call(s,float(t+1)/5.0),"norsePaint",0.16)
+		if model.residential:continue
 		for direction in [-1.0,1.0]:
 			var end: Vector3=center+ax*direction*length/2.0+Vector3.UP*(height-0.07)
 			model.roof_panel(gables,end,end+az*float(side)*width/2.0,end+Vector3.UP*(peak-height+0.16),end+Vector3.UP*(peak-height+0.16))
+	if model.residential:
+		var style:=str(design.get("wallStyle","norseTimber"))
+		gables.set_material(Sections.material(model.material_for(style),style,model.texture_variant))
+		carved_ends(model,design,gables,center,ax,az,length,width,height,peak)
 	finish(model,cover,"RoofDeck")
 	finish(model,gables,"RoofGableEnds")
 	for end in [-1.0,1.0]:

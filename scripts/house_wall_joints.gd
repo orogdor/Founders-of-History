@@ -53,7 +53,14 @@ static func set_wall_end(arm: Dictionary, neighbor: Vector2, neighbor_half_width
 
 
 static func miter_box(box: BoxMesh, cut: Vector2) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, miter_arrays(box, cut))
+	return mesh
+
+
+static func miter_arrays(box: BoxMesh, cut: Vector2) -> Array:
 	var arrays := box.get_mesh_arrays()
+	if cut.is_zero_approx():return arrays
 	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 	var tangents: PackedFloat32Array = arrays[Mesh.ARRAY_TANGENT]
@@ -72,9 +79,7 @@ static func miter_box(box: BoxMesh, cut: Vector2) -> ArrayMesh:
 	arrays[Mesh.ARRAY_VERTEX] = points
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_TANGENT] = tangents
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	return mesh
+	return arrays
 
 
 static func band_ends(a: Vector2, b: Vector2, corners: Dictionary) -> Vector2:

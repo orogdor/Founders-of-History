@@ -36,8 +36,8 @@ const WALLS := [
 const ROOM_FLOORS := ["floor","aegeanSlab","romanMosaic","norseTimber","navalPlank","lappedPine","boardConcrete"]
 
 const ROOFS := [
-	[],["romanTile","aegeanSlab"],["romanTile","aegeanSlab"],
-	["norseShingle","slate"],["slate","norseShingle","corrugation"],
+	[],["aegeanSlab"],["romanTile","aegeanSlab"],
+	["norseShingle","slate"],["slate","norseShingle"],
 	["slate","corrugation","khakiCanvas"],["membrane","darkCladding","metalTrim"],
 ]
 

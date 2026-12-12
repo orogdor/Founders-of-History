@@ -114,6 +114,50 @@ static func build(model: Node3D, kind: String, at: Vector3,height: float) -> boo
 			return false
 	return true
 
+const Joinery=preload("res://scripts/envelope_kit.gd")
+
+# Give the veranda a boarded tread, shaped posts and knee braces. Any
+# intermediate bay in front of a doorway stays clear. The structural posts
+# belong to the wall; only the fascia disappears with the roof.
+static func domestic_porch(model:Node3D,design:Dictionary,edge:Dictionary,left:Vector3,right:Vector3,out:Vector3,reach:float,top:float) -> void:
+	var kit:=Joinery.new()
+	var frame:=Joinery.Face.new(kit,(left+right)*.5,out)
+	var length:=left.distance_to(right)
+	var brick:bool=design.get("wallStyle")=="portBrick"
+	var finish:="Pier" if brick else "TurnedPost"
+	var lintel:="Cornice" if brick else "Whitewash"
+	var timber:="Heartwood" if brick else "OakRail"
+	var steps:=maxi(3,roundi(reach/.19))
+	for i in steps:
+		frame.piece(timber,0,.104,reach*((i+.5)/steps),length,.097,reach/steps-.005)
+	frame.piece("BeamCap",0,.063,reach-.038,length,.126,.081)
+	var ways:=[]
+	for cut in preload("res://scripts/house_plan_geometry.gd").split_wall(edge,design):
+		if cut.get("type","")!="door":continue
+		var a:Vector3=model.local(cut.a)
+		var b:Vector3=model.local(cut.b)
+		ways.append(Vector2(((a+b)*.5-frame.origin).dot(frame.basis.x),a.distance_to(b)*.5+.21))
+	var count:=maxi(2,roundi(length/1.26))
+	var z:=reach-.117
+	for i in count+1:
+		var x:=(length-.163)*(float(i)/count-.5)
+		if ways.any(func(r:Vector2):return absf(x-r.x)<r.y):continue
+		frame.piece(finish,x,top*.5+.047,z,.134,top-.187,.138)
+		frame.piece("DripSill",x,.209,z,.215,.154,.219)
+		frame.piece(lintel,x,top-.141,z,.211,.115,.208,Joinery.FRAME)
+		frame.piece("Knee",x,top-.225,z-.102,.109,.274,.249,Joinery.FRAME)
+		for sign_:float in [-1.,1.]:
+			if absf(x+sign_*.328)>=length*.5:continue
+			frame.rail(timber,Vector2(x,top-.397),Vector2(x+sign_*.33,top-.078),z,.065,.09,Joinery.FRAME)
+	kit.install(model,"DomesticPortico",model.texture_variant)
+	var trim:=Joinery.new()
+	var fascia:=Joinery.Face.new(trim,frame.origin,out)
+	fascia.piece(lintel,0.,top-.039,reach-.033,length+.064,.134,.184)
+	fascia.piece(timber,0.,top+.019,reach+.044,length+.068,.035,.041,Joinery.FRAME)
+	var part:=trim.install(model,"VerandaFascia",model.texture_variant)
+	if part:part.set_meta("house_roof",true)
+
+
 static func porch(model: Node3D, design: Dictionary, height: float, geometry: Dictionary) -> void:
 	if design.get("periodOrnament","")!="veranda" or design.get("upperLevel",false) or design.get("roofForm","")=="pediment":
 		return
@@ -140,13 +184,16 @@ static func porch(model: Node3D, design: Dictionary, height: float, geometry: Di
 	if length<1.6:
 		return
 	center=(left+right)/2.0
-	var reach:=1.12
+	var reach:=.63 if design.get("plotRoof",false) or design.get("streetLineV1",false) else 1.12
 	var top:=height-0.035
-	var foot: MeshInstance3D=box(model,center+out*(0.5+reach/8.0)+Vector3.UP*0.08,Vector3(length,0.15,reach+0.1),"navalPlank")
-	foot.rotation.y=-atan2(axis.z,axis.x)
+	if model.residential:
+		domestic_porch(model,design,edge,left,right,out,reach,top)
+	else:
+		var foot: MeshInstance3D=box(model,center+out*(0.5+reach/8.0)+Vector3.UP*0.08,Vector3(length,0.15,reach+0.1),"navalPlank")
+		foot.rotation.y=-atan2(axis.z,axis.x)
 	var cover:=SurfaceTool.new()
 	cover.begin(Mesh.PRIMITIVE_TRIANGLES)
-	cover.set_material(model.material_for("slate"))
+	cover.set_material(model.roof_surface_material() if model.residential else model.material_for("slate"))
 	model.roof_panel(cover,left+out*reach+Vector3.UP*top,right+out*reach+Vector3.UP*top,
 		left+Vector3.UP*(top+0.27),right+Vector3.UP*(top+0.27))
 	cover.generate_normals()
@@ -155,6 +202,7 @@ static func porch(model: Node3D, design: Dictionary, height: float, geometry: Di
 	roof.mesh=cover.commit()
 	roof.set_meta("house_roof",true)
 	model.add_child(roof)
+	if model.residential:return
 	var count:=maxi(2,roundi(length/1.32))
 	for i in count+1:
 		var at:=left.lerp(right,float(i)/count)+out*(reach-0.1)
@@ -170,7 +218,10 @@ static func longhouse_braces(model: Node3D, design: Dictionary, height: float,ge
 			continue
 		var normal:=preload("res://scripts/house_facade_details.gd").exterior(edge,geometry.floors)
 		var out:=Vector3(normal.x,0,normal.y)
+		if preload("res://scripts/envelope_profiles.gd").shared(design,normal):continue
 		for ratio in [0.13,0.87]:
+			var base:Vector2=edge.a.lerp(edge.b,ratio)
+			if design.get("openings",[]).any(func(o):return preload("res://scripts/house_plan_geometry.gd").point(o.point).distance_to(base)<52.):continue
 			var a: Vector3=model.local(edge.a.lerp(edge.b,ratio))
 			box(model,a+out*0.54+Vector3.UP*0.050,Vector3(0.26,0.11,0.29),"medievalMasonry")
 			beam(model,a+out*0.56+Vector3.UP*0.105,a+out*0.092+Vector3.UP*(height-0.12),0.13,"norseTimber")

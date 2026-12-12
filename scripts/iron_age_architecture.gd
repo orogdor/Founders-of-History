@@ -1,4 +1,5 @@
 extends RefCounted
+const Sections=preload("res://scripts/envelope_profiles.gd")
 const Kit=preload("res://scripts/iron_age_mesh.gd")
 const Geo=preload("res://scripts/house_plan_geometry.gd")
 const Facade=preload("res://scripts/house_facade_details.gd")
@@ -9,6 +10,7 @@ const DomesticYard=preload("res://scripts/house_domestic_yard.gd")
 static func tiled_roof(model:Node3D,room:Dictionary,design:Dictionary,height:float) -> bool:
 	var form:String=design.get("roofForm","gable")
 	if room.type!="rect" or form not in ["hip","gable","pediment"] or design.get("roofMat","") not in ["tile","romanTile"]:return false
+	if model.residential and form!="pediment" and Sections.attached_row(design):return false
 	var a:Vector3=model.local(Geo.point(room.a))
 	var b:Vector3=model.local(Geo.point(room.b))
 	var tall:=Mason.room_height(room,height)
@@ -16,9 +18,14 @@ static func tiled_roof(model:Node3D,room:Dictionary,design:Dictionary,height:flo
 		shed_roof(model,room,design,tall)
 		return true
 	var rotate:=absf(b.x-a.x)<absf(b.z-a.z)
-	var length:=maxf(absf(a.x-b.x),absf(a.z-b.z))+.34
-	var width:=minf(absf(a.x-b.x),absf(a.z-b.z))+.42
+	var section:=Sections.get_section(str(design.get("wallStyle","romanStucco")))
+	var reach:=.21
+	if model.residential:
+		reach=preload("res://scripts/envelope_roofs.gd").reach(design,section)
+	var length:=maxf(absf(a.x-b.x),absf(a.z-b.z))+2.*(reach-.04)
+	var width:=minf(absf(a.x-b.x),absf(a.z-b.z))+2.*reach
 	var h:=width*.245*clampf(float(design.get("roofHeight",100))*.01,.35,1.7)
+	if model.residential:h*=section.pitch
 	var hx:=length*.5
 	var hz:=width*.5
 	var shortened:=minf(hz*.83,hx-.025) if form=="hip" else 0.0
@@ -36,15 +43,22 @@ static func tiled_roof(model:Node3D,room:Dictionary,design:Dictionary,height:flo
 	for side:int in [-1,1]:
 		var x:=hx*side
 		var gable:=Vector3(x,eave,0)
-		kit.member(Vector3(x,eave-.075,-hz),Vector3(x,eave-.075,hz),.15,.10,"wood")
 		if form=="hip":
+			kit.member(Vector3(x,eave-.075,-hz),Vector3(x,eave-.075,hz),.15,.10,"wood")
 			var peak:=right if side==1 else left
 			kit.tiled_plane(gable+Vector3.BACK*hz,gable+Vector3.FORWARD*hz,peak,peak)
 			for z:float in [-hz,hz]:kit.ridge(Vector3(x,eave+.035,z),peak+Vector3.UP*.044,.074)
 		else:
 			var panel:=kit.builder(gable_finish(design))
-			var end:=Vector3(side*(hx-.16),eave,0)
-			Mason.triangle(panel,end+Vector3.FORWARD*(hz-.17),end+Vector3.BACK*(hz-.17),end+Vector3.UP*(h-.05),Vector3.RIGHT*side)
+			var end:=Vector3(side*(hx-reach+.05),tall-.018,0)
+			var foot:=hz-reach+.025
+			var shoulder:=end+Vector3.UP*(eave-tall+.017+h*(hz-foot)/hz)
+			var extent:=Vector3.BACK*foot
+			Mason.quad(panel,end-extent,end+extent,shoulder+extent,shoulder-extent,Vector3.RIGHT*side)
+			Mason.triangle(panel,shoulder-extent,shoulder+extent,Vector3(end.x,eave+h,0),Vector3.RIGHT*side)
+			if form=="gable":
+				for z:float in [-hz,hz]:
+					kit.beam(gable+Vector3.BACK*z,gable+Vector3.UP*h,.065,"wood",.065,6)
 			if form=="pediment":
 				kit.member(gable+Vector3.FORWARD*hz,gable+Vector3.BACK*hz,.13,.18,"ashlar")
 				for z:float in [-hz,hz]:
@@ -158,9 +172,21 @@ static func porch(model:Node3D,design:Dictionary,geometry:Dictionary,height:floa
 			var plane_a:=Vector3(-wide*.5-.12,top+.20,depth+.16)
 			var plane_b:=Vector3(wide*.5+.12,top+.20,depth+.16)
 			var peak:=Vector3(0,clampf(depth*.35,.26,.56),-depth-.16)
-			kit.tiled_plane(plane_a,plane_b,plane_b+peak,plane_a+peak)
-			var rim:=Vector3.UP*.019
-			kit.ridge(plane_a+peak+rim,plane_b+peak+rim,.054)
+			if model.residential and model.roof_material not in ["romanTile","tile"]:
+				var roof:=Mason.surface(model.roof_surface_material())
+				model.roof_panel(roof,plane_a,plane_b,plane_a+peak,plane_b+peak)
+				roof.generate_normals()
+				var shelter:=MeshInstance3D.new()
+				shelter.mesh=roof.commit()
+				shelter.name="PorticoRoof"
+				shelter.position=model.local(p)
+				shelter.rotation.y=atan2(outward.x,outward.y)
+				shelter.set_meta("house_roof",true)
+				model.add_child(shelter)
+			else:
+				kit.tiled_plane(plane_a,plane_b,plane_b+peak,plane_a+peak)
+				var rim:=Vector3.UP*.019
+				kit.ridge(plane_a+peak+rim,plane_b+peak+rim,.054)
 			Kit.install(model,kit.meshes(),model.local(p),"RomanPortico",atan2(outward.x,outward.y))
 			return
 

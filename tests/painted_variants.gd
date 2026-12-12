@@ -66,12 +66,28 @@ func run() -> void:
 	root.add_child(detail)
 	var house := detail.create_designed_building("house",0,{},1,3)
 	var roof_found := false
+	# Editable thatch uses the reed-specific shader, with its height field
+	# packed into alpha. Require the exact variant on the actual roof.
+	var roof_reed := Painted.texture(Painted.REED,3)
+	var packing := roof_reed.get_image()
+	var reference := Painted.texture(Painted.REED,3,true).get_image()
+	if packing.is_compressed():assert(packing.decompress()==OK)
+	if reference.is_compressed():assert(reference.decompress()==OK)
+	var low:=1.0
+	var high:=0.0
+	for y in range(0,packing.get_height(),11):
+		for x in range(0,packing.get_width(),11):
+			var height:=packing.get_pixel(x,y).a
+			assert(absf(height-reference.get_pixel(x,y).r)<0.005,"Thatch alpha must encode the relief map")
+			low=minf(height,low)
+			high=maxf(height,high)
+	assert(high-low>0.20,"A flat height field cannot produce reed relief")
 	for roof: MeshInstance3D in house.find_children("*", "MeshInstance3D", true, false):
 		for slot in roof.mesh.get_surface_count():
 			var material := roof.get_active_material(slot) as ShaderMaterial
-			if material != null and material.shader == Painted.RELIEF_SHADER and material.get_shader_parameter("albedo_map") == Painted.texture(Painted.REED,3):
+			if material != null and material.shader == FloorPlan.ReedShader:
+				assert(material.get_shader_parameter("painted_reed")==roof_reed)
 				roof_found = true
-				assert(material.get_shader_parameter("height_map") == Painted.texture(Painted.REED,3,true))
 	assert(roof_found, "The retextured stone-age dwelling needs visible reed relief")
 
 	var bronze := preload("res://scripts/bronze_home_materials.gd").get_finish("rubble",5)

@@ -9,8 +9,8 @@ const PaintedMaterials=preload("res://scripts/painted_building_materials.gd")
 var viewport: SubViewport
 var model: Node3D
 var camera: Camera3D
-var sunlight:=DirectionalLight3D.new()
-var window_light:=DirectionalLight3D.new()
+var sunlight:DirectionalLight3D
+var window_light:DirectionalLight3D
 var yaw:=-0.61
 var pitch:=0.7130608329
 var distance:=15.0
@@ -41,6 +41,7 @@ func _ready() -> void:
  stretch=true;mouse_filter=Control.MOUSE_FILTER_STOP
  viewport=SubViewport.new();viewport.render_target_update_mode=SubViewport.UPDATE_ALWAYS;viewport.own_world_3d=true;add_child(viewport)
  var world:=WorldEnvironment.new();var environment:=Environment.new();environment.background_mode=Environment.BG_COLOR;environment.background_color=Color("aababc");environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR;environment.ambient_light_color=Color("e8e2d1");environment.ambient_light_energy=0.5;world.environment=environment;viewport.add_child(world)
+ sunlight=DirectionalLight3D.new()
  sunlight.rotation_degrees=Vector3(-55,-35,0)
  sunlight.shadow_enabled=true
  viewport.add_child(sunlight)
@@ -57,6 +58,7 @@ func _ready() -> void:
  var water:=ShaderMaterial.new();water.shader=load("res://scripts/house_coastal_water.gdshader");shore_water.material_override=water
  model=HouseModel.new();viewport.add_child(model)
  # Soft reflected daylight for the enclosed walk-through only.
+ window_light=DirectionalLight3D.new()
  window_light.rotation_degrees=Vector3(-29,26,0)
  window_light.light_color=Color("ffedd6")
  window_light.light_energy=.31
@@ -116,6 +118,7 @@ static func aspect_fit(width: float,height: float) -> float:
  return maxf(1.0,1.22/maxf(0.2,width/maxf(1.0,height)))
 
 func update_room_light() -> void:
+ if window_light==null:return
  var enclosed:bool=walking and roof_visible and not walk_design.get("rooms",[]).is_empty()
  window_light.visible=enclosed
  sunlight.light_energy=.54 if enclosed else .8

@@ -82,7 +82,10 @@ static func draw(base: Dictionary, world: PackedVector2Array, at: Vector2, yaw: 
 	for key in ["upper","courtRoof","romanCourtyardVariant","plot","pier"]:plan.erase(key)
 	plan.modelOrigin=Geometry.dict_point(origin)
 	plan.rooms=[{"type":"free","points":points}]
-	plan.openings=[{"type":"door","group":"outer","style":"plank","point":encode.call(front)},{"type":"door","group":"outer","style":"plank","point":encode.call(rear)}]
+	var era:=clampi(int(base.get("periodStyle",0)),0,6)
+	var entrance:String=["hide","timberLintel","arched","plank","double","plank","plank"][era]
+	var window:String=["hole","hole","lattice","shutter","sash","sash","glazed"][era]
+	plan.openings=[{"type":"door","group":"outer","style":entrance,"point":encode.call(front)},{"type":"door","group":"outer","style":"plank","point":encode.call(rear)}]
 	for i in outline.size():
 		var a:=outline[i]
 		var b:=outline[(i+1)%outline.size()]
@@ -92,7 +95,7 @@ static func draw(base: Dictionary, world: PackedVector2Array, at: Vector2, yaw: 
 		# Side walls may abut their neighbours. Light the rooms from the
 		# public frontage or the private court.
 		if absf(a.direction_to(b).x)<.78:continue
-		plan.openings.append({"type":"window","group":"outer","style":"shutter" if int(base.get("periodStyle",0))>=3 else "hole","point":encode.call(mid)})
+		plan.openings.append({"type":"window","group":"outer","style":window,"point":encode.call(mid)})
 	# A covered entrance through the ground floor connects the street door
 	# to the rear court even when neighbours occupy both side boundaries.
 	var finder:=PolygonPathFinder.new()

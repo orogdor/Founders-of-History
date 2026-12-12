@@ -181,6 +181,8 @@ func _ready() -> void:
  make_button(actions,"Taasta näidis",func():reset_design())
  var top_spacer:=Control.new();top_spacer.size_flags_horizontal=Control.SIZE_EXPAND_FILL;top.add_child(top_spacer)
  more_actions_button=make_button(top,"☰",func():actions.visible=not actions.visible)
+ more_actions_button.custom_minimum_size.x=42
+ more_actions_button.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
  save_button=make_button(top,"Salvesta",save_current_design)
  close_button=make_button(top,"Sulge",func():cancelled.emit();queue_free())
  var stage:=Control.new();stage_ref=stage;stage.size_flags_horizontal=Control.SIZE_EXPAND_FILL;stage.size_flags_vertical=Control.SIZE_EXPAND_FILL;layout.add_child(stage)
@@ -306,15 +308,26 @@ func style_floor_button(button: Button) -> void:
   button.add_theme_stylebox_override("normal",button.get_theme_stylebox("pressed"));button.add_theme_color_override("font_color",Color("2b180c"))
  button.add_theme_font_size_override("font_size",12)
 
+# A second full footer row leaves no drawing area at phone landscape
+# heights. Share one row between the two previews and the scrolling cards.
+func short_landscape() -> bool:
+ return size.x>=560 and size.y<655 and size.x>size.y
+
 func update_card_dimensions(narrow: bool) -> void:
  if card_scroll==null:return
- card_scroll.custom_minimum_size.y=132 if narrow else 136
+ var short:=short_landscape() or (size.x<560 and size.y<760)
+ card_scroll.custom_minimum_size.y=100 if short else 132 if narrow else 136
  var cards:Array=[];cards.append_array(tool_buttons.values());cards.append_array(choice_cards)
  for card in cards:
   if not is_instance_valid(card):continue
-  card.custom_minimum_size=Vector2(76,120) if narrow else Vector2(92,128)
+  card.custom_minimum_size=Vector2(101,100) if short else Vector2(88,120) if narrow else Vector2(100,128)
+  if card.has_meta("card_caption"):
+   var caption:Label=card.get_meta("card_caption")
+   caption.offset_top=-32 if short else -37
+   caption.add_theme_constant_override("line_spacing",-3 if short else -1)
+   caption.add_theme_font_size_override("font_size",10 if short else 11)
   if card.has_meta("card_picture"):
-   var picture:TextureRect=card.get_meta("card_picture");picture.offset_bottom=61 if narrow else 82
+   var picture:TextureRect=card.get_meta("card_picture");picture.offset_bottom=58 if short else 61 if narrow else 82
 
 func refresh_ledger() -> void:
  if not is_instance_valid(ledger_body):return
@@ -390,8 +403,17 @@ func layout_web_hud(narrow: bool) -> void:
  if not is_instance_valid(map_overlay):return
  var width:=size.x;var height:=size.y;var map_width:float=minf(150,maxf(96,width*0.385)) if narrow else minf(413,width*344/1672.0)
  var right_width:float=minf(210,maxf(150,width*0.54)) if narrow else minf(460,width*384/1672.0)
+ var short:=short_landscape()
+ if short:
+  map_width=clampf(width*.17,104,144)
+  right_width=clampf(width*.19,114,156)
+ elif narrow and width<560 and height<800:
+  # On a shorter portrait phone keep enough height for the drawing.
+  map_width=minf(map_width,maxf(90.,height*.158))
+  right_width=minf(right_width,maxf(98.,height*.175))
  var map_height:=map_width*376/344.0;var right_height:=right_width*386/384.0;var bottom:=7.0 if narrow else width*22/1672.0
- footer_spacer.custom_minimum_size.y=maxf(map_height,right_height)+7 if narrow else 0
+ footer_spacer.custom_minimum_size.y=maxf(map_height,right_height)+7 if narrow and not short else 0
+ dock_panel.custom_minimum_size.x=minf(710,maxf(240,width-16-(0. if narrow and not short else 2.*maxf(map_width,right_width))))
  map_overlay.size=Vector2(map_width,map_height);map_overlay.position=Vector2(0,height-map_height-bottom)
  selection_overlay.size=Vector2(right_width,right_height);selection_overlay.position=Vector2(width-right_width,height-right_height-bottom)
  mini_frame.position=Vector2(map_width*0.086,map_height*0.254);mini_frame.size=Vector2(map_width*0.694,map_height*0.632)
@@ -400,10 +422,12 @@ func layout_web_hud(narrow: bool) -> void:
  portrait_view.position=Vector2(right_width*0.29,right_height*0.25);portrait_view.size=Vector2(right_width*0.59,right_height*0.56)
  portrait_title.position=Vector2(right_width*0.33,right_height*0.70);portrait_title.size=Vector2(right_width*0.48,right_height*0.12)
  position_web_orbs(web_map_buttons,map_overlay.size);position_web_orbs(web_selection_buttons,selection_overlay.size)
- var compact:=width<1100
+ var compact:=width<1100 or short
  var button_width:=clampf(floorf((stage_ref.size.x-22.0)/ERA_NAMES.size()),32.0,42.0) if compact else 108.0
+ if short:button_width=clampf(floorf((width*.345-16.)/ERA_NAMES.size()),32.,42.)
  var era_width:=button_width*ERA_NAMES.size()+2.0*(ERA_NAMES.size()-1)
- era_bar.position=Vector2((stage_ref.size.x-era_width)/2,8);era_bar.size=Vector2(era_width,40)
+ era_bar.position=Vector2(8 if short else (stage_ref.size.x-era_width)/2,8);era_bar.size=Vector2(era_width,40)
+ ledger.position=Vector2(12,54 if short else 12)
  for i in era_buttons.size():
   era_buttons[i].custom_minimum_size=Vector2(button_width,40)
   var has_art: bool=era_images[i].texture!=null
@@ -418,13 +442,35 @@ func layout_web_hud(narrow: bool) -> void:
   era_images[i].modulate=Color.WHITE if i==era else Color(0.72,0.72,0.72)
  update_card_dimensions(narrow)
  for button in [floor_controls[0],floor_controls[1],floor_add_button,floor_copy_button,floor_remove_button]:button.add_theme_font_size_override("font_size",11 if compact else 12);button.custom_minimum_size.y=28 if compact else 32
- floor_bar_ref.offset_top=112 if compact else 129;floor_bar_ref.offset_bottom=floor_bar_ref.offset_top+32
- var floor_width:=floor_bar_ref.get_combined_minimum_size().x+12;floor_background.position=Vector2((stage_ref.size.x-floor_width)/2,floor_bar_ref.offset_top-4);floor_background.size=Vector2(floor_width,40)
+ var floor_width:=floor_bar_ref.get_combined_minimum_size().x+12
+ var portrait:=width<560 and height>width
+ var corner:=short or (portrait and floor_width+155.<width)
+ var floor_x:=stage_ref.size.x-floor_width-10. if corner else (stage_ref.size.x-floor_width)*.5
+ floor_bar_ref.offset_top=12 if short else 57 if portrait else 112 if compact else 129
+ floor_bar_ref.offset_bottom=floor_bar_ref.offset_top+32
+ floor_bar_ref.offset_left=floor_x-width*.5+6.
+ floor_bar_ref.offset_right=floor_bar_ref.offset_left+floor_width-12.
+ floor_background.position=Vector2(floor_x,floor_bar_ref.offset_top-4)
+ floor_background.size=Vector2(floor_width,40)
+ view_caption.visible=not short and (not portrait or corner)
  view_caption.position=Vector2(10 if compact else (stage_ref.size.x-130)/2,52 if compact else 58);view_caption.size=Vector2(130,24)
- roof_overlay.offset_left=-158 if compact else -214;roof_overlay.offset_right=-8 if compact else -14
- roof_overlay.offset_top=155 if compact else 70;roof_overlay.offset_bottom=roof_overlay.offset_top+105
+ roof_overlay.offset_left=-193 if compact else -214;roof_overlay.offset_right=-8 if compact else -14
+ roof_overlay.offset_top=54 if short else 155 if compact else 70;roof_overlay.offset_bottom=roof_overlay.offset_top+105
  view_tools.position=Vector2(maxf(0,stage_ref.size.x-223),maxf(0,stage_ref.size.y-50) if compact else 12)
- var hint_width:=minf(500,maxf(200,width-30));status.offset_left=-hint_width/2;status.offset_right=hint_width/2;status.offset_top=-50 if compact else -34
+ if short:view_tools.position=Vector2(maxf(0,(stage_ref.size.x-223)*.5),maxf(90,stage_ref.size.y-54))
+ var hint_width:=minf(width-2*right_width-20.,500.) if short else minf(500,maxf(200,width-30));status.offset_left=-hint_width/2;status.offset_right=hint_width/2;status.offset_top=-50 if compact else -34
+ # Keep the complete editable canvas between controls. Moving the Control
+ # also moves touch hit testing and the coordinates used by the ruler.
+ canvas.offset_left=era_width+15. if short else 0.
+ canvas.offset_right=-clampf(width*.22,130.,207.) if short else 0.
+ canvas.offset_top=96. if portrait else 0.
+ canvas.offset_bottom=-50. if portrait else 0.
+ if short:
+  status.offset_right=stage_ref.size.x*.5-10.
+  status.offset_left=status.offset_right+canvas.offset_right+14.
+  status.offset_top=-minf(65.,maxf(32.,stage_ref.size.y-52.))
+  if floor_width>absf(canvas.offset_right) and stage_ref.size.x>era_width+floor_width+124.:
+   canvas.offset_right=-floor_width-12.
 
 func refresh_web_view() -> void:
  if not is_instance_valid(view_tools):return
@@ -459,7 +505,13 @@ func make_tool_card(parent: Node,id: String,title: String) -> Button:
  var icon_path: String="res://assets/house_designer/web_cards/"+icon_key+".png"
  if ResourceLoader.exists(icon_path):picture.texture=load(icon_path)
  button.set_meta("card_picture",picture)
- var label:=Label.new();label.text=title;label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;label.add_theme_font_size_override("font_size",11);label.add_theme_color_override("font_color",Color("352415"));label.mouse_filter=Control.MOUSE_FILTER_IGNORE;button.add_child(label);label.set_anchors_preset(Control.PRESET_BOTTOM_WIDE);label.offset_left=3;label.offset_right=-3;label.offset_top=-34;label.offset_bottom=-3
+ var label:=Label.new();label.text=title;label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;label.add_theme_font_size_override("font_size",11);label.add_theme_color_override("font_color",Color("352415"));label.mouse_filter=Control.MOUSE_FILTER_IGNORE;button.add_child(label);label.set_anchors_preset(Control.PRESET_BOTTOM_WIDE);label.offset_left=5;label.offset_right=-5;label.offset_top=-34;label.offset_bottom=-4
+ label.max_lines_visible=2
+ label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+ label.clip_text=true
+ button.set_meta("card_caption",label)
+ button.tooltip_text=title
+ button.accessibility_name=title
  return button
 
 func select_category(id: String) -> void:
@@ -499,6 +551,8 @@ func opening_styles(tool: String) -> Array:
  if Period.BronzePlans.uses_earthen_building(canvas.design):
   return Catalog.data.DOOR_STYLES+[["timberLintel","Puitsillusega ukseava",1]]
  return Catalog.data.DOOR_STYLES
+
+const HouseCards=preload("res://scripts/envelope_cards.gd")
 
 func rebuild_choice_cards() -> void:
  if tool_cards_row==null or canvas==null:return
@@ -564,6 +618,13 @@ func rebuild_choice_cards() -> void:
     for extension in ["webp","jpeg"]:
      var texture_path:String="res://assets/house_designer/web_cards/swatch-"+value+"."+str(extension)
      if ResourceLoader.exists(texture_path):card.get_meta("card_picture").texture=load(texture_path);break
+  if HouseCards.Profiles.residential(canvas.design):
+   var group:=field if not field.is_empty() else category
+   if group in ["wallStyle","roofMat","door","window"]:
+    var rendered:=HouseCards.picture(group,value)
+    if rendered!=null:card.get_meta("card_picture").texture=rendered
+   elif field=="brush" and HouseCards.Profiles.Finishes.WALLS.has(value):
+    card.get_meta("card_picture").texture=HouseCards.Profiles.Finishes.pigment(HouseCards.Profiles.Finishes.WALLS[value],0).albedo_texture
   choice_cards.append(card)
  sync_roof_cards();update_card_dimensions(size.x<900)
  if selected_category=="door":tool_buttons.door.visible=false
@@ -710,7 +771,7 @@ func open_design(id: String,name: String,current: Dictionary={},from_catalogue:=
   add_wall_choice(wall_choices,str(style))
   if style==saved.get("wallStyle",""):wall_choices.select(wall_choices.item_count-1)
  roof_form_choices.clear()
- if Period.BronzePlans.uses_earthen_building(saved):
+ if Period.BronzePlans.uses_earthen_building(saved) or saved.get("roofForm")=="earthenShed":
   roof_form_choices.add_item("Lauge talakatus")
   roof_form_choices.set_item_metadata(0,"earthenShed")
  for entry in [["gable","Viilkatus",0],["hip","Kelpkatus",0],["pediment","Frontoon",1],["flat","Lamekatus",1],["terrace","Madal räästakatus",1],["norse","Pikamaja katus",3],["sawtooth","Saagkatus",5],["roofTerrace","Parapetiga lamekatus",6],["barrelRoof","Plekkvõlv",5]]:
@@ -720,14 +781,18 @@ func open_design(id: String,name: String,current: Dictionary={},from_catalogue:=
  if saved.get("roofForm","") not in ["gable","hip","pediment","flat","terrace","norse","sawtooth","roofTerrace","barrelRoof","earthenShed"]:
   roof_form_choices.add_item(str(saved.get("roofForm","")));roof_form_choices.set_item_metadata(roof_form_choices.item_count-1,saved.get("roofForm",""));roof_form_choices.select(roof_form_choices.item_count-1)
  roof_choices.clear()
- for style in Period.ROOFS[era]:
+ var coverings:Array=Period.ROOFS[era].duplicate()
+ # A former period option can still be displayed on a saved drawing.
+ var saved_cover:=str(saved.get("roofMat",""))
+ if saved_cover in Period.NAMES and saved_cover not in coverings:coverings.append(saved_cover)
+ for style in coverings:
   roof_choices.add_item(Period.label_for(style))
   roof_choices.set_item_metadata(roof_choices.item_count-1,style)
   if style==saved.get("roofMat",""):roof_choices.select(roof_choices.item_count-1)
- for entry in [["reed","Roog",0],["bark","Kasetoht",0],["sod","Mätas",0],["plank","Lauad",1],["shingle","Sindlid",2],["tile","Katusekivi",1],["earth","Savikatus",1]]:
+ for entry in [["reed","Roog",0],["bark","Kasetoht",0],["sod","Mätas",0],["plank","Lauad",1],["shingle","Sindlid",2],["tile","Katusekivi",2 if saved_cover!="tile" else 1],["earth","Savikatus",1]]:
   if int(entry[2])>era:continue
   roof_choices.add_item(entry[1]);roof_choices.set_item_metadata(roof_choices.item_count-1,entry[0])
-  if entry[0]==saved.get("roofMat",""):roof_choices.select(roof_choices.item_count-1)
+  if entry[0]==saved_cover or (entry[0]=="plank" and saved_cover=="roofplank"):roof_choices.select(roof_choices.item_count-1)
  base_choices.clear()
  for entry in [["none","Maapinnal",0],["plinth","Sokkel",0],["steps","Astmed",1]]:
   if int(entry[2])>era:continue
@@ -832,9 +897,8 @@ func fit_ledger() -> void:
 func update_stage_layout() -> void:
  if not is_instance_valid(stage_ref) or not is_instance_valid(mini_frame):return
  var width:=size.x;var narrow:=width<900
- dock_panel.custom_minimum_size.x=minf(710,maxf(240,width-16))
- overview_button.visible=narrow;ledger.visible=width>=560 or mobile_ledger_open;mini_frame.visible=true
- if ledger_small_mode!=(width<900):ledger_small_mode=width<900;ledger_expanded=not ledger_small_mode
+ overview_button.visible=narrow;ledger.visible=(width>=560 and (not short_landscape() or width>=715)) or mobile_ledger_open;mini_frame.visible=true
+ if ledger_small_mode!=(width<900 or short_landscape()):ledger_small_mode=width<900 or short_landscape();ledger_expanded=not ledger_small_mode
  refresh_ledger()
  title_label.visible=not narrow;measurements.visible=width>=1400;estimate_label.visible=false
  var compact:=width<560

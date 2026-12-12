@@ -34,6 +34,10 @@ static func renew_shell(plan:Dictionary,id:String)->void:
 		else:plan.erase(key)
 	if plan.has("familyFinish") and purchased_finish in ["stone","clay","plaster","brick","wood","plank","cutstone"]:
 		plan.wallStyle=Period.saved_surface(purchased_finish,int(style.periodStyle))
+		# Generic legacy palettes also supply street paving and ship
+		# boards. Those are not the period wall finishes for a house.
+		if int(style.periodStyle)==2 and purchased_finish in ["wood","plank"]:plan.wallStyle=purchased_finish
+		if plan.wallStyle=="pavingSetts":plan.wallStyle="limestone"
 	if int(style.periodStyle)==2:
 		plan.roofForm="hip" if int(plan.siteShape)==1 else "gable"
 		plan.renewedTileRoof=true
@@ -45,6 +49,7 @@ static func renew_shell(plan:Dictionary,id:String)->void:
 			if opening.type==example.type and opening.get("group","outer")==example.get("group","outer"):
 				opening.style=example.get("style",opening.get("style","plank"))
 				break
+	preload("res://scripts/envelope_profiles.gd").stock_cover(plan,int(style.periodStyle))
 	renew_regional_envelope(plan)
 
 static func renew_regional_envelope(plan:Dictionary)->void:

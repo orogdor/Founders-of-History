@@ -2449,19 +2449,33 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2, offer
 			var prestige_lot:bool=not offer.is_empty() and (minf(offer.width,offer.depth)>=30. or (age in [1,2] and street_home and offer.width>=16. and offer.depth>=8.9))
 			var shapes:Array=[0] if age==0 and street_home else FamilyBudget.shapes(age,wallet,stock,prestige_lot,street_home)
 			house_choice={}
+			# Select the household's structural material before fitting the
+			# frontage. Optional upper rooms and enclosure are priced only
+			# after a viable plot has been found, as before.
+			var shell_quotes:Dictionary={}
+			var frontages:Dictionary={}
+			var house_climate:=building_climate(city) if age>0 else "temperate"
+			if age>0 and (street_home or custom):
+				for shape:int in shapes:
+					var shell:=FamilyBudget.quote(age,shape,stock,wallet,{},street_home)
+					shell_quotes[shape]=shell
+					var draft:=HouseSites.design(id,shape,HouseSites.recipe(stock))
+					FamilyBudget.apply_finish(draft,shell)
+					var budget:=maxf(float(shell.fee),FamilyBudget.savings(wallet))
+					frontages[shape]=RegionalArchitecture.quote(type,age,draft,shell.cost,stock,house_climate,budget,FamilyBudget.VALUE).design.wallStyle
 			if street_home and age>=1:
 				# Town houses stand on the street line of their plot.
 				# Join a neighbour already standing on the shared boundary.
 				var party:=preload("res://scripts/residential_growth.gd").lean_side(offer,physical,float(offer.get("partyHand",0.)))
-				house_choice=HouseSites.fit_automatic(id,requested,angles,nav,physical,runtime.heights,stock,shapes,runtime.visual,float(offer.get("yardDepth",4.)),false,Callable(),Callable(),LandMarket.polygon(offer),false,true,true,party,str(offer.get("urbanZone","residential")),bool(offer.get("denseRow",false)),yard_context)
+				house_choice=HouseSites.fit_automatic(id,requested,angles,nav,physical,runtime.heights,stock,shapes,runtime.visual,float(offer.get("yardDepth",4.)),false,Callable(),Callable(),LandMarket.polygon(offer),false,true,true,party,str(offer.get("urbanZone","residential")),bool(offer.get("denseRow",false)),yard_context,frontages)
 				if party!=0. and house_choice.has("error"):
-					house_choice=HouseSites.fit_automatic(id,requested,angles,nav,physical,runtime.heights,stock,shapes,runtime.visual,float(offer.get("yardDepth",4.)),false,Callable(),Callable(),LandMarket.polygon(offer),false,true,true,0.,str(offer.get("urbanZone","residential")),bool(offer.get("denseRow",false)),yard_context)
+					house_choice=HouseSites.fit_automatic(id,requested,angles,nav,physical,runtime.heights,stock,shapes,runtime.visual,float(offer.get("yardDepth",4.)),false,Callable(),Callable(),LandMarket.polygon(offer),false,true,true,0.,str(offer.get("urbanZone","residential")),bool(offer.get("denseRow",false)),yard_context,frontages)
 			if house_choice.is_empty() or house_choice.has("error"):
-				house_choice=HouseSites.fit_automatic(id,requested,angles,nav,physical,runtime.heights,stock,shapes,runtime.visual,house_yard_depth if offer.is_empty() else float(offer.get("yardDepth",0.)),offer.is_empty(),Callable(),Callable(),LandMarket.polygon(offer) if custom or street_home else PackedVector2Array(),custom,street_home,false,0.,"residential" if age>0 and custom else "",false,yard_context)
+				house_choice=HouseSites.fit_automatic(id,requested,angles,nav,physical,runtime.heights,stock,shapes,runtime.visual,house_yard_depth if offer.is_empty() else float(offer.get("yardDepth",0.)),offer.is_empty(),Callable(),Callable(),LandMarket.polygon(offer) if custom or street_home else PackedVector2Array(),custom,street_home,false,0.,"residential" if age>0 and custom else "",false,yard_context,frontages)
 			if not house_choice.has("error"):
 				requested=house_choice.point
 				house_choice.family=family
-				house_choice.quote=FamilyBudget.quote(age,house_choice.shape,stock,wallet,{},offer.get("streetHome",false))
+				house_choice.quote=shell_quotes[house_choice.shape] if shell_quotes.has(house_choice.shape) else FamilyBudget.quote(age,house_choice.shape,stock,wallet,{},street_home)
 				var area_ratio:=float(house_choice.design.get("denseRowAreaRatio",1.))
 				if area_ratio>1.01:
 					for good:String in house_choice.quote.cost:
@@ -2483,7 +2497,7 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2, offer
 					house_choice.design.yardEnclosureV1="walled" if not multifamily and FamilyBudget.add_courtyard_wall(house_choice.quote,stock,wallet,house_choice.design) else "open"
 				FamilyBudget.apply_finish(house_choice.design,house_choice.quote)
 				if age>0:
-					var regional:=RegionalArchitecture.quote(type,age,house_choice.design,house_choice.quote.cost,stock,building_climate(city),maxf(float(house_choice.quote.fee),FamilyBudget.savings(wallet)),FamilyBudget.VALUE)
+					var regional:=RegionalArchitecture.quote(type,age,house_choice.design,house_choice.quote.cost,stock,house_climate,maxf(float(house_choice.quote.fee),FamilyBudget.savings(wallet)),FamilyBudget.VALUE)
 					house_choice.design=regional.design
 					house_choice.quote.cost=regional.cost
 					house_choice.quote.fee=FamilyBudget.price(regional.cost)
@@ -5995,6 +6009,7 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 	var regional_enabled:=age>0 and replacing.is_empty()
 	var regional_zone:=building_climate(city) if regional_enabled else "temperate"
 	var regional_quotes:Dictionary={}
+	var ai_frontages:Dictionary={}
 	var shops:=["inn","tailor","merchant_house","taberna","weaver","trading_post","jeweler"]
 	var civic_frontage:=type in CityLayout.CENTRAL or type in ["barracks","archery","bakery","cartwright","stable"]
 	var resources:Dictionary=build_economy.realms[team].resources
@@ -6134,10 +6149,16 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 				var title:=LandMarket.polygon(lot)
 				if LandMarket.intersects_offers(city,title):continue
 				var yard_context:=HouseSites.FreeLot.setting(city,target,lot)
+				if regional_enabled and regional_zone!="temperate" and ai_frontages.is_empty():
+					# Only starter houses use this surveyed AI branch. One quote
+					# suffices for all titles searched during a placement attempt.
+					var bill:Dictionary=HouseSites.roman_cost(0,stock) if age==2 else AIHousing.bronze_cost(0) if age==1 else Economy.DATA.data.buildings.house.cost
+					var draft:=HouseSites.design(id,0,material)
+					ai_frontages[0]=RegionalArchitecture.quote("house",age,draft,bill,stock,regional_zone).design.wallStyle
 				var party:=ResidentialGrowth.lean_side(lot,neighbors,float(lot.get("partyHand",0.)))
-				house_choice=HouseSites.fit_automatic(id,target,[float(lot.angle)],nav,neighbors,heights,stock,[0],runtime.visual,4.,false,parcel_check,Callable(),title,true,false,true,party,lot.urbanZone,bool(lot.get("denseRow",false)),yard_context)
+				house_choice=HouseSites.fit_automatic(id,target,[float(lot.angle)],nav,neighbors,heights,stock,[0],runtime.visual,4.,false,parcel_check,Callable(),title,true,false,true,party,lot.urbanZone,bool(lot.get("denseRow",false)),yard_context,ai_frontages)
 				if party!=0. and house_choice.has("error"):
-					house_choice=HouseSites.fit_automatic(id,target,[float(lot.angle)],nav,neighbors,heights,stock,[0],runtime.visual,4.,false,parcel_check,Callable(),title,true,false,true,0.,lot.urbanZone,bool(lot.get("denseRow",false)),yard_context)
+					house_choice=HouseSites.fit_automatic(id,target,[float(lot.angle)],nav,neighbors,heights,stock,[0],runtime.visual,4.,false,parcel_check,Callable(),title,true,false,true,0.,lot.urbanZone,bool(lot.get("denseRow",false)),yard_context,ai_frontages)
 			else:
 				house_choice=AIHousing.choose_site(target,int(game.seed),nav,city.economy.buildings,heights,stock,existing_streets,parcel_check,clear_house,id,"town" if inside else HouseSites.FreeLot.setting(city,target))
 			if house_choice.has("error"):continue

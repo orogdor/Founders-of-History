@@ -1,6 +1,7 @@
 extends RefCounted
 ## Shallow fittings follow actual exterior spans. They do not cut holes in a
 ## wall or change the project's floor area, roof line, doors or collision mesh.
+const Profiles=preload("res://scripts/envelope_profiles.gd")
 const Plan=preload("res://scripts/house_plan_geometry.gd")
 const Facade=preload("res://scripts/house_facade_details.gd")
 const Structure=preload("res://scripts/bronze_home_structure.gd")
@@ -70,7 +71,7 @@ static func build(model:Node3D,plan:Dictionary,geometry:Dictionary,age:int,heigh
 	for edge:Dictionary in geometry.walls:
 		if edge.group!="outer" or edge.get("curved",false):continue
 		var n:=Facade.exterior(edge,geometry.floors)
-		if (plan.has("partyWallSide") and n.x*float(plan.partyWallSide)>.65) or (plan.get("denseRow",false) and absf(n.x)>.65):continue
+		if Profiles.shared(plan,n):continue
 		var out:=Vector3(n.x,0,n.y)
 		for span:Dictionary in Plan.split_wall(edge,shell):
 			var w:float=span.a.distance_to(span.b)/Plan.PX_PER_M
@@ -78,6 +79,9 @@ static func build(model:Node3D,plan:Dictionary,geometry:Dictionary,age:int,heigh
 			if h<1.27 or w<.46:continue
 			var middle:Vector2=(span.a+span.b)*.5
 			var face:float=model.wall_thickness(span)*.5
+			if model.residential:
+				var skin:=Profiles.get_section(span.finish)
+				face=maxf(.098,lerpf(skin.foot,skin.head,.55)*.5)+.028
 			var form:=FacadePanel.new(kit,model.local(middle)+out*face,out)
 			if span.has("opening"):
 				if shade or covered or span.get("type")!="door" or not shop or h<1.68:continue

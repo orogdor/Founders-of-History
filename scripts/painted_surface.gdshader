@@ -11,6 +11,7 @@ uniform bool triplanar = false;
 uniform vec3 texture_scale = vec3(1.0);
 uniform vec3 texture_offset = vec3(0.0);
 uniform float material_roughness = 0.9;
+uniform float material_metallic = 0.0;
 uniform float depth_m = 0.0;
 uniform bool roof_pigment = false;
 uniform bool weathered_plaster = false;
@@ -103,6 +104,7 @@ void fragment() {
 	float ridge = smoothstep(0.18, 0.76, painted.a);
 	NORMAL = painted_relief(VERTEX, normal, painted.a, depth_m * 0.78 * grain_fade);
 	AO = 1.0 - (1.0 - ridge) * 0.16 * grain_fade;
+	METALLIC = material_metallic;
 	ROUGHNESS = clamp(material_roughness + (0.50 - ridge) * 0.11 * grain_fade, 0.69, 0.99);
 	SPECULAR = mix(0.24, 0.14, smoothstep(0.77, 0.93, material_roughness));
 }

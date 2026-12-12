@@ -115,6 +115,7 @@ static func relief_material(source: BaseMaterial3D) -> ShaderMaterial:
 	material.set_shader_parameter("texture_offset", source.uv1_offset)
 	material.set_shader_parameter("triplanar", source.uv1_triplanar)
 	material.set_shader_parameter("material_roughness", source.roughness)
+	if source.has_meta("envelope_metal"):material.set_shader_parameter("material_metallic",source.metallic)
 	material.set_shader_parameter("depth_m", source.get_meta("painted_depth"))
 	material.set_shader_parameter("roof_pigment",source.get_meta("painted_roof",false))
 	material.set_shader_parameter("weathered_plaster",source.get_meta("painted_plaster",false))
@@ -129,7 +130,7 @@ static func apply_relief(node: Node) -> void:
 			var source := node.get_active_material(slot) as BaseMaterial3D
 			if source == null or not source.has_meta("painted_depth") or source.heightmap_texture == null or source.albedo_texture == null:
 				continue
-			if source.emission_enabled or source.metallic > 0.15 or source.roughness < 0.68 or source.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+			if source.emission_enabled or (source.metallic > 0.15 and not source.has_meta("envelope_metal")) or source.roughness < 0.68 or source.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
 				continue
 			node.set_surface_override_material(slot, relief_material(source))
 	for child in node.get_children():

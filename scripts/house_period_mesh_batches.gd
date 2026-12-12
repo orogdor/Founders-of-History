@@ -13,7 +13,7 @@ static func compact(parent: Node3D) -> void:
 		var material: Material=node.get_active_material(0)
 		if not material is BaseMaterial3D or material.transparency!=BaseMaterial3D.TRANSPARENCY_DISABLED:
 			continue
-		var key: Array=[material.get_instance_id(),node.mesh.get_class(),node.cast_shadow,node.get_meta("period_static")]
+		var key: Array=[material.get_instance_id(),node.mesh.get_class(),node.cast_shadow,node.get_meta("period_static"),node.has_meta("house_roof")]
 		if not batches.has(key):
 			batches[key]={"material":material,"parts":[]}
 		batches[key].parts.append(node)
@@ -36,6 +36,7 @@ static func compact(parent: Node3D) -> void:
 		result.mesh=mesh
 		result.cast_shadow=key[2]
 		result.set_meta("period_pick_bounds",picking)
+		if key[4]:result.set_meta("house_roof",true)
 		parent.add_child(result)
 		for part in members:
 			part.free()

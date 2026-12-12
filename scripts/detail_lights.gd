@@ -46,6 +46,28 @@ static func glow() -> ImageTexture:
 static func fixture(age: int) -> String:
 	return "electric" if age>=6 else "gas" if age==5 else "lantern" if age==4 else "stone_torch" if age==0 else "torch"
 
+# Choose a solid pier beside the actual front door. A fixed side offset
+# could put the lamp inside a folded leaf or directly against a window.
+static func domestic_lamp(plan:Dictionary,edge:Dictionary,point:Vector2,axis:Vector2,scale:float,age:int) -> float:
+	var preferred := 1.16 if age>=4 else .95
+	var spans := Plan.split_wall(edge,plan)
+	var safe := []
+	var blocked := []
+	for span in spans:
+		var a:float=(span.a-point).dot(axis)*scale
+		var b:float=(span.b-point).dot(axis)*scale
+		var extent:=Vector2(minf(a,b),maxf(a,b))
+		if span.has("opening"):
+			var pad := .27 if span.type=="door" else .23
+			blocked.append(extent+Vector2(-pad,pad))
+		else:safe.append(extent)
+	for length:float in [preferred,preferred+.29,preferred+.51,preferred-.125]:
+		for side:float in [1.,-1.]:
+			var x:=side*length
+			if blocked.any(func(r:Vector2):return x>=r.x and x<=r.y):continue
+			if safe.any(func(r:Vector2):return x>=r.x+.075 and x<=r.y-.075):return x
+	return preferred
+
 static func period_entry(building: Dictionary, age: int) -> Dictionary:
 	var type:=str(building.type)
 	var id:=Period.designer_id(type,maxi(age,int(Rules.data.age.get(type,0))))
@@ -71,7 +93,11 @@ static func period_entry(building: Dictionary, age: int) -> Dictionary:
 		var local_point: Vector2=(nearby.point-PlanCollision.origin(design))/Plan.PX_PER_M
 		local_point=local_point*Vector2(fit.scale[0],fit.scale[2])+Vector2(fit.offset[0],fit.offset[2])
 		if type=="house" and int(building.get("houseUpgradeLevelV218",0))>=1 and not building.get("houseDesignV354",{}).has("lotOrigin"):local_point*=Vector2(1.12,1.10)
-		return {"point":local_point,"normal":normal,"axis":direction,"angle":atan2(normal.x,normal.y),"coastYaw":Period.coast_yaw(design) if building.has("shoreAngle") else 0.0}
+		var entry:={"point":local_point,"normal":normal,"axis":direction,"angle":atan2(normal.x,normal.y),"coastYaw":Period.coast_yaw(design) if building.has("shoreAngle") else 0.0}
+		if type=="house" and age>0:
+			var scale:float=(direction*Vector2(fit.scale[0],fit.scale[2])).length()/Plan.PX_PER_M
+			entry.lamp=domestic_lamp(design,nearby.edge,nearby.point,direction,scale,age)
+		return entry
 	return {}
 
 static func valid_site(sites: Array, point:Vector2) -> bool:
@@ -97,7 +123,7 @@ static func locations(buildings: Array,use_clearance:=false,age:=0,allowed:=Call
 				angle+=float(entryway.get("coastYaw",0.0))
 				var positions: Array=[-1.0,1.0] if b.type in ["hall","barracks","gatehouse","market","theater","harbor","warehouse"] else [1.0]
 				for side in positions:
-					var local_point: Vector2=entryway.point+entryway.normal*(0.83 if age>=4 else 0.52)+entryway.axis*float(side)*(1.16 if age>=4 else 0.95)
+					var local_point: Vector2=entryway.point+entryway.normal*(0.83 if age>=4 else 0.52)+entryway.axis*float(side)*float(entryway.get("lamp",1.16 if age>=4 else .95))
 					var point:=Vector2(float(b.x),float(b.z))+local_point.rotated(-angle)
 					if (allowed.is_valid() and not allowed.call(point)) or not valid_site(sites,point):continue
 					sites.append({"x":point.x,"z":point.y,"kind":b.type,"doorX":b.x,"doorZ":b.z,"angle":angle+float(entryway.angle),"building":b})
