@@ -290,3 +290,33 @@ msgstr "Metsamesi turule"
 
 msgid "Regional crops for trade"
 msgstr "Piirkondlik saak kaubanduseks"
+
+msgid "On the way · %s"
+msgstr "Teel linna · %s"
+
+msgid "Available from known suppliers"
+msgstr "Kaubapartnerite pakkumised"
+
+msgid "No trading permission. Check relations and merchant access with known towns."
+msgstr "Kauplemisluba puudub. Kontrolli suhteid naabritega ja kaupmeeste läbipääsu."
+
+msgid "Diplomacy"
+msgstr "Diplomaatia"
+
+msgid "Send a scout to discover a town. Friendly towns can then offer goods here."
+msgstr "Saada avastaja teisi linnu otsima. Sõbralike linnade pakkumised ilmuvad siia."
+
+msgid "Select a scout"
+msgstr "Vali avastaja"
+
+msgid "Single delivery · %d units · about %.2f gold"
+msgstr "Ühekordne tarne · %d ühikut · umbes %.2f kulda"
+
+msgid "No room after incoming deliveries."
+msgstr "Teel olevad veosed täidavad lao."
+
+msgid "Insufficient gold above the reserve."
+msgstr "Üle reservi jäävast kullast ostuks ei jätku."
+
+msgid "Entry duty at origin · %.1f%% of cargo. Further stops may charge duties."
+msgstr "Lähtelinna toll · %.1f%% kaubast. Vahepeatustes võib lisanduda toll."

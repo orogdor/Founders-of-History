@@ -31,9 +31,16 @@ func refresh(game_host:Node,town:Dictionary)->void:
 	city=town
 	age=int(host.game.ages[city.team])
 	var realm:Dictionary=city.economy.realms[city.team]
-	var current:=str([int(host.game.time/10.) if page in ["routes","safety"] else 0,age,realm.get("accessSeconds",{}).keys(),city.get("tradeTaxes",{}),city.get("tradeDisabled",false),
+	var current:=str([int(host.game.time/10.) if page!="tax" else 0,age,realm.get("accessSeconds",{}).keys(),city.get("tradeTaxes",{}),city.get("tradeDisabled",false),
 		city.get("supplyAgreements",{}),W.active_order(host.game,city),city.get("pausedLines",{})])
 	if current!=signature:
+		# Keep a live stock display without dismissing a drop-down or
+		# resetting the number the player is currently editing.
+		if is_instance_valid(body):
+			for picker:OptionButton in body.find_children("*","OptionButton",true,false):
+				if picker.get_popup().visible:return
+			for amount:SpinBox in body.find_children("*","SpinBox",true,false):
+				if amount.get_line_edit().has_focus():return
 		signature=current
 		draw_page()
 
@@ -146,6 +153,12 @@ func show_orders()->void:
 		row.add_child(label)
 		if int(city.team)==0:action(row,"close",tr("Cancel"),cancel.bind("" if deal.has("until") else deal.key))
 	if deals.is_empty():note(tr("No active orders. Select a good to see suppliers."),true)
+	var inbound:=W.incoming_goods(host.game,city)
+	if not inbound.is_empty():
+		var loads:=PackedStringArray()
+		for key:String in inbound:
+			if float(inbound[key])>.001:loads.append("%s ×%.1f"%[caption(key),inbound[key]])
+		if not loads.is_empty():note(tr("On the way · %s")%", ".join(loads))
 	var goods:=OptionButton.new()
 	goods.fit_to_longest_item=false
 	goods.custom_minimum_size.y=38
@@ -159,6 +172,47 @@ func show_orders()->void:
 	goods.item_selected.connect(func(i):choose(str(goods.get_item_metadata(i)) if i else ""))
 	body.add_child(goods)
 	if not selected.is_empty():show_partners()
+	elif int(city.team)==0:show_offers()
+
+func show_offers()->void:
+	if city.get("tradeDisabled",false):
+		note(tr("Enable trade in the city overview first."))
+		return
+	var choices:Dictionary={}
+	for partner:Dictionary in host.game.cities:
+		if not Policy.connected(host.game,city,partner):continue
+		var reserves:=W.demand(host.game,partner)
+		for key:String in W.city_stock(partner):
+			if key in ["gold","power"] or not W.Economy.DATA.data.resource_names.has(key):continue
+			if Access.DATA.data.goods.has(key) and not Access.eligible(key,age):continue
+			var surplus:=minf(Policy.export_limit(partner,key),float(W.city_stock(partner)[key])-float(reserves.get(key,0)))
+			if surplus>=1.:choices[key]=int(choices.get(key,0))+floori(surplus)
+	if choices.is_empty():
+		no_supply()
+		return
+	note(tr("Available from known suppliers"),true)
+	var options:=flow()
+	var names:=choices.keys()
+	names.sort_custom(func(a,b):return choices[a]>choices[b])
+	for key:String in names.slice(0,8):
+		var button:=action(options,Art.good(key),"%s ×%d"%[caption(key),choices[key]],choose.bind(key))
+		button.icon=Goods.texture(key)
+
+func no_supply()->void:
+	var known:=false
+	for other:Dictionary in host.game.cities:
+		if other.id==city.id:continue
+		if Policy.connected(host.game,city,other):
+			note(tr("No known trading partner has a surplus."))
+			return
+		var seen:Dictionary=host.game.explored[city.team] if int(city.team)<host.game.get("explored",[]).size() else {}
+		if other.team==city.team or seen.has("%d:%d"%[other.c,other.r]):known=true
+	if known:
+		note(tr("No trading permission. Check relations and merchant access with known towns."))
+		action(flow(),"trade",tr("Diplomacy"),host.game_hud.dock_menu.open_menu.bind("diplomacy"))
+	else:
+		note(tr("Send a scout to discover a town. Friendly towns can then offer goods here."))
+		action(flow(),"walk",tr("Select a scout"),host.game_hud.dock_menu.open_menu.bind("armies"))
 
 func show_partners()->void:
 	if int(city.team)!=0:return
@@ -169,8 +223,8 @@ func show_partners()->void:
 	var count:=0
 	for other:Dictionary in host.game.cities:
 		if not Policy.connected(host.game,city,other):continue
-		var qty:=floori(minf(Policy.export_limit(other,selected),float(W.city_stock(other).get(selected,0))-float(W.demand(host.game,other).get(selected,0))))
-		if qty<1:continue
+		var terms:=W.offer(host.game,city,other,selected)
+		if terms.is_empty():continue
 		if count==0:
 			var setup:=flow()
 			var label:=Label.new()
@@ -183,13 +237,18 @@ func show_partners()->void:
 			target=int(amount.value)
 			amount.value_changed.connect(func(value):target=int(value))
 			setup.add_child(amount)
-		var quote:=W.import_quote(host.game,city,other,selected) if city.team!=other.team else 0.
-		note(tr("%s · %d available · %.2f gold each")%[other.name,qty,quote])
+		note(tr("%s · %d available · %.2f gold each")%[other.name,terms.available,terms.price])
+		if terms.quantity>0:
+			note(tr("Single delivery · %d units · about %.2f gold")%[terms.quantity,terms.quantity*terms.price])
+			var rate:=Policy.rate(other,"visitor")
+			if rate>0.:note(tr("Entry duty at origin · %.1f%% of cargo. Further stops may charge duties.")%(100.*rate))
+		else:
+			note(tr("No room after incoming deliveries.") if terms.room<1 else tr("Insufficient gold above the reserve."))
 		var row:=flow()
-		action(row,"parcel",tr("Order once"),order.bind(other,false))
+		action(row,"parcel",tr("Order once"),order.bind(other,false)).disabled=terms.quantity<=0
 		action(row,"deed",tr("Maintain"),order.bind(other,true))
 		count+=1
-	if count==0:note(tr("No known trading partner has a surplus."))
+	if count==0:no_supply()
 
 func order(source:Dictionary,standing:bool)->void:
 	if int(city.team)!=0 or not Policy.connected(host.game,city,source):return
@@ -219,11 +278,16 @@ func show_taxes()->void:
 		row.add_child(label)
 		var rate:=OptionButton.new()
 		rate.custom_minimum_size=Vector2(94,38)
-		for value:float in Policy.RATES:
+		var rates:=Policy.RATES.duplicate()
+		var current:=Policy.rate(city,category)
+		if not rates.any(func(v):return is_equal_approx(v,current)):
+			rates.append(current)
+			rates.sort()
+		for value:float in rates:
 			rate.add_item("%s%%"%str(snappedf(value*100.,.1)))
 			if is_equal_approx(value,Policy.rate(city,category)):rate.select(rate.item_count-1)
 		rate.disabled=int(city.team)!=0
-		rate.item_selected.connect(func(i):Policy.set_rate(city,category,Policy.RATES[i]))
+		rate.item_selected.connect(func(i):Policy.set_rate(city,category,rates[i]))
 		row.add_child(rate)
 
 func show_routes()->void:
@@ -310,7 +374,11 @@ func show_safety()->void:
 		label.text=tr("Food reserve in minutes") if food else tr("Gold reserve")
 		row.add_child(label)
 		var picker:=OptionButton.new()
-		var values:=[0,2,4,6,10,15] if food else [0,10,25,50,100,200]
+		var values:=[0,2,3,4,6,10,15] if food else [0,10,25,50,100,200]
+		var current:=int(city.get(key,0))
+		if not values.has(current):
+			values.append(current)
+			values.sort()
 		picker.custom_minimum_size=Vector2(100,38)
 		for value:int in values:
 			picker.add_item(str(value))

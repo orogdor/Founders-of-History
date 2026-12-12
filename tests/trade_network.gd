@@ -136,6 +136,31 @@ func contracts()->void:
 	settle(state)
 	check(state.shipments.is_empty() and state.freeTraders[0].at!=1 and state.freeTraders[0].cash>64.,"Independent profit and destination survive reload")
 
+func pending_deliveries()->void:
+	var state:=game()
+	var buyer:Dictionary=state.cities[0]
+	var supplier:Dictionary=state.cities[1]
+	W.city_stock(supplier).grapes=60.
+	state.shipments=[{"from":2,"to":1,"goods":{"fish":246.}},{"from":2,"to":1,"goods":{"grapes":5.},"privateFamily":"23"}]
+	var terms:=W.offer(state,buyer,supplier,"grapes")
+	check(terms.quantity==4 and terms.price==0.,"Other food already on the road uses the shared cellar. Private loads do not")
+	state.shipments[0].goods.fish=250.
+	check(not W.request_import(state,buyer,supplier,"grapes"),"No new purchase when the whole cellar is reserved")
+	state.shipments=[]
+	check(W.request_import(state,buyer,supplier,"grapes"),"Single order initially quotes twelve")
+	var protected:=float(W.demand(state,supplier).grapes)
+	W.city_stock(supplier).grapes=protected+3.
+	W.plan(state,street)
+	check(buyer.get("preferredImport",{}).get("quantity",0)==9.,"Partial dispatch leaves nine on order")
+	settle(state)
+	W.city_stock(supplier).grapes=protected+30.
+	W.city_stock(buyer).grapes=0.
+	W.plan(state,street)
+	var shipped:=float(W.incoming_goods(state,buyer).get("grapes",0))
+	var duty:=float(state.shipments[0].fees[0].goods.grapes)
+	check(is_equal_approx(duty,.45) and is_equal_approx(shipped,8.55),"The second shipment pays the supplier's entry duty once")
+	check(not buyer.has("preferredImport") and is_equal_approx(shipped+duty,9.),"One-off order never grows when residents eat the first delivery")
+
 func freight()->void:
 	var state:=game()
 	var town_a:Dictionary=state.cities[0]
@@ -293,6 +318,7 @@ func _initialize()->void:
 	planner_food()
 	urban_production()
 	contracts()
+	pending_deliveries()
 	freight()
 	protected_stocks()
 	relief()

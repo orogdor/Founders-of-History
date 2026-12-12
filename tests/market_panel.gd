@@ -52,7 +52,13 @@ func run()->void:
 			break
 	check(ordered and city.has("preferredImport") and city.preferredImport.key=="grapes","Order directly from a needs row")
 	panel.switch("orders")
-	panel.choose("wood")
+	var quick:=false
+	for b:Button in panel.find_children("*","Button",true,false):
+		if b.text.begins_with(panel.caption("wood")+" ×"):
+			b.pressed.emit()
+			quick=true
+			break
+	check(quick and panel.selected=="wood","Surplus stock opens an order quote")
 	panel.order(state.cities[1],true)
 	check(city.supplyAgreements.wood.target==12,"Standing agreement follows the target picker")
 	panel.switch("tax")
@@ -64,9 +70,11 @@ func run()->void:
 	var toggle:CheckButton=panel.find_children("*","CheckButton",true,false)[0]
 	toggle.button_pressed=false
 	check(city.pausedLines.wine,"Winemaking can be turned off")
+	city.pantryReserve=3
 	panel.switch("safety")
 	selectors=panel.find_children("*","OptionButton",true,false)
-	selectors[0].item_selected.emit(2)
+	check(selectors[0].get_item_text(selectors[0].selected)=="3","Restored reserve shown in the menu")
+	selectors[0].item_selected.emit(3)
 	selectors[1].item_selected.emit(3)
 	check(city.pantryReserve==4 and city.treasuryReserve==50,"Reserve controls bind separate floors")
 	panel.find_food()
