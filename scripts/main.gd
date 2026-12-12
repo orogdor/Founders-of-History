@@ -6465,6 +6465,14 @@ func manage_ai_settlers(team: int) -> void:
 		if not game.tileWorlds.has(key):game.tileWorlds[key]=DetailWorldScript.create(grid,city_cell_data(person),visual_biome(r*Grid.COLS+c),int(game.seed))
 		var world: Dictionary=game.tileWorlds[key];var nav: Variant=ensure_settler_navigation(person)
 		if nav==null:person.landed=false;continue
+		# A world-map arrival has no detail coordinates on this tile yet.
+		# Its nominal centre may be on a cliff. Use the same initial search
+		# radius as the player before testing paths to the hall.
+		if not nav.is_open(person.x,person.z):
+			var initial:Variant=nav.nearest(person,80)
+			if initial!=null:
+				person.x=initial.x
+				person.z=initial.z
 		var passable=func(x,z):
 			var index: int=nav.index(x,z)
 			return index>=0 and nav.base[index]!=0
@@ -6484,6 +6492,14 @@ func manage_ai_settlers(team: int) -> void:
 				else:person.localTarget={"x":x,"z":z};found=true
 				if found:break
 			if found:break
+		if not found and migration_active():
+			# The small sample above can miss an entire safe terrace. At the
+			# end of migration the band can camp elsewhere on this same tile,
+			# subject to the same full survey as any automatic founding.
+			var alternate:=Settlement.hall_site(person,Vector2(person.x,person.z),game.cities,passable,world.resources)
+			if alternate.is_finite():
+				person.chosenSiteV274={"c":c,"r":r,"x":alternate.x,"z":alternate.y}
+				continue
 		if not found:
 			if not person.has("aiRejectedSites"):person.aiRejectedSites=[]
 			if key not in person.aiRejectedSites:person.aiRejectedSites.append(key)

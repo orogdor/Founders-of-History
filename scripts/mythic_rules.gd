@@ -355,7 +355,11 @@ static func territorial_encounter(state: Dictionary,site: Dictionary,radius: flo
 
 static func territorial_civilians(state: Dictionary,site: Dictionary,radius: float,now: float) -> bool:
 	if state.get("battle")!=null:return false
+	var migration:Dictionary=state.get("migrationV274",{})
 	for category: String in ["settlers","shipments"]:
+		# Founding bands travel together with their hidden escort. This tick
+		# runs before end_migration, including the frame that founds towns.
+		if category=="settlers" and not migration.is_empty() and not migration.get("done",false):continue
 		for actor: Dictionary in state.get(category,[]).duplicate():
 			if not actor.has("c") or not actor.has("r") or actor.get("embarked")!=null or actor.get("mode","")=="sea" or distance(site,actor)>Tribes.range_for(site,int(actor.get("team",0)),radius):continue
 			var team:=int(actor.get("team",0))

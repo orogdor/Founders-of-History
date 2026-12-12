@@ -205,7 +205,11 @@ func _initialize() -> void:
 	s=state();orc=add_site(s,"orc");s.ages[0]=1
 	var civilian:={"id":99,"team":1,"c":25,"r":25,"path":[]};s.settlers.append(civilian)
 	advance(s,30);check(not civilian.has("mythicHp"),"Orcs attacked a remote civilian")
-	civilian.c=10;civilian.r=10;advance(s,6)
+	civilian.c=10;civilian.r=10
+	s.migrationV274={"until":120.}
+	check(not Rules.territorial_civilians(s,orc,3.,120.) and not civilian.has("mythicHp"),"The last migration frame must not eliminate a founding band")
+	s.migrationV274.done=true
+	advance(s,6)
 	check(not civilian.has("mythicHp"),"Civilian warning gave no retreat time")
 	advance(s,6);check(float(civilian.get("mythicHp",60))<60,"Orcs ignored a nearby rival civilian")
 	civilian.c=25;hp=civilian.mythicHp;advance(s,15)
