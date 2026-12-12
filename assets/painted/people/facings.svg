@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="600" viewBox="0 0 1400 600">
+<!-- Tunic fronts, in bind pose. Red is a shadow, green is a second fabric
+     and blue is the raised thread. Three cuts in each column. -->
+<rect width="1400" height="600" fill="black"/>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+<!-- Hide. Overlapping shoulder, thong stitches and bone toggles. -->
+<g>
+ <path d="M37 9 Q71 64 135 83 L131 151 126 186" stroke="#cf1100" stroke-width="9"/>
+ <path d="M36 8 Q72 62 133 81 L128 146 124 185" stroke="#006a14" stroke-width="6"/>
+ <path d="M47 22L39 27 M58 33L50 40 M71 44L64 53 M83 53L77 62 M97 61L92 70 M109 67L104 77 M121 73L117 82 M133 78L130 87 M136 98L126 95 M136 111L126 109 M135 125L125 123 M134 139L124 137 M131 153L121 151 M129 167L119 165" stroke="#0000ae" stroke-width="2.4"/>
+ <path d="M71 54l2 -6 15 3 -2 6z M117 80l1 -7 14 2 -1 7z" fill="#0000ee"/>
+</g>
+<g transform="translate(0 200)">
+ <path d="M27 27L53 72 62 65 89 108 103 85 120 94 157 45 172 29 162 44 131 103 125 97 118 109 96 101 89 121 63 77 51 84z" fill="#a03d00"/>
+ <path d="M38 43L53 70 62 63 89 107 102 84 120 93 161 39" stroke="#002965" stroke-width="5"/>
+ <path d="M50 56l10 -6 M58 62l10 -9 M70 73l11 -7 M80 89l10 -7 M91 93l-11 -7 M104 78l6 -10 M119 83l-7 -10 M133 68l-8 -7 M146 53l-9 -5" stroke="#0000dd" stroke-width="2.2"/>
+</g>
+<g transform="translate(0 400)">
+ <path d="M68 9Q72 55 95 59L89 148 105 165 111 62 Q129 47 136 9" stroke="#a23300" stroke-width="7"/>
+ <path d="M98 64L104 149 M47 56Q64 68 70 81L78 153 M157 49L133 79 125 161" stroke="#730000" stroke-width="3"/>
+ <path d="M90 69l21 8 -22 8 21 9 -21 8 20 9 -20 10 18 7 -14 11" stroke="#0000a7" stroke-width="2.1"/>
+</g>
+<!-- Bronze. Banded shoulder pieces, card-woven chevrons, disk brooches. -->
+<g transform="translate(200)">
+ <path d="M49 10 Q51 67 100 80 Q149 67 152 10" stroke="#bd0000" stroke-width="22"/>
+ <path d="M49 9 Q51 66 100 79 Q149 66 152 9" stroke="#00c40e" stroke-width="17"/>
+ <path d="M50 17l-3 15 11 -1 -4 13 13 -2 -5 14 15 -2 -4 12 13 -6 -2 13 11 -6 5 12 5 -12 11 6 -2 -13 13 6 -4 -12 15 2 -5 -14 13 2 -4 -13 11 1 -3 -15" stroke="#0000d9" stroke-width="2.6"/>
+ <circle cx="100" cy="82" r="8" fill="#c01a00" stroke="#0000ff" stroke-width="3"/>
+ <circle cx="100" cy="82" r="3" fill="#0000ea"/>
+</g>
+<g transform="translate(200 200)">
+ <path d="M31 38L100 99 169 38 M31 63L100 124 169 63" stroke="#9e0000" stroke-width="6"/>
+ <path d="M31 47L100 108 169 47" stroke="#00c600" stroke-width="15"/>
+ <path d="M31 58L100 119 169 58 M31 37L100 98 169 37" stroke="#0000c0" stroke-width="2.6"/>
+ <path d="M55 61l7 7 -7 7 -7 -7z M77 81l7 7 -7 7 -7 -7z M100 100l8 8 -8 8 -8 -8z M123 81l7 7 -7 7 -7 -7z M145 61l7 7 -7 7 -7 -7z" fill="#0000ce"/>
+</g>
+<g transform="translate(200 400)">
+ <path d="M37 13Q69 78 71 181 M163 13Q131 78 129 181" stroke="#005818" stroke-width="13"/>
+ <path d="M31 13Q63 78 65 181 M157 13Q125 78 123 181" stroke="#0000ab" stroke-width="2.6"/>
+ <path d="M61 75Q102 120 139 75 M61 77Q97 145 139 77" stroke="#00007a" stroke-width="2"/>
+ <g stroke="#0000dd" stroke-width="3"><circle cx="61" cy="74" r="11" fill="#861d00"/><circle cx="139" cy="74" r="11" fill="#861d00"/><circle cx="61" cy="74" r="5"/><circle cx="139" cy="74" r="5"/></g>
+</g>
+<!-- Iron. Braid, tablet-woven lozenges and a short keyhole neck. -->
+<g transform="translate(400)">
+ <path d="M56 12L75 53 89 65 90 155 110 155 111 65 125 53 144 12" stroke="#a70000" stroke-width="7"/>
+ <path d="M66 14L82 47 100 68 119 47 134 14 M100 62L100 151" stroke="#00df00" stroke-width="17"/>
+ <path d="M99 62L92 77 107 92 92 107 107 122 92 137 100 151 108 137 93 122 108 107 93 92 108 77z M64 17L76 46 92 63 M136 17L124 46 108 63" stroke="#0000d8" stroke-width="2.5"/>
+</g>
+<g transform="translate(400 200)">
+ <path d="M36 19L57 62Q97 90 143 62L164 19 M37 35L51 75Q97 111 149 75L163 35" stroke="#930000" stroke-width="6"/>
+ <path d="M38 28L55 69Q99 101 145 69L162 28" stroke="#00d705" stroke-width="12"/>
+ <path d="M45 39L48 54 57 53 52 67 66 63 60 76 74 71 72 83 84 76 86 88 95 80 100 91 105 80 114 88 116 76 128 83 126 71 140 76 134 63 148 67 143 53 152 54 155 39" stroke="#0000d9" stroke-width="2.7"/>
+ <path d="M98 95L100 133" stroke="#bf0000" stroke-width="4"/>
+ <path d="M90 99l19 8 -19 9 19 8" stroke="#0000a0" stroke-width="2.6"/>
+</g>
+<g transform="translate(400 400)">
+ <path d="M45 14Q80 49 79 86L78 188 M155 14Q120 49 121 86L122 188" stroke="#900000" stroke-width="12"/>
+ <path d="M45 14Q80 49 79 86L78 188 M155 14Q120 49 121 86L122 188" stroke="#00b624" stroke-width="8"/>
+ <path d="M75 77L75 186 M117 77L117 186" stroke="#0000ac" stroke-width="2"/>
+ <path d="M137 51a11 11 0 1 1 -9 -6 M136 42L119 67" stroke="#0000ed" stroke-width="4"/>
+</g>
+<!-- Medieval. Scalloped neck, laced cote and a buttoned placket. -->
+<g transform="translate(600)">
+ <path d="M45 7Q48 62 100 82Q152 62 155 7" stroke="#b50000" stroke-width="19"/>
+ <path d="M45 6Q48 61 100 81Q152 61 155 6" stroke="#00df00" stroke-width="14"/>
+ <path d="M44 21Q56 25 51 38Q64 38 60 52Q74 49 73 64Q88 60 86 74Q98 67 100 81Q102 67 114 74Q112 60 127 64Q126 49 140 52Q136 38 149 38Q144 25 156 21" stroke="#0000ec" stroke-width="3"/>
+ <path d="M95 87L100 106 105 87" fill="#0000d6"/>
+</g>
+<g transform="translate(600 200)">
+ <path d="M64 28L89 72 85 177 M136 28L111 72 115 177" stroke="#00be16" stroke-width="11"/>
+ <path d="M100 67L100 186" stroke="#990000" stroke-width="13"/>
+ <path d="M86 76L115 92 85 109 116 126 84 143 116 160 84 177 M114 76L85 92 115 109 84 126 116 143 84 160 116 177" stroke="#0000c6" stroke-width="2.6"/>
+</g>
+<g transform="translate(600 400)">
+ <path d="M65 16L100 62 135 16 M100 59L100 185" stroke="#a80000" stroke-width="11"/>
+ <path d="M65 16L100 62 135 16 M100 59L100 185" stroke="#009000" stroke-width="7"/>
+ <path d="M94 61L94 185" stroke="#000090" stroke-width="2"/>
+ <path d="M100 73v1 M100 90v1 M100 107v1 M100 124v1 M100 141v1 M100 158v1 M100 175v1" stroke="#0000de" stroke-width="5"/>
+</g>
+<!-- Renaissance. Slashes with a light lining, doublet frogs and silk sprigs. -->
+<g transform="translate(800)">
+ <path d="M45 24L61 65H139L155 24" stroke="#00dd00" stroke-width="19"/>
+ <path d="M45 24L61 65H139L155 24 M62 75H138" stroke="#0000e0" stroke-width="2.6"/>
+ <path d="M48 75l9 23 14 9 -12 -29z M68 82l9 23 10 8 -7 -30z M152 75l-9 23 -14 9 12 -29z M132 82l-9 23 -10 8 7 -30z" fill="#980000" stroke="#0000b5" stroke-width="2"/>
+ <path d="M100 75L100 186" stroke="#0000bc" stroke-width="4"/>
+</g>
+<g transform="translate(800 200)">
+ <path d="M40 11Q70 58 79 183 M160 11Q130 58 121 183" stroke="#005800" stroke-width="18"/>
+ <path d="M40 11Q70 58 79 183 M160 11Q130 58 121 183 M90 44L90 181 M110 44L110 181" stroke="#00009d" stroke-width="2"/>
+ <path d="M60 67L100 74 140 67 M67 90L100 97 133 90 M71 113L100 120 129 113 M75 136L100 143 125 136 M77 159L100 166 123 159" stroke="#990000" stroke-width="7"/>
+ <path d="M60 65L100 72 140 65 M67 88L100 95 133 88 M71 111L100 118 129 111 M75 134L100 141 125 134 M77 157L100 164 123 157" stroke="#0000ec" stroke-width="2.7"/>
+</g>
+<g transform="translate(800 400)">
+ <path d="M34 38L100 136 166 38L142 105 100 166 58 105Z" fill="#008504"/>
+ <path d="M34 38L100 136 166 38 M53 91L100 165 147 91" stroke="#0000ca" stroke-width="3"/>
+ <path d="M99 123Q69 102 90 91Q78 103 94 107Q74 69 99 67Q123 72 106 108Q126 102 111 89Q131 99 99 123Z" fill="#0000ac"/>
+ <path d="M100 77L94 94 100 103 106 94Z" fill="#5b0000"/>
+</g>
+<!-- Industrial. Woven check yoke, watch chain and pin tucks. -->
+<g transform="translate(1000)">
+ <path d="M22 51L65 86H135L178 51V32L131 64H69L22 32Z" fill="#009000"/>
+ <path d="M22 51L65 86H135L178 51 M22 43L65 78H135L178 43" stroke="#000081" stroke-width="3"/>
+ <path d="M38 32L31 62 M54 41L45 73 M68 49L59 85 M77 60L77 89 M90 60L90 89 M110 60L110 89 M123 60L123 89 M132 49L141 85 M146 41L155 73 M162 32L169 62" stroke="#800000" stroke-width="5"/>
+</g>
+<g transform="translate(1000 200)">
+ <path d="M122 95L166 91 160 130 127 135Z" fill="#370e00"/>
+ <path d="M120 97L165 92 M127 105L160 102" stroke="#8f0000" stroke-width="3"/>
+ <path d="M101 134Q158 186 146 97 M101 135Q143 174 146 97" stroke="#0000d8" stroke-width="2.1"/>
+ <circle cx="101" cy="134" r="3.5" fill="#0000ef"/>
+</g>
+<g transform="translate(1000 400)">
+ <path d="M65 42V166 M74 46V167 M83 50V168 M117 50V168 M126 46V167 M135 42V166" stroke="#720000" stroke-width="2.8"/>
+ <path d="M68 42V166 M77 46V167 M86 50V168 M120 50V168 M129 46V167 M138 42V166" stroke="#00006f" stroke-width="2.3"/>
+ <path d="M74 43L100 54 126 43 121 73 100 59 79 73Z" fill="#00b200"/>
+</g>
+<!-- Modern. Two-tone shoulder, contrasting pocket and narrow chest bands. -->
+<g transform="translate(1200)">
+ <path d="M11 18L83 75 78 94 8 65Z M189 18L117 75 122 94 192 65Z" fill="#00b500"/>
+ <path d="M11 68L78 96 M189 68L122 96" stroke="#00009e" stroke-width="4"/>
+</g>
+<g transform="translate(1200 200)">
+ <path d="M113 83L161 81 158 130 136 139 115 131Z" fill="#00d100" stroke="#8a0000" stroke-width="3"/>
+ <path d="M116 88L158 86 M119 125L136 132 154 126" stroke="#000081" stroke-width="2.3"/>
+ <path d="M147 83L156 83V97L147 97Z" fill="#0000df"/>
+</g>
+<g transform="translate(1200 400)">
+ <path d="M12 84Q104 95 188 84 M12 124Q98 135 188 124" stroke="#008200" stroke-width="6"/>
+ <path d="M12 102Q104 113 188 102" stroke="#00d900" stroke-width="17"/>
+ <path d="M12 115Q104 126 188 115" stroke="#0000a5" stroke-width="3"/>
+</g>
+</g></svg>

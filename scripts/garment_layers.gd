@@ -139,3 +139,14 @@ static func visible_mesh(mesh: Mesh,sex: String,id: String,cut: String,worn: Arr
 	if trimmed.size()>=CACHE_SIZE:trimmed.erase(trimmed.keys()[0])
 	trimmed[key]=result
 	return result
+
+## A replacement outer garment invalidates only the lower pieces whose
+## visibility masks depend on it. Check both removed and added garments.
+static func depends_on(sex: String,id: String,cut: String,changes: Array) -> bool:
+	var source: Dictionary=book(sex).get(id,{})
+	if source.is_empty():return false
+	var lower:=id+"~"+cut if source.cuts.has(id+"~"+cut) else id
+	var masks: Dictionary=source.cuts.get(lower,{})
+	for layer in changes:
+		if masks.has(layer):return true
+	return false

@@ -46,7 +46,7 @@ static func hair(source: BaseMaterial3D,dye: Color,brow: bool,young: bool,chart:
 	mat.set_shader_parameter("hair_dye",Vector3(dye.r,dye.g,dye.b))
 	if cards:
 		var threshold:=maxf(.015,source.alpha_scissor_threshold)
-		if brow:threshold=.52 if young else .28
+		if brow:threshold=.63 if young else .46
 		mat.set_shader_parameter("cut_alpha",threshold)
 	mat.set_shader_parameter("brow",brow)
 	return mat

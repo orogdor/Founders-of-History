@@ -49,8 +49,8 @@ func build_ui() -> void:
 	title=Label.new();title.add_theme_font_size_override("font_size",22);title.size_flags_horizontal=Control.SIZE_EXPAND_FILL;head.add_child(title)
 	for pair in [["male","Mees"],["female","Naine"]]:
 		var b:=Button.new();b.text=label_for(pair[1]);b.toggle_mode=true;b.name="sex_"+pair[0];b.pressed.connect(func():sex=pair[0];show_person();rebuild_side());head.add_child(b)
-	var std:=Button.new();std.text="Standard";std.tooltip_text=label_for("Ajastu tavapärane riietus");std.pressed.connect(func():designs[sex]=Tailor.standard(era,sex);show_person();rebuild_side());head.add_child(std)
-	var rnd:=Button.new();rnd.text=label_for("Juhuslikud värvid");rnd.pressed.connect(func():designs[sex]=Tailor.varied(designs[sex],randi());show_person();rebuild_side());head.add_child(rnd)
+	var std:=Button.new();std.text="Standard";std.tooltip_text=label_for("Ajastu tavapärane riietus");std.pressed.connect(func():designs[sex]=Tailor.standard(era,sex);refresh_person();rebuild_side());head.add_child(std)
+	var rnd:=Button.new();rnd.text=label_for("Juhuslikud värvid");rnd.pressed.connect(func():designs[sex]=Tailor.varied(designs[sex],randi());refresh_person();rebuild_side());head.add_child(rnd)
 	var cancel:=Button.new();cancel.text=label_for("Loobu");cancel.pressed.connect(func():cancelled.emit();queue_free());head.add_child(cancel)
 	var save:=Button.new();save.text=label_for("Telli rõivad");save.pressed.connect(accept);head.add_child(save)
 	var body:=BoxContainer.new();body.size_flags_vertical=Control.SIZE_EXPAND_FILL;body.add_theme_constant_override("separation",12);root.add_child(body)
@@ -65,11 +65,28 @@ func build_ui() -> void:
 	resized.connect(reflow)
 	reflow.call()
 	var col:=VBoxContainer.new();col.size_flags_horizontal=Control.SIZE_EXPAND_FILL;col.add_theme_constant_override("separation",6);side.add_child(col)
+	var presets:=HBoxContainer.new()
+	col.add_child(presets)
+	var outfits:=MenuButton.new()
+	outfits.name="Ensembles"
+	outfits.text=tr("Try an outfit")+"  ▾"
+	outfits.tooltip_text=tr("Replace the preview for the selected model")
+	for style in ["Everyday clothes","Market day","Travel clothes"]:
+		outfits.get_popup().add_item(tr(style))
+	outfits.get_popup().index_pressed.connect(func(i):
+		designs[sex]=Tailor.ensemble(era,sex,i)
+		slot="kuub" if designs[sex].pieces.has("kuub") else "alus"
+		refresh_person()
+		rebuild_side())
+	presets.add_child(outfits)
 	var quality_picker:=OptionButton.new()
+	quality_picker.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	quality_picker.fit_to_longest_item=false
+	quality_picker.clip_text=true
 	for i in range(Clothing.quality_cap(era)+1):quality_picker.add_item(label_for(Clothing.LEVELS[i]))
 	quality_picker.select(quality)
 	quality_picker.item_selected.connect(func(i):quality=i;refresh_order_summary())
-	col.add_child(quality_picker)
+	presets.add_child(quality_picker)
 	order_summary=Label.new();order_summary.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;col.add_child(order_summary)
 	slot_list=VBoxContainer.new();col.add_child(slot_list)
 	col.add_child(HSeparator.new())
@@ -82,10 +99,15 @@ func _process(delta: float) -> void:
 
 func show_person() -> void:
 	if is_instance_valid(person):person.queue_free()
+	# Each body has a different animation player. Reusing the last clip
+	# name would leave a newly instantiated body in its bind pose.
+	motion=Motion.new()
+	motion.base_idle="idle"
 	person=Humans.create("man" if sex=="male" else "woman",era,"",5 if sex=="male" else 8)
 	person.scale=Vector3.ONE*1.66;pivot.add_child(person)
 	var model: Node3D=person.get_node("Body")
 	Tailor.apply(model,designs[sex])
+	motion.apply(person,clock,false,"")
 	for b in ["male","female"]:
 		var btn: Button=find_child("sex_"+b,true,false)
 		if btn!=null:btn.button_pressed=b==sex
@@ -159,13 +181,21 @@ func rebuild_fabric() -> void:
 		if str(f.get("pat","plain"))!="plain":
 			add_swatches("Teine värv",dyes,f,"c2")
 			add_slider("Mustri suurus",f,"scale",0.02,0.2)
+		if slot in ["kuub","alus"]:
+			var fronts: Array=[["0","Plain front"]]
+			for i in 3:fronts.append([str(1+era*3+i),Tailor.Town.FRONTS[era][i]])
+			add_choice("Front detail",fronts,str(absi(int(f.get("embroidery",0)))),func(k):
+				if k=="0":f.erase("embroidery")
+				else:f.embroidery=int(k)*(-1 if sex=="female" else 1)
+				changed(true))
 		var trims: Array=[]
 		for p in t.get("trims",[]):
 			if Tailor.era_ok(p[3],era):trims.append([p[0],p[1]])
 		add_choice("Äärepael",trims,str(f.get("trim","none")),func(k):f.trim=k;changed(true))
-		if str(f.get("trim","none"))!="none":
+		if str(f.get("trim","none"))!="none" or f.has("embroidery") or f.has("panel"):
 			add_swatches("Paela värv",dyes,f,"t1")
 			add_swatches("Paela teine värv",dyes,f,"t2")
+		if str(f.get("trim","none"))!="none":
 			add_slider("Paela laius",f,"trimW",0.008,0.07)
 		var sts: Array=[]
 		for p in t.get("stitches",[]):

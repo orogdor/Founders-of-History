@@ -47,7 +47,7 @@ static func recipe(age: int,requested: int,designs: Dictionary,count: int) -> Di
 			if metal=="silver" and age>=2:add_cost(cost,"jewelry",count*.045)
 			for color_key in COLOR_KEYS:
 				if color_key=="c2" and str(f.get("pat","plain"))=="plain":continue
-				if color_key in ["t1","t2"] and str(f.get("trim","none"))=="none":continue
+				if color_key in ["t1","t2"] and str(f.get("trim","none"))=="none" and not f.has("embroidery") and not f.has("panel"):continue
 				if color_key=="st" and str(f.get("stitch","none"))=="none":continue
 				var color:=str(f.get(color_key,"")).to_lower()
 				local_dye=local_dye or color in EARLY_COLORS

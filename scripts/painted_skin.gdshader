@@ -7,6 +7,7 @@ render_mode diffuse_burley, specular_disabled;
 uniform bool has_skin_normal=false;
 uniform sampler2D skin_normal : hint_normal, filter_linear_mipmap;
 uniform sampler2D face_marks : filter_linear_mipmap,repeat_disable;
+uniform sampler2D portrait_wash : filter_linear_mipmap,repeat_disable;
 uniform float face_variant=0.0;
 uniform bool young_face=false;
 uniform bool has_detail_height = false;
@@ -32,14 +33,32 @@ void fragment() {
 	float near_detail=1.-smoothstep(5.5,16.,length(VERTEX));
 	float bristle=0.;
 	vec3 marks=vec3(0.);
+	vec3 portrait=vec3(0.);
 	if(near_detail>.002){
 		bristle=(texture(brush,UV*2.8).a-.5)*near_detail;
-		if(UV.x<.38 && UV.y<.36) marks=texture(face_marks,UV).rgb*near_detail;
+		if(UV.x<.375 && UV.y<.34375){
+			marks=texture(face_marks,UV).rgb*near_detail;
+			portrait=texture(portrait_wash,UV*vec2(1024./384.,1024./352.)).rgb*near_detail;
+		}
 	}
-	vec3 skin=complexion*wash*(1.0+bristle*.075);
+	// Warm broad planes under the eyes, then a smaller cool bounce and
+	// a broken stroke on the cheekbone. Preserve each skin tone.
+	float weathered=step(3.5,face_variant);
+	float blush=young_face?.75:((face_variant==0. || face_variant==5.)?.62:.40);
+	wash=mix(wash,max(wash,vec3(young_face?.66:.51)),orbit*.44);
+	wash*=1.-portrait.r*vec3(.29,.25,.19);
+	wash*=1.+portrait.g*vec3(.15,.16,.18);
+	wash*=1.+portrait.b*blush*vec3(.09,-.19,-.13);
+	vec3 skin=complexion*wash*(1.0+bristle*.105);
 	skin*=mix(vec3(1.),vec3(1.055,.94,.89),marks.r*(young_face?.64:.44));
-	skin*=1.-marks.g*(face_variant==1.0?.34:(face_variant==3.0?.16:0.));
-	skin*=1.-marks.b*(young_face?0.:(face_variant==2.0?.175:.045));
+	skin*=1.-marks.g*(face_variant==1.0?.21:(face_variant==3.0 || face_variant==5.0?.11:0.));
+	skin*=1.-marks.b*(young_face?0.:(face_variant==2.0?.12:.035+weathered*.21));
+	// Soft roll-off in display pigment space also applies to the hands
+	// and forearms. Avoid clipping the warm channel on sunlit planes.
+	float lightest=max(skin.r,max(skin.g,skin.b));
+	skin/=1.+.84*max(0.,lightest-.39);
+	skin+=vec3(.017,.018,.024)*(1.-smoothstep(.15,.45,lightest));
+	skin=mix(skin,vec3(dot(skin,luminance)),.052+weathered*.044);
 	ALBEDO=pigment_to_renderer(skin);
 	if(near_detail>.002){
 		float depth=has_detail_height?texture(skin_height,UV).r:.5;

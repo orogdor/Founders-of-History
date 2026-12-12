@@ -11,6 +11,7 @@ extends RefCounted
 
 const HC=preload("res://scripts/hc_body.gd")
 const Layers=preload("res://scripts/garment_layers.gd")
+const Town=preload("res://scripts/town_wardrobe.gd")
 const Wardrobe=preload("res://scripts/period_wardrobe.gd")
 const DIR:="res://assets/people/hc/tailor/"
 const SHADER=preload("res://scripts/tailor_cloth.gdshader")
@@ -20,6 +21,9 @@ static var hide_sets: Dictionary={}
 static var materials: Dictionary={}
 static var cuts: Dictionary={}
 static var centroid_keys: Dictionary={}
+# Use the imported index buffers sooner on small projected figures.
+# Keep the body and its clothing at the same detail threshold.
+const CLOTHING_LOD_BIAS:=.48
 const MAX_CUTS:=96
 const MAX_MATERIALS:=384
 ## Detailvaates kasutatava linna välja antud riided ja elanike arv.
@@ -32,6 +36,7 @@ static func data() -> Dictionary:
 		var parsed: Variant=JSON.parse_string(text) if text!="" else null
 		catalog=parsed if parsed is Dictionary else {"outfits":{},"slots":[],"tables":{}}
 		Wardrobe.install(catalog)
+		Town.install(catalog)
 	return catalog
 
 static func tables() -> Dictionary:
@@ -79,6 +84,28 @@ static func standard(era: int,sex: String) -> Dictionary:
 		pieces[s[0]]={"id":str(v.get("id","")),"f":v.get("f",{}).duplicate(true)}
 	return {"era":era,"sex":sex,"custom":false,"pieces":pieces}
 
+## Complete, editable suggestions for the selected body only. They are
+## separate from the resident's wardrobe until a real order is issued.
+static func ensemble(era: int,sex: String,style: int) -> Dictionary:
+	var d:=standard(era,sex)
+	var options: Dictionary=data().outfits[key_of(era,sex)].slots
+	var pick:=int([35,111,250][style])+era*73
+	var weather:="cold" if style==2 else "mild"
+	Town.daily(d,options,pick,false,weather)
+	if style==0:
+		d.pieces.erase("pea")
+		d.pieces.erase("ule")
+	elif style==1:
+		for slot in ["pea","ule"]:Town.put(d,options,slot,options[slot].size()-1)
+	else:add_outerwear(d,weather)
+	Town.colour(d,pick,Wardrobe.fitted)
+	var swatches: Array=[]
+	for dye in tables().dyes:
+		if era_ok(dye[2],era):swatches.append(Color(dye[0]))
+	Town.match_dyes(d,swatches)
+	d.custom=true
+	return d
+
 ## Näita välja antud partiisid. Vana salvestuse juba kantud rõivad
 ## jäävad nähtavaks ja on õnnelikkuse suhtes neutraalsed.
 static func set_city(city: Dictionary) -> void:
@@ -119,24 +146,12 @@ static func villager_design(app: Dictionary,era: int,seed:=0,job: String="",town
 			break
 	var pick:=int(app.get("pick",seed))
 	var d:=standard(era,sex)
-	# Choose a small set of coherent cuts. Colours, faces and jobs vary
-	# independently while groups can reuse the same skinned body mesh.
-	var silhouette:=posmod(hash("cut:%d"%pick),6)
-	for slot: String in ["kuub","seelik","puksid","jalad","pea"]:
-		var list:=variants(era,sex,slot)
-		if list.size()<2:continue
-		if slot=="pea":
-			list=list.filter(func(v: Dictionary):return not str(v.get("id","")).begins_with("work_hard_hat"))
-		if list.is_empty():continue
-		var ix:=posmod(silhouette+slot.length(),list.size()) if silhouette>=2 else 0
-		var v: Dictionary=list[ix]
-		if str(v.get("id","")).is_empty():continue
-		d.pieces[slot]={"id":v.id,"f":v.f.duplicate(true)}
-	if climate=="hot":d.pieces.erase("ule")
-	else:add_outerwear(d,climate)
+	Town.daily(d,data().outfits[key].slots,pick,bool(app.get("child",false)),climate)
+	add_outerwear(d,climate)
 	if not bool(app.get("child",false)):
 		dress_for_work(d,job,climate)
-	return varied(d,pick)
+	Town.colour(d,pick,Wardrobe.fitted,job)
+	return d
 
 static func add_outerwear(d: Dictionary,weather: String) -> void:
 	if weather not in ["cold","wet"] or not str(d.pieces.get("ule",{}).get("id","")).is_empty():return
@@ -147,7 +162,7 @@ static func add_outerwear(d: Dictionary,weather: String) -> void:
 	for v: Dictionary in variants(int(d.era),str(d.sex),"ule"):
 		var id:=str(v.get("id",""))
 		var rank:=preference.find(str(v.get("f",{}).get("mat","")))
-		if id.is_empty() or rank<0 or id.begins_with("work_hi_vis"):continue
+		if id.is_empty() or rank<0 or v.get("light_wrap",false) or id.begins_with("work_hi_vis"):continue
 		var weight:=(preference.size()-rank)*3
 		if "coat" in id or "mantle" in id or "jacket" in id:weight+=2
 		if weight>score:
@@ -201,6 +216,35 @@ static func varied(design: Dictionary,seed: int) -> Dictionary:
 		elif mat in ["leather","fur","bast"] and not hide.is_empty() and rng.randf()<0.6:f.c1=hide[rng.randi()%hide.size()]
 	return d
 
+static func recolour(mesh: MeshInstance3D,fabric: Dictionary,pattern: Dictionary) -> void:
+	var overlay: Variant=mesh.get_meta("tailor_overlay") if mesh.has_meta("tailor_overlay") else null
+	var next:=material_for(fabric,mesh.get_meta("tailor_role"),overlay,brush_plate(pattern))
+	if next!=mesh.get_surface_override_material(0):mesh.set_surface_override_material(0,next)
+
+static func retained_pieces(model: Node3D,sex: String,ids: Array,tuck: String,patterns: Dictionary) -> Dictionary:
+	var retained: Dictionary={}
+	var old: Array=model.get_meta("tailor_ids",[])
+	if old.is_empty():return retained
+	var changes: Array=[]
+	for key in old:
+		if not ids.has(key):changes.append(key)
+	for key in ids:
+		if not old.has(key):changes.append(key)
+	for key: String in ids:
+		if not old.has(key):continue
+		var id:=key.get_slice("~",0)
+		if not patterns.has(id):continue
+		if Wardrobe.fitted.has(id) and Layers.depends_on(sex,id,key.get_slice("~",1),changes):continue
+		retained[id]=true
+	var old_tuck: String=model.get_meta("tailor_tuck","")
+	if old_tuck!=tuck:
+		for m: MeshInstance3D in model.get_meta("hc_garments",[]):
+			if not is_instance_valid(m) or m.mesh.get_blend_shape_count()==0:continue
+			for fold: String in [old_tuck,tuck]:
+				if fold!="" and m.find_blend_shape_by_name(fold)>=0:
+					retained.erase(m.get_meta("tailor_piece",""))
+	return retained
+
 ## Paneb kujunduse selga (eemaldab eelmised riided). Kehal peab olema meta "hc_app".
 static func apply(model: Node3D,design: Dictionary) -> void:
 	var skeleton:=HC.find_skeleton(model)
@@ -236,14 +280,23 @@ static func apply(model: Node3D,design: Dictionary) -> void:
 	if previous.begins_with("tailor:") and model.get_meta("tailor_shape","")==shape:
 		for mi: MeshInstance3D in old_meshes:
 			if not is_instance_valid(mi) or not mi.has_meta("tailor_piece"):continue
-			mi.set_surface_override_material(0,material_for(fabrics[mi.get_meta("tailor_piece")],mi.get_meta("tailor_role"),mi.get_meta("tailor_overlay") if mi.has_meta("tailor_overlay") else null,brush_plate(patterns[mi.get_meta("tailor_piece")])))
+			var piece: String=mi.get_meta("tailor_piece")
+			recolour(mi,fabrics[piece],patterns[piece])
 		model.set_meta("hc_outfit",tag)
 		return
-	for mi: MeshInstance3D in old_meshes:
-		if is_instance_valid(mi):
-			mi.get_parent().remove_child(mi);mi.queue_free()
+	var retained:=retained_pieces(model,sex,ids,boot_tuck,patterns) if previous.begins_with("tailor:") else {}
 	var added: Array=[]
+	for mi: MeshInstance3D in old_meshes:
+		if not is_instance_valid(mi):continue
+		var piece: String=mi.get_meta("tailor_piece","")
+		if retained.has(piece):
+			recolour(mi,fabrics[piece],patterns[piece])
+			added.append(mi)
+		else:
+			mi.get_parent().remove_child(mi)
+			mi.queue_free()
 	for id: String in patterns:
+		if retained.has(id):continue
 		var v: Dictionary=patterns[id]
 		for mi in HC.attach(skeleton,DIR+str(v.file),""):
 			var role:="main"
@@ -258,6 +311,8 @@ static func apply(model: Node3D,design: Dictionary) -> void:
 					mi.free()
 					continue
 				mi.mesh=visible_mesh
+				if v.get("slot","")=="head":
+					mi.mesh=preload("res://scripts/portrait_fit.gd").hat(visible_mesh,id,sex)
 			else:mi.mesh=Layers.early_mesh(mi.mesh,str(v.file),str(mi.name))
 			if v.get("cuts",{}).has(cut_name):
 				var index: int=mi.find_blend_shape_by_name(cut_name)
@@ -265,6 +320,7 @@ static func apply(model: Node3D,design: Dictionary) -> void:
 			if not boot_tuck.is_empty():
 				var tuck_index: int=mi.find_blend_shape_by_name(boot_tuck)
 				if tuck_index>=0:mi.set_blend_shape_value(tuck_index,1.)
+			mi.lod_bias=CLOTHING_LOD_BIAS
 			mi.set_meta("tailor_piece",id)
 			mi.set_meta("tailor_role",role)
 			if over!=null:mi.set_meta("tailor_overlay",over)
@@ -283,6 +339,8 @@ static func apply(model: Node3D,design: Dictionary) -> void:
 	model.set_meta("hc_garments",added)
 	model.set_meta("hc_outfit",tag)
 	model.set_meta("tailor_shape",shape)
+	model.set_meta("tailor_ids",ids)
+	model.set_meta("tailor_tuck",boot_tuck)
 
 ## Keha ilma rõivaste alla jäävate kolmnurkadeta (tükkide peitmisandmete ühend). Vahemälus tükkide kaupa.
 static func body_cut(skeleton: Skeleton3D,ids: Array,era: int,sex: String) -> MeshInstance3D:
@@ -290,10 +348,14 @@ static func body_cut(skeleton: Skeleton3D,ids: Array,era: int,sex: String) -> Me
 	for c in skeleton.get_children():
 		if c is MeshInstance3D and str(c.name)=="Body":body=c
 	if body==null or body.mesh==null:return null
-	var key:="%s|%s" % [sex,",".join(ids)]
+	# Accessories without skin masks do not need a separate body mesh.
+	var covering_ids: Array=[]
+	for id in ids:
+		if not hide_set(era,sex,str(id)).is_empty():covering_ids.append(id)
+	var key:="%s|%s" % [sex,",".join(covering_ids)]
 	if not cuts.has(key):
 		var hidden: Dictionary={}
-		for id in ids:hidden.merge(hide_set(era,sex,str(id)))
+		for id in covering_ids:hidden.merge(hide_set(era,sex,str(id)))
 		var src: Mesh=body.mesh;var mesh:=ArrayMesh.new()
 		for s in src.get_surface_count():
 			var arrays: Array=src.surface_get_arrays(s)
@@ -326,6 +388,7 @@ static func body_cut(skeleton: Skeleton3D,ids: Array,era: int,sex: String) -> Me
 		if cuts.size()>=MAX_CUTS:cuts.erase(cuts.keys()[0])
 		cuts[key]=mesh
 	var mi:=MeshInstance3D.new();mi.name="BodyCut";mi.mesh=cuts[key]
+	mi.lod_bias=CLOTHING_LOD_BIAS
 	skeleton.add_child(mi);mi.skin=body.skin;mi.skeleton=NodePath("..")
 	for s in body.mesh.get_surface_count():
 		var m:=body.get_surface_override_material(s)
@@ -373,7 +436,7 @@ static func uniforms(f: Dictionary,metal_override:="") -> Dictionary:
 		"uT1":rgb(str(f.get("t1","#2f4f73"))),"uT2":rgb(str(f.get("t2","#d9cdb2"))),
 		"uStitch":int(t.get("stitch_code",{}).get(str(f.get("stitch","none")),0)),"uStC":rgb(str(f.get("st","#cbb995"))),
 		"uExtra":Vector4(extra[0],extra[1],extra[2],extra[3]) if extra is Array and extra.size()==4 else Vector4.ZERO,
-		"uFab":Vector4(weave,float(f.get("wear",0.0)),0,0),
+		"uFab":Vector4(weave,float(f.get("wear",0.0)),float(f.get("panel",0)),float(f.get("embroidery",0))),
 	}
 
 ## Positive plates use the fitted metre UVs. Negative plates use the
@@ -458,11 +521,15 @@ static func material_for(f: Dictionary,role:="main",over: Variant=null,plate:=0)
 		var merged: Dictionary=f.duplicate();merged.merge(over,true);u=uniforms(merged)
 	else:u=uniforms(f)
 	u.uPlate=plate if role!="metal" else 0
-	var key:=var_to_str(u)
+	# Uniforms contain only values and are never mutated after binding.
+	# Avoid formatting every colour and vector as text on each lookup.
+	u.make_read_only()
+	var key:=u
 	if not materials.has(key):
 		var mat:=ShaderMaterial.new();mat.shader=SHADER
 		bind_brush(mat,int(u.uPlate),int(u.uMat))
 		mat.set_shader_parameter("stroke_atlas",preload("res://assets/painted/people/costume_brushwork.png"))
+		mat.set_shader_parameter("facings",preload("res://assets/painted/people/facings.svg"))
 		mat.set_shader_parameter("cut_details",preload("res://assets/people/hc/tailor/fitted/cut_details.png"))
 		if int(u.get("uPaint",0))>0:mat.set_shader_parameter("costume_paint",preload("res://assets/people/hc/tailor/fitted/costume_paint.png"))
 		for k in u:mat.set_shader_parameter(k,u[k])

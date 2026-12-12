@@ -15,6 +15,7 @@ uniform int uFinish=0;
 uniform int uPaint=0;
 uniform sampler2D costume_paint : filter_linear_mipmap, repeat_disable;
 uniform sampler2D cut_details : filter_linear_mipmap,repeat_disable;
+uniform sampler2D facings : filter_linear_mipmap,repeat_disable;
 varying vec3 cut_vertex;
 varying float v_height; varying float v_edge; varying vec2 v_seam;
 void vertex(){ v_height = VERTEX.y; v_edge = COLOR.r * 0.25; v_seam = uPaint>0?vec2(v_edge,UV.x+UV.y):UV2; cut_vertex=COLOR.gba; }
@@ -266,6 +267,36 @@ void fragment(){
       finish_zone=metal_zone;
     }
   }
+  // One skinned surface for the crown, turnback and fasteners. The green
+  // vertex channel identifies the Blender pattern piece, even on a tilted rim.
+  if(uFab.z>.5){
+    float band=smoothstep(.22,.38,cut_vertex.x);
+    float stud=smoothstep(.70,.93,cut_vertex.x);
+    vec3 ribbon=uTrim==0?base*.80:uT1;
+    float stripe=1.-smoothstep(.030,.055+px*1.6,abs(cut_vertex.z-.245));
+    if(uFab.z==2. || uFab.z==3.)ribbon=mix(ribbon,uT2,stripe*.76);
+    if(uFab.z==1. || uFab.z==8.)ribbon*=.80+.42*fabric_marks(3,uv*7.).r;
+    base=mix(base,ribbon,band*.90);
+    if(uFab.z==7. || uFab.z==14.)base*=.94+.08*cos(uv.x*686.)*near_fine;
+    base=mix(base,uT2,stud);
+    spec=mix(spec,.52,stud);
+  }
+  // The signed embroidery index selects the neckline height of each rig.
+  // Keep the new front separate from dye, wear and the folds painted over it.
+  if(abs(uFab.w)>.5 && distance_detail>.002) {
+    int index=clamp(int(abs(uFab.w))-1,0,20);
+    vec2 cell=vec2(float(index/3),float(index%3));
+    float across=uPlate<0?(cut_vertex.x-.5)*1.8:uv.x;
+    float shoulder=uFab.w<0.?1.485:1.52;
+    vec2 local=vec2(across/.47+.5,(shoulder-v_height)/.50);
+    vec2 border=abs(local-.5);
+    float show=1.-smoothstep(.404,.476,max(border.x,border.y));
+    show*=smoothstep(.44,.81,cut_vertex.y)*distance_detail;
+    vec3 inlay=texture(facings,(cell+clamp(local,.025,.975))/vec2(7.,3.)).rgb*show;
+    base*=1.-inlay.r*.72;
+    base=mix(base,uT1*.9,inlay.g*.84);
+    base=mix(base,uT2,inlay.b*.93);
+  }
   base=illustrate_costume(base,uv,cut_vertex,px,uMat,v_edge,metal_zone,distance_detail);
   vec3 unfinished=base;
   if(uFinish==1){base=mix(base,base*vec3(.69,.55,.44),.76);spec*=.64;}
@@ -275,6 +306,11 @@ void fragment(){
   else if(uFinish==5){base=base*.93;spec=min(spec,.17);}
   base=mix(unfinished,base,finish_zone);
   vec3 pigment=clamp(base*uGain*.93+.027,0.,1.);
+  // Compress strong highlights while keeping the hue of the dye. In full
+  // sunlight pale linen used to clip to the same white as polished metal.
+  float peak=max(pigment.r,max(pigment.g,pigment.b));
+  float excess=max(0.,peak-.39);
+  pigment*=1.-(1.-metal_zone)*(.047+excess*.47);
   ALBEDO=pigment_to_renderer(pigment);
   float metal=metal_zone;
   ROUGHNESS = mix(0.95, 0.38, clamp(spec,0.0,1.0));

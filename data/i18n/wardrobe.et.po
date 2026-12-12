@@ -212,3 +212,129 @@ msgstr "Vahatatud kangas"
 
 msgid "Matte surface"
 msgstr "Matt pind"
+
+msgid "Rolled fur cap"
+msgstr "Karusnahkse äärisega müts"
+
+msgid "Banded felt cap"
+msgstr "Kiripaelaga viltmüts"
+
+msgid "Bent wool cap"
+msgstr "Murtud tipuga villmüts"
+
+msgid "Turned brim hat"
+msgstr "Ülespööratud servaga kübar"
+
+msgid "Gathered bonnet"
+msgstr "Kroogitud barett"
+
+msgid "Ribbon boater"
+msgstr "Paelaga õlgkübar"
+
+msgid "Ribbed knit cap"
+msgstr "Soonikkoes müts"
+
+msgid "Fur shoulder wrap"
+msgstr "Karusnahkne õlakate"
+
+msgid "Folded shawl"
+msgstr "Volditud õlarätt"
+
+msgid "Pinned mantle"
+msgstr "Sõlega õlamantel"
+
+msgid "Scalloped cape"
+msgstr "Sakilise servaga keep"
+
+msgid "Pleated ruff"
+msgstr "Kurrutatud krae"
+
+msgid "Tied neckerchief"
+msgstr "Sõlmitud kaelarätt"
+
+msgid "Striped knit scarf"
+msgstr "Triibuline kaelasall"
+
+msgid "Try an outfit"
+msgstr "Proovi komplekti"
+
+msgid "Replace the preview for the selected model"
+msgstr "Asenda valitud tegelase rõivad eelvaates"
+
+msgid "Everyday clothes"
+msgstr "Igapäevariided"
+
+msgid "Market day"
+msgstr "Turupäev"
+
+msgid "Travel clothes"
+msgstr "Reisiriided"
+
+msgid "Front detail"
+msgstr "Rõivaesine"
+
+msgid "Plain front"
+msgstr "Kaunistuseta"
+
+msgid "Hide overlap"
+msgstr "Ülekuti nahad"
+
+msgid "Notched yoke"
+msgstr "Sälguline õlaosa"
+
+msgid "Thong lacing"
+msgstr "Nahkpaelad"
+
+msgid "Chevron braid"
+msgstr "Siksakpael"
+
+msgid "Woven V bands"
+msgstr "Kootud V-paelad"
+
+msgid "Paired disks"
+msgstr "Kaks ketassõlge"
+
+msgid "Lozenge placket"
+msgstr "Rombikirjas kinnis"
+
+msgid "Braided neck"
+msgstr "Punutud kaelus"
+
+msgid "Brooch and bands"
+msgstr "Sõlg ja paelad"
+
+msgid "Scalloped collar"
+msgstr "Kaarsakiline krae"
+
+msgid "Crossed lacing"
+msgstr "Ristpaelad"
+
+msgid "Row of buttons"
+msgstr "Nööpide rida"
+
+msgid "Lined slashes"
+msgstr "Voodriga lõhikud"
+
+msgid "Braided fastenings"
+msgstr "Punutud kinnised"
+
+msgid "Silk sprig"
+msgstr "Siidist oksake"
+
+msgid "Checked yoke"
+msgstr "Ruuduline õlaosa"
+
+msgid "Watch chain"
+msgstr "Uurikett"
+
+msgid "Pin tucks"
+msgstr "Peened voldid"
+
+msgid "Contrast shoulders"
+msgstr "Eri värvi õlad"
+
+msgid "Chest pocket"
+msgstr "Rinnatasku"
+
+msgid "Chest stripes"
+msgstr "Triibud rinnal"

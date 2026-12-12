@@ -113,11 +113,13 @@ static func groom(model: Node3D,era: int) -> void:
 	var pick:=int(app.pick)
 	var sex:=str(app.sex)
 	var style:=str(app.hair_style)
+	var hair_cut:=posmod(hash([pick,"parting"]),10)
+	var facial:=posmod(hash([pick,"whiskers"]),6)
 	var beard: String="hair_beard" if app.beard else ""
-	if pick%5>=2 and not style.is_empty():
-		style="fitted/"+str(PERIOD_HAIR[sex][clampi(era,0,6)][pick%2])+"_"+sex
-	if app.beard and pick%3!=0:
-		beard="fitted/"+("mh_moustache" if era>=4 and pick%2==0 else "mh_beard_goatee")+"_male"
+	if hair_cut>=4 and not style.is_empty():
+		style="fitted/"+str(PERIOD_HAIR[sex][clampi(era,0,6)][hair_cut%2])+"_"+sex
+	if app.beard and facial>=2:
+		beard="fitted/"+("mh_moustache" if era>=4 and facial%2==0 else "mh_beard_goatee")+"_male"
 	var tag:=style+"|"+beard
 	if model.get_meta("groom_style","")==tag:return
 	var skeleton:=find_skeleton(model)
@@ -148,6 +150,7 @@ static func build(body: String,seed: int,caller_scale: float,neutral:=false) -> 
 	if skeleton==null:
 		model.free();return null
 	for brows in attach(skeleton,DIR+"base/eyebrows_%s.glb" % app.sex,""):
+		brows.mesh=preload("res://scripts/portrait_fit.gd").brows(brows.mesh,app)
 		brows.set_meta("groom_paint","eyebrows_"+str(app.sex))
 	model.set_meta("hc_app",app)
 	var head:=skeleton.find_bone("Head")
@@ -202,6 +205,13 @@ static func attach(skeleton: Skeleton3D,path: String,_unused: String) -> Array:
 	return out
 
 ## Materjalid: nahk ja juuksed toonitakse, riietel valitakse tekstuurivariant. Koopiad jagatakse inimeste vahel.
+static func portrait_variant(app: Dictionary) -> int:
+	# Leave creases off children. Silver-haired adults have one of two
+	# weathered complexions. Hair, eyes and freckles vary independently.
+	var tone:=posmod(hash([int(app.pick),"portrait"]),4)
+	if app.child:return tone
+	return 4+tone%2 if app.hair in ["#8c8c8c","#cfcfca"] else tone
+
 static func paint(mesh: MeshInstance3D,app: Dictionary,team:=-1) -> void:
 	if mesh.mesh==null:return
 	var n:=str(mesh.name).to_lower()
@@ -216,7 +226,9 @@ static func paint(mesh: MeshInstance3D,app: Dictionary,team:=-1) -> void:
 		var key:="";var color:=Color.WHITE;var tex: Texture2D=null
 		var finish_path := ""
 		if role=="skin":
-			color=Color(str(app.skin))*SKIN_GAIN;color.a=1.0;key="skin:%s:%d:%s" % [app.skin,int(app.pick)%4,app.child]
+			color=Color(str(app.skin))*SKIN_GAIN
+			color.a=1.0
+			key="skin:%s:%d:%s" % [app.skin,portrait_variant(app),app.child]
 		elif role=="hair":
 			color=Color(str(app.hair))
 			key="hair:%s:%s:%s" % [app.hair,n.contains("brow"),n.contains("brow") and app.child]
@@ -242,7 +254,8 @@ static func paint(mesh: MeshInstance3D,app: Dictionary,team:=-1) -> void:
 				Paint.Relief.bind_shader(painted_skin,Paint.SKIN[app.sex],&"skin_height",Paint.ROOT+"skin_"+str(app.sex)+".webp")
 				painted_skin.set_shader_parameter("complexion",Vector3(color.r,color.g,color.b))
 				painted_skin.set_shader_parameter("face_marks",FACE_MARKS[app.sex])
-				painted_skin.set_shader_parameter("face_variant",float(int(app.pick)%4))
+				painted_skin.set_shader_parameter("face_variant",float(portrait_variant(app)))
+				painted_skin.set_shader_parameter("portrait_wash",preload("res://assets/painted/people/portrait_wash.svg"))
 				painted_skin.set_shader_parameter("young_face",bool(app.child))
 				if mat.normal_texture!=null:
 					painted_skin.set_shader_parameter("skin_normal",mat.normal_texture)

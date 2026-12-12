@@ -27,6 +27,43 @@ Värbamisakna varustuse töökojas saab enne tellimist valida ajastule sobiva pe
 Proovipilt: `godot --path . --resolution 1600x900 -s tests/hc_showcase.gd -- pilt.png <ajastu 0-6>`
 
 
+## Linnaelanike rõivad ja proovimine
+
+Rätsepa majas avab **Proovi komplekti** kolm valikut. Igapäevariided jätavad nähtavale särgi või kuue. Turupäev lisab ajastu peakatte ja õlarõiva. Reisiriietel on soojem pealiskiht. Valik muudab eelvaates ainult valitud tegelase rõivaid. Särgi või kuue juures saab menüüst **Rõivaesine** valida kolme kaunistuse vahel või jätta esise kaunistuseta. Nende toonid valitakse koos paelavärvidega. Tellimuse eest tasub linn tavapärase tootmise käigus.
+
+| Ajastu | Uus peakate | Uus õla- või kaelarõivas | Rõivaesise näide |
+|---|---|---|---|
+| Kiviaeg | Karusnahkse äärisega müts | Karusnahkne õlakate | Nahkpaelad |
+| Pronksiaeg | Kiripaelaga viltmüts | Volditud õlarätt | Kaks ketassõlge |
+| Rauaaeg | Murtud tipuga villmüts | Sõlega õlamantel | Rombikirjas kinnis |
+| Keskaeg | Ülespööratud servaga kübar | Sakilise servaga keep | Ristpaelad |
+| Renessanss | Kroogitud barett | Kurrutatud krae | Punutud kinnised |
+| Tööstusajastu | Paelaga õlgkübar | Sõlmitud kaelarätt | Uurikett |
+| Tänapäev | Soonikkoes müts | Triibuline kaelasall | Rinnatasku |
+
+Need on ajaloolistest eeskujudest inspireeritud mängulõiked. Rõivakataloog ja proovivaade hõlmavad ka ajastuid, kuhu kampaania veel ei jõua.
+
+### Kuidas valik tekib
+
+- `town_wardrobe.gd` kasutab elaniku püsivat juhuseemet. Põhilõike, peakatte, väikeste detailide ja värvide valikud on eraldi. Sama värvirühma põhitoon, kant, niit ja alussärk sobivad omavahel.
+- `tailor_outfits.gd` lisab ilmastiku ja ameti järgi vajalikud kihid. Lastel on igapäevariided ka siis, kui tegelasele on määratud amet. Ilma vaheldudes jäävad tellimusega määratud esemed ja värvid alles. Vaba kohta saab kasutada lisakihi jaoks.
+- Kataloogi uued esemed on olemasolevate valikute lõpus. Püsitunnused ja varasemad tellimused jäävad loetavaks. Rõivaid vahetades kasutatakse uuesti neid osi, mille lõige, saapasse suunatud säär ja katvate kihtide maskid ei muutu.
+- `facings.svg` sisaldab 21 joonistatud esiosa. Igas tulbas on ühe ajastu kolm varianti. Punane kanal määrab varju, roheline teise kanga ja sinine niidi. `portrait_wash.svg` lisab näo varjud, valguslaigud ja soojad toonid. Mõlemad kasutavad kaugvaateks vähendatud tekstuuritasemeid. `portrait_fit.gd` kohendab kulmukaart ja kübara esiserva üks kord, enne liigutuste rakendamist.
+
+### Mudelite taastootmine ja kontroll
+
+Käivita projekti juurkaustas. Mudeligeneraator vajab Blenderit koos NumPy ja SciPyga ning kasutab projekti enda HC-luustikku. Viimane parameeter salvestab ka eraldi muudetava Blenderi faili. Blenderit on vaja mudelite loomiseks, mäng kasutab valmis GLB-faile.
+
+```sh
+blender -b --factory-startup --python-exit-code 1 --python tools/wardrobe/town_tailor.py -- /tmp/linlased.blend
+godot --headless --import
+godot --headless -s tests/town_wardrobe.gd
+godot --headless -s tests/town_fitting_room.gd
+godot --resolution 1600x960 -s tests/town_fitting_room.gd -- /tmp/proov et
+godot --resolution 1800x900 -s tests/resident_lookbook.gd -- /tmp/roivad all
+godot --resolution 900x830 -s tests/resident_lookbook.gd -- /tmp/naod portraits
+```
+
 ## Maalitud nahk, juuksed ja rõivad
 
 Linlase, sõduri ja rätsepa eelvaate mudel kasutab sama rõivamaali. Näo ja jäsemete pintslitõmbed on keha tekstuuris. Soengutel on eraldi maalikoordinaadid ja ripsmetel oma ala kulmukaardil. Läbipaistvatel juuksekaartidel järgib pintslijälg iga loki, patsi ja habemekarva suunda. Rõiva esi- ja seljapaani voldid järgivad lõiget, muster ja värv tulevad tellimusest. Maailmakaardi neljal kaugmudelil on nende enda pinnale maalitud tekstuurid.
