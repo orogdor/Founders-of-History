@@ -28,6 +28,16 @@ func run() -> void:
 		print("ajastu ",ages[i]," kujundus ",id)
 	var cam:=Camera3D.new();cam.fov=40;w.add_child(cam);cam.position=Vector3(0,16,34);cam.look_at(Vector3(0,1,0))
 	for f in 8:await process_frame
-	root.get_texture().get_image().save_png(out)
+	var saved:=root.get_texture().get_image().save_png(out)
+	# Drop all rendered models before the graphics backend shuts down.
+	w.free()
+	view.free()
+	Detail.finish_asset_requests()
+	Detail.HousePlanModel.clear_cache()
+	await process_frame
+	if saved!=OK:
+		push_error(error_string(saved))
+		quit(1)
+		return
 	print("TAILOR_HOUSE_OK ",out)
 	quit()
