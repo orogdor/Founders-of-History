@@ -28,7 +28,9 @@ Only the player can offer new home plots in player towns and districts. Loading 
 
 The movable home plot follows usable dry land around its anchor. Neighbouring lots, buildings, established roads and entrances to gates and towers constrain its shape. The preview and publication use the same survey. Explicitly drawn boundaries stay as drawn. A household still needs funds and a viable house plan.
 
-On slopes, masonry follows the entire courtyard boundary, including recesses. The highest terrain point inside or along the boundary sets a common level for the house, yard, paths, furnishings and fence. Steps lead down from the gate or the end of the entrance path. Their run shortens between neighbouring plots. Plans without a courtyard retain support at the house walls and steps at the doors. Residents and the first-person view use the same walking surfaces, including during construction. The existing steepness limits still apply.
+On slopes, masonry follows the entire courtyard boundary, including recesses. The highest terrain point inside or along the boundary sets a common level for the house, yard, paths, furnishings and fence. The gate or entrance path opens directly onto a level stone landing. Stone steps descend along the retaining wall, turning to the other side when a corner or neighbouring entrance limits space. Plans without a courtyard retain support at the house walls and steps at the doors. Residents and the first-person view use the same walking surfaces, including during construction. The existing steepness limits still apply.
+
+Selecting an explored neighbouring tile of the active town during placement moves the preview there. Confirm the site on that tile to place the building. Panning across the boundary retains the tool and orientation. County limits, material costs, prerequisites and ownership still apply. A hand-drawn plot stays within its tile.
 
 ## Settlement composition
 

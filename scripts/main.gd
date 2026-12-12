@@ -2229,6 +2229,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.button_index==MOUSE_BUTTON_MIDDLE:
 			dragging=event.pressed;drag_button=MOUSE_BUTTON_MIDDLE if event.pressed else 0;drag_origin=event.position;drag_moved=false
 		elif event.button_index == MOUSE_BUTTON_LEFT:
+			if event.pressed and build_placement_mode and can_build_on_detail() and (drawing_custom_plot() or wall_drawing_active() or build_select.get_item_metadata(build_select.selected) in ["field","house"]):
+				var start:Variant=detail_point(event.position)
+				if start!=null and not DetailTerrainScript.contains_local(Vector2(start.x,start.z)):
+					drag_button=0
+					focus_build_site(start,event.device==InputEvent.DEVICE_ID_EMULATION)
+					get_viewport().set_input_as_handled()
+					return
 			if drawing_custom_plot():
 				if event.pressed:
 					var hit:Variant=detail_point(event.position)
@@ -2681,6 +2688,13 @@ func update_building_preview(screen: Vector2) -> void:
 		return
 	var city: Dictionary=current_build_context()
 	var requested:=Vector2(hit.x,hit.z)
+	if not DetailTerrainScript.contains_local(requested) and house_gate_anchor==null:
+		var delta:=Vector2i(((requested+Vector2(112.5,97.5))/Vector2(225.,195.)).floor())
+		var reason:=build_tile_error((selected if detail_inspection else player)+delta)
+		clear_building_preview()
+		build_preview_blocked=not reason.is_empty()
+		build_preview_note=reason if build_preview_blocked else tr("Select this tile to preview the building here.")
+		return
 	if type=="house" and house_mode==0 and house_designer_id(type,city)!="house":requested=house_gate_anchor if house_gate_anchor!=null else Vector2(hit.x,hit.z)
 	var material_index := HouseSites.recipe(city.economy.realms[city.team].resources) if type=="house" and house_mode!=HouseSites.MANUAL else -1
 	var preferred := HouseSites.preferred_roman(house_mode,city.economy.realms[city.team].resources) if material_index>=0 else -1
@@ -3844,6 +3858,7 @@ func toggle_detail(crossing_to_neighbor:=false) -> void:
 		settler_row.visible=false
 		if city_created and not settler_mode:
 			var city: Dictionary = game.cities[active_city_index]
+			prepare_city_navigation(city)
 			var hall: Dictionary = city.economy.buildings[0]
 			detail_root.place_hall(hall.x,hall.z,DetailView.Period.campaign_age(game,int(city.team)),float(hall.get("buildingRotationV228",0)),hall.get("houseDesignV354",{}))
 			detail_root.sync_buildings(city,DetailView.Period.campaign_age(game,int(city.team)))
@@ -3984,10 +3999,58 @@ func attach_detail_neighbors(center: Vector2i) -> void:
 
 	var travellers:=Node3D.new();travellers.name="DetailTravellers";travellers.set_script(preload("res://scripts/detail_travellers.gd"));detail_root.add_child(travellers);travellers.setup(self,center)
 
+# A neighbouring tile can already be visible in the detail view. Move the
+# survey there before starting a drag or confirming a site. Hovering must not
+# create districts, reserve goods or change the player's active city.
+func build_tile_error(tile:Vector2i)->String:
+	var key:=DistrictContexts.key(tile)
+	if tile.x<0 or tile.y<0 or tile.x>=Grid.COLS or tile.y>=Grid.ROWS or (not reveal_all and not game.explored[0].has(key)):
+		return tr("Explore this tile before building here.")
+	var town:Dictionary=game.cities[active_city_index]
+	if tile==Vector2i(town.c,town.r):return ""
+	var holder:Variant=territory_allocation.get("territory",{}).get(key)
+	if holder==null or int(holder.id)!=int(town.id) or int(holder.team)!=0:
+		return tr("This tile is outside the selected city's territory.")
+	return ""
+
+func focus_build_site(hit:Dictionary,touch:bool)->void:
+	var point:=Vector2(hit.x,hit.z)
+	var delta:=Vector2i(((point+Vector2(112.5,97.5))/Vector2(225.,195.)).floor())
+	var next:Vector2i=(selected if detail_inspection else player)+delta
+	refresh_city_territory()
+	var reason:=build_tile_error(next)
+	if not custom_plot_vertices.is_empty():reason=tr("Finish this plot on the same tile.")
+	if not reason.is_empty():
+		clear_building_preview()
+		build_preview_blocked=true
+		build_preview_note=reason
+		update_status(reason)
+		return
+	var before:=camera_target
+	camera_target=Vector3(point.x,0.,point.y)
+	if not transition_detail_tile(next,delta):
+		camera_target=before
+		update_camera()
+		return
+	if not build_placement_mode:return
+	var local:=point-Vector2(delta)*Vector2(225.,195.)
+	var screen:=camera.unproject_position(Vector3(local.x,detail_rendered_height(local.x,local.y),local.y))
+	var kind:String=build_select.get_item_metadata(build_select.selected)
+	if touch and offer_draft.is_empty() and not wall_drawing_active() and kind!="field":
+		stage_touch_build(screen,local,false)
+	else:
+		update_building_preview(screen)
+	if kind=="field":update_status(tr("Drag to mark a field on this tile."))
+
 func transition_detail_tile(next: Vector2i,delta: Vector2i) -> bool:
 	if not detail_mode or battle_view!=null or not is_instance_valid(detail_root):return false
 	if next.x<0 or next.x>=Grid.COLS or next.y<0 or next.y>=Grid.ROWS:return false
 	if not reveal_all and not game.explored[0].has(str(next.x)+":"+str(next.y)):return false
+	# Keep the selected tool across an owned border, never a partial drawing.
+	var resume_build:=build_placement_mode and can_build_on_detail() and custom_plot_vertices.is_empty() and field_drag_start==null and house_gate_anchor==null and wall_stroke.is_empty()
+	var previous_city:int=active_city_index
+	var previous_offer:=offer_draft
+	var previous_flip:=wall_interior_flipped
 	var old_center: Vector2i=selected if detail_inspection else player
 	var previous_target:=camera_target;var previous_zoom:=zoom
 	var saved_world_target:=world_camera_target;var saved_world_zoom:=world_zoom
@@ -3999,6 +4062,11 @@ func transition_detail_tile(next: Vector2i,delta: Vector2i) -> bool:
 		return false
 	world_camera_target=saved_world_target;world_zoom=saved_world_zoom
 	camera_target=previous_target-Vector3(delta.x*225.0,0,delta.y*195.0)
+	if resume_build and active_city_index==previous_city and can_build_on_detail():
+		build_placement_mode=true
+		offer_draft=previous_offer
+		wall_interior_flipped=previous_flip
+		map_change_time=0.
 	zoom=previous_zoom;update_camera()
 	return true
 
@@ -4095,6 +4163,9 @@ func select_detail_position(screen: Vector2,force_move:=false,touch_preview:=fal
 	var hit: Variant = detail_point(screen)
 	if hit == null: return
 	var delta:=Vector2i(floori((float(hit.x)+112.5)/225.0),floori((float(hit.z)+97.5)/195.0))
+	if delta!=Vector2i.ZERO and build_placement_mode and can_build_on_detail():
+		focus_build_site(hit,touch_preview)
+		return
 	if delta!=Vector2i.ZERO and not build_placement_mode:
 		var base:=selected if detail_inspection else player
 		var next:=base+delta

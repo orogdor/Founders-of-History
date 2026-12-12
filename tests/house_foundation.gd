@@ -62,7 +62,13 @@ func check_terrace(hill:Hillside)->void:
 	if walk.size()>2:
 		var top:Vector2=(walk[1][0][0]+walk[1][0][1])*.5
 		var foot:Vector2=(walk.back()[0][2]+walk.back()[0][3])*.5
-		check(top.distance_to(gate)<.04 and foot.distance_to(gate)<=1.01,"Stairs leave the gate and keep a lane open between yards")
+		check(top.distance_to(gate)<.04 and is_equal_approx(walk[1][1],model.position.y),"Gate opens directly onto a level landing")
+		var landing:Vector2=(walk[1][0][0]+walk[1][0][2])*.5
+		check(absf((foot-landing).dot(out))<.021 and absf((foot-gate).dot(out.orthogonal()))>.6,"Flight runs parallel to the retaining wall")
+		for i in range(1,walk.size()):
+			for corner:Vector2 in walk[i][0]:
+				check((corner-gate).dot(out)<=1.001,"Keep the full lane clear between two yards")
+		check(walk[2][1]<walk[1][1],"First descending step starts at the side of the landing")
 		check(absf(walk.back()[1]-hill.display_height(foot.x,foot.y))<=.191,"Bottom tread meets terrain")
 	model.position.y=3.
 	Foundation.fit(model,plan,func(_x,_z):return 3.)
@@ -131,6 +137,12 @@ func run()->void:
 				var walk:Array=model.get_meta("foundation_walk")
 				check(model.get_meta("terraced_yard",false) and walk[0][0].size()==plan.yard.size(),"Support follows the yard "+label)
 				var nf:=1
+				if walk.size()>nf:
+					check(support.mesh.surface_get_material(2)==support.mesh.surface_get_material(0),"Even timber houses use stone exterior stairs "+label)
+					check(is_equal_approx(walk[1][1],model.position.y),"Landing must be flush with the yard "+label)
+					var axis:Vector2=walk[1][0][0].direction_to(walk[1][0][3])
+					var flight:Vector2=walk[2][0][0].direction_to(walk[2][0][3])
+					check(absf(axis.dot(flight))<.001,"The first descending tread turns 90 degrees "+label)
 				if rotation==0. and kind=="house" and age==0:check(walk.size()>nf+1,"The downhill yard needs several steps")
 				for i in range(nf,walk.size()):
 					var tread:Array=walk[i]

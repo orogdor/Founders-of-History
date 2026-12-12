@@ -133,5 +133,49 @@ func run() -> void:
 	tap(scene,screen)
 	check(city.economy.buildings.size()==count+1 and city.economy.buildings[-1].type==KIND,"second touch uses the ordinary valid placement")
 	check(scene.build_preview_note.is_empty() and scene.preview_touch_site.is_empty() and not is_instance_valid(scene.preview_entrance_label),"successful placement clears its preview")
+	# The eastern tile of this seed belongs to the starter city. Aim at it
+	# while the camera is still on the central tile, as in normal panning.
+	scene.refresh_city_territory()
+	var east:=Vector2i(city.c+1,city.r)
+	var here:=Vector2i(city.c,city.r)
+	check(scene.build_tile_error(east).is_empty(),"Starter town owns an explored eastern district")
+	check(not scene.build_tile_error(Vector2i(-1,-1)).is_empty(),"Unexplored land cannot be opened for building")
+	select_kind(scene,KIND)
+	scene.build_angle=.3
+	scene.camera_target=Vector3(101.,0.,-24.)
+	scene.zoom=214.
+	scene.map_change_time=0.
+	scene.update_camera()
+	var remote:=Vector2(193.,-24.)
+	screen=scene.camera.unproject_position(Vector3(remote.x,scene.detail_rendered_height(remote.x,remote.y),remote.y))
+	var original_count:int=city.economy.buildings.size()
+	var district_count:int=city.get("districts",{}).size()
+	scene.update_building_preview(screen)
+	check(city.get("districts",{}).size()==district_count and not scene.build_preview_blocked,"Hovering over a visible neighbour does not create a district")
+	tap(scene,screen)
+	var ctx:Dictionary=scene.current_build_context()
+	check(ctx.has("districtOf") and Vector2i(ctx.c,ctx.r)==east and scene.build_placement_mode and scene.build_angle==.3,"Crossing the border keeps the placement tool and rotation")
+	if ctx.has("districtOf"):
+		var local:=Vector2(-32.,-24.)
+		var district_size:int=ctx.economy.buildings.size()
+		check(district_size==1 and scene.preview_touch_site.get("point",Vector2.INF).distance_to(local)<.1,"First tap moves only the preview into district coordinates")
+		screen=screen_for(scene,local)
+		tap(scene,screen)
+		check(ctx.economy.buildings.size()==district_size+1 and ctx.economy.buildings.back().type==KIND,"Second tap places the building in the selected district")
+		check(city.economy.buildings.size()==original_count,"Cross-border construction does not duplicate buildings in the parent town")
+		# Advance the actual builders, including stock collection and edge crossing.
+		var placed:Dictionary=ctx.economy.buildings.back()
+		city.buildersAssigned=3.
+		for tick in 2400:
+			if placed.get("ready",false):break
+			scene.game.time+=1.
+			city.economy.time+=1.
+			scene.DistrictBuilders.tick(scene.game,city,1.,func(tile):return scene.district_context_at(city,tile,true),scene.district_nav_for,scene.district_land_path.bind(city))
+		check(placed.get("ready",false) and placed.get("materialsRemaining",-1.)==0.,"Builders deliver materials across the border and finish construction")
+		select_kind(scene,KIND)
+		check(scene.transition_detail_tile(here,Vector2i.LEFT),"Can pan back to the central tile")
+		check(scene.build_placement_mode and is_same(scene.current_build_context(),city),"Panning back restores the parent and selected building")
+		check(scene.city_nav==scene.ensure_city_runtime(city).nav,"Panning back restores the parent navigation")
+		scene.cancel_build_placement()
 	print("BUILD_PREVIEW_IN_GAME failures=",failures)
 	quit(failures)

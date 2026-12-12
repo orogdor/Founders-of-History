@@ -28,10 +28,10 @@ static func index_yard(index:Dictionary,center:Vector2,polygon:PackedVector2Arra
 			if not index.has(key):index[key]=[]
 			index[key].append([center,polygon])
 
-static func stair_room(index:Dictionary,center:Vector2,gate:Vector2,out:Vector2)->float:
+static func stair_room(index:Dictionary,center:Vector2,gate:Vector2,out:Vector2,half:=HALF_WIDTH)->float:
 	var key:=Vector2i((gate/SITE_BIN).floor())
 	if not index.has(key):return MAX_RUN
-	var side:=out.orthogonal()*HALF_WIDTH
+	var side:=out.orthogonal()*half
 	var end:=gate+out*(MAX_RUN*2.+1.)
 	var strip:=PackedVector2Array([gate-side,gate+side,end+side,end-side])
 	var space:=MAX_RUN
@@ -61,38 +61,64 @@ static func surface_at(floors:Array,edge:Dictionary)->Vector2:
 	if contains(floors,(edge.a+edge.b)*.5+side*.025):side=-side
 	return side
 
-static func add_stairs(mesh:SurfaceTool,walk:Array,threshold:Vector2,out:Vector2,level:float,sample:Callable,floors:Array,available:float)->void:
-	# Solve the height at the foot of the stairs, not just at the door.
-	# Shorten the run on a downhill approach or near another wing.
-	var drop:float=level-sample.call(threshold.x,threshold.y)
-	if drop<.12:return
-	var length:=0.
-	var count:=0
-	var right:=out.orthogonal()*HALF_WIDTH
-	for i in range(1,floori(available*10.)+1):
-		var p:=threshold+out*(i*.1)
-		if contains(floors,p):break
-		length=i*.1
-		drop=level-float(sample.call(p.x,p.y))
-		count=maxi(1,ceili(drop/STEP))
+# The same rectangle defines the visible tread and its walking surface.
+static func tread(mesh:SurfaceTool,walk:Array,start:Vector2,out:Vector2,depth:float,width:float,top:float,sample:Callable)->void:
+	var right:=out.orthogonal()
+	var half:=right*width*.5
+	var end:=start+out*depth
+	var outline:=PackedVector2Array([start-half,start+half,end+half,end-half])
+	var base:=top-STEP-.08
+	for p in outline:base=minf(base,float(sample.call(p.x,p.y))-.06)
+	quad(mesh,vertex(outline[0],top),vertex(outline[1],top),vertex(outline[2],top),vertex(outline[3],top),Vector3.UP)
+	var normals:=[-out,right,out,-right]
+	for j in 4:
+		var a:Vector2=outline[j]
+		var b:Vector2=outline[(j+1)%4]
+		quad(mesh,vertex(a,top),vertex(b,top),vertex(b,base),vertex(a,base),vertex(normals[j],0.))
+	walk.append([outline,top])
+
+# Stay flush with the retaining wall. The lowest step must meet the terrain
+# at the foot of the flight, which may be higher or lower than at the gate.
+static func side_flight(start:Vector2,side:Vector2,width:float,room:float,level:float,sample:Callable,areas:Array)->Dictionary:
+	var flight:Dictionary={}
+	var across:=side.orthogonal()*(width*.5-.015)
+	for j in range(1,floori(room*10.)+1):
+		var length:=j*.1
+		var foot:=start+side*length
+		if contains(areas,foot) or contains(areas,foot+across) or contains(areas,foot-across):break
+		var drop:=level-float(sample.call(foot.x,foot.y))
+		if drop<.09:break
+		var count:=maxi(1,ceili(drop/STEP)-1)
+		flight={"start":start,"out":side,"run":length/count,"count":count,"rise":drop/(count+1)}
 		if length>=RUN*count:break
-	if length<.1 or drop<.09:return
-	var depth:=length/count
-	var rise:=drop/count
-	for i in count:
-		var start:=threshold+out*(i*depth-.035)
-		var end:=threshold+out*((i+1)*depth)
-		var top:=level-rise*i
-		var outline:=PackedVector2Array([start-right,start+right,end+right,end-right])
-		var base:=top-rise-.08
-		for p in outline:base=minf(base,float(sample.call(p.x,p.y))-.06)
-		quad(mesh,vertex(outline[0],top),vertex(outline[1],top),vertex(outline[2],top),vertex(outline[3],top),Vector3.UP)
-		for j in [1,2,3]:
-			var a:Vector2=outline[j]
-			var b:Vector2=outline[(j+1)%4]
-			var normal:=out if j==2 else right.normalized()*(1. if j==1 else -1.)
-			quad(mesh,vertex(a,top),vertex(b,top),vertex(b,base),vertex(a,base),vertex(normal,0.))
-		walk.append([outline,top])
+	return flight
+
+static func plan_stairs(hit:Dictionary,out:Vector2,site:Dictionary)->Dictionary:
+	var gate:Vector2=hit.point
+	if site.level-float(site.sample.call(gate.x,gate.y))<.12:return {}
+	var width:=minf(HALF_WIDTH*2.,stair_room(site.sites,site.center,gate,out))
+	if site.street:width=minf(width,1.)
+	if width<.25:return {}
+	var landing:=gate+out*width*.5
+	var best:Dictionary={}
+	for side:Vector2 in [-out.orthogonal(),out.orthogonal()]:
+		var start:=landing+side*HALF_WIDTH
+		var room:=stair_room(site.sites,site.center,start,side,width*.5)
+		# A round hut consists of many short chords. Use the actual floor
+		# test there, instead of treating every chord as a building corner.
+		if hit.edge.a.distance_to(hit.edge.b)>HALF_WIDTH*2.:
+			var edge_length:=maxf(side.dot(hit.edge.a-gate),side.dot(hit.edge.b-gate))
+			room=minf(room,edge_length-HALF_WIDTH)
+		for other:Vector2 in site.entries:
+			var along:=side.dot(other-gate)
+			if along>HALF_WIDTH*2. and absf(out.dot(other-gate))<2.:room=minf(room,(along-HALF_WIDTH*2.-.1)*.5)
+		var flight:=side_flight(start,side,width,room,site.level,site.sample,site.areas)
+		if flight.is_empty():continue
+		if best.is_empty() or flight.run>best.run:
+			best=flight
+			best.width=width
+		if best.run>=.22:break
+	return best
 
 # The visible terrain is a grid of triangles. Between crossings of its
 # horizontal, vertical and diagonal edges the ground is exactly linear.
@@ -220,7 +246,9 @@ static func fit(model:Node3D,design:Dictionary,sample:Callable,sites:Dictionary=
 			if opening.type=="door" and opening.get("group","outer")=="outer":entries.append(locate.call(Plan.point(opening.point)))
 	var stairs:=SurfaceTool.new()
 	stairs.begin(Mesh.PRIMITIVE_TRIANGLES)
-	stairs.set_material(Finish.get_finish("wood" if str(design.get("wallStyle","")) in ["wood","stave","thatch","wattle","plank"] or kind=="house" and not "@" in str(design.id) else "rubble",variant))
+	stairs.set_material(Finish.get_finish("rubble",variant))
+	var site:={"areas":areas,"entries":entries,"level":level,"sample":sample,"sites":sites,
+		"center":Vector2(model.position.x,model.position.z),"street":design.get("streetLineV1",false)}
 	var built:Array[Vector2]=[]
 	for door in entries:
 		var hit:=Plan.nearest_wall(door,walls,.45 if terraced else .28)
@@ -232,11 +260,13 @@ static func fit(model:Node3D,design:Dictionary,sample:Callable,sites:Dictionary=
 			for edge:Dictionary in walls:
 				if minf(door.distance_to(edge.a),door.distance_to(edge.b))<.04:normals+=surface_at(areas,edge)
 			if normals.length_squared()>.1:out=normals.normalized()
-		var room:=4.2
-		if terraced:
-			room=stair_room(sites,Vector2(model.position.x,model.position.z),hit.point,out)
-			if design.get("streetLineV1",false):room=minf(room,1.)
-		add_stairs(stairs,walk,hit.point,out,level,sample,areas,room)
+		var flight:=plan_stairs(hit,out,site)
+		if flight.is_empty():continue
+		# A single level stone landing opens directly onto the gate. All
+		# descending treads run parallel to the wall, even in narrow alleys.
+		tread(stairs,walk,hit.point-out*.035,out,flight.width+.035,HALF_WIDTH*2.,level,sample)
+		for i in flight.count:
+			tread(stairs,walk,flight.start+flight.out*(i*flight.run-.02),flight.out,flight.run+.02,flight.width,level-flight.rise*(i+1),sample)
 		built.append(hit.point)
 	if walk.size()>areas.size():stairs.commit(mesh)
 	var support:=MeshInstance3D.new()
