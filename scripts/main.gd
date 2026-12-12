@@ -5840,9 +5840,10 @@ func buy_planner_supplies(city:Dictionary)->void:
 	var meals:=maxf(12.,pop*.6*maxf(2.,float(city.get("pantryReserve",3))))
 	if CityNeeds.food_total(stock)<meals:
 		LandMarket.buy_meals(city,DistrictContexts.all_buildings(city),meals,15.)
+	var supplies:=48. if pop>=18. and int(game.ages[city.team])>=1 else 35.
 	for good in ["wood","stone"]:
-		if float(stock.get(good,0))<35.:
-			LandMarket.buy_for_planner(city,good,35.-float(stock.get(good,0)))
+		if float(stock.get(good,0))<supplies:
+			LandMarket.buy_for_planner(city,good,supplies-float(stock.get(good,0)))
 	var active:Variant=game.research[int(city.team)].get("active")
 	if active in ["bronze","iron"]:
 		var deficit:=EraEconomy.age_deficit(game,int(city.team),active)

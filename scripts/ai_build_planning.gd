@@ -71,11 +71,17 @@ static func resource_priorities(state: Dictionary,team: int,city: Dictionary) ->
  var age_wait: Variant=science.get("ageWait");var needs: Dictionary=Era.age_deficit(state,team,str(age_wait.id)) if age_wait is Dictionary else {}
  var targets={"bread":maxf(16,pop*6),"water":maxf(18,pop*5),"wood":65,"stone":40,"plank":30 if age>=1 else 0,"bronze":12 if age>=1 else 0,"weapons":12 if age>=2 else 0,"iron":18 if age>=2 else 0,"coal":12 if age>=2 else 0,"gunpowder":10 if age>=4 else 0,"steel":15 if age>=5 else 0,"machines":12 if age>=5 else 0,"oil":12 if age>=6 else 0,"fuel":10 if age>=6 else 0}
  if age>=1:targets.clay=12. if age==2 else 6.
+ # Mature towns often hold less than five minutes of meals in public
+ # storage even when every family has been served. Keep a regular food
+ # target, but reserve emergency priority for less than two minutes.
+ var emergency:=pop*3.
+ if age>=1 and pop>=18. and not city.economy.realms[team].get("foodShortage",false):
+  emergency=pop*1.2
  var result: Array=[]
  for resource in targets:
   var target:=float(targets[resource]);var actual:=Era.edible_supply(stock) if resource=="bread" else float(stock.get(resource,0));var shortfall:=maxf(0,target-actual);var age_missing:=float(needs.get(resource,0))
   if shortfall<=0 and age_missing<=0:continue
-  var pressure: float=(260 if resource=="bread" and actual<pop*3 else 0)+(250 if resource=="water" and actual<pop*2 else 0)+(105 if age_missing>0 else 0)+minf(25,20*shortfall/maxf(1,target))
+  var pressure: float=(260 if resource=="bread" and actual<emergency else 0)+(250 if resource=="water" and actual<pop*2 else 0)+(105 if age_missing>0 else 0)+minf(25,20*shortfall/maxf(1,target))
   result.append({"resource":resource,"target":target,"actual":actual,"shortfall":shortfall,"ageMissing":age_missing,"pressure":pressure})
  result.sort_custom(func(a,b):return a.pressure>b.pressure)
  return result

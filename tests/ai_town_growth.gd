@@ -64,6 +64,15 @@ func run()->void:
 	check(Planner.reserves_needed_foundation(state,established,"tannery",["lumber"]),"Market investments must not exhaust the timber for essential workplaces")
 	reserves.wood=0.
 	check(not Planner.reserves_needed_foundation(state,established,"tannery",["lumber"],{"clay":10.}),"An unavailable material cannot block a project which uses none of it")
+	var full_town:=town.duplicate(true)
+	var well_fed:Dictionary=full_town.economy.realms[0]
+	well_fed.pop=50.
+	well_fed.resources={"bread":90.,"water":50.}
+	var bread:Dictionary=Planner.resource_priorities(state,0,full_town).filter(func(n):return n.resource=="bread")[0]
+	check(bread.pressure<100,"A three minute reserve leaves room for household industries")
+	well_fed.foodShortage=true
+	bread=Planner.resource_priorities(state,0,full_town).filter(func(n):return n.resource=="bread")[0]
+	check(bread.pressure>250,"An actual shortage restores emergency priority")
 	var understaffed:=building("hunter");understaffed.assigned=0.
 	check(not Growth.source_staffed("hunter",[understaffed]),"Shortage caused by unstaffed existing production does not request a duplicate")
 	understaffed.assigned=10.

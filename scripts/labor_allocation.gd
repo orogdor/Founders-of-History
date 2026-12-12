@@ -147,6 +147,7 @@ static func allocate(state: Dictionary,city: Dictionary) -> void:
 		var full:=not output.is_empty() and used>=Econ.storage_limit(economy.buildings,output)
 		var idle: bool=b.type in ["study","scriptorium","library","academy","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory"] and state.research[city.team].get("active")==null
 		if b.type=="saw" and reserve_logs:continue
+		if b.type=="mason" and is_ai and age>=1 and float(stock.get("stone",0))<20. and float(stock.get("cutstone",0))>=24. and float(shortages.get("cutstone",0))<=0.:continue
 		var inputs:Dictionary=d.get("input",{})
 		# Match the production job's quote so a household that already has
 		# wheat or flour can employ workers without using the city pantry.
