@@ -105,7 +105,12 @@ static func add_courtyard_wall(quote_data:Dictionary,stock:Dictionary,wallet:Dic
 	var boundary:Array=plan.get("yard",[])
 	if boundary.size()>=3 and Sites.Fits.data.has(str(plan.get("id",""))):
 		var perimeter:=0.
-		for i in boundary.size():perimeter+=Sites.Geometry.point(boundary[i]).distance_to(Sites.Geometry.point(boundary[(i+1)%boundary.size()]))
+		# Price only buildable stretches. A street house can replace most
+		# of the front wall, or have no room left for an enclosure at all.
+		var survey:=plan.duplicate()
+		if not preload("res://scripts/household_courtyards.gd").enclose(survey):return false
+		for edge:Dictionary in survey.fences:
+			perimeter+=Sites.Geometry.point(edge.a).distance_to(Sites.Geometry.point(edge.b))
 		perimeter*=float(Sites.Fits.data[plan.id].scale[0])/Sites.Geometry.PX_PER_M
 		extra={"stone":maxi(4,ceili(perimeter*.4)),"wood":maxi(2,ceili(perimeter*.05))}
 	var combined:Dictionary=quote_data.cost.duplicate()

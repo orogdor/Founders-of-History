@@ -3,6 +3,7 @@ extends SceneTree
 const Sites=preload("res://scripts/house_site_plans.gd")
 const Lots=preload("res://scripts/house_free_lot.gd")
 const Court=preload("res://scripts/household_courtyards.gd")
+const Budget=preload("res://scripts/house_family_budget.gd")
 const Streets=preload("res://scripts/historical_town_patterns.gd")
 var failures:=0
 var checks:=0
@@ -52,7 +53,41 @@ func block_depths()->void:
 	for lot:Dictionary in inner:
 		check(lot.urbanZone!="suburb" and lot.denseRow,"No outlying garden in a walled row")
 
+func narrow_fronts()->void:
+	var unit:=Sites.Geometry.PX_PER_M/float(Sites.Fits.data["house@1"].scale[0])
+	var point:=func(x:float,y:float):return Sites.Geometry.dict_point(Vector2(x,y)*unit)
+	var stock:={"wood":1000.,"stone":1000.}
+	var wallet:={"gold":500.}
+	for extent:Vector2 in [Vector2(3.2,10.),Vector2(6.,10.),Vector2(3.,5.)]:
+		var plan:=Sites.design("house@1",0,0).duplicate(true)
+		plan.streetLineV1=true
+		plan.lotGate=point.call(0.,0.)
+		plan.yard=[point.call(-3.,0.),point.call(-3.,-extent.y),point.call(extent.x,-extent.y),point.call(extent.x,0.)]
+		plan.rooms=[{"type":"rect","a":point.call(-2.4,-4.5),"b":point.call(2.4,-.66)}]
+		plan.fences=[]
+		var before:=hash(plan)
+		var quote:={"cost":{},"fee":0.,"label":""}
+		var paid:=Budget.add_courtyard_wall(quote,stock,wallet,plan)
+		check(before==hash(plan),"A materials quote must not move the entrance")
+		check(paid==Court.enclose(plan),"Charge only for a buildable yard")
+		if extent.y<6.:
+			check(not paid and quote.cost.is_empty() and quote.fee==0.,"No charge when the house fills the plot")
+			continue
+		check(paid and plan.fences.size()>=3,"Keep the rear garden wall on a narrow frontage")
+		var length:=0.
+		var gate:=0.
+		for edge:Dictionary in plan.fences:
+			var segment:=Sites.Geometry.point(edge.a).distance_to(Sites.Geometry.point(edge.b))/unit
+			length+=segment
+			if edge.kind=="gateLine":gate=segment
+		check(quote.cost.stone==maxi(4,ceili(length*.4)),"Price the built wall, excluding the existing facade")
+		if extent.x<4.:
+			check(gate==0. and plan.lotGate==point.call(0.,0.),"Keep the original entrance between adjoining houses")
+		else:
+			check(gate>1.8 and gate<2.,"A smaller pedestrian gate fits the side lane")
+
 func _initialize()->void:
+	narrow_fronts()
 	block_depths()
 	adjacent_titles()
 	var args:=OS.get_cmdline_user_args()

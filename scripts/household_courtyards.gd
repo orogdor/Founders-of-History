@@ -89,19 +89,7 @@ static func enclose(plan:Dictionary)->bool:
 	plan.fences=walls
 	return not walls.is_empty()
 
-# A street-line house is itself the front of its plot. The yard wall meets
-# its corners instead of running in front of the facade, and the yard gate
-# moves into the remaining front wall beside the house.
-static func street_front_walls(plan:Dictionary,walls:Array,gate:Vector2,half_gap:float)->Array:
-	var house:=Rect2()
-	var first:=true
-	for room:Dictionary in plan.get("rooms",[]):
-		for p:Vector2 in Plan.room_polygon(room):
-			if first:house=Rect2(p,Vector2.ZERO);first=false
-			else:house=house.expand(p)
-	if first:return walls
-	var margin:=1.3*Plan.PX_PER_M/float(Fits.data[plan.id].scale[0])
-	var clear:=house.grow(margin)
+static func outside_house(walls:Array,clear:Rect2)->Array:
 	var kept:Array=[]
 	for wall:Dictionary in walls:
 		if wall.kind=="gateLine":continue
@@ -117,20 +105,64 @@ static func street_front_walls(plan:Dictionary,walls:Array,gate:Vector2,half_gap
 			piece.a=Plan.dict_point(a.lerp(b,span.x))
 			piece.b=Plan.dict_point(a.lerp(b,span.y))
 			kept.append(piece)
+	return kept
+
+# A street-line house is itself the front of its plot. Keep the existing side
+# passage clear. A row house can instead have a walk-through to the rear yard.
+static func street_front_walls(plan:Dictionary,walls:Array,gate:Vector2,half_gap:float)->Array:
+	var house:=Rect2()
+	var first:=true
+	for room:Dictionary in plan.get("rooms",[]):
+		for p:Vector2 in Plan.room_polygon(room):
+			if first:house=Rect2(p,Vector2.ZERO);first=false
+			else:house=house.expand(p)
+	if first:return walls
+	var unit:=Plan.PX_PER_M/float(Fits.data[plan.id].scale[0])
+	var margin:=1.3*unit
+	# Allow room to turn between a jamb, the house and a diagonal fence on
+	# the one-metre navigation grid, including the wall's collision radius.
+	var turn:=2.1*unit
+	var side:=turn+.32*unit
+	var clear:=house.grow_individual(margin,turn,margin,margin)
+	var kept:=outside_house(walls,clear)
 	# Put the yard gate in the front wall piece nearest the old entrance.
 	var best:=-1
 	var distance:=INF
+	var wicket:=-1
+	var nearest:=INF
 	for i in kept.size():
 		var a:=Plan.point(kept[i].a)
 		var b:=Plan.point(kept[i].b)
-		if a.distance_to(b)<half_gap*2.+Plan.PX_PER_M*.4:continue
+		var length:=a.distance_to(b)
+		if length<2.16*unit:continue
 		# Only the street side, parallel to the facade, takes the gate.
 		if absf(a.direction_to(b).x)<.8 or (a.y+b.y)*.5<house.end.y-margin:continue
 		var d:=Geometry2D.get_closest_point_to_segment(gate,a,b).distance_to(gate)
-		if d<distance and d<clear.size.length()*.5:
+		if d>=clear.size.length()*.5:continue
+		if length<half_gap*2.+unit*.4:
+			if d<nearest:
+				nearest=d
+				wicket=i
+		elif d<distance:
 			distance=d
 			best=i
-	if best<0:return []
+	if best<0 and wicket>=0:
+		best=wicket
+		half_gap=.92*unit
+	if best<0:
+		# A second full gate may not fit beside a small street facade. End
+		# the returns at the rear corners instead of discarding the whole
+		# wall. Do not divert the existing route to the front door.
+		var rear:=house.grow_individual(side,turn,side,turn)
+		kept=outside_house(walls,rear)
+		var returns:=[]
+		for section:Dictionary in kept:
+			var start:=Plan.point(section.a)
+			var end:=Plan.point(section.b)
+			if start.distance_to(end)<.16*unit:continue
+			if minf(start.y,end.y)>house.end.y-.15*unit:continue
+			returns.append(section)
+		return returns
 	var wall:Dictionary=kept[best]
 	var a:=Plan.point(wall.a)
 	var b:=Plan.point(wall.b)
@@ -175,7 +207,7 @@ static func update(b:Dictionary,age:int)->bool:
 	plan=plan.duplicate(true)
 	if newer:renew_shell(plan,target)
 	elif refit:renew_regional_envelope(plan)
-	if yard:enclose(plan)
+	if yard and not enclose(plan) and not newer and not refit:return false
 	b.houseDesignV354=plan
 	preload("res://scripts/storey_materials.gd").repair_existing(b)
 	b.erase("parcelMeasurement")
