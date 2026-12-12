@@ -11,14 +11,16 @@ const FLOWERS:=[Color("f7ce52"),Color("dc6c37"),Color("b880b9"),Color("ffe5b5")]
 static var cache:={}
 
 static func mesh_for(kind:String)->MeshInstance3D:
+	if kind in ["vine","linen"]:
+		var fitting:=Furniture.create("arbor" if kind=="vine" else "dryingFrame")
+		fitting.name="Planting_"+kind
+		return fitting
 	if not cache.has(kind):
 		var kit:=Craft.new()
 		match kind:
 			"apple","olive","plum":tree(kit,kind)
 			"urn","jars":planters(kit,kind)
 			"border","kitchen","beans":bed(kit,kind)
-			"vine":Furniture.vine(kit)
-			"linen":Furniture.laundry(kit)
 			_:return null
 		cache[kind]=kit.finish()
 	var result:=MeshInstance3D.new()
@@ -37,12 +39,22 @@ static func flowers(kit:Craft,p:Vector3,i:int)->void:
 		kit.tri(top,top+a*.103+b*.044+Vector3.UP*.036,top+a*.103-b*.044+Vector3.UP*.036,c)
 	kit.board(top+Vector3.UP*.018,Vector3(.048,.038,.048),Color("f8bd41"))
 
+static func pot(kit:Craft,at:Vector3,s:float,glaze:Color)->void:
+	var rings:=[]
+	for v in [[0.,0.],[.12,.02],[.2,.23],[.21,.38],[.19,.43],[.115,.51],[.115,.56],[.137,.57],[.134,.61],[.095,.606],[.086,.51],[0.,.49]]:
+		rings.append([v[0]*s,v[1]*s])
+	kit.turned(at,rings,[Color("49291f"),Color("c5894a"),glaze,Color("efdbad"),glaze,Color("ad4925"),Color("c5894a"),Color("d4a557"),Color("49291f"),Color("49291f"),Color("49291f")])
+	for sign_:float in [-1.,1.]:
+		var hand:=at+Vector3(.234*sign_,.486,0)*s
+		kit.stick(at+Vector3(.108*sign_,.55,0)*s,hand,.038*s,glaze)
+		kit.stick(hand,at+Vector3(.198*sign_,.365,0)*s,.038*s,glaze)
+
 static func planters(kit:Craft,kind:String)->void:
 	var n:=2 if kind=="jars" else 1
 	for i in n:
 		var size:=.8 if i else 1.
 		var p:=Vector3(.45*i,0,.37*i)
-		Furniture.pot(kit,p,1.3*size,Color("3c7976") if i else Color("ad5936"))
+		pot(kit,p,1.3*size,Color("3c7976") if i else Color("ad5936"))
 		var stem:=p+Vector3.UP*.757*size
 		kit.spray(stem,.48*size,.44*size,15+i,true)
 		for j in 4:

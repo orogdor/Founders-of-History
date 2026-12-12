@@ -77,37 +77,6 @@ static func build(model: Node3D, kind: String, at: Vector3) -> bool:
 				Forms.cylinder(model,recess+Vector3.UP*0.055,0.035,0.105,0.105,"counterInset")
 			amphora(model,at+Vector3(0.91,0,0.13),"aegeanPottery")
 			amphora(model,at+Vector3(1.12,0,0.15),"romanRed")
-		"norseHearth":
-			Forms.box(model,at+Vector3.UP*0.035,Vector3(1.65,0.055,0.57),"sootBrick")
-			for lengthwise in 7:
-				for side in [-1.0,1.0]:
-					var at_stone:=at+Vector3(-0.78+lengthwise*0.26,0.075,float(side)*0.335)
-					var stone:=Forms.box(model,at_stone,Vector3(0.26,0.15,0.18),"medievalMasonry")
-					stone.rotation.y=sin(lengthwise*7.1+side)*0.13
-			for i in 4:
-				var log_node:=Forms.box(model,at+Vector3(-0.52+i*0.35,0.10,0),Vector3(0.26,0.075,0.45),"norseTimber")
-				log_node.rotation.y=cos(i*4.5)*0.28
-				Forms.box(model,at+Vector3(-0.47+i*0.31,0.102,0.17*sin(i*0.9)),Vector3(0.14,0.045,0.12),"glowingCoal")
-		"norseSleepingBench":
-			for x in [-0.56,0.56]:
-				for z in [-0.25,0.25]:
-					Forms.box(model,at+Vector3(x,0.16,z),Vector3(0.11,0.34,0.14),"norseTimber")
-			Forms.box(model,at+Vector3.UP*0.32,Vector3(1.36,0.13,0.67),"norseTimber")
-			Forms.box(model,at+Vector3.UP*0.405,Vector3(1.27,0.065,0.58),"khakiCanvas")
-			Forms.box(model,at+Vector3(-0.39,0.452,0.01),Vector3(0.41,0.051,0.57),"aegeanRed")
-			for stripe in 3:
-				Forms.box(model,at+Vector3(-0.53+stripe*0.13,0.48,0.01),Vector3(0.026,0.009,0.575),"khakiCanvas")
-		"norseLoom":
-			for x in [-0.49,0.49]:
-				Forms.beam(model,at+Vector3(x,0,0.25),at+Vector3(x,1.49,-0.18),0.076,"norseTimber")
-			Forms.beam(model,at+Vector3(-0.55,1.43,-0.15),at+Vector3(0.55,1.43,-0.15),0.088,"norseTimber")
-			Forms.box(model,at+Vector3(0,1.05,-0.121),Vector3(0.80,0.57,0.035),"aegeanRed")
-			for stripe in 4:
-				Forms.box(model,at+Vector3(0,0.83+stripe*0.15,-0.096),Vector3(0.80,0.038,0.025),"khakiCanvas")
-			for x in range(-4,5):
-				var base:=at+Vector3(x*0.084,0.29,0.044)
-				Forms.beam(model,base,base+Vector3(0,0.47,-0.147),0.012,"rope")
-				Forms.cylinder(model,base,0.062,0.035,0.032,"medievalMasonry")
 		"navalBales":
 			for row in 2:
 				for column in (3 if row==0 else 2):

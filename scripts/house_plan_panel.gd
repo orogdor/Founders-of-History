@@ -455,7 +455,8 @@ func make_tool_card(parent: Node,id: String,title: String) -> Button:
  for state in ["normal","hover","focus"]:button.add_theme_stylebox_override(state,frame)
  var active: StyleBoxTexture=frame.duplicate();active.modulate_color=Color(1.25,1.18,0.75);button.add_theme_stylebox_override("pressed",active)
  var picture:=TextureRect.new();picture.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;picture.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;picture.mouse_filter=Control.MOUSE_FILTER_IGNORE;button.add_child(picture);picture.set_anchors_preset(Control.PRESET_TOP_WIDE);picture.offset_left=8;picture.offset_right=-8;picture.offset_top=6;picture.offset_bottom=82
- var icon_path: String="res://assets/house_designer/web_cards/"+str(TOOL_IMAGES.get(id,id))+".png"
+ var icon_key:=preload("res://scripts/household_models.gd").card_key(str(TOOL_IMAGES.get(id,id)),era)
+ var icon_path: String="res://assets/house_designer/web_cards/"+icon_key+".png"
  if ResourceLoader.exists(icon_path):picture.texture=load(icon_path)
  button.set_meta("card_picture",picture)
  var label:=Label.new();label.text=title;label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;label.add_theme_font_size_override("font_size",11);label.add_theme_color_override("font_color",Color("352415"));label.mouse_filter=Control.MOUSE_FILTER_IGNORE;button.add_child(label);label.set_anchors_preset(Control.PRESET_BOTTOM_WIDE);label.offset_left=3;label.offset_right=-3;label.offset_top=-34;label.offset_bottom=-3

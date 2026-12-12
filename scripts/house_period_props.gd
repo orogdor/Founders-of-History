@@ -18,8 +18,6 @@ static func beam(model: Node3D,a: Vector3,b: Vector3,thickness: float,material: 
 
 static func build(model: Node3D, kind: String, at: Vector3,height: float) -> bool:
 	match kind:
-		"householdJar", "saddleQuern":
-			preload("res://scripts/bronze_home_props.gd").place(model, kind, at)
 		"romanBasin":
 			box(model,at+Vector3.UP*0.045,Vector3(1.85,0.10,1.61),"romanMosaic")
 			box(model,at+Vector3.UP*0.114,Vector3(1.46,0.035,1.18),"windowWater")

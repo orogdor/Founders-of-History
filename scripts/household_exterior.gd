@@ -5,7 +5,7 @@ const Plan = preload("res://scripts/house_plan_geometry.gd")
 const Facade = preload("res://scripts/house_facade_details.gd")
 const Yard = preload("res://scripts/house_domestic_yard.gd")
 const Catalog = preload("res://data/house_editor_catalog.json")
-const Pots = preload("res://scripts/bronze_home_props.gd")
+const Models = preload("res://scripts/household_models.gd")
 const Frames := ["", "wood", "romanTravertine", "norseTimber", "lappedPine", "millBrick", "modernCedar"]
 const Accents := ["", "aegeanRed", "romanRed", "norsePaint", "maritimePaint", "castIron", "metalTrim"]
 const TRADE_PROPS:={"lumber":"logs","gather_wood":"logs","saw":"logs","mason":"workbench","smith":"workbench","weaver":"periodWeaving","tailor":"periodWeaving","farm":"basket","fisher":"periodWillowBasket","market":"crate","merchant_house":"crate","warehouse":"crate","builder":"workbench","pottery_kiln":"periodPottery"}
@@ -251,15 +251,15 @@ static func dress_yard(model: Node3D, design: Dictionary, geometry: Dictionary, 
 		else:
 			var choices: Array=Secondary[age]
 			if not str(design.get("yardTrade","")).is_empty():
-				add_prop(prop,str(design.yardTrade),Vector3.ZERO,0.78)
+				add_prop(prop,str(design.yardTrade),Vector3.ZERO,0.78,variant)
 			elif design.get("yardProsperous",false):
-				add_prop(prop,"periodGarden",Vector3.ZERO,0.85)
+				add_prop(prop,"periodGarden",Vector3.ZERO,0.85,variant)
 			elif not placed.is_empty():
-				add_prop(prop,choices[posmod(variant+int(design.get("siteShape",0)),choices.size())],Vector3.ZERO)
+				add_prop(prop,choices[posmod(variant+int(design.get("siteShape",0)),choices.size())],Vector3.ZERO,1.0,variant)
 			else:
 				# A single vessel or basket fits even when the full work area cannot.
 				var small_kind: String=["","bronzePaintedJar","periodPottery","periodWillowBasket","barrel","periodWillowBasket","periodGarden"][age]
-				add_prop(prop,small_kind,Vector3.ZERO,0.62)
+				add_prop(prop,small_kind,Vector3.ZERO,0.62,variant)
 		var place:=choose_place(prop,variant*13+age*7+slot*17,bounds,yard,geometry.floors,routes,occupied,placed)
 		if place.is_empty():
 			prop.free()
@@ -302,9 +302,11 @@ static func dress_yard(model: Node3D, design: Dictionary, geometry: Dictionary, 
 		model.add_child(piece)
 		placed.append(place.plot)
 
-static func add_prop(parent: Node3D, kind: String, at: Vector3, scale_factor:=1.0) -> void:
-	var scene: PackedScene=load("res://assets/house_items/"+kind+".glb")
-	var item:=scene.instantiate() as Node3D
+static func add_prop(parent: Node3D, kind: String, at: Vector3, scale_factor:=1.0, variant:=0) -> void:
+	var item:Node3D=Models.create(kind,0,variant)
+	if not item:
+		var scene: PackedScene=load("res://assets/house_items/"+kind+".glb")
+		item=scene.instantiate() as Node3D
 	item.position=at
 	item.scale*=scale_factor
 	parent.add_child(item)
@@ -313,8 +315,8 @@ static func yard_group(model: Node3D,parent: Node3D,age: int,variant: int) -> vo
 	var kit:=Joinery.new()
 	match age:
 		1:
-			Pots.place(parent,"saddleQuern",Vector3(-0.29,0,0.15))
-			Pots.place(parent,"householdJar",Vector3(0.37,0,-0.09))
+			add_prop(parent,"saddleQuern",Vector3(-0.29,0,0.15),1.0,variant)
+			add_prop(parent,"householdJar",Vector3(0.37,0,-0.09),1.0,variant)
 		2:
 			# Vine stakes, crosspieces and a terracotta vessel in the court.
 			for x: float in [-0.57,0.57]:
@@ -328,9 +330,9 @@ static func yard_group(model: Node3D,parent: Node3D,age: int,variant: int) -> vo
 					var leaf:=Vector3(x+j*0.065,0.34+j*0.23,-0.10)
 					var sign_:=-1.0 if j%2==0 else 1.0
 					kit.member(leaf,leaf+Vector3(sign_*0.16,0.085,0.05),0.11,0.065,"planterLeaf")
-			Pots.place(parent,"householdJar",Vector3(0.30,0,0.36))
+			add_prop(parent,"householdJar",Vector3(0.30,0,0.36),1.0,variant)
 		3:
-			add_prop(parent,"logs",Vector3.ZERO,0.8)
+			add_prop(parent,"logs",Vector3.ZERO,0.8,variant)
 			for x: float in [-0.65,0.65]:
 				kit.member(Vector3(x,0,0.10),Vector3(x,0.91,0.10),0.09,0.10,"norseTimber")
 			kit.member(Vector3(-0.75,0.99,0.10),Vector3(0.75,0.99,0.10),0.11,0.74,"norseShingle")
@@ -345,7 +347,7 @@ static func yard_group(model: Node3D,parent: Node3D,age: int,variant: int) -> vo
 					var p:=Vector3(x+j*0.073,0.0,0.018*cos(j*1.8))
 					kit.member(p+Vector3.UP*hem,p+Vector3.UP*(1.16+0.055*absf(x)),0.023,0.082,
 						"khakiCanvas" if i!=1 else "maritimePaint")
-			add_prop(parent,"barrel" if age==4 else "periodWillowBasket",Vector3(0.42,0,0.39),0.63)
+			add_prop(parent,"barrel" if age==4 else "periodWillowBasket",Vector3(0.42,0,0.39),0.63,variant)
 		6:
 			for z: float in [-0.24,0.24]:
 				kit.member(Vector3(-0.68,0.23,z),Vector3(0.68,0.23,z),0.40,0.06,"modernCedar")

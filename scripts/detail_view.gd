@@ -379,7 +379,9 @@ func create_designed_building(type: String,age: int,design: Dictionary={},tier:=
 		raw=HousePlanModel.from_design(land_plan,variation,true)
 	elif saved_design_id(type, design)==id:
 		raw=HousePlanModel.from_design(design,variation,true)
-	elif type=="field" or id=="hunter" or Period.age_of(id)>0:
+	# The legacy stock house combines the roof and the old furniture into
+	# fixed surfaces. Use the same editable plan even before the first save.
+	elif type=="field" or id in ["hunter","house"] or Period.age_of(id)>0:
 		raw=HousePlanModel.from_design(Period.get_plan(id),variation,true)
 	elif ResourceLoader.exists(file):
 		raw=instantiate_baked_building(id,file,variation)

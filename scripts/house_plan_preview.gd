@@ -9,6 +9,8 @@ const PaintedMaterials=preload("res://scripts/painted_building_materials.gd")
 var viewport: SubViewport
 var model: Node3D
 var camera: Camera3D
+var sunlight:=DirectionalLight3D.new()
+var window_light:=DirectionalLight3D.new()
 var yaw:=-0.61
 var pitch:=0.7130608329
 var distance:=15.0
@@ -39,7 +41,9 @@ func _ready() -> void:
  stretch=true;mouse_filter=Control.MOUSE_FILTER_STOP
  viewport=SubViewport.new();viewport.render_target_update_mode=SubViewport.UPDATE_ALWAYS;viewport.own_world_3d=true;add_child(viewport)
  var world:=WorldEnvironment.new();var environment:=Environment.new();environment.background_mode=Environment.BG_COLOR;environment.background_color=Color("aababc");environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR;environment.ambient_light_color=Color("e8e2d1");environment.ambient_light_energy=0.5;world.environment=environment;viewport.add_child(world)
- var light:=DirectionalLight3D.new();light.rotation_degrees=Vector3(-55,-35,0);light.light_energy=0.8;light.shadow_enabled=true;viewport.add_child(light)
+ sunlight.rotation_degrees=Vector3(-55,-35,0)
+ sunlight.shadow_enabled=true
+ viewport.add_child(sunlight)
  var ground:=MeshInstance3D.new();var plane:=PlaneMesh.new();plane.size=Vector2(80,80);plane.subdivide_width=92;plane.subdivide_depth=92
  var earth:=StandardMaterial3D.new();earth.albedo_texture=PaintedMaterials.texture(PaintedMaterials.MEADOW,0);earth.uv1_scale=Vector3(28.2667,28.2667,1);earth.texture_repeat=true;earth.vertex_color_use_as_albedo=true
  PaintedMaterials.apply_height(earth,PaintedMaterials.MEADOW,0)
@@ -52,6 +56,12 @@ func _ready() -> void:
  shore_sand=coast_plane("ae9370",0.62,0.0);shore_water=coast_plane("628980",50.0,0.05)
  var water:=ShaderMaterial.new();water.shader=load("res://scripts/house_coastal_water.gdshader");shore_water.material_override=water
  model=HouseModel.new();viewport.add_child(model)
+ # Soft reflected daylight for the enclosed walk-through only.
+ window_light.rotation_degrees=Vector3(-29,26,0)
+ window_light.light_color=Color("ffedd6")
+ window_light.light_energy=.31
+ window_light.shadow_enabled=false
+ viewport.add_child(window_light)
  camera=Camera3D.new();camera.fov=35;viewport.add_child(camera);camera.current=true;resized.connect(update_camera);update_camera()
 
 func coast_plane(color: String,depth: float,metallic: float) -> MeshInstance3D:
@@ -71,7 +81,9 @@ func tallest_mesh(node: Node3D, parent_transform:=Transform3D.IDENTITY) -> float
  return top
 
 func show_design(design: Dictionary) -> void:
- walk_design=design.duplicate(true);model.rebuild(design);PaintedMaterials.apply_relief(model);set_roof_visible(roof_visible)
+ walk_design=design.duplicate(true);model.rebuild(design);PaintedMaterials.apply_relief(model)
+ preload("res://scripts/household_shading.gd").apply(model,design)
+ set_roof_visible(roof_visible)
  var definition:Dictionary=Catalog.data.catalog.get(str(design.get("id","")),{})
  coast_active=str(design.get("id",""))=="fisher" or definition.get("base","")=="fisher" or definition.get("coast",false)
  shore_depth=(548.0-PlanCollision.origin(design).y)/Plan.PX_PER_M
@@ -103,7 +115,13 @@ func show_design(design: Dictionary) -> void:
 static func aspect_fit(width: float,height: float) -> float:
  return maxf(1.0,1.22/maxf(0.2,width/maxf(1.0,height)))
 
+func update_room_light() -> void:
+ var enclosed:bool=walking and roof_visible and not walk_design.get("rooms",[]).is_empty()
+ window_light.visible=enclosed
+ sunlight.light_energy=.54 if enclosed else .8
+
 func update_camera() -> void:
+ update_room_light()
  if walking:
   camera.position=walk_pos+Vector3.UP*1.23
   var direction:=Vector3(-sin(walk_yaw)*cos(walk_pitch),sin(walk_pitch),-cos(walk_yaw)*cos(walk_pitch))
@@ -122,6 +140,7 @@ func _gui_input(event: InputEvent) -> void:
 
 func set_roof_visible(value: bool) -> void:
  roof_visible=value
+ update_room_light()
  set_roof_visibility(model,value)
  for child in model.get_children():
   if child is Node3D and child.get_meta("house_upper",false):child.visible=value or active_floor==1

@@ -1,4 +1,5 @@
 extends Node3D
+const HouseholdModels=preload("res://scripts/household_models.gd")
 const Furniture=preload("res://scripts/domestic_furniture.gd")
 const Plan=preload("res://scripts/house_plan_geometry.gd")
 const PlanCollision=preload("res://scripts/house_plan_collision.gd")
@@ -285,15 +286,22 @@ func rebuild(design: Dictionary,variation:=0) -> void:
  for item in design.get("items",[]):
   var type:=str(item.type);var tower: Variant=null
   var at:=local(Plan.point(item.point))
-  if Furniture.known(type):
-   var piece:=Furniture.create(type)
+  if not iron_family.is_empty() and IronSites.place(self,type,at,design):continue
+  if not bronze_family.is_empty() and BronzeSites.place(self,type,at,bronze_family,design):continue
+  var dye:=texture_variant
+  if type in ["jar","householdJar"]:
+   # Neighbouring vessels are individual pieces even when they share a mesh.
+   dye+=floori(at.x*3.7+at.z*2.1)
+  var piece:=HouseholdModels.create(type,age,dye)
+  if piece!=null:
    if type in Furniture.OUTDOORS:piece.set_meta("yard_fitting",true)
    if item.get("turnAround",false):piece.rotation.y=PI
    piece.position=at
+   if type=="hearthStove":
+    var outlet:=at+Vector3(0,0,.13 if item.get("turnAround",false) else -.13)
+    add_pole(outlet+Vector3.UP*.81,outlet+Vector3.UP*(height-.02),.068,"ironTrim")
    add_child(piece)
    continue
-  if not iron_family.is_empty() and IronSites.place(self,type,at,design):continue
-  if not bronze_family.is_empty() and BronzeSites.place(self,type,at,bronze_family,design):continue
   if PeriodProps.build(self,type,at,height) or PeriodWorkplaces.build(self,type,at) or add_later_fixture(type,at,height):
    continue
   if type=="tower":
@@ -348,12 +356,6 @@ func fixture_box(parent: Node3D, size: Vector3, at: Vector3, style: String) -> M
 
 func add_later_fixture(kind: String, at: Vector3, wall_height: float) -> bool:
  match kind:
-  "hearthStove":
-   fixture_box(self,Vector3(0.59,0.54,0.53),at+Vector3.UP*0.35,"ironTrim")
-   fixture_box(self,Vector3(0.67,0.07,0.59),at+Vector3.UP*0.65,"ironTrim")
-   fixture_box(self,Vector3(0.34,0.29,0.055),at+Vector3(0,0.36,0.28),"metal")
-   fixture_box(self,Vector3(0.15,0.025,0.035),at+Vector3(0.085,0.40,0.318),"minoanBlack")
-   add_pole(at+Vector3(0,0.65,-0.13),at+Vector3(0,wall_height-0.02,-0.13),0.068,"ironTrim")
   "factoryChimney":
    var stack:=CylinderMesh.new()
    stack.height=wall_height+3.5
