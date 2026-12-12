@@ -14,7 +14,7 @@ func _initialize()->void:
 	noise.fractal_octaves=3
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(DIRECTORY))
 	var maps:={}
-	for name in ["adobe","fieldstone","limewash","osier","kilim","cedar"]:
+	for name in ["adobe","fieldstone","limewash","osier","kilim","cedar","trampled","herbage","terracotta"]:
 		maps[name]=Image.create(EDGE,EDGE,false,Image.FORMAT_RGB8)
 	for y in EDGE:
 		for x in EDGE:
@@ -25,6 +25,9 @@ func _initialize()->void:
 			var grain:=jitter(x,y)*.06-.03
 			var tooth:=fleck*.13+whisk*.065+grain
 			var q:=p+Vector2(fleck*.004+coarse*.009,coarse*.011+whisk*.003)
+			maps.trampled.set_pixel(x,y,soil(p,false,tooth,coarse,fleck))
+			maps.herbage.set_pixel(x,y,soil(p,true,tooth,coarse,fleck))
+			maps.terracotta.set_pixel(x,y,tile(p+Vector2(fleck,coarse)*.002,tooth,coarse))
 			maps.adobe.set_pixel(x,y,course(q,false,tooth,coarse))
 			maps.fieldstone.set_pixel(x,y,course(q,true,tooth,coarse))
 			maps.limewash.set_pixel(x,y,Color("ead6b0").lerp(Color("ac7b56"),smoothstep(.19,.62,coarse+fleck*.31)*.54)*(1.+tooth*.6+coarse*.075))
@@ -111,3 +114,43 @@ func board(p:Vector2,tooth:float,coarse:float,whisk:float)->Color:
 	var plank:=Color("754027").lerp(Color("b57844"),jitter(row,43))
 	var light:=1.+tooth+.12*grain+.07*coarse-.33*exp(-knot*9.)
 	return plank*(light+.25*exp(-t*28.))*lerpf(.53,1.,smoothstep(.008,.04,minf(t,1.-t)))
+
+# Meter-scale garden ground, painted at build time. Small angular grit and
+# irregular islands of grass stop distant courtyards reading as a flat colour.
+func soil(p:Vector2,sage:bool,tooth:float,coarse:float,fleck:float)->Color:
+	var d:=cloud(p,8.,9.)
+	var mix:=smoothstep(-.4,.36,coarse+fleck*.36+d*.3)
+	var shade:=Color("8c6545").lerp(Color("d4b481"),mix)
+	var t:=smoothstep(-.12,.33,d+coarse*.85+fleck*.48)
+	if sage:
+		var grasses:=Color("697335").lerp(Color("a6a354"),mix)
+		shade=shade.lerp(grasses,t*.89)
+	var dot:=p*17.
+	var cell:=Vector2i(posmod(floori(dot.x),17),posmod(floori(dot.y),17))
+	var r:=jitter(cell.x+42,cell.y+35)
+	var local:=dot.floor()*-1.+dot-Vector2(.35+.3*r,.31+.36*jitter(cell.y+18,cell.x+16))
+	var stone:=maxf(absf(local.x+.21*local.y)*.65,absf(local.y))+.18*absf(local.x-local.y)
+	if r>.41 and stone<.17*r:
+		var surface:=Color("857156") if local.y>.049 else Color("d9c29d") if local.y<-.028 else Color("bca683")
+		shade=shade.lerp(surface,.83)
+	if sage and t>.35:
+		var blade:=fposmod((p.x+.18*p.y)*160.+sin(p.y*79.)*.4,1.)
+		if blade<.23 and fleck>.06:shade=shade.lightened(.18*t)
+	return shade*(1.+tooth*.77+d*.038)
+
+func tile(p:Vector2,tooth:float,coarse:float)->Color:
+	var u:=(p.x+p.y)*4.
+	var v:=(p.y-p.x)*4.
+	var fx:=fposmod(u,1.)
+	var fy:=fposmod(v,1.)
+	var col:=posmod(floori(u),4)
+	var row:=posmod(floori(v),4)
+	var clay:=Color("a95f40").lerp(Color("d18955"),jitter(col+7,row+20))
+	var x:=minf(fx,1.-fx)
+	var y:=minf(fy,1.-fy)
+	var bevel:=minf(minf(x,y),x+y-.14)
+	if x+y<.14:
+		clay=Color("466665") if x+y>.045 else Color("e6c997")
+		bevel=.14-x-y
+	var shadow:=smoothstep(.004,.027,bevel)
+	return Color("6c4a34").lerp(clay,shadow)*(1.+tooth*.63+coarse*.097+(.08 if fy<.06 else 0.))

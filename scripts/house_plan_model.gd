@@ -157,7 +157,8 @@ func rebuild(design: Dictionary,variation:=0) -> void:
   if str(design.get("id","")).get_slice("@",0)!="dock" and design.get("plot") is Array and not design.get("field") is Dictionary and not design.get("yard") is Array:add_yard(design.plot,design,era)
   if (str(design.get("id","")).get_slice("@",0)=="house" or earthen_construction or not iron_family.is_empty()) and design.get("yard") is Array:DomesticYard.add_path(self,design)
   if iron_family=="house" and (int(design.get("romanCourtyardVariant",0))!=2 or int(design.siteShape)==1):IronArchitecture.court(self,design,geometry)
- for floor in geometry.floors:add_floor(floor)
+ var tiles:bool=age in [2,3,4] and design.get("regionalArchitectureV1",{}).get("climate")=="dry" and not design.get("upperLevel",false) and design.get("id","").get_slice("@",0)=="house"
+ for floor in geometry.floors:add_floor(floor,.008,false,tiles)
  if design.get("field") is Dictionary and design.get("plot") is Array:add_field(design.plot,design.field)
  var fence_index:=0;var stair:=Fence.wall_stair_plan(design)
  var boundary:=Fence.layout(design)
@@ -432,7 +433,7 @@ func add_yard(boundary: Array,design: Dictionary,era: int) -> void:
   for v in verts:yard_polygon.append(Vector2(v.x,v.z))
   var triangulation:=Geometry2D.triangulate_polygon(yard_polygon)
   if triangulation.is_empty():return
-  var ground:=SurfaceTool.new();ground.begin(Mesh.PRIMITIVE_TRIANGLES);ground.set_material(DomesticYard.soil_material(false))
+  var ground:=SurfaceTool.new();ground.begin(Mesh.PRIMITIVE_TRIANGLES);ground.set_material(HomeFinishes.ground(design,texture_variant) if era>0 and name=="house" else DomesticYard.soil_material(false))
   for k in range(0,triangulation.size(),3):
    for index in [triangulation[k],triangulation[k+2],triangulation[k+1]]:
     var pt:=verts[index] as Vector3
@@ -884,12 +885,14 @@ func add_field_furrows(center: Vector2,size: Vector2,rows: int,soil:StandardMate
      var p:Vector3=points[index];surface.set_color(color);surface.set_uv(Vector2(p.x,p.z)*0.48);surface.add_vertex(p)
  surface.generate_normals();var furrows:=MeshInstance3D.new();furrows.name="FieldFurrows";furrows.mesh=surface.commit();add_child(furrows)
 
-func add_floor(poly: PackedVector2Array,height:=0.008,gallery:=false) -> void:
+func add_floor(poly: PackedVector2Array,height:=0.008,gallery:=false,tiles:=false) -> void:
  if poly.size()<3:return
  var triangles:=Geometry2D.triangulate_polygon(poly)
  if triangles.is_empty():return
  var surface:=SurfaceTool.new();surface.begin(Mesh.PRIMITIVE_TRIANGLES)
- if earthen_construction:
+ if tiles:
+  surface.set_material(HomeFinishes.surface("terracotta",texture_variant))
+ elif earthen_construction:
   surface.set_material(HomeMaterials.get_finish("earth",texture_variant))
  elif not iron_family.is_empty() and iron_family not in ["house","trade","civic","scribe"]:
   surface.set_material(IronMaterials.get_finish("clayFloor",texture_variant))
