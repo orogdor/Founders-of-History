@@ -89,9 +89,13 @@ static func near_trade_score(layout:Dictionary,kind:String,at:Vector2)->float:
 
 # Keep the street edge fixed. A back garden consumes spare land beyond
 # the town, while early homes share short lanes close to the hall.
-static func garden_depth(age:int,identity:Array,walled:bool,outlying:bool)->float:
+static func garden_depth(age:int,identity:Array,walled:bool,outlying:bool,compact:=true)->float:
 	var roll:=posmod(hash(identity+["garden"]),5)
-	if walled and age>0:return walled_depth(age,identity)
+	if walled and age>0:
+		# Older, individually surveyed plots have deeper rear courts than
+		# attached rows, but never consume a village garden's allowance.
+		if not compact:return minf(11.6,frontage_depth(age,identity))
+		return walled_depth(age,identity)
 	if outlying:return [12.8,14.4,15.2,16.3,18.1][roll]
 	if age==0:return [7.6,8.2,8.5,8.9,9.2][roll]
 	return minf(frontage_depth(age,identity),[8.3,8.9,9.4,9.8,10.3][roll])

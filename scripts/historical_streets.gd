@@ -368,7 +368,7 @@ static func frontages(layout:Dictionary,reserve:Variant,polygon:PackedVector2Arr
 					# allowing households unequal room behind their buildings.
 					var depth_key:=[lane.key,bank,index,int(layout.get("streetSeed",0))]
 					var outlying:=not walled and door.distance_squared_to(layout.center)>54.*54.
-					lot.depth=Patterns.garden_depth(int(layout.age),depth_key,walled,outlying)
+					lot.depth=Patterns.garden_depth(int(layout.age),depth_key,walled,outlying,compact)
 					at-=inward*(float(lot.depth)-LOT.y)*.5
 					if not bounds.has_point(at):continue
 					lot.x=at.x
