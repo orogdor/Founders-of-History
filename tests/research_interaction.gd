@@ -1,0 +1,149 @@
+extends SceneTree
+## godot --headless -s tests/research_interaction.gd
+const Screen=preload("res://scripts/research_screen.gd")
+const Fixtures=preload("res://tests/research_tree.gd")
+const ThemeFactory=preload("res://scripts/ui_theme.gd")
+
+class Host extends Node:
+	var city_created:=true
+	var game:Dictionary
+	func refresh_research_options():pass
+	func update_research_status():pass
+	func toggle_research_pause():game.research[0].paused=not game.research[0].paused
+
+var host:=Host.new()
+var panel:=Screen.new()
+var failed:=0
+var checks:=0
+
+func _initialize():run.call_deferred()
+
+func check(ok:bool,what:String):
+	checks+=1
+	if not ok:
+		failed+=1
+		push_error(what+" at "+str(root.size))
+
+func settle():
+	for frame in 4:await process_frame
+
+func tap(target:Control):
+	var center:=target.get_global_rect().get_center()
+	check(target.is_visible_in_tree() and root.get_visible_rect().has_point(center),"inaccessible "+str(target.name))
+	for down in [true,false]:
+		var touch:=InputEventScreenTouch.new()
+		touch.pressed=down
+		touch.position=center
+		Input.parse_input_event(touch)
+		await process_frame
+	await settle()
+
+func resize_to(dimensions:Vector2i):
+	root.size=dimensions
+	await settle()
+	var boxes:=[panel.elements.heading,panel.elements.summary,panel.elements.close,panel.elements.pause,panel.tabs,panel.search,panel.filter,
+		panel.elements.focus,panel.elements.minus,panel.elements.plus,panel.scroll,panel.elements.art,panel.elements.title,panel.elements.state,
+		panel.detail,panel.elements.start,panel.elements.queue,panel.elements.route]+panel.queue_buttons
+	var checked:=[]
+	for node:Control in boxes:
+		if not node.is_visible_in_tree():continue
+		var rect:=node.get_global_rect()
+		check(root.get_visible_rect().grow(1.).encloses(rect),"outside "+str(node.name)+" "+str(rect))
+		for other:Control in checked:
+			check(not rect.grow(-1.).intersects(other.get_global_rect().grow(-1.)),"overlap "+str(node.name)+" "+str(other.name)+" "+str(rect)+" "+str(other.get_global_rect()))
+		checked.append(node)
+	check(panel.scroll.size.y>=95 and panel.detail.size.y>=50,"cannot read details")
+
+func selection_visible()->bool:
+	if not panel.card_buttons.has(panel.selected):return false
+	var rect:Rect2=panel.card_buttons[panel.selected].get_global_rect()
+	return panel.scroll.get_global_rect().grow(1.).encloses(rect)
+
+func run():
+	TranslationServer.set_locale("et")
+	root.size=Vector2i(375,667)
+	root.add_child(host)
+	host.game=Fixtures.state()
+	panel.host=host
+	panel.theme=ThemeFactory.shared()
+	host.add_child(panel)
+	await settle()
+	panel.open_screen()
+	await resize_to(root.size)
+	var r:Dictionary=host.game.research[0]
+	check(panel.elements.start.visible and not panel.elements.queue.visible,"duplicate initial action")
+	var first:=panel.selected
+	await tap(panel.elements.start)
+	check(r.active==first,"start")
+	await tap(panel.elements.pause)
+	check(r.paused,"pause")
+	await tap(panel.elements.pause)
+	check(not r.paused,"resume")
+	await tap(panel.age_buttons[1])
+	check(panel.age==1,"age button")
+	panel.select_technology("tenement_frames")
+	await settle()
+	check(panel.age==2 and panel.route.size()>5,"follow link across eras")
+	await tap(panel.elements.focus)
+	check(selection_visible(),"selected goal outside path")
+	check(panel.focus_goal=="tenement_frames" and panel.card_buttons.has("bronze"),"path mode")
+	await tap(panel.elements.focus)
+	check(panel.focus_goal.is_empty(),"return to age")
+	await tap(panel.elements.route)
+	check(r.active==first and r.queue.size()==4,"fill remaining places")
+	await tap(panel.queue_buttons[1])
+	check(r.queue.size()<4,"remove")
+	await tap(panel.queue_buttons[0])
+	check(panel.selected==first,"return to active research")
+	await resize_to(Vector2i(720,360))
+	var before:=panel.zoom_level
+	await tap(panel.elements.plus)
+	check(panel.zoom_level>before,"zoom")
+	panel.search.text="teater"
+	panel.query_changed(panel.search.text)
+	await settle()
+	check(panel.card_buttons.has("philosophy"),"building search")
+	await tap(panel.card_buttons.philosophy)
+	check(panel.selected=="philosophy","select search result")
+	panel.search.text="mõdu"
+	panel.query_changed(panel.search.text)
+	await settle()
+	check(panel.age==1 and panel.selected=="bronze","product selected in wrong age")
+	check(panel.detail.get_parsed_text().begins_with("Turukaubad") and "2 × Mesi → Mõdu" in panel.detail.get_parsed_text(),"matching recipe not shown")
+	panel.search.text="xxxxyz"
+	panel.query_changed(panel.search.text)
+	await settle()
+	check(panel.elements.empty.visible and not panel.elements.route.visible and panel.detail.get_parsed_text().is_empty(),"empty results")
+	await tap(panel.age_buttons[6])
+	check(panel.age==6 and panel.elements.start.disabled and panel.elements.queue.disabled and panel.elements.route.disabled,"preview cannot be researched")
+	await tap(panel.age_buttons[0])
+	panel.filter.select(1)
+	panel.branch_changed(1)
+	await settle()
+	for id:String in panel.card_buttons:
+		check(id!=first and id not in r.queue and Screen.Research.tech_block(r,id)=="","ready filter")
+	if not panel.card_buttons.is_empty():
+		var second:=panel.selected
+		await resize_to(Vector2i(390,844))
+		await tap(panel.elements.queue)
+		check(second in r.queue,"add topic")
+	await resize_to(Vector2i(1366,768))
+	panel.choose_age(0)
+	panel.select_technology("tenement_frames")
+	await settle()
+	check(selection_visible(),"selected goal outside age")
+	await tap(panel.elements.focus)
+	check(selection_visible(),"selected goal outside long path")
+	await tap(panel.elements.focus)
+	check(selection_visible(),"goal missing after returning from path")
+	await resize_to(Vector2i(1280,720))
+	await resize_to(Vector2i(1024,600))
+	await resize_to(Vector2i(800,600))
+	await resize_to(Vector2i(640,360))
+	await resize_to(Vector2i(568,320))
+	await resize_to(Vector2i(320,568))
+	await resize_to(Vector2i(360,640))
+	await tap(panel.elements.close)
+	check(not panel.visible,"close")
+	print("RESEARCH_INTERACTION ",checks," checks · ",failed," failures")
+	quit(1 if failed>0 else 0)

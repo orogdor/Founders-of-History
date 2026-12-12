@@ -1,10 +1,18 @@
 class_name ResearchRules
 extends RefCounted
+const ResearchEffects=preload("res://scripts/research_effects.gd")
 
 const DATA := preload("res://data/research.json")
 ## Viimane avatud ajastu (2 = rauaaeg). Hilisemad ajastud on lukus, kuni nende inimeste riided ja
 ## hooned on valmis; avamiseks tõsta see arv (kuni 6).
 const MAX_AGE := 2
+
+# The legacy catalogue mixes Estonian and English names. Isolate old
+# Estonian-to-English keys from the rest of the game's UI.
+static func translated(value:String)->String:
+	if TranslationServer.get_locale().begins_with("et"):return TranslationServer.translate(value)
+	var result:=TranslationServer.translate(value,"Research")
+	return TranslationServer.translate(value) if result==value else result
 
 static func new_research() -> Dictionary:
 	return {"known": [], "active": null, "progress": {}, "completed": [], "queue": [], "paused": false, "boosted": [], "rate": 0.0}
@@ -26,7 +34,7 @@ static func tech_block(research: Dictionary, id: String) -> String:
 	var missing: Array[String] = []
 	for parent in tech.requires:
 		if parent not in research.known:
-			missing.append(techs[parent].name)
+			missing.append(translated(techs[parent].name))
 	if not missing.is_empty():
 		return "Eeldab: " + ", ".join(missing)
 	if tech.has("oneOf"):
@@ -34,10 +42,22 @@ static func tech_block(research: Dictionary, id: String) -> String:
 		var names: Array[String] = []
 		for parent in tech.oneOf:
 			has_one = has_one or parent in research.known
-			names.append(techs[parent].name)
+			names.append(translated(techs[parent].name))
 		if not has_one:
 			return "Eeldab üht: " + " või ".join(names)
 	return ""
+
+# Keep valid independent choices on a switch or cancellation. Discard
+# orphaned dependants rather than leaving a blocked item at the head.
+static func prune_queue(research:Dictionary) -> void:
+	var planned:Array=research.known.duplicate()
+	if research.active!=null:planned.append(research.active)
+	var retained:=[]
+	for key in research.queue:
+		if tech_block({"known":planned},key).is_empty():
+			retained.append(key)
+			planned.append(key)
+	research.queue=retained
 
 static func start_research(state: Dictionary, team: int, id: String) -> Dictionary:
 	var research: Dictionary = state.research[team]
@@ -54,6 +74,8 @@ static func start_research(state: Dictionary, team: int, id: String) -> Dictiona
 	research.active = id
 	research.paused = false
 	research.queue.erase(id)
+	prune_queue(research)
+	if research.get("ageWait") is Dictionary and research.ageWait.id!=id:research.ageWait=null
 	if not research.progress.has(id):
 		research.progress[id] = 0.0
 	return {"ok": true}
@@ -100,7 +122,7 @@ static func research_cost(state: Dictionary, tech: Dictionary) -> float:
 
 static func city_science(city: Dictionary, known: Array = []) -> Dictionary:
 	var base := science_population(city)
-	var schools:=education(city)
+	var schools:=education(city,null,known)
 	var institutions:int=schools.count
 	var education_multiplier:float=schools.multiplier
 	var discovery_multiplier := knowledge_multiplier(known)
@@ -117,7 +139,8 @@ static func knowledge_multiplier(known: Array) -> float:
 		if id in known:multiplier += KNOWLEDGE_BONUSES[id]
 	return multiplier
 
-static func education(city: Dictionary, building_kinds: Variant = null) -> Dictionary:
+static func education(city: Dictionary, building_kinds: Variant = null, known: Array = []) -> Dictionary:
+	var applied:Dictionary={}
 	var institutions := 0
 	var multiplier:=1.0
 	var contexts := [city]
@@ -127,6 +150,11 @@ static func education(city: Dictionary, building_kinds: Variant = null) -> Dicti
 			if building.get("virtual",false) or not building.get("ready",false) or float(building.get("hp",0)) <= 0:continue
 			var kind: Variant = building.get("type","")
 			if building_kinds != null:building_kinds[kind] = true
+			if ResearchEffects.venues.has(kind) and not applied.has(kind) and not building.get("disabled",false) and float(building.get("assigned",0.))>=.5:
+				var topic:String=ResearchEffects.venues[kind]
+				if topic in known:
+					applied[kind]=true
+					multiplier*=1.+float(DATA.data.techs[topic].venueBonus)
 			if kind in EDUCATION_TYPES and not building.get("disabled",false):
 				institutions+=1
 				multiplier*=1.+.5*float(building.get("fixtureOutput",1.))
@@ -143,7 +171,7 @@ static func science_rate(state: Dictionary, team: int, facts: Variant = null) ->
 	for city in state.get("cities",[]):
 		if city.team != team:continue
 		if facts != null:facts.cities.append(city)
-		total += science_population(city) * float(education(city,kinds).multiplier) * multiplier
+		total += science_population(city) * float(education(city,kinds,state.research[team].known).multiplier) * multiplier
 	return total
 
 const EUREKAS := ["hunting", "fishing", "forestry", "bronze", "settlement", "woodworking", "shipbuilding", "agriculture", "milling", "iron", "smelting", "navigation", "civics", "horsemanship", "printing", "steelmaking", "steam_engine", "electricity", "combustion"]

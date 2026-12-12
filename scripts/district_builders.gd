@@ -1,4 +1,5 @@
 extends RefCounted
+const ResearchEffects=preload("res://scripts/research_effects.gd")
 const Shifts=preload("res://scripts/resident_shifts.gd")
 const Commutes=preload("res://scripts/resident_commutes.gd")
 const Nav=preload("res://scripts/local_navigation.gd")
@@ -324,6 +325,7 @@ static func tick(state: Dictionary,parent: Dictionary,dt: float,context_at: Call
   var age:=clampi(int(state.ages[parent.team]),0,6);var strength:float=[1.0,1.2,1.4,1.7,1.95,2.25,2.6][age]
   var rate:=Shifts.RECIPE_RATE if parent.get("residentLife",{}).has("workPhases") else 1.
   var work:=dt*share*rate*Bonuses.national(state,int(parent.team))*strength
+  work*=ResearchEffects.building_rate(state.research[parent.team].known,job)
   if work>0.:BuilderSim.record_masonry_work(parent,job,task.get("owner",{}),float(state.get("time",0)))
   job.workThisTick=float(job.workThisTick)+work;job.progress=float(job.get("progress",0))+work
   if task.has("owner"):

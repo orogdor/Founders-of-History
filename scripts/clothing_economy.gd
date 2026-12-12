@@ -1,4 +1,5 @@
 extends RefCounted
+const ResearchEffects=preload("res://scripts/research_effects.gd")
 ## City-wide textile production. Outfits become wearable only after a staffed
 ## tailor pays for and completes a lot. All persistent state is plain save data.
 const DATA:=preload("res://data/economy.json")
@@ -139,7 +140,7 @@ static func legacy_population(city: Dictionary,buildings: Array) -> Dictionary:
 	if legacy.is_empty():return {}
 	return {"pop":pop,"lots":[{"count":pop,"quality":50.,"designs":legacy.duplicate(true),"target":"legacy","finish":""}]}
 
-static func tick(city: Dictionary,age: int,dt: float,buildings: Array,resident_orders:=true,on_sewing:=Callable(),workpiece: Dictionary={},now: float=-1.) -> bool:
+static func tick(city: Dictionary,age: int,dt: float,buildings: Array,resident_orders:=true,on_sewing:=Callable(),workpiece: Dictionary={},now: float=-1.,known:Array=[]) -> bool:
 	if dt<=0:return false
 	var realm: Dictionary=city.economy.realms[city.team]
 	var stock: Dictionary=realm.resources
@@ -154,6 +155,7 @@ static func tick(city: Dictionary,age: int,dt: float,buildings: Array,resident_o
 	for b: Dictionary in buildings:
 		if not productive(b):continue
 		var amount:=dt*clampf(float(b.get("efficiency",b.assigned)),0,1)/60.
+		amount*=ResearchEffects.textile_rate(known,b.type)
 		match str(b.type):
 			"pasture":
 				var herd:=clampi(int(b.get("mythicHerd",6)),0,6)

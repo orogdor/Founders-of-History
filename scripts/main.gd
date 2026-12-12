@@ -3322,7 +3322,7 @@ func _process(delta: float) -> void:
 				if detail_mode:
 					runtime.tailorWorkpiece=workpiece
 					textile_visual=func(building: Dictionary):runtime.workingTailor=building
-				var textile_changed:=preload("res://scripts/clothing_economy.gd").tick(city,int(game.ages[city.team]),float(city.textileElapsedV1),banks,not export_first,textile_visual,workpiece,float(game.time))
+				var textile_changed:=preload("res://scripts/clothing_economy.gd").tick(city,int(game.ages[city.team]),float(city.textileElapsedV1),banks,not export_first,textile_visual,workpiece,float(game.time),game.research[city.team].known)
 				city.textileElapsedV1=0.
 				if textile_changed:
 					DistrictContexts.restore(city)
@@ -3413,7 +3413,7 @@ func _process(delta: float) -> void:
 			refresh_research_options()
 			for event in research_events:
 				if int(event.team)!=0:continue
-				var name: String=Research.DATA.data.techs[event.id].name
+				var name: String=Research.translated(Research.DATA.data.techs[event.id].name)
 				update_status(("Avastusboonus: " if event.get("boost",false) else "Uuritud: ")+name)
 		research_refresh_clock += delta
 		if research_refresh_clock >= 1.0:
@@ -4546,7 +4546,7 @@ func refresh_research_options() -> void:
 	planned.append_array(r.queue)
 	for id in Research.DATA.data.techs:
 		if Research.tech_block({"known":planned},id) == "":
-			research_select.add_item(Research.DATA.data.techs[id].name)
+			research_select.add_item(Research.translated(Research.DATA.data.techs[id].name))
 			research_select.set_item_metadata(research_select.item_count-1,id)
 
 func begin_research() -> void:
@@ -4580,10 +4580,10 @@ func update_research_status() -> void:
 	else:
 		var tech: Dictionary = Research.DATA.data.techs[r.active]
 		var cost := Research.research_cost(game,tech)
-		research_label.text = "%s · %.1f / %.1f · %.1f p/min%s" % [tech.name,float(r.progress.get(r.active,0)),cost,Research.science_rate(game,0)," · peatatud" if r.paused else ""]
+		research_label.text = "%s · %.1f / %.1f · %.1f p/min%s" % [Research.translated(tech.name),float(r.progress.get(r.active,0)),cost,Research.science_rate(game,0)," · peatatud" if r.paused else ""]
 	if not r.queue.is_empty():
 		var names: Array[String]=[]
-		for id in r.queue:names.append(Research.DATA.data.techs[id].name)
+		for id in r.queue:names.append(Research.translated(Research.DATA.data.techs[id].name))
 		research_label.text+=" · Järjekord: "+", ".join(names)
 	if r.get("ageWait") is Dictionary:
 		var missing: Array[String]=[]

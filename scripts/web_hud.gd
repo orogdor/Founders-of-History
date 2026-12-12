@@ -196,10 +196,23 @@ func hotspot(name: String, description: String, action: Callable) -> void:
 
 func circular_texture(radius: float) -> ShaderMaterial:
 	var shader:=Shader.new()
-	shader.code="shader_type canvas_item; uniform float radius; void fragment(){ if (distance(UV,vec2(0.5))>radius) discard; }"
+	shader.code="shader_type canvas_item; uniform float radius; uniform vec4 cell=vec4(0.,0.,1.,1.); void fragment(){ if (distance((UV-cell.xy)/cell.zw,vec2(0.5))>radius) discard; }"
 	var material:=ShaderMaterial.new()
 	material.shader=shader;material.set_shader_parameter("radius",radius)
 	return material
+
+# Atlas regions and the original standalone paintings use different UVs.
+# Keep the circular clip in button space for both.
+func research_portrait(button:TextureButton,id:String)->void:
+	var portrait:=ResearchScreen.Catalog.art(id)
+	var cell:=Vector4(0,0,1,1)
+	if portrait is AtlasTexture:
+		var texture_size:Vector2=portrait.atlas.get_size()
+		var origin:Vector2=portrait.region.position/texture_size
+		var extent:Vector2=portrait.region.size/texture_size
+		cell=Vector4(origin.x,origin.y,extent.x,extent.y)
+	button.texture_normal=portrait if portrait!=null else art("ui-art-v263_cmd_research")
+	button.material.set_shader_parameter("cell",cell)
 
 func build_hud() -> void:
 	picture("header","ui-art-v302_header")
@@ -247,7 +260,7 @@ func build_hud() -> void:
 	var queue_mask:=circular_texture(0.43)
 	for i in 4:
 		var slot:=image_button("research_queue_"+str(i),"ui-art-v263_cmd_research","Uurimiste järjekord %d: vaba koht" % (i+1),open_research)
-		slot.material=queue_mask
+		slot.material=queue_mask.duplicate()
 		var plus:=Label.new();plus.text="+";plus.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;plus.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 		plus.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);plus.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		plus.add_theme_color_override("font_color",Color("f5d790"));plus.add_theme_color_override("font_shadow_color",Color.BLACK);plus.add_theme_constant_override("shadow_offset_y",1)
@@ -856,24 +869,20 @@ func _process(delta: float) -> void:
 	labels.clock.text="K%d · %02d:%02d" % [1+minutes/60,(8+minutes/60)%24,minutes%60]
 	var research: Dictionary=host.game.research[0]
 	var active: String=str(research.get("active",""))
-	labels.research_name.text=str(ResearchRules.DATA.data.techs.get(active,{}).get("name","Vali uurimus"))
 	var queue: Array=research.get("queue",[])
-	var stamp: String=active+":"+str(queue)
+	var stamp: String=active+":"+str(queue)+TranslationServer.get_locale()
 	if stamp!=last_research_art:
 		last_research_art=stamp
-		var tech_path: String=UI+"tech/"+active+".webp"
-		var icon: TextureButton=elements.research_icon
-		var selected_path: String=tech_path if ResourceLoader.exists(tech_path) else UI+"ui-art-v263_cmd_research.webp"
-		if icon.texture_normal.resource_path != selected_path:icon.texture_normal=load(selected_path)
+		labels.research_name.text=ResearchScreen.Catalog.title(active) if ResearchRules.DATA.data.techs.has(active) else tr("Choose a topic")
+		research_portrait(elements.research_icon,active)
+		elements.research_icon.tooltip_text=labels.research_name.text
 		for i in 4:
 			var button: TextureButton=elements["research_queue_"+str(i)]
 			var id: String=str(queue[i]) if i<queue.size() else ""
-			var path: String=UI+"tech/"+id+".webp"
-			var next_path: String=path if not id.is_empty() and ResourceLoader.exists(path) else UI+"ui-art-v263_cmd_research.webp"
-			if button.texture_normal.resource_path != next_path:button.texture_normal=load(next_path)
+			research_portrait(button,id)
 			button.self_modulate=Color(1,1,1,0.65) if id.is_empty() else Color.WHITE
 			var plus: Label=elements["research_queue_plus_"+str(i)];plus.visible=id.is_empty()
-			button.tooltip_text=("Järjekorras %d: %s" % [i+1,str(ResearchRules.DATA.data.techs.get(id,{}).get("name",id))]) if not id.is_empty() else "Uurimiste järjekord %d: vaba koht\nKlõpsa ja vali järgmine uurimus" % (i+1)
+			button.tooltip_text=tr("Queued #%d")%(i+1)+" · "+ResearchScreen.Catalog.title(id) if not id.is_empty() else tr("Free research slot")+" · "+tr("Choose a topic")
 	var progress: ProgressBar=elements.research_progress
 	var tech: Dictionary=ResearchRules.DATA.data.techs.get(active,{})
 	progress.value=100.0*float(research.progress.get(active,0))/maxf(1.0,ResearchRules.research_cost(host.game,tech)) if not tech.is_empty() else 0

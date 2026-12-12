@@ -1,0 +1,1412 @@
+msgid ""
+msgstr ""
+"Language: en\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgctxt "Research"
+msgid "Akadeemia"
+msgstr "Academy"
+
+msgctxt "Research"
+msgid "Algusmaja · 3 töölist"
+msgstr "Town hall"
+
+msgctxt "Research"
+msgid "Anodeeritud metall"
+msgstr "Anodised metal"
+
+msgctxt "Research"
+msgid "Antiikne heiterelvastus"
+msgstr "Ancient artillery"
+
+msgctxt "Research"
+msgid "Arkebuusid ja musketid"
+msgstr "Firearms"
+
+msgctxt "Research"
+msgid "Arkebuusimees"
+msgstr "Arquebusier"
+
+msgctxt "Research"
+msgid "Arvutamine ja mõõtmine"
+msgstr "Counting and measurement"
+
+msgctxt "Research"
+msgid "Arvutustehnika"
+msgstr "Computing"
+
+msgctxt "Research"
+msgid "Aurumasin"
+msgstr "Steam engine"
+
+msgctxt "Research"
+msgid "Autotehas"
+msgstr "Car factory"
+
+msgctxt "Research"
+msgid "Avastaja"
+msgstr "Scout"
+
+msgctxt "Research"
+msgid "Black pepper"
+msgstr "Pepper"
+
+msgctxt "Research"
+msgid "Cane sugar"
+msgstr "Sugar"
+
+msgctxt "Research"
+msgid "Dünamiidiga kaevandamine"
+msgstr "Industrial mining"
+
+msgctxt "Research"
+msgid "Egeuse sinine"
+msgstr "Aegean blue"
+
+msgctxt "Research"
+msgid "Ehted"
+msgstr "Jewelry"
+
+msgctxt "Research"
+msgid "Elamu"
+msgstr "House"
+
+msgctxt "Research"
+msgid "Elektrienergia"
+msgstr "Power"
+
+msgctxt "Research"
+msgid "Elektrijaam"
+msgstr "Power station"
+
+msgctxt "Research"
+msgid "Elektritootmine ja elektrivõrk"
+msgstr "Electricity"
+
+msgctxt "Research"
+msgid "Elektritootmise ja elektroonika alused"
+msgstr "Principles of electricity and electronics"
+
+msgctxt "Research"
+msgid "Elektromagnetism"
+msgstr "Electromagnetism"
+
+msgctxt "Research"
+msgid "Elektroonika"
+msgstr "Electronics"
+
+msgctxt "Research"
+msgid "Elektroonikatehas"
+msgstr "Electronics factory"
+
+msgctxt "Research"
+msgid "Filosoofia ja teaduste korraldus"
+msgstr "Philosophy"
+
+msgctxt "Research"
+msgid "Gildimaja"
+msgstr "Guildhall"
+
+msgctxt "Research"
+msgid "Hammasülekandega maagitõstukid"
+msgstr "Powered hoists"
+
+msgctxt "Research"
+msgid "Hazelnuts"
+msgstr "Nuts"
+
+msgctxt "Research"
+msgid "Heiteodamees"
+msgstr "Javelin thrower"
+
+msgctxt "Research"
+msgid "Hellebardimees"
+msgstr "Halberdier"
+
+msgctxt "Research"
+msgid "Hobujõul kaevandusvints"
+msgstr "Horse windlass"
+
+msgctxt "Research"
+msgid "Horisontaalne laudis"
+msgstr "Horizontal cladding"
+
+msgctxt "Research"
+msgid "Jahimehe onn"
+msgstr "Hunter’s hut"
+
+msgctxt "Research"
+msgid "Jahipidamine"
+msgstr "Hunting"
+
+msgctxt "Research"
+msgid "Jahu"
+msgstr "Flour"
+
+msgctxt "Research"
+msgid "Juust"
+msgstr "Cheese"
+
+msgctxt "Research"
+msgid "Juustukoda"
+msgstr "Cheese dairy"
+
+msgctxt "Research"
+msgid "Juveliir"
+msgstr "Jeweller"
+
+msgctxt "Research"
+msgid "Kaetud rammid ja piiramistornid"
+msgstr "Early siege engineering"
+
+msgctxt "Research"
+msgid "Kaev"
+msgstr "Well"
+
+msgctxt "Research"
+msgid "Kaevandamise andurjuhtimine"
+msgstr "Automated mining"
+
+msgctxt "Research"
+msgid "Kaevanduse kuivenduskäigud"
+msgstr "Mine drainage"
+
+msgctxt "Research"
+msgid "Kaevud ja veevarustus"
+msgstr "Wells and water"
+
+msgctxt "Research"
+msgid "Kakao"
+msgstr "Cocoa"
+
+msgctxt "Research"
+msgid "Kakaoistandus"
+msgstr "Cocoa farm"
+
+msgctxt "Research"
+msgid "Kala"
+msgstr "Fish"
+
+msgctxt "Research"
+msgid "Kalamehe onn"
+msgstr "Fishing hut"
+
+msgctxt "Research"
+msgid "Kalapüük"
+msgstr "Fishing"
+
+msgctxt "Research"
+msgid "Kangakoda"
+msgstr "Weaving workshop"
+
+msgctxt "Research"
+msgid "Katapult"
+msgstr "Catapult"
+
+msgctxt "Research"
+msgid "Katsekeemia"
+msgstr "Experimental chemistry"
+
+msgctxt "Research"
+msgid "Katsemeetod ja loodusteadused"
+msgstr "Experimental science"
+
+msgctxt "Research"
+msgid "Katusekate"
+msgstr "Roof membrane"
+
+msgctxt "Research"
+msgid "Kaubahoov"
+msgstr "Trade yard"
+
+msgctxt "Research"
+msgid "Kaubateed"
+msgstr "Trade roads"
+
+msgctxt "Research"
+msgid "Kaubavahetuspunkt"
+msgstr "Trading post"
+
+msgctxt "Research"
+msgid "Kaugsõidupurjetamine"
+msgstr "Ocean sailing"
+
+msgctxt "Research"
+msgid "Kaupmehemaja"
+msgstr "Merchant house"
+
+msgctxt "Research"
+msgid "Kautšuk"
+msgstr "Rubber"
+
+msgctxt "Research"
+msgid "Kautšukiistandus"
+msgstr "Rubber plantation"
+
+msgctxt "Research"
+msgid "Keraamika"
+msgstr "Pottery"
+
+msgctxt "Research"
+msgid "Keskaegne kivimüür"
+msgstr "Medieval masonry"
+
+msgctxt "Research"
+msgid "Keskaegne ristvibuvägi"
+msgstr "Crossbows"
+
+msgctxt "Research"
+msgid "Keskaegne soomussepatöö"
+msgstr "Armour craft"
+
+msgctxt "Research"
+msgid "Keskaegne ühiskonnakorraldus"
+msgstr "Medieval society"
+
+msgctxt "Research"
+msgid "Keskharidus"
+msgstr "Secondary education"
+
+msgctxt "Research"
+msgid "Keskkool"
+msgstr "High school"
+
+msgctxt "Research"
+msgid "Kiltkivi"
+msgstr "Slate"
+
+msgctxt "Research"
+msgid "Kirik"
+msgstr "Chapel"
+
+msgctxt "Research"
+msgid "Kirjakunst"
+msgstr "Writing"
+
+msgctxt "Research"
+msgid "Kirjutuskoda"
+msgstr "Scriptorium"
+
+msgctxt "Research"
+msgid "Kivi"
+msgstr "Stone"
+
+msgctxt "Research"
+msgid "Kiviaja töökojad"
+msgstr "Stone workshops"
+
+msgctxt "Research"
+msgid "Kivikiilud"
+msgstr "Stone wedges"
+
+msgctxt "Research"
+msgid "Kivikirvemehed"
+msgstr "Axemen"
+
+msgctxt "Research"
+msgid "Kivimosaiik"
+msgstr "Stone mosaic"
+
+msgctxt "Research"
+msgid "Kivimurd"
+msgstr "Quarry"
+
+msgctxt "Research"
+msgid "Kiviraiduri töökoda"
+msgstr "Stonecutter"
+
+msgctxt "Research"
+msgid "Kivist kaitsetorn"
+msgstr "Stone tower"
+
+msgctxt "Research"
+msgid "Kivist kindlustused"
+msgstr "Stone fortifications"
+
+msgctxt "Research"
+msgid "Kivitahumine"
+msgstr "Masonry"
+
+msgctxt "Research"
+msgid "Kivitööriistad"
+msgstr "Stone tools"
+
+msgctxt "Research"
+msgid "Kiviviskajad"
+msgstr "Slingers"
+
+msgctxt "Research"
+msgid "Klooster"
+msgstr "Monastery"
+
+msgctxt "Research"
+msgid "Kloostrid ja käsikirjakultuur"
+msgstr "Monasticism"
+
+msgctxt "Research"
+msgid "Kohalik värvaine"
+msgstr "Cloth pigment"
+
+msgctxt "Research"
+msgid "Kohv"
+msgstr "Coffee"
+
+msgctxt "Research"
+msgid "Kohviistandus"
+msgstr "Coffee plantation"
+
+msgctxt "Research"
+msgid "Kolmeväljasüsteem"
+msgstr "Three-field rotation"
+
+msgctxt "Research"
+msgid "Koordineeritud seemnekasvatus"
+msgstr "Seed selection"
+
+msgctxt "Research"
+msgid "Korraldatud ravitöö"
+msgstr "Organised medicine"
+
+msgctxt "Research"
+msgid "Kuld"
+msgstr "Gold"
+
+msgctxt "Research"
+msgid "Kuulipildujameeskond"
+msgstr "Machine gun crew"
+
+msgctxt "Research"
+msgid "Käsijahvatus ja leivategu"
+msgstr "Milling and baking"
+
+msgctxt "Research"
+msgid "Käsitöögildid"
+msgstr "Craft guilds"
+
+msgctxt "Research"
+msgid "Käsiveski"
+msgstr "Hand mill"
+
+msgctxt "Research"
+msgid "Kõrge kivivall"
+msgstr "High stone wall"
+
+msgctxt "Research"
+msgid "Kõrts"
+msgstr "Inn"
+
+msgctxt "Research"
+msgid "Köögiviljaaed"
+msgstr "Vegetable garden"
+
+msgctxt "Research"
+msgid "Köögiviljad"
+msgstr "Vegetables"
+
+msgctxt "Research"
+msgid "Külanõukogud"
+msgstr "Village councils"
+
+msgctxt "Research"
+msgid "Kürassiir"
+msgstr "Cuirassier"
+
+msgctxt "Research"
+msgid "Kütus"
+msgstr "Fuel"
+
+msgctxt "Research"
+msgid "Laineplekk"
+msgstr "Corrugated iron"
+
+msgctxt "Research"
+msgid "Lauad"
+msgstr "Plank"
+
+msgctxt "Research"
+msgid "Lennundus"
+msgstr "Aviation"
+
+msgctxt "Research"
+msgid "Lennuväli"
+msgstr "Airfield"
+
+msgctxt "Research"
+msgid "Liha"
+msgstr "Meat"
+
+msgctxt "Research"
+msgid "Liivakiviplaat"
+msgstr "Sandstone slab"
+
+msgctxt "Research"
+msgid "Lina"
+msgstr "Flax"
+
+msgctxt "Research"
+msgid "Linane kangas"
+msgstr "Cloth"
+
+msgctxt "Research"
+msgid "Linapõld"
+msgstr "Flax field"
+
+msgctxt "Research"
+msgid "Linna kaitsjad"
+msgstr "City guards"
+
+msgctxt "Research"
+msgid "Linnade kindlustamine"
+msgstr "City fortifications"
+
+msgctxt "Research"
+msgid "Linnakaubandus"
+msgstr "Urban trade"
+
+msgctxt "Research"
+msgid "Linnakool"
+msgstr "Town school"
+
+msgctxt "Research"
+msgid "Linnaturg ja kaubandus"
+msgstr "Markets and trade"
+
+msgctxt "Research"
+msgid "Linnus ja peatorn"
+msgstr "Keep"
+
+msgctxt "Research"
+msgid "Linnuseehitus"
+msgstr "Castle building"
+
+msgctxt "Research"
+msgid "Loomade kodustamine"
+msgstr "Animal husbandry"
+
+msgctxt "Research"
+msgid "Loomafarm"
+msgstr "Pasture"
+
+msgctxt "Research"
+msgid "Lubjatud sõrestik"
+msgstr "Limewashed timber frame"
+
+msgctxt "Research"
+msgid "Lugemine ja kirjaoskus"
+msgstr "Literacy"
+
+msgctxt "Research"
+msgid "Lõhestatud puitsindel"
+msgstr "Split shingles"
+
+msgctxt "Research"
+msgid "Maagi tõstekorvid"
+msgstr "Ore baskets"
+
+msgctxt "Research"
+msgid "Maak"
+msgstr "Ore"
+
+msgctxt "Research"
+msgid "Maalitud friis"
+msgstr "Painted frieze"
+
+msgctxt "Research"
+msgid "Maamõõtmine"
+msgstr "Land surveying"
+
+msgctxt "Research"
+msgid "Madal kivivall"
+msgstr "Low stone wall"
+
+msgctxt "Research"
+msgid "Madarapunane puit"
+msgstr "Madder-red timber"
+
+msgctxt "Research"
+msgid "Malm"
+msgstr "Cast iron"
+
+msgctxt "Research"
+msgid "Marjad"
+msgstr "Berries"
+
+msgctxt "Research"
+msgid "Masinad"
+msgstr "Machines"
+
+msgctxt "Research"
+msgid "Masinatehas"
+msgstr "Engine works"
+
+msgctxt "Research"
+msgid "Masintootmine ja tööstuskorraldus"
+msgstr "Industrialisation"
+
+msgctxt "Research"
+msgid "Materjaliladu"
+msgstr "Warehouse"
+
+msgctxt "Research"
+msgid "Mehaanika ja hammasülekanded"
+msgstr "Mechanics"
+
+msgctxt "Research"
+msgid "Mehaaniline viljalõikaja"
+msgstr "Mechanical reaper"
+
+msgctxt "Research"
+msgid "Mehhaniseeritud kaevanduskombainid"
+msgstr "Mechanical cutters"
+
+msgctxt "Research"
+msgid "Mehhanismid ja hammasülekanded"
+msgstr "Machinery and gears"
+
+msgctxt "Research"
+msgid "Meistrite ehituskunst"
+msgstr "Master builders"
+
+msgctxt "Research"
+msgid "Meistritöökoda"
+msgstr "Master workshop"
+
+msgctxt "Research"
+msgid "Metsade teadlik majandamine"
+msgstr "Forestry"
+
+msgctxt "Research"
+msgid "Metsamaja"
+msgstr "Woodcutter"
+
+msgctxt "Research"
+msgid "Metsniku maja"
+msgstr "Forester"
+
+msgctxt "Research"
+msgid "Mineraalväetised"
+msgstr "Mineral fertilisers"
+
+msgctxt "Research"
+msgid "Moodne jalavägi"
+msgstr "Modern infantry"
+
+msgctxt "Research"
+msgid "Moodne teadus ja uurimislaborid"
+msgstr "Modern science"
+
+msgctxt "Research"
+msgid "Moodsa riigi taristu"
+msgstr "Modern infrastructure"
+
+msgctxt "Research"
+msgid "Motoriseeritud jalavägi"
+msgstr "Motorised infantry"
+
+msgctxt "Research"
+msgid "Musketärid"
+msgstr "Musketeers"
+
+msgctxt "Research"
+msgid "Mükeene suurkivi"
+msgstr "Mycenaean stone"
+
+msgctxt "Research"
+msgid "Müürilõhkuja"
+msgstr "Ram"
+
+msgctxt "Research"
+msgid "Nafta"
+msgstr "Oil"
+
+msgctxt "Research"
+msgid "Nafta rafineerimine"
+msgstr "Oil refining"
+
+msgctxt "Research"
+msgid "Naftapuurauk"
+msgstr "Oil well"
+
+msgctxt "Research"
+msgid "Naftapuurimine"
+msgstr "Oil drilling"
+
+msgctxt "Research"
+msgid "Niisutatavad luhaniidud"
+msgstr "Water meadows"
+
+msgctxt "Research"
+msgid "Nöörid ja köied"
+msgstr "Cordage"
+
+msgctxt "Research"
+msgid "Paadisild / sadamakai"
+msgstr "Landing stage"
+
+msgctxt "Research"
+msgid "Paber"
+msgstr "Paper"
+
+msgctxt "Research"
+msgid "Pagariäri"
+msgstr "Bakery"
+
+msgctxt "Research"
+msgid "Parfüüm"
+msgstr "Perfume"
+
+msgctxt "Research"
+msgid "Parfüümikoda"
+msgstr "Perfumery"
+
+msgctxt "Research"
+msgid "Pargitud nahk"
+msgstr "Tanned hide"
+
+msgctxt "Research"
+msgid "Parkimiskoda"
+msgstr "Tannery"
+
+msgctxt "Research"
+msgid "Piigimees"
+msgstr "Pikeman"
+
+msgctxt "Research"
+msgid "Piiramistorn"
+msgstr "Siege tower"
+
+msgctxt "Research"
+msgid "Piiramistöökoda"
+msgstr "Siege workshop"
+
+msgctxt "Research"
+msgid "Polütehnikum"
+msgstr "Polytechnic"
+
+msgctxt "Research"
+msgid "Pompei punane"
+msgstr "Pompeian red"
+
+msgctxt "Research"
+msgid "Pottsepatöökoda"
+msgstr "Pottery kiln"
+
+msgctxt "Research"
+msgid "Present"
+msgstr "Canvas"
+
+msgctxt "Research"
+msgid "Pronks"
+msgstr "Bronze"
+
+msgctxt "Research"
+msgid "Pronksiaja vibukütt"
+msgstr "Bronze archer"
+
+msgctxt "Research"
+msgid "Pronksisulatus"
+msgstr "Bronze foundry"
+
+msgctxt "Research"
+msgid "Pronkskirvemees"
+msgstr "Bronze axeman"
+
+msgctxt "Research"
+msgid "Pronksodamees"
+msgstr "Bronze spearman"
+
+msgctxt "Research"
+msgid "Pronkspeitlid"
+msgstr "Bronze chisels"
+
+msgctxt "Research"
+msgid "Pronksriistad ja ehitus"
+msgstr "Bronze crafts"
+
+msgctxt "Research"
+msgid "Puidust kaitserajatised"
+msgstr "Timber fortifications"
+
+msgctxt "Research"
+msgid "Puidust külavärav"
+msgstr "Wooden gate"
+
+msgctxt "Research"
+msgid "Puit"
+msgstr "Wood"
+
+msgctxt "Research"
+msgid "Puitvall"
+msgstr "Palisade"
+
+msgctxt "Research"
+msgid "Punane maalitud puit"
+msgstr "Painted red timber"
+
+msgctxt "Research"
+msgid "Puuodamehed"
+msgstr "Spearmen"
+
+msgctxt "Research"
+msgid "Puusepatöö alused"
+msgstr "Woodworking"
+
+msgctxt "Research"
+msgid "Puusepatöökoda"
+msgstr "Carpenter"
+
+msgctxt "Research"
+msgid "Puuviljad"
+msgstr "Fruit"
+
+msgctxt "Research"
+msgid "Põld · lohista ala"
+msgstr "Field"
+
+msgctxt "Research"
+msgid "Põldude kanalid"
+msgstr "Field channels"
+
+msgctxt "Research"
+msgid "Põldude kanalniisutus"
+msgstr "Canal irrigation"
+
+msgctxt "Research"
+msgid "Põlluharimine"
+msgstr "Agriculture"
+
+msgctxt "Research"
+msgid "Põllutalu · farmerihoone"
+msgstr "Farmstead"
+
+msgctxt "Research"
+msgid "Püsiasustus ja kogukonnakorraldus"
+msgstr "Settlements"
+
+msgctxt "Research"
+msgid "Püssimehed"
+msgstr "Riflemen"
+
+msgctxt "Research"
+msgid "Püssirohi"
+msgstr "Gunpowder"
+
+msgctxt "Research"
+msgid "Püssirohu alused"
+msgstr "Gunpowder"
+
+msgctxt "Research"
+msgid "Püssirohuveski"
+msgstr "Powder mill"
+
+msgctxt "Research"
+msgid "Püünised ja kalavõrgud"
+msgstr "Traps and nets"
+
+msgctxt "Research"
+msgid "Raamatukogu"
+msgstr "Library"
+
+msgctxt "Research"
+msgid "Rafineerimistehas"
+msgstr "Refinery"
+
+msgctxt "Research"
+msgid "Rakisejäljega betoon"
+msgstr "Board-formed concrete"
+
+msgctxt "Research"
+msgid "Rannikulaevade ehitus"
+msgstr "Coastal shipbuilding"
+
+msgctxt "Research"
+msgid "Rannikunavigatsioon"
+msgstr "Coastal navigation"
+
+msgctxt "Research"
+msgid "Raske hõlmader"
+msgstr "Heavy plough"
+
+msgctxt "Research"
+msgid "Raskeratsavägi"
+msgstr "Heavy cavalry"
+
+msgctxt "Research"
+msgid "Ratas ja veovankrid"
+msgstr "Wheels and carts"
+
+msgctxt "Research"
+msgid "Ratsalaskur"
+msgstr "Dragoon"
+
+msgctxt "Research"
+msgid "Ratsaväe väljaõpe"
+msgstr "Horsemanship"
+
+msgctxt "Research"
+msgid "Ratsavägi"
+msgstr "Cavalry"
+
+msgctxt "Research"
+msgid "Raua sepistamine"
+msgstr "Smithing"
+
+msgctxt "Research"
+msgid "Rauaaja vibukütt"
+msgstr "Iron Age archer"
+
+msgctxt "Research"
+msgid "Rauakaevandus"
+msgstr "Iron mine"
+
+msgctxt "Research"
+msgid "Rauast adratera"
+msgstr "Iron ploughshares"
+
+msgctxt "Research"
+msgid "Rauasulatus"
+msgstr "Smelter"
+
+msgctxt "Research"
+msgid "Rauasulatuse alused"
+msgstr "Iron working"
+
+msgctxt "Research"
+msgid "Raud"
+msgstr "Iron"
+
+msgctxt "Research"
+msgid "Raudkirkad"
+msgstr "Iron picks"
+
+msgctxt "Research"
+msgid "Raudmõõgamehed"
+msgstr "Swordsmen"
+
+msgctxt "Research"
+msgid "Raudriistad ja töökojad"
+msgstr "Iron crafts"
+
+msgctxt "Research"
+msgid "Raudteejaam"
+msgstr "Railway station"
+
+msgctxt "Research"
+msgid "Raudteetransport"
+msgstr "Railways"
+
+msgctxt "Research"
+msgid "Raudvikatid"
+msgstr "Iron scythes"
+
+msgctxt "Research"
+msgid "Ravitsejamaja"
+msgstr "Infirmary"
+
+msgctxt "Research"
+msgid "Relvad"
+msgstr "Weapons"
+
+msgctxt "Research"
+msgid "Relvasepp"
+msgstr "Smithy"
+
+msgctxt "Research"
+msgid "Renessanss"
+msgstr "Renaissance"
+
+msgctxt "Research"
+msgid "Ristvibude harjutusplats"
+msgstr "Crossbow range"
+
+msgctxt "Research"
+msgid "Ristvibumees"
+msgstr "Crossbowman"
+
+msgctxt "Research"
+msgid "Rivijalavägi"
+msgstr "Line infantry"
+
+msgctxt "Research"
+msgid "Rooma ajastu kõrts"
+msgstr "Taberna"
+
+msgctxt "Research"
+msgid "Rooma katusekivi"
+msgstr "Roman roof tile"
+
+msgctxt "Research"
+msgid "Rooma krohv"
+msgstr "Roman plaster"
+
+msgctxt "Research"
+msgid "Rooma õhuke tellis"
+msgstr "Roman brick"
+
+msgctxt "Research"
+msgid "Rätsepa maja"
+msgstr "Tailor"
+
+msgctxt "Research"
+msgid "Rüütel"
+msgstr "Knight"
+
+msgctxt "Research"
+msgid "Rüütlivägi"
+msgstr "Knighthood"
+
+msgctxt "Research"
+msgid "Sadama tellis"
+msgstr "Harbour brick"
+
+msgctxt "Research"
+msgid "Sadamalaudis"
+msgstr "Harbour planks"
+
+msgctxt "Research"
+msgid "Salpeeter"
+msgstr "Saltpeter"
+
+msgctxt "Research"
+msgid "Salpeetritöökoda"
+msgstr "Saltpetre works"
+
+msgctxt "Research"
+msgid "Sarvkirkad"
+msgstr "Antler picks"
+
+msgctxt "Research"
+msgid "Savi"
+msgstr "Clay"
+
+msgctxt "Research"
+msgid "Savitöö ja keraamika"
+msgstr "Pottery"
+
+msgctxt "Research"
+msgid "Savivõtukoht"
+msgstr "Clay pit"
+
+msgctxt "Research"
+msgid "Seedripuit"
+msgstr "Cedar"
+
+msgctxt "Research"
+msgid "Shipyard"
+msgstr "Harbour"
+
+msgctxt "Research"
+msgid "Siid"
+msgstr "Silk"
+
+msgctxt "Research"
+msgid "Siidikasvandus"
+msgstr "Silk farm"
+
+msgctxt "Research"
+msgid "Siidikudumiskoda"
+msgstr "Silk weaver"
+
+msgctxt "Research"
+msgid "Siidkangas"
+msgstr "Silkcloth"
+
+msgctxt "Research"
+msgid "Sild"
+msgstr "Bridge"
+
+msgctxt "Research"
+msgid "Sillaehitus"
+msgstr "Bridges"
+
+msgctxt "Research"
+msgid "Sinakashall värvitud laudis"
+msgstr "Blue-grey boards"
+
+msgctxt "Research"
+msgid "Sisepõlemismootor"
+msgstr "Combustion engine"
+
+msgctxt "Research"
+msgid "Soe lubikrohv"
+msgstr "Warm lime plaster"
+
+msgctxt "Research"
+msgid "Soomustatud jalaväelane"
+msgstr "Man-at-arms"
+
+msgctxt "Research"
+msgid "Soomustöökoda"
+msgstr "Armour workshop"
+
+msgctxt "Research"
+msgid "Sugarcane"
+msgstr "Cane"
+
+msgctxt "Research"
+msgid "Suruõhupuurid"
+msgstr "Pneumatic drills"
+
+msgctxt "Research"
+msgid "Sõdalaste laager"
+msgstr "Barracks"
+
+msgctxt "Research"
+msgid "Sõdalaste väljaõpe"
+msgstr "Warrior training"
+
+msgctxt "Research"
+msgid "Sõidukid"
+msgstr "Vehicles"
+
+msgctxt "Research"
+msgid "Sõjalaev"
+msgstr "Warship"
+
+msgctxt "Research"
+msgid "Sõjavanker"
+msgstr "Chariot"
+
+msgctxt "Research"
+msgid "Sõnnikuga väetamine"
+msgstr "Manuring"
+
+msgctxt "Research"
+msgid "Söepõletaja"
+msgstr "Charcoal burner"
+
+msgctxt "Research"
+msgid "Süsi"
+msgstr "Coal"
+
+msgctxt "Research"
+msgid "Tahmunud tellis"
+msgstr "Soot-stained brick"
+
+msgctxt "Research"
+msgid "Tahutud kivi"
+msgstr "Cutstone"
+
+msgctxt "Research"
+msgid "Taimne kiud"
+msgstr "Cloth fiber"
+
+msgctxt "Research"
+msgid "Tall"
+msgstr "Stable"
+
+msgctxt "Research"
+msgid "Tankitõrjerühm"
+msgstr "Anti-tank squad"
+
+msgctxt "Research"
+msgid "Teedeehitus"
+msgstr "Road building"
+
+msgctxt "Research"
+msgid "Teemeistrite töökoda"
+msgstr "Road depot"
+
+msgctxt "Research"
+msgid "Tehniline kõrgharidus"
+msgstr "Technical colleges"
+
+msgctxt "Research"
+msgid "Teras"
+msgstr "Steel"
+
+msgctxt "Research"
+msgid "Terase masstootmine"
+msgstr "Steelmaking"
+
+msgctxt "Research"
+msgid "Terasevabrik"
+msgstr "Steelworks"
+
+msgctxt "Research"
+msgid "Teraviljatoit"
+msgstr "Bread"
+
+msgctxt "Research"
+msgid "Tina"
+msgstr "Tin"
+
+msgctxt "Research"
+msgid "Tinaga legeerimine ja pronksivalu"
+msgstr "Bronze casting"
+
+msgctxt "Research"
+msgid "Tinakaevandus"
+msgstr "Tin mine"
+
+msgctxt "Research"
+msgid "Toestatud süvašahtid"
+msgstr "Shaft timbering"
+
+msgctxt "Research"
+msgid "Toidukelder"
+msgstr "Cellar"
+
+msgctxt "Research"
+msgid "Toidukeldrid"
+msgstr "Cellaring"
+
+msgctxt "Research"
+msgid "Toidutootmise automatiseerimine"
+msgstr "Food automation"
+
+msgctxt "Research"
+msgid "Toornahk"
+msgstr "Raw hide"
+
+msgctxt "Research"
+msgid "Toorvill"
+msgstr "Raw wool"
+
+msgctxt "Research"
+msgid "Tornikaitsja"
+msgstr "Tower guard"
+
+msgctxt "Research"
+msgid "Transpordilaev"
+msgstr "Transport ship"
+
+msgctxt "Research"
+msgid "Travertiin"
+msgstr "Travertine"
+
+msgctxt "Research"
+msgid "Trükikoda"
+msgstr "Print shop"
+
+msgctxt "Research"
+msgid "Trükipress ja liikuvad trükitüübid"
+msgstr "Printing press"
+
+msgctxt "Research"
+msgid "Tugevdatud müür, eraldi purustatavad väravad"
+msgstr "Urban defences"
+
+msgctxt "Research"
+msgid "Tule kasutamine ja põletamine"
+msgstr "Fire and kiln work"
+
+msgctxt "Research"
+msgid "Tule kasutamine ja põletus"
+msgstr "Fire and firing"
+
+msgctxt "Research"
+msgid "Tulekivisirbid"
+msgstr "Flint sickles"
+
+msgctxt "Research"
+msgid "Tume fassaadipaneel"
+msgstr "Dark cladding"
+
+msgctxt "Research"
+msgid "Tume viikingilaudis"
+msgstr "Dark Nordic planking"
+
+msgctxt "Research"
+msgid "Turg"
+msgstr "Market"
+
+msgctxt "Research"
+msgid "Tuuleveski"
+msgstr "Windmill"
+
+msgctxt "Research"
+msgid "Tuuleveskid"
+msgstr "Windmills"
+
+msgctxt "Research"
+msgid "Tähetorn"
+msgstr "Observatory"
+
+msgctxt "Research"
+msgid "Täiustatud piiramisrelvad"
+msgstr "Siege engineering"
+
+msgctxt "Research"
+msgid "Täiustatud rauasulatus"
+msgstr "Iron smelting"
+
+msgctxt "Research"
+msgid "Täppisastronoomia"
+msgstr "Astronomy"
+
+msgctxt "Research"
+msgid "Täppisviljelus ja juhitav niisutus"
+msgstr "Precision farming"
+
+msgctxt "Research"
+msgid "Uurimislabor"
+msgstr "Research lab"
+
+msgctxt "Research"
+msgid "Vabrikutellis"
+msgstr "Mill brick"
+
+msgctxt "Research"
+msgid "Vahitorn"
+msgstr "Watchtower"
+
+msgctxt "Research"
+msgid "Vankrid"
+msgstr "Carts"
+
+msgctxt "Research"
+msgid "Vankritöökoda"
+msgstr "Cartwright"
+
+msgctxt "Research"
+msgid "Varajane ratsavägi (vana üksus)"
+msgstr "Early cavalry"
+
+msgctxt "Research"
+msgid "Varane kiviviskemasin"
+msgstr "Early catapult"
+
+msgctxt "Research"
+msgid "Varude säilitamine"
+msgstr "Storage"
+
+msgctxt "Research"
+msgid "Vasekaevandus"
+msgstr "Copper mine"
+
+msgctxt "Research"
+msgid "Vasemaagi tundmine"
+msgstr "Copper ore"
+
+msgctxt "Research"
+msgid "Vasesulatus ja vaseaja ülemineku tehnika"
+msgstr "Copper smelting and early metalworking"
+
+msgctxt "Research"
+msgid "Vasesulatus — vaseaja üleminek"
+msgstr "Copper smelting"
+
+msgctxt "Research"
+msgid "Vask"
+msgstr "Copper"
+
+msgctxt "Research"
+msgid "Vesi"
+msgstr "Water"
+
+msgctxt "Research"
+msgid "Vesirattaga kaevanduspumbad"
+msgstr "Waterwheel pumps"
+
+msgctxt "Research"
+msgid "Vesiveski"
+msgstr "Watermill"
+
+msgctxt "Research"
+msgid "Vesiveskid"
+msgstr "Watermills"
+
+msgctxt "Research"
+msgid "Vibude valmistamine"
+msgstr "Archery"
+
+msgctxt "Research"
+msgid "Vibukütid"
+msgstr "Archers"
+
+msgctxt "Research"
+msgid "Vibuküttide harjutusplats"
+msgstr "Archery range"
+
+msgctxt "Research"
+msgid "Vili"
+msgstr "Grain"
+
+msgctxt "Research"
+msgid "Viljaaidad"
+msgstr "Granaries"
+
+msgctxt "Research"
+msgid "Viljapuuaed"
+msgstr "Orchard"
+
+msgctxt "Research"
+msgid "Villane kangas"
+msgstr "Wool cloth"
+
+msgctxt "Research"
+msgid "Vintpüsside masstootmine"
+msgstr "Rifles"
+
+msgctxt "Research"
+msgid "Vintraudne suurtükk"
+msgstr "Industrial artillery"
+
+msgctxt "Research"
+msgid "Välisuurtükid"
+msgstr "Field artillery"
+
+msgctxt "Research"
+msgid "Välisuurtükk"
+msgstr "Field artillery"
+
+msgctxt "Research"
+msgid "Väravahoone"
+msgstr "Gatehouse"
+
+msgctxt "Research"
+msgid "Värvitaimeaed"
+msgstr "Dye garden"
+
+msgctxt "Research"
+msgid "Värvitaimed"
+msgstr "Dyes"
+
+msgctxt "Research"
+msgid "Vääriskivid"
+msgstr "Gems"
+
+msgctxt "Research"
+msgid "Vääriskivikaevandus"
+msgstr "Gem mine"
+
+msgctxt "Research"
+msgid "Vürtsiaed"
+msgstr "Spice garden"
+
+msgctxt "Research"
+msgid "Vürtsid"
+msgstr "Spices"
+
+msgctxt "Research"
+msgid "Õpetuse ja teadmiste edasiandmine"
+msgstr "Teaching"
+
+msgctxt "Research"
+msgid "Õpikoda"
+msgstr "Study"
+
+msgctxt "Research"
+msgid "Üldhariduskool"
+msgstr "Public school"
+
+msgctxt "Research"
+msgid "Üldine kooliharidus"
+msgstr "Public education"
+
+msgctxt "Research"
+msgid "Ülikool"
+msgstr "University"
+
+msgctxt "Research"
+msgid "Ülikoolid ja kõrgem haridus"
+msgstr "Universities"
+
+msgctxt "Research"
+msgid "Šokolaad"
+msgstr "Chocolate"
+
+msgctxt "Research"
+msgid "Šokolaadivabrik"
+msgstr "Chocolate factory"

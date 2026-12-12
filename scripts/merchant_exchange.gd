@@ -1,4 +1,5 @@
 extends RefCounted
+const ResearchEffects=preload("res://scripts/research_effects.gd")
 ## A trading family owns its stock, outstanding advances and the cargo in transit.
 ## WorldMerchants supplies the same movement, rest, access and sea rules as public freight.
 const Discoveries=preload("res://scripts/world_discoveries.gd")
@@ -7,6 +8,7 @@ const Economy=preload("res://scripts/economy_rules.gd")
 const Grid=preload("res://scripts/campaign_grid.gd")
 const Taxes=preload("res://scripts/trade_policy.gd")
 const MERCHANDISE:=["grapes","wine","milk","mead","honey","olives","olive_oil","pepper","ginger","cinnamon","cloves","tea","cotton","cotton_cloth","sugar","amber","silkcloth","tanned_hide","cocoa","chocolate","cacao_drink","nuts","bananas","dates","grain","fish","wood","stone","plank","flour","bread","clay","pottery","copper","tin","bronze","ore","coal","iron","weapons","cloth","wool_cloth","cheese","gems","jewelry","spices","carts"]
+const EXCHANGE_SITES:=["market","trading_post","merchant_house","trade_yard"]
 const VILLAGE_BASE:=1000000
 
 static func village_id(site:Dictionary)->int:
@@ -63,7 +65,7 @@ static func report(hub:Dictionary,service:String,amount:float)->void:
 static func owner(hub:Dictionary)->Dictionary:
 	return hub.get("familyAccounts",{}).get(str(hub.exchange.family),{})
 
-static func establish(w:Variant,hub:Dictionary,age:int)->bool:
+static func establish(w:Variant,hub:Dictionary,age:int,known:Array=[])->bool:
 	var merchant:Dictionary={}
 	var capacity:=0.
 	for b:Dictionary in w.buildings(hub):
@@ -71,7 +73,7 @@ static func establish(w:Variant,hub:Dictionary,age:int)->bool:
 		if b.type=="warehouse":capacity+=24.*float(b.get("fixtureOutput",1.))
 		if b.type=="trade_yard" and float(b.get("assigned",0))>=.25:capacity+=48.*float(b.get("fixtureOutput",1.))
 		if b.type=="merchant_house":capacity+=24.*float(b.get("fixtureOutput",1.))
-		if b.type in ["market","trading_post","merchant_house","trade_yard"] and b.has("ownerFamily") and float(b.get("assigned",0))>=.25:
+		if b.type in EXCHANGE_SITES and b.has("ownerFamily") and float(b.get("assigned",0))>=.25:
 			if merchant.is_empty() or b.type=="merchant_house":merchant=b
 	if age==0:return true
 	if merchant.is_empty():return false
@@ -92,7 +94,7 @@ static func establish(w:Variant,hub:Dictionary,age:int)->bool:
 		if advance+float(wallet.gold)<4. and age>0:return false
 		treasury.gold=float(treasury.get("gold",0))-advance;wallet.gold+=advance
 		hub.exchange={"family":family,"debt":advance,"stock":{},"basis":{},"ledger":{}}
-	hub.exchange.capacity=8.+capacity
+	hub.exchange.capacity=8.+capacity+ResearchEffects.storage(known)
 	return true
 
 static func partners(w:Variant,state:Dictionary,hub:Dictionary,age:int)->Array:
@@ -424,7 +426,9 @@ static func tick(w:Variant,state:Dictionary,path:Callable,cells:Array,dist:Packe
 	var hub:Dictionary=state.cities[index]
 	if hub.get("tradeDisabled",false):return
 	var age:=int(state.ages[hub.team])
-	if not establish(w,hub,age):return
+	var research:Array=state.get("research",[])
+	var known:Array=research[hub.team].known if int(hub.team)<research.size() else []
+	if not establish(w,hub,age,known):return
 	if state.shipments.any(func(c):return c.get("exchangeCity",-1)==hub.id):return
 	if int(hub.team)>0 and age>0 and float(state.time)>=float(hub.get("nextTollReview",0)):
 		var volume:=float(hub.exchange.ledger.get("traded",0))

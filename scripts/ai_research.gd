@@ -89,6 +89,28 @@ static func goals(state: Dictionary,team: int,coastal: bool) -> Array:
 	if coastal and (personality==2 or PERSONALITIES[personality][0] in research.known):urgent.append("fishing")
 	if age==0 and ("hunting" in research.known or (coastal and "fishing" in research.known)) and "woodworking" in research.known and "water" in research.known:urgent.append("fortifications")
 	if age>=1:urgent.append_array(["stone_fortifications","commerce","shipbuilding"])
+	# Use the new branches when there is a local beneficiary. Do not
+	# divert a young settlement from food or its first building materials.
+	if "settlement" in research.known and "agriculture" in research.known and "woodworking" in research.known:
+		var needs:={}
+		for city:Dictionary in state.cities:
+			if int(city.team)!=team:continue
+			for district:Dictionary in [city]+city.get("districts",{}).values():
+				for b:Dictionary in district.get("economy",{}).get("buildings",[]):
+					if b.get("virtual",false) or b.get("disabled",false):continue
+					needs[b.get("type","")]=true
+		var choices:=["frame_joints"]
+		if needs.has("tailor"):choices.append("hide_dressing")
+		if needs.has("story_circle"):choices.append("shared_stories")
+		if age>=1:
+			if needs.has("market"):choices.append("warehouse_tallies")
+			if needs.has("weaver"):choices.append("loom_weights")
+			if needs.has("vegetable_garden"):choices.append("garden_beds")
+			if needs.has("mason"):choices.append("fired_bricks")
+			if needs.has("house"):choices.append("courtyard_drains")
+		if age>=2:choices.append_array(["tenement_frames","market_stalls","stagecraft","dye_baths","orchard_grafting"])
+		for id:String in choices:
+			if Research.tech_block(research,id).is_empty():urgent.append(id)
 	var expanded:=expanded_order(order);urgent.append_array(expanded)
 	var result: Array=[]
 	var techs: Dictionary=Research.DATA.data.techs

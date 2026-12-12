@@ -1,0 +1,628 @@
+msgid ""
+msgstr ""
+"Language: et\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "%.1f research/min"
+msgstr "%.1f teadust/min"
+
+msgid "%.1f short"
+msgstr "puudu %.1f"
+
+msgid "%d/%d done  ·  %d%%"
+msgstr "Uuritud %d/%d  ·  %d%%"
+
+msgid "+%d%% national research"
+msgstr "+%d%% teadust kogu riigis"
+
+msgid "+%d%% production · %s"
+msgstr "+%d%% toodangut · %s"
+
+msgid "+%d%% work speed · %s"
+msgstr "+%d%% töökiirust · %s"
+
+msgid "A staffed theater adds 8% to local research. Each city receives the bonus once."
+msgstr "Töötav teater lisab linna teadustööle 8%. See boonus kehtib linnas ühe korra."
+
+msgid "A theater also needs a market. Staff it to host performances."
+msgstr "Teater vajab ka turgu. Etendusteks tuleb leida töötajad."
+
+msgid "A working Story Circle adds 6% to local research. The bonus applies once per city."
+msgstr "Töötav jutuplats lisab linna teadustööle 6%. See boonus kehtib linnas ühe korra."
+
+msgid "Add"
+msgstr "Lisa"
+
+msgid "Agricultural Science"
+msgstr "Põllumajandusteadus"
+
+msgid "All branches"
+msgstr "Kõik harud"
+
+msgid "Already received"
+msgstr "Boonus saadud"
+
+msgid "Aromatic oils"
+msgstr "Lõhnaõlid"
+
+msgid "Artillery Supply"
+msgstr "Suurtükiväe varustus"
+
+msgid "Automated Supply Chains"
+msgstr "Automaatsed tarneahelad"
+
+msgid "Available from the start"
+msgstr "Olemas algusest peale"
+
+msgid "Back"
+msgstr "Tagasi"
+
+msgid "Bamboo"
+msgstr "Bambus"
+
+msgid "Basic housing is available from the start. Timber joints improve building speed later."
+msgstr "Tavalise elamu saab ehitada kohe. Puittappide uurimine kiirendab ehitamist."
+
+msgid "Boarding"
+msgstr "Laudis"
+
+msgid "Brick"
+msgstr "Tellis"
+
+msgid "Brick kilns"
+msgstr "Telliseahjud"
+
+msgid "Bronze Age"
+msgstr "Pronksiaeg"
+
+msgid "Build inns, trade yards and merchant houses 12% faster."
+msgstr "Kõrtside, kaubahoovide ja kaupmehemajade ehitustöö kiireneb 12%."
+
+msgid "Builders assemble homes 8% faster. Materials and delivery times stay the same."
+msgstr "Ehitajad panevad elamuid kokku 8% kiiremini. Materjalikulu ja veoaeg säilivad."
+
+msgid "Buildings"
+msgstr "Hooned"
+
+msgid "Choose a topic"
+msgstr "Vali uurimus"
+
+msgid "Clay"
+msgstr "Savi"
+
+msgid "Clean assembly"
+msgstr "Puhas koosteliin"
+
+msgid "Close technology tree"
+msgstr "Sulge tehnoloogiapuu"
+
+msgid "Clothing"
+msgstr "Riietus"
+
+msgid "Coastal travel requires access to the sea."
+msgstr "Rannikusõit vajab pääsu merele."
+
+msgid "Cocoa farms, coffee farms and chocolate factories work 12% faster."
+msgstr "Kakao- ja kohviistanduste ning šokolaadivabrikute töö kiireneb 12%."
+
+msgid "Cocoa mills"
+msgstr "Kakaoveskid"
+
+msgid "Complete these buildings in your realm · %s"
+msgstr "Ehita oma riigis valmis %s"
+
+msgid "Completed"
+msgstr "Uuritud"
+
+msgid "Construction of homes, trading posts and markets gains 8% work speed."
+msgstr "Elamute, kaubavahetuspunktide ja turgude ehitustöö kiireneb 8%."
+
+msgid "Courtyard drainage"
+msgstr "Hoovide kuivendus"
+
+msgid "Crop Rotation"
+msgstr "Külvikord"
+
+msgid "Current research"
+msgstr "Käimasolev uurimus"
+
+msgid "Cyclopean masonry"
+msgstr "Hiidplokkidest müür"
+
+msgid "Defence"
+msgstr "Kaitse"
+
+msgid "Discover fish near a town."
+msgstr "Leia linna lähedalt kala."
+
+msgid "Discover game near a town."
+msgstr "Leia linna lähedalt ulukeid."
+
+msgid "Dressed stone"
+msgstr "Tahutud kivi"
+
+msgid "Dye baths"
+msgstr "Värvivannid"
+
+msgid "Dye gardens and weaving workshops work 10% faster."
+msgstr "Värvitaimeaedade ja kangakodade töö kiireneb 10%."
+
+msgid "Each merchant exchange gains 24 stock slots."
+msgstr "Igasse kaupmeeste vahelattu mahub veel 24 ühikut kaupa."
+
+msgid "Effects"
+msgstr "Mõju"
+
+msgid "Electronics factories work 12% faster."
+msgstr "Elektroonikatehaste töö kiireneb 12%."
+
+msgid "Era payment"
+msgstr "Ajastuvahetuse hind"
+
+msgid "Explore at least 45 world tiles."
+msgstr "Avasta maailmakaardil vähemalt 45 ruutu."
+
+msgid "Factory Logistics"
+msgstr "Vabrikute logistika"
+
+msgid "Factory-cut frames"
+msgstr "Tehases lõigatud sõrestik"
+
+msgid "Fieldstone"
+msgstr "Maakivi"
+
+msgid "Fill free research slots with prerequisites, in order."
+msgstr "Täida järjekorra vabad kohad eeldustega õiges järjekorras."
+
+msgid "Find a living berry patch near a town."
+msgstr "Leia linna lähedalt kasvav marjapõõsas."
+
+msgid "Find a technology, building or good"
+msgstr "Otsi avastust, hoonet või kaupa"
+
+msgid "Find iron ore near a town."
+msgstr "Leia linna lähedalt rauamaaki."
+
+msgid "Flat brick"
+msgstr "Lame tellis"
+
+msgid "Food"
+msgstr "Toit"
+
+msgid "Food & farming"
+msgstr "Toit ja põllud"
+
+msgid "Food equivalent"
+msgstr "Toitu kokku"
+
+msgid "Found a second city."
+msgstr "Raja teine linn."
+
+msgid "Free research slot"
+msgstr "Vaba koht"
+
+msgid "Freight tracking"
+msgstr "Kaubaveo jälgimine"
+
+msgid "Fresco"
+msgstr "Fresko"
+
+msgid "Fruit grafting"
+msgstr "Viljapuude pookimine"
+
+msgid "Garden beds"
+msgstr "Aiapeenrad"
+
+msgid "Glazed shopfronts"
+msgstr "Klaasitud poefassaadid"
+
+msgid "Grid Management"
+msgstr "Elektrivõrgu juhtimine"
+
+msgid "Guild Accounting"
+msgstr "Gildide arvepidamine"
+
+msgid "Half-timbering"
+msgstr "Poolpuitsein"
+
+msgid "Harbor Cranes"
+msgstr "Sadamakraanad"
+
+msgid "Hide dressing"
+msgstr "Nahkade töötlemine"
+
+msgid "Home and school construction gains 10% work speed."
+msgstr "Elamute ja koolide ehitustöö kiireneb 10%."
+
+msgid "Homes with an upper floor gain 15% construction speed. Family savings, plot size and demand still matter."
+msgstr "Ülakorrusega elamute ehitustöö kiireneb 15%. Määravaks jäävad pere säästud, krundi suurus ja nõudlus."
+
+msgid "House planner · %d wall finishes. Local resources and climate shape the roof."
+msgstr "Majaehituses saab valida %d seinaviimistlust. Katus sõltub kohalikest varudest ja kliimast."
+
+msgid "Housing & towns"
+msgstr "Elamud ja linnad"
+
+msgid "Industrial Age"
+msgstr "Tööstusajastu"
+
+msgid "Iron Age"
+msgstr "Rauaaeg"
+
+msgid "Keep earned points. Switching removes queued topics whose requirements no longer hold."
+msgstr "Kogutud punktid säilivad. Vahetamisel eemaldatakse järjekorrast teemad, mille eeldused enam ei kehti."
+
+msgid "Later eras can be browsed. This campaign ends in the Iron Age."
+msgstr "Hilisemaid ajastuid saab sirvida. Praeguses kampaanias saab areneda rauaajani."
+
+msgid "Leads to"
+msgstr "Järgmised uurimused"
+
+msgid "Learning & culture"
+msgstr "Haridus ja kultuur"
+
+msgid "Limestone"
+msgstr "Lubjakivi"
+
+msgid "Logs"
+msgstr "Palk"
+
+msgid "Loom weights"
+msgstr "Kangastelgede raskused"
+
+msgid "Marble"
+msgstr "Marmor"
+
+msgid "Market stalls"
+msgstr "Turuletid"
+
+msgid "Market, inn and merchant house construction gains 10% work speed."
+msgstr "Turgude, kõrtside ja kaupmehemajade ehitustöö kiireneb 10%."
+
+msgid "Markets connect households to supplies. Trade routes need accessible partners."
+msgstr "Turg ühendab pered varudega. Kaubateed eeldavad ligipääsu partnerile."
+
+msgid "Materials & industry"
+msgstr "Materjalid ja tootmine"
+
+msgid "Merchant Banking"
+msgstr "Kaupmeeste pangandus"
+
+msgid "Merchant exchanges gain another 16 stock slots per city."
+msgstr "Kaupmeeste lattu mahub linnas veel 16 ühikut kaupa."
+
+msgid "Merchant houses can supply households. Families may add a floor in a town of 24 or more if the plot, savings and materials allow it."
+msgstr "Kaupmehemajad saavad peresid varustada. Vähemalt 24 elanikuga linnas võivad pered lisada korruse, kui krunt, säästud ja varud seda lubavad."
+
+msgid "Middle Ages"
+msgstr "Keskaeg"
+
+msgid "Milestones"
+msgstr "Ajastuvahetused"
+
+msgid "Military Supply Trains"
+msgstr "Varustusvoorid"
+
+msgid "Modern Age"
+msgstr "Tänapäev"
+
+msgid "Modern Cartography"
+msgstr "Kaasaegne kaardistus"
+
+msgid "Mud brick"
+msgstr "Toortellis"
+
+msgid "National productivity gains 10 percentage points."
+msgstr "Riigi tootlikkus kasvab 10 protsendipunkti."
+
+msgid "Needs all"
+msgstr "Vaja on kõiki"
+
+msgid "Needs one"
+msgstr "Vaja on üht neist"
+
+msgid "Needs supplies"
+msgstr "Ootab varusid"
+
+msgid "New house plans, looms, tanneries and local exchanges."
+msgstr "Uued elamuplaanid, kangakoda, parkimiskoda ja kaubavahetuspunkt."
+
+msgid "New urban homes, taverns, orchards and dye gardens. Trade and culture still depend on local buildings."
+msgstr "Uued linnamajad, kõrtsid, viljapuuaiad ja värvitaimed. Kaubandus ja kultuur vajavad sobivaid kohalikke hooneid."
+
+msgid "No results. Try another branch or search term."
+msgstr "Vasteid pole. Vali teine haru või otsisõna."
+
+msgid "Open sea crossings become possible."
+msgstr "Võimalik on ületada avamerd."
+
+msgid "Oral tradition"
+msgstr "Suuline pärimus"
+
+msgid "Orchards work 12% faster."
+msgstr "Viljapuuaedade töö kiireneb 12%."
+
+msgid "Palace plaster"
+msgstr "Paleekrohv"
+
+msgid "Path"
+msgstr "Uurimistee"
+
+msgid "Path · %.1f research left"
+msgstr "Uurimistee · puudu %.1f punkti"
+
+msgid "Pause"
+msgstr "Peata"
+
+msgid "Paused"
+msgstr "Pausil"
+
+msgid "Permanent Garrisons"
+msgstr "Alalised garnisonid"
+
+msgid "Plan +%d"
+msgstr "Kava +%d"
+
+msgid "Plan next %d steps"
+msgstr "Lisa järgmised %d sammu"
+
+msgid "Plan next step"
+msgstr "Lisa järgmine samm"
+
+msgid "Planned %d steps. Still to plan %d."
+msgstr "Lisatud samme %d. Planeerida jääb %d."
+
+msgid "Plaster"
+msgstr "Krohv"
+
+msgid "Potters and stonecutters work 8% faster."
+msgstr "Pottsepad ja kiviraidurid töötavad 8% kiiremini."
+
+msgid "Prerequisites"
+msgstr "Vajab eeldusi"
+
+msgid "Preview only"
+msgstr "Eelvaade"
+
+msgid "Production reforms are inactive in this older campaign."
+msgstr "Selles varasemas kampaanias tootmisreformid ei kehti."
+
+msgid "Public Utilities"
+msgstr "Kommunaalteenused"
+
+msgid "Queue"
+msgstr "Lisa järjekorda"
+
+msgid "Queue full"
+msgstr "Järjekord täis"
+
+msgid "Queued"
+msgstr "Järjekorras"
+
+msgid "Queued #%d"
+msgstr "Järjekorras %d"
+
+msgid "RESEARCH QUEUE"
+msgstr "UURIMISJÄRJEKORD"
+
+msgid "Rail Freight Management"
+msgstr "Kaubarongide korraldus"
+
+msgid "Ready"
+msgstr "Uuritav"
+
+msgid "Ready now"
+msgstr "Kohe uuritav"
+
+msgid "Recruit settlers and found new cities. Families can build on offered plots."
+msgstr "Värba asunikke ja raja linnu. Pered saavad ehitada välja pakutud kruntidele."
+
+msgid "Regional Markets"
+msgstr "Piirkondlikud turud"
+
+msgid "Regional Road Networks"
+msgstr "Piirkondlik teedevõrk"
+
+msgid "Remove from queue and drop any dependent steps"
+msgstr "Eemalda järjekorrast koos sellest sõltuvate sammudega"
+
+msgid "Removed %d queued topics."
+msgstr "Eemaldatud teemasid %d."
+
+msgid "Renaissance"
+msgstr "Renessanss"
+
+msgid "Research"
+msgstr "Uuri"
+
+msgid "Research boost · 35%"
+msgstr "Uurimisboonus · 35%"
+
+msgid "Researching"
+msgstr "Uurimisel"
+
+msgid "Resume"
+msgstr "Jätka"
+
+msgid "Reticulate masonry"
+msgstr "Võrkmüüritis"
+
+msgid "Sea routes may extend two tiles from land."
+msgstr "Mereteed võivad ulatuda maismaast kahe ruudu kaugusele."
+
+msgid "Search"
+msgstr "Otsi"
+
+msgid "Show this topic with the steps needed to reach it."
+msgstr "Näita valitud teemat ja selleks vajalikke samme."
+
+msgid "Silk farms and silk weavers work 12% faster."
+msgstr "Siidikasvanduste ja siidikodade töö kiireneb 12%."
+
+msgid "Silk looms"
+msgstr "Siiditeljed"
+
+msgid "Spice gardens and perfumeries work 12% faster."
+msgstr "Vürtsiaedade ja parfüümikodade töö kiireneb 12%."
+
+msgid "Stagecraft"
+msgstr "Lavakunst"
+
+msgid "Staves"
+msgstr "Püstpostid"
+
+msgid "Steel Standards"
+msgstr "Terasestandardid"
+
+msgid "Stone Age"
+msgstr "Kiviaeg"
+
+msgid "Story Circle"
+msgstr "Jutuplats"
+
+msgid "Switch"
+msgstr "Vaheta"
+
+msgid "Tailors and tanneries process hides 15% faster when hides and wood are available."
+msgstr "Rätsepad ja parkalid töötlevad nahku 15% kiiremini, kui jätkub nahku ja puitu."
+
+msgid "Technology tree"
+msgstr "Tehnoloogiapuu"
+
+msgid "The merchant exchange can hold 12 more units of stock per city."
+msgstr "Kaupmeeste vahelattu mahub linnas veel 12 ühikut kaupa."
+
+msgid "Theater"
+msgstr "Teater"
+
+msgid "Timber joints"
+msgstr "Puittapid"
+
+msgid "Town Charters"
+msgstr "Linnaõigused"
+
+msgid "Town Hospitals"
+msgstr "Linnahaiglad"
+
+msgid "Town lodging"
+msgstr "Linnamajutus"
+
+msgid "Trade & travel"
+msgstr "Kaubandus ja teed"
+
+msgid "Turf"
+msgstr "Mätas"
+
+msgid "Units"
+msgstr "Üksused"
+
+msgid "Upper-storey frames"
+msgstr "Ülakorruse sõrestik"
+
+msgid "Urban Sanitation"
+msgstr "Linnahügieen"
+
+msgid "Vegetable and flax growers work 10% faster."
+msgstr "Köögivilja- ja linakasvatajad töötavad 10% kiiremini."
+
+msgid "Waiting"
+msgstr "Ootel"
+
+msgid "Wall finishes"
+msgstr "Seinavalik"
+
+msgid "Warehouse tallies"
+msgstr "Laoarvestus"
+
+msgid "Water-Powered Machinery"
+msgstr "Veejõumasinad"
+
+msgid "Wattle"
+msgstr "Punutis"
+
+msgid "Weavers make cloth and wool cloth 12% faster. They still need fibre."
+msgstr "Kangrud koovad riiet ja villast kangast 12% kiiremini. Nad vajavad ikka kiudu."
+
+msgid "Workplaces advance to the bronze production level."
+msgstr "Töökojad saavutavad pronksiaja tootlikkuse."
+
+msgid "Workplaces advance to the iron production level."
+msgstr "Töökojad saavutavad rauaaja tootlikkuse."
+
+msgid "Workplaces advance to the medieval production level."
+msgstr "Töökojad saavutavad keskaja tootlikkuse."
+
+msgid "Zoom in"
+msgstr "Suurenda"
+
+msgid "Zoom out"
+msgstr "Vähenda"
+
+msgid "also needs %s"
+msgstr "Eeldused · %s"
+
+msgid "Locked"
+msgstr "Lukus"
+
+msgid "Steps"
+msgstr "Tee"
+
+msgid "Found a city first"
+msgstr "Raja esmalt linn"
+
+msgid "Benefits these buildings"
+msgstr "Millised hooned võidavad"
+
+msgid "Market goods from this age"
+msgstr "Turukaubad sellest ajastust alates"
+
+msgid "Local supply depends on climate, staffed workplaces and trade."
+msgstr "Kohalik valik sõltub kliimast, töötajatest ja kaubateedest."
+
+msgid "Processing"
+msgstr "Töötlemine"
+
+msgid "Research · %d/%d"
+msgstr "Uuritud %d/%d"
+
+msgid "River crossing"
+msgstr "Jõeületuskoht"
+
+msgid "Sea coast"
+msgstr "Mererannik"
+
+msgid "Sea or river"
+msgstr "Meri või jõgi"
+
+msgid "Nearby river"
+msgstr "Läheduses jõgi"
+
+msgid "Fertile land"
+msgstr "Viljakas põllumaa"
+
+msgid "Forest"
+msgstr "Mets"
+
+msgid "Iron ore"
+msgstr "Rauamaak"
+
+msgid "Fresh water"
+msgstr "Mageveeallikas"
+
+msgid "Wild game"
+msgstr "Ulukid"
+
+msgid "Replaced by %s"
+msgstr "Asendab %s"
+
+msgid "upper storey"
+msgstr "ülakorrus"
+
+msgid "upper rental room"
+msgstr "üürikamber ülakorrusel"
+
+msgid "Dwellings"
+msgstr "Eluruume"
+
+msgid "Enclosed courtyard"
+msgstr "Kinnine sisehoov"

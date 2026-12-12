@@ -596,8 +596,8 @@ func refresh_city_overview(city: Dictionary) -> void:
 				var label:=Label.new();label.text=resources[i];label.add_theme_font_size_override("font_size",11);overview_resources.add_child(label)
 	overview_resources.tooltip_text=" · ".join(resources) if not resources.is_empty() else "Maavarad puuduvad"
 	var research: Dictionary=host.game.research[team];var active: String=str(research.get("active",""))
-	overview_research.text=str(Research.DATA.data.techs[active].name) if Research.DATA.data.techs.has(active) else "Vali uurimus"
-	overview_research.tooltip_text="Ava tehnoloogiapuu"
+	overview_research.text=Research.translated(Research.DATA.data.techs[active].name) if Research.DATA.data.techs.has(active) else tr("Choose a topic")
+	overview_research.tooltip_text=tr("Technology tree")
 	embedded_overview.refresh()
 func toggle_city_trade() -> void:
 	var city: Dictionary=host.game.cities[host.active_city_index]
@@ -847,7 +847,7 @@ func populate_villages() -> void:
 			var link:=ActionArt.medal(pair[1],tr(pair[2]),open_market.bind(pair[0]),false,false)
 			market.add_child(link)
 	var research: Dictionary=host.game.research[0]
-	var topic: String=str(Research.DATA.data.techs.get(str(research.active),{}).get("name","Ühtegi uuringut pole käimas"))
+	var topic: String=Research.translated(Research.DATA.data.techs[research.active].name) if research.active!=null else tr("Choose a topic")
 	var treasury:=make_trade_group("Kuningriigi kassa",topic,"cmd_research")
 	var gold:=0.0
 	for city in host.game.cities:

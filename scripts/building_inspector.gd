@@ -5,6 +5,7 @@ const ActionArt=preload("res://scripts/ui_action_art.gd")
 const BuildFeedback = preload("res://scripts/build_feedback.gd")
 const Economy=preload("res://scripts/economy_rules.gd")
 const Research=preload("res://scripts/research_rules.gd")
+const Topics=preload("res://scripts/research_catalog.gd")
 const Labor=preload("res://scripts/labor_allocation.gd")
 const BuildingOperations=preload("res://scripts/building_operations.gd")
 const Fortifications=preload("res://scripts/fortifications.gd")
@@ -21,6 +22,8 @@ var home_preview_id:Variant=null
 var fort_choices:HBoxContainer
 var fort_choice_key:Array=[]
 var values: Dictionary={}
+var topics_row:=HFlowContainer.new()
+var topics_stamp:=""
 var owner_options:Button
 var sale_button:Button
 var sale_note:Label
@@ -80,6 +83,7 @@ func _ready() -> void:
 	preview=TextureRect.new();preview.custom_minimum_size.y=112;preview.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;preview.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;preview.mouse_filter=Control.MOUSE_FILTER_IGNORE;body.add_child(preview)
 	fort_choices=HBoxContainer.new();fort_choices.visible=false;fort_choices.add_theme_constant_override("separation",6);body.add_child(fort_choices)
 	caption=Label.new();caption.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;caption.add_theme_font_size_override("font_size",11);body.add_child(caption)
+	body.add_child(topics_row)
 	owner_options=Button.new();owner_options.toggle_mode=true;body.add_child(owner_options)
 	ActionArt.decorate(owner_options,"medallions/deed",29)
 	owner_options.toggled.connect(func(enabled):
@@ -277,11 +281,55 @@ func recipe_good(key:String,amount:float,missing:bool)->void:
 	chip.pressed.connect(func():host.update_status(chip.tooltip_text,false))
 	recipe_row.add_child(chip)
 
+func open_topic(id:String)->void:
+	host.game_hud.open_research()
+	host.game_hud.research_screen.select_technology(id)
+
+func refresh_topics(kind:String,team:int)->void:
+	var ids:=Topics.for_building(kind)
+	topics_row.visible=team==0 and not ids.is_empty()
+	if not topics_row.visible:return
+	var r:Dictionary=host.game.research[team]
+	var stamp:=kind+TranslationServer.get_locale()
+	var complete:=0
+	for id:String in ids:
+		if id in r.known:complete+=1
+		stamp+="g" if id in r.known else "y" if id==r.active or id in r.queue else "b"
+	if stamp==topics_stamp:return
+	topics_stamp=stamp
+	for item:Node in topics_row.get_children():
+		topics_row.remove_child(item)
+		item.queue_free()
+	var label:=Label.new()
+	label.text=tr("Research · %d/%d")%[complete,ids.size()]
+	label.add_theme_font_size_override("font_size",12)
+	label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	label.custom_minimum_size.y=41
+	topics_row.add_child(label)
+	for id:String in ids:
+		var b:=Button.new()
+		b.icon=Topics.art(id)
+		b.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		b.expand_icon=true
+		b.custom_minimum_size=Vector2(42,42)
+		var frame:=StyleBoxFlat.new()
+		frame.bg_color=Color("102633")
+		frame.border_color=Color("5bb594" if id in r.known else "f4c66b" if id==r.active or id in r.queue else "658292")
+		frame.set_border_width_all(2)
+		frame.set_content_margin_all(3)
+		frame.set_corner_radius_all(5)
+		b.add_theme_stylebox_override("normal",frame)
+		b.tooltip_text=Topics.title(id)+" · "+(tr("Completed") if id in r.known else tr("Current research") if id==r.active else tr("Queued") if id in r.queue else tr("Technology tree"))
+		b.accessibility_name=b.tooltip_text
+		b.pressed.connect(open_topic.bind(id))
+		topics_row.add_child(b)
+
 func refresh() -> void:
 	var b: Variant=selected()
 	if not b is Dictionary:return
 	var city: Dictionary=host.current_build_context()
 	var owning_city:Dictionary=host.game.cities[host.active_city_index]
+	refresh_topics(b.type,int(owning_city.team))
 	var sale:Dictionary=b.get("houseSaleOffer",{})
 	sale_button.visible=Housing.rental(owning_city,b) and not str(b.get("ownerFamily","")).is_empty()
 	sale_button.text=tr("Offer house for sale") if sale.is_empty() else tr("Manage sale offer")
@@ -352,7 +400,9 @@ func refresh() -> void:
 		var wallet:Dictionary=parent.get("familyAccounts",{}).get(str(b.ownerFamily),{})
 		caption.text+="\n%s %s · pere vara %.1f"%["Rentnik" if b.get("tenure","")=="rented" else "Omanik",b.ownerName,float(wallet.get("gold",0))]
 		if occupied_plan.has("lotArea"):
-			var finish:=str(occupied_plan.get("familyFinish","Kohalik materjal"))
+			var materials:=str(occupied_plan.get("familyFinish","Kohalik materjal")).split(" · ")
+			for i in materials.size():materials[i]=tr(materials[i])
+			var finish:=" · ".join(materials)
 			if not wall_label.is_empty() and not occupied_plan.has("luxuryInlay"):
 				finish=wall_label
 				if occupied_plan.get("yardEnclosureV1","")=="walled":finish+=" · "+TranslationServer.translate("Enclosed courtyard")
@@ -410,14 +460,14 @@ func refresh() -> void:
 	var out: String=definition.get("out","")
 	set_value("production","%.0f %s" % [float(definition.get("rate",0)),str(Economy.DATA.data.resource_names.get(out,out))] if not out.is_empty() else definition.get("service","—"))
 	set_value("input",format_resources(definition.get("input",{})));set_value("cost",format_resources(definition.get("cost",{})))
-	if educational:
-		var science:=Research.city_science(city,host.game.research[city.team].known)
+	if educational or Research.ResearchEffects.venues.has(b.type):
+		var science:=Research.city_science(owning_city,host.game.research[owning_city.team].known)
 		set_value("science_base","%.2f / min" % float(science.base));set_value("science_institutions","%d · ×%.2f" % [science.institutions,science.educationMultiplier])
 		set_value("science_bonus","×%.2f" % float(science.discoveryMultiplier));set_value("science_total","%.2f / min" % float(science.total))
 	else:
 		for key in ["science_base","science_institutions","science_bonus","science_total"]:set_value(key,"",false)
 	var technology: String=Research.DATA.data.build_tech.get(b.type,"")
-	set_value("technology",str(Research.DATA.data.techs.get(technology,{}).get("name",technology)),not technology.is_empty())
+	set_value("technology",Topics.title(technology),not technology.is_empty())
 	set_value("research_activity","%d%%" % roundi(float(b.get("researchActivity",0))*100),not educational and b.has("researchActivity"))
 	var duration:=float(b.get("buildTimeV1757",definition.get("time",0)))*Economy.tempo_factor(host.game)
 	var wall_upgrade:Variant=b.get("wallUpgradeV184")

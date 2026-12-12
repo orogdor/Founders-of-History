@@ -1,401 +1,798 @@
 extends Control
-
-const ActionArt=preload("res://scripts/ui_action_art.gd")
-
-const Research=preload("res://scripts/research_rules.gd")
+## The tree is a view of the national research state. It has no simulation
+## clock of its own. Only explicit player actions change the active or queued work.
+const Catalog=preload("res://scripts/research_catalog.gd")
+const Research=Catalog.Rules
+const Path=Catalog.Path
 const Layout=preload("res://scripts/research_layout.gd")
 const GraphView=preload("res://scripts/research_map.gd")
-const PanelFrame=preload("res://scripts/panel_frame.gd")
 const Era=preload("res://scripts/era_economy.gd")
-const Economy=preload("res://scripts/economy_rules.gd")
-const UI := "res://assets/ui/"
-var host: Node
-var update_clock:=0.0
-var last_state: String=""
-var card_progress: Dictionary={}
-var card_states: Dictionary={}
-var card_frames: Dictionary={}
-var selected := ""
-var elements: Dictionary={}
-var cards: Control
-var graph_space: Control
-var zoom_level:=1.0
-var detail: Label
-var detail_title: Label
-var detail_picture: TextureRect
-var summary: Label
-var queue_label: Label
-var pause_button: Button
-var queue_buttons: Array[Button]=[]
-var age_buttons: Array[Button]=[]
-var progression: Dictionary={}
-var graph: Dictionary={}
+const PanelFrame=preload("res://scripts/panel_frame.gd")
+const FRAME=preload("res://assets/ui/ui-art-v304_panel.webp")
+const DATA=Research.DATA
+const GOLD:="f2c779"
+const INK:="0b1c28"
+const LIGHT:="f8edd3"
+const SOFT:="a8c8cc"
+var host:Node
+var catalog:=Catalog.new()
+var age:=0
+var branch:=""
+var selected:=""
+var elements:Dictionary={}
+var age_buttons:Array[Button]=[]
+var queue_buttons:Array[Button]=[]
+var card_buttons:Dictionary={}
+var card_states:Dictionary={}
+var card_progress:Dictionary={}
+var graph:Dictionary={}
+var graph_space:=Control.new()
+var cards:=GraphView.new()
+var scroll:=ScrollContainer.new()
+var tabs:=ScrollContainer.new()
+var search:=LineEdit.new()
+var filter:=OptionButton.new()
+var detail:=RichTextLabel.new()
+var heading_font:=SystemFont.new()
+var bold:=SystemFont.new()
+var zoom_level:=1.
+var update_clock:=0.
+var last_state:=""
 var last_columns:=0
+var portrait:=false
+var compact:=false
+var notice:=""
+var route:Array=[]
+var last_contents:=""
+var focus_goal:=""
+var focus_ids:Array=[]
+var built:=false
+var filter_keys:=["","ready"]+Catalog.BRANCHES.keys()
 
-func _ready() -> void:
+static func box(fill:String,edge:String="",width:=1,radius:=5,padding:=0)->StyleBoxFlat:
+	var s:=StyleBoxFlat.new()
+	s.bg_color=Color(fill)
+	if not edge.is_empty():
+		s.border_color=Color(edge)
+		s.set_border_width_all(width)
+	s.set_corner_radius_all(radius)
+	s.set_content_margin_all(padding)
+	return s
+
+func lettering(parent:Control,caption:String,pt:int,colour:String,weight:=false)->Label:
+	var label:=Label.new()
+	label.text=caption
+	label.clip_text=true
+	label.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size",pt)
+	if weight:label.add_theme_font_override("font",bold)
+	label.add_theme_color_override("font_color",Color(colour))
+	parent.add_child(label)
+	return label
+
+func picture(parent:Control,texture:Texture2D=null)->TextureRect:
+	var rect:=TextureRect.new()
+	rect.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	rect.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	rect.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	rect.texture=texture
+	parent.add_child(rect)
+	return rect
+
+func panel(key:String,style:StyleBoxFlat)->void:
+	var item:=Panel.new()
+	item.add_theme_stylebox_override("panel",style)
+	item.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	add_child(item)
+	elements[key]=item
+
+func style_button(b:Button,fill:="193745",edge:="556659",colour:=LIGHT,pt:=13)->void:
+	b.clip_text=true
+	b.expand_icon=true
+	b.add_theme_font_override("font",bold)
+	b.add_theme_font_size_override("font_size",pt)
+	b.add_theme_stylebox_override("normal",box(fill,edge,1,5,3))
+	b.add_theme_stylebox_override("hover",box("305364",GOLD,1,5,3))
+	b.add_theme_stylebox_override("pressed",box("456374",GOLD,2,5,3))
+	b.add_theme_stylebox_override("disabled",box("142a35","354853",1,5,3))
+	b.add_theme_color_override("font_color",Color(colour))
+	b.add_theme_color_override("font_hover_color",Color(LIGHT))
+	b.add_theme_color_override("font_pressed_color",Color(LIGHT))
+	b.add_theme_color_override("font_disabled_color",Color("82959c"))
+
+func button(key:String,caption:String,action:Callable)->Button:
+	var b:=Button.new()
+	b.text=caption
+	style_button(b)
+	b.pressed.connect(action)
+	add_child(b)
+	elements[key]=b
+	return b
+
+func _ready()->void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter=Control.MOUSE_FILTER_STOP
 	visible=false
-	var viewport_width:=get_viewport_rect().size.x
-	if viewport_width>480 and viewport_width<=700:zoom_level=0.77
-	var background:=ColorRect.new();background.color=Color(0.01,0.03,0.07,0.91)
-	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);add_child(background)
-	var frame:=PanelFrame.new();frame.texture=load(UI+"ui-art-v304_panel.webp")
-	add_child(frame);elements.frame=frame
-	var eyebrow:=Label.new();eyebrow.text="UURIMINE JA AVASTUSED";eyebrow.add_theme_font_size_override("font_size",10)
-	eyebrow.add_theme_color_override("font_color",Color("d9b673"));add_child(eyebrow);elements.eyebrow=eyebrow
-	var heading:=Label.new();heading.text="Avastuste kroonika";heading.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
-	heading.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;heading.add_theme_font_size_override("font_size",34)
-	heading.add_theme_color_override("font_color",Color("fff0bb"));add_child(heading);elements.heading=heading
-	var close:=Button.new();close.text="✕";close.tooltip_text="Sulge tehnoloogiapuu";close.accessibility_name=close.tooltip_text;close.pressed.connect(close_screen);add_child(close);elements.close=close
-	summary=Label.new();summary.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;summary.add_theme_font_size_override("font_size",12);summary.add_theme_color_override("font_color",Color("ead3a7"));add_child(summary);elements.summary=summary
-	pause_button=Button.new();pause_button.add_theme_font_size_override("font_size",11);pause_button.pressed.connect(toggle_research);add_child(pause_button);elements.pause=pause_button
-	var tree_summary:=Label.new();tree_summary.add_theme_font_size_override("font_size",11);tree_summary.add_theme_color_override("font_color",Color("c4cccf"));add_child(tree_summary);elements.tree_summary=tree_summary
-	var map_back:=Panel.new();var map_style:=StyleBoxFlat.new();map_style.bg_color=Color(0.027,0.094,0.149,0.72);map_style.border_color=Color(0.70,0.56,0.29,0.30);map_style.set_border_width_all(1)
-	map_back.add_theme_stylebox_override("panel",map_style);map_back.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(map_back);elements.map_back=map_back
-	var divider:=ColorRect.new();divider.color=Color(0.62,0.48,0.25,0.5);divider.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(divider);elements.divider=divider
-	var queue_line:=ColorRect.new();queue_line.color=Color(0.62,0.48,0.25,0.55);queue_line.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(queue_line);elements.queue_line=queue_line
-	var scroll:=ScrollContainer.new();scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_AUTO
-	scroll.gui_input.connect(research_map_input)
-	add_child(scroll);elements.scroll=scroll
-	graph_space=Control.new();graph_space.mouse_filter=Control.MOUSE_FILTER_PASS
+	heading_font.font_names=PackedStringArray(["Georgia","DejaVu Serif","serif"])
+	heading_font.font_weight=700
+	bold.font_names=PackedStringArray(["Open Sans","DejaVu Sans","sans-serif"])
+	bold.font_weight=650
+	var edge:=PanelFrame.new()
+	edge.texture=FRAME
+	add_child(edge)
+	elements.frame=edge
+	panel("back",box("0a1c29f5","806242",1,6))
+	panel("map",box("081923","34505e"))
+	panel("aside",box("142d39","776142"))
+	elements.crest=picture(self,preload("res://assets/ui/ui-art-v263_cmd_research.webp"))
+	elements.heading=lettering(self,tr("Technology tree"),25,GOLD)
+	elements.heading.add_theme_font_override("font",heading_font)
+	elements.summary=lettering(self,"",13,LIGHT)
+	elements.online=lettering(self,"",12,SOFT)
+	elements.queue_hint=lettering(self,tr("RESEARCH QUEUE"),11,GOLD,true)
+	for i in 5:
+		var b:=button("slot"+str(i),"",queue_slot_pressed.bind(i))
+		b.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		queue_buttons.append(b)
+	button("pause","",toggle_research)
+	button("close","×",close_screen).add_theme_font_size_override("font_size",21)
+	elements.close.tooltip_text=tr("Close technology tree")
+	tabs.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	tabs.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	add_child(tabs)
+	var row:=HBoxContainer.new()
+	row.add_theme_constant_override("separation",4)
+	tabs.add_child(row)
+	for i in 7:
+		var b:=Button.new()
+		b.pressed.connect(choose_age.bind(i))
+		row.add_child(b)
+		age_buttons.append(b)
+	add_child(search)
+	search.add_theme_constant_override("minimum_character_width",2)
+	search.clear_button_enabled=true
+	search.placeholder_text=tr("Find a technology, building or good")
+	search.add_theme_font_size_override("font_size",13)
+	search.add_theme_stylebox_override("normal",box("081923","456271",1,5,6))
+	search.add_theme_stylebox_override("focus",box("102837",GOLD,1,5,6))
+	search.text_changed.connect(query_changed)
+	add_child(filter)
+	for key:String in filter_keys:
+		filter.add_item(tr("All branches") if key.is_empty() else tr("Ready now") if key=="ready" else tr(Catalog.BRANCHES[key]))
+	filter.fit_to_longest_item=false
+	filter.clip_text=true
+	filter.add_theme_font_size_override("font_size",13)
+	filter.item_selected.connect(branch_changed)
+	elements.count=lettering(self,"",12,SOFT)
+	button("focus",tr("Path"),toggle_focus).tooltip_text=tr("Show this topic with the steps needed to reach it.")
+	button("minus","−",zoom.bind(-.1)).tooltip_text=tr("Zoom out")
+	button("plus","+",zoom.bind(.1)).tooltip_text=tr("Zoom in")
+	scroll.gui_input.connect(map_input)
+	add_child(scroll)
+	graph_space.mouse_filter=Control.MOUSE_FILTER_PASS
 	scroll.add_child(graph_space)
-	cards=Control.new();cards.set_script(GraphView);cards.mouse_filter=Control.MOUSE_FILTER_PASS
 	graph_space.add_child(cards)
-	for age in Research.DATA.data.era_names.size():
-		var age_button:=Button.new();age_button.text=Research.DATA.data.era_names[age]
-		age_button.tooltip_text="Liigu ajastusse: "+str(Research.DATA.data.era_names[age])
-		age_button.add_theme_font_size_override("font_size",11);age_button.pressed.connect(jump_to_age.bind(age))
-		add_child(age_button);age_buttons.append(age_button)
-	var minus:=Button.new();minus.tooltip_text="Vähenda tehnoloogiapuud";ActionArt.decorate(minus,"zoom_out",21);minus.pressed.connect(change_zoom.bind(-0.1));add_child(minus);elements.minus=minus
-	var scale_label:=Label.new();scale_label.text="%d%%" % roundi(zoom_level*100);scale_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;add_child(scale_label);elements.scale_label=scale_label
-	var plus:=Button.new();plus.tooltip_text="Suurenda tehnoloogiapuud";ActionArt.decorate(plus,"zoom_in",21);plus.pressed.connect(change_zoom.bind(0.1));add_child(plus);elements.plus=plus
-	detail_picture=TextureRect.new();detail_picture.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
-	detail_picture.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;detail_picture.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	add_child(detail_picture);elements.detail_picture=detail_picture
-	detail_title=Label.new();detail_title.add_theme_font_size_override("font_size",23);detail_title.add_theme_color_override("font_color",Color("ffe7ae"))
-	var title_font:=SystemFont.new();title_font.font_names=PackedStringArray(["Georgia","Times New Roman","serif"]);title_font.font_weight=700;detail_title.add_theme_font_override("font",title_font)
-	detail_title.clip_text=true;add_child(detail_title);elements.detail_title=detail_title
-	var detail_scroll:=ScrollContainer.new();detail_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
-	add_child(detail_scroll);elements.detail=detail_scroll
-	detail=Label.new();detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	detail.add_theme_color_override("font_color",Color("f6e6c2"));detail.add_theme_font_size_override("font_size",12);detail.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	detail_scroll.add_child(detail)
-	var start:=Button.new();start.text="Alusta uurimist";ActionArt.decorate(start,"research",22);start.pressed.connect(start_selected);add_child(start);elements.start=start
-	var gold:=StyleBoxFlat.new();gold.bg_color=Color("c8a465");gold.set_corner_radius_all(3)
-	var gold_disabled:=gold.duplicate();gold_disabled.bg_color=Color("655b47")
-	start.add_theme_stylebox_override("normal",gold);start.add_theme_stylebox_override("hover",gold);start.add_theme_stylebox_override("disabled",gold_disabled)
-	start.add_theme_color_override("font_color",Color("20190c"));start.add_theme_color_override("font_disabled_color",Color("292820"))
-	var add:=Button.new();add.text="Lisa järjekorda";ActionArt.decorate(add,"journal",22);add.pressed.connect(queue_selected);add_child(add);elements.queue=add
-	queue_label=Label.new();queue_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;queue_label.visible=false
-	queue_label.add_theme_color_override("font_color",Color("f6e6c2"));add_child(queue_label);elements.queue_label=queue_label
-	for i in 5:
-		var button:=Button.new();button.expand_icon=true;button.pressed.connect(queue_slot_pressed.bind(i))
-		var circle:=StyleBoxFlat.new();circle.bg_color=Color("071725");circle.border_color=Color("ae8b4f");circle.set_border_width_all(2);circle.set_corner_radius_all(100)
-		button.add_theme_stylebox_override("normal",circle);button.add_theme_stylebox_override("disabled",circle);button.add_theme_stylebox_override("hover",circle)
-		button.add_theme_color_override("font_color",Color("d9b673"));button.add_theme_color_override("font_disabled_color",Color("d9b673"));button.add_theme_font_size_override("font_size",26)
-		add_child(button);queue_buttons.append(button);elements["queue_slot_"+str(i)]=button
-	# Silt, et viis ringi oleks arusaadavad: esimene on käimasolev uurimus, ülejäänud järjekord.
-	var queue_heading:=Label.new();queue_heading.text="  UURIMISJÄRJEKORD  ";queue_heading.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;queue_heading.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	var heading_back:=StyleBoxFlat.new();heading_back.bg_color=Color("0d1d2a");heading_back.content_margin_left=6;heading_back.content_margin_right=6
-	queue_heading.add_theme_stylebox_override("normal",heading_back);queue_heading.add_theme_color_override("font_color",Color("c8bb9d"))
-	add_child(queue_heading);elements.queue_heading=queue_heading
-	get_viewport().size_changed.connect(layout);layout()
+	cards.mouse_filter=Control.MOUSE_FILTER_PASS
+	elements.empty=lettering(self,tr("No results. Try another branch or search term."),14,SOFT)
+	elements.empty.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	elements.empty.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	elements.art=picture(self)
+	elements.kind=lettering(self,"",11,GOLD,true)
+	elements.title=lettering(self,"",18,LIGHT,true)
+	elements.title.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	elements.title.max_lines_visible=2
+	elements.state=lettering(self,"",13,SOFT)
+	detail.bbcode_enabled=true
+	detail.selection_enabled=true
+	detail.add_theme_color_override("default_color",Color(LIGHT))
+	detail.add_theme_font_size_override("normal_font_size",14)
+	detail.add_theme_font_size_override("bold_font_size",14)
+	detail.add_theme_font_override("bold_font",bold)
+	detail.add_theme_constant_override("line_separation",3)
+	detail.meta_clicked.connect(func(id):select_technology(str(id)))
+	add_child(detail)
+	button("start",tr("Research"),start_selected)
+	button("queue",tr("Queue"),queue_selected)
+	button("route","",enqueue_route)
+	style_button(elements.route,"d7ad64","ffda84","15212b")
+	built=true
+	resized.connect(layout)
+	layout()
 
-func layout() -> void:
-	if elements.is_empty():return
-	var available:=get_viewport_rect().size
-	var factor:=minf(1.0,maxf(0.35,minf(available.x/900.0,available.y/560.0)))
-	elements.frame.border_width=16.0*factor;elements.frame.queue_redraw()
-	var margin:=20.0*factor
-	var dimensions:=Vector2(minf(1380.0*factor,available.x-2*margin),available.y-2*margin)
-	var origin:=Vector2(margin,margin)
-	var left:=30.0*factor;var right:=dimensions.x-30.0*factor
-	var inspector_width:=290.0*factor
-	var map_width:=maxf(100.0,right-left-inspector_width-20.0*factor)
-	var map_top:=233.0*factor
-	var queue_top:=dimensions.y-127.0*factor
-	var map_height:=maxf(70.0,queue_top-map_top)
-	var inspector_x:=left+map_width+20.0*factor
-	var coords: Dictionary={
-		"frame":[0,0,dimensions.x,dimensions.y],"eyebrow":[left,28*factor,map_width,16*factor],
-		"heading":[left,46*factor,map_width,42*factor],"close":[dimensions.x-53*factor,20*factor,38*factor,38*factor],
-		"summary":[left,104*factor,map_width,40*factor],"pause":[dimensions.x-224*factor,103*factor,194*factor,34*factor],
-		"tree_summary":[left,153*factor,maxf(0,map_width-140*factor),25*factor],
-		"minus":[left+map_width-130*factor,153*factor,36*factor,30*factor],"scale_label":[left+map_width-91*factor,153*factor,48*factor,30*factor],"plus":[left+map_width-38*factor,153*factor,36*factor,30*factor],
-		"map_back":[left,map_top,map_width,map_height],"scroll":[left,map_top,map_width,map_height],
-		"divider":[inspector_x,153*factor,1*factor,maxf(1,queue_top-153*factor)],
-		"detail_picture":[inspector_x+18*factor,158*factor,inspector_width-18*factor,170*factor],
-		"detail_title":[inspector_x+18*factor,345*factor,inspector_width-18*factor,31*factor],
-		"detail":[inspector_x+18*factor,380*factor,inspector_width-18*factor,maxf(30,queue_top-(465 if elements.queue.visible else 422)*factor)],
-		"start":[inspector_x+18*factor,queue_top-40*factor,inspector_width-18*factor,38*factor],
-		"queue":[inspector_x+18*factor,queue_top-82*factor,inspector_width-18*factor,38*factor],
-		"queue_line":[left,queue_top+15*factor,dimensions.x-left*2,1*factor],"queue_label":[left,queue_top,0,0]}
-	for name in coords:
-		var item: Array=coords[name];var node: Control=elements[name]
-		node.position=origin+Vector2(item[0],item[1]);node.size=Vector2(item[2],item[3])
-	detail.custom_minimum_size.x=maxf(80,elements.detail.size.x-18)
-	var shown:=0
-	for age in age_buttons.size():
-		var age_button:=age_buttons[age]
-		if not age_button.visible:continue
-		age_button.position=origin+Vector2(left+shown*110.0*factor,193.0*factor)
-		age_button.size=Vector2(106,29)*factor;shown+=1
-	for i in 5:
-		var button:=queue_buttons[i]
-		button.position=origin+Vector2(dimensions.x/2.0+(i-2)*78.0*factor-30.0*factor,queue_top+26.0*factor)
-		button.size=Vector2(60,60)*factor
-	var heading: Label=elements.queue_heading
-	heading.add_theme_font_size_override("font_size",maxi(11,roundi(13*factor)))
-	heading.size=Vector2(220,22)*factor;heading.position=origin+Vector2(dimensions.x/2.0-110.0*factor,queue_top+4.0*factor)
-	var columns:=clampi(floori((elements.scroll.size.x-2*Layout.MARGIN_X+Layout.COL_GAP)/(Layout.NODE_W+Layout.COL_GAP)),1,4)
-	if visible and columns!=last_columns:refresh()
 
-func open_screen() -> void:
-	if visible:return
+func place(node:Control,x:float,y:float,w:float,h:float)->void:
+	if node is Label:node.update_minimum_size()
+	node.position=Vector2(roundf(x),roundf(y))
+	node.size=Vector2(maxf(1,roundf(w)),maxf(1,roundf(h)))
+
+func layout()->void:
+	if not built:return
+	var w:=size.x
+	var h:=size.y
+	portrait=w<660 and h>w*.85
+	compact=h<570 or w<825 or portrait
+	var rim:=6. if compact else 13.
+	var gutter:=6. if compact else 12.
+	var left:=rim+gutter
+	var right:=w-left
+	var span:=right-left
+	var top:=left
+	elements.frame.border_width=rim+2.
+	place(elements.frame,0,0,w,h)
+	place(elements.back,rim,rim,w-2*rim,h-2*rim)
+	var q:=34. if compact else 49.
+	var qx:=left if portrait else right-5*(q+5)-q-92.
+	var qy:=top+(40. if portrait else 0.)
+	elements.crest.visible=not compact
+	if not compact:place(elements.crest,left,top,54,54)
+	var tx:=left+(0. if compact else 65.)
+	var tw:float=(right-q-6 if portrait else qx-10)-tx
+	elements.heading.add_theme_font_size_override("font_size",16 if compact else 25)
+	place(elements.heading,tx,top,tw,20 if compact else 31)
+	place(elements.summary,tx,top+(18 if compact else 31),tw,19)
+	elements.summary.add_theme_font_size_override("font_size",11 if compact else 13)
+	elements.online.visible=not compact and w>=1090
+	elements.queue_hint.visible=elements.online.visible
+	if elements.online.visible:
+		place(elements.queue_hint,qx-183,top+3,177,19)
+		place(elements.online,qx-183,top+24,177,22)
+		elements.summary.size.x-=185
+		elements.heading.size.x-=185
+	for i in 5:place(queue_buttons[i],qx+i*(q+5.),qy,q,q)
+	place(elements.pause,qx+5*(q+5),qy,80,q)
+	place(elements.close,right-q,top,q,q)
+	var ty:=qy+q+(4 if compact else 13)
+	var th:=32. if compact else 38.
+	place(tabs,left,ty,span,th)
+	style_tabs(span,th)
+	var y:=ty+th+gutter
+	var below:=h-left-y
+	var sw:=span if portrait else clampf(span*.316,237.,408.)
+	var mw:=span if portrait else span-sw-gutter
+	var mh:=floorf(below*.51) if portrait else below
+	var sx:=left if portrait else left+mw+gutter
+	var sy:float=y+mh+gutter if portrait else y
+	var sh:=h-left-sy
+	var toolbar:=33. if compact else 38.
+	var badge:=sw>330 and not compact
+	var focus_w:=88. if mw>585 else 45. if mw<320 else 58.
+	var picker:=minf(minf(188.,floorf(mw*.34)),mw-88-focus_w-66)
+	var field:=minf(360.,mw-picker-88-focus_w)
+	filter.add_theme_font_size_override("font_size",11 if picker<132. else 13)
+	search.placeholder_text=tr("Search") if field<222. else tr("Find a technology, building or good")
+	place(search,left,y,field,toolbar)
+	place(filter,left+field+6,y,picker,toolbar)
+	elements.count.visible=mw-field-picker-focus_w>219.
+	place(elements.focus,left+mw-76-focus_w,y,focus_w,toolbar)
+	elements.focus.add_theme_font_size_override("font_size",12 if compact else 13)
+	place(elements.count,left+field+picker+20,y,mw-field-picker-98-focus_w,toolbar)
+	place(elements.minus,left+mw-70,y,32,toolbar)
+	place(elements.plus,left+mw-34,y,34,toolbar)
+	var map_y:=y+toolbar+gutter
+	place(elements.map,left,map_y,mw,mh-toolbar-gutter)
+	place(scroll,left+1,map_y+1,mw-2,mh-toolbar-gutter-2)
+	place(elements.empty,left+10,map_y+3,mw-20,mh-toolbar-gutter-6)
+	place(elements.aside,sx,sy,sw,sh)
+	var gap:=8. if compact else 15.
+	var art_size:=59. if compact else 103. if badge else 79.
+	place(elements.art,sx+gap,sy+gap,art_size,art_size)
+	var ax:=sx+2*gap+art_size
+	var aw:=sw-3*gap-art_size
+	elements.kind.visible=not compact
+	place(elements.kind,ax,sy+gap,aw,19)
+	var title_size:=14 if compact else 18 if badge else 15
+	elements.title.add_theme_font_size_override("font_size",title_size)
+	elements.title.add_theme_constant_override("line_spacing",0)
+	place(elements.title,ax,sy+gap+(0 if compact else 20),aw,38 if compact else art_size-40)
+	elements.state.add_theme_font_size_override("font_size",11 if compact else 12)
+	place(elements.state,ax,sy+gap+art_size-19,aw,19)
+	var action_h:=34. if compact else 41.
+	var x:=sx+gap
+	var width:=sw-2*gap
+	var action_y:=h-left-gap-action_h
+	place(elements.route,x,action_y,width,action_h)
+	place(elements.start,x,action_y,width,action_h)
+	place(elements.queue,x,action_y,width,action_h)
+	for b:Button in [elements.start,elements.queue,elements.route]:
+		b.add_theme_font_size_override("font_size",11 if compact else 14)
+	var content_y:=sy+art_size+2*gap
+	place(detail,x,content_y,width,action_y-content_y-gap)
+	for font:String in ["normal_font_size","bold_font_size"]:detail.add_theme_font_size_override(font,12 if compact else 14)
+	if visible and usable():refresh()
+
+func style_tabs(span:float,th:float)->void:
+	var tab_width:=floorf((span-24)/7.)
+	for i in 7:
+		var b:=age_buttons[i]
+		var mini_tabs:=tab_width<105.
+		b.custom_minimum_size=Vector2(tab_width,th)
+		b.text=["I","II","III","IV","V","VI","VII"][i] if mini_tabs else tr(Catalog.AGE_NAMES[i])
+		b.tooltip_text=tr(Catalog.AGE_NAMES[i])+(" · "+tr("Preview only") if i>Research.MAX_AGE else "")
+		style_button(b,"77582e" if i==age else "153445" if i<=Research.MAX_AGE else "122631",GOLD if i==age else "3b535e",LIGHT if i<=Research.MAX_AGE or i==age else "8aa2ac",12 if tab_width<133 else 14)
+
+func usable()->bool:
+	return is_instance_valid(host) and not host.game.get("research",[]).is_empty()
+
+func open_screen()->void:
+	if visible or not usable():return
+	focus_goal=""
+	age=clampi(int(host.game.ages[0]),0,6)
+	branch=""
+	search.clear()
+	filter.select(0)
+	selected=""
+	scroll.scroll_vertical=0
+	scroll.scroll_horizontal=0
+	notice=""
+	zoom_level=.83 if size.x<900 else 1.
 	visible=true
-	if not Research.DATA.data.techs.has(selected):selected=""
+	layout()
+	scroll_to_selection.call_deferred()
+
+func close_screen()->void:
+	visible=false
+	search.release_focus()
+
+func _unhandled_key_input(event:InputEvent)->void:
+	if visible and event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:
+		if not search.text.is_empty():
+			search.clear()
+			query_changed("")
+		else:close_screen()
+		get_viewport().set_input_as_handled()
+
+func toggle_focus()->void:
+	if selected.is_empty():return
+	if not focus_goal.is_empty():
+		focus_goal=""
+		age=int(DATA.data.techs[selected].age)
+		branch=""
+		filter.select(0)
+		search.clear()
+	else:
+		focus_goal=selected
+		focus_ids=route.duplicate()
+		if focus_goal not in focus_ids:focus_ids.append(focus_goal)
+		var t:Dictionary=DATA.data.techs[selected]
+		for key:String in Path.parents(selected)+t.get("oneOf",[]):
+			if key not in focus_ids:focus_ids.append(key)
+		if focus_ids.size()==1:focus_ids.append_array(catalog.children[selected])
+		branch=""
+		filter.select(0)
+		search.clear()
+	notice=""
+	layout()
+	scroll_to_selection.call_deferred()
+
+func choose_age(index:int)->void:
+	focus_goal=""
+	age=index
+	branch=""
+	search.clear()
+	filter.select(0)
+	selected=""
+	notice=""
+	layout()
+	scroll.scroll_vertical=0
+	scroll.scroll_horizontal=0
+
+func query_changed(_value:String)->void:
+	focus_goal=""
+	notice=""
+	refresh()
+	scroll.scroll_vertical=0
+
+func branch_changed(index:int)->void:
+	branch=filter_keys[index]
+	query_changed(search.text)
+
+func map_input(event:InputEvent)->void:
+	if event is InputEventMouseButton and event.pressed and event.ctrl_pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+		zoom(.1 if event.button_index==MOUSE_BUTTON_WHEEL_UP else -.1)
+		scroll.accept_event()
+
+func zoom(delta:float)->void:
+	zoom_level=clampf(zoom_level+delta,.66,1.3)
+	refresh()
+	scroll_to_selection.call_deferred()
+
+
+func stamp(r:Dictionary)->String:
+	return str([r.known,r.active,r.queue,r.paused,host.city_created,host.game.ages[0],TranslationServer.get_locale()])
+
+func refresh()->void:
+	if not visible or not usable():return
+	var r:Dictionary=host.game.research[0]
+	last_state=stamp(r)
+	var ids:=catalog.filter_ids(age,branch,search.text,r) if focus_goal.is_empty() else focus_ids
+	elements.focus.disabled=ids.is_empty()
+	elements.focus.text=(tr("Steps") if elements.focus.size.x<80. else tr("Path")) if focus_goal.is_empty() else tr("Back")
+	style_button(elements.focus,"193745" if focus_goal.is_empty() else "77582e",GOLD if not focus_goal.is_empty() else "556659",LIGHT,12 if compact else 13)
+	if selected not in ids:
+		selected=""
+		for key:String in ids:
+			if key==r.active:
+				selected=key
+				break
+			if selected.is_empty() and Research.tech_block(r,key).is_empty():selected=key
+		if selected.is_empty() and not ids.is_empty():selected=ids[0]
+	var fit:float=(scroll.size.x-14)/zoom_level
+	last_columns=clampi(floori((fit-2*Layout.MARGIN_X+Layout.COL_GAP)/(Layout.NODE_W+Layout.COL_GAP)),1,5)
+	graph=Layout.layout(DATA.data.techs,ids,Catalog.AGE_NAMES,DATA.data.era_ids,last_columns)
+	cards.graph=graph
+	cards.custom_minimum_size=Vector2(graph.width,graph.height)
+	cards.size=cards.custom_minimum_size
+	cards.scale=Vector2.ONE*zoom_level
+	graph_space.custom_minimum_size=cards.size*zoom_level
+	graph_space.size=graph_space.custom_minimum_size
+	cards.position.x=maxf(0.,(scroll.size.x-14.-graph_space.size.x)*.5)
+	for b:Node in cards.get_children():
+		cards.remove_child(b)
+		b.queue_free()
+	card_buttons.clear()
+	card_states.clear()
+	card_progress.clear()
+	for id:String in ids:add_card(id)
+	elements.empty.visible=ids.is_empty()
+	var done:=0
+	for id:String in ids:
+		if id in r.known:done+=1
+	elements.count.text=tr("%d/%d done  ·  %d%%")%[done,ids.size(),roundi(zoom_level*100)]
+	elements.pause.text=tr("Resume") if r.paused else tr("Pause")
+	elements.pause.disabled=r.active==null and r.queue.is_empty() and not r.paused
+	var jobs:Array=[r.active]+r.queue
+	for i in 5:
+		var b:=queue_buttons[i]
+		var key:=str(jobs[i]) if i<jobs.size() and jobs[i]!=null else ""
+		b.icon=Catalog.art(key)
+		b.text=str(i) if key.is_empty() and i>0 else "+" if key.is_empty() else ""
+		b.disabled=key.is_empty()
+		var help:=tr("Current research") if i==0 else tr("Remove from queue and drop any dependent steps")
+		b.tooltip_text=Catalog.title(key)+" · "+help if not key.is_empty() else tr("Free research slot")
+		b.accessibility_name=b.tooltip_text
+		style_button(b,"274854",GOLD if i==0 else "50727b")
+	refresh_selection()
+	update_live(r)
+
+func add_card(id:String)->void:
+	var at:Dictionary=graph.positions[id]
+	var b:=Button.new()
+	b.pressed.connect(select_technology.bind(id))
+	b.tooltip_text=Catalog.title(id)
+	b.accessibility_name=b.tooltip_text
+	cards.add_child(b)
+	card_buttons[id]=b
+	place(b,at.x,at.y,Layout.NODE_W,Layout.NODE_H)
+	# Long translated compounds need a little more room than the
+	# usual caption. Avoid breaking the last letter onto its own line.
+	var left:=80.
+	var pt:=12
+	var full:=b.tooltip_text
+	for word:String in full.split(" "):
+		if bold.get_string_size(word,HORIZONTAL_ALIGNMENT_LEFT,-1,pt).x>119:
+			left=65.
+			pt=11
+			break
+	if bold.get_multiline_string_size(full,HORIZONTAL_ALIGNMENT_LEFT,199.-left,pt).y>51.:
+		left=65.
+		pt=11
+	var art:=picture(b,Catalog.art(id))
+	place(art,7,(Layout.NODE_H-left+15.)*.5-3.,left-15.,left-15.)
+	var title:=lettering(b,full,pt,LIGHT,true)
+	title.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	title.max_lines_visible=3
+	title.add_theme_constant_override("line_spacing",-1)
+	place(title,left,5,199.-left,51)
+	var state:=lettering(b,"",11,SOFT)
+	place(state,left,57,199.-left,21)
+	card_states[id]=state
+	var bar:=ProgressBar.new()
+	bar.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	bar.show_percentage=false
+	bar.step=.01
+	bar.add_theme_stylebox_override("background",box("07121a","",0,1))
+	bar.add_theme_stylebox_override("fill",box("e6b45e","",0,1))
+	b.add_child(bar)
+	place(bar,8,81,188,4)
+	card_progress[id]=bar
+
+func select_technology(id:String)->void:
+	if not DATA.data.techs.has(id) or not usable():return
+	selected=id
+	notice=""
+	if not card_buttons.has(id):
+		focus_goal=""
+		age=int(DATA.data.techs[id].age)
+		branch=""
+		filter.select(0)
+		search.clear()
+		layout()
+	else:
+		refresh_selection()
+		update_live(host.game.research[0])
+	scroll_to_selection.call_deferred()
+
+func scroll_to_selection()->void:
+	# The scroll bars still have the previous graph's limits until the
+	# container has sorted its children, especially on an all-age path.
+	if not is_inside_tree():return
+	await get_tree().process_frame
+	if not visible or not card_buttons.has(selected):return
+	var b:Button=card_buttons[selected]
+	var p:=cards.position+b.position*zoom_level
+	var end:=p+b.size*zoom_level
+	if scroll.scroll_vertical>p.y or end.y+12>scroll.scroll_vertical+scroll.size.y:
+		scroll.scroll_vertical=maxi(0,roundi((p.y+end.y-scroll.size.y)*.5))
+	if scroll.scroll_horizontal>p.x or end.x+12>scroll.scroll_horizontal+scroll.size.x:
+		scroll.scroll_horizontal=maxi(0,roundi((p.x+end.x-scroll.size.x)*.5))
+
+func status(id:String,r:Dictionary)->String:
+	if id in r.known:return tr("Completed")
+	if id==r.active:return tr("Paused") if r.paused else tr("Researching")
+	if id in r.queue:return tr("Queued #%d")%(r.queue.find(id)+1)
+	if int(DATA.data.techs[id].age)>Research.MAX_AGE:return tr("Preview only")
+	if not Research.tech_block(r,id).is_empty():return tr("Prerequisites")
+	return tr("Ready")
+
+func refresh_selection()->void:
+	var r:Dictionary=host.game.research[0]
+	cards.selected=selected
+	cards.highlighted.clear()
+	route=Path.route(host.game,0,selected) if not selected.is_empty() else []
+	for id:String in route:cards.highlighted[id]=true
+	cards.queue_redraw()
+	for id:String in card_buttons:
+		var known:bool=id in r.known
+		var active:bool=id==r.active
+		var ready:=Research.tech_block(r,id).is_empty()
+		var done_or_ready:bool=known or ready or active
+		var ink:="154339" if known else "604823" if active else "1b3d4d" if ready else "142834"
+		var border:="508d7a" if known else GOLD if active else "5993a6" if ready else "2c4657"
+		var b:Button=card_buttons[id]
+		var chosen:=id==selected
+		if chosen:ink="38505a"
+		if chosen or route.has(id):border=GOLD
+		b.add_theme_stylebox_override("normal",box(ink,border,2 if chosen else 1))
+		b.add_theme_stylebox_override("hover",box("365569",GOLD,2))
+		b.add_theme_stylebox_override("pressed",box("516676",GOLD,2))
+		b.get_child(0).modulate=Color.WHITE if done_or_ready or chosen else Color("98abb9")
+		card_states[id].add_theme_color_override("font_color",Color(GOLD if chosen or active or id in r.queue else "84ddae" if known else SOFT))
+	for field:String in ["art","title","kind","state","start","queue","route"]:elements[field].visible=not selected.is_empty() and (field!="kind" or not compact)
+	detail.scroll_to_line(0)
+	if selected.is_empty():
+		last_contents=""
+		detail.clear()
+		return
+	var t:Dictionary=DATA.data.techs[selected]
+	# Searching and following a path can both cross age boundaries.
+	if age!=int(t.age):
+		age=int(t.age)
+		style_tabs(tabs.size.x,tabs.size.y)
+	elements.title.text=Catalog.title(selected)
+	elements.title.tooltip_text=elements.title.text
+	elements.art.texture=Catalog.art(selected)
+	elements.kind.text=tr(Catalog.BRANCHES[t.branch]).to_upper()
+	var unavailable:bool=not host.city_created or selected==r.active or selected in r.known
+	elements.start.disabled=unavailable or not Research.tech_block(r,selected).is_empty()
+	elements.start.text=tr("Switch") if r.active!=null and selected!=r.active else tr("Research")
+	elements.start.tooltip_text=tr("Keep earned points. Switching removes queued topics whose requirements no longer hold.")
+	elements.queue.disabled=unavailable or selected in r.queue or r.queue.size()>=4 or not Research.tech_block({"known":Path.projected(r)},selected).is_empty()
+	set_actions(r,unavailable)
+	refresh_detail(r)
+
+
+# Present just the decisions that differ here. Enqueuing the first
+# available topic in an empty queue is identical to starting it.
+func set_actions(r:Dictionary,unavailable:bool)->void:
+	var start:Button=elements.start
+	var queue:Button=elements.queue
+	var plan:Button=elements.route
+	var can_queue:bool=not queue.disabled and (r.active!=null or r.paused or not r.queue.is_empty())
+	var fill:=mini(Path.slots(r),route.size())
+	plan.disabled=unavailable or fill==0 or route.size()<=1
+	plan.visible=start.disabled and not can_queue
+	queue.visible=can_queue
+	start.visible=not start.disabled
+	var width:float=plan.size.x
+	var bw:=floorf((width-6)*.5) if start.visible and can_queue else width
+	start.size.x=bw
+	queue.size.x=bw
+	queue.position.x=plan.position.x+width-bw
+	queue.text=tr("Add") if bw<120. else tr("Queue")
+	var primary:Button=plan if plan.visible else queue if can_queue else start
+	for b:Button in [plan,start,queue]:
+		if b==primary:style_button(b,"d7ad64","ffda84","15212b",12 if compact else 14)
+		else:style_button(b,"193745","556659",LIGHT,12 if compact else 14)
+	if not plan.disabled:
+		plan.text=tr("Plan next %d steps")%fill if fill>1 else tr("Plan next step")
+	elif not route.is_empty() and Path.slots(r)==0:plan.text=tr("Queue full")
+	elif not host.city_created:plan.text=tr("Found a city first")
+	else:plan.text=status(selected,r)
+	plan.tooltip_text=tr("Fill free research slots with prerequisites, in order.") if not plan.disabled else ""
+
+
+func link(id:String,r:Dictionary)->String:
+	var colour:="82d9af" if id in r.known else GOLD if id==r.active or id in r.queue else "a0d4ef"
+	return "[url=%s][color=#%s]%s%s[/color][/url]"%[id,colour,"✓ " if id in r.known else "",Catalog.title(id)]
+
+func block(label:String,values:Array,separator:="\n")->String:
+	if values.is_empty():return ""
+	return "[color=#e8bc78][b]"+label+"[/b][/color]\n"+separator.join(values)+"\n\n"
+
+func portrait_marker(kind:String)->String:
+	return "\u001f"+kind+"\u001f  "
+
+func market_detail()->String:
+	if catalog.market_goods[selected].is_empty():return ""
+	var goods:=[]
+	for key:String in catalog.market_goods[selected]:goods.append(Catalog.good(key))
+	var lines:=[]
+	for product:String in catalog.recipes[selected]:lines.append(Catalog.recipe_line(product))
+	return block(tr("Market goods from this age"),goods," · ")+block(tr("Processing"),lines)+tr("Local supply depends on climate, staffed workplaces and trade.")+"\n\n"
+
+func refresh_detail(r:Dictionary)->void:
+	var t:Dictionary=DATA.data.techs[selected]
+	var contents:=""
+	if not notice.is_empty():contents+=notice+"\n\n"
+	if int(t.age)>Research.MAX_AGE:contents+=tr("Later eras can be browsed. This campaign ends in the Iron Age.")+"\n\n"
+	var merchandise:=market_detail()
+	var query:=search.text.strip_edges().to_lower()
+	if not query.is_empty() and merchandise.to_lower().contains(query):
+		contents+=merchandise
+		merchandise=""
+	var notes:=catalog.effects(selected,host.game.get("strategyPacingV125",false))
+	contents+=block(tr("Effects"),notes)
+	var costs:=[]
+	if Era.DATA.data.era_materials.has(selected):
+		var missing:=Era.age_deficit(host.game,0,selected) if selected not in r.known else {}
+		for key:String in Era.DATA.data.era_materials[selected]:
+			var resource:=tr("Food equivalent") if key=="bread" else Catalog.good(key)
+			var line:="%s  %s"%[resource,String.num(Era.DATA.data.era_materials[selected][key],1)]
+			if missing.has(key):line+="  [color=#ffad85]"+tr("%.1f short")%missing[key]+"[/color]"
+			costs.append(line)
+		contents+=block(tr("Era payment"),costs)
+	var required:=[]
+	for id:String in Path.parents(selected):required.append(link(id,r))
+	contents+=block(tr("Needs all"),required,"  ·  ")
+	var optional:=[]
+	for id:String in t.get("oneOf",[]):optional.append(link(id,r))
+	contents+=block(tr("Needs one"),optional,"  /  ")
+	if selected=="stone_tools":
+		var initial:=[]
+		for kind:String in catalog.initial:initial.append(portrait_marker(kind)+catalog.building_line(kind,selected,host.game))
+		contents+=block(tr("Available from the start"),initial)
+	var buildings:=[]
+	for kind:String in catalog.buildings[selected]:
+		var description:=catalog.building_line(kind,selected,host.game)
+		var entry:=portrait_marker(kind)+description
+		if not query.is_empty() and description.to_lower().contains(query):buildings.push_front(entry)
+		else:buildings.append(entry)
+	contents+=block(tr("Buildings"),buildings)
+	var improved:=[]
+	for kind:String in Catalog.affected(selected):
+		var item:=portrait_marker(kind)+Catalog.name_of(kind)
+		var age_id:=int(Catalog.Build.data.age[kind])
+		var access:String=DATA.data.build_tech.get(kind,"")
+		if access.is_empty():access=DATA.data.era_ids[age_id]
+		if not access.is_empty() and access!=selected:item+="  ·  "+link(access,r)
+		improved.append(item)
+	contents+=block(tr("Benefits these buildings"),improved)
+	var units:=[]
+	for kind:String in catalog.units[selected]:
+		var data:Dictionary=Catalog.Econ.data.troops[kind]
+		var line:=Research.translated(data.name)
+		if int(data.age)>int(t.age):line+=" · "+tr(Catalog.AGE_NAMES[int(data.age)])
+		units.append(line)
+	contents+=block(tr("Units"),units," · ")
+	var discovery:=catalog.boost(selected,r)
+	if not discovery.is_empty():contents+=block(tr("Research boost · 35%"),[discovery])
+	if route.size()>1:
+		var plan:=[]
+		for id:String in route:plan.append(link(id,r))
+		contents+=block(tr("Path · %.1f research left")%Path.remaining(host.game,r,route),plan," → ")
+	var leads:=[]
+	for id:String in catalog.children[selected]:leads.append(link(id,r))
+	contents+=block(tr("Leads to"),leads,"  ·  ")
+	if selected in DATA.data.era_ids:
+		var walls:=[]
+		for style:String in Catalog.Period.wall_choices(int(t.age)):walls.append(Catalog.wall_name(style))
+		contents+=block(tr("Wall finishes"),walls," · ")
+	contents+=merchandise
+	var previous:=detail.get_v_scroll_bar().value
+	if last_contents!=contents:
+		last_contents=contents
+		detail.clear()
+		var chunks:=contents.split("\u001f")
+		for i in chunks.size():
+			if i%2==0:detail.append_text(chunks[i])
+			else:
+				var art:=Catalog.Portraits.get_image(chunks[i])
+				if art!=null:
+					var pixels:=31 if compact else 43
+					detail.add_image(art,pixels,pixels)
+		detail.get_v_scroll_bar().set_deferred("value",previous)
+
+static func research_clock(seconds:float)->String:
+	var n:=ceili(seconds)
+	return "%02d:%02d"%[n/60,n%60]
+
+func update_live(r:Dictionary)->void:
+	var rate:=Research.science_rate(host.game,0)
+	var current:=tr("Choose a topic")
+	var science:=tr("%.1f research/min")%rate
+	if r.active!=null:
+		var remaining:=Path.remaining(host.game,r,[r.active])
+		var eta:=research_clock(60.*remaining/rate) if rate>0. else tr("Waiting")
+		if r.get("ageWait") is Dictionary and r.ageWait.get("id")==r.active:eta=tr("Needs supplies")
+		current=Catalog.title(r.active)+"  ·  "+(tr("Paused") if r.paused else eta)
+	elif r.paused:current=tr("Paused")
+	elif not r.queue.is_empty():current=tr("Queued")+" · "+Catalog.title(r.queue[0])
+	elements.online.text=science
+	elements.summary.text=current+("  ·  "+science if not elements.online.visible else "")
+	elements.summary.tooltip_text=elements.summary.text
+	for id:String in card_states:
+		var cost:=Research.research_cost(host.game,DATA.data.techs[id])
+		var progress:=cost if id in r.known else minf(cost,float(r.progress.get(id,0)))
+		card_progress[id].max_value=cost
+		card_progress[id].value=progress
+		var text:=status(id,r)
+		if text==tr("Prerequisites"):text=tr("Locked")
+		if id not in r.known and id not in r.queue and id!=r.active and int(DATA.data.techs[id].age)<=Research.MAX_AGE:
+			text+=" · "+String.num(cost,1)
+		card_states[id].text=text
+		if id==selected:
+			elements.state.text=status(id,r)+"  ·  "+String.num(progress,1)+" / "+String.num(cost,1)
+			elements.state.tooltip_text=elements.state.text
+	if not selected.is_empty() and (route.size()>1 or Era.DATA.data.era_materials.has(selected)):refresh_detail(r)
+
+func _process(delta:float)->void:
+	if not visible or not usable():return
+	update_clock+=delta
+	if update_clock<.5:return
+	update_clock=0.
+	var r:Dictionary=host.game.research[0]
+	if last_state!=stamp(r):
+		notice=""
+		refresh()
+	else:update_live(r)
+
+func notify_host()->void:
+	host.refresh_research_options()
+	host.update_research_status()
 	refresh()
 
-func close_screen() -> void:
-	if not visible:return
-	visible=false
-
-func refresh() -> void:
-	if not visible:return
-	var previous_scroll: int=elements.scroll.scroll_vertical
-	card_progress.clear()
-	card_states.clear()
-	card_frames.clear()
-	for child in cards.get_children():cards.remove_child(child);child.queue_free()
-	var r: Dictionary=host.game.research[0]
-	last_state=str(r.known)+":"+str(r.active)+":"+str(r.queue)+":"+str(r.paused)+":"+str(r.get("ageWait"))
-	var techs: Dictionary=Research.DATA.data.techs
-	progression=Layout.progressive(techs,r)
-	if not progression.ids.has(selected):
-		selected=str(r.active) if r.active!=null and progression.ids.has(str(r.active)) else ""
-		if selected.is_empty():
-			for id in progression.ids:
-				if id not in r.known and int(techs[id].age)==int(host.game.ages[0]):selected=id;break
-		if selected.is_empty() and not progression.ids.is_empty():selected=str(progression.ids[0])
-	last_columns=clampi(floori((elements.scroll.size.x-2*Layout.MARGIN_X+Layout.COL_GAP)/(Layout.NODE_W+Layout.COL_GAP)),1,4)
-	graph=Layout.layout(techs,progression.ids,Research.DATA.data.era_names,Research.DATA.data.era_ids,last_columns)
-	cards.graph=graph;cards.selected=selected
-	for age in age_buttons.size():
-		var found:=false
-		for band in graph.bands:
-			if int(band.age)==age:found=true;break
-		age_buttons[age].visible=found;age_buttons[age].disabled=not found
-	cards.custom_minimum_size=Vector2(graph.width,graph.height);cards.size=cards.custom_minimum_size
-	cards.scale=Vector2.ONE*zoom_level
-	graph_space.custom_minimum_size=cards.custom_minimum_size*zoom_level;graph_space.size=graph_space.custom_minimum_size
-	for id in progression.ids:add_card(id,r)
-	update_card_selection()
-	cards.queue_redraw()
-	elements.scroll.set_deferred("scroll_vertical",previous_scroll)
-	update_research_text(r)
-	elements.tree_summary.text="%d uuritud · %d saadaval · %d järgmist hallina" % [r.known.size(),progression.ids.size()-r.known.size()-progression.previews.size(),progression.previews.size()]
-	pause_button.text="Jätka" if r.paused else "Peata"
-	pause_button.tooltip_text="Jätka uurimist" if r.paused else "Peata uurimine. Edenemine säilib."
-	ActionArt.decorate(pause_button,"play" if r.paused else "pause",20)
-	pause_button.disabled=r.active==null and r.queue.is_empty()
-	var names: Array[String]=[]
-	for id in r.queue:names.append(str(techs[id].name))
-	queue_label.text="Järjekord: "+(" → ".join(names) if not names.is_empty() else "tühi")
-	var all: Array=[r.active];all.append_array(r.queue)
-	for i in 5:
-		var button:=queue_buttons[i]
-		var id: String=str(all[i]) if i<all.size() and all[i]!=null else ""
-		var image_path:=UI+"tech/"+id+".webp"
-		button.icon=load(image_path) if not id.is_empty() and ResourceLoader.exists(image_path) else null
-		button.text="+" if id.is_empty() else ""
-		button.disabled=id.is_empty()
-		button.tooltip_text=("Uuritakse praegu: " if i==0 else "%d. järjekorras (klõpsa eemaldamiseks): " % i)+str(techs.get(id,{}).get("name","")) if not id.is_empty() else ("Vali puust uurimus ja vajuta „Alusta uurimist“" if i==0 else "Vaba koht: vali uurimus ja vajuta „Lisa järjekorda“")
-		button.accessibility_name=button.tooltip_text
-	layout()
-	refresh_detail()
-
-func _process(delta: float) -> void:
-	if not visible:return
-	update_clock+=delta
-	if update_clock<0.5:return
-	update_clock=0
-	var r: Dictionary=host.game.research[0]
-	var stamp:=str(r.known)+":"+str(r.active)+":"+str(r.queue)+":"+str(r.paused)+":"+str(r.get("ageWait"))
-	if stamp!=last_state:refresh();return
-	for id in card_progress:
-		var bar: ProgressBar=card_progress[id]
-		bar.value=bar.max_value if id in r.known else float(r.progress.get(id,0))
-	update_research_text(r)
-	refresh_detail()
-
-func research_clock(seconds: float) -> String:
-	if not is_finite(seconds):return "Ootab"
-	var total:=maxi(0,ceili(seconds))
-	return "%d:%02d" % [floori(float(total)/60.0),total%60]
-
-func update_research_text(r: Dictionary) -> void:
-	var techs: Dictionary=Research.DATA.data.techs;var rate:=Research.science_rate(host.game,0)
-	var active: String=str(r.active) if r.active!=null else ""
-	var title: String="Raja esmalt linn" if not host.city_created else "Vali uurimisteema"
-	if not active.is_empty() and techs.has(active):
-		var left:=maxf(0.0,Research.research_cost(host.game,techs[active])-float(r.progress.get(active,0)))
-		var eta:=research_clock(left/rate*60.0) if rate>0 else "Ootab"
-		if r.get("ageWait") is Dictionary and str(r.ageWait.get("id",""))==active:
-			var parts: Array[String]=[];var deficit:=Era.age_deficit(host.game,0,active)
-			for key in deficit:parts.append("%.1f %s" % [deficit[key],Economy.DATA.data.resource_names.get(key,key)])
-			eta="Ootab materjale: "+", ".join(parts)
-		elif r.paused:eta="Peatatud"
-		title=("Pausil · " if r.paused else "")+str(techs[active].name)+" · "+eta
-	elif r.known.size()>=techs.size():title="Kõik tehnoloogiad uuritud"
-	elif not r.queue.is_empty():title="Järjekorras: "+str(techs.get(str(r.queue[0]),{}).get("name",r.queue[0]))
-	var tempo: String={"epic":"Eepiline","normal":"Tavaline","fast":"Kiire"}.get(str(host.game.get("tempo","normal")),"Tavaline")
-	summary.text=title+" · %.1f teadust/min" % rate
-	summary.tooltip_text="Tempo: %s. 1 elanik = 1 teadust/min. Iga valmis aktiivne haridusasutus korrutab linna teaduse ×1,5; avastused lisavad boonuseid." % tempo
-	for id in card_states:
-		var label: Label=card_states[id]
-		if id in r.known:label.text="Uuritud"
-		elif progression.previews.has(id):label.text="Järgmine avastus"
-		else:
-			var cost:=Research.research_cost(host.game,techs[id]);var left:=maxf(0.0,cost-float(r.progress.get(id,0)))
-			label.text="%.1f teaduspunkti · %s" % [cost,research_clock(left/rate*60.0) if rate>0 else "Ootab teadust"]
-
-func _unhandled_key_input(event: InputEvent) -> void:
-	if visible and event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:
-		close_screen();get_viewport().set_input_as_handled()
-
-func jump_to_age(age: int) -> void:
-	for band in graph.get("bands",[]):
-		if int(band.age)==age:
-			elements.scroll.scroll_vertical=roundi(float(band.start)*zoom_level)
-			return
-
-func research_map_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed and event.ctrl_pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
-		change_zoom(0.1 if event.button_index==MOUSE_BUTTON_WHEEL_UP else -0.1)
-		elements.scroll.accept_event()
-
-func change_zoom(amount: float) -> void:
-	var before:=zoom_level
-	zoom_level=clampf(zoom_level+amount,0.62,1.3)
-	if is_equal_approx(before,zoom_level):return
-	var scroll: ScrollContainer=elements.scroll
-	var center:=Vector2(scroll.scroll_horizontal,scroll.scroll_vertical)+scroll.size/2.0
-	cards.scale=Vector2.ONE*zoom_level
-	graph_space.custom_minimum_size=cards.custom_minimum_size*zoom_level
-	graph_space.size=graph_space.custom_minimum_size
-	elements.scale_label.text="%d%%" % roundi(zoom_level*100)
-	var target:=center*zoom_level/before-scroll.size/2.0
-	scroll.set_deferred("scroll_horizontal",maxi(0,roundi(target.x)))
-	scroll.set_deferred("scroll_vertical",maxi(0,roundi(target.y)))
-func add_card(id: String,r: Dictionary) -> void:
-	var tech: Dictionary=Research.DATA.data.techs[id]
-	var pos: Dictionary=graph.positions[id]
-	var button:=Button.new();button.position=Vector2(pos.x,pos.y);button.size=Vector2(Layout.NODE_W,Layout.NODE_H)
-	button.tooltip_text=tech.name;button.pressed.connect(select_technology.bind(id))
-	var frame:=StyleBoxTexture.new();frame.texture=load(UI+"ui-art-v304_panel.webp")
-	button.add_theme_stylebox_override("normal",frame);button.add_theme_stylebox_override("hover",frame);button.add_theme_stylebox_override("pressed",frame)
-	if progression.previews.has(id):button.modulate=Color(0.62,0.62,0.62,1)
-	elif id==r.active:button.modulate=Color(1.0,0.91,0.62,1)
-	cards.add_child(button)
-	var selection_frame:=Panel.new();var outline:=StyleBoxFlat.new();outline.bg_color=Color(0,0,0,0);outline.border_color=Color("f1d594");outline.set_border_width_all(2)
-	selection_frame.add_theme_stylebox_override("panel",outline);selection_frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	selection_frame.mouse_filter=Control.MOUSE_FILTER_IGNORE;button.add_child(selection_frame);card_frames[id]=selection_frame
-	var image:=TextureRect.new();var path:=UI+"tech/"+id+".webp"
-	if ResourceLoader.exists(path):image.texture=load(path)
-	image.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;image.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	image.position=Vector2(8,23);image.size=Vector2(64,74);image.mouse_filter=Control.MOUSE_FILTER_IGNORE;button.add_child(image)
-	var name:=Label.new();name.text=tech.name;name.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	name.position=Vector2(80,28);name.size=Vector2(130,38);name.add_theme_font_size_override("font_size",13)
-	var bold:=SystemFont.new();bold.font_names=PackedStringArray(["Georgia","Times New Roman","serif"]);bold.font_weight=700;name.add_theme_font_override("font",bold)
-	name.mouse_filter=Control.MOUSE_FILTER_IGNORE;button.add_child(name)
-	var state:=Label.new();state.position=Vector2(80,70);state.size=Vector2(128,24);state.add_theme_font_size_override("font_size",10);state.clip_text=true
-	state.text="Uuritud" if id in r.known else "Järgmine avastus" if progression.previews.has(id) else "%.1f teaduspunkti · %s" % [Research.research_cost(host.game,tech),"Uurimisel" if id==r.active else "Saadaval"]
-	state.mouse_filter=Control.MOUSE_FILTER_IGNORE;button.add_child(state);card_states[id]=state
-	var progress:=ProgressBar.new();progress.step=0.01;progress.position=Vector2(80,97);progress.size=Vector2(128,4);progress.show_percentage=false
-	progress.max_value=Research.research_cost(host.game,tech);progress.value=progress.max_value if id in r.known else float(r.progress.get(id,0))
-	progress.visible=not progression.previews.has(id);progress.mouse_filter=Control.MOUSE_FILTER_IGNORE;button.add_child(progress)
-	card_progress[id]=progress
-
-func select_technology(id: String) -> void:
-	selected=id;cards.selected=id;cards.queue_redraw();update_card_selection();refresh_detail()
-
-func update_card_selection() -> void:
-	for id in card_frames:card_frames[id].visible=id==selected
-
-func refresh_detail(message := "") -> void:
-	if selected.is_empty() or not Research.DATA.data.techs.has(selected):
-		detail_title.text=""
-		detail.text="Vali avastus, et näha selle hinda ja eeltingimusi."
-		detail_picture.texture=null;return
-	var tech: Dictionary=Research.DATA.data.techs[selected]
-	var r: Dictionary=host.game.research[0]
-	var show_queue: bool=r.active!=null
-	if elements.queue.visible!=show_queue:
-		elements.queue.visible=show_queue;layout()
-	var status: String="✓ Uuritud" if selected in r.known else "▶ Uurimisel" if selected==r.active else "◇ Eelvaade — pole veel saadaval" if progression.previews.has(selected) else "✓ Valmis uurimiseks"
-	var path:=UI+"tech/"+selected+".webp"
-	detail_picture.texture=load(path) if ResourceLoader.exists(path) else null
-	var cost:=Research.research_cost(host.game,tech)
-	var parents: Array[String]=[];var alternatives: Array[String]=[];var successors: Array[String]=[]
-	for id in tech.get("requires",[]):
-		parents.append(str(Research.DATA.data.techs[id].name)+( " ✓" if id in r.known else ""))
-	for id in tech.get("oneOf",[]):
-		alternatives.append(str(Research.DATA.data.techs[id].name)+( " ✓" if id in r.known else ""))
-	for edge in graph.get("edges",[]):
-		if edge.from==selected:
-			var child: String=str(Research.DATA.data.techs[edge.to].name)
-			if child not in successors:successors.append(child)
-	var requirements: String="JA: "+" + ".join(parents) if not parents.is_empty() else "Põhiteadmised või ajastu tingimused täidetud"
-	if not alternatives.is_empty():requirements+=" · VÕI: "+" / ".join(alternatives)
-	var preview: String=""
-	if progression.previews.has(selected):
-		var sources: Array[String]=[]
-		for id in progression.previews[selected]:sources.append(str(Research.DATA.data.techs[id].name))
-		preview="\n\nJärgmine avastus; uuri enne: "+" / ".join(sources)
-	var next: String="\n\nNähtavad järgmised avastused: "+" · ".join(successors) if not successors.is_empty() else ""
-	var materials: String=""
-	if Era.DATA.data.era_materials.has(selected):
-		var costs: Array[String]=[];var missing: Array[String]=[];var deficit:=Era.age_deficit(host.game,0,selected)
-		for key in Era.DATA.data.era_materials[selected]:costs.append("%s %s" % [Era.DATA.data.era_materials[selected][key],Economy.DATA.data.resource_names.get(key,key)])
-		for key in deficit:missing.append("%.1f %s" % [float(deficit[key]),Economy.DATA.data.resource_names.get(key,key)])
-		materials="\n\nAjastu materjalid: "+", ".join(costs)+( " · Puudu: "+", ".join(missing) if not missing.is_empty() else " · Materjalid olemas")
-	detail_title.text=tech.name
-	detail.text="%s · %.1f teaduspunkti\n\n%s\n\n%s\n\nAvab: %s%s%s%s\n%s" % [Research.DATA.data.era_names[int(tech.age)],cost,status,requirements,tech.get("unlocks",""),preview,next,materials,message]
-	elements.start.disabled=not host.city_created or selected in r.known or selected==r.active or progression.previews.has(selected) or not Research.tech_block(r,selected).is_empty()
-	var planned: Array=r.known.duplicate()
-	if r.active!=null:planned.append(r.active)
-	planned.append_array(r.queue)
-	elements.queue.disabled=not host.city_created or selected in r.known or selected==r.active or selected in r.queue or r.queue.size()>=4 or progression.previews.has(selected) or not Research.tech_block({"known":planned},selected).is_empty()
-
-func start_selected() -> void:
-	if selected.is_empty():return
+func start_selected()->void:
+	if selected.is_empty() or elements.start.disabled:return
 	var result:=Research.start_research(host.game,0,selected)
-	if result.has("error"):refresh_detail(str(result.error));return
-	host.refresh_research_options();host.update_research_status();refresh()
+	notice=result.get("error","")
+	notify_host()
 
-func queue_selected() -> void:
-	if selected.is_empty():return
+func queue_selected()->void:
+	if selected.is_empty() or elements.queue.disabled:return
 	var result:=Research.queue_research(host.game,0,selected)
-	if result.has("error"):refresh_detail(str(result.error));return
-	host.refresh_research_options();host.update_research_status();refresh()
+	notice=result.get("error","")
+	notify_host()
 
-func queue_slot_pressed(index: int) -> void:
-	var r: Dictionary=host.game.research[0]
+func enqueue_route()->void:
+	if selected.is_empty() or elements.route.disabled:return
+	var result:=Path.enqueue(host.game,0,selected)
+	notice=tr("Planned %d steps. Still to plan %d.")%[result.added.size(),result.get("left",0)]
+	notify_host()
+
+func queue_slot_pressed(index:int)->void:
+	var r:Dictionary=host.game.research[0]
 	if index==0:
-		if r.active!=null:select_technology(str(r.active))
+		if r.active!=null:select_technology(r.active)
 		return
 	if index-1>=r.queue.size():return
+	var before:int=r.queue.size()
 	r.queue.remove_at(index-1)
-	var planned: Array=r.known.duplicate()
-	if r.active!=null:planned.append(r.active)
-	var retained: Array=[]
-	for id in r.queue:
-		if Research.tech_block({"known":planned},id)!="":continue
-		retained.append(id);planned.append(id)
-	r.queue=retained
-	host.refresh_research_options();host.update_research_status();refresh()
+	Research.prune_queue(r)
+	notice=tr("Removed %d queued topics.")%(before-r.queue.size())
+	notify_host()
 
-func toggle_research() -> void:
+func toggle_research()->void:
 	if not host.city_created:return
-	host.toggle_research_pause();refresh()
+	host.toggle_research_pause()
+	refresh()
