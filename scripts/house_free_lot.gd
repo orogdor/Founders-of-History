@@ -133,7 +133,7 @@ static func garden(core:Rect2,front:float,depth:float,width:float,position:Vecto
 	if hand==0:points.append(Vector2(x0,front-corner))
 	return points
 
-static func fit(plan: Dictionary, position: Vector2, yaw: float, nav: LocalNavigation, blockers: Array, depth: float, visual: PackedVector4Array, extra_width:=0., parcel:=PackedVector2Array(), party:=0., context:="") -> Dictionary:
+static func fit(plan: Dictionary, position: Vector2, yaw: float, nav: LocalNavigation, blockers: Array, depth: float, visual: PackedVector4Array, extra_width:=0., parcel:=PackedVector2Array(), party:=0., context:="", neighbours:Array[PackedVector2Array]=[]) -> Dictionary:
 	var model: Dictionary=Fits.data[plan.id]
 	var factor:=Vector2(model.scale[0],model.scale[2])/Plan.PX_PER_M
 	var offset:=Vector2(model.offset[0],model.offset[2])
@@ -183,6 +183,12 @@ static func fit(plan: Dictionary, position: Vector2, yaw: float, nav: LocalNavig
 		if (party!=0. or plan.get("partyFrontage",false) or plan.get("denseRow",false)) and parcel.size()>=3:
 			var shrunk:=Geometry2D.offset_polygon(parcel,-.6)
 			if shrunk.size()==1:own=shrunk[0]
+		# An angled neighbour's surveyed polygon is already subtracted above.
+		# Do not carve a second, stepped line along its side just because
+		# the neighbour's fence also marked an entire navigation cell.
+		var adjacent:Array[PackedVector2Array]=[]
+		for title in neighbours:
+			if bounds(title).intersects(box.grow(.74)):adjacent.append(title)
 		# Clip each contiguous blocked run, including the full width of the road cells.
 		for z in range(floori(box.position.y-.5),ceili(box.end.y+.5)+1):
 			var start:=0
@@ -191,7 +197,15 @@ static func fit(plan: Dictionary, position: Vector2, yaw: float, nav: LocalNavig
 			for x in range(floori(box.position.x-.5),last+1):
 				var blocked:=false
 				if x<last and (own.is_empty() or Geometry2D.is_point_in_polygon(Vector2(x,z),own)):
-					blocked=not nav.is_site_open(x,z) or nav.road_strength(nav.index(x,z))>=4.
+					var cell:=nav.index(x,z)
+					var reserved:=cell<0 or nav.road_strength(cell)>=4.
+					blocked=reserved or not nav.is_site_open(x,z)
+					if blocked and not reserved and not adjacent.is_empty() and cell<nav.base.size() and nav.base[cell]!=0 and not nav.is_open(x,z):
+						var point:=Vector2(x,z)
+						for title in adjacent:
+							if Geometry2D.is_point_in_polygon(point,title) and not Geometry2D.is_point_in_polygon(point,lot):
+								blocked=false
+								break
 					if not blocked and not visual.is_empty():
 						var sample:=preload("res://scripts/detail_terrain.gd").visual_sample(visual,x,z)
 						blocked=sample.z<0. or absf(sample.z-reference)>1.8
@@ -203,7 +217,7 @@ static func fit(plan: Dictionary, position: Vector2, yaw: float, nav: LocalNavig
 	if area(lot)<desired_area-.01:lot=soften(lot,core)
 	if parcel.is_empty() and extra_width==0. and area(lot)<desired_area*.82:
 		var width_gain:=minf(2.,(desired_area-area(lot))/maxf(2.,box.size.y*2.))
-		var wider:=fit(plan,position,yaw,nav,blockers,depth,visual,width_gain,parcel,party,context)
+		var wider:=fit(plan,position,yaw,nav,blockers,depth,visual,width_gain,parcel,party,context,neighbours)
 		if wider.has("parcel") and area(wider.parcel)>area(lot)+.5:return wider
 	if area(lot)-area(core)<(3. if plan.get("plotRoof",false) else [7.,13.,22.][int(plan.siteShape)]): return {}
 	var usable:=false

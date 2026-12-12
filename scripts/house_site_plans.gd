@@ -644,6 +644,7 @@ static func street_line_position(plan:Dictionary,center:Vector2,yaw:float,frame:
 
 static func fit_automatic(id:String, position:Vector2, angles:Array, nav:LocalNavigation, buildings:Array, heights:Array, stock:Dictionary, shapes:Array, visual:=PackedVector4Array(), depth:=4., anchor:=false, inside:=Callable(), clear:=Callable(), parcel:=PackedVector2Array(),strict_parcel:=false,strict_larger:=false,street_front:=false,party:=0.,zone:="",dense_row:=false,context:="")->Dictionary:
 	var blockers:Array=[]
+	var neighbours:Array[PackedVector2Array]=[]
 	var Fort:=preload("res://scripts/fortress_frontage.gd")
 	var Parcel:=preload("res://scripts/urban_building_parcels.gd")
 	for b:Dictionary in buildings:
@@ -661,7 +662,9 @@ static func fit_automatic(id:String, position:Vector2, angles:Array, nav:LocalNa
 			blockers.append(FreeLot.field_outline(b))
 		elif (b.type=="house" or b.has("retainedLot") or b.get("houseDesignV354",{}).has("lotOrigin")) and Vector2(b.x,b.z).distance_squared_to(position)<1600.:
 			var lot:=saved_parcel(b)
-			if lot.size()>=3:blockers.append(lot)
+			if lot.size()>=3:
+				blockers.append(lot)
+				if b.type=="house" and not context.is_empty():neighbours.append(lot)
 			elif b.type=="house":blockers.append(Parcel.outline(b,Period.age_of(id)))
 	var material:=recipe(stock)
 	for shape:int in shapes:
@@ -722,8 +725,8 @@ static func fit_automatic(id:String, position:Vector2, angles:Array, nav:LocalNa
 					if not level_house(shape,id,at,yaw,heights,visual):continue
 				elif not level_plan(candidate,at,yaw,heights,visual):continue
 				if clear.is_valid() and not clear.call(shape,yaw):continue
-				var fit:=FreeLot.fit(candidate,at,yaw,nav,blockers,depth,visual,0.,parcel,party if street_front else 0.,context)
-				if fit.is_empty() and not parcel.is_empty() and not strict_parcel and not street_front and not (strict_larger and shape>0):fit=FreeLot.fit(candidate,at,yaw,nav,blockers,depth,visual,0.,PackedVector2Array(),0.,context)
+				var fit:=FreeLot.fit(candidate,at,yaw,nav,blockers,depth,visual,0.,parcel,party if street_front else 0.,context,neighbours)
+				if fit.is_empty() and not parcel.is_empty() and not strict_parcel and not street_front and not (strict_larger and shape>0):fit=FreeLot.fit(candidate,at,yaw,nav,blockers,depth,visual,0.,PackedVector2Array(),0.,context,neighbours)
 				if fit.is_empty() or (inside.is_valid() and not inside.call(fit.parcel.duplicate())):continue
 				if candidate.get("denseRow",false):
 					var back:Vector2=Geometry.point(candidate.coveredPassage.back())

@@ -13,7 +13,33 @@ func check(ok:bool,what:String)->void:
 	failures+=1
 	if failures<=10:push_error(what)
 
+func adjacent_titles()->void:
+	var plan:=Sites.design("house@1",0,0)
+	var nav:=LocalNavigation.new(-24,-24,49,49,func(_x,_y):return true)
+	var at:=Vector2.ZERO
+	var parcel:=Lots.rect_points(Rect2(-6.,-7.,12.,13.))
+	var neighbour:=PackedVector2Array([Vector2(4.4,-9),Vector2(11,-9),Vector2(11,9),Vector2(3.2,9)])
+	var titles:Array[PackedVector2Array]=[neighbour]
+	var i:=nav.index(4.,1.)
+	var straight:=PackedVector2Array()
+	for mode in 5:
+		if mode>0:nav.mask[i]=0
+		if mode==3:nav.heat[str(i)]=5.
+		if mode==4:
+			nav.heat.clear()
+			nav.base[i]=0
+		var res:=Lots.fit(plan,at,0.,nav,titles,3.,PackedVector4Array(),0.,parcel,0.,"town",titles if mode!=1 else titles.slice(0,0))
+		check(res.has("parcel"),"Title next to an angled boundary")
+		if not res.has("parcel"):continue
+		if mode==0:straight=res.parcel
+		if mode==2:
+			check(res.parcel==straight,"A neighbouring fence must not add a second jagged line")
+		elif mode!=0:
+			check(res.parcel!=straight,"Keep terrain, roads and unregistered obstacles clear")
+		check(Geometry2D.intersect_polygons(res.parcel,neighbour).is_empty(),"No claim beyond the shared side")
+
 func _initialize()->void:
+	adjacent_titles()
 	var args:=OS.get_cmdline_user_args()
 	var count:=12 if args.is_empty() else clampi(int(args[0]),1,5000)
 	var row:={"economy":{"buildings":[{"type":"hall","x":0.,"z":0.}]}}
