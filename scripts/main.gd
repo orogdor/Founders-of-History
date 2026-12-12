@@ -2994,7 +2994,8 @@ func found_automatic_site(band:Dictionary,suggestions:Array)->Dictionary:
 		var heights:=DetailTerrainScript.tile_heights(grid,c,r)
 		var visual:=detail_visual_for(c,r)
 		var river:=river_navigation_for(c,r,heights)
-		var passable:=func(x,z):return DetailTerrainScript.detail_height(heights,x,z)>.2 and DetailTerrainScript.visual_sample(visual,x,z).z>.05 and river.passable(x,z)
+		var center:=Grid.center(c,r)
+		var passable:=func(x,z):return DetailTerrainScript.detail_height(heights,x,z)>.2 and DetailTerrainScript.visual_sample(visual,x,z).z>.05 and river.passable(x,z) and not cliff_ground.blocks(center+Vector2(x/4.5,z/3.9))
 		var world:Dictionary=game.get("tileWorlds",{}).get(key,{})
 		if world.is_empty():world=DetailWorldScript.create(grid,city_cell_data(probe),visual_biome(r*Grid.COLS+c),int(game.seed))
 		var origin:=Vector2(float(choice.get("x",probe.get("x",0))),float(choice.get("z",probe.get("z",0))))
@@ -3834,7 +3835,7 @@ func toggle_detail(crossing_to_neighbor:=false) -> void:
 
 
 func local_dry(x: float,z: float) -> bool:
-	return DetailTerrainScript.detail_height(detail_root.heights,x,z)>0.2 and detail_root.display_height(x,z)>0.05 and river_navigation_for(player.x,player.y,detail_root.heights).passable(x,z)
+	return DetailTerrainScript.detail_height(detail_root.heights,x,z)>0.2 and detail_root.display_height(x,z)>0.05 and river_navigation_for(player.x,player.y,detail_root.heights).passable(x,z) and not cliff_ground.blocks(Grid.center(player.x,player.y)+Vector2(x/4.5,z/3.9))
 
 func select_city_site() -> void:
 	if not detail_mode or detail_inspection or (city_created and not settler_mode): return
@@ -4509,6 +4510,7 @@ func ensure_settler_navigation(person: Dictionary) -> Variant:
 	var river:=river_navigation_for(c,r,heights)
 	var visual:=detail_visual_for(c,r)
 	var nav:=LocalNav.new(min_x,min_z,w,h,func(x,z):return DetailTerrainScript.detail_height(copy,x,z)>0.2 and DetailTerrainScript.visual_sample(visual,x,z).z>0.05 and river.passable(x,z))
+	cliff_ground.paint_navigation(nav.base,min_x,min_z,w,h,Grid.center(c,r))
 	nav.bind_world(game.tileWorlds[key])
 	nav.rebuild([],game.tileWorlds[key].resources)
 	nav.set_meta("world_revision",revision)

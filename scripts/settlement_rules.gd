@@ -20,9 +20,13 @@ static func site_rule(settler: Dictionary, point: Vector2, cities: Array, occupi
 	if not spaced(int(settler.c),int(settler.r),cities):
 		return "Linnakeskuste vahele peab jääma vähemalt %d ruutu." % MIN_CITY_DISTANCE
 	if absf(point.x)>42 or absf(point.y)>32: return "Vali linnakoht detailkaardi keskosas."
-	for dx in [-4,0,4]:
-		for dz in [-4,0,4]:
-			if not passable.call(point.x+dx,point.y+dz): return "Linn vajab kuiva maad."
+	# Test the occupied terrain cells and the front loading point using
+	# the same terrain restrictions as the builders after settlement.
+	if not passable.call(point.x,point.y) or not passable.call(point.x,point.y+6):
+		return TranslationServer.translate("The hall needs level ground and a clear entrance.")
+	for dx in range(-5,6):
+		for dz in range(-5,6):
+			if not passable.call(point.x+dx,point.y+dz):return TranslationServer.translate("The hall needs level ground and a clear entrance.")
 	for resource in resources:
 		if resource.kind not in ["tree","berry","game","fish"] and not resource.get("removed",false) and absf(resource.x-point.x)<5 and absf(resource.z-point.y)<4:
 			return "Kivimaardlale ei saa linna rajada."

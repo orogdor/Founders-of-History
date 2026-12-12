@@ -368,3 +368,6 @@ msgstr "Ava tänava ääres väiksem kaubavahetuspunkt"
 
 msgid "First market for local households"
 msgstr "Esimene turg kohalikele peredele"
+
+msgid "The hall needs level ground and a clear entrance."
+msgstr "Raekoda vajab tasast maad ja vaba sissepääsu."

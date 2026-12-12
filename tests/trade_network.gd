@@ -295,6 +295,9 @@ func relief()->void:
 	var band:={"landed":true,"path":[],"c":1,"r":4}
 	var at:=preload("res://scripts/settlement_rules.gd").hall_site(band,Vector2.ZERO,[],func(x,z):return x>=27 and z<=-15,[])
 	check(at.is_finite() and at.x>=31 and at.y<=-19,"Settlement can use the far side of the legal area")
+	var settlement:=preload("res://scripts/settlement_rules.gd")
+	check(not settlement.site_rule(band,Vector2.ZERO,[],false,false,func(x,z):return x!=0 or z!=6,[]).is_empty(),"Do not found a hall with its loading door on a cliff")
+	check(not settlement.site_rule(band,Vector2.ZERO,[],false,false,func(x,z):return x!=-3 or z!=2,[]).is_empty(),"Uneven terrain between the old sample points blocks settlement")
 
 func home_crafts()->void:
 	var city:=town(1)
