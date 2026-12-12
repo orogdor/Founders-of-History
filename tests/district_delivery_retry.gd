@@ -23,5 +23,14 @@ func _initialize()->void:
 	assert(remote.building.materialsRemaining==25. and local.building.materialsRemaining==6.)
 	assert(District.defer_blocked(town,jobs,30.,1.)==[local])
 	assert(District.defer_blocked(town,jobs,308.,1.).size()==2)
+	var flooded:=func(a,b):return (a.c<2)!=(b.c<2)
+	var path:=func(_a,b,_team):return [b]
+	carrier.job="2:1:1";carrier.materialJob=carrier.job;carrier.materialLoad=24.;carrier.carried=24.
+	assert(District.schedule(town,[remote],[carrier],1,flooded,path)==[-1] and not carrier.has("recallLoad"))
+	assert(District.schedule(town,jobs,[carrier],1,flooded,path)==[-1] and carrier.recallLoad and carrier.carried==24.)
+	District.return_load({},town,hall,carrier,10.,Callable(),func(_city,_w):return nav,Callable())
+	assert(District.schedule(town,jobs,[carrier],1,flooded,path)==[1] and remote.building.materialsRemaining==25.)
+	carrier.c=2;carrier.job="2:1:1";carrier.materialJob=carrier.job;carrier.materialLoad=24.
+	assert(District.schedule(town,jobs,[carrier],1,flooded,path)==[0] and not carrier.has("recallLoad"))
 	print("DISTRICT_DELIVERY_RETRY_OK")
 	quit()

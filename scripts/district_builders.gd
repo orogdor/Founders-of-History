@@ -103,6 +103,17 @@ static func schedule(parent:Dictionary,jobs:Array,workers:Array,count:int,flood_
   available.append(worker);slots.append(i)
  var chosen:=BuilderSim.assign_sites(parent,open,available,available.size())
  for i in chosen.size():result[slots[i]]=indices[chosen[i]]
+ # A long flood can strand the whole shift en route to an outlying job.
+ # Recall just one cart on the town's side, using the normal return trip.
+ # A crew on the far bank keeps its load and can finish work there.
+ if not result.is_empty() and result.all(func(index):return index<0) and open.any(func(task):return is_same(task.ctx,parent)):
+  for i in result.size():
+   var worker:Dictionary=workers[i]
+   if worker.get("recallLoad",false):break
+   if not worker.has("c") or not worker.has("r") or float(worker.get("materialLoad",0))<=0.:continue
+   if flood_wait.call(worker,parent) or not path_for.is_valid() or not depot_route(worker,parent,int(parent.team),path_for):continue
+   worker.recallLoad=true
+   break
  return result
 
 # When a distant crossing closes, keep a local shift working on the town's
