@@ -18,6 +18,9 @@ var menu_pages: MarginContainer
 var menu_card: PanelContainer
 var menu_alignment: CenterContainer
 var slots: VBoxContainer
+var save_button: Button
+var load_auto_button: Button
+var export_button: Button
 var export_dialog: FileDialog
 var import_dialog: FileDialog
 var options_body: VBoxContainer
@@ -229,10 +232,10 @@ func _ready() -> void:
 	var controls:=add_button(controls_body,"Mängu juhtpaneel",open_controls)
 	icon_for(controls,"v306_settings")
 	saves_body=VBoxContainer.new();content.add_child(saves_body);saves_body.visible=false
-	add_button(saves_body,"Salvesta mäng",save_game)
-	add_button(saves_body,"Laadi automaatsalvestus",load_game)
+	save_button=add_button(saves_body,"Salvesta mäng",save_game)
+	load_auto_button=add_button(saves_body,"Laadi automaatsalvestus",load_game)
 	slots=VBoxContainer.new();saves_body.add_child(slots)
-	add_button(saves_body,"Ekspordi salvestus",func():export_dialog.popup_centered_ratio(0.8))
+	export_button=add_button(saves_body,"Ekspordi salvestus",func():export_dialog.popup_centered_ratio(0.8))
 	add_button(saves_body,"Impordi salvestus",func():import_dialog.popup_centered_ratio(0.8))
 	export_dialog=FileDialog.new();export_dialog.access=FileDialog.ACCESS_FILESYSTEM
 	export_dialog.file_mode=FileDialog.FILE_MODE_SAVE_FILE;export_dialog.add_filter("*.json ; JSON-fail")
@@ -553,6 +556,7 @@ func _exit_tree() -> void:
 
 func save_game() -> void:
 	show_status("Mäng salvestatud." if host.save_partial() else "Salvestamine ebaõnnestus.")
+	refresh_slots()
 
 func load_game() -> void:
 	host.load_partial()
@@ -644,18 +648,33 @@ func slot_path(index: int) -> String:
 	return "user://kuningriigid_godot_slot_%d.json" % index
 
 func refresh_slots() -> void:
+	var can_save:bool=not host.game.is_empty() and not host.paused
+	save_button.disabled=not can_save
+	export_button.disabled=not can_save
+	load_auto_button.disabled=not host.has_autosave()
 	for child in slots.get_children():slots.remove_child(child);child.queue_free()
 	var uduoru_path:String=host.UDUORU_SAVE_FILE
 	if FileAccess.file_exists(uduoru_path) or FileAccess.file_exists(uduoru_path+".bak"):
 		add_button(slots,tr("Load Uduoru autosave"),host.load_partial.bind(uduoru_path))
 	for index in range(1,4):
 		var row:=HBoxContainer.new();row.add_theme_constant_override("separation",6);slots.add_child(row)
-		var path:=slot_path(index);var data: Variant=host.read_partial_json(path) if FileAccess.file_exists(path) else null
-		var valid: bool=host.valid_partial_save(data)
-		var caption: String="%d. %s" % [index,"Käik %d" % (floori(float(data.game.time)/60.0)+1) if valid else "Vigane" if data!=null else "Tühi"]
+		var path:=slot_path(index)
+		var recovered: Dictionary=host.recoverable_save(path)
+		var valid:=not recovered.is_empty()
+		var caption:="%d. " % index
+		if valid:
+			var turn:=floori(float(recovered.data.game.time)/60.0)+1
+			caption+=(tr("Turn %d (backup)") if recovered.backup else tr("Turn %d")) % turn
+		else:
+			caption+=tr("Invalid save") if FileAccess.file_exists(path) or FileAccess.file_exists(path+".bak") else tr("Empty slot")
 		var label:=add_label(row,caption,13,Color("dde6dc"));label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-		add_button(row,"Salvesta",save_slot.bind(index))
-		var load_button:=add_button(row,"Laadi",load_slot.bind(index));load_button.disabled=not valid
+		var write:=add_button(row,"Salvesta",save_slot.bind(index))
+		var read:=add_button(row,"Laadi",load_slot.bind(index))
+		# Disabled artwork has smaller margins. Keep the columns aligned.
+		for button:Button in [write,read]:
+			button.custom_minimum_size.x=button.get_combined_minimum_size().x
+		write.disabled=not can_save
+		read.disabled=not valid
 
 func save_slot(index: int) -> void:
 	if host.save_partial(false,slot_path(index)):show_status("Salvestatud kohta %d." % index)

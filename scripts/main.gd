@@ -327,6 +327,9 @@ var tree_visual_clock:=0.0
 var selected_world: Dictionary = {}
 var pending_load: Dictionary = {}
 var pending_from_backup := false
+# Avoid reparsing the last autosave on every write. Trust only exact bytes
+# just written by this game, never a path or a timestamp alone.
+var last_valid_save_hash := ""
 const SAVE_FILE := "user://kuningriigid_godot_partial_v1.json"
 const UDUORU_SAVE_FILE := "user://founders_uduoru_autosave.json"
 const FortProfile=preload("res://scripts/fortification_profile.gd")
@@ -4592,7 +4595,8 @@ func save_partial(automatic := false,destination: String=SAVE_FILE) -> bool:
 	if file == null:
 		update_status("Salvestusfaili ei õnnestunud avada.")
 		return false
-	file.store_string(JSON.stringify(data))
+	var serialized := JSON.stringify(data)
+	file.store_string(serialized)
 	file.flush()
 	var file_error := file.get_error()
 	file.close()
@@ -4602,34 +4606,47 @@ func save_partial(automatic := false,destination: String=SAVE_FILE) -> bool:
 	var save_path := ProjectSettings.globalize_path(destination)
 	var temp_path := ProjectSettings.globalize_path(temp)
 	if FileAccess.file_exists(destination):
-		var backup_error := DirAccess.copy_absolute(save_path,save_path+".bak")
-		if backup_error != OK:
-			update_status("Salvestuse varukoopiat ei õnnestunud teha.")
-			return false
-		var remove_error := DirAccess.remove_absolute(save_path)
-		if remove_error != OK:
-			update_status("Vana salvestuse asendamine ebaõnnestus.")
-			return false
+		var backup := save_path + ".bak"
+		var rotate := not FileAccess.file_exists(backup)
+		if not rotate:
+			rotate = not last_valid_save_hash.is_empty() and FileAccess.get_sha256(destination)==last_valid_save_hash
+			if not rotate:
+				rotate = valid_partial_save(normalize_saved_game(read_partial_json(destination)))
+		# Never replace a recovery copy with the corrupt primary it rescued.
+		# Stage both files so a failed copy cannot truncate the backup.
+		if rotate:
+			var staged := backup + ".tmp"
+			if DirAccess.copy_absolute(save_path,staged)!=OK or DirAccess.rename_absolute(staged,backup)!=OK:
+				DirAccess.remove_absolute(staged)
+				DirAccess.remove_absolute(temp_path)
+				update_status("Salvestuse varukoopiat ei õnnestunud teha.")
+				return false
 	if DirAccess.rename_absolute(temp_path,save_path) != OK:
 		update_status("Salvestuse lõpetamine ebaõnnestus; varukoopia säilitati.")
 		return false
+	last_valid_save_hash = serialized.sha256_text() if valid_partial_save(data) else ""
 	update_status("Automaatsalvestus tehtud." if automatic else "Godoti vaheversioon salvestatud.")
 	return true
+
+# The slot list and the loader must agree on which turn can be restored.
+func recoverable_save(destination: String) -> Dictionary:
+	for path: String in [destination,destination+".bak"]:
+		if not FileAccess.file_exists(path):continue
+		var data: Variant = normalize_saved_game(read_partial_json(path))
+		if valid_partial_save(data):return {"data":data,"backup":path!=destination}
+	return {}
 
 func load_partial(destination: String=SAVE_FILE) -> void:
 	if generation_thread!=null:return
 	if not FileAccess.file_exists(destination) and not FileAccess.file_exists(destination+".bak"):
 		show_world_load_error("Salvestust ei leitud.")
 		return
-	pending_from_backup = false
-	var data: Variant = normalize_saved_game(read_partial_json(destination)) if FileAccess.file_exists(destination) else null
-	if not valid_partial_save(data):
-		var backup: Variant = normalize_saved_game(read_partial_json(destination+".bak")) if FileAccess.file_exists(destination+".bak") else null
-		if not valid_partial_save(backup):
-			show_world_load_error("Salvestus ja varukoopia on vigased või ei sobi selle versiooniga.")
-			return
-		data = backup
-		pending_from_backup = true
+	var recovered := recoverable_save(destination)
+	if recovered.is_empty():
+		show_world_load_error("Salvestus ja varukoopia on vigased või ei sobi selle versiooniga.")
+		return
+	pending_from_backup = recovered.backup
+	var data: Dictionary = recovered.data
 	if battle_view!=null:clear_battle_view()
 	battle_nav=null;battle_sim=null
 	if detail_mode: toggle_detail()
@@ -5357,15 +5374,21 @@ func place_city_building() -> void:
 
 
 
+static func finite_save_number(value: Variant) -> bool:
+	return (value is int or value is float) and is_finite(float(value))
+
 func valid_partial_save(data: Variant) -> bool:
 	if not data is Dictionary or data.get("schema")!=1 or data.get("source")!="2d9ff3999235ba8c95afa57d0cc0a245090ffc9d":return false
 	var saved: Variant=data.get("game")
 	if not saved is Dictionary:return false
-	if not saved.get("seed") is int and not saved.get("seed") is float:return false
-	var seed_value: float=saved.seed
-	if not is_finite(seed_value) or seed_value<0 or seed_value>4294967295:return false
-	if not saved.get("time") is float and not saved.get("time") is int:return false
-	if not is_finite(float(saved.time)) or saved.time<0:return false
+	if not finite_save_number(saved.get("seed")) or saved.seed<0 or saved.seed>4294967295:return false
+	if not finite_save_number(saved.get("time")) or saved.time<0:return false
+	# These fields are read into typed variables after the current world
+	# has been replaced. Reject damaged snapshots before starting generation.
+	if not data.get("selected_world",{}) is Dictionary or not data.get("settler",{}) is Dictionary:return false
+	var site:Variant=data.get("site_position",[0,0])
+	if not site is Array or site.size()!=2 or not finite_save_number(site[0]) or not finite_save_number(site[1]):return false
+	if not finite_save_number(saved.get("mapSizeIndex",2)):return false
 	for key in ["settlers","cities","research","ages","explored"]:
 		if not saved.get(key) is Array:return false
 	var teams:int=saved.ages.size()
@@ -5373,6 +5396,10 @@ func valid_partial_save(data: Variant) -> bool:
 	if size_index<0 or size_index>=Setup.SIZES.size():return false
 	var dims:Vector2i=Setup.SIZES[size_index]
 	if teams<2 or teams>6 or saved.research.size()!=teams or saved.explored.size()!=teams:return false
+	for i in teams:
+		var age:Variant=saved.ages[i]
+		if not finite_save_number(age) or age<0 or age>6 or age!=floorf(age):return false
+		if not saved.explored[i] is Dictionary:return false
 	for r in saved.research:
 		if not r is Dictionary or not r.get("known") is Array or not r.get("progress") is Dictionary or not r.get("queue") is Array:return false
 	if not data.get("city_created",false) is bool:return false
@@ -5381,7 +5408,8 @@ func valid_partial_save(data: Variant) -> bool:
 		if saved.cities.is_empty():return false
 		for city in saved.cities:
 			if not city is Dictionary or not city.get("economy") is Dictionary or not city.get("world") is Dictionary:return false
-			if not city.has("id") or not city.has("team") or not city.has("c") or not city.has("r"):return false
+			for key in ["id","team","c","r"]:
+				if not finite_save_number(city.get(key)):return false
 			var team:=int(city.team);var c:=int(city.c);var r:=int(city.r)
 			if team<0 or team>=teams or c<0 or c>=dims.x or r<0 or r>=dims.y:return false
 			if not city.economy.get("realms") is Array or city.economy.realms.size()<=team or not city.economy.get("buildings") is Array or not city.economy.get("cargo") is Array:return false

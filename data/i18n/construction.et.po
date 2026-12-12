@@ -170,3 +170,15 @@ msgstr "Teine ese on ees."
 
 msgid "Builders need a route from the town hall or a warehouse to this plot."
 msgstr "Raekoja või lao juurest peab krundini viima läbitav tee."
+
+msgid "Turn %d (backup)"
+msgstr "Käik %d (varukoopia)"
+
+msgid "Turn %d"
+msgstr "Käik %d"
+
+msgid "Invalid save"
+msgstr "Vigane salvestus"
+
+msgid "Empty slot"
+msgstr "Tühi koht"
