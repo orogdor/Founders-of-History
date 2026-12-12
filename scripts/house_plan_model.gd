@@ -37,8 +37,14 @@ var iron_family := ""
 var design_period := 0
 var saved_palette := 0
 
+const HomeFinishes=preload("res://scripts/domestic_finishes.gd")
+const GardenWalls=preload("res://scripts/domestic_boundaries.gd")
+
 func material_for(style: String) -> StandardMaterial3D:
  if materials.has(style):return materials[style]
+ if HomeFinishes.MAPS.has(style):return HomeFinishes.surface(style,texture_variant)
+ if design_period in [1,2] and style=="mudbrick":return HomeFinishes.surface("adobe",texture_variant)
+ if design_period==2 and style=="earth":return HomeMaterials.get_finish("earth",texture_variant)
  if not iron_family.is_empty():
   var finish_name:String={"romanStucco":"lime","romanTile":"tile","romanBrick":"brick","romanTravertine":"stone","cutstone":"stone","stone":"stone","marble":"stone"}.get(style,"")
   if not finish_name.is_empty():return IronMaterials.get_finish(finish_name,texture_variant)
@@ -153,7 +159,11 @@ func rebuild(design: Dictionary,variation:=0) -> void:
  for floor in geometry.floors:add_floor(floor)
  if design.get("field") is Dictionary and design.get("plot") is Array:add_field(design.plot,design.field)
  var fence_index:=0;var stair:=Fence.wall_stair_plan(design)
- for fence in Fence.layout(design):
+ var boundary:=Fence.layout(design)
+ var house_walls:=age>0 and str(design.get("id","")).get_slice("@",0)=="house" and boundary.any(func(edge):return GardenWalls.domestic(edge,design))
+ if house_walls:GardenWalls.build(self,design,boundary,age)
+ for fence in boundary:
+  if house_walls and GardenWalls.domestic(fence,design):continue
   if fence.get("domesticWall",false) or not earthen_construction or fence.kind!="stoneLine":add_fence(fence,fence_index,stair)
   fence_index+=1
  if not stair.is_empty():add_defense_stair(stair)

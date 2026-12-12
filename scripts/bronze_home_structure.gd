@@ -227,7 +227,7 @@ static func exterior_details(model: Node3D, design: Dictionary, geometry: Dictio
 						var dist := 0.66+i*0.44
 						stone(rocks,mid+outward*dist+axis*step_rng.randf_range(-0.075,0.075)+Vector3.UP*0.018,axis,outward,door_width*(0.93-0.09*i),0.052,0.40,step_rng)
 	for fence in Fence.layout(design):
-		if fence.get("kind","") == "stoneLine":
+		if fence.get("kind","") == "stoneLine" and not fence.get("domesticWall",false) and not (design.has("lotOrigin") and design.has("siteShape")):
 			var a: Vector3 = model.local(Plan.point(fence.a))
 			var b: Vector3 = model.local(Plan.point(fence.b))
 			course(rocks,mortar,a,b,0.55,0.47,hash(fence.a))
