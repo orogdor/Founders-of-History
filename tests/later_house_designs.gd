@@ -41,6 +41,12 @@ func run() -> void:
 				# Kindlustused kasutavad ajastu protseduurilist mudelit (fortification_models.gd), mitte maja plaani.
 				assert(model != null and model.has_meta("fortification_model") and detail.first_mesh(model) != null, id)
 				model.free();checked+=1;continue
+			if kind in ["story_circle","theater"]:
+				var period:=preload("res://scripts/culture_venues.gd").visual_age(kind,age)
+				assert(model!=null and model.has_node("PerformanceVenueAge%d"%period),id)
+				var hall:=model.get_node("PerformanceVenueAge%d"%period) as MeshInstance3D
+				assert(hall.mesh!=null and hall.mesh.get_surface_count()>0,id)
+				model.free();checked+=1;continue
 			assert(model != null and model.get_child(0).get_script() == Model, id)
 			assert(detail.first_mesh(model) != null, id)
 			model.free()
