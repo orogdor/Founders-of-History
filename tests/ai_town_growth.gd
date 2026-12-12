@@ -35,6 +35,17 @@ func run()->void:
 	var street_rule:=func(type):return "" if type in ["market","trading_post"] else "locked"
 	var alternative:Variant=planner.choose(state,crowded,street_rule,["market"])
 	check(alternative!=null and alternative.type=="trading_post","A failed square survey permits a smaller public exchange in an established hungry town")
+	var queue:=crowded.duplicate(true)
+	for i in 4:queue.economy.buildings.append(building("house"))
+	var remote:=building("fisher");remote.ready=false
+	var local:=building("house");local.ready=false
+	queue.economy.buildings.append_array([remote,local,local.duplicate()])
+	check(planner.choose(state,queue,street_rule,["market"])==null,"Three local sites still exhaust the municipal queue")
+	queue.districts={"6:3":{"c":6,"r":3,"economy":{"buildings":[remote]}}}
+	var exception:Variant=planner.choose(state,queue,street_rule,["market"])
+	check(exception!=null and exception.type=="trading_post","Remote haul leaves one place for the town's first market")
+	queue.economy.buildings.append(building("trading_post"))
+	check(planner.choose(state,queue,street_rule)==null,"An established exchange cannot use the first-market exception")
 	farm.assigned=0.
 	check(planner.choose(state,crowded,street_rule,["market"])==null,"An idle farm cannot unlock emergency market construction")
 	farm.assigned=1.;cash.resources.wood=0.

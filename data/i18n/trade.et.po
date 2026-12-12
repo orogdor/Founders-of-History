@@ -365,3 +365,6 @@ msgstr "Teekond enne mahalaadimist kestab umbes %d min."
 
 msgid "Open a smaller market on a street"
 msgstr "Ava tänava ääres väiksem kaubavahetuspunkt"
+
+msgid "First market for local households"
+msgstr "Esimene turg kohalikele peredele"

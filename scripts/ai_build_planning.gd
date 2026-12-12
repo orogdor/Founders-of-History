@@ -152,7 +152,25 @@ func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Ar
  for b in buildings:
   if not b.get("ready",false) and float(b.get("hp",0))>0 and not b.get("disabled",false) and b.type not in DEFENSE:pending+=1
   if b.type=="house" and b.get("ready",false) and float(b.get("hp",0))>0:homes+=1
- if pending>=3:return null
+ # Long cross-district hauls can occupy the queue for many game minutes.
+ # Keep one municipal outlet possible, without allowing another wave of
+ # construction or making the same exception for three busy local sites.
+ if pending>=3:
+  if pending>=5 or age<1 or pop<10 or homes<4:return null
+  if buildings.any(func(b):return b.type in ["market","trading_post"] and float(b.get("hp",0))>0):return null
+  var distant:=0
+  for district:Dictionary in city.get("districts",{}).values():
+   if district.get("urbanExpansionV138",false) or maxi(absi(int(district.c)-int(city.c)),absi(int(district.r)-int(city.r)))<=1:continue
+   for site:Dictionary in district.economy.buildings:
+    if site.type not in DEFENSE and not site.get("virtual",false) and not site.get("ready",false) and float(site.get("hp",0))>0 and not site.get("disabled",false):distant+=1
+  if pending-distant>=3:return null
+  if not buildings.any(func(b):return b.type in ["farm","hunter","fisher","pasture"] and Economy.Access.open(b)):return null
+  plan_foundation=foundation_needs(state,city,build_rule)
+  add_candidate("market",292,TranslationServer.translate("First market for local households"))
+  if candidates.is_empty():
+   plan_foundation.append("trading_post")
+   add_candidate("trading_post",289,TranslationServer.translate("Open a smaller market on a street"))
+  return candidates[0] if not candidates.is_empty() else null
  for unit in state.get("units",[]):
   if int(unit.team)==team and float(unit.get("hp",0))>0 and unit.kind not in ["scout","militia","stone_guard","transport","warship"] and not unit.get("garrison",false):defenders+=1
  for town in state.cities:
