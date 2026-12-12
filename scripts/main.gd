@@ -5964,7 +5964,7 @@ func urban_titles(parent:Dictionary,city:Dictionary,runtime:Dictionary,layout:Di
 	layout.streetBearing=founding.get("bearing",ResidentialGrowth.Streets.bearing(layout.center,layout.gates,seed_value))
 	layout.streetSeed=founding.get("seed",seed_value)
 	layout.streetEra=founding.get("age",layout.age)
-	layout.compactStreets=founding.get("compactV1",true)
+	layout.compactStreets=founding.get("compactV1",founding.is_empty())
 	var reserve:Variant=parent.get("marketReserve") if layout.market==null else null
 	var titles:=[]
 	for outline:PackedVector2Array in layout.packedOutlines:
@@ -6232,6 +6232,7 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 		if not nav.preserves_access(proposed,city.economy.buildings,city.world.get("workers",{}),city.economy.get("cargo",[])):continue
 		var entry: Variant=nav.nearest(LocalNav.door(proposed),9)
 		if entry==null or not nav.reachable(depot,entry):continue
+		if city.has("districtOf") and not DistrictBuilders.can_supply_site(parent,city,nav,entry,ensure_city_runtime):continue
 		if type=="farm" and ai_field_site(city,runtime,proposed,parent)==null:continue
 		if type in ["lumber","hunter"]:
 			var kind: String="tree" if type=="lumber" else "game";var accessible:=false

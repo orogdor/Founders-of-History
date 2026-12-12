@@ -4,6 +4,7 @@ const Econ=preload("res://scripts/economy_rules.gd")
 const District=preload("res://scripts/district_context.gd")
 const Discovery=preload("res://scripts/world_discoveries.gd")
 const Local=preload("res://scripts/local_navigation.gd")
+const DistrictBuilders=preload("res://scripts/district_builders.gd")
 const Builder=preload("res://scripts/builder_sim.gd")
 const FORTS=["palisade","woodgate","watchtower","stonewall","gatehouse","stonetower","reinforced_wall"]
 const TerrainPlan=preload("res://scripts/terrain_defense_plan.gd")
@@ -247,11 +248,12 @@ static func continue_outer_ring(state:Dictionary,city:Dictionary,context_for:Cal
  if not str(rule.call(ctx,type)).is_empty() or blocked(local,ctx.economy.buildings,nav,terrain) or deposit_blocked(local,ctx.world):
   city.outerRingDiagnosticV184={"reason":"site-blocked","index":index,"at":state.time};return int(state.ages[team])<4
  var passable=func(x,z,_team):return terrain.call(x,z) if terrain.is_valid() else terrain_open(nav,x,z)
+ if not survey_delivery(city,ctx,local,nav,runtime_for):return false
  var result:=suburb_site(city,ctx,local,passable,true)
  if result.has("error"):
   city.outerRingDiagnosticV184={"reason":result.error,"index":index,"at":state.time};return int(state.ages[team])<4
  var building:Dictionary=result.building
- for key in ["wallAxis","wallAngleV175","palisadeSpanV167","extendedPalisadeV166","drawnWallV175","cliffEmbedStartV179","cliffEmbedEndV179"]:
+ for key in ["accessEntry","wallAxis","wallAngleV175","palisadeSpanV167","extendedPalisadeV166","drawnWallV175","cliffEmbedStartV179","cliffEmbedEndV179"]:
   if local.has(key):building[key]=local[key]
  building.fortificationEra=int(state.ages[team]);building.outerRingV184=true;building.plannedDefense=true
  if building.type in Perimeter.Profile.TOWERS or building.type in Perimeter.Profile.GATES:
@@ -622,10 +624,11 @@ static func tick(state: Dictionary,city: Dictionary,runtime: Dictionary,rule: Ca
     var b:Dictionary=build_economy.buildings[index]
     if b.type in ["palisade","stonewall","reinforced_wall"] and Vector2(b.x,b.z).distance_to(at)<1.0:
      var copy:Dictionary=b.duplicate();copy.virtual=true;build_economy.buildings[index]=copy
+  if not survey_delivery(city,ctx,slot,nav,runtime_for):continue
   var result:=Econ.place_building(build_economy,team,slot.type,at,passable,Callable(),true)
   if result.has("error"):continue
   var building:Dictionary=result.building
-  for key in ["wallAxis","wallAngleV175","palisadeSpanV167","extendedPalisadeV166","drawnWallV175","terrainDefenseV176","wallTowerV179","cliffEmbedStartV179","cliffEmbedEndV179"]:
+  for key in ["accessEntry","wallAxis","wallAngleV175","palisadeSpanV167","extendedPalisadeV166","drawnWallV175","terrainDefenseV176","wallTowerV179","cliffEmbedStartV179","cliffEmbedEndV179"]:
    if slot.has(key):building[key]=slot[key]
   if building.get("extendedPalisadeV166",false):building.navWidth=7.2;building.navDepth=1.1
   building.fortificationEra=age;building.historicPalisadeV166=true;building.plannedDefense=true
@@ -647,13 +650,28 @@ static func tick(state: Dictionary,city: Dictionary,runtime: Dictionary,rule: Ca
 static func reachable_work_face(job:Dictionary,nav:LocalNavigation,depots:Array)->Dictionary:
  var door:Variant=nav.nearest(Local.door(job))
  if door!=null and depots.any(func(d):return nav.reachable(d,door)):return {}
+ return other_work_face(job,nav,func(p):return depots.any(func(d):return nav.reachable(d,p)))
+
+# A plan can span separate land masses even on a single campaign tile.
+# Check before payment. Only walls admit an alternate work face. A gate
+# or tower must retain its actual entrance.
+static func survey_delivery(city:Dictionary,ctx:Dictionary,slot:Dictionary,nav:LocalNavigation,runtime_for:Callable)->bool:
+ var accessible:=func(p):return DistrictBuilders.can_supply_site(city,ctx,nav,p,runtime_for)
+ if accessible.call(Local.door(slot)):return true
+ if slot.type not in Perimeter.Profile.WALLS:return false
+ var face:=other_work_face(slot,nav,accessible)
+ if face.is_empty():return false
+ slot.accessEntry=face
+ return true
+
+static func other_work_face(job:Dictionary,nav:LocalNavigation,accessible:Callable)->Dictionary:
  var half:=Perimeter.Profile.span(job)*.5
  var depth:=Perimeter.Profile.depth(job)+1.4
  for along:float in [0.,half*.55,-half*.55,half,-half]:
   for side:float in [depth,-depth,depth+1.,-depth-1.]:
    var p:=Perimeter.Profile.world_point(Vector2(along,side),job)
    var landing:Variant=nav.nearest({"x":p.x,"z":p.y},1)
-   if landing!=null and depots.any(func(d):return nav.reachable(d,landing)):return landing
+   if landing!=null and accessible.call(landing):return landing
  return {}
 
 static func check_work_faces(city:Dictionary,runtime_for:Callable)->void:
@@ -783,10 +801,11 @@ static func repair_old(state: Dictionary,city: Dictionary,context_for: Callable,
     ):continue
    var economy:=placement_economy(city,ctx,slot)
    var passable=func(x,z,_team):return global_terrain.call(city,x+225.*dc,z+195.*dr).passable if global_terrain.is_valid() else terrain_open(nav,x,z)
+   if not survey_delivery(city,ctx,slot,nav,runtime_for):continue
    var result:=Econ.place_building(economy,team,type,Vector2(slot.x,slot.z),passable,Callable(),true)
    if result.has("error"):continue
    var building:Dictionary=result.building
-   for key in ["wallAxis","wallAngleV175","palisadeSpanV167","extendedPalisadeV166","drawnWallV175","cliffEmbedStartV179","cliffEmbedEndV179","from","to","perimeterReroute","coastalShoreRepair"]:
+   for key in ["accessEntry","wallAxis","wallAngleV175","palisadeSpanV167","extendedPalisadeV166","drawnWallV175","cliffEmbedStartV179","cliffEmbedEndV179","from","to","perimeterReroute","coastalShoreRepair"]:
     if slot.has(key):building[key]=slot[key]
    building.fortificationEra=int(state.ages[team]);building.historicPerimeterV139=true;building.oldPerimeterRepairV215=true;building.plannedDefense=true
    if building.type in Perimeter.Profile.TOWERS or building.type in Perimeter.Profile.GATES:

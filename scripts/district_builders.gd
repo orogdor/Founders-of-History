@@ -10,6 +10,26 @@ const Operations=preload("res://scripts/building_operations.gd")
 
 # Builders remain owned by the parent city. They travel to the chosen depot
 # and construction site across real detail-tile edges, like builders.js.
+# A virtual district hall is only an accounting anchor. For an adjacent
+# district, survey the same continuous edge lane used by travel() before
+# reserving materials. More distant sites still use the multi-tile planner.
+static func can_supply_site(parent:Dictionary,ctx:Dictionary,nav:LocalNavigation,entry:Dictionary,runtime_for:Callable)->bool:
+ var buildings:Array=ctx.economy.buildings
+ if is_same(ctx,parent):return nav.can_supply_home(entry,buildings)
+ var direction:=Vector2i(int(ctx.c)-int(parent.c),int(ctx.r)-int(parent.r))
+ if absi(direction.x)+absi(direction.y)!=1:return nav.can_supply_home(entry,buildings)
+ var goal:Variant=nav.nearest(entry)
+ if goal==null:return false
+ for store:Dictionary in buildings:
+  if store.type!="warehouse" or store.get("virtual",false) or not store.get("ready",false) or float(store.get("hp",0))<=0:continue
+  if nav.loading_bay(store,goal)!=null:return true
+ var home:LocalNavigation=runtime_for.call(parent).nav
+ for depot:Dictionary in parent.economy.buildings:
+  if depot.type not in ["hall","warehouse"] or depot.get("virtual",false) or not depot.get("ready",false) or float(depot.get("hp",0))<=0:continue
+  var start:Variant=home.nearest(Nav.door(depot))
+  if start!=null and Commutes.crossing(home,nav,start,direction,goal).has("exit"):return true
+ return false
+
 static func travel(state: Dictionary,worker: Dictionary,target: Dictionary,dt: float,context_at: Callable,nav_for: Callable,path_for: Callable,goal:Dictionary={},depot:Dictionary={}) -> bool:
  if int(worker.c)==int(target.c) and int(worker.r)==int(target.r):return true
  var path:Variant=path_for.call(worker,target,int(worker.team))
@@ -177,10 +197,10 @@ static func return_masonry_cart(parent:Dictionary,w:Dictionary,dt:float,nav_for:
  return true
 
 # A remote site can become unreachable after a border or street changes.
-# Keep the order and all reserved materials. When other jobs are available,
-# a stranded carrier returns to the hall before taking another assignment.
+# Keep the order and all reserved materials. Return the load even when the
+# last site is blocked, otherwise it gets reassigned on every single tick.
 static func defer_blocked(parent:Dictionary,jobs:Array,now:float,dt:float)->Array:
- if jobs.size()<2:return jobs
+ if jobs.is_empty():return jobs
  var deferred:Dictionary={}
  for worker:Dictionary in parent.builderAgents:
   if worker.get("recallLoad",false):continue
@@ -206,7 +226,7 @@ static func defer_blocked(parent:Dictionary,jobs:Array,now:float,dt:float)->Arra
    continue
   b.erase("deliveryRetryAfter")
   available.append(task)
- if available.is_empty() or deferred.is_empty():return jobs
+ if deferred.is_empty():return jobs
  # Do not silently switch a second loaded carrier to a different site.
  for worker:Dictionary in parent.builderAgents:
   if float(worker.get("materialLoad",0))>0. and deferred.has(str(worker.get("materialJob",""))):worker.recallLoad=true
@@ -254,8 +274,9 @@ static func tick(state: Dictionary,parent: Dictionary,dt: float,context_at: Call
  for i in parent.builderAgents.size():
   var worker:Dictionary=parent.builderAgents[i];worker.team=parent.team;worker.moving=false;worker.working=false;worker.action=null;worker.visible=true
   var share:=clampf(assigned-i,0,1) if i<count else 0.
-  if share>0 and worker.get("recallLoad",false):
-   return_load(state,parent,hall,worker,dt,context_at,nav_for,path_for)
+  if worker.get("recallLoad",false):
+   if share>0:return_load(state,parent,hall,worker,dt,context_at,nav_for,path_for)
+   else:worker.status="Ootab veotöö jätkamist"
    attach(parent,worker,context_at)
    continue
   if share<=0 or jobs.is_empty():

@@ -41,6 +41,12 @@ func run()->void:
 	var local:=building("house");local.ready=false
 	queue.economy.buildings.append_array([remote,local,local.duplicate()])
 	check(planner.choose(state,queue,street_rule,["market"])==null,"Three local sites still exhaust the municipal queue")
+	var blocked:=queue.duplicate(true)
+	for site in blocked.economy.buildings:
+		if not site.ready:site.deliveryRetryAfter=float(state.get("time",0))+300.
+	check(planner.choose(state,blocked,street_rule,["market"])!=null,"An entirely deferred queue leaves room for one accessible project")
+	blocked.economy.buildings.back().erase("deliveryRetryAfter")
+	check(planner.choose(state,blocked,street_rule,["market"])==null,"An active job closes the emergency slot")
 	queue.districts={"6:3":{"c":6,"r":3,"economy":{"buildings":[remote]}}}
 	var exception:Variant=planner.choose(state,queue,street_rule,["market"])
 	check(exception!=null and exception.type=="trading_post","Remote haul leaves one place for the town's first market")

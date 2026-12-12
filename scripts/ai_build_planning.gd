@@ -149,9 +149,15 @@ func add_candidate(type: String,priority: float,reason: String) -> void:
 func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Array=[]) -> Variant:
  plan_state=state;plan_city=city;plan_rule=build_rule;plan_excluded=excluded;candidates=[];visiting={};pending=0
  var team:=int(city.team);var age:=int(state.ages[team]);var realm: Dictionary=city.economy.realms[team];var stock: Dictionary=realm.resources;var buildings: Array=city.economy.buildings;var science: Dictionary=state.research[team];var pop:=float(realm.pop);var homes:=0;var defenders:=0;var city_count:=0
+ var deferred:=0
  for b in buildings:
-  if not b.get("ready",false) and float(b.get("hp",0))>0 and not b.get("disabled",false) and b.type not in DEFENSE:pending+=1
+  if not b.get("ready",false) and float(b.get("hp",0))>0 and not b.get("disabled",false) and b.type not in DEFENSE:
+   pending+=1
+   if float(b.get("deliveryRetryAfter",0))>float(state.get("time",0)):deferred+=1
   if b.type=="house" and b.get("ready",false) and float(b.get("hp",0))>0:homes+=1
+ # A saved town may have an entire backlog on inaccessible ground. Keep
+ # the reservations, but leave one slot for work on the accessible bank.
+ if pending>=3 and deferred==pending:pending=2
  # Long cross-district hauls can occupy the queue for many game minutes.
  # Keep one municipal outlet possible, without allowing another wave of
  # construction or making the same exception for three busy local sites.

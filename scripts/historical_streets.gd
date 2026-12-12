@@ -316,7 +316,8 @@ static func frontages(layout:Dictionary,reserve:Variant,polygon:PackedVector2Arr
 	var block:=int(layout.get("streetEra",layout.age))>=2
 	var walled:bool=layout.get("packedOutlines",[]).has(polygon)
 	# Towns founded with the compact survey pack their walled quarter.
-	var compact:bool=walled and layout.get("compactStreets",false) and int(layout.age)>=1
+	var modern_survey:bool=layout.get("compactStreets",false)
+	var compact:bool=walled and modern_survey and int(layout.age)>=1
 	var lanes:=lanes_for(layout,polygon,block,compact)
 	if layout.get("parcelBlocks",false) and int(layout.age)>0:
 		var result: Array=[]
@@ -367,12 +368,18 @@ static func frontages(layout:Dictionary,reserve:Variant,polygon:PackedVector2Arr
 					# plot depths. Preserve the shared street line and spacing while
 					# allowing households unequal room behind their buildings.
 					var depth_key:=[lane.key,bank,index,int(layout.get("streetSeed",0))]
-					var outlying:=not walled and door.distance_squared_to(layout.center)>54.*54.
-					lot.depth=Patterns.garden_depth(int(layout.age),depth_key,walled,outlying,compact)
-					at-=inward*(float(lot.depth)-LOT.y)*.5
-					if not bounds.has_point(at):continue
-					lot.x=at.x
-					lot.z=at.y
+					if modern_survey:
+						var outlying:=not walled and door.distance_squared_to(layout.center)>54.*54.
+						lot.depth=Patterns.garden_depth(int(layout.age),depth_key,walled,outlying,compact)
+					elif int(layout.age)>=1:
+						# Towns founded before compactV1 used a fixed Stone Age
+						# frontage and the same early lanes before and after walling.
+						lot.depth=Patterns.frontage_depth(int(layout.age),depth_key)
+					if modern_survey or int(layout.age)>=2:
+						at-=inward*(float(lot.depth)-LOT.y)*.5
+						if not bounds.has_point(at):continue
+						lot.x=at.x
+						lot.z=at.y
 					lot.width=width
 					# Every other pair of neighbours stands wall to wall.
 					var along:=Vector2.RIGHT.rotated(-float(lot.angle)).dot(tangent.normalized())

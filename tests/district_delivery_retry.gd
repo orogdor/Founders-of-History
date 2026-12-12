@@ -32,5 +32,13 @@ func _initialize()->void:
 	assert(District.schedule(town,jobs,[carrier],1,flooded,path)==[1] and remote.building.materialsRemaining==25.)
 	carrier.c=2;carrier.job="2:1:1";carrier.materialJob=carrier.job;carrier.materialLoad=24.
 	assert(District.schedule(town,jobs,[carrier],1,flooded,path)==[0] and not carrier.has("recallLoad"))
+	carrier.c=1;carrier.status="Ootab läbipääsu";carrier.carried=24.
+	assert(District.defer_blocked(town,[remote],500.,12.).is_empty())
+	assert(carrier.recallLoad and carrier.carried==24. and remote.building.materialsRemaining==25.)
+	District.return_load({},town,hall,carrier,10.,Callable(),func(_city,_w):return nav,Callable())
+	assert(carrier.carried==0. and not carrier.has("recallLoad"))
+	assert(District.defer_blocked(town,[remote],799.,1.).is_empty())
+	assert(District.defer_blocked(town,[remote],800.,1.)==[remote])
+	assert(not remote.building.has("deliveryRetryAfter"))
 	print("DISTRICT_DELIVERY_RETRY_OK")
 	quit()

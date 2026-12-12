@@ -84,6 +84,14 @@ func _initialize()->void:
 	var stone_layout:=layout.duplicate(true)
 	stone_layout.age=0
 	check(survey.frontages(stone_layout,null,outline,Vector2.ZERO).all(func(lot):return is_equal_approx(lot.depth,survey.LOT.y)),"Stone Age frontage retains its existing dimensions")
+	var new_layout:=stone_layout.merged({"compactStreets":true},true)
+	var new_plots:Array=survey.frontages(new_layout,null,outline,Vector2.ZERO)
+	check(new_plots.any(func(lot):return lot.depth<survey.LOT.y),"New settlements still offer short starter courts")
+	check(new_plots.any(func(lot):return lot.depth>survey.LOT.y),"A new outlying home may still have a village garden")
+	check(new_plots.all(func(lot):
+		var far:=Vector2(lot.streetAddress.x,lot.streetAddress.z).distance_to(new_layout.center)>54.
+		return (lot.depth>survey.LOT.y)==far
+	),"Compact starter courts and rural gardens use the actual street address")
 	var axes:Dictionary={}
 	var entrances:=true
 	for lot:Dictionary in ridge:
