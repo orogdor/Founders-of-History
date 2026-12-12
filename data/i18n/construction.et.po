@@ -167,3 +167,6 @@ msgstr "Vedrudiivan"
 
 msgid "Another fixture is in the way."
 msgstr "Teine ese on ees."
+
+msgid "Builders need a route from the town hall or a warehouse to this plot."
+msgstr "Raekoja või lao juurest peab krundini viima läbitav tee."

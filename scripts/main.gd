@@ -2589,6 +2589,8 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2, offer
 	if not missing.is_empty():
 		return {"error":"Puudu: " + BuildFeedback.format(missing), "point":target, "coast":coast, "deposit_id":deposit_id, "attachment":attachment,"house":house_choice,"preview_candidate":candidate}
 	var result:=Economy.build_rule(placement_economy(city),city.team,type,target,passable,func(x,z,t,_team):return city_site_clear(city,x,z,t),true,site_cost,attachment.get("angle"))
+	if not result.has("error") and type=="house" and candidate.has("accessEntry") and not nav.can_supply_home(candidate.accessEntry,city.economy.buildings):
+		result={"error":tr("Builders need a route from the town hall or a warehouse to this plot.")}
 	if not result.has("error") and not nav.preserves_access(candidate,city.economy.buildings,city.world.get("workers",{}),city.economy.get("cargo",[])):
 		result={"error":"Hoone sulgeks sissepääsu või töötaja tagasitee. Jäta majade vahele läbipääs."}
 	result.house=house_choice;result.point=target;result.coast=coast;result.deposit_id=deposit_id;result.attachment=attachment

@@ -6,6 +6,15 @@ func _initialize():
  var nav=Navigation.new(-10,-10,21,21,func(_x,z):return z==0)
  var hall={"type":"hall","x":-20,"z":0,"hp":100,"accessEntry":{"x":-8,"z":0}}
  var buildings=[hall];nav.rebuild(buildings,[])
+ var banks:=Navigation.new(-24,-24,49,49,func(x,_z):return abs(x)>2)
+ banks.rebuild(buildings,[])
+ var gate:={"x":12,"z":0}
+ assert(not banks.can_supply_home(gate,buildings),"An open plot on an isolated bank cannot receive building materials")
+ assert(banks.can_supply_home({"x":-12,"z":2},buildings),"A gate on the near bank stays eligible")
+ var store:={"type":"warehouse","x":16,"z":12,"hp":100,"ready":true}
+ banks.rebuild([hall,store],[])
+ assert(banks.can_supply_home(gate,[hall,store]),"A reachable local warehouse may supply a separated district")
+ assert(banks.can_supply_home(gate,[]),"Do not disable cross-tile deliveries to districts without a hall")
  var workers={"builder":{"x":8,"z":0,"carried":1}}
  assert(not nav.preserves_access({"type":"house","x":0,"z":0},buildings,workers,[]),"A house must not close the only route to a worker")
  assert(nav.preserves_access({"type":"house","x":0,"z":9},buildings,workers,[]),"A house away from the route should be allowed")

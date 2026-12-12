@@ -650,6 +650,19 @@ func preserves_tower_paths(parcel:PackedVector2Array,buildings:Array)->bool:
 		if not outside.reachable(origin,p):return false
 	return true
 
+# An empty ring around a plot does not mean a cart can reach it. Check the
+# surveyed gate against the same loading faces that builders actually use.
+# Outlying districts without a local hall use the cross-tile delivery system.
+func can_supply_home(entry:Dictionary,buildings:Array)->bool:
+	var local_hall:=false
+	var approach:Variant=nearest(entry)
+	for building:Dictionary in buildings:
+		if building.type not in ["hall","warehouse"] or building.get("virtual",false):continue
+		if not building.get("ready",true) or float(building.get("hp",0))<=0.:continue
+		if building.type=="hall":local_hall=true
+		if approach!=null and loading_bay(building,approach)!=null:return true
+	return not local_hall
+
 func preserves_access(candidate: Dictionary,buildings: Array,workers: Dictionary,cargo: Array) -> bool:
 	var bounds: Variant=clearance(candidate)
 	if bounds==null:return true
