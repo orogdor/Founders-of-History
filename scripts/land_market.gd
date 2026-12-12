@@ -128,6 +128,45 @@ static func available(city: Dictionary, good: String) -> float:
 		total += float(wallet.get("goods",{}).get(good,0))
 	return total
 
+# Household piecework is a small bridge to specialist production. One
+# paid household can supply at most one unit per market minute. Industrial
+# workshops can still supply larger towns and generate exportable stock.
+const HOME_CRAFTS:={"cloth":"flax","wool_cloth":"raw_wool","tanned_hide":"raw_hide"}
+
+static func home_crafts(city:Dictionary,sites:Array,age:int)->String:
+	if age<1 or not city.get("homeCraftOrders",int(city.team)>0):return ""
+	if not sites.any(func(b):return b.type in ["market","trading_post"] and Economy.Access.open(b)):return ""
+	var policy:=preload("res://scripts/trade_policy.gd")
+	if policy.funds(city)<1.:return ""
+	var realm:Dictionary=city.economy.realms[city.team]
+	var stock:Dictionary=realm.resources
+	var accounts:Dictionary=city.get("familyAccounts",{})
+	if accounts.is_empty():return ""
+	var products:=HOME_CRAFTS.keys()
+	var start:=int(city.get("nextHomeCraft",0))
+	for step in products.size():
+		var index:=posmod(start+step,products.size())
+		var key:String=products[index]
+		var raw:String=HOME_CRAFTS[key]
+		if not Economy.Access.eligible(key,age) or float(stock.get(key,0))>1. or float(stock.get(raw,0))<4.:continue
+		if key=="tanned_hide" and float(stock.get("wood",0))<13.:continue
+		var households:=Economy.household_occupancy(sites,float(realm.pop))
+		for offset in households.size():
+			var slot:=posmod(int(city.get("nextCraftFamily",0))+offset,households.size())
+			var home:Dictionary=households[slot]
+			var family:=str(home.building.get("ownerFamily",""))
+			if home.kind!="house" or family.is_empty() or not accounts.has(family):continue
+			stock[raw]-=2.
+			if key=="tanned_hide":stock.wood-=1.
+			stock[key]=float(stock.get(key,0))+1.
+			stock.gold-=1.
+			accounts[family].gold=float(accounts[family].get("gold",0))+1.
+			city.nextHomeCraft=(index+1)%products.size()
+			city.nextCraftFamily=(slot+1)%households.size()
+			return key
+		return ""
+	return ""
+
 # When enabled, buy only uncommitted food and leave two meals per
 # resident with each producer. Purchases move both real stock and gold.
 static func replenish(city:Dictionary,buildings:Array)->float:

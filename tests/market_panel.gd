@@ -71,6 +71,11 @@ func run()->void:
 	toggle.button_pressed=false
 	check(city.pausedLines.wine,"Winemaking can be turned off")
 	city.pantryReserve=3
+	var craft:CheckButton=panel.find_child("HomeCraftOrders",true,false)
+	check(craft!=null and not craft.button_pressed,"New player craft orders start off")
+	craft.button_pressed=true
+	check(city.homeCraftOrders,"Home craft order control is bound to the selected city")
+	await process_frame
 	panel.switch("safety")
 	selectors=panel.find_children("*","OptionButton",true,false)
 	check(selectors[0].get_item_text(selectors[0].selected)=="3","Restored reserve shown in the menu")

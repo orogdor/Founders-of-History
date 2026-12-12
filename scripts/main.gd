@@ -4817,6 +4817,7 @@ func tick_city_demographics(city: Dictionary,delta: float) -> void:
 	if floori(float(economy.time)/60.0) > before:
 		var sites:Array=DistrictContexts.all_buildings(city) if not city.get("districts",{}).is_empty() else economy.buildings
 		city.localFoodBought=LandMarket.replenish(city,sites)
+		city.lastHomeCraft=LandMarket.home_crafts(city,sites,int(game.ages[city.team]))
 		Economy.demographics_turn(city,economy,sites,nearby_water(city),int(game.ages[city.team]),Economy.tempo_factor(game))
 		economy.resources = economy.realms[city.team].resources
 		economy.pop = economy.realms[city.team].pop

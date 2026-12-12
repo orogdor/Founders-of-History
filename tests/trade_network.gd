@@ -251,6 +251,39 @@ func relief()->void:
 	var at:=preload("res://scripts/settlement_rules.gd").hall_site(band,Vector2.ZERO,[],func(x,z):return x>=27 and z<=-15,[])
 	check(at.is_finite() and at.x>=31 and at.y<=-19,"Settlement can use the far side of the legal area")
 
+func home_crafts()->void:
+	var city:=town(1)
+	var market:=preload("res://scripts/land_market.gd")
+	var realm:Dictionary=city.economy.realms[0]
+	var stock:=W.city_stock(city)
+	var buildings:Array=city.economy.buildings
+	var home:=building("house")
+	home.ownerFamily="8"
+	buildings.append(home)
+	var family:={"gold":8.}
+	city.familyAccounts={"8":family}
+	stock.flax=6.;stock.raw_wool=6.;stock.raw_hide=6.;stock.wood=13.
+	realm.pop=6.
+	check(market.home_crafts(city,buildings,1)=="","Household commissions require player consent")
+	city.homeCraftOrders=true
+	check(market.home_crafts(city,buildings,0)=="","No Stone Age clothing requirement or automatic craft")
+	city.treasuryReserve=120.
+	check(market.home_crafts(city,buildings,1)=="","Respect the city's gold reserve")
+	city.treasuryReserve=10.
+	realm.pop=4.
+	check(market.home_crafts(city,buildings,1)=="","An empty investment property does not produce cloth")
+	realm.pop=6.
+	buildings[1].assigned=0.
+	check(market.home_crafts(city,buildings,1)=="","Cottage goods require staffed market access")
+	buildings[1].assigned=1.
+	check(market.home_crafts(city,buildings,1)=="cloth" and stock.flax==4. and stock.cloth==1.,"Paid household weaving consumes real flax")
+	check(W.Needs.calculate(city,1).fabrics.is_empty(),"Producing stock does not confer access")
+	check(market.home_crafts(city,buildings,1)=="wool_cloth" and stock.raw_wool==4.,"Rotate orders among available materials")
+	check(market.home_crafts(city,buildings,1)=="tanned_hide" and stock.raw_hide==4. and stock.wood==12.,"Tanning also needs firewood")
+	check(family.gold==11. and stock.gold==117.,"Piecework transfers money to an occupied household")
+	Access.tick(city,1,2.,W.Needs.household_snapshot(city))
+	check(W.Needs.calculate(city,1).fabrics.size()==3,"Clothing materials count only after market distribution")
+
 func urban_production()->void:
 	var city:=town(1)
 	var realm:Dictionary=city.economy.realms[0]
@@ -317,6 +350,7 @@ func _initialize()->void:
 	hub_routes()
 	planner_food()
 	urban_production()
+	home_crafts()
 	contracts()
 	pending_deliveries()
 	freight()

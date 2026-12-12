@@ -340,6 +340,20 @@ func show_lines()->void:
 			city.pausedLines[product]=not on)
 		row.add_child(toggle)
 
+	if age>=1 and int(city.team)==0:
+		var craft:=CheckButton.new()
+		craft.name="HomeCraftOrders"
+		craft.text=tr("Commission household crafts")
+		craft.button_pressed=city.get("homeCraftOrders",false)
+		craft.toggled.connect(func(on):
+			city.homeCraftOrders=on
+			draw_page.call_deferred())
+		body.add_child(craft)
+		note(tr("An occupied home and staffed market can supply one unit per minute for 1 gold. Uses 2 flax, wool or hides. Leather also uses 1 wood."))
+		if craft.button_pressed:
+			var product:=str(city.get("lastHomeCraft",""))
+			note(tr("Last delivery · %s")%caption(product) if not product.is_empty() else tr("Waiting for surplus inputs, spending money or a household order."),true)
+
 func show_safety()->void:
 	var needs:=W.Needs.calculate(city,age)
 	var realm:Dictionary=city.economy.realms[city.team]
