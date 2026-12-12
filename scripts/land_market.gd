@@ -69,6 +69,62 @@ static func footprint(building: Dictionary, age: int) -> PackedVector2Array:
 	if boundary.size() >= 3:return boundary
 	return Parcels.outline(building, age)
 
+# Clip the movable title before advertising it. A hand-drawn title is
+# already a deliberate boundary and must never be silently changed.
+static func fit_home_offer(lot:Dictionary,neighbors:Array,offers:Array,age:int,nav:LocalNavigation,ground:Callable)->Dictionary:
+	if lot.type!="house" or lot.has("outline"):return lot
+	var center:=Vector2(lot.x,lot.z)
+	var initial:=polygon(lot)
+	var box:=Sites.FreeLot.bounds(initial)
+	var result:=initial
+	var core:=Sites.FreeLot.rect_points(Rect2(center-Vector2.ONE*.2,Vector2.ONE*.4))
+	var blockers:Array[PackedVector2Array]=[]
+	const Fort=preload("res://scripts/fortress_frontage.gd")
+	for b:Dictionary in neighbors:
+		if b.get("virtual",false) or float(b.get("hp",0))<=0.:continue
+		if b.type in Fort.Profile.TOWERS+Fort.Profile.GATES:blockers.append(Fort.passage(b))
+		blockers.append(footprint(b,age))
+	for other:Dictionary in offers:blockers.append(polygon(other))
+	for obstacle:PackedVector2Array in blockers:
+		if obstacle.size()<3 or not box.intersects(Sites.FreeLot.bounds(obstacle)):continue
+		# A narrow survey tolerance keeps shared edges clear after save/load.
+		for grown in Geometry2D.offset_polygon(obstacle,.025,Geometry2D.JOIN_MITER):
+			result=Sites.FreeLot.subtract(result,grown,core)
+			if result.is_empty():return {}
+	# Subtract contiguous strips of public road or impassable terrain, not
+	# the coarse building mask. Neighbouring lots have exact edges above.
+	var last:=ceili(box.end.x+.5)+1
+	for z in range(floori(box.position.y-.5),ceili(box.end.y+.5)+1):
+		var start:=last
+		for x in range(floori(box.position.x-.5),last+1):
+			var cell:=nav.index(x,z)
+			if x<last and (cell<0 or nav.road_strength(cell)>=4. or not ground.call(x,z)):
+				start=mini(start,x)
+			elif start<last:
+				var strip:=Rect2(start-.55,z-.55,x-start+.1,1.1)
+				result=Sites.FreeLot.subtract(result,Sites.FreeLot.rect_points(strip),core)
+				if result.is_empty():return {}
+				start=last
+	if result!=initial:result=Sites.FreeLot.soften(result,core)
+	if result.size()<3 or Sites.FreeLot.area(result)<30. or not nav.preserves_tower_paths(result,neighbors):return {}
+	# Shift the house anchor into the wider part when a neighbour or road
+	# cuts close to the cursor. Keep the plot in its original world position.
+	var inset:=Geometry2D.offset_polygon(result,-3.0,Geometry2D.JOIN_MITER)
+	if inset.is_empty():return {}
+	if not inset.any(func(piece):return Geometry2D.is_point_in_polygon(center,piece)):
+		# Use the largest inscribed region, not a narrow tip of a concave lot.
+		var pick:=drawn_home_lot(result)
+		if pick.is_empty():return {}
+		center=Vector2(pick.x,pick.z)
+	var fitted:=lot.duplicate()
+	fitted.x=center.x
+	fitted.z=center.y
+	fitted.outline=[]
+	for vertex in result:
+		var local:Vector2=(vertex-center).rotated(float(lot.angle))
+		fitted.outline.append({"x":local.x,"y":local.y})
+	return fitted
+
 static func intersects_offers(city: Dictionary, boundary: PackedVector2Array, except: Dictionary = {}) -> bool:
 	for lot: Dictionary in city.get("landOffers", []):
 		if not is_same(lot, except) and not Geometry2D.intersect_polygons(boundary, polygon(lot)).is_empty():return true

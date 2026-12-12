@@ -10,11 +10,25 @@ Food, water and housing shortages have separate state. Population grows graduall
 
 Luxury goods were already present in the Godot port and affected production. This revision adds an explicit 0–100 happiness score, gradual adjustment, demographic effects and city-overview diagnostics. Food and water security, housing, diet, luxury, employment and staffed services contribute; luxury cannot erase hunger or thirst. Food forecasts use nutritional value, so coffee and spices cannot substitute for full meals.
 
+The initial three-person party carries 44 bread. Recruited settlers keep their own cargo rules. Towns with work shifts build up a food target during the day to cover 15 hours after closing and the first hour of deliveries. At night, growth waits if the remaining food cannot support one more resident until deliveries resume. The town keeps its growth progress. Rival towns consider additional cellars as their population outgrows the existing stores.
+
 ## Work and production
 
 Workplace production follows its assigned fraction of actual labor. Spreading one worker over many empty workshops no longer creates extra output. Completed construction does not retain phantom workers. Residents are assigned to genuine staffed jobs, including gathering and construction, or remain idle. Food and water shortages give essential production priority over optional building work. Food-production research now affects real food resource IDs.
 
 On normal difficulty, the AI uses the same production-time multiplier as the player. Easy and hard retain explicit 0.8 and 1.1 AI modifiers. The AI no longer consumes at full speed while all its normal production silently runs at 0.8 speed and basic work at 0.75 speed.
+
+Labor planning counts incoming goods across districts and releases workers when stores have no room. A gathering party keeps excess produce until there is space to unload. Basic gathering still requires real resources, travel and working time. Sawmills and stonecutters preserve raw construction stock once they have enough processed goods, subject to research orders and privately owned inputs. Rival towns allow for one basic house of wood and stone when recruiting settlers.
+
+A construction site reserves materials once. Builders subtract active loads from the amount available to collect at the depot. A delivery reduces the remaining amount only when it reaches the site. Excess claims in older saves release builders for other work without changing the original cost.
+
+## Home plots and slopes
+
+Only the player can offer new home plots in player towns and districts. Loading an older game withdraws unclaimed housing plots marked as automatically issued. Manually offered land, existing titles, ongoing construction and the separate permission to extend a home remain intact. Rival towns can still survey their own land.
+
+The movable home plot follows usable dry land around its anchor. Neighbouring lots, buildings, established roads and entrances to gates and towers constrain its shape. The preview and publication use the same survey. Explicitly drawn boundaries stay as drawn. A household still needs funds and a viable house plan.
+
+On slopes, the detail view samples terrain along the actual outer walls and supports the level floor with masonry. Exterior steps share their walking surface with the first-person view and residents. The existing steepness limits still apply.
 
 ## Settlement composition
 

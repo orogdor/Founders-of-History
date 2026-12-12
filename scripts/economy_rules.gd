@@ -67,6 +67,19 @@ static func storage_limit_for_counts(counts: Dictionary, key: String) -> float:
 	if key in DATA.data.material_keys: return 240.0*halls+300.0*float(counts.get("warehouse",0))
 	return INF
 
+# Shift towns need fifteen hourly meals from closing to opening plus
+# the first deliveries. The cellar stores sacks, not meal equivalents.
+const Shifts=preload("res://scripts/resident_shifts.gd")
+const SHIFT_LENGTH:=Shifts.CLOSE-Shifts.MORNING
+const NIGHT_MEALS:=(Shifts.DAY-SHIFT_LENGTH)/60.+1.
+const MEAL:=.6
+
+static func reserve_hours(city:Dictionary,now:float)->float:
+	if not city.get("residentLife",{}).has("workPhases"):return 0.
+	var since_open:=fposmod(now,Shifts.DAY)
+	if since_open>=SHIFT_LENGTH:return (Shifts.DAY-since_open)/60.+1.
+	return lerpf(4.,NIGHT_MEALS,since_open/SHIFT_LENGTH)
+
 static func food_production_allowed(stock: Dictionary,cargo: Array,key: String,rate: float,cap: float,input: Dictionary={}) -> bool:
 	if not is_finite(cap):return true
 	var pending:=0.0;var output_pending:=0.0
@@ -262,7 +275,7 @@ static func prosperous_town_growth(age: int, pop: float, stock: Dictionary, mark
 	if food < pop*1.6 or float(stock.get("water",0)) < pop*1.1 or housing_free < 1: return 1.0
 	return 1.10+(0.10 if market_varieties>=2 else 0.0)+(0.05 if age>=1 and food>=pop*3 else 0.0)
 
-static func demographics_turn(city: Dictionary, economy: Dictionary, buildings: Array, near_water: bool, age := 0, growth_factor := 1.0, water_per_person:=.45) -> void:
+static func demographics_turn(city: Dictionary, economy: Dictionary, buildings: Array, near_water: bool, age := 0, growth_factor := 1.0, water_per_person:=.45,now:float=-1.) -> void:
 	var team: int = city.team
 	var realm: Dictionary = economy.realms[team]
 	var cap := housing_capacity(buildings)
@@ -303,7 +316,13 @@ static func demographics_turn(city: Dictionary, economy: Dictionary, buildings: 
 		if realm.pop>0 and realm.pop < floor(cap):
 			var reserves := 1.2 if float(wellbeing.food_minutes)>=2./.6 and float(realm.resources.get("water",0))>=realm.pop*1.5 else 1.0
 			realm.growthProgress += reserves*happiness_growth*(1.+culture_bonus)
-			if realm.growthProgress >= realm.growthNeed:
+			# During the night, invite new residents only when the town can
+			# feed them until the morning deliveries. Preserve earned progress.
+			var hours:=reserve_hours(city,now) if now>=0. else 0.
+			var night:=hours>0. and fposmod(now,Shifts.DAY)>=SHIFT_LENGTH
+			var can_welcome:bool=not night or float(wellbeing.food_minutes)*realm.pop>=hours*(realm.pop+1.)
+			if not can_welcome:realm.growthProgress=minf(realm.growthProgress,realm.growthNeed)
+			if can_welcome and realm.growthProgress >= realm.growthNeed:
 				realm.growthProgress -= realm.growthNeed
 				realm.pop += 1
 				realm.log.append({"time":floori(economy.time),"text":"Linna tuli uus elanik"})

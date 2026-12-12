@@ -6,6 +6,18 @@ const Nav=preload("res://scripts/local_navigation.gd")
 static func builds_allowed(parent:Dictionary)->bool:
 	return bool(parent.get("privateHomeConstruction",true))
 
+# Hand-drawn and manually published plots predate the plannedByCity flag.
+static func authorized(parent:Dictionary,lot:Dictionary)->bool:
+	return int(parent.team)!=0 or lot.get("type","")!="house" or not lot.get("plannedByCity",false)
+
+static func discard_unclaimed(parent:Dictionary,ctx:Dictionary)->void:
+	if int(parent.team)!=0:return
+	var offers:Array=ctx.get("landOffers",[])
+	for i in range(offers.size()-1,-1,-1):
+		if not authorized(parent,offers[i]):
+			offers.remove_at(i)
+			ctx.landRevision=int(ctx.get("landRevision",0))+1
+
 static func extensions_allowed(parent:Dictionary)->bool:
 	return bool(parent.get("privateHomeExtensions",true))
 

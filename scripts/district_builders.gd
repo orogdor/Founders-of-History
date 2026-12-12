@@ -271,6 +271,7 @@ static func tick(state: Dictionary,parent: Dictionary,dt: float,context_at: Call
   local_masonry_shift(parent,jobs,count)
  var completed:=[]
  jobs=defer_blocked(parent,jobs,float(state.get("time",0)),dt)
+ var available:=BuilderSim.unladen_materials(parent,jobs,parent.builderAgents,count)
  var assignments:=schedule(parent,jobs,parent.builderAgents,count,flood_wait,path_for)
  for i in parent.builderAgents.size():
   var worker:Dictionary=parent.builderAgents[i];worker.team=parent.team;worker.moving=false;worker.working=false;worker.action=null;worker.visible=true
@@ -302,13 +303,16 @@ static func tick(state: Dictionary,parent: Dictionary,dt: float,context_at: Call
   if float(job.get("materialsRemaining",0))>0:
    if worker.get("materialJob")!=worker.job:worker.materialJob=worker.job;worker.materialLoad=0.0;worker.carried=0.0;worker.materialDepot=null
    if float(worker.get("materialLoad",0))<=0:
+    if float(available[worker.job])<=0.:
+     worker.status=TranslationServer.translate("Materials in transit")
+     continue
     var depot:Variant=find_depot(contexts,ctx,worker,path_for,int(state.get("crossingRevision",0)),int(state.get("terrainRevision",0)),nav_for,job)
     if depot==null:worker.status="Puudub ligipääsetav ladu";continue
     worker.status="Läheb materjalilattu"
     if not travel(state,worker,depot.ctx,dt,context_at,nav_for,path_for,Nav.door(depot.building),depot.building):attach(parent,worker,context_at);continue
     var nav:Variant=nav_for.call(depot.ctx,worker)
     var bay:Variant=nav.loading_bay(depot.building,worker)
-    if bay!=null and nav.move(worker,bay,dt,3.0,true):worker.materialLoad=minf(24.0,float(job.materialsRemaining));worker.carried=worker.materialLoad;worker.status="Võttis ehitusmaterjalid"
+    if bay!=null and nav.move(worker,bay,dt,3.0,true):BuilderSim.load_cart(worker,worker.job,available)
     continue
    worker.status="Viib materjali ehitusplatsile"
    if not travel(state,worker,ctx,dt,context_at,nav_for,path_for,Nav.door(job)):attach(parent,worker,context_at);continue

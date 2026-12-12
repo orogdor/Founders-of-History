@@ -68,7 +68,9 @@ static func found_city(state: Dictionary, settler: Dictionary, world: Dictionary
 	economy.settlers = []
 	var team: int = settler.team
 	var stock: Dictionary = Economy.DATA.data.start.duplicate(true)
-	stock.merge({"wood":100,"stone":55,"plank":0,"gold":0,"water":40},true)
+	# The first band arrives partway through the day. Pack one full day
+	# of meals for its three founders. Later expeditions keep their cargo.
+	stock.merge({"wood":100,"stone":55,"plank":0,"gold":0,"water":40,"bread":44},true)
 	if settler.has("cargo"): stock = settler.cargo.duplicate(true)
 	economy.realms[team].resources = stock
 	# Initial migrating bands contain three people; recruited expeditions

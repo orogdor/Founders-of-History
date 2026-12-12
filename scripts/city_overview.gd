@@ -40,7 +40,6 @@ var merchant_buttons: Array[CheckButton]=[]
 var merchant_section: Control
 var priority_picker: OptionButton
 var role_picker: OptionButton
-var residential_button:=CheckButton.new()
 var recruit_button:Button
 var shelter_button: CheckButton
 var policy_note: Label
@@ -128,13 +127,7 @@ func _ready() -> void:
   refresh())
  land_note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  body.add_child(land_note)
- residential_button.text="Paku peredele elamukrunte automaatselt"
- residential_button.tooltip_text="Pered saavad vabal maal oma kulul väikese kodu ehitada."
- residential_button.toggled.connect(func(enabled:bool):
-  var city:Dictionary=host.game.cities[host.active_city_index]
-  if int(city.team)==0:city.residentialGrowth=enabled)
- body.add_child(residential_button)
- for option in [[private_builds,"Allow private home construction","privateHomeConstruction"],[private_extensions,"Allow private home extensions","privateHomeExtensions"]]:
+ for option in [[private_builds,"Allow families to build on offered home plots","privateHomeConstruction"],[private_extensions,"Allow private home extensions","privateHomeExtensions"]]:
   var checkbox:CheckBox=option[0]
   checkbox.text=tr(option[1]);body.add_child(checkbox)
   checkbox.toggled.connect(set_housing_permission.bind(option[2]))
@@ -148,7 +141,9 @@ func _ready() -> void:
   if offers.selected<0:return
   var selected_lot:Dictionary=offers.get_selected_metadata()
   var city:Dictionary=host.game.cities[host.active_city_index]
-  if city.team==0:selected_lot.city.landOffers.erase(selected_lot.lot)
+  if city.team==0:
+   selected_lot.city.landOffers.erase(selected_lot.lot)
+   selected_lot.city.landRevision=int(selected_lot.city.get("landRevision",0))+1
   refresh())
  build_culture_panel(body)
  body.add_child(UiTheme.section("Kaubavedu"))
@@ -430,8 +425,6 @@ func _process(delta: float) -> void:
 func refresh() -> void:
  if not host.city_created or host.active_city_index<0 or host.active_city_index>=host.game.cities.size():return
  var city: Dictionary=host.game.cities[host.active_city_index];var realm: Dictionary=city.economy.realms[city.team];var stock: Dictionary=realm.resources
- residential_button.set_pressed_no_signal(city.get("residentialGrowth",true))
- residential_button.disabled=int(city.team)!=0
  private_builds.set_pressed_no_signal(city.get("privateHomeConstruction",true))
  private_extensions.set_pressed_no_signal(city.get("privateHomeExtensions",true))
  private_builds.disabled=int(city.team)!=0

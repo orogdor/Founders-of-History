@@ -279,7 +279,9 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 			var worker_dt: float = dt*lumber.efficiency*bonus
 			var id:=str(economy.buildings.find(lumber))
 			var nav:=actor_nav(worker_navs,id,base)
-			var amount:=Gather.gather_tree(economy,world,lumber,worker_dt,nav,rate/4.5*float(lumber.get("fixtureOutput",1.)))
+			# Only shorten felling time. The actual walk, finite tree yield
+			# and the haul from the lumber yard still constrain supply.
+			var amount:=Gather.gather_tree(economy,world,lumber,worker_dt,nav,rate/4.*float(lumber.get("fixtureOutput",1.)))
 			if amount>0:
 				var p:=Nav.door(lumber)
 				economy.cargo.append({"x":p.x,"z":p.z,"key":"wood","amount":amount,"sellerFamily":lumber.get("ownerFamily","") if lumber.has("tenure") else "","parent":lumber.get("parent",0),"team":city.team,"portCargoId":next_cargo_id,"textileSource":"lumber"})
@@ -403,13 +405,27 @@ func tick_basic(city: Dictionary,base: LocalNavigation,assigned: Dictionary,dt: 
 		var free:=maxf(0,Econ.storage_limit_for_counts(stores,key)-used)
 		if free<=0:continue
 		var d: Dictionary=definitions[key]
+		# A party shares one trip. Larger baskets require proportionally
+		# more picking time and still draw the whole load from the bush.
+		if key=="berries" and count>=1.5:
+			d.rate=12.
+			d.cycle=16.
 		var basic: Dictionary={"type":d.type,"resourceKind":d.kind,"workerKey":"basic:"+key,"team":city.team,"x":hall.x,"z":hall.z}
 		var bonus: float=Bonuses.basic(state,city,"basic_stone" if key=="stone" else d.type)
 		var nav:=actor_nav(worker_navs,"basic:"+key,base)
-		var amount:=Gather.gather_tree(economy,world,basic,work_seconds*count/5.0*bonus,nav,rate/4.5,work_seconds,d)
+		# An untrained gatherer can supply a small founding camp. Stone
+		# and wood still take longer than berries and require a real haul.
+		var effort:=3. if key=="berries" else 4. if key=="wood" else 5.
+		var amount:=Gather.gather_tree(economy,world,basic,work_seconds*count/effort*bonus,nav,rate/4.5,work_seconds,d)
 		if amount>0:
 			var delivered:=minf(amount,free)
 			stock[key]=float(stock.get(key,0))+delivered
+			if amount>delivered:
+				# A second producer can fill the store during the return
+				# journey. Keep the rest at the hall until space opens.
+				var carrier:Dictionary=world.workers[basic.workerKey]
+				carrier.phase="return"
+				carrier.carried=amount-delivered
 			record_delivery(economy.realms[city.team],economy.time,key,delivered)
 			if key in ["berries","wood"]:
 				Clothing.collected(stock,"berries" if key=="berries" else "lumber",delivered,float(economy.realms[city.team].get("pop",0)))

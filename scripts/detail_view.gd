@@ -105,6 +105,8 @@ static var vertex_materials: Dictionary = {}
 static var baked_buildings: Dictionary = {}
 var vertex_color_surfaces: Dictionary = {}
 var building_root: Node3D
+const Foundation=preload("res://scripts/house_foundation.gd")
+var foundation_surfaces:Dictionary={}
 var stair_surfaces: Dictionary={}
 var timber_tower_sites: Dictionary={}
 var yard_collision:Dictionary={}
@@ -121,6 +123,7 @@ func timber_tower_at(point: Vector2,margin:=0.0) -> Dictionary:
 	return {}
 
 func register_stair_surfaces(model: Node3D) -> void:
+	Foundation.register(model,foundation_surfaces)
 	for pattern in ["SecondFloorStair*","DefenseStairTread*"]:
 		for node: MeshInstance3D in model.find_children(pattern,"MeshInstance3D",true,false):
 			if node.mesh==null:continue
@@ -139,6 +142,9 @@ func register_stair_surfaces(model: Node3D) -> void:
 func step_support(x: float,z: float,body_y: float) -> float:
 	var y:=display_height(x,z)
 	var key:=Vector2i((Vector2(x,z)/3.0).floor())
+	for row:Array in foundation_surfaces.get(key,[]):
+		var top:float=row[1]
+		if top>y and Geometry2D.is_point_in_polygon(Vector2(x,z),row[0]):y=top
 	for tread: Array in stair_surfaces.get(key,[]):
 		var height: float=tread[2]
 		if height<=y or height>maxf(y,body_y)+0.32:continue
@@ -494,18 +500,27 @@ func conform_field(model:Node3D,ready:=true)->void:
 		node.mesh=field_meshes[key]
 
 func conform_designed_yard(model: Node3D) -> void:
+	if model.get_child_count()>0 and model.has_meta("designer_id"):
+		var raw:Node3D=model.get_child(0)
+		var pose:=model.transform*raw.transform
+		for part in raw.get_children():
+			if not part.has_meta("yard_anchor"):continue
+			var anchor:Vector3=pose*Vector3(part.get_meta("yard_anchor"))
+			part.position.y+=(display_height(anchor.x,anchor.z)+.018-anchor.y)/pose.basis.y.length()
 	if str(model.get_meta("designer_id","")).begins_with("house@"):
 		for prop: Node3D in model.find_children("HouseholdYard_*","Node3D",true,false):
 			var at:=to_local(prop.global_position)
 			at.y=display_height(at.x,at.z)+0.025
 			prop.global_position=to_global(at)
 	for candidate in model.find_children("*","MeshInstance3D",true,false):
+		if candidate.has_meta("yard_anchor"):continue
 		if candidate.has_meta("yard_fitting"):
 			var at:=to_local(candidate.global_position)
 			at.y=display_height(at.x,at.z)+0.025
 			candidate.global_position=to_global(at)
 			continue
-		if candidate.name not in ["WeatheredYard","CourtyardPaving","WornEntrancePath"] or not candidate.mesh is ArrayMesh:continue
+		var boundary:=candidate.name.begins_with("DomesticBoundary_")
+		if not candidate.mesh is ArrayMesh or (not boundary and candidate.name not in ["WeatheredYard","CourtyardPaving","WornEntrancePath"]):continue
 		var lift:=0.038 if candidate.name=="WornEntrancePath" else 0.025
 		if candidate.name=="CourtyardPaving" and Period.age_of(str(model.get_meta("designer_id","")))==2:
 			lift=0.051
@@ -514,7 +529,9 @@ func conform_designed_yard(model: Node3D) -> void:
 			var arrays:=original.surface_get_arrays(surface);var vertices:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
 			var to_detail:Transform3D=global_transform.affine_inverse()*candidate.global_transform;var to_yard:=to_detail.affine_inverse()
 			for i in vertices.size():
-				var at:Vector3=to_detail*vertices[i];at.y=display_height(at.x,at.z)+lift;vertices[i]=to_yard*at
+				var at:Vector3=to_detail*vertices[i]
+				at.y=display_height(at.x,at.z)+(at.y-model.position.y if boundary else lift)
+				vertices[i]=to_yard*at
 			arrays[Mesh.ARRAY_VERTEX]=vertices;adjusted.add_surface_from_arrays(original.surface_get_primitive_type(surface),arrays);adjusted.surface_set_material(surface,original.surface_get_material(surface))
 		candidate.mesh=adjusted
 
@@ -752,6 +769,7 @@ func place_hall(x: float, z: float,age:=0,rotation:=0.0,design: Dictionary={}) -
 	if hall_model==null:return
 	hall_model.position = Vector3(x,display_height(x,z),z)
 	hall_model.rotation.y=rotation
+	Foundation.fit(hall_model,placed_design(hall_model,design),display_height)
 	add_child(hall_model);conform_designed_yard(hall_model)
 	add_hearth_smoke(hall_model,"hall",age,PaintedMaterials.variant_at(tree_cell,Vector2(x,z),"hall"))
 	person.visible = false
@@ -850,6 +868,7 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 	var had_period_buildings:=not period_building_ground.is_empty()
 	period_building_ground.clear()
 	stair_surfaces.clear()
+	foundation_surfaces.clear()
 	timber_tower_sites.clear()
 	street_frontages.clear()
 	var projects:=preload("res://scripts/neighbourhood_projects.gd")
@@ -935,6 +954,7 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 		model.name="Building_"+str(building_index)
 		building_root.add_child(model)
 		var design:=placed_design(model,b.get("houseDesignV354",{})) if b.type not in ["field","bridge","dock"] else {}
+		if not b.has("baseY"):Foundation.fit(model,design,display_height)
 		add_period_building_ground(model,design)
 		shade_count+=ContactShades.add_building(shade,self,model,b,design)
 		model.set_meta("building_index",building_index)
@@ -952,6 +972,10 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 		if ready and b.type in Fortifications.WALLS:
 			street_walls.append(b)
 		if not ready and not b.has("shellType") and b.type!="field":
+			# Only the building rises during construction. Ground support
+			# must remain at its surveyed height for the entire animation.
+			var footing:=model.get_node_or_null("HouseFoundation") as Node3D
+			if footing!=null:footing.reparent(building_root)
 			var duration := float(b.get("buildTimeV1757",EconomyData.data.buildings[b.type].time))*construction_tempo()
 			var base_scale := model.scale.y
 			model.scale.y=base_scale*(0.15+0.85*clampf(float(b.get("progress",0))/maxf(1.0,duration),0,1))

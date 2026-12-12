@@ -33,10 +33,11 @@ func run()->void:
 	var realm:Dictionary=home.economy.realms[0]
 	var dock=scene.game_hud.dock_menu
 	dock.open_menu("city")
-	var toggle:CheckButton=dock.embedded_overview.residential_button
+	var toggle:CheckBox=dock.embedded_overview.private_builds
 	toggle.button_pressed=false
-	if home.get("residentialGrowth",true):return fail("Residential zoning switch did not change the active town")
+	if home.get("privateHomeConstruction",true):return fail("Construction permission did not change the active town")
 	toggle.button_pressed=true
+	if not home.privateHomeConstruction:return fail("Manual offers cannot be reopened")
 	dock.close_menu()
 	dock.open_menu("cities")
 	var recruit:Button=dock.row.get_child(0)

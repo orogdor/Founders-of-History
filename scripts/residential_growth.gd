@@ -185,8 +185,25 @@ static func defer_outer_offer(lot:Dictionary,ctx:Dictionary,parent:Dictionary,la
 	var offset:=Vector2((int(ctx.c)-int(parent.c))*225.,(int(ctx.r)-int(parent.r))*195.)
 	return not Layout.inside_any(layout,Vector2(lot.x,lot.z)+offset)
 
+# When every family already has shelter, wait for materials for both
+# the next home and a basic building reserve. Existing offers stay valid.
+static func defer_extra_homes(city:Dictionary)->bool:
+	if int(city.team)==0:return false
+	var realm:Dictionary=city.economy.realms[city.team]
+	var reserve:Dictionary=Market.Economy.DATA.data.buildings.house.cost
+	var recipe:Dictionary=Market.Sites.RECIPES[Market.Sites.recipe(realm.resources)]
+	var next_home:=Market.Budget.street_materials(recipe)
+	var shortfall:=false
+	for key:String in ["wood","stone"]:
+		if next_home.has(key) and float(realm.resources.get(key,0))<float(reserve[key])+float(next_home[key]):
+			shortfall=true
+			break
+	if not shortfall:return false
+	return not preload("res://scripts/ai_growth_policy.gd").needs_housing(District.all_buildings(city),float(realm.pop))
+
 static func offer(host:Node,city:Dictionary)->void:
-	if not city.get("residentialGrowth",true) or not preload("res://scripts/housing_rules.gd").builds_allowed(city):return
+	# Only rival governments can create a residential title without a player survey.
+	if int(city.team)==0 or not city.get("residentialGrowth",true) or not preload("res://scripts/housing_rules.gd").builds_allowed(city):return
 	var team:=int(city.team)
 	var realm:Dictionary=city.economy.realms[team]
 	if float(realm.pop)<4 or city.get("familyAccounts",{}).is_empty():return

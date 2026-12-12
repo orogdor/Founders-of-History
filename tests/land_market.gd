@@ -34,6 +34,16 @@ func run()->void:
 	stock.stone=60.
 	var family:=str(int(city.residentLife.people[0].get("familyId",city.residentLife.people[0].id)))
 	city.familyAccounts={family:{"gold":80.}}
+	# A prosperous player town used to create its own title on review.
+	# An old unclaimed listing must never become a paid construction site.
+	var legacy:={"type":"house","plannedByCity":true,"streetHome":true,"interest":2.,"x":20.,"z":20.,"angle":0.,"width":20.,"depth":20.}
+	var existing:int=city.economy.buildings.size()
+	city.residentialGrowth=true
+	city.landOffers=[legacy]
+	city.nextLandReview=0.
+	var before_review:=stock.duplicate()
+	scene.review_land_offers(city)
+	check(city.landOffers.is_empty() and city.economy.buildings.size()==existing and stock==before_review,"Ignore unclaimed municipal titles in old player saves")
 	var count:int=city.economy.buildings.size()
 	var initial:=stock.duplicate()
 	var context:Dictionary={}
@@ -50,6 +60,13 @@ func run()->void:
 	check(stock==initial and city.economy.buildings.size()==count,"Listing never pays for a building")
 	if not context.is_empty():
 		check(Market.intersects_offers(city,Market.polygon(context)),"Listing reserves its land")
+		var info=scene.game_hud.city_overview
+		info.open_screen()
+		info.offers.select(0)
+		info.withdraw.pressed.emit()
+		info.hide()
+		check(city.landOffers.is_empty(),"A player can withdraw an offered home site")
+		check(not scene.settle_offer(city,city,context,family,{}).is_empty() and stock==initial,"A withdrawn lot cannot be settled by a stale request")
 		# Retry other valid sites if the first legally designated lot has no street access.
 		for x in range(-48,49,8):
 			for z in range(-48,49,8):
@@ -58,7 +75,8 @@ func run()->void:
 				scene.build_position=Vector2(x,z)
 				scene.publish_offer(city)
 				if city.landOffers.is_empty():continue
-				city.landOffers[0].interest=1.
+				context=city.landOffers[0]
+				context.interest=1.
 				city.nextLandReview=0.
 				scene.review_land_offers(city)
 				if city.economy.buildings.size()>count:break
@@ -66,7 +84,14 @@ func run()->void:
 		check(city.economy.buildings.size()==count+1,"Family accepts a buildable parcel")
 		if city.economy.buildings.size()>count:
 			var b:Dictionary=city.economy.buildings.back()
-			check(city.landOffers.is_empty() and not b.ready and b.tenure=="private" and b.retainedLot.size()==5,"Accepted lot enters the ordinary construction queue")
+			check(city.landOffers.is_empty() and not b.ready and b.tenure=="private" and b.retainedLot.size()==Market.polygon(context).size(),"Accepted lot enters the ordinary construction queue")
+			var title:=Market.Sites.saved_parcel(b)
+			check(absf(Market.Sites.FreeLot.area(title)-Market.Sites.FreeLot.area(Market.polygon(context)))<.01,"Construction retains the actual surveyed plot")
+			var paid:=stock.duplicate()
+			for review in 5:
+				city.nextLandReview=0.
+				scene.review_land_offers(city)
+			check(stock==paid and city.landOffers.is_empty() and city.economy.buildings.size()==count+1,"One grant allows one construction charge and no further homes")
 			check(city.familyAccounts[family].gold<80. and stock.wood<initial.wood,"Family pays for real construction materials")
 	var book:Dictionary={}
 	var wallet:={"gold":5.}

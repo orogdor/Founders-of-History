@@ -18,6 +18,38 @@ static func record_masonry_work(city:Dictionary,job:Dictionary,owner:Dictionary,
 static func site_key(context:Dictionary,index:int,upgrade:bool)->String:
 	return "%d:%d:%d%s"%[int(context.c),int(context.r),index,":upgrade" if upgrade else ""]
 
+# Construction is paid once, and materialsRemaining falls only on delivery.
+# Account for carts already en route before dispatching more. Older saves
+# can have several carts claiming the same units. Drop only the duplicate
+# claims, without refunding or consuming any of the original reservation.
+static func unladen_materials(city:Dictionary,jobs:Array,workers:Array,count:int)->Dictionary:
+	var available:Dictionary={}
+	for task:Dictionary in jobs:
+		var key:=site_key(task.get("ctx",city),int(task.index),task.has("owner"))
+		available[key]=maxf(0.,float(task.building.get("materialsRemaining",0)))
+	for i in mini(count,workers.size()):
+		var worker:Dictionary=workers[i]
+		var key:=str(worker.get("materialJob",""))
+		var load_size:=float(worker.get("materialLoad",0))
+		if load_size<=0. or not available.has(key) or worker.get("recallLoad",false) or worker.has("returnForMasonry"):continue
+		var carried:=minf(load_size,float(available[key]))
+		available[key]-=carried
+		if carried==load_size:continue
+		worker.materialLoad=carried
+		worker.carried=carried
+		if carried==0.:
+			worker.materialJob=null
+			worker.materialDepot=null
+			worker.job=null
+	return available
+
+static func load_cart(worker:Dictionary,key:String,available:Dictionary)->void:
+	var amount:=minf(24.,float(available[key]))
+	available[key]-=amount
+	worker.materialLoad=amount
+	worker.carried=amount
+	worker.status=TranslationServer.translate("Collected building materials")
+
 # Reserve existing assignments before giving newly free builders a site. A
 # loaded cart completes its delivery even when another district places an order.
 static func assign_sites(city:Dictionary,jobs:Array,workers:Array,active:int)->Array:
@@ -103,6 +135,7 @@ static func tick(state: Dictionary,city: Dictionary,nav: LocalNavigation,dt: flo
 		nav_cache.clear();nav_cache.revision=nav.revision;nav_cache.agents={}
 	var navigators: Dictionary=nav_cache.agents
 	var completed: Array=[]
+	var available:=unladen_materials(city,jobs,city.builderAgents,count)
 	var assignments:=assign_sites(city,jobs,city.builderAgents,count)
 	for i in city.builderAgents.size():
 		var worker: Dictionary=city.builderAgents[i]
@@ -114,22 +147,26 @@ static func tick(state: Dictionary,city: Dictionary,nav: LocalNavigation,dt: flo
 		worker.visible=true;job.assigned=float(job.assigned)+share;job.efficiency=float(job.efficiency)+share
 		if not navigators.has(i):navigators[i]=nav.clone_for_agent()
 		var worker_nav: LocalNavigation=navigators[i];worker_nav.trail_time=nav.trail_time
-		if tick_worker(state,city,worker,job,int(task.index),hall,worker_nav,dt,share,task.get("owner",{})):completed.append(int(task.index))
+		if tick_worker(state,city,worker,job,int(task.index),hall,worker_nav,dt,share,task.get("owner",{}),available):completed.append(int(task.index))
 	if not completed.is_empty():nav.rebuild(city.economy.buildings,city.world.resources)
 	return {"completed":completed[0],"completed_all":completed} if not completed.is_empty() else {}
 
-static func tick_worker(state: Dictionary,city: Dictionary,worker: Dictionary,job: Dictionary,job_index: int,_hall: Dictionary,nav: LocalNavigation,dt: float,share: float,owner: Dictionary={}) -> bool:
+static func tick_worker(state: Dictionary,city: Dictionary,worker: Dictionary,job: Dictionary,job_index: int,_hall: Dictionary,nav: LocalNavigation,dt: float,share: float,owner: Dictionary={},available:Dictionary={}) -> bool:
 	var job_key:=site_key(city,job_index,not owner.is_empty())
 	if float(job.get("materialsRemaining",0))>0:
 		if worker.get("materialJob")!=job_key:
 			worker.materialLoad=0.0;worker.carried=0.0;worker.materialJob=job_key;worker.materialDepot=null
 		if float(worker.get("materialLoad",0))<=0:
+			if not available.has(job_key):available[job_key]=job.materialsRemaining
+			if float(available[job_key])<=0.:
+				worker.status=TranslationServer.translate("Materials in transit")
+				return false
 			var depot: Variant=usable_depot(city,worker,job,nav)
 			if depot==null:worker.status="Puudub ligipääsetav ladu";return false
 			worker.status="Läheb materjalilattu"
 			var loading:Variant=nav.loading_bay(depot,worker)
 			if loading!=null and nav.move(worker,loading,dt,3.0,true):
-				worker.materialLoad=minf(24,float(job.materialsRemaining));worker.carried=worker.materialLoad;worker.status="Võttis ehitusmaterjalid"
+				load_cart(worker,job_key,available)
 			return false
 		worker.status="Viib materjali ehitusplatsile"
 		if nav.move(worker,Nav.door(job),dt,3.0,true):

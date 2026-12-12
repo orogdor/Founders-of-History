@@ -326,43 +326,53 @@ func rebuild(design: Dictionary,variation:=0) -> void:
    mark_roof_parts(roof_start)
  var towers:=Fence.tower_positions(design)
  for item in design.get("items",[]):
-  var type:=str(item.type);var tower: Variant=null
-  var at:=local(Plan.point(item.point))
-  if not iron_family.is_empty() and IronSites.place(self,type,at,design):continue
-  if not bronze_family.is_empty() and BronzeSites.place(self,type,at,bronze_family,design):continue
-  var dye:=texture_variant
-  if type in ["jar","householdJar"]:
-   # Neighbouring vessels are individual pieces even when they share a mesh.
-   dye+=floori(at.x*3.7+at.z*2.1)
-  var piece:=HouseholdModels.create(type,age,dye)
-  if piece!=null:
-   if type in Furniture.OUTDOORS:piece.set_meta("yard_fitting",true)
-   if item.get("turnAround",false):piece.rotation.y=PI
-   piece.position=at
-   if type=="hearthStove":
-    var outlet:=at+Vector3(0,0,.13 if item.get("turnAround",false) else -.13)
-    add_pole(outlet+Vector3.UP*.81,outlet+Vector3.UP*(height-.02),.068,"ironTrim")
-   add_child(piece)
-   continue
-  if PeriodProps.build(self,type,at,height) or PeriodWorkplaces.build(self,type,at) or add_later_fixture(type,at,height):
-   continue
-  if type=="tower":
-   if design_period>=4:
-    PeriodProps.watchtower(self,local(Plan.point(item.point)),design_period)
-    continue
-   for candidate in towers:
-    if candidate.point.distance_to(Plan.point(item.point))<0.001:tower=candidate;break
-  var file: String="res://assets/house_items/"+("tower_attached" if tower!=null and tower.attached else type)+".glb"
-  if ResourceLoader.exists(file):
-   var object:Node3D=load(file).instantiate();object.position=local(Plan.point(item.point));object.name="Item_"+type
-   if tower!=null:object.rotation.y=-float(tower.angle)
-   add_child(object)
+  var first:=get_child_count()
+  add_plan_item(design,item,towers,age,height)
+  if design.get("upperLevel",false) or geometry.floors.is_empty() or not design.get("yard") is Array:continue
+  var point:=Plan.point(item.point)
+  if geometry.floors.any(func(poly):return Plan.inside(point,poly)):continue
+  # A stool, basket or table can be placed indoors or outdoors. All parts
+  # of the same piece must move together when the house sits on a slope.
+  for i in range(first,get_child_count()):get_child(i).set_meta("yard_anchor",local(point))
  if upper is Dictionary and not upper.get("rooms",[]).is_empty():
   var plan:=upper_plan(design)
   var upper_start:=get_child_count();add_floor_link(design,plan,geometry.floors,height+0.145)
   for index in range(upper_start,get_child_count()):get_child(index).set_meta("house_upper",true)
   var second:Node3D=load("res://scripts/house_plan_model.gd").new();second.name="SecondStorey";second.set_meta("house_upper",true);second.rebuild(plan,texture_variant)
   second.position=Vector3((second.origin.x-origin.x)/Plan.PX_PER_M,height+0.145,(second.origin.y-origin.y)/Plan.PX_PER_M);add_child(second)
+
+func add_plan_item(design:Dictionary,item:Dictionary,towers:Array,age:int,height:float)->void:
+ var type:=str(item.type);var tower: Variant=null
+ var at:=local(Plan.point(item.point))
+ if not iron_family.is_empty() and IronSites.place(self,type,at,design):return
+ if not bronze_family.is_empty() and BronzeSites.place(self,type,at,bronze_family,design):return
+ var dye:=texture_variant
+ if type in ["jar","householdJar"]:
+  # Neighbouring vessels are individual pieces even when they share a mesh.
+  dye+=floori(at.x*3.7+at.z*2.1)
+ var piece:=HouseholdModels.create(type,age,dye)
+ if piece!=null:
+  if type in Furniture.OUTDOORS:piece.set_meta("yard_fitting",true)
+  if item.get("turnAround",false):piece.rotation.y=PI
+  piece.position=at
+  if type=="hearthStove":
+   var outlet:=at+Vector3(0,0,.13 if item.get("turnAround",false) else -.13)
+   add_pole(outlet+Vector3.UP*.81,outlet+Vector3.UP*(height-.02),.068,"ironTrim")
+  add_child(piece)
+  return
+ if PeriodProps.build(self,type,at,height) or PeriodWorkplaces.build(self,type,at) or add_later_fixture(type,at,height):
+  return
+ if type=="tower":
+  if design_period>=4:
+   PeriodProps.watchtower(self,local(Plan.point(item.point)),design_period)
+   return
+  for candidate in towers:
+   if candidate.point.distance_to(Plan.point(item.point))<0.001:tower=candidate;break
+ var file: String="res://assets/house_items/"+("tower_attached" if tower!=null and tower.attached else type)+".glb"
+ if ResourceLoader.exists(file):
+  var object:Node3D=load(file).instantiate();object.position=local(Plan.point(item.point));object.name="Item_"+type
+  if tower!=null:object.rotation.y=-float(tower.angle)
+  add_child(object)
 
 # The plan an upper storey is drawn from. Yard walls, gates and yard objects
 # belong to the ground floor; an upper storey only draws what it defines.

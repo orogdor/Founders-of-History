@@ -44,7 +44,103 @@ func labor_priorities() -> void:
 	Labor.allocate(state,city)
 	check(pasture.assigned==0. and pasture.efficiency==0. and realm.employed<=realm.pop,"Sheltering releases pasture workers without creating labor")
 	check(Needs.next_improvement(Needs.calculate(city,0),0).begins_with("Kindlusta toit"),"Needs show a food action ahead of luxury advice")
+func provisions_and_construction()->void:
+	var city:=town(10.)
+	var realm:Dictionary=city.economy.realms[0]
+	var stock:Dictionary=realm.resources
+	var state:={"ages":[1],"time":9.*60.,"research":[{}]}
+	city.residentLife={"workPhases":{}}
+	check(Econ.reserve_hours(city,0.)==4. and Econ.reserve_hours(city,9.*60.)==16. and Econ.reserve_hours(city,23.*60.)==2.,"Reserve builds during the shift and shrinks toward morning")
+	stock.bread=32.
+	realm.growthProgress=20.
+	Econ.demographics_turn(city,city.economy,city.economy.buildings,true,1,1.,.45,state.time)
+	check(realm.pop==10 and not realm.foodShortage and realm.growthProgress>0,"A small reserve feeds residents before inviting newcomers at night")
+	stock.bread=100.
+	Econ.demographics_turn(city,city.economy,city.economy.buildings,true,1,1.,.45,0.)
+	check(realm.pop==11,"Saved growth resumes with a new shift")
+	var planner=preload("res://scripts/ai_build_planning.gd")
+	check(planner.needs_cellar(city),"The first store cannot cover a mixed harvest overnight")
+	city.economy.buildings.append({"type":"cellar","ready":true,"hp":100.})
+	check(not planner.needs_cellar(city),"Enough food storage avoids unnecessary duplicate cellars")
+	realm.pop=35.
+	check(planner.needs_cellar(city),"A growing town can require another cellar")
+	realm.pop=10.
+	city.economy.buildings.pop_back()
+	var saw:={"type":"saw","ready":true,"hp":100.}
+	var mason:={"type":"mason","ready":true,"hp":100.}
+	var farm:={"type":"farm","ready":true,"hp":100.}
+	city.economy.buildings.append_array([saw,mason,farm])
+	stock.merge({"wood":22.,"stone":18.,"cutstone":20.,"plank":24.,"bread":0.,"grain":70.},true)
+	Labor.allocate(state,city)
+	check(saw.assigned==0 and mason.assigned==0,"Avoid converting construction reserves into surplus processed stock")
+	check(farm.assigned==0,"Do not staff a grain batch beyond the raw stock share")
+	stock.grain=40.
+	stock.wood=55.
+	stock.stone=40.
+	Labor.allocate(state,city)
+	check(saw.assigned>0. and mason.assigned>0. and farm.assigned>0.,"Raw supplies and storage room release processors")
+	city.districts={"1:0":{"economy":{"buildings":[],"cargo":[{"key":"grain","amount":30.,"team":0},{"key":"wood","amount":185.,"team":0}]}}}
+	Labor.allocate(state,city)
+	check(farm.assigned==0 and city.basicAssigned.wood==0,"Count incoming material and grain from other districts once")
+	stock.grain=0.
+	stock.wood=0.
+	state.research[0].ageWait={"missing":{"plank":12.}}
+	city.basicJobs={"wood":.25,"berries":0.,"stone":0.}
+	Labor.allocate(state,city)
+	check(city.basicAssigned.wood<=.25 and city.basicAssigned.berries==0. and realm.employed<=realm.availableLabor,"Respect disabled gathering and labour limits during shortages")
+	stock.wood=12.
+	Labor.allocate(state,city)
+	check(saw.assigned>0.,"Missing research materials take priority over surplus limits")
+
+func gathered_food()->void:
+	var city:=town(3.)
+	var store:Dictionary=city.economy.realms[0].resources
+	store.bread=98.
+	var door:=Navigation.door(city.economy.buildings[0])
+	var worker:={"phase":"return","carried":12.,"x":door.x,"z":door.z}
+	city.world.workers={"basic:berries":worker}
+	var nav:=Navigation.new(-30,-30,61,61,func(_x,_z):return true)
+	var production:=Production.new()
+	var state:={"ages":[0],"research":[{"known":[]}],"time":0.,"seed":4}
+	production.tick_basic(city,nav,{"berries":2.},2.,state)
+	check(store.berries==2. and worker.carried==10. and worker.phase=="return","Overflow remains with the returning gathering party")
+	store.bread-=10.
+	production.tick_basic(city,nav,{"berries":2.},2.,state)
+	check(store.berries==12. and worker.carried==0. and worker.phase=="seek","A later delivery unloads the remainder once")
+
+func settlement_reserve()->void:
+	var origin:=town(12.)
+	var stock:Dictionary=origin.economy.realms[0].resources
+	var expansion:={"time":1800.,"cities":[origin],"ages":[1],"research":[{"known":["settlement"]}],"settlers":[],"nextSettler":2}
+	var ai:=preload("res://scripts/ai_settlement.gd")
+	var growth:=preload("res://scripts/residential_growth.gd")
+	check(not growth.defer_extra_homes(origin),"The reserve policy never delays player-issued plots")
+	var rival:=town(6.)
+	rival.economy.realms.append(rival.economy.realms[0])
+	rival.team=1
+	check(growth.defer_extra_homes(rival),"Reserve wood and stone before building extra homes")
+	rival.economy.realms[1].pop=14.
+	check(not growth.defer_extra_homes(rival),"A shortage of beds takes priority over the reserve")
+	var planner:=preload("res://scripts/ai_build_planning.gd")
+	var yard:={"type":"lumber","ready":true,"hp":100.,"assigned":2.}
+	rival.economy.buildings.append(yard)
+	var phase:={"ages":[0,1]}
+	rival.economy.realms[1].resources.wood=38.
+	check(planner.reserves_needed_foundation(phase,rival,"saw",[]),"An operating lumber yard replenishes the house reserve before the next workshop")
+	check(not planner.reserves_needed_foundation(phase,rival,"hunter",[]) and not planner.reserves_needed_foundation(phase,rival,"cellar",[]),"Immediate food and storage orders remain available")
+	yard.timberExhausted=true
+	check(not planner.reserves_needed_foundation(phase,rival,"saw",[]),"Do not wait for a timber supply which cannot arrive")
+	stock.wood=45.
+	stock.stone=20.
+	check(ai.recruit(expansion,origin).is_empty() and stock.wood==45. and stock.stone==20.,"Do not send away the town's last building supplies")
+	stock.wood=65.
+	stock.stone=24.
+	check(ai.recruit(expansion,origin).has("settler") and stock.wood==20. and stock.stone==4.,"Sending settlers leaves enough timber and stone for a basic house")
+
 func run()->void:
+	gathered_food()
+	settlement_reserve()
+	provisions_and_construction()
 	labor_priorities()
 	var city:=town();var realm:Dictionary=city.economy.realms[0];var homes:Array=city.economy.buildings
 	check(Econ.house_capacity(home())==4 and Econ.house_capacity(home(true))==6,"Family homes have whole-person capacity")

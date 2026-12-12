@@ -36,14 +36,15 @@ static func recruit(state: Dictionary,city: Dictionary) -> Dictionary:
  if float(realm.resources.get("water",0))<float(realm.pop) or realm.get("housingShortage",false):return {}
  var decision:=policy(float(state.time),age,towns,pending,float(realm.pop),Needs.food_total(realm.resources),float(state.aiSettlerLastAt.get(key,0)),"settlement" in state.research[team].known)
  if not decision.allow or state.get("singleCityScenarioV176",false):return {}
- # Once the town can feed an expedition, purchase its missing timber and stone
- # from local families. The ordinary planner keeps only 35 timber in stock.
+ # Do not let an expedition take the last logs and stone from its
+ # home town. Buy the shortfall locally only when the whole order fits.
+ var reserve:Dictionary=Market.Economy.DATA.data.buildings.house.cost
  var purchases:Dictionary={}
  for good:String in ["wood","stone"]:
-  var missing:=maxf(0.,Settlement.RECRUIT_COST[good]-float(realm.resources.get(good,0)))
+  var missing:=maxf(0.,Settlement.RECRUIT_COST[good]+float(reserve[good])-float(realm.resources.get(good,0)))
   if missing>Market.available(city,good):return {}
   if missing>0:purchases[good]=missing
- if Market.Budget.price(purchases)>float(realm.resources.get("gold",0)):return {}
+ if Market.Budget.price(purchases)>Market.Economy.Taxes.funds(city):return {}
  for good:String in purchases:Market.buy(city,good,purchases[good])
  var result:=Settlement.recruit_settler(state,city)
  if result.has("settler"):state.aiSettlerLastAt[key]=state.time;city.lastSettler=state.time

@@ -11,7 +11,7 @@ const HISTORIC_SERVICES=["trading_post","taberna"]
 
 static func priority(b: Dictionary,food_critical: bool,water_critical: bool,shortages: Dictionary,scarce_wood: bool,stock: Dictionary) -> int:
 	var type: String=b.type
-	if food_critical and type in ["hunter","fisher","bakery","farm","pasture"]:return 171
+	if food_critical and type in ["hunter","fisher","bakery","farm","pasture","vegetable_garden","orchard","dairy"]:return 171
 	if water_critical and type=="well":return 169
 	if type=="mason" and float(stock.get("cutstone",0))<75 and float(stock.get("stone",0))>=4:return 123
 	if type=="forester" and (scarce_wood or float(stock.get("wood",0))<70):return 159
@@ -95,28 +95,38 @@ static func allocate(state: Dictionary,city: Dictionary) -> void:
 	if battle is Dictionary and battle.get("civilianCityId")!=null and battle.get("civilianCityId")==city.get("id"):
 		for unit in battle.get("squads",[]):
 			if unit.get("civilian",false):budget=maxf(0,budget-1)
-	var reserve_minutes:=0.
-	if city.get("residentLife",{}).has("workPhases"):
-		var local_hour:=fposmod(8.+float(state.get("time",0))/60.,24.)
-		# Provision the next night before the last daytime shift finishes.
-		reserve_minutes=clampf(local_hour-7.,0.,10.)+3. if local_hour<17. else fposmod(32.-local_hour,24.)
-	var food_critical:=Needs.food_total(stock)<float(realm.pop)*maxf(2.5,reserve_minutes*.6)
-	var water_critical: bool=not city.get("waterFetchV267",false) and float(stock.get("water",0))<float(realm.pop)*maxf(2.,reserve_minutes*.45)
-	var team:=int(city.team);var is_ai:=team>0;var wait: Variant=state.research[team].get("ageWait") if is_ai else null
+	var reserve_minutes:=Econ.reserve_hours(city,float(state.get("time",0)))
+	var stored_food:=Needs.food_total(stock)
+	var food_critical:=stored_food<float(realm.pop)*maxf(2.5,reserve_minutes*Econ.MEAL)
+	var water_critical:bool=not city.get("waterFetchV267",false) and float(stock.get("water",0))<float(realm.pop)*maxf(2.,reserve_minutes*float(realm.get("waterPerPerson",.45)))
+	var stores:=Econ.storage_counts(economy.buildings)
+	var incoming:Dictionary={}
+	var food_cargo:Array=[]
+	var used_food:=Econ.food_storage_total(stock)
+	var food_cap:=Econ.storage_limit_for_counts(stores,"bread")
+	for site:Dictionary in [city]+city.get("districts",{}).values():
+		for cargo:Dictionary in site.economy.get("cargo",[]):
+			if cargo.get("team",-1)!=city.team:continue
+			var key:=str(cargo.key)
+			incoming[key]=float(incoming.get(key,0))+float(cargo.amount)
+			if key in Econ.DATA.data.food_keys:
+				food_cargo.append(cargo)
+				used_food+=float(cargo.amount)
+	var team:=int(city.team);var is_ai:=team>0;var wait: Variant=state.research[team].get("ageWait")
 	var ages:Array=state.get("ages",[])
 	var age:=int(ages[team]) if team<ages.size() else 0
 	var shortages: Dictionary=wait.get("missing",{}).duplicate(true) if wait is Dictionary else {}
 	if is_ai:
 		if age>=1 and float(stock.get("bronze",0))<12:shortages.bronze=12-float(stock.get("bronze",0))
 		if age>=2 and float(stock.get("weapons",0))<12:shortages.weapons=12-float(stock.get("weapons",0))
-	# A supplied sawmill can release a worker and leave logs for housing and the
-	# unfinished curtain while the lumber crew replenishes the town's timber.
-	var timber_reserve:=float(Econ.DATA.data.buildings.house.cost.wood)+2.*float(Econ.DATA.data.buildings.palisade.cost.wood)
-	var enclosing:bool=city.get("stoneDefensePlanV166") is Dictionary and not city.get("perimeterIntegrity",{}).get("closed",false)
-	# Keep enough logs for the first market and cellar after the wall closes.
-	if age>=1 and float(realm.pop)>=10.:
-		timber_reserve=maxf(timber_reserve,36.)
-	var reserve_logs:bool=is_ai and (enclosing or (age>=1 and float(realm.pop)>=10.)) and float(stock.get("wood",0))<timber_reserve and float(stock.get("plank",0))>=24. and float(shortages.get("plank",0))<=0.
+	# Pause surplus processing before the last house worth of raw
+	# material disappears. Still allow first batches and research orders.
+	var logs:=float(stock.get("wood",0))
+	var rock:=float(stock.get("stone",0))
+	var timber_reserve:=36. if age>=1 and float(realm.pop)>=10. else 20.
+	var spare_planks:=6. if logs<20. else 24.
+	var reserve_logs:=logs<timber_reserve+4. and float(stock.get("plank",0))>=spare_planks and float(shortages.get("plank",0))<=0.
+	var reserve_stone:=rock<24. and float(stock.get("cutstone",0))>=14. and float(shortages.get("cutstone",0))<=0.
 	var scarce_wood:=float(stock.get("wood",0))<(30 if float(shortages.get("plank",0))>0 else 12)
 	var masonry:bool=is_ai and preload("res://scripts/ai_growth_policy.gd").needs_masonry(state,city)
 	# A new Iron Age settlement cannot start its first home without clay.
@@ -143,19 +153,27 @@ static func allocate(state: Dictionary,city: Dictionary) -> void:
 		var need: float=d.get("workers",0)
 		var limit: float=b.get("workerLimit",need)
 		var output: String=d.get("out","")
-		var used: float=Econ.food_storage_total(stock) if output in Econ.DATA.data.food_keys else float(stock.get(output,0))
-		var full:=not output.is_empty() and used>=Econ.storage_limit(economy.buildings,output)
-		var idle: bool=b.type in ["study","scriptorium","library","academy","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory"] and state.research[city.team].get("active")==null
-		if b.type=="saw" and reserve_logs:continue
-		if b.type=="mason" and is_ai and age>=1 and float(stock.get("stone",0))<20. and float(stock.get("cutstone",0))>=24. and float(shortages.get("cutstone",0))<=0.:continue
 		var inputs:Dictionary=d.get("input",{})
+		var full:=false
+		if output in Econ.DATA.data.food_keys:
+			full=not Econ.food_production_allowed(stock,food_cargo,output,float(d.rate),food_cap,inputs)
+		elif not output.is_empty():
+			full=float(stock.get(output,0))+float(incoming.get(output,0))>=Econ.storage_limit_for_counts(stores,output)
+		var idle: bool=b.type in ["study","scriptorium","library","academy","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory"] and state.research[city.team].get("active")==null
+		var reserve_coal:bool=b.type=="coal" and logs<timber_reserve+4. and float(stock.get("coal",0))>=12. and float(shortages.get("coal",0))<=0.
+		if (b.type in ["saw","master_workshop"] and reserve_logs) or (b.type=="mason" and reserve_stone) or reserve_coal:
+			# The public floor does not apply to a family's own raw goods.
+			var private_stock:Dictionary=city.get("familyAccounts",{}).get(str(b.get("ownerFamily","")),{}).get("goods",{})
+			if not b.has("tenure") or not Econ.can_afford(private_stock,inputs):continue
 		# Match the production job's quote so a household that already has
 		# wheat or flour can employ workers without using the city pantry.
-		var supplied:=LandMarket.supply(city,b,inputs,false) if age in [1,2] and b.has("tenure") and not inputs.is_empty() else Econ.can_afford(stock,inputs)
+		var supplied:=LandMarket.supply(city,b,inputs,false) if b.has("tenure") and not inputs.is_empty() else Econ.can_afford(stock,inputs)
 		var want:=0.0 if full or idle or not supplied else maxf(0,minf(need,limit))
 		if want<=0:continue
 		var job_priority:=priority(b,food_critical,water_critical,shortages,scarce_wood,stock)
 		if is_ai and b.type in FOUNDATION:job_priority+=60
+		if (b.type=="lumber" and logs<timber_reserve) or (b.type=="quarry" and rock<20.):
+			job_priority=maxi(job_priority,220 if is_ai else 115)
 		if first_home_clay and b.type=="claypit":job_priority=maxi(job_priority,215)
 		if masonry and ((b.type=="mason" and float(stock.get("cutstone",0))<24.) or (b.type=="quarry" and float(stock.get("stone",0))<70.)):
 			job_priority=maxi(job_priority,222)
@@ -184,13 +202,35 @@ static func allocate(state: Dictionary,city: Dictionary) -> void:
 	for e in entries:
 		if not e.builder and e.b.get("type","") in ["hunter","fisher","bakery"] and not str(e.b.get("status","")).to_lower().contains("pole ligipääsetavat") and not str(e.b.get("status","")).to_lower().contains("maardla puudub"):food_source=true;break
 	var jobs: Dictionary=city.get("basicJobs",{"berries":1,"wood":1,"stone":1})
-	var berries_first := (food_critical and (not food_source or float(realm.pop)*.6>Needs.food_total(stock))) or Policy.priority(city)=="supplies"
-	var emergency:=minf(1,minf(budget*0.4,maxf(0,float(jobs.get("berries",1))))) if berries_first else 0.0
+	var berries_first := (food_critical and (not food_source or float(realm.pop)*Econ.MEAL>stored_food)) or Policy.priority(city)=="supplies"
+	var wants:Dictionary={}
+	for key:String in ["berries","wood","stone"]:
+		var space:=food_cap-used_food if key=="berries" else Econ.storage_limit_for_counts(stores,key)-float(stock.get(key,0))-float(incoming.get(key,0))
+		wants[key]=maxf(0,float(jobs.get(key,1))) if space>.00001 else 0.
+	# Rival villages can temporarily send a larger gathering party before
+	# dusk. Each extra member still uses available labour and real berries.
+	# A player's gathering limits always come directly from the labour panel.
+	if is_ai and food_critical and reserve_minutes>0. and wants.berries>0. and float(city.get("world",{}).get("workers",{}).get("basic:berries",{}).get("retry",0.))<=0.:
+		wants.berries=maxf(wants.berries,minf(3.,budget*.3))
+	var emergency:=minf(wants.berries,minf(1.,budget*.4)) if berries_first else 0.
+	wants.berries-=emergency
 	var remaining:=budget-emergency
+	# Keep some hands gathering until a supplier opens. During a timber
+	# shortage they also help loggers replenish the basic house reserve.
+	var basic:={"berries":emergency,"wood":0.,"stone":0.}
+	if stored_food>=float(realm.pop)*Econ.MEAL:
+		for key:String in ["wood","stone"]:
+			if float(stock.get(key,0))>=(32. if key=="wood" else 10.):continue
+			var source:="lumber" if key=="wood" else "quarry"
+			if (key!="wood" or logs>=20.) and entries.any(func(e):return e.b.get("type","")==source and e.priority>9):continue
+			var relief:=minf(wants[key],minf(remaining,budget*.15))
+			basic[key]=relief
+			wants[key]-=relief
+			remaining-=relief
 	for e in entries:
 		var essential: bool=e.builder or is_same(e.b,training[0] if not training.is_empty() else null) or e.b.get("type","") in FOUNDATION or (masonry and e.b.get("type","")=="mason") or (first_home_clay and e.b.get("type","")=="claypit")
 		var portion:=minf(0.5,budget*.12) if e.builder and (food_critical or water_critical) else maxf(0.5,minf(0.8,budget*0.16)) if e.builder else 0.25 if essential else 0.0
-		var starter:=portion if is_ai else 0.1 if wait is Dictionary else 0.25
+		var starter:=portion if is_ai else .25
 		# A new shop can use spare labor during a shortage, without taking a
 		# guaranteed quarter-worker away from essential provisioning.
 		if (food_critical or water_critical) and e.b.get("type","") in HISTORIC_SERVICES:starter=0.
@@ -202,9 +242,9 @@ static func allocate(state: Dictionary,city: Dictionary) -> void:
 	for e in entries:e.b.efficiency=Econ.worker_efficiency(float(e.b.assigned),float(e.need))
 	city.buildersAssigned=builders.get("assigned",0.0)
 	city.basicJobs=jobs
-	var wants: Dictionary={"berries":maxf(0,float(jobs.get("berries",1))-emergency),"wood":maxf(0,float(jobs.get("wood",1))),"stone":maxf(0,float(jobs.get("stone",1)))}
-	var total: float=wants.berries+wants.wood+wants.stone
-	var fraction:=minf(1.0,remaining/total) if total>0 else 0.0
-	city.basicAssigned={"berries":emergency+wants.berries*fraction,"wood":wants.wood*fraction,"stone":wants.stone*fraction}
-	realm.employed=budget-remaining-emergency+city.basicAssigned.berries+city.basicAssigned.wood+city.basicAssigned.stone
+	var total:float=wants.berries+wants.wood+wants.stone
+	var fraction:=minf(1.,remaining/total) if total>0. else 0.
+	for key:String in wants:basic[key]+=wants[key]*fraction
+	city.basicAssigned=basic
+	realm.employed=budget-remaining+total*fraction
 	realm.availableLabor=budget
