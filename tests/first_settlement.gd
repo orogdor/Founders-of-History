@@ -23,8 +23,13 @@ func run_test():
   print("FIRST_SETTLEMENT_OK ",team," ",chosen.c,":",chosen.r)
  scene.game.time=120.0
  scene.end_migration()
- for team in [0,1,2,3]:
-  assert(scene.game.cities.any(func(city):return int(city.team)==team),"Every faction should obtain a first city when migration ends")
+ assert(not scene.game.cities.any(func(city):return int(city.team)==0),"Discovery must not found the player's city automatically")
+ assert(scene.game.settlers.has(scene.settler),"The player retains the settler and can choose a site")
+ for team in [1,2,3]:
+  assert(scene.game.cities.any(func(city):return int(city.team)==team),"Rival factions still found their first cities")
+ var before:int=scene.game.cities.size()
+ var founded:Dictionary=preload("res://scripts/settlement_rules.gd").found_city(scene.game,scene.settler,{"resources":[]})
+ assert(founded.has("city") and scene.game.cities.size()==before+1 and int(founded.city.team)==0,"The player can explicitly found a city after the discovery")
  print("MIGRATION_END_OK")
  scene.queue_free()
  quit()

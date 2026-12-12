@@ -3027,8 +3027,7 @@ func end_migration() -> void:
 	if migration.is_empty() or migration.get("done",false) or float(game.time)<float(migration.get("until",120)):return
 	migration.done=true
 	if not city_created:
-		if settler.has("chosenSiteV274"):finish_selected_city()
-		else:found_suggested_migration_city()
+		update_status(tr("Settled Villages discovered. Choose where to found your first city."))
 	for band in game.settlers.duplicate():
 		if int(band.team)>0:found_other_migration_city(band)
 	for army in game.get("armies",[]):army.erase("hiddenInBandV274")
@@ -3915,6 +3914,9 @@ func local_dry(x: float,z: float) -> bool:
 	return DetailTerrainScript.detail_height(detail_root.heights,x,z)>0.2 and detail_root.display_height(x,z)>0.05 and river_navigation_for(player.x,player.y,detail_root.heights).passable(x,z) and not cliff_ground.blocks(Grid.center(player.x,player.y)+Vector2(x/4.5,z/3.9))
 
 func select_city_site() -> void:
+	if migration_active() and not city_created:
+		update_status(tr("Discover Settled Villages before founding your first city."))
+		return
 	if not detail_mode or detail_inspection or (city_created and not settler_mode): return
 	if settler.get("localTarget") != null:
 		update_status("Oota asuniku saabumist.")

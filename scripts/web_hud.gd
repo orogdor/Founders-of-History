@@ -871,7 +871,6 @@ func _process(delta: float) -> void:
 	labels.status_line.modulate=Color.WHITE if placement_note.is_empty() or not host.build_preview_blocked else Color("ffb29c")
 	labels.status_line.visible=not placement_note.is_empty() or status_clock<8.0
 	elements.status_back.visible=labels.status_line.visible
-	if placement_note.is_empty() and host.migration_active():labels.status_line.text+=" · Rahvasteränne %d s" % maxi(0,ceili(float(host.game.migrationV274.until)-host.elapsed))
 	var minutes:=int(host.elapsed)
 	elements.weather.refresh(host.current_weather,host.daylight_hour())
 	if get_viewport_rect().size.x<720 or labels.clock.size.x<80.:
@@ -881,10 +880,11 @@ func _process(delta: float) -> void:
 	var research: Dictionary=host.game.research[0]
 	var active: String=str(research.get("active",""))
 	var queue: Array=research.get("queue",[])
-	var stamp: String=active+":"+str(queue)+TranslationServer.get_locale()
+	var first_discovery:bool=not host.city_created and not host.game.get("migrationV274",{}).is_empty()
+	var stamp: String=("first_village" if first_discovery else active)+":"+str(queue)+TranslationServer.get_locale()
 	if stamp!=last_research_art:
 		last_research_art=stamp
-		labels.research_name.text=ResearchScreen.Catalog.title(active) if ResearchRules.DATA.data.techs.has(active) else tr("Choose a topic")
+		labels.research_name.text=tr("Settled Villages") if first_discovery else ResearchScreen.Catalog.title(active) if ResearchRules.DATA.data.techs.has(active) else tr("Choose a topic")
 		research_portrait(elements.research_icon,active)
 		elements.research_icon.tooltip_text=labels.research_name.text
 		for i in 4:
@@ -896,7 +896,7 @@ func _process(delta: float) -> void:
 			button.tooltip_text=tr("Queued #%d")%(i+1)+" · "+ResearchScreen.Catalog.title(id) if not id.is_empty() else tr("Free research slot")+" · "+tr("Choose a topic")
 	var progress: ProgressBar=elements.research_progress
 	var tech: Dictionary=ResearchRules.DATA.data.techs.get(active,{})
-	progress.value=100.0*float(research.progress.get(active,0))/maxf(1.0,ResearchRules.research_cost(host.game,tech)) if not tech.is_empty() else 0
+	progress.value=100.0*clampf(float(host.game.time)/maxf(1.0,float(host.game.migrationV274.get("until",120))),0.,1.) if first_discovery else 100.0*float(research.progress.get(active,0))/maxf(1.0,ResearchRules.research_cost(host.game,tech)) if not tech.is_empty() else 0
 	if host.selected_entity=="detail_unit" and (host.detail_unit_source<0 or host.detail_unit_source>=host.game.units.size() or float(host.game.units[host.detail_unit_source].get("hp",0))<=0):host.detail_unit_source=-1;host.selected_entity="city" if host.city_created else "settler"
 	if host.selected_entity=="ship" and host.selected_ship()==null:host.selected_entity="city" if host.city_created and not host.settler_mode else "settler"
 	if host.selected_entity=="merchant" and host.selected_merchant()==null:host.selected_entity="city" if host.city_created and not host.settler_mode else "settler"

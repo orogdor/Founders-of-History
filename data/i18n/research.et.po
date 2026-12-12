@@ -629,3 +629,36 @@ msgstr "Kinnine sisehoov"
 
 msgid "All eras"
 msgstr "Kõik ajastud"
+
+msgid "Settled Villages"
+msgstr "Paiksed külad"
+
+msgid "Discover Settled Villages"
+msgstr "Avasta paiksed külad"
+
+msgid "Discovery in %d s"
+msgstr "Avastus valmib %d s pärast"
+
+msgid "Explore the map while Settled Villages is being discovered. Afterwards, choose a dry place for your first city."
+msgstr "Avasta kaarti, kuni paiksete külade avastus valmib. Seejärel vali esimesele linnale kuiv asukoht."
+
+msgid "Discover Settled Villages before founding your first city."
+msgstr "Enne esimese linna rajamist avasta paiksed külad."
+
+msgid "Settled Villages discovered. Choose where to found your first city."
+msgstr "Paiksed külad on avastatud. Vali, kuhu oma esimene linn rajada."
+
+msgid "Found your first city"
+msgstr "Raja oma esimene linn"
+
+msgid "Choose a dry location and confirm it to found your city."
+msgstr "Vali kuiv asukoht ja kinnita see linna rajamiseks."
+
+msgid "Settled Villages discovered"
+msgstr "Paiksed külad on avastatud"
+
+msgid "Found city here"
+msgstr "Raja linn siia"
+
+msgid "Open settler map"
+msgstr "Ava asuniku kaart"

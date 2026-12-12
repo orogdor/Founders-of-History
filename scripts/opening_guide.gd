@@ -146,7 +146,7 @@ func _process(delta: float) -> void:
 	if host.game.get("openingGuideDismissed",false):
 		hide()
 		return
-	if host.migration_active() and not host.city_created:
+	if not host.city_created and not host.game.get("migrationV274",{}).is_empty():
 		show_migration()
 		return
 	if city.is_empty() or city.has("districtOf") or int(city.team) != 0 or float(host.game.time) - float(city.get("foundedAt", -3600.0)) >= 3600.0:
@@ -238,12 +238,18 @@ func request_project_materials(type: String) -> void:
 
 func show_migration() -> void:
 	menu_phase = "migration"
-	var chosen: bool = host.settler.has("chosenSiteV274")
 	var seconds := maxi(0, ceili(float(host.game.migrationV274.until) - float(host.game.time)))
-	var tip := "Linnakoht on valitud. Asula rajatakse rahvasterände lõpus." if chosen else "Leia kuiv linnakoht, mille lähedal on vett, metsa ja kivi."
-	set_panel("Raja esimene asula", tip, "Rahvasterännet jäänud %d s" % seconds)
+	if not host.migration_active():
+		set_panel(tr("Found your first city"), tr("Choose a dry location and confirm it to found your city."), tr("Settled Villages discovered"))
+		if host.detail_mode and not host.detail_inspection:
+			set_buttons(tr("Found city here"),host.select_city_site,"",Callable())
+		else:
+			set_buttons(tr("Open settler map"),open_settler_map,"",Callable())
+		return
+	var tip := tr("Explore the map while Settled Villages is being discovered. Afterwards, choose a dry place for your first city.")
+	set_panel(tr("Discover Settled Villages"), tip, tr("Discovery in %d s") % seconds)
 	if host.detail_mode and not host.detail_inspection:
-		set_buttons("Kinnita linnakoht", host.select_city_site, "", Callable())
+		set_buttons("", Callable(), "", Callable())
 	else:
 		set_buttons("Ava asuniku kaart", open_settler_map, "", Callable())
 
