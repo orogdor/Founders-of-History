@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Garden=preload("res://scripts/domestic_garden.gd")
 const Plan = preload("res://scripts/house_plan_geometry.gd")
 const Facade = preload("res://scripts/house_facade_details.gd")
 const Yard = preload("res://scripts/house_domestic_yard.gd")
@@ -168,13 +169,16 @@ static func furniture_bounds(node: Node3D, parent: Transform3D) -> Rect2:
 	return rect
 
 static func choose_place(prop: Node3D, seed_value: int, bounds: Rect2, yard: PackedVector2Array,
-		floors: Array, routes: Array, items: Array[Vector3], previous: Rect2) -> Dictionary:
+		floors: Array, routes: Array, items: Array[Vector3], placed:Array[Rect2], edge_first:=false) -> Dictionary:
 	var footprints:Array[Rect2]=[]
 	for turn in 4:
 		var pose:=Transform3D(Basis(Vector3.UP,turn*PI/2),Vector3.ZERO)
 		var furniture:=furniture_bounds(prop,pose)
 		footprints.append(Rect2(furniture.position*Plan.PX_PER_M,furniture.size*Plan.PX_PER_M).grow(6.0))
 	# Visit each centre once. A quarter turn can fit a long object along the wall.
+	var tries:=0
+	var fallback:={}
+	var best:=-INF
 	for sample in 168:
 		var index:=posmod(seed_value+43*sample,168)
 		var uv:=Vector2((index%14+0.5)/14.0,(floorf(index/14.0)+0.5)/12.0)
@@ -183,10 +187,27 @@ static func choose_place(prop: Node3D, seed_value: int, bounds: Rect2, yard: Pac
 			var turn:=posmod(seed_value+alternate,4)
 			var plot:=footprints[turn]
 			plot.position+=at
-			if previous.has_area() and previous.intersects(plot,true):continue
-			if free_site(plot,yard,floors,routes,items):
-				return {"at":at,"yaw":turn*PI/2,"plot":plot}
-	return {}
+			var overlaps:=false
+			for earlier:Rect2 in placed:
+				if earlier.intersects(plot,true):
+					overlaps=true
+					break
+			if overlaps or not free_site(plot,yard,floors,routes,items):continue
+			var result:={"at":at,"yaw":turn*PI/2,"plot":plot}
+			if not edge_first:return result
+			# Prefer a long edge of the bed against a boundary to avoid
+			# scattering plants in the working space in the middle.
+			var dx:=minf(plot.position.x-bounds.position.x,bounds.end.x-plot.end.x)
+			var dy:=minf(plot.position.y-bounds.position.y,bounds.end.y-plot.end.y)
+			var score:=-minf(dx,dy)
+			if (dx<dy)==(plot.size.x<plot.size.y):score+=40.
+			if score>best:
+				best=score
+				fallback=result
+			tries+=1
+			if tries>=9:return fallback
+			break
+	return fallback
 
 static func dress_yard(model: Node3D, design: Dictionary, geometry: Dictionary, age: int) -> void:
 	var yard:=PackedVector2Array()
@@ -195,6 +216,13 @@ static func dress_yard(model: Node3D, design: Dictionary, geometry: Dictionary, 
 	var bounds:=Rect2(yard[0],Vector2.ZERO)
 	for p in yard:bounds=bounds.expand(p)
 	var routes:=Yard.paths(design)
+	var passage:Array=design.get("coveredPassage",[])
+	for i in range(1,passage.size()):
+		routes.append({"start":Plan.point(passage[i-1]),"end":Plan.point(passage[i]),"margin":45.})
+	var stairs:Variant=design.get("stairs")
+	if stairs==null and design.get("upper") is Dictionary:stairs=design.upper.get("stairs")
+	if stairs is Dictionary and stairs.has("start") and stairs.has("end"):
+		routes.append({"start":Plan.point(stairs.start),"end":Plan.point(stairs.end),"margin":44.})
 	var occupied:Array[Vector3]=[]
 	for item: Dictionary in design.get("items",[]):
 		var p:=Plan.point(item.point)
@@ -214,7 +242,7 @@ static func dress_yard(model: Node3D, design: Dictionary, geometry: Dictionary, 
 					routes.append({"start":hit.edge.a+offset,"end":hit.edge.b+offset,"margin":48.0})
 				veranda=false
 	var variant:int=model.texture_variant
-	var first_plot := Rect2()
+	var placed:Array[Rect2]=[]
 	for slot in 2:
 		var prop:=Node3D.new()
 		prop.name="HouseholdYard_"+str(slot)
@@ -226,20 +254,53 @@ static func dress_yard(model: Node3D, design: Dictionary, geometry: Dictionary, 
 				add_prop(prop,str(design.yardTrade),Vector3.ZERO,0.78)
 			elif design.get("yardProsperous",false):
 				add_prop(prop,"periodGarden",Vector3.ZERO,0.85)
-			elif first_plot.has_area():
+			elif not placed.is_empty():
 				add_prop(prop,choices[posmod(variant+int(design.get("siteShape",0)),choices.size())],Vector3.ZERO)
 			else:
 				# A single vessel or basket fits even when the full work area cannot.
 				var small_kind: String=["","bronzePaintedJar","periodPottery","periodWillowBasket","barrel","periodWillowBasket","periodGarden"][age]
 				add_prop(prop,small_kind,Vector3.ZERO,0.62)
-		var place:=choose_place(prop,variant*13+age*7+slot*17,bounds,yard,geometry.floors,routes,occupied,first_plot)
+		var place:=choose_place(prop,variant*13+age*7+slot*17,bounds,yard,geometry.floors,routes,occupied,placed)
 		if place.is_empty():
 			prop.free()
 			continue
 		prop.position=model.local(place.at)
 		prop.rotation.y=place.yaw
 		model.add_child(prop)
-		first_plot=place.plot
+		placed.append(place.plot)
+	var setting:=str(design.get("yardSetting",""))
+	var size:=float(design.get("lotArea",bounds.get_area()/(Plan.PX_PER_M*Plan.PX_PER_M)))
+	var local_seed:=hash([design.get("lotOrigin",{}),age,variant,design.get("siteShape",0)])
+	var climate:=str(design.get("regionalArchitectureV1",{}).get("climate","temperate"))
+	var rich:=bool(design.get("yardProsperous",false) or design.get("yardEnclosureV1")=="walled")
+	var rural:bool=setting=="village" or (setting.is_empty() and size>120. and not design.get("streetLineV1",false))
+	var fruit:="olive" if climate=="dry" else "plum" if climate=="monsoon" or local_seed%3==0 else "apple"
+	var choices:=[]
+	if rural:
+		choices=[fruit,"kitchen" if age<3 or local_seed%2==0 else "beans","border","linen" if local_seed%3 else "jars"]
+		if rich and climate!="cold":choices[2]="vine"
+	elif setting=="first" or size<48.:
+		choices=["urn" if local_seed%2 else "border"]
+	else:
+		choices=["vine" if rich and climate!="cold" and local_seed%2 else fruit,"border" if local_seed%3 else "jars"]
+		if size>82.:choices.append("kitchen" if not rich else "urn")
+	for i in choices.size():
+		var kind:String=choices[i]
+		var piece:=Garden.mesh_for(kind)
+		var place:=choose_place(piece,local_seed+i*53,bounds,yard,geometry.floors,routes,occupied,placed,true)
+		if place.is_empty():
+			piece.free()
+			if i>0 or placed.size()>=2:continue
+			piece=Garden.mesh_for("urn")
+			place=choose_place(piece,local_seed,bounds,yard,geometry.floors,routes,occupied,placed)
+			if place.is_empty():
+				piece.free()
+				continue
+		piece.name="HouseholdYard_Plant"+str(i)
+		piece.position=model.local(place.at)
+		piece.rotation.y=place.yaw
+		model.add_child(piece)
+		placed.append(place.plot)
 
 static func add_prop(parent: Node3D, kind: String, at: Vector3, scale_factor:=1.0) -> void:
 	var scene: PackedScene=load("res://assets/house_items/"+kind+".glb")

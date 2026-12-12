@@ -498,6 +498,11 @@ func conform_designed_yard(model: Node3D) -> void:
 			at.y=display_height(at.x,at.z)+0.025
 			prop.global_position=to_global(at)
 	for candidate in model.find_children("*","MeshInstance3D",true,false):
+		if candidate.has_meta("yard_fitting"):
+			var at:=to_local(candidate.global_position)
+			at.y=display_height(at.x,at.z)+0.025
+			candidate.global_position=to_global(at)
+			continue
 		if candidate.name not in ["WeatheredYard","CourtyardPaving","WornEntrancePath"] or not candidate.mesh is ArrayMesh:continue
 		var lift:=0.038 if candidate.name=="WornEntrancePath" else 0.025
 		if candidate.name=="CourtyardPaving" and Period.age_of(str(model.get_meta("designer_id","")))==2:

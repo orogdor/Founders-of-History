@@ -285,6 +285,7 @@ func rebuild(design: Dictionary,variation:=0) -> void:
   var at:=local(Plan.point(item.point))
   if Furniture.known(type):
    var piece:=Furniture.create(type)
+   if type in Furniture.OUTDOORS:piece.set_meta("yard_fitting",true)
    piece.position=at
    add_child(piece)
    continue
