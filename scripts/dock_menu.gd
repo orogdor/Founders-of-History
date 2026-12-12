@@ -149,7 +149,10 @@ func set_geometry(pos: Vector2,dimensions: Vector2,card: Vector2) -> void:
 	var gutter:=20.0 if tall else 0.0
 	# Keep content minimum heights from forcing the dock beyond the viewport.
 	scroller.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_AUTO
-	scroller.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED if kind in ["journal","city","market","labor"] else ScrollContainer.SCROLL_MODE_AUTO
+	# The outgoing row of trade cards can be wider than a phone. Disabling
+	# scrolling before the row is replaced would pin the new market to that
+	# old minimum width. Let wrapping content negotiate its actual width.
+	scroller.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED if kind in ["journal","city","labor"] else ScrollContainer.SCROLL_MODE_AUTO
 	row.size_flags_vertical=Control.SIZE_SHRINK_BEGIN if kind=="build" else Control.SIZE_FILL
 	row.size_flags_horizontal=Control.SIZE_EXPAND_FILL if kind in ["journal","city","market","labor"] else Control.SIZE_FILL
 	scroller.size=Vector2(maxf(0,size.x-scroller.position.x-gutter),maxf(0,size.y-scroller.position.y-gutter))

@@ -64,7 +64,7 @@ func flow()->HFlowContainer:
 
 func action(box:Container,icon:String,title:String,handler:Callable,active:=false)->Button:
 	var button:=Art.medal(icon,title,handler,active,false)
-	button.custom_minimum_size.y=38
+	button.custom_minimum_size=Vector2(button.get_minimum_size().x+36.,38.)
 	box.add_child(button)
 	return button
 
@@ -149,6 +149,9 @@ func show_orders()->void:
 	for deal:Dictionary in deals:
 		var row:=flow()
 		var label:=Label.new()
+		label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		label.custom_minimum_size.x=205.
 		label.text="%s · %s → %s  %.0f / %.0f"%[tr("Once") if deal.has("until") else tr("Maintain"),partner_name(deal.source),caption(deal.key),W.city_stock(city).get(deal.key,0),deal.target]
 		row.add_child(label)
 		if int(city.team)==0:action(row,"close",tr("Cancel"),cancel.bind("" if deal.has("until") else deal.key))
@@ -197,6 +200,7 @@ func show_offers()->void:
 	for key:String in names.slice(0,8):
 		var button:=action(options,Art.good(key),"%s ×%d"%[caption(key),choices[key]],choose.bind(key))
 		button.icon=Goods.texture(key)
+		button.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN
 
 func no_supply()->void:
 	var known:=false
