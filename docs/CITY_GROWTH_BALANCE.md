@@ -28,7 +28,7 @@ Only the player can offer new home plots in player towns and districts. Loading 
 
 The movable home plot follows usable dry land around its anchor. Neighbouring lots, buildings, established roads and entrances to gates and towers constrain its shape. The preview and publication use the same survey. Explicitly drawn boundaries stay as drawn. A household still needs funds and a viable house plan.
 
-On slopes, the detail view samples terrain along the actual outer walls and supports the level floor with masonry. Exterior steps share their walking surface with the first-person view and residents. The existing steepness limits still apply.
+On slopes, masonry follows the entire courtyard boundary, including recesses. The highest terrain point inside or along the boundary sets a common level for the house, yard, paths, furnishings and fence. Steps lead down from the gate or the end of the entrance path. Their run shortens between neighbouring plots. Plans without a courtyard retain support at the house walls and steps at the doors. Residents and the first-person view use the same walking surfaces, including during construction. The existing steepness limits still apply.
 
 ## Settlement composition
 

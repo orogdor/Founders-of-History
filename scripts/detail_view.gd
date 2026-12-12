@@ -107,6 +107,7 @@ var vertex_color_surfaces: Dictionary = {}
 var building_root: Node3D
 const Foundation=preload("res://scripts/house_foundation.gd")
 var foundation_surfaces:Dictionary={}
+var foundation_sites:Dictionary={}
 var stair_surfaces: Dictionary={}
 var timber_tower_sites: Dictionary={}
 var yard_collision:Dictionary={}
@@ -500,6 +501,8 @@ func conform_field(model:Node3D,ready:=true)->void:
 		node.mesh=field_meshes[key]
 
 func conform_designed_yard(model: Node3D) -> void:
+	# The enclosing wall, paths and furnishings already sit on the level cap.
+	if model.get_meta("terraced_yard",false):return
 	if model.get_child_count()>0 and model.has_meta("designer_id"):
 		var raw:Node3D=model.get_child(0)
 		var pose:=model.transform*raw.transform
@@ -869,6 +872,16 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 	period_building_ground.clear()
 	stair_surfaces.clear()
 	foundation_surfaces.clear()
+	foundation_sites.clear()
+	for site:Dictionary in city.economy.buildings:
+		if site.get("virtual",false) or float(site.get("hp",0))<=0:continue
+		var title:=site
+		if not site.has("retainedLot") and site.get("houseDesignV354",{}).is_empty():
+			var id:=building_design_id(site.get("shellType",site.type),age,{})
+			if not HOUSE_DESIGNS.data.get(id,{}).get("yard") is Array:continue
+			title=site.merged({"houseDesignV354":Period.get_plan(id)},true)
+		var parcel:=preload("res://scripts/house_site_plans.gd").saved_parcel(title)
+		Foundation.index_yard(foundation_sites,Vector2(site.x,site.z),parcel)
 	timber_tower_sites.clear()
 	street_frontages.clear()
 	var projects:=preload("res://scripts/neighbourhood_projects.gd")
@@ -912,6 +925,10 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 		if b.type=="hall" and is_instance_valid(hall_model) and not b.get("virtual",false) and float(b.get("hp",0))>0:
 			street_center=Vector2(b.x,b.z)
 			var hall_design:=placed_design(hall_model,b.get("houseDesignV354",{}))
+			# The hall predates the building pass. Adjust its stairs to the current neighbours.
+			if hall_model.get_meta("terraced_yard",false):
+				hall_model.position.y=display_height(b.x,b.z)
+				Foundation.fit(hall_model,hall_design,display_height,foundation_sites)
 			add_period_building_ground(hall_model,hall_design)
 			register_stair_surfaces(hall_model)
 			shade_count+=ContactShades.add_building(shade,self,hall_model,b,hall_design)
@@ -925,11 +942,11 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 		var y := display_height(b.x,b.z)
 		var variation:=PaintedMaterials.variant_at(tree_cell,Vector2(b.x,b.z),b.get("shellType",b.type))
 		var model:Node3D
+		var plan:Dictionary=b.get("houseDesignV354",{})
 		if preload("res://scripts/fortification_profile.gd").uses_model(b):
 			model=preload("res://scripts/fortification_models.gd").create(b,age,fort_neighbors)
 		else:
 			var shell:String=b.get("shellType",b.type)
-			var plan:Dictionary=b.get("houseDesignV354",{})
 			if yard_walls.has(building_index):plan=yard_collision[Vector2(b.x,b.z)].houseDesignV354
 			if shell=="house" and age>0 and b.get("ready",false):
 				var id:=building_design_id(shell,age,plan)
@@ -953,8 +970,8 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 		configure_wall_transform(model,b)
 		model.name="Building_"+str(building_index)
 		building_root.add_child(model)
-		var design:=placed_design(model,b.get("houseDesignV354",{})) if b.type not in ["field","bridge","dock"] else {}
-		if not b.has("baseY"):Foundation.fit(model,design,display_height)
+		var design:=placed_design(model,plan) if b.type not in ["field","bridge","dock"] else {}
+		if not b.has("baseY"):Foundation.fit(model,design,display_height,foundation_sites)
 		add_period_building_ground(model,design)
 		shade_count+=ContactShades.add_building(shade,self,model,b,design)
 		model.set_meta("building_index",building_index)
@@ -975,7 +992,9 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 			# Only the building rises during construction. Ground support
 			# must remain at its surveyed height for the entire animation.
 			var footing:=model.get_node_or_null("HouseFoundation") as Node3D
-			if footing!=null:footing.reparent(building_root)
+			if footing!=null:
+				Foundation.register(model,foundation_surfaces)
+				footing.reparent(building_root)
 			var duration := float(b.get("buildTimeV1757",EconomyData.data.buildings[b.type].time))*construction_tempo()
 			var base_scale := model.scale.y
 			model.scale.y=base_scale*(0.15+0.85*clampf(float(b.get("progress",0))/maxf(1.0,duration),0,1))

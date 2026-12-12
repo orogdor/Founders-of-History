@@ -2721,11 +2721,9 @@ func update_building_preview(screen: Vector2) -> void:
 	if not coast.has("baseY") and building_preview.has_meta("preview_plan"):
 		var footing_pose:=[point,elevation,placement_yaw,game.get("terrainRevision",0)]
 		if building_preview.get_meta("footing_pose",[])!=footing_pose:
-			var support:=building_preview.get_node_or_null("HouseFoundation") as MeshInstance3D
-			if support!=null:support.free()
 			building_preview.position.y=elevation
-			DetailView.Foundation.fit(building_preview,building_preview.get_meta("preview_plan"),detail_root.display_height)
-			support=building_preview.get_node_or_null("HouseFoundation") as MeshInstance3D
+			DetailView.Foundation.fit(building_preview,building_preview.get_meta("preview_plan"),detail_root.display_height,detail_root.foundation_sites)
+			var support:=building_preview.get_node_or_null("HouseFoundation") as MeshInstance3D
 			if support!=null and building_preview.has_meta("preview_material"):
 				support.material_override=building_preview.get_meta("preview_material")
 			building_preview.set_meta("footing_pose",footing_pose)

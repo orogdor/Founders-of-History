@@ -15,6 +15,92 @@ func check(ok:bool,reason:String)->void:
 		push_error(reason)
 		failures+=1
 
+func check_terrace(hill:Hillside)->void:
+	var plan:Dictionary=preload("res://data/house_default_designs.json").data.house.duplicate(true)
+	plan.yard=[]
+	for p in [Vector2(210,84),Vector2(750,84),Vector2(750,215),Vector2(680,215),Vector2(680,386),Vector2(750,386),Vector2(750,581),Vector2(210,581)]:
+		plan.yard.append(Model.Plan.dict_point(p))
+	plan.lotGate=Model.Plan.dict_point(Vector2(420,581))
+	plan.lotOrigin=Model.Plan.dict_point(Vector2(480,320))
+	var model:=hill.create_designed_building("house",0,plan)
+	hill.add_child(model)
+	model.position=Vector3(6,0,-4)
+	model.position.y=hill.display_height(6,-4)
+	model.rotation.y=.39
+	model.scale=Vector3(1.2,1.4,.9)
+	var raw:Node3D=model.get_child(0)
+	var locate:=func(x:float,y:float)->Vector2:
+		var at:Vector3=model.transform*raw.transform*(Vector3(x-480,0,y-320)/Model.Plan.PX_PER_M)
+		return Vector2(at.x,at.z)
+	var gate:Vector2=locate.call(420,581)
+	var out:=Vector2.DOWN.rotated(-model.rotation.y)
+	var side:=out.orthogonal()*4.
+	var across:=gate+out*3.
+	var sites:Dictionary={}
+	Foundation.index_yard(sites,across+out,PackedVector2Array([across-side,across+side,across+side+out*4.,across-side+out*4.]))
+	var yard:MeshInstance3D=model.find_child("WeatheredYard",true,false)
+	var original:=yard.mesh
+	Foundation.fit(model,plan,hill.display_height,sites)
+	hill.conform_designed_yard(model)
+	hill.foundation_surfaces.clear()
+	hill.register_stair_surfaces(model)
+	check(yard.mesh==original,"A fitted yard must retain the flat cached soil mesh")
+	var walk:Array=model.get_meta("foundation_walk")
+	var height:float=walk[0][1]
+	var cap:PackedVector3Array=model.get_node("HouseFoundation").mesh.surface_get_arrays(1)[Mesh.ARRAY_VERTEX]
+	var area:=0.
+	for i in range(0,cap.size(),3):
+		area+=(cap[i+1]-cap[i]).cross(cap[i+2]-cap[i]).length()*.5
+		check(is_equal_approx(cap[i].y,model.position.y),"Entire cap lies at the building base")
+	var expected:float=preload("res://scripts/house_free_lot.gd").area(walk[0][0])
+	check(absf(area-expected)<.001 and walk[0][0].size()==8,"Triangulated soil covers the concave yard exactly")
+	for point:Vector2 in [locate.call(480,320),locate.call(730,540),locate.call(234,104),locate.call(420,570)]:
+		check(is_equal_approx(hill.step_support(point.x,point.y,3.),height),"Floor and far corners share a walking height")
+	var notch:Vector2=locate.call(720,300)
+	check(is_equal_approx(hill.step_support(notch.x,notch.y,3.),hill.display_height(notch.x,notch.y)),"Courtyard recess stays outside the platform")
+	check(walk.size()>2,"Downhill gate needs exterior stairs")
+	if walk.size()>2:
+		var top:Vector2=(walk[1][0][0]+walk[1][0][1])*.5
+		var foot:Vector2=(walk.back()[0][2]+walk.back()[0][3])*.5
+		check(top.distance_to(gate)<.04 and foot.distance_to(gate)<=1.01,"Stairs leave the gate and keep a lane open between yards")
+		check(absf(walk.back()[1]-hill.display_height(foot.x,foot.y))<=.191,"Bottom tread meets terrain")
+	model.position.y=3.
+	Foundation.fit(model,plan,func(_x,_z):return 3.)
+	check(not model.has_node("HouseFoundation") and not model.has_meta("terraced_yard") and not model.has_meta("foundation_walk"),"Moving preview to flat ground clears all support data")
+	model.free()
+
+func check_survey()->void:
+	var area:=PackedVector2Array([Vector2(-3,-3),Vector2(4,-3),Vector2(4,4),Vector2(-3,4)])
+	var heights:=Foundation.survey(Model.Plan.edges(area),[area],func(x,z):return 5.-absf(x)-absf(z))
+	check(is_equal_approx(heights.y,5.),"Interior terrain peak is included in the terrace height")
+	var ridge:=Foundation.survey(Model.Plan.edges(area),[area],func(x,z):return 5.-absf(x)+z)
+	check(is_equal_approx(ridge.y,9.),"A terrain ridge can cross the boundary between two corners")
+
+func check_city(hill:Hillside)->void:
+	var home:={"type":"house","x":0.,"z":0.,"hp":100,"ready":false,"progress":2.}
+	var neighbour:={"type":"house","x":0.,"z":11.,"hp":100,"ready":true,"buildingRotationV228":PI}
+	var city:={"economy":{"buildings":[home,neighbour]}}
+	hill.sync_buildings(city,0)
+	var building:Node3D=hill.construction_models[0].model
+	var deck:MeshInstance3D=hill.building_root.get_node("HouseFoundation")
+	var start:=deck.global_transform
+	var walk:Array=building.get_meta("foundation_walk")
+	var height:float=walk[0][1]
+	var corner:Vector2=walk[0][0][2]*.94
+	check(is_equal_approx(hill.step_support(corner.x,corner.y,0.),height),"A builder can stand on the yard during construction")
+	home.progress=10000.
+	hill.update_building_animations(0.)
+	check(deck.global_transform.is_equal_approx(start),"Construction animation leaves the retaining walls fixed")
+	home.ready=true
+	hill.sync_buildings(city,0)
+	var done:Node3D=hill.building_root.get_node("Building_0")
+	check(done.has_node("HouseFoundation") and is_equal_approx(hill.step_support(corner.x,corner.y,0.),height),"Finished home retains the yard level")
+	var finished:Array=done.get_meta("foundation_walk")
+	check(finished.size()>2 and finished.back()[0][2].y<5.5,"Steps stay on their side of the street between default homes")
+	hill.slope=Vector2.ZERO
+	hill.sync_buildings(city,0)
+	check(hill.foundation_surfaces.is_empty() and not hill.building_root.get_node("Building_0").has_node("HouseFoundation"),"Reloading flat terrain removes the old walking surfaces")
+
 func _initialize():run.call_deferred()
 func run()->void:
 	var hill:=Hillside.new()
@@ -43,15 +129,26 @@ func run()->void:
 					var ground:=hill.display_height(top.x,top.z)
 					check(top.y>=ground and base.y<ground,"Exposed edge or buried floor "+label)
 				var walk:Array=model.get_meta("foundation_walk")
-				var nf:int=Model.Plan.plan_geometry(plan).floors.size()
-				if rotation==0. and kind=="house" and age==0:check(walk.size()>nf+1,"The downhill door needs several steps")
+				check(model.get_meta("terraced_yard",false) and walk[0][0].size()==plan.yard.size(),"Support follows the yard "+label)
+				var nf:=1
+				if rotation==0. and kind=="house" and age==0:check(walk.size()>nf+1,"The downhill yard needs several steps")
 				for i in range(nf,walk.size()):
 					var tread:Array=walk[i]
 					var mid:Vector2=(tread[0][0]+tread[0][2])*.5
 					check(is_equal_approx(hill.step_support(mid.x,mid.y,tread[1]),maxf(tread[1],hill.display_height(mid.x,mid.y))),"Walk surface follows tread "+label)
 					if i>nf and tread[1]<walk[i-1][1]:check(walk[i-1][1]-tread[1]<=.191,"Unsafe riser "+label)
 				model.free()
-	hill.slope=Vector2.ZERO
+	check_survey()
+	check_terrace(hill)
+	var bare_plan:Dictionary=preload("res://data/house_default_designs.json").data.house.duplicate(true)
+	bare_plan.erase("yard")
+	var bare:=hill.create_designed_building("house",0,bare_plan)
+	hill.add_child(bare)
+	bare.position.y=3.
+	Foundation.fit(bare,bare_plan,hill.display_height)
+	check(bare.has_node("HouseFoundation") and not bare.has_meta("terraced_yard") and bare.get_meta("foundation_walk",[]).size()>1,"A plan without a yard retains the house foundation and doorstep")
+	bare.free()
+	check_city(hill)
 	var flat:=hill.create_designed_building("house",0)
 	hill.add_child(flat)
 	flat.position.y=3.
