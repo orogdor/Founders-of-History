@@ -1565,7 +1565,7 @@ func update_workers(city: Dictionary,time: float,age:=0,nav=null) -> void:
 	if trainer_person!=null and trainer_person.visible:
 		place_visible_person(trainer_person,Vector2(trainer_person.position.x,trainer_person.position.z),"trainer",nav)
 	var workers: Dictionary=city.world.get("workers",{})
-	var buildings: Array=city.economy.buildings
+	var buildings: Array=city.economy.get("buildings",[])
 	WorkshopMotion.clear_stale(self,workshop_stages,workers,buildings)
 	for key in worker_models:
 		worker_models[key].visible=false

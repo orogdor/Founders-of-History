@@ -28,7 +28,7 @@ func office(view:Node3D,origin:Vector3,yaw:float)->Node3D:
 
 func update(view:Node3D,city:Dictionary,time:float,age:int)->void:
 	var used:={}
-	for dock:Dictionary in city.economy.buildings:
+	for dock:Dictionary in city.economy.get("buildings",[]):
 		if not dock.get("harborOffice",false) or not Ports.active(dock):continue
 		var place:=Vector2(dock.x,dock.z)
 		var yaw:=float(dock.get("shoreAngle",0))
