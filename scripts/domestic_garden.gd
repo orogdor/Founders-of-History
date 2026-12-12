@@ -9,6 +9,7 @@ const STONE:=Color("9e9271")
 const LEAVES:=[Color("50692f"),Color("77923d"),Color("8da543"),Color("5c8136")]
 const FLOWERS:=[Color("f7ce52"),Color("dc6c37"),Color("b880b9"),Color("ffe5b5")]
 static var cache:={}
+static var foliage:ShaderMaterial
 
 static func mesh_for(kind:String)->MeshInstance3D:
 	if kind in ["vine","linen"]:
@@ -22,7 +23,14 @@ static func mesh_for(kind:String)->MeshInstance3D:
 			"urn","jars":planters(kit,kind)
 			"border","kitchen","beans":bed(kit,kind)
 			_:return null
-		cache[kind]=kit.finish()
+		# Keep the indoor furniture material dry. Only the outdoor planting
+		# meshes share this finish, without adding passes or per-tree nodes.
+		if foliage==null:
+			foliage=ShaderMaterial.new()
+			foliage.shader=preload("res://scripts/garden_weather.gdshader")
+		var mesh:=kit.finish()
+		mesh.surface_set_material(0,foliage)
+		cache[kind]=mesh
 	var result:=MeshInstance3D.new()
 	result.name="Planting_"+kind
 	result.mesh=cache[kind]

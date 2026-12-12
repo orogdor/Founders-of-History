@@ -1,27 +1,38 @@
-// Vihmapiiskade ringid veepinnal. Tugevus tuleb globaalsest parameetrist founders_rain
-// (scripts/weather_precipitation.gd). Ilma vihmata on tulemus 0 ja vesi näeb välja nagu enne.
+#include "res://scripts/weather_brush.gdshaderinc"
 global uniform float founders_rain;
 
-float rain_hash(vec2 p) {
-	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
-
-// Üks kiht: igas ruudus üks laienev ring juhuslikus kohas ja ajal.
-float rain_ring_layer(vec2 p, float t) {
+// Each impact lights a tiny centre, then two fading wavefronts. The ring
+// vanishes before the cell boundary; no square edges where ripples overlap.
+float rain_ring_layer(vec2 p, float t, float pixel) {
 	vec2 cell = floor(p);
-	vec2 local = fract(p);
-	float h = rain_hash(cell);
-	float phase = fract(t * 0.85 + h * 7.3);
-	vec2 centre = vec2(rain_hash(cell + 3.1), rain_hash(cell + 7.7)) * 0.6 + 0.2;
-	float radius = phase * 0.42;
-	float d = distance(local, centre);
-	return (1.0 - smoothstep(0.0, 0.035, abs(d - radius))) * (1.0 - phase) * step(0.35, h);
+	float h = weather_hash(cell);
+	float phase = fract(t * (1.38 + h * 0.62) + h * 7.3);
+	vec2 centre = vec2(weather_hash(cell + 3.1), weather_hash(cell + 7.7)) * 0.36 + 0.32;
+	float r = length(fract(p) - centre);
+	float front = r - phase * 0.36;
+	float width = 0.019 + pixel * 0.6;
+	float ring = 1.0 - smoothstep(0.0, width, abs(front));
+	float wake = 1.0 - smoothstep(0.0, width, abs(front + 0.082));
+	float splash = (1.0 - smoothstep(0.0,0.09,r)) * (1.0 - smoothstep(0.0,0.22,phase));
+	float falloff = (1.0 - smoothstep(0.17,0.82,phase)) * (1.0 - smoothstep(0.26,0.32,r));
+	return (splash + ring + 0.36 * wake) * falloff * smoothstep(0.05,0.27,h);
 }
 
-// world = maailma xz meetrites. Tagastab 0..1 ringide heleduse.
 float rain_rings(vec2 world, float t) {
 	if (founders_rain < 0.01) { return 0.0; }
-	float a = rain_ring_layer(world * 1.6, t);
-	float b = rain_ring_layer(world * 1.6 + vec2(0.5, 0.37), t + 0.5);
-	return clamp(a + b, 0.0, 1.0) * founders_rain;
+	float pixel = min(0.24, max(length(dFdx(world)),length(dFdy(world))));
+	float detail = 1.0 - smoothstep(0.04,0.22,pixel);
+	float a = rain_ring_layer(world * 1.36, t, pixel);
+	float b = rain_ring_layer(world * 1.36 + vec2(0.5, 0.37), t + 0.5, pixel);
+	return clamp(a + b, 0.0, 1.0) * founders_rain * detail * (0.023 / (0.023 + pixel * 0.4));
+}
+
+// Retain the pigment of submerged stones. The cool sky is most visible at
+// shallow viewing angles. The thin rim breaks up around convex stones.
+vec3 rain_pool(vec3 paint, float depth, float grazing, float cloud, float rings) {
+	vec3 sky = mix(vec3(0.14,0.175,0.201),vec3(0.36,0.413,0.46),clamp(cloud,0.,1.));
+	float reflection = depth * (0.43 + 0.40 * grazing);
+	vec3 water = mix(paint * (1. - depth * 0.31), sky, reflection);
+	float rim = depth * (1. - depth) * 0.12;
+	return water + vec3(0.54,0.72,0.87) * (rim + rings * (0.045 + 0.67 * depth));
 }

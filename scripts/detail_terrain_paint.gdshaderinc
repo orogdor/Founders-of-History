@@ -269,8 +269,8 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
   wet=founders_rain*(1.-face*.45)*(1.-sand*(1.-tide)*.5);
   float hollow=1.-smoothstep(.30,.62,relief);
   float puddle_field=fractal(point*.19+vec2(31.,9.))*.62+hollow*.24+bare*.22;
-  puddle=smoothstep(.60,.70,puddle_field)*flat_ground*smoothstep(.30,.85,founders_rain)
-        *(1.-sand)*(1.-face)*(1.-woodland*.55)*near_amount;
+  puddle=smoothstep(.56,.66,puddle_field)*flat_ground*smoothstep(.30,.85,founders_rain)
+        *(1.-sand)*(1.-face)*(1.-woodland*.55)*max(near_amount,.65*(1.-smoothstep(42.,92.,length(view_vertex))));
   relief=mix(relief,.36,puddle);
  }
  // Coarse bumps survive an overview; sand/cliff shaders still own their surfaces.
@@ -287,8 +287,8 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
  occlusion=1.-recess*max(near_amount,micro_fade)*mix(.09,.17,stone_share)*(1.-wet_sand*.55);
  if(wet>0.){
   surface*=1.-.27*wet;
-  surface=mix(surface,surface*.52+vec3(.022,.028,.034),puddle*.85);
-  surface+=vec3(.10,.11,.12)*rain_rings(point,founders_wind.w)*puddle;
+  float grazing=1.-clamp(dot(normal,-normalize(view_vertex)),0.,1.);
+  surface=rain_pool(surface,puddle,grazing,windrow,rain_rings(point,founders_wind.w));
   roughness=mix(mix(roughness,.52,wet*.65),.07,puddle);
   reflectance=mix(mix(reflectance,.30,wet*.5),.48,puddle);
   occlusion=mix(occlusion,1.,puddle);
@@ -298,7 +298,10 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
  if(founders_snow>.001){
   float drift=founders_snow+(windrow-.5)*.49+(brush-.5)*.32+(relief-.5)*.18;
   float cover=smoothstep(.04,.91,drift)*smoothstep(0.,.21,founders_snow)*(1.-face*.9)*tide;
-  surface=mix(surface,vec3(.69,.78,.88)*(.77+.25*brush+.15*relief),cover*.91);
+  vec3 powder=mix(vec3(.48,.61,.77),vec3(.90,.95,1.),smoothstep(.28,.92,drift));
+  surface=mix(surface,powder*(.77+.24*brush+.19*relief),cover*.94);
+  // Shallow hollows stay blue and shaded as the top of a drift brightens.
+  occlusion=mix(occlusion,1.,cover*.73);
   roughness=mix(roughness,.93,cover);
  }
  return surface;

@@ -15,6 +15,6 @@ void fragment() {
  ALBEDO = roof_weather(ALBEDO, reed.a, upward, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xz);
  NORMAL = painted_relief(VERTEX, NORMAL, reed.a, 0.034 * near_roof);
  AO = 1.0 - (1.0 - ridge) * near_roof * 0.14;
- ROUGHNESS = mix(0.98, 0.89, ridge * near_roof);
+ ROUGHNESS = mix(0.98, 0.89, ridge * near_roof) - 0.23 * founders_rain * smoothstep(0.18, 0.72, upward);
  SPECULAR = 0.13;
 }

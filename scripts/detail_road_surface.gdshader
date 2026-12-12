@@ -142,19 +142,27 @@ void fragment() {
 	float wet = founders_rain;
 	float puddle = 0.0;
 	if (wet > 0.01) {
-		float dips = sin(dot(world, vec2(0.41, 0.23))) * sin(dot(world, vec2(-0.19, 0.37))) * 0.5 + 0.5;
-		puddle = smoothstep(0.55, 0.68, dips * 0.55 + rut * 0.45 + rubbed * 0.25 + (1.0 - body_height) * 0.2)
-			* (1.0 - bank) * smoothstep(0.3, 0.85, wet);
-		ALBEDO *= 1.0 - 0.30 * wet;
-		ALBEDO = mix(ALBEDO, ALBEDO * 0.5 + vec3(0.02, 0.025, 0.03), puddle * 0.85);
-		ALBEDO += vec3(0.10, 0.11, 0.12) * rain_rings(world, founders_wind.w) * puddle;
-		height = mix(height, 0.0, puddle);
+		float dips = weather_patch(world * vec2(.48,.63) + vec2(.37,2.1));
+		float silt = weather_patch(world * 2.45 + 7.4);
+		float basin = 0.66 * dips + 0.19 * silt + 0.15 * (1. - body_height);
+		basin += 0.21 * rut + 0.08 * rubbed + 0.055 * chips;
+		puddle = smoothstep(0.575, 0.67, basin) * (1.0 - bank) * smoothstep(0.18, 0.96, wet);
+		float grazing = 1. - clamp(dot(normal, VIEW),0.,1.);
+		float reflected_cloud = 0.5 + 0.24 * sweep + 0.16 * chips + 0.2 * (silt - 0.5);
+		ALBEDO *= 1.0 - 0.32 * wet;
+		ALBEDO += vec3(.035,.056,.076) * wet * (body_height * 0.7 + grazing);
+		ALBEDO = rain_pool(ALBEDO, puddle, grazing, reflected_cloud, rain_rings(world, founders_wind.w));
+		height *= 1. - 0.86 * puddle;
 	}
 	if (founders_snow > 0.001) {
 		float packed = clamp(rubbed + rut, 0.0, 1.0);
-		float drift = founders_snow + bank * 0.3 + chips * 0.09 + sweep * 0.16;
-		float cover = smoothstep(0.08, 0.97, drift) * smoothstep(0.0, 0.25, founders_snow);
-		ALBEDO = mix(ALBEDO, vec3(0.62, 0.71, 0.81), cover * (0.79 - 0.51 * packed));
+		float fleck = weather_patch(world * 1.08);
+		float drift = founders_snow + bank * 0.34 + chips * 0.055 + sweep * 0.12;
+		drift += (fleck - 0.5) * 0.31 + (0.5 - body_height) * 0.28;
+		float cover = smoothstep(0.12, 0.95, drift) * smoothstep(0.0, 0.21, founders_snow);
+		vec3 powder = mix(vec3(0.48,0.56,0.66),vec3(0.87,0.92,0.99),clamp(fleck * 0.4 + bank + cover * 0.36,0.,1.));
+		ALBEDO = mix(ALBEDO, powder, cover * (0.74 + 0.15 * bank - 0.51 * packed));
+		height *= 1. - 0.65 * cover;
 	}
 	float height_strength = 1.0 - smoothstep(35.0, 92.0, distance_to_camera);
 	NORMAL = painted_relief(VERTEX, normal, height, 0.64 * height_strength);

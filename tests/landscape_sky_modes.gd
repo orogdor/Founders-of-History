@@ -19,5 +19,16 @@ func _initialize()->void:
 	if environment.background_mode!=Environment.BG_COLOR:quit(4);return
 	sky.apply(environment,0,12.,1.,1.,direction,.35)
 	if environment.background_mode!=Environment.BG_SKY or sky.material.get_shader_parameter("horizon_sky")!=horizon0:quit(5);return
+	# Cloud cover alone does not distinguish an overcast sky, rain and snow.
+	sky.apply(environment,0,12.,1.,1.,direction,1.)
+	var overcast:Color=sky.material.get_shader_parameter("upper_sky")
+	sky.apply(environment,0,12.,1.,1.,direction,1.,1.,0.)
+	var storm:Color=sky.material.get_shader_parameter("upper_sky")
+	if storm==overcast or sky.material.get_shader_parameter("daylight")>.1:quit(6);return
+	sky.apply(environment,0,12.,1.,1.,direction,1.,1.,1.)
+	var winter:Color=sky.material.get_shader_parameter("upper_sky")
+	if winter.get_luminance()<=storm.get_luminance():quit(7);return
+	sky.apply(environment,0,12.,1.,1.,direction,.35)
+	if sky.material.get_shader_parameter("horizon_sky")!=horizon0 or sky.material.get_shader_parameter("daylight")!=1.:quit(8);return
 	print("LANDSCAPE_SKY_MODES_OK atlas→Stone Age→Bronze Age→atlas→Stone Age")
 	quit()

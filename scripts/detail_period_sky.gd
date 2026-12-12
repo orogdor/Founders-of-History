@@ -7,9 +7,9 @@ const CLOUD_FLOOR:=[0.63,0.61,0.55,0.50,0.52,0.56,0.57]
 var material: ShaderMaterial
 var age_previous:=-1
 var time_previous:=-1
-var weather_previous:=-1
+var weather_previous:=Vector3i(-1,-1,-1)
 
-func apply(environment: Environment,age: int,hour: float,daylight: float,elevation: float,sun_vector: Vector3,cloud:=0.0) -> void:
+func apply(environment: Environment,age: int,hour: float,daylight: float,elevation: float,sun_vector: Vector3,cloud:=0.0,wet:=0.,flakes:=0.) -> void:
 	# A negative stage is the atlas or tactical UI, not the Stone Age.
 	if age<0:
 		if age_previous>=0:
@@ -20,7 +20,7 @@ func apply(environment: Environment,age: int,hour: float,daylight: float,elevati
 	if material==null:
 		configure(environment)
 	var time:=roundi(hour*30.0)
-	var weather:=roundi(cloud*24.)
+	var weather:=Vector3i(roundi(cloud*24.),roundi(wet*32.),roundi(flakes*32.))
 	if time==time_previous and age==age_previous and weather==weather_previous:
 		return
 	if age_previous<0:
@@ -31,14 +31,16 @@ func apply(environment: Environment,age: int,hour: float,daylight: float,elevati
 	weather_previous=weather
 	var dusk:=clampf(1.0-absf(elevation)*4.2,0.0,1.0)*clampf(daylight+0.26,0.0,1.0)
 	var horizon:=Color("1e2c47").lerp(Color(HORIZON[age]).lerp(Color("7e9ca4"),.23),daylight)
-	material.set_shader_parameter("upper_sky",Color("0e1b34").lerp(Color(ZENITH[age]).darkened(.12),daylight))
+	var high:=Color(ZENITH[age]).darkened(.12).lerp(Color("52647a"),wet).lerp(Color("879eb8"),flakes)
+	horizon=horizon.lerp(Color("8198ac"),wet*daylight).lerp(Color("c3d6e6"),flakes*daylight)
+	material.set_shader_parameter("upper_sky",Color("0e1b34").lerp(high,daylight))
 	material.set_shader_parameter("horizon_sky",horizon.lerp(Color("dca47e"),dusk*.59))
-	material.set_shader_parameter("soft_cloud",Color("26364c").lerp(Color("8d9eaa"),daylight))
-	material.set_shader_parameter("bright_cloud",Color("404e68").lerp(Color("dcdcd3"),daylight).lerp(Color("e1a98a"),dusk*.56))
+	material.set_shader_parameter("soft_cloud",Color("26364c").lerp(Color("8d9eaa").lerp(Color("475972"),wet).lerp(Color("8298ab"),flakes),daylight))
+	material.set_shader_parameter("bright_cloud",Color("404e68").lerp(Color("dcdcd3").lerp(Color("a9c1d2"),wet).lerp(Color("e5edf1"),flakes),daylight).lerp(Color("e1a98a"),dusk*.56))
 	material.set_shader_parameter("sunlight",Color("fff1ce").lerp(Color("ffc79c"),dusk))
 	material.set_shader_parameter("sun_direction",sun_vector.normalized())
-	material.set_shader_parameter("daylight",daylight)
-	material.set_shader_parameter("cloud_floor",float(CLOUD_FLOOR[age])-cloud*.14)
+	material.set_shader_parameter("daylight",daylight*(1.-wet*.93))
+	material.set_shader_parameter("cloud_floor",float(CLOUD_FLOOR[age])-cloud*.14-wet*.145)
 	material.set_shader_parameter("drift",float(age)*0.131+hour*0.008)
 
 func configure(environment: Environment) -> void:

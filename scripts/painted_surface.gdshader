@@ -97,7 +97,7 @@ void fragment() {
 		float kiln_tone = sin(object_position.x * 0.87 + object_position.z * 0.65);
 		ALBEDO *= 1.0 + kiln_tone * 0.045;
 		float upward = (INV_VIEW_MATRIX * vec4(normal, 0.0)).y;
-		ALBEDO = roof_weather(ALBEDO, painted.a, upward, object_position.xz);
+		ALBEDO = roof_weather(ALBEDO, painted.a, upward, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xz);
 	}
 	if (weathered_plaster) {
 		float towards_foot = 1.0 - smoothstep(0.08, 0.82, object_position.y);
@@ -110,5 +110,8 @@ void fragment() {
 	AO = 1.0 - (1.0 - ridge) * 0.16 * grain_fade;
 	METALLIC = material_metallic;
 	ROUGHNESS = clamp(material_roughness + (0.50 - ridge) * 0.11 * grain_fade, 0.69, 0.99);
+	if (roof_pigment) {
+		ROUGHNESS = mix(ROUGHNESS, 0.43, founders_rain * smoothstep(0.18, 0.72, (INV_VIEW_MATRIX * vec4(normal, 0.0)).y));
+	}
 	SPECULAR = mix(0.24, 0.14, smoothstep(0.77, 0.93, material_roughness));
 }

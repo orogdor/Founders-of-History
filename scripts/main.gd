@@ -562,10 +562,13 @@ func daylight_hour() -> float:
 		"night":return 0.0
 		_:return fposmod(8.0+elapsed/60.0,24.0)
 
-func update_daylight() -> void:
+func update_daylight(force:=true) -> void:
 	if sunlight==null or fill_light==null or world_environment==null:return
+	# Explicit changes of time or view (including a paused game) must
+	# refresh the same sample used for clothing, insects, fog and the sky.
+	var changed:=update_precipitation()
+	if not force and not changed and seasonal_residents.is_empty():return
 	var hour:=daylight_hour()
-	if current_weather.is_empty():current_weather=weather_at(player)
 	var autumn:=snappedf(current_weather.autumn,.015625)
 	if autumn!=previous_autumn:
 		RenderingServer.global_shader_parameter_set(&"founders_autumn",autumn)
@@ -583,7 +586,7 @@ func update_daylight() -> void:
 				preload("res://scripts/human_factory.gd").dress(actor,int(actor.get_meta("human_era",0)),str(actor.get_meta("human_job","")))
 
 	var cloud:float=current_weather.cloud
-	# sajab: päike tuhmub, valgus läheb hallimaks
+	# Diffuse storm light replaces the sharp warm sun. Keep the HUD and atlas clear.
 	var wet:=float(precipitation.get("amount")) if is_instance_valid(precipitation) else 0.0
 	var angle:=(hour-6.0)*PI/12.0;var elevation:=sin(angle)
 	var daylight:=clampf((elevation+0.09)/0.52,0.0,1.0)
@@ -591,21 +594,25 @@ func update_daylight() -> void:
 	var direction:=LightLook.direction(angle,elevation)
 	sunlight.position=direction*150.0;sunlight.look_at(Vector3.ZERO,Vector3.UP)
 	sunlight.light_energy=LightLook.key_energy(elevation,daylight,cloud)*(1.0-.42*wet)
-	sunlight.light_color=LightLook.key_color(elevation)
-	sunlight.shadow_blur=1.28+.50*cloud
+	var flakes:float=wet*current_weather.snow
+	var frost:float=current_weather.cover if detail_mode or battle_view!=null else 0.
+	if is_instance_valid(precipitation):precipitation.material.set_shader_parameter("daylight",daylight)
+	sunlight.light_color=LightLook.key_color(elevation).lerp(Color("c3dbfa"),(.68*wet-.19*flakes)*daylight)
+	sunlight.shadow_blur=1.28+.50*cloud+.92*wet
+	sunlight.shadow_opacity=1.-.53*wet
 	fill_light.light_energy=LightLook.fill_energy(daylight,cloud)
 	var atmosphere:=world_environment.environment
 	var strategy_detail:bool=detail_mode and battle_view==null and not (is_instance_valid(fpv_walker) and fpv_walker.active)
-	atmosphere.fog_density=(.34 if strategy_detail else .36)+.14*wet
-	atmosphere.ambient_light_color=LightLook.ambient_color(daylight,elevation)
-	atmosphere.ambient_light_energy=LightLook.ambient_energy(daylight,cloud,graphics_ambient)*(1.0-.12*wet)
+	update_weather_haze(strategy_detail)
+	atmosphere.ambient_light_color=LightLook.ambient_color(daylight,elevation).lerp(Color("acc9e8"),maxf(.58*wet,.34*frost)*daylight)
+	atmosphere.ambient_light_energy=LightLook.ambient_energy(daylight,cloud,graphics_ambient)*(1.0-.05*wet+.105*frost)
 	atmosphere.background_color=Color("111a2b").lerp(Color("617f98"),daylight)
 	var haze:=Color("637a83").lerp(Color("7f8e93"),cloud*.42)
 	haze=haze.lerp(Color("a49275"),LightLook.twilight(elevation)*.35*(1.0-wet))
-	haze=haze.lerp(Color("737d84"),wet*.6)
+	haze=haze.lerp(Color("647f99"),wet).lerp(Color("b6cadf"),flakes*.78)
 	atmosphere.fog_light_color=Color("202e43").lerp(haze,daylight)
 	var age: int=detail_root.visual_period if detail_mode and is_instance_valid(detail_root) and battle_view==null else -1
-	period_sky.apply(world_environment.environment,age,hour,daylight,elevation,direction,cloud)
+	period_sky.apply(world_environment.environment,age,hour,daylight,elevation,direction,cloud,wet,flakes)
 
 ## Kaardi elu detailvaates: liblikad, jaaniussid, linnuparv, hüppavad kalad (scripts/ambient_life.gd).
 func update_ambient_life(dt: float) -> void:
@@ -626,7 +633,7 @@ func weather_at(cell:Vector2i)->Dictionary:
 		return Weather.sample(seed_value,cell,elapsed,"sea",.5,.5)
 	return Weather.sample(seed_value,cell,elapsed,visual_biome(i),float(heat[i]),float(moisture[i]))
 
-func update_precipitation()->void:
+func update_precipitation()->bool:
 	var local_view:=(detail_mode and is_instance_valid(detail_root)) or battle_view!=null
 	var cell:=player
 	if battle_view!=null and game.get("battle") is Dictionary and game.battle.has("cell"):
@@ -652,8 +659,7 @@ func update_precipitation()->void:
 	var heading:=float(int(game.get("seed",0))%997)*.143+sin(elapsed*.025)*.55
 	var strength:=.64+.21*sin(elapsed*.17)+.38*wet
 	RenderingServer.global_shader_parameter_set(&"founders_wind",Vector4(cos(heading),sin(heading),strength,elapsed))
-	if changed or not seasonal_residents.is_empty():
-		update_daylight()
+	return changed
 
 func build_camera() -> void:
 	camera = Camera3D.new()
@@ -686,6 +692,16 @@ func start_detail_view(at: Vector2i,default_focus: Vector3) -> void:
 	map_change_time=MAP_CHANGE_DURATION
 	map_change_start=1.30 if world_zoom<=11.0 else 1.15
 
+# Zoom and local precipitation may change independently (including on pause).
+func update_weather_haze(strategy_detail:bool)->float:
+	var env:=world_environment.environment
+	var focus:=zoom/(2.*tan(deg_to_rad(camera.fov*.5))) if strategy_detail and camera!=null else 0.
+	var wet:float=precipitation.amount if is_instance_valid(precipitation) else 0.
+	env.fog_density=(.34 if strategy_detail else .36)+.12*wet
+	env.fog_depth_begin=lerpf(maxf(42.,focus*1.21),maxf(8.,focus*.58),wet)
+	env.fog_depth_end=lerpf(maxf(210.,focus*1.94),maxf(103.,focus*2.15),wet)
+	return focus
+
 func update_camera() -> void:
 	var walking: bool = is_instance_valid(fpv_walker) and fpv_walker.active
 	if world_environment != null:
@@ -705,10 +721,7 @@ func update_camera() -> void:
 		# Measure haze from the part of the detail map the strategy camera is looking at.
 		# Walking and battles keep their existing near-field atmospheric depth.
 		var strategy_detail := detail_mode and battle_view == null and not walking
-		var focus_distance := zoom / (2.0 * tan(deg_to_rad(camera.fov / 2.0))) if strategy_detail else 0.0
-		environment.fog_density = (0.34 if strategy_detail else 0.36)+(0.14*float(precipitation.get("amount")) if is_instance_valid(precipitation) else 0.0)
-		environment.fog_depth_begin = maxf(42.0, focus_distance * 1.21)
-		environment.fog_depth_end = maxf(210.0, focus_distance * 1.94)
+		var focus_distance:=update_weather_haze(strategy_detail)
 		if sunlight!=null:
 			sunlight.directional_shadow_max_distance=clampf(focus_distance+29.0,100.0,185.0) if strategy_detail else 100.0
 	if walking:fpv_walker.apply_camera();return
@@ -3155,7 +3168,7 @@ func _process(delta: float) -> void:
 	if not stopped:
 		elapsed+=delta
 		game.time=elapsed
-	update_precipitation()
+	update_daylight(false)
 	update_ambient_life(0. if stopped else delta)
 	if stopped:return
 	if game.has("uduoru") and Uduoru.update(game,delta):update_resources_status()

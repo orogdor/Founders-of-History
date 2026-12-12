@@ -111,6 +111,17 @@ func run() -> void:
 	if out!="":
 		var f: Vector3=(life.fireflies.get_meta("anchors") as PackedVector3Array)[0]
 		await shot("Jaaniussid",f+Vector3(5,2.5,6),f+Vector3.UP*0.6)
+	# Change the weather without unpausing. Heavy rain should close the
+	# same summer wildlife window, even at the same hour on the same tile.
+	OS.set_environment("FOH_RAIN","1")
+	h.graphics_daylight="day"
+	h.update_daylight()
+	await steps(3)
+	OS.unset_environment("FOH_RAIN")
+	if life.state.butterflies or life.state.birds or life.state.fireflies:fail("sajus on putukaid või linnuparv")
+	h.update_daylight()
+	await steps(3)
+	if not life.state.butterflies:fail("kuiv suvepäev ei taastunud")
 	# talv: putukaid pole
 	h.graphics_daylight="day";h.elapsed=4320.0*3+600.0;h.update_daylight()
 	await steps(20)

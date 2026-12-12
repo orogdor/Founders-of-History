@@ -6,7 +6,10 @@ Ilm mõjutab lisaks maastiku ja hoonete välimusele ka taimekasvu ning elanike v
 
 - `scripts/local_weather.gd` arvutab ilma maailma seemne, asukoha, temperatuuri, niiskuse ja mänguaja järgi. Aastaaeg kestab kolm mängupäeva. Sademed liiguvad üle naaberruutude. Taigas võib suvel sadada vihma ja talvel lund. Mussoonkliimas on suvi märjem. Kõrbes, mesal ja avamerel kehtib senine sademeteta reegel.
 - Sadu ja tuul liiguvad mänguaja järgi ning peatuvad pausil. Detailvaate vahetamine või vana salvestuse laadimine taastab asukohale vastava ilma. Valguse seadistuse muutmine mõjutab üksnes valgust. `FOH_RAIN=1` on pildistamise abivahend ja ei muuda linna majandust.
-- Detailvaate sademetel on üks kuni 2600 piisa või helbega võrk. `founders_rain` juhib vedelaid sademeid, sealhulgas vihmaringe. `founders_snow` lähtub maapinna temperatuurist ja hiljutistest sadudest. Lumekiht tekib maastikule, katustele, teedele, õuedele ja taimedele. Rööbastes ja tallatud radadel jääb lumi hõredamaks.
+- Üks 3200 osakesega võrk katab lähi- ja kaugvaate. Osakeste asukoht sõltub maailmakoordinaatidest ja mängukellast. Kaamera liigutamisel kordub sadu nähtava ala servades, kus piisad ja helbed hajuvad. Lörtsis on korraga näha mõlemat. Tuul suunab vihmapiisku ning paneb eri suurusega helbed keerlema.
+- `founders_rain` juhib vedelaid sademeid. Tänavakivid ja roopad jäävad läbi madala vee nähtavaks. Lombis peegeldub taeva toon, piisa langemisel ilmub esmalt hele täpp ja siis kaks vaibuvat ringi.
+- `founders_snow` lähtub maapinna temperatuurist ja hiljutistest sadudest. Lume jaotust mõjutavad katuse kalle ja materjali reljeef. Teepervedele koguneb rohkem lund kui rööbastesse. Lume saavad ka viljapuude võrad ja istutuskastid. Toamööbli materjal jääb puutumata.
+- Saju tugevus ja liik mõjutavad pilvede tooni, varjude pehmust ja udu. Udu kaugus muutub koos suurendusega ja öösel on sademed tuhmimad. Ükski visuaalne efekt ei muuda saagikuse ega veetarbimise arvutust.
 - Aastaaeg ja sademed mõjutavad teravilja, viljapuude, aedvilja, lina, värvi- ja vürtsitaimede ning kohvi-, kakao- ja kummipuude tootmiskiirust kuni 8% mõlemas suunas. Iga linnaosa kasutab oma ilma. Kauba kogus ühe tootmistsükli kohta ja laoseisud jäävad samaks.
 - Linna leibkondade veekulu arvutatakse igal tarbimiskorral keskasula ilma järgi. Tavapärane 0,45 ühikut elaniku kohta mänguminutis jääb vahemikku 0,43–0,47. Arvesse lähevad juba kodudesse toodud vesi, ladu ja puudujäägi korral kohapealt toodav vesi. Vana salvestuse puhul kasutatakse esimese arvestuseni varasemat 0,45 ühikut.
 - Kevadise suurvee ja koolmete senised läbipääsureeglid säilivad. Kohalike sadude jaoks ei lisandu liikumiskaristust.
@@ -61,6 +64,9 @@ Vihmaga tekivad jõe- ja merepinnale laienevad vihmaringid (`rain_rings.gdshader
 
 ```sh
 godot --headless --path . -s tests/beauty_details.gd
+godot --headless --path . -s tests/landscape_sky_modes.gd
+godot --rendering-method gl_compatibility -s tests/weather_render.gd
+godot --rendering-method gl_compatibility -s tests/terrain_paint_seams.gd
 godot --headless --path . -s tests/human_motion_bench.gd
 godot --path . --resolution 1600x900 -s tests/beauty_capture.gd -- make 7 0 6 /tmp/kivi.json
 godot --path . --resolution 1600x900 -s tests/beauty_capture.gd -- shoot /tmp/kivi.json out/ilu

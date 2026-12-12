@@ -32,7 +32,7 @@ void fragment() {
 	}
 	ALBEDO = mix(COLOR.rgb, painted.rgb, paint_strength);
 	if (trim >= 0.5 && trim < 1.5) {
-		ALBEDO = roof_weather(ALBEDO, painted.a, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y, grain_uv);
+		ALBEDO = roof_weather(ALBEDO, painted.a, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xz);
 	}
 	NORMAL = painted_relief(VERTEX, NORMAL, painted.a, 0.0011);
 	ROUGHNESS = 0.92;
