@@ -54,9 +54,21 @@ func inspect(plan:Dictionary,variant:int)->void:
 func _initialize()->void:
 	run.call_deferred()
 
+func timber_details(age:int,zone:String)->PackedVector3Array:
+	var plan:=Styles.get_plan("house@"+str(age))
+	model.rebuild(Regional.adapt("house",age,plan,zone,"wood"),2)
+	var panel:=model.find_child("FacadeFittings",true,false) as MeshInstance3D
+	if panel==null:return PackedVector3Array()
+	return panel.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+
 func run()->void:
 	var full:bool="full" in OS.get_cmdline_user_args()
 	start=Time.get_ticks_msec()
+	for era in [1,3]:
+		var cold:=timber_details(era,"cold")
+		var hot:=timber_details(era,"monsoon")
+		check(not cold.is_empty() and not hot.is_empty() and cold!=hot,"A timber house needs distinct regional screens at age "+str(era))
+		check(hot==timber_details(era,"monsoon"),"Screen geometry must survive a rebuild")
 	for age in 7:
 		var entries:=0
 		for id:String in Styles.Defaults.data:

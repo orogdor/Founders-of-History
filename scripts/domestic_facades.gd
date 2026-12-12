@@ -94,6 +94,8 @@ static func build(model:Node3D,plan:Dictionary,geometry:Dictionary,age:int,heigh
 			if shop and not marked and edge_has_entry(edge,plan):
 				signboard(form,base,h,tone,age)
 				marked=true
+			elif climate=="monsoon" and age<=4 and (house or shop):
+				reed_blind(form,h,tone,index)
 			elif age==1 or (age==2 and climate=="dry"):
 				vent(form,h,tone,dark_wood,index)
 			elif age in [2,3,4]:
@@ -129,6 +131,31 @@ static func vent(form:FacadePanel,h:float,tone:Color,wood:bool,index:int)->void:
 	if index%3==0:
 		form.box(0,y-.302,.034,wide+.415,.103,.071,tone)
 		for i in 5:form.diamond((i-2)*.196,y-.302,.073,.054,.045,LINEN)
+
+# The mat hangs out from its head rail, shading the lattice without closing
+# the bottom. Keep the sticks and cords inside room_for's 31 cm allowance.
+static func reed_blind(form:FacadePanel,h:float,tone:Color,index:int)->void:
+	var y:=h*.57
+	var top:=y+minf(.41,h*.21)
+	var drop:=.32+posmod(index,4)*.105
+	var straw:=LINEN.lerp(HONEY,.55+posmod(index,3)*.125)
+	form.box(0,y,.034,.94,.75,.084,DARK)
+	for i in 6:form.box((i-2.5)*.167,y,.086,.041,.72,.034,OAK)
+	form.box(0,y-.376,.072,1.05,.071,.128,HONEY)
+	form.box(0,top+.02,.078,1.17,.085,.155,OAK)
+	for i in 8:
+		var a:=i/8.
+		var b:=(i+.94)/8.
+		var left:=Vector3(-.505,top-drop*a,.122+.132*a)
+		var right:=Vector3(.505,top-drop*b,.122+.132*b)
+		var color:=tone if i==6 else straw.darkened(.07*(i%2))
+		form.mesh.face(form.point(left.x,left.y,left.z),form.point(right.x,left.y,left.z),
+			form.point(right.x,right.y,right.z),form.point(left.x,right.y,right.z),color)
+	form.box(0,top-drop,.253,1.09,.057,.065,HONEY)
+	for side:float in [-1.,1.]:
+		var x:=side*.365
+		form.stroke(Vector3(x,top,.131),Vector3(x,top-drop,.268),.018,DARK)
+		form.stroke(Vector3(x,top-drop,.254),Vector3(x,top-drop-.073,.066),.025,OAK)
 
 static func shutter(form:FacadePanel,h:float,tone:Color,age:int,home:bool,index:int)->void:
 	var y:=h*.555
