@@ -55,7 +55,7 @@ static func soften(poly:PackedVector2Array,core:PackedVector2Array)->PackedVecto
 		var a:=poly[(i+poly.size()-1)%poly.size()]
 		var b:=poly[i]
 		var c:=poly[(i+1)%poly.size()]
-		if (b-a).cross(c-b)>=0. and b.distance_to(Geometry2D.get_closest_point_to_segment(b,a,c))<=.65:
+		if (b-a).cross(c-b)>=0. and b.distance_to(Geometry2D.get_closest_point_to_segment(b,a,c))<=.77:
 			var candidate:=poly.duplicate();candidate.remove_at(i)
 			if Geometry2D.clip_polygons(core,candidate).is_empty() and Geometry2D.clip_polygons(candidate,poly).is_empty():
 				poly=candidate;continue
@@ -66,7 +66,74 @@ static func soften(poly:PackedVector2Array,core:PackedVector2Array)->PackedVecto
 # neighbouring house, as in a continuous street row. Keep only the wall.
 const PARTY_MARGIN:=.04
 
-static func fit(plan: Dictionary, position: Vector2, yaw: float, nav: LocalNavigation, blockers: Array, depth: float, visual: PackedVector4Array, extra_width:=0., parcel:=PackedVector2Array(), party:=0.) -> Dictionary:
+# Only new, unsurveyed homes use this allowance. The saved polygon remains
+# authoritative, even if a village later becomes part of a walled town.
+static func setting(city:Dictionary, position:Vector2, offer:Dictionary={}) -> String:
+	var address:String=offer.get("streetAddress",{}).get("lane","")
+	if offer.get("denseRow",false) or offer.get("urbanZone","")=="centre" or address.begins_with("core/") or address.begins_with("wallside/") or address.begins_with("borough/"):
+		return "town"
+	if city.get("villageStop",false) or city.has("districtOf"):
+		return "village"
+	var nearby:=0
+	var settled:=0
+	var centre:=Vector2.ZERO
+	for b:Dictionary in city.economy.buildings:
+		if b.get("virtual",false) or float(b.get("hp",1.))<=0.:continue
+		if b.type=="hall":centre=Vector2(b.x,b.z)
+		if b.type=="house":settled+=1
+		if b.type in ["house","market","hall","trading_post"] and position.distance_squared_to(Vector2(b.x,b.z))<24.*24.:
+			nearby+=1
+	if settled<3:return "first"
+	if nearby>=4 or position.distance_squared_to(centre)<50.*50.:return "town"
+	return "village"
+
+static func preferred_depth(context:String, position:Vector2)->float:
+	var roll:=posmod(hash([Vector2i(position.round()),"rear"]),8)
+	match context:
+		"first":return 1.85+roll*.07
+		"town":return 1.85+roll*.16
+		"village":return 5.8+roll*.54
+	return 4.
+
+# A shared threshold and the front corners never move when the owner
+# drags the rear edge. The side returns vary independently. Rear corners
+# can be splayed, stepped around a work bay, or follow a sloping boundary.
+static func garden(core:Rect2,front:float,depth:float,width:float,position:Vector2,context:String,extra:float)->PackedVector2Array:
+	var seed_value:=hash([Vector2i(position.round()),"boundary"])
+	var hand:=posmod(seed_value,2)
+	var rear:=core.position.y-clampf(depth,1.8,11.)
+	var allowance:=width
+	match context:
+		"first":allowance=width*.49
+		"town":allowance=width*.56
+		"village":allowance=width*1.36
+	var wider:=allowance*(1.02+.09*posmod(seed_value>>4,5))+extra
+	var narrower:=allowance*(.68+.06*posmod(seed_value>>8,5))+extra
+	var x0:=core.position.x-(wider if hand==0 else narrower)
+	var x1:=core.end.x+(wider if hand==1 else narrower)
+	var cut:=minf((x1-x0)*.26,depth*.53)
+	var corner:=minf(.86,allowance*.58)
+	var shape:=posmod(seed_value>>11,5)
+	var points:=PackedVector2Array()
+	match shape:
+		0:
+			points.append_array(PackedVector2Array([Vector2(x0,rear+.54*cut),Vector2(x1-cut,rear),Vector2(x1,rear+cut)]))
+		1:
+			points.append_array(PackedVector2Array([Vector2(x0,rear+cut),Vector2(x0+cut,rear+cut),Vector2(x0+cut,rear),Vector2(x1,rear+cut*.3)]))
+		2:
+			points.append_array(PackedVector2Array([Vector2(x0+cut,rear),Vector2(x1,rear+.75*cut),Vector2(x1,core.position.y)]))
+		3:
+			points.append_array(PackedVector2Array([Vector2(x0,rear),Vector2(x1-cut,rear),Vector2(x1-cut,rear+cut*.76),Vector2(x1,rear+cut*.76)]))
+		_:
+			points.append_array(PackedVector2Array([Vector2(x0,rear+cut*.75),Vector2(x0+cut,rear),Vector2(x1-cut*.7,rear),Vector2(x1,rear+cut)]))
+	if shape==2:points.insert(0,Vector2(x0,core.position.y))
+	if hand==1:points.append(Vector2(x1,front-corner))
+	points.append(Vector2(x1-corner if hand==1 else x1,front))
+	points.append(Vector2(x0+corner if hand==0 else x0,front))
+	if hand==0:points.append(Vector2(x0,front-corner))
+	return points
+
+static func fit(plan: Dictionary, position: Vector2, yaw: float, nav: LocalNavigation, blockers: Array, depth: float, visual: PackedVector4Array, extra_width:=0., parcel:=PackedVector2Array(), party:=0., context:="") -> Dictionary:
 	var model: Dictionary=Fits.data[plan.id]
 	var factor:=Vector2(model.scale[0],model.scale[2])/Plan.PX_PER_M
 	var offset:=Vector2(model.offset[0],model.offset[2])
@@ -85,10 +152,10 @@ static func fit(plan: Dictionary, position: Vector2, yaw: float, nav: LocalNavig
 	var front:=(align_front(plan)-origin)*factor+offset
 	var width:float=[1.85,2.45,3.2][int(plan.siteShape)]
 	var front_z:=maxf(front.y+1.35,core_box.end.y+.7)
-	var rear:=core_box.position.y-clampf(depth,1.8,11.)
-	var x0:=core_box.position.x-width-extra_width
-	var x1:=core_box.end.x+width+extra_width
-	var lot:=transform_poly(PackedVector2Array([Vector2(x0+.8,rear),Vector2(x1-1.2,rear),Vector2(x1,rear+.9),Vector2(x1,front_z-.6),Vector2(x1-.65,front_z),Vector2(x0,front_z),Vector2(x0,rear+.85)]),position,yaw)
+	var lot:=PackedVector2Array()
+	if parcel.is_empty():
+		var extent:=preferred_depth(context,position) if depth<=0. else depth
+		lot=transform_poly(garden(core_box,front_z,extent,width,position,context,extra_width),position,yaw)
 	if parcel.size()>=3:
 		# Keep the boundary wall within the title, even between adjoining yards.
 		if plan.get("partyFrontage",false):
@@ -133,10 +200,10 @@ static func fit(plan: Dictionary, position: Vector2, yaw: float, nav: LocalNavig
 					in_run=false
 					lot=subtract(lot,rect_points(Rect2(start-.51,z-.51,x-start+.02,1.02)),core)
 					if lot.is_empty(): return {}
-	lot=soften(lot,core)
+	if area(lot)<desired_area-.01:lot=soften(lot,core)
 	if parcel.is_empty() and extra_width==0. and area(lot)<desired_area*.82:
-		var width_gain:=minf(2.,(desired_area-area(lot))/maxf(2.,(front_z-rear)*2.))
-		var wider:=fit(plan,position,yaw,nav,blockers,depth,visual,width_gain)
+		var width_gain:=minf(2.,(desired_area-area(lot))/maxf(2.,box.size.y*2.))
+		var wider:=fit(plan,position,yaw,nav,blockers,depth,visual,width_gain,parcel,party,context)
 		if wider.has("parcel") and area(wider.parcel)>area(lot)+.5:return wider
 	if area(lot)-area(core)<(3. if plan.get("plotRoof",false) else [7.,13.,22.][int(plan.siteShape)]): return {}
 	var usable:=false
@@ -155,6 +222,7 @@ static func fit(plan: Dictionary, position: Vector2, yaw: float, nav: LocalNavig
 	if not is_finite(closest) or closest<(.04 if plan.get("plotRoof",false) else .55): return {}
 	var local_point:=func(p:Vector2)->Vector2: return origin+((p-position).rotated(yaw)-offset)/factor
 	var result:=plan.duplicate(true)
+	if not context.is_empty():result.yardSetting=context
 	result.lotOrigin=Plan.dict_point(origin)
 	result.lotGate=Plan.dict_point(local_point.call(gate))
 	result.lotArea=snappedf(area(lot),.1)

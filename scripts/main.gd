@@ -319,7 +319,7 @@ var field_depth: SpinBox
 const FamilyBudget=preload("res://scripts/house_family_budget.gd")
 const RegionalArchitecture=preload("res://scripts/regional_architecture.gd")
 var house_gate_anchor:Variant=null
-var house_yard_depth:=4.
+var house_yard_depth:=0.
 var field_drag_start: Variant=null
 var field_drag_screen: Vector2
 var field_preview: MeshInstance3D
@@ -2203,7 +2203,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if lot_mode and event.pressed:
 				var hit:Variant=detail_point(event.position)
 				if hit!=null:
-					house_gate_anchor=Vector2(hit.x,hit.z);house_yard_depth=4.;drag_origin=event.position
+					house_gate_anchor=Vector2(hit.x,hit.z);house_yard_depth=0.;drag_origin=event.position
 			elif lot_mode and not event.pressed and house_gate_anchor!=null:
 				var yard_site: Variant = house_gate_anchor
 				if event.device==InputEvent.DEVICE_ID_EMULATION:
@@ -2211,7 +2211,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				if yard_site!=null:
 					build_position=yard_site
 					place_city_building()
-				house_gate_anchor=null;house_yard_depth=4.;preview_site_cache.clear()
+				house_gate_anchor=null;house_yard_depth=0.;preview_site_cache.clear()
 			elif wall_mode and event.pressed:
 				var start:Variant=detail_point(event.position);wall_stroke=[];drag_origin=event.position;dragging=false;drag_button=0;drag_moved=false
 				if start!=null:wall_stroke.append({"x":float(start.x),"z":float(start.z)});clear_building_preview()
@@ -2311,7 +2311,7 @@ func cancel_build_placement() -> void:
 	custom_plot_draw_key.clear()
 	if is_instance_valid(custom_plot_line):custom_plot_line.queue_free()
 	custom_plot_line=null
-	build_placement_mode=false;field_drag_start=null;house_gate_anchor=null;house_yard_depth=4.;wall_stroke=[];clear_wall_preview()
+	build_placement_mode=false;field_drag_start=null;house_gate_anchor=null;house_yard_depth=0.;wall_stroke=[];clear_wall_preview()
 	wall_interior_flipped=false
 	preview_has_materials=true
 	if is_instance_valid(field_preview):field_preview.queue_free()
@@ -2441,6 +2441,7 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2, offer
 			var custom:=offer.has("outline")
 			var angles:Array=AIHousing.frontage_yaws(requested,city.economy.buildings,TownStreets.worn_index(nav,float(game.time))) if custom else [float(rotation)] if rotation!=null else approaches
 			var street_home:bool=offer.get("streetHome",false)
+			var yard_context:=HouseSites.FreeLot.setting(city,requested,offer)
 			if street_home:angles=[float(offer.angle)]
 			var prestige_lot:bool=not offer.is_empty() and (minf(offer.width,offer.depth)>=30. or (age in [1,2] and street_home and offer.width>=16. and offer.depth>=8.9))
 			var shapes:Array=[0] if age==0 and street_home else FamilyBudget.shapes(age,wallet,stock,prestige_lot,street_home)
@@ -2449,11 +2450,11 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2, offer
 				# Town houses stand on the street line of their plot.
 				# Join a neighbour already standing on the shared boundary.
 				var party:=preload("res://scripts/residential_growth.gd").lean_side(offer,physical,float(offer.get("partyHand",0.)))
-				house_choice=HouseSites.fit_automatic(id,requested,angles,nav,physical,runtime.heights,stock,shapes,runtime.visual,float(offer.get("yardDepth",4.)),false,Callable(),Callable(),LandMarket.polygon(offer),false,true,true,party,str(offer.get("urbanZone","residential")),bool(offer.get("denseRow",false)))
+				house_choice=HouseSites.fit_automatic(id,requested,angles,nav,physical,runtime.heights,stock,shapes,runtime.visual,float(offer.get("yardDepth",4.)),false,Callable(),Callable(),LandMarket.polygon(offer),false,true,true,party,str(offer.get("urbanZone","residential")),bool(offer.get("denseRow",false)),yard_context)
 				if party!=0. and house_choice.has("error"):
-					house_choice=HouseSites.fit_automatic(id,requested,angles,nav,physical,runtime.heights,stock,shapes,runtime.visual,float(offer.get("yardDepth",4.)),false,Callable(),Callable(),LandMarket.polygon(offer),false,true,true,0.,str(offer.get("urbanZone","residential")),bool(offer.get("denseRow",false)))
+					house_choice=HouseSites.fit_automatic(id,requested,angles,nav,physical,runtime.heights,stock,shapes,runtime.visual,float(offer.get("yardDepth",4.)),false,Callable(),Callable(),LandMarket.polygon(offer),false,true,true,0.,str(offer.get("urbanZone","residential")),bool(offer.get("denseRow",false)),yard_context)
 			if house_choice.is_empty() or house_choice.has("error"):
-				house_choice=HouseSites.fit_automatic(id,requested,angles,nav,physical,runtime.heights,stock,shapes,runtime.visual,house_yard_depth if offer.is_empty() else float(offer.get("yardDepth",4.)),offer.is_empty(),Callable(),Callable(),LandMarket.polygon(offer) if custom or street_home else PackedVector2Array(),custom,street_home,false,0.,"residential" if age>0 and custom else "")
+				house_choice=HouseSites.fit_automatic(id,requested,angles,nav,physical,runtime.heights,stock,shapes,runtime.visual,house_yard_depth if offer.is_empty() else float(offer.get("yardDepth",0.)),offer.is_empty(),Callable(),Callable(),LandMarket.polygon(offer) if custom or street_home else PackedVector2Array(),custom,street_home,false,0.,"residential" if age>0 and custom else "",false,yard_context)
 			if not house_choice.has("error"):
 				requested=house_choice.point
 				house_choice.family=family
@@ -6102,12 +6103,13 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 				var lot:Dictionary=title_by_point[target]
 				var title:=LandMarket.polygon(lot)
 				if LandMarket.intersects_offers(city,title):continue
+				var yard_context:=HouseSites.FreeLot.setting(city,target,lot)
 				var party:=ResidentialGrowth.lean_side(lot,neighbors,float(lot.get("partyHand",0.)))
-				house_choice=HouseSites.fit_automatic(id,target,[float(lot.angle)],nav,neighbors,heights,stock,[0],runtime.visual,4.,false,parcel_check,Callable(),title,true,false,true,party,lot.urbanZone,bool(lot.get("denseRow",false)))
+				house_choice=HouseSites.fit_automatic(id,target,[float(lot.angle)],nav,neighbors,heights,stock,[0],runtime.visual,4.,false,parcel_check,Callable(),title,true,false,true,party,lot.urbanZone,bool(lot.get("denseRow",false)),yard_context)
 				if party!=0. and house_choice.has("error"):
-					house_choice=HouseSites.fit_automatic(id,target,[float(lot.angle)],nav,neighbors,heights,stock,[0],runtime.visual,4.,false,parcel_check,Callable(),title,true,false,true,0.,lot.urbanZone,bool(lot.get("denseRow",false)))
+					house_choice=HouseSites.fit_automatic(id,target,[float(lot.angle)],nav,neighbors,heights,stock,[0],runtime.visual,4.,false,parcel_check,Callable(),title,true,false,true,0.,lot.urbanZone,bool(lot.get("denseRow",false)),yard_context)
 			else:
-				house_choice=AIHousing.choose_site(target,int(game.seed),nav,city.economy.buildings,heights,stock,existing_streets,parcel_check,clear_house,id)
+				house_choice=AIHousing.choose_site(target,int(game.seed),nav,city.economy.buildings,heights,stock,existing_streets,parcel_check,clear_house,id,"town" if inside else HouseSites.FreeLot.setting(city,target))
 			if house_choice.has("error"):continue
 			if title_by_point.has(target):
 				var surveyed_lot:Dictionary=title_by_point[target]
@@ -6125,7 +6127,7 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 				for good:String in site_cost:site_cost[good]=ceilf(float(site_cost[good])*area_ratio)
 		var automatic_plan:Dictionary={}
 		if regional_enabled:
-			var shape_key:Variant=target if title_by_point.has(target) else int(house_choice.get("shape",-1))
+			var shape_key:Variant=target if title_by_point.has(target) or house_choice.has("gate") else int(house_choice.get("shape",-1))
 			if not regional_quotes.has(shape_key):
 				var source:Dictionary=house_choice.get("design",DetailView.Period.get_plan(DetailView.designer_id(type,age)))
 				if type in shops and title_by_point.has(target):
@@ -6221,7 +6223,13 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 			var signature:=posmod(hash([target,int(parent.id)]),8)
 			var courtyard:=type=="house" and age>0 and signature==0
 			var lot_size:=Vector2(38,32) if courtyard else Vector2(20,21)
-			if type!="house":
+			if type=="house":
+				var context:=HouseSites.FreeLot.setting(city,target)
+				if context!="village":
+					lot_size=Vector2(12.,11.) if age==0 or context=="first" else Vector2(16.,13.)
+				elif not courtyard:
+					lot_size=Vector2(16.+signature%4,17.+signature)
+			else:
 				var bounds:=UrbanParcels.local_bounds(proposed,age)
 				# Reserve working space on each side of the actual, often asymmetric shell.
 				var extent:=bounds.position.abs().max(bounds.end.abs())*2.

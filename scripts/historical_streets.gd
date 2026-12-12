@@ -366,14 +366,13 @@ static func frontages(layout:Dictionary,reserve:Variant,polygon:PackedVector2Arr
 					# Archaeological plans show continuous frontages with different
 					# plot depths. Preserve the shared street line and spacing while
 					# allowing households unequal room behind their buildings.
-					if int(layout.age)>=1:
-						lot.depth=Patterns.frontage_depth(int(layout.age),[lane.key,bank,index,int(layout.get("streetSeed",0))])
-						if compact:lot.depth=Patterns.walled_depth(int(layout.age),[lane.key,bank,index,int(layout.get("streetSeed",0))])
-						if int(layout.age)>=2 or compact:
-							at-=inward*(float(lot.depth)-LOT.y)*.5
-							if not bounds.has_point(at):continue
-							lot.x=at.x
-							lot.z=at.y
+					var depth_key:=[lane.key,bank,index,int(layout.get("streetSeed",0))]
+					var outlying:=not walled and door.distance_squared_to(layout.center)>54.*54.
+					lot.depth=Patterns.garden_depth(int(layout.age),depth_key,walled,outlying)
+					at-=inward*(float(lot.depth)-LOT.y)*.5
+					if not bounds.has_point(at):continue
+					lot.x=at.x
+					lot.z=at.y
 					lot.width=width
 					# Every other pair of neighbours stands wall to wall.
 					var along:=Vector2.RIGHT.rotated(-float(lot.angle)).dot(tangent.normalized())

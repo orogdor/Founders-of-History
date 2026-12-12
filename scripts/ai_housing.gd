@@ -27,7 +27,7 @@ static func frontage_yaws(position:Vector2,buildings:Array,streets:Dictionary)->
  var yaw:=snappedf(atan2(direction.x,direction.y),PI/12.) if found and direction.length_squared()>1. else 0.
  return [yaw,yaw+PI*.5,yaw-PI*.5,yaw+PI]
 
-static func choose_site(position:Vector2,seed_value:int,nav:LocalNavigation,buildings:Array,heights:Array,stock:Dictionary,streets:Dictionary,inside:Callable=Callable(),clear:Callable=Callable(),id:="house@2")->Dictionary:
+static func choose_site(position:Vector2,seed_value:int,nav:LocalNavigation,buildings:Array,heights:Array,stock:Dictionary,streets:Dictionary,inside:Callable=Callable(),clear:Callable=Callable(),id:="house@2",context:="")->Dictionary:
  var variety:=posmod(hash([seed_value,position]),12)
  var shapes:Array=[variety%3,(variety+1)%3,(variety+2)%3]
  if id=="house@1":
@@ -40,6 +40,9 @@ static func choose_site(position:Vector2,seed_value:int,nav:LocalNavigation,buil
    if variety%3==0:shapes.reverse()
    if variety==0 and Econ.can_afford(stock,{"wood":52,"stone":82,"clay":60,"cutstone":22}):shapes.push_front(2)
  var angles:=frontage_yaws(position,buildings,streets)
+ if context!="":
+  var fitted:=Sites.fit_automatic(id,position,angles,nav,buildings,heights,stock,shapes,PackedVector4Array(),0.,false,inside,clear,PackedVector2Array(),false,false,false,0.,"",false,context)
+  if not fitted.has("error"):return fitted
  for yaw:float in angles:
   for shape:int in shapes:
    if inside.is_valid() and not inside.call(Sites.parcel(id,shape,position,yaw)):continue

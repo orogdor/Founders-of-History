@@ -642,7 +642,7 @@ static func street_line_position(plan:Dictionary,center:Vector2,yaw:float,frame:
 	var along:=(float(frame.left)+float(frame.right))*.5+hand*spare-box.get_center().x
 	return center+frame.inward*(float(frame.front)-.75-box.end.y)+frame.axis*along
 
-static func fit_automatic(id:String, position:Vector2, angles:Array, nav:LocalNavigation, buildings:Array, heights:Array, stock:Dictionary, shapes:Array, visual:=PackedVector4Array(), depth:=4., anchor:=false, inside:=Callable(), clear:=Callable(), parcel:=PackedVector2Array(),strict_parcel:=false,strict_larger:=false,street_front:=false,party:=0.,zone:="",dense_row:=false)->Dictionary:
+static func fit_automatic(id:String, position:Vector2, angles:Array, nav:LocalNavigation, buildings:Array, heights:Array, stock:Dictionary, shapes:Array, visual:=PackedVector4Array(), depth:=4., anchor:=false, inside:=Callable(), clear:=Callable(), parcel:=PackedVector2Array(),strict_parcel:=false,strict_larger:=false,street_front:=false,party:=0.,zone:="",dense_row:=false,context:="")->Dictionary:
 	var blockers:Array=[]
 	var Fort:=preload("res://scripts/fortress_frontage.gd")
 	var Parcel:=preload("res://scripts/urban_building_parcels.gd")
@@ -722,8 +722,8 @@ static func fit_automatic(id:String, position:Vector2, angles:Array, nav:LocalNa
 					if not level_house(shape,id,at,yaw,heights,visual):continue
 				elif not level_plan(candidate,at,yaw,heights,visual):continue
 				if clear.is_valid() and not clear.call(shape,yaw):continue
-				var fit:=FreeLot.fit(candidate,at,yaw,nav,blockers,depth,visual,0.,parcel,party if street_front else 0.)
-				if fit.is_empty() and not parcel.is_empty() and not strict_parcel and not street_front and not (strict_larger and shape>0):fit=FreeLot.fit(candidate,at,yaw,nav,blockers,depth,visual)
+				var fit:=FreeLot.fit(candidate,at,yaw,nav,blockers,depth,visual,0.,parcel,party if street_front else 0.,context)
+				if fit.is_empty() and not parcel.is_empty() and not strict_parcel and not street_front and not (strict_larger and shape>0):fit=FreeLot.fit(candidate,at,yaw,nav,blockers,depth,visual,0.,PackedVector2Array(),0.,context)
 				if fit.is_empty() or (inside.is_valid() and not inside.call(fit.parcel.duplicate())):continue
 				if candidate.get("denseRow",false):
 					var back:Vector2=Geometry.point(candidate.coveredPassage.back())

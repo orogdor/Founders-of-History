@@ -86,3 +86,12 @@ static func near_trade_score(layout:Dictionary,kind:String,at:Vector2)->float:
 	if kind in ["coal","smelter","pottery_kiln","tannery","bronze_foundry","refinery"]:
 		return maxf(0.,35.-distance)*.45
 	return 0.
+
+# Keep the street edge fixed. A back garden consumes spare land beyond
+# the town, while early homes share short lanes close to the hall.
+static func garden_depth(age:int,identity:Array,walled:bool,outlying:bool)->float:
+	var roll:=posmod(hash(identity+["garden"]),5)
+	if walled and age>0:return walled_depth(age,identity)
+	if outlying:return [13.2,14.4,15.2,16.3,18.1][roll]
+	if age==0:return [7.6,8.2,8.5,8.9,9.2][roll]
+	return minf(frontage_depth(age,identity),[8.3,8.9,9.4,9.8,10.3][roll])
