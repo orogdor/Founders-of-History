@@ -236,6 +236,7 @@ func rebuild(design: Dictionary,variation:=0) -> void:
  else:FacadeDetails.build(self,design,geometry,origin,age,height)
  if age>0 and str(design.get("id","")).get_slice("@",0)=="house":
   preload("res://scripts/household_exterior.gd").build(self,design,geometry,age,height)
+ if age>0:preload("res://scripts/domestic_facades.gd").build(self,design,geometry,age,height)
  if age>=4:PeriodProps.porch(self,design,height,geometry)
  if age==3 and design.get("periodOrnament","")=="norse":
   PeriodProps.longhouse_braces(self,design,height,geometry)
