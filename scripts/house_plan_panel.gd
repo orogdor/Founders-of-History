@@ -475,10 +475,19 @@ func select_category(id: String) -> void:
   card_scroll.visible=id not in ["settings","facade"] or (not canvas.design.is_empty() and not canvas.current_plan().get("field") is Dictionary)
   card_row.visible=card_scroll.visible;card_scroll.scroll_horizontal=0
  if controls_panel!=null:controls_panel.visible=false
- if item_choices!=null:item_choices.visible=id=="items"
+ if item_choices!=null:
+  item_choices.visible=id=="items"
+  if id=="items" and not canvas.design.is_empty():refresh_furnishings(canvas.current_plan())
  if options_panel!=null:options_panel.visible=id=="settings" and not canvas.design.is_empty() and canvas.current_plan().get("field") is Dictionary
  update_option_visibility()
  rebuild_choice_cards()
+
+func refresh_furnishings(saved:Dictionary)->void:
+ item_choices.clear()
+ for kind in preload("res://scripts/house_plan_edit.gd").item_options(saved):
+  if saved.get("upperLevel",false) and kind in preload("res://scripts/domestic_furniture.gd").OUTDOORS:continue
+  if Catalog.data.items.has(kind):item_choices.add_item(tr(str(ITEM_LABELS.get(kind,Catalog.data.items[kind][0]))));item_choices.set_item_metadata(item_choices.item_count-1,kind)
+ if item_choices.item_count>0:canvas.item_type=item_choices.get_item_metadata(0)
 
 func opening_styles(tool: String) -> Array:
  if tool=="window":return Catalog.data.WINDOW_STYLES
@@ -741,10 +750,7 @@ func open_design(id: String,name: String,current: Dictionary={},from_catalogue:=
   field_crop_choices.add_item(entry[1]);field_crop_choices.set_item_metadata(field_crop_choices.item_count-1,entry[0])
  height_choices.set_value_no_signal(float(saved.get("roofHeight",75)));wall_height_choices.set_value_no_signal(float(saved.get("wallScale",100)))
  sync_options_from_plan();update_option_visibility()
- item_choices.clear()
- for kind in Catalog.data.choices.get(id,[]):
-  if Catalog.data.items.has(kind):item_choices.add_item(str(ITEM_LABELS.get(kind,Catalog.data.items[kind][0])));item_choices.set_item_metadata(item_choices.item_count-1,kind)
- if item_choices.item_count>0:canvas.item_type=item_choices.get_item_metadata(0)
+ refresh_furnishings(saved)
  rebuild_choice_cards()
  select_tool({"outer":"rect","area":"plot","fence":"rail","items":"item"}[default_category])
  return true

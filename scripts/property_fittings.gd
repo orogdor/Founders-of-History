@@ -2,16 +2,16 @@ extends RefCounted
 ## Count distinct useful fixtures from both storeys of the actual house plan.
 const REST := ["inn","taberna","chapel","monastery","infirmary"]
 const SLEEP := ["bed","norseSleepingBench","periodReedMat"]
-const TABLE := ["table","periodMeal","desk"]
-const SHELF := ["shelf","bookshelf","periodPantry"]
-const SEAT := ["bench","periodSeat"]
+const TABLE := ["table","periodMeal","desk","trestleTable","writingBureau"]
+const SHELF := ["shelf","bookshelf","periodPantry","paintedCoffer","linenPress","scrollPress"]
+const SEAT := ["bench","periodSeat","reedStool","panelSettle","diningCouch","springSofa"]
 const COMFORT_LEVELS:=6.
-const GARDEN := ["periodGarden","vegBed","fruitTree","modernPlanter","dyeBed"]
+const GARDEN := ["periodGarden","vegBed","fruitTree","modernPlanter","dyeBed","arbor","herbTrough"]
 const FIREBOX := ["forge","furnace","bronzeHearth","hearthStove","kiln","oven"]
 const QUENCH := ["bronzeQuenchTrough","trough","romanBasin"]
 const BENCH := ["workbench","sawBench","bronzeToolBench","breadBoard","jewelBench","desk","millstone","quern","loom","workShelter","periodCraft","romanMill"]
 const TOOLS := ["tools","anvil","bronzeMoulds","bronzeCrucibleRack","net","bronzeNet","periodHarvest","periodStone","periodTimber","wheelParts","saddleQuern"]
-const STORAGE := ["rack","shelf","crate","basket","barrel","stockShelter","ore","manger","grain","periodCargo","periodPantry","storagePithos","egyptianGrainBin","romanTileStack"]
+const STORAGE := ["rack","shelf","crate","basket","barrel","stockShelter","ore","manger","grain","periodCargo","periodPantry","storagePithos","egyptianGrainBin","romanTileStack","paintedCoffer","linenPress","jarCradle"]
 
 static func inventory(plan:Dictionary)->Dictionary:
 	var counts:Dictionary={}
@@ -35,7 +35,7 @@ static func sleeping(building:Dictionary)->bool:
 
 static func comfort(counts:Dictionary)->int:
 	var score:=0
-	for group:Array in [TABLE,SHELF,SEAT,GARDEN,["fence"],["periodYardBench"]]:
+	for group:Array in [TABLE,SHELF,SEAT,GARDEN,["fence","wovenCarpet","enamelStand"],["periodYardBench","gardenSeat"]]:
 		if has_any(counts,group):score+=1
 	return score
 

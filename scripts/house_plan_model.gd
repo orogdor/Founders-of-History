@@ -1,4 +1,5 @@
 extends Node3D
+const Furniture=preload("res://scripts/domestic_furniture.gd")
 const Plan=preload("res://scripts/house_plan_geometry.gd")
 const PlanCollision=preload("res://scripts/house_plan_collision.gd")
 const Fence=preload("res://scripts/house_fence.gd")
@@ -282,6 +283,11 @@ func rebuild(design: Dictionary,variation:=0) -> void:
  for item in design.get("items",[]):
   var type:=str(item.type);var tower: Variant=null
   var at:=local(Plan.point(item.point))
+  if Furniture.known(type):
+   var piece:=Furniture.create(type)
+   piece.position=at
+   add_child(piece)
+   continue
   if not iron_family.is_empty() and IronSites.place(self,type,at,design):continue
   if not bronze_family.is_empty() and BronzeSites.place(self,type,at,bronze_family,design):continue
   if PeriodProps.build(self,type,at,height) or PeriodWorkplaces.build(self,type,at) or add_later_fixture(type,at,height):

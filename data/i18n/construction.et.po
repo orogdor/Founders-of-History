@@ -116,3 +116,54 @@ msgstr "Sissepääs"
 
 msgid "Uduoru Pass · 25 min"
 msgstr "Uduoru kuru · 25 min"
+
+msgid "Woven stool"
+msgstr "Punutud järi"
+
+msgid "Painted coffer"
+msgstr "Maalitud kirst"
+
+msgid "Patterned rug"
+msgstr "Mustriline vaip"
+
+msgid "Pottery stand"
+msgstr "Kannualus"
+
+msgid "Herb planter"
+msgstr "Maitsetaimekast"
+
+msgid "Clothes line"
+msgstr "Pesupuu"
+
+msgid "Vine arbour"
+msgstr "Viinapuulehtla"
+
+msgid "Dining couch"
+msgstr "Söögisohva"
+
+msgid "Scroll cabinet"
+msgstr "Kirjarullikapp"
+
+msgid "Garden seat"
+msgstr "Seljatoega aiapink"
+
+msgid "Panelled settle"
+msgstr "Tahvelseljaga pink"
+
+msgid "Trestle table"
+msgstr "Pukkjalgadel laud"
+
+msgid "Linen cupboard"
+msgstr "Pesukapp"
+
+msgid "Writing bureau"
+msgstr "Sekretärlaud"
+
+msgid "Enamel washstand"
+msgstr "Emailkausiga kraanikaap"
+
+msgid "Sprung sofa"
+msgstr "Vedrudiivan"
+
+msgid "Another fixture is in the way."
+msgstr "Teine ese on ees."

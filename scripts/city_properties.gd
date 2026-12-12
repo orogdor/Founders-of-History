@@ -4,6 +4,7 @@ const Security=preload("res://scripts/wall_security.gd")
 const Budget=preload("res://scripts/house_family_budget.gd")
 const Fittings=preload("res://scripts/property_fittings.gd")
 const Period=preload("res://scripts/house_period_styles.gd")
+const Furniture=preload("res://scripts/domestic_furniture.gd")
 const Plan=preload("res://scripts/house_plan_geometry.gd")
 const Edit=preload("res://scripts/house_plan_edit.gd")
 const District=preload("res://scripts/district_context.gd")
@@ -35,7 +36,7 @@ static func refresh_fittings(b:Dictionary,age:int)->void:
 	var items:=Fittings.inventory(plan)
 	b.fixtureComfort=Fittings.comfort(items)
 	b.hasSleepingPlace=Fittings.has_any(items,Fittings.SLEEP) if plan.has("items") else true
-	var choices:Array=Edit.Catalog.data.choices.get(str(plan.get("id","")),[])
+	var choices:Array=Edit.item_options(plan)
 	b.designPoints=Fittings.design_points(b.type,plan,items,choices) if plan.has("items") else [0,0,0]
 	b.designQuality=int(b.designPoints[0])+int(b.designPoints[1])+int(b.designPoints[2])
 	b.fixtureOutput=0.80+0.04*int(b.designQuality) if b.designQuality>0 else 1.
@@ -47,6 +48,7 @@ static func refresh_fittings(b:Dictionary,age:int)->void:
 	b.fixtureKind=b.type
 
 static func item_cost(kind:String)->Dictionary:
+	if Furniture.known(kind):return preload("res://data/house_editor_costs.json").data.itemCost[kind]
 	match kind:
 		"airfieldPlane":return {"machines":3,"steel":4,"rubber":1}
 		"wheelLoader":return {"machines":2,"steel":2,"rubber":1}
@@ -68,17 +70,29 @@ static func installation_cost(before:Dictionary,after:Dictionary)->Dictionary:
 		for good:String in materials:total[good]=float(total.get(good,0))+float(materials[good])*more
 	return total
 
-static func next_item(b:Dictionary,age:int)->String:
+static func next_item(b:Dictionary,age:int,stock:Variant=null)->String:
 	var plan:=actual_plan(b,age)
 	if not plan.has("id") or not plan.has("items"):return ""
 	var items:=Fittings.inventory(plan)
-	var choices:Array=Edit.Catalog.data.choices.get(plan.id,[])
+	var choices:Array=Edit.item_options(plan)
 	var options:Array=[]
+	var custom:bool=age>=1 and (plan.has("lotOrigin") or plan.has("yardSetting"))
+	var taste:=hash([b.get("x",0),b.get("z",0),b.get("ownerFamily","")])
 	if b.type=="house" or b.type in Fittings.REST:
 		if b.type=="house":options.append(["bed",Fittings.SLEEP])
 		options.append_array([["table",Fittings.TABLE],["shelf",Fittings.SHELF],["bench",Fittings.SEAT]])
 		if plan.get("yard") is Array and plan.yard.size()>=3:
-			options.append_array([["periodYardBench",["periodYardBench"]],["fence",["fence"]],["vegBed",Fittings.GARDEN]])
+			options.append(["periodYardBench",["periodYardBench","gardenSeat"]])
+			if not custom or plan.get("yardEnclosureV1")!="open" and plan.get("yardSetting")!="town":
+				options.append(["fence",["fence"]])
+			options.append(["vegBed",Fittings.GARDEN])
+		if custom:
+			# Preserve the original priorities. Change only the style within each use.
+			for pair:Array in options:
+				var styles:Array=[pair[0]]
+				for alt:String in pair[1]:
+					if Furniture.known(alt) and alt in choices and suitable(alt,plan,stock):styles.append(alt)
+				pair[0]=styles[posmod(hash([taste,pair[0]]),styles.size())]
 	elif b.type=="smith":
 		if not Fittings.has_any(items,Fittings.FIREBOX):options.append(["forge",Fittings.FIREBOX])
 		options.append_array([["bronzeQuenchTrough",Fittings.QUENCH],["anvil",["anvil"]],["workbench",Fittings.BENCH]])
@@ -89,18 +103,24 @@ static func next_item(b:Dictionary,age:int)->String:
 		if pair[0]=="fence" or pair[0] in choices:
 			if not pair[0] in b.get("unfittedItems",[]):return pair[0]
 		for alternative in choices:
-			if alternative in pair[1] and not alternative in b.get("unfittedItems",[]):return alternative
+			if alternative in pair[1] and suitable(alternative,plan,stock) and not alternative in b.get("unfittedItems",[]):return alternative
 	for group:Array in Fittings.functions_for(b.type,age):
 		if Fittings.has_any(items,group):continue
 		for option in choices:
-			if option in group and not option in b.get("unfittedItems",[]):return option
+			if option in group and suitable(option,plan,stock) and not option in b.get("unfittedItems",[]):return option
 	# Different households choose different finishing touches after essentials.
 	if not choices.is_empty() and items.size()<12:
 		var start:=posmod(hash([b.get("x",0),b.get("z",0),b.get("ownerFamily",""),b.get("unfittedItems",[]).size()]),choices.size())
 		for i in choices.size():
 			var option:String=choices[(start+i)%choices.size()]
-			if not items.has(option) and not option in b.get("unfittedItems",[]):return option
+			if not items.has(option) and suitable(option,plan,stock) and not option in b.get("unfittedItems",[]):return option
 	return ""
+
+static func suitable(item:String,plan:Dictionary,stock:Variant)->bool:
+	if Furniture.known(item) and stock is Dictionary and not Economy.can_afford(stock,item_cost(item)):return false
+	if item=="arbor" and plan.get("regionalArchitectureV1",{}).get("climate")=="cold":return false
+	if item in Furniture.OUTDOORS and not (plan.get("yard") is Array or plan.get("plot") is Array):return false
+	return true
 
 static func partition_crosses(rect:Rect2,wall:Dictionary)->bool:
 	var a:=Plan.point(wall.a)
@@ -112,7 +132,7 @@ static func partition_crosses(rect:Rect2,wall:Dictionary)->bool:
 	return false
 
 static func free_place(plan:Dictionary,item:String)->Dictionary:
-	var yard:bool=item in ["periodYardBench","vegBed","fruitTree","periodGarden","well","saplings","logs","stone","stockShelter"] or plan.get("openSite",false)
+	var yard:bool=item in Furniture.OUTDOORS or item in ["periodYardBench","vegBed","fruitTree","periodGarden","well","saplings","logs","stone","stockShelter"] or plan.get("openSite",false)
 	var geometry:=Plan.plan_geometry(plan)
 	var floors:=geometry.floors as Array
 	var areas:=floors.duplicate()
@@ -238,7 +258,8 @@ static func invest_courtyard_wall(city:Dictionary,b:Dictionary,age:int)->bool:
 static func invest(city:Dictionary,b:Dictionary,age:int)->String:
 	if invest_courtyard_wall(city,b,age):return ""
 	var wallet:Dictionary=city.get("familyAccounts",{}).get(str(b.get("ownerFamily",-1)),{})
-	var item:=next_item(b,age)
+	var stock:Dictionary=city.economy.realms[city.team].resources
+	var item:=next_item(b,age,stock)
 	if b.get("ownerAuto",true) and b.get("houseDesignV354",{}).has("lotOrigin") and (item.is_empty() or Fittings.has_any(Fittings.inventory(b.houseDesignV354),Fittings.SLEEP)):
 		var finish:=Budget.finish_court(city,b,age)
 		if finish=="valmis":
@@ -246,7 +267,6 @@ static func invest(city:Dictionary,b:Dictionary,age:int)->String:
 			return ""
 		if item.is_empty() and not finish.is_empty():return finish
 	if item.is_empty():return "Sobiv sisustus on olemas."
-	var stock:Dictionary=city.economy.realms[city.team].resources
 	if float(wallet.get("gold",0))<4.:return "Pere kogub raha ja materjale."
 	var plan:=actual_plan(b,age)
 	var next:Dictionary={}

@@ -1,4 +1,5 @@
 extends RefCounted
+const Furniture=preload("res://scripts/domestic_furniture.gd")
 const Plan=preload("res://scripts/house_plan_geometry.gd")
 const Catalog=preload("res://data/house_editor_catalog.json")
 const LIMITS:=[8.5,10.5,12.3]
@@ -110,6 +111,15 @@ static func append_wall(design: Dictionary,a: Vector2,b: Vector2,era: int) -> Di
   if i!=first and i!=last:kept.append(pending[i])
  kept.append(left);next.wallRuns=kept;return {"design":next}
 
+# A second palette for extended yards. A narrow default lot need not fit a pergola.
+static func item_options(plan:Dictionary)->Array:
+ var id:=str(plan.get("id",""))
+ var choices:Array=Catalog.data.choices.get(id,[])
+ if not Catalog.data.yardExtras.has(id) or not plan.get("yard") is Array:return choices
+ if plan.has("lotOrigin") or plan.yard!=preload("res://data/house_default_designs.json").data.get(id,{}).get("yard"):
+  return choices+Catalog.data.yardExtras[id]
+ return choices
+
 static func item_zone(design: Dictionary,type: String,p: Vector2,geometry:Dictionary={}) -> String:
  if not Catalog.data.itemSizes.has(type):return ""
  var id:=str(design.id);var definition:Dictionary=Catalog.data.catalog.get(id,{})
@@ -145,6 +155,26 @@ static func item_zone(design: Dictionary,type: String,p: Vector2,geometry:Dictio
  var all_floor:=true
  for corner in corners:
   if not in_floor(corner,enclosed if type=="bed" else geometry.floors):all_floor=false;break
+ if Furniture.known(type):
+  if not type in item_options(design):return ""
+  if all_floor!=(type in Furniture.INDOORS):return ""
+  var rect:=Rect2(p-half,2.*half)
+  for wall in geometry.walls:
+   if crosses_rect(wall.a,wall.b,rect):return ""
+  for opening in design.get("openings",[]):
+   if opening.get("type")=="door" and rect.grow(27.).has_point(Plan.point(opening.point)):return ""
+  var stairs:Variant=design.get("stairs")
+  if stairs==null and design.get("upper") is Dictionary:stairs=design.upper.get("stairs")
+  if stairs is Dictionary and stairs.has("start") and stairs.has("end"):
+   if crosses_rect(Plan.point(stairs.start),Plan.point(stairs.end),rect.grow(15.)):return ""
+  if not all_floor:
+   if design.get("lotGate") is Dictionary:
+    var gate:=Plan.point(design.lotGate)
+    for opening in design.get("openings",[]):
+     if opening.get("type")=="door" and opening.get("group")!="inner":
+      if crosses_rect(gate,Plan.point(opening.point),rect.grow(21.)):return ""
+   for edge in design.get("fences",[]):
+    if crosses_rect(Plan.point(edge.a),Plan.point(edge.b),rect):return ""
  if all_floor:return "house"
  if type=="bed":return ""
  for pair in [["plot","site"],["yard","yard"]]:
@@ -156,6 +186,9 @@ static func item_zone(design: Dictionary,type: String,p: Vector2,geometry:Dictio
   for corner in corners:
    if not in_floor(corner,[area]):fits=false;break
   if not fits:continue
+  if type in Furniture.OUTDOORS:
+   if not Geometry2D.clip_polygons(corners,area).is_empty():continue
+   if geometry.floors.any(func(f):return not Geometry2D.intersect_polygons(corners,f).is_empty()):return ""
   if pair[1]=="site":return "site"
   for floor in geometry.floors:
    for corner in corners:
@@ -168,18 +201,38 @@ static func item_zone(design: Dictionary,type: String,p: Vector2,geometry:Dictio
   return "yard"
  return ""
 
+static func crosses_rect(a:Vector2,b:Vector2,rect:Rect2)->bool:
+ if rect.has_point(a) or rect.has_point(b):return true
+ var points:=[rect.position,Vector2(rect.end.x,rect.position.y),rect.end,Vector2(rect.position.x,rect.end.y)]
+ for i in 4:
+  if Geometry2D.segment_intersects_segment(a,b,points[i],points[(i+1)%4])!=null:return true
+ return false
+
+static func fits_items(items:Array,type:String,at:Vector2,skip:=-1)->bool:
+ var size:Array=Catalog.data.itemSizes[type]
+ for i in items.size():
+  if i==skip:continue
+  var other:String=items[i].type
+  if not Furniture.known(type) and not Furniture.known(other):continue
+  var dims:Array=Catalog.data.itemSizes.get(other,[20,20])
+  var delta:=(at-Plan.point(items[i].point)).abs()
+  if delta.x*2<size[0]+dims[0] and delta.y*2<size[1]+dims[1]:return false
+ return true
+
 static func place_item(design: Dictionary,type: String,p: Vector2,snap_on:=true) -> Dictionary:
  if not Catalog.data.itemSizes.has(type):return {"error":"Tundmatu ese."}
  var target:=Plan.grid(p,snap_on);var next:=design.duplicate(true);var items:Array=next.items
  for i in items.size():
   if Plan.point(items[i].point).distance_to(target)<15:items.remove_at(i);return {"design":next}
  if item_zone(next,type,target).is_empty():return {"error":"Ese peab mahtuma põrandale või õue."}
+ if not fits_items(items,type,target):return {"error":TranslationServer.translate("Another fixture is in the way.")}
  items.append({"type":type,"point":Plan.dict_point(target)});return {"design":next}
 
 static func move_item(design: Dictionary,index: int,p: Vector2,snap_on:=true) -> Dictionary:
  if index<0 or index>=design.get("items",[]).size():return {"error":"Ese puudub."}
  var next:=design.duplicate(true);var target:=Plan.grid(p,snap_on);var type:=str(next.items[index].type)
  if item_zone(next,type,target).is_empty():return {"error":"Ese peab mahtuma põrandale või õue."}
+ if not fits_items(next.items,type,target,index):return {"error":TranslationServer.translate("Another fixture is in the way.")}
  next.items[index].point=Plan.dict_point(target);return {"design":next}
 
 static func item_at(design: Dictionary,p: Vector2) -> int:
