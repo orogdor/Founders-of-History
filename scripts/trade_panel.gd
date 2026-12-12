@@ -17,6 +17,7 @@ var expanded:=""
 var selected:=""
 var feedback:=""
 var target:=12
+var single_limit:=W.SINGLE_LOAD
 var signature:=""
 var body:VBoxContainer
 
@@ -24,6 +25,7 @@ func refresh(game_host:Node,town:Dictionary)->void:
 	host=game_host
 	if city.is_empty() or city.id!=town.id:
 		page="needs"
+		single_limit=W.SINGLE_LOAD
 		expanded=""
 		selected=""
 		feedback=""
@@ -221,6 +223,10 @@ func no_supply()->void:
 		note(tr("Send a scout to discover a town. Friendly towns can then offer goods here."))
 		action(flow(),"walk",tr("Select a scout"),host.game_hud.dock_menu.open_menu.bind("armies"))
 
+func single_quote(terms:Dictionary)->String:
+	var quantity:=mini(single_limit,int(terms.quantity))
+	return tr("Single delivery · %d units · about %.2f gold")%[quantity,quantity*terms.price]
+
 func show_partners()->void:
 	if int(city.team)!=0:return
 	note(tr("%s · in storage %.1f")%[caption(selected),W.city_stock(city).get(selected,0)],true)
@@ -228,12 +234,23 @@ func show_partners()->void:
 		note(tr("Enable trade in the city overview first."))
 		return
 	var count:=0
+	var units:SpinBox
 	for other:Dictionary in host.game.cities:
 		if not Policy.connected(host.game,city,other):continue
 		var terms:=W.offer(host.game,city,other,selected)
 		if terms.is_empty():continue
 		if count==0:
 			var setup:=flow()
+			var single:=Label.new()
+			single.text=tr("One order · up to")
+			setup.add_child(single)
+			units=SpinBox.new()
+			units.name="SingleLimit"
+			units.min_value=1
+			units.max_value=W.SINGLE_LOAD
+			units.value=single_limit
+			units.value_changed.connect(func(value):single_limit=int(value))
+			setup.add_child(units)
 			var label:=Label.new()
 			label.text=tr("Standing order · target stock")
 			setup.add_child(label)
@@ -246,7 +263,8 @@ func show_partners()->void:
 			setup.add_child(amount)
 		note(tr("%s · %d available · %.2f gold each")%[other.name,terms.available,terms.price])
 		if terms.quantity>0:
-			note(tr("Single delivery · %d units · about %.2f gold")%[terms.quantity,terms.quantity*terms.price])
+			var quote:=note(single_quote(terms))
+			units.value_changed.connect(func(_value):quote.text=single_quote(terms))
 			var rate:=Policy.rate(other,"visitor")
 			if rate>0.:note(tr("Entry duty at origin · %.1f%% of cargo. Further stops may charge duties.")%(100.*rate))
 		else:
@@ -270,8 +288,8 @@ func order(source:Dictionary,standing:bool)->void:
 	elif not W.active_order(host.game,city).is_empty():
 		feedback=tr("Finish or cancel the current one-off order first.")
 	else:
-		accepted=W.request_import(host.game,city,source,selected)
-		feedback=tr("Order placed.") if accepted else tr("Check storage and funds.")
+		accepted=W.request_import(host.game,city,source,selected,single_limit)
+		feedback=tr("Ordered · %s ×%d")%[caption(selected),city.preferredImport.quantity] if accepted else tr("Check storage and funds.")
 	if accepted:
 		var terms:=W.Exchange.trip_cost(W,host.game,city,legs)
 		feedback+=" "+tr("Travel estimate · %d min before unloading.")%ceili(terms.time/60.)

@@ -192,6 +192,13 @@ func pending_deliveries()->void:
 	state.shipments[0].goods.fish=250.
 	check(not W.request_import(state,buyer,supplier,"grapes"),"No new purchase when the whole cellar is reserved")
 	state.shipments=[]
+	check(not W.request_import(state,buyer,supplier,"grapes",0),"Cannot schedule an empty order")
+	check(W.request_import(state,buyer,supplier,"grapes",3) and buyer.preferredImport.quantity==3,"A small order respects the requested maximum")
+	var small:Dictionary=JSON.parse_string(JSON.stringify(state))
+	W.plan(small,street)
+	var small_load:Dictionary=small.shipments[0]
+	check(is_equal_approx(small_load.goods.grapes+small_load.fees[0].goods.grapes,3.),"A small order survives reload and dispatch, including duty")
+	buyer.erase("preferredImport")
 	check(W.request_import(state,buyer,supplier,"grapes"),"Single order initially quotes twelve")
 	var protected:=float(W.demand(state,supplier).grapes)
 	W.city_stock(supplier).grapes=protected+3.

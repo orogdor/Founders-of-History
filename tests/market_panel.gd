@@ -43,6 +43,10 @@ func run()->void:
 	panel.refresh(host,city)
 	panel.expand("food")
 	panel.choose("grapes")
+	var amount:SpinBox=panel.find_child("SingleLimit",true,false)
+	amount.value=3
+	var text:=panel.single_quote({"quantity":8,"price":0.})
+	check(panel.find_children("*","Label",true,false).any(func(row):return row.text==text),"Quote updates immediately when the order is reduced")
 	var buttons:=panel.find_children("*","Button",true,false)
 	var ordered:=false
 	for b:Button in buttons:
@@ -51,6 +55,7 @@ func run()->void:
 			ordered=true
 			break
 	check(ordered and city.has("preferredImport") and city.preferredImport.key=="grapes","Order directly from a needs row")
+	check(city.get("preferredImport",{}).get("quantity",0)==3 and panel.target==12,"Single-order quantity and standing stock are independent")
 	panel.switch("orders")
 	var quick:=false
 	for b:Button in panel.find_children("*","Button",true,false):

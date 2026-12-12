@@ -13,6 +13,7 @@ const Production=preload("res://scripts/lumber_production.gd")
 const Naval=preload("res://scripts/naval_rules.gd")
 const Exchange=preload("res://scripts/merchant_exchange.gd")
 const Policy=preload("res://scripts/city_policy.gd")
+const SINGLE_LOAD:=12
 const ROAD_RANGE:=32
 const SEA_RANGE:=72
 const ROAD_SHIFT:=8
@@ -134,16 +135,17 @@ static func offer(state:Dictionary,city:Dictionary,source:Dictionary,key:String)
 	var inbound:=incoming_goods(state,city)
 	var room:=floori(Economy.storage_limit(buildings(city),key)-storage_used(stock,key)-storage_used(inbound,key))
 	var price:=import_quote(state,city,source,key) if city.team!=source.team else 0.
-	var amount:=mini(12,mini(available,maxi(0,room)))
+	var amount:=mini(SINGLE_LOAD,mini(available,maxi(0,room)))
 	if price>0:amount=mini(amount,floori(Taxes.funds(city)/price))
 	return {"available":available,"quantity":amount,"price":price,"room":room,"inbound":float(inbound.get(key,0))}
 
-static func request_import(state: Dictionary,city: Dictionary,source: Dictionary,key: String) -> bool:
-	if not active_order(state,city).is_empty():return false
+static func request_import(state: Dictionary,city: Dictionary,source: Dictionary,key: String,requested:=SINGLE_LOAD) -> bool:
+	if requested<1 or not active_order(state,city).is_empty():return false
 	var terms:=offer(state,city,source,key)
-	if terms.get("quantity",0)<1:return false
+	var quantity:=mini(requested,int(terms.get("quantity",0)))
+	if quantity<1:return false
 	var held:=float(city_stock(city).get(key,0))
-	city.preferredImport={"key":key,"source":source.id,"target":held+terms.inbound+terms.quantity,"quantity":terms.quantity,"until":float(state.time)+300.}
+	city.preferredImport={"key":key,"source":source.id,"target":held+terms.inbound+quantity,"quantity":quantity,"until":float(state.time)+300.}
 	return true
 
 static func agree(state:Dictionary,city:Dictionary,source:Dictionary,key:String,target:float)->bool:

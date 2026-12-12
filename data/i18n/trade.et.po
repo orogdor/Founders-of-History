@@ -371,3 +371,9 @@ msgstr "Esimene turg kohalikele peredele"
 
 msgid "The hall needs level ground and a clear entrance."
 msgstr "Raekoda vajab tasast maad ja vaba sissepääsu."
+
+msgid "One order · up to"
+msgstr "Üksiktellimus · kuni"
+
+msgid "Ordered · %s ×%d"
+msgstr "Tellitud · %s ×%d"
