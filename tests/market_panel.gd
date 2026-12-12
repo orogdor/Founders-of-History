@@ -98,6 +98,12 @@ func run()->void:
 	panel.cancel("")
 	panel.cancel("wood")
 	check(city.supplyAgreements.is_empty() and not city.has("preferredImport"),"Cancel each order independently")
+	state.cities[1].c=W.ROAD_RANGE+10
+	panel.choose("grapes")
+	check(not panel.body.find_children("*","Button",true,false).any(func(b):return b.text==panel.tr("Order once")),"A reported surplus without an open route is not offered for sale")
+	check(panel.body.find_children("*","Label",true,false).any(func(l):return l.text.contains("Town 1") or l.text.contains("Town 2")),"The inaccessible supplier is identified")
+	panel.order(state.cities[1],false)
+	check(not city.has("preferredImport") and panel.feedback==panel.tr("No open route to this supplier."),"A closed route cannot be ordered from stale controls")
 	panel.refresh(host,state.cities[1])
 	check(panel.page=="needs" and panel.selected.is_empty(),"No stale order when changing towns")
 	for key:String in W.Needs.DATA.data.goods:

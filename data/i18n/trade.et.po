@@ -377,3 +377,12 @@ msgstr "Üksiktellimus · kuni"
 
 msgid "Ordered · %s ×%d"
 msgstr "Tellitud · %s ×%d"
+
+msgid "Reported surplus · select a good to check routes"
+msgstr "Teadaolev ülejääk · kaubatee kontrollimiseks vali kaup"
+
+msgid "No open route · %s"
+msgstr "Avatud kaubatee puudub · %s"
+
+msgid "Check road access or link the towns with docks. A road leg can span up to %d tiles between stops."
+msgstr "Kontrolli maismaateed või ühenda linnad sadamasildade kaudu. Maismaal võib peatuste vahel olla kuni %d ruutu."

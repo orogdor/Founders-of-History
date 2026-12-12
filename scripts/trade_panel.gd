@@ -198,7 +198,7 @@ func show_offers()->void:
 	if choices.is_empty():
 		no_supply()
 		return
-	note(tr("Available from known suppliers"),true)
+	note(tr("Reported surplus · select a good to check routes"),true)
 	var options:=flow()
 	var names:=choices.keys()
 	names.sort_custom(func(a,b):return choices[a]>choices[b])
@@ -235,10 +235,16 @@ func show_partners()->void:
 		return
 	var count:=0
 	var units:SpinBox
+	var blocked:PackedStringArray=[]
+	var sea:=W.has_sea_activity(host.game)
 	for other:Dictionary in host.game.cities:
 		if not Policy.connected(host.game,city,other):continue
 		var terms:=W.offer(host.game,city,other,selected)
 		if terms.is_empty():continue
+		var legs:Variant=delivery_route(other,sea)
+		if legs==null:
+			blocked.append("%s ×%d"%[other.name,terms.available])
+			continue
 		if count==0:
 			var setup:=flow()
 			var single:=Label.new()
@@ -262,6 +268,8 @@ func show_partners()->void:
 			amount.value_changed.connect(func(value):target=int(value))
 			setup.add_child(amount)
 		note(tr("%s · %d available · %.2f gold each")%[other.name,terms.available,terms.price])
+		var travel:=W.Exchange.trip_cost(W,host.game,city,legs)
+		note(tr("Travel estimate · %d min before unloading.")%ceili(travel.time/60.))
 		if terms.quantity>0:
 			var quote:=note(single_quote(terms))
 			units.value_changed.connect(func(_value):quote.text=single_quote(terms))
@@ -273,12 +281,19 @@ func show_partners()->void:
 		action(row,"parcel",tr("Order once"),order.bind(other,false)).disabled=terms.quantity<=0
 		action(row,"deed",tr("Maintain"),order.bind(other,true))
 		count+=1
-	if count==0:no_supply()
+	if not blocked.is_empty():
+		note(tr("No open route · %s")%", ".join(blocked),true)
+		note(tr("Check road access or link the towns with docks. A road leg can span up to %d tiles between stops.")%W.ROAD_RANGE)
+		action(flow(),"walk",tr("Select a scout"),host.game_hud.dock_menu.open_menu.bind("armies"))
+	elif count==0:no_supply()
+
+func delivery_route(source:Dictionary,sea:bool)->Variant:
+	return W.merchant_route(host.game,source,city,int(city.team),host.merchant_land_path,host.grid if sea else [],host.ensure_sea_distances() if sea else PackedInt32Array())
 
 func order(source:Dictionary,standing:bool)->void:
 	if int(city.team)!=0 or not Policy.connected(host.game,city,source):return
-	var sea:=W.has_sea_activity(host.game)
-	var legs:Variant=W.merchant_route(host.game,source,city,int(city.team),host.merchant_land_path,host.grid if sea else [],host.ensure_sea_distances() if sea else PackedInt32Array())
+	# Access may have changed since the panel was drawn.
+	var legs:Variant=delivery_route(source,W.has_sea_activity(host.game))
 	var accepted:=false
 	if legs==null:
 		feedback=tr("No open route to this supplier.")
