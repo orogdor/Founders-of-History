@@ -73,6 +73,48 @@ func run():
 	var r:Dictionary=host.game.research[0]
 	check(panel.elements.start.visible and not panel.elements.queue.visible,"duplicate initial action")
 	var first:=panel.selected
+	var point:=panel.scroll.get_global_rect().get_center()
+	var wheel:=InputEventMouseButton.new()
+	wheel.button_index=MOUSE_BUTTON_WHEEL_DOWN
+	wheel.pressed=true
+	wheel.position=point
+	Input.parse_input_event(wheel)
+	await settle()
+	check(panel.scroll.scroll_horizontal>0 and panel.scroll.scroll_vertical==0,"wheel must pan horizontally")
+	panel.scroll.scroll_horizontal=0
+	for key:String in panel.card_buttons:
+		var rect:Rect2=panel.card_buttons[key].get_global_rect()
+		if key!=first and panel.scroll.get_global_rect().encloses(rect):
+			point=rect.get_center()+Vector2(rect.size.x*.34,0)
+			break
+	var finger:=InputEventScreenTouch.new()
+	finger.pressed=true
+	finger.position=point
+	Input.parse_input_event(finger)
+	await process_frame
+	for i in 6:
+		var swipe:=InputEventScreenDrag.new()
+		swipe.relative=Vector2(-19,0)
+		swipe.screen_relative=swipe.relative
+		swipe.position=point+swipe.relative*(i+1)
+		Input.parse_input_event(swipe)
+		await process_frame
+	finger.pressed=false
+	finger.position=point-Vector2(114,0)
+	Input.parse_input_event(finger)
+	await settle()
+	check(panel.scroll.scroll_horizontal>0 and panel.selected==first,"horizontal swipe selects a card or fails to pan")
+	panel.choose_age(0)
+	await settle()
+	panel.filter.select(panel.filter_keys.find("timeline"))
+	panel.branch_changed(panel.filter.selected)
+	await settle()
+	await tap(panel.age_buttons[2])
+	check(panel.selected=="iron" and panel.card_buttons.size()==161 and selection_visible(),"jump within timeline")
+	panel.filter.select(0)
+	panel.branch_changed(0)
+	panel.choose_age(0)
+	await settle()
 	await tap(panel.elements.start)
 	check(r.active==first,"start")
 	await tap(panel.elements.pause)

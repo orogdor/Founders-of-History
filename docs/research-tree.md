@@ -4,6 +4,8 @@
 
 Puuduta mängukaardil vasakus ülanurgas uurimuse pilti. Otsing leiab teemasid kõigist ajastutest. Harufilter piirab tulemusi valitud haruga. Filtri „Kohe uuritav” all näeb töid, mida saab kohe alustada.
 
+Tehnoloogiapuu kulgeb vasakult paremale. Hiireratas kerib puud külgsuunas, Shift koos hiirerattaga üles ja alla ning Ctrl koos hiirerattaga muudab suurendust. Puuteekraanil lohista kaarti sõrmega. Filtriga „Kõik ajastud” näeb ühte pikka puud ja ajastunupud viivad selle vastava osa juurde.
+
 * Kaardi valimine avab selgituse. Uurimist alustab eraldi nupp. Pidev joon tähistab eeldust, punktiir valikut. Paremal asuvatel nimedel saab liikuda ka teise ajastusse.
 * Nupp „Uurimistee” näitab valitud teema eeldusi. Lühemal nupul on kirjas „Tee”. Kui piisab ühest alternatiivist, arvestab mäng selle valiku juures allesjäänud teaduspunktidega. Võrdse kulu korral jääb ette andmefailis esimene valik.
 * Uurimisel võib olla üks teema ja ootel neli. Pikema tee puhul täitub korraga ainult vaba osa järjekorrast. Kui tekib vabu kohti, saab samalt kaardilt järgmised sammud lisada. Uurimine ei jätku mängija valitud sammudest kaugemale.

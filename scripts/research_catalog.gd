@@ -228,10 +228,10 @@ func filter_ids(age:int,branch:String,query:String,r:Dictionary)->Array:
 	var ids:=[]
 	for id:String in DATA.data.techs:
 		var t:Dictionary=DATA.data.techs[id]
-		if needle.is_empty() and int(t.age)!=age:continue
+		if branch!="timeline" and needle.is_empty() and int(t.age)!=age:continue
 		if not needle.is_empty() and not words[id].contains(needle):continue
 		if branch=="ready":
 			if id==r.active or id in r.queue or not Rules.tech_block(r,id).is_empty():continue
-		elif not branch.is_empty() and t.branch!=branch:continue
+		elif branch not in ["","timeline"] and t.branch!=branch:continue
 		ids.append(id)
 	return ids

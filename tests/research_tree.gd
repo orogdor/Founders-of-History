@@ -104,7 +104,28 @@ func routes()->void:
 				check(not occupied.has(cell) and pos.x>=0 and pos.y>=0 and pos.x+Layout.NODE_W<=g.width and pos.y+Layout.NODE_H<=g.height,"bad layout "+id)
 				occupied[cell]=true
 			for edge:Dictionary in g.edges:
-				check(g.positions[edge.from].y<g.positions[edge.to].y,"inverted link")
+				check(g.positions[edge.from].x<g.positions[edge.to].x,"inverted link")
+	for rows in [1,2,4,7]:
+		var full:=catalog.filter_ids(0,"timeline","",r)
+		var g:=Layout.layout(DATA.data.techs,full,Catalog.AGE_NAMES,DATA.data.era_ids,rows)
+		check(g.bands.size()==7 and g.positions.size()==DATA.data.techs.size(),"incomplete timeline")
+		var last:=-1.
+		for band:Dictionary in g.bands:
+			check(band.start>last and band.end>band.start,"age order")
+			last=band.end
+		for edge:Dictionary in g.edges:
+			var points:PackedVector2Array=edge.points
+			var direct:=true
+			var clear:=true
+			for i in range(1,points.size()):
+				if points[i-1].x>points[i].x:direct=false
+				for key:String in g.positions:
+					var item:Dictionary=g.positions[key]
+					var box:=Rect2(item.x+1,item.y+1,Layout.NODE_W-2,Layout.NODE_H-2)
+					if box.intersects(Rect2(points[i-1],points[i]-points[i-1]).abs(),true):
+						clear=false
+						break
+			check(direct and clear,"route crosses card or goes backwards "+edge.from+" "+edge.to)
 	check(all.size()==DATA.data.techs.size() and available==78 and branches.size()==8,"unexpected coverage")
 	check(r.known.is_empty() and r.active==null and r.queue.is_empty(),"planning changed game state")
 	for lang in ["en","et"]:

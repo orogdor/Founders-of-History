@@ -28,7 +28,7 @@ var card_progress:Dictionary={}
 var graph:Dictionary={}
 var graph_space:=Control.new()
 var cards:=GraphView.new()
-var scroll:=ScrollContainer.new()
+var scroll:=preload("res://scripts/house_touch_scroll.gd").new()
 var tabs:=ScrollContainer.new()
 var search:=LineEdit.new()
 var filter:=OptionButton.new()
@@ -38,7 +38,6 @@ var bold:=SystemFont.new()
 var zoom_level:=1.
 var update_clock:=0.
 var last_state:=""
-var last_columns:=0
 var portrait:=false
 var compact:=false
 var notice:=""
@@ -47,7 +46,7 @@ var last_contents:=""
 var focus_goal:=""
 var focus_ids:Array=[]
 var built:=false
-var filter_keys:=["","ready"]+Catalog.BRANCHES.keys()
+var filter_keys:=["","ready","timeline"]+Catalog.BRANCHES.keys()
 
 static func box(fill:String,edge:String="",width:=1,radius:=5,padding:=0)->StyleBoxFlat:
 	var s:=StyleBoxFlat.new()
@@ -159,7 +158,7 @@ func _ready()->void:
 	search.text_changed.connect(query_changed)
 	add_child(filter)
 	for key:String in filter_keys:
-		filter.add_item(tr("All branches") if key.is_empty() else tr("Ready now") if key=="ready" else tr(Catalog.BRANCHES[key]))
+		filter.add_item(tr("All branches") if key.is_empty() else tr("Ready now") if key=="ready" else tr("All eras") if key=="timeline" else tr(Catalog.BRANCHES[key]))
 	filter.fit_to_longest_item=false
 	filter.clip_text=true
 	filter.add_theme_font_size_override("font_size",13)
@@ -168,7 +167,7 @@ func _ready()->void:
 	button("focus",tr("Path"),toggle_focus).tooltip_text=tr("Show this topic with the steps needed to reach it.")
 	button("minus","−",zoom.bind(-.1)).tooltip_text=tr("Zoom out")
 	button("plus","+",zoom.bind(.1)).tooltip_text=tr("Zoom in")
-	scroll.gui_input.connect(map_input)
+	scroll.follow_focus=true
 	add_child(scroll)
 	graph_space.mouse_filter=Control.MOUSE_FILTER_PASS
 	scroll.add_child(graph_space)
@@ -197,7 +196,9 @@ func _ready()->void:
 	button("route","",enqueue_route)
 	style_button(elements.route,"d7ad64","ffda84","15212b")
 	built=true
-	resized.connect(layout)
+	resized.connect(func():
+		layout()
+		if visible:scroll_to_selection.call_deferred())
 	layout()
 
 
@@ -325,7 +326,7 @@ func open_screen()->void:
 	scroll.scroll_vertical=0
 	scroll.scroll_horizontal=0
 	notice=""
-	zoom_level=.83 if size.x<900 else 1.
+	zoom_level=.76 if size.x<400 and size.y<740 else .83 if size.x<900 else 1.
 	visible=true
 	layout()
 	scroll_to_selection.call_deferred()
@@ -366,6 +367,12 @@ func toggle_focus()->void:
 	scroll_to_selection.call_deferred()
 
 func choose_age(index:int)->void:
+	if branch=="timeline" and search.text.is_empty():
+		for band:Dictionary in graph.bands:
+			if band.age!=index:continue
+			select_technology(DATA.data.era_ids[index] if index>0 else str(graph.ids[0]))
+			scroll.scroll_horizontal=maxi(0,roundi((band.start-Layout.MARGIN_X)*zoom_level))
+			return
 	focus_goal=""
 	age=index
 	branch=""
@@ -382,15 +389,30 @@ func query_changed(_value:String)->void:
 	notice=""
 	refresh()
 	scroll.scroll_vertical=0
+	scroll.scroll_horizontal=0
+	scroll_to_selection.call_deferred()
 
 func branch_changed(index:int)->void:
 	branch=filter_keys[index]
 	query_changed(search.text)
 
-func map_input(event:InputEvent)->void:
-	if event is InputEventMouseButton and event.pressed and event.ctrl_pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
-		zoom(.1 if event.button_index==MOUSE_BUTTON_WHEEL_UP else -.1)
-		scroll.accept_event()
+# Catch the wheel before a card or ScrollContainer consumes it. Outside
+# the map the mouse wheel must still scroll the detail panel normally.
+func _input(event:InputEvent)->void:
+	if not visible or not event is InputEventMouseButton or not event.pressed:return
+	if event.button_index not in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:return
+	if not scroll.get_global_rect().has_point(event.position):return
+	var direction:=1 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1
+	if event.ctrl_pressed:
+		zoom(-.1*direction)
+	elif event.shift_pressed and scroll.get_v_scroll_bar().max_value>scroll.size.y:
+		scroll.scroll_vertical+=direction*roundi(Layout.NODE_H*zoom_level*.5)
+	elif scroll.get_h_scroll_bar().max_value>scroll.size.x:
+		var amount:=absf(event.factor) if not is_zero_approx(event.factor) else 1.
+		var step:=maxi(1,roundi((Layout.NODE_W+Layout.COL_GAP)*zoom_level*.52*amount))
+		scroll.scroll_horizontal+=direction*step
+	else:return
+	get_viewport().set_input_as_handled()
 
 func zoom(delta:float)->void:
 	zoom_level=clampf(zoom_level+delta,.66,1.3)
@@ -417,16 +439,16 @@ func refresh()->void:
 				break
 			if selected.is_empty() and Research.tech_block(r,key).is_empty():selected=key
 		if selected.is_empty() and not ids.is_empty():selected=ids[0]
-	var fit:float=(scroll.size.x-14)/zoom_level
-	last_columns=clampi(floori((fit-2*Layout.MARGIN_X+Layout.COL_GAP)/(Layout.NODE_W+Layout.COL_GAP)),1,5)
-	graph=Layout.layout(DATA.data.techs,ids,Catalog.AGE_NAMES,DATA.data.era_ids,last_columns)
+	var fit:float=(scroll.size.y-18)/zoom_level
+	var rows:=clampi(floori((fit-Layout.TOP_GAP-Layout.BOTTOM_GAP+Layout.ROW_GAP)/(Layout.NODE_H+Layout.ROW_GAP)),1,7)
+	graph=Layout.layout(DATA.data.techs,ids,Catalog.AGE_NAMES,DATA.data.era_ids,rows)
 	cards.graph=graph
 	cards.custom_minimum_size=Vector2(graph.width,graph.height)
 	cards.size=cards.custom_minimum_size
 	cards.scale=Vector2.ONE*zoom_level
 	graph_space.custom_minimum_size=cards.size*zoom_level
 	graph_space.size=graph_space.custom_minimum_size
-	cards.position.x=maxf(0.,(scroll.size.x-14.-graph_space.size.x)*.5)
+	cards.position=Vector2(maxf(0.,(scroll.size.x-16.-graph_space.size.x)*.5),maxf(0.,(scroll.size.y-16.-graph_space.size.y)*.5))
 	for b:Node in cards.get_children():
 		cards.remove_child(b)
 		b.queue_free()

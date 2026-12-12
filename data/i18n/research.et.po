@@ -626,3 +626,6 @@ msgstr "Eluruume"
 
 msgid "Enclosed courtyard"
 msgstr "Kinnine sisehoov"
+
+msgid "All eras"
+msgstr "Kõik ajastud"
