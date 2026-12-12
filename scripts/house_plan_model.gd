@@ -288,6 +288,7 @@ func rebuild(design: Dictionary,variation:=0) -> void:
   if Furniture.known(type):
    var piece:=Furniture.create(type)
    if type in Furniture.OUTDOORS:piece.set_meta("yard_fitting",true)
+   if item.get("turnAround",false):piece.rotation.y=PI
    piece.position=at
    add_child(piece)
    continue

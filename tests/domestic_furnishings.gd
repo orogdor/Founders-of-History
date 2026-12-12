@@ -74,6 +74,19 @@ func _initialize()->void:
 			var found=model.get_node_or_null("Item_"+kind)
 			check(found!=null and found.position.distance_to(model.local(at))<.001,kind+" saved model")
 		check(n==[0,7,10,12,14,15,16][age],"Period %d offered %d"%[age,n])
+	var narrow:=Period.get_plan("house@2")
+	check("arbor" not in Edit.item_options(narrow) and "arbor" in Edit.item_options(project(2)),"Offer the broad pergola only after extending a narrow courtyard")
+	var hall:=project(4)
+	hall.coveredPassage=[{"x":470,"y":110},{"x":470,"y":400}]
+	check(Edit.item_zone(hall,"linenPress",Vector2(470.,220.)).is_empty(),"Keep the common passage open")
+	var arranged:=[]
+	for fixture:String in ["bed","panelSettle","trestleTable","paintedCoffer","wovenCarpet"]:
+		var next:=Properties.free_place(hall,fixture)
+		if next.is_empty():continue
+		hall.items.append(next)
+		arranged.append(Plan.point(next.point).x)
+	check(arranged.size()>=4 and float(arranged.max())-float(arranged.min())>=140.,"Use both sides of the house")
+	check(Properties.free_place(hall,"reedStool")==Properties.free_place(hall.duplicate(true),"reedStool"),"Stable household layout")
 	check(available.size()==16,"All furnishings accessible")
 	var stock:={}
 	for good:String in Goods.data.material_keys:stock[good]=120.

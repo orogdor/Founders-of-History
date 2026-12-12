@@ -116,7 +116,7 @@ static func item_options(plan:Dictionary)->Array:
  var id:=str(plan.get("id",""))
  var choices:Array=Catalog.data.choices.get(id,[])
  if not Catalog.data.yardExtras.has(id) or not plan.get("yard") is Array:return choices
- if plan.has("lotOrigin") or plan.yard!=preload("res://data/house_default_designs.json").data.get(id,{}).get("yard"):
+ if plan.has("lotOrigin") or plan.yard!=preload("res://scripts/house_period_styles.gd").get_plan(id).get("yard"):
   return choices+Catalog.data.yardExtras[id]
  return choices
 
@@ -167,7 +167,16 @@ static func item_zone(design: Dictionary,type: String,p: Vector2,geometry:Dictio
   if stairs==null and design.get("upper") is Dictionary:stairs=design.upper.get("stairs")
   if stairs is Dictionary and stairs.has("start") and stairs.has("end"):
    if crosses_rect(Plan.point(stairs.start),Plan.point(stairs.end),rect.grow(15.)):return ""
+  var passage:Array=design.get("coveredPassage",[])
+  if type!="wovenCarpet":
+   for i in range(1,passage.size()):
+    if crosses_rect(Plan.point(passage[i-1]),Plan.point(passage[i]),rect.grow(34.)):return ""
   if not all_floor:
+   # The editor and households use the same path drawn by the yard renderer.
+   # Geometry belongs to this one placement search, so route it only once.
+   if not geometry.has("entranceRoutes"):geometry.entranceRoutes=preload("res://scripts/house_domestic_yard.gd").paths(design)
+   for route in geometry.entranceRoutes:
+    if crosses_rect(route.start,route.end,rect.grow(28.)):return ""
    if design.get("lotGate") is Dictionary:
     var gate:=Plan.point(design.lotGate)
     for opening in design.get("openings",[]):

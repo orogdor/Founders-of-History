@@ -177,6 +177,9 @@ func draw_plan_fence(fence: Dictionary) -> void:
 
 func draw_plan_item(item: Dictionary) -> void:
  var type:=str(item.get("type",""));var p:=Plan.point(item.point);var dims:Array=Catalog.data.itemSizes.get(type,[20,20]);var bounds:=Rect2(p-Vector2(float(dims[0]),float(dims[1]))/2,Vector2(float(dims[0]),float(dims[1])))
+ if preload("res://scripts/domestic_furniture.gd").known(type):
+  preload("res://scripts/domestic_symbols.gd").draw(self,type,bounds,item.get("turnAround",false))
+  return
  var radius:=minf(bounds.size.x,bounds.size.y)/2
  if type=="post":draw_circle(p,9,Color("5d3f25"));draw_circle(p,6,Color("9b7046"));return
  if type=="column":draw_circle(p,15,Color("6d6858"));draw_circle(p,12,Color("d6cdb5"));draw_circle(p,7,Color("b3ab95"));return

@@ -131,6 +131,38 @@ static func partition_crosses(rect:Rect2,wall:Dictionary)->bool:
 		if Geometry2D.segment_intersects_segment(a,b,corners[edge],corners[(edge+1)%4])!=null:return true
 	return false
 
+# Try functional positions before the exhaustive fit check. Keep these in
+# room coordinates so rotating or translating the house rotates the layout too.
+static func domestic_positions(plan:Dictionary,kind:String,room:Rect2,size:Vector2,anchors:Array[Vector2],outside:bool)->PackedVector2Array:
+	var points:=PackedVector2Array()
+	var margin:=size*.5+Vector2.ONE*15.
+	var space:=Rect2(room.position+margin,room.size-2.*margin)
+	if not space.has_area():return points
+	var key:=hash([plan.id,plan.get("lotGate",{}),plan.get("siteShape",0),kind])
+	var left:=0. if key%2==0 else 1.
+	var far:=0. if (key>>3)%2==0 else 1.
+	var positions:=[]
+	for center in anchors:
+		var step:=size*.5+Vector2(61.,47.)
+		for offset:Vector2 in [Vector2(0,step.y),Vector2(0,-step.y),Vector2(step.x,0),Vector2(-step.x,0)]:
+			var at:=center+offset
+			if space.has_point(at):points.append(at)
+	if outside:
+		positions=[Vector2(left,.08),Vector2(1.-left,.08),Vector2(.5,.04),Vector2(left,.87),Vector2(1.-left,.87)]
+	elif kind=="writingBureau":
+		for opening:Dictionary in plan.get("openings",[]):
+			if opening.type=="window":points.append(Plan.point(opening.point).clamp(space.position,space.end))
+	elif kind in Fittings.TABLE or kind=="wovenCarpet":
+		positions=[Vector2(.5,.45),Vector2(.31,.53),Vector2(.7,.44),Vector2(.44,.75),Vector2(.6,.25)]
+	elif kind in Fittings.SLEEP:
+		positions=[Vector2(left,far),Vector2(1.-left,far),Vector2(left,1.-far),Vector2(1.-left,1.-far)]
+	elif kind in Fittings.SEAT:
+		positions=[Vector2(.5,far),Vector2(.5,1.-far),Vector2(left,.5),Vector2(1.-left,.5)]
+	else:
+		positions=[Vector2(1.-left,0),Vector2(left,1),Vector2(1.-left,1),Vector2(left,0),Vector2(.5,0),Vector2(.5,1)]
+	for relative:Vector2 in positions:points.append((space.position+relative*space.size).round())
+	return points
+
 static func free_place(plan:Dictionary,item:String)->Dictionary:
 	var yard:bool=item in Furniture.OUTDOORS or item in ["periodYardBench","vegBed","fruitTree","periodGarden","well","saplings","logs","stone","stockShelter"] or plan.get("openSite",false)
 	var geometry:=Plan.plan_geometry(plan)
@@ -163,44 +195,58 @@ static func free_place(plan:Dictionary,item:String)->Dictionary:
 		if poly.size()<3:continue
 		var bounds:=Rect2(poly[0],Vector2.ZERO)
 		for v:Vector2 in poly:bounds=bounds.expand(v)
-		for x in range(ceili(bounds.position.x+size.x*.5),floori(bounds.end.x),24):
-			for y in range(ceili(bounds.position.y+size.y*.5),floori(bounds.end.y),24):
-				var at:=Vector2(x,y)
-				var rect:=Rect2(at-size*.5,size).grow(3.)
-				if stairs is Dictionary and stairs.has("start") and stairs.has("end"):
-					var nearest:=Geometry2D.get_closest_point_to_segment(at,Plan.point(stairs.start),Plan.point(stairs.end))
-					if rect.grow(12.).has_point(nearest):continue
-				var blocked:=false
-				for opening:Dictionary in plan.get("openings",[]):
-					if opening.get("type","")=="door" and rect.grow(26.).has_point(Plan.point(opening.point)):blocked=true;break
+		var domestic:bool=plan.id.begins_with("house@") or Furniture.known(item)
+		var passage:Array=plan.get("coveredPassage",[])
+		var preferred:=domestic_positions(plan,item,bounds,size,anchors,yard) if domestic else PackedVector2Array()
+		var start:=(bounds.position+size*.5).ceil()
+		var span:=(bounds.end.floor()-start)/24.
+		var rows:=maxi(0,ceili(span.y))
+		var cols:=maxi(0,ceili(span.x))
+		for attempt in preferred.size()+rows*cols:
+			var k:=attempt-preferred.size()
+			var at:=preferred[attempt] if k<0 else start+Vector2(floorf(float(k)/rows),k%rows)*24.
+			var rect:=Rect2(at-size*.5,size).grow(3.)
+			if stairs is Dictionary and stairs.has("start") and stairs.has("end"):
+				var nearest:=Geometry2D.get_closest_point_to_segment(at,Plan.point(stairs.start),Plan.point(stairs.end))
+				if rect.grow(12.).has_point(nearest):continue
+			var blocked:=false
+			if domestic and item!="wovenCarpet":
+				for i in range(1,passage.size()):
+					if Edit.crosses_rect(Plan.point(passage[i-1]),Plan.point(passage[i]),rect.grow(34.)):
+						blocked=true
+						break
 				if blocked:continue
-				for obstacle:Rect2 in occupied:
-					if rect.intersects(obstacle):blocked=true;break
-				if not blocked:
-					for wall:Dictionary in plan.get("inner",[]):
-						if partition_crosses(rect,wall):
-							blocked=true;break
-				if blocked:continue
-				if yard and plan.has("lotOrigin"):
-					var corners:=[rect.position,Vector2(rect.end.x,rect.position.y),rect.end,Vector2(rect.position.x,rect.end.y)]
-					if not Geometry2D.clip_polygons(PackedVector2Array(corners),poly).is_empty():continue
-					if floors.any(func(floor_poly):return not Geometry2D.intersect_polygons(PackedVector2Array(corners),floor_poly).is_empty()):continue
-					if plan.get("lotGate") is Dictionary:
-						var gate:=Plan.point(plan.lotGate)
-						var door:=preload("res://scripts/house_free_lot.gd").align_front(plan)
-						if Geometry2D.get_closest_point_to_segment(at,door,gate).distance_to(at)<size.length()*.5+18.:continue
-				if yard and floors.any(func(floor_poly):return Geometry2D.is_point_in_polygon(at,floor_poly)):continue
-				var zone:=Edit.item_zone(plan,item,at,geometry)
-				if (yard and zone in ["yard","site"]) or (not yard and zone=="house"):
-					var fixture:={"type":item,"point":Plan.dict_point(at)}
-					if anchors.is_empty():return fixture
-					for anchor:Vector2 in anchors:
-						var distance:=anchor.distance_squared_to(at)
-						if distance<best_distance:
-							best=fixture
-							best_distance=distance
-					valid+=1
-					if valid>=12:return best
+			for opening:Dictionary in plan.get("openings",[]):
+				if opening.get("type","")=="door" and rect.grow(26.).has_point(Plan.point(opening.point)):blocked=true;break
+			if blocked:continue
+			for obstacle:Rect2 in occupied:
+				if rect.intersects(obstacle):blocked=true;break
+			if not blocked:
+				for wall:Dictionary in plan.get("inner",[]):
+					if partition_crosses(rect,wall):
+						blocked=true;break
+			if blocked:continue
+			if yard and plan.has("lotOrigin"):
+				var corners:=[rect.position,Vector2(rect.end.x,rect.position.y),rect.end,Vector2(rect.position.x,rect.end.y)]
+				if not Geometry2D.clip_polygons(PackedVector2Array(corners),poly).is_empty():continue
+				if floors.any(func(floor_poly):return not Geometry2D.intersect_polygons(PackedVector2Array(corners),floor_poly).is_empty()):continue
+				if plan.get("lotGate") is Dictionary:
+					var gate:=Plan.point(plan.lotGate)
+					var door:=preload("res://scripts/house_free_lot.gd").align_front(plan)
+					if Geometry2D.get_closest_point_to_segment(at,door,gate).distance_to(at)<size.length()*.5+18.:continue
+			if yard and floors.any(func(floor_poly):return Geometry2D.is_point_in_polygon(at,floor_poly)):continue
+			var zone:=Edit.item_zone(plan,item,at,geometry)
+			if (yard and zone in ["yard","site"]) or (not yard and zone=="house"):
+				var fixture:={"type":item,"point":Plan.dict_point(at)}
+				if Furniture.known(item) and at.y>bounds.get_center().y:fixture.turnAround=true
+				if anchors.is_empty() or attempt<preferred.size():return fixture
+				for anchor:Vector2 in anchors:
+					var distance:=anchor.distance_squared_to(at)
+					if distance<best_distance:
+						best=fixture
+						best_distance=distance
+				valid+=1
+				if valid>=12:return best
 	return best
 
 static func yard_fence(plan:Dictionary)->Dictionary:

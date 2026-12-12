@@ -484,7 +484,9 @@ func select_category(id: String) -> void:
 
 func refresh_furnishings(saved:Dictionary)->void:
  item_choices.clear()
+ var extras:Array=Catalog.data.yardExtras.get(str(saved.get("id","")),[])
  for kind in preload("res://scripts/house_plan_edit.gd").item_options(saved):
+  if kind in extras and preload("res://scripts/city_properties.gd").free_place(saved,kind).is_empty():continue
   if saved.get("upperLevel",false) and kind in preload("res://scripts/domestic_furniture.gd").OUTDOORS:continue
   if Catalog.data.items.has(kind):item_choices.add_item(tr(str(ITEM_LABELS.get(kind,Catalog.data.items[kind][0]))));item_choices.set_item_metadata(item_choices.item_count-1,kind)
  if item_choices.item_count>0:canvas.item_type=item_choices.get_item_metadata(0)
