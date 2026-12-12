@@ -168,6 +168,7 @@ func _ready()->void:
 	button("minus","−",zoom.bind(-.1)).tooltip_text=tr("Zoom out")
 	button("plus","+",zoom.bind(.1)).tooltip_text=tr("Zoom in")
 	scroll.follow_focus=true
+	scroll.get_h_scroll_bar().value_changed.connect(func(_value:float):cards.queue_redraw())
 	add_child(scroll)
 	graph_space.mouse_filter=Control.MOUSE_FILTER_PASS
 	scroll.add_child(graph_space)
@@ -448,6 +449,11 @@ func refresh()->void:
 	cards.scale=Vector2.ONE*zoom_level
 	graph_space.custom_minimum_size=cards.size*zoom_level
 	graph_space.size=graph_space.custom_minimum_size
+	# Recompute the container minimum even when replacing a scrolled age
+	# with the timeline and jumping to another age within the same frame.
+	scroll.update_minimum_size()
+	scroll.queue_sort()
+	cards.viewport_scroll=scroll
 	cards.position=Vector2(maxf(0.,(scroll.size.x-16.-graph_space.size.x)*.5),maxf(0.,(scroll.size.y-16.-graph_space.size.y)*.5))
 	for b:Node in cards.get_children():
 		cards.remove_child(b)

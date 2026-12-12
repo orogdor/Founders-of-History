@@ -9,7 +9,7 @@ const COL_GAP:=50.
 const ROW_GAP:=28.
 const MARGIN_X:=20.
 const TOP_GAP:=46.
-const BOTTOM_GAP:=16.
+const BOTTOM_GAP:=24.
 const ERA_GAP:=32.
 
 static func predecessors(techs: Dictionary,id: String,shown: Dictionary,era_ids: Array) -> Array:
