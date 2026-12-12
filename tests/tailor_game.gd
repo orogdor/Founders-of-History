@@ -6,7 +6,7 @@ const Tailor=preload("res://scripts/tailor_outfits.gd")
 const Research=preload("res://scripts/research_rules.gd")
 func _initialize():call_deferred("run")
 func run():
-	var a:=OS.get_cmdline_user_args();var out:=a[0];var era:=int(a[1]) if a.size()>1 else 1;var seed_text:=a[2] if a.size()>2 else "4242"
+	var a:=OS.get_cmdline_user_args();var out:=a[0] if not a.is_empty() else "";var era:=int(a[1]) if a.size()>1 else 1;var seed_text:=a[2] if a.size()>2 else "4242"
 	var scene=load("res://main.tscn").instantiate();root.add_child(scene);current_scene=scene
 	await process_frame
 	var menu=scene.game_hud.game_menu;menu.open_menu();menu.seed.text=seed_text;menu.difficulty.select(1);menu.start_new()
@@ -80,6 +80,6 @@ func run():
 		if resident.has_meta("human_hc") and str(resident.get_node("Body").get_meta("hc_outfit","")).contains("\"custom\":true"):dressed+=1
 	print("linlasi ",people," uutes riietes ",dressed)
 	assert(dressed>0,"linlased peavad kandma väljaantud rätsepariideid")
-	if DisplayServer.get_name()!="headless":root.get_texture().get_image().save_png(out)
+	if not out.is_empty() and DisplayServer.get_name()!="headless":root.get_texture().get_image().save_png(out)
 	print("TAILOR_GAME_OK ",out)
 	quit()

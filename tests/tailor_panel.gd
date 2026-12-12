@@ -7,9 +7,11 @@ const Clothes=preload("res://scripts/clothing_economy.gd")
 const Humans=preload("res://scripts/human_factory.gd")
 var out:=""
 func _initialize():
-	out=OS.get_cmdline_user_args()[0];call_deferred("run")
+	call_deferred("run")
 func run():
-	var era:=int(OS.get_cmdline_user_args()[1])
+	var args:=OS.get_cmdline_user_args()
+	if not args.is_empty():out=args[0]
+	var era:=int(args[1]) if args.size()>1 else 1
 	var layer:=CanvasLayer.new();root.add_child(layer)
 	var panel:=TailorPanel.new();layer.add_child(panel)
 	assert(panel.open_tailor(era,{}),"Paneel peab avanema")
@@ -26,7 +28,7 @@ func run():
 	f.wear=0.4
 	panel.refresh_person();panel.rebuild_side()
 	for i in 20:await process_frame
-	if DisplayServer.get_name()!="headless":root.get_texture().get_image().save_png(out)
+	if not out.is_empty() and DisplayServer.get_name()!="headless":root.get_texture().get_image().save_png(out)
 	panel.accept()
 	assert(got.size()==1 and got[0].has(Tailor.key_of(era,"male")) and got[0].has(Tailor.key_of(era,"female")),"Salvestus peab andma mõlema soo kujunduse")
 	# Saving the design is free. The player model changes only after a paid lot.

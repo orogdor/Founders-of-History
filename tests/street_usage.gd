@@ -9,20 +9,35 @@ func _initialize() -> void:call_deferred("run")
 
 func run() -> void:
 	var a:=OS.get_cmdline_user_args()
+	if a.is_empty():
+		printerr("Usage: godot --headless -s tests/street_usage.gd -- <save.json> [seconds]")
+		quit(2)
+		return
 	var seconds:=float(a[1]) if a.size()>1 else 60.0
 	var scene=load("res://main.tscn").instantiate();root.add_child(scene);current_scene=scene
 	await process_frame
 	scene.load_partial(a[0])
 	var started:=Time.get_ticks_msec()
 	while scene.generation_thread!=null or not scene.pending_load.is_empty():
-		if Time.get_ticks_msec()-started>400000:break
+		if Time.get_ticks_msec()-started>400000:
+			push_error("Street usage test timed out while loading the save")
+			quit(1)
+			return
 		await process_frame
+	if scene.game.is_empty():
+		push_error("Street usage test could not load "+a[0])
+		quit(1)
+		return
 	for f in 20:await process_frame
 	scene.game_hud.game_menu.close_menu()
 	scene.set_process(false);scene.paused=false
 	var mine:=-1
 	for i in scene.game.cities.size():
 		if int(scene.game.cities[i].team)==0:mine=i;break
+	if mine<0:
+		push_error("The save has no player city to measure")
+		quit(1)
+		return
 	var city: Dictionary=scene.game.cities[mine]
 	scene.active_city_index=mine;scene.player=Vector2i(int(city.c),int(city.r))
 	scene.toggle_detail()
