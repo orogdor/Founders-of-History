@@ -54,9 +54,16 @@ static func reserves_needed_foundation(state: Dictionary,city: Dictionary,type: 
  var cost: Dictionary=quoted if not quoted.is_empty() else Economy.DATA.data.buildings.get(type,{}).get("cost",{})
  if type in ["mason","barracks"] and int(state.ages[team])>=1 and float(realm.pop)>=11 and houses>=4 and market and Needs.food_total(stock)>=float(realm.pop)*3 and float(stock.get("water",0))>=float(realm.pop)*1.5 and float(stock.get("wood",0))-float(cost.get("wood",0))>=23 and float(stock.get("stone",0))-float(cost.get("stone",0))>=18:return false
  if type=="market" and int(state.ages[team])>=1 and float(realm.pop)>=6 and not any_market and Needs.food_total(stock)>=float(realm.pop)*2.5 and float(stock.get("water",0))>=float(realm.pop)*1.3 and float(stock.get("wood",0))-float(cost.get("wood",0))>=18 and float(stock.get("stone",0))-float(cost.get("stone",0))>=12:return false
+ # A missing industrial import must not block an unrelated workshop.
+ # Established towns can put daily supply before their next industrial
+ # expansion, but still reserve the material for housing and basic jobs.
+ var supply:bool=type in Growth.LOCAL_SUPPLY or type in ["market","cellar"]
+ var established:bool=houses>=4 and float(realm.pop)>=18 and int(state.ages[team])>=1
+ var working_stock:bool=float(stock.get("wood",0))-float(cost.get("wood",0))>=8. and float(stock.get("stone",0))-float(cost.get("stone",0))>=5.
  for need in missing:
+  if established and supply and working_stock and (need in ["mine","coal","smelter"] or need in Growth.EDUCATION):continue
   for key in Economy.DATA.data.buildings[need].cost:
-   if float(stock.get(key,0))-float(cost.get(key,0))<float(Economy.DATA.data.buildings[need].cost[key]):return true
+   if float(cost.get(key,0))>0. and float(stock.get(key,0))-float(cost[key])<float(Economy.DATA.data.buildings[need].cost[key]):return true
  return false
 
 static func resource_priorities(state: Dictionary,team: int,city: Dictionary) -> Array:
@@ -153,7 +160,7 @@ func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Ar
   var d: Dictionary=BuildData.data.good_buildings[type]
   if d.get("deposit")!=null:resource_types[d.deposit]=type
  var shops:=Economy.ready(city.economy,team,"market") or Economy.ready(city.economy,team,"trading_post")
- if age>=1 and pop>=10 and Needs.food_total(stock)>=pop*1.2 and shops:
+ if age>=1 and pop>=10 and Needs.food_total(stock)>=pop*.6 and shops:
   var needs:=Needs.calculate(city,age)
   if needs.fabrics.size()<int(needs.need.fabric):
    add_candidate("tannery",216 if float(stock.get("raw_hide",0))>=4 else 193,TranslationServer.translate("Households need clothing materials"))

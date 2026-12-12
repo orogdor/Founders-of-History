@@ -81,7 +81,7 @@ static func can_develop(type:String,city:Dictionary,foundation:Array=[],priority
 		# but that does not give industrial recipes free stored water.
 		var nearby:bool=city.get("waterFetchV267",false) and not city.get("waterFetchFarV280",false)
 		if type not in LOCAL_SUPPLY or (water<pop*1.3 and not nearby) or realm.get("waterShortage",false):return false
-		if food<pop*1.2 or realm.get("foodShortage",false):return false
+		if food<pop*.6 or realm.get("foodShortage",false):return false
 	if type in EDUCATION:
 		var existing:=0
 		for b:Dictionary in buildings:

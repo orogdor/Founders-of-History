@@ -56,6 +56,14 @@ func run()->void:
 	riverside.waterFetchFarV280=false
 	riverside.economy.realms[0].foodShortage=true
 	check(not Growth.can_develop("tannery",riverside),"Town remedies actual food shortages first")
+	var established:=town.duplicate(true)
+	for n in 4:established.economy.buildings.append(building("house"))
+	var reserves:Dictionary=established.economy.realms[0].resources
+	reserves.wood=36.;reserves.stone=20.
+	check(not Planner.reserves_needed_foundation(state,established,"tannery",["mine","coal"]),"Supply jobs can precede additional heavy industry with enough working materials left")
+	check(Planner.reserves_needed_foundation(state,established,"tannery",["lumber"]),"Market investments must not exhaust the timber for essential workplaces")
+	reserves.wood=0.
+	check(not Planner.reserves_needed_foundation(state,established,"tannery",["lumber"],{"clay":10.}),"An unavailable material cannot block a project which uses none of it")
 	var understaffed:=building("hunter");understaffed.assigned=0.
 	check(not Growth.source_staffed("hunter",[understaffed]),"Shortage caused by unstaffed existing production does not request a duplicate")
 	understaffed.assigned=10.
