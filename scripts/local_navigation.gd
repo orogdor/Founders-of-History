@@ -22,6 +22,27 @@ var trail_world: Dictionary={}
 var access_components:=PackedInt32Array()
 var revision:=0
 var herd_fences: Dictionary={}
+# The path grid stores cell centres. When people step aside at a doorway,
+# also check fractional positions against nearby rotated rooms.
+const ROOM_BUCKET:=8.
+var room_polygons:Dictionary={}
+
+func standing_space(at:Vector2)->bool:
+	if not is_open(at.x,at.y):return false
+	if room_polygons.is_empty():return true
+	var key:=Vector2i((at/ROOM_BUCKET).floor())
+	if not room_polygons.has(key):return true
+	for room:Dictionary in room_polygons[key]:
+		if not room.bounds.has_point(at) or not Geometry2D.is_point_in_polygon(at,room.poly):continue
+		var passage:PackedVector2Array=room.passage
+		var through:=false
+		for i in range(1,passage.size()):
+			if at.distance_squared_to(Geometry2D.get_closest_point_to_segment(at,passage[i-1],passage[i]))<=.75:
+				through=true
+				break
+		if not through:return false
+	return true
+
 
 func bind_world(world: Dictionary) -> void:
 	trail_world=world
@@ -376,6 +397,12 @@ func paint_courtyard_rooms(building:Dictionary,passage_cells:Dictionary)->void:
 		for poly:PackedVector2Array in Geometry2D.offset_polygon(footprint,.28):
 			var box:=Rect2(poly[0],Vector2.ZERO)
 			for vertex:Vector2 in poly:box=box.expand(vertex)
+			var room_data:={"bounds":box,"poly":poly,"passage":path}
+			for row in range(floori(box.position.y/ROOM_BUCKET),floori(box.end.y/ROOM_BUCKET)+1):
+				for col in range(floori(box.position.x/ROOM_BUCKET),floori(box.end.x/ROOM_BUCKET)+1):
+					var bucket:=Vector2i(col,row)
+					if not room_polygons.has(bucket):room_polygons[bucket]=[]
+					room_polygons[bucket].append(room_data)
 			for z in range(ceili(box.position.y),floori(box.end.y)+1):
 				for x in range(ceili(box.position.x),floori(box.end.x)+1):
 					var cell:=index(x,z)
@@ -392,6 +419,7 @@ func rebuild(buildings: Array,resources: Array) -> void:
 	access_components=PackedInt32Array()
 	mask=base.duplicate()
 	herd_fences.clear()
+	room_polygons.clear()
 	var shared:=preload("res://scripts/shared_yard_walls.gd").effective(buildings)
 	for building_index in buildings.size():
 		var b:Dictionary=buildings[building_index]

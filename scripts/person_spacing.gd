@@ -18,7 +18,9 @@ func reserve(point: Vector2) -> Vector2:
 	return point
 
 func claim(origin: Vector2, key: String, previous: Vector2, nav, neighbors = null) -> Vector2:
-	if (nav==null or nav.is_open(origin.x,origin.y)) and available(origin) and (neighbors == null or neighbors.available(origin)):
+	var precise:=nav is LocalNavigation
+	var open:bool=nav==null or (nav.standing_space(origin) if precise else nav.is_open(origin.x,origin.y))
+	if open and available(origin) and (neighbors == null or neighbors.available(origin)):
 		return reserve(origin)
 	var start := posmod(key.hash(),24) * TAU / 24.0
 	for ring in range(0,7):
@@ -28,7 +30,10 @@ func claim(origin: Vector2, key: String, previous: Vector2, nav, neighbors = nul
 			if ring==0 and candidate.is_equal_approx(origin): continue
 			if not available(candidate) or (neighbors!=null and not neighbors.available(candidate)): continue
 			if nav!=null:
-				if not nav.is_open(candidate.x,candidate.y): continue
+				if not (nav.standing_space(candidate) if precise else nav.is_open(candidate.x,candidate.y)): continue
 				if nav.is_open(origin.x,origin.y) and not nav.clear_line({"x":origin.x,"z":origin.y},{"x":candidate.x,"z":candidate.y}): continue
 			return reserve(candidate)
+	if precise and not open:
+		var nearest:Variant=nav.nearest({"x":origin.x,"z":origin.y})
+		if nearest!=null:return reserve(Vector2(nearest.x,nearest.z))
 	return reserve(origin)

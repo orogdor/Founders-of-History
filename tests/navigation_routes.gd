@@ -6,6 +6,27 @@ const River = preload("res://scripts/river_navigation.gd")
 const Grid = preload("res://scripts/campaign_grid.gd")
 
 func _initialize() -> void:
+	# A fractional point may lie inside the wall even if its nearest grid
+	# centre is open. Keep the centre traversable, including covered alleys.
+	var street:=Navigation.new(-12,-12,24,24,func(_x,_z):return true)
+	var design:={"id":"house@1","streetLineV1":true,"modelOrigin":{"x":0,"y":0},
+		"rooms":[{"type":"rect","a":{"x":0,"y":0},"b":{"x":300,"y":300}}]}
+	var fit:Dictionary=preload("res://data/building_fits.json").data[design.id]
+	var facade:={"type":"house","x":.36-float(fit.offset[0]),"z":-1.-float(fit.offset[2]),"houseDesignV354":design}
+	street.rebuild([facade],[])
+	var against:=Vector2(.44,0.)
+	if not street.is_open(against.x,against.y) or street.standing_space(against):
+		fail("A person stepping aside cannot enter a room between navigation cells")
+		return
+	var spacing:=preload("res://scripts/person_spacing.gd").new()
+	spacing.reserve(Vector2.ZERO)
+	if not street.standing_space(spacing.claim(Vector2.ZERO,"lumber",against,street)):
+		fail("Crowded doorstep offsets must remain outside the room")
+		return
+	street.rebuild([],[])
+	if not street.standing_space(against):
+		fail("Removing the house must clear the old standing constraints")
+		return
 	var gap := Navigation.new(0, 0, 6, 6, func(x, z):return x != 1 or z == 2)
 	var path: Variant = gap.route({"x":0, "z":0}, {"x":2, "z":0}, false)
 	if path == null or not is_equal_approx(cost(path, gap, false), 6.0):
