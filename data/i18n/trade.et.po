@@ -320,3 +320,6 @@ msgstr "Üle reservi jäävast kullast ostuks ei jätku."
 
 msgid "Entry duty at origin · %.1f%% of cargo. Further stops may charge duties."
 msgstr "Lähtelinna toll · %.1f%% kaubast. Vahepeatustes võib lisanduda toll."
+
+msgid "Returning a blocked delivery"
+msgstr "Viib takerdunud koorma tagasi"

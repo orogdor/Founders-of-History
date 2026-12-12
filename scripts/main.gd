@@ -1521,6 +1521,24 @@ func merchant_land_path(from: Dictionary,to: Dictionary,team: int) -> Variant:
 	merchant_path_cache[key]={"found":true,"path":path}
 	return path.duplicate(true)
 
+# A caravan can leave home territory. Local workers can instantiate and
+# enter only their town's districts, even if a shorter world path exists.
+func district_land_path(origin:Dictionary,goal:Dictionary,team:int,parent:Dictionary)->Variant:
+	var path:Variant=merchant_land_path(origin,goal,team)
+	if path==null or path.is_empty():return path
+	var territory:Dictionary=territory_allocation.get("territory",{})
+	var can_enter:=func(tile:Vector2i)->bool:
+		if DistrictContexts.existing(parent,tile)!=null:return true
+		return int(territory.get(DistrictContexts.key(tile),{}).get("id",-1))==int(parent.id)
+	if path.all(func(step):return can_enter.call(Vector2i(step.c,step.r))):return path
+	# Search only within the local territory. Neither surveying the route nor
+	# changing it creates districts or grants access to other towns.
+	var cells:Variant=Grid.find_path(grid,Vector2i(origin.c,origin.r),Vector2i(goal.c,goal.r),func(cell,tile):return can_enter.call(tile) and Geography.traversable_cell(cell,tile))
+	if cells==null:return null
+	var detour:=[]
+	for cell in cells:detour.append({"c":cell.x,"r":cell.y})
+	return detour
+
 # Only suspend building deliveries when an ordinary land route returns as
 # the water recedes. A permanent island needs a separate transport service.
 func construction_flood_wait(start_ctx:Dictionary,goal_ctx:Dictionary)->bool:
@@ -3259,7 +3277,7 @@ func _process(delta: float) -> void:
 			if city.get("districts",{}).is_empty():build_event=Builder.tick(game,city,nav,production_dt,runtime.builder_navs)
 			else:
 				var parent:Dictionary=city
-				build_event=DistrictBuilders.tick(game,city,production_dt,func(tile):return district_context_at(parent,tile,true),district_nav_for,merchant_land_path,construction_flood_wait if ford_flood_active or city.get("hadFloodedWork",false) else Callable())
+				build_event=DistrictBuilders.tick(game,city,production_dt,func(tile):return district_context_at(parent,tile,true),district_nav_for,district_land_path.bind(parent),construction_flood_wait if ford_flood_active or city.get("hadFloodedWork",false) else Callable())
 				for finished in build_event.get("district_completed",[]):
 					var updated:Dictionary=finished.ctx;ensure_city_runtime(updated).nav.rebuild(updated.economy.buildings,updated.world.resources)
 					if finished.building.get("type","")=="bridge" and finished.building.get("ready",false):activate_city_bridge(updated)
@@ -3290,7 +3308,7 @@ func _process(delta: float) -> void:
 					if detail_mode and can_build_on_detail():
 						var shown:=current_build_context()
 						if int(shown.get("id",-1))==int(city.id):redress_city_people(shown,int(game.ages[city.team]))
-			runtime.market.tick(game,city,city_delta,func(tile):return district_context_at(city,tile,true),district_nav_for,merchant_land_path)
+			runtime.market.tick(game,city,city_delta,func(tile):return district_context_at(city,tile,true),district_nav_for,district_land_path.bind(city))
 			TownStreets.tick(city,city_delta,ensure_city_runtime,elapsed)
 			if int(city.team)==0 and int(city.get("townMilestone",0))<2 and elapsed>=float(runtime.get("nextTownMilestone",0.)):
 				runtime.nextTownMilestone=elapsed+30.
@@ -3298,7 +3316,7 @@ func _process(delta: float) -> void:
 				if not achievement.is_empty():update_status(achievement)
 			if int(game.get("visionRevision",0))!=previous_vision:refresh_fog()
 			if changed and detail_mode and active:detail_root.sync_removed_resources(city.world.resources,elapsed,city.economy.buildings)
-			var trained: Dictionary=training.tick(game,city,nav,basic_dt,finish_ship_job,func(tile):return district_context_at(city,tile,true),district_nav_for,merchant_land_path)
+			var trained: Dictionary=training.tick(game,city,nav,basic_dt,finish_ship_job,func(tile):return district_context_at(city,tile,true),district_nav_for,district_land_path.bind(city))
 			if trained.has("completed") and active:update_status("Väljaõpe valmis: "+str(Economy.DATA.data.troops[trained.completed].name))
 			if trained.has("completedShip") and active:update_status("Laev valmis: "+str(Naval.SHIPS.data[trained.completedShip].name))
 			if detail_mode and active:
@@ -6320,12 +6338,19 @@ func ai_field_site(city: Dictionary,runtime: Dictionary,farm: Variant=null,paren
 		x+=12
 	points.sort_custom(func(a,b):return a.distance<b.distance if a.distance!=b.distance else (a.z<b.z if a.z!=b.z else a.x<b.x))
 	var passable=func(px,pz):return AIStoneDefenses.terrain_open(runtime.nav,px,pz)
+	# Dry land on the opposite bank may be separated from the farm by an
+	# unbridged river. Workers and construction carts need an approach.
+	var nav:LocalNavigation=runtime.nav
+	var start:Variant=nav.nearest(LocalNav.door(home)) if home.has("type") else null
+	if start==null:return null
 	for p in points:
 		if OuterRingSurvey.blocks_future_wall(parent,Vector2(p.x,p.z),"field",Vector2((int(city.c)-int(parent.c))*225.0,(int(city.r)-int(parent.r))*195.0)):continue
 		var global_field:Dictionary=p.duplicate();global_field.x=float(p.x)+(int(city.c)-int(parent.c))*225.0;global_field.z=float(p.z)+(int(city.r)-int(parent.r))*195.0;global_field.type="field"
 		if not CityLayout.placement_error(layout,global_field).is_empty():continue
 		if HouseSites.overlaps_private(p.merged({"type":"field"}),sample.economy.buildings):continue
 		if not FarmingRules.validate(sample,p,passable).is_empty():continue
+		var field_entry:Variant=nav.nearest(LocalNav.door(p.merged({"type":"field"})),2)
+		if field_entry==null or not nav.reachable(start,field_entry):continue
 		var lo:=INF;var hi:=-INF
 		for dx in range(-24,25,4):
 			for dz in range(-16,17,4):

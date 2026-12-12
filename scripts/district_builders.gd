@@ -165,6 +165,53 @@ static func return_masonry_cart(parent:Dictionary,w:Dictionary,dt:float,nav_for:
   w.job=w.returnForMasonry;w.erase("returnForMasonry")
  return true
 
+# A remote site can become unreachable after a border or street changes.
+# Keep the order and all reserved materials. When other jobs are available,
+# a stranded carrier returns to the hall before taking another assignment.
+static func defer_blocked(parent:Dictionary,jobs:Array,now:float,dt:float)->Array:
+ if jobs.size()<2:return jobs
+ var deferred:Dictionary={}
+ for worker:Dictionary in parent.builderAgents:
+  if worker.get("recallLoad",false):continue
+  if worker.get("status","") not in ["Ootab läbipääsu","Ehitusplatsile puudub tee","Puudub ligipääsetav ladu"]:
+   worker.erase("deliveryWait")
+   continue
+  worker.deliveryWait=float(worker.get("deliveryWait",0))+dt
+  if worker.deliveryWait<12.:continue
+  var key:=str(worker.get("materialJob" if float(worker.get("materialLoad",0))>0 else "job",""))
+  for task:Dictionary in jobs:
+   if BuilderSim.site_key(task.ctx,int(task.index),task.has("owner"))!=key:continue
+   if is_same(task.ctx,parent) and worker.status!="Puudub ligipääsetav ladu":continue
+   task.building.deliveryRetryAfter=now+300.
+   worker.erase("deliveryWait")
+   if float(worker.get("materialLoad",0))>0.:worker.recallLoad=true
+   else:worker.job=null
+   break
+ var available:=[]
+ for task:Dictionary in jobs:
+  var b:Dictionary=task.building
+  if float(b.get("deliveryRetryAfter",0))>now:
+   deferred[BuilderSim.site_key(task.ctx,int(task.index),task.has("owner"))]=true
+   continue
+  b.erase("deliveryRetryAfter")
+  available.append(task)
+ if available.is_empty() or deferred.is_empty():return jobs
+ # Do not silently switch a second loaded carrier to a different site.
+ for worker:Dictionary in parent.builderAgents:
+  if float(worker.get("materialLoad",0))>0. and deferred.has(str(worker.get("materialJob",""))):worker.recallLoad=true
+ return available
+
+static func return_load(state:Dictionary,parent:Dictionary,hall:Dictionary,worker:Dictionary,dt:float,context_at:Callable,nav_for:Callable,path_for:Callable)->void:
+ worker.status=TranslationServer.translate("Returning a blocked delivery")
+ if not travel(state,worker,parent,dt,context_at,nav_for,path_for,Nav.door(hall),hall):return
+ var nav:LocalNavigation=nav_for.call(parent,worker)
+ var bay:Variant=nav.loading_bay(hall,worker)
+ if bay==null or not nav.move(worker,bay,dt,3.,true):return
+ # Like masonry returns, the load has not yet reduced materialsRemaining.
+ worker.materialLoad=0.;worker.carried=0.;worker.materialDepot=null;worker.materialJob=null;worker.job=null
+ worker.erase("recallLoad")
+ worker.erase("deliveryWait")
+
 static func tick(state: Dictionary,parent: Dictionary,dt: float,context_at: Callable,nav_for: Callable,path_for: Callable,flood_wait:Callable=Callable()) -> Dictionary:
  dt=Shifts.construction_time(parent,float(state.get("time",0)),dt)
  if dt<=0:return {}
@@ -191,10 +238,15 @@ static func tick(state: Dictionary,parent: Dictionary,dt: float,context_at: Call
   parent.nextLocalCrewCheck=float(state.get("time",0))+30.
   local_masonry_shift(parent,jobs,count)
  var completed:=[]
+ jobs=defer_blocked(parent,jobs,float(state.get("time",0)),dt)
  var assignments:=schedule(parent,jobs,parent.builderAgents,count,flood_wait,path_for)
  for i in parent.builderAgents.size():
   var worker:Dictionary=parent.builderAgents[i];worker.team=parent.team;worker.moving=false;worker.working=false;worker.action=null;worker.visible=true
   var share:=clampf(assigned-i,0,1) if i<count else 0.
+  if share>0 and worker.get("recallLoad",false):
+   return_load(state,parent,hall,worker,dt,context_at,nav_for,path_for)
+   attach(parent,worker,context_at)
+   continue
   if share<=0 or jobs.is_empty():
    if jobs.is_empty():worker.materialLoad=0.0;worker.carried=0.0
    elif float(worker.get("materialLoad",0))>0.:
