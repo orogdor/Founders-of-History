@@ -180,21 +180,23 @@ static func storage_used(stock: Dictionary,key: String) -> float:
 	var total:=0.0
 	for food in Economy.DATA.data.food_keys:total+=float(stock.get(food,0))
 	return total
-static func merchant_route(state: Dictionary,from: Dictionary,to: Dictionary,team: int,find_path: Callable,cells: Array=[],distances: PackedInt32Array=PackedInt32Array()) -> Variant:
+static func merchant_route(state: Dictionary,from: Dictionary,to: Dictionary,team: int,find_path: Callable,cells: Array=[],distances: PackedInt32Array=PackedInt32Array(),category:="visitor") -> Variant:
 	var stops: Array=[]
 	for endpoint:Dictionary in [from,to]:
 		if endpoint.get("villageStop",false) or endpoint.get("temporaryStop",false):
-			stops.append({"id":"city:"+str(int(endpoint.id)),"cityId":endpoint.id,"team":endpoint.team,"c":endpoint.c,"r":endpoint.r,"port":false})
+			stops.append({"id":"city:"+str(int(endpoint.id)),"cityId":endpoint.id,"team":endpoint.team,"c":endpoint.c,"r":endpoint.r,"port":false,"restSeconds":CAMP_TIME,"tariff":0.})
 	for city in state.cities:
 		if city.get("tradeDisabled",false) or not Diplomacy.merchant_access(state,team,city):continue
-		stops.append({"id":"city:"+str(int(city.id)),"cityId":city.id,"team":city.team,"c":city.c,"r":city.r,"port":false,"tariff":Taxes.rate(city,"visitor")*20.})
+		var rest:=INN_REST if lodging(city) else CAMP_TIME
+		var tariff:=Taxes.rate(city,category)*20.
+		stops.append({"id":"city:"+str(int(city.id)),"cityId":city.id,"team":city.team,"c":city.c,"r":city.r,"port":false,"restSeconds":rest,"tariff":tariff})
 		if not cells.is_empty() and distances.size()==cells.size():
 			var contexts: Array=[city];contexts.append_array(city.get("districts",{}).values())
 			for context in contexts:
 				var dock:=Ports.landing(context)
 				if dock.is_empty():continue
 				var exit: Variant=Naval.harbor_exit(cells,distances,state.research[team].known,Vector2i(int(context.c),int(context.r)))
-				if exit!=null:stops.append({"id":"port:%d:%d:%d" % [int(city.id),int(context.c),int(context.r)],"cityId":city.id,"team":city.team,"c":context.c,"r":context.r,"port":true,"exit":exit,"tariff":Taxes.rate(city,"visitor")*20. if dock.get("harborOffice",false) else 0.})
+				if exit!=null:stops.append({"id":"port:%d:%d:%d" % [int(city.id),int(context.c),int(context.r)],"cityId":city.id,"team":city.team,"c":context.c,"r":context.r,"port":true,"exit":exit,"restSeconds":rest,"tariff":tariff if dock.get("harborOffice",false) else 0.})
 	var first:="city:"+str(int(from.id));var target:="city:"+str(int(to.id));var start: Dictionary={}
 	for stop in stops:
 		if stop.id==first:start=stop;break
@@ -210,20 +212,23 @@ static func merchant_route(state: Dictionary,from: Dictionary,to: Dictionary,tea
 			if distance(current,next)<=ROAD_RANGE:
 				path=find_path.call(current,next,team)
 				if path!=null and path.size()>ROAD_RANGE:path=null
+			var road_time:=0.
+			if path!=null:
+				var cursor:Dictionary=current
+				for step:Dictionary in path:
+					road_time+=Movement.duration(Vector2i(int(cursor.c),int(cursor.r)),Vector2i(int(step.c),int(step.r)),3.,Roads.road_boost(state,cursor,step,float(state.time)))
+					cursor=step
 			if current.port and next.port and distance(current.exit,next.exit)<=SEA_RANGE and not cells.is_empty():
 				var sea: Variant=Naval.sea_path(cells,distances,state.research[team].known,Vector2i(int(current.exit.c),int(current.exit.r)),Vector2i(int(next.exit.c),int(next.exit.r)))
-				if sea!=null and sea.size()+2<=SEA_RANGE and (path==null or (sea.size()+2)*1.5+floori(float(sea.size()+1)/SEA_SHIFT)*CAMP_TIME<path.size()*3.+floori(float(maxi(0,path.size()-1))/ROAD_SHIFT)*CAMP_TIME):
+				if sea!=null and sea.size()+2<=SEA_RANGE and (path==null or (sea.size()+2)*1.5+floori(float(sea.size()+1)/SEA_SHIFT)*CAMP_TIME<road_time+floori(float(maxi(0,path.size()-1))/ROAD_SHIFT)*CAMP_TIME):
 					path=[current.exit];path.append_array(sea);path.append({"c":next.c,"r":next.r});mode="sea"
 			if path==null:continue
-			var cursor: Dictionary=current;var travel:=0.0
-			for step in path:
-				travel+=1.5 if mode=="sea" else Movement.duration(Vector2i(int(cursor.c),int(cursor.r)),Vector2i(int(step.c),int(step.r)),3.0,Roads.road_boost(state,cursor,step,float(state.time)))
-				cursor=step
+			var travel:float=path.size()*1.5 if mode=="sea" else road_time
 			var shift:=SEA_SHIFT if mode=="sea" else ROAD_SHIFT
 			var camps:=floori(float(maxi(0,path.size()-1))/shift)
-			var cost:=float(best[current.id])+travel+camps*CAMP_TIME+(TOWN_REST+float(next.get("tariff",1.))*35. if next.id!=target and not path.is_empty() else 0.0)
+			var cost:=float(best[current.id])+travel+camps*CAMP_TIME+(float(next.restSeconds)+float(next.tariff)*35. if next.cityId!=to.id and not path.is_empty() else 0.0)
 			if cost>=float(best.get(next.id,INF)):continue
-			best[next.id]=cost;previous[next.id]={"from":current,"leg":{"stop":next,"mode":mode,"path":path}}
+			best[next.id]=cost;previous[next.id]={"from":current,"leg":{"stop":next,"mode":mode,"path":path,"travelSeconds":travel}}
 			var queued:=false
 			for item in queue:
 				if item.id==next.id:queued=true;break
@@ -259,6 +264,10 @@ static func pay_visit(state: Dictionary,cargo: Dictionary,city: Dictionary,rest:
 		cargo.goods[key]=float(cargo.goods[key])-fee
 		stock[key]=float(stock.get(key,0))+fee
 		paid[key]=fee
+		if not city.has("tradeIncomeGoods"):city.tradeIncomeGoods={}
+		if not city.tradeIncomeGoods.has(category):city.tradeIncomeGoods[category]={}
+		var receipts:Dictionary=city.tradeIncomeGoods[category]
+		receipts[key]=float(receipts.get(key,0))+fee
 	if not cargo.has("fees"):cargo.fees=[]
 	cargo.fees.append({"category":category,"city":city.id,"time":state.time,"goods":paid,"gold":gold,"rest":rest})
 	if rest:
@@ -498,7 +507,8 @@ static func advance(state: Dictionary,cargo: Dictionary,dt: float,can_traverse: 
 		if not valid or int(cargo.rangeLeft)<=0:
 			cargo.blocked=true;cargo.status="Ootab: teekond suletud";return
 		cargo.travelClock=float(cargo.travelClock)-length
-		if int(cargo.get("lastDutyCity",-1))>=0:
+		# A transfer from a district pier to its own town is still one visit.
+		if int(cargo.get("lastDutyCity",-1))>=0 and int(leg.stop.cityId)!=int(cargo.lastDutyCity):
 			for previous:Dictionary in state.cities:
 				if previous.id==cargo.lastDutyCity and (int(next.c)!=int(previous.c) or int(next.r)!=int(previous.r)):
 					cargo.erase("lastDutyCity")
@@ -541,6 +551,8 @@ static func receive(state: Dictionary,cargo: Dictionary) -> void:
 		if final:index=legs.size()-1
 		elif dock.get("harborOffice",false):pay_visit(state,cargo,city)
 	if index+1<legs.size():
+		if not leg.stop.get("port",false) and not leg.path.is_empty() and not lodging(city):
+			pay_visit(state,cargo,city)
 		# A port and its parent town can share the same tile. Changing mode at
 		# the same stop never creates a second night's lodging.
 		if int(cargo.get("shiftSteps",1))>0 and not legs[index+1].path.is_empty():begin_rest(state,cargo,city)
@@ -615,7 +627,7 @@ static func tick(state: Dictionary,dt: float,find_path: Callable,can_traverse: C
 				if going_home:destination=Exchange.endpoint(state,int(cargo.exchangeCity),int(cargo.team))
 				if not destination.is_empty() and not destination.get("tradeDisabled",false) and Diplomacy.merchant_access(state,int(cargo.team),destination):
 					var here:Dictionary={"id":-2000000-int(cargo.id),"c":cargo.c,"r":cargo.r,"team":cargo.team,"temporaryStop":true}
-					var detour:Variant=merchant_route(state,here,destination,int(cargo.team),find_path,cells,distances)
+					var detour:Variant=merchant_route(state,here,destination,int(cargo.team),find_path,cells,distances,"independent" if cargo.has("traderId") else "visitor")
 					if detour!=null and not detour.is_empty():
 						if going_home:
 							cargo.to=destination.id;cargo.returning=true;cargo.status="Pöördub koju"

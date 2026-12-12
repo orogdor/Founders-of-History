@@ -207,8 +207,8 @@ static func trip_cost(w:Variant,state:Dictionary,remote:Dictionary,legs:Array)->
 			for offset:Vector2i in [Vector2i.ZERO,Vector2i.UP,Vector2i.DOWN,Vector2i.LEFT,Vector2i.RIGHT]:
 				if raiders.has(tile+offset):exposure+=.012;break
 		var shift:int=w.SEA_SHIFT if leg.mode=="sea" else w.ROAD_SHIFT
-		time+=n*(1.5 if leg.mode=="sea" else 3.)+floori(float(maxi(0,n-1))/shift)*w.CAMP_TIME
-		if int(leg.stop.cityId)!=int(remote.id):time+=w.TOWN_REST
+		time+=float(leg.get("travelSeconds",n*(1.5 if leg.mode=="sea" else 75.)))+floori(float(maxi(0,n-1))/shift)*w.CAMP_TIME
+		if n>0 and int(leg.stop.cityId)!=int(remote.id):time+=float(leg.stop.get("restSeconds",w.TOWN_REST))
 		charge+=n*(.025 if leg.mode=="sea" else .07)
 	var toll:=Taxes.rate(remote,"visitor")
 	return {"time":maxf(3.,time),"wage":.25+charge,"tariff":toll,"risk":minf(.25,exposure)}
@@ -219,7 +219,8 @@ static func reverse_route(hub:Dictionary,legs:Array)->Array:
 		var source:Dictionary=hub if i==0 else legs[i-1].stop
 		var path:Array=legs[i].path.duplicate()
 		if not path.is_empty():path.pop_back();path.reverse();path.append({"c":source.c,"r":source.r})
-		reversed.append({"stop":{"cityId":source.get("cityId",source.get("id")),"c":source.c,"r":source.r},"mode":legs[i].mode,"path":path})
+		var stop:Dictionary={"cityId":hub.id,"c":hub.c,"r":hub.r,"port":false} if i==0 else source.duplicate(true)
+		reversed.append({"stop":stop,"mode":legs[i].mode,"path":path})
 	return reversed
 
 static func take_wares(book:Dictionary,key:String,amount:float)->float:

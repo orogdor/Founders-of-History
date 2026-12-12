@@ -61,7 +61,13 @@ func run()->void:
 	check(quick and panel.selected=="wood","Surplus stock opens an order quote")
 	panel.order(state.cities[1],true)
 	check(city.supplyAgreements.wood.target==12,"Standing agreement follows the target picker")
+	check(panel.feedback.contains(panel.tr("Travel estimate · %d min before unloading.")%2),"Order confirmation includes world travel time")
+	city.tradeIncome={"independent":4.}
+	city.tradeIncomeGoods={"visitor":{"wood":1.5}}
+	city.exchangeDuties=3.
 	panel.switch("tax")
+	var notes:=panel.find_children("*","Label",true,false)
+	check(notes.any(func(l):return l.text.contains("4.00")) and notes.any(func(l):return l.text.contains("3.00") and l.text.contains("1.50")),"Receipts include gold and real goods")
 	var selectors:=panel.find_children("*","OptionButton",true,false)
 	for i in selectors.size():selectors[i].item_selected.emit(i)
 	check(selectors.size()==4 and city.tradeTaxes.size()==4,"Four independent tax controls")

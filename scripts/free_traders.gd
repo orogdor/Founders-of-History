@@ -73,7 +73,7 @@ static func plan(w:Variant,state:Dictionary,path:Callable,cells:Array,dist:Packe
 				candidates.append({"town":town,"key":"","qty":0.,"buy":0.,"profit":0.})
 	for deal:Dictionary in candidates.slice(0,3):
 		var to:Dictionary=deal.town
-		var legs:Variant=w.merchant_route(state,here,to,int(here.team),path,cells,dist)
+		var legs:Variant=w.merchant_route(state,here,to,int(here.team),path,cells,dist,"independent")
 		if legs==null or legs.is_empty():continue
 		if deal.buy>0:
 			var paid:float=deal.buy*deal.qty

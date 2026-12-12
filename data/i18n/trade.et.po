@@ -335,3 +335,30 @@ msgstr "Viimane tarne · %s"
 
 msgid "Waiting for surplus inputs, spending money or a household order."
 msgstr "Ootab vaba toorainet, kulda või tellimust."
+
+msgid "Unknown town"
+msgstr "Tundmatu linn"
+
+msgid "%.2f gold"
+msgstr "%.2f kulda"
+
+msgid "Collected · %s"
+msgstr "Laekunud kokku · %s"
+
+msgid "Inn · %d min rest, saving %d min per stop."
+msgstr "Öömaja · puhkus %d min, võit igas peatuses %d min."
+
+msgid "Camp · %d min rest. Staff an inn to shorten the stop."
+msgstr "Laager · puhkus %d min. Peatust lühendab töötajatega kõrts."
+
+msgid "Entry duty · independent %.1f%% · visiting %.1f%%"
+msgstr "Sisenemistoll · sõltumatud %.1f%% · külalised %.1f%%"
+
+msgid "In transit"
+msgstr "Läbisõidul"
+
+msgid "Resting"
+msgstr "Puhkab"
+
+msgid "Travel estimate · %d min before unloading."
+msgstr "Teekond enne mahalaadimist kestab umbes %d min."

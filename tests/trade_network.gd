@@ -99,6 +99,51 @@ func visits()->void:
 	state.time+=1200.
 	check(not Policy.hub(state,city),"Hub status fades without traffic")
 
+func waystations()->void:
+	var state:=game()
+	state.cities.append(town(4))
+	var source:Dictionary=state.cities[0]
+	var near:Dictionary=state.cities[1]
+	var far:Dictionary=state.cities[2]
+	var dest:Dictionary=state.cities[3]
+	source.c=0;dest.c=40;near.c=20;near.r=3;far.c=20;far.r=5
+	var inn:=building("inn")
+	far.economy.buildings.append(inn)
+	var legs:Array=W.merchant_route(state,source,dest,0,street)
+	check(legs.size()==2 and legs[0].stop.cityId==far.id,"Route prefers a staffed inn to camping")
+	var fast:=W.Exchange.trip_cost(W,state,dest,legs)
+	var section:=W.Movement.duration(Vector2i(0,4),Vector2i(20,5))
+	check(is_equal_approx(fast.time,2.*section+W.INN_REST),"Estimate uses real world distance and road speed")
+	inn.assigned=0.
+	Policy.set_rate(near,"visitor",0.)
+	Policy.set_rate(far,"visitor",.2)
+	Policy.set_rate(near,"independent",.2)
+	Policy.set_rate(far,"independent",0.)
+	legs=W.merchant_route(state,source,dest,0,street)
+	check(legs[0].stop.cityId==near.id,"Visiting merchant compares visitor tariffs")
+	var slow:=W.Exchange.trip_cost(W,state,dest,legs)
+	check(is_equal_approx(slow.time-fast.time,W.CAMP_TIME-W.INN_REST),"Trade estimate includes actual lodging time")
+	legs=W.merchant_route(state,source,dest,0,street,[],PackedInt32Array(),"independent")
+	check(legs[0].stop.cityId==far.id,"Independent merchant compares own tariffs")
+	var path:=[{"c":2,"r":4},{"c":1,"r":4},{"c":0,"r":4}]
+	var stop:={"cityId":source.id,"c":source.c,"r":source.r,"port":false}
+	var ferry:={"team":0,"to":dest.id,"c":3,"r":4,"goods":{"wood":100.},"mode":"road","legs":[{"stop":stop,"path":path,"mode":"road"}],"leg":0,"path":path.duplicate(),"rangeLeft":32,"travelClock":0.}
+	W.pay_visit(state,ferry,source)
+	W.advance(state,ferry,260.,func(_t,_c):return true)
+	W.pay_visit(state,ferry,source)
+	check(ferry.path.is_empty() and ferry.fees.size()==1 and source.tradeIncomeGoods.visitor.wood==5.,"District port and city gate share one duty and receipt")
+	stop.cityId=near.id
+	ferry.path=[{"c":1,"r":4}]
+	W.advance(state,ferry,90.,func(_t,_c):return true)
+	stop.cityId=source.id
+	ferry.path=[{"c":0,"r":4}]
+	W.advance(state,ferry,90.,func(_t,_c):return true)
+	W.pay_visit(state,ferry,source)
+	check(ferry.fees.size()==2,"A later visit after departure is taxable again")
+	var pier:={"cityId":near.id,"c":19,"r":4,"port":true}
+	var home:=W.Exchange.reverse_route(source,[{"stop":pier,"mode":"road","path":[]},{"stop":stop,"mode":"sea","path":path}])
+	check(home[0].stop.get("port",false) and home[0].stop.cityId==near.id,"Homeward shipments still require unloading at a port")
+
 func hub_routes()->void:
 	var state:=game()
 	var city:Dictionary=state.cities[0]
@@ -347,6 +392,7 @@ func regions()->void:
 func _initialize()->void:
 	households()
 	visits()
+	waystations()
 	hub_routes()
 	planner_food()
 	urban_production()
