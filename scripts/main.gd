@@ -5795,6 +5795,8 @@ func tick_ai_build(city: Dictionary,runtime: Dictionary) -> void:
 		var type: String=decision.type
 		var offer_only:=LandMarket.should_offer(type,established,built_types.has(type))
 		if type=="mason" and not built_types.has(type) and AIStoneDefenses.Growth.bronze_town(game,city):offer_only=false
+		if type=="trading_post" and "market" in excluded and not built_types.has("market") and not built_types.has(type) and not offered_types.has(type):
+			offer_only=false
 		if offer_only and offered_types.has(type):
 			excluded.append(type)
 			continue
@@ -5890,7 +5892,9 @@ func step_plot_survey(city:Dictionary,runtime:Dictionary)->void:
 		if place_ai_building(context,local_runtime,kind,city,false,0,int(site.zone),site.get("inside",false),null,{},bool(survey.offer)):
 			if kind=="house" and int(site.zone)==2:city.housingSpillAt=float(game.time)
 			if expansion:territory_stamp=""
-			city.aiPlacementRetry={}
+			# Keep unrelated failed surveys on cooldown. A newly placed home
+			# does not open up space for a market square.
+			city.get("aiPlacementRetry",{}).erase(kind)
 			runtime.erase("plotSurvey")
 			return
 		if expansion and not was_expansion:context.erase("urbanExpansionV138")
@@ -5909,7 +5913,7 @@ func step_plot_survey(city:Dictionary,runtime:Dictionary)->void:
 		var layout:=CityLayout.context(city,int(game.ages[int(city.team)]))
 		if CityLayout.needs_inner(layout,kind) and clear_market_parcel(city,runtime,layout):return
 	if not city.has("aiPlacementRetry"):city.aiPlacementRetry={}
-	city.aiPlacementRetry[kind]=float(game.time)+36.
+	city.aiPlacementRetry[kind]=float(game.time)+(240. if kind=="market" else 36.)
 	city.aiNextBuildCheck=float(game.time)+1.
 
 

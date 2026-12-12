@@ -141,7 +141,7 @@ func add_candidate(type: String,priority: float,reason: String) -> void:
  if reserves_needed_foundation(plan_state,plan_city,type,plan_foundation,cost):return
  var wait: Variant=plan_state.research[team].get("ageWait");var gaps: Dictionary=Era.age_deficit(plan_state,team,str(wait.id)) if wait is Dictionary else {}
  var critical=["lumber","quarry","well","hunter","fisher","farm","saw","mill","bakery","mine","coal","smelter","house","warehouse","cellar","forester","claypit","pottery_kiln","mason","coppermine","tinmine","bronze_foundry","cartwright","study","scriptorium","market","gem_mine","oilwell","nitrate","powdermill","steelworks","engineworks","refinery"]
- if not gaps.is_empty() and type not in critical and type not in ["barracks","archery","harbor","armor_workshop","trade_yard","inn","stable","crossbow_range","siegeworkshop"]:return
+ if not gaps.is_empty() and type not in critical and not (type=="trading_post" and type in plan_foundation) and type not in ["barracks","archery","harbor","armor_workshop","trade_yard","inn","stable","crossbow_range","siegeworkshop"]:return
  candidates.append({"type":type,"priority":priority,"reason":reason})
 
 # Source priorities for buildings implemented in this port. Full districts,
@@ -166,6 +166,13 @@ func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Ar
   var d: Dictionary=BuildData.data.good_buildings[type]
   if d.get("deposit")!=null:resource_types[d.deposit]=type
  var shops:=Economy.ready(city.economy,team,"market") or Economy.ready(city.economy,team,"trading_post")
+ # If the marketplace survey failed, let an established neighbourhood
+ # open a small street-side exchange before surveying the whole town again.
+ var street_market:=age>=1 and pop>=10 and not shops and "market" in excluded and "trading_post" not in excluded and buildings.any(func(b):return b.type in ["farm","hunter","fisher","pasture"] and Economy.Access.open(b))
+ if street_market:
+  plan_foundation.append("trading_post")
+  add_candidate("trading_post",289,TranslationServer.translate("Open a smaller market on a street"))
+  plan_foundation.pop_back()
  if age>=1 and pop>=10 and Needs.food_total(stock)>=pop*.6 and shops:
   var needs:=Needs.calculate(city,age)
   if needs.fabrics.size()<int(needs.need.fabric):
@@ -182,7 +189,7 @@ func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Ar
   for qty in trade.stock.values():used+=float(qty)
   if used>=float(trade.capacity)*.55:add_candidate("warehouse",168,"Kaupmehe laoruum täitub")
   if float(trade.ledger.get("traded",0))>40.:add_candidate("merchant_house",161,"Kasvav kohalik kaubavedu")
- if age>=1 and pop>=10:add_candidate("trading_post",254 if not shops else (180 if age in [1,2] else 172),"Kaubavahetuspunkt värava või tänava ääres")
+ if age>=1 and pop>=10 and not street_market:add_candidate("trading_post",254 if not shops else (180 if age in [1,2] else 172),"Kaubavahetuspunkt värava või tänava ääres")
  if age>=1 and pop>=14 and float(stock.get("raw_hide",0))>=2:add_candidate("tannery",164,"Kohalik nahatöö")
  if age>=2 and pop>=16:add_candidate("taberna",185 if age==2 else 177,"Turulised ja kohalikud vajavad söögikohta")
  if age==2 and pop>=20 and Economy.ready(city.economy,team,"market"):

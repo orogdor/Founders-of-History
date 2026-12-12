@@ -362,3 +362,6 @@ msgstr "Puhkab"
 
 msgid "Travel estimate · %d min before unloading."
 msgstr "Teekond enne mahalaadimist kestab umbes %d min."
+
+msgid "Open a smaller market on a street"
+msgstr "Ava tänava ääres väiksem kaubavahetuspunkt"

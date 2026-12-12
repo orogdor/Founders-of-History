@@ -27,6 +27,18 @@ func run()->void:
 	check(not Growth.can_develop("house",town),"Existing spare housing prevents the generic development list from adding houses")
 	var planner:=Planner.new();planner.choose(state,town,func(type):return "" if type=="house" else "locked")
 	check(not planner.candidates.any(func(c):return c.type=="house"),"Real AI choice cannot bypass the spare-capacity gate")
+	var crowded:=town.duplicate(true)
+	var cash:Dictionary=crowded.economy.realms[0]
+	cash.pop=22.;cash.resources.bread=0.;cash.resources.water=0.;cash.foodShortage=true
+	var farm:=building("farm");farm.assigned=1.
+	crowded.economy.buildings.append(farm)
+	var street_rule:=func(type):return "" if type in ["market","trading_post"] else "locked"
+	var alternative:Variant=planner.choose(state,crowded,street_rule,["market"])
+	check(alternative!=null and alternative.type=="trading_post","A failed square survey permits a smaller public exchange in an established hungry town")
+	farm.assigned=0.
+	check(planner.choose(state,crowded,street_rule,["market"])==null,"An idle farm cannot unlock emergency market construction")
+	farm.assigned=1.;cash.resources.wood=0.
+	check(planner.choose(state,crowded,street_rule,["market"])==null,"A fallback market must still be paid for")
 	town.economy.realms[0].pop=3.
 	check(not Planner.foundation_needs(state,town,func(_type):return "").has("study"),"A three-person hamlet prioritizes livelihoods before its first school")
 	var iron_hamlet:=town.duplicate(true);iron_hamlet.economy.buildings=[building("hall")];iron_hamlet.economy.realms[0].resources.clay=0.
