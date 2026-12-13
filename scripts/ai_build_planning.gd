@@ -89,6 +89,28 @@ static func resource_priorities(state: Dictionary,team: int,city: Dictionary) ->
 const CHAINS={"wood":["lumber"],"stone":["quarry"],"bread":["hunter","fisher","farm","mill","bakery"],"water":["well"],"grain":["farm"],"plank":["lumber","saw"],"ore":["mine"],"coal":["coal"],"iron":["mine","coal","smelter"],"weapons":["smith"],"paper":["printer"],"saltpeter":["nitrate"],"gunpowder":["nitrate","coal","powdermill"],"steel":["mine","coal","smelter","steelworks"],"machines":["steelworks","engineworks"],"oil":["oilwell"],"fuel":["oilwell","refinery"],"clay":["claypit"],"pottery":["claypit","pottery_kiln"],"cutstone":["quarry","mason"],"copper":["coppermine"],"tin":["tinmine"],"bronze":["coppermine","tinmine","bronze_foundry"],"carts":["cartwright"]}
 const DEFENSE=["palisade","woodgate","stonewall","reinforced_wall","gatehouse","watchtower","stonetower"]
 const SUPPORTED=["civic_watch_house","house","merchant_house","taberna","trading_post","tannery","lumber","quarry","well","hunter","fisher","farm","saw","mill","bakery","warehouse","cellar","forester","claypit","pottery_kiln","mason","coppermine","tinmine","bronze_foundry","cartwright","road_depot","coal","mine","smelter","smith","study","scriptorium","library","academy","barracks","archery","vegetable_garden","orchard","flax_farm","weaver","jeweler","dock","harbor","market","pasture","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory","printer","nitrate","powdermill","steelworks","engineworks","oilwell","refinery","powerplant","autofactory","watermill","windmill","guildhall","master_workshop","armor_workshop","infirmary","trade_yard","inn","railstation","airfield","stable","crossbow_range","siegeworkshop","gem_mine","dairy","spice_garden","coffee_farm","silk_farm","dye_garden","cocoa_farm","rubber_farm","silk_weaver","perfumery","chocolatier","electronics_factory"]
+# Direct producers can feed households without waiting for a processing chain.
+const PRIMARY_FOOD=["farm","hunter","fisher","vegetable_garden","orchard","pasture"]
+const FOOD_WORK=["field","farm","hunter","fisher","vegetable_garden","orchard","pasture","mill","bakery","watermill","windmill"]
+
+static func growth_pressure(city:Dictionary,buildings:Array)->String:
+ var realm:Dictionary=city.economy.realms[int(city.team)]
+ var pop:=float(realm.pop)
+ var spare:=Economy.housing_capacity(buildings)-pop
+ # Require two missed provision cycles and room for at least another family.
+ # A momentary empty municipal store need not mean that households went hungry.
+ if pop>=6. and spare>=maxf(4.,pop*.1) and realm.get("foodShortage",false) and int(realm.get("shortageTurns",0))>=2:
+  return "food"
+ if not realm.get("foodShortage",false) and not realm.get("waterShortage",false) and Growth.needs_housing(buildings,pop):
+  return "housing"
+ return ""
+
+static func active_food_work(buildings:Array,now:float)->bool:
+ return buildings.any(func(b):
+  return (b.type in FOOD_WORK and not b.get("virtual",false) and not b.get("disabled",false) and float(b.get("hp",0))>0.
+   and not b.get("ready",false) and float(b.get("workerLimit",1))>0. and float(b.get("deliveryRetryAfter",0))<=now)
+ )
+
 var plan_state: Dictionary
 var plan_city: Dictionary
 var plan_foundation: Array=[]
@@ -97,9 +119,12 @@ var plan_excluded: Array
 var candidates: Array
 var visiting: Dictionary
 var pending: int
+var pressure: String
+var food_in_progress: bool
 
-func add_candidate(type: String,priority: float,reason: String) -> void:
+func add_candidate(type: String,priority: float,reason: String,essential_supply:=false) -> void:
  if type.is_empty() or type in plan_excluded or type in DEFENSE or type not in SUPPORTED or not Economy.DATA.data.buildings.has(type):return
+ if pressure=="food" and (type=="house" or (food_in_progress and type in FOOD_WORK)):return
  var team:=int(plan_city.team);var realm: Dictionary=plan_city.economy.realms[team];var stock: Dictionary=realm.resources;var buildings: Array=plan_city.economy.buildings;var age:=int(plan_state.ages[team]);var exists:=false;var unfinished:=false;var any_unfinished:=false;var count:=0
  if not Growth.can_develop(type,plan_city,plan_foundation,priority):return
  for b in buildings:
@@ -141,8 +166,8 @@ func add_candidate(type: String,priority: float,reason: String) -> void:
  if reserves_needed_foundation(plan_state,plan_city,type,plan_foundation,cost):return
  var wait: Variant=plan_state.research[team].get("ageWait");var gaps: Dictionary=Era.age_deficit(plan_state,team,str(wait.id)) if wait is Dictionary else {}
  var critical=["lumber","quarry","well","hunter","fisher","farm","saw","mill","bakery","mine","coal","smelter","house","warehouse","cellar","forester","claypit","pottery_kiln","mason","coppermine","tinmine","bronze_foundry","cartwright","study","scriptorium","market","gem_mine","oilwell","nitrate","powdermill","steelworks","engineworks","refinery"]
- if not gaps.is_empty() and type not in critical and not (type=="trading_post" and type in plan_foundation) and type not in ["barracks","archery","harbor","armor_workshop","trade_yard","inn","stable","crossbow_range","siegeworkshop"]:return
- candidates.append({"type":type,"priority":priority,"reason":reason})
+ if not essential_supply and not gaps.is_empty() and type not in critical and not (type=="trading_post" and type in plan_foundation) and type not in ["barracks","archery","harbor","armor_workshop","trade_yard","inn","stable","crossbow_range","siegeworkshop"]:return
+ candidates.append({"type":type,"priority":priority,"reason":reason,"essential_supply":essential_supply})
 
 # Source priorities for buildings implemented in this port. Full districts,
 # defensive planning, and later civic building types are still separate work.
@@ -196,12 +221,27 @@ const CivicWatch=preload("res://scripts/civic_watch.gd")
 func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Array=[]) -> Variant:
  plan_state=state;plan_city=city;plan_rule=build_rule;plan_excluded=excluded;candidates=[];visiting={};pending=0
  var team:=int(city.team);var age:=int(state.ages[team]);var realm: Dictionary=city.economy.realms[team];var stock: Dictionary=realm.resources;var buildings: Array=city.economy.buildings;var science: Dictionary=state.research[team];var pop:=float(realm.pop);var homes:=0;var defenders:=0;var city_count:=0
+ pressure=growth_pressure(city,buildings)
+ food_in_progress=active_food_work(buildings,float(state.get("time",0)))
  var deferred:=0
  for b in buildings:
   if not b.get("ready",false) and float(b.get("hp",0))>0 and not b.get("disabled",false) and b.type not in DEFENSE:
    pending+=1
    if float(b.get("deliveryRetryAfter",0))>float(state.get("time",0)):deferred+=1
   if b.type=="house" and b.get("ready",false) and float(b.get("hp",0))>0:homes+=1
+ # Keep the existing queue bounded. Recovery from temporarily deferred work
+ # can consider one alternative, but a live food project already covers it.
+ if pressure=="food" and not food_in_progress and pending<4 and (pending<3 or deferred==pending):
+  var basic:=foundation_needs(state,city,build_rule)
+  var food_types:Array=PRIMARY_FOOD if age>=1 else ["hunter","fisher","farm"]
+  for i in food_types.size():
+   var type:String=food_types[i]
+   plan_foundation=basic.duplicate()
+   if type not in plan_foundation:plan_foundation.append(type)
+   add_candidate(type,420.-float(i),TranslationServer.translate("Households need food before more homes"),true)
+   for option:Dictionary in candidates:
+    if option.type==type:return option
+   candidates.clear()
  # A saved town may have an entire backlog on inaccessible ground. Keep
  # the reservations, but leave one slot for work on the accessible bank.
  var essential:=starter_core_need(state,city,buildings,pending)
@@ -241,6 +281,10 @@ func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Ar
   if int(town.team)==team:city_count+=1
  var wait: Variant=science.get("ageWait");var gaps: Dictionary=Era.age_deficit(state,team,str(wait.id)) if wait is Dictionary else {};var missing:=not gaps.is_empty();var capacity:=Economy.housing_capacity(buildings)
  plan_foundation=foundation_needs(state,city,build_rule)
+ # The normal house candidate still checks materials, tech and existing
+ # orders. Higher priority applies only while households are provisioned.
+ if pressure=="housing":
+  add_candidate("house",390.,TranslationServer.translate("Build a home before the town runs out of space"),true)
  for i in plan_foundation.size():add_candidate(plan_foundation[i],220-i,"Linna põhiehitis")
  var local_watch:=buildings.any(func(b):return b.type==CivicWatch.HOUSE and float(b.get("hp",0))>0)
  var exposed:=not CivicWatch.nearby_route(state,city).is_empty()

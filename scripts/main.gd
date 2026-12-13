@@ -2994,14 +2994,75 @@ func end_migration() -> void:
 	for army in game.get("armies",[]):army.erase("hiddenInBandV274")
 	refresh_city_territory();refresh_city_options();update_city_markers();refresh_army_options()
 
+const MigrationWater=preload("res://scripts/mythic_water.gd")
+const MigrationLandscape=preload("res://scripts/migration_landscape.gd")
+var migration_landscape_index:Dictionary={}
+
+func migration_freshwater(c:int,r:int)->Dictionary:
+	MigrationWater.classify_lakes(grid)
+	var point:=Vector2i(c,r)
+	var source:=MigrationWater.nearest(grid,point,2)
+	if not source.is_empty():source.landscape=MigrationLandscape.at(grid,migration_landscape_index,point,source)
+	return source
+
+# Initial bands start by naturally generated freshwater where available.
+# Existing campaigns keep their original starting positions.
+func freshwater_migration_anchors(origins:Array)->Array:
+	MigrationWater.classify_lakes(grid)
+	var banks:Array=[]
+	for cell:Dictionary in grid:
+		if not cell.get("land",false) or cell.get("mountain",false) or cell.get("river",false):continue
+		var point:=Vector2i(int(cell.c),int(cell.r))
+		var source:=MigrationWater.bank(grid,point)
+		if not source.is_empty():
+			var landscape:=MigrationLandscape.at(grid,migration_landscape_index,point,source)
+			banks.append({"point":point,"source":source,"landscape":landscape})
+	var anchors:Array=[]
+	for i in origins.size():
+		var origin:Dictionary=origins[i]
+		var point:=Vector2i(int(origin.c),int(origin.r))
+		var reachable:=ai_settlement_distances(point,36)
+		var best:Variant=null
+		var best_score:=-INF
+		for option:Dictionary in banks:
+			var candidate:Vector2i=option.point
+			var spaced:=true
+			for j in origins.size():
+				if i==j:continue
+				var other:Dictionary=anchors[j] if j<i else origins[j]
+				if maxi(absi(candidate.x-int(other.c)),absi(candidate.y-int(other.r)))<12:
+					spaced=false
+					break
+			if not spaced:continue
+			var steps:=float(reachable.get("%d:%d"%[candidate.x,candidate.y],-1))
+			var cell_at:Dictionary=grid[candidate.y*Grid.COLS+candidate.x]
+			var score:float=120.-steps*2. if steps>=0. else -candidate.distance_to(point)*1.5
+			score+=250. if MigrationLandscape.preferred(str(option.landscape)) else 0.
+			score+=4. if option.source.kind=="river" else 0.
+			score-=maxf(0.,float(cell_at.h)-18.)*.55
+			if score<=best_score:continue
+			best_score=score;best=candidate
+		anchors.append({"c":best.x,"r":best.y} if best is Vector2i else origin.duplicate())
+	return anchors
+
+func first_migration_suggestions(band:Dictionary)->Array:
+	var cell_at=func(c:int,r:int):return grid[r*Grid.COLS+c] if c>=0 and c<Grid.COLS and r>=0 and r<Grid.ROWS else null
+	var distances:=ai_settlement_distances(Vector2i(int(band.c),int(band.r)),14)
+	var eligible:Callable=func(cell:Dictionary):return distances.has("%d:%d"%[cell.c,cell.r]) and not territory_allocation.get("national",{}).has("%d:%d"%[cell.c,cell.r])
+	return Settlement.site_suggestions(game,band,cell_at,prepare_suggestion_cell,eligible,migration_freshwater)
+
 func found_other_migration_city(band: Dictionary) -> void:
 	for existing in game.cities:
 		if int(existing.team)==int(band.team):return
 	if band.get("embarked")!=null:return
-	var cell_at=func(c: int,r: int):return grid[r*Grid.COLS+c] if c>=0 and c<Grid.COLS and r>=0 and r<Grid.ROWS else null
-	var suggestions:=Settlement.site_suggestions(game,band,cell_at,prepare_suggestion_cell)
-	var chosen: Dictionary=band.get("chosenSiteV274",{})
-	if not chosen.is_empty():suggestions.push_front(chosen)
+	var suggestions:=first_migration_suggestions(band)
+	var chosen:Dictionary=band.get("chosenSiteV274",{})
+	if not chosen.is_empty():
+		var own_water:=migration_freshwater(int(chosen.c),int(chosen.r))
+		var better_water:Dictionary=suggestions[0].get("freshwater",{}) if not suggestions.is_empty() else {}
+		var natural_match:=not MigrationLandscape.preferred(str(better_water.get("landscape",""))) or MigrationLandscape.preferred(str(own_water.get("landscape","")))
+		if better_water.is_empty() or (not own_water.is_empty() and natural_match and int(own_water.walk)<=int(better_water.walk)):suggestions.push_front(chosen)
+		else:suggestions.append(chosen)
 	var result:=found_automatic_site(band,suggestions)
 	if not result.has("city"):return
 	result.city.reservePendingV168=true
@@ -3053,7 +3114,7 @@ func found_automatic_site(band:Dictionary,suggestions:Array)->Dictionary:
 func migration_suggestions() -> Array:
 	var cell_at=func(c: int,r: int):return grid[r*Grid.COLS+c] if c>=0 and c<Grid.COLS and r>=0 and r<Grid.ROWS else null
 	if settler.is_empty() or settler.get("embarked")!=null:return []
-	if not city_created:return Settlement.site_suggestions(game,settler,cell_at,prepare_suggestion_cell)
+	if not city_created:return first_migration_suggestions(settler)
 	var reachable:=ai_settlement_distances(Vector2i(settler.c,settler.r),28)
 	var eligible:=func(cell:Dictionary):
 		var key:="%d:%d"%[cell.c,cell.r]
@@ -3599,8 +3660,9 @@ func finish_generation(data: Dictionary) -> void:
 	heat = data.heat
 	moisture = data.moisture
 	latitudes = data.lat
-	starts = data.coastal_starts
 	grid = data.grid
+	migration_landscape_index=MigrationLandscape.prepare(grid)
+	starts = freshwater_migration_anchors(data.coastal_starts) if pending_load.is_empty() and not enter_uduoru else data.coastal_starts
 	sea_distances=PackedInt32Array()
 	player = Vector2i(int(starts[0].c), int(starts[0].r))
 	selected=player;settler_command_mode=false
@@ -5868,7 +5930,7 @@ func tick_ai_build(city: Dictionary,runtime: Dictionary) -> void:
 		if decision==null:return
 		var type: String=decision.type
 		var starter_core:bool=decision.get("starter_core",false)
-		var offer_only:=not starter_core and LandMarket.should_offer(type,established,built_types.has(type))
+		var offer_only:bool=not starter_core and not decision.get("essential_supply",false) and LandMarket.should_offer(type,established,built_types.has(type))
 		if type=="mason" and not built_types.has(type) and AIStoneDefenses.Growth.bronze_town(game,city):offer_only=false
 		if type=="trading_post" and "market" in excluded and not built_types.has("market") and not built_types.has(type) and not offered_types.has(type):
 			offer_only=false
@@ -6668,6 +6730,10 @@ func choose_ai_settlement_tile(person: Dictionary) -> Variant:
 			var score:float=AISettlement.score(cell,missing,is_coast(c,r))*3+(8 if cell.deposits.get("wood",false) else 0)-d*1.5
 			# The founding band needs usable supplies on its own tile. Colonies
 			# can also supply the capital from neighbouring unclaimed counties.
+			var fresh:Dictionary=migration_freshwater(c,r) if first_city and migration_active() else {}
+			if not fresh.is_empty():
+				score+=900.-float(fresh.walk)*140.
+				if MigrationLandscape.preferred(str(fresh.get("landscape",""))):score+=600.
 			if not first_city:
 				var hinterland:Dictionary={}
 				for offset:Vector2i in [Vector2i.UP,Vector2i.DOWN,Vector2i.LEFT,Vector2i.RIGHT]:
@@ -6679,7 +6745,7 @@ func choose_ai_settlement_tile(person: Dictionary) -> Variant:
 					for good:String in neighbor.deposits:
 						if neighbor.deposits[good]:hinterland[good]=true
 				score+=AISettlement.score({"deposits":hinterland},missing,false)*.6+hinterland.size()*2-own_dist*6
-			options.append({"c":c,"r":r,"score":score,"order":options.size()})
+			options.append({"c":c,"r":r,"score":score,"freshwater":fresh,"order":options.size()})
 	options.sort_custom(func(a,b):return a.order<b.order if a.score==b.score else a.score>b.score)
 	var max_path:=64 if first_city else 16 if int(game.ages[team])<=1 else 64;var distances:=ai_settlement_distances(Vector2i(c0,r0),max_path)
 	var best: Variant=null;var best_value:=-INF;var tried:=0;var calls:=0
@@ -6702,6 +6768,11 @@ func ai_first_village_survey(person: Dictionary,target: Dictionary,tile: Diction
 	var key:=str(c)+":"+str(r);var cell:Dictionary=grid[r*Grid.COLS+c]
 	if not cell.land or cell.mountain or territory_allocation.get("national",{}).has(key):return null
 	if not Settlement.spaced(c,r,game.cities):return null
+	var target_water:Dictionary=target.get("freshwater",{})
+	if not target_water.is_empty():
+		var alternate_water:=migration_freshwater(c,r)
+		if alternate_water.is_empty() or int(alternate_water.walk)>int(target_water.walk):return null
+		if MigrationLandscape.preferred(str(target_water.get("landscape",""))) and not MigrationLandscape.preferred(str(alternate_water.get("landscape",""))):return null
 	prepare_ai_settlement_cell(cell)
 	if not cell.deposits.get("wood",false) or not cell.deposits.get("stone",false):return null
 	var path:Variant=merchant_land_path(person,tile,int(person.team))

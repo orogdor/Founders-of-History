@@ -149,7 +149,7 @@ func run()->void:
 	fortified.economy.realms[0].resources.bread=100.;fort_state.time+=12.
 	Defense.tick(fort_state,fortified,{"nav":nav},func(type):return "" if type in ["palisade","woodgate","watchtower"] else "locked",func():return curtain)
 	check(fortified.economy.buildings.size()==before+1 and fortified.economy.realms[0].resources.wood<100.,"Supplied town still commissions and pays for its defense")
-	fortified.economy.realms[0].pop=Economy.housing_capacity(fortified.economy.buildings);fortified.economy.realms[0].resources.wood=22.
+	fortified.economy.realms[0].pop=Economy.housing_capacity(fortified.economy.buildings);fortified.economy.realms[0].resources.wood=maxf(12.,float(Economy.DATA.data.buildings.house.cost.wood))+2.
 	check(Defense.budget_error(fort_state,fortified,{"wood":3},true)=="civilian-construction-reserve","Wall spending cannot take the timber for a needed house")
 	var building_town:=fortified.duplicate(true)
 	building_town.economy.realms[0].resources.wood=100.
