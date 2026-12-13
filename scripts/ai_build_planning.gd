@@ -147,9 +147,9 @@ func add_candidate(type: String,priority: float,reason: String) -> void:
 # Source priorities for buildings implemented in this port. Full districts,
 # defensive planning, and later civic building types are still separate work.
 # Keep one local project viable without restarting the whole remote queue.
-static func starter_core_need(state:Dictionary,city:Dictionary,buildings:Array,pending:int)->String:
+static func starter_core_need(state:Dictionary,city:Dictionary,buildings:Array,pending:int)->Array[String]:
  var team:=int(city.team)
- if team<=0 or int(state.ages[team])>1 or pending>=4:return ""
+ if team<=0 or int(state.ages[team])>1 or pending>=4:return []
  var local:Array=city.get("_starterLocalBuildings",city.economy.buildings)
  var outside:Dictionary={}
  for district:Dictionary in city.get("districts",{}).values():
@@ -169,16 +169,28 @@ static func starter_core_need(state:Dictionary,city:Dictionary,buildings:Array,p
   elif b.type not in DEFENSE:
    local_pending+=1
    local_queued[b.type]=true
-   if b.get("starterCoreJobV1",false):return ""
- if local_pending>=3 or (pending>=3 and local_pending==pending):return ""
+   if b.get("starterCoreJobV1",false):return []
+ if local_pending>=3 or (pending>=3 and local_pending==pending):return []
  var realm:Dictionary=city.economy.realms[team]
  var pop:=float(realm.pop)
- if homes<2 and pop>=6.0 and not local_queued.has("house") and Growth.needs_housing(buildings,pop):return "house"
- if pop>=5.0 and pending>=3:
-  var nearby_water:bool=city.get("waterFetchV267",false) and not city.get("waterFetchFarV280",false)
-  if not nearby_water and not locals_ready.has("well") and not local_queued.has("well") and float(realm.resources.get("water",0))<pop:return "well"
-  if not locals_ready.has("hunter") and not locals_ready.has("farm") and not local_queued.has("hunter") and not local_queued.has("farm") and Needs.food_total(realm.resources)<pop:return "hunter"
- return ""
+ var nearby_water:bool=city.get("waterFetchV267",false) and not city.get("waterFetchFarV280",false) and not realm.get("waterShortage",false)
+ var options:Array[String]=[]
+ var free_rooms:=Economy.housing_capacity(buildings)-pop
+ var house_due:=not local_queued.has("house") and (homes==0 or free_rooms<=clampf(pop*.15,3.,5.))
+ var need_well:=not nearby_water and not locals_ready.has("well") and not local_queued.has("well") and float(realm.resources.get("water",0))<pop*2.
+ if house_due and (homes==0 or free_rooms<=1.):options.append("house")
+ if need_well:options.append("well")
+ if house_due and not "house" in options:options.append("house")
+ if homes>=1 and pop>=6.:
+  var town_services:=["well","study","market","warehouse","cellar"]
+  if not town_services.any(func(type):return locals_ready.has(type) or local_queued.has(type)) and not (nearby_water and locals_ready.has("lumber")):
+   if not "well" in options:options.append("well")
+   options.append("lumber" if nearby_water and not local_queued.has("lumber") else "study")
+ if pop>=5. and pending>=3:
+  var food_types:=["hunter","fisher","farm"]
+  if not food_types.any(func(type):return locals_ready.has(type) or local_queued.has(type)) and Needs.food_total(realm.resources)<pop:
+   options.append_array(["hunter","fisher","farm"])
+ return options
 
 const CivicWatch=preload("res://scripts/civic_watch.gd")
 func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Array=[]) -> Variant:
@@ -194,11 +206,15 @@ func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Ar
  # the reservations, but leave one slot for work on the accessible bank.
  var essential:=starter_core_need(state,city,buildings,pending)
  if not essential.is_empty():
-  plan_foundation=foundation_needs(state,city,build_rule)
-  add_candidate(essential,400,"Kohalik hädavajalik ehitus")
-  for option:Dictionary in candidates:
-   if option.type==essential:return option.merged({"starter_core":true})
-  candidates.clear()
+  var ordinary:=foundation_needs(state,city,build_rule)
+  for type in essential:
+   if type in excluded:continue
+   plan_foundation=ordinary.duplicate()
+   if not type in plan_foundation:plan_foundation.append(type)
+   add_candidate(type,400,"Kohalik hädavajalik ehitus")
+   for option:Dictionary in candidates:
+    if option.type==type:return option.merged({"starter_core":true})
+   candidates.clear()
  if pending>=3 and deferred==pending:pending=2
  # Long cross-district hauls can occupy the queue for many game minutes.
  # Keep one municipal outlet possible, without allowing another wave of

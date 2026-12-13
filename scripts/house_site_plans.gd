@@ -8,7 +8,7 @@ const Period = preload("res://scripts/house_period_styles.gd")
 const MODES := ["Automaatne", "Tüüp 1", "Tüüp 2", "Tüüp 3", "Ehita ise"]
 const MANUAL := 4
 const YARD_AREA := 24.0
-const RECIPES := [{"wood":12}, {"wood":4,"stone":8}, {"wood":4,"clay":8}, {"plank":12}]
+const RECIPES := [{"wood":6}, {"wood":2,"stone":4}, {"wood":2,"clay":4}, {"plank":6}]
 const WALLS := ["wood","stone","clay","plank"]
 # Finishes follow the selected stock recipe in the order timber, stone, clay, boards.
 const SITE_FINISHES := [[],
@@ -82,12 +82,12 @@ const RomanPlans = preload("res://data/roman_house_sites.json")
 const Recipe = preload("res://scripts/period_plan_recipe.gd")
 const Collision = preload("res://scripts/house_plan_collision.gd")
 const ROMAN_NAMES := ["Automaatne","Odav","Keskmine","Kallis","Ehita ise"]
-const ROMAN_COSTS := [{"wood":7,"clay":5},{"wood":8,"stone":12,"clay":10},{"wood":16,"stone":28,"clay":20,"cutstone":8}]
+const ROMAN_COSTS := [{"wood":3.5,"clay":2.5},{"wood":4,"stone":6,"clay":5},{"wood":8,"stone":14,"clay":10,"cutstone":4}]
 
 static func roman_cost(shape: int,stock: Dictionary) -> Dictionary:
 	var cost: Dictionary=ROMAN_COSTS[shape].duplicate()
 	# Boards can replace lumber for framing, including partial stocks of either.
-	var boards:=mini(int(cost.wood),mini(floori(stock.get("plank",0)),maxi(0,int(cost.wood)-floori(stock.get("wood",0)))))
+	var boards:=minf(float(cost.wood),minf(float(stock.get("plank",0)),maxf(0.,float(cost.wood)-float(stock.get("wood",0)))))
 	if boards>0:
 		cost.plank=boards;cost.wood-=boards
 		if cost.wood==0:cost.erase("wood")

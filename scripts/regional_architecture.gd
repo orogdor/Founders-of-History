@@ -71,12 +71,12 @@ static func quote(kind:String,age:int,plan:Dictionary,base:Dictionary,stock:Dict
 	# A small rubble-built house needs no clay wall. It still pays for a
 	# timber frame and doors and uses the same modest residential footprint.
 	# Apply only to the base starter bill, not to an upgraded or fenced home.
-	if kind=="house" and age==2 and int(plan.get("siteShape",-1))==0 and base.size() in [2,3] and is_equal_approx(float(base.get("clay",0)),5.) and is_equal_approx(float(base.get("wood",0))+float(base.get("plank",0)),7.):
+	if kind=="house" and age==2 and int(plan.get("siteShape",-1))==0 and base.size() in [2,3] and is_equal_approx(float(base.get("clay",0)),2.5) and is_equal_approx(float(base.get("wood",0))+float(base.get("plank",0)),3.5):
 		if base.keys().all(func(key):return key in ["wood","plank","clay"]):
-			var cost:={"stone":9.}
-			var timber:=minf(3.,floorf(float(stock.get("wood",0))))
+			var cost:={"stone":4.5}
+			var timber:=minf(1.5,float(stock.get("wood",0)))
 			if timber>0.:cost.wood=timber
-			if timber<3.:cost.plank=3.-timber
+			if timber<1.5:cost.plank=1.5-timber
 			if affordable(cost,stock,max_fee,unit_prices):return {"design":adapt(kind,age,plan,zone,"stone"),"cost":cost}
 	return {"design":plan,"cost":base}
 

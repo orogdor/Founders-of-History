@@ -92,13 +92,13 @@ static func can_work_on_bank(parent:Dictionary,worker:Dictionary,task:Dictionary
 # already loaded for an old assignment finishes; the rule applies next trip.
 static func keep_local_shift(parent:Dictionary,jobs:Array,workers:Array,choices:Array)->Array:
  for worker:Dictionary in workers:worker.erase("starterHomeReserveV1")
- if choices.size()!=2 or int(parent.team)<=0:return choices
+ if choices.size()<2 or choices.size()>3 or int(parent.team)<=0:return choices
  var distant:Array[int]=[]
  for i in choices.size():
   if int(choices[i])<0:continue
   var ctx:Dictionary=jobs[int(choices[i])].get("ctx",parent)
   if int(ctx.c)!=int(parent.c) or int(ctx.r)!=int(parent.r):distant.append(i)
- if distant.size()<2:return choices
+ if distant.size()<choices.size():return choices
  var pick:=-1
  for i in distant:
   if float(workers[i].get("materialLoad",0))>0.0:continue

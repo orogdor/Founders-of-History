@@ -302,8 +302,8 @@ static func demographics_turn(city: Dictionary, economy: Dictionary, buildings: 
 		realm.shortageTurns = 0
 		if realm.pop>0 and realm.pop < floor(cap):
 			var reserves := 1.2 if float(wellbeing.food_minutes)>=2./.6 and float(realm.resources.get("water",0))>=realm.pop*1.5 else 1.0
-			realm.growthProgress += reserves*happiness_growth*(1.+culture_bonus)
-			if realm.growthProgress >= realm.growthNeed:
+			realm.growthProgress += 2.0*reserves*happiness_growth*(1.+culture_bonus)
+			while realm.growthProgress >= realm.growthNeed and realm.pop < floor(cap):
 				realm.growthProgress -= realm.growthNeed
 				realm.pop += 1
 				realm.log.append({"time":floori(economy.time),"text":"Linna tuli uus elanik"})

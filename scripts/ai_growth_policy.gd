@@ -70,7 +70,7 @@ static func workload(buildings:Array,stock:Dictionary)->float:
 
 static func can_develop(type:String,city:Dictionary,foundation:Array=[],priority:=0.)->bool:
 	var buildings:Array=city.economy.buildings;var realm:Dictionary=city.economy.realms[int(city.team)];var pop:=float(realm.pop);var stock:Dictionary=realm.resources
-	if type=="house":return needs_housing(buildings,pop) or independent_home(city)
+	if type=="house":return (priority>=400. and type in foundation) or needs_housing(buildings,pop) or independent_home(city)
 	if type in foundation:return true
 	if pop<minimum_population(type):return false
 	var food:=Needs.food_total(stock);var water:=float(stock.get("water",0))

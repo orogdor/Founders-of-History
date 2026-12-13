@@ -103,7 +103,7 @@ static func allocate(state: Dictionary,city: Dictionary) -> void:
 		# Provision the next night before the last daytime shift finishes.
 		reserve_minutes=clampf(local_hour-7.,0.,10.)+3. if local_hour<17. else fposmod(32.-local_hour,24.)
 	var food_critical:=Needs.food_total(stock)<float(realm.pop)*maxf(2.5,reserve_minutes*.6)
-	var water_critical: bool=not city.get("waterFetchV267",false) and float(stock.get("water",0))<float(realm.pop)*maxf(2.,reserve_minutes*.45)
+	var water_critical: bool=(not city.get("waterFetchV267",false) or city.get("waterFetchFarV280",false)) and float(stock.get("water",0))<float(realm.pop)*maxf(2.,reserve_minutes*.45)
 	var team:=int(city.team);var is_ai:=team>0;var wait: Variant=state.research[team].get("ageWait") if is_ai else null
 	var ages:Array=state.get("ages",[])
 	var age:=int(ages[team]) if team<ages.size() else 0
@@ -212,5 +212,15 @@ static func allocate(state: Dictionary,city: Dictionary) -> void:
 	var total: float=wants.berries+wants.wood+wants.stone
 	var fraction:=minf(1.0,remaining/total) if total>0 else 0.0
 	city.basicAssigned={"berries":emergency+wants.berries*fraction,"wood":wants.wood*fraction,"stone":wants.stone*fraction}
+	var basic_workers:=float(city.basicAssigned.berries)+float(city.basicAssigned.wood)+float(city.basicAssigned.stone)-emergency
+	# A third builder can join a backed-up local shift, but only from idle
+	# labor after normal jobs and basic gathering have been allocated.
+	var spare:=remaining-basic_workers
+	var growth_shift:bool=is_ai and age<=1 and not food_critical and not water_critical and not realm.get("needsShortage",false) and not realm.get("waterShortage",false)
+	if growth_shift and spare>=1. and is_equal_approx(float(city.buildersAssigned),2.):
+		var sites:Array=economy.buildings.filter(func(b):return not b.get("ready",false) and not b.get("disabled",false) and float(b.get("hp",0))>0.)
+		if sites.size()>=2 and city.economy.buildings.any(func(b):return b in sites and b.get("starterCoreJobV1",false)):
+			city.buildersAssigned+=1.
+			remaining-=1.
 	realm.employed=budget-remaining-emergency+city.basicAssigned.berries+city.basicAssigned.wood+city.basicAssigned.stone
 	realm.availableLabor=budget
