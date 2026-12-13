@@ -76,4 +76,5 @@ static func military(kind: String,era: int,team: Color,issue: String="standard",
 				if custom.has(field):f[field]=custom[field]
 		if at in ["torso","outer","head","belt","armor","cuirass"] and custom.has("edging"):
 			f.trim="band";f.trimW=.02;f.t1=rules.EDGE_COLOUR[custom.edging]
+	preload("res://scripts/armour_relief.gd").prepare(design.pieces,BOOK.data.items,custom,era,rules.pigment(team))
 	return design

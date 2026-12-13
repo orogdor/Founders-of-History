@@ -65,6 +65,7 @@ static func add_piece(parent: Node3D,piece: Dictionary,era: int) -> void:
 	part.mesh=mesh
 	part.material_override=Tailor.material_for(piece.f,"main",null,Tailor.brush_plate(Tailor.variant(era,"male",piece.id)))
 	parent.add_child(part)
+	if piece.f.has("crest"):Tailor.Relief.fit(part,piece.f)
 
 static func show(figure: Node3D,job: Dictionary,working: bool) -> void:
 	var stand: Node3D=figure.get_meta(STAND) if figure.has_meta(STAND) else null

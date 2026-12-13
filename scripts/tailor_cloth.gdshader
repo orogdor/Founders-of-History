@@ -4,6 +4,7 @@ shader_type spatial;
 render_mode cull_disabled, diffuse_toon, specular_schlick_ggx;
 #include "res://scripts/costume_brushwork.gdshaderinc"
 #include "res://scripts/character_palette.gdshaderinc"
+#include "res://scripts/armour_devices.gdshaderinc"
 uniform vec3 uC1 = vec3(0.6); uniform vec3 uC2 = vec3(0.3); uniform vec3 uC3 = vec3(0.85);
 uniform int uPat = 0; uniform float uScale = 0.06; uniform int uMat = 0;
 uniform int uTrim = 0; uniform float uTrimW = 0.03; uniform vec3 uT1 = vec3(0.2,0.3,0.45); uniform vec3 uT2 = vec3(0.85,0.8,0.7);
@@ -18,7 +19,13 @@ uniform sampler2D cut_details : filter_linear_mipmap,repeat_disable;
 uniform sampler2D facings : filter_linear_mipmap,repeat_disable;
 varying vec3 cut_vertex;
 varying float v_height; varying float v_edge; varying vec2 v_seam;
-void vertex(){ v_height = VERTEX.y; v_edge = COLOR.r * 0.25; v_seam = uPaint>0?vec2(v_edge,UV.x+UV.y):UV2; cut_vertex=COLOR.gba; }
+void vertex(){
+  if(uArmourFit>0.)VERTEX=fit_armour(VERTEX,UV);
+  v_height=VERTEX.y;
+  v_edge=COLOR.r*.25;
+  v_seam=uPaint>0?vec2(v_edge,UV.x+UV.y):UV2;
+  cut_vertex=COLOR.gba;
+}
 float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 float vnoise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
   return mix(mix(h21(i),h21(i+vec2(1.0,0.0)),f.x),mix(h21(i+vec2(0.0,1.0)),h21(i+vec2(1.0,1.0)),f.x),f.y); }
@@ -51,6 +58,15 @@ vec3 pattern(vec2 uv){
     float links=fabric_marks(1,uv/vec2(s*2.,s*1.44)).b;
     float detail=1.-smoothstep(.32,.85,max(fwidth(uv.x)/s,fwidth(uv.y)/(s*.72)));
     float bright=.35+.95*smoothstep(.20,.75,links);
+    if(uDevice.x>.5){
+      // A folded fitted sleeve can turn edge-on to its planar projection.
+      // Fade the links there instead of stretching them into long stripes.
+      vec2 dx=dFdx(uv),dy=dFdy(uv);
+      float area=2.*abs(dx.x*dy.y-dx.y*dy.x);
+      float aspect=area/max(.00000001,dot(dx,dx)+dot(dy,dy));
+      detail*=smoothstep(.10,.51,aspect);
+      bright=.59+.53*smoothstep(.22,.78,links);
+    }
     return uC1*mix(.73,bright,detail);
   }
   if(uPat==15){
@@ -305,6 +321,17 @@ void fragment(){
   else if(uFinish==4){base=base*.83;spec=max(spec,.72);}
   else if(uFinish==5){base=base*.93;spec=min(spec,.17);}
   base=mix(unfinished,base,finish_zone);
+  if(uDevice.x>.5 && metal_zone>.5) {
+    // Oxide in recessed planes, cooler reflections for steel. Do not lose
+    // the engraved light edge when the preview turns towards the key.
+    bool copper=uC1.r>uC1.b*1.25;
+    vec3 falloff=copper?vec3(.85,.72,.69):vec3(.62,.705,.815);
+    float sides=1.-smoothstep(.0,.155,abs(uv.x+.024));
+    base*=falloff*(.85+.22*sides);
+    if(uPat==14)base*=vec3(.92,.96,1.);
+    spec=min(.72,spec);
+  }
+  if(uDevice.x>.5 && distance_detail>.002)base=armour_device(base,uv,cut_vertex.y,px,distance_detail,spec);
   vec3 pigment=clamp(base*uGain*.93+.027,0.,1.);
   // Compress strong highlights while keeping the hue of the dye. In full
   // sunlight pale linen used to clip to the same white as polished metal.
@@ -318,5 +345,9 @@ void fragment(){
   if(uFinish==5)ROUGHNESS=.97;
   METALLIC = 0.45*metal*clamp(spec,0.0,1.0);
   SPECULAR = mix(0.2, 0.55, clamp(spec,0.0,1.0));
+  if(uDevice.x>.5 && metal_zone>.5) {
+    ROUGHNESS=max(ROUGHNESS,uFinish==2?.40:.50);
+    SPECULAR=min(SPECULAR,.38);
+  }
   if(!FRONT_FACING) NORMAL = -NORMAL;
 }

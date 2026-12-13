@@ -157,7 +157,7 @@ msgid "Unlined"
 msgstr "Voodrita"
 
 msgid "Use this design"
-msgstr "Kasuta seda kavandit"
+msgstr "Kasuta kavandit"
 
 msgid "Velvet"
 msgstr "Samet"
@@ -338,3 +338,84 @@ msgstr "Rinnatasku"
 
 msgid "Chest stripes"
 msgstr "Triibud rinnal"
+
+msgid "Head ornament"
+msgstr "Peakatte kaunistus"
+
+msgid "Armour emblem"
+msgstr "Rüü märk"
+
+msgid "Shield shape"
+msgstr "Kilbi kuju"
+
+msgid "Shield emblem"
+msgstr "Kilbimärk"
+
+msgid "Sword inlay"
+msgstr "Mõõga kaunistus"
+
+msgid "Sun"
+msgstr "Päike"
+
+msgid "Wing"
+msgstr "Tiib"
+
+msgid "Ridge"
+msgstr "Hari"
+
+msgid "Knot"
+msgstr "Sõlm"
+
+msgid "Round"
+msgstr "Ümar"
+
+msgid "Oval"
+msgstr "Ovaalne"
+
+msgid "Kite"
+msgstr "Tilgakujuline"
+
+msgid "Heater"
+msgstr "Kolmnurkne"
+
+msgid "Match armour"
+msgstr "Nagu rüül"
+
+msgid "Standard shape"
+msgstr "Tavakuju"
+
+msgid "Plain"
+msgstr "Märgita"
+
+msgid "Heraldry · appearance only"
+msgstr "Vapimärgid · ainult välimus"
+
+msgid "Materials and finish"
+msgstr "Materjalid ja viimistlus"
+
+msgid "Generate kit"
+msgstr "Loo komplekt"
+
+msgid "Try a new set. Materials are only spent when recruiting."
+msgstr "Proovi uut komplekti. Materjalid kuluvad alles värbamisel."
+
+msgid "Undo"
+msgstr "Võta tagasi"
+
+msgid "Reset"
+msgstr "Lähtesta"
+
+msgid "Restore the standard unit design"
+msgstr "Taasta üksuse tavavarustus"
+
+msgid "Keep cuts and materials"
+msgstr "Säilita lõiked ja materjalid"
+
+msgid "Generate only the heraldry. Material costs and fitting time stay the same."
+msgstr "Muuda ainult kaunistusi. Materjalikulu ja tööaeg jäävad samaks."
+
+msgid "Inspect the head and chest. Drag to turn."
+msgstr "Vaata peakatet ja rüüd lähemalt. Pööramiseks lohista."
+
+msgid "Show the full figure and reset rotation"
+msgstr "Kuva kogu tegelane algasendis"

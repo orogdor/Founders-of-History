@@ -13,6 +13,7 @@ const HC=preload("res://scripts/hc_body.gd")
 const Layers=preload("res://scripts/garment_layers.gd")
 const Town=preload("res://scripts/town_wardrobe.gd")
 const Wardrobe=preload("res://scripts/period_wardrobe.gd")
+const Relief=preload("res://scripts/armour_relief.gd")
 const DIR:="res://assets/people/hc/tailor/"
 const SHADER=preload("res://scripts/tailor_cloth.gdshader")
 
@@ -220,6 +221,7 @@ static func recolour(mesh: MeshInstance3D,fabric: Dictionary,pattern: Dictionary
 	var overlay: Variant=mesh.get_meta("tailor_overlay") if mesh.has_meta("tailor_overlay") else null
 	var next:=material_for(fabric,mesh.get_meta("tailor_role"),overlay,brush_plate(pattern))
 	if next!=mesh.get_surface_override_material(0):mesh.set_surface_override_material(0,next)
+	if pattern.get("slot","")=="head":Relief.fit(mesh,fabric)
 
 static func retained_pieces(model: Node3D,sex: String,ids: Array,tuck: String,patterns: Dictionary) -> Dictionary:
 	var retained: Dictionary={}
@@ -306,7 +308,7 @@ static func apply(model: Node3D,design: Dictionary) -> void:
 					role=str(surface.role);over=surface.get("over");break
 			var cut_name:=str(fabrics[id].get("cut",""))
 			if Wardrobe.fitted.has(id):
-				var visible_mesh:=Layers.visible_mesh(mi.mesh,sex,id,cut_name,ids)
+				var visible_mesh:=Layers.visible_mesh(mi.mesh,sex,id,cut_name,Relief.layer_order(id,ids))
 				if visible_mesh==null:
 					mi.free()
 					continue
@@ -324,7 +326,7 @@ static func apply(model: Node3D,design: Dictionary) -> void:
 			mi.set_meta("tailor_piece",id)
 			mi.set_meta("tailor_role",role)
 			if over!=null:mi.set_meta("tailor_overlay",over)
-			mi.set_surface_override_material(0,material_for(fabrics[id],role,over,brush_plate(v)))
+			recolour(mi,fabrics[id],v)
 			mi.name="Tailor_"+str(mi.name)
 			added.append(mi)
 	var cut:=body_cut(skeleton,ids,era,sex)
@@ -356,6 +358,7 @@ static func body_cut(skeleton: Skeleton3D,ids: Array,era: int,sex: String) -> Me
 	if not cuts.has(key):
 		var hidden: Dictionary={}
 		for id in covering_ids:hidden.merge(hide_set(era,sex,str(id)))
+		Relief.overlap_cuffs(covering_ids,hidden)
 		var src: Mesh=body.mesh;var mesh:=ArrayMesh.new()
 		for s in src.get_surface_count():
 			var arrays: Array=src.surface_get_arrays(s)
@@ -521,6 +524,10 @@ static func material_for(f: Dictionary,role:="main",over: Variant=null,plate:=0)
 		var merged: Dictionary=f.duplicate();merged.merge(over,true);u=uniforms(merged)
 	else:u=uniforms(f)
 	u.uPlate=plate if role!="metal" else 0
+	if f.has("armour_fit"):u.uArmourFit=f.armour_fit
+	if f.has("armour_site"):
+		u.uDevice=Relief.device(f)
+		u.uLivery=rgb(f.armour_dye)
 	# Uniforms contain only values and are never mutated after binding.
 	# Avoid formatting every colour and vector as text on each lookup.
 	u.make_read_only()
@@ -529,6 +536,7 @@ static func material_for(f: Dictionary,role:="main",over: Variant=null,plate:=0)
 		var mat:=ShaderMaterial.new();mat.shader=SHADER
 		bind_brush(mat,int(u.uPlate),int(u.uMat))
 		mat.set_shader_parameter("stroke_atlas",preload("res://assets/painted/people/costume_brushwork.png"))
+		if u.has("uDevice"):mat.set_shader_parameter("armour_plates",preload("res://assets/painted/people/armour_devices.svg"))
 		mat.set_shader_parameter("facings",preload("res://assets/painted/people/facings.svg"))
 		mat.set_shader_parameter("cut_details",preload("res://assets/people/hc/tailor/fitted/cut_details.png"))
 		if int(u.get("uPaint",0))>0:mat.set_shader_parameter("costume_paint",preload("res://assets/people/hc/tailor/fitted/costume_paint.png"))

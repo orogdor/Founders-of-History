@@ -5,6 +5,11 @@ var camera:=Camera3D.new()
 var dragging:=false
 var distance:=3.95
 var fingers: Dictionary={}
+var equipment_stage := false
+var display_world: Node3D
+var display_environment: Environment
+var key_light: DirectionalLight3D
+var plinth: MeshInstance3D
 
 func _ready() -> void:
 	stretch=true
@@ -15,6 +20,7 @@ func _ready() -> void:
 	view.msaa_3d=Viewport.MSAA_2X
 	add_child(view)
 	var world:=Node3D.new()
+	display_world=world
 	view.add_child(world)
 	var atmosphere:=WorldEnvironment.new()
 	var env:=Environment.new()
@@ -25,6 +31,7 @@ func _ready() -> void:
 	env.ambient_light_energy=.55
 	env.tonemap_mode=Environment.TONE_MAPPER_LINEAR
 	atmosphere.environment=env
+	display_environment=env
 	world.add_child(atmosphere)
 	var sun:=DirectionalLight3D.new()
 	sun.rotation_degrees=Vector3(-38,23,0)
@@ -32,6 +39,7 @@ func _ready() -> void:
 	sun.light_color=Color("f1e0cf")
 	sun.shadow_enabled=true
 	world.add_child(sun)
+	key_light=sun
 	var ground:=MeshInstance3D.new()
 	var disc:=CylinderMesh.new()
 	disc.top_radius=1.1;disc.bottom_radius=1.13;disc.height=.04
@@ -41,14 +49,58 @@ func _ready() -> void:
 	disc.material=clay
 	ground.mesh=disc;ground.position.y=-.022
 	world.add_child(ground)
+	plinth=ground
 	world.add_child(pivot);pivot.rotation.y=.18
 	camera.fov=31
 	world.add_child(camera)
+	if equipment_stage:_apply_equipment_stage()
 	frame()
+
+## Keep cloth fitting light unchanged. Metal and carved silhouettes use a
+## separate stage with a neutral background and an opposite rim light.
+func set_equipment_stage() -> void:
+	if equipment_stage:return
+	equipment_stage=true
+	distance=4.2
+	if is_node_ready():
+		_apply_equipment_stage()
+		frame()
+
+func _apply_equipment_stage() -> void:
+	display_environment.background_color=Color("202e32")
+	display_environment.ambient_light_color=Color("bec7ca")
+	display_environment.ambient_light_energy=.49
+	key_light.rotation_degrees=Vector3(-36,-30,0)
+	key_light.light_color=Color("ffead5")
+	key_light.light_energy=.78
+	var rim:=DirectionalLight3D.new()
+	rim.rotation_degrees=Vector3(-28,140,0)
+	rim.light_color=Color("b1d6e5")
+	rim.light_energy=.48
+	display_world.add_child(rim)
+	var base:=plinth.mesh as CylinderMesh
+	base.top_radius=.93
+	base.bottom_radius=.99
+	base.height=.10
+	plinth.position.y=-.06
+	var stage_material:=base.material as StandardMaterial3D
+	stage_material.albedo_color=Color("47544d")
+	var step:=MeshInstance3D.new()
+	var foot:=CylinderMesh.new()
+	foot.top_radius=.99
+	foot.bottom_radius=1.04
+	foot.height=.045
+	var shadow_material:=StandardMaterial3D.new()
+	shadow_material.albedo_color=Color("30413c")
+	shadow_material.roughness=.96
+	foot.material=shadow_material
+	step.mesh=foot
+	step.position.y=-.13
+	display_world.add_child(step)
 
 func frame() -> void:
 	var zoom:=inverse_lerp(1.65,4.0,clampf(distance,1.65,4.0))
-	var height:=lerpf(1.51,.94,zoom)
+	var height:=lerpf(1.51,1.04 if equipment_stage else .94,zoom)
 	camera.position=Vector3(0,height+.17,distance)
 	camera.look_at(Vector3(0,height,0))
 

@@ -686,7 +686,7 @@ func sync_models() -> void:
    if not models.has(key):
     var model_info:=soldier_scene(str(unit.kind),int(unit.team));var scene: PackedScene=model_info.scene
     var model: Node3D=scene.instantiate();model.scale=Vector3.ONE*float(model_info.scale);add_child(model);models[key]=model
-    Arsenal.arm(model,str(unit.kind),Humans.stable_hash(key))
+    Arsenal.arm(model,str(unit.kind),Humans.stable_hash(key),unit.get("kitPattern",{}),int(unit.team))
     correct_soldier_materials(model,int(unit.team))
     if unit.kind=="scout":
      var dog:=Dog.new();dog.name="ScoutDog"

@@ -7,6 +7,8 @@ extends RefCounted
 ## Relva ruum: +Z tera/ots (sõrmede suund), +Y "üles" (kirve tera on -Y poolel), alguspunkt = käepide.
 ## Liigutused: scripts/combat_moves.gd (igal relvatüübil 3 rünnakut ja 2 kaitset).
 
+const Blades=preload("res://scripts/armorial_blades.gd")
+const Shields=preload("res://scripts/armorial_shields.gd")
 const Moves=preload("res://scripts/combat_moves.gd")
 
 ## Relvad: perekond (määrab liigutused), ajastu (0 kiviaeg … 5 tööstusaeg), käsi, nimi (proovipiltidele).
@@ -107,19 +109,22 @@ static func pick(kind: String,seed: int) -> Dictionary:
 		"extra":str(loadout.get("extra","")),"mounted":bool(loadout.get("mounted",false))}
 
 ## Relvastab sõdurimudeli. Tagastab false, kui väeliigil uut relvastust pole (jääb vana mudel).
-static func arm(model: Node3D,kind: String,seed: int) -> bool:
+static func arm(model: Node3D,kind: String,seed: int,design: Dictionary={},team:=0) -> bool:
 	if not LOADOUTS.has(kind):return false
 	var skeleton:=find_skeleton(model)
 	if skeleton==null or skeleton.find_bone("hand_R")<0:return false
 	var kit:=pick(kind,seed)
 	kit["nock"]="arrow" if family(kit.ranged)=="bow" else ""
 	strip_old_weapons(model,skeleton)
+	Shields.replace(model,skeleton,kind,team,design)
+	var style:=Blades.style_for(kit.melee,str(design.get("sword","")))
+	if not style.is_empty():model.set_meta("arsenal_sword_style",style)
 	var size:=rig_scale(skeleton)
 	var nodes: Dictionary={}
 	for slot in ["melee","ranged","extra","nock"]:
 		var id: String=kit[slot]
 		if id.is_empty():continue
-		var holder:=attach(skeleton,id,hand_of(id,slot),size)
+		var holder:=attach(skeleton,id,hand_of(id,slot),size,style)
 		nodes[slot]=holder.get_children()
 	model.set_meta("arsenal",kit);model.set_meta("arsenal_nodes",nodes)
 	model.set_meta("arsenal_mode","")
@@ -180,7 +185,7 @@ static func drop(model: Node3D,effects: Node) -> void:
 	var mode:=str(model.get_meta("arsenal_mode","melee"))
 	if not id.is_empty() and effects!=null and effects.has_method("drop_weapon"):
 		var hand:=hand_of(id,mode)
-		effects.drop_weapon(static_mesh(id,hand),hand_world(model,hand))
+		effects.drop_weapon(static_mesh(id,hand,model.get_meta("arsenal_sword_style","")),hand_world(model,hand))
 	model.set_meta("arsenal_dropped",true)
 	var nodes: Dictionary=model.get_meta("arsenal_nodes",{})
 	for slot in nodes:hold(model,slot,false)
@@ -196,6 +201,13 @@ static func attach_near(model: Node3D,detail_distance: float) -> void:
 	var rig: Variant=model.get_meta("soldier_rig")
 	if rig==null:return
 	var human_skeleton: Skeleton3D=rig.skeleton
+	# On these foot soldiers, the split gear contains the old rigid sleeves
+	# and the scabbard. Once the board has its own holder, let those sleeves
+	# switch with the coarse body instead of showing a second pair of arms.
+	var gear:=model.find_child("SoldierGear",true,false) as MeshInstance3D
+	if gear!=null and gear.has_meta("armorial_rebuilt"):
+		gear.visibility_range_begin=detail_distance
+		gear.visibility_range_begin_margin=3.0
 	var kit: Dictionary=model.get_meta("arsenal");var nodes: Dictionary=model.get_meta("arsenal_nodes")
 	for slot in nodes:
 		var id: String=kit[slot]
@@ -204,7 +216,14 @@ static func attach_near(model: Node3D,detail_distance: float) -> void:
 		if human_skeleton.find_bone(bone_name)<0:continue
 		var attachment:=BoneAttachment3D.new();attachment.name="Arsenal_"+id;attachment.bone_name=bone_name;human_skeleton.add_child(attachment)
 		var frame: Node3D=rig.prop_frame("hand_"+hand);attachment.add_child(frame)
-		var mi:=MeshInstance3D.new();mi.name="Near";mi.mesh=static_mesh(id,hand);frame.add_child(mi)
+		var style:=Blades.style_for(id,model.get_meta("arsenal_sword_style",""))
+		var mi:=MeshInstance3D.new();mi.name="Near";mi.mesh=static_mesh(id,hand,style);frame.add_child(mi)
+		if not style.is_empty():
+			# The fitted human uses a normalised rig. Match the scale of the
+			# split model and the mannequin rather than applying it twice.
+			mi.scale/=1.66
+			mi.position=Vector3(.012,-.025,.003)
+			fitted_cuff(rig,id,detail_distance)
 		mi.visibility_range_end=detail_distance;mi.visibility_range_end_margin=3.0
 		var parts: Array=[]
 		for node in nodes[slot]:
@@ -217,12 +236,50 @@ static func attach_near(model: Node3D,detail_distance: float) -> void:
 		add_string(model,(nodes.ranged as Array).back(),(nodes.nock as Array).back(),detail_distance)
 	var mode:=str(model.get_meta("arsenal_mode",""));model.set_meta("arsenal_mode","");show_mode(model,mode)
 
+## Close the seam between a fitted sleeve and the angled wrist. Kept off
+## the cheap, distant models. One shared vertex-colour surface per metal.
+static func fitted_cuff(rig: Variant,id: String,detail_distance:=0.,palm:=Vector3.ZERO) -> void:
+	var skeleton: Skeleton3D=rig.skeleton
+	var arm:=skeleton.find_bone(rig.bone_name("forearm_R"))
+	var wrist:=skeleton.find_bone(rig.bone_name("hand_R"))
+	if arm<0 or wrist<0 or skeleton.find_bone("middle_01_r")<0:return
+	var end:=skeleton.get_bone_global_rest(arm).affine_inverse()*skeleton.get_bone_global_rest(wrist).origin
+	if end.length()<.001:return
+	var attachment:=BoneAttachment3D.new()
+	attachment.name="ArmorialCuff"
+	attachment.bone_name=skeleton.get_bone_name(arm)
+	skeleton.add_child(attachment)
+	var cuff:=MeshInstance3D.new()
+	var early:=int(WEAPONS[id].era)<=1
+	var key:="cuff:bronze" if early else "cuff:iron"
+	if not meshes.has(key):
+		var b:=Builder.new(true)
+		var gold:=Color("c99350") if early else Color("939eac")
+		b.shaft(-.063,.043,.047,.040,Color("48322d"),false,10)
+		b.shaft(-.06,-.051,.048,.048,gold,false,10)
+		b.shaft(-.045,.022,.0465,.042,Color("744935"),false,10)
+		b.shaft(.026,.036,.0425,.042,gold,false,10)
+		meshes[key]=b.commit(Transform3D.IDENTITY,false)
+	cuff.mesh=meshes[key]
+	var dir:=end.normalized()
+	if not palm.is_zero_approx():
+		dir=dir.lerp(palm.normalized(),.5).normalized()
+		end+=dir*.012
+	var up:=Vector3.UP if absf(dir.x)>.90 else Vector3.RIGHT
+	cuff.transform=Transform3D(Basis.looking_at(-dir,up),end)
+	if detail_distance>0.:
+		cuff.visibility_range_end=detail_distance
+		cuff.visibility_range_end_margin=3.
+	attachment.add_child(cuff)
+
 ## Nahastuseta relvavõrk (käe kinnituse jaoks), sama kuju ja asend käe suhtes.
-static func static_mesh(id: String,hand: String) -> ArrayMesh:
-	var key:="%s:static:%s" % [id,hand]
+static func static_mesh(id: String,hand: String,style: String="") -> ArrayMesh:
+	style=Blades.style_for(id,style)
+	var key:="%s:static:%s:%s" % [id,hand,style]
 	if not meshes.has(key):
 		var b:=Builder.new(true);b.loose_string=true
-		build(b,id)
+		if not style.is_empty():Blades.draw(b,id,style)
+		else:build(b,id)
 		meshes[key]=b.commit(grip_transform(1.0,hand),false)
 		if not b.tips.is_empty():
 			var grip:=grip_transform(1.0,hand)
@@ -363,12 +420,12 @@ static func root_of(parent: PackedInt32Array,v: int) -> int:
 	return v
 
 ## Relv käeluu külge: lähedal detailne võrk, kaugel lihtne (sama asend).
-static func attach(skeleton: Skeleton3D,id: String,hand: String,size: float) -> Node3D:
+static func attach(skeleton: Skeleton3D,id: String,hand: String,size: float,style: String="") -> Node3D:
 	var holder:=Node3D.new();holder.name="Arsenal_"+id;skeleton.add_child(holder)
 	var bone:=skeleton.find_bone("hand_"+hand)
 	for detail in [true,false]:
 		var mi:=MeshInstance3D.new();mi.name="Near" if detail else "Far"
-		mi.mesh=weapon_mesh(id,detail,size,hand)
+		mi.mesh=weapon_mesh(id,detail,size,hand,style)
 		mi.skin=bone_skin(bone)
 		holder.add_child(mi);mi.skeleton=mi.get_path_to(skeleton)
 		mi.custom_aabb=AABB(Vector3(-4,-4,-4),Vector3(8,8,8))
@@ -388,11 +445,13 @@ static func grip_transform(size: float,hand: String) -> Transform3D:
 	var basis:=Basis(Vector3(1,0,0),Vector3(0,0,1),Vector3(0,-1,0))
 	return Transform3D(basis.scaled(Vector3.ONE*size),Vector3(0,-0.085*size,0.01*size))
 
-static func weapon_mesh(id: String,detail: bool,size: float,hand:="R") -> ArrayMesh:
-	var key:="%s:%s:%.3f:%s" % [id,detail,size,hand]
+static func weapon_mesh(id: String,detail: bool,size: float,hand:="R",style: String="") -> ArrayMesh:
+	style=Blades.style_for(id,style) if detail else ""
+	var key:="%s:%s:%.3f:%s:%s" % [id,detail,size,hand,style]
 	if not meshes.has(key):
 		var b:=Builder.new(detail)
-		build(b,id)
+		if not style.is_empty():Blades.draw(b,id,style)
+		else:build(b,id)
 		meshes[key]=b.commit(grip_transform(size,hand))
 	return meshes[key]
 

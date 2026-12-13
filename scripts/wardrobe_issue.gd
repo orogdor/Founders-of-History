@@ -61,6 +61,68 @@ static func surface_options(kind: String,custom: Dictionary) -> Array:
 static func era_of(kind: String) -> int:
 	return int(UNITS.data.units.get(kind,{}).get("era",0))
 
+## Visual choices describe artwork, not a change of weapon or combat stats.
+## Only units with the corresponding hand props may keep those markings.
+const SHIELD_UNITS:=["bronze_axeman","bronze_spearman","infantry","javelinman","man_at_arms"]
+const SWORD_UNITS:=["bronze_axeman","bronze_archer","infantry","iron_archer","cavalry","crossbowman","heavy_cavalry","man_at_arms","cuirassier","dragoon"]
+const MOTIFS:=["sun","wing","knot"]
+const CRESTS:=["sun","wing","ridge"]
+const STYLE_FIELDS:=["crest","armour_mark","shield","shield_mark","sword"]
+
+static func style_options(kind: String,field: String,draft: Dictionary) -> Array:
+	if not UNITS.data.units.has(kind):return []
+	var age:=era_of(kind)
+	match field:
+		"crest":
+			if draft.get("head","") in CAPS[age]:return CRESTS
+			for item: String in PATTERNS.data.army.get(kind,[]):
+				if PATTERNS.data.items[item].slot=="head":return CRESTS
+		"armour_mark":return MOTIFS
+		"shield":
+			if kind not in SHIELD_UNITS:return []
+			if age>=3:return ["round","oval","kite","heater"]
+			return ["round","oval","kite"] if age>=2 else ["round","oval"]
+		"shield_mark":
+			if kind in SHIELD_UNITS:return MOTIFS
+		"sword":
+			if kind in SWORD_UNITS:return MOTIFS
+	return []
+
+## Roll a complete, editable design, never a recipe that has to be regenerated
+## after loading. A private RNG keeps the simulation's next random event intact.
+## In ornament-only mode even an implicit unit cut must remain implicit.
+static func generate(kind: String,seed_value: int,previous: Dictionary={},ornaments_only:=false) -> Dictionary:
+	if not UNITS.data.units.has(kind):return {}
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=seed_value
+	var age:=era_of(kind)
+	var symbols:=MOTIFS.duplicate()
+	symbols.erase(previous.get("armour_mark",""))
+	var mark: String=symbols[rng.randi_range(0,symbols.size()-1)]
+	var draft:=clean(kind,previous) if ornaments_only else {}
+	if not ornaments_only:
+		# Pick a main shape, then echo the chosen motif in the trim and finish.
+		# Prefer the fitted metal pieces when this era has them, but keep the
+		# lighter cloth and leather silhouettes in the pool.
+		for field: String in ["head","body"]:
+			var cuts: Array=CAPS[age] if field=="head" else ARMOUR[age]
+			draft[field]=cuts[-1] if rng.randf()<.4 else cuts[rng.randi_range(0,cuts.size()-1)]
+		var finishes:=surface_options(kind,draft)
+		var preference: String={"wing":"burnished","knot":"darkened","sun":"burnished"}[mark]
+		if preference in finishes:draft.surface=preference
+		elif not finishes.is_empty():draft.surface=finishes[rng.randi_range(0,finishes.size()-1)]
+		draft.edging="indigo" if mark=="knot" and age>=2 else ("ochre" if mark=="sun" else "undyed")
+		if rng.randf()<.55:draft.closure="pin" if age>=1 else "tie"
+		if rng.randf()<.45:draft.lining="linen" if age>=1 else "fur"
+	draft.armour_mark=mark
+	if not style_options(kind,"crest",draft).is_empty():draft.crest="ridge" if mark=="knot" else mark
+	var shapes:=style_options(kind,"shield",draft)
+	if not shapes.is_empty():draft.shield=shapes[rng.randi_range(0,shapes.size()-1)]
+	# A missing shield override follows the breast emblem, also after editing.
+	draft.erase("shield_mark")
+	if not style_options(kind,"sword",draft).is_empty():draft.sword=mark
+	return clean(kind,draft)
+
 static func clean(kind: String,draft: Dictionary) -> Dictionary:
 	if not UNITS.data.units.has(kind):return {}
 	var era:=era_of(kind)
@@ -76,6 +138,10 @@ static func clean(kind: String,draft: Dictionary) -> Dictionary:
 	if not edging.is_empty() and EDGING.has(edging) and (edging!="indigo" or era>=2):output.edging=edging
 	var finish:=str(draft.get("surface",""))
 	if not finish.is_empty() and finish in surface_options(kind,output):output.surface=finish
+	for field: String in STYLE_FIELDS:
+		if not draft.has(field):continue
+		var id:=str(draft[field])
+		if id in style_options(kind,field,output):output[field]=id
 	return output
 
 static func cut_cost(mat: String,era: int) -> String:
@@ -134,12 +200,22 @@ static func select_cuts(cuts: Array,custom: Dictionary) -> Array:
 		var target:=str(PATTERNS.data.items[id].slot)
 		if choice=="head":
 			result=result.filter(func(piece):return PATTERNS.data.items[piece].slot!="head")
+		elif id=="mil_gambeson":
+			# The padded coat is normally under armour. Selecting it as the
+			# visible body cut replaces both that base and the overlying armour.
+			result=result.filter(func(piece):return PATTERNS.data.items[piece].slot not in ["torso","armor","cuirass","armarm"])
 		elif target in BODY_SLOTS:
 			result=result.filter(func(piece):return PATTERNS.data.items[piece].slot not in BODY_SLOTS)
 		else:
 			result=result.filter(func(piece):return PATTERNS.data.items[piece].slot!=target)
 		result.append(id)
-		if choice=="body" and PATTERNS.data.items[id].f.mat in ["bronze","steel","iron"] and result.has("mil_team_surcoat"):
+		# Keep standard layers unless they obscure an explicit body design.
+		if choice!="body":continue
+		if id=="mil_hide_armor":
+			result.erase("stone_fur_cape")
+		elif id in ["mil_leather_cuirass","mil_mail_shirt"]:
+			result.erase("iron_cloak_brooch")
+		if result.has("mil_team_surcoat"):
 			result.erase("mil_team_surcoat")
 			if not result.has("mil_team_sash"):result.append("mil_team_sash")
 	return result
