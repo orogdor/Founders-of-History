@@ -37,9 +37,12 @@ func check(ok:bool,label:String,info="")->void:
 	if not ok:failures+=1
 
 func run()->void:
+	check(float(Econ.DATA.data.buildings.palisade.time)==6.0 and float(Econ.DATA.data.buildings.woodgate.time)==8.0,"Shared recipe shortens wood construction")
+	check(int(Econ.DATA.data.buildings.stonewall.cost.stone)==10 and int(Econ.DATA.data.buildings.stonewall.time)==15,"Stone wall recipe unchanged")
 	scenario("wall_only",false,220.0)
 	scenario("wall_and_settler",true,220.0)
 	scenario("tight_timber_and_settler",true,85.0)
+	scenario("very_short_timber_and_settler",true,75.0)
 	print("WALL_DEADLINE_DONE failures=",failures)
 	quit(0 if failures==0 else 1)
 func scenario(label:String,settler:bool,wood:float)->void:
@@ -75,7 +78,9 @@ func scenario(label:String,settler:bool,wood:float)->void:
 	print("WALL_DEADLINE ",label," ",JSON.stringify(data))
 	check(start==1440 and int(data.plan_slots)==10,"AI uses a ten-part core ring when the site fits")
 	check(not settler or colonist,"Wall construction allows settler recruitment")
-	if wood>=200.0:
+	if wood>=85.0:
 		check(closure>1440 and closure<=1920,"Funded core ring is physically closed before minute 32")
+		var actual_cost:float=wood-float(town.economy.realms[1].resources.wood)-(45.0 if colonist else 0.0)
+		check(is_equal_approx(actual_cost,18.0),"Eight palisade sections and two gates cost 18 timber",actual_cost)
 	else:
 		check(closure<0 and int(town.economy.realms[1].resources.wood)>=20,"Tight reserves do not consume the last civilian timber")
