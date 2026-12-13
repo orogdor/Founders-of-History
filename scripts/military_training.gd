@@ -78,6 +78,7 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,fin
    if trainer_nav.move(worker,Nav.door(target),work_dt,3.0,true):
     worker.working=true;worker.action="build" if ship_job else "sew" if fitting else "train";worker.heading=atan2(float(target.x)-float(worker.x),float(target.z)-float(worker.z))
     worked=work_dt*float(target.get("fixtureOutput",1.))
+    if not ship_job and not fitting:worked*=preload("res://scripts/faith_rules.gd").factor(city,"training")
  # Arrival at the training building starts a separate leg. A long catch-up
  # tick at the outfitter must not also complete practice at the barracks.
  var limit:=float(job.equipmentWork) if fitting else float(job.total)

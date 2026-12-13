@@ -11,6 +11,7 @@ const Campaign=preload("res://scripts/campaign_state.gd")
 const Period=preload("res://scripts/house_period_styles.gd")
 const DetailWorld=preload("res://scripts/detail_world.gd")
 const VisualRiver=preload("res://scripts/visual_river.gd")
+const Trails=preload("res://scripts/detail_trails.gd")
 const Districts=preload("res://scripts/district_context.gd")
 var host_node: Node
 var pending: Array=[]
@@ -146,6 +147,9 @@ func add_known_nature(host: Node,tile: Node3D,at: Vector2i,heights: Array,index:
 		var hall: Dictionary=city.economy.buildings[0];var upgrade:=Period.campaign_age(host.game,int(city.team))
 		if not hall.get("virtual",false):nature.place_hall(hall.x,hall.z,upgrade,float(hall.get("buildingRotationV228",0)),hall.get("houseDesignV354",{}))
 		nature.sync_buildings(city,upgrade)
+		if not world.get("heat",{}).is_empty():
+			var local:LocalNavigation=host.ensure_city_runtime(city).nav
+			draw_saved_trails(nature,at,local,upgrade,float(host.elapsed))
 		nature.add_village_life(host,"city:"+str(city.id),int(city.team),true)
 	elif village!=null:
 		nature.person=Node3D.new();nature.add_child(nature.person)
@@ -153,3 +157,17 @@ func add_known_nature(host: Node,tile: Node3D,at: Vector2i,heights: Array,index:
 		nature.place_hall(hall.x,hall.z,age,float(hall.buildingRotationV228),hall.get("houseDesignV354",{}));nature.sync_buildings({"economy":{"buildings":buildings}},age)
 		nature.add_village_life(host,"landmark:"+str(village.id),int(village.get("claimedBy",-1)) if village.get("claimedBy")!=null else -1,true)
 	return true
+
+# A tile crossing demotes the previous town to a neighbouring Nature view.
+# Rendering only its houses made every local road disappear at the seam.
+# Read its existing traffic once without running a second town simulation.
+static func draw_saved_trails(view:Node3D,at:Vector2i,nav:LocalNavigation,age:int,now:float)->void:
+	var snapshot:=nav.clone_for_agent()
+	snapshot.bind_world(view.world_data)
+	snapshot.trail_time=now
+	var trails:=Trails.new()
+	trails.name="NeighborStreetSnapshot"
+	trails.center=at
+	trails.process_mode=Node.PROCESS_MODE_DISABLED
+	view.add_child(trails)
+	trails.rebuild(snapshot,age,view)

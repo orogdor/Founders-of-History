@@ -35,6 +35,7 @@ static var model_cache:Dictionary={}
 static var cache_order:Array[String]=[]
 var roof_material:="reed"
 var residential:=false
+var stone_home:=false
 var roof_vents:Array[Vector2]=[]
 var origin:=Vector2(480,312)
 var materials:Dictionary={}
@@ -149,6 +150,7 @@ func rebuild(design: Dictionary,variation:=0) -> void:
  if roof_material=="plank":roof_material="roofplank"
  var geometry:=Plan.plan_geometry(design);origin=PlanCollision.origin(design)
  var definition:Dictionary=Catalog.data.catalog.get(str(design.get("id","")),{});var age:=clampi(int(definition.get("era",0)),0,6);var era:=mini(age,2)
+ stone_home=age==0 and design.get("id","")=="house" and not design.get("upperLevel",false)
  var lifts:=[0.0,0.67,0.87];var doors:=[1.32,1.45,1.60];var curved_doors:=[1.53,1.50,1.62]
  var lift:float=lifts[era];lift+=(0.88+lift)*(float(design.get("wallScale",100))/100-1.0)
  var height:=0.88+lift
@@ -992,6 +994,42 @@ func wall_thickness(span: Dictionary) -> float:
   return .19 if span.flush else Profiles.get_section(span.finish).foot
  return wall_width(span) * (0.37 if span.finish in ["wood", "stave", "bamboo", "weave"] else 1.0)
 
+# The plinth and the stone infill above use the same local metre chart.
+# A material scale per separate wall box would restart on every little segment.
+func stone_home_wall_material() -> ShaderMaterial:
+ const KEY:="small_fieldstone_relief"
+ if not materials.has(KEY):
+  var source:=material_for("stone").duplicate() as StandardMaterial3D
+  source.albedo_texture=PaintedMaterials.texture(PaintedMaterials.STONE,texture_variant)
+  PaintedMaterials.apply_height(source,PaintedMaterials.STONE,texture_variant)
+  source.uv1_triplanar=true
+  source.uv1_scale=Vector3.ONE*1.88
+  source.uv1_offset=Vector3(0.173,0.11,0.137)*posmod(texture_variant,8)
+  source.set_meta("painted_depth",0.018)
+  var relief:=PaintedMaterials.relief_material(source)
+  relief.resource_name="Stone Age · Fine fieldstone with height"
+  materials[KEY]=relief
+ return materials[KEY]
+
+func apply_stone_home_projection(node: MeshInstance3D) -> void:
+ # Keep exactly the profile mesh vertices. Bake the span's rigid transform
+ # so all material samples are aligned to the house rather than to each box.
+ var pose:=node.transform
+ var arrays:=node.mesh.surface_get_arrays(0)
+ var vertices:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+ var normals:PackedVector3Array=arrays[Mesh.ARRAY_NORMAL]
+ for i in vertices.size():vertices[i]=pose*vertices[i]
+ for i in normals.size():normals[i]=pose.basis*normals[i]
+ arrays[Mesh.ARRAY_VERTEX]=vertices
+ arrays[Mesh.ARRAY_NORMAL]=normals
+ arrays[Mesh.ARRAY_TANGENT]=null
+ var mesh:=ArrayMesh.new()
+ mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+ mesh.surface_set_material(0,stone_home_wall_material())
+ node.transform=Transform3D.IDENTITY
+ node.mesh=mesh
+ node.material_override=null
+
 func add_wall(span: Dictionary,low: float,high: float) -> void:
  if high<=low:return
  var a:=local(span.a);var b:=local(span.b);var delta:=b-a
@@ -1020,6 +1058,7 @@ func add_wall(span: Dictionary,low: float,high: float) -> void:
   node.material_override=null
  else:
   node.mesh = WallJoints.miter_box(box, cut) if not cut.is_zero_approx() else box
+ if stone_home and span.group=="outer" and style=="stone":apply_stone_home_projection(node)
  add_child(node)
  if style=="wood":
   var rows:=maxi(1,roundi((high-low)/0.19));var row_height:float=(high-low)/rows
@@ -1152,9 +1191,35 @@ func stone_roof_openings(frames: Array,height: float,design:Dictionary) -> Array
   var walk_entry:=StoneEntry.exterior(design,frame.opening)
   var is_window:bool=frame.opening.type=="window"
   if walk_entry:head=StoneEntry.head(style,height)
+  var width:float=(high-low)/Plan.PX_PER_M
+  var leaf:=width*(.50 if style=="double" else .99) if walk_entry and style not in ["hide","workBay","tabernaFront","loadingDoor"] else 0.0
   openings.append({"start":Vector2(anchor.x,anchor.z),"axis":axis,
-   "length":(high-low)/Plan.PX_PER_M,"height":head+(.138 if is_window else StoneEntry.ROOF_MARGIN if walk_entry else .055),"walkEntry":walk_entry,"window":is_window})
+   "length":width,"height":head+(.138 if is_window else StoneEntry.ROOF_MARGIN if walk_entry else .055),"walkEntry":walk_entry,"window":is_window,
+   "leaf":leaf,"folded":not frame.get("curved",false)})
  return openings
+
+# Shape the local eave from the entire three-dimensional entrance. The leaf
+# can stand square to the wall (round huts) or fold outward to one side.
+# Raising only the player's centreline leaves the reed skirt inside the leaf.
+static func roof_influence(point:Vector3,opening:Dictionary)->float:
+ var p:=Vector2(point.x,point.z)-Vector2(opening.start)
+ var axis:Vector2=opening.axis
+ var along:=p.dot(axis)
+ var length:=float(opening.length)
+ var past:=maxf(-along,along-length)
+ var depth:=absf(p.cross(axis))
+ var leaf:=float(opening.get("leaf",0.0))
+ var folded:=bool(opening.get("folded",false))
+ var flank:=.26+(leaf*.70 if folded else .075 if leaf>.0 else .0)
+ var reach:=maxf(.95,.39+leaf)
+ return (1.-smoothstep(flank,flank+.46,past))*(1.-smoothstep(reach,reach+.46,depth))
+
+static func stone_door_ceiling(point:Vector3,low:float,openings:Array)->float:
+ var limit:=low
+ for opening:Dictionary in openings:
+  if not opening.get("walkEntry",false):continue
+  limit=maxf(limit,lerpf(low,float(opening.height),roof_influence(point,opening)))
+ return limit
 
 # Lift the actual skirt above the casing, including the projecting exterior
 # sill and fringe. The rise follows the window chord, not a room-size notch.
@@ -1182,11 +1247,11 @@ func stone_roof_profile(shoulder: float,skirt_end: float,openings: Array) -> Cal
    var past_opening:=maxf(-along,along-float(opening.length))
    var blend:float=(1.0-smoothstep(0.035,0.31,past_opening))*(1.0-smoothstep(0.61,0.84,side))
    eave=maxf(eave,lerpf(edge.y,float(opening.height),blend))
-  eave=StoneEntry.ceiling(edge,eave,openings)
+  eave=stone_door_ceiling(edge,eave,openings)
   var upper_eave:=maxf(shoulder,eave)
   var pitch:=lerpf(eave,upper_eave,pow(t/skirt_end,0.82)) if t<=skirt_end else lerpf(upper_eave,ridge.y,(t-skirt_end)/(1.0-skirt_end))
   var point:=edge.lerp(ridge,t);point.y=pitch
-  return StoneEntry.ceiling(point,stone_window_roof_lift(point,openings),openings)
+  return stone_door_ceiling(point,stone_window_roof_lift(point,openings),openings)
 
 func add_stone_l_joinery(geometry: Dictionary,frames: Array,height: float,design:Dictionary) -> void:
  for arms in WallJoints.right_angles(geometry.walls).values():
@@ -1320,7 +1385,7 @@ func add_stone_roof_slope(slope: Array,height_at: Callable,node_name:="RoofDeck"
 func add_l_roof_gable(a: Vector3,b: Vector3,peak: Vector3,seat: float,direction: Vector2,finish: String) -> void:
  var surface:=SurfaceTool.new()
  surface.begin(Mesh.PRIMITIVE_TRIANGLES)
- surface.set_material(material_for("weave" if finish in ["wood","stave"] else finish))
+ surface.set_material(stone_home_wall_material() if stone_home and finish=="stone" else material_for("weave" if finish in ["wood","stave"] else finish))
  var outward:=Vector3(direction.x,0.0,direction.y)
  var cap_a:=Vector3(a.x,seat,a.z)
  var cap_b:=Vector3(b.x,seat,b.z)
@@ -1363,19 +1428,19 @@ func add_roof(room: Dictionary,design: Dictionary,lift: float,walls: Array,era: 
    var sample=func(s: float,t: float) -> Vector3:
     t=minf(t,1.012);var u:float=along0-16+(along1-along0+32)*s;var v:float=edge+side*48+(center-edge-side*48)*t
     var pitch:float=peak+pow(absf(s-0.5)*2,3)*0.23;var notch:=0.0
-    if lift<=0 or stone_house:
+    if lift<=0 and not stone_house:
      for opening in openings:
-      if opening.get("group","")!="outer" or (stone_house and opening.type=="window"):continue
+      if opening.get("group","")!="outer":continue
       var p:=Plan.point(opening.point);var coord:float=p.x if transpose else p.y;var lengthwise:float=p.y if transpose else p.x
       if absf(edge-coord)<3:notch=maxf(notch,maxf(0,1-maxf(0,absf(u-lengthwise)-24)/26))
     var eave:float=0.8 if lift>0 else 0.15+notch*1.34;var shoulder:=1.09+notch*0.59
     if stone_house:eave=lerpf(0.44-0.5*lift,1.49,notch)
     var y:float=eave+(shoulder-eave)*pow(t/inset,0.81) if t<inset else shoulder+(pitch-shoulder)*pow((t-inset)/(1-inset),0.90)
     var at:=local(Vector2(v,u) if transpose else Vector2(u,v),y+lift-0.018)
-    at.y=StoneEntry.ceiling(at,stone_window_roof_lift(at,eave_openings),eave_openings)
+    at.y=stone_door_ceiling(at,stone_window_roof_lift(at,eave_openings),eave_openings)
     return at
    roof_grid(sample,32,48)
-   roof_courses(sample,32,clampi(roundi(width*1.7),5,12),false)
+   roof_courses(sample,32,clampi(roundi(width*1.7),5,12),false,0.0,null,eave_openings)
    for end in [along0,along1]:
     var along_t:float=(end-along0+16)/(along1-along0+32)
     roof_end(sample,along_t,inset,0.88+lift,eave_openings)
@@ -1384,9 +1449,9 @@ func add_roof(room: Dictionary,design: Dictionary,lift: float,walls: Array,era: 
   var peak:=1.75+(maxf(2.70,2.15+radius*0.92)-1.75)*rise;var seat:=0.27
   var sample=func(s: float,t: float) -> Vector3:
    t=minf(t,0.992);var index:float=s*outline.size();var k:=floori(index);var rim:Vector2=outline[k%outline.size()].lerp(outline[(k+1)%outline.size()],index-k);var clear:=0.0
-   if lift<=0 or stone_house:
+   if lift<=0 and not stone_house:
     for opening in openings:
-     if opening.get("group","")!="outer" or (stone_house and opening.type=="window"):continue
+     if opening.get("group","")!="outer":continue
      var p:=Plan.point(opening.point);var core:=37.0 if opening.type=="door" else 17.0
      clear=maxf(clear,clampf(1-maxf(0,p.distance_to(rim)-core)/30,0,1))
    var eave:=0.8 if lift>0 else 0.62+clear*0.95;var seat_height:=1.05+clear*0.66
@@ -1395,12 +1460,12 @@ func add_roof(room: Dictionary,design: Dictionary,lift: float,walls: Array,era: 
    var p:Vector2=center.lerp(rim,fullness)
    var y:float=eave+(seat_height-eave)*pow(t/seat,0.85) if t<=seat else seat_height+(peak-seat_height)*pow((t-seat)/(1-seat),0.90)
    var at:=local(p,y+sin(s*PI*6)*0.011*(1-t)+lift-0.018)
-   at.y=StoneEntry.ceiling(at,stone_window_roof_lift(at,eave_openings),eave_openings)
+   at.y=stone_door_ceiling(at,stone_window_roof_lift(at,eave_openings),eave_openings)
    return at
   if design.get("build","wall")=="wall":
    add_round_eave_wall(outline,sample,seat,design,walls,0.88+lift,era)
   roof_grid(sample,maxi(outline.size()*3,72),38)
-  roof_courses(sample,maxi(outline.size()*3,72),clampi(roundi(radius*3.2),6,11),true)
+  roof_courses(sample,maxi(outline.size()*3,72),clampi(roundi(radius*3.2),6,11),true,0.0,null,eave_openings)
 
 # Infill follows the same sampled seat as the reed roof, including its raised
 # entrance. Split at the actual plan openings so edited doors and windows stay clear.
@@ -1451,7 +1516,8 @@ func add_round_eave_wall(outline: PackedVector2Array,sample: Callable,seat: floa
        get_child(index).set_meta("period_static","eave_wall")
      if not surfaces.has(finish):
       var batch:=SurfaceTool.new()
-      batch.begin(Mesh.PRIMITIVE_TRIANGLES);batch.set_material(material_for(finish))
+      batch.begin(Mesh.PRIMITIVE_TRIANGLES)
+      batch.set_material(stone_home_wall_material() if stone_home and finish=="stone" else material_for(finish))
       surfaces[finish]=batch
      var surface:SurfaceTool=surfaces[finish]
      var lower_a:=Vector3(first.x,band.x,first.z);var lower_b:=Vector3(last.x,band.x,last.z)
@@ -1648,7 +1714,7 @@ func roof_grid(sample: Callable,columns: int,rows: int,finish: Material=null) ->
  return node
 
 # Each overlapping course is raised at its lower edge, as in the web roof.
-func roof_courses(sample: Callable,columns: int,count: int,perimeter: bool,clearance:=0.0,finish: Material=null) -> void:
+func roof_courses(sample: Callable,columns: int,count: int,perimeter: bool,clearance:=0.0,finish: Material=null,entries:Array=[]) -> void:
  if roof_material not in ["reed","thatch"]:return
  var surface:=SurfaceTool.new();surface.begin(Mesh.PRIMITIVE_TRIANGLES);surface.set_material(finish if finish!=null else roof_surface_material())
  var course_width:float=sample.call(0.0,0.0).distance_to(sample.call(1.0,0.0)) if finish!=null else 0.0
@@ -1676,9 +1742,9 @@ func roof_courses(sample: Callable,columns: int,count: int,perimeter: bool,clear
     emit_roof_triangle(surface,[points[3],points[2],points[1]],[uvs[3],uvs[2],uvs[1]])
     emit_roof_triangle(surface,[points[2],points[0],points[1]],[uvs[2],uvs[0],uvs[1]])
  surface.generate_normals();var node:=MeshInstance3D.new();node.name="OverlappingReedCourses";node.mesh=surface.commit();add_child(node)
- add_reed_fringe(sample,columns,count,finish!=null)
+ add_reed_fringe(sample,columns,count,finish!=null,entries)
 
-func add_reed_fringe(sample: Callable,columns: int,count: int,fuller:=false) -> void:
+func add_reed_fringe(sample: Callable,columns: int,count: int,fuller:=false,entries:Array=[]) -> void:
  var surface:=SurfaceTool.new();surface.begin(Mesh.PRIMITIVE_TRIANGLES)
  var material:=StandardMaterial3D.new();material.vertex_color_use_as_albedo=true;material.roughness=1.0;material.cull_mode=BaseMaterial3D.CULL_DISABLED;surface.set_material(material)
  var strands:=0;var fringe:=columns*3
@@ -1690,6 +1756,9 @@ func add_reed_fringe(sample: Callable,columns: int,count: int,fuller:=false) -> 
   var slope:Vector3=(upper-base).normalized();var tip:Vector3=base-slope*(0.018+pow(fence_noise(i+5),2)*(0.087 if fuller else 0.051))
   tip.y-=0.007+fence_noise(i+8)*0.018;base.y+=0.031
   var skip:=false
+  for entry:Dictionary in entries:
+   if entry.get("walkEntry",false) and (roof_influence(tip,entry)>.5 or roof_influence(base,entry)>.5):
+    skip=true;break
   for vent in roof_vents:
    if absf((tip.x+base.x)/2-vent.x)<0.32 and absf((tip.z+base.z)/2-vent.y)<0.32:skip=true;break
   if skip:continue

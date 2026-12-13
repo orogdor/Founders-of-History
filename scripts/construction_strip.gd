@@ -283,6 +283,15 @@ func undo_corner() -> void:
 		host.custom_plot_vertices.resize(host.custom_plot_vertices.size()-1)
 		host.draw_custom_plot()
 
+# Show what can actually be paid, not just a red total. Deriving it from the
+# shortage also respects alternate foods counted towards a meal requirement.
+static func stock_caption(need: float, shortfall: float) -> String:
+	var target:=str(ceili(need)) if is_equal_approx(need,roundf(need)) else "%.1f" % need
+	if shortfall<=0.:return target
+	var stock:=maxf(0.,need-shortfall)
+	var shown:=str(floori(stock)) if is_equal_approx(stock,floorf(stock)) else "%.1f" % (floorf(stock*10.+.000001)/10.)
+	return shown+"/"+target
+
 func show_price(cost: Dictionary, missing: Dictionary) -> void:
 	for child in costs.get_children():
 		costs.remove_child(child)
@@ -294,8 +303,12 @@ func show_price(cost: Dictionary, missing: Dictionary) -> void:
 	for key in cost:
 		costs.add_child(Art.picture(Art.good(key),Vector2(22,22)))
 		var amount:=Label.new()
-		amount.text=str(ceili(cost[key]))
-		amount.add_theme_font_size_override("font_size",13)
+		amount.text=stock_caption(float(cost[key]),float(missing.get(key,0.)))
+		if missing.has(key):
+			amount.tooltip_text=tr("Available / required")+" · "+Feedback.format({key:missing[key]})+" "+tr("missing")
+			amount.accessibility_name=amount.tooltip_text
+			amount.mouse_filter=Control.MOUSE_FILTER_PASS
+		amount.add_theme_font_size_override("font_size",11 if small and amount.text.length()>4 else 13)
 		amount.add_theme_color_override("font_color",Color("ff8c69") if missing.has(key) else Color("ffdf98"))
 		costs.add_child(amount)
 

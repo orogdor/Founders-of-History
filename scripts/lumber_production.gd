@@ -40,8 +40,8 @@ static func team_cargo(cargo: Array,team: int) -> Array:
 
 var city_wide_buildings: Array=[]
 
-static func tick_resources(state: Dictionary,world: Dictionary,buildings: Array,economy_time: float,dt: float) -> bool:
-	var changed:=ForestryScript.natural_regrowth(state,world,dt,buildings)>0
+static func tick_resources(state: Dictionary,world: Dictionary,buildings: Array,economy_time: float,dt: float,nav:LocalNavigation=null) -> bool:
+	var changed:=ForestryScript.natural_regrowth(state,world,dt,buildings,nav)>0
 	for resource in world.resources:
 		if resource.get("cleared",false):
 			if not resource.get("removed",false) or float(resource.get("amount",0))>0:
@@ -49,6 +49,9 @@ static func tick_resources(state: Dictionary,world: Dictionary,buildings: Array,
 			resource.erase("respawnAt")
 			continue
 		if resource.has("respawnAt") and float(resource.respawnAt)<=economy_time:
+			if resource.kind=="tree" and ForestryScript.blocks_trail(resource,nav):
+				resource.respawnAt=economy_time+30.
+				continue
 			resource.removed=false
 			resource.amount=resource.get("capacity",96)
 			resource.erase("respawnAt")
@@ -74,7 +77,7 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 		return float(attendance[kind])
 	# Goods in transit and living resources keep their normal clock.
 	var terrain_modifiers:=Bonuses.terrain(cells,city)
-	changed=tick_resources(state,world,economy.buildings,economy.time,dt)
+	changed=tick_resources(state,world,economy.buildings,economy.time,dt,base)
 	# On reload, continue above all persisted cargo IDs so their paths stay separate.
 	for cargo in economy.cargo:
 		if cargo.has("portCargoId"):next_cargo_id=maxi(next_cargo_id,int(cargo.portCargoId)+1)

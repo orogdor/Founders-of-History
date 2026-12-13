@@ -26,7 +26,7 @@ const CATEGORY_TYPES:={
 	"resources":"lumber forester saw quarry mason claypit pottery_kiln mine coal smelter smith coppermine tinmine bronze_foundry steelworks oilwell refinery nitrate powdermill engineworks master_workshop tailor tannery weaver flax_farm dye_garden",
 	"military":"barracks archery crossbow_range stable armorer armor_workshop palisade watchtower stonewall stonetower reinforced_wall gatehouse castle keep siegeworkshop harbor",
 	"science":"library school public_school high_school study scriptorium academy university printer observatory monastery chapel polytechnic laboratory",
-	"services":"story_circle theater dock bridge road_depot cartwright guildhall merchant_house trade_yard trading_post taberna inn infirmary railstation powerplant autofactory airfield"
+	"services":"sacred_site shrine faith_school story_circle theater dock bridge road_depot cartwright guildhall merchant_house trade_yard trading_post taberna inn infirmary railstation powerplant autofactory airfield"
 }
 var host: Node
 var hud: Control
@@ -353,8 +353,13 @@ func make_card(title: String,art_name: String,subtitle: String,action: Callable,
 	var path:=UI+"ui-art-v263_"+art_name+".webp"
 	if art_name.begins_with("tech/"):path=UI+art_name+".webp"
 	if art_name.begins_with("res://"):path=art_name
-	if ResourceLoader.exists(path):image.texture=load(path)
-	image.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;image.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	if art_name.begins_with("faith:"):
+		image.texture=preload("res://scripts/faith_art.gd").icon(art_name.trim_prefix("faith:"))
+		image.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	elif ResourceLoader.exists(path):
+		image.texture=load(path)
+		image.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	image.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	image.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	image.anchor_left=0.065;image.anchor_right=0.935;image.anchor_top=0.05;image.anchor_bottom=0.69
 	image.mouse_filter=Control.MOUSE_FILTER_IGNORE;button.add_child(image)
@@ -767,7 +772,7 @@ func refresh_build_card(city: Dictionary, entry: Dictionary) -> void:
 	card.disabled = not rule.is_empty()
 	var tooltip: String = entry.name + " · " + subtitle + extra
 	var service: String = Economy.DATA.data.buildings[entry.type].get("service","")
-	if not service.is_empty():tooltip += "\n" + service
+	if not service.is_empty():tooltip += "\n" + tr(service)
 	if card.tooltip_text != tooltip:card.tooltip_text = tooltip
 	if detail.text != subtitle:detail.text = subtitle
 	if entry.has("cost_icons"):
@@ -813,6 +818,7 @@ const SCENES := {
 }
 
 func building_art(type: String, city: Dictionary) -> String:
+	if type in ["sacred_site","shrine","faith_school"]:return "faith:"+type
 	var age: int = host.DetailView.Period.campaign_age(host.game,int(city.team))
 	var painted := UI+"buildings/"+type+".webp"
 	if age==0 and type=="house":return "tech/settlement"
@@ -870,12 +876,12 @@ func populate_buildings(filter: String) -> void:
 		var definition: Dictionary=Economy.DATA.data.buildings[type]
 		var category:=building_category(type)
 		if build_category not in ["all","plans"] and category!=build_category:continue
-		if not filter.strip_edges().is_empty() and not (type+" "+str(definition.name)+" "+category).to_lower().contains(filter.strip_edges().to_lower()):continue
+		if not filter.strip_edges().is_empty() and not (type+" "+str(definition.name)+" "+tr(str(definition.name))+" "+category).to_lower().contains(filter.strip_edges().to_lower()):continue
 		var cost := BuildFeedback.cost_for(type)
 		var local_art:=building_art(type,city)
-		var card := make_card(str(definition.name), local_art, BuildFeedback.cost_line(cost), choose_building.bind(i), true, dimensions)
+		var card := make_card(tr(str(definition.name)), local_art, BuildFeedback.cost_line(cost), choose_building.bind(i), true, dimensions)
 		row.add_child(card)
-		var entry := {"card":card, "detail":card.get_child(3), "type":type, "name":str(definition.name), "cost":cost}
+		var entry := {"card":card, "detail":card.get_child(3), "type":type, "name":tr(str(definition.name)), "cost":cost}
 		entry.detail.hide()
 		var costs:=HBoxContainer.new()
 		costs.alignment=BoxContainer.ALIGNMENT_CENTER

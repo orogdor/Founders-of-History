@@ -2,6 +2,7 @@ extends RefCounted
 ## Original modular timber geometry based on the player's visual reference.
 ## Material slots are shared with FortificationModels; keeping this helper
 ## independent avoids a circular preload of its MeshBuilder.
+const STONE=0
 const WOOD=1
 const EARTH=2
 const IRON=4
@@ -251,7 +252,11 @@ static func watch_canopy(b,half: Vector2,y: float,small: bool,detail: bool) -> v
 		var depth:=half.y+((variation(i+4.0)-0.5)*0.10 if detail else 0.0)
 		var x: float=-half.x+(i+0.5)*width
 		var irregularity:=(variation(i*8.01)-0.5)*0.017 if detail else 0.0
-		b.box(ROOF,Vector3(x,irregularity,0),Vector3(width-0.012,0.11,depth*2.0))
+		var front_shift:=(variation(i*6.37)-0.5)*0.085 if small and detail else 0.0
+		var thickness:=lerpf(0.13,0.185,variation(i*7.9)) if small else 0.11
+		b.box(ROOF,Vector3(x,irregularity,front_shift),Vector3(width-0.012,thickness,depth*2.0))
+		if small and detail:
+			b.front_block(WOOD,Vector3(x,irregularity,front_shift+depth),Vector3(width-0.023,thickness*0.91,0.026),0.015)
 	b.color=Color.WHITE
 	for z in [-half.y,half.y]:
 		b.box(WOOD,Vector3(0,-0.075,z),Vector3(half.x*2.0+0.16,0.18,0.16))
@@ -269,6 +274,26 @@ static func watch_torch(b,at: Vector3,detail: bool) -> void:
 		var top:=bottom+Vector3.UP*0.50
 		# Flame shader uses the V axis from the tip down to the wick.
 		b.quad(FLAME,top-side*0.16,top+side*0.16,bottom+side*0.16,bottom-side*0.16)
+
+# Surface detailing from the approved drawing. Leave the walk, walls and ladder
+# coordinates unchanged so the existing navigation and saved towers still work.
+static func village_watch_details(b,layout:Dictionary,y:float,roof_y:float,detail:bool) -> void:
+	var base:Vector2=layout.base
+	var rim:Vector2=layout.rim
+	for x in [-1.0,1.0]:
+		for z in [-1.0,1.0]:
+			b.color=Color.WHITE*(0.78+variation(x*4.7+z*2.8)*0.27)
+			b.front_block(STONE,Vector3(x*(base.x-0.09),0.047,z*(base.y-0.09)),Vector3(0.49,0.22,0.47),0.07,x*z*0.22)
+			b.color=Color.WHITE
+			var pivot:=Vector3(x*rim.x,roof_y-z*rim.y*0.08,z*rim.y)
+			for axis:Vector3 in [Vector3(-x,0,0),Vector3(0,0,-z)]:
+				b.bar(ROOF,pivot-Vector3.UP*0.78,pivot+axis*0.56-Vector3.UP*0.16,0.090,7 if detail else 4)
+			if detail:
+				var tie:=pivot-Vector3.UP*0.75
+				for dy in [-0.065,0.0,0.065]:
+					b.ring(ROPE,Vector2(0.196,0.196),tie.y+dy,0.019,7,Vector3(tie.x,0,tie.z))
+	# Keep the entrance light beside the clear opening.
+	watch_torch(b,Vector3(-float(layout.door)-0.23,y-0.55,base.y+0.12),detail)
 
 static func watch_tower(b,y: float,small: bool,detail: bool) -> void:
 	var layout:=Profile.timber_tower_layout(small)
@@ -335,6 +360,7 @@ static func watch_tower(b,y: float,small: bool,detail: bool) -> void:
 	b.box(WOOD,Vector3(0,-0.035,0),Vector3(base.x*2.0-0.14,0.095,base.y*2.0-0.12))
 	b.front_block(WOOD,Vector3(0,-0.012,base.y+0.11),Vector3(door*2.0+0.21,0.12,0.39),0.026)
 	watch_canopy(b,layout.roof,roof_y,small,detail)
+	if small:village_watch_details(b,layout,y,roof_y,detail)
 	for point in [Vector2(-rim.x,-rim.y),Vector2(rim.x,-rim.y)]:
 		watch_torch(b,Vector3(point.x,roof_y-point.y*(0.08 if small else 0.165)+0.45,point.y),detail)
 

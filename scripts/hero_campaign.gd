@@ -114,10 +114,18 @@ static func follow(state: Dictionary,hero: Dictionary) -> bool:
 	hero.progress=0.
 	return true
 
+# Neither a hero escort nor a conquered home confers a bonus on the whole army.
+static func home_school(state: Dictionary,hero: Dictionary,team: int) -> String:
+	var home:=town_for(state,int(hero.get("home",-1)))
+	if home.is_empty() or int(home.get("team",-1))!=team:return ""
+	return preload("res://scripts/faith_rules.gd").hero_school(state,home,hero)
+
 static func expedition_unit(state: Dictionary,hero: Dictionary,army: Dictionary) -> Dictionary:
 	var outfit:=ensure(state,hero)
 	var u:=RPG.battle_unit(hero,int(army.team),outfit.kind,outfit.kit)
 	if u.is_empty():return {}
+	if home_school(state,hero,int(army.team))=="stars":
+		u.heroAttackMultiplier=minf(2.4,float(u.heroAttackMultiplier)*1.10)
 	u.armyId=int(army.id)
 	u.heroName=str(hero.get("name","Kangelane"))
 	u.kitIssue=outfit.issue
@@ -158,7 +166,8 @@ static func settle_battle(state: Dictionary,battle: Dictionary) -> Array:
 		var hero:=hero_for(state,int(squad.heroId))
 		if hero.is_empty():continue
 		if float(squad.get("hp",0.))<=0.:
-			hero.recoverUntil=float(state.get("time",0.))+180.
+			var recovery:=120. if home_school(state,hero,int(squad.get("team",-1)))=="nature" else 180.
+			hero.recoverUntil=float(state.get("time",0.))+recovery
 			hero.erase("party")
 			hero.ready=float(hero.recoverUntil)
 			changed.append({"name":squad.heroName,"injured":true})

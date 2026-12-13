@@ -151,6 +151,7 @@ static func tick_worker(state: Dictionary,city: Dictionary,worker: Dictionary,jo
 	var rate:=Shifts.RECIPE_RATE if city.get("residentLife",{}).has("workPhases") else 1.
 	var work:=dt*share*rate*Bonuses.national(state,city.team)*strength
 	work*=ResearchEffects.building_rate(state.research[city.team].known,job)
+	work*=preload("res://scripts/faith_rules.gd").factor(city,"building")
 	if work>0.:record_masonry_work(city,job,owner,float(state.get("time",0)))
 	job.workThisTick=float(job.workThisTick)+work;job.progress=float(job.get("progress",0))+work
 	if not owner.is_empty():

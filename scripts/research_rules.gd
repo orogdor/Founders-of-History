@@ -125,7 +125,7 @@ static func city_science(city: Dictionary, known: Array = []) -> Dictionary:
 	var schools:=education(city,null,known)
 	var institutions:int=schools.count
 	var education_multiplier:float=schools.multiplier
-	var discovery_multiplier := knowledge_multiplier(known)
+	var discovery_multiplier := knowledge_multiplier(known)*preload("res://scripts/faith_rules.gd").factor(city,"research")
 	return {"base": base, "institutions": institutions, "educationMultiplier": education_multiplier, "discoveryMultiplier": discovery_multiplier, "buildings": base * (education_multiplier - 1.0), "discoveries": base * education_multiplier * (discovery_multiplier - 1.0), "total": base * education_multiplier * discovery_multiplier}
 
 static func science_population(city: Dictionary) -> float:
@@ -171,7 +171,7 @@ static func science_rate(state: Dictionary, team: int, facts: Variant = null) ->
 	for city in state.get("cities",[]):
 		if city.team != team:continue
 		if facts != null:facts.cities.append(city)
-		total += science_population(city) * float(education(city,kinds,state.research[team].known).multiplier) * multiplier
+		total += science_population(city) * float(education(city,kinds,state.research[team].known).multiplier) * multiplier * preload("res://scripts/faith_rules.gd").factor(city,"research")
 	return total
 
 const EUREKAS := ["hunting", "fishing", "forestry", "bronze", "settlement", "woodworking", "shipbuilding", "agriculture", "milling", "iron", "smelting", "navigation", "civics", "horsemanship", "printing", "steelmaking", "steam_engine", "electricity", "combustion"]

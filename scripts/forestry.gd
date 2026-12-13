@@ -33,9 +33,22 @@ static func ensure_ledger(economy: Dictionary,world: Dictionary) -> void:
 		if not (world.forestCredits[team] is int or world.forestCredits[team] is float):world.forestCredits[team]=0.0
 	if not world.has("forestryStats"):world.forestryStats={"cut":{"0":0.0,"1":0.0},"planted":{"0":0.0,"1":0.0}}
 
+# Match the tree collision radius in LocalNavigation.rebuild, not just
+# the trunk centre: a sapling one cell beside the path can still seal it.
+static func blocks_trail(site:Dictionary,nav:LocalNavigation)->bool:
+	if nav==null or nav.heat.is_empty():return false
+	var x:=float(site.x)
+	var z:=float(site.z)
+	for zz in range(ceili(z-1.4),floori(z+1.4)+1):
+		for xx in range(ceili(x-1.4),floori(x+1.4)+1):
+			if (xx-x)*(xx-x)+(zz-z)*(zz-z)>1.4*1.4:continue
+			var cell:=nav.index(xx,zz)
+			if cell>=0 and nav.road_strength(cell)>=4.:return true
+	return false
+
 static func valid(site: Dictionary,economy: Dictionary,world: Dictionary,building: Dictionary,worker: Dictionary,nav: LocalNavigation,people:=false) -> bool:
 	var index:=nav.index(site.x,site.z)
-	if index<0 or nav.base[index]==0 or nav.road_strength(index)>=3:return false
+	if index<0 or nav.base[index]==0 or nav.road_strength(index)>=3 or blocks_trail(site,nav):return false
 	if occupied(site,economy.buildings):return false
 	for resource in world.resources:
 		if not resource.get("removed",false) and float(resource.get("amount",0))>0 and distance(resource,site)<3:return false
@@ -109,7 +122,7 @@ static func plant(economy: Dictionary,world: Dictionary,building: Dictionary,dt:
 		world.forestryStats.planted[team]=float(world.forestryStats.planted.get(team,0))+quota
 		world.revision=int(world.get("revision",0))+1;worker.reserved=0;worker.site=null;worker.phase="plantReturn";worker.work=0.0
 
-static func natural_regrowth(state: Dictionary,world: Dictionary,dt: float,buildings: Array) -> int:
+static func natural_regrowth(state: Dictionary,world: Dictionary,dt: float,buildings: Array,nav:LocalNavigation=null) -> int:
 	world.regrowClockV274=float(world.get("regrowClockV274",0))+dt
 	if world.regrowClockV274<30:return 0
 	world.regrowClockV274=0.0
@@ -119,7 +132,7 @@ static func natural_regrowth(state: Dictionary,world: Dictionary,dt: float,build
 	var sprouted:=0
 	for resource in trees:
 		if not resource.get("removed",false) or resource.get("cleared",false) or sprouted>=3:continue
-		if occupied(resource,buildings):continue
+		if occupied(resource,buildings) or blocks_trail(resource,nav):continue
 		var near:=0
 		for other in trees:
 			if other.get("removed",false) or is_same(other,resource) or float(other.get("matureAt",0))>float(state.time):continue

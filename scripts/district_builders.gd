@@ -364,6 +364,7 @@ static func tick(state: Dictionary,parent: Dictionary,dt: float,context_at: Call
   var rate:=Shifts.RECIPE_RATE if parent.get("residentLife",{}).has("workPhases") else 1.
   var work:=dt*share*rate*Bonuses.national(state,int(parent.team))*strength
   work*=ResearchEffects.building_rate(state.research[parent.team].known,job)
+  work*=preload("res://scripts/faith_rules.gd").factor(parent,"building")
   if work>0.:BuilderSim.record_masonry_work(parent,job,task.get("owner",{}),float(state.get("time",0)))
   job.workThisTick=float(job.workThisTick)+work;job.progress=float(job.get("progress",0))+work
   if task.has("owner"):

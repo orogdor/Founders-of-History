@@ -108,11 +108,12 @@ func local_age() -> int:
 	if not village.is_empty():return Discoveries.village_age(host.game,village)
 	return 0
 
-func rebuild(nav: RefCounted, age := 0) -> void:
+func rebuild(nav: RefCounted, age := 0, view: Node = null) -> void:
+	if view==null:view=host.detail_root
 	for child in get_children():
 		if child!=paved_surface:child.queue_free()
 	var offset := Vector2(center) * Vector2(225, 195)
-	var height_at: Callable = host.detail_root.display_height
+	var height_at: Callable = view.display_height
 	var variant := PeriodPath.variant_at(center)
 	var spots := []
 	for key in nav.heat:
@@ -156,7 +157,7 @@ func rebuild(nav: RefCounted, age := 0) -> void:
 			add_link(links, other, -direction, segment)
 
 	var joined_paving:=age>=2
-	update_paving(spots,segments,age,variant,offset,height_at)
+	update_paving(spots,segments,age,variant,offset,height_at,view)
 	var surfaces := {}
 	var covered := {}
 	for index: int in links:
@@ -197,11 +198,11 @@ func rebuild(nav: RefCounted, age := 0) -> void:
 			PeriodPath.ribbon(surface_for(surfaces, segment.rank), segment.a, segment.b, segment.across, height_at, offset, 0.02, segment.shoulder)
 	# Ground cover used to obscure local footways although world roads cleared
 	# it correctly. Keep separate layers so a world-road refresh cannot erase it.
-	var cover:Node=host.detail_root.ground_cover
+	var cover:Node=view.ground_cover
 	var cleared:=[]
 	for segment:Dictionary in segments:cleared.append([segment.a,segment.b,float(segment.width)+.12])
-	if host.detail_root.has_meta("street_frontage_revision"):
-		SettlementGround.draw(self,host.detail_root,nav,by_index,offset,age,variant,cleared)
+	if view.has_meta("street_frontage_revision"):
+		SettlementGround.draw(self,view,nav,by_index,offset,age,variant,cleared)
 	if cover!=null:
 		cover.set_local_trails(cleared)
 	for rank in surfaces:
@@ -212,7 +213,7 @@ func rebuild(nav: RefCounted, age := 0) -> void:
 		add_child(node)
 
 
-func update_paving(spots: Array,segments: Array,age: int,variant: int,offset: Vector2,height_at: Callable) -> void:
+func update_paving(spots: Array,segments: Array,age: int,variant: int,offset: Vector2,height_at: Callable,view:Node=null) -> void:
 	var layout:=PackedInt32Array()
 	if age>=2:
 		for spot: Dictionary in spots:
@@ -231,7 +232,8 @@ func update_paving(spots: Array,segments: Array,age: int,variant: int,offset: Ve
 	if not coverage.is_empty():
 		paved_surface=Paving.build(coverage,age,variant,offset,height_at)
 		add_child(paved_surface)
-	var roads: Node=host.detail_root.get_node_or_null("DetailRoads")
+	if view==null:view=host.detail_root
+	var roads: Node=view.get_node_or_null("DetailRoads")
 	if roads!=null:
 		roads.set_paving_exclusion(coverage)
 

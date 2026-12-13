@@ -345,6 +345,8 @@ func create_designed_building(type: String,age: int,design: Dictionary={},tier:=
 		var post:=create_designed_building("barracks",age,{},1,variation,inland_coast)
 		post.scale=Vector3(0.78,0.86,0.78)
 		return post
+	if type in ["sacred_site","shrine","faith_school"]:
+		return preload("res://scripts/faith_places.gd").create(type)
 	if type in ["story_circle","theater"]:
 		var venue:=CultureVenues.create(type,age)
 		# The hall, stage and seats belong to the show. Only the side

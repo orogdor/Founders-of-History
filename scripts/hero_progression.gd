@@ -123,7 +123,7 @@ static func stats(hero: Dictionary) -> Dictionary:
 ## Call only after a completed battle win or successful expedition. Pass a
 ## stable campaign outcome ID (e.g. "battle:14" or "raid:camp-1@350").
 ## The key is shared by win and quest paths; the same outcome never pays twice.
-static func reward(hero: Dictionary,event_id: String,reason: String="win",difficulty: int=1) -> Dictionary:
+static func reward(hero: Dictionary,event_id: String,reason: String="win",difficulty: int=1,ancestral: bool=false) -> Dictionary:
 	var xp:=_integer(hero.get("xp"),0,MAX_XP,0)
 	var prior:=level_for_xp(xp)
 	var result:={"earned":0,"levelUp":false,"oldLevel":prior,"level":prior,"xp":xp,"upgraded":"","grade":0}
@@ -134,7 +134,10 @@ static func reward(hero: Dictionary,event_id: String,reason: String="win",diffic
 	prepare(hero)
 	if hero.xpEvents.has(key):return result
 	var band:=2 if difficulty>=6 else (1 if difficulty>=4 else 0)
-	var earned:=mini(MAX_XP-xp,int(REWARDS[reason][band]))
+	var amount:=int(REWARDS[reason][band])
+	# Apply once, before the experience cap and existing upgrade thresholds.
+	if ancestral and reason=="quest":amount=roundi(amount*1.25)
+	var earned:=mini(MAX_XP-xp,amount)
 	hero.xpEvents[key]=true
 	hero.xp=xp+earned
 	hero.level=level_for_xp(hero.xp)

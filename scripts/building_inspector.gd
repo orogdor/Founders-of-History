@@ -1,5 +1,7 @@
 extends PanelContainer
 
+const FortProfile=preload("res://scripts/fortification_profile.gd")
+const SMALL_WATCHTOWER_ART="res://assets/ui/small_watchtower_concept.webp"
 const ActionArt=preload("res://scripts/ui_action_art.gd")
 
 const BuildFeedback = preload("res://scripts/build_feedback.gd")
@@ -213,7 +215,7 @@ func dismiss() -> void:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not visible or host.menu_open or host.build_placement_mode or confirm_remove.visible or refit_dialog.visible or sale_dialog.visible:return
-	if host.game_hud.research_screen.visible or host.game_hud.dock_menu.visible:return
+	if host.game_hud.research_screen.visible or host.game_hud.faith_screen.visible or host.game_hud.dock_menu.visible:return
 	if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:
 		dismiss();get_viewport().set_input_as_handled()
 
@@ -329,6 +331,15 @@ func refresh_topics(kind:String,team:int)->void:
 		b.pressed.connect(open_topic.bind(id))
 		topics_row.add_child(b)
 
+static func fortification_portrait_path(building:Dictionary) -> String:
+	return SMALL_WATCHTOWER_ART if FortProfile.small_tower(building) else ""
+
+func show_building_portrait(art:String,show_plan:bool,has_fort_portrait:bool) -> void:
+	preview.custom_minimum_size.y=174 if has_fort_portrait else 112
+	if not show_plan and art!=preview_path:
+		preview_path=art;preview.texture=load(art) if ResourceLoader.exists(art) else null
+	preview.visible=not show_plan and preview.texture!=null
+
 func refresh() -> void:
 	var b: Variant=selected()
 	if not b is Dictionary:return
@@ -349,6 +360,8 @@ func refresh() -> void:
 	if host.FortProfile.small_tower(b):title_label.text=str(definition.get("icon","⌂"))+" Väike puidust vahitorn"
 	var art:=preload("res://scripts/house_period_styles.gd").portrait_path(host.house_designer_id(str(b.type),city))
 	if art.is_empty():art="res://assets/ui/ui-art-v263_bld_%s.webp"%str(b.type)
+	var fort_portrait:=fortification_portrait_path(b)
+	if not fort_portrait.is_empty():art=fort_portrait
 	if b.has("tenure"):
 		title_label.text+=" · "+("Valitseja rendipind" if b.tenure=="rented" else "Pere omand")
 	var show_plan:bool=b.type=="house" and not b.get("houseDesignV354",{}).is_empty()
@@ -372,9 +385,7 @@ func refresh() -> void:
 			home_preview.viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
 	elif home_preview!=null:home_preview.hide()
 	preview.set_meta("showing_house",show_plan)
-	if not show_plan and art!=preview_path:
-		preview_path=art;preview.texture=load(art) if ResourceLoader.exists(art) else null
-	preview.visible=not show_plan and preview.texture!=null
+	show_building_portrait(art,show_plan,not fort_portrait.is_empty())
 	refresh_fort_choices(b,era)
 	var educational: bool=b.type in Research.EDUCATION_TYPES
 	var description: String="Eraldi põld · %s × %s ühikut" % [b.get("width",16),b.get("depth",16)] if b.type=="field" else "Põllutalu · "+str(b.get("farming",{}).get("tool","vajab eraldi põldu")) if b.type=="farm" else "Loomafarm · kariloomad, liha ja veevajadus" if b.type=="pasture" else "Tootmishoone" if not str(definition.get("out","")).is_empty() else "Haridusasutus · linna teadus ×%.2f (valmis ja aktiivne)"%(1.+.5*float(b.get("fixtureOutput",1.))) if educational else "Elamu · %d elanikukohta%s" % [int(Economy.house_capacity(b))," · täiustatud" if b.get("houseUpgradeLevelV218",0) else ""] if b.type=="house" else "Linna peahoone" if b.type=="hall" else "Linnahoone"
@@ -597,7 +608,7 @@ func remove_building() -> void:
 func refresh_fort_choices(building:Dictionary,era:int) -> void:
 	fort_choices.visible=building.type in host.FortProfile.TYPES
 	if not fort_choices.visible:return
-	preview.visible=false
+	if fortification_portrait_path(building).is_empty():preview.visible=false
 	var key:=[building.type,era,building.get("woodFortTierV1757",1),building.get("fortificationFinish",0),not building.get("houseDesignV354",{}).is_empty()]
 	if key==fort_choice_key:return
 	fort_choice_key=key

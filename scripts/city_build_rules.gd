@@ -12,6 +12,11 @@ const DEPOSIT_TYPES := {"claypit":"clay","coppermine":"copper","tinmine":"tin","
 static func urban_rule(state: Dictionary, city: Dictionary, cell: Dictionary, type: String, is_coast: bool, near_river := false, all_buildings: Array=[],options:Dictionary={}) -> String:
 	var definitions: Dictionary = Economy.DATA.data.buildings
 	if not definitions.has(type): return "Seda hoonet ei saa ehitada."
+	if type in ["sacred_site","shrine","faith_school"]:
+		var sites: Array = all_buildings if not all_buildings.is_empty() else preload("res://scripts/district_context.gd").all_buildings(city)
+		for site: Dictionary in sites:
+			if site.type == type and not site.get("virtual",false) and float(site.get("hp",0)) > 0.:
+				return TranslationServer.translate("Only one per city, including sites under construction.")
 	if type=="civic_watch_house" and city.economy.buildings.any(func(b):return b.type==type and float(b.get("hp",0))>0 and not b.get("virtual",false)):
 		return "Sellel ruudul on linnavahimaja juba olemas."
 	if cell.mountain: return "Mäed on läbimatud ja sinna ei saa ehitada."

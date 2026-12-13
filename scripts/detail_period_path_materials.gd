@@ -104,14 +104,28 @@ static func vertex(mesh: SurfaceTool, point: Vector2, height: float, world_offse
 	mesh.add_vertex(Vector3(point.x, height, point.y))
 
 
-static func ribbon(mesh: SurfaceTool, start: Vector2, end: Vector2, across: Vector2, height_at: Callable, world_offset: Vector2, lift: float, shoulder := 1.0, edge_rise := 0.0) -> void:
+# Use the same capped cross-section for both pieces at a bend. A hard
+# reversal has no well-defined miter and should stay as two separate strips.
+static func joint_across(before:Vector2,after:Vector2)->Vector2:
+	if before.length_squared()<.0001 or after.length_squared()<.0001:return Vector2.ZERO
+	var a:=before.normalized()
+	var b:=after.normalized()
+	if a.dot(b)<.24:return Vector2.ZERO
+	var bisector:=(a+b).normalized()
+	var width:=(before.length()+after.length())*.5
+	return bisector * width * minf(1.24,1.0/maxf(.25,bisector.dot(b)))
+
+
+static func ribbon(mesh: SurfaceTool, start: Vector2, end: Vector2, across: Vector2, height_at: Callable, world_offset: Vector2, lift: float, shoulder := 1.0, edge_rise := 0.0, start_across:=Vector2.ZERO, end_across:=Vector2.ZERO) -> void:
 	var profile := RAISED_PROFILE if edge_rise > 0.0 else FLAT_PROFILE
 	var size := profile.size()
 	var points := PackedVector2Array()
 	var heights := PackedFloat32Array()
-	for anchor: Vector2 in [start, end]:
+	var widths:=[across if start_across.is_zero_approx() else start_across,across if end_across.is_zero_approx() else end_across]
+	for endpoint in 2:
+		var anchor:=start if endpoint==0 else end
 		for sample: Vector2 in profile:
-			var point := anchor + across * sample.x
+			var point:Vector2=anchor+widths[endpoint]*sample.x
 			points.append(point)
 			heights.append(height_at.call(point.x, point.y) + lift + edge_rise * sample.y)
 	for i in size - 1:

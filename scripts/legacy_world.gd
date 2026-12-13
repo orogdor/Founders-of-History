@@ -43,7 +43,28 @@ static func river_direction(a:Dictionary,b:Dictionary)->String:
  if a.c==b.c:return "v"
  if a.r==b.r:return "h"
  return "d1" if (a.c-b.c)*(a.r-b.r)>0 else "d2"
-static func legacy_rivers(cells:Array,seed:int,starts:Array)->void:
+# Retain the generator's own traced order across a level floodplain. Joining
+# two traces is fine; feeding one back upstream into itself is not.
+static func link_level_reaches(cells:Array,candidates:Array)->void:
+ for pair:Array in candidates:
+  var source:Dictionary=pair[0]
+  if source.has("riverTo"):continue
+  var target:Dictionary=pair[1]
+  var at:Dictionary=target
+  var seen:Dictionary={}
+  var loop:=false
+  while true:
+   var idx:=int(at.r)*Grid.COLS+int(at.c)
+   if is_same(at,source) or seen.has(idx):
+    loop=true
+    break
+   if not at.has("riverTo"):break
+   seen[idx]=true
+   at=cells[int(at.riverTo.r)*Grid.COLS+int(at.riverTo.c)]
+  if not loop:source.riverTo={"c":target.c,"r":target.r}
+
+static func legacy_rivers(cells:Array,seed:int,starts:Array,level_links:=false)->void:
+ var flat:=[]
  var sources:=[]
  for cell in cells:
   if cell.land and float(cell.h)>22:sources.append(cell)
@@ -98,11 +119,15 @@ static func legacy_rivers(cells:Array,seed:int,starts:Array)->void:
    if i+1<path.size():
     var downstream:Dictionary=path[i+1]
     if downstream.get("river",false) and float(downstream.h)<float(source_cell.h):outlet=downstream
+    elif level_links and downstream.get("river",false) and float(downstream.h)==float(source_cell.h):
+     flat.append([source_cell,downstream])
    else:
     for dir:Vector2i in Grid.DIRECTIONS:
      var p:=Vector2i(source_cell.c,source_cell.r)+dir
      if p.x<0 or p.x>=Grid.COLS or p.y<0 or p.y>=Grid.ROWS:continue
      if not cells[p.y*Grid.COLS+p.x].land:outlet=cells[p.y*Grid.COLS+p.x];break
    if not outlet.is_empty():source_cell.riverTo={"c":outlet.c,"r":outlet.r}
+ # Existing downhill reaches and mouths always take precedence.
+ if level_links:link_level_reaches(cells,flat)
  for cell in cells:
   if cell.get("river",false) and cell.mountain:cell.ford=false

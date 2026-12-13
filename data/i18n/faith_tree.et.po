@@ -1,0 +1,892 @@
+msgid ""
+msgstr ""
+"Language: et\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgctxt "FaithTree"
+msgid "Food work"
+msgstr "Toidutootmine"
+
+msgctxt "FaithTree"
+msgid "Construction"
+msgstr "Ehitamine"
+
+msgctxt "FaithTree"
+msgid "Learning"
+msgstr "Õppimine"
+
+msgctxt "FaithTree"
+msgid "Soldier damage"
+msgstr "Sõdurite tekitatud kahju"
+
+msgctxt "FaithTree"
+msgid "Land drills"
+msgstr "Maaväe väljaõpe"
+
+msgctxt "FaithTree"
+msgid "Settler arrival"
+msgstr "Sisseränne"
+
+msgctxt "FaithTree"
+msgid "Fishing"
+msgstr "Kalapüük"
+
+msgctxt "FaithTree"
+msgid "Wells"
+msgstr "Kaevud"
+
+msgctxt "FaithTree"
+msgid "Woodcutting"
+msgstr "Raie"
+
+msgctxt "FaithTree"
+msgid "Quarrying"
+msgstr "Kivimurdmine"
+
+msgctxt "FaithTree"
+msgid "Workshop speed"
+msgstr "Töökodade kiirus"
+
+msgctxt "FaithTree"
+msgid "Hero ward: +1 vs local raids (max 6)."
+msgstr "Kangelase kaitsemaagia: kohaliku rüüste vastu +1 (kuni 6)."
+
+msgctxt "FaithTree"
+msgid "Requires the Bronze Age."
+msgstr "Vajab pronksiaega."
+
+msgctxt "FaithTree"
+msgid "Requires the Iron Age."
+msgstr "Vajab rauaaega."
+
+msgctxt "FaithTree"
+msgid "Need %d more Faith."
+msgstr "Vaja veel %d usupunkti."
+
+msgctxt "FaithTree"
+msgid "A hero’s ward added 1 to the defence."
+msgstr "Kangelase kaitsemaagia lisas kaitsele 1 punkti."
+
+msgctxt "FaithTree"
+msgid "Nature"
+msgstr "Looduse usk"
+
+msgctxt "FaithTree"
+msgid "Each spring, families tend the riverbank and replant the forest edge."
+msgstr "Igal kevadel hoolitsevad pered jõekalda eest ja istutavad metsaserva uusi puid."
+
+msgctxt "FaithTree"
+msgid "River Spirit"
+msgstr "Jõevaim"
+
+msgctxt "FaithTree"
+msgid "People tend the shallows and keep spawning beds clear."
+msgstr "Külarahvas hoiab madalikud ja kalade kudemispaigad puhtana."
+
+msgctxt "FaithTree"
+msgid "Forest Spirit"
+msgstr "Metsavaim"
+
+msgctxt "FaithTree"
+msgid "Cutters learn which stands to leave for the next generation."
+msgstr "Raiujad õpivad, milliseid puistuid järgmisele põlvele hoida."
+
+msgctxt "FaithTree"
+msgid "Fishing Village Pact"
+msgstr "Kaluriküla lepe"
+
+msgctxt "FaithTree"
+msgid "At first light, neighbours help bring in the catch."
+msgstr "Koidikul aitavad naabrid saagi kaldale tuua."
+
+msgctxt "FaithTree"
+msgid "River School"
+msgstr "Jõekool"
+
+msgctxt "FaithTree"
+msgid "Apprentices record the current and the winter ice line."
+msgstr "Õpipoisid panevad kirja voolusuuna ja talvise jääpiiri."
+
+msgctxt "FaithTree"
+msgid "Sacred Grove"
+msgstr "Püha hiis"
+
+msgctxt "FaithTree"
+msgid "Builders season oak on the outskirts of the sacred wood."
+msgstr "Ehitajad kuivatavad hiie veerel tammepuitu."
+
+msgctxt "FaithTree"
+msgid "Herb Garden"
+msgstr "Taimeaed"
+
+msgctxt "FaithTree"
+msgid "Households plant medicinal herbs beside the family plot."
+msgstr "Pered istutavad koduaeda ravimtaimi."
+
+msgctxt "FaithTree"
+msgid "High Water Festival"
+msgstr "Suurveepüha"
+
+msgctxt "FaithTree"
+msgid "Flood marks on the hall guide the timing of planting."
+msgstr "Peamajale märgitud veetasemed aitavad külviaega valida."
+
+msgctxt "FaithTree"
+msgid "Water Keeper"
+msgstr "Veehoidja"
+
+msgctxt "FaithTree"
+msgid "River mist cools the wounds of a returning hero."
+msgstr "Jõeudu jahutab koju naasva kangelase haavu."
+
+msgctxt "FaithTree"
+msgid "Keepers of the Fords"
+msgstr "Ületuskohtade hoidjad"
+
+msgctxt "FaithTree"
+msgid "River markers tell builders where firm ground begins."
+msgstr "Kaldatähised näitavad ehitajatele kindla pinnase piiri."
+
+msgctxt "FaithTree"
+msgid "Mist Cutter"
+msgstr "Udulõikaja"
+
+msgctxt "FaithTree"
+msgid "A path through the mists leads a wounded hero back to health."
+msgstr "Rada läbi udu juhatab haavatud kangelase taas tervise juurde."
+
+msgctxt "FaithTree"
+msgid "Green Council"
+msgstr "Hiienõukogu"
+
+msgctxt "FaithTree"
+msgid "Elders pass on lore of nests, soils and seed trees."
+msgstr "Vanemad annavad edasi teadmisi pesapaikadest, mullast ja seemnepuudest."
+
+msgctxt "FaithTree"
+msgid "Winter Felling"
+msgstr "Talvine raie"
+
+msgctxt "FaithTree"
+msgid "Woodcutters pool their winter labour to provision the workshops."
+msgstr "Raiujad varustavad talgukorras töökodasid."
+
+msgctxt "FaithTree"
+msgid "Herbal Reserves"
+msgstr "Ravimivaru"
+
+msgctxt "FaithTree"
+msgid "Keepers share roots and seeds after a lean harvest."
+msgstr "Pärast kehva saagiaastat jagavad hoidjad juuri ja seemneid."
+
+msgctxt "FaithTree"
+msgid "Grove Healer"
+msgstr "Hiieravitseja"
+
+msgctxt "FaithTree"
+msgid "A hero can kindle a restorative circle of green light."
+msgstr "Kangelane saab süüdata tervendava rohelise valgusringi."
+
+msgctxt "FaithTree"
+msgid "Reed Basket Houses"
+msgstr "Rookorvide kojad"
+
+msgctxt "FaithTree"
+msgid "Families weave baskets in advance of the great harvest."
+msgstr "Enne lõikust punuvad pered hulgakaupa korve."
+
+msgctxt "FaithTree"
+msgid "Floodplain Terraces"
+msgstr "Luhaterrassid"
+
+msgctxt "FaithTree"
+msgid "Workers set raised beds between the river and village."
+msgstr "Jõe ja küla vahele rajatakse kõrgpeenrad."
+
+msgctxt "FaithTree"
+msgid "River Piers"
+msgstr "Jõesillad"
+
+msgctxt "FaithTree"
+msgid "The first quarried blocks go to the river crossings."
+msgstr "Esimesed tahutud kivid lähevad jõeületuskohtadesse."
+
+msgctxt "FaithTree"
+msgid "Water Clocks"
+msgstr "Veekellad"
+
+msgctxt "FaithTree"
+msgid "Measured pools help scholars mark smaller intervals."
+msgstr "Mõõduanumad aitavad õpetlastel lühemaid ajavahemikke mõõta."
+
+msgctxt "FaithTree"
+msgid "Canopy Archive"
+msgstr "Puude arhiiv"
+
+msgctxt "FaithTree"
+msgid "The tree rings of fallen giants preserve old weather records."
+msgstr "Langenud hiidpuude aastarõngastest saab lugeda muistseid ilmaolusid."
+
+msgctxt "FaithTree"
+msgid "Fellowship of Joiners"
+msgstr "Puutöömeistrite vennaskond"
+
+msgctxt "FaithTree"
+msgid "Master joiners teach every carpenter the village patterns."
+msgstr "Meistrid õpetavad kõigile puuseppadele küla vanu töövõtteid."
+
+msgctxt "FaithTree"
+msgid "Pitch Houses"
+msgstr "Tõrvakojad"
+
+msgctxt "FaithTree"
+msgid "Pitch workers seal beams before the thaw arrives."
+msgstr "Enne sula algust tõrvatakse talad."
+
+msgctxt "FaithTree"
+msgid "Forest Drills"
+msgstr "Metsaharjutused"
+
+msgctxt "FaithTree"
+msgid "Young guards learn to read the sound of the woods."
+msgstr "Noored valvurid õpivad metsa hääli eristama."
+
+msgctxt "FaithTree"
+msgid "Garden Courts"
+msgstr "Aiaõued"
+
+msgctxt "FaithTree"
+msgid "Shared gardens bring new households into the neighbourhood."
+msgstr "Ühised aiad meelitavad naabruskonda uusi peresid."
+
+msgctxt "FaithTree"
+msgid "Library of Seeds"
+msgstr "Seemnekogu"
+
+msgctxt "FaithTree"
+msgid "Specimens from different harvests are studied side by side."
+msgstr "Eri aastate saaginäidiseid uuritakse kõrvuti."
+
+msgctxt "FaithTree"
+msgid "Ancestors"
+msgstr "Esivanemate usk"
+
+msgctxt "FaithTree"
+msgid "Families remember who first built each home."
+msgstr "Pered mäletavad iga kodu esimesi ehitajaid."
+
+msgctxt "FaithTree"
+msgid "Hearth"
+msgstr "Kodukolle"
+
+msgctxt "FaithTree"
+msgid "Neighbouring households share the work of raising a roof."
+msgstr "Naaberpered aitavad üksteisel katust tõsta."
+
+msgctxt "FaithTree"
+msgid "Memory of Wanderers"
+msgstr "Rändajate mälestus"
+
+msgctxt "FaithTree"
+msgid "Returning families bring new skills from distant valleys."
+msgstr "Naasvad pered toovad kaugetest orgudest uusi oskusi."
+
+msgctxt "FaithTree"
+msgid "Hearth Houses"
+msgstr "Koldemajad"
+
+msgctxt "FaithTree"
+msgid "Every street has a common oven and a family gathering place."
+msgstr "Igal tänaval on ühine ahi ja perede kogunemispaik."
+
+msgctxt "FaithTree"
+msgid "Memorial Hall"
+msgstr "Mälestuskoda"
+
+msgctxt "FaithTree"
+msgid "Carved lintels record the deeds of previous generations."
+msgstr "Nikerdatud uksepuud jutustavad esivanemate tegudest."
+
+msgctxt "FaithTree"
+msgid "Road Shrines"
+msgstr "Teepühamud"
+
+msgctxt "FaithTree"
+msgid "Small offerings mark the springs along the oldest roads."
+msgstr "Väikesed annid tähistavad vanade teede ääres allikaid."
+
+msgctxt "FaithTree"
+msgid "Wayfarers’ Lodge"
+msgstr "Rändajate koda"
+
+msgctxt "FaithTree"
+msgid "Visitors exchange plans and patterns with local workers."
+msgstr "Külalised ja kohalikud meistrid vahetavad kavandeid ning mustreid."
+
+msgctxt "FaithTree"
+msgid "Raising the Rafters"
+msgstr "Sarikatalgud"
+
+msgctxt "FaithTree"
+msgid "At a birth or wedding, neighbours help raise a house."
+msgstr "Sünni või pulmade puhul aitavad naabrid maja püsti panna."
+
+msgctxt "FaithTree"
+msgid "Hearth Warden"
+msgstr "Koldetule hoidja"
+
+msgctxt "FaithTree"
+msgid "In the embers a hero sees what past guardians learned."
+msgstr "Hõõguvatel sütel näeb kangelane, mida õppisid kunagised kaitsjad."
+
+msgctxt "FaithTree"
+msgid "Homecoming Festival"
+msgstr "Kodupüha"
+
+msgctxt "FaithTree"
+msgid "A public feast welcomes families who return to the city."
+msgstr "Ühise peolauaga tervitatakse linna naasvaid peresid."
+
+msgctxt "FaithTree"
+msgid "Guide of Spirits"
+msgstr "Hingesaatja"
+
+msgctxt "FaithTree"
+msgid "An ancestor whispers a lesson after each success."
+msgstr "Iga õnnestumise järel sosistab esivanem kangelasele õpetussõnu."
+
+msgctxt "FaithTree"
+msgid "Spring Rites"
+msgstr "Allikapüha"
+
+msgctxt "FaithTree"
+msgid "Families clean the spring and the drinking trough at midsummer."
+msgstr "Kesksuvel puhastavad pered allika ja joogiküna."
+
+msgctxt "FaithTree"
+msgid "Stones of Return"
+msgstr "Tagasitee kivid"
+
+msgctxt "FaithTree"
+msgid "Masons pass their knowledge along the old caravan roads."
+msgstr "Kiviraidurid jagavad oma teadmisi vanade kaubateede ääres."
+
+msgctxt "FaithTree"
+msgid "New Village Pact"
+msgstr "Uue küla lepe"
+
+msgctxt "FaithTree"
+msgid "Children of the city prepare their own harvest festival."
+msgstr "Linnast lahkunud noored peavad oma lõikuspüha."
+
+msgctxt "FaithTree"
+msgid "Pathfinder"
+msgstr "Teerajaleidja"
+
+msgctxt "FaithTree"
+msgid "Old tracks reveal the wisdom of earlier travellers."
+msgstr "Vanad jäljed paljastavad kunagiste rändajate tarkuse."
+
+msgctxt "FaithTree"
+msgid "Carved Lintels"
+msgstr "Nikerdatud sillused"
+
+msgctxt "FaithTree"
+msgid "Masters teach apprentices to carve a family’s mark in stone."
+msgstr "Meistrid õpetavad õpipoistele peremärkide kivisse raiumist."
+
+msgctxt "FaithTree"
+msgid "Blessing of the Bough"
+msgstr "Halja oksa õnnistus"
+
+msgctxt "FaithTree"
+msgid "The first green branch on a new roof marks a community feast."
+msgstr "Esimene roheline oks uuel katusel kutsub rahva pidusöögile."
+
+msgctxt "FaithTree"
+msgid "Heirloom Looms"
+msgstr "Pärandteljed"
+
+msgctxt "FaithTree"
+msgid "Family patterns are copied into the town workshops."
+msgstr "Perekonna kirjad jõuavad linna töökodadesse."
+
+msgctxt "FaithTree"
+msgid "Roll of Names"
+msgstr "Nimerull"
+
+msgctxt "FaithTree"
+msgid "The muster begins by naming every household present."
+msgstr "Ülevaatus algab iga kohal oleva pere nimetamisega."
+
+msgctxt "FaithTree"
+msgid "Songs of the Brook"
+msgstr "Ojalaulikud"
+
+msgctxt "FaithTree"
+msgid "The spring choir keeps a record of river levels."
+msgstr "Allikakoor peab arvet jõe veetaseme üle."
+
+msgctxt "FaithTree"
+msgid "Ancestral Orchard"
+msgstr "Esivanemate viljapuuaed"
+
+msgctxt "FaithTree"
+msgid "Each new family tends one of the founding trees."
+msgstr "Iga uus pere hoolitseb ühe linna asutamisel istutatud puu eest."
+
+msgctxt "FaithTree"
+msgid "Lineages of Masons"
+msgstr "Kiviraidurite suguvõsad"
+
+msgctxt "FaithTree"
+msgid "Generations of masons teach teams to fit stones together."
+msgstr "Vanad meistrid õpetavad kivide kokkusobitamist."
+
+msgctxt "FaithTree"
+msgid "Readers of Mileposts"
+msgstr "Teetähiste lugejad"
+
+msgctxt "FaithTree"
+msgid "Retired travellers teach the history of the border paths."
+msgstr "Endised rändurid õpetavad piiriradade ajalugu."
+
+msgctxt "FaithTree"
+msgid "Long Guest Tables"
+msgstr "Pikad külalistelauad"
+
+msgctxt "FaithTree"
+msgid "Family kitchens take turns feeding newcomers."
+msgstr "Pered toidavad kordamööda uustulnukaid."
+
+msgctxt "FaithTree"
+msgid "Makers’ Exchange"
+msgstr "Meistrite vahetus"
+
+msgctxt "FaithTree"
+msgid "Every visiting craftsman leaves a pattern behind."
+msgstr "Iga külas viibiv käsitööline jätab endast maha mustri."
+
+msgctxt "FaithTree"
+msgid "Oaths"
+msgstr "Vandeusk"
+
+msgctxt "FaithTree"
+msgid "Defenders swear to stand by their own city."
+msgstr "Kaitsjad vannuvad oma linnale truudust."
+
+msgctxt "FaithTree"
+msgid "Oath of the Wall"
+msgstr "Müürivanne"
+
+msgctxt "FaithTree"
+msgid "Each street keeps a watch and a team of builders."
+msgstr "Iga tänav annab oma valvurid ja ehitajad."
+
+msgctxt "FaithTree"
+msgid "Oath of the Road"
+msgstr "Teedevanne"
+
+msgctxt "FaithTree"
+msgid "Travellers and townsfolk keep the routes supplied together."
+msgstr "Rändurid ja linlased varustavad teid üheskoos."
+
+msgctxt "FaithTree"
+msgid "Watch Fellowship"
+msgstr "Valvevennaskond"
+
+msgctxt "FaithTree"
+msgid "Older sentries teach recruits to serve together."
+msgstr "Kogenud valvurid õpetavad värvatutele koostööd."
+
+msgctxt "FaithTree"
+msgid "Oath Hall"
+msgstr "Vandehall"
+
+msgctxt "FaithTree"
+msgid "The seasons of guard duty are carved into the walls."
+msgstr "Valvekorra ajad on raiutud saali seintele."
+
+msgctxt "FaithTree"
+msgid "League of Villages"
+msgstr "Külade lepe"
+
+msgctxt "FaithTree"
+msgid "Neighbouring households pool labour for large projects."
+msgstr "Naaberpered ühendavad jõud suurte tööde jaoks."
+
+msgctxt "FaithTree"
+msgid "Road Chapels"
+msgstr "Teekabelid"
+
+msgctxt "FaithTree"
+msgid "Keepers provide water and a fire for passing visitors."
+msgstr "Hoidjad pakuvad möödujaile vett ja lõkkesooja."
+
+msgctxt "FaithTree"
+msgid "Shared Watch"
+msgstr "Ühine valve"
+
+msgctxt "FaithTree"
+msgid "Households take turns providing supplies for the watch."
+msgstr "Pered varustavad linnavahti kordamööda."
+
+msgctxt "FaithTree"
+msgid "Unseen Sentinel"
+msgstr "Nähtamatu valvur"
+
+msgctxt "FaithTree"
+msgid "A hero can summon a second shadow to stand watch."
+msgstr "Kangelane saab kutsuda teise varju endaga koos valvama."
+
+msgctxt "FaithTree"
+msgid "Assembly Bell"
+msgstr "Kogunemiskell"
+
+msgctxt "FaithTree"
+msgid "The bell calls every craft and watch to the same muster."
+msgstr "Kell kutsub käsitöölised ja valvurid ühisele kogunemisele."
+
+msgctxt "FaithTree"
+msgid "Gate Ward"
+msgstr "Väravavaht"
+
+msgctxt "FaithTree"
+msgid "A hero can bind a brief ward across a threatened entrance."
+msgstr "Kangelane saab ohustatud sissepääsu hetkeks kaitsemaagiaga sulgeda."
+
+msgctxt "FaithTree"
+msgid "Barn Raising"
+msgstr "Aidatalgud"
+
+msgctxt "FaithTree"
+msgid "Several villages raise the harvest barns in a single season."
+msgstr "Mitu küla ehitab ühe hooajaga viljaaidad valmis."
+
+msgctxt "FaithTree"
+msgid "Village Muster"
+msgstr "Külade kogunemine"
+
+msgctxt "FaithTree"
+msgid "Rural households meet at the crossroads for common drills."
+msgstr "Maapered kogunevad teeristile koos harjutama."
+
+msgctxt "FaithTree"
+msgid "Sacred Refuges"
+msgstr "Pühad varjepaigad"
+
+msgctxt "FaithTree"
+msgid "Caravans share sheltered yards with the people of the road."
+msgstr "Karavanid jagavad teelistega kaitstud hoove."
+
+msgctxt "FaithTree"
+msgid "Veil Bearer"
+msgstr "Voori varjaja"
+
+msgctxt "FaithTree"
+msgid "A shifting veil shelters the road as the hero keeps watch."
+msgstr "Kangelase valvekorra ajal varjab teed värelev loor."
+
+msgctxt "FaithTree"
+msgid "Oath of the Cooks"
+msgstr "Kokkade vanne"
+
+msgctxt "FaithTree"
+msgid "Cooks and gatherers divide the daily work by season."
+msgstr "Kokad ja korilased jaotavad päevatööd aastaaja järgi."
+
+msgctxt "FaithTree"
+msgid "Winter Patrol"
+msgstr "Talvepatrull"
+
+msgctxt "FaithTree"
+msgid "The watch rehearses its duties in difficult weather."
+msgstr "Linnavaht harjutab raskete ilmaoludega toimetulekut."
+
+msgctxt "FaithTree"
+msgid "Bell Foundry"
+msgstr "Kellavalukoda"
+
+msgctxt "FaithTree"
+msgid "Founders pass their methods from the hall to the workshops."
+msgstr "Kellavalajad õpetavad oma töövõtteid teistelegi töökodadele."
+
+msgctxt "FaithTree"
+msgid "Stone Chorus"
+msgstr "Kivikoor"
+
+msgctxt "FaithTree"
+msgid "A shared rhythm guides the work of quarry and building teams."
+msgstr "Ühine rütm juhib kivimurru ja ehitusplatsi tööd."
+
+msgctxt "FaithTree"
+msgid "Oak Compact"
+msgstr "Tammelepe"
+
+msgctxt "FaithTree"
+msgid "Villages agree on cutting days and timber deliveries."
+msgstr "Külad lepivad kokku raiepäevades ja puiduvedudes."
+
+msgctxt "FaithTree"
+msgid "Field Pledge"
+msgstr "Põllutõotus"
+
+msgctxt "FaithTree"
+msgid "Neighbours help one another through the harvest."
+msgstr "Naabrid aitavad üksteist lõikusajal."
+
+msgctxt "FaithTree"
+msgid "Banner School"
+msgstr "Lipukool"
+
+msgctxt "FaithTree"
+msgid "Veterans instruct the watch in the signals of the villages."
+msgstr "Veteranid õpetavad valvuritele külade märguandeid."
+
+msgctxt "FaithTree"
+msgid "Quartermasters’ Vow"
+msgstr "Varustajate vanne"
+
+msgctxt "FaithTree"
+msgid "The watch plans stores against each season’s needs."
+msgstr "Linnavaht plaanib varusid aastaaegade vajaduste järgi."
+
+msgctxt "FaithTree"
+msgid "Right of Shelter"
+msgstr "Varjupaigaõigus"
+
+msgctxt "FaithTree"
+msgid "Travellers in need always have a place beside the fire."
+msgstr "Hädas teelisele leidub alati koht tule ääres."
+
+msgctxt "FaithTree"
+msgid "Pilgrim Ferries"
+msgstr "Palverändurite parved"
+
+msgctxt "FaithTree"
+msgid "River ferries carry market gardeners and fishers at daybreak."
+msgstr "Jõeparved viivad koidikul üle vee aednikke ja kalureid."
+
+msgctxt "FaithTree"
+msgid "Stars"
+msgstr "Tähtede usk"
+
+msgctxt "FaithTree"
+msgid "Children learn the paths of the brightest lights in the sky."
+msgstr "Lapsed õpivad tundma taeva heledaimate tähtede teekondi."
+
+msgctxt "FaithTree"
+msgid "Calendar"
+msgstr "Kalender"
+
+msgctxt "FaithTree"
+msgid "Families agree on the signs of sowing and harvest."
+msgstr "Pered lepivad kokku külvi ja lõikuse tunnusmärkides."
+
+msgctxt "FaithTree"
+msgid "Omens"
+msgstr "Ended"
+
+msgctxt "FaithTree"
+msgid "Observers compare signs before important journeys."
+msgstr "Enne tähtsaid rännakuid võrreldakse endeid."
+
+msgctxt "FaithTree"
+msgid "Sky Watch"
+msgstr "Täheplats"
+
+msgctxt "FaithTree"
+msgid "The first light of dawn brings the village to the hilltop."
+msgstr "Esimene koiduvalgus toob külarahva künkale."
+
+msgctxt "FaithTree"
+msgid "House of Time"
+msgstr "Ajaarvamise koda"
+
+msgctxt "FaithTree"
+msgid "Marked shadows set the rhythm of the building crews."
+msgstr "Märgitud varjud annavad ehitajatele töörütmi."
+
+msgctxt "FaithTree"
+msgid "Hall of Omens"
+msgstr "Ennete koda"
+
+msgctxt "FaithTree"
+msgid "Watchers compare reports from roads and quarries."
+msgstr "Vaatlejad võrdlevad teedelt ja kivimurdudest tulnud teateid."
+
+msgctxt "FaithTree"
+msgid "School of Dreams"
+msgstr "Unenäokool"
+
+msgctxt "FaithTree"
+msgid "Households share accounts of dreams at the winter gathering."
+msgstr "Talvisel kogunemisel jagavad pered oma unenägusid."
+
+msgctxt "FaithTree"
+msgid "Sowing Calendar"
+msgstr "Külvikalender"
+
+msgctxt "FaithTree"
+msgid "A shared calendar aligns the grain fields with the seasons."
+msgstr "Ühine kalender seob põllutööd aastaaegadega."
+
+msgctxt "FaithTree"
+msgid "Storm Reader"
+msgstr "Tormilugeja"
+
+msgctxt "FaithTree"
+msgid "A hero can channel the strength of a gathering storm."
+msgstr "Kangelane ammutab jõudu lähenevast tormist."
+
+msgctxt "FaithTree"
+msgid "Water Calendar"
+msgstr "Veekalender"
+
+msgctxt "FaithTree"
+msgid "River gauges mark the season for landing fish and drawing water."
+msgstr "Jõe veetase näitab kalapüügi ja veevarumise aega."
+
+msgctxt "FaithTree"
+msgid "Winter Stores"
+msgstr "Talvevaru"
+
+msgctxt "FaithTree"
+msgid "Cold-season plans give woodcutters and cooks a steady rhythm."
+msgstr "Talveplaan annab raiujatele ja kokkadele kindla töörütmi."
+
+msgctxt "FaithTree"
+msgid "Stone Observatory"
+msgstr "Kivitähetorn"
+
+msgctxt "FaithTree"
+msgid "Rings of standing stones record the shortest day."
+msgstr "Püstkivide ring näitab aasta lühimat päeva."
+
+msgctxt "FaithTree"
+msgid "Dawn Seer"
+msgstr "Koidunägija"
+
+msgctxt "FaithTree"
+msgid "The first light of dawn lends strength to a hero in battle."
+msgstr "Esimene koiduvalgus annab kangelasele lahingus jõudu."
+
+msgctxt "FaithTree"
+msgid "Archive of Signs"
+msgstr "Märkide arhiiv"
+
+msgctxt "FaithTree"
+msgid "Scribes record what followed each omen, including failures."
+msgstr "Kirjutajad talletavad kõik, mis ennetele järgnes, ka eksimused."
+
+msgctxt "FaithTree"
+msgid "Shadowseer"
+msgstr "Varjunägija"
+
+msgctxt "FaithTree"
+msgid "The stars reveal the moment a shadow will fall."
+msgstr "Tähed näitavad kangelasele hetke, mil langeb vari."
+
+msgctxt "FaithTree"
+msgid "Harvest Moon"
+msgstr "Lõikuskuu"
+
+msgctxt "FaithTree"
+msgid "Shared lanterns mark the final days of the harvest."
+msgstr "Ühised laternad tähistavad lõikuse viimaseid päevi."
+
+msgctxt "FaithTree"
+msgid "Seed Counters"
+msgstr "Seemneloendajad"
+
+msgctxt "FaithTree"
+msgid "Farmers compare seed and soil samples across the valley."
+msgstr "Talunikud võrdlevad oru eri paigust pärit seemne- ja mullaproove."
+
+msgctxt "FaithTree"
+msgid "Moon and Tide"
+msgstr "Kuu ja looded"
+
+msgctxt "FaithTree"
+msgid "Fishers use a common chart of the tides."
+msgstr "Kalurid kasutavad ühist loodetabelit."
+
+msgctxt "FaithTree"
+msgid "Cistern Charts"
+msgstr "Veehoidlate kaardid"
+
+msgctxt "FaithTree"
+msgid "Keepers gauge the draw of each well and map its catchment."
+msgstr "Hoidjad mõõdavad kaevude veehulka ja kaardistavad valgalad."
+
+msgctxt "FaithTree"
+msgid "Cold Sun Almanac"
+msgstr "Talvepäikese tähtraamat"
+
+msgctxt "FaithTree"
+msgid "Winter observations become lessons for the spring builders."
+msgstr "Talvised vaatlused saavad kevadiste ehitajate õppetundideks."
+
+msgctxt "FaithTree"
+msgid "Ember Clock"
+msgstr "Söekell"
+
+msgctxt "FaithTree"
+msgid "Workshop masters measure the hours by a bank of embers."
+msgstr "Meistrid mõõdavad töökodades aega hõõguvate süte järgi."
+
+msgctxt "FaithTree"
+msgid "Lines of Shadow"
+msgstr "Varjujooned"
+
+msgctxt "FaithTree"
+msgid "Masons use the midday shadow to set a true line."
+msgstr "Kiviraidurid määravad keskpäevase varju järgi õige suuna."
+
+msgctxt "FaithTree"
+msgid "School of the Night"
+msgstr "Öökool"
+
+msgctxt "FaithTree"
+msgid "Watch captains teach navigation by the stars."
+msgstr "Valveülemad õpetavad tähtede järgi orienteerumist."
+
+msgctxt "FaithTree"
+msgid "Archive of Patterns"
+msgstr "Mustrite arhiiv"
+
+msgctxt "FaithTree"
+msgid "Apprentices copy star charts onto their first finished pieces."
+msgstr "Õpipoisid kannavad oma esimestele töödele tähekaarte."
+
+msgctxt "FaithTree"
+msgid "Shared Dream"
+msgstr "Ühine unenägu"
+
+msgctxt "FaithTree"
+msgid "Households tell a common story at the start of each season."
+msgstr "Iga aastaaja alguses jutustavad pered ühist lugu."
+
+msgctxt "FaithTree"
+msgid "Home heroes recover from defeat in 120 seconds instead of 180."
+msgstr "Kodulinna kangelane taastub kaotusest 180 sekundi asemel 120 sekundiga."
+
+msgctxt "FaithTree"
+msgid "Heroes earn 25% more XP from successful local commissions and raid defence."
+msgstr "Kangelased teenivad kohalike tellimuste täitmise ja rüüste tõrjumise eest 25% rohkem kogemuspunkte."
+
+msgctxt "FaithTree"
+msgid "Home heroes deal 10% more personal battle damage (max ×2.4)."
+msgstr "Kodulinna kangelase enda löögid teevad 10% rohkem kahju (kuni ×2,4)."
+
+msgctxt "FaithTree"
+msgid "Hero magic active."
+msgstr "Kangelase maagia on aktiivne."
+
+msgctxt "FaithTree"
+msgid "Hero magic dormant: build or restore a place of worship."
+msgstr "Kangelase maagia on uinunud. Ehita või taasta pühapaik."
+
+msgctxt "FaithTree"
+msgid "Requires active Standing Stones, Sun Shrine or Hall of Scribes."
+msgstr "Vajab toimivat pühakivide ringi, päikesepühamut või kirjatarkade koda."

@@ -61,10 +61,10 @@ static func workplace(state: Dictionary,city: Dictionary,type: String,terrain_mo
 			if building.type=="guildhall" and building.get("ready",false) and float(building.get("hp",0))>0 and not building.get("disabled",false) and float(building.get("assigned",0))>=0.5:
 				result*=1.13;break
 	if type=="lumber" and state.ages[city.team]==0 and "fortifications" in state.research[city.team].known:result*=1.75
-	return result
+	return result*preload("res://scripts/faith_rules.gd").work_factor(state,city,type)
 
 static func basic(state: Dictionary,city: Dictionary,type: String) -> float:
-	return Needs.calculate(city,int(state.ages[city.team])).productivity*national(state,city.team)*productivity(state,city.team,type)
+	return Needs.calculate(city,int(state.ages[city.team])).productivity*national(state,city.team)*productivity(state,city.team,type)*preload("res://scripts/faith_rules.gd").work_factor(state,city,type)
 
 static func apply_building_upgrades(state: Dictionary,city: Dictionary) -> void:
 	var level:=upgrade_level(state,city.team)

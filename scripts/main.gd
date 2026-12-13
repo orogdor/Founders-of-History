@@ -792,8 +792,13 @@ func refresh_city_territory() -> void:
 			for building in district.get("economy",{}).get("buildings",[]):
 				if not building.get("virtual",false) and float(building.get("hp",0))>0:developed.append(str(key));break
 		developed.sort()
-		parts.append("%s:%s:%s:%s:%s:%s:%s" % [city.id,city.team,city.c,city.r,city.radius,realm.pop,",".join(developed)])
-	var county_stamp:=str(game.get("seed",0))+"|"+"|".join(parts)
+		parts.append("%s:%s:%s:%s:%s:%s" % [city.id,city.team,city.c,city.r,city.radius,",".join(developed)])
+	# A new resident need not redraw every county, road and minimap. Keep
+	# the actual allocation priority, including ties, in the cache key.
+	var priority:=PackedStringArray()
+	for city:Dictionary in CityTerritory.claim_order(game.cities):priority.append(str(int(city.id)))
+	parts.append("order:"+",".join(priority))
+	var county_stamp:=str(game.get("seed",0))+"|"+str(game.get("terrainRevision",0))+"|"+"|".join(parts)
 	parts.clear()
 	var villages: Array = []
 	for landmark in game.get("landmarks",[]):
@@ -2108,7 +2113,7 @@ func build_ui() -> void:
 	build_row.add_child(build_primary)
 	build_select = OptionButton.new()
 	build_select.custom_minimum_size.x = 220
-	for type in ["story_circle","theater","lumber","house","quarry","hunter","fisher","dock","well","study","farm","field","saw","mill","bakery","warehouse","cellar","forester","claypit","coppermine","tinmine","mine","gem_mine","pottery_kiln","mason","bronze_foundry","cartwright","road_depot","coal","smelter","smith","scriptorium","library","academy","vegetable_garden","orchard","dairy","spice_garden","coffee_farm","flax_farm","silk_farm","dye_garden","cocoa_farm","rubber_farm","weaver","tailor","tannery","jeweler","silk_weaver","perfumery","chocolatier","electronics_factory","civic_watch_house","barracks","archery","harbor","market","merchant_house","pasture","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory","printer","nitrate","powdermill","steelworks","engineworks","oilwell","refinery","powerplant","autofactory","watermill","windmill","guildhall","master_workshop","armor_workshop","infirmary","trade_yard","trading_post","taberna","inn","railstation","airfield","stable","crossbow_range","siegeworkshop","bridge","palisade","stonewall","reinforced_wall","woodgate","gatehouse","watchtower","stonetower","keep"]:
+	for type in ["story_circle","theater","sacred_site","shrine","faith_school","lumber","house","quarry","hunter","fisher","dock","well","study","farm","field","saw","mill","bakery","warehouse","cellar","forester","claypit","coppermine","tinmine","mine","gem_mine","pottery_kiln","mason","bronze_foundry","cartwright","road_depot","coal","smelter","smith","scriptorium","library","academy","vegetable_garden","orchard","dairy","spice_garden","coffee_farm","flax_farm","silk_farm","dye_garden","cocoa_farm","rubber_farm","weaver","tailor","tannery","jeweler","silk_weaver","perfumery","chocolatier","electronics_factory","civic_watch_house","barracks","archery","harbor","market","merchant_house","pasture","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory","printer","nitrate","powdermill","steelworks","engineworks","oilwell","refinery","powerplant","autofactory","watermill","windmill","guildhall","master_workshop","armor_workshop","infirmary","trade_yard","trading_post","taberna","inn","railstation","airfield","stable","crossbow_range","siegeworkshop","bridge","palisade","stonewall","reinforced_wall","woodgate","gatehouse","watchtower","stonetower","keep"]:
 		var label: String=Economy.DATA.data.buildings[type].name
 		build_select.add_item(tr(label))
 		build_select.set_item_metadata(build_select.item_count-1,type)
@@ -2231,6 +2236,7 @@ var battle_double_click:=false
 
 func _unhandled_input(event: InputEvent) -> void:
 	if menu_open or generation_thread!=null or is_instance_valid(house_designer_layer):return
+	if game_hud!=null and is_instance_valid(game_hud.faith_screen) and game_hud.faith_screen.visible:return
 	if is_instance_valid(fpv_walker) and fpv_walker.handle_input(event):get_viewport().set_input_as_handled();return
 	if game.is_empty():return
 	if battle_view!=null:
@@ -2657,8 +2663,13 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2, offer
 		var xs: Array=[-10.0,0.0,10.0] if type=="market" else [-3.0,0.0,3.0]
 		var zs: Array=[-9.0,0.0,9.0] if type=="market" else [-2.8,0.0,2.8]
 		if type=="watchtower" and tower_tier==FortProfile.TIMBER_SMALL:xs=[-2.65,0.,2.65];zs=[-3.6,0.,3.6]
-		var cultural_site:=type in ["story_circle","theater"]
-		if cultural_site:
+		var faith_site:=type in ["sacred_site","shrine","faith_school"]
+		var cultural_site:=faith_site or type in ["story_circle","theater"]
+		if faith_site:
+			var extent: Array=LocalNav.FOOTPRINTS[type]
+			xs=[-float(extent[0]),0.,float(extent[0])]
+			zs=[-float(extent[1]),0.,float(extent[1])]
+		elif cultural_site:
 			xs=[-3.50,0.,3.50] if type=="story_circle" else [-5.20,0.,5.20]
 			zs=[-3.20,0.,3.20] if type=="story_circle" else [-5.98,0.,5.0]
 		for dx in xs:
@@ -3254,7 +3265,7 @@ func found_suggested_migration_city() -> void:
 
 func update_camera_keys(delta: float) -> void:
 	if menu_open or camera==null:return
-	if game_hud!=null and (game_hud.research_screen.visible):return
+	if game_hud!=null and (game_hud.research_screen.visible or game_hud.faith_screen.visible):return
 	var focus:=get_viewport().gui_get_focus_owner()
 	if focus is LineEdit or focus is TextEdit:return
 	var x:=int(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-int(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT))
@@ -3482,8 +3493,8 @@ func _process(delta: float) -> void:
 				if not runtime.has("wallSecurity"):runtime.wallSecurity={}
 				var security_terrain:Dictionary={}
 				preload("res://scripts/city_properties.gd").tick(game,city,runtime.wallSecurity,func(x,z):return ai_defense_terrain(city,x,z,security_terrain).kind)
-			review_land_offers(city)
-			if detail_mode and int(city.get("propertyRevision",0))!=revisions:
+			var synced_parent:=review_land_offers(city)
+			if detail_mode and not synced_parent and int(city.get("propertyRevision",0))!=revisions:
 				var view:=visible_city_detail(city)
 				if view!=null:view.sync_buildings(city,DetailView.Period.campaign_age(game,int(city.team)))
 			if float(city.get("marketClock",0.))+city_delta>=60.:
@@ -3511,9 +3522,13 @@ func _process(delta: float) -> void:
 			DetailView.WildlifeMotion.tick_corridors(city.world,elapsed,nav,runtime.river)
 			production.roster=city.get("residentLife",{})
 			var changed: bool=production.tick(game,city,nav,production_dt,grid,basic_dt,weather_at(Vector2i(city.c,city.r)).harvest)
+			# Accrue from active game seconds, not the rival production handicap.
+			city.faithElapsedV1=float(city.get("faithElapsedV1",0.0))+city_delta
 			city.textileElapsedV1=float(city.get("textileElapsedV1",0))+basic_dt
 			if float(city.textileElapsedV1)>=1.:
 				var banks:Array=production.city_wide_buildings if not production.city_wide_buildings.is_empty() else city.economy.buildings
+				preload("res://scripts/faith_rules.gd").tick(city,int(game.ages[city.team]),float(city.faithElapsedV1),banks,rival)
+				city.faithElapsedV1=0.0
 				var export_first:=Culture.export_priority(city,banks)
 				var culture_event:=Culture.tick(city,banks,float(city.textileElapsedV1),float(game.time),culture_buyer,merchant_land_path,int(game.get("crossingRevision",0))+int(game.get("terrainRevision",0)))
 				if not culture_event.is_empty() and int(city.team)==0:
@@ -3747,6 +3762,9 @@ func generate_worker(value: int,restored: Dictionary={},world_type:="tectonic", 
 	var data:=world_source(value,world_type)
 	Setup.resize_world(data,dimensions)
 	data.mapSizeIndex=size_index
+	# Old inland saves have occupied plots on some of the missing reaches.
+	# Rebuild their exact old geography instead of moving a river under a house.
+	if world_type=="inland":data.levelRiverLinksV1=restored.is_empty() or bool(restored.get("levelRiverLinksV1",false))
 	var spacing:=28.0*dimensions.x/Grid.BASE_COLS
 	data.coastal_starts=Coastal.choose(dimensions.x,dimensions.y,data.heights,data.starts,spacing,team_count)
 	if data.coastal_starts.size()!=team_count:
@@ -3761,7 +3779,7 @@ func generate_worker(value: int,restored: Dictionary={},world_type:="tectonic", 
 
 static func finish_geography(data: Dictionary,value: int,world_type: String) -> void:
 	data.heights = preload("res://scripts/legacy_world.gd").plateau(data.heights,data.coastal_starts) if world_type=="inland" else Coastal.apply_plateaus(data.heights,Grid.COLS,Grid.ROWS,data.coastal_starts)
-	data.grid = prepare_geography(data.heights,value,data.coastal_starts,world_type)
+	data.grid = prepare_geography(data.heights,value,data.coastal_starts,world_type,bool(data.get("levelRiverLinksV1",false)))
 
 func finish_generation(data: Dictionary) -> void:
 	var enter_uduoru:=pending_uduoru and pending_load.is_empty()
@@ -3786,6 +3804,7 @@ func finish_generation(data: Dictionary) -> void:
 	game = Campaign.create_game(int(data.seed),starts,str(data.get("world_type","tectonic")))
 	game.tempo=pending_tempo
 	game.mapSizeIndex=int(data.get("mapSizeIndex",2))
+	if data.get("levelRiverLinksV1",false):game.levelRiverLinksV1=true
 	game.teamColors=pending_colors.duplicate() if pending_load.is_empty() else pending_load.game.get("teamColors",Setup.PALETTE).duplicate()
 	Setup.set_colors(game.teamColors)
 	game.difficulty=pending_difficulty
@@ -3868,7 +3887,7 @@ func _exit_tree() -> void:
 
 
 
-static func prepare_geography(world_heights: PackedFloat32Array, seed_value: int, world_starts: Array,world_type:="tectonic") -> Array:
+static func prepare_geography(world_heights: PackedFloat32Array, seed_value: int, world_starts: Array,world_type:="tectonic",level_links:=false) -> Array:
 	var cells: Array = []
 	for i in world_heights.size():
 		var h: float = world_heights[i]
@@ -3877,7 +3896,7 @@ static func prepare_geography(world_heights: PackedFloat32Array, seed_value: int
 		if world_type in ["inland","continents"]:
 			cell.legacyBiomeV250=true;cell.biome="sea" if h<1 else "hills" if h>30 else "forest" if Geography.noise(c+40,r+60,seed_value)>0.55 else "plains"
 		cells.append(cell)
-	if world_type=="inland":preload("res://scripts/legacy_world.gd").legacy_rivers(cells,seed_value,world_starts)
+	if world_type=="inland":preload("res://scripts/legacy_world.gd").legacy_rivers(cells,seed_value,world_starts,level_links)
 	else:
 		Geography.drainage(cells,seed_value,world_starts,true,world_type!="continents")
 		Geography.lake_outlets(cells,seed_value,world_starts)
@@ -5433,6 +5452,9 @@ func ensure_city_runtime(city: Dictionary) -> Dictionary:
 	cliff_ground.paint_navigation(walkable,bounds.position.x,bounds.position.y,bounds.size.x,bounds.size.y,Grid.center(cell.x,cell.y))
 	var nav := LocalNav.from_base_mask(bounds.position.x, bounds.position.y, bounds.size.x, bounds.size.y, walkable)
 	nav.bind_world(city.world)
+	# A paused save must not show already faded trails for a single frame
+	# and then drop them all when workers first advance the town clock.
+	nav.trail_time=float(game.get("time",0.))
 	nav.rebuild(city.economy.buildings,city.world.resources)
 	var production:=Lumber.new()
 	for cargo in city.economy.cargo:
@@ -6124,6 +6146,17 @@ func buy_planner_supplies(city:Dictionary)->void:
 		var budget:=maxf(0.,float(stock.get("gold",0))-15.)/FamilyBudget.price({material:1.})
 		if missing>0. and budget>0.:LandMarket.buy_for_planner(city,material,minf(8.,minf(budget,missing)))
 
+# The final placement check requires every corner of an inner service
+# to fit inside the old centre. Do not generate a whole district, navmesh
+# and street parcels for a tile that cannot touch that polygon. A bounding
+# box is conservative even for a concave or cross-tile centre.
+static func outside_required_core(layout:Dictionary,kind:String,offset:Vector2i)->bool:
+	if not CityLayout.needs_inner(layout,kind):return false
+	var bounds:=Rect2(layout.inner[0],Vector2.ZERO)
+	for vertex:Vector2 in layout.inner:bounds=bounds.expand(vertex)
+	var tile:=Rect2(Vector2(offset)*Vector2(225.,195.)-Vector2(112.5,97.5),Vector2(225.,195.))
+	return not bounds.intersects(tile,true)
+
 func step_plot_survey(city:Dictionary,runtime:Dictionary)->void:
 	var survey:Dictionary=runtime.plotSurvey
 	var kind:String=survey.type
@@ -6139,6 +6172,19 @@ func step_plot_survey(city:Dictionary,runtime:Dictionary)->void:
 		var error:=CityRules.urban_rule(game,candidate,city_cell_data(candidate),kind,is_coast(cell.x,cell.y),city_has_river(candidate),buildings)
 		if not error.is_empty():continue
 		if not is_same(candidate,city) and merchant_land_path(city,candidate,int(city.team))==null:continue
+		if kind in CityLayout.CENTRAL and not is_same(candidate,city):
+			var layout:=CityLayout.context(city,int(game.ages[int(city.team)]))
+			if outside_required_core(layout,kind,cell-Vector2i(city.c,city.r)):return
+		# A river flag on a neighbouring tile qualifies this plot for the
+		# rules check but does not mean there is a bank here. Match the exact
+		# placement precondition before constructing a throwaway district,
+		# preserving one survey attempt per tick even on dry land.
+		if existing==null and kind in ["fisher","dock","harbor"]:
+			var sea:=ShorePlacement.sea_search_bounds(detail_visual_for(cell.x,cell.y))
+			if not sea.has_area():
+				if kind=="harbor":return
+				var heights:=DetailTerrainScript.tile_heights(grid,cell.x,cell.y)
+				if river_navigation_for(cell.x,cell.y,heights).buckets.is_empty():return
 		var context:Variant=existing if existing!=null else district_context_at(city,cell,true)
 		if context==null:continue
 		var expansion:bool=site.get("expand",false)
@@ -7902,9 +7948,11 @@ func publish_offer(city: Dictionary) -> void:
 	cancel_build_placement()
 	update_status("Krunt on pakkumisel. Huvi näed linna ülevaatest.")
 
-func review_land_offers(parent: Dictionary) -> void:
+# settle_offer refreshes the accepted parcel's visible tile. Report a
+# parent-tile acceptance so the property pass doesn't rebuild it twice.
+func review_land_offers(parent: Dictionary) -> bool:
 	var housing:=preload("res://scripts/housing_rules.gd")
-	if float(game.time)<float(parent.get("nextLandReview",0)):return
+	if float(game.time)<float(parent.get("nextLandReview",0)):return false
 	housing.withdraw_disabled_auto_plots(parent)
 	var last:=float(parent.get("nextLandReview",game.time))-25.
 	parent.nextLandReview=float(game.time)+25.
@@ -7950,7 +7998,8 @@ func review_land_offers(parent: Dictionary) -> void:
 			city.landOffers.erase(lot)
 			parent.occupiedLots=int(parent.get("occupiedLots",0))+1
 			city.propertyRevision=int(city.get("propertyRevision",0))+1
-			return
+			return is_same(city,parent)
+	return false
 
 func settle_offer(parent: Dictionary,city: Dictionary,lot: Dictionary,family: String,cost: Dictionary) -> String:
 	var kind := str(lot.type)

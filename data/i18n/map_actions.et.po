@@ -1,0 +1,76 @@
+msgid ""
+msgstr ""
+"Language: et\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "City overview"
+msgstr "Linnade ülevaade"
+
+msgid "Detail map"
+msgstr "Detailkaart"
+
+msgid "Find settler on world map"
+msgstr "Leia asunik maailmakaardil"
+
+msgid "Hide resources"
+msgstr "Peida maardlad"
+
+msgid "Hide tile resources"
+msgstr "Peida ruudu loodusvarad"
+
+msgid "Hide unexplored land"
+msgstr "Peida avastamata ala"
+
+msgid "Map views and layers"
+msgstr "Kaardivaated ja kihid"
+
+msgid "Open active city"
+msgstr "Ava praegune linn"
+
+msgid "Open detail map"
+msgstr "Ava detailkaart"
+
+msgid "Open selected tile"
+msgstr "Ava valitud ruut"
+
+msgid "Open settler location"
+msgstr "Ava asuniku asukoht"
+
+msgid "Return to world map"
+msgstr "Tagasi maailmakaardile"
+
+msgid "Reveal entire map"
+msgstr "Näita kogu kaarti"
+
+msgid "Select settler"
+msgstr "Vali asunik"
+
+msgid "Selected army"
+msgstr "Valitud vägi"
+
+msgid "Set destination"
+msgstr "Määra sihtkoht"
+
+msgid "Settlements"
+msgstr "Asulad"
+
+msgid "Show resources"
+msgstr "Näita maardlaid"
+
+msgid "Show tile resources"
+msgstr "Näita ruudu loodusvarasid"
+
+msgid "Start auto-exploring"
+msgstr "Alusta automaatset avastamist"
+
+msgid "Stop auto-exploring"
+msgstr "Peata automaatne avastamine"
+
+msgid "Visit visible rival"
+msgstr "Vaata nähtavat vastast"
+
+msgid "Walk here"
+msgstr "Kõnni siin"
+
+msgid "World map"
+msgstr "Maailmakaart"

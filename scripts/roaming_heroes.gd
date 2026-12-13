@@ -289,4 +289,8 @@ static func tick(state: Dictionary, delta: float, peace: bool, pathfinder: Calla
 		if hero.phase == "intercept" and hero.path.is_empty() and now < float(raid.start)+float(raid.eta):
 			var aided: bool=hero.answer in ["supplies","contract"] or int(record_for(hero,int(city.id)).get("rank",0)) >= 2
 			raid.heroCoverV1 = {"power":RPG.cover_power(hero,aided),"name":str(hero.name),"id":int(hero.id)}
+			var ward := preload("res://scripts/faith_rules.gd").ward(state,city,hero)
+			if not ward.is_empty() and not raid.get("capital_assault",false) and int(raid.heroCoverV1.power) < 6:
+				raid.heroCoverV1.power += 1
+				raid.heroCoverV1.ward = ward
 			hero.phase = "guard"

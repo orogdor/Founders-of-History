@@ -9,7 +9,7 @@ const Styles=preload("res://scripts/house_period_styles.gd")
 const CultureVenues=preload("res://scripts/culture_venues.gd")
 const PaintedMaterials=preload("res://scripts/painted_building_materials.gd")
 
-const SIZES:={"story_circle":7.8,"theater":12.8,"hall":10.0,"house":7.0,"lumber":8.4,"quarry":9.0,"well":3.0,"farm":9.0,"barracks":9.2,"archery":9.2,"hunter":8.4,"fisher":9.2,"study":8.6,"pasture":9.0,"mason":8.0,"claypit":7.0,"pottery_kiln":6.0,"watchtower":4.0,"palisade":7.0,"woodgate":6.0,"stonewall":7.0,"stonetower":5.0,"cellar":5.0,"storage":7.0,"warehouse":8.0,"mill":7.0,"bakery":6.0,"coppermine":8.0,"tinmine":8.0,"bronze_foundry":7.0,"forester":7.0,"saw":7.0,"road_depot":7.0}
+const SIZES:={"sacred_site":7.6,"shrine":8.4,"faith_school":9.2,"story_circle":7.8,"theater":12.8,"hall":10.0,"house":7.0,"lumber":8.4,"quarry":9.0,"well":3.0,"farm":9.0,"barracks":9.2,"archery":9.2,"hunter":8.4,"fisher":9.2,"study":8.6,"pasture":9.0,"mason":8.0,"claypit":7.0,"pottery_kiln":6.0,"watchtower":4.0,"palisade":7.0,"woodgate":6.0,"stonewall":7.0,"stonetower":5.0,"cellar":5.0,"storage":7.0,"warehouse":8.0,"mill":7.0,"bakery":6.0,"coppermine":8.0,"tinmine":8.0,"bronze_foundry":7.0,"forester":7.0,"saw":7.0,"road_depot":7.0}
 const MODELS:={"hall":"peamaja","house":"house","lumber":"lumber","forester":"lumber","saw":"lumber","quarry":"quarry","farm":"farm","well":"well","hunter":"hunter","fisher":"fisher","pasture":"pasture","mason":"mason","barracks":"barracks","archery":"archery","claypit":"claypit","pottery_kiln":"pottery_kiln","study":"study","watchtower":"watchtower","palisade":"palisade","woodgate":"woodgate","stonewall":"palisade","stonetower":"watchtower","cellar":"house","storage":"house","warehouse":"house","mill":"farm","bakery":"house","coppermine":"quarry","tinmine":"quarry","bronze_foundry":"pottery_kiln","road_depot":"lumber"}
 const CORE:=["hall","house","well","study","cellar","storage","warehouse","market","bakery","mill","scriptorium","inn","granary"]
 const SKIP:=["field","road","bridge"]
@@ -130,12 +130,15 @@ static func build(buildings: Array,origin: Vector3,height: Callable,tile:=Vector
 			else:
 				name="works" if b.type=="harbor" else "home"
 		if b.type=="dock":name="shore_pier"
+		if b.type in ["sacred_site","shrine","faith_school"]:name="faith:"+b.type
 		if b.type in ["story_circle","theater"]:name="culture:"+b.type
 		if not groups.has(name):groups[name]=[]
 		groups[name].append(item)
 	for name in groups:
 		var mesh: Mesh
-		if name.begins_with("culture:"):
+		if name.begins_with("faith:"):
+			mesh=preload("res://scripts/faith_places.gd").mesh_for(name.trim_prefix("faith:"),true)
+		elif name.begins_with("culture:"):
 			mesh=CultureVenues.map_mesh(name.trim_prefix("culture:"),age)
 		else:
 			mesh=preload("res://scripts/shore_dock.gd").mesh() if name=="shore_pier" else PeriodLod.site_mesh(plans[name],kinds[name],age) if plans.has(name) else get_mesh(name) if age==0 else PeriodLod.mesh(clampi(age,1,6),name)

@@ -1,0 +1,130 @@
+msgid ""
+msgstr ""
+"Language: et\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "Faith"
+msgstr "Usk"
+
+msgid "Standing Stones"
+msgstr "Pühakivide ring"
+
+msgid "Sun Shrine"
+msgstr "Päikesepühamu"
+
+msgid "Hall of Scribes"
+msgstr "Kirjatarkade koda"
+
+msgid "+0.75 Faith/min · One per city"
+msgstr "+0,75 usupunkti/min · Üks linna kohta"
+
+msgid "+1.00 Faith/min · One per city"
+msgstr "+1,00 usupunkti/min · Üks linna kohta"
+
+msgid "+1.25 Faith/min · One per city"
+msgstr "+1,25 usupunkti/min · Üks linna kohta"
+
+msgid "Only one per city, including sites under construction."
+msgstr "Üks linna kohta, ka pooleliolev ehitus läheb arvesse."
+
+msgid "Found a city to choose a faith."
+msgstr "Usu valimiseks raja kõigepealt linn."
+
+msgid "Tradition established"
+msgstr "Pärimus on välja kujunenud"
+
+msgid "A choice is ready."
+msgstr "Saad teha järgmise valiku."
+
+msgid "Open faith tree"
+msgstr "Ava usupuu"
+
+msgid "%.1f / %d Faith   ·   +%.2f/min"
+msgstr "%.1f / %d usupunkti   ·   +%.2f/min"
+
+msgid "Close"
+msgstr "Sulge"
+
+msgid "Details"
+msgstr "Üksikasjad"
+
+msgid "Tree"
+msgstr "Usupuu"
+
+msgid "Next choice: %d Faith"
+msgstr "Järgmine valik: %d usupunkti"
+
+msgid "Stone Age"
+msgstr "Kiviaeg"
+
+msgid "Bronze Age"
+msgstr "Pronksiaeg"
+
+msgid "Iron Age"
+msgstr "Rauaaeg"
+
+msgid "Magic belongs to heroes, not ordinary soldiers."
+msgstr "Maagia on ainult kangelastele, mitte tavasõduritele."
+
+msgid "Already chosen here."
+msgstr "Selles linnas juba valitud."
+
+msgid "Preview only. Choose %s first."
+msgstr "Eelvaade. Enne vali „%s“."
+
+msgid "Choosing this closes the other paths at this fork for this city."
+msgstr "Valik sulgeb selle linna jaoks teised rajad selles hargnemiskohas."
+
+msgid "Confirm: %s"
+msgstr "Kinnita: %s"
+
+msgid "Cancel"
+msgstr "Loobu"
+
+msgid "Choose for %s"
+msgstr "Vali linnale %s"
+
+msgid "Current choices"
+msgstr "Praegused valikud"
+
+msgid "City benefits"
+msgstr "Mõju linnale"
+
+msgid "Sources of faith"
+msgstr "Usu allikad"
+
+msgid "Community"
+msgstr "Kogukond"
+
+msgid "Occupied homes"
+msgstr "Asustatud elamud"
+
+msgid "Festivals"
+msgstr "Pidustused"
+
+msgid "Storage full. Choose a tradition to spend Faith."
+msgstr "Usupunkte on maksimaalselt. Kasuta neid uue tava valimiseks."
+
+msgid "Active"
+msgstr "Aktiivne"
+
+msgid "Choose a building site"
+msgstr "Vali ehituskoht"
+
+msgid "Teaching"
+msgstr "Õpetamine"
+
+msgid "%s  ·  %d Faith"
+msgstr "%s  ·  %d usupunkti"
+
+msgid "Requires: %s"
+msgstr "Vajalik: %s"
+
+msgid "One city, one tradition"
+msgstr "Üks linn, üks pärimus"
+
+msgid "Compare the four paths above. Select a name to preview later choices."
+msgstr "Võrdle ülal nelja rada. Vali puus mõni nimi, et näha hilisemaid võimalusi."
+
+msgid "✦  Hero magic ends this path early."
+msgstr "✦  Kangelase maagia lõpetab selle raja varem."

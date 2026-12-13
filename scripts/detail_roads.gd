@@ -109,6 +109,14 @@ func rebuild() -> void:
 					}
 					draw_segments.append(segment)
 					tile_segments.append(segment)
+				# Join only consecutive pieces of the same visible arm. Water/obstacle
+				# gaps and transit between distinct tiles must never be bridged here.
+				for i in range(1,tile_segments.size()):
+					var prior:Dictionary=tile_segments[i-1]
+					var next:Dictionary=tile_segments[i]
+					if not prior.b.is_equal_approx(next.a):continue
+					var joint:=PeriodPath.joint_across(prior.across,next.across)
+					if not joint.is_zero_approx():prior.end_across=joint;next.start_across=joint
 				if at == edge.a:
 					add_branch(junctions, tile_offset, key, tile_segments, true)
 				elif at == edge.b:
@@ -123,6 +131,8 @@ func rebuild() -> void:
 			continue
 		var group: Vector3i = mouths[0].segment.group
 		for mouth: Dictionary in mouths:
+			# The trimmed endpoint now shares the stock junction's section.
+			mouth.segment.erase("start_across" if mouth.forward else "end_across")
 			var candidate: Vector3i = mouth.segment.group
 			if candidate.y > group.y:
 				group = candidate
@@ -139,7 +149,8 @@ func rebuild() -> void:
 			line_count += mark_lane(lane_lines, segment.a, segment.b, segment.distance)
 		if group.x == 2 and group.y >= 3:
 			curb_count += roadside_stones(edging, segment.a, segment.b, segment.across * 0.88, segment.distance)
-		PeriodPath.ribbon(surface_for(surfaces, group), segment.a, segment.b, segment.across, host.detail_rendered_height, world_offset, 0.045, segment.shoulder, segment.rise)
+		PeriodPath.ribbon(surface_for(surfaces, group), segment.a, segment.b, segment.across, host.detail_rendered_height, world_offset, 0.045, segment.shoulder, segment.rise,
+			segment.get("start_across",Vector2.ZERO),segment.get("end_across",Vector2.ZERO))
 	for surface_id: Vector3i in surfaces:
 		var node := MeshInstance3D.new()
 		node.mesh = surfaces[surface_id].commit()

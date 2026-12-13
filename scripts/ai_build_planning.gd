@@ -88,7 +88,8 @@ static func resource_priorities(state: Dictionary,team: int,city: Dictionary) ->
 
 const CHAINS={"wood":["lumber"],"stone":["quarry"],"bread":["hunter","fisher","farm","mill","bakery"],"water":["well"],"grain":["farm"],"plank":["lumber","saw"],"ore":["mine"],"coal":["coal"],"iron":["mine","coal","smelter"],"weapons":["smith"],"paper":["printer"],"saltpeter":["nitrate"],"gunpowder":["nitrate","coal","powdermill"],"steel":["mine","coal","smelter","steelworks"],"machines":["steelworks","engineworks"],"oil":["oilwell"],"fuel":["oilwell","refinery"],"clay":["claypit"],"pottery":["claypit","pottery_kiln"],"cutstone":["quarry","mason"],"copper":["coppermine"],"tin":["tinmine"],"bronze":["coppermine","tinmine","bronze_foundry"],"carts":["cartwright"]}
 const DEFENSE=["palisade","woodgate","stonewall","reinforced_wall","gatehouse","watchtower","stonetower"]
-const SUPPORTED=["civic_watch_house","house","merchant_house","taberna","trading_post","tannery","lumber","quarry","well","hunter","fisher","farm","saw","mill","bakery","warehouse","cellar","forester","claypit","pottery_kiln","mason","coppermine","tinmine","bronze_foundry","cartwright","road_depot","coal","mine","smelter","smith","study","scriptorium","library","academy","barracks","archery","vegetable_garden","orchard","flax_farm","weaver","jeweler","dock","harbor","market","pasture","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory","printer","nitrate","powdermill","steelworks","engineworks","oilwell","refinery","powerplant","autofactory","watermill","windmill","guildhall","master_workshop","armor_workshop","infirmary","trade_yard","inn","railstation","airfield","stable","crossbow_range","siegeworkshop","gem_mine","dairy","spice_garden","coffee_farm","silk_farm","dye_garden","cocoa_farm","rubber_farm","silk_weaver","perfumery","chocolatier","electronics_factory"]
+const WORSHIP:=["sacred_site","shrine","faith_school"]
+const SUPPORTED=WORSHIP+["civic_watch_house","house","merchant_house","taberna","trading_post","tannery","lumber","quarry","well","hunter","fisher","farm","saw","mill","bakery","warehouse","cellar","forester","claypit","pottery_kiln","mason","coppermine","tinmine","bronze_foundry","cartwright","road_depot","coal","mine","smelter","smith","study","scriptorium","library","academy","barracks","archery","vegetable_garden","orchard","flax_farm","weaver","jeweler","dock","harbor","market","pasture","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory","printer","nitrate","powdermill","steelworks","engineworks","oilwell","refinery","powerplant","autofactory","watermill","windmill","guildhall","master_workshop","armor_workshop","infirmary","trade_yard","inn","railstation","airfield","stable","crossbow_range","siegeworkshop","gem_mine","dairy","spice_garden","coffee_farm","silk_farm","dye_garden","cocoa_farm","rubber_farm","silk_weaver","perfumery","chocolatier","electronics_factory"]
 # Direct producers can feed households without waiting for a processing chain.
 const PRIMARY_FOOD=["farm","hunter","fisher","vegetable_garden","orchard","pasture"]
 const FOOD_WORK=["field","farm","hunter","fisher","vegetable_garden","orchard","pasture","mill","bakery","watermill","windmill"]
@@ -216,6 +217,33 @@ static func starter_core_need(state:Dictionary,city:Dictionary,buildings:Array,p
   if not food_types.any(func(type):return locals_ready.has(type) or local_queued.has(type)) and Needs.food_total(realm.resources)<pop:
    options.append_array(["hunter","fisher","farm"])
  return options
+
+# One municipal venue, after households and basic production. The planner
+# receives the full urban + district building list from tick_ai_build.
+func consider_worship(age:int,stock:Dictionary,realm:Dictionary,buildings:Array)->void:
+ var record:Variant=plan_city.get("faithV1")
+ if not record is Dictionary or not record.get("path") is Array or record.path.is_empty():return
+ if realm.get("foodShortage",false) or realm.get("waterShortage",false) or realm.get("housingShortage",false):return
+ if Needs.food_total(stock)<float(realm.pop)*2.5 or float(stock.get("water",0))<float(realm.pop)*1.3:return
+ var basics:Dictionary={}
+ for b:Dictionary in buildings:
+  if b.get("virtual",false) or float(b.get("hp",0))<=0.:continue
+  if b.type in WORSHIP:return
+  if b.get("ready",false) and not b.get("disabled",false):
+   basics["food" if b.type in PRIMARY_FOOD else b.type]=true
+ if not basics.has_all(["hall","well","lumber","food"]):return
+ # Keep timber for two dwellings, stone for walls, and boards for workshops.
+ # Prefer this era's landmark, but never import just to pay for a shrine.
+ var stone_floor:=44. if Growth.needs_masonry(plan_state,plan_city) else 12.
+ for level in range(mini(age,WORSHIP.size()-1),-1,-1):
+  var kind:String=WORSHIP[level]
+  var def:Dictionary=Economy.DATA.data.buildings[kind]
+  if float(stock.get("wood",0))-float(def.cost.get("wood",0))<24.:continue
+  if float(stock.get("stone",0))-float(def.cost.get("stone",0))<stone_floor:continue
+  if def.cost.has("plank") and float(stock.get("plank",0))-float(def.cost.plank)<12.:continue
+  var previous:=candidates.size()
+  add_candidate(kind,150.,TranslationServer.translate(def.name))
+  if candidates.size()>previous:return
 
 const CivicWatch=preload("res://scripts/civic_watch.gd")
 func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Array=[]) -> Variant:
@@ -403,6 +431,8 @@ func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Ar
   if key!="bread" and Economy.storage_limit(buildings,key)<float(era_cost[key]):needs_storage=true;break
  if (needs_storage or material_cap<120 and age>=1) and age>=1:add_candidate("warehouse",134 if missing else 108,"Materjalilao piirang")
  if not missing:
+  if team>0 and not city.has("districtOf") and pop>=12. and homes>=3 and pressure.is_empty() and pending<2:
+   consider_worship(age,stock,realm,buildings)
   var development=["house","barracks","archery","watchtower","palisade","claypit","pottery_kiln","pasture","mason"]
   if age>=1:development.append_array(["stonetower","stonewall","cartwright","coppermine","tinmine","bronze_foundry","road_depot","saw","warehouse","cellar","market","scriptorium","forester","mill","bakery","harbor"])
   if age>=2:development.append_array(["mine","coal","smelter","smith","academy","stable","siegeworkshop"])

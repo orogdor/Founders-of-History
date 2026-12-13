@@ -76,7 +76,8 @@ static func connections(buildings: Array,previous:Array=[]) -> Array:
   if a<0 or b<0 or component(groups,a)==component(groups,b):continue
   groups[component(groups,a)]=component(groups,b)
   add_link(links,seen,sites,a,b,"frontage" if same_frontage(sites[a],sites[b]) else "street");degree[a]+=1;degree[b]+=1
-  if old.has("route"):links.back().route=old.route;links.back().navRevision=old.get("navRevision",-1)
+  if old.get("doorApproachRevision",0)==1 and old.has("route"):
+   links.back().route=old.route;links.back().navRevision=old.get("navRevision",-1);links.back().doorApproachRevision=1
  for i in sites.size():
   for j in range(i+1,sites.size()):
    var span:float=points[i].distance_to(points[j])
@@ -152,18 +153,71 @@ static func wear_frontage(nav:LocalNavigation,building:Dictionary,weight:float)-
   var offset:=normal*((strip+.5)/strips-.5)*float(address.width)
   var start:={"x":a.x+offset.x,"z":a.y+offset.y}
   var end:={"x":b.x+offset.x,"z":b.y+offset.y}
-  nav.record_traffic(start,end,weight/strips)
+  if nav.clear_line(start,end):nav.record_traffic(start,end,weight/strips)
+
+# Street endpoints belong to the public side of the door. A generic fifteen
+# metre snap could pick a different yard, the other bank, or the back wall.
+static func door_approach(nav:LocalNavigation,building:Dictionary)->Variant:
+ var door:=Navigation.door(building)
+ if nav.is_open(door.x,door.z):return nav.point(nav.index(door.x,door.z))
+ var center:=Vector2(float(building.x),float(building.z))
+ var origin:=Vector2(float(door.x),float(door.z))
+ var front:=center.direction_to(origin)
+ var best:Variant=null;var cost:=INF
+ for dz in range(-2,3):
+  for dx in range(-2,3):
+   var at:=origin+Vector2(dx,dz)
+   if not nav.is_open(at.x,at.y):continue
+   var snapped:=nav.point(nav.index(at.x,at.y))
+   var p:=Vector2(float(snapped.x),float(snapped.z))
+   var offset:=p-origin
+   # Only repair small grid rounding or a doorstep next to a prop.
+   if offset.length_squared()>4.5 or offset.dot(front)<-.35:continue
+   var score:=offset.length_squared()-.22*offset.dot(front)
+   if score<cost:cost=score;best=snapped
+ return best
+
+# Write a low-angle shortcut only where the centre and both sides of the
+# footpath fit. Keep the actual route for pathfinding and long junctions.
+static func wear_route(nav:LocalNavigation,route:Array,weight:float)->void:
+ var i:=0
+ while i<route.size()-1:
+  var end:=i+1
+  for j in range(mini(i+4,route.size()-1),i+1,-1):
+   var a:=Vector2(float(route[i].x),float(route[i].z))
+   var b:=Vector2(float(route[j].x),float(route[j].z))
+   var span:=a.distance_to(b)
+   if span<.01:continue
+   var close:=true
+   for k in range(i+1,j):
+    var at:=Vector2(float(route[k].x),float(route[k].z))
+    if at.distance_to(Geometry2D.get_closest_point_to_segment(at,a,b))>.49:close=false;break
+   if not close:continue
+   var normal:=a.direction_to(b).orthogonal()*.21
+   for offset:Vector2 in [-normal,Vector2.ZERO,normal]:
+    var from:=a+offset;var to:=b+offset
+    if not nav.clear_line({"x":from.x,"z":from.y},{"x":to.x,"z":to.y}):close=false;break
+   if close:end=j;break
+  nav.record_traffic(route[i],route[end],weight)
+  i=end
+ # The grid samples only half a cell at an endpoint. Give the threshold
+ # itself the other half so the lane does not visibly stop one cell early.
+ for ends:Array in [[route[0],route[1]],[route[-1],route[-2]]]:
+  var at:=Vector2(float(ends[0].x),float(ends[0].z))
+  var toward:=Vector2(float(ends[1].x),float(ends[1].z))
+  var step:=at+at.direction_to(toward)*.45
+  nav.record_traffic(ends[0],{"x":step.x,"z":step.y},weight)
 
 static func traveled(nav: LocalNavigation,link: Dictionary,weight: float) -> int:
  var route: Variant=link.get("route") if int(link.get("navRevision",-1))==nav.revision else null
  if route==null:
-  var start: Variant=nav.nearest(Navigation.door(link.from),15);var end: Variant=nav.nearest(Navigation.door(link.to),15)
+  var start: Variant=door_approach(nav,link.from);var end: Variant=door_approach(nav,link.to)
   if start!=null and end!=null:
    if link.get("kind")=="frontage":route=frontage_route(nav,link,start,end)
    if route==null:route=nav.route(start,end,true)
-  link.route=route if route!=null else [];link.navRevision=nav.revision;route=link.route
+  link.route=route if route!=null else [];link.navRevision=nav.revision;link.doorApproachRevision=1;route=link.route
  if route.size()<2:return 0
- for i in range(1,route.size()):nav.record_traffic(route[i-1],route[i],weight)
+ wear_route(nav,route,weight)
  return route.size()
 static func tick(parent: Dictionary,dt: float,runtime_for: Callable,now: float) -> void:
  if dt<=0:return
@@ -175,13 +229,13 @@ static func tick(parent: Dictionary,dt: float,runtime_for: Callable,now: float) 
   var buildings: Array=context.economy.get("buildings",[]);var count:=0
   for building in buildings:
    if valid(building):count+=1
-  if count<3:continue
+  if count<2:continue
   var runtime: Dictionary=runtime_for.call(context);var signature:=""
   for building in buildings:signature+=str(building.type)+":"+str(building.get("x",0))+":"+str(building.get("z",0))+":"+str(building.get("ready",false))+":"+str(building.get("hp",0))+"|"
   var memo: Variant=runtime.get("streetMemo")
-  if not memo is Dictionary or memo.get("signature")!=signature or int(memo.get("graphVersion",0))!=5:
+  if not memo is Dictionary or memo.get("signature")!=signature or int(memo.get("graphVersion",0))!=6:
    var previous:Array=memo.get("links",[]) if memo is Dictionary and int(memo.get("graphVersion",0))>=2 else []
-   memo={"signature":signature,"links":connections(buildings,previous),"index":0,"graphVersion":5};runtime.streetMemo=memo
+   memo={"signature":signature,"links":connections(buildings,previous),"index":0,"graphVersion":6};runtime.streetMemo=memo
   if memo.links.is_empty():continue
   var nav: LocalNavigation=runtime.nav;nav.trail_time=now
   var traffic:=traffic_weight(memo.links.size(),float(parent.economy.realms[parent.team].get("pop",3)))
@@ -195,9 +249,9 @@ static func tick(parent: Dictionary,dt: float,runtime_for: Callable,now: float) 
     var delivery:Dictionary=parent.get("lastTradeDelivery",{})
     var at:=float(delivery.get("at",-INF))
     if now>=at and now-at<180.:usage*=1.45
-   traveled(nav,link,traffic*usage)
-   wear_frontage(nav,link.from,traffic)
-   wear_frontage(nav,link.to,traffic)
+   if traveled(nav,link,traffic*usage)>0:
+    wear_frontage(nav,link.from,traffic)
+    wear_frontage(nav,link.to,traffic)
 
 static func traffic_budget(link_count:int)->int:
  return mini(link_count,clampi(ceili(float(link_count)/16.),2,8))

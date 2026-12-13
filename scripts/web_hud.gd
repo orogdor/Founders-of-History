@@ -36,6 +36,9 @@ var status_clock:=0.0
 const SETTINGS_PATH:="user://kuningriigid_godot_settings.cfg"
 var last_research_art := ""
 var research_screen: Control
+var faith_screen: Control
+var faith_clock := 0.
+var faith_city_id := -2
 var construction: PanelContainer
 var dock_menu: Control
 var resource_overlay: Control
@@ -84,9 +87,7 @@ func _ready() -> void:
 	resource_overlay.host=host
 	add_child(resource_overlay);move_child(resource_overlay,0)
 	map_actions=PopupMenu.new()
-	for entry in [["Näita või peida ressursid","wood"],["Näita või peida avastamata ala","layers"],["Vali asunik","settler"],["Ava linn või asunik","city"],["Vali väe siht","army"],["Ava valitud ruudu detailkaart","map"],["Linnade ülevaade","house"],["Vali oma armee","guard"],["Automaatne avastamine","reroll"],["Vaata vastase asulat","relations"],["Kõnni detailkaardil","walk"]]:
-		map_actions.add_icon_item(ActionArt.texture(entry[1]),entry[0])
-		map_actions.set_item_icon_max_width(map_actions.item_count-1,24)
+	map_actions.name="MapActions"
 	map_actions.id_pressed.connect(map_action)
 	add_child(map_actions)
 	selection_actions=PopupMenu.new();selection_actions.id_pressed.connect(context_action);add_child(selection_actions)
@@ -108,6 +109,10 @@ func _ready() -> void:
 	research_screen.host=host
 	research_screen.theme=legacy_panel.theme
 	add_child(research_screen)
+	faith_screen=preload("res://scripts/faith_screen.gd").new()
+	faith_screen.hud=self
+	faith_screen.theme=legacy_panel.theme
+	add_child(faith_screen)
 	game_menu=Control.new();game_menu.set_script(GameMenu);game_menu.host=host;game_menu.hud=self;add_child(game_menu)
 	diplomacy_screen=AcceptDialog.new();diplomacy_screen.set_script(DiplomacyScreen);diplomacy_screen.host=host;diplomacy_screen.theme=legacy_panel.theme;add_child(diplomacy_screen)
 	city_overview=AcceptDialog.new();city_overview.set_script(CityOverview);city_overview.host=host;add_child(city_overview)
@@ -250,10 +255,19 @@ func build_hud() -> void:
 	var hint:=text_item("status_line","",15)
 	hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	hint.max_lines_visible=2;hint.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
-	hotspot("world_toggle","Vaheta kaardivaadet",func():host.toggle_detail())
+	hotspot("world_toggle",tr("Open detail map"),func():host.toggle_detail())
 	for stock in HEADER_STOCK:hotspot(stock[0]+"_button",stock[1],open_stores.bind(stock[0]))
 	hotspot("population_button","Linnad ja asunikud",func():stores_panel.visible=false;dock_menu.open_menu("cities"))
 	hotspot("science_button","Uurimine",open_research)
+	var faith_icon:=TextureRect.new()
+	faith_icon.texture=preload("res://scripts/faith_art.gd").icon("faith")
+	faith_icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	faith_icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	faith_icon.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	add_child(faith_icon);elements.faith_icon=faith_icon
+	var faith_value:=text_item("faith_value","–",18)
+	faith_value.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+	hotspot("faith_button",tr("Faith"),open_faith)
 	image_button("pause","ui-art-v306_pause","Peata mäng",func():host.toggle_simulation_pause())
 	image_button("settings","ui-art-v306_settings","Menüü ja mängu seaded",toggle_menu)
 	picture("research_frame","ui-art-v302_research")
@@ -286,9 +300,9 @@ func build_hud() -> void:
 	image_button("zoom_in","ui-art-v303_map_zoom_in","Suurenda",func():change_zoom(1.0/1.15))
 	image_button("zoom_out","ui-art-v303_map_zoom_out","Vähenda",func():change_zoom(1.15))
 	image_button("center","ui-art-v303_map_center","Keskenda valikule",func():host.focus_selected_entity())
-	image_button("layers","ui-art-v303_map_layers","Kaardi tegevused",show_map_actions)
-	image_button("resource_layer","ui-art-v291_map_show","Näita või peida maardlaid",toggle_resource_layer)
-	image_button("map_switch","ui-art-v263_cmd_map","Vaheta kaardivaadet",func():host.toggle_detail())
+	image_button("layers","ui-art-v303_map_layers",tr("Map views and layers"),show_map_actions)
+	image_button("resource_layer","ui-art-v291_map_show",tr("Show resources"),toggle_resource_layer)
+	image_button("map_switch","ui-art-v263_cmd_map",tr("Open detail map"),func():host.toggle_detail())
 	var walk:=Button.new();walk.text="Kõnni";walk.tooltip_text="Kõnni detailkaardil esimese isiku vaates";walk.pressed.connect(func():host.fpv_walker.start());walk.theme=UiTheme.shared()
 	walk.add_theme_font_size_override("font_size",12)
 	walk.add_theme_stylebox_override("normal",UiTheme.gilt(6,5,3))
@@ -335,15 +349,19 @@ func layout() -> void:
 		place(stock[0]+"_icon",x,8,stock_icon_width,stock_icon_width)
 		place(stock[0]+"_value",x+stock_icon_width+3,6,right*0.054-stock_icon_width-3,40)
 		place(stock[0]+"_button",x,5,right*0.056,43)
-	for row in [["population",right*0.6280],["science",right*0.7195]]:
-		place(row[0]+"_icon",row[1],6,30,32)
-		place(row[0]+"_value",row[1]+34,6,80,40)
-		place(row[0]+"_button",row[1],6,115,40)
+	# Keep all three interactive cells within the painted header, even at 150% UI.
+	var metric_icon:=minf(32.,right*.020)
+	for row in [["population",.621,.058],["science",.679,.064],["faith",.743,.048]]:
+		var x: float=right*row[1]
+		var w: float=right*row[2]
+		place(row[0]+"_icon",x,23.-metric_icon*.5,metric_icon,metric_icon)
+		place(row[0]+"_value",x+metric_icon+1,6,w-metric_icon-2,40)
+		place(row[0]+"_button",x,5,w-2.,42)
 	place("world_title",right*0.396,2,right*0.211,45)
 	place("world_toggle",right*0.396,2,right*0.211,45)
-	var badge_x:=maxf(right*.7195+115.,right*.824-40.)
-	place("weather",badge_x,4,40,42)
-	place("clock",badge_x+40.,5,right*.91-badge_x-42.,40)
+	var weather_size:=minf(40.,right*.025)
+	place("weather",right*.793,24.-weather_size*.5,weather_size,weather_size)
+	place("clock",right*.819,5,right*.068,40)
 	place("status_line",right*0.30,62,right*0.40,42)
 	place("status_back",right*.30-7,60,right*.40+14,46)
 	place("walk",265,60,116,43)
@@ -354,6 +372,7 @@ func layout() -> void:
 	place("research_frame",7,54,248,356)
 	place("research_icon",70,67,124,124)
 	place("research_name",42,191,178,40)
+	labels.research_name.max_lines_visible=2
 	place("research_progress",69,253,124,4)
 	for i in 4:place("research_queue_"+str(i),[5.0,45.0,101.0,160.0][i],[225.0,257.0,268.0,257.0][i],54,53)
 	place("research_all",205,228,47,53)
@@ -366,6 +385,9 @@ func layout() -> void:
 	brand.add_theme_font_size_override("font_size",maxi(8,floori(17*header_font_scale)))
 	for stock in HEADER_STOCK:
 		labels[stock[0]+"_value"].add_theme_font_size_override("font_size",maxi(9,roundi(18*header_font_scale)))
+	for metric in ["population","science","faith"]:
+		labels[metric+"_value"].add_theme_font_size_override("font_size",maxi(9,roundi(18*header_font_scale)))
+	labels.clock.add_theme_font_size_override("font_size",maxi(9,floori(15*header_font_scale)))
 	var narrow:=viewport.x<720.0
 	elements.narrow_stock_bar.visible=narrow
 	labels.brand_name.visible=not narrow
@@ -398,16 +420,21 @@ func layout_narrow_header(viewport: Vector2) -> void:
 	place("pause",w-84,3,38,38,pixels)
 	place("settings",w-42,3,38,38,pixels)
 	place("narrow_stock_bar",6,43,w-12,31,pixels)
-	var keys:=["gold","food","wood","stone","population","science"]
-	var cell_width: float=(w-77.0)/keys.size()
+	var keys:=["gold","food","wood","stone","population","science","faith"]
+	var small:=w<430.
+	var cell_width: float=(w-(21. if small else 77.))/keys.size()
 	for i in keys.size():
 		var key: String=keys[i]
 		var x: float=11.0+cell_width*i
 		place(key+"_icon",x,50,16,16,pixels)
 		place(key+"_value",x+17,45,cell_width-18,27,pixels)
-		place(key+"_button",x,44,cell_width,30,pixels)
+		place(key+"_button",x,44,cell_width-1.,30,pixels)
 		labels[key+"_value"].add_theme_font_size_override("font_size",11)
-	place("clock",w-62,45,52,27,pixels)
+	if small:
+		place("world_title",42,3,w-217,39,pixels)
+		place("world_toggle",42,3,w-217,39,pixels)
+		place("clock",w-176,8,50,27,pixels)
+	else:place("clock",w-62,45,52,27,pixels)
 	labels.clock.add_theme_font_size_override("font_size",10)
 	place("status_back",6,79,w-12,29,pixels)
 	place("status_line",11,79,w-22,29,pixels)
@@ -427,7 +454,10 @@ func layout_compact_research(viewport: Vector2) -> void:
 	frame.texture=card_atlases.research;frame.position=origin;frame.size=Vector2(180,140)*fit
 	for spec in [["research_icon",Vector2(46,14),Vector2(90,90)],["research_name",Vector2(25,102),Vector2(130,30)],["research_progress",Vector2(50,137),Vector2(90,4)]]:
 		var node: Control=elements[spec[0]];node.position=origin+spec[1]*fit;node.size=spec[2]*fit
-	labels.research_name.add_theme_font_size_override("font_size",10 if narrow else maxi(11,roundi(14*fit)))
+	labels.research_name.add_theme_font_size_override("font_size",9 if narrow else maxi(10,roundi(11*fit)))
+	labels.research_name.max_lines_visible=1 if narrow else 2
+	labels.research_name.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+	labels.research_name.clip_text=true
 	for i in 4:
 		var slot: Control=elements["research_queue_"+str(i)];slot.position=origin+Vector2(i*42,150)*fit;slot.size=Vector2(38,38)*fit
 		elements["research_queue_plus_"+str(i)].add_theme_font_size_override("font_size",maxi(13,roundi(20*fit)))
@@ -539,19 +569,34 @@ func layout_compact_bottom(viewport: Vector2) -> void:
 		var dock_bottom: float=card_y*scale_fit-8.0 if narrow else viewport.y-32.0
 		dock_menu.set_geometry(Vector2(left*scale_fit,dock_bottom-expanded_height),Vector2(available*scale_fit,expanded_height),Vector2(expanded_width,expanded_height))
 
+func uses_tile_panel() -> bool:
+	# A local view has no world icons; opening the panel here must not change
+	# the saved world map layer. Settlers already show nearby icons by default.
+	return host.detail_mode or (host.selected_entity=="settler" and (not host.city_created or host.settler_mode))
+
+func resource_action_label() -> String:
+	if uses_tile_panel():
+		return tr("Hide tile resources") if resource_details_open else tr("Show tile resources")
+	return tr("Hide resources") if resource_overlay.manual else tr("Show resources")
+
 func toggle_resource_layer() -> void:
-	var automatic: bool=host.selected_entity=="settler" and (not host.city_created or host.settler_mode)
-	if automatic:resource_details_open=not resource_details_open
+	if uses_tile_panel():resource_details_open=not resource_details_open
 	else:
 		resource_overlay.toggle_manual();resource_details_open=resource_overlay.manual
 	refresh_tile_resources()
 
 func refresh_tile_resources() -> void:
 	if tile_panel==null:return
+	for key in ["map_switch","resource_layer"]:
+		var button:TextureButton=elements[key]
+		var caption:String=resource_action_label() if key=="resource_layer" else (tr("Return to world map") if host.detail_mode else tr("Open detail map"))
+		if button.tooltip_text!=caption:
+			button.tooltip_text=caption
+			button.accessibility_name=caption
 	var position: Vector2i=host.selected if host.selected.x>=0 and host.selected.y>=0 else host.player
 	if host.detail_mode and is_instance_valid(host.detail_root):position=host.detail_root.tree_cell
 	var key:=str(position.x)+":"+str(position.y)
-	var show: bool=resource_overlay.manual or (host.selected_entity=="settler" and (not host.city_created or host.settler_mode))
+	var show: bool=resource_overlay.manual or uses_tile_panel()
 	tile_panel.visible=resource_details_open and show and host.battle_view==null and (host.reveal_all or host.game.explored[0].has(key))
 	if not tile_panel.visible:return
 	var cell: Dictionary=host.grid[position.y*host.Grid.COLS+position.x]
@@ -744,12 +789,64 @@ func update_context_actions() -> void:
 		button.disabled=not specs[i][2]
 		button.modulate=Color.WHITE if specs[i][2] else Color(0.58,0.58,0.58,1)
 
+# IDs are commands, never row positions. The former "first army" shortcut
+# (7) is intentionally retired; the Armies card owns army selection.
+enum MapAction {
+	RESOURCES=0, FOG=1, SETTLER=2, HOME=3, MOVE=4, TILE=5, CITIES=6,
+	EXPLORE=8, RIVAL=9, WALK=10, WORLD=11
+}
+
+func add_map_action(id:MapAction, icon:String, caption:String) -> void:
+	map_actions.add_icon_item(ActionArt.texture(icon),caption,id)
+	map_actions.set_item_icon_max_width(map_actions.item_count-1,24)
+
+func rebuild_map_actions() -> void:
+	# Only rebuild on demand. No visibility scans in the simulation loop.
+	map_actions.clear()
+	if host.detail_mode:
+		map_actions.add_separator(tr("Detail map"),100)
+		add_map_action(MapAction.WORLD,"map",tr("Return to world map"))
+		if host.battle_view==null:
+			add_map_action(MapAction.WALK,"walk",tr("Walk here"))
+		add_map_action(MapAction.RESOURCES,"wood",resource_action_label())
+	else:
+		map_actions.add_separator(tr("World map"),100)
+		var tile:Vector2i=host.selected
+		if tile.x>=0 and tile.y>=0 and (tile!=host.player or host.settler_mode) and (host.reveal_all or host.game.explored[0].has("%d:%d"%[tile.x,tile.y])):
+			add_map_action(MapAction.TILE,"map",tr("Open selected tile"))
+		add_map_action(MapAction.RESOURCES,"wood",resource_action_label())
+		add_map_action(MapAction.FOG,"layers",tr("Hide unexplored land") if host.reveal_all else tr("Reveal entire map"))
+		if host.selected_entity=="army" and not host.settler_mode:
+			var army:Variant=host.selected_army()
+			if army!=null and army.get("embarked")==null:
+				map_actions.add_separator(tr("Selected army"),101)
+				add_map_action(MapAction.MOVE,"army",tr("Set destination"))
+				if WorldDiscoveries.army_has_scout(host.game,army):
+					add_map_action(MapAction.EXPLORE,"reroll",tr("Stop auto-exploring") if army.get("autoExplore",false) else tr("Start auto-exploring"))
+	map_actions.add_separator(tr("Settlements"),102)
+	if host.city_created:
+		add_map_action(MapAction.CITIES,"house",tr("City overview"))
+		if not host.detail_mode or host.detail_inspection or host.settler_mode:
+			add_map_action(MapAction.HOME,"city",tr("Open active city"))
+		if not host.detail_mode and not host.settler_mode and not host.settler_select.disabled and host.settler_select.selected>=0:
+			add_map_action(MapAction.SETTLER,"settler",tr("Select settler"))
+	else:
+		if host.detail_mode:
+			add_map_action(MapAction.SETTLER,"settler",tr("Find settler on world map"))
+		else:
+			add_map_action(MapAction.HOME,"settler",tr("Open settler location"))
+			if host.selected_entity!="settler":add_map_action(MapAction.SETTLER,"settler",tr("Select settler"))
+	if visible_rival()!=null:
+		add_map_action(MapAction.RIVAL,"relations",tr("Visit visible rival"))
+
 func show_map_actions() -> void:
+	rebuild_map_actions()
 	open_action_popup(map_actions,elements.layers)
 
 func open_action_popup(popup: PopupMenu, trigger: Control) -> void:
-	popup.reset_size()
 	var viewport:=get_viewport_rect().size
+	popup.max_size=Vector2i(maxi(1,int(viewport.x)-8),maxi(1,int(viewport.y)-8))
+	popup.reset_size()
 	var area:=trigger.get_global_rect()
 	var wanted:=Vector2(area.position.x,area.position.y-popup.size.y-4.0)
 	popup.position=Vector2i(clampf(wanted.x,4.0,maxf(4.0,viewport.x-popup.size.x-4.0)),maxf(4.0,wanted.y))
@@ -766,37 +863,47 @@ func show_selection_actions() -> void:
 
 func map_action(id: int) -> void:
 	match id:
-		0:toggle_resource_layer()
-		1:host.toggle_fog()
-		2:host.select_player_settler()
-		3:
+		MapAction.RESOURCES:toggle_resource_layer()
+		MapAction.FOG:host.toggle_fog()
+		MapAction.SETTLER:host.select_player_settler()
+		MapAction.HOME:
 			if host.city_created:
+				if host.detail_inspection:host.toggle_detail()
 				host.switch_city(host.city_select.selected)
-				if not host.detail_mode:host.toggle_detail()
-			else:
-				host.select_player_settler()
-				if not host.detail_mode:host.toggle_detail()
-		4:host.begin_army_order()
-		5:host.open_selected_tile()
-		6:dock_menu.open_menu("cities")
-		7:
-			host.refresh_army_options()
-			if host.army_select.item_count>0:host.select_army_for_ui(0)
-			else:host.update_status("Värba esmalt sõdalasi.")
-		8:host.toggle_auto_explore()
-		9:open_visible_rival()
-		10:host.fpv_walker.start()
+			else:host.select_player_settler()
+			if not host.detail_mode:host.toggle_detail()
+		MapAction.MOVE:host.begin_army_order()
+		MapAction.TILE:host.open_selected_tile()
+		MapAction.CITIES:open_card("cities")
+		MapAction.EXPLORE:host.toggle_auto_explore()
+		MapAction.RIVAL:open_visible_rival()
+		MapAction.WALK:host.fpv_walker.start()
+		MapAction.WORLD:
+			if host.detail_mode:host.toggle_detail()
+
+func visible_rival() -> Variant:
+	for city in host.game.cities:
+		if int(city.team)!=0 and Campaign.visible_now(host.game,0,city):return city
+	for person in host.game.settlers:
+		if int(person.team)!=0 and Campaign.visible_now(host.game,0,person):return person
+	return null
 
 func open_visible_rival() -> void:
-	var target: Variant=null
-	for city in host.game.cities:
-		if int(city.team)!=0 and Campaign.visible_now(host.game,0,city):target=city;break
-	if target==null:
-		for person in host.game.settlers:
-			if int(person.team)!=0 and Campaign.visible_now(host.game,0,person):target=person;break
+	var target:Variant=visible_rival()
 	if target==null:host.update_status("Vastast pole veel avastatud. Saada avastaja.");return
 	if host.detail_mode:host.toggle_detail()
 	host.selected=Vector2i(int(target.c),int(target.r));host.open_selected_tile()
+
+func open_faith() -> void:
+	if not host.city_created or host.settler_mode or host.battle_view!=null:
+		host.update_status(tr("Found a city to choose a faith."))
+		return
+	if dock_menu.visible:dock_menu.close_menu()
+	legacy_panel.hide()
+	stores_panel.hide()
+	building_inspector.hide()
+	host.cancel_build_placement()
+	faith_screen.open_screen()
 
 func open_research() -> void:
 	legacy_panel.visible=false
@@ -894,6 +1001,12 @@ func _process(delta: float) -> void:
 		elements[key+"_button"].tooltip_text=tip+"\nKlõpsa: varude ülevaade"
 		# Punane, kui varu saab otsa paari minutiga.
 		labels[key+"_value"].add_theme_color_override("font_color",UiTheme.BAD if left<3.0 else Color("f5dfa3"))
+	# The rate can depend on occupied homes and venues, so do not scan the city per frame.
+	faith_clock-=delta
+	if faith_clock<=0. or faith_city_id!=city_id:
+		faith_clock=.65
+		faith_city_id=city_id
+		faith_screen.refresh_badge()
 	labels.population_value.text=str(floori(pop))
 	var science:=ResearchRules.science_rate(host.game,0)
 	labels.science_value.text="%.1f" % science
@@ -926,9 +1039,10 @@ func _process(delta: float) -> void:
 	var stamp: String=active+":"+str(queue)+TranslationServer.get_locale()
 	if stamp!=last_research_art:
 		last_research_art=stamp
-		labels.research_name.text=ResearchScreen.Catalog.title(active) if ResearchRules.DATA.data.techs.has(active) else tr("Choose a topic")
+		var full_title:=ResearchScreen.Catalog.title(active) if ResearchRules.DATA.data.techs.has(active) else tr("Choose a topic")
+		labels.research_name.text=tr("Teaching") if active=="learning" else full_title
 		research_portrait(elements.research_icon,active)
-		elements.research_icon.tooltip_text=labels.research_name.text
+		elements.research_icon.tooltip_text=full_title
 		for i in 4:
 			var button: TextureButton=elements["research_queue_"+str(i)]
 			var id: String=str(queue[i]) if i<queue.size() else ""

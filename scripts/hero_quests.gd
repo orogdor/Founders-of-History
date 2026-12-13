@@ -331,7 +331,8 @@ static func finish(state: Dictionary,q: Dictionary,hero: Dictionary,city: Dictio
 	hero.questGold=int(hero.get("questGold",0))+payout
 	q.paid=payout
 	var difficulty:=6 if int(q.xp)>=45 else 4 if int(q.xp)>=30 else 1
-	var earned:=XP.reward(hero,"commission:"+str(int(q.id)),"quest",difficulty)
+	var ancestral:=preload("res://scripts/faith_rules.gd").hero_school(state,city,hero)=="ancestors"
+	var earned:=XP.reward(hero,"commission:"+str(int(q.id)),"quest",difficulty,ancestral)
 	q.earned=int(earned.earned)
 	sys.stories.push_front({"key":q.key,"city":q.city,"text":q.outcome,"time":now})
 	if sys.stories.size()>48:sys.stories.pop_back()

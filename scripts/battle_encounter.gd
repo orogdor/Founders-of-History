@@ -57,6 +57,7 @@ static func encounter(state: Dictionary,cells: Array,navigation_factory: Callabl
    if hall.is_empty():continue
    battle.fortress={"team":city.team,"cityId":city.id,"x":hall.x,"z":hall.z,"hp":city.get("hp",600),"maxHp":600,"cool":0}
    Siege.mobilize(battle,city);Siege.fortify(battle,city,state)
+  preload("res://scripts/faith_rules.gd").prepare_battle(state,battle)
   var nav: Variant=navigation_factory.call(battle) if navigation_factory.is_valid() else null
   if nav!=null:
    for squad in battle.squads:

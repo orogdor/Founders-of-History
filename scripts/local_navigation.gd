@@ -271,7 +271,7 @@ const FencePlans=preload("res://scripts/house_fence.gd")
 const FenceGeometry=preload("res://scripts/house_plan_geometry.gd")
 const FenceCollision=preload("res://scripts/house_plan_collision.gd")
 
-const FOOTPRINTS := {"story_circle":[4.1,4.1],"theater":[6.7,7.8],"hall":[5.6,5.0],"house":[4,3.6],"merchant_house":[4,3.6],"lumber":[4.8,5],"quarry":[4.6,5],"hunter":[4.6,5],"fisher":[4.9,4.6],"dock":[2.0,6.0],"farm":[4.8,5],"well":[3.2,3.2],"barracks":[5,5],"study":[5,5],"warehouse":[5.6,5],"cellar":[5,4.4],"market":[11,10.2],"archery":[5,5],"forester":[4.8,5],"claypit":[4.7,4.4],"pottery_kiln":[4.7,4.6],"pasture":[4.8,4.8],"mason":[4.8,5],"saw":[5,5],"mill":[4.8,5],"bakery":[5,5],"mine":[5,6],"coal":[5,6],"smelter":[5,6],"smith":[5,6],"stable":[5,6],"steelworks":[5.4,5.3],"engineworks":[5.4,5.3],"polytechnic":[5.4,5.3],"railstation":[5.6,6],"printer":[5.5,5.3],"powdermill":[5.5,5.3],"inn":[6,5],"trade_yard":[5,6],"siegeworkshop":[5,6],"watermill":[6,5],"harbor":[5.3,8.3],"cartwright":[5,6],"coppermine":[5,6],"tinmine":[5,6],"bronze_foundry":[5.3,6],"road_depot":[5.2,5],"keep":[5.7,5.3],"gatehouse":[5.4,5.1],"woodgate":[3.5,2.1],"guildhall":[5.3,5],"chapel":[5.3,5.1],"monastery":[5.4,5.1],"watchtower":[4.7,4.6],"stonetower":[5.2,5.0]}
+const FOOTPRINTS := {"sacred_site":[4.0,4.0],"shrine":[4.4,4.4],"faith_school":[5.0,4.7],"story_circle":[4.1,4.1],"theater":[6.7,7.8],"hall":[5.6,5.0],"house":[4,3.6],"merchant_house":[4,3.6],"lumber":[4.8,5],"quarry":[4.6,5],"hunter":[4.6,5],"fisher":[4.9,4.6],"dock":[2.0,6.0],"farm":[4.8,5],"well":[3.2,3.2],"barracks":[5,5],"study":[5,5],"warehouse":[5.6,5],"cellar":[5,4.4],"market":[11,10.2],"archery":[5,5],"forester":[4.8,5],"claypit":[4.7,4.4],"pottery_kiln":[4.7,4.6],"pasture":[4.8,4.8],"mason":[4.8,5],"saw":[5,5],"mill":[4.8,5],"bakery":[5,5],"mine":[5,6],"coal":[5,6],"smelter":[5,6],"smith":[5,6],"stable":[5,6],"steelworks":[5.4,5.3],"engineworks":[5.4,5.3],"polytechnic":[5.4,5.3],"railstation":[5.6,6],"printer":[5.5,5.3],"powdermill":[5.5,5.3],"inn":[6,5],"trade_yard":[5,6],"siegeworkshop":[5,6],"watermill":[6,5],"harbor":[5.3,8.3],"cartwright":[5,6],"coppermine":[5,6],"tinmine":[5,6],"bronze_foundry":[5.3,6],"road_depot":[5.2,5],"keep":[5.7,5.3],"gatehouse":[5.4,5.1],"woodgate":[3.5,2.1],"guildhall":[5.3,5],"chapel":[5.3,5.1],"monastery":[5.4,5.1],"watchtower":[4.7,4.6],"stonetower":[5.2,5.0]}
 
 static func clearance(building: Dictionary) -> Variant:
 	if building.is_empty() or building.type in ["bridge","field"]:return null
@@ -493,12 +493,15 @@ func rebuild(buildings: Array,resources: Array) -> void:
 	for resource in resources:
 		if resource.kind=="tree" and not resource.get("removed",false) and float(resource.get("amount",0))>0:
 			paint(resource.x,resource.z,1.4,1.4,true)
-	var buried:=0
-	for key in heat.keys():
-		var cell_index:=int(key)
-		if cell_index<0 or cell_index>=mask.size() or mask[cell_index]!=1:
-			heat.erase(key);heat_last.erase(key);buried+=1
-	if buried>0 and not trail_world.is_empty():trail_world.trailChanges=float(trail_world.get("trailChanges",0))+1.0
+	# Workers share traffic with the real town, but access probes and preview
+	# clones rebuild temporary masks. Only a committed site can bury a path.
+	if walking_source==null:
+		var buried:=0
+		for key in heat.keys():
+			var cell_index:=int(key)
+			if cell_index<0 or cell_index>=mask.size() or mask[cell_index]!=1:
+				heat.erase(key);heat_last.erase(key);buried+=1
+		if buried>0 and not trail_world.is_empty():trail_world.trailChanges=float(trail_world.get("trailChanges",0))+1.0
 	# Construction completion often keeps the same collision footprint.
 	# Replanning every active worker is only necessary if access changed.
 	if mask!=previous_mask:

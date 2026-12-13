@@ -27,7 +27,7 @@ window/size/viewport_height=720
 
 [internationalization]
 
-locale/translations=PackedStringArray("res://data/i18n/wardrobe.et.po", "res://data/i18n/wardrobe.en.po", "res://data/i18n/construction.et.po", "res://data/i18n/trade.et.po", "res://data/i18n/research.et.po", "res://data/i18n/research.en.po", "res://data/i18n/weather.et.po")
+locale/translations=PackedStringArray("res://data/i18n/wardrobe.et.po", "res://data/i18n/wardrobe.en.po", "res://data/i18n/construction.et.po", "res://data/i18n/trade.et.po", "res://data/i18n/research.et.po", "res://data/i18n/research.en.po", "res://data/i18n/weather.et.po", "res://data/i18n/map_actions.et.po", "res://data/i18n/faith.et.po", "res://data/i18n/faith_tree.et.po")
 
 [rendering]
 

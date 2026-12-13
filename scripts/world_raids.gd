@@ -130,9 +130,12 @@ static func tick(state: Dictionary,dt: float,peace: bool) -> Array:
 				var h:=preload("res://scripts/hero_campaign.gd").hero_for(state,int(raid.heroCoverV1.get("id",-1)))
 				var earned:={}
 				if not h.is_empty() and not raid.get("capital_assault",false):
-					earned=preload("res://scripts/hero_progression.gd").reward(h,"raid:"+str(raid.id),"quest",int(raid.get("pressure",1)))
+					var ancestral:=preload("res://scripts/faith_rules.gd").hero_school(state,town,h)=="ancestors"
+					earned=preload("res://scripts/hero_progression.gd").reward(h,"raid:"+str(raid.id),"quest",int(raid.get("pressure",1)),ancestral)
 				if int(town.team)==0:
 					var success:=TranslationServer.translate("%s helped turn back the band of thieves.") % str(raid.heroCoverV1.name)
+					if raid.heroCoverV1.has("ward"):
+						success+=" "+TranslationServer.translate("A hero’s ward added 1 to the defence.","FaithTree")
 					if int(earned.get("earned",0))>0:success+=" +%d XP." % int(earned.earned)
 					messages.append({"text":success,"city":int(town.id),"notice_id":"hero:"+str(raid.id)+":defended","notice_kind":"hero_result","c":int(site.c),"r":int(site.r)})
 			for landmark in state.landmarks:
