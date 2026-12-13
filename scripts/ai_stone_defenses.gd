@@ -584,6 +584,8 @@ static func route_tower(state:Dictionary,city:Dictionary,runtime:Dictionary,rule
     var slot:Dictionary={"type":kind,"x":point.x,"z":point.y}
     if blocked(slot,site.economy.buildings,nav,ctx_terrain) or deposit_blocked(slot,site.world):continue
     if not nav.preserves_access(slot,site.economy.buildings,site.world.get("workers",{}),site.economy.get("cargo",[])):continue
+    if not is_same(city,site) and not runtime_for.is_valid():continue
+    if not survey_delivery(city,site,slot,nav,runtime_for):continue
     var build_economy:=placement_economy(city,site,slot)
     var result:=Econ.place_building(build_economy,team,kind,point,passable,Callable(),true)
     if not result.has("building"):continue
@@ -597,7 +599,7 @@ static func route_tower(state:Dictionary,city:Dictionary,runtime:Dictionary,rule
 
 static func tick(state: Dictionary,city: Dictionary,runtime: Dictionary,rule: Callable,natural_plan: Callable=Callable(),context_for: Callable=Callable(),runtime_for: Callable=Callable(),context_rule: Callable=Callable(),global_terrain: Callable=Callable()) -> void:
  var team:=int(city.team);var age:=int(state.ages[team])
- var capital_urgent:=CivicWatch.capital_alarm(state,city) and not city.get("civicWallClosedV2",false)
+ var capital_urgent:bool=CivicWatch.capital_alarm(state,city) and not city.get("civicWallClosedV2",false)
  if not capital_urgent and route_tower(state,city,runtime,rule,runtime_for,context_rule,global_terrain):return
  var existing:Variant=city.get("stoneDefensePlanV166")
  if existing is Dictionary and existing.get("slots",[]).is_empty():existing=null
