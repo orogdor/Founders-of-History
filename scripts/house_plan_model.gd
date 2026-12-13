@@ -35,6 +35,7 @@ static var model_cache:Dictionary={}
 static var cache_order:Array[String]=[]
 var roof_material:="reed"
 var residential:=false
+var stone_home:=false
 var roof_vents:Array[Vector2]=[]
 var origin:=Vector2(480,312)
 var materials:Dictionary={}
@@ -149,6 +150,7 @@ func rebuild(design: Dictionary,variation:=0) -> void:
  if roof_material=="plank":roof_material="roofplank"
  var geometry:=Plan.plan_geometry(design);origin=PlanCollision.origin(design)
  var definition:Dictionary=Catalog.data.catalog.get(str(design.get("id","")),{});var age:=clampi(int(definition.get("era",0)),0,6);var era:=mini(age,2)
+ stone_home=age==0 and design.get("id","")=="house" and not design.get("upperLevel",false)
  var lifts:=[0.0,0.67,0.87];var doors:=[1.32,1.45,1.60];var curved_doors:=[1.53,1.50,1.62]
  var lift:float=lifts[era];lift+=(0.88+lift)*(float(design.get("wallScale",100))/100-1.0)
  var height:=0.88+lift
@@ -992,6 +994,42 @@ func wall_thickness(span: Dictionary) -> float:
   return .19 if span.flush else Profiles.get_section(span.finish).foot
  return wall_width(span) * (0.37 if span.finish in ["wood", "stave", "bamboo", "weave"] else 1.0)
 
+# The plinth and the stone infill above use the same local metre chart.
+# A material scale per separate wall box would restart on every little segment.
+func stone_home_wall_material() -> ShaderMaterial:
+ const KEY:="small_fieldstone_relief"
+ if not materials.has(KEY):
+  var source:=material_for("stone").duplicate() as StandardMaterial3D
+  source.albedo_texture=PaintedMaterials.texture(PaintedMaterials.STONE,texture_variant)
+  PaintedMaterials.apply_height(source,PaintedMaterials.STONE,texture_variant)
+  source.uv1_triplanar=true
+  source.uv1_scale=Vector3.ONE*1.88
+  source.uv1_offset=Vector3(0.173,0.11,0.137)*posmod(texture_variant,8)
+  source.set_meta("painted_depth",0.018)
+  var relief:=PaintedMaterials.relief_material(source)
+  relief.resource_name="Stone Age · Fine fieldstone with height"
+  materials[KEY]=relief
+ return materials[KEY]
+
+func apply_stone_home_projection(node: MeshInstance3D) -> void:
+ # Keep exactly the profile mesh vertices. Bake the span's rigid transform
+ # so all material samples are aligned to the house rather than to each box.
+ var pose:=node.transform
+ var arrays:=node.mesh.surface_get_arrays(0)
+ var vertices:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+ var normals:PackedVector3Array=arrays[Mesh.ARRAY_NORMAL]
+ for i in vertices.size():vertices[i]=pose*vertices[i]
+ for i in normals.size():normals[i]=pose.basis*normals[i]
+ arrays[Mesh.ARRAY_VERTEX]=vertices
+ arrays[Mesh.ARRAY_NORMAL]=normals
+ arrays[Mesh.ARRAY_TANGENT]=null
+ var mesh:=ArrayMesh.new()
+ mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+ mesh.surface_set_material(0,stone_home_wall_material())
+ node.transform=Transform3D.IDENTITY
+ node.mesh=mesh
+ node.material_override=null
+
 func add_wall(span: Dictionary,low: float,high: float) -> void:
  if high<=low:return
  var a:=local(span.a);var b:=local(span.b);var delta:=b-a
@@ -1020,6 +1058,7 @@ func add_wall(span: Dictionary,low: float,high: float) -> void:
   node.material_override=null
  else:
   node.mesh = WallJoints.miter_box(box, cut) if not cut.is_zero_approx() else box
+ if stone_home and span.group=="outer" and style=="stone":apply_stone_home_projection(node)
  add_child(node)
  if style=="wood":
   var rows:=maxi(1,roundi((high-low)/0.19));var row_height:float=(high-low)/rows
@@ -1346,7 +1385,7 @@ func add_stone_roof_slope(slope: Array,height_at: Callable,node_name:="RoofDeck"
 func add_l_roof_gable(a: Vector3,b: Vector3,peak: Vector3,seat: float,direction: Vector2,finish: String) -> void:
  var surface:=SurfaceTool.new()
  surface.begin(Mesh.PRIMITIVE_TRIANGLES)
- surface.set_material(material_for("weave" if finish in ["wood","stave"] else finish))
+ surface.set_material(stone_home_wall_material() if stone_home and finish=="stone" else material_for("weave" if finish in ["wood","stave"] else finish))
  var outward:=Vector3(direction.x,0.0,direction.y)
  var cap_a:=Vector3(a.x,seat,a.z)
  var cap_b:=Vector3(b.x,seat,b.z)
@@ -1477,7 +1516,8 @@ func add_round_eave_wall(outline: PackedVector2Array,sample: Callable,seat: floa
        get_child(index).set_meta("period_static","eave_wall")
      if not surfaces.has(finish):
       var batch:=SurfaceTool.new()
-      batch.begin(Mesh.PRIMITIVE_TRIANGLES);batch.set_material(material_for(finish))
+      batch.begin(Mesh.PRIMITIVE_TRIANGLES)
+      batch.set_material(stone_home_wall_material() if stone_home and finish=="stone" else material_for(finish))
       surfaces[finish]=batch
      var surface:SurfaceTool=surfaces[finish]
      var lower_a:=Vector3(first.x,band.x,first.z);var lower_b:=Vector3(last.x,band.x,last.z)
