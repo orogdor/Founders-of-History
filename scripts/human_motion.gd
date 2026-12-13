@@ -93,6 +93,23 @@ func calculate(time: float,moving: bool,action: String="",work_rate:=1.0,metres:
 			var joint: Vector3=cycle.poses[bone]
 			point(poses,bone,joint.x,joint.y,joint.z,work)
 		hip_y-=maxf(0.0,.50-float(cycle.hip_y))*work
+	elif work>0.0001 and action=="quest_pickup":
+		# Reach to the ground, settle on one knee, clutch the item, then rise.
+		var u:=fposmod(work_t/2.1,1.0)
+		var lower:=smoothstep(0.0,.38,u)*(1.0-smoothstep(.57,.98,u))
+		var hold:=smoothstep(.42,.64,u)
+		point(poses,"spine",.48*lower,0,.08*lower,work)
+		point(poses,"chest",.21*lower,0,0,work)
+		point(poses,"head",-.27*lower,0,0,work)
+		point(poses,"thigh_L",-.91*lower,0,.08,work)
+		point(poses,"thigh_R",-.37*lower,0,-.09,work)
+		point(poses,"shin_L",1.20*lower,0,0,work)
+		point(poses,"shin_R",.92*lower,0,0,work)
+		point(poses,"upperArm_R",-.53-.50*lower+.22*hold,0,-.13,work)
+		point(poses,"forearm_R",-.11-.92*hold,0,0,work)
+		point(poses,"upperArm_L",-.34-.50*lower,0,.17,work)
+		point(poses,"forearm_L",-.34-.65*hold,0,0,work)
+		hip_y-=.15*lower*work
 	elif work>0.0001 and action in ["gather","plant","farm"]:
 		var u:=fposmod(work_t/2.2,1.0)
 		var reach:=smooth_ease(0.12,0.4,u)*(1-smooth_ease(0.68,0.93,u))

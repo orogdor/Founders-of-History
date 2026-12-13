@@ -109,7 +109,7 @@ static func pick(kind: String,seed: int) -> Dictionary:
 		"extra":str(loadout.get("extra","")),"mounted":bool(loadout.get("mounted",false))}
 
 ## Relvastab sõdurimudeli. Tagastab false, kui väeliigil uut relvastust pole (jääb vana mudel).
-static func arm(model: Node3D,kind: String,seed: int,design: Dictionary={},team:=0) -> bool:
+static func arm(model: Node3D,kind: String,seed: int,design: Dictionary={},team:=0,champion:=false) -> bool:
 	if not LOADOUTS.has(kind):return false
 	var skeleton:=find_skeleton(model)
 	if skeleton==null or skeleton.find_bone("hand_R")<0:return false
@@ -135,7 +135,7 @@ static func arm(model: Node3D,kind: String,seed: int,design: Dictionary={},team:
 	# salga eri relvad (nt mõõk ja kirves) jagavad sama teeki
 	for id in LOADOUTS[kind].get("melee",[]):
 		if not family(id) in families:families.append(family(id))
-	Moves.install(model,skeleton,kit.mounted,families)
+	Moves.install(model,skeleton,kit.mounted,families,champion)
 	return true
 
 ## Kumb relv on käes: "melee" või "ranged" (vibukütt mõõgaga, ratsalaskur mõõga/püssiga).
@@ -208,6 +208,7 @@ static func attach_near(model: Node3D,detail_distance: float) -> void:
 	if gear!=null and gear.has_meta("armorial_rebuilt"):
 		gear.visibility_range_begin=detail_distance
 		gear.visibility_range_begin_margin=3.0
+		Shields.attach_near(model,rig,detail_distance)
 	var kit: Dictionary=model.get_meta("arsenal");var nodes: Dictionary=model.get_meta("arsenal_nodes")
 	for slot in nodes:
 		var id: String=kit[slot]
@@ -218,12 +219,15 @@ static func attach_near(model: Node3D,detail_distance: float) -> void:
 		var frame: Node3D=rig.prop_frame("hand_"+hand);attachment.add_child(frame)
 		var style:=Blades.style_for(id,model.get_meta("arsenal_sword_style",""))
 		var mi:=MeshInstance3D.new();mi.name="Near";mi.mesh=static_mesh(id,hand,style);frame.add_child(mi)
-		if not style.is_empty():
-			# The fitted human uses a normalised rig. Match the scale of the
-			# split model and the mannequin rather than applying it twice.
-			mi.scale/=1.66
-			mi.position=Vector3(.012,-.025,.003)
-			fitted_cuff(rig,id,detail_distance)
+		if hand=="R" and family(id) in ["axe","mace","sword"]:
+			# As in the workshop, cancel the normalisation of the fitted body.
+			# Keep the animation axis, but seat the prop at *this* rig's palm.
+			var palm: Node3D=rig.grip_frame("hand_R")
+			if palm.name=="GripFrame":
+				mi.scale/=1.66
+				mi.position=frame.transform.affine_inverse()*palm.position-mi.basis*grip_transform(1.,"R").origin
+			palm.free()
+			if not style.is_empty():fitted_cuff(rig,id,detail_distance)
 		mi.visibility_range_end=detail_distance;mi.visibility_range_end_margin=3.0
 		var parts: Array=[]
 		for node in nodes[slot]:
@@ -363,6 +367,13 @@ static func strip_old_weapons(model: Node3D,skeleton: Skeleton3D) -> void:
 		var key:=str(gear.mesh.get_instance_id())
 		if not stripped.has(key):stripped[key]=without_held(gear.mesh as ArrayMesh,hands,limit,gear.skin,skeleton,wrist)
 		if stripped[key]!=null:gear.mesh=stripped[key]
+		# The axeman v262 split has no mount, shield or scabbard in this layer:
+		# it consists of scraps from a single painted body/prop. Some faces
+		# are weighted to the elbow, upper arm and even the thigh. Retire the
+		# *layer*, not just its hand-weighted faces, on both near and far rigs.
+		if model.scene_file_path=="res://assets/soldiers/split/axeman_v262.glb":
+			gear.visible=false
+			gear.set_meta("arsenal_hidden",true)
 
 static func without_held(mesh: ArrayMesh,hands: PackedInt32Array,limit: float,skin: Skin,skeleton: Skeleton3D,wrist:=PackedInt32Array()) -> ArrayMesh:
 	if mesh==null:return null

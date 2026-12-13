@@ -20,6 +20,7 @@ const DATA=preload("res://data/economy.json")
 const Humans=preload("res://scripts/human_factory.gd")
 const Effects=preload("res://scripts/battle_effects.gd")
 const Arsenal=preload("res://scripts/weapon_arsenal.gd")
+const Strikes=preload("res://scripts/battle_strikes.gd")
 const Moves=preload("res://scripts/combat_moves.gd")
 const WARRIOR_FILES={"spearman":"spearman_v262","axeman":"axeman_v262","slinger":"slinger_v262","stone_guard":"axeman_v262"}
 const HUMAN=preload("res://assets/people/human_far.glb")
@@ -433,11 +434,27 @@ func animate_model(key: String,man: Dictionary,unit: Dictionary) -> void:
  var dog=models[key].get_node_or_null("ScoutDog")
  if dog!=null:dog.pose(float(battle.elapsed),man.get("moving",false))
 
+## Remember a choice for the whole attack, even if the enemy changes or a
+## hybrid soldier changes weapon mode between two render polls.
+func attack_variant(model: Node3D,key: String,family: String,ranged: bool,attack_at: float) -> Dictionary:
+ var value: Dictionary=model.get_meta("last_strike_v1",{})
+ if value.get("at") == attack_at:return value
+ var pool_key:="%s:%s" % [family,ranged]
+ var counts: Dictionary=model.get_meta("strike_pools_v1",{})
+ var count:=int(counts.get(pool_key,0))
+ var number:=Strikes.variant(Moves.attack_pool(family,ranged),count,Humans.stable_hash(key+pool_key))
+ counts[pool_key]=(count+1)%3
+ model.set_meta("strike_pools_v1",counts)
+ value={"at":attack_at,"number":number,"ranged":ranged,"family":family}
+ model.set_meta("last_strike_v1",value)
+ return value
+
 ## Relvaliigutus (weapon_arsenal + combat_moves): rünnak (variant kauguse ja löögi järgi) või
 ## kaitse, kui vastane lööb lähedalt (või tabamuse korral). false: tavaline liigutus (kõnd, ootamine).
 func animate_arms(key: String,man: Dictionary,unit: Dictionary,hurt: bool) -> bool:
  var model: Node3D=models[key]
- Arsenal.show_mode(model,Arsenal.mode_for(str(unit.kind),man.get("weapon")))
+ var locked_mode:=Strikes.locked(man,float(battle.elapsed),Strikes.HEAVY_DURATION if int(man.get("strikeHeavyV1",0))>0 else Moves.ATTACK_LENGTH)
+ Arsenal.show_mode(model,Arsenal.mode_for(str(unit.kind),man.get("strikeWeaponV1") if locked_mode else man.get("weapon")))
  var player: AnimationPlayer=model.get_meta("arsenal_player")
  if not is_instance_valid(player):return false
  player.speed_scale=0.0 if host.simulation_paused or host.paused or host.menu_open else 1.0
@@ -468,13 +485,19 @@ func animate_arms(key: String,man: Dictionary,unit: Dictionary,hurt: bool) -> bo
  var result: Variant=battle.get("result")
  var won: bool=result!=null and ((str(result)=="victory" and int(unit.team)==0) or (str(result)=="defeat" and int(unit.team)!=0))
  var formation:=str(unit.get("formation",""))
- if since>=0.0 and since<Moves.ATTACK_LENGTH:
+ var heavy:=int(man.get("strikeHeavyV1",0)) if unit.has("heroId") and Strikes.locked(man,now,Strikes.HEAVY_DURATION) else 0
+ if since>=0.0 and since<(Strikes.HEAVY_DURATION if heavy>0 else Moves.ATTACK_LENGTH):
   stamp=str(man.get("attackTime"))
-  var number:=Moves.attack_number(family,distance,Humans.stable_hash(key+stamp))
-  clip=Moves.clip(family,"attack",number)
-  if family=="bow":nock=since>=float(Moves.NOCK_WINDOWS[number][0]) and since<float(Moves.NOCK_WINDOWS[number][1])
-  if family=="javelin" and Moves.THROW_RELEASE.has(number):thrown=since>=float(Moves.THROW_RELEASE[number])
-  if family=="gun" and number<3 and animation_state.get(key)!=clip+"@"+stamp:model.set_meta("muzzle_at",float(man.attackTime)+[0.42,0.46][number-1])
+  var shot_ranged:=bool(man.get("strikeRangedV1",false)) if Strikes.locked(man,now,Strikes.HEAVY_DURATION) else man.get("projectile")!=null or family in RANGED_FAMILIES and distance>=3.4
+  var chosen:=attack_variant(model,key,family,shot_ranged,float(man.get("attackTime",-99.)))
+  var number:=int(chosen.number)
+  family=str(chosen.family)
+  shot_ranged=bool(chosen.ranged)
+  clip=Moves.clip(family,"power",heavy) if heavy>0 else Moves.clip(family,"attack",number)
+  if family=="bow" and shot_ranged and Moves.NOCK_WINDOWS.has(number):nock=since>=float(Moves.NOCK_WINDOWS[number][0]) and since<float(Moves.NOCK_WINDOWS[number][1])
+  if family=="javelin" and shot_ranged and Moves.THROW_RELEASE.has(number):thrown=since>=float(Moves.THROW_RELEASE[number])
+  if family=="gun" and shot_ranged and Moves.FLASH_AT.has(number) and animation_state.get(key)!=clip+"@"+stamp:model.set_meta("muzzle_at",float(man.attackTime)+float(Moves.FLASH_AT[number]))
+
  elif Moves.RELOAD_LENGTHS.has(family) and since>=Moves.ATTACK_LENGTH and since<Moves.ATTACK_LENGTH+float(Moves.RELOAD_LENGTHS[family]) and (distance<0.0 or distance>=3.4) and not man.get("moving",false):
   # kaugrelv laetakse pärast lasku uuesti
   stamp=str(man.get("attackTime"))+"r";clip=Moves.clip(family,"reload",1)
@@ -524,13 +547,20 @@ func animate_arms(key: String,man: Dictionary,unit: Dictionary,hurt: bool) -> bo
  if looping:player.speed_scale*=Moves.tempo_of(Humans.stable_hash(key))
  if animation_state.get(key)!=state:
   animation_state[key]=state
-  player.play(clip,0.25 if looping else 0.1)
+  # Match the first pose to the elapsed action instead of restarting
+  # its wind-up on every late animation poll. Do not fast-forward a blend
+  # for cooldown, ranged or mounted clips.
+  var foot_melee:=family in ["axe","mace","sword"] and not bool((model.get_meta("arsenal") as Dictionary).get("mounted",false))
+  var blend:=0.25 if looping else 0.1
+  if foot_melee:
+   if stamp=="ready":blend=.16
+   elif clip.contains("_attack_") or clip.contains("_guard_"):blend=.075
+  player.play(clip,blend)
+  if (foot_melee and clip.contains("_attack_") or clip.contains("_power_")) and since>0.0:
+   player.seek(minf(since,.08),false)
   # korduv ootepoos algab igal sõduril eri kohast (rivi ei liigu ühes taktis)
   if looping:player.seek(Moves.phase_of(Humans.stable_hash(key),player.current_animation_length),false)
-  # vastase löök püütakse kinni: sädemed relva/kilbi kohal (mitte ootepoosis ega tabamuse võpatusel)
-  if stamp.begins_with("g") and effects!=null and family in ["sword","axe","mace","spear","polearm","pike","javelin","lance"]:
-   var facing:=float(man.get("heading",0))
-   effects.clash(model.global_position+Vector3(sin(facing),0,cos(facing))*0.5+Vector3.UP*1.35)
+
  return true
 
 ## Nähtav suund: lähivõitluses pöörab sõdur end oma vastase poole (ka siis, kui rüsinas nihutatakse
@@ -538,16 +568,25 @@ func animate_arms(key: String,man: Dictionary,unit: Dictionary,hurt: bool) -> bo
 ## Ainult välimus: simulatsiooni man.heading ei muutu.
 func facing(key: String,man: Dictionary,unit: Dictionary) -> float:
  var want:=float(man.get("heading",0))
- if not str(unit.get("formation","")) in ["spear_wall","shield_wall"] and not man.get("routing",false) and not unit.get("routing",false):
-  var foe:=opponent(man,unit)
-  if not foe.is_empty():
-   var dx:=float(foe.x)-float(man.x);var dz:=float(foe.z)-float(man.z)
-   var near:=dx*dx+dz*dz
-   if near<FACE_REACH*FACE_REACH and near>0.0001:want=atan2(dx,dz)
+ var turn_rate:=FACE_TURN
+ if not man.get("routing",false) and not unit.get("routing",false):
+  var now:=float(battle.get("elapsed",0.0))
+  var hero:=unit.has("heroId")
+  var length:=Strikes.HEAVY_DURATION if hero and int(man.get("strikeHeavyV1",0))>0 else Moves.ATTACK_LENGTH
+  if str(unit.get("formation","")) not in ["spear_wall","shield_wall"] and Strikes.locked(man,now,length):
+   want=float(man.get("strikeAimV1",want))
+   turn_rate=20.0 if hero else 13.0
+  elif str(unit.get("formation","")) not in ["spear_wall","shield_wall"] and not unit.get("manualOrder",false):
+   var foe:=opponent(man,unit)
+   if not foe.is_empty() and float(foe.get("hp",0.0))>0.0 and not foe.get("escaped",false):
+    var dx:=float(foe.x)-float(man.x);var dz:=float(foe.z)-float(man.z)
+    var near:=dx*dx+dz*dz
+    var reach:=7.0 if hero else FACE_REACH
+    if near<reach*reach and near>.0001:want=atan2(dx,dz)
  if not shown_yaw.has(key):shown_yaw[key]=want;return want
  var yaw:=float(shown_yaw[key])
  var turn:=wrapf(want-yaw,-PI,PI)
- yaw=wrapf(yaw+clampf(turn,-FACE_TURN*face_dt,FACE_TURN*face_dt),-PI,PI)
+ yaw=wrapf(yaw+clampf(turn,-turn_rate*face_dt,turn_rate*face_dt),-PI,PI)
  shown_yaw[key]=yaw
  return yaw
 
@@ -686,13 +725,14 @@ func sync_models() -> void:
    if not models.has(key):
     var model_info:=soldier_scene(str(unit.kind),int(unit.team));var scene: PackedScene=model_info.scene
     var model: Node3D=scene.instantiate();model.scale=Vector3.ONE*float(model_info.scale);add_child(model);models[key]=model
-    Arsenal.arm(model,str(unit.kind),Humans.stable_hash(key),unit.get("kitPattern",{}),int(unit.team))
+    Arsenal.arm(model,str(unit.kind),Humans.stable_hash(key),unit.get("kitPattern",{}),int(unit.team),unit.has("heroId"))
     correct_soldier_materials(model,int(unit.team))
     if unit.kind=="scout":
      var dog:=Dog.new();dog.name="ScoutDog"
      dog.position=Vector3(0.55,0,-0.15)/float(model_info.scale);dog.scale=Vector3.ONE/float(model_info.scale);model.add_child(dog)
     var dressed:=Humans.dress_soldier(model,str(unit.kind),int(unit.team),Humans.stable_hash(key),float(model_info.scale),str(unit.get("kitIssue","standard")),str(unit.get("grade","standard")),unit.get("kitPattern",{}))
     if dressed:Arsenal.attach_near(model,Humans.SOLDIER_DETAIL_DISTANCE)
+    if unit.has("heroId"):add_hero_nameplate(model,unit)
     if not model_info.animated and not dressed:add_faction_strip(model,int(unit.team))
     var player:=animation_player(model)
     if player!=null and model_info.animated:animations[key]=player
@@ -703,8 +743,12 @@ func sync_models() -> void:
    if animation_clock<=0:animate_model(key,man,unit)
   var id: String=str(int(unit.team))+":"+str(int(unit.source));visible_markers[id]=true
   if not markers.has(id):
-   var ring:=MeshInstance3D.new();var mesh:=TorusMesh.new();mesh.inner_radius=2.4;mesh.outer_radius=2.7;ring.mesh=mesh
-   var mat:=StandardMaterial3D.new();mat.albedo_color=preload("res://scripts/match_setup.gd").tint(int(unit.team));mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;ring.material_override=mat;add_child(ring);markers[id]=ring
+   var special: bool=unit.has("heroId")
+   var ring:=MeshInstance3D.new();var mesh:=TorusMesh.new()
+   mesh.inner_radius=.68 if special else 2.4;mesh.outer_radius=.76 if special else 2.7;ring.mesh=mesh
+   var mat:=StandardMaterial3D.new()
+   mat.albedo_color=Color("cba664") if special else preload("res://scripts/match_setup.gd").tint(int(unit.team))
+   mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;ring.material_override=mat;add_child(ring);markers[id]=ring
   markers[id].position=Vector3(unit.x,ground(unit.x,unit.z)+0.15,unit.z)
   markers[id].visible=float(unit.hp)>0
   markers[id].scale=Vector3.ONE*(1.35 if is_selected(unit) else 1.0)
@@ -715,6 +759,18 @@ func sync_models() -> void:
    models.erase(key);motions.erase(key);animations.erase(key);animation_state.erase(key);last_hp.erase(key);hit_until.erase(key);soldier_steps.erase(key);men_lookup.erase(key);unit_lookup.erase(key);shown_yaw.erase(key)
  for key in markers.keys():
   if not visible_markers.has(key):markers[key].visible=false
+
+func add_hero_nameplate(model: Node3D,unit: Dictionary) -> void:
+ var badge:=Label3D.new()
+ badge.name="HeroNameplate"
+ badge.text="✦ %s · %s %d" % [unit.get("heroName","Hero"),tr("Level"),int(unit.get("heroLevel",1))]
+ badge.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+ badge.font_size=42
+ badge.outline_size=9
+ badge.modulate=Color("f6dc91")
+ badge.pixel_size=.0057
+ badge.position=Vector3(0,2.1,0)/maxf(.1,model.scale.y)
+ model.add_child(badge)
 
 func sync_projectiles() -> void:
  var shown: Dictionary={}
@@ -774,7 +830,7 @@ func refresh_ui() -> void:
   info.text+=" · Kindlus %d / %d" % [ceili(maxf(0,float(fort.hp))),ceili(float(fort.maxHp))]
  var ids:=PackedStringArray()
  for unit in battle.squads:
-  if int(unit.team)==0 and int(unit.source)>=0 and float(unit.hp)>0 and not unit.get("reserve",false) and not unit.get("retreated",false):ids.append(str(int(unit.source)))
+  if Orders.available(unit):ids.append(str(int(unit.source)))
  var stamp:=",".join(ids)
  if stamp!=selection_stamp:
   selection_stamp=stamp;selection.clear()
@@ -783,7 +839,9 @@ func refresh_ui() -> void:
    var source:=int(id)
    for unit in battle.squads:
     if int(unit.team)==0 and int(unit.source)==source:
-     ActionArt.add_choice(selection,Standards.insignia(unit.kind),str(DATA.data.troops.get(unit.kind,{}).get("name",unit.kind))+" · "+id);selection.set_item_metadata(selection.item_count-1,source)
+     var title:=str(DATA.data.troops.get(unit.kind,{}).get("name",unit.kind))+" · "+id
+     if unit.has("heroId"):title="%s · %s %d" % [unit.get("heroName","Hero"),tr("Level"),int(unit.get("heroLevel",1))]
+     ActionArt.add_choice(selection,Standards.insignia(unit.kind),title);selection.set_item_metadata(selection.item_count-1,source)
      if source==selected_source:selection.select(selection.item_count-1)
      break
  var units:=command_units()

@@ -1,17 +1,37 @@
 // The fitted wardrobe stores bind-pose (x,-y) in UV even for imported
 // painted mail. This keeps the device on the chest throughout a walk cycle.
 // site: 1 textile, 2 armour, 3 coat, 4 carrier, 5 helmet, 6 great helm, 7 hood, 8 cape, 9 cap.
+// sites 10-12: optional precision gambeson, tunic and doublet sleeves.
+// sites 13–14: plain camp jerkin and woven team belt.
 uniform vec4 uDevice = vec4(0.0); // site, device, age, crest
 uniform vec3 uLivery = vec3(.32,.43,.50);
 // Sub-0.1: brow lift in metres. 1/2: hard/soft cuirass. 3/5/6: sash
 // over cloth, plate or mail. 4: crossbelts. 7: tucked inner garment.
+// Precision outfits only: 8 base cloth, 9 former smooth body, 10 sash.
+// Stock camp fit only: 11 jerkin, 12 leggings, 13 belt.
 uniform float uArmourFit=0.0;
 uniform sampler2D armour_plates : filter_linear_mipmap,repeat_disable;
 
 // Only military garments opt in. Shape the existing skinned surface,
 // including its original distance levels; never animate an extra proxy.
 vec3 fit_armour(vec3 point, vec2 uv) {
-	if(uArmourFit<.1) {
+	if(uArmourFit>12.5) {
+		point.x*=.886;
+		point.z*=mix(.903,1.062,smoothstep(-.03,.115,point.z));
+		point.y=mix(1.043,point.y,.746)+.030;
+	} else if(uArmourFit>11.5) {
+		// Tuck the upper leggings under the moving skirt.
+		float hip=smoothstep(.70,.837,-uv.y);
+		point.z*=1.-.49*hip;
+		point.x*=1.-.085*hip;
+	} else if(uArmourFit>10.5) {
+		// Lift and ease the existing hem over a stride.
+		float hem=1.-smoothstep(.555,1.015,-uv.y);
+		point.y+=.171*hem;
+		point.z+=.043*hem*smoothstep(-.02,.105,point.z);
+		point.z*=1.-.084*(1.-smoothstep(.028,.12,abs(1.04+uv.y)));
+		point.x*=1.-.102*hem;
+	} else if(uArmourFit<.1) {
 		float lift=uArmourFit*smoothstep(-.075,.143,point.z)*(1.-smoothstep(1.746,1.84,-uv.y));
 		point.y+=lift; point.z-=lift*.11;
 	} else if(uArmourFit<2.5) {
@@ -25,7 +45,25 @@ vec3 fit_armour(vec3 point, vec2 uv) {
 		point.x*=.86;
 		point.z*=mix(.85,.96,smoothstep(-.03,.12,point.z));
 	} else {
-		if(uArmourFit>6.5) {
+		if(uArmourFit>9.5) {
+			// The authored belt replaces the standard team sash.
+			point.xz*=.70;
+			point.y=mix(1.067,point.y,.073);
+		} else if(uArmourFit>8.5) {
+			// Do not expose the old shiny shoulder straps on a sleeveless
+			// shell. The legacy mesh remains available when precision is off.
+			point.xz*=vec2(.72,.67);
+			point.y-=.094*smoothstep(1.30,1.56,point.y);
+		} else if(uArmourFit>7.5) {
+			// The editable shell and belt replace the old shoulder/chest
+			// silhouette. Ease out to the free sleeve, cuff and visible tunic.
+			float side=abs(point.x);
+			float trunk=smoothstep(.845,.981,point.y)*(1.-smoothstep(.19,.297,side));
+			float shoulder=smoothstep(1.34,1.51,point.y)*(1.-smoothstep(.205,.325,side));
+			point.z=mix(point.z,-.016,trunk*.30+shoulder*.10);
+			point.x*=1.-.094*trunk-.078*shoulder;
+			point.y-=.036*shoulder;
+		} else if(uArmourFit>6.5) {
 			// A slight tuck in the hidden tunic keeps the folded hem below
 			// the rigid surface. Do not move cuffs or exposed sleeves.
 			float waist=smoothstep(.84,.966,point.y)*(1.-smoothstep(1.40,1.52,point.y));
@@ -54,17 +92,101 @@ vec3 device_plate(float tile, vec2 p) {
 	return texture(armour_plates,vec2((tile+local.x)*.25,local.y)).rgb*within;
 }
 
+// Distances run from the wrist seam, in the unposed cloth. Paint follows
+// the rig through every pose, without binding a second sleeve or texture.
+vec3 tailored_cuffs(vec3 base, vec2 p, int site, float detail, float px) {
+	float x=abs(p.x);
+	float y=p.y;
+	float cloth=1.-.24*(1.-smoothstep(.59,.87,y));
+	float grain=fabric_marks(3,p*vec2(23.,26.)).r-.5;
+	float folds=sin(54.*y+4.*sin(21.*p.x))*.044+grain*.16;
+	vec3 dyed=base*(cloth+folds);
+	if(y>1.20 && x>.286) {
+		float reach=site==11?.480:.727;
+		float cuff=reach-x;
+		float width=site==11?.064:.115;
+		float seam=clamp(px,.001,.019);
+		float leather=1.-smoothstep(width-seam,width+seam,cuff);
+		float thread=abs(abs(cuff-width*.5)-width*.36);
+		float rim=1.-smoothstep(.002,.0037+seam,thread);
+		float score=1.-smoothstep(.005,.007+seam,thread);
+		vec3 facing=vec3(.275,.148,.096)*(1.+grain*.51+.06*sin(cuff*178.));
+		facing=mix(facing,facing*.42,score);
+		facing=mix(facing,uLivery*.90,rim);
+		float seam_at=abs(y-1.446-.08*cuff);
+		float seam_line=1.-smoothstep(.002,.005+seam,seam_at);
+		float dots=1.-smoothstep(.003,.005+seam,length(vec2(seam_at,mod(cuff,.029)-.0145)));
+		facing=mix(facing,facing*.42,seam_line);
+		facing=mix(facing,uLivery,dots);
+		float shade=smoothstep(width,width+.043,cuff);
+		dyed*=.77+.18*shade;
+		dyed=mix(dyed,facing,leather);
+	} else if(y<.90) {
+		// Darken the lining under the metal without replacing the dye.
+		float line=site==11?.607:.454;
+		float hem=abs(y-line);
+		float band=1.-smoothstep(.017,.024+px,hem);
+		float rim=1.-smoothstep(.001,.0035+px,abs(hem-.011));
+		dyed*=.88+.06*sin(y*37.+sin(11.*p.x));
+		dyed=mix(dyed,dyed*.38+uLivery*.063,band);
+		dyed=mix(dyed,uLivery*.72,rim);
+	}
+	return mix(base,dyed,detail);
+}
+
+// A broad shoulder yoke, a single sewn strap and a rolled hem. Draw
+// on bind-space fabric, so these follow the coat both front and back.
+vec3 camp_hide(vec3 base,vec2 p,float px,float detail) {
+	float x=abs(p.x);
+	float y=p.y;
+	float soft=clamp(px,.002,.025);
+	float grain=fabric_marks(3,p*vec2(9.,6.)).r-.5;
+	float fall=y-1.355-.35*x+grain*.058;
+	vec3 fur=vec3(.486,.367,.247)*(.87+grain*.87);
+	vec3 seam=vec3(.155,.094,.069);
+	vec3 raised=vec3(.75,.567,.346);
+	vec3 hide=base*(.93+.13*grain+.07*sin(p.y*44.+6.*p.x));
+	hide=mix(hide,seam,smoothstep(-.032-soft,-.014+soft,fall));
+	hide=mix(hide,fur,smoothstep(-soft,soft,fall));
+	float sleeve=smoothstep(.252,.325,x);
+	float strap=abs(p.x-(y-1.309)*.60);
+	float band=1.-smoothstep(.030-soft,.033+soft,strap);
+	float pipe=1.-smoothstep(.002,.005+soft,abs(strap-.022));
+	vec3 dyed=mix(seam,uLivery,.46)*(1.+grain*.51);
+	hide=mix(hide,dyed+raised*.35*pipe*detail,band*(1.-sleeve)*smoothstep(1.036,1.09,y));
+	float cuff=abs(x-.436);
+	float hem=abs(y-.624-.023*x);
+	float rim=min(hem,cuff);
+	hide=mix(hide,seam,1.-smoothstep(.018-soft,.023+soft,rim));
+	float edge=1.-smoothstep(.004,.006+soft,rim);
+	return mix(hide,raised,.75*edge*detail);
+}
+
 vec3 armour_device(vec3 ground, vec2 uv, float across, float px,
 		float range_weight, inout float spec) {
 	int site=int(uDevice.x);
 	float age=uDevice.z;
 	float localized=range_weight*(1.-smoothstep(.006,.021,px));
+	if(uDevice.w<-.5) {
+		// Rank and file: no gilded brow, ornamental tab or embossed yoke.
+		// Keep the original material, painted detail, folds and team sash.
+		spec=min(spec,.34);
+		if(site==13)return mix(ground,camp_hide(ground,vec2(uv.x,-uv.y),px,localized),range_weight);
+		if(site==14)return mix(ground*ground*.71,vec3(.18,.094,.049),.25);
+		float lip=abs(-uv.y-(site==7?1.77:(site==6?1.741:1.739)));
+		float seam=site>=5 && site!=8 && age<4.5 ?
+			1.-smoothstep(.004,.006+px,lip) : 0.;
+		return ground*(1.-.36*seam*localized);
+	}
 	float front=smoothstep(.45,.87,across);
 	vec3 dye=mix(vec3(.09,.08,.105),uLivery,.82);
 	vec3 trim=age<.5?vec3(.86,.715,.49):vec3(.90,.68,.335);
 	if(age>5.5) trim=vec3(.77,.78,.62);
 	vec3 cut=vec3(0.);
 	vec2 point=vec2(uv.x,-uv.y);
+	if(site>=10 && site<=12 && uArmourFit>7.5 && uArmourFit<8.5){
+		return tailored_cuffs(ground,point,site,localized,px);
+	}
 	if(site<=4 || site==8) {
 		// The frontal yoke is part of the armour itself. Unmarked gear
 		// retains the original palette and has no extra geometry.

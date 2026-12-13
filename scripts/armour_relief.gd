@@ -1,7 +1,9 @@
 extends RefCounted
 ## Insignia are derived from the sanitized kit, never a new material cost
-## or combat statistic. Only the small silhouette pieces add a draw; every
-## chest and brow treatment reuses the already skinned garment surface.
+## or combat statistic. Standard artwork reuses the skinned garment. A
+## user-designed shell lives on the same garment and follows its rig.
+const HelmetFront=preload("res://scripts/helmet_front.gd")
+const ArmourForge=preload("res://scripts/armour_forge.gd")
 const CREST_PAINT=preload("res://scripts/crest_paint.gdshader")
 const DEVICES:=["","sun","wing","knot"]
 const CRESTS:=["","sun","wing","ridge"]
@@ -22,10 +24,23 @@ static func prepare(pieces: Dictionary,items: Dictionary,kit: Dictionary,age: in
 		if layered and (slot in ["shirt","torso"] or id=="mil_camo_jacket"):
 			fabric.armour_fit=7.
 			continue
+		if slot=="feet" and kit.has("legs"):
+			fabric.leg_style=kit.legs
+			fabric.leg_age=age
+			fabric.leg_dye=preload("res://scripts/wardrobe_issue.gd").EDGE_COLOUR.get(kit.get("edging",""),"#"+team.to_html(false))
+			continue
 		if slot=="head":
+			var front:=str(kit.get("helmet_front",""))
+			var profile:=HelmetFront.clean(id,front,kit.get("forge_helmet",{}))
+			if not profile.is_empty():
+				fabric.forge_helmet=profile
+				if not front in HelmetFront.options(id):front="open"
+			if front in HelmetFront.options(id):
+				fabric.helmet_front=front
+				fabric.helmet_pattern=id
 			fabric.armour_site=6 if id=="mil_great_helm" else (7 if id in ["stone_fur_hood","mil_mail_coif"] else 5)
 			if id=="mod_cap":fabric.armour_site=9
-			if not crest.is_empty():fabric.crest=crest
+			if not crest.is_empty() and profile.is_empty():fabric.crest=crest
 			if fabric.armour_site==5:
 				# Lift the front edge clear of the eyes. UV and bind remain local.
 				fabric.armour_fit=.043 if id in ["mil_shako","mil_kepi","mil_kettle_hat","mil_felt_hat"] else .029
@@ -50,6 +65,7 @@ static func prepare(pieces: Dictionary,items: Dictionary,kit: Dictionary,age: in
 		else:continue
 		fabric.armour_age=age
 		fabric.armour_dye=fabric.t1 if kit.has("edging") else "#"+team.to_html(false)
+	ArmourForge.prepare(pieces,kit,age,team)
 
 ## Some catalogue masks place the carrier behind its jacket and leave
 ## holes in the shirt below a raised cuirass. Keep the existing undershirt
@@ -84,7 +100,9 @@ static func overlap_cuffs(ids: Array,hidden: Dictionary) -> void:
 		if absi((key & 8191)-4096)>end:hidden.erase(key)
 
 static func device(f: Dictionary) -> Vector4:
-	return Vector4(f.armour_site,DEVICES.find(f.get("armour_mark","")),f.armour_age,CRESTS.find(f.get("crest","")))
+	# Negative means unadorned stock issue, never a saved crest ID.
+	var crest: int=-1 if f.get("rank_and_file",false) else CRESTS.find(f.get("crest",""))
+	return Vector4(f.armour_site,DEVICES.find(f.get("armour_mark","")),f.armour_age,crest)
 
 static func pigment(c: Color) -> Vector3:
 	return Vector3(c.r,c.g,c.b)
@@ -122,6 +140,7 @@ static func paint(f: Dictionary) -> ShaderMaterial:
 ## rebinds its palette, including when a garment is retained by the tailor.
 ## An unskinned fitting stand gets a static version in the same bind pose.
 static func fit(hat: MeshInstance3D,f: Dictionary) -> void:
+	HelmetFront.fit(hat,f)
 	var old:=hat.get_node_or_null("Crest") as MeshInstance3D
 	var style:=str(f.get("crest",""))
 	if style.is_empty() or not f.has("armour_site"):

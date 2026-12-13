@@ -222,6 +222,10 @@ static func recolour(mesh: MeshInstance3D,fabric: Dictionary,pattern: Dictionary
 	var next:=material_for(fabric,mesh.get_meta("tailor_role"),overlay,brush_plate(pattern))
 	if next!=mesh.get_surface_override_material(0):mesh.set_surface_override_material(0,next)
 	if pattern.get("slot","")=="head":Relief.fit(mesh,fabric)
+	elif pattern.get("slot","") in ["armor","cuirass","torso","outer"]:
+		preload("res://scripts/armour_forge.gd").fit(mesh,fabric)
+	elif pattern.get("slot","")=="feet":
+		preload("res://scripts/leg_guards.gd").fit(mesh,fabric,str(pattern.id))
 
 static func retained_pieces(model: Node3D,sex: String,ids: Array,tuck: String,patterns: Dictionary) -> Dictionary:
 	var retained: Dictionary={}
@@ -270,7 +274,9 @@ static func apply(model: Node3D,design: Dictionary) -> void:
 		if v.has("tuck"):boot_tuck=v.tuck
 		fabrics[v.id]=piece.get("f",v.get("f",{}))
 		hides_hair=hides_hair or bool(v.get("hides_hair",false))
-		closed_helm=closed_helm or str(v.id).begins_with("mil_great_helm_")
+		var head_front:=str(fabrics[v.id].get("helmet_front",""))
+		closed_helm=closed_helm or head_front in Relief.HelmetFront.CLOSED or head_front=="corinthian"
+		closed_helm=closed_helm or (str(v.id).begins_with("mil_great_helm_") and head_front.is_empty())
 	var ids: Array=[]
 	for id: String in patterns:
 		var cut:=str(fabrics[id].get("cut",""))
@@ -284,6 +290,8 @@ static func apply(model: Node3D,design: Dictionary) -> void:
 			if not is_instance_valid(mi) or not mi.has_meta("tailor_piece"):continue
 			var piece: String=mi.get_meta("tailor_piece")
 			recolour(mi,fabrics[piece],patterns[piece])
+		for mesh in HC.meshes(skeleton):
+			if str(mesh.name) in ["Eyebrows","Hair_Beard"]:mesh.visible=not closed_helm
 		model.set_meta("hc_outfit",tag)
 		return
 	var retained:=retained_pieces(model,sex,ids,boot_tuck,patterns) if previous.begins_with("tailor:") else {}

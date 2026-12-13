@@ -211,7 +211,7 @@ func test_training() -> void:
 	var result:=Tailor.Wardrobe.military("man_at_arms",3,Color.BISQUE,"standard","standard",dark)
 	var fabric: Dictionary=result.pieces.mil_great_helm.f
 	check(Tailor.material_for(fabric).get_shader_parameter("uFinish")==3,"Ordered finish reaches the worn metal surface")
-	var draft:={"head":"mil_great_helm","body":"mil_plate_cuirass","lining":"wool","closure":"pin","edging":"indigo"}
+	var draft:={"head":"mil_great_helm","body":"mil_plate_cuirass","lining":"wool","closure":"pin","edging":"indigo","helmet_front":"tapered"}
 	state.nextArmyId=4;state.ages[0]=3;state.research[0].known=["armor_craft"]
 	for type: String in ["armor_workshop","hall"]:
 		city.economy.buildings.append({"type":type,"team":0,"ready":true,"hp":100,"x":4,"z":1})
@@ -245,4 +245,6 @@ func test_training() -> void:
 	check(Humans.dress_soldier(actor,squad.kind,squad.team,71,info.scale,squad.kitIssue,squad.grade,squad.kitPattern),"Battle actor dressed")
 	var body: Node3D=actor.get_meta("soldier_human").get_node("Body")
 	check(str(body.get_meta("hc_outfit","")).contains("mil_great_helm_male"),"Battle actor uses ordered helmet")
+	var variant:=actor.find_child("HelmetFront",true,false) as MeshInstance3D
+	check(variant!=null and variant.mesh.get_meta("helmet_form","")=="tapered","Saved eye shape reaches the issued and worn battle helmet")
 	actor.free();v.free()

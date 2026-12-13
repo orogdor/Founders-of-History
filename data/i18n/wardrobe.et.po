@@ -379,7 +379,7 @@ msgid "Heater"
 msgstr "Kolmnurkne"
 
 msgid "Match armour"
-msgstr "Nagu rüül"
+msgstr "Seotud rüüga"
 
 msgid "Standard shape"
 msgstr "Tavakuju"
@@ -387,8 +387,8 @@ msgstr "Tavakuju"
 msgid "Plain"
 msgstr "Märgita"
 
-msgid "Heraldry · appearance only"
-msgstr "Vapimärgid · ainult välimus"
+msgid "Details · appearance only"
+msgstr "Detailid · ainult välimus"
 
 msgid "Materials and finish"
 msgstr "Materjalid ja viimistlus"
@@ -411,11 +411,1031 @@ msgstr "Taasta üksuse tavavarustus"
 msgid "Keep cuts and materials"
 msgstr "Säilita lõiked ja materjalid"
 
-msgid "Generate only the heraldry. Material costs and fitting time stay the same."
-msgstr "Muuda ainult kaunistusi. Materjalikulu ja tööaeg jäävad samaks."
+msgid "Generate only visual details. Material costs and fitting time stay the same."
+msgstr "Muuda ainult välimust. Materjalikulu ja tööaeg jäävad samaks."
+
+msgid "Leg guards"
+msgstr "Säärekaitsmed"
+
+msgid "Leg wraps"
+msgstr "Mähised"
+
+msgid "Leather gaiters"
+msgstr "Nahksäärised"
+
+msgid "Greaves"
+msgstr "Metallsäärised"
+
+msgid "Padded gaiters"
+msgstr "Polsterdatud"
+
+msgid "Unit style"
+msgstr "Tavavalik"
+
+msgid "Roll one item with its die."
+msgstr "Täring muudab üht eset."
+
+msgid "Generate headwear and its ornament"
+msgstr "Loo uus peakate koos kaunistusega"
+
+msgid "Generate armour and its emblem"
+msgstr "Loo uus kaitserüü koos märgiga"
+
+msgid "Generate a shield with its own emblem"
+msgstr "Loo uus kilp oma märgiga"
+
+msgid "Generate a sword inlay"
+msgstr "Loo mõõgale uus kaunistus"
+
+msgid "Generate leg guards"
+msgstr "Loo uued säärekaitsmed"
+
+msgid "Select headwear first or unlock the cuts."
+msgstr "Vali enne peakate või luba lõiget muuta."
 
 msgid "Inspect the head and chest. Drag to turn."
 msgstr "Vaata peakatet ja rüüd lähemalt. Pööramiseks lohista."
 
+msgid "Inspect the leg guards. Drag to turn."
+msgstr "Vaata säärekaitsmeid lähemalt. Pööramiseks lohista."
+
 msgid "Show the full figure and reset rotation"
 msgstr "Kuva kogu tegelane algasendis"
+
+msgid "Helmet opening"
+msgstr "Kiivri näoava"
+
+msgid "Original helmet front"
+msgstr "Algne näoava"
+
+msgid "Open face"
+msgstr "Lahtine nägu"
+
+msgid "Open face with cheek guards"
+msgstr "Lahtine, põsekaitsmetega"
+
+msgid "Nose guard"
+msgstr "Ninakaitse"
+
+msgid "Rounded eye openings"
+msgstr "Ümarad silmaavad"
+
+msgid "Single narrow eye slit"
+msgstr "Üks kitsas silmapilu"
+
+msgid "Two straight eye slits"
+msgstr "Kaks sirget silmapilu"
+
+msgid "Two angled eye slits"
+msgstr "Kaks kaldus silmapilu"
+
+msgid "Bronze"
+msgstr "Pronks"
+
+msgid "Iron"
+msgstr "Raud"
+
+msgid "Steel"
+msgstr "Teras"
+
+msgid "Two oval eye openings"
+msgstr "Kaks ovaalset silmaava"
+
+msgid "Precision forge"
+msgstr "Täppisrežiim"
+
+msgid "Helmet geometry"
+msgstr "Kiiver"
+
+msgid "Chest geometry"
+msgstr "Rind"
+
+msgid "Shoulders"
+msgstr "Õlad"
+
+msgid "Belt and waist"
+msgstr "Vöö"
+
+msgid "Armour hem"
+msgstr "Alläär"
+
+msgid "Drag the gold points on the model, or use these controls."
+msgstr "Lohista mudelil kuldseid punkte või kasuta liugureid."
+
+msgid "Crown height"
+msgstr "Kupli kõrgus"
+
+msgid "Crown width"
+msgstr "Kupli laius"
+
+msgid "Neck guard length"
+msgstr "Kuklakaitse pikkus"
+
+msgid "Eye opening width"
+msgstr "Silmaava laius"
+
+msgid "Eye opening height"
+msgstr "Silmaava kõrgus"
+
+msgid "Eye spacing"
+msgstr "Silmade vahe"
+
+msgid "Eye opening tilt"
+msgstr "Silmaava kalle"
+
+msgid "Eye edge rounding"
+msgstr "Avanurga kumerus"
+
+msgid "Ornament size"
+msgstr "Kaunistuse suurus"
+
+msgid "Ornament angle"
+msgstr "Kaunistuse kalle"
+
+msgid "Ornament position"
+msgstr "Kaunistuse asukoht"
+
+msgid "Chest width"
+msgstr "Rinna laius"
+
+msgid "Chest curvature"
+msgstr "Rinnaplaadi kumerus"
+
+msgid "Chest ridge"
+msgstr "Rinnaplaadi hari"
+
+msgid "Collar height"
+msgstr "Krae kõrgus"
+
+msgid "Waist width"
+msgstr "Vöökoha laius"
+
+msgid "Belt width"
+msgstr "Vöö laius"
+
+msgid "Buckle size"
+msgstr "Pandla suurus"
+
+msgid "Hem length"
+msgstr "Allääre pikkus"
+
+msgid "Hem flare"
+msgstr "Allääre laius"
+
+msgid "Hem curvature"
+msgstr "Allääre kaar"
+
+msgid "Hem plate count"
+msgstr "Allääre plaatide arv"
+
+msgid "Hem plate overlap"
+msgstr "Allääre plaatide kattuvus"
+
+msgid "Shoulder width"
+msgstr "Õlaku laius"
+
+msgid "Shoulder height"
+msgstr "Õlaku kõrgus"
+
+msgid "Shoulder tilt"
+msgstr "Õlaku kalle"
+
+msgid "Shoulder curvature"
+msgstr "Õlaku kumerus"
+
+msgid "Shoulder plate count"
+msgstr "Õlaku plaatide arv"
+
+msgid "Shoulder plate overlap"
+msgstr "Õlaku plaatide kattuvus"
+
+msgid "Surface polish"
+msgstr "Pinna läige"
+
+msgid "Cloth tone"
+msgstr "Kanga toon"
+
+msgid "Edge tone"
+msgstr "Kandi toon"
+
+msgid "Forest green"
+msgstr "Metsaroheline"
+
+msgid "Dark blue"
+msgstr "Tumesinine"
+
+msgid "Charcoal"
+msgstr "Söehall"
+
+msgid "Natural edging"
+msgstr "Loomulik kant"
+
+msgid "Ochre"
+msgstr "Ooker"
+
+msgid "Starting silhouette"
+msgstr "Aluskuju"
+
+msgid "Choose a starting shape"
+msgstr "Vali aluskuju"
+
+msgid "Crown and neck"
+msgstr "Kuppel ja kukal"
+
+msgid "Face and eyes"
+msgstr "Nägu ja silmad"
+
+msgid "Ornaments"
+msgstr "Kaunistused"
+
+msgid "Finish detail"
+msgstr "Viimistlus"
+
+msgid "Crown profile"
+msgstr "Kupli profiil"
+
+msgid "Face assembly"
+msgstr "Näokaitse"
+
+msgid "Crest and decoration"
+msgstr "Hari ja kiivripealne"
+
+msgid "Side ornaments · mythic"
+msgstr "Külgedel · mütoloogiline"
+
+msgid "Ornament finish"
+msgstr "Kaunistuse viimistlus"
+
+msgid "Metal tone"
+msgstr "Metalli toon"
+
+msgid "Mythic engraving"
+msgstr "Mütoloogiline graveering"
+
+msgid "Mirror the shoulders"
+msgstr "Peegelda õlakuid"
+
+msgid "Left shoulder"
+msgstr "Vasak õlak"
+
+msgid "Right shoulder"
+msgstr "Parem õlak"
+
+msgid "Front view"
+msgstr "Eest"
+
+msgid "Side view"
+msgstr "Küljelt"
+
+msgid "Open bronze bowl"
+msgstr "Lahtine pronkskiiver"
+
+msgid "Corinthian-inspired"
+msgstr "Korintose stiilis"
+
+msgid "Crested bronze"
+msgstr "Harjaga pronkskiiver"
+
+msgid "Forward peaked bronze"
+msgstr "Ettepoole tipuga pronkskiiver"
+
+msgid "Segmented nasal helmet"
+msgstr "Vitsade ja ninakaitsega"
+
+msgid "Nordic spectacle helmet"
+msgstr "Põhjala silmakaitsega"
+
+msgid "Conical nasal helmet"
+msgstr "Koonusjas ninakaitsmega"
+
+msgid "Wide brim field helmet"
+msgstr "Laiaservaline välikiiver"
+
+msgid "Flat top great helm"
+msgstr "Lameda tipuga suurkiiver"
+
+msgid "Pointed visor helmet"
+msgstr "Terava visiiriga kiiver"
+
+msgid "Swept sallet"
+msgstr "Pika kuklaga sallet"
+
+msgid "High comb morion"
+msgstr "Kõrge harjaga morion"
+
+msgid "Horned guardian (mythic)"
+msgstr "Sarvedega valvur (müüt)"
+
+msgid "Winged sentinel (mythic)"
+msgstr "Tiibadega valvur (müüt)"
+
+msgid "Forest spirit (mythic)"
+msgstr "Metsavaim (müüt)"
+
+msgid "Travelling cut"
+msgstr "Kerge rännurüü"
+
+msgid "City watch coat"
+msgstr "Linnavahi rüü"
+
+msgid "Broad guard cut"
+msgstr "Lai valvurirüü"
+
+msgid "Long layered cut"
+msgstr "Pikk kihiline rüü"
+
+msgid "Asymmetric field kit"
+msgstr "Asümmeetriline välirüü"
+
+msgid "Short face mask"
+msgstr "Madal näomask"
+
+msgid "Two angular openings"
+msgstr "Kaks nurgelist ava"
+
+msgid "Bronze T opening"
+msgstr "T-kujuline näoava"
+
+msgid "Peaked visor"
+msgstr "Etteulatuv visiir"
+
+msgid "Round dome"
+msgstr "Ümar kuppel"
+
+msgid "Conical"
+msgstr "Koonusjas"
+
+msgid "Banded dome"
+msgstr "Vitsadega kuppel"
+
+msgid "Flat crown"
+msgstr "Lame lagi"
+
+msgid "Swept point"
+msgstr "Tahapoole tõusev tipp"
+
+msgid "Sallet"
+msgstr "Pika kuklaga sallet"
+
+msgid "Wide brim"
+msgstr "Lai serv"
+
+msgid "Forward peak"
+msgstr "Ettepoole tipp"
+
+msgid "High comb"
+msgstr "Kõrge hari"
+
+msgid "Raised ridge"
+msgstr "Kitsas metallihari"
+
+msgid "Feathers"
+msgstr "Sulepuhmas"
+
+msgid "Long crest"
+msgstr "Pikihari"
+
+msgid "Cross crest"
+msgstr "Ristihari"
+
+msgid "Horns"
+msgstr "Sarved"
+
+msgid "Ram horns"
+msgstr "Jäärasarved"
+
+msgid "Wings"
+msgstr "Tiivad"
+
+msgid "Antlers"
+msgstr "Hirvesarved"
+
+msgid "Crescent"
+msgstr "Poolkuu"
+
+msgid "Natural ornament"
+msgstr "Loomulik pind"
+
+msgid "Dyed ornament"
+msgstr "Värvitud"
+
+msgid "Matching metal"
+msgstr "Sama metall"
+
+msgid "Gold accents"
+msgstr "Kuldne toon"
+
+msgid "Natural tone"
+msgstr "Loomulik toon"
+
+msgid "Dark tone"
+msgstr "Tume toon"
+
+msgid "Warm tone"
+msgstr "Soe toon"
+
+msgid "Cool tone"
+msgstr "Külm toon"
+
+msgid "Remember A"
+msgstr "Jäta A meelde"
+
+msgid "Show A"
+msgstr "Näita A-d"
+
+msgid "Return to edit"
+msgstr "Tagasi muutma"
+
+msgid "Reset part"
+msgstr "Taasta osa"
+
+msgid "Keep this design as a temporary comparison."
+msgstr "Jäta see välimus ajutiselt võrdluseks."
+
+msgid "Compare with the remembered look without replacing the current design."
+msgstr "Võrdle meelde jäetud välimusega ilma kavandit asendamata."
+
+msgid "Restore only the part shown in this tab."
+msgstr "Taasta ainult siin vaates olev osa."
+
+msgid "Generate only this part"
+msgstr "Genereeri ainult see osa"
+
+msgid "Riveted iron bowl"
+msgstr "Needitud raudkuppel"
+
+msgid "Eye opening level"
+msgstr "Silmaavade asukoht kõrguses"
+
+msgid "Crown sweep"
+msgstr "Kupli tipu asend"
+
+msgid "Visor decoration"
+msgstr "Visiiri avamuster"
+
+msgid "Vertical vents"
+msgstr "Püstised lõhikud"
+
+msgid "Pierced dots"
+msgstr "Ümarad avaused"
+
+msgid "Diamond vents"
+msgstr "Rombikujulised avaused"
+
+msgid "Side ornament placement"
+msgstr "Küljekaunistuse asend"
+
+msgid "Both sides"
+msgstr "Mõlemal küljel"
+
+msgid "Left side"
+msgstr "Vasakul"
+
+msgid "Right side"
+msgstr "Paremal"
+
+msgid "Emblem horizontal position"
+msgstr "Märgi asend külgsuunas"
+
+msgid "Emblem height"
+msgstr "Märgi kõrgus"
+
+msgid "Emblem size"
+msgstr "Märgi suurus"
+
+msgid "Walk preview"
+msgstr "Kõnniproov"
+
+msgid "Still preview"
+msgstr "Peata"
+
+msgid "See how your design moves. Return to still preview to drag points."
+msgstr "Vaata rüüd liikumisel. Punktide lohistamiseks peata kõnd."
+
+msgid "Other angle"
+msgstr "Teine nurk"
+
+msgid "Show a small alternate angle when the preview is wide enough."
+msgstr "Piisavalt laias vaates näita väikest pilti teisest nurgast."
+
+msgid "Chin coverage"
+msgstr "Lõuakaitse pikkus"
+
+msgid "Nose guard length"
+msgstr "Ninakaitse pikkus"
+
+msgid "Chest construction"
+msgstr "Rinnakaitse ehitus"
+
+msgid "Smooth breast"
+msgstr "Sile rinnakaitse"
+
+msgid "Fluted breast"
+msgstr "Sooneline rinnakaitse"
+
+msgid "Overlapping bands"
+msgstr "Kattuvad vööd"
+
+msgid "Laced scales"
+msgstr "Seotud soomusplaadid"
+
+msgid "Quilted panels"
+msgstr "Tepitud paneelid"
+
+msgid "Design library"
+msgstr "Kavandikogu"
+
+msgid "Design name"
+msgstr "Kavandi nimi"
+
+msgid "Keep variant"
+msgstr "Jäta variant alles"
+
+msgid "Whole design"
+msgstr "Terve komplekt"
+
+msgid "Helmet only"
+msgstr "Ainult kiiver"
+
+msgid "Armour only"
+msgstr "Ainult rüü"
+
+msgid "Preview variant"
+msgstr "Proovi varianti"
+
+msgid "This part is not available for the selected unit."
+msgstr "See osa pole valitud üksusele saadaval."
+
+msgid "Variant in preview · no materials charged."
+msgstr "Variant eelvaates · materjale ei kulunud."
+
+msgid "Variants are kept when you confirm the workshop."
+msgstr "Variandid salvestuvad, kui töökoja kinnitad."
+
+msgid "Edit a part before keeping a variant."
+msgstr "Muuda enne salvestamist mõnda osa."
+
+msgid "This town's design library is full."
+msgstr "Selle linna kavandikogu on täis."
+
+msgid "Variant %d"
+msgstr "Variant %d"
+
+msgid "Variant kept. Confirm the workshop to save it."
+msgstr "Variant lisatud. Salvestamiseks kinnita töökoja valik."
+
+msgid "Shoulder contour"
+msgstr "Õlaku kuju"
+
+msgid "Rounded cap"
+msgstr "Ümar õlak"
+
+msgid "Squared cap"
+msgstr "Kandiline õlak"
+
+msgid "Leaf-shaped cap"
+msgstr "Lehekujuline õlak"
+
+msgid "Winged cap"
+msgstr "Tiivakujuline õlak"
+
+msgid "Hem contour"
+msgstr "Allääre kuju"
+
+msgid "Rounded hem"
+msgstr "Ümar alläär"
+
+msgid "Scalloped edge"
+msgstr "Laineline serv"
+
+msgid "Split panels"
+msgstr "Eraldi hõlmad"
+
+msgid "Central point"
+msgstr "Keskelt terav"
+
+msgid "All design templates"
+msgstr "Kõik kujundusmallid"
+
+msgid "Historical inspiration"
+msgstr "Ajaloolised eeskujud"
+
+msgid "Mythic inspiration"
+msgstr "Mütoloogilised eeskujud"
+
+msgid "Template style"
+msgstr "Mallide stiil"
+
+msgid "Vary this part"
+msgstr "Loo selle osa variant"
+
+msgid "Try another shape in this tab without changing the rest."
+msgstr "Proovi siin uut kuju, teisi osi muutmata."
+
+msgid "Preview lighting"
+msgstr "Proovivalgus"
+
+msgid "Forge light"
+msgstr "Töökoja valgus"
+
+msgid "Daylight"
+msgstr "Päevavalgus"
+
+msgid "Warm dusk"
+msgstr "Soe hämarus"
+
+msgid "Front"
+msgstr "Eest"
+
+msgid "Side"
+msgstr "Küljelt"
+
+msgid "Wear and patina"
+msgstr "Kulumine ja paatina"
+
+msgid "Size of side ornaments"
+msgstr "Küljeehte suurus"
+
+msgid "Angle of side ornaments"
+msgstr "Küljeehte nurk"
+
+msgid "Position of side ornaments"
+msgstr "Küljeehte asend"
+
+msgid "Neck protection"
+msgstr "Kuklakaitse"
+
+msgid "Brow decoration"
+msgstr "Laubavöö muster"
+
+msgid "Collar style"
+msgstr "Krae kuju"
+
+msgid "Armour border"
+msgstr "Rüü servamuster"
+
+msgid "Buckle shape"
+msgstr "Pandla kuju"
+
+msgid "Arched eye mask"
+msgstr "Kaarega silmakaitse"
+
+msgid "Layered cheek guards"
+msgstr "Kihilised põsekaitsed"
+
+msgid "Pleated visor"
+msgstr "Volditud visiir"
+
+msgid "Fluted bowl"
+msgstr "Sooneline kuppel"
+
+msgid "Attic crest"
+msgstr "Atika harjakiiver"
+
+msgid "Sugarloaf"
+msgstr "Kõrge kooniline kuppel"
+
+msgid "Shelled crown"
+msgstr "Kihiline kiivrilagi"
+
+msgid "Sea fins"
+msgstr "Meriuimed"
+
+msgid "Horsehair tail"
+msgstr "Hobusejõhvist saba"
+
+msgid "Twisted cord"
+msgstr "Keerupael"
+
+msgid "Greek key"
+msgstr "Kreeka lookmuster"
+
+msgid "Laurel leaves"
+msgstr "Loorberilehed"
+
+msgid "Sun disk"
+msgstr "Päikeseketas"
+
+msgid "Stepped plates"
+msgstr "Astmelised plaadid"
+
+msgid "Overlapping scales"
+msgstr "Kattuvad soomused"
+
+msgid "Mail curtain"
+msgstr "Rõngaskrae"
+
+msgid "Chevron plates"
+msgstr "Noolekujuliselt laotud plaadid"
+
+msgid "Studded jack"
+msgstr "Neediline brigandiin"
+
+msgid "Crossed sash"
+msgstr "Ristatud vööpael"
+
+msgid "Draped mantle"
+msgstr "Langev õlakeep"
+
+msgid "Crested cap"
+msgstr "Harjaga õlak"
+
+msgid "Griffin feathers"
+msgstr "Greifi suled"
+
+msgid "Riding splits"
+msgstr "Ratsalõhikud"
+
+msgid "Pennant panels"
+msgstr "Vimplikujulised hõlmad"
+
+msgid "Rolled collar"
+msgstr "Rullitud krae"
+
+msgid "Raised collar"
+msgstr "Kõrge krae"
+
+msgid "Fan collar"
+msgstr "Lehvikukrae"
+
+msgid "Frame buckle"
+msgstr "Raampannal"
+
+msgid "Disc clasp"
+msgstr "Kettakujuline pannal"
+
+msgid "Diamond clasp"
+msgstr "Rombikujuline pannal"
+
+msgid "Sun clasp"
+msgstr "Päikesepannal"
+
+msgid "Plain edging"
+msgstr "Lihtne serv"
+
+msgid "Braided cord"
+msgstr "Punutud pael"
+
+msgid "Meander"
+msgstr "Lookmuster"
+
+msgid "Leaf scroll"
+msgstr "Leheväät"
+
+msgid "Runic border"
+msgstr "Ruunidega serv"
+
+msgid "Attic guard"
+msgstr "Atika vaht"
+
+msgid "Ember watch"
+msgstr "Söevaht"
+
+msgid "North wind"
+msgstr "Põhjatuul"
+
+msgid "Vaulted knight"
+msgstr "Kumerkiivriga rüütel"
+
+msgid "Rider's neck plates"
+msgstr "Ratsaniku kuklaplaadid"
+
+msgid "Tide watcher (mythic)"
+msgstr "Loodevaht (mütoloogiline)"
+
+msgid "Forest path"
+msgstr "Metsarada"
+
+msgid "Sun guard"
+msgstr "Päikesevaht"
+
+msgid "Town retainer"
+msgstr "Linna kaaskondlane"
+
+msgid "Dawn wing (mythic)"
+msgstr "Koidutiib (mütoloogiline)"
+
+msgid "Night oath (mythic)"
+msgstr "Öövande rüü (mütoloogiline)"
+
+msgid "Edge finish"
+msgstr "Serva viimistlus"
+
+msgid "Natural edge"
+msgstr "Loomulik serv"
+
+msgid "Same metal"
+msgstr "Põhimetalliga sama tooni"
+
+msgid "Antiqued edge"
+msgstr "Vanandatud serv"
+
+msgid "Brass tone"
+msgstr "Messingitoon"
+
+msgid "Crest colour"
+msgstr "Harja värv"
+
+msgid "Shared ornament finish"
+msgstr "Sama mis teistel ehetel"
+
+msgid "Natural fibre"
+msgstr "Naturaalne kiud"
+
+msgid "Unit colour"
+msgstr "Üksuse värv"
+
+msgid "Brick red"
+msgstr "Telliskivipunane"
+
+msgid "Ochre yellow"
+msgstr "Ookrikollane"
+
+msgid "Smoke grey"
+msgstr "Suitsuhall"
+
+msgid "Belt front panel"
+msgstr "Vöölt langev esipaneel"
+
+msgid "No front panel"
+msgstr "Ilma esipaneelita"
+
+msgid "Long panel"
+msgstr "Pikk rippkangas"
+
+msgid "Forked panel"
+msgstr "Hargnev rippkangas"
+
+msgid "Pointed panel"
+msgstr "Terava otsaga rippkangas"
+
+msgid "Twin panels"
+msgstr "Kaks rippkangast"
+
+msgid "Panel length"
+msgstr "Rippkanga pikkus"
+
+msgid "Raven brow"
+msgstr "Kaarnamustriga laubavöö"
+
+msgid "Raven guard"
+msgstr "Kaarnavaht"
+
+msgid "Full view"
+msgstr "Üldvaade"
+
+msgid "Full"
+msgstr "Üldvaade"
+
+msgid "See the whole outfit from a higher angle."
+msgstr "Vaata kogu varustust veidi kõrgemalt."
+
+msgid "Heroes"
+msgstr "Kangelased"
+
+msgid "Level"
+msgstr "Tase"
+
+msgid "Close"
+msgstr "Sulge"
+
+msgid "Experience %d · Attack %d · Protection %d · Health %d"
+msgstr "Kogemus %d · Rünnak %d · Kaitse %d · Elujõud %d"
+
+msgid "Gear grades: weapon %d, helmet %d, body %d, shield %d"
+msgstr "Varustuse kvaliteet: relv %d, kiiver %d, rüü %d, kilp %d"
+
+msgid "Out on their own"
+msgstr "Rändab omapäi"
+
+msgid "Recovering from injury"
+msgstr "Taastub vigastusest"
+
+msgid "At this town"
+msgstr "Selles linnas"
+
+msgid "Accompanying army %d"
+msgstr "Kaasas väega %d"
+
+msgid "Release from army"
+msgstr "Luba edasi rännata"
+
+msgid "Join selected army"
+msgstr "Liitu valitud väega"
+
+msgid "Select an army in the same map square. The hero must know one of your towns and not be on a job."
+msgstr "Vali samas kaardiruudus oma vägi. Kangelane peab tundma üht sinu linna ega tohi olla ülesandel."
+
+msgid "Design hero gear"
+msgstr "Kujunda kangelase varustus"
+
+msgid "Hero style"
+msgstr "Kangelase stiil"
+
+msgid "Changing style replaces the current decoration, not the equipment grade."
+msgstr "Stiil vahetab kaunistuse, mitte varustuse kvaliteedi."
+
+msgid "No familiar heroes yet. From the Bronze Age, complete a hero's notice-board request or meet the wanderer from this town."
+msgstr "Tuttavaid kangelasi veel pole. Pronksiajast võib siit linnast rändur võrsuda või abi küsida teadetetahvlil."
+
+msgid "Gear quality comes from completed deeds. Patterns, colour and crests do not change combat strength."
+msgstr "Varustuse kvaliteet paraneb tegudega. Mustrid, värv ja hari lahingutugevust ei muuda."
+
+msgid "The hero cannot join that army right now."
+msgstr "Kangelane ei saa praegu selle väega liituda."
+
+msgid "Hero joined the army."
+msgstr "Kangelane liitus väega."
+
+msgid "The hero will travel independently again."
+msgstr "Kangelane läheb uuesti omapäi rändama."
+
+msgid "The hero cannot leave during battle."
+msgstr "Kangelane ei saa lahingu ajal lahkuda."
+
+msgid "The hero's new look is ready."
+msgstr "Kangelase uus välimus on valmis."
+
+msgid "The town lacks the materials for the new base pieces."
+msgstr "Linnal napib uute põhiosade materjali."
+
+msgid "Sun bearer"
+msgstr "Päikesekandja"
+
+msgid "Raven oath"
+msgstr "Kaarnavanne"
+
+msgid "Forest warden"
+msgstr "Metsavaht"
+
+msgid "Tide spirit (mythic)"
+msgstr "Merevaim (mütoloogiline)"
+
+msgid "This request is no longer open."
+msgstr "See palve on juba suletud."
+
+msgid "The city does not have enough supplies or gold."
+msgstr "Linnal pole piisavalt moona või kulda."
+
+msgid "Agreed. Payment or supplies will be handed over when the hero reaches the city."
+msgstr "Kokkulepe tehtud. Kangelane saab tasu või moona linna jõudes."
+
+msgid "The hero will look for another opportunity."
+msgstr "Kangelane otsib järgmist võimalust."
+
+msgid "This city has not aided the hero before."
+msgstr "See linn pole kangelast varem aidanud."
+
+msgid "%s tracked a band of thieves. Provide %d bread or commission protection for %d gold. %s"
+msgstr "%s leidis varaste jäljed. Anna %d leiba või palka kaitsja %d kulla eest. %s"
+
+msgid "This city supplied the hero on a previous expedition."
+msgstr "See linn varustas kangelast eelmisel retkel."
+
+msgid "%s received the provisions. The next contract here will cost %d gold."
+msgstr "%s sai moona. Järgmine leping siin maksab %d kulda."
+
+msgid "%s received the agreed payment and set off."
+msgstr "%s sai kokkulepitud tasu ja asus teele."
+
+msgid "%s helped turn back the band of thieves."
+msgstr "%s aitas röövlisalga tagasi lüüa."
+
+msgid "Provide %d bread"
+msgstr "Anna %d leiba"
+
+msgid "Hire for %d gold"
+msgstr "Palka %d kullaga"
+
+msgid "Decline"
+msgstr "Keeldu"
+
+msgid "Response pending"
+msgstr "Vastus antud"
+
+msgid "Request closed"
+msgstr "Palve on suletud"
+
+msgid "Refit for this age"
+msgstr "Uuenda ajastu varustust"
+
+msgid "Needs hero level 2 and %d of %s. XP and quality are retained."
+msgstr "Vajab kangelase 2. taset ja %d ühikut: %s. Kogemus ja kvaliteet säilivad."
+
+msgid "Refitted with this age's materials."
+msgstr "Kangelane sai selle ajastu varustuse."
+
+msgid "The hero cannot refit yet."
+msgstr "Kangelane ei saa veel varustust uuendada."
+
+msgid "Weapon"
+msgstr "Relv"
+
+msgid "Helmet"
+msgstr "Kiiver"
+
+msgid "Shield"
+msgstr "Kilp"
+
+msgid "Next gear improvement: %s at %d XP"
+msgstr "Järgmine kvaliteeditõus: %s, kui kogemust on %d XP"

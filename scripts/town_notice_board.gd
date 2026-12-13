@@ -16,6 +16,9 @@ static func post(state:Dictionary,key:String,kind:String,city:Dictionary,message
 	board.next=id+1
 	board.seen[key]=id
 	board.items.push_front({"id":id,"kind":kind,"city":int(city.id),"city_name":str(city.name),"c":int(where.get("c",city.c)),"r":int(where.get("r",city.r)),"time":float(state.get("time",0)),"text":message,"read":false})
+	if where.has("hero_id"):
+		board.items[0].hero_id=int(where.hero_id)
+		board.items[0].hero_raid=str(where.hero_raid)
 	if board.items.size()>KEEP:board.items.pop_back()
 	for old in board.seen.keys():
 		if int(board.seen[old])<id-128:board.seen.erase(old)

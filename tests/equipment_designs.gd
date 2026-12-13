@@ -11,6 +11,54 @@ func check(ok: bool,caption: String) -> void:
 		failures+=1
 		printerr("FAIL: ",caption)
 
+func check_pieces() -> void:
+	var fields:={"head":["head","crest","helmet_front"],"body":["body","armour_mark"],"shield":["shield","shield_mark","shield_link"],"sword":["sword"],"legs":["legs"]}
+	var legs: Dictionary={}
+	for kind: String in Rules.UNITS.data.units:
+		var source:=Rules.generate(kind,12)
+		if source.has("shield"):source.shield_mark="sun"
+		var original:=source.duplicate()
+		var age:=Rules.era_of(kind)
+		var options:=Rules.style_options(kind,"legs",source)
+		check(("greaves" in options)==(age in [1,2,3,4]) and ("padded" in options)==(age>=5),"Period leg styles: "+kind)
+		for i in 12:
+			var full:=Rules.generate(kind,i)
+			check(full.legs in options,"Legal leg style: "+kind)
+			legs[full.legs]=true
+		for piece: String in fields:
+			for keep in [true,false]:
+				var draft:=Rules.generate_piece(kind,piece,25,source,keep)
+				var caption:=kind+"/"+piece
+				check(draft==Rules.generate_piece(kind,piece,25,source,keep) and source==original,"Stable independent roll: "+caption)
+				check(draft==Rules.clean(kind,JSON.parse_string(JSON.stringify(draft))),"Piece round trip: "+caption)
+				var allowed:=piece not in ["sword","shield"] or original.has(piece)
+				check((draft!=original)==allowed,"Only eligible pieces change: "+caption)
+				if keep or piece not in ["head","body"]:
+					check(Rules.pattern_cost(kind,draft)==Rules.pattern_cost(kind,source),"No extra supplies: "+caption)
+					check(Rules.fitting_time(kind,"field",draft)==Rules.fitting_time(kind,"field",source),"No extra labour: "+caption)
+				var rest:=source.duplicate()
+				for key: String in fields[piece]:
+					if keep and key in ["head","body"]:continue
+					draft.erase(key)
+					rest.erase(key)
+				check(draft==rest,"All other selections stay put: "+caption)
+	check(legs.size()==4,"Whole kits can generate every leg guard style")
+	check(Rules.clean("infantry",{"legs":"padded","shield_link":"true"}).is_empty(),"Reject invalid era and link type")
+	check(Rules.clean("scout",{"shield_link":true}).is_empty(),"Reject unsupported shield link")
+	check(Rules.generate_piece("javelinman","head",123,{},true).is_empty(),"Cannot decorate a bare head")
+	check(Rules.generate_piece("javelinman","head",123,{}).has("crest"),"Head roll can add headwear")
+	check(Rules.generate_piece("infantry","body",3,{}).shield_mark=="plain","Keep unpainted shield")
+	var saved:={"armour_mark":"wing"}
+	check(Rules.generate_piece("infantry","body",3,saved).shield_mark=="wing","Keep old implicit shield motif")
+	saved.shield_link=true
+	var changed:=Rules.generate_piece("infantry","body",3,saved)
+	check(changed.get("shield_link",false) and not changed.has("shield_mark") and changed.armour_mark!="wing","Explicitly linked shield follows armour")
+	var reroll:=Rules.generate_piece("infantry","shield",3,saved)
+	check(not reroll.has("shield_link") and reroll.shield_mark!="wing" and reroll.armour_mark=="wing","Shield roll overrides link")
+	check(Rules.clean("infantry",{"shield_link":true,"shield_mark":"plain"})=={"shield_mark":"plain"},"Explicit paint wins over link")
+	var leather:={"body":"mil_leather_cuirass","surface":"smoked"}
+	check(Rules.generate_piece("infantry","body",33,leather).get("surface","")=="smoked","Body roll respects an existing finish")
+
 func _initialize() -> void:
 	var all_shapes: Dictionary={}
 	var all_symbols: Dictionary={}
@@ -35,6 +83,7 @@ func _initialize() -> void:
 			check(copy==draft and art.armour_mark!=draft.armour_mark,"New artwork leaves original unchanged: "+kind)
 			check(Rules.pattern_cost(kind,art)==Rules.pattern_cost(kind,draft),"Same material cost: "+kind)
 			check(Rules.fitting_time(kind,"dress",art)==Rules.fitting_time(kind,"dress",draft),"Same fitting time: "+kind)
+	check_pieces()
 	check(randi()==baseline,"Generation does not consume the simulation RNG")
 	check(all_shapes.size()==4 and all_symbols.size()==3,"All shapes and motifs are reachable")
 	check(Rules.generate("unknown",0).is_empty(),"No designs for an unknown unit")

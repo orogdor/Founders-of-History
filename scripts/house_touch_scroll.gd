@@ -11,6 +11,8 @@ func _input(event: InputEvent) -> void:
   return
  if event is InputEventScreenTouch:
   if event.pressed and touch_index == -1 and get_global_rect().has_point(event.position):
+   for control: Node in find_children("ForgeValue_*","HSlider",true,false):
+    if control.is_visible_in_tree() and control.get_global_rect().has_point(event.position):return
    touch_index = event.index
    touch_start = event.position
    start_scroll = Vector2i(scroll_horizontal, scroll_vertical)

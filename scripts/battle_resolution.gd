@@ -98,6 +98,6 @@ static func remember(state: Dictionary,battle: Dictionary) -> void:
  if not state.deployments.has(key):state.deployments[key]={}
  var tile: Dictionary=state.deployments[key]
  for unit in battle.squads:
-  if unit.get("civilian",false) or unit.get("retreated",false):continue
+  if unit.has("heroId") or unit.get("civilian",false) or unit.get("retreated",false):continue
   var limited: bool=battle.get("field")!=null
   tile[str(int(unit.source))]={"x":clampf(float(unit.x),-68,68) if limited else unit.x,"z":clampf(float(unit.z),-58,58) if limited else unit.z,"heading":unit.get("heading",0),"target":null}

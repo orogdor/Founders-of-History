@@ -1,5 +1,6 @@
 extends Control
 
+const Heroes=preload("res://scripts/roaming_heroes.gd")
 const TownNotices=preload("res://scripts/town_notice_board.gd")
 var journal_board:=true
 
@@ -549,6 +550,23 @@ func notice_action(entry:Dictionary,mode:String)->void:
 		"build":open_menu("build")
 		_:open_menu("city")
 
+func respond_to_hero(entry:Dictionary,answer:String)->void:
+	var result := Heroes.respond(host.game,int(entry.hero_id),int(entry.city),str(entry.hero_raid),answer)
+	host.update_status(result,false)
+	rebuild()
+
+func populate_hero_actions(entry:Dictionary,actions:HFlowContainer,column:VBoxContainer)->void:
+	if not entry.has("hero_id"):return
+	var hero := Heroes.request_for(host.game,int(entry.hero_id),str(entry.hero_raid))
+	if hero.is_empty() or hero.phase!="ask" or str(hero.answer)!="" or float(host.game.time)>=float(hero.deadline):
+		var state_label := Label.new()
+		state_label.text=tr("Response pending") if not hero.is_empty() and hero.phase=="ask" and hero.answer in ["supplies","contract"] and float(host.game.time)<float(hero.deadline) else tr("Request closed")
+		column.add_child(state_label)
+		return
+	actions.add_child(notice_button(tr("Provide %d bread") % Heroes.FOOD,respond_to_hero.bind(entry,"supplies")))
+	actions.add_child(notice_button(tr("Hire for %d gold") % int(hero.quote),respond_to_hero.bind(entry,"contract")))
+	actions.add_child(notice_button(tr("Decline"),respond_to_hero.bind(entry,"declined")))
+
 func populate_notice_items(feed:VBoxContainer)->void:
 	var entries:=TownNotices.items(host.game)
 	if entries.is_empty():
@@ -582,6 +600,9 @@ func populate_notice_items(feed:VBoxContainer)->void:
 		if entry.kind!="intro":
 			actions.add_child(notice_button(tr("Näita kaardil"),notice_action.bind(entry,"map")))
 			match str(entry.kind):
+				"hero_request":populate_hero_actions(entry,actions,column)
+				"hero_quest_help":actions.add_child(notice_button("Vaata abipalvet",func():close_menu();host.open_hero_commissions(int(entry.city))))
+				"hero_result":pass
 				"food":
 					actions.add_child(notice_button(tr("Varud"),notice_action.bind(entry,"stocks")))
 					actions.add_child(notice_button(tr("Turu tellimused"),notice_action.bind(entry,"market")))
@@ -606,6 +627,12 @@ func populate_journal() -> void:
 	var log_tab:=notice_button(tr("Päevik"),show_journal_page.bind(false))
 	board_tab.disabled=journal_board;log_tab.disabled=not journal_board
 	tabs.add_child(board_tab);tabs.add_child(log_tab)
+	if host.city_created:
+		var heroes_tab:=notice_button(tr("Heroes"),func():close_menu();host.open_hero_ledger())
+		heroes_tab.name="HeroesTab"
+		tabs.add_child(heroes_tab)
+		var commissions:=notice_button("Ülesanded",func():close_menu();host.open_hero_commissions())
+		commissions.name="HeroCommissionsTab";tabs.add_child(commissions)
 	if journal_board:
 		if TownNotices.unread(host.game)>0:tabs.add_child(notice_button(tr("Märgi kõik loetuks"),notice_done.bind(-1)))
 		populate_notice_items(feed)

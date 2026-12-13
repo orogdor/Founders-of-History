@@ -3,6 +3,7 @@ extends RefCounted
 const State=preload("res://scripts/battle_state.gd")
 const Tactics=preload("res://scripts/battle_tactics.gd")
 const Formations=preload("res://scripts/battle_formations.gd")
+const Strikes=preload("res://scripts/battle_strikes.gd")
 const Contact=preload("res://scripts/battle_contact.gd")
 const Collision=preload("res://scripts/battle_collision.gd")
 const Battlefield=preload("res://scripts/battlefield.gd")
@@ -215,7 +216,12 @@ func move_fighter(actor: Dictionary,agents: Array,squads: Array,battle: Dictiona
  var chariot_ready: bool=unit.kind!="chariot" or (ranged and unit.get("chariotPhase") in ["shoot","approach"] or ranged and unit.get("formation")=="hold")
  var shot_clear: bool=structure!=null or unit.kind in ["bronze_catapult","catapult"] or not Siege.wall_blocks_shot(battle,man,target,float(man.get("elevation",unit.get("wallElevation",0))),float(enemy.m.get("elevation",enemy.u.get("wallElevation",0))) if enemy!=null else 0.0)
  var elevation_clear: bool=ranged or structure!=null or enemy==null or absf(float(man.get("elevation",unit.get("wallElevation",0)))-float(enemy.m.get("elevation",enemy.u.get("wallElevation",0))))<1.5
- var ready: bool=unit.get("siegeBuildingId")==null and unit.get("resupplyCamp")==null and shot_clear and elevation_clear and (structure==null or not Tactics.is_bow(unit) or unit.kind in ["bronze_catapult","catapult"]) and chariot_ready and (unit.get("combatMode","auto")!="manual" or unit.get("attackTargetSource")!=null) and (unit.kind!="dragoon" or not ranged or (man.get("dismounted",false) and not man.wasMoving)) and not unit.get("manualOrder",false) and not man.get("routing",false) and not unit.get("routing",false) and d<=reach and facing<(1.2 if defensive else 1.65) and (not ranged or unit.kind not in STRAIGHT_FIRE or Formations.clear_shot(actor,enemy,agents))
+ var positioned: bool=unit.get("siegeBuildingId")==null and unit.get("resupplyCamp")==null and shot_clear and elevation_clear and (structure==null or not Tactics.is_bow(unit) or unit.kind in ["bronze_catapult","catapult"]) and chariot_ready and (unit.get("combatMode","auto")!="manual" or unit.get("attackTargetSource")!=null) and (unit.kind!="dragoon" or not ranged or (man.get("dismounted",false) and not man.wasMoving)) and not unit.get("manualOrder",false) and not man.get("routing",false) and not unit.get("routing",false) and d<=reach and (not ranged or unit.kind not in STRAIGHT_FIRE or Formations.clear_shot(actor,enemy,agents))
+ # A solo hero at contact plants their feet and finishes turning before the
+ # strike. Ordinary formation and siege behaviour are left alone.
+ if positioned and unit.has("heroId") and not ranged and not defensive and not unit.get("orderedPost",false) and facing>=Strikes.HERO_AIM:
+  return
+ var ready:=positioned and facing<(Strikes.HERO_AIM if unit.has("heroId") and not ranged and not defensive and not unit.get("orderedPost",false) else 1.2 if defensive else 1.65)
  var can_attack:=Formations.attack_ready(unit,man,battle,ready)
  man.fatigue=clampf(float(man.get("fatigue",0))+(0.22 if can_attack else -0.3)*dt,0,100)
  if can_attack:
@@ -283,6 +289,12 @@ func move_fighter(actor: Dictionary,agents: Array,squads: Array,battle: Dictiona
 
 func attack(actor: Dictionary,enemy: Variant,battle: Dictionary,stats: Dictionary,_dt: float,technology: Variant,ranged: bool,distance: float,reach: float,target: Dictionary,structure: Variant=null) -> void:
  var unit: Dictionary=actor.u;var man: Dictionary=actor.m
+ Strikes.lock_angle(man,target,float(battle.elapsed),ranged)
+ man.strikeWeaponV1=man.get("weapon")
+ man.strikeHeavyV1=0
+ if unit.has("heroId") and not ranged and structure==null and enemy!=null:
+  man.heroMeleeCountV1=int(man.get("heroMeleeCountV1",0))+1
+  man.strikeHeavyV1=Strikes.heavy_number(int(man.heroMeleeCountV1))
  if not ranged and structure==null:man.lastMeleeDistance=distance;man.lastMeleeReach=reach
  if unit.get("formation")=="volley":man.lastVolley=unit.volleyNumber
  var tech:=0.0
@@ -304,7 +316,7 @@ func attack(actor: Dictionary,enemy: Variant,battle: Dictionary,stats: Dictionar
    man.attackTime=battle.elapsed;man.shot={"x":man.x,"z":man.z,"toX":float(target.x)+2,"toZ":float(target.z)+2};unit.shot=man.shot;unit.attackTime=battle.elapsed;man.cool=(2.8 if unit.kind in SIEGE else 1.8)/float(stats.attackSpeed);return
  elif Tactics.is_bow(unit):amount*=0.6 if unit.kind in SWORDS else 0.35
  if structure==null and enemy!=null:
-  amount=Tactics.tactical_damage(actor,enemy,amount,projectile)
+  amount=Tactics.tactical_damage(actor,enemy,amount,projectile)*Strikes.damage_factor(int(man.strikeHeavyV1))
   var reduction: float={"heavy_cavalry":0.75,"knight":0.8,"man_at_arms":0.83,"halberdier":0.92}.get(enemy.u.kind,1.0)
   amount*=reduction+(1-reduction)*(0.5 if unit.kind=="crossbowman" else 0.0)
   var role:=Contact.troop_role(enemy.u.kind)
@@ -319,5 +331,5 @@ func attack(actor: Dictionary,enemy: Variant,battle: Dictionary,stats: Dictionar
   elif not battle.get("siegeProtected",false):structure.hp=maxf(0,before-amount)
   var hit:=before-float(structure.hp);unit.damageDealt=float(unit.get("damageDealt",0))+hit;man.damageDealt=float(man.get("damageDealt",0))+hit;man.attackTime=battle.elapsed;unit.attackTime=battle.elapsed
  var reload:=2.4 if unit.kind=="dragoon" else 2.1 if unit.kind=="cuirassier" else 1.9 if unit.kind=="crossbowman" else 2.8 if unit.kind in SIEGE else 1.45 if unit.kind=="heavy_cavalry" else 1.2
- man.cool=reload*(1+float(man.fatigue)*0.003)/float(stats.attackSpeed)
+ man.cool=reload*(1+float(man.fatigue)*0.003)/float(stats.attackSpeed)+Strikes.recovery(int(man.strikeHeavyV1))
 

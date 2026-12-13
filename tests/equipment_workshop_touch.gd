@@ -40,14 +40,25 @@ func run() -> void:
 		var start:=d.preview.distance
 		await click(d,d.find_child("Inspect",true,false))
 		check(d.preview.distance<start,"Inspect button")
+		await click(d,d.find_child("InspectLegs",true,false))
+		check(d.preview.equipment_legs,"Inspect leg guards")
 		await click(d,d.find_child("FitFigure",true,false))
-		check(is_equal_approx(d.preview.distance,start),"Fit button")
+		check(not d.preview.equipment_legs and is_equal_approx(d.preview.distance,start),"Fit button")
 		var scroll:=d.controls.get_parent() as ScrollContainer
 		if size.x<600:
-			var area:=scroll.get_global_rect()
-			await swipe(Vector2(area.end.x-40,area.end.y-18)+Vector2(d.position),Vector2(0,-18))
-			check(scroll.scroll_vertical>0,"Swipe scrolls the controls")
+			var die: Button=d.piece_buttons.body
+			scroll.ensure_control_visible(die)
+			await process_frame
+			var initial:=scroll.scroll_vertical
+			await swipe(die.get_global_rect().get_center()+Vector2(d.position),Vector2(0,-18))
+			check(scroll.scroll_vertical>initial and d.draft.is_empty(),"Swiping across a die scrolls without rolling")
 			for i in 12:await process_frame
+		scroll.ensure_control_visible(d.pickers.head)
+		await process_frame
+		await click(d,d.pickers.head)
+		check(d.pickers.head.get_popup().visible,"Tap opens the headwear picker")
+		d.pickers.head.get_popup().hide()
+		await process_frame
 		scroll.ensure_control_visible(d.keep_cuts)
 		scroll.scroll_vertical=0
 		await process_frame
@@ -55,11 +66,18 @@ func run() -> void:
 		check(d.keep_cuts.button_pressed,"Toggle cosmetics")
 		await click(d,d.find_child("Generate",true,false))
 		check(d.draft.has("armour_mark") and not d.draft.has("body"),"Free cosmetic generation")
-		var button:=d.find_child("shield_mark_sun",true,false) as Button
+		var before:=d.draft.duplicate()
+		var leg_roll: Button=d.piece_buttons.legs
+		scroll.ensure_control_visible(leg_roll)
+		await process_frame
+		await click(d,leg_roll)
+		check(d.draft.legs!=before.legs and d.draft.armour_mark==before.armour_mark,"Tap rolls just the leg guards")
+		var mark: String="sun" if d.draft.armour_mark!="sun" else "wing"
+		var button:=d.find_child("shield_mark_"+mark,true,false) as Button
 		scroll.ensure_control_visible(button)
 		await process_frame
 		await click(d,button)
-		check(d.draft.get("shield_mark","")=="sun" and button.button_pressed,"Override shield ornament")
+		check(d.draft.get("shield_mark","")==mark and button.button_pressed,"Override shield ornament")
 		scroll.ensure_control_visible(d.undo_button)
 		await process_frame
 		await click(d,d.undo_button)

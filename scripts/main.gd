@@ -7,6 +7,12 @@ const Movement = preload("res://scripts/world_movement.gd")
 const Naval = preload("res://scripts/naval_rules.gd")
 const WorldGenerator = preload("res://scripts/tectonic_world.gd")
 const Coastal = preload("res://scripts/coastal_starts.gd")
+const HeroCampaign=preload("res://scripts/hero_campaign.gd")
+const HeroQuests=preload("res://scripts/hero_quests.gd")
+const HeroQuestWindow=preload("res://scripts/hero_quest_window.gd")
+const HeroQuestView=preload("res://scripts/hero_quest_view.gd")
+const HeroLedger=preload("res://scripts/hero_ledger.gd")
+const Heroes=preload("res://scripts/roaming_heroes.gd")
 const TownNotices=preload("res://scripts/town_notice_board.gd")
 const ShorePlacement = preload("res://scripts/coastal_placement.gd")
 const Geography = preload("res://scripts/world_geography.gd")
@@ -148,6 +154,11 @@ var merchant_land_regions:=PackedInt32Array()
 var merchant_route_revision:=Vector2i(-1,-1)
 var raid_root: Node3D
 var raid_markers: Dictionary={}
+var hero_markers: Dictionary={}
+var hero_ledger: Window
+var hero_commissions: Window
+var hero_commission_city:=-1
+var next_quest_refresh:=0.0
 var landmark_root: Node3D
 var landmark_markers: Dictionary={}
 var landmark_stamp: String=""
@@ -1654,6 +1665,7 @@ func update_merchant_markers() -> void:
 		if not active.has(key):merchant_markers[key].queue_free();merchant_markers.erase(key)
 
 func update_raid_markers() -> void:
+	update_hero_commission_views()
 	if raid_root==null:return
 	raid_root.visible=not detail_mode
 	if detail_mode:return
@@ -1672,6 +1684,107 @@ func update_raid_markers() -> void:
 		WorldMarkerModels.animate(icon,elapsed,true)
 	for key in raid_markers.keys():
 		if not active.has(key):raid_markers[key].queue_free();raid_markers.erase(key)
+
+	update_hero_markers()
+
+func open_hero_ledger() -> void:
+	if not city_created or active_city_index<0 or active_city_index>=game.cities.size():return
+	if is_instance_valid(hero_ledger):hero_ledger.grab_focus();return
+	hero_ledger=HeroLedger.new()
+	add_child(hero_ledger)
+	hero_ledger.open(self,game.cities[active_city_index])
+
+func open_hero_commissions(city_id: int = -1) -> void:
+	if not city_created:return
+	if city_id<0 and active_city_index>=0 and active_city_index<game.cities.size():
+		city_id=int(game.cities[active_city_index].id)
+	if is_instance_valid(hero_ledger):hero_ledger.hide()
+	hero_commission_city=city_id
+	if is_instance_valid(hero_commissions):
+		hero_commissions.queue_free()
+	hero_commissions=HeroQuestWindow.new()
+	add_child(hero_commissions)
+	hero_commissions.jump_to.connect(focus_hero_commission)
+	hero_commissions.aid_requested.connect(give_hero_commission_aid)
+	hero_commissions.dismissed.connect(func():if is_instance_valid(hero_ledger):hero_ledger.show())
+	hero_commissions.open(HeroQuests.public_rows(game),city_id)
+
+func give_hero_commission_aid(quest_id: int) -> void:
+	var q:=HeroQuests.quest(game,quest_id)
+	if q.is_empty():return
+	update_status(HeroQuests.help(game,quest_id,int(q.city)),false)
+	if is_instance_valid(hero_commissions):hero_commissions.refresh(HeroQuests.public_rows(game))
+
+func focus_hero_commission(c: int,r: int) -> void:
+	if c<0 or c>=Grid.COLS or r<0 or r>=Grid.ROWS or battle_view!=null:return
+	var key:="%d:%d"%[c,r]
+	if not reveal_all and not game.explored[0].has(key):
+		update_status("See koht pole veel sinu kaardil avastatud.",false);return
+	if detail_mode:toggle_detail()
+	selected=Vector2i(c,r)
+	camera_target=cell_position(selected)+Vector3(1.,0.,1.)
+	zoom=clampf(zoom,10.,22.)
+	update_camera()
+	if is_instance_valid(hero_commissions):hero_commissions.hide()
+	open_selected_tile()
+
+func update_hero_commission_views() -> void:
+	if is_instance_valid(hero_commissions) and hero_commissions.visible and elapsed>=next_quest_refresh:
+		next_quest_refresh=elapsed+1.6
+		hero_commissions.refresh(HeroQuests.public_rows(game))
+	if detail_mode and battle_view==null and is_instance_valid(detail_root):
+		HeroQuestView.track_detail(detail_root,game,selected if detail_inspection else player,float(game.get("time",0.0)),elapsed,detail_rendered_height)
+
+func update_hero_markers() -> void:
+	var visible_heroes: Dictionary={}
+	for hero: Dictionary in Heroes.heroes(game):
+		var tile := Vector2i(int(hero.c),int(hero.r))
+		var moving: bool = not hero.path.is_empty()
+		var p := cell_position(tile)
+		var heading := 0.0
+		if moving:
+			var step: Dictionary = hero.path[0]
+			var next := cell_position(Vector2i(int(step.c),int(step.r)))
+			var direction := next-p
+			heading = atan2(direction.x,direction.z)
+			p = p.lerp(next,clampf(float(hero.progress)/maxf(0.01,Heroes.segment_seconds(hero,step)),0,1))
+		var fog_key := "%d:%d" % [roundi(p.x/CELL_SIZE+Grid.COLS/2.0),roundi(p.z/CELL_SIZE+Grid.ROWS/2.0)]
+		if not reveal_all and not game.explored[0].has(fog_key):continue
+		var key := str(hero.id)
+		visible_heroes[key]=true
+		var art_stamp:=str([hero.get("age",-1),hero.get("style",""),hero.get("authoredKit",{}),hero.get("carapaceArmourV1",{})])
+		if is_instance_valid(hero_markers.get(key)) and hero_markers[key].get_meta("hero_art_stamp","")!=art_stamp:
+			hero_markers[key].queue_free()
+			hero_markers.erase(key)
+		if not is_instance_valid(hero_markers.get(key)):
+			var node := Node3D.new()
+			node.set_meta("hero_art_stamp",art_stamp)
+			WorldMarkerModels.add_hero(node,HeroCampaign.look(game,hero),HeroCampaign.age_for(game,hero),int(hero.id))
+			var caption := Label3D.new()
+			caption.name="HeroCaption"
+			caption.text="%s · %d" % [str(hero.name),int(hero.get("level",1))]
+			caption.position.y=0.82
+			caption.pixel_size=0.018
+			caption.font_size=29
+			caption.modulate=Color("f7db97")
+			caption.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+			node.add_child(caption)
+			raid_root.add_child(node)
+			hero_markers[key]=node
+		var icon: Node3D=hero_markers[key]
+		var label:=icon.find_child("HeroCaption",false,false) as Label3D
+		if label!=null:
+			label.text="%s · %d" % [str(hero.name),int(hero.get("level",1))]
+		p+=Vector3(1.4,0,1.4)
+		p.y=world_marker_height(p)
+		icon.position=p
+		var commission:=HeroQuests.quest(game,int(hero.get("questId",-1)))
+		icon.rotation.y=float(commission.get("actionHeading",heading)) if not moving and commission.get("status")=="work" else heading
+		HeroQuestView.animate(icon,elapsed,moving,commission,float(game.get("time",0.0)))
+	for key in hero_markers.keys():
+		if not visible_heroes.has(key):
+			if is_instance_valid(hero_markers[key]):hero_markers[key].queue_free()
+			hero_markers.erase(key)
 
 func update_army_markers() -> void:
 	if army_root==null:return
@@ -3249,6 +3362,7 @@ func _process(delta: float) -> void:
 				var terrain_cache:Dictionary={}
 				preload("res://scripts/city_properties.gd").refresh_civic_enclosure(game,capital,func(x,z):return ai_defense_terrain(capital,x,z,terrain_cache).kind)
 				break
+	Heroes.tick(game,delta,peace,merchant_land_path,army_can_traverse,grid,Grid.COLS)
 	for message in Raids.tick(game,delta,peace):
 		TownNotices.world_message(game,message)
 		update_status(message.text)
@@ -4992,7 +5106,11 @@ func open_kit_workshop() -> void:
 		if spec.is_empty():city.equipmentPatterns.erase(kind)
 		else:city.equipmentPatterns[kind]=spec
 		refresh_recruitment_info())
-	workshop.open(kind,int(city.team),str(issue_select.get_selected_metadata()),str(grade_select.get_selected_metadata()),city.get("equipmentPatterns",{}).get(kind,{}),Economy.tempo_factor(game))
+	workshop.design_book_selected.connect(func(designs: Array[Dictionary]):
+		if designs.is_empty():city.erase("equipmentDesignBook")
+		else:city.equipmentDesignBook=designs)
+	var library: Variant=city.get("equipmentDesignBook",[])
+	workshop.open(kind,int(city.team),str(issue_select.get_selected_metadata()),str(grade_select.get_selected_metadata()),city.get("equipmentPatterns",{}).get(kind,{}),Economy.tempo_factor(game),library if library is Array else [])
 
 func refresh_recruitment_info() -> void:
 	if not city_created or unit_select.item_count==0:return
@@ -6903,9 +7021,14 @@ func apply_field_battle_result(battle: Dictionary) -> void:
 			break
 	BattleField.apply_retreats(game,battle,func(_team,p):return army_can_traverse(p),merchant_land_path)
 	var awards:=ArmyExperience.reward_battle_experience(game,battle)
+	var hero_awards:=HeroCampaign.settle_battle(game,battle)
 	BattleResolution.remember(game,battle);battle.applied=true
 	refresh_army_options();update_army_markers()
 	if not awards.is_empty():update_status("Lahing lõppes ja vägede kogemus uuendati.")
+	for reward: Dictionary in hero_awards:
+		if reward.get("injured",false):update_status("%s sai haavata ja taastub." % reward.name)
+		elif reward.get("levelUp",false):update_status("%s sai %d XP ja jõudis tasemele %d." % [reward.name,reward.earned,reward.level])
+		else:update_status("%s sai lahingust %d XP." % [reward.name,reward.earned])
 
 func select_after_city_loss(lost: Dictionary) -> void:
 	if city_created and int(game.cities[active_city_index].team)==0:return

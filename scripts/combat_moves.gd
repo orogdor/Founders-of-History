@@ -1,4 +1,5 @@
 extends RefCounted
+const Strikes=preload("res://scripts/battle_strikes.gd")
 ## Relvatüüpide võitlusliigutused: igal relvatüübil 3 rünnakut ja 2 kaitset (ainult välimus).
 ##
 ## Liigutused kirjeldatakse võtmeasenditena (luu -> Euleri nurgad kraadides, YXZ, luu enda
@@ -369,7 +370,7 @@ static func clip(family: String,action: String,number: int) -> String:
 ## Vibu: nool on vinnas tõmbe algusest vabastuseni (sekundites rünnaku alguse suhtes).
 const NOCK_WINDOWS:={1:[0.1,0.53],2:[0.06,0.29],3:[0.12,0.5]}
 ## Heiteoda: vise lahkub käest (rünnaku number -> aeg); oda ilmub tagasi klipi lõpus (uus kimbust).
-const THROW_RELEASE:={1:0.4,3:0.34}
+const THROW_RELEASE:={1:0.4,3:0.34,4:0.36}
 
 static func carry_clip(family: String) -> String:
 	return "arms/%s_carry" % family
@@ -414,9 +415,70 @@ static func attack_number(family: String,distance: float,roll: int) -> int:
 		"javelin":return 2 if close else [1,3][posmod(roll,2)]
 	return 1+posmod(roll,3)
 
+## In a hybrid loadout the contact and projectile pools are disjoint.
+## Distance alone is not reliable: a point-blank shot can still be ranged.
+const HYBRID:=["javelin","bow","crossbow","gun","sling"]
+const FLASH_AT:={1:.42,2:.46,4:.34}
+static func attack_pool(family: String,ranged: bool) -> Array:
+	if family=="javelin":return [1,3,4] if ranged else [2,5,6]
+	if family in ["crossbow","gun"]:return [1,2,4] if ranged else [3,5,6]
+	if family in ["bow","sling"]:return [1,2,3] if ranged else [4,5,6]
+	return [1,2,3]
+
+## New per-mode variants augment the original three weapon-specific clips.
+static func extra_attack(family: String,number: int) -> Array:
+	if number==4 and family=="javelin":
+		return [[.16,{"legs":"crouch","C":Vector3(10,-41,0),"UR":Vector3(-32,-12,-29),"FR":Vector3(-75,0,0)}],
+			[.36,{"legs":"deep","B":Vector3(14,0,0),"C":Vector3(7,28,0),"UR":Vector3(-132,18,-5),"FR":Vector3(-7,0,0),"HR":Vector3(51,0,0)}],
+			[.50,{"UR":Vector3(-60,12,-7),"FR":Vector3(-12,0,0)}]]
+	if number==4 and family in ["crossbow","gun"]:
+		return [[.12,{"legs":"side","C":Vector3(7,-14,0),"H":Vector3(0,12,0),"aim":[Vector3(-.12,.15,.25),Vector3(0,.01,1)]}],
+			[.30,{"legs":"ready","aim":[Vector3(-.14,.20,.31),Vector3(0,.01,1)]}],
+			[.37,{"C":Vector3(-7,-12,0),"aim":[Vector3(-.14,.22,.21),Vector3(0,.11,1)]}],
+			[.52,{"C":Vector3(0,-8,0),"aim":null}]]
+	var pose_a:={"legs":"back","C":Vector3(0,-38,0),"H":Vector3(0,22,0),"UR":Vector3(-55,-20,-26),"FR":Vector3(-90,0,0)}
+	var hit_a:={"legs":"side","B":Vector3(8,0,0),"C":Vector3(5,34,0),"H":Vector3(0,-20,0),"UR":Vector3(-78,35,-8),"FR":Vector3(-22,0,0)}
+	var pose_b:={"legs":"ready","C":Vector3(-7,12,0),"H":Vector3(4,-10,0),"UR":Vector3(-130,18,-10),"FR":Vector3(-58,0,0)}
+	var hit_b:={"legs":"deep","B":Vector3(14,0,0),"C":Vector3(18,0,0),"H":Vector3(-9,0,0),"UR":Vector3(-70,-9,-5),"FR":Vector3(-26,0,0)}
+	if number==4:
+		return [[.17,{"legs":"ready","C":Vector3(1,-23,0),"UR":Vector3(-30,0,-13),"FR":Vector3(-98,0,0)}],
+			[.32,{"legs":"lunge","B":Vector3(9,0,0),"C":Vector3(3,22,0),"UR":Vector3(-88,0,-5),"FR":Vector3(-12,0,0)}],[.47,{"FR":Vector3(-32,0,0)}]]
+	if family in ["gun","crossbow","bow"]:
+		pose_a.UL=Vector3(-55,-20,-18);pose_a.FL=Vector3(-75,0,0)
+		hit_a.UL=Vector3(-82,32,-10);hit_a.FL=Vector3(-25,0,0)
+		pose_b.UL=Vector3(-110,12,-16);pose_b.FL=Vector3(-55,0,0)
+		hit_b.UL=Vector3(-74,-9,-14);hit_b.FL=Vector3(-16,0,0)
+	return [[.22,pose_a],[.39,hit_a],[.54,{"FR":Vector3(-31,0,0)}]] if number==5 else [[.24,pose_b],[.41,hit_b],[.55,{"FR":Vector3(-45,0,0)}]]
+
+## Champion poses: high crush, driving diagonal, rising blow. Wider body
+## action and longer follow-through, while the head keeps the target in view.
+static func heavy_pose(family: String,number: int) -> Array:
+	var long_weapon:=family in ["spear","pike","polearm","lance","javelin"]
+	var wind: Dictionary;var hit: Dictionary;var release: Dictionary
+	match number:
+		1:
+			wind={"legs":"back","B":Vector3(-11,0,0),"C":Vector3(-12,-19,0),"H":Vector3(12,15,0),"UR":Vector3(-164,-12,-14),"FR":Vector3(-47,0,0),"HR":Vector3(5,0,0)}
+			hit={"legs":"deep","B":Vector3(14,0,0),"C":Vector3(15,13,0),"H":Vector3(-15,-10,0),"UR":Vector3(-86,4,-7),"FR":Vector3(-16,0,0),"HR":Vector3(18,0,0)}
+			release={"C":Vector3(12,9,0),"UR":Vector3(-62,7,-4),"FR":Vector3(-20,0,0)}
+		2:
+			wind={"legs":"side","B":Vector3(-4,-12,0),"C":Vector3(0,-42,0),"H":Vector3(0,39,0),"UR":Vector3(-110,-37,-21),"FR":Vector3(-55,0,0),"HR":Vector3(-12,32,0)}
+			hit={"legs":"lunge","B":Vector3(13,11,0),"C":Vector3(10,32,0),"H":Vector3(-12,-32,0),"UR":Vector3(-77,28,-5),"FR":Vector3(-10,0,0),"HR":Vector3(-7,22,0)}
+			release={"C":Vector3(8,32,0),"UR":Vector3(-60,49,-2),"FR":Vector3(-28,0,0)}
+		_:
+			wind={"legs":"crouch","B":Vector3(12,7,0),"C":Vector3(9,36,0),"H":Vector3(-11,-35,0),"UR":Vector3(-19,33,-13),"FR":Vector3(-60,0,0),"HR":Vector3(22,-30,0)}
+			hit={"legs":"lunge","B":Vector3(0,-11,0),"C":Vector3(-8,-27,0),"H":Vector3(9,26,0),"UR":Vector3(-126,-17,-5),"FR":Vector3(-18,0,0),"HR":Vector3(-16,-21,0)}
+			release={"B":Vector3(-3,-8,0),"UR":Vector3(-143,-25,-12),"FR":Vector3(-37,0,0)}
+	if long_weapon:
+		wind.UR=Vector3(-90,-19,-12) if number==1 else wind.UR
+		wind.HR=Vector3(35,0,0)
+		hit.HR=Vector3(42 if number==1 else 17,0,0)
+	wind.merge(SHIELD_UP)
+	hit.merge({"UL":Vector3(-70,6,9),"FL":Vector3(-53,0,0)})
+	return [[.27,wind],[.46,hit],[.60,release],[.76,{"C":Vector3(4,4,0),"H":Vector3(0,-3,0),"FR":Vector3(-45,0,0)}]]
+
 ## Lisab sõduri AnimationPlayerisse relvaliigutuste teegi (luustikul, mille kaudu relv liigub).
 ## families: ainult selle sõduri relvade liigutused (küpsetatakse üks kord iga luustiku kohta).
-static func install(model: Node3D,skeleton: Skeleton3D,mounted: bool,families: Array=[]) -> AnimationPlayer:
+static func install(model: Node3D,skeleton: Skeleton3D,mounted: bool,families: Array=[],champion:=false) -> AnimationPlayer:
 	var player:=own_player(model)
 	if player==null:
 		player=AnimationPlayer.new();player.name="ArsenalPlayer";model.add_child(player)
@@ -426,9 +488,9 @@ static func install(model: Node3D,skeleton: Skeleton3D,mounted: bool,families: A
 	var path:=str(root.get_path_to(skeleton))
 	if families.is_empty():families=FAMILIES.keys()
 	var wanted:=families.duplicate();wanted.sort()
-	var key:="%s|%s|%s" % [signature(skeleton,path,mounted),",".join(wanted),skeleton.get_bone_count()]
+	var key:="%s|%s|%s|%s" % [signature(skeleton,path,mounted),",".join(wanted),skeleton.get_bone_count(),champion]
 	if not libraries.has(key):
-		libraries[key]=build_library(skeleton,path,mounted,wanted)
+		libraries[key]=build_library(skeleton,path,mounted,wanted,champion)
 		if not mounted and player.has_animation("walk"):add_carry(libraries[key],player.get_animation("walk"),skeleton,path,wanted)
 	if not player.has_animation_library("arms"):player.add_animation_library("arms",libraries[key])
 	model.set_meta("arsenal_player",player)
@@ -453,7 +515,7 @@ static func signature(skeleton: Skeleton3D,path: String,mounted: bool) -> String
 			if bone>=0:parts.append(name+str(skeleton.get_bone_rest(bone).origin.snapped(Vector3.ONE*0.001)));break
 	return "|".join(parts)
 
-static func build_library(skeleton: Skeleton3D,path: String,mounted: bool,families: Array) -> AnimationLibrary:
+static func build_library(skeleton: Skeleton3D,path: String,mounted: bool,families: Array,champion:=false) -> AnimationLibrary:
 	var library:=AnimationLibrary.new()
 	var sig:=signature(skeleton,path,mounted)
 	for family in families:
@@ -462,8 +524,22 @@ static func build_library(skeleton: Skeleton3D,path: String,mounted: bool,famili
 			var list: Array=FAMILIES[family].get(action,[])
 			for i in list.size():
 				var name:="%s_%s_%d" % [family,action,i+1]
-				if not baked.has(sig+name):baked[sig+name]=bake(skeleton,path,family,list[i],length(action,family),mounted)
+				if not baked.has(sig+name):
+					var settle: bool=not mounted and action=="attack" and family in ["axe","mace","sword"]
+					baked[sig+name]=bake(skeleton,path,family,list[i],length(action,family),mounted,{},settle)
 				library.add_animation(name,baked[sig+name])
+		if family in HYBRID:
+			for n in range(4,7):
+				var extra_name:="%s_attack_%d" % [family,n]
+				if not baked.has(sig+extra_name):
+					baked[sig+extra_name]=bake(skeleton,path,family,extra_attack(family,n),ATTACK_LENGTH,mounted)
+				library.add_animation(extra_name,baked[sig+extra_name])
+		if champion and not mounted:
+			for n in range(1,4):
+				var heavy_name:="%s_power_%d" % [family,n]
+				if not baked.has(sig+heavy_name):
+					baked[sig+heavy_name]=bake(skeleton,path,family,heavy_pose(family,n),Strikes.HEAVY_DURATION,false)
+				library.add_animation(heavy_name,baked[sig+heavy_name])
 		var ready:="%s_ready" % family
 		if not baked.has(sig+ready):
 			var base:=stance(family)
@@ -587,14 +663,23 @@ static func stance(family: String) -> Dictionary:
 	base=resolve(base,{"legs":"stand"})
 	return resolve(base,FAMILIES[family].stance)
 
-static func bake(skeleton: Skeleton3D,path: String,family: String,keys: Array,duration: float,mounted: bool,base: Dictionary={}) -> Animation:
+static func bake(skeleton: Skeleton3D,path: String,family: String,keys: Array,duration: float,mounted: bool,base: Dictionary={},settle:=false) -> Animation:
 	var arm_rig:=rig_of(skeleton)
 	var first:=stance(family) if base.is_empty() else base
 	var start:=solve(first,arm_rig)
 	var poses: Array=[[0.0,start]]
 	var current:=first
 	for key in keys:
-		current=resolve(current,key[1]);poses.append([float(key[0]),solve(current,arm_rig)])
+		current=resolve(current,key[1])
+		# A duplicated impact key used to freeze the whole pose for 3–5
+		# frames. Let the upper body settle into recovery during that hold.
+		# Feet, contact key, length, simulation timing and endpoints stay put.
+		if settle and (key[1] as Dictionary).is_empty():
+			current=current.duplicate()
+			for part in ["B","C","H","UR","FR","HR"]:
+				var amount:=.21 if part in ["B","C","H"] else .13
+				current[part]=Vector3(current.get(part,Vector3.ZERO)).lerp(start.get(part,Vector3.ZERO),amount)
+		poses.append([float(key[0]),solve(current,arm_rig)])
 	poses.append([duration,start])
 	var anim:=Animation.new();anim.length=duration;anim.loop_mode=Animation.LOOP_NONE
 	var scale: float=arm_rig.scale

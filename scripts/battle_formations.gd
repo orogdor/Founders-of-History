@@ -75,7 +75,8 @@ static func update(b: Dictionary,dt: float) -> void:
    if v.team==u.team or v.get("routing",false):continue
    foes.append(v);var d:=dist(u,v)
    if d<nearest_distance:nearest_distance=d;nearest=v
-  if not u.get("formationManual",false) and not u.get("routing",false) and not u.get("manualOrder",false):
+  # A single hero should not automatically brace as a whole formation.
+  if not u.has("heroId") and not u.get("formationManual",false) and not u.get("routing",false) and not u.get("manualOrder",false):
    var desired: String="line";var choices:=options(u)
    if nearest!=null:
     var nearby_ranged:=false;var nearby_spear:=false

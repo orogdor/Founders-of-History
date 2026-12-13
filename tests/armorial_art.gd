@@ -152,9 +152,10 @@ func squad() -> void:
 	view.animation_clock=1.
 	var man:={"id":1,"hp":100,"x":1.,"z":2.}
 	var key:="0:1"
-	while Arsenal.pick("infantry",Humans.stable_hash(key)).melee!="gladius":
-		man.id+=1
+	for i in range(1,17):
+		man.id=i
 		key="0:"+str(man.id)
+		if Arsenal.pick("infantry",Humans.stable_hash(key)).melee=="gladius":break
 	var kit:={"shield":"kite","shield_mark":"knot","sword":"sun"}
 	var unit:={"kind":"infantry","team":0,"hp":100,"formation":"shield_wall","x":1.,"z":2.,"source":0,"men":[man],"kitPattern":kit}
 	view.battle={"squads":[unit],"elapsed":0.}
@@ -165,6 +166,24 @@ func squad() -> void:
 	check(board!=null and board.mesh==Shields.mesh_for("kite"),"squad passes shape once")
 	check(board!=null and board.material_override==Shields.paint("infantry",0,kit),"squad passes tint and motif")
 	check(model.get_meta("arsenal_sword_style","")=="sun","squad passes blade finish")
+	var fitted:=model.find_child("FittedShield",true,false) as MeshInstance3D
+	check(fitted!=null and fitted.mesh==board.mesh and fitted.material_override==board.material_override,"fitted board shares shape and paint")
+	check(fitted!=null and fitted.visibility_range_end==board.visibility_range_begin and board.visibility_range_begin==Humans.SOLDIER_DETAIL_DISTANCE,"single board at either LOD")
+	if fitted!=null:
+		var rig: Variant=model.get_meta("soldier_rig")
+		var grip: Node3D=rig.grip_frame("hand_L")
+		var sk: Skeleton3D=rig.skeleton
+		var animation: AnimationPlayer=model.get_meta("arsenal_player")
+		for clip in ["arms/sword_hold_wall","idle","walk"]:
+			animation.play(clip,0.)
+			animation.pause()
+			animation.seek(.36,true)
+			model.set_meta("soldier_anim","combat" if clip.begins_with("arms/") else clip)
+			Humans.follow_soldier(model,.016)
+			await process_frame
+			var hand:=sk.get_bone_global_pose(sk.find_bone(rig.bone_name("hand_L")))*grip.position
+			check(hand.distance_to(fitted.transform*Vector3(.088,.025,-.121))<.001,"hand in loop: "+clip)
+		grip.free()
 	var effects:=Effects.new()
 	Arsenal.drop(model,effects)
 	Arsenal.drop(model,effects)
@@ -176,7 +195,7 @@ func run() -> void:
 	art()
 	await fitted_preview()
 	battle_props()
-	squad()
+	await squad()
 	await process_frame
 	print("Armorial art: ",checks," checks, ",bad," failures")
 	quit(0 if bad==0 else 1)

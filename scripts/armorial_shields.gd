@@ -83,6 +83,45 @@ static func replace(model: Node3D,skeleton: Skeleton3D,kind: String,team: int,sp
 	board.transform=Transform3D(Basis(tangent,normal.cross(tangent),normal),Vector3(.106,-.303,-.067))
 	if kind in ["javelinman","bronze_axeman"]:board.scale*=.91
 
+## The detailed body has its own shoulders, elbows and shorter reach.
+## Use its *actual* left palm. The chest frame keeps the painted face upright
+## while the wrist rolls through idle, walking and the raised-wall pose.
+static func attach_near(model: Node3D,rig: Variant,detail_distance: float) -> void:
+	var far:=model.find_child("ArmorialShield",true,false) as MeshInstance3D
+	if far==null or not rig.index.has("hand_L") or not rig.index.has("chest"):return
+	var sk: Skeleton3D=rig.skeleton
+	var grip: Node3D=rig.grip_frame("hand_L")
+	var torso: Node3D=rig.prop_frame("chest")
+	var fitted:=FittedShield.new()
+	fitted.name="FittedShield"
+	fitted.mesh=far.mesh
+	fitted.material_override=far.material_override
+	fitted.hand=rig.index.hand_L
+	fitted.chest=rig.index.chest
+	fitted.palm=grip.position
+	fitted.mount=torso.basis.scaled(far.scale/1.66)*Basis(Vector3.UP,.085)
+	grip.free();torso.free()
+	far.visibility_range_begin=detail_distance
+	far.visibility_range_begin_margin=3.
+	fitted.visibility_range_end=detail_distance
+	fitted.visibility_range_end_margin=3.
+	sk.add_child(fitted)
+	sk.skeleton_updated.connect(fitted.follow)
+	fitted.follow()
+
+class FittedShield extends MeshInstance3D:
+	var hand: int
+	var chest: int
+	var palm: Vector3
+	var mount: Basis
+
+	func follow() -> void:
+		var sk:=get_parent() as Skeleton3D
+		var b:=sk.get_bone_global_pose(chest).basis*mount
+		var center:=sk.get_bone_global_pose(hand)*palm
+		# Center of the right-hand loop, as seen from the painted front.
+		transform=Transform3D(b,center-b*Vector3(.088,.025,-.121))
+
 static func strip_board(gear: MeshInstance3D,skeleton: Skeleton3D,bone: int) -> ArrayMesh:
 	var skin:=gear.skin
 	var bind:=-1

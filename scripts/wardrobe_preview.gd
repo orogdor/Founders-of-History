@@ -6,9 +6,13 @@ var dragging:=false
 var distance:=3.95
 var fingers: Dictionary={}
 var equipment_stage := false
+var equipment_legs := false
+var forge_height := -1.
+var forge_pitch := .17
 var display_world: Node3D
 var display_environment: Environment
 var key_light: DirectionalLight3D
+var rim_light: DirectionalLight3D
 var plinth: MeshInstance3D
 
 func _ready() -> void:
@@ -78,6 +82,7 @@ func _apply_equipment_stage() -> void:
 	rim.light_color=Color("b1d6e5")
 	rim.light_energy=.48
 	display_world.add_child(rim)
+	rim_light=rim
 	var base:=plinth.mesh as CylinderMesh
 	base.top_radius=.93
 	base.bottom_radius=.99
@@ -98,10 +103,40 @@ func _apply_equipment_stage() -> void:
 	step.position.y=-.13
 	display_world.add_child(step)
 
+func set_equipment_light(mode: String) -> void:
+	if not equipment_stage or not is_instance_valid(rim_light):return
+	match mode:
+		"day":
+			display_environment.background_color=Color("4a5a58")
+			display_environment.ambient_light_color=Color("c4d2d7")
+			display_environment.ambient_light_energy=.55
+			key_light.rotation_degrees=Vector3(-54,-33,0)
+			key_light.light_color=Color("fff1d2")
+			key_light.light_energy=.87
+			rim_light.light_color=Color("b1d6e5");rim_light.light_energy=.25
+		"dusk":
+			display_environment.background_color=Color("312d38")
+			display_environment.ambient_light_color=Color("aeb8d0")
+			display_environment.ambient_light_energy=.42
+			key_light.rotation_degrees=Vector3(-20,-48,0)
+			key_light.light_color=Color("ffbf87")
+			key_light.light_energy=.76
+			rim_light.light_color=Color("8aaed8");rim_light.light_energy=.57
+		_:
+			display_environment.background_color=Color("202e32")
+			display_environment.ambient_light_color=Color("bec7ca")
+			display_environment.ambient_light_energy=.49
+			key_light.rotation_degrees=Vector3(-36,-30,0)
+			key_light.light_color=Color("ffead5")
+			key_light.light_energy=.78
+			rim_light.light_color=Color("b1d6e5");rim_light.light_energy=.48
+
 func frame() -> void:
 	var zoom:=inverse_lerp(1.65,4.0,clampf(distance,1.65,4.0))
 	var height:=lerpf(1.51,1.04 if equipment_stage else .94,zoom)
-	camera.position=Vector3(0,height+.17,distance)
+	if equipment_stage and equipment_legs:height=lerpf(.33,1.04,zoom)
+	if forge_height>=0.:height=forge_height
+	camera.position=Vector3(0,height+forge_pitch,distance)
 	camera.look_at(Vector3(0,height,0))
 
 func _gui_input(event: InputEvent) -> void:
