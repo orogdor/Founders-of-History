@@ -293,7 +293,34 @@ static func wall_plan(buildings: Array,seed: int,options: Dictionary={}) -> Dict
  return {"version":167,"slots":slots,"gateOpenings":2,"rx":rx,"rz":rz,"shape":"rectangular-wooden-palisade","nextIndex":0,"constructed":0,"blocked":0,"seed":seed}
 
 # Unbuilt long spans in rectangular surveys use the same paid sections as drawn walls.
+# Close the hall and the built-up core before surveying the expensive
+# outer circuit. A dry compact option still uses normal placement, payment,
+# material delivery, builders and physical breach checks.
+static func capital_inner_plan(city:Dictionary,nav:LocalNavigation,ground:Callable=Callable())->Dictionary:
+ var buildings:Array=city.economy.buildings
+ var hall:Dictionary={}
+ for b:Dictionary in buildings:
+  if b.type=="hall" and not b.get("virtual",false):hall=b;break
+ if hall.is_empty():return {}
+ var center:=Vector2(float(hall.x),float(hall.z))
+ var passable:Callable=Callable()
+ if ground.is_valid():passable=func(x,z):return ground.call(city,x,z)
+ for radius:float in [16.0,20.0,24.0,28.0,32.0,36.0,40.0]:
+  var slots:Array=[]
+  for edge:float in [-radius,radius]:
+   slots.append({"type":"woodgate","x":center.x,"z":center.y+edge,"wallAngleV175":0.0})
+   for side:int in [-1,1]:
+    slots.append({"type":"palisade","x":center.x+float(side)*(radius+3.5)*0.5,"z":center.y+edge,"wallAngleV175":0.0,"palisadeSpanV167":radius-3.5})
+    slots.append({"type":"palisade","x":center.x+edge,"z":center.y+float(side)*radius*0.5,"wallAngleV175":PI/2.0,"palisadeSpanV167":radius})
+  if slots.any(func(slot):return blocked(slot,buildings,nav,passable) or deposit_blocked(slot,city.world)):continue
+  var corners:Array=[]
+  for point:Vector2 in [Vector2(-radius,-radius),Vector2(radius,-radius),Vector2(radius,radius),Vector2(-radius,radius)]:
+   corners.append({"x":center.x+point.x,"z":center.y+point.y})
+  return {"version":177,"slots":slots,"outlineV176":corners,"shape":"compact-capital-palisade","civicCapitalInnerV2":true,"gateOpenings":2,"nextIndex":0,"constructed":0}
+ return {}
+
 static func divide_rectangular_curtains(plan:Dictionary,buildings:Array)->void:
+ if plan.get("civicCapitalInnerV2",false):return
  if plan.get("shape","")!="rectangular-wooden-palisade" or plan.get("standardWallSpans",false):return
  plan.outlineV176=HistoricUrban.Layout.outline(plan)
  var sections: Array=[]
@@ -603,6 +630,9 @@ static func tick(state: Dictionary,city: Dictionary,runtime: Dictionary,rule: Ca
  if not capital_urgent and route_tower(state,city,runtime,rule,runtime_for,context_rule,global_terrain):return
  var existing:Variant=city.get("stoneDefensePlanV166")
  if existing is Dictionary and existing.get("slots",[]).is_empty():existing=null
+ if existing is Dictionary and existing.get("civicCapitalInnerV2",false) and city.get("civicWallClosedV2",false):
+  city.aiStoneDefenseStatusV166={"reason":"civic-capital-closed","at":state.time}
+  return
  # Later-founded towns may start their first curtain. Once planned, the
  # paid repair/upgrade system continues it without rebuilding timber pieces.
  if age>=5 or (age>0 and not capital_urgent and existing is Dictionary and not existing.get("slots",[]).is_empty()):return
@@ -624,6 +654,13 @@ static func tick(state: Dictionary,city: Dictionary,runtime: Dictionary,rule: Ca
  if wall.is_empty() and not existing is Dictionary:city.aiStoneDefenseStatusV166={"reason":"fortification-research-or-materials","at":state.time};return
  if defenses_pending>=2:city.aiStoneDefenseStatusV166={"reason":"construction-in-progress","at":state.time};return
  var nav:LocalNavigation=runtime.nav
+ if age==0 and CivicWatch.is_capital(state,city) and not city.get("civicWallClosedV2",false) and (not existing is Dictionary or not existing.get("civicCapitalInnerV2",false)):
+  var invested:bool=District.all_buildings(city).any(func(b):return b.type in FORTS and float(b.get("hp",0))>0.0)
+  if not invested:
+   var compact:=capital_inner_plan(city,nav,global_terrain)
+   if not compact.is_empty():
+    existing=initial_plan(compact,"palisade",age)
+    city.stoneDefensePlanV166=existing
  if not existing is Dictionary or existing.get("slots",[]).is_empty():
   var reserved:Variant=city.get("stoneDefenseReserveV168");var clear:=true
   if reserved is Dictionary and int(reserved.get("version",0))>=177 and not reserved.get("slots",[]).is_empty():
