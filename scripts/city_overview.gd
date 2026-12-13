@@ -132,7 +132,10 @@ func _ready() -> void:
  residential_button.tooltip_text="Pered saavad vabal maal oma kulul väikese kodu ehitada."
  residential_button.toggled.connect(func(enabled:bool):
   var city:Dictionary=host.game.cities[host.active_city_index]
-  if int(city.team)==0:city.residentialGrowth=enabled)
+  if int(city.team)!=0:return
+  city.residentialGrowth=enabled
+  preload("res://scripts/housing_rules.gd").withdraw_disabled_auto_plots(city)
+  refresh())
  body.add_child(residential_button)
  for option in [[private_builds,"Allow private home construction","privateHomeConstruction"],[private_extensions,"Allow private home extensions","privateHomeExtensions"]]:
   var checkbox:CheckBox=option[0]
@@ -430,7 +433,7 @@ func _process(delta: float) -> void:
 func refresh() -> void:
  if not host.city_created or host.active_city_index<0 or host.active_city_index>=host.game.cities.size():return
  var city: Dictionary=host.game.cities[host.active_city_index];var realm: Dictionary=city.economy.realms[city.team];var stock: Dictionary=realm.resources
- residential_button.set_pressed_no_signal(city.get("residentialGrowth",true))
+ residential_button.set_pressed_no_signal(preload("res://scripts/housing_rules.gd").auto_plots_allowed(city))
  residential_button.disabled=int(city.team)!=0
  private_builds.set_pressed_no_signal(city.get("privateHomeConstruction",true))
  private_extensions.set_pressed_no_signal(city.get("privateHomeExtensions",true))

@@ -132,6 +132,7 @@ var ambient_life: Node3D   # kaardi elu detailvaates (scripts/ambient_life.gd); 
 ## Kerge serva tumendus detail- ja lahinguvaates (kasutajaliidese all).
 var vignette: CanvasLayer
 var previous_autumn:=-1.0
+var previous_lighting_hour:=-1.0
 var seasonal_residents: Array[Node]=[]
 var marker: MeshInstance3D
 var other_settler_root: Node3D
@@ -489,7 +490,8 @@ func build_world(saved_world: Dictionary = {}) -> void:
 		# read the atlas and cliff geometry while the main thread builds its mesh.
 		var topology := world_river_graph.duplicate()
 		topology.erase("sample_cache")
-		topology.erase("visual_mouth_cache")
+		topology.erase("outlet_cache")
+		topology.erase("terminal_tips")
 		var sample_tile := prepare_saved_city_tile.bind(tiles, grid, world_height_samples, int(game.seed), topology, cliff_ground)
 		terrain_task = WorkerThreadPool.add_group_task(sample_tile, tiles.size(), mini(4, tiles.size()))
 	var mesh:=WorldTerrain.refine_coasts(coarse,grid,world_height_samples,colors,int(game.seed),coast,cliff_ground)
@@ -568,15 +570,12 @@ func build_environment() -> void:
 	update_daylight()
 
 func daylight_hour() -> float:
-	match graphics_daylight:
-		"day":return 12.0
-		"evening":return 17.4   # kuldne tund (päike madalal, veel üleval), mitte juba hämarik
-		"night":return 0.0
-		_:return fposmod(8.0+elapsed/60.0,24.0)
+	return LightLook.visual_hour(elapsed,graphics_daylight)
 
 func update_daylight() -> void:
 	if sunlight==null or fill_light==null or world_environment==null:return
 	var hour:=daylight_hour()
+	previous_lighting_hour=hour
 	if current_weather.is_empty():current_weather=weather_at(player)
 	var autumn:=snappedf(current_weather.autumn,.015625)
 	if autumn!=previous_autumn:
@@ -664,7 +663,7 @@ func update_precipitation()->void:
 	var heading:=float(int(game.get("seed",0))%997)*.143+sin(elapsed*.025)*.55
 	var strength:=.64+.21*sin(elapsed*.17)+.38*wet
 	RenderingServer.global_shader_parameter_set(&"founders_wind",Vector4(cos(heading),sin(heading),strength,elapsed))
-	if changed or not seasonal_residents.is_empty():
+	if changed or not seasonal_residents.is_empty() or not is_equal_approx(previous_lighting_hour,daylight_hour()):
 		update_daylight()
 
 func build_camera() -> void:
@@ -1503,7 +1502,7 @@ func update_landmark_markers() -> void:
 	update_landmark_glow()
 
 func update_landmark_glow() -> void:
-	var hour:=fposmod(8.0+elapsed/60.0,24.0)
+	var hour:=daylight_hour()
 	var elevation:=sin((hour-6.0)*PI/12.0)
 	var daylight:=clampf((elevation+0.09)/0.52,0,1)
 	var torch:=clampf((0.4-daylight)/0.36,0,1)
@@ -4673,7 +4672,8 @@ func detail_ocean_for(c: int,r: int,heights: Array,visual: PackedVector4Array) -
 		var cached: ShaderMaterial=detail_ocean_cache[key]
 		detail_ocean_cache.erase(key);detail_ocean_cache[key]=cached
 		return cached
-	var material:=DetailOcean.make_material(heights,visual,Grid.center(c,r));detail_ocean_cache[key]=material
+	var outlets:=WorldRivers.marine_outlets(grid,world_height_samples,c,r,world_river_graph)
+	var material:=DetailOcean.make_material(heights,visual,Grid.center(c,r),outlets);detail_ocean_cache[key]=material
 	while detail_ocean_cache.size()>60:detail_ocean_cache.erase(detail_ocean_cache.keys()[0])
 	return material
 
@@ -7903,7 +7903,9 @@ func publish_offer(city: Dictionary) -> void:
 	update_status("Krunt on pakkumisel. Huvi näed linna ülevaatest.")
 
 func review_land_offers(parent: Dictionary) -> void:
+	var housing:=preload("res://scripts/housing_rules.gd")
 	if float(game.time)<float(parent.get("nextLandReview",0)):return
+	housing.withdraw_disabled_auto_plots(parent)
 	var last:=float(parent.get("nextLandReview",game.time))-25.
 	parent.nextLandReview=float(game.time)+25.
 	ResidentialGrowth.build_after_work(self,parent,clampf(float(game.time)-last,0.,30.))
@@ -7919,7 +7921,7 @@ func review_land_offers(parent: Dictionary) -> void:
 			if ResidentialGrowth.defer_outer_offer(lot,city,parent,layout,core_first):
 				lot.status=tr("Waiting for the town centre to fill.")
 				continue
-			if lot.type=="house" and not preload("res://scripts/housing_rules.gd").builds_allowed(parent):
+			if not housing.may_settle_offer(parent,lot):
 				lot.status=tr("Private home construction is paused in this town.")
 				continue
 			var interest := LandMarket.interest(parent,lot.type)
@@ -7952,7 +7954,7 @@ func review_land_offers(parent: Dictionary) -> void:
 
 func settle_offer(parent: Dictionary,city: Dictionary,lot: Dictionary,family: String,cost: Dictionary) -> String:
 	var kind := str(lot.type)
-	if kind=="house" and not preload("res://scripts/housing_rules.gd").builds_allowed(parent):
+	if not preload("res://scripts/housing_rules.gd").may_settle_offer(parent,lot):
 		return tr("Private home construction is paused in this town.")
 	var runtime := ensure_city_runtime(city)
 	var at := Vector2(lot.x,lot.z)

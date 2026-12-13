@@ -19,6 +19,9 @@ static func custom_walls(design: Dictionary) -> Array:
 # footprint. This radius includes all original or custom collision segments.
 static func resolved_walls(id: String, design: Dictionary) -> Array:
  if design.get("id","")==id:return custom_walls(design)
+ # The visible Stone Age house uses the live designer even when there is
+ # no saved custom design. Its old baked collision leaves invisible jambs.
+ if id=="house" and Defaults.data.has(id):return custom_walls(Period.get_plan(id))
  if Period.age_of(id)==0 and DATA.data.has(id):return DATA.data[id]
  return custom_walls(Period.get_plan(id)) if Defaults.data.has(id) else []
 
@@ -37,6 +40,7 @@ static func reach(detail: Node,building: Dictionary,age: int) -> float:
     radius=maxf(radius,point.length()+float(wall[4])*maxf(float(fit.scale[0]),float(fit.scale[2]))+0.22)
   reach_cache[key]=radius
  var scale:=1.12 if type=="house" and int(building.get("houseUpgradeLevelV218",0))>=1 and not design.has("lotOrigin") else 1.0
+ if id=="house" and building.get("shellScale") is Array and building.shellScale.size()==3:scale=maxf(absf(float(building.shellScale[0])),absf(float(building.shellScale[2])))
  if type in ["palisade","stonewall","reinforced_wall"] and float(building.get("palisadeSpanV167",0))>0:scale=maxf(scale,(float(building.palisadeSpanV167)+float(building.get("cliffEmbedStartV179",0))+float(building.get("cliffEmbedEndV179",0)))/7)
  elif building.get("extendedPalisadeV166",false) and type in ["palisade","woodgate","gatehouse"]:scale=maxf(scale,2)
  return radius*scale+0.25
@@ -82,6 +86,8 @@ static func hits(detail: Node,building: Dictionary,age: int,x: float,z: float,of
  var dx:=x-(float(building.get("x",0))+offset.x+cos(wall_angle)*shift);var dz:=z-(float(building.get("z",0))+offset.y-sin(wall_angle)*shift)
  var c:=cos(angle);var s:=sin(angle);var scale_x:=1.0;var scale_z:=1.0
  if type=="house" and int(building.get("houseUpgradeLevelV218",0))>=1 and not design.has("lotOrigin"):scale_x=1.12;scale_z=1.10
+ if id=="house" and building.get("shellScale") is Array and building.shellScale.size()==3:
+  scale_x=maxf(.01,absf(float(building.shellScale[0])));scale_z=maxf(.01,absf(float(building.shellScale[2])))
  if type in ["palisade","stonewall","reinforced_wall"] and float(building.get("palisadeSpanV167",0))>0:scale_x=(float(building.palisadeSpanV167)+float(building.get("cliffEmbedStartV179",0))+float(building.get("cliffEmbedEndV179",0)))/7.0
  elif building.get("extendedPalisadeV166",false) and type in ["palisade","woodgate","gatehouse"]:scale_x=2.0
  var lx:float=(dx*c-dz*s)/scale_x;var lz:float=(dx*s+dz*c)/scale_z

@@ -1,6 +1,7 @@
 class_name VisualRiver
 extends RefCounted
 
+const Estuary=preload("res://scripts/natural_estuary.gd")
 const Reach=preload("res://scripts/river_reach.gd")
 const Grid=preload("res://scripts/campaign_grid.gd")
 const Rivers=preload("res://scripts/world_rivers.gd")
@@ -59,73 +60,23 @@ static func nearest(x: float,z: float,segments: Array) -> Dictionary:
 		reach=Vector2(winner.get("reach_a",Vector2.ZERO)).lerp(winner.get("reach_b",Vector2.ZERO),fraction)
 	return {"distance":nearest,"width":width,"waterHeight":water,"fordStrength":ford_strength,"reach":reach}
 
-static func mouth_info(cells: Array,heights: PackedFloat32Array,source: Dictionary,seed: int,graph: Dictionary) -> Dictionary:
-	if not graph.has("visual_mouth_cache"):graph.visual_mouth_cache={}
-	var key:=Rivers.index_of(source)
-	if graph.visual_mouth_cache.has(key):return graph.visual_mouth_cache[key]
-	var points:=Rivers.sample(cells,heights,source,graph,12).duplicate()
-	var incoming: Array=graph.incoming.get(key,[])
-	if not incoming.is_empty():
-		var before:=Rivers.sample(cells,heights,incoming[0],graph,12).duplicate()
-		if not before.is_empty():before.pop_back();before.append_array(points);points=before
-	if points.size()<2:return {}
-	var ci:=1
-	for i in points.size():
-		if Visual.base(heights,float(points[i].x),float(points[i].z),seed)<=0.72:ci=maxi(1,i);break
-	var coast: Dictionary=points[ci];var previous: Dictionary=points[ci-1]
-	var dx:=float(coast.x)-float(previous.x);var dz:=float(coast.z)-float(previous.z);var length:=maxf(0.000001,sqrt(dx*dx+dz*dz))
-	var nx:=-dz/length;var nz:=dx/length;var slope:=0.0
-	for offset in [float(coast.width)+8.0,float(coast.width)+20.0,-float(coast.width)-8.0,-float(coast.width)-20.0]:
-		var x: float=float(coast.x)+nx*float(offset);var z: float=float(coast.z)+nz*float(offset)
-		var gx:=Visual.base(heights,x+4,z,seed)-Visual.base(heights,x-4,z,seed)
-		var gz:=Visual.base(heights,x,z+4,seed)-Visual.base(heights,x,z-4,seed)
-		slope+=sqrt(gx*gx+gz*gz)/8.0
-	slope=clampf(slope/4.0,0.06,0.8)
-	var k:=clampf(float(coast.width)*2.0+28.0,32.0,80.0);var max_width:=0.0
-	var min_x:=INF;var max_x:=-INF;var min_z:=INF;var max_z:=-INF
-	for point in points:
-		max_width=maxf(max_width,float(point.width));min_x=minf(min_x,float(point.x));max_x=maxf(max_x,float(point.x));min_z=minf(min_z,float(point.z));max_z=maxf(max_z,float(point.z))
-	var reach:=max_width+k+4.0
-	var result:={"points":points,"k":k,"slope":slope,"min_x":min_x-reach,"max_x":max_x+reach,"min_z":min_z-reach,"max_z":max_z+reach}
-	graph.visual_mouth_cache[key]=result
-	return result
-
-static func mouths_near(cells: Array,heights: PackedFloat32Array,c: int,r: int,seed: int,graph: Dictionary) -> Array:
-	var result: Array=[]
-	if graph.is_empty():return result
-	for dz in range(-5,6):
-		for dx in range(-5,6):
-			var x:=c+dx;var z:=r+dz
-			if x<0 or z<0 or x>=Grid.COLS or z>=Grid.ROWS:continue
-			var source: Dictionary=cells[z*Grid.COLS+x]
-			if not source.get("river",false) or not source.get("riverTo") is Dictionary:continue
-			var target:=Rivers.cell_at(cells,source.riverTo)
-			if target.is_empty() or bool(target.land):continue
-			var mouth:=mouth_info(cells,heights,source,seed,graph)
-			if not mouth.is_empty():result.append(mouth)
-	return result
+static func mouths_near(cells: Array,heights: PackedFloat32Array,c: int,r: int,_seed: int,graph: Dictionary) -> Array:
+	return Rivers.marine_outlets(cells,heights,c,r,graph,0)
 
 static func flare_at(x: float,z: float,base: float,mouths: Array) -> Dictionary:
-	var lift:=1.0-Visual.smooth((base-2.4)/2.3)
-	if lift<=0:return {"strength":0.0,"ground":base}
-	var drop:=0.0
-	for mouth in mouths:
-		if x<float(mouth.min_x) or x>float(mouth.max_x) or z<float(mouth.min_z) or z>float(mouth.max_z):continue
-		var bank:=INF;var points: Array=mouth.points
-		for i in range(1,points.size()):
-			var a: Dictionary=points[i-1];var b: Dictionary=points[i]
-			var dx:=float(b.x)-float(a.x);var dz:=float(b.z)-float(a.z);var len:=maxf(0.000001,dx*dx+dz*dz)
-			var t:=clampf(((x-float(a.x))*dx+(z-float(a.z))*dz)/len,0,1)
-			var px:=float(a.x)+dx*t-x;var pz:=float(a.z)+dz*t-z
-			bank=minf(bank,sqrt(px*px+pz*pz)-lerpf(float(a.width),float(b.width),t))
-		var k:=float(mouth.k)
-		if bank>=k:continue
-		var shore:=(base-0.72)/float(mouth.slope);var close:=1.0-Visual.smooth((maxf(bank,shore)-0.45*k)/(0.45*k))
-		if close>0:
-			var h:=maxf(k-absf(bank-shore),0.0)/k
-			drop=maxf(drop,h*h*k*0.25*close*float(mouth.slope))
-	if drop<=0:return {"strength":0.0,"ground":base}
-	return {"strength":Visual.smooth(drop/1.5)*lift,"ground":maxf(base-drop*lift,minf(base,0.72-1.2))}
+	var delta:=0.
+	var strength:=0.
+	var channel:=0.
+	var point:=Vector2(x,z)
+	for mouth:Dictionary in mouths:
+		var result:=Estuary.soil(mouth,point,base)
+		var next:=result.x-base
+		# Prefer connected water wherever mouths overlap. A bar on one
+		# bank must never close another river's channel.
+		if next<0. or (delta>=0. and next>delta):delta=minf(delta,next) if next<0. else next
+		strength=maxf(strength,result.y)
+		channel=maxf(channel,result.z)
+	return {"ground":base+delta,"strength":strength,"channel":channel} if strength>.0001 else {}
 
 static func shore_height(heights: PackedFloat32Array,x: float,z: float,seed: int,base: float,near: Dictionary,flare: Dictionary={}) -> float:
 	var coastal:=1.0-Visual.smooth(absf(base-0.72)/4.0)
@@ -138,16 +89,16 @@ static func shore_height(heights: PackedFloat32Array,x: float,z: float,seed: int
 			for j in range(-1,2):
 				for i in range(-1,2):average+=Visual.base(heights,x+i*5.0,z+j*5.0,seed)*weights[i+1]*weights[j+1]/16.0
 			smoothed=base+(average-base)*coastal*corridor*0.65
-	return minf(smoothed,smoothed+float(flare.ground)-base) if not flare.is_empty() else smoothed
+	return lerpf(smoothed,float(flare.ground),float(flare.strength)) if not flare.is_empty() else smoothed
 
 static func height(heights: PackedFloat32Array,x: float,z: float,seed: int,river_segments: Array,cached_base:=NAN,cached_near: Dictionary={},cached_shore:=NAN,flare: Dictionary={}) -> float:
 	var base:=cached_base if is_finite(cached_base) else Visual.base(heights,x,z,seed)
-	if river_segments.is_empty():return shore_height(heights,x,z,seed,base,{},flare) if not flare.is_empty() and absf(base-0.72)<5.0 else base
+	if river_segments.is_empty():return shore_height(heights,x,z,seed,base,{},flare) if not flare.is_empty() else base
 	var near:=cached_near if not cached_near.is_empty() else nearest(x,z,river_segments);var d:=float(near.distance);var w:=float(near.width)
 	if not is_finite(d) or w<=0.05:return shore_height(heights,x,z,seed,base,near,flare) if not flare.is_empty() and absf(base-0.72)<5.0 else base
 	var inner:=w*1.04;var outer:=maxf(inner+3.5,w*1.8+3.0)
 	var flare_strength:=float(flare.get("strength",0.0))
-	if (d<w+30.0 or flare_strength>0.0) and absf(base-0.72)<5.0:base=cached_shore if is_finite(cached_shore) else shore_height(heights,x,z,seed,base,near,flare)
+	if flare_strength>0.0 or (d<w+30.0 and absf(base-0.72)<5.0):base=cached_shore if is_finite(cached_shore) else shore_height(heights,x,z,seed,base,near,flare)
 	if d>=outer+18.0:return base
 	var atlas:=Visual.smooth_atlas(heights,x,z)
 	var level:=0.78+(float(near.waterHeight)-0.78)*Visual.smooth((Visual.atlas(heights,x,z)-0.30)/3.7)
@@ -223,9 +174,12 @@ static func color_heights(cells: Array,heights: PackedFloat32Array,c: int,r: int
 			var z: float=center.y+(float(j)/16.0-0.5)*50.0
 			var sea_base:=Visual.base(heights,x,z,seed)
 			var near:=nearest(x,z,river_segments) if not river_segments.is_empty() else {}
-			var flare:=flare_at(x,z,sea_base,mouths) if not mouths.is_empty() and absf(sea_base-0.72)<5.0 else {}
+			var flare:=flare_at(x,z,sea_base,mouths) if not mouths.is_empty() and sea_base<5.4 and sea_base>-4.5 else {}
 			var shore:=shore_height(heights,x,z,seed,sea_base,near,flare) if not near.is_empty() or not flare.is_empty() else sea_base
 			var elevation:=height(heights,x,z,seed,river_segments,sea_base,near,shore,flare)
+			if not flare.is_empty():
+				var link:=smoothstep(.04,.40,float(flare.channel))*(1.-smoothstep(.67,.76,shore))
+				elevation=lerpf(elevation,minf(elevation,shore),link)
 			var color_height: float=(elevation-0.7)*0.3
 			var wobble: float=(Terrain.seeded_smooth(x/9.0+41.3,z/9.0+7.9,seed)-0.5)*0.45
 			var geometry_height:=color_height+maxf(0.0,elevation-10.0)*0.9*Visual.mountain_mask(cells,x,z,seed) if elevation>10.0 else color_height

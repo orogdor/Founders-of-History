@@ -39,10 +39,11 @@ float sea_surface_height(vec2 atlas,float depth) {
 
 // Shared by the atlas and detail shaders. Asymmetric swells, broken
 // shoreward crests, and thin backwash are different readings of the same sea.
-vec3 sea_ink(vec2 atlas,float depth,vec3 paint,out vec2 tilt,out float foam,out float shallows) {
+vec3 sea_ink_with_outflow(vec2 atlas,float depth,vec3 paint,float obstruction,out vec2 tilt,out float foam,out float shallows) {
 	float t=founders_wind.w;
 	float strength=clamp(founders_wind.z,.20,1.);
 	vec2 axis=sea_heading(),cross_axis=vec2(-axis.y,axis.x);
+	float stilling=1.-clamp(obstruction,0.,1.);
 	float exposure=.68+.32*abs(dot(axis,founders_wind.xy));
 	float bands=sea_field(atlas*.082+vec2(15.,73.));
 	float swell=sea_field(atlas*.213+vec2(38.,64.));
@@ -57,7 +58,7 @@ vec3 sea_ink(vec2 atlas,float depth,vec3 paint,out vec2 tilt,out float foam,out 
 	float ha=sin(a),hb=sin(b);
 	float broad=(ha+.24*(2.*ha*ha-1.))*.66*fade_a;
 	float chop=(hb+.13*(2.*hb*hb-1.))*(.21+.30*swell)*fade_b;
-	float wave=broad+chop;
+	float wave=(broad+chop)*mix(.37,1.,stilling);
 	shallows=1.-smoothstep(.13,2.21,depth);
 	float shelf=1.-smoothstep(.03,.93,depth);
 	vec2 ray=.335*axis+.125*cross_axis*cos(dot(atlas,cross_axis)*.152+founders_coast_phase);
@@ -110,7 +111,7 @@ vec3 sea_ink(vec2 atlas,float depth,vec3 paint,out vec2 tilt,out float foam,out 
 	float crest=smoothstep(.88,.996,sin(contour));
 	float lace_field=sea_field(atlas*.91+vec2(23.1,19.1));
 	float gaps=smoothstep(.13,.68,cover*.73+bands*.27);
-	float coast=smoothstep(.015,.095,depth)*(1.-smoothstep(.62,1.55,depth));
+	float coast=smoothstep(.015,.095,depth)*(1.-smoothstep(.62,1.55,depth))*stilling;
 	float contour_aa=1.-smoothstep(.66,2.9,fwidth(contour));
 	float lace=smoothstep(.23,.72,lace_field);
 	float veil=smoothstep(.32,.94,sin(contour-.57))*(.30+.70*lace);
@@ -137,8 +138,13 @@ vec3 sea_ink(vec2 atlas,float depth,vec3 paint,out vec2 tilt,out float foam,out 
 	float fold=smoothstep(.91,.999,sin(2.*contour+.84+2.15*lace_field));
 	foam=coast*gaps*contour_aa*(crest*(.22+.48*net+.19*lace)+
 	     remnants*net*(.40+.21*lace)+fold*(.06+.20*net));
-	float residue=smoothstep(.014,.054,depth)*(1.-smoothstep(.076,.18,depth));
+	float residue=smoothstep(.014,.054,depth)*(1.-smoothstep(.076,.18,depth))*stilling;
 	foam=max(foam,residue*gaps*(.20+.22*strength)*contour_aa);
 	return mix(ink,vec3(.77,.85,.803),clamp(foam*.94,0.,.95));
 }
+// World map and ordinary sea keep exactly the unblocked reference.
+vec3 sea_ink(vec2 atlas,float depth,vec3 paint,out vec2 tilt,out float foam,out float shallows) {
+	return sea_ink_with_outflow(atlas,depth,paint,0.,tilt,foam,shallows);
+}
+
 #endif

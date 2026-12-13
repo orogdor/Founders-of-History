@@ -6,6 +6,28 @@ const Nav=preload("res://scripts/local_navigation.gd")
 static func builds_allowed(parent:Dictionary)->bool:
 	return bool(parent.get("privateHomeConstruction",true))
 
+# AI towns keep organic infill. A player town needs an explicit opt-in.
+static func auto_plots_allowed(parent:Dictionary)->bool:
+	return bool(parent.get("residentialGrowth",int(parent.get("team",-1))>0))
+
+static func is_automatic_home_offer(lot:Dictionary)->bool:
+	return lot.get("type","")=="house" and bool(lot.get("plannedByCity",false))
+
+static func may_settle_offer(parent:Dictionary,lot:Dictionary)->bool:
+	if lot.get("type","")!="house":return true
+	return builds_allowed(parent) and (not is_automatic_home_offer(lot) or auto_plots_allowed(parent))
+
+# Old saves already contain unaccepted municipal offers. Remove only those,
+# not houses already built or under construction, or player-published plots.
+static func withdraw_disabled_auto_plots(parent:Dictionary)->void:
+	if auto_plots_allowed(parent):return
+	for ctx:Dictionary in District.contexts(parent):
+		var lots:Array=ctx.get("landOffers",[])
+		var kept:=lots.filter(func(lot:Dictionary):return not is_automatic_home_offer(lot))
+		if kept.size()==lots.size():continue
+		ctx.landOffers=kept
+		ctx.landRevision=int(ctx.get("landRevision",0))+1
+
 static func extensions_allowed(parent:Dictionary)->bool:
 	return bool(parent.get("privateHomeExtensions",true))
 

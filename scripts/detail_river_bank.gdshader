@@ -4,6 +4,16 @@ render_mode cull_disabled, unshaded, blend_mix, depth_draw_never;
 // Bed incline, not a second waterline. The mineral shelf disappears into
 // shallow water on one side and into grass on the other. Atlas coordinates
 // make neighboring detail tiles agree on every patch of gravel and earth.
+// Signed height is sampled in the very same coordinates as the sea plane.
+uniform bool has_marine_shore=false;
+uniform sampler2D marine_heights : filter_linear, repeat_disable;
+uniform float marine_grid=33.0;
+varying vec2 shore_uv;
+
+void vertex() {
+	shore_uv=VERTEX.xz/vec2(225.,195.)+vec2(.5);
+}
+
 float bank_hash(vec2 p) {
 	vec3 v=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
 	v+=dot(v,v.yzx+33.33);
@@ -29,5 +39,9 @@ void fragment() {
 	vec3 damp=mix(earth,darker,wet*.65);
 	vec3 grain=mix(damp,damp*vec3(1.24,1.20,1.15),gravel*(.38+.34*ford));
 	ALBEDO=grain;
-	ALPHA=COLOR.a*inner*outer*(.46+.33*mottling+.10*ford);
+	vec2 coast_uv=shore_uv*((marine_grid-1.)/marine_grid)+vec2(.5/marine_grid);
+	float sea_depth=has_marine_shore ? -texture(marine_heights,coast_uv).r : -1.;
+	float bank_coast=1.-smoothstep(-.045,.23,sea_depth);
+	ALPHA=COLOR.a*inner*outer*(.46+.33*mottling+.10*ford)*bank_coast;
+	if(ALPHA<.003)discard;
 }

@@ -186,7 +186,8 @@ static func defer_outer_offer(lot:Dictionary,ctx:Dictionary,parent:Dictionary,la
 	return not Layout.inside_any(layout,Vector2(lot.x,lot.z)+offset)
 
 static func offer(host:Node,city:Dictionary)->void:
-	if not city.get("residentialGrowth",true) or not preload("res://scripts/housing_rules.gd").builds_allowed(city):return
+	var rules:=preload("res://scripts/housing_rules.gd")
+	if not rules.auto_plots_allowed(city) or not rules.builds_allowed(city):return
 	var team:=int(city.team)
 	var realm:Dictionary=city.economy.realms[team]
 	if float(realm.pop)<4 or city.get("familyAccounts",{}).is_empty():return
