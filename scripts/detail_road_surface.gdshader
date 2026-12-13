@@ -84,8 +84,10 @@ void fragment() {
 	float across = abs(UV2.x);
 	float sweep = sin(dot(world, vec2(0.67, 0.93))) * sin(dot(world, vec2(-0.31, 0.61)));
 	float chips = sin(dot(world, vec2(3.12, -2.38))) * sin(dot(world, vec2(1.36, 4.23)));
-	float edge = across + (sweep * 0.080 + chips * 0.033) * shoulder_roughness;
-	float bank = smoothstep(0.58, 0.72, edge) * UV2.y;
+	// Broken verge follows the terrain at two scales without a hard outline.
+	float drift = sin(dot(world, vec2(0.19, 0.29)) + sweep * 1.5) * 0.042;
+	float edge = across + (drift + sweep * 0.073 + chips * 0.044) * shoulder_roughness;
+	float bank = smoothstep(0.56, 0.82, edge) * UV2.y;
 	float crest = bank * (1.0 - smoothstep(0.82, 1.0, edge));
 	if (joined_paving) {
 		// Read the actual edge of the complete paved footprint. Overlapping
@@ -115,13 +117,13 @@ void fragment() {
 		vec3 rim = textureGrad(shoulder_map, edge_hit, edge_dx, edge_dy).rgb;
 		float rim_height = textureGrad(shoulder_height_map, edge_uv, edge_dx, edge_dy).r;
 		float rim_shading = mix(0.77, 1.09, smoothstep(0.13, 0.87, rim_height));
-		road = mix(road, mix(rim, shoulder_color.rgb, 0.54) * rim_shading * 0.70, bank);
+		road = mix(road, mix(rim, shoulder_color.rgb, 0.54) * rim_shading * (0.78 + chips * 0.045), bank);
 		height = mix(height, rim_height * shoulder_relief, bank) + crest * 0.041;
 	}
 	ALBEDO = road * (1.0 + sweep * 0.045);
 	ALPHA = paving_alpha;
 	if (!joined_paving) {
-		ALPHA *= (1.0 - smoothstep(0.86, 0.99, edge)) * (1.0 - smoothstep(0.94, 1.0, across));
+		ALPHA *= (1.0 - smoothstep(0.81, 1.04, edge)) * (1.0 - smoothstep(0.95, 1.0, across));
 	}
 	// World UVs make scuffs continuous through trimmed strips; vertex alpha
 	// suppresses arm-specific stripes at a joined three- or four-way crossing.
@@ -129,6 +131,14 @@ void fragment() {
 	float rubbed = (1.0 - smoothstep(.24,.74,across+sweep*.035)) * traffic_wear.x * lane;
 	float rut = (1.0-smoothstep(.058,.185,abs(across-.49+sweep*.025))) * traffic_wear.y * lane;
 	ALBEDO *= 1.0 + rubbed*.14 - rut*(.17+.035*chips);
+	// A little exposed mineral in the tread gives dark road paint some diffuse
+	// return under the existing moon and sky. This is a material property, not
+	// emission or a night-only outline; borders and weather still blend away.
+	float tread = 1.0 - bank * 0.82;
+	float road_value = dot(ALBEDO, vec3(0.2126, 0.7152, 0.0722));
+	float mineral = clamp(0.34 - road_value, 0.0, 0.108) * tread;
+	mineral *= (0.86 + 0.11 * sweep + 0.045 * chips) * (1.0 - rut * 0.28);
+	ALBEDO += mineral * vec3(1.0, 0.96, 0.90);
 	height -= rubbed*.009 + rut*.014;
 	if (dirt_track) {
 		float sprigs = smoothstep(-.30,.62,sweep+chips*.20);
