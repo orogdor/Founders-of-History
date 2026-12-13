@@ -18,12 +18,12 @@ static func add_people(parent: Node3D,kind: String,team:=0,upgrade:=0) -> void:
 	var positions: Array=[Vector2(-0.21,0.10),Vector2(0.21,0.10),Vector2(-0.11,-0.21),Vector2(0.11,-0.21),Vector2(0,0.36)] if kind=="settler" else [Vector2(-0.10,0),Vector2(0.10,0),Vector2(0,-0.12)] if kind=="army" else [Vector2.ZERO]
 	var people: Array=[]
 	for i in positions.size():
-		var scene: PackedScene=WARRIORS[i] if kind=="army" else WARRIORS[0] if kind=="settler" and i==4 else HUMAN
+		var scene: PackedScene=WARRIORS[1] if kind=="hero" else WARRIORS[i] if kind=="army" else WARRIORS[0] if kind=="settler" and i==4 else HUMAN
 		var body: Node3D=scene.instantiate()
 		if scene!=HUMAN:apply_colors(body)
 		preload("res://scripts/character_paint.gd").paint_marker(body)
 		body.position=Vector3(positions[i].x,0,positions[i].y)*(3 if kind=="army" and upgrade>0 else 1)
-		body.scale=Vector3.ONE*(1.66*(0.38 if kind=="settler" else 0.48 if kind=="caravan" else (0.16 if kind=="scout" else 0.1333)*(1 if upgrade==0 else 3)))
+		body.scale=Vector3.ONE*(1.66*(0.38 if kind=="settler" else 0.48 if kind=="caravan" else 0.25 if kind=="hero" else (0.16 if kind=="scout" else 0.1333)*(1 if upgrade==0 else 3)))
 		parent.add_child(body)
 		var motion:=Motion.new();motion.phase=float(i)*0.71
 		people.append({"node":body,"motion":motion})
@@ -32,6 +32,7 @@ static func add_people(parent: Node3D,kind: String,team:=0,upgrade:=0) -> void:
 		var dog_scale:=0.16*(1 if upgrade==0 else 3)
 		dog.position=Vector3(0.55,0,-0.15)*dog_scale;dog.scale=Vector3.ONE*dog_scale;parent.add_child(dog)
 	parent.set_meta("world_people",people)
+	if kind=="hero":return
 	var pole:=MeshInstance3D.new();var pole_mesh:=BoxMesh.new();pole_mesh.size=Vector3(0.025,0.95,0.025);pole.mesh=pole_mesh
 	var wood:=StandardMaterial3D.new();wood.albedo_color=Color("715a3b");pole.material_override=wood
 	pole.position=Vector3(-0.30,0.48,-0.2);parent.add_child(pole)

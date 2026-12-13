@@ -7,6 +7,7 @@ const Movement = preload("res://scripts/world_movement.gd")
 const Naval = preload("res://scripts/naval_rules.gd")
 const WorldGenerator = preload("res://scripts/tectonic_world.gd")
 const Coastal = preload("res://scripts/coastal_starts.gd")
+const Heroes=preload("res://scripts/roaming_heroes.gd")
 const TownNotices=preload("res://scripts/town_notice_board.gd")
 const ShorePlacement = preload("res://scripts/coastal_placement.gd")
 const Geography = preload("res://scripts/world_geography.gd")
@@ -148,6 +149,7 @@ var merchant_land_regions:=PackedInt32Array()
 var merchant_route_revision:=Vector2i(-1,-1)
 var raid_root: Node3D
 var raid_markers: Dictionary={}
+var hero_markers: Dictionary={}
 var landmark_root: Node3D
 var landmark_markers: Dictionary={}
 var landmark_stamp: String=""
@@ -1672,6 +1674,49 @@ func update_raid_markers() -> void:
 		WorldMarkerModels.animate(icon,elapsed,true)
 	for key in raid_markers.keys():
 		if not active.has(key):raid_markers[key].queue_free();raid_markers.erase(key)
+
+	update_hero_markers()
+
+func update_hero_markers() -> void:
+	var visible_heroes: Dictionary={}
+	for hero: Dictionary in Heroes.heroes(game):
+		var tile := Vector2i(int(hero.c),int(hero.r))
+		var moving: bool = not hero.path.is_empty()
+		var p := cell_position(tile)
+		var heading := 0.0
+		if moving:
+			var step: Dictionary = hero.path[0]
+			var next := cell_position(Vector2i(int(step.c),int(step.r)))
+			var direction := next-p
+			heading = atan2(direction.x,direction.z)
+			p = p.lerp(next,clampf(float(hero.progress)/maxf(0.01,Heroes.segment_seconds(hero,step)),0,1))
+		var fog_key := "%d:%d" % [roundi(p.x/CELL_SIZE+Grid.COLS/2.0),roundi(p.z/CELL_SIZE+Grid.ROWS/2.0)]
+		if not reveal_all and not game.explored[0].has(fog_key):continue
+		var key := str(hero.id)
+		visible_heroes[key]=true
+		if not is_instance_valid(hero_markers.get(key)):
+			var node := Node3D.new()
+			WorldMarkerModels.add_people(node,"hero")
+			var caption := Label3D.new()
+			caption.text=TranslationServer.translate("%s · Wanderer") % str(hero.name)
+			caption.position.y=0.82
+			caption.pixel_size=0.018
+			caption.font_size=29
+			caption.modulate=Color("f7db97")
+			caption.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+			node.add_child(caption)
+			raid_root.add_child(node)
+			hero_markers[key]=node
+		var icon: Node3D=hero_markers[key]
+		p+=Vector3(1.4,0,1.4)
+		p.y=world_marker_height(p)
+		icon.position=p
+		icon.rotation.y=heading
+		WorldMarkerModels.animate(icon,elapsed,moving)
+	for key in hero_markers.keys():
+		if not visible_heroes.has(key):
+			if is_instance_valid(hero_markers[key]):hero_markers[key].queue_free()
+			hero_markers.erase(key)
 
 func update_army_markers() -> void:
 	if army_root==null:return
@@ -3249,6 +3294,7 @@ func _process(delta: float) -> void:
 				var terrain_cache:Dictionary={}
 				preload("res://scripts/city_properties.gd").refresh_civic_enclosure(game,capital,func(x,z):return ai_defense_terrain(capital,x,z,terrain_cache).kind)
 				break
+	Heroes.tick(game,delta,peace,merchant_land_path,army_can_traverse)
 	for message in Raids.tick(game,delta,peace):
 		TownNotices.world_message(game,message)
 		update_status(message.text)

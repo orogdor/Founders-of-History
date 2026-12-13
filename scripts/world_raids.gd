@@ -46,8 +46,9 @@ static func defence(state: Dictionary,town: Dictionary,age: int,raid: Dictionary
 	# A lone tower covers one approach, not the entire capital. A standing
 	# enclosure connects the defenders; a large army can still substitute.
 	var support: int=(3 if ring else 0)+(1 if guarded else 0) if organized else 0
-	var full: bool=(guarded and not organized) or men*2+civic+support>=pressure
-	return {"full":full,"some":ring or guarded or men>0 or civic>0,"civic":civic,"military":men,"pressure":pressure,"ring":ring,"organized":organized}
+	var hero_power := 0 if organized else clampi(int(raid.get("heroCoverV1",{}).get("power",0)),0,4)
+	var full: bool=(guarded and not organized) or men*2+civic+support+hero_power>=pressure
+	return {"full":full,"some":ring or guarded or men>0 or civic>0 or hero_power>0,"civic":civic,"military":men,"pressure":pressure,"ring":ring,"organized":organized}
 
 static func warning(state: Dictionary,town: Dictionary) -> String:
 	for raid: Dictionary in state.get("raidsV276",[]):
@@ -125,6 +126,8 @@ static func tick(state: Dictionary,dt: float,peace: bool) -> Array:
 		if guard.full:
 			preload("res://scripts/city_culture.gd").remember(town,"defence",float(state.time))
 			if int(town.team)==0:messages.append({"text":"Röövsalk löödi "+raid_label(town,site)+" juures tagasi.","city":int(town.id),"notice_id":"raider:"+str(raid.id)+":result","notice_kind":"raid_result","c":int(site.c),"r":int(site.r)})
+			if int(town.team)==0 and raid.has("heroCoverV1"):
+				messages.append({"text":TranslationServer.translate("%s helped turn back the band of thieves.") % str(raid.heroCoverV1.name),"city":int(town.id),"notice_id":"hero:"+str(raid.id)+":defended","notice_kind":"hero_result","c":int(site.c),"r":int(site.r)})
 			for landmark in state.landmarks:
 				if landmark.id==raid.from:landmark.raidClockV276=-INTERVAL*0.5;break
 			continue
