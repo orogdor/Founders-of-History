@@ -105,5 +105,19 @@ func run() -> void:
 	step(state,89.)
 	step(state,255.)
 	check(hero.phase=="roam" and Heroes.fee(hero,7)==10,"An unanswered request expires without a penalty")
+	var allied:=town(7,0,4)
+	var stranger:=town(8,1,6)
+	var choice:Dictionary=state.duplicate(true)
+	choice.cities=[allied,stranger]
+	var traveller:Dictionary=Heroes.heroes(choice)[0]
+	traveller.path=[]
+	traveller.c=5;traveller.r=7;traveller.ready=255.
+	choice.raidsV276=[raid("stranger",stranger,260.,6),raid("old_friend",allied,260.,6)]
+	step(choice,260.)
+	check(traveller.raid=="old_friend","Equal-distance problems favor the city that actually helped")
+	var blocker:Dictionary=choice.duplicate(true)
+	blocker.time=261.
+	Heroes.tick(blocker,1.,false,route,func(_p):return false)
+	check(Heroes.heroes(blocker)[0].phase=="roam","Retreat when the agreed land route becomes impassable")
 	print("ROAMING_HEROES ",checks," checks, ",failures," failures")
 	quit(0 if failures==0 else 1)
