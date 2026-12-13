@@ -7,6 +7,7 @@ const Movement = preload("res://scripts/world_movement.gd")
 const Naval = preload("res://scripts/naval_rules.gd")
 const WorldGenerator = preload("res://scripts/tectonic_world.gd")
 const Coastal = preload("res://scripts/coastal_starts.gd")
+const TownNotices=preload("res://scripts/town_notice_board.gd")
 const ShorePlacement = preload("res://scripts/coastal_placement.gd")
 const Geography = preload("res://scripts/world_geography.gd")
 const Campaign = preload("res://scripts/campaign_state.gd")
@@ -3248,8 +3249,11 @@ func _process(delta: float) -> void:
 				var terrain_cache:Dictionary={}
 				preload("res://scripts/city_properties.gd").refresh_civic_enclosure(game,capital,func(x,z):return ai_defense_terrain(capital,x,z,terrain_cache).kind)
 				break
-	for message in Raids.tick(game,delta,peace):update_status(message.text)
+	for message in Raids.tick(game,delta,peace):
+		TownNotices.world_message(game,message)
+		update_status(message.text)
 	mythic_world.simulation_step(delta)
+	TownNotices.observe(game)
 	resident_simulation.tick(game,delta,peace,city_runtimes)
 	if migration_active():follow_migration_band()
 	else:end_migration()

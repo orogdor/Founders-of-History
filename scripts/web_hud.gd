@@ -1,6 +1,13 @@
 extends Control
 
 const ActionArt=preload("res://scripts/ui_action_art.gd")
+const TownNotices=preload("res://scripts/town_notice_board.gd")
+var notice_identity:=0
+var notice_last_id:=0
+var notice_hint_left:=0.
+var notice_cooldown:=0.
+var notice_badge:Label
+var notice_hint:Button
 
 const UI := "res://assets/ui/"
 const ResearchScreen = preload("res://scripts/research_screen.gd")
@@ -288,9 +295,16 @@ func build_hud() -> void:
 	add_child(walk);elements.walk=walk;ActionArt.decorate(walk,"walk",20)
 	var wall_shape:=Button.new();wall_shape.tooltip_text="Sirge või kumer müür (C)";wall_shape.pressed.connect(host.toggle_wall_shape);add_child(wall_shape);elements.wall_shape=wall_shape;ActionArt.decorate(wall_shape,"wall",20)
 	var wall_tier:=Button.new();wall_tier.tooltip_text="Puitvalli kõrgus: väike, madal, kõrge (T)";wall_tier.pressed.connect(host.toggle_wall_tier);add_child(wall_tier);elements.wall_tier=wall_tier;ActionArt.decorate(wall_tier,"wood_wall",20)
-	for item in [["cities","Linnad","card_cities"],["build","Ehitamine","card_build"],["armies","Armeed","card_armies"],["trade","Kaubandus","card_trade"],["diplomacy","Diplomaatia","card_diplomacy"],["journal","Päevik","card_journal"]]:
+	for item in [["cities","Linnad","card_cities"],["build","Ehitamine","card_build"],["armies","Armeed","card_armies"],["trade","Kaubandus","card_trade"],["diplomacy","Diplomaatia","card_diplomacy"],["journal","Teadetetahvel ja päevik","card_journal"]]:
 		var available: bool=item[0] in ["cities","build","armies","trade","journal","diplomacy"]
 		image_button("card_"+item[0],"ui-art-v306_"+item[2],item[1],open_card.bind(item[0]),available)
+	var notice_card:Control=elements.card_journal
+	notice_badge=Label.new();notice_badge.name="NoticeUnread";notice_badge.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;notice_badge.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;notice_badge.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	notice_badge.add_theme_stylebox_override("normal",menu_box(Color("8e342b"),Color("eac274")));notice_badge.add_theme_font_size_override("font_size",12)
+	notice_card.add_child(notice_badge)
+	notice_badge.set_anchors_preset(Control.PRESET_TOP_RIGHT);notice_badge.offset_left=-24;notice_badge.offset_top=3;notice_badge.offset_right=-4;notice_badge.offset_bottom=23;notice_badge.hide()
+	notice_hint=Button.new();notice_hint.name="NoticeHint";notice_hint.text=tr("Uus teade · ava tahvel");notice_hint.add_theme_font_size_override("font_size",13)
+	notice_hint.add_theme_stylebox_override("normal",menu_box(Color("243b49"),Color("eac274")));notice_hint.pressed.connect(func():open_card("journal"));add_child(notice_hint);notice_hint.hide()
 	picture("selection_frame","ui-art-v302_selection")
 	image_button("selection_info","ui-art-v303_map_layers","Valitud üksuse käsud",show_selection_actions)
 	image_button("selection_menu","ui-art-v306_settings","Menüü ja mängu seaded",toggle_menu)
@@ -481,7 +495,7 @@ func layout_compact_bottom(viewport: Vector2) -> void:
 	var card_y:=bottom-(8.0/scale_fit if narrow else 48.0)-card_height
 	var strip_width:=card_width*6+gap*5;var strip_x:=left+(available-strip_width)*.5
 	place("dock_background",strip_x-14,card_y-12,strip_width+28,card_height+24,ratio)
-	var names:=["Linnad","Ehita","Väed","Turg","Suhted","Päevik"] if narrow else ["Linnad","Ehita","Väed","Kaubandus","Diplomaatia","Päevik"]
+	var names:=["Linnad","Ehita","Väed","Turg","Suhted","Teated"] if narrow else ["Linnad","Ehita","Väed","Kaubandus","Diplomaatia","Teated"]
 	for i in 6:
 		var key: String=["cities","build","armies","trade","diplomacy","journal"][i]
 		var card: TextureButton=elements["card_"+key]
@@ -801,7 +815,11 @@ func set_main_cards_visible(value: bool) -> void:
 
 func open_card(kind: String) -> void:
 	stores_panel.visible=false
-	dock_menu.open_menu(kind)
+	if kind=="journal":
+		notice_hint_left=0.
+		notice_hint.hide()
+		dock_menu.open_notice_board()
+	else:dock_menu.open_menu(kind)
 
 func open_city_overview() -> void:
 	city_overview.open_screen()
@@ -814,8 +832,32 @@ func change_zoom(factor: float) -> void:
 	host.zoom=clampf(host.zoom*factor,4.9 if not host.detail_mode else 21.1,294.6 if not host.detail_mode else 430.5)
 	host.update_camera()
 
+func update_notice_reminder(delta:float)->void:
+	var amount:=TownNotices.unread(host.game)
+	var entries:=TownNotices.items(host.game)
+	var latest:=int(entries[0].id) if not entries.is_empty() else 0
+	var identity:=int(host.game.get("seed",0))+1
+	if identity!=notice_identity or latest<notice_last_id:
+		notice_identity=identity;notice_last_id=latest;notice_hint_left=0.;notice_cooldown=0.
+		if amount>0 and latest==1:notice_hint_left=7.
+	notice_cooldown=maxf(0.,notice_cooldown-delta)
+	if latest>notice_last_id:
+		notice_last_id=latest
+		if amount>0 and notice_cooldown<=0. and not dock_menu.visible:
+			notice_hint_left=7.;notice_cooldown=12.
+	notice_badge.text=str(amount)
+	notice_badge.visible=amount>0
+	var card:Control=elements.card_journal
+	card.tooltip_text=tr("Teadetetahvel ja päevik")+" · "+tr("Lugemata: %d")%amount
+	notice_hint_left=maxf(0.,notice_hint_left-delta)
+	notice_hint.visible=amount>0 and notice_hint_left>0. and card.visible and not game_menu.visible
+	if notice_hint.visible:
+		notice_hint.size=Vector2(maxf(156.,notice_hint.get_combined_minimum_size().x),30.)
+		notice_hint.position=Vector2(clampf(card.position.x+card.size.x-notice_hint.size.x,4.,maxf(4.,size.x-notice_hint.size.x-4.)),maxf(4.,card.position.y-34.))
+
 func _process(delta: float) -> void:
 	if host==null or host.game.is_empty() or labels.is_empty():return
+	update_notice_reminder(delta)
 	elements.walk.visible=host.detail_mode and host.battle_view==null
 	elements.wall_shape.visible=host.wall_drawing_active();elements.wall_shape.text="Kumer" if host.wall_shape=="curved" else "Sirge"
 	elements.wall_tier.visible=host.timber_size_active();elements.wall_tier.text=host.timber_size_label()

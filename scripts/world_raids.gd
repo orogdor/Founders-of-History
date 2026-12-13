@@ -108,7 +108,7 @@ static func tick(state: Dictionary,dt: float,peace: bool) -> Array:
 		if int(target.team)==0:
 			var alert:="%d röövlit läheneb: %s. Saabuvad ~%d s pärast." % [pressure,raid_label(target,site),eta]
 			if organized and not target.get("civicWallClosedV2",false):alert+=" Pealinna müüriring on lahti."
-			messages.append({"warn":true,"text":alert})
+			messages.append({"warn":true,"text":alert,"city":int(target.id),"notice_id":"raider:"+str(raid.id)+":warn","notice_kind":"raid","c":int(site.c),"r":int(site.r)})
 	for raid in state.raidsV276.duplicate():
 		if float(state.time)-float(raid.start)<float(raid.eta):continue
 		state.raidsV276.erase(raid)
@@ -124,7 +124,7 @@ static func tick(state: Dictionary,dt: float,peace: bool) -> Array:
 		Watch.remember(town,raid,float(state.time),not guard.full)
 		if guard.full:
 			preload("res://scripts/city_culture.gd").remember(town,"defence",float(state.time))
-			if int(town.team)==0:messages.append({"text":"Röövsalk löödi "+raid_label(town,site)+" juures tagasi."})
+			if int(town.team)==0:messages.append({"text":"Röövsalk löödi "+raid_label(town,site)+" juures tagasi.","city":int(town.id),"notice_id":"raider:"+str(raid.id)+":result","notice_kind":"raid_result","c":int(site.c),"r":int(site.r)})
 			for landmark in state.landmarks:
 				if landmark.id==raid.from:landmark.raidClockV276=-INTERVAL*0.5;break
 			continue
@@ -141,7 +141,7 @@ static func tick(state: Dictionary,dt: float,peace: bool) -> Array:
 		if captive:realm.pop-=1
 		if int(town.team)==0:
 			var goods: String=", ".join(taken) if not taken.is_empty() else "midagi polnud võtta"
-			messages.append({"warn":true,"text":"Röövlid rüüstasid "+raid_label(town,site)+": "+goods+(" ja viisid ühe elaniku vangi" if captive else "")+". Ehita palisaad/vahitorn või hoia linnas sõdalasi."})
+			messages.append({"warn":true,"text":"Röövlid rüüstasid "+raid_label(town,site)+": "+goods+(" ja viisid ühe elaniku vangi" if captive else "")+". Ehita palisaad/vahitorn või hoia linnas sõdalasi.","city":int(town.id),"notice_id":"raider:"+str(raid.id)+":result","notice_kind":"raid_result","c":int(site.c),"r":int(site.r)})
 	return messages
 
 static func is_raider(site:Dictionary)->bool:
