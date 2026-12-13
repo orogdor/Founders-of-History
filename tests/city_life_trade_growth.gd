@@ -104,7 +104,7 @@ func builder_routes()->void:
 
 func seasonal_construction()->void:
 	var district=preload("res://scripts/district_builders.gd")
-	var town_center:={"c":1,"r":2};var shore:={"c":2,"r":2}
+	var town_center:={"c":1,"r":2,"team":0};var shore:={"c":2,"r":2,"team":0}
 	var remote:={"ctx":shore,"index":1,"building":{"ready":false,"materialsRemaining":25.}}
 	var local_site:={"ctx":town_center,"index":2,"building":{"ready":false}}
 	var cart:={"materialJob":"2:2:1","materialLoad":24.,"carried":24.}
