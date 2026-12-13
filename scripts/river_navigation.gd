@@ -26,7 +26,7 @@ func nearest(x: float,z: float) -> Dictionary:
 		var a: Vector2=segment[0];var b: Vector2=segment[1];var line:=b-a
 		var t:=clampf((p-a).dot(line)/maxf(line.length_squared(),0.00001),0,1)
 		var distance:=p.distance_to(a+line*t);var width:=lerpf(float(segment[2]),float(segment[3]),t)
-		if distance-width<best:best=distance-width;result={"distance":distance,"width":width}
+		if distance-width<best:best=distance-width;result={"distance":distance,"width":width,"point":(a+line*t)*Vector2(4.5,3.9)}
 	return result
 
 func passable(x: float,z: float) -> bool:

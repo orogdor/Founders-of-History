@@ -33,7 +33,7 @@ static func assign_sites(city:Dictionary,jobs:Array,workers:Array,active:int)->A
 		return assignments
 	assignments.resize(count)
 	assignments.fill(-1)
-	var by_key:Dictionary={};var replacement:=-1
+	var by_key:Dictionary={};var replacement:=-1;var starter:=-1
 	var loads:Array[int]=[]
 	loads.resize(jobs.size())
 	loads.fill(0)
@@ -41,8 +41,10 @@ static func assign_sites(city:Dictionary,jobs:Array,workers:Array,active:int)->A
 		var task:Dictionary=jobs[j]
 		task.key=site_key(task.get("ctx",city),int(task.index),task.has("owner"))
 		by_key[task.key]=j
+		if task.get("building",{}).get("starterCoreJobV1",false):starter=j
 		if task.get("building",{}).get("civicReplacement",false):replacement=j
 		elif replacement<0 and city.get("masonrySupplyWork",false) and task.building.get("type","")=="mason":replacement=j
+	if starter>=0:replacement=starter
 	var share_limit:=ceili(float(count)/jobs.size())
 	# Give carried materials priority over older, empty-handed reservations.
 	for loaded in [true,false]:
@@ -52,7 +54,9 @@ static func assign_sites(city:Dictionary,jobs:Array,workers:Array,active:int)->A
 			for i in count:
 				if int(assignments[i])>=0 or float(workers[i].get("materialLoad",0))>0.:continue
 				var current:=int(by_key.get(str(workers[i].get("job","")),-1))
-				if current>=0 and current!=replacement and jobs[current].get("building",{}).get("type","") in ["house","well","hunter","fisher","farm"]:continue
+				if current>=0 and current!=replacement and jobs[current].get("building",{}).get("type","") in ["house","well","hunter","fisher","farm"]:
+					var old_ctx:Dictionary=jobs[current].get("ctx",city)
+					if starter<0 or (int(old_ctx.c)==int(city.c) and int(old_ctx.r)==int(city.r)):continue
 				var w:Dictionary=workers[i]
 				var dx:=float(w.get("x",0))-float(target.building.x)+(float(w.get("c",ctx.c))-float(ctx.c))*225.
 				var dz:=float(w.get("z",0))-float(target.building.z)+(float(w.get("r",ctx.r))-float(ctx.r))*195.
