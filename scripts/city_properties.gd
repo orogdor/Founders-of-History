@@ -355,6 +355,18 @@ static func invest(city:Dictionary,b:Dictionary,age:int)->String:
 	city.erase("wellbeingHouseholds")
 	return ""
 
+static func apply_civic_enclosure(city:Dictionary,zones:Array)->void:
+	# A blueprint, an unfinished panel, or an enclosure elsewhere never counts.
+	city.civicWallClosedV2=false
+	for hall:Dictionary in city.economy.buildings:
+		if hall.type=="hall" and hall.get("ready",false) and not hall.get("virtual",false) and not hall.get("disabled",false) and float(hall.get("hp",0))>0.0:
+			city.civicWallClosedV2=Security.contains(zones,Vector2(hall.x,hall.z))
+			return
+
+static func refresh_civic_enclosure(state:Dictionary,city:Dictionary,feature:Callable)->void:
+	var zones:=Security.protected_zones(city,{},feature,Vector2i(int(state.get("terrainRevision",0)),int(state.get("crossingRevision",0))))
+	apply_civic_enclosure(city,zones)
+
 static func tick(state:Dictionary,city:Dictionary,wall_cache:Dictionary={},feature:=Callable())->void:
 	var now:=float(state.time)
 	if now<float(city.get("nextPropertyReview",0.)):return
@@ -362,6 +374,7 @@ static func tick(state:Dictionary,city:Dictionary,wall_cache:Dictionary={},featu
 	city.nextPropertyReview=now+60.
 	var life:=Residents.prepare(city,now,int(state.ages[city.team]))
 	var zones:=Security.protected_zones(city,wall_cache,feature,Vector2i(int(state.get("terrainRevision",0)),int(state.get("crossingRevision",0))))
+	apply_civic_enclosure(city,zones)
 	var protected_homes:Dictionary={}
 	var adults:Dictionary={}
 	var representatives:Dictionary={}

@@ -1995,7 +1995,7 @@ func build_ui() -> void:
 	build_row.add_child(build_primary)
 	build_select = OptionButton.new()
 	build_select.custom_minimum_size.x = 220
-	for type in ["story_circle","theater","lumber","house","quarry","hunter","fisher","dock","well","study","farm","field","saw","mill","bakery","warehouse","cellar","forester","claypit","coppermine","tinmine","mine","gem_mine","pottery_kiln","mason","bronze_foundry","cartwright","road_depot","coal","smelter","smith","scriptorium","library","academy","vegetable_garden","orchard","dairy","spice_garden","coffee_farm","flax_farm","silk_farm","dye_garden","cocoa_farm","rubber_farm","weaver","tailor","tannery","jeweler","silk_weaver","perfumery","chocolatier","electronics_factory","barracks","archery","harbor","market","merchant_house","pasture","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory","printer","nitrate","powdermill","steelworks","engineworks","oilwell","refinery","powerplant","autofactory","watermill","windmill","guildhall","master_workshop","armor_workshop","infirmary","trade_yard","trading_post","taberna","inn","railstation","airfield","stable","crossbow_range","siegeworkshop","bridge","palisade","stonewall","reinforced_wall","woodgate","gatehouse","watchtower","stonetower","keep"]:
+	for type in ["story_circle","theater","lumber","house","quarry","hunter","fisher","dock","well","study","farm","field","saw","mill","bakery","warehouse","cellar","forester","claypit","coppermine","tinmine","mine","gem_mine","pottery_kiln","mason","bronze_foundry","cartwright","road_depot","coal","smelter","smith","scriptorium","library","academy","vegetable_garden","orchard","dairy","spice_garden","coffee_farm","flax_farm","silk_farm","dye_garden","cocoa_farm","rubber_farm","weaver","tailor","tannery","jeweler","silk_weaver","perfumery","chocolatier","electronics_factory","civic_watch_house","barracks","archery","harbor","market","merchant_house","pasture","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory","printer","nitrate","powdermill","steelworks","engineworks","oilwell","refinery","powerplant","autofactory","watermill","windmill","guildhall","master_workshop","armor_workshop","infirmary","trade_yard","trading_post","taberna","inn","railstation","airfield","stable","crossbow_range","siegeworkshop","bridge","palisade","stonewall","reinforced_wall","woodgate","gatehouse","watchtower","stonetower","keep"]:
 		var label: String=Economy.DATA.data.buildings[type].name
 		build_select.add_item(tr(label))
 		build_select.set_item_metadata(build_select.item_count-1,type)
@@ -3179,6 +3179,14 @@ func _process(delta: float) -> void:
 		if selected_entity=="ship" and (selected_ship()==null or float(selected_ship().get("hp",0))<=0):
 			selected_entity="city" if city_created and not settler_mode else "settler";ship_command_mode=false
 	var peace:=Diplomacy.peace(game)
+	if not peace:
+		for attack:Dictionary in game.get("raidsV276",[]):
+			if not attack.get("capital_assault",false) or float(game.time)-float(attack.start)<float(attack.eta):continue
+			for capital:Dictionary in game.cities:
+				if capital.id!=attack.to:continue
+				var terrain_cache:Dictionary={}
+				preload("res://scripts/city_properties.gd").refresh_civic_enclosure(game,capital,func(x,z):return ai_defense_terrain(capital,x,z,terrain_cache).kind)
+				break
 	for message in Raids.tick(game,delta,peace):update_status(message.text)
 	mythic_world.simulation_step(delta)
 	resident_simulation.tick(game,delta,peace,city_runtimes)
@@ -3367,6 +3375,7 @@ func _process(delta: float) -> void:
 						if int(worker.c)==int(city.c) and int(worker.r)==int(city.r):displayed.builderAgents.append(worker)
 				detail_root.update_builder(displayed,elapsed,int(game.ages[int(city.team)]))
 				detail_root.update_trainer(city,elapsed,int(game.ages[int(city.team)]))
+				detail_root.update_civic_patrol(city,city,float(game.time),city_delta,int(game.ages[int(city.team)]),nav)
 				detail_root.play_deliveries(production.delivery_points)
 				detail_root.update_workers(city,elapsed,int(game.ages[int(city.team)]),nav)
 				detail_root.update_wildlife(city,elapsed,city_delta,nav)
@@ -3377,6 +3386,7 @@ func _process(delta: float) -> void:
 					var age:=int(game.ages[int(city.team)])
 					visible_view.update_builder(city,elapsed,age)
 					visible_view.update_trainer(city,elapsed,age)
+					visible_view.update_civic_patrol(city,city,float(game.time),city_delta,age,nav)
 					visible_view.play_deliveries(production.delivery_points)
 					visible_view.update_workers(city,elapsed,age,nav)
 					visible_view.update_building_animations(elapsed)
@@ -7104,6 +7114,7 @@ func tick_city_districts(parent: Dictionary,delta: float,production_dt: float,ba
 			visible.training=parent.get("training",[]);visible.trainingAgent=parent.get("trainingAgent");view.update_trainer(visible,elapsed,int(game.ages[int(parent.team)]))
 			view.play_deliveries(runtime.production.delivery_points)
 			view.update_builder(visible,elapsed,int(game.ages[int(parent.team)]));view.update_workers(district,elapsed,int(game.ages[int(parent.team)]),nav);view.update_building_animations(elapsed)
+			view.update_civic_patrol(parent,district,float(game.time),production_dt,int(game.ages[int(parent.team)]),nav)
 			if changed:view.sync_removed_resources(district.world.resources,elapsed,district.economy.buildings)
 			var stamp:=visible_city_building_stamp(district)
 			if int(view.get_meta("district_building_stamp",-1))!=stamp:

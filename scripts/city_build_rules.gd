@@ -12,6 +12,8 @@ const DEPOSIT_TYPES := {"claypit":"clay","coppermine":"copper","tinmine":"tin","
 static func urban_rule(state: Dictionary, city: Dictionary, cell: Dictionary, type: String, is_coast: bool, near_river := false, all_buildings: Array=[],options:Dictionary={}) -> String:
 	var definitions: Dictionary = Economy.DATA.data.buildings
 	if not definitions.has(type): return "Seda hoonet ei saa ehitada."
+	if type=="civic_watch_house" and city.economy.buildings.any(func(b):return b.type==type and float(b.get("hp",0))>0 and not b.get("virtual",false)):
+		return "Sellel ruudul on linnavahimaja juba olemas."
 	if cell.mountain: return "Mäed on läbimatud ja sinna ei saa ehitada."
 	var replacement: Variant=Availability.building_successor(state,city.team,type)
 	if replacement!=null and not options.get("outerRingV184",false):return "Asendatud: "+str(definitions[replacement].name)

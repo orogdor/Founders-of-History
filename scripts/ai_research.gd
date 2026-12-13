@@ -1,6 +1,7 @@
 class_name AIResearch
 extends RefCounted
 
+const CivicWatch=preload("res://scripts/civic_watch.gd")
 const StoneDefense=preload("res://scripts/ai_stone_defenses.gd")
 const Research=preload("res://scripts/research_rules.gd")
 const DATA=preload("res://data/ai_research.json")
@@ -86,6 +87,8 @@ static func goals(state: Dictionary,team: int,coastal: bool) -> Array:
 		if int(entry.age)<=age:order.append(entry.id)
 	order.append_array(DATA.data.fixed)
 	var urgent: Array=[]
+	if age==0 and state.cities.any(func(city):return int(city.team)==team and CivicWatch.capital_alarm(state,city) and not city.get("civicWallClosedV2",false)):
+		urgent.append("fortifications")
 	if coastal and (personality==2 or PERSONALITIES[personality][0] in research.known):urgent.append("fishing")
 	if age==0 and ("hunting" in research.known or (coastal and "fishing" in research.known)) and "woodworking" in research.known and "water" in research.known:urgent.append("fortifications")
 	if age>=1:urgent.append_array(["stone_fortifications","commerce","shipbuilding"])

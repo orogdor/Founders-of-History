@@ -1,6 +1,7 @@
 class_name WorldRaids
 extends RefCounted
 const Discoveries=preload("res://scripts/world_discoveries.gd")
+const Watch=preload("res://scripts/civic_watch.gd")
 const INTERVAL:=420.0
 const RANGE:=28
 
@@ -8,6 +9,7 @@ static func distance(a: Dictionary,b: Dictionary) -> int:
 	return absi(int(a.c)-int(b.c))+absi(int(a.r)-int(b.r))
 
 static func defence(state: Dictionary,town: Dictionary,age: int,raid: Dictionary={}) -> Dictionary:
+	var owner:=Watch.source_at(state,town)
 	var hall := Vector2.ZERO
 	for b: Dictionary in town.economy.buildings:
 		if b.type=="hall":
@@ -35,14 +37,25 @@ static func defence(state: Dictionary,town: Dictionary,age: int,raid: Dictionary
 		if post is Dictionary:
 			if int(post.get("c",-1))==int(town.c) and int(post.get("r",-1))==int(town.r):men+=1
 		elif present.has(int(unit.get("armyId",0))):men+=1
-	var ring: bool=town.get("perimeterIntegrity",{}).get("closed",false)
-	return {"full":guarded or men>=2+age,"some":ring or men>0}
+	var ring: bool=town.get("civicWallClosedV2",town.get("perimeterIntegrity",{}).get("closed",false))
+	var civic:=Watch.patrol_strength(owner,town)
+	var pressure:=int(raid.get("pressure",Watch.raid_pressure(state,owner,age)))
+	# Trained field units are stronger than civic patrols, but civilian
+	# watch alone can only fully repel small bands.
+	var organized:bool=raid.get("capital_assault",false)
+	# A lone tower covers one approach, not the entire capital. A standing
+	# enclosure connects the defenders; a large army can still substitute.
+	var support: int=(3 if ring else 0)+(1 if guarded else 0) if organized else 0
+	var full: bool=(guarded and not organized) or men*2+civic+support>=pressure
+	return {"full":full,"some":ring or guarded or men>0 or civic>0,"civic":civic,"military":men,"pressure":pressure,"ring":ring,"organized":organized}
 
 static func warning(state: Dictionary,town: Dictionary) -> String:
 	for raid: Dictionary in state.get("raidsV276",[]):
 		if int(raid.to)!=int(town.id):continue
 		var eta := maxi(0,ceili(float(raid.start)+float(raid.eta)-float(state.time)))
-		return "Röövsalk saabub umbes %d s pärast. Mehita valvetorn või too vägi linna." % eta
+		if raid.get("capital_assault",false):
+			return "Pealinna rünnatakse umbes %d s pärast. Sulge müüriring või too suurem vägi linna." % eta
+		return "Röövsalk saabub umbes %d s pärast. Vaata linnavahi katvust; tugevama salga vastu mehita torn või too vägi appi." % eta
 	return ""
 
 static func tick(state: Dictionary,dt: float,peace: bool) -> Array:
@@ -53,27 +66,49 @@ static func tick(state: Dictionary,dt: float,peace: bool) -> Array:
 		while not tail.is_empty() and float(tail[0].get("retired",0))+6 < float(state.time):
 			tail.pop_front()
 	if peace:return messages
+	for city:Dictionary in state.get("cities",[]):
+		if int(city.team)!=0 or not Watch.capital_alarm(state,city) or city.get("civicWallClosedV2",false) or city.get("civicWallNoticeV2",false):continue
+		if float(city.get("civicWallNoticeCheckAtV2",0.0))>float(state.time):continue
+		city.civicWallNoticeCheckAtV2=float(state.time)+45.0
+		if not state.get("landmarks",[]).any(func(site):return Watch.distance(city,site)<=Watch.CAPITAL_RAID_RANGE and is_raider(site)):continue
+		city.civicWallNoticeV2=true
+		messages.append({"warn":true,"text":"Kiviaja lõpus ohustavad suuremad salgad pealinna. Sulge palissaadiring; linnavahist üksi ei piisa."})
 	for landmark in state.get("landmarks",[]):
-		if Discoveries.village_type(landmark)!="raiders" or landmark.get("destroyedV276",false):continue
+		if not is_raider(landmark):continue
 		landmark.raidClockV276=float(landmark.get("raidClockV276",Discoveries.text_hash(str(landmark.id)+"r")*INTERVAL))+dt
 		var travelling:=false
 		for raid in state.raidsV276:
 			if raid.from==landmark.id:travelling=true;break
 		if float(landmark.raidClockV276)<INTERVAL or travelling:continue
-		var target: Dictionary={};var best:=RANGE+1
+		var target: Dictionary={};var site:Dictionary={};var best:=1000;var travel_distance:=0
 		for city in state.cities:
 			if city.get("districtOf")!=null:continue
-			var d:=distance(city,landmark)
-			if d>RANGE or d>=best:continue
+			if float(state.time)-float(city.get("foundedAt",0.0))<Watch.NEW_TOWN_GRACE:continue
 			var occupied:=false
 			for raid in state.raidsV276:
 				if raid.to==city.id:occupied=true;break
-			if not occupied:target=city;best=d
+			if occupied:continue
+			for candidate:Dictionary in Watch.rural_contexts(city):
+				var d:=distance(candidate,landmark)
+				var organized:=Watch.capital_assault(state,city,candidate)
+				if d>(Watch.CAPITAL_RAID_RANGE if organized else RANGE):continue
+				# A nearby late-era capital is worth seeking out, but
+				# do not skip a much closer settlement across the map.
+				var priority:=d-(7 if organized else 0)
+				if priority>=best:continue
+				target=city;site=candidate;best=priority;travel_distance=d
 		if target.is_empty():continue
 		landmark.raidClockV276=0
-		var eta:=40+best*6;var age:=Discoveries.village_age(state,landmark);var men:=3+age*2
-		state.raidsV276.append({"id":str(landmark.id)+"@"+str(floori(float(state.time)+0.5)),"from":landmark.id,"to":target.id,"start":state.time,"eta":eta,"fc":landmark.c,"fr":landmark.r,"age":age,"men":men})
-		if int(target.team)==0:messages.append({"warn":true,"text":"Hoiatus: Röövlite küla saatis %d-mehelise röövsalga %s poole! Saabub ~%d s pärast." % [men,target.name,eta]})
+		var eta:=40+travel_distance*6;var age:=clampi(int(state.ages[int(target.team)]),0,6)
+		var organized:=Watch.capital_assault(state,target,site)
+		var pressure:=maxi(6,Watch.raid_pressure(state,target,age)) if organized else Watch.raid_pressure(state,target,age)
+		var raid:Dictionary={"id":str(landmark.id)+"@"+str(floori(float(state.time)+0.5)),"from":landmark.id,"to":target.id,"start":state.time,"eta":eta,"fc":landmark.c,"fr":landmark.r,"age":age,"men":pressure,"pressure":pressure,"capital_assault":organized,"target_c":site.c,"target_r":site.r}
+		state.raidsV276.append(raid)
+		Watch.remember(target,raid,float(state.time))
+		if int(target.team)==0:
+			var alert:="%d röövlit läheneb: %s. Saabuvad ~%d s pärast." % [pressure,raid_label(target,site),eta]
+			if organized and not target.get("civicWallClosedV2",false):alert+=" Pealinna müüriring on lahti."
+			messages.append({"warn":true,"text":alert})
 	for raid in state.raidsV276.duplicate():
 		if float(state.time)-float(raid.start)<float(raid.eta):continue
 		state.raidsV276.erase(raid)
@@ -81,13 +116,15 @@ static func tick(state: Dictionary,dt: float,peace: bool) -> Array:
 		for city in state.cities:
 			if city.id==raid.to:town=city;break
 		if town.is_empty():continue
-		raid.tc=town.c;raid.tr=town.r;raid.retired=state.time
+		var site:=raid_site(town,raid)
+		raid.tc=site.c;raid.tr=site.r;raid.retired=state.time
 		if not state.has("residentRaidTail"):state.residentRaidTail=[]
 		state.residentRaidTail.append(raid)
-		var age:=int(raid.get("age",0));var guard:=defence(state,town,age,raid)
+		var age:=int(raid.get("age",0));var guard:=defence(state,site,age,raid)
+		Watch.remember(town,raid,float(state.time),not guard.full)
 		if guard.full:
 			preload("res://scripts/city_culture.gd").remember(town,"defence",float(state.time))
-			if int(town.team)==0:messages.append({"text":"Röövsalk löödi "+str(town.name)+" juures tagasi."})
+			if int(town.team)==0:messages.append({"text":"Röövsalk löödi "+raid_label(town,site)+" juures tagasi."})
 			for landmark in state.landmarks:
 				if landmark.id==raid.from:landmark.raidClockV276=-INTERVAL*0.5;break
 			continue
@@ -104,13 +141,26 @@ static func tick(state: Dictionary,dt: float,peace: bool) -> Array:
 		if captive:realm.pop-=1
 		if int(town.team)==0:
 			var goods: String=", ".join(taken) if not taken.is_empty() else "midagi polnud võtta"
-			messages.append({"warn":true,"text":"Röövlid rüüstasid "+str(town.name)+": "+goods+(" ja viisid ühe elaniku vangi" if captive else "")+". Ehita palisaad/vahitorn või hoia linnas sõdalasi."})
+			messages.append({"warn":true,"text":"Röövlid rüüstasid "+raid_label(town,site)+": "+goods+(" ja viisid ühe elaniku vangi" if captive else "")+". Ehita palisaad/vahitorn või hoia linnas sõdalasi."})
 	return messages
+
+static func is_raider(site:Dictionary)->bool:
+	return Discoveries.village_type(site)=="raiders" and not site.get("destroyedV276",false) and site.get("raiderV280",true)!=false
+
+static func raid_site(town:Dictionary,raid:Dictionary)->Dictionary:
+	var c:=int(raid.get("target_c",town.c))
+	var r:=int(raid.get("target_r",town.r))
+	var match_key:="%d:%d" % [c,r]
+	return town if c==int(town.c) and r==int(town.r) else town.get("districts",{}).get(match_key,town)
+
+static func raid_label(town:Dictionary,site:Dictionary)->String:
+	return str(town.name) if not site.has("districtOf") else "%s lähiküla (%d, %d)" % [str(town.name),int(site.c),int(site.r)]
 
 static func position(state: Dictionary,raid: Dictionary) -> Dictionary:
 	var town: Dictionary={}
 	for city in state.cities:
 		if city.id==raid.to:town=city;break
 	if town.is_empty():return {}
+	town=raid_site(town,raid)
 	var t:=clampf((float(state.time)-float(raid.start))/float(raid.eta),0,1)
 	return {"c":lerpf(float(raid.fc),float(town.c),t),"r":lerpf(float(raid.fr),float(town.r),t),"heading":atan2(float(town.c)-float(raid.fc),float(town.r)-float(raid.fr))}

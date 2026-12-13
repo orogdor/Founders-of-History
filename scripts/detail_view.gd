@@ -339,6 +339,10 @@ static func building_design_id(type: String,age: int,design: Dictionary,tier:=1)
 	return "palisade-tier2" if id=="palisade" and tier==2 else id
 
 func create_designed_building(type: String,age: int,design: Dictionary={},tier:=1,variation:=0,inland_coast:=false) -> Node3D:
+	if type=="civic_watch_house":
+		var post:=create_designed_building("barracks",age,{},1,variation,inland_coast)
+		post.scale=Vector3(0.78,0.86,0.78)
+		return post
 	if type in ["story_circle","theater"]:
 		var venue:=CultureVenues.create(type,age)
 		# The hall, stage and seats belong to the show. Only the side
@@ -1081,6 +1085,48 @@ func update_builder(city: Dictionary,time: float,age:=0) -> void:
 
 var shipyard_work=preload("res://scripts/shipyard_work.gd").new()
 var port_view=preload("res://scripts/port_view.gd").new()
+
+const CivicWatch=preload("res://scripts/civic_watch.gd")
+var patrol_models:Dictionary={}
+var patrol_agents:Dictionary={}
+var patrol_motion:Dictionary={}
+var patrol_navigators:Dictionary={}
+
+func update_civic_patrol(parent:Dictionary,site:Dictionary,now:float,dt:float,age:int,base:LocalNavigation)->void:
+	var live:Dictionary={}
+	for post:Dictionary in CivicWatch.display_posts(parent,site,now):
+		var home_tile:=int(post.c)==int(site.c) and int(post.r)==int(site.r)
+		var origin:=Vector2(post.x,post.z) if home_tile else Vector2(float(post.c-site.c),float(post.r-site.r)).normalized()*37.0
+		for i:int in int(post.count):
+			var key:="%s:%s:%s:%d" % [post.kind,post.c,post.r,i]
+			live[key]=true
+			if not patrol_models.has(key):
+				var start:Variant=base.nearest({"x":origin.x+3*i,"z":origin.y+5},18)
+				if start==null:continue
+				var model:Node3D=Humans.create("man",age,"",Humans.stable_hash(key),int(parent.team),"spearman")
+				model.scale=Vector3.ONE*1.66
+				add_child(model)
+				patrol_models[key]=model
+				patrol_agents[key]={"x":start.x,"z":start.z}
+				patrol_motion[key]=Motion.new()
+				patrol_navigators[key]={"revision":base.revision,"nav":base.clone_for_agent()}
+			var agent:Dictionary=patrol_agents[key]
+			if int(patrol_navigators[key].revision)!=base.revision:patrol_navigators[key]={"revision":base.revision,"nav":base.clone_for_agent()}
+			var patrol_nav:LocalNavigation=patrol_navigators[key].nav
+			var turn:=int(floor((now+i*14.0)/18.0))%4
+			var offset:Vector2=[Vector2(12,9),Vector2(-13,10),Vector2(-11,-9),Vector2(12,-10)][turn]
+			var goal:Variant=patrol_nav.nearest({"x":origin.x+offset.x,"z":origin.y+offset.y},14)
+			var before:=Vector2(agent.x,agent.z)
+			if goal!=null:patrol_nav.move(agent,goal,clampf(dt,0.0,1.0),2.1,true)
+			var p:=Vector2(agent.x,agent.z)
+			var person:Node3D=patrol_models[key]
+			person.visible=true
+			person.position=Vector3(p.x,display_height(p.x,p.y),p.y)
+			person.rotation.y=float(agent.get("heading",0.0))
+			var motion:HumanMotion=patrol_motion[key]
+			motion.apply(person,now,before.distance_squared_to(p)>0.0001,"",1.0,motion.distance_at(p),step_support)
+	for key:String in patrol_models:
+		if not live.has(key):patrol_models[key].visible=false
 
 func update_trainer(city: Dictionary,time: float,age:=0) -> void:
 	shipyard_work.update(self,city,age)

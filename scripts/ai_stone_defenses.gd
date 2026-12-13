@@ -539,17 +539,75 @@ static func update_builders(state: Dictionary,city: Dictionary) -> void:
    crews=clampi(floori(pop/4.5),3,10)
   city.builderCount=crews
 
+const CivicWatch=preload("res://scripts/civic_watch.gd")
+const Raids=preload("res://scripts/world_raids.gd")
+
+# This is a paid route response, separate from the surrounding wall survey.
+static func route_tower(state:Dictionary,city:Dictionary,runtime:Dictionary,rule:Callable,runtime_for:Callable,context_rule:Callable,global_terrain:Callable)->bool:
+ var event:=CivicWatch.nearby_route(state,city)
+ if event.is_empty() or int(event.pressure)<=4 or int(event.hits)<1:return false
+ if float(city.get("civicTowerAtV1",0.0))>float(state.time):return false
+ city.civicTowerAtV1=float(state.time)+55.0
+ var site:=Raids.raid_site(city,event)
+ var team:=int(city.team)
+ var age:=int(state.ages[team])
+ if Raids.defence(state,site,age,event).full:return false
+ var direction:=Vector2(float(event.fc)-float(site.c),float(event.fr)-float(site.r)).normalized()
+ if direction==Vector2.ZERO:return false
+ var origin:=Vector2.ZERO
+ for b:Dictionary in site.economy.buildings:
+  if b.type=="hall":
+   origin=Vector2(b.x,b.z)
+   break
+ var approach:=origin+direction*70.0
+ for b:Dictionary in site.economy.buildings:
+  if b.type not in ["watchtower","stonetower","gatehouse","keep"] or b.get("disabled",false) or float(b.get("hp",0))<=0.0:continue
+  var point:=Vector2(b.x,b.z)
+  var reach:=25.0 if b.type=="watchtower" else 31.0
+  if point.distance_to(Geometry2D.get_closest_point_to_segment(point,origin,approach))<=reach:return false
+ var work:Dictionary=runtime if is_same(site,city) else runtime_for.call(site) if runtime_for.is_valid() else {}
+ if not work.has("nav"):return false
+ var nav:LocalNavigation=work.nav
+ var ctx_terrain:Callable=Callable()
+ if global_terrain.is_valid():
+  var ox:float=(float(site.c)-float(city.c))*225.0
+  var oz:float=(float(site.r)-float(city.r))*195.0
+  ctx_terrain=func(x,z):return global_terrain.call(city,x+ox,z+oz)
+ var passable:=func(x,z,_team):return ctx_terrain.call(x,z) if ctx_terrain.is_valid() else terrain_open(nav,x,z)
+ var side:=Vector2(-direction.y,direction.x)
+ for kind:String in (["stonetower","watchtower"] if age>=1 else ["watchtower"]):
+  var locked:String=str(context_rule.call(site,kind)) if context_rule.is_valid() else str(rule.call(kind))
+  if not locked.is_empty() or not budget_error(state,city,Econ.DATA.data.buildings[kind].cost).is_empty():continue
+  for depth:float in [29.0,41.0,20.0]:
+   for offset:float in [12.0,-12.0,18.0,-18.0]:
+    var point:=origin+depth*direction+offset*side
+    var slot:Dictionary={"type":kind,"x":point.x,"z":point.y}
+    if blocked(slot,site.economy.buildings,nav,ctx_terrain) or deposit_blocked(slot,site.world):continue
+    if not nav.preserves_access(slot,site.economy.buildings,site.world.get("workers",{}),site.economy.get("cargo",[])):continue
+    var build_economy:=placement_economy(city,site,slot)
+    var result:=Econ.place_building(build_economy,team,kind,point,passable,Callable(),true)
+    if not result.has("building"):continue
+    var tower:Dictionary=result.building
+    tower.civicRaidTowerV1=true
+    site.economy.buildings.append(tower)
+    Builder.clear_footprint(site.world,tower)
+    nav.rebuild(site.economy.buildings,site.world.resources)
+    return true
+ return false
+
 static func tick(state: Dictionary,city: Dictionary,runtime: Dictionary,rule: Callable,natural_plan: Callable=Callable(),context_for: Callable=Callable(),runtime_for: Callable=Callable(),context_rule: Callable=Callable(),global_terrain: Callable=Callable()) -> void:
  var team:=int(city.team);var age:=int(state.ages[team])
+ var capital_urgent:=CivicWatch.capital_alarm(state,city) and not city.get("civicWallClosedV2",false)
+ if not capital_urgent and route_tower(state,city,runtime,rule,runtime_for,context_rule,global_terrain):return
  var existing:Variant=city.get("stoneDefensePlanV166")
  if existing is Dictionary and existing.get("slots",[]).is_empty():existing=null
  # Later-founded towns may start their first curtain. Once planned, the
  # paid repair/upgrade system continues it without rebuilding timber pieces.
- if age>=5 or (age>0 and existing is Dictionary and not existing.get("slots",[]).is_empty()):return
+ if age>=5 or (age>0 and not capital_urgent and existing is Dictionary and not existing.get("slots",[]).is_empty()):return
  if float(state.time)<float(city.get("nextStoneDefenseCheckV166",0)):return
  city.nextStoneDefenseCheckV166=float(state.time)+9
  var all:=District.all_buildings(city);var realm:Dictionary=city.economy.realms[team];var stock:Dictionary=realm.resources
- if not existing is Dictionary and float(realm.pop)<8 and not threat(state,team,city):return
+ if not capital_urgent and not existing is Dictionary and float(realm.pop)<8 and not threat(state,team,city):return
  var houses:=0;var services:=0;var waiting:=0;var defenses_pending:=0
  for b in all:
   if b.get("virtual",false) or float(b.get("hp",0))<=0:continue
@@ -561,7 +619,7 @@ static func tick(state: Dictionary,city: Dictionary,runtime: Dictionary,rule: Ca
  var check:=eligibility(age,maxf(float(realm.pop),5 if existing is Dictionary else 0),houses,services,waiting,stock,nearby_drinking_water(city,realm))
  if not check.ok:city.aiStoneDefenseStatusV166={"reason":check.reason,"at":state.time};return
  var wall:=initial_material(age,rule)
- if wall.is_empty():city.aiStoneDefenseStatusV166={"reason":"fortification-research-or-materials","at":state.time};return
+ if wall.is_empty() and not existing is Dictionary:city.aiStoneDefenseStatusV166={"reason":"fortification-research-or-materials","at":state.time};return
  if defenses_pending>=2:city.aiStoneDefenseStatusV166={"reason":"construction-in-progress","at":state.time};return
  var nav:LocalNavigation=runtime.nav
  if not existing is Dictionary or existing.get("slots",[]).is_empty():
