@@ -202,8 +202,8 @@ static func defer_extra_homes(city:Dictionary)->bool:
 	return not preload("res://scripts/ai_growth_policy.gd").needs_housing(District.all_buildings(city),float(realm.pop))
 
 static func offer(host:Node,city:Dictionary)->void:
-	# Only rival governments can create a residential title without a player survey.
-	if int(city.team)==0 or not city.get("residentialGrowth",true) or not preload("res://scripts/housing_rules.gd").builds_allowed(city):return
+	var rules:=preload("res://scripts/housing_rules.gd")
+	if not rules.auto_plots_allowed(city) or not rules.builds_allowed(city):return
 	var team:=int(city.team)
 	var realm:Dictionary=city.economy.realms[team]
 	if float(realm.pop)<4 or city.get("familyAccounts",{}).is_empty():return

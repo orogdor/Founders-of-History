@@ -3,7 +3,11 @@ extends RefCounted
 ## the same catalogue. A colour change never duplicates a mesh.
 const PAINT=preload("res://scripts/household_paint.gdshader")
 const SWATCHES="res://assets/domestic/atelier/furniture.png"
+const TRADE_FURNITURE=["sawBench", "bronzeToolBench", "bronzeCrucibleRack", "bronzeQuenchTrough", "manger", "trough", "periodMarket", "periodCraft", "stall", "bronzePaintedJar", "tanningVat", "aegeanAmphoraRack", "jewelBench", "labCabinet", "storagePithos"]
+const YARD_FITTINGS=["well", "cart", "ladder", "millstone", "kiln", "oven", "bronzeHearth", "signpost", "post", "wheelParts", "bronzeCargo", "periodFlour", "periodFish", "periodHarvest", "periodStone", "periodTimber", "hay", "logs", "bronzeMoulds"]
 const LIBRARIES={
+	"yards":YARD_FITTINGS,
+	"trades":TRADE_FURNITURE,
 	"beds":["bed","norseSleepingBench"],
 	"tables":["table","desk","trestleTable","periodMeal","periodWriting","breadBoard","workbench"],
 	"seating":["bench","reedStool","periodSeat","periodYardBench","panelSettle","diningCouch","springSofa","gardenSeat"],
@@ -66,6 +70,7 @@ static func create(kind: String,age: int,variation: int) -> MeshInstance3D:
 		return null
 	var item:=MeshInstance3D.new()
 	item.name="Item_"+kind
+	item.set_meta("blender_furniture",key)
 	item.mesh=meshes[key]
 	item.material_override=surface(variation)
 	item.lod_bias=.59

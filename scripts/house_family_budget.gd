@@ -36,13 +36,13 @@ static func price(cost:Dictionary)->float:
 static func shell_cost(age:int,shape:int,stock:Dictionary)->Dictionary:
 	if age==2:return Sites.roman_cost(shape,stock)
 	var cost:Dictionary=Sites.RECIPES[Sites.recipe(stock)].duplicate()
-	for good:String in cost:cost[good]=ceili(float(cost[good])*[1.,1.65,2.8][shape])
+	for good:String in cost:cost[good]=ceilf(float(cost[good])*[1.,1.65,2.8][shape]*2.)*.5
 	return cost
 
 # Families supplying their own labour build these small one-room shells.
 static func street_materials(full_cost:Dictionary)->Dictionary:
 	var cost:Dictionary={}
-	for good:String in full_cost:cost[good]=maxi(1,ceili(float(full_cost[good])*.38))
+	for good:String in full_cost:cost[good]=maxf(.5,ceilf(float(full_cost[good])*.76)*.5)
 	return cost
 
 static func package(age:int,shape:int,stock:Dictionary,wallet:Dictionary,street_home:=false)->Dictionary:
@@ -51,9 +51,9 @@ static func package(age:int,shape:int,stock:Dictionary,wallet:Dictionary,street_
 	var standard_wall:String=Sites.SITE_FINISHES[age][Sites.recipe(stock)] if age>0 and age!=2 else ""
 	var candidates:Array=[{"cost":original,"wall":standard_wall,"name":local_name}]
 	var units:int=[12,24,44][shape]
-	var timber={"wood":ceili(units*.75),"clay":ceili(units*.25)}
-	var stone={"wood":ceili(units*.25),"stone":ceili(units*.9)}
-	var boards={"plank":units}
+	var timber={"wood":ceilf(units*.75)*.5,"clay":ceilf(units*.25)*.5}
+	var stone={"wood":ceilf(units*.25)*.5,"stone":ceilf(units*.9)*.5}
+	var boards={"plank":units*.5}
 	var finishes:Array=Sites.SITE_FINISHES[age] if age not in [0,2] else ["wood","romanTravertine" if age==2 else "stone","plaster","plank"]
 	candidates[0].material=Sites.recipe(stock)
 	candidates.append_array([{"cost":timber,"wall":finishes[0],"material":0,"name":"Savitäitega puitseinad"},{"cost":stone,"wall":finishes[1],"material":1,"name":"Kohaliku kivi müüritis"},{"cost":boards,"wall":finishes[3],"material":3,"name":"Laudvoodriga puitseinad"}])

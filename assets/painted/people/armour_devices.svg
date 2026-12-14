@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="256" viewBox="0 0 1024 256">
+<!-- Four original relief masks in bind space. Red: recess. Green: dyed
+     leather/enamel. Blue: raised bone or bronze, from shade to highlight.
+     Slots are padded for mip filtering; the last slot frames all three badges. -->
+<rect width="1024" height="256" fill="black"/>
+<g stroke-linejoin="round" stroke-linecap="round">
+<!-- Dawn wheel. Long cardinal points, four shorter inlaid points and a boss. -->
+<g transform="translate(128 128)">
+ <circle r="83" fill="#b00000" stroke="#f00000" stroke-width="8"/>
+ <circle r="77" fill="#004100" stroke="#0000df" stroke-width="6"/>
+ <path d="M-76 -12A77 77 0 0 1 43 -64" stroke="#0000ff" fill="none" stroke-width="4"/>
+ <path d="M-51 55A76 76 0 0 0 70 29" stroke="#55005d" fill="none" stroke-width="5"/>
+ <path d="M0 -117 L19 -51 75 -74 51 -18 117 0 51 18 75 74 19 51 0 117 -19 51 -75 74 -51 18 -117 0 -51 -18 -75 -74 -19 -51Z" fill="#0000ac" stroke="#f40000" stroke-width="10"/>
+ <path d="M0 -117 L19 -51 75 -74 51 -18 117 0 51 18 75 74 19 51 0 117 -19 51 -75 74 -51 18 -117 0 -51 -18 -75 -74 -19 -51Z" fill="#0000ac" stroke="#0000eb" stroke-width="3"/>
+ <path d="M0 -115 L0 0 -19 -49 Z M-114 0L0 0 -50 -17Z M-74 -73L0 0 -50 -19Z M73 -72L0 0 19 -50Z M114 0L0 0 51 -17Z M0 114L0 0 -19 50Z M-73 72L0 0 -50 18Z M73 72L0 0 18 49Z" fill="#0000fe"/>
+ <circle r="45" stroke="#e00000" stroke-width="6" fill="#0000a2"/>
+ <circle r="39" stroke="#0000ed" stroke-width="6" fill="#00e200"/>
+ <circle r="25" fill="#b80000"/>
+ <path d="M0 -24 L21 -8 13 16 0 25 -15 16 -21 -8 Z" fill="#0000ab"/>
+ <path d="M0 -24 L21 -8 -2 1 -21 -8Z" fill="#0000ff"/>
+ <path d="M-2 1L0 25 -15 16 -21 -8Z" fill="#0000da"/>
+ <path d="M-58 -28l-3 6M28 -58l-6 -3M58 28l3 -6M-28 58l6 3M58 -28l3 6M-28 -58l6 -3M-58 28l-3 -6M28 58l-6 3" fill="none" stroke="#0000da" stroke-width="5"/>
+</g>
+<!-- Paired flight feathers, framing a descending kingfisher. -->
+<g transform="translate(384 128)">
+ <path d="M-117 -79Q-73 -55 -20 -53L0 -29 20 -53Q73 -55 117 -79L103 -34 91 -27 94 -16 74 4 77 14 53 36 51 47 17 74 0 99 -17 74 -51 47 -53 36 -77 14 -74 4 -94 -16 -91 -27 -103 -34Z" fill="#007100" stroke="#e50000" stroke-width="9"/>
+ <path d="M-117 -79Q-73 -55 -20 -53L0 -29 20 -53Q73 -55 117 -79L103 -34 91 -27 94 -16 74 4 77 14 53 36 51 47 17 74 0 99 -17 74 -51 47 -53 36 -77 14 -74 4 -94 -16 -91 -27 -103 -34Z" fill="none" stroke="#0000b0" stroke-width="3"/>
+ <path d="M-114 -75Q-71 -54 -21 -51L-28 -28Q-62 -31 -104 -43Z M114 -75Q71 -54 21 -51L28 -28Q62 -31 104 -43Z" fill="#0000db"/>
+ <path d="M-113 -75Q-73 -54 -21 -51M113 -75Q73 -54 21 -51" stroke="#0000ff" stroke-width="5" fill="none"/>
+ <path d="M-96 -32L-25 -19 -31 -2 -82 -12Z M-76 -3L-32 8 -31 22 -61 14Z M-55 22L-25 31 -21 47 -40 39Z M96 -32L25 -19 31 -2 82 -12Z M76 -3L32 8 31 22 61 14Z M55 22L25 31 21 47 40 39Z" fill="#0000ef"/>
+ <path d="M-30 -54Q-7 -61 0 -78 7 -61 30 -54L42 -7 0 97 -42 -7Z" stroke="#c30000" stroke-width="6" fill="#0000bb"/>
+ <path d="M-25 -50L0 -67 25 -50 32 -7 0 73 -32 -7Z" fill="#00f100"/>
+ <path d="M0 -58L22 -37 18 -21 0 -13 -18 -21 -22 -37Z" fill="#0000fe"/>
+ <path d="M-18 -12L0 -3 18 -12 0 49Z" fill="#0000d8"/>
+ <path d="M-18 -12L0 -3 0 49Z" fill="#0000ff"/>
+</g>
+<!-- Crossed rings. At each joint one gilded strand passes over the other. -->
+<g transform="translate(640 128)">
+ <path d="M0 -108L108 0 0 108 -108 0Z" fill="#00ac00" stroke="#d60000" stroke-width="9"/>
+ <path d="M0 -101L101 0 0 101 -101 0Z" fill="none" stroke="#00008d" stroke-width="3"/>
+ <g fill="none" stroke-width="25" stroke="#e60000">
+  <path d="M0 -100L58 -42Q74 -26 58 -10L0 48 -58 -10Q-74 -26 -58 -42Z M0 100L58 42Q74 26 58 10L0 -48 -58 10Q-74 26 -58 42Z"/>
+  <path d="M100 0L42 -58Q26 -74 10 -58L-48 0 10 58Q26 74 42 58Z M-100 0L-42 -58Q-26 -74 -10 -58L48 0 -10 58Q-26 74 -42 58Z"/>
+ </g>
+ <g fill="none" stroke="#0000d1" stroke-width="15">
+  <path d="M0 -100L58 -42Q74 -26 58 -10L0 48 -58 -10Q-74 -26 -58 -42Z M0 100L58 42Q74 26 58 10L0 -48 -58 10Q-74 26 -58 42Z"/>
+  <path d="M100 0L42 -58Q26 -74 10 -58L-48 0 10 58Q26 74 42 58Z M-100 0L-42 -58Q-26 -74 -10 -58L48 0 -10 58Q-26 74 -42 58Z" stroke="#e60000" stroke-width="24"/>
+  <path d="M100 0L42 -58Q26 -74 10 -58L-48 0 10 58Q26 74 42 58Z M-100 0L-42 -58Q-26 -74 -10 -58L48 0 -10 58Q-26 74 -42 58Z" stroke="#0000b2"/>
+  <path d="M-53 -47L-5 -95M47 -15L10 -52M53 47L5 95M-47 15L-10 52" stroke="#e60000" stroke-width="23" stroke-linecap="butt"/>
+  <path d="M-53 -47L-5 -95M47 -15L10 -52M53 47L5 95M-47 15L-10 52" stroke="#0000e0"/>
+  <path d="M-70 -25L-43 -52M27 -62L54 -35M-50 -54L-3 -101M43 -13L9 -47M-45 18L-12 51M51 48L4 95M-93 2L-64 31M96 0L67 29" stroke="#0000ff" stroke-width="3"/>
+ </g>
+ <path d="M0 -13L13 0 0 13 -13 0Z" fill="#0000f4"/>
+</g>
+<!-- Sculpted gorget with rolled lip and layered pectoral borders. -->
+<g transform="translate(768 0)" fill="none">
+ <path d="M15 23L32 64Q72 64 128 93Q184 64 224 64L241 23 209 13Q179 36 128 50Q77 36 47 13Z" fill="#6c1700"/>
+ <path d="M15 23L32 64Q72 64 128 93Q184 64 224 64L241 23" stroke="#e50000" stroke-width="9"/>
+ <path d="M15 20L32 61Q72 61 128 90Q184 61 224 61L241 20" stroke="#0000c1" stroke-width="4"/>
+ <path d="M19 18L36 54Q76 54 128 81Q180 54 220 54L237 18" stroke="#00b100" stroke-width="5"/>
+ <path d="M33 16Q70 55 128 68Q186 55 223 16" stroke="#000078" stroke-width="3.5"/>
+ <path d="M49 10Q65 29 128 46Q191 29 207 10" stroke="#b90000" stroke-width="9"/>
+ <path d="M49 7Q65 26 128 43Q191 26 207 7" stroke="#0000cf" stroke-width="3.5"/>
+ <path d="M34 79Q68 90 75 130L42 117 37 102 30 85Z M222 79Q188 90 181 130L214 117 219 102 226 85Z" fill="#570000"/>
+ <path d="M40 77Q68 90 76 122M216 77Q188 90 180 122" stroke="#000087" stroke-width="3"/>
+ <path d="M29 135L49 168 79 183 128 228 177 183 207 168 227 135" stroke="#a00000" stroke-width="9"/>
+ <path d="M29 131L49 164 79 179 128 224 177 179 207 164 227 131" stroke="#0000a2" stroke-width="4"/>
+ <path d="M35 126L54 157 82 171 128 213 174 171 202 157 221 126" stroke="#00a200" stroke-width="5"/>
+ <path d="M43 129L64 153 85 163 128 202 171 163 192 153 213 129" stroke="#000067" stroke-width="2.5"/>
+ <g fill="#0000dc" stroke="#ca0000" stroke-width="3">
+  <circle cx="37" cy="36" r="7"/><circle cx="219" cy="36" r="7"/>
+  <circle cx="58" cy="45" r="5"/><circle cx="198" cy="45" r="5"/>
+  <circle cx="56" cy="135" r="5"/><circle cx="200" cy="135" r="5"/>
+  <path d="M128 180L138 192 128 205 118 192Z"/>
+ </g>
+</g>
+</g>
+</svg>

@@ -8,7 +8,7 @@
     "windows": [[193,264],[767,275],[380,100],[559,100]],
     "partitions": [[311,172,311,380,311,276],[630,166,630,389,630,259]],
     "fences": [["stoneLine",167,408,167,530],["stoneLine",167,530,363,530],["stoneLine",601,530,799,530],["stoneLine",799,530,799,398]],
-    "props": [["fire",469,244],["table",590,205],["bench",395,198],["bench",399,298],["bronzePaintedJar",270,234],["chest",652,307],["banner",365,474],["banner",590,474],["storagePithos",251,312],["storagePithos",709,227]]
+    "props": [["fire",469,244],["table",562,188],["bench",395,198],["bench",399,298],["bronzePaintedJar",270,234],["chest",680,310],["banner",365,474],["banner",590,474],["storagePithos",251,312],["storagePithos",709,227]]
   },
   "library": {
     "family": "scribe",
@@ -18,7 +18,7 @@
     "doors": [[412,335],[650,296],[318,391]],
     "windows": [[338,118],[465,118],[745,211]],
     "partitions": [[540,118,540,296,540,200]],
-    "props": [["shelf",331,166],["shelf",454,166],["shelf",611,165],["clayTablet",368,246],["desk",523,235],["bench",390,401],["householdJar",704,396],["crate",239,379]]
+    "props": [["shelf",331,166],["shelf",454,166],["shelf",611,165],["clayTablet",368,246],["desk",456,249],["bench",390,401],["householdJar",704,396],["crate",239,379]]
   },
   "scriptorium": {
     "family": "scribe",
@@ -28,7 +28,7 @@
     "doors": [[410,381],[605,335]],
     "windows": [[346,152],[535,152],[687,235]],
     "partitions": [[525,152,525,335,525,243]],
-    "props": [["desk",369,210],["desk",531,204],["clayTablet",608,277],["clayTablet",490,337],["bench",365,326],["householdJar",651,408],["rack",304,464]]
+    "props": [["desk",369,210],["desk",596,209],["clayTablet",608,277],["clayTablet",490,337],["bench",365,326],["householdJar",651,408],["rack",304,464]]
   },
   "study": {
     "family": "scribe",
@@ -63,7 +63,7 @@
     "rooms": [[326,164,634,366]],
     "doors": [[468,366]],
     "windows": [[572,164]],
-    "props": [["storagePithos",393,222],["storagePithos",458,217],["storagePithos",525,215],["storagePithos",577,263],["grain",378,303],["crate",555,327],["shelf",479,191],["basket",571,423]]
+    "props": [["storagePithos",389,225],["storagePithos",455,249],["storagePithos",522,244],["storagePithos",586,249],["grain",378,303],["crate",555,327],["shelf",479,191],["basket",571,423]]
   },
   "vegetable_garden": {
     "family": "field",
@@ -244,7 +244,7 @@
     "windows": [[269,160],[415,160],[739,249]],
     "partitions": [[478,160,478,318,478,236]],
     "fences": [["palisadeLine",179,418,179,508],["palisadeLine",179,508,288,508]],
-    "props": [["bench",315,235],["spears",305,312],["spears",661,293],["bench",500,271],["bed",636,180],["bed",691,224],["fire",432,353],["banner",366,491],["periodGuard",661,485]]
+    "props": [["bench",315,235],["spears",305,312],["spears",661,293],["bench",541,278],["bed",636,180],["bed",691,224],["fire",432,353],["banner",366,491],["periodGuard",661,485]]
   },
   "archery": {
     "family": "guard",
@@ -288,7 +288,7 @@
   "courtyard_house": {
     "family": "court",
     "height": 139,
-    "props": [["bed",308,207],["householdJar",628,375],["bronzePaintedJar",532,327],["well",497,420],["fruitTree",452,354],["basket",656,342],["chest",651,193],["table",590,206],["bench",523,322]]
+    "props": [["bed",308,207],["householdJar",628,375],["bronzePaintedJar",294,323],["well",497,420],["fruitTree",452,354],["basket",656,342],["chest",651,193],["table",562,206],["bench",313,393]]
   },
   "bronze_noble_house": {
     "family": "court",
@@ -322,7 +322,7 @@
     "family": "craft",
     "rooms": [[230,160,526,361]],
     "doors": [[400,361]],
-    "props": [["hide",327,224],["workbench",389,265],["tools",276,310],["householdJar",457,222],["rack",585,196],["rack",670,218],["tanningVat",601,326],["tanningVat",708,326],["basket",561,398],["bench",442,432]],
+    "props": [["hide",327,224],["workbench",389,265],["tools",276,310],["householdJar",457,222],["rack",585,196],["rack",702,218],["tanningVat",601,326],["tanningVat",708,326],["basket",561,398],["bench",442,432]],
     "yard": [159,103,809,543],
     "height": 125,
     "porch": true

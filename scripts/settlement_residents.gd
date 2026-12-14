@@ -256,7 +256,7 @@ static func local_tracks(state: Dictionary, site: Dictionary, start: float, end:
 			var found := false
 			for city in state.cities:
 				if city.id == raid.to:
-					dest = Vector2(city.c, city.r)
+					dest = Vector2(raid.get("target_c",city.c), raid.get("target_r",city.r))
 					found = true
 					break
 			if not found: continue
@@ -268,7 +268,7 @@ static func local_tracks(state: Dictionary, site: Dictionary, start: float, end:
 		var b := origin + velocity * (hi - born)
 		if minf(a.x, b.x) > 117 or maxf(a.x, b.x) < -117 or minf(a.y, b.y) > 103 or maxf(a.y, b.y) < -103: continue
 		result.append({"id": str(raid.id), "born": born, "end": born + duration,
-			"origin": origin, "velocity": velocity, "men": int(raid.get("men", 3)), "age": int(raid.get("age", 0))})
+			"origin": origin, "velocity": velocity, "men": int(raid.get("men", 3)), "age": int(raid.get("age", 0)), "fc": raid.fc, "fr": raid.fr, "pressure": int(raid.get("pressure", raid.get("men", 3))), "capital_assault": raid.get("capital_assault",false)})
 	return result
 
 # Look for the first contact in relative coordinates during simultaneous motion.
@@ -307,7 +307,7 @@ static func travel(state: Dictionary, site: Dictionary, person: Dictionary, targ
 		var life: Dictionary = site.residentLife
 		target = origin.lerp(target, clampf((first - start) / (end - start), 0, 1))
 		var guard := {"full": false, "some": false}
-		if site.has("economy"): guard = Raids.defence(state, site, int(threat.age))
+		if site.has("economy"): guard = Raids.defence(state, site, int(threat.age),threat)
 		var result := "valve saatis elaniku varju" if guard.full else "elanik pääses pakku" if guard.some or origin.distance_to(home_for(person,life)) < 10 else "elanik varjus röövlite eest"
 		var delay := 3.0 if guard.full else 8.0 if guard.some else clampf(8 + int(threat.men) * 2, 10, 30)
 		if site.has("economy") and not guard.full and not guard.some and activity=="walk" and result=="elanik varjus röövlite eest":

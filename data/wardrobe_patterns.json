@@ -1732,8 +1732,28 @@
       "team": true,
       "colors": []
     },
+    "mil_iron_riveted_helm": {
+      "name": "Rauaaja needitud kiiver",
+      "slot": "head",
+      "f": {
+        "mat": "iron",
+        "pat": "plain",
+        "c1": "#8e9196",
+        "c2": "#5a574d",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 1,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": true,
+      "team": false,
+      "colors": [
+        "#8e9196"
+      ]
+    },
     "mil_kettle_hat": {
-      "name": "Rauast kübarkiiver",
+      "name": "Terasest kübarkiiver",
       "slot": "head",
       "f": {
         "mat": "steel",

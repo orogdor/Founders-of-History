@@ -12,6 +12,8 @@ const Motion=preload("res://scripts/human_motion.gd")
 const Human=preload("res://assets/people/human_far.glb")
 const Humans=preload("res://scripts/human_factory.gd")
 const Dog=preload("res://scripts/scout_dog.gd")
+const Arsenal=preload("res://scripts/weapon_arsenal.gd")
+const EquipmentRules=preload("res://scripts/wardrobe_issue.gd")
 var host: Node
 var center:=Vector2i.ZERO
 var entries: Dictionary={}
@@ -40,8 +42,15 @@ func eligible(entity: Dictionary) -> bool:
 
 func make_person(kind: String,team: int,phase: float,unit: Dictionary={}) -> Node3D:
  var info:Dictionary=factory.soldier_scene(kind,team);var person:Node3D=info.scene.instantiate();person.scale=Vector3.ONE*float(info.scale)
+ var seed:=Humans.stable_hash("%s:%d:%f" % [kind,team,phase])
+ var kit:=EquipmentRules.clean(kind,unit.get("kitPattern",{}))
+ var styled_hands:=kit.has("shield") or kit.has("shield_mark") or kit.has("sword") or (kit.has("armour_mark") and kind in EquipmentRules.SHIELD_UNITS)
+ var armed:=styled_hands and Arsenal.arm(person,kind,seed,kit,team)
  factory.correct_soldier_materials(person,team)
- Humans.dress_soldier(person,kind,team,Humans.stable_hash("%s:%d:%f" % [kind,team,phase]),float(info.scale),str(unit.get("kitIssue","standard")),str(unit.get("grade","standard")),unit.get("kitPattern",{}))
+ var dressed:=Humans.dress_soldier(person,kind,team,seed,float(info.scale),str(unit.get("kitIssue","standard")),str(unit.get("grade","standard")),kit)
+ if armed:
+  if kind in ["bronze_archer","iron_archer","crossbowman"] and not kit.has("sword"):Arsenal.show_mode(person,"ranged")
+  if dressed:Arsenal.attach_near(person,Humans.SOLDIER_DETAIL_DISTANCE)
  if kind=="scout":
   var dog:=Dog.new();dog.name="ScoutDog";dog.position=Vector3(0.55,0,-0.15)/float(info.scale);dog.scale=Vector3.ONE/float(info.scale);person.add_child(dog)
  var animator:AnimationPlayer=factory.animation_player(person)

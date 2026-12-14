@@ -122,7 +122,7 @@ static func tactical_stats(definition: Dictionary,u: Dictionary) -> Dictionary:
   var experience:=float(u.get("experienceMultiplier",1));if experience==0:experience=1
   var quality: float={"mobilized":0.4,"elite":1.4}.get(u.get("grade",""),1.0)
   stats.range=18*experience;stats.dmg=18*0.75*experience*quality
- return stats
+ return preload("res://scripts/hero_progression.gd").battle_stats(stats,u) if u.has("heroId") else stats
 static func tactical_damage(attacker: Dictionary,target: Dictionary,amount: float,projectile: Variant=null) -> float:
  var m: Dictionary=attacker.m;var u: Dictionary=attacker.u;var n: Dictionary=target.m;var v: Dictionary=target.u
  var dx:=float(m.x)-float(n.x);var dz:=float(m.z)-float(n.z);var d:=sqrt(dx*dx+dz*dz);if d==0:d=1

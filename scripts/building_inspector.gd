@@ -47,6 +47,7 @@ var stone_upgrade: Button
 var design_button: Button
 var armour_button: Button
 var tailor_button: Button
+var notice_button:Button
 var upgrade: Button
 var restock_herd: Button
 var slipway: HFlowContainer
@@ -80,6 +81,10 @@ func _ready() -> void:
 	close.tooltip_text="Sulge hoone info"
 	close.accessibility_name=close.tooltip_text
 	header.add_child(close)
+	notice_button=Button.new();notice_button.text=tr("Ava teadetetahvel");notice_button.visible=false
+	notice_button.custom_minimum_size.y=34
+	notice_button.pressed.connect(func():dismiss();host.game_hud.open_card("journal"))
+	body.add_child(notice_button)
 	preview=TextureRect.new();preview.custom_minimum_size.y=112;preview.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;preview.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;preview.mouse_filter=Control.MOUSE_FILTER_IGNORE;body.add_child(preview)
 	fort_choices=HBoxContainer.new();fort_choices.visible=false;fort_choices.add_theme_constant_override("separation",6);body.add_child(fort_choices)
 	caption=Label.new();caption.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;caption.add_theme_font_size_override("font_size",11);body.add_child(caption)
@@ -478,6 +483,7 @@ func refresh() -> void:
 	set_value("remaining","%.0f" % remaining,(not ready or wall_active) and remaining>0)
 	var needed: float=(required if b.type in Labor.IMPLEMENTED else 0.0) if ready else 1.0
 	worker_row.visible=needed>0 and b.type!="hall"
+	notice_button.visible=b.type=="hall" and ready and int(b.get("team",-1))==0
 	worker_limit.set_block_signals(true);worker_limit.max_value=needed;worker_limit.set_value_no_signal(0 if disabled else clampf(limit,0,needed));worker_limit.set_block_signals(false)
 	toggle.visible=b.type!="hall";toggle.text=("Jätka tööd" if disabled else "Peata töö") if ready else ("Jätka ehitust" if disabled else "Peata ehitus")
 	toggle.tooltip_text=toggle.text

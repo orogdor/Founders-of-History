@@ -1,5 +1,6 @@
 class_name BattleEncounter
 extends RefCounted
+const HeroCampaign=preload("res://scripts/hero_campaign.gd")
 const State=preload("res://scripts/battle_state.gd")
 const Tactics=preload("res://scripts/battle_tactics.gd")
 const Contact=preload("res://scripts/battle_contact.gd")
@@ -43,7 +44,12 @@ static func encounter(state: Dictionary,cells: Array,navigation_factory: Callabl
   var battle:=State.create(cells[r*Grid.COLS+c],state.units,state);var selected: Array=[]
   for squad in battle.squads:
    if sources.has(int(squad.source)):selected.append(squad)
-  battle.squads=selected;Tactics.deploy(battle);battle.attackerTeam=army.team
+  battle.squads=selected
+  var heroes_joined:=HeroCampaign.add_squads(state,battle,present,battle.cell,func(u:Dictionary,source:int)->Dictionary:
+   var hero_squad: Dictionary=State.create(battle.cell,[u]).squads[0]
+   hero_squad.source=source
+   return hero_squad)
+  Tactics.deploy(battle);battle.attackerTeam=army.team
   if hostile_city:
    var hall: Dictionary={}
    for building in city.economy.buildings:
@@ -69,6 +75,7 @@ static func encounter(state: Dictionary,cells: Array,navigation_factory: Callabl
    if not State.initialize_men(battle,Callable(nav,"is_open")):return null
   army.path=[]
   for foe in foes:foe.path=[]
+  if heroes_joined:HeroCampaign.identify_battle(state,battle)
   state.battle=battle
   return battle
  return null

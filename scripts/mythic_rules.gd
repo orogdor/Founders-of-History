@@ -12,6 +12,21 @@ const Campaign=preload("res://scripts/campaign_state.gd")
 const Policy=preload("res://scripts/city_policy.gd")
 const STEP:=2.0
 const MAX_HERD:=6
+# Saved worlds without this marker keep their original sites and cadence.
+const FRONTIER_VERSION:=1
+const GOBLIN_FRONTIER_RANGE:=14.
+const GOBLIN_FRONTIER_ROUTE:=30
+
+static func site_budget(kind:String,scale:float)->int:
+	var density:=1.8 if kind=="goblin" else 1.75 if kind=="orc" else 1.33
+	return maxi(1,roundi(float(Catalog.entry(kind).count)*scale*density))
+
+static func expedition_interval(data:Dictionary,kind:String)->float:
+	var original:=float(Catalog.entry(kind).interval)
+	if int(data.get("frontierVersion",0))<FRONTIER_VERSION:return original
+	if kind=="goblin":return original*.75
+	if kind in ["wolf","griffin","harpy"]:return original*.85
+	return original
 
 static func tile(value: Dictionary) -> Vector2i:
 	return Vector2i(int(value.c),int(value.r))
@@ -29,7 +44,7 @@ static func ensure(state: Dictionary,grid: Array,starts: Array) -> void:
 	if state.has("mythicWorld"):
 		for site: Dictionary in state.mythicWorld.sites:Water.sync_site(site,grid)
 		return
-	var data:={"version":Catalog.VERSION,"sites":[],"raids":[],"clock":0.0,"time":float(state.get("time",0)),"revision":0}
+	var data:={"version":Catalog.VERSION,"frontierVersion":FRONTIER_VERSION,"sites":[],"raids":[],"clock":0.0,"time":float(state.get("time",0)),"revision":0}
 	state.mythicWorld=data
 	if grid.is_empty():return
 	var rng:=RandomNumberGenerator.new();rng.seed=int(state.get("seed",1))+487123
@@ -53,7 +68,7 @@ static func ensure(state: Dictionary,grid: Array,starts: Array) -> void:
 		var spec: Dictionary=Catalog.entry(kind)
 		var available: Array=banks if Water.tribe(kind) else candidates
 		if available.is_empty():continue
-		for j in maxi(1,roundi(int(spec.count)*scale)):
+		for j in site_budget(kind,scale):
 			var pool:=available
 			if kind=="goblin" and j%3==1 and not wet_banks.is_empty():pool=wet_banks
 			var neighbour: Dictionary={}
@@ -67,11 +82,23 @@ static func ensure(state: Dictionary,grid: Array,starts: Array) -> void:
 						var d:=distance(cell,neighbour)
 						return d>=3. and d<=4.)
 					if not local.is_empty():pool=local
-			var best: Dictionary={};var score:=-INF
+			# Reserve a frontier slot around each faction's start where a safe
+			# bank and a practical land route coexist. No teleportation and no
+			# settlement inside the existing start/city exclusion rings.
+			var frontier_start:Dictionary={}
+			var frontier:Array=[]
+			if Water.tribe(kind) and j<starts.size():
+				frontier_start=starts[j]
+				var reach:=GOBLIN_FRONTIER_RANGE if kind=="goblin" else 12.
+				frontier=available.filter(func(cell):
+					var d:=distance(cell,frontier_start)
+					return d>=5. and d<=reach)
+			var best: Dictionary={};var score:=-INF;var frontier_score:=-INF;var frontier_best:Dictionary={}
 			# Retain a global fallback for islands or a packed neighbourhood.
 			var attempts:=mini(300,maxi(40,available.size()))
 			for attempt in attempts:
-				var source:=pool if attempt*2<attempts else available
+				var try_frontier:=not frontier.is_empty() and attempt*3<attempts
+				var source:=frontier if try_frontier else pool if attempt*2<attempts else available
 				var cell: Dictionary=source[rng.randi_range(0,source.size()-1)]
 				var near:=false
 				for other: Dictionary in occupied:
@@ -89,11 +116,20 @@ static func ensure(state: Dictionary,grid: Array,starts: Array) -> void:
 						var link:=route(grid,cell,neighbour)
 						if not link.is_empty() and link.size()<=8:suitability+=6.
 				if kind=="goblin" and j%3==1 and Water.wet_bank(cell):suitability+=9.
-				if suitability>score:best=cell;score=suitability
+				if try_frontier:
+					var d:=distance(cell,frontier_start)
+					var frontier_value:=suitability-d*.5
+					if frontier_value>frontier_score:
+						var link:=route(grid,cell,frontier_start)
+						if not link.is_empty() and link.size()<=(GOBLIN_FRONTIER_ROUTE if kind=="goblin" else 24):
+							frontier_best=cell;frontier_score=frontier_value
+				elif suitability>score:best=cell;score=suitability
+			if not frontier_best.is_empty():best=frontier_best
 			if best.is_empty():continue
 			var id: int=data.sites.size()+1
 			var site:=new_site(kind,id,tile(best),int(state.get("seed",1)),int(state.get("ages",[0])[0]))
-			site.clock=rng.randf()*float(spec.interval)*0.45
+			if kind=="goblin" and not frontier_best.is_empty():site.frontierRoutesV1=true
+			site.clock=rng.randf()*expedition_interval(data,kind)*0.45
 			site.x=rng.randf_range(-32.0,32.0);site.z=rng.randf_range(-28.0,28.0)
 			Water.sync_site(site,grid,true)
 			data.sites.append(site);occupied.append(site)
@@ -258,10 +294,11 @@ static func step(state: Dictionary,grid: Array,dt: float,now: float) -> void:
 		if radius>0 and float(site.cooldown)<=0:territorial_encounter(state,site,radius,now)
 		if site.kind in ["goblin","wolf","griffin","harpy"] and now>=float(state.get("peaceUntilV276",1200)):
 			site.clock+=dt
-			if float(site.clock)>=float(Catalog.entry(site.kind).interval) and (site.kind!="goblin" or (VillageLife.period(now)=="night" and not Water.dry(site))):
+			var interval:=expedition_interval(data,str(site.kind))
+			if float(site.clock)>=interval and (site.kind!="goblin" or (VillageLife.period(now)=="night" and not Water.dry(site))):
 				site.clock=0.0
 				dispatch(state,grid,site,now)
-				if site.kind=="goblin" and site.phase!="away":site.clock=maxf(0.,float(Catalog.entry(site.kind).interval)-60.)
+				if site.kind=="goblin" and site.phase!="away":site.clock=maxf(0.,interval-60.)
 		elif site.kind=="dragon" and int(site.get("angerTeam",-1))>=0:
 			site.clock+=dt
 			if float(site.clock)>=30.0 and float(site.get("retaliatedUntil",0))<=now:
@@ -384,12 +421,22 @@ static func territorial_civilians(state: Dictionary,site: Dictionary,radius: flo
 			return true
 	return false
 
+static func goblin_frontier_busy(data:Dictionary,city_id:int)->bool:
+	if int(data.get("frontierVersion",0))<FRONTIER_VERSION:return false
+	for raid:Dictionary in data.raids:
+		# Multiple settlements may share a frontier; prevent simultaneous
+		# raids against one city (including all of its outlying districts).
+		if raid.kind=="goblin" and int(raid.get("target",-1))==city_id and raid.phase in ["outbound","strike"]:return true
+	return false
+
 static func goblin_target(state: Dictionary,grid: Array,site: Dictionary) -> Dictionary:
 	var candidates:=[]
-	var range_:float=Catalog.entry("goblin").range
+	var tribal_range:float=Catalog.entry("goblin").range
+	var frontier:bool=site.get("frontierRoutesV1",false)
+	var range_:float=GOBLIN_FRONTIER_RANGE if frontier else tribal_range
 	var known:Array=site.get("crafts",[])
 	for city: Dictionary in state.get("cities",[]):
-		if city.get("districtOf")!=null:continue
+		if city.get("districtOf")!=null or goblin_frontier_busy(state.mythicWorld,int(city.id)):continue
 		var stock:=city_stock(city)
 		var carryable:=0.
 		for key: String in ["gold","bread","wood","iron","bronze"]:carryable+=minf(8.,floorf(float(stock.get(key,0))*.08))
@@ -409,7 +456,7 @@ static func goblin_target(state: Dictionary,grid: Array,site: Dictionary) -> Dic
 		for camp: Dictionary in state.mythicWorld.sites:
 			if camp.kind!="orc" or not camp.settled or not alive(camp) or camp.has("migration"):continue
 			var d:=distance(site,camp)
-			if d>range_:continue
+			if d>tribal_range:continue
 			candidates.append({"id":-1,"team":-1,"c":camp.c,"r":camp.r,"tribeTarget":camp.id,"rank":d+2.})
 	candidates.sort_custom(func(a,b):
 		if not is_equal_approx(float(a.rank),float(b.rank)):return a.rank<b.rank
@@ -417,7 +464,8 @@ static func goblin_target(state: Dictionary,grid: Array,site: Dictionary) -> Dic
 	for target: Dictionary in candidates.slice(0,8):
 		var path:=route(grid,site,target)
 		if path.is_empty() and tile(site)!=tile(target):continue
-		if path.size()>int(range_)*3:continue
+		var route_limit:=GOBLIN_FRONTIER_ROUTE if frontier and not target.has("tribeTarget") else int(tribal_range)*3
+		if path.size()>route_limit:continue
 		target.route=path
 		return target
 	return {}

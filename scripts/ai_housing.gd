@@ -53,7 +53,7 @@ static func choose_site(position:Vector2,seed_value:int,nav:LocalNavigation,buil
 
 static func bronze_cost(shape:int)->Dictionary:
  var cost:Dictionary=Econ.DATA.data.buildings.house.cost.duplicate()
- for good:String in cost:cost[good]=ceili(float(cost[good])*[1.,1.2,1.45][shape])
+ for good:String in cost:cost[good]=ceilf(float(cost[good])*[1.,1.2,1.45][shape]*2.)*.5
  return cost
 
 # Stock houses in old saves have no parcel instructions. Resolve them before rendering

@@ -10,6 +10,19 @@ const GOLDEN_BOUNCE:=Color("d9b48e")
 const NIGHT_BOUNCE:=Color("a2b3cc")
 const DAY_BOUNCE:=Color("bbcdd9")
 
+# Preserve the simulation's 1440-second day and the existing solar/look
+# curves. A smooth monotone phase warp moves their visual sunrise (6) to
+# clock hour 4 and sunset (18) to 20 without changing any economy clocks.
+const DAYLIGHT_WARP:=4./sqrt(3.)
+
+static func visual_hour(elapsed:float,mode:="dynamic")->float:
+	match mode:
+		"day":return 12.0
+		"evening":return 17.4 # Fixed golden-hour photo setting.
+		"night":return 0.0
+	var clock:=fposmod(8.0+elapsed/60.0,24.0)
+	return clock+DAYLIGHT_WARP*sin(clock*TAU/24.)
+
 static func twilight(elevation:float)->float:
 	return smoothstep(-.14,.04,elevation)*(1.-smoothstep(.15,.55,elevation))
 

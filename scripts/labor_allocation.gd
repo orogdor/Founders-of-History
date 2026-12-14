@@ -4,7 +4,8 @@ const Econ=preload("res://scripts/economy_rules.gd")
 const Needs=preload("res://scripts/city_needs.gd")
 const Policy=preload("res://scripts/city_policy.gd")
 const LandMarket=preload("res://scripts/land_market.gd")
-const IMPLEMENTED:=["story_circle","theater","hunter","fisher","well","lumber","quarry","study","farm","saw","mill","bakery","warehouse","forester","mine","coppermine","tinmine","claypit","gem_mine","oilwell","pottery_kiln","mason","bronze_foundry","cartwright","coal","smelter","smith","scriptorium","library","academy","vegetable_garden","orchard","dairy","spice_garden","coffee_farm","flax_farm","silk_farm","dye_garden","cocoa_farm","rubber_farm","weaver","tailor","tannery","jeweler","silk_weaver","perfumery","chocolatier","electronics_factory","market","merchant_house","trading_post","taberna","pasture","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory","printer","nitrate","powdermill","steelworks","engineworks","refinery","powerplant","autofactory","watermill","windmill","guildhall","master_workshop","armor_workshop","infirmary","inn","railstation","airfield","siegeworkshop","watchtower","stonetower","keep","gatehouse","trade_yard","harbor","dock"]
+const Watch=preload("res://scripts/civic_watch.gd")
+const IMPLEMENTED:=["civic_watch_house","story_circle","theater","hunter","fisher","well","lumber","quarry","study","farm","saw","mill","bakery","warehouse","forester","mine","coppermine","tinmine","claypit","gem_mine","oilwell","pottery_kiln","mason","bronze_foundry","cartwright","coal","smelter","smith","scriptorium","library","academy","vegetable_garden","orchard","dairy","spice_garden","coffee_farm","flax_farm","silk_farm","dye_garden","cocoa_farm","rubber_farm","weaver","tailor","tannery","jeweler","silk_weaver","perfumery","chocolatier","electronics_factory","market","merchant_house","trading_post","taberna","pasture","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory","printer","nitrate","powdermill","steelworks","engineworks","refinery","powerplant","autofactory","watermill","windmill","guildhall","master_workshop","armor_workshop","infirmary","inn","railstation","airfield","siegeworkshop","watchtower","stonetower","keep","gatehouse","trade_yard","harbor","dock"]
 
 const FOUNDATION=["well","hunter","fisher","lumber","quarry","saw","house","study","mine","coal","smelter","smith","farm","pasture","forester","bronze_foundry","coppermine","tinmine"]
 const HISTORIC_SERVICES=["trading_post","taberna"]
@@ -57,6 +58,7 @@ static func priority(b: Dictionary,food_critical: bool,water_critical: bool,shor
 	if type in ["hunter","fisher","farm","mill","bakery"]:return 100 if food_critical else 65
 	if type=="well":return 95 if water_critical else 68
 	if type in ["lumber","quarry"]:return 78
+	if type=="civic_watch_house":return 32 if food_critical or water_critical else 120
 	if type in ["watchtower","stonetower"]:return 30 if food_critical or water_critical else 74
 	if type=="warehouse":return 38
 	if type in ["market","merchant_house","trading_post"]:return 42
@@ -98,7 +100,7 @@ static func allocate(state: Dictionary,city: Dictionary) -> void:
 	var reserve_minutes:=Econ.reserve_hours(city,float(state.get("time",0)))
 	var stored_food:=Needs.food_total(stock)
 	var food_critical:=stored_food<float(realm.pop)*maxf(2.5,reserve_minutes*Econ.MEAL)
-	var water_critical:bool=not city.get("waterFetchV267",false) and float(stock.get("water",0))<float(realm.pop)*maxf(2.,reserve_minutes*float(realm.get("waterPerPerson",.45)))
+	var water_critical:bool=(not city.get("waterFetchV267",false) or city.get("waterFetchFarV280",false)) and float(stock.get("water",0))<float(realm.pop)*maxf(2.,reserve_minutes*float(realm.get("waterPerPerson",.45)))
 	var stores:=Econ.storage_counts(economy.buildings)
 	var incoming:Dictionary={}
 	var food_cargo:Array=[]
@@ -171,6 +173,10 @@ static func allocate(state: Dictionary,city: Dictionary) -> void:
 		var want:=0.0 if full or idle or not supplied else maxf(0,minf(need,limit))
 		if want<=0:continue
 		var job_priority:=priority(b,food_critical,water_critical,shortages,scarce_wood,stock)
+		if is_ai and not food_critical and not water_critical:
+			var danger:=Watch.nearby_route(state,city)
+			if not danger.is_empty() and b.type in [Watch.HOUSE,"watchtower","stonetower","gatehouse","keep"]:
+				job_priority=maxi(job_priority,151 if int(danger.pressure)>4 else 126)
 		if is_ai and b.type in FOUNDATION:job_priority+=60
 		if (b.type=="lumber" and logs<timber_reserve) or (b.type=="quarry" and rock<20.):
 			job_priority=maxi(job_priority,220 if is_ai else 115)
@@ -248,5 +254,14 @@ static func allocate(state: Dictionary,city: Dictionary) -> void:
 	var fraction:=minf(1.,remaining/total) if total>0. else 0.
 	for key:String in wants:basic[key]+=wants[key]*fraction
 	city.basicAssigned=basic
+	# A third builder can join a backed-up local shift, but only from idle
+	# labor after normal jobs and basic gathering have been allocated.
+	var spare:=remaining-total*fraction
+	var growth_shift:bool=is_ai and age<=1 and not food_critical and not water_critical and not realm.get("needsShortage",false) and not realm.get("waterShortage",false)
+	if growth_shift and spare>=1. and is_equal_approx(float(city.buildersAssigned),2.):
+		var sites:Array=economy.buildings.filter(func(b):return not b.get("ready",false) and not b.get("disabled",false) and float(b.get("hp",0))>0.)
+		if sites.size()>=2 and city.economy.buildings.any(func(b):return b in sites and b.get("starterCoreJobV1",false)):
+			city.buildersAssigned+=1.
+			remaining-=1.
 	realm.employed=budget-remaining+total*fraction
 	realm.availableLabor=budget

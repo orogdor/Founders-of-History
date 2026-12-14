@@ -123,7 +123,7 @@ static func recruit_settler(state: Dictionary,city: Dictionary) -> Dictionary:
 	return {"settler":settler}
 
 # Civilization.siteSuggestionsV280: candidate ordering and minimum spacing.
-static func site_suggestions(state: Dictionary,band: Dictionary,cell_at: Callable,prepare: Callable=Callable(),eligible:Callable=Callable()) -> Array:
+static func site_suggestions(state: Dictionary,band: Dictionary,cell_at: Callable,prepare: Callable=Callable(),eligible:Callable=Callable(),freshwater:Callable=Callable()) -> Array:
 	if band.is_empty() or band.get("embarked")!=null:return []
 	var choices: Array=[]
 	var expansion:bool=state.get("cities",[]).any(func(city):return city.team==band.get("team",0))
@@ -141,9 +141,15 @@ static func site_suggestions(state: Dictionary,band: Dictionary,cell_at: Callabl
 					var neighbor: Variant=cell_at.call(int(cell.c)+x,int(cell.r)+y)
 					if neighbor is Dictionary and (neighbor.get("river",false) or neighbor.get("lake",false) or neighbor.get("lakeOutletV275",false)):
 						water=maxi(water,3-maxi(absi(x),absi(y)))
+			var fresh:Dictionary=freshwater.call(int(cell.c),int(cell.r)) if not expansion and freshwater.is_valid() else {}
 			var deposits: Dictionary=cell.get("deposits",{})
 			var score: float=water*9+(8 if deposits.get("wood",false) else 0)+(6 if deposits.get("stone",false) else 0)+(5 if deposits.get("game",false) else 0)+(6 if deposits.get("grain",false) else 0)+(5 if cell.get("coast",false) else 0)-(absi(dc)+absi(dr))*1.2
-			choices.append({"c":int(cell.c),"r":int(cell.r),"score":score,"water":water>0,"order":choices.size()})
+			# First-town callers explicitly supply walkable freshwater evidence. A
+			# nearby coast or a lake across an impassable ridge earns no bonus.
+			if not expansion and freshwater.is_valid():
+				score+=140.-float(fresh.get("walk",0))*22. if not fresh.is_empty() else 0.
+				if str(fresh.get("landscape","")) in ["major_river","forest_edge"]:score+=220.
+			choices.append({"c":int(cell.c),"r":int(cell.r),"score":score,"water":not fresh.is_empty() if not expansion and freshwater.is_valid() else water>0,"freshwater":fresh,"order":choices.size()})
 	choices.sort_custom(func(a,b):return int(a.order)<int(b.order) if is_equal_approx(float(a.score),float(b.score)) else float(a.score)>float(b.score))
 	var picked: Array=[]
 	for p in choices:
@@ -151,6 +157,6 @@ static func site_suggestions(state: Dictionary,band: Dictionary,cell_at: Callabl
 		for q in picked:
 			if absi(int(q.c)-int(p.c))+absi(int(q.r)-int(p.r))<4:apart=false;break
 		if not apart:continue
-		picked.append({"c":p.c,"r":p.r,"score":p.score,"water":p.water})
+		picked.append({"c":p.c,"r":p.r,"score":p.score,"water":p.water,"freshwater":p.freshwater})
 		if picked.size()==3:break
 	return picked

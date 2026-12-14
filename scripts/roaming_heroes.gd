@@ -1,0 +1,292 @@
+extends RefCounted
+
+const Quests=preload("res://scripts/hero_quests.gd")
+const HeroCampaign = preload("res://scripts/hero_campaign.gd")
+const RPG = preload("res://scripts/hero_progression.gd")
+const Notices = preload("res://scripts/town_notice_board.gd")
+const Movement = preload("res://scripts/world_movement.gd")
+const FOOD := 4
+const SPEED := 4.5
+const MAX_RANGE := 8
+const NAMES := ["Roog", "Saar"]
+
+static func heroes(state: Dictionary) -> Array:
+	return state.get("roamingHeroesV1", {}).get("heroes", [])
+
+static func town(state: Dictionary, id: int) -> Dictionary:
+	for item: Dictionary in state.get("cities", []):
+		if int(item.id) == id:
+			return item
+	return {}
+
+static func raid_for(state: Dictionary, id: String) -> Dictionary:
+	for item: Dictionary in state.get("raidsV276", []):
+		if str(item.id) == id:
+			return item
+	return {}
+
+static func record_for(hero: Dictionary, city_id: int) -> Dictionary:
+	return hero.get("loyalty", {}).get(str(city_id), {})
+
+static func fee(hero: Dictionary, city_id: int) -> int:
+	return [20, 15, 10][clampi(int(record_for(hero, city_id).get("rank", 0)), 0, 2)]
+
+static func distance(a: Dictionary, b: Dictionary) -> int:
+	return absi(int(a.c)-int(b.c))+absi(int(a.r)-int(b.r))
+
+static func segment_seconds(a: Dictionary, b: Dictionary) -> float:
+	return Movement.duration(Vector2i(int(a.c),int(a.r)), Vector2i(int(b.c),int(b.r)), SPEED)
+
+static func travel_seconds(origin: Dictionary, path: Array) -> float:
+	var seconds := 0.0
+	for step: Dictionary in path:
+		seconds += segment_seconds(origin, step)
+		origin = step
+	return seconds
+
+static func set_route(hero: Dictionary, path: Array) -> void:
+	hero.path = path
+	hero.progress = 0.0
+
+static func advance(hero: Dictionary, delta: float, valid_step: Callable) -> bool:
+	hero.progress = float(hero.progress)+delta
+	while not hero.path.is_empty():
+		var step: Dictionary = hero.path[0]
+		if not valid_step.call(step):
+			set_route(hero, [])
+			return false
+		var duration := segment_seconds(hero, step)
+		if float(hero.progress) < duration:
+			return true
+		hero.progress = float(hero.progress)-duration
+		hero.c = step.c
+		hero.r = step.r
+		hero.path.pop_front()
+	hero.progress = 0.0
+	return true
+
+static func request_for(state: Dictionary, hero_id: int, raid_id: String) -> Dictionary:
+	for hero: Dictionary in heroes(state):
+		if int(hero.id) == hero_id and str(hero.get("raid", "")) == raid_id:
+			return hero
+	return {}
+
+static func resources(city: Dictionary) -> Dictionary:
+	return city.economy.realms[int(city.team)].resources
+
+static func respond(state: Dictionary, hero_id: int, city_id: int, raid_id: String, answer: String) -> String:
+	var hero := request_for(state, hero_id, raid_id)
+	var city := town(state, city_id)
+	if hero.is_empty() or city.is_empty() or int(city.team) != 0 or int(hero.get("city", -1)) != city_id or hero.get("phase") != "ask" or str(hero.get("answer","")) != "" or raid_for(state, raid_id).is_empty() or float(state.time) >= float(hero.deadline):
+		return TranslationServer.translate("This request is no longer open.")
+	match answer:
+		"supplies", "contract":
+			var good := "bread" if answer == "supplies" else "gold"
+			var cost := FOOD if answer == "supplies" else int(hero.quote)
+			if float(resources(city).get(good, 0)) < cost:
+				return TranslationServer.translate("The city does not have enough supplies or gold.")
+			hero.answer = answer
+			return TranslationServer.translate("Agreed. Payment or supplies will be handed over when the hero reaches the city.")
+		"declined":
+			hero.answer = answer
+			return TranslationServer.translate("The hero will look for another opportunity.")
+	return TranslationServer.translate("This request is no longer open.")
+
+static func notify(state: Dictionary, hero: Dictionary, city: Dictionary, suffix: String, kind: String, message: String) -> void:
+	Notices.post(state, "hero:%s:%s:%s" % [hero.id, hero.raid, suffix],kind,city,message, {"hero_id":int(hero.id),"hero_raid":str(hero.raid)})
+
+static func disengage(hero: Dictionary, now: float) -> void:
+	hero.phase = "roam"
+	hero.answer = ""
+	hero.raid = ""
+	hero.ready = now+25.
+	set_route(hero, [])
+
+static func spawn(state: Dictionary, sys: Dictionary) -> void:
+	var cities: Array = state.get("cities", [])
+	for city: Dictionary in cities:
+		if sys.heroes.size() >= NAMES.size():
+			return
+		var age := int(state.get("ages", [])[int(city.team)]) if int(city.team) >= 0 and int(city.team) < state.get("ages", []).size() else 0
+		if age < 1 or city.get("districtOf") != null or str(int(city.id)) in sys.origins:
+			continue
+		var id: int = sys.heroes.size()
+		sys.origins.append(str(int(city.id)))
+		var hero: Dictionary={"id":id,"name":NAMES[id],"age":age,"c":int(city.c),"r":int(city.r),"home":int(city.id),"phase":"roam","path":[],"progress":0.0,"ready":float(state.time),"loyalty":{},"scout":0}
+		HeroCampaign.ensure(state,hero)
+		sys.heroes.append(hero)
+
+static func take_job(state: Dictionary, hero: Dictionary, pathfinder: Callable, peace: bool) -> bool:
+	if peace:
+		return false
+	var choice: Dictionary = {}
+	var score := INF
+	var now := float(state.time)
+	for raid: Dictionary in state.get("raidsV276", []):
+		var id := str(raid.id)
+		var pressure := int(raid.get("pressure", 0))
+		if raid.get("capital_assault", false) or pressure < 1 or pressure > 7 or raid.has("heroCoverV1") or raid.get("heroClaimedV1",false) or id == str(hero.get("last_raid", "")):
+			continue
+		if heroes(state).any(func(other):return str(other.get("raid","")) == id):
+			continue
+		var city := town(state, int(raid.to))
+		if city.is_empty() or distance(hero,city) > MAX_RANGE:
+			continue
+		var site := {"c":int(raid.get("target_c",city.c)),"r":int(raid.get("target_r",city.r))}
+		var path: Variant = pathfinder.call(hero,city,int(city.team))
+		var onward: Variant = pathfinder.call(city,site,int(city.team))
+		if not path is Array or not onward is Array or path.size()+onward.size() > MAX_RANGE:
+			continue
+		var travel := travel_seconds(hero,path)
+		var last_arrival := float(raid.start)+float(raid.eta)-travel_seconds(city,onward)-2.
+		if now+maxf(travel,0.)+2. > last_arrival:
+			continue
+		var rank := int(record_for(hero,int(city.id)).get("rank",0))
+		var asks := pressure > (4 if rank >= 2 else 3)
+		if asks and last_arrival-now < 20.:
+			continue
+		var priority := travel-12.*rank
+		if priority < score:
+			score = priority
+			choice = {"raid":raid,"path":path,"onward":onward,"city":city,"deadline":last_arrival,"asks":asks}
+	if choice.is_empty():
+		return false
+	var city: Dictionary = choice.city
+	choice.raid.heroClaimedV1 = true
+	hero.raid = str(choice.raid.id)
+	hero.last_raid = hero.raid
+	hero.city = int(city.id)
+	hero.team = int(city.team)
+	hero.deadline = choice.deadline
+	hero.onward = choice.onward
+	hero.phase = "ask" if choice.asks else "approach"
+	hero.answer = "" if choice.asks else "volunteer"
+	hero.quote = fee(hero,int(city.id))
+	set_route(hero, choice.path)
+	if choice.asks:
+		var profile := record_for(hero,int(city.id))
+		var reason := TranslationServer.translate(str(profile.get("reason", "")))
+		if reason.is_empty():
+			reason = TranslationServer.translate("This city has not aided the hero before.")
+		var message := TranslationServer.translate("%s tracked a band of thieves. Provide %d bread or commission protection for %d gold. %s") % [hero.name,FOOD,hero.quote,reason]
+		notify(state,hero,city,"request","hero_request",message)
+	return true
+
+static func scout(hero: Dictionary, state: Dictionary, pathfinder: Callable) -> void:
+	var anchor := town(state,int(hero.home))
+	if anchor.is_empty():
+		return
+	var offsets := [Vector2i(1,0),Vector2i(0,1),Vector2i(-1,0),Vector2i(0,-1),Vector2i.ZERO]
+	for trial in offsets.size():
+		var index := (int(hero.scout)+trial)%offsets.size()
+		var p: Vector2i = offsets[index]
+		var point := {"c":int(anchor.c)+p.x,"r":int(anchor.r)+p.y}
+		var path: Variant = pathfinder.call(hero,point,int(anchor.team))
+		if path is Array and not path.is_empty() and path.size() <= 4:
+			hero.scout = index+1
+			set_route(hero,path)
+			return
+
+static func run_commission(state: Dictionary,hero: Dictionary,delta: float,pathfinder: Callable,valid_step: Callable,now: float)->void:
+	var q:=Quests.quest(state,int(hero.get("questId",-1)))
+	if q.is_empty():
+		Quests.release(hero,now);return
+	var city:=Quests.town(state,int(q.city))
+	if city.is_empty() or int(city.team)!=int(q.team):
+		Quests.fail(q,hero,now,"Tellija linn ei ole enam ligipääsetav.");return
+	if now>=float(q.expires):
+		Quests.fail(q,hero,now,"Ülesande aeg sai otsa.");return
+	if q.status=="work":
+		Quests.work(state,q,hero,city,now);return
+	if q.status not in ["track","return"]:
+		Quests.release(hero,now);return
+	var goal:=Quests.target_for(q,city)
+	if goal.is_empty():
+		Quests.fail(q,hero,now,"Sihtkohta ei leitud.");return
+	if hero.path.is_empty() and not Quests.at(hero,goal):
+		var path: Variant=Quests.route(hero,goal,int(city.team),pathfinder)
+		if not path is Array:
+			if not q.has("blockedAt"):q.blockedAt=now
+			if now-float(q.blockedAt)>80.0:Quests.fail(q,hero,now,"Tee jäi läbimatuks.")
+			return
+		q.erase("blockedAt")
+		set_route(hero,path)
+	if not advance(hero,delta,valid_step):return
+	preload("res://scripts/hero_quest_incident.gd").follow_carrier(q,hero)
+	if hero.path.is_empty() and Quests.at(hero,goal):
+		Quests.arrive(state,q,hero,city,now)
+
+static func tick(state: Dictionary, delta: float, peace: bool, pathfinder: Callable, valid_step: Callable, grid: Array=[], width: int=0) -> void:
+	if not state.has("roamingHeroesV1"):
+		state.roamingHeroesV1 = {"heroes":[],"origins":[]}
+	var sys: Dictionary = state.roamingHeroesV1
+	var now := float(state.time)
+	var scan := now >= float(sys.get("next_scan", 0))
+	if scan:
+		sys.next_scan = now+3.
+		spawn(state,sys)
+	if not grid.is_empty() and width>0:
+		Quests.observe(state,grid,width,pathfinder,valid_step)
+	if scan:Quests.craft(state,sys.heroes)
+	for hero: Dictionary in sys.heroes:
+		if HeroCampaign.recover(state,hero) or HeroCampaign.follow(state,hero):continue
+		if scan and not hero.has("kind"):HeroCampaign.ensure(state,hero)
+		if hero.phase=="commission":
+			run_commission(state,hero,delta,pathfinder,valid_step,now)
+			continue
+		if hero.phase == "roam":
+			if scan and now >= float(hero.ready) and (hero.path.is_empty() or float(hero.progress) <= 0.1):
+				if not take_job(state,hero,pathfinder,peace):
+					var work:=Quests.offer(state,hero,pathfinder)
+					if not work.is_empty():
+						Quests.start(hero,work.q,now)
+						set_route(hero,work.path)
+						run_commission(state,hero,delta,pathfinder,valid_step,now)
+						continue
+					if hero.path.is_empty():scout(hero,state,pathfinder)
+			advance(hero,delta,valid_step)
+			continue
+		var raid := raid_for(state,str(hero.raid))
+		var city := town(state,int(hero.city))
+		if peace or raid.is_empty() or city.is_empty() or int(city.team) != int(hero.team):
+			disengage(hero,now)
+			continue
+		if hero.phase == "guard":
+			continue
+		if hero.phase == "ask" and (hero.answer == "declined" or now >= float(hero.deadline)):
+			disengage(hero,now)
+			continue
+		if not advance(hero,delta,valid_step):
+			disengage(hero,now)
+			continue
+		if not hero.path.is_empty():
+			continue
+		if hero.phase == "approach" or hero.phase == "ask":
+			if hero.answer == "" and int(city.team) != 0:
+				if float(resources(city).get("bread",0)) >= FOOD:
+					hero.answer = "supplies"
+			if hero.answer == "":
+				continue
+			if now >= float(hero.deadline):
+				disengage(hero,now)
+				continue
+			if hero.answer in ["supplies","contract"]:
+				var stock := resources(city)
+				var good := "bread" if hero.answer == "supplies" else "gold"
+				var cost := FOOD if hero.answer == "supplies" else int(hero.quote)
+				if float(stock.get(good,0)) < cost:
+					hero.answer = ""
+					continue
+				stock[good] = float(stock[good])-cost
+				if hero.answer == "supplies":
+					var rank := mini(2,int(record_for(hero,int(city.id)).get("rank",0))+1)
+					hero.loyalty[str(int(city.id))] = {"rank":rank,"reason":"This city supplied the hero on a previous expedition."}
+					notify(state,hero,city,"supplied","hero_result",TranslationServer.translate("%s received the provisions. The next contract here will cost %d gold.") % [hero.name,fee(hero,int(city.id))])
+				else:
+					notify(state,hero,city,"hired","hero_result",TranslationServer.translate("%s received the agreed payment and set off.") % hero.name)
+			hero.phase = "intercept"
+			set_route(hero,hero.onward)
+		if hero.phase == "intercept" and hero.path.is_empty() and now < float(raid.start)+float(raid.eta):
+			var aided: bool=hero.answer in ["supplies","contract"] or int(record_for(hero,int(city.id)).get("rank",0)) >= 2
+			raid.heroCoverV1 = {"power":RPG.cover_power(hero,aided),"name":str(hero.name),"id":int(hero.id)}
+			hero.phase = "guard"

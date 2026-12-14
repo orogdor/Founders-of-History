@@ -315,14 +315,19 @@ static func demographics_turn(city: Dictionary, economy: Dictionary, buildings: 
 		realm.shortageTurns = 0
 		if realm.pop>0 and realm.pop < floor(cap):
 			var reserves := 1.2 if float(wellbeing.food_minutes)>=10./3. and float(realm.resources.get("water",0))>=realm.pop*1.5 else 1.0
-			realm.growthProgress += reserves*happiness_growth*(1.+culture_bonus)
+			# A household waiting overnight gets the first available place.
+			# Do not credit another full shift while the queue is blocked.
+			if realm.growthProgress < realm.growthNeed:
+				realm.growthProgress += 2.0*reserves*happiness_growth*(1.+culture_bonus)
 			# During the night, invite new residents only when the town can
 			# feed them until the morning deliveries. Preserve earned progress.
 			var hours:=reserve_hours(city,now) if now>=0. else 0.
 			var night:=hours>0. and fposmod(now,Shifts.DAY)>=SHIFT_LENGTH
-			var can_welcome:bool=not night or float(wellbeing.food_minutes)*realm.pop>=hours*(realm.pop+1.)
-			if not can_welcome:realm.growthProgress=minf(realm.growthProgress,realm.growthNeed)
-			if can_welcome and realm.growthProgress >= realm.growthNeed:
+			var meal_supply:float=float(wellbeing.food_minutes)*realm.pop
+			while realm.growthProgress >= realm.growthNeed and realm.pop < floor(cap):
+				if night and meal_supply<hours*(realm.pop+1.):
+					realm.growthProgress=realm.growthNeed
+					break
 				realm.growthProgress -= realm.growthNeed
 				realm.pop += 1
 				realm.log.append({"time":floori(economy.time),"text":"Linna tuli uus elanik"})

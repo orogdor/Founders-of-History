@@ -6,17 +6,38 @@ const Nav=preload("res://scripts/local_navigation.gd")
 static func builds_allowed(parent:Dictionary)->bool:
 	return bool(parent.get("privateHomeConstruction",true))
 
-# Hand-drawn and manually published plots predate the plannedByCity flag.
+# Older saves could set residentialGrowth without a player decision.
+# Only a fresh, explicit town setting can delegate new home plots.
+static func auto_plots_allowed(parent:Dictionary)->bool:
+	if int(parent.get("team",-1))==0:return bool(parent.get("playerAutoHomePlots",false))
+	return bool(parent.get("residentialGrowth",int(parent.get("team",-1))>0))
+
+static func set_auto_plots_allowed(parent:Dictionary,enabled:bool)->void:
+	if int(parent.team)!=0:return
+	parent.playerAutoHomePlots=enabled
+	withdraw_disabled_auto_plots(parent)
+
+static func is_automatic_home_offer(lot:Dictionary)->bool:
+	return lot.get("type","")=="house" and bool(lot.get("plannedByCity",false))
+
 static func authorized(parent:Dictionary,lot:Dictionary)->bool:
-	return int(parent.team)!=0 or lot.get("type","")!="house" or not lot.get("plannedByCity",false)
+	return not is_automatic_home_offer(lot) or auto_plots_allowed(parent)
+
+static func may_settle_offer(parent:Dictionary,lot:Dictionary)->bool:
+	return lot.get("type","")!="house" or (builds_allowed(parent) and authorized(parent,lot))
 
 static func discard_unclaimed(parent:Dictionary,ctx:Dictionary)->void:
-	if int(parent.team)!=0:return
-	var offers:Array=ctx.get("landOffers",[])
-	for i in range(offers.size()-1,-1,-1):
-		if not authorized(parent,offers[i]):
-			offers.remove_at(i)
-			ctx.landRevision=int(ctx.get("landRevision",0))+1
+	if auto_plots_allowed(parent):return
+	var lots:Array=ctx.get("landOffers",[])
+	var kept:=lots.filter(func(lot:Dictionary):return not is_automatic_home_offer(lot))
+	if kept.size()==lots.size():return
+	ctx.landOffers=kept
+	ctx.landRevision=int(ctx.get("landRevision",0))+1
+
+static func withdraw_disabled_auto_plots(parent:Dictionary)->void:
+	if auto_plots_allowed(parent):return
+	for ctx:Dictionary in District.contexts(parent):
+		discard_unclaimed(parent,ctx)
 
 static func extensions_allowed(parent:Dictionary)->bool:
 	return bool(parent.get("privateHomeExtensions",true))

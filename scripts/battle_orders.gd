@@ -11,7 +11,7 @@ static func group_of(unit: Dictionary) -> String:
 	return "foot"
 
 static func available(unit: Dictionary) -> bool:
-	return int(unit.team) == 0 and int(unit.source) >= 0 and float(unit.hp) > 0 and not unit.get("reserve", false) and not unit.get("retreated", false)
+	return int(unit.team) == 0 and (int(unit.source) >= 0 or unit.has("heroId")) and float(unit.hp) > 0 and not unit.get("reserve", false) and not unit.get("retreated", false)
 
 static func can_order(unit: Dictionary) -> bool:
 	return available(unit) and not unit.get("routing", false)

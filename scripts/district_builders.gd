@@ -88,8 +88,39 @@ static func can_work_on_bank(parent:Dictionary,worker:Dictionary,task:Dictionary
    if b.type in ["hall","warehouse"] and b.get("ready",false) and not b.get("virtual",false) and float(b.get("hp",0))>0:return true
  return false
 
+# Two active crews must not both receive fresh off-tile jobs. A cart
+# already loaded for an old assignment finishes; the rule applies next trip.
+static func keep_local_shift(parent:Dictionary,jobs:Array,workers:Array,choices:Array)->Array:
+ for worker:Dictionary in workers:worker.erase("starterHomeReserveV1")
+ if choices.size()<2 or choices.size()>3 or int(parent.team)<=0:return choices
+ var distant:Array[int]=[]
+ for i in choices.size():
+  if int(choices[i])<0:continue
+  var ctx:Dictionary=jobs[int(choices[i])].get("ctx",parent)
+  if int(ctx.c)!=int(parent.c) or int(ctx.r)!=int(parent.r):distant.append(i)
+ if distant.size()<choices.size():return choices
+ var pick:=-1
+ for i in distant:
+  if float(workers[i].get("materialLoad",0))>0.0:continue
+  if pick<0 or (int(workers[i].get("c",parent.c))==int(parent.c) and int(workers[i].get("r",parent.r))==int(parent.r)):pick=i
+ if pick<0:return choices
+ var local:=-1
+ for j in jobs.size():
+  var task:Dictionary=jobs[j];var ctx:Dictionary=task.get("ctx",parent)
+  if int(ctx.c)!=int(parent.c) or int(ctx.r)!=int(parent.r):continue
+  if local<0:local=j
+  if task.get("building",{}).get("starterCoreJobV1",false):local=j;break
+ choices[pick]=local
+ if local>=0:
+  var target:Dictionary=jobs[local]
+  workers[pick].job=BuilderSim.site_key(target.get("ctx",parent),int(target.index),target.has("owner"))
+ else:
+  workers[pick].erase("job")
+  workers[pick].starterHomeReserveV1=true
+ return choices
+
 static func schedule(parent:Dictionary,jobs:Array,workers:Array,count:int,flood_wait:Callable,path_for:Callable=Callable())->Array:
- if not flood_wait.is_valid() or jobs.is_empty():return BuilderSim.assign_sites(parent,jobs,workers,count)
+ if not flood_wait.is_valid() or jobs.is_empty():return keep_local_shift(parent,jobs,workers,BuilderSim.assign_sites(parent,jobs,workers,count))
  var open:Array=[];var indices:Array[int]=[];var delayed:Dictionary={};var tiles:Dictionary={};var bank_workers:Dictionary={}
  for j in jobs.size():
   var task:Dictionary=jobs[j];var ctx:Dictionary=task.ctx
@@ -113,7 +144,7 @@ static func schedule(parent:Dictionary,jobs:Array,workers:Array,count:int,flood_
    if task.building.erase("floodDelayed") and task.building.get("status","")==HIGH_WATER_WAIT:task.building.status="Ootab ehitajat"
    open.append(task);indices.append(j)
  if delayed.is_empty():
-  parent.erase("hadFloodedWork");return BuilderSim.assign_sites(parent,jobs,workers,count)
+  parent.erase("hadFloodedWork");return keep_local_shift(parent,jobs,workers,BuilderSim.assign_sites(parent,jobs,workers,count))
  parent.hadFloodedWork=true
  var result:Array=[];result.resize(mini(count,workers.size()));result.fill(-1)
  var available:Array=[];var slots:Array[int]=[]
@@ -135,7 +166,7 @@ static func schedule(parent:Dictionary,jobs:Array,workers:Array,count:int,flood_
    if flood_wait.call(worker,parent) or not path_for.is_valid() or not depot_route(worker,parent,int(parent.team),path_for):continue
    worker.recallLoad=true
    break
- return result
+ return keep_local_shift(parent,jobs,workers,result)
 
 # When a distant crossing closes, keep a local shift working on the town's
 # paid curtain. The waiting workers retain their carts and their assignments.
@@ -295,7 +326,14 @@ static func tick(state: Dictionary,parent: Dictionary,dt: float,context_at: Call
   if return_masonry_cart(parent,worker,dt,nav_for):
    attach(parent,worker,context_at);continue
   if int(assignments[i])<0:
-   worker.status=HIGH_WATER_WAIT;attach(parent,worker,context_at);continue
+   if worker.get("starterHomeReserveV1",false):
+    worker.status="Naaseb kohalikku ehitusvahetusse"
+    if travel(state,worker,parent,dt,context_at,nav_for,path_for,Nav.door(hall),hall):
+     var local_nav:LocalNavigation=nav_for.call(parent,worker)
+     var idle:Variant=local_nav.loading_bay(hall,worker)
+     if idle!=null:local_nav.move(worker,idle,dt,3.0,true)
+   else:worker.status=HIGH_WATER_WAIT
+   attach(parent,worker,context_at);continue
   var task:Dictionary=jobs[assignments[i]];var ctx:Dictionary=task.ctx;var job:Dictionary=task.building
   if job.get("ready",false) or (task.has("owner") and not task.owner.has("wallUpgradeV184")):continue
   job.assigned=float(job.assigned)+share;job.efficiency=float(job.efficiency)+share

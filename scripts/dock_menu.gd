@@ -1,5 +1,9 @@
 extends Control
 
+const Heroes=preload("res://scripts/roaming_heroes.gd")
+const TownNotices=preload("res://scripts/town_notice_board.gd")
+var journal_board:=true
+
 const UiTheme = preload("res://scripts/ui_theme.gd")
 const ActionArt=preload("res://scripts/ui_action_art.gd")
 
@@ -139,7 +143,7 @@ func set_geometry(pos: Vector2,dimensions: Vector2,card: Vector2) -> void:
 	tall_back.position=Vector2(17,12);tall_back.size=Vector2(40 if size.x<550 else 90,36)
 	tall_back.add_theme_font_size_override("font_size",13)
 	tall_surface.visible=tall;tall_surface.size=size
-	tall_title.visible=tall;tall_title.text={"build":"Ehitised","diplomacy":"Diplomaatia","trade":"Kaubandus","journal":"Päevik","market":tr("City market"),"city":"Linna ülevaade","labor":"Tööjõud"}.get(kind,"")
+	tall_title.visible=tall;tall_title.text={"build":"Ehitised","diplomacy":"Diplomaatia","trade":"Kaubandus","journal":"Teadetetahvel" if journal_board else "Päevik","market":tr("City market"),"city":"Linna ülevaade","labor":"Tööjõud"}.get(kind,"")
 	tall_title.position=Vector2(106,12);tall_title.size=Vector2(maxf(0,size.x-212),32)
 	tall_title.add_theme_font_size_override("font_size",17)
 	scroller.position=Vector2(18,50) if tall else Vector2(card.x+6,0)
@@ -221,11 +225,14 @@ func _process(delta: float) -> void:
 	var stamp:=str(city.get("id",-1))+":"+str(stock)+":"+str(host.game.research[0].known)+":"+str(host.game.research[0].active)+":"+str(host.game.ages[0])+":"+str(host.game.armies.size())+":"+str(host.game.settlers)+":"+str(host.game.get("visionRevision",0))
 	if kind=="diplomacy":stamp+=str(host.game.get("relations",{}))+str(host.game.cities.map(func(c):return [c.team,c.economy.realms[c.team].pop]))
 	elif kind=="journal":
-		# Päevik ehitatakse uuesti ainult uute sündmuste korral, et kerimine ei hüppaks.
-		var logs:=0
-		for c in host.game.cities:
-			if int(c.team)==0:logs+=c.economy.realms[0].get("log",[]).size()
-		stamp="journal:"+str(host.game.get("events",[]).size())+":"+str(logs)+":"+str(host.game.get("events",[]).back() if not host.game.get("events",[]).is_empty() else "")
+		if journal_board:
+			var entries:=TownNotices.items(host.game)
+			stamp="board:"+str(entries[0].id if not entries.is_empty() else 0)+":"+str(TownNotices.unread(host.game))
+		else:
+			var logs:=0
+			for c in host.game.cities:
+				if int(c.team)==0:logs+=c.economy.realms[0].get("log",[]).size()
+			stamp="journal:"+str(host.game.get("events",[]).size())+":"+str(logs)+":"+str(host.game.get("events",[]).back() if not host.game.get("events",[]).is_empty() else "")
 	elif kind=="ruins":
 		var site:=Discoveries.find_site(host.game,selected_ruins_id)
 		stamp+=str(site)+str(float(host.game.time)>=float(site.get("surveyReadyAt",0)))+str(not site.is_empty() and Discoveries.party_at(host.game,site))
@@ -501,6 +508,113 @@ static func journal_kind(event: Dictionary) -> String:
 	if event.has("city") or text.contains("valmis") or text.contains("rajatud") or text.contains("elanik") or text.contains("linn"):return "city"
 	return "other"
 
+func open_notice_board()->void:
+	journal_board=true
+	open_menu("journal")
+
+func show_journal_page(board:bool)->void:
+	journal_board=board
+	scroller.scroll_vertical=0
+	set_geometry(base_position,base_dimensions,card_size)
+
+func notice_button(title:String,action:Callable)->Button:
+	var button:=Button.new()
+	button.text=title
+	button.custom_minimum_size.y=30
+	button.add_theme_font_size_override("font_size",13)
+	button.pressed.connect(action)
+	return button
+
+func notice_done(id:int)->void:
+	TownNotices.mark_read(host.game,id)
+	rebuild()
+
+func notice_action(entry:Dictionary,mode:String)->void:
+	if mode=="map":
+		focus_event(entry)
+		return
+	var town:=TownNotices.city_for(host.game,int(entry.city))
+	if town.is_empty():
+		host.update_status(tr("See linn ei ole enam sinu valduses."),false)
+		return
+	for i:int in host.city_select.item_count:
+		if int(host.city_select.get_item_metadata(i))==int(entry.city):
+			host.city_select.select(i)
+			host.switch_city(i)
+			break
+	match mode:
+		"stocks":
+			close_menu()
+			hud.open_stores("food")
+		"market":open_market("orders")
+		"build":open_menu("build")
+		_:open_menu("city")
+
+func respond_to_hero(entry:Dictionary,answer:String)->void:
+	var result := Heroes.respond(host.game,int(entry.hero_id),int(entry.city),str(entry.hero_raid),answer)
+	host.update_status(result,false)
+	rebuild()
+
+func populate_hero_actions(entry:Dictionary,actions:HFlowContainer,column:VBoxContainer)->void:
+	if not entry.has("hero_id"):return
+	var hero := Heroes.request_for(host.game,int(entry.hero_id),str(entry.hero_raid))
+	if hero.is_empty() or hero.phase!="ask" or str(hero.answer)!="" or float(host.game.time)>=float(hero.deadline):
+		var state_label := Label.new()
+		state_label.text=tr("Response pending") if not hero.is_empty() and hero.phase=="ask" and hero.answer in ["supplies","contract"] and float(host.game.time)<float(hero.deadline) else tr("Request closed")
+		column.add_child(state_label)
+		return
+	actions.add_child(notice_button(tr("Provide %d bread") % Heroes.FOOD,respond_to_hero.bind(entry,"supplies")))
+	actions.add_child(notice_button(tr("Hire for %d gold") % int(hero.quote),respond_to_hero.bind(entry,"contract")))
+	actions.add_child(notice_button(tr("Decline"),respond_to_hero.bind(entry,"declined")))
+
+func populate_notice_items(feed:VBoxContainer)->void:
+	var entries:=TownNotices.items(host.game)
+	if entries.is_empty():
+		var empty:=Label.new()
+		empty.text=tr("Tähtsaid teateid veel pole. Päevikust näed kogu sündmuste ajalugu.")
+		empty.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		feed.add_child(empty)
+		return
+	for entry:Dictionary in entries:
+		var frame:=PanelContainer.new()
+		frame.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		var art:=StyleBoxFlat.new()
+		art.bg_color=Color("213341") if entry.read else Color("2c3940")
+		art.border_color=Color("78694c") if entry.read else Color("d5a856")
+		art.set_border_width_all(1);art.set_corner_radius_all(7)
+		art.set_content_margin_all(9)
+		frame.add_theme_stylebox_override("panel",art);feed.add_child(frame)
+		var column:=VBoxContainer.new();column.add_theme_constant_override("separation",5);frame.add_child(column)
+		var heading:=Label.new()
+		var turn:=floori(float(entry.time)/60.)+1
+		heading.text=("%s · %s %d" if entry.read else "• %s · %s %d")%[entry.city_name,tr("Käik"),turn]
+		heading.add_theme_color_override("font_color",Color("f1d794"))
+		heading.add_theme_font_size_override("font_size",14)
+		column.add_child(heading)
+		var body:=Label.new();body.text=entry.text;body.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		body.add_theme_font_size_override("font_size",15)
+		column.add_child(body)
+		var actions:=HFlowContainer.new()
+		actions.add_theme_constant_override("h_separation",5)
+		column.add_child(actions)
+		if entry.kind!="intro":
+			actions.add_child(notice_button(tr("Näita kaardil"),notice_action.bind(entry,"map")))
+			match str(entry.kind):
+				"hero_request":populate_hero_actions(entry,actions,column)
+				"hero_quest_help":actions.add_child(notice_button("Vaata abipalvet",func():close_menu();host.open_hero_commissions(int(entry.city))))
+				"hero_result":pass
+				"food":
+					actions.add_child(notice_button(tr("Varud"),notice_action.bind(entry,"stocks")))
+					actions.add_child(notice_button(tr("Turu tellimused"),notice_action.bind(entry,"market")))
+					actions.add_child(notice_button(tr("Ehitamine"),notice_action.bind(entry,"build")))
+				"water","housing":
+					actions.add_child(notice_button(tr("Ehitamine"),notice_action.bind(entry,"build")))
+					if entry.kind=="water":actions.add_child(notice_button(tr("Varud"),notice_action.bind(entry,"stocks")))
+				_:
+					actions.add_child(notice_button(tr("Linnavaade"),notice_action.bind(entry,"city")))
+					actions.add_child(notice_button(tr("Turu tellimused"),notice_action.bind(entry,"market")))
+		if not entry.read:actions.add_child(notice_button(tr("Märgi loetuks"),notice_done.bind(int(entry.id))))
+
 func populate_journal() -> void:
 	var events: Array=host.game.get("events",[]).duplicate(true)
 	for city in host.game.cities:
@@ -508,6 +622,21 @@ func populate_journal() -> void:
 		for event in city.economy.realms[0].get("log",[]):events.append({"time":float(event.get("time",0))+float(city.get("foundedAt",0)),"text":str(city.name)+" · "+str(event.get("text","")),"city":int(city.id),"c":int(city.c),"r":int(city.r)})
 	events.sort_custom(func(a,b):return float(a.get("time",0))>float(b.get("time",0)))
 	var feed:=VBoxContainer.new();feed.size_flags_horizontal=Control.SIZE_EXPAND_FILL;feed.add_theme_constant_override("separation",7);row.add_child(feed)
+	var tabs:=HFlowContainer.new();tabs.add_theme_constant_override("h_separation",6);feed.add_child(tabs)
+	var board_tab:=notice_button(tr("Teadetetahvel")+" (%d)"%TownNotices.unread(host.game),show_journal_page.bind(true))
+	var log_tab:=notice_button(tr("Päevik"),show_journal_page.bind(false))
+	board_tab.disabled=journal_board;log_tab.disabled=not journal_board
+	tabs.add_child(board_tab);tabs.add_child(log_tab)
+	if host.city_created:
+		var heroes_tab:=notice_button(tr("Heroes"),func():close_menu();host.open_hero_ledger())
+		heroes_tab.name="HeroesTab"
+		tabs.add_child(heroes_tab)
+		var commissions:=notice_button("Ülesanded",func():close_menu();host.open_hero_commissions())
+		commissions.name="HeroCommissionsTab";tabs.add_child(commissions)
+	if journal_board:
+		if TownNotices.unread(host.game)>0:tabs.add_child(notice_button(tr("Märgi kõik loetuks"),notice_done.bind(-1)))
+		populate_notice_items(feed)
+		return
 	# Filtrid: kategooria järgi.
 	var chips:=HFlowContainer.new();chips.add_theme_constant_override("h_separation",6);chips.add_theme_constant_override("v_separation",6);feed.add_child(chips)
 	var counts: Dictionary={}

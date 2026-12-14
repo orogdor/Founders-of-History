@@ -182,3 +182,9 @@ msgstr "Vigane salvestus"
 
 msgid "Empty slot"
 msgstr "Tühi koht"
+
+msgid "Automatically offer home plots to families"
+msgstr "Paku peredele elamukrunte automaatselt"
+
+msgid "Let this town offer free land for families to build homes at their own expense."
+msgstr "Luba linnal pakkuda vaba maad peredele, kes ehitavad kodu oma kulul."

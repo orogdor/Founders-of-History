@@ -82,11 +82,12 @@ func check_survey()->void:
 	var ridge:=Foundation.survey(Model.Plan.edges(area),[area],func(x,z):return 5.-absf(x)+z)
 	check(is_equal_approx(ridge.y,9.),"A terrain ridge can cross the boundary between two corners")
 
-func check_city(hill:Hillside)->void:
+func check_city(hill:Hillside,age:int)->void:
+	hill.slope=Vector2(.05,-.18)
 	var home:={"type":"house","x":0.,"z":0.,"hp":100,"ready":false,"progress":2.}
 	var neighbour:={"type":"house","x":0.,"z":11.,"hp":100,"ready":true,"buildingRotationV228":PI}
 	var city:={"economy":{"buildings":[home,neighbour]}}
-	hill.sync_buildings(city,0)
+	hill.sync_buildings(city,age)
 	var building:Node3D=hill.construction_models[0].model
 	var deck:MeshInstance3D=hill.building_root.get_node("HouseFoundation")
 	var start:=deck.global_transform
@@ -94,17 +95,23 @@ func check_city(hill:Hillside)->void:
 	var height:float=walk[0][1]
 	var corner:Vector2=walk[0][0][2]*.94
 	check(is_equal_approx(hill.step_support(corner.x,corner.y,0.),height),"A builder can stand on the yard during construction")
-	home.progress=10000.
-	hill.update_building_animations(0.)
-	check(deck.global_transform.is_equal_approx(start),"Construction animation leaves the retaining walls fixed")
+	var job:Dictionary=hill.construction_models[0]
+	var shell_scale:=building.scale
+	for stage in 4:
+		home.progress=float(job.duration)*[.12,.4,.7,.95][stage]
+		hill.update_building_animations(0.)
+		check(job.early.get("stage",-1)==stage,"Correct building phase on a hillside")
+		check(building.scale.is_equal_approx(shell_scale),"Early houses assemble piece by piece at full scale")
+		check(deck.global_transform.is_equal_approx(start),"Construction animation leaves the retaining walls fixed")
+		check(is_equal_approx(hill.step_support(corner.x,corner.y,0.),height),"Terrace stays walkable during every phase")
 	home.ready=true
-	hill.sync_buildings(city,0)
+	hill.sync_buildings(city,age)
 	var done:Node3D=hill.building_root.get_node("Building_0")
 	check(done.has_node("HouseFoundation") and is_equal_approx(hill.step_support(corner.x,corner.y,0.),height),"Finished home retains the yard level")
 	var finished:Array=done.get_meta("foundation_walk")
 	check(finished.size()>2 and finished.back()[0][2].y<5.5,"Steps stay on their side of the street between default homes")
 	hill.slope=Vector2.ZERO
-	hill.sync_buildings(city,0)
+	hill.sync_buildings(city,age)
 	check(hill.foundation_surfaces.is_empty() and not hill.building_root.get_node("Building_0").has_node("HouseFoundation"),"Reloading flat terrain removes the old walking surfaces")
 
 func _initialize():run.call_deferred()
@@ -165,7 +172,7 @@ func run()->void:
 	Foundation.fit(bare,bare_plan,hill.display_height)
 	check(bare.has_node("HouseFoundation") and not bare.has_meta("terraced_yard") and bare.get_meta("foundation_walk",[]).size()>1,"A plan without a yard retains the house foundation and doorstep")
 	bare.free()
-	check_city(hill)
+	for age in 2:check_city(hill,age)
 	var flat:=hill.create_designed_building("house",0)
 	hill.add_child(flat)
 	flat.position.y=3.

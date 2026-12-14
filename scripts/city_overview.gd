@@ -19,6 +19,7 @@ var good_choice:=OptionButton.new()
 var rate_choice:=OptionButton.new()
 var purchase:=Button.new()
 var land_note:=Label.new()
+var residential_button:=CheckBox.new()
 var private_builds:=CheckBox.new()
 var private_extensions:=CheckBox.new()
 var offers:=OptionButton.new()
@@ -127,6 +128,14 @@ func _ready() -> void:
   refresh())
  land_note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  body.add_child(land_note)
+ residential_button.text=tr("Automatically offer home plots to families")
+ residential_button.tooltip_text=tr("Let this town offer free land for families to build homes at their own expense.")
+ residential_button.toggled.connect(func(enabled:bool):
+  var city:Dictionary=host.game.cities[host.active_city_index]
+  if int(city.team)!=0:return
+  preload("res://scripts/housing_rules.gd").set_auto_plots_allowed(city,enabled)
+  refresh())
+ body.add_child(residential_button)
  for option in [[private_builds,"Allow families to build on offered home plots","privateHomeConstruction"],[private_extensions,"Allow private home extensions","privateHomeExtensions"]]:
   var checkbox:CheckBox=option[0]
   checkbox.text=tr(option[1]);body.add_child(checkbox)
@@ -425,6 +434,8 @@ func _process(delta: float) -> void:
 func refresh() -> void:
  if not host.city_created or host.active_city_index<0 or host.active_city_index>=host.game.cities.size():return
  var city: Dictionary=host.game.cities[host.active_city_index];var realm: Dictionary=city.economy.realms[city.team];var stock: Dictionary=realm.resources
+ residential_button.set_pressed_no_signal(preload("res://scripts/housing_rules.gd").auto_plots_allowed(city))
+ residential_button.disabled=int(city.team)!=0
  private_builds.set_pressed_no_signal(city.get("privateHomeConstruction",true))
  private_extensions.set_pressed_no_signal(city.get("privateHomeExtensions",true))
  private_builds.disabled=int(city.team)!=0

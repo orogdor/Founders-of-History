@@ -9,6 +9,8 @@ const Needs=preload("res://scripts/city_needs.gd")
 const Diplomacy=preload("res://scripts/diplomacy_rules.gd")
 const Siege=preload("res://scripts/battle_siege.gd")
 const RESEARCH=preload("res://data/research.json")
+const Watch=preload("res://scripts/civic_watch.gd")
+const Raids=preload("res://scripts/world_raids.gd")
 const EXCLUDED=["scout","militia","stone_guard","transport","warship"]
 
 static func combat(unit: Dictionary) -> bool:
@@ -65,7 +67,31 @@ static func station_wall(state: Dictionary,city: Dictionary) -> bool:
     return Fortifications.station(state,city,wall,source).has("ok")
  return false
 
+static func emergency_recruit(state:Dictionary,city:Dictionary)->bool:
+ var event:=Watch.nearby_route(state,city)
+ if event.is_empty() or int(event.pressure)<=4 or int(event.hits)<1:return false
+ var team:=int(city.team)
+ var site:=Raids.raid_site(city,event)
+ var guard:=Raids.defence(state,site,int(state.ages[team]),event)
+ if guard.full:return false
+ var stock:Dictionary=city.economy.realms[team].resources
+ var pop:=float(city.economy.realms[team].pop)
+ var jobs:Array=city.get("training",[])
+ if pop<8.0 or Needs.food_total(stock)<maxf(14.0,pop*1.35) or jobs.size()>=2:return false
+ var want:=ceili(maxf(0.0,float(event.pressure)-float(guard.civic))/2.0)
+ if int(guard.military)+jobs.size()>=want:return false
+ if float(city.get("civicRecruitAtV1",0.0))>float(state.time):return true
+ for kind:String in choices(state,team,city):
+  var cost:=Recruitment.troop_cost(Economy.DATA.data.troops[kind])
+  if not Economy.can_afford(stock,cost) or float(stock.get("wood",0))-float(cost.get("wood",0))<10.0 or float(stock.get("stone",0))-float(cost.get("stone",0))<4.0:continue
+  var result:=Recruitment.queue_land_unit(state,city,kind)
+  if result.has("unit"):
+   city.civicRecruitAtV1=float(state.time)+72.0
+   return true
+ return false
+
 static func tick(state: Dictionary,city: Dictionary) -> void:
+ if emergency_recruit(state,city):return
  station_wall(state,city)
  var team:=int(city.team);var age:=int(state.ages[team]);var realm: Dictionary=city.economy.realms[team];var stock: Dictionary=realm.resources
  if not state.has("aiRecruitAt"):state.aiRecruitAt={}
@@ -102,19 +128,56 @@ static func tick(state: Dictionary,city: Dictionary) -> void:
   if result.has("unit"):state.aiRecruitAt[key]=float(state.time)+(85 if age<=1 and warlike else 100 if age<=1 else 90 if age<=3 else 75)
   return
 
+static func protects_home(state:Dictionary,army:Dictionary)->bool:
+ for city:Dictionary in state.cities:
+  if int(city.team)!=int(army.team):continue
+  var event:=Watch.nearby_route(state,city)
+  if event.is_empty() or int(event.pressure)<=4:continue
+  if int(army.get("civicDefendIdV1",-1))==int(city.id):return true
+  if distance(city,army)<=1 or distance(Raids.raid_site(city,event),army)<=1:return true
+ return false
+
+static func reinforce_raid(state:Dictionary,team:int,find_path:Callable)->void:
+ if not find_path.is_valid() or state.get("battle")!=null:return
+ for city:Dictionary in state.cities:
+  if int(city.team)!=team:continue
+  var event:=Watch.nearby_route(state,city)
+  if event.is_empty() or int(event.pressure)<=4 or int(event.hits)<1:continue
+  var target:=Raids.raid_site(city,event)
+  var guard:=Raids.defence(state,target,int(state.ages[team]),event)
+  if guard.full:continue
+  var candidates:Array=[]
+  for army:Dictionary in state.armies:
+   if int(army.team)!=team:continue
+   if int(army.get("civicDefendIdV1",-1))==int(city.id) and not army.get("path",[]).is_empty():
+    candidates.clear()
+    break
+   if army.get("embarked")!=null or not army.get("path",[]).is_empty() or distance(army,target)<=1 or distance(army,target)>10:continue
+   if protects_home(state,army) and distance(army,city)>1:continue
+   if state.units.any(func(unit):return combat(unit) and int(unit.team)==team and int(unit.get("armyId",-1))==int(army.get("id",-2)) and unit.get("garrison")==null):
+    candidates.append(army)
+  candidates.sort_custom(func(a,b):return distance(a,target)<distance(b,target))
+  for army:Dictionary in candidates.slice(0,3):
+   var path:Variant=find_path.call(army,target,team)
+   if path is Array and not path.is_empty():
+    army.path=path
+    army.civicDefendIdV1=city.id
+    return
+
 # The original scouts unknown reachable tiles every AI planning interval.
 static func scout(state: Dictionary,team: int,can_traverse: Callable,find_path: Callable,visible: Callable) -> void:
+ reinforce_raid(state,team,find_path)
  if float(state.time)<=360:return
  for city in state.cities:
   if int(city.team)!=team and visible.call(team,city):return
  var strongest: Variant=null;var count:=-1
  for army in state.armies:
-  if int(army.team)!=team:continue
+  if int(army.team)!=team or protects_home(state,army):continue
   var n:=0
   for unit in state.units:
    if int(unit.team)==team and float(unit.get("hp",0))>0 and not unit.get("garrison",false) and int(unit.get("armyId",0))==int(army.get("id",0)):n+=1
   if n>0 and n>count:strongest=army;count=n
- if strongest==null and team<state.armies.size():strongest=state.armies[team]
+ if strongest==null and team<state.armies.size() and not protects_home(state,state.armies[team]):strongest=state.armies[team]
  if strongest==null or strongest.get("embarked")!=null or not strongest.get("path",[]).is_empty():return
  var options: Array=[];var order:=0
  for dr in range(-7,8,2):
@@ -162,7 +225,7 @@ static func plan_attack(state: Dictionary,team: int,find_path: Callable) -> void
  if float(state.time)<float(state.get("aiPeaceUntil",540)) or state.get("battle")!=null:return
  var army: Variant=null;var strongest:=-1
  for candidate in state.armies:
-  if int(candidate.team)!=team:continue
+  if int(candidate.team)!=team or protects_home(state,candidate):continue
   var n:=0
   for unit in state.units:
    if int(unit.team)==team and float(unit.get("hp",0))>0 and not unit.get("garrison",false) and int(unit.get("armyId",0))==int(candidate.get("id",0)):n+=1

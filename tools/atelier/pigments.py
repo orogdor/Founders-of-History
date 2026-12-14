@@ -7,7 +7,8 @@ from math import cos, sin, pi
 from random import Random
 
 import numpy as np
-from PIL import Image, ImageDraw
+if '--reuse' not in __import__('sys').argv:
+    from PIL import Image, ImageDraw
 
 CELL = 256
 GUTTER = 8

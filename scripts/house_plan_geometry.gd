@@ -1,6 +1,7 @@
 extends RefCounted
 # Plan calculations translated from the original V355 house builder. Coordinates
 # remain in the original 960x625 plan space (73 px per metre).
+const StoneEntry=preload("res://scripts/stone_house_entry.gd")
 const PX_PER_M:=73.0
 
 static func point(p: Dictionary) -> Vector2:
@@ -215,10 +216,13 @@ static func split_wall(edge: Dictionary,design: Dictionary,inner_finish:="weave"
  for opening in design.get("openings",[]):
   if opening.get("group","")!=edge.group:continue
   var p:=point(opening.point);var d:=closest(p,a,b).distance_to(p);var curved:bool=edge.get("curved",false)
-  var half:=35.0 if curved and opening.type=="door" else 21.0 if opening.type=="door" else 15.0
+  var walk_entry:=StoneEntry.exterior(design,opening)
+  var half:=StoneEntry.MIN_WIDTH_PX*.52 if curved and walk_entry else 35.0 if curved and opening.type=="door" else 21.0 if opening.type=="door" else 15.0
   if d>(half if curved else 2.0):continue
   var projection:float=(p-a).dot(direction)/(length*length)
-  var reach:float=(sqrt(maxf(0,half*half-d*d*(1.0 if d<2 else 0.25))) if curved else opening_width(opening,edge)/2)/length
+  var width:=opening_width(opening,edge)
+  if walk_entry and not curved:width=maxf(width,minf(StoneEntry.MIN_WIDTH_PX,length*.88))
+  var reach:float=(sqrt(maxf(0,half*half-d*d*(1.0 if d<2 else 0.25))) if curved else width*.5)/length
   var cut:Dictionary={"from":clampf(projection-reach,0,1),"to":clampf(projection+reach,0,1),"opening":opening,"curved":curved}
   cuts.append(cut);stops.append(cut.from);stops.append(cut.to)
  for choice in design.get("wallFinishes",[]):
@@ -234,7 +238,10 @@ static func split_wall(edge: Dictionary,design: Dictionary,inner_finish:="weave"
   if end-start<0.0001:continue
   var middle:float=(start+end)/2;var item:Dictionary={"a":a.lerp(b,start),"b":a.lerp(b,end),"group":edge.group,"finish":design.get("wallStyle","") if edge.group=="outer" else inner_finish}
   for cut in cuts:
-   if cut.from<=middle and cut.to>=middle:item.type=cut.opening.type;item.opening=cut.opening;item.curved=cut.curved;break
+   if cut.from>middle or cut.to<middle:continue
+   if item.has("opening") and not StoneEntry.exterior(design,cut.opening):continue
+   item.type=cut.opening.type;item.opening=cut.opening;item.curved=cut.curved
+   if StoneEntry.exterior(design,cut.opening):break
   for finish in finishes:
    if finish.from<=middle and finish.to>=middle and not str(finish.finish).is_empty():item.finish=finish.finish
   result.append(item)

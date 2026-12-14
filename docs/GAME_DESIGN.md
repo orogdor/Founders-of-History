@@ -127,3 +127,26 @@ Bananas are a regional tropical food, not a globally synchronized unlock. Initia
 - Krundi joonistamise kasutajaliides, hoonete genereerimise algoritm, eraomanike ehitamise majanduslikud piirangud.
 - Üüritulu ja maksude arvestus, majade müügihinna määramine, ehituspiirangute detailid.
 - Järgmine teema: linnade omand, üürimine, eraarendus ja hoonete visuaalne mitmekesisus.
+
+## 10. Rändkangelased ja elanike seiklused
+
+### Kinnitatud põhimõtted
+
+- Kangelane on iseseisev maailmategelane, mitte mängija tavaline sõdur. Ta rändab mööda läbitavaid radu, peatub asulates, reageerib tegelikele sündmustele ning otsustab ise, kas ülesanne vastu võtta, abi küsida või tagasi pöörduda. Simulatsioon töötab ka siis, kui mängija vaatab mujal.
+- Kui kangelasel on päriselt abi vaja, pöördub ta ise sobiva linna poole. Linna puudutav abipalve jõuab teadetetahvlile koos vaikse, mängu mitte peatava märguandega. Mängija ei pea kangelast jälitama ega talle pidevalt käske andma. Vastuseta või tagasi lükatud palve ei peata maailma ega vähenda iseenesest lojaalsust.
+- Suhe on **kangelase ja konkreetse linna vahel**, mitte kogu riigiga. Usaldus kasvab tegelikult kohale jõudnud abi kaudu, näiteks varustuse üleandmise, ravimise või koos saadud lahinguabi kaudu. Lubadus üksi ei anna usaldust. Kangelane kaalub varasemat abi, kui valib võrreldavate palvete vahel, ja võib oma sõbralinnale ise appi tulla.
+- Lojaalsus võib vähendada sama raskusega tellimuse tasu. Hind ja selle põhjus peavad olema nähtavad enne nõustumist. Kangelane ei asenda linnavahti, armeed ega pealinna kaitset.
+
+### Elanike eraretke ahel
+
+1. **Maailmas juhtub päris sündmus.** Üksik goblin võib varitseda sobival kaubarajal ja varastada vankrist selle tegeliku koorma osa. Kaotatud kaup liigub koos vargaga peidikusse, mitte ei teki sinna uuesti. Võimalik tulemus on ka nurjunud vargus, poolelt teelt tagasisaadud kaup või lõplik kaotus.
+2. **Kannatanu tegutseb ise.** Kaupmees võib pöörduda lähedal oleva vaba kangelase poole. Raiuja või potsepp saab sama teha siis, kui simulatsioon suudab kauba siduda tema saadetise või eravaruga. Linna ühisest laost kadunut ei nimetata tagantjärele kellegi erakaubaks.
+3. **Kangelane valib ja tegutseb.** Ta arvestab kaugust, teed, ohtu ja oma pooleliolevat tööd. Ta võib jälgi ajada, varga kinni püüda, saagi peidikust koju viia või taganeda. Tagastatakse ainult see kaup, mis päriselt kätte saadi, ning see läheb kannatanule, mitte automaatselt linna varudesse. Kauba teekond ja ülesande seis peavad säilima salvestamisel.
+4. **Mängija võib seda märgata, kuid ei pea.** Eratöö ei tekita kohustuslikku ülesannet, teadetetahvli märguannet ega kulu linna eelarvest. Mängija võib näha kangelast vankri juures, jälgi ajamas või kaubaga naasmas. Kõrtsijutt või linnalegend võib hiljem lähtuda päriselt toimunud teost. Kui juhtum on ise kasvanud avalikuks ohuks, kasutab linn oma tavalist ohuteadet, mitte eraretke ülesannet.
+
+### Väiksemad ohud ja järjekord
+
+- Ohud käituvad erinevalt ja tekivad sobivas kohas, mitte kangelasele töö loomiseks. Goblin hiilib ja peidab saaki; hundid ohustavad karja; rotid rikuvad laovaru. Näiteks sooelukas võib muuta kohaliku teelõigu ohtlikuks. Mõni juhtum nõuab lahingut, teine jälitamist, äratõrjumist või kahju piiramist. Orgid, goblinid ja teised rahvad ei ole pelgalt liigi tõttu alati vaenlased.
+- **Esimene prototüüp katseharus:** pronksiajast rändavad kangelased, päris röövsalkadele reageerimine, linna abipalve teadetetahvlil ja tegelikul tarnel põhinev lojaalsus. Näidistasud 20, 15 ja 10 kulda ning neli leiba on katseväärtused, mitte lõplik tasakaal. Sihitud loogika ja nupud on kontrollitud; täismängu ega väljalaset ei ole selle põhjal kinnitatud.
+- **Järgmine mängitav proov:** üks kaupmehe vanker, üks hiiliv goblin, ligipääsetav peidik ja üks autonoomne kangelane. Kontrolli nii edukat tagastust kui ka juhtumit, kus kangelane ei sekku. Mõlemad peavad toimuma ilma mängija käsu, märguande või linnakassast makseta ning ilma kauba dubleerimiseta. Alles seejärel laienda raiujate, potseppade ja teiste väikeste ohtudeni.
+- Täpne ilmumissagedus, ajastute erandid, eratasude majandus ja laiem elukate valik jäävad tasakaalustada. Uus mängijale nähtav tekst on ingliskeelne ja lokaliseeritav, nagu sätestab põhivisioon.

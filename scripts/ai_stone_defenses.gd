@@ -253,9 +253,10 @@ static func continue_outer_ring(state:Dictionary,city:Dictionary,context_for:Cal
  if result.has("error"):
   city.outerRingDiagnosticV184={"reason":result.error,"index":index,"at":state.time};return int(state.ages[team])<4
  var building:Dictionary=result.building
- for key in ["accessEntry","wallAxis","wallAngleV175","palisadeSpanV167","extendedPalisadeV166","drawnWallV175","cliffEmbedStartV179","cliffEmbedEndV179"]:
+ for key in ["woodFortTierV1757","accessEntry","wallAxis","wallAngleV175","palisadeSpanV167","extendedPalisadeV166","drawnWallV175","cliffEmbedStartV179","cliffEmbedEndV179"]:
   if local.has(key):building[key]=local[key]
  building.fortificationEra=int(state.ages[team]);building.outerRingV184=true;building.plannedDefense=true
+ if building.type=="watchtower" and building.fortificationEra==0 and not building.has("woodFortTierV1757") and not OS.get_cmdline_user_args().has("--classic-homes"):building.woodFortTierV1757=3
  if building.type in Perimeter.Profile.TOWERS or building.type in Perimeter.Profile.GATES:
   WallDraw.align_planned_structure(building,District.physical_buildings(city,ctx))
  ctx.economy.buildings.append(building);Builder.clear_footprint(ctx.world,building);nav.rebuild(ctx.economy.buildings,ctx.world.resources)
@@ -293,7 +294,34 @@ static func wall_plan(buildings: Array,seed: int,options: Dictionary={}) -> Dict
  return {"version":167,"slots":slots,"gateOpenings":2,"rx":rx,"rz":rz,"shape":"rectangular-wooden-palisade","nextIndex":0,"constructed":0,"blocked":0,"seed":seed}
 
 # Unbuilt long spans in rectangular surveys use the same paid sections as drawn walls.
+# Close the hall and the built-up core before surveying the expensive
+# outer circuit. A dry compact option still uses normal placement, payment,
+# material delivery, builders and physical breach checks.
+static func capital_inner_plan(city:Dictionary,nav:LocalNavigation,ground:Callable=Callable())->Dictionary:
+ var buildings:Array=city.economy.buildings
+ var hall:Dictionary={}
+ for b:Dictionary in buildings:
+  if b.type=="hall" and not b.get("virtual",false):hall=b;break
+ if hall.is_empty():return {}
+ var center:=Vector2(float(hall.x),float(hall.z))
+ var passable:Callable=Callable()
+ if ground.is_valid():passable=func(x,z):return ground.call(city,x,z)
+ for radius:float in [16.0,20.0,24.0,28.0,32.0,36.0,40.0]:
+  var slots:Array=[]
+  for edge:float in [-radius,radius]:
+   slots.append({"type":"woodgate","x":center.x,"z":center.y+edge,"wallAngleV175":0.0})
+   for side:int in [-1,1]:
+    slots.append({"type":"palisade","x":center.x+float(side)*(radius+3.5)*0.5,"z":center.y+edge,"wallAngleV175":0.0,"palisadeSpanV167":radius-3.5})
+    slots.append({"type":"palisade","x":center.x+edge,"z":center.y+float(side)*radius*0.5,"wallAngleV175":PI/2.0,"palisadeSpanV167":radius})
+  if slots.any(func(slot):return blocked(slot,buildings,nav,passable) or deposit_blocked(slot,city.world)):continue
+  var corners:Array=[]
+  for point:Vector2 in [Vector2(-radius,-radius),Vector2(radius,-radius),Vector2(radius,radius),Vector2(-radius,radius)]:
+   corners.append({"x":center.x+point.x,"z":center.y+point.y})
+  return {"version":177,"slots":slots,"outlineV176":corners,"shape":"compact-capital-palisade","civicCapitalInnerV2":true,"gateOpenings":2,"nextIndex":0,"constructed":0}
+ return {}
+
 static func divide_rectangular_curtains(plan:Dictionary,buildings:Array)->void:
+ if plan.get("civicCapitalInnerV2",false):return
  if plan.get("shape","")!="rectangular-wooden-palisade" or plan.get("standardWallSpans",false):return
  plan.outlineV176=HistoricUrban.Layout.outline(plan)
  var sections: Array=[]
@@ -325,6 +353,8 @@ static func initial_plan(plan:Dictionary,wall:String,age:int)->Dictionary:
   if slot.type in ["palisade","stonewall","reinforced_wall"]:slot.type=wall
   elif slot.type in ["woodgate","gatehouse"]:slot.type="woodgate" if wall=="palisade" else "gatehouse"
   elif slot.type in ["watchtower","stonetower"]:slot.type="watchtower" if wall=="palisade" else "stonetower"
+  if age==0 and slot.type=="watchtower" and not slot.has("woodFortTierV1757") and not OS.get_cmdline_user_args().has("--classic-homes"):
+   slot.woodFortTierV1757=3
   slot.fortificationEra=age
  result.slots=result.slots.filter(func(slot):return slot.type not in Perimeter.Profile.TOWERS)+result.slots.filter(func(slot):return slot.type in Perimeter.Profile.TOWERS)
  return result
@@ -539,17 +569,81 @@ static func update_builders(state: Dictionary,city: Dictionary) -> void:
    crews=clampi(floori(pop/4.5),3,10)
   city.builderCount=crews
 
+const CivicWatch=preload("res://scripts/civic_watch.gd")
+const Raids=preload("res://scripts/world_raids.gd")
+
+# This is a paid route response, separate from the surrounding wall survey.
+static func route_tower(state:Dictionary,city:Dictionary,runtime:Dictionary,rule:Callable,runtime_for:Callable,context_rule:Callable,global_terrain:Callable)->bool:
+ var event:=CivicWatch.nearby_route(state,city)
+ if event.is_empty() or int(event.pressure)<=4 or int(event.hits)<1:return false
+ if float(city.get("civicTowerAtV1",0.0))>float(state.time):return false
+ city.civicTowerAtV1=float(state.time)+55.0
+ var site:=Raids.raid_site(city,event)
+ var team:=int(city.team)
+ var age:=int(state.ages[team])
+ if Raids.defence(state,site,age,event).full:return false
+ var direction:=Vector2(float(event.fc)-float(site.c),float(event.fr)-float(site.r)).normalized()
+ if direction==Vector2.ZERO:return false
+ var origin:=Vector2.ZERO
+ for b:Dictionary in site.economy.buildings:
+  if b.type=="hall":
+   origin=Vector2(b.x,b.z)
+   break
+ var approach:=origin+direction*70.0
+ for b:Dictionary in site.economy.buildings:
+  if b.type not in ["watchtower","stonetower","gatehouse","keep"] or b.get("disabled",false) or float(b.get("hp",0))<=0.0:continue
+  var point:=Vector2(b.x,b.z)
+  var reach:=25.0 if b.type=="watchtower" else 31.0
+  if point.distance_to(Geometry2D.get_closest_point_to_segment(point,origin,approach))<=reach:return false
+ var work:Dictionary=runtime if is_same(site,city) else runtime_for.call(site) if runtime_for.is_valid() else {}
+ if not work.has("nav"):return false
+ var nav:LocalNavigation=work.nav
+ var ctx_terrain:Callable=Callable()
+ if global_terrain.is_valid():
+  var ox:float=(float(site.c)-float(city.c))*225.0
+  var oz:float=(float(site.r)-float(city.r))*195.0
+  ctx_terrain=func(x,z):return global_terrain.call(city,x+ox,z+oz)
+ var passable:=func(x,z,_team):return ctx_terrain.call(x,z) if ctx_terrain.is_valid() else terrain_open(nav,x,z)
+ var side:=Vector2(-direction.y,direction.x)
+ for kind:String in (["stonetower","watchtower"] if age>=1 else ["watchtower"]):
+  var locked:String=str(context_rule.call(site,kind)) if context_rule.is_valid() else str(rule.call(kind))
+  if not locked.is_empty() or not budget_error(state,city,Econ.DATA.data.buildings[kind].cost).is_empty():continue
+  for depth:float in [29.0,41.0,20.0]:
+   for offset:float in [12.0,-12.0,18.0,-18.0]:
+    var point:=origin+depth*direction+offset*side
+    var slot:Dictionary={"type":kind,"x":point.x,"z":point.y}
+    if blocked(slot,site.economy.buildings,nav,ctx_terrain) or deposit_blocked(slot,site.world):continue
+    if not nav.preserves_access(slot,site.economy.buildings,site.world.get("workers",{}),site.economy.get("cargo",[])):continue
+    if not is_same(city,site) and not runtime_for.is_valid():continue
+    if not survey_delivery(city,site,slot,nav,runtime_for):continue
+    var build_economy:=placement_economy(city,site,slot)
+    var result:=Econ.place_building(build_economy,team,kind,point,passable,Callable(),true)
+    if not result.has("building"):continue
+    var tower:Dictionary=result.building
+    if kind=="watchtower" and int(state.ages[team])==0 and not OS.get_cmdline_user_args().has("--classic-homes"):tower.woodFortTierV1757=3
+    tower.civicRaidTowerV1=true
+    site.economy.buildings.append(tower)
+    Builder.clear_footprint(site.world,tower)
+    nav.rebuild(site.economy.buildings,site.world.resources)
+    return true
+ return false
+
 static func tick(state: Dictionary,city: Dictionary,runtime: Dictionary,rule: Callable,natural_plan: Callable=Callable(),context_for: Callable=Callable(),runtime_for: Callable=Callable(),context_rule: Callable=Callable(),global_terrain: Callable=Callable()) -> void:
  var team:=int(city.team);var age:=int(state.ages[team])
+ var capital_urgent:bool=CivicWatch.capital_alarm(state,city) and not city.get("civicWallClosedV2",false)
+ if not capital_urgent and route_tower(state,city,runtime,rule,runtime_for,context_rule,global_terrain):return
  var existing:Variant=city.get("stoneDefensePlanV166")
  if existing is Dictionary and existing.get("slots",[]).is_empty():existing=null
+ if existing is Dictionary and existing.get("civicCapitalInnerV2",false) and city.get("civicWallClosedV2",false):
+  city.aiStoneDefenseStatusV166={"reason":"civic-capital-closed","at":state.time}
+  return
  # Later-founded towns may start their first curtain. Once planned, the
  # paid repair/upgrade system continues it without rebuilding timber pieces.
- if age>=5 or (age>0 and existing is Dictionary and not existing.get("slots",[]).is_empty()):return
+ if age>=5 or (age>0 and not capital_urgent and existing is Dictionary and not existing.get("slots",[]).is_empty()):return
  if float(state.time)<float(city.get("nextStoneDefenseCheckV166",0)):return
  city.nextStoneDefenseCheckV166=float(state.time)+9
  var all:=District.all_buildings(city);var realm:Dictionary=city.economy.realms[team];var stock:Dictionary=realm.resources
- if not existing is Dictionary and float(realm.pop)<8 and not threat(state,team,city):return
+ if not capital_urgent and not existing is Dictionary and float(realm.pop)<8 and not threat(state,team,city):return
  var houses:=0;var services:=0;var waiting:=0;var defenses_pending:=0
  for b in all:
   if b.get("virtual",false) or float(b.get("hp",0))<=0:continue
@@ -561,9 +655,16 @@ static func tick(state: Dictionary,city: Dictionary,runtime: Dictionary,rule: Ca
  var check:=eligibility(age,maxf(float(realm.pop),5 if existing is Dictionary else 0),houses,services,waiting,stock,nearby_drinking_water(city,realm))
  if not check.ok:city.aiStoneDefenseStatusV166={"reason":check.reason,"at":state.time};return
  var wall:=initial_material(age,rule)
- if wall.is_empty():city.aiStoneDefenseStatusV166={"reason":"fortification-research-or-materials","at":state.time};return
+ if wall.is_empty() and not existing is Dictionary:city.aiStoneDefenseStatusV166={"reason":"fortification-research-or-materials","at":state.time};return
  if defenses_pending>=2:city.aiStoneDefenseStatusV166={"reason":"construction-in-progress","at":state.time};return
  var nav:LocalNavigation=runtime.nav
+ if age==0 and CivicWatch.is_capital(state,city) and not city.get("civicWallClosedV2",false) and (not existing is Dictionary or not existing.get("civicCapitalInnerV2",false)):
+  var invested:bool=District.all_buildings(city).any(func(b):return b.type in FORTS and float(b.get("hp",0))>0.0)
+  if not invested:
+   var compact:=capital_inner_plan(city,nav,global_terrain)
+   if not compact.is_empty():
+    existing=initial_plan(compact,"palisade",age)
+    city.stoneDefensePlanV166=existing
  if not existing is Dictionary or existing.get("slots",[]).is_empty():
   var reserved:Variant=city.get("stoneDefenseReserveV168");var clear:=true
   if reserved is Dictionary and int(reserved.get("version",0))>=177 and not reserved.get("slots",[]).is_empty():
@@ -628,10 +729,11 @@ static func tick(state: Dictionary,city: Dictionary,runtime: Dictionary,rule: Ca
   var result:=Econ.place_building(build_economy,team,slot.type,at,passable,Callable(),true)
   if result.has("error"):continue
   var building:Dictionary=result.building
-  for key in ["accessEntry","wallAxis","wallAngleV175","palisadeSpanV167","extendedPalisadeV166","drawnWallV175","terrainDefenseV176","wallTowerV179","cliffEmbedStartV179","cliffEmbedEndV179"]:
+  for key in ["woodFortTierV1757","accessEntry","wallAxis","wallAngleV175","palisadeSpanV167","extendedPalisadeV166","drawnWallV175","terrainDefenseV176","wallTowerV179","cliffEmbedStartV179","cliffEmbedEndV179"]:
    if slot.has(key):building[key]=slot[key]
   if building.get("extendedPalisadeV166",false):building.navWidth=7.2;building.navDepth=1.1
   building.fortificationEra=age;building.historicPalisadeV166=true;building.plannedDefense=true
+  if building.type=="watchtower" and building.fortificationEra==0 and not building.has("woodFortTierV1757") and not OS.get_cmdline_user_args().has("--classic-homes"):building.woodFortTierV1757=3
   if building.type in Perimeter.Profile.TOWERS or building.type in Perimeter.Profile.GATES:
    WallDraw.align_planned_structure(building,District.physical_buildings(city,ctx))
   ctx.economy.buildings.append(building);Builder.clear_footprint(ctx.world,building);nav.rebuild(ctx.economy.buildings,ctx.world.resources)
@@ -805,9 +907,10 @@ static func repair_old(state: Dictionary,city: Dictionary,context_for: Callable,
    var result:=Econ.place_building(economy,team,type,Vector2(slot.x,slot.z),passable,Callable(),true)
    if result.has("error"):continue
    var building:Dictionary=result.building
-   for key in ["accessEntry","wallAxis","wallAngleV175","palisadeSpanV167","extendedPalisadeV166","drawnWallV175","cliffEmbedStartV179","cliffEmbedEndV179","from","to","perimeterReroute","coastalShoreRepair"]:
+   for key in ["woodFortTierV1757","accessEntry","wallAxis","wallAngleV175","palisadeSpanV167","extendedPalisadeV166","drawnWallV175","cliffEmbedStartV179","cliffEmbedEndV179","from","to","perimeterReroute","coastalShoreRepair"]:
     if slot.has(key):building[key]=slot[key]
    building.fortificationEra=int(state.ages[team]);building.historicPerimeterV139=true;building.oldPerimeterRepairV215=true;building.plannedDefense=true
+   if building.type=="watchtower" and building.fortificationEra==0 and not building.has("woodFortTierV1757") and not OS.get_cmdline_user_args().has("--classic-homes"):building.woodFortTierV1757=3
    if building.type in Perimeter.Profile.TOWERS or building.type in Perimeter.Profile.GATES:
     WallDraw.align_planned_structure(building,District.physical_buildings(city,ctx))
    ctx.economy.buildings.append(building);Builder.clear_footprint(ctx.world,building);nav.rebuild(ctx.economy.buildings,ctx.world.resources)

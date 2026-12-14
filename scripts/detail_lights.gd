@@ -30,6 +30,13 @@ var windows: Array[Dictionary]=[]
 var occupied: Dictionary={}
 var performing_doors: Dictionary={}
 var window_material: StandardMaterial3D
+# Reuse a short camera-local pool instead of adding a renderer light for each
+# house. Only the closest hearth may cast a shadow in the walk-through.
+const MAX_INTERIOR_LIGHTS:=4
+const INTERIOR_LIGHT_DISTANCE:=26.0
+var interior_sources:Array[Dictionary]=[]
+var interior_pool:Array[OmniLight3D]=[]
+var interior_clock:=0.22
 static var glow_texture: ImageTexture
 
 static func glow() -> ImageTexture:
@@ -187,9 +194,10 @@ func _process(delta: float) -> void:
 		if next!=stamp:
 			stamp=next
 			rebuild(city.economy.buildings,age)
-		if dark:refresh_activity(city,hour,clock,override_time)
+		if dark or not interior_sources.is_empty():refresh_activity(city,hour,clock,override_time)
 		for fixture in fixtures:fixture.activity=activity_at(fixture.building) if dark else 0.0
 		for window in windows:window.activity=activity_at(window.building) if dark else 0.0
+		for hearth in interior_sources:hearth.activity=activity_at(hearth.building)
 	for fixture in fixtures:
 		var power_at_door:=power*float(fixture.activity)
 		var flame: Node3D=fixture.flame
@@ -211,6 +219,7 @@ func _process(delta: float) -> void:
 	for window in windows:
 		var node: Node3D=window.node
 		node.visible=power*float(window.activity)>0.18
+	update_interiors(delta,power,flicker_time)
 
 func entry_key(point: Vector2) -> Vector2i:
 	return Vector2i(roundi(point.x),roundi(point.y))
@@ -267,6 +276,9 @@ func clear_fixtures() -> void:
 	lights.clear()
 	fixtures.clear()
 	windows.clear()
+	interior_sources.clear()
+	interior_pool.clear()
+	interior_clock=0.22
 
 func ground_pool(center: Vector2,radius: float,to_local: Transform3D) -> ArrayMesh:
 	var mesh:=SurfaceTool.new()
@@ -292,6 +304,87 @@ func ground_pool(center: Vector2,radius: float,to_local: Transform3D) -> ArrayMe
 					mesh.add_vertex(to_local*point)
 	return mesh.commit()
 
+# Prefer the drawn hearth, never outdoor fire or a lamp on the window plane.
+static func stone_hearth(plan:Dictionary, geometry:Dictionary)->Vector2:
+	for item:Dictionary in plan.get("items",[]):
+		if item.get("type","") not in ["fire","norseHearth"]:continue
+		var point:=Plan.point(item.point)
+		for floor:PackedVector2Array in geometry.floors:
+			if Plan.inside(point,floor):return point
+	return Vector2.INF
+
+func add_stone_interior(building:Dictionary,raw:Node3D,plan:Dictionary,geometry:Dictionary,tint:Color)->void:
+	var hearth:=stone_hearth(plan,geometry)
+	if not hearth.is_finite():return
+	var at:Vector2=(hearth-PlanCollision.origin(plan))/Plan.PX_PER_M
+	var size:=minf(absf(raw.global_basis.x.length()),absf(raw.global_basis.z.length()))
+	# Stone furnishings are near the floor. Range scales with the actual
+	# house fit, but never reaches another house or floods the street.
+	interior_sources.append({"building":building,
+		"at":raw.to_global(Vector3(at.x,.60,at.y)),
+		"range":clampf(4.0*size,2.4,5.75),
+		"tint":tint.lerp(Color("ffcf98"),.28),
+		"activity":0.0,
+		"phase":fposmod(at.x*14.73+at.y*8.15,TAU)})
+
+func interior_lamp(index:int)->OmniLight3D:
+	if index<interior_pool.size():return interior_pool[index]
+	var lamp:=OmniLight3D.new()
+	lamp.name="StoneAgeInteriorHearth"
+	lamp.omni_attenuation=1.48
+	lamp.light_specular=.18
+	lamp.shadow_enabled=false
+	lamp.visible=false
+	add_child(lamp,true)
+	interior_pool.append(lamp)
+	return lamp
+
+func update_interiors(delta:float,night:float,time:float)->void:
+	if interior_sources.is_empty():return
+	var camera:=get_viewport().get_camera_3d()
+	if camera==null:return
+	interior_clock+=delta
+	if interior_clock>=.22:
+		interior_clock=0.
+		var nearest:Array[Dictionary]=[]
+		var view:=camera.global_position
+		var point:=Vector2(view.x,view.z)
+		for hearth:Dictionary in interior_sources:
+			var at:Vector3=hearth.at
+			var distance:=point.distance_squared_to(Vector2(at.x,at.z))
+			if distance>INTERIOR_LIGHT_DISTANCE*INTERIOR_LIGHT_DISTANCE or hearth.building.get("disabled",false):continue
+			# Idle hearths give a dim ember at night; active ones illuminate.
+			var strength:=maxf(float(hearth.activity),.23*night)
+			if strength<.10:continue
+			var where:=nearest.size()
+			for i in nearest.size():
+				if distance<float(nearest[i].distance):
+					where=i
+					break
+			if where>=MAX_INTERIOR_LIGHTS:continue
+			nearest.insert(where,{"hearth":hearth,"distance":distance})
+			if nearest.size()>MAX_INTERIOR_LIGHTS:nearest.pop_back()
+		for i in maxi(nearest.size(),interior_pool.size()):
+			if i>=nearest.size():
+				interior_pool[i].visible=false
+				continue
+			var lamp:=interior_lamp(i)
+			var hearth:Dictionary=nearest[i].hearth
+			lamp.global_position=hearth.at
+			lamp.omni_range=float(hearth.range)
+			lamp.light_color=hearth.tint
+			lamp.shadow_enabled=i==0 and float(nearest[i].distance)<100. and absf(view.y-Vector3(hearth.at).y)<4.0
+			lamp.set_meta("hearth",hearth)
+			lamp.visible=true
+	for lamp in interior_pool:
+		if not lamp.visible:continue
+		var hearth:Dictionary=lamp.get_meta("hearth",{})
+		if hearth.is_empty():continue
+		var power:=maxf(float(hearth.activity),.23*night)*lerpf(.30,.86,night)
+		var phase:=float(hearth.phase)
+		var flicker:=1.+.082*sin(time*6.05+phase)+.045*sin(time*11.7-phase*.4)
+		lamp.light_energy=power*flicker
+
 func add_windows(buildings: Array,tint: Color) -> void:
 	var detail: Node=get_parent()
 	if not detail.has_method("placed_design"):return
@@ -313,6 +406,10 @@ func add_windows(buildings: Array,tint: Color) -> void:
 		var geometry:=Plan.plan_geometry(plan)
 		var origin:=PlanCollision.origin(plan)
 		var era:=Period.age_of(str(plan.get("id","")))
+		# Unglazed openings are real gaps, not opaque glowing panes.
+		if era==0:
+			add_stone_interior(b,raw,plan,geometry,tint)
+			continue
 		var group:=Node3D.new()
 		add_child(group)
 		group.global_transform=raw.global_transform

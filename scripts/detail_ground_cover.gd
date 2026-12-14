@@ -6,6 +6,7 @@ const PaintedTrees=preload("res://scripts/painted_tree_models.gd")
 const Islands=preload("res://scripts/meadow_islands.gd")
 const Scenic=preload("res://scripts/weathered_scenery.gd")
 const Nature=preload("res://scripts/detail_nature_models.gd")
+const Estuary=preload("res://scripts/natural_estuary.gd")
 const Coast=preload("res://scripts/coastal_habitats.gd")
 const Flora=preload("res://scripts/coastal_flora.gd")
 var habitat_anchors:Dictionary={}
@@ -108,7 +109,7 @@ static func first_mesh(node: Node) -> MeshInstance3D:
 		if found!=null:return found
 	return null
 
-func setup(c: int,r: int,visual_biome: String,tile_heights: Array,water: Array,share:=1.0,visual:=PackedVector4Array(),resources: Array=[],world_seed:=0,near_sea:=false) -> void:
+func setup(c: int,r: int,visual_biome: String,tile_heights: Array,water: Array,share:=1.0,visual:=PackedVector4Array(),resources: Array=[],world_seed:=0,near_sea:=false,outlets:Array=[]) -> void:
 	tile_origin=Vector2(c*225,r*195);forest_seed=world_seed
 	seed_value=posmod(c*193+r*337+world_seed,20000);biome=visual_biome.trim_prefix("coastal_")
 	heights=tile_heights;visual_heights=visual;river_segments=water;fraction=share
@@ -118,7 +119,7 @@ func setup(c: int,r: int,visual_biome: String,tile_heights: Array,water: Array,s
 			standing_trees.append(Vector2(float(resource.x),float(resource.z)))
 	woods=biome in ["forest","taiga","jungle"];arid=biome in ["desert","mesa"];cold=biome in ["tundra","snow","snow_mountain"];dry=arid or cold or biome=="steppe"
 	coast_tile=Vector2i(c,r)
-	if near_sea:
+	if near_sea or not outlets.is_empty():
 		var reedbed_cells:=0
 		var mudflat_cells:=0
 		for row in 13:
@@ -126,11 +127,16 @@ func setup(c: int,r: int,visual_biome: String,tile_heights: Array,water: Array,s
 				var p:=Vector2((col-7)*15.0,(row-6)*15.0)
 				var h:=Terrain.visual_rendered_height(heights,visual_heights,p.x,p.y)
 				if h<-.45 or h>2.8:continue
-				var profile:=Coast.kind(Coast.local_at(coast_tile,p),forest_seed)
-				if profile==3:reedbed_cells+=1
+				var position:=Coast.local_at(coast_tile,p)
+				var profile:=Coast.kind(position,forest_seed)
+				var mouth_plant:=""
+				for outlet:Dictionary in outlets:
+					mouth_plant=Estuary.bank_habitat(outlet,position,h)
+					if not mouth_plant.is_empty():break
+				if profile==3 or mouth_plant=="rush":reedbed_cells+=1
 				elif profile==2:mudflat_cells+=1
 				for species:String in ["rush","marram","sea_thrift","juniper","shingle","shore_boulder","shore_shelf","driftwood"]:
-					var suitable:bool=profile in STONE_HABITATS[species] if species in SHORE_STONES else (profile in SHORE_TIMBER_HABITATS if species=="driftwood" else Flora.matches(species,profile))
+					var suitable:bool=species==mouth_plant or (profile in STONE_HABITATS[species] if species in SHORE_STONES else (profile in SHORE_TIMBER_HABITATS if species=="driftwood" else Flora.matches(species,profile)))
 					if not suitable:continue
 					if not habitat_anchors.has(species):habitat_anchors[species]=[]
 					habitat_anchors[species].append(p)

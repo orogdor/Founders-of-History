@@ -5,6 +5,7 @@ const Grid=preload("res://scripts/campaign_grid.gd")
 const Terrain=preload("res://scripts/world_terrain.gd")
 const Geography=preload("res://scripts/world_geography.gd")
 const Visual=preload("res://scripts/visual_elevation.gd")
+const Estuary=preload("res://scripts/natural_estuary.gd")
 const Reach=preload("res://scripts/river_reach.gd")
 const WORLD_SCALE:=0.04
 
@@ -72,17 +73,87 @@ static func prepare(cells: Array,seed: int) -> Dictionary:
 	for cell: Dictionary in sources:
 		var id:=index_of(cell)
 		profiles[id]=Reach.character(cell,cell_at(cells,cell.riverTo),lakes.has(id))
-	return {"incoming":incoming,"sources":sources,"anchors":anchors,"lakes":lakes,"reach_profiles":profiles}
+	return {"seed":seed,"incoming":incoming,"sources":sources,"anchors":anchors,"lakes":lakes,"reach_profiles":profiles}
 
-static func mouth(cells: Array,heights: PackedFloat32Array,cell: Dictionary,target: Dictionary) -> Vector2:
+static func mouth(cells: Array,heights: PackedFloat32Array,cell: Dictionary,target: Dictionary,seed_value:=0) -> Vector2:
 	if target.get("land",false):return center(target)
-	var a:=center(cell);var b:=center(target);var lo:=0.0;var hi:=1.0
+	var a:=center(cell)
+	var b:=center(target)
+	if Visual.base(heights,b.x,b.y,seed_value)>.69:
+		# The detailed coastal geology can lift a nominal sea cell above
+		# the sea plane. Seek a nearby actual wet point before drawing the
+		# terminal curve there. Do not straighten an entire river for it.
+		var direction:=(b-a).normalized()
+		var cross:=direction.orthogonal()
+		var best:=INF
+		var credible:=b
+		for i in [8.,15.,23.,31.,41.]:
+			for side in [0.,8.,-8.,16.,-16.]:
+				var p:=b+direction*float(i)+cross*float(side)
+				var rank:=b.distance_squared_to(p)+absf(side)*6.
+				if rank>=best or Visual.base(heights,p.x,p.y,seed_value)>.49:continue
+				best=rank
+				credible=p
+		b=credible
+	var length:=maxf(.001,a.distance_to(b))
+	var lo:=0.
+	var hi:=1.
 	for i in 12:
-		var t: float=(lo+hi)/2.0;var p:=a.lerp(b,t)
-		if Visual.atlas(heights,p.x,p.y)>0.3:lo=t
+		var t:float=(lo+hi)*.5
+		var p:=a.lerp(b,t)
+		if Visual.base(heights,p.x,p.y,seed_value)>.70:lo=t
 		else:hi=t
-	var t:=minf(1.0,(lo+hi)/2.0+12.0/maxf(0.0001,a.distance_to(b)))
-	return a.lerp(b,t)
+	return a.lerp(b,minf(1.,(lo+hi)*.5+11.5/length))
+
+static func marine_tip(cells:Array,heights:PackedFloat32Array,source:Dictionary,target:Dictionary,graph:Dictionary)->Vector2:
+	if not graph.has("terminal_tips"):graph.terminal_tips={}
+	var tips:Dictionary=graph.terminal_tips
+	var id:=index_of(source)
+	if not tips.has(id):tips[id]=mouth(cells,heights,source,target,int(graph.get("seed",0)))
+	return tips[id]
+
+# Fluvial geometry and sediment advection share a world-space outlet
+# reference. The same candidate set is used on either side of a tile edge.
+static func marine_outlets(cells: Array, heights: PackedFloat32Array, c: int, r: int, graph: Dictionary,limit:=4) -> Array:
+	if heights.is_empty() or graph.is_empty():return []
+	if not graph.has("outlet_cache"):graph.outlet_cache={}
+	var cache:Dictionary=graph.outlet_cache
+	var found:Array=[]
+	var tile:=Grid.center(c,r)
+	var seed_value:=int(graph.get("seed",0))
+	for sr in range(maxi(0,r-3),mini(Grid.ROWS,r+4)):
+		for sc in range(maxi(0,c-3),mini(Grid.COLS,c+4)):
+			var id:int=sr*Grid.COLS+sc
+			var outlet:Dictionary=cache.get(id,{})
+			if outlet.is_empty():
+				var source:Dictionary=cells[id]
+				if not source.get("river",false) or not source.get("riverTo") is Dictionary:continue
+				var target:=cell_at(cells,source.riverTo)
+				if target.is_empty() or target.get("land",false):continue
+				var path:=sample(cells,heights,source,graph,24)
+				if path.size()<2:continue
+				var head:=Vector2(path[0].x,path[0].z)
+				if Visual.base(heights,head.x,head.y,seed_value)<1.17:
+					# Drowned valleys may start one segment earlier than the
+					# map's first sea cell. Anchor the plume at the crossing.
+					var before:Array=graph.incoming.get(id,[])
+					if not before.is_empty():
+						var upstream:=sample(cells,heights,before[0],graph,18).duplicate()
+						if upstream.size()>1:
+							upstream.pop_back();upstream.append_array(path);path=upstream
+				var sea_hint:=center(target)
+				outlet=Estuary.describe(path,source,{"x":sea_hint.x,"z":sea_hint.y},func(p:Vector2):return Visual.base(heights,p.x,p.y,seed_value),func(p:Vector2):return Visual.smooth_atlas(heights,p.x,p.y),seed_value)
+				if outlet.is_empty():continue
+				outlet.id=id
+				cache[id]=outlet
+			var a:Vector2=Vector2(outlet.origin)-Vector2(outlet.axis)*28.
+			var b:Vector2=Vector2(outlet.origin)+Vector2(outlet.axis)*float(outlet.length)
+			var pad:=Vector2.ONE*(float(outlet.width)*3.2+10.)
+			var lo:=a.min(b)-pad
+			var hi:=a.max(b)+pad
+			if lo.x>tile.x+25. or hi.x<tile.x-25. or lo.y>tile.y+25. or hi.y<tile.y-25.:continue
+			found.append(outlet)
+	return found.slice(0,limit) if limit>0 else found
 
 static func tangent(cells: Array,heights: PackedFloat32Array,cell: Dictionary,graph: Dictionary,previous: Dictionary={}) -> Vector2:
 	var branches: Array=graph.incoming.get(index_of(cell),[])
@@ -90,7 +161,7 @@ static func tangent(cells: Array,heights: PackedFloat32Array,cell: Dictionary,gr
 	var down:=cell_at(cells,cell.riverTo) if cell.get("riverTo") is Dictionary else {}
 	var here:=point(cell,graph.anchors)
 	var prior:=point(up,graph.anchors) if not up.is_empty() else here
-	var next:=point(down,graph.anchors) if not down.is_empty() and down.get("land",false) else mouth(cells,heights,cell,down) if not down.is_empty() else here
+	var next:=point(down,graph.anchors) if not down.is_empty() and down.get("land",false) else marine_tip(cells,heights,cell,down,graph) if not down.is_empty() else here
 	var diff:=next-prior if not up.is_empty() and not down.is_empty() else next-here if not down.is_empty() else here-prior if not up.is_empty() else Vector2.RIGHT
 	return diff.normalized() if diff.length_squared()>0.000001 else Vector2.RIGHT
 
@@ -118,24 +189,37 @@ static func sample(cells: Array,heights: PackedFloat32Array,cell: Dictionary,gra
 	var target:=cell_at(cells,cell.riverTo)
 	if target.is_empty():return []
 	var a:=point(cell,graph.anchors)
-	var b:=point(target,graph.anchors) if target.land else mouth(cells,heights,cell,target)
+	var b:=point(target,graph.anchors) if target.land else marine_tip(cells,heights,cell,target,graph)
 	var length:=maxf(a.distance_to(b),0.0001)
 	var m0:=tangent(cells,heights,cell,graph)*length;var m1:=tangent(cells,heights,target,graph,cell)*length
 	var width0:=maxf(1.5,float(cell.get("riverWidth",3)))
 	var width1:=maxf(width0,float(target.get("riverWidth",width0*1.18)))
 	var lake0:=float(graph.lakes.get(index_of(cell),0));var lake1:=float(graph.lakes.get(index_of(target),0)) if target.land else 0.0
+	# Fade the shorter coastal spread in over the neighbouring reach so the
+	# same junction never has two widths. Preserve all other inland rivers.
+	var after_target:=cell_at(cells,target.riverTo) if target.get("riverTo") is Dictionary else {}
+	var enters_mouth: bool=bool(target.land) and not after_target.is_empty() and not after_target.get("land",false)
 	var result: Array=[]
+	var bend_axis:=(b-a).normalized().orthogonal()
+	var bank_choice:=1. if posmod(hash([int(graph.get("seed",0)),index_of(cell)]),2)==0 else -1.
+	var terminal_bend:=0. if target.land or cell.get("bridge",false) or cell.get("ford",false) else bank_choice*minf(4.6,minf(width0*.52,length*.16))
 	var profiles: Dictionary=graph.get("reach_profiles",{})
 	var reach_a:Vector2=profiles.get(index_of(cell),Vector2.ZERO)
 	var reach_b:Vector2=profiles.get(index_of(target),Vector2.ZERO)
 	for i in range(count+1):
 		var t:=float(i)/count;var p:=hermite(a,b,m0,m1,t)
+		var pulse:=4.*t*(1.-t)
+		p+=bend_axis*(pulse*pulse*terminal_bend)
 		var width:=lerpf(width0,width1,smooth(t))
 		if lake0>0:width=maxf(width,width0+(lake0-width0)*(1.0-smooth(t/0.53)))
 		if lake1>0:width=maxf(width,width1+(lake1-width1)*(1.0-smooth((1.0-t)/0.53)))
-		var estuary:=1.0-smooth((Visual.smooth_atlas(heights,p.x,p.y)-0.3)/6.0)
-		width*=1.0+1.5*estuary
-		var opacity:=1.0 if target.land else 1.0-smooth((t-0.65)/0.35)
+		var coastal:=1.0-smooth((Visual.smooth_atlas(heights,p.x,p.y)-0.30)/6.0)
+		var transition:=1.0 if not target.land else smooth(t) if enters_mouth else 0.0
+		width*=1.0+lerpf(1.5,0.65,transition)*coastal
+		# Use distance in atlas metres, not percentage of a tile. The
+		# remaining cove is drawn by the sea plane, not a capped river strip.
+		var fade_length:=minf(length*.64,clampf(width0*1.12+9.0,12.0,28.0))
+		var opacity:=1.0 if target.land else smooth(p.distance_to(b)/maxf(0.001,fade_length))
 		result.append({"x":p.x,"z":p.y,"width":width,"opacity":opacity,"reach":reach_a.lerp(reach_b,smooth(t))})
 	graph.sample_cache[cache_key]=result
 	return result

@@ -24,7 +24,7 @@ func check(ok:bool,what:String)->void:
 
 static func state()->Dictionary:
 	var resources:={"wood":100.,"stone":100.,"bread":100.,"plank":100.}
-	var city:={"team":0,"economy":{"buildings":[],"realms":[{"pop":60,"resources":resources}]}}
+	var city:={"id":1,"c":1,"r":1,"team":0,"economy":{"buildings":[],"realms":[{"pop":60,"resources":resources}]}}
 	return {"research":[Rules.new_research()],"cities":[city],"ages":[0],"time":10.,"seed":25,"strategyPacingV125":true}
 
 func routes()->void:

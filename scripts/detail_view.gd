@@ -161,6 +161,7 @@ var street_fields: Array = []
 var street_walls: Array = []
 var street_center := Vector2.ZERO
 var river_crossings: Array[Node] = []
+const EarlyBuild=preload("res://scripts/early_house_build.gd")
 var construction_models: Array=[]
 var field_meshes:Dictionary={}
 var mill_rotors: Array[Node3D]=[]
@@ -169,6 +170,7 @@ var hall_model: Node3D
 var builder_person: Node3D
 var builder_people: Array[Node3D]=[]
 var builder_motions: Array=[]
+var local_estuaries:Array=[]
 var trainer_person: Node3D
 var trainer_motion=Motion.new()
 var person_motion=Motion.new()
@@ -192,7 +194,8 @@ func build(cells: Array, c: int, r: int, terrain_color: Color, biome: String, se
 	if cache_host!=null and cache_host.has_method("terrain_color") and cache_host.has_method("is_forest_core"):
 		GroundMaterial.blend_neighbours(instance,cache_host,cells,Vector2i(c,r),terrain_color,1.0 if core_forest else 0.0)
 	add_child(instance)
-	var sea:ShaderMaterial=cache_host.detail_ocean_for(c,r,heights,visual_heights) if cache_host!=null and cache_host.has_method("detail_ocean_for") else DetailOcean.make_material(heights,visual_heights,Grid.center(c,r))
+	local_estuaries=preload("res://scripts/world_rivers.gd").marine_outlets(cells,world_heights,c,r,river_graph)
+	var sea:ShaderMaterial=cache_host.detail_ocean_for(c,r,heights,visual_heights) if cache_host!=null and cache_host.has_method("detail_ocean_for") else DetailOcean.make_material(heights,visual_heights,Grid.center(c,r),local_estuaries)
 	DetailOcean.add_surface(self,sea)
 	var host:=get_parent()
 	river_segments=host.detail_landscape_for(self,c,r,heights,visual_heights) if host!=null and host.has_method("detail_landscape_for") else Landscape.build(self,cells,c,r,heights,seed,world_heights,river_graph,true,visual_heights)
@@ -283,7 +286,7 @@ func add_ground_cover(biome: String,share:=1.0) -> void:
 	ground_cover.wetland_footprints=get_meta("wetland_footprints",[])
 	ground_cover.glades=landscape_glades
 	ground_cover.clearance_changed.connect(on_cover_clearance_changed)
-	ground_cover.setup(tree_cell.x,tree_cell.y,biome,heights,river_segments,share,visual_heights,resources,tree_seed,near_sea)
+	ground_cover.setup(tree_cell.x,tree_cell.y,biome,heights,river_segments,share,visual_heights,resources,tree_seed,near_sea,local_estuaries)
 
 func on_cover_clearance_changed()->void:
 	# Decorative companions and forest fill follow the same live road/plot mask
@@ -346,8 +349,14 @@ static func building_design_id(type: String,age: int,design: Dictionary,tier:=1)
 	return "palisade-tier2" if id=="palisade" and tier==2 else id
 
 func create_designed_building(type: String,age: int,design: Dictionary={},tier:=1,variation:=0,inland_coast:=false) -> Node3D:
+	if type=="civic_watch_house":
+		var post:=create_designed_building("barracks",age,{},1,variation,inland_coast)
+		post.scale=Vector3(0.78,0.86,0.78)
+		return post
 	if type in ["story_circle","theater"]:
 		var venue:=CultureVenues.create(type,age)
+		if type=="story_circle" and age<=1 and not OS.get_cmdline_user_args().has("--classic-homes"):
+			preload("res://scripts/town_site.gd").new().court(venue,age,variation)
 		# The hall, stage and seats belong to the show. Only the side
 		# stalls and other movable fittings come from the plot editor.
 		var plan:=design if design.has("items") else Period.get_plan(Period.designer_id(type,age))
@@ -357,13 +366,19 @@ func create_designed_building(type: String,age: int,design: Dictionary={},tier:=
 			equipment.lotOrigin={"x":480,"y":310}
 			var fittings:=HousePlanModel.from_design(equipment,variation,true)
 			fittings.position.y=.2
+			fittings.set_meta("early_stage",3)
 			venue.add_child(fittings)
 		return venue
 	if type in preload("res://scripts/fortification_profile.gd").TYPES and design.is_empty():
+		if type=="watchtower" and age==0 and tier==1 and not OS.get_cmdline_user_args().has("--classic-homes"):tier=3
 		return preload("res://scripts/fortification_models.gd").create({"type":type,"woodFortTierV1757":tier,"x":0,"z":0},age)
 	if type=="dock":
 		var dock:=MeshInstance3D.new()
-		dock.mesh=preload("res://scripts/shore_dock.gd").mesh()
+		if age<=1 and not OS.get_cmdline_user_args().has("--classic-homes"):
+			dock.mesh=EarlyBuild.Town.mesh("Jetty",variation,true)
+			dock.set_meta("jetty_variant",variation)
+			dock.set_meta("early_parts",true)
+		else:dock.mesh=preload("res://scripts/shore_dock.gd").mesh()
 		if age==0:return dock
 		var deck_plan:=design if design.has("items") else Period.get_plan(Period.designer_id(type,age))
 		if not deck_plan.get("items",[]).is_empty():
@@ -388,7 +403,7 @@ func create_designed_building(type: String,age: int,design: Dictionary={},tier:=
 		raw=HousePlanModel.from_design(design,variation,true)
 	# The legacy stock house combines the roof and the old furniture into
 	# fixed surfaces. Use the same editable plan even before the first save.
-	elif type=="field" or id in ["hunter","house"] or Period.age_of(id)>0:
+	elif type=="field" or id in ["hunter","house"] or Period.age_of(id)>0 or (HOUSE_DESIGNS.data.has(id) and not OS.get_cmdline_user_args().has("--classic-homes")):
 		raw=HousePlanModel.from_design(Period.get_plan(id),variation,true)
 	elif ResourceLoader.exists(file):
 		raw=instantiate_baked_building(id,file,variation)
@@ -860,6 +875,17 @@ func show_warehouse_load(site:Dictionary,goods:Dictionary)->void:
 		model.position=Vector3(at.x,display_height(at.x,at.y),at.y)
 		trade_stacks.add_child(model)
 
+func track_construction(model:Node3D,b:Dictionary,design:Dictionary)->void:
+	var duration := float(b.get("buildTimeV1757",EconomyData.data.buildings.get(b.type,{}).get("time",100)))*construction_tempo()
+	var base_scale:=model.scale.y
+	var ratio:=clampf(float(b.get("progress",0))/maxf(1.0,duration),0,1)
+	var state:=EarlyBuild.prepare(model,design)
+	if not state.is_empty():
+		EarlyBuild.update(state,ratio)
+	else:
+		model.scale.y*=0.15+0.85*ratio
+	construction_models.append({"model":model,"building":b,"duration":duration,"base_scale":base_scale,"early":state})
+
 func sync_buildings(city: Dictionary,age:=0) -> void:
 	preload("res://scripts/tailor_outfits.gd").set_city(city)
 	var fort_neighbors:Array=city.economy.buildings;var owner_node:Node=get_parent()
@@ -929,6 +955,17 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 			if hall_model.get_meta("terraced_yard",false):
 				hall_model.position.y=display_height(b.x,b.z)
 				Foundation.fit(hall_model,hall_design,display_height,foundation_sites)
+			if EarlyBuild.supported(hall_model):
+				var shell:=hall_model.get_child(0)
+				var completed:bool=b.get("ready",true)
+				for vapor in hall_model.find_children("PeriodVapor","",true,false):vapor.visible=completed
+				if not completed:
+					track_construction(hall_model,b,hall_design)
+				elif shell.has_meta("raising_job"):
+					var finished:Dictionary=shell.get_meta("raising_job")
+					EarlyBuild.update(finished,1.)
+					if is_instance_valid(finished.frame):finished.frame.free()
+					shell.remove_meta("raising_job")
 			add_period_building_ground(hall_model,hall_design)
 			register_stair_surfaces(hall_model)
 			shade_count+=ContactShades.add_building(shade,self,hall_model,b,hall_design)
@@ -988,19 +1025,17 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 				timber_tower_sites[Vector2(b.x,b.z)]={"model":model,"layout":profile.timber_tower_layout(small),"floor":profile.floor_height(b,age),"small":small}
 		if ready and b.type in Fortifications.WALLS:
 			street_walls.append(b)
-		if not ready and not b.has("shellType") and b.type!="field":
-			# Only the building rises during construction. Ground support
-			# must remain at its surveyed height for the entire animation.
+		if b.type=="field":
+			conform_field(model,ready or EarlyBuild.supported(model))
+		if not ready and (EarlyBuild.supported(model) or (not b.has("shellType") and b.type!="field")):
+			# The terrace is already built. It stays level through both the
+			# staged construction sequence and the scaled legacy shell.
 			var footing:=model.get_node_or_null("HouseFoundation") as Node3D
 			if footing!=null:
 				Foundation.register(model,foundation_surfaces)
 				footing.reparent(building_root)
-			var duration := float(b.get("buildTimeV1757",EconomyData.data.buildings[b.type].time))*construction_tempo()
-			var base_scale := model.scale.y
-			model.scale.y=base_scale*(0.15+0.85*clampf(float(b.get("progress",0))/maxf(1.0,duration),0,1))
-			construction_models.append({"model":model,"building":b,"duration":duration,"base_scale":base_scale})
+			track_construction(model,b,design)
 		if b.type=="field":
-			conform_field(model,ready)
 			street_fields.append(b)
 		else:
 			conform_designed_yard(model)
@@ -1124,6 +1159,48 @@ func update_builder(city: Dictionary,time: float,age:=0) -> void:
 
 var shipyard_work=preload("res://scripts/shipyard_work.gd").new()
 var port_view=preload("res://scripts/port_view.gd").new()
+
+const CivicWatch=preload("res://scripts/civic_watch.gd")
+var patrol_models:Dictionary={}
+var patrol_agents:Dictionary={}
+var patrol_motion:Dictionary={}
+var patrol_navigators:Dictionary={}
+
+func update_civic_patrol(parent:Dictionary,site:Dictionary,now:float,dt:float,age:int,base:LocalNavigation)->void:
+	var live:Dictionary={}
+	for post:Dictionary in CivicWatch.display_posts(parent,site,now):
+		var home_tile:=int(post.c)==int(site.c) and int(post.r)==int(site.r)
+		var origin:=Vector2(post.x,post.z) if home_tile else Vector2(float(post.c-site.c),float(post.r-site.r)).normalized()*37.0
+		for i:int in int(post.count):
+			var key:="%s:%s:%s:%d" % [post.kind,post.c,post.r,i]
+			live[key]=true
+			if not patrol_models.has(key):
+				var start:Variant=base.nearest({"x":origin.x+3*i,"z":origin.y+5},18)
+				if start==null:continue
+				var model:Node3D=Humans.create("man",age,"",Humans.stable_hash(key),int(parent.team),"spearman")
+				model.scale=Vector3.ONE*1.66
+				add_child(model)
+				patrol_models[key]=model
+				patrol_agents[key]={"x":start.x,"z":start.z}
+				patrol_motion[key]=Motion.new()
+				patrol_navigators[key]={"revision":base.revision,"nav":base.clone_for_agent()}
+			var agent:Dictionary=patrol_agents[key]
+			if int(patrol_navigators[key].revision)!=base.revision:patrol_navigators[key]={"revision":base.revision,"nav":base.clone_for_agent()}
+			var patrol_nav:LocalNavigation=patrol_navigators[key].nav
+			var turn:=int(floor((now+i*14.0)/18.0))%4
+			var offset:Vector2=[Vector2(12,9),Vector2(-13,10),Vector2(-11,-9),Vector2(12,-10)][turn]
+			var goal:Variant=patrol_nav.nearest({"x":origin.x+offset.x,"z":origin.y+offset.y},14)
+			var before:=Vector2(agent.x,agent.z)
+			if goal!=null:patrol_nav.move(agent,goal,clampf(dt,0.0,1.0),2.1,true)
+			var p:=Vector2(agent.x,agent.z)
+			var person:Node3D=patrol_models[key]
+			person.visible=true
+			person.position=Vector3(p.x,display_height(p.x,p.y),p.y)
+			person.rotation.y=float(agent.get("heading",0.0))
+			var motion:HumanMotion=patrol_motion[key]
+			motion.apply(person,now,before.distance_squared_to(p)>0.0001,"",1.0,motion.distance_at(p),step_support)
+	for key:String in patrol_models:
+		if not live.has(key):patrol_models[key].visible=false
 
 func update_trainer(city: Dictionary,time: float,age:=0) -> void:
 	shipyard_work.update(self,city,age)
@@ -1687,4 +1764,9 @@ func update_building_animations(time: float) -> void:
 	for rotor in mill_rotors:
 		if is_instance_valid(rotor):rotor.rotation.z=time*0.9
 	for entry in construction_models:
-		if is_instance_valid(entry.model):entry.model.scale.y=float(entry.base_scale)*(0.15+0.85*clampf(float(entry.building.get("progress",0))/maxf(1.0,float(entry.duration)),0,1))
+		if not is_instance_valid(entry.model):continue
+		var ratio:=clampf(float(entry.building.get("progress",0))/maxf(1.0,float(entry.duration)),0,1)
+		if entry.has("early") and not entry.early.is_empty():
+			EarlyBuild.update(entry.early,ratio)
+		else:
+			entry.model.scale.y=float(entry.base_scale)*(0.15+0.85*ratio)

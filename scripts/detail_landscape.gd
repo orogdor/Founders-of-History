@@ -7,6 +7,7 @@ const Geography=preload("res://scripts/world_geography.gd")
 const Rivers=preload("res://scripts/world_rivers.gd")
 const VisualRiver=preload("res://scripts/visual_river.gd")
 const Visual=preload("res://scripts/visual_elevation.gd")
+const Ocean=preload("res://scripts/detail_ocean.gd")
 const Painted=preload("res://scripts/painted_building_materials.gd")
 const HALF:=Vector2(112.5,97.5)
 
@@ -95,7 +96,8 @@ static func build(parent: Node3D,cells: Array,c: int,r: int,heights: Array,seed:
 						parent.add_child(bar)
 	if render and not segments.is_empty():
 		var visual_rivers:=VisualRiver.segments(cells,world_heights,c,r,graph) if visual.size()==17*17 else []
-		add_water(parent,segments,heights,visual,{"segments":visual_rivers,"world_heights":world_heights,"center":tile_center})
+		var outlets:=Rivers.marine_outlets(cells,world_heights,c,r,graph)
+		add_water(parent,segments,heights,visual,{"segments":visual_rivers,"world_heights":world_heights,"center":tile_center,"outlets":outlets})
 	return segments
 
 static func near_water(position: Vector2,segments: Array,margin:=1.35,extra:=0.0) -> bool:
@@ -117,7 +119,8 @@ static func water_field(p: Vector2,segments: Array,style_out: Array=[]) -> Vecto
 		var a: Vector2=segment[0];var b: Vector2=segment[1];var line:=b-a
 		var t:=clampf((p-a).dot(line)/maxf(0.0001,line.length_squared()),0,1)
 		var distance:=p.distance_to(a+line*t);var width:=lerpf(float(segment[2]),float(segment[3]),t)
-		inner=minf(inner,distance-width);outer=minf(outer,distance-width*1.4)
+		var signed:=distance-width
+		inner=minf(inner,signed);outer=minf(outer,distance-width*1.4)
 		if not style_out.is_empty() and distance < width*1.5+2.:
 			var local_at:=p/Vector2(4.5,3.9)
 			var cross_section:Dictionary=segment[4]
@@ -125,8 +128,8 @@ static func water_field(p: Vector2,segments: Array,style_out: Array=[]) -> Vecto
 				ford=maxf(ford,Reach.crossing_strength(local_at,cross_section.center,cross_section.tangent,width/4.2))
 			if segment.size()>9 and not segment[9].is_empty() and not segment[9].get("deck",false):
 				ford=maxf(ford,Reach.crossing_strength(local_at,segment[9].center,segment[9].tangent,width/4.2))
-		if distance<closest:
-			closest=distance
+		if signed<closest:
+			closest=signed
 			opacity=lerpf(float(segment[5]),float(segment[6]),t) if segment.size()>6 else 1.0
 			if not style_out.is_empty() and segment.size()>8:reach=Vector2(segment[7]).lerp(segment[8],t)
 			if style_out.size()>1:downstream=(line/Vector2(4.5,3.9)).normalized()
@@ -227,6 +230,9 @@ static func add_water(parent: Node3D,segments: Array,heights: Array,visual:=Pack
 					for n in shelf_poly.size():
 						var v:Vector4=shelf_poly[n];v.z+=1.25*(v.z-v.w);shelf_poly[n]=v
 					emit_polygon(clip_field(shelf_poly,0,true),banks,bi,source,true)
+	# Coastal tiles only: inland rivers retain the cheap shared material.
+	var outlets:Array=water_context.get("outlets",[])
+	var shore:=Ocean.height_field(heights,visual,not outlets.is_empty())
 	for bank:bool in [true,false]:
 		var data:Array=banks if bank else water
 		if data[Mesh.ARRAY_INDEX].is_empty():continue
@@ -235,6 +241,15 @@ static func add_water(parent: Node3D,segments: Array,heights: Array,visual:=Pack
 		if bank:
 			instance.material_override=riverbank_material()
 		else:instance.material_override=river_material()
+		instance.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if not shore.is_empty():
+			var material: ShaderMaterial=instance.material_override.duplicate()
+			material.set_shader_parameter("has_marine_shore",true)
+			material.set_shader_parameter("marine_heights",shore.texture)
+			material.set_shader_parameter("marine_grid",float(shore.size))
+			if bank and not outlets.is_empty():material.render_priority=-2
+			elif not bank:Ocean.bind_outlets(material,outlets)
+			instance.material_override=material
 		parent.add_child(instance)
 
 static var bank_material:ShaderMaterial
