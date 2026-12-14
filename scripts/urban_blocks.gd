@@ -26,8 +26,9 @@ static func street_edge(poly: PackedVector2Array, index: Dictionary) -> Dictiona
 		var length := a.distance_to(b)
 		if length <= longest:continue
 		var mid := (a+b)*.5
+		var direction:=(b-a).normalized()
 		for road: Dictionary in index.get(Vector2i((mid/CELL).floor()),[]):
-			if absf((b-a).normalized().dot(road.axis)) < .99:continue
+			if absf(direction.dot(road.axis)) < .99:continue
 			var curb := Geometry2D.get_closest_point_to_segment(mid,road.a,road.b)
 			if absf(mid.distance_to(curb)-float(road.half)) > .08:continue
 			longest=length
@@ -77,6 +78,7 @@ static func assemble(lot:Dictionary,needed:PackedVector2Array,index:Dictionary,a
 
 static func survey(boundary: PackedVector2Array, lanes: Array, center: Vector2, offset: Vector2, walled: bool, plaza: Rect2) -> Array:
 	var blocks: Array = [boundary]
+	var block_bounds:Array[Rect2]=[Land.bounds(boundary)]
 	var index := {}
 	var holes := []
 	for lane: Dictionary in lanes:
@@ -91,20 +93,30 @@ static func survey(boundary: PackedVector2Array, lanes: Array, center: Vector2, 
 				index[cell].append(segment)
 		for strip in Geometry2D.offset_polyline(lane.points,half,Geometry2D.JOIN_MITER,Geometry2D.END_SQUARE):
 			var next := []
+			var next_bounds:Array[Rect2]=[]
 			var envelope := Land.bounds(strip)
-			for block:PackedVector2Array in blocks:
-				if not Land.bounds(block).intersects(envelope):
+			for k in blocks.size():
+				var block:PackedVector2Array=blocks[k]
+				if not block_bounds[k].intersects(envelope):
 					next.append(block)
+					next_bounds.append(block_bounds[k])
 					continue
 				for piece in Geometry2D.clip_polygons(block,strip):
 					if Geometry2D.is_polygon_clockwise(piece):holes.append(piece)
-					elif Land.area(piece)>=20.:next.append(piece)
+					elif Land.area(piece)>=20.:
+						next.append(piece)
+						next_bounds.append(Land.bounds(piece))
 			blocks=next
+			block_bounds=next_bounds
 	if plaza.has_area():holes.append(Land.rect_points(plaza))
 	var result := []
+	var pending_fronts:Array[Dictionary]=[]
+	pending_fronts.resize(blocks.size())
+	pending_fronts.fill({})
 	while not blocks.is_empty():
 		var plot:PackedVector2Array=blocks.pop_back()
-		var front:=street_edge(plot,index)
+		var front:Dictionary=pending_fronts.pop_back()
+		if front.is_empty():front=street_edge(plot,index)
 		if front.is_empty():continue
 		var inward:Vector2=front.door.direction_to(front.mid)
 		var axis:Vector2=front.axis
@@ -132,8 +144,14 @@ static func survey(boundary: PackedVector2Array, lanes: Array, center: Vector2, 
 				var t:=lo+span*(.46+.01*posmod(hash(front.mid.round()),9))
 				var parts:=bisect(plot,normal,t)
 				if parts.size()<2 or not parts.all(func(p):return Land.area(p)>=(52. if suburban else 32.) and Land.area(p)<area-1.):continue
-				if parts.all(func(p):return not street_edge(p,index).is_empty()):
+				var child_fronts:Array[Dictionary]=[]
+				for part:PackedVector2Array in parts:
+					var child_front:=street_edge(part,index)
+					if child_front.is_empty():break
+					child_fronts.append(child_front)
+				if child_fronts.size()==parts.size():
 					blocks.append_array(parts)
+					pending_fronts.append_array(child_fronts)
 					divided=true
 					break
 			if divided:continue
