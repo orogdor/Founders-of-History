@@ -705,8 +705,8 @@ msgstr "Kohalik raamatukogu"
 msgid "Local discovery points ×%s"
 msgstr "Linna avastuspunktid ×%s"
 
-msgid "Each resident contributes 1 point per minute."
-msgstr "Iga elanik annab 1 punkti minutis."
+msgid "Each resident contributes 0.5 points per minute."
+msgstr "Iga elanik annab 0,5 punkti minutis."
 
 msgid "National discoveries ×%s"
 msgstr "Riigi avastuste kordaja ×%s"

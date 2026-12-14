@@ -678,7 +678,7 @@ func update_snapshot()->void:
 		caption.text=tr(Overview.NAMES[key])
 		if key=="materials" and ui_font.get_string_size(caption.text,HORIZONTAL_ALIGNMENT_LEFT,-1,caption.get_theme_font_size("font_size")).x>caption.size.x:
 			caption.text=tr("Materials")
-		if key=="science" and labels[key+"_value"].size.x<77.:value=Overview.number(amount)
+		if key=="science" and labels[key+"_value"].size.x<77.:value=Overview.number(amount,true)
 		labels[key+"_value"].text=value
 		elements[key+"_button"].accessibility_name=tr(Overview.NAMES[key])+" · "+value
 	var left:=Trends.minutes_left(snapshot.totals.food,Overview.trend(snapshot,"food"))
@@ -769,7 +769,7 @@ func refresh_stores()->void:
 			if snapshot.settler:break
 			if not snapshot.local:rows.append([city.name,"",null,"",true])
 			var facts:Dictionary=city.science
-			rows.append([tr("Base points"),Overview.number(facts.base)])
+			rows.append([tr("Base points"),Overview.amount(facts.base)])
 			for source:Dictionary in facts.sources:
 				rows.append([ResearchScreen.Catalog.name_of(source.kind),"×"+ResearchRules.point_text(source.factor),ResearchScreen.Catalog.Portraits.get_image(source.kind)])
 			rows.append([tr("Research multiplier"),"×"+ResearchRules.point_text(facts.discoveryMultiplier)])

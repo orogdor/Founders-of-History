@@ -206,6 +206,9 @@ static func restore_progress(state:Dictionary)->void:
 			r.progress[id]=research_cost(state,tech)*fraction
 		r.pointScale=2
 
+# Points per resident per active minute, before local and national bonuses.
+const POINTS_PER_RESIDENT := 0.5
+
 static func science_population(city: Dictionary) -> float:
 	if city.get("districtOf")!=null:return 0.
 	var team: int = city.team
@@ -246,11 +249,12 @@ static func education(city: Dictionary, building_kinds: Variant = null, known: A
 	return {"count":sources.size(),"multiplier":multiplier,"sources":sources}
 
 static func city_science(city: Dictionary, known: Array = []) -> Dictionary:
-	var base := science_population(city)
+	var population := science_population(city)
+	var base := population * POINTS_PER_RESIDENT
 	var schools:=education(city,null,known)
 	var local:float=base*schools.multiplier
 	var discovery_multiplier := knowledge_multiplier(known)
-	return {"base":base,"institutions":schools.count,"sources":schools.sources,
+	return {"population":population,"base":base,"institutions":schools.count,"sources":schools.sources,
 		"educationMultiplier":schools.multiplier,"discoveryMultiplier":discovery_multiplier,
 		"buildings":local-base,"discoveries":local*(discovery_multiplier-1.),"total":local*discovery_multiplier}
 
@@ -266,7 +270,7 @@ static func science_rate(state: Dictionary, team: int, facts: Variant = null) ->
 		if city.team!=team or city.get("districtOf")!=null:continue
 		if facts!=null:facts.cities.append(city)
 		total+=science_population(city)*float(education(city,kinds,known).multiplier)
-	return total*knowledge_multiplier(known)
+	return total * POINTS_PER_RESIDENT * knowledge_multiplier(known)
 
 const EUREKAS := ["hunting", "fishing", "forestry", "bronze", "settlement", "woodworking", "shipbuilding", "agriculture", "milling", "iron", "smelting", "navigation", "civics", "horsemanship", "printing", "steelmaking", "steam_engine", "electricity", "combustion"]
 const BUILDING_DISCOVERIES := {"forestry": ["lumber"], "bronze": ["lumber", "quarry"], "woodworking": ["lumber", "house"], "shipbuilding": ["lumber", "fisher"], "milling": ["farm"], "smelting": ["mine"], "navigation": ["harbor"], "horsemanship": ["pasture", "stable"], "printing": ["university"], "steelmaking": ["smelter"], "steam_engine": ["steelworks"], "electricity": ["engineworks"], "combustion": ["refinery"]}

@@ -27,7 +27,65 @@ func check(ok:bool,message:String)->void:
 	if not ok:failures+=1;push_error(message)
 func _initialize()->void:run.call_deferred()
 func site(x:float,z:float,type:="house")->Dictionary:return {"type":type,"x":x,"z":z,"hp":300.,"ready":true}
+func test_trail_reuse()->void:
+	var host:=Host.new()
+	var view:=View.new()
+	var cover:=Cover.new()
+	host.add_child(view)
+	view.ground_cover=cover
+	view.add_child(cover)
+	host.detail_root=view
+	host.detail_inspection=false
+	host.elapsed=1000.
+	host.game={"ages":[0],"cities":[{"team":0,"c":0,"r":0}]}
+	var nav:=Nav.new(-10,-10,21,21,func(_x,_z):return true)
+	nav.bind_world({})
+	host.city_nav=nav
+	var trails:=Trails.new()
+	trails.host=host
+	view.add_child(trails)
+	for x in 4:
+		var key:=str(nav.index(x,0))
+		nav.heat[key]=5. if x==3 else 14.+x
+		nav.heat_last[key]=0. if x==3 else 1000.
+	nav.heat[str(nav.index(5,0))]=2. # Undated legacy cell.
+	var saved:=nav.trail_world.duplicate(true)
+	trails._process(.01)
+	check(trails.last_layout.count(2)==3 and trails.last_layout.count(1)==0,"Saved time must already hide abandoned paths on the first frame")
+	check(nav.trail_time==0. and nav.trail_world==saved,"Reading a paused view must not change the simulation")
+	var mesh:=trails.get_child(0)
+	var stamp:=cover.trail_layout_stamp
+	nav.heat[str(nav.index(0,0))]=20.
+	nav.trail_world.trailChanges=1.
+	trails._process(2.)
+	check(not mesh.is_queued_for_deletion() and cover.trail_layout_stamp==stamp,"Reordered traffic with identical ranks must reuse roads and vegetation")
+	nav.heat[str(nav.index(2,0))]=30.
+	nav.trail_world.trailChanges=2.
+	trails._process(2.)
+	check(mesh.is_queued_for_deletion() and trails.last_layout[nav.index(2,0)]==3,"Widening a trail invalidates the mesh")
+	host.elapsed+=11.
+	trails._process(11.)
+	check(trails.last_layout[nav.index(2,0)]==2,"A quiet street still decays with simulation time")
+	nav.mask[nav.index(1,0)]=0
+	nav.revision+=1
+	trails._process(2.)
+	check(trails.last_layout[nav.index(1,0)]==0,"A changed navigation mask removes a blocked path immediately")
+	host.game.ages[0]=1
+	mesh=trails.get_child(-1)
+	trails._process(2.)
+	check(mesh.is_queued_for_deletion(),"New period replaces the road material even at the same rank")
+	host.free()
+
+	var crowded:=Nav.new(0,0,65,65,func(_x,_z):return true)
+	for i in range(Trails.MAX_SPOTS,-1,-1):crowded.heat[str(i)]=10.
+	var ranks:=Trails.visible_ranks(crowded,0.)
+	check(ranks.count(1)==Trails.MAX_SPOTS and ranks[Trails.MAX_SPOTS]==0,"Equal-strength overflow uses a stable cell order")
+	crowded.heat[str(Trails.MAX_SPOTS)]=11.
+	ranks=Trails.visible_ranks(crowded,0.)
+	check(ranks[Trails.MAX_SPOTS]==1 and ranks[Trails.MAX_SPOTS-1]==0,"A busier path stays visible above the cap")
+
 func run()->void:
+	test_trail_reuse()
 	var small:Array=[site(0,0,"hall"),site(-18,-16),site(0,-18),site(18,-16),site(-18,10),site(18,10),site(0,28,"well")]
 	var sparse:=Streets.connections(small)
 	check(sparse.size()==small.size()-1,"A seven-building hamlet has one connected street tree without triangles")

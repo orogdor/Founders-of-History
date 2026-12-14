@@ -264,34 +264,51 @@ func discovery_points()->void:
 	rival.economy.realms.push_front({})
 	game.cities.append_array([village,rival,{"team":0,"districtOf":1,"economy":capital.economy}])
 	game.research.append(Rules.new_research())
-	check(Rules.science_rate(game,0)==15. and Rules.science_rate(game,1)==5.,"count each team's residents once")
+	check(Rules.science_rate(game,0)==7.5 and Rules.science_rate(game,1)==2.5,"count each team's residents once")
 	var school:={"type":"scriptorium","ready":true,"hp":100.}
 	var library:={"type":"library","ready":true,"hp":100.}
 	var study:={"type":"study","ready":true,"hp":100.}
 	capital.economy.buildings=[study]
-	check(Rules.science_rate(game,0)==17.5,"oral instruction")
+	check(Rules.science_rate(game,0)==8.75,"oral instruction")
 	capital.economy.buildings.append(school)
 	r.known=["writing","literacy"]
-	check(Rules.science_rate(game,0)==25.,"scribal school replaces the hut in one town")
+	check(Rules.science_rate(game,0)==12.5,"scribal school replaces the hut in one town")
 	capital.districts={"port":{"economy":{"buildings":[library]}}}
-	check(Rules.science_rate(game,0)==35. and Rules.city_science(capital,r.known).total==30.,"school and district library")
+	check(Rules.science_rate(game,0)==17.5 and Rules.city_science(capital,r.known).total==15.,"school and district library")
 	capital.economy.buildings.append_array([school.duplicate(),library.duplicate(),{"type":"school","ready":true,"hp":1.}])
-	check(Rules.science_rate(game,0)==35. and Rules.city_science(capital).institutions==2,"no duplicate roles")
+	check(Rules.science_rate(game,0)==17.5 and Rules.city_science(capital).institutions==2,"no duplicate roles")
 	capital.economy.buildings=[]
 	for pair:Array in [["disabled",true],["ready",false],["hp",0.],["virtual",true]]:
 		var old:Variant=library.get(pair[0])
 		library[pair[0]]=pair[1]
-		check(Rules.science_rate(game,0)==15.,"invalid library "+pair[0])
+		check(Rules.science_rate(game,0)==7.5,"invalid library "+pair[0])
 		library[pair[0]]=old
-	check(Rules.science_rate(game,0)==20.,"library works independently")
+	check(Rules.science_rate(game,0)==10.,"library works independently")
 	r.known.append_array(["guided_practice","apprenticeship","scholarly_debate"])
-	check(is_equal_approx(Rules.science_rate(game,0),28.) and Rules.science_rate(game,1)==5.,"national bonus applies only to own cities")
+	check(is_equal_approx(Rules.science_rate(game,0),14.) and Rules.science_rate(game,1)==2.5,"national bonus applies only to own cities")
 	for pair:Array in [["study",0],["scriptorium",1],["library",1],["academy",2],["school",3],["university",3],["public_school",5]]:
 		var key:String=pair[0]
 		check(Catalog.Build.data.age[key]==pair[1] and DATA.data.techs[DATA.data.build_tech[key]].age==pair[1],"historical gate "+key)
 	game.ages[0]=2
 	r.known.append("philosophy")
 	check(Catalog.Placement.Availability.building_successor(game,0,"scriptorium")==null,"academy must not prevent a new city building a school")
+
+func rate_after_loading()->void:
+	var game:=state()
+	game.cities[0].economy.realms[0].pop=5
+	var r:Dictionary=game.research[0]
+	r.active="stone_tools"
+	r.progress.stone_tools=1.
+	r.rate=5. # Previously stored points per minute.
+	Rules.restore_progress(game)
+	check(r.progress.stone_tools==1.,"Changing the research pace must retain existing points")
+	game.time+=60.
+	Rules.tick_research(game,60.)
+	check(r.progress.stone_tools==3.5 and r.rate==2.5,"Five residents earn 2.5 new points in a minute")
+	r.paused=true
+	game.time+=60.
+	Rules.tick_research(game,60.)
+	check(r.progress.stone_tools==3.5,"Paused research must not accumulate points")
 
 func timing_and_saves()->void:
 	var game:=state()
@@ -300,14 +317,14 @@ func timing_and_saves()->void:
 	r.known=Path.route(game,0,"guided_practice")
 	r.known.pop_back()
 	check(Rules.start_research(game,0,"guided_practice").has("ok") and Rules.queue_research(game,0,"fire_use").has("ok"),"prepare speed boost")
-	r.progress.guided_practice=Rules.research_cost(game,DATA.data.techs.guided_practice)-3.
+	r.progress.guided_practice=Rules.research_cost(game,DATA.data.techs.guided_practice)-1.5
 	var small:=game.duplicate(true)
 	game.time+=60.
 	Rules.tick_research(game,60.)
 	for step in 60:
 		small.time+=1.
 		Rules.tick_research(small,1.)
-	check(r.active=="fire_use" and is_equal_approx(r.progress.get("fire_use",0.),3.3) and is_equal_approx(r.rate,6.6),"mid-tick discovery changes rate")
+	check(r.active=="fire_use" and is_equal_approx(r.progress.get("fire_use",0.),1.65) and is_equal_approx(r.rate,3.3),"mid-tick discovery changes rate")
 	check(is_equal_approx(small.research[0].progress.get("fire_use",0.),r.progress.get("fire_use",0.)) and is_equal_approx(r.completed[0].time,40.),"timing depends on tick size")
 	for paced:bool in [false,true]:
 		var old:=state()
@@ -334,10 +351,10 @@ func bonuses()->void:
 	town.economy.buildings=[venue,venue.duplicate()]
 	town.districts={"a":{"economy":{"buildings":[{"type":"theater","ready":true,"assigned":1,"hp":10}]}}}
 	r.known=["stagecraft","shared_stories"]
-	check(is_equal_approx(Rules.science_rate(game,0),60.*1.06*1.08),"duplicated venue or skipped district")
+	check(is_equal_approx(Rules.science_rate(game,0),30.*1.06*1.08),"duplicated venue or skipped district")
 	venue.disabled=true
 	town.economy.buildings=[venue]
-	check(is_equal_approx(Rules.science_rate(game,0),Rules.city_science(town,r.known).total) and is_equal_approx(Rules.science_rate(game,0),64.8),"disabled venue or incorrect city total")
+	check(is_equal_approx(Rules.science_rate(game,0),Rules.city_science(town,r.known).total) and is_equal_approx(Rules.science_rate(game,0),32.4),"disabled venue or incorrect city total")
 	r.known=["frame_joints","courtyard_drains","tenement_frames"]
 	check(is_equal_approx(Effects.building_rate(r.known,{"type":"house"}),1.16),"ground floor")
 	check(is_equal_approx(Effects.building_rate(r.known,{"type":"house","houseDesignV354":{"upper":{"rooms":[{}]}}}),1.31),"extra storey")
@@ -380,6 +397,7 @@ func _initialize()->void:
 	historical_weights()
 	queues()
 	discovery_points()
+	rate_after_loading()
 	timing_and_saves()
 	bonuses()
 	rivals()

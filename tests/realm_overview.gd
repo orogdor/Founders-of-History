@@ -56,9 +56,9 @@ func _initialize()->void:
 	check(hud.scope_id()==city.id,"Local map ignored")
 	var local:=Overview.scope(game,hud.scope_id())
 	check(local.local and local.totals.food==11. and local.totals.materials==9. and local.totals.luxury==5.,"Local stock incorrect")
-	check(is_equal_approx(local.totals.science,8.*2.*1.5*1.15),"Local school and district library")
+	check(is_equal_approx(local.totals.science,8.*.5*2.*1.5*1.15),"Local school and district library")
 	view.active_city_index=1
-	check(hud.scope_id()==other.id and is_equal_approx(Overview.scope(game,hud.scope_id()).totals.science,4.*1.15),"City switch")
+	check(hud.scope_id()==other.id and is_equal_approx(Overview.scope(game,hud.scope_id()).totals.science,4.*.5*1.15),"City switch")
 	view.detail_inspection=true
 	check(hud.scope_id()==-1,"Unowned inspection disclosed stock")
 	view.selected=Vector2i(1,1)

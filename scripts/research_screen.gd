@@ -728,13 +728,13 @@ func market_detail()->String:
 	return block(tr("Market goods from this age"),goods," · ")+block(tr("Processing"),lines)+tr("Local supply depends on climate, staffed workplaces and trade.")+"\n\n"
 
 func point_lines(r:Dictionary)->Array:
-	var lines:=[tr("Each resident contributes 1 point per minute.")]
+	var lines:=[tr("Each resident contributes 0.5 points per minute.")]
 	var national:=Research.knowledge_multiplier(r.known)
 	if national>1.:lines.append(tr("National discoveries ×%s")%String.num(national,2))
 	for town:Dictionary in host.game.cities:
 		if int(town.team)!=0 or town.get("districtOf")!=null:continue
 		var info:=Research.city_science(town,r.known)
-		var factors:=PackedStringArray([Research.point_text(info.base)])
+		var factors:=PackedStringArray([Research.point_text(info.population), Research.point_text(Research.POINTS_PER_RESIDENT)])
 		var buildings:=PackedStringArray()
 		for source:Dictionary in info.sources:
 			var factor:=Research.point_text(source.factor)
@@ -742,8 +742,7 @@ func point_lines(r:Dictionary)->Array:
 			factors.append(factor)
 		if national>1.:factors.append(Research.point_text(national))
 		var city_name:=str(town.get("name",tr("City"))).replace("\u001f","")
-		if factors.size()==1:lines.append("%s · %.1f"%[city_name,info.total])
-		else:lines.append("%s · %s = %.1f"%[city_name," × ".join(factors),info.total])
+		lines.append("%s · %s = %.1f"%[city_name," × ".join(factors),info.total])
 		if not buildings.is_empty():lines.append("   "+" · ".join(buildings))
 	return lines
 

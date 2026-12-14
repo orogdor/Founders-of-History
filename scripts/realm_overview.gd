@@ -30,7 +30,7 @@ static func scope(game:Dictionary,local_id:int,cargo:Dictionary={})->Dictionary:
 		var household:Dictionary=city.get("wellbeingHouseholds",{})
 		if household.is_empty():household=Needs.household_snapshot(city)
 		summary.pantry+=float(household.get("food",0.))
-		summary.population+=science.base
+		summary.population+=science.population
 		summary.access+=Access.available(realm,"luxury",age).size()
 		summary.target+=int(Access.DATA.data.needs[age].luxury)
 		summary.cities.append({"id":city.id,"name":city.name,"science":science,"stock":realm.resources})

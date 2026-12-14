@@ -66,6 +66,7 @@ func run() -> void:
 	root.add_child(detail)
 	var house := detail.create_designed_building("house",0,{},1,3)
 	var roof_found := false
+	var reed_shader := FloorPlan.ReedShader if OS.get_cmdline_user_args().has("--classic-homes") else FloorPlan.EarlyKit.Straw
 	# Editable thatch uses the reed-specific shader, with its height field
 	# packed into alpha. Require the exact variant on the actual roof.
 	var roof_reed := Painted.texture(Painted.REED,3)
@@ -85,7 +86,8 @@ func run() -> void:
 	for roof: MeshInstance3D in house.find_children("*", "MeshInstance3D", true, false):
 		for slot in roof.mesh.get_surface_count():
 			var material := roof.get_active_material(slot) as ShaderMaterial
-			if material != null and material.shader == FloorPlan.ReedShader:
+			if material != null and material.shader == reed_shader:
+				if reed_shader==FloorPlan.EarlyKit.Straw:assert(material.get_shader_parameter("craft")==FloorPlan.EarlyKit.Atlas)
 				assert(material.get_shader_parameter("painted_reed")==roof_reed)
 				roof_found = true
 	assert(roof_found, "The retextured stone-age dwelling needs visible reed relief")

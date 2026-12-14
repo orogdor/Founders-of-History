@@ -170,7 +170,7 @@ func run():
 	host.game.cities[0].economy.buildings=[{"type":"scriptorium","ready":true,"hp":10.},{"type":"library","ready":true,"hp":10.}]
 	panel.update_live(r)
 	var points:=panel.detail.get_parsed_text()
-	check("Kirjutajate kool ×2" in points and "Raamatukogu ×1.5" in points and "= 180.0" in points,"city contribution and translated discovery points")
+	check("Kirjutajate kool ×2" in points and "Raamatukogu ×1.5" in points and "60 × 0.5 × 2 × 1.5 = 90.0" in points and "0,5 punkti minutis" in points,"city contribution and translated discovery points")
 	host.game.cities[0].economy.buildings.clear()
 	panel.search.text="xxxxyz"
 	panel.query_changed(panel.search.text)

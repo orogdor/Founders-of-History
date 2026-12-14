@@ -15,7 +15,11 @@ var host: Node
 var center:=Vector2i.ZERO
 var clock:=0.0
 var last_change: float=-1
-var last_full:=0.0
+const MAX_SPOTS := 4096
+var last_sample_time:=-INF
+var last_nav:LocalNavigation
+var last_revision:=-1
+var last_layout:=PackedByteArray()
 var last_age:=-1
 var last_frontage:=-1
 var paved_layout:=PackedInt32Array()
@@ -85,18 +89,57 @@ func maintain_village_tracks(now:float)->void:
 		village_traffic_cursor+=1
 
 func _process(delta: float) -> void:
-	clock+=delta;last_full+=delta
+	clock+=delta
 	# Show saved streets on the first frame, including a paused inspected city.
 	if clock<2.0 and last_change>=0:return
 	clock=0
-	var nav: Variant=find_nav()
+	var nav: LocalNavigation=find_nav()
 	if nav==null:return
-	maintain_village_tracks(float(host.elapsed))
+	var now:=float(host.elapsed)
+	maintain_village_tracks(now)
 	var changed:=float(nav.trail_world.get("trailChanges",0))
 	var age:=local_age()
 	var frontage:=int(host.detail_root.get_meta("street_frontage_revision",0))
-	if changed==last_change and age==last_age and frontage==last_frontage and last_full<10:return
-	last_change=changed;last_full=0;last_age=age;last_frontage=frontage;rebuild(nav,age)
+	var same_site:=nav==last_nav and nav.revision==last_revision and age==last_age and frontage==last_frontage
+	# Unused paths can decay without a footstep. Use simulation time so a
+	# paused town never triggers periodic work just because the camera is open.
+	if same_site and changed==last_change and now>=last_sample_time and now-last_sample_time<10.:return
+	last_change=changed
+	last_sample_time=now
+	var layout:=visible_ranks(nav,now)
+	if same_site and layout==last_layout:return
+	last_nav=nav
+	last_revision=nav.revision
+	last_age=age
+	last_frontage=frontage
+	last_layout=layout
+	rebuild(nav,age,layout)
+
+# Traffic changes continuously, but a street only changes appearance when
+# its rank changes. Sample the save clock even before the first economy tick.
+# Reading this view must not alter navigation or date undated legacy cells.
+static func visible_ranks(nav:LocalNavigation,now:float)->PackedByteArray:
+	var ranks:=PackedByteArray()
+	ranks.resize(nav.mask.size())
+	var may_overflow:=nav.heat.size()>MAX_SPOTS
+	var strength_by_index:={}
+	for key in nav.heat:
+		var index:=int(key)
+		if index<0 or index>=ranks.size() or nav.mask[index]==0:continue
+		var strength:=Navigation.decay_road_strength(float(nav.heat[key]),maxf(0.,now-float(nav.heat_last.get(key,now))))
+		var rank:=level(strength)
+		if rank==0:continue
+		ranks[index]=rank
+		if may_overflow:strength_by_index[index]=strength
+	if strength_by_index.size()>MAX_SPOTS:
+		# Preserve the busiest paths on very large maps. Break ties by cell
+		# so equal traffic never shuffles the edge of the visible network.
+		var indices:=strength_by_index.keys()
+		indices.sort_custom(func(a,b):
+			if strength_by_index[a]==strength_by_index[b]:return a<b
+			return strength_by_index[a]>strength_by_index[b])
+		for i in range(MAX_SPOTS,indices.size()):ranks[indices[i]]=0
+	return ranks
 
 static func level(value: float) -> int:
 	return 4 if value>=64 else 3 if value>=30 else 2 if value>=13 else 1 if value>=4 else 0
@@ -108,24 +151,19 @@ func local_age() -> int:
 	if not village.is_empty():return Discoveries.village_age(host.game,village)
 	return 0
 
-func rebuild(nav: RefCounted, age := 0) -> void:
+func rebuild(nav:LocalNavigation,age:=0,layout:=PackedByteArray())->void:
+	if layout.is_empty():layout=visible_ranks(nav,float(host.elapsed))
 	for child in get_children():
 		if child!=paved_surface:child.queue_free()
 	var offset := Vector2(center) * Vector2(225, 195)
 	var height_at: Callable = host.detail_root.display_height
 	var variant := PeriodPath.variant_at(center)
-	var spots := []
-	for key in nav.heat:
-		var index := int(key)
-		if index < 0 or index >= nav.mask.size() or nav.mask[index] == 0:
-			continue
-		var strength: float = nav.road_strength(index)
-		var rank := level(strength)
-		if rank > 0:
-			spots.append({"index": index, "strength": strength, "rank": rank, "pos": nav.point(index)})
-	spots.sort_custom(func(a, b): return a.strength > b.strength)
-	if spots.size() > 4096:
-		spots.resize(4096)
+	# Stable cell order keeps junction clipping, vegetation clearance and
+	# mesh submission independent of the order in which people walked.
+	var spots:=[]
+	for index in layout.size():
+		if layout[index]>0:
+			spots.append({"index":index,"rank":int(layout[index]),"pos":nav.point(index)})
 	var by_index := {}
 	var links := {}
 	var segments := []
