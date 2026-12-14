@@ -324,6 +324,25 @@ static func visible_spans(wall: Dictionary,buildings: Array) -> Array:
   ranges=next
  return ranges
 
+# Fixed wall projections for checking many candidate parcels in one survey.
+static func overlap_axes(wall:Dictionary,pad:=0.0)->Array:
+ var a:=Profile.angle(wall);var u:=Vector2(cos(a),-sin(a));var v:=Vector2(sin(a),cos(a))
+ var along:=Profile.span(wall)*.5+pad;var across:=Profile.depth(wall)+pad
+ var axes:Array[Vector2]=[Vector2.RIGHT,Vector2.DOWN,u,v]
+ var radii:=PackedFloat64Array()
+ for axis:Vector2 in axes:radii.append(along*absf(axis.dot(u))+across*absf(axis.dot(v)))
+ return [point(wall),axes,radii]
+
+static func overlaps_prepared_box(record:Array,at:Vector2,half:Vector2)->bool:
+ var offset:Vector2=at-record[0]
+ var axes:Array[Vector2]=record[1]
+ var radii:PackedFloat64Array=record[2]
+ for i in axes.size():
+  var axis:=axes[i]
+  var radius:=radii[i]+half.x*absf(axis.x)+half.y*absf(axis.y)
+  if absf(offset.dot(axis))>=radius:return false
+ return true
+
 static func overlaps_box(wall: Dictionary,at: Vector2,half: Vector2,pad:=0.0) -> bool:
  # SAT between a rotated wall rectangle and an existing clearance AABB.
  var a:=Profile.angle(wall);var u:=Vector2(cos(a),-sin(a));var v:=Vector2(sin(a),cos(a))

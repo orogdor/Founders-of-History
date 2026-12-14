@@ -317,6 +317,7 @@ static func curtain_plots(buildings:Array,polygon:PackedVector2Array)->Array:
 static func frontages(layout:Dictionary,reserve:Variant,polygon:PackedVector2Array,offset:Vector2)->Array:
 	var bounds:=Parcels.box_of(polygon).intersection(Rect2(TILE.position+offset,TILE.size))
 	if not bounds.has_area():return []
+	Layout.prepare_placement_axes(layout)
 	var block:=int(layout.get("streetEra",layout.age))>=2
 	var walled:bool=layout.get("packedOutlines",[]).has(polygon)
 	# Towns founded with the compact survey pack their walled quarter.

@@ -33,6 +33,7 @@ var next_fish:=2.0
 var fish_mesh: Mesh
 var fish_material: StandardMaterial3D
 var ring_material: StandardMaterial3D
+var fish_ring_mesh: TorusMesh
 var state: Dictionary={}    # viimase sammu otsused (proovide jaoks)
 
 func _ready() -> void:
@@ -152,14 +153,19 @@ func step(dt: float,hour: float,season: int,wet: float,biome: String,temperature
 	var show_fish: bool=not (cold and season==3)
 	state={"butterflies":show_butterflies,"fireflies":show_fireflies,"birds":show_birds,"fish":show_fish}
 	if center.distance_to(anchored_at)>12.0:anchor(center)
-	butterflies.multimesh.visible_instance_count=int(butterflies.get_meta("placed",0)) if show_butterflies else 0
-	fireflies.multimesh.visible_instance_count=int(fireflies.get_meta("placed",0)) if show_fireflies else 0
-	birds.multimesh.visible_instance_count=BIRDS if show_birds else 0
-	for node: MultiMeshInstance3D in [butterflies,fireflies,birds]:
-		(node.material_override as ShaderMaterial).set_shader_parameter("clock",clock)
-	(fireflies.material_override as ShaderMaterial).set_shader_parameter("glow",night_glow)
+	step_swarm(butterflies,int(butterflies.get_meta("placed",0)) if show_butterflies else 0)
+	step_swarm(fireflies,int(fireflies.get_meta("placed",0)) if show_fireflies else 0)
+	step_swarm(birds,BIRDS if show_birds else 0)
+	if fireflies.multimesh.visible_instance_count>0:
+		(fireflies.material_override as ShaderMaterial).set_shader_parameter("glow",night_glow)
 	if show_birds:fly_flock(dt,center,season)
 	update_fish(dt,center,show_fish)
+
+# Hidden instances do not use their uniforms. Send the current time on
+# the first visible frame so a swarm will never resume at a stale phase.
+func step_swarm(node:MultiMeshInstance3D,count:int)->void:
+	if node.multimesh.visible_instance_count!=count:node.multimesh.visible_instance_count=count
+	if count>0:(node.material_override as ShaderMaterial).set_shader_parameter("clock",clock)
 
 ## Parv tiirleb kaamera ümber 20-34 m kaugusel, 10-16 m kõrgusel maast; talvel tumedad varesed.
 func fly_flock(dt: float,center: Vector3,season: int) -> void:
@@ -207,9 +213,12 @@ func update_fish(dt: float,center: Vector3,allowed: bool) -> void:
 func spawn_fish(at: Vector3,dir: Vector2) -> void:
 	var body:=MeshInstance3D.new();body.mesh=fish_mesh;body.material_override=fish_material;add_child(body)
 	body.scale=Vector3(1,1,1)
+	if fish_ring_mesh==null:
+		fish_ring_mesh=TorusMesh.new()
+		fish_ring_mesh.inner_radius=0.16;fish_ring_mesh.outer_radius=0.2;fish_ring_mesh.rings=24;fish_ring_mesh.ring_segments=4
 	var rings: Array=[]
 	for k in 2:
-		var ring:=MeshInstance3D.new();var torus:=TorusMesh.new();torus.inner_radius=0.16;torus.outer_radius=0.2;torus.rings=24;torus.ring_segments=4
-		ring.mesh=torus;ring.material_override=ring_material.duplicate();ring.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var ring:=MeshInstance3D.new()
+		ring.mesh=fish_ring_mesh;ring.material_override=ring_material.duplicate();ring.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		ring.position=at+Vector3(dir.x,0,dir.y)*(-0.6 if k==0 else 0.6);add_child(ring);ring.visible=false;rings.append(ring)
 	fish.append({"fish":body,"ring":rings[0],"ring2":rings[1],"at":at,"dir":dir,"age":0.0})

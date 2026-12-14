@@ -160,6 +160,14 @@ static func boundary_distance(p:Vector2,boundary:Array)->float:
 		distance=minf(distance,p.distance_to(Geometry2D.get_closest_point_to_segment(p,Terrain.point(boundary[i]),Terrain.point(boundary[(i+1)%boundary.size()]))))
 	return distance
 
+# One survey checks hundreds of lots against the same immutable plan slots.
+static func prepare_placement_axes(layout:Dictionary)->void:
+	if layout.has("placementWallAxes"):return
+	var prepared:Array=[]
+	for slot:Dictionary in layout.slots:
+		prepared.append(Walls.overlap_axes(slot,2.) if slot.get("type","") in Profile.WALLS else [])
+	layout.placementWallAxes=prepared
+
 static func placement_error(layout:Dictionary,b:Dictionary)->String:
 	if b.get("type","") in Profile.TYPES or b.get("type","")=="bridge":return ""
 	var p:=Vector2(b.x,b.z);var half:=half_size(b)
@@ -167,14 +175,16 @@ static func placement_error(layout:Dictionary,b:Dictionary)->String:
 	if b.has("width") and b.has("depth") and b.has("angle"):title=preload("res://scripts/land_market.gd").polygon(b)
 	var frontage=preload("res://scripts/fortress_frontage.gd")
 	# All eras protect the same planned and standing curtains, not just age zero.
-	for slot:Dictionary in layout.slots:
+	var prepared:Array=layout.get("placementWallAxes",[])
+	for slot_index in layout.slots.size():
+		var slot:Dictionary=layout.slots[slot_index]
 		var type:=str(slot.get("type",""));var center:=Vector2(slot.x,slot.z)
 		if type in Profile.WALLS:
 			if b.get("wallBacked",false) and not title.is_empty():
 				if p.distance_to(center)>Profile.span(slot)*.5+maxf(b.width,b.depth)+3.:continue
 				var wall:PackedVector2Array=frontage.rectangle(slot,Profile.span(slot)*.5,-Profile.depth(slot),Profile.depth(slot))
 				if not Geometry2D.intersect_polygons(title,wall).is_empty():return "wall-corridor"
-			elif Walls.overlaps_box(slot,p,half,2.):return "wall-corridor"
+			elif Walls.overlaps_prepared_box(prepared[slot_index],p,half) if not prepared.is_empty() else Walls.overlaps_box(slot,p,half,2.):return "wall-corridor"
 		elif type in Profile.GATES:
 			if overlap(p,half,center,Vector2(3.0,18.0 if int(layout.age)>=4 else 14.0),Profile.angle(slot)):return "gate-approach"
 		elif type in Profile.TOWERS:
