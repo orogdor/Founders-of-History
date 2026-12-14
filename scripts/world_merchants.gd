@@ -50,14 +50,14 @@ static func buildings(city: Dictionary) -> Array:
 	return result
 static func reserves(city: Dictionary) -> Dictionary:
 	var pop:=float(city.economy.realms[city.team].get("pop",3));if pop==0:pop=3
-	return {"bread":maxf(20,pop*2.4),"water":maxf(18,pop*2),"wood":50,"stone":28,"plank":20,"grain":10,"flour":10,"ore":12,"coal":10,"iron":8,"weapons":5,"paper":8,"saltpeter":8,"gunpowder":8,"steel":12,"machines":10,"oil":12,"fuel":10,"vehicles":3,"clay":8,"pottery":5,"cutstone":5,"copper":5,"tin":4,"bronze":5,"carts":2}
+	return {"bread":maxf(20,pop*Economy.MEAL*4.),"water":maxf(18,pop*2),"wood":50,"stone":28,"plank":20,"grain":10,"flour":10,"ore":12,"coal":10,"iron":8,"weapons":5,"paper":8,"saltpeter":8,"gunpowder":8,"steel":12,"machines":10,"oil":12,"fuel":10,"vehicles":3,"clay":8,"pottery":5,"cutstone":5,"copper":5,"tin":4,"bronze":5,"carts":2}
 static func demand(state: Dictionary,city: Dictionary) -> Dictionary:
 	var need:=reserves(city)
 	var age:=int(state.ages[city.team]);var pop:=float(city.economy.realms[city.team].pop)
 	for key in Needs.DATA.data.goods:
 		var definition: Dictionary=Needs.DATA.data.goods[key]
 		if int(definition.get("age",0))>age:continue
-		need[key]=maxf(4,pop*1.2) if definition.get("food",false) else maxf(2,pop*0.3) if definition.get("luxury",false) else 4
+		need[key]=maxf(4,pop*Economy.MEAL*2.) if definition.get("food",false) else maxf(2,pop*0.3) if definition.get("luxury",false) else 4
 	# A cellar is shared by all foods. Leave room for harvests, staples
 	# and explicit orders when the local market unlocks new varieties.
 	var basket:=0.
@@ -73,8 +73,19 @@ static func demand(state: Dictionary,city: Dictionary) -> Dictionary:
 		var input: Dictionary=Economy.DATA.data.buildings.get(b.type,{}).get("input",{})
 		for key in input:need[key]=maxf(float(need.get(key,0)),float(input[key])*(12 if b.type in ["steelworks","engineworks","powerplant","refinery"] else 4))
 	if Policy.priority(city)=="supplies":
-		need.bread=maxf(float(need.bread),pop*3.6)
+		need.bread=maxf(float(need.bread),pop*Economy.MEAL*6.)
 		need.water=maxf(float(need.water),pop*2.7)
+	# Protect an outstanding era payment against automatic exports. Only
+	# the AI creates additional orders. Player purchases remain voluntary.
+	var team:=int(city.team)
+	if team<state.get("research",[]).size():
+		var wait:Variant=state.research[team].get("ageWait")
+		if wait is Dictionary:
+			var costs:Dictionary=preload("res://data/era_economy.json").data.era_materials.get(str(wait.id),{})
+			for key:String in costs:
+				var target:=float(costs[key])
+				if team==0:target=minf(target,float(city_stock(city).get(key,0)))
+				need[key]=maxf(float(need.get(key,0)),target)
 	var requests: Array=[city.get("aiImportRequestsV128",{}),city.get("importRequests",{})]
 	if int(city.team)>0 and preload("res://scripts/ai_growth_policy.gd").needs_masonry(state,city):requests.append(preload("res://scripts/ai_growth_policy.gd").MASONRY_STOCK)
 	for request in requests:
@@ -271,7 +282,9 @@ static func pay_visit(state: Dictionary,cargo: Dictionary,city: Dictionary,rest:
 		var receipts:Dictionary=city.tradeIncomeGoods[category]
 		receipts[key]=float(receipts.get(key,0))+fee
 	if not cargo.has("fees"):cargo.fees=[]
-	cargo.fees.append({"category":category,"city":city.id,"time":state.time,"goods":paid,"gold":gold,"rest":rest})
+	var fee_row:={"category":category,"city":city.id,"time":state.time,"goods":paid,"gold":gold,"rest":rest,"shipment":cargo.get("id",-1)}
+	cargo.fees.append(fee_row)
+	if gold>0. or not paid.is_empty():Taxes.ledger_entry(city,fee_row.duplicate(true))
 	if rest:
 		var ledger: Dictionary=city.get("caravanIncome",{"stops":0,"gold":0.0,"goods":{}})
 		ledger.stops=int(ledger.stops)+1
@@ -347,6 +360,7 @@ static func family_shipment(state:Dictionary,to:Dictionary,towns:Array,path:Call
 			wallet.gold-=value+freight+purse;wallet.materialInTransit=true
 			pile[good]-=quantity;pile.gold=float(pile.get("gold",0))+value+freight
 			var cargo:Dictionary={"id":state.nextShipment,"merchantV87":true,"privateFamily":family,"homeCity":to.id,"team":to.team,"from":src.id,"to":to.id,"c":src.c,"r":src.r,"goods":{good:quantity},"purse":purse,"fees":[],"mode":route[0].mode,"leg":0,"legs":route,"path":route[0].path.duplicate(true),"rangeLeft":SEA_RANGE if route[0].mode=="sea" else ROAD_RANGE,"startedAt":state.time,"travelClock":0.,"shiftSteps":0,"status":"Pere materjalitellimus"}
+			Taxes.sale(state,cargo.id,src,to,good,quantity,value/quantity,"public","family",freight)
 			pay_visit(state,cargo,src)
 			state.nextShipment+=1;state.shipments.append(cargo)
 			return true
@@ -452,6 +466,8 @@ static func plan(state: Dictionary,find_path: Callable,cells: Array=[],distances
 			for key in goods:
 				src[key]=float(src.get(key,0))-float(goods[key])
 				Taxes.record(state,from,int(destination.id),key,goods[key],false)
+				if from.team!=destination.team:
+					Taxes.sale(state,state.nextShipment,from,destination,key,goods[key],prices[key])
 			if not once.is_empty() and once.source==from.id and goods.has(once.key):
 				var outstanding:=float(once.get("quantity",0))-float(goods[once.key])
 				if outstanding>.0001:once.quantity=outstanding

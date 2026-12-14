@@ -128,10 +128,15 @@ func run()->void:
 					model.free()
 					continue
 				hill.register_stair_surfaces(model)
-				var skirt:PackedVector3Array=support.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+				var surface:=support.mesh.surface_get_arrays(0)
+				var skirt:PackedVector3Array=surface[Mesh.ARRAY_VERTEX]
+				var normals:PackedVector3Array=surface[Mesh.ARRAY_NORMAL]
 				for i in range(0,skirt.size(),6):
 					var top:=skirt[i]
 					var base:=skirt[i+5]
+					if normals[i].y>.99:
+						check(is_equal_approx(top.y,model.position.y+.009) and is_equal_approx(base.y,top.y) and is_equal_approx(top.distance_to(base),.12),"Stone coping follows the yard rim "+label)
+						continue
 					var ground:=hill.display_height(top.x,top.z)
 					check(top.y>=ground and base.y<ground,"Exposed edge or buried floor "+label)
 				var walk:Array=model.get_meta("foundation_walk")

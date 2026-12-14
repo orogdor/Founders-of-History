@@ -38,6 +38,8 @@ var bold:=SystemFont.new()
 var zoom_level:=1.
 var update_clock:=0.
 var last_state:=""
+var graph_locale:=""
+var card_values:Dictionary={}
 var portrait:=false
 var compact:=false
 var notice:=""
@@ -129,7 +131,20 @@ func _ready()->void:
 	elements.heading.add_theme_font_override("font",heading_font)
 	elements.summary=lettering(self,"",13,LIGHT)
 	elements.online=lettering(self,"",12,SOFT)
-	elements.queue_hint=lettering(self,tr("RESEARCH QUEUE"),11,GOLD,true)
+	elements.online.mouse_filter=Control.MOUSE_FILTER_PASS
+	elements.summary.mouse_filter=Control.MOUSE_FILTER_PASS
+	var meter:=ProgressBar.new()
+	meter.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	meter.show_percentage=false
+	meter.step=.01
+	meter.max_value=1.
+	meter.add_theme_stylebox_override("background",box("243c49","",0,2))
+	meter.add_theme_stylebox_override("fill",box("f1bd61","",0,2))
+	add_child(meter)
+	elements.meter=meter
+	elements.estimate=lettering(self,"",13,GOLD,true)
+	elements.estimate.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+	elements.queue_hint=lettering(self,tr("DISCOVERY RATE"),11,GOLD,true)
 	for i in 5:
 		var b:=button("slot"+str(i),"",queue_slot_pressed.bind(i))
 		b.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
@@ -159,6 +174,9 @@ func _ready()->void:
 	add_child(filter)
 	for key:String in filter_keys:
 		filter.add_item(tr("All branches") if key.is_empty() else tr("Ready now") if key=="ready" else tr("All eras") if key=="timeline" else tr(Catalog.BRANCHES[key]))
+	for rank in range(1,6):
+		filter_keys.append("rank"+str(rank))
+		filter.add_item(tr("Importance %d/5")%rank)
 	filter.fit_to_longest_item=false
 	filter.clip_text=true
 	filter.add_theme_font_size_override("font_size",13)
@@ -183,6 +201,7 @@ func _ready()->void:
 	elements.title.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	elements.title.max_lines_visible=2
 	elements.state=lettering(self,"",13,SOFT)
+	elements.state.mouse_filter=Control.MOUSE_FILTER_PASS
 	detail.bbcode_enabled=true
 	detail.selection_enabled=true
 	detail.add_theme_color_override("default_color",Color(LIGHT))
@@ -241,6 +260,8 @@ func layout()->void:
 		place(elements.online,qx-183,top+24,177,22)
 		elements.summary.size.x-=185
 		elements.heading.size.x-=185
+	place(elements.meter,tx,top+53,minf(elements.summary.size.x,440.),4)
+	elements.meter.visible=not compact and usable() and host.game.research[0].active!=null
 	for i in 5:place(queue_buttons[i],qx+i*(q+5.),qy,q,q)
 	place(elements.pause,qx+5*(q+5),qy,80,q)
 	place(elements.close,right-q,top,q,q)
@@ -289,6 +310,7 @@ func layout()->void:
 	place(elements.title,ax,sy+gap+(0 if compact else 20),aw,38 if compact else art_size-40)
 	elements.state.add_theme_font_size_override("font_size",11 if compact else 12)
 	place(elements.state,ax,sy+gap+art_size-19,aw,19)
+	place(elements.estimate,ax,sy+gap,aw,19)
 	var action_h:=34. if compact else 41.
 	var x:=sx+gap
 	var width:=sw-2*gap
@@ -422,7 +444,7 @@ func zoom(delta:float)->void:
 
 
 func stamp(r:Dictionary)->String:
-	return str([r.known,r.active,r.queue,r.paused,host.city_created,host.game.ages[0],TranslationServer.get_locale()])
+	return str([r.known,r.active,r.queue,r.paused,host.city_created,host.game.ages[0],host.game.get("tempo","normal"),TranslationServer.get_locale()])
 
 func refresh()->void:
 	if not visible or not usable():return
@@ -442,8 +464,16 @@ func refresh()->void:
 		if selected.is_empty() and not ids.is_empty():selected=ids[0]
 	var fit:float=(scroll.size.y-18)/zoom_level
 	var rows:=clampi(floori((fit-Layout.TOP_GAP-Layout.BOTTOM_GAP+Layout.ROW_GAP)/(Layout.NODE_H+Layout.ROW_GAP)),1,7)
-	graph=Layout.layout(DATA.data.techs,ids,Catalog.AGE_NAMES,DATA.data.era_ids,rows)
+	# Queue changes or a completed discovery change the styles, but
+	# usually keep the same hundreds of cards, rows and connections.
+	var reuse:bool=graph.get("rows",0)==rows and graph.get("ids",[])==ids and graph_locale==TranslationServer.get_locale()
+	if not reuse:
+		graph=Layout.layout(DATA.data.techs,ids,Catalog.AGE_NAMES,DATA.data.era_ids,rows)
+		graph_locale=TranslationServer.get_locale()
 	cards.graph=graph
+	cards.completed_by_age.clear()
+	for band:Dictionary in graph.bands:
+		cards.completed_by_age[band.age]=Research.age_count(r.known,band.age)
 	cards.custom_minimum_size=Vector2(graph.width,graph.height)
 	cards.size=cards.custom_minimum_size
 	cards.scale=Vector2.ONE*zoom_level
@@ -455,18 +485,20 @@ func refresh()->void:
 	scroll.queue_sort()
 	cards.viewport_scroll=scroll
 	cards.position=Vector2(maxf(0.,(scroll.size.x-16.-graph_space.size.x)*.5),maxf(0.,(scroll.size.y-16.-graph_space.size.y)*.5))
-	for b:Node in cards.get_children():
-		cards.remove_child(b)
-		b.queue_free()
-	card_buttons.clear()
-	card_states.clear()
-	card_progress.clear()
-	for id:String in ids:add_card(id)
+	card_values.clear()
+	if not reuse:
+		for b:Node in cards.get_children():
+			cards.remove_child(b)
+			b.queue_free()
+		card_buttons.clear()
+		card_states.clear()
+		card_progress.clear()
+		for id:String in ids:add_card(id)
 	elements.empty.visible=ids.is_empty()
 	var done:=0
 	for id:String in ids:
 		if id in r.known:done+=1
-	elements.count.text=tr("%d/%d done  ·  %d%%")%[done,ids.size(),roundi(zoom_level*100)]
+	elements.count.text=tr("%d/%d done  ·  Zoom %d%%")%[done,ids.size(),roundi(zoom_level*100)]
 	elements.pause.text=tr("Resume") if r.paused else tr("Pause")
 	elements.pause.disabled=r.active==null and r.queue.is_empty() and not r.paused
 	var jobs:Array=[r.active]+r.queue
@@ -482,6 +514,31 @@ func refresh()->void:
 		style_button(b,"274854",GOLD if i==0 else "50727b")
 	refresh_selection()
 	update_live(r)
+
+# Draw the five markers directly to avoid five extra controls per card.
+const BRANCH_INKS:={"era":"e6b353","learning":"8bbdef","industry":"d49164","cloth":"db91ab","trade":"66c6be","security":"ca796d","town":"c7ad79","food":"99bf73"}
+
+static func draw_importance(button:Button,center:float,rank:int,branch:String)->void:
+	var ink:=Color(BRANCH_INKS[branch])
+	var c:=Vector2(center,33.)
+	var radius:=minf(center-5.,29.)
+	button.draw_circle(c,radius,Color("091b27"),true,-1.,true)
+	button.draw_arc(c,radius,0.,TAU,48,Color(ink,.55),1.2,true)
+	button.draw_arc(c,radius+2,-PI*.78,-PI*.22,16,ink,1.3,true)
+	for slot in 5:
+		var p:=Vector2(center+(slot-2)*10.,71.)
+		var shape:=PackedVector2Array([p+Vector2(-3.5,0),p+Vector2(0,-3.5),p+Vector2(3.5,0),p+Vector2(0,3.5)])
+		button.draw_colored_polygon(shape,Color(GOLD) if slot<rank else Color("506572"))
+
+# Share the portrait mask even when browsing all seven ages.
+var portrait_mask:ShaderMaterial
+func seal_mask()->ShaderMaterial:
+	if portrait_mask==null:
+		var shader:=Shader.new()
+		shader.code="shader_type canvas_item; void fragment(){ COLOR.a *= 1.0 - smoothstep(.47, .5, distance(UV,vec2(.5))); }"
+		portrait_mask=ShaderMaterial.new()
+		portrait_mask.shader=shader
+	return portrait_mask
 
 func add_card(id:String)->void:
 	var at:Dictionary=graph.positions[id]
@@ -506,7 +563,11 @@ func add_card(id:String)->void:
 		left=65.
 		pt=11
 	var art:=picture(b,Catalog.art(id))
-	place(art,7,(Layout.NODE_H-left+15.)*.5-3.,left-15.,left-15.)
+	if not art.texture is AtlasTexture:art.material=seal_mask()
+	var icon_size:=minf(left-15.,54.)
+	place(art,(left-icon_size)*.5,33.-icon_size*.5,icon_size,icon_size)
+	b.draw.connect(draw_importance.bind(b,left*.5,int(DATA.data.techs[id].importance),str(DATA.data.techs[id].branch)))
+	b.accessibility_name=full+" · "+Catalog.importance(id)
 	var title:=lettering(b,full,pt,LIGHT,true)
 	title.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	title.max_lines_visible=3
@@ -568,19 +629,25 @@ func refresh_selection()->void:
 	cards.selected=selected
 	cards.highlighted.clear()
 	route=Path.route(host.game,0,selected) if not selected.is_empty() else []
-	for id:String in route:cards.highlighted[id]=true
+	# Only trace prerequisites. Extra choices for breadth are suggestions.
+	for i in range(route.size()-1,-1,-1):
+		var key:String=route[i]
+		if key!=selected and not cards.highlighted.has(key):continue
+		cards.highlighted[key]=true
+		for parent:String in Path.parents(key)+DATA.data.techs[key].get("oneOf",[]):
+			if parent in route:cards.highlighted[parent]=true
 	cards.queue_redraw()
 	for id:String in card_buttons:
 		var known:bool=id in r.known
 		var active:bool=id==r.active
 		var ready:=Research.tech_block(r,id).is_empty()
 		var done_or_ready:bool=known or ready or active
-		var ink:="154339" if known else "604823" if active else "1b3d4d" if ready else "142834"
+		var ink:="123a34" if known else "50391b" if active else "1b4051" if ready else "102531"
 		var border:="508d7a" if known else GOLD if active else "5993a6" if ready else "2c4657"
 		var b:Button=card_buttons[id]
 		var chosen:=id==selected
 		if chosen:ink="38505a"
-		if chosen or route.has(id):border=GOLD
+		if chosen or cards.highlighted.has(id):border=GOLD
 		b.add_theme_stylebox_override("normal",box(ink,border,2 if chosen else 1))
 		b.add_theme_stylebox_override("hover",box("365569",GOLD,2))
 		b.add_theme_stylebox_override("pressed",box("516676",GOLD,2))
@@ -601,11 +668,12 @@ func refresh_selection()->void:
 	elements.title.tooltip_text=elements.title.text
 	elements.art.texture=Catalog.art(selected)
 	elements.kind.text=tr(Catalog.BRANCHES[t.branch]).to_upper()
+	elements.kind.add_theme_color_override("font_color",Color(BRANCH_INKS[t.branch]))
 	var unavailable:bool=not host.city_created or selected==r.active or selected in r.known
 	elements.start.disabled=unavailable or not Research.tech_block(r,selected).is_empty()
 	elements.start.text=tr("Switch") if r.active!=null and selected!=r.active else tr("Research")
 	elements.start.tooltip_text=tr("Keep earned points. Switching removes queued topics whose requirements no longer hold.")
-	elements.queue.disabled=unavailable or selected in r.queue or r.queue.size()>=4 or not Research.tech_block({"known":Path.projected(r)},selected).is_empty()
+	elements.queue.disabled=unavailable or selected in r.queue or r.queue.size()>=4 or not Research.tech_block(Research.projected_state(r,Path.projected(r)),selected).is_empty()
 	set_actions(r,unavailable)
 	refresh_detail(r)
 
@@ -659,6 +727,26 @@ func market_detail()->String:
 	for product:String in catalog.recipes[selected]:lines.append(Catalog.recipe_line(product))
 	return block(tr("Market goods from this age"),goods," · ")+block(tr("Processing"),lines)+tr("Local supply depends on climate, staffed workplaces and trade.")+"\n\n"
 
+func point_lines(r:Dictionary)->Array:
+	var lines:=[tr("Each resident contributes 1 point per minute.")]
+	var national:=Research.knowledge_multiplier(r.known)
+	if national>1.:lines.append(tr("National discoveries ×%s")%String.num(national,2))
+	for town:Dictionary in host.game.cities:
+		if int(town.team)!=0 or town.get("districtOf")!=null:continue
+		var info:=Research.city_science(town,r.known)
+		var factors:=PackedStringArray([Research.point_text(info.base)])
+		var buildings:=PackedStringArray()
+		for source:Dictionary in info.sources:
+			var factor:=Research.point_text(source.factor)
+			buildings.append(Catalog.name_of(source.kind)+" ×"+factor)
+			factors.append(factor)
+		if national>1.:factors.append(Research.point_text(national))
+		var city_name:=str(town.get("name",tr("City"))).replace("\u001f","")
+		if factors.size()==1:lines.append("%s · %.1f"%[city_name,info.total])
+		else:lines.append("%s · %s = %.1f"%[city_name," × ".join(factors),info.total])
+		if not buildings.is_empty():lines.append("   "+" · ".join(buildings))
+	return lines
+
 func refresh_detail(r:Dictionary)->void:
 	var t:Dictionary=DATA.data.techs[selected]
 	var contents:=""
@@ -669,17 +757,42 @@ func refresh_detail(r:Dictionary)->void:
 	if not query.is_empty() and merchandise.to_lower().contains(query):
 		contents+=merchandise
 		merchandise=""
+	contents+="[color=#e8bc78]"+Catalog.importance(selected)+"[/color]\n"
+	contents+="[color=#aec8ca]"+Catalog.price_breakdown(t,host.game)+"[/color]\n\n"
 	var notes:=catalog.effects(selected,host.game.get("strategyPacingV125",false))
 	contents+=block(tr("Effects"),notes)
+	if route.size()>1:
+		var step:=link(route[0],r)+"  ·  "+tr("%d steps")%route.size()
+		var rate:=Research.science_rate(host.game,0)
+		if rate>0.:
+			step+="\n"+tr("Path at current rate · %s")%research_clock(60.*Path.remaining(host.game,r,route)/rate)
+		contents+=block(tr("Next step"),[step])
+	var goal_age:=int(t.age)-int(selected in DATA.data.era_ids)
+	var target:=int(DATA.data.ageGoals[goal_age])
+	var done:=Research.age_count(r.known,goal_age)
+	var goal:=[tr("Discoveries in %s · %d/%d")%[tr(Catalog.AGE_NAMES[goal_age]),done,target]]
+	if done>=target or (selected in DATA.data.era_ids and selected in r.known):goal.append(tr("Age goal reached"))
+	elif selected in r.get("legacyGates",[]):goal.append(tr("Previous research plan retained"))
+	else:
+		goal.append(tr("Choose any %d discoveries from this age. The transition itself does not count.")%target)
+		if selected in DATA.data.era_ids:goal.append(tr("The path suggests one possible selection. You can choose other topics."))
+	if selected in DATA.data.era_ids:contents+=block(tr("Age goal"),goal)
 	var costs:=[]
 	if Era.DATA.data.era_materials.has(selected):
 		var missing:=Era.age_deficit(host.game,0,selected) if selected not in r.known else {}
 		for key:String in Era.DATA.data.era_materials[selected]:
 			var resource:=tr("Food equivalent") if key=="bread" else Catalog.good(key)
 			var line:="%s  %s"%[resource,String.num(Era.DATA.data.era_materials[selected][key],1)]
-			if missing.has(key):line+="  [color=#ffad85]"+tr("%.1f short")%missing[key]+"[/color]"
+			if missing.has(key):line+="  [color=#ffad85]"+tr("%.1f short")%(ceilf(float(missing[key])*10.)/10.)+"[/color]"
 			costs.append(line)
 		contents+=block(tr("Era payment"),costs)
+		if not missing.is_empty():
+			var hints:=[]
+			if missing.has("stone"):hints.append(tr("Check quarry workers and the route to a stone deposit."))
+			if missing.has("wood") or missing.has("plank"):hints.append(tr("Staff a lumber camp and supply your sawmill with logs."))
+			if missing.has("bread"):hints.append(tr("Other edible stocks also count. Keep a reserve for meals."))
+			hints.append(tr("Buy from local families or order supplies from a trading partner. All your cities contribute."))
+			contents+=block(tr("Finding supplies"),hints)
 	var required:=[]
 	for id:String in Path.parents(selected):required.append(link(id,r))
 	contents+=block(tr("Needs all"),required,"  ·  ")
@@ -697,6 +810,10 @@ func refresh_detail(r:Dictionary)->void:
 		if not query.is_empty() and description.to_lower().contains(query):buildings.push_front(entry)
 		else:buildings.append(entry)
 	contents+=block(tr("Buildings"),buildings)
+	if t.branch=="learning":
+		var lines:=point_lines(r)
+		lines.append(tr("Only the strongest building of each kind of education counts in a city."))
+		contents+=block(tr("Discovery points per minute"),lines.map(func(line):return line.replace("[","[lb]")))
 	var improved:=[]
 	for kind:String in Catalog.affected(selected):
 		var item:=portrait_marker(kind)+Catalog.name_of(kind)
@@ -717,11 +834,15 @@ func refresh_detail(r:Dictionary)->void:
 	if not discovery.is_empty():contents+=block(tr("Research boost · 35%"),[discovery])
 	if route.size()>1:
 		var plan:=[]
-		for id:String in route:plan.append(link(id,r))
-		contents+=block(tr("Path · %.1f research left")%Path.remaining(host.game,r,route),plan," → ")
+		for id:String in route.slice(0,5):plan.append(link(id,r))
+		if route.size()>5:plan.append(tr("%d more steps")%(route.size()-5))
+		contents+=block(tr("Path · %.1f points left")%Path.remaining(host.game,r,route),plan," → ")
 	var leads:=[]
-	for id:String in catalog.children[selected]:leads.append(link(id,r))
+	for id:String in catalog.children[selected]:
+		if selected in DATA.data.era_ids and selected not in DATA.data.techs[id].requires:continue
+		leads.append(link(id,r))
 	contents+=block(tr("Leads to"),leads,"  ·  ")
+	if selected not in DATA.data.era_ids:contents+=block(tr("Age goal"),goal)
 	if selected in DATA.data.era_ids:
 		var walls:=[]
 		for style:String in Catalog.Period.wall_choices(int(t.age)):walls.append(Catalog.wall_name(style))
@@ -748,31 +869,63 @@ static func research_clock(seconds:float)->String:
 func update_live(r:Dictionary)->void:
 	var rate:=Research.science_rate(host.game,0)
 	var current:=tr("Choose a topic")
-	var science:=tr("%.1f research/min")%rate
+	var science:=tr("%.1f points/min")%rate
 	if r.active!=null:
 		var remaining:=Path.remaining(host.game,r,[r.active])
 		var eta:=research_clock(60.*remaining/rate) if rate>0. else tr("Waiting")
-		if r.get("ageWait") is Dictionary and r.ageWait.get("id")==r.active:eta=tr("Needs supplies")
+		if r.get("ageWait") is Dictionary and r.ageWait.get("id")==r.active:
+			var gaps:=Era.age_deficit(host.game,0,r.active)
+			var amounts:=PackedStringArray()
+			for key:String in gaps:
+				amounts.append("%s ×%d"%[tr("Food equivalent") if key=="bread" else Catalog.good(key),ceili(gaps[key])])
+			if not amounts.is_empty():eta=tr("Missing %s")%", ".join(amounts)
 		current=Catalog.title(r.active)+"  ·  "+(tr("Paused") if r.paused else eta)
 	elif r.paused:current=tr("Paused")
 	elif not r.queue.is_empty():current=tr("Queued")+" · "+Catalog.title(r.queue[0])
+	elements.meter.visible=not compact and r.active!=null
+	if r.active!=null:
+		var cost:=Research.research_cost(host.game,DATA.data.techs[r.active])
+		elements.meter.value=minf(1.,float(r.progress.get(r.active,0.))/cost)
+		current+="  ·  %d%%"%floori(elements.meter.value*100.)
+	elements.estimate.visible=false
 	elements.online.text=science
 	elements.summary.text=current+("  ·  "+science if not elements.online.visible else "")
-	elements.summary.tooltip_text=elements.summary.text
+	var breakdown:=tr("%.1f discovery points per minute")%rate+"\n"+"\n".join(point_lines(r))
+	elements.online.tooltip_text=breakdown
+	elements.summary.tooltip_text=current+"\n"+breakdown
 	for id:String in card_states:
 		var cost:=Research.research_cost(host.game,DATA.data.techs[id])
 		var progress:=cost if id in r.known else minf(cost,float(r.progress.get(id,0)))
+		if id!=selected and card_values.get(id,-1.)==progress:continue
+		card_values[id]=progress
 		card_progress[id].max_value=cost
 		card_progress[id].value=progress
+		card_progress[id].visible=progress>0. and id not in r.known
 		var text:=status(id,r)
 		if text==tr("Prerequisites"):text=tr("Locked")
-		if id not in r.known and id not in r.queue and id!=r.active and int(DATA.data.techs[id].age)<=Research.MAX_AGE:
-			text+=" · "+String.num(cost,1)
+		if id in r.known:text="✓ "+text
+		elif id==r.active:
+			var eta:=research_clock(60.*(cost-progress)/rate) if rate>0. else tr("Waiting")
+			if r.paused:eta=tr("Paused")
+			if r.get("ageWait") is Dictionary:eta=tr("Waiting")
+			text="%d%% · %s"%[floori(progress*100./cost),eta]
+		else:text+=" · "+Research.point_text(cost,1)
+		card_buttons[id].tooltip_text=Catalog.title(id)+"\n"+Catalog.importance(id)+"\n"+tr("%.1f / %.1f discovery points")%[progress,cost]
 		card_states[id].text=text
 		if id==selected:
-			elements.state.text=status(id,r)+"  ·  "+String.num(progress,1)+" / "+String.num(cost,1)
-			elements.state.tooltip_text=elements.state.text
-	if not selected.is_empty() and (route.size()>1 or Era.DATA.data.era_materials.has(selected)):refresh_detail(r)
+			elements.state.text=status(id,r)+"  ·  "+Research.point_text(progress,1)+" / "+Research.point_text(cost,1)
+			elements.state.tooltip_text=tr("%.1f / %.1f discovery points")%[progress,cost]
+			if rate>0. and progress<cost:
+				var estimate:=research_clock(60.*(cost-progress)/rate)
+				elements.state.tooltip_text+="\n"+tr("At the current rate · %s")%estimate
+				if not compact and int(DATA.data.techs[id].age)<=Research.MAX_AGE and elements.kind.size.x>150.:
+					elements.estimate.visible=true
+					elements.estimate.text=tr("Time · %s")%estimate
+					elements.estimate.tooltip_text=tr("Research time")
+					elements.kind.size.x=elements.title.size.x-95.
+				else:elements.kind.size.x=elements.title.size.x
+			else:elements.kind.size.x=elements.title.size.x
+	if not selected.is_empty() and (route.size()>1 or Era.DATA.data.era_materials.has(selected) or DATA.data.techs[selected].branch=="learning"):refresh_detail(r)
 
 func _process(delta:float)->void:
 	if not visible or not usable():return

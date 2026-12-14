@@ -15,11 +15,8 @@ static func national(state: Dictionary,team: int) -> float:
 
 static func productivity(state: Dictionary,team: int,type: String) -> float:
 	var target: String="quarry" if type=="basic_stone" else type
-	var bonus:=1.0
-	for id in state.research[team].known:
-		var tech: Dictionary=Research.DATA.data.techs.get(id,{})
-		if tech.has("workBonus") and target in tech.get("targets",[]):bonus+=float(tech.workBonus)
-	return bonus
+	var effects:Dictionary=Research.ResearchEffects.production.get(target,{})
+	return 1.+Research.ResearchEffects.earned(state.research[team].known,effects)
 
 static func reform(state: Dictionary,team: int,type: String) -> float:
 	if not state.get("strategyPacingV125",false):return 1.0

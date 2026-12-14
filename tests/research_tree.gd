@@ -43,9 +43,12 @@ func routes()->void:
 		check(Catalog.art(id)!=null,id+" missing image")
 		check(Catalog.BRANCHES.has(t.branch),id+" missing branch")
 		branches[t.branch]=true
-		check(t.turns>0,id+" must cost research")
+		check(t.points>0,id+" must cost research")
 		for parent:String in Path.parents(id)+t.get("oneOf",[]):
 			check(DATA.data.techs.has(parent) and DATA.data.techs[parent].age<=t.age,id+" invalid parent "+parent)
+			for tempo:String in Rules.TEMPO:
+				var settings:={"tempo":tempo}
+				check(Rules.research_cost(settings,t)>Rules.research_cost(settings,DATA.data.techs[parent]),id+" must cost more than "+parent+" at "+tempo)
 		if int(t.age)<=Rules.MAX_AGE:
 			available+=1
 			var known:=[]
@@ -70,6 +73,7 @@ func routes()->void:
 			check(Catalog.Econ.data.buildings.has(kind),"bad beneficiary "+kind)
 		for kind:String in t.get("targets",[]):
 			check(Catalog.Econ.data.buildings.has(kind),id+" invalid workplace "+kind)
+			if t.has("artBuilding"):check(kind in Catalog.affected(id),"missing workplace link "+id)
 	check(products.size()==Catalog.Market.DATA.data.goods.size() and recipes.size()==Catalog.Market.LINES.size(),"incomplete trading catalogue")
 	for kind:String in catalog.initial:items[kind]=true
 	check(Catalog.for_building("house")==["frame_joints","courtyard_drains","tenement_frames"],"housing preview leaked or missing topic")
@@ -109,6 +113,16 @@ func routes()->void:
 		var full:=catalog.filter_ids(0,"timeline","",r)
 		var g:=Layout.layout(DATA.data.techs,full,Catalog.AGE_NAMES,DATA.data.era_ids,rows)
 		check(g.bands.size()==7 and g.positions.size()==DATA.data.techs.size(),"incomplete timeline")
+		var last_price:=0.
+		var column:=-1.
+		var column_max:=0.
+		for key:String in g.positions:
+			var price:=Rules.base_cost(DATA.data.techs[key])
+			if g.positions[key].x!=column:
+				column=g.positions[key].x
+				last_price=column_max
+			check(price>=last_price,"timeline moves back to a cheaper topic at "+key)
+			column_max=maxf(column_max,price)
 		var last:=-1.
 		for band:Dictionary in g.bands:
 			check(band.start>last and band.end>band.start,"age order")
@@ -126,7 +140,7 @@ func routes()->void:
 						clear=false
 						break
 			check(direct and clear,"route crosses card or goes backwards "+edge.from+" "+edge.to)
-	check(all.size()==DATA.data.techs.size() and available==78 and branches.size()==8,"unexpected coverage")
+	check(all.size()==DATA.data.techs.size() and available==159 and branches.size()==8,"unexpected coverage")
 	check(r.known.is_empty() and r.active==null and r.queue.is_empty(),"planning changed game state")
 	for lang in ["en","et"]:
 		TranslationServer.set_locale(lang)
@@ -137,6 +151,64 @@ func routes()->void:
 		for pair in [["mead","mõdu","bronze"],["cotton cloth","puuvillakangas","iron"],["wool cloth","villane kangas","loom_weights"],["tanned hide","pargitud nahk","hide_dressing"],["honey","mesi","stone_tools"]]:
 			check(pair[2] in catalog.filter_ids(0,"",pair[0] if lang=="en" else pair[1],r),"market search "+lang+" "+str(pair))
 	print("INDEX ",all.size()," topics, ",available," playable, ",items.size()," buildings")
+
+func historical_weights()->void:
+	var previous:=0
+	var last_count:=0
+	for age in DATA.data.ageGoals.size():
+		var seen:={}
+		var goal:=int(DATA.data.ageGoals[age])
+		var topics:Array=Rules.age_topics[age]
+		check(goal>previous and topics.size()>goal and topics.size()>last_count,"no room for player choice in age "+str(age))
+		last_count=topics.size()
+		previous=goal
+		for id:String in topics:
+			var t:Dictionary=DATA.data.techs[id]
+			check(t.importance in [1.,2.,3.,4.,5.],"historical rank "+id)
+			seen[t.importance]=true
+			for kind:String in t.get("targets",[])+t.get("buildTargets",[]):
+				if not t.has("turns"):
+					check(Catalog.Build.data.age[kind]<=age,"beneficiary out of period "+id)
+					check(t.has("workBonus") or t.has("buildBonus"),"missing benefit "+id)
+		check(seen.size()==5,"not all ranks used in age "+str(age))
+	for id:String in DATA.data.techs:
+		var t:Dictionary=DATA.data.techs[id].duplicate()
+		var last:=0.
+		for rank in range(1,6):
+			t.importance=rank
+			check(Rules.base_cost(t)>last,"rank has no price effect "+id)
+			last=Rules.base_cost(t)
+	var game:=state()
+	var r:Dictionary=game.research[0]
+	r.known=["copper_smelting","copper_tin","stone_crafts"]
+	check(not Rules.start_research(game,0,"bronze").has("ok"),"old short route bypassed breadth")
+	# Skip rope making, including all its dependants. The bronze route
+	# must be able to return for earlier prerequisites if it needs them.
+	var skipped:=["ropes","archery","nets_traps","hide_dressing","bone_needles","bast_fibre_cordage"]
+	r.known=Rules.age_topics[0].filter(func(key):return key not in skipped)
+	check(Rules.tech_block(r,"bronze").is_empty(),"alternative stone selection rejected")
+	r.known.append("bronze")
+	var steps:=Path.route(game,0,"iron")
+	check(not steps.is_empty() and steps.back()=="iron","a skipped branch blocked a subsequent age")
+	for id:String in steps:
+		check(Rules.tech_block(r,id).is_empty(),"invalid projected choice "+id)
+		r.known.append(id)
+	check(Rules.age_count(r.known,1)==int(DATA.data.ageGoals[1]),"counted transition or older topics")
+	# A knowledgeable city can advance immediately. No time-based gate.
+	game.ages[0]=1
+	r.known.erase("iron")
+	check(AI.find_goal(r,"iron",{})=="iron" and AI.goals(game,0,false).has("iron"),"AI still has a minimum age duration")
+	check(Rules.start_research(game,0,"iron").has("ok"),"ready gate unavailable")
+	r.progress.iron=DATA.data.techs.iron.points*.4
+	r.pointScale=1
+	r.known=["bronze","bronze_crafts","copper_smelting"]
+	Rules.restore_progress(game)
+	Rules.restore_progress(game)
+	check(is_equal_approx(r.progress.iron,Rules.research_cost(game,DATA.data.techs.iron)*.4),"point-scale save migrated more than once")
+	check(Rules.tech_block(r,"iron").is_empty(),"existing era project blocked on load")
+	r.known=["polished_stone_axes","scribal_word_lists","aqueducts"]
+	check(is_equal_approx(Production.productivity(game,0,"lumber"),1.04),"new workshop output")
+	check(is_equal_approx(Effects.building_rate(r.known,{"type":"scriptorium"}),1.05) and is_equal_approx(Effects.building_rate(r.known,{"type":"well"}),1.05),"education and water construction effects")
 
 func queues()->void:
 	var game:=state()
@@ -180,6 +252,80 @@ func queues()->void:
 	Rules.tick_research(game,1.)
 	check(game.ages[0]==1 and r.ageWait==null and vault.wood==0.,"era did not resume")
 
+func discovery_points()->void:
+	var game:=state()
+	var r:Dictionary=game.research[0]
+	var capital:Dictionary=game.cities[0]
+	capital.economy.realms[0].pop=10
+	var village:=capital.duplicate(true)
+	village.economy.realms[0].pop=5
+	var rival:=village.duplicate(true)
+	rival.team=1
+	rival.economy.realms.push_front({})
+	game.cities.append_array([village,rival,{"team":0,"districtOf":1,"economy":capital.economy}])
+	game.research.append(Rules.new_research())
+	check(Rules.science_rate(game,0)==15. and Rules.science_rate(game,1)==5.,"count each team's residents once")
+	var school:={"type":"scriptorium","ready":true,"hp":100.}
+	var library:={"type":"library","ready":true,"hp":100.}
+	var study:={"type":"study","ready":true,"hp":100.}
+	capital.economy.buildings=[study]
+	check(Rules.science_rate(game,0)==17.5,"oral instruction")
+	capital.economy.buildings.append(school)
+	r.known=["writing","literacy"]
+	check(Rules.science_rate(game,0)==25.,"scribal school replaces the hut in one town")
+	capital.districts={"port":{"economy":{"buildings":[library]}}}
+	check(Rules.science_rate(game,0)==35. and Rules.city_science(capital,r.known).total==30.,"school and district library")
+	capital.economy.buildings.append_array([school.duplicate(),library.duplicate(),{"type":"school","ready":true,"hp":1.}])
+	check(Rules.science_rate(game,0)==35. and Rules.city_science(capital).institutions==2,"no duplicate roles")
+	capital.economy.buildings=[]
+	for pair:Array in [["disabled",true],["ready",false],["hp",0.],["virtual",true]]:
+		var old:Variant=library.get(pair[0])
+		library[pair[0]]=pair[1]
+		check(Rules.science_rate(game,0)==15.,"invalid library "+pair[0])
+		library[pair[0]]=old
+	check(Rules.science_rate(game,0)==20.,"library works independently")
+	r.known.append_array(["guided_practice","apprenticeship","scholarly_debate"])
+	check(is_equal_approx(Rules.science_rate(game,0),28.) and Rules.science_rate(game,1)==5.,"national bonus applies only to own cities")
+	for pair:Array in [["study",0],["scriptorium",1],["library",1],["academy",2],["school",3],["university",3],["public_school",5]]:
+		var key:String=pair[0]
+		check(Catalog.Build.data.age[key]==pair[1] and DATA.data.techs[DATA.data.build_tech[key]].age==pair[1],"historical gate "+key)
+	game.ages[0]=2
+	r.known.append("philosophy")
+	check(Catalog.Placement.Availability.building_successor(game,0,"scriptorium")==null,"academy must not prevent a new city building a school")
+
+func timing_and_saves()->void:
+	var game:=state()
+	var r:Dictionary=game.research[0]
+	game.cities[0].economy.realms[0].pop=6
+	r.known=Path.route(game,0,"guided_practice")
+	r.known.pop_back()
+	check(Rules.start_research(game,0,"guided_practice").has("ok") and Rules.queue_research(game,0,"fire_use").has("ok"),"prepare speed boost")
+	r.progress.guided_practice=Rules.research_cost(game,DATA.data.techs.guided_practice)-3.
+	var small:=game.duplicate(true)
+	game.time+=60.
+	Rules.tick_research(game,60.)
+	for step in 60:
+		small.time+=1.
+		Rules.tick_research(small,1.)
+	check(r.active=="fire_use" and is_equal_approx(r.progress.get("fire_use",0.),3.3) and is_equal_approx(r.rate,6.6),"mid-tick discovery changes rate")
+	check(is_equal_approx(small.research[0].progress.get("fire_use",0.),r.progress.get("fire_use",0.)) and is_equal_approx(r.completed[0].time,40.),"timing depends on tick size")
+	for paced:bool in [false,true]:
+		var old:=state()
+		old.tempo="fast"
+		old.strategyPacingV125=paced
+		var legacy:Dictionary=old.research[0]
+		legacy.erase("pointScale")
+		legacy.active="bronze"
+		legacy.ageWait={"id":"bronze","missing":{"wood":5}}
+		for key:String in ["bronze","writing","iron"]:
+			var t:Dictionary=DATA.data.techs[key]
+			legacy.progress[key]=t.turns*7.*(GrowthBalance.knowledge_cost_factor(int(t.age)) if paced else 1.)*(1. if key=="bronze" else .4)
+		Rules.restore_progress(old)
+		Rules.restore_progress(old)
+		check(legacy.ageWait.id=="bronze" and legacy.active=="bronze","lost payment on load")
+		for key:String in legacy.progress:
+			check(is_equal_approx(legacy.progress[key]/Rules.research_cost(old,DATA.data.techs[key]),1. if key=="bronze" else .4),"legacy progress changed "+key)
+
 func bonuses()->void:
 	var game:=state()
 	var r:Dictionary=game.research[0]
@@ -222,16 +368,19 @@ func rivals()->void:
 		var r:Dictionary=game.research[1]
 		for kind in ["tailor","house","story_circle","market","mason","weaver","vegetable_garden"]:
 			city.economy.buildings.append({"type":kind,"assigned":1,"ready":true,"hp":1.})
-		for step in 90:
+		for step in 170:
 			game.time+=10000.
 			var topic=AI.plan(game,1,seed_id==2)
 			if topic==null:break
 			Rules.tick_research(game,3000.)
-		check(r.known.size()==78 and game.ages[1]==2 and game.research[0].known.is_empty(),"AI missed playable topics "+str(seed_id)+" learned "+str(r.known.size()))
+		check(r.known.size()==159 and game.ages[1]==2 and game.research[0].known.is_empty(),"AI missed playable topics "+str(seed_id)+" learned "+str(r.known.size()))
 
 func _initialize()->void:
 	routes()
+	historical_weights()
 	queues()
+	discovery_points()
+	timing_and_saves()
 	bonuses()
 	rivals()
 	print("RESEARCH_TREE ",count," checks · ",failed," failures")

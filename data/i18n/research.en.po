@@ -285,7 +285,7 @@ msgstr "Writing"
 
 msgctxt "Research"
 msgid "Kirjutuskoda"
-msgstr "Scriptorium"
+msgstr "Scribal school"
 
 msgctxt "Research"
 msgid "Kivi"
@@ -1385,7 +1385,7 @@ msgstr "Teaching"
 
 msgctxt "Research"
 msgid "Õpikoda"
-msgstr "Study"
+msgstr "Teaching hut"
 
 msgctxt "Research"
 msgid "Üldhariduskool"

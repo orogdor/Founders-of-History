@@ -2,6 +2,7 @@ extends RefCounted
 
 const District=preload("res://scripts/district_context.gd")
 const Economy=preload("res://scripts/economy_rules.gd")
+const RATION:=preload("res://scripts/food_rations.gd").PER_RECOVERY
 const Needs=preload("res://scripts/city_needs.gd")
 
 # Wounded units recover while stationed in a friendly city with food. Fallen
@@ -34,7 +35,7 @@ static func tick(state: Dictionary,dt: float) -> void:
 			var healed:=minf(maximum-float(unit.hp),dt*0.12)
 			unit.hp=float(unit.hp)+healed;unit.healSupply=float(unit.get("healSupply",0))+healed
 			if float(unit.healSupply)>=12:
-				Economy.take_food(stock,1);unit.healSupply=float(unit.healSupply)-12
+				Economy.take_food(stock,RATION);unit.healSupply=float(unit.healSupply)-12
 			break
 
 # The original infirmary adds separate recovery and consumes bread per 12 HP.
@@ -49,7 +50,7 @@ static func tick_infirmaries(state: Dictionary,dt: float) -> void:
 			for unit in state.units:
 				if int(unit.team)!=team or float(unit.get("hp",0))<=0 or unit.get("garrison",false):continue
 				var definition: Dictionary=Economy.DATA.data.troops.get(unit.kind,{})
-				if definition.is_empty() or float(stock.get("bread",0))<1:continue
+				if definition.is_empty() or float(stock.get("bread",0))<RATION:continue
 				var maximum:=float(unit.get("maxHp",definition.get("hp",unit.hp)))
 				if float(unit.hp)>=maximum:continue
 				var present:=false
@@ -59,5 +60,5 @@ static func tick_infirmaries(state: Dictionary,dt: float) -> void:
 				var gained:=minf(maximum-float(unit.hp),dt*0.25*workers)
 				unit.hp=float(unit.hp)+gained;unit.medievalHealSupply=float(unit.get("medievalHealSupply",0))+gained
 				if float(unit.medievalHealSupply)>=12:
-					var meals:=mini(floori(float(unit.medievalHealSupply)/12),floori(float(stock.bread)))
-					stock.bread=float(stock.bread)-meals;unit.medievalHealSupply=float(unit.medievalHealSupply)-12*meals
+					var meals:=mini(floori(float(unit.medievalHealSupply)/12),floori(float(stock.bread)/RATION))
+					stock.bread=float(stock.bread)-meals*RATION;unit.medievalHealSupply=float(unit.medievalHealSupply)-12*meals

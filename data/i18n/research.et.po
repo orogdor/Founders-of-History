@@ -3,17 +3,17 @@ msgstr ""
 "Language: et\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 
-msgid "%.1f research/min"
-msgstr "%.1f teadust/min"
+msgid "%.1f points/min"
+msgstr "%.1f punkti/min"
 
 msgid "%.1f short"
 msgstr "puudu %.1f"
 
-msgid "%d/%d done  ·  %d%%"
-msgstr "Uuritud %d/%d  ·  %d%%"
+msgid "%d/%d done  ·  Zoom %d%%"
+msgstr "Uuritud %d/%d  ·  Suum %d%%"
 
 msgid "+%d%% national research"
-msgstr "+%d%% teadust kogu riigis"
+msgstr "+%d%% avastuspunkte kogu riigis"
 
 msgid "+%d%% production · %s"
 msgstr "+%d%% toodangut · %s"
@@ -348,7 +348,7 @@ msgstr "Paleekrohv"
 msgid "Path"
 msgstr "Uurimistee"
 
-msgid "Path · %.1f research left"
+msgid "Path · %.1f points left"
 msgstr "Uurimistee · puudu %.1f punkti"
 
 msgid "Pause"
@@ -402,8 +402,8 @@ msgstr "Järjekorras"
 msgid "Queued #%d"
 msgstr "Järjekorras %d"
 
-msgid "RESEARCH QUEUE"
-msgstr "UURIMISJÄRJEKORD"
+msgid "DISCOVERY RATE"
+msgstr "AVASTUSKIIRUS"
 
 msgid "Rail Freight Management"
 msgstr "Kaubarongide korraldus"
@@ -662,3 +662,1368 @@ msgstr "Raja linn siia"
 
 msgid "Open settler map"
 msgstr "Ava asuniku kaart"
+
+msgid "City"
+msgstr "Linn"
+
+msgid "Kirjutuskoda"
+msgstr "Kirjutajate kool"
+
+msgid "Guided practice"
+msgstr "Meistri käe all harjutamine"
+
+msgid "Apprenticeship"
+msgstr "Õpipoisid"
+
+msgid "Scholarly debate"
+msgstr "Õpetlaste väitlus"
+
+msgid "Experienced toolmakers teach by demonstration and repeated practice."
+msgstr "Kogenud tööriistameistrid näitavad töövõtteid ette ja õppijad harjutavad neid."
+
+msgid "Apprentices learn a craft in a master’s workshop and pass it on to new hands."
+msgstr "Õpipoisid õpivad meistri töökojas ameti selgeks ja annavad oskused edasi."
+
+msgid "Teachers and students compare written accounts and challenge one another’s arguments."
+msgstr "Õpetajad ja õpilased võrdlevad kirjalikke allikaid ja arutavad üksteise väiteid."
+
+msgid "Train scribes to keep accounts and teach writing on clay tablets."
+msgstr "Kirjutajate koolis õpetatakse arvepidamist ja savitahvlitele kirjutamist."
+
+msgid "Collect, copy and consult texts in a tablet library."
+msgstr "Raamatukogus kogutakse, kopeeritakse ja uuritakse savitahvlitele kirjutatud tekste."
+
+msgid "A place for practical instruction and oral teaching."
+msgstr "Õpikojas antakse teadmisi edasi suuliselt ja töö käigus."
+
+msgid "Town schools and universities."
+msgstr "Linnakoolid ja ülikoolid."
+
+msgid "Local library"
+msgstr "Kohalik raamatukogu"
+
+msgid "Local discovery points ×%s"
+msgstr "Linna avastuspunktid ×%s"
+
+msgid "Each resident contributes 1 point per minute."
+msgstr "Iga elanik annab 1 punkti minutis."
+
+msgid "National discoveries ×%s"
+msgstr "Riigi avastuste kordaja ×%s"
+
+msgid "Discovery points per minute"
+msgstr "Avastuspunktid minutis"
+
+msgid "%.1f discovery points per minute"
+msgstr "%.1f avastuspunkti minutis"
+
+msgid "%.1f / %.1f discovery points"
+msgstr "%.1f / %.1f avastuspunkti"
+
+msgid "At the current rate · %s"
+msgstr "Praeguse kiirusega · %s"
+
+msgid "Only the strongest building of each kind of education counts in a city."
+msgstr "Sama ülesandega õppehoonetest läheb linnas arvesse ainult tugevaim."
+
+msgid "Food smoking"
+msgstr "Toidu suitsutamine"
+
+msgid "Clay levigation"
+msgstr "Savi setitamine"
+
+msgid "Polished stone axes"
+msgstr "Lihvitud kivikirved"
+
+msgid "Bone needles"
+msgstr "Luust õmblusnõelad"
+
+msgid "Digging sticks"
+msgstr "Kaevamiskepid"
+
+msgid "Hafted adzes"
+msgstr "Varrega tahumiskirved"
+
+msgid "Wattle and daub"
+msgstr "Savikrohviga vitspunutis"
+
+msgid "Dugout canoes"
+msgstr "Ühepuulootsikud"
+
+msgid "Pit granaries"
+msgstr "Viljaaugud"
+
+msgid "Bast fibre cordage"
+msgstr "Niinenöörid"
+
+msgid "Pottery wheel"
+msgstr "Pottsepakeder"
+
+msgid "Reusable moulds"
+msgstr "Korduskasutatavad valuvormid"
+
+msgid "Ore washing"
+msgstr "Maagi pesemine"
+
+msgid "Toothed saws"
+msgstr "Hammastatud saed"
+
+msgid "Cylinder seals"
+msgstr "Silinderpitsatid"
+
+msgid "Standard weights"
+msgstr "Ühtsed kaaluvihid"
+
+msgid "Sewn plank boats"
+msgstr "Õmmeldud plankpaadid"
+
+msgid "Spoked wheels"
+msgstr "Kodarrattad"
+
+msgid "Lined wells"
+msgstr "Vooderdatud kaevud"
+
+msgid "Brick vaults"
+msgstr "Tellisvõlvid"
+
+msgid "Ard ploughs"
+msgstr "Konksadrad"
+
+msgid "Saddle querns"
+msgstr "Käsikivid"
+
+msgid "Clay bread ovens"
+msgstr "Savist leivaahjud"
+
+msgid "Water lifting levers"
+msgstr "Veevinnad"
+
+msgid "Sealed storage jars"
+msgstr "Suletavad säilitusnõud"
+
+msgid "Flax retting"
+msgstr "Lina leotamine"
+
+msgid "Warp weighted looms"
+msgstr "Püstteljed"
+
+msgid "Vegetable tanning"
+msgstr "Parkimine taimsete ainetega"
+
+msgid "Scribal word lists"
+msgstr "Kirjutajate sõnaloendid"
+
+msgid "Lunisolar calendars"
+msgstr "Kuu ja päikese kalender"
+
+msgid "Kiln draught control"
+msgstr "Põletusahju tõmbe reguleerimine"
+
+msgid "Clay delivery receipts"
+msgstr "Kaubakviitungid savitahvlitel"
+
+msgid "Socketed chisels"
+msgstr "Putkega peitlid"
+
+msgid "Sunken garden beds"
+msgstr "Süvistatud peenrad"
+
+msgid "Archive catalogues"
+msgstr "Arhiivinimistud"
+
+msgid "Flagstone floors"
+msgstr "Paekivipõrandad"
+
+msgid "Bloomery furnaces"
+msgstr "Šahtahjud"
+
+msgid "Charcoal clamps"
+msgstr "Söemiilid"
+
+msgid "Foot bellows"
+msgstr "Jalgõõtsad"
+
+msgid "Iron felling axes"
+msgstr "Rauast raiekirved"
+
+msgid "Frame saws"
+msgstr "Raamsaed"
+
+msgid "Stone lifting tongs"
+msgstr "Kivitõstetangid"
+
+msgid "Gem cutting"
+msgstr "Vääriskivide lihvimine"
+
+msgid "Filigree"
+msgstr "Filigraantöö"
+
+msgid "Stone arch bridges"
+msgstr "Kivist kaarsillad"
+
+msgid "Terracotta pipes"
+msgstr "Keraamilised veetorud"
+
+msgid "Aqueducts"
+msgstr "Akveduktid"
+
+msgid "Lime mortar"
+msgstr "Lubimört"
+
+msgid "Hydraulic concrete"
+msgstr "Vee all kivistuv betoon"
+
+msgid "Paved courtyards"
+msgstr "Sillutatud siseõued"
+
+msgid "Roof tiles"
+msgstr "Katusekivid"
+
+msgid "Coin minting"
+msgstr "Müntide vermimine"
+
+msgid "Money changing"
+msgstr "Rahavahetus"
+
+msgid "Relay stations"
+msgstr "Teatejaamad"
+
+msgid "Harbour beacons"
+msgstr "Sadama tuletornid"
+
+msgid "Mortise joined hulls"
+msgstr "Tappliidetega laevakered"
+
+msgid "Amphora stamps"
+msgstr "Amforate templid"
+
+msgid "Street food counters"
+msgstr "Tänavaäärsed toiduletid"
+
+msgid "Geared millstones"
+msgstr "Hammasülekandega veskikivid"
+
+msgid "Rotary querns"
+msgstr "Pöörlevad käsikivid"
+
+msgid "Flour sieving"
+msgstr "Jahu sõelumine"
+
+msgid "Hay meadows"
+msgstr "Heinamaad"
+
+msgid "Fruit pressing"
+msgstr "Puuviljapressid"
+
+msgid "Water screws"
+msgstr "Veekruvid"
+
+msgid "Mordant dyeing"
+msgstr "Peitsvärvimine"
+
+msgid "Twill weaving"
+msgstr "Toimne kude"
+
+msgid "Cloth fulling"
+msgstr "Kanga vanutamine"
+
+msgid "Papyrus scroll collections"
+msgstr "Papüürusrullide kogud"
+
+msgid "Alphabetic writing"
+msgstr "Tähestikuline kiri"
+
+msgid "Formal logic"
+msgstr "Formaalne loogika"
+
+msgid "Deductive geometry"
+msgstr "Deduktiivne geomeetria"
+
+msgid "Public rhetoric"
+msgstr "Avalik kõnekunst"
+
+msgid "Iron rock drills"
+msgstr "Rauast kivipuurid"
+
+msgid "Vaulted market halls"
+msgstr "Võlvitud turuhooned"
+
+msgid "Parchment codices"
+msgstr "Pärgamentkoodeksid"
+
+msgid "Coin assay"
+msgstr "Müntide proovimine"
+
+msgid "Lifting pulleys"
+msgstr "Tõsteplokid"
+
+msgid "Grain bolting"
+msgstr "Kliide eraldamine"
+
+msgid "Journeyman training"
+msgstr "Sellide väljaõpe"
+
+msgid "Water powered saws"
+msgstr "Vesisaed"
+
+msgid "Water powered bellows"
+msgstr "Veejõul lõõtsad"
+
+msgid "Blast furnaces"
+msgstr "Kõrgahjud"
+
+msgid "Finery forges"
+msgstr "Rauapuhastusahjud"
+
+msgid "Trip hammers"
+msgstr "Vasaraveskid"
+
+msgid "Mine ventilation shafts"
+msgstr "Kaevanduste õhušahtid"
+
+msgid "Bucket chains"
+msgstr "Koppketid"
+
+msgid "Glazed earthenware"
+msgstr "Glasuuritud savinõud"
+
+msgid "Treadle lathes"
+msgstr "Pedaaliga treipingid"
+
+msgid "Rib vaults"
+msgstr "Roided ristvõlvides"
+
+msgid "Flying buttresses"
+msgstr "Tugikaared"
+
+msgid "Pointed arches"
+msgstr "Teravkaared"
+
+msgid "Treadwheel cranes"
+msgstr "Tallasrattaga kraanad"
+
+msgid "Slate roofing"
+msgstr "Kiltkivikatused"
+
+msgid "Town conduits"
+msgstr "Linna veekanalid"
+
+msgid "Free boroughs"
+msgstr "Vabalinnad"
+
+msgid "Apothecaries"
+msgstr "Apteegid"
+
+msgid "Quarantine houses"
+msgstr "Karantiinimajad"
+
+msgid "Magnetic compass"
+msgstr "Magnetkompass"
+
+msgid "Portolan charts"
+msgstr "Portolaankaardid"
+
+msgid "Sternpost rudders"
+msgstr "Ahtritääri tüürid"
+
+msgid "Staple ports"
+msgstr "Laokohustusega sadamad"
+
+msgid "Bills of exchange"
+msgstr "Vekslid"
+
+msgid "Chartered fairs"
+msgstr "Laadaõigused"
+
+msgid "Double entry bookkeeping"
+msgstr "Kahekordne kirjendamine"
+
+msgid "Toll bridges"
+msgstr "Tollisillad"
+
+msgid "Monastic cheesemaking"
+msgstr "Kloostrite juustutegu"
+
+msgid "Horse collars"
+msgstr "Rangid"
+
+msgid "Ridge and furrow"
+msgstr "Kõrgpeenrad ja vaod"
+
+msgid "Fallow grazing"
+msgstr "Kesakarjatamine"
+
+msgid "Grafted fruit nurseries"
+msgstr "Poogitud viljapuude puukoolid"
+
+msgid "Millpond sluices"
+msgstr "Veskitiigi lüüsid"
+
+msgid "Rotating mill caps"
+msgstr "Pööratavad veskikübarad"
+
+msgid "Spinning wheels"
+msgstr "Vokid"
+
+msgid "Fulling mills"
+msgstr "Vanumisveskid"
+
+msgid "Drawlooms"
+msgstr "Mustriteljed"
+
+msgid "Woad vats"
+msgstr "Sinerõika värvitõrred"
+
+msgid "Paper mills"
+msgstr "Paberiveskid"
+
+msgid "Positional numerals"
+msgstr "Kümnendkohasüsteem"
+
+msgid "Scholastic disputation"
+msgstr "Skolastiline dispuut"
+
+msgid "Mechanical clocks"
+msgstr "Mehaanilised kellad"
+
+msgid "Reading spectacles"
+msgstr "Lugemisprillid"
+
+msgid "Cofferdams"
+msgstr "Sulundtammid"
+
+msgid "Market squares"
+msgstr "Turuplatsid"
+
+msgid "Stone cooling rooms"
+msgstr "Kivist jahutuskambrid"
+
+msgid "Maritime insurance"
+msgstr "Merekindlustus"
+
+msgid "Chained libraries"
+msgstr "Kettidega raamatukogud"
+
+msgid "Wool carding combs"
+msgstr "Villakraasid"
+
+msgid "Heliocentric models"
+msgstr "Heliotsentrilised mudelid"
+
+msgid "Refracting telescopes"
+msgstr "Läätsedega teleskoobid"
+
+msgid "Reflecting telescopes"
+msgstr "Peegelteleskoobid"
+
+msgid "Planetary orbits"
+msgstr "Planeetide orbiidid"
+
+msgid "Gregorian calendar"
+msgstr "Gregoriuse kalender"
+
+msgid "Scientific societies"
+msgstr "Teadusseltsid"
+
+msgid "Compound microscopes"
+msgstr "Liitmikroskoobid"
+
+msgid "Mercury barometers"
+msgstr "Elavhõbebaromeetrid"
+
+msgid "Graduated thermometers"
+msgstr "Skaalaga termomeetrid"
+
+msgid "Classical mechanics"
+msgstr "Klassikaline mehaanika"
+
+msgid "Differential calculus"
+msgstr "Diferentsiaalarvutus"
+
+msgid "Symbolic algebra"
+msgstr "Sümbolalgebra"
+
+msgid "Logarithm tables"
+msgstr "Logaritmitabelid"
+
+msgid "Movable metal type"
+msgstr "Vahetatavad metalltähed"
+
+msgid "Woodcut illustrations"
+msgstr "Puulõiketrükk"
+
+msgid "Copperplate engraving"
+msgstr "Vasegravüür"
+
+msgid "Marbled endpapers"
+msgstr "Marmoreeritud eeslehed"
+
+msgid "Vernacular textbooks"
+msgstr "Emakeelsed õpikud"
+
+msgid "Printed bibliographies"
+msgstr "Trükitud bibliograafiad"
+
+msgid "Periodical newspapers"
+msgstr "Korrapärased ajalehed"
+
+msgid "Pendulum clocks"
+msgstr "Pendelkellad"
+
+msgid "Humanist education"
+msgstr "Humanistlik haridus"
+
+msgid "Anatomical theatres"
+msgstr "Anatoomiateatrid"
+
+msgid "Blood circulation"
+msgstr "Vereringe avastamine"
+
+msgid "Standard pharmacopoeias"
+msgstr "Ühtsed ravimiraamatud"
+
+msgid "Perspective drawing"
+msgstr "Perspektiivjoonistus"
+
+msgid "Architectural treatises"
+msgstr "Arhitektuurikäsiraamatud"
+
+msgid "Double shell domes"
+msgstr "Kahekihilised kuplid"
+
+msgid "Pumped water mains"
+msgstr "Pumbaga veemagistraalid"
+
+msgid "Street paving codes"
+msgstr "Tänavasillutise eeskirjad"
+
+msgid "Fire ordinances"
+msgstr "Tuleohutuseeskirjad"
+
+msgid "Public clock towers"
+msgstr "Avalikud kellatornid"
+
+msgid "Glazed roof tiles"
+msgstr "Glasuuritud katusekivid"
+
+msgid "Caravel rigging"
+msgstr "Karavellide taglas"
+
+msgid "Ocean cargo fleets"
+msgstr "Ookeani kaubalaevastik"
+
+msgid "Mariners astrolabe"
+msgstr "Meremehe astrolaab"
+
+msgid "Mercator projection"
+msgstr "Mercatori projektsioon"
+
+msgid "Triangulated surveys"
+msgstr "Kolmnurkmõõdistus"
+
+msgid "Printed atlases"
+msgstr "Trükitud atlased"
+
+msgid "Postal relays"
+msgstr "Postijaamad"
+
+msgid "Clearing banks"
+msgstr "Arvelduspangad"
+
+msgid "Joint stock companies"
+msgstr "Aktsiaseltsid"
+
+msgid "Stock exchanges"
+msgstr "Väärtpaberibörsid"
+
+msgid "Marine risk tables"
+msgstr "Meresõidu riskitabelid"
+
+msgid "Bonded warehouses"
+msgstr "Tollilaod"
+
+msgid "Canal locks"
+msgstr "Kanalilüüsid"
+
+msgid "Dry docks"
+msgstr "Kuivdokid"
+
+msgid "Printed ledgers"
+msgstr "Trükitud pearaamatud"
+
+msgid "Cast iron moulding"
+msgstr "Malmivalu"
+
+msgid "Screw cutting lathes"
+msgstr "Keermestamispingid"
+
+msgid "Crank driven sawmills"
+msgstr "Väntajamiga saeveskid"
+
+msgid "Spring driven clocks"
+msgstr "Vedrukellad"
+
+msgid "Mine drainage galleries"
+msgstr "Kaevanduste kuivenduskäigud"
+
+msgid "Precious metal refining"
+msgstr "Väärismetallide puhastamine"
+
+msgid "Hard paste porcelain"
+msgstr "Kõvaportselan"
+
+msgid "Alcohol extraction"
+msgstr "Alkoholiga eraldamine"
+
+msgid "Precision punches"
+msgstr "Täppstantsid"
+
+msgid "Belt drives"
+msgstr "Rihmajamid"
+
+msgid "Faceted gem polishing"
+msgstr "Tahulihv"
+
+msgid "Drainage windmills"
+msgstr "Kuivendustuulikud"
+
+msgid "Fodder legumes"
+msgstr "Söödaks kasvatatavad liblikõielised"
+
+msgid "Transoceanic crop exchange"
+msgstr "Mandritevaheline taimevahetus"
+
+msgid "Controlled flood meadows"
+msgstr "Reguleeritavad luhad"
+
+msgid "Seed drills"
+msgstr "Reaskülvikud"
+
+msgid "Selective livestock breeding"
+msgstr "Kariloomade tõuaretus"
+
+msgid "Glass cloches"
+msgstr "Klaasist kasvukuplid"
+
+msgid "Botanical gardens"
+msgstr "Botaanikaaiad"
+
+msgid "Flyer spinning wheels"
+msgstr "Tiibvokid"
+
+msgid "Patterned velvet"
+msgstr "Mustriline samet"
+
+msgid "Indigo dye works"
+msgstr "Indigoga värvimine"
+
+msgid "Coke smelting"
+msgstr "Koksisulatus"
+
+msgid "Puddling process"
+msgstr "Pudeldusmenetlus"
+
+msgid "Bessemer process"
+msgstr "Bessemeri menetlus"
+
+msgid "Open hearth furnaces"
+msgstr "Martäänahjud"
+
+msgid "Rolling mills"
+msgstr "Valtsimistehased"
+
+msgid "Tool steels"
+msgstr "Tööriistaterased"
+
+msgid "Gauge blocks"
+msgstr "Mõõteklotsid"
+
+msgid "Interchangeable parts"
+msgstr "Vahetatavad detailid"
+
+msgid "Universal milling machines"
+msgstr "Universaalfreespingid"
+
+msgid "High pressure steam"
+msgstr "Kõrgsurveaur"
+
+msgid "Centrifugal governors"
+msgstr "Tsentrifugaalregulaatorid"
+
+msgid "Steam turbines"
+msgstr "Auruturbiinid"
+
+msgid "Steam sawmills"
+msgstr "Aurusaeveskid"
+
+msgid "Steam winding engines"
+msgstr "Auru jõul kaevandustõstukid"
+
+msgid "Cornish pumping engines"
+msgstr "Cornwalli aurupumbad"
+
+msgid "Mechanised crushing"
+msgstr "Mehaaniline kivipurustus"
+
+msgid "Mine safety lamps"
+msgstr "Kaevurite ohutuslambid"
+
+msgid "Coke byproduct ovens"
+msgstr "Kõrvalsaadustega koksiahjud"
+
+msgid "Rotary drilling"
+msgstr "Pöördpuurimine"
+
+msgid "Fractional distillation"
+msgstr "Fraktsioneeriv destilleerimine"
+
+msgid "Mineral lubricants"
+msgstr "Mineraalsed määrdeained"
+
+msgid "Electric motors"
+msgstr "Elektrimootorid"
+
+msgid "Dynamos"
+msgstr "Dünamod"
+
+msgid "Alternating current"
+msgstr "Vahelduvvool"
+
+msgid "Hydroelectric stations"
+msgstr "Hüdroelektrijaamad"
+
+msgid "Electric arc welding"
+msgstr "Elektrikaarkeevitus"
+
+msgid "Electroplating"
+msgstr "Galvaaniline katmine"
+
+msgid "Rotary kilns"
+msgstr "Pöördahjud"
+
+msgid "Portland cement"
+msgstr "Portlandtsement"
+
+msgid "Reinforced concrete"
+msgstr "Raudbetoon"
+
+msgid "Steel frame buildings"
+msgstr "Terassõrestikhooned"
+
+msgid "Safety lifts"
+msgstr "Turvatõstukid"
+
+msgid "Municipal filtration"
+msgstr "Linna joogivee filtreerimine"
+
+msgid "Integrated sewers"
+msgstr "Ühtne kanalisatsioon"
+
+msgid "District heating"
+msgstr "Kaugküte"
+
+msgid "Gas street lighting"
+msgstr "Tänavate gaasivalgustus"
+
+msgid "Electric lighting"
+msgstr "Elektrivalgustus"
+
+msgid "Germ theory"
+msgstr "Haiguste mikroobiteooria"
+
+msgid "Antiseptic care"
+msgstr "Antiseptiline ravi"
+
+msgid "Sterilisation"
+msgstr "Steriliseerimine"
+
+msgid "Surgical anaesthesia"
+msgstr "Kirurgiline narkoos"
+
+msgid "Vaccination campaigns"
+msgstr "Vaktsineerimiskampaaniad"
+
+msgid "Hospital ventilation"
+msgstr "Haiglate ventilatsioon"
+
+msgid "Electric telegraph"
+msgstr "Elektritelegraaf"
+
+msgid "Telephone exchanges"
+msgstr "Telefonikeskjaamad"
+
+msgid "Railway timetables"
+msgstr "Raudtee sõiduplaanid"
+
+msgid "Standard gauge"
+msgstr "Ühtne rööpmelaius"
+
+msgid "Block signalling"
+msgstr "Plokksignalisatsioon"
+
+msgid "Steamships"
+msgstr "Aurulaevad"
+
+msgid "Regular liner service"
+msgstr "Regulaarne laevaliin"
+
+msgid "Steel ship hulls"
+msgstr "Terasest laevakered"
+
+msgid "Postage stamps"
+msgstr "Postmargid"
+
+msgid "Refrigerated transport"
+msgstr "Külmvedu"
+
+msgid "Steam dredging"
+msgstr "Aurusüvendajad"
+
+msgid "Marine chronometers"
+msgstr "Merekronomeetrid"
+
+msgid "Savings banks"
+msgstr "Hoiupangad"
+
+msgid "Compulsory schooling"
+msgstr "Koolikohustus"
+
+msgid "Teacher seminaries"
+msgstr "Õpetajate seminarid"
+
+msgid "Research seminars"
+msgstr "Uurimisseminarid"
+
+msgid "Technical drawing standards"
+msgstr "Tehnilise joonestamise normid"
+
+msgid "Steam presses"
+msgstr "Aurutrükipressid"
+
+msgid "Rotary printing presses"
+msgstr "Rotatsioontrükimasinad"
+
+msgid "Lithography"
+msgstr "Litograafia"
+
+msgid "Photography"
+msgstr "Fotograafia"
+
+msgid "Public lending libraries"
+msgstr "Avalikud laenuraamatukogud"
+
+msgid "Thermodynamics"
+msgstr "Termodünaamika"
+
+msgid "Periodic table"
+msgstr "Perioodilisustabel"
+
+msgid "Synced time signals"
+msgstr "Ühtsed ajasignaalid"
+
+msgid "Threshing machines"
+msgstr "Rehepeksumasinad"
+
+msgid "Food canning"
+msgstr "Konservimine"
+
+msgid "Milk pasteurisation"
+msgstr "Piima pastöriseerimine"
+
+msgid "Roller milling"
+msgstr "Valtsjahvatus"
+
+msgid "Spinning jenny"
+msgstr "Mitmevärtnaline ketrusmasin"
+
+msgid "Power looms"
+msgstr "Mehaanilised kangasteljed"
+
+msgid "Jacquard looms"
+msgstr "Žakaarteljed"
+
+msgid "Sewing machines"
+msgstr "Õmblusmasinad"
+
+msgid "Synthetic dyes"
+msgstr "Sünteetilised värvained"
+
+msgid "Chrome tanning"
+msgstr "Kroomparkimine"
+
+msgid "Moving assembly lines"
+msgstr "Liikuvad koosteliinid"
+
+msgid "Stainless steel"
+msgstr "Roostevaba teras"
+
+msgid "Electric arc furnaces"
+msgstr "Elektrikaarahjud"
+
+msgid "Oxygen steelmaking"
+msgstr "Hapnikukonverterid"
+
+msgid "Continuous casting"
+msgstr "Pidevvalu"
+
+msgid "Light metal alloys"
+msgstr "Kergmetallisulamid"
+
+msgid "Spot welding"
+msgstr "Punktkeevitus"
+
+msgid "Statistical quality control"
+msgstr "Statistiline kvaliteedikontroll"
+
+msgid "Transistors"
+msgstr "Transistorid"
+
+msgid "Integrated circuits"
+msgstr "Integraallülitused"
+
+msgid "Microprocessors"
+msgstr "Mikroprotsessorid"
+
+msgid "Printed circuit boards"
+msgstr "Trükkplaadid"
+
+msgid "Numerical control"
+msgstr "Arvjuhtimine"
+
+msgid "Industrial robots"
+msgstr "Tööstusrobotid"
+
+msgid "Computer aided design"
+msgstr "Raaltoetusega projekteerimine"
+
+msgid "Additive manufacturing"
+msgstr "Kihtlisandtootmine"
+
+msgid "Optical timber grading"
+msgstr "Puidu optiline sortimine"
+
+msgid "Automated inspection"
+msgstr "Automaatne kvaliteedikontroll"
+
+msgid "Catalytic cracking"
+msgstr "Katalüütiline krakkimine"
+
+msgid "Fuel desulphurisation"
+msgstr "Kütuse väävlitustamine"
+
+msgid "Synthetic polymers"
+msgstr "Sünteetilised polümeerid"
+
+msgid "Seismic prospecting"
+msgstr "Seismiline maavarauuring"
+
+msgid "Directional drilling"
+msgstr "Suunatud puurimine"
+
+msgid "Electric excavators"
+msgstr "Elektriekskavaatorid"
+
+msgid "Conveyor haulage"
+msgstr "Konveiervedu"
+
+msgid "Optical ore sorting"
+msgstr "Maagi optiline sortimine"
+
+msgid "Prestressed concrete"
+msgstr "Eelpingestatud betoon"
+
+msgid "Prefabricated panels"
+msgstr "Monteeritavad seinapaneelid"
+
+msgid "Utility scale wind power"
+msgstr "Tuuleelektrijaamad"
+
+msgid "Photovoltaic cells"
+msgstr "Päikesepatareid"
+
+msgid "Combined cycle power"
+msgstr "Kombineeritud tsükliga elektrijaamad"
+
+msgid "Pumped storage"
+msgstr "Pumphüdroakumulatsioon"
+
+msgid "Rechargeable lithium cells"
+msgstr "Taaslaetavad liitiumakud"
+
+msgid "Smart metering"
+msgstr "Kauglugemine"
+
+msgid "Industrial heat recovery"
+msgstr "Tööstuslik soojustagastus"
+
+msgid "Motor freight"
+msgstr "Autokaubavedu"
+
+msgid "Motorway networks"
+msgstr "Kiirteevõrk"
+
+msgid "Electric railways"
+msgstr "Elektriraudtee"
+
+msgid "High speed rail"
+msgstr "Kiirraudtee"
+
+msgid "Intermodal containers"
+msgstr "Ühtsed kaubakonteinerid"
+
+msgid "Container terminals"
+msgstr "Konteineriterminalid"
+
+msgid "Pallet handling"
+msgstr "Kaubaaluste käitlus"
+
+msgid "Barcode scanning"
+msgstr "Vöötkoodide lugemine"
+
+msgid "Electronic data interchange"
+msgstr "Elektrooniline andmevahetus"
+
+msgid "Electronic payments"
+msgstr "Elektroonilised maksed"
+
+msgid "Online marketplaces"
+msgstr "Veebiturud"
+
+msgid "Air mail"
+msgstr "Lennupost"
+
+msgid "Jet propulsion"
+msgstr "Reaktiivajam"
+
+msgid "Air freight terminals"
+msgstr "Lennukaubaterminalid"
+
+msgid "Radio navigation"
+msgstr "Raadionavigatsioon"
+
+msgid "Satellite navigation"
+msgstr "Satelliitnavigatsioon"
+
+msgid "Dynamic route planning"
+msgstr "Dünaamiline marsruudivalik"
+
+msgid "Refrigerated lorries"
+msgstr "Külmikveokid"
+
+msgid "Radio broadcasting"
+msgstr "Raadioringhääling"
+
+msgid "Educational television"
+msgstr "Õppetelevisioon"
+
+msgid "Radio astronomy"
+msgstr "Raadioastronoomia"
+
+msgid "Quantum mechanics"
+msgstr "Kvantmehaanika"
+
+msgid "Relativity"
+msgstr "Relatiivsusteooria"
+
+msgid "Electron microscopy"
+msgstr "Elektronmikroskoopia"
+
+msgid "Space telescopes"
+msgstr "Kosmoseteleskoobid"
+
+msgid "Laser spectroscopy"
+msgstr "Laserspektroskoopia"
+
+msgid "Digital instruments"
+msgstr "Digitaalsed mõõteriistad"
+
+msgid "Computer networks"
+msgstr "Arvutivõrgud"
+
+msgid "World Wide Web"
+msgstr "Veeb"
+
+msgid "Digital archives"
+msgstr "Digiarhiivid"
+
+msgid "Personal computers"
+msgstr "Personaalarvutid"
+
+msgid "Remote learning"
+msgstr "Kaugõpe"
+
+msgid "Numerical simulation"
+msgstr "Arvuline simulatsioon"
+
+msgid "Satellite mapping"
+msgstr "Satelliitkaardistus"
+
+msgid "Open access journals"
+msgstr "Avatud teadusajakirjad"
+
+msgid "Digital typesetting"
+msgstr "Digitaalne küljendus"
+
+msgid "Linked library catalogues"
+msgstr "Ühendatud raamatukogukataloogid"
+
+msgid "Cooperative education"
+msgstr "Töökohapõhine õpe"
+
+msgid "Portable sound recording"
+msgstr "Kaasaskantav helisalvestus"
+
+msgid "Water chlorination"
+msgstr "Joogivee kloorimine"
+
+msgid "Wastewater treatment"
+msgstr "Reoveepuhastus"
+
+msgid "Air conditioning"
+msgstr "Kliimaseadmed"
+
+msgid "Heat pumps"
+msgstr "Soojuspumbad"
+
+msgid "Building insulation"
+msgstr "Hoonete soojustamine"
+
+msgid "Diagnostic imaging"
+msgstr "Meditsiiniline piltdiagnostika"
+
+msgid "Antibiotic therapy"
+msgstr "Antibiootikumravi"
+
+msgid "Childhood immunisation"
+msgstr "Laste immuniseerimine"
+
+msgid "Ultrasound imaging"
+msgstr "Ultraheliuuringud"
+
+msgid "Geographic information systems"
+msgstr "Geoinfosüsteemid"
+
+msgid "Urban rapid transit"
+msgstr "Linna kiirtransport"
+
+msgid "Traffic signals"
+msgstr "Valgusfoorid"
+
+msgid "Earthquake resistant design"
+msgstr "Maavärinakindel projekteerimine"
+
+msgid "Tractors"
+msgstr "Traktorid"
+
+msgid "Combine harvesters"
+msgstr "Teraviljakombainid"
+
+msgid "Mechanical milking"
+msgstr "Masinlüps"
+
+msgid "Bulk milk cooling"
+msgstr "Piimajahutid"
+
+msgid "Hybrid seeds"
+msgstr "Hübriidseemned"
+
+msgid "Drip irrigation"
+msgstr "Tilkkastmine"
+
+msgid "Controlled greenhouses"
+msgstr "Juhitava kliimaga kasvuhooned"
+
+msgid "Soil testing"
+msgstr "Mullaanalüüsid"
+
+msgid "Optical fruit grading"
+msgstr "Viljade optiline sortimine"
+
+msgid "Continuous cold chains"
+msgstr "Katkematu külmaahel"
+
+msgid "Synthetic fibres"
+msgstr "Sünteetilised kiud"
+
+msgid "Computerised looms"
+msgstr "Arvutijuhitavad kangasteljed"
+
+msgid "Digital pattern cutting"
+msgstr "Digitaalne lõigete tegemine"
+
+msgid "More discoveries needed in the preceding age · %d"
+msgstr "Eelmisest ajastust on puudu veel %d avastust"
+
+msgid "+%d%% construction speed · %s"
+msgstr "+%d%% ehituskiirust · %s"
+
+msgid "Historical importance · %d/5"
+msgstr "Ajalooline tähtsus · %d/5"
+
+msgid "Local refinement"
+msgstr "Kohalik täiustus"
+
+msgid "Practical improvement"
+msgstr "Praktiline uuendus"
+
+msgid "Major advance"
+msgstr "Oluline edusamm"
+
+msgid "Far-reaching change"
+msgstr "Ulatuslik muutus"
+
+msgid "Historical turning point"
+msgstr "Ajalooline pöördepunkt"
+
+msgid "Age goal"
+msgstr "Ajastu eesmärk"
+
+msgid "Choose any %d discoveries from this age. The transition itself does not count."
+msgstr "Vali sellest ajastust %d avastust. Ajastuvahetus ise arvesse ei lähe."
+
+msgid "Age goal reached"
+msgstr "Ajastu eesmärk täidetud"
+
+msgid "The path suggests one possible selection. You can choose other topics."
+msgstr "Uurimistee pakub ühe võimaliku valiku. Võid uurida ka teisi teemasid."
+
+msgid "Discoveries in %s · %d/%d"
+msgstr "%s · avastusi %d/%d"
+
+msgid "Previous research plan retained"
+msgstr "Varasem uurimisplaan säilib"
+
+msgid "Age goal · %d/%d"
+msgstr "Ajastu eesmärk · %d/%d"
+
+msgid "%d more steps"
+msgstr "veel %d sammu"
+
+msgid "Missing %s"
+msgstr "Puudu %s"
+
+msgid "Finding supplies"
+msgstr "Varude hankimine"
+
+msgid "Check quarry workers and the route to a stone deposit."
+msgstr "Kontrolli, kas kivimurrus on töölisi ja kivini pääseb."
+
+msgid "Staff a lumber camp and supply your sawmill with logs."
+msgstr "Määra metsatöölised ametisse ja vii saeveskisse palke."
+
+msgid "Other edible stocks also count. Keep a reserve for meals."
+msgstr "Arvesse lähevad ka teised toiduvarud. Jäta osa elanike söögiks."
+
+msgid "Buy from local families or order supplies from a trading partner. All your cities contribute."
+msgstr "Osta kohalikelt peredelt või telli kaubanduspartnerilt. Arvesse lähevad kõigi sinu linnade varud."
+
+msgid "Importance %d/5"
+msgstr "Tähtsus %d/5"
+
+msgid "Base %d  ·  Importance %+d"
+msgstr "Baashind %d  ·  Tähtsuse mõju %+d"
+
+msgid "Building materials"
+msgstr "Ehitusmaterjalid"
+
+msgid "Learning"
+msgstr "Õppimine"
+
+msgid "Luxuries"
+msgstr "Luksuskaubad"
+
+msgid "All your cities · %d"
+msgstr "Kõik sinu linnad · %d"
+
+msgid "Treasury"
+msgstr "Riigikassa"
+
+msgid "Settler supplies"
+msgstr "Asuniku varud"
+
+msgid "By city"
+msgstr "Linnade kaupa"
+
+msgid "Meals in city stores"
+msgstr "Toiduvaru portsjonites"
+
+msgid "Meals in homes"
+msgstr "Portsjonid kodudes"
+
+msgid "Luxury foods available to families"
+msgstr "Peredele kättesaadavad luksustoidud"
+
+msgid "Base points"
+msgstr "Baaspunktid"
+
+msgid "Research multiplier"
+msgstr "Avastuste kordaja"
+
+msgid "Residents"
+msgstr "Elanikud"
+
+msgid "In storage"
+msgstr "Laos"
+
+msgid "Cargo"
+msgstr "Last"
+
+msgid "All supplies"
+msgstr "Kõik varud"
+
+msgid "Cities"
+msgstr "Linnad"
+
+msgid "No luxury goods in storage."
+msgstr "Laos pole luksuskaupu."
+
+msgid "Detail map"
+msgstr "Detailkaart"
+
+msgid "World map"
+msgstr "Maailmakaart"
+
+msgid "Water"
+msgstr "Vesi"
+
+msgid "Awaiting materials"
+msgstr "Ootab materjale"
+
+msgid "Research time"
+msgstr "Uurimisaeg"
+
+msgid "Ready to settle"
+msgstr "Raja küla"
+
+msgid "%d steps"
+msgstr "%d sammu"
+
+msgid "Next step"
+msgstr "Järgmine samm"
+
+msgid "/min"
+msgstr "/min"
+
+msgid "Time · %s"
+msgstr "Aeg · %s"
+
+msgid "Path at current rate · %s"
+msgstr "Uurimistee praeguse kiirusega · %s"
+
+msgid "Materials"
+msgstr "Materjalid"
+
+msgid "Fishing village"
+msgstr "Kaluriküla"
+
+msgid "Mining village"
+msgstr "Kaevurite küla"
+
+msgid "Farming village"
+msgstr "Põlluküla"
+
+msgid "Woodland village"
+msgstr "Metsaküla"
+
+msgid "Village"
+msgstr "Küla"

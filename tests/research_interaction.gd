@@ -110,7 +110,18 @@ func run():
 	panel.branch_changed(panel.filter.selected)
 	await settle()
 	await tap(panel.age_buttons[2])
-	check(panel.selected=="iron" and panel.card_buttons.size()==161 and selection_visible(),"jump within timeline")
+	check(panel.selected=="iron" and panel.card_buttons.size()==Screen.DATA.data.techs.size() and selection_visible(),"jump within timeline")
+	check("Ajalooline tähtsus · 5/5" in panel.detail.get_parsed_text() and "Pronksiaeg · avastusi 0/46" in panel.detail.get_parsed_text(),"rank and prior age goal")
+	var iron_card:Button=panel.card_buttons.iron
+	panel.refresh()
+	check(iron_card==panel.card_buttons.iron,"unchanged timeline rebuilt its cards")
+	check("Baashind 205  ·  Tähtsuse mõju +18" in panel.detail.get_parsed_text(),"missing price breakdown")
+	for rank in range(1,6):
+		panel.filter.select(panel.filter_keys.find("rank"+str(rank)))
+		panel.branch_changed(panel.filter.selected)
+		check(not panel.card_buttons.is_empty(),"empty rank filter")
+		for id:String in panel.card_buttons:
+			check(int(Screen.DATA.data.techs[id].importance)==rank,"wrong historical rank "+id)
 	panel.filter.select(0)
 	panel.branch_changed(0)
 	panel.choose_age(0)
@@ -152,6 +163,15 @@ func run():
 	await settle()
 	check(panel.age==1 and panel.selected=="bronze","product selected in wrong age")
 	check(panel.detail.get_parsed_text().begins_with("Turukaubad") and "2 × Mesi → Mõdu" in panel.detail.get_parsed_text(),"matching recipe not shown")
+	panel.search.text="õpipoisid"
+	panel.query_changed(panel.search.text)
+	await settle()
+	check(panel.selected=="apprenticeship" and "+15%" in panel.detail.get_parsed_text(),"find apprenticeship and its national benefit")
+	host.game.cities[0].economy.buildings=[{"type":"scriptorium","ready":true,"hp":10.},{"type":"library","ready":true,"hp":10.}]
+	panel.update_live(r)
+	var points:=panel.detail.get_parsed_text()
+	check("Kirjutajate kool ×2" in points and "Raamatukogu ×1.5" in points and "= 180.0" in points,"city contribution and translated discovery points")
+	host.game.cities[0].economy.buildings.clear()
 	panel.search.text="xxxxyz"
 	panel.query_changed(panel.search.text)
 	await settle()

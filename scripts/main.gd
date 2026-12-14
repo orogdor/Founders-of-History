@@ -1421,25 +1421,28 @@ func update_city_markers() -> void:
 			var old:=icon.get_node_or_null("TownBuildings")
 			if old!=null:icon.remove_child(old);old.queue_free()
 			icon.add_child(WorldCityLayout.build(city.economy.buildings,city_pos,world_marker_height,Vector2i(int(city.c),int(city.r)),upgrade));icon.set_meta("town_stamp",town_stamp)
-	# A developed district has its own world-map building, as in worldSync.
+	# A scout may see the village without seeing its parent city, or vice versa.
 	for city in game.cities:
-		if int(city.team)!=0 and not Campaign.visible_now(game,0,city):continue
 		for district in city.get("districts",{}).values():
+			if int(city.team)!=0 and not Campaign.visible_now(game,0,district):continue
 			var first: Variant=null
 			for building in district.economy.buildings:
-				if not building.get("virtual",false):first=building;break
+				if not building.get("virtual",false) and float(building.get("hp",0))>0.:first=building;break
 			if first==null:continue
 			var at:=Vector2i(int(district.c),int(district.r));var key:="region:%d:%d:%d" % [int(city.id),at.x,at.y]
 			active[key]=true
 			var age:=maxi(DetailView.Period.campaign_age(game,int(city.team)),int(CityRules.DATA.data.age.get(first.type,0)))
-			var stamp:="%s:%s:%s:%s" % [first.type,age,city.team,hash(first.get("houseDesignV354",{}))]
-			if age==2:stamp+=":"+WorldCityLayout.stamp([first],age)
+			var stamp:=str(city.team)+"/"+str(age)+"/"+WorldCityLayout.stamp(district.economy.buildings,age)
 			if not city_markers.has(key):
-				var icon:=MeshInstance3D.new();city_marker_root.add_child(icon);city_markers[key]=icon;towns_changed.append(at)
+				var icon:=MeshInstance3D.new();city_marker_root.add_child(icon);city_markers[key]=icon
 			var icon:MeshInstance3D=city_markers[key]
+			var position:=cell_position(at)+Vector3(1,0,1)
 			if str(icon.get_meta("district_stamp",""))!=stamp:
+				towns_changed.append(at)
 				for child in icon.get_children():icon.remove_child(child);child.queue_free()
-				if age==2 and not WorldCityLayout.hidden_on_map(first.type,age):
+				if WorldCityLayout.has_homes(district.economy.buildings):
+					icon.add_child(WorldCityLayout.build(district.economy.buildings,position,world_marker_height,at,age))
+				elif age==2 and not WorldCityLayout.hidden_on_map(first.type,age):
 					var district_site: Dictionary=first.duplicate()
 					district_site.x=0.0
 					district_site.z=0.0
@@ -1451,7 +1454,7 @@ func update_city_markers() -> void:
 					var factory:=DetailView.new();var visual:Node3D=factory.create_designed_building(str(first.get("shellType",first.type)),age,first.get("houseDesignV354",{}),int(first.get("woodFortTierV1757",1)),variant,first.get("inlandCoast",false));factory.free()
 					if visual!=null:visual.scale=Vector3.ONE*0.1;icon.add_child(visual)
 				icon.set_meta("district_stamp",stamp)
-			var position:=cell_position(at)+Vector3(1,0,1);icon.position=position+Vector3(0,world_marker_height(position),0);icon.set_meta("tile",at)
+			icon.position=position+Vector3(0,world_marker_height(position),0);icon.set_meta("tile",at)
 	for key in city_markers.keys():
 		if not active.has(key):
 			towns_changed.append(city_markers[key].get_meta("tile",Vector2i(-100,-100)))
@@ -2010,7 +2013,7 @@ func build_ui() -> void:
 	build_select.custom_minimum_size.x = 220
 	for type in ["story_circle","theater","lumber","house","quarry","hunter","fisher","dock","well","study","farm","field","saw","mill","bakery","warehouse","cellar","forester","claypit","coppermine","tinmine","mine","gem_mine","pottery_kiln","mason","bronze_foundry","cartwright","road_depot","coal","smelter","smith","scriptorium","library","academy","vegetable_garden","orchard","dairy","spice_garden","coffee_farm","flax_farm","silk_farm","dye_garden","cocoa_farm","rubber_farm","weaver","tailor","tannery","jeweler","silk_weaver","perfumery","chocolatier","electronics_factory","barracks","archery","harbor","market","merchant_house","pasture","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory","printer","nitrate","powdermill","steelworks","engineworks","oilwell","refinery","powerplant","autofactory","watermill","windmill","guildhall","master_workshop","armor_workshop","infirmary","trade_yard","trading_post","taberna","inn","railstation","airfield","stable","crossbow_range","siegeworkshop","bridge","palisade","stonewall","reinforced_wall","woodgate","gatehouse","watchtower","stonetower","keep"]:
 		var label: String=Economy.DATA.data.buildings[type].name
-		build_select.add_item(tr(label))
+		build_select.add_item(Research.translated(label))
 		build_select.set_item_metadata(build_select.item_count-1,type)
 	build_primary.add_child(build_select)
 	var build_button := Button.new()
@@ -4702,7 +4705,7 @@ func update_research_status() -> void:
 		research_label.text+=" · Järjekord: "+", ".join(names)
 	if r.get("ageWait") is Dictionary:
 		var missing: Array[String]=[]
-		for key in r.ageWait.missing:missing.append("%s %.0f" % [Economy.DATA.data.resource_names.get(key,key),r.ageWait.missing[key]])
+		for key in r.ageWait.missing:missing.append("%s %.0f" % [Economy.DATA.data.resource_names.get(key,key),ceili(r.ageWait.missing[key])])
 		if not missing.is_empty():research_label.text+=" · Puudub: "+", ".join(missing)
 
 
@@ -4790,6 +4793,7 @@ func apply_loaded_game() -> void:
 	pending_load = {}
 	autosave_suspended=false
 	game = data.game
+	Research.restore_progress(game)
 	for city in game.get("cities",[]):
 		DistrictContexts.restore(city)
 		for ctx:Dictionary in DistrictContexts.contexts(city):
@@ -5110,7 +5114,7 @@ func refresh_basic_labor() -> void:
 		labor_summary_cards[key].value.text="%.1f / min" % labor_delivered_per_minute(realm,float(city.economy.time),key)
 		labor_summary_cards[key].sub.text="Viimase 5 min keskmine"
 	labor_summary_cards.science.value.text="%.1f p / min" % Research.science_rate(game,int(city.team));labor_summary_cards.science.sub.text="Kogu riigis"
-	labor_summary.text="Eluasemeid %.1f · Toiduvajadus %.1f / min · Veevajadus %.1f / min" % [Economy.housing_capacity(city.economy.buildings),population*0.6,population*0.45]
+	labor_summary.text="Eluasemeid %.1f · Toiduvajadus %.1f / min · Veevajadus %.1f / min" % [Economy.housing_capacity(city.economy.buildings),population*Economy.MEAL,population*0.45]
 	labor_builder_limit.set_block_signals(true);labor_builder_limit.max_value=maxf(3,float(realm.pop))
 	labor_builder_limit.set_value_no_signal(float(city.get("builderCount",1)));labor_builder_limit.set_block_signals(false)
 	labor_builder_status.text="Tööl %.2f" % float(city.get("buildersAssigned",0))
@@ -6164,6 +6168,8 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 	if fixed_plot is Vector2:positions=[fixed_plot]
 	elif age>0 and (type=="house" or type in shops or type=="well" or civic_frontage):
 		var surveyed_titles:=urban_titles(parent,city,runtime,layout)
+		if type=="house" and city.has("districtOf") and maxi(absi(int(city.c-parent.c)),absi(int(city.r-parent.r)))>1 and not offer_only:
+			surveyed_titles=AIRural.village_frontages(surveyed_titles,city)
 		var key:="urbanCursor_%s_%d"%[type,housing_zone]
 		var local_box:=UrbanParcels.local_bounds({"type":type},age) if civic_frontage else Rect2()
 		var count:=mini(14,surveyed_titles.size())
@@ -7132,6 +7138,10 @@ func district_county_rule(ctx: Dictionary,type: String) -> String:
 	var allowed:=["field","farm","pasture","hunter","fisher","lumber","forester","quarry","mine","coal","coppermine","tinmine","claypit","oilwell","well","bridge","harbor","dock","road_depot","windmill","watermill","palisade","woodgate","stonewall","reinforced_wall","gatehouse","watchtower","stonetower"]
 	for building_type in CityRules.DATA.data.good_buildings:
 		if CityRules.DATA.data.good_buildings[building_type].get("deposit")!=null:allowed.append(building_type)
+	# Permit a small group of farm / mining homes on a surveyed AI site.
+	if type=="house" and int(ctx.team)>0:
+		var parent:=FamilyBudget.parent_of(game,ctx)
+		if AIRural.settlement_sites(parent,territory_allocation.get("territory",{})).any(func(site):return is_same(site.ctx,ctx)):return ""
 	if type not in allowed:return "Maakonnas saab ehitada ainult maa tootmis- ja taristuhooneid. Elamud ja linnahooned ehita linna alale."
 	if type in FortProfile.WALLS:return ""
 	var count:=0
@@ -7564,12 +7574,38 @@ func ai_natural_defense(city: Dictionary,runtime: Dictionary,reserve_only:=false
 			if plan is Dictionary:return plan
 	return null
 
-# V143 rural production: expand only for a real shortfall, after checking
-# usable sites in the center and consuming the shared construction queue.
+# A municipal rental house can be supplied from the town by district
+# builders even before local families have a warehouse of their own.
+func plan_district_home(parent:Dictionary)->bool:
+	var team:=int(parent.team)
+	if team<=0 or int(game.ages[team])<1 or float(parent.get("nextDistrictHome",0))>float(game.time):return false
+	parent.nextDistrictHome=float(game.time)+90.
+	var realm:Dictionary=parent.economy.realms[team]
+	if realm.get("foodShortage",false) or realm.get("waterShortage",false):return false
+	if ResidentialGrowth.defer_extra_homes(parent):return false
+	var sites:=AIRural.settlement_sites(parent,territory_allocation.get("territory",{}))
+	if sites.is_empty():return false
+	for site:Dictionary in sites:
+		var ctx:Dictionary=site.ctx
+		if float(ctx.get("homeSurveyRetry",0.))>float(game.time):continue
+		if not city_build_error(ctx,"house").is_empty():continue
+		if district_land_path(parent,ctx,team,parent)==null:continue
+		var runtime:=ensure_city_runtime(ctx)
+		if place_ai_building(ctx,runtime,"house",parent,false,14):
+			ctx.erase("homeSurveyRetry")
+			parent.nextDistrictHome=float(game.time)+180.
+			return true
+		# Survey just one street per planning cycle. Allow a different
+		# workplace to be considered while this survey is cooling down.
+		ctx.homeSurveyRetry=float(game.time)+180.
+		return false
+	return false
+
 func plan_ai_rural(parent: Dictionary) -> void:
 	var team:=int(parent.team);var all:=DistrictContexts.all_buildings(parent);var pending:=0
 	for b in all:
 		if float(b.get("hp",0))>0 and not b.get("ready",false):pending+=1
+	if pending<6 and plan_district_home(parent):return
 	if pending>=2:return
 	var needed:=AIRural.useful(game,parent);var types: Array=["hunter","fisher","well","quarry","lumber","farm","coppermine","tinmine","claypit","mine","oilwell","harbor"]
 	for type in CityRules.DATA.data.good_buildings:

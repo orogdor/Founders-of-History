@@ -148,7 +148,10 @@ func draw_detail_city_banner() -> void:
 	for candidate in host.game.get("cities",[]):
 		if int(candidate.c)==tile.x and int(candidate.r)==tile.y and (int(candidate.team)==0 or Campaign.visible_now(host.game,0,candidate)):
 			city=candidate;break
-	if city==null or not is_instance_valid(host.detail_root):return
+	if not is_instance_valid(host.detail_root):return
+	if city==null:
+		draw_selected_village(tile,true)
+		return
 	var hall: Variant=null
 	for building in city.economy.buildings:
 		if building.type=="hall" and not building.get("virtual",false) and float(building.get("hp",0))>0:hall=building;break
@@ -173,6 +176,35 @@ func draw_detail_city_banner() -> void:
 	var pop_text:="♟ "+population;var pop_size:=maxi(8,roundi(11*scale));var pop_width:=font.get_string_size(pop_text,HORIZONTAL_ALIGNMENT_LEFT,-1,pop_size).x
 	draw_string(font,Vector2(x+width-pop_width-5*scale,y+19*scale),pop_text,HORIZONTAL_ALIGNMENT_LEFT,-1,pop_size,Color("e6c77e"))
 
+# Only label the inspected village. A field of permanent labels would
+# conceal the town and roads when zoomed out. Respect tile visibility.
+func draw_selected_village(tile:Vector2i,detail:bool)->void:
+	var key:=preload("res://scripts/district_context.gd").key(tile)
+	for parent:Dictionary in host.game.cities:
+		var ctx:Dictionary=parent.get("districts",{}).get(key,{})
+		if ctx.is_empty():continue
+		if int(parent.team)!=0 and not Campaign.visible_now(host.game,0,ctx):return
+		var kind:=preload("res://scripts/ai_rural.gd").village_kind(parent,ctx)
+		if kind.is_empty():return
+		var point:Vector3
+		if detail:
+			var home:Dictionary=ctx.economy.buildings.filter(func(b):return b.type=="house" and b.get("ready",false) and b.get("hp",0)>0.).front()
+			point=Vector3(home.x,host.detail_root.display_height(home.x,home.z)+minf(24.,host.zoom*.17),home.z)
+		else:
+			point=host.cell_position(tile)+Vector3(1.,0.,1.)
+			point.y=host.world_marker_height(point)+1.2
+		if host.camera.is_position_behind(point):return
+		var anchor:Vector2=host.camera.unproject_position(point)
+		var text:=str(parent.name)+" · "+tr(kind)
+		var font:=get_theme_default_font()
+		var pt:=clampi(roundi(size.y/61.),11,16)
+		var width:=minf(size.x-12.,font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,pt).x+24.)
+		var rect:=Rect2(anchor.x-width*.5,anchor.y-28.,width,27.)
+		if rect.position.y<host.game_hud.elements.header.get_rect().end.y:return
+		draw_style_box(city_banner,rect)
+		draw_string(font,rect.position+Vector2(12.,18.),text,HORIZONTAL_ALIGNMENT_LEFT,width-24.,pt,Color("f4dfaa"))
+		return
+
 func draw_city_banners() -> void:
 	var scale:=clampf(get_viewport_rect().size.y/941.0,0.65,1.4)
 	var font_size:=maxi(10,roundi(15*scale))
@@ -193,6 +225,8 @@ func draw_city_banners() -> void:
 		draw_rect(shield,preload("res://scripts/match_setup.gd").tint(int(city.team)))
 		draw_string(get_theme_default_font(),rect.position+Vector2(25,19)*scale,name,HORIZONTAL_ALIGNMENT_LEFT,width-pop_width-47*scale,font_size,Color("f4ead2"))
 		draw_string(get_theme_default_font(),rect.position+Vector2(width-pop_width-8*scale,19*scale),population,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size,Color("e6c77e"))
+
+	if host.selected.x>=0 and host.selected.y>=0:draw_selected_village(host.selected,false)
 
 func route_world_point(c: float,r: float) -> Vector3:
 	var point:=Vector3((c+0.5-Grid.COLS/2.0)*host.CELL_SIZE,0,(r+0.5-Grid.ROWS/2.0)*host.CELL_SIZE)

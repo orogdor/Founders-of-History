@@ -94,13 +94,13 @@ func _initialize() -> void:
 	shop.disabled=false
 	for i in 200:
 		shoppers.tick(state,source,0.2,local,get_nav,destination)
-		if stock.bread==0:break
-	check(stock.bread==0 and stock.water==0,"Household did not collect from shop")
+		if stock.water==0:break
+	check(is_equal_approx(stock.bread,1.2) and stock.water==0,"Household did not collect from shop")
 	shop.disabled=true
 	for i in 200:
 		shoppers.tick(state,source,0.2,local,get_nav,destination)
 		if home.has("foodHeld"):break
-	check(home.get("foodHeld",0)==3 and home.get("waterHeld",0)==2,"Goods lost when shop closed mid-trip")
+	check(is_equal_approx(home.get("foodHeld",0),1.8) and home.get("waterHeld",0)==2,"Goods lost when shop closed mid-trip")
 	var former: Dictionary=Sites.Period.Defaults.data.merchant_house.duplicate(true)
 	former.id="house@2"
 	var edited := former.duplicate(true)

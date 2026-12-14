@@ -38,6 +38,9 @@ static func find_goal(research: Dictionary,id: String,seen: Dictionary) -> Varia
 			for parent in tech.oneOf:
 				var found: Variant=find_goal(research,str(parent),seen)
 				if found!=null:return found
+	if Research.missing_topics(research,id,research.known)>0:
+		var topic:=Research.next_topic(research,age-1,research.known)
+		if not topic.is_empty():return find_goal(research,topic,seen)
 	return id if Research.tech_block(research,id).is_empty() else null
 
 static func next_for_goals(research: Dictionary,goals: Array) -> Variant:
@@ -63,7 +66,7 @@ static func expanded_order(original: Array) -> Array:
 static func finishing_bronze_curtains(state:Dictionary,team:int,bronze_start:float)->bool:
 	if team==0 or int(state.ages[team])!=1:return false
 	var now:=float(state.time)
-	var normal_end:=bronze_start+95.*60.
+	var normal_end:=bronze_start+60.*60.
 	for city:Dictionary in state.cities:
 		if int(city.team)!=team or not StoneDefense.Growth.bronze_town(state,city) or city.get("bronzeStoneCurtain",false):continue
 		var first_survey:=maxf(normal_end,float(city.get("bronzeMasonryStartedAt",0.)))
@@ -88,7 +91,7 @@ static func goals(state: Dictionary,team: int,coastal: bool) -> Array:
 	var urgent: Array=[]
 	if coastal and (personality==2 or PERSONALITIES[personality][0] in research.known):urgent.append("fishing")
 	if age==0 and ("hunting" in research.known or (coastal and "fishing" in research.known)) and "woodworking" in research.known and "water" in research.known:urgent.append("fortifications")
-	if age>=1:urgent.append_array(["stone_fortifications","commerce","shipbuilding"])
+	if age>=1:urgent.append_array(["stone_fortifications","commerce","literacy","shipbuilding"])
 	# Use the new branches when there is a local beneficiary. Do not
 	# divert a young settlement from food or its first building materials.
 	if "settlement" in research.known and "agriculture" in research.known and "woodworking" in research.known:
@@ -99,7 +102,7 @@ static func goals(state: Dictionary,team: int,coastal: bool) -> Array:
 				for b:Dictionary in district.get("economy",{}).get("buildings",[]):
 					if b.get("virtual",false) or b.get("disabled",false):continue
 					needs[b.get("type","")]=true
-		var choices:=["frame_joints"]
+		var choices:=["frame_joints","guided_practice","apprenticeship","scholarly_debate"]
 		if needs.has("tailor"):choices.append("hide_dressing")
 		if needs.has("story_circle"):choices.append("shared_stories")
 		if age>=1:
@@ -122,7 +125,9 @@ static func goals(state: Dictionary,team: int,coastal: bool) -> Array:
 				if entry.get("id","")=="bronze":recorded=float(entry.get("time",state.time));break
 			state.ageStartedAtV160[str(team)]=recorded
 	var bronze_start: float=float(state.get("ageStartedAtV160",{}).get(str(team),state.time))
-	var early_bronze:=age==1 and ((float(state.time)-bronze_start)<95*60 or finishing_bronze_curtains(state,team,bronze_start))
+	# Prefer useful work on the current enclosure while gaining breadth.
+	# There is no minimum time in either age once the goal is satisfied.
+	var early_bronze:=age==1 and Research.missing_topics(research,"iron",research.known)>0 and finishing_bronze_curtains(state,team,bronze_start)
 	for id in urgent:
 		if not techs.has(id):continue
 		if early_bronze and int(techs[id].age)>1:continue
@@ -135,23 +140,16 @@ static func plan(state: Dictionary,team: int,coastal: bool) -> Variant:
 	for city in state.cities:
 		if int(city.team)==team:capital=city;break
 	if capital==null:return null
-	var missing_stone:=false
-	for key in Research.DATA.data.techs:
-		if int(Research.DATA.data.techs[key].get("age",0))==0 and key not in research.known:missing_stone=true;break
-	var postpone:bool=missing_stone and StoneDefense.age_gate(capital,int(state.ages[team]),float(state.time))
-	if postpone and research.active=="bronze":research.active=null
-	if research.active=="iron" and finishing_bronze_curtains(state,team,float(state.get("ageStartedAtV160",{}).get(str(team),state.time))):
-		# Keep earned research points if an old save is already studying iron.
-		research.active=null
-		research.ageWait=null
 	if research.active!=null:return research.active
 	var id: Variant=next_for_goals(research,goals(state,team,coastal))
-	if postpone and id=="bronze":id=null
 	if id!=null and Research.start_research(state,team,id).has("ok"):return id
 	var options: Array=[];var techs: Dictionary=Research.DATA.data.techs
 	for key in techs:
-		if key not in research.known and int(techs[key].age)<=int(state.ages[team]) and (not postpone or key!="bronze"):options.append(key)
-	options.sort_custom(func(a,b):return float(techs[a].get("turns",9))<float(techs[b].get("turns",9)))
+		if key not in research.known and int(techs[key].age)<=int(state.ages[team]):options.append(key)
+	options.sort_custom(func(a,b):
+		var left:=Research.research_cost(state,techs[a])-float(research.progress.get(a,0.))
+		var right:=Research.research_cost(state,techs[b])-float(research.progress.get(b,0.))
+		return left<right)
 	for option in options:
 		if Research.start_research(state,team,option).has("ok"):return option
 	return null

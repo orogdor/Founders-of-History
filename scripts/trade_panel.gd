@@ -133,6 +133,9 @@ func choose(key:String)->void:
 	draw_page()
 
 func partner_name(id:int)->String:
+	if id<=-W.Exchange.VILLAGE_BASE:
+		var tile:=-id-W.Exchange.VILLAGE_BASE
+		return tr("Trading village (%d, %d)")%[tile%W.Grid.COLS,floori(float(tile)/W.Grid.COLS)]
 	for other:Dictionary in host.game.cities:
 		if int(other.id)!=id:continue
 		var seen:Dictionary=host.game.explored[city.team] if int(city.team)<host.game.get("explored",[]).size() else {}
@@ -367,6 +370,24 @@ func show_routes()->void:
 		var status:=tr("In transit") if transit else str(cargo.get("status",""))
 		if status.begins_with("Puhkepeatus"):status=tr("Resting")
 		note("%s · %s · %s"%[" → ".join(route),", ".join(contents),status],true)
+	var labels:={"public":tr("Treasury"),"family":tr("Families"),"merchant":tr("Merchant house"),"independent":tr("Independent merchant")}
+	if city.has("tradeTotals"):
+		note(tr("Payments in gold · goods can still be in transit"))
+		for account:String in city.tradeTotals:
+			var totals:Dictionary=city.tradeTotals[account]
+			note(tr("%s · sales %.2f · purchases %.2f · freight received %.2f / paid %.2f")%[labels[account],totals.sales,totals.purchases,totals.freightIn,totals.freightOut],true)
+		var count:=0
+		for row:Dictionary in city.get("tradeLedger",[]):
+			if not row.has("gross"):continue
+			var source:String=labels.independent if row.seller=="independent" else partner_name(row.from)
+			var target:String=labels.independent if row.buyer=="independent" else partner_name(row.to)
+			if row.from==row.to:
+				source=labels[row.seller]
+				target=labels[row.buyer]
+			note(tr("%d min · %s → %s · %s ×%.2f @ %.2f = %.2f gold")%[floori(row.time/60.),source,target,caption(row.key),row.amount,row.unitPrice,row.gross],true)
+			count+=1
+			if count>=6:break
+	note(tr("Goods dispatched and received"))
 	for row:Dictionary in city.get("tradeHistory",[]).slice(0,10):
 		var other:=partner_name(int(row.partner))
 		note("%s → %s   ·   %s ×%.1f"%[other if row.incoming else city.name,city.name if row.incoming else other,caption(row.key),row.amount])

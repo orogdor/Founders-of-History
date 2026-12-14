@@ -62,7 +62,7 @@ static func tick(state: Dictionary,dt: float,peace: bool) -> Array:
 		if float(landmark.raidClockV276)<INTERVAL or travelling:continue
 		var target: Dictionary={};var best:=RANGE+1
 		for city in state.cities:
-			if city.get("districtOf")!=null:continue
+			if city.get("districtOf")!=null or float(city.get("raidRecoveryUntil",0))>float(state.time):continue
 			var d:=distance(city,landmark)
 			if d>RANGE or d>=best:continue
 			var occupied:=false
@@ -71,9 +71,9 @@ static func tick(state: Dictionary,dt: float,peace: bool) -> Array:
 			if not occupied:target=city;best=d
 		if target.is_empty():continue
 		landmark.raidClockV276=0
-		var eta:=40+best*6;var age:=Discoveries.village_age(state,landmark);var men:=3+age*2
+		var eta:=90+best*6;var age:=Discoveries.village_age(state,landmark);var men:=3+age*2
 		state.raidsV276.append({"id":str(landmark.id)+"@"+str(floori(float(state.time)+0.5)),"from":landmark.id,"to":target.id,"start":state.time,"eta":eta,"fc":landmark.c,"fr":landmark.r,"age":age,"men":men})
-		if int(target.team)==0:messages.append({"warn":true,"text":"Hoiatus: Röövlite küla saatis %d-mehelise röövsalga %s poole! Saabub ~%d s pärast." % [men,target.name,eta]})
+		if int(target.team)==0:messages.append({"warn":true,"text":TranslationServer.translate("%d raiders are heading for %s. About %d s left to staff a watchtower or bring defenders.") % [men,target.name,eta]})
 	for raid in state.raidsV276.duplicate():
 		if float(state.time)-float(raid.start)<float(raid.eta):continue
 		state.raidsV276.erase(raid)
@@ -85,13 +85,16 @@ static func tick(state: Dictionary,dt: float,peace: bool) -> Array:
 		if not state.has("residentRaidTail"):state.residentRaidTail=[]
 		state.residentRaidTail.append(raid)
 		var age:=int(raid.get("age",0));var guard:=defence(state,town,age,raid)
+		# A second camp cannot immediately dispatch against the same town.
+		var small:=float(town.economy.realms[town.team].get("pop",0))<12
+		town.raidRecoveryUntil=float(state.time)+(900. if small else INTERVAL)
 		if guard.full:
 			preload("res://scripts/city_culture.gd").remember(town,"defence",float(state.time))
 			if int(town.team)==0:messages.append({"text":"Röövsalk löödi "+str(town.name)+" juures tagasi."})
 			for landmark in state.landmarks:
 				if landmark.id==raid.from:landmark.raidClockV276=-INTERVAL*0.5;break
 			continue
-		var share:=0.12 if guard.some else 0.25
+		var share:=(.08 if guard.some else .15) if small else (.12 if guard.some else .25)
 		var realm: Dictionary=town.economy.realms[town.team];var resources: Dictionary=realm.resources
 		var keys: Array=["bread","wood","stone","gold"]
 		if age>=1:keys.append_array(["bronze","copper"])
@@ -100,7 +103,7 @@ static func tick(state: Dictionary,dt: float,peace: bool) -> Array:
 		for key in keys:
 			var amount:=mini(60+age*30,floori(float(resources.get(key,0))*share))
 			if amount>0:resources[key]=float(resources[key])-amount;taken.append("%d %s" % [amount,key])
-		var captive: bool=not guard.some and float(realm.get("pop",0))>=5
+		var captive: bool=not guard.some and not small
 		if captive:realm.pop-=1
 		if int(town.team)==0:
 			var goods: String=", ".join(taken) if not taken.is_empty() else "midagi polnud võtta"

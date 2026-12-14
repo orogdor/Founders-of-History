@@ -637,6 +637,8 @@ func refresh_build_card(city: Dictionary, entry: Dictionary) -> void:
 	var detail: Label = entry.detail
 	card.disabled = not rule.is_empty()
 	var tooltip: String = entry.name + " · " + subtitle + extra
+	if Research.EDUCATION.has(entry.type):
+		tooltip+="\n"+Research.education_label(entry.type)+"\n"+tr("Only the strongest building of each kind of education counts in a city.")
 	var service: String = Economy.DATA.data.buildings[entry.type].get("service","")
 	if not service.is_empty():tooltip += "\n" + service
 	if card.tooltip_text != tooltip:card.tooltip_text = tooltip
@@ -741,12 +743,13 @@ func populate_buildings(filter: String) -> void:
 		var definition: Dictionary=Economy.DATA.data.buildings[type]
 		var category:=building_category(type)
 		if build_category not in ["all","plans"] and category!=build_category:continue
-		if not filter.strip_edges().is_empty() and not (type+" "+str(definition.name)+" "+category).to_lower().contains(filter.strip_edges().to_lower()):continue
+		var building_name:=Research.translated(definition.name)
+		if not filter.strip_edges().is_empty() and not (type+" "+building_name+" "+category).to_lower().contains(filter.strip_edges().to_lower()):continue
 		var cost := BuildFeedback.cost_for(type)
 		var local_art:=building_art(type,city)
-		var card := make_card(str(definition.name), local_art, BuildFeedback.cost_line(cost), choose_building.bind(i), true, dimensions)
+		var card := make_card(building_name, local_art, BuildFeedback.cost_line(cost), choose_building.bind(i), true, dimensions)
 		row.add_child(card)
-		var entry := {"card":card, "detail":card.get_child(3), "type":type, "name":str(definition.name), "cost":cost}
+		var entry := {"card":card, "detail":card.get_child(3), "type":type, "name":building_name, "cost":cost}
 		entry.detail.hide()
 		var costs:=HBoxContainer.new()
 		costs.alignment=BoxContainer.ALIGNMENT_CENTER

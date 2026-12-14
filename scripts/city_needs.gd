@@ -59,7 +59,7 @@ static func calculate(city: Dictionary,age: int) -> Dictionary:
 	var pop:=maxf(1.,float(realm.get("pop",3)))
 	# A private business with a full granary cannot feed every other
 	# household until those goods are brought to market.
-	var food_minutes:=(food_total(stock)+float(household.food))/(pop*.6)
+	var food_minutes:=(food_total(stock)+float(household.food))/(pop*preload("res://scripts/food_rations.gd").PER_RESIDENT_MINUTE)
 	var water_minutes:=(maxf(0,float(stock.get("water",0)))+float(household.water))/(pop*float(realm.get("waterPerPerson",.45)))
 	var food_security:=clampf(food_minutes/2.,0,1)
 	var water_security:=maxf(clampf(water_minutes/2.,0,1),(.65 if far else .85) if water_fetch else 0.)

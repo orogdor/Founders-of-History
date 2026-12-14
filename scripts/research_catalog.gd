@@ -81,7 +81,7 @@ static func affected(id:String)->Array:
 	if t.has("exchangeSpace"):
 		return Exchange.EXCHANGE_SITES.filter(func(k):return Build.data.age[k]<=t.age)
 	if t.has("buildTargets"):return t.buildTargets
-	return t.get("targets",[]) if t.has("portrait") else []
+	return t.get("targets",[]) if t.has("portrait") or t.has("artBuilding") else []
 
 # Reverse lookup for the building inspector. Cache only the immutable
 # associations, never a particular owner's completion or queue state.
@@ -117,9 +117,23 @@ static func recipe_line(product:String)->String:
 static func wall_name(key:String)->String:
 	return Rules.translated(MATERIAL_NAMES.get(key,Period.label_for(key)))
 
+const IMPACT_NAMES:=["Local refinement","Practical improvement","Major advance","Far-reaching change","Historical turning point"]
+
+static func importance(id:String)->String:
+	var rank:=int(DATA.data.techs[id].importance)
+	return TranslationServer.translate("Historical importance · %d/5")%rank+"  ·  "+TranslationServer.translate(IMPACT_NAMES[rank-1])
+
+static func price_breakdown(t:Dictionary,game:Dictionary)->String:
+	var adjustment:=roundi(Rules.base_cost(t)-float(t.points))
+	var text:=TranslationServer.translate("Base %d  ·  Importance %+d")%[roundi(t.points),adjustment]
+	var tempo:=float(Rules.TEMPO.get(game.get("tempo","normal"),1.))
+	if not is_equal_approx(tempo,1.):text+="  ·  ×"+Rules.point_text(tempo)
+	return text
+
 static func art(id:String)->Texture2D:
 	if not DATA.data.techs.has(id):return null
 	var t:Dictionary=DATA.data.techs[id]
+	if t.has("artBuilding"):return Portraits.get_image(t.artBuilding)
 	if t.has("finish"):return Art.picture("wallStyle",t.finish)
 	if t.has("portrait"):return Portraits.get_image(t.portrait)
 	var path:="res://assets/ui/tech/"+id+".webp"
@@ -155,7 +169,12 @@ func effects(id:String,paced:bool)->Array:
 	var t:Dictionary=DATA.data.techs[id]
 	var notes:=[]
 	if EXTRA.has(id):notes.append(tr(EXTRA[id]))
-	if t.has("finish") or t.has("portrait"):notes.append(tr(t.unlocks))
+	if t.has("unlocks") and (t.has("finish") or t.has("portrait") or t.has("artBuilding") or id in ["learning","writing","literacy","scholasticism"]):
+		notes.append(tr(t.unlocks))
+	if t.has("buildBonus") and not t.has("portrait") and not t.has("finish"):
+		var sites:=PackedStringArray()
+		for kind:String in t.buildTargets:sites.append(name_of(kind))
+		notes.append(tr("+%d%% construction speed · %s")%[roundi(t.buildBonus*100.),", ".join(sites)])
 	if t.has("workBonus") and not t.has("portrait"):
 		var sites:=PackedStringArray()
 		for kind:String in t.targets:
@@ -198,7 +217,8 @@ func building_line(kind:String,id:String,game:Dictionary={})->String:
 	if not game.is_empty():
 		var successor=Placement.Availability.building_successor(game,0,kind)
 		if successor!=null:return name_of(kind)+"  ·  "+tr("Replaced by %s")%name_of(successor)
-	return name_of(kind)+("  ·  "+tr("also needs %s")%", ".join(required) if not required.is_empty() else "")
+	var benefit:=Rules.education_label(kind)
+	return name_of(kind)+("  ·  "+benefit if not benefit.is_empty() else "")+("  ·  "+tr("also needs %s")%", ".join(required) if not required.is_empty() else "")
 
 func index_terms()->void:
 	if indexed_locale==TranslationServer.get_locale() and not words.is_empty():return
@@ -226,11 +246,14 @@ func filter_ids(age:int,branch:String,query:String,r:Dictionary)->Array:
 	var needle:=query.strip_edges().to_lower()
 	if not needle.is_empty():index_terms()
 	var ids:=[]
+	var rank:=branch.trim_prefix("rank").to_int() if branch.begins_with("rank") else 0
 	for id:String in DATA.data.techs:
 		var t:Dictionary=DATA.data.techs[id]
 		if branch!="timeline" and needle.is_empty() and int(t.age)!=age:continue
 		if not needle.is_empty() and not words[id].contains(needle):continue
-		if branch=="ready":
+		if rank>0:
+			if int(t.importance)!=rank:continue
+		elif branch=="ready":
 			if id==r.active or id in r.queue or not Rules.tech_block(r,id).is_empty():continue
 		elif branch not in ["","timeline"] and t.branch!=branch:continue
 		ids.append(id)

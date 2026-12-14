@@ -229,7 +229,7 @@ static func replenish(city:Dictionary,buildings:Array)->float:
 	if not city.get("localFoodOrders",int(city.team)>0):return 0.
 	if not buildings.any(func(b):return b.type in ["market","trading_post"] and Economy.Access.open(b)):return 0.
 	var realm:Dictionary=city.economy.realms[city.team]
-	var target:=maxf(2.,float(city.get("pantryReserve",0)))*.6*float(realm.pop)
+	var target:=maxf(2.,float(city.get("pantryReserve",0)))*Economy.MEAL*float(realm.pop)
 	return buy_meals(city,buildings,target)
 
 # The city builder can purchase directly, just like a manual purchase
@@ -251,7 +251,7 @@ static func buy_meals(city:Dictionary,buildings:Array,target:float,wages:=0.)->f
 	for id in city.get("familyAccounts",{}):
 		var wallet:Dictionary=city.familyAccounts[id]
 		var goods:Dictionary=wallet.get("goods",{})
-		var available:=CityNeeds.food_total(goods)-1.2*maxf(1.,float(inhabitants.get(str(id),0)))
+		var available:=CityNeeds.food_total(goods)-2.*Economy.MEAL*maxf(1.,float(inhabitants.get(str(id),0)))
 		for good:String in goods:
 			if available<=0 or missing<=0 or free<=0:break
 			if good not in Economy.Access.CEREALS and good not in Economy.Access.DATA.data.food_varieties:continue

@@ -3,7 +3,7 @@ extends RefCounted
 const ECON=preload("res://data/economy.json")
 const RULES=preload("res://data/build_rules.json")
 const RESEARCH=preload("res://data/research.json")
-const BUILDING_SUCCESSORS={"study":["scriptorium"],"scriptorium":["academy"],"academy":["university"],"university":["polytechnic"],"polytechnic":["laboratory"],"watchtower":["stonetower"],"archery":["crossbow_range"],"palisade":["stonewall"]}
+const BUILDING_SUCCESSORS={"study":["scriptorium"],"scriptorium":["school"],"school":["public_school"],"academy":["university"],"university":["polytechnic"],"watchtower":["stonetower"],"archery":["crossbow_range"],"palisade":["stonewall"]}
 const UNIT_SUCCESSORS={"slinger":["bronze_archer"],"spearman":["bronze_spearman"],"axeman":["bronze_axeman"],"archer":["bronze_archer"],"bronze_spearman":["infantry"],"bronze_axeman":["infantry"],"bronze_archer":["iron_archer"],"bronze_cavalry":["cavalry"],"chariot":["cavalry"],"infantry":["man_at_arms"],"cavalry":["knight","heavy_cavalry"],"iron_archer":["crossbowman"],"javelinman":["crossbowman"],"crossbowman":["arquebusier","musketeer"],"man_at_arms":["pikeman"],"halberdier":["pikeman"],"knight":["cuirassier"],"heavy_cavalry":["cuirassier"],"arquebusier":["line_infantry","rifleman"],"musketeer":["line_infantry","rifleman"],"pikeman":["line_infantry"],"cuirassier":["dragoon"],"line_infantry":["modern_infantry"],"rifleman":["modern_infantry"],"dragoon":["motorized"],"bronze_catapult":["catapult"],"catapult":["field_cannon"],"field_cannon":["industrial_artillery"],"battering_ram":["field_cannon"],"siege_tower":["field_cannon"]}
 
 static func successor(graph: Dictionary,id: String,unlocked: Callable) -> Variant:
@@ -32,4 +32,7 @@ static func unit_successor(state: Dictionary,team: int,id: String) -> Variant:
   return int(ECON.data.troops[next].get("age",0))<=age and (tech.is_empty() or tech in known))
 
 static func supplies_building(candidate: String,required: String) -> bool:
+ # Advanced institutions can supply the old teaching service without
+ # making ordinary schools obsolete in the build menu.
+ if required in ["study","scriptorium"] and candidate in ["academy","university","polytechnic","laboratory"]:return true
  return candidate==required or successor(BUILDING_SUCCESSORS,required,func(next):return next==candidate)!=null

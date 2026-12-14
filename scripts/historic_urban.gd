@@ -147,7 +147,10 @@ static func plots(tile:Dictionary,parent:Dictionary,type:String,seed:int,stone:b
       if not homes.is_empty():
        var neighbor:=INF
        for home:Dictionary in homes:neighbor=minf(neighbor,global.distance_to(Vector2(home.x,home.z)))
-       priority+=maxf(0.,neighbor-23.)*.65
+       if infill and not stone and penalty==0.:
+        # Prefer gaps in existing street rows, after access and plot checks.
+        priority+=maxf(0.,neighbor-14.)*.95+frontage_score(Vector2(px,pz),street_index)
+       else:priority+=maxf(0.,neighbor-23.)*.65
      var physical:=Vector2(px+dc*225,pz+dr*195)
      priority+=Layout.priority(layout,type,physical)+Layout.street_front(layout,type,physical)
      if infill and type!="house":priority+=frontage_score(Vector2(px,pz),street_index)
@@ -211,7 +214,7 @@ static func growth_phase(parent:Dictionary,age:int,outline:Array)->String:
   var aim:=mini(3,floori(float(houses)/3));phase="renovate" if upgraded<aim and population<28 else "suburb"
  if parent.get("outerRingDiagnosticV184",{}).get("reason","")=="complete":phase="fortified-suburb"
  return phase
-const INFILL_DENSITY_TARGET:=.40
+const INFILL_DENSITY_TARGET:=.46
 
 # Default to physical built coverage. The outer-ring planner estimates
 # occupied parcels with room for their existing yards and access lanes.

@@ -238,6 +238,11 @@ static func trade_town(state: Dictionary,landmark: Dictionary,team:=0) -> Dictio
 		if value<best:best=value;nearest=city
 	return nearest
 
+const VILLAGE_BASE:=1000000
+
+static func village_id(site:Dictionary)->int:
+	return -VILLAGE_BASE-int(site.r)*Grid.COLS-int(site.c)
+
 static func trade_with_village(state: Dictionary,landmark_id: String,offer_id: String,team:=0) -> Dictionary:
 	var landmark: Dictionary={}
 	for candidate in state.get("landmarks",[]):
@@ -265,6 +270,15 @@ static func trade_with_village(state: Dictionary,landmark_id: String,offer_id: S
 		if int(economy.get("lastTradeDay",-1))!=day:
 			economy.tradeDays=int(economy.get("tradeDays",0))+1
 			economy.lastTradeDay=day
+	# Instant village offers exchange one good for gold, without a caravan.
+	var buying:bool=offer.give.has("gold")
+	var goods:Dictionary=offer.get if buying else offer.give
+	var gold:float=offer.give.gold if buying else offer.get.gold
+	var village:={"id":village_id(landmark),"villageStop":true}
+	if goods.size()==1:
+		var good:String=goods.keys()[0]
+		var qty:=float(goods[good])
+		preload("res://scripts/trade_policy.gd").sale(state,-1,village if buying else town,town if buying else village,good,qty,gold/qty)
 	landmark.tradesV276=int(landmark.get("tradesV276",0))+1
 	town.lastVillageTrade={"village":landmark_id,"offer":offer_id,"at":state.get("time",0.)}
 	return {"ok":true,"town":town.name,"text":str(offer.label)+" — "+str(town.name)}

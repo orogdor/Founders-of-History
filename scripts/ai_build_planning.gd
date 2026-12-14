@@ -31,6 +31,11 @@ static func foundation_needs(state: Dictionary,city: Dictionary,build_rule: Call
  if "woodworking" in known:add.call("saw")
  var study: Variant=Availability.building_successor(state,team,"study")
  if float(city.economy.realms[team].pop)>=6:add.call(study if study!=null else "study")
+ if float(city.economy.realms[team].pop)>=12:
+  if age>=1 and "literacy" in known:add.call("library")
+  if age>=2 and "philosophy" in known:
+   var higher:Variant=Availability.building_successor(state,team,"academy")
+   add.call(higher if higher!=null else "academy")
  if age>=2 and float(city.economy.realms[team].pop)>=16:
   add.call("mine");add.call("coal")
   if "smelting" in known:add.call("smelter")
@@ -156,6 +161,12 @@ func add_candidate(type: String,priority: float,reason: String) -> void:
   return
  if reserves_needed_foundation(plan_state,plan_city,type,plan_foundation,cost):return
  var wait: Variant=plan_state.research[team].get("ageWait");var gaps: Dictionary=Era.age_deficit(plan_state,team,str(wait.id)) if wait is Dictionary else {}
+ # Avoid spending the last part of the payment on optional construction.
+ # Housing, food and material sources must still be able to break shortages.
+ if not gaps.is_empty() and type not in ["house","well","hunter","fisher","farm","lumber","quarry","saw","warehouse","cellar","forester","market","trading_post"] and type not in plan_foundation:
+  var reserve:Dictionary=Era.DATA.data.era_materials.get(str(wait.id),{})
+  for key:String in cost:
+   if reserve.has(key) and float(stock.get(key,0))-float(cost[key])<float(reserve[key]):return
  var critical=["lumber","quarry","well","hunter","fisher","farm","saw","mill","bakery","mine","coal","smelter","house","warehouse","cellar","forester","claypit","pottery_kiln","mason","coppermine","tinmine","bronze_foundry","cartwright","study","scriptorium","market","gem_mine","oilwell","nitrate","powdermill","steelworks","engineworks","refinery"]
  if not gaps.is_empty() and type not in critical and not (type=="trading_post" and type in plan_foundation) and type not in ["barracks","archery","harbor","armor_workshop","trade_yard","inn","stable","crossbow_range","siegeworkshop"]:return
  candidates.append({"type":type,"priority":priority,"reason":reason})
@@ -215,7 +226,7 @@ func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Ar
   plan_foundation.append("trading_post")
   add_candidate("trading_post",289,TranslationServer.translate("Open a smaller market on a street"))
   plan_foundation.pop_back()
- if age>=1 and pop>=10 and Needs.food_total(stock)>=pop*.6 and shops:
+ if age>=1 and pop>=10 and Needs.food_total(stock)>=pop*Economy.MEAL and shops:
   var needs:=Needs.calculate(city,age)
   if needs.fabrics.size()<int(needs.need.fabric):
    add_candidate("tannery",216 if float(stock.get("raw_hide",0))>=4 else 193,TranslationServer.translate("Households need clothing materials"))
@@ -274,7 +285,8 @@ func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Ar
   if not education:
    for type in ["study","scriptorium","library","school"]:add_candidate(type,200,"Linna esimene haridusasutus")
  if pop>=11:
-  for type in ["scriptorium","library","school","academy"]:add_candidate(type,141,"Hariduse järgmine tase")
+  add_candidate("library",190,TranslationServer.translate("Local library"))
+  for type in ["scriptorium","school","academy"]:add_candidate(type,141,"Hariduse järgmine tase")
  if age>=1 and pop>=9:add_candidate("scriptorium",164,"Ajaloolise linna kirjutuskoda")
  if age>=1 and pop>=10:
   add_candidate("dock",155,TranslationServer.translate("Waterborne trade"))

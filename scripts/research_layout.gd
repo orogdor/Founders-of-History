@@ -41,8 +41,7 @@ static func layout(techs:Dictionary,ids:Array,era_names:Array,era_ids:Array,rows
 		if not bands.is_empty():x+=ERA_GAP
 		var start:=x
 		while not remaining.is_empty():
-			# Fill spare rows with independent topics. A prerequisite can
-			# never share a column with a topic to which it grants access.
+			# Fill one price tier at a time, including in filtered views.
 			var ready:Array=[]
 			var anchors:Dictionary={}
 			for id:String in remaining:
@@ -59,6 +58,12 @@ static func layout(techs:Dictionary,ids:Array,era_names:Array,era_ids:Array,rows
 			if ready.is_empty():
 				push_error("Circular technology dependencies in "+str(remaining))
 				break
+			var cheapest:=INF
+			for key:String in ready:cheapest=minf(cheapest,techs[key].points)
+			ready=ready.filter(func(key):return techs[key].points==cheapest)
+			# Fill left columns with cheaper discoveries in this depth band.
+			# Within each column keep related branches near their parents.
+			ready.sort_custom(func(a,b):return techs[a].importance<techs[b].importance)
 			if ready.size()>rows:ready.resize(rows)
 			ready.sort_custom(func(a,b):
 				if anchors[a]!=anchors[b]:return anchors[a]<anchors[b]
@@ -79,7 +84,9 @@ static func layout(techs:Dictionary,ids:Array,era_names:Array,era_ids:Array,rows
 			if not positions.has(source) or not positions.has(id):continue
 			var t:Dictionary=techs[id]
 			var optional:bool=source in t.get("oneOf",[])
-			var points:=connector(positions[source],positions[id],posmod(hash(id),5)-2)
+			# Share the main lane for the many connections from an era gate.
+			var lane:=0 if source in era_ids else posmod(hash(id),5)-2
+			var points:=connector(positions[source],positions[id],lane)
 			edges.append({"from":source,"to":id,"optional":optional,"implicit":not optional and source not in t.requires,"points":points})
 	var height:=TOP_GAP+rows*(NODE_H+ROW_GAP)-ROW_GAP+BOTTOM_GAP
 	return {"ids":ids,"positions":positions,"bands":bands,"edges":edges,"width":maxf(0,x-COL_GAP+MARGIN_X),"height":height,"rows":rows}

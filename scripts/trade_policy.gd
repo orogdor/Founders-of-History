@@ -39,7 +39,37 @@ static func credit(city:Dictionary,category:String,gold:float)->void:
 	if not city.has("tradeIncome"):city.tradeIncome={}
 	city.tradeIncome[category]=float(city.tradeIncome.get(category,0.))+gold
 
-# Record actual deliveries, not quotes or a manually assigned city role.
+# Settlement and delivery are separate events. A paid consignment may still
+# be in transit or only partially unloaded. Never infer payment from volume.
+static func ledger_entry(city:Dictionary,row:Dictionary)->void:
+	if city.get("villageStop",false) or city.is_empty():return
+	if not city.has("tradeLedger"):city.tradeLedger=[]
+	city.tradeLedger.push_front(row)
+	if city.tradeLedger.size()>64:city.tradeLedger.pop_back()
+
+static func sale(state:Dictionary,shipment:int,seller:Dictionary,buyer:Dictionary,key:String,qty:float,price:float,seller_account:="public",buyer_account:="public",freight:=0.,duty:=0.)->void:
+	if qty<=0. or price<=0.:return
+	var gross:=qty*price
+	var row:={"time":state.get("time",0.),"shipment":shipment,"from":seller.id,"to":buyer.id,
+		"key":key,"amount":qty,"unitPrice":price,"gross":gross,"freight":freight,"duty":duty,
+		"seller":seller_account,"buyer":buyer_account}
+	# A free trader is a counterparty, not a town crediting its treasury.
+	for side in ["seller","buyer"]:
+		var account:String=row[side]
+		var town:=seller if side=="seller" else buyer
+		if account=="independent" or town.get("villageStop",false):continue
+		if side=="seller" or not is_same(seller,buyer):ledger_entry(town,row.duplicate())
+		if not town.has("tradeTotals"):town.tradeTotals={}
+		if not town.tradeTotals.has(account):town.tradeTotals[account]={"sales":0.,"purchases":0.,"freightIn":0.,"freightOut":0.}
+		var totals:Dictionary=town.tradeTotals[account]
+		if side=="seller":
+			totals.sales+=gross
+			totals.freightIn+=freight
+		else:
+			totals.purchases+=gross
+			totals.freightOut+=freight
+
+# Record actual goods movement, not quotes or a manually assigned city role.
 static func record(state:Dictionary,city:Dictionary,other:int,key:String,amount:float,incoming:bool)->void:
 	if amount<=0 or city.get("villageStop",false):return
 	if not city.has("tradeHistory"):city.tradeHistory=[]
@@ -87,7 +117,7 @@ static func spare_meals(city:Dictionary)->float:
 	var nutrition:Dictionary=preload("res://data/economy.json").data.food_nutrition
 	for key:String in nutrition:
 		meals+=maxf(0.,float(realm.resources.get(key,0)))*float(nutrition[key])
-	return maxf(0.,meals-float(realm.pop)*.6*minutes)
+	return maxf(0.,meals-float(realm.pop)*preload("res://scripts/food_rations.gd").PER_RESIDENT_MINUTE*minutes)
 
 static func export_limit(city:Dictionary,key:String)->float:
 	if city.get("villageStop",false):return INF

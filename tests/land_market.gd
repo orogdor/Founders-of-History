@@ -21,7 +21,8 @@ func run()->void:
 	scene.set_process(false)
 	scene.paused=false
 	for i in 1200:
-		if scene.city_created:break
+		if scene.game.time>=121. and not scene.city_created:scene.found_suggested_migration_city()
+		if scene.city_created and scene.game.cities[scene.active_city_index].has("residentLife"):break
 		scene._process(.25)
 		if i%40==0:await process_frame
 	if not scene.city_created:

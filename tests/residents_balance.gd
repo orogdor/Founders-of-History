@@ -102,5 +102,5 @@ func _initialize()->void:
 	for i in 300:
 		state.time+=.2;market.tick(state,small,.2,func(_tile):return small,func(_ctx,_person):return walkable,func(_start,_end,_team):return [])
 		if float(small.economy.buildings[1].get("foodHeld",0))>0:break
-	check(is_equal_approx(float(small.economy.buildings[1].get("foodHeld",0)),1.2) and is_equal_approx(float(small.economy.buildings[1].get("waterHeld",0)),.9),"A one-person household fetches two minutes of supplies, not a full-family stockpile")
+	check(is_equal_approx(float(small.economy.buildings[1].get("foodHeld",0)),2.*Economy.MEAL) and is_equal_approx(float(small.economy.buildings[1].get("waterHeld",0)),.9),"A one-person household fetches exactly two minutes of food and water")
 	print("RESIDENTS_BALANCE ",checks," checks, ",failures," failures");quit(1 if failures else 0)

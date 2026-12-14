@@ -177,8 +177,14 @@ func contracts()->void:
 	W.city_stock(state.cities[0]).grapes=36.
 	W.FreeTrade.plan(W,state,street,[],PackedInt32Array())
 	check(state.shipments.size()==1 and state.shipments[0].has("traderId"),"Independent traveller buys surplus")
+	var source:Dictionary=state.cities[0]
+	var sale:Dictionary=source.tradeLedger[0]
+	check(sale.buyer=="independent" and is_equal_approx(sale.gross,sale.amount*sale.unitPrice) and is_equal_approx(source.tradeTotals.public.sales,sale.gross),"Independent purchase books the actual seller receipt")
+	check(not state.cities[1].has("tradeTotals"),"No purchase booked at the destination before delivery")
 	state=JSON.parse_string(JSON.stringify(state))
 	settle(state)
+	var destination:Dictionary=state.cities[int(state.freeTraders[0].at)-1]
+	check(destination.tradeTotals.public.purchases>0. and is_equal_approx(destination.tradeTotals.public.purchases,120.+float(destination.tradeIncome.get("independent",0.))-W.city_stock(destination).gold),"Unloaded purchases and entry duty reconcile with the treasury")
 	check(state.shipments.is_empty() and state.freeTraders[0].at!=1 and state.freeTraders[0].cash>64.,"Independent profit and destination survive reload")
 
 func pending_deliveries()->void:
@@ -261,14 +267,14 @@ func protected_stocks()->void:
 	stock.bread=0.
 	stock.grapes=24.
 	stock.grain=20.
-	source.pantryReserve=15
+	source.pantryReserve=30
 	check(Policy.spare_meals(source)==0.,"Pantry floor uses nutritional equivalents")
 	check(not W.request_import(state,buyer,source,"grapes"),"Do not offer protected grapes")
 	Access.produce(source,2,60.,source.economy.buildings,300.)
 	check(stock.grapes==24.,"Processing respects emergency stores")
 	source.pantryReserve=8
 	W.plan(state,street)
-	check(W.Needs.food_total(stock)>=8.*.6*4.,"Combined exports never break the reserve")
+	check(W.Needs.food_total(stock)>=8.*.3*4.,"Combined exports never break the reserve")
 	buyer.treasuryReserve=100.
 	check(Policy.funds(buyer)==20.,"Treasury reserve limits purchases")
 	var tenement:=building("house")
@@ -370,7 +376,7 @@ func planner_food()->void:
 	check(stores.buy_meals(city,city.economy.buildings,180.,15.)==2. and stock.gold==148.,"Direct purchases respect a higher treasury reserve")
 	stock.gold=150.;city.treasuryReserve=0.;farmer.goods.vegetables=2.
 	var sold:=stores.buy_meals(city,city.economy.buildings,180.,15.)
-	check(is_equal_approx(sold,.8) and is_equal_approx(farmer.goods.vegetables,1.2),"Keep two meals for the seller")
+	check(is_equal_approx(sold,1.4) and is_equal_approx(farmer.goods.vegetables,.6),"Keep two meals for the seller")
 
 func regions()->void:
 	var city:=town(1)

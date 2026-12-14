@@ -93,6 +93,18 @@ static func persist_siege_damage(city: Dictionary,battle: Dictionary) -> void:
   if float(building.hp)<=0:building.disabled=true
 
 static func remember(state: Dictionary,battle: Dictionary) -> void:
+ if battle.get("result")!=null and not battle.get("historyRecorded",false):
+  var teams:=[]
+  var units:=[]
+  for squad:Dictionary in battle.squads:
+   if squad.team not in teams:teams.append(squad.team)
+   units.append({"team":squad.team,"kind":squad.get("kind",""),"source":squad.get("source"),"retreated":squad.get("retreated",false)})
+  preload("res://scripts/diplomacy_rules.gd").log_conflict(state,{
+   "kind":"siege" if battle.get("fortress") is Dictionary else "battle",
+   "teams":teams,"units":units,"c":battle.cell.c,"r":battle.cell.r,
+   "winner":battle.get("winnerTeam"),"result":battle.result,
+   "losses":battle.get("casualties",{}).duplicate()})
+  battle.historyRecorded=true
  if not state.has("deployments"):state.deployments={}
  var key:=str(int(battle.cell.c))+":"+str(int(battle.cell.r))
  if not state.deployments.has(key):state.deployments[key]={}

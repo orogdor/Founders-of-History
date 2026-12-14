@@ -114,17 +114,23 @@ func ensure_towns() -> void:
 	if not towns_dirty:return
 	towns_dirty=false;town_buckets.clear()
 	for city in host.game.get("cities",[]):
-		if int(city.team)!=0 and not Campaign.visible_now(host.game,0,city):continue
 		var age := Period.campaign_age(host.game,int(city.team))
-		add_town_clearances(city.economy.buildings,Grid.center(int(city.c),int(city.r)),age)
+		if int(city.team)==0 or Campaign.visible_now(host.game,0,city):
+			add_town_clearances(city.economy.buildings,Grid.center(int(city.c),int(city.r)),age)
+		# A village can occupy just one edge of a forest tile. Do not clear
+		# the land between its houses and the unoccupied centre of the tile.
+		for district:Dictionary in city.get("districts",{}).values():
+			if int(city.team)!=0 and not Campaign.visible_now(host.game,0,district):continue
+			if Town.has_homes(district.economy.buildings):
+				add_town_clearances(district.economy.buildings,Grid.center(int(district.c),int(district.r)),age,false)
 	for landmark in host.game.get("landmarks",[]):
 		if landmark.kind!="village":continue
 		var key:=str(int(landmark.c))+":"+str(int(landmark.r))
 		if not host.reveal_all and not host.game.explored[0].has(key):continue
 		add_town_clearances(Discoveries.village_layout(landmark),Grid.center(int(landmark.c),int(landmark.r)))
 
-func add_town_clearances(buildings: Array,origin: Vector2,age:=0) -> void:
-	for spot in Town.clearances(buildings,origin,age):
+func add_town_clearances(buildings: Array,origin: Vector2,age:=0,clear_center:=true) -> void:
+	for spot in Town.clearances(buildings,origin,age,clear_center):
 		var min_c:=floori((float(spot.x)-float(spot.r)-Grid.ORIGIN_X)/50.0)
 		var max_c:=floori((float(spot.x)+float(spot.r)-Grid.ORIGIN_X)/50.0)
 		var min_r:=floori((float(spot.z)-float(spot.r)-Grid.ORIGIN_Z)/50.0)

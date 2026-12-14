@@ -67,6 +67,10 @@ func run()->void:
 	panel.order(state.cities[1],true)
 	check(city.supplyAgreements.wood.target==12,"Standing agreement follows the target picker")
 	check(panel.feedback.contains(panel.tr("Travel estimate · %d min before unloading.")%2),"Order confirmation includes world travel time")
+	W.Taxes.sale(state,5,state.cities[1],city,"wood",4.,1.5)
+	panel.switch("routes")
+	var entries:=panel.find_children("*","Label",true,false)
+	check(entries.any(func(l):return l.text.contains("Town 1 → Town 0") and l.text.contains("6.00")),"Routes show priced sales before unloading")
 	city.tradeIncome={"independent":4.}
 	city.tradeIncomeGoods={"visitor":{"wood":1.5}}
 	city.exchangeDuties=3.

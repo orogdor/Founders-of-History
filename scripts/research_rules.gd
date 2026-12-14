@@ -15,7 +15,50 @@ static func translated(value:String)->String:
 	return TranslationServer.translate(value) if result==value else result
 
 static func new_research() -> Dictionary:
-	return {"known": [], "active": null, "progress": {}, "completed": [], "queue": [], "paused": false, "boosted": [], "rate": 0.0}
+	return {"pointScale":2, "known": [], "active": null, "progress": {}, "completed": [], "queue": [], "paused": false, "boosted": [], "rate": 0.0}
+
+# An age needs breadth as well as its named prerequisites. The entry
+# discovery belongs to the transition, never to the new age's tally.
+static var age_topics:Array=[]
+static func _static_init()->void:
+	for age in DATA.data.era_ids.size():age_topics.append([])
+	for id:String in DATA.data.techs:
+		if id not in DATA.data.era_ids:age_topics[int(DATA.data.techs[id].age)].append(id)
+
+static func age_count(known:Array,age:int)->int:
+	var count:=0
+	for key:String in age_topics[age]:
+		if key in known:count+=1
+	return count
+
+static func missing_topics(r:Dictionary,id:String,known:Array)->int:
+	var age:=DATA.data.era_ids.find(id)-1
+	if age<0 or id in r.get("legacyGates",[]):return 0
+	return maxi(0,int(DATA.data.ageGoals[age])-age_count(known,age))
+
+# Used by both the AI and the optional path button. A player can instead
+# choose any legal set of topics. Prefer partial discoveries, then impact.
+# When the only remaining topics depend on an older skipped branch,
+# return a target for the caller to resolve through its prerequisite planner.
+static func next_topic(r:Dictionary,age:int,known:Array)->String:
+	var choice:=""
+	var blocked:=""
+	var best:=-INF
+	for key:String in age_topics[age]:
+		if key in known:continue
+		var t:Dictionary=DATA.data.techs[key]
+		if blocked.is_empty():blocked=key
+		if not t.requires.all(func(parent):return parent in known):continue
+		if t.has("oneOf") and not t.oneOf.any(func(parent):return parent in known):continue
+		var fraction:=float(r.get("progress",{}).get(key,0.))/base_cost(t)
+		var score:=float(t.importance)+fraction*6.
+		if score>best:
+			choice=key
+			best=score
+	return choice if not choice.is_empty() else blocked
+
+static func projected_state(r:Dictionary,planned:Array)->Dictionary:
+	return {"known":planned,"legacyGates":r.get("legacyGates",[])}
 
 static func tech_block(research: Dictionary, id: String) -> String:
 	var techs: Dictionary = DATA.data.techs
@@ -45,6 +88,8 @@ static func tech_block(research: Dictionary, id: String) -> String:
 			names.append(translated(techs[parent].name))
 		if not has_one:
 			return "Eeldab üht: " + " või ".join(names)
+	var left:=missing_topics(research,id,research.known)
+	if left>0:return TranslationServer.translate("More discoveries needed in the preceding age · %d")%left
 	return ""
 
 # Keep valid independent choices on a switch or cancellation. Discard
@@ -54,7 +99,7 @@ static func prune_queue(research:Dictionary) -> void:
 	if research.active!=null:planned.append(research.active)
 	var retained:=[]
 	for key in research.queue:
-		if tech_block({"known":planned},key).is_empty():
+		if tech_block(projected_state(research,planned),key).is_empty():
 			retained.append(key)
 			planned.append(key)
 	research.queue=retained
@@ -105,74 +150,123 @@ static func queue_research(state: Dictionary, team: int, id: String) -> Dictiona
 	if research.active != null:
 		planned.append(research.active)
 	planned.append_array(research.queue)
-	var error := tech_block({"known": planned}, id)
+	var error := tech_block(projected_state(research,planned), id)
 	if error != "":
 		return {"error": error}
 	research.queue.append(id)
 	return {"ok": true}
 
-const EDUCATION_TYPES := ["study", "scriptorium", "library", "academy", "school", "university", "monastery", "chapel", "observatory", "public_school", "high_school", "polytechnic", "laboratory"]
-const KNOWLEDGE_BONUSES := {"writing": 0.10, "literacy": 0.10, "philosophy": 0.10, "printing": 0.15, "experimental_science": 0.15, "public_education": 0.15, "secondary_education": 0.10, "computing": 0.20}
+# One benefit per role, including district buildings and former generations
+# of a school. A library complements instruction and remains useful on its own.
+const EDUCATION := {
+	"study":["teaching",1.25], "scriptorium":["teaching",2.0],
+	"school":["teaching",2.0], "public_school":["teaching",2.0],
+	"library":["texts",1.5], "academy":["higher",1.25],
+	"monastery":["copying",1.2], "chapel":["copying",1.1],
+	"university":["higher",1.5], "observatory":["observation",1.2],
+	"high_school":["secondary",1.25], "polytechnic":["higher",1.75],
+	"laboratory":["experiments",1.5]
+}
+const KNOWLEDGE_BONUSES := {
+	"guided_practice":.10, "apprenticeship":.15, "scholarly_debate":.15,
+	"philosophy":.10, "printing":.15, "experimental_science":.15,
+	"public_education":.15, "secondary_education":.10, "computing":.20
+}
+const TEMPO := {"fast":.7,"normal":1.,"epic":1.5}
+
+# points is the neutral depth price (and the price in pointScale 1).
+# Keep the five integer prices distinct even in the first column.
+static func base_cost(tech:Dictionary)->float:
+	var price:=float(tech.points)
+	var step:=maxf(1.,floorf(price*.045))
+	return price+(int(tech.importance)-3)*step
 
 static func research_cost(state: Dictionary, tech: Dictionary) -> float:
-	var factors := {"fast": 0.7, "normal": 1.0, "epic": 1.5}
-	var factor: float = factors.get(state.get("tempo", "normal"), 1.0)
-	var age_factor := GrowthBalance.knowledge_cost_factor(int(tech.get("age", 0))) if state.get("strategyPacingV125", false) == true else 1.0
-	return float(tech.get("turns", 0.0)) * 10.0 * factor * age_factor
+	return base_cost(tech)*float(TEMPO.get(state.get("tempo","normal"),1.))
 
-static func city_science(city: Dictionary, known: Array = []) -> Dictionary:
-	var base := science_population(city)
-	var schools:=education(city,null,known)
-	var institutions:int=schools.count
-	var education_multiplier:float=schools.multiplier
-	var discovery_multiplier := knowledge_multiplier(known)
-	return {"base": base, "institutions": institutions, "educationMultiplier": education_multiplier, "discoveryMultiplier": discovery_multiplier, "buildings": base * (education_multiplier - 1.0), "discoveries": base * education_multiplier * (discovery_multiplier - 1.0), "total": base * education_multiplier * discovery_multiplier}
+# Convert only old saves. Keep the fraction learned, including partial boosts
+# and a completed discovery still awaiting its material payment.
+static func restore_progress(state:Dictionary)->void:
+	for r:Dictionary in state.research:
+		var scale:=int(r.get("pointScale",0))
+		if scale>=2:continue
+		# Honour an already accepted era project, including a queued one.
+		var accepted:Array=r.get("queue",[]).duplicate()
+		if r.get("active")!=null:accepted.append(r.active)
+		r.legacyGates=accepted.filter(func(key):return key in DATA.data.era_ids)
+		for id:String in r.get("progress",{}):
+			if not DATA.data.techs.has(id):continue
+			var tech:Dictionary=DATA.data.techs[id]
+			var old:=float(tech.points)
+			if scale==0 and tech.has("turns"):
+				old=float(tech.turns)*10.
+				if state.get("strategyPacingV125",false):old*=GrowthBalance.knowledge_cost_factor(int(tech.age))
+			old*=float(TEMPO.get(state.get("tempo","normal"),1.))
+			var fraction:=clampf(float(r.progress[id])/old,0.,1.)
+			r.progress[id]=research_cost(state,tech)*fraction
+		r.pointScale=2
 
 static func science_population(city: Dictionary) -> float:
+	if city.get("districtOf")!=null:return 0.
 	var team: int = city.team
 	var realms: Array = city.get("economy", {}).get("realms", [])
 	return maxf(0.0,float(realms[team].get("pop",0))) if team >= 0 and team < realms.size() else 0.0
 
 static func knowledge_multiplier(known: Array) -> float:
-	var multiplier := 1.0
-	for id in KNOWLEDGE_BONUSES:
-		if id in known:multiplier += KNOWLEDGE_BONUSES[id]
-	return multiplier
+	return 1.+ResearchEffects.earned(known,KNOWLEDGE_BONUSES)
+
+static func point_text(value:float,decimals:=2)->String:
+	return str(roundi(value)) if is_equal_approx(value,roundf(value)) else String.num(value,decimals)
+
+static func education_label(kind:String)->String:
+	if not EDUCATION.has(kind):return ""
+	return TranslationServer.translate("Local discovery points ×%s")%point_text(EDUCATION[kind][1])
 
 static func education(city: Dictionary, building_kinds: Variant = null, known: Array = []) -> Dictionary:
-	var applied:Dictionary={}
-	var institutions := 0
-	var multiplier:=1.0
+	var roles:Dictionary={}
 	var contexts := [city]
 	contexts.append_array(city.get("districts",{}).values())
-	for context in contexts:
-		for building in context.get("economy",{}).get("buildings",[]):
-			if building.get("virtual",false) or not building.get("ready",false) or float(building.get("hp",0)) <= 0:continue
-			var kind: Variant = building.get("type","")
-			if building_kinds != null:building_kinds[kind] = true
-			if ResearchEffects.venues.has(kind) and not applied.has(kind) and not building.get("disabled",false) and float(building.get("assigned",0.))>=.5:
+	for context:Dictionary in contexts:
+		for b:Dictionary in context.get("economy",{}).get("buildings",[]):
+			if b.get("virtual",false) or not b.get("ready",false) or float(b.get("hp",0))<=0.:continue
+			var kind:String=b.get("type","")
+			if building_kinds!=null:building_kinds[kind]=true
+			if b.get("disabled",false):continue
+			if EDUCATION.has(kind):
+				var role:String=EDUCATION[kind][0]
+				var factor:float=EDUCATION[kind][1]
+				if not roles.has(role) or factor>float(roles[role].factor):
+					roles[role]={"kind":kind,"factor":factor}
+			elif ResearchEffects.venues.has(kind) and not roles.has(kind) and float(b.get("assigned",0.))>=.5:
 				var topic:String=ResearchEffects.venues[kind]
-				if topic in known:
-					applied[kind]=true
-					multiplier*=1.+float(DATA.data.techs[topic].venueBonus)
-			if kind in EDUCATION_TYPES and not building.get("disabled",false):
-				institutions+=1
-				multiplier*=1.+.5*float(building.get("fixtureOutput",1.))
-	return {"count":institutions,"multiplier":multiplier}
+				if topic in known:roles[kind]={"kind":kind,"factor":1.+float(DATA.data.techs[topic].venueBonus)}
+	var multiplier:=1.
+	var sources:=roles.values()
+	for entry:Dictionary in sources:multiplier*=float(entry.factor)
+	return {"count":sources.size(),"multiplier":multiplier,"sources":sources}
+
+static func city_science(city: Dictionary, known: Array = []) -> Dictionary:
+	var base := science_population(city)
+	var schools:=education(city,null,known)
+	var local:float=base*schools.multiplier
+	var discovery_multiplier := knowledge_multiplier(known)
+	return {"base":base,"institutions":schools.count,"sources":schools.sources,
+		"educationMultiplier":schools.multiplier,"discoveryMultiplier":discovery_multiplier,
+		"buildings":local-base,"discoveries":local*(discovery_multiplier-1.),"total":local*discovery_multiplier}
 
 static func science_rate(state: Dictionary, team: int, facts: Variant = null) -> float:
-	var multiplier := knowledge_multiplier(state.research[team].get("known",[]))
+	var known:Array=state.research[team].get("known",[])
 	var total := 0.0
 	var kinds: Variant = null
 	if facts != null:
 		facts.cities = []
 		facts.buildings = {}
 		kinds = facts.buildings
-	for city in state.get("cities",[]):
-		if city.team != team:continue
-		if facts != null:facts.cities.append(city)
-		total += science_population(city) * float(education(city,kinds,state.research[team].known).multiplier) * multiplier
-	return total
+	for city:Dictionary in state.get("cities",[]):
+		if city.team!=team or city.get("districtOf")!=null:continue
+		if facts!=null:facts.cities.append(city)
+		total+=science_population(city)*float(education(city,kinds,known).multiplier)
+	return total*knowledge_multiplier(known)
 
 const EUREKAS := ["hunting", "fishing", "forestry", "bronze", "settlement", "woodworking", "shipbuilding", "agriculture", "milling", "iron", "smelting", "navigation", "civics", "horsemanship", "printing", "steelmaking", "steam_engine", "electricity", "combustion"]
 const BUILDING_DISCOVERIES := {"forestry": ["lumber"], "bronze": ["lumber", "quarry"], "woodworking": ["lumber", "house"], "shipbuilding": ["lumber", "fisher"], "milling": ["farm"], "smelting": ["mine"], "navigation": ["harbor"], "horsemanship": ["pasture", "stable"], "printing": ["university"], "steelmaking": ["smelter"], "steam_engine": ["steelworks"], "electricity": ["engineworks"], "combustion": ["refinery"]}
@@ -235,17 +329,17 @@ static func tick_research(state: Dictionary, dt: float) -> Array:
 				events.append({"team": team, "id": id, "boost": true})
 		if research.paused or research.rate <= 0:
 			continue
-		var budget: float = dt * research.rate / 60.0
+		var seconds:=dt
 		for step in 24:
 			if research.active == null and not research.queue.is_empty() and tech_block(research, research.queue[0]) == "":
 				research.active = research.queue.pop_front()
 			var id: Variant = research.active
-			if id == null or tech_block(research, id) != "" or budget <= 0:
+			if id == null or tech_block(research, id) != "" or seconds <= 0.:
 				break
 			var total := research_cost(state, DATA.data.techs[id])
-			var used := minf(budget, maxf(0.0, total - float(research.progress.get(id, 0))))
+			var used := minf(seconds*research.rate/60., maxf(0.0, total - float(research.progress.get(id, 0))))
 			research.progress[id] = float(research.progress.get(id, 0)) + used
-			budget -= used
+			seconds=maxf(0.,seconds-used*60./research.rate)
 			if research.progress[id] + 0.00000001 < total:
 				break
 			if EraEconomy.DATA.data.era_techs.has(id):
@@ -253,7 +347,6 @@ static func tick_research(state: Dictionary, dt: float) -> Array:
 				if not payment.paid:
 					research.ageWait = {"id": id, "missing": payment.missing}
 					research.progress[id] = total
-					budget = 0.0
 					break
 			research.ageWait = null
 			research.progress[id] = total
@@ -261,7 +354,7 @@ static func tick_research(state: Dictionary, dt: float) -> Array:
 			research.active = null
 			if research.get("v118LegacyActive") == id:
 				research.v118LegacyActive = null
-			var completed_at: float = state.time - budget / (research.rate / 60.0)
+			var completed_at: float = state.time - seconds
 			research.completed.append({"id": id, "time": completed_at})
 			if EraEconomy.DATA.data.era_techs.has(id):
 				state.ages[team] = maxi(int(state.ages[team]), int(EraEconomy.DATA.data.era_techs[id]))
@@ -269,7 +362,10 @@ static func tick_research(state: Dictionary, dt: float) -> Array:
 					if not state.has("ageStartedAtV160"): state.ageStartedAtV160 = {}
 					state.ageStartedAtV160[str(team)] = state.time
 			events.append({"team": team, "id": id})
-			if budget <= 0:
+			# A discovery can change the rate for the remaining seconds of this tick.
+			if KNOWLEDGE_BONUSES.has(id) or DATA.data.techs[id].has("venue"):
+				research.rate=science_rate(state,team)
+			if seconds <= 0.:
 				if not research.queue.is_empty() and tech_block(research, research.queue[0]) == "":
 					research.active = research.queue.pop_front()
 				break

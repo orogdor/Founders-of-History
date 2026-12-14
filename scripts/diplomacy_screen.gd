@@ -36,6 +36,25 @@ func rebuild(message: String="") -> void:
   for entry in [["friendly","Sõprus"],["neutral","Neutraalne"],["war","Sõda"]]:
    var button:=Button.new();button.text=entry[1];button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
    button.disabled=current==entry[0];button.pressed.connect(change_relation.bind(team,entry[0]));row.add_child(button)
+ var nations:Array=preload("res://scripts/match_setup.gd").NATIONS
+ var recent:=0
+ for event:Dictionary in host.game.get("conflictHistory",[]):
+  if 0 not in event.teams:continue
+  var sides:=PackedStringArray()
+  for member in event.teams:
+   var faction:String=nations[int(member)]
+   if event.has("losses"):faction+=tr(" (%d lost)")%int(event.losses.get(str(int(member)),0))
+   sides.append(faction)
+  var action:String={"war":tr("War declared"),"peace":tr("War ended"),"battle":tr("Battle"),"siege":tr("Siege")}[event.kind]
+  var line:=Label.new()
+  line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+  line.text=tr("%d min · %s · %s")%[floori(event.time/60.),action," / ".join(sides)]
+  if event.has("winner"):
+   var outcome:=tr("No winner") if event.winner==null else tr("Winner · %s")%nations[int(event.winner)]
+   line.text+=" · (%d, %d) · %s"%[event.c,event.r,outcome]
+  body.add_child(line)
+  recent+=1
+  if recent>=8:break
  feedback=Label.new();feedback.text=message if not message.is_empty() else "Vali teise riigiga suhe."
  feedback.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;body.add_child(feedback)
 func change_relation(team: int,status: String) -> void:

@@ -58,7 +58,10 @@ static func layout(buildings: Array, age := 0) -> Dictionary:
 		list.append({"building":b,"x":float(b.x)/4.5*factor,"z":float(b.z)/3.9*factor,"size":size})
 	return {"scale":factor,"list":list}
 
-static func clearances(buildings: Array,origin: Vector2,age:=0) -> Array:
+static func has_homes(buildings:Array)->bool:
+	return buildings.any(func(b):return b.type=="house" and float(b.get("hp",0))>0 and not b.get("virtual",false))
+
+static func clearances(buildings: Array,origin: Vector2,age:=0,clear_center:=true) -> Array:
 	var result: Array=[];var core_radius:=0.0
 	for item in layout(buildings,age).list:
 		var radius:=maxf(2.4,float(item.size)*0.9)
@@ -66,7 +69,7 @@ static func clearances(buildings: Array,origin: Vector2,age:=0) -> Array:
 			radius*=maxf(float(item.building.get("width",16)),float(item.building.get("depth",16)))/16.0
 		result.append({"x":origin.x+float(item.x),"z":origin.y+float(item.z),"r":radius})
 		if item.building.type in CORE:core_radius=maxf(core_radius,Vector2(float(item.x),float(item.z)).length()+radius)
-	if core_radius>0:result.append({"x":origin.x,"z":origin.y,"r":core_radius})
+	if clear_center and core_radius>0:result.append({"x":origin.x,"z":origin.y,"r":core_radius})
 	return result
 
 static func get_mesh(name: String) -> Mesh:

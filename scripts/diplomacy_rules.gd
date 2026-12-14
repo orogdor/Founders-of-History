@@ -10,8 +10,17 @@ static func peace(state: Dictionary) -> bool:
 	return float(state.get("peaceUntilV276",0))>float(state.get("time",0))
 static func at_war(state: Dictionary,a: int,b: int) -> bool:
 	return a!=b and not peace(state) and relation(state,a,b)=="war"
+static func log_conflict(state:Dictionary,entry:Dictionary)->void:
+	if not state.has("conflictHistory"):state.conflictHistory=[]
+	entry.time=state.time
+	state.conflictHistory.push_front(entry)
+	if state.conflictHistory.size()>96:state.conflictHistory.pop_back()
+
 static func set_relation(state: Dictionary,a: int,b: int,status: String) -> void:
 	if a==b or status not in ["neutral","friendly","war"]:return
+	var previous:=relation(state,a,b)
+	if previous!=status and (previous=="war" or status=="war"):
+		log_conflict(state,{"kind":"war" if status=="war" else "peace","teams":[a,b]})
 	if not state.has("relations"):state.relations={}
 	var key:=pair(a,b);var tension: float=float(state.relations.get(key,{}).get("tension",0))
 	state.relations[key]={"tension":tension,"status":status}

@@ -40,7 +40,7 @@ func tick(state: Dictionary,city: Dictionary,dt: float,context_at: Callable,nav_
  for index in mini(64,houses.size()):
   var home: Dictionary=houses[index].ctx;var house: Dictionary=houses[index].building
   var occupants:float=houses[index].occupants
-  var food_target:=occupants*.6*2.;var water_target:=occupants*.45*2.
+  var food_target:=occupants*Econ.MEAL*2.;var water_target:=occupants*.45*2.
   var id: String="shopper:%d:%d:%d:%d" % [int(city.id),int(home.c),int(home.r),home.economy.buildings.find(house)]
   var worker: Variant=null
   for ctx in contexts:

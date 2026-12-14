@@ -72,7 +72,7 @@ static func storage_limit_for_counts(counts: Dictionary, key: String) -> float:
 const Shifts=preload("res://scripts/resident_shifts.gd")
 const SHIFT_LENGTH:=Shifts.CLOSE-Shifts.MORNING
 const NIGHT_MEALS:=(Shifts.DAY-SHIFT_LENGTH)/60.+1.
-const MEAL:=.6
+const MEAL:=preload("res://scripts/food_rations.gd").PER_RESIDENT_MINUTE
 
 static func reserve_hours(city:Dictionary,now:float)->float:
 	if not city.get("residentLife",{}).has("workPhases"):return 0.
@@ -236,7 +236,7 @@ static func consume_households(city: Dictionary, realm: Dictionary, buildings: A
 	var food_ok:=true;var water_ok:=true
 	for household:Dictionary in households:
 		var occupants:float=household.occupants;var home:Dictionary=household.building
-		var meal := occupants*.6
+		var meal := occupants*MEAL
 		var pantry:Dictionary=city.get("familyAccounts",{}).get(str(home.get("ownerFamily","")),{}).get("goods",{})
 		if not pantry.is_empty():
 			meal-=Access.meal(pantry,meal,realm,true)
@@ -279,7 +279,7 @@ static func demographics_turn(city: Dictionary, economy: Dictionary, buildings: 
 	var team: int = city.team
 	var realm: Dictionary = economy.realms[team]
 	var cap := housing_capacity(buildings)
-	var food_need: float = floor(float(realm.pop)*0.6*100+0.5)/100.0
+	var food_need: float = floor(float(realm.pop)*MEAL*100+0.5)/100.0
 	realm.waterPerPerson=water_per_person
 	var water_need:float=float(realm.pop)*water_per_person
 	# Keep the old revenue at the default household rate, with an explicit tax base.
@@ -314,7 +314,7 @@ static func demographics_turn(city: Dictionary, economy: Dictionary, buildings: 
 	if supplied:
 		realm.shortageTurns = 0
 		if realm.pop>0 and realm.pop < floor(cap):
-			var reserves := 1.2 if float(wellbeing.food_minutes)>=2./.6 and float(realm.resources.get("water",0))>=realm.pop*1.5 else 1.0
+			var reserves := 1.2 if float(wellbeing.food_minutes)>=10./3. and float(realm.resources.get("water",0))>=realm.pop*1.5 else 1.0
 			realm.growthProgress += reserves*happiness_growth*(1.+culture_bonus)
 			# During the night, invite new residents only when the town can
 			# feed them until the morning deliveries. Preserve earned progress.

@@ -43,7 +43,7 @@ static func food_for_builders(city:Dictionary,realm:Dictionary,per_person:float)
  var food:=Needs.food_total(realm.resources)
  var target:=pop*per_person
  if food>=target:return true
- if food<pop*.6:return false
+ if food<pop*Econ.MEAL:return false
  for wallet:Dictionary in city.get("familyAccounts",{}).values():
   food+=Needs.food_total(wallet.get("goods",{}))
   if food>=target:return true

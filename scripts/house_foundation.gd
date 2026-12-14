@@ -222,7 +222,14 @@ static func fit(model:Node3D,design:Dictionary,sample:Callable,sites:Dictionary=
 	var variant:=int(model.get_meta("material_variant",0))
 	skirt.set_material(Finish.get_finish("rubble",variant))
 	for edge:Dictionary in walls:
-		var normal:=vertex(surface_at(areas,edge),0.)
+		var outward:=surface_at(areas,edge)
+		var normal:=vertex(outward,0.)
+		# A narrow stone coping follows the actual retaining wall, with
+		# no extra draw call or obstacle across the stair landing.
+		if terraced and edge.a.distance_squared_to(edge.b)>.09:
+			var inset:=outward*.12
+			var cap:=level+.009
+			quad(skirt,vertex(edge.a,cap),vertex(edge.b,cap),vertex(edge.b-inset,cap),vertex(edge.a-inset,cap),Vector3.UP)
 		for i in edge.stations.size()-1:
 			var a:Vector2=edge.a.lerp(edge.b,edge.stations[i])
 			var b:Vector2=edge.a.lerp(edge.b,edge.stations[i+1])
@@ -235,7 +242,9 @@ static func fit(model:Node3D,design:Dictionary,sample:Callable,sites:Dictionary=
 		# entire polygon an opaque cap under its paving, paths and soil.
 		var deck:=SurfaceTool.new()
 		deck.begin(Mesh.PRIMITIVE_TRIANGLES)
-		deck.set_material(Finish.get_finish("earth",variant))
+		var paving:="rubble" if design.get("wallStyle","") in ["stone","ashlar","masonry","aegeanStone","romanTravertine","medievalMasonry","limestone"] else "earth"
+		var pattern:=variant+floori(pose.origin.x*3.+pose.origin.z*7.)
+		deck.set_material(Finish.get_finish(paving,pattern))
 		deck.set_normal(Vector3.UP)
 		for i in triangles:deck.add_vertex(vertex(yard[i],level))
 		deck.commit(mesh)

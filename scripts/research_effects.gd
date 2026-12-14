@@ -3,6 +3,7 @@ extends RefCounted
 ## come from the same current team state, including after loading an old save.
 const DATA:=preload("res://data/research.json")
 static var construction:Dictionary={}
+static var production:Dictionary={}
 static var exchange:Dictionary={}
 static var textile:Dictionary={}
 static var venues:Dictionary={}
@@ -10,6 +11,10 @@ static var venues:Dictionary={}
 static func _static_init() -> void:
 	for id:String in DATA.data.techs:
 		var record:Dictionary=DATA.data.techs[id]
+		if record.has("workBonus"):
+			for kind:String in record.targets:
+				if not production.has(kind):production[kind]={}
+				production[kind][id]=record.workBonus
 		for kind:String in record.get("buildTargets",[]):
 			if not construction.has(kind):construction[kind]={}
 			construction[kind][id]=record.buildBonus

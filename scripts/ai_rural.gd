@@ -58,3 +58,86 @@ static func exhausted(parent: Dictionary,building: Dictionary) -> bool:
    return true
  var status:=str(building.get("status",""))
  return "pole ligipääsetavat" in status or "Ootab eraldi" in status or "ammend" in status
+
+# Only grow around a working, supplied site. A surveying placeholder or a
+# tower in the countryside is not employment. Keep the centre dominant.
+static func workplace(building:Dictionary)->bool:
+ var kind:String=building.type
+ return not building.get("virtual",false) and building.get("ready",false) and not building.get("disabled",false) and float(building.get("hp",0))>0. and (kind in SITES or kind in Rules.DATA.data.good_buildings or kind in ["mill","pasture","forester","trading_post","warehouse","market","saw"])
+
+# Form a cluster around a workplace and then extend its residential street.
+# Keep the cached urban survey in its original order for other planners.
+static func village_frontages(titles:Array,ctx:Dictionary)->Array:
+ var focus:Dictionary={}
+ for b:Dictionary in ctx.economy.buildings:
+  if b.type=="house" and b.get("ready",false) and float(b.get("hp",0))>0.:
+   focus=b
+   break
+  if focus.is_empty() and workplace(b):focus=b
+ if focus.is_empty():return []
+ var origin:=Vector2(focus.x,focus.z)
+ var ordered:=[]
+ for lot:Dictionary in titles:
+  var distance:=origin.distance_squared_to(Vector2(lot.x,lot.z))
+  if distance>70.*70.:continue
+  ordered.append({"lot":lot,"distance":distance})
+ ordered.sort_custom(func(a,b):return a.distance<b.distance)
+ return ordered.map(func(row):return row.lot)
+
+static func settlement_sites(parent:Dictionary,territory:Dictionary)->Array:
+ var team:=int(parent.team)
+ if team<=0:return []
+ var pop:=float(parent.economy.realms[team].pop)
+ if pop<24:return []
+ var core:=0
+ var outside:=0
+ var urban:=0
+ var rural:=0
+ var sites:=[]
+ for ctx:Dictionary in District.contexts(parent):
+  var jobs:=0
+  var homes:=0
+  for b:Dictionary in ctx.economy.buildings:
+   if b.get("virtual",false) or float(b.get("hp",0))<=0:continue
+   if b.type=="house":
+    homes+=1
+    if not is_same(parent,ctx) and not b.get("ready",false):return []
+   elif workplace(b):
+    jobs+=1
+  if is_same(parent,ctx):
+   core=homes
+   continue
+  outside+=homes
+  var distance:=maxi(absi(int(ctx.c-parent.c)),absi(int(ctx.r-parent.r)))
+  if distance>1:rural+=homes
+  else:urban+=homes
+  if jobs==0 or distance>6:continue
+  if territory.get(District.key(Vector2i(ctx.c,ctx.r)),{}).get("id")!=parent.id:continue
+  if ctx.get("landOffers",[]).any(func(lot):return lot.type=="house"):continue
+  if homes>=(mini(4,1+jobs) if distance>1 else 6):continue
+  # Favour a small group of homes on one street over many isolated houses.
+  sites.append({"ctx":ctx,"rural":distance>1,"score":distance*4-jobs*2-homes*10})
+ if core<12 or outside>=floori(core*.36) or core+outside>=ceili(pop*.76)+2:return []
+ var prefer_rural:=rural<urban or (rural==1 and urban>0)
+ for site:Dictionary in sites:
+  if site.rural!=prefer_rural:site.score+=100
+ sites.sort_custom(func(a,b):return a.score<b.score)
+ return sites
+
+# Classify existing buildings so save/load, damage and rebuilding never
+# leave a second population record or a stale village on the map.
+static func village_kind(parent:Dictionary,ctx:Dictionary)->String:
+ if maxi(absi(int(ctx.c-parent.c)),absi(int(ctx.r-parent.r)))<2:return ""
+ var homes:=0
+ var kind:=""
+ for b:Dictionary in ctx.economy.buildings:
+  if b.get("virtual",false) or not b.get("ready",false) or float(b.get("hp",0))<=0.:continue
+  if b.type=="house":homes+=1
+  elif kind.is_empty() and workplace(b):
+   match b.type:
+    "fisher","harbor":kind="Fishing village"
+    "quarry","mine","coppermine","tinmine","claypit","gem_mine":kind="Mining village"
+    "forester","lumber","saw":kind="Woodland village"
+    "farm","pasture","orchard","vegetable_garden","mill":kind="Farming village"
+    _:kind="Village"
+ return kind if homes>=2 else ""

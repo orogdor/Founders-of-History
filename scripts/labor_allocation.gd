@@ -126,7 +126,7 @@ static func allocate(state: Dictionary,city: Dictionary) -> void:
 	var timber_reserve:=36. if age>=1 and float(realm.pop)>=10. else 20.
 	var spare_planks:=6. if logs<20. else 24.
 	var reserve_logs:=logs<timber_reserve+4. and float(stock.get("plank",0))>=spare_planks and float(shortages.get("plank",0))<=0.
-	var reserve_stone:=rock<24. and float(stock.get("cutstone",0))>=14. and float(shortages.get("cutstone",0))<=0.
+	var reserve_stone:=float(shortages.get("stone",0))>0. or rock<24. and float(stock.get("cutstone",0))>=14. and float(shortages.get("cutstone",0))<=0.
 	var scarce_wood:=float(stock.get("wood",0))<(30 if float(shortages.get("plank",0))>0 else 12)
 	var masonry:bool=is_ai and preload("res://scripts/ai_growth_policy.gd").needs_masonry(state,city)
 	# A new Iron Age settlement cannot start its first home without clay.
@@ -174,6 +174,8 @@ static func allocate(state: Dictionary,city: Dictionary) -> void:
 		if is_ai and b.type in FOUNDATION:job_priority+=60
 		if (b.type=="lumber" and logs<timber_reserve) or (b.type=="quarry" and rock<20.):
 			job_priority=maxi(job_priority,220 if is_ai else 115)
+		if wait is Dictionary and not food_critical and not water_critical:
+			if output in ["stone","wood","plank"] and float(shortages.get(output,0))>0.:job_priority=maxi(job_priority,255 if is_ai else 145)
 		if first_home_clay and b.type=="claypit":job_priority=maxi(job_priority,215)
 		if masonry and ((b.type=="mason" and float(stock.get("cutstone",0))<24.) or (b.type=="quarry" and float(stock.get("stone",0))<70.)):
 			job_priority=maxi(job_priority,222)

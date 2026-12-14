@@ -5,14 +5,13 @@ const ResearchEffects=preload("res://scripts/research_effects.gd")
 const Discoveries=preload("res://scripts/world_discoveries.gd")
 const Relations=preload("res://scripts/diplomacy_rules.gd")
 const Economy=preload("res://scripts/economy_rules.gd")
-const Grid=preload("res://scripts/campaign_grid.gd")
 const Taxes=preload("res://scripts/trade_policy.gd")
 const MERCHANDISE:=["grapes","wine","milk","mead","honey","olives","olive_oil","pepper","ginger","cinnamon","cloves","tea","cotton","cotton_cloth","sugar","amber","silkcloth","tanned_hide","cocoa","chocolate","cacao_drink","nuts","bananas","dates","grain","fish","wood","stone","plank","flour","bread","clay","pottery","copper","tin","bronze","ore","coal","iron","weapons","cloth","wool_cloth","cheese","gems","jewelry","spices","carts"]
 const EXCHANGE_SITES:=["market","trading_post","merchant_house","trade_yard"]
-const VILLAGE_BASE:=1000000
+const VILLAGE_BASE:=Discoveries.VILLAGE_BASE
 
 static func village_id(site:Dictionary)->int:
-	return -VILLAGE_BASE-int(site.r)*Grid.COLS-int(site.c)
+	return Discoveries.village_id(site)
 
 static func village_node(site:Dictionary,team:int)->Dictionary:
 	if not site.has("villageEconomy") or site.get("destroyedV276",false):return {}
@@ -138,6 +137,7 @@ static func local_market(w:Variant,state:Dictionary,hub:Dictionary,wanted:Dictio
 				var sales_tax:=revenue*Taxes.rate(hub,"resident")
 				local[key]=held+qty;local.gold-=revenue;household.gold+=revenue-sales_tax
 				Taxes.credit(hub,"resident",sales_tax)
+				Taxes.sale(state,-1,hub,hub,key,qty,price,"merchant","public",0.,sales_tax)
 				report(hub,"sales",revenue);report(hub,"margin",revenue-sales_tax-cost);report(hub,"traded",qty)
 			continue
 		var bid:Dictionary=wanted.get(key,{})
@@ -147,6 +147,7 @@ static func local_market(w:Variant,state:Dictionary,hub:Dictionary,wanted:Dictio
 		var paid:=price*count
 		local[key]-=count;local.gold+=paid;household.gold-=paid
 		distribute_sale(w,hub,key,paid)
+		Taxes.sale(state,-1,hub,hub,key,count,price,"public","merchant")
 		if not storage.has("storedSince"):storage.storedSince={}
 		if stored<1.:storage.storedSince[key]=state.time
 		storage.stock[key]=stored+count;storage.basis[key]=float(storage.basis.get(key,0))+paid
@@ -293,6 +294,7 @@ static func send(w:Variant,state:Dictionary,hub:Dictionary,markets:Array,path:Ca
 			hub.familyAccounts[family].gold+=cash;wage_paid=true;break
 	if not wage_paid:w.city_stock(hub).gold+=cash
 	report(hub,"wages",cash)
+	Taxes.ledger_entry(hub,{"time":state.time,"shipment":state.nextShipment,"wages":cash,"from":hub.id,"to":remote.id})
 	var cargo:Dictionary={"id":state.nextShipment,"merchantV87":true,"exchangeCity":hub.id,"team":hub.team,"from":hub.id,"to":remote.id,"c":hub.c,"r":hub.r,"goods":{},"purse":purse,"fees":[],"mode":legs[0].mode,"leg":0,"legs":legs,"path":legs[0].path.duplicate(true),"rangeLeft":w.SEA_RANGE if legs[0].mode=="sea" else w.ROAD_RANGE,"shiftSteps":0,"travelClock":0.,"startedAt":state.time,"status":"Teel","returnRoute":reverse_route(hub,legs),"sell":choice.sell,"key":choice.key,"qty":choice.qty,"cash":budget,"basis":0.}
 	if choice.sell:
 		cargo.basis=take_wares(hub.exchange,choice.key,choice.qty);cargo.goods[choice.key]=choice.qty
@@ -332,6 +334,7 @@ static func arrive(w:Variant,state:Dictionary,cargo:Dictionary,city:Dictionary)-
 		var sold_cost:=float(cargo.basis)*qty/maxf(held_cargo,.00001)
 		cargo.basis-=sold_cost;cargo.cash+=revenue-duty
 		if qty>0:
+			Taxes.sale(state,cargo.get("id",-1),hub,city,key,qty,price,"merchant","public",0.,duty)
 			Taxes.record(state,city,int(hub.id),key,qty,true)
 			Taxes.record(state,hub,int(city.id),key,qty,false)
 			hub.lastTradeDelivery={"key":key,"amount":qty,"from":city.id,"at":state.time}
@@ -364,6 +367,7 @@ static func arrive(w:Variant,state:Dictionary,cargo:Dictionary,city:Dictionary)-
 		if not city.get("villageStop",false):city.exchangeDuties=float(city.get("exchangeDuties",0))+duty
 		if cargo.sell:cargo.goods.clear();cargo.basis=0.;cargo.backload=true
 		cargo.goods[best_key]=quantity;cargo.basis+=payment;cargo.cash-=payment
+		Taxes.sale(state,cargo.get("id",-1),city,hub,best_key,quantity,buy_price,"public","merchant",0.,duty)
 		report(hub,"purchases",payment)
 	if city.get("villageStop",false) and (not best_key.is_empty() or (cargo.sell and held<float(stockpile.get(key,0)))):
 		var village:Dictionary=city.village.villageEconomy

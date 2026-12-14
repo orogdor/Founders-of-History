@@ -64,7 +64,7 @@ static func reason_fair(city:Dictionary,buildings:Array)->String:
 	if not open_venue(buildings,"market"):return "A ready, staffed market is required."
 	if float(c.get("fairCooldown",0.))>0.:return "The market is not ready to host another fair yet."
 	var realm:Dictionary=city.economy.realms[int(city.team)]
-	if realm.get("needsShortage",false) or float(realm.resources.get("bread",0.))<2.+float(realm.pop)*.6:
+	if realm.get("needsShortage",false) or float(realm.resources.get("bread",0.))<2.+float(realm.pop)*preload("res://scripts/food_rations.gd").PER_RESIDENT_MINUTE:
 		return "Keep one minute of bread for residents, plus 2 bread for the fair."
 	return ""
 

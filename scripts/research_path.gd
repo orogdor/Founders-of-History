@@ -52,7 +52,10 @@ static func visit(state:Dictionary,r:Dictionary,id:String,planned:Array,visiting
 			return false
 		planned.append_array(best)
 	visiting.erase(id)
-	if not Rules.tech_block({"known":planned},id).is_empty():return false
+	while Rules.missing_topics(r,id,planned)>0:
+		var topic:=Rules.next_topic(r,int(t.age)-1,planned)
+		if topic.is_empty() or not visit(state,r,topic,planned,visiting):return false
+	if not Rules.tech_block(Rules.projected_state(r,planned),id).is_empty():return false
 	planned.append(id)
 	return true
 

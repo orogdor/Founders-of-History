@@ -81,6 +81,7 @@ static func plan(w:Variant,state:Dictionary,path:Callable,cells:Array,dist:Packe
 			stock.gold=float(stock.get("gold",0))+paid
 			trader.cash-=paid
 			trader.goods[deal.key]=deal.qty
+			Taxes.sale(state,state.nextShipment,here,to,deal.key,deal.qty,deal.buy,"public","independent")
 			Taxes.record(state,here,int(to.id),deal.key,deal.qty,false)
 		var cargo:={"traderId":cursor,"homeCity":-1,"id":state.nextShipment,"merchantV87":true,"team":here.team,
 			"from":here.id,"to":to.id,"c":here.c,"r":here.r,"purse":trader.cash,"goods":trader.goods,"fees":[],
@@ -108,6 +109,7 @@ static func arrive(w:Variant,state:Dictionary,cargo:Dictionary,city:Dictionary)-
 			cargo.purse+=price*qty
 			stock[key]=held+qty
 			cargo.goods[key]-=qty
+			Taxes.sale(state,cargo.id,{"id":cargo.from},city,key,qty,price,"independent","public")
 			Taxes.record(state,city,int(cargo.from),key,qty,true)
 		if cargo.goods[key]<.000001:cargo.goods.erase(key)
 	trader.at=city.id

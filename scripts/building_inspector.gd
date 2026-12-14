@@ -339,7 +339,7 @@ func refresh() -> void:
 	var era:=maxi(int(host.game.ages[city.team]),int(host.CityRules.DATA.data.age.get(b.type,0)))
 	preload("res://scripts/city_properties.gd").ensure_fittings(b,int(host.game.ages[city.team]))
 	var era_name: String=Economy.DATA.data.ages[clampi(era,0,Economy.DATA.data.ages.size()-1)].name
-	title_label.text=str(definition.get("icon","⌂"))+" "+str(definition.get("name",b.type))
+	title_label.text=str(definition.get("icon","⌂"))+" "+Research.translated(definition.get("name",b.type))
 	if host.FortProfile.small_timber(b):title_label.text=str(definition.get("icon","⌂"))+" Väike puitvall"
 	if host.FortProfile.small_tower(b):title_label.text=str(definition.get("icon","⌂"))+" Väike puidust vahitorn"
 	var art:=preload("res://scripts/house_period_styles.gd").portrait_path(host.house_designer_id(str(b.type),city))
@@ -371,8 +371,8 @@ func refresh() -> void:
 		preview_path=art;preview.texture=load(art) if ResourceLoader.exists(art) else null
 	preview.visible=not show_plan and preview.texture!=null
 	refresh_fort_choices(b,era)
-	var educational: bool=b.type in Research.EDUCATION_TYPES
-	var description: String="Eraldi põld · %s × %s ühikut" % [b.get("width",16),b.get("depth",16)] if b.type=="field" else "Põllutalu · "+str(b.get("farming",{}).get("tool","vajab eraldi põldu")) if b.type=="farm" else "Loomafarm · kariloomad, liha ja veevajadus" if b.type=="pasture" else "Tootmishoone" if not str(definition.get("out","")).is_empty() else "Haridusasutus · linna teadus ×%.2f (valmis ja aktiivne)"%(1.+.5*float(b.get("fixtureOutput",1.))) if educational else "Elamu · %d elanikukohta%s" % [int(Economy.house_capacity(b))," · täiustatud" if b.get("houseUpgradeLevelV218",0) else ""] if b.type=="house" else "Linna peahoone" if b.type=="hall" else "Linnahoone"
+	var educational: bool=b.type in Research.EDUCATION
+	var description: String="Eraldi põld · %s × %s ühikut" % [b.get("width",16),b.get("depth",16)] if b.type=="field" else "Põllutalu · "+str(b.get("farming",{}).get("tool","vajab eraldi põldu")) if b.type=="farm" else "Loomafarm · kariloomad, liha ja veevajadus" if b.type=="pasture" else "Tootmishoone" if not str(definition.get("out","")).is_empty() else Research.education_label(b.type) if educational else "Elamu · %d elanikukohta%s" % [int(Economy.house_capacity(b))," · täiustatud" if b.get("houseUpgradeLevelV218",0) else ""] if b.type=="house" else "Linna peahoone" if b.type=="hall" else "Linnahoone"
 	caption.text=era_name+" · "+str(city.name);caption.tooltip_text=description
 	var occupied_plan:Dictionary=b.get("houseDesignV354",{})
 	var regional:Dictionary=occupied_plan.get("regionalArchitectureV1",{})
@@ -458,7 +458,7 @@ func refresh() -> void:
 	set_value("efficiency","%d%%" % roundi(clampf(float(b.get("efficiency",default_efficiency))*100,0,100)))
 	refresh_recipe(definition,city.economy.realms[city.team].resources)
 	var out: String=definition.get("out","")
-	set_value("production","%.0f %s" % [float(definition.get("rate",0)),str(Economy.DATA.data.resource_names.get(out,out))] if not out.is_empty() else definition.get("service","—"))
+	set_value("production","%.0f %s" % [float(definition.get("rate",0)),str(Economy.DATA.data.resource_names.get(out,out))] if not out.is_empty() else definition.get("service","—"),not educational)
 	set_value("input",format_resources(definition.get("input",{})));set_value("cost",format_resources(definition.get("cost",{})))
 	if educational or Research.ResearchEffects.venues.has(b.type):
 		var science:=Research.city_science(owning_city,host.game.research[owning_city.team].known)

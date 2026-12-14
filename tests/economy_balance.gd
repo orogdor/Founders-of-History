@@ -59,10 +59,12 @@ func provisions_and_construction()->void:
 	Econ.demographics_turn(city,city.economy,city.economy.buildings,true,1,1.,.45,0.)
 	check(realm.pop==11,"Saved growth resumes with a new shift")
 	var planner=preload("res://scripts/ai_build_planning.gd")
+	check(not planner.needs_cellar(city),"Eleven residents now fit the original overnight reserve")
+	realm.pop=22.
 	check(planner.needs_cellar(city),"The first store cannot cover a mixed harvest overnight")
 	city.economy.buildings.append({"type":"cellar","ready":true,"hp":100.})
 	check(not planner.needs_cellar(city),"Enough food storage avoids unnecessary duplicate cellars")
-	realm.pop=35.
+	realm.pop=70.
 	check(planner.needs_cellar(city),"A growing town can require another cellar")
 	realm.pop=10.
 	city.economy.buildings.pop_back()
@@ -148,15 +150,15 @@ func run()->void:
 	var occupancy:=Econ.household_occupancy(homes,10)
 	check(occupancy.size()==2 and occupancy[1].occupants==6,"Only occupied homes receive household jobs")
 	check(Econ.consume_households(city,realm,homes,true),"Upgraded-home inhabitants can all be supplied")
-	check(is_equal_approx(realm.resources.bread,194.) and is_equal_approx(realm.resources.water,195.5),"All ten people consume meals and water including upgraded rooms")
+	check(is_equal_approx(realm.resources.bread,197.) and is_equal_approx(realm.resources.water,195.5),"All ten people consume meals and water including upgraded rooms")
 	city=town(18);realm=city.economy.realms[0];homes=city.economy.buildings
 	check(Econ.household_occupancy(homes,18).back().kind=="unhoused","Overcapacity residents are tracked as unhoused")
 	Econ.consume_households(city,realm,homes,true)
-	check(is_equal_approx(realm.resources.bread,189.2),"Residents above housing capacity do not eat for free")
+	check(is_equal_approx(realm.resources.bread,194.6),"Residents above housing capacity do not eat for free")
 	city=town(6);realm=city.economy.realms[0];homes=city.economy.buildings
 	homes[1].foodHeld=1.;homes[1].waterHeld=.5
 	Econ.consume_households(city,realm,homes,true)
-	check(is_equal_approx(realm.resources.bread,197.4) and homes[1].foodHeld==0,"Pantry meals are used once before shared stocks")
+	check(is_equal_approx(realm.resources.bread,198.8) and is_equal_approx(homes[1].foodHeld,.4),"Pantry meals are used once before shared stocks")
 	city=town(10);realm=city.economy.realms[0];homes=city.economy.buildings;realm.resources.bread=0.
 	Econ.demographics_turn(city,city.economy,homes,true,2)
 	check(realm.foodShortage and realm.needsShortage and not realm.housingShortage,"Food shortage is not mislabeled as missing homes")
