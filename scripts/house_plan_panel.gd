@@ -545,7 +545,14 @@ func refresh_furnishings(saved:Dictionary)->void:
  if item_choices.item_count>0:canvas.item_type=item_choices.get_item_metadata(0)
 
 func opening_styles(tool: String) -> Array:
- if tool=="window":return Catalog.data.WINDOW_STYLES
+ if tool=="window":
+  var windows:Array=Catalog.data.WINDOW_STYLES.duplicate()
+  var plan:Dictionary=canvas.current_plan()
+  var role:=str(plan.get("id","")).get_slice("@",0)
+  if role in ["bakery","jeweler","tailor","weaver","silk_weaver"]:
+   windows.append(["shopHatch",tr("Shop window with counter"),3])
+   windows.append(["tallLattice",tr("Tall lattice window"),3])
+  return windows
  var doors:Array=Catalog.data.DOOR_STYLES.duplicate()
  if canvas.design.get("periodStyle",0)==2:
   doors.append(["workBay","Avatud töölaht",2])
@@ -621,10 +628,11 @@ func rebuild_choice_cards() -> void:
     for extension in ["webp","jpeg"]:
      var texture_path:String="res://assets/house_designer/web_cards/swatch-"+value+"."+str(extension)
      if ResourceLoader.exists(texture_path):card.get_meta("card_picture").texture=load(texture_path);break
-  if value=="openWorkshop" or HouseCards.Profiles.residential(canvas.design):
+  if value in ["openWorkshop","shopHatch","tallLattice"] or HouseCards.Profiles.residential(canvas.design):
    var group:=field if not field.is_empty() else category
    if group in ["wallStyle","roofMat","door","window"]:
-    var rendered:=HouseCards.picture(group,"workBay" if value=="openWorkshop" else value)
+    var icon:String={"openWorkshop":"workBay","shopHatch":"shutter","tallLattice":"lattice"}.get(value,value)
+    var rendered:=HouseCards.picture(group,icon)
     if rendered!=null:card.get_meta("card_picture").texture=rendered
    elif field=="brush" and HouseCards.Profiles.Finishes.WALLS.has(value):
     card.get_meta("card_picture").texture=HouseCards.Profiles.Finishes.pigment(HouseCards.Profiles.Finishes.WALLS[value],0).albedo_texture

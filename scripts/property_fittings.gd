@@ -50,8 +50,8 @@ static func functions_for(kind:String,age:=-1)->Array:
 	if kind in ["pottery_kiln","perfumery"]:return [FIREBOX,["workbench","periodPottery","bronzeToolBench"],["jar","shelf","stockShelter"]]
 	if kind=="printer":return [["desk","workbench"],["scrolls","periodWriting"],["bookshelf","shelf"]]
 	if kind=="guildhall":return [TABLE,SEAT,SHELF+["chest","scrolls"]]
-	if kind=="tannery" and age in [1,2]:return [["tanningVat","trough"],["hide","rack","periodDrying"],["tools","workbench","bench"]]
-	if kind in ["tailor","tannery"]:return [["loom","hide","workbench","periodWeaving"],["flaxRow","clothRack","periodDrying","tools","fire"],STORAGE]
+	if kind=="tannery":return [["tanningVat","trough"],["hide","rack","periodDrying"],["tools","workbench","bench"]]
+	if kind=="tailor":return [["loom","hide","workbench","periodWeaving"],["flaxRow","clothRack","periodDrying","tools","fire"],STORAGE]
 	if kind=="taberna" and age==2:return [["romanTaberna","fire","breadBoard"],TABLE+SEAT,STORAGE+["jar"]]
 	if kind=="dye_garden" and age==2:return [["dyeBed","vegBed"],TOOLS,STORAGE+["jar"]]
 	if kind in ["story_circle","theater"]:
@@ -94,7 +94,9 @@ static func design_points(kind:String,plan:Dictionary,counts:Dictionary,choices:
 	if plan.get("yard") or plan.get("plot"):grounds+=1
 	if plan.has("luxuryInlay") or has_any(counts,GARDEN+["fence","periodYardBench","workShelter","stockShelter","periodWaterStand"]):grounds+=1
 	var equipment:=0
-	for group:Array in functions_for(kind,int(plan.get("periodStyle",0))):
+	# Keep the original fitting score for saved tailor-based tanneries.
+	var legacy_tannery:=kind=="tannery" and str(plan.get("id","")).get_slice("@",0)=="tailor"
+	for group:Array in functions_for("tailor" if legacy_tannery else kind,int(plan.get("periodStyle",0))):
 		if has_any(counts,group):equipment+=1
 	var variety:=0
 	for option in choices:

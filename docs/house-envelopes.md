@@ -20,6 +20,25 @@ Käsitsi joonistatud plaanil jäävad seina telg ja sissepääsu koht paika ka v
 * Töökoja plaanil saab jaotises „Uksed” valida „Avatud töökoja külg”. Vali esimese korruse sirge välissein, mis on vähemalt 2,1 m pikk ja millel pole aknaid ega mitut ust. Ühisseina avada ei saa. Uuesti samale avale vajutades jääb sinna lauduks.
 * Ühel töökojal võib olla üks selline kuni kuue meetri laiune ava. Nurkadesse jäävad postid ja kaldtoed. Sama ava määrab nii joonisel näha oleva läbipääsu kui ka selle, kust inimene 3D-vaates läbi pääseb. Rauaaja kitsamad töölahed jäävad eraldi valikuks.
 
+### Keskaegsete töökodade plaanid
+
+| Hoone | Töökoht ja pääs hoovi |
+|---|---|
+| [Parkimiskoda](../assets/house_designer/period_portraits/tannery@3.jpg) | Tõrred ja kuivatusraamid jäävad eri külgedele. Tööpink on katuse all. |
+| [Vankritöökoda](../assets/house_designer/period_portraits/cartwright@3.jpg) | Avatud viilu ees on ruumi vankrile. Rattad ja puit on külgedel. |
+| [Kiviraiduri töökoda](../assets/house_designer/period_portraits/mason@3.jpg) | Kiviplokke saab laadida laia tööava kaudu. Kõrval on eraldi uksega ladu. |
+| [Pottsepatöökoda](../assets/house_designer/period_portraits/pottery_kiln@3.jpg) | Ümara lao kõrval on avatud tööruum. Põletusahi jääb hoovi. |
+| [Kangakoda](../assets/house_designer/period_portraits/weaver@3.jpg) | Kangasteljed asuvad tööava külgedel, kangad hoovi servades. |
+| [Rätsepa maja](../assets/house_designer/period_portraits/tailor@3.jpg) | Juurdelõikuslaud on toas ja kangaste väljapanek varikatuse all. |
+| [Juveliir](../assets/house_designer/period_portraits/jeweler@3.jpg) | Müügiaknal on lett. Tööpink ja hoiukirstud on siseruumis. |
+| [Pagariäri](../assets/house_designer/period_portraits/bakery@3.jpg) | Hoovi ees on leivalett, külje peal ahi ja puuriit. Jahu hoitakse toas. |
+| [Siidikudumiskoda](../assets/house_designer/period_portraits/silk_weaver@3.jpg) | Tööruum saab valgust kõrgetest sõrestikakendest. Väljapanek on katuse all. |
+| [Metsamaja](../assets/house_designer/period_portraits/lumber@3.jpg) | Palkidel ja tööpingil on ühine pikk varjualune. |
+
+Parkimiskojal on oma plaan ja sisustusvalik ka renessansis, tööstusajastul ja moodsal ajal. Varem salvestatud rätsepa alusplaaniga parkimiskojal säilivad mängija paigutus ja senised sisustuse hindamise reeglid.
+
+Käsitsi koostatud plaani märgib andmetes `authoredWorkshop`. Materjalid ja esemed on siis plaanis juba olemas. Kataloogi uuendamisel säilivad ka sama tunnusega sisustusvalik ja mõõtkava. Avade, sisustuse ja plaani salvestamise kontrollimiseks käivita `godot --headless -s res://tests/workshop_plans.gd`.
+
 ## Kliima ja ajastu
 
 Tabelis on automaatpakkumise tavaline tulemus, kui vastavat seinamaterjali jätkub. Kliima kirjeldab niiskust ja temperatuuri. See ei määra elanike rahvust. Ajastud on mängu tehnoloogiatasemed. Ühes veerus võivad esineda eri piirkondade ehitusvõtted.

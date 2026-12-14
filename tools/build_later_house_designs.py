@@ -178,6 +178,9 @@ def main():
             if kind == "bridge" or int(rules.get(kind, 0)) > age:
                 continue
             key = f"{kind}@{age}"
+            # Preserve authored layouts, item palettes and fit data together.
+            if designs.get(key, {}).get("authoredWorkshop"):
+                continue
             source = next((x for x in (kind+"@2",kind+"@1",kind,REFERENCES.get(kind)) if x in designs), None)
             if source is None:
                 raise ValueError(f"No editable reference for {kind}")

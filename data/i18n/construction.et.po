@@ -191,3 +191,9 @@ msgstr "Luba linnal pakkuda vaba maad peredele, kes ehitavad kodu oma kulul."
 
 msgid "Open workshop front"
 msgstr "Avatud töökoja külg"
+
+msgid "Shop window with counter"
+msgstr "Letiga müügiaken"
+
+msgid "Tall lattice window"
+msgstr "Kõrge sõrestikaken"

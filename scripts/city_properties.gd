@@ -25,6 +25,7 @@ static func actual_plan(b:Dictionary,age:int)->Dictionary:
 	return Period.get_plan(id)
 
 static func grade_version(age:int)->int:
+	if age>=3:return GRADE_VERSION+2
 	return GRADE_VERSION+1 if age in [1,2] else GRADE_VERSION
 
 static func ensure_fittings(b:Dictionary,age:int)->void:

@@ -25,8 +25,16 @@ func run() -> void:
 		assert(panel.era == age and panel.catalogue_open)
 		for kind in Economy.data.buildings:
 			if int(Rules.data.age.get(kind,0))>age:continue
+			# The civic post is a scaled instance of the era's barracks.
+			if kind=="civic_watch_house":
+				var post:=detail.create_designed_building(kind,age)
+				assert(post!=null and post.get_meta("designer_id","")=="barracks@%d"%age)
+				assert(panel.catalogue_buttons.has(post.get_meta("designer_id")) and detail.first_mesh(post)!=null)
+				post.free()
+				checked+=1
+				continue
 			var id := Detail.designer_id(kind,age)
-			var template:String={"trading_post":"market","taberna":"inn","tannery":"tailor"}.get(kind,kind)
+			var template:String={"trading_post":"market","taberna":"inn"}.get(kind,kind)
 			if kind=="dye_garden" and age<4:template="field"
 			assert(id == "%s@%d" % [template,age], "%s uses plan ‘%s’ in era %d" % [kind,id,age])
 			assert(panel.catalogue_buttons.has(id), id)

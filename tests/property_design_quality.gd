@@ -50,10 +50,12 @@ func _initialize()->void:
 	for age in 7:
 		for kind:String in Economy.data.buildings:
 			if int(Rules.data.age.get(kind,0))>age:continue
-			var id:=Period.designer_id(kind,age)
+			# DetailView builds the civic post from the barracks plan.
+			var shell:="barracks" if kind=="civic_watch_house" else kind
+			var id:=Period.designer_id(shell,age)
 			check(inspected.has(id) and Period.age_of(id)==age,"%s lacks an age-%d palette"%[kind,age])
 			var available:Dictionary=inspected.get(id,{})
-			for role:Array in Fittings.functions_for(kind,age):
+			for role:Array in Fittings.functions_for(shell,age):
 				check(Fittings.has_any(available,role),"%s lacks a functional fitting at age %d"%[kind,age])
 	var home:Dictionary={"type":"house","houseDesignV354":{"id":"house","items":[]}}
 	Properties.refresh_fittings(home,0)

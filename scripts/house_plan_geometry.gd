@@ -251,6 +251,22 @@ static func apply_opening(design: Dictionary,p: Vector2,type: String,style: Stri
  var hit:=opening_hit(design,p,type)
  if hit.is_empty():return {}
  if type=="door" and style=="openWorkshop":return workshop_front(design,hit.edge)
+ # Leave room for workshop shutters on either side of a counter.
+ var edge:Dictionary=hit.edge
+ var wide:=style in ["shopHatch","tallLattice"]
+ if wide:
+  if edge.get("curved",false) or edge.group!="outer":return {}
+  var half:=opening_width({"style":style},edge)*.5+5.
+  var length:float=edge.a.distance_to(edge.b)
+  if length<2.*half:return {}
+  hit.point=edge.a.lerp(edge.b,clampf(edge.a.distance_to(hit.point)/length,half/length,1.-half/length))
+ for cut:Dictionary in design.get("openings",[]):
+  if not wide and cut.get("style") not in ["shopHatch","tallLattice"]:continue
+  var q:=point(cut.point)
+  if cut.group!=edge.group or closest(q,edge.a,edge.b).distance_to(q)>2.:continue
+  var distance:=q.distance_to(hit.point)
+  if distance<29. and cut.type==type:continue
+  if distance<(opening_width(cut,edge)+opening_width({"type":type,"style":style},edge))*.5+4.:return {}
  var output:=design.duplicate(true);var openings:Array=output.get("openings",[]);var overlap:=-1
  for i in openings.size():
   if openings[i].get("style")=="openWorkshop" and closest(point(openings[i].point),hit.edge.a,hit.edge.b).distance_to(point(openings[i].point))<=2.:
@@ -278,7 +294,7 @@ static func opening_width(opening: Dictionary,edge: Dictionary) -> float:
  if opening.get("style","")=="workBay":
   var length:float=edge.a.distance_to(edge.b)
   return minf(142.0,length*0.83)
- var widths:Dictionary={"tabernaFront":128.0,"timberLintel":76.0,"hide":40.0,"wattle":40.0,"plank":42.0,"double":64.0,"arched":46.0,"mycenaean":44.0,"greek":42.0,"hole":24.0,"shutter":30.0,"slit":12.0,"lattice":34.0,"archwin":34.0,"factoryWindow":72.0,"glazed":78.0,"sash":46.0,"loadingDoor":102.0,"pictureWindow":146.0}
+ var widths:Dictionary={"tabernaFront":128.0,"timberLintel":76.0,"hide":40.0,"wattle":40.0,"plank":42.0,"double":64.0,"arched":46.0,"mycenaean":44.0,"greek":42.0,"hole":24.0,"shutter":30.0,"slit":12.0,"lattice":34.0,"tallLattice":44.0,"shopHatch":84.0,"archwin":34.0,"factoryWindow":72.0,"glazed":78.0,"sash":46.0,"loadingDoor":102.0,"pictureWindow":146.0}
  var fallback:=42.0 if opening.get("type","")=="door" else 30.0
  return minf(float(widths.get(opening.get("style",""),fallback)),edge.a.distance_to(edge.b)*0.72)
 
@@ -287,6 +303,8 @@ static func window_span(era: int,style: String) -> Vector2:
  match style:
   "slit": return span+Vector2(-0.12,0.14)
   "hole": return span+Vector2(0.08,-0.08)
+  "shopHatch": return Vector2(.88,1.68)
+  "tallLattice": return Vector2(.87,1.96)
   "pictureWindow": return Vector2(0.36,1.57)
  return span
 

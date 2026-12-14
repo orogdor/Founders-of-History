@@ -411,6 +411,14 @@ func add_plan_item(design:Dictionary,item:Dictionary,towers:Array,age:int,height
   if type=="stoneTower":lookout.scale=Vector3(1.63/box.size.x,3.8/box.size.y,1.63/box.size.z)
   add_child(lookout)
   return
+ # The medieval bakehouse and pottery share the fired-clay masonry kit.
+ # Match the editor footprint without rescaling the shared mesh resource.
+ if age==3 and type in ["oven","kiln"]:
+  var first_part:=get_child_count()
+  if BronzeSites.place(self,type,at,"craft",design):
+   for i in range(first_part,get_child_count()):
+    get_child(i).scale=Vector3.ONE*(.71 if type=="oven" else .65)
+   return
  if not iron_family.is_empty() and IronSites.place(self,type,at,design):return
  if not bronze_family.is_empty() and (age>1 or type not in HouseholdModels.TRADE_FURNITURE+HouseholdModels.YARD_FITTINGS+["loom","clothRack"]) and BronzeSites.place(self,type,at,bronze_family,design):return
  var dye:=texture_variant
@@ -758,10 +766,19 @@ func add_opening(frame: Dictionary,age: int,wall_height: float,design:Dictionary
     for sign in [-1,1]:fence_box(point+side*float(sign)*0.1-axis*0.065,point+side*float(sign)*0.1+axis*0.065,stone_y-0.06,0.12,0.06,"cutstone")
   return
  fence_box(first-axis*0.0425,last+axis*0.0425,bottom-0.0405,0.057,0.265,frame_finish)
- if style=="shutter":
+ if style=="shopHatch":
+  # The lower shutter folds out as a counter. The sill stays a solid wall.
+  var outward:=FacadeDetails.exterior({"a":a,"b":b},Plan.plan_geometry(design).floors)
+  var normal:=Vector3(outward.x,0,outward.y)
+  fence_box(first+normal*.23-axis*.07,last+normal*.23+axis*.07,bottom-.055,.075,.55,"wood")
+  for jamb in [first,last]:
+   add_pole(jamb+normal*.11+Vector3.UP*(bottom-.38),jamb+normal*.45+Vector3.UP*(bottom-.065),.035,"wood")
+  add_open_leaf(first,-axis,normal,width*.5,bottom,top,.25,false)
+  add_open_leaf(last,axis,normal,width*.5,bottom,top,.25,false)
+ elif style=="shutter":
   add_open_leaf(first,-axis,-side,width/2,bottom,top,0.45,false)
   add_open_leaf(last,axis,side,width/2,bottom,top,-0.45,false)
- elif style in ["lattice","archwin"]:
+ elif style in ["lattice","archwin","tallLattice"]:
   if style=="archwin" and design_period==2:
    var center:=(first+last)/2.0
    var curve:=minf(0.18,width*0.33)

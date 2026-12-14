@@ -118,7 +118,6 @@ static func designer_id(kind: String,age: int) -> String:
 	if kind=="trading_post":kind="market"
 	elif kind=="taberna":kind="merchant_house" if age<=2 else "inn"
 	elif kind=="dye_garden" and age<4:kind="field"
-	elif kind=="tannery":kind="tailor"
 	for era in range(clampi(age,0,6),0,-1):
 		var key:=kind+"@"+str(era)
 		if Defaults.data.has(key):
@@ -225,6 +224,9 @@ static func frontage(plan: Dictionary, styles: Array) -> void:
 
 static func style_plan(plan: Dictionary,kind: String,age: int) -> void:
 	plan["periodStyle"]=age
+	# These plans already include their period finishes and equipment.
+	# In particular, do not add another loom or replace the shop window.
+	if plan.get("authoredWorkshop",false):return
 	if kind in ["story_circle","theater"]:
 		if age==1:plan.bronzeFamily="court"
 		if age==2:
