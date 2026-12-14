@@ -161,12 +161,55 @@ static func boundary_distance(p:Vector2,boundary:Array)->float:
 	return distance
 
 # One survey checks hundreds of lots against the same immutable plan slots.
+const PLACEMENT_BUCKET:=24.
+
 static func prepare_placement_axes(layout:Dictionary)->void:
 	if layout.has("placementWallAxes"):return
 	var prepared:Array=[]
 	for slot:Dictionary in layout.slots:
 		prepared.append(Walls.overlap_axes(slot,2.) if slot.get("type","") in Profile.WALLS else [])
 	layout.placementWallAxes=prepared
+	if prepared.size()<24:return
+	var buckets:Dictionary={}
+	var other:Array[int]=[]
+	for i in prepared.size():
+		var rec:Array=prepared[i]
+		if rec.is_empty():
+			other.append(i)
+			continue
+		var at:Vector2=rec[0]
+		var radius:=Vector2(rec[2][0],rec[2][1])+Vector2.ONE*.25
+		var lo:=Vector2i(((at-radius)/PLACEMENT_BUCKET).floor())
+		var hi:=Vector2i(((at+radius)/PLACEMENT_BUCKET).floor())
+		if hi.x-lo.x>32 or hi.y-lo.y>32:
+			other.append(i)
+			continue
+		for z in range(lo.y,hi.y+1):
+			for x in range(lo.x,hi.x+1):
+				var key:=Vector2i(x,z)
+				if not buckets.has(key):buckets[key]=[]
+				buckets[key].append(i)
+	layout.placementWallBuckets=buckets
+	layout.placementOtherSlots=other
+
+# All candidates retain original traversal order, including mixed walls,
+# gates and towers. Wall-backed irregular titles use their original full scan.
+static func placement_slots(layout:Dictionary,p:Vector2,half:Vector2,backed:bool)->Variant:
+	if backed or not layout.has("placementWallBuckets") or not p.is_finite() or not half.is_finite() or half.x<0. or half.y<0.:return layout.slots.size()
+	var lo:=Vector2i(((p-half)/PLACEMENT_BUCKET).floor())
+	var hi:=Vector2i(((p+half)/PLACEMENT_BUCKET).floor())
+	if hi.x-lo.x>8 or hi.y-lo.y>8:return layout.slots.size()
+	var indexed:Dictionary=layout.placementWallBuckets
+	var found:Dictionary={}
+	for i:int in layout.placementOtherSlots:found[i]=true
+	for z in range(lo.y,hi.y+1):
+		for x in range(lo.x,hi.x+1):
+			var key:=Vector2i(x,z)
+			if not indexed.has(key):continue
+			for i:int in indexed[key]:found[i]=true
+	var visit:=found.keys()
+	visit.sort()
+	return visit
 
 static func placement_error(layout:Dictionary,b:Dictionary)->String:
 	if b.get("type","") in Profile.TYPES or b.get("type","")=="bridge":return ""
@@ -176,7 +219,7 @@ static func placement_error(layout:Dictionary,b:Dictionary)->String:
 	var frontage=preload("res://scripts/fortress_frontage.gd")
 	# All eras protect the same planned and standing curtains, not just age zero.
 	var prepared:Array=layout.get("placementWallAxes",[])
-	for slot_index in layout.slots.size():
+	for slot_index in placement_slots(layout,p,half,b.get("wallBacked",false)):
 		var slot:Dictionary=layout.slots[slot_index]
 		var type:=str(slot.get("type",""));var center:=Vector2(slot.x,slot.z)
 		if type in Profile.WALLS:
