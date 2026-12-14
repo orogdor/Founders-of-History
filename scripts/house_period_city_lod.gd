@@ -100,14 +100,15 @@ static func sawtooth(surface: SurfaceTool,at: Vector3,width: float,depth: float,
 
 # These blocks use clockwise faces and flat normals so the two shallow
 # roofs still catch light independently at the world map's smallest zoom.
-static func dwelling_block(surface: SurfaceTool, from: Vector3, to: Vector3, tint: Color, finish: int, rear_rise := 0.0) -> void:
+static func dwelling_block(surface: SurfaceTool, from: Vector3, to: Vector3, tint: Color, finish: int, gradient := Vector2.ZERO) -> void:
 	var bottom := PackedVector3Array([
 		from, Vector3(to.x, from.y, from.z), Vector3(to.x, from.y, to.z), Vector3(from.x, from.y, to.z)
 	])
 	var top := PackedVector3Array()
 	for i in 4:
 		var corner := bottom[i]
-		corner.y = to.y + (rear_rise if i < 2 else 0.0)
+		var low_corner:=Vector2(from.x if gradient.x>0 else to.x,from.z if gradient.y>0 else to.z)
+		corner.y = to.y + gradient.dot(Vector2(corner.x,corner.z)-low_corner)
 		top.append(corner)
 	for i in 4:
 		var next := (i + 1) % 4
@@ -129,11 +130,14 @@ static func bronze_house_mesh() -> Mesh:
 	for room in plan.rooms:
 		var start := Styles.Plan.point(room.a) / units
 		var end := Styles.Plan.point(room.b) / units
-		var height := 1.55 * float(plan.wallScale) / 100.0 * float(room.get("heightFactor", 1.0))
-		var rise := (end.y - start.y) * 0.045
-		dwelling_block(surface, Vector3(start.x, 0, start.y), Vector3(end.x, height, end.y), plaster, 0, rise)
+		var storey := 1.55 * float(plan.wallScale) / 100.0
+		var height := storey * float(room.get("heightFactor", 1.0))
+		var gradient := Vector2(0.,-.045)
+		var support:=BronzeMap.Roofs.abutment(room,plan,[],Vector2.ZERO,storey)
+		if not support.is_empty():gradient=support.up*.045
+		dwelling_block(surface, Vector3(start.x, 0, start.y), Vector3(end.x, height, end.y), plaster, 0, gradient)
 		dwelling_block(surface, Vector3(start.x - 0.035, 0, start.y - 0.035), Vector3(end.x + 0.035, 0.43, end.y + 0.035), stone, 2)
-		dwelling_block(surface, Vector3(start.x - 0.12, height, start.y - 0.12), Vector3(end.x + 0.12, height + 0.13, end.y + 0.12), roof, 1, rise)
+		dwelling_block(surface, Vector3(start.x - 0.12, height, start.y - 0.12), Vector3(end.x + 0.12, height + 0.13, end.y + 0.12), roof, 1, gradient)
 	for opening in plan.openings:
 		if opening.type == "door" and opening.get("group") == "outer":
 			var point := Styles.Plan.point(opening.point) / units

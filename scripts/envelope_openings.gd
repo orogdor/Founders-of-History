@@ -247,3 +247,28 @@ static func door(f:Face,model:Node3D,plan:Dictionary,age:int,section:Profiles.Se
 				if age==2:
 					for stud in 3:
 						panel.piece("Stud",width*(stud-1)*.321,height*.221*side,-.046,.042,.041,.033,Kit.HARDWARE)
+
+# A single batched, load-bearing frame. Post centres sit on the solid
+# returns so the opening seen by a walking agent stays unobstructed.
+static func workshop_frame(model:Node3D,first:Vector3,last:Vector3,out:Vector3,top:float,age:int)->void:
+	var kit:=Kit.new()
+	var f:=Face.new(kit,(first+last)*.5,out)
+	var width:=first.distance_to(last)
+	var span:=width+.2
+	var beam:="PressedSteel" if age>=5 else "Heartwood"
+	var pillar:="Steel" if age>=5 else "HewnPost"
+	var tie:=minf(.24,top*.108)
+	var brace:=minf(.49,minf(width*.21,top*.23))
+	f.piece(beam,0,top-tie*.5,.02,span+.18,tie,.285)
+	for side:float in [-1.,1.]:
+		var x:=side*span*.5
+		f.piece("Fieldstone",x,.115,.016,.255,.23,.302)
+		f.piece("DripSill",x,.245,.016,.268,.067,.312,Kit.FRAME)
+		f.piece(pillar,x,(top-tie+.24)*.5,.02,.205,top-tie-.24,.241)
+		f.piece(beam,x-side*.043,top-tie-.054,.02,.306,.11,.271)
+		f.rail(beam,Vector2(x,top-tie-brace-.05),Vector2(x-side*brace-.05,top-tie),.025,.136,.164)
+		if age>=2:
+			for y:float in [.34,top-tie-.19]:
+				f.piece("Iron",x,y,.02,.214,.051,.252,Kit.HARDWARE)
+			f.piece("Iron",x,top-tie*.5,.172,.074,tie*.64,.034,Kit.HARDWARE)
+	kit.install(model,"WorkshopFront",model.texture_variant)

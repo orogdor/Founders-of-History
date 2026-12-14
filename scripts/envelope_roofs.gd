@@ -45,8 +45,15 @@ static func slopes(poly:PackedVector2Array,plan:Dictionary,section:Profiles.Sect
 	var across:bool = box.size.x<box.size.y and not plan.get("partyFrontage",false) and not plan.get("denseRow",false)
 	if section.joint=="quoin" and plan.get("periodStyle")==4 and box.size.x<box.size.y*1.38:
 		across=true
+	# Face the gable towards the open working yard.
+	for opening:Dictionary in plan.get("openings",[]):
+		if opening.get("style")!="openWorkshop":continue
+		var hit:=Plan.nearest_wall(Plan.point(opening.point),Plan.plan_geometry(plan).walls,2.)
+		if not hit.is_empty():across=absf(Vector2(hit.edge.b-hit.edge.a).normalized().x)>.7
+	# Party walls on the flanks must end in a gable, never a gutter.
+	if Profiles.attached_row(plan):across=false
 	var pitch := gradient(plan,section,box.size.x if across else box.size.y)
-	if form=="hip":
+	if form=="hip" and not Profiles.attached_row(plan):
 		var hull := Geometry2D.convex_hull(poly)
 		var center := Vector2.ZERO
 		for p in poly:center+=p/poly.size()
@@ -190,7 +197,7 @@ static func edges(a:Vector2,b:Vector2,planes:Array[Vector3]) -> PackedVector2Arr
 		if result.is_empty() or p.distance_squared_to(result[-1])>EPS*EPS:result.append(p)
 	return result
 
-static func close_sides(model:Node3D,plan:Dictionary,outline:PackedVector2Array,planes:Array[Vector3],base:float) -> void:
+static func close_sides(model:Node3D,plan:Dictionary,outline:PackedVector2Array,planes:Array[Vector3],base:float,cuts:Array=[]) -> void:
 	var style := str(plan.get("wallStyle","plaster"))
 	var finish_name := Profiles.material(model.material_for(style),style,model.texture_variant)
 	var st := new_surface(finish_name)
@@ -200,6 +207,7 @@ static func close_sides(model:Node3D,plan:Dictionary,outline:PackedVector2Array,
 	for i in outline.size():
 		var a := outline[i]
 		var b := outline[(i+1)%outline.size()]
+		if cuts.any(func(c:Vector3):return absf(height(c,a))<.002 and absf(height(c,b))<.002):continue
 		var breaks := edges(a,b,planes)
 		var across := a.direction_to(b)
 		for j in range(1,breaks.size()):
@@ -404,7 +412,7 @@ static func frame_end(f:Kit.Face,runs:Vector2,rise:float,section:Profiles.Sectio
 		f.piece(lintel,0,y+sign_*(h*.5+.03),.039,w+.127,.079,.139,Kit.FRAME)
 
 
-static func verge(kit:Kit,poly:PackedVector2Array,planes:Array[Vector3],plan:Dictionary,section:Profiles.Section,reach_m:float,age:int) -> void:
+static func verge(kit:Kit,poly:PackedVector2Array,planes:Array[Vector3],plan:Dictionary,section:Profiles.Section,reach_m:float,age:int,abutments:Array=[]) -> void:
 	var cover := str(plan.get("roofMat","shingle"))
 	var flat:bool = plan.get("roofForm") in LOW
 	var modern := age==6 or cover in METAL
@@ -416,6 +424,7 @@ static func verge(kit:Kit,poly:PackedVector2Array,planes:Array[Vector3],plan:Dic
 		var a := poly[i]
 		var b := poly[(i+1)%poly.size()]
 		var outward := a.direction_to(b).orthogonal()*(-1. if clockwise else 1.)
+		if abutments.any(func(c:Vector3):return absf(height(c,a))<.002 and absf(height(c,b))<.002):continue
 		var normal := position(outward,0.)
 		var flush:bool = Profiles.shared(plan,outward) or plan.get("plotRoof",false)
 		var inset := normal*(-.067 if flush else 0.)
@@ -522,7 +531,83 @@ static func mud_cap(model:Node3D,plan:Dictionary,wall:PackedVector2Array,section
 	kit.install(model,"RoofMudCoping",model.texture_variant)
 
 
-static func build(model:Node3D,outline:PackedVector2Array,top:float,plan:Dictionary,age:int,plot:bool) -> bool:
+# Normals point from a lower room into the higher wall. Test real overlap:
+# two corners touching, a parallel wall across a lane or a shorter wing do
+# not support a roof. Store clipping lines in model metres.
+static func abutment(room:Dictionary,plan:Dictionary,upper:Array,origin:Vector2,storey:float) -> Dictionary:
+	var factor:=clampf(float(room.get("heightFactor",1.)),.55,1.)
+	if factor>=1. and upper.is_empty():return {}
+	if room.type=="round" or not Profiles.ordinary_roof(plan):return {}
+	var taller:=upper.duplicate()
+	var gaps:=[]
+	for polygon in upper:gaps.append(storey)
+	for other:Dictionary in plan.get("rooms",[]):
+		var difference:=clampf(float(other.get("heightFactor",1.)),.55,1.)-factor
+		if difference<=.001:continue
+		taller.append(Plan.room_polygon(other))
+		gaps.append(difference*storey)
+	if taller.is_empty():return {}
+	var floor_poly:=Plan.room_polygon(room)
+	var cuts:Array[Vector3]=[]
+	var gap:=INF
+	var uphill:=Vector2.ZERO
+	for side:Dictionary in Plan.edges(floor_poly):
+		var a:Vector2=side.a
+		var length:=a.distance_to(side.b)
+		if length<1.:continue
+		var axis:=a.direction_to(side.b)
+		var n:=axis.orthogonal()
+		if Geometry2D.is_polygon_clockwise(floor_poly):n=-n
+		var hit:=false
+		for i in taller.size():
+			for edge:Dictionary in Plan.edges(taller[i]):
+				var p:Vector2=edge.a-a
+				var q:Vector2=edge.b-a
+				if absf(p.dot(n))>.08 or absf(q.dot(n))>.08:continue
+				var lo:=maxf(0.,minf(p.dot(axis),q.dot(axis)))
+				var hi:=minf(length,maxf(p.dot(axis),q.dot(axis)))
+				if hi-lo<=1.:continue
+				gap=minf(gap,gaps[i])
+				hit=true
+		if not hit:continue
+		var line:=Vector3(n.x,n.y,n.dot(origin-a)/Plan.PX_PER_M)
+		if cuts.any(func(c:Vector3):return c.is_equal_approx(line)):continue
+		cuts.append(line)
+		uphill+=n
+	if cuts.is_empty():return {}
+	# A wing that reaches a neighbour on the opposite side has to
+	# drain along the passage, towards the yard.
+	if Profiles.attached_row(plan) and absf(uphill.x)>.001:
+		var side:=Vector2(-signf(uphill.x),0.)
+		if Profiles.shared(plan,side):
+			var outer:=-INF
+			for other:Dictionary in plan.get("rooms",[]):
+				for p in Plan.room_polygon(other):outer=maxf(outer,p.dot(side))
+			if Array(floor_poly).any(func(p:Vector2):return p.dot(side)>=outer-.08):
+				uphill.x=0.
+				if uphill.is_zero_approx():uphill=Vector2.UP
+	# Between opposing walls the outlet is at a free end of the passage.
+	if uphill.is_zero_approx():uphill=Vector2(cuts[0].x,cuts[0].y).orthogonal()
+	for c in cuts:
+		var normal:=Vector2(c.x,c.y)
+		if uphill.dot(normal)<0.:uphill=uphill.slide(normal)
+	return {"cuts":cuts,"up":uphill.normalized(),"gap":gap}
+
+static func wing_plane(footprint:PackedVector2Array,support:Dictionary,plan:Dictionary,top:float) -> Vector3:
+	var up:Vector2=support.up
+	var lo:=INF
+	var hi:=-INF
+	for p in footprint:
+		lo=minf(lo,p.dot(up))
+		hi=maxf(hi,p.dot(up))
+	var run:=maxf(.01,hi-lo)
+	var pitch:=gradient(plan,Profiles.get_section(plan.get("wallStyle","plaster")),run)
+	if plan.get("roofForm") in LOW:pitch=.047
+	# Stop below the high wall's eave, even on a very long extension.
+	pitch=minf(pitch,maxf(.012,support.gap-.13)/run)
+	return Vector3(up.x*pitch,up.y*pitch,top+.051-lo*pitch)
+
+static func build(model:Node3D,outline:PackedVector2Array,top:float,plan:Dictionary,age:int,plot:bool,support:Dictionary={}) -> bool:
 	if outline.size()<3 or plan.get("roofForm","") in ["none","battlement"]:return false
 	var section := Profiles.get_section(plan.get("wallStyle","plaster"))
 	var floor_poly := PackedVector2Array()
@@ -541,13 +626,20 @@ static func build(model:Node3D,outline:PackedVector2Array,top:float,plan:Diction
 		# the adjoining house starts, even on a traditional rectangular lot.
 		footprint=trim_shared(footprint,floor_poly,plan)
 		wall_line=trim_shared(wall_line,floor_poly,plan)
+	for cut:Vector3 in support.get("cuts",[]):
+		# Clip the overhang, never the floor or the opposite wing of a concave plan.
+		if Array(floor_poly).any(func(p:Vector2):return height(cut,p)>.002):continue
+		footprint=clip(footprint,cut)
+		wall_line=clip(wall_line,cut)
 	if footprint.size()<3:return false
-	var fields := slopes(footprint,plan,section,top+.051)
+	var fields:Array[Vector3]=[]
+	if support.is_empty():fields=slopes(footprint,plan,section,top+.051)
+	else:fields.append(wing_plane(footprint,support,plan,top))
 	if not deck(model,footprint,fields,"PlotRoof" if plot else "RoofDeck"):return false
-	close_sides(model,plan,wall_line,fields,top)
+	close_sides(model,plan,wall_line,fields,top,support.get("cuts",[]))
 	var parts:=Kit.new()
 	gables(parts,wall_line,fields,plan,section,top,age)
-	verge(parts,footprint,fields,plan,section,reach_m,age)
+	verge(parts,footprint,fields,plan,section,reach_m,age,support.get("cuts",[]))
 	ridges(parts,footprint,fields,str(plan.get("roofMat","shingle")))
 	parts.install(model,"RoofCarpentry",model.texture_variant)
 	return true

@@ -134,7 +134,27 @@ static func get_plan(id: String) -> Dictionary:
 		return source
 	if not plans.has(id):
 		var plan:=source.duplicate(true)
-		style_plan(plan,id.get_slice("@",0),age)
+		var kind:=id.get_slice("@",0)
+		style_plan(plan,kind,age)
+		if (age==1 and kind in ["saw","cartwright","bronze_foundry"]) or (age in [3,4] and kind in ["smith","master_workshop","smelter","bronze_foundry","saw"]):
+			# The working yard lies south of the first range in these plans.
+			# Keep any separate service entrance in the side wall.
+			var bay:Dictionary=plan.rooms[0]
+			var front:=Vector2((bay.a.x+bay.b.x)*.5,bay.b.y)
+			var opened:=Plan.apply_opening(plan,front,"door","openWorkshop")
+			if not opened.is_empty():
+				plan=opened
+				plan.wallScale=maxf(float(plan.wallScale),146. if age==1 else 135.)
+				if kind in ["smith","master_workshop"]:
+					# Clear the approach. Put the hearth under the main roof
+					# and the yard bench under the former side shelter.
+					for fixture:Dictionary in plan.items:
+						match fixture.type:
+							"forge":fixture.point=point(518,148)
+							"anvil":fixture.point=point(453,226)
+							"barrel":fixture.point=point(593,263)
+							"workbench":
+								if fixture.point.y>350:fixture.point=point(730,321)
 		plans[id]=plan
 	return plans[id]
 

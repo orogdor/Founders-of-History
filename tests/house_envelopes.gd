@@ -275,7 +275,79 @@ func round_trips() -> void:
 		var loaded:Dictionary=JSON.parse_string(JSON.stringify(plan))
 		check(not before.is_empty() and before==geometry_of(loaded),key+" changed geometry after a save round trip")
 
+func lower_wings() -> void:
+	var low:={"type":"rect","a":{"x":0,"y":0},"b":{"x":146,"y":146},"heightFactor":.65}
+	var offset:=Vector2(73.,73.)
+	for side:Vector2 in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
+		var delta:=side*146.
+		var high:={"type":"rect","a":Plan.dict_point(delta),"b":Plan.dict_point(delta+Vector2(146.,146.))}
+		var plan:={"rooms":[low,high],"roofForm":"gable","roofMat":"shingle","wallStyle":"log"}
+		var joint:=Roofs.abutment(low,plan,[],offset,3.)
+		check(not joint.is_empty() and joint.up.is_equal_approx(side),"Missing high wall at "+str(side))
+		if joint.is_empty():continue
+		var outline:=PackedVector2Array()
+		for q in Plan.room_polygon(low):outline.append((q-offset)/Plan.PX_PER_M)
+		var plane:=Roofs.wing_plane(outline,joint,plan,1.95)
+		var rise:=Roofs.height(plane,side)
+		check(rise<3. and rise>Roofs.height(plane,-side)+.3,"Roof should drain away from "+str(side))
+		check(Roofs.abutment(high,plan,[],offset,3.).is_empty(),"Main roof changed by a lower wing")
+		if side.x!=0.:
+			plan.partyWallSide=-side.x
+			var shared:=Roofs.abutment(low,plan,[],offset,3.)
+			check(shared.up.is_equal_approx(Vector2.UP),"Lower roof discharges onto the next property")
+			plan.erase("partyWallSide")
+		plan.rooms=[high]
+		var upper:=Roofs.abutment(high,plan,[Plan.room_polygon(low)],offset,3.)
+		check(not upper.is_empty() and upper.up.is_equal_approx(-side),"Upper floor should support the adjacent roof")
+		var item:={"type":"sideShelter" if side.x else "workShelter","point":Plan.dict_point(offset)}
+		plan.periodStyle=3
+		check(Plan.turn_shelter(plan,item)==(side.x+side.y<0.),"Awning high beam away from "+str(side))
+	var other:={"type":"rect","a":{"x":146,"y":146},"b":{"x":292,"y":292}}
+	var sample:={"rooms":[low,other],"roofForm":"gable"}
+	check(Roofs.abutment(low,sample,[],offset,3.).is_empty(),"Corner-only contact counts as a support")
+	other.a.y=73
+	check(not Roofs.abutment(low,sample,[],offset,3.).is_empty(),"Half-length abutment missed")
+	other.heightFactor=.65
+	check(Roofs.abutment(low,sample,[],offset,3.).is_empty(),"Same-height room counts as support")
+	var row:={"roofForm":"hip","partyWallSide":1}
+	var fields:=Roofs.slopes(Plan.room_polygon(low),row,Sections.get_section("plaster"),3.)
+	check(fields.size()==2 and is_zero_approx(fields[0].x),"Gutter drains onto a party wall")
+
+func workshop_opening() -> void:
+	var shop:=Period.get_plan("smith@3")
+	var bays:Array=shop.openings.filter(func(o):return o.get("style")=="openWorkshop")
+	check(bays.size()==1,"Expected one open work front")
+	if bays.size()!=1:return
+	var p:=Plan.point(bays[0].point)
+	var edge:Dictionary=Plan.opening_hit(shop,p,"door").edge
+	var axis:Vector2=edge.a.direction_to(edge.b)
+	var width:=Plan.opening_width(bays[0],edge)
+	check(width>.8*edge.a.distance_to(edge.b),"Working front narrowed to a door")
+	model.rebuild(shop,1)
+	check(model.has_node("WorkshopFront"),"Missing braced frame")
+	var closed:=Plan.apply_opening(shop,p,"door","openWorkshop")
+	check(not closed.is_empty() and not Plan.has_workshop_front(closed,edge),"Front fails to close")
+	if closed.is_empty():return
+	var reopened:=Plan.apply_opening(closed,p,"door","openWorkshop")
+	check(not reopened.is_empty() and Plan.has_workshop_front(reopened,edge),"Front fails to reopen")
+	for fraction:float in [-.36,0.,.36]:
+		var at:=(p+axis*width*fraction-Collision.origin(shop))/Plan.PX_PER_M
+		var across:=axis.orthogonal()*.35
+		for wall in Collision.walls(shop):
+			var cross_point=Geometry2D.segment_intersects_segment(at+across,at-across,Vector2(wall[0],wall[1]),Vector2(wall[2],wall[3]))
+			check(cross_point==null,"Invisible wall across workshop entrance")
+	check(Plan.apply_opening(shop,p,"window","hole").is_empty(),"Window cut into opening")
+	var side:=Plan.point(shop.openings[0].point)
+	check(Plan.apply_opening(shop,side,"door","openWorkshop").is_empty(),"Opened two walls")
+	var row:=closed.duplicate(true)
+	row.partyFrontage=true
+	check(Plan.apply_opening(row,side,"door","openWorkshop").is_empty(),"Opening cut into a shared wall")
+	closed.id="house@3"
+	check(Plan.apply_opening(closed,p,"door","openWorkshop").is_empty(),"Workshop tool on a home")
+
 func _initialize() -> void:
+	lower_wings()
+	workshop_opening()
 	files()
 	wall_types()
 	frontages()

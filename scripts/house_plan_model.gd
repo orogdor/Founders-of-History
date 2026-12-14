@@ -163,6 +163,7 @@ func rebuild(design: Dictionary,variation:=0) -> void:
   if not l_roof.is_empty():
    # The common eave sits above the door lintels on both wings.
    height=1.46+lift*0.25
+ var stepped:bool=age>0 and design.get("rooms",[]).any(func(r):return float(r.get("heightFactor",1.))<1.)
  var early:=EarlyKit.enabled(design,age)
  if early:set_meta("early_home",height)
  if int(design.get("romanCourtyardVariant",0))==2:IronArchitecture.domestic_details(self,design,height)
@@ -238,7 +239,7 @@ func rebuild(design: Dictionary,variation:=0) -> void:
  WallJoints.join_walls(wall_spans, wall_thickness)
  for span in wall_spans:
   var top:float=height if span.group=="outer" else 1.23+lift
-  if earthen_construction or not iron_family.is_empty():
+  if stepped or earthen_construction or not iron_family.is_empty():
    top=HomeStructure.wall_height(span,design.rooms,height)
   elif residential and age>0 and span.group!="outer":
    # Partitions used to pierce the first course of a shallow pitched roof.
@@ -272,25 +273,23 @@ func rebuild(design: Dictionary,variation:=0) -> void:
    if style=="timberLintel":door_top=minf(1.78,top-0.13)
    if style=="workBay":door_top=top-0.16
    if StoneEntry.exterior(design,span.opening):door_top=StoneEntry.head(style,top)
-   add_wall(span,door_top,top)
+   if style!="openWorkshop":add_wall(span,door_top,top)
   elif span.get("type","")=="window":
    var win:=window_band(era,style,top,span.has("outward"))
    add_wall(span,base,win.x);add_wall(span,win.y,top)
   else:add_wall(span,base,top)
  if residential:Masonry.build(self,kit,design,wall_spans,age)
  for frame in opening_frames.values():
-  add_opening(frame,age,frame.height if earthen_construction or not iron_family.is_empty() else height,design,kit)
+  add_opening(frame,age,frame.height if stepped or earthen_construction or not iron_family.is_empty() else height,design,kit)
  if residential:
   kit.install(self,"DomesticFront_Joinery" if age>0 else "EarlyJoinery",variation)
  if not l_roof.is_empty() and design.get("build","wall")!="open":
   add_stone_l_joinery(geometry,opening_frames.values(),height,design)
+ if stepped and design.get("build","wall")!="open":HomeStructure.fill_height_changes(self,design,height)
  if earthen_construction:
-  if design.get("build","wall")!="open":
-   HomeStructure.fill_height_changes(self,design,height)
   HomeStructure.exterior_details(self,design,geometry,height)
   if not bronze_family.is_empty():BronzeSites.entrance(self,design,geometry,height)
  elif not iron_family.is_empty():
-  if design.get("build","wall")!="open":HomeStructure.fill_height_changes(self,design,height)
   if int(design.get("romanCourtyardVariant",0))!=2 or int(design.siteShape)!=0:
    IronArchitecture.exterior(self,design,geometry,height)
   elif design.get("streetHouse",false):
@@ -316,6 +315,7 @@ func rebuild(design: Dictionary,variation:=0) -> void:
   set_roof_vents(l_roof.outline,design,geometry.floors)
   add_l_roof(l_roof,design,height,eave_openings)
   mark_roof_parts(roof_start)
+ var open_gable:bool=age>=3 and design.get("roofForm") in ["gable","hip"] and design.get("openings",[]).any(func(o):return o.get("style")=="openWorkshop")
  var roof_rooms:Array=Roofs.rooms(design,age) if residential else design.get("rooms",[])
  for room in roof_rooms if l_roof.is_empty() else []:
   var overlap:=false;var lower_poly:=Plan.room_polygon(room)
@@ -324,8 +324,9 @@ func rebuild(design: Dictionary,variation:=0) -> void:
   if not overlap:
    set_roof_vents(lower_poly,design,geometry.floors)
    var roof_start:=get_child_count()
-   if design.get("plotRoof",false):
-    Roofs.build(self,lower_poly,HomeStructure.room_height(room,height),design,age,true)
+   var support:=Roofs.abutment(room,design,upper_polys,origin,height) if age>0 else {}
+   if design.get("plotRoof",false) or open_gable or not support.is_empty():
+    Roofs.build(self,lower_poly,HomeStructure.room_height(room,height),design,age,design.get("plotRoof",false),support)
     mark_roof_parts(roof_start)
     continue
    var period_roof:=PeriodRoofs.build(self,room,design,height) if age>=3 else false
@@ -438,6 +439,7 @@ func add_plan_item(design:Dictionary,item:Dictionary,towers:Array,age:int,height
  if ResourceLoader.exists(file):
   var object:Node3D=load(file).instantiate();object.position=local(Plan.point(item.point));object.name="Item_"+type
   if tower!=null:object.rotation.y=-float(tower.angle)
+  elif Plan.turn_shelter(design,item):object.rotation.y=PI
   add_child(object)
 
 # The plan an upper storey is drawn from. Yard walls, gates and yard objects
@@ -711,6 +713,10 @@ func add_opening(frame: Dictionary,age: int,wall_height: float,design:Dictionary
  if top<=bottom:return
  if not door and age==0 and design.get("id","")=="house" and opening.get("group","")=="outer":
   add_stone_window_frame(first,last,bottom,top)
+  return
+ if style=="openWorkshop":
+  var normal:=FacadeDetails.exterior({"a":a,"b":b},Plan.plan_geometry(design).floors)
+  Openings.workshop_frame(self,first,last,Vector3(normal.x,0,normal.y),wall_height,age)
   return
  if style=="workBay":
   top=StoneEntry.head(style,wall_height) if walk_entry else wall_height-0.16

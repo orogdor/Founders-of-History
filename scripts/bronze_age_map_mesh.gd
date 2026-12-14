@@ -2,6 +2,7 @@ extends RefCounted
 ## World map silhouette, in metres, built once per plan. Roofs, yard entrances
 ## and work equipment occupy the same positions as in the full-size site.
 const Plan = preload("res://scripts/house_plan_geometry.gd")
+const Roofs = preload("res://scripts/envelope_roofs.gd")
 const Fence = preload("res://scripts/house_fence.gd")
 const PLASTER := Color("d0a46e")
 const SOIL := Color("ac8b64")
@@ -61,6 +62,36 @@ func ground_color(_plan: Dictionary) -> Color:
 static func storey_height(plan: Dictionary) -> float:
 	return 1.55 * float(plan.get("wallScale", 100)) / 100.0
 
+func work_bays(plan:Dictionary,outline:PackedVector2Array) -> Array:
+	var bays := []
+	for cut in plan.get("openings",[]):
+		if cut.get("style","") not in ["workBay","openWorkshop"]:continue
+		if not Plan.nearest_wall(Plan.point(cut.point),Plan.edges(outline),1.5).is_empty():
+			bays.append(cut)
+	return bays
+
+func workshop_walls(outline: PackedVector2Array,bays: Array,lift: float,top: float,color: Color) -> void:
+	var plan := {"openings":bays}
+	for edge in Plan.edges(outline):
+		edge.group = "outer"
+		for span in Plan.split_wall(edge,plan):
+			var a: Vector2 = span.a/Plan.PX_PER_M
+			var b: Vector2 = span.b/Plan.PX_PER_M
+			if span.has("type"):
+				rail(a,b,0.20,top-0.18,0.18,WOOD)
+			else:
+				rail(a,b,0.18,lift,top-lift,color)
+
+func wing_roof(plan:Dictionary,room:Dictionary,outline:PackedVector2Array,lift:float,top:float,h:float,tint:Color) -> bool:
+	var upper:=[]
+	if is_zero_approx(lift) and plan.get("upper") is Dictionary:
+		for other in plan.upper.get("rooms",[]):
+			upper.append(Plan.room_polygon(other))
+	var support:=Roofs.abutment(room,plan,upper,Vector2.ZERO,h)
+	if support.is_empty():return false
+	shed_plane(outline,top,tint,Roofs.wing_plane(outline,support,plan,top))
+	return true
+
 func add_storey(plan: Dictionary, lift: float) -> void:
 	var h := storey_height(plan)
 	var stonework := str(plan.get("wallStyle","")) in ["aegeanStone", "cyclopean", "cutstone", "stone"]
@@ -74,9 +105,12 @@ func add_storey(plan: Dictionary, lift: float) -> void:
 		var top := lift + h * float(room.get("heightFactor",1))
 		var finish := STONE if stonework else PLASTER
 		var form := str(plan.get("roofForm","earthenShed"))
+		var bays:=work_bays(plan,footprint)
 		if plan.get("build","wall") == "open":
 			for i in outline.size():
 				post(outline[i], lift, top-lift, 0.18)
+		elif not bays.is_empty():
+			workshop_walls(footprint,bays,lift,top,finish)
 		else:
 			prism(outline, lift+0.02, top, finish)
 			if lift <= 0.0 and not stonework:
@@ -86,6 +120,7 @@ func add_storey(plan: Dictionary, lift: float) -> void:
 		var roof := expand(outline,0.11)
 		var roof_mat := str(plan.get("roofMat", "earth"))
 		var pigment := REED if roof_mat in ["reed", "thatch", "matting"] else CLAY
+		if wing_roof(plan,room,outline,lift,top,h,pigment):continue
 		if form == "battlement":
 			prism(roof,top,top+0.13,STONE,2)
 			for i in outline.size():
@@ -123,7 +158,7 @@ func add_openings(plan: Dictionary, lift: float) -> void:
 	var geometry := Plan.plan_geometry(plan)
 	var add_porch: bool = plan.get("porch", "") == "front" and is_zero_approx(lift)
 	for entry in plan.get("openings", []):
-		if entry.get("group","") != "outer": continue
+		if entry.get("group","") != "outer" or entry.get("style")=="openWorkshop": continue
 		var p := Plan.point(entry.point)
 		var match_ := Plan.nearest_wall(p,geometry.walls,1.5)
 		if match_.is_empty(): continue
@@ -207,8 +242,11 @@ func prism(outline: PackedVector2Array,lo: float,hi: float,tint: Color,finish:=0
 func shed(outline: PackedVector2Array,height: float,tint: Color,pitch: float) -> void:
 	var max_z:=outline[0].y
 	for p in outline: max_z=maxf(max_z,p.y)
+	shed_plane(outline,height,tint,Vector3(0.,-pitch,height+.17+pitch*max_z))
+
+func shed_plane(outline:PackedVector2Array,height:float,tint:Color,plane:Vector3) -> void:
 	var top:=PackedVector3Array()
-	for p in outline: top.append(v(p,height+0.17+pitch*(max_z-p.y)))
+	for p in outline: top.append(v(p,Roofs.height(plane,p)))
 	for i in outline.size():
 		var j:=(i+1)%outline.size()
 		var n:=(outline[j]-outline[i]).orthogonal().normalized()

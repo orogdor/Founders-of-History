@@ -14,6 +14,12 @@ Käsitsi joonistatud plaanil jäävad seina telg ja sissepääsu koht paika ka v
 * Avad järgivad oma seinalõigu suunda. Ukseleht pöördub piida kõrvale. Luugid arvestavad naaberava ja nurgaga. Aknaklaasil on üks läbipaistev pind ja selle ees eraldi raamipulgad. Avade läbimine, hoone omand ja tänavale pääs kasutavad senist plaani.
 * Elamute osad sobivad ka sisehooviga majale, pronksiaja jõukale majale, kaupmehemajale, võõrastemajale, talule, küti- ja kalurimajale ning piimatalule. Eraldi kavandatud avalikud hooned, avatud platsid ja töörajatised säilitavad oma erilahendused.
 
+## Madalam katus ja töökoja avatud külg
+
+* Alates pronksiajast otsib madalam tiib kõrgema hoonega ühist seinalõiku. Katuse kõrge serv toetub seinale ja madal räästas jääb vabale küljele. Kahe vastasseina vahel suundub kalle piki vahet. Ainult nurgapidi kokku puutuvad hooned jäävad eraldi. Varjualuse kõrge tala pöördub koos tugipostidega lähima sobiva seina poole.
+* Töökoja plaanil saab jaotises „Uksed” valida „Avatud töökoja külg”. Vali esimese korruse sirge välissein, mis on vähemalt 2,1 m pikk ja millel pole aknaid ega mitut ust. Ühisseina avada ei saa. Uuesti samale avale vajutades jääb sinna lauduks.
+* Ühel töökojal võib olla üks selline kuni kuue meetri laiune ava. Nurkadesse jäävad postid ja kaldtoed. Sama ava määrab nii joonisel näha oleva läbipääsu kui ka selle, kust inimene 3D-vaates läbi pääseb. Rauaaja kitsamad töölahed jäävad eraldi valikuks.
+
 ## Kliima ja ajastu
 
 Tabelis on automaatpakkumise tavaline tulemus, kui vastavat seinamaterjali jätkub. Kliima kirjeldab niiskust ja temperatuuri. See ei määra elanike rahvust. Ajastud on mängu tehnoloogiatasemed. Ühes veerus võivad esineda eri piirkondade ehitusvõtted.

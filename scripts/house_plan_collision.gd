@@ -16,7 +16,7 @@ static func origin(design: Dictionary) -> Vector2:
   for floor in Plan.plan_geometry(upper).floors:points.append_array(floor)
  var workshop:=false
  for item in design.get("items",[]):
-  if item.get("type","") in ["workShelter","stockShelter","longShelter","sideShelter","sideStockShelter"]:workshop=true;break
+  if item.get("type","") in Plan.SHELTERS:workshop=true;break
  if workshop and design.get("yard") is Array:
   for p in design.yard:points.append(Plan.point(p))
  for wall in geometry.walls:points.append(wall.a);points.append(wall.b)
@@ -42,6 +42,7 @@ static func walls(design: Dictionary,skip_high:=false,skip_towers:=false) -> Arr
  if design.get("periodOrnament","")=="norse" and design.get("roofForm","")=="norse":
   for edge in geometry.walls:
    if edge.group!="outer" or edge.a.distance_to(edge.b)<4.6*Plan.PX_PER_M:continue
+   if Plan.has_workshop_front(design,edge):continue
    var normal:=Facade.exterior(edge,geometry.floors)
    for ratio in [0.13,0.87]:
     var a: Vector2=(edge.a.lerp(edge.b,ratio)-origin)/Plan.PX_PER_M
@@ -51,14 +52,15 @@ static func walls(design: Dictionary,skip_high:=false,skip_towers:=false) -> Arr
  # non-blocking in the original walking view.
  for item in design.get("items",[]):
   var kind:=str(item.get("type",""))
-  if kind not in ["workShelter","stockShelter","longShelter","sideShelter","sideStockShelter"]:continue
+  if kind not in Plan.SHELTERS:continue
   var dimensions:Array=Catalog.data.itemSizes[kind];var width:=float(dimensions[0])/Plan.PX_PER_M;var depth:=float(dimensions[1])/Plan.PX_PER_M
-  var sideways:bool=kind in ["sideShelter","sideStockShelter"]
+  var sideways:bool=kind in Plan.SIDE_SHELTERS
   if sideways:var temp:=width;width=depth;depth=temp
   var center:Vector2=(Plan.point(item.point)-origin)/Plan.PX_PER_M;var x:=width/2-0.13;var z0:=-depth/2+0.14;var z1:=depth/2-0.15
+  var turn:=Plan.turn_shelter(design,item)
   for u in [-x,x]:
    for v in [z0,z1]:
-    var p:Vector2=center+(Vector2(v,-u) if sideways else Vector2(u,v))
+    var p:Vector2=center+(Vector2(v,-u) if sideways else Vector2(u,v))*(-1. if turn else 1.)
     out.append([p.x,p.y,p.x,p.y,0.105])
  for tower in ([] if skip_towers else Fence.tower_positions(design)):
   var c:=cos(float(tower.angle));var sn:=sin(float(tower.angle));var x:float=(0.87+0.102)*Plan.PX_PER_M;var z:float=(0.78+0.075)*Plan.PX_PER_M

@@ -26,11 +26,7 @@ func add_storey(plan: Dictionary, lift: float) -> void:
 		if plan.get("build","wall")=="open":
 			for corner in outline: post(corner,lift,top-lift,0.20)
 		else:
-			var bays := []
-			for cut in plan.get("openings",[]):
-				if cut.get("style","") != "workBay": continue
-				var match_ := Plan.nearest_wall(Plan.point(cut.point),Plan.edges(raw),1.5)
-				if not match_.is_empty(): bays.append(cut)
+			var bays := work_bays(plan,raw)
 			if not bays.is_empty():
 				workshop_walls(raw,bays,lift,top,color)
 			else:
@@ -47,6 +43,7 @@ func add_storey(plan: Dictionary, lift: float) -> void:
 					overlapped=true
 					break
 		if cover=="none" or overlapped:continue
+		if wing_roof(plan,room,outline,lift,top,height,roof_tint):continue
 		var roof := expand(outline,.12)
 		if cover=="battlement":
 			prism(roof,top,top+.16,ASHLAR)
@@ -97,18 +94,6 @@ func add_storey(plan: Dictionary, lift: float) -> void:
 			prism(rect(point/Plan.PX_PER_M,0.75,0.34),lift,lift+1.04,ASHLAR)
 			prism(rect(point/Plan.PX_PER_M,0.51,0.31),lift+1.04,lift+1.66,ASHLAR)
 	add_openings(plan,lift)
-
-func workshop_walls(outline: PackedVector2Array,bays: Array,lift: float,top: float,color: Color) -> void:
-	var plan := {"openings":bays}
-	for edge in Plan.edges(outline):
-		edge.group = "outer"
-		for span in Plan.split_wall(edge,plan):
-			var a: Vector2 = span.a/Plan.PX_PER_M
-			var b: Vector2 = span.b/Plan.PX_PER_M
-			if span.has("type"):
-				rail(a,b,0.20,top-0.18,0.18,WOOD)
-			else:
-				rail(a,b,0.18,lift,top-lift,color)
 
 func wall_color(finish:String) -> Color:
 	match finish:

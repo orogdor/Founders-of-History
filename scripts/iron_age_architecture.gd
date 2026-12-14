@@ -152,7 +152,7 @@ static func facade_member(kit: Kit, a: Vector3, b: Vector3, offset: Vector3, end
 static func porch(model:Node3D,design:Dictionary,geometry:Dictionary,height:float) -> void:
 	if design.get("porch","none")=="none" or design.get("upperLevel",false):return
 	for opening in design.get("openings",[]):
-		if opening.type!="door" or opening.group!="outer":continue
+		if opening.type!="door" or opening.group!="outer" or opening.get("style")=="openWorkshop":continue
 		var p:=Geo.point(opening.point)
 		for edge in geometry.walls:
 			if edge.group!="outer" or p.distance_to(Geo.closest(p,edge.a,edge.b))>.7:continue

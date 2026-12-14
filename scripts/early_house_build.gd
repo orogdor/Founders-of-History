@@ -4,6 +4,7 @@ extends RefCounted
 const Town=preload("res://scripts/town_parts.gd")
 const Kit=preload("res://scripts/early_house_kit.gd")
 const Plan=preload("res://scripts/house_plan_geometry.gd")
+const Roofs=preload("res://scripts/envelope_roofs.gd")
 const Home=preload("res://scripts/bronze_home_structure.gd")
 
 static func supported(wrapper:Node3D)->bool:
@@ -45,6 +46,7 @@ static func prepare(wrapper:Node3D,plan:Dictionary)->Dictionary:
 				var distance:=q.distance_to(Plan.point(opening.point))/Plan.PX_PER_M
 				level=maxf(level,lerpf(h,1.76,1.-smoothstep(.72,1.22,distance)))
 			loop.append(model.local(q,level))
+		var support:=Roofs.abutment(room,plan,[],model.origin,height) if int(plan.get("periodStyle",0))>0 else {}
 		var roof:=AABB(loop[0],Vector3.ZERO)
 		for p in loop:roof=roof.expand(p)
 		var center:=roof.get_center()
@@ -64,7 +66,8 @@ static func prepare(wrapper:Node3D,plan:Dictionary)->Dictionary:
 				var q:=Plan.point(o.point)
 				return Plan.closest(q,outline[i],outline[(i+1)%loop.size()]).distance_to(q)<6)
 			if not across_door or minf(a.y,b.y)>1.64:frame.between(a,b,.89)
-			var n:=maxi(1,ceili(a.distance_to(b)/1.44))
+			var open_front:=across_door and Plan.has_workshop_front(plan,{"a":outline[i],"b":outline[(i+1)%loop.size()]})
+			var n:=1 if open_front else maxi(1,ceili(a.distance_to(b)/1.44))
 			for j in n:
 				if round_hut and i%3!=0:continue
 				var post:=a.lerp(b,float(j)/n)
@@ -72,9 +75,22 @@ static func prepare(wrapper:Node3D,plan:Dictionary)->Dictionary:
 				if not plan.get("openings",[]).any(func(o):return o.type=="door" and Plan.point(o.point).distance_to(planar)<.63*Plan.PX_PER_M):
 					frame.between(Vector3(post.x,0,post.z),post,1.08)
 				if round_hut and not shed:frame.between(post,Vector3(center.x,ridge,center.z),.74)
-				elif not shed and h<1.6 and post.y>h+.1:
+				elif support.is_empty() and not shed and h<1.6 and post.y>h+.1:
 					frame.between(post,Vector3(center.x,ridge,center.z),.72)
 		if room.type=="rect" and size>.1:
+			if not support.is_empty():
+				# Use the finished slope while raising a lower wing.
+				var footprint:=PackedVector2Array()
+				for q in loop:footprint.append(Vector2(q.x,q.z))
+				var plane:=Roofs.wing_plane(footprint,support,plan,h)
+				var first:=0 if absf(support.up.y)>absf(support.up.x) else 1
+				var count:=maxi(2,ceili(footprint[first].distance_to(footprint[first+1])/.78))
+				for i in count+1:
+					var t:=float(i)/count
+					var a:=footprint[first].lerp(footprint[first+1],t)
+					var b:=footprint[(first+3)%4].lerp(footprint[first+2],t)
+					frame.between(Vector3(a.x,Roofs.height(plane,a),a.y),Vector3(b.x,Roofs.height(plane,b),b.y),.82)
+				continue
 			var along:=Vector3.RIGHT if roof.size.x>=roof.size.z else Vector3.BACK
 			var cross_axis:=along.cross(Vector3.UP)
 			var extent:=maxf(roof.size.x,roof.size.z)*.5

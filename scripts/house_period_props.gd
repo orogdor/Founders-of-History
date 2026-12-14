@@ -163,7 +163,7 @@ static func porch(model: Node3D, design: Dictionary, height: float, geometry: Di
 		return
 	var primary: Dictionary={}
 	for opening in design.get("openings",[]):
-		if opening.get("group","")=="outer" and opening.get("type","")=="door":
+		if opening.get("group","")=="outer" and opening.get("type","")=="door" and opening.get("style")!="openWorkshop":
 			primary=opening
 			break
 	if primary.is_empty():
@@ -216,6 +216,7 @@ static func longhouse_braces(model: Node3D, design: Dictionary, height: float,ge
 	for edge in geometry.walls:
 		if edge.group!="outer" or edge.a.distance_to(edge.b)<4.6*73.0:
 			continue
+		if preload("res://scripts/house_plan_geometry.gd").has_workshop_front(design,edge):continue
 		var normal:=preload("res://scripts/house_facade_details.gd").exterior(edge,geometry.floors)
 		var out:=Vector3(normal.x,0,normal.y)
 		if preload("res://scripts/envelope_profiles.gd").shared(design,normal):continue

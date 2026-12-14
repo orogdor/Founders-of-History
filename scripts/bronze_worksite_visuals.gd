@@ -337,6 +337,7 @@ static func entrance(model:Node3D, design:Dictionary, geometry:Dictionary, heigh
 	if design.get("upperLevel",false) or design.get("porch","none")=="none" or design.get("roofForm","")!="earthenShed":
 		return
 	for door in design.get("openings",[]):
+		if door.get("style")=="openWorkshop":continue
 		if door.get("type","")!="door" or door.get("group","outer")!="outer":
 			continue
 		for edge in geometry.walls:

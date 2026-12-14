@@ -86,6 +86,8 @@ static func build(target: Node3D, design: Dictionary, geometry: Dictionary, orig
 		var curved: bool=edge.get("curved",false)
 		var a:=Vector3(edge.a.x-origin.x,0,edge.a.y-origin.y)/Plan.PX_PER_M
 		var b:=Vector3(edge.b.x-origin.x,0,edge.b.y-origin.y)/Plan.PX_PER_M
+		var spans:=Plan.split_wall(edge,design)
+		if spans.any(func(s):return s.get("opening",{}).get("style")=="openWorkshop"):continue
 		if delta.length()>36.0 and not curved:
 			var ends := WallJoints.band_ends(edge.a, edge.b, corners)
 			if period:
@@ -97,7 +99,7 @@ static func build(target: Node3D, design: Dictionary, geometry: Dictionary, orig
 			if age in [3,4,5,6] and delta.length()>100.0:
 				for point in [a,b]:
 					upright(batches,profile.frame,point+out*0.098,(b-a).normalized(),0.18,0.16,height-0.12,0.12)
-		for span in Plan.split_wall(edge,design):
+		for span in spans:
 			var start:=Vector3(span.a.x-origin.x,0,span.a.y-origin.y)/Plan.PX_PER_M
 			var stop:=Vector3(span.b.x-origin.x,0,span.b.y-origin.y)/Plan.PX_PER_M
 			var length:=start.distance_to(stop)

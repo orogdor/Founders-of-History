@@ -173,11 +173,90 @@ static func opening_hit(design: Dictionary,p: Vector2,type: String) -> Dictionar
  if not edge.get("curved",false):hit.point=edge.a.lerp(edge.b,clampf(t,padding,1.0-padding))
  return hit
 
+const SHELTERS:=["workShelter","stockShelter","longShelter","sideShelter","sideStockShelter"]
+const SIDE_SHELTERS:=["sideShelter","sideStockShelter"]
+
+# The imported lean-tos have their high beam at +Z (+X for the side
+# variant). Turn the complete frame towards the closest backing wall.
+static func turn_shelter(plan:Dictionary,item:Dictionary)->bool:
+ var kind:=str(item.type)
+ if kind not in SHELTERS or int(plan.get("periodStyle",0))<1:return false
+ var size:Array=preload("res://data/house_editor_catalog.json").data.itemSizes[kind]
+ var side:=kind in SIDE_SHELTERS
+ var uphill:=Vector2.RIGHT if side else Vector2.DOWN
+ var span:=float(size[1 if side else 0])*.5
+ var nearest:=float(size[0 if side else 1])*.5+PX_PER_M*.72
+ var center:=point(item.point)
+ var turn:=false
+ for room:Dictionary in plan.get("rooms",[]):
+  for edge in edges(room_polygon(room)):
+   var a:Vector2=edge.a-center
+   var b:Vector2=edge.b-center
+   if absf(a.direction_to(b).dot(uphill))>.32:continue
+   if minf(a.cross(uphill),b.cross(uphill))>=span or maxf(a.cross(uphill),b.cross(uphill))<=-span:continue
+   var offset:=closest(Vector2.ZERO,a,b).dot(uphill)
+   if absf(offset)>=nearest:continue
+   nearest=absf(offset)
+   turn=offset<0.
+ return turn
+
+# A full working front is one door span, including for pathfinding and
+# the saved drawing. Retain the two corner piers. Narrow historic workBays
+# may still be present elsewhere in a workshop.
+const WORKSHOPS:=["smith","master_workshop","armor_workshop","siegeworkshop","bronze_foundry","smelter","saw","cartwright","mason","pottery_kiln","weaver","silk_weaver","tailor","tannery","jeweler"]
+
+static func workshop(plan:Dictionary)->bool:
+ return str(plan.get("id","")).get_slice("@",0) in WORKSHOPS and int(plan.get("periodStyle",0))>0 and plan.get("build","wall")=="wall" and not plan.get("upperLevel",false)
+
+static func has_workshop_front(plan:Dictionary,edge:Dictionary)->bool:
+ for cut in plan.get("openings",[]):
+  if cut.get("style")!="openWorkshop":continue
+  var p:=point(cut.point)
+  if closest(p,edge.a,edge.b).distance_to(p)<=2.:return true
+ return false
+
+static func workshop_front(design:Dictionary,edge:Dictionary)->Dictionary:
+ if not workshop(design) or edge.group!="outer" or edge.get("curved",false):return {}
+ var a:Vector2=edge.a
+ var b:Vector2=edge.b
+ if a.distance_to(b)<2.1*PX_PER_M:return {}
+ var n:=a.direction_to(b).orthogonal()
+ var center:=a.lerp(b,.5)
+ for room in design.get("rooms",[]):
+  if inside(center+n*.6,room_polygon(room)):
+   n=-n
+   break
+ if absf(n.x)>.65 and (design.get("partyFrontage",false) or design.get("denseRow",false) or n.x*float(design.get("partyWallSide",0))>.65):return {}
+ var next:=design.duplicate(true)
+ var on_edge:Dictionary={}
+ for cut:Dictionary in next.openings:
+  if cut.group!="outer":continue
+  var p:=point(cut.point)
+  if closest(p,a,b).distance_to(p)>2.:
+   if cut.get("style")=="openWorkshop":return {}
+   continue
+  if cut.type!="door" or not on_edge.is_empty():return {}
+  on_edge=cut
+ if on_edge.get("style")=="openWorkshop":
+  on_edge.style="plank"
+  return next
+ if on_edge.is_empty():
+  on_edge={"group":"outer","type":"door"}
+  next.openings.append(on_edge)
+ on_edge.point=dict_point(center)
+ on_edge.style="openWorkshop"
+ return next
+
 static func apply_opening(design: Dictionary,p: Vector2,type: String,style: String) -> Dictionary:
  var hit:=opening_hit(design,p,type)
  if hit.is_empty():return {}
+ if type=="door" and style=="openWorkshop":return workshop_front(design,hit.edge)
  var output:=design.duplicate(true);var openings:Array=output.get("openings",[]);var overlap:=-1
  for i in openings.size():
+  if openings[i].get("style")=="openWorkshop" and closest(point(openings[i].point),hit.edge.a,hit.edge.b).distance_to(point(openings[i].point))<=2.:
+   if type!="door":return {}
+   openings[i].style=style
+   return output
   if openings[i].get("group","")==hit.edge.group and point(openings[i].point).distance_to(hit.point)<29:overlap=i;break
  if overlap>=0 and openings[overlap].get("type","")==type:
   if openings[overlap].get("style","")!=style:openings[overlap].style=style
@@ -194,6 +273,8 @@ static func shelter_shape(run: Array) -> bool:
  return minf(left,minf(back,right))>=35 and minf(left,right)/maxf(left,right)>0.68 and absf(x.dot(y)/(left*back))<0.20 and absf(z.dot(y)/(right*back))<0.20 and x.dot(z)/(left*right)<-0.92
 
 static func opening_width(opening: Dictionary,edge: Dictionary) -> float:
+ if opening.get("style")=="openWorkshop":
+  return clampf(edge.a.distance_to(edge.b)-.42*PX_PER_M,0.,6.*PX_PER_M)
  if opening.get("style","")=="workBay":
   var length:float=edge.a.distance_to(edge.b)
   return minf(142.0,length*0.83)

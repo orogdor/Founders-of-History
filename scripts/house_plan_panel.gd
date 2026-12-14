@@ -546,11 +546,14 @@ func refresh_furnishings(saved:Dictionary)->void:
 
 func opening_styles(tool: String) -> Array:
  if tool=="window":return Catalog.data.WINDOW_STYLES
+ var doors:Array=Catalog.data.DOOR_STYLES.duplicate()
  if canvas.design.get("periodStyle",0)==2:
-  return Catalog.data.DOOR_STYLES+[["workBay","Avatud töölaht",2]]
- if Period.BronzePlans.uses_earthen_building(canvas.design):
-  return Catalog.data.DOOR_STYLES+[["timberLintel","Puitsillusega ukseava",1]]
- return Catalog.data.DOOR_STYLES
+  doors.append(["workBay","Avatud töölaht",2])
+ elif Period.BronzePlans.uses_earthen_building(canvas.design):
+  doors.append(["timberLintel","Puitsillusega ukseava",1])
+ if Geometry.workshop(canvas.current_plan()):
+  doors.append(["openWorkshop",tr("Open workshop front"),1])
+ return doors
 
 const HouseCards=preload("res://scripts/envelope_cards.gd")
 
@@ -618,10 +621,10 @@ func rebuild_choice_cards() -> void:
     for extension in ["webp","jpeg"]:
      var texture_path:String="res://assets/house_designer/web_cards/swatch-"+value+"."+str(extension)
      if ResourceLoader.exists(texture_path):card.get_meta("card_picture").texture=load(texture_path);break
-  if HouseCards.Profiles.residential(canvas.design):
+  if value=="openWorkshop" or HouseCards.Profiles.residential(canvas.design):
    var group:=field if not field.is_empty() else category
    if group in ["wallStyle","roofMat","door","window"]:
-    var rendered:=HouseCards.picture(group,value)
+    var rendered:=HouseCards.picture(group,"workBay" if value=="openWorkshop" else value)
     if rendered!=null:card.get_meta("card_picture").texture=rendered
    elif field=="brush" and HouseCards.Profiles.Finishes.WALLS.has(value):
     card.get_meta("card_picture").texture=HouseCards.Profiles.Finishes.pigment(HouseCards.Profiles.Finishes.WALLS[value],0).albedo_texture
