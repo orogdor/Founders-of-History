@@ -197,7 +197,8 @@ func route(from: Dictionary,to: Dictionary,prefer_roads := true,avoid_roads:=fal
 	var start := index(a.x,a.z)
 	var goal := index(b.x,b.z)
 	if start==goal:return [b]
-	if access_components.size() == mask.size() and access_components[start] != access_components[goal]:
+	label_access_components()
+	if access_components[start] != access_components[goal]:
 		return null
 	var use_roads := (prefer_roads or avoid_roads) and not heat.is_empty()
 	var road_cells := PackedByteArray()
