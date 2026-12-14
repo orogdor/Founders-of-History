@@ -58,16 +58,17 @@ static func bronze_cost(shape:int)->Dictionary:
 
 # Stock houses in old saves have no parcel instructions. Resolve them before rendering
 # or assigning family furniture, for the player, rivals and outlying districts alike.
-static func refresh_models(state:Dictionary,city:Dictionary,loading:=false,on_changed:=Callable())->int:
+static func refresh_models(state:Dictionary,city:Dictionary,loading:=false,on_changed:=Callable(),climate_at:=Callable())->int:
  var team:=int(city.team)
  var age:=Sites.Period.campaign_age(state,team)
  var count:int=city.economy.buildings.size()
  for district:Dictionary in city.get("districts",{}).values():count+=district.economy.buildings.size()
- var stamp:={"version":5,"count":count,"age":age,"completed":city.get("propertyRevision",0)}
+ var stamp:={"version":6,"count":count,"age":age,"completed":city.get("propertyRevision",0)}
  if not loading and city.get("aiHouseModels",{})==stamp:return 0
  var changed:=0
  var stock:Dictionary=city.economy.realms[team].get("resources",{})
  for ctx:Dictionary in District.contexts(city):
+  var zone:String=climate_at.call(ctx) if age>0 and climate_at.is_valid() else "temperate"
   var before:=changed
   var neighbors:Array=[]
   for b:Dictionary in ctx.economy.buildings:
@@ -78,7 +79,7 @@ static func refresh_models(state:Dictionary,city:Dictionary,loading:=false,on_ch
    var old:Dictionary=b.get("houseDesignV354",{})
    if old.has("siteShape"):
     if restore_stock_bed(b,old):changed+=1
-    if preload("res://scripts/household_courtyards.gd").update(b,age):changed+=1
+    if preload("res://scripts/household_courtyards.gd").update(b,age,zone):changed+=1
     continue
    var extras:Array=[]
    if not old.is_empty():
@@ -91,6 +92,7 @@ static func refresh_models(state:Dictionary,city:Dictionary,loading:=false,on_ch
    for candidate:int in choices:
     if parcel_clear(b,candidate,neighbors,id):shape=candidate;break
    var plan:=Sites.design_for_existing_lot(shape) if id=="house@2" else Sites.design(id,shape,Sites.recipe(stock))
+   Sites.Sections.fit_cover(plan,Sites.Period.age_of(id),zone)
    var fits:=true
    for item:Dictionary in extras:
     var placed:=Properties.free_place(plan,str(item.type))
@@ -100,7 +102,7 @@ static func refresh_models(state:Dictionary,city:Dictionary,loading:=false,on_ch
    b.houseDesignV354=plan;b.housePlanMode=0;b.inheritedHouseLot=true
    b.erase("fixtureAge")
    if team>0:b.aiAutoHouse=true
-   preload("res://scripts/household_courtyards.gd").update(b,age)
+   preload("res://scripts/household_courtyards.gd").update(b,age,zone)
    if ctx.has("world"):Clearing.clear_footprint(ctx.world,b);b.aiCourtyardCleared=true
    changed+=1
   if changed!=before and on_changed.is_valid():on_changed.call(ctx)

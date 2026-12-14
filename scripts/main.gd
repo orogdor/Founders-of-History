@@ -2674,9 +2674,15 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2, offer
 					house_choice.quote.cost=regional.cost
 					house_choice.quote.fee=FamilyBudget.price(regional.cost)
 				# Never a masonry storey on a lighter ground floor.
-				preload("res://scripts/storey_materials.gd").settle(house_choice.design,house_choice.quote,stock,FamilyBudget.savings(wallet),Callable(FamilyBudget,"price"),Callable(Economy,"can_afford"))
+				var settled:=preload("res://scripts/storey_materials.gd").settle(house_choice.design,house_choice.quote,stock,FamilyBudget.savings(wallet),Callable(FamilyBudget,"price"),Callable(Economy,"can_afford"))
+				if not settled.is_empty():HouseSites.Sections.fit_cover(house_choice.design,DetailView.Period.age_of(id),house_climate)
 		else:
 			house_choice = HouseSites.choose(id,mode,requested,rotation,int(game.seed),nav,city.economy.buildings,runtime.heights,city.economy.realms[city.team].resources,runtime.visual,approaches)
+			# Preset houses use the same roof in the ghost and the finished building.
+			if type=="house" and id!="house":
+				var material:=HouseSites.recipe(city.economy.realms[city.team].resources)
+				house_choice.design=HouseSites.design(id,int(house_choice.shape),material)
+				HouseSites.Sections.fit_cover(house_choice.design,DetailView.Period.age_of(id),building_climate(city))
 		if house_choice.has("error"):return {"point":requested,"error":house_choice.error,"house":house_choice}
 	var target:=requested;var coast: Dictionary={};var deposit_id: int=-1
 	if type in ["fisher","harbor","dock"]:
@@ -3492,7 +3498,7 @@ func _process(delta: float) -> void:
 			var rival: bool=int(city.team)>0
 			var upgrade_rule=func(ctx,type):return CityRules.urban_rule(game,ctx,city_cell_data(ctx),type,is_coast(int(ctx.c),int(ctx.r)),city_has_river(ctx),DistrictContexts.all_buildings(city))
 			AIRoadGates.tick(game,city,ensure_city_runtime,upgrade_rule)
-			AIHousing.refresh_models(game,city,false,refresh_house_context)
+			AIHousing.refresh_models(game,city,false,refresh_house_context,building_climate)
 			if rival and not city.get("reservePendingV168",false):
 				AIStoneDefenses.update_builders(game,city)
 				tick_ai_field(city,city)
@@ -5003,7 +5009,7 @@ func apply_loaded_game() -> void:
 		HouseSites.update_stock_houses(city)
 		for home:Dictionary in DistrictContexts.all_buildings(city):
 			if home.type=="house":preload("res://scripts/storey_materials.gd").repair_existing(home)
-		AIHousing.refresh_models(game,city,true)
+		AIHousing.refresh_models(game,city,true,Callable(),building_climate)
 		var age:=DetailView.Period.campaign_age(game,int(city.team))
 		for building:Dictionary in DistrictContexts.all_buildings(city):
 			if UrbanParcels.solid(building) and (building.has("houseDesignV354") or building.get("inlandCoast",false)):
@@ -6566,6 +6572,8 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 			if age==2:site_cost=HouseSites.roman_cost(int(house_choice.shape),stock)
 			elif age==1:site_cost=AIHousing.bronze_cost(int(house_choice.shape))
 			if not house_choice.has("design"):house_choice.design=HouseSites.design(id,int(house_choice.shape),material)
+			if not regional_enabled and age>0:
+				HouseSites.Sections.fit_cover(house_choice.design,DetailView.Period.age_of(id),building_climate(city))
 			var area_ratio:=float(house_choice.design.get("denseRowAreaRatio",1.))
 			if area_ratio>1.01:
 				if site_cost.is_empty():site_cost=Economy.DATA.data.buildings[type].cost.duplicate()
@@ -6579,9 +6587,11 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 					var fitted:=preload("res://scripts/plot_house.gd").shop(source,title_by_point[target])
 					if not fitted.is_empty():source=fitted
 				var base:Dictionary=site_cost if not site_cost.is_empty() else Economy.DATA.data.buildings[type].cost
-				regional_quotes[shape_key]=RegionalArchitecture.quote(type,age,source,base,resources,regional_zone)
+				var offer:=RegionalArchitecture.quote(type,age,source,base,resources,regional_zone)
+				# A temperate offer can change only the roof, with no material substitution.
+				regional_quotes[shape_key]=offer if not is_same(offer.design,source) or source.get("plotRoof",false) else {}
 			var regional:Dictionary=regional_quotes[shape_key]
-			if regional.design.has("regionalArchitectureV1") or regional.design.get("plotRoof",false):
+			if not regional.is_empty():
 				automatic_plan=regional.design
 				site_cost=regional.cost
 		if house_choice.is_empty() and HouseSites.overlaps_private(global_building.merged({"x":target.x,"z":target.y},true),neighbors):continue

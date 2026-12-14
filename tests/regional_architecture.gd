@@ -16,23 +16,74 @@ func check(ok:bool,message:String)->void:
 		failures+=1
 		push_error(message)
 
+func roof_profiles(stock:Dictionary)->void:
+	var profiles:=preload("res://scripts/envelope_profiles.gd")
+	var roofs:=preload("res://scripts/envelope_roofs.gd")
+	var base:={"wood":6.,"stone":4.}
+	var rectangle:=PackedVector2Array([Vector2(-3,-2),Vector2(3,-2),Vector2(3,2),Vector2(-3,2)])
+	for age in range(1,7):
+		for wall:String in ["wood","plank","stone","aegeanStone"]:
+			var source:=Sites.design("house@"+str(age),0,0)
+			source.merge({"wallStyle":wall,"roofForm":"earthenShed","roofMat":"earth","roofHeight":55.,"familyFinish":"test"},true)
+			var paid:=Regional.quote("house",age,source,base,stock,"temperate")
+			var name:=str(age)+" "+wall
+			check(paid.cost==base and paid.design.wallStyle==wall and source.roofForm=="earthenShed",name+" affordable shell and source are preserved")
+			check(paid.design.roofForm not in profiles.LOW_ROOFS and paid.design.roofMat not in ["earth","membrane"],name+" temperate offer replaces a stale flat roof")
+			for zone:String in ["cold","wet","monsoon","dry","temperate"]:
+				var plan:=source.duplicate(true)
+				plan.plotRoof=true
+				plan.upper={"wallStyle":wall,"roofForm":"flat","roofMat":"earth"}
+				profiles.fit_cover(plan,age,zone)
+				var planes:=roofs.slopes(rectangle,plan,profiles.get_section(wall),0.)
+				var label:=name+" "+zone
+				check(planes.size()>=2 and roofs.level(planes,Vector2.ZERO)>.55,label+" actual roof planes have a ridge")
+				check(plan.upper.roofForm==plan.roofForm and plan.upper.roofMat==plan.roofMat and plan.upper.roofHeight==plan.roofHeight,label+" upper storey inherits the new roof")
+				var snapshot:=plan.duplicate(true)
+				profiles.fit_cover(plan,age,zone)
+				check(snapshot==plan,label+" refitting twice does not increase rise")
+	var shell:=Sites.design("house@1",0,1)
+	var desert:=Regional.quote("house",1,shell,{"wood":10.},{"wood":6.,"stone":4.},"dry")
+	check(desert.design.wallStyle=="aegeanStone" and desert.design.roofMat=="reed" and desert.design.roofForm=="gable","No clay in a dry town selects pitched masonry")
+	var winter:=Regional.adapt("house",1,shell,"cold","wood")
+	var rain:=Regional.adapt("house",1,shell,"wet","wood")
+	var tropical:=Regional.adapt("house",1,shell,"monsoon","wood")
+	check(winter.roofHeight>rain.roofHeight and rain.roofHeight>shell.roofHeight and tropical.roofForm=="hip","Snow, rain and monsoons require distinct slopes and forms")
+	var saved:=shell.duplicate(true)
+	saved.merge({"roofForm":"earthenShed","roofHeight":55.,"roofMat":"earth"},true)
+	var automatic:={"ownerAuto":true,"ready":true,"houseDesignV354":saved}
+	check(Courtyards.update(automatic,1,"monsoon") and not Courtyards.update(automatic,1,"monsoon"),"A pre-regional Bronze Age roof is repaired once")
+	var fixed:Dictionary=automatic.houseDesignV354
+	check(fixed.roofForm=="hip" and fixed.wallStyle==saved.wallStyle and fixed.rooms==saved.rooms and fixed.yard==saved.yard and fixed.items==saved.items,"Repair protects the parcel, walls and belongings")
+	var scaffold:={"ownerAuto":true,"ready":false,"progress":.4,"houseDesignV354":saved}
+	check(Courtyards.update(scaffold,2,"cold") and scaffold.houseDesignV354.roofForm=="gable" and scaffold.houseDesignV354.id=="house@1" and scaffold.progress==.4,"Unfinished house receives a roof without advancing the age or build clock")
+	check(roofs.reach(fixed,profiles.get_section(fixed.wallStyle))>roofs.reach(scaffold.houseDesignV354,profiles.get_section(fixed.wallStyle)),"Legacy monsoon eaves extend further than cold eaves")
+	var hand:={"ownerAuto":false,"ready":true,"houseDesignV354":saved}
+	check(not Courtyards.update(hand,1,"monsoon") and saved.roofForm=="earthenShed","Player drawings are retained")
+	var studio:=Sites.design("house@6",0,0)
+	check(Regional.adapt("house",6,studio,"dry","wood").roofForm=="gable" and Regional.adapt("house",6,studio,"dry","stone").roofForm=="roofTerrace","Cedar and modern concrete have distinct roofs")
+	var atrium:=Sites.design("house@2",2,0)
+	var original:=atrium.duplicate(true)
+	profiles.fit_cover(atrium,2,"monsoon")
+	check(atrium==original,"A roof over an atrium retains its open court")
+
 func _initialize()->void:
 	var stock:={"wood":1000.,"clay":1000.,"stone":1000.,"plank":1000.}
+	roof_profiles(stock)
 	var cases:={"snow":"cold","snow_mountain":"cold","taiga":"cold","tundra":"cold","desert":"dry","mesa":"dry","jungle":"monsoon","lush_river":"wet","forest":"temperate","steppe":"temperate","grassland":"temperate","mountain":"temperate"}
 	for biome:String in cases:
 		check(Regional.climate(biome,.5,.5)==cases[biome],biome+" has a supported envelope profile")
 	var source:=Sites.design("house@2",0,0)
 	var old:=source.duplicate(true)
-	var base:={"wood":7.,"clay":5.}
+	var base:=Sites.roman_cost(0,stock)
 	var dry:=Regional.quote("house",2,source,base,stock,"dry")
 	check(dry.design.get("roofForm")=="earthenShed" and dry.design.wallStyle=="mudbrick" and dry.cost.clay>base.clay,"A dry plain pays for more clay and uses a low earth roof")
 	var freeze:=Regional.quote("house",2,source,base,stock,"cold")
 	check(freeze.design.get("roofMat")=="roofplank" and freeze.design.roofHeight>source.roofHeight,"Cold timber construction has a higher weather-shedding roof")
 	var no_clay:=Regional.quote("house",2,source,base,{"wood":99.},"dry")
 	check(no_clay.cost==base and is_same(no_clay.design,source),"A shortage cannot create building materials")
-	var stone_first:=Regional.quote("house",2,source,base,{"wood":2.,"plank":1.,"stone":10.},"temperate")
-	check(stone_first.cost=={"wood":2.,"plank":1.,"stone":9.} and stone_first.design.rooms==source.rooms and stone_first.design.openings==source.openings and stone_first.design.regionalArchitectureV1.wallGood=="stone","A clay-starved starter house pays for actual rubble and a timber frame")
-	var without_frame:=Regional.quote("house",2,source,base,{"wood":2.,"stone":100.},"temperate")
+	var stone_first:=Regional.quote("house",2,source,base,{"wood":1.,"plank":1.,"stone":10.},"temperate")
+	check(stone_first.cost=={"wood":1.,"plank":.5,"stone":4.5} and stone_first.design.rooms==source.rooms and stone_first.design.openings==source.openings and stone_first.design.regionalArchitectureV1.wallGood=="stone","A clay-starved starter house pays for actual rubble and a timber frame")
+	var without_frame:=Regional.quote("house",2,source,base,{"wood":1.,"stone":100.},"temperate")
 	check(without_frame.cost==base,"Masonry does not invent the starter house's doors or beams")
 	var substitute:=Regional.quote("house",2,source,{"wood":10.},{"wood":6.,"stone":4.},"temperate")
 	check(substitute.design.get("regionalArchitectureV1",{}).get("wallGood")=="stone" and substitute.cost=={"wood":6.,"stone":4.},"A temperate town can buy an actual substitute when a shell material is short")

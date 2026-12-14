@@ -299,6 +299,7 @@ static func design(id: String, shape: int, material: int) -> Dictionary:
 		var plan:Dictionary=bronze_layout(shape).plan.duplicate(true)
 		plan.siteMaterial=material
 		if shape!=1:plan.wallStyle=SITE_FINISHES[1][material]
+		Sections.fit_cover(plan,1,"temperate")
 		return plan
 	if shape==1 and id.begins_with("house@"):
 		var plan: Dictionary=middle_home(id).plan.duplicate(true)

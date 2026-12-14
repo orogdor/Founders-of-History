@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Profiles=preload("res://scripts/envelope_profiles.gd")
 const Plan=preload("res://scripts/house_plan_geometry.gd")
 const Collision=preload("res://scripts/house_plan_collision.gd")
 const Fits=preload("res://data/building_fits.json")
@@ -19,7 +20,7 @@ static func rebase(value:Variant,origin:Vector2,ratio:float,shift:Vector2)->void
 			if value.get("type")=="round" and value.has("r"):value.r*=ratio
 			for element in value.values():rebase(element,origin,ratio,shift)
 
-static func renew_shell(plan:Dictionary,id:String)->void:
+static func renew_shell(plan:Dictionary,id:String,zone:="temperate")->void:
 	var old_fit:Dictionary=Fits.data[plan.id]
 	var new_fit:Dictionary=Fits.data[id]
 	var origin:=Collision.origin(plan)
@@ -49,8 +50,8 @@ static func renew_shell(plan:Dictionary,id:String)->void:
 			if opening.type==example.type and opening.get("group","outer")==example.get("group","outer"):
 				opening.style=example.get("style",opening.get("style","plank"))
 				break
-	preload("res://scripts/envelope_profiles.gd").stock_cover(plan,int(style.periodStyle))
-	renew_regional_envelope(plan)
+	if plan.has("regionalArchitectureV1"):renew_regional_envelope(plan)
+	else:Profiles.fit_cover(plan,int(style.periodStyle),zone)
 
 static func renew_regional_envelope(plan:Dictionary)->void:
 	var regional:Dictionary=plan.get("regionalArchitectureV1",{})
@@ -196,23 +197,31 @@ static func clip(a:Vector2,b:Vector2,box:Rect2)->Vector2:
 		else:t1=minf(t1,r)
 	return Vector2(t0,t1)
 
-static func update(b:Dictionary,age:int)->bool:
+static func update(b:Dictionary,age:int,zone:="temperate")->bool:
 	var plan:Dictionary=b.get("houseDesignV354",{})
 	if not b.get("ownerAuto",true) and not b.get("aiAutoHouse",false):return false
-	if not plan.has("siteShape") or not b.get("ready",false) or age<1:return false
+	if not plan.has("siteShape") or age<1:return false
 	var id:=str(plan.get("id",""))
 	if id.get_slice("@",0)!="house" or not Fits.data.has(id):return false
+	var ready:bool=b.get("ready",false)
 	var target:=Period.designer_id("house",age)
-	var newer:=Period.age_of(target)>Period.age_of(id)
-	var yard:bool=b.get("streetHome",false) and plan.get("yardEnclosureV1","")!="open" and plan.has("lotGate") and plan.get("fences",[]).is_empty()
+	var shell_age:=Period.age_of(id)
+	var newer:=ready and Period.age_of(target)>shell_age
+	var yard:bool=ready and b.get("streetHome",false) and plan.get("yardEnclosureV1","")!="open" and plan.has("lotGate") and plan.get("fences",[]).is_empty()
 	# A previously renewed automatic house can have a climate material stamp
 	# but still show the default roof. Keep the existing entrances and fittings.
-	var refit:bool=plan.get("renewedTileRoof",false) and plan.has("regionalArchitectureV1") and not plan.get("regionalRoofFittedV1",false)
-	if not newer and not yard and not refit:return false
+	var refit:bool=ready and plan.get("renewedTileRoof",false) and plan.has("regionalArchitectureV1") and not plan.get("regionalRoofFittedV1",false)
+	# Old automatic plans could inherit the stock earth roof after a wall
+	# substitution. Repair just the covering, never replace the paid walls.
+	# An unfinished frame can take the new roof without ageing the house.
+	zone=plan.get("regionalArchitectureV1",{}).get("climate",plan.get("roofClimate",zone))
+	var recover:=Profiles.needs_pitch(plan,shell_age,zone)
+	if not newer and not yard and not refit and not recover:return false
 	plan=plan.duplicate(true)
-	if newer:renew_shell(plan,target)
+	if newer:renew_shell(plan,target,zone)
 	elif refit:renew_regional_envelope(plan)
-	if yard and not enclose(plan) and not newer and not refit:return false
+	elif recover:Profiles.fit_cover(plan,shell_age,zone)
+	if yard and not enclose(plan) and not newer and not refit and not recover:return false
 	b.houseDesignV354=plan
 	preload("res://scripts/storey_materials.gd").repair_existing(b)
 	b.erase("parcelMeasurement")

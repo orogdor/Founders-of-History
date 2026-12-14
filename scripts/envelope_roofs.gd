@@ -9,12 +9,12 @@ const EPS := .00002
 const PITCH := {"tile":.46,"romanTile":.49,"reed":.94,"thatch":.94,"roofplank":.69,
 	"plank":.69,"shingle":.67,"norseShingle":.72,"slate":.63,"bark":.54,"sod":.38,
 	"corrugation":.41,"metalTrim":.39,"membrane":.27,"darkCladding":.42}
-const LOW := ["roofTerrace","terrace","flat","earthenShed"]
+const LOW := Profiles.LOW_ROOFS
 const METAL := ["corrugation","metalTrim","darkCladding"]
 const TILES := ["tile","romanTile"]
 
 static func reach(plan:Dictionary,section:Profiles.Section) -> float:
-	var zone := str(plan.get("regionalArchitectureV1",{}).get("climate","temperate"))
+	var zone := str(plan.get("regionalArchitectureV1",{}).get("climate",plan.get("roofClimate","temperate")))
 	var extra:float = {"monsoon":.278,"wet":.115,"cold":.044,"dry":-.05}.get(zone,0.)
 	return clampf(section.reach+extra,section.head*.5+.042,.79)
 

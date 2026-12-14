@@ -21,12 +21,20 @@ Tabelis on automaatpakkumise tavaline tulemus, kui vastavat seinamaterjali jätk
 | Ajastu | Kuiv | Parasvööde | Niiske | Külm | Mussoon |
 |---|---|---|---|---|---|
 | Kiviaeg | Senine plaan | Senine plaan | Senine plaan | Senine plaan | Senine plaan |
-| Pronksiaeg | Toortellis ja madal savikate | Kohalik projekt, mh savikatus | Kivisokkel ja roog | Puit ja järsk laudkatus | Puit, lai räästas ja laudkelp |
-| Rauaaeg | Savi- või kivisein ja madal savikate | Rooma näidisel lame ja kumer katusekivi | Kivi ja põletatud savikivi | Puit ja laudkatus | Puit ja laudkelp |
+| Pronksiaeg | Toortellis ja madal savikate | Palgil laudkatus, kivil ja savil rookatus | Kivisokkel ja roog | Puit ja järsk laudkatus | Puit, lai räästas ja laudkelp |
+| Rauaaeg | Savil madal muldkatus, kivil kivikatus | Kivil põletatud katusekivi, palgil laudkatus | Kivi ja põletatud savikivi | Puit ja laudkatus | Puit ja laudkelp |
 | Keskaeg | Savimüür ja madal savikate | Sõrestik ja sindel või müüritis ja kiltkivi | Kivimüür ja kiltkivi | Palk ja lõhestatud sindel | Postsein, sindel ja kelp |
 | Varauusaeg | Tellis ja katusekivi | Sadamalinnas astmikviil või laudisega maja | Kivisein ja kiltkivi | Puit ja sindel | Roovitisega puusein ja sindel |
 | Tööstusajastu | Tellis ja katusekivi | Tellis ja kiltkivi või laudis ja plekk | Kivisein ja kiltkivi | Puit ja laineplekk | Lai kelpkatus ja laineplekk |
 | Tänapäev | Tellis ja membraan | Projektikohane terrass või valtsplekk | Betoon ja valtsplekk | Vooder ja valtsplekk | Puitvooder, valtsplekk ja päikesevarjud |
+
+### Kuidas valitakse elamu katus
+
+Automaatehitaja kontrollib pärast materjalivalikut mõlema korruse seinu. Palgi, laudise ja maakivi peale tuleb igas kliimas kaldkatus. Kui kuivas linnas saab savi otsa ja pere ostab selle asemel kivi, saab sama krunt pronksiajal rookatuse, rauaajal põletatud kividest katuse ja keskajal kiltkivikatuse. Külmas on viil järsem. Mussoonialal kaitseb seinu laia räästaga kelpkatus.
+
+Madal muldkatus sobib kuiva kliima savi- ja toortellismajadele pronksiajast keskajani. Tänapäeval võib kuivas ja parasvöötmes tellis- või betoonmajal olla katuseterrass. Aatriumi, erikujulise katuse ja mängija joonistatud projekti puhul jääb valitud lahendus alles.
+
+Vana salvestuse laadimisel kontrollib mäng ka pooleliolevaid automaatmaju. Katuse vahetamine säilitab vundamendi, hoovi, uksed, sisustuse, makstud hinna ja ehituse edenemise. Korruste lisamisel ja ajastuvahetusel valitakse katus uuesti.
 
 Kiviaja varasemad põhiplaanid ja rookatuste siluetid säilivad. Uute automaatsete kiviaja elamute sissepääsu katab punutis või nahk.
 Parasvöötmes eelistatakse jõukohast algprojekti. Kuivas piirkonnas proovib ehitaja kõigepealt savi, märjas kivi, külmas ja mussooni puhul puitu. Edasi tulevad varus olevad asendused. Nii võib samas piirkonnas kõrvuti olla eri katuseid. Katuse värv ja kuju arvestavad pakkumisega. Kaubaarvestuses jääb kehtima kogu hoone maksumus. Katusekive ega plekki eraldi teist korda maha ei arvata.

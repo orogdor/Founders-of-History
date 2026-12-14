@@ -102,10 +102,81 @@ static func residential(plan:Dictionary) -> bool:
 static func shared(plan:Dictionary,normal:Vector2) -> bool:
 	return (absf(normal.x)>.65 and (plan.get("partyFrontage",false) or plan.get("denseRow",false))) or normal.x*float(plan.get("partyWallSide",0))>.65
 
-# New town-house offers only. A drawn roof, a specialist building and the
-# roof already recorded on a purchased house retain their explicit choices.
-# These defaults are for the game's temperate setting. Regional adaptation
-# has the final say when a site has a different climate.
+# Resolve a roof only on automatic plans. A material substitution or an
+# extra storey can change the visible wall after the plot was drawn.
+const LOW_ROOFS := ["roofTerrace","terrace","flat","earthenShed"]
+const ORDINARY_ROOFS := LOW_ROOFS+["gable","hip","norse"]
+const ROOF_RISE := {"cold":128., "wet":115., "monsoon":124., "temperate":100., "dry":88.}
+
+static func ordinary_roof(plan:Dictionary) -> bool:
+	return not plan.has("courtRoof") and plan.get("roofForm","gable") in ORDINARY_ROOFS
+
+static func needs_pitch(plan:Dictionary,age:int,zone:String) -> bool:
+	if age<=0 or not ordinary_roof(plan):return false
+	var low:bool=plan.get("roofForm") in LOW_ROOFS
+	if plan.get("upper") is Dictionary:
+		low=low or plan.upper.get("roofForm") in LOW_ROOFS
+	return low and low_form(plan,age,zone).is_empty()
+
+static func low_form(plan:Dictionary,age:int,zone:String) -> String:
+	# A flat deck must suit both the main range and its upper storey.
+	if zone!="dry" and not (zone=="temperate" and age==6):return ""
+	var walls := [plan.get("wallStyle","")]
+	if plan.get("upper") is Dictionary:
+		walls.append(plan.upper.get("wallStyle",walls[0]))
+	if age in [1,2,3]:
+		for wall in walls:
+			if wall not in ["clay","mudbrick","aegeanPlaster"]:return ""
+		return "earthenShed"
+	if age==6:
+		for wall in walls:
+			if wall not in ["boardConcrete","brick","portBrick","millBrick","sootBrick"]:return ""
+		return "roofTerrace"
+	return ""
+
+static func fit_cover(plan:Dictionary,age:int,zone:String) -> void:
+	if age<=0 or not ordinary_roof(plan):return
+	var form:=low_form(plan,age,zone)
+	var cover:String
+	var rise:float
+	if form=="earthenShed":
+		cover="earth"
+		rise=55.
+	elif form=="roofTerrace":
+		cover="membrane"
+		rise=75.
+	else:
+		var wall:=str(plan.get("wallStyle",""))
+		var joint:=get_section(wall).joint
+		var timber:=joint in ["notch","batten","stave","trestle","truss","jetty","lash","hurdle","lap","fins","reveal"] or wall=="aegeanRed"
+		var masonry:=joint in ["megalith","ashlar","dressed","rubble","buttress","slab"]
+		var site:=int(plan.get("siteShape",1))
+		var wing:bool=site==2 and not plan.get("plotRoof",false)
+		if age==3 and zone in ["cold","temperate"] and timber and not plan.get("plotRoof",false) and not attached_row(plan):
+			form="norse"
+		else:
+			form="hip" if zone=="monsoon" or (zone!="cold" and (wing or age==4) and not attached_row(plan)) else "gable"
+		rise=float(ROOF_RISE.get(zone,100.))+clampi(site-1,-1,1)*3.
+		match age:
+			1:cover="roofplank" if timber and zone!="dry" else "reed"
+			2:cover="roofplank" if timber else "romanTile"
+			3:cover="norseShingle" if timber else "slate" if masonry else "tile"
+			4:cover="shingle" if timber else "slate" if masonry else "tile"
+			5:cover="corrugation" if zone=="monsoon" or timber else "slate" if masonry else "tile"
+			6:cover="metalTrim"
+	# A preset or a restored home may have no regional purchase record.
+	# Its eaves still need the local rainfall without inventing a wall bill.
+	if zone!="temperate" and not plan.has("regionalArchitectureV1"):plan.roofClimate=zone
+	else:plan.erase("roofClimate")
+	plan.roofForm=form
+	plan.roofHeight=rise
+	plan.roofMat=cover
+	if zone=="temperate":stock_cover(plan,age)
+	if plan.roofMat not in ["romanTile","tile"]:plan.erase("renewedTileRoof")
+	if plan.get("upper") is Dictionary:
+		for key in ["roofForm","roofMat","roofHeight"]:plan.upper[key]=plan[key]
+
+# Local architectural variants of a temperate town house.
 static func stock_cover(plan:Dictionary,age:int) -> void:
 	if age<3 or not str(plan.get("id","")).begins_with("house@") or not plan.has("siteShape"):return
 	if plan.get("roofForm") not in ["gable","hip","norse","roofTerrace"]:return

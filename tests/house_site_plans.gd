@@ -17,7 +17,7 @@ func _initialize() -> void:
 	assert(Sites.recipe({"plank":16})==3)
 	var rich:={"wood":80,"stone":80,"clay":80,"cutstone":20}
 	var poor:={"wood":2,"plank":5,"clay":5}
-	assert(Sites.roman_cost(0,poor)=={"wood":2,"plank":5,"clay":5})
+	assert(Sites.roman_cost(0,poor)=={"wood":2.,"plank":1.5,"clay":2.5})
 	var meadow:=LocalNavigation.new(-20,-20,41,41,func(_x,_z):return true)
 	assert(Sites.choose("house@2",0,Vector2.ZERO,0,9,meadow,[],[],rich).shape==1)
 	assert(Sites.choose("house@2",0,Vector2.ZERO,0,9,meadow,[],[],poor).shape==0)

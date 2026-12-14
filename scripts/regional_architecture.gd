@@ -53,9 +53,10 @@ static func quote(kind:String,age:int,plan:Dictionary,base:Dictionary,stock:Dict
 			amount=float(base[good])
 	if source.is_empty():return {"design":plan,"cost":base}
 	if zone=="temperate" and Economy.can_afford(stock,base):
-		if kind=="house" and age>=3 and plan.has("familyFinish") and affordable(base,stock,max_fee,unit_prices):
+		var shell_age:=mini(age,Styles.age_of(str(plan.id)))
+		if uses_local_cover(kind,plan,shell_age,zone) and affordable(base,stock,max_fee,unit_prices):
 			var offer:=plan.duplicate(true)
-			Homes.stock_cover(offer,mini(age,Styles.age_of(str(plan.id))))
+			Homes.fit_cover(offer,shell_age,zone)
 			return {"design":offer,"cost":base}
 		return {"design":plan,"cost":base}
 	var portion:=maxf(1.,floorf(amount*.42))
@@ -80,6 +81,12 @@ static func quote(kind:String,age:int,plan:Dictionary,base:Dictionary,stock:Dict
 			if affordable(cost,stock,max_fee,unit_prices):return {"design":adapt(kind,age,plan,zone,"stone"),"cost":cost}
 	return {"design":plan,"cost":base}
 
+# Keep specialist roofs and the open centre of an atrium. Other ordinary
+# buildings can use the house profile when their flat deck no longer fits.
+static func uses_local_cover(kind:String,plan:Dictionary,age:int,zone:String)->bool:
+	if kind in MONUMENTS or kind in WORKS or not Homes.ordinary_roof(plan):return false
+	return Homes.residential(plan) or Homes.needs_pitch(plan,age,zone)
+
 # Keep foundation, door and plot coordinates unchanged. Only the envelope
 # changes, so cached routes, plot clearance and existing fittings stay valid.
 static func adapt(kind:String,age:int,plan:Dictionary,zone:String,good:String)->Dictionary:
@@ -99,17 +106,10 @@ static func adapt(kind:String,age:int,plan:Dictionary,zone:String,good:String)->
 	if kind=="warehouse" and age==1 and zone=="dry" and good=="clay":
 		for fitting:Dictionary in result.get("items",[]):
 			if fitting.type=="storagePithos":fitting.type="egyptianGrainBin"
-	if kind in MONUMENTS or kind in WORKS:return result
-	if result.get("roofForm","") in ["battlement","pediment","sawtooth","industrial","barrelRoof","dome","none"] or result.has("courtRoof"):
+	if uses_local_cover(kind,result,age,zone):
+		Homes.fit_cover(result,age,zone)
 		return result
-	if Homes.residential(result):
-		dwelling_cover(result,age,zone,good)
-		if result.get("upper") is Dictionary:
-			# A separately specified upper roof overrides inherited keys in
-			# upper_plan. Renew both together, including on a second refit.
-			for key in ["roofMat","roofForm","roofHeight"]:
-				if result.has(key):result.upper[key]=result[key]
-		return result
+	if kind in MONUMENTS or kind in WORKS or not Homes.ordinary_roof(result):return result
 	match zone:
 		"cold","wet","monsoon":
 			# Both a hip and a gable shed water and snow. Keep the existing
@@ -120,53 +120,8 @@ static func adapt(kind:String,age:int,plan:Dictionary,zone:String,good:String)->
 			if age==1 and good in ["stone","clay"]:result.roofMat="reed"
 			if age>=3 and result.get("roofMat","") in ["earth","sod"]:result.roofMat="shingle" if good in ["wood","plank"] else "slate"
 		"dry":
-			if age<=2 and good in ["clay","stone"] and not result.get("upper") is Dictionary:
+			if age<=2 and good=="clay" and not result.get("upper") is Dictionary:
 				result.roofForm="earthenShed"
 				result.roofMat="earth"
 				result.roofHeight=55.
 	return result
-
-# Visual roof assemblies for the contracted shell. The four shell goods and
-# the whole-building bill remain the simulation's unit of purchase. The
-# profiles do not mint or charge a second stock of reeds, tiles or metal.
-# See docs/house-envelopes.md for precedents and the limits of each analogy.
-static func dwelling_cover(plan:Dictionary,age:int,zone:String,good:String) -> void:
-	var timber := good in ["wood","plank"]
-	var hot := zone=="monsoon"
-	var earth := zone=="dry" and not timber and age<=3
-	var site := int(plan.get("siteShape",1))
-	var wing:bool = site==2 and not plan.get("plotRoof",false)
-	if earth:
-		plan.roofForm="earthenShed"
-		plan.roofMat="earth"
-		plan.roofHeight=55.
-		return
-	if age==6 and zone in ["dry","temperate"]:
-		plan.roofForm="roofTerrace"
-		plan.roofMat="membrane"
-		plan.roofHeight=75.
-		return
-	# A temperate home keeps its authored regional tradition where a bill
-	# was affordable. This path also handles material substitutions.
-	if zone=="temperate" and not timber:
-		Homes.stock_cover(plan,age)
-		return
-	if age==3 and zone in ["cold","temperate"] and timber and not plan.get("plotRoof",false):
-		plan.roofForm="norse"
-	else:
-		plan.roofForm="hip" if hot or (wing and zone!="cold") or (age==4 and zone!="cold") else "gable"
-	var slope:float = {"cold":128.,"wet":115.,"monsoon":124.,"dry":73.}.get(zone,98.)
-	plan.roofHeight=clampf(slope+float(site-1)*3.,60.,144.)
-	match age:
-		1:
-			plan.roofMat="roofplank" if timber and zone!="dry" else "reed"
-		2:
-			plan.roofMat="roofplank" if timber else "romanTile"
-		3:
-			plan.roofMat="norseShingle" if timber else "tile" if good=="clay" else "slate"
-		4:
-			plan.roofMat="shingle" if timber else "tile" if good=="clay" else "slate"
-		5:
-			plan.roofMat="corrugation" if hot or timber else "tile" if good=="clay" else "slate"
-		6:
-			plan.roofMat="metalTrim"
