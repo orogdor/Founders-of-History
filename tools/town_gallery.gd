@@ -127,12 +127,21 @@ func capture_picture(key:String)->void:
 	await RenderingServer.frame_post_draw
 	var im:=root.get_texture().get_image()
 	var err:=im.save_jpg(dest.path_join(key+".jpg"),.936)
+	if err!=OK:
+		push_error("Could not save gallery image "+key)
+		quit(1)
 	print("SHOT ",key," ",err," ",im.get_size())
 func run()->void:
 	var args:=OS.get_cmdline_user_args()
 	dest=args[0]
 	var mode=args[1]
-	if mode!="audit":prepare()
+	if mode!="audit":
+		var err:=DirAccess.make_dir_recursive_absolute(dest)
+		if err!=OK:
+			push_error("Cannot create output directory "+dest)
+			quit(1)
+			return
+		prepare()
 	var keys:Array=SPECIAL.duplicate()
 	for k in Cat.data.catalog:
 		if int(Cat.data.catalog[k].get("era",0)) in [0,1] and not k in keys:keys.append(k)

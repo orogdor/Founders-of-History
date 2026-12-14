@@ -360,6 +360,23 @@ func rebuild(design: Dictionary,variation:=0) -> void:
   var type:=str(item.type);var tower: Variant=null
   var at:=local(Plan.point(item.point))
   if early:built_in[get_child_count()]=2 if type in ["bridgeSpan","well","wellRoof","shaft","quarrySite","claySite","canopy","bronzeCrane","bronzeOutcrop","vegBed","flaxRow","target","tower","kiln"] else 3
+  if early and type=="bronzeBlocks" and age==0:
+   var blocks:=MeshInstance3D.new()
+   blocks.name="Item_bronzeBlocks"
+   blocks.mesh=preload("res://scripts/town_parts.gd").mesh("CutBlocks",variation,true)
+   blocks.position=at
+   blocks.set_meta("early_parts",true)
+   if item.get("turnAround",false):blocks.rotation.y=PI
+   add_child(blocks)
+   continue
+  if early and type in ["quarrySite","claySite","bronzeOutcrop"]:
+   var art_name:=("Wild" if age==0 else "Cut")+("Clay" if type=="claySite" else "Stone")
+   var bank:=preload("res://scripts/town_parts.gd").outcrop(art_name,variation)
+   bank.position=at
+   if type=="bronzeOutcrop":bank.scale=Vector3.ONE*.73
+   if item.get("turnAround",false):bank.rotation.y=PI
+   add_child(bank)
+   continue
   if type in ["tower","stoneTower"] and early:
    var lookout:=MeshInstance3D.new()
    var art:="StoneTower" if type=="stoneTower" else "Village" if age==0 else "TimberTower"
@@ -569,7 +586,7 @@ func add_yard(boundary: Array,design: Dictionary,era: int) -> void:
    else:indices.append_array(PackedInt32Array([j-cols,k-cols,j,k-cols,k,j]))
  var arrays:=[];arrays.resize(Mesh.ARRAY_MAX);arrays[Mesh.ARRAY_VERTEX]=points;var normals:=PackedVector3Array();normals.resize(points.size());normals.fill(Vector3.UP);arrays[Mesh.ARRAY_NORMAL]=normals;arrays[Mesh.ARRAY_TEX_UV]=uvs;arrays[Mesh.ARRAY_COLOR]=colors;arrays[Mesh.ARRAY_INDEX]=indices
  var mesh:=ArrayMesh.new();mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
- if earthen_construction or not iron_family.is_empty():
+ if earthen_construction or not iron_family.is_empty() or (has_meta("early_home") and name in ["claypit","quarry","mason"]):
   mesh.surface_set_material(0,DomesticYard.soil_material(false))
  else:
   var material:=material_for("floor").duplicate() as StandardMaterial3D;material.vertex_color_use_as_albedo=true;material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA;material.depth_draw_mode=BaseMaterial3D.DEPTH_DRAW_DISABLED;material.cull_mode=BaseMaterial3D.CULL_DISABLED;material.roughness=0.98;mesh.surface_set_material(0,material)

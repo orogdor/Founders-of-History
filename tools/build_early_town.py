@@ -682,7 +682,7 @@ def boundaries():
     for j in range(5):
         box(((j-2)/5,.0,.04),(.192,.091,.022),10 if j%2 else 11)
 
-def make():
+def make(pack="town", project="Kula-ja-muurid"):
     objects={}
     for name,(vs,fs,uv) in parts.items():
         if not fs:continue
@@ -693,7 +693,7 @@ def make():
         me.materials.append(mat)
         ob=bpy.data.objects.new(name,me);sc.collection.objects.link(ob)
         objects[name]=ob
-    bpy.ops.export_scene.gltf(filepath=str(folder/'town.glb'),export_format='GLB',export_materials='NONE',export_texcoords=True,export_normals=True,export_yup=True,export_cameras=False,export_lights=False)
+    bpy.ops.export_scene.gltf(filepath=str(folder/(pack+'.glb')),export_format='GLB',export_materials='NONE',export_texcoords=True,export_normals=True,export_yup=True,export_cameras=False,export_lights=False)
     if '--' in sys.argv and len(sys.argv)>sys.argv.index('--')+1:
         dest=Path(sys.argv[sys.argv.index('--')+1]).resolve();dest.mkdir(exist_ok=True,parents=True)
         layout={}
@@ -714,9 +714,9 @@ def make():
                 view.shading.color_type='TEXTURE';view.shading.show_cavity=True
                 view.overlay.show_overlays=False
                 view.region_3d.view_rotation=Euler((1.04,0.,.20)).to_quaternion()
-                view.region_3d.view_distance=46
-                view.region_3d.view_location=(0,-11,2)
-        bpy.ops.wm.save_as_mainfile(filepath=str(dest/'Kula-ja-muurid.blend'),compress=True)
+                view.region_3d.view_distance=46 if pack=='town' else 24
+                view.region_3d.view_location=(0,-11,2) if pack=='town' else (0,0,.4)
+        bpy.ops.wm.save_as_mainfile(filepath=str(dest/(project+'.blend')),compress=True)
     print('EARLY_TOWN',len(objects),sum(len(f)-2 for a,fs,b in parts.values() for f in fs))
 if __name__=='__main__':
     for far in [False,True]:

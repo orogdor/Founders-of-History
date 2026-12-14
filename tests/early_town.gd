@@ -45,6 +45,15 @@ func art(id:String,v:int,custom:=false)->void:
 	if node==null:return
 	if not Build.supported(node):node.free();return
 	root.add_child(node)
+	if id=="mason":
+		var blocks:=node.find_child("Item_bronzeBlocks",true,false) as MeshInstance3D
+		check(blocks!=null and blocks.mesh.get_meta("blender_town","")=="CutBlocks",id+" missing stonework")
+	if kind in ["quarry","claypit"] or id=="mason@1":
+		var id_bank:=("Wild" if age==0 else "Cut")+("Clay" if kind=="claypit" else "Stone")
+		var bank:=node.find_child(id_bank,true,false) as MeshInstance3D
+		check(bank!=null and bank.material_override is ShaderMaterial,id+" missing exposed material")
+		if bank!=null:
+			check(bank.has_node("TownOverview") and bank.visibility_range_end==bank.get_node("TownOverview").visibility_range_begin,id+" mismatched distance transition")
 	var initial:=signature(node)
 	var tx:=node.transform
 	var state:=Build.prepare(node,plan)
