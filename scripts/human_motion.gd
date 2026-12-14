@@ -213,6 +213,21 @@ static func find_skeleton(node: Node) -> Skeleton3D:
 		if result!=null:return result
 	return null
 
+# Each motion driver normally keeps the same actor for thousands of frames.
+# Clothing changes add attachments but keep the skeleton; a replaced/reparented
+# rig is re-resolved before writing any bone state.
+var cached_rig_model_id:=0
+var cached_skeleton:Skeleton3D
+
+func skeleton_for(model: Node) -> Skeleton3D:
+	var model_id:=model.get_instance_id()
+	if cached_rig_model_id==model_id and is_instance_valid(cached_skeleton):
+		if cached_skeleton==model or model.is_ancestor_of(cached_skeleton):
+			return cached_skeleton
+	cached_rig_model_id=model_id
+	cached_skeleton=find_skeleton(model)
+	return cached_skeleton
+
 var contacts=preload("res://scripts/human_contact_pose.gd").new()
 
 # ---------------------------------------------------------------- käitumiskiht
@@ -276,7 +291,7 @@ func apply(model: Node,time: float,moving: bool,action: String="",work_rate:=1.0
 	contacts.clear()
 	impact=false
 	if moving or action not in IMPACT_ACTIONS:previous_contact=-1.0
-	var skeleton:=find_skeleton(model)
+	var skeleton:=skeleton_for(model)
 	if skeleton==null:return
 	turn_time=time
 	if model is Node3D and not model.has_meta("motion_no_turn"):turn(model,dt,moving)

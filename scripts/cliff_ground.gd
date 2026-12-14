@@ -9,6 +9,7 @@ var buckets:Dictionary={}
 var rims:Dictionary={}
 var terraces:Dictionary={}
 var river_sources:Dictionary={}
+var revision:=0
 
 func bucket(p:Vector2) -> Vector2i:
 	return Vector2i(((p-Vector2(Grid.ORIGIN_X,Grid.ORIGIN_Z))/CELL).floor())
@@ -17,7 +18,9 @@ func bucket(p:Vector2) -> Vector2i:
 # corridors remain open; the gentle shoulder behind a cliff is walkable.
 func blocks(p:Vector2)->bool:
 	var key:=bucket(p)
-	if not rims.has(key):return false
+	return rims.has(key) and blocks_in_bucket(p,key)
+
+func blocks_in_bucket(p:Vector2,key:Vector2i)->bool:
 	for spans:Array in [buckets.get(key,[]),terraces.get(key,[])]:
 		for span:Dictionary in spans:
 			var delta:=p-Vector2(span.a);var t:float=delta.cross(span.front)*span.inv_det
@@ -36,12 +39,29 @@ func paint_navigation(mask:PackedByteArray,x:int,z:int,w:int,h:int,center:Vector
 		for i in range(low.x,high.x+1):
 			if rims.has(Vector2i(i,j)):nearby=true;break
 	if not nearby:return
+	# X bucket boundaries are independent of Z. On mixed land/cliff tiles
+	# scan only cell runs covered by a cliff rim, not the entire nav grid.
+	var runs:Array[Vector3i]=[]
+	var start:=0
+	var column:=bucket(center+Vector2(x/4.5,0)).x
+	for i in range(1,w):
+		var next:=bucket(center+Vector2((x+i)/4.5,0)).x
+		if next==column:continue
+		runs.append(Vector3i(start,i,column))
+		start=i;column=next
+	runs.append(Vector3i(start,w,column))
 	for j in h:
-		for i in w:
-			var k:=j*w+i
-			if mask[k]!=0 and blocks(center+Vector2((x+i)/4.5,(z+j)/3.9)):mask[k]=0
+		var altitude:float=(z+j)/3.9
+		var row:=bucket(center+Vector2(0,altitude)).y
+		for run:Vector3i in runs:
+			var key:=Vector2i(run.z,row)
+			if not rims.has(key):continue
+			for i in range(run.x,run.y):
+				var k:=j*w+i
+				if mask[k]!=0 and blocks_in_bucket(center+Vector2((x+i)/4.5,altitude),key):mask[k]=0
 
 func rebuild(host:Node) -> void:
+	revision+=1
 	buckets.clear()
 	rims.clear()
 	terraces.clear()

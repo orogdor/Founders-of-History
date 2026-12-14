@@ -695,7 +695,7 @@ func preserves_access(candidate: Dictionary,buildings: Array,workers: Dictionary
 	var start:=index(from.x,from.z);var baseline:=access_components[start];var targets: Dictionary={}
 	var blocked:PackedByteArray
 	if fitted or candidate.type in FortProfile.TYPES:
-		var probe:=clone_for_agent();probe.base=mask.duplicate();probe.rebuild([candidate],[]);blocked=probe.mask
+		var probe:=clone_for_placement_probe();probe.base=mask.duplicate();probe.rebuild([candidate],[]);blocked=probe.mask
 	else:
 		blocked=mask.duplicate()
 		var clipped := footprint.intersection(Rect2i(min_x,min_z,width,height))
@@ -730,20 +730,19 @@ func preserves_access(candidate: Dictionary,buildings: Array,workers: Dictionary
 		for target in targets:
 			if after.access_components[target]!=new_component:return false
 		return true
-	var queue:=PackedInt32Array();queue.resize(mask.size());var seen:=PackedByteArray();seen.resize(mask.size())
-	var head:=0;var tail:=1;queue[0]=start;seen[start]=1;targets.erase(start)
-	var count := mask.size()
-	while head<tail and not targets.is_empty():
-		var k:=queue[head];head+=1;var x:=k%width
-		if x>0 and blocked[k-1]!=0 and seen[k-1]==0:
-			seen[k-1]=1;queue[tail]=k-1;tail+=1;targets.erase(k-1)
-		if x+1<width and blocked[k+1]!=0 and seen[k+1]==0:
-			seen[k+1]=1;queue[tail]=k+1;tail+=1;targets.erase(k+1)
-		if k>=width and blocked[k-width]!=0 and seen[k-width]==0:
-			seen[k-width]=1;queue[tail]=k-width;tail+=1;targets.erase(k-width)
-		if k+width<count and blocked[k+width]!=0 and seen[k+width]==0:
-			seen[k+width]=1;queue[tail]=k+width;tail+=1;targets.erase(k+width)
-	return targets.is_empty()
+	# The positive and negative answers depend only on 4-neighbour
+	# connectivity. Label horizontal runs instead of visiting the full
+	# neighbourhood cell-by-cell for every candidate plot.
+	targets.erase(start)
+	if targets.is_empty():return true
+	var after:=from_base_mask(min_x,min_z,width,height,blocked)
+	after.label_access_components()
+	var component:=int(after.access_components[start])
+	if component==0:return false
+	for target in targets:
+		if int(after.access_components[target])!=component:return false
+	return true
+
 
 func nearby_approach(after: LocalNavigation,at: int,old_component: int,new_component: int) -> int:
 	var origin:=point(at)
@@ -832,6 +831,16 @@ func move(agent: Dictionary,target: Dictionary,dt: float,speed := 3.0,citizen :=
 		if step>=d-0.001:cached_path.pop_front()
 	return sqrt(pow(float(agent.x)-goal.x,2)+pow(float(agent.z)-goal.z,2))<0.18
 
+
+# Placement previews may rebuild collision masks and remove the preview's
+# blocked trail cells. Neither those edits nor timestamps belong to the live map.
+func clone_for_placement_probe(with_road_costs:=false) -> LocalNavigation:
+	var probe:=clone_for_agent()
+	probe.heat=heat.duplicate() if with_road_costs else {}
+	probe.heat_last=heat_last.duplicate() if with_road_costs else {}
+	probe.trail_world={}
+	probe.walking_source=null
+	return probe
 
 func clone_for_agent() -> LocalNavigation:
 	# Both masks already describe this tile. Rebuilding an all-open temporary

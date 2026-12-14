@@ -4587,7 +4587,7 @@ func refit_building(parent:Dictionary,city:Dictionary,idx:int,target:String,appl
 			if float(other.get("hp",0))<=0:continue
 			if BuildingOperations.overlaps(site,LocalNav.clearance(site),other,LocalNav.clearance(other)):return {"error":"Uus hoone ei mahu naaberhoonete vahele."}
 		var others:Array=buildings.duplicate();others.remove_at(idx)
-		var probe:LocalNavigation=nav.clone_for_agent();probe.rebuild(others,city.world.resources)
+		var probe:LocalNavigation=nav.clone_for_placement_probe();probe.rebuild(others,city.world.resources)
 		if not probe.preserves_access(site,others,city.world.get("workers",{}),city.economy.get("cargo",[])):return {"error":"Ümberehitus sulgeks läbipääsu."}
 		probe.rebuild(others+[site],city.world.resources)
 		var start:Variant=probe.nearest(LocalNav.door(buildings[0]),5);var end:Variant=probe.nearest(LocalNav.door(site),5)
@@ -5534,6 +5534,10 @@ static func prepare_saved_city_tile(index: int, tiles: Array, cells: Array, samp
 	tile.visual = sample_detail_visual(cells, samples, cell.x, cell.y, world_seed, graph, cliffs)
 	tile.river = sample_city_river(cells, samples, graph, world_seed, cell.x, cell.y, tile.heights)
 	tile.mask = DetailTerrainScript.walkable_mask(tile.heights, tile.visual.ground, bounds.position.x, bounds.position.y, bounds.size.x, bounds.size.y, tile.river)
+	# The mask belongs only to this job. Cliff geometry is already used
+	# read-only by the detail sampler above and stays fixed until join.
+	cliffs.paint_navigation(tile.mask,bounds.position.x,bounds.position.y,bounds.size.x,bounds.size.y,Grid.center(cell.x,cell.y))
+	tile.cliff_revision=cliffs.revision
 
 func refresh_house_context(ctx:Dictionary)->void:
 	var runtime:=ensure_city_runtime(ctx)
@@ -5555,12 +5559,13 @@ func ensure_city_runtime(city: Dictionary) -> Dictionary:
 	var bounds := city_navigation_bounds(city)
 	var surface_key := detail_surface_key(cell.x, cell.y, game)
 	var prepared: Dictionary = prepared_city_terrain.get(surface_key, {})
+	prepared_city_terrain.erase(surface_key)
+	if prepared.get("cliff_revision",-1)!=cliff_ground.revision:prepared={}
 	var heights: Array
 	var visual: PackedVector4Array
 	var river: RefCounted
 	var walkable: PackedByteArray
 	if not prepared.is_empty():
-		prepared_city_terrain.erase(surface_key)
 		heights = prepared.heights
 		visual = prepared.visual.ground
 		river = prepared.river
@@ -5574,7 +5579,7 @@ func ensure_city_runtime(city: Dictionary) -> Dictionary:
 		river = river_navigation_for(cell.x, cell.y, heights)
 	if walkable.is_empty():
 		walkable = DetailTerrainScript.walkable_mask(heights, visual, bounds.position.x, bounds.position.y, bounds.size.x, bounds.size.y, river)
-	cliff_ground.paint_navigation(walkable,bounds.position.x,bounds.position.y,bounds.size.x,bounds.size.y,Grid.center(cell.x,cell.y))
+		cliff_ground.paint_navigation(walkable,bounds.position.x,bounds.position.y,bounds.size.x,bounds.size.y,Grid.center(cell.x,cell.y))
 	var nav := LocalNav.from_base_mask(bounds.position.x, bounds.position.y, bounds.size.x, bounds.size.y, walkable)
 	nav.bind_world(city.world)
 	nav.rebuild(city.economy.buildings,city.world.resources)
@@ -6103,7 +6108,7 @@ func clear_market_parcel(city:Dictionary,runtime:Dictionary,layout:Dictionary)->
 		if rejected_groups.has(group_key):continue
 		var probe:LocalNavigation
 		if blocker_ids!=previous_ids:
-			probe=runtime.nav.clone_for_agent();probe.rebuild(remaining,city.world.resources)
+			probe=runtime.nav.clone_for_placement_probe(true);probe.rebuild(remaining,city.world.resources)
 			last_probe=probe;previous_ids=blocker_ids
 		else:probe=last_probe
 		var p:Vector2=option.p
@@ -6123,7 +6128,7 @@ func clear_market_parcel(city:Dictionary,runtime:Dictionary,layout:Dictionary)->
 
 # Adding the collision shape can seal the last path to a previously open door.
 func civic_door_reachable(runtime:Dictionary,city:Dictionary,site:Dictionary)->bool:
-	var probe:LocalNavigation=runtime.nav.clone_for_agent()
+	var probe:LocalNavigation=runtime.nav.clone_for_placement_probe()
 	var neighbors:Array=city.economy.buildings.duplicate();neighbors.append(site)
 	probe.rebuild(neighbors,city.world.resources)
 	var depot:Variant=probe.nearest(LocalNav.door(neighbors[0]),5)
@@ -7742,7 +7747,7 @@ func place_wall_segments(type: String,segments: Array,validate_only:=false) -> D
 			if WallDraw.end_join(wall,b) or (b.type in ["watchtower","stonetower"] and WallDraw.tower_joins(b,wall)):continue
 			var other:Variant=LocalNav.clearance(b)
 			if other!=null and WallDraw.overlaps_box(wall,Vector2(b.x,b.z),Vector2(other.rx,other.rz)):return {"error":"Lõik %d kattuks teise ehitisega." % (i+1)}
-		var preview_nav:LocalNavigation=ensure_city_runtime(ctx).nav.clone_for_agent()
+		var preview_nav:LocalNavigation=ensure_city_runtime(ctx).nav.clone_for_placement_probe()
 		preview_nav.rebuild(neighbors,ctx.world.resources)
 		if not preview_nav.preserves_access(wall,neighbors,ctx.world.get("workers",{}),ctx.economy.get("cargo",[])):
 			return {"error":"Lõik %d sulgeks hoone või töötaja läbipääsu." % (i+1)}

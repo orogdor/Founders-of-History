@@ -81,25 +81,50 @@ static func traversable(cell: Dictionary) -> bool:
 	return cell.land and not cell.mountain and (not cell.get("river",false) or (cell.get("ford",false) and not cell.get("floodedFord",false)) or cell.get("bridge",false))
 
 static func components(cells: Array) -> Dictionary:
-	var flags := PackedInt32Array(); flags.resize(cells.size()); flags.fill(-1)
-	var sizes: Array[int] = []
-	for index in cells.size():
-		if flags[index] != -1 or not traversable(cells[index]): continue
-		var id := sizes.size()
-		var queue: Array[int] = [index]
-		flags[index] = id
-		var head := 0
-		while head < queue.size():
-			var k: int = queue[head]; head += 1
-			var c := k % Grid.COLS
-			var r := floori(float(k)/Grid.COLS)
-			for direction in STEPS:
-				var x: int = c+direction.x
-				var y: int = r+direction.y
-				if x < 0 or y < 0 or x >= Grid.COLS or y >= Grid.ROWS: continue
-				var j := y*Grid.COLS+x
-				if flags[j] == -1 and traversable(cells[j]): flags[j] = id; queue.append(j)
-		sizes.append(queue.size())
+	# A passable horizontal run is connected; vertical links exist only
+	# where successive runs overlap. Preserve row-major component IDs.
+	var flags:=PackedInt32Array();flags.resize(cells.size());flags.fill(-1)
+	var sizes:Array[int]=[]
+	var parents:=PackedInt32Array([0])
+	var runs:Array[Vector3i]=[]
+	var prior_first:=0;var prior_end:=0
+	var open:=PackedByteArray();open.resize(cells.size())
+	for i in cells.size():open[i]=1 if traversable(cells[i]) else 0
+	for r in mini(Grid.ROWS,ceili(float(cells.size())/Grid.COLS)):
+		var offset:=r*Grid.COLS
+		var row:=open.slice(offset,mini(offset+Grid.COLS,open.size()))
+		var prev:=prior_first
+		var x:=0
+		while x<row.size():
+			if row[x]==0:x+=1;continue
+			var end:=row.find(0,x)
+			if end<0:end=row.size()
+			var id:=parents.size();parents.append(id)
+			while prev<prior_end and runs[prev].y<=offset-Grid.COLS+x:prev+=1
+			var i:=prev
+			while i<prior_end and runs[i].x<offset-Grid.COLS+end:
+				var p:=runs[i].z
+				while parents[p]!=p:
+					parents[p]=parents[parents[p]]
+					p=parents[p]
+				var joined:=mini(parents[id],p)
+				parents[p]=joined
+				parents[parents[id]]=joined
+				parents[id]=joined
+				i+=1
+			runs.append(Vector3i(offset+x,offset+end,id))
+			x=end
+		prior_first=prior_end
+		prior_end=runs.size()
+	var labels:=PackedInt32Array();labels.resize(parents.size())
+	for run in runs:
+		var id:=run.z
+		if parents[id]==id:
+			labels[id]=sizes.size();sizes.append(0)
+		else:labels[id]=labels[parents[id]]
+		var component:=labels[id]
+		sizes[component]+=run.y-run.x
+		for i in range(run.x,run.y):flags[i]=component
 	return {"flags":flags,"sizes":sizes}
 
 static func open_starting_passages(cells: Array, starts: Array, min_region := 120) -> Array:
