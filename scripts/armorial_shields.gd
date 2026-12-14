@@ -30,6 +30,7 @@ static func paint(kind: String,team: int,spec: Dictionary) -> ShaderMaterial:
 	if not paints.has(key):
 		var mat:=ShaderMaterial.new()
 		mat.shader=preload("res://scripts/armorial_shield.gdshader")
+		mat.set_shader_parameter("armour_plates",preload("res://assets/painted/people/weave_house.png"))
 		mat.set_shader_parameter("hide_paint",preload("res://assets/painted/people/leather.webp"))
 		mat.set_shader_parameter("timber_paint",preload("res://assets/painted/wood.webp"))
 		mat.set_shader_parameter("tincture",Color.from_hsv(dye.h,clampf(dye.s*.84+.11,.23,.69),.55))

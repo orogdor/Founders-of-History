@@ -10,7 +10,7 @@ uniform vec3 uLivery = vec3(.32,.43,.50);
 // Precision outfits only: 8 base cloth, 9 former smooth body, 10 sash.
 // Stock camp fit only: 11 jerkin, 12 leggings, 13 belt.
 uniform float uArmourFit=0.0;
-uniform sampler2D armour_plates : filter_linear_mipmap,repeat_disable;
+#include "res://scripts/weave_house.gdshaderinc"
 
 // Only military garments opt in. Shape the existing skinned surface,
 // including its original distance levels; never animate an extra proxy.
@@ -83,13 +83,6 @@ vec3 fit_armour(vec3 point, vec2 uv) {
 		}
 	}
 	return point;
-}
-
-vec3 device_plate(float tile, vec2 p) {
-	vec2 rim=clamp(.5*fwidth(p),vec2(.5/256.),vec2(.49));
-	vec2 local=clamp(p,rim,1.-rim);
-	float within=1.-smoothstep(.461,.493,max(abs(p.x-.5),abs(p.y-.5)));
-	return texture(armour_plates,vec2((tile+local.x)*.25,local.y)).rgb*within;
 }
 
 // Distances run from the wrist seam, in the unposed cloth. Paint follows

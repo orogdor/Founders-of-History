@@ -1,6 +1,7 @@
 extends RefCounted
 ## Purely cosmetic profiles in the arsenal renderer's local art space.
 ## Never re-roll a soldier's selected loadout or equip a sword on another kit.
+const House=preload("res://scripts/house_enamel.gd")
 const STYLES:=["sun","wing","knot"]
 # (along the painted silhouette, centreline offset, half width).
 # Each style keeps the characteristic outline of its original campaign model.
@@ -114,13 +115,30 @@ static func draw(b: Variant,id: String,style: String) -> void:
 		relief(b,[Vector2(-.096,0),Vector2(-.129,.033),Vector2(-.164,0),Vector2(-.129,-.033)],.018,metal,raised)
 	else:
 		b.sphere(pommel,.030,metal,true,Vector3(.72,.86,1.33) if style=="wing" else Vector3(.82,1.,1.))
-	for s in [-1.,1.]:
-		var x:=float(s)
-		if id!="seax":
-			b.sphere(pommel+Vector3(x*.019,0,0),.014,inlay,true,Vector3(.46,1.,1.))
-			if not modest:b.sphere(pommel+Vector3(x*.024,0,0),.009,enamel,false,Vector3(.40,1.,1.))
-		var radius:=.010 if modest else .014
-		b.sphere(centre+Vector3(x*.022,0,0),radius,enamel,false,Vector3(.52,1.,1.32))
+	# The model's existing colour slots also paint the relief: no extra
+	# texture, surface or node. The arsenal only calls this for styled LOD0.
+	var colours:=[shade,metal,inlay,enamel,enamel.lerp(raised,.24)]
+	jewel(b,style,centre,.022,.013 if modest else .018,colours)
+	if id!="seax":jewel(b,style,pommel,.024 if style!="knot" else .019,.013 if modest else .017,colours)
+
+static func jewel(b: Variant,style: String,at: Vector3,seat: float,size: float,ink: Array)->void:
+	var points: Array=House.SUN_XYZ
+	var faces: Array=House.SUN_TRIS
+	if style=="wing":
+		points=House.WING_XYZ
+		faces=House.WING_TRIS
+	elif style=="knot":
+		points=House.KNOT_XYZ
+		faces=House.KNOT_TRIS
+	var placed:=PackedVector3Array()
+	placed.resize(points.size()/3)
+	for side: int in [-1,1]:
+		for i in placed.size():
+			var k:=i*3
+			placed[i]=at+Vector3(side*(seat+points[k+2]*.0008*size),side*points[k]*.001*size,points[k+1]*.001*size)
+		for k in range(0,faces.size(),4):
+			var paint: int=faces[k+3]
+			b.tri(placed[faces[k]],placed[faces[k+1]],placed[faces[k+2]],ink[paint],paint<3)
 
 ## Closed relief with a highlight around each edge, including the side view.
 ## The source control points are in the same local paint plane as the blade.

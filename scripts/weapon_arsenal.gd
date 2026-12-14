@@ -690,6 +690,13 @@ class Builder:
 		var n:=(b-a).cross(c-a)
 		if n.length_squared()<1e-14:return
 		n=n.normalized()
+		if detail:
+			# Brush the palette once as the shared near mesh is built. Work in
+			# local art space, before posing: no screen shimmer, no extra pass.
+			# Warm exposed planes, cool half-tones and a softer organic wash.
+			var enamel:=clampf(.50+.37*n.y-.28*n.x+.20*n.z,0.,1.)
+			var tone:=Color(.67,.75,.84).lerp(Color(1.09,1.04,.93),enamel) if metal else Color(.77,.74,.72).lerp(Color(1.08,1.04,.96),enamel)
+			color=(color*tone).clamp()
 		for v in [a,c,b]:   # Godot: päripäeva esikülg
 			p.v.append(v+offset);p.n.append(n);p.c.append(color)
 	func quad(a: Vector3,b: Vector3,c: Vector3,d: Vector3,color: Color,metal: bool) -> void:

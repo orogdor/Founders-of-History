@@ -28,6 +28,9 @@ static func look(age: int,seed_value: int=0,style: String="",authored: Dictionar
 	# Do not swap the equipped base item when changing a cosmetic profile.
 	var kit:={"head":HEADS[era],"body":BODIES[era],"armour_mark":EMBLEM[style]}
 	if kind in Rules.SHIELD_UNITS:kit.shield_mark=EMBLEM[style]
+	# The personal colours carry through to an eligible near-view prop;
+	# authored choices and the cheap shared distant silhouette remain intact.
+	if kind in Rules.SWORD_UNITS:kit.sword=EMBLEM[style]
 	if era==0:
 		kit.legs="wraps" if style=="grove" else "hide"
 	elif era<=4:

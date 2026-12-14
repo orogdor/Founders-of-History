@@ -2,7 +2,7 @@ shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 #include "res://scripts/character_palette.gdshaderinc"
 #include "res://scripts/costume_brushwork.gdshaderinc"
-uniform sampler2D armour_plates : filter_linear_mipmap,repeat_disable;
+#include "res://scripts/weave_house.gdshaderinc"
 uniform vec3 face=vec3(.55,.61,.68);
 uniform vec3 cloth=vec3(.19,.32,.26);
 uniform vec3 edge=vec3(.89,.72,.44);
@@ -116,13 +116,11 @@ vec3 emblem(vec3 base, vec2 p, float visibility) {
 		rose=mix(rose,edge*mix(.56,1.3,step(0.,sin(ray*8.))),star);
 		return mix(base,mix(rose,cloth,jewel),visibility);
 	}
-	vec2 at=clamp(st,vec2(.012),vec2(.988));
-	vec3 cuts=texture(armour_plates,vec2((at.x+float(badge-1))*.25,at.y)).rgb;
-	float mask=1.-smoothstep(.465,.493,max(abs(st.x-.5),abs(st.y-.5)));
-	vec3 col=mix(base,base*.29,cuts.r);
-	col=mix(col,cloth*1.1,cuts.g);
-	col=mix(col,edge*1.1,cuts.b);
-	return mix(base,col,visibility*mask);
+	vec3 cuts=device_plate(float(badge-1),st);
+	vec3 col=mix(base,base*vec3(.27,.23,.25),cuts.r);
+	col=mix(col,cloth*(.59+.47*cuts.g),cuts.g);
+	col=mix(col,edge*(.47+.66*cuts.b),clamp(cuts.b*1.52,0.,1.));
+	return mix(base,col,visibility);
 }
 
 void fragment() {

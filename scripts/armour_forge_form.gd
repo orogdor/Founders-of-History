@@ -3,6 +3,7 @@ extends RefCounted
 ## and rivets. Coordinates are in the neutral Founders character's bind pose.
 ## Distant LOD skips tiny fittings, preserves seam endpoints and uses
 ## coarser rings. Both levels share the same vertex buffer and bindings.
+const Inlays=preload("res://scripts/forge_inlays.gd")
 const BONES := ["pelvis","spine_01","spine_02","spine_03","clavicle_l","clavicle_r","upperarm_l","upperarm_r","thigh_l","thigh_r"]
 const CHEST := 0
 const SHOULDER := 1
@@ -21,6 +22,7 @@ const JACK := 13
 const SASH := 14
 const MANTLE := 15
 const COLLAR := 16
+const CLASP_PAINT := [CLOTH,CLOTH,CLOTH,RIM,CLOTH,STUD,SHADE,SIGIL]
 const WAIST := 1.067
 const NECK := 1.546
 const SEGMENTS := 32
@@ -367,6 +369,47 @@ func draw_collar() -> void:
 	else:strip([neckseam,fold,neckhigh],CLOTH if style=="shawl" else COLLAR,false,true,[.78,1.,.75])
 	strip([neckhigh,rolled,inner],RIM,false,true,[.76,1.,.43])
 
+	if not fold.is_empty():draw_clasp(neckseam,fold,style)
+
+## Press the clasp into the actual front fold, not a fixed point in space:
+## width, collar rise, chest cut and bind weights must all stay editable.
+## No extra node, material, draw or distant triangles.
+func draw_clasp(seam: PackedVector3Array,fold: PackedVector3Array,style: String) -> void:
+	var points: Array=Inlays.WHEEL_XYZ
+	var faces: Array=Inlays.WHEEL_TRIS
+	var j:=SEGMENTS/2
+	if style=="shawl":
+		j+=1
+		points=Inlays.LEAF_XYZ
+		faces=Inlays.LEAF_TRIS
+	elif style=="fan":
+		points=Inlays.SHELL_XYZ
+		faces=Inlays.SHELL_TRIS
+	elif d.buckle_style=="lozenge":
+		points=Inlays.KITE_XYZ
+		faces=Inlays.KITE_TRIS
+	var placed:=PackedVector3Array()
+	placed.resize(points.size()/3)
+	for i in placed.size():
+		var k:=i*3
+		var p:=Vector3(points[k],points[k+1],points[k+2])*.00001
+		var next:=j+signi(points[k])
+		var across:=absf(p.x)/.058
+		var a:=seam[j].lerp(seam[next],across)
+		var b:=fold[j].lerp(fold[next],across)
+		placed[i]=a.lerp(b,.47+p.y*12.)+Vector3.BACK*p.z
+	for k in range(0,faces.size(),4):
+		var a:=placed[faces[k]]
+		var b:=placed[faces[k+1]]
+		var c:=placed[faces[k+2]]
+		var n:=(c-a).cross(b-a).normalized()
+		var zone: int=CLASP_PAINT[faces[k+3]]
+		var start:=vertices.size()
+		vertex(a,n,zone,1.,Vector2.ZERO)
+		vertex(b,n,zone,1.,Vector2.ZERO)
+		vertex(c,n,zone,1.,Vector2.ZERO)
+		indices.append(start);indices.append(start+1);indices.append(start+2)
+
 func band_ring(y: float,offset: float,angle_rise: float) -> PackedVector3Array:
 	if angle_rise<=0.:return torso_ring(y,offset)
 	var pts:=PackedVector3Array()
@@ -679,10 +722,13 @@ func shoulder_point(s: int,a: float,t: float,off: float) -> Vector3:
 			delta+=t*(.056*pow(maxf(0.,vertical),5.)-.022*edge)
 			depth*=1.-.19*t
 			lift+=.014*maxf(0.,vertical)*sin(PI*t)
+			# Nested leaf points on the exposed outer edges.
+			delta+=t*(.009*cos(9.*a)+.009*maxf(0.,vertical))
+			depth+=.008*t*cos(9.*a)
 		"mantle":
 			# Drape cloth over the shoulder and fuller towards the front
 			# and back. The folds are cross-sections, not drawn stripes.
-			delta+=t*(.078*edge-.027*maxf(0.,vertical))
+			delta+=t*(.078*edge-.027*maxf(0.,vertical)+.009*cos(10.*a))
 			lift+=.009*t*cos(10.*a)-.013*t
 			depth+=t*(.025+.013*cos(10.*a))
 			peak-=.008*t
@@ -691,7 +737,11 @@ func shoulder_point(s: int,a: float,t: float,off: float) -> Vector3:
 			var middle:=sin(t*PI)
 			lift+=.078*crest*middle+.030*t*crest
 			delta+=.014*t*edge-.035*middle*crest
-			depth+=.011*t
+			# Fluted shoulders narrowing towards the crest.
+			var ridge:=cos(11.*a)*t*.79
+			delta+=.011*ridge
+			depth+=.011*t+.009*ridge
+			lift+=.007*ridge
 		"gryphon":
 			var spine:=pow(maxf(0.,vertical),3.)
 			lift+=.040*spine*t+.011*cos(8.*a)*t
@@ -753,31 +803,32 @@ func draw_shoulder(s: int) -> void:
 				var p:=inner[j].lerp(outer[j],.43)
 				var n:=(outer[j+1]-outer[j-1]).cross(outer[j]-inner[j]).normalized()*s
 				star(p+n*.0009,n,.025)
-	if style=="gryphon" and count>0:draw_feathers(s,first)
+		if style=="gryphon" and i==0:draw_feathers(s,margin)
 
-func draw_feathers(s: int,first: float) -> void:
-	# The feather fan is part of the near and far silhouette. All quills
-	# follow the same shoulder skin transition as the rest of the cap.
+func draw_feathers(s: int,margin: PackedVector3Array) -> void:
+	# Each foot meets an actual vertex retained by both LODs. A single
+	# set of weights per vane keeps the whole folded sheet on that vertex.
 	var side:="left_" if s>0 else "right_"
 	var span:=.87+.0026*float(d[side+"width"])
 	var height:=.83+.0032*float(d[side+"height"])
 	for blade: int in 3:
-		var a:=.82-.137*blade
-		var root:=shoulder_point(s,a,first*(.83-.072*blade),.007)
+		var root:=margin[10-2*blade]
 		feather_anchor=absf(root.x)
-		var rise:=(.045+.029*blade)*height
-		var reach:=(.126-.024*blade)*span
-		var tip:=root+Vector3(-s*rise,reach,.014-.013*blade)
-		var mid:=root.lerp(tip,.51)+Vector3(s*.009,.014,.006)
-		var crossbar:=Vector3(s*reach,rise,.019).normalized()
+		var rise:=(.068+.020*blade)*height
+		var reach:=(.071-.013*blade)*span
+		var axis:=Vector3(-s*rise,reach,.012-.021*blade)*10.
+		var crossbar:=Vector3(s*reach,rise,.011).normalized()
 		var rows: Array=[]
 		for j: int in 5:
-			var t:=float(j)*.25
-			var center:=root.lerp(mid,t).lerp(mid.lerp(tip,t),t)
-			var width:=.0065+.013*sin(t*PI)-.006*t
 			var barbs:=PackedVector3Array()
-			for i: int in [-1,0,1]:
-				barbs.append(center+crossbar*(width*i)-Vector3.BACK*(.41*width*absi(i)))
+			for col: int in 3:
+				var k:=j*9+col*3
+				var p:=Vector3(Inlays.VANE_XYZ[k],Inlays.VANE_XYZ[k+1],Inlays.VANE_XYZ[k+2])*.00001
+				barbs.append(root+crossbar*p.x+axis*p.y+Vector3.BACK*p.z)
 			rows.append(barbs)
-		strip(rows,SIGIL,s<0,false,[.42,.85,1.,.98,.83])
+		var start:=vertices.size()
+		strip(rows,SIGIL,s<0,false,[.42,.85,1.,.98,.83],true)
+		# Do not decimate away the centre vertex at the root or tip.
+		for index: int in ([1,6,7, 1,7,8, 6,13,7, 7,13,8] if s<0 else [1,7,6, 1,8,7, 6,7,13, 7,8,13]):
+			far_indices.append(start+index)
 	feather_anchor=0.

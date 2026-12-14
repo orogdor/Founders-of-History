@@ -228,7 +228,7 @@ static func paint(f: Dictionary) -> ShaderMaterial:
 	var shader:=ShaderMaterial.new()
 	shader.shader=Paint
 	shader.set_shader_parameter("stroke_atlas",preload("res://assets/painted/people/costume_brushwork.png"))
-	shader.set_shader_parameter("armour_plates",preload("res://assets/painted/people/armour_devices.svg"))
+	shader.set_shader_parameter("armour_plates",preload("res://assets/painted/people/weave_house.png"))
 	shader.set_shader_parameter("face",rgb(base))
 	shader.set_shader_parameter("cloth",rgb(tint))
 	shader.set_shader_parameter("edge",rgb(edge))

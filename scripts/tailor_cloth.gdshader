@@ -169,13 +169,27 @@ vec3 trim(vec3 c, float d, float u, inout float spec){
   if(uTrim==0 || d>uTrimW) return c;
   float t=d/uTrimW; float q=u/max(uTrimW,0.004);
   vec3 b=uT1;
-  if(uTrim==2){ float z=abs(fract(q*0.5)-0.5)*2.0; b=abs(t-z)<0.22?uT2:uT1; }                       // siksak
-  else if(uTrim==3){ vec2 r=vec2(fract(q*0.5)-0.5,t-0.5); float dd=abs(r.x)+abs(r.y); b=dd<0.3?uT2:(dd<0.38?uT1*0.6:uT1); } // rombid
-  else if(uTrim==4){ vec2 r=vec2(fract(q*0.8)-0.5,(t-0.5)*0.8)*2.0; float rr=length(r); float a=atan(r.y,r.x);          // pronksspiraalid
-    float sp=abs(fract(rr*3.0-a/6.2832)-0.5); b=rr<0.95&&sp<0.18?vec3(0.78,0.55,0.26):uT1*0.8; if(rr<0.95&&sp<0.18) spec=0.7; }
-  else if(uTrim==5){ float st=vnoise(vec2(u*160.0,d*30.0)); b=uT1*(0.55+0.6*st); }                  // karusnahkne äär
-  else if(uTrim==6){ b=(t>0.35&&t<0.55&&fract(q*1.5)<0.5)?uT2:uT1; }                               // pistepiste
-  if(t<0.08||t>0.92) b*=0.7;
+  if(uTrim==5){
+    float st=vnoise(vec2(u*160.0,d*30.0));
+    b=uT1*(0.55+0.6*st); // fur, never embossed
+  }else if(uTrim==2 || uTrim==3 || uTrim==4 || uTrim==6){
+    float tile=uTrim==6?3.:float(uTrim-2);
+    float repeat_length=q*(uTrim==4?.8:(uTrim==6?.375:.5));
+    float footprint=max(fwidth(repeat_length),fwidth(t)*.77);
+    float near_band=1.-smoothstep(.12,.39,footprint);
+    vec3 thread=uTrim==4?vec3(.78,.55,.26):uT2;
+    vec3 wool=mix(uT1,thread,.20);
+    if(near_band>.001){
+      vec3 cuts=house_sample(vec2(tile,1.),vec2(fract(repeat_length),.115+.77*t),footprint);
+      vec3 relief=uT1*(1.-.56*cuts.r);
+      relief=mix(relief,mix(uT1,thread,.37),cuts.g);
+      relief=mix(relief,thread*(.52+.58*cuts.b),min(1.,cuts.b*1.58));
+      b=mix(wool,relief,near_band);
+      if(uTrim==4)spec=max(spec,.70*cuts.b*near_band);
+    }else b=wool;
+  }
+  float seam_light=1.-smoothstep(.015,.078,abs(t-.119));
+  b*=.69+.31*smoothstep(.02,.105,min(t,1.-t))+.13*seam_light;
   return b;
 }
 // õmblused: v_seam.x = märgiga kaugus õmblusest (m), v_seam.y = koht piki õmblust

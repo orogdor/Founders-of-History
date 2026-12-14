@@ -544,7 +544,7 @@ static func material_for(f: Dictionary,role:="main",over: Variant=null,plate:=0)
 		var mat:=ShaderMaterial.new();mat.shader=SHADER
 		bind_brush(mat,int(u.uPlate),int(u.uMat))
 		mat.set_shader_parameter("stroke_atlas",preload("res://assets/painted/people/costume_brushwork.png"))
-		if u.has("uDevice"):mat.set_shader_parameter("armour_plates",preload("res://assets/painted/people/armour_devices.svg"))
+		mat.set_shader_parameter("armour_plates",preload("res://assets/painted/people/weave_house.png"))
 		mat.set_shader_parameter("facings",preload("res://assets/painted/people/facings.svg"))
 		mat.set_shader_parameter("cut_details",preload("res://assets/people/hc/tailor/fitted/cut_details.png"))
 		if int(u.get("uPaint",0))>0:mat.set_shader_parameter("costume_paint",preload("res://assets/people/hc/tailor/fitted/costume_paint.png"))

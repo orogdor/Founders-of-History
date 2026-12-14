@@ -1,6 +1,7 @@
 extends RefCounted
 ## Procedural prop for a single stylised Head bone. Build the near surface and
 ## a lightweight silhouette in one indexed draw. Troops never own a callback.
+const Inlays=preload("res://scripts/forge_inlays.gd")
 const BROW:=1.736
 var eye:=1.689
 const EDGE:=1.175
@@ -827,79 +828,38 @@ func leaf(base:Vector3,mid:Vector3,tip:Vector3,side:Vector3,relief:Vector3,ink:C
 		var glint:=peak.lerp(l,.19)+relief*.095
 		triangle(base,peak,glint,GOLD*.65);triangle(glint,peak,tip,GOLD*.85)
 
+## Blender parts join the same surface as the wearer's helmet, once per
+## cached design. The paint roles still come from the normal dye controls.
+func inlay(points:Array,faces:Array,at:Vector3,basis:Basis,wrap:=false)->void:
+	var placed:=PackedVector3Array()
+	placed.resize(points.size()/3)
+	for i in placed.size():
+		var j:=i*3
+		var p:=Vector3(points[j],points[j+1],points[j+2])*.00001
+		placed[i]=brow_pos(p.x/.105,p.y,p.z) if wrap else at+basis*p
+	var inks:=[fibres(DYE),fibres(DYE)*.61,fibres(IVORY),GOLD,IRON*.67,GOLD*.76,IRON*.38,DYE]
+	for i in range(0,faces.size(),4):
+		triangle(placed[faces[i]],placed[faces[i+1]],placed[faces[i+2]],inks[faces[i+3]])
+
 func draw_plume()->void:
 	var start:=ornament_origin()
 	var rot:=Basis(Vector3.RIGHT,angle*.57)
 	var tip:=start+rot*Vector3.UP*.032
 	tube([start-Vector3.UP*.038,start+Vector3.UP*.016,tip-Vector3.UP*.006,tip],[.022,.017,.024,.022],GOLD,8 if tier else 4)
 	if tier:stud(tip+Vector3(0.,-.011,.021),Vector3.BACK,.007,accent(DYE),8)
-	var count:=9 if tier==2 else 5
-	var steps:=6 if tier==2 else 2
-	for i in count:
-		var t:=(float(i)/(count-1)-.5)*2.
-		var bend:=(1.-absf(t))*.082
-		var x:=.090*t
-		var height:=.121+bend
-		var depth:=-.133+.074*sin(i*1.68)
-		var ink:=fibres(DYE if i%4 else IVORY)
-		var last_m:=tip+rot*Vector3(t*.009,-.010,0.)
-		var last_l:=last_m-Vector3.RIGHT*.004
-		var last_r:=last_m+Vector3.RIGHT*.004
-		for j in range(1,steps+1):
-			var u:=float(j)/steps
-			var arch:=sin(u*2.08)
-			var curl:=depth*u*u
-			var point:=tip+rot*Vector3(x*u,height*arch+curl*.28,curl)*scale_decor
-			var w:=rot*Vector3(.022,.008*t,.012*sin(i*1.17))*scale_decor*maxf(0.,sin(u*PI))
-			var rib:=point+rot*Vector3(0,.004,.006)*sin(u*PI)
-			var l:=point-w
-			var r:=point+w
-			quad(last_l,l,rib,last_m,ink*(.55+.41*u))
-			quad(last_m,rib,r,last_r,ink*(.41+.30*u))
-			if tier==2:
-				quad(last_m+Vector3.BACK*.0006,rib+Vector3.BACK*.0006,rib.lerp(r,.10)+Vector3.BACK*.0006,last_m.lerp(last_r,.10)+Vector3.BACK*.0006,GOLD*.80)
-			last_m=rib;last_l=l;last_r=r
+	inlay(Inlays.PLUME_XYZ if tier else Inlays.PLUME_FAR_XYZ,
+		Inlays.PLUME_TRIS if tier else Inlays.PLUME_FAR_TRIS,tip,rot.scaled(Vector3.ONE*scale_decor))
 
 func draw_brush(across:bool)->void:
 	var origin:=ornament_origin()
 	var spin:=Basis(Vector3.RIGHT,angle*.42)
-	var sweep:=Vector3.RIGHT if across else Vector3.FORWARD
-	var lateral:=Vector3.BACK if across else Vector3.RIGHT
-	var count:=34 if tier==2 else 8
-	var last:Array[Vector3]=[]
-	var ink:=fibres(DYE)
+	if across:spin*=Basis(Vector3.UP,-PI*.5)
 	var socket:=origin+Vector3.UP*.026
 	tube([origin-Vector3.UP*.040,socket],[.024,.016],GOLD,8 if tier else 4)
-	for i in range(count+1):
-		var t:=float(i)/count
-		var a:=(t-.5)*2.1
-		var dir:=sweep*sin(a)+Vector3.UP*cos(a)
-		var axis:=spin*dir
-		var fan:=spin*lateral
-		var base:=socket+(axis-Vector3.UP)*.129*scale_decor
-		var h:=.107+.021*sin(t*PI)
-		if tier==2:h+=.004*sin(i*2.3)+.004*(i%2)
-		var height:=h*scale_decor
-		var end:=base+axis*height
-		var w:=fan*.028*scale_decor
-		var point:Array[Vector3]=[base-w*.53,base+w*.53,base+w*.68+axis*.017,end+w*.39,end-w*.39,base-w*.68+axis*.017]
-		if i:
-			for j in 6:
-				var k:=(j+1)%6
-				var dye:=ink*(.82+.14*sin(i*2.3))
-				if tier and i%9==0:dye=fibres(IVORY)*.94
-				var c:=GOLD*.92 if j in [1,5] else IRON*.48 if j==0 else dye
-				quad(last[j],last[k],point[k],point[j],c)
-			if tier==2:
-				# Tapered tufts break the outline in close-up while the low-detail
-				# version keeps one continuous readable crest.
-				for j in [3,4]:
-					var curl:=w*(.18 if j==3 else -.18)
-					var tip:=point[j].lerp(last[j],.61)+axis*(.009+.004*sin(i*2.83))*scale_decor+curl
-					triangle(last[j],point[j],tip,ink*(.84+.13*sin(i*.94)))
-		if i==0 or i==count:
-			for j in range(1,5):triangle(point[0],point[j],point[j+1],ink*.63)
-		last=point
+	# Tilt about the socket, not the centre of curvature: the middle
+	# of the comb must touch the crown even at maximum tilt and scale.
+	inlay(Inlays.BRUSH_XYZ if tier else Inlays.BRUSH_FAR_XYZ,
+		Inlays.BRUSH_TRIS if tier else Inlays.BRUSH_FAR_TRIS,socket,spin.scaled(Vector3.ONE*scale_decor))
 
 func draw_ridge()->void:
 	var previous:Array[Vector3]=[]
@@ -1191,38 +1151,4 @@ func cheek_panel(frame:Array[Vector3],pivot:Vector3,s:float)->void:
 ## Two chased wings share the center line of the optional low ridge. The
 ## shallow beak sits on the forehead seam and never spans the eye openings.
 func draw_raven()->void:
-	var focus:=brow_pos(0.,.013,.018)
-	var nose:=brow_pos(0.,-.017,.018)
-	for s:float in [-1.,1.]:
-		var prev:Array[Vector3]=[]
-		for i in 12:
-			var u:=float(i)/11.
-			var a:=s*(.065+.99*u)
-			var y:=.002+.014*sin(u*PI)-.005*u+.006*pow(u,7.)
-			var w:=.010-.006*u
-			var low:=brow_pos(a,y-w,.010)
-			var axis:=brow_pos(a,y,.016-.003*u)
-			var high:=brow_pos(a,y+w,.010)
-			var path:Array[Vector3]=[low,axis,high]
-			if i:
-				quad(prev[0],prev[1],axis,low,GOLD*(.66+.08*sin(i)))
-				quad(prev[1],prev[2],high,axis,GOLD*.90)
-				var norm:=side_axis(a)
-				quad(prev[0],low,low-norm*.007,prev[0]-norm*.007,IRON*.37)
-				if i<10:
-					var p:=axis+norm*.0009
-					var q:=prev[0].lerp(low,.25)+norm*.0009
-					triangle(p,q,p.lerp(prev[1]+norm*.0009,.45),IRON*.52)
-			prev=path
-		var joint:=brow_pos(s*.073,.018,.012)
-		var jaw:=brow_pos(s*.071,-.001,.014)
-		var turned:=brow_pos(s*.044,-.010,.019)
-		var peak:=focus+Vector3.BACK*.005
-		var top:=focus+Vector3.UP*.018-Vector3.BACK*.005
-		triangle(top,joint,peak,GOLD*.81)
-		triangle(peak,joint,jaw,IRON*.64)
-		triangle(peak,jaw,turned,GOLD)
-		triangle(peak,turned,nose,GOLD*(.80+.19*s))
-		stud(jaw,Vector3.BACK,.0038,IRON*.42)
-		stud(jaw+Vector3.BACK*.002,Vector3.BACK,.0023,DYE)
-		stud(prev[1],side_axis(s*1.055),.006,GOLD*.88)
+	inlay(Inlays.RAVEN_XYZ,Inlays.RAVEN_TRIS,Vector3.ZERO,Basis.IDENTITY,true)
