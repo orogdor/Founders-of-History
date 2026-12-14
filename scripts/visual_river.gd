@@ -166,25 +166,30 @@ static func detail_relief(x: float, z: float, color_height: float, bank: Diction
 	return inland*(shaped+uneven*((roll-.50)*1.6+(swales-.50)*1.15+shoulder*(2.9+upland*1.35)-trough*.76)+(bumps-.50)*(.29+.32*patches))
 
 static func color_heights(cells: Array,heights: PackedFloat32Array,c: int,r: int,seed: int,graph: Dictionary) -> PackedVector4Array:
-	var river_segments:=segments(cells,heights,c,r,graph);var mouths:=mouths_near(cells,heights,c,r,seed,graph);var center:=Grid.center(c,r)
+	var prepared:=prepare_colors(cells,heights,c,r,seed,graph)
 	var values:=PackedVector4Array();values.resize(17*17)
-	for j in 17:
-		for i in 17:
-			var x: float=center.x+(float(i)/16.0-0.5)*50.0
-			var z: float=center.y+(float(j)/16.0-0.5)*50.0
-			var sea_base:=Visual.base(heights,x,z,seed)
-			var near:=nearest(x,z,river_segments) if not river_segments.is_empty() else {}
-			var flare:=flare_at(x,z,sea_base,mouths) if not mouths.is_empty() and sea_base<5.4 and sea_base>-4.5 else {}
-			var shore:=shore_height(heights,x,z,seed,sea_base,near,flare) if not near.is_empty() or not flare.is_empty() else sea_base
-			var elevation:=height(heights,x,z,seed,river_segments,sea_base,near,shore,flare)
-			if not flare.is_empty():
-				var link:=smoothstep(.04,.40,float(flare.channel))*(1.-smoothstep(.67,.76,shore))
-				elevation=lerpf(elevation,minf(elevation,shore),link)
-			var color_height: float=(elevation-0.7)*0.3
-			var wobble: float=(Terrain.seeded_smooth(x/9.0+41.3,z/9.0+7.9,seed)-0.5)*0.45
-			var geometry_height:=color_height+maxf(0.0,elevation-10.0)*0.9*Visual.mountain_mask(cells,x,z,seed) if elevation>10.0 else color_height
-			geometry_height += detail_relief(x,z,color_height,near,seed)
-			var sea_height:=color_height
-			if not river_segments.is_empty() or not mouths.is_empty():sea_height=(shore-0.7)*0.3
-			values[j*17+i]=Vector4(color_height,wobble,geometry_height,sea_height)
+	for at in 17*17:values[at]=color_point(cells,heights,seed,prepared,at)
 	return values
+
+static func prepare_colors(cells:Array,heights:PackedFloat32Array,c:int,r:int,seed:int,graph:Dictionary)->Array:
+	return [segments(cells,heights,c,r,graph),mouths_near(cells,heights,c,r,seed,graph),Grid.center(c,r)]
+
+static func color_point(cells:Array,heights:PackedFloat32Array,seed:int,prepared:Array,at:int)->Vector4:
+	var river_segments:Array=prepared[0];var mouths:Array=prepared[1];var center:Vector2=prepared[2]
+	var x: float=center.x+(float(at%17)/16.0-0.5)*50.0
+	var z: float=center.y+(float(floori(float(at)/17.0))/16.0-0.5)*50.0
+	var sea_base:=Visual.base(heights,x,z,seed)
+	var near:=nearest(x,z,river_segments) if not river_segments.is_empty() else {}
+	var flare:=flare_at(x,z,sea_base,mouths) if not mouths.is_empty() and sea_base<5.4 and sea_base>-4.5 else {}
+	var shore:=shore_height(heights,x,z,seed,sea_base,near,flare) if not near.is_empty() or not flare.is_empty() else sea_base
+	var elevation:=height(heights,x,z,seed,river_segments,sea_base,near,shore,flare)
+	if not flare.is_empty():
+		var link:=smoothstep(.04,.40,float(flare.channel))*(1.-smoothstep(.67,.76,shore))
+		elevation=lerpf(elevation,minf(elevation,shore),link)
+	var color_height: float=(elevation-0.7)*0.3
+	var wobble: float=(Terrain.seeded_smooth(x/9.0+41.3,z/9.0+7.9,seed)-0.5)*0.45
+	var geometry_height:=color_height+maxf(0.0,elevation-10.0)*0.9*Visual.mountain_mask(cells,x,z,seed) if elevation>10.0 else color_height
+	geometry_height += detail_relief(x,z,color_height,near,seed)
+	var sea_height:=color_height
+	if not river_segments.is_empty() or not mouths.is_empty():sea_height=(shore-0.7)*0.3
+	return Vector4(color_height,wobble,geometry_height,sea_height)

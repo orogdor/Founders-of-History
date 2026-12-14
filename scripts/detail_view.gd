@@ -37,7 +37,11 @@ const BUILD_RULES = preload("res://data/build_rules.json")
 const EconomyData=preload("res://data/economy.json")
 const EconomyRulesScript=preload("res://scripts/economy_rules.gd")
 var heights: Array = []
-var visual_heights:=PackedVector4Array()
+var rendered_height_grid:=PackedFloat64Array()
+var visual_heights:=PackedVector4Array():
+	set(values):
+		visual_heights=values
+		rendered_height_grid.clear()
 var resources: Array = []
 var world_data: Dictionary = {}
 var person: Node3D
@@ -208,7 +212,22 @@ func build(cells: Array, c: int, r: int, terrain_color: Color, biome: String, se
 	if cells[r*Terrain.Grid.COLS+c].land or near_sea:add_ground_cover(biome)
 
 func display_height(x: float,z: float) -> float:
-	return Terrain.visual_rendered_height(heights,visual_heights,x,z)
+	if visual_heights.size()!=17*17:return Terrain.rendered_height(heights,x,z)
+	# Buildings, vegetation and picking repeatedly query the same rendered
+	# triangle vertices. Keep their exact interpolated heights for this tile.
+	const DIV:=Terrain.MESH_DIVISIONS
+	const SIDE:=DIV+1
+	if rendered_height_grid.is_empty():
+		rendered_height_grid.resize(SIDE*SIDE)
+		for j in SIDE:
+			for i in SIDE:
+				rendered_height_grid[j*SIDE+i]=Terrain.visual_sample(visual_heights,-112.5+float(i)*225.0/DIV,-97.5+float(j)*195.0/DIV).z
+	var fx:=clampf((x/225.0+0.5)*DIV,0,DIV);var fz:=clampf((z/195.0+0.5)*DIV,0,DIV)
+	var i:=mini(DIV-1,floori(fx));var j:=mini(DIV-1,floori(fz));var u:=fx-i;var v:=fz-j
+	var k:=j*SIDE+i
+	var a:=rendered_height_grid[k];var b:=rendered_height_grid[k+1]
+	var c:=rendered_height_grid[k+SIDE];var d:=rendered_height_grid[k+SIDE+1]
+	return a+u*(b-a)+v*(c-a) if u+v<=1.0 else d+(1-u)*(c-d)+(1-v)*(b-d)
 
 var ruin_plug: Node3D
 var ruin_relic: Node3D

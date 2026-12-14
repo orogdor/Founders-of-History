@@ -392,6 +392,12 @@ const ATLAS_BEARING:=Vector3(30,228,210)
 var detail_pick_heights: Dictionary={}
 var detail_world_previews: Dictionary={}
 var detail_visual_cache: Dictionary={}
+var ai_survey_surface: Dictionary={}
+var ai_survey_surface_scope: Array=[]
+var ai_survey_surface_next:=0.
+var ai_survey_surface_queue: Array[Vector2i]=[]
+var ai_survey_surface_seen: Dictionary={}
+
 var detail_landscape_cache: Dictionary={}
 var detail_mesh_cache: Dictionary={}
 var detail_ocean_cache: Dictionary={}
@@ -460,6 +466,7 @@ func terrain_color(i: int) -> Color:
 	return Color(wooded[biome] if forest and wooded.has(biome) else palette[biome])
 
 func build_world(saved_world: Dictionary = {}) -> void:
+	ai_survey_surface_scope.clear()
 	RenderingServer.global_shader_parameter_set(&"founders_coast_phase",Coast.phase(int(game.seed)))
 	Coast.update_water_cells(grid)
 	prepared_city_terrain.clear()
@@ -3343,6 +3350,7 @@ func _process(delta: float) -> void:
 	update_precipitation()
 	update_ambient_life(0. if stopped else delta)
 	if stopped:return
+	prime_ai_survey_terrain()
 	if game.has("uduoru") and Uduoru.update(game,delta):update_resources_status()
 	tick_living_map()
 	Diplomacy.tick(game,delta)
@@ -4587,6 +4595,7 @@ func refresh_after_bridge(message:="Sild valmis; jõgi on ületatav.",rebuild_wo
 		world_river_graph=WorldRivers.prepare(grid,int(game.seed))
 		refresh_world_rivers()
 	prepared_city_terrain.clear()
+	ai_survey_surface_scope.clear()
 	river_navigation_cache.clear();detail_pick_heights.clear();detail_world_previews.clear();detail_visual_cache.clear();detail_mesh_cache.clear();detail_ocean_cache.clear();clear_detail_landscape_cache()
 	city_runtimes.clear();district_agents.clear();detail_unit_navs.clear();settler_local_navs.clear();merchant_path_cache.clear();merchant_land_regions.clear();bridge_access_cache.clear()
 	if city_created and not settler_mode:prepare_city_navigation(game.cities[active_city_index])
@@ -4632,6 +4641,84 @@ func open_detail_world(cell: Dictionary,index: int) -> Dictionary:
 
 static func detail_surface_key(c: int, r: int, state: Dictionary) -> String:
 	return "%d:%d:%d:%d" % [c, r, int(state.get("crossingRevision", 0)), int(state.get("terrainRevision", 0))]
+
+# Warm the exact terrain cache an upcoming AI city survey normally uses.
+# This is a bounded opportunistic job, not an alternative placement rule:
+# an early survey or a different tile still uses the normal synchronous path.
+func prime_ai_survey_terrain()->void:
+	if grid.is_empty() or world_height_samples.is_empty():return
+	var scope:=[int(game.seed),int(game.get("terrainRevision",0)),int(game.get("crossingRevision",0)),grid.size()]
+	if ai_survey_surface_scope!=scope:
+		ai_survey_surface_scope=scope
+		ai_survey_surface.clear();ai_survey_surface_queue.clear();ai_survey_surface_seen.clear();ai_survey_surface_next=0.
+	# The normal renderer can still use its full 100-entry LRU. Speculative
+	# work stops first so it never evicts a tile the player was rendering.
+	if detail_visual_cache.size()>=80:return
+	if elapsed>=ai_survey_surface_next and ai_survey_surface_seen.size()<96:
+		ai_survey_surface_next=elapsed+4.
+		var due:Array=[]
+		for city:Dictionary in game.get("cities",[]):
+			if int(city.team)<=0 or int(game.ages[int(city.team)])<1:continue
+			if float(city.get("aiNextBuildCheck",0.))>elapsed+12.:continue
+			due.append(city)
+		due.sort_custom(func(a,b):return float(a.get("aiNextBuildCheck",0.))<float(b.get("aiNextBuildCheck",0.)))
+		for city:Dictionary in due:
+			var center:=Vector2i(int(city.c),int(city.r))
+			for delta:Vector2i in [Vector2i.ZERO,Vector2i.LEFT,Vector2i.UP,Vector2i.DOWN,Vector2i.RIGHT]:
+				var at:=center+delta
+				if at.x<0 or at.y<0 or at.x>=Grid.COLS or at.y>=Grid.ROWS:continue
+				if ai_survey_surface_queue.size()>=24 or ai_survey_surface_seen.size()>=96:break
+				if ai_survey_surface.get("at")==at or ai_survey_surface_seen.has(at) or detail_visual_cache.has(detail_surface_key(at.x,at.y,game)):continue
+				ai_survey_surface_seen[at]=true
+				ai_survey_surface_queue.append(at)
+	var until:=Time.get_ticks_usec()+2400
+	while Time.get_ticks_usec()<until:
+		if ai_survey_surface.is_empty():
+			if ai_survey_surface_queue.is_empty():return
+			ai_survey_surface={"at":ai_survey_surface_queue.pop_front(),"data":{},"index":0}
+			var samples:=PackedVector4Array();samples.resize(289);ai_survey_surface.ground=samples
+			var exposure:=PackedFloat32Array();exposure.resize(289);ai_survey_surface.face=exposure
+		var job:=ai_survey_surface
+		var at:Vector2i=job.at
+		var key:=detail_surface_key(at.x,at.y,game)
+		if detail_visual_cache.has(key):
+			ai_survey_surface={};continue
+		if not prime_ai_bed_step(job.data,at):continue
+		var raw:Dictionary=job.data[at]
+		var i:=int(job.index)
+		var point:=Grid.center(at.x,at.y)-Vector2(25,25)+Vector2(i%17,floori(float(i)/17.0))*(50./16.)
+		var sample:Vector4=raw.samples[i]
+		var profile:=cliff_ground.terrace_sample(point)
+		job.face[i]=profile.z
+		if profile.x!=0. or profile.y!=0.:
+			var shifted:=point+Vector2(profile.x,profile.y)
+			var tile:Variant=Grid.cell_at(shifted.x,shifted.y)
+			if tile!=null:
+				if not prime_ai_bed_step(job.data,tile):continue
+				var local:Vector2=(shifted-Grid.center(tile.x,tile.y))*Vector2(4.5,3.9)
+				sample.z=DetailTerrainScript.visual_sample(job.data[tile].samples,local.x,local.y).z
+		sample.z+=3.8*cliff_ground.lift(point)
+		job.ground[i]=sample
+		job.index=i+1
+		if job.index>=289:
+			cache_detail_visual(key,{"bed":raw.samples,"ground":job.ground,"face":job.face})
+			ai_survey_surface={}
+
+func prime_ai_bed_step(beds:Dictionary,at:Vector2i)->bool:
+	if not beds.has(at):
+		var existing:Dictionary=detail_visual_cache.get(detail_surface_key(at.x,at.y,game),{})
+		if not existing.is_empty():
+			beds[at]={"samples":existing.bed,"index":289}
+			return true
+		var raw:=PackedVector4Array();raw.resize(289)
+		beds[at]={"samples":raw,"index":0,"setup":VisualRiver.prepare_colors(grid,world_height_samples,at.x,at.y,int(game.seed),world_river_graph)}
+		return false
+	var bed:Dictionary=beds[at]
+	var i:=int(bed.index)
+	if i>=289:return true
+	bed.samples[i]=VisualRiver.color_point(grid,world_height_samples,int(game.seed),bed.setup,i)
+	bed.index=i+1
+	return false
 
 func detail_visual_for(c: int,r: int,bedrock:=false) -> PackedVector4Array:
 	var key := detail_surface_key(c, r, game)
