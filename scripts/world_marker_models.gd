@@ -71,6 +71,12 @@ static func apply_colors(node: Node) -> void:
 	for child in node.get_children():apply_colors(child)
 
 static func add_building(parent: Node3D,type: String,age: int,position: Vector3,scale_factor: float) -> void:
+	if age in [0,1] and type in preload("res://scripts/fortification_profile.gd").TYPES and not OS.get_cmdline_user_args().has("--classic-homes"):
+		var structure:=preload("res://scripts/fortification_models.gd").create({"type":type,"x":.0,"z":.0,"woodFortTierV1757":3 if age==0 and type=="watchtower" else 1},age,[],false)
+		structure.position=position
+		structure.scale=Vector3.ONE*scale_factor
+		parent.add_child(structure)
+		return
 	var id:=type
 	for tier in range(clampi(age,0,2),0,-1):
 		if Fits.data.has(type+"@"+str(tier)):id=type+"@"+str(tier);break

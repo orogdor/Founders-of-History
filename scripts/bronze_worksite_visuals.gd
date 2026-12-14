@@ -378,6 +378,14 @@ static func tower_deck(model:Node3D,room:Dictionary,design:Dictionary,height:flo
 	for i in range(0,indices.size(),3):
 		Masonry.triangle(deck,model.local(perimeter[indices[i]],base+.03),model.local(perimeter[indices[i+1]],base+.03),model.local(perimeter[indices[i+2]],base+.03),Vector3.UP)
 	Masonry.finish(model,deck,"BronzeTowerDeck")
+	if model.has_meta("early_home"):
+		var wall:=preload("res://scripts/town_site.gd").new()
+		wall.owner_node=model
+		wall.tint=model.texture_variant
+		for edge in Plan.edges(perimeter):
+			wall.run(2,"Parapet",model.local(edge.a,base),model.local(edge.b,base),.65,1.58,.93)
+		wall.apply("BronzeTowerParapet")
+		return
 	var stone:SurfaceTool=kit.builder("rubble")
 	var rng:=RandomNumberGenerator.new()
 	rng.seed=hash(perimeter)

@@ -23,6 +23,8 @@ from provisions import provision
 from cabinets import cabinet
 from seating import seat
 from tables import table
+from trades import craft, KINDS
+from yard_fittings import make_yard, YARDS
 
 ROOT=Path.cwd()
 ARGS=sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else []
@@ -33,7 +35,9 @@ THEMES=['Stone','Bronze','Iron','Medieval','Renaissance','Industrial','Modern']
 
 def material():
     name=OUTPUT/'furniture.png'
-    pigments.paint(name)
+    if '--reuse' in ARGS:
+        name=ROOT/'assets/domestic/atelier/furniture.png'
+    else: pigments.paint(name)
     mat=bpy.data.materials.new('Fired clay, oak and dyed wool')
     mat.use_nodes=True
     nodes=mat.node_tree.nodes
@@ -171,6 +175,12 @@ if __name__=='__main__':
     for kind in ['herbTrough', 'arbor', 'periodGarden', 'periodPottery', 'periodCargo']:
         build(group,kind,threshold,2,kind)
     save(group,'courtyard')
+    group=shelf('Workshops')
+    for kind in KINDS:build(group,kind,craft,kind)
+    save(group,'trades')
+    group=shelf('Yard fittings')
+    for kind in YARDS:build(group,kind,make_yard,kind)
+    save(group,'yards')
     if ARGS and ARGS[0]:
         for ob in list(bpy.data.objects):
             if ob.name.endswith(('Street','Distant')):
@@ -188,7 +198,7 @@ if __name__=='__main__':
                     ob.location=(-12.37+int(era)*1.71,6.1-period_rows.index(key)*1.78,0)
                     ob['Period']=THEMES[int(era)]
                 else:
-                    ob.location=(.05+(other%7)*2.12,6.1-(other//7)*1.97,0)
+                    ob.location=(.05+(other%9)*1.91,6.1-(other//9)*1.94,0)
                     other+=1
                 ob['Plan item']=key
                 ob['Collection']=coll.name

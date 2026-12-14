@@ -1,4 +1,5 @@
 extends Node3D
+const EarlyKit=preload("res://scripts/early_house_kit.gd")
 const StoneEntry=preload("res://scripts/stone_house_entry.gd")
 const HouseholdModels=preload("res://scripts/household_models.gd")
 const Furniture=preload("res://scripts/domestic_furniture.gd")
@@ -120,6 +121,9 @@ func material_for(style: String) -> StandardMaterial3D:
  materials[style]=material;return material
 
 func roof_surface_material() -> Material:
+ if has_meta("early_home"):
+  if roof_material in ["reed","thatch"]:return EarlyKit.reed(PaintedMaterials.texture(PaintedMaterials.REED,texture_variant),texture_variant)
+  if roof_material=="earth":return EarlyKit.earth(Profiles.Finishes.pigment("rammed",texture_variant),texture_variant)
  if residential and Profiles.Finishes.COVERS.has(roof_material):
   return Profiles.Finishes.pigment(Profiles.Finishes.COVERS[roof_material],texture_variant)
  if residential and roof_material in ["corrugation","darkCladding"]:
@@ -135,6 +139,7 @@ func local(p: Vector2,height:=0.0) -> Vector3:
 
 func rebuild(design: Dictionary,variation:=0) -> void:
  for child in get_children():child.free()
+ if has_meta("early_home"):remove_meta("early_home")
  var palette:=int(design.get("periodStyle",0))
  var prior_palette:=Period.age_of(str(design.get("id",""))) if palette==0 else 0
  var family:=str(design.get("bronzeFamily",""))
@@ -158,6 +163,8 @@ func rebuild(design: Dictionary,variation:=0) -> void:
   if not l_roof.is_empty():
    # The common eave sits above the door lintels on both wings.
    height=1.46+lift*0.25
+ var early:=EarlyKit.enabled(design,age)
+ if early:set_meta("early_home",height)
  if int(design.get("romanCourtyardVariant",0))==2:IronArchitecture.domestic_details(self,design,height)
  if not design.get("upperLevel",false):
   if str(design.get("id","")).get_slice("@",0)=="dock" and design.get("plot") is Array:
@@ -171,12 +178,23 @@ func rebuild(design: Dictionary,variation:=0) -> void:
   if iron_family=="house" and (int(design.get("romanCourtyardVariant",0))!=2 or int(design.siteShape)==1):IronArchitecture.court(self,design,geometry)
  var tiles:bool=age in [2,3,4] and design.get("regionalArchitectureV1",{}).get("climate")=="dry" and not design.get("upperLevel",false) and design.get("id","").get_slice("@",0)=="house"
  for floor in geometry.floors:add_floor(floor,.008,false,tiles)
- if design.get("field") is Dictionary and design.get("plot") is Array:add_field(design.plot,design.field)
+ if early:
+  for child in get_children():child.set_meta("early_stage",0)
+ if design.get("field") is Dictionary and design.get("plot") is Array:
+  var soil_start:=get_child_count()
+  add_field(design.plot,design.field)
+  if early:
+   for idx in range(soil_start,get_child_count()):
+    var patch:=get_child(idx)
+    var phase:=0 if patch.name in ["FieldSoil","FieldBorder"] else 1 if patch.name=="FieldFurrows" else 3 if patch.name in ["FieldEars","FieldPlants"] else 2
+    patch.set_meta("early_stage",phase)
  var fence_index:=0;var stair:=Fence.wall_stair_plan(design)
  var boundary:=Fence.layout(design)
  var house_walls:=age>0 and str(design.get("id","")).get_slice("@",0)=="house" and boundary.any(func(edge):return GardenWalls.domestic(edge,design))
- if house_walls:GardenWalls.build(self,design,boundary,age)
- for fence in boundary:
+ if early and not boundary.is_empty():
+  preload("res://scripts/town_site.gd").new().boundary(self,design,boundary,stair,variation)
+ elif house_walls:GardenWalls.build(self,design,boundary,age)
+ for fence in [] if early else boundary:
   if house_walls and GardenWalls.domestic(fence,design):continue
   if fence.get("domesticWall",false) or not earthen_construction or fence.kind!="stoneLine":add_fence(fence,fence_index,stair)
   fence_index+=1
@@ -199,7 +217,7 @@ func rebuild(design: Dictionary,variation:=0) -> void:
  var wall_spans := []
  for wall in geometry.walls:
   var outside:bool=residential and wall.group=="outer"
-  var normal:=FacadeDetails.exterior(wall,geometry.floors) if outside else Vector2.ZERO
+  var normal:=FacadeDetails.exterior(wall,geometry.floors) if outside or (early and wall.group=="outer") else Vector2.ZERO
   var neighbours:=PackedVector2Array()
   var spans:=Plan.split_wall(wall,design,partition_finish)
   if outside:
@@ -214,6 +232,8 @@ func rebuild(design: Dictionary,variation:=0) -> void:
     span.flush=Profiles.shared(design,normal) or (age==0 and span.finish=="stone")
     span.edge=[wall.a,wall.b]
     span.neighbours=neighbours
+   elif early and wall.group=="outer":
+    span.early_normal=Vector3(normal.x,0,normal.y)
    wall_spans.append(span)
  WallJoints.join_walls(wall_spans, wall_thickness)
  for span in wall_spans:
@@ -234,6 +254,7 @@ func rebuild(design: Dictionary,variation:=0) -> void:
     if not opening_frames.has(key):opening_frames[key]={"opening":span.opening,"points":[],"curved":span.get("curved",false)}
     opening_frames[key].points.append(span.a);opening_frames[key].points.append(span.b)
     opening_frames[key].height=top
+    if span.has("early_normal"):opening_frames[key].early_normal=span.early_normal
     if span.has("outward"):
      for attribute in ["edge","neighbours","finish","outward"]:
       opening_frames[key][attribute]=span[attribute]
@@ -276,7 +297,10 @@ func rebuild(design: Dictionary,variation:=0) -> void:
    IronArchitecture.porch(self,design,geometry,height)
  elif not residential:FacadeDetails.build(self,design,geometry,origin,age,height)
  if age>0 and str(design.get("id","")).get_slice("@",0)=="house":
+  var first_prop:=get_child_count()
   preload("res://scripts/household_exterior.gd").build(self,design,geometry,age)
+  if early:
+   for i in range(first_prop,get_child_count()):get_child(i).set_meta("early_stage",3)
  if age>0:preload("res://scripts/domestic_facades.gd").build(self,design,geometry,age,height)
  if age>=4:PeriodProps.porch(self,design,height,geometry)
  if age==3 and design.get("periodOrnament","")=="norse":
@@ -286,7 +310,7 @@ func rebuild(design: Dictionary,variation:=0) -> void:
  var upper_polys:=[]
  if upper is Dictionary:
   for room in upper.get("rooms",[]):upper_polys.append(Plan.room_polygon(room))
- var eave_openings:=stone_roof_openings(opening_frames.values(),height,design) if design.get("id","")=="house" else []
+ var eave_openings:=stone_roof_openings(opening_frames.values(),height,design) if design.get("id","")=="house" or (early and age==0) else []
  if not l_roof.is_empty():
   var roof_start:=get_child_count()
   set_roof_vents(l_roof.outline,design,geometry.floors)
@@ -326,17 +350,40 @@ func rebuild(design: Dictionary,variation:=0) -> void:
      add_later_roof(room,design,room_lift,age)
     else:add_roof(room,design,room_lift,geometry.walls,era,eave_openings)
    mark_roof_parts(roof_start)
+ if early:
+  EarlyKit.build(self,design,wall_spans,opening_frames.values(),age,variation)
+  preload("res://scripts/town_site.gd").new().details(self,design,variation)
+ var item_start:=get_child_count()
+ var built_in:Dictionary={}
  var towers:=Fence.tower_positions(design)
  for item in design.get("items",[]):
   var type:=str(item.type);var tower: Variant=null
   var at:=local(Plan.point(item.point))
+  if early:built_in[get_child_count()]=2 if type in ["bridgeSpan","well","wellRoof","shaft","quarrySite","claySite","canopy","bronzeCrane","bronzeOutcrop","vegBed","flaxRow","target","tower","kiln"] else 3
+  if type in ["tower","stoneTower"] and early:
+   var lookout:=MeshInstance3D.new()
+   var art:="StoneTower" if type=="stoneTower" else "Village" if age==0 else "TimberTower"
+   lookout.name="Item_"+type
+   lookout.mesh=preload("res://scripts/town_parts.gd").mesh(art,variation,true)
+   lookout.position=at
+   lookout.set_meta("early_parts",true)
+   lookout.set_meta("early_lookup",[art,variation])
+   for mount in towers:
+    if mount.point.distance_to(Plan.point(item.point))<.001:lookout.rotation.y=-float(mount.angle);break
+   # Only the inset tower in the editor is fitted into a 1.74 x 1.56 socket.
+   # The placed standalone model uses FortificationProfile's full dimensions.
+   var box:=lookout.mesh.get_aabb()
+   lookout.scale=Vector3(1.74/box.size.x,(2.57 if age==0 else 4.24)/box.size.y,1.56/box.size.z)
+   if type=="stoneTower":lookout.scale=Vector3(1.63/box.size.x,3.8/box.size.y,1.63/box.size.z)
+   add_child(lookout)
+   continue
   if not iron_family.is_empty() and IronSites.place(self,type,at,design):continue
-  if not bronze_family.is_empty() and BronzeSites.place(self,type,at,bronze_family,design):continue
+  if not bronze_family.is_empty() and (age>1 or type not in HouseholdModels.TRADE_FURNITURE+HouseholdModels.YARD_FITTINGS+["loom","clothRack"]) and BronzeSites.place(self,type,at,bronze_family,design):continue
   var dye:=texture_variant
   if type in ["jar","householdJar"]:
    # Neighbouring vessels are individual pieces even when they share a mesh.
    dye+=floori(at.x*3.7+at.z*2.1)
-  var piece:=HouseholdModels.create(type,age,dye)
+  var piece:=HouseholdModels.create(type,age,dye) if age<=1 or not type in HouseholdModels.YARD_FITTINGS else null
   if piece!=null:
    if type in Furniture.OUTDOORS:piece.set_meta("yard_fitting",true)
    if item.get("turnAround",false):piece.rotation.y=PI
@@ -359,6 +406,11 @@ func rebuild(design: Dictionary,variation:=0) -> void:
    var object:Node3D=load(file).instantiate();object.position=local(Plan.point(item.point));object.name="Item_"+type
    if tower!=null:object.rotation.y=-float(tower.angle)
    add_child(object)
+ if early:
+  var item_phase:=3
+  for i in range(item_start,get_child_count()):
+   item_phase=built_in.get(i,item_phase)
+   get_child(i).set_meta("early_stage",item_phase)
  if upper is Dictionary and not upper.get("rooms",[]).is_empty():
   var plan:=upper_plan(design)
   var upper_start:=get_child_count();add_floor_link(design,plan,geometry.floors,height+0.145)
@@ -1149,7 +1201,7 @@ func stone_roof_openings(frames: Array,height: float,design:Dictionary) -> Array
    if style in ["double","loadingDoor"]:head+=0.08
    if style=="workBay":head=height-0.16
   var anchor:=local(start+axis*low)
-  var walk_entry:=StoneEntry.exterior(design,frame.opening)
+  var walk_entry:bool=StoneEntry.exterior(design,frame.opening) or (has_meta("early_home") and frame.opening.type=="door")
   var is_window:bool=frame.opening.type=="window"
   if walk_entry:head=StoneEntry.head(style,height)
   openings.append({"start":Vector2(anchor.x,anchor.z),"axis":axis,
@@ -1370,12 +1422,20 @@ func add_roof(room: Dictionary,design: Dictionary,lift: float,walls: Array,era: 
       if absf(edge-coord)<3:notch=maxf(notch,maxf(0,1-maxf(0,absf(u-lengthwise)-24)/26))
     var eave:float=0.8 if lift>0 else 0.15+notch*1.34;var shoulder:=1.09+notch*0.59
     if stone_house:eave=lerpf(0.44-0.5*lift,1.49,notch)
+    elif has_meta("early_home") and era==0:eave=lerpf(.72,1.51,notch)
     var y:float=eave+(shoulder-eave)*pow(t/inset,0.81) if t<inset else shoulder+(pitch-shoulder)*pow((t-inset)/(1-inset),0.90)
     var at:=local(Vector2(v,u) if transpose else Vector2(u,v),y+lift-0.018)
     at.y=StoneEntry.ceiling(at,stone_window_roof_lift(at,eave_openings),eave_openings)
     return at
-   roof_grid(sample,32,48)
-   roof_courses(sample,32,clampi(roundi(width*1.7),5,12),false)
+   var artisan:=has_meta("early_home") and roof_material in ["reed","thatch"]
+   var columns:=clampi(ceili((along1-along0)/10.5),32,74) if artisan else 32
+   roof_grid(sample,columns,48)
+   roof_courses(sample,columns,clampi(roundi(width*1.7),5,12),false,0.,roof_surface_material() if artisan else null)
+   if artisan:
+    var work:=EarlyKit.new()
+    var extent:float=(along1-along0+32)/Plan.PX_PER_M
+    work.gable(sample,extent,side,roof_vents,design)
+    work.eave(self,sample,extent,texture_variant)
    for end in [along0,along1]:
     var along_t:float=(end-along0+16)/(along1-along0+32)
     roof_end(sample,along_t,inset,0.88+lift,eave_openings)
@@ -1401,6 +1461,8 @@ func add_roof(room: Dictionary,design: Dictionary,lift: float,walls: Array,era: 
    add_round_eave_wall(outline,sample,seat,design,walls,0.88+lift,era)
   roof_grid(sample,maxi(outline.size()*3,72),38)
   roof_courses(sample,maxi(outline.size()*3,72),clampi(roundi(radius*3.2),6,11),true)
+  if has_meta("early_home") and roof_material in ["reed","thatch"]:
+   EarlyKit.new().eave(self,sample,radius*TAU*1.14,texture_variant)
 
 # Infill follows the same sampled seat as the reed roof, including its raised
 # entrance. Split at the actual plan openings so edited doors and windows stay clear.
@@ -1740,7 +1802,8 @@ func add_facade_to_baked_design(design: Dictionary,variation: int) -> void:
  FacadeDetails.build(self,design,Plan.plan_geometry(design),origin,age,height)
 
 static func from_design(design: Dictionary,variation:=0,compact:=false) -> Node3D:
- var batch:=compact and int(design.get("periodStyle",0))>0
+ var early_world:=compact and EarlyKit.enabled(design,Period.age_of(str(design.get("id",""))))
+ var batch:=compact and (early_world or int(design.get("periodStyle",0))>0)
  var key:=str(variation)+":"+str(batch)+":"+JSON.stringify(design)
  if model_cache.has(key):
   cache_order.erase(key);cache_order.append(key)
@@ -1748,6 +1811,7 @@ static func from_design(design: Dictionary,variation:=0,compact:=false) -> Node3
  var source:Node3D=load("res://scripts/house_plan_model.gd").new();source.rebuild(design,variation)
  if batch:
   PeriodBatches.compact(source)
+  if early_world:EarlyKit.set_ranges(source)
   if design.get("plotRoof",false):
    # Small furnishings and joints disappear at overview distance. Keep
    # the roof, facade, yard and stairs visible across the entire tile.

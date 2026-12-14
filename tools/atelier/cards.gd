@@ -69,6 +69,8 @@ func run() -> void:
 	var written:Dictionary={}
 	for group:Array in Models.LIBRARIES.values():
 		for kind:String in group:
+			if args.has("yards") and not kind in Models.YARD_FITTINGS:continue
+			if args.has("trades") and not kind in Models.TRADE_FURNITURE:continue
 			for age in 7:
 				var name_key:=Models.card_key(kind,age)
 				if written.has(name_key):

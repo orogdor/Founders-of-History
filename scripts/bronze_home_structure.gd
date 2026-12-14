@@ -304,8 +304,8 @@ static func roof(model: Node3D, room: Dictionary, design: Dictionary, height: fl
 	var polygon: PackedVector2Array = outlines[0]
 	if model.residential:polygon=roofs.trim_shared(polygon,floor,design)
 	if polygon.size()<3:return
-	var shell := surface(model.roof_surface_material() if model.residential else model.material_for(str(design.get("roofMat","earth"))))
-	if model.residential:shell.set_meta("deck",true)
+	var shell := surface(model.roof_surface_material() if model.residential or model.has_meta("early_home") else model.material_for(str(design.get("roofMat","earth"))))
+	if model.residential or model.has_meta("early_home"):shell.set_meta("deck",true)
 	var beams := surface(Finishes.get_finish("wood",model.texture_variant))
 	var low := Vector2(INF,INF)
 	var high := Vector2(-INF,-INF)
@@ -318,6 +318,8 @@ static func roof(model: Node3D, room: Dictionary, design: Dictionary, height: fl
 	var base_at := func(point: Vector2) -> float:
 		return eave + rise*clampf((high.y-point.y)/maxf(high.y-low.y,1.0),0.0,1.0)
 	# A short plaster wedge closes the building under the mild drainage pitch.
+	if model.has_meta("early_home") and not model.residential and not design.get("upper") is Dictionary:
+		preload("res://scripts/town_site.gd").new().parapet(model,design,model.texture_variant,polygon,base_at)
 	var style:=str(design.get("wallStyle","aegeanPlaster"))
 	var wedge := surface(profiles.material(model.material_for(style),style,model.texture_variant) if model.residential else model.material_for(style))
 	var radius:=section.head*.48 if model.residential else .14

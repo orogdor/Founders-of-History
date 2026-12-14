@@ -1,5 +1,8 @@
 extends RefCounted
 
+const Steps=preload("res://scripts/early_house_build.gd")
+const TownParts=preload("res://scripts/town_parts.gd")
+const Economy=preload("res://data/economy.json")
 const FortProfile=preload("res://scripts/fortification_profile.gd")
 const FortModels=preload("res://scripts/fortification_models.gd")
 const Navigation=preload("res://scripts/local_navigation.gd")
@@ -15,6 +18,12 @@ const CORE:=["hall","house","well","study","cellar","storage","warehouse","marke
 const SKIP:=["field","road","bridge"]
 static var meshes: Dictionary={}
 
+# The stamp changes at a construction boundary only, never per simulation tick.
+static func progress_stage(b:Dictionary,age:int)->int:
+	if age>1 or b.get("ready",false) or OS.get_cmdline_user_args().has("--classic-homes"):return -1
+	var duration:=float(b.get("buildTimeV1757",Economy.data.buildings.get(b.type,{}).get("time",100)))
+	return Steps.step(float(b.get("progress",0))/maxf(1.,duration))
+
 static func hidden_on_map(kind: String, age: int) -> bool:
 	return kind in SKIP and not (age in [1,2] and kind == "field")
 
@@ -23,6 +32,7 @@ static func stamp(buildings: Array, age := 0) -> String:
 	for b in buildings:
 		if hidden_on_map(b.type, age) or float(b.get("hp",0))<=0 or b.get("virtual",false):continue
 		parts.append("%s:%s:%s:%s:%s" % [b.type,b.get("ready",false),roundi(float(b.x)),roundi(float(b.z)),b.get("buildingRotationV228",b.get("wallAngleV175",0))])
+		if age<=1 and not b.get("ready",false):parts.append(str(progress_stage(b,age)))
 		if b.type in FortProfile.TYPES:parts.append(str([b.get("fortificationFinish",0),b.get("woodFortTierV1757",1),hash(b.get("houseDesignV354",{}))]))
 		if age in [1,2]:
 			if not b.get("houseDesignV354",{}).is_empty():
@@ -131,11 +141,20 @@ static func build(buildings: Array,origin: Vector3,height: Callable,tile:=Vector
 				name="works" if b.type=="harbor" else "home"
 		if b.type=="dock":name="shore_pier"
 		if b.type in ["story_circle","theater"]:name="culture:"+b.type
+		var stage:=progress_stage(b,age)
+		if age<=1 and not OS.get_cmdline_user_args().has("--classic-homes"):
+			if b.type=="dock":name="raising:Jetty:"+str(3 if stage<0 else stage)
+			elif stage in [0,1,2]:
+				var course:="HutLot" if age==0 else "CourtyardLot"
+				if b.type in ["field","archery","pasture","quarry","claypit","well","coppermine","tinmine","garden","vegetable_garden","flax_farm","story_circle"]:course="YardLot"
+				name="raising:"+course+":"+str(stage)
 		if not groups.has(name):groups[name]=[]
 		groups[name].append(item)
 	for name in groups:
 		var mesh: Mesh
-		if name.begins_with("culture:"):
+		if name.begins_with("raising:"):
+			mesh=TownParts.mesh(name.get_slice(":",1),0,false,int(name.get_slice(":",2)))
+		elif name.begins_with("culture:"):
 			mesh=CultureVenues.map_mesh(name.trim_prefix("culture:"),age)
 		else:
 			mesh=preload("res://scripts/shore_dock.gd").mesh() if name=="shore_pier" else PeriodLod.site_mesh(plans[name],kinds[name],age) if plans.has(name) else get_mesh(name) if age==0 else PeriodLod.mesh(clampi(age,1,6),name)
@@ -143,7 +162,7 @@ static func build(buildings: Array,origin: Vector3,height: Callable,tile:=Vector
 		var bounds:=mesh.get_aabb();var divisor:=maxf(maxf(bounds.size.x,bounds.size.z),0.000001)
 		if age==2 and groups[name][0].building.type=="watchtower":divisor=maxf(divisor,bounds.size.y*.66)
 		var center:=Vector3(bounds.position.x+bounds.size.x/2.0,bounds.position.y,bounds.position.z+bounds.size.z/2.0)
-		if name=="shore_pier":center.y=0.0
+		if name=="shore_pier" or name.begins_with("raising:Jetty:"):center.y=0.0
 		var batch:=MultiMesh.new();batch.transform_format=MultiMesh.TRANSFORM_3D;batch.use_custom_data=true
 		# On the Compatibility renderer an explicit white instance color keeps
 		# this mesh's painted plaster, earth and timber vertex colors visible.
@@ -152,7 +171,7 @@ static func build(buildings: Array,origin: Vector3,height: Callable,tile:=Vector
 		var anchors:=PackedVector3Array()
 		for i in groups[name].size():
 			var item: Dictionary=groups[name][i];var b: Dictionary=item.building
-			var ready: bool=b.get("ready",false);var scalar: float=float(item.size)*0.04*(1 if ready else 0.75)/divisor
+			var ready: bool=b.get("ready",false) or progress_stage(b,age)>=0;var scalar: float=float(item.size)*0.04*(1 if ready else 0.75)/divisor
 			var fortification: bool = b.type in ["palisade","stonewall","reinforced_wall","woodgate","gatehouse"]
 			var angle := map_rotation(b,age,plans.get(name,{}),fortification)
 			var span := 1.0
@@ -185,7 +204,10 @@ static func add_fortifications(root:Node3D,buildings:Array,origin:Vector3,height
 		if not FortProfile.uses_model(b) or b.get("virtual",false) or float(b.get("hp",0))<=0:continue
 		var model:=FortModels.create(b,age,buildings,false)
 		var basis:=Basis.from_scale(scale)*Basis(Vector3.UP,FortProfile.angle(b))
-		if not b.get("ready",false):basis=basis.scaled_local(Vector3(1,.5,1))
+		if not b.get("ready",false):
+			var phase:=progress_stage(b,age)
+			if phase>=0 and model.has_meta("town_structure"):TownParts.change(model,phase)
+			else:basis=basis.scaled_local(Vector3(1,.5,1))
 		var point:=Vector3(float(b.x)*scale.x,0,float(b.z)*scale.z);point.y=float(height.call(origin+point))-float(height.call(origin))
 		for visual:MeshInstance3D in model.get_children():
 			var key:=visual.mesh.get_instance_id()

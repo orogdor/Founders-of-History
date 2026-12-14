@@ -1,5 +1,6 @@
 extends RefCounted
 ## Era-specific, material-batched fortifications. Gameplay dimensions live in Profile.
+const Town=preload("res://scripts/town_parts.gd")
 const Profile=preload("res://scripts/fortification_profile.gd")
 const Walls=preload("res://scripts/wall_draw.gd")
 const Painted=preload("res://scripts/painted_building_materials.gd")
@@ -123,11 +124,41 @@ static func palette(age: int,finish: int,detail:=true) -> Array[Material]:
 	result.append(blue)
 	palettes[key]=result;return result
 
+static func town_id(kind:String,tier:int)->String:
+	match kind:
+		"watchtower":return "Village" if tier==Profile.TIMBER_SMALL else "TimberTower"
+		"stonetower":return "StoneTower"
+		"woodgate":return "HighGate" if tier==2 else "WoodGate"
+		"gatehouse":return "StoneGate"
+		"palisade":return "LogsHedge" if tier==Profile.TIMBER_SMALL else "LogsTall" if tier==2 else "Logs"
+		"stonewall":return "Curtain"
+		"reinforced_wall":return "Rampart"
+	return ""
+
 static func create(building: Dictionary,age: int,neighbors: Array=[],detail:=true) -> Node3D:
 	var root:=Node3D.new();root.name="HistoricalFortification";root.set_meta("fortification_model",true)
 	var type:=str(building.type);var era:=Profile.era(building,age);var finish:=posmod(int(building.get("fortificationFinish",0)),3)
 	var tier:=int(building.get("woodFortTierV1757",1));var sections:Array=[Vector2(-3.5,3.5)]
 	if type in Profile.WALLS:sections=Walls.visible_spans(building,neighbors)
+	if era<=1 and not OS.get_cmdline_user_args().has("--classic-homes"):
+		var id:=town_id(type,tier)
+		if not id.is_empty():
+			for interval:Vector2 in sections:
+				var span:=interval.y-interval.x
+				if span<.001:continue
+				var wall:bool=type in Profile.WALLS
+				var count:=maxi(1,roundi(span/7.)) if wall else 1
+				var scale:=Vector3.ONE
+				if wall:scale.x=span/(7.*count)
+				if type in Profile.GATES:scale.x=Profile.span(building)/7.
+				if type=="stonetower":
+					scale.x=Profile.tower_radius(building)/4.35
+					scale.z=scale.x
+					scale.y=Profile.floor_height(building,age)/5.6
+				for j in count:
+					var x:=interval.x+span*(j+.5)/count if wall else 0.
+					Town.create(root,id,finish,detail,Vector3(x,0,0),scale)
+			return root
 	for interval:Vector2 in sections:
 		var length:=interval.y-interval.x
 		var key:="%s:%d:%d:%d:%.3f:%s"%[type,era,tier,finish,length,detail]

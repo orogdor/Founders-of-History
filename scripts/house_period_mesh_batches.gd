@@ -8,12 +8,14 @@ static func compact(parent: Node3D) -> void:
 			compact(node)
 		if not node is MeshInstance3D or not node.has_meta("period_static"):
 			continue
+		# The walk and light systems identify the jambs, head and sill separately.
+		if node.name.begins_with("StoneWindow"):continue
 		if node.mesh==null or node.mesh.get_surface_count()!=1 or not node.visible:
 			continue
 		var material: Material=node.get_active_material(0)
 		if not material is BaseMaterial3D or material.transparency!=BaseMaterial3D.TRANSPARENCY_DISABLED:
 			continue
-		var key: Array=[material.get_instance_id(),node.mesh.get_class(),node.cast_shadow,node.get_meta("period_static"),node.has_meta("house_roof")]
+		var key: Array=[material.get_instance_id(),node.mesh.get_class(),node.cast_shadow,node.get_meta("period_static"),node.has_meta("house_roof"),node.get_meta("early_stage",-1)]
 		if not batches.has(key):
 			batches[key]={"material":material,"parts":[]}
 		batches[key].parts.append(node)
@@ -37,6 +39,7 @@ static func compact(parent: Node3D) -> void:
 		result.cast_shadow=key[2]
 		result.set_meta("period_pick_bounds",picking)
 		if key[4]:result.set_meta("house_roof",true)
+		if key[5]>=0:result.set_meta("early_stage",key[5])
 		parent.add_child(result)
 		for part in members:
 			part.free()

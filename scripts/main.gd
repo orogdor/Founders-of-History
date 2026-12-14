@@ -371,7 +371,15 @@ var wall_stroke: Array=[]
 var wall_shape: String="straight"
 var wall_tier:=1
 var wall_interior_flipped:=false
-var tower_tier:=1
+# Keep each period's explicit choice. A new Stone Age plot starts with the
+# village lookout. Older placements use the tier already in their save.
+var watch_sizes:Dictionary={}
+var tower_tier:int:
+	get:
+		var age:=tower_era()
+		return int(watch_sizes.get(age,FortProfile.TIMBER_SMALL if age==0 and not OS.get_cmdline_user_args().has("--classic-homes") else 1))
+	set(value):
+		watch_sizes[tower_era()]=value
 var wall_preview: Node3D
 var district_agents: Dictionary={}
 var detail_unit_navs: Dictionary={}
@@ -7387,6 +7395,11 @@ func toggle_wall_interior() -> void:
 	else:update_building_preview(preview_cursor)
 	update_status("Valli sisekülg peamajast eemale." if wall_interior_flipped else "Valli sisekülg peamaja poole.")
 
+func tower_era()->int:
+	if not game.has("ages") or game.ages.is_empty():return 0
+	var team:=int(current_build_context().get("team",0)) if game.has("cities") else 0
+	return int(game.ages[clampi(team,0,game.ages.size()-1)])
+
 func timber_size_active() -> bool:
 	return build_placement_mode and can_build_on_detail() and city_created and not settler_mode and build_select.item_count>0 and str(build_select.get_item_metadata(build_select.selected)) in ["palisade","watchtower"]
 
@@ -7397,7 +7410,7 @@ func timber_size_label() -> String:
 func toggle_wall_tier() -> void:
 	if not timber_size_active():return
 	if build_select.get_item_metadata(build_select.selected)=="watchtower":
-		tower_tier=1 if tower_tier==FortProfile.TIMBER_SMALL else FortProfile.TIMBER_SMALL
+		tower_tier=2 if tower_tier==FortProfile.TIMBER_SMALL else FortProfile.TIMBER_SMALL
 		preview_site_cache.clear();update_building_preview(preview_cursor)
 		update_status(timber_size_label()+" puidust vahitorn · vali ehituskoht.");return
 	wall_tier=FortProfile.next_timber_tier(wall_tier)

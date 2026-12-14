@@ -253,9 +253,10 @@ static func continue_outer_ring(state:Dictionary,city:Dictionary,context_for:Cal
  if result.has("error"):
   city.outerRingDiagnosticV184={"reason":result.error,"index":index,"at":state.time};return int(state.ages[team])<4
  var building:Dictionary=result.building
- for key in ["accessEntry","wallAxis","wallAngleV175","palisadeSpanV167","extendedPalisadeV166","drawnWallV175","cliffEmbedStartV179","cliffEmbedEndV179"]:
+ for key in ["woodFortTierV1757","accessEntry","wallAxis","wallAngleV175","palisadeSpanV167","extendedPalisadeV166","drawnWallV175","cliffEmbedStartV179","cliffEmbedEndV179"]:
   if local.has(key):building[key]=local[key]
  building.fortificationEra=int(state.ages[team]);building.outerRingV184=true;building.plannedDefense=true
+ if building.type=="watchtower" and building.fortificationEra==0 and not building.has("woodFortTierV1757") and not OS.get_cmdline_user_args().has("--classic-homes"):building.woodFortTierV1757=3
  if building.type in Perimeter.Profile.TOWERS or building.type in Perimeter.Profile.GATES:
   WallDraw.align_planned_structure(building,District.physical_buildings(city,ctx))
  ctx.economy.buildings.append(building);Builder.clear_footprint(ctx.world,building);nav.rebuild(ctx.economy.buildings,ctx.world.resources)
@@ -352,6 +353,8 @@ static func initial_plan(plan:Dictionary,wall:String,age:int)->Dictionary:
   if slot.type in ["palisade","stonewall","reinforced_wall"]:slot.type=wall
   elif slot.type in ["woodgate","gatehouse"]:slot.type="woodgate" if wall=="palisade" else "gatehouse"
   elif slot.type in ["watchtower","stonetower"]:slot.type="watchtower" if wall=="palisade" else "stonetower"
+  if age==0 and slot.type=="watchtower" and not slot.has("woodFortTierV1757") and not OS.get_cmdline_user_args().has("--classic-homes"):
+   slot.woodFortTierV1757=3
   slot.fortificationEra=age
  result.slots=result.slots.filter(func(slot):return slot.type not in Perimeter.Profile.TOWERS)+result.slots.filter(func(slot):return slot.type in Perimeter.Profile.TOWERS)
  return result
@@ -617,6 +620,7 @@ static func route_tower(state:Dictionary,city:Dictionary,runtime:Dictionary,rule
     var result:=Econ.place_building(build_economy,team,kind,point,passable,Callable(),true)
     if not result.has("building"):continue
     var tower:Dictionary=result.building
+    if kind=="watchtower" and int(state.ages[team])==0 and not OS.get_cmdline_user_args().has("--classic-homes"):tower.woodFortTierV1757=3
     tower.civicRaidTowerV1=true
     site.economy.buildings.append(tower)
     Builder.clear_footprint(site.world,tower)
@@ -725,10 +729,11 @@ static func tick(state: Dictionary,city: Dictionary,runtime: Dictionary,rule: Ca
   var result:=Econ.place_building(build_economy,team,slot.type,at,passable,Callable(),true)
   if result.has("error"):continue
   var building:Dictionary=result.building
-  for key in ["accessEntry","wallAxis","wallAngleV175","palisadeSpanV167","extendedPalisadeV166","drawnWallV175","terrainDefenseV176","wallTowerV179","cliffEmbedStartV179","cliffEmbedEndV179"]:
+  for key in ["woodFortTierV1757","accessEntry","wallAxis","wallAngleV175","palisadeSpanV167","extendedPalisadeV166","drawnWallV175","terrainDefenseV176","wallTowerV179","cliffEmbedStartV179","cliffEmbedEndV179"]:
    if slot.has(key):building[key]=slot[key]
   if building.get("extendedPalisadeV166",false):building.navWidth=7.2;building.navDepth=1.1
   building.fortificationEra=age;building.historicPalisadeV166=true;building.plannedDefense=true
+  if building.type=="watchtower" and building.fortificationEra==0 and not building.has("woodFortTierV1757") and not OS.get_cmdline_user_args().has("--classic-homes"):building.woodFortTierV1757=3
   if building.type in Perimeter.Profile.TOWERS or building.type in Perimeter.Profile.GATES:
    WallDraw.align_planned_structure(building,District.physical_buildings(city,ctx))
   ctx.economy.buildings.append(building);Builder.clear_footprint(ctx.world,building);nav.rebuild(ctx.economy.buildings,ctx.world.resources)
@@ -902,9 +907,10 @@ static func repair_old(state: Dictionary,city: Dictionary,context_for: Callable,
    var result:=Econ.place_building(economy,team,type,Vector2(slot.x,slot.z),passable,Callable(),true)
    if result.has("error"):continue
    var building:Dictionary=result.building
-   for key in ["accessEntry","wallAxis","wallAngleV175","palisadeSpanV167","extendedPalisadeV166","drawnWallV175","cliffEmbedStartV179","cliffEmbedEndV179","from","to","perimeterReroute","coastalShoreRepair"]:
+   for key in ["woodFortTierV1757","accessEntry","wallAxis","wallAngleV175","palisadeSpanV167","extendedPalisadeV166","drawnWallV175","cliffEmbedStartV179","cliffEmbedEndV179","from","to","perimeterReroute","coastalShoreRepair"]:
     if slot.has(key):building[key]=slot[key]
    building.fortificationEra=int(state.ages[team]);building.historicPerimeterV139=true;building.oldPerimeterRepairV215=true;building.plannedDefense=true
+   if building.type=="watchtower" and building.fortificationEra==0 and not building.has("woodFortTierV1757") and not OS.get_cmdline_user_args().has("--classic-homes"):building.woodFortTierV1757=3
    if building.type in Perimeter.Profile.TOWERS or building.type in Perimeter.Profile.GATES:
     WallDraw.align_planned_structure(building,District.physical_buildings(city,ctx))
    ctx.economy.buildings.append(building);Builder.clear_footprint(ctx.world,building);nav.rebuild(ctx.economy.buildings,ctx.world.resources)
