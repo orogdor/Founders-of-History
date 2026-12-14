@@ -91,6 +91,14 @@ static func key_of(p: Dictionary) -> String:
 static func squared_distance(a: Dictionary,b: Dictionary) -> float:
  return pow(float(a.c-b.c),2)+pow(float(a.r-b.r),2)
 
+# Population matters only through this ordering when claims compete.
+static func allocation_order(cities: Array) -> Array:
+ var order:=cities.duplicate()
+ order.sort_custom(func(a,b):
+  var ap: float=a.economy.realms[int(a.team)].pop;var bp: float=b.economy.realms[int(b.team)].pop
+  return int(a.id)<int(b.id) if ap==bp else ap>bp)
+ return order
+
 static func allocate_territory(input_cities: Array,cell_at: Callable,radius_of: Callable) -> Dictionary:
  var cities:=input_cities.duplicate()
  cities.sort_custom(func(a,b):return int(a.id)<int(b.id))
@@ -114,10 +122,7 @@ static func allocate_territory(input_cities: Array,cell_at: Callable,radius_of: 
  for key in reserved:
   var parts:=str(key).split(":")
   claim.call(reserved[key],{"c":int(parts[0]),"r":int(parts[1])})
- var order:=cities.duplicate()
- order.sort_custom(func(a,b):
-  var ap: float=a.economy.realms[int(a.team)].pop;var bp: float=b.economy.realms[int(b.team)].pop
-  return int(a.id)<int(b.id) if ap==bp else ap>bp)
+ var order:=allocation_order(cities)
  var allowed=func(city,p):
   var key:=key_of(p);var fixed: Variant=reserved.get(key);var owner: Variant=territory.get(key);var national: Variant=baseline.get(key)
   return (fixed==null or fixed.id==city.id) and (owner==null or owner.id==city.id) and (national==null or national.team==city.team)

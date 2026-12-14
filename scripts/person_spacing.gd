@@ -2,12 +2,13 @@ extends RefCounted
 ## Detail-map standing positions. Simulation targets stay at the door or workbench.
 const DISTANCE := 0.78
 var cells := {}
+const EMPTY_BUCKET: Array = []
 
 func available(point: Vector2) -> bool:
 	var cell := Vector2i((point / DISTANCE).floor())
 	for z in range(-1,2):
 		for x in range(-1,2):
-			for other: Vector2 in cells.get(cell+Vector2i(x,z),[]):
+			for other: Vector2 in cells.get(cell+Vector2i(x,z),EMPTY_BUCKET):
 				if point.distance_squared_to(other) < DISTANCE*DISTANCE: return false
 	return true
 

@@ -73,6 +73,13 @@ static func refresh(site: Dictionary, life: Dictionary, now: float, base_routine
 		if not events.has(old[id].act):
 			var stop := minf(now, float(old[id].end))
 			if now < stop + RETURN_LIMIT: returns[id] = {"start": stop, "end": stop + RETURN_LIMIT, "index": int(old[id].index)}
+	# A closed or unstaffed venue cannot recruit anybody. Return trips above
+	# still apply, but there is no need to evaluate every resident's schedule.
+	if events.is_empty():
+		life.erase("cultureStorytellerV1")
+		life.erase("cultureGuestsV1")
+		if not returns.is_empty(): life.cultureReturnV1 = returns
+		return
 	var guests := {}
 	var here_by_id := {}
 	var index_by_id := {}

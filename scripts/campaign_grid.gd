@@ -54,10 +54,14 @@ static func find_path(grid: Array, start: Vector2i, goal: Vector2i, passable: Ca
 		return null
 	var first := start.y * COLS + start.x
 	var last := goal.y * COLS + goal.x
-	if last >= grid.size() or not passable.call(grid[last], goal):
+	if first >= grid.size() or last >= grid.size() or not passable.call(grid[last], goal):
 		return null
-	var queue: Array[int] = [first]
-	var previous := {first: -1}
+	var queue := PackedInt32Array([first])
+	var previous := PackedInt32Array()
+	previous.resize(mini(grid.size(),COLS*ROWS))
+	# Keep a sentinel for both unvisited cells and the route origin.
+	previous.fill(-2)
+	previous[first] = -1
 	var head := 0
 	while head < queue.size():
 		var key: int = queue[head]
@@ -75,7 +79,7 @@ static func find_path(grid: Array, start: Vector2i, goal: Vector2i, passable: Ca
 			if next.x < 0 or next.x >= COLS or next.y < 0 or next.y >= ROWS:
 				continue
 			var index: int = next.y * COLS + next.x
-			if previous.has(index) or index >= grid.size() or not passable.call(grid[index], next):
+			if index >= previous.size() or previous[index] != -2 or not passable.call(grid[index], next):
 				continue
 			previous[index] = key
 			queue.append(index)

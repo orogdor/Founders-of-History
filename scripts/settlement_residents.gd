@@ -143,11 +143,18 @@ static func prepare(site: Dictionary, now: float, age:=0) -> Dictionary:
 						var entry:=Navigation.door(b);destination=[roundi(entry.x),roundi(entry.z)];break
 				work_sites.append({"point":destination,"amount":builders,"kind":"builder"});work_total+=builders
 		var count:=mini(population(site),roundi(work_total));var job_kinds:=[]
+		# The target ranks increase and all workplace weights are positive.
+		# Walk the same cumulative sums once rather than restarting per person.
+		var workplace_index:=0
+		var cumulative:=0.0
 		for i in count:
-			var target:=(float(i)+.5)*work_total/maxi(1,count);var cumulative:=0.
-			for workplace:Dictionary in work_sites:
-				cumulative+=float(workplace.amount)
-				if cumulative>=target:jobs.append(workplace.point);job_kinds.append(workplace.kind);break
+			var target:=(float(i)+.5)*work_total/maxi(1,count)
+			while workplace_index<work_sites.size() and cumulative<target:
+				cumulative+=float(work_sites[workplace_index].amount)
+				workplace_index+=1
+			if workplace_index>0 and cumulative>=target:
+				var workplace:Dictionary=work_sites[workplace_index-1]
+				jobs.append(workplace.point);job_kinds.append(workplace.kind)
 		life.homes = homes if not homes.is_empty() else [square]
 		life.familyHomes=family_homes
 		life.unitLimits=unit_limits

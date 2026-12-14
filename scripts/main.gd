@@ -798,7 +798,7 @@ func build_marker() -> void:
 
 func refresh_visibility() -> void:
 	var previous_revision:=int(game.get("visionRevision",0))
-	refresh_city_territory()
+	refresh_city_territory(false)
 	for army in game.get("armies",[]):Campaign.reveal(game,int(army.team),int(army.c),int(army.r),2)
 	for person in game.get("settlers",[]):
 		if person.get("embarked")==null:Campaign.reveal(game,int(person.team),int(person.c),int(person.r),2)
@@ -806,7 +806,7 @@ func refresh_visibility() -> void:
 		if float(ship.get("hp",0))>0:Campaign.reveal(game,int(ship.team),int(ship.c),int(ship.r),2)
 	if int(game.get("visionRevision",0))!=previous_revision:refresh_fog()
 
-func refresh_city_territory() -> void:
+func refresh_city_territory(refresh_fog_after:=true) -> void:
 	var parts: Array[String]=[]
 	for city in game.cities:
 		var realm: Dictionary=city.economy.realms[city.team]
@@ -817,8 +817,10 @@ func refresh_city_territory() -> void:
 			for building in district.get("economy",{}).get("buildings",[]):
 				if not building.get("virtual",false) and float(building.get("hp",0))>0:developed.append(str(key));break
 		developed.sort()
-		parts.append("%s:%s:%s:%s:%s:%s:%s" % [city.id,city.team,city.c,city.r,city.radius,realm.pop,",".join(developed)])
-	var county_stamp:=str(game.get("seed",0))+"|"+"|".join(parts)
+		parts.append("%s:%s:%s:%s:%s:%s" % [city.id,city.team,city.c,city.r,city.radius,",".join(developed)])
+	var allocation_order:=PackedStringArray()
+	for city:Dictionary in CityTerritory.allocation_order(game.cities):allocation_order.append(str(int(city.id)))
+	var county_stamp:=str(game.get("seed",0))+"|"+"|".join(parts)+"|order:"+",".join(allocation_order)
 	parts.clear()
 	var villages: Array = []
 	for landmark in game.get("landmarks",[]):
@@ -851,7 +853,7 @@ func refresh_city_territory() -> void:
 		var coords:=str(key).split(":")
 		Campaign.reveal(game,int(city.team),int(coords[0]),int(coords[1]),0)
 	for city in game.cities:Campaign.reveal(game,int(city.team),int(city.c),int(city.r),maxi(2,int(city.radius)))
-	if int(game.get("visionRevision",0))!=previous_revision:refresh_fog()
+	if refresh_fog_after and int(game.get("visionRevision",0))!=previous_revision:refresh_fog()
 
 func clear_territory_layers() -> void:
 	territory_visual_stamp=""
@@ -5463,26 +5465,44 @@ func is_coast(c: int,r: int) -> bool:
 		if x>=0 and x<Grid.COLS and z>=0 and z<Grid.ROWS and not grid[z*Grid.COLS+x].land:return true
 	return false
 
+var city_cell_cache_frame:=-1
+var city_cell_cache:Dictionary={}
+
 func city_cell_data(city: Dictionary) -> Dictionary:
 	var c: int=city.c;var r: int=city.r
-	var cell: Dictionary=grid[r*Grid.COLS+c]
+	var index:=r*Grid.COLS+c
+	var cell: Dictionary=grid[index]
 	if not cell.land or cell.get("webGeneratedV331",false):return cell
-	var biome:=visual_biome(r*Grid.COLS+c)
-	var n:=Geography.noise(c+181,r+43,int(game.seed))
+	var frame:=Engine.get_process_frames()
+	if frame!=city_cell_cache_frame:
+		city_cell_cache.clear()
+		city_cell_cache_frame=frame
+	var biome:=visual_biome(index)
+	var seed_value:=int(game.seed)
+	var version:=int(game.get("geographyVersion",7))
 	var start:=false
 	for p in starts:
 		if int(p.c)==c and int(p.r)==r:start=true;break
-	var basic_forest: bool = str(cell.get("biome",""))=="forest" if cell.get("legacyBiomeV250",false) else not cell.mountain and (Geography.noise(c+40,r+60,int(game.seed))>0.55 if int(game.get("geographyVersion",7))<7 else moisture[r*Grid.COLS+c]+(Geography.noise(c+40,r+60,int(game.seed))-0.5)*0.12>0.66)
-	cell.biome="hills" if cell.mountain else "forest" if basic_forest else "plains"
-	var wood:=basic_forest or n>0.35 or start if int(game.get("geographyVersion",7))<7 else biome in ["forest","jungle","taiga","lush_river","grassland"] or (biome=="steppe" and n>0.35) or start
-	var stone: bool = cell.h>16 or n<0.3 or start
+	var legacy_biome:=str(cell.get("biome","")) if cell.get("legacyBiomeV250",false) else ""
 	if not cell.has("detailCoastPort"):
 		cell.detailCoastPort=DetailTerrainScript.tile_has_coast(grid,c,r)
-	var water: bool = start or cell.detailCoastPort or cell.get("river",false) or Geography.noise(c+19,r+29,int(game.seed))>0.58
-	var game_resource:=start or (wood and Geography.noise(c+731,r+85,int(game.seed))>0.28)
-	var ore: bool=cell.h>16 and Geography.noise(c,r+883,int(game.seed))>0.35
-	var base_deposits={"wood":wood,"stone":stone,"water":water,"game":game_resource,"grain":not cell.mountain and not basic_forest and n>0.24,"ore":ore,"oil":not cell.mountain and Geography.noise(c+615,r+399,int(game.seed))>0.76,"clay":start or (water and Geography.noise(c+240,r+340,int(game.seed))>0.28),"copper":start or (ore and Geography.noise(c+370,r+470,int(game.seed))>0.38),"tin":start or (ore and Geography.noise(c+390,r+490,int(game.seed))>0.52),"fish":cell.get("river",false)}
-	for kind in base_deposits:cell.deposits[kind]=base_deposits[kind]
+	var stamp:=[seed_value,version,start,legacy_biome,cell.get("legacyBiomeV250",false),cell.mountain,cell.h,cell.get("river",false),cell.detailCoastPort,moisture[index],biome]
+	var cached:Array=city_cell_cache.get(index,[])
+	if not cached.is_empty() and cached[0]==stamp:
+		cell.biome=cached[1]
+		cell.deposits.merge(cached[2],true)
+		return cell
+	var n:=Geography.noise(c+181,r+43,seed_value)
+	var basic_forest: bool = legacy_biome=="forest" if cell.get("legacyBiomeV250",false) else not cell.mountain and (Geography.noise(c+40,r+60,seed_value)>0.55 if version<7 else moisture[index]+(Geography.noise(c+40,r+60,seed_value)-0.5)*0.12>0.66)
+	cell.biome="hills" if cell.mountain else "forest" if basic_forest else "plains"
+	var wood:=basic_forest or n>0.35 or start if version<7 else biome in ["forest","jungle","taiga","lush_river","grassland"] or (biome=="steppe" and n>0.35) or start
+	var stone: bool = cell.h>16 or n<0.3 or start
+	var water: bool = start or cell.detailCoastPort or cell.get("river",false) or Geography.noise(c+19,r+29,seed_value)>0.58
+	var game_resource:=start or (wood and Geography.noise(c+731,r+85,seed_value)>0.28)
+	var ore: bool=cell.h>16 and Geography.noise(c,r+883,seed_value)>0.35
+	var base_deposits={"wood":wood,"stone":stone,"water":water,"game":game_resource,"grain":not cell.mountain and not basic_forest and n>0.24,"ore":ore,"oil":not cell.mountain and Geography.noise(c+615,r+399,seed_value)>0.76,"clay":start or (water and Geography.noise(c+240,r+340,seed_value)>0.28),"copper":start or (ore and Geography.noise(c+370,r+470,seed_value)>0.38),"tin":start or (ore and Geography.noise(c+390,r+490,seed_value)>0.52),"fish":cell.get("river",false)}
+	city_cell_cache[index]=[stamp,cell.biome,base_deposits]
+	cell.deposits.merge(base_deposits,true)
 	return cell
 
 func city_navigation_bounds(city: Dictionary) -> Rect2i:
@@ -7782,7 +7802,18 @@ func ai_defense_terrain(city: Dictionary,x: float,z: float,cache: Dictionary) ->
 	var lx:=x-dc*225.0;var lz:=z-dr*195.0
 	var coarse_height:=DetailTerrainScript.detail_height(data.heights,lx,lz)
 	var visible_height:=DetailTerrainScript.visual_sample(data.visual,lx,lz).z
-	var height:=DetailTerrainScript.visual_rendered_height(data.heights,data.visual,lx,lz)
+	var height:float
+	if data.has("renderedGrid"):
+		height=DetailTerrainScript.rendered_height_on_grid(data.renderedGrid,lx,lz)
+	else:
+		# Calls sharing a short-lived terrain survey also share triangle corners.
+		# Once the survey is busy enough, reuse the exact rendered mesh heights.
+		var queries:=int(data.get("renderedQueries",0))+1
+		data.renderedQueries=queries
+		if queries>=96 and data.visual.size()==17*17:
+			data.renderedGrid=DetailTerrainScript.rendered_height_grid(data.visual)
+			height=DetailTerrainScript.rendered_height_on_grid(data.renderedGrid,lx,lz)
+		else:height=DetailTerrainScript.visual_rendered_height(data.heights,data.visual,lx,lz)
 	var point:=Grid.center(c,r)+Vector2(lx/4.5,lz/3.9)
 	var kind:="mountain" if data.cell.get("mountain",false) else "water" if coarse_height<=0.2 or visible_height<=0.05 else "cliff" if cliff_ground.blocks(point) else "river" if data.river!=null and not data.river.passable(lx,lz) else ""
 	return {"passable":data.owned and kind.is_empty(),"kind":kind,"height":height}

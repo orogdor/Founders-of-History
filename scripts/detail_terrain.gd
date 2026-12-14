@@ -157,6 +157,30 @@ static func visual_rendered_height(heights: Array,values: PackedVector4Array,x: 
 	var a:=visual_sample(values,x0,z0).z;var b:=visual_sample(values,x1,z0).z;var c:=visual_sample(values,x0,z1).z;var d:=visual_sample(values,x1,z1).z
 	return a+u*(b-a)+v*(c-a) if u+v<=1.0 else d+(1-u)*(c-d)+(1-v)*(b-d)
 
+
+static func rendered_height_grid(values: PackedVector4Array) -> PackedFloat32Array:
+	var samples:=PackedFloat32Array()
+	var size:=MESH_DIVISIONS+1
+	samples.resize(size*size)
+	for j in size:
+		var z:=-97.5+float(j)*195.0/MESH_DIVISIONS
+		for i in size:
+			var x:=-112.5+float(i)*225.0/MESH_DIVISIONS
+			samples[j*size+i]=visual_sample(values,x,z).z
+	return samples
+
+static func rendered_height_on_grid(samples: PackedFloat32Array,x: float,z: float) -> float:
+	var fx:=clampf((x/225.0+0.5)*MESH_DIVISIONS,0,MESH_DIVISIONS);var fz:=clampf((z/195.0+0.5)*MESH_DIVISIONS,0,MESH_DIVISIONS)
+	var i:=mini(MESH_DIVISIONS-1,floori(fx));var j:=mini(MESH_DIVISIONS-1,floori(fz));var u:=fx-i;var v:=fz-j
+	var size:=MESH_DIVISIONS+1
+	var index:=j*size+i
+	var b:=samples[index+1];var c:=samples[index+size]
+	if u+v<=1.0:
+		var a:=samples[index]
+		return a+u*(b-a)+v*(c-a)
+	var d:=samples[index+size+1]
+	return d+(1-u)*(c-d)+(1-v)*(b-d)
+
 # Sample only when building a visible detail mesh. The seed and projection
 # are exactly the ones used by forest_scatter on the same atlas terrain.
 static func stand_field(c:int,r:int,seed:int)->PackedFloat32Array:

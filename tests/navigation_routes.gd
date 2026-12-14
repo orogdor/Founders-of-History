@@ -37,9 +37,12 @@ func _initialize() -> void:
 		fail("Residents must take the same passable gap")
 		return
 	var blocked := Navigation.new(0, 0, 6, 6, func(x, _z):return x != 1)
-	blocked.label_access_components()
+	# First query after terrain/wall changes has not built component labels.
 	if blocked.route({"x":0, "z":0}, {"x":2, "z":0}, false) != null:
 		fail("Disconnected components produced a route")
+		return
+	if blocked.access_components.size() != blocked.mask.size():
+		fail("Cold disconnected query must reject by component before A*")
 		return
 	var road := Navigation.new(0, 0, 13, 3, func(_x, _z):return true)
 	for x in range(1, 12):

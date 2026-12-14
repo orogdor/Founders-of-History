@@ -29,6 +29,7 @@ var visual_heights:=PackedVector4Array()
 var river_segments: Array=[]
 var wetland_footprints:Array=[]
 var road_segments: Array=[]
+var road_index:Dictionary={}
 var local_trail_index: Dictionary={}
 const TRAIL_BUCKET:=8.0
 var biome: String="grassland"
@@ -227,7 +228,7 @@ func add_job(name: String,amount: float,variant: int=0,landmark:=false) -> void:
 		if not landmark and not (fraction>=.50 and name in ["driftwood","log"]):node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		Batches.ranges(node,name,Ecology.TILE_SIZE.length()*.5)
 		add_child(node)
-	jobs.append({"name":name,"target":target,"count":0,"tries":0,"variant":variant,"salt":posmod(hash(label),65521),"multi":multi,"batches":batches,"points":[],"transforms":[],"radii":[]})
+	jobs.append({"name":name,"target":target,"count":0,"tries":0,"variant":variant,"salt":posmod(hash(label),65521),"multi":multi,"batches":batches,"points":[],"transforms":[],"radii":[],"hidden":PackedByteArray()})
 
 
 func _process(_delta: float) -> void:
@@ -333,7 +334,7 @@ func _process(_delta: float) -> void:
 		if job.batches!=null:job.batches.append(transform,color)
 		else:
 			var multi:MultiMesh=job.multi;multi.set_instance_transform(n,transform);multi.set_instance_color(n,color);multi.visible_instance_count=n+1
-		job.points.append(point);job.transforms.append(transform);job.radii.append(radius);job.count=n+1
+		job.points.append(point);job.transforms.append(transform);job.radii.append(radius);job.hidden.append(0);job.count=n+1
 
 func chance(name: String,x: float,z: float,meadow: float,variant: int) -> float:
 	if woods and name in ["shrub","fern","tall"]:
@@ -421,17 +422,22 @@ func blocked(point: Vector2,padding:=0.0) -> bool:
 # This test is also used for the crown width of decorative trees. The
 # plot/water blockers have their own narrower foliage tolerances.
 func on_road(point:Vector2,padding:=0.)->bool:
-	for segment:Array in road_segments:
-		var a:Vector2=segment[0];var end:Vector2=segment[1];var radius:=float(segment[2])+padding
-		if point.x<minf(a.x,end.x)-radius or point.x>maxf(a.x,end.x)+radius or point.y<minf(a.y,end.y)-radius or point.y>maxf(a.y,end.y)+radius:continue
-		var line:=end-a
-		var t:=clampf((point-a).dot(line)/maxf(0.0001,line.length_squared()),0.,1.)
-		if point.distance_squared_to(a+line*t)<radius*radius:return true
+	# A broad crown can intersect several buckets; the exact radius and
+	# segment-distance predicate remain the authority for clearance.
+	for z in range(floori((point.y-padding)/TRAIL_BUCKET),floori((point.y+padding)/TRAIL_BUCKET)+1):
+		for x in range(floori((point.x-padding)/TRAIL_BUCKET),floori((point.x+padding)/TRAIL_BUCKET)+1):
+			for segment:Array in road_index.get(Vector2i(x,z),[]):
+				var a:Vector2=segment[0];var end:Vector2=segment[1];var radius:=float(segment[2])+padding
+				if point.x<minf(a.x,end.x)-radius or point.x>maxf(a.x,end.x)+radius or point.y<minf(a.y,end.y)-radius or point.y>maxf(a.y,end.y)+radius:continue
+				var line:=end-a
+				var t:=clampf((point-a).dot(line)/maxf(0.0001,line.length_squared()),0.,1.)
+				if point.distance_squared_to(a+line*t)<radius*radius:return true
 	return false
 
 func set_roads(segments: Array) -> void:
 	if road_segments==segments:return
 	road_segments=segments
+	road_index=index_segments(segments)
 	refresh_visibility()
 	clearance_changed.emit()
 
@@ -439,16 +445,38 @@ func set_local_trails(segments:Array)->void:
 	var stamp:=hash(segments)
 	if trail_layout_stamp==stamp:return
 	trail_layout_stamp=stamp
-	local_trail_index.clear()
+	var next_index:=index_segments(segments)
+	var dirty:Dictionary={}
+	for key:Vector2i in local_trail_index:
+		if local_trail_index[key]!=next_index.get(key,[]):dirty[key]=true
+	for key:Vector2i in next_index:
+		if not local_trail_index.has(key):dirty[key]=true
+	local_trail_index=next_index
+	if not dirty.is_empty():
+		for job:Dictionary in jobs:
+			for i in job.points.size():
+				var point:Vector2=job.points[i]
+				var padding:float=job.radii[i]
+				if touches_trail_buckets(point,padding,dirty):show_instance(job,i,blocked(point,padding))
+	clearance_changed.emit()
+
+static func index_segments(segments:Array)->Dictionary:
+	var index:Dictionary={}
 	for segment:Array in segments:
 		var a:Vector2=segment[0];var b:Vector2=segment[1];var radius:=float(segment[2])
 		for z in range(floori((minf(a.y,b.y)-radius)/TRAIL_BUCKET),floori((maxf(a.y,b.y)+radius)/TRAIL_BUCKET)+1):
 			for x in range(floori((minf(a.x,b.x)-radius)/TRAIL_BUCKET),floori((maxf(a.x,b.x)+radius)/TRAIL_BUCKET)+1):
 				var key:=Vector2i(x,z)
-				if not local_trail_index.has(key):local_trail_index[key]=[]
-				local_trail_index[key].append(segment)
-	refresh_visibility()
-	clearance_changed.emit()
+				if not index.has(key):index[key]=[]
+				index[key].append(segment)
+	return index
+
+static func touches_trail_buckets(point:Vector2,padding:float,buckets:Dictionary)->bool:
+	for z in range(floori((point.y-padding)/TRAIL_BUCKET),floori((point.y+padding)/TRAIL_BUCKET)+1):
+		for x in range(floori((point.x-padding)/TRAIL_BUCKET),floori((point.x+padding)/TRAIL_BUCKET)+1):
+			if buckets.has(Vector2i(x,z)):return true
+	return false
+
 
 func on_local_trail(point:Vector2,padding:=0.)->bool:
 	# A town may have thousands of one-metre trail segments. Query nearby
@@ -467,6 +495,9 @@ func set_areas(areas: Array) -> void:
 	clearance_changed.emit()
 
 func show_instance(job:Dictionary,i:int,hidden:bool)->void:
+	var hidden_value:=int(hidden)
+	if int(job.hidden[i])==hidden_value:return
+	job.hidden[i]=hidden_value
 	var transform:Transform3D=job.transforms[i]
 	if job.batches!=null:job.batches.set_instance(i,transform,hidden)
 	else:

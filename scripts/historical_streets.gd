@@ -262,6 +262,10 @@ static func clip_crossing_lanes(lot:Dictionary,door:Vector2,own:Dictionary,lanes
 		for i in range(1,points.size()):
 			var start:Vector2=points[i-1]
 			var end:Vector2=points[i]
+			# The exact road polygon stays within two metres of its segment.
+			# Use a conservative broad phase before allocating that polygon.
+			if maxf(start.x,end.x)+2.01<title_box.position.x or minf(start.x,end.x)-2.01>title_box.end.x:continue
+			if maxf(start.y,end.y)+2.01<title_box.position.y or minf(start.y,end.y)-2.01>title_box.end.y:continue
 			if start.distance_squared_to(end)<.01:continue
 			var side:=start.direction_to(end).orthogonal()*2.
 			var street:=PackedVector2Array([start+side,end+side,end-side,start-side])

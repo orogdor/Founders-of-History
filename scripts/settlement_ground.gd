@@ -19,6 +19,7 @@ static func draw(parent: Node3D, view: Node3D, nav: LocalNavigation, road_cells:
 	var tall: Array[Transform3D]=[]
 	var brush: Array[Transform3D]=[]
 	var footpaths: Array=[]
+	var road_order:=roads_in_grid_order(road_cells,nav)
 	for frontage: Dictionary in view.street_frontages:
 		var at: Vector2=frontage.point
 		var size: float=APRONS.get(frontage.kind,0.0)
@@ -39,7 +40,7 @@ static func draw(parent: Node3D, view: Node3D, nav: LocalNavigation, road_cells:
 					break
 			if start==at:
 				continue
-		var target:=connection(nav,start,road_cells,field_plots)
+		var target:=connection(nav,start,road_cells,field_plots,Vector2.ZERO,road_order)
 		if target!=start:
 			var width:=0.43
 			var across:=(target-start).normalized().orthogonal()*width
@@ -154,24 +155,44 @@ static func in_field(at: Vector2,fields: Array) -> bool:
 			return true
 	return false
 
-static func connection(nav: LocalNavigation,at: Vector2,roads: Dictionary,fields: Array,preview_front:=Vector2.ZERO) -> Vector2:
+# Most new settlements have far fewer visible road cells than the 23×23
+# search window. Build their row-major coordinates once per redraw.
+static func roads_in_grid_order(roads:Dictionary,nav:LocalNavigation)->Array[Vector2i]:
+	var order:Array[Vector2i]=[]
+	if roads.size()>=529:return order
+	var indices:=roads.keys()
+	indices.sort()
+	for i:int in indices:
+		if i<0 or i>=nav.mask.size():continue
+		order.append(Vector2i(i%nav.width+nav.min_x,floori(float(i)/nav.width)+nav.min_z))
+	return order
+
+static func connection(nav: LocalNavigation,at: Vector2,roads: Dictionary,fields: Array,preview_front:=Vector2.ZERO,road_order:Array[Vector2i]=[]) -> Vector2:
 	# A missing street is a grass verge. Look for an existing, visible path
 	# within a few metres and never cross a wall, a field or a water gap.
 	var sorted: Array[Vector3]=[]
 	var cell:=Vector2i(at.round())
-	for z in range(cell.y-11,cell.y+12):
-		for x in range(cell.x-11,cell.x+12):
-			var index:=nav.index(x,z)
-			if preview_front!=Vector2.ZERO:
-				if index<0 or nav.mask[index]==0 or nav.road_strength(index)<4.:continue
-				if (Vector2(x,z)-at).dot(preview_front)<-.35:continue
-			elif not roads.has(index):
-				continue
-			var distance:=Vector2(x,z).distance_squared_to(at)
-			if distance<1.10:
-				return at
-			if distance<=121.0:
-				sorted.append(Vector3(x,z,distance))
+	if preview_front==Vector2.ZERO and roads.is_empty():return at
+	if preview_front==Vector2.ZERO and not road_order.is_empty():
+		for candidate:Vector2i in road_order:
+			if absi(candidate.x-cell.x)>11 or absi(candidate.y-cell.y)>11:continue
+			var distance:=Vector2(candidate).distance_squared_to(at)
+			if distance<1.10:return at
+			if distance<=121.0:sorted.append(Vector3(candidate.x,candidate.y,distance))
+	else:
+		for z in range(cell.y-11,cell.y+12):
+			for x in range(cell.x-11,cell.x+12):
+				var index:=nav.index(x,z)
+				if preview_front!=Vector2.ZERO:
+					if index<0 or nav.mask[index]==0 or nav.road_strength(index)<4.:continue
+					if (Vector2(x,z)-at).dot(preview_front)<-.35:continue
+				elif not roads.has(index):
+					continue
+				var distance:=Vector2(x,z).distance_squared_to(at)
+				if distance<1.10:
+					return at
+				if distance<=121.0:
+					sorted.append(Vector3(x,z,distance))
 	sorted.sort_custom(func(a: Vector3,b: Vector3):return a.z<b.z)
 	for p: Vector3 in sorted:
 		var target:=Vector2(p.x,p.y)
