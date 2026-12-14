@@ -71,7 +71,16 @@ jobs:
             current=$(jq -er '.revision' "$channel_file")
           fi
 
-          build=$(gh run list --workflow godot-build.yml --branch main --status success --limit 1 --json databaseId,number,headSha --jq '.[0]')
+          # GitHub's status filter can omit a just-completed successful build.
+          # The workflow_run trigger is already limited to successful main builds.
+          # Include it even when the run list has not caught up yet.
+          runs=$(gh run list --workflow godot-build.yml --branch main --limit 50 --json databaseId,number,headSha,conclusion)
+          build=$(jq -e --argjson runs "$runs" '
+            [.workflow_run | select(.conclusion == "success" and .head_branch == "main")
+              | {databaseId: .id, number: .run_number, headSha: .head_sha}]
+            + [$runs[] | select(.conclusion == "success")]
+            | max_by(.number)
+          ' "$GITHUB_EVENT_PATH")
           run_id=$(jq -er '.databaseId' <<< "$build")
           revision=$(jq -er '.number' <<< "$build")
           source=$(jq -er '.headSha' <<< "$build")
