@@ -18,6 +18,7 @@ var last_change: float=-1
 var last_full:=0.0
 var last_age:=-1
 var last_frontage:=-1
+var visible_trails:=PackedInt64Array()
 var paved_layout:=PackedInt32Array()
 var paved_surface: MeshInstance3D
 var paved_age:=-1
@@ -96,7 +97,9 @@ func _process(delta: float) -> void:
 	var age:=local_age()
 	var frontage:=int(host.detail_root.get_meta("street_frontage_revision",0))
 	if changed==last_change and age==last_age and frontage==last_frontage and last_full<10:return
-	last_change=changed;last_full=0;last_age=age;last_frontage=frontage;rebuild(nav,age)
+	var can_reuse:=last_change>=0 and last_age==age and last_frontage==frontage and last_full<10.
+	last_change=changed;last_age=age;last_frontage=frontage
+	rebuild(nav,age,null,can_reuse)
 
 static func level(value: float) -> int:
 	return 4 if value>=64 else 3 if value>=30 else 2 if value>=13 else 1 if value>=4 else 0
@@ -108,10 +111,8 @@ func local_age() -> int:
 	if not village.is_empty():return Discoveries.village_age(host.game,village)
 	return 0
 
-func rebuild(nav: RefCounted, age := 0, view: Node = null) -> void:
+func rebuild(nav: RefCounted, age := 0, view: Node = null, can_reuse := false) -> void:
 	if view==null:view=host.detail_root
-	for child in get_children():
-		if child!=paved_surface:child.queue_free()
 	var offset := Vector2(center) * Vector2(225, 195)
 	var height_at: Callable = view.display_height
 	var variant := PeriodPath.variant_at(center)
@@ -124,6 +125,22 @@ func rebuild(nav: RefCounted, age := 0, view: Node = null) -> void:
 		var rank := level(strength)
 		if rank > 0:
 			spots.append({"index": index, "strength": strength, "rank": rank, "pos": nav.point(index)})
+	# Passing workers change raw heat continually, but paths and widths
+	# depend on occupied cells and ranks. Do not tear down unchanged
+	# meshes and rescan every plant just because heat sorting changed.
+	# Above the cap, raw strength selects the visible subset; keep a full
+	# rebuild there, on explicit calls and at the regular ten-second check.
+	if spots.size()<=4096 and is_instance_valid(host) and view==host.detail_root:
+		var layout:=PackedInt64Array([nav.get_instance_id(),nav.revision,view.get_instance_id(),center.x,center.y,
+			int(host.game.get("terrainRevision",0)),int(host.game.get("crossingRevision",0))])
+		for spot:Dictionary in spots:layout.append((int(spot.index)<<3)|int(spot.rank))
+		if can_reuse and layout==visible_trails:return
+		visible_trails=layout
+	else:
+		visible_trails.clear()
+	last_full=0.
+	for child in get_children():
+		if child!=paved_surface:child.queue_free()
 	spots.sort_custom(func(a, b): return a.strength > b.strength)
 	if spots.size() > 4096:
 		spots.resize(4096)

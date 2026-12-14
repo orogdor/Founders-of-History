@@ -100,6 +100,46 @@ func run()->void:
 	trails._process(.01)
 	check(trails.get_child_count()>0 and trails.last_change>=0,"Saved streets render on the first frame even while inspecting a paused city")
 	check(not cover.local_trail_index.is_empty(),"Rendered local streets immediately clear grass through the spatial index")
+	# Vary the actual heat order without changing a street's visible width.
+	var live_trails:=Trails.new();live_trails.host=host;live_trails.center=trails.center;view.add_child(live_trails)
+	var active:=Nav.new(-8,-8,17,17,func(_x,_z):return true)
+	active.bind_world({"trailChanges":1.})
+	var first:=str(active.index(0.,0.));var second:=str(active.index(1.,0.))
+	active.heat[first]=5.;active.heat[second]=6.
+	host.city_runtimes["7"].nav=active
+	live_trails._process(2.01)
+	var live:=live_trails.get_child(-1) as MeshInstance3D
+	var mesh:=live.mesh
+	var path_stamp:=cover.trail_layout_stamp
+	active.heat[first]=9.;active.trail_world.trailChanges+=4.
+	live_trails._process(2.01)
+	check(not live.is_queued_for_deletion() and live.mesh==mesh and cover.trail_layout_stamp==path_stamp,"Traffic within a rank retains the visible trail and vegetation")
+	active.heat[first]=14.;active.heat[second]=15.;active.trail_world.trailChanges+=14.
+	live_trails._process(2.01)
+	check(live.is_queued_for_deletion() and cover.trail_layout_stamp!=path_stamp,"Widening a trail rebuilds both mesh and ground clearance")
+	live=live_trails.get_child(-1) as MeshInstance3D
+	host.game.terrainRevision=1;active.trail_world.trailChanges+=.1
+	live_trails._process(2.01)
+	check(live.is_queued_for_deletion(),"Terrain change resamples the road surface")
+	active.mask[int(first)]=0;active.revision+=1;active.trail_world.trailChanges+=.1
+	live_trails._process(2.01)
+	check(cover.local_trail_index.is_empty(),"Blocking a cell removes the old segment")
+	active.mask[int(first)]=1;active.revision+=1
+	active.heat[first]=4.04;active.heat[second]=4.04;active.trail_world.trailChanges+=1.
+	live_trails._process(2.01)
+	check(not cover.local_trail_index.is_empty(),"Reopening restores a visible path")
+	active.trail_time=11.
+	live_trails._process(10.01)
+	check(cover.local_trail_index.is_empty() and active.road_strength(int(first))<4.,"Unused trails decay even with no new traffic")
+	active.heat[first]=80.;active.heat[second]=80.;active.trail_world.trailChanges+=1.
+	live_trails._process(2.01)
+	check(is_instance_valid(live_trails.paved_surface),"A high-rank street gains its era paving")
+	host.game.ages[1]=0
+	live_trails._process(2.01)
+	check(live_trails.paved_surface==null,"Changing era invalidates paving even without new traffic")
+	host.game.ages[1]=2
+	host.city_runtimes["7"].nav=nav
+	live_trails.free()
 	var paved_spots: Array=[]
 	var paved_links: Array=[]
 	var junction_nav:=Nav.new(-50,-45,101,91,func(_x,_z):return true)
