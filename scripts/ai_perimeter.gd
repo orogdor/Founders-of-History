@@ -379,6 +379,9 @@ static func adopt_road_gates(plan:Dictionary,buildings:Array,integrity:Dictionar
 	return changed
 
 static func status(plan:Dictionary,buildings:Array,feature:Callable=Callable())->Dictionary:
+	return status_with_geometry(plan,buildings,feature,breach(plan,buildings,feature))
+
+static func status_with_geometry(plan:Dictionary,buildings:Array,feature:Callable,has_breach:bool)->Dictionary:
 	var missing:=0;var pending:=0;var total:=0;var natural_samples:=0;var natural_gaps:=0
 	for slot:Dictionary in plan.get("slots",[]):
 		if slot.type in Profile.TOWERS:continue
@@ -392,7 +395,7 @@ static func status(plan:Dictionary,buildings:Array,feature:Callable=Callable())-
 			for j in count:
 				natural_samples+=1;var p:=a.lerp(b,float(j)/count)
 				if feature.is_valid() and str(feature.call(p.x,p.y)) not in NATURAL_BARRIERS:natural_gaps+=1
-	var geometry_gaps:=1 if breach(plan,buildings,feature) else 0
+	var geometry_gaps:=1 if has_breach else 0
 	return {"closed":total>0 and missing==0 and pending==0 and natural_gaps==0 and geometry_gaps==0,"missing":missing,"pending":pending,"sections":total,"natural_samples":natural_samples,"natural_gaps":natural_gaps,"geometry_gaps":geometry_gaps}
 
 # Test the built geometry itself: an attacker with the gates shut must not
@@ -428,3 +431,84 @@ static func breach(plan:Dictionary,buildings:Array,feature:Callable)->bool:
 			if feature.is_valid() and str(feature.call(float(next%w+low.x),float(floori(float(next)/w)+low.y))) in NATURAL_BARRIERS:continue
 			queue.append(next)
 	return false
+
+
+# Same raster and 4-neighbour reachability as breach(), retained between
+# frames. The caller validates the immutable plan/physical inputs and
+# re-supplies the current same-revision terrain callback on each advance.
+static func begin_breach_survey(plan:Dictionary,buildings:Array)->BreachSurvey:
+	var job:=BreachSurvey.new()
+	job.begin(plan,buildings,at)
+	return job
+
+class BreachSurvey extends RefCounted:
+	var width:=0
+	var depth:=0
+	var low:=Vector2i.ZERO
+	var origin:=0
+	var forts:Array=[]
+	var blocked:=PackedByteArray()
+	var seen:=PackedByteArray()
+	var queue:=PackedInt32Array()
+	var cursor:=0
+	var mask_index:=0
+	var paint:Rect2i
+	var point:=Vector2i.ZERO
+	var done:=false
+	var has_breach:=true
+	var contains_wall:Callable
+
+	func begin(plan:Dictionary,buildings:Array,shape_contains:Callable)->void:
+		contains_wall=shape_contains
+		var polygon:Array=plan.get("outlineV176",[])
+		if polygon.size()<3:done=true;return
+		var bounds:=Rect2(Terrain.point(polygon[0]),Vector2.ZERO)
+		var center:=Vector2.ZERO
+		for p:Dictionary in polygon:bounds=bounds.expand(Terrain.point(p));center+=Terrain.point(p)
+		center/=polygon.size()
+		for b:Dictionary in buildings:
+			if b.type=="hall" and not b.get("virtual",false):center=Vector2(b.x,b.z);break
+		bounds=bounds.grow(12.)
+		low=Vector2i(bounds.position.floor())
+		width=ceili(bounds.end.x)-low.x+1;depth=ceili(bounds.end.y)-low.y+1
+		if width*depth>250000:done=true;return
+		var at_center:=Vector2i(center.round())-low
+		if at_center.x<0 or at_center.y<0 or at_center.x>=width or at_center.y>=depth:done=true;return
+		origin=at_center.y*width+at_center.x
+		blocked.resize(width*depth);seen.resize(width*depth)
+		for b:Dictionary in buildings:
+			if b.type in Profile.TYPES and b.get("ready",false) and float(b.get("hp",0))>0:forts.append([b])
+		queue.append(origin);seen[origin]=1
+
+	func advance(feature:Callable,limit:=96)->void:
+		if done:return
+		while limit>0 and mask_index<forts.size():
+			var record:Array=forts[mask_index]
+			var b:Dictionary=record[0]
+			if not paint.has_area():
+				var size:Variant=Nav.clearance(b);var radius:=maxf(float(size.rx),float(size.rz))+3.
+				var start:=Vector2i(maxi(0,floori(b.x-radius)-low.x),maxi(0,floori(b.z-radius)-low.y))
+				var end:=Vector2i(mini(width,ceili(b.x+radius)-low.x+1),mini(depth,ceili(b.z+radius)-low.y+1))
+				paint=Rect2i(start,(end-start).max(Vector2i.ZERO))
+				point=start
+				limit-=1
+				if not paint.has_area():mask_index+=1;continue
+			if contains_wall.call(Vector2(point+low),record,true):blocked[point.y*width+point.x]=1
+			point.x+=1
+			if point.x>=paint.end.x:
+				point.x=paint.position.x;point.y+=1
+				if point.y>=paint.end.y:paint=Rect2i();mask_index+=1
+			limit-=1
+		while limit>0 and cursor<queue.size():
+			var key:=queue[cursor];cursor+=1
+			var x:=key%width;var z:=floori(float(key)/width)
+			if x==0 or z==0 or x==width-1 or z==depth-1:done=true;return
+			for direction:Vector2i in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
+				var next:=key+direction.x+direction.y*width
+				if seen[next]!=0 or blocked[next]!=0:continue
+				seen[next]=1
+				if feature.is_valid() and str(feature.call(float(next%width+low.x),float(floori(float(next)/width)+low.y))) in NATURAL_BARRIERS:continue
+				queue.append(next)
+			limit-=1
+		if mask_index==forts.size() and cursor>=queue.size():
+			done=true;has_breach=false

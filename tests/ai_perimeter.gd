@@ -30,6 +30,62 @@ func coast_fixture()->Dictionary:
 	slots.append(gate)
 	return {"plan":{"slots":slots,"outlineV176":boundary,"gates":[gate.duplicate(true)],"gateOpenings":1},"economy":{"buildings":live,"realms":[{"resources":{"wood":91.,"stone":73.,"plank":27.,"gold":19.}}],"cargo":[{"wood":4.}]}}
 
+func staged_breach_regressions()->void:
+	var fixture:=coast_fixture()
+	var plan:Dictionary=fixture.plan
+	var buildings:Array=fixture.economy.buildings
+	var coast=func(_x,z):return "water" if z<=-18. else ""
+	var ford=func(x,z):return "water" if z<=-18. and absf(x)>1.5 else ""
+	for terrain:Callable in [coast,ford,Callable()]:
+		var expected:=P.breach(plan,buildings,terrain)
+		for budget:int in [1,11,96]:
+			var scan:=P.begin_breach_survey(plan,buildings)
+			var steps:=0
+			while not scan.done and steps<8000:
+				scan.advance(terrain,budget)
+				steps+=1
+			check(scan.done and scan.has_breach==expected,"Budgeted breach search matches the exact synchronous result")
+	var state:={"ages":[1],"terrainRevision":1,"crossingRevision":2,"time":120.}
+	var city:={"team":0,"stoneDefensePlanV166":plan,"c":1,"r":1}
+	var job:=Defense.begin_repair_survey(state,city,plan,buildings,func(_city,_kind):return "")
+	state.crossingRevision=3
+	var terrain=func(_city,_x,_z):return {"kind":"","height":0.,"passable":true}
+	check(Defense.advance_repair_survey(state,city,job,Callable(),Callable(),terrain)==-1 and city.stoneDefensePlanV166==plan,"A crossing change invalidates pending work without committing its draft")
+
+func staged_repair_commit_regression()->void:
+	var fixture:=coast_fixture()
+	var live:Array=fixture.economy.buildings
+	var plan:Dictionary=fixture.plan
+	var pristine:=plan.duplicate(true)
+	var oracle:=plan.duplicate(true)
+	var terrain=func(_city,_x,z):return {"kind":"water" if z<=-18. else "","height":0.,"passable":z>-18.}
+	var passable=func(_x,z):return z>-18.
+	var feature=func(_x,z):return "water" if z<=-18. else ""
+	var height=func(_x,_z):return 0.
+	var state:={"ages":[1],"terrainRevision":1,"crossingRevision":2,"time":120.}
+	var city:={"id":1,"team":0,"stoneDefensePlanV166":plan,"c":1,"r":1,"economy":fixture.economy,"districts":{}}
+	var no_site=func(_city,_tile):return null
+	var closed_site=func(_slot):return false
+	oracle.localCurtainRepairs=true
+	P.repair_shore(oracle,live,passable,feature,height,closed_site)
+	P.recover_coast(oracle,live,feature)
+	P.reroute(oracle,live,passable,height,Defense.crosses)
+	var expected:=P.status(oracle,live,feature)
+	var fitted:=false
+	if expected.geometry_gaps>0 and expected.missing>0:
+		fitted=P.fit_gate_flanks(oracle,live,passable,height,closed_site)
+	if fitted or P.adopt_road_gates(oracle,live,expected):expected=P.status(oracle,live,feature)
+	var job:=Defense.begin_repair_survey(state,city,plan,live,func(_city,_kind):return "")
+	var result:=0
+	var steps:=0
+	var premature:=false
+	while result==0 and steps<8000:
+		result=Defense.advance_repair_survey(state,city,job,no_site,Callable(),terrain)
+		if result==0 and city.stoneDefensePlanV166!=pristine:premature=true
+		steps+=1
+	check(result==1 and steps>6 and not premature,"Wall plan is committed only after all budgeted stages")
+	check(city.stoneDefensePlanV166==oracle and city.perimeterIntegrity==expected,"Budgeted repair matches the synchronous outline and integrity")
+
 func coast_regressions()->void:
 	var coast=func(_x,z):return "water" if z<=-18. else ""
 	var ford=func(x,z):return "water" if z<=-18. and absf(x)>1.5 else ""
@@ -135,6 +191,8 @@ func shore_terminal_regressions()->void:
 	check(not P.repair_shore(plan,economy.buildings,dry,feature,flat) and plan==after,"A tagged shoreline terminal is stable across repeated surveys")
 
 func run()->void:
+	staged_breach_regressions()
+	staged_repair_commit_regression()
 	check(load("res://scripts/main.gd").can_instantiate(),"Game compiles")
 	var flat=func(_x,_z):return 1.
 	var dry=func(_x,_z):return true

@@ -12,6 +12,11 @@ const Fisheries=preload("res://scripts/fishery.gd")
 const Bonuses=preload("res://scripts/production_bonuses.gd")
 const FarmingScript=preload("res://scripts/farming.gd")
 const ForestryScript=preload("res://scripts/forestry.gd")
+# Work speed, not batch size: carrying, finite deposits, storage and
+# household consumption stay unchanged.
+const WOOD_WORK_FACTOR:=1.35
+const STONE_WORK_FACTOR:=0.8
+const PRIMARY_FOOD_WORK_FACTOR:=1.12
 var delivery_points: Array[Vector2]=[]
 var farm_sim=FarmingScript.new()
 var worker_navs: Dictionary={}
@@ -135,7 +140,7 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 		var fisher_assigned:=float(fisher.get("assigned",0))
 		if fisher_assigned>0 and not full:
 			var bonus: float=Bonuses.workplace(state,city,"fisher",terrain_modifiers,city_wide_buildings)
-			var amount:=Fisheries.harvest(cells,state,city,fisher,Econ.DATA.data.buildings.fisher,dt*fisher.efficiency*bonus,base,rate*float(fisher.get("fixtureOutput",1.)))
+			var amount:=Fisheries.harvest(cells,state,city,fisher,Econ.DATA.data.buildings.fisher,dt*fisher.efficiency*bonus,base,rate*PRIMARY_FOOD_WORK_FACTOR*float(fisher.get("fixtureOutput",1.)))
 			if amount>0:
 				var p:=Nav.door(fisher)
 				economy.cargo.append({"x":p.x,"z":p.z,"key":"fish","amount":amount,"sellerFamily":fisher.get("ownerFamily","") if fisher.has("tenure") else "","parent":fisher.get("parent",0),"team":city.team,"portCargoId":next_cargo_id})
@@ -153,7 +158,7 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 		if hunter_assigned>0 and not food_full:
 			var bonus: float=Bonuses.workplace(state,city,"hunter",terrain_modifiers,city_wide_buildings)
 			var nav:=actor_nav(worker_navs,str(economy.buildings.find(hunter)),base)
-			var amount:=Gather.gather_tree(economy,world,hunter,dt*hunter.efficiency*bonus,nav,rate/4.5*float(hunter.get("fixtureOutput",1.)))
+			var amount:=Gather.gather_tree(economy,world,hunter,dt*hunter.efficiency*bonus,nav,rate/4.5*PRIMARY_FOOD_WORK_FACTOR*float(hunter.get("fixtureOutput",1.)))
 			if amount>0:
 				var p:=Nav.door(hunter)
 				economy.cargo.append({"x":p.x,"z":p.z,"key":"meat","amount":amount,"sellerFamily":hunter.get("ownerFamily","") if hunter.has("tenure") else "","parent":hunter.get("parent",0),"team":city.team,"portCargoId":next_cargo_id,"textileSource":"hunter"})
@@ -170,7 +175,7 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 		if float(farm.get("assigned",0))>0 and not full:
 			var bonus: float=Bonuses.workplace(state,city,"farm",terrain_modifiers,city_wide_buildings)
 			var work_dt:=dt*float(farm.efficiency)*bonus
-			farm.timer=float(farm.get("timer",0))+farm_sim.work(state,city,farm,work_dt,base)*harvest*rate/4.5*float(farm.get("fixtureOutput",1.))
+			farm.timer=float(farm.get("timer",0))+farm_sim.work(state,city,farm,work_dt,base)*harvest*rate/4.5*PRIMARY_FOOD_WORK_FACTOR*float(farm.get("fixtureOutput",1.))
 			var definition: Dictionary=Econ.DATA.data.buildings.farm
 			if farm.timer+0.00000001>=float(definition.cycle):
 				farm.timer=maxf(0,farm.timer-definition.cycle)
@@ -281,7 +286,7 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 			var nav:=actor_nav(worker_navs,id,base)
 			# Only shorten felling time. The actual walk, finite tree yield
 			# and the haul from the lumber yard still constrain supply.
-			var amount:=Gather.gather_tree(economy,world,lumber,worker_dt,nav,rate/4.*float(lumber.get("fixtureOutput",1.)))
+			var amount:=Gather.gather_tree(economy,world,lumber,worker_dt,nav,rate/4.*WOOD_WORK_FACTOR*float(lumber.get("fixtureOutput",1.)))
 			if amount>0:
 				var p:=Nav.door(lumber)
 				economy.cargo.append({"x":p.x,"z":p.z,"key":"wood","amount":amount,"sellerFamily":lumber.get("ownerFamily","") if lumber.has("tenure") else "","parent":lumber.get("parent",0),"team":city.team,"portCargoId":next_cargo_id,"textileSource":"lumber"})
@@ -319,7 +324,7 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 					if nav.move(worker,Nav.door(mine),work_dt,3.0,true):
 						worker.working=true;worker.action="dig" if mine.type=="claypit" and state.ages[city.team]==0 else "mine"
 						worker.heading=atan2(mine.x-worker.x,mine.z-worker.z)
-						var mined:=Minerals.harvest(world,mine,definition,work_dt,rate/4.5*float(mine.get("fixtureOutput",1.)))
+						var mined:=Minerals.harvest(world,mine,definition,work_dt,rate/4.5*(STONE_WORK_FACTOR if output=="stone" else 1.0)*float(mine.get("fixtureOutput",1.)))
 						if mined>0:
 							LandMarket.supply(owner_city,mine,ingredients,true)
 							var p:=Nav.door(mine)
@@ -416,7 +421,7 @@ func tick_basic(city: Dictionary,base: LocalNavigation,assigned: Dictionary,dt: 
 		# An untrained gatherer can supply a small founding camp. Stone
 		# and wood still take longer than berries and require a real haul.
 		var effort:=3. if key=="berries" else 4. if key=="wood" else 5.
-		var amount:=Gather.gather_tree(economy,world,basic,work_seconds*count/effort*bonus,nav,rate/4.5,work_seconds,d)
+		var amount:=Gather.gather_tree(economy,world,basic,work_seconds*count/effort*bonus,nav,rate/4.5*(WOOD_WORK_FACTOR if key=="wood" else STONE_WORK_FACTOR if key=="stone" else PRIMARY_FOOD_WORK_FACTOR),work_seconds,d)
 		if amount>0:
 			var delivered:=minf(amount,free)
 			stock[key]=float(stock.get(key,0))+delivered

@@ -795,9 +795,86 @@ static func check_work_faces(city:Dictionary,runtime_for:Callable)->void:
    var face:=reachable_work_face(job,nav,depots)
    if not face.is_empty():job.accessEntry=face
 
+static func repair_survey_stamp(state:Dictionary,city:Dictionary,physical:Array)->Array:
+ var geometry:=[]
+ for b:Dictionary in physical:
+  geometry.append([b.type,b.x,b.z,float(b.get("hp",0))>0,b.get("ready",false),b.get("disabled",false),b.get("virtual",false),
+   Perimeter.Profile.angle(b),Perimeter.Profile.span(b),Perimeter.Profile.depth(b),Local.clearance(b),
+   b.get("width"),b.get("depth"),b.get("from"),b.get("to"),(b.wallUpgradeV184 is Dictionary and b.wallUpgradeV184.get("roadGateConversion",false)) if b.has("wallUpgradeV184") else false])
+ return [int(city.team),int(state.ages[int(city.team)]),int(state.get("terrainRevision",0)),int(state.get("crossingRevision",0)),
+  hash(city.get("stoneDefensePlanV166",{})),hash(city.get("stoneDefenseReserveV168",{})),hash(geometry)]
+
+static func begin_repair_survey(state:Dictionary,city:Dictionary,plan:Dictionary,physical:Array,rule:Callable)->Dictionary:
+ var working:=plan.duplicate(true)
+ var reserved:Variant=city.get("stoneDefenseReserveV168")
+ if not working.get("localCurtainRepairs",false) and reserved is Dictionary and working.get("reservedV168",false) and working.has("repairRoutes") and not Perimeter.protects_core(working.get("outlineV176",[]),reserved.get("outlineV176",[]),physical):
+  var wall:=initial_material(int(state.ages[int(city.team)]),func(kind):return rule.call(city,kind))
+  if not wall.is_empty():working=initial_plan(reserved,wall,int(state.ages[int(city.team)]))
+ working.localCurtainRepairs=true
+ return {"plan":working,"physical":physical.duplicate(true),"stamp":repair_survey_stamp(state,city,physical),"phase":0,"start":float(state.time)}
+
+static func advance_repair_survey(state:Dictionary,city:Dictionary,job:Dictionary,context_for:Callable,runtime_for:Callable,global_terrain:Callable)->int:
+ if not global_terrain.is_valid():return -1
+ # Cheap revisions kill jobs early. Verify the full physical/plan stamp
+ # once at commit (not on every flood-fill budget slice).
+ if int(city.team)!=job.stamp[0] or int(state.ages[int(city.team)])!=job.stamp[1] or int(state.get("terrainRevision",0))!=job.stamp[2] or int(state.get("crossingRevision",0))!=job.stamp[3]:return -1
+ var plan:Dictionary=job.plan;var physical:Array=job.physical
+ var passable=func(x,z):return global_terrain.call(city,x,z).passable
+ var height=func(x,z):return global_terrain.call(city,x,z).height
+ var feature=func(x,z):return global_terrain.call(city,x,z).kind
+ var wall_site=func(slot:Dictionary):
+  var dc:=floori((float(slot.x)+112.5)/225.0);var dr:=floori((float(slot.z)+97.5)/195.0)
+  var tile:=Vector2i(int(city.c)+dc,int(city.r)+dr)
+  var ctx:Variant=context_for.call(city,tile)
+  if not ctx is Dictionary:return false
+  var local:=slot.duplicate();local.x-=dc*225.;local.z-=dr*195.
+  return not repair_blocked(local,ctx,runtime_for.call(ctx).nav,city,global_terrain)
+ match int(job.phase):
+  0:job.shore=Perimeter.repair_shore(plan,physical,passable,feature,height,wall_site)
+  1:job.coast=Perimeter.recover_coast(plan,physical,feature)
+  2:job.routed=Perimeter.reroute(plan,physical,passable,height,crosses)
+  3,5:
+   if not job.has("scan"):
+    job.scan=Perimeter.begin_breach_survey(plan,physical)
+   job.scan.advance(feature)
+   if not job.scan.done:return 0
+   job.integrity=Perimeter.status_with_geometry(plan,physical,feature,job.scan.has_breach)
+   job.erase("scan")
+  4:
+   var fitted:=false
+   if int(job.integrity.geometry_gaps)>0 and int(job.integrity.missing)>0:
+    fitted=Perimeter.fit_gate_flanks(plan,physical,passable,height,wall_site)
+   if not fitted and not Perimeter.adopt_road_gates(plan,physical,job.integrity):job.phase=5
+  6:
+   if repair_survey_stamp(state,city,District.physical_buildings(city,city))!=job.stamp:return -1
+   city.stoneDefensePlanV166=plan
+   city.perimeterIntegrity=job.integrity
+   city.nextPerimeterRoute=float(job.start)+180.
+   if job.get("shore",false):city.coastalShoreRepairedAt=state.time
+   if job.get("coast",false):city.coastalPlanRepairedAt=state.time
+   if job.get("routed",false):city.perimeterRoutedAt=state.time
+   return 1
+ job.phase=int(job.phase)+1
+ return 0
+
 # Repair gaps in the first historic curtain with paid masonry while keeping
 # every planned gate available to its original road.
-static func repair_old(state: Dictionary,city: Dictionary,context_for: Callable,runtime_for: Callable,rule: Callable,global_terrain:Callable=Callable()) -> bool:
+static func repair_old(state: Dictionary,city: Dictionary,context_for: Callable,runtime_for: Callable,rule: Callable,global_terrain:Callable=Callable(),runtime:Variant=null) -> bool:
+ # The main loop processes at most one historic survey slice per frame.
+ # Direct callers/tests without a runtime keep the original synchronous path.
+ var resumed:=false
+ if runtime is Dictionary:
+  if runtime.has("historicWallSurvey"):return false
+  var result:=int(runtime.get("historicWallSurveyResult",0))
+  runtime.erase("historicWallSurveyResult")
+  if result<0:
+   city.nextPerimeterRoute=float(state.time)
+   city.nextOldWallRepairV215=float(state.time)+.25
+   return false
+  if result>0:
+   resumed=true
+   city.nextOldWallRepairV215=float(state.time)
+
  var team:=int(city.team);var plan:Variant=city.get("stoneDefensePlanV166")
  if int(state.ages[team])<1 or not plan is Dictionary or plan.get("slots",[]).is_empty() or float(state.time)<float(city.get("nextOldWallRepairV215",0)):return false
  var priority:=Growth.bronze_town(state,city)
@@ -816,6 +893,9 @@ static func repair_old(state: Dictionary,city: Dictionary,context_for: Callable,
  var physical:=District.physical_buildings(city,city)
  divide_rectangular_curtains(plan,physical)
  var survey_due:=global_terrain.is_valid() and float(state.time)>=float(city.get("nextPerimeterRoute",0))
+ if survey_due and runtime is Dictionary:
+  runtime.historicWallSurvey=begin_repair_survey(state,city,plan,physical,rule)
+  return false
  if survey_due:
   city.nextPerimeterRoute=float(state.time)+180.
   var reserved:Variant=city.get("stoneDefenseReserveV168")
@@ -846,7 +926,7 @@ static func repair_old(state: Dictionary,city: Dictionary,context_for: Callable,
    fitted=Perimeter.fit_gate_flanks(plan,physical,passable,height,wall_site)
   if fitted or Perimeter.adopt_road_gates(plan,physical,city.perimeterIntegrity):
    city.perimeterIntegrity=Perimeter.status(plan,physical,feature)
- if priority and (survey_due or not city.get("bronzeStoneCurtain",false)):
+ if priority and (resumed or survey_due or not city.get("bronzeStoneCurtain",false)):
   var finished:=0
   for b:Dictionary in physical:
    if not b.get("outerRingV184",false) and b.type in ["stonewall","gatehouse"] and b.get("ready",false) and b.get("hp",0)>0:finished+=1
@@ -854,7 +934,7 @@ static func repair_old(state: Dictionary,city: Dictionary,context_for: Callable,
   if progressed:
    city.bronzeMasonryBest=finished
    city.bronzeMasonryProgressAt=state.time
-  if survey_due or progressed or not city.has("bronzeStoneCurtain"):
+  if resumed or survey_due or progressed or not city.has("bronzeStoneCurtain"):
    var terrain_kind:=func(x,z):return global_terrain.call(city,x,z).kind
    city.bronzeStoneCurtain=stone_curtain_ready(city,physical,terrain_kind if global_terrain.is_valid() else Callable())
  var missing: Array=[]

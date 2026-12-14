@@ -16,6 +16,17 @@ static func goods(category:String)->Array:
 		"luxury":return Access.DATA.data.luxuries+EXTRA_LUXURIES
 	return []
 
+# Most stocked foods first, with catalogue order breaking ties. Zero stock
+# remains available in the full breakdown without filling the header.
+static func header_goods(category:String,stock:Dictionary)->Array:
+	if category=="materials":return ["wood","stone"]
+	var foods:=goods("food")
+	var ranked:=foods.filter(func(good):return float(stock.get(good,0.))>=.01)
+	ranked.sort_custom(func(a,b):
+		var first:=float(stock.get(a,0.));var second:=float(stock.get(b,0.))
+		return foods.find(a)<foods.find(b) if first==second else first>second)
+	return ["bread"] if ranked.is_empty() else ranked
+
 static func scope(game:Dictionary,local_id:int,cargo:Dictionary={})->Dictionary:
 	var summary:={"cities":[],"stock":{},"local":false,"settler":false,"population":0.,"pantry":0.,"access":0,"target":0,"totals":{"food":0.,"materials":0.,"luxury":0.,"science":0.}}
 	var age:=int(game.ages[0])

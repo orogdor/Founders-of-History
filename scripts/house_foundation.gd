@@ -134,6 +134,35 @@ static func edge_stations(a:Vector2,b:Vector2)->PackedFloat32Array:
 	stations.sort()
 	return stations
 
+# Test both terrain faces in each intersected cell. The full gradient matters:
+# a diagonal slope can exceed the limit even when each axis is under it.
+static func yard_needs_terrace(polygon:PackedVector2Array,sample:Callable)->bool:
+	var bounds:=Rect2(polygon[0],Vector2.ZERO)
+	for p in polygon:bounds=bounds.expand(p)
+	var first:=Vector2i(((bounds.position+MAP_SIZE*.5)/CELL).floor())
+	var last:=Vector2i(((bounds.end+MAP_SIZE*.5)/CELL).ceil())
+	var heights:Dictionary={}
+	var ground:=func(point:Vector2i)->float:
+		if not heights.has(point):
+			var p:=Vector2(point)*CELL-MAP_SIZE*.5
+			heights[point]=float(sample.call(p.x,p.y))
+		return heights[point]
+	var threshold:=pow(tan(deg_to_rad(10.)),2.)
+	for z in range(first.y,last.y):
+		for x in range(first.x,last.x):
+			var key:=Vector2i(x,z)
+			var a:=Vector2(key)*CELL-MAP_SIZE*.5
+			var b:=a+Vector2(CELL.x,0.)
+			var c:=a+Vector2(0.,CELL.y)
+			var d:=a+CELL
+			var ha:float=ground.call(key);var hb:float=ground.call(key+Vector2i.RIGHT)
+			var hc:float=ground.call(key+Vector2i.DOWN);var hd:float=ground.call(key+Vector2i.ONE)
+			var first_gradient:=Vector2((hb-ha)/CELL.x,(hc-ha)/CELL.y)
+			var second_gradient:=Vector2((hd-hc)/CELL.x,(hd-hb)/CELL.y)
+			if first_gradient.length_squared()+.0000001>=threshold and not Geometry2D.intersect_polygons(polygon,PackedVector2Array([a,b,c])).is_empty():return true
+			if second_gradient.length_squared()+.0000001>=threshold and not Geometry2D.intersect_polygons(polygon,PackedVector2Array([d,c,b])).is_empty():return true
+	return false
+
 static func survey(edges:Array,areas:Array,sample:Callable)->Vector2:
 	var limits:=Vector2(INF,-INF)
 	for edge:Dictionary in edges:
@@ -191,7 +220,7 @@ static func fit(model:Node3D,design:Dictionary,sample:Callable,sites:Dictionary=
 	if design.get("yard") is Array:
 		for p:Dictionary in design.yard:yard.append(locate.call(Plan.point(p)))
 	var triangles:=Geometry2D.triangulate_polygon(yard) if yard.size()>=3 else PackedInt32Array()
-	var terraced:=not triangles.is_empty()
+	var terraced:=not triangles.is_empty() and yard_needs_terrace(yard,sample)
 	var areas:Array[PackedVector2Array]=[]
 	var walls:Array=[]
 	if terraced:

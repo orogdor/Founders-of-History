@@ -29,34 +29,47 @@ static func gather_tree(economy: Dictionary,world: Dictionary,building: Dictiona
 		return 0.0
 	var target: Variant=null
 	if worker.phase!="seek" and worker.has("resourceId"):
-		for r in world.resources:
-			if r.id==worker.resourceId and r.kind==kind:target=r;break
+		var index:=int(worker.get("resourceIndexV140", -1))
+		if index>=0 and index<world.resources.size():
+			var known:Dictionary=world.resources[index]
+			if known.id==worker.resourceId and known.kind==kind:target=known
+		if target==null:
+			for i in world.resources.size():
+				var r:Dictionary=world.resources[i]
+				if r.id==worker.resourceId and r.kind==kind:
+					worker.resourceIndexV140=i;target=r;break
 	if target==null or target.get("removed",false) or target.amount<=0:
 		target=null
+		worker.phase="seek";worker.erase("resourceId");worker.erase("resourceIndexV140")
 		worker.retry=maxf(0,float(worker.get("retry",0))-dt)
 		if worker.retry>0:return 0.0
-		var claimed: Array=[]
+		var claimed:Dictionary={}
 		for key in world.workers:
 			var other: Dictionary=world.workers[key]
-			if key!=id and other.get("phase")!="return" and other.has("resourceId"):claimed.append(other.resourceId)
-		var candidates: Array=[]
-		# Once the nearby stand is exhausted, a logging crew can walk farther
-		# to fell a real tree. Logs still have to be carried back to camp.
-		var radius:=135. if kind=="tree" and building.get("timberSearchExpanded",false) else 55.
-		for i in world.resources.size():
-			var r: Dictionary=world.resources[i]
-			if r.kind==kind and not r.get("removed",false) and r.amount>0 and r.id not in claimed and float(r.get("matureAt",0))<=float(economy.time) and distance(r,building)<radius:
-				candidates.append({"resource":r,"index":i,"distance":distance(r,worker)})
-		candidates.sort_custom(func(a,b):return a.index<b.index if a.distance==b.distance else a.distance<b.distance)
-		for i in mini(14,candidates.size()):
-			var r: Dictionary=candidates[i].resource
-			var p: Variant=nav.nearest({"x":r.x+1.8,"z":r.z},4)
-			if p!=null and nav.route(worker,p)!=null:
-				target=r;worker.resourceId=r.id;worker.goal=p;worker.phase="out";worker.work=0.0;break
-		if target==null:
-			if kind=="tree":
+			if key!=id and other.get("phase") in ["out","work"] and other.has("resourceId"):claimed[other.resourceId]=true
+		if kind=="tree":
+			var chosen:=seek_timber(world.resources,worker,building,float(economy.time),nav,claimed)
+			if not chosen.done:return 0.0
+			if chosen.index>=0:
+				target=world.resources[chosen.index]
+				worker.resourceIndexV140=chosen.index;worker.resourceId=target.id;worker.goal=chosen.goal;worker.phase="out";worker.work=0.0
+			else:
+				building.timberExhausted=bool(worker.get("timberSearchExpandedV140",false))
+				worker.timberSearchExpandedV140=true
 				building.timberSearchExpanded=true
-				building.timberExhausted=radius>55.
+		else:
+			var candidates: Array=[]
+			for i in world.resources.size():
+				var r:Dictionary=world.resources[i]
+				if r.kind==kind and not r.get("removed",false) and r.amount>0 and not claimed.has(r.id) and float(r.get("matureAt",0))<=float(economy.time) and distance(r,building)<55.:
+					candidates.append({"resource":r,"index":i,"distance":distance(r,worker)})
+			candidates.sort_custom(func(a,b):return a.index<b.index if a.distance==b.distance else a.distance<b.distance)
+			for i in mini(14,candidates.size()):
+				var r:Dictionary=candidates[i].resource
+				var p:Variant=nav.nearest({"x":r.x+1.8,"z":r.z},4)
+				if p!=null and nav.route(worker,p)!=null:
+					target=r;worker.resourceIndexV140=candidates[i].index;worker.resourceId=r.id;worker.goal=p;worker.phase="out";worker.work=0.0;break
+		if target==null:
 			building.status="Lähedal pole ligipääsetavat toorainet";worker.retry=4.0;return 0.0
 		if kind=="tree":building.erase("timberExhausted")
 	if kind=="game" and worker.phase in ["out","work"] and worker.has("goal") and distance(target,worker.goal)>4.8:
@@ -94,6 +107,54 @@ static func gather_tree(economy: Dictionary,world: Dictionary,building: Dictiona
 				world.revision=int(world.get("revision",0))+1
 			worker.phase="return";worker.work=0.0
 	return 0.0
+
+const TIMBER_SCAN_LIMIT:=128
+const TIMBER_ACCESS_LIMIT:=8
+
+static func timber_eligible(resource:Dictionary, now:float, claimed:Dictionary)->bool:
+	return resource.kind=="tree" and not resource.get("removed",false) and not resource.get("cleared",false) and float(resource.amount)>0.0 and float(resource.get("matureAt",0))<=now and not claimed.has(resource.id)
+
+# Examine a bounded slice and retain only the nearest reachable candidate.
+# Component labels replace repeated full routes to the closest blocked trees.
+# Keep the radius and cursor on the worker, including informal camp crews.
+static func seek_timber(resources:Array,worker:Dictionary,building:Dictionary,now:float,nav:LocalNavigation,claimed:Dictionary)->Dictionary:
+	var expanded:=bool(worker.get("timberSearchExpandedV140",building.get("timberSearchExpanded",false)))
+	worker.timberSearchExpandedV140=expanded
+	var radius:=135. if expanded else 55.
+	var progress:Dictionary=worker.get("timberSearchV140",{})
+	if int(progress.get("size",-1))!=resources.size() or int(progress.get("navigation",-1))!=nav.revision:
+		progress={"size":resources.size(),"navigation":nav.revision,"cursor":0,"index":-1}
+	var start:=Vector2(float(worker.x),float(worker.z))
+	var home:=Vector2(float(building.x),float(building.z))
+	var i:=int(progress.cursor)
+	var best:=int(progress.index)
+	var best_distance:=INF
+	if best>=0:
+		var old:Dictionary=resources[best]
+		if old.id==progress.get("id") and timber_eligible(old,now,claimed):
+			best_distance=start.distance_squared_to(Vector2(float(old.x),float(old.z)))
+		else:
+			# A live claim or depletion can make an already scanned choice invalid.
+			# Rescan rather than skipping earlier alternatives.
+			i=0;best=-1
+	var remaining:=TIMBER_ACCESS_LIMIT
+	var stop:=mini(i+TIMBER_SCAN_LIMIT,resources.size())
+	while i<stop and remaining>0:
+		var r:Dictionary=resources[i]
+		if timber_eligible(r,now,claimed):
+			var at:=Vector2(float(r.x),float(r.z))
+			var d:=start.distance_squared_to(at)
+			if d<best_distance and home.distance_squared_to(at)<radius*radius:
+				remaining-=1
+				var goal:Variant=nav.nearest_reachable(worker,{"x":r.x+1.8,"z":r.z},4)
+				if goal!=null:
+					best=i;best_distance=d;progress.id=r.id;progress.goal=goal
+		i+=1
+	if i<resources.size():
+		progress.cursor=i;progress.index=best;worker.timberSearchV140=progress
+		return {"done":false}
+	worker.erase("timberSearchV140")
+	return {"done":true,"index":best,"goal":progress.get("goal",{})}
 
 static func EconDefinition(building: Dictionary) -> Dictionary:
 	return EconomyRules.DATA.data.buildings[building.type]

@@ -3392,6 +3392,7 @@ func _process(delta: float) -> void:
 	update_daylight(false)
 	update_ambient_life(0. if stopped else delta)
 	if stopped:return
+	advance_one_historic_wall_survey()
 	if game.has("uduoru") and Uduoru.update(game,delta):update_resources_status()
 	tick_living_map()
 	Diplomacy.tick(game,delta)
@@ -3507,7 +3508,7 @@ func _process(delta: float) -> void:
 				var defense_context=func(parent,tile):return district_context_at(parent,tile,true)
 				var outer_rule=func(ctx,type):return CityRules.urban_rule(game,ctx,city_cell_data(ctx),type,is_coast(int(ctx.c),int(ctx.r)),city_has_river(ctx),DistrictContexts.all_buildings(city),{"outerRingV184":true})
 				var defense_terrain_cache:Dictionary={}
-				var repaired:=AIStoneDefenses.repair_old(game,city,defense_context,ensure_city_runtime,upgrade_rule,func(parent,x,z):return ai_defense_terrain(parent,x,z,defense_terrain_cache))
+				var repaired:=AIStoneDefenses.repair_old(game,city,defense_context,ensure_city_runtime,upgrade_rule,func(parent,x,z):return ai_defense_terrain(parent,x,z,defense_terrain_cache),runtime)
 				var survey_key:=str(int(city.id))
 				var masonry_first:bool=AIStoneDefenses.Growth.needs_masonry(game,city)
 				if not masonry_first and outer_ring_surveys.has(survey_key):ai_outer_survey_step(city)
@@ -7746,6 +7747,26 @@ func place_wall_segments(type: String,segments: Array,validate_only:=false) -> D
 		var view:Node=visible_city_detail(first)
 		if view!=null:view.sync_buildings(first,DetailView.Period.campaign_age(game,team));view.sync_removed_resources(first.world.resources,elapsed,first.economy.buildings)
 	Labor.allocate(game,parent);return {"built":prepared.size()}
+
+# Consume at most one pending legacy perimeter slice per live frame.
+# Cities still receive their regular economy/placement ticks independently.
+func advance_one_historic_wall_survey()->void:
+	var chosen:Dictionary={}
+	var job:Dictionary={}
+	var runtime:Dictionary={}
+	for city:Dictionary in game.get("cities",[]):
+		var pending:Dictionary=city_runtimes.get(str(int(city.id)),{})
+		var candidate:Variant=pending.get("historicWallSurvey")
+		if not candidate is Dictionary:continue
+		if job.is_empty() or float(candidate.start)<float(job.start):chosen=city;job=candidate;runtime=pending
+	if job.is_empty():return
+	var terrain_cache:Dictionary={}
+	var global_terrain=func(parent,x,z):return ai_defense_terrain(parent,x,z,terrain_cache)
+	var context_for=func(parent,tile):return district_context_at(parent,tile,true)
+	var result:=AIStoneDefenses.advance_repair_survey(game,chosen,job,context_for,ensure_city_runtime,global_terrain)
+	if result==0:return
+	runtime.erase("historicWallSurvey")
+	runtime.historicWallSurveyResult=result
 
 # The same city-relative plan can span any owned nearby detail tile.
 func ai_defense_terrain(city: Dictionary,x: float,z: float,cache: Dictionary) -> Dictionary:

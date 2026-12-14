@@ -262,6 +262,8 @@ func build_hud() -> void:
 		var caption:=text_item(key+"_caption",tr(Overview.NAMES[key]),12,Color("eac979"))
 		caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
 		caption.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+		if key in ["food","materials"]:
+			make_stock_preview(key)
 	text_item("world_title","Maailmakaart",26)
 	text_item("clock","08:00",16)
 	var weather:=preload("res://scripts/weather_badge.gd").new()
@@ -630,6 +632,26 @@ func layout_categories(viewport:Vector2,narrow:bool)->void:
 		value.position=area+Vector2(0,height*.37 if show_label else 0.)
 		value.size=Vector2(span-icon-4.,height*(.57 if show_label else 1.))
 		value.add_theme_font_size_override("font_size",clampi(roundi(height*.42),10,20))
+		if key in ["food","materials"]:
+			var strip:HBoxContainer=elements[key+"_preview"]
+			var tight:=span<153.
+			art_node.visible=not tight
+			if tight:
+				caption.position.x=x+3.
+				caption.size.x=span-6.
+			strip.position=Vector2(caption.position.x,value.position.y)
+			var limit:=2 if key=="materials" else 3 if caption.size.x>=127. else 2 if caption.size.x>=64. else 1
+			strip.set_meta("limit",limit)
+			var font_size:=clampi(floori(height*.34),9,15)
+			for j in strip.get_child_count():
+				var entry:=strip.get_child(j)
+				entry.visible=j<limit
+				entry.get_child(0).custom_minimum_size=Vector2.ONE*float(font_size+1)
+				entry.get_child(1).add_theme_font_size_override("font_size",font_size)
+			value.hide()
+			strip.show()
+			if not snapshot.is_empty():refresh_stock_preview(key)
+			strip.size=Vector2(caption.size.x,value.size.y)
 		var button:Button=elements[key+"_button"]
 		button.position=Vector2(x,y)
 		button.size=Vector2(span,height)
@@ -681,12 +703,66 @@ func update_snapshot()->void:
 		if key=="science" and labels[key+"_value"].size.x<77.:value=Overview.number(amount,true)
 		labels[key+"_value"].text=value
 		elements[key+"_button"].accessibility_name=tr(Overview.NAMES[key])+" · "+value
+		if key in ["food","materials"]:refresh_stock_preview(key)
 	var left:=Trends.minutes_left(snapshot.totals.food,Overview.trend(snapshot,"food"))
 	labels.food_value.add_theme_color_override("font_color",UiTheme.BAD if left<3. else Color("fff1cb"))
 
+func refresh_stock_preview(key:String)->void:
+	var strip:HBoxContainer=elements[key+"_preview"]
+	var goods:=Overview.header_goods(key,snapshot.stock)
+	var limit:=int(strip.get_meta("limit",2))
+	var available:PackedStringArray=[]
+	var tint:=UiTheme.BAD if key=="food" and Trends.minutes_left(snapshot.totals.food,Overview.trend(snapshot,"food"))<3. else Color("fff1cb")
+	for i in strip.get_child_count():
+		var entry:HBoxContainer=strip.get_child(i)
+		entry.visible=i<mini(limit,goods.size())
+		if not entry.visible:continue
+		var good:String=goods[i]
+		var icon:TextureRect=entry.get_child(0)
+		if icon.get_meta("good","")!=good:
+			icon.texture=stock_icon(good)
+			icon.set_meta("good",good)
+		var count:Label=entry.get_child(1)
+		count.text=Overview.number(float(snapshot.stock.get(good,0.)))
+		count.add_theme_color_override("font_color",tint)
+		available.append(ResearchScreen.Catalog.good(good)+" "+count.text)
+	elements[key+"_button"].accessibility_name=tr(Overview.NAMES[key])+" · "+", ".join(available)
+
+func make_stock_preview(key:String)->void:
+	var strip:=HBoxContainer.new()
+	strip.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	strip.clip_contents=true
+	strip.add_theme_constant_override("separation",3)
+	add_child(strip);elements[key+"_preview"]=strip
+	for i in 3:
+		var entry:=HBoxContainer.new()
+		entry.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		entry.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		entry.add_theme_constant_override("separation",2)
+		strip.add_child(entry)
+		var good_icon:=TextureRect.new()
+		good_icon.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		good_icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		good_icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		entry.add_child(good_icon)
+		var count:=Label.new()
+		count.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		count.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		count.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+		count.add_theme_font_override("font",ui_bold)
+		count.add_theme_color_override("font_color",Color("fff1cb"))
+		entry.add_child(count)
+
+var stock_icons:Dictionary={}
+func stock_icon(good:String)->Texture2D:
+	if stock_icons.has(good):return stock_icons[good]
+	var path:=UI+"ui-art-v263_res_"+str({"bread":"food","ore":"iron"}.get(good,good))+".webp"
+	stock_icons[good]=load(path) if ResourceLoader.exists(path) else MarketArt.texture(good)
+	return stock_icons[good]
+
 func hover_stores(key:String)->void:
 	if host.game.is_empty() or stores_panel==null or host.menu_open or research_screen.visible or game_menu.visible:return
-	if stores_panel.visible and pinned and stores_kind==key:return
+	if stores_panel.visible and pinned:return
 	show_stores(key,false)
 
 func open_stores(key:String)->void:
@@ -777,10 +853,8 @@ func refresh_stores()->void:
 		rows.append([tr("In storage") if not snapshot.settler else tr("Cargo"),"",null,"",true])
 		for good:String in Overview.goods(key):
 			var amount:=float(snapshot.stock.get(good,0.))
-			if amount<.01 and good not in ["bread","wood","stone","plank"]:continue
-			var path:=UI+"ui-art-v263_res_"+str({"bread":"food","ore":"iron"}.get(good,good))+".webp"
-			var icon:Texture2D=load(path) if ResourceLoader.exists(path) else MarketArt.texture(good)
-			rows.append([ResearchScreen.Catalog.good(good),Overview.amount(amount),icon,good])
+			if key=="luxury" and amount<.01:continue
+			rows.append([ResearchScreen.Catalog.good(good),Overview.amount(amount),stock_icon(good),good])
 		if key=="luxury" and snapshot.totals.luxury<.01:rows.append([tr("No luxury goods in storage."),""])
 		if key=="materials":rows.append([tr("Treasury"),Overview.number(snapshot.stock.get("gold",0.)),elements.gold_icon.texture,"gold"])
 	var signature:=[title,key,snapshot_stamp,rows.map(func(row):return row[0])]

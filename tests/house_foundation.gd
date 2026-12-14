@@ -114,6 +114,26 @@ func check_city(hill:Hillside,age:int)->void:
 	hill.sync_buildings(city,age)
 	check(hill.foundation_surfaces.is_empty() and not hill.building_root.get_node("Building_0").has_node("HouseFoundation"),"Reloading flat terrain removes the old walking surfaces")
 
+func check_shallow_yard(hill:Hillside)->void:
+	var area:=PackedVector2Array([Vector2(-13,-12),Vector2(13,-12),Vector2(13,12),Vector2(-13,12)])
+	for degrees:float in [0.,9.99,10.,10.01,18.]:
+		var rise:=tan(deg_to_rad(degrees))
+		for axis:Vector2 in [Vector2.RIGHT,Vector2.DOWN,Vector2(.6,.8)]:
+			var sample:=func(x,z):return 3.+Vector2(x,z).dot(axis)*rise
+			check(Foundation.yard_needs_terrace(area,sample)==(degrees>=10.),"Terrace threshold %.2f degrees, direction %s"%[degrees,str(axis)])
+	hill.slope=Vector2(tan(deg_to_rad(8.)),0.)
+	var house:=hill.create_designed_building("house",0)
+	hill.add_child(house)
+	house.position.y=3.
+	var design:=hill.placed_design(house,{})
+	check(design.get("yard",[]).size()>=3,"Shallow fixture includes an outdoor yard")
+	Foundation.fit(house,design,hill.display_height)
+	check(house.has_node("HouseFoundation"),"Shallow yard does not remove the house's own foundation")
+	check(not house.has_meta("terraced_yard"),"Shallow yard receives no retaining wall or raised cap")
+	hill.conform_designed_yard(house)
+	house.free()
+	hill.slope=Vector2(.05,-.18)
+
 func _initialize():run.call_deferred()
 func run()->void:
 	var hill:=Hillside.new()
@@ -162,6 +182,7 @@ func run()->void:
 					check(is_equal_approx(hill.step_support(mid.x,mid.y,tread[1]),maxf(tread[1],hill.display_height(mid.x,mid.y))),"Walk surface follows tread "+label)
 					if i>nf and tread[1]<walk[i-1][1]:check(walk[i-1][1]-tread[1]<=.191,"Unsafe riser "+label)
 				model.free()
+	check_shallow_yard(hill)
 	check_survey()
 	check_terrace(hill)
 	var bare_plan:Dictionary=preload("res://data/house_default_designs.json").data.house.duplicate(true)
