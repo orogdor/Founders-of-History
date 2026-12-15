@@ -8159,9 +8159,15 @@ func review_land_offers(parent: Dictionary) -> void:
 		cleared_runtime.nav.rebuild(parent.economy.buildings,parent.world.resources))
 	var defer_extra_homes:=ResidentialGrowth.defer_extra_homes(parent)
 	if not defer_extra_homes:ResidentialGrowth.offer(self,parent)
-	var layout:=CityLayout.context(parent,int(game.ages[int(parent.team)]))
-	var outline:Array=CityLayout.outline(parent.get("stoneDefensePlanV166",parent.get("defensePlanV139",{})))
-	var core_first:bool=int(layout.age)>=1 and layout.inner.size()>=3 and HistoricUrban.growth_phase(parent,int(layout.age),outline)=="core"
+	# Offer eligibility needs the ring shapes, not a census of buildings and suppliers.
+	var age:=int(game.ages[int(parent.team)])
+	var layout:Dictionary={}
+	var core_first:=false
+	if age>=1 and not defer_extra_homes:
+		layout=CityLayout.context(parent,age,true)
+		if layout.inner.size()>=3:
+			var outline:Array=CityLayout.outline(parent.get("stoneDefensePlanV166",parent.get("defensePlanV139",{})))
+			core_first=HistoricUrban.growth_phase(parent,age,outline)=="core"
 	for city: Dictionary in DistrictContexts.contexts(parent):
 		for lot: Dictionary in city.get("landOffers",[]).duplicate():
 			if defer_extra_homes and lot.type=="house" and lot.get("plannedByCity",false):

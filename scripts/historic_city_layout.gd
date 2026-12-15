@@ -45,7 +45,7 @@ static func survey_outline(plan:Dictionary)->Array:
 
 const SUPPLY_PAIRS:={"saw":"lumber","mason":"quarry","bakery":"mill","mill":"farm","weaver":"flax_farm","tailor":"weaver","merchant_house":"warehouse","pottery_kiln":"claypit","smith":"smelter","dairy":"pasture"}
 
-static func context(parent:Dictionary,age:int)->Dictionary:
+static func context(parent:Dictionary,age:int,boundaries_only:=false)->Dictionary:
 	var result:Dictionary={"age":age,"outlines":[],"packedOutlines":[],"slots":[],"core_counts":{},"suppliers":{},"gates":[],"center":Vector2.ZERO,"market":null,"inner":PackedVector2Array()}
 	var plans:Array=[]
 	var inner:Variant=parent.get("stoneDefensePlanV166")
@@ -62,9 +62,11 @@ static func context(parent:Dictionary,age:int)->Dictionary:
 			var polygon:=PackedVector2Array()
 			for vertex:Dictionary in boundary:polygon.append(Terrain.point(vertex))
 			result.packedOutlines.append(polygon)
-		for slot:Dictionary in plan.get("slots",[]):
-			result.slots.append(slot)
-			if slot.get("type","") in Profile.GATES:result.gates.append(slot)
+		if not boundaries_only:
+			for slot:Dictionary in plan.get("slots",[]):
+				result.slots.append(slot)
+				if slot.get("type","") in Profile.GATES:result.gates.append(slot)
+	if boundaries_only:return result
 	for ctx:Dictionary in District.contexts(parent):
 		var offset:=Vector2((int(ctx.get("c",0))-int(parent.get("c",0)))*225.,(int(ctx.get("r",0))-int(parent.get("r",0)))*195.)
 		for b:Dictionary in ctx.get("economy",{}).get("buildings",[]):
