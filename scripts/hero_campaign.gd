@@ -119,7 +119,7 @@ static func expedition_unit(state: Dictionary,hero: Dictionary,army: Dictionary)
 	var u:=RPG.battle_unit(hero,int(army.team),outfit.kind,outfit.kit)
 	if u.is_empty():return {}
 	u.armyId=int(army.id)
-	u.heroName=str(hero.get("name","Kangelane"))
+	u.heroName=str(hero.get("name","Hero"))
 	u.kitIssue=outfit.issue
 	u.grade="standard"
 	u.combatMode="auto"

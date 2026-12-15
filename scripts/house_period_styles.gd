@@ -8,20 +8,20 @@ const IronPlans=preload("res://scripts/iron_age_plans.gd")
 const Production=preload("res://scripts/production_bonuses.gd")
 
 const NAMES := {
-	"aegeanStone":"Mükeene suurkivi", "aegeanPlaster":"Soe lubikrohv",
-	"aegeanBlue":"Egeuse sinine", "aegeanFrieze":"Maalitud friis", "aegeanRed":"Punane maalitud puit", "aegeanSlab":"Liivakiviplaat",
-	"romanBrick":"Rooma õhuke tellis", "romanTravertine":"Travertiin", "romanStucco":"Rooma krohv",
-	"romanRed":"Pompei punane", "romanTile":"Rooma katusekivi", "romanMosaic":"Kivimosaiik",
-	"norseTimber":"Tume viikingilaudis", "norseShingle":"Lõhestatud puitsindel", "medievalMasonry":"Keskaegne kivimüür",
-	"medievalLime":"Lubjatud sõrestik", "norsePaint":"Madarapunane puit",
-	"lappedPine":"Horisontaalne laudis", "navalPlank":"Sadamalaudis", "maritimePaint":"Sinakashall värvitud laudis",
-	"portBrick":"Sadama tellis", "slate":"Kiltkivi", "millBrick":"Vabrikutellis", "sootBrick":"Tahmunud tellis",
-	"corrugation":"Laineplekk", "castIron":"Malm", "khakiCanvas":"Present",
-	"boardConcrete":"Rakisejäljega betoon", "darkCladding":"Tume fassaadipaneel",
-	"membrane":"Katusekate", "metalTrim":"Anodeeritud metall", "modernCedar":"Seedripuit",
-	"pavingSetts":"Sillutuskivi", "aegeanGravel":"Egeuse kruus", "romanBasalt":"Rooma basalttee",
-	"railBallast":"Raudteekillustik", "asphalt":"Asfalt",
-	"cutClay":"Kuiv savikiht", "dampClay":"Niiske savikiht",
+	"aegeanStone":"Mycenaean stone", "aegeanPlaster":"Warm lime plaster",
+	"aegeanBlue":"Aegean blue", "aegeanFrieze":"Painted frieze", "aegeanRed":"Painted red timber", "aegeanSlab":"Sandstone slab",
+	"romanBrick":"Roman brick", "romanTravertine":"Travertine", "romanStucco":"Roman plaster",
+	"romanRed":"Pompeian red", "romanTile":"Roman roof tile", "romanMosaic":"Stone mosaic",
+	"norseTimber":"Dark Nordic planking", "norseShingle":"Split shingles", "medievalMasonry":"Medieval masonry",
+	"medievalLime":"Limewashed timber frame", "norsePaint":"Madder-red timber",
+	"lappedPine":"Horizontal cladding", "navalPlank":"Harbour planks", "maritimePaint":"Blue-grey boards",
+	"portBrick":"Harbour brick", "slate":"Slate", "millBrick":"Mill brick", "sootBrick":"Soot-stained brick",
+	"corrugation":"Corrugated iron", "castIron":"Cast iron", "khakiCanvas":"Canvas",
+	"boardConcrete":"Board-formed concrete", "darkCladding":"Dark cladding",
+	"membrane":"Roof membrane", "metalTrim":"Anodised metal", "modernCedar":"Cedar",
+	"pavingSetts":"Paving stone", "aegeanGravel":"Aegean gravel", "romanBasalt":"Roman basalt road",
+	"railBallast":"Railway ballast", "asphalt":"Asphalt",
+	"cutClay":"Dry clay layer", "dampClay":"Damp clay layer",
 }
 
 const WALLS := [
@@ -49,8 +49,8 @@ const MILITARY := ["barracks","archery","stable","armor_workshop","crossbow_rang
 const DEFENSE := ["keep","stonewall","reinforced_wall","watchtower","stonetower","gatehouse","woodgate","palisade"]
 const EXTRACTION := ["claypit","quarry","coppermine","tinmine","mine","gem_mine","coal","nitrate"]
 const ARTWORK := [
-	"","Egeuse pronksiaeg","Rooma linnad","Keskaeg ja viikingid",
-	"Napoleoni aeg, kodusõda ja kaaperdajad","Tööstus ja Esimese maailmasõja aeg","Tänapäev",
+	"","Aegean Bronze Age","Roman towns","The Middle Ages and the Vikings",
+	"Napoleonic era, civil war and privateers","Industry and the First World War era","Present day",
 ]
 
 const DETAIL_MATERIALS := [

@@ -4,39 +4,39 @@ const Economy = preload("res://scripts/economy_rules.gd")
 const Availability = preload("res://scripts/era_availability.gd")
 const Research = preload("res://scripts/research_rules.gd")
 const DATA := preload("res://data/build_rules.json")
-const DEPOSIT_NAMES := {"clay":"savi","copper":"vasemaak","tin":"tinamaak","wood":"mets","stone":"kivi","ore":"rauamaak","grain":"viljakas põllumaa","water":"mageveeallikas","game":"ulukid","fish":"kalapüügikoht","oil":"naftamaardla"}
+const DEPOSIT_NAMES := {"clay":"savi","copper":"vasemaak","tin":"tinamaak","wood":"mets","stone":"kivi","ore":"rauamaak","grain":"fertile farmland","water":"mageveeallikas","game":"ulukid","fish":"fishing spot","oil":"naftamaardla"}
 const DEPOSIT_TYPES := {"claypit":"clay","coppermine":"copper","tinmine":"tin","lumber":"wood","quarry":"stone","mine":"ore","oilwell":"oil","well":"water","hunter":"game"}
 
 # City-specific checks for an ordinary urban tile. County rules, obsolescence,
 # cross-district prerequisites, bridges and special placement remain separate.
 static func urban_rule(state: Dictionary, city: Dictionary, cell: Dictionary, type: String, is_coast: bool, near_river := false, all_buildings: Array=[],options:Dictionary={}) -> String:
 	var definitions: Dictionary = Economy.DATA.data.buildings
-	if not definitions.has(type): return "Seda hoonet ei saa ehitada."
+	if not definitions.has(type): return "This building cannot be built."
 	if type=="civic_watch_house" and city.economy.buildings.any(func(b):return b.type==type and float(b.get("hp",0))>0 and not b.get("virtual",false)):
-		return "Sellel ruudul on linnavahimaja juba olemas."
-	if cell.mountain: return "Mäed on läbimatud ja sinna ei saa ehitada."
+		return "There is already a watch house on this tile."
+	if cell.mountain: return "Mountains are impassable and cannot be built on."
 	var replacement: Variant=Availability.building_successor(state,city.team,type)
-	if replacement!=null and not options.get("outerRingV184",false):return "Asendatud: "+str(definitions[replacement].name)
+	if replacement!=null and not options.get("outerRingV184",false):return "Replaced: "+str(definitions[replacement].name)
 	if type=="field":
 		var farm_ready:=false
 		for building in city.economy.buildings:
 			if building.type=="farm" and building.get("ready",false) and not building.get("disabled",false) and float(building.get("hp",0))>0:farm_ready=true;break
-		if not farm_ready:return "Ehita samale ruudule kõigepealt valmis põllutalu."
-	if type == "bridge" and not cell.get("river",false): return "Silda saab ehitada ainult jõeruudule."
-	if type == "bridge" and cell.get("bridge",false): return "Sellel ruudul on sild juba olemas."
-	if type=="harbor" and not is_coast:return "Sadam vajab mereühendusega rannikuruutu."
-	if type in ["dock","fisher"] and not (is_coast or near_river or cell.get("river",false)): return "Ehitis vajab lähedale merd või jõge."
-	if type == "watermill" and not near_river and not cell.get("river",false): return "Vesiveski vajab jõge samal või naaberruudul."
-	if type == "windmill" and not cell.get("deposits",{}).get("grain",false): return "Tuuleveski vajab avatud viljakat maad."
+		if not farm_ready:return "First build a finished farmstead on the same tile."
+	if type == "bridge" and not cell.get("river",false): return "A bridge can only be built on a river tile."
+	if type == "bridge" and cell.get("bridge",false): return "There is already a bridge on this tile."
+	if type=="harbor" and not is_coast:return "A harbour needs a coastal tile connected to the sea."
+	if type in ["dock","fisher"] and not (is_coast or near_river or cell.get("river",false)): return "This building needs the sea or a river nearby."
+	if type == "watermill" and not near_river and not cell.get("river",false): return "A watermill needs a river on the same or a neighbouring tile."
+	if type == "windmill" and not cell.get("deposits",{}).get("grain",false): return "A windmill needs open fertile land."
 	var tech: String = Research.DATA.data.build_tech.get(type,"")
-	if not tech.is_empty() and tech not in state.research[city.team].known: return "Uuri: "+Research.DATA.data.techs[tech].name
+	if not tech.is_empty() and tech not in state.research[city.team].known: return "Research: "+Research.DATA.data.techs[tech].name
 	var age: int = DATA.data.age.get(type,9)
 	if age > state.ages[city.team]:
 		var age_name: String = Economy.DATA.data.ages[age].name if age < Economy.DATA.data.ages.size() else ""
-		return "Vajab ajastut: "+age_name
+		return "Needs the era: "+age_name
 	var deposit: String = DEPOSIT_TYPES.get(type,DATA.data.good_buildings.get(type,{}).get("deposit",""))
 	if not deposit.is_empty() and not cell.get("deposits",{}).get(deposit,false):
-		return "Selle linna ruudul puudub "+str(DEPOSIT_NAMES.get(deposit,Economy.DATA.data.resource_names.get(deposit,deposit)))+"."
+		return "This town's tile has no "+str(DEPOSIT_NAMES.get(deposit,Economy.DATA.data.resource_names.get(deposit,deposit)))+"."
 	if all_buildings.is_empty():return Economy.requirement(city.economy,city.team,type)
 	var economy:Dictionary=city.economy.duplicate();economy.buildings=all_buildings
 	return Economy.requirement(economy,city.team,type)

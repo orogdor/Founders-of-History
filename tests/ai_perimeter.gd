@@ -315,7 +315,7 @@ func run()->void:
 	check(Econ.build_rule(Defense.placement_economy(town,town,joining),0,"palisade",Vector2(3,2),func(_x,_z,_team):return true,Callable(),true).has("error"),"Wall-join spacing exception still requires construction resources")
 	var municipal:Dictionary={"c":2,"r":2,"masonrySupplyWork":true}
 	var paid_wall:Dictionary={"ctx":municipal,"index":3,"building":{"type":"stonewall"}}
-	var cart:Dictionary={"c":1,"r":2,"status":"Ootab läbipääsu","job":"0:2:1","materialLoad":24.}
+	var cart:Dictionary={"c":1,"r":2,"status":"Waiting for a way through","job":"0:2:1","materialLoad":24.}
 	var local_builder:Dictionary={"c":2,"r":2,"job":"2:2:3"}
 	municipal.builderAgents=[cart,local_builder]
 	preload("res://scripts/district_builders.gd").local_masonry_shift(municipal,[paid_wall],1)
@@ -323,7 +323,7 @@ func run()->void:
 	var depot_hall:Dictionary={"type":"hall","x":0.,"z":0.,"ready":true,"hp":350.}
 	municipal.economy={"buildings":[depot_hall]}
 	var gate_cart:Dictionary=Nav.door(depot_hall)
-	gate_cart.merge({"c":2,"r":2,"status":"Ootab läbipääsu","job":"1:2:7","materialJob":"1:2:7","materialLoad":9.,"materialDepot":{"c":2,"r":2,"index":0}})
+	gate_cart.merge({"c":2,"r":2,"status":"Waiting for a way through","job":"1:2:7","materialJob":"1:2:7","materialLoad":9.,"materialDepot":{"c":2,"r":2,"index":0}})
 	municipal.builderAgents=[gate_cart]
 	var haulers=preload("res://scripts/district_builders.gd")
 	haulers.local_masonry_shift(municipal,[paid_wall],1)

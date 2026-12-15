@@ -5,7 +5,7 @@ const VULKAN := "vulkan"
 const OPENGL := "opengl"
 const ATTEMPT := "--founders-vulkan-start"
 const FORCE_OPENGL := "--founders-opengl"
-const FALLBACK_NOTICE := "Vulkani käivitus ebaõnnestus. Mäng kasutab OpenGL-i."
+const FALLBACK_NOTICE := "Starting Vulkan failed. The game uses OpenGL."
 
 static func available() -> bool:
 	return OS.get_name() in ["Windows", "Linux", "FreeBSD", "NetBSD", "OpenBSD", "BSD"] and DisplayServer.get_name() != "headless" and not EngineDebugger.is_active()
@@ -34,7 +34,7 @@ static func startup(tree: SceneTree) -> bool:
 	if config.get_value("graphics", "renderer", OPENGL) == VULKAN:
 		if restart(tree, VULKAN) == OK:
 			return true
-		tree.set_meta("renderer_notice", "Vulkani taaskäivitust ei saanud ette valmistada.")
+		tree.set_meta("renderer_notice", "The Vulkan restart could not be prepared.")
 	return false
 
 static func confirm_startup() -> void:

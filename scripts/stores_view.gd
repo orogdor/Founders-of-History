@@ -6,11 +6,11 @@ const UiTheme=preload("res://scripts/ui_theme.gd")
 const Trends=preload("res://scripts/stock_trends.gd")
 const UI:="res://assets/ui/"
 const GROUPS:=[
-	["Toit ja vesi",["water","bread","grain","flour","fish","meat","berries","vegetables","fruit","milk","cheese","honey","salt","coffee","cocoa","chocolate"]],
-	["Ehitusmaterjalid",["wood","plank","stone","cutstone","clay","bricks","lime","glass"]],
-	["Metallid ja kütus",["copper","tin","bronze","ore","iron","coal","steel","oil","fuel"]],
-	["Käsitöö ja kaubad",["gold","pottery","cloth","linen","wool","flax","leather","hides","dye","clothes","wine","jewelry","gems","spices","silk","perfume","tools","carts","paper","books"]],
-	["Sõjavarustus",["weapons","bows","armor","horses","gunpowder","saltpeter"]],
+	["Food and water",["water","bread","grain","flour","fish","meat","berries","vegetables","fruit","milk","cheese","honey","salt","coffee","cocoa","chocolate"]],
+	["Building materials",["wood","plank","stone","cutstone","clay","bricks","lime","glass"]],
+	["Metals and fuel",["copper","tin","bronze","ore","iron","coal","steel","oil","fuel"]],
+	["Crafts and goods",["gold","pottery","cloth","linen","wool","flax","leather","hides","dye","clothes","wine","jewelry","gems","spices","silk","perfume","tools","carts","paper","books"]],
+	["Military equipment",["weapons","bows","armor","horses","gunpowder","saltpeter"]],
 ]
 const ALWAYS:=["water","bread","wood","plank","stone","clay"]
 
@@ -46,7 +46,7 @@ func refresh() -> void:
 		for k in keys:used[k]=true
 		if not keys.is_empty():layout.append([group[0],keys])
 	var rest: Array=shown.keys().filter(func(k):return not used.has(k))
-	if not rest.is_empty():layout.append(["Muu",rest])
+	if not rest.is_empty():layout.append(["Other",rest])
 	var next_stamp:=str(layout)
 	if next_stamp!=stamp:
 		stamp=next_stamp;rebuild(layout,names)

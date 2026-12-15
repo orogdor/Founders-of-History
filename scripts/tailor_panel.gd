@@ -11,8 +11,8 @@ const Clothing=preload("res://scripts/clothing_economy.gd")
 const Tailor=preload("res://scripts/tailor_outfits.gd")
 const Humans=preload("res://scripts/human_factory.gd")
 const Motion=preload("res://scripts/human_motion.gd")
-const ERA_NAMES:=["Kiviaeg","Pronksiaeg","Rauaaeg","Middle Ages","Renaissance","Industrial Age","Modern Age"]
-const METALS:=[["bronze","Pronks","#b9853f",[1,2]],["iron","Raud","#8d9196",[2]],["silver","Hõbe","#c9ccd0",[2]]]
+const ERA_NAMES:=["Stone Age","Bronze Age","Iron Age","Middle Ages","Renaissance","Industrial Age","Modern Age"]
+const METALS:=[["bronze","Bronze","#b9853f",[1,2]],["iron","Iron","#8d9196",[2]],["silver","Silver","#c9ccd0",[2]]]
 
 var era:=0
 var quality:=0
@@ -47,12 +47,12 @@ func build_ui() -> void:
 	var root:=VBoxContainer.new();root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);root.offset_left=14;root.offset_right=-14;root.offset_top=10;root.offset_bottom=-10;add_child(root)
 	var head:=HFlowContainer.new();root.add_child(head)
 	title=Label.new();title.add_theme_font_size_override("font_size",22);title.size_flags_horizontal=Control.SIZE_EXPAND_FILL;head.add_child(title)
-	for pair in [["male","Mees"],["female","Naine"]]:
+	for pair in [["male","Man"],["female","Woman"]]:
 		var b:=Button.new();b.text=label_for(pair[1]);b.toggle_mode=true;b.name="sex_"+pair[0];b.pressed.connect(func():sex=pair[0];show_person();rebuild_side());head.add_child(b)
-	var std:=Button.new();std.text="Standard";std.tooltip_text=label_for("Ajastu tavapärane riietus");std.pressed.connect(func():designs[sex]=Tailor.standard(era,sex);refresh_person();rebuild_side());head.add_child(std)
-	var rnd:=Button.new();rnd.text=label_for("Juhuslikud värvid");rnd.pressed.connect(func():designs[sex]=Tailor.varied(designs[sex],randi());refresh_person();rebuild_side());head.add_child(rnd)
-	var cancel:=Button.new();cancel.text=label_for("Loobu");cancel.pressed.connect(func():cancelled.emit();queue_free());head.add_child(cancel)
-	var save:=Button.new();save.text=label_for("Telli rõivad");save.pressed.connect(accept);head.add_child(save)
+	var std:=Button.new();std.text="Standard";std.tooltip_text=label_for("Everyday clothing of this period");std.pressed.connect(func():designs[sex]=Tailor.standard(era,sex);refresh_person();rebuild_side());head.add_child(std)
+	var rnd:=Button.new();rnd.text=label_for("Randomise colours");rnd.pressed.connect(func():designs[sex]=Tailor.varied(designs[sex],randi());refresh_person();rebuild_side());head.add_child(rnd)
+	var cancel:=Button.new();cancel.text=label_for("Cancel");cancel.pressed.connect(func():cancelled.emit();queue_free());head.add_child(cancel)
+	var save:=Button.new();save.text=label_for("Order outfits");save.pressed.connect(accept);head.add_child(save)
 	var body:=BoxContainer.new();body.size_flags_vertical=Control.SIZE_EXPAND_FILL;body.add_theme_constant_override("separation",12);root.add_child(body)
 	var view:=preload("res://scripts/wardrobe_preview.gd").new()
 	view.size_flags_stretch_ratio=1.1
@@ -111,7 +111,7 @@ func show_person() -> void:
 	for b in ["male","female"]:
 		var btn: Button=find_child("sex_"+b,true,false)
 		if btn!=null:btn.button_pressed=b==sex
-	title.text=label_for("Rätsepa maja · %s")%label_for(ERA_NAMES[era])
+	title.text=label_for("Tailor’s workshop · %s")%label_for(ERA_NAMES[era])
 
 func refresh_person() -> void:
 	if is_instance_valid(person):Tailor.apply(person.get_node("Body"),designs[sex])
@@ -135,7 +135,7 @@ func rebuild_side() -> void:
 			if str(v.get("id",""))=="":have_none=true
 			if str(v.get("id",""))==cur:opt.select(opt.item_count-1)
 		if not have_none:
-			opt.add_item(label_for("Puudub"));opt.set_item_metadata(opt.item_count-1,"")
+			opt.add_item(label_for("None"));opt.set_item_metadata(opt.item_count-1,"")
 			if cur=="":opt.select(opt.item_count-1)
 		opt.item_selected.connect(func(i):
 			var id:=str(opt.get_item_metadata(i))
@@ -149,7 +149,7 @@ func rebuild_fabric() -> void:
 	for c in fabric_box.get_children():c.queue_free()
 	var piece: Dictionary=design().pieces.get(slot,{})
 	if str(piece.get("id","")).is_empty():
-		add_label("Selles pesas pole rõivast. Vali loendist rõivas.");return
+		add_label("Choose a garment from the list.");return
 	var v:=Tailor.variant(era,sex,str(piece.id));var f: Dictionary=piece.f
 	if v.has("cuts"):
 		add_choice(tr("Pattern cut"),[["",tr("Original cut")],["short",tr("Raised hem")],["full",tr("Fuller hem")]],str(f.get("cut","")),func(k):
@@ -157,7 +157,7 @@ func rebuild_fabric() -> void:
 			else:f.cut=k
 			changed(false))
 	var t:=Tailor.tables();var mats: Dictionary=t.get("materials",{})
-	add_heading(label_for("%s – kangas") % label_for(str(v.get("name",""))))
+	add_heading(label_for("Fabric for %s") % label_for(str(v.get("name",""))))
 	var cur_mat: Dictionary=mats.get(str(f.get("mat","wool")),{})
 	var hard:=int(cur_mat.get("code",0)) in [6,7,8,17]
 	var mat_opts: Array=[]
@@ -166,21 +166,21 @@ func rebuild_fabric() -> void:
 		if not Tailor.era_ok(m.get("eras",[]),era):continue
 		if (int(m.code) in [6,7,8,17])!=hard:continue
 		mat_opts.append([k,str(m.name)])
-	add_choice("Materjal",mat_opts,str(f.get("mat","")),func(k):f.mat=k;changed(true))
+	add_choice("Material",mat_opts,str(f.get("mat","")),func(k):f.mat=k;changed(true))
 	var dyes: Array=[]
-	if hard and cur_mat.has("metal"):dyes=[["#b9853f","Pronks"],["#8d9196","Raud"],["#c9ccd0","Hõbe"]]
+	if hard and cur_mat.has("metal"):dyes=[["#b9853f","Bronze"],["#8d9196","Iron"],["#c9ccd0","Silver"]]
 	else:
 		for d in t.get("dyes",[]):
 			if Tailor.era_ok(d[2],era):dyes.append([d[0],d[1]])
-	add_swatches("Põhivärv",dyes,f,"c1")
+	add_swatches("Main colour",dyes,f,"c1")
 	var pats: Array=[]
 	for p in t.get("patterns",[]):
 		if Tailor.era_ok(p[3],era) and (p.size()<5 or str(p[4])!="armor") and str(p[0])!="alt":pats.append([p[0],p[1]])
 	if not hard:
-		add_choice("Muster",pats,str(f.get("pat","plain")),func(k):f.pat=k;changed(true))
+		add_choice("Pattern",pats,str(f.get("pat","plain")),func(k):f.pat=k;changed(true))
 		if str(f.get("pat","plain"))!="plain":
-			add_swatches("Teine värv",dyes,f,"c2")
-			add_slider("Mustri suurus",f,"scale",0.02,0.2)
+			add_swatches("Secondary colour",dyes,f,"c2")
+			add_slider("Pattern scale",f,"scale",0.02,0.2)
 		if slot in ["kuub","alus"]:
 			var fronts: Array=[["0","Plain front"]]
 			for i in 3:fronts.append([str(1+era*3+i),Tailor.Town.FRONTS[era][i]])
@@ -191,26 +191,26 @@ func rebuild_fabric() -> void:
 		var trims: Array=[]
 		for p in t.get("trims",[]):
 			if Tailor.era_ok(p[3],era):trims.append([p[0],p[1]])
-		add_choice("Äärepael",trims,str(f.get("trim","none")),func(k):f.trim=k;changed(true))
+		add_choice("Edging",trims,str(f.get("trim","none")),func(k):f.trim=k;changed(true))
 		if str(f.get("trim","none"))!="none" or f.has("embroidery") or f.has("panel"):
-			add_swatches("Paela värv",dyes,f,"t1")
-			add_swatches("Paela teine värv",dyes,f,"t2")
+			add_swatches("Edging colour",dyes,f,"t1")
+			add_swatches("Secondary edging colour",dyes,f,"t2")
 		if str(f.get("trim","none"))!="none":
-			add_slider("Paela laius",f,"trimW",0.008,0.07)
+			add_slider("Edging width",f,"trimW",0.008,0.07)
 		var sts: Array=[]
 		for p in t.get("stitches",[]):
 			if Tailor.era_ok(p[3],era):sts.append([p[0],p[1]])
-		add_choice("Õmblused",sts,str(f.get("stitch","none")),func(k):f.stitch=k;changed(true))
+		add_choice("Seams",sts,str(f.get("stitch","none")),func(k):f.stitch=k;changed(true))
 		if str(f.get("stitch","none"))!="none":
 			var th: Array=[]
 			for p in t.get("threads",[]):
 				if Tailor.era_ok(p[2],era):th.append([p[0],p[1]])
-			add_swatches("Niit",th,f,"st")
+			add_swatches("Thread",th,f,"st")
 		if str(f.get("mat",""))in ["wool","linen","cotton","twill","denim"]:
 			var wv: Array=[]
 			for p in t.get("weaves",[]):
 				if Tailor.era_ok(p[3],era):wv.append([p[0],p[1]])
-			add_choice("Kudumisviis",wv,str(f.get("weave","plain")),func(k):f.weave=k;changed(true))
+			add_choice("Weave",wv,str(f.get("weave","plain")),func(k):f.weave=k;changed(true))
 	if slot in ["alus","kuub","ule","pell"] and not hard:
 		add_choice(tr("Fastening"),Clothing.Construction.choices("closure",era),str(f.get("closure","none")),func(k):f.closure=k;changed(false))
 		add_choice(tr("Lining"),Clothing.Construction.choices("lining",era),str(f.get("lining","none")),func(k):f.lining=k;changed(false))
@@ -221,10 +221,10 @@ func rebuild_fabric() -> void:
 		var ms: Array=[]
 		for m in METALS:
 			if Tailor.era_ok(m[3],era):ms.append([m[0],m[1]])
-		if era==0:ms=[["bone","Luu"]]
-		add_choice("Pannal / metallosad",ms,str(f.get("metal","bronze")),func(k):f.metal=k;changed(true))
-	add_slider("Kulumine",f,"wear",0.0,1.0)
-	var all:=Button.new();all.text=label_for("Sama kulumine kõigile rõivastele");fabric_box.add_child(all)
+		if era==0:ms=[["bone","Bone"]]
+		add_choice("Buckle and fittings",ms,str(f.get("metal","bronze")),func(k):f.metal=k;changed(true))
+	add_slider("Wear",f,"wear",0.0,1.0)
+	var all:=Button.new();all.text=label_for("Apply wear to the whole outfit");fabric_box.add_child(all)
 	all.pressed.connect(func():
 		for s in design().pieces:design().pieces[s].f.wear=float(f.get("wear",0.0))
 		changed(false))
@@ -271,7 +271,7 @@ func refresh_order_summary() -> void:
 	var order: Dictionary={}
 	for k in designs:order[Tailor.key_of(era,k)]=designs[k]
 	var quote:=Clothing.recipe(era,quality,order,Clothing.BATCH)
-	order_summary.text=label_for("5 komplekti · kvaliteet %.0f/100\n%s\nPuuduva värvi korral kasutab rätsep looduslikku tooni.") % [float(quote.quality),Clothing.cost_text(quote.cost)]
+	order_summary.text=label_for("5 outfits · quality %.0f/100\n%s\nIf a dye is unavailable, the tailor uses the natural colour.") % [float(quote.quality),Clothing.cost_text(quote.cost)]
 	order_summary.text+="\n"+tr("Workshop time at full staffing: %.0f s")%float(quote.work)
 
 func accept() -> void:

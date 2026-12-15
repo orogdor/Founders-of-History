@@ -11,11 +11,11 @@ static func guards(state: Dictionary,city: Dictionary,building: Dictionary) -> A
  return result
 
 static func station(state: Dictionary,city: Dictionary,building: Dictionary,source: Variant=null) -> Dictionary:
- if state.get("battle") is Dictionary and state.battle.get("result")==null:return {"error":"Lahingu ajal garnisoni muuta ei saa."}
- if building.get("type","") not in WALL_TYPES or building not in city.economy.buildings:return {"error":"Vali oma linna müürilõik."}
- if not building.get("ready",false) or float(building.get("hp",0))<=0 or building.get("disabled",false):return {"error":"Müür peab olema valmis ja kasutuskõlblik."}
+ if state.get("battle") is Dictionary and state.battle.get("result")==null:return {"error":"The garrison cannot be changed during a battle."}
+ if building.get("type","") not in WALL_TYPES or building not in city.economy.buildings:return {"error":"Choose a wall section of your own town."}
+ if not building.get("ready",false) or float(building.get("hp",0))<=0 or building.get("disabled",false):return {"error":"The wall must be finished and usable."}
  var present:=guards(state,city,building)
- if present.size()>=int(CAPACITY.get(building.type,0)):return {"error":"Müüril pole rohkem sõdurikohti."}
+ if present.size()>=int(CAPACITY.get(building.type,0)):return {"error":"The wall has no more places for soldiers."}
  var choices:=[]
  for index in state.units.size():
   var unit: Dictionary=state.units[index]
@@ -27,14 +27,14 @@ static func station(state: Dictionary,city: Dictionary,building: Dictionary,sour
   if source!=null and int(choice.source)==int(source):chosen=choice;break
   if source==null and choice.unit.kind!="scout":chosen=choice;break
  if chosen==null and source==null and not choices.is_empty():chosen=choices[0]
- if chosen==null:return {"error":"Saada oma armee selle linna ruudule ja peata liikumine, seejärel määra sõdur müürile."}
+ if chosen==null:return {"error":"Send your army to this town's tile and stop it, then assign a soldier to the wall."}
  chosen.unit.garrison={"c":city.c,"r":city.r,"x":building.x,"z":building.z,"wallType":building.type,"wallAxis":building.get("wallAxis",0),"slot":present.size()}
  return {"ok":true,"source":chosen.source}
 
 static func release(state: Dictionary,city: Dictionary,building: Dictionary) -> Dictionary:
- if state.get("battle") is Dictionary and state.battle.get("result")==null:return {"error":"Lahingu ajal garnisoni muuta ei saa."}
+ if state.get("battle") is Dictionary and state.battle.get("result")==null:return {"error":"The garrison cannot be changed during a battle."}
  var present:=guards(state,city,building)
- if present.is_empty():return {"error":"Sellel müüril pole sõdureid."}
+ if present.is_empty():return {"error":"There are no soldiers on this wall."}
  var chosen: Dictionary=present.back();var target: Variant=null
  for army in state.armies:
   if int(army.team)!=int(city.team) or army.get("embarked")!=null or int(army.c)!=int(city.c) or int(army.r)!=int(city.r) or not army.get("path",[]).is_empty():continue

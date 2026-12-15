@@ -1,7 +1,7 @@
 extends RefCounted
 
 const Grid=preload("res://scripts/campaign_grid.gd")
-const NAMES:=["Liivarand","Kliburand","Mudane lahesopp","Pilliroorand","Lubjakivipank","Luiterand","Kaljurand","Rannaniit","Rahnurand"]
+const NAMES:=["Sandy beach","Shingle beach","Muddy inlet","Reedy shore","Limestone cliff","Dune shore","Rocky shore","Coastal meadow","Boulder shore"]
 
 const GROUND_TEXTURE = preload("res://assets/painted/nature/coastal_ground.webp")
 static var water_cells:ImageTexture

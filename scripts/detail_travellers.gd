@@ -59,7 +59,7 @@ func make_person(kind: String,team: int,phase: float,unit: Dictionary={}) -> Nod
  var styled_hands:=kit.has("shield") or kit.has("shield_mark") or kit.has("sword") or (kit.has("armour_mark") and kind in EquipmentRules.SHIELD_UNITS)
  var armed:=styled_hands and Arsenal.arm(person,kind,seed,kit,team)
  factory.correct_soldier_materials(person,team)
- var dressed:=Humans.dress_soldier(person,kind,team,seed,float(info.scale),str(unit.get("kitIssue","standard")),str(unit.get("grade","standard")),kit)
+ var dressed:=Humans.dress_soldier(person,kind,team,seed,float(info.scale),str(unit.get("kitIssue","standard")),str(unit.get("grade","standard")),kit,team_era(team) if kind=="scout" else -1)
  if armed:
   if kind in ["bronze_archer","iron_archer","crossbowman"] and not kit.has("sword"):Arsenal.show_mode(person,"ranged")
   if dressed:Arsenal.attach_near(person,Humans.SOLDIER_DETAIL_DISTANCE)
@@ -80,7 +80,7 @@ func team_era(team: int) -> int:
 
 func visual_stamp(kind: String,team: int,unit: Dictionary) -> String:
  if kind=="army":
-  return str(unit.get("kind",""))+":"+str(Battle.living(unit))+":"+str(unit.get("kitIssue","standard"))+":"+str(unit.get("grade","standard"))+":"+str(unit.get("kitPattern",{}).hash())
+  return str(unit.get("kind",""))+":"+str(Battle.living(unit))+":"+str(unit.get("kitIssue","standard"))+":"+str(unit.get("grade","standard"))+":"+str(unit.get("kitPattern",{}).hash())+(":era%d"%team_era(team) if str(unit.get("kind",""))=="scout" else "")
  if kind=="boat":return "%s:%d" % [unit.get("kind","transport"),team_era(team)]
  if kind in ["caravan","rail","air","settler"]:
   return "%s:%d" % [kind,team_era(team)]
@@ -116,7 +116,7 @@ func create_entry(key: String,kind: String,team: int,unit: Dictionary={}) -> Dic
    var cart:=MeshInstance3D.new();var mesh:=BoxMesh.new();mesh.size=Vector3(1.4,0.7,2.0);cart.mesh=mesh;cart.position=Vector3(0,0.8,-0.4)
    var material:=StandardMaterial3D.new();material.albedo_color=Color("8b6a44");cart.material_override=material;root.add_child(cart)
  if kind=="army" and unit.get("kind","")=="scout":
-  var label:=Label3D.new();label.name="ScoutName";label.text="Avastaja";label.position.y=2.8;label.billboard=BaseMaterial3D.BILLBOARD_ENABLED;label.font_size=44;label.pixel_size=0.018
+  var label:=Label3D.new();label.name="ScoutName";label.text=TranslationServer.translate("Explorer");label.position.y=2.8;label.billboard=BaseMaterial3D.BILLBOARD_ENABLED;label.font_size=30;label.fixed_size=true;label.pixel_size=0.0011;label.no_depth_test=true
   label.modulate=preload("res://scripts/match_setup.gd").tint(team);label.outline_size=8;root.add_child(label)
   var ring:=MeshInstance3D.new();ring.name="ScoutRing";var ring_mesh:=TorusMesh.new();ring_mesh.inner_radius=1.25;ring_mesh.outer_radius=1.55;ring_mesh.rings=24;ring.mesh=ring_mesh;ring.position.y=0.13
   var material:=StandardMaterial3D.new();material.albedo_color=label.modulate;material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;ring.material_override=material;root.add_child(ring)

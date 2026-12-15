@@ -56,16 +56,16 @@ func tick(state: Dictionary,city: Dictionary,dt: float,context_at: Callable,nav_
    worker={"x":point.x,"z":point.z,"c":home.c,"r":home.r,"team":city.team,"kind":"market_woman","workerKey":id,"visible":true,"shoppingPhase":"market","carried":0}
   worker.kind="market_woman";worker.visible=true;worker.team=city.team;worker.moving=false;worker.working=false;worker.action=null
   if worker.get("shoppingPhase")=="home" and float(worker.get("carried",0))>0:
-   worker.status="Toob perele toitu"
+   worker.status="Bringing food to the family"
    if Travelers.travel(state,worker,home,dt,context_at,nav_for,path_for):
     var nav: LocalNavigation=nav_for.call(home,worker)
     if nav.move(worker,Nav.door(house),dt,3.0,true):
      house.foodHeld=float(house.get("foodHeld",0))+float(worker.get("breadLoad",0));house.waterHeld=float(house.get("waterHeld",0))+float(worker.get("waterLoad",0))
-     worker.carried=0;worker.breadLoad=0;worker.waterLoad=0;worker.shoppingPhase="market";worker.status="Viis söögi koju"
+     worker.carried=0;worker.breadLoad=0;worker.waterLoad=0;worker.shoppingPhase="market";worker.status="Took food home"
    Travelers.attach(city,worker,context_at);continue
   if float(house.get("foodHeld",0))>=food_target and float(house.get("waterHeld",0))>=water_target:
    clear_handover(worker)
-   worker.status="Kodus";worker.carried=0
+   worker.status="At home";worker.carried=0
    if Travelers.travel(state,worker,home,dt,context_at,nav_for,path_for):
     var nav: LocalNavigation=nav_for.call(home,worker);nav.move(worker,Nav.door(house),dt,3.0,true)
    Travelers.attach(city,worker,context_at);continue
@@ -81,8 +81,8 @@ func tick(state: Dictionary,city: Dictionary,dt: float,context_at: Callable,nav_
    if is_same(choice.ctx,home) or path_for.call(worker,choice.ctx,int(worker.team))!=null:market=choice;break
   if market==null:
    clear_handover(worker)
-   worker.status="Tee turule puudub";Travelers.attach(city,worker,context_at);continue
-  worker.status="Läheb kaupmehe juurde" if market.building.type=="merchant_house" else "Läheb turule söögi järele"
+   worker.status="No road to the market";Travelers.attach(city,worker,context_at);continue
+  worker.status="Going to the merchant" if market.building.type=="merchant_house" else "Going to the market for food"
   if not Travelers.travel(state,worker,market.ctx,dt,context_at,nav_for,path_for):
    clear_handover(worker)
    Travelers.attach(city,worker,context_at);continue
@@ -95,14 +95,14 @@ func tick(state: Dictionary,city: Dictionary,dt: float,context_at: Callable,nav_
   var food_available := food_need > 0.0 and Econ.DATA.data.food_keys.any(func(key):return float(stock.get(key,0))>0.0)
   if not food_available and water_load<0.01:
    clear_handover(worker)
-   worker.status="Turul puudub toit ja vesi";Travelers.attach(city,worker,context_at);continue
+   worker.status="The market has no food or water";Travelers.attach(city,worker,context_at);continue
   if not hand_over(worker,market,dt):
    Travelers.attach(city,worker,context_at);continue
   clear_handover(worker)
   var food_load:=Econ.Access.meal(stock,food_need,city.economy.realms[city.team],true)
   food_load+=Econ.take_food(stock,food_need-food_load)
-  if food_load<0.01 and water_load<0.01:worker.status="Turul puudub toit ja vesi";Travelers.attach(city,worker,context_at);continue
-  stock.water=float(stock.get("water",0))-water_load;worker.breadLoad=food_load;worker.waterLoad=water_load;worker.carried=food_load+water_load;worker.shoppingPhase="home";worker.status="Ostis toidu ja vee"
+  if food_load<0.01 and water_load<0.01:worker.status="The market has no food or water";Travelers.attach(city,worker,context_at);continue
+  stock.water=float(stock.get("water",0))-water_load;worker.breadLoad=food_load;worker.waterLoad=water_load;worker.carried=food_load+water_load;worker.shoppingPhase="home";worker.status="Bought food and water"
   Travelers.attach(city,worker,context_at)
 
 
@@ -126,5 +126,5 @@ static func hand_over(worker: Dictionary, market: Dictionary, dt: float) -> bool
  worker.working = true
  worker.action = "trade"
  worker.heading = atan2(float(building.x)-float(worker.x),float(building.z)-float(worker.z))
- worker.status = "Võtab kaupmehelt kauba vastu" if building.type=="merchant_house" else "Võtab turul kauba vastu"
+ worker.status = "Collecting goods from the merchant" if building.type=="merchant_house" else "Collecting goods at the market"
  return false

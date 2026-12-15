@@ -23,7 +23,7 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,fin
   var old: Dictionary=state.units[index];var at_city:=false
   for group in state.armies:
    if int(group.team)==int(city.team) and int(group.get("id",0))==int(old.get("armyId",0)) and int(group.c)==int(city.c) and int(group.r)==int(city.r) and group.get("path",[]).is_empty():at_city=true;break
-  if not at_city:job.status="Ootab ümberõpetatava üksuse naasmist";return {}
+  if not at_city:job.status="Waiting for the unit to be retrained to return";return {}
  var ship_job: bool=job.get("ship",false)
  var hall: Variant=null;var barracks: Variant=null;var harbor: Variant=null
  var fitting:=not ship_job and float(job.get("progress",0))<float(job.get("equipmentWork",0))
@@ -40,7 +40,7 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,fin
     if harbor_tile.has("x") and (not is_equal_approx(float(b.get("x",0)),float(harbor_tile.x)) or not is_equal_approx(float(b.get("z",0)),float(harbor_tile.z))):continue
     if b.get("ready",false) and not b.get("disabled",false) and float(b.get("hp",0))>0:harbor=b;work_context=ctx;break
    break
-  if harbor==null:job.status="Sadama töö on peatatud";job.blocked=true;return {}
+  if harbor==null:job.status="Harbour work is paused";job.blocked=true;return {}
   job.blocked=false;job.status=""
  elif job.get("blocked",false):return {}
  else:

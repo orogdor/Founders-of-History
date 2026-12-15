@@ -25,11 +25,11 @@ static func set_relation(state: Dictionary,a: int,b: int,status: String) -> void
 	var key:=pair(a,b);var tension: float=float(state.relations.get(key,{}).get("tension",0))
 	state.relations[key]={"tension":tension,"status":status}
 	if not state.has("events"):state.events=[]
-	var description: String="sõda" if status=="war" else "sõprus" if status=="friendly" else "neutraalne"
-	state.events.append({"time":state.time,"text":"Riigid %d / %d: %s" % [a+1,b+1,description]})
+	var description: String="war" if status=="war" else "friendship" if status=="friendly" else "neutraalne"
+	state.events.append({"time":state.time,"text":"Realms %d / %d: %s" % [a+1,b+1,description]})
 static func change_player_relation(state: Dictionary,team: int,status: String) -> Dictionary:
-	if team<1 or team>=state.get("ages",[0,0,0,0]).size() or status not in ["neutral","friendly","war"]:return {"error":"Vigane diplomaatiline käsk"}
-	if status=="war" and peace(state):return {"error":"Algne rahuperiood pole veel lõppenud"}
+	if team<1 or team>=state.get("ages",[0,0,0,0]).size() or status not in ["neutral","friendly","war"]:return {"error":"Invalid diplomatic order"}
+	if status=="war" and peace(state):return {"error":"The initial peace period has not ended yet"}
 	set_relation(state,0,team,status);return {"ok":true}
 static func merchant_access(state: Dictionary,team: int,city: Dictionary) -> bool:
 	return team==int(city.team) or (relation(state,team,int(city.team))=="friendly" and not city.get("blockedMerchants",{}).get(str(team),false))

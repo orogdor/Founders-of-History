@@ -313,8 +313,8 @@ static func invest(city:Dictionary,b:Dictionary,age:int)->String:
 			refresh_fittings(b,age)
 			return ""
 		if item.is_empty() and not finish.is_empty():return finish
-	if item.is_empty():return "Sobiv sisustus on olemas."
-	if float(wallet.get("gold",0))<4.:return "Pere kogub raha ja materjale."
+	if item.is_empty():return "Suitable furnishings are in place."
+	if float(wallet.get("gold",0))<4.:return "The family is saving money and materials."
 	var plan:=actual_plan(b,age)
 	var next:Dictionary={}
 	if item=="fence":next=yard_fence(plan)
@@ -334,7 +334,7 @@ static func invest(city:Dictionary,b:Dictionary,age:int)->String:
 	if next.is_empty():
 		if not b.has("unfittedItems"):b.unfittedItems=[]
 		if item not in b.unfittedItems:b.unfittedItems.append(item)
-		return "Vaba ruumi napib. Muuda maja plaani."
+		return "Free space is short. Change the house plan."
 	var cost:Dictionary=installation_cost(plan,next)
 	if item=="fence" and plan.has("lotOrigin"):
 		var length:=0.
@@ -345,8 +345,8 @@ static func invest(city:Dictionary,b:Dictionary,age:int)->String:
 			cost=stone
 		else:cost={"wood":maxi(2,ceili(length*.66))}
 	var fee:=4.+Budget.price(cost)
-	if float(wallet.get("gold",0))<fee:return "Pere kogub sisustuseks raha."
-	if not Economy.can_afford(stock,cost):return "Linna laos napib sisustuse materjale."
+	if float(wallet.get("gold",0))<fee:return "The family is saving money for furnishings."
+	if not Economy.can_afford(stock,cost):return "The town store is short of furnishing materials."
 	Economy.spend_resources(stock,cost)
 	wallet.gold-=fee
 	stock.gold=float(stock.get("gold",0))+fee
@@ -387,7 +387,7 @@ static func tick(state:Dictionary,city:Dictionary,wall_cache:Dictionary={},featu
 	for person:Dictionary in life.people:
 		if Residents.Families.child(person,now):continue
 		var family:=str(int(person.get("familyId",person.id)))
-		if not adults.has(family):adults[family]=str(person.get("givenName","Elanik"));representatives[family]=int(person.id)
+		if not adults.has(family):adults[family]=str(person.get("givenName","Resident"));representatives[family]=int(person.id)
 		if not city.familyAccounts.has(family):city.familyAccounts[family]={"gold":0.}
 		if not city.familyAccounts[family].has("preferredMaterial"):
 			city.familyAccounts[family].preferredMaterial=posmod(hash([int(city.get("id",0)),family]),4)

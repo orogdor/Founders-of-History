@@ -106,7 +106,7 @@ func run()->void:
 	check(not Growth.source_staffed("hunter",[understaffed]),"Shortage caused by unstaffed existing production does not request a duplicate")
 	understaffed.assigned=10.
 	check(Growth.source_staffed("hunter",[understaffed]),"A fully staffed source can expand when supply remains short")
-	var exhausted:=understaffed.duplicate();exhausted.assigned=0.;exhausted.status="pole ligipääsetavat looma"
+	var exhausted:=understaffed.duplicate();exhausted.assigned=0.;exhausted.status="No accessible raw materials nearby"
 	check(Growth.source_staffed("hunter",[understaffed,exhausted]),"An exhausted former worksite cannot veto replacement production")
 	var fortified:=town.duplicate(true);fortified.economy.realms[0].pop=12.;fortified.economy.buildings=[building("hall"),building("house",-25,-15),building("house",-25,0),building("house",-25,15),building("well",0,20),building("hunter",20,20)]
 	fortified.economy.buildings.append(building("lumber",20,-20))

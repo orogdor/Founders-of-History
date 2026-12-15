@@ -78,10 +78,10 @@ func _ready() -> void:
 	var close:=ActionArt.medal("close","",dismiss)
 	close.size_flags_horizontal=Control.SIZE_SHRINK_END
 	close.custom_minimum_size=Vector2(40,40)
-	close.tooltip_text="Sulge hoone info"
+	close.tooltip_text="Close building info"
 	close.accessibility_name=close.tooltip_text
 	header.add_child(close)
-	notice_button=Button.new();notice_button.text=tr("Ava teadetetahvel");notice_button.visible=false
+	notice_button=Button.new();notice_button.text=tr("Open the notice board");notice_button.visible=false
 	notice_button.custom_minimum_size.y=34
 	notice_button.pressed.connect(func():dismiss();host.game_hud.open_card("journal"))
 	body.add_child(notice_button)
@@ -111,7 +111,7 @@ func _ready() -> void:
 	sale_dialog.confirmed.connect(confirm_house_sale)
 	recipe_row=HFlowContainer.new();body.add_child(recipe_row)
 	var list:=VBoxContainer.new();list.add_theme_constant_override("separation",0);body.add_child(list)
-	for pair in [["status","Seisund"],["hp","Seisukord"],["workers","Töölised"],["efficiency","Tööjõu rakendatus"],["design_points","Ehitus · õu · sisustus"],["production","Baastoodang / töötsükkel"],["input","Kuluvad ressursid / tsükkel"],["cost","Ehitamise maksumus"],["science_base","Linna baasteadus"],["science_institutions","Haridusasutused"],["science_bonus","Avastuste boonus"],["science_total","Linna teadus kokku"],["technology","Avastamine"],["progress","Ehitusjärgus"],["remaining","Materjali platsile viia"],["research_activity","Teadustöö aktiivsus"]]:
+	for pair in [["status","Condition"],["hp","State of repair"],["workers","Workers"],["efficiency","Labour in use"],["design_points","Building · yard · furnishings"],["production","Base output / work cycle"],["input","Resources used / cycle"],["cost","Building cost"],["science_base","Town base research"],["science_institutions","Places of learning"],["science_bonus","Discovery bonus"],["science_total","Town research total"],["technology","Discovery"],["progress","Under construction"],["remaining","Material to bring to the site"],["research_activity","Research activity"]]:
 		var item:=PanelContainer.new();var line:=StyleBoxFlat.new();line.bg_color=Color.TRANSPARENT;line.border_color=Color(0.84,0.74,0.50,0.17);line.border_width_bottom=1;line.content_margin_top=5;line.content_margin_bottom=5
 		item.add_theme_stylebox_override("panel",line);list.add_child(item)
 		var row:=HBoxContainer.new();row.add_theme_constant_override("separation",8);item.add_child(row)
@@ -124,33 +124,33 @@ func _ready() -> void:
 		var value:=Label.new();value.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;value.add_theme_font_size_override("font_size",12);value.add_theme_font_override("font",bold);value.add_theme_color_override("font_color",Color("fff1c7"));row.add_child(value)
 		values[pair[0]]={"row":item,"value":value}
 	worker_row=HBoxContainer.new();body.add_child(worker_row)
-	var worker_title:=Label.new();worker_title.text="Töötajate ülempiir";worker_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL;worker_row.add_child(worker_title)
+	var worker_title:=Label.new();worker_title.text="Worker limit";worker_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL;worker_row.add_child(worker_title)
 	worker_limit=SpinBox.new();worker_limit.min_value=0;worker_limit.step=0.01;worker_limit.custom_arrow_step=0.25;worker_limit.custom_minimum_size.x=84
 	worker_limit.value_changed.connect(change_workers);worker_row.add_child(worker_limit)
 	var actions:=HFlowContainer.new();actions.add_theme_constant_override("h_separation",6);actions.add_theme_constant_override("v_separation",6);body.add_child(actions)
-	design_button=Button.new();design_button.text="Kujunda";design_button.pressed.connect(host.open_selected_house_designer);actions.add_child(design_button)
-	tailor_button=Button.new();tailor_button.text="Disaini riideid";tailor_button.tooltip_text="Kujunda linlaste riided (rätsepa maja)";tailor_button.pressed.connect(host.open_selected_tailor);actions.add_child(tailor_button)
+	design_button=Button.new();design_button.text="Design";design_button.pressed.connect(host.open_selected_house_designer);actions.add_child(design_button)
+	tailor_button=Button.new();tailor_button.text="Design clothing";tailor_button.tooltip_text="Design the townsfolk's clothes (tailor's house)";tailor_button.pressed.connect(host.open_selected_tailor);actions.add_child(tailor_button)
 	armour_button=Button.new()
 	armour_button.text=tr("Equipment workshop")
 	armour_button.pressed.connect(host.open_armourer)
 	actions.add_child(armour_button)
-	station_guard=Button.new();station_guard.text="Saada müürile";station_guard.pressed.connect(func():host.change_wall_garrison(false);refresh());actions.add_child(station_guard)
-	release_guard=Button.new();release_guard.text="Kutsu müürilt";release_guard.pressed.connect(func():host.change_wall_garrison(true);refresh());actions.add_child(release_guard)
+	station_guard=Button.new();station_guard.text="Send to the wall";station_guard.pressed.connect(func():host.change_wall_garrison(false);refresh());actions.add_child(station_guard)
+	release_guard=Button.new();release_guard.text="Call down from the wall";release_guard.pressed.connect(func():host.change_wall_garrison(true);refresh());actions.add_child(release_guard)
 	wood_upgrade=Button.new();wood_upgrade.pressed.connect(func():host.upgrade_selected_wall("auto");refresh());actions.add_child(wood_upgrade)
 	stone_upgrade=Button.new();stone_upgrade.pressed.connect(func():host.upgrade_selected_wall("stone");refresh());actions.add_child(stone_upgrade)
 	upgrade=Button.new();upgrade.pressed.connect(upgrade_house);actions.add_child(upgrade)
-	restock_herd=Button.new();restock_herd.text="+2 karilooma";restock_herd.tooltip_text="Taasta kari · 12 kulda, 5 toitu"
+	restock_herd=Button.new();restock_herd.text="+2 livestock";restock_herd.tooltip_text="Restock the herd · 12 gold, 5 food"
 	restock_herd.pressed.connect(func():
 		var animal_farm: Variant=selected()
 		if animal_farm is Dictionary:
 			var restored: bool=preload("res://scripts/mythic_rules.gd").restock(host.current_build_context(),animal_farm)
-			host.update_status("Kari täiendatud." if restored else "Vaja 12 kulda ja 5 toitu; karjas peab olema ruumi.");refresh())
+			host.update_status("Herd restocked." if restored else "Needs 12 gold and 5 food; the herd must have room.");refresh())
 	actions.add_child(restock_herd)
 	slipway=HFlowContainer.new();body.add_child(slipway)
 	for kind:String in NavalRules.SHIPS.data:
 		var button:=Button.new()
 		var ship:Dictionary=NavalRules.SHIPS.data[kind]
-		button.text=str(ship.name);button.tooltip_text="Ehita "+str(ship.name).to_lower()+" · "+BuildFeedback.format(ship.cost)
+		button.text=str(ship.name);button.tooltip_text="Build "+str(ship.name).to_lower()+" · "+BuildFeedback.format(ship.cost)
 		button.accessibility_name=button.tooltip_text
 		ActionArt.decorate(button,"tech/fishing" if kind=="fishing_boat" else "tech/shipbuilding",22)
 		button.pressed.connect(order_boat.bind(kind));slipway.add_child(button);hull_buttons[kind]=button
@@ -160,28 +160,28 @@ func _ready() -> void:
 	ActionArt.decorate(office,"trade",24)
 	office.pressed.connect(open_office)
 	slipway.add_child(office)
-	pier=Button.new();pier.text="Paadisild";pier.tooltip_text="Paiguta eraldi paadisild veepiirile"
+	pier=Button.new();pier.text="Boat jetty";pier.tooltip_text="Place a separate boat jetty at the waterline"
 	ActionArt.decorate(pier,"tech/harbor_cranes",22)
 	pier.pressed.connect(func():host.game_hud.dock_menu.choose_building_type("dock"));slipway.add_child(pier)
-	rotate=Button.new();rotate.text="Pööra 90°";rotate.pressed.connect(rotate_building);actions.add_child(rotate)
-	remove=Button.new();remove.text="Kustuta hoone";remove.pressed.connect(request_removal);actions.add_child(remove)
-	var staff:=Button.new();staff.text="Töölised";staff.pressed.connect(func():host.show_basic_labor());actions.add_child(staff)
+	rotate=Button.new();rotate.text="Rotate 90°";rotate.pressed.connect(rotate_building);actions.add_child(rotate)
+	remove=Button.new();remove.text="Delete the building";remove.pressed.connect(request_removal);actions.add_child(remove)
+	var staff:=Button.new();staff.text="Workers";staff.pressed.connect(func():host.show_basic_labor());actions.add_child(staff)
 	toggle=Button.new();toggle.pressed.connect(toggle_building);actions.add_child(toggle)
 	for pair in [[design_button,"medallions/design"],[armour_button,"guard"],[station_guard,"guard"],[release_guard,"back"],[wood_upgrade,"wood_wall"],[stone_upgrade,"wall"],[upgrade,"house"],[restock_herd,"pasture"],[rotate,"medallions/rotate"],[remove,"medallions/close"],[staff,"workers"],[toggle,"pause"]]:
 		var action: Button=pair[0]
 		ActionArt.decorate(action,pair[1],20)
 		action.custom_minimum_size=Vector2(100,43);action.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		action.add_theme_font_size_override("font_size",12)
-	refit_button=Button.new();refit_button.text="Ehita ümber";ActionArt.decorate(refit_button,"medallions/tools",26)
+	refit_button=Button.new();refit_button.text="Rebuild";ActionArt.decorate(refit_button,"medallions/tools",26)
 	refit_button.pressed.connect(open_refit);actions.add_child(refit_button)
-	refit_dialog=ConfirmationDialog.new();refit_dialog.title="Hoone ümberehitus";refit_dialog.ok_button_text="Alusta tööd";refit_dialog.cancel_button_text="Loobu"
+	refit_dialog=ConfirmationDialog.new();refit_dialog.title="Rebuild the building";refit_dialog.ok_button_text="Start work";refit_dialog.cancel_button_text="Cancel"
 	preload("res://scripts/ui_theme.gd").style_dialog(refit_dialog,"");add_child(refit_dialog)
 	var choices:=VBoxContainer.new();choices.add_theme_constant_override("separation",12);refit_dialog.add_child(choices)
 	refit_choices=OptionButton.new();choices.add_child(refit_choices);refit_choices.item_selected.connect(update_refit)
 	refit_terms=Label.new();refit_terms.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;refit_terms.custom_minimum_size=Vector2(330,70);choices.add_child(refit_terms)
 	refit_dialog.confirmed.connect(confirm_refit)
-	confirm_remove=ConfirmationDialog.new();confirm_remove.title="Kustuta hoone";confirm_remove.dialog_text="Kustuta see hoone? Kulutatud materjale ei tagastata."
-	confirm_remove.ok_button_text="Kustuta";preload("res://scripts/ui_theme.gd").style_dialog(confirm_remove,"");confirm_remove.confirmed.connect(remove_building);add_child(confirm_remove)
+	confirm_remove=ConfirmationDialog.new();confirm_remove.title="Delete the building";confirm_remove.dialog_text="Delete this building? Spent materials are not returned."
+	confirm_remove.ok_button_text="Delete";preload("res://scripts/ui_theme.gd").style_dialog(confirm_remove,"");confirm_remove.confirmed.connect(remove_building);add_child(confirm_remove)
 	get_viewport().size_changed.connect(layout);layout()
 	resized.connect(queue_redraw)
 
@@ -251,7 +251,7 @@ func order_boat(kind:String)->void:
 	var slip:={"c":ctx.c,"r":ctx.r,"x":b.x,"z":b.z}
 	var city:Dictionary=host.game.cities[host.active_city_index]
 	var result:=NavalRules.queue_ship(host.game,city,kind,"standard",host.grid,host.ensure_sea_distances(),slip)
-	host.update_status(str(result.error) if result.has("error") else str(NavalRules.SHIPS.data[kind].name)+" läks ehitusjärjekorda.")
+	host.update_status(str(result.error) if result.has("error") else str(NavalRules.SHIPS.data[kind].name)+" was added to the build queue.")
 	host.update_resources_status();host.refresh_training_status();refresh()
 
 func refresh_recipe(definition:Dictionary,stock:Dictionary)->void:
@@ -280,7 +280,7 @@ func recipe_good(key:String,amount:float,missing:bool)->void:
 	chip.add_theme_constant_override("icon_max_width",22)
 	chip.custom_minimum_size=Vector2(48,29)
 	chip.text=String.num(amount,2) if chip.icon!=null else label+" "+String.num(amount,2)
-	chip.tooltip_text=label+(" · laos üheks tsükliks liiga vähe" if missing else "")
+	chip.tooltip_text=label+(" · too little in stock for one cycle" if missing else "")
 	chip.accessibility_name=chip.tooltip_text+" "+String.num(amount,2)
 	if missing:chip.modulate=Color("ffab82")
 	chip.pressed.connect(func():host.update_status(chip.tooltip_text,false))
@@ -345,20 +345,20 @@ func refresh() -> void:
 	preload("res://scripts/city_properties.gd").ensure_fittings(b,int(host.game.ages[city.team]))
 	var era_name: String=Economy.DATA.data.ages[clampi(era,0,Economy.DATA.data.ages.size()-1)].name
 	title_label.text=str(definition.get("icon","⌂"))+" "+Research.translated(definition.get("name",b.type))
-	if host.FortProfile.small_timber(b):title_label.text=str(definition.get("icon","⌂"))+" Väike puitvall"
-	if host.FortProfile.small_tower(b):title_label.text=str(definition.get("icon","⌂"))+" Väike puidust vahitorn"
+	if host.FortProfile.small_timber(b):title_label.text=str(definition.get("icon","⌂"))+" Small timber rampart"
+	if host.FortProfile.small_tower(b):title_label.text=str(definition.get("icon","⌂"))+" Small wooden watchtower"
 	var art:=preload("res://scripts/house_period_styles.gd").portrait_path(host.house_designer_id(str(b.type),city))
 	if art.is_empty():art="res://assets/ui/ui-art-v263_bld_%s.webp"%str(b.type)
 	if b.has("tenure"):
-		title_label.text+=" · "+("Valitseja rendipind" if b.tenure=="rented" else "Pere omand")
+		title_label.text+=" · "+("Ruler's rental space" if b.tenure=="rented" else "Family property")
 	var show_plan:bool=b.type=="house" and not b.get("houseDesignV354",{}).is_empty()
 	if show_plan:
 		var plan:Dictionary=b.houseDesignV354
 		var mode:int=int(b.get("housePlanMode",-1))
 		var shape:int=int(plan.get("siteShape",-1))
 		var names:Array=host.HouseSites.ROMAN_NAMES if plan.get("id")=="house@2" else host.HouseSites.MODES
-		if mode==host.HouseSites.MANUAL:title_label.text+=" · Ehita ise"
-		elif shape in [0,1,2]:title_label.text+=" · "+("Automaatne · " if mode==0 else "")+str(names[shape+1])
+		if mode==host.HouseSites.MANUAL:title_label.text+=" · Build it yourself"
+		elif shape in [0,1,2]:title_label.text+=" · "+("Automatic · " if mode==0 else "")+str(names[shape+1])
 		if home_preview==null:
 			home_preview=preload("res://scripts/house_plan_preview.gd").new()
 			home_preview.custom_minimum_size.y=136
@@ -377,7 +377,7 @@ func refresh() -> void:
 	preview.visible=not show_plan and preview.texture!=null
 	refresh_fort_choices(b,era)
 	var educational: bool=b.type in Research.EDUCATION
-	var description: String="Eraldi põld · %s × %s ühikut" % [b.get("width",16),b.get("depth",16)] if b.type=="field" else "Põllutalu · "+str(b.get("farming",{}).get("tool","vajab eraldi põldu")) if b.type=="farm" else "Loomafarm · kariloomad, liha ja veevajadus" if b.type=="pasture" else "Tootmishoone" if not str(definition.get("out","")).is_empty() else Research.education_label(b.type) if educational else "Elamu · %d elanikukohta%s" % [int(Economy.house_capacity(b))," · täiustatud" if b.get("houseUpgradeLevelV218",0) else ""] if b.type=="house" else "Linna peahoone" if b.type=="hall" else "Linnahoone"
+	var description: String="Separate field · %s × %s units" % [b.get("width",16),b.get("depth",16)] if b.type=="field" else "Farmstead · "+str(b.get("farming",{}).get("tool","needs its own field")) if b.type=="farm" else "Livestock farm · livestock, meat and water needs" if b.type=="pasture" else "Production building" if not str(definition.get("out","")).is_empty() else Research.education_label(b.type) if educational else "Home · %d places for residents%s" % [int(Economy.house_capacity(b))," · upgraded" if b.get("houseUpgradeLevelV218",0) else ""] if b.type=="house" else "Town hall" if b.type=="hall" else "Town building"
 	caption.text=era_name+" · "+str(city.name);caption.tooltip_text=description
 	var occupied_plan:Dictionary=b.get("houseDesignV354",{})
 	var regional:Dictionary=occupied_plan.get("regionalArchitectureV1",{})
@@ -391,42 +391,42 @@ func refresh() -> void:
 	if b.type=="house" and int(b.get("housingUnitsV1",1))>1 and b.get("houseDesignV354",{}).get("upper") is Dictionary:
 		caption.text+=" · "+TranslationServer.translate("Dwellings")+": "+str(int(b.housingUnitsV1))
 	if b.type in host.FortProfile.TYPES:caption.text=host.FortProfile.ERA_NAMES[era]+" · "+host.FortProfile.finishes(b,era)[posmod(int(b.get("fortificationFinish",0)),3)]
-	if b.type=="palisade":caption.text=host.FortProfile.timber_tier_label(int(b.get("woodFortTierV1757",1)))+" puitvall · "+host.FortProfile.finishes(b,era)[posmod(int(b.get("fortificationFinish",0)),3)]
+	if b.type=="palisade":caption.text=host.FortProfile.timber_tier_label(int(b.get("woodFortTierV1757",1)))+" timber rampart · "+host.FortProfile.finishes(b,era)[posmod(int(b.get("fortificationFinish",0)),3)]
 	var points:Array=b.get("designPoints",[])
 	var rated:=int(b.get("designQuality",0))>0 and points.size()==3
 	set_value("design_points","%d/3 · %d/2 · %d/5"%points if rated else "",rated)
 	if rated:
-		caption.text+=" · Hoone hinne %d/10"%int(b.designQuality)
-		caption.tooltip_text+=" · Ehitus ja sissepääs %d/3, õu %d/2, sisustus %d/5."%points
+		caption.text+=" · Building rating %d/10"%int(b.designQuality)
+		caption.tooltip_text+=" · Building and entrance %d/3, yard %d/2, furnishings %d/5."%points
 	owner_options.visible=b.has("ownerFamily")
 	owner_options.disabled=int(city.team)!=0
 	if owner_options.visible:
 		var parent:Dictionary=host.game.cities[host.active_city_index]
 		var wallet:Dictionary=parent.get("familyAccounts",{}).get(str(b.ownerFamily),{})
-		caption.text+="\n%s %s · pere vara %.1f"%["Rentnik" if b.get("tenure","")=="rented" else "Omanik",b.ownerName,float(wallet.get("gold",0))]
+		caption.text+="\n%s %s · family assets %.1f"%["Tenant" if b.get("tenure","")=="rented" else "Owner",b.ownerName,float(wallet.get("gold",0))]
 		if occupied_plan.has("lotArea"):
-			var materials:=str(occupied_plan.get("familyFinish","Kohalik materjal")).split(" · ")
+			var materials:=str(occupied_plan.get("familyFinish","Local material")).split(" · ")
 			for i in materials.size():materials[i]=tr(materials[i])
 			var finish:=" · ".join(materials)
 			if not wall_label.is_empty() and not occupied_plan.has("luxuryInlay"):
 				finish=wall_label
 				if occupied_plan.get("yardEnclosureV1","")=="walled":finish+=" · "+TranslationServer.translate("Enclosed courtyard")
-			caption.text+=" · krunt %.0f m² · %s"%[occupied_plan.lotArea,finish]
-			if float(wallet.get("housingDebt",0))>.01:caption.text+=" · eluasemelaen %.1f"%wallet.housingDebt
-			if wallet.has("materialOrder"):caption.text+=" · tellitud "+str(host.Economy.DATA.data.resource_names.get(wallet.materialOrder,wallet.materialOrder))
+			caption.text+=" · plot %.0f m² · %s"%[occupied_plan.lotArea,finish]
+			if float(wallet.get("housingDebt",0))>.01:caption.text+=" · housing loan %.1f"%wallet.housingDebt
+			if wallet.has("materialOrder"):caption.text+=" · ordered "+str(host.Economy.DATA.data.resource_names.get(wallet.materialOrder,wallet.materialOrder))
 		if b.type=="house" or b.type in preload("res://scripts/property_fittings.gd").REST:
-			caption.text+=" · mugavused %d/%d"%[int(b.get("fixtureComfort",0)),int(preload("res://scripts/property_fittings.gd").COMFORT_LEVELS)]
-			if b.type=="house" and not b.get("hasSleepingPlace",true):caption.text+=" · magamiskoht puudub"
-		elif definition.has("out"):caption.text+=" · varustuse mõju ×%.2f"%float(b.get("fixtureOutput",1))
+			caption.text+=" · comforts %d/%d"%[int(b.get("fixtureComfort",0)),int(preload("res://scripts/property_fittings.gd").COMFORT_LEVELS)]
+			if b.type=="house" and not b.get("hasSleepingPlace",true):caption.text+=" · no sleeping place"
+		elif definition.has("out"):caption.text+=" · equipment effect ×%.2f"%float(b.get("fixtureOutput",1))
 		owner_options.set_pressed_no_signal(b.get("ownerAuto",true))
-		owner_options.text="Pere sisustab" if owner_options.button_pressed else "Sisustan ise"
-		owner_options.tooltip_text="Luba perel oma säästude eest esemeid osta."
+		owner_options.text="The family furnishes it" if owner_options.button_pressed else "I furnish it myself"
+		owner_options.tooltip_text="Let the family buy items with its own savings."
 		var item:=preload("res://scripts/city_properties.gd").next_item(b,era)
 		if not item.is_empty():
 			var entry:Array=preload("res://data/house_editor_catalog.json").data.items.get(item,[item])
-			owner_options.tooltip_text+="\nJärgmine ost · %s · %s"%[entry[0],BuildFeedback.format(preload("res://scripts/city_properties.gd").item_cost(item))]
+			owner_options.tooltip_text+="\nNext purchase · %s · %s"%[entry[0],BuildFeedback.format(preload("res://scripts/city_properties.gd").item_cost(item))]
 	elif b.get("ready",false):
-		caption.text+="\nOmanik · linn"
+		caption.text+="\nOwner · town"
 	slipway.visible=b.type in ["fisher","harbor","dock"] and int(city.team)==0 and b.get("ready",false)
 	if slipway.visible:
 		pier.visible=b.type!="dock"
@@ -438,7 +438,7 @@ func refresh() -> void:
 			var button:Button=hull_buttons[kind]
 			button.visible=b.type=="harbor" or (b.type=="fisher" and kind=="fishing_boat")
 			button.disabled=not known or b.get("disabled",false)
-			button.tooltip_text=("Uuri laevaehitust" if not known else "Jätka hoone tööd" if b.get("disabled",false) else "Ehita · "+BuildFeedback.format(NavalRules.SHIPS.data[kind].cost))
+			button.tooltip_text=("Research shipbuilding" if not known else "Resume the building's work" if b.get("disabled",false) else "Build · "+BuildFeedback.format(NavalRules.SHIPS.data[kind].cost))
 		var parent:Dictionary=host.game.cities[host.active_city_index]
 		for job:Dictionary in parent.get("training",[]):
 			var site:Dictionary=job.get("harbor",{})
@@ -446,14 +446,14 @@ func refresh() -> void:
 				caption.text+=" · "+str(NavalRules.SHIPS.data[job.kind].name)+" %d%%"%roundi(100.*float(job.progress)/maxf(1.0,float(job.total)));break
 	restock_herd.visible=b.type=="pasture" and int(city.team)==0 and b.get("ready",false)
 	if restock_herd.visible:
-		caption.text+=" · Kari %d/6"%int(b.get("mythicHerd",6))
+		caption.text+=" · Herd %d/6"%int(b.get("mythicHerd",6))
 		restock_herd.disabled=int(b.get("mythicHerd",6))>=6
 	var ready: bool=b.get("ready",false);var disabled: bool=b.get("disabled",false)
 	refit_button.visible=ready and int(city.team)==0 and b.type in host.Refit.SOURCES
 	design_button.visible=ready and int(city.team)==0 and not host.house_designer_id(str(b.get("shellType",b.type)),city).is_empty()
 	tailor_button.visible=ready and int(city.team)==0 and str(b.type)=="tailor"
 	armour_button.visible=ready and int(city.team)==0 and b.type=="armor_workshop"
-	set_value("status",("Ehitus peatatud" if disabled else "Ehitamisel") if not ready else "Peatatud" if disabled else str(b.get("tailorStatusV1",b.get("status","Valmis")) if b.type=="tailor" and float(b.get("assigned",0))>0 else ("Ootab tööjõudu" if b.type=="tailor" else b.get("status","Valmis"))))
+	set_value("status",("Construction paused" if disabled else "Under construction") if not ready else "Paused" if disabled else str(b.get("tailorStatusV1",b.get("status","Finished")) if b.type=="tailor" and float(b.get("assigned",0))>0 else ("Waiting for workers" if b.type=="tailor" else b.get("status","Finished"))))
 	var hp:=maxf(0,float(b.get("hp",0)));var max_hp:=maxf(1200 if b.type=="hall" else 350,maxf(hp,float(b.get("maxHp",b.get("damageMaxHp",0)))))
 	set_value("hp","%.0f / %.0f HP" % [hp,max_hp])
 	var required: float=definition.get("workers",0);var assigned: float=b.get("assigned",0)
@@ -485,28 +485,28 @@ func refresh() -> void:
 	worker_row.visible=needed>0 and b.type!="hall"
 	notice_button.visible=b.type=="hall" and ready and int(b.get("team",-1))==0
 	worker_limit.set_block_signals(true);worker_limit.max_value=needed;worker_limit.set_value_no_signal(0 if disabled else clampf(limit,0,needed));worker_limit.set_block_signals(false)
-	toggle.visible=b.type!="hall";toggle.text=("Jätka tööd" if disabled else "Peata töö") if ready else ("Jätka ehitust" if disabled else "Peata ehitus")
+	toggle.visible=b.type!="hall";toggle.text=("Resume work" if disabled else "Pause work") if ready else ("Resume construction" if disabled else "Pause construction")
 	toggle.tooltip_text=toggle.text
 	ActionArt.decorate(toggle,"play" if disabled else "pause",20)
 	remove.visible=b.type!="hall";rotate.disabled=b.type in ["bridge","fisher","harbor","dock"]
-	remove.text = "Tühista ehitus" if not ready else "Lammuta hoone"
+	remove.text = "Cancel construction" if not ready else "Demolish the building"
 	var unused := BuildingOperations.unused_construction_materials(b)
-	remove.tooltip_text = "Tagastatakse: " + BuildFeedback.format(unused) if not unused.is_empty() else ""
+	remove.tooltip_text = "Returned: " + BuildFeedback.format(unused) if not unused.is_empty() else ""
 	var guards:=Fortifications.guards(host.game,city,b) if b.type in Fortifications.WALL_TYPES else []
 	station_guard.visible=b.type in Fortifications.WALL_TYPES and ready and not disabled and int(city.team)==0
 	release_guard.visible=station_guard.visible and not guards.is_empty()
 	if station_guard.visible:
-		station_guard.text="♟ Müürile (%d/%d)" % [guards.size(),int(Fortifications.CAPACITY.get(b.type,0))]
-		caption.text+="\nSõdureid saab müürile määrata ja sealt tagasi kutsuda."
+		station_guard.text="♟ On the wall (%d/%d)" % [guards.size(),int(Fortifications.CAPACITY.get(b.type,0))]
+		caption.text+="\nSoldiers can be sent to the wall and called back."
 	var wood_plan:Dictionary=host.wall_upgrade_options(city,b,"auto")
 	wood_upgrade.visible=not wood_plan.has("error")
-	if wood_upgrade.visible:wood_upgrade.text="Kõrgem puitrajatis · "+format_resources(wood_plan.cost)
+	if wood_upgrade.visible:wood_upgrade.text="Taller timber structure · "+format_resources(wood_plan.cost)
 	var stone_plan:Dictionary=host.wall_upgrade_options(city,b,"stone")
 	stone_upgrade.visible=not stone_plan.has("error")
-	if stone_upgrade.visible:stone_upgrade.text="Kivist rajatis · "+format_resources(stone_plan.cost)
+	if stone_upgrade.visible:stone_upgrade.text="Stone structure · "+format_resources(stone_plan.cost)
 	var upgrade_plan:=BuildingOperations.house_upgrade_preview(host.game,city,b)
 	upgrade.visible=not upgrade_plan.has("error")
-	if upgrade.visible:upgrade.text=str(upgrade_plan.get("label","Suurem elamu"))+" · "+format_resources(upgrade_plan.cost)
+	if upgrade.visible:upgrade.text=str(upgrade_plan.get("label","Larger home"))+" · "+format_resources(upgrade_plan.cost)
 	if visible:call_deferred("layout")
 
 func open_refit()->void:
@@ -529,7 +529,7 @@ func update_refit(index:int)->void:
 	var quote:Dictionary=host.refit_selected(refit_choices.get_item_metadata(index))
 	refit_dialog.get_ok_button().disabled=quote.has("error")
 	if quote.has("error"):refit_terms.text=quote.error;return
-	refit_terms.text=("%s\n%s · %d s" % ["Seinad säilivad. Vahetatakse sisustus." if quote.reuse else "Uus kasutus vajab suuremat või teistsugust ruumi. Hoone ehitatakse samal krundil ümber.",format_resources(quote.cost),ceili(float(quote.site.buildTimeV1757)*Economy.tempo_factor(host.game))])
+	refit_terms.text=("%s\n%s · %d s" % ["The walls stay. The furnishings are replaced." if quote.reuse else "The new use needs a larger or different space. The building is rebuilt on the same plot.",format_resources(quote.cost),ceili(float(quote.site.buildTimeV1757)*Economy.tempo_factor(host.game))])
 
 func confirm_refit()->void:
 	if not is_same(selected(),refit_source):return
@@ -580,11 +580,11 @@ func request_removal() -> void:
 	var name: String = Economy.DATA.data.buildings[building.type].name
 	var ready: bool = building.get("ready", false)
 	var refund := BuildingOperations.unused_construction_materials(building)
-	confirm_remove.title = "Lammuta hoone" if ready else "Tühista ehitus"
-	confirm_remove.ok_button_text = "Lammuta" if ready else "Tühista ehitus"
-	confirm_remove.dialog_text = ("Kas lammutada %s?" if ready else "Kas tühistada ehitus „%s“?") % name
+	confirm_remove.title = "Demolish the building" if ready else "Cancel construction"
+	confirm_remove.ok_button_text = "Demolish" if ready else "Cancel construction"
+	confirm_remove.dialog_text = ("Demolish %s?" if ready else "Cancel construction of “%s”?") % name
 	if not refund.is_empty():
-		confirm_remove.dialog_text += "\nTagastatakse: " + BuildFeedback.format(refund) + "."
+		confirm_remove.dialog_text += "\nReturned: " + BuildFeedback.format(refund) + "."
 	confirm_remove.popup_centered()
 
 func remove_building() -> void:
@@ -605,7 +605,7 @@ func refresh_fort_choices(building:Dictionary,era:int) -> void:
 	var finishes:Array=host.FortProfile.finishes(building,era)
 	for i in 3:
 		var choice:=Button.new();choice.custom_minimum_size=Vector2(102,88);choice.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-		choice.tooltip_text=finishes[i]+" · sama tugevus ja hind. Asendab selle ehitise varasema vabakujunduse.";choice.toggle_mode=true;choice.button_pressed=i==int(key[3]) and not key[4];choice.disabled=not building.get("ready",false)
+		choice.tooltip_text=finishes[i]+" · same strength and price. Replaces this structure's earlier free design.";choice.toggle_mode=true;choice.button_pressed=i==int(key[3]) and not key[4];choice.disabled=not building.get("ready",false)
 		choice.pressed.connect(func():host.set_fortification_finish(i);refresh());fort_choices.add_child(choice)
 		var viewport:=SubViewport.new();viewport.size=Vector2i(190,148);viewport.own_world_3d=true;viewport.render_target_update_mode=SubViewport.UPDATE_ONCE;choice.add_child(viewport)
 		var env:=WorldEnvironment.new();env.environment=Environment.new();env.environment.background_mode=Environment.BG_COLOR;env.environment.background_color=Color("24302c");env.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR;env.environment.ambient_light_color=Color("d4dce2");env.environment.ambient_light_energy=.7;viewport.add_child(env)

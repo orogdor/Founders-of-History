@@ -38,29 +38,29 @@ static func unpack(raw: Variant) -> Variant:
 
 static func world(state: Dictionary) -> Dictionary:
  var ref:Variant=state.get("generatedWorldV331")
- if not ref is Dictionary or not ref.get("payload") is String:return {"error":"Salvestusele lisatud maailm puudub."}
- if str(ref.payload).length()>64*1024*1024:return {"error":"Salvestatud maailm on liiga suur."}
+ if not ref is Dictionary or not ref.get("payload") is String:return {"error":"The world bundled with the save is missing."}
+ if str(ref.payload).length()>64*1024*1024:return {"error":"The saved world is too large."}
  var payload:Variant=JSON.parse_string(ref.payload)
- if not payload is Dictionary or payload.get("encoding")!="world-chunks-v1" or not payload.get("cells") is Array or payload.cells.size()>1000:return {"error":"Maailma andmevorming on vigane."}
+ if not payload is Dictionary or payload.get("encoding")!="world-chunks-v1" or not payload.get("cells") is Array or payload.cells.size()>1000:return {"error":"The world data format is invalid."}
  var header:Variant=unpack(payload.get("header"))
- if not header is Dictionary or int(header.get("cols",0))!=Grid.BASE_COLS or int(header.get("rows",0))!=Grid.BASE_ROWS or header.get("id")!=ref.get("id") or header.get("identity")!=ref.get("identity"):return {"error":"Maailm ei vasta salvestuse andmetele."}
+ if not header is Dictionary or int(header.get("cols",0))!=Grid.BASE_COLS or int(header.get("rows",0))!=Grid.BASE_ROWS or header.get("id")!=ref.get("id") or header.get("identity")!=ref.get("identity"):return {"error":"The world does not match the save data."}
  var identity:Array=header.get("identity",[])
- if identity.size()!=4 or int(identity[0])!=int(state.get("seed",-1)) or identity[1]!=state.get("type") or int(identity[2])!=int(state.get("geographyVersion",0)) or int(identity[3])!=int(state.get("worldScaleVersion",0)):return {"error":"Maailma seeme või versioon ei vasta mänguseisule."}
+ if identity.size()!=4 or int(identity[0])!=int(state.get("seed",-1)) or identity[1]!=state.get("type") or int(identity[2])!=int(state.get("geographyVersion",0)) or int(identity[3])!=int(state.get("worldScaleVersion",0)):return {"error":"The world seed or version does not match the game state."}
  var cells:=[];var heights:=PackedFloat32Array();var heat:=PackedFloat32Array();var moisture:=PackedFloat32Array();var lat:=PackedFloat32Array()
  for chunk in payload.cells:
   var batch:Variant=unpack(chunk)
-  if not batch is Array or batch.size()>256:return {"error":"Maailma andmeplokk on vigane."}
+  if not batch is Array or batch.size()>256:return {"error":"The world data block is invalid."}
   for c in batch:
    var i:=cells.size()
-   if not c is Dictionary or int(c.get("c",-1))!=i%Grid.BASE_COLS or int(c.get("r",-1))!=floori(float(i)/Grid.BASE_COLS) or not c.get("detail") is Dictionary or not c.detail.get("heights") is Array or c.detail.heights.size()!=81 or not c.detail.get("resources") is Array:return {"error":"Salvestatud maailmaruut on vigane."}
-   if not is_finite(float(c.get("h",NAN))) or not is_finite(float(c.get("x",NAN))) or not is_finite(float(c.get("z",NAN))):return {"error":"Maastiku kõrgus või asukoht on vigane."}
+   if not c is Dictionary or int(c.get("c",-1))!=i%Grid.BASE_COLS or int(c.get("r",-1))!=floori(float(i)/Grid.BASE_COLS) or not c.get("detail") is Dictionary or not c.detail.get("heights") is Array or c.detail.heights.size()!=81 or not c.detail.get("resources") is Array:return {"error":"A saved world tile is invalid."}
+   if not is_finite(float(c.get("h",NAN))) or not is_finite(float(c.get("x",NAN))) or not is_finite(float(c.get("z",NAN))):return {"error":"The terrain height or position is invalid."}
    for value in c.detail.heights:
-    if not (value is int or value is float) or not is_finite(float(value)):return {"error":"Detailmaastiku kõrgus on vigane."}
+    if not (value is int or value is float) or not is_finite(float(value)):return {"error":"The detail terrain height is invalid."}
    for resource in c.detail.resources:
-    if not resource is Array or resource.size()!=3 or not (resource[0] is int or resource[0] is float) or int(resource[0])!=float(resource[0]) or int(resource[0])<0 or int(resource[0])>4 or not (resource[1] is int or resource[1] is float) or not (resource[2] is int or resource[2] is float) or not is_finite(float(resource[1])) or not is_finite(float(resource[2])):return {"error":"Maailma loodusvara on vigane."}
+    if not resource is Array or resource.size()!=3 or not (resource[0] is int or resource[0] is float) or int(resource[0])!=float(resource[0]) or int(resource[0])<0 or int(resource[0])>4 or not (resource[1] is int or resource[1] is float) or not (resource[2] is int or resource[2] is float) or not is_finite(float(resource[1])) or not is_finite(float(resource[2])):return {"error":"A world natural resource is invalid."}
    var climate:Dictionary=c.get("visualClimate",{});c.webGeneratedV331=true
    cells.append(c);heights.append(float(c.h));heat.append(float(climate.get("heat",0.5)));moisture.append(float(climate.get("moisture",0.5)));lat.append(float(climate.get("lat",0.5)))
- if cells.size()!=Grid.BASE_COLS*Grid.BASE_ROWS:return {"error":"Salvestatud maailma ruutude arv ei sobi."}
+ if cells.size()!=Grid.BASE_COLS*Grid.BASE_ROWS:return {"error":"The number of saved world tiles does not match."}
  var starts:Variant=state.get("coastalStartPositions",header.get("startLocations",[]))
- if not starts is Array or starts.size()!=4:return {"error":"Salvestatud alguspaigad on vigased."}
+ if not starts is Array or starts.size()!=4:return {"error":"The saved starting sites are invalid."}
  return {"seed":int(state.seed),"grid":cells,"heights":heights,"heat":heat,"moisture":moisture,"lat":lat,"starts":header.get("startLocations",starts),"coastal_starts":starts}

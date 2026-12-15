@@ -15,12 +15,12 @@ const GOLD := Color("#edc27a")
 const GREEN := Color("#a1d1b3")
 const RED := Color("#e8a395")
 const STATUSES := {
-	"posted": "Ootab kangelast",
-	"track": "Jälgi ajamas",
-	"work": "Tegutseb",
-	"return": "Teel tagasi",
-	"done": "Lõpetatud",
-	"failed": "Katkes",
+	"posted": "Waiting for the hero",
+	"track": "Following tracks",
+	"work": "Active",
+	"return": "On the way back",
+	"done": "Completed",
+	"failed": "Interrupted",
 }
 
 var _items: Array[Dictionary] = []
@@ -35,7 +35,7 @@ var _finished: Button
 var _counts: Label
 
 func _ready() -> void:
-	title = "Kangelaste lood"
+	title = "Hero stories"
 	min_size = Vector2i(320, 340)
 	size = Vector2i(620, 670)
 	exclusive = false
@@ -92,17 +92,17 @@ func _build() -> void:
 	_root = VBoxContainer.new()
 	_root.add_theme_constant_override("separation", 10)
 	pale.add_child(_root)
-	_root.add_child(_label("Kangelaste lood", 25, PARCHMENT))
-	_root.add_child(_label("Elanikud annavad ülesandeid otse kangelastele. Siit näed kuuldud lugusid ja abipalveid.", 14, MUTED))
+	_root.add_child(_label("Hero stories", 25, PARCHMENT))
+	_root.add_child(_label("Residents give tasks directly to heroes. Here you see the stories heard and the calls for help.", 14, MUTED))
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 8)
 	_root.add_child(tabs)
-	_active = _button("Pooleli")
+	_active = _button("In progress")
 	_active.toggle_mode = true
 	_active.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_active.pressed.connect(_switch.bind(false))
 	tabs.add_child(_active)
-	_finished = _button("Lõppenud")
+	_finished = _button("Finished")
 	_finished.toggle_mode = true
 	_finished.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_finished.pressed.connect(_switch.bind(true))
@@ -120,7 +120,7 @@ func _build() -> void:
 	_rows.add_theme_constant_override("separation", 8)
 	_scroll.add_child(_rows)
 
-	var close := _button("Sulge")
+	var close := _button("Close")
 	close.pressed.connect(_dismiss)
 	close.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_root.add_child(close)
@@ -136,11 +136,11 @@ func _render() -> void:
 		child.queue_free()
 	var active_count := _count(false)
 	var finished_count := _count(true)
-	_active.text = "Pooleli  (%d)" % active_count
-	_finished.text = "Lõppenud  (%d)" % finished_count
+	_active.text = "In progress  (%d)" % active_count
+	_finished.text = "Finished  (%d)" % finished_count
 	_active.set_pressed_no_signal(not _show_finished)
 	_finished.set_pressed_no_signal(_show_finished)
-	_counts.text = "Selle asula lood" if _city_id != -1 else "Teadaolevad lood"
+	_counts.text = "Stories of this settlement" if _city_id != -1 else "Known stories"
 
 	var shown: Array[Dictionary] = []
 	for row in _items:
@@ -150,7 +150,7 @@ func _render() -> void:
 			shown.append(row)
 	shown.sort_custom(_order)
 	if shown.is_empty():
-		var empty := "Lõppenud lugusid veel pole." if _show_finished else "Praegu pole ühtegi teadaolevat abipalvet ega pooleliolevat lugu."
+		var empty := "No finished stories yet." if _show_finished else "There are no known calls for help or unfinished stories at the moment."
 		var entry := PanelContainer.new()
 		entry.add_theme_stylebox_override("panel", _box(PANEL, CARD, 1, 13))
 		_rows.add_child(entry)
@@ -176,7 +176,7 @@ func _build_card(row: Dictionary) -> void:
 	var info := VBoxContainer.new()
 	info.add_theme_constant_override("separation", 5)
 	card.add_child(info)
-	var heading := _label(str(row.get("name", "Nimeta lugu")), 19, PARCHMENT)
+	var heading := _label(str(row.get("name", "Untitled story")), 19, PARCHMENT)
 	info.add_child(heading)
 
 	var identity := PackedStringArray()
@@ -184,17 +184,17 @@ func _build_card(row: Dictionary) -> void:
 	var town := str(row.get("cityName", "")).strip_edges()
 	var hero := str(row.get("heroName", "")).strip_edges()
 	if not issuer.is_empty():
-		identity.append("Tellija: " + issuer)
+		identity.append("Requested by: " + issuer)
 	if not town.is_empty():
 		identity.append(town)
 	if not hero.is_empty():
-		identity.append("Kangelane: " + hero)
+		identity.append("Hero: " + hero)
 	if not identity.is_empty():
 		info.add_child(_label(" · ".join(identity), 13, MUTED))
 
-	var badge := str(STATUSES.get(status, "Lugu on pooleli"))
+	var badge := str(STATUSES.get(status, "The story is in progress"))
 	if needs_help:
-		badge += " · Kangelane palub abi"
+		badge += " · The hero asks for help"
 	var tint := GOLD if needs_help or status == "posted" else GREEN if status == "done" else RED if status == "failed" else MUTED
 	info.add_child(_label(badge, 14, tint))
 
@@ -211,7 +211,7 @@ func _build_card(row: Dictionary) -> void:
 	var goal := maxi(0, int(row.get("count", 0)))
 	if goal > 1:
 		var reached := clampi(int(row.get("progress", 0)), 0, goal)
-		info.add_child(_label("Edenemine: %d / %d" % [reached, goal], 13, MUTED))
+		info.add_child(_label("Progress: %d / %d" % [reached, goal], 13, MUTED))
 		var bar := ProgressBar.new()
 		bar.show_percentage = false
 		bar.max_value = goal
@@ -223,7 +223,7 @@ func _build_card(row: Dictionary) -> void:
 		info.add_child(bar)
 	var reward := float(row.get("reward", 0))
 	if reward > 0.0:
-		info.add_child(_label("Tasu: %s kulda" % String.num(reward, 1), 13, GOLD))
+		info.add_child(_label("Reward: %s gold" % String.num(reward, 1), 13, GOLD))
 
 	var c := int(row.get("c", -1))
 	var r := int(row.get("r", -1))
@@ -235,11 +235,11 @@ func _build_card(row: Dictionary) -> void:
 		actions.add_theme_constant_override("v_separation", 6)
 		info.add_child(actions)
 		if can_jump:
-			var map_button := _button("Vaata kaardil")
+			var map_button := _button("See on the map")
 			map_button.pressed.connect(_map.bind(c, r))
 			actions.add_child(map_button)
 		if needs_help and id >= 0:
-			var aid := _button("Paku abi")
+			var aid := _button("Offer help")
 			aid.pressed.connect(_request_aid.bind(id))
 			actions.add_child(aid)
 

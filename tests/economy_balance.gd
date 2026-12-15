@@ -43,7 +43,7 @@ func labor_priorities() -> void:
 	city.shelterHerds=true
 	Labor.allocate(state,city)
 	check(pasture.assigned==0. and pasture.efficiency==0. and realm.employed<=realm.pop,"Sheltering releases pasture workers without creating labor")
-	check(Needs.next_improvement(Needs.calculate(city,0),0).begins_with("Kindlusta toit"),"Needs show a food action ahead of luxury advice")
+	check(Needs.next_improvement(Needs.calculate(city,0),0).begins_with("Secure food"),"Needs show a food action ahead of luxury advice")
 func provisions_and_construction()->void:
 	var city:=town(10.)
 	var realm:Dictionary=city.economy.realms[0]

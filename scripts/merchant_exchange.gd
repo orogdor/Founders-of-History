@@ -16,7 +16,7 @@ static func village_id(site:Dictionary)->int:
 static func village_node(site:Dictionary,team:int)->Dictionary:
 	if not site.has("villageEconomy") or site.get("destroyedV276",false):return {}
 	var owner:int=team if site.get("claimedBy")==null else int(site.claimedBy)
-	return {"id":village_id(site),"name":site.get("name","Kaubaküla"),"team":owner,"c":site.c,"r":site.r,"villageStop":true,"village":site}
+	return {"id":village_id(site),"name":site.get("name","Trading village"),"team":owner,"c":site.c,"r":site.r,"villageStop":true,"village":site}
 
 static func endpoint(state:Dictionary,id:int,team:int)->Dictionary:
 	if id<=-VILLAGE_BASE:
@@ -277,13 +277,13 @@ static func send(w:Variant,state:Dictionary,hub:Dictionary,markets:Array,path:Ca
 			trip.score*=.05
 		if float(trip.score)>float(best.get("score",0)):best=trip
 	if best.is_empty():
-		hub.exchange.status="Tasuvat edasi-tagasi vedu ei leitud."
+		hub.exchange.status="No profitable round trip was found."
 		return
 	var choice:Dictionary=best.offer
 	var remote:Dictionary=choice.market.city
 	var legs:Array=best.legs
 	var wallet:=owner(hub)
-	hub.exchange.status=("Müügireis" if choice.sell else "Ostureis")+" · "+str(Economy.DATA.data.resource_names.get(choice.key,choice.key))+" · "+str(remote.name)
+	hub.exchange.status=("Selling trip" if choice.sell else "Buying trip")+" · "+str(Economy.DATA.data.resource_names.get(choice.key,choice.key))+" · "+str(remote.name)
 	var budget:=0. if choice.sell else float(choice.qty)*float(choice.price)*(1.+Taxes.rate(remote,"visitor"))
 	var cash:=float(best.wages)
 	var purse:=minf(2.,maxf(0.,float(wallet.gold)-cash-budget))
@@ -295,7 +295,7 @@ static func send(w:Variant,state:Dictionary,hub:Dictionary,markets:Array,path:Ca
 	if not wage_paid:w.city_stock(hub).gold+=cash
 	report(hub,"wages",cash)
 	Taxes.ledger_entry(hub,{"time":state.time,"shipment":state.nextShipment,"wages":cash,"from":hub.id,"to":remote.id})
-	var cargo:Dictionary={"id":state.nextShipment,"merchantV87":true,"exchangeCity":hub.id,"team":hub.team,"from":hub.id,"to":remote.id,"c":hub.c,"r":hub.r,"goods":{},"purse":purse,"fees":[],"mode":legs[0].mode,"leg":0,"legs":legs,"path":legs[0].path.duplicate(true),"rangeLeft":w.SEA_RANGE if legs[0].mode=="sea" else w.ROAD_RANGE,"shiftSteps":0,"travelClock":0.,"startedAt":state.time,"status":"Teel","returnRoute":reverse_route(hub,legs),"sell":choice.sell,"key":choice.key,"qty":choice.qty,"cash":budget,"basis":0.}
+	var cargo:Dictionary={"id":state.nextShipment,"merchantV87":true,"exchangeCity":hub.id,"team":hub.team,"from":hub.id,"to":remote.id,"c":hub.c,"r":hub.r,"goods":{},"purse":purse,"fees":[],"mode":legs[0].mode,"leg":0,"legs":legs,"path":legs[0].path.duplicate(true),"rangeLeft":w.SEA_RANGE if legs[0].mode=="sea" else w.ROAD_RANGE,"shiftSteps":0,"travelClock":0.,"startedAt":state.time,"status":"On the way","returnRoute":reverse_route(hub,legs),"sell":choice.sell,"key":choice.key,"qty":choice.qty,"cash":budget,"basis":0.}
 	if choice.sell:
 		cargo.basis=take_wares(hub.exchange,choice.key,choice.qty);cargo.goods[choice.key]=choice.qty
 	state.nextShipment=int(state.nextShipment)+1
@@ -379,7 +379,7 @@ static func homeward(w:Variant,cargo:Dictionary,city:Dictionary,hub:Dictionary)-
 	cargo.returning=true;cargo.from=city.id;cargo.to=hub.id;cargo.leg=0;cargo.legs=cargo.returnRoute
 	cargo.path=cargo.legs[0].path.duplicate(true);cargo.mode=cargo.legs[0].mode
 	cargo.rangeLeft=w.SEA_RANGE if cargo.mode=="sea" else w.ROAD_RANGE
-	cargo.restLeft=w.TOWN_REST;cargo.shiftSteps=0;cargo.status="Laadib tagasikoormat";cargo.travelClock=0.
+	cargo.restLeft=w.TOWN_REST;cargo.shiftSteps=0;cargo.status="Loading the return cargo";cargo.travelClock=0.
 
 static func barter(w:Variant,state:Dictionary,hub:Dictionary,markets:Array,path:Callable,cells:Array,dist:PackedInt32Array)->void:
 	var home:Dictionary=w.city_stock(hub)
@@ -397,7 +397,7 @@ static func barter(w:Variant,state:Dictionary,hub:Dictionary,markets:Array,path:
 				var legs:Variant=w.merchant_route(state,hub,market.city,int(hub.team),path,cells,dist)
 				if legs==null or legs.is_empty():continue
 				home[give]-=quantity
-				state.shipments.append({"id":state.nextShipment,"merchantV87":true,"exchangeCity":hub.id,"barterGood":give,"wantedGood":take,"team":hub.team,"from":hub.id,"to":market.city.id,"c":hub.c,"r":hub.r,"goods":{give:quantity},"purse":0.,"fees":[],"mode":legs[0].mode,"leg":0,"legs":legs,"path":legs[0].path.duplicate(true),"rangeLeft":w.ROAD_RANGE,"shiftSteps":0,"travelClock":0.,"startedAt":state.time,"status":"Vahetusretk","returnRoute":reverse_route(hub,legs)})
+				state.shipments.append({"id":state.nextShipment,"merchantV87":true,"exchangeCity":hub.id,"barterGood":give,"wantedGood":take,"team":hub.team,"from":hub.id,"to":market.city.id,"c":hub.c,"r":hub.r,"goods":{give:quantity},"purse":0.,"fees":[],"mode":legs[0].mode,"leg":0,"legs":legs,"path":legs[0].path.duplicate(true),"rangeLeft":w.ROAD_RANGE,"shiftSteps":0,"travelClock":0.,"startedAt":state.time,"status":"Trading trip","returnRoute":reverse_route(hub,legs)})
 				state.nextShipment=int(state.nextShipment)+1
 				return
 
@@ -409,7 +409,7 @@ static func settle_barter(w:Variant,state:Dictionary,hub:Dictionary,cargo:Dictio
 			local[key]=float(local.get(key,0))+placed;cargo.goods[key]-=placed
 			if float(cargo.goods[key])<.00001:cargo.goods.erase(key)
 		if cargo.goods.is_empty():state.shipments.erase(cargo)
-		else:cargo.status="Ootab vaba laoruumi"
+		else:cargo.status="Waiting for free storage"
 		return
 	var target:=need(w,state,city)
 	var give:String=cargo.barterGood;var take:String=cargo.wantedGood

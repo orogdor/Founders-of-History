@@ -63,12 +63,12 @@ static func plant(economy: Dictionary,world: Dictionary,building: Dictionary,dt:
 	var worker: Dictionary=world.workers[id];var team:=str(int(building.team))
 	worker.moving=false;worker.working=false
 	if worker.phase=="plantReturn":
-		building.status="Naaseb istutamast"
+		building.status="Returning from planting"
 		if nav.move(worker,Nav.door(building),dt,3.0,true):worker.phase="plantSeek"
 		return
 	if worker.get("site") is Dictionary and not valid(worker.site,economy,world,building,worker,nav):cancel(world,worker,team);return
 	if worker.phase=="plantSeek":
-		building.status="Otsib istutuskohta" if float(world.forestCredits.get(team,0))>=quota else "Ootab raiutud metsa"
+		building.status="Looking for a planting spot" if float(world.forestCredits.get(team,0))>=quota else "Waiting for felled forest"
 		worker.retry=maxf(0,float(worker.get("retry",0))-dt)
 		if worker.retry>0 or float(world.forestCredits.get(team,0))<quota:return
 		var sites: Array=[]
@@ -91,14 +91,14 @@ static func plant(economy: Dictionary,world: Dictionary,building: Dictionary,dt:
 		if not worker.get("site") is Dictionary:worker.retry=4.0
 		return
 	if worker.phase=="plantOut":
-		building.status="Viib istikut metsa"
+		building.status="Taking a sapling to the forest"
 		if nav.move(worker,worker.goal,dt,3.0,true):worker.phase="plantWork";worker.stuck=0.0
 		elif not worker.moving:
 			worker.stuck=float(worker.get("stuck",0))+dt
 			if worker.stuck>8:cancel(world,worker,team)
 		return
 	if worker.phase=="plantWork":
-		worker.action="plant";building.status="Istutab puud";worker.working=true
+		worker.action="plant";building.status="Planting trees";worker.working=true
 		worker.heading=atan2(worker.site.x-worker.x,worker.site.z-worker.z);worker.work+=dt*work_rate
 		if worker.work<float(EconomyRules.DATA.data.buildings.forester.cycle) or not valid(worker.site,economy,world,building,worker,nav,true):return
 		var resource: Dictionary

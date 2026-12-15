@@ -55,7 +55,7 @@ func _ready() -> void:
 	heading.add_child(title)
 	project_focus=Button.new()
 	project_focus.custom_minimum_size=Vector2(32,30)
-	project_focus.tooltip_text="Näita kvartalit detailkaardil"
+	project_focus.tooltip_text="Show the district on the detail map"
 	ActionArt.decorate(project_focus,"focus",20)
 	project_focus.pressed.connect(focus_project)
 	project_focus.hide()
@@ -64,7 +64,7 @@ func _ready() -> void:
 	dismiss.flat=true
 	dismiss.custom_minimum_size=Vector2(34,34)
 	ActionArt.decorate(dismiss,"medallions/close",28)
-	dismiss.tooltip_text = "Peida algusjuhis selleks mänguks"
+	dismiss.tooltip_text = "Hide the opening guide for this game"
 	dismiss.accessibility_name=dismiss.tooltip_text
 	dismiss.pressed.connect(dismiss_panel)
 	heading.add_child(dismiss)
@@ -185,14 +185,14 @@ func dismiss_panel() -> void:
 
 func show_project(city: Dictionary, id: String) -> void:
 	menu_phase="project"
-	project_focus.tooltip_text="Näita kvartalit detailkaardil"
+	project_focus.tooltip_text="Show the district on the detail map"
 	project_focus.accessibility_name=project_focus.tooltip_text
 	var plan: Dictionary=Projects.PLANS[id]
 	var state:=Projects.progress(id,Projects.survey(city.economy.buildings))
 	project_anchor=state.anchor
 	var step:=Projects.next_row(state)
-	var note: String=plan.brief+" · kuni %d m" % plan.radius
-	var label := "Linnaplaan"
+	var note: String=plan.brief+" · up to %d m" % plan.radius
+	var label := "Town plan"
 	var action: Callable=hud.dock_menu.open_projects
 	var secondary_label := ""
 	if state.complete:
@@ -206,25 +206,25 @@ func show_project(city: Dictionary, id: String) -> void:
 				break
 		var issue: String=host.city_build_error(city,type)
 		if issue.is_empty():
-			label="Ehita · "+str(Economy.DATA.data.buildings[type].name)
+			label="Build · "+Research.translated(str(Economy.DATA.data.buildings[type].name))
 			action=start_build.bind(type)
 			var cost: Dictionary=host.placement_cost(city,type)
 			var stock: Dictionary=city.economy.realms[city.team].resources
 			var missing:=BuildFeedback.shortage(stock,cost)
 			if not missing.is_empty():
-				note+=". Puudu "+BuildFeedback.format(missing)+"."
-				label="Telli materjal"
+				note+=". Missing "+BuildFeedback.format(missing)+"."
+				label="Order material"
 				action=request_project_materials.bind(type)
 		else:
 			note+=". "+issue
-			if issue.begins_with("Uuri"):
-				label="Ava uurimused"
+			if issue.begins_with("Research"):
+				label="Open research"
 				action=hud.open_research
-		if action!=hud.dock_menu.open_projects: secondary_label="Linnaplaan"
+		if action!=hud.dock_menu.open_projects: secondary_label="Town plan"
 	elif state.queued>0:
-		note="Ehitajad lõpetavad tööd. "+str(plan.brief)+"."
-	var count: String="%d/%d valmis" % [state.ready,state.total]
-	if state.queued>0: count+="  ·  %d ehitusel" % state.queued
+		note="The builders are finishing their work. "+str(plan.brief)+"."
+	var count: String="%d/%d done" % [state.ready,state.total]
+	if state.queued>0: count+="  ·  %d under construction" % state.queued
 	set_panel(plan.name,note,count)
 	project_bar.max_value=state.total
 	project_bar.value=state.ready
@@ -251,7 +251,7 @@ func show_migration() -> void:
 	if host.detail_mode and not host.detail_inspection:
 		set_buttons("", Callable(), "", Callable())
 	else:
-		set_buttons("Ava asuniku kaart", open_settler_map, "", Callable())
+		set_buttons("Open the settler's map", open_settler_map, "", Callable())
 
 func open_settler_map() -> void:
 	if host.detail_inspection:
@@ -265,46 +265,46 @@ func show_settlement(city: Dictionary) -> void:
 	var food := find_building(city, FOOD_BUILDINGS)
 	var lumber := find_building(city, ["lumber"])
 	var house := find_building(city, ["house"])
-	var stock_line := "Toit %.0f · puit %.0f · elanikke %d" % [CityNeeds.food_total(realm.resources), float(realm.resources.get("wood", 0)), floori(float(realm.pop))]
+	var stock_line := "Food %.0f · wood %.0f · residents %d" % [CityNeeds.food_total(realm.resources), float(realm.resources.get("wood", 0)), floori(float(realm.pop))]
 	var food_ready := operational(food)
 	var lumber_ready := operational(lumber)
 	var house_ready := operational(house)
 	if int(host.game.ages[0])==0 and not (food_ready and lumber_ready and house_ready):
-		stock_line="Toit, puit ja kodu · %d/3 valmis" % (int(food_ready)+int(lumber_ready)+int(house_ready))
+		stock_line="Food, wood and a home · %d/3 done" % (int(food_ready)+int(lumber_ready)+int(house_ready))
 	if (food_ready and lumber_ready and house_ready) or int(host.game.ages[0])>0:
 		show_village_goals(city,stock_line)
 		return
 	var suggested := first_food_choice(city)
 	var active := food if not food.is_empty() and not food_ready else lumber if not lumber.is_empty() and not lumber_ready else {}
 	if not active.is_empty() and not active.get("ready", false):
-		set_panel("Esimene asula", construction_status(active), stock_line)
-		set_buttons("Ava ehitusplats", inspect_job.bind(active), "Korjajad", host.show_basic_labor)
+		set_panel("First settlement", construction_status(active), stock_line)
+		set_buttons("Open the building site", inspect_job.bind(active), "Gatherers", host.show_basic_labor)
 		return
 	if food_ready:
 		var output: String = Economy.DATA.data.buildings[food.type].get("out", "")
 		var food_name: String = Economy.DATA.data.resource_names.get(output, output)
 		var delivery: float = host.labor_delivered_per_minute(realm, float(city.economy.time), output) if not output.is_empty() else 0.0
-		var production := "%s valmis. Laos %s %.1f." % [Economy.DATA.data.buildings[food.type].name, food_name.to_lower(), float(realm.resources.get(output, 0))]
+		var production := "%s finished. In stock %s %.1f." % [Economy.DATA.data.buildings[food.type].name, food_name.to_lower(), float(realm.resources.get(output, 0))]
 		if delivery > 0.0:
-			production += " Viimase 5 min keskmine vedu %.1f minutis." % delivery
+			production += " Average haul over the last 5 min %.1f per minute." % delivery
 		if not str(food.get("status", "")).is_empty():
 			production += " " + str(food.status) + "."
-		set_panel("Esimene toiduallikas", production, stock_line)
+		set_panel("First food source", production, stock_line)
 		if not house_ready:
 			if house.is_empty():
-				set_buttons("Ehita elamu", start_build.bind("house"), "", Callable())
+				set_buttons("Build a home", start_build.bind("house"), "", Callable())
 			else:
-				set_buttons("Ava elamu ehitus", inspect_job.bind(house), "", Callable())
+				set_buttons("Open home construction", inspect_job.bind(house), "", Callable())
 		else:
-			set_buttons("Varu puitu", start_build.bind("lumber"), "Korjajad", host.show_basic_labor)
+			set_buttons("Stock up on wood", start_build.bind("lumber"), "Gatherers", host.show_basic_labor)
 		return
 	if not food.is_empty() and food.get("disabled", false):
-		set_panel("Esimene toiduallikas", "Toiduhoone töö on peatatud. Jätkamiseks ava hoone ja määra töötajad.", stock_line)
-		set_buttons("Ava toiduhoone", inspect_job.bind(food), "Korjajad", host.show_basic_labor)
+		set_panel("First food source", "Work at the food building is paused. To resume, open the building and assign workers.", stock_line)
+		set_buttons("Open the food building", inspect_job.bind(food), "Gatherers", host.show_basic_labor)
 		return
 	if suggested.is_empty():
-		set_panel("Esimene asula", "Määra korjajad marju ja puitu tooma. Sellest piisab alustamiseks ka sobiva jahimaa või püügikoha puudumisel.", stock_line)
-		set_buttons("Ava korjajad", host.show_basic_labor, "Varu puitu" if not lumber_ready else "", start_build.bind("lumber"))
+		set_panel("First settlement", "Assign gatherers to bring berries and wood. That is enough to start, even without good hunting grounds or fishing spots.", stock_line)
+		set_buttons("Open gatherers", host.show_basic_labor, "Stock up on wood" if not lumber_ready else "", start_build.bind("lumber"))
 		return
 	var research: Dictionary = host.game.research[0]
 	var technology: String = Research.DATA.data.build_tech.get(suggested, "")
@@ -313,30 +313,30 @@ func show_settlement(city: Dictionary) -> void:
 		show_food_research(suggested, technology, research, stock_line, lumber_ready, lumber_shortfall)
 		return
 	if lumber_ready:
-		set_panel("Esimene asula", "Metsamaja töötab. Lisa toit, et asula kasv saaks jätkuda.", stock_line)
-		set_buttons("Kindlusta toit", start_build.bind(suggested), "Korjajad", host.show_basic_labor)
+		set_panel("First settlement", "The lumber camp is working. Add food so the settlement can keep growing.", stock_line)
+		set_buttons("Secure food", start_build.bind(suggested), "Gatherers", host.show_basic_labor)
 		return
 	var food_label: String = Economy.DATA.data.buildings[suggested].name
 	var food_shortfall := float(BuildFeedback.shortage(realm.resources, BuildFeedback.cost_for(suggested)).get("wood", 0.0))
 	if food_shortfall>0.0 and lumber_shortfall>0.0:
-		set_panel("Kogu ehituspuitu", "Järgmise hoone jaoks on puudu vähemalt %d puitu. Määra korjajad puitu ja marju tooma." % ceili(minf(food_shortfall,lumber_shortfall)), stock_line)
-		set_buttons("Ava korjajad", host.show_basic_labor, "", Callable())
+		set_panel("Gather building wood", "At least %d more wood is needed for the next building. Assign gatherers to bring wood and berries." % ceili(minf(food_shortfall,lumber_shortfall)), stock_line)
+		set_buttons("Open gatherers", host.show_basic_labor, "", Callable())
 		return
-	var wood_tip := "Metsamaja jaoks on puudu %d puitu." % ceili(lumber_shortfall) if lumber_shortfall>0.0 else "Metsamaja toob järgnevateks ehitusteks puitu."
-	set_panel("Esimene asula", "%s kindlustab toidu. %s" % [food_label,wood_tip], stock_line)
-	set_buttons("Kindlusta toit", start_build.bind(suggested), "Korjajad" if lumber_shortfall>0.0 else "Varu puitu", host.show_basic_labor if lumber_shortfall>0.0 else start_build.bind("lumber"))
+	var wood_tip := "%d more wood is needed for the lumber camp." % ceili(lumber_shortfall) if lumber_shortfall>0.0 else "The lumber camp brings wood for the next buildings."
+	set_panel("First settlement", "%s secures food. %s" % [food_label,wood_tip], stock_line)
+	set_buttons("Secure food", start_build.bind(suggested), "Gatherers" if lumber_shortfall>0.0 else "Stock up on wood", host.show_basic_labor if lumber_shortfall>0.0 else start_build.bind("lumber"))
 
 func show_village_goals(city: Dictionary, stock_line: String) -> void:
 	var needs:=CityNeeds.calculate(city,int(host.game.ages[0]))
 	var danger:=Mythic.incoming_warning(host.game,city)
 	if danger.is_empty():danger=Raids.warning(host.game,city)
 	if not danger.is_empty():
-		set_panel("Asula kaitse",danger,stock_line)
-		set_buttons("Linna ülevaade",hud.open_city_overview,"Väed",hud.open_card.bind("armies"))
+		set_panel("Settlement defence",danger,stock_line)
+		set_buttons("Town overview",hud.open_city_overview,"Troops",hud.open_card.bind("armies"))
 		return
 	if float(needs.food_minutes)<3. or (float(needs.water_minutes)<2. and not needs.waterFetch) or float(needs.housing)<1.:
-		set_panel("Kindlusta küla varud",CityNeeds.next_improvement(needs,int(host.game.ages[0])) if float(needs.food_minutes)<2. or float(needs.housing)<1. or (float(needs.water_minutes)<2. and not needs.waterFetch) else "Kogu toitu vähemalt kolmeks minutiks.",stock_line)
-		set_buttons("Linna ülevaade",hud.open_city_overview,"Korjajad",host.show_basic_labor)
+		set_panel("Secure the village's stores",CityNeeds.next_improvement(needs,int(host.game.ages[0])) if float(needs.food_minutes)<2. or float(needs.housing)<1. or (float(needs.water_minutes)<2. and not needs.waterFetch) else "Gather food for at least three minutes.",stock_line)
+		set_buttons("Town overview",hud.open_city_overview,"Gatherers",host.show_basic_labor)
 		return
 	var last: Dictionary=city.get("lastTradeDelivery",{})
 	var forts:=find_building(city,["watchtower","stonetower","keep","gatehouse"])
@@ -351,9 +351,9 @@ func show_village_goals(city: Dictionary, stock_line: String) -> void:
 		return
 	if not arrived:
 		var incoming: bool=host.game.get("shipments",[]).any(func(cargo):return int(cargo.get("to",-1))==int(city.id))
-		var tip: String="Kaup on teel. Vaata kaubavooru seisu." if incoming else "Saada avastaja kaupmeeste küla otsima. Leitud külas saad varusid vahetada või hiljem sõbralikult naabrilt kaupa tellida."
-		set_panel("Esimene kaubavahetus",tip,stock_line)
-		set_buttons("Ava kaubandus",hud.open_card.bind("trade"),"Valmista kaitse ette" if not defended else "Diplomaatia",queue_defense_research if not defended else hud.diplomacy_screen.open_screen)
+		var tip: String="The goods are on the way. Check the caravan's status." if incoming else "Send an explorer to look for a merchant village. In a village you find you can trade supplies, or later order goods from a friendly neighbour."
+		set_panel("First trade",tip,stock_line)
+		set_buttons("Open trade",hud.open_card.bind("trade"),"Prepare the defence" if not defended else "Diplomacy",queue_defense_research if not defended else hud.diplomacy_screen.open_screen)
 	else:
 		show_defense_goal(city,stock_line)
 
@@ -361,26 +361,26 @@ func show_defense_goal(city: Dictionary, stock_line: String) -> void:
 	var tower:=find_building(city,["watchtower","stonetower","keep","gatehouse"])
 	if not tower.is_empty():
 		if operational(tower):
-			set_panel("Mehita valvetorn","Vali linna ülevaates kaitseprioriteet, et suunata töötajad valvesse.",stock_line)
-			set_buttons("Linna ülevaade",hud.open_city_overview,"Väed",hud.open_card.bind("armies"))
+			set_panel("Man the watchtower","Choose a defence priority in the town overview to send workers to guard duty.",stock_line)
+			set_buttons("Town overview",hud.open_city_overview,"Troops",hud.open_card.bind("armies"))
 		else:
-			set_panel("Valmista kaitse ette",construction_status(tower),stock_line)
-			set_buttons("Ava ehitusplats",inspect_job.bind(tower),"Linna ülevaade",hud.open_city_overview)
+			set_panel("Prepare the defence",construction_status(tower),stock_line)
+			set_buttons("Open the building site",inspect_job.bind(tower),"Town overview",hud.open_city_overview)
 		return
 	var research: Dictionary=host.game.research[0]
 	if "fortifications" not in research.known and "masonry" not in research.known:
-		set_panel("Kaitse küla","Uuri kaitserajatisi. Valvetorn vajab ehitusmaterjali ja valvurit.",stock_line)
-		set_buttons("Kaitse uurimisse",queue_defense_research,"Väed",hud.open_card.bind("armies"))
+		set_panel("Defend the village","Research defences. A watchtower needs building material and a guard.",stock_line)
+		set_buttons("Research defence",queue_defense_research,"Troops",hud.open_card.bind("armies"))
 		return
 	var type: String="watchtower" if int(host.game.ages[0])==0 else "stonetower"
 	var issue: String=host.city_build_error(city,type)
 	var quarry:=find_building(city,["quarry"])
 	if not issue.is_empty() and not operational(quarry) and host.city_build_error(city,"quarry").is_empty():
-		set_panel("Kaitse küla","Tornile on vaja kivimurdu. Hoia seni vägi asulas.",stock_line)
-		set_buttons("Ehita kivimurd",start_build.bind("quarry"),"Väed",hud.open_card.bind("armies"))
+		set_panel("Defend the village","A tower needs a quarry. Keep the army in the settlement until then.",stock_line)
+		set_buttons("Build a quarry",start_build.bind("quarry"),"Troops",hud.open_card.bind("armies"))
 		return
-	set_panel("Kaitse küla","Mehitatud torn hoiab ründajaid eemal. Vali koht linna või sissetuleva tee lähedal.",stock_line)
-	set_buttons("Ehita valvetorn" if issue.is_empty() else "Ava ehitusmenüü",start_build.bind(type) if issue.is_empty() else hud.open_card.bind("build"),"Väed",hud.open_card.bind("armies"))
+	set_panel("Defend the village","A manned tower keeps attackers away. Choose a spot near the town or an incoming road.",stock_line)
+	set_buttons("Build a watchtower" if issue.is_empty() else "Open the build menu",start_build.bind(type) if issue.is_empty() else hud.open_card.bind("build"),"Troops",hud.open_card.bind("armies"))
 
 func queue_defense_research() -> void:
 	var research: Dictionary=host.game.research[0]
@@ -418,29 +418,29 @@ func first_food_choice(city: Dictionary) -> String:
 func show_food_research(building: String, technology: String, research: Dictionary, stock_line: String, lumber_ready: bool, lumber_shortfall: float) -> void:
 	var tech: Dictionary = Research.DATA.data.techs[technology]
 	var name: String = Economy.DATA.data.buildings[building].name
-	var description := "%s avab hoone %s. Korjajad saavad seni marju tuua." % [tech.name, name.to_lower()]
-	var action_text := "Uuri jahti" if technology == "hunting" else "Uuri kalapüüki"
+	var description := "%s unlocks the %s building. Gatherers can bring berries until then." % [tech.name, name.to_lower()]
+	var action_text := "Research hunting" if technology == "hunting" else "Research fishing"
 	var action := queue_food_research.bind(technology)
 	if research.active == technology:
 		var target := maxf(1.0, Research.research_cost(host.game, tech))
 		var percent := roundi(100.0 * clampf(float(research.progress.get(technology, 0.0)) / target, 0.0, 1.0))
-		description = "%s avab hoone %s. Uuritud %d%%." % [tech.name, name.to_lower(), percent]
-		action_text = "Jätka uurimist" if research.paused else "Korjajad"
+		description = "%s unlocks the %s building. %d%% researched." % [tech.name, name.to_lower(), percent]
+		action_text = "Continue exploring" if research.paused else "Gatherers"
 		action = host.toggle_research_pause if research.paused else host.show_basic_labor
 	elif technology in research.queue:
-		description = "%s on uurimisjärjekorras. Korjajad saavad seni marju tuua." % tech.name
-		action_text = "Ava uurimused"
+		description = "%s is in the research queue. Gatherers can bring berries until then." % tech.name
+		action_text = "Open research"
 		action = hud.open_research
-	var wood_action := "Varu puitu" if not lumber_ready else ""
+	var wood_action := "Stock up on wood" if not lumber_ready else ""
 	var collect := start_build.bind("lumber")
 	if not lumber_ready:
 		if lumber_shortfall>0.0:
-			description += " Metsamaja jaoks on veel vaja %d puitu." % ceili(lumber_shortfall)
-			wood_action = "Ava korjajad" if action_text!="Korjajad" else ""
+			description += " %d more wood is still needed for the lumber camp." % ceili(lumber_shortfall)
+			wood_action = "Open gatherers" if action_text!="Gatherers" else ""
 			collect = host.show_basic_labor
 		else:
-			description += " Metsamaja saab vahepeal valmis ehitada."
-	set_panel("Esimene toiduallikas", description, stock_line)
+			description += " The lumber camp can be finished in the meantime."
+	set_panel("First food source", description, stock_line)
 	set_buttons(action_text, action, wood_action, collect)
 
 func queue_food_research(technology: String) -> void:
@@ -450,17 +450,17 @@ func queue_food_research(technology: String) -> void:
 		return
 	host.refresh_research_options()
 	host.update_research_status()
-	host.update_status("Uurimisteema: " + str(Research.DATA.data.techs[technology].name))
+	host.update_status("Research topic: " + str(Research.DATA.data.techs[technology].name))
 
 func construction_status(building: Dictionary) -> String:
 	var name: String = Economy.DATA.data.buildings[building.type].name
 	if building.get("disabled", false):
-		return "%s. Ehitus on peatatud." % name
+		return "%s. Construction is paused." % name
 	var remaining := float(building.get("materialsRemaining", 0.0))
 	if remaining > 0.0:
-		return "%s. Ehitusplatsile on veel viia %.0f ühikut materjali." % [name, remaining]
+		return "%s. %.0f more units of material must be taken to the building site." % [name, remaining]
 	var duration := float(building.get("buildTimeV1757", Economy.DATA.data.buildings[building.type].time)) * Economy.tempo_factor(host.game)
-	return "%s. Ehitusest on valmis %d%%." % [name, roundi(clampf(float(building.get("progress", 0.0)) / maxf(1.0, duration), 0.0, 1.0) * 100.0)]
+	return "%s. Construction is %d%% complete." % [name, roundi(clampf(float(building.get("progress", 0.0)) / maxf(1.0, duration), 0.0, 1.0) * 100.0)]
 
 func start_build(type: String) -> void:
 	hud.dock_menu.choose_building_type(type)
@@ -497,20 +497,20 @@ func show_placement() -> void:
 	var missing := BuildFeedback.shortage(stock, cost)
 	host.refresh_preview_materials(missing.is_empty())
 	var hint: String = host.building_preview_error
-	if not missing.is_empty() and (hint.is_empty() or hint.begins_with("Puudu:")):
-		hint = "Ehitusmaterjale ei jätku."
+	if not missing.is_empty() and (hint.is_empty() or hint.begins_with("Missing:")):
+		hint = "Not enough building materials."
 	if hint.is_empty():
 		if wall:
-			hint = "Klõpsa ühe lõigu jaoks või lohista pikem müür."
+			hint = "Click for one section or drag a longer wall."
 		elif type == "field":
-			hint = "Lohista põllu ala kaardile."
+			hint = "Drag the field area on the map."
 		elif is_instance_valid(host.building_preview):
 			var site:Dictionary=host.preview_site_cache.get("check",{})
 			if site.has("streetConnected"):
-				hint="Sissepääs on rajaga ühendatud." if site.streetConnected else "Sissepääs on vaba. Läheduses pole veel sissekäidud rada."
-			else:hint="Sobiv koht. Klõpsa ehitamiseks või vajuta Esc tühistamiseks."
+				hint="The entrance is connected to a path." if site.streetConnected else "The entrance is clear. There is no worn path nearby yet."
+			else:hint="Suitable spot. Click to build or press Esc to cancel."
 		else:
-			hint = "Vali kaardil ehituskoht. Esc tühistab."
+			hint = "Choose a building spot on the map. Esc cancels."
 	if wall:hint=tr("%d segments") % segments+" • "+hint
 	if type=="house" and host.house_mode==0 and host.house_designer_id(type,city)=="house@2" and preview_house.has("shape"):
 		hint=str(host.HouseSites.ROMAN_NAMES[int(preview_house.shape)+1])+" • "+hint
@@ -535,23 +535,23 @@ func set_panel(heading: String, description: String, summary: String, close := t
 	if stocks.text != summary:stocks.text = summary
 	project_focus.visible = menu_phase=="project" and not project_anchor.is_empty()
 	project_bar.visible = menu_phase=="project"
-	dismiss.tooltip_text="Lõpeta selle sihi jälgimine" if menu_phase=="project" else "Peida algusjuhis selleks mänguks"
+	dismiss.tooltip_text="Stop following this target" if menu_phase=="project" else "Hide the opening guide for this game"
 	dismiss.accessibility_name=dismiss.tooltip_text
 	dismiss.visible = close
 	show()
 
 const GUIDE_ART:={
-	"Ava asuniku kaart":"map","Kinnita linnakoht":"settler","Ava ehitusplats":"build",
-	"Ehita elamu":"house","Ava elamu ehitus":"house","Varu puitu":"wood",
-	"Korjajad":"workers","Ava korjajad":"workers","Ava toiduhoone":"food","Kindlusta toit":"food",
-	"Uuri jahti":"research","Linna ülevaade":"city","Väed":"army","Ava kaubandus":"trade",
-	"Diplomaatia":"relations","Valmista kaitse ette":"wall","Kaitse uurimisse":"research",
-	"Ehita kivimurd":"stone","Ehita valvetorn":"tower","‹ Eelmine":"back","Järgmine ›":"house"
+	"Open the settler's map":"map","Confirm the town site":"settler","Open the building site":"build",
+	"Build a home":"house","Open home construction":"house","Stock up on wood":"wood",
+	"Gatherers":"workers","Open gatherers":"workers","Open the food building":"food","Secure food":"food",
+	"Research hunting":"research","Town overview":"city","Troops":"army","Open trade":"trade",
+	"Diplomacy":"relations","Prepare the defence":"wall","Research defence":"research",
+	"Build a quarry":"stone","Build a watchtower":"tower","‹ Previous":"back","Next ›":"house"
 }
 
 func guide_art(label: String) -> String:
-	if label=="Linnaplaan":return "map"
-	if label=="Ava uurimused":return "research"
+	if label=="Town plan":return "map"
+	if label=="Open research":return "research"
 	return str(GUIDE_ART.get(label,"build"))
 
 func set_buttons(a: String, action_a: Callable, b: String, action_b: Callable) -> void:

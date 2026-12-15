@@ -4,7 +4,7 @@ const District=preload("res://scripts/district_context.gd")
 const NATURE_SAMPLE:=30.0
 const NATURE_RADIUS:=3.5
 const ALERT_RADIUS:=2.5
-const CRAFT_NAMES:={"carpentry":"Puusepatöö","metalwork":"Metallitöö","orc_tools":"Orkide tööriistad"}
+const CRAFT_NAMES:={"carpentry":"Carpentry","metalwork":"Metalwork","orc_tools":"Orc tools"}
 
 static func nature_limit(site: Dictionary) -> float:
 	return [8.0,12.0,16.0][posmod(int(site.id),3)]

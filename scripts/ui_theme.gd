@@ -188,7 +188,7 @@ static func build() -> Theme:
 	return theme
 
 ## Kasutatakse dialoogide puhul: üks teema, akna oma raam, pole topeltraami.
-static func style_dialog(dialog: AcceptDialog, close_text:="Sulge") -> void:
+static func style_dialog(dialog: AcceptDialog, close_text:="Close") -> void:
 	dialog.theme=shared()
 	dialog.remove_theme_stylebox_override("panel")
 	if not close_text.is_empty():dialog.get_ok_button().text=close_text
@@ -209,7 +209,7 @@ static func close_button(on_close: Callable) -> TextureButton:
 	close.texture_normal=close_icon(false);close.texture_pressed=close_icon(true);close.texture_hover=close_icon(true)
 	close.ignore_texture_size=true;close.stretch_mode=TextureButton.STRETCH_KEEP_ASPECT_CENTERED
 	close.custom_minimum_size=Vector2(TOUCH_MIN,TOUCH_MIN)
-	close.tooltip_text="Sulge (Esc)";close.accessibility_name="Sulge"
+	close.tooltip_text="Close (Esc)";close.accessibility_name="Close"
 	close.pressed.connect(on_close)
 	return close
 

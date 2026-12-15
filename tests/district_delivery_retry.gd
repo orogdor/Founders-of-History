@@ -5,7 +5,7 @@ const Nav=preload("res://scripts/local_navigation.gd")
 
 func _initialize()->void:
 	var hall:={"type":"hall","x":0.,"z":0.,"hp":200.,"ready":true}
-	var carrier:={"team":1,"x":15.,"z":6.,"c":1,"r":1,"job":"2:1:1","materialJob":"2:1:1","materialLoad":24.,"carried":24.,"status":"Ootab läbipääsu"}
+	var carrier:={"team":1,"x":15.,"z":6.,"c":1,"r":1,"job":"2:1:1","materialJob":"2:1:1","materialLoad":24.,"carried":24.,"status":"Waiting for a way through"}
 	var town:={"id":1,"c":1,"r":1,"team":1,"builderAgents":[carrier],"economy":{"buildings":[hall]}}
 	var other:={"c":2,"r":1}
 	var remote:={"ctx":other,"index":1,"building":{"materialsRemaining":25.}}
@@ -32,7 +32,7 @@ func _initialize()->void:
 	assert(District.schedule(town,jobs,[carrier],1,flooded,path)==[1] and remote.building.materialsRemaining==25.)
 	carrier.c=2;carrier.job="2:1:1";carrier.materialJob=carrier.job;carrier.materialLoad=24.
 	assert(District.schedule(town,jobs,[carrier],1,flooded,path)==[0] and not carrier.has("recallLoad"))
-	carrier.c=1;carrier.status="Ootab läbipääsu";carrier.carried=24.
+	carrier.c=1;carrier.status="Waiting for a way through";carrier.carried=24.
 	assert(District.defer_blocked(town,[remote],500.,12.).is_empty())
 	assert(carrier.recallLoad and carrier.carried==24. and remote.building.materialsRemaining==25.)
 	District.return_load({},town,hall,carrier,10.,Callable(),func(_city,_w):return nav,Callable())

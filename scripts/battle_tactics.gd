@@ -36,7 +36,7 @@ static func deploy(b: Dictionary) -> Dictionary:
   for i in mounted.size():
    var u: Dictionary=mounted[i];var flank:=1 if i%2 else -1
    u.x=-side*(FRONT-2);u.z=flank*(maxf(38,front.size()*3.2+16)+floori(float(i)/2)*16);u.heading=side*PI/2;u.tacticalRole="mobile-missile" if u.kind=="chariot" else "flank";u.flank=flank;u.battleSide=side;u.deployment={"x":u.x,"z":u.z}
- b.deploymentGap={"minX":-EMPTY,"maxX":EMPTY};b.doctrineVersion=1;b.doctrine="Rivi, laskurite toetus, tiivamanööver ja moraal"
+ b.deploymentGap={"minX":-EMPTY,"maxX":EMPTY};b.doctrineVersion=1;b.doctrine="Line, ranged support, flanking and morale"
  return b
 
 static func ammunition_load(u: Dictionary) -> int:

@@ -53,6 +53,10 @@ func run()->void:
 	menu.close_menu()
 	scene.set_process(false);scene.paused=false
 	while float(scene.game.time)<121.:scene._process(.25)
+	# After the migration the player picks the town site.
+	if not scene.city_created:
+		scene.found_suggested_migration_city()
+		for _f in 30:scene._process(0.25)
 	if not scene.city_created:
 		push_error("No capital after migration");quit(2);return
 	if int(scene.game.seed)!=1598844 or scene.game.cities.size()!=2:
@@ -81,7 +85,7 @@ func run()->void:
 				var realm:Dictionary=city.economy.realms[city.team]
 				for event:Dictionary in realm.get("log",[]):
 					var desc:=str(event.get("text",""));var key:="%s:%s:%s"%[city.id,event.time,desc]
-					if not seen.has(key) and (desc.begins_with("Ehitus:") or desc.begins_with("Valmis:") or "rünnak" in desc or "rüüst" in desc or "asuk" in desc or "uus elanik" in desc):
+					if not seen.has(key) and (desc.begins_with("Construction:") or desc.begins_with("Finished:") or "attack" in desc or "raid" in desc or "settle" in desc or "new resident" in desc):
 						seen[key]=true;print("EVENT ",city.name," ",event.time," ",desc)
 		if second%60==0:
 			await process_frame

@@ -6,7 +6,7 @@ const Humans=preload("res://scripts/human_factory.gd")
 const Motion=preload("res://scripts/human_motion.gd")
 const Rig=preload("res://scripts/human_rig.gd")
 const ACTIONS:=[["seisab",""],["kõnnib","walk"],["kannab","carry"],["raiub","chop"],["kaevandab","mine"],["ehitab","build"],["korjab","gather"],["harib","farm"],["püüab kala","fishing"],["jahib","hunt"],
-	["hiilib","stalk"],["kannab vett","water"],["õpib","study"],["karjatab","herd"],["istub","sit"],["sööb","eat"],["mängib","play"],["valvab","guard"],["räägib","talk"],["kaevab","dig"]]
+	["hiilib","stalk"],["kannab vett","water"],["learning","study"],["karjatab","herd"],["istub","sit"],["eating","eat"],["playing","play"],["valvab","guard"],["räägib","talk"],["kaevab","dig"]]
 const TOOLS:={"chop":"lumber","mine":"quarry","build":"builder","gather":"berries","farm":"farm","fishing":"fisher","hunt":"hunter","water":"well","dig":"claypit","herd":"pasture","study":"study"}
 var out_dir:=""
 

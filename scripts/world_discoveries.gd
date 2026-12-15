@@ -151,10 +151,10 @@ static func collect(state: Dictionary,team: int,pos: Dictionary) -> Dictionary:
 		if team!=0 or int(found.get("surveyStage",0))!=0:return {}
 		found.surveyStage=1
 		found.surveyReadyAt=float(state.time)+RUIN_SURVEY_TIME
-		return announce(state,team,found,"Varemete sissepääs on avatud. Läve alt leiti vihje. Uurimist saab jätkata varemete kaardimärgil.")
+		return announce(state,team,found,"The ruins' entrance is open. A clue was found under the threshold. You can continue exploring from the ruins' map marker.")
 	found.claimedBy=team;found.claimedAt=state.time
 	var earned:=award(state,team,pos,found.reward)
-	return announce(state,team,found,"Sõbralik küla avastatud! "+", ".join(earned)+".")
+	return announce(state,team,found,"Friendly village discovered! "+", ".join(earned)+".")
 
 static func award(state: Dictionary,team: int,pos: Dictionary,reward: Dictionary) -> Array[String]:
 	var earned: Array[String]=[]
@@ -164,7 +164,7 @@ static func award(state: Dictionary,team: int,pos: Dictionary,reward: Dictionary
 			var research: Dictionary=state.research[team]
 			if research.active!=null:research.progress[research.active]=float(research.progress.get(research.active,0))+amount
 			else:research.discoveryInsight=float(research.get("discoveryInsight",0))+amount
-			earned.append("+%.0f teadust" % amount);continue
+			earned.append("+%.0f research" % amount);continue
 		var city: Dictionary={};var distance:=2147483647
 		for candidate in state.get("cities",[]):
 			if int(candidate.team)!=team:continue
@@ -196,22 +196,22 @@ static func announce(state: Dictionary,team: int,found: Dictionary,message: Stri
 
 const TRADE_RANGE:=22
 const BASE_OFFERS:=[
-	{"id":"sell_wood","label":"Müü 20 puitu","give":{"wood":20},"get":{"gold":9}},
-	{"id":"sell_stone","label":"Müü 20 kivi","give":{"stone":20},"get":{"gold":11}},
-	{"id":"sell_pottery","label":"Müü 5 savinõud","give":{"pottery":5},"get":{"gold":14}},
-	{"id":"buy_food","label":"Osta 25 toitu","give":{"gold":12},"get":{"bread":25}},
-	{"id":"buy_clay","label":"Osta 15 savi","give":{"gold":8},"get":{"clay":15}},
-	{"id":"buy_plank","label":"Osta 10 lauda","give":{"gold":10},"get":{"plank":10}},
-	{"id":"buy_wood","label":"Osta 20 puitu","give":{"gold":12},"get":{"wood":20}},
-	{"id":"buy_stone","label":"Osta 15 kivi","give":{"gold":12},"get":{"stone":15}}
+	{"id":"sell_wood","label":"Sell 20 wood","give":{"wood":20},"get":{"gold":9}},
+	{"id":"sell_stone","label":"Sell 20 stone","give":{"stone":20},"get":{"gold":11}},
+	{"id":"sell_pottery","label":"Sell 5 clay pots","give":{"pottery":5},"get":{"gold":14}},
+	{"id":"buy_food","label":"Buy 25 food","give":{"gold":12},"get":{"bread":25}},
+	{"id":"buy_clay","label":"Buy 15 clay","give":{"gold":8},"get":{"clay":15}},
+	{"id":"buy_plank","label":"Buy 10 planks","give":{"gold":10},"get":{"plank":10}},
+	{"id":"buy_wood","label":"Buy 20 wood","give":{"gold":12},"get":{"wood":20}},
+	{"id":"buy_stone","label":"Buy 15 stone","give":{"gold":12},"get":{"stone":15}}
 ]
 const ERA_OFFERS:=[[],
-	[{"id":"sell_copper","label":"Müü 10 vaske","give":{"copper":10},"get":{"gold":14}},{"id":"buy_tin","label":"Osta 6 tina","give":{"gold":15},"get":{"tin":6}},{"id":"buy_bronze","label":"Osta 5 pronksi","give":{"gold":22},"get":{"bronze":5}},{"id":"sell_cutstone","label":"Müü 10 tahutud kivi","give":{"cutstone":10},"get":{"gold":16}}],
-	[{"id":"buy_iron","label":"Osta 8 rauda","give":{"gold":20},"get":{"iron":8}},{"id":"sell_weapons","label":"Müü 5 relva","give":{"weapons":5},"get":{"gold":26}},{"id":"buy_coal","label":"Osta 10 sütt","give":{"gold":12},"get":{"coal":10}}],
-	[{"id":"buy_cloth","label":"Osta 6 riiet","give":{"gold":18},"get":{"cloth":6}},{"id":"sell_grain","label":"Müü 20 vilja","give":{"grain":20},"get":{"gold":12}}],
-	[{"id":"buy_paper","label":"Osta 8 paberit","give":{"gold":20},"get":{"paper":8}},{"id":"buy_spices","label":"Osta 4 vürtsi","give":{"gold":24},"get":{"spices":4}}],
-	[{"id":"buy_steel","label":"Osta 6 terast","give":{"gold":30},"get":{"steel":6}},{"id":"sell_machines","label":"Müü 3 masinat","give":{"machines":3},"get":{"gold":40}}],
-	[{"id":"buy_fuel","label":"Osta 8 kütust","give":{"gold":28},"get":{"fuel":8}}]
+	[{"id":"sell_copper","label":"Sell 10 copper","give":{"copper":10},"get":{"gold":14}},{"id":"buy_tin","label":"Buy 6 tin","give":{"gold":15},"get":{"tin":6}},{"id":"buy_bronze","label":"Buy 5 bronze","give":{"gold":22},"get":{"bronze":5}},{"id":"sell_cutstone","label":"Sell 10 cut stone","give":{"cutstone":10},"get":{"gold":16}}],
+	[{"id":"buy_iron","label":"Buy 8 iron","give":{"gold":20},"get":{"iron":8}},{"id":"sell_weapons","label":"Sell 5 weapons","give":{"weapons":5},"get":{"gold":26}},{"id":"buy_coal","label":"Buy 10 coal","give":{"gold":12},"get":{"coal":10}}],
+	[{"id":"buy_cloth","label":"Buy 6 cloth","give":{"gold":18},"get":{"cloth":6}},{"id":"sell_grain","label":"Sell 20 grain","give":{"grain":20},"get":{"gold":12}}],
+	[{"id":"buy_paper","label":"Buy 8 paper","give":{"gold":20},"get":{"paper":8}},{"id":"buy_spices","label":"Buy 4 spices","give":{"gold":24},"get":{"spices":4}}],
+	[{"id":"buy_steel","label":"Buy 6 steel","give":{"gold":30},"get":{"steel":6}},{"id":"sell_machines","label":"Sell 3 machines","give":{"machines":3},"get":{"gold":40}}],
+	[{"id":"buy_fuel","label":"Buy 8 fuel","give":{"gold":28},"get":{"fuel":8}}]
 ]
 
 static func distance(a: Dictionary,b: Dictionary) -> int:
@@ -247,17 +247,17 @@ static func trade_with_village(state: Dictionary,landmark_id: String,offer_id: S
 	var landmark: Dictionary={}
 	for candidate in state.get("landmarks",[]):
 		if str(candidate.id)==landmark_id:landmark=candidate;break
-	if landmark.is_empty() or village_type(landmark)!="traders":return {"error":"See ei ole kaupmeeste küla."}
-	if team>=state.explored.size() or not state.explored[team].has(str(int(landmark.c))+":"+str(int(landmark.r))):return {"error":"Küla pole veel avastatud."}
+	if landmark.is_empty() or village_type(landmark)!="traders":return {"error":"This is not a merchant village."}
+	if team>=state.explored.size() or not state.explored[team].has(str(int(landmark.c))+":"+str(int(landmark.r))):return {"error":"The village has not been discovered yet."}
 	var town:=trade_town(state,landmark,team)
-	if town.is_empty():return {"error":"Ükski sinu linn pole küla lähedal (22 ruutu)."}
+	if town.is_empty():return {"error":"None of your towns is near the village (22 tiles)."}
 	var offer: Dictionary={}
 	for candidate in village_offers(landmark,village_age(state,landmark)):
 		if candidate.id==offer_id:offer=candidate;break
-	if offer.is_empty():return {"error":"Seda kaupa see küla praegu ei vaheta."}
+	if offer.is_empty():return {"error":"This village does not trade these goods at the moment."}
 	var stock: Dictionary=town.economy.realms[team].resources
 	for key in offer.give:
-		if float(stock.get(key,0))<float(offer.give[key]):return {"error":"Linnal "+str(town.name)+" pole piisavalt: "+str(key)+"."}
+		if float(stock.get(key,0))<float(offer.give[key]):return {"error":"The town "+str(town.name)+" does not have enough: "+str(key)+"."}
 	for key in offer.give:stock[key]=float(stock.get(key,0))-float(offer.give[key])
 	for key in offer.get:stock[key]=float(stock.get(key,0))+float(offer.get[key])
 	var economy: Dictionary=landmark.get("villageEconomy",{})
@@ -286,19 +286,19 @@ static func trade_with_village(state: Dictionary,landmark_id: String,offer_id: S
 const RUIN_SURVEY_TIME:=36.0
 const DAY:=1440.0
 const VILLAGE_PROFILES:={
-	"fish":{"name":"Kalaküla","work":"Kalapüük","building":"fisher","service":"cellar","food":21,"goods":{"fish":25},"uses":{"wood":5,"pottery":2}},
-	"forest":{"name":"Metsaküla","work":"Metsatöö ja küttimine","building":"lumber","service":"pottery_kiln","food":13,"goods":{"wood":22},"uses":{"stone":5,"pottery":2}},
-	"pastoral":{"name":"Karjaküla","work":"Karjakasvatus","building":"pasture","service":"market","food":16,"goods":{"grain":18},"uses":{"wood":4,"stone":4}}
+	"fish":{"name":"Fishing village","work":"Fishing","building":"fisher","service":"cellar","food":21,"goods":{"fish":25},"uses":{"wood":5,"pottery":2}},
+	"forest":{"name":"Forest village","work":"Forestry and hunting","building":"lumber","service":"pottery_kiln","food":13,"goods":{"wood":22},"uses":{"stone":5,"pottery":2}},
+	"pastoral":{"name":"Herding village","work":"Herding","building":"pasture","service":"market","food":16,"goods":{"grain":18},"uses":{"wood":4,"stone":4}}
 }
 const IMPORTS:=[
-	{"id":"sell_food","label":"Müü 15 toitu","give":{"bread":15},"get":{"gold":8}},
-	{"id":"sell_fish","label":"Müü 12 kala","give":{"fish":12},"get":{"gold":7}},
-	{"id":"sell_grain","label":"Müü 15 vilja","give":{"grain":15},"get":{"gold":8}}
+	{"id":"sell_food","label":"Sell 15 food","give":{"bread":15},"get":{"gold":8}},
+	{"id":"sell_fish","label":"Sell 12 fish","give":{"fish":12},"get":{"gold":7}},
+	{"id":"sell_grain","label":"Sell 15 grain","give":{"grain":15},"get":{"gold":8}}
 ]
 const LOCAL_EXPORTS:=[
-	{"id":"buy_fish","label":"Osta 15 kala","give":{"gold":9},"get":{"fish":15}},
-	{"id":"buy_grain","label":"Osta 15 vilja","give":{"gold":9},"get":{"grain":15}},
-	{"id":"buy_pottery","label":"Osta 5 savinõud","give":{"gold":16},"get":{"pottery":5}}
+	{"id":"buy_fish","label":"Buy 15 fish","give":{"gold":9},"get":{"fish":15}},
+	{"id":"buy_grain","label":"Buy 15 grain","give":{"gold":9},"get":{"grain":15}},
+	{"id":"buy_pottery","label":"Buy 5 clay pots","give":{"gold":16},"get":{"pottery":5}}
 ]
 
 static func find_site(state: Dictionary,id: String) -> Dictionary:
@@ -332,34 +332,34 @@ static func site_clue(state: Dictionary,grid: Array,site: Dictionary) -> Diction
 	return options[floori(text_hash(str(site.id)+":survey")*options.size())] if not options.is_empty() else {}
 
 static func clue_text(clue: Dictionary) -> String:
-	if clue.is_empty():return "Leiti kohalik kiri, mis kirjeldab asula elu."
+	if clue.is_empty():return "A local inscription describing life in the settlement was found."
 	var where:="%d:%d" % [int(clue.c)+1,int(clue.r)+1]
 	match str(clue.kind):
-		"ruins":return "Kivisse raiutud märk juhatab teistesse varemetesse · "+where
-		"water":return "Vana veesüsteemi joonis näitab jõevõtukohta · "+where
-		"trade":return "Kaubamärgid juhatavad aega üle elanud külla · "+where
+		"ruins":return "A mark carved in stone points to other ruins · "+where
+		"water":return "A drawing of an old water system shows the river intake · "+where
+		"trade":return "Trade marks lead to a village that survived the ages · "+where
 	return ""
 
 static func survey(state: Dictionary,grid: Array,site: Dictionary,action: String) -> Dictionary:
-	if site.get("kind")!="ruins" or site.get("claimedBy")!=null:return {"error":"See paik on juba uuritud."}
-	if not party_at(state,site):return {"error":"Too maadeavastaja või asunik varemete juurde."}
+	if site.get("kind")!="ruins" or site.get("claimedBy")!=null:return {"error":"This site has already been explored."}
+	if not party_at(state,site):return {"error":"Bring an explorer or settler to the ruins."}
 	var stage:=int(site.get("surveyStage",0))
 	if stage==0 and action=="survey":return collect(state,0,site)
 	if action=="survey" and stage==1:
-		if float(state.time)<float(site.surveyReadyAt):return {"error":"Käik vajab veel toestamist."}
+		if float(state.time)<float(site.surveyReadyAt):return {"error":"The passage still needs shoring up."}
 		site.surveyStage=2
 		site.surveyClue=site_clue(state,grid,site)
 		var follow:=clue_text(site.surveyClue)
 		var result:=announce(state,0,site,follow)
 		result.clue=site.surveyClue
 		return result
-	if stage!=2 or action not in ["recover","preserve"]:return {"error":"Uuri kõigepealt leidu."}
+	if stage!=2 or action not in ["recover","preserve"]:return {"error":"Examine the find first."}
 	site.claimedBy=0
 	site.claimedAt=state.time
 	site.ruinResolution="preserved" if action=="preserve" else "recovered"
 	var reward: Dictionary={"science":20} if action=="preserve" else site.reward
 	var earned:=award(state,0,site,reward)
-	var message: String="Paik säilitati tervikuna. " if action=="preserve" else "Leid saadeti koduasulasse. "
+	var message: String="The site was preserved intact. " if action=="preserve" else "The find was sent to the home settlement. "
 	return announce(state,0,site,message+", ".join(earned)+".")
 
 static func village_profile(grid: Array,landmark: Dictionary,forest_at:=Callable()) -> String:

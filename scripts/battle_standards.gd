@@ -28,7 +28,7 @@ static func insignia(kind: String) -> Texture2D:
 
 func _ready() -> void:
 	add_child(map_input)
-	map_input.tooltip_text="Lahinguväli · klõps liigub sellesse kohta"
+	map_input.tooltip_text="Battlefield · click to move there"
 	map_input.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
 	resized.connect(layout_map)
 	map_input.gui_input.connect(map_event)

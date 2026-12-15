@@ -1,7 +1,7 @@
 extends RefCounted
 
 const DAY:=1440.0
-const NAMES:=["Asta","Arvo","Leena","Olev","Mira","Eero","Aino","Ivo","Helmi","Arne","Lilli","Udo","Silva","Kuno","Eha","Hugo","Alma","Rivo","Hilda","Otto","Iris","Aado","Elna","Uno"]
+const NAMES:=["Asta","Arvo","Leena","Existing","Mira","Eero","Aino","Ivo","Helmi","Arne","Lilli","Udo","Silva","Kuno","Eha","Hugo","Alma","Rivo","Hilda","Otto","Iris","Aado","Elna","Uno"]
 
 static func child(person: Dictionary, now: float) -> bool:
 	return now<float(person.get("adultAt",-1.0))
@@ -166,5 +166,5 @@ static func family_text(person: Dictionary, people: Array, now: float) -> String
 		elif int(other.id) in person.parents:tie="vanem"
 		elif id in other.parents:tie="laps"
 		relatives.append(tie+" "+str(other.givenName))
-	var label:="laps" if child(person,now) else "täiskasvanu"
+	var label:="laps" if child(person,now) else "adult"
 	return str(person.givenName)+" · "+label+(" · "+", ".join(relatives) if not relatives.is_empty() else "")

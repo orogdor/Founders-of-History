@@ -28,6 +28,10 @@ func run()->void:
 	scene.set_process(false)
 	scene.paused=false
 	while float(scene.game.time)<121.:scene._process(.25)
+	# After the migration the player picks the town site.
+	if not scene.city_created:
+		scene.found_suggested_migration_city()
+		for _f in 30:scene._process(0.25)
 	if not scene.city_created:
 		push_error("Player capital missing after initial migration")
 		quit(1)

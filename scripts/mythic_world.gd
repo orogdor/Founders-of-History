@@ -58,7 +58,7 @@ func simulation_step(dt: float) -> void:
 		if host.city_created and host.city_select.item_count>0:host.switch_city(host.city_select.selected);host.refresh_settler_options()
 		else:
 			host.paused=true;host.marker.visible=false;host.game.winner=-1
-			host.update_status("Asunik langes olendite ohvriks. Ava menüü, et laadida salvestus või alustada uuesti.")
+			host.update_status("The settler fell victim to the creatures. Open the menu to load a save or start again.")
 	for message: String in host.game.get("mythicMessages",[]):host.update_status(message)
 	host.game.erase("mythicMessages")
 

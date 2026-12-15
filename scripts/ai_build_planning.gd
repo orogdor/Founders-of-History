@@ -153,7 +153,7 @@ func add_candidate(type: String,priority: float,reason: String,essential_supply:
   if not b.get("ready",false):any_unfinished=true
   if not b.get("disabled",false):
    if not b.get("ready",false):unfinished=true
-   if not (b.get("ready",false) and ("pole ligipääsetavat" in str(b.get("status","")) or "maardla puudub" in str(b.get("status","")))):exists=true
+   if not (b.get("ready",false) and ("accessible raw materials" in str(b.get("status","")) or "deposit is exhausted" in str(b.get("status","")))):exists=true
  if type=="house":
   if any_unfinished:return
  elif exists:
@@ -181,7 +181,7 @@ func add_candidate(type: String,priority: float,reason: String,essential_supply:
   if not visiting.has(type):
    visiting[type]=true
    for dep in Economy.DATA.data.buildings[type].get("requires",[]):
-    if not Economy.ready(plan_city.economy,team,dep):add_candidate(dep,priority+0.5,"Eeltingimus: "+type)
+    if not Economy.ready(plan_city.economy,team,dep):add_candidate(dep,priority+0.5,"Prerequisite: "+type)
    visiting.erase(type)
   return
  if reserves_needed_foundation(plan_state,plan_city,type,plan_foundation,cost):return
@@ -278,7 +278,7 @@ func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Ar
    if type in excluded:continue
    plan_foundation=ordinary.duplicate()
    if not type in plan_foundation:plan_foundation.append(type)
-   add_candidate(type,400,"Kohalik hädavajalik ehitus")
+   add_candidate(type,400,"Essential local construction")
    for option:Dictionary in candidates:
     if option.type==type:return option.merged({"starter_core":true})
    candidates.clear()
@@ -312,14 +312,14 @@ func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Ar
  # orders. Higher priority applies only while households are provisioned.
  if pressure=="housing":
   add_candidate("house",390.,TranslationServer.translate("Build a home before the town runs out of space"),true)
- for i in plan_foundation.size():add_candidate(plan_foundation[i],220-i,"Linna põhiehitis")
+ for i in plan_foundation.size():add_candidate(plan_foundation[i],220-i,"Main town building")
  if not buildings.any(func(b):return b.type in ["hunter","farm","fisher","pasture"] and b.get("hp",0)>0 and not b.get("disabled",false)):
   for kind in ["hunter","fisher","farm"]:add_candidate(kind,282,TranslationServer.translate("Secure the first food supply"))
  var local_watch:=buildings.any(func(b):return b.type==CivicWatch.HOUSE and float(b.get("hp",0))>0)
  var exposed:=not CivicWatch.nearby_route(state,city).is_empty()
  if not local_watch and pop>=6 and float(stock.get("wood",0))>=26:
-  add_candidate(CivicWatch.HOUSE,231 if exposed else 164,"Linna ja lähikülade patrull")
- if pop>=5 and float(stock.get("wood",0))>=35:add_candidate("fisher",250,"Ranniku kalapüük mitmekesistab toitu")
+  add_candidate(CivicWatch.HOUSE,231 if exposed else 164,"Patrols the town and nearby villages")
+ if pop>=5 and float(stock.get("wood",0))>=35:add_candidate("fisher",250,"Coastal fishing adds variety to the diet")
  var resource_types={"wood":"lumber","stone":"quarry","ore":"mine","copper":"coppermine","tin":"tinmine","clay":"claypit","oil":"oilwell","water":"well","grain":"farm","game":"hunter","fish":"fisher"}
  for type in BuildData.data.good_buildings:
   var d: Dictionary=BuildData.data.good_buildings[type]
@@ -346,24 +346,24 @@ func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Ar
  if not trade.is_empty() and float(trade.ledger.get("sales",0))>10.:
   var used:=0.
   for qty in trade.stock.values():used+=float(qty)
-  if used>=float(trade.capacity)*.55:add_candidate("warehouse",168,"Kaupmehe laoruum täitub")
-  if float(trade.ledger.get("traded",0))>40.:add_candidate("merchant_house",161,"Kasvav kohalik kaubavedu")
- if age>=1 and pop>=10 and not street_market:add_candidate("trading_post",254 if not shops else (180 if age in [1,2] else 172),"Kaubavahetuspunkt värava või tänava ääres")
- if age>=1 and pop>=14 and float(stock.get("raw_hide",0))>=2:add_candidate("tannery",164,"Kohalik nahatöö")
- if age>=2 and pop>=16:add_candidate("taberna",185 if age==2 else 177,"Turulised ja kohalikud vajavad söögikohta")
+  if used>=float(trade.capacity)*.55:add_candidate("warehouse",168,"The merchant's storeroom is filling up")
+  if float(trade.ledger.get("traded",0))>40.:add_candidate("merchant_house",161,"Growing local trade")
+ if age>=1 and pop>=10 and not street_market:add_candidate("trading_post",254 if not shops else (180 if age in [1,2] else 172),"Trading post by a gate or street")
+ if age>=1 and pop>=14 and float(stock.get("raw_hide",0))>=2:add_candidate("tannery",164,"Local leatherwork")
+ if age>=2 and pop>=16:add_candidate("taberna",185 if age==2 else 177,"Market-goers and locals need a place to eat")
  if age==2 and pop>=20 and Economy.ready(city.economy,team,"market"):
-  add_candidate("merchant_house",163,"Kaubahoov, müügiruum ja eluruum")
- if age>=1 and Growth.independent_home(city):add_candidate("house",205,"Pere saab ühiselamust oma koju kolida")
- for resource in city.get("resourceSpecialization",[]):add_candidate(resource_types.get(resource,""),139,"Puuduva riigiressursi tootmine")
+  add_candidate("merchant_house",163,"Trade yard, salesroom and living quarters")
+ if age>=1 and Growth.independent_home(city):add_candidate("house",205,"A family can move from the shared hall into its own home")
+ for resource in city.get("resourceSpecialization",[]):add_candidate(resource_types.get(resource,""),139,"Producing a resource the realm lacks")
  if defenders<mini(20,city_count*2+age*2+3):
   var military=[["barracks",188],["archery",173]]
   if age>=1:military.append_array([["mason",184],["coppermine",183],["tinmine",182],["bronze_foundry",181]])
   if age>=2:military.append_array([["coal",180],["smelter",179],["smith",178]])
   for item in military:
-   if item[0]=="barracks" or defenders<6+age*4 or item[0]=="smith":add_candidate(item[0],item[1],"Ajastule vastava sõjaväe varustamine")
+   if item[0]=="barracks" or defenders<6+age*4 or item[0]=="smith":add_candidate(item[0],item[1],"Equipping an army suited to the era")
  if Growth.needs_masonry(state,city):
-  add_candidate("quarry",302,"Linnamüüri ehituskivi")
-  add_candidate("mason",301,"Kiviraidur müüriladujatele")
+  add_candidate("quarry",302,"Building stone for the town wall")
+  add_candidate("mason",301,"Stonecutter for the wall builders")
  var has_civic:=false
  for b in buildings:
   if b.type=="market" and b.get("ready",false) and float(b.get("hp",0))>0:has_civic=true;break
@@ -372,66 +372,66 @@ func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Ar
   for b in buildings:
    if b.type=="mason" and float(b.get("hp",0))>0:mason=true
    if b.type=="barracks" and float(b.get("hp",0))>0:barracks=true
-  if float(stock.get("cutstone",0))<26 and not mason:add_candidate("mason",279 if pop>=14 else 248,"Kiviraidur linnamüüri rajamiseks")
-  if not barracks:add_candidate("barracks",268 if pop>=14 else 243,"Linna esimene kasarm ja väliväe väljaõpe")
- if age>=1 and pop>=6:add_candidate("market",minf(298,268+(24 if pop>=10 else 0)),"Esimene turg ja mitmekesine toit kiirendavad linna kasvu")
- if age>=1 and pop>=8:add_candidate("warehouse",172,"Kaubanduse ja ehitusmaterjalide põhilaod")
+  if float(stock.get("cutstone",0))<26 and not mason:add_candidate("mason",279 if pop>=14 else 248,"Stonecutter for building the town wall")
+  if not barracks:add_candidate("barracks",268 if pop>=14 else 243,"The town's first barracks and field army training")
+ if age>=1 and pop>=6:add_candidate("market",minf(298,268+(24 if pop>=10 else 0)),"A first market and varied food speed up the town's growth")
+ if age>=1 and pop>=8:add_candidate("warehouse",172,"Main stores for trade goods and building materials")
  if age>=1 and pop>=10:
   var limited:=needs_cellar(city)
-  add_candidate("cellar",296 if limited else 168,"Linnakodanike ühine toidukelder")
+  add_candidate("cellar",296 if limited else 168,"Shared food cellar for the townsfolk")
  if age>=3 and pop>=11:
-  add_candidate("inn",129,"Ajalooline võõrastemaja");add_candidate("trade_yard",126,"Kaupmeeste õu")
- if age>=1 and pop>=12:add_candidate("road_depot",126,"Linna peatänavate ja teede korrashoid")
+  add_candidate("inn",129,"Historic guesthouse");add_candidate("trade_yard",126,"Merchants' yard")
+ if age>=1 and pop>=12:add_candidate("road_depot",126,"Upkeep of the main streets and roads")
  var successor: Variant=Availability.building_successor(state,team,"study");var study: String=successor if successor!=null else "study"
- if pop>=5:add_candidate(study,226,"Teaduse ja hariduse keskne töökoht")
+ if pop>=5:add_candidate(study,226,"Central workplace for science and learning")
  if pop>=6:
   var education:=false
   for b in buildings:
    if b.type in ["study","scriptorium","library","school","academy","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory"] and float(b.hp)>0 and not b.get("disabled",false):education=true;break
   if not education:
-   for type in ["study","scriptorium","library","school"]:add_candidate(type,200,"Linna esimene haridusasutus")
+   for type in ["study","scriptorium","library","school"]:add_candidate(type,200,"The town's first place of learning")
  if pop>=11:
   add_candidate("library",190,TranslationServer.translate("Local library"))
-  for type in ["scriptorium","school","academy"]:add_candidate(type,141,"Hariduse järgmine tase")
- if age>=1 and pop>=9:add_candidate("scriptorium",164,"Ajaloolise linna kirjutuskoda")
+  for type in ["scriptorium","school","academy"]:add_candidate(type,141,"The next level of education")
+ if age>=1 and pop>=9:add_candidate("scriptorium",164,"The historic town's scriptorium")
  if age>=1 and pop>=10:
   add_candidate("dock",155,TranslationServer.translate("Waterborne trade"))
   add_candidate("harbor",151,TranslationServer.translate("Shipyard"))
  var roles={"food":["farm","pasture","mill","bakery","watermill"],"timber":["lumber","saw","forester","cartwright"],"industry":["mine","coppermine","tinmine","coal","smelter","steelworks","engineworks"],"craft":["pottery_kiln","weaver","jeweler","merchant_house","master_workshop"],"energy":["oilwell","refinery","powerplant","engineworks"],"port":["fisher","harbor","warehouse","cartwright"],"trade":["market","warehouse","saw","trade_yard"]}
  var role: String=city.get("economicRole","trade");var role_types: Array=roles.get(role,[])
- for i in role_types.size():add_candidate(role_types[i],(178 if missing else 152)-i,"Asula eriala")
- for pair in [["lumber",125],["well",118],["hunter",115],["fisher",109],["farm",146],["quarry",103],[study,98]]:add_candidate(pair[0],pair[1],"Algmajandus")
+ for i in role_types.size():add_candidate(role_types[i],(178 if missing else 152)-i,"Settlement specialty")
+ for pair in [["lumber",125],["well",118],["hunter",115],["fisher",109],["farm",146],["quarry",103],[study,98]]:add_candidate(pair[0],pair[1],"Starting economy")
  if "shipbuilding" in science.known:
   var ship:=false;var harbor:=false
   for s in state.get("ships",[]):
    if int(s.team)==team and float(s.hp)>0:ship=true;break
   for b in buildings:
    if b.type=="harbor" and float(b.hp)>0:harbor=true;break
-  if not ship and not harbor:add_candidate("harbor",136,"Väljapääs teistele mandritele")
+  if not ship and not harbor:add_candidate("harbor",136,"A way out to other continents")
  if age>=1 and "forestry" in science.known:
   var exhausted:=false
   for b in buildings:
-   if b.type=="lumber" and "pole ligipääsetavat" in str(b.get("status","")):exhausted=true;break
-  if float(stock.get("wood",0))<90 or exhausted:add_candidate("forester",135,"Metsa taastamine")
+   if b.type=="lumber" and "accessible raw materials" in str(b.get("status","")):exhausted=true;break
+  if float(stock.get("wood",0))<90 or exhausted:add_candidate("forester",135,"Restoring the forest")
  var happiness:=Needs.calculate(city,age)
  if int(happiness.missing)>0 and pop>=10:
   for type in BuildData.data.good_buildings:
    var d: Dictionary=BuildData.data.good_buildings[type]
-   if int(d.age)<=age and float(stock.get(d.out,0))<float(happiness.threshold)*3:add_candidate(type,167 if int(happiness.missing)>=2 else 145,"Toiduvalik ja elanike heaolu")
+   if int(d.age)<=age and float(stock.get(d.out,0))<float(happiness.threshold)*3:add_candidate(type,167 if int(happiness.missing)>=2 else 145,"Food variety and residents' wellbeing")
  for need in resource_priorities(state,team,city):
   var chain: Array=CHAINS.get(need.resource,[])
-  for i in chain.size():add_candidate(chain[i],float(need.pressure)+maxi(1,chain.size()-i)*0.4,"Puudus: "+str(need.resource))
+  for i in chain.size():add_candidate(chain[i],float(need.pressure)+maxi(1,chain.size()-i)*0.4,"Missing: "+str(need.resource))
  if Growth.needs_housing(buildings,pop):
   var cost: Dictionary=Economy.DATA.data.buildings.house.cost
   var enough: bool=not missing or (float(gaps.get("plank",0))>35 and float(stock.get("plank",0))>=float(cost.get("plank",0))+12) or float(gaps.get("bread",0))>0 or (float(gaps.get("wood",0))>0 and float(stock.get("wood",0))>=float(cost.get("wood",0))+20)
-  if enough or capacity<=pop+1.5:add_candidate("house",274 if capacity<=pop else 238,"Eluruumid ja ühe majapidamise kasvuvaru")
+  if enough or capacity<=pop+1.5:add_candidate("house",274 if capacity<=pop else 238,"Living space and room for one household to grow")
  var food_cap:=Economy.storage_limit(buildings,"bread");var material_cap:=Economy.storage_limit(buildings,"plank")
  var era_cost: Dictionary=Era.DATA.data.era_materials.get(str(wait.id),{}) if wait is Dictionary else {}
- if (float(era_cost.get("bread",0))>food_cap-5 or Economy.food_storage_total(stock)>=food_cap*0.86) and age>=1:add_candidate("cellar",133 if missing else 100,"Toiduhoidla piirang")
+ if (float(era_cost.get("bread",0))>food_cap-5 or Economy.food_storage_total(stock)>=food_cap*0.86) and age>=1:add_candidate("cellar",133 if missing else 100,"Food storage limit")
  var needs_storage:=false
  for key in era_cost:
   if key!="bread" and Economy.storage_limit(buildings,key)<float(era_cost[key]):needs_storage=true;break
- if (needs_storage or material_cap<120 and age>=1) and age>=1:add_candidate("warehouse",134 if missing else 108,"Materjalilao piirang")
+ if (needs_storage or material_cap<120 and age>=1) and age>=1:add_candidate("warehouse",134 if missing else 108,"Material store limit")
  if not missing:
   var development=["house","barracks","archery","watchtower","palisade","claypit","pottery_kiln","pasture","mason"]
   if age>=1:development.append_array(["stonetower","stonewall","cartwright","coppermine","tinmine","bronze_foundry","road_depot","saw","warehouse","cellar","market","scriptorium","forester","mill","bakery","harbor"])
@@ -442,6 +442,6 @@ func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Ar
   if age>=6:development.append_array(["oilwell","refinery","powerplant","autofactory","laboratory","airfield"])
   for i in development.size():
    if development[i]=="house" and homes>0:continue
-   add_candidate(development[i],42-i*0.3,"Tavapärane areng")
+   add_candidate(development[i],42-i*0.3,"Normal development")
  candidates.sort_custom(func(a,b):return a.priority>b.priority)
  return candidates[0] if not candidates.is_empty() else null

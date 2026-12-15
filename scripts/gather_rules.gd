@@ -20,7 +20,7 @@ static func gather_tree(economy: Dictionary,world: Dictionary,building: Dictiona
 	worker.moving=false;worker.working=false;worker.workRate=dt/travel_dt if travel_dt>0 else 1.0
 	var home:=Nav.door(building)
 	if worker.phase=="return":
-		building.status="Toob saaki"
+		building.status="Bringing in the catch"
 		if nav.move(worker,home,travel_dt,3.0,true):
 			worker.phase="seek"
 			var amount: float=worker.get("carried",0)
@@ -70,7 +70,7 @@ static func gather_tree(economy: Dictionary,world: Dictionary,building: Dictiona
 				if p!=null and nav.route(worker,p)!=null:
 					target=r;worker.resourceIndexV140=candidates[i].index;worker.resourceId=r.id;worker.goal=p;worker.phase="out";worker.work=0.0;break
 		if target==null:
-			building.status="Lähedal pole ligipääsetavat toorainet";worker.retry=4.0;return 0.0
+			building.status="No accessible raw materials nearby";worker.retry=4.0;return 0.0
 		if kind=="tree":building.erase("timberExhausted")
 	if kind=="game" and worker.phase in ["out","work"] and worker.has("goal") and distance(target,worker.goal)>4.8:
 		var next: Variant=nav.nearest({"x":target.x+1.8,"z":target.z},4)
@@ -78,18 +78,18 @@ static func gather_tree(economy: Dictionary,world: Dictionary,building: Dictiona
 			worker.phase="seek";worker.erase("resourceId");return 0.0
 		worker.goal=next;worker.phase="out";worker.work=0.0
 	if worker.phase=="out":
-		building.status="Läheb metsa" if kind=="tree" else ("Läheb marjule" if kind=="berry" else ("Läheb maardlasse" if kind=="stone" else "Läheb jahile"))
+		building.status="Going to the forest" if kind=="tree" else ("Going berry picking" if kind=="berry" else ("Going to the deposit" if kind=="stone" else "Going hunting"))
 		if nav.move(worker,worker.goal,travel_dt,3.0,true):worker.phase="work";worker.stuck=0.0
 		elif not worker.moving:
 			worker.stuck=float(worker.get("stuck",0))+dt
 			if worker.stuck>8:worker.phase="seek";worker.stuck=0.0
 		return 0.0
 	if worker.phase=="work":
-		worker.action="chop" if kind=="tree" else ("gather" if kind=="berry" else ("mine" if kind=="stone" else "hunt"));building.status="Raiub puud" if kind=="tree" else ("Korjab marju" if kind=="berry" else ("Kaevandab" if kind=="stone" else "Jahib ulukeid"));worker.working=true
+		worker.action="chop" if kind=="tree" else ("gather" if kind=="berry" else ("mine" if kind=="stone" else "hunt"));building.status="Felling trees" if kind=="tree" else ("Picking berries" if kind=="berry" else ("Mining" if kind=="stone" else "Hunting game"));worker.working=true
 		worker.heading=atan2(target.x-worker.x,target.z-worker.z)
 		worker.work=float(worker.work)+dt*multiplier*(0.5 if kind in ["tree","stone"] else 1.0)
 		var small_game:=kind=="game" and preload("res://scripts/habitat_fauna.gd").is_hare(target)
-		if small_game:building.status="Jälitab jänest"
+		if small_game:building.status="Chasing a hare"
 		if worker.work>=float(resource_definition.cycle)*(.64 if small_game else 1.0):
 			if not target.has("capacity"):target.capacity=target.amount
 			worker.carried=minf(float(resource_definition.rate)*(.60 if small_game else 1.0),float(target.amount))

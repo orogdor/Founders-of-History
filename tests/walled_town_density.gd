@@ -25,7 +25,7 @@ func ring(radius:float)->Array:
 func town(team:int)->Dictionary:
 	var economy:=Economy.initial_state(team+1,"inland",2)
 	economy.buildings=[{"type":"hall","ready":true,"hp":400,"x":0,"z":0,"team":team}]
-	var city:={"id":team+1,"c":5,"r":5,"team":team,"name":"Linn","economy":economy,"world":{"resources":[]},"stoneDefensePlanV166":{"outlineV176":ring(50.),"slots":[]}}
+	var city:={"id":team+1,"c":5,"r":5,"team":team,"name":"Town","economy":economy,"world":{"resources":[]},"stoneDefensePlanV166":{"outlineV176":ring(50.),"slots":[]}}
 	for i in 12:
 		var a:=TAU*i/12.
 		city.world.resources.append({"id":i,"kind":"tree","x":cos(a)*(18.+i),"z":sin(a)*(18.+i),"amount":24.,"capacity":24.})

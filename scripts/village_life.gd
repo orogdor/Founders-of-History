@@ -205,7 +205,7 @@ func inspect_at(camera:Camera3D,screen:Vector2)->bool:
 	selected_resident=int(picked.resident)
 	if not is_instance_valid(resident_dialog):
 		resident_dialog=AcceptDialog.new()
-		resident_dialog.get_ok_button().text="Sulge"
+		resident_dialog.get_ok_button().text="Close"
 		host.style_game_dialog(resident_dialog)
 		add_child(resident_dialog)
 	update_resident_dialog()
@@ -220,16 +220,16 @@ func update_resident_dialog()->void:
 	var home:=Residents.home_for(person,life)
 	var job:=Residents.job_for(person,life)
 	var kind:=str(person.get("jobKind",""))
-	var occupations:={"builder":"Ehitaja","gather_wood":"Puidukoguja","gather_berries":"Marjakorjaja","gather_stone":"Kivikorjaja","child":"Laps"}
-	var work:=str(occupations.get(kind,Residents.Economy.DATA.data.buildings.get(kind,{}).get("name","Töökohta pole")))
-	var activities:={"sleep":"Magab","home":"Kodus","family":"Perega kodus","walk":"Teel","work":"Tööl","eat":"Sööb","fetch_water":"Toob vett","learn":"Õpib","play":"Mängib","chat":"Veedab vaba aega","hungry":"Ootab toitu","waiting":"Ootab läbipääsu","panic":"Otsib varju","idle":"Puhkab"}
+	var occupations:={"builder":"Builder","gather_wood":"Wood gatherer","gather_berries":"Berry gatherer","gather_stone":"Stone gatherer","child":"Child"}
+	var work:=str(occupations.get(kind,Residents.Economy.DATA.data.buildings.get(kind,{}).get("name","No workplace")))
+	var activities:={"sleep":"Sleeping","home":"At home","family":"At home with the family","walk":"On the way","work":"At work","eat":"Eating","fetch_water":"Fetching water","learn":"Learning","play":"Playing","chat":"Spending free time","hungry":"Waiting for food","waiting":"Waiting for a way through","panic":"Looking for shelter","idle":"Resting"}
 	activities["fair"]=tr("Visiting the market fair")
 	activities["performance"]=tr("Watching the play")
-	var lines:=PackedStringArray([activities.get(person.activity,"Kodus"),"Kodu (%d, %d) m"%[roundi(home.x),roundi(home.y)],work])
+	var lines:=PackedStringArray([activities.get(person.activity,"At home"),"Home (%d, %d) m"%[roundi(home.x),roundi(home.y)],work])
 	if job.size()>=2:
 		var metres:=home.distance_to(Vector2(job[0],job[1]))
-		lines.append("Kodust töökohani linnulennult %d m%s"%[roundi(metres)," · pikk töötee" if metres>=65. else ""])
-	resident_dialog.title=Residents.Families.family_text(person,life.people,float(host.game.time)) if person.has("familyId") else "Elanik %d"%(selected_resident+1)
+		lines.append("From home to work as the crow flies %d m%s"%[roundi(metres)," · long way to work" if metres>=65. else ""])
+	resident_dialog.title=Residents.Families.family_text(person,life.people,float(host.game.time)) if person.has("familyId") else "Resident %d"%(selected_resident+1)
 	resident_dialog.dialog_text="\n".join(lines)
 	dialog_refresh=float(host.game.time)+1.
 

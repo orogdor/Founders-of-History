@@ -13,7 +13,7 @@ var downloading := false
 var busy := false
 var expected := ""
 var revision := 0
-var status := "Uuendusi ei ole kontrollitud."
+var status := "Updates have not been checked."
 var installed_revision := 0
 
 func _enter_tree() -> void:
@@ -59,71 +59,71 @@ func announce(value: String) -> void:
 
 func check() -> void:
 	if OS.has_feature("editor"):
-		announce("Uuenduste kontroll töötab eksporditud mängus.")
+		announce("Update checks work in the exported game.")
 		return
 	if not is_instance_valid(request) or busy: return
 	downloading = false
 	request.timeout = 30.0
 	request.download_file = ""
-	announce("Kontrollin mängu uuendusi…")
+	announce("Checking for game updates…")
 	busy = true
 	if request.request(CHANNEL) != OK:
 		busy = false
-		announce("Uuendusi ei saanud kontrollida.")
+		announce("Updates could not be checked.")
 
 func _completed(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
 	busy = false
 	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
 		if downloading and FileAccess.file_exists(DIR + "/download.tmp"): DirAccess.remove_absolute(ProjectSettings.globalize_path(DIR + "/download.tmp"))
-		announce("Uuendusi ei saanud alla laadida või kontrollida.")
+		announce("Updates could not be downloaded or checked.")
 		return
 	if downloading:
 		finish_download()
 		return
 	var manifest: Variant = JSON.parse_string(body.get_string_from_utf8())
 	if not manifest is Dictionary or int(manifest.get("schema", 0)) != 1 or str(manifest.get("base", "")) != BASE_VERSION:
-		announce("Selle mänguversiooni jaoks uuendust ei leitud.")
+		announce("No update was found for this game version.")
 		return
 	var new_revision := int(manifest.get("revision", 0))
 	if new_revision <= installed_revision:
-		announce("Mängu sisu on ajakohane.")
+		announce("The game content is up to date.")
 		return
 	var packages: Variant = manifest.get("packages", {})
 	var package: Variant = packages.get(OS.get_name(), {}) if packages is Dictionary else {}
 	if not valid_package(package):
-		announce("Selle seadme jaoks sobivat uuendust ei leitud.")
+		announce("No suitable update was found for this device.")
 		return
 	if DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(DIR)) != OK:
-		announce("Uuenduste kausta ei saanud luua.")
+		announce("The update folder could not be created.")
 		return
 	revision = new_revision
 	expected = package.sha256
 	request.download_file = DIR + "/download.tmp"
 	request.timeout = 1800.0
 	downloading = true
-	announce("Laen mängu uuendust alla…")
+	announce("Downloading the game update…")
 	busy = true
 	if request.request(package.url) != OK:
 		busy = false
 		downloading = false
-		announce("Uuendust ei saanud alla laadida.")
+		announce("The update could not be downloaded.")
 
 func finish_download() -> void:
 	var temp := DIR + "/download.tmp"
 	if not FileAccess.file_exists(temp) or FileAccess.get_sha256(temp) != expected:
 		if FileAccess.file_exists(temp): DirAccess.remove_absolute(ProjectSettings.globalize_path(temp))
-		announce("Uuenduse kontrollsumma ei sobi; seda ei kasutata.")
+		announce("The update's checksum does not match; it will not be used.")
 		return
 	var target := pack_path(revision)
 	if DirAccess.rename_absolute(ProjectSettings.globalize_path(temp), ProjectSettings.globalize_path(target)) != OK:
-		announce("Uuendust ei saanud salvestada.")
+		announce("The update could not be saved.")
 		return
 	var config := ConfigFile.new()
 	config.set_value("update", "base", BASE_VERSION)
 	config.set_value("update", "revision", revision)
 	config.set_value("update", "sha256", expected)
 	if config.save(META + ".tmp") != OK or DirAccess.rename_absolute(ProjectSettings.globalize_path(META + ".tmp"), ProjectSettings.globalize_path(META)) != OK:
-		announce("Uuendust ei saanud aktiveerida.")
+		announce("The update could not be activated.")
 		return
-	announce("Uuendus on valmis. Taaskäivita mäng, et see rakendada.")
+	announce("The update is ready. Restart the game to apply it.")
 

@@ -22,11 +22,11 @@ static func overlaps(a: Dictionary,ar: Variant,b: Dictionary,br: Variant) -> boo
 	return ar!=null and br!=null and absf(float(a.x)-float(b.x))<float(ar.rx)+float(br.rx)-0.15 and absf(float(a.z)-float(b.z))<float(ar.rz)+float(br.rz)-0.15
 
 static func rotate(state: Dictionary,city: Dictionary,building: Dictionary,passable: Callable) -> Dictionary:
-	if not valid(state,city,building):return {"error":"Vali oma linna hoone."}
-	if building.has("retainedLot"):return {"error":"Ehitis on seotud pere krundi piiridega."}
-	if building.type in ["bridge","dock","fisher","harbor"] or building.has("landEntry") or building.has("accessEntry"):return {"error":"Selle ehitise asend sõltub maastikust või põllu kujust."}
-	if building.get("wallUpgradeV184")!=null:return {"error":"Oota müüri uuendamise lõppu."}
-	if state.has("units") and not Fortifications.guards(state,city,building).is_empty():return {"error":"Kutsu esmalt müüril olevad sõdurid tagasi."}
+	if not valid(state,city,building):return {"error":"Choose a building in your own town."}
+	if building.has("retainedLot"):return {"error":"The structure is tied to the boundaries of a family's plot."}
+	if building.type in ["bridge","dock","fisher","harbor"] or building.has("landEntry") or building.has("accessEntry"):return {"error":"This structure's position depends on the terrain or the shape of the field."}
+	if building.get("wallUpgradeV184")!=null:return {"error":"Wait for the wall upgrade to finish."}
+	if state.has("units") and not Fortifications.guards(state,city,building).is_empty():return {"error":"First call back the soldiers on the wall."}
 	var candidate:=building.duplicate(true);var old: Variant=Nav.clearance(building)
 	if building.type=="field":
 		var dimensions:=Farming.field_size(building)
@@ -49,16 +49,16 @@ static func rotate(state: Dictionary,city: Dictionary,building: Dictionary,passa
 			var wall:=Nav.wall_footprint(candidate,0.6);candidate.navWidth=wall.rx;candidate.navDepth=wall.rz
 	else:candidate.buildingRotationV228=fposmod(float(building.get("buildingRotationV228",0))+PI/2,TAU)
 	if UrbanParcels.solid(building) and not UrbanParcels.change_clear(building,candidate,city.economy.buildings,UrbanParcels.View.Period.campaign_age(state,int(city.team))):
-		return {"error":"Pööratud hoone katus või sein ulatuks naaberhooneni."}
+		return {"error":"The rotated building's roof or wall would reach the neighbouring building."}
 	var next: Variant=Nav.clearance(candidate)
 	if next!=null:
 		for other in city.economy.buildings:
 			if is_same(other,building) or other.get("virtual",false) or float(other.get("hp",0))<=0:continue
 			var footprint: Variant=Nav.clearance(other)
-			if overlaps(candidate,next,other,footprint) and not overlaps(building,old,other,footprint):return {"error":"Pööratud hoone jaoks pole piisavalt ruumi."}
+			if overlaps(candidate,next,other,footprint) and not overlaps(building,old,other,footprint):return {"error":"There is not enough room for the rotated building."}
 		for x in [-float(next.rx),float(next.rx)]:
 			for z in [-float(next.rz),float(next.rz)]:
-				if not passable.call(float(building.x)+x,float(building.z)+z):return {"error":"Pööratud hoone ulatuks ebasobivale maapinnale."}
+				if not passable.call(float(building.x)+x,float(building.z)+z):return {"error":"The rotated building would reach unsuitable ground."}
 	building.merge(candidate,true);city.world.revision=int(city.world.get("revision",0))+1
 	return {"ok":true}
 
@@ -79,7 +79,7 @@ static func household_extension(plan:Dictionary,age:=0)->Dictionary:
 	var bed:=props.free_place(plan,"bed")
 	if not bed.is_empty():
 		var furnished:=plan.duplicate(true);furnished.items.append(bed)
-		return {"design":furnished,"materials":{"wood":3},"label":"Lisamagamiskoht"}
+		return {"design":furnished,"materials":{"wood":3},"label":"Extra sleeping place"}
 	var geometry:=preload("res://scripts/house_plan_geometry.gd")
 	var lot:=preload("res://scripts/house_free_lot.gd")
 	var yard:=PackedVector2Array()
@@ -102,7 +102,7 @@ static func household_extension(plan:Dictionary,age:=0)->Dictionary:
 			design.inner.append({"a":geometry.dict_point(join-tangent*half_width),"b":geometry.dict_point(join+tangent*half_width)})
 			design.openings.append({"type":"door","group":"inner","style":"plank","point":geometry.dict_point(join)})
 			design.items.append({"type":"bed","point":geometry.dict_point(middle)})
-			return {"design":design,"materials":{"wood":6,"clay":4},"label":"Uus magamiskamber"}
+			return {"design":design,"materials":{"wood":6,"clay":4},"label":"New bedchamber"}
 	return upper_household_extension(plan,yard,age)
 
 static func upper_household_extension(plan:Dictionary,yard:PackedVector2Array,age:int)->Dictionary:
@@ -140,7 +140,7 @@ static func house_upgrade_preview(state: Dictionary,city: Dictionary,building: D
 	var eligible:bool=valid(state,city,building)
 	if allow_ai:eligible=not building.is_empty() and not building.get("virtual",false) and float(building.get("hp",0))>0 and building in city.economy.buildings
 	if not eligible or building.type!="house" or not building.get("ready",false) or int(building.get("houseUpgradeLevelV218",0))>=1:
-		return {"error":"Seda elamut ei saa enam täiustada."}
+		return {"error":"This home cannot be upgraded any further."}
 	var parent:=FamilyBudget.parent_of(state,city)
 	var private:bool=building.get("tenure","")=="private"
 	if private and not Housing.extensions_allowed(parent):
@@ -149,7 +149,7 @@ static func house_upgrade_preview(state: Dictionary,city: Dictionary,building: D
 	if building.get("houseDesignV354",{}).has("lotOrigin"):
 		var design:Dictionary=building.houseDesignV354
 		var extension:=household_extension(design,int(state.ages[city.team]))
-		if extension.is_empty():return {"error":"Krundile ei mahu lisamagamiskoht ega kamber."}
+		if extension.is_empty():return {"error":"No extra sleeping place or chamber fits on the plot."}
 		var stock:Dictionary=city.economy.realms[city.team].resources
 		var materials:Dictionary=extension.materials.duplicate()
 		if materials.has("clay") and (stock.get("clay",0)<materials.clay or design.get("wallStyle","") in ["stone","romanTravertine","aegeanStone"]):
@@ -162,7 +162,7 @@ static func house_upgrade_preview(state: Dictionary,city: Dictionary,building: D
 		var shared:=int(building.get("housingUnitsV1",1))>1 and design.get("upper") is Dictionary
 		return {"cost":quote.cost,"fee":quote.fee if private else 0.,"design":extension.design,"label":extension.label,"capacityMultiplier":1.25 if shared else 1.5,"capacityGain":1 if shared else 2,"level":1}
 	if city.has("districtOf"):
-		return {"error":"Elamu peab asuma peamaja ruudul."}
+		return {"error":"The home must be on the main hall's tile."}
 	if int(state.ages[city.team])<4:
 		var plan: Variant=city.get("stoneDefensePlanV166")
 		if not plan is Dictionary:plan=city.get("defensePlanV139",{})
@@ -174,7 +174,7 @@ static func house_upgrade_preview(state: Dictionary,city: Dictionary,building: D
 				var a: Dictionary=outline[i];var b: Dictionary=outline[j]
 				if (float(a.z)>float(building.z))!=(float(b.z)>float(building.z)) and float(building.x)<(float(b.x)-float(a.x))*(float(building.z)-float(a.z))/(float(b.z)-float(a.z))+float(a.x):inside=not inside
 				j=i
-		if not inside:return {"error":"Enne renessanssi saab täiustada ainult vana linnamüüri sees olevaid elamuid."}
+		if not inside:return {"error":"Before the Renaissance only homes inside the old town wall can be upgraded."}
 	var cost: Dictionary={}
 	for key in Economy.DATA.data.buildings.house.cost:
 		var amount:=float(Economy.DATA.data.buildings.house.cost[key])
@@ -192,9 +192,9 @@ static func upgrade_house(state: Dictionary,city: Dictionary,building: Dictionar
 	var plot_error:=house_boundary_error(building,expanded,age)
 	if not plot_error.is_empty():return {"error":plot_error}
 	if not UrbanParcels.change_clear(building,expanded,city.economy.buildings,age):
-		return {"error":"Laiem katus ei mahu naaberhoonete vahele."}
+		return {"error":"A wider roof does not fit between the neighbouring buildings."}
 	var stock: Dictionary=city.economy.realms[city.team].resources
-	if not Economy.can_afford(stock,plan.cost):return {"error":"Elamu täiustamiseks ei jätku materjale."}
+	if not Economy.can_afford(stock,plan.cost):return {"error":"Not enough materials to upgrade the home."}
 	Economy.spend_resources(stock,plan.cost);building.houseUpgradeLevelV218=1
 	if plan.has("design"):
 		building.houseDesignV354=plan.design;building.shellScale=expanded.shellScale
@@ -263,13 +263,13 @@ static func unused_construction_materials(building: Dictionary) -> Dictionary:
 static func remove(state: Dictionary,city: Dictionary,building: Dictionary,ai_replacement:=false) -> Dictionary:
 	var eligible:=valid(state,city,building)
 	if ai_replacement:eligible=int(city.team)>0 and state.get("battle")==null and not building.get("virtual",false) and float(building.get("hp",0))>0 and building in city.economy.buildings
-	if not eligible or building.type=="hall":return {"error":"Peahoonet ei saa kustutada."}
-	if state.has("units") and not Fortifications.guards(state,city,building).is_empty():return {"error":"Kutsu esmalt müüril olevad sõdurid tagasi."}
-	if building.type=="bridge":return {"error":"Silla kustutamine ei ole praegu toetatud."}
+	if not eligible or building.type=="hall":return {"error":"The main hall cannot be deleted."}
+	if state.has("units") and not Fortifications.guards(state,city,building).is_empty():return {"error":"First call back the soldiers on the wall."}
+	if building.type=="bridge":return {"error":"Deleting a bridge is not supported at the moment."}
 	var buildings: Array=city.economy.buildings;var removed: int=-1
 	for i in buildings.size():
 		if is_same(buildings[i],building):removed=i;break
-	if removed<0:return {"error":"Vali oma linna hoone."}
+	if removed<0:return {"error":"Choose a building in your own town."}
 	var refund := unused_construction_materials(building)
 	buildings.remove_at(removed)
 	if not refund.is_empty():
@@ -321,12 +321,12 @@ static func remove(state: Dictionary,city: Dictionary,building: Dictionary,ai_re
 
 # Upgrade costs and times follow wallUpgradeOptionsV184 and wood-fort-levels-v1757.
 static func wall_upgrade_plan(state: Dictionary,city: Dictionary,building: Dictionary,target: String,rule: Callable) -> Dictionary:
-	if building.is_empty() or float(building.get("hp",0))<=0 or not building.get("ready",false) or building.get("disabled",false) or building.get("wallUpgradeV184")!=null or not city.economy.buildings.has(building):return {"error":"Seda ehitist ei saa praegu uuendada."}
+	if building.is_empty() or float(building.get("hp",0))<=0 or not building.get("ready",false) or building.get("disabled",false) or building.get("wallUpgradeV184")!=null or not city.economy.buildings.has(building):return {"error":"This structure cannot be upgraded right now."}
 	var type:=str(building.type);var tier:=0
 	if target=="stone":type=str({"palisade":"stonewall","woodgate":"gatehouse","watchtower":"stonetower","stonewall":"reinforced_wall"}.get(type,""))
 	elif type in ["palisade","woodgate"] and int(building.get("woodFortTierV1757",1))!=2:tier=2
-	else:return {"error":"Kõrgemat müüritaset pole saadaval."}
-	if type.is_empty() or not Economy.DATA.data.buildings.has(type):return {"error":"Sellele rajatisele pole uuendust."}
+	else:return {"error":"No higher wall tier is available."}
+	if type.is_empty() or not Economy.DATA.data.buildings.has(type):return {"error":"There is no upgrade for this structure."}
 	if type!=building.type:
 		var locked:String=rule.call(type)
 		if not locked.is_empty():return {"error":locked}
@@ -348,7 +348,7 @@ static func upgrade_wall(state: Dictionary,city: Dictionary,building: Dictionary
 	var plan:=wall_upgrade_plan(state,city,building,target,rule)
 	if plan.has("error"):return plan
 	var stock:Dictionary=city.economy.realms[city.team].resources
-	if not Economy.can_afford(stock,plan.cost):return {"error":"Uuenduseks ei jätku materjale."}
+	if not Economy.can_afford(stock,plan.cost):return {"error":"Not enough materials for the upgrade."}
 	Economy.spend_resources(stock,plan.cost);var materials:=0.0
 	for amount in plan.cost.values():materials+=float(amount)
 	var upgrade:Dictionary={"targetEra":int(state.get("ages",[])[int(city.team)]) if int(city.team)<state.get("ages",[]).size() else int(building.get("fortificationEra",0)),"type":building.type,"targetType":plan.type,"targetTier":plan.tier,"x":building.x,"z":building.z,"team":building.team,"progress":0,"total":plan.total,"materialsRemaining":materials,"materialsTotal":materials}

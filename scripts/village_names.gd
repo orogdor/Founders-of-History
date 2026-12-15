@@ -4,7 +4,7 @@ const DATA := preload("res://data/names.json")
 
 static func name_for(seed: int, team: int, city_number: int, existing: Array = [], faction_names: Array = []) -> String:
 	if team >= 0 and team < faction_names.size() and faction_names[team] is String and not faction_names[team].strip_edges().is_empty():
-		return faction_names[team].strip_edges()+"küla "+str(city_number)
+		return faction_names[team].strip_edges()+"village "+str(city_number)
 	var index := posmod(team,DATA.data.names.size())
 	var pool: Array = DATA.data.names[index]
 	var offset := posmod(seed,pool.size())

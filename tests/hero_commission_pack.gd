@@ -40,9 +40,9 @@ func exercise(d:Dictionary,do_reload:bool,aid:bool)->void:
   seen[q.status]=true
   if aid and not was_helped and q.needsHelp:
    var answer:String=Q.help(state,id,10)
-   check(answer=="Moon saadeti teele.","optional aid accepted")
+   check(answer=="The supplies were sent on their way.","optional aid accepted")
    var duplicate:String=Q.help(state,id,10)
-   check(duplicate!="Moon saadeti teele.","aid cannot be sent twice")
+   check(duplicate!="The supplies were sent on their way.","aid cannot be sent twice")
    was_helped=true
   if do_reload and not loaded and q.status=="work" and float(q.progress)>=1:
    var load_state: Variant=JSON.parse_string(JSON.stringify(state))

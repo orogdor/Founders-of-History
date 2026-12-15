@@ -1,7 +1,7 @@
 extends RefCounted
 const Contact=preload("res://scripts/battle_contact.gd")
 const Rules=preload("res://scripts/battle_siege_rules.gd")
-const SPECS={"ladder":{"name":"Redel","wood":18,"duration":30,"speed":2.6,"lane":2.8},"tower":{"name":"Lükatav piiramistorn","wood":75,"duration":120,"speed":1.15,"lane":5.8},"ram":{"name":"Kaetud müürilõhkuja","wood":55,"duration":90,"speed":1.0,"lane":0},"sap":{"name":"Müüri õõnestamine","wood":30,"duration":60,"speed":1.5,"lane":0},"camp":{"name":"Piiramislaager","wood":80,"duration":60,"speed":0,"lane":0}}
+const SPECS={"ladder":{"name":"Ladder","wood":18,"duration":30,"speed":2.6,"lane":2.8},"tower":{"name":"Rolling siege tower","wood":75,"duration":120,"speed":1.15,"lane":5.8},"ram":{"name":"Covered battering ram","wood":55,"duration":90,"speed":1.0,"lane":0},"sap":{"name":"Undermining the wall","wood":30,"duration":60,"speed":1.5,"lane":0},"camp":{"name":"Siege camp","wood":80,"duration":60,"speed":0,"lane":0}}
 const AGES={"ladder":0,"camp":1,"sap":1,"ram":2,"tower":2}
 
 static func distance(a: Dictionary,b: Dictionary) -> float:
@@ -18,29 +18,29 @@ static func available_wood(state: Dictionary,team: int) -> float:
 
 static func start(battle: Dictionary,unit: Dictionary,kind: String,state: Dictionary,nav: Variant=null) -> Dictionary:
  var team:=int(unit.get("team",0));var age:=int(state.ages[team]) if team<state.get("ages",[]).size() else 0
- if age<int(AGES.get(kind,0)):return {"error":"See piiramisvahend avaneb rauaajal."}
- if kind in ["tower","ram"] and "early_siege_engineering" not in state.research[team].known:return {"error":"Uuri: Varane piiramistehnika"}
- if not SPECS.has(kind):return {"error":"Tundmatu piiramisvahend."}
+ if age<int(AGES.get(kind,0)):return {"error":"This siege engine unlocks in the Iron Age."}
+ if kind in ["tower","ram"] and "early_siege_engineering" not in state.research[team].known:return {"error":"Research: Early siege craft"}
+ if not SPECS.has(kind):return {"error":"Unknown siege engine."}
  var fort: Variant=battle.get("fortress")
- if not fort is Dictionary or float(fort.hp)<=0 or battle.get("result")!=null:return {"error":"Piiramisvahendit saab ehitada ainult vaenlase kindlustatud linna piiramisel."}
- if not is_builder(unit) or int(fort.team)==team:return {"error":"Vali elus jalaväe- või vibuküttide salk."}
+ if not fort is Dictionary or float(fort.hp)<=0 or battle.get("result")!=null:return {"error":"Siege engines can only be built while besieging a fortified enemy town."}
+ if not is_builder(unit) or int(fort.team)==team:return {"error":"Choose a living infantry or archer squad."}
  for work in battle.get("siegeWorks",[]):
-  if unit.get("siegeBuildingId")!=null and work.id==unit.siegeBuildingId and not work.get("destroyed",false):return {"error":"Salk ehitab juba piiramisvahendit."}
+  if unit.get("siegeBuildingId")!=null and work.id==unit.siegeBuildingId and not work.get("destroyed",false):return {"error":"The squad is already building a siege engine."}
  var wall: Variant=null
  for section in battle.get("siegeSections",[]):
   if float(section.hp)<=0 or section.get("breached",false) or int(section.team)==team or (kind=="ram" and section.type not in ["gatehouse","palisade"]):continue
   if wall==null or distance(section,unit)<distance(wall,unit):wall=section
- if wall==null and kind!="camp":return {"error":"Linnal pole tervet müüri, millele piiramisvahendit asetada."}
+ if wall==null and kind!="camp":return {"error":"The town has no intact wall to place a siege engine against."}
  if wall==null:wall=fort
  var spec: Dictionary=SPECS[kind];var city: Variant=null;var best:=INF
  for candidate in state.get("cities",[]):
   if int(candidate.team)!=team or float(candidate.economy.realms[team].resources.get("wood",0))<float(spec.wood):continue
   var score:=Vector2(float(candidate.c)-float(battle.cell.c),float(candidate.r)-float(battle.cell.r)).length()
   if score<best:city=candidate;best=score
- if city==null:return {"error":"Vaja %d puitu mõne ründaja linna laost. Praegu kokku: %.0f." % [spec.wood,available_wood(state,team)]}
+ if city==null:return {"error":"%d wood is needed from an attacking town's store. Total now: %.0f." % [spec.wood,available_wood(state,team)]}
  if kind=="camp":
   for work in battle.get("siegeWorks",[]):
-   if work.kind=="camp" and int(work.team)==team and not work.get("destroyed",false):return {"error":"Sinu armeel on siin piiramislaager juba olemas."}
+   if work.kind=="camp" and int(work.team)==team and not work.get("destroyed",false):return {"error":"Your army already has a siege camp here."}
  var camp_point: Variant=null
  if kind=="camp":
   var dx:=float(unit.x)-float(fort.x);var dz:=float(unit.z)-float(fort.z);var d:=sqrt(dx*dx+dz*dz)
@@ -48,7 +48,7 @@ static func start(battle: Dictionary,unit: Dictionary,kind: String,state: Dictio
   var back: Dictionary={"x":float(unit.x)+dx/d*14,"z":float(unit.z)+dz/d*14}
   camp_point=nav.nearest(back,12) if nav!=null else back
   if camp_point==null:camp_point=back
-  if distance(camp_point,fort)<35:return {"error":"Piiramislaager tuleb ehitada väljapoole linnasüdant."}
+  if distance(camp_point,fort)<35:return {"error":"The siege camp must be built outside the town centre."}
  var stock: Dictionary=city.economy.realms[team].resources;stock.wood=float(stock.wood)-float(spec.wood)
  if not battle.has("siegeWorks"):battle.siegeWorks=[]
  var id:=int(battle.get("nextSiegeWorkId",0))+1;battle.nextSiegeWorkId=id

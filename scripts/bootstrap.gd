@@ -17,6 +17,13 @@ const WARMUP := [
 ]
 var cached_scripts: Array[Resource] = []
 
+# The player-facing language is English (design rule). Without this the
+# operating system's locale picked partial translations and mixed languages.
+const PLAYER_LOCALE := "en"
+
+func _enter_tree() -> void:
+	TranslationServer.set_locale(PLAYER_LOCALE)
+
 func _ready() -> void:
 	set_process(false)
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -63,7 +70,7 @@ func _ready() -> void:
 	progress_bar.add_theme_stylebox_override("background", track)
 	layout.add_child(progress_bar)
 	retry = Button.new()
-	retry.text = "Proovi uuesti"
+	retry.text = "Try again"
 	retry.pressed.connect(load_game)
 	layout.add_child(retry)
 	start_boot.call_deferred()
@@ -76,7 +83,7 @@ func load_game() -> void:
 	retry.hide()
 	progress_bar.show()
 	progress_bar.value = 0
-	status.text = "Mäng laadib…"
+	status.text = "Loading the game…"
 	cached_scripts.clear()
 	set_process(true)
 
@@ -94,7 +101,7 @@ func _process(_delta: float) -> void:
 		show_error(ERR_INVALID_DATA)
 		return
 	progress_bar.value = 100
-	status.text = "Peamenüü avaneb…"
+	status.text = "Opening the main menu…"
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var result := get_tree().change_scene_to_packed(scene)
@@ -103,6 +110,6 @@ func _process(_delta: float) -> void:
 func show_error(error: Error) -> void:
 	set_process(false)
 	push_error("Mängu põhivaadet ei saanud avada: " + error_string(error))
-	status.text = "Mängu laadimine ebaõnnestus."
+	status.text = "The game could not be loaded."
 	progress_bar.hide()
 	retry.show()

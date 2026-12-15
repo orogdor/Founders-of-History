@@ -232,7 +232,7 @@ static func dress(root: Node3D,era: int,job:="") -> void:
 			if Tailor.Wardrobe.BOOK.data.army.has(kind):
 				Tailor.data()
 				Tailor.apply(model,Tailor.Wardrobe.military(kind,era,team_color(maxi(0,team)),issue,grade,kit))
-			else:HC.dress(model,str(HC.UNIT_OUTFITS.get(kind,"")),false,team)
+			else:HC.dress(model,HC.scout_outfit(era) if kind=="scout" else str(HC.UNIT_OUTFITS.get(kind,"")),false,team)
 		else:
 			var app: Dictionary=model.get_meta("hc_app")
 			if Tailor.has_era(era,str(app.sex)):Tailor.apply(model,Tailor.villager_design(app,era,int(root.get_meta("human_seed",0)),job,root.get_meta("wardrobe_town") if root.has_meta("wardrobe_town") else null))
@@ -378,7 +378,7 @@ const SOLDIER_STAND_HEIGHT:=0.96
 
 ## Riietab jagatud sõdurimudeli (assets/soldiers/split): lisab väeliigi riietes inimese, kes järgib
 ## sõduri luustikku ja animatsioone. Relvad, kilbid ja hobune jäävad sõdurimudelist.
-static func dress_soldier(model: Node3D,kind: String,team: int,seed: int,model_scale:=1.0,issue: String="standard",grade: String="standard",kit: Dictionary={}) -> bool:
+static func dress_soldier(model: Node3D,kind: String,team: int,seed: int,model_scale:=1.0,issue: String="standard",grade: String="standard",kit: Dictionary={},era_override:=-1) -> bool:
 	if not config().get("units",{}).has(kind):return false
 	if HC.enabled() and not HC.UNIT_OUTFITS.has(kind) and not Tailor.Wardrobe.BOOK.data.army.has(kind):return false
 	if Crew.LAYOUT.has(kind) and HC.enabled():
@@ -400,7 +400,7 @@ static func dress_soldier(model: Node3D,kind: String,team: int,seed: int,model_s
 		for node in all_children(source):
 			if node is MeshInstance3D:old_bodies.append(node)
 	if old_bodies.is_empty():return false
-	var human:=create("man",int(config().units[kind].era),"",seed,team,kind,issue,grade,kit)
+	var human:=create("man",era_override if era_override>=0 else int(config().units[kind].era),"",seed,team,kind,issue,grade,kit)
 	if not is_real(human):
 		human.free();return false
 	human.name="SoldierHuman";human.scale=Vector3.ONE*(CALLER_SCALE/maxf(model_scale,0.001))

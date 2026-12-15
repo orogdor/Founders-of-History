@@ -44,6 +44,12 @@ func run():
 		scene._process(0.25);steps+=1
 		if steps%40==0:await process_frame
 	var mine:=-1
+	# Since the migration rework the player picks the town site; take the
+	# suggested one as a player would.
+	if not scene.city_created:
+		scene.found_suggested_migration_city()
+		for f in 30:
+			scene._process(0.25);await process_frame
 	for i in scene.game.cities.size():
 		if int(scene.game.cities[i].team)==0:mine=i;break
 	if mine<0:

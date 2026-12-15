@@ -2,12 +2,12 @@ extends RefCounted
 
 # Each row is one distinct building. The first building is the centre of the neighbourhood.
 const PLANS := {
-	"homes": {"name":"Kodutänav","radius":26.0,"rows":[["house"],["house"]],
-		"brief":"Kaks lähestikku elamut","reward":"Tänava äärde tekib viljapuu ja ühine istekoht."},
-	"market": {"name":"Turuplats","radius":36.0,"rows":[["market"],["warehouse"],["house"]],
-		"brief":"Turg, materjaliladu ja elamu","reward":"Turu kõrvale tekib kaubakoht savinõude ja varjualusega."},
-	"craft": {"name":"Meistrite õu","radius":32.0,"rows":[["warehouse"],["saw","mason"],["pottery_kiln","smith","weaver","tailor","bakery"]],
-		"brief":"Ladu, puu- või kivimeister ja teine käsitöökoda","reward":"Lao kõrvale tekib ühine tööpink ja materjalivirn."}
+	"homes": {"name":"Home street","radius":26.0,"rows":[["house"],["house"]],
+		"brief":"Two homes close together","reward":"A fruit tree and a shared seat appear by the street."},
+	"market": {"name":"Market square","radius":36.0,"rows":[["market"],["warehouse"],["house"]],
+		"brief":"Market, material store and home","reward":"A trading spot with clay pots and a shelter appears beside the market."},
+	"craft": {"name":"Craftsmen's yard","radius":32.0,"rows":[["warehouse"],["saw","mason"],["pottery_kiln","smith","weaver","tailor","bakery"]],
+		"brief":"A store, a wood or stone master and a second workshop","reward":"A shared workbench and a pile of materials appear beside the store."}
 }
 
 static func point(site: Dictionary) -> Vector2:
@@ -115,13 +115,13 @@ static func placement_hint(id: String, type: String, position: Vector2, by_type:
 	sites.append({"type":type,"x":position.x,"z":position.y,"ready":true})
 	nearby[type] = sites
 	var next := progress(id,nearby)
-	var count: String="%s pärast valmimist · %d/%d" % [plan.name,next.ready,next.total]
+	var count: String="%s after completion · %d/%d" % [plan.name,next.ready,next.total]
 	if id=="homes" and not by_type.get("house",[]).is_empty():
 		var nearest:=INF
 		for home: Dictionary in by_type.house:
 			nearest=minf(nearest,position.distance_to(point(home)))
-		return "%d m lähima elamuni (kuni %d m) · %s" % [ceili(nearest),plan.radius,count]
+		return "%d m to the nearest home (up to %d m) · %s" % [ceili(nearest),plan.radius,count]
 	if type!=plan.rows[0][0] and not next.anchor.is_empty():
 		var metres:=ceili(position.distance_to(point(next.anchor)))
-		return "%d m keskhoonest (kuni %d m) · %s" % [metres,plan.radius,count]
+		return "%d m from the central building (up to %d m) · %s" % [metres,plan.radius,count]
 	return count

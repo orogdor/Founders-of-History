@@ -120,20 +120,20 @@ static func requirement(state: Dictionary, team: int, type: String) -> String:
 	var missing: Array[String] = []
 	for id in definitions.get(type,{}).get("requires",[]):
 		if not ready(state,team,id): missing.append(definitions[id].name)
-	return "Vaja: "+", ".join(missing) if not missing.is_empty() else ""
+	return "Needs: "+", ".join(missing) if not missing.is_empty() else ""
 
 static func build_rule(state: Dictionary, team: int, type: String, at: Vector2, passable: Callable, can_build: Callable = Callable(), unlimited_range := false, cost_override: Dictionary = {}, site_angle: Variant = null) -> Dictionary:
 	var definitions: Dictionary = DATA.data.buildings
-	if not definitions.has(type) or type == "hall": return {"error":"Seda hoonet ei saa ehitada."}
+	if not definitions.has(type) or type == "hall": return {"error":"This building cannot be built."}
 	var locked := requirement(state,team,type)
 	if not locked.is_empty(): return {"error":locked}
 	var cost: Dictionary = cost_override if not cost_override.is_empty() else definitions[type].cost
-	if not can_afford(state.realms[team].resources,cost): return {"error":"Ehitusmaterjale ei jätku."}
+	if not can_afford(state.realms[team].resources,cost): return {"error":"Not enough building materials."}
 	var unfinished := 0
 	for b in state.buildings:
 		if b.team == team and not b.get("ready",false): unfinished += 1
-	if unfinished >= 12: return {"error":"Ehitusjärjekord on täis (12)."}
-	if not passable.call(at.x,at.y,team): return {"error":"Ehitada saab ainult kuival maal."}
+	if unfinished >= 12: return {"error":"The build queue is full (12)."}
+	if not passable.call(at.x,at.y,team): return {"error":"You can build only on dry land."}
 	for b in state.buildings:
 		if b.team != team or b.get("virtual",false) or float(b.get("hp",0)) <= 0: continue
 		if Walls.shares_wall({"type":type,"x":at.x,"z":at.y,"team":team},b):continue
@@ -141,18 +141,18 @@ static func build_rule(state: Dictionary, team: int, type: String, at: Vector2, 
 		if type == "market" or b.type == "market":
 			var x_size := (11.0 if type == "market" else 5.0)+(11.0 if b.type == "market" else 5.0)+1.5
 			var z_size := (10.2 if type == "market" else 5.0)+(10.2 if b.type == "market" else 5.0)+1.5
-			if absf(b.x-at.x)<x_size and absf(b.z-at.y)<z_size: return {"error":"Teine hoone on liiga lähedal."}
+			if absf(b.x-at.x)<x_size and absf(b.z-at.y)<z_size: return {"error":"Another building is too close."}
 		elif sqrt(pow(float(b.x)-at.x,2)+pow(float(b.z)-at.y,2)) < 5:
-			return {"error":"Teine hoone on liiga lähedal."}
+			return {"error":"Another building is too close."}
 	var links: Array = []
 	for i in state.buildings.size():
 		var b: Dictionary = state.buildings[i]
 		var d := sqrt(pow(float(b.x)-at.x,2)+pow(float(b.z)-at.y,2))
 		if b.team == team and b.get("ready",false) and (unlimited_range or d <= 13): links.append({"index":i,"distance":d})
 	links.sort_custom(func(a,b): return a.index < b.index if a.distance == b.distance else a.distance < b.distance)
-	if can_build.is_valid() and not can_build.call(at.x,at.y,type,team): return {"error":"Ehituskoht või maardla ligipääs on blokeeritud."}
+	if can_build.is_valid() and not can_build.call(at.x,at.y,type,team): return {"error":"Access to the building site or deposit is blocked."}
 	if not links.is_empty(): return {"parent":links[0].index}
-	return {"error":"Puudub teeühendus oma valmis hoonega (kuni 13 sammu)."}
+	return {"error":"No road link to one of your finished buildings (up to 13 steps)."}
 
 static func place_building(state: Dictionary, team: int, type: String, at: Vector2, passable: Callable, can_build: Callable = Callable(), unlimited_range := false, cost_override: Dictionary = {}, site_angle: Variant = null) -> Dictionary:
 	var check := build_rule(state,team,type,at,passable,can_build,unlimited_range,cost_override,site_angle)
@@ -176,7 +176,7 @@ static func place_building(state: Dictionary, team: int, type: String, at: Vecto
 	var building := {"type":type,"x":at.x,"z":at.y,"team":team,"hp":350,"ready":false,"progress":0,"parent":check.parent,"timer":0,"materialsRemaining":total,"materialsTotal":total,"constructionReservation":reservation}
 	state.buildings.append(building)
 	var logs: Array = state.realms[team].log
-	logs.append({"time":floori(state.time),"text":"Ehitus: "+definition.name})
+	logs.append({"time":floori(state.time),"text":"Construction: "+definition.name})
 	if logs.size()>80: logs.pop_front()
 	return {"building":building}
 
@@ -330,7 +330,7 @@ static func demographics_turn(city: Dictionary, economy: Dictionary, buildings: 
 					break
 				realm.growthProgress -= realm.growthNeed
 				realm.pop += 1
-				realm.log.append({"time":floori(economy.time),"text":"Linna tuli uus elanik"})
+				realm.log.append({"time":floori(economy.time),"text":"A new resident came to the town"})
 		else: realm.growthProgress = minf(realm.growthProgress,realm.growthNeed)
 	else:
 		realm.growthProgress = maxf(0,realm.growthProgress-0.7)
@@ -341,5 +341,5 @@ static func demographics_turn(city: Dictionary, economy: Dictionary, buildings: 
 		if realm.shortageTurns >= tolerance:
 			realm.shortageTurns = 0
 			realm.pop = maxf(minf(3,float(realm.pop)),realm.pop-1)
-			realm.log.append({"time":floori(economy.time),"text":"Pika puuduse tõttu lahkus elanik"})
+			realm.log.append({"time":floori(economy.time),"text":"A resident left after a long shortage"})
 	if realm.log.size()>80: realm.log.pop_front()

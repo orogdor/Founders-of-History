@@ -18,6 +18,10 @@ func run():
 	while float(scene.game.time)<121.0 and steps<1200:
 		scene._process(0.25);steps+=1
 		if steps%40==0:await process_frame
+	# After the migration the player picks the town site.
+	if not scene.city_created:
+		scene.found_suggested_migration_city()
+		for _f in 30:scene._process(0.25)
 	print("VAHE ränne läbi")
 	var mine:=-1
 	for i in scene.game.cities.size():

@@ -34,12 +34,12 @@ static func can_supply_site(parent:Dictionary,ctx:Dictionary,nav:LocalNavigation
 static func travel(state: Dictionary,worker: Dictionary,target: Dictionary,dt: float,context_at: Callable,nav_for: Callable,path_for: Callable,goal:Dictionary={},depot:Dictionary={}) -> bool:
  if int(worker.c)==int(target.c) and int(worker.r)==int(target.r):return true
  var path:Variant=path_for.call(worker,target,int(worker.team))
- if path==null or path.is_empty():worker.status="Ehitusplatsile puudub tee";return false
+ if path==null or path.is_empty():worker.status="No road to the building site";return false
  var next:Dictionary=path[0];var dc:=int(next.c)-int(worker.c);var dr:=int(next.r)-int(worker.r)
  var ctx:Variant=context_at.call(Vector2i(int(worker.c),int(worker.r)))
- if ctx==null:worker.status="Ootab läbipääsu";return false
+ if ctx==null:worker.status="Waiting for a way through";return false
  var dest:Variant=context_at.call(Vector2i(int(next.c),int(next.r)))
- if dest==null:worker.status="Ootab läbipääsu";return false
+ if dest==null:worker.status="Waiting for a way through";return false
  var nav:LocalNavigation=nav_for.call(ctx,worker);var dest_nav:LocalNavigation=nav_for.call(dest,worker)
  var last:=int(next.c)==int(target.c) and int(next.r)==int(target.r)
  var endpoint:Dictionary=goal if last else {}
@@ -54,13 +54,23 @@ static func travel(state: Dictionary,worker: Dictionary,target: Dictionary,dt: f
   # The crossing dictionary is shared by workers of the same component.
   worker.districtCrossing=passage.duplicate()
   worker.districtCrossing.stamp=stamp
- if not passage.has("exit"):worker.status="Ootab läbipääsu";return false
- worker.status="Liigub järgmisse piirkonda"
- if nav.move(worker,passage.exit,dt,3.0,true):
+ if not passage.has("exit"):worker.status="Waiting for a way through";return false
+ worker.status="Moving to the next area"
+ var arrived:=nav.move(worker,passage.exit,dt,3.0,true)
+ # The world route says the tiles connect. If the local grid cannot reach
+ # the chosen border exit, the crew must not stand there for the rest of
+ # the game: after a short stall it crosses at that exit anyway.
+ if not arrived and not worker.get("moving",false):
+  worker.crossingStall=float(worker.get("crossingStall",0))+dt
+  arrived=float(worker.crossingStall)>=CROSSING_STALL_LIMIT
+ elif worker.get("moving",false):worker.erase("crossingStall")
+ if arrived:
   var from:Dictionary={"c":worker.c,"r":worker.r};worker.c=int(next.c);worker.r=int(next.r)
-  worker.x=passage.entry.x;worker.z=passage.entry.z;worker.erase("districtCrossing")
+  worker.x=passage.entry.x;worker.z=passage.entry.z;worker.erase("districtCrossing");worker.erase("crossingStall")
   Roads.record_step(state,from,worker,"builder",float(state.get("time",0)))
  return false
+
+const CROSSING_STALL_LIMIT:=8.0
 
 static func attach(parent: Dictionary,worker: Dictionary,context_at: Callable) -> void:
  var id:=str(worker.workerKey)
@@ -71,7 +81,7 @@ static func attach(parent: Dictionary,worker: Dictionary,context_at: Callable) -
   if not current.world.has("workers"):current.world.workers={}
   current.world.workers[id]=worker
 
-const HIGH_WATER_WAIT:="Suurvesi · ootab koolmekoha avanemist"
+const HIGH_WATER_WAIT:="High water · waiting for the ford to open"
 
 # A builder already beyond the ford may unload or finish the building there.
 # Further loads require an actual hall or warehouse on that side.
@@ -92,7 +102,7 @@ static func can_work_on_bank(parent:Dictionary,worker:Dictionary,task:Dictionary
 # already loaded for an old assignment finishes; the rule applies next trip.
 static func keep_local_shift(parent:Dictionary,jobs:Array,workers:Array,choices:Array)->Array:
  for worker:Dictionary in workers:worker.erase("starterHomeReserveV1")
- if choices.size()<2 or choices.size()>3 or int(parent.team)<=0:return choices
+ if choices.size()<2:return choices
  var distant:Array[int]=[]
  for i in choices.size():
   if int(choices[i])<0:continue
@@ -110,6 +120,8 @@ static func keep_local_shift(parent:Dictionary,jobs:Array,workers:Array,choices:
   if int(ctx.c)!=int(parent.c) or int(ctx.r)!=int(parent.r):continue
   if local<0:local=j
   if task.get("building",{}).get("starterCoreJobV1",false):local=j;break
+ # A player's crews all go out when the home tile has nothing to build.
+ if local<0 and int(parent.team)<=0:return choices
  choices[pick]=local
  if local>=0:
   var target:Dictionary=jobs[local]
@@ -137,11 +149,11 @@ static func schedule(parent:Dictionary,jobs:Array,workers:Array,count:int,flood_
      bank_workers[i]=j;workers[i].job=key;reached=true
      if not loaded:break
    if reached:
-    if task.building.erase("floodDelayed") and task.building.get("status","")==HIGH_WATER_WAIT:task.building.status="Ehitamisel"
+    if task.building.erase("floodDelayed") and task.building.get("status","")==HIGH_WATER_WAIT:task.building.status="Under construction"
    else:
     task.building.floodDelayed=true;task.building.status=HIGH_WATER_WAIT
   else:
-   if task.building.erase("floodDelayed") and task.building.get("status","")==HIGH_WATER_WAIT:task.building.status="Ootab ehitajat"
+   if task.building.erase("floodDelayed") and task.building.get("status","")==HIGH_WATER_WAIT:task.building.status="Waiting for a builder"
    open.append(task);indices.append(j)
  if delayed.is_empty():
   parent.erase("hadFloodedWork");return keep_local_shift(parent,jobs,workers,BuilderSim.assign_sites(parent,jobs,workers,count))
@@ -188,7 +200,7 @@ static func local_masonry_shift(parent:Dictionary,jobs:Array,count:int)->void:
   for j in count:
    var waiting:Dictionary=workers[j]
    if int(waiting.c)==int(parent.c) and int(waiting.r)==int(parent.r):continue
-   if waiting.get("status","") not in ["Ootab läbipääsu","Ehitusplatsile puudub tee",HIGH_WATER_WAIT]:continue
+   if waiting.get("status","") not in ["Waiting for a way through","No road to the building site",HIGH_WATER_WAIT]:continue
    if local.get("job")==null:local.job=sites.keys()[0]
    workers[j]=local
    workers[i]=waiting
@@ -205,7 +217,7 @@ static func local_masonry_shift(parent:Dictionary,jobs:Array,count:int)->void:
   var depot:Variant=w.get("materialDepot")
   if not depot is Dictionary or w.has("returnForMasonry") or float(w.get("materialLoad",0))<=0.:continue
   if int(w.c)!=int(parent.c) or int(w.r)!=int(parent.r) or int(depot.c)!=int(parent.c) or int(depot.r)!=int(parent.r):continue
-  if w.get("status","") not in ["Ootab läbipääsu","Ehitusplatsile puudub tee"]:continue
+  if w.get("status","") not in ["Waiting for a way through","No road to the building site"]:continue
   if sites.has(str(w.get("job",""))):continue
   w.returnForMasonry=sites.keys()[local_crews%sites.size()]
   local_crews+=1
@@ -219,7 +231,7 @@ static func return_masonry_cart(parent:Dictionary,w:Dictionary,dt:float,nav_for:
  var source:Dictionary=parent.economy.buildings[index]
  if source.type not in ["hall","warehouse"] or not source.get("ready",false) or source.get("hp",0)<=0.:
   w.erase("returnForMasonry");return false
- w.status="Viib ehitusmaterjalid lattu tagasi"
+ w.status="Taking building materials back to the store"
  var nav:LocalNavigation=nav_for.call(parent,w)
  if nav.move(w,Nav.door(source),dt,3.,true):
   # Pickup leaves materialsRemaining on the original paid job until delivery.
@@ -236,7 +248,7 @@ static func defer_blocked(parent:Dictionary,jobs:Array,now:float,dt:float)->Arra
  var deferred:Dictionary={}
  for worker:Dictionary in parent.builderAgents:
   if worker.get("recallLoad",false):continue
-  if worker.get("status","") not in ["Ootab läbipääsu","Ehitusplatsile puudub tee","Puudub ligipääsetav ladu"]:
+  if worker.get("status","") not in ["Waiting for a way through","No road to the building site","No reachable store"]:
    worker.erase("deliveryWait")
    continue
   worker.deliveryWait=float(worker.get("deliveryWait",0))+dt
@@ -244,7 +256,7 @@ static func defer_blocked(parent:Dictionary,jobs:Array,now:float,dt:float)->Arra
   var key:=str(worker.get("materialJob" if float(worker.get("materialLoad",0))>0 else "job",""))
   for task:Dictionary in jobs:
    if BuilderSim.site_key(task.ctx,int(task.index),task.has("owner"))!=key:continue
-   if is_same(task.ctx,parent) and worker.status!="Puudub ligipääsetav ladu":continue
+   if is_same(task.ctx,parent) and worker.status!="No reachable store":continue
    task.building.deliveryRetryAfter=now+300.
    worker.erase("deliveryWait")
    if float(worker.get("materialLoad",0))>0.:worker.recallLoad=true
@@ -309,25 +321,25 @@ static func tick(state: Dictionary,parent: Dictionary,dt: float,context_at: Call
   var share:=clampf(assigned-i,0,1) if i<count else 0.
   if worker.get("recallLoad",false):
    if share>0:return_load(state,parent,hall,worker,dt,context_at,nav_for,path_for)
-   else:worker.status="Ootab veotöö jätkamist"
+   else:worker.status="Waiting to resume hauling"
    attach(parent,worker,context_at)
    continue
   if share<=0 or jobs.is_empty():
    if jobs.is_empty():worker.materialLoad=0.0;worker.carried=0.0
    elif float(worker.get("materialLoad",0))>0.:
-    worker.status="Ootab veotöö jätkamist";attach(parent,worker,context_at);continue
+    worker.status="Waiting to resume hauling";attach(parent,worker,context_at);continue
    if hall.is_empty():worker.visible=false;attach(parent,worker,context_at);continue
-   worker.status="Naaseb linnakeskusse"
+   worker.status="Returning to the town centre"
    if travel(state,worker,parent,dt,context_at,nav_for,path_for,Nav.door(hall),hall):
     var idle_nav:Variant=nav_for.call(parent,worker)
     var idle_bay:Variant=idle_nav.loading_bay(hall,worker)
-    if idle_bay!=null and idle_nav.move(worker,idle_bay,dt,3.0,true):worker.status="Ootab järgmist ehitust";worker.visible=i<count
+    if idle_bay!=null and idle_nav.move(worker,idle_bay,dt,3.0,true):worker.status="Waiting for the next building job";worker.visible=i<count
    attach(parent,worker,context_at);continue
   if return_masonry_cart(parent,worker,dt,nav_for):
    attach(parent,worker,context_at);continue
   if int(assignments[i])<0:
    if worker.get("starterHomeReserveV1",false):
-    worker.status="Naaseb kohalikku ehitusvahetusse"
+    worker.status="Returning to the local building shift"
     if travel(state,worker,parent,dt,context_at,nav_for,path_for,Nav.door(hall),hall):
      var local_nav:LocalNavigation=nav_for.call(parent,worker)
      var idle:Variant=local_nav.loading_bay(hall,worker)
@@ -345,14 +357,14 @@ static func tick(state: Dictionary,parent: Dictionary,dt: float,context_at: Call
      worker.status=TranslationServer.translate("Materials in transit")
      continue
     var depot:Variant=find_depot(contexts,ctx,worker,path_for,int(state.get("crossingRevision",0)),int(state.get("terrainRevision",0)),nav_for,job)
-    if depot==null:worker.status="Puudub ligipääsetav ladu";continue
-    worker.status="Läheb materjalilattu"
+    if depot==null:worker.status="No reachable store";continue
+    worker.status="Going to the material store"
     if not travel(state,worker,depot.ctx,dt,context_at,nav_for,path_for,Nav.door(depot.building),depot.building):attach(parent,worker,context_at);continue
     var nav:Variant=nav_for.call(depot.ctx,worker)
     var bay:Variant=nav.loading_bay(depot.building,worker)
     if bay!=null and nav.move(worker,bay,dt,3.0,true):BuilderSim.load_cart(worker,worker.job,available)
     continue
-   worker.status="Viib materjali ehitusplatsile"
+   worker.status="Taking material to the building site"
    if not travel(state,worker,ctx,dt,context_at,nav_for,path_for,Nav.door(job)):attach(parent,worker,context_at);continue
    var nav:Variant=nav_for.call(ctx,worker)
    if nav.move(worker,Nav.door(job),dt,3.0,true):
@@ -361,8 +373,8 @@ static func tick(state: Dictionary,parent: Dictionary,dt: float,context_at: Call
    continue
   if not travel(state,worker,ctx,dt,context_at,nav_for,path_for,Nav.door(job)):attach(parent,worker,context_at);continue
   var nav:Variant=nav_for.call(ctx,worker)
-  if not nav.move(worker,BuilderSim.work_spot(job,worker,nav),dt,3.0,true):worker.status="Läheb ehitusplatsile";continue
-  worker.status="Ehitab";worker.working=true;worker.action="build";worker.builderArrived=true
+  if not nav.move(worker,BuilderSim.work_spot(job,worker,nav),dt,3.0,true):worker.status="Going to the building site";continue
+  worker.status="Building";worker.working=true;worker.action="build";worker.builderArrived=true
   worker.heading=atan2(float(job.x)-float(worker.x),float(job.z)-float(worker.z))
   var age:=clampi(int(state.ages[parent.team]),0,6);var strength:float=[1.0,1.2,1.4,1.7,1.95,2.25,2.6][age]
   var rate:=Shifts.RECIPE_RATE if parent.get("residentLife",{}).has("workPhases") else 1.
@@ -376,7 +388,7 @@ static func tick(state: Dictionary,parent: Dictionary,dt: float,context_at: Call
   else:
    var definition:Dictionary=Econ.DATA.data.buildings[job.type]
    if job.progress+0.00000001>=float(job.get("buildTimeV1757",definition.time))*Econ.tempo_factor(state):
-    job.ready=true;job.status="Valmis";parent.economy.realms[parent.team].log.append({"time":floori(parent.economy.time),"text":"Valmis: "+str(definition.name)});completed.append(task)
+    job.ready=true;job.status="Finished";parent.economy.realms[parent.team].log.append({"time":floori(parent.economy.time),"text":"Finished: "+str(definition.name)});completed.append(task)
   attach(parent,worker,context_at)
  return {"district_completed":completed} if not completed.is_empty() else {}
 

@@ -89,18 +89,18 @@ static func consolidate(world: Dictionary,cell: Dictionary,buildings: Array=[],i
 
 static func placement(world: Dictionary,type: String,p: Dictionary,buildings: Array=[]) -> Dictionary:
 	var site: Variant=mineral_site(world,type)
-	if site==null:return {"error":"Sellel detailkaardil puudub kasutatav maardla."}
+	if site==null:return {"error":"There is no usable deposit on this detail map."}
 	for b in buildings:
-		if TYPES.get(b.type,"")==site.kind and float(b.hp)>0:return {"error":"Sellele maardlale on kaevandus juba rajatud."}
-	if distance(site,p)>6:return {"error":"Paiguta kaevandus otse maardla hunnikule."}
+		if TYPES.get(b.type,"")==site.kind and float(b.hp)>0:return {"error":"A mine has already been built on this deposit."}
+	if distance(site,p)>6:return {"error":"Place the mine directly on the deposit pile."}
 	return {"p":{"x":site.x,"z":site.z},"depositId":site.id}
 
 static func harvest(world: Dictionary,b: Dictionary,definition: Dictionary,dt: float,multiplier:=1.0) -> float:
 	var id: int=b.get("depositId",-1)
 	if id<0 or id>=world.resources.size() or world.resources[id].get("removed",false) or world.resources[id].amount<=0:
-		b.status="Maardla on ammendunud";return 0.0
+		b.status="The deposit is exhausted";return 0.0
 	var r: Dictionary=world.resources[id]
-	b.status="Kaevandab"
+	b.status="Mining"
 	b.extractionTimer=float(b.get("extractionTimer",0))+dt*multiplier*(0.5 if b.type=="quarry" else 1.0)
 	if b.extractionTimer<definition.cycle:return 0.0
 	b.extractionTimer-=definition.cycle

@@ -2,7 +2,7 @@ extends RefCounted
 
 const SIZES := [Vector2i(132,99), Vector2i(176,132), Vector2i(220,165)]
 const PALETTE := ["65baad","db715c","a68adb","e6be55","679de0","99c767","e588b4","e0ddd2"]
-const NATIONS := ["Eesti","Soome","Rootsi","Norra","Taani","Läti"]
+const NATIONS := ["Estonia","Finland","Sweden","Norway","Denmark","Latvia"]
 static var colors: Array = PALETTE.duplicate()
 
 static func tint(team: int) -> Color:

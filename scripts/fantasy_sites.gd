@@ -8,7 +8,7 @@ const Layout=preload("res://scripts/landform_layout.gd")
 const Nature=preload("res://scripts/world_nature_meshes.gd")
 const Landscape=preload("res://scripts/detail_landscape.gd")
 const Campaign=preload("res://scripts/campaign_state.gd")
-const NAMES={"amber":"Merevaigumets","market":"Rändrahva jõeturg","bones":"Hiiglase kivistunud luustik","marsh":"Virvatulede soo"}
+const NAMES={"amber":"Amber forest","market":"River market of the wandering folk","bones":"A giant's petrified skeleton","marsh":"Will-o'-the-wisp marsh"}
 const SCALE:=Vector2(4.5,3.9)
 const OVERVIEW_SCALE:=.024
 var host:Node
@@ -226,17 +226,17 @@ func install_ui(parent:Node) -> void:
 
 func actions(site:Dictionary) -> Dictionary:
 	match site.kind:
-		"amber":return {"gather":"Kogu merevaiku"}
-		"market":return {"sell":"Müü 1 merevaik · 8 kulda","ford":"Osta koolme asukoht · 2 kulda"}
-		"marsh":return {"travel":"Kasuta soorada" if site.get("guided",false) else "Palka teejuht · 2 kulda"}
+		"amber":return {"gather":"Gather amber"}
+		"market":return {"sell":"Sell 1 amber · 8 gold","ford":"Buy the ford's location · 2 gold"}
+		"marsh":return {"travel":"Use the marsh path" if site.get("guided",false) else "Hire a guide · 2 gold"}
 	return {}
 
 func hint(site:Dictionary) -> String:
 	match site.kind:
-		"amber":return "Järgmine korje %d s pärast"%ceili(site.harvest+180.-float(host.game.time)) if site.has("harvest") and float(host.game.time)<site.harvest+180. else "Vaiku saab jõeturul vahetada."
-		"bones":return "Ribide varjus tabanud lask teeb 35% vähem kahju."
-		"market":return "Laager liigub iga kolme mänguminuti järel."
-		"marsh":return "Virvatuled süttivad hämaras."
+		"amber":return "Next gathering in %d s"%ceili(site.harvest+180.-float(host.game.time)) if site.has("harvest") and float(host.game.time)<site.harvest+180. else "Resin can be traded at the river market."
+		"bones":return "A shot that hits in the cover of the ribs does 35% less damage."
+		"market":return "The camp moves every three game minutes."
+		"marsh":return "Will-o'-the-wisps light up at dusk."
 	return ""
 
 func refresh_ui() -> void:
@@ -247,9 +247,9 @@ func refresh_ui() -> void:
 	var actor:=visit_party(site)
 	var available:=actions(site)
 	var msg:=hint(site)
-	if actor.is_empty() and not available.is_empty():msg+=" Too asunik või vägi siia kõrvale."
+	if actor.is_empty() and not available.is_empty():msg+=" Bring a settler or an army next to it."
 	if not actor.is_empty() and not available.is_empty():
-		msg+=" · %s %d"%["Vägi" if host.game.armies.has(actor) else "Asunik",int(actor.get("id",0))]
+		msg+=" · %s %d"%["Army" if host.game.armies.has(actor) else "Settler",int(actor.get("id",0))]
 	var width:=minf(548.,host.get_viewport().get_visible_rect().size.x-18.)
 	var stamp:=str(site.id)+msg+str(available)+str(width)
 	if stamp==ui_stamp:return
@@ -268,32 +268,32 @@ func perform(site:Dictionary,id:String) -> void:
 
 func act(site:Dictionary,id:String) -> String:
 	var actor:=visit_party(site)
-	if actor.is_empty():return "Siia peab saabuma sinu asunik või vägi."
-	if not actions(site).has(id):return "See tegevus pole saadaval."
+	if actor.is_empty():return "Your settler or army must arrive here."
+	if not actions(site).has(id):return "This action is not available."
 	var stock:=storage(actor)
 	match id:
 		"gather":
-			if site.has("harvest") and float(host.game.time)<float(site.harvest)+180.:return "Vaik pole veel taastunud."
+			if site.has("harvest") and float(host.game.time)<float(site.harvest)+180.:return "The resin has not recovered yet."
 			stock.amber=int(stock.get("amber",0))+2;site.harvest=float(host.game.time)
-			return "Korjasid 2 merevaiku."
+			return "You gathered 2 amber."
 		"sell":
-			if float(stock.get("amber",0))<1:return "Müügiks on vaja merevaiku."
+			if float(stock.get("amber",0))<1:return "You need amber to sell."
 			stock.amber-=1;stock.gold=float(stock.get("gold",0))+8
-			return "Müüsid merevaigu 8 kulla eest."
+			return "You sold amber for 8 gold."
 		"ford":
-			if float(stock.get("gold",0))<2:return "Teejuhile on vaja 2 kulda."
+			if float(stock.get("gold",0))<2:return "The guide needs 2 gold."
 			var ford:Dictionary={}
 			var nearest:=INF
 			for cell:Dictionary in host.world_river_graph.sources:
 				if not cell.get("ford",false) or host.game.explored[0].has("%d:%d"%[cell.c,cell.r]):continue
 				var d:=Atlas.tile(cell).distance_squared_to(Atlas.tile(where(site)))
 				if d<nearest:nearest=d;ford=cell
-			if ford.is_empty():return "Kaupmehel pole sulle uut koolmekohta näidata."
+			if ford.is_empty():return "The merchant has no new ford to show you."
 			stock.gold-=2;Campaign.reveal(host.game,0,ford.c,ford.r,1);host.refresh_fog()
-			return "Koolmekoht on kaardil, ruudul %d:%d."%[int(ford.c)+1,int(ford.r)+1]
+			return "The ford is on the map, at tile %d:%d."%[int(ford.c)+1,int(ford.r)+1]
 		"travel":
 			if site.kind=="marsh" and not site.get("guided",false):
-				if float(stock.get("gold",0))<2:return "Sootee leidmiseks vajab teejuht 2 kulda."
+				if float(stock.get("gold",0))<2:return "The guide needs 2 gold to find the marsh path."
 				stock.gold-=2;site.guided=true
 			var target:Dictionary=site.entry if Atlas.tile(actor)==Atlas.tile(site.exit) else site.exit
 			var step:=target.duplicate()
@@ -303,7 +303,7 @@ func act(site:Dictionary,id:String) -> String:
 				actor.stance="move";actor.autoExplore=false
 			Campaign.reveal(host.game,0,int(target.c),int(target.r),1);host.refresh_fog()
 			if host.detail_mode:host.toggle_detail()
-			return "Teekond algas. Siht on ruut %d:%d."%[int(target.c)+1,int(target.r)+1]
+			return "The journey has begun. The destination is tile %d:%d."%[int(target.c)+1,int(target.r)+1]
 	return ""
 
 func set_battle_cover(battle:Dictionary) -> void:

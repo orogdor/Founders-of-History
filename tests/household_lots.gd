@@ -17,7 +17,7 @@ func town(id:int,c:int)->Dictionary:
 	var economy:=Economy.initial_state(id,"inland",1)
 	economy.realms[0].pop=7
 	economy.buildings=[{"type":"market","ready":true,"hp":350,"x":20,"z":12,"team":0}]
-	var city:={"id":id,"c":c,"r":1,"team":0,"name":"Linn","economy":economy,"familyAccounts":{"4":{"gold":200.}},"world":{"resources":[],"workers":{}}}
+	var city:={"id":id,"c":c,"r":1,"team":0,"name":"Town","economy":economy,"familyAccounts":{"4":{"gold":200.}},"world":{"resources":[],"workers":{}}}
 	Trade.city_stock(city).merge({"wood":85.,"stone":78.,"cutstone":20.,"clay":46.,"gems":0.,"gold":45.},true)
 	return city
 

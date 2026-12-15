@@ -57,7 +57,7 @@ static func exhausted(parent: Dictionary,building: Dictionary) -> bool:
     if resource.kind==kind and (building.get("depositId")==null or resource.get("id")==building.depositId):return resource.get("removed",false) or float(resource.get("amount",0))<=0
    return true
  var status:=str(building.get("status",""))
- return "pole ligipääsetavat" in status or "Ootab eraldi" in status or "ammend" in status
+ return "accessible raw materials" in status or "Waiting for a separate field" in status or "deposit is exhausted" in status
 
 # Only grow around a working, supplied site. A surveying placeholder or a
 # tower in the countryside is not employment. Keep the centre dominant.

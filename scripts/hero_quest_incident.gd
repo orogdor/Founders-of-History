@@ -133,16 +133,16 @@ static func work(q: Dictionary, hero: Dictionary, definition: Dictionary, now: f
  var objects := _targets(q, ix)
  var stage := int(q.get("workStage", 0))
  if objects.is_empty():
-  return _event(q, hero, now, "scout", "Siin ei ole enam midagi teha.", true)
+  return _event(q, hero, now, "scout", "There is nothing more to do here.", true)
  if stage == 0:
-  var scout := "Kangelane uurib ümbrust."
+  var scout := "The hero searches the surroundings."
   match k:
    "crab_shell":
-    scout = ["Pilliroost paistavad sõrajäljed.", "Märgadel kividel on näha värskeid jälgi.", "Madalas vees liigub midagi kivide all."][clampi(ix, 0, 2)]
-   "family_heirloom":scout = "Jäljed viivad ümberkukkunud aia juurest goblini peidikusse."
-   "potter_cargo":scout = "Maas olevad savitükid ja vankrijäljed juhatavad koormani."
-   "wolf_herd":scout = "Kangelane leiab karja ja huntide jäljed."
-   "granary_rats":scout = "Närimisjäljed juhatavad põrandaauguni."
+    scout = ["Cloven tracks show in the reeds.", "Fresh tracks can be seen on the wet stones.", "Something is moving under the stones in the shallow water."][clampi(ix, 0, 2)]
+   "family_heirloom":scout = "The tracks lead from a fallen fence to a goblin hideout."
+   "potter_cargo":scout = "Clay shards on the ground and cart tracks lead to the load."
+   "wolf_herd":scout = "The hero finds tracks of the herd and of wolves."
+   "granary_rats":scout = "Gnaw marks lead to the hole in the floor."
   return _event(q, hero, now, "scout", scout, false, objects[0])
  if k == "crab_shell":
   var crab := _first(objects, "alive")
@@ -150,12 +150,12 @@ static func work(q: Dictionary, hero: Dictionary, definition: Dictionary, now: f
    crab.kind = "crab_shell"
    _move(crab, "ground", "river_bank")
    crab.defeatedAt = now
-   var motion: String = ["Pilliroost sööstnud hiidvähk langes.", "Kivikaldal külgsammu teinud hiidvähk langes.", "Madalast veest taganenud hiidvähk langes."][clampi(ix, 0, 2)]
+   var motion: String = ["The giant crayfish that lunged from the reeds fell.", "The giant crayfish that sidestepped on the stony bank fell.", "The giant crayfish that retreated from the shallows fell."][clampi(ix, 0, 2)]
    return _event(q, hero, now, "attack", motion, false, crab)
   var shell := _first(objects, "ground", "crab_shell")
   if not shell.is_empty():
    _take(shell, hero)
-   return _event(q, hero, now, "pickup", "Kangelane korjas terve vähikilbi üles.", _first(objects, "ground").is_empty(), shell)
+   return _event(q, hero, now, "pickup", "The hero picked up an intact crayfish shell.", _first(objects, "ground").is_empty(), shell)
  if k in ["family_heirloom", "potter_cargo"]:
   var stolen := _first(objects, "lost")
   if not stolen.is_empty():
@@ -168,52 +168,52 @@ static func work(q: Dictionary, hero: Dictionary, definition: Dictionary, now: f
      _move(o, "broken", "goblin_cache")
      number_broken -= 1
     else:_move(o, "ground", "goblin_cache")
-   var events := {"negotiate": "Goblini nõusolekul saab eseme tagasi.", "sneak": "Kangelane pääses peidikusse märkamatult.", "fight": "Pärast võitlust jäid esemed peidikusse."}
+   var events := {"negotiate": "With the goblin's consent the item can be taken back.", "sneak": "The hero slipped into the hideout unnoticed.", "fight": "After the fight the items were left in the hideout."}
    return _event(q, hero, now, "attack" if route == "fight" else route, str(events[route]), false, stolen)
   var found := _first(objects, "ground")
   if not found.is_empty():
    _take(found, hero)
-   var detail := "Pere pärand läks kangelase kotti." if k == "family_heirloom" else "Kangelane korjas terve savinõu üles."
+   var detail := "The family heirloom went into the hero's bag." if k == "family_heirloom" else "The hero picked up an intact clay pot."
    return _event(q, hero, now, "pickup", detail, _first(objects, "ground").is_empty(), found)
  if k == "wolf_herd":
   var wolf := _first(objects, "alive", "wolf")
   if not wolf.is_empty():
    for o in objects:
     if str(o.kind) == "wolf":_move(o, "resolved", "forest")
-   return _event(q, hero, now, "drive", "Kangelane peletas hundid karja juurest metsa.", false, wolf)
+   return _event(q, hero, now, "drive", "The hero drove the wolves away from the herd into the forest.", false, wolf)
   var animal := _first(objects, "lost", "livestock")
   if not animal.is_empty():
    _move(animal, "carried", "escorted_herd", "hero:%s" % str(hero.get("id", -1)))
-   return _event(q, hero, now, "escort", "Kangelane liitis eksinud looma karjaga.", _first(objects, "lost", "livestock").is_empty(), animal)
+   return _event(q, hero, now, "escort", "The hero brought the stray animal back to the herd.", _first(objects, "lost", "livestock").is_empty(), animal)
  if k == "granary_rats":
   var rat := _first(objects, "alive", "rat")
   if not rat.is_empty():
    for o in objects:
     if str(o.kind) == "rat":_move(o, "resolved", "outside_granary")
-   return _event(q, hero, now, "drive", "Kangelane ajas rotid aidast välja.", false, rat)
+   return _event(q, hero, now, "drive", "The hero drove the rats out of the granary.", false, rat)
   var gap := _first(objects, "hidden", "floor_gap")
   if not gap.is_empty():
    _move(gap, "resolved", "sealed_floor")
    q.repaired = true
-   return _event(q, hero, now, "repair", "Puusepp sulges põrandaaugu; vili on jälle kaitstud.", true, gap)
+   return _event(q, hero, now, "repair", "The carpenter sealed the hole in the floor; the grain is safe again.", true, gap)
  if mode in ["hunt", "recover", "escort", "rescue"]:
   var pickable := _first(objects, "ground")
   if not pickable.is_empty():
    _take(pickable, hero)
-   return _event(q, hero, now, "pickup", "Kangelane võttis leitud asja kaasa.", _first(objects, "ground").is_empty() and _first(objects, "alive").is_empty() and _first(objects, "lost").is_empty(), pickable)
+   return _event(q, hero, now, "pickup", "The hero took the found item along.", _first(objects, "ground").is_empty() and _first(objects, "alive").is_empty() and _first(objects, "lost").is_empty(), pickable)
   var next := _first(objects, "alive" if mode == "hunt" else "lost")
   if not next.is_empty():
    if mode in ["escort","rescue"]:
     _move(next, "carried", "with_hero", "hero:%s" % str(hero.get("id", -1)))
-    return _event(q, hero, now, mode, "Kangelane jõudis abivajajani.", _first(objects, "lost").is_empty(), next)
+    return _event(q, hero, now, mode, "The hero reached the person in need.", _first(objects, "lost").is_empty(), next)
    _move(next, "ground", "incident_site")
-   return _event(q, hero, now, "attack" if mode == "hunt" else "search", "Kangelane jõudis sihtmärgini.", false, next)
+   return _event(q, hero, now, "attack" if mode == "hunt" else "search", "The hero reached the target.", false, next)
  var pending := _first(objects, "hidden")
  if not pending.is_empty():
   _move(pending, "resolved", "incident_site")
-  var verbs := {"repair": "Kangelane lõpetas parandustöö.", "negotiate": "Kangelane sai osalistega kokkuleppele.", "fair": "Kangelane lahendas laadapäeva takistuse.", "investigate": "Kangelane vaatas järgmise vihje üle."}
-  return _event(q, hero, now, mode, str(verbs.get(mode, "Kangelane lõpetas töö.")), _first(objects, "hidden").is_empty(), pending)
- return _event(q, hero, now, "idle", "Siinne töö on tehtud.", true)
+  var verbs := {"repair": "The hero finished the repair.", "negotiate": "The hero reached an agreement with those involved.", "fair": "The hero cleared the obstacle to the fair day.", "investigate": "The hero checked the next clue."}
+  return _event(q, hero, now, mode, str(verbs.get(mode, "The hero finished the job.")), _first(objects, "hidden").is_empty(), pending)
+ return _event(q, hero, now, "idle", "The work here is done.", true)
 
 static func deliver(q: Dictionary, now: float) -> int:
  var moved := 0

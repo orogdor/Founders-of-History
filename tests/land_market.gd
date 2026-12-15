@@ -119,7 +119,12 @@ func run()->void:
 	check(Market.available(city,"wood")==0. and is_equal_approx(stock_before-stock.wood,1.) and is_equal_approx(savings_before-city.familyAccounts[family].gold,1.),"Only the missing unit is charged")
 	var no_funds:=city.duplicate(true)
 	no_funds.familyAccounts[family].gold=0.
+	no_funds.familyAccounts[family].debt=Market.TENANT_CREDIT_LIMIT
 	check(not Market.supply(no_funds,operator,{"wood":4},true) and no_funds.economy.realms[0].resources==stock,"A failed purchase leaves stock untouched")
+	var first_run:=city.duplicate(true)
+	first_run.familyAccounts[family].gold=0.
+	first_run.familyAccounts[family].goods={}
+	check(Market.supply(first_run,operator,{"wood":4},true) and is_equal_approx(float(first_run.familyAccounts[family].debt),4.),"An empty purse starts on limited town credit")
 	var dock=scene.game_hud.dock_menu
 	var idx:=0
 	while scene.build_select.get_item_metadata(idx)!="house":idx+=1
@@ -195,7 +200,7 @@ func run()->void:
 	check(not scene.build_placement_mode and not strip.visible and scene.game_hud.elements.card_build.visible and stock==old_stock,"Cancel restores the HUD and leaves materials untouched")
 	var overview=scene.game_hud.city_overview
 	overview.open_screen()
-	check(overview.land_note.text.contains("perede laos") and overview.rate_choice.item_count>1,"Town menu displays inventories and tax controls")
+	check(overview.land_note.text.contains("in family stores") and overview.rate_choice.item_count>1,"Town menu displays inventories and tax controls")
 	overview.hide()
 	scene.build_select.select(idx)
 	scene.offer_draft={}

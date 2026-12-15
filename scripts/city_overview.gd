@@ -60,12 +60,12 @@ var culture_panel_city:=-1
 var culture_result:=""
 
 func _ready() -> void:
- title="Linna ülevaade";get_ok_button().text="Sulge"
+ title="Town overview";get_ok_button().text="Close"
  host.style_game_dialog(self)
  scroll=ScrollContainer.new();scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;add_child(scroll)
  var body:=VBoxContainer.new();body.size_flags_horizontal=Control.SIZE_EXPAND_FILL;body.add_theme_constant_override("separation",10);scroll.add_child(body)
  grid=GridContainer.new();grid.columns=3;grid.add_theme_constant_override("h_separation",6);grid.add_theme_constant_override("v_separation",6);body.add_child(grid)
- for item in [["population","tech/village_council","Elanikud"],["food","buildings/farm","Toit"],["water","buildings/well","Vesi"],["workers","tech/woodworking","Töölised"],["productivity","tech/city_trade","Õnnelikkus"],["trade","tech/commerce","Kaubandus"]]:make_card(item[0],item[1],item[2])
+ for item in [["population","tech/village_council","Residents"],["food","buildings/farm","Food"],["water","buildings/well","Water"],["workers","tech/woodworking","Workers"],["productivity","tech/city_trade","Happiness"],["trade","tech/commerce","Trade"]]:make_card(item[0],item[1],item[2])
  town_goals=Button.new()
  Art.decorate(town_goals,"medallions/map",40)
  town_goals.alignment=HORIZONTAL_ALIGNMENT_LEFT
@@ -75,8 +75,8 @@ func _ready() -> void:
  alerts=Label.new();alerts.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;alerts.add_theme_color_override("font_color",Color("f2ca8a"));body.add_child(alerts)
  var policies:=HBoxContainer.new();policies.add_theme_constant_override("separation",10)
  body.add_child(policies)
- priority_picker=make_picker(policies,"Tööjaotus",Policy.PRIORITIES)
- role_picker=make_picker(policies,"Linna suund",Policy.ROLES)
+ priority_picker=make_picker(policies,"Division of labour",Policy.PRIORITIES)
+ role_picker=make_picker(policies,"Town focus",Policy.ROLES)
  priority_picker.item_selected.connect(set_policy.bind("laborPriority", priority_picker))
  role_picker.item_selected.connect(set_policy.bind("economicRole", role_picker))
  policy_note=Label.new()
@@ -84,26 +84,26 @@ func _ready() -> void:
  policy_note.add_theme_font_size_override("font_size",UiTheme.SMALL_FONT_SIZE);policy_note.add_theme_color_override("font_color",UiTheme.TEXT_DIM)
  body.add_child(policy_note)
  shelter_button=CheckButton.new()
- shelter_button.text="Hoia kari varjus"
- shelter_button.tooltip_text="Kariloomad jäävad varju. Karjamaade toodang peatub."
+ shelter_button.text="Keep the herd under cover"
+ shelter_button.tooltip_text="Livestock stay under cover. Pasture output stops."
  shelter_button.toggled.connect(toggle_shelter)
  body.add_child(shelter_button)
- detail_toggle=Button.new();detail_toggle.text="▸ Linna üksikasjad";detail_toggle.alignment=HORIZONTAL_ALIGNMENT_LEFT;detail_toggle.pressed.connect(toggle_details);body.add_child(detail_toggle)
+ detail_toggle=Button.new();detail_toggle.text="▸ Town details";detail_toggle.alignment=HORIZONTAL_ALIGNMENT_LEFT;detail_toggle.pressed.connect(toggle_details);body.add_child(detail_toggle)
  Art.decorate(detail_toggle,"medallions/search",28)
  resident_row=HBoxContainer.new();resident_row.visible=false;body.add_child(resident_row)
- var resident_label:=Label.new();resident_label.text="Vaata elanikku";resident_row.add_child(resident_label)
+ var resident_label:=Label.new();resident_label.text="View a resident";resident_row.add_child(resident_label)
  resident_selection=SpinBox.new();resident_selection.min_value=1;resident_selection.max_value=1;resident_selection.step=1;resident_row.add_child(resident_selection)
  resident_selection.value_changed.connect(func(_value):refresh())
  details=RichTextLabel.new();details.fit_content=true;details.visible=false;details.scroll_active=false;details.add_theme_color_override("default_color",Color("e6d4aa"));body.add_child(details)
  var row:=HBoxContainer.new();row.add_theme_constant_override("separation",6);body.add_child(row)
- for item in [["Ehita","Ava ehitusmenüü (B)",func():hide();host.game_hud.dock_menu.open_menu("build")],["Varud","Kõik linna varud ja nende muutus",func():hide();host.show_resource_details()],["Töölised","Tööjõu jaotus hoonetes",func():hide();host.show_basic_labor()],["Värbamine","Sõdurite väljaõpe",func():hide();host.show_training()],["Värba asunik","Asunik uue linna rajamiseks",hire_settler]]:
+ for item in [["Build","Open the build menu (B)",func():hide();host.game_hud.dock_menu.open_menu("build")],["Stocks","All town stocks and how they change",func():hide();host.show_resource_details()],["Workers","Labour allocation by building",func():hide();host.show_basic_labor()],["Recruitment","Soldier training",func():hide();host.show_training()],["Recruit a settler","Settler to found a new town",hire_settler]]:
   var button:=Button.new();button.text=item[0];button.tooltip_text=item[1];button.size_flags_horizontal=Control.SIZE_EXPAND_FILL;button.custom_minimum_size.y=UiTheme.TOUCH_MIN;button.clip_text=true;button.pressed.connect(item[2]);row.add_child(button)
-  var graphic:String={"Ehita":"medallions/hammer","Varud":"medallions/grain","Töölised":"medallions/tools","Värbamine":"medallions/castle","Värba asunik":"medallions/map"}[item[0]]
+  var graphic:String={"Build":"medallions/hammer","Stocks":"medallions/grain","Workers":"medallions/tools","Recruitment":"medallions/castle","Recruit a settler":"medallions/map"}[item[0]]
   Art.decorate(button,graphic,32)
   button.add_theme_font_size_override("font_size",13)
-  if item[0]=="Värba asunik":recruit_button=button
+  if item[0]=="Recruit a settler":recruit_button=button
  body.add_child(HSeparator.new())
- body.add_child(UiTheme.section("Krundid ja varad"))
+ body.add_child(UiTheme.section("Plots and property"))
  var goods_row:=HFlowContainer.new()
  body.add_child(goods_row)
  for good:String in Economy.DATA.data.resource_names:
@@ -111,7 +111,7 @@ func _ready() -> void:
   Art.add_choice(good_choice,Art.texture(Art.good(good)),Economy.DATA.data.resource_names[good])
   good_choice.set_item_metadata(good_choice.item_count-1,good)
  goods_row.add_child(good_choice)
- for percent in [0,10,20,30,50]:rate_choice.add_item("Maks "+str(percent)+"%",percent)
+ for percent in [0,10,20,30,50]:rate_choice.add_item("Tax "+str(percent)+"%",percent)
  goods_row.add_child(rate_choice)
  Art.decorate(purchase,"medallions/coins",27)
  goods_row.add_child(purchase)
@@ -143,7 +143,7 @@ func _ready() -> void:
  var land_row:=HBoxContainer.new()
  body.add_child(land_row)
  land_row.add_child(offers)
- withdraw.text="Võta krunt pakkumisest maha"
+ withdraw.text="Withdraw the plot from offer"
  Art.decorate(withdraw,"medallions/return",25)
  land_row.add_child(withdraw)
  withdraw.pressed.connect(func():
@@ -155,8 +155,8 @@ func _ready() -> void:
    selected_lot.city.landRevision=int(selected_lot.city.get("landRevision",0))+1
   refresh())
  build_culture_panel(body)
- body.add_child(UiTheme.section("Kaubavedu"))
- trade_button=CheckButton.new();trade_button.text="Linnadevaheline kaubavedu";trade_button.tooltip_text="Kärud ja laevad veavad kaupa sinu linnade vahel."
+ body.add_child(UiTheme.section("Goods transport"))
+ trade_button=CheckButton.new();trade_button.text="Trade between towns";trade_button.tooltip_text="Carts and ships carry goods between your towns."
  trade_button.toggled.connect(func(_on):toggle_city_trade());body.add_child(trade_button)
  var trade_link:=preload("res://scripts/ui_action_art.gd").medal("coins",tr("Market, orders and taxes"),func():
   if visible:hide()
@@ -164,7 +164,7 @@ func _ready() -> void:
  body.add_child(trade_link)
  exchange_info=Label.new();exchange_info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;body.add_child(exchange_info)
  var foreign_box:=VBoxContainer.new();foreign_box.add_theme_constant_override("separation",2);body.add_child(foreign_box);merchant_section=foreign_box
- var foreign_heading:=Label.new();foreign_heading.text="Võõrad kaupmehed võivad linnas kaubelda:";foreign_heading.add_theme_font_size_override("font_size",UiTheme.SMALL_FONT_SIZE);foreign_heading.add_theme_color_override("font_color",UiTheme.TEXT_DIM);foreign_box.add_child(foreign_heading)
+ var foreign_heading:=Label.new();foreign_heading.text="Foreign merchants may trade in the town:";foreign_heading.add_theme_font_size_override("font_size",UiTheme.SMALL_FONT_SIZE);foreign_heading.add_theme_color_override("font_color",UiTheme.TEXT_DIM);foreign_box.add_child(foreign_heading)
  var foreign:=HFlowContainer.new();foreign.add_theme_constant_override("h_separation",14);foreign_box.add_child(foreign)
  for team in range(1,6):
   var button:=CheckButton.new();button.toggled.connect(func(_on):toggle_foreign_merchant(team));foreign.add_child(button);merchant_buttons.append(button)
@@ -380,28 +380,28 @@ static func check_milestone(city:Dictionary,age:int)->String:
  var rank:=2 if pop>=8. and watch_staffed(buildings) else 1
  if rank<=previous:return ""
  city.townMilestone=rank
- return str(city.name)+(" · valvega alev. Toitu ja kodusid jätkub ning tornis on valve." if rank==2 else " · püsiv asula. Vähemalt viiel elanikul on kodu ja linnal kolmeks minutiks toitu.")
+ return str(city.name)+(" · guarded township. There is enough food and housing and the tower is manned." if rank==2 else " · permanent settlement. At least five residents have a home and the town has food for three minutes.")
 
 func update_town_goals(city:Dictionary,needs:Dictionary,buildings:Array,pop:float,capacity:float)->void:
  var age:=int(host.game.ages[city.team])
  var defended:=watch_staffed(buildings)
  var labels:=PackedStringArray()
- for pair in [["Toiduvaru",float(needs.food_minutes)>=3.],["Kodud",capacity>=pop],["Valve",defended]]:
+ for pair in [["Food stock",float(needs.food_minutes)>=3.],["Homes",capacity>=pop],["Guard",defended]]:
   labels.append(("✓ " if pair[1] else "○ ")+str(pair[0]))
- var next:="Arenda kvartaleid ›"
- var tip:="Vali linnaplaanist järgmine kvartal."
+ var next:="Develop districts ›"
+ var tip:="Choose the next district from the town plan."
  if age<host.Research.MAX_AGE:
   var target:String=host.Research.DATA.data.era_ids[age+1]
   var research:Dictionary=host.game.research[city.team]
   var needed:Array=host.Research.DATA.data.techs[target].requires
   var done:=needed.filter(func(id):return id in research.known).size()
   var deficit:=preload("res://scripts/era_economy.gd").age_deficit(host.game,int(city.team),target)
-  next="%s · eeldused %d/%d · %s ›"%[host.Research.DATA.data.era_names[age+1],done,needed.size(),"varud koos" if deficit.is_empty() else "varusid puudu"]
+  next="%s · requirements %d/%d · %s ›"%[host.Research.DATA.data.era_names[age+1],done,needed.size(),"stocks ready" if deficit.is_empty() else "stocks missing"]
   var reasons:=PackedStringArray()
   for id:String in needed:
    if id not in research.known:reasons.append(host.Research.DATA.data.techs[id].name)
   if not deficit.is_empty():reasons.append(preload("res://scripts/build_feedback.gd").format(deficit))
-  tip="Ava ajastu uurimus." if reasons.is_empty() else "Veel vaja · "+", ".join(reasons)
+  tip="Open the era research." if reasons.is_empty() else "Still needed · "+", ".join(reasons)
  town_goals.text="  ".join(labels)+"\n"+next
  town_goals.tooltip_text=tip
  town_goals.accessibility_name=town_goals.text+" · "+tip
@@ -409,13 +409,13 @@ func update_town_goals(city:Dictionary,needs:Dictionary,buildings:Array,pop:floa
 func toggle_details() -> void:
  details.visible=not details.visible
  refresh()
- detail_toggle.text=("▾ " if details.visible else "▸ ")+"Linna üksikasjad"
+ detail_toggle.text=("▾ " if details.visible else "▸ ")+"Town details"
 
 func toggle_city_trade() -> void:
  if not host.city_created:return
  var city: Dictionary=host.game.cities[host.active_city_index]
  city.tradeDisabled=not city.get("tradeDisabled",false)
- host.update_status("Linnadevaheline kaubavedu peatatud." if city.tradeDisabled else "Linnadevaheline kaubavedu lubatud.")
+ host.update_status("Trade between towns paused." if city.tradeDisabled else "Trade between towns allowed.")
  refresh()
 
 func toggle_foreign_merchant(team: int) -> void:
@@ -423,7 +423,7 @@ func toggle_foreign_merchant(team: int) -> void:
  var city: Dictionary=host.game.cities[host.active_city_index]
  var blocked: bool=not city.get("blockedMerchants",{}).get(str(team),false)
  Diplomacy.block_merchants(host.game,city,team,blocked)
- host.update_status("Kaupmehed tõkestatud." if blocked else "Kaupmehed lubatud.")
+ host.update_status("Merchants blocked." if blocked else "Merchants allowed.")
  refresh()
 
 func _process(delta: float) -> void:
@@ -446,21 +446,21 @@ func refresh() -> void:
  var quantity:=LandMarket.available(city,selected_good)
  var unit_price:=LandMarket.Budget.price({selected_good:1.})
  var units:=minf(5.,minf(quantity,float(stock.get("gold",0))/unit_price))
- purchase.text="Osta %.1f · %.1f kulda"%[units,units*unit_price]
+ purchase.text="Buy %.1f · %.1f gold"%[units,units*unit_price]
  purchase.disabled=units<=0.001 or city.team!=0
  rate_choice.disabled=city.team!=0
  rate_choice.select(rate_choice.get_item_index(roundi(100.*float(city.get("goodsTax",{}).get(selected_good,.1)))))
  var private_food:=0.
  for wallet:Dictionary in city.get("familyAccounts",{}).values():private_food+=Needs.food_total(wallet.get("goods",{}))
- land_note.text="%s · valitsejal %.1f · peredel %.1f\nToitu kokku (toidukordi) · valitsejal %.1f · perede laos %.1f\nLaekunud rent %.1f kulda · omandi- ja kaitsemaks kokku %.1f kulda"%[good_choice.get_item_text(good_choice.selected),stock.get(selected_good,0),quantity,Needs.food_total(stock),private_food,city.get("propertyRent",0.),city.get("propertyTax",0.)]
+ land_note.text="%s · ruler %.1f · families %.1f\nTotal food (meals) · ruler %.1f · in family stores %.1f\nRent collected %.1f gold · property and protection tax total %.1f gold"%[good_choice.get_item_text(good_choice.selected),stock.get(selected_good,0),quantity,Needs.food_total(stock),private_food,city.get("propertyRent",0.),city.get("propertyTax",0.)]
  var protection:Dictionary=city.get("wallProtection",{})
- land_note.text+="\nMüüri kaitse all %d elanikku · kindlustunne +%.1f / 100\nKaitsemaks %.2f kulda viimasel maksukorral · kokku %.2f"%[protection.get("residents",0),protection.get("happiness",0.),protection.get("lastTax",0.),protection.get("totalTax",0.)]
- land_note.tooltip_text="Terve müüriring kaitseb selle sees elavaid peresid. Pere maksab mänguminutis kuni %.2f kulda kaitsemaksu. Kindlustunne tõstab linna õnnelikkust vastavalt kaitstud elanike osakaalule."%preload("res://scripts/wall_security.gd").FAMILY_DUE
+ land_note.text+="\n%d residents protected by the wall · sense of security +%.1f / 100\nProtection tax %.2f gold in the last tax round · total %.2f"%[protection.get("residents",0),protection.get("happiness",0.),protection.get("lastTax",0.),protection.get("totalTax",0.)]
+ land_note.tooltip_text="A complete wall ring protects the families living inside it. Each family pays up to %.2f gold protection tax per game minute. The sense of security raises the town's happiness in proportion to the share of protected residents."%preload("res://scripts/wall_security.gd").FAMILY_DUE
  var previous:Variant=offers.get_selected_metadata() if offers.selected>=0 else null
  offers.clear()
  for ctx:Dictionary in District.contexts(city):
   for lot:Dictionary in ctx.get("landOffers",[]):
-   offers.add_item("%s · %d × %d m (%d, %d) · %s"%[Economy.DATA.data.buildings[lot.type].name,lot.width,lot.depth,lot.x,lot.z,lot.get("status","Ootab huvilist")])
+   offers.add_item("%s · %d × %d m (%d, %d) · %s"%[Economy.DATA.data.buildings[lot.type].name,lot.width,lot.depth,lot.x,lot.z,lot.get("status","Waiting for a buyer")])
    offers.set_item_metadata(offers.item_count-1,{"lot":lot,"city":ctx})
    if previous!=null and is_same(previous.lot,lot):offers.select(offers.item_count-1)
  offers.visible=offers.item_count>0
@@ -471,21 +471,21 @@ func refresh() -> void:
  var stored:=PackedStringArray()
  for key:String in book.get("stock",{}):
   if float(book.stock[key])>.01:stored.append("%s %.1f"%[Economy.DATA.data.resource_names.get(key,key),book.stock[key]])
- exchange_info.text="Vahetatud kaupu %.0f"%float(city.get("barterVolume",0)) if book.is_empty() else "Kaupmehe ladu · %s\nMüük %.1f · kauba ost %.1f · veotasu %.1f · laenujääk %.1f"%["tühi" if stored.is_empty() else ", ".join(stored),float(ledger.get("sales",0)),float(ledger.get("purchases",0)),float(ledger.get("wages",0)),float(book.get("debt",0))]
+ exchange_info.text="Goods traded %.0f"%float(city.get("barterVolume",0)) if book.is_empty() else "Merchant's store · %s\nSales %.1f · goods bought %.1f · freight %.1f · loan balance %.1f"%["empty" if stored.is_empty() else ", ".join(stored),float(ledger.get("sales",0)),float(ledger.get("purchases",0)),float(ledger.get("wages",0)),float(book.get("debt",0))]
  var county:=PackedStringArray()
  for good:String in city.get("countyResources",{}):county.append(str(Economy.DATA.data.resource_names.get(good,good)))
- exchange_info.tooltip_text="Linna piirides · "+", ".join(county) if not county.is_empty() else ""
+ exchange_info.tooltip_text="Within the town limits · "+", ".join(county) if not county.is_empty() else ""
  if not book.is_empty():
-  exchange_info.text+="\nTollitulu %.1f · veokulude järgne marginaal %.1f\n%s"%[float(city.get("exchangeDuties",0)),float(ledger.get("margin",0))-float(ledger.get("wages",0)),str(book.get("status",""))]
+  exchange_info.text+="\nCustoms income %.1f · margin after freight %.1f\n%s"%[float(city.get("exchangeDuties",0)),float(ledger.get("margin",0))-float(ledger.get("wages",0)),str(book.get("status",""))]
  elif city.has("foundingSurvey"):
-  var goal:=str(city.foundingSurvey.purpose);exchange_info.text+=" · Asutamise eesmärk: "+str(Economy.DATA.data.resource_names.get(goal,goal))
+  var goal:=str(city.foundingSurvey.purpose);exchange_info.text+=" · Founding goal: "+str(Economy.DATA.data.resource_names.get(goal,goal))
  var nations:=0
  for i in merchant_buttons.size():
   merchant_buttons[i].visible=i+1<host.game.ages.size()
   if merchant_buttons[i].visible:nations+=1
   var team:=i+1;var blocked: bool=city.get("blockedMerchants",{}).get(str(team),false)
   merchant_buttons[i].text=preload("res://scripts/match_setup.gd").NATIONS[team]
-  merchant_buttons[i].tooltip_text=("Keela " if not blocked else "Luba ")+preload("res://scripts/match_setup.gd").NATIONS[team]+" kaupmehed selles linnas"
+  merchant_buttons[i].tooltip_text=("Block " if not blocked else "Allow ")+preload("res://scripts/match_setup.gd").NATIONS[team]+" merchants in this town"
   merchant_buttons[i].set_pressed_no_signal(not blocked)
  merchant_section.visible=nations>0
  var buildings: Array=District.all_buildings(city);var pop:=float(realm.pop);var capacity:=Economy.housing_capacity(buildings);var food:=Needs.food_total(stock);var water:=float(stock.get("water",0))
@@ -497,61 +497,61 @@ func refresh() -> void:
   if int(shipment.get("to",-1))==int(city.id):incoming+=1
   if int(shipment.get("from",-1))==int(city.id):outgoing+=1
  update_town_goals(city,needs,buildings,pop,capacity)
- title="Linna ülevaade · "+str(city.name)
- set_card("population","%.0f / %.1f" % [pop,capacity],"Kasv %d%%" % roundi(growth*100),growth,realm.get("housingShortage",false))
+ title="Town overview · "+str(city.name)
+ set_card("population","%.0f / %.1f" % [pop,capacity],"Growth %d%%" % roundi(growth*100),growth,realm.get("housingShortage",false))
  set_card("food","%.0f / %.0f" % [food_storage,Economy.storage_limit(buildings,"bread")],"Kulu %.1f/min%s" % [food_need,trend_suffix(city,"food")],food_storage/maxf(1,Economy.storage_limit(buildings,"bread")),float(needs.food_minutes)<2)
  var fetching: bool=city.get("waterFetchV267",false) and water<1
- var water_text: String=("Kaevust" if city.get("waterFetchSource","")=="well" else "Allikast" if city.get("waterFetchFarV280",false) else "Jõest") if fetching else "%.0f / %.0f" % [water,Economy.storage_limit(buildings,"water")]
- set_card("water",water_text,("Kantakse koju · " if fetching else "Kulu ")+"%.1f/min" % water_need+("" if fetching else trend_suffix(city,"water")),1.0 if fetching else water/maxf(1,Economy.storage_limit(buildings,"water")),not fetching and water<water_need*2)
- set_card("workers","%.1f / %.0f" % [employed,pop],"Vabu %.1f" % maxf(0,pop-employed),employed/maxf(1,pop))
- set_card("productivity","%d / 100" % roundi(float(needs.happiness)),"Tootlikkus %d%%" % roundi(float(needs.productivity)*100),float(needs.happiness)/100.,float(needs.happiness)<50)
- set_card("trade","Peatatud" if city.get("tradeDisabled",false) else "%d teel" % (incoming+outgoing),"Saabub %d · lahkub %d" % [incoming,outgoing])
+ var water_text: String=("From the well" if city.get("waterFetchSource","")=="well" else "From the spring" if city.get("waterFetchFarV280",false) else "From the river") if fetching else "%.0f / %.0f" % [water,Economy.storage_limit(buildings,"water")]
+ set_card("water",water_text,("Carried home · " if fetching else "Cost ")+"%.1f/min" % water_need+("" if fetching else trend_suffix(city,"water")),1.0 if fetching else water/maxf(1,Economy.storage_limit(buildings,"water")),not fetching and water<water_need*2)
+ set_card("workers","%.1f / %.0f" % [employed,pop],"Free %.1f" % maxf(0,pop-employed),employed/maxf(1,pop))
+ set_card("productivity","%d / 100" % roundi(float(needs.happiness)),"Productivity %d%%" % roundi(float(needs.productivity)*100),float(needs.happiness)/100.,float(needs.happiness)<50)
+ set_card("trade","Paused" if city.get("tradeDisabled",false) else "%d on the road" % (incoming+outgoing),"Arriving %d · leaving %d" % [incoming,outgoing])
  var warnings:=PackedStringArray();var waiting:=0
  select_key(priority_picker,Policy.priority(city))
  select_key(role_picker,Policy.role(city))
  policy_note.text=Policy.PRIORITIES[Policy.priority(city)][1]
  match Policy.priority(city):
   "building":
-   policy_note.text+=" Ehitajaid %.1f / %.1f." % [float(city.get("buildersAssigned",0)),float(city.get("builderCount",1))]
+   policy_note.text+=" Builders %.1f / %.1f." % [float(city.get("buildersAssigned",0)),float(city.get("builderCount",1))]
   "supplies":
-   policy_note.text+=" Toiduvaru %.1f min." % float(needs.food_minutes)
+   policy_note.text+=" Food stock %.1f min." % float(needs.food_minutes)
   "defense":
    var watch:=0.
    for b: Dictionary in buildings:
     if b.type in ["watchtower","stonetower","gatehouse","keep"] and b.get("ready",false) and float(b.get("hp",0))>0:
      watch+=float(b.get("assigned",0))
-   policy_note.text+=" Valves %.1f." % watch
+   policy_note.text+=" On guard %.1f." % watch
  shelter_button.visible=buildings.any(func(b):return b.type=="pasture" and b.get("ready",false) and float(b.get("hp",0))>0)
  shelter_button.set_pressed_no_signal(Policy.sheltering(city))
  var danger:=Mythic.incoming_warning(host.game,city)
  if not danger.is_empty():warnings.append(danger)
  var raiders:=Raids.warning(host.game,city)
  if not raiders.is_empty():warnings.append(raiders)
- if pop>capacity:warnings.append("Eluasemeid napib")
- if float(needs.food_minutes)<2:warnings.append("Toiduvaru on väike")
- if float(needs.water_minutes)<2 and not needs.waterFetch:warnings.append("Vett napib")
- if float(needs.happiness)<50:warnings.append("Elanikud on rahulolematud")
+ if pop>capacity:warnings.append("Housing is short")
+ if float(needs.food_minutes)<2:warnings.append("Food stock is low")
+ if float(needs.water_minutes)<2 and not needs.waterFetch:warnings.append("Water is short")
+ if float(needs.happiness)<50:warnings.append("Residents are dissatisfied")
  for b in buildings:
   var status:=str(b.get("status",""))
-  if status.begins_with("Ootab") or status.contains("napib") or status.contains("pole ligipääsetavat"):waiting+=1
- if waiting>0:warnings.append("%d hoonet ootab" % waiting)
+  if status.begins_with("Waiting") or status.contains(" short") or status.contains("accessible raw materials"):waiting+=1
+ if waiting>0:warnings.append("%d buildings waiting" % waiting)
  alerts.text="  ·  ".join(warnings);alerts.visible=not warnings.is_empty()
  var radius:=float(city.get("radius",Territory.population_radius(pop)));var extent:=Territory.city_extent(radius);var next=Territory.next_city_population(radius)
  var unfinished:=0
  for b in buildings:
   if not b.get("ready",false) and float(b.get("hp",0))>0:unfinished+=1
- var lines:=PackedStringArray(["Ehitusjärjekorras: %d / 12" % unfinished,"Linna ulatus: %d × %d%s" % [extent,extent," · kasv %s elaniku juures" % str(next) if next!=null else " · suurim"],"Vajadused: toitu %d / %d · luksuskaupu %d / %d" % [needs.foods.size(),int(needs.need.food),needs.luxuries.size(),int(needs.need.luxury)],"Õnnelikkus %d / 100 · elanike kasvu tegur %.2f" % [roundi(needs.happiness),needs.happiness_growth],"Toiduvaru koos kodudega %.1f min · veevaru %.1f min" % [needs.food_minutes,needs.water_minutes],"Toiduvalik %d%% · mugavused %d%% · eluasemed %d%%" % [roundi(needs.diet*100),roundi(needs.comfort*100),roundi(needs.housing*100)]])
+ var lines:=PackedStringArray(["In build queue: %d / 12" % unfinished,"Town extent: %d × %d%s" % [extent,extent," · growth at %s residents" % str(next) if next!=null else " · largest"],"Needs: food %d / %d · luxuries %d / %d" % [needs.foods.size(),int(needs.need.food),needs.luxuries.size(),int(needs.need.luxury)],"Happiness %d / 100 · population growth factor %.2f" % [roundi(needs.happiness),needs.happiness_growth],"Food stock including homes %.1f min · water stock %.1f min" % [needs.food_minutes,needs.water_minutes],"Food variety %d%% · comforts %d%% · housing %d%%" % [roundi(needs.diet*100),roundi(needs.comfort*100),roundi(needs.housing*100)]])
  var clothes:Dictionary=needs.clothing
- lines.append("Rõivastega varustatud %d%% · kvaliteet %s · mõju õnnelikkusele %+.1f" % [roundi(float(clothes.coverage)*100),str(roundi(float(clothes.quality)))+"/100" if int(clothes.count)>0 else "—",float(clothes.happiness)])
+ lines.append("Supplied with clothing %d%% · quality %s · effect on happiness %+.1f" % [roundi(float(clothes.coverage)*100),str(roundi(float(clothes.quality)))+"/100" if int(clothes.count)>0 else "—",float(clothes.happiness)])
  var income: Dictionary=city.get("caravanIncome",{})
  if not income.is_empty():
   var goods:=PackedStringArray()
   for key in income.goods:
    goods.append("%s %.1f"%[str(Residents.Economy.DATA.data.resource_names.get(key,key)),float(income.goods[key])])
-  lines.append("Kaupmeeste puhkepeatusi %d · saadud kulda %.1f%s"%[int(income.stops),float(income.gold)," · "+", ".join(goods) if not goods.is_empty() else ""])
+  lines.append("Merchants' rest stops %d · gold received %.1f%s"%[int(income.stops),float(income.gold)," · "+", ".join(goods) if not goods.is_empty() else ""])
  var next_need:=Needs.next_improvement(needs,int(host.game.ages[city.team]))
  if not next_need.is_empty():lines.append(next_need)
- if float(realm.get("marketFoodBonusV137",0))>0:lines.append("Turu toiduvalik: %d liiki · kasv +%d%%" % [int(realm.get("marketFoodVarietiesV137",0)),roundi(float(realm.marketFoodBonusV137)*100)])
+ if float(realm.get("marketFoodBonusV137",0))>0:lines.append("Market food variety: %d kinds · growth +%d%%" % [int(realm.get("marketFoodVarietiesV137",0)),roundi(float(realm.marketFoodBonusV137)*100)])
  var life: Dictionary=city.get("residentLife",{})
  resident_row.visible=details.visible and not life.get("people",[]).is_empty()
  if not life.is_empty():
@@ -559,20 +559,20 @@ func refresh() -> void:
   for person in life.people:
    var key:=str(person.activity)
    counts[key]=int(counts.get(key,0))+1
-  lines.append("Elanike päevakava · tööl %d · teel %d · kodus %d · vabal ajal %d · toidu ootel %d" % [counts.get("work",0),counts.get("walk",0),int(counts.get("home",0))+int(counts.get("eat",0))+int(counts.get("sleep",0))+int(counts.get("family",0)),int(counts.get("chat",0))+int(counts.get("play",0))+int(counts.get("idle",0)),counts.get("hungry",0)])
+  lines.append("Residents' day · at work %d · travelling %d · at home %d · free time %d · waiting for food %d" % [counts.get("work",0),counts.get("walk",0),int(counts.get("home",0))+int(counts.get("eat",0))+int(counts.get("sleep",0))+int(counts.get("family",0)),int(counts.get("chat",0))+int(counts.get("play",0))+int(counts.get("idle",0)),counts.get("hungry",0)])
   if resident_row.visible:
    resident_selection.max_value=life.people.size()
    var person: Dictionary=life.people[clampi(int(resident_selection.value)-1,0,life.people.size()-1)]
    var home:=Residents.home_for(person,life);var job:=Residents.job_for(person,life)
-   var given_name:=Residents.Families.family_text(person,life.people,float(host.game.time)) if person.has("familyId") else "Elanik %d"%(int(person.id)+1)
-   var activities:={"fetch_water":"toob kaevust vett","family":"perega kodus","play":"mängib","learn":"õpib","home":"kodus","sleep":"magab","eat":"sööb","walk":"teel","work":"tööl","chat":"vaba aeg","panic":"otsib varju","hungry":"ootab toitu","idle":"tööta","waiting":"ootab läbipääsu"}
+   var given_name:=Residents.Families.family_text(person,life.people,float(host.game.time)) if person.has("familyId") else "Resident %d"%(int(person.id)+1)
+   var activities:={"fetch_water":"fetching water from the well","family":"at home with the family","play":"playing","learn":"learning","home":"kodus","sleep":"magab","eat":"eating","walk":"teel","work":"at work","chat":"free time","panic":"looking for shelter","hungry":"waiting for food","idle":"out of work","waiting":"waiting for a way through"}
    var kind:=str(person.get("jobKind",""))
-   var jobs:={"builder":"Ehitaja","gather_berries":"Marjakorjaja","gather_wood":"Puidukoguja","gather_stone":"Kivikorjaja"}
-   var occupation:=str(jobs.get(kind,Economy.DATA.data.buildings.get(kind,{}).get("name","Töökoht")))
-   var job_text:="Laps" if kind=="child" else "Töökoht puudub" if job.is_empty() else "%s (%d, %d) m"%[occupation,int(job[0]),int(job[1])]
-   lines.insert(0,"Kodu (%d, %d) m · %s"%[roundi(home.x),roundi(home.y),job_text])
+   var jobs:={"builder":"Builder","gather_berries":"Berry gatherer","gather_wood":"Wood gatherer","gather_stone":"Stone gatherer"}
+   var occupation:=str(jobs.get(kind,Economy.DATA.data.buildings.get(kind,{}).get("name","Workplace")))
+   var job_text:="Child" if kind=="child" else "No workplace" if job.is_empty() else "%s (%d, %d) m"%[occupation,int(job[0]),int(job[1])]
+   lines.insert(0,"Home (%d, %d) m · %s"%[roundi(home.x),roundi(home.y),job_text])
    lines.insert(0,"%s · %s (%d, %d) m"%[given_name,activities.get(person.activity,person.activity),roundi(person.x),roundi(person.z)])
   if life.has("lastEncounter"):
    var encounter: Dictionary=life.lastEncounter
-   lines.append("Viimane teekohtumine · elanik %d · %s · (%d, %d) m" % [int(encounter.resident)+1,encounter.result,int(encounter.x),int(encounter.z)])
+   lines.append("Last encounter on the road · resident %d · %s · (%d, %d) m" % [int(encounter.resident)+1,encounter.result,int(encounter.x),int(encounter.z)])
  details.text="\n".join(lines)

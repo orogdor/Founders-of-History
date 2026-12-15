@@ -78,13 +78,13 @@ static func furniture_fits(shell:Dictionary,target:Dictionary)->Dictionary:
 	return refitted
 
 static func quote(source:Dictionary,target:String,age:int,stock:Dictionary={})->Dictionary:
-	if source.type not in SOURCES or target not in USES or source.type==target or not source.get("ready",false) or source.get("virtual",false) or float(source.get("hp",0))<=0:return {"error":"Vali valmis hoone ja uus kasutus."}
+	if source.type not in SOURCES or target not in USES or source.type==target or not source.get("ready",false) or source.get("virtual",false) or float(source.get("hp",0))<=0:return {"error":"Choose a finished building and a new use."}
 	var shell_type:=str(source.get("shellType",source.type))
 	var shell:Dictionary=source.get("houseDesignV354",{})
 	if shell.is_empty():
 		shell=preload("res://scripts/house_site_plans.gd").base_for_house(source,age,stock) if shell_type=="house" else Period.get_plan(Period.designer_id(shell_type,age))
 	var wanted:=Period.get_plan(Period.designer_id(target,age))
-	if wanted.is_empty():return {"error":"Selle hoone plaan puudub."}
+	if wanted.is_empty():return {"error":"This building has no plan."}
 	var design:=furniture_fits(shell,wanted)
 	var fit:=not design.is_empty()
 	var cost:Dictionary={}

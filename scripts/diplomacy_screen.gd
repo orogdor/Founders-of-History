@@ -9,7 +9,7 @@ const Policy=preload("res://scripts/city_policy.gd")
 const Campaign=preload("res://scripts/campaign_state.gd")
 const Economy=preload("res://scripts/economy_rules.gd")
 func _ready() -> void:
- title="Diplomaatia";size=Vector2i(560,560);get_ok_button().text="Sulge"
+ title="Diplomacy";size=Vector2i(560,560);get_ok_button().text="Close"
  preload("res://scripts/ui_theme.gd").style_dialog(self)
  scroll=ScrollContainer.new();add_child(scroll)
  body=VBoxContainer.new();body.size_flags_horizontal=Control.SIZE_EXPAND_FILL;body.add_theme_constant_override("separation",12);scroll.add_child(body)
@@ -21,7 +21,7 @@ func rebuild(message: String="") -> void:
  for child in body.get_children():body.remove_child(child);child.queue_free()
  var image:=TextureRect.new();image.texture=load("res://assets/ui/ui-art-v306_card_diplomacy.webp")
  image.custom_minimum_size=Vector2(0,100);image.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;image.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;body.add_child(image)
- var intro:=Label.new();intro.text="Sinu kuningriigi suhted teiste rahvastega.";body.add_child(intro)
+ var intro:=Label.new();intro.text="Your kingdom's relations with other peoples.";body.add_child(intro)
  for team in range(1,host.game.ages.size()):
   var cities:=0;var population:=0
   for city in host.game.cities:
@@ -29,11 +29,11 @@ func rebuild(message: String="") -> void:
   var names: Array=preload("res://scripts/match_setup.gd").NATIONS
   var name: String=names[team]
   var current:=Rules.relation(host.game,0,team)
-  var label:=Label.new();label.text="%s · %d elanikku · %d linna · %s" % [name,population,cities,{"friendly":"sõprus","neutral":"neutraalne","war":"sõda"}.get(current,current)]
+  var label:=Label.new();label.text="%s · %d residents · %d towns · %s" % [name,population,cities,{"friendly":"friendship","neutral":"neutraalne","war":"war"}.get(current,current)]
   body.add_child(label)
   add_neighbor_goal(team)
   var row:=HBoxContainer.new();row.add_theme_constant_override("separation",6);body.add_child(row)
-  for entry in [["friendly","Sõprus"],["neutral","Neutraalne"],["war","Sõda"]]:
+  for entry in [["friendly","Friendship"],["neutral","Neutral"],["war","War"]]:
    var button:=Button.new();button.text=entry[1];button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
    button.disabled=current==entry[0];button.pressed.connect(change_relation.bind(team,entry[0]));row.add_child(button)
  var nations:Array=preload("res://scripts/match_setup.gd").NATIONS
@@ -55,11 +55,11 @@ func rebuild(message: String="") -> void:
   body.add_child(line)
   recent+=1
   if recent>=8:break
- feedback=Label.new();feedback.text=message if not message.is_empty() else "Vali teise riigiga suhe."
+ feedback=Label.new();feedback.text=message if not message.is_empty() else "Choose a relation with another realm."
  feedback.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;body.add_child(feedback)
 func change_relation(team: int,status: String) -> void:
  var result:=Rules.change_player_relation(host.game,team,status)
- rebuild(str(result.error) if result.has("error") else "Suhe muudetud")
+ rebuild(str(result.error) if result.has("error") else "Relation changed")
 
 func player_city() -> Dictionary:
  if host.city_created and host.active_city_index>=0 and host.active_city_index<host.game.cities.size():
@@ -82,24 +82,24 @@ func add_neighbor_goal(team: int) -> void:
  var signals := Merchants.trade_signals(host.game,nearest)
  if not signals.requests.is_empty():
   var wanted: Dictionary=signals.requests[0]
-  goal.append("Vajab %s (%d)" % [good(wanted.key),wanted.amount])
+  goal.append("Needs %s (%d)" % [good(wanted.key),wanted.amount])
  if not signals.offers.is_empty():
   var offer: Dictionary=signals.offers[0]
-  goal.append("Pakub %s (%d)" % [good(offer.key),offer.amount])
+  goal.append("Offers %s (%d)" % [good(offer.key),offer.amount])
  for army: Dictionary in host.game.get("armies",[]):
   if int(army.team)!=team or not Campaign.visible_now(host.game,0,army):continue
   if not own.is_empty() and Merchants.distance(army,own)<=4 and Rules.at_war(host.game,0,team):
-   goal.append("Vaenlase vägi on sinu linna lähedal")
+   goal.append("An enemy army is near your town")
    break
  for settler: Dictionary in host.game.get("settlers",[]):
   if int(settler.team)==team and Campaign.visible_now(host.game,0,settler):
-   goal.append("Asunikud otsivad uut linnakohta")
+   goal.append("Settlers are looking for a new town site")
    break
  # Scouts can report visible construction in a town they currently see.
  if Campaign.visible_now(host.game,0,nearest):
   for site:Dictionary in Merchants.buildings(nearest):
    if site.get("virtual",false) or site.get("ready",false) or float(site.get("hp",0))<=0:continue
-   goal.append("Ehitusel · "+str(Economy.DATA.data.buildings.get(site.type,{}).get("name",site.type)))
+   goal.append("Under construction · "+str(Economy.DATA.data.buildings.get(site.type,{}).get("name",site.type)))
    break
  var notice:=Label.new()
  notice.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
@@ -109,8 +109,8 @@ func add_neighbor_goal(team: int) -> void:
  if not Rules.merchant_access(host.game,0,nearest):return
  var offer: Dictionary=signals.offers[0]
  var button:=Button.new()
- button.text="Telli %s linna %s" % [good(offer.key),own.name]
- button.tooltip_text="Praegune hind %.2f kulda ühiku eest. Hind kinnitub veose väljasaatmisel." % Merchants.import_quote(host.game,own,nearest,str(offer.key))
+ button.text="Order %s from %s" % [good(offer.key),own.name]
+ button.tooltip_text="Current price %.2f gold per unit. The price is fixed when the shipment is sent." % Merchants.import_quote(host.game,own,nearest,str(offer.key))
  button.pressed.connect(order_goods.bind(own,nearest,str(offer.key)))
  body.add_child(button)
 
@@ -119,6 +119,6 @@ func good(key: String) -> String:
 
 func order_goods(city: Dictionary,source: Dictionary,key: String) -> void:
  if Merchants.request_import(host.game,city,source,key):
-  rebuild("Tellimus lisatud. Kaupmees otsib avatud kaubateed.")
+  rebuild("Order added. A merchant is looking for an open trade route.")
  else:
-  rebuild("Tellimus ei mahu lattu või puudub kaup, kuld või kaubandusluba.")
+  rebuild("The order does not fit in storage, or the goods, gold or trade permit are missing.")

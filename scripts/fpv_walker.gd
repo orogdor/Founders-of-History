@@ -53,15 +53,15 @@ func _ready() -> void:
 	overlay=CanvasLayer.new();overlay.layer=20;add_child(overlay)
 	bar=Control.new();bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);bar.mouse_filter=Control.MOUSE_FILTER_IGNORE;bar.visible=false;overlay.add_child(bar)
 	var cross:=Label.new();cross.text="+";cross.add_theme_font_size_override("font_size",24);cross.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;cross.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;cross.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);cross.mouse_filter=Control.MOUSE_FILTER_IGNORE;bar.add_child(cross)
-	var info:=Label.new();info.text="Esimese isiku vaade · WASD liigu · hiir vaata · Shift jookse · tühik hüppa · Tab hiir · Esc välju";info.position=Vector2(20,20);info.add_theme_font_size_override("font_size",17);info.add_theme_color_override("font_color",Color.WHITE);info.add_theme_color_override("font_shadow_color",Color.BLACK);info.add_theme_constant_override("shadow_offset_x",2);info.add_theme_constant_override("shadow_offset_y",2);bar.add_child(info)
+	var info:=Label.new();info.text="First-person view · WASD move · mouse look · Shift run · Space jump · Tab mouse · Esc exit";info.position=Vector2(20,20);info.add_theme_font_size_override("font_size",17);info.add_theme_color_override("font_color",Color.WHITE);info.add_theme_color_override("font_shadow_color",Color.BLACK);info.add_theme_constant_override("shadow_offset_x",2);info.add_theme_constant_override("shadow_offset_y",2);bar.add_child(info)
 	var buttons:=HBoxContainer.new();buttons.set_anchors_preset(Control.PRESET_TOP_RIGHT);buttons.position=Vector2(-340,54);bar.add_child(buttons)
-	names_button=Button.new();names_button.text="Nimed: sees" if host.graphics_soldier_names else "Nimed: väljas"
+	names_button=Button.new();names_button.text="Names: on" if host.graphics_soldier_names else "Names: off"
 	names_button.pressed.connect(func():
 		host.game_hud.game_menu.set_graphics_value("names",not host.graphics_soldier_names)
-		names_button.text="Nimed: sees" if host.graphics_soldier_names else "Nimed: väljas")
+		names_button.text="Names: on" if host.graphics_soldier_names else "Names: off")
 	buttons.add_child(names_button)
-	var reposition:=Button.new();reposition.text="Paiguta ümber";reposition.pressed.connect(func():exit_walking();placed=false;start());buttons.add_child(reposition)
-	var leave:=Button.new();leave.text="Välju";leave.pressed.connect(exit_walking);buttons.add_child(leave)
+	var reposition:=Button.new();reposition.text="Place again";reposition.pressed.connect(func():exit_walking();placed=false;start());buttons.add_child(reposition)
+	var leave:=Button.new();leave.text="Exit";leave.pressed.connect(exit_walking);buttons.add_child(leave)
 	tower_ladder_button=Button.new()
 	tower_ladder_button.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	tower_ladder_button.offset_left=-91
@@ -72,19 +72,19 @@ func _ready() -> void:
 	tower_ladder_button.hide()
 	tower_ladder_button.pressed.connect(use_tower_ladder)
 	bar.add_child(tower_ladder_button)
-	hint=Label.new();hint.text="Klõpsa detailkaardil kohta, kuhu tegelane asetada · Esc katkestab";hint.position=Vector2(20,65);hint.visible=false;overlay.add_child(hint)
+	hint=Label.new();hint.text="Click a spot on the detail map to place the character · Esc cancels";hint.position=Vector2(20,65);hint.visible=false;overlay.add_child(hint)
 	touch_stick=Panel.new();touch_stick.size=Vector2(110,110);touch_stick.mouse_filter=Control.MOUSE_FILTER_IGNORE;touch_stick.visible=false
 	var ring:=StyleBoxFlat.new();ring.bg_color=Color(0.08,0.12,0.12,0.32);ring.border_color=Color(1,1,1,0.45);ring.set_border_width_all(2);ring.set_corner_radius_all(55);touch_stick.add_theme_stylebox_override("panel",ring);bar.add_child(touch_stick)
 	touch_knob=Panel.new();touch_knob.size=Vector2(38,38);touch_knob.position=Vector2(36,36);touch_knob.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	var knob_style:=StyleBoxFlat.new();knob_style.bg_color=Color(1,1,1,0.5);knob_style.set_corner_radius_all(19);touch_knob.add_theme_stylebox_override("panel",knob_style);touch_stick.add_child(touch_knob)
 
 func start() -> void:
-	if not host.detail_mode:host.update_status("Ava esmalt detailkaart.");return
-	if host.battle_view!=null:host.update_status("Kõndimine ei ole lahingus saadaval.");return
+	if not host.detail_mode:host.update_status("First open the detail map.");return
+	if host.battle_view!=null:host.update_status("Walking is not available during a battle.");return
 	if active:exit_walking();return
 	if placing:cancel_placing();return
 	if placed and tile==current_tile():enter();return
-	placing=true;hint.visible=true;host.update_status("Klõpsa kaardil tegelase asukoht.")
+	placing=true;hint.visible=true;host.update_status("Click the character's position on the map.")
 
 func current_tile() -> Vector2i:
 	return host.selected if host.detail_inspection else host.player
@@ -93,13 +93,13 @@ func cancel_placing() -> void:
 	placing=false;hint.visible=false
 
 func place_at(x: float,z: float) -> bool:
-	if blocked(x,z):host.update_status("Tegelast ei saa vette või hoonesse asetada.");return false
+	if blocked(x,z):host.update_status("The character cannot be placed in water or inside a building.");return false
 	pos=Vector3(x,ground_height(x,z),z);tile=current_tile();placed=true;cancel_placing();yaw=0.54;pitch=-0.08;host.zoom=45.0;enter();return true
 
 func enter() -> void:
 	if not placed:return
 	active=true;velocity=Vector3.ZERO;vertical_speed=0;airborne=false;model.visible=false;bar.visible=true
-	if names_button!=null:names_button.text="Nimed: sees" if host.graphics_soldier_names else "Nimed: väljas"
+	if names_button!=null:names_button.text="Names: on" if host.graphics_soldier_names else "Names: off"
 	saved_camera={"fov":host.camera.fov,"near":host.camera.near,"far":host.camera.far}
 	host.camera.fov=68.0;host.camera.near=0.05;host.camera.far=2400.0
 	if is_instance_valid(host.game_hud):host.game_hud.visible=false
@@ -403,7 +403,7 @@ func update(dt: float) -> void:
 	var passage:=rampart_transfer() if ladder.is_empty() else {}
 	tower_ladder_button.visible=not ladder.is_empty() or not passage.is_empty()
 	if not passage.is_empty():tower_ladder_button.text="E · "+str(passage.label)
-	elif not ladder.is_empty():tower_ladder_button.text="E · roni alla" if ladder.down else "E · roni üles"
+	elif not ladder.is_empty():tower_ladder_button.text="E · climb down" if ladder.down else "E · climb up"
 
 func apply_camera() -> void:
 	if not active:return

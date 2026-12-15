@@ -5,7 +5,7 @@ const TOWERS=["watchtower","stonetower"]
 const GATES=["woodgate","gatehouse"]
 const TYPES=WALLS+TOWERS+GATES
 const TIMBER_SMALL=3
-const ERA_NAMES=["Palktara","Pronksiaja kivikindlustus","Rooma kindlustus","Keskaegne kindlustus","Suurtükivall","Tööstusaja kaitserajatis","Moodne kaitserajatis"]
+const ERA_NAMES=["Log fence","Bronze Age stone fortification","Roman fortification","Medieval fortification","Cannon rampart","Industrial-age defence works","Modern defence works"]
 
 static func angle(b: Dictionary) -> float:
 	return float(b.get("buildingRotationV228",b.get("wallAngleV175",PI/2 if b.get("wallAxis",false) else 0)))
@@ -28,7 +28,7 @@ static func small_tower(b:Dictionary) -> bool:
 	return b.get("type","")=="watchtower" and int(b.get("woodFortTierV1757",1))==TIMBER_SMALL and b.get("houseDesignV354",{}).is_empty()
 
 static func timber_tier_label(tier:int) -> String:
-	return "Väike" if tier==TIMBER_SMALL else "Kõrge" if tier==2 else "Madal"
+	return "Small" if tier==TIMBER_SMALL else "Tall" if tier==2 else "Low"
 
 static func next_timber_tier(tier:int) -> int:
 	return 2 if tier==1 else TIMBER_SMALL if tier==2 else 1
@@ -55,14 +55,14 @@ static func floor_height(b: Dictionary,fallback:=0) -> float:
 	return [3.8,3.8,3.8,4.6,2.4,1.8,2.2][age]
 
 static func finishes(b: Dictionary,fallback:=0) -> Array:
-	if b.get("type","") in ["palisade","woodgate","watchtower"]:return ["Naturaalne puit","Tume puit","Pleekinud puit"]
+	if b.get("type","") in ["palisade","woodgate","watchtower"]:return ["Natural wood","Dark wood","Weathered wood"]
 	match era(b,fallback):
-		0,1:return ["Hele maakivi","Soe maakivi","Hall maakivi"]
-		2:return ["Lubjakivi","Liivakivi","Lubjatud kivi"]
-		3:return ["Hall kivimüür","Liivakivi","Lubjatud kivi"]
-		4:return ["Kivist vallikülg","Hele vallikülg","Tellistest vallikülg"]
-		5:return ["Betoon ja muld","Kivikattega vall","Hele betoon"]
-		_:return ["Hall betoon","Liivakarva betoon","Hele betoon"]
+		0,1:return ["Light fieldstone","Warm fieldstone","Grey fieldstone"]
+		2:return ["Limestone","Sandstone","Limewashed stone"]
+		3:return ["Grey stone wall","Sandstone","Limewashed stone"]
+		4:return ["Stone rampart face","Light rampart face","Brick rampart face"]
+		5:return ["Concrete and earth","Stone-faced rampart","Light concrete"]
+		_:return ["Grey concrete","Sand-coloured concrete","Light concrete"]
 
 static func local_point(at: Vector2,b: Dictionary) -> Vector2:
 	var delta:=at-Vector2(float(b.x),float(b.z));var a:=angle(b)

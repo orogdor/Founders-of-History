@@ -3,14 +3,14 @@ extends RefCounted
 const Contact=preload("res://scripts/battle_contact.gd")
 const ECON=preload("res://data/economy.json")
 const FORMATIONS={
- "line":{"name":"Tavarivi","speed":1.0,"columns":4,"width":1.05,"depth":1.05,"formTime":0.0,"turn":1.5},
- "hold":{"name":"Hoia positsiooni","speed":0.8,"columns":4,"width":1.05,"depth":1.05,"formTime":2.0,"turn":0.9,"hold":true},
- "shield_wall":{"name":"Kilbivall","bronzeName":"Kilbirivi","speed":0.48,"columns":6,"width":0.76,"depth":0.95,"formTime":4.0,"turn":0.45,"defensive":true},
- "spear_wall":{"name":"Odade vastuvõtt","speed":0.35,"columns":4,"width":0.9,"depth":1.0,"formTime":4.0,"turn":0.35,"hold":true,"defensive":true},
- "loose":{"name":"Hajurivi","speed":1.0,"columns":4,"width":1.6,"depth":1.6,"formTime":3.0,"turn":1.5},
- "skirmish":{"name":"Lase ja eemaldu","speed":1.0,"columns":4,"width":1.6,"depth":1.6,"formTime":3.0,"turn":1.7},
- "volley":{"name":"Kogupauk","speed":0.75,"columns":6,"width":1.0,"depth":1.1,"formTime":4.0,"turn":0.8},
- "charge":{"name":"Koondunud ratsarünnak","speed":1.15,"columns":4,"width":4.1,"depth":4.1,"formTime":4.0,"turn":0.7}}
+ "line":{"name":"Line","speed":1.0,"columns":4,"width":1.05,"depth":1.05,"formTime":0.0,"turn":1.5},
+ "hold":{"name":"Hold position","speed":0.8,"columns":4,"width":1.05,"depth":1.05,"formTime":2.0,"turn":0.9,"hold":true},
+ "shield_wall":{"name":"Shield wall","bronzeName":"Shield line","speed":0.48,"columns":6,"width":0.76,"depth":0.95,"formTime":4.0,"turn":0.45,"defensive":true},
+ "spear_wall":{"name":"Brace spears","speed":0.35,"columns":4,"width":0.9,"depth":1.0,"formTime":4.0,"turn":0.35,"hold":true,"defensive":true},
+ "loose":{"name":"Loose order","speed":1.0,"columns":4,"width":1.6,"depth":1.6,"formTime":3.0,"turn":1.5},
+ "skirmish":{"name":"Shoot and fall back","speed":1.0,"columns":4,"width":1.6,"depth":1.6,"formTime":3.0,"turn":1.7},
+ "volley":{"name":"Volley","speed":0.75,"columns":6,"width":1.0,"depth":1.1,"formTime":4.0,"turn":0.8},
+ "charge":{"name":"Massed cavalry charge","speed":1.15,"columns":4,"width":4.1,"depth":4.1,"formTime":4.0,"turn":0.7}}
 const SHIELDS=["bronze_spearman","infantry","man_at_arms"]
 const SPEARS=["spearman","bronze_spearman","halberdier","pikeman"]
 const LIGHT=["slinger","archer","bronze_archer","iron_archer","javelinman"]

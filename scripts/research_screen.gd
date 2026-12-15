@@ -150,6 +150,8 @@ func _ready()->void:
 		b.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		queue_buttons.append(b)
 	button("pause","",toggle_research)
+	button("auto","",toggle_auto)
+	elements.auto.tooltip_text=tr("When the queue is empty, continue with the recommended topic")
 	button("close","×",close_screen).add_theme_font_size_override("font_size",21)
 	elements.close.tooltip_text=tr("Close technology tree")
 	tabs.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
@@ -264,6 +266,9 @@ func layout()->void:
 	elements.meter.visible=not compact and usable() and host.game.research[0].active!=null
 	for i in 5:place(queue_buttons[i],qx+i*(q+5.),qy,q,q)
 	place(elements.pause,qx+5*(q+5),qy,80,q)
+	var auto_x:=qx+5*(q+5)+85
+	elements.auto.visible=auto_x+92<=right-q-6
+	if elements.auto.visible:place(elements.auto,auto_x,qy,92,q)
 	place(elements.close,right-q,top,q,q)
 	var ty:=qy+q+(4 if compact else 13)
 	var th:=32. if compact else 38.
@@ -444,7 +449,7 @@ func zoom(delta:float)->void:
 
 
 func stamp(r:Dictionary)->String:
-	return str([r.known,r.active,r.queue,r.paused,host.city_created,host.game.ages[0],host.game.get("tempo","normal"),TranslationServer.get_locale()])
+	return str([r.known,r.active,r.queue,r.paused,r.get("autoContinue",true),host.city_created,host.game.ages[0],host.game.get("tempo","normal"),TranslationServer.get_locale()])
 
 func refresh()->void:
 	if not visible or not usable():return
@@ -500,6 +505,7 @@ func refresh()->void:
 		if id in r.known:done+=1
 	elements.count.text=tr("%d/%d done  ·  Zoom %d%%")%[done,ids.size(),roundi(zoom_level*100)]
 	elements.pause.text=tr("Resume") if r.paused else tr("Pause")
+	elements.auto.text=tr("Auto: on") if r.get("autoContinue",true) else tr("Auto: off")
 	elements.pause.disabled=r.active==null and r.queue.is_empty() and not r.paused
 	var jobs:Array=[r.active]+r.queue
 	for i in 5:
@@ -971,6 +977,12 @@ func queue_slot_pressed(index:int)->void:
 	Research.prune_queue(r)
 	notice=tr("Removed %d queued topics.")%(before-r.queue.size())
 	notify_host()
+
+func toggle_auto()->void:
+	if not host.city_created:return
+	var r:Dictionary=host.game.research[0]
+	r.autoContinue=not r.get("autoContinue",true)
+	refresh()
 
 func toggle_research()->void:
 	if not host.city_created:return

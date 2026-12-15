@@ -5,7 +5,7 @@ const Geography=preload("res://scripts/world_geography.gd")
 const Nav=preload("res://scripts/local_navigation.gd")
 const Campaign=preload("res://scripts/campaign_state.gd")
 const RANGES:=[1,2,4,7,11,17,28]
-const ERA_TEXT:=["Rannalt püük","Madalas rannikumeres püük","Paadiga rannikumere püük","Kaugem avamerepüük","Suuremad kalapaadid","Mootoriga kalalaevad","Kauged püügiretked"]
+const ERA_TEXT:=["Fishing from the beach","Fishing in shallow coastal water","Fishing in coastal waters by boat","Farther open-sea fishing","Larger fishing boats","Motorised fishing boats","Distant fishing voyages"]
 const OFFSETS:=[Vector2i(1,0),Vector2i(-1,0),Vector2i(0,1),Vector2i(0,-1),Vector2i(1,1),Vector2i(1,-1),Vector2i(-1,1),Vector2i(-1,-1)]
 
 static func cell_at(cells: Array,c: int,r: int) -> Variant:
@@ -123,7 +123,7 @@ static func harvest(cells: Array,state: Dictionary,city: Dictionary,b: Dictionar
 	var age: int=state.ages[b.team]
 	if worker.phase=="seek":
 		var sites:=banks(cells,state,city,age)
-		if sites.is_empty():b.status="Ligipääsetavaid kalu pole";worker.retry=3;return 0.0
+		if sites.is_empty():b.status="No reachable fish";worker.retry=3;return 0.0
 		var reach: int=RANGES[clampi(age,0,6)]
 		var outer: Array=[]
 		if age>0:
@@ -137,20 +137,20 @@ static func harvest(cells: Array,state: Dictionary,city: Dictionary,b: Dictionar
 		worker.tripTotal=worker.trip;worker.work=0.0;worker.phase="out";worker.moving=true
 		if age>=1 and state.has("explored"):Campaign.reveal(state,b.team,int(worker.catchTile.c),int(worker.catchTile.r),1)
 	if worker.phase=="out":
-		b.status="Läheb rannale" if age==0 else "Sõidab püügialale"
+		b.status="Going to the beach" if age==0 else "Sailing to the fishing ground"
 		worker.moving=true;worker.trip-=dt
 		if worker.trip<=0:worker.phase="work"
 		return 0.0
 	if worker.phase=="work":
 		var target: Variant=cell_at(cells,int(worker.catchTile.c),int(worker.catchTile.r))
 		if target==null or not target.deposits.get("fish",false) or stock(state,target)<=0:worker.phase="seek";return 0.0
-		worker.working=true;worker.action="fishing";b.status="Püüab kaldalt" if age==0 else ERA_TEXT[clampi(age,0,6)];worker.work+=dt*work_rate/4.5
+		worker.working=true;worker.action="fishing";b.status="Fishing from the bank" if age==0 else ERA_TEXT[clampi(age,0,6)];worker.work+=dt*work_rate/4.5
 		if worker.work>=definition.cycle:
 			worker.carried=take_catch(state,target,float(definition.rate)*catch_factor(age,target)*(1+mini(7,int(target.fishDepth)-1)*0.3))
 			worker.trip=worker.tripTotal;worker.phase="return";worker.work=0.0
 		return 0.0
 	if worker.phase=="return":
-		b.status="Toob kalasaaki";worker.moving=worker.trip>0;worker.trip-=dt
+		b.status="Bringing in the catch";worker.moving=worker.trip>0;worker.trip-=dt
 		if worker.trip<=0:
 			var result: float=worker.get("carried",0);worker.carried=0.0;worker.phase="seek";return result
 	return 0.0

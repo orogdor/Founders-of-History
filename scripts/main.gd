@@ -945,7 +945,7 @@ func refresh_city_options() -> void:
 	city_select_stamp=stamp;city_select.clear()
 	for city in game.cities:
 		if int(city.team)!=0:continue
-		city_select.add_item(str(city.get("name","Linn")))
+		city_select.add_item(str(city.get("name","Town")))
 		city_select.set_item_metadata(city_select.item_count-1,int(city.id))
 		if int(city.id)==int(game.cities[active_city_index].id):city_select.select(city_select.item_count-1)
 
@@ -963,9 +963,9 @@ func switch_city(index: int) -> void:
 	var city: Dictionary=game.cities[active_city_index]
 	player=Vector2i(int(city.c),int(city.r));camera_target=cell_position(player);world_camera_target=camera_target
 	selected_building_index=-1;army_command_mode=false
-	prepare_city_navigation(city);detail_button.text="Ava linna detailkaart"
+	prepare_city_navigation(city);detail_button.text="Open the town's detail map"
 	update_camera();update_marker();update_resources_status();refresh_research_options();refresh_city_options();refresh_settler_options()
-	update_status("Valitud linn: "+str(city.name))
+	update_status("Selected town: "+str(city.name))
 
 func refresh_settler_options() -> void:
 	if settler_select==null:return
@@ -981,7 +981,7 @@ func refresh_settler_options() -> void:
 	settler_choose_button.disabled=ids.is_empty()
 	if ids.is_empty():
 		if settler_select_stamp!="none":
-			settler_select.clear();settler_select.add_item("Asunik puudub");settler_select.set_item_metadata(0,-1);settler_select_stamp="none"
+			settler_select.clear();settler_select.add_item("No settler");settler_select.set_item_metadata(0,-1);settler_select_stamp="none"
 		return
 	if stamp==settler_select_stamp and settler_select.item_count>0:
 		for i in settler_select.item_count:
@@ -990,14 +990,14 @@ func refresh_settler_options() -> void:
 	settler_select_stamp=stamp;settler_select.clear()
 	for candidate in game.settlers:
 		if int(candidate.team)!=0:continue
-		settler_select.add_item("Asunik %d" % (int(candidate.id)+1))
+		settler_select.add_item("Settler %d" % (int(candidate.id)+1))
 		settler_select.set_item_metadata(settler_select.item_count-1,int(candidate.id))
 		if int(candidate.id)==selected_id:settler_select.select(settler_select.item_count-1)
 
 func recruitment_reason() -> String:
-	if not city_created or active_city_index<0 or active_city_index>=game.cities.size():return "Vali oma linn."
+	if not city_created or active_city_index<0 or active_city_index>=game.cities.size():return "Choose your town."
 	var city:Dictionary=game.cities[active_city_index]
-	if int(city.team)!=0:return "Vali oma linn."
+	if int(city.team)!=0:return "Choose your town."
 	return Settlement.recruit_error(game,city)
 
 func recruit_new_settler() -> bool:
@@ -1018,23 +1018,23 @@ func select_player_settler() -> void:
 	if city_created:
 		select_owned_settler()
 		return
-	if settler.is_empty():update_status("Oma asunik puudub.");return
+	if settler.is_empty():update_status("You have no settler.");return
 	selected_entity="settler";army_command_mode=false
 	if detail_mode:toggle_detail()
 	player=Vector2i(int(settler.c),int(settler.r));focus_selected_entity()
-	update_status("Asunik valitud.")
+	update_status("Settler selected.")
 func select_owned_settler() -> void:
-	if not city_created or settler_select.selected<0:update_status("Oma asunik puudub.");return
+	if not city_created or settler_select.selected<0:update_status("You have no settler.");return
 	var id:=int(settler_select.get_item_metadata(settler_select.selected));var selected: Variant=null
 	for candidate in game.settlers:
 		if int(candidate.id)==id and int(candidate.team)==0:selected=candidate;break
-	if selected==null:update_status("Oma asunik puudub.");return
+	if selected==null:update_status("You have no settler.");return
 	if detail_mode:toggle_detail()
 	settler=selected;settler_mode=true;selected_entity="settler";army_command_mode=false;local_nav=null
 	player=Vector2i(int(settler.c),int(settler.r));camera_target=cell_position(player);world_camera_target=camera_target
-	army_row.visible=false;detail_button.text="Ava asuniku detailkaart"
+	army_row.visible=false;detail_button.text="Open the settler's detail map"
 	refresh_city_options();refresh_settler_options();update_camera();update_marker()
-	update_status("Asunik valitud. Liigu vabale maale ja vajuta „Vali linnakoht“. Rohelised numbrid tähistavad soovitatud ruute.")
+	update_status("Settler selected. Move to free land and press “Choose town site”. Green numbers mark recommended tiles.")
 
 func army_has_units(army: Dictionary) -> bool:
 	for unit in game.get("units",[]):
@@ -1044,12 +1044,12 @@ func army_has_units(army: Dictionary) -> bool:
 func toggle_auto_explore() -> void:
 	var army: Variant=selected_army()
 	if army==null or not Discoveries.army_has_scout(game,army):
-		update_status("Automaatne avastamine vajab avastajat.")
+		update_status("Automatic exploration needs an explorer.")
 		return
 	army.autoExplore=not bool(army.get("autoExplore",false))
 	army.path=[];army.travelClock=0.0;army.travelDuration=0.0;army.waitingForShip=false
 	selected_entity="army";army_command_mode=false
-	update_status("Avastaja uurib nüüd iseseisvalt tundmatut maad ja leiukohti." if army.autoExplore else "Automaatne avastamine peatatud.")
+	update_status("The explorer now surveys unknown land and find sites on its own." if army.autoExplore else "Automatic exploration stopped.")
 
 func tick_auto_explore(delta: float) -> void:
 	game.autoExploreClock=float(game.get("autoExploreClock",0))+delta
@@ -1063,7 +1063,7 @@ func tick_auto_explore(delta: float) -> void:
 		if path is Array and not path.is_empty():army.path=path;army.stance="move";army.waitingForShip=false
 		elif not army.get("waitingForShip",false):
 			army.waitingForShip=true;army.waitingStamp=stamp
-			update_status("Avastaja ootab sadamat ja transpordilaeva, et meretaguseid maid uurida.")
+			update_status("The explorer is waiting for a harbour and a transport ship to explore lands overseas.")
 		else:army.waitingStamp=stamp
 	for ship in game.get("ships",[]):
 		if int(ship.team)==0 and ship.kind=="transport" and float(ship.hp)>0:
@@ -1124,7 +1124,7 @@ func tick_living_map() -> void:
 		refresh_ford_route(entity)
 	for shipment: Dictionary in game.get("shipments",[]):
 		if shipment.get("mode")=="road":refresh_ford_route(shipment)
-	var message: String="Kevadine suurvesi sulges koolmekohad. Sillad ja muud teed on avatud." if flooded else "Suurvesi taandus. Koolmekohad on taas avatud."
+	var message: String="The spring high water closed the fords. Bridges and other roads are open." if flooded else "The high water has receded. The fords are open again."
 	refresh_after_bridge(message,false)
 
 func refresh_ford_route(entity: Dictionary,check_next:=false) -> bool:
@@ -1150,7 +1150,7 @@ func refresh_ford_route(entity: Dictionary,check_next:=false) -> bool:
 			for step: Vector2i in route:entity.path.append({"c":step.x,"r":step.y})
 			entity.travelClock=0.0;entity.travelDuration=0.0
 			return true
-		if int(entity.team)==0 and check_next:update_status("Koolmekoht on suurvee all. Liikuja ootab vee alanemist või silla valmimist.")
+		if int(entity.team)==0 and check_next:update_status("The ford is under high water. The traveller waits for the water to fall or for a bridge to be finished.")
 	return not check_next
 
 func refresh_observed_village() -> void:
@@ -1162,18 +1162,18 @@ func refresh_observed_village() -> void:
 
 func movement_route_error(tile: Vector2i) -> String:
 	var cell: Dictionary=grid[tile.y*Grid.COLS+tile.x]
-	return ford_description(tile) if cell.get("floodedFord",false) and not cell.get("bridge",false) else "Sinna ei leitud maismaateed."
+	return ford_description(tile) if cell.get("floodedFord",false) and not cell.get("bridge",false) else "No land route was found to there."
 
 func ford_description(tile: Vector2i) -> String:
 	var cell: Dictionary=grid[tile.y*Grid.COLS+tile.x]
 	if not cell.get("ford",false):return ""
-	if cell.get("bridge",false):return "Sild · läbitav ka suurvee ajal."
-	var title: String="Koolmekoht suletud · kevadine suurvesi." if cell.get("floodedFord",false) else "Koolmekoht avatud · kevadise suurveega sulgub."
+	if cell.get("bridge",false):return "Bridge · passable even at high water."
+	var title: String="Ford closed · spring high water." if cell.get("floodedFord",false) else "Ford open · closes with the spring high water."
 	var key: String="%s:%s" % [tile,game.get("crossingRevision",0)]
 	if not ford_detour_cache.has(key):ford_detour_cache[key]=Geography.ford_detour(grid,tile)
 	var saving:=int(ford_detour_cache[key])
-	if saving<0:return title+" Sild avaks ühenduse kallaste vahel."
-	if saving>0:return title+" Sild säästaks suurveega umbes %d ruutu." % saving
+	if saving<0:return title+" A bridge would connect the two banks."
+	if saving>0:return title+" A bridge would save about %d tiles at high water." % saving
 	return title
 
 func army_can_traverse(p: Dictionary) -> bool:
@@ -1190,7 +1190,7 @@ func refresh_army_options() -> void:
 		var count:=0
 		for unit in game.units:
 			if int(unit.team)==0 and int(unit.get("armyId",0))==int(army.get("id",0)) and float(unit.get("hp",0))>0 and not ArmyExperience.is_garrisoned(unit):count+=1
-		army_select.add_item("Vägi %d · %d üksust" % [int(army.get("id",0))+1,count])
+		army_select.add_item("Army %d · %d units" % [int(army.get("id",0))+1,count])
 		army_select.set_item_metadata(army_select.item_count-1,i)
 		if i==selected_index:army_select.select(army_select.item_count-1)
 
@@ -1201,13 +1201,13 @@ func selected_army() -> Variant:
 
 func begin_army_order() -> void:
 	if detail_mode or settler_mode:
-		update_status("Väe sihtkoha valimiseks ava linn ja maailmakaart.")
+		update_status("To choose the army's destination, open the town and the world map.")
 		return
 	var army: Variant=selected_army()
-	if army==null:update_status("Vali esmalt oma vägi.");return
-	if army.get("embarked")!=null:update_status("Maabu esmalt laevalt.");return
+	if army==null:update_status("First choose your army.");return
+	if army.get("embarked")!=null:update_status("First land from the ship.");return
 	selected_entity="army";army_command_mode=true
-	update_status("Vali maailmakaardil väe sihtkoht.")
+	update_status("Choose the army's destination on the world map.")
 
 func order_army(destination: Vector2i) -> void:
 	var army: Variant=selected_army()
@@ -1225,7 +1225,7 @@ func order_army(destination: Vector2i) -> void:
 		for cell in path:group.path.append({"c":cell.x,"r":cell.y})
 		group.stance="move";group.autoExplore=false;count+=1
 	army_command_mode=false
-	update_status(movement_route_error(destination) if count==0 else "Liikumiskäsk · %d väge" % count+(" · %d teeta" % blocked if blocked else ""))
+	update_status(movement_route_error(destination) if count==0 else "Move order · %d armies" % count+(" · %d without a road" % blocked if blocked else ""))
 
 func selected_ship() -> Variant:
 	for ship in game.get("ships",[]):
@@ -1242,19 +1242,19 @@ func select_ship_by_id(id: int) -> void:
 	selected_ship_id=id
 	if selected_ship()==null:return
 	selected_entity="ship";ship_command_mode=false;army_command_mode=false;settler_command_mode=false
-	focus_selected_entity();update_status("Valitud "+str(Naval.SHIPS.data[selected_ship().kind].name)+".")
+	focus_selected_entity();update_status("Selected "+str(Naval.SHIPS.data[selected_ship().kind].name)+".")
 
 func begin_ship_order() -> void:
-	if selected_ship()==null:update_status("Vali laev.");return
+	if selected_ship()==null:update_status("Choose a ship.");return
 	if detail_mode:toggle_detail()
 	ship_command_mode=true;army_command_mode=false;settler_command_mode=false
-	update_status("Vali püügiks kalaga mereruut. Paat toob saagi kodusadamasse." if selected_ship().kind=="fishing_boat" else "Vali mereruut või maabumiseks kõrvalolev maismaa.")
+	update_status("Choose a sea tile with fish for fishing. The boat brings the catch to its home harbour." if selected_ship().kind=="fishing_boat" else "Choose a sea tile, or neighbouring land to land on.")
 
 func stop_selected_ship() -> void:
 	if detail_inspection:return
 	var ship: Variant=selected_ship()
 	if ship==null:return
-	ship.path=[];ship.erase("fishingTrip");ship_command_mode=false;update_status("Laev peatub.")
+	ship.path=[];ship.erase("fishingTrip");ship_command_mode=false;update_status("The ship stops.")
 
 func embark_ship(kind: String) -> void:
 	var ship: Variant=selected_ship()
@@ -1265,7 +1265,7 @@ func embark_ship(kind: String) -> void:
 		var army: Variant=selected_army()
 		error=Naval.embark_army(game,ship,int(army.get("id",0)) if army!=null else 0,grid)
 	update_marker();update_army_markers();update_other_settler_markers()
-	update_status(error if not error.is_empty() else "Reisija on laeval.")
+	update_status(error if not error.is_empty() else "The passenger is on board.")
 
 func order_ship(destination: Vector2i) -> void:
 	var ship: Variant=selected_ship()
@@ -1274,7 +1274,7 @@ func order_ship(destination: Vector2i) -> void:
 	if cell.land and ship.kind=="fishing_boat":
 		var error:=Naval.return_fishing_boat(game,ship,destination,grid,ensure_sea_distances())
 		if error.is_empty():ship_command_mode=false
-		update_status(error if not error.is_empty() else "Kalapaat naaseb sadamasse.");return
+		update_status(error if not error.is_empty() else "The fishing boat is returning to harbour.");return
 	if cell.land:
 		var cargo: Variant=ship.get("cargo")
 		var reveal=func(team,p,radius):Campaign.reveal(game,int(team),int(p.c),int(p.r),int(radius))
@@ -1283,15 +1283,15 @@ func order_ship(destination: Vector2i) -> void:
 		var error: String=Naval.disembark_army(game,ship,target,grid,passable,reveal) if cargo is Dictionary and cargo.get("kind")=="army" else Naval.disembark_settler(game,ship,target,grid,passable,reveal)
 		if not error.is_empty():update_status(error);return
 		if cargo is Dictionary and cargo.get("kind")=="settler" and int(cargo.id)==int(settler.get("id",-1)) and (settler_mode or not city_created):player=destination
-		ship_command_mode=false;refresh_fog();refresh_army_options();refresh_settler_options();update_marker();update_status("Reisija maabus.");return
+		ship_command_mode=false;refresh_fog();refresh_army_options();refresh_settler_options();update_marker();update_status("The passenger landed.");return
 	var path: Variant=Naval.sea_path(grid,ensure_sea_distances(),game.research[int(ship.team)].known,Vector2i(int(ship.c),int(ship.r)),destination)
-	if path==null:update_status("Seda mereteed ei saa veel läbida. Varased laevad peavad hoiduma ranniku lähedale.");return
+	if path==null:update_status("This sea route cannot be crossed yet. Early ships must keep close to the coast.");return
 	ship.path=path;ship_command_mode=false
 	if ship.kind=="fishing_boat" and cell.get("deposits",{}).get("fish",false):
 		ship.fishingTrip={"c":destination.x,"r":destination.y,"returning":false,"work":0.0}
-		update_status("Püügireis algas. Paat toob saagi linna ja sõidab tagasi.")
+		update_status("The fishing trip has started. The boat brings the catch to town and sails back.")
 	else:
-		ship.erase("fishingTrip");update_status("Laev sai liikumiskäsu.")
+		ship.erase("fishingTrip");update_status("The ship received a move order.")
 
 func selected_merchant() -> Variant:
 	for cargo in game.get("shipments",[]):
@@ -1304,13 +1304,13 @@ func select_merchant_at(tile: Vector2i) -> bool:
 			selected_merchant_id=int(cargo.id);selected_entity="merchant";army_command_mode=false;settler_command_mode=false
 			var goods:=PackedStringArray()
 			for key in cargo.goods:goods.append("%s %.1f" % [Economy.DATA.data.resource_names.get(key,key),float(cargo.goods[key])])
-			var description:=str(cargo.get("status","Teel"))
+			var description:=str(cargo.get("status","On the way"))
 			if cargo.get("merchantV87",false):
 				var rest:=float(cargo.get("restLeft",0))
-				if rest>0:description+=" · jätkab %.1f mänguminuti pärast" % (rest/60.)
+				if rest>0:description+=" · continues in %.1f game minutes" % (rest/60.)
 				else:
 					var limit:=WorldMerchants.SEA_SHIFT if cargo.get("mode","road")=="sea" else WorldMerchants.ROAD_SHIFT
-					description+=" · jõuvaru %d ruutu" % maxi(0,limit-int(cargo.get("shiftSteps",0)))
+					description+=" · strength %d tiles" % maxi(0,limit-int(cargo.get("shiftSteps",0)))
 			update_status(description+" · "+", ".join(goods));return true
 	return false
 
@@ -1320,7 +1320,7 @@ func select_landmark_at(tile: Vector2i) -> bool:
 		if int(landmark.c)!=tile.x or int(landmark.r)!=tile.y:continue
 		if landmark.kind=="village" and Discoveries.village_type(landmark)=="traders":
 			game_hud.dock_menu.open_village(str(landmark.id))
-		elif landmark.kind=="village":update_status("Röövlite küla.")
+		elif landmark.kind=="village":update_status("Bandit village.")
 		else:game_hud.dock_menu.open_ruins(str(landmark.id))
 		return true
 	return false
@@ -1341,7 +1341,7 @@ func select_army_for_ui(index: int) -> void:
 	if settler_mode:switch_city(city_select.selected)
 	selected_entity="army";army_command_mode=false
 	focus_selected_entity()
-	update_status("Vägi valitud.")
+	update_status("Army selected.")
 
 func focus_selected_entity() -> void:
 	if detail_mode:
@@ -1372,18 +1372,18 @@ func focus_selected_entity() -> void:
 func begin_settler_order() -> void:
 	if detail_inspection or (city_created and not settler_mode):return
 	selected_entity="settler";settler_command_mode=true;army_command_mode=false
-	update_status("Vali asuniku liikumise sihtkoht.")
+	update_status("Choose the settler's destination.")
 
 func stop_selected_settler() -> void:
 	if detail_inspection or (city_created and not settler_mode):return
 	settler.path=[];settler.localTarget=null;settler.travelClock=0.0;settler.travelDuration=0.0;settler_command_mode=false
-	update_status("Asunik peatub.")
+	update_status("The settler stops.")
 func stop_selected_army() -> void:
 	if detail_inspection:return
 	var army: Variant=selected_army()
 	if army==null:return
 	army.path=[];army.autoExplore=false;army_command_mode=false
-	update_status("Vägi peatub.")
+	update_status("The army stops.")
 
 func update_other_settler_markers() -> void:
 	if other_settler_root==null:return
@@ -1520,8 +1520,8 @@ func update_landmark_markers() -> void:
 		var label: Label3D=icon.get_node_or_null("LandmarkName")
 		if label!=null and Discoveries.village_type(landmark)=="traders":
 			var profile: String=landmark.get("villageEconomy",{}).get("profile","")
-			label.text=str(Discoveries.VILLAGE_PROFILES.get(profile,{}).get("name","Kaupmeeste küla"))
-		elif label!=null and landmark.get("ruinResolution")=="preserved":label.text="Säilitatud varemed"
+			label.text=str(Discoveries.VILLAGE_PROFILES.get(profile,{}).get("name","Merchant village"))
+		elif label!=null and landmark.get("ruinResolution")=="preserved":label.text="Preserved ruins"
 		icon.position=position+Vector3(0,world_marker_height(position),0)
 		icon.scale=Vector3.ONE*(0.76 if landmark.get("ruinResolution")!="preserved" and landmark.get("claimedBy")!=null else 1.0)
 	for key in landmark_markers.keys():
@@ -1748,7 +1748,7 @@ func focus_hero_commission(c: int,r: int) -> void:
 	if c<0 or c>=Grid.COLS or r<0 or r>=Grid.ROWS or battle_view!=null:return
 	var key:="%d:%d"%[c,r]
 	if not reveal_all and not game.explored[0].has(key):
-		update_status("See koht pole veel sinu kaardil avastatud.",false);return
+		update_status("This place has not been discovered on your map yet.",false);return
 	if detail_mode:toggle_detail()
 	selected=Vector2i(c,r)
 	camera_target=cell_position(selected)+Vector3(1.,0.,1.)
@@ -1904,7 +1904,7 @@ func build_ui() -> void:
 	title.add_theme_font_size_override("font_size", 20)
 	box.add_child(title)
 	var hint := Label.new()
-	hint.text = "Rullik: suum · parem hiir: liiguta · vasak: vali"
+	hint.text = "Wheel: zoom · right mouse: move · left: select"
 	box.add_child(hint)
 	status = Label.new()
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1914,41 +1914,41 @@ func build_ui() -> void:
 	box.add_child(seed_row)
 	seed_input = LineEdit.new()
 	seed_input.text = ""
-	seed_input.placeholder_text = "Maailma seeme"
+	seed_input.placeholder_text = "World seed"
 	seed_input.custom_minimum_size.x = 220
 	seed_row.add_child(seed_input)
 	generate_button = Button.new()
-	generate_button.text = "Loo uus maailm"
+	generate_button.text = "Create a new world"
 	generate_button.pressed.connect(start_generation)
 	seed_row.add_child(generate_button)
 	var tempo_row:=HBoxContainer.new()
 	box.add_child(tempo_row)
 	var tempo_label:=Label.new()
-	tempo_label.text="Uue maailma tempo: "
+	tempo_label.text="Pace of the new world: "
 	tempo_row.add_child(tempo_label)
 	tempo_select=OptionButton.new()
-	for item in [["Kiire","fast"],["Tavaline","normal"],["Eepiline","epic"]]:
+	for item in [["Fast","fast"],["Normal","normal"],["Epic","epic"]]:
 		tempo_select.add_item(item[0])
 		tempo_select.set_item_metadata(tempo_select.item_count-1,item[1])
 	tempo_select.select(1)
 	tempo_row.add_child(tempo_select)
 	detail_button = Button.new()
-	detail_button.text = "Ava asuniku detailkaart"
+	detail_button.text = "Open the settler's detail map"
 	detail_button.pressed.connect(toggle_detail)
 	box.add_child(detail_button)
 	found_button = Button.new()
-	found_button.text = "Vali linnakoht"
+	found_button.text = "Choose town site"
 	found_button.visible = false
 	found_button.pressed.connect(select_city_site)
 	box.add_child(found_button)
 	var world_actions:=HBoxContainer.new()
 	box.add_child(world_actions)
 	fog_button = Button.new()
-	fog_button.text = "Peida avastamata ala" if reveal_all else "Näita kogu kaarti"
+	fog_button.text = "Hide unexplored areas" if reveal_all else "Show the whole map"
 	fog_button.pressed.connect(toggle_fog)
 	world_actions.add_child(fog_button)
 	simulation_pause_button=Button.new()
-	simulation_pause_button.text="Peata mäng"
+	simulation_pause_button.text="Pause the game"
 	simulation_pause_button.pressed.connect(toggle_simulation_pause)
 	world_actions.add_child(simulation_pause_button)
 	research_row = VBoxContainer.new()
@@ -1960,29 +1960,29 @@ func build_ui() -> void:
 	research_select.custom_minimum_size.x = 220
 	research_primary.add_child(research_select)
 	var research_button := Button.new()
-	research_button.text = "Alusta uurimist"
+	research_button.text = "Start research"
 	research_button.pressed.connect(begin_research)
 	research_primary.add_child(research_button)
 	var research_actions:=HBoxContainer.new()
 	research_row.add_child(research_actions)
 	var queue_button := Button.new()
-	queue_button.text = "Lisa järjekorda"
+	queue_button.text = "Add to queue"
 	queue_button.pressed.connect(queue_selected_research)
 	research_actions.add_child(queue_button)
 	var pause_research_button := Button.new()
-	pause_research_button.text = "Peata / jätka"
+	pause_research_button.text = "Pause / resume"
 	pause_research_button.pressed.connect(toggle_research_pause)
 	research_actions.add_child(pause_research_button)
 	var labor_button:=Button.new()
-	labor_button.text="Korjajad"
+	labor_button.text="Gatherers"
 	labor_button.pressed.connect(show_basic_labor)
 	research_actions.add_child(labor_button)
 	var military_button:=Button.new()
-	military_button.text="Värbamine"
+	military_button.text="Recruitment"
 	military_button.pressed.connect(show_training)
 	research_actions.add_child(military_button)
 	training_dialog=AcceptDialog.new()
-	training_dialog.title="Üksuste väljaõpe"
+	training_dialog.title="Unit training"
 	add_child(training_dialog);style_game_dialog(training_dialog)
 	var training_box:=VBoxContainer.new()
 	training_box.custom_minimum_size=Vector2(390,0)
@@ -2017,24 +2017,24 @@ func build_ui() -> void:
 	unit_select.item_selected.connect(func(_index):refresh_recruitment_info())
 	grade_select.item_selected.connect(func(_index):refresh_recruitment_info())
 	var recruit_button:=Button.new()
-	recruit_button.text="Lisa väljaõppesse"
+	recruit_button.text="Add to training"
 	ActionArt.decorate(recruit_button,"army",25)
 	recruit_button.pressed.connect(queue_selected_unit)
 	training_box.add_child(recruit_button)
 	retrain_select=OptionButton.new();retrain_select.size_flags_horizontal=Control.SIZE_EXPAND_FILL;training_box.add_child(retrain_select)
-	var retrain_button:=Button.new();retrain_button.text="Õpeta valitud üksus ümber";ActionArt.decorate(retrain_button,"guard",24);retrain_button.pressed.connect(retrain_selected_unit);training_box.add_child(retrain_button)
+	var retrain_button:=Button.new();retrain_button.text="Retrain the selected unit";ActionArt.decorate(retrain_button,"guard",24);retrain_button.pressed.connect(retrain_selected_unit);training_box.add_child(retrain_button)
 	training_status=Label.new()
 	training_status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	training_box.add_child(training_status)
 	labor_dialog=AcceptDialog.new()
-	labor_dialog.title="Linna tööjõud"
+	labor_dialog.title="Town labour"
 	add_child(labor_dialog);style_game_dialog(labor_dialog)
 	labor_scroll=ScrollContainer.new();labor_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	labor_scroll.custom_minimum_size=Vector2(390,330);labor_dialog.add_child(labor_scroll)
 	var labor_box:=VBoxContainer.new();labor_box.size_flags_horizontal=Control.SIZE_EXPAND_FILL;labor_box.add_theme_constant_override("separation",8);labor_scroll.add_child(labor_box)
 	var labor_bold:=SystemFont.new();labor_bold.font_names=PackedStringArray(["Georgia","Times New Roman","serif"]);labor_bold.font_weight=700
 	var summary_grid:=GridContainer.new();summary_grid.columns=3;summary_grid.add_theme_constant_override("h_separation",6);summary_grid.add_theme_constant_override("v_separation",6);labor_box.add_child(summary_grid)
-	for spec in [["workers","Töötavad","workers"],["bread","Leib","food"],["grain","Vili","ui-art-v263_res_grain"],["wood","Puit","wood"],["stone","Kivi","stone"],["science","Teadus","research"]]:
+	for spec in [["workers","Working","workers"],["bread","Bread","food"],["grain","Grain","ui-art-v263_res_grain"],["wood","Wood","wood"],["stone","Stone","stone"],["science","Science","research"]]:
 		var summary_panel:=PanelContainer.new();summary_panel.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		var summary_style:=StyleBoxFlat.new();summary_style.bg_color=Color("102132");summary_style.border_color=Color(0.70,0.56,0.29,0.25);summary_style.set_border_width_all(1);summary_style.set_corner_radius_all(7)
 		summary_style.content_margin_left=7;summary_style.content_margin_right=7;summary_style.content_margin_top=5;summary_style.content_margin_bottom=5;summary_panel.add_theme_stylebox_override("panel",summary_style);summary_grid.add_child(summary_panel)
@@ -2048,26 +2048,26 @@ func build_ui() -> void:
 	labor_summary=Label.new();labor_summary.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;labor_box.add_child(labor_summary)
 	var builder_row:=HBoxContainer.new();labor_box.add_child(builder_row)
 	builder_row.add_child(labor_icon("build"))
-	var builder_label:=Label.new();builder_label.text="Ehitajad";builder_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL;builder_row.add_child(builder_label)
+	var builder_label:=Label.new();builder_label.text="Builders";builder_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL;builder_row.add_child(builder_label)
 	labor_builder_limit=SpinBox.new();labor_builder_limit.min_value=0;labor_builder_limit.step=0.01;labor_builder_limit.custom_arrow_step=0.25;labor_builder_limit.custom_minimum_size.x=88
 	labor_builder_limit.value_changed.connect(change_builder_limit);builder_row.add_child(labor_builder_limit)
 	labor_builder_status=Label.new();labor_builder_status.custom_minimum_size.x=85;builder_row.add_child(labor_builder_status)
-	var work_title:=Label.new();work_title.text="Tööhooned";labor_box.add_child(work_title)
+	var work_title:=Label.new();work_title.text="Workplaces";labor_box.add_child(work_title)
 	labor_workplaces=VBoxContainer.new();labor_box.add_child(labor_workplaces)
 	labor_training_row=HBoxContainer.new();labor_box.add_child(labor_training_row)
 	labor_training_row.add_child(labor_icon("army"))
-	var training_title:=Label.new();training_title.text="Väljaõpe";training_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL;labor_training_row.add_child(training_title)
+	var training_title:=Label.new();training_title.text="Training";training_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL;labor_training_row.add_child(training_title)
 	labor_training_limit=SpinBox.new();labor_training_limit.min_value=0;labor_training_limit.max_value=1;labor_training_limit.step=0.01;labor_training_limit.custom_arrow_step=0.25;labor_training_limit.custom_minimum_size.x=88
 	labor_training_limit.value_changed.connect(change_training_labor);labor_training_row.add_child(labor_training_limit)
 	labor_training_status=Label.new();labor_training_status.custom_minimum_size.x=85;labor_training_row.add_child(labor_training_status)
-	var gathering_title:=Label.new();gathering_title.text="Korjamine ilma tööhooneta";labor_box.add_child(gathering_title)
-	var explanation:=Label.new();explanation.text="Ülejäänud tööjõud korjab aeglaselt. Toidu- või veepuuduses on elutähtsad tööd esikohal.";explanation.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;labor_box.add_child(explanation)
+	var gathering_title:=Label.new();gathering_title.text="Gathering without a workplace";labor_box.add_child(gathering_title)
+	var explanation:=Label.new();explanation.text="The remaining workers gather slowly. During a food or water shortage vital work comes first.";explanation.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;labor_box.add_child(explanation)
 	for key in ["berries","wood","stone"]:
 		var row:=HBoxContainer.new()
 		labor_box.add_child(row)
 		row.add_child(labor_icon("food" if key=="berries" else key))
 		var job_title:=Label.new()
-		job_title.text={"berries":"Marjad","wood":"Puit","stone":"Kivi"}[key]
+		job_title.text={"berries":"Berries","wood":"Wood","stone":"Stone"}[key]
 		job_title.custom_minimum_size.x=90
 		row.add_child(job_title)
 		var limit:=SpinBox.new()
@@ -2087,12 +2087,12 @@ func build_ui() -> void:
 	resources_label.visible = false
 	resources_row.add_child(resources_label)
 	resources_button=Button.new()
-	resources_button.text="Varud"
+	resources_button.text="Stocks"
 	resources_button.visible=false
 	resources_button.pressed.connect(show_resource_details)
 	resources_row.add_child(resources_button)
 	resources_dialog=AcceptDialog.new()
-	resources_dialog.title="Linna varud"
+	resources_dialog.title="Town stocks"
 	resources_dialog.min_size=Vector2i(360,220)
 	add_child(resources_dialog);style_game_dialog(resources_dialog)
 	resources_detail=ScrollContainer.new();resources_detail.set_script(preload("res://scripts/stores_view.gd"));resources_detail.host=self
@@ -2101,20 +2101,20 @@ func build_ui() -> void:
 	city_row=HBoxContainer.new()
 	city_row.visible=false
 	box.add_child(city_row)
-	var city_label:=Label.new();city_label.text="Linn: ";city_row.add_child(city_label)
+	var city_label:=Label.new();city_label.text="Town: ";city_row.add_child(city_label)
 	city_select=OptionButton.new();city_select.custom_minimum_size.x=200
 	city_select.item_selected.connect(switch_city)
 	city_row.add_child(city_select)
-	var open_city:=Button.new();open_city.text="Ava linn"
+	var open_city:=Button.new();open_city.text="Open the town"
 	open_city.pressed.connect(func():switch_city(city_select.selected))
 	city_row.add_child(open_city)
 	settler_row=HBoxContainer.new();settler_row.visible=false;box.add_child(settler_row)
 	settler_select=OptionButton.new();settler_select.custom_minimum_size.x=150
 	settler_row.add_child(settler_select)
-	settler_choose_button=Button.new();settler_choose_button.text="Vali asunik"
+	settler_choose_button=Button.new();settler_choose_button.text="Choose a settler"
 	settler_choose_button.pressed.connect(select_owned_settler)
 	settler_row.add_child(settler_choose_button)
-	var recruit_settler_button:=Button.new();recruit_settler_button.text="Värba asunik"
+	var recruit_settler_button:=Button.new();recruit_settler_button.text="Recruit a settler"
 	recruit_settler_button.pressed.connect(recruit_new_settler)
 	settler_row.add_child(recruit_settler_button)
 	army_row=HBoxContainer.new()
@@ -2124,11 +2124,11 @@ func build_ui() -> void:
 	army_select.custom_minimum_size.x=165
 	army_row.add_child(army_select)
 	var army_move_button:=Button.new()
-	army_move_button.text="Vali väe siht"
+	army_move_button.text="Choose the army's target"
 	army_move_button.pressed.connect(begin_army_order)
 	army_row.add_child(army_move_button)
 	var army_stop_button:=Button.new()
-	army_stop_button.text="Peata vägi"
+	army_stop_button.text="Stop the army"
 	army_stop_button.pressed.connect(stop_selected_army)
 	army_row.add_child(army_stop_button)
 	build_row = VBoxContainer.new()
@@ -2144,15 +2144,15 @@ func build_ui() -> void:
 		build_select.set_item_metadata(build_select.item_count-1,type)
 	build_primary.add_child(build_select)
 	var build_button := Button.new()
-	build_button.text = "Ehita valitud kohale"
+	build_button.text = "Build at the chosen spot"
 	build_button.pressed.connect(place_city_building)
 	build_primary.add_child(build_button)
 	build_info=Label.new()
 	build_info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	build_info.custom_minimum_size.x=380
 	build_row.add_child(build_info)
-	field_width=SpinBox.new();field_width.min_value=8;field_width.max_value=64;field_width.step=2;field_width.value=16;field_width.prefix="Laius ";field_width.visible=false
-	field_depth=SpinBox.new();field_depth.min_value=8;field_depth.max_value=64;field_depth.step=2;field_depth.value=16;field_depth.prefix="Sügavus ";field_depth.visible=false
+	field_width=SpinBox.new();field_width.min_value=8;field_width.max_value=64;field_width.step=2;field_width.value=16;field_width.prefix="Width ";field_width.visible=false
+	field_depth=SpinBox.new();field_depth.min_value=8;field_depth.max_value=64;field_depth.step=2;field_depth.value=16;field_depth.prefix="Depth ";field_depth.visible=false
 	field_width.custom_minimum_size.x=135;field_depth.custom_minimum_size.x=145
 	var field_controls:=HBoxContainer.new()
 	build_row.add_child(field_controls)
@@ -2167,7 +2167,7 @@ func build_ui() -> void:
 	selected_building_label.custom_minimum_size.x=220
 	selected_building_row.add_child(selected_building_label)
 	selected_worker_limit=SpinBox.new()
-	selected_worker_limit.prefix="Töölisi "
+	selected_worker_limit.prefix="Workers "
 	selected_worker_limit.step=1
 	selected_worker_limit.custom_minimum_size.x=125
 	selected_worker_limit.value_changed.connect(change_selected_worker_limit)
@@ -2178,11 +2178,11 @@ func build_ui() -> void:
 	var save_row := HBoxContainer.new()
 	box.add_child(save_row)
 	var save_button := Button.new()
-	save_button.text = "Salvesta vaheversioon"
+	save_button.text = "Save an interim version"
 	save_button.pressed.connect(save_partial)
 	save_row.add_child(save_button)
 	var load_button := Button.new()
-	load_button.text = "Laadi salvestus"
+	load_button.text = "Load save"
 	load_button.pressed.connect(load_partial)
 	save_row.add_child(load_button)
 	var resize_panel = func():
@@ -2216,15 +2216,15 @@ func build_ui() -> void:
 	detail_loading_overlay.add_theme_stylebox_override("panel", loading_style)
 	loading_layer.add_child(detail_loading_overlay)
 	var loading_text := Label.new()
-	loading_text.text = "Mets laadib…"
+	loading_text.text = "The forest is loading…"
 	loading_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	loading_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	detail_loading_overlay.add_child(loading_text)
 
 func toggle_simulation_pause() -> void:
 	simulation_paused=not simulation_paused
-	simulation_pause_button.text="Jätka mängu" if simulation_paused else "Peata mäng"
-	update_status("Mäng on peatatud." if simulation_paused else "Mäng jätkub.")
+	simulation_pause_button.text="Resume the game" if simulation_paused else "Pause the game"
+	update_status("The game is paused." if simulation_paused else "The game continues.")
 
 func update_status(message: String, record := true) -> void:
 	if record and not game.is_empty():
@@ -2232,7 +2232,7 @@ func update_status(message: String, record := true) -> void:
 		if game.events.is_empty() or str(game.events.back().get("text",""))!=message:
 			game.events.append({"time":float(game.get("time",0)),"text":message})
 			if game.events.size()>40:game.events.pop_front()
-	var subject: String="Vägi" if selected_entity=="army" else "Laev" if selected_entity=="ship" else "Kaupmees" if selected_entity=="merchant" else "Linn" if city_created and not settler_mode else "Asunik"
+	var subject: String="Army" if selected_entity=="army" else "Ship" if selected_entity=="ship" else "Merchant" if selected_entity=="merchant" else "Town" if city_created and not settler_mode else "Settler"
 	var location:=player
 	if selected_entity=="army":
 		var army: Variant=selected_army()
@@ -2248,7 +2248,7 @@ func _input(event: InputEvent) -> void:
 	if wall_stroke.is_empty():return
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
 		if get_viewport().gui_get_hovered_control()!=null or menu_open:
-			wall_stroke=[];clear_wall_preview();update_status("Müüri tõmbamine tühistatud.")
+			wall_stroke=[];clear_wall_preview();update_status("Wall drawing cancelled.")
 		else:finish_wall_stroke(event.position)
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseMotion:
@@ -2313,11 +2313,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		if timber_size_active() and event.keycode==KEY_T:toggle_wall_tier();get_viewport().set_input_as_handled();return
 		match event.keycode:
 			KEY_M:
-				if selected_entity=="detail_unit":detail_unit_order=true;update_status("Vali üksusele detailkaardil sihtkoht.")
+				if selected_entity=="detail_unit":detail_unit_order=true;update_status("Choose the unit's destination on the detail map.")
 				elif selected_entity=="army":begin_army_order()
 				elif selected_entity=="ship":begin_ship_order()
 				elif selected_entity=="settler":begin_settler_order()
-				else:update_status("Vali kõigepealt asunik või vägi.")
+				else:update_status("First choose a settler or an army.")
 			KEY_V:army_command_mode=false;settler_command_mode=false;ship_command_mode=false;detail_unit_order=false;cancel_build_placement()
 			KEY_X:
 				if selected_entity=="detail_unit":stop_detail_unit()
@@ -2334,7 +2334,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_HOME:focus_selected_entity()
 	if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE and build_placement_mode:
 		cancel_build_placement()
-		update_status("Ehitamine tühistatud.")
+		update_status("Building cancelled.")
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseButton:
@@ -2502,7 +2502,7 @@ func rotate_build_preview(screen: Vector2,direction: int) -> void:
 	elif field_drag_start!=null:update_field_preview(screen)
 	else:update_building_preview(screen)
 	if build_preview_note.is_empty():
-		update_status("Pööre: %d° · Ctrl + hiireratas muudab nurka." % roundi(rad_to_deg(float(build_angle))))
+		update_status("Rotation: %d° · Ctrl + mouse wheel changes the angle." % roundi(rad_to_deg(float(build_angle))))
 
 func tint_building_preview(node: Node,material: Material) -> void:
 	if node is MeshInstance3D:node.material_override=material
@@ -2566,7 +2566,7 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2, offer
 	var physical: Array = DistrictContexts.physical_buildings(parent_city,city) if city.has("districtOf") or not parent_city.get("districts",{}).is_empty() else city.economy.buildings
 
 	if not offer.is_empty() and preload("res://scripts/fortress_frontage.gd").blocks_passage(LandMarket.polygon(offer),physical):
-		return {"error":"Torniuks ja väravakäik peavad jääma tänavalt ligipääsetavaks.","point":requested}
+		return {"error":"The tower door and gate passage must stay reachable from the street.","point":requested}
 	var attachment:=WallDraw.gate_site(type,requested,physical,int(city.team)) if type in FortProfile.GATES else WallDraw.tower_site(type,requested,physical,int(city.team))
 	if not attachment.is_empty():
 		requested=attachment.point
@@ -2580,22 +2580,22 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2, offer
 	if city_created and active_city_index>=0 and active_city_index<game.cities.size():
 		var parent:Dictionary=parent_city
 		var offset:=Vector2((int(city.c)-int(parent.c))*225.0,(int(city.r)-int(parent.r))*195.0)
-		if OuterRingSurvey.blocks_future_wall(parent,requested,type,offset):return {"error":"Planeeritud linnamüüri koridor peab jääma ehitistest vabaks.","point":requested}
+		if OuterRingSurvey.blocks_future_wall(parent,requested,type,offset):return {"error":"The planned town wall corridor must stay free of buildings.","point":requested}
 	var error := city_build_error(city, type)
 	if not error.is_empty():return {"error":error,"point":requested}
 	if type=="bridge":
 		var check:=BridgeRules.preview(city,grid[int(city.r)*Grid.COLS+int(city.c)],rotation)
 		if check.has("error"):check.point=Vector2.ZERO;return check
-		if bridge_worksite(city)==null:return {"error":"Ehitaja ei pääse jõe kaldale.","point":Vector2.ZERO}
+		if bridge_worksite(city)==null:return {"error":"The builder cannot reach the riverbank.","point":Vector2.ZERO}
 		return check
 	if not DetailTerrainScript.contains_local(requested):
-		return {"error":"Ava see kaardiruut, et sinna ehitada.","point":requested}
+		return {"error":"Open this map tile to build there.","point":requested}
 	var runtime:=ensure_city_runtime(city)
 	var nav: LocalNavigation=runtime.nav
 	var passable:=func(x,z,_team):return build_ground(runtime,x,z)
 	for existing in city.economy.buildings:
 		if existing.type=="field" and not (type=="house" and mode_index==0 and house_designer_id(type,city)!="house") and float(existing.get("hp",0))>0 and FarmingRules.field_contains(existing,{"x":requested.x,"z":requested.y},17 if type=="market" else 6):
-			return {"error":"Hoone ei mahu põllule. Vali koht põllu kõrval.","point":requested}
+			return {"error":"The building does not fit on the field. Choose a spot beside the field.","point":requested}
 	var house_choice: Dictionary = {}
 	if (type=="merchant_house" and int(game.ages[city.team])==2) or (type=="house" and mode_index!=HouseSites.MANUAL):
 		var id := "house@2" if type=="merchant_house" else house_designer_id(type,city)
@@ -2708,10 +2708,10 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2, offer
 		for dx in xs:
 			for dz in zs:
 				var x: float=target.x+dx*c+dz*s;var z: float=target.y-dx*s+dz*c
-				if not DetailTerrainScript.contains_local(Vector2(x,z)):return {"error":"Kogu hoone peab mahtuma avatud kaardiruudule.","point":target}
-				if not passable.call(x,z,city.team):return {"error":"Hoone alla jääb vesi või läbimatu kaldariba.","point":target}
+				if not DetailTerrainScript.contains_local(Vector2(x,z)):return {"error":"The whole building must fit on the open map tile.","point":target}
+				if not passable.call(x,z,city.team):return {"error":"There is water or an impassable strip of bank under the building.","point":target}
 				if cultural_site or (dx!=0 and dz!=0):levels.append(DetailTerrainScript.visual_sample(runtime.visual,x,z).z)
-		if float(levels.max())-float(levels.min())>(0.75 if cultural_site else 1.8):return {"error":"Maapind on hoone jaoks liiga järsk.","point":target}
+		if float(levels.max())-float(levels.min())>(0.75 if cultural_site else 1.8):return {"error":"The ground is too steep for the building.","point":target}
 	var candidate: Dictionary={"type":type,"x":target.x,"z":target.y,"team":city.team}
 	if type=="watchtower":candidate.woodFortTierV1757=tower_tier
 	if not house_choice.is_empty():candidate.buildingRotationV228=house_choice.yaw
@@ -2725,7 +2725,7 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2, offer
 		for building in city.economy.buildings:
 			if building.type=="hall" and not building.get("virtual",false) and float(building.get("hp",0))>0:hall=building;break
 		var to: Variant=nav.nearest(coast.landEntry,3) if hall.is_empty() else nav.nearest_reachable(LocalNav.door(hall),coast.landEntry,3)
-		if to==null:return {"error":"Paadisilla maapoolne ots vajab läbitavat teed.","point":target}
+		if to==null:return {"error":"The landward end of the jetty needs a passable road.","point":target}
 		coast.landEntry=to
 		candidate.landEntry=to
 	if offer.has("shellScale"):candidate.shellScale=offer.shellScale
@@ -2751,7 +2751,7 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2, offer
 			if close_houses and offer.get("streetHome",false) and other.get("streetHome",false) and other.has("retainedLot"):continue
 			var factor:=0.85 if close_houses else 0.95;var margin:=0.0 if close_houses else 0.3
 			if absf(float(other.x)-target.x)<(float(existing.rx)+float(footprint.rx))*factor+margin and absf(float(other.z)-target.y)<(float(existing.rz)+float(footprint.rz))*factor+margin:
-				return {"error":"Teine ehitis on liiga lähedal. Jäta ehitiste vahele ruumi.","point":target,
+				return {"error":"Another structure is too close. Leave room between structures.","point":target,
 					"preview_obstacle":{"type":other.type,"centre":Vector2(other.x,other.z),"extent":Vector2(existing.rx,existing.rz)}}
 	if type=="dock":passable=func(_x,_z,_team):return true
 	var shape:=int(house_choice.get("shape",-1))
@@ -2763,33 +2763,33 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2, offer
 		if type=="merchant_house" and design.is_empty():design=DetailView.Period.get_plan(type)
 		if not DetailView.saved_design_id(type,design).is_empty():candidate.houseDesignV354=design
 		if not UrbanParcels.available(candidate,age,UrbanParcels.index(physical,age)):
-			return {"error":"Hoone katus või sein ulatuks naaberhooneni.","point":target}
+			return {"error":"The building's roof or wall would reach the neighbouring building.","point":target}
 	if type not in FortProfile.TYPES and preload("res://scripts/fortress_frontage.gd").blocks_passage(LandMarket.footprint(candidate,int(game.ages[city.team])),physical):
-		return {"error":"Torni või linnavärava sissepääs peab vabaks jääma.","point":target}
+		return {"error":"The entrance of the tower or town gate must stay clear.","point":target}
 	if type in FortProfile.TOWERS+FortProfile.GATES:
 		var approach:=preload("res://scripts/fortress_frontage.gd").passage(candidate)
 		if LandMarket.intersects_offers(city,approach,offer):
-			return {"error":"Kindlustise sissepääs ulatuks reserveeritud krundile.","point":target}
+			return {"error":"The fortification's entrance would reach a reserved plot.","point":target}
 		for other:Dictionary in physical:
 			if other.get("hp",0)<=0 or other.get("virtual",false) or other.type in FortProfile.TYPES:continue
 			if not Geometry2D.intersect_polygons(approach,LandMarket.footprint(other,int(game.ages[city.team]))).is_empty():
-				return {"error":"Kindlustise sissepääsu ees pole avaliku läbipääsu jaoks ruumi.","point":target}
+				return {"error":"There is no room for public passage in front of the fortification's entrance.","point":target}
 	if type=="house" and house_choice.has("parcel") and not nav.preserves_tower_paths(LandMarket.polygon(offer) if not offer.is_empty() else house_choice.parcel,city.economy.buildings):
-		return {"error":"Hoov sulgeks avaliku tee torniukseni.","point":target}
-	if HouseSites.overlaps_private(candidate,physical):return {"error":"Ehitis ulatuks pere krundile.","point":target}
+		return {"error":"The yard would block the public road to the tower door.","point":target}
+	if HouseSites.overlaps_private(candidate,physical):return {"error":"The structure would reach a family's plot.","point":target}
 	if not city.get("landOffers",[]).is_empty() and LandMarket.intersects_offers(city,LandMarket.footprint(candidate,int(game.ages[city.team])),offer):
-		return {"error":"See maa on krundiks reserveeritud.","point":target}
+		return {"error":"This land is reserved for a plot.","point":target}
 	if not offer.is_empty() and not Geometry2D.clip_polygons(LandMarket.footprint(candidate,int(game.ages[city.team])),LandMarket.polygon(offer)).is_empty():
-		return {"error":"Hoone ei mahu krundile.","point":target}
+		return {"error":"The building does not fit on the plot.","point":target}
 	var site_cost:Dictionary=house_choice.quote.cost if house_choice.has("quote") else offer.get("cost",placement_cost(city,type,shape))
 	var missing := BuildFeedback.shortage(city.economy.realms[city.team].resources, site_cost)
 	if not missing.is_empty():
-		return {"error":"Puudu: " + BuildFeedback.format(missing), "point":target, "coast":coast, "deposit_id":deposit_id, "attachment":attachment,"house":house_choice,"preview_candidate":candidate}
+		return {"error":"Missing: " + BuildFeedback.format(missing), "point":target, "coast":coast, "deposit_id":deposit_id, "attachment":attachment,"house":house_choice,"preview_candidate":candidate}
 	var result:=Economy.build_rule(placement_economy(city),city.team,type,target,passable,func(x,z,t,_team):return city_site_clear(city,x,z,t),true,site_cost,attachment.get("angle"))
 	if not result.has("error") and type=="house" and candidate.has("accessEntry") and not nav.can_supply_home(candidate.accessEntry,city.economy.buildings):
 		result={"error":tr("Builders need a route from the town hall or a warehouse to this plot.")}
 	if not result.has("error") and not nav.preserves_access(candidate,city.economy.buildings,city.world.get("workers",{}),city.economy.get("cargo",[])):
-		result={"error":"Hoone sulgeks sissepääsu või töötaja tagasitee. Jäta majade vahele läbipääs."}
+		result={"error":"The building would block an entrance or a worker's way back. Leave a passage between the houses."}
 	result.house=house_choice;result.point=target;result.coast=coast;result.deposit_id=deposit_id;result.attachment=attachment
 	result.preview_candidate=candidate
 	if type not in FortProfile.TYPES and not result.has("error"):result.entrance=LocalNav.door(candidate)
@@ -3006,18 +3006,18 @@ func update_field_preview(screen: Vector2) -> void:
 	material.albedo_color=Color(0.75,0.3,0.24,0.48) if not error.is_empty() else Color(0.4,0.82,0.24,0.4)
 	if error!=building_preview_error:
 		building_preview_error=error
-		update_status(error if not error.is_empty() else "Põld · sobiv koht", false)
+		update_status(error if not error.is_empty() else "Field · suitable spot", false)
 
 func field_site_error(city: Dictionary,field: Dictionary) -> String:
 	if city_created and active_city_index>=0 and active_city_index<game.cities.size():
 		var parent:Dictionary=game.cities[active_city_index]
 		var offset:=Vector2((int(city.c)-int(parent.c))*225.0,(int(city.r)-int(parent.r))*195.0)
-		if OuterRingSurvey.blocks_future_wall(parent,Vector2(field.x,field.z),"field",offset):return "Planeeritud linnamüüri koridor peab jääma ehitistest vabaks."
+		if OuterRingSurvey.blocks_future_wall(parent,Vector2(field.x,field.z),"field",offset):return "The planned town wall corridor must stay free of buildings."
 	var rule:=CityRules.urban_rule(game,city,city_cell_data(city),"field",is_coast(int(city.c),int(city.r)),city_has_river(city))
 	if not rule.is_empty():return rule
 	var field_site:=field.duplicate();field_site.type="field"
-	if LandMarket.intersects_offers(city,HouseSites.FreeLot.field_outline(field)):return "See maa on krundiks reserveeritud."
-	if HouseSites.overlaps_private(field_site,city.economy.buildings):return "Põld ulatuks pere krundile."
+	if LandMarket.intersects_offers(city,HouseSites.FreeLot.field_outline(field)):return "This land is reserved for a plot."
+	if HouseSites.overlaps_private(field_site,city.economy.buildings):return "The field would reach a family's plot."
 	var error:=FarmingRules.validate(city,field,func(x,z):return build_terrain_passable(x,z,city.team))
 	if not error.is_empty():return error
 	var check:=Economy.build_rule(city.economy,city.team,"field",Vector2(field.x,field.z),build_terrain_passable,build_site_clear,true)
@@ -3028,7 +3028,7 @@ func field_site_error(city: Dictionary,field: Dictionary) -> String:
 		while z<=field.depth/2.0:
 			heights.append(DetailTerrainScript.detail_height(city_heights,field.x+x*cos(angle)+z*sin(angle),field.z-x*sin(angle)+z*cos(angle)));z+=4
 		x+=4
-	return "Põllu maapind on liiga järsk." if float(heights.max())-float(heights.min())>1.8 else ""
+	return "The field's ground is too steep." if float(heights.max())-float(heights.min())>1.8 else ""
 
 func finish_field_drag(screen: Vector2) -> void:
 	var end: Variant=detail_point(screen)
@@ -3042,19 +3042,19 @@ func finish_field_drag(screen: Vector2) -> void:
 		if field_preview!=null:field_preview.queue_free();field_preview=null
 		build_position=Vector2(roundf(end.x),roundf(end.z))
 		if build_placement_mode:
-			update_status("Lohista detailkaardile põllu ala.")
+			update_status("Drag the field area on the detail map.")
 			return
 		if select_building_at(build_position):return
-		update_status("Põllu keskpunkt valitud; määra suurus või lohista ala.")
+		update_status("Field centre chosen; set the size or drag the area.")
 		return
 	var area:=FarmingRules.field_rect(start,end)
 	if area.width<8 or area.depth<8 or area.width>64 or area.depth>64:
 		if field_preview!=null:field_preview.queue_free();field_preview=null
-		update_status("Põllu küljed peavad olema 8–64 ühikut. Lohista väiksem ristkülik.")
+		update_status("The field's sides must be 8–64 units. Drag a smaller rectangle.")
 		return
 	build_position=Vector2(area.x,area.z);field_width.value=area.width;field_depth.value=area.depth
 	if build_placement_mode:place_city_building()
-	else:update_status("Põllu ala: %d × %d. Vajuta ehitusnuppu." % [area.width,area.depth])
+	else:update_status("Field area: %d × %d. Press the build button." % [area.width,area.depth])
 
 func select_destination(screen: Vector2,force_move:=false,touch_preview:=false) -> void:
 	if detail_mode:
@@ -3085,7 +3085,7 @@ func select_destination(screen: Vector2,force_move:=false,touch_preview:=false) 
 				for i in city_select.item_count:
 					if int(city_select.get_item_metadata(i))==int(city.id):
 						city_select.select(i);switch_city(i)
-						update_status("Valitud linn: "+str(city.name));return
+						update_status("Selected town: "+str(city.name));return
 		if select_landmark_at(destination):return
 		for person in game.settlers:
 			if int(person.team)==0 and person.get("embarked")==null and int(person.c)==destination.x and int(person.r)==destination.y:
@@ -3114,36 +3114,36 @@ func select_destination(screen: Vector2,force_move:=false,touch_preview:=false) 
 	settler.travelClock = 0.0
 	settler.travelDuration = 0.0
 	settler.landed = false
-	update_status("Teekond %d ruutu. Rahvasterände aegne liikumine on kiirem." % path.size())
+	update_status("Journey of %d tiles. Movement during the migration is faster." % path.size())
 
 
 func show_tile_info(tile: Vector2i) -> void:
 	if not reveal_all and not game.explored[0].has(str(tile.x)+":"+str(tile.y)):
-		update_status("Ruut %d:%d · avastamata ala." % [tile.x+1,tile.y+1]);return
+		update_status("Tile %d:%d · unexplored area." % [tile.x+1,tile.y+1]);return
 	if mythic_world.select_tile(tile):return
 	var cell: Dictionary=grid[tile.y*Grid.COLS+tile.x]
 	if cell.get("ford",false):update_status(ford_description(tile));return
 	for ruin: Dictionary in game.get("landmarks",[]):
 		var clue: Dictionary=ruin.get("surveyClue",{})
 		if clue.get("kind")=="water" and int(clue.c)==tile.x and int(clue.r)==tile.y:
-			update_status("Vana veehaare · varemetest leitud veesüsteemi asukoht.");return
+			update_status("Old water intake · a water system found in the ruins.");return
 	var landmark:=fantasy_sites.tile_site(tile)
 	if not landmark.is_empty():
-		update_status("%s · ava ruudu detailkaart."%fantasy_sites.NAMES[landmark.kind]);return
+		update_status("%s · open the tile's detail map."%fantasy_sites.NAMES[landmark.kind]);return
 	if cell.land:city_cell_data({"c":tile.x,"r":tile.y})
 	var resources:=PackedStringArray()
 	for kind in cell.get("deposits",{}):
 		if not cell.deposits[kind] or (kind=="oil" and "oil_drilling" not in game.research[0].known):continue
 		resources.append(str(Economy.DATA.data.resource_names.get(kind,kind)))
 	resources.sort()
-	var terrain_name: String="Maismaa" if cell.land else "Meri"
-	if cell.get("mountain",false):terrain_name="Mäestik"
-	elif cell.get("river",false):terrain_name="Jõgi"
-	var description: String=", ".join(resources) if not resources.is_empty() else "ressursse ei leitud"
+	var terrain_name: String="Land" if cell.land else "Sea"
+	if cell.get("mountain",false):terrain_name="Mountains"
+	elif cell.get("river",false):terrain_name="River"
+	var description: String=", ".join(resources) if not resources.is_empty() else "no resources found"
 	var resident:=Fishery.bank_resident(cell,int(game.seed))
-	var clues:={"kelpie":"Veehobune · peletab kalapaate", "mire_turtle":"Sookilpkonn · kalavaru taastub kiiremini", "heron":"Haigur · kalarikas madalik", "otter":"Saarmas · kalarikas madalik"}
+	var clues:={"kelpie":"Water horse · scares fishing boats away", "mire_turtle":"Marsh turtle · fish stocks recover faster", "heron":"Heron · shoal rich in fish", "otter":"Otter · shoal rich in fish"}
 	if clues.has(resident):description+=" · "+str(clues[resident])
-	update_status("Ruut %d:%d · %s · %s" % [tile.x+1,tile.y+1,terrain_name,description])
+	update_status("Tile %d:%d · %s · %s" % [tile.x+1,tile.y+1,terrain_name,description])
 
 
 func migration_active() -> bool:
@@ -3410,9 +3410,9 @@ func _process(delta: float) -> void:
 		Naval.tick_fleet(game,grid,ensure_sea_distances(),delta)
 		if active_embarked and not game.settlers.has(settler):
 			if city_created and city_select.item_count>0:
-				switch_city(city_select.selected);refresh_settler_options();update_status("Asunik hukkus laeva uppumisel.")
+				switch_city(city_select.selected);refresh_settler_options();update_status("The settler died when the ship sank.")
 			else:
-				paused=true;marker.visible=false;update_status("Asunik hukkus laeva uppumisel.")
+				paused=true;marker.visible=false;update_status("The settler died when the ship sank.")
 		if selected_entity=="ship" and (selected_ship()==null or float(selected_ship().get("hp",0))<=0):
 			selected_entity="city" if city_created and not settler_mode else "settler";ship_command_mode=false
 	var peace:=Diplomacy.peace(game)
@@ -3447,7 +3447,7 @@ func _process(delta: float) -> void:
 	autosave_clock+=delta
 	if autosave_clock>=300.0 and not autosave_pending:
 		autosave_clock=0.0;autosave_pending=true
-		update_status("Automaatsalvestus…")
+		update_status("Autosaving…")
 		call_deferred("run_autosave")
 	for person in game.settlers:
 		if not person.get("landed",false) or person.get("localTarget")==null:continue
@@ -3459,7 +3459,7 @@ func _process(delta: float) -> void:
 			person.localTarget=null
 			if selected_person:
 				site_position=Vector2(roundf(person.x),roundf(person.z))
-				update_status("Asunik jõudis kohale. Linnakoha valimiseks vajuta nuppu.")
+				update_status("The settler has arrived. Press the button to choose the town site.")
 		if selected_person and detail_mode and not detail_inspection:
 			detail_root.person.position=Vector3(person.x,maxf(0,detail_root.display_height(person.x,person.z)),person.z)
 	for army in game.armies:
@@ -3482,7 +3482,7 @@ func _process(delta: float) -> void:
 				var home: Dictionary=game.cities[active_city_index]
 				player=Vector2i(int(home.c),int(home.r));prepare_city_navigation(home)
 			else:select_after_city_loss(captured)
-			refresh_settler_options();update_status("Asunik tabati.")
+			refresh_settler_options();update_status("The settler was captured.")
 	tick_field_battle(delta)
 	# During the migration rival settlers must plan before any city exists.
 	if game.cities.is_empty() and float(game.time)-float(game.get("lastAIResearchPlan",0))>=12.0:
@@ -3603,8 +3603,8 @@ func _process(delta: float) -> void:
 			if int(game.get("visionRevision",0))!=previous_vision:refresh_fog()
 			if changed and detail_mode and active:detail_root.sync_removed_resources(city.world.resources,elapsed,city.economy.buildings)
 			var trained: Dictionary=training.tick(game,city,nav,basic_dt,finish_ship_job,func(tile):return district_context_at(city,tile,true),district_nav_for,district_land_path.bind(city))
-			if trained.has("completed") and active:update_status("Väljaõpe valmis: "+str(Economy.DATA.data.troops[trained.completed].name))
-			if trained.has("completedShip") and active:update_status("Laev valmis: "+str(Naval.SHIPS.data[trained.completedShip].name))
+			if trained.has("completed") and active:update_status("Training finished: "+Research.translated(str(Economy.DATA.data.troops[trained.completed].name)))
+			if trained.has("completedShip") and active:update_status("Ship finished: "+str(Naval.SHIPS.data[trained.completedShip].name))
 			if detail_mode and active:
 				tree_visual_clock+=city_delta
 				if tree_visual_clock>=1.0:
@@ -3647,7 +3647,7 @@ func _process(delta: float) -> void:
 			if city.erase("ruralPlanDue") and rival and not city.get("reservePendingV168",false):plan_ai_rural(city)
 			if build_event.has("completed") and active:
 				if detail_mode:detail_root.sync_buildings(city,DetailView.Period.campaign_age(game,int(city.team)))
-				update_status("Hoone valmis.")
+				update_status("Building finished.")
 		ArmyRecovery.tick(game,delta)
 		if float(game.time)-float(game.get("lastAIResearchPlan",0))>=12.0:
 			game.lastAIResearchPlan=game.time
@@ -3681,7 +3681,7 @@ func _process(delta: float) -> void:
 			for event in research_events:
 				if int(event.team)!=0:continue
 				var name: String=Research.translated(Research.DATA.data.techs[event.id].name)
-				update_status(("Avastusboonus: " if event.get("boost",false) else "Uuritud: ")+name)
+				update_status(("Discovery bonus: " if event.get("boost",false) else "Researched: ")+name)
 		research_refresh_clock += delta
 		if research_refresh_clock >= 1.0:
 			research_refresh_clock = 0
@@ -3711,7 +3711,7 @@ func _process(delta: float) -> void:
 			if int(moving.team)==0:refresh_fog()
 			if int(moving.team)==0 and (not city_created or settler_mode) and int(moving.id)==int(settler.id):
 				player=Vector2i(int(moving.c),int(moving.r))
-				update_status("Teel; jäänud %d ruutu." % moving.path.size())
+				update_status("On the way; %d tiles left." % moving.path.size())
 	if migration_active():follow_migration_band()
 	update_marker()
 	update_army_markers()
@@ -3767,7 +3767,7 @@ func begin_world_generation(world_seed: int,saved_world: Dictionary={}) -> void:
 	if generation_thread!=null:return
 	paused=true
 	generate_button.disabled=true
-	var message: String="Maailma loomine käib…" if saved_world.is_empty() else "Salvestatud maailm laadib…"
+	var message: String="Creating the world…" if saved_world.is_empty() else "Loading the saved world…"
 	update_status(message,false)
 	game_hud.game_menu.show_world_loading(message)
 	if DisplayServer.get_name()!="headless":
@@ -3775,7 +3775,7 @@ func begin_world_generation(world_seed: int,saved_world: Dictionary={}) -> void:
 		DetailGroundMaterial.request_assets()
 	generation_thread=Thread.new()
 	var result:=generation_thread.start(Callable(self,"generate_worker").bind(world_seed,saved_world,pending_world_type,pending_size,pending_teams))
-	if result!=OK:generation_failed("Maailma laadimist ei saanud käivitada. Proovi uuesti.")
+	if result!=OK:generation_failed("The world could not start loading. Try again.")
 
 func world_source(value: int,world_type: String) -> Dictionary:
 	# Both workers use the same seeded fields. Each caller resizes its own copy.
@@ -3815,7 +3815,7 @@ func generate_worker(value: int,restored: Dictionary={},world_type:="tectonic", 
 	if data.coastal_starts.size()!=team_count:
 		data.coastal_starts=Coastal.choose(dimensions.x,dimensions.y,data.heights,data.starts,spacing*0.5,team_count)
 	if data.coastal_starts.size()!=team_count:
-		call_deferred("generation_failed","Sobivaid alguskohti ei leitud. Proovi teist seemet.")
+		call_deferred("generation_failed","No suitable starting sites were found. Try another seed.")
 		return
 	if dimensions==Vector2i(Grid.COLS,Grid.ROWS):
 		finish_geography(data,value,world_type)
@@ -3876,7 +3876,7 @@ func finish_generation(data: Dictionary) -> void:
 	if army_row!=null:army_row.visible=false
 	autosave_clock=0.0;autosave_pending=false
 	simulation_paused=false
-	simulation_pause_button.text="Peata mäng"
+	simulation_pause_button.text="Pause the game"
 	labor_dialog.hide();resources_dialog.hide();training_dialog.hide()
 	selected_world = {}
 	site_position = Vector2.ZERO
@@ -3911,11 +3911,11 @@ func finish_generation(data: Dictionary) -> void:
 		autosave_suspended=false
 		if enter_uduoru and Uduoru.start(self):
 			simulation_paused=true
-			simulation_pause_button.text="Jätka mängu"
+			simulation_pause_button.text="Resume the game"
 		elif enter_uduoru:
 			update_status(tr("The Uduoru scenario could not find a valid starting site."))
 		else:
-			update_status("Uus maailm valmis; vali asunikule sihtkoht.")
+			update_status("The new world is ready; choose a destination for the settler.")
 	game_hud.game_menu.finish_world_loading()
 
 func _exit_tree() -> void:
@@ -4009,7 +4009,7 @@ func sync_detail_city_scene(city: Dictionary,reused: bool) -> void:
 func open_selected_tile() -> void:
 	if detail_mode or selected.x<0 or selected.y<0:return
 	var key:=str(selected.x)+":"+str(selected.y)
-	if not reveal_all and not game.explored[0].has(key):update_status("Avasta ruut enne selle avamist.");return
+	if not reveal_all and not game.explored[0].has(key):update_status("Discover the tile before opening it.");return
 	if selected==player:toggle_detail();return
 	for i in game.cities.size():
 		var city: Dictionary=game.cities[i]
@@ -4066,9 +4066,9 @@ func open_selected_tile() -> void:
 	detail_mode=true;detail_inspection=true;army_command_mode=false;settler_command_mode=false
 	if not detail_district.is_empty():selected_entity="city";selected_building_index=-1
 	army_row.visible=false;settler_row.visible=false;found_button.visible=false;build_row.visible=not detail_district.is_empty()
-	start_detail_view(selected,Vector3.ZERO);detail_button.text="Tagasi maailmakaardile"
+	start_detail_view(selected,Vector3.ZERO);detail_button.text="Back to the world map"
 	update_camera();update_army_markers();update_city_markers();update_landmark_markers();update_raid_markers();update_merchant_markers();update_ship_markers();update_other_settler_markers();update_world_roads();update_territory_visual()
-	update_status("Ruut %d:%d · detailkaart." % [selected.x+1,selected.y+1])
+	update_status("Tile %d:%d · detail map." % [selected.x+1,selected.y+1])
 
 func toggle_detail(crossing_to_neighbor:=false) -> void:
 	if battle_view!=null:
@@ -4077,11 +4077,11 @@ func toggle_detail(crossing_to_neighbor:=false) -> void:
 	if not detail_mode:
 		detail_inspection=false
 		if (not city_created or settler_mode) and not settler.path.is_empty():
-			update_status("Oota asuniku saabumist.")
+			update_status("Wait for the settler to arrive.")
 			return
 		if settler_mode:refresh_city_territory()
 		if settler_mode and territory_allocation.get("national",{}).has(str(int(settler.c))+":"+str(int(settler.r))):
-			update_status("See ruut on juba riigi valduses. Vali uus vaba ruut.")
+			update_status("This tile already belongs to the realm. Choose a new free tile.")
 			return
 		world_camera_target = camera_target
 		world_zoom = zoom
@@ -4123,8 +4123,8 @@ func toggle_detail(crossing_to_neighbor:=false) -> void:
 			var hall: Dictionary=game.cities[active_city_index].economy.buildings[0]
 			focus=Vector3(hall.x,0,hall.z)
 		start_detail_view(player,focus)
-		detail_button.text = "Tagasi maailmakaardile"
-		update_status("Detailkaart avatud.")
+		detail_button.text = "Back to the world map"
+		update_status("Detail map opened.")
 	else:
 		if is_instance_valid(fpv_walker):fpv_walker.on_detail_closed()
 		cancel_build_placement()
@@ -4150,8 +4150,8 @@ func toggle_detail(crossing_to_neighbor:=false) -> void:
 		zoom = world_zoom
 		map_change_time=0.0 if crossing_to_neighbor else MAP_CHANGE_DURATION
 		map_change_start=0.86 if world_zoom<18.0 else 0.94
-		detail_button.text = "Ava linna detailkaart" if city_created and not settler_mode else "Ava asuniku detailkaart"
-		update_status("Vali asunikule sihtkoht." if not city_created or settler_mode else "Vali vägi ja selle sihtkoht.")
+		detail_button.text = "Open the town's detail map" if city_created and not settler_mode else "Open the settler's detail map"
+		update_status("Choose a destination for the settler." if not city_created or settler_mode else "Choose an army and its destination.")
 	if crossing_to_neighbor:return
 	update_camera()
 	update_marker()
@@ -4174,7 +4174,7 @@ func select_city_site() -> void:
 		return
 	if not detail_mode or detail_inspection or (city_created and not settler_mode): return
 	if settler.get("localTarget") != null:
-		update_status("Oota asuniku saabumist.")
+		update_status("Wait for the settler to arrive.")
 		return
 	site_position = Vector2(roundf(settler.x),roundf(settler.z))
 	var occupied:=false
@@ -4185,7 +4185,7 @@ func select_city_site() -> void:
 	var territory_owned: bool=territory_allocation.get("national",{}).has(tile_key)
 	var error := Settlement.site_rule(settler,site_position,game.cities,occupied,territory_owned,local_dry,detail_root.resources)
 	if error != "":
-		update_status(error + " Vali hiirega teine koht detailkaardil.")
+		update_status(error + " Choose another spot on the detail map with the mouse.")
 		return
 	settler.x = site_position.x
 	settler.z = site_position.y
@@ -4219,7 +4219,7 @@ func finish_city_visuals(city: Dictionary,from_migration:=false) -> void:
 	active_city_index=game.cities.find(city)
 	player=Vector2i(int(city.c),int(city.r));selected=player
 	refresh_city_territory()
-	if not detail_mode:detail_button.text="Ava linna detailkaart"
+	if not detail_mode:detail_button.text="Open the town's detail map"
 	if from_migration:
 		for army in game.armies:
 			if int(army.team)==int(city.team):army.c=city.c;army.r=city.r;army.path=[];army.travelClock=0.0;break
@@ -4243,7 +4243,7 @@ func finish_city_visuals(city: Dictionary,from_migration:=false) -> void:
 		detail_root.add_village_life(self,"city:"+str(city.id),int(city.team))
 		camera_target=Vector3(hall.x,0,hall.z)
 		update_camera()
-	update_status("Rajatud " + city.name + ".")
+	update_status("Founded " + city.name + ".")
 
 
 func attach_detail_neighbors(center: Vector2i) -> void:
@@ -4417,19 +4417,19 @@ func select_detail_unit(source: int) -> void:
 		if int(army.team)==int(selected_unit.team) and int(army.get("id",0))==int(selected_unit.get("armyId",0)):army_select.select(i);break
 	selected_building_index=-1
 	if game_hud!=null and game_hud.building_inspector!=null:game_hud.building_inspector.visible=false
-	update_selected_building();update_status("Valitud: "+str(Economy.DATA.data.troops.get(game.units[source].kind,{}).get("name",game.units[source].kind))+" · M või paremklõps liigutab.")
+	update_selected_building();update_status("Selected: "+str(Economy.DATA.data.troops.get(game.units[source].kind,{}).get("name",game.units[source].kind))+" · M or right-click moves.")
 
 func order_detail_unit(point: Vector2) -> void:
 	if detail_unit_source<0 or detail_unit_source>=game.units.size():return
 	var unit:Dictionary=game.units[detail_unit_source];var tile:Vector2i=selected if detail_inspection else player
 	var nav:Variant=detail_unit_nav(tile,detail_unit_source)
-	if nav==null:update_status("Üksuse teeleidmine pole sellel ruudul saadaval.");return
+	if nav==null:update_status("Pathfinding for units is not available on this tile.");return
 	var deployment:Dictionary=DetailDeployments.get_deployment(game,tile,detail_unit_source,unit)
 	var travellers:Variant=detail_root.get_node_or_null("DetailTravellers");var entry:Variant=travellers.entries.get("unit:%d" % detail_unit_source) if travellers!=null else null
 	if unit.kind=="scout" and not deployment.get("scoutDetailActiveV240",false) and entry!=null:
 		deployment.x=entry.root.position.x;deployment.z=entry.root.position.z
 	var goal:Variant=nav.nearest({"x":point.x,"z":point.y},6)
-	if goal==null or nav.route(deployment,goal)==null:update_status("Üksus ei pääse sellesse kohta.");return
+	if goal==null or nav.route(deployment,goal)==null:update_status("The unit cannot reach this spot.");return
 	deployment.target=goal;deployment.manualOrder=true;detail_unit_order=false
 	detail_root.Feedback.order(detail_root,Vector2(goal.x,goal.z))
 	for army in game.armies:
@@ -4437,13 +4437,13 @@ func order_detail_unit(point: Vector2) -> void:
 			army.path=[];army.autoExplore=false
 			if unit.kind=="scout":deployment.scoutDetailActiveV240=true
 			break
-	update_status("Üksus liigub valitud kohta.")
+	update_status("The unit is moving to the chosen spot.")
 
 func stop_detail_unit() -> void:
 	if detail_unit_source<0 or detail_unit_source>=game.units.size():return
 	var tile:Vector2i=selected if detail_inspection else player;var unit:Dictionary=game.units[detail_unit_source]
 	var deployment:Dictionary=DetailDeployments.get_deployment(game,tile,detail_unit_source,unit)
-	deployment.target=null;deployment.moving=false;detail_unit_order=false;update_status("Üksus peatatud.")
+	deployment.target=null;deployment.moving=false;detail_unit_order=false;update_status("Unit stopped.")
 
 func select_detail_position(screen: Vector2,force_move:=false,touch_preview:=false) -> void:
 	if detail_root == null: return
@@ -4470,7 +4470,7 @@ func select_detail_position(screen: Vector2,force_move:=false,touch_preview:=fal
 		var base:=selected if detail_inspection else player
 		var next:=base+delta
 		if next.x<0 or next.x>=Grid.COLS or next.y<0 or next.y>=Grid.ROWS:return
-		if not reveal_all and not game.explored[0].has(str(next.x)+":"+str(next.y)):update_status("Avasta ruut enne selle avamist.");return
+		if not reveal_all and not game.explored[0].has(str(next.x)+":"+str(next.y)):update_status("Discover the tile before opening it.");return
 		var previous:=camera_target;camera_target=Vector3(float(hit.x),camera_target.y,float(hit.z))
 		if not transition_detail_tile(next,delta):camera_target=previous;update_camera()
 		return
@@ -4480,10 +4480,10 @@ func select_detail_position(screen: Vector2,force_move:=false,touch_preview:=fal
 			game_hud.dock_menu.open_ruins(ruin_id);return
 		var trail: Dictionary=detail_root.trail_at(Vector2(hit.x,hit.z),elapsed)
 		if not trail.is_empty():
-			var hint: String="Värsked sõrajäljed" if trail.fresh else "Vanemad sõrajäljed"
-			hint+=" · kari liigub joogikoha poole." if trail.watering else " · kari liigub karjamaa poole."
+			var hint: String="Fresh hoof tracks" if trail.fresh else "Older hoof tracks"
+			hint+=" · the herd is moving to a watering place." if trail.watering else " · the herd is moving to the pasture."
 			update_status(hint,false);return
-	if detail_inspection and detail_district.is_empty():update_status("Kaardiruut on vaatamiseks avatud.");return
+	if detail_inspection and detail_district.is_empty():update_status("The map tile is open for viewing.");return
 	if (not city_created or settler_mode) and local_nav == null: return
 	var target := {"x":roundf(hit.x),"z":roundf(hit.z)}
 	if city_created and not settler_mode:
@@ -4499,21 +4499,21 @@ func select_detail_position(screen: Vector2,force_move:=false,touch_preview:=fal
 			return
 		for lot: Dictionary in current_build_context().get("landOffers",[]):
 			if Geometry2D.is_point_in_polygon(build_position,LandMarket.polygon(lot)):
-				update_status("%s · %d × %d m · %s"%[Economy.DATA.data.buildings[lot.type].name,lot.width,lot.depth,lot.get("status","Krunt ootab huvilist")])
+				update_status("%s · %d × %d m · %s"%[Economy.DATA.data.buildings[lot.type].name,lot.width,lot.depth,lot.get("status","The plot is waiting for a buyer")])
 				return
 		if select_building_at(build_position):return
 		for resource in current_build_context().world.resources:
 			if resource.get("depositSite",false) and not resource.get("removed",false) and Vector2(resource.x,resource.z).distance_to(build_position)<=6:
-				update_status("Maardla: %s · varu %.0f. Vali sobiv kaevandus." % [Economy.DATA.data.resource_names.get(resource.kind,resource.kind),float(resource.amount)])
+				update_status("Deposit: %s · stock %.0f. Choose a suitable mine." % [Economy.DATA.data.resource_names.get(resource.kind,resource.kind),float(resource.amount)])
 				return
-		update_status("Ehituskoht: %d, %d. Vali hoone ja vajuta ehitusnuppu." % [target.x,target.z])
+		update_status("Building spot: %d, %d. Choose a building and press the build button." % [target.x,target.z])
 		return
 	if local_nav.route(settler,target)==null:
-		update_status("Asunik ei leia sellesse kohta teed.")
+		update_status("The settler cannot find a way to this spot.")
 		return
 	settler.localTarget = target
 	detail_root.Feedback.order(detail_root,Vector2(target.x,target.z))
-	update_status("Asunik liigub valitud kohta.")
+	update_status("The settler is moving to the chosen spot.")
 
 func select_building_at(point: Vector2) -> bool:
 	selected_building_index=-1
@@ -4548,9 +4548,9 @@ func update_selected_building() -> void:
 	var d: Dictionary=Economy.DATA.data.buildings.get(b.type,{})
 	var label: String=d.get("name",b.type)
 	if b.get("ready",false):
-		label+=" · "+str(b.get("status","Valmis"))+" · tööjõud %.2f / %.0f" % [float(b.get("assigned",0)),float(d.get("workers",0))]
+		label+=" · "+str(b.get("status","Finished"))+" · labour %.2f / %.0f" % [float(b.get("assigned",0)),float(d.get("workers",0))]
 	else:
-		label+=" · Ehitus %.0f%%" % (100.0*float(b.get("progress",0))/maxf(1,float(b.get("buildTimeV1757",d.get("time",1)))*Economy.tempo_factor(game)))
+		label+=" · Construction %.0f%%" % (100.0*float(b.get("progress",0))/maxf(1,float(b.get("buildTimeV1757",d.get("time",1)))*Economy.tempo_factor(game)))
 	selected_building_label.text=label
 	var needed: float=(float(d.get("workers",0)) if b.type in Labor.IMPLEMENTED else 0.0) if b.get("ready",false) else 1.0
 	selected_worker_limit.visible=needed>0 and b.type!="hall"
@@ -4559,8 +4559,8 @@ func update_selected_building() -> void:
 	selected_worker_limit.set_value_no_signal(0 if b.get("disabled",false) else float(b.get("workerLimit",needed)))
 	selected_worker_limit.set_block_signals(false)
 	selected_building_toggle.visible=b.type!="hall"
-	if b.get("ready",false):selected_building_toggle.text="Jätka tööd" if b.get("disabled",false) else "Peata töö"
-	else:selected_building_toggle.text="Jätka ehitust" if b.get("disabled",false) else "Peata ehitus"
+	if b.get("ready",false):selected_building_toggle.text="Resume work" if b.get("disabled",false) else "Pause work"
+	else:selected_building_toggle.text="Resume construction" if b.get("disabled",false) else "Pause construction"
 	selected_building_row.visible=true
 
 func change_selected_worker_limit(value: float) -> void:
@@ -4581,8 +4581,8 @@ func toggle_selected_building() -> void:
 		b.workerLimit=float(Economy.DATA.data.buildings[b.type].get("workers",0)) if b.get("ready",false) else 1.0
 	b.disabled=not b.get("disabled",false)
 	if not b.get("ready",false):b.assigned=0.0;b.efficiency=0.0;b.workThisTick=0.0
-	if b.disabled:b.status="Töö peatatud"
-	else:b.status="Töö jätkub"
+	if b.disabled:b.status="Work paused"
+	else:b.status="Work continues"
 	Labor.allocate(game,game.cities[active_city_index])
 	update_selected_building()
 
@@ -4597,26 +4597,26 @@ func rotate_selected_building() -> void:
 	if building.type=="hall":detail_root.place_hall(building.x,building.z,DetailView.Period.campaign_age(game,int(city.team)),float(building.get("buildingRotationV228",0)),building.get("houseDesignV354",{}))
 	detail_root.sync_buildings(city,DetailView.Period.campaign_age(game,int(city.team)))
 	detail_root.sync_removed_resources(city.world.resources,elapsed,buildings)
-	update_selected_building();update_status("Hoone pööratud.")
+	update_selected_building();update_status("Building rotated.")
 
 const Refit=preload("res://scripts/building_refit.gd")
 
 func refit_selected(target:String,apply:=false)->Dictionary:
-	if not city_created or not can_build_on_detail() or settler_mode:return {"error":"Vali oma linna hoone."}
+	if not city_created or not can_build_on_detail() or settler_mode:return {"error":"Choose a building in your own town."}
 	var city:=current_build_context();var parent:Dictionary=game.cities[active_city_index]
 	var buildings:Array=city.economy.buildings;var idx:=selected_building_index
-	if idx<0 or idx>=buildings.size():return {"error":"Vali hoone."}
+	if idx<0 or idx>=buildings.size():return {"error":"Choose a building."}
 	var source:Dictionary=buildings[idx]
-	if not BuildingOperations.valid(game,city,source):return {"error":"Ümberehitus pole praegu võimalik."}
+	if not BuildingOperations.valid(game,city,source):return {"error":"Rebuilding is not possible right now."}
 	if district_is_county(city):
 		var county:=district_county_rule(city,target)
-		if not county.is_empty() and not county.contains("kuni 3 hoonet"):return {"error":county}
+		if not county.is_empty() and not county.contains("up to 3 buildings"):return {"error":county}
 	var quote:=refit_building(parent,city,idx,target,apply,city_nav,build_terrain_passable,build_site_clear)
 	if not apply or quote.has("error"):return quote
 	detail_root.sync_buildings(city,DetailView.Period.campaign_age(game,int(city.team)))
 	detail_root.sync_removed_resources(city.world.resources,elapsed,buildings)
 	update_selected_building();update_resources_status()
-	update_status("Ehitajad sisustavad hoone ümber." if quote.reuse else "Ehitajad alustavad samal krundil ümberehitust.")
+	update_status("The builders are refurnishing the building." if quote.reuse else "The builders are starting the rebuild on the same plot.")
 	return quote
 
 func refit_building(parent:Dictionary,city:Dictionary,idx:int,target:String,apply:bool,nav:LocalNavigation,passable:Callable,clear:Callable,layout:Dictionary={})->Dictionary:
@@ -4627,28 +4627,28 @@ func refit_building(parent:Dictionary,city:Dictionary,idx:int,target:String,appl
 	var wallet:Dictionary=parent.get("familyAccounts",{}).get(family,{})
 	if source.get("tenure","")=="private":
 		var fee:=FamilyBudget.price(quote.cost)
-		if FamilyBudget.savings(wallet)<fee:return {"error":"Pere kogub ümberehituseks raha."}
+		if FamilyBudget.savings(wallet)<fee:return {"error":"The family is saving money for the rebuild."}
 		quote.familyFee=fee
 	elif not source.has("tenure") and not wallet.is_empty() and (source.type=="house" or target=="house") and int(game.ages[city.team])>0:
 		var stock:Dictionary=city.economy.realms[city.team].resources
 		var estimate:=FamilyBudget.quote(int(game.ages[city.team]),int(source.get("houseDesignV354",{}).get("siteShape",1)),stock,wallet,quote.cost)
-		if FamilyBudget.savings(wallet)<estimate.fee:return {"error":"Omanikpere kogub ümberehituseks %.0f kulda."%estimate.fee}
+		if FamilyBudget.savings(wallet)<estimate.fee:return {"error":"The owner family is saving %.0f gold for the rebuild."%estimate.fee}
 		quote.cost=estimate.cost;quote.familyFee=estimate.fee
 		if quote.site.has("houseDesignV354") and not str(estimate.finish).is_empty() and not quote.site.houseDesignV354.has("luxuryInlay"):
 			FamilyBudget.apply_finish(quote.site.houseDesignV354,estimate)
 	if source.get("houseDesignV354",{}).has("lotOrigin") or source.has("retainedLot"):
 		if not quote.reuse and not Geometry2D.clip_polygons(UrbanParcels.outline(quote.site,int(game.ages[city.team])),HouseSites.saved_parcel(source)).is_empty():
-			return {"error":"Ümberehitatav hoone ulatuks krundilt välja."}
+			return {"error":"The rebuilt building would extend beyond the plot."}
 		quote.site.retainedLot=[]
 		for v in HouseSites.saved_parcel(source):
 			quote.site.retainedLot.append(HouseSites.Geometry.dict_point((v-Vector2(source.x,source.z)).rotated(float(quote.site.get("buildingRotationV228",0.)))))
 		if quote.reuse and source.has("accessEntry"):quote.site.accessEntry=source.accessEntry
 		for key in ["ownerFamily","ownerName","ownerAuto","ownerPerson"]:
 			if source.has(key):quote.site[key]=source[key]
-	if not layout.is_empty() and not AIStoneDefenses.budget_error(game,parent,quote.cost,true).is_empty():return {"error":"Linn kogub ümberehituseks materjali."}
+	if not layout.is_empty() and not AIStoneDefenses.budget_error(game,parent,quote.cost,true).is_empty():return {"error":"The town is gathering materials for the rebuild."}
 	var all_buildings:=DistrictContexts.all_buildings(parent);all_buildings.erase(source)
 	if source.type=="house" and Economy.housing_capacity(all_buildings)<ceilf(city.economy.realms[city.team].pop):
-		return {"error":"Ehita elanikele esmalt uus elamu."}
+		return {"error":"First build a new home for the residents."}
 	var error:=CityRules.urban_rule(game,city,city_cell_data(city),target,is_coast(city.c,city.r),city_has_river(city),all_buildings)
 	if not error.is_empty():return {"error":error}
 	var econ:=DistrictContexts.build_economy(parent,city)
@@ -4659,24 +4659,24 @@ func refit_building(parent:Dictionary,city:Dictionary,idx:int,target:String,appl
 	if check.has("error"):return check
 	var site:Dictionary=quote.site
 	var half:=CityLayout.half_size(site)
-	if not layout.is_empty() and (not CityLayout.fits_inner(layout,site) or not CityLayout.placement_error(layout,site).is_empty()):return {"error":"Krunt ei mahu linnasüdamesse."}
+	if not layout.is_empty() and (not CityLayout.fits_inner(layout,site) or not CityLayout.placement_error(layout,site).is_empty()):return {"error":"The plot does not fit in the town centre."}
 	if not quote.reuse:
 		for dx in [-half.x,0.,half.x]:
 			for dz in [-half.y,0.,half.y]:
-				if not passable.call(p.x+dx,p.y+dz,city.team) or not clear.call(p.x+dx,p.y+dz,target,city.team):return {"error":"Uus hoone ei mahu sellele maale."}
+				if not passable.call(p.x+dx,p.y+dz,city.team) or not clear.call(p.x+dx,p.y+dz,target,city.team):return {"error":"The new building does not fit on this land."}
 		var neighbors:=DistrictContexts.physical_buildings(parent,city)
 		neighbors.erase(source)
 		if not UrbanParcels.available(site,int(game.ages[int(city.team)]),UrbanParcels.index(neighbors,int(game.ages[int(city.team)]))):
-			return {"error":"Uus hoone ei mahu naaberhoonete vahele."}
+			return {"error":"The new building does not fit between the neighbouring buildings."}
 		for other:Dictionary in neighbors:
 			if float(other.get("hp",0))<=0:continue
-			if BuildingOperations.overlaps(site,LocalNav.clearance(site),other,LocalNav.clearance(other)):return {"error":"Uus hoone ei mahu naaberhoonete vahele."}
+			if BuildingOperations.overlaps(site,LocalNav.clearance(site),other,LocalNav.clearance(other)):return {"error":"The new building does not fit between the neighbouring buildings."}
 		var others:Array=buildings.duplicate();others.remove_at(idx)
 		var probe:LocalNavigation=nav.clone_for_placement_probe();probe.rebuild(others,city.world.resources)
-		if not probe.preserves_access(site,others,city.world.get("workers",{}),city.economy.get("cargo",[])):return {"error":"Ümberehitus sulgeks läbipääsu."}
+		if not probe.preserves_access(site,others,city.world.get("workers",{}),city.economy.get("cargo",[])):return {"error":"The rebuild would block a passage."}
 		probe.rebuild(others+[site],city.world.resources)
 		var start:Variant=probe.nearest(LocalNav.door(buildings[0]),5);var end:Variant=probe.nearest(LocalNav.door(site),5)
-		if start==null or end==null or not probe.reachable(start,end):return {"error":"Uue sissepääsuni ei vii teed."}
+		if start==null or end==null or not probe.reachable(start,end):return {"error":"No road leads to the new entrance."}
 	if not apply:return quote
 	var result:=Economy.place_building(econ,city.team,target,p,passable,clear,true,quote.cost)
 	if result.has("error"):return result
@@ -4699,7 +4699,7 @@ func upgrade_selected_house() -> void:
 	var result:=BuildingOperations.upgrade_house(game,city,buildings[selected_building_index])
 	if result.has("error"):update_status(result.error);return
 	detail_root.sync_buildings(city,DetailView.Period.campaign_age(game,int(city.team)))
-	update_selected_building();update_resources_status();update_status("Elamu täiustatud: lisandus 2 elanikukohta.")
+	update_selected_building();update_resources_status();update_status("Home upgraded: 2 more places for residents.")
 
 func remove_selected_building() -> void:
 	if not city_created or not can_build_on_detail() or settler_mode:return
@@ -4717,9 +4717,9 @@ func remove_selected_building() -> void:
 	update_selected_building();update_resources_status()
 	var refund: Dictionary = result.refund
 	if not refund.is_empty():
-		update_status("Ehitus tühistatud. Tagastatud: " + BuildFeedback.format(refund) + ".")
+		update_status("Construction cancelled. Returned: " + BuildFeedback.format(refund) + ".")
 	else:
-		update_status("Hoone lammutatud." if building.get("ready", false) else "Ehitus tühistatud.")
+		update_status("Building demolished." if building.get("ready", false) else "Construction cancelled.")
 
 func bridge_worksite(city: Dictionary) -> Variant:
 	if city_nav==null:return null
@@ -4762,7 +4762,7 @@ func refresh_world_rivers() -> void:
 		banks.set_shader_parameter("world_center",Vector2(Grid.WORLD_CENTER_X,Grid.WORLD_CENTER_Z));terrain.set_surface_override_material(2,banks)
 	WorldRivers.set_flood_appearance(terrain,ford_flood_active)
 
-func refresh_after_bridge(message:="Sild valmis; jõgi on ületatav.",rebuild_world_rivers:=true) -> void:
+func refresh_after_bridge(message:="The bridge is finished; the river can be crossed.",rebuild_world_rivers:=true) -> void:
 	bridge_refresh_pending=false
 	if generation_thread!=null or game.is_empty():return
 	clear_territory_layers()
@@ -4976,33 +4976,33 @@ func queue_selected_research() -> void:
 	var id: String=research_select.get_item_metadata(research_select.selected)
 	var result:=Research.queue_research(game,0,id)
 	if result.has("error"):update_status(result.error)
-	else:update_status("Uurimus lisati järjekorda.");refresh_research_options()
+	else:update_status("The research was added to the queue.");refresh_research_options()
 	update_research_status()
 
 func toggle_research_pause() -> void:
 	if not city_created:return
 	var r: Dictionary=game.research[0]
 	r.paused=not r.paused
-	update_status("Uurimine on peatatud." if r.paused else "Uurimine jätkub.")
+	update_status("Research is paused." if r.paused else "Research continues.")
 	update_research_status()
 
 func update_research_status() -> void:
 	if not city_created: return
 	var r: Dictionary = game.research[0]
 	if r.active == null:
-		research_label.text = "Teadus: %.1f p/min · vali uurimus" % Research.science_rate(game,0)
+		research_label.text = "Research: %.1f pts/min · choose a topic" % Research.science_rate(game,0)
 	else:
 		var tech: Dictionary = Research.DATA.data.techs[r.active]
 		var cost := Research.research_cost(game,tech)
-		research_label.text = "%s · %.1f / %.1f · %.1f p/min%s" % [Research.translated(tech.name),float(r.progress.get(r.active,0)),cost,Research.science_rate(game,0)," · peatatud" if r.paused else ""]
+		research_label.text = "%s · %.1f / %.1f · %.1f p/min%s" % [Research.translated(tech.name),float(r.progress.get(r.active,0)),cost,Research.science_rate(game,0)," · paused" if r.paused else ""]
 	if not r.queue.is_empty():
 		var names: Array[String]=[]
 		for id in r.queue:names.append(Research.translated(Research.DATA.data.techs[id].name))
-		research_label.text+=" · Järjekord: "+", ".join(names)
+		research_label.text+=" · Queue: "+", ".join(names)
 	if r.get("ageWait") is Dictionary:
 		var missing: Array[String]=[]
 		for key in r.ageWait.missing:missing.append("%s %.0f" % [Economy.DATA.data.resource_names.get(key,key),ceili(r.ageWait.missing[key])])
-		if not missing.is_empty():research_label.text+=" · Puudub: "+", ".join(missing)
+		if not missing.is_empty():research_label.text+=" · Missing: "+", ".join(missing)
 
 
 func run_autosave() -> void:
@@ -5014,14 +5014,14 @@ func save_partial(automatic := false,destination: String=SAVE_FILE) -> bool:
 	if destination==SAVE_FILE and game.has("uduoru"):destination=UDUORU_SAVE_FILE
 	if automatic and autosave_suspended:return false
 	if paused or game.is_empty():
-		update_status("Oota maailma loomise lõpetamist.")
+		update_status("Wait for the world to finish being created.")
 		return false
 	var saved_army: Variant=selected_army()
 	var data := {"schema":1,"source":"2d9ff3999235ba8c95afa57d0cc0a245090ffc9d","game":game,"settler":settler,"selected_world":selected_world,"city_created":city_created,"settler_mode":settler_mode,"selected_entity":selected_entity,"active_army_id":int(saved_army.get("id",0)) if saved_army!=null else -1,"active_merchant_id":selected_merchant_id,"active_ship_id":selected_ship_id,"active_settler_id":int(settler.get("id",-1)),"active_city_id":int(game.cities[active_city_index].id) if city_created else -1,"site_position":[site_position.x,site_position.y]}
 	var temp := destination + ".tmp"
 	var file := FileAccess.open(temp,FileAccess.WRITE)
 	if file == null:
-		update_status("Salvestusfaili ei õnnestunud avada.")
+		update_status("The save file could not be opened.")
 		return false
 	var serialized := JSON.stringify(data)
 	file.store_string(serialized)
@@ -5029,7 +5029,7 @@ func save_partial(automatic := false,destination: String=SAVE_FILE) -> bool:
 	var file_error := file.get_error()
 	file.close()
 	if file_error != OK:
-		update_status("Salvestamine ebaõnnestus.")
+		update_status("Saving failed.")
 		return false
 	var save_path := ProjectSettings.globalize_path(destination)
 	var temp_path := ProjectSettings.globalize_path(temp)
@@ -5047,13 +5047,13 @@ func save_partial(automatic := false,destination: String=SAVE_FILE) -> bool:
 			if DirAccess.copy_absolute(save_path,staged)!=OK or DirAccess.rename_absolute(staged,backup)!=OK:
 				DirAccess.remove_absolute(staged)
 				DirAccess.remove_absolute(temp_path)
-				update_status("Salvestuse varukoopiat ei õnnestunud teha.")
+				update_status("The save could not be backed up.")
 				return false
 	if DirAccess.rename_absolute(temp_path,save_path) != OK:
-		update_status("Salvestuse lõpetamine ebaõnnestus; varukoopia säilitati.")
+		update_status("Finishing the save failed; the backup was kept.")
 		return false
 	last_valid_save_hash = serialized.sha256_text() if valid_partial_save(data) else ""
-	update_status("Automaatsalvestus tehtud." if automatic else "Godoti vaheversioon salvestatud.")
+	update_status("Autosave done." if automatic else "Godot interim version saved.")
 	return true
 
 # The slot list and the loader must agree on which turn can be restored.
@@ -5067,11 +5067,11 @@ func recoverable_save(destination: String) -> Dictionary:
 func load_partial(destination: String=SAVE_FILE) -> void:
 	if generation_thread!=null:return
 	if not FileAccess.file_exists(destination) and not FileAccess.file_exists(destination+".bak"):
-		show_world_load_error("Salvestust ei leitud.")
+		show_world_load_error("No save found.")
 		return
 	var recovered := recoverable_save(destination)
 	if recovered.is_empty():
-		show_world_load_error("Salvestus ja varukoopia on vigased või ei sobi selle versiooniga.")
+		show_world_load_error("The save and its backup are damaged or do not fit this version.")
 		return
 	pending_from_backup = recovered.backup
 	var data: Dictionary = recovered.data
@@ -5162,7 +5162,7 @@ func apply_loaded_game() -> void:
 		refresh_settler_options()
 		settler_row.visible=true
 		army_row.visible=not settler_mode
-		detail_button.text="Ava asuniku detailkaart" if settler_mode else "Ava linna detailkaart"
+		detail_button.text="Open the settler's detail map" if settler_mode else "Open the town's detail map"
 		prepare_city_navigation(game.cities[active_city_index])
 		research_row.visible = true
 		research_label.visible = true
@@ -5185,7 +5185,7 @@ func apply_loaded_game() -> void:
 	if data.get("selected_entity","")=="merchant":
 		selected_merchant_id=int(data.get("active_merchant_id",-1))
 		if selected_merchant()!=null:selected_entity="merchant";focus_selected_entity()
-	update_status("Põhisalvestus puudus või oli vigane; laaditi varukoopia." if pending_from_backup else "Godoti vaheversiooni salvestus laaditud.")
+	update_status("The main save was missing or damaged; the backup was loaded." if pending_from_backup else "Godot interim save loaded.")
 	pending_from_backup = false
 	if game.get("battle") is Dictionary:restore_field_battle()
 
@@ -5244,7 +5244,7 @@ func toggle_fog() -> void:
 	reveal_all = not reveal_all
 	var settings:=ConfigFile.new();settings.load("user://kuningriigid_godot_settings.cfg")
 	settings.set_value("interface","reveal_all",reveal_all);settings.save("user://kuningriigid_godot_settings.cfg")
-	fog_button.text = "Peida avastamata ala" if reveal_all else "Näita kogu kaarti"
+	fog_button.text = "Hide unexplored areas" if reveal_all else "Show the whole map"
 	if not is_instance_valid(fog):return
 	fog.visible=not reveal_all and not detail_mode
 	update_city_markers()
@@ -5336,7 +5336,7 @@ func refresh_recruitment_info() -> void:
 	var cost:=Recruitment.troop_cost(definition,grade,issue,Recruitment.Issue.pattern_cost(kind,kit))
 	var parts: Array[String]=[]
 	for key in cost:parts.append("%s %.1f" % [Economy.DATA.data.resource_names.get(key,key),float(cost[key])])
-	var info: String="Maksumus: "+(", ".join(parts) if not parts.is_empty() else "tasuta")
+	var info: String="Cost: "+(", ".join(parts) if not parts.is_empty() else "tasuta")
 	var preview_city={"team":city.team,"c":city.c,"r":city.r,"economy":{"realms":city.economy.realms.duplicate(true),"buildings":city.economy.buildings},"training":city.get("training",[]).duplicate(true),"districts":city.get("districts",{})}
 	var preview: Dictionary=Naval.queue_ship(game,preview_city,kind,grade,grid,ensure_sea_distances()) if Naval.SHIPS.data.has(kind) else Recruitment.queue_land_unit(game,preview_city,kind,grade,issue,kit)
 	if preview.has("error"):info+="\n"+str(preview.error)
@@ -5367,28 +5367,28 @@ func refresh_retraining_options() -> void:
 		if not home:continue
 		var old_name: String=Economy.DATA.data.troops[unit.kind].name;var new_name: String=Economy.DATA.data.troops[replacement].name
 		retrain_select.add_item(old_name+" → "+new_name);retrain_select.set_item_metadata(retrain_select.item_count-1,{"source":source,"kind":replacement})
-	if retrain_select.item_count==0:retrain_select.add_item("Linnas ei ole ümberõpetatavaid üksusi");retrain_select.set_item_metadata(0,null)
+	if retrain_select.item_count==0:retrain_select.add_item("There are no units in the town to retrain");retrain_select.set_item_metadata(0,null)
 
 func retrain_selected_unit() -> void:
 	if retrain_select==null or retrain_select.selected<0:return
 	var option: Variant=retrain_select.get_item_metadata(retrain_select.selected)
-	if option==null:update_status("Linnas ei ole ümberõpetatavaid üksusi.");return
+	if option==null:update_status("There are no units in the town to retrain.");return
 	var result:=Recruitment.queue_retraining(game,game.cities[active_city_index],int(option.source),str(option.kind))
 	if result.has("error"):training_status.text=result.error;update_status(result.error);return
-	update_resources_status();refresh_training_status();refresh_retraining_options();update_status("Üksus lisati tasulisse ümberõppesse.")
+	update_resources_status();refresh_training_status();refresh_retraining_options();update_status("The unit was added to paid retraining.")
 
 func refresh_training_status() -> void:
 	if not city_created:return
 	var city: Dictionary=game.cities[active_city_index]
 	var lines: Array[String]=[]
 	for job in city.get("training",[]):
-		lines.append("%s%s · %.0f / %.0f" % ["Ümberõpe: " if job.get("upgradeSource")!=null else "",(Naval.SHIPS.data.get(job.kind,{}) if job.get("ship",false) else Economy.DATA.data.troops.get(job.kind,{})).get("name",job.kind),float(job.progress),float(job.total)])
+		lines.append("%s%s · %.0f / %.0f" % ["Retraining: " if job.get("upgradeSource")!=null else "",(Naval.SHIPS.data.get(job.kind,{}) if job.get("ship",false) else Economy.DATA.data.troops.get(job.kind,{})).get("name",job.kind),float(job.progress),float(job.total)])
 		var stage:=Recruitment.Issue.stage(job)
 		if not stage.is_empty():lines[-1]+=" · "+stage
 	var count:=0
 	for unit in game.units:
 		if unit.team==city.team and float(unit.get("hp",0))>0:count+=1
-	training_status.text="Üksusi: %d\n%s" % [count,"\n".join(lines) if not lines.is_empty() else "Väljaõppe järjekord on tühi."]
+	training_status.text="Units: %d\n%s" % [count,"\n".join(lines) if not lines.is_empty() else "The training queue is empty."]
 
 func show_basic_labor() -> void:
 	if not city_created:return
@@ -5409,15 +5409,15 @@ func refresh_basic_labor() -> void:
 	var city: Dictionary=game.cities[active_city_index]
 	var realm: Dictionary=city.economy.realms[city.team]
 	var employed:=float(realm.get("employed",0));var population:=float(realm.pop)
-	labor_summary_cards.workers.value.text="%.2f / %.0f" % [employed,population];labor_summary_cards.workers.sub.text="Vabu %.2f" % maxf(0,population-employed)
+	labor_summary_cards.workers.value.text="%.2f / %.0f" % [employed,population];labor_summary_cards.workers.sub.text="Free %.2f" % maxf(0,population-employed)
 	for key in ["bread","grain","wood","stone"]:
 		labor_summary_cards[key].value.text="%.1f / min" % labor_delivered_per_minute(realm,float(city.economy.time),key)
-		labor_summary_cards[key].sub.text="Viimase 5 min keskmine"
-	labor_summary_cards.science.value.text="%.1f p / min" % Research.science_rate(game,int(city.team));labor_summary_cards.science.sub.text="Kogu riigis"
-	labor_summary.text="Eluasemeid %.1f · Toiduvajadus %.1f / min · Veevajadus %.1f / min" % [Economy.housing_capacity(city.economy.buildings),population*Economy.MEAL,population*0.45]
+		labor_summary_cards[key].sub.text="Average of the last 5 min"
+	labor_summary_cards.science.value.text="%.1f p / min" % Research.science_rate(game,int(city.team));labor_summary_cards.science.sub.text="Whole realm"
+	labor_summary.text="Housing %.1f · Food need %.1f / min · Water need %.1f / min" % [Economy.housing_capacity(city.economy.buildings),population*Economy.MEAL,population*0.45]
 	labor_builder_limit.set_block_signals(true);labor_builder_limit.max_value=maxf(3,float(realm.pop))
 	labor_builder_limit.set_value_no_signal(float(city.get("builderCount",1)));labor_builder_limit.set_block_signals(false)
-	labor_builder_status.text="Tööl %.2f" % float(city.get("buildersAssigned",0))
+	labor_builder_status.text="Working %.2f" % float(city.get("buildersAssigned",0))+("" if city.get("builderManual",false) else " · auto")
 	var structures: Array=[]
 	for building in city.economy.buildings:
 		if building.get("virtual",false) or not building.get("ready",false) or float(building.get("hp",0))<=0 or building.type not in Labor.IMPLEMENTED:continue
@@ -5445,11 +5445,11 @@ func refresh_basic_labor() -> void:
 		var building: Dictionary=item.building;var definition: Dictionary=Economy.DATA.data.buildings[building.type]
 		var limit: SpinBox=item.limit;limit.set_block_signals(true)
 		limit.set_value_no_signal(0.0 if building.get("disabled",false) else float(building.get("workerLimit",definition.get("workers",0))));limit.set_block_signals(false)
-		item.status.text="Tööl %.2f" % float(building.get("assigned",0));item.name.tooltip_text=str(building.get("status","Ootab"))+" · %d%%" % roundi(float(building.get("efficiency",0))*100)
+		item.status.text="Working %.2f" % float(building.get("assigned",0));item.name.tooltip_text=str(building.get("status","Waiting"))+" · %d%%" % roundi(float(building.get("efficiency",0))*100)
 	var training: Array=city.get("training",[]);labor_training_row.visible=not training.is_empty()
 	if not training.is_empty():
 		var job: Dictionary=training[0];labor_training_limit.set_block_signals(true);labor_training_limit.set_value_no_signal(float(job.get("workerLimit",1)));labor_training_limit.set_block_signals(false)
-		labor_training_status.text="Tööl %.2f" % float(job.get("assigned",0))
+		labor_training_status.text="Working %.2f" % float(job.get("assigned",0))
 	var jobs: Dictionary=city.get("basicJobs",{"berries":1,"wood":1,"stone":1})
 	var assigned: Dictionary=city.get("basicAssigned",{})
 	for key in ["berries","wood","stone"]:
@@ -5459,11 +5459,11 @@ func refresh_basic_labor() -> void:
 		control.set_value_no_signal(float(jobs.get(key,1)))
 		control.set_block_signals(false)
 		var status_label: Label=basic_job_status[key]
-		status_label.text="Tööl %.2f" % float(assigned.get(key,0))
+		status_label.text="Working %.2f" % float(assigned.get(key,0))
 
 func change_builder_limit(value: float) -> void:
 	if not city_created:return
-	var city: Dictionary=game.cities[active_city_index];city.builderCount=snappedf(value,0.25)
+	var city: Dictionary=game.cities[active_city_index];city.builderCount=snappedf(value,0.25);city.builderManual=true
 	Labor.allocate(game,city);refresh_basic_labor()
 
 func labor_delivered_per_minute(realm: Dictionary,seconds: float,key: String) -> float:
@@ -5503,7 +5503,7 @@ func show_resource_details() -> void:
 	if not city_created:return
 	var viewport_size:=get_viewport().get_visible_rect().size
 	resources_detail.custom_minimum_size=Vector2(maxf(220,minf(520,viewport_size.x-80)),maxf(160,minf(420,viewport_size.y-150)))
-	resources_dialog.title="Linna varud · "+str(game.cities[active_city_index].name)
+	resources_dialog.title="Town stocks · "+str(game.cities[active_city_index].name)
 	resources_detail.stamp=""
 	refresh_resource_details()
 	resources_dialog.popup_centered(Vector2i(580,420))
@@ -5522,7 +5522,7 @@ func update_resources_status() -> void:
 	if not city_created: return
 	var realm: Dictionary = game.cities[active_city_index].economy.realms[0]
 	var stock: Dictionary = realm.resources
-	resources_label.text = "Elanikke %d · toit %.1f · vesi %.1f · puit %.1f · kivi %.1f" % [int(realm.pop),CityNeeds.food_total(stock),float(stock.get("water",0)),float(stock.get("wood",0)),float(stock.get("stone",0))]
+	resources_label.text = "Residents %d · food %.1f · water %.1f · wood %.1f · stone %.1f" % [int(realm.pop),CityNeeds.food_total(stock),float(stock.get("water",0)),float(stock.get("wood",0)),float(stock.get("stone",0))]
 	if resources_dialog.visible:refresh_resource_details()
 	if labor_dialog.visible or (game_hud.dock_menu.visible and game_hud.dock_menu.kind=="labor"):refresh_basic_labor()
 	if training_dialog.visible:
@@ -5708,7 +5708,7 @@ func refresh_build_info() -> void:
 	if build_info==null or build_select==null or build_select.item_count==0:return
 	var type: String=build_select.get_item_metadata(build_select.selected)
 	var cost := placement_cost(current_build_context(),type)
-	var text := "Hind · " + BuildFeedback.cost_line(cost)
+	var text := "Price · " + BuildFeedback.cost_line(cost)
 	var city := current_build_context()
 	if not city.is_empty():
 		var rule := city_build_error(city, type)
@@ -5717,7 +5717,7 @@ func refresh_build_info() -> void:
 			text += " · " + rule
 		var missing := BuildFeedback.shortage(city.economy.realms[city.team].resources, cost)
 		if not missing.is_empty():
-			text += " · Puudu " + BuildFeedback.format(missing)
+			text += " · Missing " + BuildFeedback.format(missing)
 	build_info.text = text
 
 func update_field_controls(index: int) -> void:
@@ -5744,15 +5744,15 @@ func place_city_building() -> void:
 	var error := city_build_error(city, type)
 	if not error.is_empty():update_status(error);return
 	var missing := BuildFeedback.shortage(city.economy.realms[city.team].resources, cost)
-	if not missing.is_empty() and not (type=="house" and house_mode==0):update_status("Puudu: " + BuildFeedback.format(missing));return
+	if not missing.is_empty() and not (type=="house" and house_mode==0):update_status("Missing: " + BuildFeedback.format(missing));return
 	if type=="bridge":
 		var access: Variant=bridge_worksite(city)
-		if access==null:update_status("Ehitaja ei pääse jõe kaldale.");return
+		if access==null:update_status("The builder cannot reach the riverbank.");return
 		var result:=BridgeRules.place(city,grid[int(city.r)*Grid.COLS+int(city.c)],build_angle)
 		if result.has("error"):update_status(result.error);return
 		result.building.accessEntry=access
 		detail_root.sync_buildings(city,DetailView.Period.campaign_age(game,int(city.team)))
-		build_placement_mode=false;clear_building_preview();update_resources_status();update_status("Silla ehitus on järjekorras.");return
+		build_placement_mode=false;clear_building_preview();update_resources_status();update_status("The bridge is in the build queue.");return
 	var target:=build_position
 	var rental:=rental_plot_at(city,target) if type=="house" else {}
 	if not rental.is_empty():target=Vector2(rental.x,rental.z)
@@ -5828,7 +5828,7 @@ func place_city_building() -> void:
 	if type in FortProfile.TOWERS:refresh_neighbor_fortifications(city)
 	update_resources_status()
 	build_placement_mode=false;clear_building_preview()
-	update_status("Ehitusjärjekorras: "+Economy.DATA.data.buildings[type].name+". Üks ehitaja toob materjale.")
+	update_status("In build queue: "+Economy.DATA.data.buildings[type].name+". One builder is bringing materials.")
 
 
 
@@ -6368,6 +6368,11 @@ func step_plot_survey(city:Dictionary,runtime:Dictionary)->void:
 	var survey:Dictionary=runtime.plotSurvey
 	var kind:String=survey.type
 	var buildings:=DistrictContexts.all_buildings(city)
+	var core_bounds:=Rect2()
+	var core_layout:=CityLayout.context(city,int(game.ages[int(city.team)])) if kind in CityLayout.CENTRAL else {}
+	if not core_layout.is_empty() and CityLayout.needs_inner(core_layout,kind):
+		core_bounds=Rect2(core_layout.inner[0],Vector2.ZERO)
+		for point:Vector2 in core_layout.inner:core_bounds=core_bounds.expand(point)
 	# Expensive site searches are spread over simulation frames. Recheck the
 	# current terrain, resources and buildings when each surveyed site comes up.
 	while int(survey.index)<survey.sites.size():
@@ -6375,6 +6380,11 @@ func step_plot_survey(city:Dictionary,runtime:Dictionary)->void:
 		survey.index+=1
 		var cell:Vector2i=site.tile
 		var existing:Variant=DistrictContexts.existing(city,cell)
+		# A core service must stand inside the old town ring. A new tile that
+		# cannot reach that ring would only build a throwaway navigation grid.
+		if existing==null and core_bounds.has_area():
+			var tile_rect:=Rect2(Vector2((cell.x-int(city.c))*TILE_SPAN.x,(cell.y-int(city.r))*TILE_SPAN.y)-TILE_SPAN*.5,TILE_SPAN)
+			if not tile_rect.intersects(core_bounds):continue
 		var candidate:Dictionary=existing if existing!=null else {"c":cell.x,"r":cell.y,"team":city.team,"economy":city.economy}
 		var error:=CityRules.urban_rule(game,candidate,city_cell_data(candidate),kind,is_coast(cell.x,cell.y),city_has_river(candidate),buildings)
 		if not error.is_empty():continue
@@ -6401,6 +6411,7 @@ func step_plot_survey(city:Dictionary,runtime:Dictionary)->void:
 			# Keep unrelated failed surveys on cooldown. A newly placed home
 			# does not open up space for a market square.
 			city.get("aiPlacementRetry",{}).erase(kind)
+			city.get("aiPlacementFailures",{}).erase(kind)
 			runtime.erase("plotSurvey")
 			return
 		if expansion and not was_expansion:context.erase("urbanExpansionV138")
@@ -6419,8 +6430,17 @@ func step_plot_survey(city:Dictionary,runtime:Dictionary)->void:
 		var layout:=CityLayout.context(city,int(game.ages[int(city.team)]))
 		if CityLayout.needs_inner(layout,kind) and clear_market_parcel(city,runtime,layout):return
 	if not city.has("aiPlacementRetry"):city.aiPlacementRetry={}
-	city.aiPlacementRetry[kind]=float(game.time)+(240. if kind=="market" else 36.)
+	# Each full survey of an unplaceable type costs a navigation build per
+	# empty tile. Back off exponentially (36 s → 10 min) until one succeeds.
+	if not city.has("aiPlacementFailures"):city.aiPlacementFailures={}
+	var failures:=int(city.aiPlacementFailures.get(kind,0))+1
+	city.aiPlacementFailures[kind]=failures
+	var wait:=minf(AI_PLACEMENT_BACKOFF_MAX,36.*pow(2.,float(mini(failures,8)-1)))
+	city.aiPlacementRetry[kind]=float(game.time)+maxf(240. if kind=="market" else 36.,wait)
 	city.aiNextBuildCheck=float(game.time)+1.
+
+const AI_PLACEMENT_BACKOFF_MAX:=600.
+const TILE_SPAN:=Vector2(225.,195.)
 
 
 func starter_civic_layout(parent:Dictionary,runtime:Dictionary)->void:
@@ -6955,7 +6975,7 @@ func shore_placement(city: Dictionary,type: String,p: Vector2,heights: Array,ang
 			for d:Vector2i in Naval.SEA_NEIGHBORS:
 				var tile:=Vector2i(city.c,city.r)+d
 				if tile.x>=0 and tile.y>=0 and tile.x<Grid.COLS and tile.y<Grid.ROWS and not grid[tile.y*Grid.COLS+tile.x].land:sea_exit=true;break
-			if not sea_exit:return {"error":"Sadam vajab kõrvalolevat mereruutu, kuhu laev vette lasta."}
+			if not sea_exit:return {"error":"A harbour needs a neighbouring sea tile where the ship can be launched."}
 		return ShorePlacement.inland(type,p,surface,detail,ocean,river.nearest,angle,sea_possible)
 	var sea:=ShorePlacement.sea(type,p,surface,detail,ocean)
 	if not sea.has("error"):return sea
@@ -6970,23 +6990,23 @@ func select_army_id(id: int) -> void:
 
 func split_selected_army() -> void:
 	var army: Variant=selected_army()
-	if army==null:update_status("Vali esmalt oma vägi.");return
-	if army.get("embarked")!=null:update_status("Maabu esmalt laevalt.");return
+	if army==null:update_status("First choose your army.");return
+	if army.get("embarked")!=null:update_status("First land from the ship.");return
 	var result:=Armies.split(game,army)
 	if result.has("error"):update_status(result.error);return
-	select_army_id(int(result.army.id));update_army_markers();update_status("Uus armee loodud: %d sõdalast." % int(result.count))
+	select_army_id(int(result.army.id));update_army_markers();update_status("New army formed: %d warriors." % int(result.count))
 
 func merge_selected_armies() -> void:
 	var result:=Armies.merge(game,selected_army())
 	if result.has("error"):update_status(result.error);return
-	select_army_id(int(result.army.get("id",0)));update_army_markers();update_status("Armeed ühendatud.")
+	select_army_id(int(result.army.get("id",0)));update_army_markers();update_status("Armies merged.")
 
 func rally_selected_armies() -> void:
 	var army: Variant=selected_army()
-	if army==null:update_status("Vali esmalt oma vägi.");return
+	if army==null:update_status("First choose your army.");return
 	var result:=Armies.rally(game,army,merchant_land_path)
 	if result.has("error"):update_status(result.error);return
-	update_status("Teel ühendamisele: %d armeed. Ligipääs puudub: %d." % [int(result.ordered),int(result.unreachable)])
+	update_status("On the way to merge: %d armies. No access: %d." % [int(result.ordered),int(result.unreachable)])
 
 func finish_rallies() -> void:
 	if game.get("battle")!=null:return
@@ -7003,7 +7023,7 @@ func finish_rallies() -> void:
 				if was_selected:select_army_id(int(result.army.get("id",0)))
 				elif selected_id>=0:select_army_id(selected_id)
 				else:refresh_army_options()
-				update_army_markers();update_status("Armeed ühinesid.")
+				update_army_markers();update_status("The armies joined up.")
 		army.erase("rallyTarget")
 
 # AI colonists pay the same settlement cost and travel on actual paths.
@@ -7233,14 +7253,14 @@ func tick_field_battle(delta: float) -> void:
 			if battle_nav!=null:
 				var cell: Dictionary=battle_nav.battle.cell
 				game.battleEncounterFailure={"c":cell.c,"r":cell.r,"until":float(game.time)+60};battle_nav=null
-				update_status("Lahingule ei leitud mõlemal pool sobivat maastikku; liiguta vägesid.")
+				update_status("No suitable terrain for a battle was found on both sides; move the troops.")
 			return
 		battle_sim=BattleSimulation.new();battle_sim.game_state=game
 		var player_involved:=false
 		for unit in battle.squads:
 			if int(unit.team)==0:player_involved=true;break
 		if player_involved:open_field_battle_view(battle)
-		else:update_status("Teiste riikide väed kohtusid lahingus.")
+		else:update_status("Other realms' armies met in battle.")
 	if battle.get("result")==null:
 		if battle_nav==null:battle_nav=BattleNavigation.new(self,battle)
 		if battle_sim==null:battle_sim=BattleSimulation.new();battle_sim.game_state=game
@@ -7270,18 +7290,18 @@ func apply_field_battle_result(battle: Dictionary) -> void:
 					city_runtimes.clear();district_agents.clear();detail_unit_navs.clear();territory_stamp="";territory_visual_stamp="";city_select_stamp=""
 					if old_team==0:select_after_city_loss(city)
 					refresh_city_territory();refresh_city_options();update_city_markers()
-					update_status("Linn vallutati.")
+					update_status("The town was conquered.")
 			break
 	BattleField.apply_retreats(game,battle,func(_team,p):return army_can_traverse(p),merchant_land_path)
 	var awards:=ArmyExperience.reward_battle_experience(game,battle)
 	var hero_awards:=HeroCampaign.settle_battle(game,battle)
 	BattleResolution.remember(game,battle);battle.applied=true
 	refresh_army_options();update_army_markers()
-	if not awards.is_empty():update_status("Lahing lõppes ja vägede kogemus uuendati.")
+	if not awards.is_empty():update_status("The battle ended and the troops' experience was updated.")
 	for reward: Dictionary in hero_awards:
-		if reward.get("injured",false):update_status("%s sai haavata ja taastub." % reward.name)
-		elif reward.get("levelUp",false):update_status("%s sai %d XP ja jõudis tasemele %d." % [reward.name,reward.earned,reward.level])
-		else:update_status("%s sai lahingust %d XP." % [reward.name,reward.earned])
+		if reward.get("injured",false):update_status("%s was wounded and is recovering." % reward.name)
+		elif reward.get("levelUp",false):update_status("%s gained %d XP and reached level %d." % [reward.name,reward.earned,reward.level])
+		else:update_status("%s gained %d XP from the battle." % [reward.name,reward.earned])
 
 func select_after_city_loss(lost: Dictionary) -> void:
 	if city_created and int(game.cities[active_city_index].team)==0:return
@@ -7293,7 +7313,7 @@ func select_after_city_loss(lost: Dictionary) -> void:
 		return
 	city_created=false;settler_mode=false;selected_entity="settler"
 	research_row.visible=false;research_label.visible=false;resources_label.visible=false;resources_button.visible=false
-	detail_button.text="Ava asuniku detailkaart"
+	detail_button.text="Open the settler's detail map"
 	for person in game.settlers:
 		if int(person.team)==0:
 			settler=person;player=Vector2i(int(person.c),int(person.r));return
@@ -7325,7 +7345,7 @@ func close_battle_view() -> void:
 	var battle: Variant=game.get("battle")
 	if battle is Dictionary and battle.get("result")==null:return
 	clear_battle_view();game.battle=null;battle_nav=null;battle_sim=null
-	update_status("Lahing lõppes.")
+	update_status("The battle ended.")
 
 func restore_field_battle() -> void:
 	var battle: Dictionary=game.battle
@@ -7353,7 +7373,7 @@ func house_designer_id(type: String,city: Dictionary) -> String:
 func open_type_house_designer(type: String,index: int) -> void:
 	if not city_created or settler_mode or (detail_mode and not can_build_on_detail()):return
 	var city:Dictionary=game.cities[active_city_index];var id:=house_designer_id(type,city)
-	if id.is_empty():update_status("Seda ehitist ei saa praegu kujundada.");return
+	if id.is_empty():update_status("This structure cannot be designed right now.");return
 	var original:Dictionary=game.get("houseDesignTemplatesV354",{}).get(type,{})
 	var saved_id := DetailView.saved_design_id(type,original)
 	var panel:=open_house_design_panel(saved_id if not saved_id.is_empty() else id,str(Economy.DATA.data.buildings[type].name),original)
@@ -7362,7 +7382,7 @@ func open_type_house_designer(type: String,index: int) -> void:
 		panel.installation_check=func(proposal):return tr("This era does not yet support an upper floor.") if proposal.has("upper") else ""
 	panel.reset_requested.connect(func():
 		if game.has("houseDesignTemplatesV354"):game.houseDesignTemplatesV354.erase(type)
-		update_status("Algne hoonekujundus taastatud.")
+		update_status("The original building design was restored.")
 	)
 	panel.accepted.connect(func(design):
 		if not game.has("houseDesignTemplatesV354"):game.houseDesignTemplatesV354={}
@@ -7372,8 +7392,8 @@ func open_type_house_designer(type: String,index: int) -> void:
 			if type=="house":
 				house_mode=HouseSites.MANUAL;manual_house_ready=true
 			game_hud.dock_menu.choose_building(index)
-			if build_placement_mode:update_status("Kujundus salvestatud. Vali uue hoone asukoht.")
-		else:update_status("Kujundus salvestatud. Ava detailkaart, et uus hoone paigutada.")
+			if build_placement_mode:update_status("Design saved. Choose a location for the new building.")
+		else:update_status("Design saved. Open the detail map to place the new building.")
 	)
 
 func change_wall_garrison(release:=false) -> void:
@@ -7384,7 +7404,7 @@ func change_wall_garrison(release:=false) -> void:
 	var result: Dictionary=Fortifications.release(game,city,building) if release else Fortifications.station(game,city,building)
 	if result.has("error"):update_status(result.error);return
 	refresh_army_options();update_army_markers()
-	update_status("Sõdur kutsuti müürilt armeesse." if release else "Sõdur määrati müürile.")
+	update_status("A soldier was called down from the wall into the army." if release else "A soldier was assigned to the wall.")
 
 func wall_upgrade_options(city: Dictionary,building: Dictionary,target: String) -> Dictionary:
 	var check=func(type: String) -> String:
@@ -7404,7 +7424,7 @@ func upgrade_selected_wall(target: String) -> void:
 		return CityRules.urban_rule(game,city,city_cell_data(city),type,is_coast(int(city.c),int(city.r)),city_has_river(city),district_buildings(city))
 	var result:=BuildingOperations.upgrade_wall(game,city,building,target,check)
 	if result.has("error"):update_status(result.error);return
-	Labor.allocate(game,game.cities[active_city_index]);update_resources_status();update_status("Müüri uuendamine algas.")
+	Labor.allocate(game,game.cities[active_city_index]);update_resources_status();update_status("The wall upgrade has started.")
 
 func set_fortification_finish(finish: int) -> void:
 	var city:=current_build_context()
@@ -7414,7 +7434,7 @@ func set_fortification_finish(finish: int) -> void:
 	building.fortificationFinish=posmod(finish,3);building.erase("houseDesignV354")
 	var age:=DetailView.Period.campaign_age(game,int(city.team));building.fortificationEra=age
 	detail_root.sync_buildings(city,age)
-	update_status(FortProfile.finishes(building,age)[building.fortificationFinish]+" · välimus salvestatud.")
+	update_status(FortProfile.finishes(building,age)[building.fortificationFinish]+" · appearance saved.")
 
 func open_selected_house_designer() -> void:
 	if not city_created or not can_build_on_detail() or settler_mode:return
@@ -7424,7 +7444,7 @@ func open_selected_house_designer() -> void:
 	if int(city.team)!=0 or not building.get("ready",false):return
 	var shell_type:=str(building.get("shellType",building.type))
 	var id:=house_designer_id(shell_type,city)
-	if id.is_empty():update_status("Seda ehitist ei saa praegu kujundada.");return
+	if id.is_empty():update_status("This structure cannot be designed right now.");return
 	var saved: Dictionary=building.get("houseDesignV354",{})
 	var saved_id := DetailView.saved_design_id(shell_type,saved)
 	var panel:=open_house_design_panel(saved_id if not saved_id.is_empty() else id,str(Economy.DATA.data.buildings[building.type].name),saved)
@@ -7432,22 +7452,22 @@ func open_selected_house_designer() -> void:
 	var installed:=preload("res://scripts/city_properties.gd").actual_plan(building,DetailView.Period.campaign_age(game,int(city.team)))
 	var stock:Dictionary=city.economy.realms[city.team].resources
 	panel.installation_check=func(proposal):
-		if not buildings.has(building):return "Hoone pole enam siin."
+		if not buildings.has(building):return "The building is no longer here."
 		var home_error:=BuildingOperations.home_redesign_error(game,city,building,installed,proposal)
 		if not home_error.is_empty():return home_error
 		var needed:=preload("res://scripts/city_properties.gd").installation_cost(installed,proposal)
-		if not Economy.can_afford(stock,needed):return "Sisustuse materjalid · "+BuildFeedback.format(needed)
+		if not Economy.can_afford(stock,needed):return "Furnishing materials · "+BuildFeedback.format(needed)
 		return ""
 	panel.canvas.changed.connect(func(proposal):
 		var needed:=preload("res://scripts/city_properties.gd").installation_cost(installed,proposal)
-		panel.save_button.tooltip_text="Salvesta · "+BuildFeedback.cost_line(needed))
+		panel.save_button.tooltip_text="Save · "+BuildFeedback.cost_line(needed))
 	panel.reset_requested.connect(func():
 		if not buildings.has(building):return
 		var restored:=HouseSites.base_for_house(building,DetailView.Period.campaign_age(game,int(city.team)),stock) if shell_type=="house" else DetailView.Period.get_plan(id)
 		var home_error:=BuildingOperations.home_redesign_error(game,city,building,installed,restored)
 		if not home_error.is_empty():update_status(home_error);return
 		var cost:=preload("res://scripts/city_properties.gd").installation_cost(installed,restored)
-		if not Economy.can_afford(stock,cost):update_status("Taastamiseks vaja · "+BuildFeedback.format(cost));return
+		if not Economy.can_afford(stock,cost):update_status("Needed to restore · "+BuildFeedback.format(cost));return
 		Economy.spend_resources(stock,cost)
 		if shell_type=="house":building.houseDesignV354=restored.duplicate(true)
 		else:building.erase("houseDesignV354")
@@ -7455,7 +7475,7 @@ func open_selected_house_designer() -> void:
 		var age:=DetailView.Period.campaign_age(game,int(city.team))
 		preload("res://scripts/city_properties.gd").refresh_fittings(building,age)
 		if building.type=="hall":detail_root.place_hall(building.x,building.z,age,float(building.get("buildingRotationV228",0)))
-		detail_root.sync_buildings(city,age);update_status("Algne hoonekujundus taastatud.")
+		detail_root.sync_buildings(city,age);update_status("The original building design was restored.")
 	)
 	panel.accepted.connect(func(design):
 		if not buildings.has(building):return
@@ -7471,7 +7491,7 @@ func open_selected_house_designer() -> void:
 		var age:=DetailView.Period.campaign_age(game,int(city.team))
 		preload("res://scripts/city_properties.gd").refresh_fittings(building,age)
 		if building.type=="hall":detail_root.place_hall(building.x,building.z,age,float(building.get("buildingRotationV228",0)),building.get("houseDesignV354",{}))
-		detail_root.sync_buildings(city,age);update_status("Hoone kujundus salvestatud.")
+		detail_root.sync_buildings(city,age);update_status("Building design saved.")
 	)
 
 ## Rätsepa maja kujundab tellimuse; linn saab rõivad alles tootmisest.
@@ -7489,7 +7509,7 @@ func open_selected_tailor() -> void:
 	var layer:=house_designer_layer
 	panel.tree_exited.connect(func():menu_open=old_menu;house_designer_layer=null;layer.queue_free())
 	if not panel.open_tailor(age,building.get("tailorOutfits",{}),int(building.get("tailorQualityV1",0))):
-		panel.queue_free();update_status("Rätsepal pole selle ajastu rõivaid.");return
+		panel.queue_free();update_status("The tailor has no clothes for this era.");return
 	panel.accepted.connect(func(designs):
 		if not buildings.has(building):return
 		var parent:Dictionary=game.cities[active_city_index]
@@ -7500,7 +7520,7 @@ func open_selected_tailor() -> void:
 		game.tailorOrderSerialV1=int(game.get("tailorOrderSerialV1",0))+1
 		building.tailorOrderV1=game.tailorOrderSerialV1
 		building.tailorProgressV1=0.
-		update_status("Rõivatellimus salvestatud. Linlased saavad uued riided partiide kaupa."))
+		update_status("Clothing order saved. Townsfolk receive the new clothes in batches."))
 
 ## Paneb detailvaate linlastele uuesti riided selga (nt pärast rätsepa kujundust).
 func redress_city_people(city: Dictionary,age: int) -> void:
@@ -7539,12 +7559,12 @@ func district_county_rule(ctx: Dictionary,type: String) -> String:
 	if type=="house" and int(ctx.team)>0:
 		var parent:=FamilyBudget.parent_of(game,ctx)
 		if AIRural.settlement_sites(parent,territory_allocation.get("territory",{})).any(func(site):return is_same(site.ctx,ctx)):return ""
-	if type not in allowed:return "Maakonnas saab ehitada ainult maa tootmis- ja taristuhooneid. Elamud ja linnahooned ehita linna alale."
+	if type not in allowed:return "In the county only land production and infrastructure buildings can be built. Build homes and town buildings in the town area."
 	if type in FortProfile.WALLS:return ""
 	var count:=0
 	for b in ctx.economy.buildings:
 		if b.type not in FortProfile.WALLS and not b.get("virtual",false) and float(b.get("hp",0))>0:count+=1
-	return "Maakonnaruudul võib olla kuni 3 hoonet (ka pooleliolevad)." if count>=3 else ""
+	return "A county tile can hold up to 3 buildings (including unfinished ones)." if count>=3 else ""
 
 func district_buildings(ctx: Dictionary) -> Array:
 	return DistrictContexts.all_buildings(FamilyBudget.parent_of(game,ctx))
@@ -7636,13 +7656,13 @@ func wall_drawing_active() -> bool:
 func toggle_wall_shape() -> void:
 	wall_shape="curved" if wall_shape=="straight" else "straight"
 	if not wall_stroke.is_empty():show_wall_preview(wall_points_rotated(wall_stroke))
-	update_status("Müüri kuju: "+("kumer" if wall_shape=="curved" else "sirge")+" · lohista kaardil.")
+	update_status("Wall shape: "+("kumer" if wall_shape=="curved" else "sirge")+" · drag on the map.")
 
 func toggle_wall_interior() -> void:
 	wall_interior_flipped=not wall_interior_flipped
 	if not wall_stroke.is_empty():show_wall_preview(wall_points_rotated(wall_stroke))
 	else:update_building_preview(preview_cursor)
-	update_status("Valli sisekülg peamajast eemale." if wall_interior_flipped else "Valli sisekülg peamaja poole.")
+	update_status("Rampart's inner side away from the main hall." if wall_interior_flipped else "Rampart's inner side towards the main hall.")
 
 func tower_era()->int:
 	if not game.has("ages") or game.ages.is_empty():return 0
@@ -7653,7 +7673,7 @@ func timber_size_active() -> bool:
 	return build_placement_mode and can_build_on_detail() and city_created and not settler_mode and build_select.item_count>0 and str(build_select.get_item_metadata(build_select.selected)) in ["palisade","watchtower"]
 
 func timber_size_label() -> String:
-	if build_select.item_count>0 and build_select.get_item_metadata(build_select.selected)=="watchtower":return "Väike" if tower_tier==FortProfile.TIMBER_SMALL else "Tavaline"
+	if build_select.item_count>0 and build_select.get_item_metadata(build_select.selected)=="watchtower":return "Small" if tower_tier==FortProfile.TIMBER_SMALL else "Normal"
 	return FortProfile.timber_tier_label(wall_tier)
 
 func toggle_wall_tier() -> void:
@@ -7661,10 +7681,10 @@ func toggle_wall_tier() -> void:
 	if build_select.get_item_metadata(build_select.selected)=="watchtower":
 		tower_tier=2 if tower_tier==FortProfile.TIMBER_SMALL else FortProfile.TIMBER_SMALL
 		preview_site_cache.clear();update_building_preview(preview_cursor)
-		update_status(timber_size_label()+" puidust vahitorn · vali ehituskoht.");return
+		update_status(timber_size_label()+" wooden watchtower · choose a building spot.");return
 	wall_tier=FortProfile.next_timber_tier(wall_tier)
 	if not wall_stroke.is_empty():show_wall_preview(wall_points_rotated(wall_stroke))
-	update_status(FortProfile.timber_tier_label(wall_tier)+" puitvall · lohista kaardil.")
+	update_status(FortProfile.timber_tier_label(wall_tier)+" timber rampart · drag on the map.")
 
 var wall_preview_segments := 0
 
@@ -7769,7 +7789,7 @@ func show_wall_preview(points: Array) -> void:
 	if not building_preview_error.is_empty():update_status(building_preview_error,false)
 	else:
 		var size_label:=FortProfile.timber_tier_label(wall_tier)+" · " if type=="palisade" else ""
-		update_status(size_label+"%d lõiku · %s · C kuju · T kõrgus · R sisekülg · Esc lõpeta"%[wall_preview_segments,BuildFeedback.cost_line(wall_cost(type,wall_preview_segments))],false)
+		update_status(size_label+"%d sections · %s · C shape · T height · R inner side · Esc finish"%[wall_preview_segments,BuildFeedback.cost_line(wall_cost(type,wall_preview_segments))],false)
 
 func finish_wall_stroke(screen: Vector2) -> void:
 	var p:Variant=detail_point(screen)
@@ -7782,7 +7802,7 @@ func finish_wall_stroke(screen: Vector2) -> void:
 	var type:String=build_select.get_item_metadata(build_select.selected)
 	var placement:=place_wall_segments(type,result.segments)
 	if placement.has("error"):update_status(placement.error);return
-	clear_building_preview();update_resources_status();update_status("Ehitus algas: %d müürilõiku. Jätka tõmbamist · Esc lõpetab." % result.segments.size())
+	clear_building_preview();update_resources_status();update_status("Construction started: %d wall sections. Keep dragging · Esc finishes." % result.segments.size())
 
 
 func wall_cost(type: String, count: int) -> Dictionary:
@@ -7794,17 +7814,17 @@ func wall_cost(type: String, count: int) -> Dictionary:
 	return cost
 
 func place_wall_segments(type: String,segments: Array,validate_only:=false) -> Dictionary:
-	if segments.is_empty() or type not in ["palisade","stonewall","reinforced_wall"]:return {"error":"Vali müüri lõigud."}
+	if segments.is_empty() or type not in ["palisade","stonewall","reinforced_wall"]:return {"error":"Choose the wall sections."}
 	var parent:Dictionary=game.cities[active_city_index];var team:=int(parent.team);var all:=DistrictContexts.all_buildings(parent);var pending:=0
 	for b in all:
 		if not b.get("ready",false) and float(b.get("hp",0))>0:pending+=1
 		elif b.get("wallUpgradeV184")!=null:pending+=1
-	if pending+segments.size()>12:return {"error":"Ehitusjärjekorras pole piisavalt kohti: %d vaba." % maxi(0,12-pending)}
+	if pending+segments.size()>12:return {"error":"Not enough places in the build queue: %d free." % maxi(0,12-pending)}
 	var definition: Dictionary = Economy.DATA.data.buildings[type]
 	var cost := wall_cost(type, 1)
 	var total_cost := wall_cost(type, segments.size())
 	var missing := BuildFeedback.shortage(parent.economy.realms[team].resources, total_cost)
-	if not missing.is_empty():return {"error":"Müüri jaoks puudu: " + BuildFeedback.format(missing)}
+	if not missing.is_empty():return {"error":"Missing for the wall: " + BuildFeedback.format(missing)}
 	var center:Vector2i=selected if detail_inspection else player;var prepared:=[];var additions:Dictionary={}
 	for i in segments.size():
 		var part:Dictionary=segments[i];var dc:=floori((float(part.x)+112.5)/225.0);var dr:=floori((float(part.z)+97.5)/195.0);var tile:=center+Vector2i(dc,dr)
@@ -7812,14 +7832,14 @@ func place_wall_segments(type: String,segments: Array,validate_only:=false) -> D
 		if validate_only:
 			plan_parent=parent.duplicate();plan_parent.districts=parent.get("districts",{}).duplicate()
 		var ctx:Variant=district_context_at(plan_parent,tile,true)
-		if ctx==null:return {"error":"Lõik %d jääb väljapoole linna ala." % (i+1)}
+		if ctx==null:return {"error":"Section %d lies outside the town area." % (i+1)}
 		var rural:=district_county_rule(ctx,type)
-		if not rural.is_empty():return {"error":"Lõik %d: %s" % [i+1,rural]}
+		if not rural.is_empty():return {"error":"Section %d: %s" % [i+1,rural]}
 		var rule:=CityRules.urban_rule(game,ctx,city_cell_data(ctx),type,is_coast(int(ctx.c),int(ctx.r)),city_has_river(ctx),district_buildings(ctx))
-		if not rule.is_empty():return {"error":"Lõik %d: %s" % [i+1,rule]}
+		if not rule.is_empty():return {"error":"Section %d: %s" % [i+1,rule]}
 		var world_wall:Dictionary=part.duplicate(true);world_wall.type=type;world_wall.fortificationEra=DetailView.Period.campaign_age(game,team);world_wall.woodFortTierV1757=wall_tier if type=="palisade" else 1
 		var terrain_error:=WallDraw.terrain_error(world_wall,wall_terrain_passable,func(x,z):return detail_rendered_height(x,z))
-		if not terrain_error.is_empty():return {"error":"Lõik %d: %s" % [i+1,terrain_error]}
+		if not terrain_error.is_empty():return {"error":"Section %d: %s" % [i+1,terrain_error]}
 		var wall:Dictionary=world_wall.duplicate(true);wall.x=float(part.x)-dc*225.0;wall.z=float(part.z)-dr*195.0;wall.team=team;wall.hp=350;wall.ready=false;wall.progress=0;wall.parent=0;wall.timer=0
 		wall.erase("from");wall.erase("to")
 		var key:=DistrictContexts.key(tile)
@@ -7830,17 +7850,17 @@ func place_wall_segments(type: String,segments: Array,validate_only:=false) -> D
 		var footprint:Dictionary=LocalNav.clearance(wall)
 		for b in neighbors:
 			if b.get("virtual",false) or float(b.get("hp",0))<=0:continue
-			if WallDraw.crosses_gate(wall,b):return {"error":"Lõik %d sulgeks värava läbipääsu." % (i+1)}
+			if WallDraw.crosses_gate(wall,b):return {"error":"Section %d would block the gate passage." % (i+1)}
 			if WallDraw.end_join(wall,b) or (b.type in ["watchtower","stonetower"] and WallDraw.tower_joins(b,wall)):continue
 			var other:Variant=LocalNav.clearance(b)
-			if other!=null and WallDraw.overlaps_box(wall,Vector2(b.x,b.z),Vector2(other.rx,other.rz)):return {"error":"Lõik %d kattuks teise ehitisega." % (i+1)}
+			if other!=null and WallDraw.overlaps_box(wall,Vector2(b.x,b.z),Vector2(other.rx,other.rz)):return {"error":"Section %d would overlap another structure." % (i+1)}
 		var preview_nav:LocalNavigation=ensure_city_runtime(ctx).nav.clone_for_placement_probe()
 		preview_nav.rebuild(neighbors,ctx.world.resources)
 		if not preview_nav.preserves_access(wall,neighbors,ctx.world.get("workers",{}),ctx.economy.get("cargo",[])):
-			return {"error":"Lõik %d sulgeks hoone või töötaja läbipääsu." % (i+1)}
+			return {"error":"Section %d would block a building's or worker's passage." % (i+1)}
 		for resource in ctx.world.get("resources",[]):
 			if resource.get("removed",false) or resource.kind in ["tree","berry","game","fish"]:continue
-			if absf(float(resource.x)-float(wall.x))<float(footprint.rx)+4 and absf(float(resource.z)-float(wall.z))<float(footprint.rz)+4:return {"error":"Lõik %d kattuks maardlaga." % (i+1)}
+			if absf(float(resource.x)-float(wall.x))<float(footprint.rx)+4 and absf(float(resource.z)-float(wall.z))<float(footprint.rz)+4:return {"error":"Section %d would overlap a deposit." % (i+1)}
 		additions[key].append(wall);prepared.append({"ctx":ctx,"wall":wall})
 	if validate_only:return {"built":prepared.size()}
 	for item in prepared:
@@ -8215,15 +8235,15 @@ func publish_offer(city: Dictionary) -> void:
 	if MineralSites.TYPES.has(lot.type):
 		var deposit := MineralSites.placement(city.world,lot.type,lot,city.economy.buildings)
 		if deposit.has("error"):reason=deposit.error
-	if LandMarket.intersects_offers(city,boundary):reason="Krundid kattuvad."
-	if not runtime.nav.preserves_tower_paths(boundary,city.economy.buildings):reason="Krunt sulgeks avaliku tee torniukseni."
-	if preload("res://scripts/fortress_frontage.gd").blocks_passage(boundary,fortification_neighbors(city)):reason="Torni või linnavärava sissepääs peab vabaks jääma."
+	if LandMarket.intersects_offers(city,boundary):reason="The plots overlap."
+	if not runtime.nav.preserves_tower_paths(boundary,city.economy.buildings):reason="The plot would block the public road to the tower door."
+	if preload("res://scripts/fortress_frontage.gd").blocks_passage(boundary,fortification_neighbors(city)):reason="The entrance of the tower or town gate must stay clear."
 	for point in boundary:
-		if not build_ground(runtime,point.x,point.y):reason="Kogu krunt peab mahtuma kuivale maale."
+		if not build_ground(runtime,point.x,point.y):reason="The whole plot must fit on dry land."
 	for building: Dictionary in fortification_neighbors(city):
 		if building.get("virtual",false) or float(building.get("hp",0))<=0:continue
 		if not Geometry2D.intersect_polygons(boundary,LandMarket.footprint(building,int(game.ages[city.team]))).is_empty():
-			reason="Krunt kattub olemasoleva ehitisega."
+			reason="The plot overlaps an existing structure."
 			break
 	if not reason.is_empty():
 		update_status(reason)
@@ -8232,7 +8252,7 @@ func publish_offer(city: Dictionary) -> void:
 	city.landOffers.append(lot)
 	city.landRevision=int(city.get("landRevision",0))+1
 	cancel_build_placement()
-	update_status("Krunt on pakkumisel. Huvi näed linna ülevaatest.")
+	update_status("The plot is on offer. You can see interest in the town overview.")
 
 func review_land_offers(parent: Dictionary) -> void:
 	var housing:=preload("res://scripts/housing_rules.gd")
@@ -8269,14 +8289,14 @@ func review_land_offers(parent: Dictionary) -> void:
 			var interest := LandMarket.interest(parent,lot.type)
 			lot.interest=minf(2.,float(lot.interest)+interest*(1.2 if lot.get("streetHome",false) else .4))
 			if interest<=0. or lot.interest<1.:
-				lot.status="Nõudlust napib" if interest<=0. else "Huvi %d%%"%roundi(100.*lot.interest)
+				lot.status="Demand is short" if interest<=0. else "Interest %d%%"%roundi(100.*lot.interest)
 				continue
 			var cost := BuildFeedback.cost_for(lot.type)
 			var minimum_fee := FamilyBudget.price(LandMarket.business_plan(cost,parent.economy.realms[parent.team].resources,{},lot).cost)
 			if lot.get("streetHome",false):minimum_fee=FamilyBudget.quote(int(game.ages[parent.team]),0,parent.economy.realms[parent.team].resources,{},{},true).fee
 			var family := LandMarket.candidate(parent,lot.type,minimum_fee)
 			if family.is_empty():
-				lot.status="Pere kogub algkapitali"
+				lot.status="The family is saving start-up capital"
 				continue
 			var error := settle_offer(parent,city,lot,family,cost)
 			if not error.is_empty():
@@ -8320,7 +8340,7 @@ func settle_offer(parent: Dictionary,city: Dictionary,lot: Dictionary,family: St
 		rule=FarmingRules.validate(city,field,func(x,z):
 			levels.append(DetailTerrainScript.detail_height(runtime.heights,x,z))
 			return ground.call(x,z,city.team))
-		if rule.is_empty() and float(levels.max())-float(levels.min())>1.8:rule="Põllu maapind on liiga järsk."
+		if rule.is_empty() and float(levels.max())-float(levels.min())>1.8:rule="The field's ground is too steep."
 		if not rule.is_empty():return rule
 	else:
 		var options_for_plot:Dictionary={}
@@ -8370,7 +8390,7 @@ func settle_offer(parent: Dictionary,city: Dictionary,lot: Dictionary,family: St
 		for key in check.coast:
 			if key!="p":attrs[key]=check.coast[key]
 	var fee:=FamilyBudget.price(cost)
-	if kind!="house" and FamilyBudget.savings(wallet)<fee:return "Pere kogub algkapitali"
+	if kind!="house" and FamilyBudget.savings(wallet)<fee:return "The family is saving start-up capital"
 	var result:=Economy.place_building(placement_economy(city),city.team,kind,at,ground,clear_site,true,cost)
 	if result.has("error"):return result.error
 	var building:Dictionary=result.building

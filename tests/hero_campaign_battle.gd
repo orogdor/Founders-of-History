@@ -174,6 +174,10 @@ func run() -> void:
 	while float(scene.game.time)<122. and iter<1200:
 		scene._process(.25);iter+=1
 		if iter%40==0:await process_frame
+	# After the migration the player picks the town site.
+	if not scene.city_created:
+		scene.found_suggested_migration_city()
+		for _f in 30:scene._process(0.25)
 	var own:=-1
 	for i: int in scene.game.cities.size():
 		if int(scene.game.cities[i].team)==0:own=i;break

@@ -365,11 +365,34 @@ static func supply(city: Dictionary, building: Dictionary, inputs: Dictionary, c
 		own[good]=minf(float(inputs[good]),float(held.get(good,0)))
 		if inputs[good]>own[good]:purchase[good]=inputs[good]-own[good]
 	var fee:=Budget.price(purchase)
-	if fee>float(wallet.gold) or not Economy.can_afford(town,purchase):return false
+	if not Economy.can_afford(town,purchase):return false
+	if commit:settle_credit(town,wallet)
+	var gold:=float(wallet.get("gold",0))
+	var debt:=float(wallet.get("debt",0))
+	# A tenant that starts with an empty purse would otherwise never earn the
+	# money for its first inputs, while the town warehouse holds them. The
+	# town lends a limited amount of raw stock against later sales.
+	var credit:=maxf(0.,fee-gold)
+	if credit>0. and debt+credit>TENANT_CREDIT_LIMIT:return false
 	if commit:
 		for good: String in own:
 			if own[good]>0:held[good]-=own[good]
 		Economy.spend_resources(town,purchase)
-		wallet.gold-=fee
-		town.gold=float(town.get("gold",0))+fee
+		wallet.gold=gold-(fee-credit)
+		if credit>0.:wallet.debt=debt+credit
+		town.gold=float(town.get("gold",0))+fee-credit
 	return true
+
+const TENANT_CREDIT_LIMIT:=30.
+
+# Pays back stock the town lent to a tenant as soon as the tenant has gold.
+static func settle_credit(town:Dictionary,wallet:Dictionary)->float:
+	var debt:=float(wallet.get("debt",0))
+	if debt<=0.:return 0.
+	var paid:=minf(debt,maxf(0.,float(wallet.get("gold",0))))
+	if paid<=0.:return 0.
+	wallet.gold=float(wallet.gold)-paid
+	wallet.debt=debt-paid
+	if float(wallet.debt)<=.0001:wallet.erase("debt")
+	town.gold=float(town.get("gold",0))+paid
+	return paid

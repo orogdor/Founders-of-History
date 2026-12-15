@@ -92,10 +92,10 @@ static func order(battle: Dictionary,unit: Dictionary,point: Dictionary,nav: Var
    if path(battle,unit,entry)==null or (nav!=null and nav.route({"x":entry.groundX,"z":entry.groundZ},point)==null):continue
    unit.wallExit=entry.duplicate(true);unit.wallExit.destination=point.duplicate(true);unit.wallExit.progress=0.0;unit.wallRoute=path(battle,unit,entry);unit.wallManual=true
    return {"ok":true}
-  return {"error":"Puudub ühendatud trepp või redel."}
+  return {"error":"There is no connected stair or ladder."}
  if unit.get("guardPost",false):
   var route: Variant=path(battle,unit,wall)
-  if route==null:return {"error":"Müürikäik on katkenud."}
+  if route==null:return {"error":"The wall walk is broken."}
   unit.wallRoute=route;unit.wallDestination={"x":wall.x,"z":wall.z};unit.wallManual=true
   return {"ok":true}
  for entry in entries(battle,unit,int(unit.team)==int(battle.fortress.team)):
@@ -103,7 +103,7 @@ static func order(battle: Dictionary,unit: Dictionary,point: Dictionary,nav: Var
   for man in unit.get("men",[]):man.erase("siegeClimbed");man.erase("siegeClimbing");man.erase("siegeClimbFrom")
   unit.wallClimb={"entry":entry.duplicate(true),"destination":{"x":wall.x,"z":wall.z},"progress":0};unit.target={"x":entry.groundX,"z":entry.groundZ};unit.manualOrder=true;unit.attackTargetSource=null
   return {"ok":true}
- return {"error":"Müürile pääsemiseks vii valmis redel või piiramistorn müürini."}
+ return {"error":"To get onto the wall, bring a finished ladder or siege tower to the wall."}
 
 static func reserve(battle: Dictionary,preferred: Dictionary,occupied: Array) -> Dictionary:
  var walls:=nodes(battle)

@@ -101,6 +101,6 @@ static func source_staffed(type:String,buildings:Array)->bool:
 	for b:Dictionary in buildings:
 		if b.type==type and b.get("ready",false) and float(b.get("hp",0))>0 and not b.get("disabled",false):
 			var status:=str(b.get("status",""))
-			if "pole ligipääsetavat" in status or "maardla puudub" in status or "ammend" in status:continue
+			if "accessible raw materials" in status or "deposit is exhausted" in status:continue
 			if float(b.get("assigned",required))<required*.65:return false
 	return true

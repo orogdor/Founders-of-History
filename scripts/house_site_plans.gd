@@ -5,7 +5,7 @@ const Geometry = preload("res://scripts/house_plan_geometry.gd")
 const Terrain = preload("res://scripts/detail_terrain.gd")
 const Fits = preload("res://data/building_fits.json")
 const Period = preload("res://scripts/house_period_styles.gd")
-const MODES := ["Automaatne", "Tüüp 1", "Tüüp 2", "Tüüp 3", "Ehita ise"]
+const MODES := ["Automatic", "Type 1", "Type 2", "Type 3", "Build it yourself"]
 const MANUAL := 4
 const YARD_AREA := 24.0
 const RECIPES := [{"wood":6}, {"wood":2,"stone":4}, {"wood":2,"clay":4}, {"plank":6}]
@@ -81,7 +81,7 @@ static func area(points: Array) -> float:
 const RomanPlans = preload("res://data/roman_house_sites.json")
 const Recipe = preload("res://scripts/period_plan_recipe.gd")
 const Collision = preload("res://scripts/house_plan_collision.gd")
-const ROMAN_NAMES := ["Automaatne","Odav","Keskmine","Kallis","Ehita ise"]
+const ROMAN_NAMES := ["Automatic","Cheap","Medium","Expensive","Build it yourself"]
 const ROMAN_COSTS := [{"wood":3.5,"clay":2.5},{"wood":4,"stone":6,"clay":5},{"wood":8,"stone":14,"clay":10,"cutstone":4}]
 
 static func roman_cost(shape: int,stock: Dictionary) -> Dictionary:
@@ -808,7 +808,7 @@ static func fit_automatic(id:String, position:Vector2, angles:Array, nav:LocalNa
 					if fit.design.get("upper") is Dictionary:
 						face_openings(fit.design.upper,fit.design)
 				return fit
-	return {"error":"Selle värava taha ei mahu maja ja kasutatav hoov. Nihuta väravat või pööra maja."}
+	return {"error":"A house and a usable yard do not fit behind this gate. Move the gate or rotate the house."}
 
 static func level_plan(plan:Dictionary,position:Vector2,yaw:float,heights:Array,visual:PackedVector4Array)->bool:
 	var low:=INF
@@ -839,4 +839,4 @@ static func choose(id: String, mode: int, position: Vector2, angle: Variant, see
 	for shape: int in order:
 		for yaw: float in yaws:
 			if level_house(shape,id,position,yaw,heights,visual) and (nav==null or fits(parcel(id,shape,position,yaw),nav,neighbors)):return {"shape":shape,"yaw":yaw}
-	return {"shape":start,"yaw":first_yaw,"error":"Hoov ei mahu siia. Vali vabam koht või proovi teist majatüüpi."}
+	return {"shape":start,"yaw":first_yaw,"error":"The yard does not fit here. Choose a roomier spot or try another house type."}

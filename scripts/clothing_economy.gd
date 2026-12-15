@@ -7,7 +7,7 @@ const Construction=preload("res://scripts/garment_construction.gd")
 const Shifts=preload("res://scripts/resident_shifts.gd")
 const BATCH:=5
 const PERIOD:=45.0
-const LEVELS:=["Lihtne","Korralik","Meistritöö"]
+const LEVELS:=["Basic","Well made","Masterwork"]
 const MATERIALS:={"bast":"cloth_fiber","fur":"raw_hide","leather":"tanned_hide","linen":"cloth","wool":"wool_cloth","felt":"wool_cloth","wood":"wood","bone":"stone","amber":"stone","bronze":"bronze","iron":"iron","silver":"jewelry"}
 const EARLY_COLORS:=["#a0703d","#9c4a2a","#9a3b2a","#b89a3a","#6b4a2e"]
 const RARE_COLORS:=["#6b2a26","#2f4f73","#1f2f45","#5b6a3a"]
@@ -204,7 +204,7 @@ static func tick(city: Dictionary,age: int,dt: float,buildings: Array,resident_o
 					already+=int(lot.count)
 			var n:=mini(BATCH,pop-already)
 			if n<=0:
-				b.tailorStatusV1="Linn on varustatud%s"%(" · looduslik toon" if not dyes_removed.is_empty() else "")
+				b.tailorStatusV1="The town is supplied%s"%(" · natural tone" if not dyes_removed.is_empty() else "")
 				break
 			r=recipe(era,tier,issued,n)
 			var cost: Dictionary=r.cost
@@ -215,7 +215,7 @@ static func tick(city: Dictionary,age: int,dt: float,buildings: Array,resident_o
 				add_cost(cost,"raw_hide",float(cost.get("cloth_fiber",0))*1.2)
 				cost.erase("cloth_fiber")
 			if not can_pay(stock,cost):
-				b.tailorStatusV1="Puudu: "+missing_text(stock,cost)
+				b.tailorStatusV1="Missing: "+missing_text(stock,cost)
 				break
 			var sewing_time:=dt
 			var roster: Dictionary=city.get("residentLife",{})
@@ -241,7 +241,7 @@ static func tick(city: Dictionary,age: int,dt: float,buildings: Array,resident_o
 				else:lots.append({"count":n,"quality":produced_quality,"designs":issued.duplicate(true),"target":target_id,"finish":finish_id})
 				trim_lots(lots,pop)
 				b.tailorProgressV1=0.
-				b.tailorStatusV1="Valmis %d komplekti%s"%[n," · looduslik toon" if not dyes_removed.is_empty() else ""]
+				b.tailorStatusV1="%d sets finished%s"%[n," · natural tone" if not dyes_removed.is_empty() else ""]
 				changed=true
 			break
 	if not lots.is_empty() or initial.has("lots"):city.clothingV1={"lots":lots,"pop":pop}

@@ -2,7 +2,7 @@ extends RefCounted
 
 const MOTION=preload("res://scripts/coastal_animal.gdshader")
 const SIZE:={"hare":.67,"gull":.79,"partridge":.42,"partridge_rest":.32,"heron":1.4,"heron_bank":.65,"otter":1.1,"seal":2.0,"kelpie":2.21,"mire_turtle":3.2}
-const NAMES:={"hare":"Jänes","gull":"Kalakajakas","partridge":"Põldpüü","heron":"Hallhaigur","otter":"Saarmas","seal":"Hallhüljes","kelpie":"Veehobune","mire_turtle":"Sookilpkonn"}
+const NAMES:={"hare":"Hare","gull":"Common gull","partridge":"Grey partridge","heron":"Grey heron","otter":"Otter","seal":"Grey seal","kelpie":"Water horse","mire_turtle":"Marsh turtle"}
 const COATS:=[Vector3(1,1,1),Vector3(.92,.90,.86),Vector3(.97,.90,.80),Vector3(.87,.92,.96),Vector3(1.04,1.01,.97)]
 static var scenes:Dictionary={}
 

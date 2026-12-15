@@ -193,21 +193,21 @@ static func run_commission(state: Dictionary,hero: Dictionary,delta: float,pathf
 		Quests.release(hero,now);return
 	var city:=Quests.town(state,int(q.city))
 	if city.is_empty() or int(city.team)!=int(q.team):
-		Quests.fail(q,hero,now,"Tellija linn ei ole enam ligipääsetav.");return
+		Quests.fail(q,hero,now,"The ordering town is no longer reachable.");return
 	if now>=float(q.expires):
-		Quests.fail(q,hero,now,"Ülesande aeg sai otsa.");return
+		Quests.fail(q,hero,now,"The task ran out of time.");return
 	if q.status=="work":
 		Quests.work(state,q,hero,city,now);return
 	if q.status not in ["track","return"]:
 		Quests.release(hero,now);return
 	var goal:=Quests.target_for(q,city)
 	if goal.is_empty():
-		Quests.fail(q,hero,now,"Sihtkohta ei leitud.");return
+		Quests.fail(q,hero,now,"The destination was not found.");return
 	if hero.path.is_empty() and not Quests.at(hero,goal):
 		var path: Variant=Quests.route(hero,goal,int(city.team),pathfinder)
 		if not path is Array:
 			if not q.has("blockedAt"):q.blockedAt=now
-			if now-float(q.blockedAt)>80.0:Quests.fail(q,hero,now,"Tee jäi läbimatuks.")
+			if now-float(q.blockedAt)>80.0:Quests.fail(q,hero,now,"The road became impassable.")
 			return
 		q.erase("blockedAt")
 		set_route(hero,path)

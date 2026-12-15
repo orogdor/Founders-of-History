@@ -63,7 +63,7 @@ static func observe(state:Dictionary)->void:
 	var time:=float(state.time)
 	if not board.get("intro",false):
 		board.intro=true
-		post(state,"intro","intro",own[0],TranslationServer.translate("Teadetetahvlile ilmuvad tähtsamad teated sinu linnadest. Lugemata teateid näed päeviku nupul."))
+		post(state,"intro","intro",own[0],TranslationServer.translate("Important notices from your towns appear on the notice board. You can see unread notices on the journal button."))
 	if time<float(board.get("next_check",0)):return
 	board.next_check=time+5.
 	for raid:Dictionary in state.get("mythicWorld",{}).get("raids",[]):
@@ -73,13 +73,13 @@ static func observe(state:Dictionary)->void:
 		var id:=str(raid.get("id",""));var phase:=str(raid.get("phase",""))
 		var name:=str(Catalog.entry(str(raid.kind)).name)
 		if phase in ["outbound","strike"]:
-			post(state,"mythic:"+id+":warn","raid",town,TranslationServer.translate("Linnale läheneb oht: %s. Vaata kaitset või jälgi salka kaardil.") % name)
+			post(state,"mythic:"+id+":warn","raid",town,TranslationServer.translate("Danger is approaching the town: %s. Check the defences or follow the band on the map.") % name)
 		elif phase=="returning":
 			var goods:=PackedStringArray()
 			for good:String in raid.get("cargo",{}):
 				var caption:=str(preload("res://data/economy.json").data.resource_names.get(good,good))
 				goods.append("%s %s"%[str(raid.cargo[good]),caption])
-			var result:String=TranslationServer.translate("Retk lõppes, röövitud varu ei ole kirjas.") if goods.is_empty() else TranslationServer.translate("Rüüsteretkel viidi ära: %s.") % ", ".join(goods)
+			var result:String=TranslationServer.translate("The raid ended; no plundered goods were recorded.") if goods.is_empty() else TranslationServer.translate("Carried off in the raid: %s.") % ", ".join(goods)
 			post(state,"mythic:"+id+":result","raid_result",town,result)
 	for city:Dictionary in own:
 		for kind in ["food","water","housing"]:
@@ -90,7 +90,30 @@ static func observe(state:Dictionary)->void:
 			if not board.pressures.has(key):board.pressures[key]=time
 			var since:=float(board.pressures[key])
 			if time-since<SUPPLY_WAIT:continue
-			var message:String=TranslationServer.translate("Eluruumid on täis. Vaata, kuhu järgmine elumaja mahub.")
-			if kind=="food":message=TranslationServer.translate("Toidupuudus püsib. Kontrolli linna varusid, telli turult juurde või eelista toidutootmist.")
-			elif kind=="water":message=TranslationServer.translate("Vett napib. Vaata veevaru ja kaevu ehitamise võimalust.")
+			var message:String=TranslationServer.translate("Housing is full. See where the next home will fit.")
+			if kind=="food":message=TranslationServer.translate("The food shortage continues. Check the town's stocks, order more from the market or favour food production.")
+			elif kind=="water":message=TranslationServer.translate("Water is short. Check the water stock and where a well can be built.")
 			post(state,key+":"+str(floori(since)),kind,city,message)
+	era_wait(state,own[0])
+
+# A finished era discovery can wait silently on its material payment. Tell
+# the player once per era which goods are still short and who makes them.
+static func era_wait(state:Dictionary,city:Dictionary)->void:
+	var research:Dictionary=state.get("research",[{}])[0]
+	var wait:Variant=research.get("ageWait")
+	if not wait is Dictionary:return
+	var parts:=PackedStringArray()
+	var makers:=PackedStringArray()
+	var economy:Dictionary=preload("res://data/economy.json").data
+	var Rules:=preload("res://scripts/research_rules.gd")
+	for good:String in wait.get("missing",{}):
+		parts.append("%d %s"%[ceili(float(wait.missing[good])),Rules.translated(str(economy.resource_names.get(good,good)))])
+		for kind:String in economy.buildings:
+			if str(economy.buildings[kind].get("out",""))==good:
+				makers.append(Rules.translated(str(economy.buildings[kind].name)));break
+	if parts.is_empty():return
+	var era:=Rules.translated(str(Rules.DATA.data.techs.get(str(wait.id),{}).get("name",wait.id)))
+	var message:=TranslationServer.translate("%s is discovered, but the new era starts only when the town stock holds: %s.")%[era,", ".join(parts)]
+	if not makers.is_empty():message+=" "+TranslationServer.translate("Produced by: %s.")%", ".join(makers)
+	post(state,"era-wait:"+str(wait.id),"era",city,message)
+

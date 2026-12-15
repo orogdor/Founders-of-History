@@ -33,7 +33,7 @@ func run()->void:
 	hud.notice_hint.pressed.emit()
 	check(dock.visible and dock.kind=="journal" and dock.journal_board,"Reminder opens the board in normal HUD")
 	check(scene.simulation_paused==paused_before,"Opening board does not pause simulation")
-	check(dock.row.find_children("*","Button",true,false).any(func(button):return button.text=="Näita kaardil"),"Board offers a real map action")
+	check(dock.row.find_children("*","Button",true,false).any(func(button):return button.text=="Show on map"),"Board offers a real map action")
 	dock.notice_done(int(Notices.items(scene.game)[0].id))
 	hud.update_notice_reminder(0.)
 	check(not hud.notice_badge.visible and Notices.items(scene.game).size()>=1,"Read clears badge but keeps notice")

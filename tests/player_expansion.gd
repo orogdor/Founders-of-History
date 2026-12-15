@@ -29,6 +29,7 @@ func run()->void:
 	scene.set_process(false)
 	scene.game.time=121.
 	scene.end_migration()
+	if not scene.city_created:scene.found_suggested_migration_city()
 	var home:Dictionary=scene.game.cities[scene.active_city_index]
 	var realm:Dictionary=home.economy.realms[0]
 	var dock=scene.game_hud.dock_menu
@@ -41,7 +42,7 @@ func run()->void:
 	dock.close_menu()
 	dock.open_menu("cities")
 	var recruit:Button=dock.row.get_child(0)
-	if not recruit.tooltip_text.contains("45 puitu"):return fail("Recruitment price missing from first city action: "+recruit.tooltip_text)
+	if not recruit.tooltip_text.contains("45 wood"):return fail("Recruitment price missing from first city action: "+recruit.tooltip_text)
 	var previous:int=scene.game.settlers.size()
 	recruit.pressed.emit()
 	if not dock.visible or scene.game.settlers.size()!=previous:return fail("Locked recruitment closed the menu or spawned a settler")

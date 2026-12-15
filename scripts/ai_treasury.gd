@@ -33,7 +33,7 @@ static func tick(state: Dictionary,dt: float) -> void:
 			for b in buildings:
 				if not b.get("ready",false) or float(b.get("hp",0))<=0:continue
 				var status:=str(b.get("status",""))
-				if status.contains("pole ligipääsetavat") or status.contains("maardla puudub"):continue
+				if status.contains("accessible raw materials") or status.contains("deposit is exhausted"):continue
 				if b.type=="lumber":lumber=true
 				if b.type=="quarry":quarry=true
 			var pop:=float(realm.get("pop",3));if pop==0:pop=3

@@ -4,19 +4,19 @@ const Econ=preload("res://scripts/economy_rules.gd")
 const Grid=preload("res://scripts/campaign_grid.gd")
 
 static func preview(city: Dictionary,cell: Dictionary,angle: Variant=null) -> Dictionary:
- if not cell.get("river",false):return {"error":"Silda saab ehitada ainult jõeruudule."}
- if cell.get("bridge",false):return {"error":"Sellel ruudul on sild juba olemas."}
+ if not cell.get("river",false):return {"error":"A bridge can only be built on a river tile."}
+ if cell.get("bridge",false):return {"error":"There is already a bridge on this tile."}
  if angle!=null:
   var a:=fposmod(float(angle),PI)
-  if minf(a,PI-a)>PI/12:return {"error":"Sild peab ulatuma mõlemale jõekaldale."}
+  if minf(a,PI-a)>PI/12:return {"error":"The bridge must reach both river banks."}
  var pending:=0
  for b in city.economy.buildings:
   if float(b.get("hp",0))<=0:continue
   if b.get("type","")=="bridge":
-   return {"error":"Sellel ruudul on sild juba olemas." if b.get("ready",false) else "Selle ruudu sild on juba ehitusjärjekorras."}
+   return {"error":"There is already a bridge on this tile." if b.get("ready",false) else "This tile's bridge is already in the build queue."}
   if not b.get("ready",false):pending+=1
- if pending>=12:return {"error":"Linna ühises ehitusjärjekorras on juba 12 hoonet."}
- if not Econ.can_afford(city.economy.realms[city.team].resources,Econ.DATA.data.buildings.bridge.cost):return {"error":"Silla jaoks napib materjale."}
+ if pending>=12:return {"error":"The town's shared build queue already holds 12 buildings."}
+ if not Econ.can_afford(city.economy.realms[city.team].resources,Econ.DATA.data.buildings.bridge.cost):return {"error":"There are not enough materials for the bridge."}
  return {"point":Vector2.ZERO}
 
 static func place(city: Dictionary,cell: Dictionary,angle: Variant=null) -> Dictionary:

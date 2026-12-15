@@ -55,8 +55,8 @@ static func warning(state: Dictionary,town: Dictionary) -> String:
 		if int(raid.to)!=int(town.id):continue
 		var eta := maxi(0,ceili(float(raid.start)+float(raid.eta)-float(state.time)))
 		if raid.get("capital_assault",false):
-			return "Pealinna rünnatakse umbes %d s pärast. Sulge müüriring või too suurem vägi linna." % eta
-		return "Röövsalk saabub umbes %d s pärast. Vaata linnavahi katvust; tugevama salga vastu mehita torn või too vägi appi." % eta
+			return "The capital will be attacked in about %d s. Close the wall ring or bring a larger army into the town." % eta
+		return "A raiding band arrives in about %d s. Check the town watch's coverage; against a stronger band, man a tower or bring an army to help." % eta
 	return ""
 
 static func tick(state: Dictionary,dt: float,peace: bool) -> Array:
@@ -73,7 +73,7 @@ static func tick(state: Dictionary,dt: float,peace: bool) -> Array:
 		city.civicWallNoticeCheckAtV2=float(state.time)+45.0
 		if not state.get("landmarks",[]).any(func(site):return Watch.distance(city,site)<=Watch.CAPITAL_RAID_RANGE and is_raider(site)):continue
 		city.civicWallNoticeV2=true
-		messages.append({"warn":true,"text":"Kiviaja lõpus ohustavad suuremad salgad pealinna. Sulge palissaadiring; linnavahist üksi ei piisa."})
+		messages.append({"warn":true,"text":"At the end of the Stone Age larger bands threaten the capital. Close the palisade ring; the town watch alone is not enough."})
 	for landmark in state.get("landmarks",[]):
 		if not is_raider(landmark):continue
 		landmark.raidClockV276=float(landmark.get("raidClockV276",Discoveries.text_hash(str(landmark.id)+"r")*INTERVAL))+dt
@@ -107,8 +107,8 @@ static func tick(state: Dictionary,dt: float,peace: bool) -> Array:
 		state.raidsV276.append(raid)
 		Watch.remember(target,raid,float(state.time))
 		if int(target.team)==0:
-			var alert:="%d röövlit läheneb: %s. Saabuvad ~%d s pärast." % [pressure,raid_label(target,site),eta]
-			if organized and not target.get("civicWallClosedV2",false):alert+=" Pealinna müüriring on lahti."
+			var alert:="%d bandits approaching: %s. Arriving in ~%d s." % [pressure,raid_label(target,site),eta]
+			if organized and not target.get("civicWallClosedV2",false):alert+=" The capital's wall ring is open."
 			messages.append({"warn":true,"text":alert,"city":int(target.id),"notice_id":"raider:"+str(raid.id)+":warn","notice_kind":"raid","c":int(site.c),"r":int(site.r)})
 	for raid in state.raidsV276.duplicate():
 		if float(state.time)-float(raid.start)<float(raid.eta):continue
@@ -128,7 +128,7 @@ static func tick(state: Dictionary,dt: float,peace: bool) -> Array:
 		town.raidRecoveryUntil=float(state.time)+(900. if small else INTERVAL)
 		if guard.full:
 			preload("res://scripts/city_culture.gd").remember(town,"defence",float(state.time))
-			if int(town.team)==0:messages.append({"text":"Röövsalk löödi "+raid_label(town,site)+" juures tagasi.","city":int(town.id),"notice_id":"raider:"+str(raid.id)+":result","notice_kind":"raid_result","c":int(site.c),"r":int(site.r)})
+			if int(town.team)==0:messages.append({"text":"A raiding band was beaten back near "+raid_label(town,site)+".","city":int(town.id),"notice_id":"raider:"+str(raid.id)+":result","notice_kind":"raid_result","c":int(site.c),"r":int(site.r)})
 			if raid.has("heroCoverV1"):
 				var h:=preload("res://scripts/hero_campaign.gd").hero_for(state,int(raid.heroCoverV1.get("id",-1)))
 				var earned:={}
@@ -155,8 +155,8 @@ static func tick(state: Dictionary,dt: float,peace: bool) -> Array:
 		var captive: bool=not guard.some and not small
 		if captive:realm.pop-=1
 		if int(town.team)==0:
-			var goods: String=", ".join(taken) if not taken.is_empty() else "midagi polnud võtta"
-			messages.append({"warn":true,"text":"Röövlid rüüstasid "+raid_label(town,site)+": "+goods+(" ja viisid ühe elaniku vangi" if captive else "")+". Ehita palisaad/vahitorn või hoia linnas sõdalasi.","city":int(town.id),"notice_id":"raider:"+str(raid.id)+":result","notice_kind":"raid_result","c":int(site.c),"r":int(site.r)})
+			var goods: String=", ".join(taken) if not taken.is_empty() else "there was nothing to take"
+			messages.append({"warn":true,"text":"Bandits plundered "+raid_label(town,site)+": "+goods+(" and took one resident captive" if captive else "")+". Build a palisade/watchtower or keep warriors in the town.","city":int(town.id),"notice_id":"raider:"+str(raid.id)+":result","notice_kind":"raid_result","c":int(site.c),"r":int(site.r)})
 	return messages
 
 static func is_raider(site:Dictionary)->bool:
@@ -169,7 +169,7 @@ static func raid_site(town:Dictionary,raid:Dictionary)->Dictionary:
 	return town if c==int(town.c) and r==int(town.r) else town.get("districts",{}).get(match_key,town)
 
 static func raid_label(town:Dictionary,site:Dictionary)->String:
-	return str(town.name) if not site.has("districtOf") else "%s lähiküla (%d, %d)" % [str(town.name),int(site.c),int(site.r)]
+	return str(town.name) if not site.has("districtOf") else "%s nearby village (%d, %d)" % [str(town.name),int(site.c),int(site.r)]
 
 static func position(state: Dictionary,raid: Dictionary) -> Dictionary:
 	var town: Dictionary={}

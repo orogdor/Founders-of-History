@@ -86,9 +86,9 @@ static func clip_shore(curve: Array,passable: Callable) -> Dictionary:
   if ok:
    if first<0:first=i
    last=i
- if first<0:return {"error":"Müür vajab kuiva maad.","curve":[]}
+ if first<0:return {"error":"A wall needs dry land.","curve":[]}
  for i in range(first,last+1):
-  if not dry[i]:return {"error":"Müür ei saa ületada merd ega läbimatut mäge. Lõpeta müür maastiku serval.","curve":[]}
+  if not dry[i]:return {"error":"A wall cannot cross the sea or impassable mountains. End the wall at the edge of the terrain.","curve":[]}
  var result:=samples.slice(first,last+1)
  if first>0:result.push_front(boundary(samples[first],samples[first-1],passable))
  if last+1<samples.size():result.append(boundary(samples[last],samples[last+1],passable))
@@ -107,12 +107,12 @@ static func plan(points: Array,shape: String="straight",max_segments:=MAX_SEGMEN
   var clipped:=clip_shore(curve,passable)
   if clipped.has("error"):clipped.segments=[];return clipped
   curve=clipped.curve
- if curve.size()<2:return {"error":"Lohista müürile vähemalt kaks punkti.","segments":[],"curve":curve}
+ if curve.size()<2:return {"error":"Drag at least two points for the wall.","segments":[],"curve":curve}
  var length:=0.0
  for i in range(1,curve.size()):length+=curve[i-1].distance_to(curve[i])
- if length<MIN_LENGTH:return {"error":"Müür peab olema vähemalt 3 meetrit pikk.","segments":[],"curve":curve}
+ if length<MIN_LENGTH:return {"error":"The wall must be at least 3 metres long.","segments":[],"curve":curve}
  var count:=maxi(1,ceili(length/SPACING))
- if count>max_segments:return {"error":"Liiga pikk müür: maksimaalselt %d lõiku korraga." % max_segments,"segments":[],"curve":curve,"length":length,"count":count}
+ if count>max_segments:return {"error":"Wall too long: at most %d sections at a time." % max_segments,"segments":[],"curve":curve,"length":length,"count":count}
  var sampled:=[curve.front()];var interval:=length/count;var target:=interval;var travelled:=0.0
  for i in range(1,curve.size()):
   var a:Vector2=curve[i-1];var b:Vector2=curve[i];var l:=a.distance_to(b)
@@ -124,13 +124,13 @@ static func plan(points: Array,shape: String="straight",max_segments:=MAX_SEGMEN
   var a:Vector2=sampled[i-1];var b:Vector2=sampled[i];var span:=a.distance_to(b)
   if span<0.1:continue
   segments.append({"x":(a.x+b.x)/2,"z":(a.y+b.y)/2,"wallAngleV175":-atan2(b.y-a.y,b.x-a.x),"palisadeSpanV167":span+JOINT_OVERLAP,"wallAxis":1 if absf(b.y-a.y)>absf(b.x-a.x) else 0,"drawnWallV175":true,"from":as_point(a),"to":as_point(b)})
- if segments.is_empty():return {"error":"Müüril puuduvad lõigud.","segments":[],"curve":curve}
+ if segments.is_empty():return {"error":"The wall has no sections.","segments":[],"curve":curve}
  return {"shape":shape,"curve":curve,"sampled":sampled,"segments":segments,"length":length,"count":segments.size()}
 
 static func terrain_error(wall: Dictionary,passable: Callable,height: Callable=Callable()) -> String:
  var span:=Profile.span(wall);var half:=span/2.0;var angle:=float(wall.get("wallAngleV175",NAN))
- if not is_finite(span) or span<2.4 or span>8 or not is_finite(angle):return "Müürijupi pikkus või pöördenurk ei sobi."
- if not passable.call(float(wall.x),float(wall.z)):return "Müüri keskkoht peab olema kuival, läbitaval maal."
+ if not is_finite(span) or span<2.4 or span>8 or not is_finite(angle):return "The wall piece's length or turning angle does not fit."
+ if not passable.call(float(wall.x),float(wall.z)):return "The middle of the wall must be on dry, passable land."
  var c:=cos(angle);var s:=sin(angle);var depth:=2.35 if wall.type=="palisade" and int(wall.get("woodFortTierV1757",1))==2 else 1.1
  var levels:=[];var n:=ceili(span/0.2)
  for i in range(n+1):
@@ -138,9 +138,9 @@ static func terrain_error(wall: Dictionary,passable: Callable,height: Callable=C
   for across in [-depth,0.0,depth]:
    var x:float=wall.x+c*along+s*across;var z:float=wall.z-s*along+c*across
    if not passable.call(x,z):
-    if end_distance>(0.8 if across==0 else depth+0.8):return "Müür läbiks vett või läbimatut mäge."
+    if end_distance>(0.8 if across==0 else depth+0.8):return "The wall would cross water or impassable mountains."
    elif height.is_valid():levels.append(float(height.call(x,z)))
- if not levels.is_empty() and float(levels.max())-float(levels.min())>1.8:return "Maapind on müüri jaoks liiga järsk."
+ if not levels.is_empty() and float(levels.max())-float(levels.min())>1.8:return "The ground is too steep for a wall."
  return ""
 static func snap_ends(points: Array,buildings: Array,range_:=4.0) -> Array:
  if points.size()<2:return points.duplicate(true)

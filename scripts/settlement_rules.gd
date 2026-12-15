@@ -4,7 +4,7 @@ const MIN_CITY_DISTANCE := 9
 
 const BuildFeedback = preload("res://scripts/build_feedback.gd")
 const RECRUIT_COST := {"wood":45,"stone":20,"bread":15}
-const RECRUIT_TERMS := "45 puitu, 20 kivi ja 15 toitu. Linnas peab olema vähemalt 6 elanikku, kellest 2 lähevad asunikuga."
+const RECRUIT_TERMS := "45 wood, 20 stone and 15 food. The town needs at least 6 residents, 2 of whom leave with the settler."
 
 static func spaced(c:int,r:int,cities:Array)->bool:
 	for city:Dictionary in cities:
@@ -14,12 +14,12 @@ static func spaced(c:int,r:int,cities:Array)->bool:
 # Equivalent to the checks in Civilization.siteRule. The caller supplies the
 # authoritative city/territory and local-navigation data for the tile.
 static func site_rule(settler: Dictionary, point: Vector2, cities: Array, occupied: bool, territory_owned: bool, passable: Callable, resources: Array) -> String:
-	if not settler.get("landed",false) or not settler.get("path",[]).is_empty(): return "Ava esmalt asuniku detailkaart."
-	if occupied: return "Sellel ruudul on juba linn."
-	if territory_owned: return "See ruut on juba riigi valduses."
+	if not settler.get("landed",false) or not settler.get("path",[]).is_empty(): return "First open the settler's detail map."
+	if occupied: return "There is already a town on this tile."
+	if territory_owned: return "This tile already belongs to the realm."
 	if not spaced(int(settler.c),int(settler.r),cities):
-		return "Linnakeskuste vahele peab jääma vähemalt %d ruutu." % MIN_CITY_DISTANCE
-	if absf(point.x)>42 or absf(point.y)>32: return "Vali linnakoht detailkaardi keskosas."
+		return "There must be at least %d tiles between town centres." % MIN_CITY_DISTANCE
+	if absf(point.x)>42 or absf(point.y)>32: return "Choose a town site in the middle of the detail map."
 	# Test the occupied terrain cells and the front loading point using
 	# the same terrain restrictions as the builders after settlement.
 	if not passable.call(point.x,point.y) or not passable.call(point.x,point.y+6):
@@ -29,7 +29,7 @@ static func site_rule(settler: Dictionary, point: Vector2, cities: Array, occupi
 			if not passable.call(point.x+dx,point.y+dz):return TranslationServer.translate("The hall needs level ground and a clear entrance.")
 	for resource in resources:
 		if resource.kind not in ["tree","berry","game","fish"] and not resource.get("removed",false) and absf(resource.x-point.x)<5 and absf(resource.z-point.y)<4:
-			return "Kivimaardlale ei saa linna rajada."
+			return "A town cannot be founded on a stone deposit."
 	return ""
 
 # The first valid interior site wins. The bounded spiral covers the
@@ -48,14 +48,14 @@ const Economy = preload("res://scripts/economy_rules.gd")
 const Names = preload("res://scripts/village_names.gd")
 
 static func found_city(state: Dictionary, settler: Dictionary, world: Dictionary) -> Dictionary:
-	if not state.settlers.has(settler): return {"error":"Asunik puudub."}
-	if settler.get("localTarget") != null: return {"error":"Oota asuniku saabumist."}
+	if not state.settlers.has(settler): return {"error":"No settler."}
+	if settler.get("localTarget") != null: return {"error":"Wait for the settler to arrive."}
 	var x := floori(float(settler.get("x",0))+0.5)
 	var z := floori(float(settler.get("z",0))+0.5)
 	var migration: Dictionary = state.get("migrationV274",{})
 	if not migration.is_empty() and not migration.get("done",false) and state.time < migration.get("until",0):
 		settler.chosenSiteV274 = {"c":settler.c,"r":settler.r,"x":x,"z":z}
-		return {"chosen":true,"message":"Rahvasteränne: linnakoht on valitud. Linn rajatakse siia kiviaja alguses (%d s)." % maxi(0,ceili(migration.until-state.time))}
+		return {"chosen":true,"message":"Migration: the town site is chosen. The town will be founded here at the start of the Stone Age (%d s)." % maxi(0,ceili(migration.until-state.time))}
 	var next_id := -1
 	var city_number := 1
 	var names: Array = []
@@ -96,10 +96,10 @@ static func found_city(state: Dictionary, settler: Dictionary, world: Dictionary
 
 static func recruit_error(state:Dictionary,city:Dictionary)->String:
 	var team:=int(city.team)
-	if "settlement" not in state.research[team].known:return "Vaja on uurimust „%s“." % ResearchRules.DATA.data.techs.settlement.name
-	if float(city.economy.realms[team].pop)<6:return "Linnas peab olema vähemalt 6 elanikku."
+	if "settlement" not in state.research[team].known:return "The research “%s” is needed." % ResearchRules.translated(str(ResearchRules.DATA.data.techs.settlement.name))
+	if float(city.economy.realms[team].pop)<6:return "The town needs at least 6 residents."
 	var missing:=BuildFeedback.shortage(city.economy.realms[team].resources,RECRUIT_COST)
-	if not missing.is_empty():return "Asuniku teekonnaks puudub "+BuildFeedback.format(missing).to_lower()+"."
+	if not missing.is_empty():return "The settler's route is missing "+BuildFeedback.format(missing).to_lower()+"."
 	return ""
 
 static func recruit_settler(state: Dictionary,city: Dictionary) -> Dictionary:
@@ -107,7 +107,7 @@ static func recruit_settler(state: Dictionary,city: Dictionary) -> Dictionary:
 		var parent: Variant=null
 		for candidate in state.get("cities",[]):
 			if candidate.id==city.districtOf:parent=candidate;break
-		if parent==null:return {"error":"Linna ei leitud."}
+		if parent==null:return {"error":"Town not found."}
 		return recruit_settler(state,parent)
 	var team:=int(city.team)
 	var reason:=recruit_error(state,city)

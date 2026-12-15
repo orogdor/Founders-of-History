@@ -38,7 +38,7 @@ func run()->void:
 	scene.game.explored[0]["%d:%d"%[int(goblin.c),int(goblin.r)]]=true
 	scene.mythic_world.ui.show_site(goblin)
 	var ui_text:String=scene.mythic_world.ui.hint.text
-	if not check(ui_text.contains("Orkide tööriistad"),"Creature atlas did not report copied knowledge"):return
+	if not check(ui_text.contains("Orc tools"),"Creature atlas did not report copied knowledge"):return
 	var save:="user://mythic-main-smoke.json"
 	if not check(scene.save_partial(false,save),"Game save failed"):return
 	scene.load_partial(save)

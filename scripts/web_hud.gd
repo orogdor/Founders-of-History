@@ -68,7 +68,7 @@ var tile_resources: HFlowContainer
 var tile_hint: Label
 var tile_resource_stamp: Array=[]
 const TILE_ART={"wood":"ui-art-v263_res_wood","stone":"ui-art-v263_res_stone","water":"ui-art-v263_res_water","grain":"ui-art-v263_res_grain","game":"tech/hunting","fish":"tech/fishing","clay":"ui-art-v263_res_clay","copper":"ui-art-v263_res_copper","tin":"ui-art-v263_res_tin","ore":"ui-art-v263_res_iron","coal":"ui-art-v263_res_coal","oil":"tech/oil_drilling"}
-const TILE_LABELS={"wood":"Mets","stone":"Kivi","water":"Magevesi","grain":"Viljakas maa","game":"Ulukid","fish":"Kala","clay":"Savi","copper":"Vasemaak","tin":"Tinamaak","ore":"Rauamaak","coal":"Kivisüsi","oil":"Naftamaardla"}
+const TILE_LABELS={"wood":"Forest","stone":"Stone","water":"Fresh water","grain":"Fertile land","game":"Game animals","fish":"Fish","clay":"Clay","copper":"Copper ore","tin":"Tin ore","ore":"Iron ore","coal":"Coal","oil":"Oil deposit"}
 var resource_details_open:=false
 var tile_clock:=0.0
 var ui_font: SystemFont
@@ -93,7 +93,7 @@ func _ready() -> void:
 	resource_overlay.host=host
 	add_child(resource_overlay);move_child(resource_overlay,0)
 	map_actions=PopupMenu.new()
-	for entry in [["Näita või peida ressursid","wood"],["Näita või peida avastamata ala","layers"],["Vali asunik","settler"],["Ava linn või asunik","city"],["Vali väe siht","army"],["Ava valitud ruudu detailkaart","map"],["Linnade ülevaade","house"],["Vali oma armee","guard"],["Automaatne avastamine","reroll"],["Vaata vastase asulat","relations"],["Kõnni detailkaardil","walk"]]:
+	for entry in [["Show or hide resources","wood"],["Show or hide unexplored areas","layers"],["Choose a settler","settler"],["Open a town or settler","city"],["Choose the army's target","army"],["Open the chosen tile's detail map","map"],["Towns overview","house"],["Choose your army","guard"],["Automatic exploration","reroll"],["View the opponent's settlement","relations"],["Walk on the detail map","walk"]]:
 		map_actions.add_icon_item(ActionArt.texture(entry[1]),entry[0])
 		map_actions.set_item_icon_max_width(map_actions.item_count-1,24)
 	map_actions.id_pressed.connect(map_action)
@@ -169,6 +169,48 @@ func text_item(name: String, content: String, font_size: int, color := Color("f5
 	add_child(node);elements[name] = node;labels[name] = node
 	return node
 
+const CARD_ERAS:=["stone","bronze","iron"]
+const CARD_TITLES:={"cities":"Cities","build":"Build","armies":"Armies","trade":"Trade","diplomacy":"Diplomacy","journal":"Notices"}
+var card_era:="stone"
+
+const CITY_PORTRAITS:={"bronze":"res://assets/ui/tech/fortifications.webp","iron":"res://assets/ui/tech/iron_markets.webp"}
+
+func city_portrait_path()->String:
+	return CITY_PORTRAITS.get(card_era,UI+"ui-art-v263_cmd_city.webp")
+
+static func card_asset(key:String,era:String)->String:
+	return "ui-art-v320_card_%s_%s"%[key,era]
+
+# Command cards follow the player's era so a Stone Age village is not shown
+# knights, castles and sailing ships.
+func refresh_card_era()->void:
+	var ages:Array=host.game.get("ages",[0])
+	var era:String=CARD_ERAS[clampi(int(ages[0]) if not ages.is_empty() else 0,0,CARD_ERAS.size()-1)]
+	if era==card_era:return
+	card_era=era
+	card_atlases.clear()
+	for key:String in CARD_TITLES:
+		var card:TextureButton=elements.get("card_"+key)
+		if card==null:continue
+		card.texture_normal=art(card_asset(key,era))
+		card.set_meta("full_art",card.texture_normal)
+	layout()
+
+# The wide cards show their name on the parchment as live, translatable text.
+func parchment_title(card:TextureButton,key:String)->void:
+	var title:Label=card.get_node_or_null("Title")
+	if title==null:
+		title=Label.new();title.name="Title";title.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;title.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+		title.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		title.add_theme_color_override("font_color",Color("24170c"))
+		card.add_child(title)
+	title.text=tr(CARD_TITLES[key])
+	title.position=Vector2(card.size.x*.08,card.size.y*.70)
+	title.size=Vector2(card.size.x*.84,card.size.y*.20)
+	title.add_theme_font_size_override("font_size",maxi(11,roundi(card.size.y*.075)))
+	title.show()
+
 func image_button(name: String, asset: String, description: String, action: Callable, enabled := true) -> TextureButton:
 	var node := TextureButton.new()
 	node.texture_normal = art(asset)
@@ -183,7 +225,7 @@ func image_button(name: String, asset: String, description: String, action: Call
 		if not node.disabled:node.self_modulate=node.get_meta("rest_tint",Color.WHITE))
 	node.disabled = not enabled
 	if enabled:node.pressed.connect(action)
-	else:node.modulate=Color(0.58,0.58,0.58,1);node.tooltip_text += " · pole veel saadaval"
+	else:node.modulate=Color(0.58,0.58,0.58,1);node.tooltip_text += " · not available yet"
 	add_child(node);elements[name] = node
 	return node
 
@@ -264,7 +306,7 @@ func build_hud() -> void:
 		caption.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 		if key in ["food","materials"]:
 			make_stock_preview(key)
-	text_item("world_title","Maailmakaart",26)
+	text_item("world_title","World map",26)
 	text_item("clock","08:00",16)
 	var weather:=preload("res://scripts/weather_badge.gd").new()
 	weather.pressed.connect(func():host.update_status(weather.tooltip_text,false))
@@ -275,7 +317,7 @@ func build_hud() -> void:
 	var hint:=text_item("status_line","",15)
 	hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	hint.max_lines_visible=2;hint.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
-	hotspot("world_toggle","Vaheta kaardivaadet",func():host.toggle_detail())
+	hotspot("world_toggle","Switch map view",func():host.toggle_detail())
 	for key:String in HEADER_STOCK:
 		hotspot(key+"_button","",open_stores.bind(key))
 		var button:Button=elements[key+"_button"]
@@ -283,13 +325,13 @@ func build_hud() -> void:
 		button.add_theme_stylebox_override("hover",UiTheme.box(Color("f3c87b18"),Color("c89c5344"),1,4,0,0))
 	hotspot("gold_button",tr("Treasury"),open_stores.bind("materials"))
 	hotspot("population_button",tr("Cities"),func():stores_panel.hide();dock_menu.open_menu("cities"))
-	image_button("pause","ui-art-v306_pause","Peata mäng",func():host.toggle_simulation_pause())
-	image_button("settings","ui-art-v306_settings","Menüü ja mängu seaded",toggle_menu)
+	image_button("pause","ui-art-v306_pause","Pause the game",func():host.toggle_simulation_pause())
+	image_button("settings","ui-art-v306_settings","Menu and game settings",toggle_menu)
 	picture("research_frame","ui-art-v302_research")
-	var research_icon:=image_button("research_icon","ui-art-v263_cmd_research","Uurimine",open_research)
+	var research_icon:=image_button("research_icon","ui-art-v263_cmd_research","Research",open_research)
 	research_icon.material=circular_texture(0.46)
 	research_icon.material.set_shader_parameter("bottom",.735)
-	var research_name:=text_item("research_name","Vali uurimus",15,Color("24170c"))
+	var research_name:=text_item("research_name","Choose research",15,Color("24170c"))
 	research_name.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	research_name.max_lines_visible=2
 	research_name.clip_text=true
@@ -306,50 +348,50 @@ func build_hud() -> void:
 	add_child(progress);elements["research_progress"]=progress
 	var queue_mask:=circular_texture(0.43)
 	for i in 4:
-		var slot:=image_button("research_queue_"+str(i),"ui-art-v263_cmd_research","Uurimiste järjekord %d: vaba koht" % (i+1),open_research)
+		var slot:=image_button("research_queue_"+str(i),"ui-art-v263_cmd_research","Research queue %d: free slot" % (i+1),open_research)
 		slot.material=queue_mask.duplicate()
 		var plus:=Label.new();plus.text="+";plus.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;plus.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 		plus.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);plus.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		plus.add_theme_color_override("font_color",Color("f5d790"));plus.add_theme_color_override("font_shadow_color",Color.BLACK);plus.add_theme_constant_override("shadow_offset_y",1)
 		plus.set_meta("base_font_size",25);plus.add_theme_font_size_override("font_size",25);slot.add_child(plus);elements["research_queue_plus_"+str(i)]=plus
-	image_button("research_all","ui-art-v291_research_city","Kõik avastused",open_research)
+	image_button("research_all","ui-art-v291_research_city","All discoveries",open_research)
 	picture("footer","ui-art-v291_footer_wood")
 	picture("dock_background","ui-art-v304_panel")
 	picture("map_frame","ui-art-v302_minimap")
 	minimap.get_parent().remove_child(minimap)
 	add_child(minimap);elements["minimap"]=minimap
 	minimap.circular=true
-	image_button("zoom_in","ui-art-v303_map_zoom_in","Suurenda",func():change_zoom(1.0/1.15))
-	image_button("zoom_out","ui-art-v303_map_zoom_out","Vähenda",func():change_zoom(1.15))
-	image_button("center","ui-art-v303_map_center","Keskenda valikule",func():host.focus_selected_entity())
-	image_button("layers","ui-art-v303_map_layers","Kaardi tegevused",show_map_actions)
-	image_button("resource_layer","ui-art-v291_map_show","Näita või peida maardlaid",toggle_resource_layer)
-	image_button("map_switch","ui-art-v263_cmd_map","Vaheta kaardivaadet",func():host.toggle_detail())
-	var walk:=Button.new();walk.text="Kõnni";walk.tooltip_text="Kõnni detailkaardil esimese isiku vaates";walk.pressed.connect(func():host.fpv_walker.start());walk.theme=UiTheme.shared()
+	image_button("zoom_in","ui-art-v303_map_zoom_in","Enlarge",func():change_zoom(1.0/1.15))
+	image_button("zoom_out","ui-art-v303_map_zoom_out","Reduce",func():change_zoom(1.15))
+	image_button("center","ui-art-v303_map_center","Focus on the selection",func():host.focus_selected_entity())
+	image_button("layers","ui-art-v303_map_layers","Map actions",show_map_actions)
+	image_button("resource_layer","ui-art-v291_map_show","Show or hide deposits",toggle_resource_layer)
+	image_button("map_switch","ui-art-v263_cmd_map","Switch map view",func():host.toggle_detail())
+	var walk:=Button.new();walk.text="Walk";walk.tooltip_text="Walk on the detail map in first-person view";walk.pressed.connect(func():host.fpv_walker.start());walk.theme=UiTheme.shared()
 	walk.add_theme_font_size_override("font_size",12)
 	walk.add_theme_stylebox_override("normal",UiTheme.gilt(6,5,3))
 	add_child(walk);elements.walk=walk;ActionArt.decorate(walk,"walk",20)
-	var wall_shape:=Button.new();wall_shape.tooltip_text="Sirge või kumer müür (C)";wall_shape.pressed.connect(host.toggle_wall_shape);add_child(wall_shape);elements.wall_shape=wall_shape;ActionArt.decorate(wall_shape,"wall",20)
-	var wall_tier:=Button.new();wall_tier.tooltip_text="Puitvalli kõrgus: väike, madal, kõrge (T)";wall_tier.pressed.connect(host.toggle_wall_tier);add_child(wall_tier);elements.wall_tier=wall_tier;ActionArt.decorate(wall_tier,"wood_wall",20)
-	for item in [["cities","Linnad","card_cities"],["build","Ehitamine","card_build"],["armies","Armeed","card_armies"],["trade","Kaubandus","card_trade"],["diplomacy","Diplomaatia","card_diplomacy"],["journal","Teadetetahvel ja päevik","card_journal"]]:
+	var wall_shape:=Button.new();wall_shape.tooltip_text="Straight or curved wall (C)";wall_shape.pressed.connect(host.toggle_wall_shape);add_child(wall_shape);elements.wall_shape=wall_shape;ActionArt.decorate(wall_shape,"wall",20)
+	var wall_tier:=Button.new();wall_tier.tooltip_text="Timber rampart height: small, low, tall (T)";wall_tier.pressed.connect(host.toggle_wall_tier);add_child(wall_tier);elements.wall_tier=wall_tier;ActionArt.decorate(wall_tier,"wood_wall",20)
+	for item in [["cities","Towns","card_cities"],["build","Building","card_build"],["armies","Armies","card_armies"],["trade","Trade","card_trade"],["diplomacy","Diplomacy","card_diplomacy"],["journal","Notice board and journal","card_journal"]]:
 		var available: bool=item[0] in ["cities","build","armies","trade","journal","diplomacy"]
-		image_button("card_"+item[0],"ui-art-v306_"+item[2],item[1],open_card.bind(item[0]),available)
+		image_button("card_"+item[0],card_asset(item[0],"stone"),item[1],open_card.bind(item[0]),available)
 	var notice_card:Control=elements.card_journal
 	notice_badge=Label.new();notice_badge.name="NoticeUnread";notice_badge.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;notice_badge.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;notice_badge.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	notice_badge.add_theme_stylebox_override("normal",menu_box(Color("8e342b"),Color("eac274")));notice_badge.add_theme_font_size_override("font_size",12)
 	notice_card.add_child(notice_badge)
 	notice_badge.set_anchors_preset(Control.PRESET_TOP_RIGHT);notice_badge.offset_left=-24;notice_badge.offset_top=3;notice_badge.offset_right=-4;notice_badge.offset_bottom=23;notice_badge.hide()
-	notice_hint=Button.new();notice_hint.name="NoticeHint";notice_hint.text=tr("Uus teade · ava tahvel");notice_hint.add_theme_font_size_override("font_size",13)
+	notice_hint=Button.new();notice_hint.name="NoticeHint";notice_hint.text=tr("New notice · open the board");notice_hint.add_theme_font_size_override("font_size",13)
 	notice_hint.add_theme_stylebox_override("normal",menu_box(Color("243b49"),Color("eac274")));notice_hint.pressed.connect(func():open_card("journal"));add_child(notice_hint);notice_hint.hide()
 	picture("selection_frame","ui-art-v302_selection")
-	image_button("selection_info","ui-art-v303_map_layers","Valitud üksuse käsud",show_selection_actions)
-	image_button("selection_menu","ui-art-v306_settings","Menüü ja mängu seaded",toggle_menu)
+	image_button("selection_info","ui-art-v303_map_layers","Orders for the selected unit",show_selection_actions)
+	image_button("selection_menu","ui-art-v306_settings","Menu and game settings",toggle_menu)
 	var portrait:=picture("portrait","ui-art-v263_unit_settler")
 	var mask:=Shader.new()
 	mask.code="shader_type canvas_item; void fragment(){ if (distance(UV, vec2(0.5)) > 0.5) discard; COLOR *= texture(TEXTURE, UV); }"
 	var material:=ShaderMaterial.new();material.shader=mask;portrait.material=material
-	text_item("selection_name","Asunik",19,Color("24170c"))
-	for i in 4:image_button("action_"+str(i),"ui-art-v303_action_focus","Valitud üksuse tegevus",context_action.bind(i))
+	text_item("selection_name","Settler",19,Color("24170c"))
+	for i in 4:image_button("action_"+str(i),"ui-art-v303_action_focus","Action for the selected unit",context_action.bind(i))
 
 func place(name: String, x: float, y: float, w: float, h: float, fit := 1.0) -> void:
 	var node: Control = elements[name]
@@ -479,6 +521,7 @@ func layout_bottom(viewport: Vector2) -> void:
 	for i in 6:
 		var key: String=["cities","build","armies","trade","diplomacy","journal"][i]
 		place("card_"+key,left+i*(card_width+gap),card_y,card_width,card_height,ratio)
+		parchment_title(elements["card_"+key],key)
 	place("selection_frame",right-384,bottom-408,384,386,ratio)
 	place("selection_info",right-180,bottom-385,63,62,ratio)
 	place("selection_menu",right-111,bottom-389,65,69,ratio)
@@ -512,7 +555,7 @@ func layout_compact_bottom(viewport: Vector2) -> void:
 	var card_y:=bottom-(8.0/scale_fit if narrow else 48.0)-card_height
 	var strip_width:=card_width*6+gap*5;var strip_x:=left+(available-strip_width)*.5
 	place("dock_background",strip_x-14,card_y-12,strip_width+28,card_height+24,ratio)
-	var names:=["Linnad","Ehita","Väed","Turg","Suhted","Teated"] if narrow else ["Linnad","Ehita","Väed","Kaubandus","Diplomaatia","Teated"]
+	var names:=["Cities","Build","Armies","Market","Relations","Notices"] if narrow else ["Cities","Build","Armies","Trade","Diplomacy","Notices"]
 	for i in 6:
 		var key: String=["cities","build","armies","trade","diplomacy","journal"][i]
 		var card: TextureButton=elements["card_"+key]
@@ -521,11 +564,12 @@ func layout_compact_bottom(viewport: Vector2) -> void:
 			var atlas:=AtlasTexture.new();atlas.atlas=card.get_meta("full_art");atlas.region=Rect2(Vector2.ZERO,Vector2(atlas.atlas.get_width(),atlas.atlas.get_height()*.69));atlas.filter_clip=true;card_atlases[key]=atlas
 		card.texture_normal=card_atlases[key]
 		place("card_"+key,strip_x+i*(card_width+gap),card_y,card_width,card_height,ratio)
+		if card.has_node("Title"):card.get_node("Title").hide()
 		var caption: Panel=card.get_node_or_null("Caption")
 		if not caption:
 			caption=Panel.new();caption.name="Caption";caption.mouse_filter=Control.MOUSE_FILTER_IGNORE;card.add_child(caption)
 			caption.add_theme_stylebox_override("panel",UiTheme.gilt(5,0,0))
-			var label:=Label.new();label.name="Name";label.mouse_filter=Control.MOUSE_FILTER_IGNORE;label.text=names[i];label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);caption.add_child(label)
+			var label:=Label.new();label.name="Name";label.mouse_filter=Control.MOUSE_FILTER_IGNORE;label.text=tr(names[i]);label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);caption.add_child(label)
 		var caption_height:=16.0 if narrow else 24.0
 		caption.show();caption.position=Vector2(0,card.size.y-caption_height);caption.size=Vector2(card.size.x,caption_height)
 		caption.get_node("Name").text=names[i]
@@ -582,7 +626,7 @@ func refresh_tile_resources() -> void:
 		tile_resources.remove_child(node);node.queue_free()
 	tile_hint.hide()
 	var shore:Variant=preload("res://scripts/coastal_habitats.gd").shoreline(position,host.grid)
-	var place_name:="Ruut %d · %d" % [position.x+1,position.y+1]
+	var place_name:="Tile %d · %d" % [position.x+1,position.y+1]
 	if shore is Vector2:
 		var coast=preload("res://scripts/coastal_habitats.gd")
 		place_name=coast.NAMES[coast.kind(shore,int(host.game.seed))]+" · "+place_name
@@ -596,11 +640,11 @@ func refresh_tile_resources() -> void:
 		button.expand_icon=true;button.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		button.custom_minimum_size=Vector2(40,40)
 		button.self_modulate=Color.WHITE if present else Color(.55,.55,.55,.78)
-		var caption:=str(TILE_LABELS[key_id])+(" · olemas" if present else " · puudub")
-		if present and key_id=="game":caption+=". Lendu tõusev põldpüü reedab jänese asukoha."
+		var caption:=str(TILE_LABELS[key_id])+(" · present" if present else " · missing")
+		if present and key_id=="game":caption+=". A grey partridge taking flight gives away the hare's position."
 		if present and key_id=="fish":
-			caption+=". Merel näitavad kajakad toituvat kalaparve."
-			if preload("res://scripts/fishery.gd").seal_bank(cell,int(host.game.seed)):caption+=" Hülged toituvad rikkalikul kalamadalal."
+			caption+=". At sea, gulls show a feeding shoal of fish."
+			if preload("res://scripts/fishery.gd").seal_bank(cell,int(host.game.seed)):caption+=" Seals are feeding on a rich fishing bank."
 		button.tooltip_text=caption;button.accessibility_name=caption
 		button.pressed.connect(show_resource_hint.bind(caption))
 		tile_resources.add_child(button)
@@ -923,7 +967,7 @@ func context_action(index: int) -> void:
 	match host.selected_entity:
 		"detail_unit":
 			match index:
-				0:host.detail_unit_order=true;host.update_status("Vali üksusele sihtkoht.")
+				0:host.detail_unit_order=true;host.update_status("Choose a destination for the unit.")
 				1:dock_menu.open_menu("armies")
 				2:host.stop_detail_unit()
 				3:host.focus_selected_entity()
@@ -965,7 +1009,7 @@ func context_action(index: int) -> void:
 				1:
 					if not host.detail_mode:
 						host.toggle_detail()
-						if host.detail_mode:host.update_status("Vali detailkaardil linnakoht.")
+						if host.detail_mode:host.update_status("Choose a town site on the detail map.")
 					else:host.select_city_site()
 				2:toggle_resource_layer()
 				3:host.stop_selected_settler()
@@ -974,21 +1018,21 @@ func update_context_actions() -> void:
 	var specs: Array=[]
 	var selection: String="inspection" if host.detail_inspection and host.detail_district.is_empty() and host.selected_entity!="detail_unit" else host.selected_entity
 	match selection:
-		"inspection":specs=[["ui-art-v263_cmd_map","Vaheta kaarti",true],["ui-art-v263_cmd_research","Avastused",true],["ui-art-v263_cmd_city","Sündmused",true],["ui-art-v263_cmd_city","Diplomaatia",true]]
-		"detail_unit":specs=[["ui-art-v303_action_move","Liigu",true],["ui-art-v263_cmd_army","Armeed",true],["ui-art-v303_action_stop","Peata",true],["ui-art-v303_action_focus","Keskenda",true]]
-		"building":specs=[["ui-art-v263_cmd_city","Hoone teave",true],["ui-art-v263_cmd_build","Ehitamine",true],["ui-art-v263_unit_worker","Töölised",true],["ui-art-v303_action_focus","Keskenda",true]]
-		"city":specs=[["ui-art-v263_cmd_city","Linna ülevaade",true],["ui-art-v263_cmd_build","Ehita",true],["ui-art-v263_cmd_army","Värba",true],["ui-art-v263_unit_worker","Tööjõud",true]]
-		"ship":specs=[["ui-art-v303_action_move","Sõida või maabu",true],["ui-art-v263_unit_settler","Laadi asunik",true],["ui-art-v263_cmd_army","Laadi armee",true],["ui-art-v303_action_stop","Peata",true]]
-		"merchant":specs=[["ui-art-v263_res_gold","Kaubandus",true],["ui-art-v263_cmd_map","Kaart",true],["ui-art-v263_cmd_city","Sündmused",true],["ui-art-v303_action_focus","Keskenda",true]]
+		"inspection":specs=[["ui-art-v263_cmd_map","Switch map",true],["ui-art-v263_cmd_research","Discoveries",true],["ui-art-v263_cmd_city","Events",true],["ui-art-v263_cmd_city","Diplomacy",true]]
+		"detail_unit":specs=[["ui-art-v303_action_move","Move",true],["ui-art-v263_cmd_army","Armies",true],["ui-art-v303_action_stop","Stop",true],["ui-art-v303_action_focus","Focus",true]]
+		"building":specs=[["ui-art-v263_cmd_city","Building info",true],["ui-art-v263_cmd_build","Building",true],["ui-art-v263_unit_worker","Workers",true],["ui-art-v303_action_focus","Focus",true]]
+		"city":specs=[["ui-art-v263_cmd_city","Town overview",true],["ui-art-v263_cmd_build","Build",true],["ui-art-v263_cmd_army","Recruit",true],["ui-art-v263_unit_worker","Labour",true]]
+		"ship":specs=[["ui-art-v303_action_move","Sail or land",true],["ui-art-v263_unit_settler","Load the settler",true],["ui-art-v263_cmd_army","Load the army",true],["ui-art-v303_action_stop","Stop",true]]
+		"merchant":specs=[["ui-art-v263_res_gold","Trade",true],["ui-art-v263_cmd_map","Map",true],["ui-art-v263_cmd_city","Events",true],["ui-art-v303_action_focus","Focus",true]]
 		"army":
 			var scout: bool=host.selected_army()!=null and WorldDiscoveries.army_has_scout(host.game,host.selected_army())
-			specs=[["ui-art-v303_action_move","Liigu",true],["ui-art-v263_cmd_explore" if scout else "ui-art-v263_cmd_army","Peata automaatne avastamine" if scout and host.selected_army().get("autoExplore",false) else "Automaatne avastamine" if scout else "Armeed",true],["ui-art-v303_action_stop","Peata",true],["ui-art-v303_action_focus","Keskenda",true]]
-		_:specs=[["ui-art-v303_action_move","Liigu",true],["ui-art-v263_cmd_build","Vali linnakoht",true],["ui-art-v263_res_wood","Ressursid",true],["ui-art-v303_action_stop","Peata",true]]
+			specs=[["ui-art-v303_action_move","Move",true],["ui-art-v263_cmd_explore" if scout else "ui-art-v263_cmd_army","Stop automatic exploration" if scout and host.selected_army().get("autoExplore",false) else "Automatic exploration" if scout else "Armies",true],["ui-art-v303_action_stop","Stop",true],["ui-art-v303_action_focus","Focus",true]]
+		_:specs=[["ui-art-v303_action_move","Move",true],["ui-art-v263_cmd_build","Choose town site",true],["ui-art-v263_res_wood","Resources",true],["ui-art-v303_action_stop","Stop",true]]
 	for i in 4:
 		var button: TextureButton=elements["action_"+str(i)]
 		var path: String=UI+str(specs[i][0])+".webp"
 		if button.texture_normal.resource_path!=path:button.texture_normal=load(path)
-		button.tooltip_text=str(specs[i][1])+(" · pole veel saadaval" if not specs[i][2] else "")
+		button.tooltip_text=str(specs[i][1])+(" · not available yet" if not specs[i][2] else "")
 		button.accessibility_name=button.tooltip_text
 		button.disabled=not specs[i][2]
 		button.modulate=Color.WHITE if specs[i][2] else Color(0.58,0.58,0.58,1)
@@ -1031,7 +1075,7 @@ func map_action(id: int) -> void:
 		7:
 			host.refresh_army_options()
 			if host.army_select.item_count>0:host.select_army_for_ui(0)
-			else:host.update_status("Värba esmalt sõdalasi.")
+			else:host.update_status("First recruit warriors.")
 		8:host.toggle_auto_explore()
 		9:open_visible_rival()
 		10:host.fpv_walker.start()
@@ -1043,7 +1087,7 @@ func open_visible_rival() -> void:
 	if target==null:
 		for person in host.game.settlers:
 			if int(person.team)!=0 and Campaign.visible_now(host.game,0,person):target=person;break
-	if target==null:host.update_status("Vastast pole veel avastatud. Saada avastaja.");return
+	if target==null:host.update_status("No opponent has been discovered yet. Send an explorer.");return
 	if host.detail_mode:host.toggle_detail()
 	host.selected=Vector2i(int(target.c),int(target.r));host.open_selected_tile()
 
@@ -1097,7 +1141,7 @@ func update_notice_reminder(delta:float)->void:
 	notice_badge.text=str(amount)
 	notice_badge.visible=amount>0
 	var card:Control=elements.card_journal
-	card.tooltip_text=tr("Teadetetahvel ja päevik")+" · "+tr("Lugemata: %d")%amount
+	card.tooltip_text=tr("Notice board and journal")+" · "+tr("Unread: %d")%amount
 	notice_hint_left=maxf(0.,notice_hint_left-delta)
 	notice_hint.visible=amount>0 and notice_hint_left>0. and card.visible and not game_menu.visible
 	if notice_hint.visible:
@@ -1107,10 +1151,11 @@ func update_notice_reminder(delta:float)->void:
 func _process(delta: float) -> void:
 	if host==null or host.game.is_empty() or labels.is_empty():return
 	update_notice_reminder(delta)
+	refresh_card_era()
 	elements.walk.visible=host.detail_mode and host.battle_view==null
-	elements.wall_shape.visible=host.wall_drawing_active();elements.wall_shape.text="Kumer" if host.wall_shape=="curved" else "Sirge"
+	elements.wall_shape.visible=host.wall_drawing_active();elements.wall_shape.text="Curved" if host.wall_shape=="curved" else "Straight"
 	elements.wall_tier.visible=host.timber_size_active();elements.wall_tier.text=host.timber_size_label()
-	elements.wall_tier.tooltip_text="Suurus (T): väike / tavaline torn" if host.build_select.item_count>0 and host.build_select.get_item_metadata(host.build_select.selected)=="watchtower" else "Kõrgus (T): väike / madal / kõrge puitvall"
+	elements.wall_tier.tooltip_text="Size (T): small / normal tower" if host.build_select.item_count>0 and host.build_select.get_item_metadata(host.build_select.selected)=="watchtower" else "Height (T): small / low / tall timber rampart"
 	tile_clock+=delta
 	if tile_clock>=0.4:
 		tile_clock=0.0
@@ -1197,11 +1242,13 @@ func _process(delta: float) -> void:
 	var merchant_selected: bool=host.selected_entity=="merchant"
 	var ship_selected: bool=host.selected_entity=="ship"
 	var army: Variant=host.selected_army() if army_selected else null
-	labels.selection_name.text=str(Economy.DATA.data.troops.get(host.game.units[host.detail_unit_source].kind,{}).get("name",host.game.units[host.detail_unit_source].kind)) if local_selected else "Kaardiruut" if host.detail_inspection and host.detail_district.is_empty() else str(Economy.DATA.data.buildings.get(building.type,{}).get("name",building.type)) if building_selected else str(host.game.cities[host.active_city_index].name) if city_selected else "Vägi %d" % (int(army.get("id",0))+1) if army_selected else "Kaupmees" if merchant_selected else str(NavalRules.SHIPS.data[host.selected_ship().kind].name) if ship_selected else "Asunik"
+	labels.selection_name.text=str(Economy.DATA.data.troops.get(host.game.units[host.detail_unit_source].kind,{}).get("name",host.game.units[host.detail_unit_source].kind)) if local_selected else "Map tile" if host.detail_inspection and host.detail_district.is_empty() else str(Economy.DATA.data.buildings.get(building.type,{}).get("name",building.type)) if building_selected else str(host.game.cities[host.active_city_index].name) if city_selected else "Army %d" % (int(army.get("id",0))+1) if army_selected else "Merchant" if merchant_selected else str(NavalRules.SHIPS.data[host.selected_ship().kind].name) if ship_selected else "Settler"
 	var portrait: TextureRect=elements.portrait
 	var desired: String="ui-art-v263_unit_scout" if local_selected else "ui-art-v263_cmd_map" if host.detail_inspection and host.detail_district.is_empty() else "ui-art-v263_bld_"+str(building.type) if building_selected else "ui-art-v263_cmd_city" if city_selected else "ui-art-v263_unit_scout" if army_selected else "ui-art-v263_res_gold" if merchant_selected else "ui-art-v263_cmd_map" if ship_selected else "ui-art-v263_unit_settler"
 	if not ResourceLoader.exists(UI+desired+".webp"):desired="ui-art-v263_cmd_city"
-	if portrait.texture.resource_path != UI+desired+".webp":portrait.texture=art(desired)
+	var portrait_path:=UI+desired+".webp"
+	if desired=="ui-art-v263_cmd_city":portrait_path=city_portrait_path()
+	if portrait.texture.resource_path != portrait_path:portrait.texture=load(portrait_path)
 	update_context_actions()
 	var mythic_selected: bool=is_instance_valid(host.mythic_world.ui) and host.mythic_world.ui.inspector.visible
 	for key: String in ["selection_frame","selection_info","selection_menu","portrait","selection_name"]:
@@ -1211,5 +1258,5 @@ func _process(delta: float) -> void:
 	var pause_button: TextureButton=elements.pause
 	var pause_art: String="ui-art-v306_play" if host.simulation_paused else "ui-art-v306_pause"
 	if pause_button.texture_normal.resource_path != UI+pause_art+".webp":pause_button.texture_normal=art(pause_art)
-	pause_button.tooltip_text="Jätka mängu (tühik)" if host.simulation_paused else "Peata mäng (tühik)"
+	pause_button.tooltip_text="Resume the game (Space)" if host.simulation_paused else "Pause the game (Space)"
 	pause_button.accessibility_name=pause_button.tooltip_text

@@ -31,6 +31,10 @@ const UNIT_OUTFITS:={
 	"javelinman":"iron_light","battering_ram":"iron_light","siege_tower":"iron_light",
 }
 
+## The explorer wears the everyday outfit of the realm's current era.
+static func scout_outfit(era:int)->String:
+	return str(ERA_OUTFITS[clampi(era,0,ERA_OUTFITS.size()-1)].male[0])
+
 const HAIR_STYLES:={"male":["hair_buzzed","hair_simpleparted"],"female":["hair_buzzedfemale","hair_buns","hair_long"]}
 ## Materjali nimi glTF-is -> tekstuurivariantide arv.
 const OUTFIT_TEX:={

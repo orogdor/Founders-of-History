@@ -55,7 +55,7 @@ func render() -> void:
 		cards.remove_child(child)
 		if child!=feedback:child.queue_free()
 	if host.has_method("open_hero_commissions"):
-		ability(cards,"Kangelaste ülesanded",Callable(host,"open_hero_commissions").bind(int(city.id))).name="HeroCommissions"
+		ability(cards,"Hero quests",Callable(host,"open_hero_commissions").bind(int(city.id))).name="HeroCommissions"
 	var shown:=0
 	var selected: Variant=host.selected_army()
 	for h: Dictionary in Campaign.roster(host.game):
@@ -89,11 +89,11 @@ func render() -> void:
 		elif int(h.get("party",-1))>=0:
 			status=tr("Accompanying army %d") % (int(h.party)+1)
 		elif str(h.get("phase",""))=="commission":
-			status="Elaniku ülesandel"
+			status="On a resident's errand"
 		elif not away:
 			status=tr("At this town")
 		label(box,status)
-		if h.has("carapaceArmourV1"):label(box,"Hiidvähi kestsoomusrüü · +1 kaitse")
+		if h.has("carapaceArmourV1"):label(box,"Giant crayfish shell armour · +1 defence")
 		var choices:=HFlowContainer.new()
 		box.add_child(choices)
 		if int(h.get("party",-1))>=0:
@@ -106,7 +106,7 @@ func render() -> void:
 		ability(choices,tr("Design hero gear"),edit.bind(h),not Campaign.can_refit(host.game,h,city)).name="DesignHero_"+str(h.id)
 		if h.has("carapaceArmourV1"):
 			var worn:=bool(h.carapaceArmourV1.get("equipped",true))
-			ability(choices,"Võta kestsoomusrüü seljast" if worn else "Pane kestsoomusrüü selga",toggle_carapace.bind(h),not Campaign.can_refit(host.game,h,city))
+			ability(choices,"Take off the shell armour" if worn else "Put on the shell armour",toggle_carapace.bind(h),not Campaign.can_refit(host.game,h,city))
 		var styles:=OptionButton.new()
 		styles.name="HeroStyle_%s" % h.id
 		styles.custom_minimum_size.y=Ui.TOUCH_MIN

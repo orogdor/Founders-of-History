@@ -1,19 +1,19 @@
 extends RefCounted
 
 const PRIORITIES := {
-	"balanced": ["Tasakaalus", "Tavaline tööjaotus."],
-	"supplies": ["Varu toitu ja vett", "Toit, vesi ja korjamine saavad rohkem töötajaid."],
-	"building": ["Ehita kiiremini", "Ehitajad ning puidu ja kivi tootjad saavad rohkem töötajaid."],
-	"defense": ["Valmistu kaitseks", "Valvetornid, väravad ja väljaõpe saavad rohkem töötajaid."],
+	"balanced": ["Balanced", "Normal division of labour."],
+	"supplies": ["Stock up on food and water", "Food, water and gathering get more workers."],
+	"building": ["Build faster", "Builders and wood and stone producers get more workers."],
+	"defense": ["Prepare to defend", "Watchtowers, gates and training get more workers."],
 }
 const ROLES := {
-	"trade": "Üldasula",
-	"food": "Põllumajandusküla",
-	"timber": "Metsaküla",
-	"industry": "Kaevandusasula",
-	"craft": "Käsitöölinn",
-	"port": "Sadamalinn",
-	"energy": "Energiatööstus",
+	"trade": "General settlement",
+	"food": "Farming village",
+	"timber": "Forest village",
+	"industry": "Mining settlement",
+	"craft": "Craft town",
+	"port": "Harbour town",
+	"energy": "Energy industry",
 }
 const FOOD := ["hunter","fisher","farm","mill","bakery","watermill","windmill","pasture","vegetable_garden","orchard","dairy"]
 const MATERIALS := ["lumber","forester","quarry","saw","mason","claypit"]

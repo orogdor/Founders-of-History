@@ -28,12 +28,12 @@ static func format(resources: Dictionary) -> String:
 	for key in resources:
 		var value := float(resources[key])
 		var display := str(roundi(value)) if is_equal_approx(value, roundf(value)) else "%.1f" % (ceilf(value * 10.0) / 10.0)
-		var name := "Toit" if key == "bread" else str(Economy.DATA.data.resource_names.get(key, key))
+		var name := "Food" if key == "bread" else str(Economy.DATA.data.resource_names.get(key, key))
 		parts.append("%s %s" % [name, display])
 	return ", ".join(parts)
 
 static func cost_line(cost: Dictionary) -> String:
-	return "Tasuta" if cost.is_empty() else format(cost)
+	return "Free" if cost.is_empty() else format(cost)
 
 static func entrance_marker(door:Vector2,front:Vector2,road:Vector2,height_at:Callable,parcel:=PackedVector2Array())->ArrayMesh:
 	var surface:=SurfaceTool.new()

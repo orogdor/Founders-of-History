@@ -319,7 +319,7 @@ func run() -> void:
 	check(not walks.blocks_ground(Vector2.ZERO) and walks.blocks_ground(Vector2(8,0)),"Clipped curtain collision leaves the inside of a tower clear")
 	check(walks.support(Vector2(9,0),0.)==null and walks.support(Vector2(9,0),3.8)!=null,"The wall walk supports feet on the deck only")
 	var portal:Dictionary=walks.nearby(Vector3(0,.045,4.95))
-	check(portal.get("label")=="torni" and walks.nearby(portal.end).get("label")=="tänavale","A stone tower connects its public entrance to its upper landing both ways")
+	check(portal.get("label")=="torni" and walks.nearby(portal.end).get("label")=="to the street","A stone tower connects its public entrance to its upper landing both ways")
 	var crossing:Dictionary=walks.nearby(Vector3(2.52,6.045,0))
 	check(crossing.get("label")=="vallile" and walks.nearby(crossing.end).get("label")=="torni","The tower deck and adjoining curtain have reciprocal landings")
 	long_curtain.x=32.

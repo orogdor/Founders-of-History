@@ -44,7 +44,7 @@ func pick(host:Node,at:Vector2,additive:bool,area:bool)->bool:
 		var group:Dictionary=host.game.armies[int(host.army_select.get_item_metadata(i))]
 		if ids.has(int(group.get("id",0))):host.army_select.select(i);break
 	host.update_army_markers()
-	host.update_status("Valitud vägesid · %d" % ids.size())
+	host.update_status("Selected troops · %d" % ids.size())
 	return true
 
 func mark(icon:Node3D,selected:bool)->void:

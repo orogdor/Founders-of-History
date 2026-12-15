@@ -211,7 +211,7 @@ static func capture_settlers(state: Dictionary) -> Array:
    if not armed:continue
    state.settlers.erase(person);captured.append(person)
    if not state.has("events"):state.events=[]
-   state.events.append({"time":state.time,"text":"Asunik tabatud: %d → %d" % [int(person.team),int(army.team)]})
+   state.events.append({"time":state.time,"text":"Settler captured: %d → %d" % [int(person.team),int(army.team)]})
    break
  if not captured.is_empty():reconcile_victory(state)
  return captured

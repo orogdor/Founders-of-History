@@ -179,8 +179,8 @@ static func prepare(site: Dictionary, now: float, age:=0) -> Dictionary:
 		Families.settle(site,life,now)
 		if site.has("economy") and previous>0 and people.size()==previous+1 and Families.child(people.back(),now):
 			var events:Array=site.economy.realms[int(site.team)].get("log",[])
-			if not events.is_empty() and events.back().get("text","")=="Linna tuli uus elanik":
-				events.back().text="Perre sündis "+str(people.back().givenName)
+			if not events.is_empty() and events.back().get("text","")=="A new resident came to the town":
+				events.back().text="A child was born to the family: "+str(people.back().givenName)
 		# Keep real workplace assignments when a new building opens or closes.
 		var openings: Dictionary={}
 		for i in life.jobs.size():
@@ -315,13 +315,13 @@ static func travel(state: Dictionary, site: Dictionary, person: Dictionary, targ
 		target = origin.lerp(target, clampf((first - start) / (end - start), 0, 1))
 		var guard := {"full": false, "some": false}
 		if site.has("economy"): guard = Raids.defence(state, site, int(threat.age),threat)
-		var result := "valve saatis elaniku varju" if guard.full else "elanik pääses pakku" if guard.some or origin.distance_to(home_for(person,life)) < 10 else "elanik varjus röövlite eest"
+		var result := "the guard sent a resident to shelter" if guard.full else "a resident escaped to safety" if guard.some or origin.distance_to(home_for(person,life)) < 10 else "a resident hid from the bandits"
 		var delay := 3.0 if guard.full else 8.0 if guard.some else clampf(8 + int(threat.men) * 2, 10, 30)
-		if site.has("economy") and not guard.full and not guard.some and activity=="walk" and result=="elanik varjus röövlite eest":
+		if site.has("economy") and not guard.full and not guard.some and activity=="walk" and result=="a resident hid from the bandits":
 			var stock: Dictionary = site.economy.realms[int(site.team)].resources
 			if float(stock.get("bread", 0)) >= 1:
 				stock.bread = float(stock.bread) - 1
-				result = "röövlid võtsid ühe leiva"
+				result = "the bandits took one loaf of bread"
 		person.until = first + delay
 		person.activity = "panic"
 		var met: Dictionary = person.get("met", {})

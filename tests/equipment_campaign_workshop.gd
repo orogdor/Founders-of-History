@@ -49,6 +49,10 @@ func run() -> void:
 		steps += 1
 		if steps % 40 == 0:
 			await process_frame
+	# After the migration the player picks the town site.
+	if not scene.city_created:
+		scene.found_suggested_migration_city()
+		for _f in 30:scene._process(0.25)
 	var active: int = scene.game.cities.find_custom(func(city): return int(city.team) == 0)
 	if active < 0:
 		check(false, "A fresh player city exists")

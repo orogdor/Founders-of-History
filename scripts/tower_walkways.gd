@@ -33,7 +33,7 @@ func rebuild(buildings:Array,models:Dictionary,age:int)->void:
 				var foot:=world+front*(Fort.doorway_depth(b)+.60)
 				var top:=world+front*Profile.tower_radius(b)*.36
 				insert(stone_decks,Rect2(world,Vector2.ZERO).grow(6.),{"at":world,"tower":b,"height":deck})
-				add_transfer(models[i],foot,y,top,deck,"torni","tänavale")
+				add_transfer(models[i],foot,y,top,deck,"torni","to the street")
 	for i:int in models:
 		var b:Dictionary=buildings[i]
 		if b.type not in Profile.WALLS+Profile.GATES:continue

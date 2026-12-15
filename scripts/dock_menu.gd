@@ -19,7 +19,7 @@ const Period=preload("res://scripts/house_period_styles.gd")
 const CityOverview=preload("res://scripts/city_overview.gd")
 const BUILD_ORDER=preload("res://data/build_catalog_order.json")
 const UI:="res://assets/ui/"
-const CATEGORIES:=[["all","Kõik"],["housing","Elamud"],["food","Toit"],["resources","Tootmine"],["military","Kaitse"],["science","Teadus"],["services","Taristu"]]
+const CATEGORIES:=[["all","All"],["housing","Homes"],["food","Food"],["resources","Production"],["military","Defence"],["science","Science"],["services","Infrastructure"]]
 const CATEGORY_TYPES:={
 	"housing":"house well warehouse cellar market",
 	"food":"hunter fisher farm field pasture mill bakery watermill windmill",
@@ -65,14 +65,14 @@ var overview_research: Button
 var overview_city_id: int=-1
 var journal_filter: String="all"
 const SEARCH_FROM:=5
-const JOURNAL_KINDS:=[["all","Kõik",""],["city","Linnad","ui-art-v263_cmd_city"],["research","Uurimine","ui-art-v263_cmd_research"],["war","Sõda ja ohud","ui-art-v306_card_armies"],["trade","Kaubandus ja suhted","ui-art-v306_card_trade"]]
+const JOURNAL_KINDS:=[["all","All",""],["city","Towns","ui-art-v263_cmd_city"],["research","Research","ui-art-v263_cmd_research"],["war","War and threats","ui-art-v306_card_armies"],["trade","Trade and relations","ui-art-v306_card_trade"]]
 
 func _ready() -> void:
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
 	visible=false
-	back=make_card("Tagasi","cmd_map","",func():close_menu())
+	back=make_card("Back","cmd_map","",func():close_menu())
 	add_child(back)
-	tall_back=ActionArt.medal("return","Tagasi",close_menu,false,false)
+	tall_back=ActionArt.medal("return","Back",close_menu,false,false)
 	tall_back.hide()
 	add_child(tall_back)
 	tall_surface=Panel.new()
@@ -92,8 +92,8 @@ func _ready() -> void:
 	add_child(scroller)
 	row=HBoxContainer.new();row.add_theme_constant_override("separation",6)
 	scroller.add_child(row)
-	page_previous=make_page_button("‹","Eelmised valikud",-1);add_child(page_previous)
-	page_next=make_page_button("›","Järgmised valikud",1);add_child(page_next)
+	page_previous=make_page_button("‹","Previous choices",-1);add_child(page_previous)
+	page_next=make_page_button("›","Next choices",1);add_child(page_next)
 	var bar:=scroller.get_h_scroll_bar()
 	bar.changed.connect(update_paging);bar.value_changed.connect(func(_value):update_paging())
 	scroller.resized.connect(update_paging)
@@ -139,11 +139,11 @@ func set_geometry(pos: Vector2,dimensions: Vector2,card: Vector2) -> void:
 	position=pos-Vector2(0,height-card.y);size=Vector2(dimensions.x,height)
 	back.visible=not tall;tall_back.visible=tall
 	back.position=Vector2(0,height-card.y);back.custom_minimum_size=card_size;back.size=card_size
-	tall_back.text="" if size.x<550 else "Tagasi"
+	tall_back.text="" if size.x<550 else "Back"
 	tall_back.position=Vector2(17,12);tall_back.size=Vector2(40 if size.x<550 else 90,36)
 	tall_back.add_theme_font_size_override("font_size",13)
 	tall_surface.visible=tall;tall_surface.size=size
-	tall_title.visible=tall;tall_title.text={"build":"Ehitised","diplomacy":"Diplomaatia","trade":"Kaubandus","journal":"Teadetetahvel" if journal_board else "Päevik","market":tr("City market"),"city":"Linna ülevaade","labor":"Tööjõud"}.get(kind,"")
+	tall_title.visible=tall;tall_title.text={"build":"Structures","diplomacy":"Diplomacy","trade":"Trade","journal":"Notice board" if journal_board else "Journal","market":tr("City market"),"city":"Town overview","labor":"Labour"}.get(kind,"")
 	tall_title.position=Vector2(106,12);tall_title.size=Vector2(maxf(0,size.x-212),32)
 	tall_title.add_theme_font_size_override("font_size",17)
 	scroller.position=Vector2(18,50) if tall else Vector2(card.x+6,0)
@@ -171,10 +171,10 @@ func set_geometry(pos: Vector2,dimensions: Vector2,card: Vector2) -> void:
 
 func open_menu(mode: String) -> void:
 	if not host.city_created and mode not in ["armies","cities","diplomacy","journal","trade","ruins","village_trade"]:
-		host.update_status("Raja esmalt linn.");return
+		host.update_status("Found a town first.");return
 	if mode=="build":
-		if host.detail_inspection and host.detail_district.is_empty():host.update_status("Ava ehitamiseks oma linn.");return
-		if host.settler_mode:host.update_status("Vali esmalt linn.");return
+		if host.detail_inspection and host.detail_district.is_empty():host.update_status("Open your town to build.");return
+		if host.settler_mode:host.update_status("First choose a town.");return
 	if host.build_placement_mode:host.cancel_build_placement()
 	var returning_to_build:=mode=="build" and is_instance_valid(build_filters)
 	if mode!=kind and not returning_to_build:
@@ -325,7 +325,7 @@ func rebuild_categories(available: Array) -> void:
 	var pictures := {"all":"hammer","housing":"parcel","food":"grain","resources":"tools",
 		"military":"castle","science":"book","services":"bridge","plans":"map"}
 	var compact := scroller.position.y<100
-	for entry in CATEGORIES+[["plans","Linnaplaan"]]:
+	for entry in CATEGORIES+[["plans","Town plan"]]:
 		var id: String=entry[0]
 		var count:=int(counts.get(id,0))
 		if count==0 and id!="plans":continue
@@ -400,7 +400,7 @@ func add_search_card(filter: String) -> void:
 	illustration.mouse_filter=Control.MOUSE_FILTER_IGNORE;holder.add_child(illustration)
 	var border:=TextureRect.new();border.texture=load(UI+"ui-art-v310_card_frame.webp");border.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;border.stretch_mode=TextureRect.STRETCH_SCALE
 	border.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);border.mouse_filter=Control.MOUSE_FILTER_IGNORE;holder.add_child(border)
-	search=LineEdit.new();search.placeholder_text="Otsi…";search.text=filter;search.text_changed.connect(search_changed)
+	search=LineEdit.new();search.placeholder_text="Search…";search.text=filter;search.text_changed.connect(search_changed)
 	search.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);search.anchor_left=0.09;search.anchor_right=0.91;search.anchor_top=0.75;search.anchor_bottom=0.92
 	search.add_theme_font_size_override("font_size",maxi(8,roundi(card_size.x*0.10)));holder.add_child(search);row.add_child(holder)
 
@@ -409,10 +409,10 @@ func populate_cities(filter: String) -> void:
 	# Otsing on kasulik alles siis, kui valikuid on palju.
 	var own_settlers: int=host.game.settlers.filter(func(p):return int(p.team)==0).size()
 	if not filter.is_empty() or host.city_select.item_count+own_settlers>SEARCH_FROM:add_search_card(filter)
-	if host.city_created and (filter.strip_edges().is_empty() or "värba asunik".contains(filter.strip_edges().to_lower())):
+	if host.city_created and (filter.strip_edges().is_empty() or "recruit a settler".contains(filter.strip_edges().to_lower())):
 		var reason:String=host.recruitment_reason()
 		var city_name:=str(host.game.cities[host.active_city_index].name)
-		var card:=make_card("Värba asunik","unit_settler","45 puitu · 20 kivi\n15 toitu",func():
+		var card:=make_card("Recruit a settler","unit_settler","45 wood · 20 stone\n15 food",func():
 			if host.recruit_new_settler():close_menu())
 		var title:=card.get_child(2) as Label
 		title.anchor_top=.68
@@ -432,18 +432,18 @@ func populate_cities(filter: String) -> void:
 			if int(candidate.id)==id:city=candidate;break
 		if city.is_empty():continue
 		if not filter.strip_edges().is_empty() and not str(city.name).to_lower().contains(filter.strip_edges().to_lower()):continue
-		var subtitle: String="%d elanikku · %d:%d" % [floori(float(city.economy.realms[0].pop)),int(city.c)+1,int(city.r)+1]
+		var subtitle: String="%d residents · %d:%d" % [floori(float(city.economy.realms[0].pop)),int(city.c)+1,int(city.r)+1]
 		var card:=make_card(str(city.name),"cmd_city",subtitle,choose_city.bind(i));row.add_child(card)
 		var caption:=card.get_child(2) as Label
 		if caption!=null:caption.anchor_bottom=0.86
-		var enter:=Button.new();enter.flat=true;enter.text="Ava linn →";enter.add_theme_font_size_override("font_size",maxi(7,roundi(card_size.x*0.08)))
+		var enter:=Button.new();enter.flat=true;enter.text="Open town →";enter.add_theme_font_size_override("font_size",maxi(7,roundi(card_size.x*0.08)))
 		enter.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);enter.anchor_left=0.08;enter.anchor_right=0.92;enter.anchor_top=0.87;enter.anchor_bottom=0.98
 		enter.pressed.connect(enter_city.bind(i));card.add_child(enter)
 	for person in host.game.settlers:
 		if int(person.team)!=0:continue
-		if not filter.strip_edges().is_empty() and not ("asunik "+str(int(person.id)+1)).contains(filter.strip_edges().to_lower()):continue
-		var subtitle: String="Asunik · %d:%d" % [int(person.c)+1,int(person.r)+1]
-		add_card("Asunik %d" % (int(person.id)+1),"unit_settler",subtitle,choose_settler.bind(int(person.id)))
+		if not filter.strip_edges().is_empty() and not ("settler "+str(int(person.id)+1)).contains(filter.strip_edges().to_lower()):continue
+		var subtitle: String="Settler · %d:%d" % [int(person.c)+1,int(person.r)+1]
+		add_card("Settler %d" % (int(person.id)+1),"unit_settler",subtitle,choose_settler.bind(int(person.id)))
 
 func choose_settler(id: int) -> void:
 	if host.city_created:
@@ -477,15 +477,15 @@ func populate_diplomacy() -> void:
 		var name:=Label.new();name.text=names[team];name.add_theme_font_override("font",hud.ui_bold);name.add_theme_color_override("font_color",Color("f3d997"));name.add_theme_font_size_override("font_size",19);header.add_child(name)
 		var divider:=HSeparator.new();column.add_child(divider)
 		var counters:=HBoxContainer.new();counters.add_theme_constant_override("separation",10);column.add_child(counters)
-		for data: Array in [["res_population",population,"Elanikke"],["bld_house",town_count,"Linnu"]]:
+		for data: Array in [["res_population",population,"Residents"],["bld_house",town_count,"Towns"]]:
 			var icon:=TextureRect.new();icon.texture=load(UI+"ui-art-v263_"+str(data[0])+".webp");icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;icon.custom_minimum_size=Vector2(26,26);icon.tooltip_text=data[2];counters.add_child(icon)
 			var count:=Label.new();count.text=str(data[1]);count.tooltip_text=data[2];counters.add_child(count)
-		var relation:=Label.new();relation.text={"friendly":"Sõprus","neutral":"Neutraalne","war":"Sõda"}.get(current,current);relation.modulate=Color("df9a81") if current=="war" else Color("c4ceaf");column.add_child(relation)
+		var relation:=Label.new();relation.text={"friendly":"Friendship","neutral":"Neutral","war":"War"}.get(current,current);relation.modulate=Color("df9a81") if current=="war" else Color("c4ceaf");column.add_child(relation)
 		if team==diplomacy_feedback_team and not diplomacy_feedback.is_empty():
 			var message:=Label.new();message.text=diplomacy_feedback;message.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;column.add_child(message)
 		var choices:=HBoxContainer.new();choices.add_theme_constant_override("separation",5);column.add_child(choices)
-		for entry in [["friendly","Sõprus","gift"],["neutral","Neutraalne","shield"],["war","Sõda","sword"]]:
-			var button:=Button.new();button.text=entry[1];button.disabled=current==entry[0];button.tooltip_text="Praegune suhe" if button.disabled else "Muuda suhet: "+str(entry[1])
+		for entry in [["friendly","Friendship","gift"],["neutral","Neutral","shield"],["war","War","sword"]]:
+			var button:=Button.new();button.text=entry[1];button.disabled=current==entry[0];button.tooltip_text="Current relation" if button.disabled else "Change relation: "+str(entry[1])
 			button.icon=preload("res://scripts/mythic_ui.gd").icon(entry[2]);button.expand_icon=true;button.add_theme_constant_override("icon_max_width",27);button.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP;button.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
 			button.custom_minimum_size=Vector2(76,62);button.size_flags_horizontal=Control.SIZE_EXPAND_FILL;button.add_theme_font_size_override("font_size",11)
 			button.pressed.connect(change_relation.bind(team,entry[0]));choices.add_child(button)
@@ -499,13 +499,13 @@ func change_relation(team: int,status: String) -> void:
 static func journal_kind(event: Dictionary) -> String:
 	if event.has("creature"):return "war"
 	var text:=str(event.get("text","")).to_lower()
-	for word in ["avastus","uuri","tehnoloog","ajastu","teadus","leiutis"]:
+	for word in ["discover","research","technolog"," era","science","invent"]:
 		if text.contains(word):return "research"
-	for word in ["sõda","vägi","väge","lahing","rünna","rüüst","piira","tabatud","vallut","röövl","kaitse","hukkus","langes","vaenla"]:
+	for word in ["war","army","armies","troops","battle","attack","raid","siege","captured","conquer","bandit","defen","killed","fell","enemy"]:
 		if text.contains(word):return "war"
-	for word in ["kaup","laev","turg","riigid","sõprus","rahu","liit","diplomaat","kaupme","vahetus"]:
+	for word in ["goods","ship","market","realms","friendship","peace","alliance","diplomac","merchant","trade","exchange"]:
 		if text.contains(word):return "trade"
-	if event.has("city") or text.contains("valmis") or text.contains("rajatud") or text.contains("elanik") or text.contains("linn"):return "city"
+	if event.has("city") or text.contains("finished") or text.contains("founded") or text.contains("resident") or text.contains("town"):return "city"
 	return "other"
 
 func open_notice_board()->void:
@@ -535,7 +535,7 @@ func notice_action(entry:Dictionary,mode:String)->void:
 		return
 	var town:=TownNotices.city_for(host.game,int(entry.city))
 	if town.is_empty():
-		host.update_status(tr("See linn ei ole enam sinu valduses."),false)
+		host.update_status(tr("This town is no longer yours."),false)
 		return
 	for i:int in host.city_select.item_count:
 		if int(host.city_select.get_item_metadata(i))==int(entry.city):
@@ -571,7 +571,7 @@ func populate_notice_items(feed:VBoxContainer)->void:
 	var entries:=TownNotices.items(host.game)
 	if entries.is_empty():
 		var empty:=Label.new()
-		empty.text=tr("Tähtsaid teateid veel pole. Päevikust näed kogu sündmuste ajalugu.")
+		empty.text=tr("No important notices yet. The journal shows the full history of events.")
 		empty.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 		feed.add_child(empty)
 		return
@@ -587,7 +587,7 @@ func populate_notice_items(feed:VBoxContainer)->void:
 		var column:=VBoxContainer.new();column.add_theme_constant_override("separation",5);frame.add_child(column)
 		var heading:=Label.new()
 		var turn:=floori(float(entry.time)/60.)+1
-		heading.text=("%s · %s %d" if entry.read else "• %s · %s %d")%[entry.city_name,tr("Käik"),turn]
+		heading.text=("%s · %s %d" if entry.read else "• %s · %s %d")%[entry.city_name,tr("Turn"),turn]
 		heading.add_theme_color_override("font_color",Color("f1d794"))
 		heading.add_theme_font_size_override("font_size",14)
 		column.add_child(heading)
@@ -598,22 +598,22 @@ func populate_notice_items(feed:VBoxContainer)->void:
 		actions.add_theme_constant_override("h_separation",5)
 		column.add_child(actions)
 		if entry.kind!="intro":
-			actions.add_child(notice_button(tr("Näita kaardil"),notice_action.bind(entry,"map")))
+			actions.add_child(notice_button(tr("Show on map"),notice_action.bind(entry,"map")))
 			match str(entry.kind):
 				"hero_request":populate_hero_actions(entry,actions,column)
-				"hero_quest_help":actions.add_child(notice_button("Vaata abipalvet",func():close_menu();host.open_hero_commissions(int(entry.city))))
+				"hero_quest_help":actions.add_child(notice_button("See the call for help",func():close_menu();host.open_hero_commissions(int(entry.city))))
 				"hero_result":pass
 				"food":
-					actions.add_child(notice_button(tr("Varud"),notice_action.bind(entry,"stocks")))
-					actions.add_child(notice_button(tr("Turu tellimused"),notice_action.bind(entry,"market")))
-					actions.add_child(notice_button(tr("Ehitamine"),notice_action.bind(entry,"build")))
+					actions.add_child(notice_button(tr("Stocks"),notice_action.bind(entry,"stocks")))
+					actions.add_child(notice_button(tr("Market orders"),notice_action.bind(entry,"market")))
+					actions.add_child(notice_button(tr("Building"),notice_action.bind(entry,"build")))
 				"water","housing":
-					actions.add_child(notice_button(tr("Ehitamine"),notice_action.bind(entry,"build")))
-					if entry.kind=="water":actions.add_child(notice_button(tr("Varud"),notice_action.bind(entry,"stocks")))
+					actions.add_child(notice_button(tr("Building"),notice_action.bind(entry,"build")))
+					if entry.kind=="water":actions.add_child(notice_button(tr("Stocks"),notice_action.bind(entry,"stocks")))
 				_:
-					actions.add_child(notice_button(tr("Linnavaade"),notice_action.bind(entry,"city")))
-					actions.add_child(notice_button(tr("Turu tellimused"),notice_action.bind(entry,"market")))
-		if not entry.read:actions.add_child(notice_button(tr("Märgi loetuks"),notice_done.bind(int(entry.id))))
+					actions.add_child(notice_button(tr("Town view"),notice_action.bind(entry,"city")))
+					actions.add_child(notice_button(tr("Market orders"),notice_action.bind(entry,"market")))
+		if not entry.read:actions.add_child(notice_button(tr("Mark as read"),notice_done.bind(int(entry.id))))
 
 func populate_journal() -> void:
 	var events: Array=host.game.get("events",[]).duplicate(true)
@@ -623,18 +623,18 @@ func populate_journal() -> void:
 	events.sort_custom(func(a,b):return float(a.get("time",0))>float(b.get("time",0)))
 	var feed:=VBoxContainer.new();feed.size_flags_horizontal=Control.SIZE_EXPAND_FILL;feed.add_theme_constant_override("separation",7);row.add_child(feed)
 	var tabs:=HFlowContainer.new();tabs.add_theme_constant_override("h_separation",6);feed.add_child(tabs)
-	var board_tab:=notice_button(tr("Teadetetahvel")+" (%d)"%TownNotices.unread(host.game),show_journal_page.bind(true))
-	var log_tab:=notice_button(tr("Päevik"),show_journal_page.bind(false))
+	var board_tab:=notice_button(tr("Notice board")+" (%d)"%TownNotices.unread(host.game),show_journal_page.bind(true))
+	var log_tab:=notice_button(tr("Journal"),show_journal_page.bind(false))
 	board_tab.disabled=journal_board;log_tab.disabled=not journal_board
 	tabs.add_child(board_tab);tabs.add_child(log_tab)
 	if host.city_created:
 		var heroes_tab:=notice_button(tr("Heroes"),func():close_menu();host.open_hero_ledger())
 		heroes_tab.name="HeroesTab"
 		tabs.add_child(heroes_tab)
-		var commissions:=notice_button("Ülesanded",func():close_menu();host.open_hero_commissions())
+		var commissions:=notice_button("Tasks",func():close_menu();host.open_hero_commissions())
 		commissions.name="HeroCommissionsTab";tabs.add_child(commissions)
 	if journal_board:
-		if TownNotices.unread(host.game)>0:tabs.add_child(notice_button(tr("Märgi kõik loetuks"),notice_done.bind(-1)))
+		if TownNotices.unread(host.game)>0:tabs.add_child(notice_button(tr("Mark all as read"),notice_done.bind(-1)))
 		populate_notice_items(feed)
 		return
 	# Filtrid: kategooria järgi.
@@ -654,7 +654,7 @@ func populate_journal() -> void:
 		chips.add_child(chip)
 	var shown:=events.filter(func(e):return journal_filter=="all" or journal_kind(e)==journal_filter or (journal_filter=="city" and journal_kind(e)=="other"))
 	if shown.is_empty():
-		var empty:=Label.new();empty.text="Sündmusi veel pole." if events.is_empty() else "Selles rühmas sündmusi pole.";empty.add_theme_color_override("font_color",Color("c8bb9d"));feed.add_child(empty);return
+		var empty:=Label.new();empty.text="No events yet." if events.is_empty() else "No events in this group.";empty.add_theme_color_override("font_color",Color("c8bb9d"));feed.add_child(empty);return
 	var kind_names: Dictionary={}
 	for entry in JOURNAL_KINDS:kind_names[entry[0]]=entry[1]
 	for i in mini(60,shown.size()):
@@ -676,11 +676,11 @@ func populate_journal() -> void:
 		else:picture.texture=load(UI+"ui-art-v306_card_journal.webp")
 		content.add_child(picture)
 		var text_column:=VBoxContainer.new();text_column.mouse_filter=Control.MOUSE_FILTER_IGNORE;text_column.size_flags_horizontal=Control.SIZE_EXPAND_FILL;content.add_child(text_column)
-		var time:=Label.new();time.text="Käik %d · %s"%[floori(float(event.get("time",0))/60)+1,kind_names.get(category,"Muu")];time.add_theme_font_size_override("font_size",13);time.modulate=Color("c8ad74");time.mouse_filter=Control.MOUSE_FILTER_IGNORE;text_column.add_child(time)
+		var time:=Label.new();time.text="Turn %d · %s"%[floori(float(event.get("time",0))/60)+1,kind_names.get(category,"Other")];time.add_theme_font_size_override("font_size",13);time.modulate=Color("c8ad74");time.mouse_filter=Control.MOUSE_FILTER_IGNORE;text_column.add_child(time)
 		var message:=Label.new();message.text=str(event.get("text",""));message.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;message.add_theme_font_size_override("font_size",15);message.mouse_filter=Control.MOUSE_FILTER_IGNORE;text_column.add_child(message)
 		message.resized.connect(func():item.custom_minimum_size.y=maxf(68,message.size.y+38))
 		if event.has("c") and event.has("r"):
-			item.tooltip_text="Näita kaardil";item.pressed.connect(focus_event.bind(event))
+			item.tooltip_text="Show on map";item.pressed.connect(focus_event.bind(event))
 			var go:=Label.new();go.text="›";go.add_theme_font_size_override("font_size",26);go.add_theme_color_override("font_color",Color("c9a25a"));go.mouse_filter=Control.MOUSE_FILTER_IGNORE;go.size_flags_vertical=Control.SIZE_SHRINK_CENTER;content.add_child(go)
 		else:item.focus_mode=Control.FOCUS_NONE
 
@@ -723,7 +723,7 @@ func refresh_city_overview(city: Dictionary) -> void:
 				var icon:=TextureRect.new();icon.texture=load(path);icon.custom_minimum_size=Vector2(29,29);icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;icon.tooltip_text=resources[i];overview_resources.add_child(icon)
 			else:
 				var label:=Label.new();label.text=resources[i];label.add_theme_font_size_override("font_size",11);overview_resources.add_child(label)
-	overview_resources.tooltip_text=" · ".join(resources) if not resources.is_empty() else "Maavarad puuduvad"
+	overview_resources.tooltip_text=" · ".join(resources) if not resources.is_empty() else "No natural resources"
 	var research: Dictionary=host.game.research[team];var active: String=str(research.get("active",""))
 	overview_research.text=Research.translated(Research.DATA.data.techs[active].name) if Research.DATA.data.techs.has(active) else tr("Choose a topic")
 	overview_research.tooltip_text=tr("Technology tree")
@@ -731,14 +731,14 @@ func refresh_city_overview(city: Dictionary) -> void:
 func toggle_city_trade() -> void:
 	var city: Dictionary=host.game.cities[host.active_city_index]
 	city.tradeDisabled=not city.get("tradeDisabled",false)
-	host.update_status("Linnadevaheline kaubavedu peatatud." if city.tradeDisabled else "Linnadevaheline kaubavedu lubatud.")
+	host.update_status("Trade between towns paused." if city.tradeDisabled else "Trade between towns allowed.")
 	rebuild()
 
 func toggle_foreign_merchants(team: int) -> void:
 	var city: Dictionary=host.game.cities[host.active_city_index]
 	var blocked: bool=not city.get("blockedMerchants",{}).get(str(team),false)
 	Diplomacy.block_merchants(host.game,city,team,blocked)
-	host.update_status("Kaupmehed tõkestatud." if blocked else "Kaupmehed lubatud.")
+	host.update_status("Merchants blocked." if blocked else "Merchants allowed.")
 	rebuild()
 
 func catalogue_stamp(city: Dictionary) -> Array:
@@ -760,7 +760,7 @@ func refresh_build_card(city: Dictionary, entry: Dictionary) -> void:
 	if not rule.is_empty():
 		subtitle += "\n" + rule
 	elif not missing.is_empty():
-		subtitle += "\nPuudu " + BuildFeedback.format(missing)
+		subtitle += "\nMissing " + BuildFeedback.format(missing)
 		extra = "\n"+tr("Order missing materials from the placement bar.")
 	var card: Button = entry.card
 	var detail: Label = entry.detail
@@ -831,14 +831,14 @@ func building_art(type: String, city: Dictionary) -> String:
 func populate_buildings(filter: String) -> void:
 	var city: Dictionary=host.current_build_context()
 	build_catalogue_stamp = catalogue_stamp(city)
-	tall_title.text="Linnaplaan" if build_category=="plans" and filter.strip_edges().is_empty() else "Ehitised"
+	tall_title.text="Town plan" if build_category=="plans" and filter.strip_edges().is_empty() else "Structures"
 	var available:=available_buildings(city)
 	build_filters=Control.new()
 	build_filters.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	build_filters.size=Vector2(size.x,scroller.position.y)
 	add_child(build_filters)
 	search=LineEdit.new()
-	search.placeholder_text="Otsi ehitist…"
+	search.placeholder_text="Search structures…"
 	search.text=filter
 	search.clear_button_enabled=true
 	search.text_changed.connect(search_changed)
@@ -893,7 +893,7 @@ func populate_buildings(filter: String) -> void:
 		refresh_build_card(city, entry)
 		visible_count+=1
 	if visible_count==0:
-		var empty:=Label.new();empty.text="Ehitisi ei leitud."
+		var empty:=Label.new();empty.text="No structures found."
 		empty.add_theme_font_size_override("font_size",14);row.add_child(empty)
 
 func populate_projects(city: Dictionary, dimensions: Vector2) -> void:
@@ -919,9 +919,9 @@ func refresh_projects(city: Dictionary) -> void:
 		var state:=Projects.progress(id,sites)
 		var card: Button=project_cards[id]
 		var progress_label:=card.get_child(3) as Label
-		var prefix: String="Valmis" if state.complete else "Sinu siht" if city.get("trackedNeighbourhood","")==id else "Vali siht"
+		var prefix: String="Finished" if state.complete else "Your target" if city.get("trackedNeighbourhood","")==id else "Choose a target"
 		progress_label.text="%s  ·  %d/%d" % [prefix,state.ready,state.total]
-		card.tooltip_text="%s · kuni %d m. %s" % [plan.brief,plan.radius,plan.reward]
+		card.tooltip_text="%s · up to %d m. %s" % [plan.brief,plan.radius,plan.reward]
 		card.accessibility_name="%s. %s. %s" % [plan.name,progress_label.text,card.tooltip_text]
 
 func track_project(id: String) -> void:
@@ -962,9 +962,9 @@ func choose_building(index: int) -> void:
 	host.build_select.select(index);host.update_field_controls(index)
 	host.clear_building_preview();host.build_angle=null;host.wall_interior_flipped=false;host.build_placement_mode=true
 	if type=="house" and host.house_mode==0 and host.house_designer_id(type,city)!="house":
-		host.update_status("Klõpsa värava kohta tänava ääres või lohista hoovi sügavust. Ctrl + hiireratas pöörab maja.")
+		host.update_status("Click the gate spot by the street or drag the yard depth. Ctrl + mouse wheel rotates the house.")
 		return
-	host.update_status("Vali kuiv koht kuni 32 m merest. Laevu saab ehitada laevatehase paneelist." if type=="harbor" else "Vali kuiv koht mere või jõe lähedal. Mererannal saab kalurimajas ehitada paadi." if type=="fisher" else "Paiguta paadisild otse veepiirile, et üks ots jääks kaldale." if type=="dock" else "Klõpsa ühe vallilõigu jaoks või lohista pikem vall · C kuju · T tase · R sisekülg." if type in ["palisade","stonewall","reinforced_wall"] else "Klõpsa vallile torni kinnitamiseks või vali vaba ehituskoht." if type in ["watchtower","stonetower"] else "Vali detailkaardil ehituskoht · Ctrl + hiireratas pöörab." if type!="field" else "Lohista detailkaardile põllu ala · Ctrl + hiireratas pöörab.")
+	host.update_status("Choose a dry spot within 32 m of the sea. Ships can be built from the shipyard panel." if type=="harbor" else "Choose a dry spot near the sea or a river. On a seashore the fisher's hut can build a boat." if type=="fisher" else "Place the boat jetty right at the waterline so one end stays on the bank." if type=="dock" else "Click for one rampart section or drag a longer rampart · C shape · T tier · R inner side." if type in ["palisade","stonewall","reinforced_wall"] else "Click a rampart to attach the tower or choose a free building spot." if type in ["watchtower","stonetower"] else "Choose a building spot on the detail map · Ctrl + mouse wheel rotates." if type!="field" else "Drag the field area on the detail map · Ctrl + mouse wheel rotates.")
 
 func open_market(tab:String)->void:
 	open_menu("market")
@@ -980,12 +980,12 @@ func populate_villages() -> void:
 			market.add_child(link)
 	var research: Dictionary=host.game.research[0]
 	var topic: String=Research.translated(Research.DATA.data.techs[research.active].name) if research.active!=null else tr("Choose a topic")
-	var treasury:=make_trade_group("Kuningriigi kassa",topic,"cmd_research")
+	var treasury:=make_trade_group("Kingdom treasury",topic,"cmd_research")
 	var gold:=0.0
 	for city in host.game.cities:
 		if int(city.team)==0 and city.get("districtOf")==null:gold=maxf(gold,float(city.economy.realms[0].resources.get("gold",0)))
-	var boost:=Button.new();boost.text="Kiirenda uuringut\n40 kulda → +12 punkti";boost.disabled=research.active==null or gold<40;ActionArt.decorate(boost,"research",22)
-	if boost.disabled:boost.tooltip_text="Alusta uuringut." if research.active==null else "Vaja veel %d kulda." % ceili(40-gold)
+	var boost:=Button.new();boost.text="Speed up research\n40 gold → +12 points";boost.disabled=research.active==null or gold<40;ActionArt.decorate(boost,"research",22)
+	if boost.disabled:boost.tooltip_text="Start a research." if research.active==null else "%d more gold needed." % ceili(40-gold)
 	boost.pressed.connect(boost_research);treasury.add_child(boost)
 	var count:=0
 	for landmark in host.game.get("landmarks",[]):
@@ -993,24 +993,24 @@ func populate_villages() -> void:
 		var discovered: bool=host.game.explored[0].has(str(int(landmark.c))+":"+str(int(landmark.r)))
 		if not host.reveal_all and not discovered:continue
 		var town:=Discoveries.trade_town(host.game,landmark,0)
-		var place: String="Avasta küla" if not discovered else "Linn peab asuma kuni %d ruudu kaugusel" % Discoveries.TRADE_RANGE if town.is_empty() else "Kaupleb linn "+str(town.name)
+		var place: String="Discover a village" if not discovered else "The town must be within %d tiles" % Discoveries.TRADE_RANGE if town.is_empty() else "Trading town "+str(town.name)
 		var age:=Discoveries.village_age(host.game,landmark)
-		var subtitle: String=place+" · ruut %d:%d" % [int(landmark.c)+1,int(landmark.r)+1]
-		var group:=make_trade_group(village_title(landmark)+" · "+["Kiviaeg","Pronksiaeg","Rauaaeg","Keskaeg","Renessanss","Tööstusajastu","Moodne ajastu"][age],subtitle+"\n"+village_details(landmark),"res_gold")
-		var locate:=Button.new();locate.text="Näita kaardil";ActionArt.decorate(locate,"map",21);locate.pressed.connect(focus_village.bind(str(landmark.id)));group.add_child(locate)
+		var subtitle: String=place+" · tile %d:%d" % [int(landmark.c)+1,int(landmark.r)+1]
+		var group:=make_trade_group(village_title(landmark)+" · "+["Stone Age","Bronze Age","Iron Age","Medieval","Renaissance","Industrial Age","Modern Age"][age],subtitle+"\n"+village_details(landmark),"res_gold")
+		var locate:=Button.new();locate.text="Show on map";ActionArt.decorate(locate,"map",21);locate.pressed.connect(focus_village.bind(str(landmark.id)));group.add_child(locate)
 		for offer in Discoveries.village_offers(landmark,age):
 			var button:=Button.new();var price: String=""
-			if offer.give.has("gold"):price=" (%d kulda)" % int(offer.give.gold)
-			elif offer.get.has("gold"):price=" (+%d kulda)" % int(offer.get.gold)
+			if offer.give.has("gold"):price=" (%d gold)" % int(offer.give.gold)
+			elif offer.get.has("gold"):price=" (+%d gold)" % int(offer.get.gold)
 			var missing:=trade_shortfall(town.economy.realms[0].resources,offer.give) if not town.is_empty() else {}
 			button.text=str(offer.label)+price
 			ActionArt.decorate(button,offer_art(offer),21)
 			button.disabled=not discovered or town.is_empty() or not missing.is_empty()
-			if button.disabled:button.tooltip_text=place if not discovered or town.is_empty() else "Puudu "+BuildFeedback.format(missing)
+			if button.disabled:button.tooltip_text=place if not discovered or town.is_empty() else "Missing "+BuildFeedback.format(missing)
 			button.pressed.connect(trade_from_group.bind(str(landmark.id),str(offer.id)));group.add_child(button)
 		count+=1
 	if count==0:
-		var empty:=make_trade_group("Külakaubandus","Avasta kaupmeeste küla","cmd_explore");empty.tooltip_text="Saada avastaja maailma uurima. Avastatud külade kaubad ilmuvad siia."
+		var empty:=make_trade_group("Village trade","Discover a merchant village","cmd_explore");empty.tooltip_text="Send an explorer to survey the world. Goods from discovered villages appear here."
 
 func offer_art(offer: Dictionary) -> String:
 	var exchange: Dictionary=offer.get if offer.give.has("gold") else offer.give
@@ -1055,7 +1055,7 @@ func trade_from_group(id: String,offer_id: String) -> void:
 func boost_research() -> void:
 	var result:=Research.buy_research(host.game,0)
 	if result.has("error"):host.update_status(result.error)
-	else:host.update_status("Kassa: 40 kulda → uuring kiirenes (+12 punkti), "+str(result.town))
+	else:host.update_status("Treasury: 40 gold → research sped up (+12 points), "+str(result.town))
 	rebuild()
 
 func open_village(id: String) -> void:
@@ -1070,35 +1070,35 @@ func populate_village_offers() -> void:
 	make_trade_group(village_title(landmark),village_details(landmark),"res_gold")
 	var town:=Discoveries.trade_town(host.game,landmark,0)
 	if town.is_empty():
-		add_card("Kaubandus","res_gold","Vaja linna kuni %d ruudu kaugusel" % Discoveries.TRADE_RANGE,func():pass,false)
+		add_card("Trade","res_gold","Needs a town within %d tiles" % Discoveries.TRADE_RANGE,func():pass,false)
 		return
 	var stock: Dictionary=town.economy.realms[0].resources
 	var discovered: bool=host.game.explored[0].has(str(int(landmark.c))+":"+str(int(landmark.r)))
 	for offer in Discoveries.village_offers(landmark,Discoveries.village_age(host.game,landmark)):
 		var missing:=trade_shortfall(stock,offer.give)
-		var note: String="Avasta küla" if not discovered else "Puudu "+BuildFeedback.format(missing) if not missing.is_empty() else "Vaja "+BuildFeedback.format(offer.give)
+		var note: String="Discover a village" if not discovered else "Missing "+BuildFeedback.format(missing) if not missing.is_empty() else "Needs "+BuildFeedback.format(offer.give)
 		add_card(str(offer.label),offer_card_art(offer),note,make_village_trade.bind(str(offer.id)),discovered and missing.is_empty())
 
 func village_title(site: Dictionary) -> String:
 	var key: String=site.get("villageEconomy",{}).get("profile","")
-	return str(Discoveries.VILLAGE_PROFILES.get(key,{}).get("name","Kaupmeeste küla"))
+	return str(Discoveries.VILLAGE_PROFILES.get(key,{}).get("name","Merchant village"))
 
 func village_details(site: Dictionary) -> String:
 	var economy: Dictionary=site.get("villageEconomy",{})
 	if economy.is_empty():return ""
 	var profile: Dictionary=Discoveries.VILLAGE_PROFILES[economy.profile]
 	var needs:=Discoveries.village_needs(site)
-	var service:=str(Economy.DATA.data.buildings[profile.service].name) if int(economy.stage)>=2 else "Uus majapidamine" if int(economy.stage)>0 else ""
+	var service:=str(Economy.DATA.data.buildings[profile.service].name) if int(economy.stage)>=2 else "New household" if int(economy.stage)>0 else ""
 	var food:=float(economy.stock.bread)
 	var output: String=BuildFeedback.format(profile.goods)
-	var text: String=str(profile.work)+" · "+output+"\nToiduvaru %d" % floori(food)
-	text+="\nVajab "+(BuildFeedback.format(needs) if not needs.is_empty() else "praegu vähe")
+	var text: String=str(profile.work)+" · "+output+"\nFood stock %d" % floori(food)
+	text+="\nNeeds "+(BuildFeedback.format(needs) if not needs.is_empty() else "little at the moment")
 	if not service.is_empty():text+="\n"+service
 	if int(economy.stage)<2:
 		var target:=2*(int(economy.stage)+1)
-		var coming:String="Uus majapidamine" if int(economy.stage)==0 else Economy.DATA.data.buildings[profile.service].name
-		text+="\n%s · kaubapäevi %d/%d"%[coming,mini(int(economy.tradeDays),target),target]
-		if int(economy.tradeDays)>=target:text+=" · ootab päeva toitu ja töövarusid"
+		var coming:String="New household" if int(economy.stage)==0 else Economy.DATA.data.buildings[profile.service].name
+		text+="\n%s · market days %d/%d"%[coming,mini(int(economy.tradeDays),target),target]
+		if int(economy.tradeDays)>=target:text+=" · waiting for the day's food and work supplies"
 	return text
 
 func open_ruins(id: String) -> void:
@@ -1111,19 +1111,19 @@ func populate_ruins() -> void:
 	var stage:=int(site.get("surveyStage",0))
 	var party:=Discoveries.party_at(host.game,site)
 	var clue: Dictionary=site.get("surveyClue",{})
-	var summary:=Discoveries.clue_text(clue) if stage>=2 else "Avatud sissepääsu juurest leiti esimene vihje." if stage==1 else "Too maadeavastaja või asunik varemete juurde."
+	var summary:=Discoveries.clue_text(clue) if stage>=2 else "The first clue was found near the open entrance." if stage==1 else "Bring an explorer or settler to the ruins."
 	if site.get("claimedBy")!=null:
-		summary="Tervikuna säilitatud." if site.get("ruinResolution")=="preserved" else "Leid on välja viidud."
+		summary="Preserved intact." if site.get("ruinResolution")=="preserved" else "The find has been taken away."
 		if not clue.is_empty():summary+="\n"+Discoveries.clue_text(clue)
-	make_trade_group("Muistsed varemed",summary,"cmd_explore")
+	make_trade_group("Ancient ruins",summary,"cmd_explore")
 	if site.get("claimedBy")!=null:return
 	if stage<2:
 		var ready:=float(host.game.time)>=float(site.get("surveyReadyAt",0))
-		var note: String="Vajab kohapeal uurijat" if not party else "Käiku toestatakse" if not ready else "Uuri kambrisse jäänud jälgi" if stage==1 else "Ava sissepääs"
-		add_card("Jätka uurimist" if stage==1 else "Ava sissepääs","cmd_explore",note,act_on_ruins.bind("survey"),party and ready)
+		var note: String="Needs an explorer on site" if not party else "The passage is being shored up" if not ready else "Examine the traces left in the chamber" if stage==1 else "Open the entrance"
+		add_card("Continue exploring" if stage==1 else "Open the entrance","cmd_explore",note,act_on_ruins.bind("survey"),party and ready)
 	else:
-		add_card("Vii leid linna","res_gold",BuildFeedback.format(site.reward),act_on_ruins.bind("recover"),party)
-		add_card("Säilita tervikuna","cmd_research","Dokumenteerimine · +20 teadust",act_on_ruins.bind("preserve"),party)
+		add_card("Take the find to the town","res_gold",BuildFeedback.format(site.reward),act_on_ruins.bind("recover"),party)
+		add_card("Preserve intact","cmd_research","Documentation · +20 research",act_on_ruins.bind("preserve"),party)
 
 func act_on_ruins(action: String) -> void:
 	var result: Dictionary=host.act_on_ruins(selected_ruins_id,action)
@@ -1138,20 +1138,20 @@ func make_village_trade(offer_id: String) -> void:
 func populate_armies(filter: String) -> void:
 	host.refresh_army_options()
 	if not filter.is_empty() or host.army_select.item_count>SEARCH_FROM:add_search_card(filter)
-	add_card("Värbamine","cmd_army","Väljaõpe",func():host.show_training(),host.city_created)
+	add_card("Recruitment","cmd_army","Training",func():host.show_training(),host.city_created)
 	var current: Variant=host.selected_army()
 	if current!=null:
-		add_card("Jaga valitud armee pooleks","cmd_army","",army_action.bind("split"))
-		add_card("Ühenda siin olevad armeed","cmd_army","",army_action.bind("merge"))
-		add_card("Koonda oma armeed siia","cmd_army","",army_action.bind("rally"))
+		add_card("Split the selected army in half","cmd_army","",army_action.bind("split"))
+		add_card("Merge the armies here","cmd_army","",army_action.bind("merge"))
+		add_card("Gather your armies here","cmd_army","",army_action.bind("rally"))
 	for i in host.army_select.item_count:
 		if not filter.strip_edges().is_empty() and not str(host.army_select.get_item_text(i)).to_lower().contains(filter.strip_edges().to_lower()):continue
-		add_card(host.army_select.get_item_text(i),"unit_scout","Vali väe siht",choose_army.bind(i))
+		add_card(host.army_select.get_item_text(i),"unit_scout","Choose the army's target",choose_army.bind(i))
 	for ship in host.game.get("ships",[]):
 		if int(ship.team)!=0 or float(ship.hp)<=0:continue
-		var name: String=NavalRules.SHIPS.data.get(ship.kind,{}).get("name","Laev")
+		var name: String=NavalRules.SHIPS.data.get(ship.kind,{}).get("name","Ship")
 		if not filter.strip_edges().is_empty() and not name.to_lower().contains(filter.strip_edges().to_lower()):continue
-		add_card(name,"cmd_map","Vali laev",choose_ship.bind(int(ship.id)))
+		add_card(name,"cmd_map","Choose a ship",choose_ship.bind(int(ship.id)))
 
 func army_action(action: String) -> void:
 	match action:

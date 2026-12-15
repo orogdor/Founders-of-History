@@ -63,23 +63,23 @@ static func projected_state(r:Dictionary,planned:Array)->Dictionary:
 static func tech_block(research: Dictionary, id: String) -> String:
 	var techs: Dictionary = DATA.data.techs
 	if not techs.has(id):
-		return "Tundmatu tehnoloogia."
+		return "Unknown technology."
 	if id in research.known:
-		return "Juba uuritud."
+		return "Already researched."
 	if research.get("v118LegacyActive") == id:
 		return ""
 	var tech: Dictionary = techs[id]
 	var age: int = tech.age
 	if age > MAX_AGE:
-		return "Lukus: " + DATA.data.era_names[age] + " pole veel mängus avatud."
+		return "Locked: " + DATA.data.era_names[age] + " is not open in the game yet."
 	if age > 0 and DATA.data.era_ids[age] != id and DATA.data.era_ids[age] not in research.known:
-		return "Vajab ajastut: " + DATA.data.era_names[age]
+		return "Needs the era: " + DATA.data.era_names[age]
 	var missing: Array[String] = []
 	for parent in tech.requires:
 		if parent not in research.known:
 			missing.append(translated(techs[parent].name))
 	if not missing.is_empty():
-		return "Eeldab: " + ", ".join(missing)
+		return "Requires: " + ", ".join(missing)
 	if tech.has("oneOf"):
 		var has_one := false
 		var names: Array[String] = []
@@ -87,7 +87,7 @@ static func tech_block(research: Dictionary, id: String) -> String:
 			has_one = has_one or parent in research.known
 			names.append(translated(techs[parent].name))
 		if not has_one:
-			return "Eeldab üht: " + " või ".join(names)
+			return "Requires one of: " + " or ".join(names)
 	var left:=missing_topics(research,id,research.known)
 	if left>0:return TranslationServer.translate("More discoveries needed in the preceding age · %d")%left
 	return ""
@@ -115,7 +115,7 @@ static func start_research(state: Dictionary, team: int, id: String) -> Dictiona
 			has_city = true
 			break
 	if not has_city:
-		return {"error": "Raja esmalt vähemalt üks linn. Avastused kehtivad kogu riigis."}
+		return {"error": "First found at least one town. Discoveries apply to the whole realm."}
 	research.active = id
 	research.paused = false
 	research.queue.erase(id)
@@ -127,13 +127,13 @@ static func start_research(state: Dictionary, team: int, id: String) -> Dictiona
 
 static func buy_research(state: Dictionary,team: int) -> Dictionary:
 	var research: Dictionary=state.research[team];var id: Variant=research.active
-	if id==null:return {"error":"Ühtegi uuringut pole käimas."}
+	if id==null:return {"error":"No research is in progress."}
 	var town: Dictionary={};var highest: float=-INF
 	for city in state.cities:
 		if int(city.team)!=team or city.get("districtOf")!=null:continue
 		var gold:=float(city.economy.realms[team].resources.get("gold",0))
 		if gold>highest:highest=gold;town=city
-	if town.is_empty() or highest<40:return {"error":"Kassas pole 40 kulda."}
+	if town.is_empty() or highest<40:return {"error":"The treasury does not have 40 gold."}
 	var stock: Dictionary=town.economy.realms[team].resources
 	stock.gold=float(stock.gold)-40;research.progress[id]=float(research.progress.get(id,0))+12
 	return {"ok":true,"id":id,"town":town.name}
@@ -141,9 +141,9 @@ static func buy_research(state: Dictionary,team: int) -> Dictionary:
 static func queue_research(state: Dictionary, team: int, id: String) -> Dictionary:
 	var research: Dictionary = state.research[team]
 	if id in research.known or research.active == id or id in research.queue:
-		return {"error": "See teema on juba uuritud või järjekorras."}
+		return {"error": "This topic is already researched or queued."}
 	if research.queue.size() >= 4:
-		return {"error": "Järjekorda mahub kuni neli teemat."}
+		return {"error": "The queue holds up to four topics."}
 	if research.active == null and not research.paused and research.queue.is_empty():
 		return start_research(state, team, id)
 	var planned: Array = research.known.duplicate()
@@ -337,6 +337,11 @@ static func tick_research(state: Dictionary, dt: float) -> Array:
 		for step in 24:
 			if research.active == null and not research.queue.is_empty() and tech_block(research, research.queue[0]) == "":
 				research.active = research.queue.pop_front()
+			if research.active == null and research.queue.is_empty() and team == 0 and research.get("autoContinue", true):
+				var pick := auto_topic(state, team)
+				if pick != "":
+					research.active = pick
+					research.autoPicked = pick
 			var id: Variant = research.active
 			if id == null or tech_block(research, id) != "" or seconds <= 0.:
 				break
@@ -374,4 +379,19 @@ static func tick_research(state: Dictionary, dt: float) -> Array:
 					research.active = research.queue.pop_front()
 				break
 	return events
+
+# With an empty queue the player's scholars carry on with the recommended
+# open topic of the current age, then the next era, until the player picks.
+static func auto_topic(state:Dictionary,team:int)->String:
+	var research:Dictionary=state.research[team]
+	var age:=clampi(int(state.ages[team]),0,age_topics.size()-1)
+	var pick:=next_topic(research,age,research.known)
+	if pick!="" and tech_block(research,pick)=="":return pick
+	var eras:Array=DATA.data.era_ids
+	if age+1<eras.size():
+		var era:=str(eras[age+1])
+		if era not in research.known and tech_block(research,era)=="" and DATA.data.techs.has(era) and int(DATA.data.techs[era].get("age",age))<=age+1:return era
+	for key:String in age_topics[age]:
+		if key not in research.known and tech_block(research,key)=="":return key
+	return ""
 

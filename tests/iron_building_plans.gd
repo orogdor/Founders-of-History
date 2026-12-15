@@ -116,7 +116,7 @@ func run() -> void:
 	var existing: Dictionary = Period.Defaults.data.smith.duplicate(true)
 	existing.roofHeight = 126
 	existing.items[0].point.x += 19
-	check(panel.open_design("smith","Sepikoda",existing), "Existing smith design must open")
+	check(panel.open_design("smith","Smithy",existing), "Existing smith design must open")
 	check(not panel.canvas.design.has("ironFamily") and panel.canvas.design.rooms == existing.rooms and
 			panel.canvas.design.items == existing.items and panel.canvas.design.roofHeight == 126,
 			"Opening an older custom design must preserve the saved layout and roof")

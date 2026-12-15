@@ -51,6 +51,8 @@ func run() -> void:
 	menu.close_menu();scene.set_process(false);scene.paused=false
 	for i in 1600:
 		if scene.city_created:break
+		# After the migration the player picks the town site.
+		if scene.game.get("migrationV274",{}).get("done",false):scene.found_suggested_migration_city()
 		scene._process(.25)
 		if i%40==0:await process_frame
 	if not scene.city_created:
@@ -112,7 +114,7 @@ func run() -> void:
 	stock[good]=0.0
 	scene.preview_site_cache.clear()
 	scene.update_building_preview(screen)
-	check(scene.build_preview_blocked and scene.build_preview_note.begins_with("Puudu:"),"an unaffordable preview shows the actual missing resource")
+	check(scene.build_preview_blocked and scene.build_preview_note.begins_with("Missing:"),"an unaffordable preview shows the actual missing resource")
 	stock[good]=stocked
 	scene.preview_site_cache.clear()
 	var count:int=city.economy.buildings.size()

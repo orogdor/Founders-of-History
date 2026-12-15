@@ -42,7 +42,7 @@ func toggle_manual() -> void:
 	manual=not manual;stamp=""
 	var settings:=ConfigFile.new();settings.load("user://kuningriigid_godot_settings.cfg")
 	settings.set_value("interface","resource_layer",manual);settings.save("user://kuningriigid_godot_settings.cfg")
-	host.update_status("Maardlate tähised on sees." if manual else "Asuniku lähedal kuvatakse maardlad automaatselt." if host.selected_entity=="settler" and (not host.city_created or host.settler_mode) else "Maardlate tähised on väljas.")
+	host.update_status("Deposit markers are on." if manual else "Deposits near the settler are shown automatically." if host.selected_entity=="settler" and (not host.city_created or host.settler_mode) else "Deposit markers are off.")
 
 func _process(delta: float) -> void:
 	if host==null or host.game.is_empty():return
@@ -171,7 +171,7 @@ func draw_detail_city_banner() -> void:
 	var shield:=PackedVector2Array([Vector2(x+9*scale,y+6*scale),Vector2(x+22*scale,y+6*scale),Vector2(x+22*scale,y+16*scale),Vector2(x+15.5*scale,y+23*scale),Vector2(x+9*scale,y+16*scale)])
 	draw_colored_polygon(shield,preload("res://scripts/match_setup.gd").tint(int(city.team)));draw_polyline(shield+PackedVector2Array([shield[0]]),Color("f4dfaa"),scale)
 	var font: Font=host.game_hud.ui_bold if host.game_hud.ui_bold!=null else get_theme_default_font()
-	var font_size:=maxi(9,roundi(14*scale));var name:=str(city.get("name","Linn"));var population:=str(floori(float(city.economy.realms[city.team].pop)))
+	var font_size:=maxi(9,roundi(14*scale));var name:=str(city.get("name","Town"));var population:=str(floori(float(city.economy.realms[city.team].pop)))
 	draw_string(font,Vector2(x+28*scale,y+19*scale),name,HORIZONTAL_ALIGNMENT_LEFT,110*scale,font_size,Color("f4ead2"))
 	var pop_text:="♟ "+population;var pop_size:=maxi(8,roundi(11*scale));var pop_width:=font.get_string_size(pop_text,HORIZONTAL_ALIGNMENT_LEFT,-1,pop_size).x
 	draw_string(font,Vector2(x+width-pop_width-5*scale,y+19*scale),pop_text,HORIZONTAL_ALIGNMENT_LEFT,-1,pop_size,Color("e6c77e"))
@@ -215,7 +215,7 @@ func draw_city_banners() -> void:
 		var anchor: Vector2=host.camera.unproject_position(point)
 		if anchor.x < -100 or anchor.y < -50 or anchor.x > size.x+100 or anchor.y > size.y+50:continue
 		if int(city.team)!=0 and not Campaign.visible_now(host.game,0,city):continue
-		var name:=str(city.get("name","Linn"));var population:=str(floori(float(city.economy.realms[city.team].pop)))
+		var name:=str(city.get("name","Town"));var population:=str(floori(float(city.economy.realms[city.team].pop)))
 		var name_width:=get_theme_default_font().get_string_size(name,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x
 		var pop_width:=get_theme_default_font().get_string_size(population,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x
 		var width:=clampf(name_width+pop_width+48*scale,90*scale,210*scale);var height:=27*scale

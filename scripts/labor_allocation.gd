@@ -189,8 +189,9 @@ static func allocate(state: Dictionary,city: Dictionary) -> void:
 			job_priority += Policy.job_bonus(city, b.type)
 		elif (food_critical and b.type in Policy.FOOD) or (water_critical and b.type=="well"):
 			job_priority += 75
-		if str(b.get("status","")).to_lower().contains("pole ligipääsetavat") or str(b.get("status","")).to_lower().contains("maardla puudub"):job_priority=9
+		if str(b.get("status","")).to_lower().contains("accessible raw materials") or str(b.get("status","")).to_lower().contains("deposit is exhausted"):job_priority=9
 		entries.append({"b":b,"need":need,"want":want,"priority":job_priority,"order":entries.size(),"builder":false})
+	if not is_ai and not city.get("builderManual",false):auto_builders(city,float(realm.pop))
 	var builders: Dictionary={}
 	if pending and float(city.get("builderCount",1))>0:
 		var count: float=maxf(0.0,float(city.get("builderCount",1)))
@@ -208,7 +209,7 @@ static func allocate(state: Dictionary,city: Dictionary) -> void:
 	entries.sort_custom(func(a,b):return a.order<b.order if a.priority==b.priority else a.priority>b.priority)
 	var food_source:=false
 	for e in entries:
-		if not e.builder and e.b.get("type","") in ["hunter","fisher","bakery"] and not str(e.b.get("status","")).to_lower().contains("pole ligipääsetavat") and not str(e.b.get("status","")).to_lower().contains("maardla puudub"):food_source=true;break
+		if not e.builder and e.b.get("type","") in ["hunter","fisher","bakery"] and not str(e.b.get("status","")).to_lower().contains("accessible raw materials") and not str(e.b.get("status","")).to_lower().contains("deposit is exhausted"):food_source=true;break
 	var jobs: Dictionary=city.get("basicJobs",{"berries":1,"wood":1,"stone":1})
 	var berries_first := (food_critical and (not food_source or float(realm.pop)*Econ.MEAL>stored_food)) or Policy.priority(city)=="supplies"
 	var wants:Dictionary={}
@@ -265,3 +266,19 @@ static func allocate(state: Dictionary,city: Dictionary) -> void:
 			remaining-=1.
 	realm.employed=budget-remaining+total*fraction
 	realm.availableLabor=budget
+
+# A player's crew follows the town's open building sites and population
+# until the player sets the number in the labour panel. One crew per ten
+# residents, at most one per open site and never more than six.
+const AUTO_BUILDER_MAX:=6
+static func auto_builders(city:Dictionary,population:float)->float:
+	var sites:=0
+	for ctx:Dictionary in preload("res://scripts/district_context.gd").contexts(city):
+		for b:Dictionary in ctx.economy.buildings:
+			if b.get("virtual",false) or b.get("disabled",false) or b.get("workerLimit",1)==0:continue
+			if not b.get("ready",false) or (b.get("wallUpgradeV184")!=null and float(b.get("hp",0))>0):sites+=1
+	if sites<=0:return float(city.get("builderCount",1))
+	var crews:=clampi(mini(sites,1+floori(population/10.)),1,AUTO_BUILDER_MAX)
+	city.builderCount=float(crews)
+	return city.builderCount
+

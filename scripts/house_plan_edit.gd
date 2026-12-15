@@ -26,33 +26,33 @@ static func in_floor(p: Vector2,floors: Array) -> bool:
 
 static func add_shape(design: Dictionary,tool: String,start: Vector2,end: Vector2,era: int) -> Dictionary:
  var shape:=Plan.candidate(tool,start,end,LIMITS[clampi(era,0,2)])
- if shape.is_empty():return {"error":"Liiga väike ala."}
+ if shape.is_empty():return {"error":"The area is too small."}
  var next:=design.duplicate(true)
  var definition:Dictionary=Catalog.data.catalog.get(str(design.get("id","")),{})
  var coastal:=str(definition.get("base",design.get("id","")))=="fisher" or bool(definition.get("coast",false))
  if tool=="pier":
-  if not coastal:return {"error":"Muuli saab lisada ainult rannaehitisele."}
+  if not coastal:return {"error":"A pier can only be added to a shore building."}
   var a:=Plan.point(shape.a);var b:=Plan.point(shape.b)
   if a.y>b.y:var tmp:=a;a=b;b=tmp
   var current: Variant=next.get("pier");var default: Variant=definition.get("pier")
   var width:float=float(current.get("halfWidth",17)) if current is Dictionary else float(default.get("halfWidth",17)) if default is Dictionary else 17.0
   var pier={"a":Plan.dict_point(a),"b":Plan.dict_point(b),"halfWidth":width};var outline:=Plan.pier_outline(pier)
-  if a.distance_to(b)>196 or outline.size()!=4 or outline[0].y>542 or outline[3].y>542 or outline[1].y<566 or outline[2].y<566:return {"error":"Muul peab algama kaldalt ja lõppema meres."}
+  if a.distance_to(b)>196 or outline.size()!=4 or outline[0].y>542 or outline[3].y>542 or outline[1].y<566 or outline[2].y<566:return {"error":"The pier must start on the shore and end in the sea."}
   next.pier=pier;return {"design":next}
  if coastal:
   var points:=Plan.room_polygon(shape) if shape.has("type") else PackedVector2Array([Plan.point(shape.a),Plan.point(shape.b)])
   for p in points:
-   if p.y>545:return {"error":"Ehitis ja õu peavad jääma kuivale maale."}
+   if p.y>545:return {"error":"The building and the yard must stay on dry land."}
  if tool in ["yard","plot"]:
   var boundary:=Plan.room_polygon(shape)
   if tool=="yard":
    for floor in Plan.plan_geometry(next).floors:
     for p in floor:
-     if not in_floor(p,[boundary]):return {"error":"Õu peab ümbritsema kogu hoonet."}
+     if not in_floor(p,[boundary]):return {"error":"The yard must surround the whole building."}
   for item in next.items:
    var zone:=item_zone(next,str(item.type),Plan.point(item.point))
    if (tool=="yard" and zone=="yard") or (tool=="plot" and zone=="site"):
-    if not in_floor(Plan.point(item.point),[boundary]):return {"error":"Ala peab mahutama seal olevad esemed."}
+    if not in_floor(Plan.point(item.point),[boundary]):return {"error":"The area must hold the items placed in it."}
   var area:=[]
   for p in boundary:area.append(Plan.dict_point(p))
   next[tool]=area;return {"design":next}
@@ -64,13 +64,13 @@ static func add_shape(design: Dictionary,tool: String,start: Vector2,end: Vector
  if tool=="partition":
   var a:=Plan.point(shape.a);var b:=Plan.point(shape.b);var samples:=ceili(a.distance_to(b)/6.0);var floors:Array=Plan.plan_geometry(next).floors
   for i in range(samples+1):
-   if not in_floor(a.lerp(b,float(i)/samples),floors):return {"error":"Sisesein peab jääma hoone põrandale."}
+   if not in_floor(a.lerp(b,float(i)/samples),floors):return {"error":"An inner wall must stay on the building's floor."}
   next.inner.append(shape);return {"design":next}
- return {"error":"Tööriist ei ole veel üle toodud."}
+ return {"error":"The tool has not been carried over yet."}
 
 static func change_opening(design: Dictionary,p: Vector2,type: String,style: String) -> Dictionary:
  var next:=Plan.apply_opening(design,p,type,style)
- return {"error":"Vali sobiv sein."} if next.is_empty() else {"design":next}
+ return {"error":"Choose a suitable wall."} if next.is_empty() else {"design":next}
 
 static func append_wall(design: Dictionary,a: Vector2,b: Vector2,era: int) -> Dictionary:
  var next:=design.duplicate(true);var pending:Array=next.wallRuns;var first:=-1;var last:=-1
@@ -87,11 +87,11 @@ static func append_wall(design: Dictionary,a: Vector2,b: Vector2,era: int) -> Di
   for i in run.size():
    var p:=Plan.point(run[i]);var q:=Plan.point(run[(i+1)%run.size()]);area+=p.cross(q)
    low=low.min(p);high=high.max(p)
-  if run.size()<3 or absf(area/2)<900:return {"error":"Hoones peab jääma rohkem ruumi."}
-  if maxf(high.x-low.x,high.y-low.y)>LIMITS[clampi(era,0,2)]*Plan.PX_PER_M+1:return {"error":"Hoone ületab ajastu lubatud suuruse."}
+  if run.size()<3 or absf(area/2)<900:return {"error":"The building needs more room left inside."}
+  if maxf(high.x-low.x,high.y-low.y)>LIMITS[clampi(era,0,2)]*Plan.PX_PER_M+1:return {"error":"The building exceeds the size allowed in this era."}
   for i in run.size():
    for j in range(i+2,run.size()):
-    if not Plan.crosses(Plan.point(run[i]),Plan.point(run[(i+1)%run.size()]),Plan.point(run[j]),Plan.point(run[(j+1)%run.size()])).is_empty():return {"error":"Välisseinad ei tohi ristuda."}
+    if not Plan.crosses(Plan.point(run[i]),Plan.point(run[(i+1)%run.size()]),Plan.point(run[j]),Plan.point(run[(j+1)%run.size()])).is_empty():return {"error":"Outer walls must not cross."}
   pending.remove_at(first);next.rooms.append({"type":"free","points":run});return {"design":next}
  var left:Array=[Plan.dict_point(a)]
  if first>=0:
@@ -105,7 +105,7 @@ static func append_wall(design: Dictionary,a: Vector2,b: Vector2,era: int) -> Di
  left.append_array(right)
  for i in range(left.size()-1):
   for j in range(i+2,left.size()-1):
-   if not Plan.crosses(Plan.point(left[i]),Plan.point(left[i+1]),Plan.point(left[j]),Plan.point(left[j+1])).is_empty():return {"error":"Seinad ei tohi ristuda."}
+   if not Plan.crosses(Plan.point(left[i]),Plan.point(left[i+1]),Plan.point(left[j]),Plan.point(left[j+1])).is_empty():return {"error":"Walls must not cross."}
  var kept:=[]
  for i in pending.size():
   if i!=first and i!=last:kept.append(pending[i])
@@ -229,18 +229,18 @@ static func fits_items(items:Array,type:String,at:Vector2,skip:=-1)->bool:
  return true
 
 static func place_item(design: Dictionary,type: String,p: Vector2,snap_on:=true) -> Dictionary:
- if not Catalog.data.itemSizes.has(type):return {"error":"Tundmatu ese."}
+ if not Catalog.data.itemSizes.has(type):return {"error":"Unknown item."}
  var target:=Plan.grid(p,snap_on);var next:=design.duplicate(true);var items:Array=next.items
  for i in items.size():
   if Plan.point(items[i].point).distance_to(target)<15:items.remove_at(i);return {"design":next}
- if item_zone(next,type,target).is_empty():return {"error":"Ese peab mahtuma põrandale või õue."}
+ if item_zone(next,type,target).is_empty():return {"error":"The item must fit on the floor or in the yard."}
  if not fits_items(items,type,target):return {"error":TranslationServer.translate("Another fixture is in the way.")}
  items.append({"type":type,"point":Plan.dict_point(target)});return {"design":next}
 
 static func move_item(design: Dictionary,index: int,p: Vector2,snap_on:=true) -> Dictionary:
- if index<0 or index>=design.get("items",[]).size():return {"error":"Ese puudub."}
+ if index<0 or index>=design.get("items",[]).size():return {"error":"The item is missing."}
  var next:=design.duplicate(true);var target:=Plan.grid(p,snap_on);var type:=str(next.items[index].type)
- if item_zone(next,type,target).is_empty():return {"error":"Ese peab mahtuma põrandale või õue."}
+ if item_zone(next,type,target).is_empty():return {"error":"The item must fit on the floor or in the yard."}
  if not fits_items(next.items,type,target,index):return {"error":TranslationServer.translate("Another fixture is in the way.")}
  next.items[index].point=Plan.dict_point(target);return {"design":next}
 
@@ -262,7 +262,7 @@ static func add_fence(design: Dictionary,kind: String,a: Vector2,b: Vector2) -> 
   if a.distance_to(p)<17:a=p;break
  for p in anchors:
   if b.distance_to(p)<17:b=p;break
- if a.distance_to(b)<=11:return {"error":"Sein või piirdeaed on liiga lühike."}
+ if a.distance_to(b)<=11:return {"error":"The wall or fence is too short."}
  next.fences.append({"a":Plan.dict_point(a),"b":Plan.dict_point(b),"kind":kind});return {"design":next}
 
 static func erase_at(design: Dictionary,p: Vector2) -> Dictionary:
@@ -314,7 +314,7 @@ static func erase_at(design: Dictionary,p: Vector2) -> Dictionary:
     var poly:=PackedVector2Array()
     for q in design[name]:poly.append(Plan.point(q))
     if not Plan.nearest_wall(p,Plan.edges(poly),12).is_empty():key=name;break
- if key.is_empty():return {"error":"Vali kustutatav element või ala serv."}
+ if key.is_empty():return {"error":"Choose an element to delete or the edge of the area."}
  if key in ["plot","yard","pier"]:next[key]=null
  else:next[key].remove_at(index)
  if key=="rooms" and side>=0:
@@ -360,7 +360,7 @@ static func owns_span(wall: Dictionary,a: Vector2,b: Vector2) -> bool:
 
 static func paint_wall(design: Dictionary,p: Vector2,finish: String) -> Dictionary:
  var hit:=Plan.nearest_wall(p,Plan.plan_geometry(design).walls,19.0)
- if hit.is_empty():return {"error":"Vali sein, mille materjali soovid muuta."}
+ if hit.is_empty():return {"error":"Choose the wall whose material you want to change."}
  var edge:Dictionary=hit.edge;var next:=design.duplicate(true);var kept:=[]
  for existing in design.get("wallFinishes",[]):
   var a:=Plan.point(existing.a);var b:=Plan.point(existing.b)

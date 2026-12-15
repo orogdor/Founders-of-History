@@ -9,7 +9,7 @@ static func units(state: Dictionary,army: Dictionary) -> Array:
  return result
 static func split(state: Dictionary,army: Dictionary) -> Dictionary:
  var people:=units(state,army)
- if people.size()<2:return {"error":"Armee jagamiseks on vaja vähemalt kahte elusat sõdalast."}
+ if people.size()<2:return {"error":"Splitting an army needs at least two living soldiers."}
  if not state.has("nextArmyId"):state.nextArmyId=1
  var id:=int(state.nextArmyId);state.nextArmyId=id+1
  var group={"team":army.team,"id":id,"c":army.c,"r":army.r,"path":[],"stance":"defend","xp":army.get("xp",0),"level":army.get("level",1)}
@@ -17,11 +17,11 @@ static func split(state: Dictionary,army: Dictionary) -> Dictionary:
  for i in range(people.size()-half,people.size()):people[i].armyId=id
  state.armies.append(group);return {"army":group,"count":half}
 static func merge(state: Dictionary,selected: Variant) -> Dictionary:
- if selected==null or selected.get("embarked")!=null or state.get("battle")!=null:return {"error":"Ühendamiseks peavad armeed olema maal ja väljaspool lahingut."}
+ if selected==null or selected.get("embarked")!=null or state.get("battle")!=null:return {"error":"To merge, the armies must be on land and out of battle."}
  var groups: Array=[]
  for army in state.armies:
   if int(army.team)==int(selected.team) and army.get("embarked")==null and int(army.c)==int(selected.c) and int(army.r)==int(selected.r) and not units(state,army).is_empty():groups.append(army)
- if groups.size()<2:return {"error":"Too vähemalt kaks oma armeed samasse ruutu."}
+ if groups.size()<2:return {"error":"Bring at least two of your armies into the same tile."}
  var target: Dictionary=selected
  for army in groups:
   if int(army.get("id",0))==0:target=army;break
@@ -41,8 +41,8 @@ static func merge(state: Dictionary,selected: Variant) -> Dictionary:
  Experience.sync_army_stats(state,target)
  return {"ok":true,"army":target,"count":total,"merged":groups.size()}
 static func rally(state: Dictionary,target: Dictionary,find_path: Callable) -> Dictionary:
- if state.get("battle")!=null:return {"error":"Lõpeta esmalt lahing."}
- if target.get("embarked")!=null:return {"error":"Maabu esmalt laevalt."}
+ if state.get("battle")!=null:return {"error":"Finish the battle first."}
+ if target.get("embarked")!=null:return {"error":"First land from the ship."}
  target.path=[];target.autoExplore=false;var ordered:=0;var unreachable:=0
  for army in state.armies:
   if is_same(army,target) or int(army.team)!=int(target.team) or army.get("embarked")!=null or units(state,army).is_empty():continue

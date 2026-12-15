@@ -1,7 +1,7 @@
 extends Control
 const Catalog=preload("res://scripts/mythic_catalog.gd")
 const Rules=preload("res://scripts/mythic_rules.gd")
-const AGES:=["Kiviaeg","Pronksiaeg","Rauaaeg","Keskaeg","Renessanss","Tööstusaeg","Uusaeg"]
+const AGES:=["Stone Age","Bronze Age","Iron Age","Medieval","Renaissance","Industrial era","Early modern"]
 const ICON_PATHS:={
 	"book":"M8 7 Q15 4 22 8 Q29 4 36 7 V34 Q29 31 22 35 Q15 31 8 34 Z M22 8 V35",
 	"close":"M12 12 L32 32 M32 12 L12 32",
@@ -63,7 +63,7 @@ func _ready() -> void:
 	var font:=SystemFont.new();font.font_names=PackedStringArray(["Georgia","Times New Roman","serif"])
 	theme=Theme.new();theme.default_font=font;theme.default_font_size=15;theme.set_color("font_color","Label",Color("e4e6d9"));theme.set_color("font_color","Button",Color("e9dfc5"))
 	launcher=preload("res://scripts/ui_action_art.gd").medal("book","",toggle_catalog)
-	launcher.tooltip_text="Olendite atlas · B"
+	launcher.tooltip_text="Creature atlas · B"
 	add_child(launcher)
 	shade=ColorRect.new();shade.color=Color(0.015,.025,.02,.72);shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);shade.visible=false;add_child(shade)
 	shade.gui_input.connect(func(event):
@@ -71,9 +71,9 @@ func _ready() -> void:
 	catalog=PanelContainer.new();catalog.add_theme_stylebox_override("panel",preload("res://scripts/ui_theme.gd").gilt(20,22,22));catalog.visible=false;add_child(catalog)
 	var body:=VBoxContainer.new();body.add_theme_constant_override("separation",16);catalog.add_child(body)
 	var header:=HBoxContainer.new();body.add_child(header)
-	var title:=Label.new();title.text="Metsiku maailma atlas";title.add_theme_font_size_override("font_size",27);title.size_flags_horizontal=Control.SIZE_EXPAND_FILL;header.add_child(title)
-	header.add_child(button("close","","Sulge · Esc",toggle_catalog))
-	var subtitle:=Label.new();subtitle.text="Kohtumised, pesad ja nende valvurid";subtitle.modulate=Color("a9b5a4");body.add_child(subtitle)
+	var title:=Label.new();title.text="Atlas of the wild world";title.add_theme_font_size_override("font_size",27);title.size_flags_horizontal=Control.SIZE_EXPAND_FILL;header.add_child(title)
+	header.add_child(button("close","","Close · Esc",toggle_catalog))
+	var subtitle:=Label.new();subtitle.text="Encounters, nests and their guardians";subtitle.modulate=Color("a9b5a4");body.add_child(subtitle)
 	var scroll:=ScrollContainer.new();scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL;scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;body.add_child(scroll)
 	cards=GridContainer.new();cards.columns=4;cards.add_theme_constant_override("h_separation",12);cards.add_theme_constant_override("v_separation",12);cards.size_flags_horizontal=Control.SIZE_EXPAND_FILL;scroll.add_child(cards)
 	inspector=PanelContainer.new();inspector.visible=false;inspector.add_theme_stylebox_override("panel",style(Color("132837"),Color("9f8c5c"),16));add_child(inspector)
@@ -81,14 +81,14 @@ func _ready() -> void:
 	var info:=VBoxContainer.new();info.size_flags_horizontal=Control.SIZE_EXPAND_FILL;info.add_theme_constant_override("separation",10);inspector_scroll.add_child(info)
 	var row:=HBoxContainer.new();info.add_child(row)
 	name_label=Label.new();name_label.add_theme_font_size_override("font_size",20);name_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL;name_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;row.add_child(name_label)
-	row.add_child(button("close","","Sulge",func():inspector.hide();selected_id=-1))
+	row.add_child(button("close","","Close",func():inspector.hide();selected_id=-1))
 	portrait=TextureRect.new();portrait.custom_minimum_size=Vector2(0,165);portrait.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;portrait.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;info.add_child(portrait)
 	state_label=Label.new();state_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;state_label.add_theme_color_override("font_color",Color("c7bc8c"));info.add_child(state_label)
 	hp_bar=ProgressBar.new();hp_bar.custom_minimum_size.y=7;hp_bar.show_percentage=false
 	hp_bar.add_theme_stylebox_override("background",style(Color("0e1712"),Color("0e1712"),0));hp_bar.add_theme_stylebox_override("fill",style(Color("8ca562"),Color("8ca562"),0));info.add_child(hp_bar)
 	stats=HBoxContainer.new();stats.alignment=BoxContainer.ALIGNMENT_CENTER;stats.add_theme_constant_override("separation",17);info.add_child(stats)
 	action_row=HBoxContainer.new();action_row.alignment=BoxContainer.ALIGNMENT_CENTER;action_row.add_theme_constant_override("separation",8);info.add_child(action_row)
-	var explain:=button("book","","Käitumine ja kaitsevõimalused",func():show_rules=not show_rules;hint.visible=show_rules;relayout())
+	var explain:=button("book","","Behaviour and ways to defend",func():show_rules=not show_rules;hint.visible=show_rules;relayout())
 	explain.custom_minimum_size.y=38;info.add_child(explain)
 	hint=Label.new();hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;hint.visible=false;hint.add_theme_color_override("font_color",Color("b8c0af"));hint.add_theme_font_size_override("font_size",13);info.add_child(hint)
 	get_viewport().size_changed.connect(relayout);relayout()
@@ -126,7 +126,7 @@ func relayout() -> void:
 	launcher.position=anchor.position+(Vector2(anchor.size.x+4.0,0.0) if compact else Vector2(0.0,anchor.size.y+4.0))
 	launcher.custom_minimum_size=Vector2(side,side)
 	launcher.size=launcher.custom_minimum_size
-	launcher.accessibility_name="Olendite atlas"
+	launcher.accessibility_name="Creature atlas"
 	var width:=minf(940,viewport.x-30);var height:=minf(690,viewport.y-80)
 	catalog.position=Vector2((viewport.x-width)*.5,(viewport.y-height)*.5);catalog.size=Vector2(width,height)
 	cards.columns=4 if width>=800 else 3 if width>=600 else 2
@@ -166,11 +166,11 @@ func refresh_cards() -> void:
 		var contents:=VBoxContainer.new();contents.mouse_filter=Control.MOUSE_FILTER_IGNORE;contents.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);contents.offset_left=10;contents.offset_right=-10;contents.offset_top=8;contents.offset_bottom=-8;card.add_child(contents)
 		var art:=TextureRect.new();art.texture=portrait_texture(kind);art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;art.custom_minimum_size.y=125;art.mouse_filter=Control.MOUSE_FILTER_IGNORE;contents.add_child(art)
 		var name:=Label.new();name.text=Catalog.entry(kind).name;name.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;contents.add_child(name)
-		var count:=Label.new();count.text="%d pesa avastatud"%int(counts[kind]) if counts.has(kind) else "Avastamata";count.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;count.add_theme_font_size_override("font_size",11);count.modulate=Color("a0b09a");contents.add_child(count)
+		var count:=Label.new();count.text="%d nests discovered"%int(counts[kind]) if counts.has(kind) else "Undiscovered";count.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;count.add_theme_font_size_override("font_size",11);count.modulate=Color("a0b09a");contents.add_child(count)
 
 func show_description(kind: String) -> void:
 	selected_id=-1;catalog.hide();shade.hide();inspector.show();name_label.text=Catalog.entry(kind).name;portrait.texture=portrait_texture(kind)
-	state_label.text="Avastamata";hint.text=Catalog.entry(kind).hint;hint.visible=true;show_rules=true;hp_bar.hide()
+	state_label.text="Undiscovered";hint.text=Catalog.entry(kind).hint;hint.visible=true;show_rules=true;hp_bar.hide()
 	for node in stats.get_children():stats.remove_child(node);node.queue_free()
 	for node in action_row.get_children():action_row.remove_child(node);node.queue_free()
 	relayout()
@@ -203,44 +203,44 @@ func refresh_site() -> void:
 	if stamp==detail_stamp:return
 	detail_stamp=stamp;name_label.text=Catalog.title(site);portrait.texture=portrait_texture(site.kind,int(site.members[0].variant))
 	var peaceful: bool=float(site.get("pacifiedUntil",0))>float(host.game.time)
-	state_label.text="Rahustatud" if peaceful else "Alistatud" if not Rules.alive(site) else "Küla kaitseb ümbrust" if site.kind=="orc" and site.settled else "Rändab" if site.phase=="migrate" else "Retkel" if site.phase=="away" else "Ärritatud" if int(site.angerTeam)>=0 else "Valvab aaret" if site.kind=="dragon" else "Rahumeelne" if site.kind in ["unicorn","forest_spirit","stone_golem"] else "Valvab pesa"
+	state_label.text="Pacified" if peaceful else "Defeated" if not Rules.alive(site) else "The village defends its surroundings" if site.kind=="orc" and site.settled else "Roaming" if site.phase=="migrate" else "On a raid" if site.phase=="away" else "Agitated" if int(site.angerTeam)>=0 else "Guards a treasure" if site.kind=="dragon" else "Peaceful" if site.kind in ["unicorn","forest_spirit","stone_golem"] else "Guards a nest"
 	hint.text=Catalog.entry(site.kind).hint
 	if site.kind in ["orc","goblin"] and site.has("waterStore"):
 		var source: Dictionary=site.get("waterSource",{})
-		var water_label: String = {"river":"jõgi","lake":"järv","spring":"allikas"}.get(source.get("kind",""),"puudub")
+		var water_label: String = {"river":"river","lake":"lake","spring":"allikas"}.get(source.get("kind",""),"puudub")
 		hint.text+="
 Magevesi: %s (%d varus) · tarberiistad: %d."%[water_label,int(site.waterStore),int(site.get("workshopTools",0))]
-		if Rules.Water.dry(site):state_label.text="Magevesi otsas"
+		if Rules.Water.dry(site):state_label.text="Fresh water ran out"
 	if site.kind=="orc" and Rules.Tribes.nature_level(site,0)>=Rules.Tribes.nature_limit(site):
-		state_label.text="Valvab sinu tegevuse tõttu suuremat ala"
+		state_label.text="Guards a larger area because of your actions"
 	if site.kind=="goblin":
 		var crafts:=Rules.Tribes.craft_status(site)
-		if not crafts.is_empty():hint.text+="\nKohandatud võtted: "+crafts+"."
-	if stopped:hint.text+="\nTegevuseks jätka mängu."
-	elif party.is_empty():hint.text+="\nTegevuseks too asunik või vägi pesa kõrvale."
+		if not crafts.is_empty():hint.text+="\nAdapted techniques: "+crafts+"."
+	if stopped:hint.text+="\nContinue the game to act."
+	elif party.is_empty():hint.text+="\nTo act, bring a settler or an army next to the nest."
 	portrait.tooltip_text=hint.text;state_label.tooltip_text=hint.text
 	var maximum:=0.0;var living:=0
 	for member: Dictionary in site.members:maximum+=float(member.maxHp);living+=int(float(member.hp)>0)
 	hp_bar.show();hp_bar.max_value=maximum;hp_bar.value=Rules.health(site);hp_bar.tooltip_text="%.0f / %.0f"%[Rules.health(site),maximum]
 	for node in stats.get_children():stats.remove_child(node);node.queue_free()
-	stat("paw",str(living),"Elus olendeid")
-	stat("home","%d · %d"%[int(site.c)+1,int(site.r)+1],"Pesa kaardiruut")
-	if site.kind=="orc":stat("sword","×2",AGES[clampi(int(site.age),0,6)]+" · lähivõitlus ×2, kiviheide vibu /3")
+	stat("paw",str(living),"Living creatures")
+	stat("home","%d · %d"%[int(site.c)+1,int(site.r)+1],"Nest map tile")
+	if site.kind=="orc":stat("sword","×2",AGES[clampi(int(site.age),0,6)]+" · melee ×2, stone throw bow /3")
 	if site.kind in ["orc","goblin"] and site.has("campStores"):
-		stat("home","%d / %d"%[int(site.campStores.food),int(site.campStores.wood)],"Küla varud: toit / puit")
+		stat("home","%d / %d"%[int(site.campStores.food),int(site.campStores.wood)],"Village stores: food / wood")
 	if site.kind=="goblin" and not site.get("crafts",[]).is_empty():
 		stat("book",str(site.crafts.size()),Rules.Tribes.craft_status(site))
 	for node in action_row.get_children():action_row.remove_child(node);node.queue_free()
-	action_row.add_child(button("eye","","Keskenda pesale ja ava detailkaart",func():
+	action_row.add_child(button("eye","","Focus on the nest and open the detail map",func():
 		if host.detail_mode:host.toggle_detail()
 		host.selected=Rules.tile(site);host.open_selected_tile();host.camera_target=Vector3(site.x,0,site.z);host.zoom=40;host.update_camera()))
 	if Rules.alive(site):
 		if site.kind in ["troll","forest_spirit","bog_beast","stone_golem","unicorn","dragon"]:
-			var cost: String="20 puitu" if site.kind=="forest_spirit" else "20 kivi" if site.kind=="stone_golem" else "20 kulda" if site.kind=="dragon" else "10 toitu"
-			var give:=button("gift","","Vii and · "+cost,act.bind("offer"));give.disabled=not can_act;action_row.add_child(give)
-		var attack:=button("sword","","Ründa · võib vallandada kättemaksu" if can_attack else "Ründamiseks too vägi pesa kõrvale ja jätka mängu",act.bind("attack"));attack.disabled=not can_attack;action_row.add_child(attack)
+			var cost: String="20 wood" if site.kind=="forest_spirit" else "20 stone" if site.kind=="stone_golem" else "20 gold" if site.kind=="dragon" else "10 food"
+			var give:=button("gift","","Bring an offering · "+cost,act.bind("offer"));give.disabled=not can_act;action_row.add_child(give)
+		var attack:=button("sword","","Attack · may provoke revenge" if can_attack else "To attack, bring an army next to the nest and continue the game",act.bind("attack"));attack.disabled=not can_attack;action_row.add_child(attack)
 	if not site.loot.is_empty():
-		var take:=button("loot","","Võta saak · elusa draakoni aarde võtmine ärritab teda",act.bind("loot"));take.disabled=not can_act;action_row.add_child(take)
+		var take:=button("loot","","Take the spoils · taking a living dragon's treasure angers it",act.bind("loot"));take.disabled=not can_act;action_row.add_child(take)
 	relayout()
 
 func act(action: String) -> void:

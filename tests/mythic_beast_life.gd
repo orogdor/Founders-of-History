@@ -111,7 +111,7 @@ func render(mw: Node) -> void:
 	]
 	var tiles: Array=[]
 	var anywhere:=func(_p: Vector2)->bool:return true
-	var only:=OS.get_cmdline_user_args()[1] if OS.get_cmdline_user_args().size()>1 else ""   # nt "Draakon"
+	var only:=OS.get_cmdline_user_args()[1] if OS.get_cmdline_user_args().size()>1 else ""   # nt "Dragon"
 	for scene in scenes:
 		if only!="" and not only in str(scene[0]):continue
 		var site: Dictionary=scene[1]

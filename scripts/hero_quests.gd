@@ -168,7 +168,7 @@ static func observe(state: Dictionary,grid: Array,width: int,pathfinder: Callabl
 			for item: Dictionary in q.get("objects",[]):
 				item.c=thief.c;item.r=thief.r
 		elif q.status=="posted" and now>=float(q.expires):
-			q.status="failed";q.outcome="Tellimus jäi lahendamata."
+			q.status="failed";q.outcome="The commission was left unresolved."
 	if now<float(sys.nextScan):return
 	sys.nextScan=now+55.0
 	if state.get("roamingHeroesV1",{}).get("heroes",[]).is_empty():return
@@ -214,7 +214,7 @@ static func offer(state: Dictionary,hero: Dictionary,pathfinder: Callable)->Dict
 static func start(hero: Dictionary,q: Dictionary,now: float)->void:
 	hero.questId=int(q.id);hero.phase="commission"
 	q.hero=int(hero.id);q.heroName=str(hero.name);q.status="track"
-	q.stageText="Jälitab esimesi vihjeid."
+	q.stageText="Following the first clues."
 	q.started=now;q.due=now
 
 static func target_for(q: Dictionary,city: Dictionary)->Dictionary:
@@ -231,26 +231,26 @@ static func arrive(state: Dictionary,q: Dictionary,hero: Dictionary,city: Dictio
 	var explored: Array=state.get("explored",[])
 	if int(city.team)==0 and not explored.is_empty() and explored[0] is Dictionary:
 		explored[0]["%d:%d" % [int(q.c),int(q.r)]]=true
-	q.stageText="Uurib kohta."
+	q.stageText="Examining the place."
 	q.due=now+2.5
 
 static func ask_help(state: Dictionary,q: Dictionary,hero: Dictionary,city: Dictionary,now: float)->void:
 	if q.get("asked",false):return
 	q.asked=true;q.needsHelp=int(city.team)==0;q.helpUntil=now+32.
 	if not q.needsHelp:return
-	q.stageText="Palub retkeks 4 leiba. Vastuseta jätkab omal käel."
-	Notices.post(state,"commission_help:"+str(int(q.id)),"hero_quest_help",city,"%s palub 4 leiba: %s. Vasta kangelaste päevikus." % [hero.name,q.name])
+	q.stageText="Asks for 4 bread for the journey. Without an answer, goes on alone."
+	Notices.post(state,"commission_help:"+str(int(q.id)),"hero_quest_help",city,"%s asks for 4 bread: %s. Reply in the heroes' journal." % [hero.name,q.name])
 
 static func help(state: Dictionary,id: int,city_id: int)->String:
 	var q:=quest(state,id);var c:=town(state,city_id)
-	if q.is_empty() or c.is_empty() or int(c.team)!=0 or int(q.city)!=city_id or not q.get("needsHelp",false) or float(state.time)>=float(q.get("helpUntil",0.)):return "Abipalve ei ole enam avatud."
+	if q.is_empty() or c.is_empty() or int(c.team)!=0 or int(q.city)!=city_id or not q.get("needsHelp",false) or float(state.time)>=float(q.get("helpUntil",0.)):return "The call for help is no longer open."
 	var resources:=stock(c)
-	if float(resources.get("bread",0.0))<HELP_FOOD:return "Linnal pole nelja leiba."
+	if float(resources.get("bread",0.0))<HELP_FOOD:return "The town does not have four loaves of bread."
 	# The commission runs at the site; aid is issued as a real allocation once.
 	resources.bread=float(resources.bread)-HELP_FOOD
 	q.aid=true;q.needsHelp=false;q.aidArrives=float(state.time)+6.0
-	q.stageText="Moon liigub sündmuskohta."
-	return "Moon saadeti teele."
+	q.stageText="Supplies are moving to the scene."
+	return "The supplies were sent on their way."
 
 static func work(state: Dictionary,q: Dictionary,hero: Dictionary,city: Dictionary,now: float)->void:
 	if q.get("needsHelp",false):
@@ -260,7 +260,7 @@ static func work(state: Dictionary,q: Dictionary,hero: Dictionary,city: Dictiona
 		q.aidCredited=true
 		var loyalty: Dictionary=hero.get("loyalty",{})
 		var prior: Dictionary=loyalty.get(str(int(city.id)),{})
-		loyalty[str(int(city.id))]={"rank":mini(2,int(prior.get("rank",0))+1),"reason":"Linn saatis retkele moona."}
+		loyalty[str(int(city.id))]={"rank":mini(2,int(prior.get("rank",0))+1),"reason":"The town sent supplies for the journey."}
 		hero.loyalty=loyalty
 	if q.get("aid",false) and not q.get("aidCredited",false):return
 	if now<float(q.get("due",0.0)):return
@@ -268,7 +268,7 @@ static func work(state: Dictionary,q: Dictionary,hero: Dictionary,city: Dictiona
 		ask_help(state,q,hero,city,now)
 		if q.needsHelp:return
 	var d:=Catalog.get_quest(str(q.key))
-	if d.is_empty():fail(q,hero,now,"Ülesande andmed puuduvad.");return
+	if d.is_empty():fail(q,hero,now,"The task data is missing.");return
 	# A live crayfish takes several hits. Its HP and the hero's work fatigue
 	# survive saving just like the uncollected shell.
 	if q.key=="crab_shell" and int(q.get("workSite",-1))==int(q.siteIndex) and int(q.get("workStage",0))>0:
@@ -280,7 +280,7 @@ static func work(state: Dictionary,q: Dictionary,hero: Dictionary,city: Dictiona
 			if float(crab.hp)>0.0:
 				q.action="attack";q.actionAt=now;q.actionObject=crab.id
 				q.actionHeading=TAU*float(posmod(int(crab.ordinal),8))/8.0
-				q.stageText=["Vähk ründab pilliroost sõraga.","Vähk nihkub kividel küljele.","Vähk taganeb madalasse vette."][int(q.siteIndex)]
+				q.stageText=["The crayfish lunges from the reeds with its claw.","The crayfish sidesteps on the stones.","The crayfish retreats into shallow water."][int(q.siteIndex)]
 				q.due=now+1.55
 				hero.questExertionV1=float(hero.get("questExertionV1",0.0))+.5
 				return
@@ -299,8 +299,8 @@ static func work(state: Dictionary,q: Dictionary,hero: Dictionary,city: Dictiona
 	q.siteIndex=next_index
 	q.status="return" if next_index>=q.sites.size() else "track"
 	if q.status=="track":q.visibleLocation=false
-	if q.status=="return":q.stageText="Naaseb tellija juurde.";q.c=int(city.c);q.r=int(city.r);q.visibleLocation=true
-	else:q.stageText="Liigub järgmise paigani."
+	if q.status=="return":q.stageText="Returning to the person who asked.";q.c=int(city.c);q.r=int(city.r);q.visibleLocation=true
+	else:q.stageText="Moving to the next place."
 	q.action="walk"
 
 static func release(hero: Dictionary,now: float)->void:
@@ -316,12 +316,12 @@ static func finish(state: Dictionary,q: Dictionary,hero: Dictionary,city: Dictio
 	var amount:=Incidents.deliver(q,now)
 	q.delivered=int(q.get("delivered",0))+amount
 	if (q.key=="crab_shell" and int(q.delivered)!=10) or (q.key=="family_heirloom" and int(q.delivered)!=1) or (q.key=="potter_cargo" and int(q.delivered)<1):
-		fail(q,hero,now,"Tellitud saak või ese jäi leidmata.");return
+		fail(q,hero,now,"The ordered catch or item was not found.");return
 	q.status="done";q.needsHelp=false;q.ended=now
 	q.progress=int(q.delivered) if q.mode in ["recover","hunt"] and int(q.delivered)>0 else int(q.count)
-	q.stageText="Tellimus lõpetatud.";q.outcome=str(d.get("outcome","Töö tehtud."))
+	q.stageText="Commission completed.";q.outcome=str(d.get("outcome","Job done."))
 	if q.key=="potter_cargo":
-		q.outcome="Potsepp sai tagasi %d savinõud kuuest." % int(q.delivered)
+		q.outcome="The potter got back %d of six clay pots." % int(q.delivered)
 	if q.has("cargoGood") and amount>0:
 		var s:=stock(city);var good:=str(q.cargoGood)
 		s[good]=float(s.get(good,0.))+amount
@@ -352,7 +352,7 @@ static func craft(state:Dictionary,heroes:Array)->void:
 			job.done=true
 			h.carapaceArmourV1={"quest":int(job.quest),"city":int(job.city),"protection":1,"shells":10,"equipped":true}
 			var q:=quest(state,int(job.quest))
-			if not q.is_empty():q.outcome="Kümnest kilbist sai valmis hiidvähi kestsoomusrüü. %s sai selle endale." % str(h.name)
+			if not q.is_empty():q.outcome="The ten shells were made into giant crayfish shell armour. %s received it." % str(h.name)
 			break
 
 static func public_rows(state: Dictionary)->Array:

@@ -259,14 +259,14 @@ static func step(state: Dictionary,grid: Array,dt: float,now: float) -> void:
 	for site: Dictionary in data.sites:
 		if not alive(site):continue
 		if not site.discovered and Campaign.visible_now(state,0,site):
-			site.discovered=true;event(state,site,"Avastatud: "+Catalog.title(site)+". Olendite atlas · B")
+			site.discovered=true;event(state,site,"Discovered: "+Catalog.title(site)+". Creature atlas · B")
 		site.cooldown=maxf(0,float(site.get("cooldown",0))-dt)
 		Water.supply(site,grid,now)
 		if site.kind=="orc":
 			advance_orcs(state,grid,site,dt)
 			var sample_due:=now>=float(site.get("natureSampleAt",0))
 			for team: int in Tribes.sample_nature(state,site,now):
-				event(state,site,"Orkid kaitsevad nüüd suuremat ala: raie või küttimine on nende ümbrust kurnanud.",team)
+				event(state,site,"The orcs now defend a larger area: felling or hunting has exhausted their surroundings.",team)
 			if sample_due:
 				var at:=int(site.r)*Grid.COLS+int(site.c)
 				Tribes.sustain_orcs(site,at>=0 and at<grid.size() and grid[at].get("biome","")=="forest",now,not Water.dry(site))
@@ -317,7 +317,7 @@ static func advance_orcs(state: Dictionary,grid: Array,site: Dictionary,dt: floa
 		if site.has("migration"):site.c=site.homeC;site.r=site.homeR
 		site.settled=true;site.phase="idle";site.erase("migration");site.homeC=site.c;site.homeR=site.r
 		state.mythicWorld.revision+=1
-		if site.discovered:event(state,site,"Orkide rändlaager jäi paikseks külaks.")
+		if site.discovered:event(state,site,"The orc nomad camp has become a settled village.")
 	if site.settled:return
 	if site.has("migration"):
 		site.travel=float(site.get("travel",0))+dt
@@ -356,7 +356,7 @@ static func check_extraction(state: Dictionary,site: Dictionary) -> void:
 			for b: Dictionary in context.get("economy",{}).get("buildings",[]):
 				if b.type in types and active(b) and float(b.get("assigned",0))>0:
 					site.angerTeam=int(city.team);site.phase="alert"
-					event(state,site,Catalog.title(site)+": valvur ärkas tööde tõttu. Leppimiseks vii and.",int(city.team));return
+					event(state,site,Catalog.title(site)+": the guardian woke because of the work. Bring an offering to make peace.",int(city.team));return
 
 static func territorial_encounter(state: Dictionary,site: Dictionary,radius: float,now: float) -> void:
 	if site.kind=="unicorn":return
@@ -371,7 +371,7 @@ static func territorial_encounter(state: Dictionary,site: Dictionary,radius: flo
 		if float(site.get("warningUntil",0))>now:return
 		if site.get("warnedArmy","")!="%s:%s"%[army.team,army.get("id",0)]:
 			site.warnedArmy="%s:%s"%[army.team,army.get("id",0)];site.warningUntil=now+8.0;site.phase="alert"
-			event(state,site,Catalog.title(site)+": tagane pesast! Rünnak 8 sekundi pärast.",int(army.team));return
+			event(state,site,Catalog.title(site)+": back away from the nest! Attack in 8 seconds.",int(army.team));return
 		var attack:=0.0;var counter:=0.0
 		for member: Dictionary in defenders:
 			if float(member.hp)>0:attack+=float(member.damage)
@@ -383,7 +383,7 @@ static func territorial_encounter(state: Dictionary,site: Dictionary,radius: flo
 		var each:=attack*1.5/float(units.size())
 		for unit: Dictionary in units:unit.hp=maxf(0,float(unit.hp)-each)
 		site.phase="attack";site.cooldown=6.0;site.combatUntil=now+6.0
-		if not alive(site):event(state,site,Catalog.title(site)+": valvurid alistatud. Saagi saab pesast kätte.",int(army.team))
+		if not alive(site):event(state,site,Catalog.title(site)+": the guardians are defeated. The spoils can be taken from the nest.",int(army.team))
 		return
 	if territorial_civilians(state,site,radius,now):return
 	if float(site.get("combatUntil",0))<=now:
@@ -405,7 +405,7 @@ static func territorial_civilians(state: Dictionary,site: Dictionary,radius: flo
 			if float(site.get("warningUntil",0))>now:return true
 			if site.get("warnedArmy","")!=identity:
 				site.warnedArmy=identity;site.warningUntil=now+8.0;site.phase="alert"
-				event(state,site,Catalog.title(site)+": asunik või kaubavoor sattus pesa lähedale. Tagane!",team);return true
+				event(state,site,Catalog.title(site)+": a settler or caravan came close to a nest. Back away!",team);return true
 			var attack:=0.0
 			for member: Dictionary in home_members(state,site):
 				if float(member.hp)>0:attack+=float(member.damage)
@@ -417,7 +417,7 @@ static func territorial_civilians(state: Dictionary,site: Dictionary,radius: flo
 				for key: String in actor.get("goods",actor.get("cargo",{})):
 					site.loot[key]=float(site.loot.get(key,0))+float(actor.get("goods",actor.get("cargo",{}))[key])
 				state[category].erase(actor)
-				event(state,site,Catalog.title(site)+": "+("kaubavoor" if category=="shipments" else "asunik")+" langes pesa valvurite ohvriks.",team)
+				event(state,site,Catalog.title(site)+": "+("kaubavoor" if category=="shipments" else "asunik")+" fell victim to the nest's guardians.",team)
 			return true
 	return false
 
@@ -525,14 +525,14 @@ static func dispatch(state: Dictionary,grid: Array,site: Dictionary,now: float) 
 	state.mythicWorld.raids.append(raid)
 	site.phase="away"
 	if site.kind=="dragon":site.retaliatedUntil=now+600.0
-	if site.kind=="harpy" and site.discovered:event(state,site,Catalog.entry(site.kind).name+" liigub kaubavoori poole.",raid.team)
+	if site.kind=="harpy" and site.discovered:event(state,site,Catalog.entry(site.kind).name+" is moving towards a caravan.",raid.team)
 
 static func raid_advice(kind: String) -> String:
 	match kind:
-		"wolf": return "Hundijäljed karjamaal. Pane kari varju või too valvurid."
-		"griffin": return "Grifoon tiirutab karjamaa kohal. Pane kari varju või too vibukütid."
-		"goblin": return "Laos on märgata goblini jälgi. Määra valvesse töötajad või too kaitsjad."
-		"dragon": return "Draakon läheneb. Mehita tornid ja koonda kaugvõitlejad."
+		"wolf": return "Wolf tracks on the pasture. Put the herd under cover or bring guards."
+		"griffin": return "A griffin is circling over the pasture. Put the herd under cover or bring archers."
+		"goblin": return "Goblin tracks were spotted in the store. Assign workers to guard duty or bring defenders."
+		"dragon": return "A dragon is approaching. Man the towers and gather your ranged fighters."
 	return ""
 
 static func incoming_warning(state: Dictionary,city: Dictionary) -> String:
@@ -577,7 +577,7 @@ static func advance_raid(state: Dictionary,grid: Array,raid: Dictionary,dt: floa
 		raider.hp=maxf(0,float(raider.hp)-attack*dt*.25)
 		if float(raider.hp)<=0:
 			site.phase="idle" if alive(site) else "defeated"
-			return_cargo(state,raid);event(state,site,Catalog.entry(site.kind).name+" peatati teel. Varastatud kaup tagastati.",int(army.team));state.mythicWorld.raids.erase(raid);return
+			return_cargo(state,raid);event(state,site,Catalog.entry(site.kind).name+" was stopped on the way. The stolen goods were returned.",int(army.team));state.mythicWorld.raids.erase(raid);return
 	if raid.phase=="strike":
 		raid.travel+=dt
 		if now<float(raid.get("strikeNotBefore",0.)) or float(raid.travel)<(2.0 if raid.kind=="harpy" else 8.0):return
@@ -597,7 +597,7 @@ static func finish_raid(state: Dictionary,raid: Dictionary,site: Dictionary) -> 
 	if tile(raid)!=tile(site):
 		return_cargo(state,raid);site.phase="idle";state.mythicWorld.raids.erase(raid);return
 	if raid.kind=="goblin" and Tribes.adapt(site,str(raid.get("craftSample",""))) and site.get("discovered",false):
-		event(state,site,"Goblinid kohandasid varastatud võtet: "+Tribes.CRAFT_NAMES[raid.craftSample]+".")
+		event(state,site,"The goblins adapted a stolen technique: "+Tribes.CRAFT_NAMES[raid.craftSample]+".")
 	for key: String in raid.cargo:site.loot[key]=float(site.loot.get(key,0))+float(raid.cargo[key])
 	site.phase="idle";state.mythicWorld.raids.erase(raid)
 
@@ -650,7 +650,7 @@ static func resolve_raid(state: Dictionary,raid: Dictionary,site: Dictionary,now
 		var raider: Dictionary=site.members[int(raid.get("member",0))]
 		raider.hp=maxf(0,float(raider.hp)-defence*.6)
 		if health(site)<=0:site.cleared=true;site.phase="defeated"
-		event(state,site,str(city.name)+": kaitsjad tõrjusid olendi tagasi.",int(city.team));return
+		event(state,site,str(city.name)+": the defenders drove the creature back.",int(city.team));return
 	var stock:=city_stock(city)
 	match str(site.kind):
 		"goblin":
@@ -668,17 +668,17 @@ static func resolve_raid(state: Dictionary,raid: Dictionary,site: Dictionary,now
 				if amount>0:stock[key]-=amount;raid.cargo[key]=amount
 			var sample:=Tribes.craft_for_storage(context,raid.cargo,site)
 			if not sample.is_empty():raid.craftSample=sample
-			if not raid.cargo.is_empty():event(state,site,str(city.name)+": goblin varastas laost kaupa. Ta põgeneb oma külla!",int(city.team))
+			if not raid.cargo.is_empty():event(state,site,str(city.name)+": a goblin stole goods from the store. It is fleeing to its village!",int(city.team))
 		"wolf","griffin":
 			if Policy.sheltering(city):
-				event(state,site,str(city.name)+": varju viidud kari jäi terveks.",int(city.team))
+				event(state,site,str(city.name)+": the herd taken under cover is unharmed.",int(city.team))
 				return
 			for pasture: Dictionary in context.economy.buildings:
 				if pasture.type!="pasture" or not active(pasture) or int(pasture.get("mythicHerd",MAX_HERD))<=0:continue
 				if site.kind=="wolf" and float(pasture.get("assigned",0))>=1.0 and defence>=5.0:return
 				pasture.mythicHerd=maxi(0,int(pasture.get("mythicHerd",MAX_HERD))-1)
 				pasture.mythicAttackAt=now;raid.cargo.meat=1
-				event(state,site,str(city.name)+": "+Catalog.entry(site.kind).name.to_lower()+" murdis ühe karilooma.",int(city.team));break
+				event(state,site,str(city.name)+": "+Catalog.entry(site.kind).name.to_lower()+" killed one head of livestock.",int(city.team));break
 		"dragon":
 			var hits:=0
 			for b: Dictionary in context.economy.buildings:
@@ -687,7 +687,7 @@ static func resolve_raid(state: Dictionary,raid: Dictionary,site: Dictionary,now
 				if hits>=3:break
 			site.angerTeam=-1
 			state.mythicWorld.fireRevision=int(state.mythicWorld.get("fireRevision",0))+1
-			event(state,site,str(city.name)+": draakon kõrvetas hooneid ja pöördus aardekoopasse.",int(city.team))
+			event(state,site,str(city.name)+": the dragon scorched buildings and returned to its treasure cave.",int(city.team))
 
 static func nearby_party(state: Dictionary,site: Dictionary,team:=0) -> Dictionary:
 	for army: Dictionary in state.get("armies",[]):
@@ -711,15 +711,15 @@ static func nearest_stock(state: Dictionary,site: Dictionary,team:=0) -> Diction
 
 static func act(state: Dictionary,id: int,action: String,team:=0) -> Dictionary:
 	var site:=site_by_id(state,id)
-	if site.is_empty() or nearby_party(state,site,team).is_empty():return {"error":"Too asunik või vägi pesa kõrvale."}
+	if site.is_empty() or nearby_party(state,site,team).is_empty():return {"error":"Bring a settler or an army next to the nest."}
 	var now:=float(state.get("time",0));var stock:=nearest_stock(state,site,team)
 	match action:
 		"offer":
-			if site.kind not in ["troll","forest_spirit","bog_beast","stone_golem","unicorn","dragon"] or not alive(site):return {"error":"See olend ei võta ande."}
-			if float(site.get("giftCooldown",0))>now:return {"error":"Olend on juba anni vastu võtnud."}
+			if site.kind not in ["troll","forest_spirit","bog_beast","stone_golem","unicorn","dragon"] or not alive(site):return {"error":"This creature does not accept offerings."}
+			if float(site.get("giftCooldown",0))>now:return {"error":"The creature has already accepted an offering."}
 			var kind: String="wood" if site.kind=="forest_spirit" else "stone" if site.kind=="stone_golem" else "gold" if site.kind=="dragon" else "bread"
 			var cost:=20.0 if kind in ["wood","stone","gold"] else 10.0
-			if not Economy.can_afford(stock,{kind:cost}):return {"error":"Anniks ei jätku varusid."}
+			if not Economy.can_afford(stock,{kind:cost}):return {"error":"Not enough stores for an offering."}
 			Economy.spend_resources(stock,{kind:cost});site.pacifiedUntil=now+300.0;site.giftCooldown=now+180.0;site.angerTeam=-1;site.phase="idle"
 			for raid: Dictionary in state.mythicWorld.raids:
 				if int(raid.site)==id and Catalog.flying(site.kind):
@@ -731,22 +731,22 @@ static func act(state: Dictionary,id: int,action: String,team:=0) -> Dictionary:
 			if site.kind=="forest_spirit":
 				for city: Dictionary in state.get("cities",[]):
 					if int(city.team)==team and distance(city,site)<=4:city.mythicBlessingUntil=now+300.0
-			return {"ok":true,"text":"And vastu võetud. Rahu kestab viis mänguminutit."}
+			return {"ok":true,"text":"Offering accepted. The peace lasts five game minutes."}
 		"loot":
-			if site.loot.is_empty():return {"error":"Siin pole praegu saaki."}
-			if alive(site) and site.kind!="dragon":return {"error":"Saaki valvatakse."}
+			if site.loot.is_empty():return {"error":"There are no spoils here right now."}
+			if alive(site) and site.kind!="dragon":return {"error":"The spoils are guarded."}
 			if site.kind=="dragon" and alive(site):site.angerTeam=team;site.clock=0.0;site.phase="alert";site.pacifiedUntil=0.0
 			for key: String in site.loot:stock[key]=float(stock.get(key,0))+float(site.loot[key])
 			site.loot={}
-			return {"ok":true,"text":"Aare võetud. Draakon valmistub kättemaksuks!" if alive(site) and site.kind=="dragon" else "Saak kogutud."}
+			return {"ok":true,"text":"Treasure taken. The dragon is preparing its revenge!" if alive(site) and site.kind=="dragon" else "Spoils collected."}
 		"attack":
-			if not alive(site):return {"error":"Pesa on juba alistatud."}
+			if not alive(site):return {"error":"The nest has already been defeated."}
 			var party:=nearby_party(state,site,team)
-			if not state.get("armies",[]).has(party):return {"error":"Ründamiseks on vaja väge."}
+			if not state.get("armies",[]).has(party):return {"error":"You need an army to attack."}
 			site.angerTeam=team;site.pacifiedUntil=0.0;site.warningUntil=0.0;site.warnedArmy="%s:%s"%[team,party.get("id",0)];site.phase="alert"
-			if site.kind=="unicorn":site.cleared=true;site.phase="flee";return {"ok":true,"text":"Ükssarvik põgenes. Selle hiie tervendust enam ei saa."}
-			return {"ok":true,"text":"Olend on ärritatud. Võitlus algab pesa lähedal."}
-	return {"error":"Tundmatu tegevus."}
+			if site.kind=="unicorn":site.cleared=true;site.phase="flee";return {"ok":true,"text":"The unicorn fled. This grove's healing is no longer available."}
+			return {"ok":true,"text":"The creature is agitated. A fight begins near the nest."}
+	return {"error":"Unknown action."}
 
 static func restock(city: Dictionary,pasture: Dictionary) -> bool:
 	if pasture.get("type","")!="pasture" or not active(pasture) or int(pasture.get("mythicHerd",MAX_HERD))>=MAX_HERD:return false

@@ -167,7 +167,7 @@ static func receive(state: Dictionary,cargo: Dictionary,find_path: Callable,can_
   stock[key]=float(stock.get(key,0))+taken;cargo.goods[key]=float(cargo.goods[key])-taken
   if float(cargo.goods[key])<=0.00001:cargo.goods.erase(key)
  if cargo.goods.is_empty():state.shipments.erase(cargo)
- else:cargo.status="Ootab vaba laoruumi"
+ else:cargo.status="Waiting for free storage"
 static func tick_rail(state: Dictionary,dt: float,find_path: Callable) -> void:
  state.railClock=float(state.get("railClock",0))+dt
  if float(state.railClock)>=25.0:state.railClock=fmod(float(state.railClock),25.0);build_rails(state,find_path)

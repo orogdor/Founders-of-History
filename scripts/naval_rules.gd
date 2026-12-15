@@ -59,28 +59,28 @@ static func near(a: Dictionary,b: Dictionary) -> bool:
  return maxi(absi(int(a.c)-int(b.c)),absi(int(a.r)-int(b.r)))<=1
 
 static func embark_settler(state: Dictionary,ship: Dictionary) -> String:
- if ship.get("kind","")!="transport" or ship.get("cargo")!=null:return "Vaja tühja transpordilaeva."
- if not ship.get("path",[]).is_empty():return "Peata laev enne laadimist."
+ if ship.get("kind","")!="transport" or ship.get("cargo")!=null:return "An empty transport ship is needed."
+ if not ship.get("path",[]).is_empty():return "Stop the ship before loading."
  var settler: Variant=null
  for candidate in state.get("settlers",[]):
   if candidate.team==ship.team and candidate.get("embarked")==null and near(candidate,ship) and candidate.get("path",[]).is_empty():settler=candidate;break
- if settler==null:return "Asunik peab seisma laeva kõrval kaldal."
+ if settler==null:return "The settler must stand on the shore next to the ship."
  settler.embarked=ship.id;settler.landed=false;settler.path=[];settler.localTarget=null
  ship.cargo={"kind":"settler","id":settler.id}
  return ""
 
 static func disembark_settler(state: Dictionary,ship: Dictionary,p: Dictionary,cells: Array,can_traverse: Callable,reveal: Callable=Callable()) -> String:
  var cargo: Variant=ship.get("cargo")
- if cargo==null:return "Laev on tühi."
+ if cargo==null:return "The ship is empty."
  var c:=int(p.c);var r:=int(p.r)
  var cell: Variant=cells[r*Grid.COLS+c] if c>=0 and c<Grid.COLS and r>=0 and r<Grid.ROWS else null
  if not ship.get("path",[]).is_empty() or cell==null or not cell.land or cell.get("mountain",false) or not near(ship,p) or not can_traverse.call(ship.team,p):
-  return "Maabumiseks vali peatunud laeva kõrval olev ligipääsetav maismaaruut."
+  return "To land, choose a reachable land tile next to the stopped ship."
  var settler: Variant=null
  if cargo.get("kind","")=="settler":
   for candidate in state.get("settlers",[]):
    if candidate.id==cargo.id:settler=candidate;break
- if settler==null:return "Reisijat ei leitud."
+ if settler==null:return "No passenger was found."
  settler.c=c;settler.r=r;settler.path=[];settler.embarked=null;settler.landed=false;settler.x=0;settler.z=0;settler.travelClock=0
  ship.cargo=null;ship.landing=null;ship.targetCity=null;ship.targetKind=null
  if reveal.is_valid():reveal.call(ship.team,p,2)
@@ -114,11 +114,11 @@ const Economy=preload("res://scripts/economy_rules.gd")
 
 static func queue_ship(state: Dictionary,city: Dictionary,kind: String,grade: String,cells: Array,distances: PackedInt32Array,slip:Dictionary={}) -> Dictionary:
  var definition: Dictionary=SHIPS.data.get(kind,{})
- if definition.is_empty():return {"error":"Tundmatu laev."}
- if not Recruitment.GRADES.has(grade):return {"error":"Tundmatu varustustase."}
+ if definition.is_empty():return {"error":"Unknown ship."}
+ if not Recruitment.GRADES.has(grade):return {"error":"Unknown equipment level."}
  var team:=int(city.team);var stock: Dictionary=city.economy.realms[team].resources
  var cost:=Recruitment.troop_cost(definition,grade)
- if "shipbuilding" not in state.research[team].known:return {"error":"Uuri laevaehitust."}
+ if "shipbuilding" not in state.research[team].known:return {"error":"Research shipbuilding."}
  var harbor_context: Variant=null;var yard:Dictionary={};var exit: Variant=null
  for ctx in District.contexts(city):
   if not slip.is_empty() and (int(slip.c)!=int(ctx.c) or int(slip.r)!=int(ctx.r)):continue
@@ -129,17 +129,17 @@ static func queue_ship(state: Dictionary,city: Dictionary,kind: String,grade: St
    var candidate: Variant=harbor_exit(cells,distances,state.research[team].known,Vector2i(int(ctx.c),int(ctx.r)))
    if candidate!=null:harbor_context=ctx;yard=building;exit=candidate;break
   if harbor_context!=null:break
- if exit==null:return {"error":"Kalapaat vajab töötavat kalurimaja või sadamat mere ääres." if kind=="fishing_boat" else "Vaja valmis rannikusadamat."}
+ if exit==null:return {"error":"A fishing boat needs a working fisher's hut or harbour by the sea." if kind=="fishing_boat" else "A finished coastal harbour is needed."}
  if not city.has("training"):city.training=[]
- if city.training.size()>=4:return {"error":"Tööjärjekord on täis."}
- if not Economy.can_afford(stock,cost):return {"error":"Laeva jaoks napib materjale."}
+ if city.training.size()>=4:return {"error":"The work queue is full."}
+ if not Economy.can_afford(stock,cost):return {"error":"There are not enough materials for the ship."}
  Economy.spend_resources(stock,cost)
  var job={"kind":kind,"grade":grade,"paidCost":cost,"ship":true,"team":team,"harbor":{"c":harbor_context.c,"r":harbor_context.r,"type":yard.type,"x":yard.get("x",0),"z":yard.get("z",0)},"total":float(definition.time)*Economy.tempo_factor(state),"progress":0,"assigned":0,"efficiency":0}
  city.training.append(job);return {"queued":job}
 
 static func finish_ship(state: Dictionary,city: Dictionary,job: Dictionary,cells: Array,distances: PackedInt32Array) -> bool:
  var team:=int(city.team);var exit: Variant=harbor_exit(cells,distances,state.research[team].known,Vector2i(int(job.harbor.c),int(job.harbor.r)))
- if exit==null:job.status="Sadama väljapääs puudub";return false
+ if exit==null:job.status="No harbour exit";return false
  if not state.has("ships"):state.ships=[]
  if not state.has("nextShip"):state.nextShip=0
  var grade: String=job.get("grade","standard");var hp: float=SHIPS.data[job.kind].hp*Recruitment.GRADES.get(grade,Recruitment.GRADES.standard).strength
@@ -158,8 +158,8 @@ static func cargo_army(state: Dictionary,ship: Dictionary) -> Variant:
  return null
 
 static func embark_army(state: Dictionary,ship: Dictionary,army_id: int,cells: Array) -> String:
- if ship.get("kind","")!="transport" or ship.get("cargo")!=null:return "Vaja tühja transpordilaeva."
- if not ship.get("path",[]).is_empty():return "Peata laev enne laadimist."
+ if ship.get("kind","")!="transport" or ship.get("cargo")!=null:return "An empty transport ship is needed."
+ if not ship.get("path",[]).is_empty():return "Stop the ship before loading."
  var army: Variant=null
  for candidate in state.get("armies",[]):
   if int(candidate.team)==int(ship.team) and int(candidate.get("id",0))==army_id:army=candidate;break
@@ -171,19 +171,19 @@ static func embark_army(state: Dictionary,ship: Dictionary,army_id: int,cells: A
  if army!=null:
   var c:=int(army.c);var r:=int(army.r)
   on_land=c>=0 and c<Grid.COLS and r>=0 and r<Grid.ROWS and cells[r*Grid.COLS+c].land
- if army==null or army.get("embarked")!=null or not near(ship,army) or not on_land or not army.get("path",[]).is_empty() or units.is_empty():return "Valitud armee peab seisma laeva kõrval kaldal."
- if units.size()>int(SHIPS.data.transport.capacity):return "Laeva mahub kuni 6 väesalka."
- if state.get("battle")!=null:return "Lõpeta esmalt lahing."
+ if army==null or army.get("embarked")!=null or not near(ship,army) or not on_land or not army.get("path",[]).is_empty() or units.is_empty():return "The chosen army must stand on the shore next to the ship."
+ if units.size()>int(SHIPS.data.transport.capacity):return "The ship holds up to 6 squads."
+ if state.get("battle")!=null:return "Finish the battle first."
  army.embarked=ship.id;army.path=[];army.autoExplore=bool(army.get("autoExplore",false))
  ship.cargo={"kind":"army","team":ship.team,"armyId":int(army.get("id",0))};ship.boardingLand={"c":army.c,"r":army.r}
  return ""
 
 static func disembark_army(state: Dictionary,ship: Dictionary,p: Dictionary,cells: Array,can_traverse: Callable,reveal: Callable=Callable()) -> String:
- if ship.get("cargo")==null:return "Laev on tühi."
+ if ship.get("cargo")==null:return "The ship is empty."
  var c:=int(p.c);var r:=int(p.r);var cell: Variant=cells[r*Grid.COLS+c] if c>=0 and c<Grid.COLS and r>=0 and r<Grid.ROWS else null
- if not ship.get("path",[]).is_empty() or cell==null or not cell.land or cell.get("mountain",false) or not near(ship,p) or not can_traverse.call(ship.team,p):return "Maabumiseks vali peatunud laeva kõrval olev ligipääsetav maismaaruut."
+ if not ship.get("path",[]).is_empty() or cell==null or not cell.land or cell.get("mountain",false) or not near(ship,p) or not can_traverse.call(ship.team,p):return "To land, choose a reachable land tile next to the stopped ship."
  var army: Variant=cargo_army(state,ship)
- if army==null:return "Reisijat ei leitud."
+ if army==null:return "No passenger was found."
  army.c=c;army.r=r;army.path=[];army.embarked=null;army.landed=false;army.x=0;army.z=0;army.travelClock=0
  ship.cargo=null;ship.landing=null;ship.targetCity=null;ship.targetKind=null
  if reveal.is_valid():reveal.call(ship.team,p,2)
@@ -216,7 +216,7 @@ static func return_fishing_boat(state:Dictionary,ship:Dictionary,tile:Vector2i,c
     if path==null:continue
     ship.homeCity={"c":city.c,"r":city.r};ship.homeBerth={"c":tile.x,"r":tile.y,"type":b.type,"x":b.x,"z":b.z}
     ship.path=path;ship.fishingTrip={"c":exit.c,"r":exit.r,"returning":true,"moor":true};return ""
- return "Vali oma rannalinn, kus töötab sadam või kalurimaja."
+ return "Choose a coastal town of yours with a working harbour or fisher's hut."
 
 static func fishing_tick(state:Dictionary,ship:Dictionary,cells:Array,distances:PackedInt32Array,dt:float)->void:
  var trip:Dictionary=ship.get("fishingTrip",{})

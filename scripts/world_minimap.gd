@@ -19,7 +19,7 @@ const MIN_VIEW_CELLS := 28.0
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	tooltip_text = "Klõpsa, et liigutada maailmakaardi vaadet"
+	tooltip_text = "Click to move the world map view"
 
 func _process(delta: float) -> void:
 	if host == null or host.game.is_empty() or host.grid.size() != Grid.COLS*Grid.ROWS: return
@@ -203,7 +203,7 @@ func _gui_input(event: InputEvent) -> void:
 	if not event is InputEventMouseButton or event.button_index != MOUSE_BUTTON_LEFT or not event.pressed: return
 	if circular and (event.position/size-Vector2(0.5,0.5)).length()>0.5:return
 	if host.battle_view!=null and host.game.battle.get("result")==null:
-		host.update_status("Lõpeta lahing või tagane enne maailmakaardile liikumist.");accept_event();return
+		host.update_status("Finish the battle or retreat before moving to the world map.");accept_event();return
 	var c := clampi(floori(view.position.x+event.position.x/maxf(size.x,1.0)*view.size.x),0,Grid.COLS-1)
 	var r := clampi(floori(view.position.y+event.position.y/maxf(size.y,1.0)*view.size.y),0,Grid.ROWS-1)
 	if host.detail_mode: host.toggle_detail()

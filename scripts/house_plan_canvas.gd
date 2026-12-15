@@ -270,7 +270,7 @@ func draw_field(plot: Array,field: Dictionary) -> void:
   var color:=Color("61462d" if edge=="rail" else "4f7f7a" if edge=="ditch" else "7d6236")
   draw_rect(rect.grow(-inset),color,false,4 if edge=="rail" else 8 if edge=="ditch" else 10)
  var display_scale:=maxf(0.1,base_scale()*view_scale)
- draw_string(ThemeDB.fallback_font,Vector2(low.x,high.y+14/display_scale),"↔ Põllu suurust saab mängus muuta",HORIZONTAL_ALIGNMENT_CENTER,rect.size.x,roundi(10/display_scale),Color("5b3d1f"))
+ draw_string(ThemeDB.fallback_font,Vector2(low.x,high.y+14/display_scale),"↔ The field size can be changed in the game",HORIZONTAL_ALIGNMENT_CENTER,rect.size.x,roundi(10/display_scale),Color("5b3d1f"))
 
 func _gui_input(event: InputEvent) -> void:
  if design.is_empty():return
@@ -280,7 +280,7 @@ func _gui_input(event: InputEvent) -> void:
    zoom_at(event.position,exp(0.16 if event.button_index==MOUSE_BUTTON_WHEEL_UP else -0.16));accept_event();return
   if event.button_index==MOUSE_BUTTON_RIGHT and event.pressed:
    if drag or moving_item>=0:
-    drag=false;moving_item=-1;queue_redraw();message.emit("Toiming katkestatud.")
+    drag=false;moving_item=-1;queue_redraw();message.emit("Action cancelled.")
    else:
     var result:=Edit.erase_at(plan,plan_position(event.position))
     if result.has("design"):commit_plan(result.design)
@@ -301,7 +301,7 @@ func _gui_input(event: InputEvent) -> void:
     moving_item=Edit.item_at(plan,p)
     if moving_item>=0:move_offset=Plan.point(plan.items[moving_item].point)-p
     elif view_scale>1:begin_pan(event.position)
-    else:message.emit("Haara eseme liigutamiseks sellest kinni.")
+    else:message.emit("Grab an item to move it.")
    elif tool=="erase":
     var result:=Edit.erase_at(plan,p)
     if result.has("design"):commit_plan(result.design)

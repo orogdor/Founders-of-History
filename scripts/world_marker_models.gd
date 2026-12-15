@@ -131,7 +131,7 @@ static func add_landmark(parent: Node3D,landmark: Dictionary,show_buildings:=tru
 		var surface:=StandardMaterial3D.new();surface.vertex_color_use_as_albedo=true;surface.roughness=1.0
 		rock.material_override=surface;rock.scale=Vector3.ONE*0.22;parent.add_child(rock);rock_model.free()
 	var label:=Label3D.new();label.name="LandmarkName"
-	label.text="Röövlite küla" if WorldDiscoveries.village_type(landmark)=="raiders" else "Kaupmeeste küla" if landmark.kind=="village" else "Muistsed varemed"
+	label.text="Bandit village" if WorldDiscoveries.village_type(landmark)=="raiders" else "Merchant village" if landmark.kind=="village" else "Ancient ruins"
 	label.font_size=25;label.pixel_size=0.007;label.billboard=BaseMaterial3D.BILLBOARD_ENABLED;label.no_depth_test=true
 	label.position=Vector3(0,1.0,-0.4);parent.add_child(label)
 	if landmark.kind=="village":

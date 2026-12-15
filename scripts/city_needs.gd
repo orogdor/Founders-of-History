@@ -86,11 +86,11 @@ static func calculate(city: Dictionary,age: int) -> Dictionary:
 
 static func next_improvement(needs: Dictionary,age: int) -> String:
 	if float(needs.food_minutes)<2.:
-		return "Kindlusta toit. Suurenda toidu tootmist või too kaup teisest asulast."
+		return "Secure food. Raise food production or bring goods from another settlement."
 	if float(needs.water_minutes)<2. and not needs.waterFetch:
-		return "Kindlusta joogivesi. Vali kaevule ligipääsetav koht."
+		return "Secure drinking water. Choose a reachable spot for a well."
 	if float(needs.housing)<1.:
-		return "Ehita elamuid, et igal elanikul oleks kodu."
+		return "Build homes so every resident has a home."
 	if needs.foods.size() < int(needs.need.food):
 		return TranslationServer.translate("Supply more kinds of food through the market.")
 	if needs.fabrics.size()<int(needs.need.fabric):
@@ -101,9 +101,9 @@ static func next_improvement(needs: Dictionary,age: int) -> String:
 			if key in needs.luxuries or (key!="pottery" and int(DATA.data.goods[key].age)>age):continue
 			available.append(TranslationServer.translate(ECONOMY.data.resource_names.get(key,key)))
 		if not available.is_empty():
-			return "Elanikud soovivad luksuskaupu. Tooda või impordi näiteks %s." % String(", ").join(available.slice(0,3))
+			return "Residents want luxury goods. Produce or import, for example, %s." % String(", ").join(available.slice(0,3))
 	if float(needs.employment)<.7:
-		return "Tööd napib. Vaata tööjõu jaotust ning peata varudeta tootmine."
+		return "Work is scarce. Check the labour allocation and pause production that has no stock."
 	return ""
 
 static func consume_luxuries(city: Dictionary,age: int,dt: float) -> void:

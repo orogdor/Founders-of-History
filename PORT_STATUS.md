@@ -410,3 +410,22 @@ Inimeste linnas on nüüd koduloomad (`scripts/town_animals.gd`, `docs/TOWN_ANIM
 - Umbes igal kolmandal majal lebab ukse ees koer. Ta tõuseb möödujat vaatama ja käib vahel hoovis ringi.
 
 Kontrolliti testiga `town_animals` (rauaaja salvestusest avati mängija linn) ja pildiga. Uus mõõteproov `street_usage` näitab, kui suur osa kõndimisest toimub tallatud tänaval ja kui kaugel on hoonete uksed lähimast tänavast.
+
+## 15. detsember: build 151 läbimängu parandused
+
+Build 151 mängiti automaatikaga kiviajast raua ajani (seeme 4242, sisemaa, Normal; `tests/natural_iron_playtest.gd`). Leitud vead parandati:
+
+- **Rentniku-pere ummik.** Mängija paigutatud töökoda antakse perele rendile. Tühja rahakotiga pere ei saanud kunagi esimest toorainet osta, kuigi linna laos oli seda küllalt (saeveski seisis „Ootab toorainet või osturaha“, raua aeg jäi lauapuudusel ootama). Nüüd laenab linn rentnikule toorainet kuni 30 kulla väärtuses; võlg makstakse tagasi esimesest tulust (`LandMarket.supply`, `settle_credit`).
+- **Ajastu ootab materjali vaikselt.** Kui ajastu uurimus on valmis, aga linnal puudub ajastu makse, ilmub teadetetahvlile üks teade puuduvate kaupade ja nende tootjahoonega.
+- **Mängijal oli vaikimisi 1 ehitaja, AI linnadel kuni 10.** Mängija ehitajate arv järgib nüüd elanikke ja avatud ehitusplatse (1 + elanikud/10, kuni platside arv, max 6), kuni mängija määrab arvu tööjõu paneelis ise (siis „auto“ kaob).
+- **Ehitaja jäi ruutude piirile kinni ja kõik ehitajad läksid kaugele.** Kodulinna jaoks ühe ehitajarühma hoidmise reegel kehtib nüüd ka mängijale ja kõigi rühmade arvu korral. Kui kohalik ruudustik ei pääse valitud piiriväljapääsuni, ületab ehitaja piiri 8 sekundi seisaku järel.
+- **Uurimine jäi pärast avastust seisma.** Tühja järjekorra korral jätkab mängija uurimine soovitatud teemaga; uurimisaknas on lüliti „Auto: on/off“.
+- **Riidematerjalide puudumine.** Leibkondade vajaduste paneel näitab puudujääki („Needs N more … for high satisfaction.“) ja vihjet kodukäsitöö tellimise lülitile, kui linnas on lina, villa või nahka.
+- **Segakeelne liides.** Mängija tekst on disainidokumendi järgi inglise keeles: umbes 2200 eestikeelset kooditeksti tõlgiti inglise keelde ja mäng käivitub alati `en` lokaadiga (`bootstrap.gd`). Olekuteksti alamstringide võrdlused viidi uutele tekstidele.
+- **Ajastule sobimatud pildid.** Alumised käsukaardid on nüüd ajastupõhised (kivi-, pronksi- ja rauaaeg, `ui-art-v320_card_*`), tehtud mängu olemasolevatest tehnoloogiapiltidest; laiade kaartide nimi on tõlgitav tekst. Linna portree järgib ajastut. Avastaja kannab oma rahva ajastu riideid ja tema silt on fikseeritud ekraanisuurusega.
+- **Jõudlus.** AI kordas võimatut tuumikehitise (nt kirjutuskoja) paigutust iga kaadri järel uutel naaberruutudel ja ehitas iga kord terve navigatsioonivõrgu. Linnatuumikust eemal olevad ruudud jäetakse nüüd vahele ja ebaõnnestunud otsing ootab eksponentsiaalselt (36 s → 10 min). Rauaaja salvestuses langes 120 mängusekundi simuleerimise aeg 85 s-lt 45 s-le.
+- **Testid.** Mitu proovi ootasid, et linn rajatakse rände lõpus ise. Nüüd valivad nad soovitatud koha nagu mängija (`found_suggested_migration_city`).
+
+**Kontroll.** Sama seemnega läbimäng ilma käsitsi sekkumiseta: pronksiaeg 65,0 min (enne 68,5), raua aeg 217,7 min (enne 289,5 ja ainult kolme käsitsi sekkumisega). Mängija linnas oli pronksiaja alguses 27 hoonet ja 37 elanikku (enne 21 ja 31), uurimine ei seisnud kordagi. Lisatud testid `tenant_credit`, `era_wait_notice`, `auto_builders`, `player_local_crew`, `research_auto_continue`; CI loend ja ligi 100 muud proovi läbisid. Juba enne neid muudatusi ebaõnnestusid samamoodi `battle_fallen`, `civic_growth_campaign` (alguskoht), `historical_periods`, `mythic_beast_view`, `mythic_village_identity_view`, `migration_comparison`, `migration_multiple_seeds` ja `build_preview_in_game` piiriülese ehituse kontroll (kontrollitud muutmata koodiga). Automaatika ei ehita mängija linnale lina ega turgu, seega jäi mängija linnas riidematerjale 0; seda peab mängija ise vajaduste paneeli järgi tegema.
+
+Muutmata jäeti ajastu laiusnõue (46/52 pronksiaja teemat): `research_pacing` kodeerib selle tempo eesmärgiks ning muutmine vajab disainiotsust.

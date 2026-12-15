@@ -9,8 +9,8 @@ const Catalog=preload("res://data/house_editor_catalog.json")
 const Geometry=preload("res://scripts/house_plan_geometry.gd")
 const Survey=preload("res://scripts/house_plan_survey.gd")
 const EconomyData=preload("res://data/economy.json")
-const ITEM_LABELS={"fire":"Tulekolle","bed":"Magamisase","basket":"Korv","bench":"Pink","table":"Laud","shelf":"Riiul","jar":"Savipott","post":"Puitpost","periodMeal":"Söögikoht","periodHearthKit":"Koldevarustus","periodGarden":"Veeanumad","periodSeat":"Madal pink","periodPantry":"Toiduriiul","periodDrying":"Kuivatusrest","periodCargo":"Kaubavaru","net":"Kalavõrk","rack":"Rest","fish":"Kalad","logs":"Palgid","barrel":"Tünn","grain":"Vili","hay":"Hein","hide":"Nahk","loom":"Kangasteljed","well":"Kaev","anvil":"Alasi","kiln":"Ahi","oven":"Leivaahi","forge":"Sepikoda","furnace":"Sulatusahi","bookshelf":"Raamaturiiul","chest":"Kirst","tower":"Vahitorn","boat":"Paat"}
-const WALL_LABELS={"clay":"Savi","weave":"Punutis","stone":"Kivi","wood":"Puit","bamboo":"Bambus","turf":"Mätas","mudbrick":"Toortellis","cutstone":"Tahutud kivi","plank":"Laudis","cyclopean":"Suurtest kividest müür","fresco":"Fresko","limestone":"Paekivi","stave":"Püstpalk","prestigePlaster":"Kaunistatud krohv","brick":"Tellis","plaster":"Krohv","halftimber":"Sõrestik","marble":"Marmor","reticulatum":"Võrkmüüritis","romanbrick":"Rooma tellis"}
+const ITEM_LABELS={"fire":"Hearth","bed":"Bed","basket":"Basket","bench":"Bench","table":"Table","shelf":"Shelf","jar":"Clay pot","post":"Wooden post","periodMeal":"Eating place","periodHearthKit":"Hearth gear","periodGarden":"Water vessels","periodSeat":"Low bench","periodPantry":"Food shelf","periodDrying":"Drying rack","periodCargo":"Goods stock","net":"Fishing net","rack":"Rack","fish":"Fish","logs":"Logs","barrel":"Barrel","grain":"Grain","hay":"Hay","hide":"Leather","loom":"Loom","well":"Well","anvil":"Anvil","kiln":"Oven","oven":"Bread oven","forge":"Smithy","furnace":"Smelting furnace","bookshelf":"Bookshelf","chest":"Chest","tower":"Watchtower","boat":"Boat"}
+const WALL_LABELS={"clay":"Clay","weave":"Wattle","stone":"Stone","wood":"Wood","bamboo":"Bamboo","turf":"Turf mound","mudbrick":"Mud brick","cutstone":"Cut stone","plank":"Boarding","cyclopean":"Wall of large stones","fresco":"Fresco","limestone":"Limestone","stave":"Upright log","prestigePlaster":"Decorated plaster","brick":"Brick","plaster":"Plaster","halftimber":"Half-timbering","marble":"Marble","reticulatum":"Opus reticulatum","romanbrick":"Roman brick"}
 const WALL_TEXTURES={"clay":"atlas-clay","weave":"atlas-weave","stone":"atlas-stone","wood":"atlas-wood","turf":"proc-sod","mudbrick":"proc-mudbrick","cutstone":"proc-cutstone","plank":"proc-plank","cyclopean":"proc-cyclopean","fresco":"proc-fresco","limestone":"proc-limestone","brick":"proc-brick","plaster":"proc-plaster","marble":"proc-marble","reticulatum":"proc-reticulatum","romanbrick":"proc-romanbrick"}
 const TOOL_GROUPS={"build-wall":"outer","build-open":"outer","plot":"area","pier":"area","yard":"outer","rail":"fence","palisadeLine":"fence","stoneLine":"fence","highStone":"fence","rampart":"fence","gateLine":"fence","rect":"outer","round":"outer","line":"outer","partition":"inner","paintWall":"inner","door":"door","window":"window","item":"items","move":"items","erase":"items"}
 const TOOL_IMAGES={"catalogue-back":"back","build-wall":"build-wall","build-open":"build-open","plot":"plot","yard":"yard","rail":"rail","palisadeLine":"palisadeLine","stoneLine":"stoneLine","highStone":"highStone","rampart":"rampart","gateLine":"gateLine","rect":"rect","round":"round","line":"line","partition":"partition","paintWall":"paintWall","door":"door-hide","window":"window-hole","item":"basket","move":"move","erase":"erase"}
@@ -27,20 +27,20 @@ var tool_buttons: Dictionary={}
 var category_buttons: Dictionary={}
 var selected_category:="outer"
 var pier_available:=false
-const ERA_NAMES := ["Kiviaeg","Pronksiaeg","Rauaaeg","Keskaeg","Renessanss","Tööstusajastu","Moodne ajastu"]
+const ERA_NAMES := ["Stone Age","Bronze Age","Iron Age","Medieval","Renaissance","Industrial Age","Modern Age"]
 const ERA_NUMBERS := ["I","II","III","IV","V","VI","VII"]
 const ERA_ART := [
  "res://assets/house_designer/era-stone.webp","res://assets/house_designer/era-bronze.webp","res://assets/house_designer/era-iron.webp",
  "res://assets/ui/tech/medieval_crafts.webp","res://assets/ui/tech/navigation.webp","res://assets/ui/tech/industrialization.webp","res://assets/ui/tech/modernity.webp",
 ]
 const HOUSE_DESCRIPTIONS := [
- "Ümar maja tulekolde ja seinaäärse magamisasemega.",
- "Krohvitud pereelamu madala panipaiga ja kivimüüriga õuega.",
- "Rooma elamu aatriumi ja kivimosaiigiga.",
- "Pikamaja lavatsite, kolde ja kangastelgedega.",
- "Laudise ja verandaga 19. sajandi elamu.",
- "Tellistest tööliselamu ahjude ja korstnatega.",
- "Betooni, puitfassaadi ja panoraamakendega elamu.",
+ "Round house with a hearth and a sleeping bench along the wall.",
+ "Plastered family home with a low storeroom and a walled stone yard.",
+ "Roman home with an atrium and a stone mosaic.",
+ "Longhouse with sleeping platforms, a hearth and a loom.",
+ "19th-century home with board cladding and a veranda.",
+ "Brick workers' housing with stoves and chimneys.",
+ "Home with concrete, a timber facade and panoramic windows.",
 ]
 var era:=0
 var item_choices: OptionButton
@@ -153,38 +153,38 @@ func _ready() -> void:
  header_brand=Label.new();header_brand.text="Founders of History";header_brand.add_theme_color_override("font_color",Color("f0d79d"));header_brand.mouse_filter=Control.MOUSE_FILTER_IGNORE;brand_group.add_child(header_brand)
  title_label=Label.new();title_label.add_theme_color_override("font_color",Color("f0d79d"));title_label.add_theme_font_size_override("font_size",18);title_label.mouse_filter=Control.MOUSE_FILTER_IGNORE;var title_center:=CenterContainer.new();title_center.mouse_filter=Control.MOUSE_FILTER_IGNORE;header.add_child(title_center);title_center.add_child(title_label)
  measurements=Label.new();top.add_child(measurements)
- estimate_label=Label.new();estimate_label.tooltip_text="Kujundaja materjalihinnang";estimate_label.visible=false;top.add_child(estimate_label)
+ estimate_label=Label.new();estimate_label.tooltip_text="Designer's material estimate";estimate_label.visible=false;top.add_child(estimate_label)
  resource_strip=HBoxContainer.new();resource_strip.add_theme_constant_override("separation",4);top.add_child(resource_strip);top.move_child(resource_strip,1)
  for key in ["wood","stone","clay","reed","plank","cutstone","bronze","iron"]:
   var row:=HBoxContainer.new();row.add_theme_constant_override("separation",2);resource_strip.add_child(row)
   var icon:=TextureRect.new();icon.texture=load("res://assets/house_designer/icon-"+key+".webp");icon.custom_minimum_size=Vector2(22,22);icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;row.add_child(icon)
   var count:=Label.new();count.add_theme_font_size_override("font_size",13);count.add_theme_color_override("font_color",Color("f6e7c3"));row.add_child(count);resource_widgets[key]={"row":row,"icon":icon,"label":count}
- overview_button=make_button(actions,"Ülevaade",func():mobile_ledger_open=not mobile_ledger_open;update_stage_layout())
- make_button(actions,"Plaan / 3D",func():toggle_preview())
- walk_button=make_button(actions,"Kõnni",func():toggle_walk())
+ overview_button=make_button(actions,"Overview",func():mobile_ledger_open=not mobile_ledger_open;update_stage_layout())
+ make_button(actions,"Plan / 3D",func():toggle_preview())
+ walk_button=make_button(actions,"Walk",func():toggle_walk())
  make_button(actions,"+",func():zoom_view(1.25))
  make_button(actions,"−",func():zoom_view(0.8))
- make_button(actions,"Kogu plaan",func():reset_view())
- make_button(actions,"Katus sees / väljas",toggle_roof)
- var floor_one:=make_button(actions,"1. korrus",func():select_floor(0))
- var floor_two:=make_button(actions,"2. korrus",func():select_floor(1))
- var floor_add:=make_button(actions,"Lisa korrus 2",func():
-  if canvas.add_floor():select_floor(1);status.text="Joonista teise korruse seinad."
-  else:status.text="Teist korrust ei saa praegu lisada.")
+ make_button(actions,"Whole plan",func():reset_view())
+ make_button(actions,"Roof on / off",toggle_roof)
+ var floor_one:=make_button(actions,"1st floor",func():select_floor(0))
+ var floor_two:=make_button(actions,"2nd floor",func():select_floor(1))
+ var floor_add:=make_button(actions,"Add floor 2",func():
+  if canvas.add_floor():select_floor(1);status.text="Draw the walls of the second floor."
+  else:status.text="A second floor cannot be added right now.")
  floor_one.toggle_mode=true;floor_two.toggle_mode=true;floor_controls=[floor_one,floor_two];floor_add_button=floor_add
- floor_copy_button=make_button(actions,"Kopeeri seinad",func():canvas.copy_floor_walls())
- floor_remove_button=make_button(actions,"Eemalda korrus",func():canvas.remove_floor())
- make_button(actions,"Võta tagasi",func():restore_history(false))
- make_button(actions,"Tee uuesti",func():restore_history(true))
- snap_button=CheckButton.new();snap_button.text="Võrk";snap_button.button_pressed=true;snap_button.toggled.connect(func(v):canvas.snap_on=v);actions.add_child(snap_button)
- reset_button=make_button(actions,"Taasta algne",func():reset_requested.emit();queue_free())
- make_button(actions,"Taasta näidis",func():reset_design())
+ floor_copy_button=make_button(actions,"Copy walls",func():canvas.copy_floor_walls())
+ floor_remove_button=make_button(actions,"Remove floor",func():canvas.remove_floor())
+ make_button(actions,"Undo",func():restore_history(false))
+ make_button(actions,"Redo",func():restore_history(true))
+ snap_button=CheckButton.new();snap_button.text="Grid";snap_button.button_pressed=true;snap_button.toggled.connect(func(v):canvas.snap_on=v);actions.add_child(snap_button)
+ reset_button=make_button(actions,"Restore original",func():reset_requested.emit();queue_free())
+ make_button(actions,"Restore the sample",func():reset_design())
  var top_spacer:=Control.new();top_spacer.size_flags_horizontal=Control.SIZE_EXPAND_FILL;top.add_child(top_spacer)
  more_actions_button=make_button(top,"☰",func():actions.visible=not actions.visible)
  more_actions_button.custom_minimum_size.x=42
  more_actions_button.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
- save_button=make_button(top,"Salvesta",save_current_design)
- close_button=make_button(top,"Sulge",func():cancelled.emit();queue_free())
+ save_button=make_button(top,"Save",save_current_design)
+ close_button=make_button(top,"Close",func():cancelled.emit();queue_free())
  var stage:=Control.new();stage_ref=stage;stage.size_flags_horizontal=Control.SIZE_EXPAND_FILL;stage.size_flags_vertical=Control.SIZE_EXPAND_FILL;layout.add_child(stage)
  canvas=Canvas.new();canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);stage.add_child(canvas)
  preview=Preview.new();preview.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);preview.visible=false;stage.add_child(preview)
@@ -212,7 +212,7 @@ func _ready() -> void:
  ledger_text=Label.new();ledger_text.add_theme_font_size_override("font_size",12);ledger_text.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;ledger_text.size_flags_horizontal=Control.SIZE_EXPAND_FILL;ledger_text.mouse_filter=Control.MOUSE_FILTER_IGNORE;ledger_scroll.add_child(ledger_text)
  mini_frame=PanelContainer.new();mini_frame.set_anchors_preset(Control.PRESET_TOP_RIGHT);mini_frame.offset_left=-235;mini_frame.offset_right=-12;mini_frame.offset_top=12;mini_frame.offset_bottom=220;mini_frame.add_theme_stylebox_override("panel",editor_panel_style());stage.add_child(mini_frame)
  var mini_box:=VBoxContainer.new();mini_frame.add_child(mini_box)
- var mini_title:=Label.new();mini_title_label=mini_title;mini_title.text="3D eelvaade";mini_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;mini_box.add_child(mini_title)
+ var mini_title:=Label.new();mini_title_label=mini_title;mini_title.text="3D preview";mini_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;mini_box.add_child(mini_title)
  mini_preview=Preview.new();mini_preview.size_flags_vertical=Control.SIZE_EXPAND_FILL;mini_box.add_child(mini_preview)
  mini_plan=load("res://scripts/house_plan_minimap.gd").new();mini_plan.size_flags_vertical=Control.SIZE_EXPAND_FILL;mini_plan.visible=false;mini_box.add_child(mini_plan)
  walk_pad=GridContainer.new();walk_pad.columns=3;walk_pad.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT);walk_pad.offset_left=-170;walk_pad.offset_right=-12;walk_pad.offset_top=-120;walk_pad.offset_bottom=-12;walk_pad.visible=false;stage.add_child(walk_pad)
@@ -229,9 +229,9 @@ func _ready() -> void:
   update_roof_overlay())
  roof_overlay=PanelContainer.new();roof_overlay.set_anchors_preset(Control.PRESET_TOP_RIGHT);roof_overlay.offset_left=-225;roof_overlay.offset_right=-12;roof_overlay.offset_top=225;roof_overlay.offset_bottom=330;var roof_style:=StyleBoxFlat.new();roof_style.bg_color=Color("102337ef");roof_style.border_color=Color("927449");roof_style.set_border_width_all(1);roof_style.set_corner_radius_all(5);roof_style.content_margin_left=11;roof_style.content_margin_right=11;roof_style.content_margin_top=6;roof_style.content_margin_bottom=6;roof_overlay.add_theme_stylebox_override("panel",roof_style);roof_overlay.visible=false;stage.add_child(roof_overlay)
  var height_box:=VBoxContainer.new();roof_overlay.add_child(height_box)
- var roof_label_3d:=Label.new();preview_roof_label=roof_label_3d;roof_label_3d.text="Katuse kõrgus";height_box.add_child(roof_label_3d)
+ var roof_label_3d:=Label.new();preview_roof_label=roof_label_3d;roof_label_3d.text="Roof height";height_box.add_child(roof_label_3d)
  preview_roof_height=HSlider.new();preview_roof_height.min_value=60;preview_roof_height.max_value=150;preview_roof_height.step=5;preview_roof_height.modulate=Color("e6c27c");preview_roof_height.value_changed.connect(func(v):height_choices.value=v);height_box.add_child(preview_roof_height)
- var wall_label_3d:=Label.new();preview_wall_label=wall_label_3d;wall_label_3d.text="Seina kõrgus";height_box.add_child(wall_label_3d)
+ var wall_label_3d:=Label.new();preview_wall_label=wall_label_3d;wall_label_3d.text="Wall height";height_box.add_child(wall_label_3d)
  preview_wall_height=HSlider.new();preview_wall_height.min_value=80;preview_wall_height.max_value=160;preview_wall_height.step=5;preview_wall_height.modulate=Color("e6c27c");preview_wall_height.value_changed.connect(func(v):wall_height_choices.value=v);height_box.add_child(preview_wall_height)
  stage.resized.connect(update_stage_layout)
  canvas.changed.connect(func(value):
@@ -244,15 +244,15 @@ func _ready() -> void:
  var dock_center:=CenterContainer.new();layout.add_child(dock_center)
  var dock:=PanelContainer.new();dock_panel=dock;dock.custom_minimum_size.x=710;var dock_style:=editor_panel_style();dock_style.content_margin_left=10;dock_style.content_margin_right=10;dock.add_theme_stylebox_override("panel",dock_style);dock_center.add_child(dock)
  var dock_contents:=VBoxContainer.new();dock.add_child(dock_contents)
- status=Label.new();status.text="Vali tööriist ja joonista plaanile.";status.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;status.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;status.add_theme_font_size_override("font_size",12);var hint_style:=StyleBoxFlat.new();hint_style.bg_color=Color("102337");hint_style.border_color=Color("927449");hint_style.set_border_width_all(1);hint_style.set_corner_radius_all(4);status.add_theme_stylebox_override("normal",hint_style);stage_ref.add_child(status);status.set_anchors_preset(Control.PRESET_CENTER_BOTTOM);status.offset_left=-250;status.offset_right=250;status.offset_top=-34;status.offset_bottom=-6
+ status=Label.new();status.text="Choose a tool and draw on the plan.";status.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;status.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;status.add_theme_font_size_override("font_size",12);var hint_style:=StyleBoxFlat.new();hint_style.bg_color=Color("102337");hint_style.border_color=Color("927449");hint_style.set_border_width_all(1);hint_style.set_corner_radius_all(4);status.add_theme_stylebox_override("normal",hint_style);stage_ref.add_child(status);status.set_anchors_preset(Control.PRESET_CENTER_BOTTOM);status.offset_left=-250;status.offset_right=250;status.offset_top=-34;status.offset_bottom=-6
  canvas.message.connect(func(text):status.text=text)
  var toolbar:=HBoxContainer.new();toolbar_ref=toolbar;toolbar.add_theme_constant_override("separation",3);dock_contents.add_child(toolbar)
  category_scroll=preload("res://scripts/house_touch_scroll.gd").new();category_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_SHOW_NEVER;category_scroll.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;category_scroll.custom_minimum_size.y=35;category_scroll.size_flags_horizontal=Control.SIZE_EXPAND_FILL;toolbar.add_child(category_scroll)
  var categories:=HBoxContainer.new();categories.add_theme_constant_override("separation",3);category_scroll.add_child(categories)
- for category in [["area","Ehitusala"],["fence","Aiad"],["outer","Välisseinad"],["inner","Siseseinad"],["door","Uksed"],["window","Aknad"],["settings","Katus"],["facade","Fassaad"],["items","Sisustus"]]:
+ for category in [["area","Building area"],["fence","Fences"],["outer","Outer walls"],["inner","Inner walls"],["door","Doors"],["window","Windows"],["settings","Roof"],["facade","Facade"],["items","Furnishings"]]:
   var tab=make_button(categories,category[1],select_category.bind(category[0]));tab.toggle_mode=true;category_buttons[category[0]]=tab
- mode_move=make_button(toolbar,"",func():select_mode("move"));mode_move.tooltip_text="Liiguta esemeid";mode_move.toggle_mode=true;mode_move.icon=load("res://assets/house_designer/web_cards/move.png");mode_move.expand_icon=true;mode_move.custom_minimum_size=Vector2(34,34)
- mode_erase=make_button(toolbar,"",func():select_mode("erase"));mode_erase.tooltip_text="Kustuta";mode_erase.toggle_mode=true;mode_erase.icon=load("res://assets/house_designer/web_cards/erase.png");mode_erase.expand_icon=true;mode_erase.custom_minimum_size=Vector2(34,34)
+ mode_move=make_button(toolbar,"",func():select_mode("move"));mode_move.tooltip_text="Move items";mode_move.toggle_mode=true;mode_move.icon=load("res://assets/house_designer/web_cards/move.png");mode_move.expand_icon=true;mode_move.custom_minimum_size=Vector2(34,34)
+ mode_erase=make_button(toolbar,"",func():select_mode("erase"));mode_erase.tooltip_text="Delete";mode_erase.toggle_mode=true;mode_erase.icon=load("res://assets/house_designer/web_cards/erase.png");mode_erase.expand_icon=true;mode_erase.custom_minimum_size=Vector2(34,34)
  catalogue_title=Label.new();catalogue_title.visible=false;catalogue_title.add_theme_color_override("font_color",Color("f0d18a"));dock_contents.add_child(catalogue_title)
  catalogue_kind_scroll=preload("res://scripts/house_touch_scroll.gd").new();catalogue_kind_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_SHOW_NEVER;catalogue_kind_scroll.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;catalogue_kind_scroll.custom_minimum_size.y=30;catalogue_kind_scroll.visible=false;dock_contents.add_child(catalogue_kind_scroll)
  catalogue_kind_row=HBoxContainer.new();catalogue_kind_scroll.add_child(catalogue_kind_row)
@@ -261,7 +261,7 @@ func _ready() -> void:
  card_scroll=preload("res://scripts/house_touch_scroll.gd").new();card_scroll.custom_minimum_size.y=136;card_scroll.size_flags_horizontal=Control.SIZE_EXPAND_FILL;card_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_SHOW_NEVER;card_scroll.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;card_row.add_child(card_scroll)
  card_next=make_button(card_row,"›",func():card_scroll.scroll_horizontal+=200);card_next.custom_minimum_size=Vector2(23,90)
  var tools:=HBoxContainer.new();tool_cards_row=tools;card_scroll.add_child(tools)
- for entry in [["build-wall","Seintega hoone"],["build-open","Avatud hall"],["plot","Ehitusala"],["pier","Muul"],["rect","Nelinurk"],["round","Ümar"],["line","Vaba sein"],["yard","Õu"],["rail","Aed"],["palisadeLine","Palissaad"],["stoneLine","Kiviaed"],["highStone","Kõrge kivimüür"],["rampart","Muldvall"],["gateLine","Värav"],["partition","Sisesein"],["paintWall","Seinamaterjal"],["door","Uks"],["window","Aken"],["item","Ese"],["move","Liiguta"],["erase","Kustuta"]]:
+ for entry in [["build-wall","Walled building"],["build-open","Open hall"],["plot","Building area"],["pier","Pier"],["rect","Rectangle"],["round","Round"],["line","Free-standing wall"],["yard","Yard"],["rail","Fence"],["palisadeLine","Palisade"],["stoneLine","Stone fence"],["highStone","High stone wall"],["rampart","Earth bank"],["gateLine","Gate"],["partition","Inner wall"],["paintWall","Wall material"],["door","Door"],["window","Window"],["item","Item"],["move","Move"],["erase","Delete"]]:
   var button=make_tool_card(tools,entry[0],entry[1]);tool_buttons[entry[0]]=button
  controls_panel=HFlowContainer.new();dock_contents.add_child(controls_panel)
  style_choices=OptionButton.new();style_choices.custom_minimum_size.x=135;style_choices.item_selected.connect(func(i):
@@ -271,28 +271,28 @@ func _ready() -> void:
  item_choices=OptionButton.new();item_choices.custom_minimum_size.x=160;item_choices.item_selected.connect(func(i):canvas.item_type=item_choices.get_item_metadata(i);select_tool("item"));controls_panel.add_child(item_choices)
  options_panel=HFlowContainer.new();dock_contents.add_child(options_panel)
  var options:=options_panel
- var build_label:=Label.new();build_label.text="Ehitise tüüp";options.add_child(build_label)
+ var build_label:=Label.new();build_label.text="Structure type";options.add_child(build_label)
  build_choices=OptionButton.new();build_choices.item_selected.connect(func(i):set_design_value("build",build_choices.get_item_metadata(i)));options.add_child(build_choices)
- var wall_label:=Label.new();wall_label.text="Sein";options.add_child(wall_label)
+ var wall_label:=Label.new();wall_label.text="Wall";options.add_child(wall_label)
  wall_choices=OptionButton.new();wall_choices.item_selected.connect(func(i):set_design_value("wallStyle",wall_choices.get_item_metadata(i)));options.add_child(wall_choices)
- var form_label:=Label.new();form_label.text="Katuse kuju";options.add_child(form_label)
+ var form_label:=Label.new();form_label.text="Roof shape";options.add_child(form_label)
  roof_form_choices=OptionButton.new();roof_form_choices.item_selected.connect(func(i):set_design_value("roofForm",roof_form_choices.get_item_metadata(i)));options.add_child(roof_form_choices)
- var roof_label:=Label.new();roof_label.text="Katusekate";options.add_child(roof_label)
+ var roof_label:=Label.new();roof_label.text="Roof membrane";options.add_child(roof_label)
  roof_choices=OptionButton.new();roof_choices.item_selected.connect(func(i):set_design_value("roofMat",roof_choices.get_item_metadata(i)));options.add_child(roof_choices)
- var base_label:=Label.new();base_label.text="Alus";options.add_child(base_label)
+ var base_label:=Label.new();base_label.text="Base";options.add_child(base_label)
  base_choices=OptionButton.new();base_choices.item_selected.connect(func(i):set_design_value("base",base_choices.get_item_metadata(i)));options.add_child(base_choices)
- var porch_label:=Label.new();porch_label.text="Varikatus";options.add_child(porch_label)
+ var porch_label:=Label.new();porch_label.text="Canopy";options.add_child(porch_label)
  porch_choices=OptionButton.new();porch_choices.item_selected.connect(func(i):set_design_value("porch",porch_choices.get_item_metadata(i)));options.add_child(porch_choices)
- var column_label:=Label.new();column_label.text="Sambad";options.add_child(column_label)
+ var column_label:=Label.new();column_label.text="Columns";options.add_child(column_label)
  column_choices=OptionButton.new();column_choices.item_selected.connect(func(i):set_design_value("columns",column_choices.get_item_metadata(i)));options.add_child(column_choices)
  field_options=HBoxContainer.new();options.add_child(field_options)
- var field_edge_label:=Label.new();field_edge_label.text="Põllu serv";field_options.add_child(field_edge_label)
+ var field_edge_label:=Label.new();field_edge_label.text="Field edge";field_options.add_child(field_edge_label)
  field_edge_choices=OptionButton.new();field_edge_choices.item_selected.connect(func(i):set_field_value("edge",field_edge_choices.get_item_metadata(i)));field_options.add_child(field_edge_choices)
- var field_crop_label:=Label.new();field_crop_label.text="Vili";field_options.add_child(field_crop_label)
+ var field_crop_label:=Label.new();field_crop_label.text="Grain";field_options.add_child(field_crop_label)
  field_crop_choices=OptionButton.new();field_crop_choices.item_selected.connect(func(i):set_field_value("crop",field_crop_choices.get_item_metadata(i)));field_options.add_child(field_crop_choices)
- var rise_label:=Label.new();rise_label.text="Katuse kõrgus";options.add_child(rise_label)
+ var rise_label:=Label.new();rise_label.text="Roof height";options.add_child(rise_label)
  height_choices=HSlider.new();height_choices.min_value=60;height_choices.max_value=150;height_choices.step=5;height_choices.custom_minimum_size.x=100;height_choices.value_changed.connect(func(v):set_design_value("roofHeight",v));options.add_child(height_choices)
- var wall_height_label:=Label.new();wall_height_label.text="Seina kõrgus";options.add_child(wall_height_label)
+ var wall_height_label:=Label.new();wall_height_label.text="Wall height";options.add_child(wall_height_label)
  wall_height_choices=HSlider.new();wall_height_choices.min_value=80;wall_height_choices.max_value=160;wall_height_choices.step=5;wall_height_choices.custom_minimum_size.x=100;wall_height_choices.value_changed.connect(func(v):set_design_value("wallScale",v));options.add_child(wall_height_choices)
  option_groups["roof"]=[form_label,roof_form_choices,roof_label,roof_choices,rise_label,height_choices,wall_height_label,wall_height_choices]
  option_groups["facade"]=[build_label,build_choices,wall_label,wall_choices,base_label,base_choices,porch_label,porch_choices,column_label,column_choices]
@@ -334,7 +334,7 @@ func refresh_ledger() -> void:
  ledger_body.visible=ledger_expanded
  ledger_description.visible=ledger_expanded and not ledger_small_mode
  ledger_toggle_mark.text="−" if ledger_expanded else "+"
- ledger_header_button.tooltip_text="Peida hoone ülevaade" if ledger_expanded else "Ava hoone ülevaade"
+ ledger_header_button.tooltip_text="Hide the building overview" if ledger_expanded else "Open the building overview"
  fit_ledger.call_deferred()
 
 func style_web_button(button: Button) -> void:
@@ -360,23 +360,23 @@ func setup_web_hud() -> void:
  mini_frame.reparent(map_overlay);mini_frame.add_theme_stylebox_override("panel",StyleBoxEmpty.new());mini_frame.mouse_filter=Control.MOUSE_FILTER_IGNORE
  mini_title_label.reparent(map_overlay);mini_title_label.mouse_filter=Control.MOUSE_FILTER_IGNORE;mini_title_label.add_theme_color_override("font_color",Color("f4d899"));mini_title_label.add_theme_font_size_override("font_size",12)
  var mask:=ShaderMaterial.new();mask.shader=load("res://scripts/house_ui_circle.gdshader");mini_preview.material=mask
- map_face_button=Button.new();map_face_button.flat=true;map_face_button.focus_mode=Control.FOCUS_NONE;map_face_button.tooltip_text="Vaheta plaani ja 3D-vaadet";map_face_button.pressed.connect(toggle_preview);map_overlay.add_child(map_face_button)
- web_map_buttons.append(web_orb(map_overlay,"◉","Plaan / 3D",toggle_preview,0.198,0.165,0.21))
- web_map_buttons.append(web_orb(map_overlay,"+","Suumi sisse",func():zoom_view(1.25),0.422,0.138,0.136))
- web_map_buttons.append(web_orb(map_overlay,"−","Suumi välja",func():zoom_view(0.8),0.61,0.165,0.136))
- web_map_buttons.append(web_orb(map_overlay,"⌖","Kogu plaan",reset_view,0.77,0.253,0.136))
- web_map_buttons.append(web_orb(map_overlay,"↔","Mõõdud",func():canvas.show_dimensions=not canvas.show_dimensions;canvas.queue_redraw(),0.858,0.426,0.136))
- web_map_buttons.append(web_orb(map_overlay,"▦","Võrk",func():snap_button.button_pressed=not snap_button.button_pressed,0.858,0.606,0.136))
+ map_face_button=Button.new();map_face_button.flat=true;map_face_button.focus_mode=Control.FOCUS_NONE;map_face_button.tooltip_text="Switch between the plan and the 3D view";map_face_button.pressed.connect(toggle_preview);map_overlay.add_child(map_face_button)
+ web_map_buttons.append(web_orb(map_overlay,"◉","Plan / 3D",toggle_preview,0.198,0.165,0.21))
+ web_map_buttons.append(web_orb(map_overlay,"+","Zoom in",func():zoom_view(1.25),0.422,0.138,0.136))
+ web_map_buttons.append(web_orb(map_overlay,"−","Zoom out",func():zoom_view(0.8),0.61,0.165,0.136))
+ web_map_buttons.append(web_orb(map_overlay,"⌖","Whole plan",reset_view,0.77,0.253,0.136))
+ web_map_buttons.append(web_orb(map_overlay,"↔","Dimensions",func():canvas.show_dimensions=not canvas.show_dimensions;canvas.queue_redraw(),0.858,0.426,0.136))
+ web_map_buttons.append(web_orb(map_overlay,"▦","Grid",func():snap_button.button_pressed=not snap_button.button_pressed,0.858,0.606,0.136))
  for pair in [[0,"eye"],[1,"zoomIn"],[2,"zoomOut"],[3,"center"]]:set_web_orb_icon(web_map_buttons[pair[0]],"res://assets/house_designer/icon-"+pair[1]+".webp")
  selection_overlay=Control.new();selection_overlay.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(selection_overlay);web_art(selection_overlay,"res://assets/house_designer/web-selection-art.webp")
  portrait_view=TextureRect.new();portrait_view.texture=mini_preview.viewport.get_texture();portrait_view.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;portrait_view.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED;var portrait_mask:=ShaderMaterial.new();portrait_mask.shader=load("res://scripts/house_ui_portrait.gdshader");portrait_view.material=portrait_mask;portrait_view.mouse_filter=Control.MOUSE_FILTER_IGNORE;selection_overlay.add_child(portrait_view)
  portrait_title=Label.new();portrait_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;portrait_title.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;portrait_title.clip_text=true;portrait_title.add_theme_color_override("font_color",Color("352415"));portrait_title.add_theme_font_size_override("font_size",14);portrait_title.mouse_filter=Control.MOUSE_FILTER_IGNORE;selection_overlay.add_child(portrait_title)
- web_selection_buttons.append(web_orb(selection_overlay,"⚒","Ehitusmenüü",func():dock_panel.visible=not dock_panel.visible,0.162,0.657,0.163))
- web_selection_buttons.append(web_orb(selection_overlay,"◉","Plaan / 3D",toggle_preview,0.164,0.462,0.163))
- web_selection_buttons.append(web_orb(selection_overlay,"↶","Võta tagasi",func():restore_history(false),0.255,0.243,0.163))
- web_selection_buttons.append(web_orb(selection_overlay,"↷","Tee uuesti",func():restore_history(true),0.424,0.156,0.163))
- web_selection_buttons.append(web_orb(selection_overlay,"▤","Taasta näidis",reset_design,0.615,0.135,0.163))
- var buildings:=web_orb(selection_overlay,"⌂","Vali hoone",func():show_catalogue(true),0.808,0.144,0.163);web_selection_buttons.append(buildings)
+ web_selection_buttons.append(web_orb(selection_overlay,"⚒","Build menu",func():dock_panel.visible=not dock_panel.visible,0.162,0.657,0.163))
+ web_selection_buttons.append(web_orb(selection_overlay,"◉","Plan / 3D",toggle_preview,0.164,0.462,0.163))
+ web_selection_buttons.append(web_orb(selection_overlay,"↶","Undo",func():restore_history(false),0.255,0.243,0.163))
+ web_selection_buttons.append(web_orb(selection_overlay,"↷","Redo",func():restore_history(true),0.424,0.156,0.163))
+ web_selection_buttons.append(web_orb(selection_overlay,"▤","Restore the sample",reset_design,0.615,0.135,0.163))
+ var buildings:=web_orb(selection_overlay,"⌂","Choose a building",func():show_catalogue(true),0.808,0.144,0.163);web_selection_buttons.append(buildings)
  set_web_orb_icon(web_selection_buttons[0],"res://assets/house_designer/web-build-art.webp")
  set_web_orb_icon(web_selection_buttons[1],"res://assets/house_designer/web-preview-art.webp")
  set_web_orb_icon(web_selection_buttons[4],"res://assets/house_designer/icon-layers.webp")
@@ -390,7 +390,7 @@ func setup_web_hud() -> void:
   var label:=Label.new();label.text=era_name;label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;label.mouse_filter=Control.MOUSE_FILTER_IGNORE;button.add_child(label);label.position=Vector2(37,0);label.size=Vector2(90,40);era_labels.append(label)
  view_caption=Label.new();view_caption.text="PEALTVAADE";view_caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;view_caption.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;view_caption.add_theme_color_override("font_color",Color("f1d394"));view_caption.add_theme_font_size_override("font_size",11);var caption_style:=StyleBoxFlat.new();caption_style.bg_color=Color("102337");caption_style.border_color=Color("927449");caption_style.set_border_width_all(1);caption_style.set_corner_radius_all(4);view_caption.add_theme_stylebox_override("normal",caption_style);stage_ref.add_child(view_caption)
  view_tools=HBoxContainer.new();stage_ref.add_child(view_tools)
- for spec in [["↶","Pööra vasakule",func():preview.yaw-=PI/6;preview.update_camera()],["↷","Pööra paremale",func():preview.yaw+=PI/6;preview.update_camera()],["⌂","Taasta vaade",reset_view],["♟","Kõnni",toggle_walk],["▱","Katus sees / väljas",toggle_roof]]:
+ for spec in [["↶","Rotate left",func():preview.yaw-=PI/6;preview.update_camera()],["↷","Rotate right",func():preview.yaw+=PI/6;preview.update_camera()],["⌂","Reset the view",reset_view],["♟","Walk",toggle_walk],["▱","Roof on / off",toggle_roof]]:
   var button:=Button.new();button.text=spec[0];button.tooltip_text=spec[1];button.custom_minimum_size=Vector2(39,39);button.add_theme_font_size_override("font_size",18);style_web_button(button);button.pressed.connect(spec[2]);view_tools.add_child(button)
  set_web_orb_icon(view_tools.get_child(2),"res://assets/house_designer/icon-center.webp");set_web_orb_icon(view_tools.get_child(3),"res://assets/house_designer/icon-walk.webp")
  refresh_web_view()
@@ -475,7 +475,7 @@ func layout_web_hud(narrow: bool) -> void:
 func refresh_web_view() -> void:
  if not is_instance_valid(view_tools):return
  view_tools.visible=preview.visible and not preview.walking
- view_caption.text=("3D · KATUSEGA" if preview.roof_visible else "3D · KATUSETA") if preview.visible else "PEALTVAADE"
+ view_caption.text=("3D · WITH ROOF" if preview.roof_visible else "3D · WITHOUT ROOF") if preview.visible else "PEALTVAADE"
 
 func editor_panel_style() -> StyleBoxTexture:
  var style:=StyleBoxTexture.new();style.texture=load("res://assets/house_designer/editor-panel-art.webp")
@@ -487,11 +487,11 @@ func editor_panel_style() -> StyleBoxTexture:
 func make_button(parent: Node,text: String,action: Callable) -> Button:
  var button:=Button.new();button.text=text;button.custom_minimum_size.y=34;style_web_button(button);button.pressed.connect(action);parent.add_child(button)
  var symbols: Dictionary={
-  "Salvesta":"medallions/accept","Sulge":"medallions/close","☰":"settings","Kõnni":"walk",
-  "Plaan / 3D":"medallions/design","Ülevaade":"medallions/book","Kogu plaan":"focus",
-  "Katus sees / väljas":"house","Võta tagasi":"medallions/return","Tee uuesti":"medallions/rotate"}
+  "Save":"medallions/accept","Close":"medallions/close","☰":"settings","Walk":"walk",
+  "Plan / 3D":"medallions/design","Overview":"medallions/book","Whole plan":"focus",
+  "Roof on / off":"house","Undo":"medallions/return","Redo":"medallions/rotate"}
  if symbols.has(text):
-  if text=="☰":button.text="";button.tooltip_text="Rohkem kujundaja tööriistu"
+  if text=="☰":button.text="";button.tooltip_text="More designer tools"
   ActionArt.decorate(button,symbols[text],18)
  return button
 
@@ -517,8 +517,8 @@ func make_tool_card(parent: Node,id: String,title: String) -> Button:
 func select_category(id: String) -> void:
  selected_category=id
  if is_instance_valid(status):
-  var hints={"area":"Lohista ehitusala kaks vastasnurka.","fence":"Vali aed ja lohista lõik. Olemasolevasse aeda saab lisada värava.","outer":"Lohista valmis kuju või joonista seinad ükshaaval. Kolmest seinast saab varjualuse.","inner":"Joonista hoone põrandale sisesein.","door":"Vali uks ja puuduta sobivat seina.","window":"Vali aken ja puuduta välisseina.","items":"Vali ese ja aseta see hoonesse või õue.","settings":"Vali katuse kuju ja kate.","facade":"Vali seinad, alus, varikatus ja sambad."}
-  status.text=str(hints.get(id,"Vali tööriist ja joonista plaanile."))
+  var hints={"area":"Drag two opposite corners of the building area.","fence":"Choose a fence and drag a section. A gate can be added to an existing fence.","outer":"Drag a ready-made shape or draw the walls one by one. Three walls make a shelter.","inner":"Draw an inner wall on the building's floor.","door":"Choose a door and tap a suitable wall.","window":"Choose a window and tap an outer wall.","items":"Choose an item and place it in the building or yard.","settings":"Choose the roof shape and covering.","facade":"Choose walls, base, canopy and columns."}
+  status.text=str(hints.get(id,"Choose a tool and draw on the plan."))
  for key in category_buttons:category_buttons[key].button_pressed=key==id
  if category_buttons.has(id) and is_instance_valid(category_scroll):category_scroll.call_deferred("ensure_control_visible",category_buttons[id])
  for key in tool_buttons:
@@ -555,9 +555,9 @@ func opening_styles(tool: String) -> Array:
   return windows
  var doors:Array=Catalog.data.DOOR_STYLES.duplicate()
  if canvas.design.get("periodStyle",0)==2:
-  doors.append(["workBay","Avatud töölaht",2])
+  doors.append(["workBay","Open work bay",2])
  elif Period.BronzePlans.uses_earthen_building(canvas.design):
-  doors.append(["timberLintel","Puitsillusega ukseava",1])
+  doors.append(["timberLintel","Doorway with a timber lintel",1])
  if Geometry.workshop(canvas.current_plan()):
   doors.append(["openWorkshop",tr("Open workshop front"),1])
  return doors
@@ -573,11 +573,11 @@ func rebuild_choice_cards() -> void:
  if selected_category in ["settings","facade"] and (canvas.design.is_empty() or canvas.current_plan().get("field") is Dictionary):return
  var choices:=[]
  if painting:
-  choices.append({"key":"paintWall","value":"","field":"brush","title":"Vaikematerjal"})
+  choices.append({"key":"paintWall","value":"","field":"brush","title":"Default material"})
   for finish in Period.wall_choices(era):choices.append({"key":"mat-"+str(finish),"value":str(finish),"field":"brush","title":str(WALL_LABELS.get(str(finish),Period.label_for(str(finish))))})
  elif selected_category in ["door","window"]:
   var styles:=opening_styles(selected_category)
-  var labels={"hide":"Nahkuks","wattle":"Punutud uks","plank":"Lauduks","double":"Kahepoolne uks","arched":"Kaaruks","mycenaean":"Mükeene uks","greek":"Kreeka uks","hole":"Valgusava","shutter":"Luugiga aken","slit":"Laskeava","lattice":"Võreaken","archwin":"Kaaraken","factoryWindow":"Ruudustikaken","glazed":"Lai klaasaken","sash":"Tõstaken","loadingDoor":"Tõstetav kaubauks"}
+  var labels={"hide":"Hide door","wattle":"Wicker door","plank":"Plank door","double":"Double door","arched":"Arched door","mycenaean":"Mycenaean door","greek":"Greek door","hole":"Light opening","shutter":"Shuttered window","slit":"Arrow slit","lattice":"Lattice window","archwin":"Arched window","factoryWindow":"Grid window","glazed":"Wide glass window","sash":"Sash window","loadingDoor":"Lifting goods door"}
   for entry in styles:
    if int(entry[2])<=era:choices.append({"key":selected_category+"-"+str(entry[0]),"value":str(entry[0]),"title":str(labels.get(entry[0],entry[1]))})
  elif selected_category=="settings":
@@ -657,7 +657,7 @@ func sync_roof_cards() -> void:
 
 func save_current_design() -> void:
  if str(canvas.design.get("id",""))!=embedded_id:
-  status.text="Salvestamiseks vali uuesti „%s“." % embedded_name;status.visible=true;return
+  status.text="To save, choose “%s” again." % embedded_name;status.visible=true;return
  if installation_check.is_valid():
   var error:String=installation_check.call(canvas.design)
   if not error.is_empty():status.text=error;status.visible=true;return
@@ -682,7 +682,7 @@ func choose_era(target: int) -> void:
 
 func select_preview_project(id: String) -> void:
  if not Defaults.data.has(id) or int(Catalog.data.catalog.get(id,{}).get("era",-1))<0:return
- if preview.walking:preview.stop_walking();walk_button.text="Kõnni"
+ if preview.walking:preview.stop_walking();walk_button.text="Walk"
  if not canvas.design.is_empty():
   design_drafts[str(canvas.design.id)]={"design":canvas.design.duplicate(true),"history":canvas.history.duplicate(true),"future":canvas.future.duplicate(true),"floor":canvas.active_floor}
  var draft:Dictionary=design_drafts.get(id,{})
@@ -696,7 +696,7 @@ func select_preview_project(id: String) -> void:
 func show_catalogue(value: bool) -> void:
  catalogue_open=value;toolbar_ref.visible=not value;catalogue_title.visible=value;catalogue_kind_scroll.visible=value
  if value:
-  if preview.walking:preview.stop_walking();walk_button.text="Kõnni"
+  if preview.walking:preview.stop_walking();walk_button.text="Walk"
   dock_panel.visible=true;card_row.visible=true;card_scroll.visible=true;controls_panel.visible=false;options_panel.visible=false
   for key in tool_buttons:tool_buttons[key].visible=false
   build_catalogue()
@@ -713,17 +713,17 @@ func build_catalogue() -> void:
  for id in Defaults.data:
   var def:Dictionary=Catalog.data.catalog.get(id,{})
   if int(def.get("era",-1))!=era:continue
-  var kind:=str(def.get("kind","Muud"))
+  var kind:=str(def.get("kind","Other"))
   if kind not in kinds:kinds.append(kind)
- var label_by_kind={"Homes":"Elamud","Food":"Toit","Industry":"Tootmine","Defence":"Kaitse","Defense":"Kaitse","Civic":"Avalik","Military":"Sõjavägi","Infrastructure":"Taristu","Production and crafts":"Tootmine ja käsitöö","Knowledge and trade":"Teadus ja kaubandus","Food and farming":"Toit ja põllumajandus","Sample towns":"Näidisasulad"}
+ var label_by_kind={"Homes":"Homes","Food":"Food","Industry":"Production","Defence":"Defence","Defense":"Defence","Civic":"Public","Military":"Military","Infrastructure":"Infrastructure","Production and crafts":"Production and crafts","Knowledge and trade":"Science and trade","Food and farming":"Food and farming","Sample towns":"Sample settlements"}
  var all_kinds:Array=[""];all_kinds.append_array(kinds)
  for kind in all_kinds:
-  var selected_kind:=str(kind);var chip:=make_button(catalogue_kind_row,"Kõik" if selected_kind.is_empty() else str(label_by_kind.get(selected_kind,selected_kind)),func():catalogue_filter=selected_kind;build_catalogue());chip.toggle_mode=true;chip.set_pressed_no_signal(catalogue_filter==selected_kind);chip.custom_minimum_size.y=28
- catalogue_title.text=ERA_NAMES[era]+" · "+("vali hoone või ehitusala" if era==0 else Period.ARTWORK[era])
- var back:=make_tool_card(tool_cards_row,"catalogue-back","← Tagasi");back.pressed.disconnect(select_tool.bind("catalogue-back"));back.pressed.connect(func():show_catalogue(false));choice_cards.append(back)
+  var selected_kind:=str(kind);var chip:=make_button(catalogue_kind_row,"All" if selected_kind.is_empty() else str(label_by_kind.get(selected_kind,selected_kind)),func():catalogue_filter=selected_kind;build_catalogue());chip.toggle_mode=true;chip.set_pressed_no_signal(catalogue_filter==selected_kind);chip.custom_minimum_size.y=28
+ catalogue_title.text=ERA_NAMES[era]+" · "+("choose a building or building area" if era==0 else Period.ARTWORK[era])
+ var back:=make_tool_card(tool_cards_row,"catalogue-back","← Back");back.pressed.disconnect(select_tool.bind("catalogue-back"));back.pressed.connect(func():show_catalogue(false));choice_cards.append(back)
  for id in Defaults.data:
   var definition:Dictionary=Catalog.data.catalog.get(id,{})
-  if int(definition.get("era",-1))!=era or (not catalogue_filter.is_empty() and str(definition.get("kind","Muud"))!=catalogue_filter):continue
+  if int(definition.get("era",-1))!=era or (not catalogue_filter.is_empty() and str(definition.get("kind","Other"))!=catalogue_filter):continue
   var project_id:=str(id);var card:=make_tool_card(tool_cards_row,project_id,project_label(project_id));card.pressed.disconnect(select_tool.bind(project_id));card.pressed.connect(func():select_preview_project(project_id))
   var portrait_path:=project_portrait(project_id)
   if ResourceLoader.exists(portrait_path):card.get_meta("card_picture").texture=load(portrait_path)
@@ -742,7 +742,7 @@ func open_design(id: String,name: String,current: Dictionary={},from_catalogue:=
  reset_button.visible=id==embedded_id and not current.is_empty() and current.get("id","")==id
  building_name=name;title_label.text=name;era=clampi(int(Catalog.data.catalog[id].get("era",0)),0,ERA_NAMES.size()-1);last_of_era[era]=id
  var saved:Dictionary=current if current.get("id","")==id else Period.new_home_plan(id)
- category_buttons.settings.text="Põllu seaded" if saved.get("field") is Dictionary else "Katus"
+ category_buttons.settings.text="Field settings" if saved.get("field") is Dictionary else "Roof"
  category_buttons.facade.visible=not saved.get("field") is Dictionary
  for child in options_panel.get_children():
   if child!=field_options:child.visible=not saved.get("field") is Dictionary
@@ -757,15 +757,15 @@ func open_design(id: String,name: String,current: Dictionary={},from_catalogue:=
  if not ResourceLoader.exists(portrait_path):portrait_path="res://assets/house_designer/portraits/"+str(id).split("@")[0]+".webp"
  if ResourceLoader.exists(portrait_path):
   var portrait_texture:Texture2D=load(portrait_path);portrait_view.texture=portrait_texture;ledger_portrait.texture=portrait_texture
- ledger_name.text=name;ledger_kind.text="ELAMUD" if str(Catalog.data.catalog[id].get("kind",""))=="Homes" else "EHITIS"
+ ledger_name.text=name;ledger_kind.text="HOMES" if str(Catalog.data.catalog[id].get("kind",""))=="Homes" else "STRUCTURE"
  var base_type:=str(id).get_slice("@",0)
- var descriptions={"hall":"Pikk elamu ühise ruumi ja tulekoldega.","fisher":"Rannahoone kala püüdmiseks ja kuivatamiseks."}
+ var descriptions={"hall":"Longhouse with a shared room and a hearth.","fisher":"Shore building for catching and drying fish."}
  if base_type=="house":
-  ledger_description.text=HOUSE_DESCRIPTIONS[era] if current.is_empty() or era==0 else "Sinu salvestatud elamu."
+  ledger_description.text=HOUSE_DESCRIPTIONS[era] if current.is_empty() or era==0 else "Your saved home."
  elif era>0:
   ledger_description.text=""
  else:
-  ledger_description.text=str(descriptions.get(base_type,"Kujunda hoone, õu ja sisustus."))
+  ledger_description.text=str(descriptions.get(base_type,"Design the building, the yard and the furnishings."))
  sync_floor_controls();refresh_ledger()
  for i in era_buttons.size():
   era_buttons[i].set_pressed_no_signal(i==era);era_buttons[i].disabled=false
@@ -773,8 +773,8 @@ func open_design(id: String,name: String,current: Dictionary={},from_catalogue:=
   era_labels[i].add_theme_color_override("font_color",Color("2b180c" if i==era else "cdb98e"))
  update_measurements(saved)
  build_choices.clear()
- for entry in [["wall","Seintega hoone"],["open","Avatud hall"]]:build_choices.add_item(entry[1]);build_choices.set_item_metadata(build_choices.item_count-1,entry[0])
- if saved.get("build","wall")=="tower":build_choices.add_item("Torn");build_choices.set_item_metadata(build_choices.item_count-1,"tower")
+ for entry in [["wall","Walled building"],["open","Open hall"]]:build_choices.add_item(entry[1]);build_choices.set_item_metadata(build_choices.item_count-1,entry[0])
+ if saved.get("build","wall")=="tower":build_choices.add_item("Tower");build_choices.set_item_metadata(build_choices.item_count-1,"tower")
  for i in build_choices.item_count:
   if build_choices.get_item_metadata(i)==saved.get("build","wall"):build_choices.select(i);break
  wall_choices.clear()
@@ -783,9 +783,9 @@ func open_design(id: String,name: String,current: Dictionary={},from_catalogue:=
   if style==saved.get("wallStyle",""):wall_choices.select(wall_choices.item_count-1)
  roof_form_choices.clear()
  if Period.BronzePlans.uses_earthen_building(saved) or saved.get("roofForm")=="earthenShed":
-  roof_form_choices.add_item("Lauge talakatus")
+  roof_form_choices.add_item("Low beam roof")
   roof_form_choices.set_item_metadata(0,"earthenShed")
- for entry in [["gable","Viilkatus",0],["hip","Kelpkatus",0],["pediment","Frontoon",1],["flat","Lamekatus",1],["terrace","Madal räästakatus",1],["norse","Pikamaja katus",3],["sawtooth","Saagkatus",5],["roofTerrace","Parapetiga lamekatus",6],["barrelRoof","Plekkvõlv",5]]:
+ for entry in [["gable","Gable roof",0],["hip","Hipped gable roof",0],["pediment","Pediment",1],["flat","Flat roof",1],["terrace","Low eaves roof",1],["norse","Longhouse roof",3],["sawtooth","Sawtooth roof",5],["roofTerrace","Flat roof with parapet",6],["barrelRoof","Tin vault",5]]:
   if int(entry[2])>era:continue
   roof_form_choices.add_item(entry[1]);roof_form_choices.set_item_metadata(roof_form_choices.item_count-1,entry[0])
   if entry[0]==saved.get("roofForm",""):roof_form_choices.select(roof_form_choices.item_count-1)
@@ -800,31 +800,31 @@ func open_design(id: String,name: String,current: Dictionary={},from_catalogue:=
   roof_choices.add_item(Period.label_for(style))
   roof_choices.set_item_metadata(roof_choices.item_count-1,style)
   if style==saved.get("roofMat",""):roof_choices.select(roof_choices.item_count-1)
- for entry in [["reed","Roog",0],["bark","Kasetoht",0],["sod","Mätas",0],["plank","Lauad",1],["shingle","Sindlid",2],["tile","Katusekivi",2 if saved_cover!="tile" else 1],["earth","Savikatus",1]]:
+ for entry in [["reed","Reed",0],["bark","Birch bark",0],["sod","Turf mound",0],["plank","Planks",1],["shingle","Shingles",2],["tile","Roof tile",2 if saved_cover!="tile" else 1],["earth","Clay roof",1]]:
   if int(entry[2])>era:continue
   roof_choices.add_item(entry[1]);roof_choices.set_item_metadata(roof_choices.item_count-1,entry[0])
   if entry[0]==saved_cover or (entry[0]=="plank" and saved_cover=="roofplank"):roof_choices.select(roof_choices.item_count-1)
  base_choices.clear()
- for entry in [["none","Maapinnal",0],["plinth","Sokkel",0],["steps","Astmed",1]]:
+ for entry in [["none","On the ground",0],["plinth","Plinth",0],["steps","Steps",1]]:
   if int(entry[2])>era:continue
   base_choices.add_item(entry[1]);base_choices.set_item_metadata(base_choices.item_count-1,entry[0])
   if entry[0]==saved.get("base","none"):base_choices.select(base_choices.item_count-1)
  porch_choices.clear()
- for entry in [["none","Puudub"],["front","Ees"],["all","Ümberringi"]]:
+ for entry in [["none","None"],["front","Front"],["all","All around"]]:
   porch_choices.add_item(entry[1]);porch_choices.set_item_metadata(porch_choices.item_count-1,entry[0])
   if entry[0]==saved.get("porch","none"):porch_choices.select(porch_choices.item_count-1)
  porch_choices.disabled=era<1
  column_choices.clear()
- for entry in [["post","Puitpost",0],["minoan","Minose sammas",1],["tuscan","Toscana sammas",2],["doric","Dooria sammas",2],["ionic","Joonia sammas",2]]:
+ for entry in [["post","Wooden post",0],["minoan","Minoan column",1],["tuscan","Tuscan column",2],["doric","Doric column",2],["ionic","Ionic column",2]]:
   if int(entry[2])>era:continue
   column_choices.add_item(entry[1]);column_choices.set_item_metadata(column_choices.item_count-1,entry[0])
   if entry[0]==saved.get("columns","post"):column_choices.select(column_choices.item_count-1)
  field_options.visible=saved.get("field") is Dictionary
  field_edge_choices.clear();field_crop_choices.clear()
- for entry in [["ridge","Muldvall",0],["stones","Kivirida",0],["rail","Lattaed",1],["ditch","Kraav",2]]:
+ for entry in [["ridge","Earth bank",0],["stones","Stone row",0],["rail","Lath fence",1],["ditch","Ditch",2]]:
   if int(entry[2])>era:continue
   field_edge_choices.add_item(entry[1]);field_edge_choices.set_item_metadata(field_edge_choices.item_count-1,entry[0])
- for entry in [["barley","Oder",0],["wheat","Nisu",0],["fallow","Kesal",0],["beans","Põlduba",1],["rye","Rukis",2]]:
+ for entry in [["barley","Barley",0],["wheat","Wheat",0],["fallow","Fallow",0],["beans","Field allowed",1],["rye","Rye",2]]:
   if int(entry[2])>era:continue
   field_crop_choices.add_item(entry[1]);field_crop_choices.set_item_metadata(field_crop_choices.item_count-1,entry[0])
  height_choices.set_value_no_signal(float(saved.get("roofHeight",75)));wall_height_choices.set_value_no_signal(float(saved.get("wallScale",100)))
@@ -846,10 +846,10 @@ func add_wall_choice(control: OptionButton,style: String) -> void:
 func update_measurements(design: Dictionary) -> void:
  var geometry:Dictionary=Geometry.plan_geometry(design);var polygons: Array=geometry.floors
  var estimate:=Survey.estimate(design);var costs:PackedStringArray=[]
- for entry in [["wood","Puit"],["stone","Kivi"],["clay","Savi"],["reed","Roog"],["plank","Lauad"],["cutstone","Tahukivi"],["bronze","Pronks"],["iron","Raud"]]:
+ for entry in [["wood","Wood"],["stone","Stone"],["clay","Clay"],["reed","Reed"],["plank","Planks"],["cutstone","Dressed stone"],["bronze","Bronze"],["iron","Iron"]]:
   var amount:=int(estimate.get(entry[0],0))
   if amount>0 or entry[0] in ["wood","stone","clay","reed"]:costs.append("%s %d" % [entry[1],amount])
- estimate_label.text="Hinnang: "+" · ".join(costs)
+ estimate_label.text="Estimate: "+" · ".join(costs)
  for key in resource_widgets:
   var amount:=int(estimate.get(key,0));resource_widgets[key].row.visible=amount>0;resource_widgets[key].label.text=str(amount)
  var low:=Vector2(INF,INF);var high:=Vector2(-INF,-INF);var area:=0.0
@@ -862,7 +862,7 @@ func update_measurements(design: Dictionary) -> void:
    signed_area+=p.x*q.y-q.x*p.y
   area+=absf(signed_area)/2.0
  var scale: float=Geometry.PX_PER_M
- measurements.text="Mõõdud: —" if polygons.is_empty() else "%.1f × %.1f m · ruumid kokku %.1f m²" % [(high.x-low.x)/scale,(high.y-low.y)/scale,area/(scale*scale)]
+ measurements.text="Dimensions: —" if polygons.is_empty() else "%.1f × %.1f m · rooms total %.1f m²" % [(high.x-low.x)/scale,(high.y-low.y)/scale,area/(scale*scale)]
  var doors:=0;var windows:=0
  for opening in design.get("openings",[]):
   if opening.get("type")=="door":doors+=1
@@ -886,12 +886,12 @@ func update_measurements(design: Dictionary) -> void:
  var lines:PackedStringArray=[]
  for check in design_checklist(design):lines.append(("✓ " if check[1] else "○ ")+str(check[0]))
  lines.append("")
- if area>0:lines.append("Pindala: %.1f m²" % (area/(scale*scale)))
- if site>0:lines.append(("Ehitusala: %.0f m²" if design.get("openSite",false) else "Õu: %.0f m²") % site)
- if outer>0:lines.append("Välisseinad: %.1f m" % outer)
- if inner>0:lines.append("Siseseinad: %.1f m" % inner)
- if fence>0:lines.append("Aiad: %.1f m" % fence)
- lines.append("Uksed: %d · aknad: %d" % [doors,windows]);lines.append("Esemed: %d" % design.get("items",[]).size());lines.append("Suurim ruum: %.1f m" % float(Catalog.data.ERAS[era].limit))
+ if area>0:lines.append("Area: %.1f m²" % (area/(scale*scale)))
+ if site>0:lines.append(("Building area: %.0f m²" if design.get("openSite",false) else "Yard: %.0f m²") % site)
+ if outer>0:lines.append("Outer walls: %.1f m" % outer)
+ if inner>0:lines.append("Inner walls: %.1f m" % inner)
+ if fence>0:lines.append("Fences: %.1f m" % fence)
+ lines.append("Doors: %d · windows: %d" % [doors,windows]);lines.append("Items: %d" % design.get("items",[]).size());lines.append("Largest room: %.1f m" % float(Catalog.data.ERAS[era].limit))
  ledger_text.text="\n".join(lines)
  fit_ledger.call_deferred()
 
@@ -913,8 +913,8 @@ func update_stage_layout() -> void:
  refresh_ledger()
  title_label.visible=not narrow;measurements.visible=width>=1400;estimate_label.visible=false
  var compact:=width<560
- save_button.text="Salv." if compact else "Salvesta";close_button.text="✕" if compact else "Sulge"
- save_button.tooltip_text="Salvesta kujundus";close_button.tooltip_text="Sulge kujundaja"
+ save_button.text="Salv." if compact else "Save";close_button.text="✕" if compact else "Close"
+ save_button.tooltip_text="Save the design";close_button.tooltip_text="Close the designer"
  for key in resource_widgets:
   resource_widgets[key].icon.custom_minimum_size=Vector2(16,16) if compact else Vector2(22,22)
   resource_widgets[key].label.add_theme_font_size_override("font_size",11 if compact else 13)
@@ -926,23 +926,23 @@ func design_checklist(design: Dictionary) -> Array:
  var rows:Array=[];var items:Array=design.get("items",[]);var openings:Array=design.get("openings",[]);var rooms:Array=design.get("rooms",[])
  var has=func(type):return items.any(func(item):return item.get("type","")==type)
  if design.get("upperLevel",false):
-  return [["Teise korruse seinad",not rooms.is_empty()],["Ukseava",openings.any(func(o):return o.get("type","")=="door")],["Aken",openings.any(func(o):return o.get("type","")=="window")]]
+  return [["Second-floor walls",not rooms.is_empty()],["Doorway",openings.any(func(o):return o.get("type","")=="door")],["Window",openings.any(func(o):return o.get("type","")=="window")]]
  if not design.get("openSite",false):
   var structure:=not rooms.is_empty()
   for run in design.get("wallRuns",[]):
    if Geometry.shelter_shape(run):structure=true;break
-  rows.append(["Välisseinad suletud",structure]);rows.append(["Uks välisseinas",openings.any(func(o):return o.get("type","")=="door" and o.get("group","")=="outer")]);rows.append(["Katus olemas",structure])
+  rows.append(["Outer walls closed",structure]);rows.append(["Door in an outer wall",openings.any(func(o):return o.get("type","")=="door" and o.get("group","")=="outer")]);rows.append(["Roof in place",structure])
   var definition:Dictionary=Catalog.data.catalog.get(str(design.get("id","")),{})
   if definition.get("kind","")=="Homes":
    var house_age:=Period.age_of(str(design.get("id","")))
    if house_age<=3:
-    rows.append(["Tulekolle",has.call("fire") or has.call("norseHearth")])
+    rows.append(["Hearth",has.call("fire") or has.call("norseHearth")])
    elif house_age<6:
-    rows.append(["Ahi või kolle",has.call("hearthStove") or has.call("fire")])
+    rows.append(["Oven or hearth",has.call("hearthStove") or has.call("fire")])
    else:
-    rows.append(["Aken",openings.any(func(o):return o.get("type","")=="window")])
-   rows.append(["Magamiskoht",has.call("bed") or has.call("norseSleepingBench")])
-  else:rows.append(["Töövahendid (2+)",items.size()>=2])
+    rows.append(["Window",openings.any(func(o):return o.get("type","")=="window")])
+   rows.append(["Sleeping place",has.call("bed") or has.call("norseSleepingBench")])
+  else:rows.append(["Work equipment (2+)",items.size()>=2])
   var wide_count:=0;var supported:=true
   for room in rooms:
    var polygon:PackedVector2Array=Geometry.room_polygon(room);var low:=Vector2(INF,INF);var high:=Vector2(-INF,-INF)
@@ -952,20 +952,20 @@ func design_checklist(design: Dictionary) -> Array:
    for item in items:
     if item.get("type","") in ["post","column","pillar"] and Geometry.inside(Geometry.point(item.point),polygon):found=true;break
    if not found:supported=false
-  if wide_count>0:rows.append(["Katuse toed",supported])
-  rows.append(["Õu",design.get("yard")!=null])
+  if wide_count>0:rows.append(["Roof supports",supported])
+  rows.append(["Yard",design.get("yard")!=null])
  else:
   var id:=str(design.get("id","")).split("@")[0];var fences:Array=design.get("fences",[])
   var wall:=fences.any(func(f):return f.get("kind","") in ["palisadeLine","stoneLine","highStone","rampart"])
-  if id=="watchtower":rows.append(["Vahitorn",has.call("tower")]);rows.append(["Müür torni kõrval",wall])
+  if id=="watchtower":rows.append(["Watchtower",has.call("tower")]);rows.append(["Wall next to the tower",wall])
   elif id in ["palisade","woodgate","stonewall","reinforced_wall"]:
-   rows.append(["Palissaad või kivimüür",wall])
-   if id=="woodgate":rows.append(["Värav",fences.any(func(f):return f.get("kind","")=="gateLine")])
-   rows.append(["Vahitorn",has.call("tower")])
+   rows.append(["Palisade or stone wall",wall])
+   if id=="woodgate":rows.append(["Gate",fences.any(func(f):return f.get("kind","")=="gateLine")])
+   rows.append(["Watchtower",has.call("tower")])
   elif design.get("field") is Dictionary:
-   var edges={"ridge":"Muldvall","stones":"Kivirida","rail":"Lattaed","ditch":"Kraav"};var crops={"barley":"Oder","wheat":"Nisu","fallow":"Kesal","beans":"Põlduba","rye":"Rukis"}
-   rows.append(["Põllu ala",design.get("plot")!=null]);rows.append(["Serv: "+str(edges.get(str(design.field.get("edge","")),"—")),true]);rows.append(["Vili: "+str(crops.get(str(design.field.get("crop","")),"—")),true])
-  else:rows.append(["Ehitusala",design.get("plot")!=null]);rows.append(["Töövahendid",not items.is_empty()])
+   var edges={"ridge":"Earth bank","stones":"Stone row","rail":"Lath fence","ditch":"Ditch"};var crops={"barley":"Barley","wheat":"Wheat","fallow":"Fallow","beans":"Field allowed","rye":"Rye"}
+   rows.append(["Field area",design.get("plot")!=null]);rows.append(["Edge: "+str(edges.get(str(design.field.get("edge","")),"—")),true]);rows.append(["Crop: "+str(crops.get(str(design.field.get("crop","")),"—")),true])
+  else:rows.append(["Building area",design.get("plot")!=null]);rows.append(["Work equipment",not items.is_empty()])
  return rows
 
 func select_mode(id: String) -> void:
@@ -983,7 +983,7 @@ func select_tool(id: String) -> void:
  style_choices.clear();style_choices.visible=id in ["door","window","paintWall"]
  if id=="paintWall":
   canvas.wall_brush=str(canvas.current_plan().get("wallStyle",""))
-  style_choices.add_item("Seina vaikematerjal");style_choices.set_item_metadata(0,"")
+  style_choices.add_item("Default wall material");style_choices.set_item_metadata(0,"")
   for finish in Period.wall_choices(era):
    add_wall_choice(style_choices,str(finish))
    if finish==canvas.wall_brush:style_choices.select(style_choices.item_count-1)
@@ -1023,14 +1023,14 @@ func sync_floor_controls() -> void:
  if is_instance_valid(map_overlay):call_deferred("update_stage_layout")
 
 func select_floor(index: int) -> void:
- if preview.walking:preview.stop_walking();walk_button.text="Kõnni"
+ if preview.walking:preview.stop_walking();walk_button.text="Walk"
  canvas.select_floor(index)
  sync_floor_controls()
  preview.set_active_floor(canvas.active_floor)
  mini_plan.show_design(canvas.current_plan())
  update_measurements(canvas.current_plan())
  sync_options_from_plan()
- status.text="Esimene korrus." if index==0 else "Teine korrus." if canvas.active_floor==1 else "Lisa esmalt teine korrus."
+ status.text="First floor." if index==0 else "Second floor." if canvas.active_floor==1 else "Add a second floor first."
 
 func toggle_roof() -> void:
  preview.set_roof_visible(not preview.roof_visible);refresh_web_view();update_roof_overlay()
@@ -1040,21 +1040,21 @@ func update_roof_overlay() -> void:
  roof_overlay.visible=preview.visible and not preview.walking and preview.roof_visible and not canvas.design.get("rooms",[]).is_empty()
 
 func toggle_preview() -> void:
- if preview.walking:preview.stop_walking();walk_button.text="Kõnni"
+ if preview.walking:preview.stop_walking();walk_button.text="Walk"
  preview.visible=not preview.visible;canvas.visible=not preview.visible;status.visible=not preview.visible
  refresh_web_view();sync_floor_controls()
  dock_panel.visible=not preview.visible
  update_roof_overlay()
- mini_preview.visible=not preview.visible;mini_plan.visible=preview.visible;mini_title_label.text="Plaan" if preview.visible else "3D eelvaade"
+ mini_preview.visible=not preview.visible;mini_plan.visible=preview.visible;mini_title_label.text="Plan" if preview.visible else "3D preview"
  if preview.visible:preview.show_design(canvas.design)
 
 func toggle_walk() -> void:
  if preview.walking:
-  preview.stop_walking();walk_button.text="Kõnni";status.text="3D-vaade.";refresh_web_view()
+  preview.stop_walking();walk_button.text="Walk";status.text="3D view.";refresh_web_view()
   return
  if not preview.visible:
-  preview.visible=true;canvas.visible=false;status.visible=false;dock_panel.visible=false;roof_overlay.visible=false;mini_preview.visible=false;mini_plan.visible=true;mini_title_label.text="Plaan";preview.show_design(canvas.design)
- if preview.start_walking(canvas.active_floor,canvas.current_plan()):walk_button.text="Lõpeta kõndimine";status.text="WASD liigub, Shift jookseb, hiirega lohistades vaatad ringi.";refresh_web_view()
+  preview.visible=true;canvas.visible=false;status.visible=false;dock_panel.visible=false;roof_overlay.visible=false;mini_preview.visible=false;mini_plan.visible=true;mini_title_label.text="Plan";preview.show_design(canvas.design)
+ if preview.start_walking(canvas.active_floor,canvas.current_plan()):walk_button.text="Stop walking";status.text="WASD moves, Shift runs, drag with the mouse to look around.";refresh_web_view()
 
 func _input(event: InputEvent) -> void:
  if not is_visible_in_tree() or preview==null or not preview.walking:return
@@ -1067,7 +1067,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
  if event.keycode==KEY_ESCAPE:
   if preview.walking:toggle_walk()
   elif canvas.drag or canvas.panning or canvas.moving_item>=0:
-   canvas.drag=false;canvas.panning=false;canvas.moving_item=-1;canvas.queue_redraw();status.text="Toiming katkestatud."
+   canvas.drag=false;canvas.panning=false;canvas.moving_item=-1;canvas.queue_redraw();status.text="Action cancelled."
   else:cancelled.emit();queue_free()
  elif event.ctrl_pressed and event.keycode==KEY_Z:
   restore_history(event.shift_pressed)
@@ -1088,7 +1088,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func restore_history(redo: bool) -> void:
  if (canvas.future if redo else canvas.history).is_empty():return
- if preview.walking:preview.stop_walking();walk_button.text="Kõnni"
+ if preview.walking:preview.stop_walking();walk_button.text="Walk"
  canvas.drag=false;canvas.panning=false;canvas.moving_item=-1
  if redo:canvas.redo()
  else:canvas.undo()
@@ -1128,7 +1128,7 @@ func sync_options_from_plan() -> void:
  height_choices.set_value_no_signal(float(plan.get("roofHeight",75)))
  wall_height_choices.set_value_no_signal(float(plan.get("wallScale",100)))
  preview_roof_height.set_value_no_signal(float(plan.get("roofHeight",75)));preview_wall_height.set_value_no_signal(float(plan.get("wallScale",100)))
- preview_roof_label.text="Katuse kõrgus   %d%%" % int(plan.get("roofHeight",75));preview_wall_label.text="Seina kõrgus   %d%%" % int(plan.get("wallScale",100))
+ preview_roof_label.text="Roof height   %d%%" % int(plan.get("roofHeight",75));preview_wall_label.text="Wall height   %d%%" % int(plan.get("wallScale",100))
  var field:Variant=plan.get("field");update_option_visibility()
  if field is Dictionary:
   for entry in [[field_edge_choices,"edge"],[field_crop_choices,"crop"]]:

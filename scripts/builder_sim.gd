@@ -166,22 +166,22 @@ static func tick_worker(state: Dictionary,city: Dictionary,worker: Dictionary,jo
 				worker.status=TranslationServer.translate("Materials in transit")
 				return false
 			var depot: Variant=usable_depot(city,worker,job,nav)
-			if depot==null:worker.status="Puudub ligipääsetav ladu";return false
-			worker.status="Läheb materjalilattu"
+			if depot==null:worker.status="No reachable store";return false
+			worker.status="Going to the material store"
 			var loading:Variant=nav.loading_bay(depot,worker)
 			if loading!=null and nav.move(worker,loading,dt,3.0,true):
 				load_cart(worker,job_key,available)
 			return false
-		worker.status="Viib materjali ehitusplatsile"
+		worker.status="Taking material to the building site"
 		if nav.move(worker,Nav.door(job),dt,3.0,true):
 			record_masonry_work(city,job,owner,float(state.get("time",0)))
 			job.materialsRemaining=maxf(0,float(job.materialsRemaining)-float(worker.materialLoad))
 			worker.materialLoad=0.0;worker.carried=0.0
-			worker.status="Toob järgmist koormat" if job.materialsRemaining>0 else "Materjalid kohal, alustab ehitust"
+			worker.status="Fetching the next load" if job.materialsRemaining>0 else "Materials on site, starting construction"
 		return false
-	worker.materialLoad=0.0;worker.carried=0.0;worker.status="Läheb ehitusplatsile"
+	worker.materialLoad=0.0;worker.carried=0.0;worker.status="Going to the building site"
 	if not nav.move(worker,work_spot(job,worker,nav),dt,3.0,true):return false
-	worker.status="Ehitab";worker.working=true;worker.action="build";worker.builderArrived=true
+	worker.status="Building";worker.working=true;worker.action="build";worker.builderArrived=true
 	# ehitaja vaatab ehitatava hoone poole, mitte sinna, kust ta tuli
 	worker.heading=atan2(float(job.x)-float(worker.x),float(job.z)-float(worker.z));worker.buildSite={"x":float(job.x),"z":float(job.z)}
 	var age: int=clampi(int(state.ages[city.team]),0,6);var strength: float=[1.0,1.2,1.4,1.7,1.95,2.25,2.6][age]
@@ -195,7 +195,7 @@ static func tick_worker(state: Dictionary,city: Dictionary,worker: Dictionary,jo
 		Operations.finish_wall_upgrade(owner);city.world.revision=int(city.world.get("revision",0))+1;return true
 	var definition: Dictionary=Econ.DATA.data.buildings[job.type]
 	if job.progress+0.00000001<float(job.get("buildTimeV1757",definition.time))*Econ.tempo_factor(state):return false
-	job.ready=true;job.status="Valmis";city.economy.realms[city.team].log.append({"time":floori(city.economy.time),"text":"Valmis: "+definition.name})
+	job.ready=true;job.status="Finished";city.economy.realms[city.team].log.append({"time":floori(city.economy.time),"text":"Finished: "+definition.name})
 	return true
 
 ## Iga ehitaja oma koht ehitusplatsi ümber (ees keskel, eesnurgad, küljed, taga), et nad ei seisaks

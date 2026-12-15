@@ -100,11 +100,11 @@ func _ready() -> void:
 	menu_pages.add_child(page_layout)
 	var page_header:=HBoxContainer.new()
 	page_layout.add_child(page_header)
-	heading=add_label(page_header,"Peamenüü",24,Color("f4dfae"))
+	heading=add_label(page_header,"Main menu",24,Color("f4dfae"))
 	heading.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	heading.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	if hud.ui_bold!=null:heading.add_theme_font_override("font",hud.ui_bold)
-	back_button=add_button(page_header,"Tagasi",show_home)
+	back_button=add_button(page_header,"Back",show_home)
 	back_button.size_flags_vertical=Control.SIZE_SHRINK_CENTER
 	ActionArt.decorate(back_button,"medallions/return",26)
 	var divider:=HSeparator.new();page_layout.add_child(divider)
@@ -129,53 +129,53 @@ func _ready() -> void:
 	menu_status=add_label(page_layout,"",12,Color("d9c49a"))
 	menu_status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	menu_status.hide()
-	create_world_button=add_button(page_layout,"Loo maailm",start_new,true)
+	create_world_button=add_button(page_layout,"Create world",start_new,true)
 	icon_for(create_world_button,"v306_play")
 	create_world_button.hide()
 	home=GridContainer.new();home.columns=1;home.add_theme_constant_override("h_separation",9);home.add_theme_constant_override("v_separation",7);content.add_child(home)
-	continue_button=tile("Jätka","v306_play",continue_game,true)
-	new_tile=tile("Uus mäng","v263_cmd_explore",func():show_page(world_body,"Uus mäng"))
+	continue_button=tile("Continue","v306_play",continue_game,true)
+	new_tile=tile("New game","v263_cmd_explore",func():show_page(world_body,"New game"))
 	uduoru_tile=tile(tr("Uduoru Pass · 25 min"),"v306_card_journal",host.start_uduoru,false,"tech/bridges")
-	tile("Salvestused","v306_card_journal",func():refresh_slots();show_page(saves_body,"Salvestused"))
-	tile("Seaded","v306_settings",func():show_page(options_body,"Seaded"))
-	title_tile=tile("Peamenüü","v263_bld_hall",func():open_menu(true))
+	tile("Saves","v306_card_journal",func():refresh_slots();show_page(saves_body,"Saves"))
+	tile("Settings","v306_settings",func():show_page(options_body,"Settings"))
+	title_tile=tile("Main menu","v263_bld_hall",func():open_menu(true))
 	quit_dialog=ConfirmationDialog.new()
-	quit_dialog.title="Välju mängust"
-	quit_dialog.dialog_text="Kas soovid mängu sulgeda?"
-	quit_dialog.ok_button_text="Välju"
-	quit_dialog.cancel_button_text="Tagasi"
+	quit_dialog.title="Quit game"
+	quit_dialog.dialog_text="Do you want to close the game?"
+	quit_dialog.ok_button_text="Exit"
+	quit_dialog.cancel_button_text="Back"
 	quit_dialog.confirmed.connect(func():get_tree().quit())
 	preload("res://scripts/ui_theme.gd").style_dialog(quit_dialog,"");add_child(quit_dialog)
-	exit_tile=tile("Välju mängust","v303_action_stop",func():quit_dialog.popup_centered())
+	exit_tile=tile("Quit game","v303_action_stop",func():quit_dialog.popup_centered())
 	world_body=VBoxContainer.new();world_body.add_theme_constant_override("separation",6);content.add_child(world_body);world_body.visible=false
-	add_label(world_body,"Maailma tüüp",13,Color("d9e4d8"))
+	add_label(world_body,"World type",13,Color("d9e4d8"))
 	world_type=OptionButton.new();world_type.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	world_type.fit_to_longest_item=false
 	world_type.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
-	for entry in [["Loogiline maailm: laamad ja kliima","tectonic"],["Juhuslikud 2–4 kontinenti","continents"],["Suur manner rannikutega","inland"]]:
+	for entry in [["Realistic world: plates and climate","tectonic"],["Random 2–4 continents","continents"],["Large continent with coasts","inland"]]:
 		var picture: String={"tectonic":"tech/modern_cartography","continents":"tech/ocean_sailing","inland":"tech/regional_roads"}[entry[1]]
 		ActionArt.add_choice(world_type,ActionArt.texture(picture),entry[0])
 		world_type.set_item_metadata(world_type.item_count-1,entry[1])
 	world_body.add_child(world_type)
-	size_choice=choice(world_body,"Kaardi suurus",["Väike · 132 × 99","Keskmine · 176 × 132","Suur · 220 × 165"],2)
-	add_label(world_body,"Maailma seeme",13,Color("d9e4d8"))
+	size_choice=choice(world_body,"Map size",["Small · 132 × 99","Medium · 176 × 132","Large · 220 × 165"],2)
+	add_label(world_body,"World seed",13,Color("d9e4d8"))
 	var seed_row:=HBoxContainer.new()
 	world_body.add_child(seed_row)
 	seed=LineEdit.new()
 	seed.max_length=40
 	seed.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	seed_row.add_child(seed)
-	add_button(seed_row,"Juhuslik",reroll_world_seed)
+	add_button(seed_row,"Random",reroll_world_seed)
 	add_map_preview()
-	opponents=choice(world_body,"Arvutivastaseid",["1","2","3","4","5"],2)
+	opponents=choice(world_body,"Computer opponents",["1","2","3","4","5"],2)
 	for team in 6:
 		var row:=HBoxContainer.new()
 		world_body.add_child(row)
 		banner_rows.append(row)
-		var label:=add_label(row,("Sina" if team==0 else "Vastane %d" % team)+" · "+Setup.NATIONS[team],13,Color("e8decb"))
+		var label:=add_label(row,("You" if team==0 else "Opponent %d" % team)+" · "+Setup.NATIONS[team],13,Color("e8decb"))
 		label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		var picker:=OptionButton.new()
-		var color_names:=["Türkiis","Punane","Lilla","Kuldne","Sinine","Roheline","Roosa","Elevandiluu"]
+		var color_names:=["Turquoise","Red","Purple","Gold","Blue","Green","Pink","Ivory"]
 		for i in Setup.PALETTE.size():
 			var swatch:=GradientTexture2D.new()
 			swatch.width=24;swatch.height=16
@@ -186,66 +186,66 @@ func _ready() -> void:
 		picker.item_selected.connect(change_banner.bind(team))
 	opponents.item_selected.connect(func(_index):refresh_banners())
 	refresh_banners()
-	add_label(world_body,"Raskus",13,Color("d9e4d8"))
+	add_label(world_body,"Difficulty",13,Color("d9e4d8"))
 	difficulty=OptionButton.new();difficulty.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	for entry in [["Lihtne","easy"],["Tavaline","normal"],["Raske","hard"]]:
+	for entry in [["Basic","easy"],["Normal","normal"],["Hard","hard"]]:
 		difficulty.add_item(entry[0]);difficulty.set_item_metadata(difficulty.item_count-1,entry[1])
 	difficulty.select(1);world_body.add_child(difficulty)
-	add_label(world_body,"Mängu tempo",13,Color("d9e4d8"))
+	add_label(world_body,"Game pace",13,Color("d9e4d8"))
 	tempo=OptionButton.new();tempo.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	for i in host.tempo_select.item_count:
 		tempo.add_item(host.tempo_select.get_item_text(i));tempo.set_item_metadata(i,host.tempo_select.get_item_metadata(i))
 	tempo.select(host.tempo_select.selected);world_body.add_child(tempo)
-	var note:=add_label(world_body,"Alustad asuniku ja kolme töölisega. Eelmisest salvestusest tehakse võimalusel varukoopia.",12,Color("adbfaf"));note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	var note:=add_label(world_body,"You start with a settler and three workers. If possible, the previous save is backed up.",12,Color("adbfaf"));note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	options_body=VBoxContainer.new();content.add_child(options_body);options_body.visible=false
-	add_graphics_option("volume","Helitugevus",[["Vaigistatud",0],["25%",25],["50%",50],["75%",75],["100%",100]])
-	add_label(options_body,"Kasutajaliidese suurus",13,Color("d9e4d8"))
+	add_graphics_option("volume","Volume",[["Muted",0],["25%",25],["50%",50],["75%",75],["100%",100]])
+	add_label(options_body,"Interface size",13,Color("d9e4d8"))
 	scale_select=OptionButton.new();scale_select.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	for percent in [70,80,90,100,110,125,150]:
 		scale_select.add_item(str(percent)+"%");scale_select.set_item_metadata(scale_select.item_count-1,percent)
 		if absf(float(percent)/100.0-hud.user_ui_scale)<0.001:scale_select.select(scale_select.item_count-1)
 	scale_select.item_selected.connect(change_ui_scale);options_body.add_child(scale_select)
-	var compact:=CheckButton.new();compact.text="Kompaktne pildimenüü";compact.button_pressed=hud.compact_hud
-	compact.tooltip_text="Väiksem pildidokk jätab kaardile rohkem ruumi. Väljalülitamine taastab suured menüükaardid."
+	var compact:=CheckButton.new();compact.text="Compact picture menu";compact.button_pressed=hud.compact_hud
+	compact.tooltip_text="A smaller picture dock leaves more room for the map. Turning it off restores the large menu cards."
 	compact.toggled.connect(hud.set_compact_hud);options_body.add_child(compact)
-	add_graphics_option("display","Kuvarežiim",[["Aken","windowed"],["Täisekraan","fullscreen"],["Ääristeta täisekraan","borderless"]])
+	add_graphics_option("display","Display mode",[["Window","windowed"],["Fullscreen","fullscreen"],["Borderless fullscreen","borderless"]])
 	if RendererSettings.available():
 		add_renderer_options()
-	add_graphics_option("resolution","Resolutsiooniskaala",[["50%",50],["70%",70],["75%",75],["85%",85],["100%",100],["125%",125],["150%",150]])
-	add_graphics_option("antialias","Servade silumine",[["Väljas",0],["MSAA 2×",2],["MSAA 4×",4]])
-	add_graphics_option("fps","FPS piirang",[["30 FPS",30],["60 FPS",60],["120 FPS",120],["Piiramata",0]])
-	add_graphics_option("shadows","Varjud",[["Sees",true],["Väljas",false]])
-	add_graphics_option("names","Sõdurite nimed",[["Sees",true],["Väljas",false]])
-	add_graphics_option("daylight","Päevaaeg",[["24 h tsükkel","dynamic"],["Keskpäev","day"],["Õhtu","evening"],["Öö","night"]])
-	add_graphics_option("ambient","Üldvalguse heledus",[["Tumedam","low"],["Tavaline","normal"],["Heledam","bright"]])
-	add_graphics_option("performance","Jõudlusnäidik",[["Väljas",false],["Sees",true]])
+	add_graphics_option("resolution","Resolution scale",[["50%",50],["70%",70],["75%",75],["85%",85],["100%",100],["125%",125],["150%",150]])
+	add_graphics_option("antialias","Anti-aliasing",[["Off",0],["MSAA 2×",2],["MSAA 4×",4]])
+	add_graphics_option("fps","FPS limit",[["30 FPS",30],["60 FPS",60],["120 FPS",120],["Unlimited",0]])
+	add_graphics_option("shadows","Shadows",[["On",true],["Off",false]])
+	add_graphics_option("names","Soldier names",[["On",true],["Off",false]])
+	add_graphics_option("daylight","Time of day",[["24 h cycle","dynamic"],["Noon","day"],["Evening","evening"],["Night","night"]])
+	add_graphics_option("ambient","Ambient light brightness",[["Darker","low"],["Normal","normal"],["Brighter","bright"]])
+	add_graphics_option("performance","Performance overlay",[["Off",false],["On",true]])
 	if host.TerrainSurface.available():
-		add_graphics_option("terrain3d", "Maastiku renderdus", [["Tavaline", false], ["Terrain3D (katsetus)", true]])
-		graphics_controls.terrain3d.tooltip_text = "Terrain3D valmistab maastiku taustal ette ja kuvab selle valmimisel."
+		add_graphics_option("terrain3d", "Terrain rendering", [["Normal", false], ["Terrain3D (katsetus)", true]])
+		graphics_controls.terrain3d.tooltip_text = "Terrain3D prepares the terrain in the background and shows it when it is ready."
 	create_performance_overlay()
 	load_graphics_settings()
 	controls_body=VBoxContainer.new();options_body.add_child(controls_body)
-	add_label(controls_body,"Juhtimine",17,Color("e4c384"))
-	add_label(controls_body,"Tühik · paus     G · kaardivaade     F · keskenda",13,Color("d9e4d8"))
+	add_label(controls_body,"Controls",17,Color("e4c384"))
+	add_label(controls_body,"Space · pause     G · map view     F · focus",13,Color("d9e4d8"))
 	reveal_button=add_button(controls_body,"",toggle_reveal)
 	icon_for(reveal_button,"v263_cmd_map")
-	var controls:=add_button(controls_body,"Mängu juhtpaneel",open_controls)
+	var controls:=add_button(controls_body,"Game control panel",open_controls)
 	icon_for(controls,"v306_settings")
 	saves_body=VBoxContainer.new();content.add_child(saves_body);saves_body.visible=false
-	save_button=add_button(saves_body,"Salvesta mäng",save_game)
-	load_auto_button=add_button(saves_body,"Laadi automaatsalvestus",load_game)
+	save_button=add_button(saves_body,"Save game",save_game)
+	load_auto_button=add_button(saves_body,"Load autosave",load_game)
 	slots=VBoxContainer.new();saves_body.add_child(slots)
-	export_button=add_button(saves_body,"Ekspordi salvestus",func():export_dialog.popup_centered_ratio(0.8))
-	add_button(saves_body,"Impordi salvestus",func():import_dialog.popup_centered_ratio(0.8))
+	export_button=add_button(saves_body,"Export save",func():export_dialog.popup_centered_ratio(0.8))
+	add_button(saves_body,"Import save",func():import_dialog.popup_centered_ratio(0.8))
 	export_dialog=FileDialog.new();export_dialog.access=FileDialog.ACCESS_FILESYSTEM
-	export_dialog.file_mode=FileDialog.FILE_MODE_SAVE_FILE;export_dialog.add_filter("*.json ; JSON-fail")
+	export_dialog.file_mode=FileDialog.FILE_MODE_SAVE_FILE;export_dialog.add_filter("*.json ; JSON file")
 	export_dialog.current_file="Founders-of-History.json";export_dialog.file_selected.connect(export_game);add_child(export_dialog)
 	import_dialog=FileDialog.new();import_dialog.access=FileDialog.ACCESS_FILESYSTEM
-	import_dialog.file_mode=FileDialog.FILE_MODE_OPEN_FILE;import_dialog.add_filter("*.json ; JSON-fail")
+	import_dialog.file_mode=FileDialog.FILE_MODE_OPEN_FILE;import_dialog.add_filter("*.json ; JSON file")
 	import_dialog.file_selected.connect(import_game);add_child(import_dialog)
 	var updates: Node=get_node_or_null("/root/GameUpdates")
 	if updates!=null:
-		add_button(options_body,"Kontrolli uuendusi",updates.check)
+		add_button(options_body,"Check for updates",updates.check)
 		update_label=add_label(options_body,updates.status,12,Color("d9e4d8"));update_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 		updates.status_changed.connect(func(value):update_label.text=value)
 	var theme:=Theme.new();theme.default_font_size=16
@@ -292,12 +292,12 @@ func add_label(parent: Node,text: String,font_size: int,color: Color) -> Label:
 
 func add_button(parent: Node,text: String,action: Callable,primary:=false) -> Button:
 	var button:=Button.new();button.text=text;button.custom_minimum_size.y=45;button.pressed.connect(action);parent.add_child(button)
-	if text.begins_with("Salvesta") or text.begins_with("Ekspordi"):
+	if text.begins_with("Save") or text.begins_with("Export"):
 		ActionArt.decorate(button,"save",27)
-	elif text.begins_with("Laadi") or text.begins_with("Impordi"):
+	elif text.begins_with("Load") or text.begins_with("Import"):
 		ActionArt.decorate(button,"load",27)
-	elif text=="Juhuslik":ActionArt.decorate(button,"reroll",22)
-	elif text=="Tagasi":ActionArt.decorate(button,"back",20)
+	elif text=="Random":ActionArt.decorate(button,"reroll",22)
+	elif text=="Back":ActionArt.decorate(button,"back",20)
 	if primary:
 		var gold:=StyleBoxFlat.new();gold.bg_color=Color("d7b571");gold.border_color=Color("f7df9c");gold.set_border_width_all(1);gold.set_corner_radius_all(5)
 		gold.content_margin_left=15;gold.content_margin_right=15
@@ -397,7 +397,7 @@ func show_home() -> void:
 	controls_body.visible=not at_title
 	background_art.visible=at_title
 	continue_button.disabled=host.game.is_empty() and not host.has_autosave()
-	show_page(null,"Peamenüü" if at_title else "Mäng pausil")
+	show_page(null,"Main menu" if at_title else "Game paused")
 
 func open_menu(title_screen:=false) -> void:
 	if world_loading:return
@@ -408,7 +408,7 @@ func open_menu(title_screen:=false) -> void:
 		if world_type.get_item_metadata(i)==host.game.get("type","tectonic"):world_type.select(i);break
 	for i in difficulty.item_count:
 		if difficulty.get_item_metadata(i)==host.game.get("difficulty","normal"):difficulty.select(i);break
-	show_status(("Käik %d" % (floori(float(host.game.get("time",0))/60.0)+1)) if not at_title else "")
+	show_status(("Turn %d" % (floori(float(host.game.get("time",0))/60.0)+1)) if not at_title else "")
 	if at_title and get_tree().has_meta("renderer_notice"):
 		show_status(str(get_tree().get_meta("renderer_notice")))
 	update_reveal();hud.legacy_panel.visible=false;visible=true;host.menu_open=true
@@ -467,10 +467,10 @@ func toggle_reveal() -> void:
 	host.toggle_fog();update_reveal()
 
 func update_reveal() -> void:
-	reveal_button.text="Kogu kaart · "+("sees" if host.reveal_all else "väljas")
+	reveal_button.text="Whole map · "+("sees" if host.reveal_all else "off")
 
 func start_new() -> void:
-	if host.generation_thread!=null:show_status("Oota, kuni maailma laadimine lõpeb.");return
+	if host.generation_thread!=null:show_status("Wait until the world has finished loading.");return
 	host.seed_input.text=selected_seed_text()
 	host.tempo_select.select(tempo.selected)
 	host.pending_size=size_choice.selected
@@ -508,7 +508,7 @@ func add_map_preview() -> void:
 	map_preview_status=Label.new()
 	map_preview_status.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	map_preview_status.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
-	map_preview_status.text="Kaardi eelvaade valmib…"
+	map_preview_status.text="Preparing the map preview…"
 	map_preview_status.add_theme_color_override("font_color",Color("d9c49a"))
 	frame.add_child(map_preview_status)
 	map_preview_status.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -538,7 +538,7 @@ func update_map_preview() -> void:
 	if request!=preview_requested:
 		preview_requested=request
 		preview_due_at=Time.get_ticks_msec()+270
-		map_preview_status.text="Kaardi eelvaade valmib…"
+		map_preview_status.text="Preparing the map preview…"
 	var ready: bool=request==preview_completed and preview_texture!=null
 	map_preview.texture=preview_texture if ready else null
 	map_preview_status.visible=not ready
@@ -549,13 +549,13 @@ func update_map_preview() -> void:
 	if result!=OK:
 		preview_thread=null
 		preview_due_at=Time.get_ticks_msec()+2000
-		map_preview_status.text="Eelvaade polnud saadaval. Proovin uuesti."
+		map_preview_status.text="The preview was not available. Trying again."
 
 func _exit_tree() -> void:
 	if preview_thread!=null and preview_thread.is_started():preview_thread.wait_to_finish()
 
 func save_game() -> void:
-	show_status("Mäng salvestatud." if host.save_partial() else "Salvestamine ebaõnnestus.")
+	show_status("Game saved." if host.save_partial() else "Saving failed.")
 	refresh_slots()
 
 func load_game() -> void:
@@ -567,7 +567,7 @@ func change_ui_scale(index: int) -> void:
 func add_renderer_options() -> void:
 	var active := RendererSettings.active()
 	var driver_names := {RendererSettings.VULKAN:"Vulkan", RendererSettings.OPENGL:"OpenGL", "d3d12":"Direct3D 12"}
-	add_label(options_body,"Renderdusrežiim · praegu " + str(driver_names.get(active,active)),13,Color("d9e4d8"))
+	add_label(options_body,"Rendering mode · currently " + str(driver_names.get(active,active)),13,Color("d9e4d8"))
 	renderer_select=OptionButton.new()
 	renderer_select.tooltip_text=RenderingServer.get_video_adapter_name()
 	renderer_select.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -577,7 +577,7 @@ func add_renderer_options() -> void:
 	renderer_select.set_item_metadata(1,RendererSettings.VULKAN)
 	renderer_select.select(1 if active == RendererSettings.VULKAN else 0)
 	options_body.add_child(renderer_select)
-	renderer_apply=add_button(options_body,"Rakenda ja taaskäivita",apply_renderer)
+	renderer_apply=add_button(options_body,"Apply and restart",apply_renderer)
 	renderer_apply.visible=renderer_select.get_selected_metadata()!=active
 	renderer_select.item_selected.connect(func(index):
 		renderer_apply.visible=renderer_select.get_item_metadata(index)!=active)
@@ -585,14 +585,14 @@ func add_renderer_options() -> void:
 
 func apply_renderer() -> void:
 	if host.generation_thread!=null or host.battle_view!=null:
-		show_status("Lõpeta laadimine või lahing enne renderdusrežiimi vahetamist.")
+		show_status("Finish loading or the battle before changing the rendering mode.")
 		return
 	if resumed_world and not host.save_partial():
-		show_status("Mängu ei saanud enne taaskäivitust salvestada.")
+		show_status("The game could not be saved before the restart.")
 		return
 	var desired: String=renderer_select.get_selected_metadata()
 	if RendererSettings.restart(get_tree(),desired)!=OK:
-		show_status("Renderdusrežiimi seadistust ei saanud salvestada.")
+		show_status("The rendering mode setting could not be saved.")
 
 func add_graphics_option(key: String,label_text: String,choices: Array) -> void:
 	add_label(options_body,label_text,13,Color("d9e4d8"))
@@ -668,8 +668,8 @@ func refresh_slots() -> void:
 		else:
 			caption+=tr("Invalid save") if FileAccess.file_exists(path) or FileAccess.file_exists(path+".bak") else tr("Empty slot")
 		var label:=add_label(row,caption,13,Color("dde6dc"));label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-		var write:=add_button(row,"Salvesta",save_slot.bind(index))
-		var read:=add_button(row,"Laadi",load_slot.bind(index))
+		var write:=add_button(row,"Save",save_slot.bind(index))
+		var read:=add_button(row,"Load",load_slot.bind(index))
 		# Disabled artwork has smaller margins. Keep the columns aligned.
 		for button:Button in [write,read]:
 			button.custom_minimum_size.x=button.get_combined_minimum_size().x
@@ -677,20 +677,20 @@ func refresh_slots() -> void:
 		read.disabled=not valid
 
 func save_slot(index: int) -> void:
-	if host.save_partial(false,slot_path(index)):show_status("Salvestatud kohta %d." % index)
-	else:show_status("Salvestamine ebaõnnestus.")
+	if host.save_partial(false,slot_path(index)):show_status("Saved to slot %d." % index)
+	else:show_status("Saving failed.")
 	refresh_slots()
 
 func load_slot(index: int) -> void:
 	host.load_partial(slot_path(index))
 
 func export_game(path: String) -> void:
-	show_status("Salvestus eksporditud." if host.save_partial(false,path) else "Eksport ebaõnnestus.")
+	show_status("Save exported." if host.save_partial(false,path) else "Export failed.")
 
 func import_game(path: String) -> void:
 	var data: Variant=host.normalize_saved_game(host.read_partial_json(path))
 	if not host.valid_partial_save(data):
-		show_status("Salvestus ei sobi, kaasatud maailm puudub või lahing on pooleli.");return
+		show_status("The save is unsuitable, the bundled world is missing or a battle is in progress.");return
 	host.load_partial(path)
 
 func open_controls() -> void:

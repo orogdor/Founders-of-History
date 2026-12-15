@@ -7,6 +7,8 @@ const Access=preload("res://scripts/market_access.gd")
 const Art=preload("res://scripts/ui_action_art.gd")
 const TABS:={"needs":["grain","Households"],"orders":["parcel","Supplies"],"tax":["coins","Taxes"],"routes":["map","Routes"],"lines":["tools","Processing"],"safety":["castle","Reserves"]}
 const HEADINGS:={"food":"Staples","fabric":"Clothing materials","luxury":"Luxury foods"}
+const NEED_STATUS:={"food":"Needs %d more staple foods for high satisfaction.","fabric":"Needs %d more clothing materials for high satisfaction.","luxury":"Needs %d more luxury foods for high satisfaction."}
+const HOME_RAW:=["flax","raw_wool","raw_hide"]
 const TAX_LABELS:={"independent":"Independent merchants","visitor":"Visiting merchants","resident":"Local sales","household":"Households"}
 
 var host:Node
@@ -112,6 +114,11 @@ func show_needs()->void:
 		var text:="%s   %d / %d    %s"%[tr(HEADINGS[group]),goods.size(),need[group],"−" if expanded==group else "+"]
 		var button:=action(body,{"food":"grain","fabric":"parcel","luxury":"coins"}[group],text,expand.bind(group),expanded==group)
 		button.alignment=HORIZONTAL_ALIGNMENT_LEFT
+		var short:=int(need[group])-goods.size()
+		if short>0:
+			note(tr(NEED_STATUS[group])%short,true)
+			if group=="fabric" and not city.get("homeCraftOrders",false) and HOME_RAW.any(func(raw):return float(realm.resources.get(raw,0))>=4.):
+				note(tr("Turn on “Commission household crafts” under Processing to turn stored flax, wool or hides into clothing materials."),true)
 		if expanded!=group:continue
 		if not goods.is_empty():note(tr("Delivered · %s")%", ".join(goods.map(caption)),true)
 		var options:=flow()
@@ -368,7 +375,7 @@ func show_routes()->void:
 				previous=stop
 		route.append(partner_name(cargo.to))
 		var status:=tr("In transit") if transit else str(cargo.get("status",""))
-		if status.begins_with("Puhkepeatus"):status=tr("Resting")
+		if status.begins_with("Rest stop"):status=tr("Resting")
 		note("%s · %s · %s"%[" → ".join(route),", ".join(contents),status],true)
 	var labels:={"public":tr("Treasury"),"family":tr("Families"),"merchant":tr("Merchant house"),"independent":tr("Independent merchant")}
 	if city.has("tradeTotals"):

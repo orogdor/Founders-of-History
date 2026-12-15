@@ -306,10 +306,10 @@ static func rest_city(state: Dictionary,cargo: Dictionary) -> Dictionary:
 
 static func begin_rest(state: Dictionary,cargo: Dictionary,city: Dictionary) -> void:
 	var duration:=CAMP_TIME
-	cargo.status="Puhkab ankrus" if cargo.mode=="sea" else "Puhkab teelaagris"
+	cargo.status="Resting at anchor" if cargo.mode=="sea" else "Resting in a roadside camp"
 	if not city.is_empty() and lodging(city):
 		duration=INN_REST
-		cargo.status="Puhkepeatus · "+str(city.get("name","linn"))
+		cargo.status="Rest stop · "+str(city.get("name","linn"))
 		pay_visit(state,cargo,city,true)
 	cargo.restLeft=duration
 	cargo.shiftSteps=0
@@ -359,7 +359,7 @@ static func family_shipment(state:Dictionary,to:Dictionary,towns:Array,path:Call
 			if float(wallet.get("gold",0))<value+freight+purse+4.:continue
 			wallet.gold-=value+freight+purse;wallet.materialInTransit=true
 			pile[good]-=quantity;pile.gold=float(pile.get("gold",0))+value+freight
-			var cargo:Dictionary={"id":state.nextShipment,"merchantV87":true,"privateFamily":family,"homeCity":to.id,"team":to.team,"from":src.id,"to":to.id,"c":src.c,"r":src.r,"goods":{good:quantity},"purse":purse,"fees":[],"mode":route[0].mode,"leg":0,"legs":route,"path":route[0].path.duplicate(true),"rangeLeft":SEA_RANGE if route[0].mode=="sea" else ROAD_RANGE,"startedAt":state.time,"travelClock":0.,"shiftSteps":0,"status":"Pere materjalitellimus"}
+			var cargo:Dictionary={"id":state.nextShipment,"merchantV87":true,"privateFamily":family,"homeCity":to.id,"team":to.team,"from":src.id,"to":to.id,"c":src.c,"r":src.r,"goods":{good:quantity},"purse":purse,"fees":[],"mode":route[0].mode,"leg":0,"legs":route,"path":route[0].path.duplicate(true),"rangeLeft":SEA_RANGE if route[0].mode=="sea" else ROAD_RANGE,"startedAt":state.time,"travelClock":0.,"shiftSteps":0,"status":"The family's material order"}
 			Taxes.sale(state,cargo.id,src,to,good,quantity,value/quantity,"public","family",freight)
 			pay_visit(state,cargo,src)
 			state.nextShipment+=1;state.shipments.append(cargo)
@@ -472,7 +472,7 @@ static func plan(state: Dictionary,find_path: Callable,cells: Array=[],distances
 				var outstanding:=float(once.get("quantity",0))-float(goods[once.key])
 				if outstanding>.0001:once.quantity=outstanding
 				else:destination.erase("preferredImport")
-			var cargo={"id":state.nextShipment,"merchantV87":true,"homeCity":destination.id,"team":destination.team,"from":from.id,"to":destination.id,"c":from.c,"r":from.r,"goods":goods,"unitPrices":prices,"purchaseGold":cost if from.team!=destination.team else 0.0,"legs":legs,"leg":0,"path":legs[0].path.duplicate(true),"mode":legs[0].mode,"rangeLeft":SEA_RANGE if legs[0].mode=="sea" else ROAD_RANGE,"startedAt":state.time,"travelClock":0,"fees":[],"status":"Teel"}
+			var cargo={"id":state.nextShipment,"merchantV87":true,"homeCity":destination.id,"team":destination.team,"from":from.id,"to":destination.id,"c":from.c,"r":from.r,"goods":goods,"unitPrices":prices,"purchaseGold":cost if from.team!=destination.team else 0.0,"legs":legs,"leg":0,"path":legs[0].path.duplicate(true),"mode":legs[0].mode,"rangeLeft":SEA_RANGE if legs[0].mode=="sea" else ROAD_RANGE,"startedAt":state.time,"travelClock":0,"fees":[],"status":"On the way"}
 			var steps:=0
 			for leg: Dictionary in legs:steps+=leg.path.size()
 			cargo.purse=minf(floorf(Taxes.funds(destination)),2.0*(legs.size()-1+floori(float(steps)/ROAD_SHIFT))) if steps>=ROAD_SHIFT or legs.size()>1 else 0.0
@@ -491,7 +491,7 @@ static func advance(state: Dictionary,cargo: Dictionary,dt: float,can_traverse: 
 			if candidate.id==leg.stop.cityId:city=candidate;break
 	if city.is_empty() and cargo.has("exchangeCity") and not leg.is_empty():city=Exchange.endpoint(state,int(leg.stop.cityId),int(cargo.team))
 	if leg.is_empty() or city.is_empty() or not Diplomacy.merchant_access(state,int(cargo.team),city) or city.get("tradeDisabled",false) or Diplomacy.at_war(state,int(cargo.team),int(city.team)):
-		cargo.status="Ootab: peatumisluba puudub";cargo.blocked=true;return
+		cargo.status="Waiting: no permission to stop";cargo.blocked=true;return
 	cargo.blocked=false
 	var remaining:=maxf(0.0,dt)
 	var limit:=SEA_SHIFT if cargo.mode=="sea" else ROAD_SHIFT
@@ -503,7 +503,7 @@ static func advance(state: Dictionary,cargo: Dictionary,dt: float,can_traverse: 
 			var used:=minf(rest,remaining)
 			cargo.restLeft=rest-used;remaining-=used
 			if cargo.restLeft>0 or remaining<=0:return
-		cargo.status="Teel"
+		cargo.status="On the way"
 		if cargo.path.is_empty():return
 		if int(cargo.shiftSteps)>=limit:
 			begin_rest(state,cargo,rest_city(state,cargo));continue
@@ -523,7 +523,7 @@ static func advance(state: Dictionary,cargo: Dictionary,dt: float,can_traverse: 
 				valid=(cell.land and int(next.c)==int(leg.stop.c) and int(next.r)==int(leg.stop.r)) or Naval.sea_allowed(cells,distances,state.research[int(cargo.team)].known,at)
 		else:valid=bool(can_traverse.call(cargo.team,next))
 		if not valid or int(cargo.rangeLeft)<=0:
-			cargo.blocked=true;cargo.status="Ootab: teekond suletud";return
+			cargo.blocked=true;cargo.status="Waiting: the route is closed";return
 		cargo.travelClock=float(cargo.travelClock)-length
 		# A transfer from a district pier to its own town is still one visit.
 		if int(cargo.get("lastDutyCity",-1))>=0 and int(leg.stop.cityId)!=int(cargo.lastDutyCity):
@@ -582,7 +582,7 @@ static func receive(state: Dictionary,cargo: Dictionary) -> void:
 	if cargo.has("exchangeCity"):
 		Exchange.arrive(WorldMerchants,state,cargo,city)
 		return
-	if int(city.team)!=int(cargo.team):cargo.status="Ootab: sihtlinna omanik muutus";return
+	if int(city.team)!=int(cargo.team):cargo.status="Waiting: the destination town changed owner";return
 	if not cargo.get("visitPaid",false):pay_visit(state,cargo,city);cargo.visitPaid=true
 	if cargo.has("privateFamily"):
 		var wallet:Dictionary=city.get("familyAccounts",{}).get(str(cargo.privateFamily),{})
@@ -609,7 +609,7 @@ static func receive(state: Dictionary,cargo: Dictionary) -> void:
 	if unloading and allowance<=.00001 and not cargo.goods.is_empty():return
 	if unloading:Ports.release(cargo,dock)
 	if cargo.goods.is_empty():state.shipments.erase(cargo)
-	else:cargo.status="Ootab vaba laoruumi"
+	else:cargo.status="Waiting for free storage"
 
 # Includes public markets that have no resident merchant family.
 static func review_trade(state:Dictionary,city:Dictionary,sites:Array)->void:
@@ -648,14 +648,14 @@ static func tick(state: Dictionary,dt: float,find_path: Callable,can_traverse: C
 					var detour:Variant=merchant_route(state,here,destination,int(cargo.team),find_path,cells,distances,"independent" if cargo.has("traderId") else "visitor")
 					if detour!=null and not detour.is_empty():
 						if going_home:
-							cargo.to=destination.id;cargo.returning=true;cargo.status="Pöördub koju"
+							cargo.to=destination.id;cargo.returning=true;cargo.status="Heading home"
 						cargo.legs=detour;cargo.leg=0;cargo.mode=detour[0].mode;cargo.path=detour[0].path.duplicate(true);cargo.travelClock=0.
 						if int(cargo.rangeLeft)<detour[0].path.size():
 							begin_rest(state,cargo,rest_city(state,cargo))
 							cargo.rangeLeft=ROAD_RANGE
 						if not cargo.get("returning",false) and cargo.has("returnRoute"):
 							# The booked return itinerary still starts at the trading partner.
-							cargo.status="Leidis uue tee"
+							cargo.status="Found a new route"
 			advance(state,cargo,dt,can_traverse,cells,distances)
 	if before_receive.is_valid():before_receive.call()
 	state.merchantReceiveClock=float(state.get("merchantReceiveClock",0))+dt

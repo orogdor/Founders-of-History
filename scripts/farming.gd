@@ -16,12 +16,12 @@ static func field_contains(field: Dictionary,p: Dictionary,margin:=0.0) -> bool:
 	return absf(dx*c-dz*s)<size.width/2.0+margin and absf(dx*s+dz*c)<size.depth/2.0+margin
 
 static func profile(age: int,known: Array,powered:=false) -> Dictionary:
-	if age>=6 and "combustion" in known and powered:return {"id":"tractor","name":"Traktor ja kombain","speed":5.0,"areaPerWorker":768,"output":2.8}
-	if age>=5 and "mechanical_reaper" in known:return {"id":"reaper","name":"Hoburakendiga niiduk","speed":3.2,"areaPerWorker":384,"output":1.9}
-	if age>=3 and "heavy_plough" in known:return {"id":"heavy_plough","name":"Hoburakend ja hõlmader","speed":2.7,"areaPerWorker":224,"output":1.5}
-	if age>=2 and "iron_ploughshare" in known and "animal_husbandry" in known:return {"id":"iron_plough","name":"Härjarakend ja raudader","speed":2.3,"areaPerWorker":160,"output":1.25}
-	if age>=1 and "animal_husbandry" in known:return {"id":"ox_plough","name":"Härjarakend ja puuader","speed":2.0,"areaPerWorker":112,"output":1.0}
-	return {"id":"hand","name":"Kõblas ja käsikülv","speed":1.6,"areaPerWorker":64,"output":1.25}
+	if age>=6 and "combustion" in known and powered:return {"id":"tractor","name":"Tractor and combine","speed":5.0,"areaPerWorker":768,"output":2.8}
+	if age>=5 and "mechanical_reaper" in known:return {"id":"reaper","name":"Horse-drawn mower","speed":3.2,"areaPerWorker":384,"output":1.9}
+	if age>=3 and "heavy_plough" in known:return {"id":"heavy_plough","name":"Horse team and mouldboard plough","speed":2.7,"areaPerWorker":224,"output":1.5}
+	if age>=2 and "iron_ploughshare" in known and "animal_husbandry" in known:return {"id":"iron_plough","name":"Ox team and iron plough","speed":2.3,"areaPerWorker":160,"output":1.25}
+	if age>=1 and "animal_husbandry" in known:return {"id":"ox_plough","name":"Ox team and wooden plough","speed":2.0,"areaPerWorker":112,"output":1.0}
+	return {"id":"hand","name":"Hoe and hand sowing","speed":1.6,"areaPerWorker":64,"output":1.25}
 
 static func fields_for_farm(city: Dictionary,farm: Dictionary) -> Array:
 	var farms: Array=[]
@@ -39,15 +39,15 @@ static func fields_for_farm(city: Dictionary,farm: Dictionary) -> Array:
 
 static func validate(city: Dictionary,p: Dictionary,passable: Callable) -> String:
 	var size:=field_size(p);var width: float=size.width;var depth: float=size.depth
-	if not is_finite(float(p.x)) or not is_finite(float(p.z)) or not is_finite(width) or not is_finite(depth) or width<8 or depth<8 or width>64 or depth>64:return "Põllu küljed peavad olema 8–64 ühikut. Lohista väiksem ristkülik."
+	if not is_finite(float(p.x)) or not is_finite(float(p.z)) or not is_finite(width) or not is_finite(depth) or width<8 or depth<8 or width>64 or depth>64:return "The field's sides must be 8–64 units. Drag a smaller rectangle."
 	var angle: float=p.get("buildingRotationV228",0) if p.get("freeRotationV243",false) else 0.0
 	var c:=cos(angle);var s:=sin(angle);var rx:=absf(c)*width/2+absf(s)*depth/2;var rz:=absf(s)*width/2+absf(c)*depth/2
-	if absf(p.x)+rx>112.5-4 or absf(p.z)+rz>97.5-4:return "Põld peab mahtuma ühele detailkaardile."
+	if absf(p.x)+rx>112.5-4 or absf(p.z)+rz>97.5-4:return "The field must fit on one detail map."
 	var x: float=-width/2
 	while x<=width/2:
 		var z: float=-depth/2
 		while z<=depth/2:
-			if not passable.call(p.x+x*c+z*s,p.z-x*s+z*c):return "Kogu põld peab olema kuival ja ligipääsetaval maal."
+			if not passable.call(p.x+x*c+z*s,p.z-x*s+z*c):return "The whole field must be on dry, reachable land."
 			z+=2
 		x+=2
 	for b in city.economy.buildings:
@@ -55,9 +55,9 @@ static func validate(city: Dictionary,p: Dictionary,passable: Callable) -> Strin
 		var d: Dictionary=field_size(b) if b.type=="field" else ({"width":24,"depth":23} if b.type=="market" else {"width":12,"depth":12})
 		var ba: float=b.get("buildingRotationV228",0) if b.get("freeRotationV243",false) else 0.0
 		var bc:=absf(cos(ba));var bs:=absf(sin(ba));var brx: float=(d.width*bc+d.depth*bs)/2;var brz: float=(d.width*bs+d.depth*bc)/2
-		if absf(b.x-p.x)<rx+brx+1 and absf(b.z-p.z)<rz+brz+1:return "Põld kattub teise põllu või hoonega."
+		if absf(b.x-p.x)<rx+brx+1 and absf(b.z-p.z)<rz+brz+1:return "The field overlaps another field or building."
 	for resource in city.world.resources:
-		if resource.get("depositSite",false) and not resource.get("removed",false) and field_contains(p,resource,3):return "Maardla peale ei saa põldu rajada."
+		if resource.get("depositSite",false) and not resource.get("removed",false) and field_contains(p,resource,3):return "A field cannot be laid out on a deposit."
 	return ""
 
 func work(state: Dictionary,city: Dictionary,farm: Dictionary,dt: float,base: LocalNavigation) -> float:
@@ -66,7 +66,7 @@ func work(state: Dictionary,city: Dictionary,farm: Dictionary,dt: float,base: Lo
 	var index: int=city.economy.buildings.find(farm);var prefix:="farm:"+str(index)+":"
 	for id in world.workers:
 		if str(id).begins_with(prefix):world.workers[id].working=false;world.workers[id].moving=false;world.workers[id].visible=false
-	if fields.is_empty():farm.status="Ootab eraldi rajatud põldu samal ruudul";return 0.0
+	if fields.is_empty():farm.status="Waiting for a separate field on the same tile";return 0.0
 	var stock: Dictionary=city.economy.realms[city.team].resources
 	var known: Array=state.research[city.team].known;var age: int=state.ages[city.team]
 	var can_motor:=age>=6 and "combustion" in known and float(stock.get("fuel",0))>0
@@ -98,5 +98,5 @@ func work(state: Dictionary,city: Dictionary,farm: Dictionary,dt: float,base: Lo
 		worker.heading=atan2(point.x-worker.x,point.z-worker.z);worker.moving=distance>0.2
 	if powered and work_count>0:stock.fuel=maxf(0,float(stock.fuel)-dt*0.002)
 	var coverage:=minf(1,area/maxf(1,assigned*equipment.areaPerWorker))
-	farm.status=equipment.name+" · "+str(roundi(area))+" põlluühikut" if work_count>0 else "Põllutöölised liiguvad põllule"
+	farm.status=equipment.name+" · "+str(roundi(area))+" field units" if work_count>0 else "Field workers are heading to the field"
 	return dt*work_count/assigned*coverage*float(equipment.output)
