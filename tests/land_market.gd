@@ -5,6 +5,25 @@ func check(ok:bool,message:String)->void:
 	if not ok:
 		failures+=1
 		push_error(message)
+var sliced:bool="sliced" in OS.get_cmdline_user_args()
+var slices_observed:=0
+func run_review(scene:Node,city:Dictionary)->void:
+	if not sliced:
+		scene.review_land_offers(city)
+		return
+	var runtime:Dictionary=scene.ensure_city_runtime(city)
+	var before:Array=city.economy.buildings.duplicate()
+	scene.slice_live_planning=true
+	scene.review_land_offers(city)
+	if runtime.has("pendingLandReview"):
+		slices_observed+=1
+		check(city.economy.buildings==before,"Queuing a land review must not settle or charge it")
+	for _step in 30:
+		if not runtime.has("pendingLandReview"):break
+		scene.review_land_offers(city)
+	check(not runtime.has("pendingLandReview"),"Live land review should finish without resetting the normal timer")
+	scene.slice_live_planning=false
+
 func _initialize()->void:run.call_deferred()
 func run()->void:
 	# Godot headless defaults to a 64 by 64 window. Use a gameplay viewport for layout checks.
@@ -43,7 +62,7 @@ func run()->void:
 	city.landOffers=[legacy]
 	city.nextLandReview=0.
 	var before_review:=stock.duplicate()
-	scene.review_land_offers(city)
+	run_review(scene,city)
 	check(city.landOffers.is_empty() and city.economy.buildings.size()==existing and stock==before_review,"Ignore unclaimed municipal titles in old player saves")
 	var count:int=city.economy.buildings.size()
 	var initial:=stock.duplicate()
@@ -68,6 +87,13 @@ func run()->void:
 		info.hide()
 		check(city.landOffers.is_empty(),"A player can withdraw an offered home site")
 		check(not scene.settle_offer(city,city,context,family,{}).is_empty() and stock==initial,"A withdrawn lot cannot be settled by a stale request")
+		if sliced:
+			# A withdrawn offer might have been queued on the previous frame.
+			# The held dictionary is not authorization after removal.
+			var batch:Dictionary={"offers":[{"city":city,"lot":context}],"next":0}
+			var stale_before:=stock.duplicate()
+			check(scene.review_land_candidates(city,batch,true),"Stale deferred offer is discarded")
+			check(city.landOffers.is_empty() and stock==stale_before and city.economy.buildings.size()==count,"Deferred review cannot buy a withdrawn title")
 		# Retry other valid sites if the first legally designated lot has no street access.
 		for x in range(-48,49,8):
 			for z in range(-48,49,8):
@@ -79,7 +105,7 @@ func run()->void:
 				context=city.landOffers[0]
 				context.interest=1.
 				city.nextLandReview=0.
-				scene.review_land_offers(city)
+				run_review(scene,city)
 				if city.economy.buildings.size()>count:break
 			if city.economy.buildings.size()>count:break
 		check(city.economy.buildings.size()==count+1,"Family accepts a buildable parcel")
@@ -91,7 +117,7 @@ func run()->void:
 			var paid:=stock.duplicate()
 			for review in 5:
 				city.nextLandReview=0.
-				scene.review_land_offers(city)
+				run_review(scene,city)
 			check(stock==paid and city.landOffers.is_empty() and city.economy.buildings.size()==count+1,"One grant allows one construction charge and no further homes")
 			check(city.familyAccounts[family].gold<80. and stock.wood<initial.wood,"Family pays for real construction materials")
 	var book:Dictionary={}
@@ -246,7 +272,7 @@ func run()->void:
 				if city.get("landOffers",[]).is_empty():continue
 				city.landOffers[0].interest=1.
 				city.nextLandReview=0.
-				scene.review_land_offers(city)
+				run_review(scene,city)
 				if city.landOffers.is_empty():
 					var built:Dictionary=city.economy.buildings.back()
 					settled=(built.type==kind and built.tenure=="private" and built.ownerFamily==family)
@@ -282,4 +308,5 @@ func run()->void:
 	check(Market.historical_business(Styles.get_plan("saw"),"saw",0,workshop_cost,old_look,rich_family,trade_parcel)==
 		Market.business_plan(workshop_cost,old_look,rich_family,trade_parcel),"Stone Age workshop quotes retain their previous rules")
 	print("LAND_MARKET_FAILURES=",failures)
+	if sliced:check(slices_observed>0,"Test must exercise the live staged review")
 	quit(1 if failures else 0)

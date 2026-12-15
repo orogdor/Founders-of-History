@@ -3361,6 +3361,11 @@ func scheduled_cities(delta: float) -> Array:
 		if quota==0:break
 	return scheduled
 
+# Only the live simulation slices background planning. Player placement
+# previews and direct rule queries remain synchronous.
+const AI_PLOT_CANDIDATES_PER_SLICE:=4
+var slice_live_planning:=false
+
 func _process(delta: float) -> void:
 	DetailView.poll_nature_assets();DetailGroundMaterial.poll()
 	if game.has("uduoru") and not menu_open:Uduoru.show_scene(self)
@@ -3489,6 +3494,7 @@ func _process(delta: float) -> void:
 		game.lastAIResearchPlan=game.time
 		for team in range(1,game.ages.size()):manage_ai_settlers(team)
 	if not game.cities.is_empty():
+		slice_live_planning=true
 		for city in scheduled_cities(delta):
 			var city_delta:=minf(float(city.pendingSimulationSeconds),maxf(delta,BACKGROUND_ECONOMY_INTERVAL*2))
 			city.pendingSimulationSeconds-=city_delta
@@ -3648,6 +3654,7 @@ func _process(delta: float) -> void:
 			if build_event.has("completed") and active:
 				if detail_mode:detail_root.sync_buildings(city,DetailView.Period.campaign_age(game,int(city.team)))
 				update_status("Hoone valmis.")
+		slice_live_planning=false
 		ArmyRecovery.tick(game,delta)
 		if float(game.time)-float(game.get("lastAIResearchPlan",0))>=12.0:
 			game.lastAIResearchPlan=game.time
@@ -6370,17 +6377,20 @@ func step_plot_survey(city:Dictionary,runtime:Dictionary)->void:
 	var buildings:=DistrictContexts.all_buildings(city)
 	# Expensive site searches are spread over simulation frames. Recheck the
 	# current terrain, resources and buildings when each surveyed site comes up.
+	var tiles_checked:=0
 	while int(survey.index)<survey.sites.size():
+		if slice_live_planning and tiles_checked>=3:return
+		tiles_checked+=1
 		var site:Dictionary=survey.sites[int(survey.index)]
 		survey.index+=1
 		var cell:Vector2i=site.tile
 		var existing:Variant=DistrictContexts.existing(city,cell)
 		var candidate:Dictionary=existing if existing!=null else {"c":cell.x,"r":cell.y,"team":city.team,"economy":city.economy}
 		var error:=CityRules.urban_rule(game,candidate,city_cell_data(candidate),kind,is_coast(cell.x,cell.y),city_has_river(candidate),buildings)
-		if not error.is_empty():continue
-		if not is_same(candidate,city) and merchant_land_path(city,candidate,int(city.team))==null:continue
+		if not error.is_empty():survey.erase("placement");continue
+		if not is_same(candidate,city) and merchant_land_path(city,candidate,int(city.team))==null:survey.erase("placement");continue
 		var context:Variant=existing if existing!=null else district_context_at(city,cell,true)
-		if context==null:continue
+		if context==null:survey.erase("placement");continue
 		var expansion:bool=site.get("expand",false)
 		var was_expansion:bool=context.get("urbanExpansionV138",false)
 		if expansion:context.urbanExpansionV138=true
@@ -6389,7 +6399,19 @@ func step_plot_survey(city:Dictionary,runtime:Dictionary)->void:
 		var tile_key:=[cell,cursor_key]
 		if existing==null and bool(survey.offer):
 			local_runtime[cursor_key]=runtime.get("surveyOffsets",{}).get(tile_key,0)
-		if place_ai_building(context,local_runtime,kind,city,false,0,int(site.zone),site.get("inside",false),null,{},bool(survey.offer)):
+		# A provisional district still uses the original synchronous path:
+		# it must never become part of the world just because a survey yielded.
+		var placement:Variant=null
+		if slice_live_planning and existing!=null:
+			if not survey.has("placement"):survey.placement={}
+			placement=survey.placement
+		var placed_ok:=place_ai_building(context,local_runtime,kind,city,false,0,int(site.zone),site.get("inside",false),null,{},bool(survey.offer),placement)
+		if placement is Dictionary and placement.get("pending",false):
+			survey.index-=1
+			if expansion and not was_expansion:context.erase("urbanExpansionV138")
+			return
+		survey.erase("placement")
+		if placed_ok:
 			if survey.get("starter_core",false):
 				for index in range(context.economy.buildings.size()-1,-1,-1):
 					var placed:Dictionary=context.economy.buildings[index]
@@ -6496,7 +6518,7 @@ func urban_titles(parent:Dictionary,city:Dictionary,runtime:Dictionary,layout:Di
 	runtime.urbanTitleSurvey={"stamp":stamp,"titles":titles,"index":index}
 	return titles
 
-func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent: Dictionary={},preview_only:=false,max_candidates:=0,housing_zone:=-1,keep_inside:=false,fixed_plot:Variant=null,replacing:Dictionary={},offer_only:=false) -> bool:
+func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent: Dictionary={},preview_only:=false,max_candidates:=0,housing_zone:=-1,keep_inside:=false,fixed_plot:Variant=null,replacing:Dictionary={},offer_only:=false, search:Variant=null) -> bool:
 	if parent.is_empty():parent=city
 	var build_economy:=DistrictContexts.build_economy(parent,city)
 	var heights: Array=runtime.heights;var nav: LocalNavigation=runtime.nav;var team:=int(city.team);var positions: Array=[]
@@ -6527,15 +6549,29 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 			for i in parcel.size():parcel[i]+=offset
 			return CityLayout.contains_parcel(layout.inner,parcel)
 	var neighbors:=DistrictContexts.physical_buildings(parent,city)
-	var solids:Array[Dictionary]
-	if type not in FortProfile.TYPES and type not in ["field","bridge","dock","pasture"]:
-		solids=UrbanParcels.index(neighbors,age)
+	var solids:Array[Dictionary]=[]
+	var index_solids:=type not in FortProfile.TYPES and type not in ["field","bridge","dock","pasture"]
 	var coast_type: bool=type in ["fisher","harbor","dock"]
 	var sea_bounds := Rect2()
 	var shore_river: RefCounted
 	var title_by_point:Dictionary={}
 	var existing_streets:=TownStreets.worn_index(nav,float(game.time),13. if infill else 4.) if (infill or type in TownStreets.TRAIL_PROTECTED) and fixed_plot==null else {}
-	if fixed_plot is Vector2:positions=[fixed_plot]
+	var search_stamp:=[]
+	var resuming:=false
+	if search is Dictionary:
+		search.pending=false
+		search_stamp=[int(parent.id),int(city.c),int(city.r),type,housing_zone,keep_inside,age,inside,
+			int(game.get("terrainRevision",0)),int(game.get("crossingRevision",0)),int(nav.revision),
+			int(city.get("landRevision",0)),int(parent.get("propertyRevision",0)),layout.packedOutlines,
+			parent.get("marketReserve"),parent.get("foundingStreet")]
+		resuming=search.get("stamp")!=null and search.stamp==search_stamp
+	if resuming:
+		positions=search.positions
+		title_by_point=search.titles.duplicate()
+		if coast_type:
+			sea_bounds=ShorePlacement.sea_search_bounds(detail_visual_for(int(city.c),int(city.r)))
+			shore_river=river_navigation_for(int(city.c),int(city.r),heights)
+	elif fixed_plot is Vector2:positions=[fixed_plot]
 	elif early_frontage or (age>0 and (type=="house" or type in shops or type=="well" or civic_frontage)):
 		var surveyed_titles:=urban_titles(parent,city,runtime,layout)
 		if type=="house" and city.has("districtOf") and maxi(absi(int(city.c-parent.c)),absi(int(city.r-parent.r)))>1 and not offer_only:
@@ -6594,7 +6630,7 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 			return "mountain" if c>=0 and r>=0 and c<Grid.COLS and r<Grid.ROWS and grid[r*Grid.COLS+c].get("mountain",false) else ""
 		var options={"age":int(game.ages[team]),"nearCliff":near_cliff,"mountainAt":mountain_at,"feature":feature,"layout":layout,"keepInside":keep_inside,"infill":infill}
 		positions=HistoricUrban.plots(city,parent,type,int(game.seed)+int(parent.id)*31,int(game.ages[team])==0,existing_streets,options)
-	if offer_only and positions.size()>16:
+	if not resuming and offer_only and positions.size()>16:
 		var survey_key:="offerSurvey_%s_%d_%s"%[type,housing_zone,keep_inside]
 		var start:=int(runtime.get(survey_key,0))%positions.size()
 		var end:=mini(start+16,positions.size())
@@ -6618,8 +6654,14 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 	var checked:=0
 	var reserve:Variant=parent.get("marketReserve")
 	var starter_square:Dictionary=parent.get("starterSquareV1",{})
-	if fixed_plot==null and reserve is Dictionary and is_same(city,parent) and type=="market":positions.push_front(Vector2(reserve.x,reserve.z))
-	for target in positions:
+	if not resuming and fixed_plot==null and reserve is Dictionary and is_same(city,parent) and type=="market":positions.push_front(Vector2(reserve.x,reserve.z))
+	var start_at:=int(search.get("next",0)) if resuming else 0
+	var tested:=0
+	for candidate_index in range(start_at,positions.size()):
+		if search is Dictionary and (tested>=AI_PLOT_CANDIDATES_PER_SLICE or candidate_index-start_at>=32):
+			search.merge({"pending":true,"stamp":search_stamp.duplicate(true),"next":candidate_index,"positions":positions,"titles":title_by_point},true)
+			return false
+		var target:Vector2=positions[candidate_index]
 		if age==0 and is_same(city,parent) and not starter_square.is_empty() and type not in ["market","story_circle"] and absf(target.x-float(starter_square.x))<8.5 and absf(target.y-float(starter_square.z))<7.5:continue
 		if reserve is Dictionary and is_same(city,parent) and type!="market" and absf(target.x-reserve.x)<18. and absf(target.y-reserve.z)<17.:continue
 		if housing_zone>=0 and HistoricUrban.protected_housing_zone(parent,target+Vector2((int(city.c)-int(parent.c))*225.0,(int(city.r)-int(parent.r))*195.0))!=housing_zone:continue
@@ -6646,6 +6688,12 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 		if inside and not CityLayout.fits_inner(layout,global_building):continue
 		if inside and not civic_parcel_dry(runtime,{"type":type,"x":target.x,"z":target.y}):continue
 		if not CityLayout.placement_error(layout,global_building).is_empty():continue
+		tested+=1
+		# Do not instantiate exact shell bounds to reject an obviously
+		# impossible candidate; only build the index upon the first real fit.
+		if index_solids:
+			solids=UrbanParcels.index(neighbors,age)
+			index_solids=false
 		var house_choice: Dictionary={}
 		var site_cost: Dictionary={}
 		if type=="house":
@@ -8234,6 +8282,13 @@ func publish_offer(city: Dictionary) -> void:
 
 func review_land_offers(parent: Dictionary) -> void:
 	var housing:=preload("res://scripts/housing_rules.gd")
+	var runtime:Dictionary={}
+	if slice_live_planning:
+		runtime=city_runtimes.get(str(int(parent.id)),{})
+		var pending:Variant=runtime.get("pendingLandReview")
+		if pending is Dictionary:
+			if review_land_candidates(parent,pending,true):runtime.erase("pendingLandReview")
+			return
 	if float(game.time)<float(parent.get("nextLandReview",0)):return
 	housing.withdraw_disabled_auto_plots(parent)
 	var last:=float(parent.get("nextLandReview",game.time))-25.
@@ -8244,6 +8299,22 @@ func review_land_offers(parent: Dictionary) -> void:
 		cleared_runtime.nav.rebuild(parent.economy.buildings,parent.world.resources))
 	var defer_extra_homes:=ResidentialGrowth.defer_extra_homes(parent)
 	if not defer_extra_homes:ResidentialGrowth.offer(self,parent)
+	var offers:Array=[]
+	for city:Dictionary in DistrictContexts.contexts(parent):
+		for lot:Dictionary in city.get("landOffers",[]):
+			offers.append({"city":city,"lot":lot})
+	if offers.is_empty():return
+	var batch:Dictionary={"offers":offers,"next":0}
+	if slice_live_planning and not runtime.is_empty():
+		# A geometry survey can itself be costly. Never stack its first live
+		# purchase/fit on that same city tick; resume from the original order.
+		runtime.pendingLandReview=batch
+		return
+	review_land_candidates(parent,batch,false)
+
+func review_land_candidates(parent:Dictionary,batch:Dictionary,sliced:bool)->bool:
+	var housing:=preload("res://scripts/housing_rules.gd")
+	var defer_extra_homes:=ResidentialGrowth.defer_extra_homes(parent)
 	# Offer eligibility needs the ring shapes, not a census of buildings and suppliers.
 	var age:=int(game.ages[int(parent.team)])
 	var layout:Dictionary={}
@@ -8253,45 +8324,55 @@ func review_land_offers(parent: Dictionary) -> void:
 		if layout.inner.size()>=3:
 			var outline:Array=CityLayout.outline(parent.get("stoneDefensePlanV166",parent.get("defensePlanV139",{})))
 			core_first=HistoricUrban.growth_phase(parent,age,outline)=="core"
-	for city: Dictionary in DistrictContexts.contexts(parent):
-		for lot: Dictionary in city.get("landOffers",[]).duplicate():
-			if defer_extra_homes and lot.type=="house" and lot.get("plannedByCity",false):
-				lot.status=tr("Waiting for building supplies.")
-				continue
-			if ResidentialGrowth.defer_outer_offer(lot,city,parent,layout,core_first):
-				lot.status=tr("Waiting for the town centre to fill.")
-				continue
-			if not housing.may_settle_offer(parent,lot):
-				lot.status=tr("Private home construction is paused in this town.")
-				continue
-			var interest := LandMarket.interest(parent,lot.type)
-			lot.interest=minf(2.,float(lot.interest)+interest*(1.2 if lot.get("streetHome",false) else .4))
-			if interest<=0. or lot.interest<1.:
-				lot.status="Nõudlust napib" if interest<=0. else "Huvi %d%%"%roundi(100.*lot.interest)
-				continue
-			var cost := BuildFeedback.cost_for(lot.type)
-			var minimum_fee := FamilyBudget.price(LandMarket.business_plan(cost,parent.economy.realms[parent.team].resources,{},lot).cost)
-			if lot.get("streetHome",false):minimum_fee=FamilyBudget.quote(int(game.ages[parent.team]),0,parent.economy.realms[parent.team].resources,{},{},true).fee
-			var family := LandMarket.candidate(parent,lot.type,minimum_fee)
-			if family.is_empty():
-				lot.status="Pere kogub algkapitali"
-				continue
-			var error := settle_offer(parent,city,lot,family,cost)
-			if not error.is_empty():
-				lot.status=error
-				# A town may resurvey its own unsold parcel after repeated failures.
-				if lot.get("plannedByCity",false):
-					lot.failedReviews=int(lot.get("failedReviews",0))+1
-					if lot.failedReviews>=(1 if lot.get("streetHome",false) else 8):
-						if lot.get("streetHome",false):ResidentialGrowth.defer_plot(ensure_city_runtime(city),lot,game.time)
-						city.landOffers.erase(lot)
-						city.landRevision=int(city.get("landRevision",0))+1
-				continue
-			city.landOffers.erase(lot)
-			city.landRevision=int(city.get("landRevision",0))+1
-			parent.occupiedLots=int(parent.get("occupiedLots",0))+1
-			city.propertyRevision=int(city.get("propertyRevision",0))+1
-			return
+	var attempts:=0
+	var contexts:=DistrictContexts.contexts(parent)
+	while int(batch.next)<batch.offers.size():
+		if sliced and attempts>=1:return false
+		var record:Dictionary=batch.offers[int(batch.next)]
+		batch.next=int(batch.next)+1
+		var city:Dictionary=record.city
+		var lot:Dictionary=record.lot
+		if not contexts.any(func(ctx):return is_same(ctx,city)):continue
+		if not city.get("landOffers",[]).any(func(candidate):return is_same(candidate,lot)):continue
+		if defer_extra_homes and lot.type=="house" and lot.get("plannedByCity",false):
+			lot.status=tr("Waiting for building supplies.")
+			continue
+		if ResidentialGrowth.defer_outer_offer(lot,city,parent,layout,core_first):
+			lot.status=tr("Waiting for the town centre to fill.")
+			continue
+		if not housing.may_settle_offer(parent,lot):
+			lot.status=tr("Private home construction is paused in this town.")
+			continue
+		var interest := LandMarket.interest(parent,lot.type)
+		lot.interest=minf(2.,float(lot.interest)+interest*(1.2 if lot.get("streetHome",false) else .4))
+		if interest<=0. or lot.interest<1.:
+			lot.status="Nõudlust napib" if interest<=0. else "Huvi %d%%"%roundi(100.*lot.interest)
+			continue
+		var cost := BuildFeedback.cost_for(lot.type)
+		var minimum_fee := FamilyBudget.price(LandMarket.business_plan(cost,parent.economy.realms[parent.team].resources,{},lot).cost)
+		if lot.get("streetHome",false):minimum_fee=FamilyBudget.quote(int(game.ages[parent.team]),0,parent.economy.realms[parent.team].resources,{},{},true).fee
+		var family := LandMarket.candidate(parent,lot.type,minimum_fee)
+		if family.is_empty():
+			lot.status="Pere kogub algkapitali"
+			continue
+		attempts+=1
+		var error := settle_offer(parent,city,lot,family,cost)
+		if not error.is_empty():
+			lot.status=error
+			# A town may resurvey its own unsold parcel after repeated failures.
+			if lot.get("plannedByCity",false):
+				lot.failedReviews=int(lot.get("failedReviews",0))+1
+				if lot.failedReviews>=(1 if lot.get("streetHome",false) else 8):
+					if lot.get("streetHome",false):ResidentialGrowth.defer_plot(ensure_city_runtime(city),lot,game.time)
+					city.landOffers.erase(lot)
+					city.landRevision=int(city.get("landRevision",0))+1
+			continue
+		city.landOffers.erase(lot)
+		city.landRevision=int(city.get("landRevision",0))+1
+		parent.occupiedLots=int(parent.get("occupiedLots",0))+1
+		city.propertyRevision=int(city.get("propertyRevision",0))+1
+		return true
+	return true
 
 func settle_offer(parent: Dictionary,city: Dictionary,lot: Dictionary,family: String,cost: Dictionary) -> String:
 	var kind := str(lot.type)
