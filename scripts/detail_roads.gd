@@ -18,6 +18,15 @@ var stamp: String=""
 var traffic_routes: Dictionary={}
 var city_paving: Dictionary={}
 
+var rendered_center:=Vector2i.ZERO
+var recenter_frames:=0
+
+func recenter(at: Vector2i) -> void:
+	center=at
+	position=Vector3((rendered_center.x-at.x)*225.0,0,(rendered_center.y-at.y)*195.0)
+	stamp=""
+	recenter_frames=4
+
 func set_paving_exclusion(coverage: Dictionary) -> void:
 	if coverage.is_empty() and city_paving.is_empty():return
 	city_paving=coverage
@@ -25,6 +34,7 @@ func set_paving_exclusion(coverage: Dictionary) -> void:
 
 func _process(_delta: float) -> void:
 	if host==null:return
+	if recenter_frames>0:recenter_frames-=1;return
 	var building_stamp: Array=[]
 	for city in host.game.get("cities",[]):
 		if absi(int(city.c)-center.x)>1 or absi(int(city.r)-center.y)>1:continue
@@ -43,7 +53,11 @@ func _process(_delta: float) -> void:
 	stamp=next;rebuild()
 
 func rebuild() -> void:
-	for child in get_children():child.queue_free()
+	for child in get_children():
+		remove_child(child)
+		child.queue_free()
+	rendered_center=center
+	position=Vector3.ZERO
 	traffic_routes.clear()
 	var surfaces: Dictionary = {}
 	var road_segments: Dictionary = {}
@@ -214,6 +228,7 @@ func surface_for(surfaces: Dictionary, group: Vector3i) -> SurfaceTool:
 
 func traffic_pose(start: Dictionary,finish: Dictionary,at: Vector2) -> Dictionary:
 	var key:=Roads.road_key(start,finish)
+	at-=Vector2(position.x,position.z)
 	var forward:=Vector2((float(finish.c)-float(start.c))*225.0,(float(finish.r)-float(start.r))*195.0)
 	var nearest:=400.0
 	var result: Dictionary={}
@@ -228,7 +243,7 @@ func traffic_pose(start: Dictionary,finish: Dictionary,at: Vector2) -> Dictionar
 		if tangent.dot(forward)<0.0:
 			tangent=-tangent
 		nearest=distance
-		result={"point":point,"heading":atan2(tangent.x,tangent.y)}
+		result={"point":point+Vector2(position.x,position.z),"heading":atan2(tangent.x,tangent.y)}
 	return result
 
 func mark_lane(surface: SurfaceTool,a: Vector2,b: Vector2,from: float) -> int:

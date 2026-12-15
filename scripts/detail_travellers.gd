@@ -22,7 +22,19 @@ var refresh_clock:=0.0
 
 func setup(owner: Node,tile: Vector2i) -> void:
  host=owner;center=tile;factory=View.new();sync()
+var changing_center:=false
+
+func recenter(parent: Node,at: Vector2i) -> void:
+ var shift:=Vector3((center.x-at.x)*225.0,0,(center.y-at.y)*195.0)
+ changing_center=true
+ reparent(parent,false)
+ changing_center=false
+ for entry: Dictionary in entries.values():entry.root.position+=shift
+ center=at
+ refresh_clock=0.0
+
 func _exit_tree() -> void:
+ if changing_center:return
  if factory!=null:factory.free();factory=null
 
 static func travel_pose(entity: Dictionary,tile: Vector2i) -> Dictionary:

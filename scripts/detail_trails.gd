@@ -25,6 +25,7 @@ var last_frontage:=-1
 var paved_layout:=PackedInt32Array()
 var paved_surface: MeshInstance3D
 var paved_age:=-1
+var paved_coverage: Dictionary={}
 var village_nav: LocalNavigation
 var village_links: Array=[]
 var village_traffic_time:=0.0
@@ -266,6 +267,7 @@ func update_paving(spots: Array,segments: Array,age: int,variant: int,offset: Ve
 		paved_surface.queue_free()
 		paved_surface=null
 	var coverage:=Paving.coverage(spots,segments) if not layout.is_empty() else {}
+	paved_coverage=coverage
 	if not coverage.is_empty():
 		paved_surface=Paving.build(coverage,age,variant,offset,height_at)
 		add_child(paved_surface)

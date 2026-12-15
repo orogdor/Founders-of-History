@@ -3958,6 +3958,54 @@ static func prepare_geography(world_heights: PackedFloat32Array, seed_value: int
 	return cells
 
 
+# Only populated detail-to-detail transitions supply a previous view.
+# The same tile keeps its existing scene objects when it changes roles.
+var previous_detail_tile: Node3D
+
+func open_detail_tile_scene(at: Vector2i,world: Dictionary,context: String,empty_survey:=false,show_settler:=false) -> bool:
+	var index:=at.y*Grid.COLS+at.x
+	var next: Node3D
+	if is_instance_valid(previous_detail_tile):
+		var old: Node=previous_detail_tile.get_node_or_null("NeighborTiles")
+		if old!=null and old.surface_revision==DetailNeighbors.revision(self):
+			var shell: Node3D=old.tile_at(at)
+			if shell!=null:
+				var nature: Node3D=shell.get_node_or_null("Nature")
+				if nature!=null:
+					var known: String=nature.get_meta("detail_context","")
+					if known==context or (empty_survey and known=="landscape" and is_same(nature.world_data,world)):
+						next=nature
+				if next!=null:
+					next.reparent_for_tile(self);next.position=Vector3.ZERO
+					for child: Node in shell.get_children():child.reparent(next,false)
+					next.river_crossings=next.find_children("BridgeCrossing*","Node3D",true,false)
+					shell.hide();shell.queue_free()
+	detail_root=next if next!=null else DetailView.new()
+	detail_root.set_meta("detail_context",context)
+	if next==null:
+		add_child(detail_root)
+		detail_root.build(grid,at.x,at.y,terrain_color(index),visual_biome(index),int(game.seed),is_forest_core(index),world,float(heat[index]),float(moisture[index]),world_height_samples,world_river_graph)
+	else:
+		detail_root.world_data=world
+		detail_root.resources=world.resources
+		if show_settler:detail_root.ensure_detail_person()
+		elif not is_instance_valid(detail_root.person):
+			detail_root.person=Node3D.new()
+			detail_root.add_child(detail_root.person)
+		detail_root.set_tile_focus(true)
+	return next!=null
+
+func sync_detail_city_scene(city: Dictionary,reused: bool) -> void:
+	var age:=DetailView.Period.campaign_age(game,int(city.team))
+	var stamp:=visible_city_building_stamp(city)
+	if not reused or int(detail_root.get_meta("live_city_stamp",-1))!=stamp:
+		var hall: Dictionary=city.economy.buildings[0]
+		if not hall.get("virtual",false):detail_root.place_hall(hall.x,hall.z,age,float(hall.get("buildingRotationV228",0)),hall.get("houseDesignV354",{}))
+		detail_root.sync_buildings(city,age)
+		detail_root.set_meta("live_city_stamp",stamp)
+	if not reused or detail_root.city_lights==null:
+		detail_root.add_village_life(self,"city:"+str(city.id),int(city.team))
+
 func open_selected_tile() -> void:
 	if detail_mode or selected.x<0 or selected.y<0:return
 	var key:=str(selected.x)+":"+str(selected.y)
@@ -3969,9 +4017,7 @@ func open_selected_tile() -> void:
 			for option in city_select.item_count:
 				if int(city_select.get_item_metadata(option))==int(city.id):switch_city(option);toggle_detail();return
 	world_camera_target=camera_target;world_zoom=zoom
-	detail_root=Node3D.new();detail_root.set_script(DetailView);add_child(detail_root)
 	var index:=selected.y*Grid.COLS+selected.x
-	var forest_core: bool=is_forest_core(index)
 	if not game.has("tileWorlds"):game.tileWorlds={}
 	var tile_world: Dictionary={};var observed_city: Dictionary={};var observed_village: Dictionary={};var observed_ruin: Dictionary={}
 	detail_district={}
@@ -3999,23 +4045,23 @@ func open_selected_tile() -> void:
 	if observed_city.is_empty() and (not observed_village.is_empty() or not observed_ruin.is_empty()):
 		tile_world=tile_world.duplicate(true)
 		for building:Dictionary in Discoveries.village_layout(observed_village) if not observed_village.is_empty() else [{"type":"hall","x":0,"z":0,"navWidth":8,"navDepth":8}]:Builder.clear_footprint(tile_world,building)
-	detail_root.build(grid,selected.x,selected.y,terrain_color(index),visual_biome(index),int(game.seed),forest_core,tile_world,float(heat[index]),float(moisture[index]),world_height_samples,world_river_graph)
+	var empty_survey: bool=observed_city.has("districtOf") and observed_city.economy.buildings.size()==1 and observed_city.economy.buildings[0].get("virtual",false)
+	var reused:=open_detail_tile_scene(selected,tile_world,DetailNeighbors.context_key(observed_city,observed_village,observed_ruin),empty_survey)
 	attach_detail_neighbors(selected)
 	detail_root.person.visible=false
-	if observed_city.is_empty() and not observed_ruin.is_empty():detail_root.add_ruins(observed_ruin)
+	if not reused and observed_city.is_empty() and not observed_ruin.is_empty():detail_root.add_ruins(observed_ruin)
 	if not observed_city.is_empty():
-		var hall: Dictionary=observed_city.economy.buildings[0]
-		if not hall.get("virtual",false):detail_root.place_hall(hall.x,hall.z,DetailView.Period.campaign_age(game,int(observed_city.team)),float(hall.get("buildingRotationV228",0)),hall.get("houseDesignV354",{}))
-		detail_root.sync_buildings(observed_city,DetailView.Period.campaign_age(game,int(observed_city.team)))
-		detail_root.add_village_life(self,"city:"+str(observed_city.id),int(observed_city.team))
+		sync_detail_city_scene(observed_city,reused)
+		detail_root.sync_removed_resources(observed_city.world.resources,elapsed,observed_city.economy.buildings)
 	elif not observed_village.is_empty():
 		detail_root.set_meta("village_id",str(observed_village.id))
-		var buildings:=Discoveries.village_layout(observed_village)
-		var age:=Discoveries.village_age(game,observed_village)
-		var hall: Dictionary=buildings[0]
-		detail_root.place_hall(hall.x,hall.z,age,float(hall.buildingRotationV228),hall.get("houseDesignV354",{}))
-		detail_root.sync_buildings({"economy":{"buildings":buildings}},age)
-		detail_root.add_village_life(self,"landmark:"+str(observed_village.id),int(observed_village.get("claimedBy",-1)) if observed_village.get("claimedBy")!=null else -1)
+		if not reused:
+			var buildings:=Discoveries.village_layout(observed_village)
+			var age:=Discoveries.village_age(game,observed_village)
+			var hall: Dictionary=buildings[0]
+			detail_root.place_hall(hall.x,hall.z,age,float(hall.buildingRotationV228),hall.get("houseDesignV354",{}))
+			detail_root.sync_buildings({"economy":{"buildings":buildings}},age)
+			detail_root.add_village_life(self,"landmark:"+str(observed_village.id),int(observed_village.get("claimedBy",-1)) if observed_village.get("claimedBy")!=null else -1)
 	terrain.visible=false;fog.visible=false;marker.visible=false
 	detail_mode=true;detail_inspection=true;army_command_mode=false;settler_command_mode=false
 	if not detail_district.is_empty():selected_entity="city";selected_building_index=-1
@@ -4039,11 +4085,7 @@ func toggle_detail(crossing_to_neighbor:=false) -> void:
 			return
 		world_camera_target = camera_target
 		world_zoom = zoom
-		detail_root = Node3D.new()
-		detail_root.set_script(DetailView)
-		add_child(detail_root)
 		var index := player.y*Grid.COLS+player.x
-		var forest_core: bool = is_forest_core(index)
 		var tile_world: Dictionary
 		if city_created and not settler_mode:
 			tile_world=game.cities[active_city_index].world
@@ -4055,8 +4097,10 @@ func toggle_detail(crossing_to_neighbor:=false) -> void:
 				var cell:=city_cell_data(temp_city)
 				game.tileWorlds[key]=open_detail_world(cell,index)
 			tile_world=game.tileWorlds[key]
-		detail_root.build(grid,player.x,player.y,terrain_color(index),visual_biome(index),int(game.seed),forest_core,tile_world,float(heat[index]),float(moisture[index]),world_height_samples,world_river_graph)
+		var city_view: Variant=game.cities[active_city_index] if city_created and not settler_mode else null
+		var reused:=open_detail_tile_scene(player,tile_world,DetailNeighbors.context_key(city_view,null,{}),false,city_view==null)
 		attach_detail_neighbors(player)
+		detail_root.person.visible=city_view==null
 		site_position = Vector2(float(settler.get("x",0)),float(settler.get("z",0)))
 		terrain.visible = false
 		fog.visible = false
@@ -4071,10 +4115,7 @@ func toggle_detail(crossing_to_neighbor:=false) -> void:
 		if city_created and not settler_mode:
 			var city: Dictionary = game.cities[active_city_index]
 			prepare_city_navigation(city)
-			var hall: Dictionary = city.economy.buildings[0]
-			detail_root.place_hall(hall.x,hall.z,DetailView.Period.campaign_age(game,int(city.team)),float(hall.get("buildingRotationV228",0)),hall.get("houseDesignV354",{}))
-			detail_root.sync_buildings(city,DetailView.Period.campaign_age(game,int(city.team)))
-			detail_root.add_village_life(self,"city:"+str(city.id),int(city.team))
+			sync_detail_city_scene(city,reused)
 			detail_root.sync_removed_resources(city.world.resources,elapsed,city.economy.buildings)
 			build_row.visible = true
 		var focus:=Vector3(float(settler.get("x",0)),0,float(settler.get("z",0)))
@@ -4089,15 +4130,16 @@ func toggle_detail(crossing_to_neighbor:=false) -> void:
 		cancel_build_placement()
 		selected_building_index=-1
 		update_selected_building()
-		detail_root.queue_free()
+		if not crossing_to_neighbor:detail_root.queue_free()
 		detail_root = null
 		detail_district={}
 		if selected_entity=="detail_unit":selected_entity="army" if selected_army()!=null else "city"
 		detail_unit_source=-1;detail_unit_order=false
 		if not crossing_to_neighbor and city_created and not settler_mode:prepare_city_navigation(game.cities[active_city_index])
-		terrain.visible = true
-		fog.visible = not reveal_all
-		marker.visible = true
+		if not crossing_to_neighbor:
+			terrain.visible = true
+			fog.visible = not reveal_all
+			marker.visible = true
 		detail_mode = false
 		detail_inspection=false
 		army_row.visible=city_created and not settler_mode
@@ -4205,14 +4247,43 @@ func finish_city_visuals(city: Dictionary,from_migration:=false) -> void:
 
 
 func attach_detail_neighbors(center: Vector2i) -> void:
+	var previous:=previous_detail_tile
+	previous_detail_tile=null
+	var old_neighbors: Node=previous.get_node_or_null("NeighborTiles") if is_instance_valid(previous) else null
+	var can_reuse: bool=old_neighbors!=null and old_neighbors.surface_revision==DetailNeighbors.revision(self)
+	var roads: Node3D=previous.get_node_or_null("DetailRoads") if can_reuse else null
+	if roads!=null:
+		roads.reparent(detail_root,false)
+		roads.recenter(center)
+	else:
+		roads=Node3D.new();roads.name="DetailRoads";roads.set_script(DetailRoads);roads.host=self;roads.center=center
+		detail_root.add_child(roads)
+	var trails: Node=detail_root.get_node_or_null("DetailTrails")
+	if trails==null:
+		trails=Node3D.new();trails.name="DetailTrails";trails.set_script(DetailTrails);trails.host=self;trails.center=center
+		detail_root.add_child(trails)
+	trails.set_process(true)
+	roads.set_paving_exclusion(trails.paved_coverage)
+	if can_reuse:
+		for node_name: String in ["AmbientLife","LandOffers"]:
+			var helper:=previous.get_node_or_null(node_name)
+			if helper!=null:
+				helper.hide();previous.remove_child(helper);helper.queue_free()
+		var old_trails:=previous.get_node_or_null("DetailTrails")
+		if old_trails!=null:old_trails.set_process(false)
+	var travellers: Node3D=previous.get_node_or_null("DetailTravellers") if can_reuse else null
+	if travellers!=null:
+		travellers.recenter(detail_root,center)
+	else:
+		travellers=Node3D.new();travellers.name="DetailTravellers";travellers.set_script(preload("res://scripts/detail_travellers.gd"));detail_root.add_child(travellers);travellers.setup(self,center)
 	var neighbors:=Node3D.new();neighbors.name="NeighborTiles";neighbors.set_script(DetailNeighbors)
-	detail_root.add_child(neighbors);neighbors.setup(self,center)
-	var roads:=Node3D.new();roads.name="DetailRoads";roads.set_script(DetailRoads);roads.host=self;roads.center=center
-	detail_root.add_child(roads)
-	var trails:=Node3D.new();trails.name="DetailTrails";trails.set_script(DetailTrails);trails.host=self;trails.center=center
-	detail_root.add_child(trails)
-
-	var travellers:=Node3D.new();travellers.name="DetailTravellers";travellers.set_script(preload("res://scripts/detail_travellers.gd"));detail_root.add_child(travellers);travellers.setup(self,center)
+	detail_root.add_child(neighbors);neighbors.setup(self,center,previous)
+	if is_instance_valid(previous):
+		if previous.get_parent()==self:
+			previous.hide();previous.queue_free()
+		else:
+			# Land offers and highlighted units are owned by the active view only.
+			previous.remove_meta("landStamp")
 
 # A neighbouring tile can already be visible in the detail view. Move the
 # survey there before starting a drag or confirming a site. Hovering must not
@@ -4269,11 +4340,19 @@ func transition_detail_tile(next: Vector2i,delta: Vector2i) -> bool:
 	var old_center: Vector2i=selected if detail_inspection else player
 	var previous_target:=camera_target;var previous_zoom:=zoom
 	var saved_world_target:=world_camera_target;var saved_world_zoom:=world_zoom
+	previous_detail_tile=detail_root
 	toggle_detail(true);selected=next;open_selected_tile()
 	if not detail_mode:
 		selected=old_center;open_selected_tile()
 		if detail_mode:camera_target=previous_target;zoom=previous_zoom;update_camera()
 		world_camera_target=saved_world_target;world_zoom=saved_world_zoom
+		if is_instance_valid(previous_detail_tile):
+			previous_detail_tile.queue_free()
+			previous_detail_tile=null
+		if not detail_mode:
+			terrain.show()
+			fog.visible=not reveal_all
+			marker.show()
 		return false
 	world_camera_target=saved_world_target;world_zoom=saved_world_zoom
 	camera_target=previous_target-Vector3(delta.x*225.0,0,delta.y*195.0)
@@ -4281,7 +4360,13 @@ func transition_detail_tile(next: Vector2i,delta: Vector2i) -> bool:
 		build_placement_mode=true
 		offer_draft=previous_offer
 		wall_interior_flipped=previous_flip
-		map_change_time=0.
+	# A centre change is not a new-map load or zoom transition.
+	map_change_time=0.0
+	detail_loading_view_id=detail_root.get_instance_id()
+	detail_loading_initial=false
+	var neighbors: Node=detail_root.get_node_or_null("NeighborTiles")
+	if neighbors!=null:neighbors.last_target=Vector2(camera_target.x,camera_target.z)
+	if is_instance_valid(detail_loading_overlay):detail_loading_overlay.hide()
 	zoom=previous_zoom;update_camera()
 	return true
 
@@ -7479,7 +7564,7 @@ func district_context_at(parent: Dictionary,tile: Vector2i,create:=false) -> Var
 	if not game.has("tileWorlds"):game.tileWorlds={}
 	if not game.tileWorlds.has(key):
 		var cell:=city_cell_data({"c":tile.x,"r":tile.y})
-		game.tileWorlds[key]=DetailWorldScript.create(grid,cell,visual_biome(tile.y*Grid.COLS+tile.x),int(game.seed))
+		game.tileWorlds[key]=open_detail_world(cell,tile.y*Grid.COLS+tile.x)
 	var world:Dictionary=game.tileWorlds[key]
 	return DistrictContexts.create(parent,tile,world,int(game.seed),float(game.time))
 

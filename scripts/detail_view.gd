@@ -200,13 +200,7 @@ func build(cells: Array, c: int, r: int, terrain_color: Color, biome: String, se
 	var host:=get_parent()
 	river_segments=host.detail_landscape_for(self,c,r,heights,visual_heights) if host!=null and host.has_method("detail_landscape_for") else Landscape.build(self,cells,c,r,heights,seed,world_heights,river_graph,true,visual_heights)
 	river_crossings=find_children("BridgeCrossing*","Node3D",true,false)
-	person = Humans.create("man",0,"settler",1)
-	person.scale = Vector3.ONE * 1.66
-	person.position = Vector3(0,maxf(0,display_height(0,0)),0)
-	add_child(person)
-	var bag_path:="res://assets/people/equipment/load_settler.glb"
-	if ResourceLoader.exists(bag_path):
-		var bag: Node3D=load(bag_path).instantiate();bag.position=Vector3(0,0.91,-0.3)/1.66;bag.scale=Vector3.ONE/1.66;person.add_child(bag)
+	ensure_detail_person()
 	landscape_glades=preload("res://scripts/landform_layout.gd").glades(cells,c,r,seed)
 	landscape_glades.append_array(get_meta("waterfall_lip_glades",[]))
 	if host!=null and host.has_method("detail_landscape_for"):landscape_glades.append_array(host.fantasy_sites.glades(Vector2i(c,r)))
@@ -214,6 +208,31 @@ func build(cells: Array, c: int, r: int, terrain_color: Color, biome: String, se
 	near_sea=preload("res://scripts/coastal_habitats.gd").shoreline(Vector2i(c,r),cells)!=null
 	add_nature(biome)
 	if cells[r*Terrain.Grid.COLS+c].land or near_sea:add_ground_cover(biome)
+
+# Reparenting a live tile must not join its canopy task as though the
+# tile were being discarded. The normal exit path still owns cancellation.
+var reparenting_tile:=false
+
+func reparent_for_tile(parent: Node) -> void:
+	reparenting_tile=true
+	reparent(parent,false)
+	reparenting_tile=false
+
+func set_tile_focus(focused: bool) -> void:
+	if is_instance_valid(village_life):
+		village_life.actor_limit=12 if focused else 2
+
+func ensure_detail_person() -> void:
+	if is_instance_valid(person) and person.has_meta("detail_settler"):return
+	if is_instance_valid(person):person.queue_free()
+	person = Humans.create("man",0,"settler",1)
+	person.scale = Vector3.ONE * 1.66
+	person.position = Vector3(0,maxf(0,display_height(0,0)),0)
+	add_child(person)
+	var bag_path:="res://assets/people/equipment/load_settler.glb"
+	if ResourceLoader.exists(bag_path):
+		var bag: Node3D=load(bag_path).instantiate();bag.position=Vector3(0,0.91,-0.3)/1.66;bag.scale=Vector3.ONE/1.66;person.add_child(bag)
+	person.set_meta("detail_settler",true)
 
 func display_height(x: float,z: float) -> float:
 	return Terrain.visual_rendered_height(heights,visual_heights,x,z)
@@ -281,12 +300,54 @@ func update_ruins(site: Dictionary) -> void:
 	ruin_plug.visible=stage==0
 	ruin_relic.visible=stage>=2 and site.get("ruinResolution")!="recovered"
 
+func make_ground_cover(biome: String,share: float) -> Node3D:
+	var cover:=GroundCover.new()
+	add_child(cover)
+	cover.wetland_footprints=get_meta("wetland_footprints",[])
+	cover.glades=landscape_glades
+	cover.setup(tree_cell.x,tree_cell.y,biome,heights,river_segments,share,visual_heights,resources,tree_seed,near_sea,local_estuaries)
+	return cover
+
 func add_ground_cover(biome: String,share:=1.0) -> void:
-	ground_cover=Node3D.new();ground_cover.set_script(GroundCover);add_child(ground_cover)
-	ground_cover.wetland_footprints=get_meta("wetland_footprints",[])
-	ground_cover.glades=landscape_glades
+	ground_cover=make_ground_cover(biome,share)
 	ground_cover.clearance_changed.connect(on_cover_clearance_changed)
-	ground_cover.setup(tree_cell.x,tree_cell.y,biome,heights,river_segments,share,visual_heights,resources,tree_seed,near_sea,local_estuaries)
+
+# Grow the close-up layer only if the player actually stays in this tile.
+# While it scatters, retain the already rendered neighbour layer.
+var cover_focus_time:=0.0
+var close_cover: Node3D
+
+func refine_active_ground_cover(delta: float) -> void:
+	if not is_instance_valid(ground_cover) or ground_cover.fraction>=1.0:return
+	var host:=get_parent()
+	if host==null or not "detail_root" in host or host.detail_root!=self:
+		cover_focus_time=0.0
+		if is_instance_valid(close_cover):
+			close_cover.queue_free()
+			close_cover=null
+		return
+	cover_focus_time+=delta
+	if cover_focus_time<0.35:return
+	if not is_instance_valid(close_cover):
+		close_cover=make_ground_cover(tree_biome,1.0)
+		close_cover.hide()
+		close_cover.set_roads(ground_cover.road_segments)
+		close_cover.local_trail_index=ground_cover.local_trail_index
+		close_cover.trail_layout_stamp=ground_cover.trail_layout_stamp
+		close_cover.set_areas(ground_cover.blockers)
+		return
+	if close_cover.current<close_cover.jobs.size():return
+	close_cover.set_roads(ground_cover.road_segments)
+	close_cover.local_trail_index=ground_cover.local_trail_index
+	close_cover.trail_layout_stamp=ground_cover.trail_layout_stamp
+	close_cover.set_areas(ground_cover.blockers)
+	ground_cover.hide()
+	ground_cover.queue_free()
+	ground_cover=close_cover
+	close_cover=null
+	ground_cover.show()
+	ground_cover.clearance_changed.connect(on_cover_clearance_changed)
+	on_cover_clearance_changed()
 
 func on_cover_clearance_changed()->void:
 	# Decorative companions and forest fill follow the same live road/plot mask
@@ -605,6 +666,7 @@ func ensure_fish(resource: Dictionary) -> void:
 	fish_models[id].visible=not resource.get("removed",false) and float(resource.get("amount",0))>0 and fish_models[id].get_meta("fish_water",true)
 
 func _process(delta: float) -> void:
+	refine_active_ground_cover(delta)
 	GroundMaterial.poll()
 	process_forest_fill()
 	var created:=0
@@ -1266,6 +1328,7 @@ func process_forest_fill() -> void:
 	forest_fill=null;fill_stamp="";tree_pending=true
 
 func _exit_tree() -> void:
+	if reparenting_tile:return
 	if forest_task>=0:
 		WorkerThreadPool.wait_for_task_completion(forest_task)
 		forest_task=-1

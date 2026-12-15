@@ -21,40 +21,115 @@ var heading:=Vector2.ZERO
 var worker: Thread
 var active_item: Dictionary={}
 
-func setup(host: Node,center: Vector2i) -> void:
+var pending_ground: Array[Vector2i]=[]
+var surface_revision: Array=[]
+
+static func offset(delta: Vector2i) -> Vector3:
+	return Vector3(delta.x*225.0,0,delta.y*195.0)
+
+static func revision(host: Node) -> Array:
+	return [host.game.seed,host.game.get("terrainRevision",0),host.game.get("crossingRevision",0)]
+
+static func explored(host: Node,at: Vector2i) -> bool:
+	return at.x>=0 and at.x<Grid.COLS and at.y>=0 and at.y<Grid.ROWS and (host.reveal_all or host.game.explored[0].has("%d:%d" % [at.x,at.y]))
+
+func can_keep_town(host: Node,at: Vector2i,view: Node) -> bool:
+	if not str(view.get_meta("detail_context","")).begins_with("city:"):return true
+	var city: Variant=Districts.at_city(host.game.get("cities",[]),at)
+	return city!=null and view.get_meta("detail_context")==context_key(city,null,{}) and (int(city.team)==0 or Campaign.visible_now(host.game,0,city))
+
+func tile_at(at: Vector2i) -> Node3D:
+	for tile: Node3D in get_children():
+		if tile.get_meta("coords",Vector2i(-1,-1))==at:return tile
+	return null
+
+func setup(host: Node,center: Vector2i,previous: Node3D=null) -> void:
 	host_node=host
 	center_tile=center
+	surface_revision=revision(host)
+	last_target=Vector2(host.camera_target.x,host.camera_target.z)
+	var old: Node=previous.get_node_or_null("NeighborTiles") if previous!=null else null
+	var reuse: bool=old!=null and old.surface_revision==surface_revision
+	if reuse:
+		# Keep the in-flight sampler. Closing the old root must not wait on it.
+		worker=old.worker;old.worker=null
+		active_item=old.active_item;old.active_item={}
 	for dr in range(-1,2):
 		for dc in range(-1,2):
 			if dc==0 and dr==0:continue
-			var c:=center.x+dc;var r:=center.y+dr
-			if c<0 or c>=Grid.COLS or r<0 or r>=Grid.ROWS:continue
-			if not host.reveal_all and not host.game.explored[0].has(str(c)+":"+str(r)):continue
-			var index:=r*Grid.COLS+c;var heights:=Terrain.tile_heights(host.grid,c,r)
-			var tile:=Node3D.new();tile.position=Vector3(dc*225,0,dr*195);tile.set_meta("coords",Vector2i(c,r));add_child(tile)
-			var color_heights: PackedVector4Array=host.detail_visual_for(c,r)
-			tile.set_meta("visual_heights",color_heights)
-			var ground:=MeshInstance3D.new();ground.mesh=host.detail_mesh_for(c,r,heights,color_heights)
-			var ground_color: Color=host.terrain_color(index)
-			var ground_forest:=1.0 if host.is_forest_core(index) else 0.0
-			GroundMaterial.attach(ground,ground_color,ground_forest,Vector2i(c,r))
-			GroundMaterial.blend_neighbours(ground,host,host.grid,Vector2i(c,r),ground_color,ground_forest);tile.add_child(ground)
-			DetailOcean.add_surface(tile,host.detail_ocean_for(c,r,heights,color_heights))
-			tile.set_meta("river_segments",host.detail_landscape_for(tile,c,r,heights,color_heights))
-			if host.grid[index].land or host.grid[index].get("deposits",{}).get("fish",false) or host.game.get("tileWorlds",{}).has("%d:%d" % [c,r]):
-				pending.append({"tile":tile,"at":Vector2i(c,r),"heights":heights,"index":index})
+			var at:=center+Vector2i(dc,dr)
+			if not explored(host,at):continue
+			var tile: Node3D=old.tile_at(at) if reuse else null
+			if reuse and at==old.center_tile:continue
+			if tile!=null:
+				var nature: Node=tile.get_node_or_null("Nature")
+				if nature!=null and not can_keep_town(host,at,nature):
+					pending_ground.append(at)
+					continue
+				if nature!=null:nature.reparenting_tile=true
+				tile.reparent(self,false);tile.position=offset(at-center)
+				if nature!=null:nature.reparenting_tile=false
+				for item: Dictionary in old.pending:
+					if item.tile==tile:pending.append(item);break
+			elif previous!=null:pending_ground.append(at)
+			else:add_ground(at)
+	if reuse:
+		# Remove the retired container before moving the old centre; otherwise
+		# its remaining children's exit hooks would cancel their live jobs.
+		old.hide()
+		previous.remove_child(old)
+		old.queue_free()
+		var former: Vector2i=old.center_tile
+		var distance:=former-center
+		if distance!=Vector2i.ZERO and absi(distance.x)<=1 and absi(distance.y)<=1 and explored(host,former) and can_keep_town(host,former,previous):
+			var tile:=Node3D.new();tile.set_meta("coords",former)
+			tile.set_meta("visual_heights",previous.visual_heights)
+			tile.set_meta("river_segments",previous.river_segments)
+			add_child(tile);tile.position=offset(distance)
+			previous.reparent_for_tile(tile)
+			previous.position=Vector3.ZERO;previous.name="Nature"
+			previous.person.hide()
+			previous.set_tile_focus(false)
+	if not active_item.is_empty() and (not is_instance_valid(active_item.tile) or active_item.tile.get_parent()!=self):
+		active_item={}
+
+func add_ground(at: Vector2i) -> void:
+	var host:=host_node;var c:=at.x;var r:=at.y
+	var index:=r*Grid.COLS+c;var heights:=Terrain.tile_heights(host.grid,c,r)
+	var tile:=Node3D.new();tile.position=offset(at-center_tile);tile.set_meta("coords",at);add_child(tile)
+	var color_heights: PackedVector4Array=host.detail_visual_for(c,r)
+	tile.set_meta("visual_heights",color_heights)
+	var ground:=MeshInstance3D.new();ground.mesh=host.detail_mesh_for(c,r,heights,color_heights)
+	var ground_color: Color=host.terrain_color(index)
+	var ground_forest:=1.0 if host.is_forest_core(index) else 0.0
+	GroundMaterial.attach(ground,ground_color,ground_forest,Vector2i(c,r))
+	GroundMaterial.blend_neighbours(ground,host,host.grid,Vector2i(c,r),ground_color,ground_forest);tile.add_child(ground)
+	DetailOcean.add_surface(tile,host.detail_ocean_for(c,r,heights,color_heights))
+	tile.set_meta("river_segments",host.detail_landscape_for(tile,c,r,heights,color_heights))
+	if host.grid[index].land or host.grid[index].get("deposits",{}).get("fish",false) or host.game.get("tileWorlds",{}).has("%d:%d" % [c,r]):
+		pending.append({"tile":tile,"at":at,"heights":heights,"index":index})
 
 func _process(_delta: float) -> void:
-	if host_node==null:return
+	if host_node==null or not is_instance_valid(host_node.detail_root) or get_parent()!=host_node.detail_root:return
 	var target:=Vector2(host_node.camera_target.x,host_node.camera_target.z)
 	var motion:=target-last_target
 	if motion.length_squared()>0.005:heading=motion.normalized()
 	last_target=target
-	if is_instance_valid(host_node.detail_root) and get_parent()==host_node.detail_root:prewarm_edge(target)
+	if not pending_ground.is_empty():
+		var lead:=target+heading*65.0
+		var best:=0
+		for i in range(1,pending_ground.size()):
+			var candidate:=offset(pending_ground[i]-center_tile)
+			var current:=offset(pending_ground[best]-center_tile)
+			if lead.distance_squared_to(Vector2(candidate.x,candidate.z))<lead.distance_squared_to(Vector2(current.x,current.z)):best=i
+		var at: Vector2i=pending_ground.pop_at(best)
+		if explored(host_node,at):add_ground(at)
+		return
+	prewarm_edge(target)
 	if worker!=null:
 		if worker.is_alive():return
 		var generated: Dictionary=worker.wait_to_finish();worker=null
-		if not active_item.is_empty() and is_instance_valid(active_item.tile):
+		if not active_item.is_empty() and is_instance_valid(active_item.tile) and active_item.tile.get_parent()==self:
 			host_node.keep_detail_preview(active_item.preview_key,generated)
 			add_known_nature(host_node,active_item.tile,active_item.at,active_item.heights,int(active_item.index),generated)
 		active_item={}
@@ -109,7 +184,7 @@ func _exit_tree() -> void:
 	if worker!=null:worker.wait_to_finish();worker=null
 
 func initial_trees_ready() -> bool:
-	if not pending.is_empty() or worker!=null:return false
+	if not pending_ground.is_empty() or not pending.is_empty() or worker!=null:return false
 	for tile: Node in get_children():
 		var nature:=tile.get_node_or_null("Nature")
 		if nature!=null and not nature.initial_trees_ready():return false
@@ -127,21 +202,30 @@ func add_known_nature(host: Node,tile: Node3D,at: Vector2i,heights: Array,index:
 	if world.is_empty():return false
 	DetailWorld.ensure_sea_fish(world,host.grid[index],int(host.game.seed))
 	if city!=null or village!=null:world=world.duplicate(true)
+	var buildings: Array=city.economy.buildings if city!=null else Discoveries.village_layout(village) if village!=null else []
+	if village!=null:
+		for building: Dictionary in buildings:preload("res://scripts/builder_sim.gd").clear_footprint(world,building)
 	var nature=Detail.new();nature.name="Nature";nature.heights=heights;nature.visual_heights=tile.get_meta("visual_heights",PackedVector4Array());nature.resources=world.resources;nature.world_data=world
 	nature.set_meta("wetland_footprints",tile.get_meta("wetland_footprints",[]))
+	nature.fish_cell=host.grid[index]
+	nature.local_estuaries=preload("res://scripts/world_rivers.gd").marine_outlets(host.grid,host.world_height_samples,at.x,at.y,host.world_river_graph)
+	nature.set_meta("detail_context",context_key(city,village,{}))
 	nature.river_segments=tile.get_meta("river_segments",[])
+	nature.river_crossings=tile.find_children("BridgeCrossing*","Node3D",true,false)
 	nature.tree_biome=host.visual_biome(index);nature.tree_temperature=float(host.heat[index]);nature.tree_moisture=float(host.moisture[index]);nature.tree_cell=at;nature.tree_river=bool(host.grid[index].get("river",false))
 	nature.tree_seed=int(host.game.seed);nature.tree_mountain=bool(host.grid[index].get("mountain",false))
 	nature.landscape_glades=preload("res://scripts/landform_layout.gd").glades(host.grid,at.x,at.y,int(host.game.seed))
 	nature.landscape_glades.append_array(tile.get_meta("waterfall_lip_glades",[]))
+	nature.landscape_glades.append_array(host.fantasy_sites.glades(at))
+	nature.landscape_glades.append_array(host.mythic_world.glades(at))
 	tile.add_child(nature);nature.add_nature(nature.tree_biome)
 	nature.near_sea=preload("res://scripts/coastal_habitats.gd").shoreline(at,host.grid)!=null
 	if host.grid[index].land or nature.near_sea:
 		nature.add_ground_cover(nature.tree_biome,0.12)
 		if nature.ground_cover!=null:nature.ground_cover.set_roads(tile.get_meta("road_segments",[]))
-	var buildings: Array=city.economy.buildings if city!=null else Discoveries.village_layout(village) if village!=null else []
 	nature.sync_removed_resources(world.resources,float(host.game.time),buildings)
 	if city!=null:
+		nature.set_meta("live_city_stamp",host.visible_city_building_stamp(city))
 		nature.person=Node3D.new();nature.add_child(nature.person)
 		var hall: Dictionary=city.economy.buildings[0];var upgrade:=Period.campaign_age(host.game,int(city.team))
 		if not hall.get("virtual",false):nature.place_hall(hall.x,hall.z,upgrade,float(hall.get("buildingRotationV228",0)),hall.get("houseDesignV354",{}))
@@ -153,3 +237,9 @@ func add_known_nature(host: Node,tile: Node3D,at: Vector2i,heights: Array,index:
 		nature.place_hall(hall.x,hall.z,age,float(hall.buildingRotationV228),hall.get("houseDesignV354",{}));nature.sync_buildings({"economy":{"buildings":buildings}},age)
 		nature.add_village_life(host,"landmark:"+str(village.id),int(village.get("claimedBy",-1)) if village.get("claimedBy")!=null else -1,true)
 	return true
+
+static func context_key(city: Variant,village: Variant,ruin: Dictionary) -> String:
+	if city!=null and not city.is_empty():return "city:%s" % city.id
+	if village!=null and not village.is_empty():return "village:%s" % village.id
+	if not ruin.is_empty():return "ruin:%s" % ruin.id
+	return "landscape"
