@@ -24,6 +24,35 @@ static func network_distance(links:Array,sites:Array,start:int,goal:int)->float:
    if value<float(distances.get(other,INF)):distances[other]=value;queue.append(other)
  return float(distances.get(goal,INF))
 
+# A loop survey checks many pairs against one street graph.
+# Keep the original edge visitation order and exact doorstep distances.
+static func remember_network_link(adj:Array,doors:Array,link:Dictionary)->void:
+ var a:=int(link.fromIndex);var b:=int(link.toIndex)
+ var cost:=distance(doors[a],doors[b])
+ adj[a].append([b,cost])
+ adj[b].append([a,cost])
+
+static func network_adjacency(links:Array,doors:Array)->Array:
+ var adj:Array=[]
+ for i in doors.size():adj.append([])
+ for link:Dictionary in links:remember_network_link(adj,doors,link)
+ return adj
+
+static func network_distance_indexed(adj:Array,start:int,goal:int)->float:
+ var distances:=PackedFloat64Array()
+ distances.resize(adj.size())
+ distances.fill(INF)
+ distances[start]=0.
+ var queue:Array[int]=[start]
+ var head:=0
+ while head<queue.size():
+  var at:int=queue[head];head+=1
+  for edge:Array in adj[at]:
+   var other:int=edge[0]
+   var value:float=distances[at]+float(edge[1])
+   if value<distances[other]:distances[other]=value;queue.append(other)
+ return distances[goal]
+
 static func crosses_link(links:Array,points:Array,a:int,b:int)->bool:
  for link:Dictionary in links:
   if a in [int(link.fromIndex),int(link.toIndex)] or b in [int(link.fromIndex),int(link.toIndex)]:continue
@@ -40,9 +69,9 @@ static func connections(buildings: Array,previous:Array=[]) -> Array:
  for building in buildings:
   if valid(building):sites.append(building)
  if sites.size()<2:return []
- var links:=[];var seen:Dictionary={};var groups:=[];var points:=[];var edges:=[];var degree:=[]
+ var links:=[];var seen:Dictionary={};var groups:=[];var points:=[];var doors:=[];var edges:=[];var degree:=[]
  for i in sites.size():
-  var door:=Navigation.door(sites[i]);points.append(Vector2(door.x,door.z));groups.append(i);degree.append(0)
+  var door:=Navigation.door(sites[i]);doors.append(door);points.append(Vector2(door.x,door.z));groups.append(i);degree.append(0)
  # Anchor each occupied row to its street before adding crossroads and
  # paths to public buildings. Both ends of the street remain independently accessible.
  var lanes:Dictionary={}
@@ -95,14 +124,16 @@ static func connections(buildings: Array,previous:Array=[]) -> Array:
   add_link(links,seen,sites,a,b,"frontage" if same_frontage(sites[a],sites[b]) else "street");degree[a]+=1;degree[b]+=1
  # Rare small block closures are useful when they remove a large detour.
  # They may not cross another road or turn every doorstep into a junction.
- var loops:=0;var loop_limit:=mini(3,floori(float(sites.size())/12.))
+ var loops:=0;var loop_limit:=mini(3,floori(float(sites.size())/12.));var adjacency:Array=[]
  for edge:Dictionary in edges:
   if loops>=loop_limit:break
   if float(edge.distance)>22.:continue
   var a:=int(edge.a);var b:=int(edge.b)
   if degree[a]>=3 or degree[b]>=3 or seen.has(str(a)+":"+str(b)):continue
-  if network_distance(links,sites,a,b)<float(edge.distance)*2.8 or crosses_link(links,points,a,b):continue
+  if adjacency.is_empty():adjacency=network_adjacency(links,doors)
+  if network_distance_indexed(adjacency,a,b)<float(edge.distance)*2.8 or crosses_link(links,points,a,b):continue
   add_link(links,seen,sites,a,b,"short-loop");degree[a]+=1;degree[b]+=1;loops+=1
+  remember_network_link(adjacency,doors,links.back())
  var market:=sites.find_custom(func(site):return site.type=="market")
  if market>=0:
   var approaches:Array=[]
