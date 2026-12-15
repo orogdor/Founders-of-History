@@ -69,12 +69,13 @@ static func restore(parent: Dictionary) -> void:
 
 # Geometry queries use one coordinate system, including structures whose
 # footprint crosses a district edge. Prerequisite queries keep all_buildings().
-static func physical_buildings(parent:Dictionary,relative_to:Dictionary) -> Array:
+static func physical_buildings(parent:Dictionary,relative_to:Dictionary,sources:Variant=null) -> Array:
  var result:=[]
  for context:Dictionary in contexts(parent):
   var offset:=Vector2((int(context.c)-int(relative_to.c))*225.0,(int(context.r)-int(relative_to.r))*195.0)
   for building:Dictionary in context.economy.buildings:
    if building.get("virtual",false):continue
+   if sources is Array:sources.append(building)
    if offset==Vector2.ZERO:result.append(building)
    else:
     var copy:=building.duplicate();copy.x=float(copy.x)+offset.x;copy.z=float(copy.z)+offset.y

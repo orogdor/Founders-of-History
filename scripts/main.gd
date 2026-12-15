@@ -6526,10 +6526,12 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 		parcel_check=func(parcel:PackedVector2Array):
 			for i in parcel.size():parcel[i]+=offset
 			return CityLayout.contains_parcel(layout.inner,parcel)
-	var neighbors:=DistrictContexts.physical_buildings(parent,city)
-	var solids:Array[Dictionary]
-	if type not in FortProfile.TYPES and type not in ["field","bridge","dock","pasture"]:
-		solids=UrbanParcels.index(neighbors,age)
+	var has_solids:=type not in FortProfile.TYPES and type not in ["field","bridge","dock","pasture"]
+	var measurement_sources:Variant=[] if has_solids and not preview_only else null
+	var neighbors:=DistrictContexts.physical_buildings(parent,city,measurement_sources)
+	var solids:Dictionary={}
+	if has_solids:
+		solids=UrbanParcels.spatial_index(neighbors,age,measurement_sources)
 	var coast_type: bool=type in ["fisher","harbor","dock"]
 	var sea_bounds := Rect2()
 	var shore_river: RefCounted
@@ -6654,7 +6656,7 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 			var material := HouseSites.recipe(stock)
 			var clear_house=func(shape:int,yaw:float):
 				var proposal:Dictionary={"type":"house","x":target.x,"z":target.y,"buildingRotationV228":yaw,"houseDesignV354":HouseSites.design(id,shape,material),"houseUpgradeLevelV218":replacing.get("houseUpgradeLevelV218",0)}
-				return UrbanParcels.available(proposal,age,solids)
+				return UrbanParcels.available_in_zones(proposal,age,solids)
 			if title_by_point.has(target):
 				var lot:Dictionary=title_by_point[target]
 				var title:=LandMarket.polygon(lot)
@@ -6729,7 +6731,7 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 				angles=[aligned,aligned+PI*.5,aligned-PI*.5,aligned+PI]
 			for angle:float in angles:
 				proposed.buildingRotationV228=angle
-				if not solids.is_empty() and not UrbanParcels.available(proposed,age,solids):continue
+				if not solids.is_empty() and not UrbanParcels.available_in_zones(proposed,age,solids):continue
 				var entrance:Variant=nav.nearest(LocalNav.door(proposed),3)
 				if entrance!=null and nav.reachable(depot,entrance) and civic_parcel_dry(runtime,proposed) and civic_door_reachable(runtime,city,proposed):door_ok=true;break
 			if not door_ok:continue
@@ -6750,7 +6752,7 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 			if combined.is_empty():continue
 			title_by_point[target]=combined
 			if not civic_door_reachable(runtime,city,proposed):continue
-		if not solids.is_empty() and not UrbanParcels.available(proposed,age,solids):continue
+		if not solids.is_empty() and not UrbanParcels.available_in_zones(proposed,age,solids):continue
 		var physical:=proposed.duplicate();physical.x=float(proposed.x)+(int(city.c)-int(parent.c))*225.;physical.z=float(proposed.z)+(int(city.r)-int(parent.r))*195.
 		if inside and (not CityLayout.fits_inner(layout,physical) or not CityLayout.contains_parcel(layout.inner,UrbanParcels.outline(physical,age,.5))):continue
 		if infill and not house_choice.is_empty() and not civic_door_reachable(runtime,city,proposed):continue

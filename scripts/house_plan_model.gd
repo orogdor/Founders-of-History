@@ -137,7 +137,7 @@ func roof_surface_material() -> Material:
 func local(p: Vector2,height:=0.0) -> Vector3:
  return Vector3((p.x-origin.x)/Plan.PX_PER_M,height,(p.y-origin.y)/Plan.PX_PER_M)
 
-func rebuild(design: Dictionary,variation:=0) -> void:
+func rebuild(design: Dictionary,variation:=0,for_footprint:=false) -> void:
  for child in get_children():child.free()
  if has_meta("early_home"):remove_meta("early_home")
  var palette:=int(design.get("periodStyle",0))
@@ -173,9 +173,9 @@ func rebuild(design: Dictionary,variation:=0) -> void:
    deck.mesh=preload("res://scripts/shore_dock.gd").mesh()
    deck.position.y=-preload("res://scripts/shore_dock.gd").DECK_HEIGHT
    add_child(deck)
-  if design.get("yard") is Array:add_yard(design.yard,design,era)
-  if str(design.get("id","")).get_slice("@",0)!="dock" and design.get("plot") is Array and not design.get("field") is Dictionary and not design.get("yard") is Array:add_yard(design.plot,design,era)
-  if (str(design.get("id","")).get_slice("@",0)=="house" or earthen_construction or not iron_family.is_empty()) and design.get("yard") is Array:DomesticYard.add_path(self,design)
+  if not for_footprint and design.get("yard") is Array:add_yard(design.yard,design,era)
+  if not for_footprint and str(design.get("id","")).get_slice("@",0)!="dock" and design.get("plot") is Array and not design.get("field") is Dictionary and not design.get("yard") is Array:add_yard(design.plot,design,era)
+  if (not for_footprint or design.has("luxuryInlay")) and (str(design.get("id","")).get_slice("@",0)=="house" or earthen_construction or not iron_family.is_empty()) and design.get("yard") is Array:DomesticYard.add_path(self,design)
   if iron_family=="house" and (int(design.get("romanCourtyardVariant",0))!=2 or int(design.siteShape)==1):IronArchitecture.court(self,design,geometry)
  var tiles:bool=age in [2,3,4] and design.get("regionalArchitectureV1",{}).get("climate")=="dry" and not design.get("upperLevel",false) and design.get("id","").get_slice("@",0)=="house"
  for floor in geometry.floors:add_floor(floor,.008,false,tiles)
@@ -295,7 +295,7 @@ func rebuild(design: Dictionary,variation:=0) -> void:
   elif design.get("streetHouse",false):
    IronArchitecture.porch(self,design,geometry,height)
  elif not residential:FacadeDetails.build(self,design,geometry,origin,age,height)
- if age>0 and str(design.get("id","")).get_slice("@",0)=="house":
+ if not for_footprint and age>0 and str(design.get("id","")).get_slice("@",0)=="house":
   var first_prop:=get_child_count()
   preload("res://scripts/household_exterior.gd").build(self,design,geometry,age)
   if early:
@@ -371,7 +371,7 @@ func rebuild(design: Dictionary,variation:=0) -> void:
   var plan:=upper_plan(design)
   var upper_start:=get_child_count();add_floor_link(design,plan,geometry.floors,height+0.145)
   for index in range(upper_start,get_child_count()):get_child(index).set_meta("house_upper",true)
-  var second:Node3D=load("res://scripts/house_plan_model.gd").new();second.name="SecondStorey";second.set_meta("house_upper",true);second.rebuild(plan,texture_variant)
+  var second:Node3D=load("res://scripts/house_plan_model.gd").new();second.name="SecondStorey";second.set_meta("house_upper",true);second.rebuild(plan,texture_variant,for_footprint)
   second.position=Vector3((second.origin.x-origin.x)/Plan.PX_PER_M,height+0.145,(second.origin.y-origin.y)/Plan.PX_PER_M);add_child(second)
 
 func add_plan_item(design:Dictionary,item:Dictionary,towers:Array,age:int,height:float,early:bool)->void:
@@ -1845,6 +1845,17 @@ func add_facade_to_baked_design(design: Dictionary,variation: int) -> void:
  var age:=clampi(int(Catalog.data.catalog.get(design.get("id",""),{}).get("era",0)),0,2)
  var height: float=[0.88,1.55,1.75][age]*float(design.get("wallScale",100))/100.0
  FacadeDetails.build(self,design,Plan.plan_geometry(design),origin,age,height)
+
+# Use the same walls, roofs, fixtures and batching as the rendered model,
+# without constructing the yard/path decoration ignored by parcel bounds,
+# setting visibility ranges or duplicating a prefab for a nonvisual query.
+static func footprint_geometry(design:Dictionary,variation:=0,compact:=false)->Node3D:
+ var source:Node3D=load("res://scripts/house_plan_model.gd").new()
+ source.rebuild(design,variation,true)
+ var early_world:=compact and EarlyKit.enabled(design,Period.age_of(str(design.get("id",""))))
+ if compact and (early_world or int(design.get("periodStyle",0))>0):
+  PeriodBatches.compact(source)
+ return source
 
 static func from_design(design: Dictionary,variation:=0,compact:=false) -> Node3D:
  var early_world:=compact and EarlyKit.enabled(design,Period.age_of(str(design.get("id",""))))

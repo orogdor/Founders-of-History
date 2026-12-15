@@ -409,9 +409,9 @@ static func building_design_id(type: String,age: int,design: Dictionary,tier:=1)
 	var id := designer_id(type,maxi(int(BUILD_RULES.data.age.get(type,0)),age))
 	return "palisade-tier2" if id=="palisade" and tier==2 else id
 
-func create_designed_building(type: String,age: int,design: Dictionary={},tier:=1,variation:=0,inland_coast:=false) -> Node3D:
+func create_designed_building(type: String,age: int,design: Dictionary={},tier:=1,variation:=0,inland_coast:=false,for_footprint:=false) -> Node3D:
 	if type=="civic_watch_house":
-		var post:=create_designed_building("barracks",age,{},1,variation,inland_coast)
+		var post:=create_designed_building("barracks",age,{},1,variation,inland_coast,for_footprint)
 		post.scale=Vector3(0.78,0.86,0.78)
 		return post
 	if type in ["story_circle","theater"]:
@@ -425,7 +425,7 @@ func create_designed_building(type: String,age: int,design: Dictionary={},tier:=
 			var equipment:=plan.duplicate()
 			equipment.plot=null
 			equipment.lotOrigin={"x":480,"y":310}
-			var fittings:=HousePlanModel.from_design(equipment,variation,true)
+			var fittings:=(HousePlanModel.footprint_geometry(equipment,variation,true) if for_footprint else HousePlanModel.from_design(equipment,variation,true))
 			fittings.position.y=.2
 			fittings.set_meta("early_stage",3)
 			venue.add_child(fittings)
@@ -446,7 +446,7 @@ func create_designed_building(type: String,age: int,design: Dictionary={},tier:=
 			var equipment:=deck_plan.duplicate()
 			equipment.plot=null
 			equipment.lotOrigin={"x":480,"y":310}
-			var fittings:=HousePlanModel.from_design(equipment,variation,true)
+			var fittings:=(HousePlanModel.footprint_geometry(equipment,variation,true) if for_footprint else HousePlanModel.from_design(equipment,variation,true))
 			fittings.position.y=preload("res://scripts/shore_dock.gd").DECK_HEIGHT
 			dock.add_child(fittings)
 		return dock
@@ -459,21 +459,21 @@ func create_designed_building(type: String,age: int,design: Dictionary={},tier:=
 	if inland_coast and type in ["fisher","harbor"]:
 		var land_plan: Dictionary=(design if saved_design_id(type,design)==id else Period.get_plan(id)).duplicate(true)
 		land_plan.inlandCoast=true
-		raw=HousePlanModel.from_design(land_plan,variation,true)
+		raw=(HousePlanModel.footprint_geometry(land_plan,variation,true) if for_footprint else HousePlanModel.from_design(land_plan,variation,true))
 	elif saved_design_id(type, design)==id:
-		raw=HousePlanModel.from_design(design,variation,true)
+		raw=(HousePlanModel.footprint_geometry(design,variation,true) if for_footprint else HousePlanModel.from_design(design,variation,true))
 	# The legacy stock house combines the roof and the old furniture into
 	# fixed surfaces. Use the same editable plan even before the first save.
 	elif type=="field" or id in ["hunter","house"] or Period.age_of(id)>0 or (HOUSE_DESIGNS.data.has(id) and not OS.get_cmdline_user_args().has("--classic-homes")):
-		raw=HousePlanModel.from_design(Period.get_plan(id),variation,true)
+		raw=(HousePlanModel.footprint_geometry(Period.get_plan(id),variation,true) if for_footprint else HousePlanModel.from_design(Period.get_plan(id),variation,true))
 	elif ResourceLoader.exists(file):
 		raw=instantiate_baked_building(id,file,variation)
 		painted=true
 	elif HOUSE_DESIGNS.data.has(id):
-		raw=HousePlanModel.from_design(Period.get_plan(id),variation,true)
+		raw=(HousePlanModel.footprint_geometry(Period.get_plan(id),variation,true) if for_footprint else HousePlanModel.from_design(Period.get_plan(id),variation,true))
 	else:
 		return null
-	if not painted:
+	if not painted and not for_footprint:
 		PaintedMaterials.apply_stock(raw,variation)
 		PaintedMaterials.apply_relief(raw)
 	if MODEL_FITS.data.has(id):

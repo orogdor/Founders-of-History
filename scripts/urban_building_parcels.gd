@@ -4,6 +4,8 @@ const View=preload("res://scripts/detail_view.gd")
 const Nav=preload("res://scripts/local_navigation.gd")
 const Profile=preload("res://scripts/fortification_profile.gd")
 const STOCK=preload("res://data/stock_parcel_bounds.json")
+const ATLAS=preload("res://data/procedural_parcel_bounds.json")
+const ATLAS_VERSION:=1
 const CLEARANCE:=0.55
 static var model_bounds:Dictionary={}
 
@@ -19,6 +21,56 @@ static func mesh_bounds(node:Node3D,pose:=Transform3D.IDENTITY)->AABB:
 		var shape:=mesh_bounds(child,pose*child.transform)
 		if shape.has_volume():box=box.merge(shape) if box.has_volume() else shape
 	return box
+
+# Both the atlas and saved measurements are keyed by the complete design,
+# build tier, fitted design ID, age and shoreline mode. Never use a similar
+# blueprint for an edited or otherwise unrecognised shape.
+static func geometry_signature(type:String,age:int,id:String,inland:bool,design:Dictionary)->String:
+	var encoded:=JSON.stringify([type,age,id,inland,design])
+	return JSON.stringify(JSON.parse_string(encoded)).sha256_text()
+
+# The test and bake tool call the original precise model measurement. This
+# also remains the safe fallback for custom or uncatalogued designs.
+static func measure_design(type:String,age:int,design:Dictionary,inland:bool,for_footprint:=false)->Rect2:
+	var view:=View.new()
+	var model:=view.create_designed_building(type,age,design,1,0,inland,for_footprint)
+	var rect:=Rect2()
+	if model!=null:
+		var box:=mesh_bounds(model)
+		rect=Rect2(Vector2(box.position.x,box.position.z),Vector2(box.size.x,box.size.z))
+		model.free()
+	view.free()
+	return rect
+
+# A standard enclosed Stone Age dwelling with a fixed origin has no
+# rendered yard structures: its yard polygon and gate only move the
+# ignored ground decal and path. Do not extend this rule to workshops,
+# fenced yards, changing anchors, porch/inlay geometry, or later eras.
+const SIMPLE_STONE_FIELDS:=[
+	"build","fences","id","inner","items","lotArea","lotGate","lotOrigin","modelOrigin","openings","periodStyle",
+	"roofForm","roofHeight","roofMat","rooms","siteMaterial","siteShape","wallFinishes","wallRuns","wallScale",
+	"wallStyle","yard","yardSetting","familyFinish","partyWallSide","streetLineV1"
+]
+const SIMPLE_STONE_ITEMS:=["bed","basket","table","shelf","bench","jar","periodYardBench"]
+
+static func plain_yard_signature(type:String,age:int,id:String,inland:bool,design:Dictionary)->String:
+	if type!="house" or age!=0 or id!="house" or inland or design.get("id")!="house":return ""
+	if design.get("build","wall")!="wall" or int(design.get("periodStyle",0))!=0 or not design.get("lotOrigin") is Dictionary:return ""
+	if design.get("rooms",[]).is_empty() or not design.get("fences",[]).is_empty():return ""
+	if not design.get("yard") is Array or design.yard.size()<3:return ""
+	for field in design:
+		if field not in SIMPLE_STONE_FIELDS:return ""
+	for item in design.get("items",[]):
+		if not item is Dictionary or item.get("type","") not in SIMPLE_STONE_ITEMS:return ""
+	var geometry:=design.duplicate()
+	for field in ["yard","lotGate","lotArea","yardSetting"]:geometry.erase(field)
+	return geometry_signature(type,age,"stone_house_fixed_origin_yard_v1",false,geometry)
+
+static func atlas_rectangle(signature:String,plain_yard:="")->Array:
+	if int(ATLAS.data.get("version",0))!=ATLAS_VERSION or OS.get_cmdline_user_args().has("--classic-homes"):return []
+	var baked:Variant=ATLAS.data.get("bounds",{}).get(signature)
+	if baked==null and not plain_yard.is_empty():baked=ATLAS.data.get("plainStoneYards",{}).get(plain_yard)
+	return baked if baked is Array and baked.size()==4 else []
 
 static func local_bounds(building:Dictionary,age:int)->Rect2:
 	var type:String=building.get("shellType",building.type)
@@ -42,20 +94,16 @@ static func local_bounds(building:Dictionary,age:int)->Rect2:
 		else:
 			# A finished custom building carries its exact footprint across game sessions.
 			# Canonical JSON also matches integer coordinates reloaded as floats.
-			var encoded:=JSON.stringify([type,age,id,inland,design])
-			var signature:=JSON.stringify(JSON.parse_string(encoded)).sha256_text()
+			var signature:=geometry_signature(type,age,id,inland,design)
 			var saved:Dictionary=building.get("parcelMeasurement",{})
 			var measured:Array=saved.get("bounds",[])
 			if saved.get("version")==1 and saved.get("signature")==signature and measured.size()==4:
 				rect=Rect2(measured[0],measured[1],measured[2],measured[3])
 			else:
-				var view:=View.new()
-				var model:=view.create_designed_building(type,age,design,1,0,inland)
-				if model!=null:
-					var box:=mesh_bounds(model)
-					rect=Rect2(Vector2(box.position.x,box.position.z),Vector2(box.size.x,box.size.z))
-					model.free()
-				view.free()
+				var baked:=atlas_rectangle(signature)
+				if baked.is_empty():
+					baked=atlas_rectangle(signature,plain_yard_signature(type,age,id,inland,design))
+				rect=Rect2(baked[0],baked[1],baked[2],baked[3]) if not baked.is_empty() else measure_design(type,age,design,inland,true)
 				building.parcelMeasurement={"version":1,"signature":signature,"bounds":[rect.position.x,rect.position.y,rect.size.x,rect.size.y]}
 			if model_bounds.size()>=512:model_bounds.erase(model_bounds.keys()[0])
 			model_bounds[key]={"rect":rect,"measurement":building.parcelMeasurement}
@@ -106,15 +154,75 @@ static func index(buildings:Array,age:int)->Array[Dictionary]:
 		if solid(b):result.append(record(b,age,CLEARANCE*.5))
 	return result
 
+# 5 by 4 zones per detail tile. District geometry is translated into a
+# common coordinate system, so negative and outlying zones work the same.
+const ZONE_SIZE:=Vector2(225.0/5.0,195.0/4.0)
+const ZONE_ORIGIN:=Vector2(-112.5,-97.5)
+const MAX_ZONE_SPAN:=64
+
+static func zone_range(box:Rect2)->Rect2i:
+	if not box.position.is_finite() or not box.end.is_finite():return Rect2i()
+	var first:=Vector2i(((box.position-ZONE_ORIGIN)/ZONE_SIZE).floor())
+	var last:=Vector2i(((box.end-ZONE_ORIGIN)/ZONE_SIZE).floor())
+	return Rect2i(first,last-first+Vector2i.ONE)
+
+static func spatial_index(buildings:Array,age:int,sources:Variant=null)->Dictionary:
+	var sites:=index(buildings,age)
+	if sources is Array and sources.size()==buildings.size():
+		# Measurements contain no world position. Preserve them on the
+		# authoritative structures, not only on translated district copies.
+		for i in buildings.size():
+			var target:Dictionary=sources[i]
+			var probe:Dictionary=buildings[i]
+			if not is_same(target,probe) and solid(probe) and probe.get("parcelMeasurement") is Dictionary:
+				target.parcelMeasurement=probe.parcelMeasurement
+	if sites.is_empty():return {}
+	var zones:Dictionary={}
+	var wide:Array[int]=[]
+	for i in sites.size():
+		var coverage:=zone_range(sites[i].box)
+		if not coverage.has_area() or coverage.size.x>MAX_ZONE_SPAN or coverage.size.y>MAX_ZONE_SPAN or coverage.get_area()>MAX_ZONE_SPAN:
+			wide.append(i)
+			continue
+		for z in range(coverage.position.y,coverage.end.y):
+			for x in range(coverage.position.x,coverage.end.x):
+				var tile:=Vector2i(x,z)
+				if not zones.has(tile):zones[tile]=[]
+				zones[tile].append(i)
+	return {"sites":sites,"zones":zones,"wide":wide}
+
+static func candidate_overlaps(proposed:Dictionary,site:Dictionary,party:bool)->bool:
+	if not overlap(proposed,site):return false
+	# Street-row houses may share a party wall. The eaves meet, but the
+	# rooms and exterior walls still must not cross.
+	return not (party and party_house(site.site) and not rooms_overlap(proposed.site,site.site))
+
 static func available(candidate:Dictionary,age:int,sites:Array[Dictionary])->bool:
 	var proposed:=record(candidate,age,CLEARANCE*.5)
 	var party:=party_house(candidate)
 	for site in sites:
-		if not overlap(proposed,site):continue
-		# Street-row houses may share a party wall. Their walls must not
-		# cross; the eaves meet as on a continuous street front.
-		if party and party_house(site.site) and not rooms_overlap(candidate,site.site):continue
-		return false
+		if candidate_overlaps(proposed,site,party):return false
+	return true
+
+static func available_in_zones(candidate:Dictionary,age:int,survey:Dictionary)->bool:
+	if survey.is_empty():return true
+	var proposed:=record(candidate,age,CLEARANCE*.5)
+	var party:=party_house(candidate)
+	var coverage:=zone_range(proposed.box)
+	var sites:Array[Dictionary]=survey.sites
+	if not coverage.has_area() or coverage.size.x>MAX_ZONE_SPAN or coverage.size.y>MAX_ZONE_SPAN or coverage.get_area()>MAX_ZONE_SPAN:
+		for site in sites:
+			if candidate_overlaps(proposed,site,party):return false
+		return true
+	for i:int in survey.wide:
+		if candidate_overlaps(proposed,sites[i],party):return false
+	var seen:Dictionary={}
+	for z in range(coverage.position.y,coverage.end.y):
+		for x in range(coverage.position.x,coverage.end.x):
+			for i:int in survey.zones.get(Vector2i(x,z),[]):
+				if seen.has(i):continue
+				seen[i]=true
+				if candidate_overlaps(proposed,sites[i],party):return false
 	return true
 
 static func party_house(building:Dictionary)->bool:
