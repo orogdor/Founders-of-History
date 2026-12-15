@@ -116,7 +116,7 @@ func create_entry(key: String,kind: String,team: int,unit: Dictionary={}) -> Dic
    var cart:=MeshInstance3D.new();var mesh:=BoxMesh.new();mesh.size=Vector3(1.4,0.7,2.0);cart.mesh=mesh;cart.position=Vector3(0,0.8,-0.4)
    var material:=StandardMaterial3D.new();material.albedo_color=Color("8b6a44");cart.material_override=material;root.add_child(cart)
  if kind=="army" and unit.get("kind","")=="scout":
-  var label:=Label3D.new();label.name="ScoutName";label.text=TranslationServer.translate("Explorer");label.position.y=2.8;label.billboard=BaseMaterial3D.BILLBOARD_ENABLED;label.font_size=30;label.fixed_size=true;label.pixel_size=0.0011;label.no_depth_test=true
+  var label:=Label3D.new();label.name="ScoutName";label.text=TranslationServer.translate("Explorer");label.position.y=2.8;label.billboard=BaseMaterial3D.BILLBOARD_ENABLED;label.font_size=24;label.fixed_size=true;label.pixel_size=0.0008;label.no_depth_test=true
   label.modulate=preload("res://scripts/match_setup.gd").tint(team);label.outline_size=8;root.add_child(label)
   var ring:=MeshInstance3D.new();ring.name="ScoutRing";var ring_mesh:=TorusMesh.new();ring_mesh.inner_radius=1.25;ring_mesh.outer_radius=1.55;ring_mesh.rings=24;ring.mesh=ring_mesh;ring.position.y=0.13
   var material:=StandardMaterial3D.new();material.albedo_color=label.modulate;material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;ring.material_override=material;root.add_child(ring)
