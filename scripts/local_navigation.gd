@@ -144,17 +144,33 @@ var walking_road_time:=-INF
 var walking_roads:=PackedInt32Array()
 var district_passages:Dictionary={}
 
-func walk_route(from:Dictionary,to:Dictionary)->Variant:
-	# Workers keep independent movement cursors but can query their tile's shared graph.
-	if walking_source!=null and mask==walking_source.mask:
-		walking_source.trail_time=maxf(walking_source.trail_time,trail_time)
-		return walking_source.walk_route(from,to)
-	var a:Variant=nearest(from)
-	var b:Variant=nearest(to)
-	if a==null or b==null:return null
-	if a==b:return [b]
-	if not reachable(a,b):return null
-	if walking_grid==null or walking_revision!=revision:
+# Keep a single route graph for the tile, so a path still crosses zone
+# borders freely. Divide only the graph's updates into a 5 by 4 grid.
+const WALK_ZONE_COLUMNS:=5
+const WALK_ZONE_ROWS:=4
+var walking_mask:=PackedByteArray()
+
+func walk_connected(a:Dictionary,b:Dictionary)->bool:
+	if access_components.size()==mask.size():return reachable(a,b)
+	# An open orthogonal L proves connectivity without labelling every cell
+	# of the tile again after a remote edit. Keep the exact component test
+	# when a wall, terrain, or a more complex approach prevents that proof.
+	var ax:=int(a.x)-min_x;var az:=int(a.z)-min_z
+	var bx:=int(b.x)-min_x;var bz:=int(b.z)-min_z
+	var left:=mini(ax,bx);var right:=maxi(ax,bx)
+	var span:=right-left+1
+	for corner_row:int in [az,bz]:
+		var begin:=corner_row*width+left
+		if mask.slice(begin,begin+span).count(1)!=span:continue
+		var column:=bx if corner_row==az else ax
+		var clear:=true
+		for row in range(mini(az,bz),maxi(az,bz)+1):
+			if mask[row*width+column]!=1:clear=false;break
+		if clear:return true
+	return reachable(a,b)
+
+func refresh_walking_solids()->void:
+	if walking_grid==null:
 		walking_grid=AStarGrid2D.new()
 		walking_grid.region=Rect2i(min_x,min_z,width,height)
 		walking_grid.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
@@ -170,9 +186,47 @@ func walk_route(from:Dictionary,to:Dictionary)->Variant:
 				elif start>=0:
 					walking_grid.fill_solid_region(Rect2i(min_x+start,min_z+row,col-start,1),true)
 					start=-1
-		walking_revision=revision
 		walking_roads.clear()
-		walking_road_time=-INF
+	elif walking_mask!=mask:
+		for zone_z in WALK_ZONE_ROWS:
+			var top:=floori(float(zone_z*height)/WALK_ZONE_ROWS)
+			var bottom:=floori(float((zone_z+1)*height)/WALK_ZONE_ROWS)
+			for zone_x in WALK_ZONE_COLUMNS:
+				var left:=floori(float(zone_x*width)/WALK_ZONE_COLUMNS)
+				var right:=floori(float((zone_x+1)*width)/WALK_ZONE_COLUMNS)
+				for row in range(top,bottom):
+					var begin:=row*width+left
+					var end:=row*width+right
+					# Compare the compact mask rows natively. Inspect individual
+					# cells only when a row segment in this zone has changed.
+					if walking_mask.slice(begin,end)==mask.slice(begin,end):continue
+					var run_start:=-1
+					var solid:=false
+					for col in range(left,right+1):
+						var value:bool=col<right and mask[row*width+col]==0
+						var changed:bool=col<right and walking_mask[row*width+col]!=mask[row*width+col]
+						if run_start>=0 and (not changed or value!=solid):
+							walking_grid.fill_solid_region(Rect2i(min_x+run_start,min_z+row,col-run_start,1),solid)
+							run_start=-1
+						if changed and run_start<0:
+							run_start=col;solid=value
+	walking_mask=mask.duplicate()
+	walking_revision=revision
+	# Match a full rebuild: reset previously sampled weights and sample the
+	# current trails again, including reopened cells, before any path query.
+	walking_road_time=-INF
+
+func walk_route(from:Dictionary,to:Dictionary)->Variant:
+	# Workers keep independent movement cursors but can query their tile's shared graph.
+	if walking_source!=null and mask==walking_source.mask:
+		walking_source.trail_time=maxf(walking_source.trail_time,trail_time)
+		return walking_source.walk_route(from,to)
+	var a:Variant=nearest(from)
+	var b:Variant=nearest(to)
+	if a==null or b==null:return null
+	if a==b:return [b]
+	if not walk_connected(a,b):return null
+	if walking_grid==null or walking_revision!=revision:refresh_walking_solids()
 	if trail_time-walking_road_time>=30.:
 		for cell in walking_roads:
 			walking_grid.set_point_weight_scale(Vector2i(min_x+cell%width,min_z+floori(float(cell)/width)),MAX_ROAD_BOOST)
