@@ -3373,7 +3373,22 @@ func scheduled_cities(delta: float) -> Array:
 		if quota==0:break
 	return scheduled
 
+## Frame-time breakdown for the performance overlay (microseconds, last second's average).
+var perf_game_usec:=0.0
+var perf_visual_usec:=0.0
+var perf_visual_frame_usec:=0
+var perf_game_worst_usec:=0.0
+
 func _process(delta: float) -> void:
+	var started:=Time.get_ticks_usec()
+	perf_visual_frame_usec=0
+	process_game(delta)
+	var spent:=float(Time.get_ticks_usec()-started)
+	perf_game_usec=lerpf(perf_game_usec,spent-perf_visual_frame_usec,0.05)
+	perf_game_worst_usec=maxf(perf_game_worst_usec,spent)
+	perf_visual_usec=lerpf(perf_visual_usec,float(perf_visual_frame_usec),0.05)
+
+func process_game(delta: float) -> void:
 	process_serial+=1
 	heavy_job_budget=minf(HEAVY_JOBS_BURST+maxf(0.0,delta)*HEAVY_JOBS_PER_SECOND,heavy_job_budget+maxf(0.0,delta)*HEAVY_JOBS_PER_SECOND)
 	DetailView.poll_nature_assets();DetailGroundMaterial.poll()
@@ -5020,6 +5035,11 @@ func update_research_status() -> void:
 
 ## Every frame: moves the people of the viewed town between economy steps.
 func update_active_city_visuals(frame_delta: float) -> void:
+	var started:=Time.get_ticks_usec()
+	update_active_city_people(frame_delta)
+	perf_visual_frame_usec+=Time.get_ticks_usec()-started
+
+func update_active_city_people(frame_delta: float) -> void:
 	if not detail_mode or not city_created or settler_mode or detail_inspection:return
 	if active_city_index<0 or active_city_index>=game.cities.size() or not is_instance_valid(detail_root):return
 	var city: Dictionary=game.cities[active_city_index]

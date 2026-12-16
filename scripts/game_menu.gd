@@ -423,7 +423,11 @@ func _process(_delta: float) -> void:
 		if performance_clock>=1.0:
 			performance_clock=0.0
 			performance_label.text=tr("FPS %d · slowest frame %d ms · draw calls %d · triangles %d") % [Engine.get_frames_per_second(),int(performance_worst*1000.0),int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))]
+			var viewport_rid:=get_viewport().get_viewport_rid()
+			RenderingServer.viewport_set_measure_render_time(viewport_rid,true)
+			performance_label.text+="\n"+tr("game logic %.1f ms (slowest %.0f ms) · town people %.1f ms · all scripts and animation %.1f ms · rendering processor %.1f ms · graphics card %.1f ms") % [float(host.perf_game_usec)/1000.0,float(host.perf_game_worst_usec)/1000.0,float(host.perf_visual_usec)/1000.0,Performance.get_monitor(Performance.TIME_PROCESS)*1000.0,RenderingServer.viewport_get_measured_render_time_cpu(viewport_rid)+RenderingServer.get_frame_setup_time_cpu(),RenderingServer.viewport_get_measured_render_time_gpu(viewport_rid)]
 			performance_worst=0.0
+			host.perf_game_worst_usec=0.0
 func show_world_loading(message: String) -> void:
 	previous_page=active_page
 	previous_heading=heading.text
