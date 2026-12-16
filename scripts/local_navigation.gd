@@ -852,8 +852,11 @@ var failed_time := 0.0
 func clear_line(a: Dictionary,b: Dictionary) -> bool:
 	var distance := sqrt(pow(float(a.x)-b.x,2)+pow(float(a.z)-b.z,2))
 	var n := maxi(1,ceili(distance*4))
+	var ax: float=a.x;var az: float=a.z;var dx: float=b.x-ax;var dz: float=b.z-az
 	for i in range(n+1):
-		if not is_open(a.x+(b.x-a.x)*i/n,a.z+(b.z-a.z)*i/n):return false
+		var xx := floori(ax+dx*i/n+0.5)-min_x
+		var zz := floori(az+dz*i/n+0.5)-min_z
+		if xx<0 or xx>=width or zz<0 or zz>=height or mask[zz*width+xx]!=1:return false
 	return true
 
 func record_traffic(from: Dictionary,to: Dictionary,weight := 1.0) -> void:
@@ -861,13 +864,21 @@ func record_traffic(from: Dictionary,to: Dictionary,weight := 1.0) -> void:
 	if distance<=0:return
 	var samples := maxi(1,ceili(distance/0.25))
 	var contribution := distance/samples*maxf(0,weight)
+	# Samples are a quarter metre apart, so several land in one cell: add them up
+	# locally and write each cell once (same arithmetic as one write per sample).
+	var fx: float=from.x;var fz: float=from.z;var tx: float=to.x;var tz: float=to.z
+	var run_cell:=-1;var run_value:=0.0
 	for j in samples:
 		var fraction := (j+0.5)/samples
-		var k := index(from.x+(to.x-from.x)*fraction,from.z+(to.z-from.z)*fraction)
+		var k := index(fx+(tx-fx)*fraction,fz+(tz-fz)*fraction)
 		if k<0 or mask[k]!=1:continue
-		var key := str(k)
-		heat[key] = minf(125,road_strength(k)+contribution)
-		heat_last[key] = trail_time
+		if k!=run_cell:
+			if run_cell>=0:
+				var done := str(run_cell);heat[done]=run_value;heat_last[done]=trail_time
+			run_cell=k;run_value=road_strength(k)
+		run_value=minf(125,run_value+contribution)
+	if run_cell>=0:
+		var last_key := str(run_cell);heat[last_key]=run_value;heat_last[last_key]=trail_time
 	if not trail_world.is_empty():trail_world.trailChanges=float(trail_world.get("trailChanges",0))+distance*maxf(0,weight)
 
 func move(agent: Dictionary,target: Dictionary,dt: float,speed := 3.0,citizen := false,turn_first := false) -> bool:
