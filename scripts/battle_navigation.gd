@@ -130,7 +130,7 @@ func refresh_siege_access() -> void:
   for j in range(min_z,max_z+1):
    for i in range(min_x,max_x+1):nav.mask[j*nav.width+i]=1 if passable((i+nav.min_x)*SCALE,(j+nav.min_z)*SCALE) else 0
  siege_states=current
- nav.base=nav.mask.duplicate();keep_largest_component(false);routes.clear();shared.clear();exits.clear()
+ nav.base=nav.mask.duplicate();keep_largest_component(false);routes.clear();route_memos.clear();shared.clear();exits.clear()
 
 func keep_largest_component(only_largest:=true) -> void:
  components.resize(nav.mask.size());components.fill(0)
@@ -173,20 +173,43 @@ func route(a: Dictionary,b: Dictionary) -> Variant:
  for p in raw:result.append({"x":float(p.x)*SCALE,"z":float(p.z)*SCALE})
  return result
 
+## Route memos are looked up by soldier id: a linear scan per soldier grew with
+## the square of the army size. Soldiers without an id use the old list.
+var route_memos: Dictionary={}
+
 func memo_index(agent: Dictionary) -> int:
  for i in routes.size():
   if is_same(routes[i].agent,agent):return i
  return -1
 
+func get_memo(agent: Dictionary) -> Variant:
+ var id:=str(agent.get("id",""))
+ if id.is_empty():
+  var index:=memo_index(agent)
+  return routes[index] if index>=0 else null
+ var memo: Variant=route_memos.get(id)
+ return memo if memo!=null and is_same(memo.agent,agent) else null
+
+func set_memo(agent: Dictionary,memo: Variant) -> void:
+ var id:=str(agent.get("id",""))
+ if not id.is_empty():
+  if memo==null:route_memos.erase(id)
+  else:route_memos[id]=memo
+  return
+ var index:=memo_index(agent)
+ if memo==null:
+  if index>=0:routes.remove_at(index)
+ elif index>=0:routes[index]=memo
+ else:routes.append(memo)
+
 func waypoint(agent: Dictionary,target: Dictionary,time:=0.0) -> Dictionary:
  var goal: Variant=target if is_open(target.x,target.z) else nearest(target,18)
  if goal==null:return agent
  var open=func(x,z):return is_open(x,z)
- var index:=memo_index(agent)
+ var memo: Variant=get_memo(agent)
  if Crowd.distance(agent,goal)<15 and Crowd.line_clear(agent,goal,open,SCALE):
-  if index>=0:routes.remove_at(index)
+  if memo!=null:set_memo(agent,null)
   return goal
- var memo: Variant=routes[index] if index>=0 else null
  if memo!=null and not memo.path.is_empty() and not Crowd.line_clear(agent,memo.path[0],open,SCALE):memo=null
  if memo==null or (time-float(memo.at)>1.5 and (Crowd.distance(memo.goal,goal)>5 or memo.path.is_empty())):
   var key: String="%d:%d:%d:%d" % [floori(float(agent.x)/3+0.5),floori(float(agent.z)/3+0.5),floori(float(goal.x)/3+0.5),floori(float(goal.z)/3+0.5)]
@@ -197,8 +220,7 @@ func waypoint(agent: Dictionary,target: Dictionary,time:=0.0) -> Dictionary:
    if shared.size()>2048:shared.clear()
    shared[key]=path
   memo={"agent":agent,"goal":goal.duplicate(),"at":time,"path":path.duplicate(true)}
-  if index>=0:routes[index]=memo
-  else:routes.append(memo)
+  set_memo(agent,memo)
  while not memo.path.is_empty() and Crowd.distance(agent,memo.path[0])<0.25:memo.path.pop_front()
  for i in range(mini(4,memo.path.size()-1),0,-1):
   if Crowd.line_clear(agent,memo.path[i],open,SCALE):

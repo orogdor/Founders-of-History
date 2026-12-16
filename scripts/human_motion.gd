@@ -307,15 +307,35 @@ const FAR_EVERY_4:=110.0
 static var far_lod:=true
 var lod_frame:=0
 var skipped_metres:=0.0
+## People off screen update every eighth frame; distant people drop their shadow
+## at medium shadow quality.
+const OFFSCREEN_EVERY:=8
+const SHADOW_DISTANCE:=45.0
+static var shadow_quality:=1
+var shadow_far:=false
 func skip_far_frame(model: Node3D) -> bool:
 	if not far_lod or not model.is_inside_tree():return false
 	var camera:=model.get_viewport().get_camera_3d()
 	if camera==null:return false
 	var d2:=camera.global_position.distance_squared_to(model.global_position)
+	var far_shadow:=shadow_quality<2 and d2>SHADOW_DISTANCE*SHADOW_DISTANCE
+	if far_shadow!=shadow_far:
+		shadow_far=far_shadow
+		set_person_shadow(model,not far_shadow)
 	var every:=1 if d2<FAR_EVERY_2*FAR_EVERY_2 else 2 if d2<FAR_EVERY_4*FAR_EVERY_4 else 4
+	if not camera.is_position_in_frustum(model.global_position+Vector3(0,1,0)):every=OFFSCREEN_EVERY
 	lod_frame+=1
 	if every==1:return false
-	return (lod_frame+int(model.get_instance_id()%4))%every!=0
+	return (lod_frame+int(model.get_instance_id()%OFFSCREEN_EVERY))%every!=0
+
+static func set_person_shadow(model: Node3D,on: bool) -> void:
+	var casters:Array=model.get_meta("shadow_casters",[])
+	if casters.is_empty():
+		for node in model.find_children("*","MeshInstance3D",true,false):
+			if (node as MeshInstance3D).cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_ON:casters.append(node)
+		model.set_meta("shadow_casters",casters)
+	for node in casters:
+		if is_instance_valid(node):(node as MeshInstance3D).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 ## Sujuv pööre: kutsuja kirjutab rotation.y igal kaadril (või ainult suuna muutudes);
 ## siin keeratakse nähtav suund sinna piiratud nurkkiirusega.

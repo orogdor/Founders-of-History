@@ -118,6 +118,9 @@ var camera: Camera3D
 var graphics_soldier_names:=true
 var graphics_daylight: String="dynamic"
 var graphics_shadows: bool=true
+## 0 off, 1 medium (two cascades, no shadows from small objects or distant people), 2 high.
+var graphics_shadow_quality:=1
+const SMALL_SHADOW_CASTER:=1.6
 var graphics_ambient: String="normal"
 var sunlight: DirectionalLight3D
 var fill_light: DirectionalLight3D
@@ -192,7 +195,9 @@ var simulation_pause_button: Button
 var elapsed := 0.0
 const BACKGROUND_CITY_INTERVAL := 0.25
 const BACKGROUND_ECONOMY_INTERVAL := 0.5
+const FOCUSED_ECONOMY_STEP := 0.1
 var background_city_credit := 0.0
+const RESIDENT_FRAME_BUDGET_USEC := 2500
 var resident_simulation := preload("res://scripts/settlement_residents.gd").new()
 var background_city_cursor := 0
 var city_marker_clock := 0.0
@@ -405,6 +410,8 @@ var detail_mesh_cache: Dictionary={}
 var detail_ocean_cache: Dictionary={}
 
 func _ready() -> void:
+	get_tree().node_added.connect(limit_small_shadow)
+	resident_simulation.frame_budget_usec=RESIDENT_FRAME_BUDGET_USEC
 	Grid.set_size(Setup.SIZES[2])
 	Setup.set_colors([])
 	var settings:=ConfigFile.new()
@@ -569,6 +576,7 @@ func build_environment() -> void:
 	sunlight = DirectionalLight3D.new()
 	sunlight.light_color=Color("ffe4be");sunlight.light_energy=0.55
 	sunlight.directional_shadow_blend_splits=true
+	sunlight.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if graphics_shadow_quality<2 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sunlight.position=Vector3(-80,150,90)
 	add_child(sunlight);sunlight.look_at(Vector3.ZERO,Vector3.UP)
 	fill_light=DirectionalLight3D.new()
@@ -3344,8 +3352,10 @@ func scheduled_cities(delta: float) -> Array:
 		if detail_mode and focused.is_empty() and DistrictContexts.existing(city,tile)!=null:
 			focused=city
 	var scheduled: Array=[]
-	if not focused.is_empty():scheduled.append(focused)
-	var count:=cities.size()-scheduled.size()
+	# The viewed town runs its economy at a fixed step like every other town;
+	# the detail view interpolates people between steps every frame.
+	if not focused.is_empty() and float(focused.pendingSimulationSeconds)>=FOCUSED_ECONOMY_STEP-0.0001:scheduled.append(focused)
+	var count:=cities.size()-(0 if focused.is_empty() else 1)
 	if count==0:return scheduled
 	background_city_credit=minf(count,background_city_credit+count*delta/BACKGROUND_ECONOMY_INTERVAL)
 	var quota:=floori(background_city_credit)
@@ -3362,6 +3372,7 @@ func scheduled_cities(delta: float) -> Array:
 	return scheduled
 
 func _process(delta: float) -> void:
+	process_serial+=1
 	DetailView.poll_nature_assets();DetailGroundMaterial.poll()
 	if game.has("uduoru") and not menu_open:Uduoru.show_scene(self)
 	if is_instance_valid(detail_loading_overlay):
@@ -3445,6 +3456,7 @@ func _process(delta: float) -> void:
 		game.visionClock=0.0
 		refresh_visibility()
 	autosave_clock+=delta
+	if save_thread!=null:finish_background_save()
 	if autosave_clock>=300.0 and not autosave_pending:
 		autosave_clock=0.0;autosave_pending=true
 		update_status("Autosaving…")
@@ -3541,11 +3553,11 @@ func _process(delta: float) -> void:
 					var view:=visible_city_detail(ctx)
 					if view!=null:view.show_warehouse_load(store if is_same(ctx,storage_tile) else {},city.exchange.stock)
 			var revisions:int=int(city.get("propertyRevision",0))
-			if float(game.time)>=float(city.get("nextPropertyReview",0.)):
+			if float(game.time)>=float(city.get("nextPropertyReview",0.)) and claim_heavy_slot():
 				if not runtime.has("wallSecurity"):runtime.wallSecurity={}
 				var security_terrain:Dictionary={}
 				preload("res://scripts/city_properties.gd").tick(game,city,runtime.wallSecurity,func(x,z):return ai_defense_terrain(city,x,z,security_terrain).kind)
-			review_land_offers(city)
+			if float(game.time)>=float(city.get("nextLandReview",0)) and claim_heavy_slot():review_land_offers(city)
 			if detail_mode and int(city.get("propertyRevision",0))!=revisions:
 				var view:=visible_city_detail(city)
 				if view!=null:view.sync_buildings(city,DetailView.Period.campaign_age(game,int(city.team)))
@@ -3605,22 +3617,7 @@ func _process(delta: float) -> void:
 			var trained: Dictionary=training.tick(game,city,nav,basic_dt,finish_ship_job,func(tile):return district_context_at(city,tile,true),district_nav_for,district_land_path.bind(city))
 			if trained.has("completed") and active:update_status("Training finished: "+Research.translated(str(Economy.DATA.data.troops[trained.completed].name)))
 			if trained.has("completedShip") and active:update_status("Ship finished: "+str(Naval.SHIPS.data[trained.completedShip].name))
-			if detail_mode and active:
-				tree_visual_clock+=city_delta
-				if tree_visual_clock>=1.0:
-					tree_visual_clock=0.0;detail_root.sync_removed_resources(city.world.resources,elapsed,city.economy.buildings)
-				var displayed:Dictionary=city
-				if not city.get("districts",{}).is_empty():
-					displayed=city.duplicate();displayed.builderAgents=[]
-					for worker in city.get("builderAgents",[]):
-						if int(worker.c)==int(city.c) and int(worker.r)==int(city.r):displayed.builderAgents.append(worker)
-				detail_root.update_builder(displayed,elapsed,int(game.ages[int(city.team)]))
-				detail_root.update_trainer(city,elapsed,int(game.ages[int(city.team)]))
-				detail_root.update_civic_patrol(city,city,float(game.time),city_delta,int(game.ages[int(city.team)]),nav)
-				detail_root.play_deliveries(production.delivery_points)
-				detail_root.update_workers(city,elapsed,int(game.ages[int(city.team)]),nav)
-				detail_root.update_wildlife(city,elapsed,city_delta,nav)
-				detail_root.update_building_animations(elapsed)
+			if detail_mode and active:detail_root.play_deliveries(production.delivery_points)
 			if detail_mode and not active:
 				var visible_view: Node=visible_city_detail(city)
 				if visible_view!=null:
@@ -3648,10 +3645,16 @@ func _process(delta: float) -> void:
 			if build_event.has("completed") and active:
 				if detail_mode:detail_root.sync_buildings(city,DetailView.Period.campaign_age(game,int(city.team)))
 				update_status("Building finished.")
+		update_active_city_visuals(delta)
 		ArmyRecovery.tick(game,delta)
+		# Rival realms plan every 12 s, one realm per frame so the planning burst
+		# does not land in a single frame.
 		if float(game.time)-float(game.get("lastAIResearchPlan",0))>=12.0:
 			game.lastAIResearchPlan=game.time
-			for team in range(1,game.ages.size()):
+			ai_plan_queue=range(1,game.ages.size())
+		if not ai_plan_queue.is_empty() and claim_heavy_slot():
+			var team:int=ai_plan_queue.pop_front()
+			if team<game.ages.size():
 				var coastal:=ai_has_coastal_county(team)
 				AIResearch.plan(game,team,coastal)
 				manage_ai_settlers(team)
@@ -3663,14 +3666,20 @@ func _process(delta: float) -> void:
 				AIMilitary.scout(game,team,army_can_traverse,merchant_land_path,func(t,p):return Campaign.visible_now(game,t,p))
 				AIMilitary.plan_attack(game,team,merchant_land_path)
 				if "shipbuilding" in game.research[team].known:AINavy.plan(game,team,grid,ensure_sea_distances(),army_can_traverse,merchant_land_path,territory_allocation.get("national",{}),prepare_ai_settlement_cell,ai_sea_site_ok)
-			for town in game.cities:
-				if int(town.team)>0 and not town.get("reservePendingV168",false):town.ruralPlanDue=true
+			if ai_plan_queue.is_empty():
+				for town in game.cities:
+					if int(town.team)>0 and not town.get("reservePendingV168",false):town.ruralPlanDue=true
 		var previous_age:=DetailView.Period.campaign_age(game,0)
 		for research in game.research:
 			if research.active!=null and float(research.get("discoveryInsight",0))>0:
 				research.progress[research.active]=float(research.progress.get(research.active,0))+float(research.discoveryInsight)
 				research.discoveryInsight=0.0
-		var research_events := Research.tick_research(game,delta)
+		# Research progress is linear in time; four updates a second are enough.
+		research_clock+=delta
+		var research_events:Array=[]
+		if research_clock>=RESEARCH_STEP:
+			research_events=Research.tick_research(game,research_clock)
+			research_clock=0.0
 		if city_created and DetailView.Period.campaign_age(game,0)!=previous_age and detail_mode and not settler_mode and not detail_inspection:
 			var city: Dictionary=game.cities[active_city_index];var hall: Dictionary=city.economy.buildings[0]
 			detail_root.place_hall(hall.x,hall.z,DetailView.Period.campaign_age(game,0),float(hall.get("buildingRotationV228",0)),hall.get("houseDesignV354",{}))
@@ -3830,7 +3839,7 @@ func finish_generation(data: Dictionary) -> void:
 	var enter_uduoru:=pending_uduoru and pending_load.is_empty()
 	pending_uduoru=false
 	background_city_cursor=0;city_marker_clock=0.0;background_city_credit=0.0
-	resident_simulation=preload("res://scripts/settlement_residents.gd").new()
+	resident_simulation=new_resident_simulation();urban_title_cache.clear();ai_plan_queue.clear()
 	generation_thread.wait_to_finish()
 	generation_thread = null
 	outer_ring_surveys.clear()
@@ -3921,6 +3930,7 @@ func finish_generation(data: Dictionary) -> void:
 func _exit_tree() -> void:
 	if generation_thread != null and generation_thread.is_started():
 		generation_thread.wait_to_finish()
+	if save_thread!=null:save_thread.wait_to_finish();save_thread=null
 	for feature in [fantasy_sites,mythic_world]:
 		if feature.get_parent()==null:feature.free()
 	clear_detail_landscape_cache()
@@ -5005,41 +5015,123 @@ func update_research_status() -> void:
 		if not missing.is_empty():research_label.text+=" · Missing: "+", ".join(missing)
 
 
+## Every frame: moves the people of the viewed town between economy steps.
+func update_active_city_visuals(frame_delta: float) -> void:
+	if not detail_mode or not city_created or settler_mode or detail_inspection:return
+	if active_city_index<0 or active_city_index>=game.cities.size() or not is_instance_valid(detail_root):return
+	var city: Dictionary=game.cities[active_city_index]
+	var runtime:=ensure_city_runtime(city)
+	var nav: LocalNavigation=runtime.nav
+	var age:=int(game.ages[int(city.team)])
+	detail_root.sim_step=FOCUSED_ECONOMY_STEP
+	tree_visual_clock+=frame_delta
+	if tree_visual_clock>=1.0:
+		tree_visual_clock=0.0;detail_root.sync_removed_resources(city.world.resources,elapsed,city.economy.buildings)
+	var displayed:Dictionary=city
+	if not city.get("districts",{}).is_empty():
+		displayed=city.duplicate();displayed.builderAgents=[]
+		for worker in city.get("builderAgents",[]):
+			if int(worker.c)==int(city.c) and int(worker.r)==int(city.r):displayed.builderAgents.append(worker)
+	detail_root.update_builder(displayed,elapsed,age)
+	detail_root.update_trainer(city,elapsed,age)
+	detail_root.update_civic_patrol(city,city,float(game.time),frame_delta,age,nav)
+	detail_root.update_workers(city,elapsed,age,nav)
+	detail_root.update_wildlife(city,elapsed,frame_delta,nav)
+	detail_root.update_building_animations(elapsed)
+
+func set_shadow_quality(quality:int) -> void:
+	quality=clampi(quality,0,2)
+	var changed:=quality!=graphics_shadow_quality
+	graphics_shadow_quality=quality
+	HumanMotion.shadow_quality=graphics_shadow_quality
+	if changed and is_inside_tree():
+		for node in get_tree().root.find_children("*","MeshInstance3D",true,false):
+			if quality>=2:
+				if node.has_meta("small_shadow_off"):
+					(node as MeshInstance3D).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+					node.remove_meta("small_shadow_off")
+			else:limit_small_shadow(node)
+	if sunlight!=null:
+		sunlight.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if graphics_shadow_quality<2 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+
+## Medium shadows: props, tools, hair and eyes smaller than SMALL_SHADOW_CASTER metres
+## cast none. Every shadow cascade would draw them again for a few dark pixels.
+func limit_small_shadow(node: Node) -> void:
+	if graphics_shadow_quality>=2 or not node is MeshInstance3D:return
+	var mesh_node:=node as MeshInstance3D
+	if mesh_node.mesh==null or mesh_node.cast_shadow!=GeometryInstance3D.SHADOW_CASTING_SETTING_ON:return
+	var size:=mesh_node.mesh.get_aabb().size*mesh_node.global_transform.basis.get_scale().abs()
+	if size.length()<SMALL_SHADOW_CASTER:
+		mesh_node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mesh_node.set_meta("small_shadow_off",true)
+
+func new_resident_simulation() -> RefCounted:
+	var simulation:RefCounted=preload("res://scripts/settlement_residents.gd").new()
+	simulation.frame_budget_usec=RESIDENT_FRAME_BUDGET_USEC
+	return simulation
+
 func run_autosave() -> void:
 	if autosave_pending:
-		save_partial(true)
+		save_partial(true,SAVE_FILE,true)
 		autosave_pending=false
 
-func save_partial(automatic := false,destination: String=SAVE_FILE) -> bool:
+func save_partial(automatic := false,destination: String=SAVE_FILE,background:=false) -> bool:
 	if destination==SAVE_FILE and game.has("uduoru"):destination=UDUORU_SAVE_FILE
 	if automatic and autosave_suspended:return false
 	if paused or game.is_empty():
 		update_status("Wait for the world to finish being created.")
 		return false
+	if save_thread!=null:
+		# One writer at a time. A background autosave still running is skipped;
+		# a requested save waits for it so files are never written twice at once.
+		if background:return false
+		finish_background_save(true)
 	var saved_army: Variant=selected_army()
 	var data := {"schema":1,"source":"2d9ff3999235ba8c95afa57d0cc0a245090ffc9d","game":game,"settler":settler,"selected_world":selected_world,"city_created":city_created,"settler_mode":settler_mode,"selected_entity":selected_entity,"active_army_id":int(saved_army.get("id",0)) if saved_army!=null else -1,"active_merchant_id":selected_merchant_id,"active_ship_id":selected_ship_id,"active_settler_id":int(settler.get("id",-1)),"active_city_id":int(game.cities[active_city_index].id) if city_created else -1,"site_position":[site_position.x,site_position.y]}
+	if background:
+		# The snapshot is copied on this thread; text conversion and disk work run
+		# on a worker so the frame stalls only for the copy.
+		data=data.duplicate(true)
+		save_thread=Thread.new()
+		save_thread.start(write_save_file.bind(data,destination,last_valid_save_hash,automatic),Thread.PRIORITY_LOW)
+		return true
+	return apply_save_result(write_save_file(data,destination,last_valid_save_hash,automatic))
+
+var save_thread:Thread
+
+func finish_background_save(wait:=false) -> void:
+	if save_thread==null or (not wait and save_thread.is_alive()):return
+	var result:Dictionary=save_thread.wait_to_finish()
+	save_thread=null
+	apply_save_result(result)
+
+func apply_save_result(result:Dictionary) -> bool:
+	if result.has("hash"):last_valid_save_hash=str(result.hash)
+	update_status(str(result.status))
+	return bool(result.ok)
+
+## Writes a save without touching the scene, so it can run on a worker thread.
+static func write_save_file(data:Dictionary,destination:String,valid_hash:String,automatic:bool) -> Dictionary:
 	var temp := destination + ".tmp"
 	var file := FileAccess.open(temp,FileAccess.WRITE)
 	if file == null:
-		update_status("The save file could not be opened.")
-		return false
+		return {"ok":false,"status":"The save file could not be opened."}
 	var serialized := JSON.stringify(data)
 	file.store_string(serialized)
 	file.flush()
 	var file_error := file.get_error()
 	file.close()
 	if file_error != OK:
-		update_status("Saving failed.")
-		return false
+		return {"ok":false,"status":"Saving failed."}
 	var save_path := ProjectSettings.globalize_path(destination)
 	var temp_path := ProjectSettings.globalize_path(temp)
 	if FileAccess.file_exists(destination):
 		var backup := save_path + ".bak"
 		var rotate := not FileAccess.file_exists(backup)
 		if not rotate:
-			rotate = not last_valid_save_hash.is_empty() and FileAccess.get_sha256(destination)==last_valid_save_hash
+			rotate = not valid_hash.is_empty() and FileAccess.get_sha256(destination)==valid_hash
 			if not rotate:
-				rotate = valid_partial_save(normalize_saved_game(read_partial_json(destination)))
+				rotate = valid_save_data(normalize_saved_game(read_partial_json(destination)))
 		# Never replace a recovery copy with the corrupt primary it rescued.
 		# Stage both files so a failed copy cannot truncate the backup.
 		if rotate:
@@ -5047,14 +5139,10 @@ func save_partial(automatic := false,destination: String=SAVE_FILE) -> bool:
 			if DirAccess.copy_absolute(save_path,staged)!=OK or DirAccess.rename_absolute(staged,backup)!=OK:
 				DirAccess.remove_absolute(staged)
 				DirAccess.remove_absolute(temp_path)
-				update_status("The save could not be backed up.")
-				return false
+				return {"ok":false,"status":"The save could not be backed up."}
 	if DirAccess.rename_absolute(temp_path,save_path) != OK:
-		update_status("Finishing the save failed; the backup was kept.")
-		return false
-	last_valid_save_hash = serialized.sha256_text() if valid_partial_save(data) else ""
-	update_status("Autosave done." if automatic else "Godot interim version saved.")
-	return true
+		return {"ok":false,"status":"Finishing the save failed; the backup was kept."}
+	return {"ok":true,"hash":serialized.sha256_text() if valid_save_data(data) else "","status":"Autosave done." if automatic else "Godot interim version saved."}
 
 # The slot list and the loader must agree on which turn can be restored.
 func recoverable_save(destination: String) -> Dictionary:
@@ -5066,6 +5154,7 @@ func recoverable_save(destination: String) -> Dictionary:
 
 func load_partial(destination: String=SAVE_FILE) -> void:
 	if generation_thread!=null:return
+	finish_background_save(true)
 	if not FileAccess.file_exists(destination) and not FileAccess.file_exists(destination+".bak"):
 		show_world_load_error("No save found.")
 		return
@@ -5084,7 +5173,7 @@ func load_partial(destination: String=SAVE_FILE) -> void:
 
 func apply_loaded_game() -> void:
 	background_city_cursor=0;city_marker_clock=0.0;background_city_credit=0.0
-	resident_simulation=preload("res://scripts/settlement_residents.gd").new()
+	resident_simulation=new_resident_simulation();urban_title_cache.clear();ai_plan_queue.clear()
 	var data := pending_load
 	pending_load = {}
 	autosave_suspended=false
@@ -5836,6 +5925,9 @@ static func finite_save_number(value: Variant) -> bool:
 	return (value is int or value is float) and is_finite(float(value))
 
 func valid_partial_save(data: Variant) -> bool:
+	return valid_save_data(data)
+
+static func valid_save_data(data: Variant) -> bool:
 	if not data is Dictionary or data.get("schema")!=1 or data.get("source")!="2d9ff3999235ba8c95afa57d0cc0a245090ffc9d":return false
 	var saved: Variant=data.get("game")
 	if not saved is Dictionary:return false
@@ -6236,7 +6328,10 @@ func tick_ai_build(city: Dictionary,runtime: Dictionary) -> void:
 		runtime.nextPlannerPurchase=now+36.
 		buy_planner_supplies(city)
 	if runtime.has("plotSurvey"):
-		step_plot_survey(city,runtime)
+		# Each surveyed tile can redraw a street plan; space the steps out.
+		if now>=float(runtime.get("nextSurveyStep",0.)) and claim_heavy_slot():
+			runtime.nextSurveyStep=now+AI_SURVEY_STEP
+			step_plot_survey(city,runtime)
 		return
 	if not planning_due:return
 	city.aiNextBuildCheck=now+36
@@ -6440,6 +6535,7 @@ func step_plot_survey(city:Dictionary,runtime:Dictionary)->void:
 	city.aiNextBuildCheck=float(game.time)+1.
 
 const AI_PLACEMENT_BACKOFF_MAX:=600.
+const AI_SURVEY_STEP:=1.0
 const TILE_SPAN:=Vector2(225.,195.)
 
 
@@ -6479,11 +6575,30 @@ func starter_civic_layout(parent:Dictionary,runtime:Dictionary)->void:
 		parent.starterSquareV1={"x":place.x,"z":place.y,"width":11.0,"depth":9.0}
 		return
 
+var urban_title_cache:Dictionary={}
+var ai_plan_queue:Array=[]
+var research_clock:=0.0
+var heavy_slot_frame:=-1
+var process_serial:=0
+## Long periodic reviews (AI surveys, property and land reviews, realm plans) take
+## turns: at most one starts per frame, the rest wait for their next tick.
+func claim_heavy_slot()->bool:
+	var frame:=process_serial
+	if heavy_slot_frame==frame:return false
+	heavy_slot_frame=frame
+	return true
+const RESEARCH_STEP:=0.25
 func urban_titles(parent:Dictionary,city:Dictionary,runtime:Dictionary,layout:Dictionary)->Array:
 	var offset:=Vector2(city.c-parent.c,city.r-parent.r)*Vector2(225.,195.)
 	var cached:Dictionary=runtime.get("urbanTitleSurvey",{})
 	var stamp:=hash([layout.age,layout.center,layout.packedOutlines,layout.slots,layout.market,parent.get("marketReserve"),parent.get("foundingStreet"),game.get("terrainRevision",0),game.get("crossingRevision",0)])
 	if cached.get("stamp")==stamp:return cached.titles
+	# Surveys of new district tiles get a fresh runtime each time; keep the
+	# frontage plan for this parent and offset so a retry does not redraw every street.
+	var shared_key:=hash([stamp,int(parent.get("id",-1)),int(parent.c),int(parent.r),int(city.c),int(city.r)])
+	if urban_title_cache.has(shared_key):
+		runtime.urbanTitleSurvey=urban_title_cache[shared_key]
+		return runtime.urbanTitleSurvey.titles
 	var terrain_cache:Dictionary={}
 	layout=layout.duplicate()
 	layout.parcelBlocks=true
@@ -6514,6 +6629,8 @@ func urban_titles(parent:Dictionary,city:Dictionary,runtime:Dictionary,layout:Di
 			if not index.has(cell):index[cell]=[]
 			index[cell].append(lot)
 	runtime.urbanTitleSurvey={"stamp":stamp,"titles":titles,"index":index}
+	if urban_title_cache.size()>=128:urban_title_cache.erase(urban_title_cache.keys()[0])
+	urban_title_cache[shared_key]=runtime.urbanTitleSurvey
 	return titles
 
 func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent: Dictionary={},preview_only:=false,max_candidates:=0,housing_zone:=-1,keep_inside:=false,fixed_plot:Variant=null,replacing:Dictionary={},offer_only:=false) -> bool:

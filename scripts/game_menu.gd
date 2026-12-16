@@ -33,6 +33,7 @@ var graphics_controls: Dictionary={}
 var performance_layer: CanvasLayer
 var performance_label: Label
 var performance_clock:=0.0
+var performance_worst:=0.0
 var update_label: Label
 const RendererSettings := preload("res://scripts/renderer_settings.gd")
 const SETTINGS_PATH := RendererSettings.SETTINGS_PATH
@@ -214,7 +215,8 @@ func _ready() -> void:
 	add_graphics_option("resolution","Resolution scale",[["50%",50],["70%",70],["75%",75],["85%",85],["100%",100],["125%",125],["150%",150]])
 	add_graphics_option("antialias","Anti-aliasing",[["Off",0],["MSAA 2×",2],["MSAA 4×",4]])
 	add_graphics_option("fps","FPS limit",[["30 FPS",30],["60 FPS",60],["120 FPS",120],["Unlimited",0]])
-	add_graphics_option("shadows","Shadows",[["On",true],["Off",false]])
+	add_graphics_option("shadows","Shadows",[["High",2],["Medium",1],["Off",0]])
+	graphics_controls.shadows.tooltip_text="Medium skips shadows of small objects and distant people and uses two shadow cascades. High draws every shadow."
 	add_graphics_option("names","Soldier names",[["On",true],["Off",false]])
 	add_graphics_option("daylight","Time of day",[["24 h cycle","dynamic"],["Noon","day"],["Evening","evening"],["Night","night"]])
 	add_graphics_option("ambient","Ambient light brightness",[["Darker","low"],["Normal","normal"],["Brighter","bright"]])
@@ -417,9 +419,11 @@ func _process(_delta: float) -> void:
 	update_map_preview()
 	if performance_label!=null and performance_label.visible:
 		performance_clock+=_delta
+		performance_worst=maxf(performance_worst,_delta)
 		if performance_clock>=1.0:
 			performance_clock=0.0
-			performance_label.text="FPS %d · joonistusi %d · kolmnurki %d" % [Engine.get_frames_per_second(),int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))]
+			performance_label.text=tr("FPS %d · slowest frame %d ms · draw calls %d · triangles %d") % [Engine.get_frames_per_second(),int(performance_worst*1000.0),int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))]
+			performance_worst=0.0
 func show_world_loading(message: String) -> void:
 	previous_page=active_page
 	previous_heading=heading.text
@@ -604,11 +608,12 @@ func add_graphics_option(key: String,label_text: String,choices: Array) -> void:
 
 func load_graphics_settings() -> void:
 	var config:=ConfigFile.new();config.load(SETTINGS_PATH)
-	var defaults={"display":"windowed","resolution":100,"antialias":0,"fps":60,"shadows":true,"names":true,"daylight":"dynamic","ambient":"normal","performance":false,"volume":100,"terrain3d":false}
+	var defaults={"display":"windowed","resolution":100,"antialias":0,"fps":60,"shadows":1,"names":true,"daylight":"dynamic","ambient":"normal","performance":false,"volume":100,"terrain3d":false}
 	for key in defaults:
 		if not graphics_controls.has(key):
 			continue
 		var option:OptionButton=graphics_controls[key];var value:Variant=config.get_value("graphics",key,defaults[key]);var found:=false
+		if key=="shadows" and value is bool:value=1 if value else 0   # older settings stored On/Off
 		for i in option.item_count:
 			if option.get_item_metadata(i)==value:option.select(i);found=true;break
 		if not found:
@@ -622,7 +627,7 @@ func apply_graphics_settings(save: bool) -> void:
 		var option:OptionButton=graphics_controls[key];selected[key]=option.get_item_metadata(option.selected)
 	AudioServer.set_bus_mute(0,int(selected.volume)==0)
 	AudioServer.set_bus_volume_db(0,linear_to_db(maxf(0.001,float(selected.volume)/100.0)))
-	Engine.max_fps=int(selected.fps);host.graphics_shadows=bool(selected.shadows);host.graphics_soldier_names=bool(selected.names)
+	Engine.max_fps=int(selected.fps);host.graphics_shadows=int(selected.shadows)>0;host.set_shadow_quality(int(selected.shadows));host.graphics_soldier_names=bool(selected.names)
 	get_viewport().scaling_3d_scale=float(selected.resolution)/100.0
 	get_viewport().msaa_3d=Viewport.MSAA_4X if int(selected.antialias)==4 else Viewport.MSAA_2X if int(selected.antialias)==2 else Viewport.MSAA_DISABLED
 	var mode:=DisplayServer.WINDOW_MODE_WINDOWED

@@ -3,6 +3,7 @@ extends RefCounted
 const SETTINGS_PATH := "user://kuningriigid_godot_settings.cfg"
 const VULKAN := "vulkan"
 const OPENGL := "opengl"
+const DEFAULT_RENDERER := VULKAN
 const ATTEMPT := "--founders-vulkan-start"
 const FORCE_OPENGL := "--founders-opengl"
 const FALLBACK_NOTICE := "Starting Vulkan failed. The game uses OpenGL."
@@ -31,7 +32,9 @@ static func startup(tree: SceneTree) -> bool:
 		return false
 	if args.has(FORCE_OPENGL) or active() == VULKAN:
 		return false
-	if config.get_value("graphics", "renderer", OPENGL) == VULKAN:
+	# Vulkan is the default: it handles many draw calls with less processor time.
+	# A failed Vulkan start is caught above and falls back to OpenGL for good.
+	if config.get_value("graphics", "renderer", DEFAULT_RENDERER) == VULKAN:
 		if restart(tree, VULKAN) == OK:
 			return true
 		tree.set_meta("renderer_notice", "The Vulkan restart could not be prepared.")

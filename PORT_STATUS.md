@@ -429,3 +429,26 @@ Build 151 mängiti automaatikaga kiviajast raua ajani (seeme 4242, sisemaa, Norm
 **Kontroll.** Sama seemnega läbimäng ilma käsitsi sekkumiseta: pronksiaeg 65,0 min (enne 68,5), raua aeg 217,7 min (enne 289,5 ja ainult kolme käsitsi sekkumisega). Mängija linnas oli pronksiaja alguses 27 hoonet ja 37 elanikku (enne 21 ja 31), uurimine ei seisnud kordagi. Lisatud testid `tenant_credit`, `era_wait_notice`, `auto_builders`, `player_local_crew`, `research_auto_continue`; CI loend ja ligi 100 muud proovi läbisid. Juba enne neid muudatusi ebaõnnestusid samamoodi `battle_fallen`, `civic_growth_campaign` (alguskoht), `historical_periods`, `mythic_beast_view`, `mythic_village_identity_view`, `migration_comparison`, `migration_multiple_seeds` ja `build_preview_in_game` piiriülese ehituse kontroll (kontrollitud muutmata koodiga). Automaatika ei ehita mängija linnale lina ega turgu, seega jäi mängija linnas riidematerjale 0; seda peab mängija ise vajaduste paneeli järgi tegema.
 
 Muutmata jäeti ajastu laiusnõue (46/52 pronksiaja teemat): `research_pacing` kodeerib selle tempo eesmärgiks ning muutmine vajab disainiotsust.
+
+## 16. detsember: FPS ja sujuvus
+
+Mõõdetud raua aja salvestusega (T≈218 min, 7 linna) 2-tuumalises pilvemasinas ilma graafikakaardita, `tests/perf_frame_budget.gd` (simulatsiooni kaadriaeg) ja `tests/perf_render_budget.gd` (joonistuskutsed).
+
+- **Elanike liikumine jaotub kaadrite vahel** (`settlement_residents.gd`, eelarve 2,5 ms kaadris). Iga inimene jätkab oma kellaga, nii et tulemus on sama, ainult hiljem järele jõudes.
+- **Vaadatava linna majandus käib 10 korda sekundis** nagu teistelgi linnadel (`FOCUSED_ECONOMY_STEP`). Töölised ja ehitajad liiguvad igas kaadris kahe simulatsioonisammu vahel (`detail_view.smooth_point`).
+- **Teekonnad Godot sisseehitatud A\*-ga** (`LocalNavigation.route_grid`). Sama hinnaga teekond kui vanal GDScripti otsingul (`route_scan`, test `route_native_equivalence`), umbes 24 korda kiiremini. Lahingute marsruudimälu leiab sõduri id järgi, mitte kogu armeed läbi käies.
+- **Pikad perioodilised tööd võtavad järjekorda**: AI krundiuuring, kinnistute ja maapakkumiste ülevaatus ning rivaalide 12 s plaan (üks riik kaadris). Krundiuuringu tänavaplaanid jäävad vahemällu. Uurimise edenemist arvutatakse 4 korda sekundis.
+- **Automaatne salvestus kirjutab taustalõimes**: põhilõim teeb ainult koopia.
+- **Varjud: High / Medium / Off.** Medium (vaikimisi) kasutab kahte kaskaadi ning väikesed esemed ja üle 45 m kaugusel olevad inimesed varju ei heida. Ekraanilt väljas olevate inimeste animatsiooni uuendatakse iga 8. kaadri järel.
+- **Vulkan on vaikimisi renderdaja.** Ebaõnnestunud käivituse korral jääb mäng püsivalt OpenGL-i peale (olemasolev turvamehhanism). Jõudlusnäidik näitab ka kaadri halvimat aega.
+
+| Mõõdik | Enne | Pärast |
+|---|---|---|
+| Linnavaade: keskmine / mediaan | 21,6 / 15,7 ms | 15,2 / 9,3 ms |
+| Linnavaade: kaadrid üle 100 ms (30 s) | 33 | 16 |
+| Maailmakaart: keskmine / p99 | 10,7 / 112 ms | 9,0 / 84 ms |
+| Maailmakaart: kaadrid üle 100 ms (30 s) | 30 | 11 |
+| Automaatse salvestuse peatus | 1063–1168 ms | 160–170 ms |
+| Joonistuskutsed päeval, linnavaade zoom 60 / 30 (High → Medium) | 2748 / 2409 | 1959 / 1210 |
+
+**Tegemata jäi** (vajab otsust või päris graafikakaarti): taustalinnade koondsimulatsioon (disainidokument nõuab, et eri vaated annaksid sama tulemuse), liikumisväljad ja compute shaderid (Vulkanita masinas ei saa testida), inimeste VAT/MultiMesh rahvahulk, hoonete meshide liitmine (enamikul osadel on metaandmeid, mida kood hiljem kasutab), maastiku tükeldamine ja C++ laiendus (Windowsi binaari ei saa siin ehitada). Alles on üksikud 100–300 ms hüpped: territooriumi ümberarvutus, kinnistute ülevaatus ja esimene krundiuuring uuel ruudul.

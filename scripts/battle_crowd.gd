@@ -19,12 +19,31 @@ static func line_clear(a: Dictionary,b: Dictionary,open: Callable,cell_size:=1.0
   if not open.call(float(a.x)+(float(b.x)-float(a.x))*t,float(a.z)+(float(b.z)-float(a.z))*t):return false
  return true
 
+## Detour memos by soldier id (a scan per soldier grew with the square of the army).
+var by_id: Dictionary={}
+
 func find_route(agent: Dictionary) -> int:
  for i in routes.size():
   if is_same(routes[i].agent,agent):return i
  return -1
 
+func memo_for(agent: Dictionary) -> Variant:
+ var id:=str(agent.get("id",""))
+ if id.is_empty():
+  var index:=find_route(agent)
+  return routes[index] if index>=0 else null
+ var memo: Variant=by_id.get(id)
+ return memo if memo!=null and is_same(memo.agent,agent) else null
+
+func remember(agent: Dictionary,memo: Dictionary) -> void:
+ var id:=str(agent.get("id",""))
+ if id.is_empty():routes.append(memo)
+ else:by_id[id]=memo
+
 func forget(agent: Dictionary) -> void:
+ var id:=str(agent.get("id",""))
+ if not id.is_empty():
+  by_id.erase(id);return
  var index:=find_route(agent)
  if index>=0:routes.remove_at(index)
 
@@ -43,8 +62,8 @@ func waypoint(agent: Dictionary,goal: Dictionary,others: Array,open: Callable,ra
  var own:=float(radius_of.call(agent));var peers: Array=[]
  for p in others:
   if not is_same(p,agent):peers.append(p)
- var index:=find_route(agent);var memo: Variant=routes[index] if index>=0 else null
- if memo!=null and distance(memo.goal,goal)>2:routes.remove_at(index);memo=null
+ var memo: Variant=memo_for(agent)
+ if memo!=null and distance(memo.goal,goal)>2:forget(agent);memo=null
  if memo!=null:
   memo.age=float(memo.age)+dt
   while not memo.path.is_empty() and distance(agent,memo.path[0])<0.2:memo.path.pop_front()
@@ -53,7 +72,7 @@ func waypoint(agent: Dictionary,goal: Dictionary,others: Array,open: Callable,ra
  if clear(agent,goal,peers,own,open,radius_of,cell_size):forget(agent);return goal
  for p in peers:
   if distance(p,goal)<own+float(radius_of.call(p))+0.04:
-   forget(agent);routes.append({"agent":agent,"goal":goal.duplicate(),"path":[],"age":0.0});return goal
+   forget(agent);remember(agent,{"agent":agent,"goal":goal.duplicate(),"path":[],"age":0.0});return goal
  var obstacles: Array=[]
  for p in peers:
   if distance(agent,p)<minf(65,distance(agent,goal)+own+float(radius_of.call(p))+4):obstacles.append(p)
@@ -87,5 +106,5 @@ func waypoint(agent: Dictionary,goal: Dictionary,others: Array,open: Callable,ra
  if prev[1]>=0:
   var at:=1
   while at>0:path.push_front(nodes[at].duplicate());at=prev[at]
- forget(agent);routes.append({"agent":agent,"goal":goal.duplicate(),"path":path,"age":0.0})
+ forget(agent);remember(agent,{"agent":agent,"goal":goal.duplicate(),"path":path,"age":0.0})
  return path[0] if not path.is_empty() else goal

@@ -190,7 +190,96 @@ func walk_route(from:Dictionary,to:Dictionary)->Variant:
 		result.append({"x":cell.x,"z":cell.y})
 	return result if not result.is_empty() else null
 
+## Native route grids, one per road mode (0 plain, 1 prefer roads, 2 avoid roads).
+## Costs equal route_scan(): a step costs 1 or sqrt(2) times the road factor of the
+## cell entered. Weights are divided by the fastest road factor so the octile
+## estimate stays a lower bound and the native search returns an optimal route.
+const ROUTE_ROAD_REFRESH:=2.0
+var route_grids:Dictionary={}
+
+func route_grid(mode:int)->Dictionary:
+	var entry:Dictionary=route_grids.get(mode,{})
+	var mask_key:=hash(mask)
+	var fence_key:=hash(herd_fences) if mode==2 else 0
+	if entry.is_empty() or int(entry.mask)!=mask_key or int(entry.fence)!=fence_key:
+		var grid:=AStarGrid2D.new()
+		grid.region=Rect2i(0,0,width,height)
+		grid.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+		grid.default_compute_heuristic=AStarGrid2D.HEURISTIC_OCTILE
+		grid.default_estimate_heuristic=AStarGrid2D.HEURISTIC_OCTILE
+		grid.update()
+		for row in height:
+			var closed:=-1
+			for col in width+1:
+				if col<width and mask[row*width+col]==0:
+					if closed<0:closed=col
+				elif closed>=0:
+					grid.fill_solid_region(Rect2i(closed,row,col-closed,1),true)
+					closed=-1
+		if mode==2:
+			for key in herd_fences:
+				var cell:=int(key)
+				if cell>=0 and cell<mask.size():grid.set_point_solid(Vector2i(cell%width,floori(float(cell)/width)),true)
+		entry={"grid":grid,"mask":mask_key,"fence":fence_key,"roadsAt":-INF,"heatSize":-1,"roads":PackedInt32Array(),"undated":{},"scale":1.0}
+		route_grids[mode]=entry
+	if mode>0 and (absf(trail_time-float(entry.roadsAt))>=ROUTE_ROAD_REFRESH or (int(entry.heatSize)==0)!=heat.is_empty()):
+		var grid:AStarGrid2D=entry.grid
+		var levels:={};var undated:={};var fastest:=0
+		for key in heat:
+			var cell:=int(key)
+			if cell<0 or cell>=mask.size() or mask[cell]==0:continue
+			var strength:=float(heat[key])
+			if strength<=0:continue
+			var missing:=not heat_last.has(key)
+			if not missing and strength>=4.0:
+				strength=decay_road_strength(strength,maxf(0,trail_time-float(heat_last[key])))
+			var level:=road_level(strength)
+			if missing:undated[cell]=true
+			if level==0:continue
+			levels[cell]=level
+			fastest=maxi(fastest,level)
+		var inverse:Array=[1.0,3.8,8.0] if mode==2 else [1.0,1.0/ROAD_SPEEDS[1],1.0/ROAD_SPEEDS[2]]
+		var scale:float=1.0 if mode==2 else 1.0/float(inverse[fastest])
+		if not is_equal_approx(scale,float(entry.scale)):
+			grid.fill_weight_scale_region(grid.region,scale)
+		else:
+			for cell in entry.roads:grid.set_point_weight_scale(Vector2i(cell%width,floori(float(cell)/width)),scale)
+		var roads:=PackedInt32Array()
+		for cell:int in levels:
+			grid.set_point_weight_scale(Vector2i(cell%width,floori(float(cell)/width)),float(inverse[int(levels[cell])])*scale)
+			roads.append(cell)
+		entry.roads=roads;entry.undated=undated;entry.scale=scale
+		entry.roadsAt=trail_time;entry.heatSize=heat.size()
+	return entry
+
 func route(from: Dictionary,to: Dictionary,prefer_roads := true,avoid_roads:=false) -> Variant:
+	if walking_source!=null and is_same(walking_source.heat,heat) and mask==walking_source.mask and (not avoid_roads or walking_source.herd_fences==herd_fences):
+		walking_source.trail_time=maxf(walking_source.trail_time,trail_time)
+		return walking_source.route(from,to,prefer_roads,avoid_roads)
+	var a: Variant = nearest(from)
+	var b: Variant = nearest(to)
+	if a==null or b==null:return null
+	var start := index(a.x,a.z)
+	var goal := index(b.x,b.z)
+	if start==goal:return [b]
+	label_access_components()
+	if access_components[start] != access_components[goal]:
+		return null
+	var use_roads := (prefer_roads or avoid_roads) and not heat.is_empty()
+	var mode:=0 if not use_roads else (2 if avoid_roads else 1)
+	var entry:=route_grid(mode)
+	var cells:Array[Vector2i]=(entry.grid as AStarGrid2D).get_id_path(Vector2i(start%width,floori(float(start)/width)),Vector2i(goal%width,floori(float(goal)/width)))
+	if cells.is_empty():return null
+	var out: Array = [a]
+	var undated:Dictionary=entry.undated
+	for i in range(1,cells.size()):
+		var cell:=cells[i].y*width+cells[i].x
+		out.append(point(cell))
+		if undated.has(cell):heat_last[str(cell)]=trail_time
+	return out
+
+## Reference search kept for tests: the original GDScript A*.
+func route_scan(from: Dictionary,to: Dictionary,prefer_roads := true,avoid_roads:=false) -> Variant:
 	var a: Variant = nearest(from)
 	var b: Variant = nearest(to)
 	if a==null or b==null:return null

@@ -15,6 +15,11 @@ const WALK_SPEED = 2.1
 const CONTACT_RADIUS = 3.0
 var cursor := 0
 var credit := 0.0
+## Per-frame time budget for walking residents (microseconds). Zero updates every due
+## site at once, as headless tools expect. The game sets a budget so one large town
+## does not stall a frame; unfinished people keep their own clock and catch up later.
+var frame_budget_usec := 0
+var pending: Dictionary = {}
 
 static func point(value: Array) -> Vector2:
 	return Vector2(value[0], value[1])
@@ -453,20 +458,40 @@ static func move_resident(state: Dictionary, site: Dictionary, person: Dictionar
 		travel(state, site, person, p.move_toward(next, (arrival - start)*speed), arrival, tracks, "panic" if plan.activity=="panic" else "walk")
 
 func update_site(state: Dictionary, site: Dictionary, now: float, peace: bool, runtime: Dictionary={}) -> void:
+	var job:=begin_site(state,site,now,peace,runtime)
+	continue_site(job,0)
+
+func begin_site(state: Dictionary, site: Dictionary, now: float, peace: bool, runtime: Dictionary={}) -> Dictionary:
 	var ages:Array=state.get("ages",[])
 	var team:=int(site.get("team",-1))
 	var life := prepare(site, now, int(ages[team]) if team>=0 and team<ages.size() else 0)
 	var since := float(life.get("updated", now))
 	var tracks := []
-	if not peace and (not state.get("raidsV276", []).is_empty() or not state.get("residentRaidTail", []).is_empty()):
+	var raids:bool=not peace and (not state.get("raidsV276", []).is_empty() or not state.get("residentRaidTail", []).is_empty())
+	if raids:
 		for person in life.people:
 			since = minf(since, float(person.at))
 		tracks = local_tracks(state, site, since, now)
-	for person in life.people:
+	return {"state":state,"site":site,"life":life,"now":now,"tracks":tracks,"runtime":runtime,"index":0,"raids":raids}
+
+## Moves people of one site until the deadline (ticks usec, 0 = no limit). Returns true when done.
+func continue_site(job:Dictionary,deadline:int)->bool:
+	var life:Dictionary=job.life
+	var people:Array=life.people
+	var now:float=job.now
+	var i:int=job.index
+	while i<people.size():
+		var person:Dictionary=people[i]
+		i+=1
 		var start := float(person.at)
 		if now <= start or now - float(person.get("detailAt", -10)) < 0.25: continue
-		move_resident(state, site, person, now, tracks, runtime)
+		move_resident(job.state, job.site, person, now, job.tracks, job.runtime)
+		if deadline>0 and Time.get_ticks_usec()>=deadline and i<people.size():
+			job.index=i
+			return false
+	job.index=i
 	life.updated = now
+	return true
 
 func tick(state: Dictionary, delta: float, peace: bool, runtimes: Dictionary={}) -> void:
 	var cities: Array = state.get("cities", [])
@@ -476,7 +501,21 @@ func tick(state: Dictionary, delta: float, peace: bool, runtimes: Dictionary={})
 	credit = minf(count, credit + delta * count / INTERVAL)
 	var quota := floori(credit)
 	credit -= quota
+	var deadline:=Time.get_ticks_usec()+frame_budget_usec if frame_budget_usec>0 else 0
+	if not pending.is_empty():
+		# A site left half-done last frame continues first; people catch up to the new time.
+		var resumed:=float(state.time)
+		if pending.raids and resumed>float(pending.now):
+			pending.tracks.append_array(local_tracks(state,pending.site,float(pending.now),resumed))
+		pending.now=resumed
+		if not continue_site(pending,deadline):
+			credit=minf(credit+quota,float(count))
+			return
+		pending={}
 	for i in quota:
+		if deadline>0 and Time.get_ticks_usec()>=deadline:
+			credit+=quota-i
+			break
 		cursor %= count
 		var site: Dictionary = cities[cursor] if cursor < cities.size() else landmarks[cursor - cities.size()]
 		cursor += 1
@@ -491,4 +530,8 @@ func tick(state: Dictionary, delta: float, peace: bool, runtimes: Dictionary={})
 				for cell:Vector2i in navs:revisions.append([cell,int(navs[cell].revision)])
 				if not runtime.has("commutePaths"):runtime.commutePaths={}
 				runtime=runtime.duplicate();runtime.districtNavs=navs;runtime.districtRevision=hash(revisions)
-			update_site(state, site, float(state.time), peace, runtime)
+			var job:=begin_site(state, site, float(state.time), peace, runtime)
+			if not continue_site(job,deadline):
+				pending=job
+				credit=minf(credit+quota-i-1,float(count))
+				return

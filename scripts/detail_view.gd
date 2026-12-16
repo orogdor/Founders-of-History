@@ -1209,14 +1209,15 @@ func update_builder(city: Dictionary,time: float,age:=0) -> void:
 		var person: Node3D=builder_people[i]
 		if i>=agents.size():person.visible=false;continue
 		var worker: Dictionary=agents[i];person.visible=worker.get("visible",true) and not worker.get("offDuty",false)
-		person.position=Vector3(worker.x,display_height(worker.x,worker.z),worker.z)
+		var shown:=smooth_point("builder:%d"%i,Vector2(worker.x,worker.z),time)
+		person.position=Vector3(shown.x,display_height(shown.x,shown.y),shown.y)
 		person.rotation.y=float(worker.get("heading",0))
 		var action: String="carry" if maxf(float(worker.get("carried",0)),float(worker.get("materialLoad",0)))>0 else (str(worker.get("action","")) if worker.get("working",false) else "")
 		Humans.set_era(person,age)
 		if person.has_meta("job_tool"):person.get_meta("job_tool").visible=action!="carry" and Humans.tool_visible(person,age)
 		if person.has_meta("job_load"):person.get_meta("job_load").visible=action=="carry"
 		var motion: HumanMotion=builder_motions[i]
-		motion.apply(person,time,worker.get("moving",false),action,1.0,motion.distance_at(Vector2(worker.x,worker.z)),step_support)
+		motion.apply(person,time,worker.get("moving",false),action,1.0,motion.distance_at(shown),step_support)
 		if person.visible and motion.impact:Feedback.work_sound(self,person.position,"chop")   # vasar puidul
 
 var shipyard_work=preload("res://scripts/shipyard_work.gd").new()
@@ -1735,6 +1736,22 @@ func update_wildlife(city: Dictionary,time: float,delta: float,nav: Variant,extr
 			bird.position=ground;bird.rotation=Vector3(0,float(quarry.id)+.26*sin(time*.8),-.11*absf(sin(time)))
 			HabitatFauna.bird_rest(bird,true)
 
+## Economy step length; people are drawn between the last two simulated points.
+var sim_step:=0.0
+var smooth_points:Dictionary={}
+
+func smooth_point(key:String,sim:Vector2,time:float)->Vector2:
+	if sim_step<=0.0:return sim
+	var entry:Array=smooth_points.get(key,[])
+	if entry.is_empty():
+		if smooth_points.size()>4096:smooth_points.clear()
+		smooth_points[key]=[sim,sim,time];return sim
+	if entry[1]!=sim:
+		var shown:Vector2=(entry[0] as Vector2).lerp(entry[1],clampf((time-float(entry[2]))/sim_step,0.0,1.0))
+		if shown.distance_squared_to(sim)>36.0:shown=sim
+		entry[0]=shown;entry[1]=sim;entry[2]=time
+	return (entry[0] as Vector2).lerp(entry[1],clampf((time-float(entry[2]))/sim_step,0.0,1.0))
+
 func play_deliveries(points: Array[Vector2]) -> void:
 	for at in points:Feedback.work_sound(self,Vector3(at.x,display_height(at.x,at.y),at.y),"delivery")
 
@@ -1780,7 +1797,8 @@ func update_workers(city: Dictionary,time: float,age:=0,nav=null) -> void:
 		var model: Node3D=worker_models[key]
 		model.rotation.y=float(worker.get("heading",0))
 		model.visible=worker.get("visible",true)
-		place_visible_person(model,Vector2(worker.x,worker.z),str(key),nav)
+		var shown:=smooth_point(str(key),Vector2(worker.x,worker.z),time)
+		place_visible_person(model,shown,str(key),nav)
 		var action: String="carry" if float(worker.get("carried",0))>0 else (str(worker.get("action","")) if worker.get("working",false) else "")
 		Humans.set_era(model,age)
 		if model.has_meta("job_tool"):model.get_meta("job_tool").visible=Humans.tool_visible(model,age)
@@ -1792,7 +1810,7 @@ func update_workers(city: Dictionary,time: float,age:=0,nav=null) -> void:
 				if int(prey.id)==int(worker.resourceId) and Vector2(float(prey.x)-float(worker.x),float(prey.z)-float(worker.z)).length()<14:action="stalk";break
 		if worker.kind=="farm":AnimalMotion.plough(worker,model,time)
 		var motion: HumanMotion=worker_motions[key]
-		var distance:=motion.distance_at(Vector2(worker.x,worker.z))
+		var distance:=motion.distance_at(shown)
 		motion.apply(model,time,worker.get("moving",false),action,float(worker.get("workRate",1)),distance,step_support)
 		if WorkshopMotion.update(self,workshop_stages,model,str(key),worker,buildings,time,nav,display_height) and model.has_meta("job_tool"):
 			model.get_meta("job_tool").visible=false
