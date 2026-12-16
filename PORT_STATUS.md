@@ -464,3 +464,7 @@ Tööplaan: „Founders of History – simulatsiooni tööplaan 100 linna ja 300
   - Mänguloogikaga pole liikumiskiht veel ühendatud (järgmine etapp).
 - **Kiirendatud läbimängu tööriist** `tests/territory_coverage_run.gd`: jooksutab mängu salvestusest edasi, kuni riigipiirid katavad etteantud osa maismaast. Raporteerib linnad, külad, elanikud ja aja jaotuse.
 - Hilise mängu suurimad kulud (T≈458): kaubakärude liikumine `LocalNavigation.move` (umbes pool tootmise ajast), ehitajad, AI ehitusotsused, tööjõu jaotus. Need on järgmised sihtmärgid.
+- **Sammu suurusest sõltumatus (etapp 2):** test `tests/step_size_independence.gd` jooksutab salvestust taustalinnade sammuga 0,25 s, 0,5 s ja 1 s ning võrdleb tulemusi linnade kaupa.
+  - Test leidis vea: pikkade AI tööde järjekord lubas kaadris ühe töö, nii et AI tempo sõltus kaadrisagedusest ja sammust. Väikestes linnades erines rahvaarv kuni 30% ja territoorium 5%.
+  - Nüüd täitub eelarve mänguaja järgi (24 tööd mängusekundis). 5 mänguminuti järel erinevad kogusummad ≤ 0,08%, halvim linn ≤ 3,2% ja territoorium on sama.
+- **LocalNavigation:** liikluse salvestus kirjutab iga ruudu ühe korra ja joone kontroll loeb maski otse. Tulemus on identne, simulatsiooniaeg umbes 3% väiksem.

@@ -195,6 +195,8 @@ var simulation_pause_button: Button
 var elapsed := 0.0
 const BACKGROUND_CITY_INTERVAL := 0.25
 const BACKGROUND_ECONOMY_INTERVAL := 0.5
+## Step of towns away from the camera; tests compare results at other steps.
+var background_economy_interval := BACKGROUND_ECONOMY_INTERVAL
 const FOCUSED_ECONOMY_STEP := 0.1
 var background_city_credit := 0.0
 const RESIDENT_FRAME_BUDGET_USEC := 2500
@@ -3357,7 +3359,7 @@ func scheduled_cities(delta: float) -> Array:
 	if not focused.is_empty() and float(focused.pendingSimulationSeconds)>=FOCUSED_ECONOMY_STEP-0.0001:scheduled.append(focused)
 	var count:=cities.size()-(0 if focused.is_empty() else 1)
 	if count==0:return scheduled
-	background_city_credit=minf(count,background_city_credit+count*delta/BACKGROUND_ECONOMY_INTERVAL)
+	background_city_credit=minf(count,background_city_credit+count*delta/background_economy_interval)
 	var quota:=floori(background_city_credit)
 	background_city_credit-=quota
 	if quota==0:return scheduled
@@ -3373,6 +3375,7 @@ func scheduled_cities(delta: float) -> Array:
 
 func _process(delta: float) -> void:
 	process_serial+=1
+	heavy_job_budget=minf(HEAVY_JOBS_BURST+maxf(0.0,delta)*HEAVY_JOBS_PER_SECOND,heavy_job_budget+maxf(0.0,delta)*HEAVY_JOBS_PER_SECOND)
 	DetailView.poll_nature_assets();DetailGroundMaterial.poll()
 	if game.has("uduoru") and not menu_open:Uduoru.show_scene(self)
 	if is_instance_valid(detail_loading_overlay):
@@ -3502,7 +3505,7 @@ func _process(delta: float) -> void:
 		for team in range(1,game.ages.size()):manage_ai_settlers(team)
 	if not game.cities.is_empty():
 		for city in scheduled_cities(delta):
-			var city_delta:=minf(float(city.pendingSimulationSeconds),maxf(delta,BACKGROUND_ECONOMY_INTERVAL*2))
+			var city_delta:=minf(float(city.pendingSimulationSeconds),maxf(delta,background_economy_interval*2))
 			city.pendingSimulationSeconds-=city_delta
 			var runtime:=ensure_city_runtime(city)
 			var nav: LocalNavigation=runtime.nav
@@ -6578,14 +6581,16 @@ func starter_civic_layout(parent:Dictionary,runtime:Dictionary)->void:
 var urban_title_cache:Dictionary={}
 var ai_plan_queue:Array=[]
 var research_clock:=0.0
-var heavy_slot_frame:=-1
 var process_serial:=0
 ## Long periodic reviews (AI surveys, property and land reviews, realm plans) take
-## turns: at most one starts per frame, the rest wait for their next tick.
+## turns from a budget that refills with game time, so a slow frame or a big
+## step does not change how many run per game minute (same results at any FPS).
+const HEAVY_JOBS_PER_SECOND:=24.0
+const HEAVY_JOBS_BURST:=1.0
+var heavy_job_budget:=HEAVY_JOBS_BURST
 func claim_heavy_slot()->bool:
-	var frame:=process_serial
-	if heavy_slot_frame==frame:return false
-	heavy_slot_frame=frame
+	if heavy_job_budget<1.0:return false
+	heavy_job_budget-=1.0
 	return true
 const RESEARCH_STEP:=0.25
 func urban_titles(parent:Dictionary,city:Dictionary,runtime:Dictionary,layout:Dictionary)->Array:
