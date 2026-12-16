@@ -452,3 +452,15 @@ Mõõdetud raua aja salvestusega (T≈218 min, 7 linna) 2-tuumalises pilvemasina
 | Joonistuskutsed päeval, linnavaade zoom 60 / 30 (High → Medium) | 2748 / 2409 | 1959 / 1210 |
 
 **Tegemata jäi** (vajab otsust või päris graafikakaarti): taustalinnade koondsimulatsioon (disainidokument nõuab, et eri vaated annaksid sama tulemuse), liikumisväljad ja compute shaderid (Vulkanita masinas ei saa testida), inimeste VAT/MultiMesh rahvahulk, hoonete meshide liitmine (enamikul osadel on metaandmeid, mida kood hiljem kasutab), maastiku tükeldamine ja C++ laiendus (Windowsi binaari ei saa siin ehitada). Alles on üksikud 100–300 ms hüpped: territooriumi ümberarvutus, kinnistute ülevaatus ja esimene krundiuuring uuel ruudul.
+
+## 16. detsember (õhtu): simulatsiooni tööplaani esimesed etapid
+
+Tööplaan: „Founders of History – simulatsiooni tööplaan 100 linna ja 300 küla jaoks“ (Claude Doc).
+
+- **Turg:** iga maja leibkonna ja maja indeksi otsing käis varem kogu nimekirja läbi (ruuttöö). Nüüd leitakse need ühe kursoriga. Hilise mängu salvestusel (T≈458 min, 17 linna) läks simulatsioon 854 → 767 ms mängusekundi kohta. 30 mängusekundi tulemus (rahvaarv, laod, hooned) on vana koodiga identne.
+- **Liikumiskiht (`scripts/movement_layer.gd`):** paljude tegelaste liikumine teekondadel, rahvamassi aeglustus ja elanike-koletiste kohtumised, ainult täisarvudega. Kaks rakendust: protsessor (tihedad massiivid) ja Vulkani compute shader, mis käivitamisel kontrollib end protsessori vastu ja lülitub erinevuse korral protsessorile. Test `tests/movement_layer.gd` on CI-s.
+  - Toonu arvutis (Ryzen 5 5500, RTX 2080 Super) andis videokaart kõigis kolmes suuruses täpselt sama tulemuse.
+  - Sammu aeg 12 000 tegelasega: protsessoril 27 ms, videokaardil 0,09 ms. 120 000 tegelasega: protsessoril 272 ms, videokaardil 0,22 ms.
+  - Mänguloogikaga pole liikumiskiht veel ühendatud (järgmine etapp).
+- **Kiirendatud läbimängu tööriist** `tests/territory_coverage_run.gd`: jooksutab mängu salvestusest edasi, kuni riigipiirid katavad etteantud osa maismaast. Raporteerib linnad, külad, elanikud ja aja jaotuse.
+- Hilise mängu suurimad kulud (T≈458): kaubakärude liikumine `LocalNavigation.move` (umbes pool tootmise ajast), ehitajad, AI ehitusotsused, tööjõu jaotus. Need on järgmised sihtmärgid.

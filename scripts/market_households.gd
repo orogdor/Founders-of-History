@@ -12,19 +12,27 @@ func tick(state: Dictionary,city: Dictionary,dt: float,context_at: Callable,nav_
  var contexts:=District.contexts(city);var houses: Array=[];var markets: Array=[]
  var stock: Dictionary=city.economy.realms[city.team].resources
  var occupancy:=Econ.household_occupancy(District.all_buildings(city),float(city.economy.realms[city.team].pop))
+ # Occupied houses come back in the same order this loop visits them, so one
+ # cursor finds each house's household (a scan per house grew with the square).
+ var occupied: Array=[]
+ for entry:Dictionary in occupancy:
+  if entry.kind=="house":occupied.append(entry)
+ var cursor:=0
  for ctx in contexts:
   if not ctx.world.has("workers"):ctx.world.workers={}
+  var slot:=-1
   for b in ctx.economy.buildings:
+   slot+=1
    if b.type=="house" and b.get("ready",false) and not b.get("virtual",false) and float(b.get("hp",0))>0:
     var occupants:=0.
-    for entry:Dictionary in occupancy:
-     if is_same(entry.building,b):occupants=float(entry.occupants);break
+    if cursor<occupied.size() and is_same(occupied[cursor].building,b):
+     occupants=float(occupied[cursor].occupants);cursor+=1
     # Older saves filled every empty house, locking much of the town's food
     # away from its actual residents. Return only unoccupied pantry supplies.
     if occupants<=0:
      stock.bread=float(stock.get("bread",0))+maxf(0,float(b.get("foodHeld",0)));stock.water=float(stock.get("water",0))+maxf(0,float(b.get("waterHeld",0)))
      b.foodHeld=0.;b.waterHeld=0.
-    houses.append({"ctx":ctx,"building":b,"occupants":occupants})
+    houses.append({"ctx":ctx,"building":b,"occupants":occupants,"slot":slot})
    if b.type in ["market","trading_post","merchant_house"] and b.get("ready",false) and not b.get("virtual",false) and not b.get("disabled",false) and float(b.get("hp",0))>0 and float(b.get("assigned",0 if b.type=="merchant_house" else 1))>0.01:markets.append({"ctx":ctx,"building":b})
  if markets.is_empty():
   var returning := false
@@ -41,7 +49,7 @@ func tick(state: Dictionary,city: Dictionary,dt: float,context_at: Callable,nav_
   var home: Dictionary=houses[index].ctx;var house: Dictionary=houses[index].building
   var occupants:float=houses[index].occupants
   var food_target:=occupants*Econ.MEAL*2.;var water_target:=occupants*.45*2.
-  var id: String="shopper:%d:%d:%d:%d" % [int(city.id),int(home.c),int(home.r),home.economy.buildings.find(house)]
+  var id: String="shopper:%d:%d:%d:%d" % [int(city.id),int(home.c),int(home.r),int(houses[index].slot)]
   var worker: Variant=null
   for ctx in contexts:
    if ctx.world.workers.has(id):worker=ctx.world.workers[id];break
