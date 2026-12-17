@@ -100,7 +100,7 @@ func _initialize() -> void:
 	var plain:=Rules.generate("infantry",3,{},true)
 	check(Rules.pattern_cost("infantry",plain).is_empty() and Rules.fitting_time("infantry","standard",plain)==0.,"Decorating a default kit stays free")
 	var spear: Array=Rules.PATTERNS.data.army.spearman
-	check("stone_fur_cape" in Rules.select_cuts(spear,{"armour_mark":"sun"}),"Standard spearman retains the cape")
+	check("stone_fur_mantle" in Rules.select_cuts(spear,{"armour_mark":"sun"}),"Standard spearman retains the fur mantle")
 	check("stone_fur_cape" not in Rules.select_cuts(spear,{"body":"mil_hide_armor"}),"Explicit hide armour is not covered by the cape")
 	var cavalry: Array=Rules.PATTERNS.data.army.cavalry
 	check("iron_cloak_brooch" in Rules.select_cuts(cavalry,{}),"Standard cavalry retains its cloak")

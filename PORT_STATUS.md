@@ -581,3 +581,14 @@ Disainidokumenti ei muudetud. Orkide kaubanduse ja looduse hoidmise kaudu suhete
   - ketaskujuline augustatud kivinui;
   - sarvkäepidemega tulekivinuga.
 - `equipment_fitting.gd` lubab nüüd ka küla rõivaste tükke. Test `stone_age_kit.gd` (80 kontrolli) on CI-s.
+- 18. detsember, kiviaeg uuesti (kasutaja tagasiside: kuub oli endiselt kleidi moodi, mustrid ja värvid ei sobinud):
+  - Uued rõivatükid lõigatakse otse mehe keha pinnast (`tools/make_stone_garments.gd`). Igal tükil on keha enda luukaalud, nii et rõivas painutub täpselt koos nahaga. Need on:
+    - narmastega nahkjakk (lühikesed õlad, kaelakaar, narmad alläärel);
+    - nahkpüksid;
+    - karusnahkne õlamantel sakilise alläärega;
+    - nahkvöö võistkonna värvis.
+  - Tükid on salvestatud kujul `fitted/*_male.scn` ja registreeritud `fitted/male.json` ja `wardrobe_patterns.json` kaudu, koos keha peitmise maskidega.
+  - Kiviaja väeliigid ei kanna enam pikka kuube, niudevööd ega laia vööd: neil on nahkjakk või nahksoomus ja püksid.
+  - Värvid on vaiksed looduslikud toonid. Triibulised mähised ja maalitud rinnamuster on eemaldatud.
+  - Kivikirvemeestel on endiselt laagrikuub, mille vöö on võistkonna värvi.
+  - Testid `stone_age_kit`, `hero_wardrobe` ja `equipment_designs` on uuele komplektile kohandatud.

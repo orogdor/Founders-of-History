@@ -113,30 +113,29 @@ static func military(kind: String,era: int,team: Color,issue: String="standard",
 	if era==0:stone_age_finish(design.pieces,kind,grade)
 	preload("res://scripts/armour_relief.gd").prepare(design.pieces,BOOK.data.items,custom,era,rules.pigment(team))
 	if rank_and_file and kind=="axeman" and era==0:
-		camp_hides(design.pieces)
+		camp_hides(design,"#"+rules.pigment(team).to_html(false))
 	if era==0:stone_age_ornaments(design,kind,grade)
 	return design
 
-## Stone Age hides: warm buckskin and darker smoked leather, thong-laced
-## seams, fur edging, cross-tied leg wraps and an ochre-painted border,
-## instead of one flat tan for every piece.
+## Stone Age hides: buckskin jerkins with a fringed hem, darker hide
+## trousers, fur mantles and laced hide armour, in quiet natural tones.
 const STONE_FINISH:={
-	"stone_hide_tunic":{"c1":"#a2774b","c2":"#6c4a2d","stitch":"thong","st":"#3b2819","trim":"fur","trimW":.045,"t1":"#5e4631","embroidery":4,"t2":"#e8d5aa"},
-	"stone_hide_leggings":{"c1":"#7a5838","c2":"#664830","c3":"#a3835a","pat":"spiral","scale":.07,"stitch":"thong","st":"#3b2819"},
-	"stone_hide_loincloth":{"c1":"#6b4a30","trim":"zigzag","trimW":.035,"t1":"#a85f2f","t2":"#e2cba0"},
-	"stone_moccasins":{"c1":"#5f412a","stitch":"whip","st":"#d8c39b","trim":"fur","trimW":.03,"t1":"#c9b08a"},
-	"stone_fur_boots":{"c1":"#4f3a29","trim":"fur","trimW":.04,"t1":"#b89a74"},
-	"stone_fur_hood":{"c1":"#5a4532","trim":"fur","trimW":.04,"t1":"#c4a77f"},
-	"stone_fur_vest":{"c1":"#4b3829","c2":"#5a4431","trim":"fur","trimW":.05,"t1":"#a98a66","stitch":"thong","st":"#2f2015"},
-	"stone_fur_cape":{"c1":"#5a4430","c2":"#937553","trim":"fur","trimW":.06,"t1":"#c2a47c"},
-	"mil_hide_armor":{"c1":"#8b603a","c2":"#3a281b","c3":"#b0865a","pat":"lamellar","scale":.03,"stitch":"lacing","st":"#2c1d12","trim":"fur","trimW":.04,"t1":"#5b4430"},
-	"mil_team_sash":{"trim":"zigzag","trimW":.03,"t1":"#6b4a30","t2":"#e2cba0"},
+	"stone_hide_jerkin":{"c1":"#9a7149","c2":"#74532f","stitch":"thong","st":"#4a3322"},
+	"stone_hide_trousers":{"c1":"#5e4330","c2":"#4f3826","stitch":"thong","st":"#3b2819"},
+	"stone_hide_belt":{"c2":"#3a281b"},
+	"stone_moccasins":{"c1":"#5f412a","stitch":"whip","st":"#9c8461","trim":"fur","trimW":.025,"t1":"#8f765a"},
+	"stone_fur_boots":{"c1":"#4f3a29","trim":"fur","trimW":.035,"t1":"#8f765a"},
+	"stone_fur_hood":{"c1":"#5a4532","trim":"fur","trimW":.035,"t1":"#8f765a"},
+	"stone_fur_vest":{"c1":"#4b3829","c2":"#5a4431"},
+	"stone_fur_mantle":{"c1":"#5b4532","c2":"#7b6048"},
+	"stone_fur_cape":{"c1":"#5a4430","c2":"#6f563f"},
+	"mil_hide_armor":{"c1":"#7d5737","c2":"#5b3f28","stitch":"lacing","st":"#2c1d12"},
 }
-## A few looks per band: the scout travels light, archers and slingers
-## wear wrist guards and a headband, spearmen a shoulder cape.
+## A few looks per band: bone beads for all, a headband and wrist guards
+## for the bowmen and slingers, wrist guards for the axe and tower guards.
 const STONE_ORNAMENTS:={
 	"scout":["0_male_kael_0"],
-	"militia":["0_male_kael_0","0_male_ule_1"],
+	"militia":["0_male_kael_0"],
 	"slinger":["0_male_kael_0","0_male_pea_1","0_male_kaed_1"],
 	"archer":["0_male_kael_0","0_male_pea_1","0_male_kaed_1"],
 	"spearman":["0_male_kael_0"],
@@ -152,8 +151,8 @@ static func stone_age_finish(pieces: Dictionary,kind: String,grade: String) -> v
 			# Team colour stays the sash's own; every other colour is the hide's.
 			if item=="mil_team_sash" and key=="c1":continue
 			f[key]=STONE_FINISH[item][key]
-		if grade=="elite" and item in ["stone_hide_tunic","stone_fur_vest","mil_hide_armor"]:
-			f.trim="zigzag";f.t1="#b0662f";f.t2="#ecd8ad";f.trimW=.04
+		if grade=="elite" and item in ["stone_hide_jerkin","mil_hide_armor"]:
+			f.trim="band";f.t1="#5b3c24";f.trimW=.025
 
 static func stone_age_ornaments(design: Dictionary,kind: String,grade: String) -> void:
 	var pieces: Dictionary=design.pieces
@@ -171,9 +170,8 @@ static func stone_age_ornaments(design: Dictionary,kind: String,grade: String) -
 				if BOOK.data.items.has(item) and str(BOOK.data.items[item].get("slot",""))=="outer":covered=true
 			if covered:continue
 		var f: Dictionary=v.get("f",{}).duplicate(true)
-		if slot=="kael":f.c1="#e6dcc3";f.c2="#a5672f"
-		if slot=="pea":f.c1="#7a4f2e";f.trim="zigzag";f.trimW=.02;f.t1="#a85f2f";f.t2="#e2cba0"
-		if slot=="ule":f.c1="#5c4532";f.c2="#7d6045";f.trim="fur";f.trimW=.05;f.t1="#b89a74"
+		if slot=="kael":f.c1="#ddd2b6";f.c2="#8a5a33"
+		if slot=="pea":f.c1="#6a4528"
 		if slot=="kaed":f.c1="#6a4528";f.stitch="lacing";f.st="#2c1d12"
 		pieces["stone_"+slot]={"id":id,"f":f}
 
@@ -183,7 +181,8 @@ static func Tailor_variant(id: String) -> Dictionary:
 ## Stock only. Cut the same hide into a short-sleeved, thigh-length
 ## jerkin. Borrow the existing tunic shape and its matching masks, never
 ## its wool, dye, price, or saved design. No second coat or extra draw.
-static func camp_hides(pieces: Dictionary) -> void:
+static func camp_hides(design: Dictionary,dye: String) -> void:
+	var pieces: Dictionary=design.pieces
 	var coat: Dictionary=pieces.mil_hide_armor
 	coat.id="mil_team_tunic_male"
 	coat.f.cutDetail=2
@@ -191,15 +190,20 @@ static func camp_hides(pieces: Dictionary) -> void:
 	coat.f.c1="#77432d"
 	coat.f.armour_fit=11.
 	coat.f.lining="fur"
-	pieces.stone_hide_leggings.f.armour_fit=12.
-	pieces.stone_hide_leggings.f.c1="#393437"
-	pieces.stone_hide_loincloth.f.c1="#443530"
+	if pieces.has("stone_hide_trousers"):pieces.stone_hide_trousers.f.c1="#3f3634"
 	var boots: Dictionary=pieces.stone_fur_boots.f
 	boots.c1="#523729"
 	boots.trim="band"
 	boots.trimW=.034
 	boots.t1="#aa8351"
+	# The camp tunic carries the team colour on a woven belt instead of the
+	# hide belt the other Stone Age bands wear.
+	pieces.erase("stone_hide_belt")
+	set_item(design,"mil_team_sash","mil_team_sash")
+	if not pieces.has("mil_team_sash"):return
 	var sash: Dictionary=pieces.mil_team_sash.f
+	sash.mat="bast"
+	sash.c1=dye
 	sash.armour_fit=13.
 	sash.rank_and_file=true
 	sash.armour_site=14

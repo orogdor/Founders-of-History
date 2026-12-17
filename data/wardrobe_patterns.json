@@ -82,55 +82,48 @@
   },
   "army": {
     "scout": [
-      "stone_hide_loincloth",
-      "stone_hide_tunic",
-      "stone_hide_leggings",
+      "stone_hide_jerkin",
+      "stone_hide_trousers",
       "stone_moccasins",
       "stone_fur_hood",
-      "mil_team_sash"
+      "stone_hide_belt"
     ],
     "militia": [
-      "stone_hide_loincloth",
-      "stone_hide_tunic",
-      "stone_hide_leggings",
+      "stone_hide_jerkin",
+      "stone_hide_trousers",
       "stone_moccasins",
-      "mil_team_sash"
+      "stone_hide_belt"
     ],
     "stone_guard": [
-      "stone_hide_loincloth",
+      "stone_hide_trousers",
       "mil_hide_armor",
-      "stone_hide_leggings",
       "stone_fur_boots",
-      "mil_team_sash"
+      "stone_hide_belt"
     ],
     "slinger": [
-      "stone_hide_loincloth",
-      "stone_hide_tunic",
-      "stone_hide_leggings",
+      "stone_hide_jerkin",
+      "stone_hide_trousers",
       "stone_moccasins",
-      "mil_team_sash"
+      "stone_hide_belt"
     ],
     "spearman": [
-      "stone_hide_loincloth",
-      "stone_fur_vest",
-      "stone_hide_leggings",
+      "stone_hide_jerkin",
+      "stone_hide_trousers",
       "stone_moccasins",
-      "stone_fur_cape",
-      "mil_team_sash"
+      "stone_fur_mantle",
+      "stone_hide_belt"
     ],
     "axeman": [
-      "stone_hide_loincloth",
+      "stone_hide_trousers",
       "mil_hide_armor",
-      "stone_hide_leggings",
       "stone_fur_boots",
-      "mil_team_sash"
+      "stone_hide_belt"
     ],
     "archer": [
-      "stone_hide_loincloth",
-      "stone_hide_tunic",
-      "stone_hide_leggings",
+      "stone_hide_jerkin",
+      "stone_hide_trousers",
       "stone_moccasins",
-      "mil_team_sash"
+      "stone_hide_belt"
     ],
     "bronze_spearman": [
       "mil_team_tunic",
@@ -3065,6 +3058,88 @@
       "team": false,
       "colors": [
         "#c8a64a"
+      ]
+    },
+    "stone_hide_jerkin": {
+      "name": "Narmastega nahkjakk",
+      "slot": "torso",
+      "f": {
+        "mat": "leather",
+        "pat": "plain",
+        "c1": "#9a7149",
+        "c2": "#74532f",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 0,
+        "stitch": "thong",
+        "wear": 0.12,
+        "st": "#4a3322"
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#9a7149"
+      ]
+    },
+    "stone_hide_trousers": {
+      "name": "Nahkpüksid",
+      "slot": "legs",
+      "f": {
+        "mat": "leather",
+        "pat": "plain",
+        "c1": "#5e4330",
+        "c2": "#5a3f27",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 0,
+        "stitch": "thong",
+        "wear": 0.12,
+        "st": "#3b2819"
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#6e4f33"
+      ]
+    },
+    "stone_fur_mantle": {
+      "name": "Karusnahkne õlamantel",
+      "slot": "outer",
+      "f": {
+        "mat": "fur",
+        "pat": "plain",
+        "c1": "#5b4532",
+        "c2": "#7b6048",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 0,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": false,
+      "colors": [
+        "#5b4532"
+      ]
+    },
+    "stone_hide_belt": {
+      "name": "Nahkvöö",
+      "slot": "belt",
+      "f": {
+        "mat": "leather",
+        "pat": "plain",
+        "c1": "#4a3322",
+        "c2": "#3a281b",
+        "c3": "#948975",
+        "scale": 0.034,
+        "cutDetail": 0,
+        "stitch": "none",
+        "wear": 0.12
+      },
+      "hides_hair": false,
+      "team": true,
+      "colors": [
+        "#4a3322"
       ]
     }
   }

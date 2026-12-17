@@ -34,6 +34,8 @@ func ordinary()->void:
 				var clean:=true
 				var humble:=true
 				for id:String in stock:
+					# Stone Age ornaments come from the village wardrobe, not the army book.
+					if not Rules.PATTERNS.data.items.has(id):continue
 					var f:Dictionary=stock[id].f
 					var pattern:Dictionary=Rules.PATTERNS.data.items[id]
 					if f.has("forge_helmet") or f.has("crest") or f.has("armour_forge") or f.has("armour_mark"):
@@ -45,7 +47,12 @@ func ordinary()->void:
 					if f.mat!=pattern.f.mat and not (age==0 and id=="mil_team_sash"):clean=false
 					if pattern.get("team",false) and f.c1!="#"+Rules.pigment(Color("2d918a")).to_html(false):clean=false
 				check(humble and clean,kind+" "+grade+" "+uniform+" muted stock material and team dye")
-				if uniform=="standard":check(stock.keys()==base,kind+" original standard issue cuts")
+				if uniform=="standard":
+					# Stone Age ornaments are extra village pieces; the camp tunic
+					# trades the hide belt for the woven team belt.
+					var issued: Array=stock.keys().filter(func(k):return Rules.PATTERNS.data.items.has(k) and not (kind=="axeman" and k=="mil_team_sash"))
+					var listed: Array=base.filter(func(k):return not (kind=="axeman" and k=="stone_hide_belt"))
+					check(issued==listed,kind+" original standard issue cuts")
 				soldiers+=1
 		var dress:=issue(kind,{},"dress")
 		check(not dress.values().any(func(piece):return piece.f.has("rank_and_file")),kind+" paid dress is exempt")
@@ -60,7 +67,7 @@ func camp_outfit()->void:
 		var stock:=issue("axeman",{},uniform)
 		var coat:Dictionary=stock.mil_hide_armor
 		check(coat.id=="mil_team_tunic_male" and coat.f.mat=="leather" and coat.f.armour_site==13,uniform+" sleeved hide silhouette")
-		check(stock.stone_hide_leggings.f.c1!=coat.f.c1 and stock.mil_team_sash.f.armour_site==14,uniform+" separate legs and team belt")
+		check(stock.stone_hide_trousers.f.c1!=coat.f.c1 and stock.mil_team_sash.f.armour_site==14,uniform+" separate legs and team belt")
 		var saved:={"body":"mil_hide_armor","legs":"wraps"}
 		var custom:=issue("axeman",saved,uniform)
 		check(custom.mil_hide_armor.id=="mil_hide_armor_male" and custom.stone_fur_boots.f.leg_style=="wraps",uniform+" saved cut and leg choice preserved")
