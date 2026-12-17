@@ -15,10 +15,20 @@ const WALK_SPEED = 2.1
 const CONTACT_RADIUS = 3.0
 var cursor := 0
 var credit := 0.0
-## Per-frame time budget for walking residents (microseconds). Zero updates every due
-## site at once, as headless tools expect. The game sets a budget so one large town
+## Per-frame budget for walking residents, counted in people moved. Zero updates every
+## due site at once, as headless tools expect. The game sets a budget so one large town
 ## does not stall a frame; unfinished people keep their own clock and catch up later.
-var frame_budget_usec := 0
+## A count, not a clock, so a faster or slower computer gives the same simulation.
+var frame_move_budget := 0
+var moves_left := 0
+## Work units: one per walking step of a resident, more for a new route search
+## and for preparing a site. The per-frame budget counts these units.
+const SITE_MOVE_COST := 8
+## A route across town tiles takes about as long as 250 walking steps; a
+## route inside one tile about 40.
+const TOWN_ROUTE_COST := 250
+const TILE_ROUTE_COST := 40
+static var work_units := 0
 var pending: Dictionary = {}
 
 static func point(value: Array) -> Vector2:
@@ -359,6 +369,7 @@ static func route_to(p: Vector2, goal: Vector2, life: Dictionary, runtime: Dicti
 			var saved:Dictionary=routes[key]
 			if saved.steps.is_empty() or now-float(saved.at)<90.:
 				return saved.steps.duplicate()
+		work_units+=TOWN_ROUTE_COST
 		var steps:=Commutes.route(p,goal,runtime.districtNavs,memo.disconnected)
 		if routes.size()>=192:routes.erase(routes.keys()[0])
 		routes[key]={"at":now,"steps":steps}
@@ -385,6 +396,7 @@ static func route_to(p: Vector2, goal: Vector2, life: Dictionary, runtime: Dicti
 		return steps
 	var square := point(life.square)
 	if runtime.has("nav"):
+		work_units+=TILE_ROUTE_COST
 		var path:Variant=runtime.nav.walk_route({"x":p.x,"z":p.y},{"x":goal.x,"z":goal.y})
 		if path==null:return []
 		var steps:=[]
@@ -404,6 +416,7 @@ static func move_resident(state: Dictionary, site: Dictionary, person: Dictionar
 	var last_at:=-INF;var last_position:=Vector2(INF,INF);var stalled:=0
 	while float(person.at) < now:
 		budget-=1
+		work_units+=1
 		var current:=Vector2(person.x,person.z)
 		if float(person.at)<=last_at+.0000001 and current.distance_squared_to(last_position)<.000001:stalled+=1
 		else:stalled=0
@@ -459,7 +472,7 @@ static func move_resident(state: Dictionary, site: Dictionary, person: Dictionar
 
 func update_site(state: Dictionary, site: Dictionary, now: float, peace: bool, runtime: Dictionary={}) -> void:
 	var job:=begin_site(state,site,now,peace,runtime)
-	continue_site(job,0)
+	continue_site(job,false)
 
 func begin_site(state: Dictionary, site: Dictionary, now: float, peace: bool, runtime: Dictionary={}) -> Dictionary:
 	var ages:Array=state.get("ages",[])
@@ -474,8 +487,9 @@ func begin_site(state: Dictionary, site: Dictionary, now: float, peace: bool, ru
 		tracks = local_tracks(state, site, since, now)
 	return {"state":state,"site":site,"life":life,"now":now,"tracks":tracks,"runtime":runtime,"index":0,"raids":raids}
 
-## Moves people of one site until the deadline (ticks usec, 0 = no limit). Returns true when done.
-func continue_site(job:Dictionary,deadline:int)->bool:
+## Moves people of one site until this frame's move budget is spent (no limit when
+## frame_move_budget is zero). Returns true when done.
+func continue_site(job:Dictionary,limited:=true)->bool:
 	var life:Dictionary=job.life
 	var people:Array=life.people
 	var now:float=job.now
@@ -485,8 +499,10 @@ func continue_site(job:Dictionary,deadline:int)->bool:
 		i+=1
 		var start := float(person.at)
 		if now <= start or now - float(person.get("detailAt", -10)) < 0.25: continue
+		var before:=work_units
 		move_resident(job.state, job.site, person, now, job.tracks, job.runtime)
-		if deadline>0 and Time.get_ticks_usec()>=deadline and i<people.size():
+		moves_left-=maxi(1,work_units-before)
+		if limited and frame_move_budget>0 and moves_left<=0 and i<people.size():
 			job.index=i
 			return false
 	job.index=i
@@ -501,19 +517,19 @@ func tick(state: Dictionary, delta: float, peace: bool, runtimes: Dictionary={})
 	credit = minf(count, credit + delta * count / INTERVAL)
 	var quota := floori(credit)
 	credit -= quota
-	var deadline:=Time.get_ticks_usec()+frame_budget_usec if frame_budget_usec>0 else 0
+	moves_left=frame_move_budget
 	if not pending.is_empty():
 		# A site left half-done last frame continues first; people catch up to the new time.
 		var resumed:=float(state.time)
 		if pending.raids and resumed>float(pending.now):
 			pending.tracks.append_array(local_tracks(state,pending.site,float(pending.now),resumed))
 		pending.now=resumed
-		if not continue_site(pending,deadline):
+		if not continue_site(pending):
 			credit=minf(credit+quota,float(count))
 			return
 		pending={}
 	for i in quota:
-		if deadline>0 and Time.get_ticks_usec()>=deadline:
+		if frame_move_budget>0 and moves_left<=0:
 			credit+=quota-i
 			break
 		cursor %= count
@@ -531,7 +547,9 @@ func tick(state: Dictionary, delta: float, peace: bool, runtimes: Dictionary={})
 				if not runtime.has("commutePaths"):runtime.commutePaths={}
 				runtime=runtime.duplicate();runtime.districtNavs=navs;runtime.districtRevision=hash(revisions)
 			var job:=begin_site(state, site, float(state.time), peace, runtime)
-			if not continue_site(job,deadline):
+			# Preparing a site costs about as much as moving several people.
+			moves_left-=SITE_MOVE_COST
+			if not continue_site(job):
 				pending=job
 				credit=minf(credit+quota-i-1,float(count))
 				return

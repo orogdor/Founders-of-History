@@ -199,10 +199,16 @@ static func traveled(nav: LocalNavigation,link: Dictionary,weight: float) -> int
 static func tick(parent: Dictionary,dt: float,runtime_for: Callable,now: float) -> void:
  if dt<=0:return
  parent.streetClock=float(parent.get("streetClock",0))+dt
- if float(parent.streetClock)<7:return
- parent.streetClock=fmod(float(parent.streetClock),7.0)
  var contexts: Array=[parent];contexts.append_array(parent.get("districts",{}).values())
- for context in contexts:
+ # Every 7 s each tile of the town records its street traffic. The tiles take
+ # turns on consecutive town updates so a large town does not stall one frame.
+ var cursor:=int(parent.get("streetCursorV1",-1))
+ if cursor<0 or cursor>=contexts.size():
+  if float(parent.streetClock)<7:return
+  parent.streetClock=fmod(float(parent.streetClock),7.0)
+  cursor=0
+ parent.streetCursorV1=cursor+1 if cursor+1<contexts.size() else -1
+ for context in [contexts[cursor]]:
   var buildings: Array=context.economy.get("buildings",[]);var count:=0
   for building in buildings:
    if valid(building):count+=1

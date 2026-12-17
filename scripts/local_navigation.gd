@@ -140,9 +140,25 @@ func herd_open(x: float,z: float) -> bool:
 var walking_source:LocalNavigation
 var walking_grid:AStarGrid2D
 var walking_revision:=-1
+var walking_mask_hash:=0
 var walking_road_time:=-INF
 var walking_roads:=PackedInt32Array()
 var district_passages:Dictionary={}
+
+## Horizontal runs of blocked cells as (column, row, length). The native search
+## jumps over open ground; only blocked cells are visited one by one.
+func blocked_runs()->Array[Vector3i]:
+	var runs:Array[Vector3i]=[]
+	var total:=width*height
+	var at:=mask.find(0)
+	while at>=0 and at<total:
+		var row:=at/width
+		var row_end:=(row+1)*width
+		var end:=at+1
+		while end<row_end and mask[end]==0:end+=1
+		runs.append(Vector3i(at-row*width,row,end-at))
+		at=mask.find(0,end)
+	return runs
 
 func walk_route(from:Dictionary,to:Dictionary)->Variant:
 	# Workers keep independent movement cursors but can query their tile's shared graph.
@@ -154,7 +170,13 @@ func walk_route(from:Dictionary,to:Dictionary)->Variant:
 	if a==null or b==null:return null
 	if a==b:return [b]
 	if not reachable(a,b):return null
+	# Navigation revisions also count edits that leave the walkable cells
+	# unchanged. Rebuild the native grid only when the cells differ; footpath
+	# weights keep their own 30 s refresh.
+	if walking_grid!=null and walking_revision!=revision and hash(mask)==walking_mask_hash:
+		walking_revision=revision
 	if walking_grid==null or walking_revision!=revision:
+		walking_mask_hash=hash(mask)
 		walking_grid=AStarGrid2D.new()
 		walking_grid.region=Rect2i(min_x,min_z,width,height)
 		walking_grid.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
@@ -162,14 +184,8 @@ func walk_route(from:Dictionary,to:Dictionary)->Variant:
 		walking_grid.default_estimate_heuristic=AStarGrid2D.HEURISTIC_OCTILE
 		walking_grid.update()
 		walking_grid.fill_weight_scale_region(walking_grid.region,MAX_ROAD_BOOST)
-		for row in height:
-			var start:=-1
-			for col in width+1:
-				if col<width and mask[row*width+col]==0:
-					if start<0:start=col
-				elif start>=0:
-					walking_grid.fill_solid_region(Rect2i(min_x+start,min_z+row,col-start,1),true)
-					start=-1
+		for run:Vector3i in blocked_runs():
+			walking_grid.fill_solid_region(Rect2i(min_x+run.x,min_z+run.y,run.z,1),true)
 		walking_revision=revision
 		walking_roads.clear()
 		walking_road_time=-INF
@@ -177,12 +193,20 @@ func walk_route(from:Dictionary,to:Dictionary)->Variant:
 		for cell in walking_roads:
 			walking_grid.set_point_weight_scale(Vector2i(min_x+cell%width,min_z+floori(float(cell)/width)),MAX_ROAD_BOOST)
 		walking_roads.clear()
+		var cells:=mask.size()
 		for key in heat:
 			var cell:=int(key)
-			if cell<0 or cell>=mask.size() or mask[cell]==0:continue
-			var level:=road_level(road_strength(cell))
+			if cell<0 or cell>=cells or mask[cell]==0:continue
+			# Same value as road_strength(cell), without converting the key back.
+			var name:String=key if key is String else str(cell)
+			var h:float=heat.get(name,0)
+			if h==0:continue
+			var strength:=h
+			if not heat_last.has(name):heat_last[name]=trail_time
+			else:strength=decay_road_strength(h,maxf(0,trail_time-float(heat_last[name])))
+			var level:=road_level(strength)
 			if level==0:continue
-			walking_grid.set_point_weight_scale(Vector2i(min_x+cell%width,min_z+floori(float(cell)/width)),MAX_ROAD_BOOST/ROAD_SPEEDS[level])
+			walking_grid.set_point_weight_scale(Vector2i(min_x+cell%width,min_z+cell/width),MAX_ROAD_BOOST/ROAD_SPEEDS[level])
 			walking_roads.append(cell)
 		walking_road_time=trail_time
 	var result:Array=[]
@@ -208,14 +232,8 @@ func route_grid(mode:int)->Dictionary:
 		grid.default_compute_heuristic=AStarGrid2D.HEURISTIC_OCTILE
 		grid.default_estimate_heuristic=AStarGrid2D.HEURISTIC_OCTILE
 		grid.update()
-		for row in height:
-			var closed:=-1
-			for col in width+1:
-				if col<width and mask[row*width+col]==0:
-					if closed<0:closed=col
-				elif closed>=0:
-					grid.fill_solid_region(Rect2i(closed,row,col-closed,1),true)
-					closed=-1
+		for run:Vector3i in blocked_runs():
+			grid.fill_solid_region(Rect2i(run.x,run.y,run.z,1),true)
 		if mode==2:
 			for key in herd_fences:
 				var cell:=int(key)

@@ -468,3 +468,23 @@ Tööplaan: „Founders of History – simulatsiooni tööplaan 100 linna ja 300
   - Test leidis vea: pikkade AI tööde järjekord lubas kaadris ühe töö, nii et AI tempo sõltus kaadrisagedusest ja sammust. Väikestes linnades erines rahvaarv kuni 30% ja territoorium 5%.
   - Nüüd täitub eelarve mänguaja järgi (24 tööd mängusekundis). 5 mänguminuti järel erinevad kogusummad ≤ 0,08%, halvim linn ≤ 3,2% ja territoorium on sama.
 - **LocalNavigation:** liikluse salvestus kirjutab iga ruudu ühe korra ja joone kontroll loeb maski otse. Tulemus on identne, simulatsiooniaeg umbes 3% väiksem.
+
+## 17. detsember: kaadripiigid ja mõõdetav ajajaotus
+
+Jõudlusnäidiku teine rida näitab kaadri aega, mängu loogikat (keskmine ja sekundi aeglaseim), vaadatava linna elanikke, renderdamist protsessoril ja videokaardi aega. Varasem „all scripts and animation“ näitas ka pausil 9 ms ja eemaldati.
+
+Kaadripiikide mõõtmisel (raua aja salvestus, 7 linna, detailvaade) olid suurimad allikad linnade tänavaplaani teede arvutus uute ruutude jaoks, elanike linnaülesed teekonnad, vana linnamüüri ülevaatus, linna tänavaliikluse arvestus ja ühe kaadri sees kaks linnasammu. Muudatused:
+
+- Tänavaplaani teed jagatakse sama linna kõigi ruutude vahel. Võti sisaldab maastiku, ülesõitude ja territooriumi versiooni. Tulemus on sama mis ilma vahemäluta (võrdlus sama räsiga).
+- Detailmaastiku pinnanäidiste vahemälu on 100 asemel 400 ruutu.
+- Vana müüri ülevaatus hoiab maastikunäidised töö lõpuni alles. Tulemus on sama.
+- Tänavaliikluse arvestus läbib linna ruudud järjest eri linnasammudel, mitte kõik korraga.
+- Kaader, mis teeb vaadatava linna sammu, jätab üksiku taustalinna järgmisse kaadrisse.
+- Elanike liikumise ja välisringi otsingu kaadrieelarve loeb nüüd tööühikuid (samme ja teeotsinguid), mitte kella. Sama salvestus annab igas arvutis sama tulemuse; kahe järjestikuse käivituse räsi on sama.
+- Elanike kõnniruudustik ehitatakse uuesti ainult siis, kui läbitavad lahtrid muutusid. Takistuste read loetakse mootori otsinguga.
+
+Pilvekeskkonna võrdlus (1500 kaadrit pärast 900 kaadri soojendust): keskmine 24,4 → 19,8 ms, p90 48,8 → 40,6 ms, p99 128 → 104 ms, suurim 335 → 233 ms, üle 30 ms kaadreid 352 → 248. Keskkond on mürane (sama versiooni kordused erinevad kuni 15%).
+
+Alles jäänud piigid: ühe linnasammu enda töö (tootmine, linnaosade ehitajad, turg), pikad elanike teekonnad mitme ruudu vahel (mootori A* otsing), tänavaplaani esmane maastikunäidis uuel ruudul, AI planeerimine ja harva territooriumi ümberarvutus. Lõimedesse jagamist (plaani 3.–4. etapp) ei alustatud.
+
+Sammu suuruse test (3 min): summad kuni 1,1%, halvim üksik linn kuni 14% (väikeses linnas üks elanik).

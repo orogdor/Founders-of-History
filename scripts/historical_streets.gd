@@ -13,6 +13,21 @@ const Patterns=preload("res://scripts/historical_town_patterns.gd")
 const RIDGE:=[Vector2(0,0),Vector2(.190,.150),Vector2(.385,.234),Vector2(.563,.192),Vector2(.679,.138),Vector2(.731,.122),Vector2(.814,.064),Vector2(1,0)]
 const BLOCK:=[Vector2(0,0),Vector2(.155,.033),Vector2(.311,.093),Vector2(.553,.064),Vector2(.808,.027),Vector2(1,0)]
 const LOT:=Vector2(10.9,10.3)
+## Street lanes of a town per survey stamp. A survey visits many tiles of one
+## town; the lanes are the same for each tile, only the clipping differs.
+static var lane_caches:Dictionary={}
+
+## Everything lanes_for reads apart from the ground; the cache owner keys the ground.
+static func lane_cache_key(layout:Dictionary,polygon:PackedVector2Array,block:bool,compact:bool)->int:
+	var gates:=[]
+	for gate:Dictionary in layout.gates:gates.append([float(gate.x),float(gate.z),Layout.Profile.angle(gate)])
+	return hash([polygon,block,compact,layout.center,gates,layout.get("market"),int(layout.age),layout.get("streetBearing"),int(layout.get("streetSeed",0)),int(layout.get("streetEra",layout.age))])
+
+static func shared_lane_cache(key:int)->Dictionary:
+	if not lane_caches.has(key):
+		if lane_caches.size()>=48:lane_caches.erase(lane_caches.keys()[0])
+		lane_caches[key]={}
+	return lane_caches[key]
 const TILE:=Rect2(-100.,-84.,200.,168.)
 
 static func bend(trace:Array,t:float)->float:
@@ -323,7 +338,17 @@ static func frontages(layout:Dictionary,reserve:Variant,polygon:PackedVector2Arr
 	# Towns founded with the compact survey pack their walled quarter.
 	var modern_survey:bool=layout.get("compactStreets",false)
 	var compact:bool=walled and modern_survey and int(layout.age)>=1
-	var lanes:=lanes_for(layout,polygon,block,compact)
+	# Street lanes do not depend on the tile being surveyed. A caller that
+	# surveys many tiles of one town passes a shared cache in layout.laneCache.
+	var lanes:Array
+	var lane_cache:Variant=layout.get("laneCache")
+	if lane_cache is Dictionary:
+		var lane_key:=lane_cache_key(layout,polygon,block,compact)
+		if lane_cache.has(lane_key):lanes=lane_cache[lane_key]
+		else:
+			lanes=lanes_for(layout,polygon,block,compact)
+			lane_cache[lane_key]=lanes
+	else:lanes=lanes_for(layout,polygon,block,compact)
 	if layout.get("parcelBlocks",false) and int(layout.age)>0:
 		var result: Array=[]
 		for region in Geometry2D.intersect_polygons(polygon,preload("res://scripts/house_free_lot.gd").rect_points(bounds)):

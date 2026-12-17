@@ -267,6 +267,7 @@ static func offer(host:Node,city:Dictionary)->void:
 	var terrain_cache:Dictionary={}
 	layout.streetGround=func(point:Vector2):return host.ai_defense_terrain(city,point.x,point.y,terrain_cache)
 	var stamp:=hash([host.game.get("terrainRevision",0),host.game.get("crossingRevision",0),layout.center,layout.market,layout.packedOutlines,layout.slots,age,reserve,town_tiles.keys(),city.foundingStreet])
+	layout.laneCache=Streets.shared_lane_cache(hash([int(city.get("id",-1)),int(city.c),int(city.r),host.game.get("terrainRevision",0),host.game.get("crossingRevision",0),host.territory_stamp]))
 	if core_runtime.get("frontageStamp")!=stamp:
 		core_runtime.frontageStamp=stamp
 		core_runtime.frontages=[]

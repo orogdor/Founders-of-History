@@ -197,9 +197,11 @@ const BACKGROUND_CITY_INTERVAL := 0.25
 const BACKGROUND_ECONOMY_INTERVAL := 0.5
 ## Step of towns away from the camera; tests compare results at other steps.
 var background_economy_interval := BACKGROUND_ECONOMY_INTERVAL
+## The viewed town steps ten times a second; the detail view interpolates people between steps.
 const FOCUSED_ECONOMY_STEP := 0.1
 var background_city_credit := 0.0
-const RESIDENT_FRAME_BUDGET_USEC := 2500
+## Resident work units per frame (walking steps, route searches); the rest continue next frame.
+const RESIDENT_FRAME_MOVES := 96
 var resident_simulation := preload("res://scripts/settlement_residents.gd").new()
 var background_city_cursor := 0
 var city_marker_clock := 0.0
@@ -413,7 +415,7 @@ var detail_ocean_cache: Dictionary={}
 
 func _ready() -> void:
 	get_tree().node_added.connect(limit_small_shadow)
-	resident_simulation.frame_budget_usec=RESIDENT_FRAME_BUDGET_USEC
+	resident_simulation.frame_move_budget=RESIDENT_FRAME_MOVES
 	Grid.set_size(Setup.SIZES[2])
 	Setup.set_colors([])
 	var settings:=ConfigFile.new()
@@ -3361,6 +3363,9 @@ func scheduled_cities(delta: float) -> Array:
 	if count==0:return scheduled
 	background_city_credit=minf(count,background_city_credit+count*delta/background_economy_interval)
 	var quota:=floori(background_city_credit)
+	# A frame that steps the viewed town leaves a single background town for
+	# the next frame, so two town steps rarely share one frame.
+	if not scheduled.is_empty() and quota==1:quota=0
 	background_city_credit-=quota
 	if quota==0:return scheduled
 	for i in cities.size():
@@ -3857,7 +3862,7 @@ func finish_generation(data: Dictionary) -> void:
 	var enter_uduoru:=pending_uduoru and pending_load.is_empty()
 	pending_uduoru=false
 	background_city_cursor=0;city_marker_clock=0.0;background_city_credit=0.0
-	resident_simulation=new_resident_simulation();urban_title_cache.clear();ai_plan_queue.clear()
+	resident_simulation=new_resident_simulation();urban_title_cache.clear();ResidentialGrowth.Streets.lane_caches.clear();ai_plan_queue.clear()
 	generation_thread.wait_to_finish()
 	generation_thread = null
 	outer_ring_surveys.clear()
@@ -4862,7 +4867,9 @@ func detail_visual_for(c: int,r: int,bedrock:=false) -> PackedVector4Array:
 
 func cache_detail_visual(key: String, tile: Dictionary) -> void:
 	detail_visual_cache[key] = tile
-	while detail_visual_cache.size() > 100:
+	# About 10 kB a tile. Town planners survey many tiles around each town;
+	# sampling one again costs up to tens of milliseconds.
+	while detail_visual_cache.size() > 400:
 		detail_visual_cache.erase(detail_visual_cache.keys()[0])
 
 static func sample_detail_visual(cells: Array, samples: PackedFloat32Array, c: int, r: int, world_seed: int, graph: Dictionary, cliffs: CliffGround) -> Dictionary:
@@ -5090,7 +5097,7 @@ func limit_small_shadow(node: Node) -> void:
 
 func new_resident_simulation() -> RefCounted:
 	var simulation:RefCounted=preload("res://scripts/settlement_residents.gd").new()
-	simulation.frame_budget_usec=RESIDENT_FRAME_BUDGET_USEC
+	simulation.frame_move_budget=RESIDENT_FRAME_MOVES
 	return simulation
 
 func run_autosave() -> void:
@@ -5196,7 +5203,7 @@ func load_partial(destination: String=SAVE_FILE) -> void:
 
 func apply_loaded_game() -> void:
 	background_city_cursor=0;city_marker_clock=0.0;background_city_credit=0.0
-	resident_simulation=new_resident_simulation();urban_title_cache.clear();ai_plan_queue.clear()
+	resident_simulation=new_resident_simulation();urban_title_cache.clear();ResidentialGrowth.Streets.lane_caches.clear();ai_plan_queue.clear()
 	var data := pending_load
 	pending_load = {}
 	autosave_suspended=false
@@ -6627,6 +6634,8 @@ func urban_titles(parent:Dictionary,city:Dictionary,runtime:Dictionary,layout:Di
 	var terrain_cache:Dictionary={}
 	layout=layout.duplicate()
 	layout.parcelBlocks=true
+	# Lanes of one town are the same for every tile surveyed around it.
+	layout.laneCache=ResidentialGrowth.Streets.shared_lane_cache(hash([int(parent.get("id",-1)),int(parent.c),int(parent.r),game.get("terrainRevision",0),game.get("crossingRevision",0),territory_stamp]))
 	layout.streetGround=func(point:Vector2):return ai_defense_terrain(parent,point.x,point.y,terrain_cache)
 	var seed_value:=hash([int(game.seed),Vector2i(parent.c,parent.r)])
 	var founding:Dictionary=parent.get("foundingStreet",{})
@@ -8034,12 +8043,20 @@ func advance_one_historic_wall_survey()->void:
 		if not candidate is Dictionary:continue
 		if job.is_empty() or float(candidate.start)<float(job.start):chosen=city;job=candidate;runtime=pending
 	if job.is_empty():return
-	var terrain_cache:Dictionary={}
+	# The survey runs over many frames. Keep its terrain samples while the job,
+	# the terrain and the territory stay the same.
+	var terrain_key:=[job.get("start"),int(chosen.id),int(game.get("terrainRevision",0)),int(game.get("crossingRevision",0)),territory_stamp]
+	if not is_same(runtime.get("historicWallTerrainJob"),job) or runtime.get("historicWallTerrainKey")!=terrain_key:
+		runtime.historicWallTerrainJob=job
+		runtime.historicWallTerrainKey=terrain_key
+		runtime.historicWallTerrain={}
+	var terrain_cache:Dictionary=runtime.historicWallTerrain
 	var global_terrain=func(parent,x,z):return ai_defense_terrain(parent,x,z,terrain_cache)
 	var context_for=func(parent,tile):return district_context_at(parent,tile,true)
 	var result:=AIStoneDefenses.advance_repair_survey(game,chosen,job,context_for,ensure_city_runtime,global_terrain)
 	if result==0:return
 	runtime.erase("historicWallSurvey")
+	runtime.erase("historicWallTerrain");runtime.erase("historicWallTerrainJob");runtime.erase("historicWallTerrainKey")
 	runtime.historicWallSurveyResult=result
 
 # The same city-relative plan can span any owned nearby detail tile.
@@ -8126,13 +8143,10 @@ func ai_outer_survey_step(city:Dictionary) -> void:
 	if city.get("outerRingV184") is Dictionary or int(city.team)!=int(job.team):
 		outer_ring_surveys.erase(key)
 		return
-	# Cheap rejected arcs can share an update. Leave expensive terrain and
-	# collision checks spread across frames while the rest of the town runs.
-	var deadline:=Time.get_ticks_usec()+900
+	# Two survey steps per town update. A fixed count rather than a clock, so
+	# the survey ends at the same moment on any computer.
 	var result:Dictionary=job.survey.advance()
-	for extra in 3:
-		if result.done or Time.get_ticks_usec()>=deadline:break
-		result=job.survey.advance()
+	if not result.done:result=job.survey.advance()
 	# The survey spans many frames. Recheck the old wall periodically and
 	# always before committing. Ordinary construction can continue meanwhile.
 	if result.done or float(game.time)>=float(job.nextGeometryCheck):

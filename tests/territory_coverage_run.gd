@@ -54,7 +54,7 @@ func run() -> void:
 	while scene.generation_thread!=null or not scene.pending_load.is_empty():await process_frame
 	scene.game_hud.game_menu.close_menu();scene.set_process(false);scene.paused=false
 	var residents:=TimedResidents.new()
-	residents.frame_budget_usec=scene.RESIDENT_FRAME_BUDGET_USEC
+	residents.frame_move_budget=scene.RESIDENT_FRAME_MOVES
 	scene.resident_simulation=residents
 	var mine:=-1
 	for i in scene.game.cities.size():
