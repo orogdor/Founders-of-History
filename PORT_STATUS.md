@@ -567,3 +567,17 @@ Disainidokumenti ei muudetud. Orkide kaubanduse ja looduse hoidmise kaudu suhete
 - Kiivrid ja mütsid peidavad juuksed, nii et nad tõmmatakse nüüd palja pea ümber kitsamaks (`scripts/head_fit.gd`, rakendub `tailor_outfits.gd` peakatetele, millel on `hides_hair`). Laius ja sügavus vähenevad umbes 13–18%. Kõrgus, serv ja otsmikujoon jäävad paigale, nii et vapikaunistused, ninakaitsed ja harjad püsivad õigel kohal. Suur kiiver (`mil_great_helm`) jääb muutmata, sest see katab näo. Kahandatud võrgud on puhvris tüki ja soo kaupa; luukaalud, UV-d ja LOD-id säilivad. Test `head_fit.gd` kontrollib, et kiiver ei lähe kõrvade ja pealae vahel peanaha sisse ning kõrgus ei muutu.
 - Kangelase mantel: korraga on ainult üks pealisrõivas (varem jäi sinel vormikuue peale ja kaks kihti virvendasid läbisegi). Sineli all ei ole vöövööd ning särk tõmmatakse kitsamaks. Sineli all on püksid tumedad, et sammu ajal läbi tulev põlv ei paistaks.
 - Üle rõngasrüü, plaadi või sepistatud rüü mantlit ei joonistata, sest selle ääred lõikasid rüüst läbi. Sama reegel kehtib ka ratsaväe kohta. Mantli kasu teekonnal ja puhkusel jääb alles.
+
+## 17. detsember (öö): kiviaja varustus
+- Kiviaja rõivad (`period_wardrobe.gd`, `stone_age_finish` ja `stone_age_ornaments`):
+  - soe seemisnahk ja tumedam suitsunahk, nahkpaelaga õmblused, karusnahkne ääris;
+  - rinnal ookriga maalitud siksakmuster, säärtel ristseotud mähised;
+  - nahksoomus on paeltega kokku seotud plaatidest, vöö ja niudevöö siksakääristega.
+- Lisatud ajastu enda ehted ja lisad: luuhelmed kõigil, peapael ja randmekaitsmed lingumeestel ja vibukütidel, õlakeep linnakaitsjatel. Valitud vägedel (elite) on ookrine siksakääris.
+- Kiviaja relvad tehtud uueks (`weapon_arsenal.gd`):
+  - tulekivist lehekujuline odaots kõõlusesidemete ja karvatutiga;
+  - tules karastatud oda nahkkäepidemega;
+  - lihvitud rohekivist kirvepea jämendatud varrel;
+  - ketaskujuline augustatud kivinui;
+  - sarvkäepidemega tulekivinuga.
+- `equipment_fitting.gd` lubab nüüd ka küla rõivaste tükke. Test `stone_age_kit.gd` (80 kontrolli) on CI-s.

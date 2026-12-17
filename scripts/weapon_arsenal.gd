@@ -495,19 +495,24 @@ static func weapon_mesh(id: String,detail: bool,size: float,hand:="R",style: Str
 
 # ---------------------------------------------------------------- värvid
 const WOOD:=Color("74512f");const DARK_WOOD:=Color("4b3220");const ASH:=Color("9a7a52");const LEATHER:=Color("3e2b1d")
-const CORD:=Color("8c7553");const FLINT:=Color("615a54");const CHERT:=Color("8a7f72");const STONE:=Color("7b766e")
+const CORD:=Color("8c7553");const FLINT:=Color("6d6258");const CHERT:=Color("8a7f72");const STONE:=Color("7b766e")
 const BRONZE:=Color("b07a3a");const IRON:=Color("6f7277");const STEEL:=Color("a7abb1");const BRASS:=Color("b9984c")
 const HORN:=Color("d7c7a5");const BONE:=Color("ddd2b8");const CHAR:=Color("2b1d14");const SINEW:=Color("b29a6e")
+const HIDE:=Color("6b4a30");const FUR:=Color("5a4330");const GREENSTONE:=Color("7b8a6c");const GRANITE:=Color("8a827a")
 
 ## Relvade kuju. Mõõdud meetrites, käepide z=0.
 static func build(b: Builder,id: String) -> void:
 	match id:
 		"spear_flint":
-			b.shaft(-0.78,1.30,0.017,0.015,ASH);b.band(1.24,1.36,0.021,CORD)
-			b.blade(1.30,1.58,[0.02,0.042,0.036,0.0],0.012,FLINT,false,true)
+			# Knapped leaf point lashed with sinew; a hide grip and a fur tuft.
+			b.shaft(-0.78,1.30,0.018,0.016,ASH);b.band(-0.06,0.16,0.022,HIDE)
+			b.band(1.20,1.25,0.022,SINEW);b.band(1.28,1.34,0.021,SINEW)
+			b.sphere(Vector3(0,0,1.17),0.03,FUR,false,Vector3(1,1,1.6))
+			b.blade(1.30,1.64,[0.014,0.034,0.044,0.040,0.026,0.0],0.013,FLINT,false,true)
 		"spear_fire":
 			b.shaft(-0.85,1.46,0.019,0.016,WOOD);b.knots(-0.6,1.3,0.019,5)
-			b.cone(1.46,1.78,0.016,CHAR)
+			b.band(-0.06,0.14,0.022,HIDE);b.band(1.36,1.42,0.019,SINEW)
+			b.cone2(1.42,1.52,0.017,0.016,CHAR.lightened(0.15));b.cone(1.52,1.80,0.016,CHAR)
 		"spear_bronze":
 			b.shaft(-0.80,1.20,0.018,0.016,ASH);b.cone(-0.80,-0.95,0.019,BRONZE,true)
 			b.shaft(1.18,1.32,0.022,0.018,BRONZE,true);b.blade(1.30,1.64,[0.028,0.048,0.038,0.0],0.012,BRONZE,true,true)
@@ -556,8 +561,10 @@ static func build(b: Builder,id: String) -> void:
 			b.shaft(0.08,0.30,0.012,0.012,BRONZE,true)
 			b.plate([Vector2(0.28,0.01),Vector2(0.36,-0.02),Vector2(0.46,-0.07),Vector2(0.55,-0.14),Vector2(0.60,-0.20),Vector2(0.58,-0.25),Vector2(0.52,-0.20),Vector2(0.45,-0.13),Vector2(0.38,-0.07),Vector2(0.30,-0.02)],0.008,BRONZE)
 		"knife_flint":
-			b.shaft(-0.10,0.05,0.016,0.014,BONE);b.band(0.02,0.06,0.018,CORD)
-			b.blade(0.05,0.24,[0.018,0.02,0.012,0.0],0.008,CHERT,false,true)
+			# Antler grip, sinew lashing and a long knapped chert blade.
+			b.shaft(-0.11,0.05,0.017,0.015,HORN);b.sphere(Vector3(0,0,-0.115),0.019,HORN.darkened(0.15))
+			b.band(0.01,0.06,0.019,SINEW)
+			b.blade(0.05,0.27,[0.016,0.024,0.022,0.014,0.0],0.008,CHERT,false,true)
 		"gladius":
 			hilt(b,0.10,DARK_WOOD,BONE,"ball")
 			b.box(Vector3(0,0,0.055),Vector3(0.05,0.075,0.03),DARK_WOOD)
@@ -583,9 +590,14 @@ static func build(b: Builder,id: String) -> void:
 			b.box(Vector3(0,0,0.06),Vector3(0.02,0.06,0.014),BRASS,true)
 			b.plate([Vector2(0.06,0.014),Vector2(0.40,0.03),Vector2(0.70,0.07),Vector2(0.86,0.12),Vector2(0.84,0.10),Vector2(0.68,0.045),Vector2(0.40,0.002),Vector2(0.06,-0.016)],0.006,STEEL)
 		"axe_stone":
-			b.shaft(-0.08,0.58,0.017,0.02,WOOD)
-			b.plate([Vector2(0.44,0.04),Vector2(0.46,-0.06),Vector2(0.43,-0.15),Vector2(0.52,-0.16),Vector2(0.58,-0.06),Vector2(0.56,0.04)],0.03,STONE,true)
-			b.band(0.48,0.56,0.026,CORD)
+			# A polished greenstone celt through a thickened haft, bound with
+			# sinew above and below; a hide grip at the butt.
+			b.shaft(-0.08,0.40,0.017,0.020,WOOD);b.shaft(0.40,0.62,0.020,0.026,WOOD)
+			b.sphere(Vector3(0,0,0.62),0.026,WOOD)
+			b.band(-0.07,0.13,0.022,HIDE)
+			b.sphere(Vector3(0,-0.07,0.52),0.05,GREENSTONE,false,Vector3(0.42,2.0,0.95))
+			b.sphere(Vector3(0,-0.16,0.52),0.036,GREENSTONE.lightened(0.2),false,Vector3(0.25,0.6,1.3))
+			b.band(0.44,0.48,0.030,SINEW);b.band(0.56,0.60,0.031,SINEW)
 		"axe_bronze":
 			b.shaft(-0.08,0.62,0.016,0.018,WOOD)
 			b.shaft(0.47,0.58,0.024,0.024,BRONZE,true)
@@ -597,10 +609,13 @@ static func build(b: Builder,id: String) -> void:
 		"club_wood":
 			b.shaft(-0.10,0.40,0.019,0.034,DARK_WOOD);b.shaft(0.40,0.66,0.034,0.05,DARK_WOOD)
 			b.sphere(Vector3(0,0,0.66),0.052,DARK_WOOD);b.knots(0.2,0.62,0.042,6)
-			b.band(-0.08,0.06,0.022,LEATHER)
+			b.band(-0.08,0.10,0.022,HIDE);b.band(0.11,0.13,0.023,SINEW)
 		"mace_stone":
-			b.shaft(-0.10,0.52,0.017,0.018,WOOD);b.band(-0.08,0.05,0.02,LEATHER)
-			b.sphere(Vector3(0,0,0.56),0.062,STONE,false,Vector3(1,0.9,1.15));b.band(0.48,0.53,0.024,CORD)
+			# A perforated, ground stone disc on the haft, wedged with sinew.
+			b.shaft(-0.10,0.62,0.017,0.019,WOOD);b.band(-0.08,0.10,0.021,HIDE)
+			b.sphere(Vector3(0,0,0.55),0.068,GRANITE,false,Vector3(1.15,1.15,0.72))
+			b.sphere(Vector3(0,0,0.55),0.060,GRANITE.lightened(0.12),false,Vector3(1.22,1.22,0.35))
+			b.band(0.47,0.50,0.023,SINEW);b.band(0.60,0.63,0.022,SINEW)
 		"mace_bronze":
 			b.shaft(-0.10,0.54,0.016,0.018,WOOD)
 			b.sphere(Vector3(0,0,0.58),0.05,BRONZE,true,Vector3(1,1,1.3))

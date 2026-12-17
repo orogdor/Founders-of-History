@@ -102,9 +102,9 @@ static func show(figure: Node3D,job: Dictionary,working: bool) -> void:
 	var head: Dictionary={}
 	for slot: String in ["shirt","torso","outer","armor","cuirass"]:
 		for item: String in outfit.pieces:
-			if Tailor.Wardrobe.BOOK.data.items[item].slot==slot:body=outfit.pieces[item]
+			if Tailor.Wardrobe.BOOK.data.items.get(item,{}).get("slot","")==slot:body=outfit.pieces[item]
 		if stage==0 and not body.is_empty():break
 	for item: String in outfit.pieces:
-		if Tailor.Wardrobe.BOOK.data.items[item].slot=="head":head=outfit.pieces[item]
+		if Tailor.Wardrobe.BOOK.data.items.get(item,{}).get("slot","")=="head":head=outfit.pieces[item]
 	if not body.is_empty():add_piece(stand,body,era)
 	if stage==2 and not head.is_empty():add_piece(stand,head,era)
