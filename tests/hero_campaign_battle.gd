@@ -236,6 +236,7 @@ func run() -> void:
 	var old_hero:=Campaign.hero_for(upgrade_case,int(hero.id))
 	old_hero.age=1;old_hero.c=old_city.c;old_hero.r=old_city.r
 	old_hero.erase("authoredKit")
+	old_hero.classV1="spear"  # the Bronze spearman to Iron infantry path this case measures
 	old_city.economy.realms[0].resources.iron=50.
 	Campaign.ensure(upgrade_case,old_hero)
 	var before_refit:=Progress.stats(old_hero)

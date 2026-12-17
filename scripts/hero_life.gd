@@ -6,6 +6,7 @@ extends RefCounted
 const RPG=preload("res://scripts/hero_progression.gd")
 const Budget=preload("res://scripts/house_family_budget.gd")
 const Fine=preload("res://scripts/fine_goods.gd")
+const Arms=preload("res://scripts/hero_arms.gd")
 
 ## Temperaments and what they change:
 ## bold - slips past one more waking goblin and walks farther for a job,
@@ -138,15 +139,26 @@ static func visit(state: Dictionary,hero: Dictionary,now: float) -> Array:
 			store[material]=float(store[material])-1.0;store.gold=float(store.get("gold",0.0))+REPAIR_GOLD
 			gold-=REPAIR_GOLD;hero.wearV1=0
 			lines.append(TranslationServer.translate("%s had worn gear mended in %s.") % [str(hero.name),str(city.name)])
-	# Master-made gear: the hero buys what he lacks once his purse allows,
-	# weapon first, then armour, then a travelling cloak.
-	for item: String in Fine.HERO_GEAR:
-		var price:=int(Fine.HERO_PRICE[item])
-		if owns(hero,item) or float(store.get(item,0.0))<1.0 or gold<price+(2 if hungry(hero) else 0):continue
-		store[item]=float(store[item])-1.0;store.gold=float(store.get("gold",0.0))+price;gold-=price
+	# Better arms: one tier up per slot and visit, when the hero's level allows
+	# it, paid in gold plus one master-made piece from the town's stock.
+	var level:=RPG.level_for_xp(int(hero.get("xp",0)))
+	for slot: String in ["weapon","armour"]:
+		var next:=Arms.tier(hero,slot)+1
+		var piece:="fine_weapon" if slot=="weapon" else "fine_armour"
+		var cost:=Arms.price(slot,next)
+		if next>mini(level,Arms.MAX_TIER) or float(store.get(piece,0.0))<1.0 or gold<cost+(2 if hungry(hero) else 0):continue
+		store[piece]=float(store[piece])-1.0;store.gold=float(store.get("gold",0.0))+cost;gold-=cost
+		Arms.set_tier(hero,slot,next)
+		var item:=Arms.weapon_name(Arms.class_of(hero),int(hero.get("age",0)),next) if slot=="weapon" else Arms.armour_name(next)
+		lines.append(TranslationServer.translate("%s bought: %s, %d gold, in %s.") % [str(hero.name),item,cost,str(city.name)])
+		tale(state,int(city.id),lines[-1],now)
+	# A fine travelling cloak from the tailor.
+	var cloak:=int(Fine.HERO_PRICE.travel_cloak)
+	if not owns(hero,"travel_cloak") and float(store.get("travel_cloak",0.0))>=1.0 and gold>=cloak+(2 if hungry(hero) else 0):
+		store.travel_cloak=float(store.travel_cloak)-1.0;store.gold=float(store.get("gold",0.0))+cloak;gold-=cloak
 		var gear: Dictionary=hero.get("fineGearV1",{})
-		gear[item]=true;hero.fineGearV1=gear
-		lines.append(TranslationServer.translate("%s bought: %s, %d gold, in %s.") % [str(hero.name),TranslationServer.translate(str(Fine.NAMES[item])),price,str(city.name)])
+		gear["travel_cloak"]=true;hero.fineGearV1=gear
+		lines.append(TranslationServer.translate("%s bought: %s, %d gold, in %s.") % [str(hero.name),TranslationServer.translate(str(Fine.NAMES.travel_cloak)),cloak,str(city.name)])
 		tale(state,int(city.id),lines[-1],now)
 	if wounded(state,hero) and not hero.get("caredV1",false) and (friend(hero,city) or gold>=CARE_GOLD):
 		if not friend(hero,city):
@@ -162,14 +174,18 @@ static func visit(state: Dictionary,hero: Dictionary,now: float) -> Array:
 static func needs_town(state: Dictionary,hero: Dictionary) -> bool:
 	return hungry(hero) or (worn(hero) and int(hero.get("questGold",0))>=REPAIR_GOLD) or wants_gear(state,hero)
 
-## True when the nearest town has master-made gear this hero lacks and can pay for.
+## True when the nearest town has something this hero can buy: the next
+## weapon or armour tier his level allows, or a travelling cloak.
 static func wants_gear(state: Dictionary,hero: Dictionary) -> bool:
 	var gold:=int(hero.get("questGold",0))
-	if gold<int(Fine.HERO_PRICE.travel_cloak):return false
+	if gold<mini(Arms.price("weapon",2),int(Fine.HERO_PRICE.travel_cloak)):return false
 	var store:=stock(nearest_town(state,hero))
-	for item: String in Fine.HERO_GEAR:
-		if not owns(hero,item) and float(store.get(item,0.0))>=1.0 and gold>=int(Fine.HERO_PRICE[item]):return true
-	return false
+	if store.is_empty():return false
+	var level:=RPG.level_for_xp(int(hero.get("xp",0)))
+	for slot: String in ["weapon","armour"]:
+		var next:=Arms.tier(hero,slot)+1
+		if next<=mini(level,Arms.MAX_TIER) and float(store.get("fine_weapon" if slot=="weapon" else "fine_armour",0.0))>=1.0 and gold>=Arms.price(slot,next):return true
+	return not owns(hero,"travel_cloak") and float(store.get("travel_cloak",0.0))>=1.0 and gold>=int(Fine.HERO_PRICE.travel_cloak)
 
 static func nearest_town(state: Dictionary,hero: Dictionary) -> Dictionary:
 	var best: Dictionary={}

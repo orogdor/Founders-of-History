@@ -4,10 +4,12 @@ extends RefCounted
 ## The autonomous campaign settles outcomes; a preview/read never earns anything.
 const Issue = preload("res://scripts/wardrobe_issue.gd")
 const Army = preload("res://scripts/army_experience.gd")
+const Arms = preload("res://scripts/hero_arms.gd")
 
 const MAX_LEVEL := 10
 const MAX_XP := 2700
 const MAX_GRADE := 4
+const MAX_RATIO := 3.6
 const LEVEL_XP := [0,100,250,450,700,1000,1350,1750,2200,2700]
 const SLOTS := ["weapon","body","shield","head"]
 # A personal equipment grade follows its slot through a refit. Each milestone
@@ -95,10 +97,10 @@ static func stats(hero: Dictionary) -> Dictionary:
 		body_def+=1
 	var shield_def:=int(gear.shield) if kind in Issue.SHIELD_UNITS else 0
 	var defense_gear:=head_def+body_def+shield_def
-	# Master-made pieces bought from a town's smith or armourer.
-	var fine:=_map(hero.get("fineGearV1"))
-	if fine.get("fine_weapon",false):attack_gear+=2
-	if fine.get("fine_armour",false):defense_gear+=2
+	# Class lean plus the bought weapon and armour tiers (1..10).
+	var arms:=Arms.bonus(hero)
+	attack_gear+=int(arms.attack)
+	defense_gear+=int(arms.defense)
 	var attack:=10+(rank-1)+attack_gear
 	var defense:=4+(rank-1)+defense_gear
 	# HP is for one individual, not a copy of the complete squad's HP pool.
@@ -122,6 +124,7 @@ static func stats(hero: Dictionary) -> Dictionary:
 		"attack":attack,"defense":defense,"power":attack+defense,"maxHp":health,
 		"attackMultiplier":1.+.05*attack,"hpMultiplier":float(health)/18.,
 		"nextUpgrade":next_upgrade,"upgradeXp":upgrade_xp,
+		"heroClass":Arms.class_of(hero),"weaponTier":Arms.tier(hero,"weapon"),"armourTier":Arms.tier(hero,"armour"),
 	}
 
 ## Call only after a completed battle win or successful expedition. Pass a
@@ -189,5 +192,6 @@ static func battle_stats(base: Dictionary,squad: Dictionary) -> Dictionary:
 	var grade:=float(Army.GRADES.get(squad.get("grade","standard"),1.))
 	var army_factor:=float(squad.get("experienceMultiplier",1.))
 	if not is_finite(army_factor) or army_factor<=0.:army_factor=1.
-	result.dmg=float(base.get("dmg",0.))*clampf(float(ratio),1.,2.4)/(grade*army_factor)
+	# The personal ceiling is 2.4; bought weapon tiers may lift it up to 3.6.
+	result.dmg=float(base.get("dmg",0.))*clampf(float(ratio),1.,MAX_RATIO)/(grade*army_factor)
 	return result

@@ -428,7 +428,8 @@ func show_fine_lines()->void:
 		label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 		label.text="%s → %s · %s"%[" + ".join(parts),caption(product)," / ".join(labels)]
 		label.text+=" · "+tr("%.1f in store")%float(W.city_stock(city).get(product,0))
-		if product in Fine.HERO_GEAR:label.text+=" · "+tr("heroes pay %d gold")%int(Fine.HERO_PRICE[product])
+		if Fine.HERO_PRICE.has(product):label.text+=" · "+tr("heroes pay %d gold")%int(Fine.HERO_PRICE[product])
+		elif product in Fine.HERO_GEAR:label.text+=" · "+tr("heroes trade up a tier with it")
 		if not active:label.modulate=Color("aaa89e")
 		row.add_child(label)
 		var toggle:=CheckButton.new()

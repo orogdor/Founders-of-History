@@ -537,3 +537,14 @@ Disainidokumenti ei muudetud. Orkide kaubanduse ja looduse hoidmise kaudu suhete
 - Ikoonid `market_art.gd`, väärtused `world_merchants.UNIT_VALUE`, nimed `economy.json`/`city_needs.json`, eesti tõlked `trade.et.po`. Test `fine_goods.gd` (78 kontrolli) on CI-s.
 - Hinnad, retseptid ja mahud on katseväärtused (disainidokumendi järgi on töötlusread kandidaadid). Ostmine ei muuda lojaalsust, sest tegemist on müügiga, mitte abiga. Eratasude majandus jääb lahtiseks.
 - Ostetud varustus on kangelase kujul näha: meistrirelv on kaardil käes (ajastu relv: pronksiajal oda, rauaajal mõõk, keskajal nui või mõõk), meistrisoomus on poleeritud ja kuldsete servadega (elite grade), mantel on ajastu lõikega roheline mantel. Kuju ehitatakse ostu järel uuesti.
+
+## 17. detsember (öö, hiljem): kangelaste klassid, 10 relva- ja 10 rüütaset
+- Uus `scripts/hero_arms.gd`. Viis klassi relvatüübi järgi: mõõgameister (mõõgad), kirvesõdur (kirved), odavaht (odad, hellebardid, piigid), nuiakaitsja (nuiad, sõjavasarad), laskur (vibud, ammud, püssid). Klass tuleb kangelase nimest ja id-st ning salvestub (`classV1`). Klass valib ka ajastu sõduri, kellena kangelane riietub ja lahingus võitleb (näiteks laskur rauaajal on rauaaja vibukütt, odavaht keskajal hellebardimees). Renessansist hilisemal ajal on kõik ajastu rivisõdurid.
+- Igal klassil on 10 relvataset ja 10 rüütaset (`armsV1`). Tase 1 on ajastu tavasõduri relv ja kaunistamata ajastu kiiver ning rüü. Iga järgmine tase:
+  - nõuab kangelase taset vähemalt sama palju, kulda (relv 8·s+2·s², rüü ×1,25, s = tase−1) ja linnalt ühte meistrirelva või meistrisoomust;
+  - annab rünnakut või kaitset klassi järgi: kirves +2 rünnakut taseme kohta, nui +1,5 kaitset jne. Tase 1 ei anna lisa, seega uute kangelaste tasakaal on endine;
+  - näeb uhkem välja. Relv: 5. tasemest ajastu uhkeim kuju (näiteks lühimõõk → pikk mõõk), 2.–7. tase hõbe- kuni kuldläige, 8. sinine, 9. lilla, 10. kuldne kuma. Rüü: 2. vapimärk ja ääris, 3. isiklik kiiver, 4. isiklik rüükuju, 5. ajastu parim rüü ja kiiver, 6. poleeritud, 7. kuldsed servad ja eliidi viimistlus, 8.–10. kõrgem poleering, müütiline kaunistus ja müütiline regaalia.
+- Relvad on alati hero ajastust või varasemad. Lahingus kannab kangelane oma klassi ja taseme relva. Kangelase rünnakukordaja lagi tõusis 2,4 pealt 3,6 peale, et tasemed lõpuni mõjuksid.
+- Stiili vahetus kangelaste nimekirjas säilitab rüütaseme (`Campaign.restyle`).
+- Test `hero_arms.gd` (884 kontrolli) on CI-s. `hero_progression.gd` ja `hero_campaign_battle.gd` testides on klass kindlaks pandud seal, kus test mõõdab pronksi odamehe ja rauaaja jalaväe vahelist sammu.
+- Hinnad, tasemete tugevused ja hõõgumine 8.–10. tasemel on katseväärtused. Hõõgumine on fantaasiaelement, mis toetub mängu müütilistele stiilidele.

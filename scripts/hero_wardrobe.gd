@@ -17,9 +17,9 @@ static func options(age: int) -> Array:
 
 ## The chosen identity follows this hero across eras; no campaign RNG.
 ## A non-empty authored outfit replaces (not merges with) the automatic kit.
-static func look(age: int,seed_value: int=0,style: String="",authored: Dictionary={}) -> Dictionary:
+static func look(age: int,seed_value: int=0,style: String="",authored: Dictionary={},kind_override: String="") -> Dictionary:
 	var era:=clampi(age,0,CARRIERS.size()-1)
-	var kind:=kind_for_age(era)
+	var kind:=kind_override if Rules.UNITS.data.units.has(kind_override) else kind_for_age(era)
 	if style not in options(era):style=COMMON[posmod(seed_value,COMMON.size())]
 	var result:={"kind":kind,"style":style,"issue":"standard","grade":"standard"}
 	if not authored.is_empty():

@@ -28,8 +28,9 @@ const RECIPES:={
 const CAP:={"fine_weapon":3.0,"fine_armour":3.0,"travel_cloak":3.0,"painted_pottery":12.0,"fine_garments":12.0,"spiced_wine":12.0}
 ## Units of each ordinary input a town always keeps for everyday work.
 const RESERVE:=4.0
-## Gold a hero pays a town for one piece.
-const HERO_PRICE:={"fine_weapon":16,"fine_armour":22,"travel_cloak":8}
+## Gold a hero pays for a cloak. Master weapons and armour are priced by the
+## tier they raise a hero to (see hero_arms.gd).
+const HERO_PRICE:={"travel_cloak":8}
 const HERO_GEAR:=["fine_weapon","fine_armour","travel_cloak"]
 const NAMES:={"fine_weapon":"Masterwork weapon","fine_armour":"Masterwork armour","travel_cloak":"Fine travelling cloak","painted_pottery":"Painted pottery","fine_garments":"Embroidered garments","spiced_wine":"Spiced wine"}
 const LUXURIES:=["painted_pottery","fine_garments","spiced_wine"]

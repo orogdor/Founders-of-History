@@ -114,6 +114,11 @@ static func arm(model: Node3D,kind: String,seed: int,design: Dictionary={},team:
 	var skeleton:=find_skeleton(model)
 	if skeleton==null or skeleton.find_bone("hand_R")<0:return false
 	var kit:=pick(kind,seed)
+	# A hero carries the weapon of his class and tier instead of the squad pick.
+	var own:=str(design.get("hero_weapon",""))
+	if WEAPONS.has(own):
+		if family(own) in ["bow","crossbow","gun"]:kit.ranged=own
+		else:kit.melee=own
 	kit["nock"]="arrow" if family(kit.ranged)=="bow" else ""
 	strip_old_weapons(model,skeleton)
 	Shields.replace(model,skeleton,kind,team,design)
@@ -126,6 +131,8 @@ static func arm(model: Node3D,kind: String,seed: int,design: Dictionary={},team:
 		if id.is_empty():continue
 		var holder:=attach(skeleton,id,hand_of(id,slot),size,style)
 		nodes[slot]=holder.get_children()
+		if slot in ["melee","ranged"]:apply_tier(holder,int(design.get("hero_weapon_tier",1)))
+	model.set_meta("hero_weapon_tier",int(design.get("hero_weapon_tier",1)))
 	model.set_meta("arsenal",kit);model.set_meta("arsenal_nodes",nodes)
 	model.set_meta("arsenal_mode","")
 	show_mode(model,"ranged" if kit.melee.is_empty() else "melee")
@@ -137,6 +144,25 @@ static func arm(model: Node3D,kind: String,seed: int,design: Dictionary={},team:
 		if not family(id) in families:families.append(family(id))
 	Moves.install(model,skeleton,kit.mounted,families,champion)
 	return true
+
+## A hero's weapon tier shows as an additive sheen, plain at tier 1 and a
+## coloured glow at the runed tiers. Applies to every mesh under `node`.
+static var sheens: Dictionary={}
+## Additive sheen by hero weapon tier: [colour, strength]. Tier 1 is plain.
+const SHEEN:=[["ffffff",0.0],["dfe8ee",.08],["e8eef2",.13],["f0c37a",.16],["ffd27a",.22],["ffc04a",.3],["ffb43a",.38],["6fb6ff",.55],["c08aff",.7],["ffe08a",.9]]
+const SHEEN_SHADER:="shader_type spatial;\nrender_mode blend_add,unshaded,cull_back,depth_draw_never,shadows_disabled;\nuniform vec4 tint:source_color;\nuniform float strength;\nvoid fragment(){float rim=pow(1.0-clamp(dot(NORMAL,VIEW),0.0,1.0),2.0);ALBEDO=tint.rgb*strength*(0.35+rim);}"
+static func apply_tier(node: Node,tier: int) -> void:
+	var table: Array=SHEEN
+	tier=clampi(tier,1,table.size())
+	if float(table[tier-1][1])<=0.0:return
+	if not sheens.has(tier):
+		var shader:=Shader.new();shader.code=SHEEN_SHADER
+		var material:=ShaderMaterial.new();material.shader=shader
+		material.set_shader_parameter("tint",Color(str(table[tier-1][0])))
+		material.set_shader_parameter("strength",float(table[tier-1][1]))
+		sheens[tier]=material
+	if node is GeometryInstance3D:(node as GeometryInstance3D).material_overlay=sheens[tier]
+	for child in node.get_children():apply_tier(child,tier)
 
 ## Kumb relv on käes: "melee" või "ranged" (vibukütt mõõgaga, ratsalaskur mõõga/püssiga).
 static func show_mode(model: Node3D,mode: String) -> void:
@@ -229,6 +255,7 @@ static func attach_near(model: Node3D,detail_distance: float) -> void:
 			palm.free()
 			if not style.is_empty():fitted_cuff(rig,id,detail_distance)
 		mi.visibility_range_end=detail_distance;mi.visibility_range_end_margin=3.0
+		if slot in ["melee","ranged"]:apply_tier(mi,int(model.get_meta("hero_weapon_tier",1)))
 		var parts: Array=[]
 		for node in nodes[slot]:
 			if not is_instance_valid(node):continue

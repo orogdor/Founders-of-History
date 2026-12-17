@@ -422,3 +422,81 @@ msgstr "Meistrivarustus: %s"
 
 msgid "going to buy master-made gear"
 msgstr "läheb meistrivarustust ostma"
+
+msgid "Blade master"
+msgstr "Mõõgameister"
+
+msgid "Axe warrior"
+msgstr "Kirvesõdur"
+
+msgid "Spear warden"
+msgstr "Odavaht"
+
+msgid "Mace guardian"
+msgstr "Nuiakaitsja"
+
+msgid "Ranger"
+msgstr "Laskur"
+
+msgid "Issued"
+msgstr "Tava"
+
+msgid "Honed"
+msgstr "Teritatud"
+
+msgid "Fine"
+msgstr "Peen"
+
+msgid "Engraved"
+msgstr "Graveeritud"
+
+msgid "Masterwork"
+msgstr "Meistritöö"
+
+msgid "Gilded"
+msgstr "Kullatud"
+
+msgid "Champion's"
+msgstr "Meistrivõitleja"
+
+msgid "Runed"
+msgstr "Ruuniline"
+
+msgid "Heroic"
+msgstr "Kangelaslik"
+
+msgid "Legendary"
+msgstr "Legendaarne"
+
+msgid "Issued kit"
+msgstr "Tavavarustus"
+
+msgid "Reinforced armour"
+msgstr "Tugevdatud rüü"
+
+msgid "Fitted armour"
+msgstr "Sobitatud rüü"
+
+msgid "Emblazoned armour"
+msgstr "Vapiga rüü"
+
+msgid "Burnished armour"
+msgstr "Poleeritud rüü"
+
+msgid "Champion's armour"
+msgstr "Meistrivõitleja rüü"
+
+msgid "Runed armour"
+msgstr "Ruuniline rüü"
+
+msgid "Heroic regalia"
+msgstr "Kangelase regaalid"
+
+msgid "Legendary regalia"
+msgstr "Legendaarsed regaalid"
+
+msgid "Class: %s · %s (tier %d) · %s (tier %d)"
+msgstr "Klass: %s · %s (tase %d) · %s (tase %d)"
+
+msgid "heroes trade up a tier with it"
+msgstr "kangelased tõstavad sellega varustuse taset"

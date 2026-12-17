@@ -5,6 +5,7 @@ const RPG=preload("res://scripts/hero_progression.gd")
 const HeroLife=preload("res://scripts/hero_life.gd")
 const Wardrobe=preload("res://scripts/hero_wardrobe.gd")
 const Issue=preload("res://scripts/wardrobe_issue.gd")
+const Arms=preload("res://scripts/hero_arms.gd")
 const ArmyExperience=preload("res://scripts/army_experience.gd")
 
 static func roster(state: Dictionary) -> Array:
@@ -45,7 +46,8 @@ static func age_for(state: Dictionary,hero: Dictionary) -> int:
 
 static func look(state: Dictionary,hero: Dictionary) -> Dictionary:
 	var age:=age_for(state,hero)
-	var outfit:=Wardrobe.look(age,int(hero.get("id",0)),str(hero.get("style","")),hero.get("authoredKit",{}))
+	# Class soldier of the era, dressed by armour tier (tier 1 = plain issue).
+	var outfit:=Arms.outfit(age,hero)
 	if int(hero.get("carapaceArmourV1",{}).get("shells",0))==10 and bool(hero.carapaceArmourV1.get("equipped",true)) and age in [1,2]:
 		var kit: Dictionary=outfit.kit.duplicate(true)
 		# Use an age-legal form with overlapping shell-coloured plates.
@@ -57,25 +59,11 @@ static func look(state: Dictionary,hero: Dictionary) -> Dictionary:
 			kit.armour_forge={"chest_style":"lamellar","edge":"ochre","shoulder_l":"round","shoulder_r":"round"}
 		kit.color="ochre"
 		outfit.kit=Issue.clean(str(outfit.kind),kit)
-	# Master-made pieces bought in town show on the figure.
-	var fine: Dictionary=hero.get("fineGearV1",{})
-	if not fine.is_empty():
-		var kit: Dictionary=outfit.kit.duplicate(true)
-		if fine.get("fine_armour",false):
-			outfit.grade="elite"
-			kit.surface="burnished"
-			# Masterwork: a high polish and gilt-ochre edges where the cut allows.
-			var forge: Dictionary=kit.get("armour_forge",{}).duplicate()
-			forge.polish=96
-			forge.edge_tint="ochre"
-			kit.armour_forge=forge
-		if fine.get("travel_cloak",false):kit.cloak=true
-		outfit.kit=Issue.clean(str(outfit.kind),kit)
-	outfit.fineWeapon=bool(fine.get("fine_weapon",false))
 	return outfit
 
 static func ensure(state: Dictionary,hero: Dictionary) -> Dictionary:
 	hero.age=age_for(state,hero)
+	hero.classV1=Arms.class_of(hero)
 	var outfit:=look(state,hero)
 	hero.kind=outfit.kind
 	hero.kitPattern=outfit.kit
@@ -139,6 +127,8 @@ static func expedition_unit(state: Dictionary,hero: Dictionary,army: Dictionary)
 	u.kitIssue=outfit.issue
 	u.grade="standard"
 	u.combatMode="auto"
+	u.heroWeapon=str(outfit.get("weapon",""))
+	u.heroWeaponTier=int(outfit.get("weaponTier",1))
 	return u
 
 static func add_squads(state: Dictionary,battle: Dictionary,present: Array,cell: Dictionary,squad_builder: Callable) -> bool:
@@ -218,6 +208,29 @@ static func refit_for_age(state: Dictionary,hero: Dictionary,town: Dictionary) -
 	hero.oldHeroKits=earlier
 	hero.erase("authoredKit")
 	hero.age=int(offer.age)
+	ensure(state,hero)
+	return true
+
+## A new personal style keeps the hero's armour tier; only added pieces are paid for.
+static func restyle(state: Dictionary,hero: Dictionary,city: Dictionary,style: String) -> bool:
+	if not can_refit(state,hero,city):return false
+	var previous:=look(state,hero)
+	var trial:=hero.duplicate(true)
+	trial.style=style
+	trial.erase("authoredKit")
+	var fresh:=look(state,trial)
+	var raw_cost:=Issue.pattern_cost(fresh.kind,fresh.kit)
+	var old_cost:=Issue.pattern_cost(previous.kind,previous.kit)
+	var cost: Dictionary={}
+	for key: String in raw_cost:
+		var more:=maxf(0.,float(raw_cost[key])-float(old_cost.get(key,0.)))
+		if more>0.:cost[key]=more
+	var stock: Dictionary=city.economy.realms[0].resources
+	for key: String in cost:
+		if float(stock.get(key,0.))<float(cost[key]):return false
+	for key: String in cost:stock[key]=float(stock[key])-float(cost[key])
+	hero.style=style
+	hero.erase("authoredKit")
 	ensure(state,hero)
 	return true
 

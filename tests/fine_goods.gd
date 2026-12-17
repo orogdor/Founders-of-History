@@ -56,41 +56,37 @@ func _initialize() -> void:
 	var state:={"time":0.0,"ages":[2],"cities":[town],"heroQuestsV1":{"stories":[]},"roamingHeroesV1":{"heroes":[],"origins":["1"]},"mythicWorld":{"sites":[],"raids":[]},"shipments":[]}
 	var hero:={"id":0,"name":"Reed","age":2,"c":10,"r":10,"home":1,"phase":"roam","path":[],"progress":0.0,"ready":0.0,"loyalty":{},"scout":0,"foodV1":5.0}
 	Campaign.ensure(state,hero)
+	var Arms=preload("res://scripts/hero_arms.gd")
 	var before:=Progression.stats(hero)
-	hero.questGold=10
-	check(not Life.wants_gear(state,hero),"a hero who cannot pay does not go shopping")
-	Life.visit(state,hero,1.0)
-	check(not Life.owns(hero,"fine_weapon"),"too little gold buys nothing")
 	hero.questGold=40
-	check(Life.wants_gear(state,hero) and Life.needs_town(state,hero),"a hero with gold heads for the master weapon")
+	check(not Life.wants_gear(state,hero),"a level 1 hero cannot step up a tier")
+	hero.xp=Progression.xp_for_level(3)
 	var store: Dictionary=town.economy.realms[0].resources
 	var gold_before:=float(store.gold)
 	var made:=float(store.fine_weapon)
+	check(Life.wants_gear(state,hero) and Life.needs_town(state,hero),"a level 3 hero with gold heads for a better weapon")
 	var lines:=Life.visit(state,hero,2.0)
-	check(Life.owns(hero,"fine_weapon") and int(hero.questGold)==40-int(Fine.HERO_PRICE.fine_weapon),"the hero pays for the weapon (%s)"%str(lines))
-	check(float(store.gold)-gold_before==float(Fine.HERO_PRICE.fine_weapon) and float(store.fine_weapon)==made-1.0,"the town gets the gold and loses the piece")
+	var paid:=Arms.price("weapon",2)
+	check(Arms.tier(hero,"weapon")==2 and int(hero.questGold)==40-paid,"the hero pays for tier 2 (%s)"%str(lines))
+	check(float(store.gold)-gold_before==float(paid) and float(store.fine_weapon)==made-1.0,"the town gets the gold and loses one master weapon")
 	check(not town.get("talesV1",[]).is_empty(),"the purchase becomes a tavern tale")
-	check(int(Progression.stats(hero).attack)==int(before.attack)+2,"a master weapon adds 2 attack")
+	hero.xp=Progression.xp_for_level(3);hero.level=3
+	check(int(Progression.stats(hero).attack)>int(before.attack),"a better weapon adds attack")
 	Life.visit(state,hero,3.0)
-	check(int(hero.questGold)==40-int(Fine.HERO_PRICE.fine_weapon),"a hero buys only one of each")
-	check(not Life.wants_gear(state,hero),"nothing left to want here")
-	# Armour adds defence; a cloak lengthens the road and shortens rest.
-	hero.fineGearV1["fine_armour"]=true
-	check(int(Progression.stats(hero).defense)==int(before.defense)+2,"master armour adds 2 defence")
+	check(Arms.tier(hero,"weapon")<=3,"one tier per visit, never above the level")
+	# A cloak lengthens the road and shortens rest.
 	var road:=Life.route_limit(hero,12)
-	hero.fineGearV1["travel_cloak"]=true
+	hero.fineGearV1={"travel_cloak":true}
 	check(Life.route_limit(hero,12)==road+2,"a cloak lets a hero travel 2 tiles further")
 	state.time=100.0
 	Life.wound(state,hero)
 	check(is_equal_approx(float(hero.recoverUntil),100.0+Life.WOUND_SECONDS*.75),"a cloak shortens rest after a wound")
 	# The figure shows what was bought.
-	var plain:=Campaign.look(state,{"id":0,"age":2})
 	var dressed:=Campaign.look(state,hero)
-	check(not bool(plain.fineWeapon) and bool(dressed.fineWeapon),"a bought master weapon is carried")
-	check(str(dressed.grade)=="elite" and dressed.kit.get("cloak",false) and not plain.kit.has("cloak"),"armour and cloak change the look (%s)"%str(dressed.kit))
+	check(dressed.kit.get("cloak",false),"the cloak changes the look (%s)"%str(dressed.kit))
 	var body: Node3D=preload("res://scripts/human_factory.gd").create("man",2,"",1,0,str(dressed.kind),"standard",str(dressed.grade),dressed.kit)
 	root.add_child(body)
-	check(preload("res://scripts/world_marker_models.gd").hold_weapon(body,str(dressed.kind),1,dressed.kit) and body.find_child("MasterWeapon",true,false)!=null,"the map figure holds the weapon")
+	check(preload("res://scripts/world_marker_models.gd").hold_weapon(body,str(dressed.weapon),int(dressed.weaponTier),dressed.kit) and body.find_child("MasterWeapon",true,false)!=null,"the map figure holds the weapon")
 	body.free()
 	print("FINE_GOODS checks=%d failures=%d"%[checks,failures])
 	quit(1 if failures>0 else 0)

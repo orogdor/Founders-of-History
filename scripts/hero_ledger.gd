@@ -105,10 +105,10 @@ func render() -> void:
 		if HeroLife.worn(h):needs.append(tr("gear needs mending"))
 		label(box,tr("Food %.1f loaves · Purse %d gold%s") % [float(h.get("foodV1",HeroLife.START_FOOD)),int(h.get("questGold",0)),(" · "+", ".join(needs)) if not needs.is_empty() else ""])
 		if h.has("mentorV1"):label(box,tr("Took up the road after %s settled down.") % str(h.mentorV1))
-		var fine:PackedStringArray=[]
-		for item:String in HeroLife.Fine.HERO_GEAR:
-			if HeroLife.owns(h,item):fine.append(tr(str(HeroLife.Fine.NAMES[item])))
-		if not fine.is_empty():label(box,tr("Master-made gear: %s") % ", ".join(fine))
+		var Arms:=HeroLife.Arms
+		var hero_class:=Arms.class_of(h)
+		label(box,tr("Class: %s · %s (tier %d) · %s (tier %d)") % [tr(Arms.class_name_of(h)),Arms.weapon_name(hero_class,int(h.get("age",0)),Arms.tier(h,"weapon")),Arms.tier(h,"weapon"),Arms.armour_name(Arms.tier(h,"armour")),Arms.tier(h,"armour")])
+		if HeroLife.owns(h,"travel_cloak"):label(box,tr(str(HeroLife.Fine.NAMES.travel_cloak)))
 		if h.has("carapaceArmourV1"):label(box,"Giant crayfish shell armour · +1 defence")
 		var choices:=HFlowContainer.new()
 		box.add_child(choices)
@@ -165,9 +165,7 @@ func toggle_carapace(hero: Dictionary)->void:
 
 func choose_style(hero: Dictionary,id: String) -> void:
 	if not Campaign.can_refit(host.game,hero,city):return
-	var fresh:=Wardrobe.look(Campaign.age_for(host.game,hero),int(hero.id),id,{})
-	if Campaign.fit(host.game,hero,city,fresh.kit):
-		hero.style=id
+	if Campaign.restyle(host.game,hero,city,id):
 		feedback.text=tr("The hero's new look is ready.")
 	else:
 		feedback.text=tr("The town lacks the materials for the new base pieces.")

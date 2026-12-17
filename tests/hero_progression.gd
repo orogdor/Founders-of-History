@@ -22,7 +22,7 @@ func check(ok: bool,reason: String) -> void:
 
 func actor(age:=1,style:="sun") -> Dictionary:
 	var outfit:=Wardrobe.look(age,0,style)
-	return {"id":0,"home":1,"name":"Ash","phase":"roam","path":[{"c":5,"r":2}],
+	return {"id":0,"home":1,"name":"Ash","classV1":"spear","phase":"roam","path":[{"c":5,"r":2}],
 		"loyalty":{"1":{"rank":1}},"kind":outfit.kind,"kitPattern":outfit.kit}
 
 func curve() -> void:
