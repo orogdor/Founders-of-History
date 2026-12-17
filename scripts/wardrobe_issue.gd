@@ -92,6 +92,8 @@ const SHIELD_UNITS:=["bronze_axeman","bronze_spearman","infantry","javelinman","
 const SWORD_UNITS:=["bronze_axeman","bronze_archer","infantry","iron_archer","cavalry","crossbowman","heavy_cavalry","man_at_arms","cuirassier","dragoon"]
 const MOTIFS:=["sun","wing","knot"]
 const CRESTS:=["sun","wing","ridge"]
+## Period cut for a hero's fine travelling cloak.
+const CLOAKS:=["stone_fur_cape","iron_cloak_brooch","iron_cloak_brooch","med_wool_mantle","ren_coat","ind_greatcoat","ind_greatcoat"]
 const STYLE_FIELDS:=["crest","armour_mark","shield","shield_mark","sword","legs"]
 
 static func style_options(kind: String,field: String,draft: Dictionary) -> Array:
@@ -234,6 +236,8 @@ static func clean(kind: String,draft: Dictionary) -> Dictionary:
 				if not output.has("helmet_front"):output.helmet_front=options[0]
 	var armour: Dictionary=ArmourForge.clean(body_pattern(kind,output),draft.get("armour_forge",{}))
 	if not armour.is_empty():output.armour_forge=armour
+	# A bought travelling cloak is worn over the period armour.
+	if draft.get("cloak") is bool and draft.cloak:output.cloak=true
 	if kind in SHIELD_UNITS and not output.has("shield_mark") and draft.get("shield_link") is bool and draft.shield_link:
 		output.shield_link=true
 	return output

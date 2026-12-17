@@ -83,5 +83,14 @@ func _initialize() -> void:
 	state.time=100.0
 	Life.wound(state,hero)
 	check(is_equal_approx(float(hero.recoverUntil),100.0+Life.WOUND_SECONDS*.75),"a cloak shortens rest after a wound")
+	# The figure shows what was bought.
+	var plain:=Campaign.look(state,{"id":0,"age":2})
+	var dressed:=Campaign.look(state,hero)
+	check(not bool(plain.fineWeapon) and bool(dressed.fineWeapon),"a bought master weapon is carried")
+	check(str(dressed.grade)=="elite" and dressed.kit.get("cloak",false) and not plain.kit.has("cloak"),"armour and cloak change the look (%s)"%str(dressed.kit))
+	var body: Node3D=preload("res://scripts/human_factory.gd").create("man",2,"",1,0,str(dressed.kind),"standard",str(dressed.grade),dressed.kit)
+	root.add_child(body)
+	check(preload("res://scripts/world_marker_models.gd").hold_weapon(body,str(dressed.kind),1,dressed.kit) and body.find_child("MasterWeapon",true,false)!=null,"the map figure holds the weapon")
+	body.free()
 	print("FINE_GOODS checks=%d failures=%d"%[checks,failures])
 	quit(1 if failures>0 else 0)

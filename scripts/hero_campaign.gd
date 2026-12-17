@@ -57,6 +57,21 @@ static func look(state: Dictionary,hero: Dictionary) -> Dictionary:
 			kit.armour_forge={"chest_style":"lamellar","edge":"ochre","shoulder_l":"round","shoulder_r":"round"}
 		kit.color="ochre"
 		outfit.kit=Issue.clean(str(outfit.kind),kit)
+	# Master-made pieces bought in town show on the figure.
+	var fine: Dictionary=hero.get("fineGearV1",{})
+	if not fine.is_empty():
+		var kit: Dictionary=outfit.kit.duplicate(true)
+		if fine.get("fine_armour",false):
+			outfit.grade="elite"
+			kit.surface="burnished"
+			# Masterwork: a high polish and gilt-ochre edges where the cut allows.
+			var forge: Dictionary=kit.get("armour_forge",{}).duplicate()
+			forge.polish=96
+			forge.edge_tint="ochre"
+			kit.armour_forge=forge
+		if fine.get("travel_cloak",false):kit.cloak=true
+		outfit.kit=Issue.clean(str(outfit.kind),kit)
+	outfit.fineWeapon=bool(fine.get("fine_weapon",false))
 	return outfit
 
 static func ensure(state: Dictionary,hero: Dictionary) -> Dictionary:

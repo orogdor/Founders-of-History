@@ -20,8 +20,32 @@ static func add_hero(parent: Node3D, outfit: Dictionary, age: int,seed_value: in
 	body.name="HeroActor"
 	body.scale=Vector3.ONE*.415
 	parent.add_child(body)
+	# A bought master weapon is carried in hand on the map.
+	if outfit.get("fineWeapon",false):
+		hold_weapon(body,str(outfit.kind),seed_value,outfit.kit)
 	var motion:=Motion.new()
 	parent.set_meta("world_people",[{"node":body,"motion":motion}])
+
+## Seats the unit's period melee weapon in the right hand of a fitted human.
+static func hold_weapon(body: Node3D,kind: String,seed_value: int,kit: Dictionary) -> bool:
+	var Arsenal=preload("res://scripts/weapon_arsenal.gd")
+	var Rig=preload("res://scripts/human_rig.gd")
+	var id:=str(Arsenal.pick(kind,seed_value).melee)
+	var skeleton:=Rig.find_skeleton(body)
+	var rig: Variant=Rig.of(skeleton)
+	if id.is_empty() or rig==null:return false
+	var bone_name: String=rig.bone_name("hand_R")
+	if skeleton.find_bone(bone_name)<0:return false
+	var attachment:=BoneAttachment3D.new();attachment.name="MasterWeapon";attachment.bone_name=bone_name;skeleton.add_child(attachment)
+	var frame: Node3D=rig.prop_frame("hand_R");attachment.add_child(frame)
+	var mi:=MeshInstance3D.new();mi.name="Near";mi.mesh=Arsenal.static_mesh(id,"R",str(kit.get("sword","")));frame.add_child(mi)
+	if Arsenal.family(id) in ["axe","mace","sword"]:
+		var palm: Node3D=rig.grip_frame("hand_R")
+		if palm.name=="GripFrame":
+			mi.scale/=1.66
+			mi.position=frame.transform.affine_inverse()*palm.position-mi.basis*Arsenal.grip_transform(1.,"R").origin
+		palm.free()
+	return true
 
 static func add_people(parent: Node3D,kind: String,team:=0,upgrade:=0) -> void:
 	var positions: Array=[Vector2(-0.21,0.10),Vector2(0.21,0.10),Vector2(-0.11,-0.21),Vector2(0.11,-0.21),Vector2(0,0.36)] if kind=="settler" else [Vector2(-0.10,0),Vector2(0.10,0),Vector2(0,-0.12)] if kind=="army" else [Vector2.ZERO]

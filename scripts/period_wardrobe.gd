@@ -60,11 +60,17 @@ static func military(kind: String,era: int,team: Color,issue: String="standard",
 	var rank_and_file:=draft.is_empty() and issue in ["standard","field"]
 	var custom:=rules.clean(kind,draft)
 	cuts=rules.select_cuts(cuts,custom)
+	var cloak:=""
+	if custom.get("cloak",false):
+		cloak=str(rules.CLOAKS[clampi(era,0,rules.CLOAKS.size()-1)])
+		if not cuts.has(cloak):cuts.append(cloak)
+		cuts.erase("mil_team_surcoat")
 	for item: String in cuts:
 		set_item(design,item,item)
 		var pattern: Dictionary=BOOK.data.items[item]
 		var f: Dictionary=design.pieces[item].f
 		if era==0 and item=="mil_team_sash":f.mat="bast"
+		if item==cloak:f.c1="#3f6b4a" if era<5 else "#2f4a37"
 		var dyed:=rules.pigment(team)
 		if bool(pattern.get("team",false)):f.c1="#"+dyed.to_html(false)
 		f.wear=.26 if grade=="mobilized" else .05 if grade=="elite" else .13
