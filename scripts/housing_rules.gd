@@ -1,7 +1,32 @@
 extends RefCounted
-## House title and town permission rules. No prices or taxes are set here.
+## House title and town permission rules, and what a family will pay for the
+## rented house it lives in. Rent and taxes are collected elsewhere.
 const District=preload("res://scripts/district_context.gd")
 const Nav=preload("res://scripts/local_navigation.gd")
+const Economy=preload("res://scripts/economy_rules.gd")
+const Budget=preload("res://scripts/house_family_budget.gd")
+
+## A family values a house at what it would cost to build again with the
+## period's materials at the family market's prices, worn down by damage.
+## A home inside a standing town wall is worth a quarter more. Owning ends the
+## rent, so the family pays up to a third above that value, and it keeps a
+## small reserve for food.
+const WALLED_PREMIUM:=1.25
+const OWNING_PREMIUM:=4.0/3.0
+const BUYER_RESERVE:=3.0
+const FULL_HP:=350.0
+
+static func house_value(building:Dictionary,walled:=false)->float:
+	var cost:Dictionary=Economy.DATA.data.buildings.get("house",{}).get("cost",{}).duplicate()
+	if int(building.get("houseUpgradeLevelV218",0))>=1:
+		for good:String in cost:cost[good]=float(cost[good])*2.
+	var value:=Budget.price(cost)
+	value*=clampf(float(building.get("hp",FULL_HP))/FULL_HP,.4,1.)
+	if walled:value*=WALLED_PREMIUM
+	return snappedf(value,.5)
+
+static func highest_offer(value:float)->float:
+	return snappedf(value*OWNING_PREMIUM,.5)
 
 static func builds_allowed(parent:Dictionary)->bool:
 	return bool(parent.get("privateHomeConstruction",true))
@@ -74,7 +99,8 @@ static func offer_sale(parent:Dictionary,context:Dictionary,building:Dictionary,
 
 # Called by property review after confirming the buyer still lives in this home.
 # No loan is created, and an offer never follows a replacement tenant.
-static func review_sale(parent:Dictionary,building:Dictionary,resident_families:Dictionary)->bool:
+static func review_sale(parent:Dictionary,building:Dictionary,resident_families:Dictionary,walled:=false)->bool:
+	if rental(parent,building):building.houseValueV1=house_value(building,walled)
 	if not building.has("houseSaleOffer"):return false
 	var offer:Dictionary=building.houseSaleOffer
 	var tenant:=str(offer.get("family",""))
@@ -82,8 +108,12 @@ static func review_sale(parent:Dictionary,building:Dictionary,resident_families:
 	if not rental(parent,building) or not resident_families.has(tenant) or not is_finite(price) or price<=0.:
 		building.erase("houseSaleOffer")
 		return false
+	# The family turns down a price above what the house is worth to it.
+	if price>highest_offer(float(building.houseValueV1)):
+		offer.status="too_high";return false
 	var wallet:Dictionary=parent.get("familyAccounts",{}).get(tenant,{})
-	if float(wallet.get("gold",0.))<price:return false
+	if float(wallet.get("gold",0.))<price+BUYER_RESERVE:
+		offer.status="saving";return false
 	var stock:Dictionary=parent.economy.realms[parent.team].resources
 	wallet.gold-=price
 	stock.gold=float(stock.get("gold",0.))+price

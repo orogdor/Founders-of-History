@@ -7773,12 +7773,12 @@ func tick_city_districts(parent: Dictionary,delta: float,production_dt: float,ba
 			district.idleResourceSeconds=due
 			var interval:=6.+posmod(int(district.c)*3+int(district.r),5)
 			if due>=interval:
-				Lumber.tick_resources(game,district.world,buildings,district.economy.time,due)
+				Lumber.tick_resources(game,district.world,buildings,district.economy.time,due,Vector2i(int(district.c),int(district.r)))
 				district.idleResourceSeconds=0.
 			continue
 		var carry:=float(district.get("idleResourceSeconds",0.))
 		if carry>0.:
-			Lumber.tick_resources(game,district.world,buildings,district.economy.time,carry)
+			Lumber.tick_resources(game,district.world,buildings,district.economy.time,carry,Vector2i(int(district.c),int(district.r)))
 			district.idleResourceSeconds=0.
 		var runtime:=ensure_city_runtime(district);var nav:LocalNavigation=runtime.nav;nav.trail_time=elapsed
 		Production.apply_building_upgrades(game,district)

@@ -5,6 +5,7 @@ const HeroCampaign = preload("res://scripts/hero_campaign.gd")
 const RPG = preload("res://scripts/hero_progression.gd")
 const Notices = preload("res://scripts/town_notice_board.gd")
 const Movement = preload("res://scripts/world_movement.gd")
+const CartThefts = preload("res://scripts/cart_thefts.gd")
 const FOOD := 4
 const SPEED := 4.5
 const MAX_RANGE := 8
@@ -216,6 +217,45 @@ static func run_commission(state: Dictionary,hero: Dictionary,delta: float,pathf
 	if hero.path.is_empty() and Quests.at(hero,goal):
 		Quests.arrive(state,q,hero,city,now)
 
+## A hero answering a merchant's private call after a goblin stole from a cart.
+static func run_recovery(state: Dictionary,hero: Dictionary,delta: float,pathfinder: Callable,valid_step: Callable,now: float) -> void:
+	var item:=CartThefts.incident(state,int(hero.get("recoverId",-1)))
+	if item.is_empty() or item.status in ["lost","returned"] or int(item.hero)!=int(hero.id):
+		finish_recovery(hero,now);return
+	if now>=float(item.get("searchUntil",INF)) and item.status!="carried":
+		CartThefts.remember(state,item,CartThefts.give_up(state,item,hero,"the trail went cold."),now)
+		finish_recovery(hero,now);return
+	var goal:=CartThefts.target(state,item)
+	if goal.is_empty():
+		CartThefts.remember(state,item,CartThefts.give_up(state,item,hero,"the trail was lost."),now)
+		finish_recovery(hero,now);return
+	if CartThefts.tile(hero)==CartThefts.tile(goal):
+		set_route(hero,[])
+		var story:=CartThefts.hand_over(state,item,hero) if item.status=="carried" else CartThefts.act(state,item,hero,now)
+		CartThefts.remember(state,item,story,now)
+		if item.status in ["lost","returned"]:
+			if item.status=="returned":RPG.reward(hero,"cart_theft:"+str(int(item.id)),"quest",1)
+			finish_recovery(hero,now)
+		return
+	# The thief and the cart keep moving; follow their current tile.
+	var last: Dictionary=hero.path[-1] if not hero.path.is_empty() else {}
+	if hero.path.is_empty() or CartThefts.tile(last)!=CartThefts.tile(goal):
+		var path: Variant=pathfinder.call(hero,goal,int(item.owner.get("team",0)))
+		if not path is Array or path.is_empty():
+			if not item.has("blockedAt"):item.blockedAt=now
+			if now-float(item.blockedAt)>80.0:
+				CartThefts.remember(state,item,CartThefts.give_up(state,item,hero,"the road became impassable."),now)
+				finish_recovery(hero,now)
+			return
+		item.erase("blockedAt")
+		var progress:=float(hero.progress)
+		set_route(hero,path.duplicate(true))
+		hero.progress=progress
+	advance(hero,delta,valid_step)
+
+static func finish_recovery(hero: Dictionary,now: float) -> void:
+	hero.erase("recoverId");hero.phase="roam";set_route(hero,[]);hero.ready=now+12.
+
 static func tick(state: Dictionary, delta: float, peace: bool, pathfinder: Callable, valid_step: Callable, grid: Array=[], width: int=0) -> void:
 	if not state.has("roamingHeroesV1"):
 		state.roamingHeroesV1 = {"heroes":[],"origins":[]}
@@ -227,16 +267,27 @@ static func tick(state: Dictionary, delta: float, peace: bool, pathfinder: Calla
 		spawn(state,sys)
 	if not grid.is_empty() and width>0:
 		Quests.observe(state,grid,width,pathfinder,valid_step)
-	if scan:Quests.craft(state,sys.heroes)
+	if scan:
+		Quests.craft(state,sys.heroes)
+		CartThefts.expire(state,now)
 	for hero: Dictionary in sys.heroes:
 		if HeroCampaign.recover(state,hero) or HeroCampaign.follow(state,hero):continue
 		if scan and not hero.has("kind"):HeroCampaign.ensure(state,hero)
 		if hero.phase=="commission":
 			run_commission(state,hero,delta,pathfinder,valid_step,now)
 			continue
+		if hero.phase=="recover":
+			run_recovery(state,hero,delta,pathfinder,valid_step,now)
+			continue
 		if hero.phase == "roam":
 			if scan and now >= float(hero.ready) and (hero.path.is_empty() or float(hero.progress) <= 0.1):
-				if not take_job(state,hero,pathfinder,peace):
+				var call:=CartThefts.offer(state,hero,pathfinder) if not take_job(state,hero,pathfinder,peace) else {"taken":true}
+				if not call.is_empty() and not call.has("taken"):
+					CartThefts.start(hero,call.incident,now)
+					set_route(hero,call.path)
+					run_recovery(state,hero,delta,pathfinder,valid_step,now)
+					continue
+				if call.is_empty():
 					var work:=Quests.offer(state,hero,pathfinder)
 					if not work.is_empty():
 						Quests.start(hero,work.q,now)

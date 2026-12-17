@@ -46,6 +46,9 @@ jobs:
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/navigation_routes.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/route_native_equivalence.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/movement_layer.gd
+          Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/cart_theft_chain.gd
+          Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/game_population.gd
+          Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/housing_design.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/procedural_parcel_atlas.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/procedural_parcel_zones.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/ai_access.gd

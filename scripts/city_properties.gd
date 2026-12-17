@@ -422,7 +422,7 @@ static func tick(state:Dictionary,city:Dictionary,wall_cache:Dictionary={},featu
 			if (b.type in COMMONS and not b.has("tenure")) or families.is_empty():continue
 			var door:=Nav.door(b)
 			var pos:=Vector2i(roundi(door.x),roundi(door.z))+offset
-			if Housing.review_sale(city,b,families_at.get(pos,{})):
+			if Housing.review_sale(city,b,families_at.get(pos,{}),b.type=="house" and Security.contains(zones,Vector2(b.x,b.z)+Vector2(offset))):
 				ctx.propertyRevision=int(ctx.get("propertyRevision",0))+1
 				b.nextInvestment=maxf(now+60.,float(b.get("nextInvestment",0.)))
 				city.erase("wellbeingHouseholds")

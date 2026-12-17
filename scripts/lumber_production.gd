@@ -45,14 +45,18 @@ static func team_cargo(cargo: Array,team: int) -> Array:
 
 var city_wide_buildings: Array=[]
 
-static func tick_resources(state: Dictionary,world: Dictionary,buildings: Array,economy_time: float,dt: float) -> bool:
+static func tick_resources(state: Dictionary,world: Dictionary,buildings: Array,economy_time: float,dt: float,tile:=Vector2i(-1,-1)) -> bool:
 	var changed:=ForestryScript.natural_regrowth(state,world,dt,buildings)>0
+	# Wild game breeds, feeds wolves and returns only while some is left.
+	var wolves:=GamePopulation.wolves_near(state,tile.x,tile.y) if tile.x>=0 else 0
+	if GamePopulation.tick(world,economy_time,dt,wolves):changed=true
 	for resource in world.resources:
 		if resource.get("cleared",false):
 			if not resource.get("removed",false) or float(resource.get("amount",0))>0:
 				resource.removed=true;resource.amount=0;world.revision=int(world.get("revision",0))+1;changed=true
 			resource.erase("respawnAt")
 			continue
+		if resource.get("kind","")=="game":continue
 		if resource.has("respawnAt") and float(resource.respawnAt)<=economy_time:
 			resource.removed=false
 			resource.amount=resource.get("capacity",96)
@@ -62,6 +66,7 @@ static func tick_resources(state: Dictionary,world: Dictionary,buildings: Array,
 	return changed
 
 const LandMarket=preload("res://scripts/land_market.gd")
+const GamePopulation=preload("res://scripts/game_population.gd")
 
 func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cells: Array,basic_dt: float=-1.0,harvest:float=1.) -> bool:
 	delivery_points.clear()
@@ -79,7 +84,7 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 		return float(attendance[kind])
 	# Goods in transit and living resources keep their normal clock.
 	var terrain_modifiers:=Bonuses.terrain(cells,city)
-	changed=tick_resources(state,world,economy.buildings,economy.time,dt)
+	changed=tick_resources(state,world,economy.buildings,economy.time,dt,Vector2i(int(city.get("c",-1)),int(city.get("r",-1))))
 	# On reload, continue above all persisted cargo IDs so their paths stay separate.
 	for cargo in economy.cargo:
 		if cargo.has("portCargoId"):next_cargo_id=maxi(next_cargo_id,int(cargo.portCargoId)+1)

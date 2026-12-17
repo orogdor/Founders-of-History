@@ -32,21 +32,26 @@ func property_flow()->void:
 	if tenant.is_empty():return
 	check(not Housing.offer_sale(city,city,home,NAN) and not Housing.offer_sale(city,city,home,0.),"Sale terms require an entered positive finite price")
 	check(not Housing.offer_sale(city,city,home.duplicate(true),18.),"An offer must refer to the real building, not a copied record")
-	city.familyAccounts[tenant].gold=4.
-	check(Housing.offer_sale(city,city,home,18.),"The ruler can name a price for the current tenant")
+	city.familyAccounts[tenant].gold=40.
+	check(Housing.offer_sale(city,city,home,30.),"The ruler can name a price for the current tenant")
 	state.time=161.;Properties.tick(state,city)
-	check(home.tenure=="rented" and home.has("houseSaleOffer") and city.propertyRent>0.,"An unfunded offer waits and the house stays rented")
+	check(home.tenure=="rented" and str(home.houseSaleOffer.get("status",""))=="too_high","A family turns down a price far above the house's value")
+	check(float(home.get("houseValueV1",0.))>0. and Housing.highest_offer(float(home.houseValueV1))<30.,"The house has a value and a highest acceptable offer")
+	city.familyAccounts[tenant].gold=4.
+	check(Housing.offer_sale(city,city,home,15.),"The ruler can lower the price")
+	state.time=222.;Properties.tick(state,city)
+	check(home.tenure=="rented" and home.has("houseSaleOffer") and str(home.houseSaleOffer.get("status",""))=="saving" and city.propertyRent>0.,"An unfunded offer waits and the house stays rented")
 	var saved:Dictionary=JSON.parse_string(JSON.stringify(state))
 	city=saved.cities[0];home=city.economy.buildings[1]
-	check(home.houseSaleOffer.family==tenant and home.houseSaleOffer.price==18.,"Pending offers survive JSON saves")
+	check(home.houseSaleOffer.family==tenant and home.houseSaleOffer.price==15.,"Pending offers survive JSON saves")
 	var wallet:Dictionary=city.familyAccounts[tenant];wallet.gold=20.
 	var rent:=float(city.propertyRent)
 	var treasury:Dictionary=city.economy.realms[0].resources
 	var before:=float(treasury.gold)+float(wallet.gold)
 	var lot:Array=home.retainedLot.duplicate(true)
-	saved.time=222.;Properties.tick(saved,city)
+	saved.time=283.;Properties.tick(saved,city)
 	check(home.tenure=="private" and home.ownerFamily==tenant and not home.has("houseSaleOffer"),"Review transfers the title to the actual tenant")
-	check(is_equal_approx(treasury.gold+wallet.gold,before) and is_equal_approx(wallet.gold,1.92),"The exact agreed amount is paid once, with existing property tax unchanged")
+	check(is_equal_approx(treasury.gold+wallet.gold,before) and is_equal_approx(wallet.gold,4.92),"The exact agreed amount is paid once, with existing property tax unchanged")
 	check(is_equal_approx(city.propertyRent,rent) and home.retainedLot==lot,"Sale stops rent and leaves the plot intact")
 	city.privateHomeExtensions=false
 	check(Ops.house_upgrade_preview(saved,city,home).get("error","").contains("paused"),"A private owner's extension obeys the town restriction")

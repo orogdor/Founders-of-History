@@ -10,6 +10,7 @@ const Geo=preload("res://scripts/world_geography.gd")
 const Economy=preload("res://scripts/economy_rules.gd")
 const Campaign=preload("res://scripts/campaign_state.gd")
 const Policy=preload("res://scripts/city_policy.gd")
+const CartThefts=preload("res://scripts/cart_thefts.gd")
 const STEP:=2.0
 const MAX_HERD:=6
 # Saved worlds without this marker keep their original sites and cadence.
@@ -421,6 +422,25 @@ static func territorial_civilians(state: Dictionary,site: Dictionary,radius: flo
 			return true
 	return false
 
+## A lone goblin lies in wait on a trade road near its hideout.
+static func ambush_cart(state: Dictionary,grid: Array,site: Dictionary,now: float) -> bool:
+	var step_time:=12. if "carpentry" in site.get("crafts",[]) else 14.0
+	var plan:=CartThefts.plan_ambush(state,site,now,step_time,func(a,b):return route(grid,a,b))
+	if plan.is_empty():return false
+	var raid:={"id":"%s-%d"%[site.id,int(now)],"site":site.id,"kind":site.kind,"c":site.c,"r":site.r,"fromC":site.c,"fromR":site.r,"path":[],"travel":0.0,"stepTime":step_time,"phase":"outbound","target":-1,"team":0,"cargo":{},"variant":site.members[0].variant,"started":now}
+	for i in site.members.size():
+		var goblin: Dictionary=site.members[i]
+		if float(goblin.hp)>0 and goblin.get("duty","") in ["loot","sneak","patrol","carry","trap"]:
+			raid.member=i;raid.variant=goblin.variant;break
+	if not raid.has("member"):
+		for i in site.members.size():
+			if float(site.members[i].hp)>0:raid.member=i;raid.variant=site.members[i].variant;break
+	if not raid.has("member"):return false
+	CartThefts.ambush_raid(raid,plan,now)
+	state.mythicWorld.raids.append(raid)
+	site.phase="away"
+	return true
+
 static func goblin_frontier_busy(data:Dictionary,city_id:int)->bool:
 	if int(data.get("frontierVersion",0))<FRONTIER_VERSION:return false
 	for raid:Dictionary in data.raids:
@@ -473,6 +493,7 @@ static func goblin_target(state: Dictionary,grid: Array,site: Dictionary) -> Dic
 static func dispatch(state: Dictionary,grid: Array,site: Dictionary,now: float) -> void:
 	for active_raid: Dictionary in state.mythicWorld.raids:
 		if active_raid.site==site.id:return
+	if site.kind=="goblin" and ambush_cart(state,grid,site,now):return
 	var best:=float(Catalog.entry(site.kind).range)+1.0;var target: Dictionary=goblin_target(state,grid,site) if site.kind=="goblin" else {}
 	for city: Dictionary in ([] if site.kind=="goblin" else state.get("cities",[])):
 		if city.get("districtOf")!=null:continue
@@ -578,6 +599,10 @@ static func advance_raid(state: Dictionary,grid: Array,raid: Dictionary,dt: floa
 		if float(raider.hp)<=0:
 			site.phase="idle" if alive(site) else "defeated"
 			return_cargo(state,raid);event(state,site,Catalog.entry(site.kind).name+" was stopped on the way. The stolen goods were returned.",int(army.team));state.mythicWorld.raids.erase(raid);return
+	if raid.has("cartTarget"):
+		if CartThefts.advance(state,raid,site,dt,now,func(a,b):return route(grid,a,b))=="home":
+			finish_raid(state,raid,site)
+		return
 	if raid.phase=="strike":
 		raid.travel+=dt
 		if now<float(raid.get("strikeNotBefore",0.)) or float(raid.travel)<(2.0 if raid.kind=="harpy" else 8.0):return
@@ -598,10 +623,13 @@ static func finish_raid(state: Dictionary,raid: Dictionary,site: Dictionary) -> 
 		return_cargo(state,raid);site.phase="idle";state.mythicWorld.raids.erase(raid);return
 	if raid.kind=="goblin" and Tribes.adapt(site,str(raid.get("craftSample",""))) and site.get("discovered",false):
 		event(state,site,"The goblins adapted a stolen technique: "+Tribes.CRAFT_NAMES[raid.craftSample]+".")
+	if raid.has("cartTarget"):CartThefts.hidden(state,raid)
 	for key: String in raid.cargo:site.loot[key]=float(site.loot.get(key,0))+float(raid.cargo[key])
 	site.phase="idle";state.mythicWorld.raids.erase(raid)
 
 static func return_cargo(state: Dictionary,raid: Dictionary) -> void:
+	if raid.has("cartTarget"):
+		CartThefts.give_back(state,raid);return
 	if raid.kind=="goblin" and raid.has("tribeTarget"):
 		var origin:=site_by_id(state,int(raid.tribeTarget))
 		if not origin.is_empty() and origin.has("campStores"):

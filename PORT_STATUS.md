@@ -498,3 +498,21 @@ Keskmise kaadri profiil (pilv, detailvaade, 7 linna): vaadatava linna inimeste k
 - Kandja ja tööliste võtme leidmine ei otsi enam massiivist, kui id on olemas.
 
 Lõimed ja tootmise sisemuse ümberkirjutus on endiselt tegemata.
+
+## 17. detsember (õhtu): goblini vankrivargus, ulukite populatsioonid, maja hind
+
+Disainidokumendi peatüki 10 „järgmine mängitav proov“:
+
+- Üksik goblin võib öösel varitseda kaubarajal kuni 5 ruudu kaugusel oma peidikust. Ta valib tavalise maismaavankri (pere materjalitellimus või linna ost; vabakaupmehi ja vahetusvankreid ei puudutata), läheb teele ette ja ootab kuni 3 minutit. Kui vanker jõuab kohale, võtab ta osa tegelikust koormast (kuni 6 ühikut ja kuni 40% ühest kaubast) ning viib selle peidikusse. Iga neljas katse nurjub ja goblin põgeneb tühjade kätega. Kui kaitsjad varga peatavad, läheb kaup tagasi vankrile või omanikule.
+- Vargus jääb eraasjaks: teadet ega linnakassa kulu ei ole. Kaupmees pöördub kuni 6 ruudu kaugusel oleva vaba kangelase poole. Kangelane otsustab ise: püüab varga teel kinni, kui satub tema teele, või läheb peidikusse ja hiilib sisse alles siis, kui goblinid magavad (ärkvel võib olla 1 + kangelase tase/3). Tagasi tuleb ainult see, mis päriselt kätte saadi, ja see läheb vankrile, pere eravarusse või ostnud linnale. Kui keegi 15 minuti jooksul ei sekku, jääb kaup peidikusse. Tehtud teost saab lugu kangelaste päevikusse. Kõik kirjed salvestuvad (`cartTheftsV1`).
+- Test `cart_theft_chain.gd` kontrollib kolme käiku (kinnipüüdmine teel, hilisem peidikust toomine, sekkumata jäämine) ja kauba hulka igal sammul.
+
+Ulukid:
+
+- Hirve- ja jänesekarjad paljunevad (jänesed kiiremini), naabruses elavad hundikarjad võtavad osa saagist. Küttimisest tühjaks jäänud koht täitub väikese karjaga ainult siis, kui sama liiki on ruudul alles vähemalt 15% ruumist. Üleköetud liik kaob ruudult umbes 30 minutiks ja tuleb siis väikese karjana tagasi. Varem ilmus iga küttimisest tühjaks jäänud kari 90 sekundi pärast täies suuruses tagasi. Test `game_population.gd`.
+
+Maja hind (sinu otsusel minu koostatud):
+
+- Pere hindab üüritud maja uue ehituse maksumuse järgi ajastu materjalide perekaubanduse hinnaga. Väärtust vähendab kahjustus (kuni 40%-ni) ja müüri sees on maja veerandi võrra väärtuslikum. Kuna omamine lõpetab üüri, maksab pere kuni kolmandiku üle väärtuse ja jätab toiduks 3 kulda alles. Liiga kõrget hinda pere ei võta. Hooneinfo näitab väärtust, suurimat hinda ja pakkumise seisu („liiga kõrge“ või „kogub raha“). Eraomanike laienduste ning üüri ja maksude reeglid jäid samaks.
+
+Disainidokumenti ei muudetud. Orkide kaubanduse ja looduse hoidmise kaudu suhete parandamine on endiselt lahtine.

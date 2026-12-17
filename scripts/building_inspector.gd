@@ -29,6 +29,7 @@ var sale_button:Button
 var sale_note:Label
 var sale_dialog:ConfirmationDialog
 var sale_price:LineEdit
+var sale_value:Label
 var withdraw_sale:Button
 var sale_context:Dictionary={}
 var sale_house:Dictionary={}
@@ -101,10 +102,11 @@ func _ready() -> void:
 	sale_dialog.ok_button_text=tr("Make offer");sale_dialog.cancel_button_text=tr("Cancel")
 	preload("res://scripts/ui_theme.gd").style_dialog(sale_dialog,"");add_child(sale_dialog)
 	var sale_content:=VBoxContainer.new();sale_dialog.add_child(sale_content)
-	var terms:=Label.new();terms.text=tr("Set a price in gold. The family buys the house when it can pay. Rent ends after the sale.")
+	var terms:=Label.new();terms.text=tr("Set a price in gold. The family buys the house when it can pay and the price is fair to it. Rent ends after the sale.")
 	terms.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;terms.custom_minimum_size.x=310;sale_content.add_child(terms)
 	sale_price=LineEdit.new();sale_price.placeholder_text=tr("Enter the asking price")
 	sale_content.add_child(preload("res://scripts/ui_theme.gd").labelled(tr("Price in gold"),sale_price))
+	sale_value=Label.new();sale_value.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;sale_value.custom_minimum_size.x=310;sale_content.add_child(sale_value)
 	withdraw_sale=sale_dialog.add_button(tr("Withdraw offer"),true,"withdraw")
 	sale_dialog.custom_action.connect(func(action:String):
 		if action=="withdraw" and is_same(selected(),sale_house):sale_house.erase("houseSaleOffer");sale_dialog.hide();refresh())
@@ -339,7 +341,11 @@ func refresh() -> void:
 	sale_button.visible=Housing.rental(owning_city,b) and not str(b.get("ownerFamily","")).is_empty()
 	sale_button.text=tr("Offer house for sale") if sale.is_empty() else tr("Manage sale offer")
 	sale_note.visible=sale_button.visible and not sale.is_empty()
-	if sale_note.visible:sale_note.text=tr("Offered to the tenant for %s gold")%String.num(float(sale.price),2)
+	if sale_note.visible:
+		sale_note.text=tr("Offered to the tenant for %s gold")%String.num(float(sale.price),2)
+		match str(sale.get("status","")):
+			"too_high":sale_note.text+="\n"+tr("The family finds the price too high. It would pay up to %s gold.")%String.num(Housing.highest_offer(float(b.get("houseValueV1",0.))),1)
+			"saving":sale_note.text+="\n"+tr("The family is saving for it.")
 	var definition: Dictionary=Economy.DATA.data.buildings.get(b.type,{})
 	var era:=maxi(int(host.game.ages[city.team]),int(host.CityRules.DATA.data.age.get(b.type,0)))
 	preload("res://scripts/city_properties.gd").ensure_fittings(b,int(host.game.ages[city.team]))
@@ -555,6 +561,8 @@ func open_house_sale()->void:
 	sale_house=b;sale_context=host.current_build_context();sale_tenant=str(b.get("ownerFamily",""))
 	var offer:Dictionary=b.get("houseSaleOffer",{})
 	sale_price.text="" if offer.is_empty() else String.num(float(offer.price),2)
+	var value:=float(b.get("houseValueV1",Housing.house_value(b)))
+	sale_value.text=tr("The house is worth about %s gold to the family. It pays at most %s gold and keeps %s gold for food.")%[String.num(value,1),String.num(Housing.highest_offer(value),1),String.num(Housing.BUYER_RESERVE,0)]
 	withdraw_sale.visible=not offer.is_empty()
 	sale_dialog.popup_centered()
 	sale_price.grab_focus()
