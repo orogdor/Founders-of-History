@@ -150,3 +150,18 @@ Bananas are a regional tropical food, not a globally synchronized unlock. Initia
 - **Esimene prototüüp katseharus:** pronksiajast rändavad kangelased, päris röövsalkadele reageerimine, linna abipalve teadetetahvlil ja tegelikul tarnel põhinev lojaalsus. Näidistasud 20, 15 ja 10 kulda ning neli leiba on katseväärtused, mitte lõplik tasakaal. Sihitud loogika ja nupud on kontrollitud; täismängu ega väljalaset ei ole selle põhjal kinnitatud.
 - **Järgmine mängitav proov:** üks kaupmehe vanker, üks hiiliv goblin, ligipääsetav peidik ja üks autonoomne kangelane. Kontrolli nii edukat tagastust kui ka juhtumit, kus kangelane ei sekku. Mõlemad peavad toimuma ilma mängija käsu, märguande või linnakassast makseta ning ilma kauba dubleerimiseta. Alles seejärel laienda raiujate, potseppade ja teiste väikeste ohtudeni.
 - Täpne ilmumissagedus, ajastute erandid, eratasude majandus ja laiem elukate valik jäävad tasakaalustada. Uus mängijale nähtav tekst on ingliskeelne ja lokaliseeritav, nagu sätestab põhivisioon.
+
+
+## Kavandatud täiendus: modulaarne protseduuriline majageneraator (17.12.2026)
+
+**Staatus: PLAAN — MITTE RAKENDADA VEEL.** Teine AI (Cloud) töötab praegu mängu kallal. See jaotis kirjeldab tulevast arendussuunda; see ei ole luba muuta mängukoodi, stseene, Blenderi varasid ega praegust ehitussüsteemi.
+
+- Säilitada olemasolev Blenderi hoonete, mööbli ja tekstuuride töö nii palju kui võimalik. Enne teostamist auditeerida praegust generaatorit ja varade struktuuri; taaskasutus pole veel kinnitatud.
+- Blenderis valmistada kvaliteetsed korduvkasutatavad seinad, nurgad, talad, aknad, uksed, katusemoodulid, korstnad ja ajastukohased detailid. Godot 4 kombineerib neid mängu ajal krundipõhiselt.
+- Eraldada krunt, hoone jalajälg ja hoov. Tänavavõrgust moodustada ebakorrapärased kvartalid ning tänavale ligipääsuga krundid. Hoone kohandub krundiga arhitektuuriliselt usutavalt, mitte kogu valmis mudelit mehaaniliselt venitades.
+- Toetada varieeruvaid mõõtmeid, pöördenurki, ristküliku-, L-, T- ja U-kujulisi põhiplaane ning vajaduse korral ebakorrapäraseid lahendusi. Katused ja liitekohad peavad sobima tegeliku põhiplaaniga.
+- Muuta korruste arvu, katuseprofiili, akende asetust, fassaadi, materjale ja väikseid detaile, säilitades ajastule ning kultuurile sobiva stiili. Linnakeskus on tihe, äärealad hõredamad; majad võivad lubatud juhtudel jagada külgseinu.
+- Jõudluse huvides kasutada ühiseid materjale/atlaseid, korduvate detailide instantsimist, staatilise geomeetria koondamist, kauguspõhist LOD-i ning tükkhaaval genereerimist. Väga kaugel võib kuvada lihtsustatud kvartalimudeleid. Vältida iga maja kõigi detailide pidevat ümbergenereerimist.
+- Salvestada maja põhiplaan, valikud ja deterministlik seed, et laadimisel säiliks sama maja. Hoida mänguloogika ja renderdatav geomeetria lahus.
+- Tulevane katse: üks keskaegse maja prototüüpgeneraator, vähemalt 100 visuaalset varianti, seejärel jõudlustestid 500 ja 2000 majaga koos NPC-de, varjude ja maastikuga. FPS-i eesmärgid kinnitada mõõtmiste põhjal, mitte lubada ette.
+- Enne arendamist võrrelda seda eilse Blenderi süsteemiga, otsustada üleminekuviis ja kooskõlastada muudatused käimasoleva Cloudi tööga. **Praegu ainult disainidokumendi täiendus.**
