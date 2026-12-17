@@ -213,10 +213,17 @@ static func refit_for_age(state: Dictionary,hero: Dictionary,town: Dictionary) -
 
 ## A new personal style keeps the hero's armour tier; only added pieces are paid for.
 static func restyle(state: Dictionary,hero: Dictionary,city: Dictionary,style: String) -> bool:
+	return change_look(state,hero,city,"style",style)
+
+## Light or heavy armour; the town supplies any heavier pieces.
+static func reweigh(state: Dictionary,hero: Dictionary,city: Dictionary,weight: String) -> bool:
+	return weight in Arms.WEIGHTS and change_look(state,hero,city,"armourWeightV1",weight)
+
+static func change_look(state: Dictionary,hero: Dictionary,city: Dictionary,field: String,value: String) -> bool:
 	if not can_refit(state,hero,city):return false
 	var previous:=look(state,hero)
 	var trial:=hero.duplicate(true)
-	trial.style=style
+	trial[field]=value
 	trial.erase("authoredKit")
 	var fresh:=look(state,trial)
 	var raw_cost:=Issue.pattern_cost(fresh.kind,fresh.kit)
@@ -229,7 +236,7 @@ static func restyle(state: Dictionary,hero: Dictionary,city: Dictionary,style: S
 	for key: String in cost:
 		if float(stock.get(key,0.))<float(cost[key]):return false
 	for key: String in cost:stock[key]=float(stock[key])-float(cost[key])
-	hero.style=style
+	hero[field]=value
 	hero.erase("authoredKit")
 	ensure(state,hero)
 	return true

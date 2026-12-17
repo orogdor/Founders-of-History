@@ -1795,7 +1795,7 @@ func update_hero_markers() -> void:
 		if not reveal_all and not game.explored[0].has(fog_key):continue
 		var key := str(hero.id)
 		visible_heroes[key]=true
-		var art_stamp:=str([hero.get("age",-1),hero.get("style",""),hero.get("authoredKit",{}),hero.get("carapaceArmourV1",{}),hero.get("fineGearV1",{}),hero.get("armsV1",{}),hero.get("classV1","")])
+		var art_stamp:=str([hero.get("age",-1),hero.get("style",""),hero.get("authoredKit",{}),hero.get("carapaceArmourV1",{}),hero.get("fineGearV1",{}),hero.get("armsV1",{}),hero.get("classV1",""),hero.get("armourWeightV1","")])
 		if is_instance_valid(hero_markers.get(key)) and hero_markers[key].get_meta("hero_art_stamp","")!=art_stamp:
 			hero_markers[key].queue_free()
 			hero_markers.erase(key)

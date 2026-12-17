@@ -55,11 +55,11 @@ static func ask_range(hero: Dictionary,base: int) -> int:
 
 ## Longest route this hero walks for a job.
 static func route_limit(hero: Dictionary,base: int) -> int:
-	var extra:=2 if owns(hero,"travel_cloak") else 0
+	var extra:=(2 if owns(hero,"travel_cloak") else 0)+Arms.road(hero)
 	match temper(hero):
-		"bold":return base+4+extra
-		"careful":return maxi(4,base-2)+extra
-	return base+extra
+		"bold":return maxi(4,base+4+extra)
+		"careful":return maxi(4,base-2+extra)
+	return maxi(4,base+extra)
 
 static func owns(hero: Dictionary,item: String) -> bool:
 	return bool(hero.get("fineGearV1",{}).get(item,false))

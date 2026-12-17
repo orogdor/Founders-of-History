@@ -107,7 +107,7 @@ func render() -> void:
 		if h.has("mentorV1"):label(box,tr("Took up the road after %s settled down.") % str(h.mentorV1))
 		var Arms:=HeroLife.Arms
 		var hero_class:=Arms.class_of(h)
-		label(box,tr("Class: %s · %s (tier %d) · %s (tier %d)") % [tr(Arms.class_name_of(h)),Arms.weapon_name(hero_class,int(h.get("age",0)),Arms.tier(h,"weapon")),Arms.tier(h,"weapon"),Arms.armour_name(Arms.tier(h,"armour")),Arms.tier(h,"armour")])
+		label(box,tr("Class: %s · %s (tier %d) · %s (tier %d, %s)") % [tr(Arms.class_name_of(h)),Arms.weapon_name(hero_class,int(h.get("age",0)),Arms.tier(h,"weapon")),Arms.tier(h,"weapon"),Arms.armour_name(Arms.tier(h,"armour")),Arms.tier(h,"armour"),tr(str(Arms.WEIGHT_NAMES[Arms.weight_of(h)])).to_lower()])
 		if HeroLife.owns(h,"travel_cloak"):label(box,tr(str(HeroLife.Fine.NAMES.travel_cloak)))
 		if h.has("carapaceArmourV1"):label(box,"Giant crayfish shell armour · +1 defence")
 		var choices:=HFlowContainer.new()
@@ -137,12 +137,24 @@ func render() -> void:
 		styles.tooltip_text=tr("Changing style replaces the current decoration, not the equipment grade.")
 		styles.item_selected.connect(func(index: int):choose_style(h,str(styles.get_item_metadata(index))))
 		choices.add_child(styles)
+		var weights:=OptionButton.new()
+		weights.name="HeroWeight_%s" % h.id
+		weights.custom_minimum_size.y=Ui.TOUCH_MIN
+		weights.accessibility_name=tr("Armour weight")
+		for id: String in Campaign.Arms.WEIGHTS:
+			weights.add_item(tr(str(Campaign.Arms.WEIGHT_NAMES[id])))
+			weights.set_item_metadata(weights.item_count-1,id)
+			if id==Campaign.Arms.weight_of(h):weights.select(weights.item_count-1)
+		weights.disabled=not Campaign.can_refit(host.game,h,city)
+		weights.tooltip_text=tr("Light armour: more attack and a longer road. Heavy armour: more defence, a shorter road.")
+		weights.item_selected.connect(func(index: int):choose_weight(h,str(weights.get_item_metadata(index))))
+		choices.add_child(weights)
 		var offer:=Campaign.refit_offer(host.game,h,city)
 		if not offer.is_empty():
 			var refit_button:=ability(choices,tr("Refit for this age"),refit.bind(h),not offer.ready)
 			refit_button.tooltip_text=tr("Needs hero level 2 and %d of %s. XP and quality are retained.") % [offer.amount,tr(str(offer.material))]
 	if shown==0:label(cards,tr("No familiar heroes yet. From the Bronze Age, complete a hero's notice-board request or meet the wanderer from this town."))
-	label(cards,tr("Gear quality comes from completed deeds. Patterns, colour and crests do not change combat strength."))
+	label(cards,tr("Gear quality comes from completed deeds; better weapon and armour tiers are bought in town. Light or heavy armour changes strength; patterns, colour and crests do not."))
 	cards.add_child(feedback)
 
 func attach(hero: Dictionary,id: int) -> void:
@@ -166,6 +178,14 @@ func toggle_carapace(hero: Dictionary)->void:
 func choose_style(hero: Dictionary,id: String) -> void:
 	if not Campaign.can_refit(host.game,hero,city):return
 	if Campaign.restyle(host.game,hero,city,id):
+		feedback.text=tr("The hero's new look is ready.")
+	else:
+		feedback.text=tr("The town lacks the materials for the new base pieces.")
+	refresh_later()
+
+func choose_weight(hero: Dictionary,id: String) -> void:
+	if not Campaign.can_refit(host.game,hero,city):return
+	if Campaign.reweigh(host.game,hero,city,id):
 		feedback.text=tr("The hero's new look is ready.")
 	else:
 		feedback.text=tr("The town lacks the materials for the new base pieces.")

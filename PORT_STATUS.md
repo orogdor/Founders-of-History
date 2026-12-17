@@ -548,3 +548,17 @@ Disainidokumenti ei muudetud. Orkide kaubanduse ja looduse hoidmise kaudu suhete
 - Stiili vahetus kangelaste nimekirjas säilitab rüütaseme (`Campaign.restyle`).
 - Test `hero_arms.gd` (884 kontrolli) on CI-s. `hero_progression.gd` ja `hero_campaign_battle.gd` testides on klass kindlaks pandud seal, kus test mõõdab pronksi odamehe ja rauaaja jalaväe vahelist sammu.
 - Hinnad, tasemete tugevused ja hõõgumine 8.–10. tasemel on katseväärtused. Hõõgumine on fantaasiaelement, mis toetub mängu müütilistele stiilidele.
+
+## 17. detsember (õhtu): rüütasemed kõigile ajastutele, kerge ja raske rüü
+- Kangelasel on kerge või raske rüü (`armourWeightV1`). Vaikimisi tuleb see klassist: laskur ja kirvesõdur kannavad kerget, teised rasket. Valikut saab kangelaste nimekirjas linnas vahetada, linn annab vajadusel puuduvad tükid (`Campaign.reweigh`).
+  - Kerge: kaitse ×0,8 rüütaseme kohta, +0,5 rünnakut rüütaseme kohta, teekond +1 ruut.
+  - Raske: kaitse ×1,3 rüütaseme kohta, teekond −1 ruut (vähemalt 4).
+- Igal ajastul (kiviajast moodsa ajani) on kerge ja raske tavavarustus ehk kiiver, rüü ja jalakatted. Näiteks keskajal pajakiiver ja vammus või suur kiiver ja plaatrinnatis, tööstusajastul kepi või šako, moodsal ajal müts või kiiver koos kaitsevestiga.
+- Tasemed on uhkemad kõigil ajastutel:
+  - 3. tase: isiklik kiivriehe;
+  - 4. tase: ajastu parim kinnis (pross, nööbid, tõmblukk);
+  - 5. tase (tööstus- ja moodsal ajastul): paraadvorm; tööstusajastu raske rüüga ka sinel;
+  - 6. tase: ajastu parim viimistlus ja vooder (karusnahk, vill, siid);
+  - 8. tase: kuldpaelad ja paraadvorm kõigil ajastutel.
+- Pärast renessanssi võitleb odavaht tääkpüssiga. Laskur on tööstusajastul püssimees.
+- `hero_arms.gd` kontrollib nüüd 7 ajastut × kerge ja raske rüüd (984 kontrolli).

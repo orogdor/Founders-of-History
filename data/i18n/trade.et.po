@@ -500,3 +500,21 @@ msgstr "Klass: %s · %s (tase %d) · %s (tase %d)"
 
 msgid "heroes trade up a tier with it"
 msgstr "kangelased tõstavad sellega varustuse taset"
+
+msgid "Light armour"
+msgstr "Kerge rüü"
+
+msgid "Heavy armour"
+msgstr "Raske rüü"
+
+msgid "Armour weight"
+msgstr "Rüü raskus"
+
+msgid "Light armour: more attack and a longer road. Heavy armour: more defence, a shorter road."
+msgstr "Kerge rüü: rohkem rünnakut ja pikem teekond. Raske rüü: rohkem kaitset, lühem teekond."
+
+msgid "Class: %s · %s (tier %d) · %s (tier %d, %s)"
+msgstr "Klass: %s · %s (tase %d) · %s (tase %d, %s)"
+
+msgid "Gear quality comes from completed deeds; better weapon and armour tiers are bought in town. Light or heavy armour changes strength; patterns, colour and crests do not."
+msgstr "Varustuse kvaliteet tuleb tehtud tegudest; paremad relva- ja rüütasemed ostetakse linnast. Kerge või raske rüü muudab tugevust, mustrid, värvid ja harjad mitte."

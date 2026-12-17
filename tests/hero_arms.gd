@@ -27,7 +27,7 @@ func _initialize() -> void:
 				var id:=Arms.weapon_id(hero_class,era,t)
 				if ids.is_empty():continue
 				check(Arsenal.WEAPONS.has(id) and int(Arsenal.WEAPONS[id].era)<=era,"%s era %d tier %d weapon %s is of the era"%[hero_class,era,t,id])
-				check(str(Arsenal.WEAPONS[id].family) in Arms.FAMILIES[hero_class],"%s carries its own kind of weapon (%s)"%[hero_class,id])
+				check(str(Arsenal.WEAPONS[id].family) in Arms.FAMILIES[hero_class] or (era>=5 and id==Arms.LATE_WEAPON.get(hero_class,"")),"%s carries its own kind of weapon (%s)"%[hero_class,id])
 			if era<=4 and not ids.is_empty():
 				var loadout: Dictionary=Arsenal.LOADOUTS.get(kind,{})
 				var standard:=Arms.weapon_id(hero_class,era,1)
@@ -56,25 +56,47 @@ func _initialize() -> void:
 	for t in range(2,Arms.MAX_TIER+1):
 		check(Arms.price("weapon",t)>Arms.price("weapon",t-1) and Arms.price("armour",t)>Arms.price("weapon",t),"tier %d costs more"%t)
 	for hero_class: String in Arms.CLASSES:
-		var h:={"id":1,"name":"X","classV1":hero_class,"age":2,"kind":Arms.kind_for(hero_class,2)}
-		var last_attack:=-99
-		var last_defense:=-99
-		for t in range(1,Arms.MAX_TIER+1):
-			Arms.set_tier(h,"weapon",t);Arms.set_tier(h,"armour",t)
-			var b:=Arms.bonus(h)
-			check(int(b.attack)>last_attack and int(b.defense)>last_defense,"%s tier %d is stronger"%[hero_class,t])
-			last_attack=int(b.attack);last_defense=int(b.defense)
+		for weight: String in Arms.WEIGHTS:
+			var h:={"id":1,"name":"X","classV1":hero_class,"armourWeightV1":weight,"age":2,"kind":Arms.kind_for(hero_class,2)}
+			var last_attack:=-99
+			var last_defense:=-99
+			for t in range(1,Arms.MAX_TIER+1):
+				Arms.set_tier(h,"weapon",t);Arms.set_tier(h,"armour",t)
+				var b:=Arms.bonus(h)
+				check(int(b.attack)+int(b.defense)>last_attack+last_defense and int(b.attack)>=last_attack and int(b.defense)>=last_defense,"%s %s tier %d is stronger"%[hero_class,weight,t])
+				last_attack=int(b.attack);last_defense=int(b.defense)
+		var h:={"id":1,"name":"X","classV1":hero_class,"age":2,"kind":Arms.kind_for(hero_class,2),"armsV1":{"weapon":10,"armour":10}}
 		var top:=Progression.stats(h)
 		check(int(top.weaponTier)==10 and str(top.heroClass)==hero_class,"stats report class and tiers")
 	var axe:={"id":1,"name":"X","classV1":"axe","armsV1":{"weapon":10,"armour":10}};var spear:={"id":1,"name":"X","classV1":"spear","armsV1":{"weapon":10,"armour":10}}
 	check(Arms.bonus({"id":1,"name":"X","classV1":"axe"})=={"attack":0,"defense":0},"tier 1 keeps the earlier balance")
 	check(int(Arms.bonus(axe).attack)>int(Arms.bonus(spear).attack) and int(Arms.bonus(spear).defense)>int(Arms.bonus(axe).defense),"axe hits harder, spear guards better")
+	# Light against heavy: light strikes harder and travels further, heavy guards more.
+	var light:={"id":1,"name":"X","classV1":"blade","armourWeightV1":"light","armsV1":{"armour":10}}
+	var heavy:={"id":1,"name":"X","classV1":"blade","armourWeightV1":"heavy","armsV1":{"armour":10}}
+	check(int(Arms.bonus(light).attack)>int(Arms.bonus(heavy).attack) and int(Arms.bonus(heavy).defense)>int(Arms.bonus(light).defense),"light hits, heavy guards")
+	check(Arms.road(light)>Arms.road(heavy),"light armour travels further")
+	check(Arms.weight_of({"id":1,"name":"X","classV1":"bow"})=="light" and Arms.weight_of({"id":1,"name":"X","classV1":"mace"})=="heavy","default weight follows the class")
+	# Every era has a light and a heavy figure that the wardrobe accepts, and tiers grow grander.
+	for era in 7:
+		for weight: String in Arms.WEIGHTS:
+			var first:=Arms.outfit(era,{"id":2,"name":"Saar","classV1":"blade","style":"sun","armourWeightV1":weight})
+			for field: String in Arms.PIECES[era][weight]:
+				check(first.kit.get(field,"")==Arms.PIECES[era][weight][field],"era %d %s %s is worn (%s)"%[era,weight,field,str(first.kit)])
+			var seen_looks:={}
+			for t in range(1,Arms.MAX_TIER+1):
+				var o:=Arms.outfit(era,{"id":2,"name":"Saar","classV1":"blade","style":"sun","armourWeightV1":weight,"armsV1":{"armour":t}})
+				seen_looks[str(o.kit)+str(o.grade)+str(o.issue)]=true
+			check(seen_looks.size()>=6,"era %d %s armour tiers look different (%d)"%[era,weight,seen_looks.size()])
+		var l:=Arms.outfit(era,{"id":2,"name":"Saar","classV1":"blade","armourWeightV1":"light"})
+		var hv:=Arms.outfit(era,{"id":2,"name":"Saar","classV1":"blade","armourWeightV1":"heavy"})
+		check(str(l.kit)!=str(hv.kit),"era %d light and heavy differ"%era)
 	# Looks: tier 1 is plain issue; higher tiers add marks, polish and finish.
-	var plain:=Arms.outfit(2,{"id":2,"name":"Saar","classV1":"blade","style":"sun"})
+	var plain:=Arms.outfit(2,{"id":2,"name":"Saar","classV1":"blade","style":"sun","armourWeightV1":"heavy"})
 	check(not plain.kit.has("armour_mark") and not plain.kit.has("armour_forge") and str(plain.grade)=="standard","tier 1 wears the era soldier's plain kit (%s)"%str(plain.kit))
 	var looks: Array=[]
 	for t in range(1,Arms.MAX_TIER+1):
-		var h:={"id":2,"name":"Saar","classV1":"blade","style":"sun","armsV1":{"armour":t,"weapon":t}}
+		var h:={"id":2,"name":"Saar","classV1":"blade","style":"sun","armourWeightV1":"heavy","armsV1":{"armour":t,"weapon":t}}
 		var o:=Arms.outfit(2,h)
 		looks.append(str(o.kit)+str(o.grade))
 		if t>=6:check(o.kit.get("surface","")=="burnished","tier %d is burnished"%t)
