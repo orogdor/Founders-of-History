@@ -178,3 +178,15 @@ Bananas are a regional tropical food, not a globally synchronized unlock. Initia
 - Sama avatud töökoja arhitektuuri põhimõte laieneb ajastule sobivalt puuseppadele, pottseppadele ja teistele käsitöölistele; kõik töökojad ei pea olema ühesugused.
 - Optimeerimine: ühised Blenderi moodulid ja materjalid, LOD, nähtavuspõhine detailide/animatsioonide juhtimine ning lihtsustatud kaugtegevus. Loogiline tootmine jätkub ka siis, kui detailanimatsiooni ei renderdata.
 - Tuleohutus, ilmastikukaitse, korstnad/suitsu väljumine ning töökoja paigutus tänava ja hoovi suhtes peavad olema ajastukohased ja usutavad.
+
+
+### Täpsustus: töökojad peavad olema ligipääsetavad ka esimese isiku vaates (17.12.2026)
+
+**Staatus: tulevane disaininõue, mitte praegu rakendada.** Mängus on esimese isiku vaade; avatud sepikojad ja muud töökojad peavad olema selles vaates füüsiliselt läbitavad, mitte ainult väljast vaadeldavad dekoratsioonid.
+
+- Hoone välis- ja sisemõõtmed, ukseavad, avatud seinad, tugipostid ja katuse kõrgus peavad sobima tegeliku mängijategelase mõõtude ja liikumisega; kasutada korrektseid kokkupõrkekujusid.
+- Tööpunktide vahele jätta läbitavad käigud; mängija saab astuda sepikotta ja vaadelda ääsi, alasit, tööriistu ja sepa tööd lähedalt ilma NPC liikumist takistamata.
+- Hoone otstarve peab olema arusaadav nii ülalt linnavaates kui silmade kõrguselt: eri hoonetel eristuvad siluett, suurus, hoov, avatud küljed, sisustus ja nähtav tööprotsess. Vältida ühesuguseid kuubikmaju.
+- Käsitööhoonetel võib olla väiksem kinnine hooneosa ja suurem funktsionaalne hoov või varjualune. Avatud seinte ja sisustuse paigutus sõltub ametist, ajastust ning ilmastikukaitsest.
+- LOD ja renderdusoptimiseeringud ei tohi lähedal või hoone sees eemaldada põrandaid, vajalikke seinu, tööpunkte ega kokkupõrkeid. Esimese isiku vaates kasutada täielikku sisemudelit; kaugel lihtsustatud varianti.
+- See on nõue järgmise majasüsteemi kavandile; oodata Cloudi käimasoleva mänguuuenduse lõppu ja hinnata uut koodibaasi enne teostamist.
