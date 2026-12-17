@@ -165,3 +165,16 @@ Bananas are a regional tropical food, not a globally synchronized unlock. Initia
 - Salvestada maja põhiplaan, valikud ja deterministlik seed, et laadimisel säiliks sama maja. Hoida mänguloogika ja renderdatav geomeetria lahus.
 - Tulevane katse: üks keskaegse maja prototüüpgeneraator, vähemalt 100 visuaalset varianti, seejärel jõudlustestid 500 ja 2000 majaga koos NPC-de, varjude ja maastikuga. FPS-i eesmärgid kinnitada mõõtmiste põhjal, mitte lubada ette.
 - Enne arendamist võrrelda seda eilse Blenderi süsteemiga, otsustada üleminekuviis ja kooskõlastada muudatused käimasoleva Cloudi tööga. **Praegu ainult disainidokumendi täiendus.**
+
+
+### Kavandatud täiendus: avatud ja nähtava tegevusega töökojad (17.12.2026)
+
+**Staatus: DISAINIPLAAN — mitte veel mängus rakendada.** Rakendamine alles pärast seda, kui Cloud on oma käimasoleva mängu uuenduse lõpetanud; enne rakendamist kontrollida uut koodiseisu.
+
+- Sepikojad ei pea olema kinnised kastikujulised hooned: lubada katusealuseid, avatud esikülgi, osaliselt avatud külgi, tugiposte, poolseinu ja kivist tulekindlat tagaseina. Avatud külgedelt peab olema näha sisemusse ning tööprotsessi.
+- Blenderi modulaarne hoonesüsteem eristab kandekonstruktsiooni, katust, valikulisi seinasegmente, avasid ja töökoja sisustust. Krundi järgi varieeruv põhiplaan ei tohi sulgeda töökoja vajalikku avatud külge.
+- Sepikoja funktsionaalsed tööpunktid: ääs, lõõts, alasi, tööpink, veetünn, tööriistahoidjad ja materjalide hoiuala; nende paigutus ning NPC liikumisteed peavad olema füüsiliselt loogilised.
+- Tööprotsess peab olema mängijale nähtav: sepp liigub tööpunktide vahel, kuumutab, taob ja jahutab; tulevalgus, hõõguv metall, suits ja helid toetavad nähtavat tegevust. Animatsioonid peavad vastama tegelikule tootmistsüklile, mitte olema pelgalt juhuslik dekoratsioon.
+- Sama avatud töökoja arhitektuuri põhimõte laieneb ajastule sobivalt puuseppadele, pottseppadele ja teistele käsitöölistele; kõik töökojad ei pea olema ühesugused.
+- Optimeerimine: ühised Blenderi moodulid ja materjalid, LOD, nähtavuspõhine detailide/animatsioonide juhtimine ning lihtsustatud kaugtegevus. Loogiline tootmine jätkub ka siis, kui detailanimatsiooni ei renderdata.
+- Tuleohutus, ilmastikukaitse, korstnad/suitsu väljumine ning töökoja paigutus tänava ja hoovi suhtes peavad olema ajastukohased ja usutavad.
