@@ -2,6 +2,7 @@ extends RefCounted
 ## A named person is not a permanent world army unit. Only the already
 ## authorized accompanying hero gets a temporary one-person battle squad.
 const RPG=preload("res://scripts/hero_progression.gd")
+const HeroLife=preload("res://scripts/hero_life.gd")
 const Wardrobe=preload("res://scripts/hero_wardrobe.gd")
 const Issue=preload("res://scripts/wardrobe_issue.gd")
 const ArmyExperience=preload("res://scripts/army_experience.gd")
@@ -159,6 +160,7 @@ static func settle_battle(state: Dictionary,battle: Dictionary) -> Array:
 		if hero.is_empty():continue
 		if float(squad.get("hp",0.))<=0.:
 			hero.recoverUntil=float(state.get("time",0.))+180.
+			hero.woundsV1=int(hero.get("woundsV1",0))+1
 			hero.erase("party")
 			hero.ready=float(hero.recoverUntil)
 			changed.append({"name":squad.heroName,"injured":true})
@@ -171,6 +173,7 @@ static func settle_battle(state: Dictionary,battle: Dictionary) -> Array:
 		var grade:=2 if enrolled_enemy<14 else (4 if enrolled_enemy<55 else 7)
 		var gain:=RPG.reward(hero,"battle:"+str(serial),"win",grade)
 		if int(gain.get("earned",0))>0:
+			HeroLife.deed(hero,2)
 			gain.name=str(squad.heroName)
 			changed.append(gain)
 	return changed

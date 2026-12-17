@@ -374,6 +374,18 @@ func refresh_overview() -> void:
 			if not creature:continue
 			creature.scale=Vector3.ONE*.09;overview.add_child(creature);overview_nodes[key]=creature
 		var node: Node3D=overview_nodes[key]
+		# A thief on a merchant's road or carrying a family's goods is shown
+		# larger and named so a player can follow the private chase.
+		var thief:=raid.has("cartTarget") or raid.has("theftId")
+		node.scale=Vector3.ONE*(.16 if thief else .09)
+		var tag:=node.get_node_or_null("ThiefTag") as Label3D
+		if thief and tag==null:
+			tag=Label3D.new();tag.name="ThiefTag";tag.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+			tag.pixel_size=.11;tag.font_size=29;tag.position.y=11.0;tag.modulate=Color("ffb18a");tag.outline_size=10;tag.no_depth_test=true
+			node.add_child(tag)
+		if tag!=null:
+			tag.visible=thief
+			if thief:tag.text=tr("Goblin thief") if raid.get("cargo",{}).is_empty() else tr("Goblin thief with stolen goods")
 		var at:=raid_position(raid);var p:=Vector3((at.x-Grid.COLS*.5)*2+1,0,(at.y-Grid.ROWS*.5)*2+1)
 		p.y=host.world_marker_height(p)+(.65 if Catalog.flying(raid.kind) else .04);node.position=p
 		if not raid.path.is_empty():node.rotation.y=atan2(float(raid.path[0].c)-at.x,float(raid.path[0].r)-at.y)

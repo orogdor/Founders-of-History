@@ -6,6 +6,7 @@ const RPG = preload("res://scripts/hero_progression.gd")
 const Notices = preload("res://scripts/town_notice_board.gd")
 const Movement = preload("res://scripts/world_movement.gd")
 const CartThefts = preload("res://scripts/cart_thefts.gd")
+const HeroLife = preload("res://scripts/hero_life.gd")
 const FOOD := 4
 const SPEED := 4.5
 const MAX_RANGE := 8
@@ -232,7 +233,13 @@ static func run_recovery(state: Dictionary,hero: Dictionary,delta: float,pathfin
 	if CartThefts.tile(hero)==CartThefts.tile(goal):
 		set_route(hero,[])
 		var story:=CartThefts.hand_over(state,item,hero) if item.status=="carried" else CartThefts.act(state,item,hero,now)
+		if HeroLife.wounded(state,hero):
+			HeroLife.tale(state,int(item.owner.get("city",-1)),story,now)
+			finish_recovery(hero,now);hero.ready=float(hero.recoverUntil);return
 		CartThefts.remember(state,item,story,now)
+		if story.is_empty() and item.status=="hidden":
+			var help:=CartThefts.call_partner(state,item,hero,now,pathfinder)
+			if not help.is_empty():set_route(help.hero,help.path)
 		if item.status in ["lost","returned"]:
 			if item.status=="returned":RPG.reward(hero,"cart_theft:"+str(int(item.id)),"quest",1)
 			finish_recovery(hero,now)
@@ -253,6 +260,13 @@ static func run_recovery(state: Dictionary,hero: Dictionary,delta: float,pathfin
 		hero.progress=progress
 	advance(hero,delta,valid_step)
 
+## A hero who came to help another slip into a goblin hideout.
+static func run_assist(state: Dictionary,hero: Dictionary,delta: float,valid_step: Callable,now: float) -> void:
+	var item:=CartThefts.incident(state,int(hero.get("assistIdV1",-1)))
+	if item.is_empty() or item.status!="hidden" or int(item.hero)<0:
+		hero.erase("assistIdV1");hero.phase="roam";set_route(hero,[]);hero.ready=now+12.;return
+	if not hero.path.is_empty():advance(hero,delta,valid_step)
+
 static func finish_recovery(hero: Dictionary,now: float) -> void:
 	hero.erase("recoverId");hero.phase="roam";set_route(hero,[]);hero.ready=now+12.
 
@@ -270,7 +284,17 @@ static func tick(state: Dictionary, delta: float, peace: bool, pathfinder: Calla
 	if scan:
 		Quests.craft(state,sys.heroes)
 		CartThefts.expire(state,now)
+	if scan:
+		for i in sys.heroes.size():
+			var successor:=HeroLife.retire_if_due(state,sys,sys.heroes[i],now)
+			if successor.is_empty():continue
+			HeroCampaign.ensure(state,successor)
+			sys.heroes[i]=successor
 	for hero: Dictionary in sys.heroes:
+		HeroLife.eat(hero,delta,now)
+		if scan:
+			var visit:=HeroLife.visit(state,hero,now)
+			if not visit.is_empty():hero.lastVisitV1=visit
 		if HeroCampaign.recover(state,hero) or HeroCampaign.follow(state,hero):continue
 		if scan and not hero.has("kind"):HeroCampaign.ensure(state,hero)
 		if hero.phase=="commission":
@@ -279,16 +303,29 @@ static func tick(state: Dictionary, delta: float, peace: bool, pathfinder: Calla
 		if hero.phase=="recover":
 			run_recovery(state,hero,delta,pathfinder,valid_step,now)
 			continue
+		if hero.phase=="assist":
+			run_assist(state,hero,delta,valid_step,now)
+			continue
 		if hero.phase == "roam":
 			if scan and now >= float(hero.ready) and (hero.path.is_empty() or float(hero.progress) <= 0.1):
-				var call:=CartThefts.offer(state,hero,pathfinder) if not take_job(state,hero,pathfinder,peace) else {"taken":true}
+				# Hungry or worn heroes see to themselves before taking work.
+				if HeroLife.needs_town(state,hero):
+					var shop:=HeroLife.nearest_town(state,hero)
+					if not shop.is_empty() and HeroLife.town_at(state,hero).is_empty() and hero.path.is_empty():
+						var to_town: Variant=pathfinder.call(hero,shop,int(shop.team))
+						if to_town is Array and not to_town.is_empty():set_route(hero,to_town.duplicate(true))
+					advance(hero,delta,valid_step)
+					continue
+				var greedy:=HeroLife.temper(hero)=="greedy"
+				var work:=Quests.offer(state,hero,pathfinder) if greedy else {}
+				var call:={"taken":true} if take_job(state,hero,pathfinder,peace) else ({} if not work.is_empty() else CartThefts.offer(state,hero,pathfinder))
 				if not call.is_empty() and not call.has("taken"):
 					CartThefts.start(hero,call.incident,now)
 					set_route(hero,call.path)
 					run_recovery(state,hero,delta,pathfinder,valid_step,now)
 					continue
 				if call.is_empty():
-					var work:=Quests.offer(state,hero,pathfinder)
+					if work.is_empty():work=Quests.offer(state,hero,pathfinder)
 					if not work.is_empty():
 						Quests.start(hero,work.q,now)
 						set_route(hero,work.path)

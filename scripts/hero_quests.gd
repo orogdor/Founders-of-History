@@ -1,5 +1,6 @@
 extends RefCounted
 ## Private resident commissions. Every record and every object is JSON-safe.
+const HeroLife=preload("res://scripts/hero_life.gd")
 const Catalog=preload("res://scripts/hero_quest_catalog.gd")
 const Incidents=preload("res://scripts/hero_quest_incident.gd")
 const Notices=preload("res://scripts/town_notice_board.gd")
@@ -334,6 +335,8 @@ static func finish(state: Dictionary,q: Dictionary,hero: Dictionary,city: Dictio
 	var earned:=XP.reward(hero,"commission:"+str(int(q.id)),"quest",difficulty)
 	q.earned=int(earned.earned)
 	sys.stories.push_front({"key":q.key,"city":q.city,"text":q.outcome,"time":now})
+	HeroLife.deed(hero)
+	HeroLife.tale(state,int(q.city),TranslationServer.translate("%s: %s") % [str(hero.name),TranslationServer.translate(str(q.outcome))],now)
 	if sys.stories.size()>48:sys.stories.pop_back()
 	if q.key=="crab_shell":
 		var craft:={"quest":int(q.id),"city":int(q.city),"hero":int(hero.id),"kind":"crab_carapace","shells":10,"readyAt":now+24.0,"done":false}

@@ -13,6 +13,8 @@ const HeroQuestWindow=preload("res://scripts/hero_quest_window.gd")
 const HeroQuestView=preload("res://scripts/hero_quest_view.gd")
 const HeroLedger=preload("res://scripts/hero_ledger.gd")
 const Heroes=preload("res://scripts/roaming_heroes.gd")
+const CartThefts=preload("res://scripts/cart_thefts.gd")
+const HeroLife=preload("res://scripts/hero_life.gd")
 const TownNotices=preload("res://scripts/town_notice_board.gd")
 const ShorePlacement = preload("res://scripts/coastal_placement.gd")
 const Geography = preload("res://scripts/world_geography.gd")
@@ -1814,8 +1816,10 @@ func update_hero_markers() -> void:
 			hero_markers[key]=node
 		var icon: Node3D=hero_markers[key]
 		var label:=icon.find_child("HeroCaption",false,false) as Label3D
+		var task:=hero_task_text(hero)
 		if label!=null:
-			label.text="%s · %d" % [str(hero.name),int(hero.get("level",1))]
+			label.text="%s · %d" % [str(hero.name),int(hero.get("level",1))]+(("\n"+task) if not task.is_empty() else "")
+		update_hero_trail(icon,hero,p)
 		p+=Vector3(1.4,0,1.4)
 		p.y=world_marker_height(p)
 		icon.position=p
@@ -1826,6 +1830,52 @@ func update_hero_markers() -> void:
 		if not visible_heroes.has(key):
 			if is_instance_valid(hero_markers[key]):hero_markers[key].queue_free()
 			hero_markers.erase(key)
+
+## A short caption for what a hero is doing on a private chase.
+func hero_task_text(hero: Dictionary) -> String:
+	match str(hero.get("phase","")):
+		"recover":
+			var item:=CartThefts.incident(game,int(hero.get("recoverId",-1)))
+			match str(item.get("status","")):
+				"fleeing":return tr("chasing a thief")
+				"hidden":
+					var lair:=CartThefts.site_for(game,int(item.get("site",-1)))
+					return tr("waiting for the goblins to sleep") if not lair.is_empty() and CartThefts.tile(lair)==Vector2i(int(hero.c),int(hero.r)) else tr("tracking a thief")
+				"carried":return tr("returning stolen goods")
+		"assist":return tr("coming to help")
+	if HeroLife.hungry(hero):return tr("looking for food")
+	return ""
+
+## A dotted line from a hero to where a private chase leads.
+func update_hero_trail(icon: Node3D,hero: Dictionary,from: Vector3) -> void:
+	var trail:=icon.get_node_or_null("TaskTrail") as MeshInstance3D
+	var goal: Dictionary={}
+	if str(hero.get("phase",""))=="recover":
+		goal=CartThefts.target(game,CartThefts.incident(game,int(hero.get("recoverId",-1))))
+	elif str(hero.get("phase",""))=="assist":
+		var item:=CartThefts.incident(game,int(hero.get("assistIdV1",-1)))
+		if not item.is_empty():goal=CartThefts.target(game,item)
+	if goal.is_empty():
+		if trail!=null:trail.visible=false
+		return
+	if trail==null:
+		trail=MeshInstance3D.new();trail.name="TaskTrail";trail.top_level=true
+		var paint:=StandardMaterial3D.new();paint.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;paint.albedo_color=Color("f7db97")
+		trail.material_override=paint;trail.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		icon.add_child(trail)
+	trail.visible=true
+	var to:=cell_position(Vector2i(int(goal.c),int(goal.r)))+Vector3(1.4,0,1.4)
+	var mesh:=ImmediateMesh.new()
+	mesh.surface_begin(Mesh.PRIMITIVE_LINES)
+	var dashes:=maxi(2,int(from.distance_to(to)/1.2))
+	for i in dashes:
+		if i%2==1:continue
+		for t in [float(i)/dashes,float(i+1)/dashes]:
+			var p:=from.lerp(to,t)
+			p.y=world_marker_height(p)+.25
+			mesh.surface_add_vertex(p)
+	mesh.surface_end()
+	trail.mesh=mesh
 
 func update_army_markers() -> void:
 	if army_root==null:return

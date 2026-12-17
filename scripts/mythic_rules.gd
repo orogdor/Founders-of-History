@@ -623,12 +623,18 @@ static func finish_raid(state: Dictionary,raid: Dictionary,site: Dictionary) -> 
 		return_cargo(state,raid);site.phase="idle";state.mythicWorld.raids.erase(raid);return
 	if raid.kind=="goblin" and Tribes.adapt(site,str(raid.get("craftSample",""))) and site.get("discovered",false):
 		event(state,site,"The goblins adapted a stolen technique: "+Tribes.CRAFT_NAMES[raid.craftSample]+".")
-	if raid.has("cartTarget"):CartThefts.hidden(state,raid)
+	if raid.has("theftId"):
+		CartThefts.hidden(state,raid)
+		if CartThefts.grown_public(state,site):
+			var near: Dictionary={}
+			for city: Dictionary in state.get("cities",[]):
+				if near.is_empty() or distance(city,site)<distance(near,site):near=city
+			if not near.is_empty():event(state,site,str(near.name)+": goblins have hoarded many stolen goods in their village nearby.",int(near.team))
 	for key: String in raid.cargo:site.loot[key]=float(site.loot.get(key,0))+float(raid.cargo[key])
 	site.phase="idle";state.mythicWorld.raids.erase(raid)
 
 static func return_cargo(state: Dictionary,raid: Dictionary) -> void:
-	if raid.has("cartTarget"):
+	if raid.has("cartTarget") or raid.has("theftId"):
 		CartThefts.give_back(state,raid);return
 	if raid.kind=="goblin" and raid.has("tribeTarget"):
 		var origin:=site_by_id(state,int(raid.tribeTarget))
@@ -691,6 +697,7 @@ static func resolve_raid(state: Dictionary,raid: Dictionary,site: Dictionary,now
 				if int(raid.get("buildingId",-1))>=0 and int(storage.get("id",-1))!=int(raid.buildingId):continue
 				storage_exists=true;break
 			if not storage_exists:return
+			if CartThefts.steal_private(state,raid,city,now):return
 			for key: String in ["gold","bread","wood","iron","bronze"]:
 				var amount:=minf(8.0,floorf(float(stock.get(key,0))*.08))
 				if amount>0:stock[key]-=amount;raid.cargo[key]=amount

@@ -9,6 +9,7 @@ extends RefCounted
 const Movement=preload("res://scripts/world_movement.gd")
 const VillageLife=preload("res://scripts/mythic_village_life.gd")
 const RPG=preload("res://scripts/hero_progression.gd")
+const HeroLife=preload("res://scripts/hero_life.gd")
 
 ## Tiles between the hideout and a road tile where a goblin will lie in wait.
 const AMBUSH_RANGE:=5.0
@@ -174,6 +175,47 @@ static func strike(state: Dictionary,raid: Dictionary,cargo: Dictionary,now: flo
 		"goods":{chosen:amount},"c":int(cargo.c),"r":int(cargo.r),"at":now,"status":"fleeing","hero":-1,
 		"expires":now+OPEN_SECONDS,"recovered":{},"returned":{}})
 
+## A goblin raiding a town store may instead take a family's own building
+## materials. That loss is the family's, so it stays a private matter: the
+## family may turn to a hero, and the town store is untouched. Returns true
+## when the goblin took private goods.
+static func steal_private(state: Dictionary,raid: Dictionary,city: Dictionary,now: float) -> bool:
+	if posmod(hash(str(raid.id)+":private"),2)!=0:return false
+	var accounts: Dictionary=city.get("familyAccounts",{})
+	var families: Array=accounts.keys()
+	families.sort()
+	for family in families:
+		var held: Dictionary=accounts[family].get("privateMaterials",{})
+		var keys: Array=held.keys()
+		keys.sort()
+		for key: String in keys:
+			if float(held[key])<2.0:continue
+			var amount:=minf(THEFT_UNITS,floorf(float(held[key])*THEFT_SHARE))
+			if amount<1.0:amount=1.0
+			held[key]=float(held[key])-amount
+			raid.cargo[key]=float(raid.cargo.get(key,0.0))+amount
+			var sys:=data(state)
+			var id:=int(sys.next);sys.next=id+1
+			raid.theftId=id
+			sys.incidents.append({"id":id,"raid":str(raid.id),"site":int(raid.site),"cart":"","owner":{"city":int(city.id),"team":int(city.team),"family":str(family)},
+				"goods":{key:amount},"c":int(city.c),"r":int(city.r),"at":now,"status":"fleeing","hero":-1,
+				"expires":now+OPEN_SECONDS,"recovered":{},"returned":{},"private":"family store"})
+			return true
+	return false
+
+## A hideout that has hoarded much stolen family and merchant goods is no
+## longer a private matter: the nearest town hears of it as an ordinary threat.
+const PUBLIC_HOARD:=24.0
+static func grown_public(state: Dictionary,site: Dictionary) -> bool:
+	if site.get("publicThreatV1",false):return false
+	var hoard:=0.0
+	for item: Dictionary in incidents(state):
+		if int(item.site)!=int(site.id) or item.status not in ["hidden","lost"]:continue
+		for amount in item.goods.values():hoard+=float(amount)
+	if hoard<PUBLIC_HOARD:return false
+	site.publicThreatV1=true
+	return true
+
 ## The thief reached its hideout with the load.
 static func hidden(state: Dictionary,raid: Dictionary) -> void:
 	var item:=incident(state,int(raid.get("theftId",-1)))
@@ -258,11 +300,11 @@ static func offer(state: Dictionary,hero: Dictionary,pathfinder: Callable) -> Di
 	var best_length:=INF
 	for item: Dictionary in incidents(state):
 		if item.status not in ["fleeing","hidden"] or int(item.hero)>=0:continue
-		if steps(hero,item)>ASK_RANGE:continue
+		if steps(hero,item)>HeroLife.ask_range(hero,ASK_RANGE):continue
 		var goal:=target(state,item)
 		if goal.is_empty():continue
 		var path: Variant=[] if tile(hero)==tile(goal) else pathfinder.call(hero,goal,int(item.owner.get("team",0)))
-		if not path is Array or path.size()>HERO_ROUTE:continue
+		if not path is Array or path.size()>HeroLife.route_limit(hero,HERO_ROUTE):continue
 		var length:=float(path.size())+float(int(item.id)%7)*.01
 		if length<best_length:
 			best_length=length
@@ -286,7 +328,14 @@ static func awake(state: Dictionary,site: Dictionary) -> int:
 	return count
 
 static func sneak_limit(hero: Dictionary) -> int:
-	return 1+int(RPG.stats(hero).level)/3
+	return HeroLife.sneak_limit(hero)
+
+## Heroes standing at this hideout to help with this theft.
+static func helpers(state: Dictionary,item: Dictionary,site: Dictionary) -> Array:
+	var found: Array=[]
+	for other: Dictionary in state.get("roamingHeroesV1",{}).get("heroes",[]):
+		if str(other.get("phase",""))=="assist" and int(other.get("assistIdV1",-1))==int(item.id) and tile(other)==tile(site):found.append(other)
+	return found
 
 ## The hero is on the thief's or the hideout's tile. Returns a short English
 ## story line when something happened, or "" while the hero waits.
@@ -297,12 +346,26 @@ static func act(state: Dictionary,item: Dictionary,hero: Dictionary,now: float) 
 			item.recovered=raid.cargo.duplicate()
 			raid.cargo={}
 			item.status="carried"
+			HeroLife.deed(hero)
 			return TranslationServer.translate("%s caught the goblin thief on the road and took back the stolen load.") % str(hero.name)
 		return ""
 	if item.status!="hidden":return ""
 	var site:=site_for(state,int(item.site))
 	if site.is_empty() or tile(site)!=tile(hero):return ""
-	if awake(state,site)>sneak_limit(hero):return ""
+	if not item.has("waitingSince"):item.waitingSince=now
+	var partners:=helpers(state,item,site)
+	var limit:=sneak_limit(hero)
+	for partner: Dictionary in partners:limit+=sneak_limit(partner)
+	var waking:=awake(state,site)
+	if waking>limit:
+		# A bold hero alone may try one waking goblin too many after a while.
+		var risky:=HeroLife.temper(hero)=="bold" and partners.is_empty() and waking==limit+1 and now-float(item.waitingSince)>=60.0
+		if not risky:return ""
+		if posmod(hash(str(item.id)+":"+str(hero.id)),3)==0:
+			HeroLife.wound(state,hero)
+			item.hero=-1;item.erase("heroName");item.erase("waitingSince")
+			hero.erase("recoverId");hero.phase="roam"
+			return TranslationServer.translate("%s was caught sneaking into the goblin hideout and fled wounded.") % str(hero.name)
 	var loot: Dictionary=site.get("loot",{})
 	var found: Dictionary={}
 	for key: String in item.goods:
@@ -311,12 +374,37 @@ static func act(state: Dictionary,item: Dictionary,hero: Dictionary,now: float) 
 		loot[key]=float(loot[key])-amount
 		if float(loot[key])<=0.0000001:loot.erase(key)
 		found[key]=amount
+	HeroLife.deed(hero)
+	var names:=str(hero.name)
+	for partner: Dictionary in partners:
+		HeroLife.deed(partner)
+		RPG.reward(partner,"cart_theft_help:"+str(int(item.id)),"quest",1)
+		partner.erase("assistIdV1");partner.phase="roam";partner.ready=now+12.0
+		names=TranslationServer.translate("%s and %s") % [names,str(partner.name)]
 	if found.is_empty():
 		item.status="lost"
-		return TranslationServer.translate("%s slipped into the goblin hideout, but the stolen goods were already gone.") % str(hero.name)
+		return TranslationServer.translate("%s slipped into the goblin hideout, but the stolen goods were already gone.") % names
 	item.recovered=found
 	item.status="carried"
-	return TranslationServer.translate("%s slipped into the goblin hideout while the goblins slept and carried the goods out.") % str(hero.name)
+	return TranslationServer.translate("%s slipped into the goblin hideout while the goblins slept and carried the goods out.") % names
+
+## A hero waiting at a hideout asks a free hero nearby to come and help.
+static func call_partner(state: Dictionary,item: Dictionary,hero: Dictionary,now: float,pathfinder: Callable) -> Dictionary:
+	if item.get("partnerAskedV1",false) or not item.has("waitingSince") or now-float(item.waitingSince)<30.0:return {}
+	item.partnerAskedV1=true
+	var site:=site_for(state,int(item.site))
+	if site.is_empty():return {}
+	var best: Dictionary={}
+	var best_path: Array=[]
+	for other: Dictionary in state.get("roamingHeroesV1",{}).get("heroes",[]):
+		if int(other.id)==int(hero.id) or str(other.get("phase",""))!="roam" or HeroLife.wounded(state,other) or HeroLife.hungry(other):continue
+		if steps(other,site)>HeroLife.ask_range(other,ASK_RANGE):continue
+		var path: Variant=[] if tile(other)==tile(site) else pathfinder.call(other,site,int(item.owner.get("team",0)))
+		if not path is Array or path.size()>HeroLife.route_limit(other,HERO_ROUTE):continue
+		if best.is_empty() or path.size()<best_path.size():best=other;best_path=path
+	if best.is_empty():return {}
+	best.phase="assist";best.assistIdV1=int(item.id)
+	return {"hero":best,"path":best_path.duplicate(true)}
 
 ## The hero reached the cart or the owner's town with the recovered goods.
 static func hand_over(state: Dictionary,item: Dictionary,hero: Dictionary) -> String:
@@ -329,6 +417,7 @@ static func hand_over(state: Dictionary,item: Dictionary,hero: Dictionary) -> St
 		return TranslationServer.translate("%s could not find the owner of the recovered goods.") % str(hero.name)
 	item.returned=item.recovered.duplicate()
 	item.status="returned";item.by="hero"
+	HeroLife.deed(hero)
 	var units:=0.0
 	for amount in item.returned.values():units+=float(amount)
 	return TranslationServer.translate("%s returned %d stolen goods to the %s.") % [str(hero.name),roundi(units),TranslationServer.translate("merchant" if where=="cart" else "family" if where=="family" else "buyer")]
@@ -346,6 +435,7 @@ static func give_up(state: Dictionary,item: Dictionary,hero: Dictionary,reason: 
 static func remember(state: Dictionary,item: Dictionary,text: String,now: float) -> void:
 	if text.is_empty():return
 	item.story=text
+	if item.status=="returned":HeroLife.tale(state,int(item.owner.get("city",-1)),text,now)
 	if not state.get("heroQuestsV1") is Dictionary:return
 	var stories: Array=state.heroQuestsV1.get("stories",[])
 	stories.push_front({"key":"cart_theft","city":int(item.owner.get("city",-1)),"text":text,"time":now})

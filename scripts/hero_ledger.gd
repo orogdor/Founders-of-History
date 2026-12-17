@@ -6,6 +6,7 @@ const Wardrobe=preload("res://scripts/hero_wardrobe.gd")
 const RPG=preload("res://scripts/hero_progression.gd")
 const Workshop=preload("res://scripts/equipment_workshop.gd")
 const Ui=preload("res://scripts/ui_theme.gd")
+const HeroLife=preload("res://scripts/hero_life.gd")
 
 var host: Node
 var city: Dictionary
@@ -90,9 +91,20 @@ func render() -> void:
 			status=tr("Accompanying army %d") % (int(h.party)+1)
 		elif str(h.get("phase",""))=="commission":
 			status="On a resident's errand"
+		elif str(h.get("phase",""))=="recover":
+			status=tr("Recovering stolen goods for a merchant or family")
+		elif str(h.get("phase",""))=="assist":
+			status=tr("Helping another hero at a goblin hideout")
 		elif not away:
 			status=tr("At this town")
 		label(box,status)
+		var tempers: Dictionary={"bold":"Bold","careful":"Careful","greedy":"Greedy","honourable":"Honourable"}
+		label(box,tr("Temperament: %s · Renown %d · Wounds %d") % [tr(str(tempers.get(HeroLife.temper(h),""))),HeroLife.renown(h),int(h.get("woundsV1",0))])
+		var needs: Array=[]
+		if HeroLife.hungry(h):needs.append(tr("hungry"))
+		if HeroLife.worn(h):needs.append(tr("gear needs mending"))
+		label(box,tr("Food %.1f loaves · Purse %d gold%s") % [float(h.get("foodV1",HeroLife.START_FOOD)),int(h.get("questGold",0)),(" · "+", ".join(needs)) if not needs.is_empty() else ""])
+		if h.has("mentorV1"):label(box,tr("Took up the road after %s settled down.") % str(h.mentorV1))
 		if h.has("carapaceArmourV1"):label(box,"Giant crayfish shell armour · +1 defence")
 		var choices:=HFlowContainer.new()
 		box.add_child(choices)

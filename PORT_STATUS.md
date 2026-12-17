@@ -516,3 +516,13 @@ Maja hind (sinu otsusel minu koostatud):
 - Pere hindab üüritud maja uue ehituse maksumuse järgi ajastu materjalide perekaubanduse hinnaga. Väärtust vähendab kahjustus (kuni 40%-ni) ja müüri sees on maja veerandi võrra väärtuslikum. Kuna omamine lõpetab üüri, maksab pere kuni kolmandiku üle väärtuse ja jätab toiduks 3 kulda alles. Liiga kõrget hinda pere ei võta. Hooneinfo näitab väärtust, suurimat hinda ja pakkumise seisu („liiga kõrge“ või „kogub raha“). Eraomanike laienduste ning üüri ja maksude reeglid jäid samaks.
 
 Disainidokumenti ei muudetud. Orkide kaubanduse ja looduse hoidmise kaudu suhete parandamine on endiselt lahtine.
+
+## 17. detsember (hilisõhtu): kangelaste elu
+
+- **Nähtavus:** maailmakaardil on varas suurem ja nimega („Goblin thief“ / „… with stolen goods“). Eraretkel kangelase nimesildi all on tegevus (jälitab, ootab goblinite und, toob kaupa tagasi, tuleb appi, otsib toitu) ja punktiirjoon näitab sihti. Linna kultuuripaneelis on „Tavern tales“: päriselt toimunud teod ja kuni 8 ruudu kauguselt kuuldud rändurijutud (6 viimast).
+- **Ahel laieneb peredele:** goblini laorüüse ajal võib iga teine röövel võtta hoopis pere enda ehitusmaterjali. See jääb pere eraasjaks, kangelane toob kauba perele tagasi. Kui peidikusse koguneb vähemalt 24 ühikut varastatud era- ja kaubakaupa, saab lähim linn tavalise ohuteate (üks kord).
+- **Iseloom** (püsiv, nimest): julge (üks ärkvel goblin rohkem, 4 ruutu pikem tee, võib pärast minutist ootamist riskida ja saada haavata), ettevaatlik (2 ruutu lühem tee), ahne (eelistab tasustatud tööd), auväärne (abipalved jõuavad 2 ruutu kaugemalt). Kuulsus kasvab tegudega ja pikendab abipalve ulatust kuni 4 ruutu.
+- **Toit, varustus, haavad:** üks leib kestab 600 s teekonda. Näljane kangelane tööd ei võta, vaid läheb lähimasse linna, ostab leiba oma tasust (kuld läheb linnale) või saab sõbralinnalt tasuta. 300 s pärast leiab ta midagi maalt. Kolm rasket tegu kulutab varustuse: siis on üks ärkvel goblin vähem lubatud, kuni linn selle 3 kulla ja ajastu metalli eest parandab. Haavatud kangelase ravi linnas poolitab puhkeaja (sõbralinnas tasuta, mujal 2 kulda).
+- **Karjäär:** 14 400 s pärast asub kangelane elama sõbralikemasse linna. Tema asemel alustab uus nime ja id-ga kangelane, kellele linn kannab üle mentori usalduse. Pensionärid jäävad nimekirja.
+- **Koostöö:** kui peidikus on ühe kangelase jaoks liiga palju ärkvel goblineid, kutsub ta 30 s pärast lähedal oleva vaba kangelase appi. Koos nende piirid liituvad, mõlemad saavad kuulsust ja appitulija ka kogemust.
+- Testid `hero_life.gd` (24 kontrolli) ja `cart_theft_chain.gd`. Disainidokumenti ei muudetud; eratasude majandus ja ohtude tekkesagedus on endiselt lahtised.

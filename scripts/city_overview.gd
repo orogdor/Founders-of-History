@@ -55,6 +55,7 @@ var culture_fair:=Button.new()
 var culture_perform:=Button.new()
 var culture_story:=OptionButton.new()
 var culture_priority:=CheckButton.new()
+var culture_tales:=Label.new()
 var culture_story_stamp:=""
 var culture_panel_city:=-1
 var culture_result:=""
@@ -191,6 +192,7 @@ func build_culture_panel(body:VBoxContainer)->void:
   if not order.is_empty():order.priority=enabled
   refresh())
  body.add_child(culture_priority)
+ culture_tales.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;body.add_child(culture_tales)
 
 func culture_city()->Dictionary:
  if not host.city_created or host.active_city_index<0 or host.active_city_index>=host.game.cities.size():return {}
@@ -266,6 +268,11 @@ func refresh_culture(city:Dictionary,buildings:Array)->void:
   culture_order.text=tr("Last fair order: %d outfits, paid %.0f gold.")%[int(c.lastTrade.units),float(c.lastTrade.gold)]
  if not culture_result.is_empty():culture_order.text+=("\n" if not culture_order.text.is_empty() else "")+culture_result
  culture_order.visible=not culture_order.text.is_empty()
+ # Tavern talk: deeds that really happened here or that travellers brought.
+ var tales:=PackedStringArray()
+ for tale:Dictionary in city.get("talesV1",[]):tales.append("• "+str(tale.get("text","")))
+ culture_tales.text=(tr("Tavern tales")+"\n"+"\n".join(tales)) if not tales.is_empty() else ""
+ culture_tales.visible=not tales.is_empty()
 
 func set_housing_permission(enabled:bool,field:String)->void:
  if not host.city_created or host.active_city_index<0:return
