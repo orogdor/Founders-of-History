@@ -105,6 +105,10 @@ func render() -> void:
 		if HeroLife.worn(h):needs.append(tr("gear needs mending"))
 		label(box,tr("Food %.1f loaves · Purse %d gold%s") % [float(h.get("foodV1",HeroLife.START_FOOD)),int(h.get("questGold",0)),(" · "+", ".join(needs)) if not needs.is_empty() else ""])
 		if h.has("mentorV1"):label(box,tr("Took up the road after %s settled down.") % str(h.mentorV1))
+		var fine:PackedStringArray=[]
+		for item:String in HeroLife.Fine.HERO_GEAR:
+			if HeroLife.owns(h,item):fine.append(tr(str(HeroLife.Fine.NAMES[item])))
+		if not fine.is_empty():label(box,tr("Master-made gear: %s") % ", ".join(fine))
 		if h.has("carapaceArmourV1"):label(box,"Giant crayfish shell armour · +1 defence")
 		var choices:=HFlowContainer.new()
 		box.add_child(choices)

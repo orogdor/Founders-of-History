@@ -95,6 +95,10 @@ static func stats(hero: Dictionary) -> Dictionary:
 		body_def+=1
 	var shield_def:=int(gear.shield) if kind in Issue.SHIELD_UNITS else 0
 	var defense_gear:=head_def+body_def+shield_def
+	# Master-made pieces bought from a town's smith or armourer.
+	var fine:=_map(hero.get("fineGearV1"))
+	if fine.get("fine_weapon",false):attack_gear+=2
+	if fine.get("fine_armour",false):defense_gear+=2
 	var attack:=10+(rank-1)+attack_gear
 	var defense:=4+(rank-1)+defense_gear
 	# HP is for one individual, not a copy of the complete squad's HP pool.

@@ -526,3 +526,13 @@ Disainidokumenti ei muudetud. Orkide kaubanduse ja looduse hoidmise kaudu suhete
 - **Karjäär:** 14 400 s pärast asub kangelane elama sõbralikemasse linna. Tema asemel alustab uus nime ja id-ga kangelane, kellele linn kannab üle mentori usalduse. Pensionärid jäävad nimekirja.
 - **Koostöö:** kui peidikus on ühe kangelase jaoks liiga palju ärkvel goblineid, kutsub ta 30 s pärast lähedal oleva vaba kangelase appi. Koos nende piirid liituvad, mõlemad saavad kuulsust ja appitulija ka kogemust.
 - Testid `hero_life.gd` (24 kontrolli) ja `cart_theft_chain.gd`. Disainidokumenti ei muudetud; eratasude majandus ja ohtude tekkesagedus on endiselt lahtised.
+
+## 17. detsember (öö): meistrikaup ja kangelaste varustus
+- Uus moodul `scripts/fine_goods.gd`: töökojad teevad kord minutis tavakaubast kallimat meistrikaupa, alati jääb laosse 4 ühikut sisendit tavatööks. Retsept sõltub ajastust. Iga rida saab kaubapaneeli töötlusloendis välja lülitada (`pausedLines`).
+  - **Meistrirelv** (Masterwork weapon): pronksiajal 3 pronksi valukojas/sepal, rauaajast 2 relva sepal/soomustöökojas. Kuni 3 tk. Kangelane maksab 16 kulda, +2 rünnak.
+  - **Meistrisoomus** (Masterwork armour): pronksiajal 3 pargitud nahka + 1 pronks, rauaajast 3 rauda + 1 pargitud nahk. Kuni 3 tk. 22 kulda, +2 kaitse.
+  - **Peen rännumantel** (Fine travelling cloak): rätsep, 2 villast kangast. 8 kulda, tee 2 ruutu pikem ja haava puhkus veerandi võrra lühem.
+  - Majapidamise luksus, turul `EXTRAS` hulgas (kuni 12 tk): **maalitud keraamika** (pottsepp, 2 keraamikat, pronksiaeg), **tikitud rõivad** (rätsep, 2 linast kangast või rauaajast linane + villane), **vürtsivein** (kõrts/taberna, 2 veini + 1 vürts, keskaeg).
+- Kangelane ostab puuduva tüki oma teenitud kullast (kuld läheb linnale), ainult ühe igat liiki. Kui lähimas linnas on tal puuduvat tükki ja raha jagub, läheb ta sinna ostma. Ost on kõrtsijutt, pealdis „going to buy master-made gear“, kangelaste nimekirjas „Master-made gear“.
+- Ikoonid `market_art.gd`, väärtused `world_merchants.UNIT_VALUE`, nimed `economy.json`/`city_needs.json`, eesti tõlked `trade.et.po`. Test `fine_goods.gd` (78 kontrolli) on CI-s.
+- Hinnad, retseptid ja mahud on katseväärtused (disainidokumendi järgi on töötlusread kandidaadid). Ostmine ei muuda lojaalsust, sest tegemist on müügiga, mitte abiga. Eratasude majandus jääb lahtiseks.

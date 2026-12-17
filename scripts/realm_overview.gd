@@ -7,7 +7,7 @@ const Access=preload("res://scripts/market_access.gd")
 const Trends=preload("res://scripts/stock_trends.gd")
 const NAMES:={"food":"Food","materials":"Building materials","luxury":"Luxuries","science":"Learning"}
 const MATERIALS:=["wood","stone","plank","clay","cutstone","ore","copper","tin","bronze","iron","steel"]
-const EXTRA_LUXURIES:=["jewelry","gems","amber","spices","silk","silkcloth","perfume","pottery"]
+const EXTRA_LUXURIES:=["jewelry","gems","amber","spices","silk","silkcloth","perfume","pottery","painted_pottery","fine_garments","spiced_wine"]
 
 static func goods(category:String)->Array:
 	match category:

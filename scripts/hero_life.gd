@@ -5,6 +5,7 @@ extends RefCounted
 ## roster. Prices come from the family market so heroes are ordinary customers.
 const RPG=preload("res://scripts/hero_progression.gd")
 const Budget=preload("res://scripts/house_family_budget.gd")
+const Fine=preload("res://scripts/fine_goods.gd")
 
 ## Temperaments and what they change:
 ## bold - slips past one more waking goblin and walks farther for a job,
@@ -53,10 +54,14 @@ static func ask_range(hero: Dictionary,base: int) -> int:
 
 ## Longest route this hero walks for a job.
 static func route_limit(hero: Dictionary,base: int) -> int:
+	var extra:=2 if owns(hero,"travel_cloak") else 0
 	match temper(hero):
-		"bold":return base+4
-		"careful":return maxi(4,base-2)
-	return base
+		"bold":return base+4+extra
+		"careful":return maxi(4,base-2)+extra
+	return base+extra
+
+static func owns(hero: Dictionary,item: String) -> bool:
+	return bool(hero.get("fineGearV1",{}).get(item,false))
 
 ## Waking goblins a hero can slip past.
 static func sneak_limit(hero: Dictionary) -> int:
@@ -70,7 +75,8 @@ static func wounded(state: Dictionary,hero: Dictionary) -> bool:
 
 static func wound(state: Dictionary,hero: Dictionary) -> void:
 	var now:=float(state.get("time",0.0))
-	hero.recoverUntil=now+WOUND_SECONDS
+	# A good cloak keeps a wounded hero warm and dry: rest is a quarter shorter.
+	hero.recoverUntil=now+WOUND_SECONDS*(.75 if owns(hero,"travel_cloak") else 1.0)
 	hero.ready=float(hero.recoverUntil)
 	hero.woundsV1=int(hero.get("woundsV1",0))+1
 
@@ -132,6 +138,16 @@ static func visit(state: Dictionary,hero: Dictionary,now: float) -> Array:
 			store[material]=float(store[material])-1.0;store.gold=float(store.get("gold",0.0))+REPAIR_GOLD
 			gold-=REPAIR_GOLD;hero.wearV1=0
 			lines.append(TranslationServer.translate("%s had worn gear mended in %s.") % [str(hero.name),str(city.name)])
+	# Master-made gear: the hero buys what he lacks once his purse allows,
+	# weapon first, then armour, then a travelling cloak.
+	for item: String in Fine.HERO_GEAR:
+		var price:=int(Fine.HERO_PRICE[item])
+		if owns(hero,item) or float(store.get(item,0.0))<1.0 or gold<price+(2 if hungry(hero) else 0):continue
+		store[item]=float(store[item])-1.0;store.gold=float(store.get("gold",0.0))+price;gold-=price
+		var gear: Dictionary=hero.get("fineGearV1",{})
+		gear[item]=true;hero.fineGearV1=gear
+		lines.append(TranslationServer.translate("%s bought: %s, %d gold, in %s.") % [str(hero.name),TranslationServer.translate(str(Fine.NAMES[item])),price,str(city.name)])
+		tale(state,int(city.id),lines[-1],now)
 	if wounded(state,hero) and not hero.get("caredV1",false) and (friend(hero,city) or gold>=CARE_GOLD):
 		if not friend(hero,city):
 			gold-=CARE_GOLD;store.gold=float(store.get("gold",0.0))+CARE_GOLD
@@ -144,7 +160,16 @@ static func visit(state: Dictionary,hero: Dictionary,now: float) -> Array:
 
 ## The nearest town a hungry, worn or wounded hero should head for.
 static func needs_town(state: Dictionary,hero: Dictionary) -> bool:
-	return hungry(hero) or (worn(hero) and int(hero.get("questGold",0))>=REPAIR_GOLD)
+	return hungry(hero) or (worn(hero) and int(hero.get("questGold",0))>=REPAIR_GOLD) or wants_gear(state,hero)
+
+## True when the nearest town has master-made gear this hero lacks and can pay for.
+static func wants_gear(state: Dictionary,hero: Dictionary) -> bool:
+	var gold:=int(hero.get("questGold",0))
+	if gold<int(Fine.HERO_PRICE.travel_cloak):return false
+	var store:=stock(nearest_town(state,hero))
+	for item: String in Fine.HERO_GEAR:
+		if not owns(hero,item) and float(store.get(item,0.0))>=1.0 and gold>=int(Fine.HERO_PRICE[item]):return true
+	return false
 
 static func nearest_town(state: Dictionary,hero: Dictionary) -> Dictionary:
 	var best: Dictionary={}

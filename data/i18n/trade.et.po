@@ -386,3 +386,39 @@ msgstr "Avatud kaubatee puudub · %s"
 
 msgid "Check road access or link the towns with docks. A road leg can span up to %d tiles between stops."
 msgstr "Kontrolli maismaateed või ühenda linnad sadamasildade kaudu. Maismaal võib peatuste vahel olla kuni %d ruutu."
+
+msgid "Masterwork weapon"
+msgstr "Meistrirelv"
+
+msgid "Masterwork armour"
+msgstr "Meistrisoomus"
+
+msgid "Fine travelling cloak"
+msgstr "Peen rännumantel"
+
+msgid "Painted pottery"
+msgstr "Maalitud keraamika"
+
+msgid "Embroidered garments"
+msgstr "Tikitud rõivad"
+
+msgid "Spiced wine"
+msgstr "Vürtsivein"
+
+msgid "Master work: skilled workshops turn spare stock into fine goods. Heroes buy the gear; families buy the rest."
+msgstr "Meistritöö: oskuslikud töökojad teevad varuülejäägist peenkaupa. Kangelased ostavad varustuse, pered ülejäänu."
+
+msgid "%.1f in store"
+msgstr "laos %.1f"
+
+msgid "heroes pay %d gold"
+msgstr "kangelane maksab %d kulda"
+
+msgid "%s bought: %s, %d gold, in %s."
+msgstr "%s ostis: %s, %d kulda, asulas %s."
+
+msgid "Master-made gear: %s"
+msgstr "Meistrivarustus: %s"
+
+msgid "going to buy master-made gear"
+msgstr "läheb meistrivarustust ostma"

@@ -399,6 +399,46 @@ func show_routes()->void:
 		var other:=partner_name(int(row.partner))
 		note("%s → %s   ·   %s ×%.1f"%[other if row.incoming else city.name,city.name if row.incoming else other,caption(row.key),row.amount])
 
+func show_fine_lines()->void:
+	var Fine:=Access.Fine
+	var products:Array=Fine.RECIPES.keys()
+	products.sort()
+	var shown:=false
+	for product:String in products:
+		var recipe:Dictionary=Fine.recipe(product,age)
+		if recipe.is_empty():continue
+		if not shown:
+			note(tr("Master work: skilled workshops turn spare stock into fine goods. Heroes buy the gear; families buy the rest."))
+			shown=true
+		var row:=HBoxContainer.new()
+		body.add_child(row)
+		var picture:=TextureRect.new()
+		picture.texture=Goods.texture(product)
+		picture.custom_minimum_size=Vector2(36,36)
+		picture.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		row.add_child(picture)
+		var labels:PackedStringArray=[]
+		for building:String in recipe.works:
+			if W.Economy.DATA.data.buildings.has(building):labels.append(tr(str(W.Economy.DATA.data.buildings[building].name)))
+		var active:=W.buildings(city).any(func(b):return b.type in recipe.works and Access.open(b))
+		var parts:PackedStringArray=[]
+		for good:String in recipe.inputs:parts.append("%d %s"%[int(recipe.inputs[good]),caption(good)])
+		var label:=Label.new()
+		label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		label.text="%s → %s · %s"%[" + ".join(parts),caption(product)," / ".join(labels)]
+		label.text+=" · "+tr("%.1f in store")%float(W.city_stock(city).get(product,0))
+		if product in Fine.HERO_GEAR:label.text+=" · "+tr("heroes pay %d gold")%int(Fine.HERO_PRICE[product])
+		if not active:label.modulate=Color("aaa89e")
+		row.add_child(label)
+		var toggle:=CheckButton.new()
+		toggle.button_pressed=not city.get("pausedLines",{}).get(product,false)
+		toggle.disabled=int(city.team)!=0
+		toggle.toggled.connect(func(on):
+			if not city.has("pausedLines"):city.pausedLines={}
+			city.pausedLines[product]=not on)
+		row.add_child(toggle)
+
 func show_lines()->void:
 	note(tr("Processing spends raw stock. Leave a line off to keep its ingredients for families or trade."))
 	for product:String in Access.LINES:
@@ -430,6 +470,7 @@ func show_lines()->void:
 			if not city.has("pausedLines"):city.pausedLines={}
 			city.pausedLines[product]=not on)
 		row.add_child(toggle)
+	show_fine_lines()
 
 	if age>=1 and int(city.team)==0:
 		var craft:=CheckButton.new()

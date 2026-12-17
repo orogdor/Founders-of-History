@@ -1844,6 +1844,7 @@ func hero_task_text(hero: Dictionary) -> String:
 				"carried":return tr("returning stolen goods")
 		"assist":return tr("coming to help")
 	if HeroLife.hungry(hero):return tr("looking for food")
+	if not hero.get("path",[]).is_empty() and HeroLife.wants_gear(game,hero):return tr("going to buy master-made gear")
 	return ""
 
 ## A dotted line from a hero to where a private chase leads.

@@ -4,8 +4,8 @@ extends RefCounted
 # corresponding good first appears, then reuse the texture in all menus.
 const Art=preload("res://scripts/ui_action_art.gd")
 static var cache:Dictionary={}
-const JARS:={"wine":"9b2c57","mead":"c17826","milk":"e8ddbd","honey":"f5ad27","olive_oil":"9aaf36","cacao_drink":"814727","tea":"478859","coffee":"824528"}
-const CLOTH:={"cloth":"d9ceaa","wool_cloth":"ac674a","cotton_cloth":"e5eded","silkcloth":"b63f65","wool":"ecc99f","cotton":"e8e1d6"}
+const JARS:={"spiced_wine":"7a1838","wine":"9b2c57","mead":"c17826","milk":"e8ddbd","honey":"f5ad27","olive_oil":"9aaf36","cacao_drink":"814727","tea":"478859","coffee":"824528"}
+const CLOTH:={"fine_garments":"3f5fa8","cloth":"d9ceaa","wool_cloth":"ac674a","cotton_cloth":"e5eded","silkcloth":"b63f65","wool":"ecc99f","cotton":"e8e1d6"}
 const FRUIT:={"berries":"bc3853","grapes":"9458be","olives":"97ab39","dates":"ad5427","fruit":"de4a38","nuts":"c88645","pepper":"675454","vegetables":"d7882b","cocoa":"935331"}
 const SPICE:={"sugar":"fff2dc","flour":"eacf9e","ginger":"e9ac5b","cloves":"7c342d","cinnamon":"bf582b","spices":"d25425","cane":"95b444"}
 
@@ -43,6 +43,10 @@ static func drawing(key:String)->String:
 	if SPICE.has(key):
 		return '<path fill="#b48153" d="M18 15Q30 8 46 15L39 23Q59 40 43 51H21Q4 40 25 23Z"/><path fill="#%s" d="M14 37Q32 15 50 37L43 50Q32 55 21 50Z"/><path d="M21 22L43 22 M22 39L28 36 M32 43L40 40" fill="none" stroke="#ffdc8c" stroke-width="3"/>'%SPICE[key]
 	match key:
+		"fine_weapon":return '<path fill="#c9d3dc" d="M44 8L52 12L30 38L25 33Z"/><path stroke="#fff6d0" d="M46 12L29 32" fill="none"/><path fill="#e2a83c" d="M18 34L31 47L28 50L15 37Z"/><path fill="#6b3b22" d="M22 44L14 52L11 49L19 41Z"/><circle cx="12" cy="52" r="3" fill="#e2a83c"/>'
+		"fine_armour":return '<path fill="#9fb0bf" d="M18 14Q32 20 46 14L52 22L47 30V50Q32 56 17 50V30L12 22Z"/><path fill="#e2a83c" d="M28 18H36V50H28Z"/><path d="M20 30Q32 35 44 30 M20 40Q32 45 44 40" fill="none" stroke="#5d6c79"/>'
+		"travel_cloak":return '<path fill="#3f6b4a" d="M24 12H40L46 22L52 50Q32 56 12 50L18 22Z"/><path fill="#e2a83c" d="M28 15A4 4 0 1 0 36 15A4 4 0 1 0 28 15"/><path d="M24 24L20 48 M40 24L44 48 M32 22V52" fill="none" stroke="#2a4a33"/>'
+		"painted_pottery":return '<path fill="#c96a3a" d="M24 12H40V18Q54 26 46 44Q40 52 32 52Q24 52 18 44Q10 26 24 18Z"/><path d="M16 30Q32 36 48 30" fill="none" stroke="#f3e2b8" stroke-width="4"/><path d="M20 39Q24 35 28 39Q32 43 36 39Q40 35 44 39" fill="none" stroke="#284f8f" stroke-width="3"/>'
 		"bananas":return '<path fill="#eca429" d="M42 14Q41 38 11 32Q28 60 49 19Z"/><path fill="#f3d54b" d="M46 15Q43 48 13 40Q47 66 52 16Z"/><path stroke="#fff2a1" d="M32 46Q43 44 47 28" fill="none"/>'
 		"cheese":return '<path fill="#f6ce5e" d="M10 31L39 13Q51 17 54 28L53 44L10 50Z M10 31L54 28"/><circle fill="#bd7931" cx="28" cy="39" r="4"/><circle fill="#bd7931" cx="43" cy="35" r="3"/>'
 		"fish":return '<path fill="#83bbcb" d="M9 33Q26 10 43 29L54 19V45L43 37Q26 55 9 33Z"/><path d="M24 25Q29 33 24 41 M36 27L31 32L36 36" fill="none" stroke="#427282"/><circle cx="17" cy="32" r="2" fill="#241725"/>'

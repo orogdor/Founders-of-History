@@ -8,7 +8,8 @@ const WINDOW:=150.
 const EARLY_WORKS:={"mead":"trading_post","cheese":"pasture","wine":"trading_post"}
 const CATEGORIES:=["food","fabric","luxury"]
 const CEREALS:=["bread","grain","flour"]
-const EXTRAS:=["pottery","jewelry","perfume","electronics"]
+const Fine=preload("res://scripts/fine_goods.gd")
+const EXTRAS:=["pottery","jewelry","perfume","electronics","painted_pottery","fine_garments","spiced_wine"]
 const LINES:={
 	"wine":["grapes","market",2.], "mead":["honey","inn",2.],
 	"cheese":["milk","dairy",2.], "olive_oil":["olives","mill",2.],
@@ -131,3 +132,5 @@ static func produce(city:Dictionary,age:int,dt:float,buildings:Array,capacity:fl
 		if count<=0:continue
 		stock[material]-=count*float(line[2])
 		stock[product]=float(stock.get(product,0))+count
+	# Master-made gear and fine household goods from the same workshops.
+	Fine.produce(city,age,cycles,shops,stock)
