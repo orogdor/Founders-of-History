@@ -87,12 +87,20 @@ func nearest(p: Dictionary,max_radius := 9) -> Variant:
 	for radius in range(1,max_radius+1):
 		var best: Variant = null
 		var best_distance := INF
+		# Visit only the ring at this radius, in the same order as a full
+		# row-by-row scan, so ties resolve the same way.
 		for dz in range(-radius,radius+1):
-			for dx in range(-radius,radius+1):
-				if maxi(abs(dx),abs(dz)) != radius or not is_open(p.x+dx,p.z+dz):continue
+			var edge_row:=absi(dz)==radius
+			var dx:=-radius
+			while dx<=radius:
+				var x_step:=1 if edge_row else 2*radius
+				if not is_open(p.x+dx,p.z+dz):
+					dx+=x_step
+					continue
 				var candidate := point(index(p.x+dx,p.z+dz))
 				var d := sqrt(pow(float(candidate.x)-p.x,2)+pow(float(candidate.z)-p.z,2))
 				if d<best_distance:best=candidate;best_distance=d
+				dx+=x_step
 		if best != null:return best
 	return null
 
@@ -106,9 +114,12 @@ func nearest_reachable(from: Dictionary,target: Dictionary,max_radius:=80) -> Va
 	for radius in range(max_radius+1):
 		var best: Variant=null;var best_distance:=INF
 		for dz in range(-radius,radius+1):
-			for dx in range(-radius,radius+1):
-				if maxi(absi(dx),absi(dz))!=radius:continue
+			# Only the ring at this radius, in full-scan order.
+			var x_step:=1 if absi(dz)==radius or radius==0 else 2*radius
+			var dx:=-radius
+			while dx<=radius:
 				var n:=index(float(target.x)+dx,float(target.z)+dz)
+				dx+=x_step
 				if n<0 or mask[n]==0 or int(access_components[n])!=component:continue
 				var candidate:=point(n);var distance:=pow(float(candidate.x)-float(target.x),2)+pow(float(candidate.z)-float(target.z),2)
 				if distance<best_distance:best_distance=distance;best=candidate

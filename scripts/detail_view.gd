@@ -1763,6 +1763,9 @@ func place_visible_person(model: Node3D, at: Vector2, key: String, nav) -> void:
 		at = shown
 	model.position = Vector3(at.x,step_support(at.x,at.y,model.position.y),at.y)
 
+## Work kinds whose workers are drawn in the town view.
+const SHOWN_WORKER_KINDS:={"lumber":true,"quarry":true,"hunter":true,"well":true,"fisher":true,"berries":true,"farm":true,"saw":true,"mill":true,"bakery":true,"study":true,"forester":true,"mine":true,"coppermine":true,"tinmine":true,"claypit":true,"gem_mine":true,"oilwell":true,"pottery_kiln":true,"mason":true,"bronze_foundry":true,"cartwright":true,"coal":true,"smelter":true,"smith":true,"scriptorium":true,"library":true,"academy":true,"vegetable_garden":true,"orchard":true,"dairy":true,"spice_garden":true,"coffee_farm":true,"flax_farm":true,"silk_farm":true,"dye_garden":true,"cocoa_farm":true,"rubber_farm":true,"weaver":true,"tailor":true,"jeweler":true,"silk_weaver":true,"perfumery":true,"chocolatier":true,"electronics_factory":true,"market_woman":true,"pasture":true,"school":true,"university":true,"monastery":true,"chapel":true,"observatory":true,"public_school":true,"high_school":true,"polytechnic":true,"laboratory":true,"printer":true,"nitrate":true,"powdermill":true,"steelworks":true,"engineworks":true,"refinery":true,"powerplant":true,"autofactory":true,"watermill":true,"windmill":true,"master_workshop":true,"armor_workshop":true}
+
 func update_workers(city: Dictionary,time: float,age:=0,nav=null) -> void:
 	port_view.update(self,city,time,age)
 	people_spacing.cells.clear()
@@ -1779,7 +1782,7 @@ func update_workers(city: Dictionary,time: float,age:=0,nav=null) -> void:
 	for key in workers:
 		var worker: Dictionary=workers[key]
 		if worker.get("offDuty",false):continue
-		if worker.get("kind","") not in ["lumber","quarry","hunter","well","fisher","berries","farm","saw","mill","bakery","study","forester","mine","coppermine","tinmine","claypit","gem_mine","oilwell","pottery_kiln","mason","bronze_foundry","cartwright","coal","smelter","smith","scriptorium","library","academy","vegetable_garden","orchard","dairy","spice_garden","coffee_farm","flax_farm","silk_farm","dye_garden","cocoa_farm","rubber_farm","weaver","tailor","jeweler","silk_weaver","perfumery","chocolatier","electronics_factory","market_woman","pasture","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory","printer","nitrate","powdermill","steelworks","engineworks","refinery","powerplant","autofactory","watermill","windmill","master_workshop","armor_workshop"]:continue
+		if not SHOWN_WORKER_KINDS.has(worker.get("kind","")):continue
 		if not worker_models.has(key):
 			var model: Node3D=Humans.resident(Humans.pick_body(str(key),str(worker.kind)),age,str(worker.kind),Humans.stable_hash(str(key)),city)
 			model.scale=Vector3.ONE*1.66
@@ -1819,7 +1822,8 @@ func update_workers(city: Dictionary,time: float,age:=0,nav=null) -> void:
 		if model.visible and motion.impact:Feedback.work_sound(self,model.position,"chop" if action=="chop" else "stone")
 	var active_cargo: Dictionary={}
 	for cargo in city.economy.cargo:
-		var key: String="cargo:"+str(int(cargo.get("portCargoId",city.economy.cargo.find(cargo))))
+		# Array.find compares dictionaries by value; only cargo without an id needs it.
+		var key: String="cargo:"+str(int(cargo.portCargoId) if cargo.has("portCargoId") else city.economy.cargo.find(cargo))
 		active_cargo[key]=true
 		if not worker_models.has(key):
 			var model: Node3D=Humans.resident(Humans.pick_body(key,"worker"),age,"porter",Humans.stable_hash(key),city)

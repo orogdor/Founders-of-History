@@ -11,7 +11,8 @@ static func gather_tree(economy: Dictionary,world: Dictionary,building: Dictiona
 	if travel_dt<0:travel_dt=dt
 	var resource_definition: Dictionary=definition if not definition.is_empty() else EconDefinition(building)
 	if not world.has("workers"):world.workers={}
-	var id := str(building.get("workerKey",economy.buildings.find(building)))
+	# Array.find compares dictionaries by value; look up the index only without a key.
+	var id := str(building.workerKey if building.has("workerKey") else economy.buildings.find(building))
 	if not world.workers.has(id):
 		var p: Variant=nav.nearest(Nav.door(building))
 		if p==null:return 0.0

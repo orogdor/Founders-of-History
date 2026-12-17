@@ -488,3 +488,13 @@ Pilvekeskkonna võrdlus (1500 kaadrit pärast 900 kaadri soojendust): keskmine 2
 Alles jäänud piigid: ühe linnasammu enda töö (tootmine, linnaosade ehitajad, turg), pikad elanike teekonnad mitme ruudu vahel (mootori A* otsing), tänavaplaani esmane maastikunäidis uuel ruudul, AI planeerimine ja harva territooriumi ümberarvutus. Lõimedesse jagamist (plaani 3.–4. etapp) ei alustatud.
 
 Sammu suuruse test (3 min): summad kuni 1,1%, halvim üksik linn kuni 14% (väikeses linnas üks elanik).
+
+## 17. detsember (pärastlõuna): linna sammu ja inimeste kuvamise väiksemad kulud
+
+Keskmise kaadri profiil (pilv, detailvaade, 7 linna): vaadatava linna inimeste kuvamine on umbes 4,5 ms kaadris (töölised ja kandjad umbes 3 ms, valvurid 0,5 ms, loomad 0,8 ms), tootmine 3,3 ms, linnaosade tootmine 1,7 ms, elanikud umbes 3 ms ja vastaste ehitusplaanid 1,7 ms. Ühtegi üksikut suurt kohta enam ei ole; kulu jaguneb paljude inimeste ja hoonete vahel.
+
+- `LocalNavigation.nearest` ja `nearest_reachable` vaatavad igal raadiusel ainult rõngast, samas järjekorras kui varem. Tulemus on sama (457 ukse kontroll, sama räsi). Suletud ukse lähim punkt on umbes 22% kiirem, kaugel otsingul rohkem.
+- Kuvatavate tööliste liigid on sõnastik, mitte igal kaadril läbitav loend.
+- Kandja ja tööliste võtme leidmine ei otsi enam massiivist, kui id on olemas.
+
+Lõimed ja tootmise sisemuse ümberkirjutus on endiselt tegemata.
