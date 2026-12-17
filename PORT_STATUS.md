@@ -562,3 +562,8 @@ Disainidokumenti ei muudetud. Orkide kaubanduse ja looduse hoidmise kaudu suhete
   - 8. tase: kuldpaelad ja paraadvorm kõigil ajastutel.
 - Pärast renessanssi võitleb odavaht tääkpüssiga. Laskur on tööstusajastul püssimees.
 - `hero_arms.gd` kontrollib nüüd 7 ajastut × kerge ja raske rüüd (984 kontrolli).
+
+## 17. detsember (hilisõhtu): kiivrid ja rõivaste graafika
+- Kiivrid ja mütsid peidavad juuksed, nii et nad tõmmatakse nüüd palja pea ümber kitsamaks (`scripts/head_fit.gd`, rakendub `tailor_outfits.gd` peakatetele, millel on `hides_hair`). Laius ja sügavus vähenevad umbes 13–18%. Kõrgus, serv ja otsmikujoon jäävad paigale, nii et vapikaunistused, ninakaitsed ja harjad püsivad õigel kohal. Suur kiiver (`mil_great_helm`) jääb muutmata, sest see katab näo. Kahandatud võrgud on puhvris tüki ja soo kaupa; luukaalud, UV-d ja LOD-id säilivad. Test `head_fit.gd` kontrollib, et kiiver ei lähe kõrvade ja pealae vahel peanaha sisse ning kõrgus ei muutu.
+- Kangelase mantel: korraga on ainult üks pealisrõivas (varem jäi sinel vormikuue peale ja kaks kihti virvendasid läbisegi). Sineli all ei ole vöövööd ning särk tõmmatakse kitsamaks. Sineli all on püksid tumedad, et sammu ajal läbi tulev põlv ei paistaks.
+- Üle rõngasrüü, plaadi või sepistatud rüü mantlit ei joonistata, sest selle ääred lõikasid rüüst läbi. Sama reegel kehtib ka ratsaväe kohta. Mantli kasu teekonnal ja puhkusel jääb alles.

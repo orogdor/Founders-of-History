@@ -62,15 +62,27 @@ static func military(kind: String,era: int,team: Color,issue: String="standard",
 	cuts=rules.select_cuts(cuts,custom)
 	var cloak:=""
 	if custom.get("cloak",false):
-		cloak=str(rules.CLOAKS[clampi(era,0,rules.CLOAKS.size()-1)])
-		if not cuts.has(cloak):cuts.append(cloak)
-		cuts.erase("mil_team_surcoat")
+		# A cloak goes over cloth only: over mail, plate or a forged cuirass
+		# its edges would cut through the armour (the same rule as cavalry).
+		var armoured:=custom.has("armour_forge")
+		for item: String in cuts:
+			if str(BOOK.data.items[item].get("slot","")) in ["armor","cuirass"]:armoured=true
+		if not armoured:
+			cloak=str(rules.CLOAKS[clampi(era,0,rules.CLOAKS.size()-1)])
+			# One outer garment only: two coats in the same place flicker.
+			for item: String in cuts.duplicate():
+				if str(BOOK.data.items[item].get("slot",""))=="outer":cuts.erase(item)
+			# The waist sash would show through a long coat's front.
+			if cloak=="ind_greatcoat":cuts.erase("mil_team_sash")
+			cuts.append(cloak)
 	for item: String in cuts:
 		set_item(design,item,item)
 		var pattern: Dictionary=BOOK.data.items[item]
 		var f: Dictionary=design.pieces[item].f
 		if era==0 and item=="mil_team_sash":f.mat="bast"
 		if item==cloak:f.c1="#3f6b4a" if era<5 else "#2f4a37"
+		# A stride can push a knee through a long coat; dark trousers hide it.
+		elif cloak=="ind_greatcoat" and str(BOOK.data.items[item].get("slot",""))=="legs":f.c1="#2b3a31"
 		var dyed:=rules.pigment(team)
 		if bool(pattern.get("team",false)):f.c1="#"+dyed.to_html(false)
 		f.wear=.26 if grade=="mobilized" else .05 if grade=="elite" else .13

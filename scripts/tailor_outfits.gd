@@ -16,6 +16,7 @@ const Wardrobe=preload("res://scripts/period_wardrobe.gd")
 const Relief=preload("res://scripts/armour_relief.gd")
 const DIR:="res://assets/people/hc/tailor/"
 const SHADER=preload("res://scripts/tailor_cloth.gdshader")
+const HeadFit=preload("res://scripts/head_fit.gd")
 
 static var catalog: Dictionary={}
 static var hide_sets: Dictionary={}
@@ -324,6 +325,9 @@ static func apply(model: Node3D,design: Dictionary) -> void:
 				if v.get("slot","")=="head":
 					mi.mesh=preload("res://scripts/portrait_fit.gd").hat(visible_mesh,id,sex)
 			else:mi.mesh=Layers.early_mesh(mi.mesh,str(v.file),str(mi.name))
+			# With the hair hidden, a helmet or hat is drawn in around the bare scalp.
+			if v.get("slot","")=="head" and bool(v.get("hides_hair",false)):
+				mi.mesh=HeadFit.fit(mi.mesh,"%s|%s|%s|%s"%[id,sex,cut_name,mi.name],scalp_mesh(skeleton),sex)
 			if v.get("cuts",{}).has(cut_name):
 				var index: int=mi.find_blend_shape_by_name(cut_name)
 				if index>=0:mi.set_blend_shape_value(index,1.)
@@ -351,6 +355,11 @@ static func apply(model: Node3D,design: Dictionary) -> void:
 	model.set_meta("tailor_shape",shape)
 	model.set_meta("tailor_ids",ids)
 	model.set_meta("tailor_tuck",boot_tuck)
+
+static func scalp_mesh(skeleton: Skeleton3D) -> Mesh:
+	for c in skeleton.get_children():
+		if c is MeshInstance3D and str(c.name)=="Body":return c.mesh
+	return null
 
 ## Keha ilma rõivaste alla jäävate kolmnurkadeta (tükkide peitmisandmete ühend). Vahemälus tükkide kaupa.
 static func body_cut(skeleton: Skeleton3D,ids: Array,era: int,sex: String) -> MeshInstance3D:

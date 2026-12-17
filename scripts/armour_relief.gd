@@ -18,6 +18,8 @@ static func prepare(pieces: Dictionary,items: Dictionary,kit: Dictionary,age: in
 	var cape:=pieces.has("stone_fur_cape")
 	for id: String in pieces:
 		if items[id].slot in ["armor","cuirass"]:layered=true
+	# A long greatcoat also covers the shirt: tuck it in so no corner shows.
+	if pieces.has("ind_greatcoat"):layered=true
 	for id: String in pieces:
 		var slot:=str(items[id].slot)
 		var fabric: Dictionary=pieces[id].f
