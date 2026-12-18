@@ -362,7 +362,10 @@ static func tick(state: Dictionary,parent: Dictionary,dt: float,context_at: Call
     if not travel(state,worker,depot.ctx,dt,context_at,nav_for,path_for,Nav.door(depot.building),depot.building):attach(parent,worker,context_at);continue
     var nav:Variant=nav_for.call(depot.ctx,worker)
     var bay:Variant=nav.loading_bay(depot.building,worker)
-    if bay!=null and nav.move(worker,bay,dt,3.0,true):BuilderSim.load_cart(worker,worker.job,available)
+    if bay!=null and nav.move(worker,bay,dt,3.0,true):
+     # Consolidate small consignments on inter-district hauls. Materials
+     # remain reserved for this exact job until the cart arrives.
+     BuilderSim.load_cart(worker,worker.job,available,36. if not is_same(depot.ctx,ctx) else 24.)
     continue
    worker.status="Taking material to the building site"
    if not travel(state,worker,ctx,dt,context_at,nav_for,path_for,Nav.door(job)):attach(parent,worker,context_at);continue

@@ -563,10 +563,12 @@ static func update_builders(state: Dictionary,city: Dictionary) -> void:
  city.masonrySupplyWork=Growth.needs_masonry(state,city)
  if city.masonrySupplyWork and not city.has("bronzeMasonryStartedAt"):city.bronzeMasonryStartedAt=state.time
  var builder_nation:=posmod(int(state.get("seed",0))+team*7,3)==1
- if (pop>=8 and "fortifications" in known) or (builder_nation and pop>=6):
+ var villages:bool=city.get("villagePlan",false) and pop>=9
+ if villages or (pop>=8 and "fortifications" in known) or (builder_nation and pop>=6):
   var crews:=3 if pop>=16 and city.get("stoneDefensePlanV166") is Dictionary else 2
   if crews==3 and (not city.get("perimeterIntegrity",{}).get("closed",false) or (Growth.bronze_town(state,city) and not city.get("bronzeStoneCurtain",false))):
    crews=clampi(floori(pop/4.5),3,10)
+  if villages:crews=maxi(crews,clampi(floori(pop/3.),3,8))
   city.builderCount=crews
 
 const CivicWatch=preload("res://scripts/civic_watch.gd")

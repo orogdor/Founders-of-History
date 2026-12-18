@@ -11,6 +11,17 @@ static func spaced(c:int,r:int,cities:Array)->bool:
 		if maxi(absi(int(city.c)-c),absi(int(city.r)-r))<MIN_CITY_DISTANCE:return false
 	return true
 
+# A recruited household may split off an unused edge of its own county.
+# Existing districts (including works in progress), village claims and
+# other realms remain protected. The normal city spacing rule still applies.
+static func claimed_site(band:Dictionary,key:String,national:Dictionary)->bool:
+	var owner:Variant=national.get(key)
+	if owner==null:return false
+	if not band.has("cargo") or int(owner.team)!=int(band.team) or int(owner.get("id",-1))<0:return true
+	if owner.get("districts",{}).has(key):return true
+	var pair:=key.split(":")
+	return not spaced(int(pair[0]),int(pair[1]),[owner])
+
 # Equivalent to the checks in Civilization.siteRule. The caller supplies the
 # authoritative city/territory and local-navigation data for the tile.
 static func site_rule(settler: Dictionary, point: Vector2, cities: Array, occupied: bool, territory_owned: bool, passable: Callable, resources: Array) -> String:

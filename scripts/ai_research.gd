@@ -90,6 +90,8 @@ static func goals(state: Dictionary,team: int,coastal: bool) -> Array:
 		if int(entry.age)<=age:order.append(entry.id)
 	order.append_array(DATA.data.fixed)
 	var urgent: Array=[]
+	if age==0:urgent.append_array(["hunting","settlement","woodworking"])
+	if age==1:urgent.append_array(["warfare","copper_tin","copper_smelting","archery"])
 	if age==0 and state.cities.any(func(city):return int(city.team)==team and CivicWatch.capital_alarm(state,city) and not city.get("civicWallClosedV2",false)):
 		urgent.append("fortifications")
 	if coastal and (personality==2 or PERSONALITIES[personality][0] in research.known):urgent.append("fishing")

@@ -21,20 +21,51 @@ static func first_village_site(target: Dictionary,assess: Callable) -> Dictionar
   var old_score:float=INF if not best is Dictionary else float(best.blocked)*100+(0 if best.water else 6)+int(best.distance)*2+(0 if best.coast else 1)
   if score<old_score:best=next
  return best.cell if best is Dictionary else target
-static func policy(time: float,age: int,cities: int,pending: int,pop: float,food: float,last: float,has_settlement: bool) -> Dictionary:
- var capacity:=mini(12,maxi(2,2+floori(maxf(0,time)/(26*60))));var interval:=600 if age<=1 else 720
- var concentrate: bool=(age==0 and cities>=2) or (cities>=2 and pop<26)
- return {"capacity":capacity,"allow":has_settlement and cities+pending<capacity and pending<1 and not concentrate and time>=900 and time-last>=interval and pop>=(12 if cities<2 else 26) and food>=15.+maxf(15.,pop*1.5),"interval":interval}
-static func recruit(state: Dictionary,city: Dictionary) -> Dictionary:
+# Known nests can move while a household is on the road. Only the
+# explored part of the map is available to this particular kingdom.
+static func route_hazards(state:Dictionary,team:int)->Dictionary:
+ var blocked:Dictionary={}
+ if team>=state.get("explored",[]).size():return blocked
+ for site:Dictionary in state.get("mythicWorld",{}).get("sites",[]):
+  if not state.explored[team].has(CityTerritory.key_of(site)):continue
+  if not MythicRules.alive(site) or float(site.get("pacifiedUntil",0))>float(state.time):continue
+  if site.kind in ["dragon","forest_spirit","stone_golem"] and team!=int(site.get("angerTeam",-1)):continue
+  var radius:=float(MythicRules.Catalog.entry(site.kind).radius)
+  if int(site.get("angerTeam",-1))>=0:radius=maxf(radius,1.25)
+  if radius<=0.:continue
+  radius=MythicRules.Tribes.range_for(site,team,radius)
+  if site.kind=="orc" and not site.get("settled",false):radius+=1.
+  var span:=floori(radius)
+  for dy in range(-span,span+1):
+   for dx in range(-span,span+1):
+    if dx*dx+dy*dy<=radius*radius:blocked["%d:%d"%[int(site.c)+dx,int(site.r)+dy]]=true
+ return blocked
+
+# Keep simultaneous expeditions apart without claiming tiles in advance.
+static func other_destinations(state:Dictionary,person:Dictionary)->Array:
+ var reserved:=[]
+ for other:Dictionary in state.get("settlers",[]):
+  if is_same(other,person) or int(other.team)!=int(person.team):continue
+  if other.get("aiSettlementGoal") is Dictionary:reserved.append(other.aiSettlementGoal)
+  elif other.get("landed",false):reserved.append(other)
+ return reserved
+
+static func policy(time: float,age: int,cities: int,pending: int,pop: float,food: float,last: float,has_settlement: bool,frontier:=false) -> Dictionary:
+ return GrowthBalance.settler_policy(time,age,cities,pending,pop,food,last,has_settlement,frontier)
+static func recruit(state: Dictionary,city: Dictionary,frontier:=false) -> Dictionary:
  var team:=int(city.team);var age:=int(state.ages[team]);var towns:=0;var pending:=0
  for c in state.cities:
   if int(c.team)==team:towns+=1
  for settler in state.settlers:
-  if int(settler.team)==team:pending+=1
+  if int(settler.team)!=team:continue
+  if settler.get("originCity")==city.id:return {}
+  pending+=1
  if not state.has("aiSettlerLastAt"):state.aiSettlerLastAt={}
  var realm: Dictionary=city.economy.realms[team];var key:=str(team)
- if float(realm.resources.get("water",0))<float(realm.pop) or realm.get("housingShortage",false):return {}
- var decision:=policy(float(state.time),age,towns,pending,float(realm.pop),Needs.food_total(realm.resources),float(state.aiSettlerLastAt.get(key,0)),"settlement" in state.research[team].known)
+ if realm.get("foodShortage",false) or realm.get("waterShortage",false) or realm.get("housingShortage",false):return {}
+ var nearby_water:bool=city.get("waterFetchV267",false) and not city.get("waterFetchFarV280",false)
+ if not nearby_water and float(realm.resources.get("water",0))<float(realm.pop):return {}
+ var decision:=policy(float(state.time),age,towns,pending,float(realm.pop),Needs.food_total(realm.resources),float(state.aiSettlerLastAt.get(key,0)),"settlement" in state.research[team].known,frontier)
  if not decision.allow or state.get("singleCityScenarioV176",false):return {}
  # Do not let an expedition take the last logs and stone from its
  # home town. Buy the shortfall locally only when the whole order fits.
@@ -47,7 +78,10 @@ static func recruit(state: Dictionary,city: Dictionary) -> Dictionary:
  if Market.Budget.price(purchases)>Market.Economy.Taxes.funds(city):return {}
  for good:String in purchases:Market.buy(city,good,purchases[good])
  var result:=Settlement.recruit_settler(state,city)
- if result.has("settler"):state.aiSettlerLastAt[key]=state.time;city.lastSettler=state.time
+ if result.has("settler"):
+  result.settler.originCity=city.id
+  state.aiSettlerLastAt[key]=state.time
+  city.lastSettler=state.time
  return result
 static func missing_resources(state: Dictionary,team: int,cell_at: Callable,shore: Callable) -> Array:
  var mapping={"wood":"lumber","stone":"quarry","ore":"mine","copper":"coppermine","tin":"tinmine","clay":"claypit","oil":"oilwell","water":"well","grain":"farm","game":"hunter","fish":"fisher"}

@@ -845,6 +845,11 @@ func refresh_city_territory(refresh_fog_after:=true) -> void:
 			parts.append("v%d,%d,%d" % [int(landmark.c),int(landmark.r),int(landmark.claimedBy)])
 	var stamp:=county_stamp+"|"+"|".join(parts)
 	if stamp==territory_stamp:return
+	var dry_land:=int(territory_allocation.get("land_count",0))
+	if territory_stamp.is_empty() or dry_land==0:
+		dry_land=0
+		for cell:Dictionary in grid:
+			if cell.get("land",false):dry_land+=1
 	var recalculate_counties:bool=territory_stamp.is_empty() or territory_allocation.get("county_stamp","")!=county_stamp
 	territory_stamp=stamp
 	var cell_at=func(p):
@@ -864,10 +869,16 @@ func refresh_city_territory(refresh_fog_after:=true) -> void:
 			if is_coast(c,r):owner.countyResources.fish=int(owner.countyResources.get("fish",0))+1
 	var previous_revision:=int(game.get("visionRevision",0))
 	territory_allocation.national=CityTerritory.national_territory(territory_allocation.territory,villages,cell_at)
+	territory_allocation.land_count=dry_land
+	var controlled:=0
 	for key in territory_allocation.national:
 		var city: Dictionary=territory_allocation.national[key]
 		var coords:=str(key).split(":")
-		Campaign.reveal(game,int(city.team),int(coords[0]),int(coords[1]),0)
+		var x:=int(coords[0])
+		var y:=int(coords[1])
+		if grid[y*Grid.COLS+x].land:controlled+=1
+		Campaign.reveal(game,int(city.team),x,y,0)
+	territory_allocation.controlled_land=controlled
 	for city in game.cities:Campaign.reveal(game,int(city.team),int(city.c),int(city.r),maxi(2,int(city.radius)))
 	if refresh_fog_after and int(game.get("visionRevision",0))!=previous_revision:refresh_fog()
 
@@ -3351,6 +3362,12 @@ func found_automatic_site(band:Dictionary,suggestions:Array)->Dictionary:
 		return Settlement.found_city(game,band,world)
 	return {}
 
+func settlement_claimed(band:Dictionary,key:String)->bool:
+	if Settlement.claimed_site(band,key,territory_allocation.get("national",{})):return true
+	for landmark:Dictionary in game.get("landmarks",[]):
+		if landmark.get("kind")=="village" and not landmark.get("destroyedV276",false) and CityTerritory.key_of(landmark)==key:return true
+	return false
+
 func migration_suggestions() -> Array:
 	var cell_at=func(c: int,r: int):return grid[r*Grid.COLS+c] if c>=0 and c<Grid.COLS and r>=0 and r<Grid.ROWS else null
 	if settler.is_empty() or settler.get("embarked")!=null:return []
@@ -3358,7 +3375,7 @@ func migration_suggestions() -> Array:
 	var reachable:=ai_settlement_distances(Vector2i(settler.c,settler.r),28)
 	var eligible:=func(cell:Dictionary):
 		var key:="%d:%d"%[cell.c,cell.r]
-		return reachable.has(key) and not territory_allocation.get("national",{}).has(key) and (reveal_all or game.explored[0].has(key))
+		return reachable.has(key) and not settlement_claimed(settler,key) and (reveal_all or game.explored[0].has(key))
 	return Settlement.site_suggestions(game,settler,cell_at,prepare_suggestion_cell,eligible)
 
 func prepare_suggestion_cell(cell: Dictionary) -> void:
@@ -3743,10 +3760,11 @@ func process_game(delta: float) -> void:
 				var coastal:=ai_has_coastal_county(team)
 				AIResearch.plan(game,team,coastal)
 				manage_ai_settlers(team)
+				var frontier:=GrowthBalance.frontier_pressure(int(game.ages[team]),int(territory_allocation.get("controlled_land",0)),int(territory_allocation.get("land_count",0)))
 				for town in game.cities:
 					if int(town.team)==team:
 						AIHousing.plan(game,town)
-						AISettlement.recruit(game,town)
+						AISettlement.recruit(game,town,frontier)
 				AIMilitary.plan_war(game,team)
 				AIMilitary.scout(game,team,army_can_traverse,merchant_land_path,func(t,p):return Campaign.visible_now(game,t,p))
 				AIMilitary.plan_attack(game,team,merchant_land_path)
@@ -4176,7 +4194,7 @@ func toggle_detail(crossing_to_neighbor:=false) -> void:
 			update_status("Wait for the settler to arrive.")
 			return
 		if settler_mode:refresh_city_territory()
-		if settler_mode and territory_allocation.get("national",{}).has(str(int(settler.c))+":"+str(int(settler.r))):
+		if settler_mode and settlement_claimed(settler,str(int(settler.c))+":"+str(int(settler.r))):
 			update_status("This tile already belongs to the realm. Choose a new free tile.")
 			return
 		world_camera_target = camera_target
@@ -4278,7 +4296,7 @@ func select_city_site() -> void:
 		if int(city.c)==int(settler.c) and int(city.r)==int(settler.r):occupied=true;break
 	refresh_city_territory()
 	var tile_key:=str(int(settler.c))+":"+str(int(settler.r))
-	var territory_owned: bool=territory_allocation.get("national",{}).has(tile_key)
+	var territory_owned:=settlement_claimed(settler,tile_key)
 	var error := Settlement.site_rule(settler,site_position,game.cities,occupied,territory_owned,local_dry,detail_root.resources)
 	if error != "":
 		update_status(error + " Choose another spot on the detail map with the mouse.")
@@ -6529,8 +6547,10 @@ func buy_planner_supplies(city:Dictionary)->void:
 	if CityNeeds.food_total(stock)<meals:
 		LandMarket.buy_meals(city,DistrictContexts.all_buildings(city),meals,15.)
 	var supplies:=48. if pop>=18. and int(game.ages[city.team])>=1 else 35.
+	var founding:bool=int(city.team)>0 and int(game.ages[city.team])==0 and pop>=8 and not game.get("singleCityScenarioV176",false) and not city.has("lastSettler") and not game.cities.any(func(t):return t.team==city.team and t.id!=city.id)
 	for good in ["wood","stone"]:
 		var target:=supplies
+		if founding:target=maxf(target,Settlement.RECRUIT_COST[good]+Economy.DATA.data.buildings.house.cost[good])
 		if good=="wood" and int(city.team)>0 and int(game.ages[city.team])>=1:
 			var prices:Dictionary=Economy.DATA.data.buildings
 			target=maxf(target,float(prices.saw.cost.wood)+float(prices.house.cost.wood))
@@ -6544,6 +6564,8 @@ func buy_planner_supplies(city:Dictionary)->void:
 	# The planner already requests missing construction goods from merchants.
 	# Fill those orders locally first, while keeping everyday wages available.
 	var requests:Dictionary=city.get("aiImportRequestsV128",{}).duplicate()
+	if int(city.team)>0 and int(game.ages[city.team])==1 and pop>=12 and Economy.ready(city.economy,int(city.team),"barracks"):
+		requests.bronze=maxf(8.,float(requests.get("bronze",0)))
 	if int(city.team)>0 and AIStoneDefenses.Growth.needs_masonry(game,city):
 		AIStoneDefenses.buy_crew_rations(city)
 		for good in AIStoneDefenses.Growth.MASONRY_STOCK:
@@ -6799,6 +6821,12 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 			title_by_point[at]=lot
 			positions.append(at)
 		if count>0:runtime[key]=(int(runtime.get(key,0))+count)%surveyed_titles.size()
+		if type in ["barracks","archery"] and is_same(city,parent):
+			# A parade ground may span more than one narrow residential
+			# frontage. Survey free civic land with the usual access checks.
+			var grounds:=HistoricUrban.plots(city,parent,type,int(game.seed)+int(parent.id)*31,false,existing_streets,{"age":age,"layout":layout})
+			for point:Vector2 in grounds.slice(0,48):
+				if not title_by_point.has(point):positions.append(point)
 		if early_frontage:
 			# A difficult shore or a tight valley must not block a needed home.
 			var small_fallback:=HistoricUrban.plots(city,parent,type,int(game.seed)+int(parent.id)*31,true,existing_streets,{"age":0,"layout":layout})
@@ -6970,7 +6998,7 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 				var entrance:Variant=nav.nearest(LocalNav.door(proposed),3)
 				if entrance!=null and nav.reachable(depot,entrance) and civic_parcel_dry(runtime,proposed) and civic_door_reachable(runtime,city,proposed):door_ok=true;break
 			if not door_ok:continue
-		elif type=="house":proposed.buildingRotationV228=AIHousing.frontage_yaws(target,city.economy.buildings,existing_streets)[0]
+		elif type in ["house","barracks","archery"]:proposed.buildingRotationV228=AIHousing.frontage_yaws(target,city.economy.buildings,existing_streets)[0]
 		if coast_data.has("shoreAngle"):proposed.shoreAngle=coast_data.shoreAngle
 		if coast_data.get("inlandCoast",false):proposed.inlandCoast=true
 		if title_by_point.has(target) and type!="house":
@@ -7244,18 +7272,32 @@ func finish_rallies() -> void:
 # AI colonists pay the same settlement cost and travel on actual paths.
 # The current port evaluates the detailed building site after reaching a tile.
 func manage_ai_settlers(team: int) -> void:
+	var hazards:Variant=null
 	for person in game.settlers.duplicate():
-		if int(person.team)!=team or person.get("embarked")!=null or not person.get("path",[]).is_empty():continue
+		if int(person.team)!=team or person.get("embarked")!=null:continue
+		if person.has("cargo") and hazards==null:hazards=AISettlement.route_hazards(game,team)
+		var blocked:Dictionary=hazards if person.has("cargo") else {}
+		if not person.get("path",[]).is_empty():
+			if blocked.is_empty() or not blocked.has(CityTerritory.key_of(person.path[0])):continue
+			person.path.clear()
+			person.travelClock=0.
+			person.travelDuration=0.
+			person.erase("aiSettlementGoal")
 		if migration_active() and person.has("chosenSiteV274"):continue
 		if not person.get("landed",false):
+			if float(person.get("nextLandSurvey",0))>float(game.time):continue
 			var goal: Variant=person.get("aiSettlementGoal")
-			var destination: Variant=goal if goal is Dictionary and int(goal.c)==int(person.c) and int(goal.r)==int(person.r) else choose_ai_settlement_tile(person)
+			var destination: Variant=goal if goal is Dictionary and int(goal.c)==int(person.c) and int(goal.r)==int(person.r) else choose_ai_settlement_tile(person,blocked)
 			if destination==null:
 				person.aiSeaNeeded=game.cities.any(func(c):return int(c.team)==team)
+				if person.aiSeaNeeded:person.nextLandSurvey=float(game.time)+45.
 				continue
 			person.aiSeaNeeded=false
 			if int(destination.c)!=int(person.c) or int(destination.r)!=int(person.r):
-				var path: Variant=merchant_land_path(person,destination,team)
+				var path:Variant=merchant_land_path(person,destination,team)
+				if path is Array and not blocked.is_empty() and path.any(func(p):return blocked.has(CityTerritory.key_of(p))):
+					var detour:Variant=Grid.find_path(grid,Vector2i(person.c,person.r),Vector2i(destination.c,destination.r),func(cell,at):return not blocked.has(DistrictContexts.key(at)) and Geography.traversable_cell(cell,at))
+					path=null if detour==null else detour.map(func(at):return {"c":at.x,"r":at.y})
 				if path is Array and not path.is_empty():
 					person.path=path;person.aiSettlementGoal={"c":destination.c,"r":destination.r}
 					if migration_active() and int(game.ages[team])<=2:person.aiMigrationPathIssuedAt=game.time
@@ -7269,7 +7311,7 @@ func manage_ai_settlers(team: int) -> void:
 			person.landed=true;person.localTarget=null;person.erase("aiSettlementGoal")
 		if person.get("localTarget")!=null:continue
 		var c:=int(person.c);var r:=int(person.r);var key:=str(c)+":"+str(r)
-		if territory_allocation.get("national",{}).has(key):
+		if settlement_claimed(person,key):
 			if not person.has("aiRejectedSites"):person.aiRejectedSites=[]
 			if key not in person.aiRejectedSites:person.aiRejectedSites.append(key)
 			person.landed=false;continue
@@ -7292,6 +7334,9 @@ func manage_ai_settlers(team: int) -> void:
 		for x in range(-18,19,6):
 			for z in range(-18,19,6):
 				var p:=Vector2(x,z)
+				# Navigation redirects blocked centres to the nearest open cell.
+				# Such a route can finish beside the proposed hall forever.
+				if not nav.is_open(x,z):continue
 				if not Settlement.site_rule(person,p,game.cities,false,false,passable,world.resources).is_empty() or nav.route(person,{"x":x,"z":z})==null:continue
 				if Vector2(float(person.x),float(person.z)).distance_to(p)<1:
 					if migration_active():
@@ -7321,18 +7366,30 @@ func prepare_ai_settlement_cell(cell: Dictionary) -> void:
 	# Use the same geography-version-aware deposits as the actual city.
 	city_cell_data(cell)
 
-func choose_ai_settlement_tile(person: Dictionary) -> Variant:
+func choose_ai_settlement_tile(person: Dictionary,blocked:Dictionary={}) -> Variant:
 	var team:=int(person.team);var own: Array=[]
 	for city in game.cities:
 		if int(city.team)==team:own.append(city)
-	var first_city:=own.is_empty();var span:=9 if first_city else 26
+	var first_city:=own.is_empty()
+	var span:=9 if first_city else 32 if own.size()>=3 else 26
+	if not first_city and person.get("aiSeaNeeded",false):span=48
+	var reserved:=AISettlement.other_destinations(game,person)
+	var national:Dictionary=territory_allocation.get("national",{})
+	var village_tiles:Dictionary={}
+	for landmark:Dictionary in game.get("landmarks",[]):
+		if landmark.get("kind")=="village" and not landmark.get("destroyedV276",false):village_tiles[CityTerritory.key_of(landmark)]=true
+	var compact:bool=own.size()==1 and int(game.ages[team])==0 and float(game.time)>=17.*60.
 	var missing:=AISettlement.missing_resources(game,team,city_cell_data,is_coast);var options: Array=[]
 	var c0:=int(person.c);var r0:=int(person.r)
+	# Avoid surveying deposits on islands unreachable by this land expedition.
+	var max_path:=64 if first_city else mini(64,span+16)
+	var distances:=ai_settlement_distances(Vector2i(c0,r0),max_path,blocked)
 	for r in range(maxi(0,r0-span),mini(Grid.ROWS-1,r0+span)+1):
 		for c in range(maxi(0,c0-span),mini(Grid.COLS-1,c0+span)+1):
 			var d:=absi(c-c0)+absi(r-r0);var key:=str(c)+":"+str(r);var cell: Dictionary=grid[r*Grid.COLS+c]
-			if d>span or not cell.land or cell.mountain or territory_allocation.get("national",{}).has(key) or key in person.get("aiRejectedSites",[]):continue
-			if not Settlement.spaced(c,r,game.cities):continue
+			if d>span or not cell.land or cell.mountain or village_tiles.has(key) or key in person.get("aiRejectedSites",[]):continue
+			if national.has(key) and (own.size()!=1 or Settlement.claimed_site(person,key,national)):continue
+			if not distances.has(key) or not Settlement.spaced(c,r,game.cities) or not Settlement.spaced(c,r,reserved):continue
 			var own_dist:=999
 			for city in own:own_dist=mini(own_dist,maxi(absi(c-int(city.c)),absi(r-int(city.r))))
 			prepare_ai_settlement_cell(cell)
@@ -7354,16 +7411,16 @@ func choose_ai_settlement_tile(person: Dictionary) -> Variant:
 					prepare_ai_settlement_cell(neighbor)
 					for good:String in neighbor.deposits:
 						if neighbor.deposits[good]:hinterland[good]=true
-				score+=AISettlement.score({"deposits":hinterland},missing,false)*.6+hinterland.size()*2-own_dist*6
+				var spacing:=11. if compact else (18. if own.size()==1 else 23.)
+				score+=AISettlement.score({"deposits":hinterland},missing,false)*.6+hinterland.size()*2-absf(own_dist-spacing)*7.
+				if national.has(key) and not compact:score-=150.
+				if compact:score-=float(distances[key])*8.
 			options.append({"c":c,"r":r,"score":score,"freshwater":fresh,"order":options.size()})
 	options.sort_custom(func(a,b):return a.order<b.order if a.score==b.score else a.score>b.score)
-	var max_path:=64 if first_city else 16 if int(game.ages[team])<=1 else 64;var distances:=ai_settlement_distances(Vector2i(c0,r0),max_path)
 	var best: Variant=null;var best_value:=-INF;var tried:=0;var calls:=0
 	for candidate in options:
-		if tried>=12 or calls>=200:break
-		if maxi(absi(int(candidate.c)-c0),absi(int(candidate.r)-r0))>max_path:continue
+		if tried>=12 or (first_city and calls>=200):break
 		calls+=1;var key:=str(int(candidate.c))+":"+str(int(candidate.r))
-		if not distances.has(key):continue
 		if first_city:
 			if ai_sea_site_ok(person,candidate):
 				return AISettlement.first_village_site(candidate,func(tile):return ai_first_village_survey(person,candidate,tile))
@@ -7402,7 +7459,7 @@ func ai_first_village_survey(person: Dictionary,target: Dictionary,tile: Diction
 	if not survey is Dictionary:return null
 	return {"cell":tile,"blocked":int(survey.terrainBlockedAtFounding),"water":bool(cell.deposits.get("water",false)),"coast":is_coast(c,r),"distance":absi(c-int(target.c))+absi(r-int(target.r))}
 
-func ai_settlement_distances(start: Vector2i,limit: int) -> Dictionary:
+func ai_settlement_distances(start: Vector2i,limit: int,blocked:Dictionary={}) -> Dictionary:
 	var queue: Array[Vector2i]=[start];var distances: Dictionary={str(start.x)+":"+str(start.y):0};var head:=0
 	while head<queue.size():
 		var current: Vector2i=queue[head];head+=1
@@ -7410,7 +7467,7 @@ func ai_settlement_distances(start: Vector2i,limit: int) -> Dictionary:
 		if length>=limit:continue
 		for direction in Grid.DIRECTIONS:
 			var next: Vector2i=current+direction;var key:=str(next.x)+":"+str(next.y)
-			if distances.has(key) or not army_can_traverse({"c":next.x,"r":next.y}):continue
+			if distances.has(key) or blocked.has(key) or not army_can_traverse({"c":next.x,"r":next.y}):continue
 			distances[key]=length+1;queue.append(next)
 	return distances
 
@@ -8253,11 +8310,11 @@ func ai_natural_defense(city: Dictionary,runtime: Dictionary,reserve_only:=false
 # builders even before local families have a warehouse of their own.
 func plan_district_home(parent:Dictionary)->bool:
 	var team:=int(parent.team)
-	if team<=0 or int(game.ages[team])<1 or float(parent.get("nextDistrictHome",0))>float(game.time):return false
-	parent.nextDistrictHome=float(game.time)+90.
+	if team<=0 or float(parent.get("nextDistrictHome",0))>float(game.time):return false
+	parent.nextDistrictHome=float(game.time)+45.
 	var realm:Dictionary=parent.economy.realms[team]
 	if realm.get("foodShortage",false) or realm.get("waterShortage",false):return false
-	if ResidentialGrowth.defer_extra_homes(parent):return false
+	if not parent.get("villagePlan",false) and ResidentialGrowth.defer_extra_homes(parent):return false
 	var sites:=AIRural.settlement_sites(parent,territory_allocation.get("territory",{}))
 	if sites.is_empty():return false
 	for site:Dictionary in sites:
@@ -8268,7 +8325,7 @@ func plan_district_home(parent:Dictionary)->bool:
 		var runtime:=ensure_city_runtime(ctx)
 		if place_ai_building(ctx,runtime,"house",parent,false,14):
 			ctx.erase("homeSurveyRetry")
-			parent.nextDistrictHome=float(game.time)+180.
+			parent.nextDistrictHome=float(game.time)+60.
 			return true
 		# Survey just one street per planning cycle. Allow a different
 		# workplace to be considered while this survey is cooling down.
@@ -8276,13 +8333,51 @@ func plan_district_home(parent:Dictionary)->bool:
 		return false
 	return false
 
+# Establish one productive outpost at a time. The ordinary district
+# builders still have to deliver materials and finish both homes.
+func plan_village_workplace(parent:Dictionary)->bool:
+	var team:=int(parent.team)
+	if team<=0 or float(parent.get("nextVillageSurvey",0.))>float(game.time):return false
+	parent.nextVillageSurvey=float(game.time)+90.
+	var realm:Dictionary=parent.economy.realms[team]
+	if realm.pop<9 or realm.get("foodShortage",false) or realm.get("waterShortage",false):return false
+	var villages:=0
+	var outposts:=0
+	for town:Dictionary in game.cities:
+		if int(town.team)!=team:continue
+		for ctx:Dictionary in town.get("districts",{}).values():
+			if maxi(absi(ctx.c-town.c),absi(ctx.r-town.r))<2:continue
+			if not AIRural.village_kind(town,ctx).is_empty():villages+=1
+			elif ctx.economy.buildings.any(func(b):return not b.get("virtual",false) and b.hp>0 and b.type in AIRural.SITES):outposts+=1
+	parent.villagePlan=villages<2
+	if villages+outposts>=(1 if realm.pop<15 else 2):return false
+	var stock:Dictionary=realm.resources
+	var types:=["hunter","lumber","quarry"] if outposts+villages==0 else ["lumber","quarry","hunter"]
+	for offset:Vector2i in [Vector2i(2,0),Vector2i(0,2),Vector2i(-2,0),Vector2i(0,-2),Vector2i(2,1),Vector2i(-2,-1),Vector2i(-1,2),Vector2i(1,-2)]:
+		var at:=Vector2i(parent.c,parent.r)+offset
+		if territory_allocation.territory.get(DistrictContexts.key(at),{}).get("id")!=parent.id:continue
+		var tile:={"c":at.x,"r":at.y}
+		var cell:=city_cell_data(tile)
+		if not cell.land or cell.mountain:continue
+		var route:Variant=district_land_path(parent,tile,team,parent)
+		if route==null or route.size()>absi(offset.x)+absi(offset.y):continue
+		for kind:String in types:
+			if not cell.deposits.get(AIRural.SITES[kind],false) or not Economy.can_afford(stock,Economy.DATA.data.buildings[kind].cost):continue
+			var ctx:Variant=district_context_at(parent,at,true)
+			if ctx==null or ctx.economy.buildings.any(func(b):return not b.get("virtual",false) and b.hp>0):break
+			if not city_build_error(ctx,kind).is_empty():continue
+			if place_ai_building(ctx,ensure_city_runtime(ctx),kind,parent,false,24):return true
+	return false
+
 func plan_ai_rural(parent: Dictionary) -> void:
 	var team:=int(parent.team);var all:=DistrictContexts.all_buildings(parent);var pending:=0
 	for b in all:
 		if float(b.get("hp",0))>0 and not b.get("ready",false):pending+=1
 	if pending<6 and plan_district_home(parent):return
+	if pending<5 and plan_village_workplace(parent):return
 	if pending>=2:return
-	var needed:=AIRural.useful(game,parent);var types: Array=["hunter","fisher","well","quarry","lumber","farm","coppermine","tinmine","claypit","mine","oilwell","harbor"]
+	var needed:=AIRural.useful(game,parent)
+	var types: Array=["hunter","well","quarry","lumber","coppermine","tinmine","farm","fisher","claypit","mine","oilwell","harbor"]
 	for type in CityRules.DATA.data.good_buildings:
 		if CityRules.DATA.data.good_buildings[type].get("deposit")!=null:types.append(type)
 	var tiles:=[]
@@ -8333,6 +8428,8 @@ func plan_ai_rural(parent: Dictionary) -> void:
 			if duplicate:continue
 			var urban:Dictionary=territory_allocation.get("urban",{}).get(str(int(parent.id)),{})
 			if type=="farm" and not urban.has(DistrictContexts.key(at)) and local_count>=2:continue
+			# Long supply routes should not tie up the founding crews.
+			if int(game.ages[team])==0 and tile.distance>3 and parent.get("villagePlan",false):continue
 			if merchant_land_path(parent,tile,team)==null:continue
 			if ctx==null:ctx=district_context_at(parent,at,true)
 			if ctx==null:continue

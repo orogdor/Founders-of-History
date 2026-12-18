@@ -28,6 +28,9 @@ static func foundation_needs(state: Dictionary,city: Dictionary,build_rule: Call
  if Growth.needs_housing(buildings,float(city.economy.realms[team].pop)):
   if age==2 and float(city.economy.realms[team].resources.get("clay",0))<10:add.call("claypit")
   add.call("house")
+ if age==1 and float(city.economy.realms[team].pop)>=12 and food:
+  add.call("barracks")
+  if has.call("coppermine") and has.call("tinmine"):add.call("bronze_foundry")
  if "woodworking" in known:add.call("saw")
  var study: Variant=Availability.building_successor(state,team,"study")
  if float(city.economy.realms[team].pop)>=6:add.call(study if study!=null else "study")
@@ -282,6 +285,14 @@ func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Ar
    for option:Dictionary in candidates:
     if option.type==type:return option.merged({"starter_core":true})
    candidates.clear()
+ # One working garrison per established town. Do not wait on distant
+ # mining deliveries when the town has crews and stores for a local camp.
+ if age==1 and not realm.get("foodShortage",false) and not realm.get("housingShortage",false) and pending<5 and pop>=14 and homes>=4 and Needs.food_total(stock)>=pop*1.35 and not realm.get("waterShortage",false):
+  if not buildings.any(func(b):return b.type=="barracks" and b.hp>0):
+   plan_foundation=["barracks"]
+   add_candidate("barracks",310,TranslationServer.translate("Establish a field army"),true)
+   for candidate:Dictionary in candidates:
+    if candidate.type=="barracks":return candidate
  if pending>=3 and deferred==pending:pending=2
  # Long cross-district hauls can occupy the queue for many game minutes.
  # Keep one municipal outlet possible, without allowing another wave of
@@ -355,12 +366,13 @@ func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Ar
   add_candidate("merchant_house",163,"Trade yard, salesroom and living quarters")
  if age>=1 and Growth.independent_home(city):add_candidate("house",205,"A family can move from the shared hall into its own home")
  for resource in city.get("resourceSpecialization",[]):add_candidate(resource_types.get(resource,""),139,"Producing a resource the realm lacks")
- if defenders<mini(20,city_count*2+age*2+3):
+ if defenders<GrowthBalance.army_capacity(city_count,age):
   var military=[["barracks",188],["archery",173]]
   if age>=1:military.append_array([["mason",184],["coppermine",183],["tinmine",182],["bronze_foundry",181]])
   if age>=2:military.append_array([["coal",180],["smelter",179],["smith",178]])
   for item in military:
-   if item[0]=="barracks" or defenders<6+age*4 or item[0]=="smith":add_candidate(item[0],item[1],"Equipping an army suited to the era")
+   var muster:bool=age==1 and pop>=12 and item[0] in ["barracks","bronze_foundry","tinmine","coppermine"]
+   add_candidate(item[0],item[1]+(96 if muster else 0),"Equipping an army suited to the era",muster)
  if Growth.needs_masonry(state,city):
   add_candidate("quarry",302,"Building stone for the town wall")
   add_candidate("mason",301,"Stonecutter for the wall builders")

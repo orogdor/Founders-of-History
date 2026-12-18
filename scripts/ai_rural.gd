@@ -88,27 +88,32 @@ static func settlement_sites(parent:Dictionary,territory:Dictionary)->Array:
  var team:=int(parent.team)
  if team<=0:return []
  var pop:=float(parent.economy.realms[team].pop)
- if pop<24:return []
+ if pop<9:return []
+ var founding:bool=parent.get("villagePlan",false)
+ var pending:=0
  var core:=0
  var outside:=0
  var urban:=0
  var rural:=0
  var sites:=[]
  for ctx:Dictionary in District.contexts(parent):
+  var distance:=maxi(absi(int(ctx.c-parent.c)),absi(int(ctx.r-parent.r)))
   var jobs:=0
   var homes:=0
   for b:Dictionary in ctx.economy.buildings:
    if b.get("virtual",false) or float(b.get("hp",0))<=0:continue
    if b.type=="house":
     homes+=1
-    if not is_same(parent,ctx) and not b.get("ready",false):return []
+    if not is_same(parent,ctx) and not b.get("ready",false):
+     if not founding:return []
+     if distance>1:pending+=1
    elif workplace(b):
     jobs+=1
   if is_same(parent,ctx):
    core=homes
    continue
   outside+=homes
-  var distance:=maxi(absi(int(ctx.c-parent.c)),absi(int(ctx.r-parent.r)))
+  if founding and distance<=1:continue
   if distance>1:rural+=homes
   else:urban+=homes
   if jobs==0 or distance>6:continue
@@ -117,8 +122,11 @@ static func settlement_sites(parent:Dictionary,territory:Dictionary)->Array:
   if homes>=(mini(4,1+jobs) if distance>1 else 6):continue
   # Favour a small group of homes on one street over many isolated houses.
   sites.append({"ctx":ctx,"rural":distance>1,"score":distance*4-jobs*2-homes*10})
- if core<12 or outside>=floori(core*.36) or core+outside>=ceili(pop*.76)+2:return []
- var prefer_rural:=rural<urban or (rural==1 and urban>0)
+ if core<3:return []
+ if founding:
+  if pending>=4 or rural>=(2 if pop<15 else 4):return []
+ elif outside>=maxi(2 if pop<15 else 4,floori(core*.36)):return []
+ var prefer_rural:=rural<4 if founding else (rural<urban or (rural==1 and urban>0))
  for site:Dictionary in sites:
   if site.rural!=prefer_rural:site.score+=100
  sites.sort_custom(func(a,b):return a.score<b.score)

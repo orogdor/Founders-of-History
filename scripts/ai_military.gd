@@ -34,13 +34,13 @@ static func choices(state: Dictionary,team: int,city: Dictionary) -> Array:
    queued+=1;var r:=role(job.kind);counts[r]=int(counts.get(r,0))+1
  var weights: Dictionary={"melee":0.65,"ranged":0.35} if age<1 else {"melee":0.5,"ranged":0.3,"cavalry":0.2} if age<2 else {"melee":0.45,"ranged":0.3,"cavalry":0.2,"siege":0.05} if age<4 else {"melee":0.3,"ranged":0.4,"cavalry":0.2,"siege":0.1} if age<5 else {"ranged":0.65,"cavalry":0.2,"siege":0.15} if age<6 else {"ranged":0.65,"vehicle":0.2,"siege":0.15}
  var n:=actual+queued+1;var result: Array=[]
+ var shared_economy: Dictionary=city.economy.duplicate();shared_economy.buildings=District.all_buildings(city)
  for kind in Economy.DATA.data.troops:
   var d: Dictionary=Economy.DATA.data.troops[kind]
   if kind in EXCLUDED or kind=="bronze_cavalry" or int(d.get("age",99))>age or Availability.unit_successor(state,team,kind)!=null:continue
   var tech: String=RESEARCH.data.unit_tech.get(kind,"")
   if not tech.is_empty() and tech not in known:continue
   var ready:=true
-  var shared_economy: Dictionary=city.economy.duplicate();shared_economy.buildings=District.all_buildings(city)
   for req in d.get("requires",[]):
    if not Economy.ready(shared_economy,team,req):ready=false;break
   if not ready:continue
@@ -91,8 +91,6 @@ static func emergency_recruit(state:Dictionary,city:Dictionary)->bool:
  return false
 
 static func tick(state: Dictionary,city: Dictionary) -> void:
- if emergency_recruit(state,city):return
- station_wall(state,city)
  var team:=int(city.team);var age:=int(state.ages[team]);var realm: Dictionary=city.economy.realms[team];var stock: Dictionary=realm.resources
  if not state.has("aiRecruitAt"):state.aiRecruitAt={}
  var key:=str(team)
@@ -106,12 +104,21 @@ static func tick(state: Dictionary,city: Dictionary) -> void:
   elif Diplomacy.at_war(state,team,int(town.team)):war=true
  for unit in state.units:
   if int(unit.team)==team and combat(unit) and not unit.get("garrison",false):units.append(unit)
+ # Raids can draw on the wartime reserve, but several towns responding
+ # to one prolonged raid must not recruit the entire civilian workforce.
+ if units.size()+queued<GrowthBalance.army_capacity(own,age,true) and emergency_recruit(state,city):return
+ station_wall(state,city)
  var warlike:=posmod(int(state.seed)+team*7,3)==0
- if float(state.time)<float(state.aiRecruitAt[key]) or float(realm.pop)<(28 if age==1 else 9 if warlike else 10) or (warlike and age==0 and units.size()>=4) or Needs.food_total(stock)<maxf(24,float(realm.pop)*2) or city.get("training",[]).size()>=2:return
- var desired:=mini(44,maxi(6,3+own*2+age*2+(7 if war else 0)))
+ if float(state.time)<float(state.aiRecruitAt[key]) or city.get("training",[]).size()>=2:return
+ if float(realm.pop)<(12 if age==1 else 9 if warlike else 10) or (warlike and age==0 and units.size()>=4):return
+ if realm.get("foodShortage",false) or realm.get("waterShortage",false):return
+ if Needs.food_total(stock)<maxf(24,float(realm.pop)*(1.35 if age==1 else 2.)):return
+ var desired:=GrowthBalance.army_capacity(own,age,war)
  for kind in choices(state,team,city):
   var d: Dictionary=Economy.DATA.data.troops[kind]
-  if not Economy.can_afford(stock,Recruitment.troop_cost(d)):continue
+  var cost:=Recruitment.troop_cost(d)
+  if not Economy.can_afford(stock,cost):continue
+  if age==1 and not war and (float(stock.get("wood",0))-float(cost.get("wood",0))<12. or float(stock.get("stone",0))-float(cost.get("stone",0))<5.):continue
   var retrain_source:=-1
   for unit in units:
    if int(Economy.DATA.data.troops.get(unit.kind,{}).get("age",0))>=int(d.age):continue
@@ -123,9 +130,10 @@ static func tick(state: Dictionary,city: Dictionary) -> void:
        if job.get("upgradeSource")!=null and int(job.upgradeSource)==source:already=true;break
      if not already:retrain_source=source;break
    if retrain_source>=0:break
-  if retrain_source<0 and units.size()+queued>=desired:return
+  if retrain_source<0 and units.size()+queued>=desired:continue
   var result:=Recruitment.queue_retraining(state,city,retrain_source,kind) if retrain_source>=0 else Recruitment.queue_land_unit(state,city,kind)
-  if result.has("unit"):state.aiRecruitAt[key]=float(state.time)+(85 if age<=1 and warlike else 100 if age<=1 else 90 if age<=3 else 75)
+  if not result.has("unit"):continue
+  state.aiRecruitAt[key]=float(state.time)+(60 if age==1 else 85 if age==0 and warlike else 100 if age==0 else 90 if age<=3 else 75)
   return
 
 static func protects_home(state:Dictionary,army:Dictionary)->bool:

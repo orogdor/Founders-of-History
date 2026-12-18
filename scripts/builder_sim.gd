@@ -43,8 +43,8 @@ static func unladen_materials(city:Dictionary,jobs:Array,workers:Array,count:int
 			worker.job=null
 	return available
 
-static func load_cart(worker:Dictionary,key:String,available:Dictionary)->void:
-	var amount:=minf(24.,float(available[key]))
+static func load_cart(worker:Dictionary,key:String,available:Dictionary,capacity:=24.)->void:
+	var amount:=minf(capacity,float(available[key]))
 	available[key]-=amount
 	worker.materialLoad=amount
 	worker.carried=amount

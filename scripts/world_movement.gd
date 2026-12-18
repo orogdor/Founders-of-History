@@ -18,7 +18,9 @@ static func advance_settler(entity: Dictionary, dt: float, migration_active: boo
 	var events: Array = []
 	if entity.get("embarked") != null or entity.path.is_empty():
 		return events
-	var speed := (2.2 if int(entity.get("team", 0)) > 0 else 3.0) * (7.5 if migration_active else 1.0)
+	# Recruited settlers travel at the same walking pace for every realm.
+	var speed := 3.0 if entity.has("cargo") else (2.2 if int(entity.get("team", 0)) > 0 else 3.0)
+	if migration_active:speed *= 7.5
 	var from := Vector2i(int(entity.c), int(entity.r))
 	var first: Dictionary = entity.path[0]
 	var initial_road: float=float(road_boost.call(entity,first)) if road_boost.is_valid() else 1.0
