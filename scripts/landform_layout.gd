@@ -1,5 +1,6 @@
 extends RefCounted
 ## Locations and sizes in campaign atlas units. Both views query the owning tile.
+const Atlas=preload("res://scripts/living_atlas.gd")
 const Grid=preload("res://scripts/campaign_grid.gd")
 const Geography=preload("res://scripts/world_geography.gd")
 const Terrain=preload("res://scripts/world_terrain.gd")
@@ -21,6 +22,8 @@ static func part(rows:Array, kind:String, at:Vector2, size:Vector3, yaw:float, v
 # individually tracked trees; decorative forest fill uses this mask in both cases.
 static func glades(cells:Array,c:int,r:int,seed_value:int) -> Array:
 	var result: Array=[]
+	for item:Dictionary in Atlas.features(cells[r*Grid.COLS+c],seed_value):
+		result.append(Vector3(item.at.x,item.size.x*.65+.5,item.at.y))
 	for z in range(maxi(0,r-1),mini(Grid.ROWS,r+2)):
 		for x in range(maxi(0,c-1),mini(Grid.COLS,c+2)):
 			var cell:Dictionary=cells[z*Grid.COLS+x]
@@ -77,7 +80,7 @@ func local_features(host:Node,c:int,r:int,cliffs_only:bool) -> Array:
 	var yaw:=Geography.noise(c-91,r+63,seed_value)*TAU
 	var axis:=Vector2(sin(yaw),cos(yaw))
 	var across:=axis.orthogonal()
-	if cell.get("riverTo") is Dictionary and cell.get("river",false) and roll<0.52:
+	if cell.get("riverTo") is Dictionary and cell.get("river",false) and (roll<0.52 or cell.get("ecotype") in ["falls","canyon","delta"]):
 		var points:=Rivers.sample(host.grid,host.world_height_samples,cell,host.world_river_graph,12)
 		var made_fall:=false
 		for i in range(1,points.size()-1,2):

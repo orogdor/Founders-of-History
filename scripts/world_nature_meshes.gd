@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Forms=preload("res://scripts/atlas_forms.gd")
 const Nature=preload("res://scripts/detail_nature_models.gd")
 const Water=preload("res://scripts/landform_water.gdshader")
 const Flora=preload("res://scripts/coastal_flora.gd")
@@ -49,6 +50,9 @@ static func face(st:SurfaceTool,a:Vector3,b:Vector3,c:Vector3,ink:Color,uv_a:=Ve
 static func make(kind:String,variant:=0,detail:=false) -> ArrayMesh:
 	var key:="%s:%d:%s" % [kind,variant,detail]
 	if library.has(key):return library[key]
+	if kind in Forms.KINDS:
+		library[key]=Forms.mesh(kind,detail)
+		return library[key]
 	var st:=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var random:=RandomNumberGenerator.new()

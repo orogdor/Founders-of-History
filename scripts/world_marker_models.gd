@@ -147,6 +147,11 @@ static func add_landmark(parent: Node3D,landmark: Dictionary,show_buildings:=tru
 		add_building(parent,"house",0,Vector3(-0.55,0,-0.35),0.045)
 		add_building(parent,"house",0,Vector3(0.50,0,0.32),0.045)
 		if WorldDiscoveries.village_type(landmark)=="raiders":add_building(parent,"watchtower",0,Vector3(0.5,0,-0.50),0.045)
+	elif landmark.has("relic"):
+		var icon:=MeshInstance3D.new()
+		icon.mesh=preload("res://scripts/world_nature_meshes.gd").make(landmark.relic)
+		icon.scale=Vector3.ONE*.57
+		parent.add_child(icon)
 	elif landmark.kind!="village":
 		var rock:=MeshInstance3D.new()
 		var rock_model: Node=load("res://assets/world/rock_low.glb").instantiate()
@@ -155,7 +160,7 @@ static func add_landmark(parent: Node3D,landmark: Dictionary,show_buildings:=tru
 		var surface:=StandardMaterial3D.new();surface.vertex_color_use_as_albedo=true;surface.roughness=1.0
 		rock.material_override=surface;rock.scale=Vector3.ONE*0.22;parent.add_child(rock);rock_model.free()
 	var label:=Label3D.new();label.name="LandmarkName"
-	label.text="Bandit village" if WorldDiscoveries.village_type(landmark)=="raiders" else "Merchant village" if landmark.kind=="village" else "Ancient ruins"
+	label.text="Bandit village" if WorldDiscoveries.village_type(landmark)=="raiders" else "Merchant village" if landmark.kind=="village" else landmark.get("title","Ancient ruins")
 	label.font_size=25;label.pixel_size=0.007;label.billboard=BaseMaterial3D.BILLBOARD_ENABLED;label.no_depth_test=true
 	label.position=Vector3(0,1.0,-0.4);parent.add_child(label)
 	if landmark.kind=="village":

@@ -2,6 +2,7 @@
 #define FOUNDERS_RIVER_PAINT
 #include "res://scripts/founders_wind.gdshaderinc"
 
+uniform sampler2D river_climate : hint_default_black, filter_linear, repeat_disable;
 float fluvial_hash(vec2 p) {
 	vec3 v=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
 	v+=dot(v,v.yzx+33.33);
@@ -89,6 +90,13 @@ vec3 reach_water(vec3 paint,float edge,vec2 atlas,vec3 profile,vec2 flow_dir,vec
 	ink+=vec3(.035,.073,.068)*tongues*(1.-silt*.72);
 	float lace=rapid*.34*tongues*(1.-silt*.79);
 	foam=max(lace,curls*broken_run*.72)*(1.-bank*.37);
+	vec2 climate_uv=(atlas-vec2(-650.,-550.))/(50.*vec2(textureSize(river_climate,0)));
+	float heat=textureLod(river_climate,climate_uv,0.).a;
+	float summer=cos((founders_wind.w/4320.-1.5)*1.57079633);
+	float ice=step(.001,heat)*(1.-smoothstep(.09,.235,heat+summer*.225));
+	float skin=ice*smoothstep(.06,.68,edge+.22*variation+.16*ice)*(1.-rapid*.73);
+	ink=mix(ink,vec3(.61,.79,.84)*(.78+.3*variation),skin);
+	foam*=1.-skin;
 	return mix(ink,vec3(.64,.77,.703),foam);
 }
 #endif

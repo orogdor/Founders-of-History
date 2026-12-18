@@ -6,7 +6,7 @@ const NAMES:=["Sandy beach","Shingle beach","Muddy inlet","Reedy shore","Limesto
 const GROUND_TEXTURE = preload("res://assets/painted/nature/coastal_ground.webp")
 static var water_cells:ImageTexture
 
-static func update_water_cells(grid:Array,latitudes:=PackedFloat32Array())->void:
+static func update_water_cells(grid:Array,latitudes:=PackedFloat32Array(),temperatures:=PackedFloat32Array())->void:
 	var pixels:=PackedByteArray()
 	# Keep the binary shore mask in R. G stores the depth of the shelf
 	# for both oceans. B is permanent frost, shared by both land shaders.
@@ -14,6 +14,9 @@ static func update_water_cells(grid:Array,latitudes:=PackedFloat32Array())->void
 	for i in grid.size():
 		if not latitudes.is_empty():
 			pixels[i*4+2]=roundi(smoothstep(.76,.91,latitudes[i])*255.)
+		# Zero keeps the original climate of legacy campaigns. New games
+		# share a filtered thermal field across land, sea and river shaders.
+		if i<temperatures.size():pixels[i*4+3]=1+roundi(clampf(temperatures[i],0.,1.)*254.)
 		if grid[i].land: continue
 		pixels[i*4]=255
 		pixels[i*4+1]=roundi(clampf(-float(grid[i].get("h",0.))*.04,0.,1.)*255.)

@@ -28,13 +28,16 @@ uniform sampler2D shelf_map : hint_default_black, filter_linear, repeat_disable;
 // This is pigment only. Wave heights and shipping still use local depth.
 vec3 offshore_color(vec2 atlas, vec3 water) {
 	vec2 cell=(atlas-vec2(-650.,-550.))/50.;
-	float basin=textureLod(shelf_map,cell/vec2(textureSize(shelf_map,0)),0.).g;
+	vec4 shelf_cell=textureLod(shelf_map,cell/vec2(textureSize(shelf_map,0)),0.);
+	float basin=shelf_cell.g;
 	float polar=smoothstep(.39,.86,abs(atlas.y-polar_axis.x)*polar_axis.y);
 	vec3 shelf=mix(vec3(.045,.309,.303),vec3(.079,.21,.241),polar);
 	vec3 deep=vec3(.010,.060,.131);
 	vec3 open_sea=mix(vec3(.015,.140,.235),deep,smoothstep(.33,.9,basin));
 	vec3 pigment=mix(shelf,open_sea,smoothstep(.005,.40,basin));
-	return mix(water,pigment,.81);
+	float summer=cos((founders_wind.w/4320.-1.5)*1.57079633);
+	float freeze=step(.001,shelf_cell.a)*(1.-smoothstep(.015,.14,shelf_cell.a+summer*.225));
+	return mix(mix(water,pigment,.81),vec3(.53,.71,.78),freeze*(1.-smoothstep(.05,.46,basin)));
 }
 vec4 pack_ice(vec2 atlas) {
 	float latitude=abs(atlas.y-polar_axis.x)*polar_axis.y;

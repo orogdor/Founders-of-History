@@ -444,27 +444,13 @@ func has_autosave() -> bool:
 func cell_position(p: Vector2i) -> Vector3:
 	return Vector3((p.x - Grid.COLS / 2.0) * CELL_SIZE, 0, (p.y - Grid.ROWS / 2.0) * CELL_SIZE)
 
+const LivingAtlas=preload("res://scripts/living_atlas.gd")
+
 func visual_biome(i: int) -> String:
-	var cell: Dictionary = grid[i]
-	var h: float = cell.h
+	var cell:Dictionary=grid[i]
 	if cell.get("webGeneratedV331",false) and cell.has("visualBiome"):return str(cell.visualBiome)
-	if not cell.land: return "sea"
-	var lat: float = latitudes[i]
-	var wet: float = moisture[i]
-	var temperature: float = heat[i]
-	var dry := clampf(1-wet*0.92+0.08,0,1)
-	if cell.mountain:
-		if lat > 0.72 or h > 36: return "snow_mountain"
-		if dry > 0.68 and temperature > 0.45: return "mesa"
-		return "mountain"
-	if lat > 0.86: return "snow"
-	if lat > 0.73: return "taiga" if wet > 0.42 else "tundra"
-	if cell.get("river",false) and temperature > 0.45 and wet > 0.68 and h < 18: return "lush_river"
-	if temperature > 0.72 and dry > 0.7: return "desert"
-	if temperature > 0.67 and wet > 0.66: return "jungle"
-	if wet > 0.66: return "forest"
-	if dry > 0.56: return "steppe"
-	return "grassland"
+	if not cell.land:return "sea"
+	return LivingAtlas.biome(true,cell.mountain,cell.get("river",false),cell.h,latitudes[i],moisture[i],heat[i])
 
 static func woodland(cell:Dictionary,wet:float,seed_value:int)->bool:
 	return not cell.get("mountain",false) and wet+(Geography.noise(int(cell.c)+40,int(cell.r)+60,seed_value)-0.5)*0.12>0.66
@@ -488,7 +474,7 @@ func terrain_color(i: int) -> Color:
 
 func build_world(saved_world: Dictionary = {}) -> void:
 	RenderingServer.global_shader_parameter_set(&"founders_coast_phase",Coast.phase(int(game.seed)))
-	Coast.update_water_cells(grid,latitudes if game.get("landscapeVersion",0)>=2 else PackedFloat32Array())
+	Coast.update_water_cells(grid,latitudes if game.get("landscapeVersion",0)>=2 else PackedFloat32Array(),heat if game.has("ecologyVersion") else PackedFloat32Array())
 	prepared_city_terrain.clear()
 	river_navigation_cache.clear()
 	detail_pick_heights.clear()
@@ -539,7 +525,7 @@ func build_world(saved_world: Dictionary = {}) -> void:
 	mesh_instance.set_surface_override_material(0,ground)
 	if mesh.get_surface_count()>1:
 		var river:=ShaderMaterial.new();river.shader=load("res://scripts/world_river.gdshader")
-		PaintedMaterials.add_water_texture(river)
+		PaintedMaterials.add_water_texture(river);river.set_shader_parameter("river_climate",Coast.water_cells)
 		mesh_instance.set_surface_override_material(1,river)
 	if mesh.get_surface_count()>2:
 		var banks:=ShaderMaterial.new();banks.shader=load("res://scripts/world_river_banks.gdshader")
@@ -672,7 +658,13 @@ func weather_at(cell:Vector2i)->Dictionary:
 	var seed_value:=int(game.get("seed",0))
 	if cell.x<0 or cell.y<0 or cell.x>=Grid.COLS or cell.y>=Grid.ROWS or i>=grid.size() or heat==null or moisture==null or i>=heat.size() or i>=moisture.size():
 		return Weather.sample(seed_value,cell,elapsed,"sea",.5,.5)
-	return Weather.sample(seed_value,cell,elapsed,visual_biome(i),float(heat[i]),float(moisture[i]))
+	return LivingAtlas.apply_weather(grid[i],Weather.sample(seed_value,cell,elapsed,visual_biome(i),float(heat[i]),float(moisture[i])))
+
+func route_speed(a:Dictionary,b:Dictionary)->float:
+	var boost:=Roads.road_boost(game,a,b,game.time)
+	var i:=int(b.r)*Grid.COLS+int(b.c)
+	if i<0 or i>=grid.size():return boost
+	return boost*LivingAtlas.travel(grid[i],elapsed)
 
 func update_precipitation()->void:
 	update_daylight(false)
@@ -1125,7 +1117,13 @@ func act_on_ruins(id: String,action: String) -> Dictionary:
 	update_resources_status()
 	return result
 
+var wild_herds:=Lumber.GamePopulation.new()
+
+func settled_herd_tile(tile:Vector2i)->bool:
+	return DistrictContexts.at_city(game.cities,tile)!=null
+
 func initialize_living_map() -> void:
+	wild_herds=Lumber.GamePopulation.new()
 	Discoveries.initialize_villages(game,grid,is_forest_core)
 	ford_flood_active=Geography.high_water(float(game.time))
 	Geography.set_ford_floods(grid,ford_flood_active)
@@ -1137,6 +1135,9 @@ var ford_detour_cache: Dictionary={}
 var village_tick_day:=-1
 
 func tick_living_map() -> void:
+	if game.has("ecologyVersion"):
+		Lumber.GamePopulation.migrate(game,Grid.ROWS)
+		wild_herds.tick_surveys(game,elapsed,settled_herd_tile)
 	var day:=floori(elapsed/Discoveries.DAY)
 	if day!=village_tick_day:
 		village_tick_day=day
@@ -1353,6 +1354,7 @@ func select_landmark_at(tile: Vector2i) -> bool:
 	if not reveal_all and not game.explored[0].has(str(tile.x)+":"+str(tile.y)):return false
 	for landmark in game.get("landmarks",[]):
 		if int(landmark.c)!=tile.x or int(landmark.r)!=tile.y:continue
+		if landmark.get("destroyedV276",false):continue
 		if landmark.kind=="village" and Discoveries.village_type(landmark)=="traders":
 			game_hud.dock_menu.open_village(str(landmark.id))
 		elif landmark.kind=="village":update_status("Bandit village.")
@@ -1526,7 +1528,8 @@ func update_landmark_markers() -> void:
 	landmark_root.visible=not detail_mode
 	if detail_mode:return
 	var parts: Array[String]=[]
-	for landmark in game.get("landmarks",[]):parts.append("%s:%s:%s" % [landmark.id,landmark.get("claimedBy"),landmark.get("villageEconomy",{}).get("stage",0)])
+	for landmark in game.get("landmarks",[]):
+		parts.append("%s:%s:%s:%s" % [landmark.id,landmark.get("claimedBy"),landmark.get("villageEconomy",{}).get("stage",0),landmark.get("destroyedV276",false)])
 	for city in game.get("cities",[]):parts.append("city:%s:%s:%s:%s" % [city.id,city.team,city.c,city.r])
 	var stamp: String=str(game.seed)+":"+str(game.get("visionRevision",0))+":"+str(reveal_all)+":"+str(game.ages)+":"+"|".join(parts)
 	if stamp==landmark_stamp:return
@@ -1535,6 +1538,11 @@ func update_landmark_markers() -> void:
 	for landmark in game.get("landmarks",[]):
 		var tile:=str(int(landmark.c))+":"+str(int(landmark.r))
 		if not reveal_all and not game.explored[0].has(tile):continue
+		if landmark.get("destroyedV276",false):
+			var cell:Dictionary=grid[int(landmark.r)*Grid.COLS+int(landmark.c)]
+			if cell.has("ecotype") and cell.get("relic")!="ruin":
+				cell.relic="ruin";towns_changed.append(Vector2i(landmark.c,landmark.r))
+			continue
 		var key: String=str(landmark.id);active[key]=true
 		var age:=Discoveries.village_age(game,landmark) if landmark.kind=="village" else -1
 		var stage:=int(landmark.get("villageEconomy",{}).get("stage",0))
@@ -3229,6 +3237,11 @@ func show_tile_info(tile: Vector2i) -> void:
 	var resident:=Fishery.bank_resident(cell,int(game.seed))
 	var clues:={"kelpie":"Water horse · scares fishing boats away", "mire_turtle":"Marsh turtle · fish stocks recover faster", "heron":"Heron · shoal rich in fish", "otter":"Otter · shoal rich in fish"}
 	if clues.has(resident):description+=" · "+str(clues[resident])
+	if cell.has("ecotype"):
+		terrain_name=LivingAtlas.place(cell)
+		if cell.has("traceGood"):description+=" · "+tr(str(cell.traceGood).capitalize())
+		var weather:=weather_at(tile)
+		if weather.has("event"):terrain_name+=" · "+tr(weather.event)
 	update_status("Tile %d:%d · %s · %s" % [tile.x+1,tile.y+1,terrain_name,description])
 
 
@@ -3591,7 +3604,7 @@ func process_game(delta: float) -> void:
 		if army.get("hiddenInBandV274",false):continue
 		if army_in_battle(army):army.path=[];continue
 		if not refresh_ford_route(army,true):continue
-		var steps:=Movement.advance_army(game,army,delta,false,func(_team,p):return army_can_traverse(p),func(a,b):return Roads.road_boost(game,a,b,game.time),func(a,b):Roads.record_step(game,a,b,"army",game.time))
+		var steps:=Movement.advance_army(game,army,delta,false,func(_team,p):return army_can_traverse(p),route_speed,func(a,b):Roads.record_step(game,a,b,"army",game.time))
 		for step in steps:
 			if step.reveal:
 				Campaign.reveal(game,int(army.team),step.to.x,step.to.y)
@@ -3837,7 +3850,7 @@ func process_game(delta: float) -> void:
 			var just_issued:bool=moving.aiMigrationPathIssuedAt==game.time;moving.erase("aiMigrationPathIssuedAt")
 			if just_issued:continue
 		if moving.get("embarked")==null and not refresh_ford_route(moving,true):continue
-		var events:=Movement.advance_settler(moving,delta,elapsed<120.0,func(x,y):return Roads.road_boost(game,x,y,game.time),func(x,y):Roads.record_step(game,x,y,"settler",game.time),func(next):return next.get("fantasyPassage",false) or army_can_traverse(next))
+		var events:=Movement.advance_settler(moving,delta,elapsed<120.0,route_speed,func(x,y):Roads.record_step(game,x,y,"settler",game.time),func(next):return next.get("fantasyPassage",false) or army_can_traverse(next))
 		if not events.is_empty():
 			settler_local_navs.erase(str(int(moving.id)))
 			for event in events:
@@ -3951,6 +3964,7 @@ func generate_worker(value: int,restored: Dictionary={},world_type:="tectonic", 
 	if version > 0:
 		Variety.apply(data,dimensions,version)
 	data.mapSizeIndex=size_index
+	if (restored.is_empty() and not scenario) or restored.get("ecologyVersion",0)>=1:data.ecologyVersion=1
 	var eligible:=Variety.starting_land(data.heights,dimensions) if data.has("landscapeVersion") else PackedByteArray()
 	var spacing:=28.0*dimensions.x/Grid.BASE_COLS
 	data.coastal_starts=Coastal.choose(dimensions.x,dimensions.y,data.heights,data.starts,spacing,team_count,eligible)
@@ -3967,7 +3981,9 @@ func generate_worker(value: int,restored: Dictionary={},world_type:="tectonic", 
 static func finish_geography(data: Dictionary,value: int,world_type: String) -> void:
 	var planet: bool = data.get("landscapeVersion",0)>=2
 	data.heights = preload("res://scripts/legacy_world.gd").plateau(data.heights,data.coastal_starts) if not planet and world_type=="inland" else Coastal.apply_plateaus(data.heights,Grid.COLS,Grid.ROWS,data.coastal_starts)
+	if data.has("ecologyVersion"):LivingAtlas.fjord_relief(data)
 	data.grid = prepare_geography(data.heights,value,data.coastal_starts,world_type,data.has("landscapeVersion"),data.moisture if planet else PackedFloat32Array())
+	if data.has("ecologyVersion"):LivingAtlas.prepare(data)
 
 func finish_generation(data: Dictionary) -> void:
 	var enter_uduoru:=pending_uduoru and pending_load.is_empty()
@@ -3993,6 +4009,7 @@ func finish_generation(data: Dictionary) -> void:
 	game.tempo=pending_tempo
 	game.mapSizeIndex=int(data.get("mapSizeIndex",2))
 	if data.has("landscapeVersion"): game.landscapeVersion=data.landscapeVersion
+	if data.has("ecologyVersion"):game.ecologyVersion=data.ecologyVersion
 	if data.get("landscapeVersion",0)>=2: game.geographyVersion=7
 	game.teamColors=pending_colors.duplicate() if pending_load.is_empty() else pending_load.game.get("teamColors",Setup.PALETTE).duplicate()
 	Setup.set_colors(game.teamColors)
@@ -4002,6 +4019,7 @@ func finish_generation(data: Dictionary) -> void:
 	game.migrationV274 = {"until":120}
 	game.peaceUntilV276 = 1200
 	game.landmarks=Discoveries.create_landmarks(grid,int(game.seed),starts)
+	if game.has("ecologyVersion") and pending_load.is_empty():LivingAtlas.bind_sites(game,grid,true)
 	initialize_living_map()
 	landmark_stamp=""
 	if world_vegetation!=null:world_vegetation.reset_chunks()
@@ -4182,6 +4200,7 @@ func open_selected_tile() -> void:
 			if context!=null and context.has("districtOf"):detail_district=context;observed_city=context;prepare_city_navigation(context)
 	for landmark in game.get("landmarks",[]):
 		if int(landmark.c)!=selected.x or int(landmark.r)!=selected.y:continue
+		if landmark.get("destroyedV276",false):continue
 		if landmark.kind=="village":observed_village=landmark
 		elif landmark.kind=="ruins":observed_ruin=landmark
 		break
@@ -4220,7 +4239,8 @@ func open_selected_tile() -> void:
 	army_row.visible=false;settler_row.visible=false;found_button.visible=false;build_row.visible=not detail_district.is_empty()
 	start_detail_view(selected,Vector3.ZERO);detail_button.text="Back to the world map"
 	update_camera();update_army_markers();update_city_markers();update_landmark_markers();update_raid_markers();update_merchant_markers();update_ship_markers();update_other_settler_markers();update_world_roads();update_territory_visual()
-	update_status("Tile %d:%d · detail map." % [selected.x+1,selected.y+1])
+	if grid[index].has("ecotype"):show_tile_info(selected)
+	else:update_status("Tile %d:%d · detail map." % [selected.x+1,selected.y+1])
 
 func toggle_detail(crossing_to_neighbor:=false) -> void:
 	if battle_view!=null:
@@ -4628,12 +4648,13 @@ func select_detail_position(screen: Vector2,force_move:=false,touch_preview:=fal
 		return
 	if not force_move and not build_placement_mode:
 		var ruin_id: String=detail_root.get_meta("ruin_id","")
-		if not ruin_id.is_empty() and Vector2(hit.x,hit.z).length()<=9.0:
+		var relic_center:Vector2=detail_root.get_meta("relic_center",Vector2.ZERO)
+		if not ruin_id.is_empty() and Vector2(hit.x,hit.z).distance_to(relic_center)<=10.5:
 			game_hud.dock_menu.open_ruins(ruin_id);return
 		var trail: Dictionary=detail_root.trail_at(Vector2(hit.x,hit.z),elapsed)
 		if not trail.is_empty():
-			var hint: String="Fresh hoof tracks" if trail.fresh else "Older hoof tracks"
-			hint+=" · the herd is moving to a watering place." if trail.watering else " · the herd is moving to the pasture."
+			var hint:=tr(str(trail.species).capitalize())+" · "+(tr("Fresh tracks") if trail.fresh else tr("Older tracks"))
+			if trail.watering:hint+=" · "+tr("Heading towards water")
 			update_status(hint,false);return
 	if detail_inspection and detail_district.is_empty():update_status("The map tile is open for viewing.");return
 	if (not city_created or settler_mode) and local_nav == null: return
@@ -4908,7 +4929,7 @@ func refresh_world_rivers() -> void:
 	while mesh.get_surface_count()>1:mesh.surface_remove(mesh.get_surface_count()-1)
 	WorldRivers.add_surface(mesh,grid,world_height_samples,int(game.seed),world_river_graph)
 	if mesh.get_surface_count()>1:
-		var river:=ShaderMaterial.new();river.shader=load("res://scripts/world_river.gdshader");PaintedMaterials.add_water_texture(river);terrain.set_surface_override_material(1,river)
+		var river:=ShaderMaterial.new();river.shader=load("res://scripts/world_river.gdshader");PaintedMaterials.add_water_texture(river);river.set_shader_parameter("river_climate",Coast.water_cells);terrain.set_surface_override_material(1,river)
 	if mesh.get_surface_count()>2:
 		var banks:=ShaderMaterial.new();banks.shader=load("res://scripts/world_river_banks.gdshader")
 		banks.set_shader_parameter("world_center",Vector2(Grid.WORLD_CENTER_X,Grid.WORLD_CENTER_Z));terrain.set_surface_override_material(2,banks)
@@ -5363,6 +5384,11 @@ func apply_loaded_game() -> void:
 			tempo_select.select(i);break
 	if not game.has("strategyPacingV125"):game.strategyPacingV125=true
 	if not game.has("landmarks"):game.landmarks=Discoveries.create_landmarks(grid,int(game.seed),starts)
+	if game.has("ecologyVersion"):
+		LivingAtlas.bind_sites(game,grid)
+		for key in game.get("battleSites",{}):
+			var i:=int(key)
+			if i>=0 and i<grid.size():grid[i].battleTime=game.battleSites[key]
 	initialize_living_map()
 	fantasy_sites.bind_world(self)
 	mythic_world.bind_world(self)
@@ -5520,7 +5546,18 @@ func tick_city_demographics(city: Dictionary,delta: float) -> void:
 		LandMarket.review_prices(city,sites)
 		city.localFoodBought=LandMarket.replenish(city,sites)
 		city.lastHomeCraft=LandMarket.home_crafts(city,sites,int(game.ages[city.team]))
-		Economy.demographics_turn(city,economy,sites,nearby_water(city),int(game.ages[city.team]),Economy.tempo_factor(game),weather_at(Vector2i(city.c,city.r)).water,float(game.time))
+		var weather:=weather_at(Vector2i(city.c,city.r))
+		if int(city.team)==0 and game.has("ecologyVersion"):
+			var event:=str(weather.get("event",""))
+			if city.get("localEvent","")!=event:
+				city.localEvent=event
+				if not event.is_empty():
+					var place:=LivingAtlas.place(grid[int(city.r)*Grid.COLS+int(city.c)])
+					var summary:=str(city.name)+" · "+place+" · "+tr(event)
+					if not game.has("events"):game.events=[]
+					game.events.append({"time":game.time,"text":summary,"city":city.id,"c":city.c,"r":city.r})
+					if game.events.size()>40:game.events.pop_front()
+		Economy.demographics_turn(city,economy,sites,nearby_water(city),int(game.ages[city.team]),Economy.tempo_factor(game),weather.water,float(game.time))
 		economy.resources = economy.realms[city.team].resources
 		economy.pop = economy.realms[city.team].pop
 		economy.tech = economy.realms[city.team].tech
@@ -5820,7 +5857,7 @@ func city_cell_data(city: Dictionary) -> Dictionary:
 	var legacy_biome:=str(cell.get("biome","")) if cell.get("legacyBiomeV250",false) else ""
 	if not cell.has("detailCoastPort"):
 		cell.detailCoastPort=DetailTerrainScript.tile_has_coast(grid,c,r)
-	var stamp:=[seed_value,version,start,legacy_biome,cell.get("legacyBiomeV250",false),cell.mountain,cell.h,cell.get("river",false),cell.detailCoastPort,moisture[index],biome]
+	var stamp:=[seed_value,version,cell.get("ecotype",""),start,legacy_biome,cell.get("legacyBiomeV250",false),cell.mountain,cell.h,cell.get("river",false),cell.detailCoastPort,moisture[index],biome]
 	var cached:Array=city_cell_cache.get(index,[])
 	if not cached.is_empty() and cached[0]==stamp:
 		cell.biome=cached[1]
@@ -5835,6 +5872,7 @@ func city_cell_data(city: Dictionary) -> Dictionary:
 	var game_resource:=start or (wood and Geography.noise(c+731,r+85,seed_value)>0.28)
 	var ore: bool=cell.h>16 and Geography.noise(c,r+883,seed_value)>0.35
 	var base_deposits={"wood":wood,"stone":stone,"water":water,"game":game_resource,"grain":not cell.mountain and not basic_forest and n>0.24,"ore":ore,"oil":not cell.mountain and Geography.noise(c+615,r+399,seed_value)>0.76,"clay":start or (water and Geography.noise(c+240,r+340,seed_value)>0.28),"copper":start or (ore and Geography.noise(c+370,r+470,seed_value)>0.38),"tin":start or (ore and Geography.noise(c+390,r+490,seed_value)>0.52),"fish":cell.get("river",false)}
+	if cell.has("ecotype"):LivingAtlas.deposits(cell,base_deposits,start,seed_value)
 	city_cell_cache[index]=[stamp,cell.biome,base_deposits]
 	cell.deposits.merge(base_deposits,true)
 	return cell
@@ -7594,6 +7632,12 @@ func tick_field_battle(delta: float) -> void:
 		game.battle=null;battle_nav=null;battle_sim=null
 
 func apply_field_battle_result(battle: Dictionary) -> void:
+	if game.has("ecologyVersion") and battle.get("cell") is Dictionary:
+		var i:=int(battle.cell.r)*Grid.COLS+int(battle.cell.c)
+		if i>=0 and i<grid.size():
+			if not game.has("battleSites"):game.battleSites={}
+			game.battleSites[str(i)]=elapsed
+			grid[i].battleTime=elapsed
 	BattleResolution.persist_individual_men(game,battle)
 	var fortress: Variant=battle.get("fortress")
 	if fortress is Dictionary:

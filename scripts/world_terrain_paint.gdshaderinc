@@ -1,3 +1,4 @@
+global uniform vec4 founders_wind;
 #include "res://scripts/coastal_pigment.gdshaderinc"
 #include "res://scripts/landscape_pasture.gdshaderinc"
 float h149(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
@@ -79,7 +80,7 @@ vec3 paint_world(vec3 surface_pos, vec3 surface_normal, vec3 base_color, float r
  col=pasture_paint_patches(col,pasture_cover_zones(lp,pasture),open_ground*.65);
  vec2 coast_uv=(lp+vec2(broad,mid)*2.0)/18.0;
  vec2 coast_dx=dFdx(coast_uv),coast_dy=dFdy(coast_uv);
- vec3 coast_info=coastal_climate(lp);
+ vec4 coast_info=coastal_climate(lp);
  float proximity=raw_height<22.0 ? smoothstep(.004,.19,coast_info.r) : 0.0;
  float width=coastal_width(lp);
  float beach=(1.0-smoothstep(2.7*width,8.2*width,raw_height))*proximity;
@@ -100,8 +101,17 @@ vec3 paint_world(vec3 surface_pos, vec3 surface_normal, vec3 base_color, float r
   face_color*=.90+.16*smoothstep(-.46,.38,bedding);
   col=mix(col,face_color*(0.78+0.29*mid),exposure);
  }
+ // Use the simulation clock, including after a pause or a reload.
+ float phase=mod(founders_wind.w/4320.,4.);
+ float enabled=step(.001,coast_info.a);
+ float deciduous=enabled*smoothstep(.22,.40,coast_info.a)*(1.-smoothstep(.59,.72,coast_info.a))*(1.-exposure);
+ col*=mix(vec3(1.),pasture_season(coast_info.a,founders_wind.w,mid),grassy*(1.-exposure));
+ float autumn=smoothstep(1.55,2.3,phase)*(1.-smoothstep(3.,4.,phase));
+ col*=mix(vec3(1.),vec3(1.23,.87,.61),autumn*deciduous*smoothstep(.2,.72,mid));
+ float summer=cos((phase-1.5)*1.57079633);
+ float winter=enabled*(1.-smoothstep(.145,.32,coast_info.a+summer*.225));
  float snow_line=118.0+broad*22.0;float snow=smoothstep(snow_line,snow_line+12.0,elev)*(1.0-smoothstep(0.40,0.68,slope+fine*0.1));
- float drift=coast_info.b+.30*(mid-.5)+.19*(fine-.5);
+ float drift=max(coast_info.b,winter*.87)+.30*(mid-.5)+.19*(fine-.5);
  float tundra=smoothstep(.14,.79,drift)*smoothstep(.72,3.8,raw_height);
  snow=max(snow,tundra*(1.-smoothstep(.20,.66,steep)*.84));
  col=mix(col,vec3(0.84,0.86,0.90)*(0.95+fine*0.06),snow);

@@ -218,7 +218,7 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
  vec2 shoreline_warp=vec2(fractal(point*.064+4.1),fractal(point*.055+16.7));
  vec2 coast_uv=(point+shoreline_warp*4.6+vec2(brush,broad)*.55)/coast_repeat;
  vec2 coast_dx=dFdx(coast_uv), coast_dy=dFdy(coast_uv);
- vec3 coast_info=coastal_climate(atlas);
+ vec4 coast_info=coastal_climate(atlas);
  float proximity=raw_height<6.0 ? smoothstep(.004,.19,coast_info.r) : 0.0;
  float width=coastal_width(atlas);
  float sand=(1.0-smoothstep(.95*width+shore_variation,2.70*width+shore_variation,raw_height))*proximity;
@@ -294,6 +294,7 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
   reflectance=mix(mix(reflectance,.30,wet*.5),.48,puddle);
   occlusion=mix(occlusion,1.,puddle);
  }
+ surface*=mix(vec3(1.),pasture_season(coast_info.a,founders_wind.w,windrow),temperate*(1.-sand)*(1.-face));
  float seasonal_mix=founders_autumn*temperate*(1.0-sand)*(1.0-face)*smoothstep(0.22,0.72,windrow);
  surface*=mix(vec3(1.0),vec3(1.12,0.91,0.74),seasonal_mix);
  float snow_cover=max(founders_snow,coast_info.b);

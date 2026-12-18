@@ -7,6 +7,7 @@ const GroundMaterial = preload("res://scripts/detail_ground_material.gd")
 const DetailOcean = preload("res://scripts/detail_ocean.gd")
 const GroundCover = preload("res://scripts/detail_ground_cover.gd")
 const FieldTerrain = preload("res://scripts/field_terrain.gd")
+const Fauna=preload("res://scripts/atlas_fauna.gd")
 const AnimalMotion=preload("res://scripts/animal_motion.gd")
 const WildlifeMotion = preload("res://scripts/wildlife_motion.gd")
 const VillageLife = preload("res://scripts/village_life.gd")
@@ -91,6 +92,10 @@ var visible_animals: Dictionary = {}
 var wildlife_motion=WildlifeMotion.new()
 var berry_models: Dictionary = {}
 var nature_lod_timer:=0.0
+const AtlasArt=preload("res://scripts/world_nature_meshes.gd")
+var excavations:Dictionary={}
+var battlefield:MultiMeshInstance3D
+var trace_stamp:=-1
 var deposit_models: Dictionary = {}
 var fish_models: Dictionary={}
 const HabitatFauna=preload("res://scripts/habitat_fauna.gd")
@@ -250,6 +255,31 @@ func add_ruins(site: Dictionary) -> void:
 	stone.albedo_texture=PaintedMaterials.texture("stone",0)
 	stone.roughness=0.96
 	stone.uv1_triplanar=true
+	if site.has("relic") and site.relic!="ruin":
+		# The form itself comes from the same world coordinates in both views.
+		# Use the original survey stages for marking and collecting the find.
+		var part:=get_node_or_null("Landform_"+str(site.relic)+"_0") as MultiMeshInstance3D
+		var point:=Vector2.ZERO
+		if part!=null:
+			var frame:=part.multimesh.get_instance_transform(0)
+			set_meta("relic_center",Vector2(frame.origin.x,frame.origin.z))
+			var front:=frame.origin+frame.basis.z*.59
+			point=Vector2(front.x,front.z)
+		else:
+			var fallback:=MeshInstance3D.new()
+			fallback.mesh=AtlasArt.make(site.relic,0,true)
+			fallback.position.y=display_height(0,0)
+			fallback.scale=Vector3.ONE*11.0
+			model.add_child(fallback)
+			point=Vector2(0,6.)
+		var stone_marker:=CylinderMesh.new()
+		stone_marker.top_radius=.2;stone_marker.bottom_radius=.32;stone_marker.height=.65
+		ruin_plug=add_ruin_block(model,stone_marker,stone,point,0.,Vector3.ONE,.1)
+		var find:=stone.duplicate() as StandardMaterial3D
+		find.albedo_color=Color("f6c157")
+		ruin_relic=add_ruin_block(model,stone_marker,find,point,.07,Vector3.ONE,.45)
+		update_ruins(site)
+		return
 	var darker:=stone.duplicate() as StandardMaterial3D
 	darker.albedo_color=Color("635b47")
 	var shadow:=StandardMaterial3D.new()
@@ -665,7 +695,53 @@ func ensure_fish(resource: Dictionary) -> void:
 				bank_animal=HabitatFauna.species(resident,id+tree_seed);bank_animal.hide();add_child(bank_animal)
 	fish_models[id].visible=not resource.get("removed",false) and float(resource.get("amount",0))>0 and fish_models[id].get_meta("fish_water",true)
 
+func refresh_traces(now:float)->void:
+	if not fish_cell.has("ecotype"):return
+	# A pit grows in discrete stages as the finite deposit is depleted.
+	for site:Dictionary in resources:
+		if not site.get("depositSite",false) or float(site.get("capacity",0))<=0.:continue
+		var depleted:=1.-float(site.amount)/float(site.capacity)
+		if depleted<=0.:continue
+		if not excavations.has(site.id):
+			var rim:=MeshInstance3D.new()
+			rim.name="Excavation"
+			rim.mesh=AtlasArt.make("dig",0,true)
+			rim.position=Vector3(site.x,display_height(site.x,site.z)+.035,site.z)
+			rim.rotation.y=site.id*1.44
+			add_child(rim);excavations[site.id]=rim
+		var size:=5.+floorf(depleted*6.)*1.25
+		excavations[site.id].scale=Vector3(size,2.4+depleted*2.,size)
+	if not fish_cell.has("battleTime"):return
+	var age:=maxf(0.,now-float(fish_cell.battleTime))
+	if age>=4320.:
+		if is_instance_valid(battlefield):battlefield.hide()
+		return
+	if not is_instance_valid(battlefield):
+		battlefield=MultiMeshInstance3D.new()
+		battlefield.name="Battlefield"
+		var debris:=MultiMesh.new()
+		debris.transform_format=MultiMesh.TRANSFORM_3D
+		debris.mesh=AtlasArt.make("battle",0,true)
+		debris.instance_count=14
+		var rng:=RandomNumberGenerator.new()
+		rng.seed=tree_seed+int(fish_cell.battleTime)
+		for j in debris.instance_count:
+			var p:=Vector2.from_angle(rng.randf()*TAU)*rng.randf_range(7.,38.)
+			var y:=display_height(p.x,p.y)
+			var frame:=Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*(1.6 if y>.12 else .0001))
+			debris.set_instance_transform(j,Transform3D(frame,Vector3(p.x,y+.06,p.y)))
+		battlefield.multimesh=debris
+		add_child(battlefield)
+	battlefield.show()
+	battlefield.multimesh.visible_instance_count=ceili(14.*(1.-age/4320.))
+
 func _process(delta: float) -> void:
+	if fish_cell.has("ecotype") and (fish_cell.has("battleTime") or world_data.has("workers")):
+		var host:=get_parent()
+		if host!=null and host.get("detail_root")==self:
+			var stamp:=floori(host.elapsed/15.)
+			if stamp!=trace_stamp:
+				trace_stamp=stamp;refresh_traces(host.elapsed)
 	refine_active_ground_cover(delta)
 	GroundMaterial.poll()
 	process_forest_fill()
@@ -795,6 +871,12 @@ func ensure_animal(resource: Dictionary) -> void:
 		add_child(hare);visible_animals[resource.id]=hare
 		hare.visible=not resource.get("removed",false) and resource.amount>0 and not nature_hidden(resource)
 		add_feeding_bird(resource,false)
+		return
+	if resource.get("species") in Fauna.BODY:
+		var actor:=Fauna.model(resource.species,int(resource.id))
+		actor.position=Vector3(resource.x,display_height(resource.x,resource.z),resource.z)
+		actor.visible=not resource.get("removed",false) and resource.amount>0 and not nature_hidden(resource)
+		add_child(actor);visible_animals[resource.id]=actor
 		return
 	var low:=nature_scene("hirv_low");var high:=nature_scene("hirv_high")
 	var pending_key: String="game:"+str(resource.id)
@@ -1554,38 +1636,57 @@ var track_mesh: MeshInstance3D
 var track_stamp: Array=[]
 var herd_followers: Dictionary={}
 var next_tracks:=0.0
+var snow_tracks:=false
 
 func update_hoofprints(time: float) -> void:
 	if time<next_tracks:return
 	next_tracks=time+1.0
 	var marks: Array=[]
+	var host:=get_parent()
+	var snow:=host!=null and host.has_method("weather_at") and float(host.current_weather.get("cover",0.))>.24
 	for resource in resources:
 		for mark: Dictionary in resource.get("corridor",{}).get("marks",[]):
 			if time-float(mark.at)<=WildlifeMotion.MARK_LIFE:marks.append(mark)
-	if marks==track_stamp:return
+	if marks==track_stamp and snow_tracks==snow:return
+	snow_tracks=snow
 	track_stamp=marks
 	if track_mesh==null:
 		if marks.is_empty():return
 		track_mesh=MeshInstance3D.new()
 		track_mesh.name="Hoofprints";track_mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var material:=StandardMaterial3D.new()
-		material.albedo_color=Color(0.20,0.12,0.067,0.82)
 		material.cull_mode=BaseMaterial3D.CULL_DISABLED
 		material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 		track_mesh.material_override=material
 		add_child(track_mesh)
 	if marks.is_empty():
 		track_mesh.mesh=null;return
+	track_mesh.material_override.albedo_color=Color(.37,.49,.59,.78) if snow else Color(.20,.12,.067,.82)
 	var surface:=SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for mark: Dictionary in marks:
 		var front:=Vector2(sin(float(mark.angle)),cos(float(mark.angle)))
 		var side:=Vector2(front.y,-front.x)
+		var kind:=str(mark.get("species","deer"))
+		if kind=="snake":
+			for j in 8:
+				var pos:=Vector2(mark.x,mark.z)+front*(j-4)*.16+side*.12*sin(j*1.35)
+				for at:Vector2 in [pos-side*.05,pos+side*.05,pos+front*.18]:
+					surface.add_vertex(Vector3(at.x,display_height(at.x,at.y)+.025,at.y))
+			continue
+		var size:=clampf(float(Fauna.BODY.get(kind,[1.78])[0])*.56,.41,1.58)
 		for foot in [-1,1]:
-			var center:=Vector2(mark.x,mark.z)+side*float(foot)*0.27+front*float(foot)*0.33
+			var center:=Vector2(mark.x,mark.z)+(side*float(foot)*.27+front*float(foot)*.33)*size
+			if kind in Fauna.PREDATORS or kind in ["elephant","monkey","hare","lizard"]:
+				for j in 7:
+					var v:=Vector2.from_angle(j*TAU/7.)*size*.125
+					var w:=v.rotated(TAU/7.)
+					for at:Vector2 in [center,center+v,center+w]:
+						surface.add_vertex(Vector3(at.x,display_height(at.x,at.y)+.025,at.y))
+				continue
 			for toe in [-1,1]:
-				var p:=center+side*float(toe)*0.064
-				for at: Vector2 in [p-front*0.13-side*0.048,p-front*0.13+side*0.048,p+front*0.16]:
+				var p:=center+side*float(toe)*.064*size
+				for at: Vector2 in [p-(front*.13+side*.048)*size,p-(front*.13-side*.048)*size,p+front*.16*size]:
 					surface.add_vertex(Vector3(at.x,display_height(at.x,at.y)+0.025,at.y))
 	surface.generate_normals()
 	track_mesh.mesh=surface.commit()
@@ -1595,14 +1696,21 @@ func trail_at(point: Vector2,time: float) -> Dictionary:
 		var corridor: Dictionary=resource.get("corridor",{})
 		for mark: Dictionary in corridor.get("marks",[]):
 			if time-float(mark.at)<=WildlifeMotion.MARK_LIFE and point.distance_to(Vector2(mark.x,mark.z))<1.6:
-				return {"fresh":time-float(mark.at)<36.0,"watering":bool(corridor.get("watering",false))}
+				return {"species":str(resource.get("species","deer")),"fresh":time-float(mark.at)<36.0,"watering":bool(corridor.get("watering",false))}
 	return {}
 
 func update_herd_followers(resource: Dictionary,animal: Node3D,nav: Variant,time: float,clip: String) -> void:
 	var moving: bool=not resource.get("corridor",{}).get("route",[]).is_empty()
 	var nearby: bool=animal.position.distance_to(get_viewport().get_camera_3d().global_position)<125.0 if get_viewport().get_camera_3d()!=null else false
 	var followers: Array=herd_followers.get(resource.id,[])
-	if moving and nearby and followers.is_empty():
+	if moving and nearby and followers.is_empty() and animal is MeshInstance3D:
+		if resource.species not in Fauna.HERDS:return
+		for i in 2:
+			var calf:=Fauna.model(resource.species,int(resource.id)+i+1)
+			calf.scale*=.64+.16*i
+			add_child(calf);followers.append(calf)
+		herd_followers[resource.id]=followers
+	elif moving and nearby and followers.is_empty():
 		var scene:=nature_scene("hirv_low")
 		if scene!=null:
 			for i in 2:
@@ -1620,7 +1728,8 @@ func update_herd_followers(resource: Dictionary,animal: Node3D,nav: Variant,time
 		if model.visible:
 			model.position=Vector3(point.x,display_height(point.x,point.y),point.y)
 			model.rotation.y=animal.rotation.y
-			AnimalMotion.pose(model,clip,time,float(resource.id)+i*.51)
+			if model is MeshInstance3D:Fauna.pose(model,clip,time,float(resource.id)+i*.51)
+			else:AnimalMotion.pose(model,clip,time,float(resource.id)+i*.51)
 
 func add_feeding_bird(resource:Dictionary,sea:bool)->void:
 	if feeding_birds.size()>=5:return
@@ -1716,6 +1825,7 @@ func update_wildlife(city: Dictionary,time: float,delta: float,nav: Variant,extr
 		animal.position=Vector3(state.x,y+(0.35 if state.lying else 0.0),state.z)
 		animal.rotation=Vector3(PI*0.46 if state.lying else 0,float(state.heading)-PI/2,0.0)
 		var clip: String="run" if state.running else "walk" if state.moving else "graze" if state.grazing else "idle"
+		if animal is MeshInstance3D:Fauna.pose(animal,clip,time,float(resource.id))
 		for model: Node3D in animal.get_children():
 			if model.visible:AnimalMotion.pose(model,clip,time,float(resource.id),state.lying)
 		update_herd_followers(resource,animal,nav,time,clip)

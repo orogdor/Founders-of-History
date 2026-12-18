@@ -46,11 +46,11 @@ static func team_cargo(cargo: Array,team: int) -> Array:
 
 var city_wide_buildings: Array=[]
 
-static func tick_resources(state: Dictionary,world: Dictionary,buildings: Array,economy_time: float,dt: float,tile:=Vector2i(-1,-1)) -> bool:
-	var changed:=ForestryScript.natural_regrowth(state,world,dt,buildings)>0
+static func tick_resources(state: Dictionary,world: Dictionary,buildings: Array,economy_time: float,dt: float,tile:=Vector2i(-1,-1),nav:LocalNavigation=null) -> bool:
+	var changed:=ForestryScript.natural_regrowth(state,world,dt,buildings,nav)>0
 	# Wild game breeds, feeds wolves and returns only while some is left.
 	var wolves:=GamePopulation.wolves_near(state,tile.x,tile.y) if tile.x>=0 else 0
-	if GamePopulation.tick(world,economy_time,dt,wolves):changed=true
+	if GamePopulation.tick(world,economy_time,dt,wolves,float(state.get("time",economy_time))):changed=true
 	for resource in world.resources:
 		if resource.get("cleared",false):
 			if not resource.get("removed",false) or float(resource.get("amount",0))>0:
@@ -59,6 +59,9 @@ static func tick_resources(state: Dictionary,world: Dictionary,buildings: Array,
 			continue
 		if resource.get("kind","")=="game":continue
 		if resource.has("respawnAt") and float(resource.respawnAt)<=economy_time:
+			if resource.kind=="tree" and (ForestryScript.occupied(resource,buildings) or ForestryScript.on_road(resource,world,state.time,nav)):
+				resource.respawnAt=economy_time+90.
+				continue
 			resource.removed=false
 			resource.amount=resource.get("capacity",96)
 			resource.erase("respawnAt")
@@ -86,7 +89,7 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 		return float(attendance[kind])
 	# Goods in transit and living resources keep their normal clock.
 	var terrain_modifiers:=Bonuses.terrain(cells,city)
-	changed=tick_resources(state,world,economy.buildings,economy.time,dt,Vector2i(int(city.get("c",-1)),int(city.get("r",-1))))
+	changed=tick_resources(state,world,economy.buildings,economy.time,dt,Vector2i(int(city.get("c",-1)),int(city.get("r",-1))),base)
 	# On reload, continue above all persisted cargo IDs so their paths stay separate.
 	for cargo in economy.cargo:
 		if cargo.has("portCargoId"):next_cargo_id=maxi(next_cargo_id,int(cargo.portCargoId)+1)
@@ -335,7 +338,7 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 						if mined>0:
 							LandMarket.supply(owner_city,mine,ingredients,true)
 							var p:=Nav.door(mine)
-							economy.cargo.append({"x":p.x,"z":p.z,"key":output,"amount":mined,"sellerFamily":mine.get("ownerFamily","") if mine.has("tenure") else "","parent":mine.get("parent",0),"team":city.team,"portCargoId":next_cargo_id})
+							economy.cargo.append({"x":p.x,"z":p.z,"key":output,"amount":mined,"traceGood":world.get("traceGood",""),"sellerFamily":mine.get("ownerFamily","") if mine.has("tenure") else "","parent":mine.get("parent",0),"team":city.team,"portCargoId":next_cargo_id})
 							next_cargo_id+=1;changed=true
 		elif full:mine.status="Store full: "+str(Econ.DATA.data.resource_names.get(output,output))
 		elif not LandMarket.supply(owner_city,mine,ingredients,false):mine.status="Waiting for raw materials or purchase money"
@@ -390,6 +393,12 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 			cargo.amount-=unloaded
 			if unloaded>0:
 				record_delivery(realm,economy.time,key,unloaded)
+				if cargo.has("traceGood"):
+					var finds:=Minerals.byproduct(cargo.traceGood,key,unloaded)
+					for good in finds:
+						var share:=LandMarket.deliver(owner_city,str(cargo.get("sellerFamily","")),good,finds[good])
+						realm.resources[good]=float(realm.resources.get(good,0.))+share
+						record_delivery(realm,economy.time,good,finds[good])
 				if cargo.has("textileSource"):
 					Clothing.collected(realm.resources,str(cargo.textileSource),unloaded,float(realm.get("pop",0)))
 				delivery_points.append(Vector2(cargo.x,cargo.z));changed=true

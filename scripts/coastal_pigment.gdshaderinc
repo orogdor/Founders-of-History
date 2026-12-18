@@ -5,9 +5,21 @@ uniform sampler2D coastal_ground : source_color, filter_linear_mipmap, repeat_di
 uniform sampler2D coastal_water_cells : hint_default_black, filter_linear, repeat_disable;
 
 // Grid texels represent cell centres. Linear filtering measures nearby sea on both maps.
-vec3 coastal_climate(vec2 atlas) {
+vec4 coastal_climate(vec2 atlas) {
 	vec2 cell = (atlas - vec2(-650.0, -550.0)) / 50.0;
-	return textureLod(coastal_water_cells, cell / vec2(textureSize(coastal_water_cells, 0)), 0.0).rgb;
+	return textureLod(coastal_water_cells, cell / vec2(textureSize(coastal_water_cells, 0)), 0.0);
+}
+
+// Fresh shoots in spring and yellowing pasture during dry summers.
+// The heat channel is zero on maps created before the living atlas.
+vec3 pasture_season(float heat,float time_seconds,float variation) {
+ float phase=mod(time_seconds/4320.,4.);
+ float spring=max(0.,1.-abs(phase-.54)*1.6);
+ float summer=max(0.,1.-abs(phase-1.55)*1.52);
+ float temperate=smoothstep(.15,.38,heat)*(1.-smoothstep(.68,.86,heat));
+ float sun=smoothstep(.26,.65,heat)*(1.-smoothstep(.73,.88,heat));
+ vec3 tint=vec3(1.)+vec3(-.055,.17,.10)*spring*temperate;
+ return tint+vec3(.23,.015,-.17)*summer*sun*(.57+.43*variation);
 }
 
 float coastal_band(vec2 p) {

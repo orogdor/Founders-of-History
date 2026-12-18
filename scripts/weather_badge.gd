@@ -14,10 +14,11 @@ func refresh(weather:Dictionary,hour:float)->void:
 		night=dark
 		queue_redraw()
 	var growth:=roundi((weather.harvest-1.)*100.)
-	var key:=str([condition,weather.season,growth,weather.water,TranslationServer.get_locale()])
+	var key:=str([condition,weather.season,growth,weather.water,weather.get("event"),TranslationServer.get_locale()])
 	if key==last_caption:return
 	last_caption=key
 	tooltip_text=tr(Weather.SEASONS[weather.season])+" · "+tr(sky)+"\n"+tr("Crop growth %+d%%  ·  Water per person %.2f/min")%[growth,weather.water]
+	if weather.has("event"):tooltip_text+="\n"+tr(weather.event)
 	accessibility_name=tooltip_text
 
 func _draw()->void:

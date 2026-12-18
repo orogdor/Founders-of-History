@@ -110,7 +110,15 @@ static func plant(economy: Dictionary,world: Dictionary,building: Dictionary,dt:
 		world.forestryStats.planted[team]=float(world.forestryStats.planted.get(team,0))+quota
 		world.revision=int(world.get("revision",0))+1;worker.reserved=0;worker.site=null;worker.phase="plantReturn";worker.work=0.0
 
-static func natural_regrowth(state: Dictionary,world: Dictionary,dt: float,buildings: Array) -> int:
+static func on_road(tree:Dictionary,world:Dictionary,now:float,nav:LocalNavigation=null)->bool:
+	if nav!=null:return nav.road_strength(nav.index(tree.x,tree.z))>=3.
+	if world.get("heat",{}).is_empty():return false
+	var bounds:Dictionary=world.get("navBounds",{})
+	var key:=str((floori(tree.z+.5)-int(bounds.get("minZ",-94)))*int(bounds.get("w",219))+floori(tree.x+.5)-int(bounds.get("minX",-109)))
+	var value:=float(world.heat.get(key,0.))
+	return Nav.decay_road_strength(value,maxf(0.,now-float(world.get("heatLast",{}).get(key,now))))>=3.
+
+static func natural_regrowth(state: Dictionary,world: Dictionary,dt: float,buildings: Array,nav:LocalNavigation=null) -> int:
 	world.regrowClockV274=float(world.get("regrowClockV274",0))+dt
 	if world.regrowClockV274<30:return 0
 	world.regrowClockV274=0.0
@@ -121,7 +129,7 @@ static func natural_regrowth(state: Dictionary,world: Dictionary,dt: float,build
 	var mature:=[]
 	for tree in trees:
 		if tree.get("removed",false):
-			if not tree.get("cleared",false) and not occupied(tree,buildings):stumps.append(tree)
+			if not tree.get("cleared",false) and not occupied(tree,buildings) and not on_road(tree,world,state.time,nav):stumps.append(tree)
 		elif float(tree.get("matureAt",0))<=float(state.time):
 			mature.append(tree)
 	if mature.is_empty() or stumps.is_empty():return 0
@@ -150,6 +158,7 @@ static func natural_regrowth(state: Dictionary,world: Dictionary,dt: float,build
 		if n-floor(n)>0.03*near:continue
 		var capacity: float=resource.get("capacity",24)
 		resource.merge({"removed":false,"amount":capacity,"capacity":capacity,"plantedAt":state.time,"matureAt":state.time+GROW_TIME*1.5,"natural":true},true)
+		resource.erase("respawnAt")
 		sprouted+=1
 	if sprouted>0:world.revision=int(world.get("revision",0))+1
 	return sprouted

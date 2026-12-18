@@ -52,6 +52,8 @@ func _ready() -> void:
 			var key: String=kind+":"+str(variant)
 			meshes[key]=PaintedTrees.mesh_for(kind,variant,"mid")
 			meshes[key+":far"]=PaintedTrees.mesh_for(kind,variant,"far")
+	for kind in Art.Forms.KINDS:
+		meshes[kind+"/0"]=Art.make(kind)
 	for kind in Art.KINDS:
 		for variant in 3:
 			meshes["%s/%d" % [kind,variant]]=Art.make(kind,variant)
@@ -124,7 +126,7 @@ func ensure_towns() -> void:
 			if Town.has_homes(district.economy.buildings):
 				add_town_clearances(district.economy.buildings,Grid.center(int(district.c),int(district.r)),age,false)
 	for landmark in host.game.get("landmarks",[]):
-		if landmark.kind!="village":continue
+		if landmark.kind!="village" or landmark.get("destroyedV276",false):continue
 		var key:=str(int(landmark.c))+":"+str(int(landmark.r))
 		if not host.reveal_all and not host.game.explored[0].has(key):continue
 		add_town_clearances(Discoveries.village_layout(landmark),Grid.center(int(landmark.c),int(landmark.r)))
@@ -272,7 +274,9 @@ func build_chunk(key: String,serial: int) -> void:
 					building_chunk=false;building_key="";camera_stamp="";return
 			if not host.reveal_all and not host.game.explored[0].has(str(c)+":"+str(r)):continue
 			var index:=r*Grid.COLS+c;var cell: Dictionary=host.grid[index]
-			if not cell.land:continue
+			if not cell.land:
+				if cell.get("ecotype")=="reef":add_landscape(sets,c,r)
+				continue
 			var center:=Grid.center(c,r)
 			add_landscape(sets,c,r)
 			var clearings:=Landforms.glades(host.grid,c,r,seed_value)
@@ -356,6 +360,7 @@ func build_chunk(key: String,serial: int) -> void:
 		var max_height:=0.0;var unit_height:=multi.mesh.get_aabb().size.y
 		for i in instances.size():
 			multi.set_instance_transform(i,instances[i].transform);multi.set_instance_color(i,instances[i].color)
+			if tree_kind=="caldera/0":Art.Forms.plume(root,instances[i].transform,instances[i].vent)
 			max_height=maxf(max_height,instances[i].transform.basis.get_scale().y*unit_height)
 		var node:=MultiMeshInstance3D.new();node.multimesh=multi
 		root.add_child(node);node.set_meta("tree_key",tree_kind);node.set_meta("tree_height",max_height);tree_lod(node,center)
@@ -425,6 +430,21 @@ func visible_parts(c:int,r:int) -> Array:
 			if occupied:continue
 		if not near_town(p) and (item.get("setting","")=="coast" or Terrain.mesh_elevation(host.world_mesh_samples,p.x,p.y)>0.025):
 			result.append(item)
+	var cell:Dictionary=host.grid[r*Grid.COLS+c]
+	for item:Dictionary in Landforms.Atlas.features(cell,int(host.game.seed)):
+		var p:Vector2=item.at
+		var ground:=Terrain.mesh_elevation(host.world_mesh_samples,p.x,p.y)
+		if item.kind=="coral":
+			if ground<Terrain.OCEAN_Y:result.append(item)
+			continue
+		if ground<=Terrain.OCEAN_Y or near_town(p) or route_mask.near(p):continue
+		if near_river(p,c,r,float(item.size.x)*.46):continue
+		var occupied:=false
+		for i in 6:
+			var edge:=p+Vector2.from_angle(TAU*i/6.)*float(item.size.x)*.52
+			if near_town(edge) or route_mask.near(edge):
+				occupied=true;break
+		if not occupied:result.append(item)
 	return result
 
 static func pool_footprint(item:Dictionary)->PackedVector2Array:
@@ -487,7 +507,8 @@ func add_landscape(sets:Dictionary,c:int,r:int) -> void:
 		var size:Vector3=item.size*SCALE
 		var frame:=Basis(Vector3.UP,item.yaw).scaled_local(size)
 		var y:=Terrain.mesh_elevation(host.world_mesh_samples,p.x,p.y)
-		if item.kind=="outcrop":
+		if item.kind=="coral":y=Terrain.OCEAN_Y
+		elif item.kind=="outcrop":
 			var ah:=Terrain.mesh_elevation(host.world_base_mesh_samples,item.a.x,item.a.y)
 			var bh:=Terrain.mesh_elevation(host.world_base_mesh_samples,item.b.x,item.b.y)
 			var ridge:=ridge_transform(item,Vector2.ONE*SCALE,SCALE,ah,bh)
@@ -502,7 +523,9 @@ func add_landscape(sets:Dictionary,c:int,r:int) -> void:
 			frame.x.y=slope.dot(Vector2(frame.x.x,frame.x.z));frame.z.y=slope.dot(Vector2(frame.z.x,frame.z.z))
 			y+=0.012
 		var pos:=Vector3((p.x-Grid.WORLD_CENTER_X)*SCALE,y,(p.y-Grid.WORLD_CENTER_Z)*SCALE)
-		sets["%s/%d" % [item.kind,item.variant]].append({"transform":Transform3D(frame,pos),"color":Color.WHITE})
+		var placement:={"transform":Transform3D(frame,pos),"color":Color.WHITE}
+		if item.kind=="caldera":placement.vent=host.grid[r*Grid.COLS+c]
+		sets["%s/%d" % [item.kind,item.variant]].append(placement)
 
 # The preview tiles and the active tile use the same local origin and batches.
 func add_detail_landforms(parent:Node3D,c:int,r:int,heights:Array,visual:PackedVector4Array) -> void:
@@ -525,8 +548,9 @@ func add_detail_landforms(parent:Node3D,c:int,r:int,heights:Array,visual:PackedV
 			var bh:=detail_ground_at(item.b,center,heights,bed)
 			var ridge:=ridge_transform(item,Landforms.DETAIL_XZ,3.8,ah,bh)
 			frame=ridge.basis;y=ridge.origin.y
-		elif item.kind=="talus":
+		elif item.kind=="talus" or item.kind in Art.Forms.KINDS:
 			frame.y.y=size.y*3.8
+			if item.kind=="coral":y=0.
 		elif item.kind=="sea_arch":
 			y=detail_ground_at(p,center,heights,bed)
 			frame.y.y=size.y*3.8
@@ -549,6 +573,7 @@ func add_detail_landforms(parent:Node3D,c:int,r:int,heights:Array,visual:PackedV
 			footprints.append({"position":local,"size":Vector2(size.x,size.z),"yaw":item.yaw})
 		if not batches.has(key):batches[key]=[]
 		batches[key].append(Transform3D(frame,Vector3(local.x,y,local.y)))
+		if item.kind=="caldera":Art.Forms.plume(parent,batches[key].back(),host.grid[r*Grid.COLS+c])
 	parent.set_meta("wetland_footprints",footprints)
 	parent.set_meta("waterfall_lip_glades",cascade_vistas(c,r))
 	for key:String in batches:

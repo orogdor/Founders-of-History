@@ -262,6 +262,7 @@ static func river_material() -> ShaderMaterial:
 	var water:=ShaderMaterial.new()
 	water.shader=preload("res://scripts/detail_river.gdshader")
 	Painted.add_water_texture(water)
+	water.set_shader_parameter("river_climate",preload("res://scripts/coastal_habitats.gd").water_cells)
 	return water
 
 static func add_bridge(parent: Node3D,points: Array,heights: Array,visual:=PackedVector4Array(),tile:=Vector2i(-1,-1)) -> void:

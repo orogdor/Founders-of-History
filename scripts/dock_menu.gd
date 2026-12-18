@@ -464,9 +464,13 @@ func enter_city(index: int) -> void:
 func populate_diplomacy() -> void:
 	var names: Array=preload("res://scripts/match_setup.gd").NATIONS
 	for team in range(1,host.game.ages.size()):
-		var town_count:=0;var population:=0
+		var town_count:=0;var population:=0;var regions:=PackedStringArray()
 		for city in host.game.cities:
-			if int(city.team)==team:town_count+=1;population+=floori(float(city.economy.realms[team].pop))
+			if int(city.team)!=team:continue
+			town_count+=1;population+=floori(float(city.economy.realms[team].pop))
+			if host.game.has("ecologyVersion") and host.game.explored[0].has("%d:%d"%[city.c,city.r]):
+				var region:=preload("res://scripts/living_atlas.gd").place(host.grid[int(city.r)*preload("res://scripts/campaign_grid.gd").COLS+int(city.c)])
+				if not region.is_empty() and not regions.has(region):regions.append(region)
 		var current:=Diplomacy.relation(host.game,0,team)
 		var panel:=PanelContainer.new();panel.custom_minimum_size.x=clampf(card_size.x*2.12,180,280)
 		var style:=StyleBoxFlat.new();style.bg_color=Color("182f40");style.border_color=Color("b38e4c");style.set_border_width_all(1);style.set_corner_radius_all(7)
@@ -493,6 +497,7 @@ func populate_diplomacy() -> void:
 		if pact.get("embargo",false):relation.text+=" · "+tr("Trade embargo")
 		details.add_theme_font_size_override("font_size",13)
 		details.tooltip_text=tr("Open diplomacy to review treaties and war aims.")
+		if not regions.is_empty():details.tooltip_text+="\n"+tr("Known regions")+" · "+", ".join(regions)
 		details.pressed.connect(open_treaties.bind(team))
 		column.add_child(details)
 		if team==diplomacy_feedback_team and not diplomacy_feedback.is_empty():
@@ -1156,12 +1161,14 @@ func populate_ruins() -> void:
 	if site.get("claimedBy")!=null:
 		summary="Preserved intact." if site.get("ruinResolution")=="preserved" else "The find has been taken away."
 		if not clue.is_empty():summary+="\n"+Discoveries.clue_text(clue)
-	make_trade_group("Ancient ruins",summary,"cmd_explore")
+	if site.has("relic") and stage<2:
+		summary=tr("Survey in progress") if stage==1 else tr("Bring an explorer or settler to this site.")
+	make_trade_group(site.get("title","Ancient ruins"),summary,"cmd_explore")
 	if site.get("claimedBy")!=null:return
 	if stage<2:
 		var ready:=float(host.game.time)>=float(site.get("surveyReadyAt",0))
 		var note: String="Needs an explorer on site" if not party else "The passage is being shored up" if not ready else "Examine the traces left in the chamber" if stage==1 else "Open the entrance"
-		add_card("Continue exploring" if stage==1 else "Open the entrance","cmd_explore",note,act_on_ruins.bind("survey"),party and ready)
+		add_card("Continue exploring" if stage==1 else "Survey site" if site.has("relic") else "Open the entrance","cmd_explore",note,act_on_ruins.bind("survey"),party and ready)
 	else:
 		add_card("Take the find to the town","res_gold",BuildFeedback.format(site.reward),act_on_ruins.bind("recover"),party)
 		add_card("Preserve intact","cmd_research","Documentation · +20 research",act_on_ruins.bind("preserve"),party)

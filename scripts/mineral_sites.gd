@@ -107,3 +107,13 @@ static func harvest(world: Dictionary,b: Dictionary,definition: Dictionary,dt: f
 	var amount:=minf(definition.rate,r.amount);r.amount-=amount
 	if r.amount<=0:r.removed=true;world.revision=int(world.get("revision",0))+1
 	return amount
+
+# Incidental finds travel with the main shipment, including partial unloading.
+# Salt is bartered at source, so no unrecognised inventory keys enter a save.
+static func byproduct(trace:String,output:String,delivered:float)->Dictionary:
+	if delivered<=0:return {}
+	if trace=="gold" and output=="ore":return {"gold":delivered*.075}
+	if output=="stone":
+		if trace=="salt":return {"gold":delivered*.045}
+		if trace=="amber":return {"amber":delivered*.035}
+	return {}

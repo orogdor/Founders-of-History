@@ -85,7 +85,7 @@ static func tick_herd(world: Dictionary,resource: Dictionary,time: float,nav: Lo
 	var from:=Vector2(float(resource.x),float(resource.z))
 	var last: Dictionary=corridor.marks.back() if not corridor.marks.is_empty() else {}
 	if last.is_empty() or from.distance_to(Vector2(last.x,last.z))>=MARK_INTERVAL:
-		corridor.marks.append({"x":from.x,"z":from.y,"angle":atan2(offset.x,offset.y),"at":time})
+		corridor.marks.append({"species":resource.get("species","deer"),"x":from.x,"z":from.y,"angle":atan2(offset.x,offset.y),"at":time})
 		if corridor.marks.size()>12:corridor.marks.pop_front()
 	corridor.heading=atan2(offset.x,offset.y)
 	resource.x=point.x;resource.z=point.y

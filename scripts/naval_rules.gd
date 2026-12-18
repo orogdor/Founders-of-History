@@ -95,9 +95,14 @@ static func advance_ship_movement(state: Dictionary,ship: Dictionary,cells: Arra
  var known: Array=state.research[int(ship.team)].known
  var steps:=0
  while float(ship.clock)>=3.0 and steps<100:
-  ship.clock-=3.0;steps+=1
-  if ship.path.is_empty():continue
+  if ship.path.is_empty():
+   ship.clock=fmod(ship.clock,3.0);break
   var next: Dictionary=ship.path[0]
+  var index:=int(next.r)*Grid.COLS+int(next.c)
+  var seconds:=3.0
+  if index>=0 and index<cells.size() and cells[index].get("ecotype")=="reef":seconds=3.6
+  if ship.clock<seconds:break
+  ship.clock-=seconds;steps+=1
   if sea_allowed(cells,distances,known,Vector2i(int(next.c),int(next.r))):
    ship.heading=atan2((float(next.c)-float(ship.c))*225.,(float(next.r)-float(ship.r))*195.)
    ship.c=next.c;ship.r=next.r;ship.path.pop_front()

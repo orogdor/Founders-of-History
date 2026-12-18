@@ -197,7 +197,7 @@ func add_known_nature(host: Node,tile: Node3D,at: Vector2i,heights: Array,index:
 	var village: Variant=null
 	if city==null:
 		for landmark in host.game.get("landmarks",[]):
-			if landmark.kind=="village" and int(landmark.c)==at.x and int(landmark.r)==at.y:village=landmark;break
+			if landmark.kind=="village" and not landmark.get("destroyedV276",false) and int(landmark.c)==at.x and int(landmark.r)==at.y:village=landmark;break
 	var world: Dictionary=city.world if city!=null else host.game.get("tileWorlds",{}).get(key,temporary)
 	if world.is_empty():return false
 	DetailWorld.ensure_sea_fish(world,host.grid[index],int(host.game.seed))

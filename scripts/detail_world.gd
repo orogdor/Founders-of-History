@@ -2,6 +2,7 @@ class_name DetailWorld
 extends RefCounted
 const Terrain=preload("res://scripts/detail_terrain.gd")
 const Geography=preload("res://scripts/world_geography.gd")
+const Fauna=preload("res://scripts/atlas_fauna.gd")
 const Minerals=preload("res://scripts/mineral_sites.gd")
 
 static func create(cells: Array,cell: Dictionary,visual_biome: String,seed: int) -> Dictionary:
@@ -43,8 +44,13 @@ static func create(cells: Array,cell: Dictionary,visual_biome: String,seed: int)
 		resources.append({"id":resources.size(),"kind":["tree","stone","ore","game","fish"][kind],"x":x,"z":z,"amount":96 if kind>=3 else (420 if kind>0 else 32),"removed":not dry,"cleared":not dry})
 	for resource:Dictionary in resources:
 		if resource.kind=="game":
-			resource.species="hare" if posmod(int(resource.id)+c+3*r+seed,4)==1 else "deer"
+			var mark:=int(resource.id)+c+3*r+seed
+			resource.species=Fauna.choose(cell,mark) if cell.has("habitat") else ("hare" if posmod(mark,4)==1 else "deer")
+			if resource.species in ["snake","lizard","monkey","fox"]:resource.amount=30
 	var world: Dictionary={"resources":resources,"heat":{},"revision":0,"foodResourcesVersion":1}
+	if cell.has("habitat"):
+		world.habitat=cell.habitat
+		if cell.has("traceGood"):world.traceGood=cell.traceGood
 	var mineral_cell: Dictionary={"c":c,"r":r,"detail":{"heights":heights},"deposits":cell.deposits}
 	Minerals.consolidate(world,mineral_cell,[],func(x,z):return Terrain.atlas_height(cells,wx+x/4.5,wz+z/3.9)>firm_line)
 	world.berriesVersion=1

@@ -90,6 +90,8 @@ static func describe(path:Array,river:Dictionary,target:Dictionary,ground:Callab
 		var dz:=float(bedrock.call(shoulder+Vector2(0.,9.)))-float(bedrock.call(shoulder-Vector2(0.,9.)))
 		slope+=Vector2(dx,dz).length()/36.
 	var geomorph:=form(slope,flow,bool(river.get("mountain",false)))
+	var delta:bool=river.get("ecotype")=="delta" and geomorph!=ROCKY
+	if delta:geomorph=OPEN_SHOAL
 	var code:=float(posmod(hash([seed_value,int(river.get("c",0)),int(river.get("r",0))]),1021))/1021.
 	var left:float=ground.call(station+cross*(source_width+11.))
 	var right:float=ground.call(station-cross*(source_width+11.))
@@ -102,7 +104,7 @@ static func describe(path:Array,river:Dictionary,target:Dictionary,ground:Callab
 	var bend:=side*width*(.32 if geomorph==ROCKY else -.65 if geomorph==SAND_SPIT else .87)
 	var silt:=clampf(.20+flow/635.+(.20 if geomorph==OPEN_SHOAL else -.09 if geomorph==ROCKY else .06),.14,.84)
 	return {"origin":station,"axis":axis,"width":width,"length":span,
-		"shape":geomorph,"side":side,"bend":bend,"spread":spread,
+		"delta":delta,"shape":geomorph,"side":side,"bend":bend,"spread":spread,
 		"silt":silt,"speed":clampf(.27+flow/720.,.32,1.02),"phase":code*TAU,"slope":slope,
 		"approach":minf(24.,start.distance_to(station)*.64+4.)}
 
@@ -152,6 +154,15 @@ static func soil(info:Dictionary,point:Vector2,base:float)->Vector3:
 			var remote:=(1.-smoothstep(.33,1.,absf(cross+core*1.12)/(w*.54+3.)))
 			lobe=maxf(lobe,remote*.55*tongue*side_only*shore_gain)
 			ground=lerpf(ground,maxf(ground,SEA_LEVEL-.38),lobe*.88)
+	# Flank the navigable channel with a silt island and a smaller branch.
+	# Feather out before the outlet query bounds to avoid a tile seam.
+	if info.get("delta",false):
+		var fan:=smoothstep(-inland*.69,3.,u)*(1.-smoothstep(reach*.19,reach*.72,u))
+		var split:=float(info.side)*v/maxf(w,.001)
+		var bar:=1.-smoothstep(.15,.55,absf(split-1.42-.14*sin(u*.17)))
+		var branch:=1.-smoothstep(.14,.66,absf(split-2.15-.18*sin(u*.17)))
+		ground=lerpf(ground,maxf(ground,SEA_LEVEL+.46),fan*bar*smoothstep(-1.6,.18,base)*shore_guard)
+		ground=lerpf(ground,minf(ground,SEA_LEVEL-.86),fan*branch*shore_guard)
 	var change:=absf(ground-base)
 	return Vector3(ground,maxf(throat*.74,smoothstep(.02,.85,change)),throat)
 

@@ -151,6 +151,7 @@ static func collect(state: Dictionary,team: int,pos: Dictionary) -> Dictionary:
 		if team!=0 or int(found.get("surveyStage",0))!=0:return {}
 		found.surveyStage=1
 		found.surveyReadyAt=float(state.time)+RUIN_SURVEY_TIME
+		if found.has("relic"):return announce(state,team,found,"The survey has begun. Return to this map marker to examine the find.")
 		return announce(state,team,found,"The ruins' entrance is open. A clue was found under the threshold. You can continue exploring from the ruins' map marker.")
 	found.claimedBy=team;found.claimedAt=state.time
 	var earned:=award(state,team,pos,found.reward)
@@ -188,6 +189,7 @@ static func award(state: Dictionary,team: int,pos: Dictionary,reward: Dictionary
 	return earned
 
 static func announce(state: Dictionary,team: int,found: Dictionary,message: String) -> Dictionary:
+	if found.has("title"):message=str(found.title)+" · "+message
 	if team==0:
 		if not state.has("events"):state.events=[]
 		state.events.append({"time":state.time,"text":message})
