@@ -64,7 +64,10 @@ func refresh_map() -> void:
 				var color:=Color("2a697b") if not cell.land else Color("7ba5ad" if cell.get("bridge",false) else "d49859" if cell.get("floodedFord",false) and not cell.get("bridge",false) else "6ea4be" if cell.get("ford",false) else "5490ad") if cell.get("river",false) else Color("65804f") if cell.get("biome","")=="forest" else Color("b0ac91") if cell.get("biome","")=="hills" else Color("a6b577")
 				if host.game.get("landscapeVersion",0)>0:
 					if not cell.land:
-						color=preload("res://scripts/match_setup.gd").polar_water(color,r,Grid.ROWS)
+						if host.game.get("landscapeVersion",0)>=2:
+							color=preload("res://scripts/match_setup.gd").ocean_color(cell.h,host.latitudes[index])
+						else:
+							color=preload("res://scripts/match_setup.gd").polar_water(color,r,Grid.ROWS)
 					elif not cell.get("river",false):
 						var biome: String=host.visual_biome(index)
 						if biome in ["desert","snow","snow_mountain","mountain","mesa"]:

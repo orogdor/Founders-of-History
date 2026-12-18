@@ -30,7 +30,7 @@ static func cell_at(cells: Array,p: Dictionary) -> Dictionary:
 static func point(cell: Dictionary,anchors: Dictionary) -> Vector2:
 	return anchors.get(index_of(cell),center(cell))
 
-static func prepare(cells: Array,seed: int) -> Dictionary:
+static func prepare(cells: Array,seed: int,planet:=false) -> Dictionary:
 	var incoming: Dictionary={};var sources: Array=[];var anchors: Dictionary={};var lakes: Dictionary={}
 	for cell in cells:
 		if not cell.get("river",false) or not cell.get("riverTo") is Dictionary:continue
@@ -69,6 +69,23 @@ static func prepare(cells: Array,seed: int) -> Dictionary:
 			var a:=point(up,anchors);var p: Vector2=anchors[key];var b:=point(down,anchors);var origin:=center(cell)
 			next[key]=origin+Vector2(clampf((a.x+2*p.x+b.x)/4.0-origin.x,-13,13),clampf((a.y+2*p.y+b.y)/4.0-origin.y,-13,13))
 		anchors=next
+	if planet:
+		# Vary the centreline at valley scale after smoothing. The same
+		# anchors drive detail, navigation, banks and the overview mesh.
+		# Keep crossings, confluences and endpoints at their fixed stations.
+		for key: int in anchors:
+			var cell: Dictionary=cells[key]
+			var up: Dictionary=incoming[key][0]
+			var down:=cell_at(cells,cell.riverTo)
+			var origin:=center(cell)
+			var axis:=(center(down)-center(up)).normalized()
+			var low:=1.-smoothstep(14.,32.,cell.h)
+			var bend:=noise_smooth(origin.x/98.+3.7,origin.y/98.+4.4,seed)-.5
+			var offset:Vector2=anchors[key]-origin
+			# Retain the rounded inner bank on a corner.
+			var strength:=1.-smoothstep(4.,16.,offset.length())
+			offset+=axis.orthogonal()*bend*(14.+25.*low)*strength
+			anchors[key]=origin+offset.clamp(Vector2(-16.,-16.),Vector2(16.,16.))
 	var profiles: Dictionary={}
 	for cell: Dictionary in sources:
 		var id:=index_of(cell)

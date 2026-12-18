@@ -6,12 +6,18 @@ const NAMES:=["Sandy beach","Shingle beach","Muddy inlet","Reedy shore","Limesto
 const GROUND_TEXTURE = preload("res://assets/painted/nature/coastal_ground.webp")
 static var water_cells:ImageTexture
 
-static func update_water_cells(grid:Array)->void:
+static func update_water_cells(grid:Array,latitudes:=PackedFloat32Array())->void:
 	var pixels:=PackedByteArray()
-	pixels.resize(grid.size())
+	# Keep the binary shore mask in R. G stores the depth of the shelf
+	# for both oceans. B is permanent frost, shared by both land shaders.
+	pixels.resize(grid.size()*4)
 	for i in grid.size():
-		pixels[i]=0 if grid[i].land else 255
-	var image:=Image.create_from_data(Grid.COLS,Grid.ROWS,false,Image.FORMAT_R8,pixels)
+		if not latitudes.is_empty():
+			pixels[i*4+2]=roundi(smoothstep(.76,.91,latitudes[i])*255.)
+		if grid[i].land: continue
+		pixels[i*4]=255
+		pixels[i*4+1]=roundi(clampf(-float(grid[i].get("h",0.))*.04,0.,1.)*255.)
+	var image:=Image.create_from_data(Grid.COLS,Grid.ROWS,false,Image.FORMAT_RGBA8,pixels)
 	if water_cells==null:
 		water_cells=ImageTexture.create_from_image(image)
 	else:

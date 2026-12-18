@@ -218,7 +218,8 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
  vec2 shoreline_warp=vec2(fractal(point*.064+4.1),fractal(point*.055+16.7));
  vec2 coast_uv=(point+shoreline_warp*4.6+vec2(brush,broad)*.55)/coast_repeat;
  vec2 coast_dx=dFdx(coast_uv), coast_dy=dFdy(coast_uv);
- float proximity=raw_height<6.0 ? coast_proximity(atlas) : 0.0;
+ vec3 coast_info=coastal_climate(atlas);
+ float proximity=raw_height<6.0 ? smoothstep(.004,.19,coast_info.r) : 0.0;
  float width=coastal_width(atlas);
  float sand=(1.0-smoothstep(.95*width+shore_variation,2.70*width+shore_variation,raw_height))*proximity;
  float relief=mix(0.5,ground.a,near_amount)+chip_relief;
@@ -295,9 +296,10 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
  }
  float seasonal_mix=founders_autumn*temperate*(1.0-sand)*(1.0-face)*smoothstep(0.22,0.72,windrow);
  surface*=mix(vec3(1.0),vec3(1.12,0.91,0.74),seasonal_mix);
- if(founders_snow>.001){
-  float drift=founders_snow+(windrow-.5)*.49+(brush-.5)*.32+(relief-.5)*.18;
-  float cover=smoothstep(.04,.91,drift)*smoothstep(0.,.21,founders_snow)*(1.-face*.9)*tide;
+ float snow_cover=max(founders_snow,coast_info.b);
+ if(snow_cover>.001){
+  float drift=snow_cover+(windrow-.5)*.49+(brush-.5)*.32+(relief-.5)*.18;
+  float cover=smoothstep(.04,.91,drift)*smoothstep(0.,.21,snow_cover)*(1.-face*.9)*tide;
   vec3 powder=mix(vec3(.48,.61,.77),vec3(.90,.95,1.),smoothstep(.28,.92,drift));
   surface=mix(surface,powder*(.77+.24*brush+.19*relief),cover*.94);
   // Shallow hollows stay blue and shaded as the top of a drift brightens.

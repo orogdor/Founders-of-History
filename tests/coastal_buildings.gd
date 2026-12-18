@@ -31,7 +31,7 @@ func _initialize() -> void:
 	var state:={"buildings":[{"type":"hall","ready":true,"hp":100,"x":24.0,"z":0.0,"team":0}],"realms":[{"resources":{"wood":50},"log":[]}],"time":0}
 	var research_state:={"research":[{"known":[]}],"ages":[0]}
 	var city:={"team":0,"economy":state}
-	assert(Rules.urban_rule(research_state,city,{"mountain":false},"dock",true)=="Uuri: Kalapüük")
+	assert(Rules.urban_rule(research_state,city,{"mountain":false},"dock",true)=="Research: "+Rules.Research.DATA.data.techs.fishing.name)
 	research_state.research[0].known.append("fishing")
 	assert(Rules.urban_rule(research_state,city,{"mountain":false},"dock",true).is_empty())
 	var built:=Economy.place_building(state,0,"dock",Vector2.ZERO,func(_x,_z,_team):return true,Callable(),true)

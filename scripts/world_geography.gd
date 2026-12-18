@@ -8,11 +8,18 @@ static func noise(c: float, r: float, seed: int) -> float:
 	var n := sin(c*127.1+r*311.7+seed*0.017)*43758.5453
 	return n-floor(n)
 
-static func drainage(cells: Array, seed: int, starts: Array, natural := true, river_width := true, expanded := false) -> Dictionary:
+static func drainage(cells: Array, seed: int, starts: Array, natural := true, river_width := true, expanded := false, rainfall := PackedFloat32Array()) -> Dictionary:
 	var n := cells.size()
 	var visited := PackedByteArray(); visited.resize(n); visited.fill(0)
 	var down := PackedInt32Array(); down.resize(n); down.fill(-1)
 	var accumulation := PackedFloat64Array(); accumulation.resize(n); accumulation.fill(1.0)
+	# Use local runoff as the headwater contribution. A large upstream
+	# catchment can still carry water through an otherwise dry basin.
+	if not rainfall.is_empty():
+		for i in n:
+			var runoff := .10+smoothstep(.26,.86,rainfall[i])
+			if cells[i].mountain: runoff += .18
+			accumulation[i] = runoff
 	var filled := PackedFloat64Array(); filled.resize(n)
 	var order: Array[int] = []
 	var heap := Heap.new()
@@ -34,7 +41,12 @@ static func drainage(cells: Array, seed: int, starts: Array, natural := true, ri
 			if visited[j] != 0: continue
 			visited[j] = 1
 			down[j] = i
-			filled[j] = maxf(cells[j].h,filled[i]+0.00001)
+			# On filled depressions uniform steps give long Manhattan
+			# canals. A tiny positive local cost breaks ties without cycles.
+			var step := .00001
+			if not rainfall.is_empty() and cells[j].h<=filled[i]:
+				step *= .12+pow(noise(c,r,seed),2.)*4.
+			filled[j] = maxf(cells[j].h,filled[i]+step)
 			heap.push(filled[j],j)
 	for k in range(order.size()-1,-1,-1):
 		var i: int = order[k]
@@ -43,6 +55,9 @@ static func drainage(cells: Array, seed: int, starts: Array, natural := true, ri
 	for cell in cells:
 		if not cell.land: has_sea = true; break
 	var threshold := (37 if natural else 24) if has_sea else 100
+	if not expanded and not rainfall.is_empty() and has_sea:
+		# A single broad inland shield has much larger drainage basins.
+		threshold = 55
 	if expanded:
 		# Extend connected tributaries down the original flow graph. Choose
 		# the catchment threshold nearest 1.5 times the old river coverage.

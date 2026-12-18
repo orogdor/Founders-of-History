@@ -79,7 +79,8 @@ vec3 paint_world(vec3 surface_pos, vec3 surface_normal, vec3 base_color, float r
  col=pasture_paint_patches(col,pasture_cover_zones(lp,pasture),open_ground*.65);
  vec2 coast_uv=(lp+vec2(broad,mid)*2.0)/18.0;
  vec2 coast_dx=dFdx(coast_uv),coast_dy=dFdy(coast_uv);
- float proximity=raw_height<22.0 ? coast_proximity(lp) : 0.0;
+ vec3 coast_info=coastal_climate(lp);
+ float proximity=raw_height<22.0 ? smoothstep(.004,.19,coast_info.r) : 0.0;
  float width=coastal_width(lp);
  float beach=(1.0-smoothstep(2.7*width,8.2*width,raw_height))*proximity;
  if(beach>0.001){
@@ -100,6 +101,9 @@ vec3 paint_world(vec3 surface_pos, vec3 surface_normal, vec3 base_color, float r
   col=mix(col,face_color*(0.78+0.29*mid),exposure);
  }
  float snow_line=118.0+broad*22.0;float snow=smoothstep(snow_line,snow_line+12.0,elev)*(1.0-smoothstep(0.40,0.68,slope+fine*0.1));
+ float drift=coast_info.b+.30*(mid-.5)+.19*(fine-.5);
+ float tundra=smoothstep(.14,.79,drift)*smoothstep(.72,3.8,raw_height);
+ snow=max(snow,tundra*(1.-smoothstep(.20,.66,steep)*.84));
  col=mix(col,vec3(0.84,0.86,0.90)*(0.95+fine*0.06),snow);
  vec2 cw=lp*0.0035+vec2(TIME*0.010,TIME*0.004);float cloud=smoothstep(0.52,0.78,n149(cw)*0.65+n149(cw*2.3+4.0)*0.35);
  normal=painted_relief(view_vertex,normal,surface_height,mix(0.0007,0.0026,brush_read));

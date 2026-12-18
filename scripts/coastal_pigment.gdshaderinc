@@ -5,10 +5,9 @@ uniform sampler2D coastal_ground : source_color, filter_linear_mipmap, repeat_di
 uniform sampler2D coastal_water_cells : hint_default_black, filter_linear, repeat_disable;
 
 // Grid texels represent cell centres. Linear filtering measures nearby sea on both maps.
-float coast_proximity(vec2 atlas) {
+vec3 coastal_climate(vec2 atlas) {
 	vec2 cell = (atlas - vec2(-650.0, -550.0)) / 50.0;
-	float water = textureLod(coastal_water_cells, cell / vec2(textureSize(coastal_water_cells, 0)), 0.0).r;
-	return smoothstep(0.004, 0.19, water);
+	return textureLod(coastal_water_cells, cell / vec2(textureSize(coastal_water_cells, 0)), 0.0).rgb;
 }
 
 float coastal_band(vec2 p) {

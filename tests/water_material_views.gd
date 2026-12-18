@@ -80,7 +80,10 @@ func river_reach(tile:Vector2i)->Node3D:
 			var channel:=14.*sin(z*.038)
 			var bank:=absf(x-channel)
 			var bed:=lerpf(-1.9,3.8,smoothstep(12.,38.,bank))
-			values.append(Vector4(bed,0.,bed,bed))
+			# As in VisualRiver, Z is the incised bed and W is the pre-river
+			# marine mask. This inland bend has no ocean over its channel.
+			values.append(Vector4(bed,0.,bed,3.8))
+	check(Ocean.height_field([],values).is_empty(),"Inland river incorrectly submerged by the sea mask")
 	var floor_mesh:=ground(values,tile,Color("#819467"))
 	floor_mesh.reparent(river,false)
 	var segments:Array=[]

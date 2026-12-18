@@ -21,18 +21,19 @@ func counts(data: Dictionary) -> Vector2i:
 	return result
 
 func _initialize() -> void:
+	# Keep the exact version 1 expansion checks for saved campaigns.
 	var source := Legacy.new(159).generate()
 	var original := hash(source)
 	for size: Vector2i in Setup.SIZES:
 		var old := source.duplicate()
 		Setup.resize_world(old,size)
 		var fresh := old.duplicate()
-		Variety.apply(fresh,size)
+		Variety.apply(fresh,size,1)
 		var again := old.duplicate()
-		Variety.apply(again,size)
+		Variety.apply(again,size,1)
 		check(hash(source)==original,"Cached source mutated")
 		check(hash(fresh)==hash(again),"Repeated seed changed")
-		Variety.apply(again,size)
+		Variety.apply(again,size,1)
 		check(hash(fresh)==hash(again),"Applied twice")
 		var before := counts(old)
 		var after := counts(fresh)

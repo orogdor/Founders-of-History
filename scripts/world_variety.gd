@@ -1,16 +1,17 @@
 extends RefCounted
-## New campaigns only. Run after resampling, before starts and drainage.
+## Versioned generation after resampling, before starts and drainage.
 ## Preview and generation may share a cached source, never the edited fields.
 const Geography = preload("res://scripts/world_geography.gd")
 const DIRECTIONS = [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]
-const VERSION := 1
+const VERSION := 2
+const Planet = preload("res://scripts/planet_relief.gd")
 const SCALE := 1.5
 const DESERT_WET := (1.08 - .70) / .92
 
-static func apply(data: Dictionary, size: Vector2i) -> void:
-	if data.get("landscapeVersion",0) >= VERSION:
+static func apply(data: Dictionary, size: Vector2i, version := VERSION) -> void:
+	if version<=0 or data.has("landscapeVersion"):
 		return
-	data.landscapeVersion = VERSION
+	data.landscapeVersion = version
 	var h: PackedFloat32Array = data.heights.duplicate()
 	var wet: PackedFloat32Array = data.moisture.duplicate()
 	var heat: PackedFloat32Array = data.heat.duplicate()
@@ -23,6 +24,7 @@ static func apply(data: Dictionary, size: Vector2i) -> void:
 		if h[i] < 1: continue
 		land.append(h[i])
 		if h[i] > 30: peaks += 1
+		elif version>=2: continue
 		elif lat[i] > .86: snow += 1
 		elif heat[i] > .72 and wet[i] < DESERT_WET: desert += 1
 	if land.is_empty(): return
@@ -35,13 +37,22 @@ static func apply(data: Dictionary, size: Vector2i) -> void:
 		if h[i] < 1: continue
 		if h[i] > 8. and h[i] < 50.:
 			h[i] += (30.-limit) * minf((h[i]-8.)/(limit-8.),(50.-h[i])/(50.-limit))
-		if h[i] <= 30.:
+		if version==1 and h[i] <= 30.:
 			aridity.append(minf(heat[i]-.72,DESERT_WET-wet[i]))
 			# Break ties along constant-latitude rows on legacy maps using
 			# continuous local climate, so a whole coast does not freeze at once.
 			if lat[i]>.73 and lat[i]<=.86:
 				lat[i] -= wet[i]*.008+heat[i]*.002
 			cold.append(lat[i])
+	data.heights = h
+	data.moisture = wet
+	data.lat = lat
+	data.heat = heat
+	if version>=2:
+		Planet.new().generate(data,size)
+		add_lakes(data.heights,size,data.seed,true)
+		return
+	# Existing version 1 saves must reconstruct their original climates.
 	aridity.sort()
 	cold.sort()
 	var dry_shift := minf(.115,-cutoff(aridity,desert,0.))
@@ -56,10 +67,6 @@ static func apply(data: Dictionary, size: Vector2i) -> void:
 		lat[i] = minf(1.,lat[i]+frost)
 		heat[i] = maxf(0.,heat[i]-frost)
 	add_lakes(h,size,data.seed)
-	data.heights = h
-	data.moisture = wet
-	data.lat = lat
-	data.heat = heat
 
 static func cutoff(sorted: PackedFloat32Array, count: int, original: float) -> float:
 	if count == 0 or sorted.is_empty(): return original
@@ -106,12 +113,17 @@ static func starting_land(h: PackedFloat32Array, size: Vector2i) -> PackedByteAr
 	regions(h,size,true,eligible)
 	return eligible
 
-static func add_lakes(h: PackedFloat32Array, size: Vector2i, seed_value: int) -> void:
+static func add_lakes(h: PackedFloat32Array, size: Vector2i, seed_value: int, planet := false) -> void:
 	var existing := regions(h,size,false,PackedByteArray())
 	# Fractional targets use seeded rounding rather than always rounding
 	# one existing lake up to two, even on tiny maps.
 	var wanted := maxi(1,floori(existing.x*(SCALE-1.)+Geography.noise(size.x,size.y,seed_value)))
 	var typical := clampf(float(existing.y)/maxi(1,existing.x),4.,20.)
+	if planet:
+		# Highlands and broad shields can be almost lake-free. Preserve
+		# dispersed freshwater basins even without pre-existing lakes.
+		wanted = maxi(wanted,roundi(size.x*size.y/2900.)-existing.x)
+		typical = maxf(typical,10.)
 	var sites: Array[Vector2] = []
 	# Rank low depressions by the height of their immediate rim. Break ties
 	# on flat inland plateaux with seeded noise, never the simulation RNG.

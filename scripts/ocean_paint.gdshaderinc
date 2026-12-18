@@ -21,6 +21,21 @@ global uniform float founders_coast_phase;
 // Both ocean meshes use atlas coordinates. A zero scale preserves the
 // ice-free ocean in earlier saves. Floes leave open leads for shipping.
 uniform vec2 polar_axis = vec2(0.);
+uniform bool planet_depth = false;
+uniform sampler2D shelf_map : hint_default_black, filter_linear, repeat_disable;
+
+// Read from the same world coordinates in detail and overview mode.
+// This is pigment only. Wave heights and shipping still use local depth.
+vec3 offshore_color(vec2 atlas, vec3 water) {
+	vec2 cell=(atlas-vec2(-650.,-550.))/50.;
+	float basin=textureLod(shelf_map,cell/vec2(textureSize(shelf_map,0)),0.).g;
+	float polar=smoothstep(.39,.86,abs(atlas.y-polar_axis.x)*polar_axis.y);
+	vec3 shelf=mix(vec3(.045,.309,.303),vec3(.079,.21,.241),polar);
+	vec3 deep=vec3(.010,.060,.131);
+	vec3 open_sea=mix(vec3(.015,.140,.235),deep,smoothstep(.33,.9,basin));
+	vec3 pigment=mix(shelf,open_sea,smoothstep(.005,.40,basin));
+	return mix(water,pigment,.81);
+}
 vec4 pack_ice(vec2 atlas) {
 	float latitude=abs(atlas.y-polar_axis.x)*polar_axis.y;
 	if (latitude<.775) return vec4(0.);
@@ -104,6 +119,7 @@ vec3 sea_ink_with_outflow(vec2 atlas,float depth,vec3 paint,float obstruction,ou
 	     *(.67+.33*strength)*(1.-shelf*.69);
 
 	vec3 offshore=mix(vec3(.026,.106,.183),vec3(.049,.201,.266),bands);
+	if (planet_depth) offshore=offshore_color(atlas,offshore);
 	vec3 nearshore=mix(vec3(.102,.366,.397),vec3(.164,.490,.451),bands);
 	vec3 ink=mix(offshore,nearshore,shallows);
 	ink=mix(ink,vec3(.212,.429,.397),shelf*.34);
