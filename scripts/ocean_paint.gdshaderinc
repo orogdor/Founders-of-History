@@ -18,6 +18,44 @@ float sea_field(vec2 p) {
 // make the distant end of the map slide sideways whenever the breeze turned.
 global uniform float founders_coast_phase;
 
+// Both ocean meshes use atlas coordinates. A zero scale preserves the
+// ice-free ocean in earlier saves. Floes leave open leads for shipping.
+uniform vec2 polar_axis = vec2(0.);
+vec4 pack_ice(vec2 atlas) {
+	float latitude=abs(atlas.y-polar_axis.x)*polar_axis.y;
+	if (latitude<.775) return vec4(0.);
+	// Break up the ice edge into wind-sheared plates. The nearest two
+	// centres give a narrow lead, without sampling a repeating ice atlas.
+	vec2 p=mat2(vec2(.8,.6),vec2(-.6,.8))*atlas*.012+founders_coast_phase;
+	float edge=sea_field(p*.31)*.72+sea_field(p*.84)*.28;
+	float pack=smoothstep(.79,.963,latitude+(edge-.5)*.11);
+	if (pack<.035) return vec4(0.);
+	float grain=sea_field(p*3.17);
+	p+=vec2(edge,grain*.07)+vec2(sea_field(p*1.6),sea_field(p*1.81+4.))*.13;
+	vec2 base=floor(p);
+	vec2 local=fract(p);
+	float first=8., second=8., island=0.;
+	for (int x=-1;x<=1;x++){
+		for (int y=-1;y<=1;y++){
+			vec2 cell=vec2(float(x),float(y));
+			vec2 drift=vec2(sea_hash(base+cell),sea_hash(base+cell+17.));
+			vec2 delta=cell+.11+.78*drift-local;
+			float d=dot(delta,delta);
+			if (d<first){
+				second=first;
+				first=d;
+				island=drift.x;
+			} else {second=min(d,second);}
+		}
+	}
+	float gap=sqrt(second)-sqrt(first);
+	float width=mix(.19,.012,pack)*(.58+edge);
+	float interior=smoothstep(width*.45,width+.036,gap);
+	float cover=smoothstep(.31,.44,pack+(island-.5)*.48+(grain-.5)*.19);
+	vec3 ice=mix(vec3(.21,.46,.59),vec3(.85,.93,.97),clamp(pack*.29+grain*.25+island*.18+interior*.34,0.,1.));
+	return vec4(ice,cover*mix(smoothstep(.63,1.,pack)*.53,1.,interior));
+}
+
 vec2 sea_heading() {
 	float a=founders_coast_phase+.57;
 	return vec2(cos(a),sin(a));

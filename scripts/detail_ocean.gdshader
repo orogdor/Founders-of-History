@@ -17,7 +17,7 @@ void vertex() {
 	float depth=-textureLod(ground_heights,height_uv,0.).r;
 	vec4 art;
 	float outflow=outlet_flow(atlas_position,art).w;
-	VERTEX.y+=sea_surface_height(atlas_position,depth)*(1.-max(outflow*.45,art.w*.87));
+	VERTEX.y+=sea_surface_height(atlas_position,depth)*(1.-pack_ice(atlas_position).a)*(1.-max(outflow*.45,art.w*.87));
 }
 void fragment() {
 	vec2 height_uv=UV*((grid_size-1.)/grid_size)+vec2(.5/grid_size);
@@ -39,6 +39,8 @@ void fragment() {
 		ink=mix(ink,vec3(.39,.55,.49),meeting*.27);
 		foam+=meeting*.12;
 	}
+	vec4 ice=pack_ice(atlas_position);
+	tilt*=1.-ice.a;
 	NORMAL=normalize(mat3(VIEW_MATRIX)*vec3(-tilt.x,1.,-tilt.y));
 	NORMAL=painted_relief(VERTEX,NORMAL,pigment.a,.014*(1.-shore*.53));
 	float grazing=pow(1.-clamp(abs(dot(NORMAL,VIEW)),0.,1.),4.);
@@ -51,7 +53,9 @@ void fragment() {
 	vec3 world=(INV_VIEW_MATRIX*vec4(VERTEX,1.)).xyz;
 	ALBEDO=mix(ALBEDO,vec3(.78,.86,.88),rain_rings(world.xz,founders_wind.w)*.45*(1.-foam));
 	ROUGHNESS=mix(.40,.63,max(shore*.73,foam));
+	ALBEDO=mix(ALBEDO,ice.rgb,ice.a);
+	ROUGHNESS=mix(ROUGHNESS,.84,ice.a);
 	SPECULAR=.32;
 	METALLIC=0.;
-	ALPHA=max(foam*.91,min(.97,absorption+grazing*.29))*smoothstep(0.,mix(.047,.100,max(outlet.w,art.w)),depth)*outlet_handoff(outlet,art);
+	ALPHA=max(ice.a,max(foam*.91,min(.97,absorption+grazing*.29)))*smoothstep(0.,mix(.047,.100,max(outlet.w,art.w)),depth)*outlet_handoff(outlet,art);
 }

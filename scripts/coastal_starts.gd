@@ -6,10 +6,11 @@ static func height_at(heights: PackedFloat32Array, cols: int, rows: int, c: int,
 	if c < 0 or r < 0 or c >= cols or r >= rows: return -40.0
 	return heights[r*cols+c]
 
-static func choose(cols: int, rows: int, heights: PackedFloat32Array, preferred: Array, minimum_distance := 28.0, count := 4) -> Array:
+static func choose(cols: int, rows: int, heights: PackedFloat32Array, preferred: Array, minimum_distance := 28.0, count := 4, eligible := PackedByteArray()) -> Array:
 	var candidates: Array = []
 	for r in range(3, rows-3):
 		for c in range(3, cols-3):
+			if not eligible.is_empty() and not eligible[r*cols+c]: continue
 			var h := height_at(heights,cols,rows,c,r)
 			if h <= 1.25 or h >= 30: continue
 			var coast := false

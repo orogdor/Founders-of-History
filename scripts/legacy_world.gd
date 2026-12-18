@@ -43,7 +43,7 @@ static func river_direction(a:Dictionary,b:Dictionary)->String:
  if a.c==b.c:return "v"
  if a.r==b.r:return "h"
  return "d1" if (a.c-b.c)*(a.r-b.r)>0 else "d2"
-static func legacy_rivers(cells:Array,seed:int,starts:Array)->void:
+static func legacy_rivers(cells:Array,seed:int,starts:Array,expanded:=false)->void:
  var sources:=[]
  for cell in cells:
   if cell.land and float(cell.h)>22:sources.append(cell)
@@ -54,7 +54,7 @@ static func legacy_rivers(cells:Array,seed:int,starts:Array)->void:
   for other in chosen:
    if absi(int(other.c)-int(s.c))+absi(int(other.r)-int(s.r))<=18:valid=false;break
   if valid:chosen.append(s)
-  if chosen.size()>=12:break
+  if chosen.size()>=(18 if expanded else 12):break
  for source in chosen:
   var current:Dictionary=source;var previous:Variant=null;var path:=[];var seen:Dictionary={}
   for step in 90:

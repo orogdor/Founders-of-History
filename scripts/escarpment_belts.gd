@@ -34,12 +34,15 @@ func rebuild(host: Node) -> void:
 					channels[key].append(segment)
 	var occupied: Dictionary = {}
 	var heights: PackedFloat32Array = host.world_height_samples
-	for z in range(1,Grid.ROWS-1,8):
-		for x in range(1,Grid.COLS-1,8):
+	var spacing := 8
+	if host.game.get("landscapeVersion",0)>0:
+		spacing = 5 if host.game.get("type")=="tectonic" else 6
+	for z in range(1,Grid.ROWS-1,spacing):
+		for x in range(1,Grid.COLS-1,spacing):
 			var best := Vector2i(-1,-1)
 			var score := 3.2
-			for r in range(z,mini(z+8,Grid.ROWS-1),2):
-				for c in range(x,mini(x+8,Grid.COLS-1),2):
+			for r in range(z,mini(z+spacing,Grid.ROWS-1),2):
+				for c in range(x,mini(x+spacing,Grid.COLS-1),2):
 					var cell: Dictionary = host.grid[r*Grid.COLS+c]
 					if occupied.has(Vector2i(c,r)) or not cell.land or cell.h<16.0:continue
 					var relief := downhill(heights,Grid.center(c,r)).length()
@@ -97,7 +100,7 @@ func build_belt(host: Node,seed_tile: Vector2i,occupied: Dictionary) -> void:
 	points.reverse()
 	points.append(start)
 	points.append_array(trace(host,start,front,1.0,occupied))
-	if points.size()<19:return
+	if points.size()<(15 if host.game.get("landscapeVersion",0)>0 else 19):return
 	var crests: Array[float] = []
 	for j in points.size():
 		var relief := downhill(heights,points[j]).dot(front)

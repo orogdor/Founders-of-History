@@ -8,7 +8,7 @@ static func noise(c: float, r: float, seed: int) -> float:
 	var n := sin(c*127.1+r*311.7+seed*0.017)*43758.5453
 	return n-floor(n)
 
-static func drainage(cells: Array, seed: int, starts: Array, natural := true, river_width := true) -> Dictionary:
+static func drainage(cells: Array, seed: int, starts: Array, natural := true, river_width := true, expanded := false) -> Dictionary:
 	var n := cells.size()
 	var visited := PackedByteArray(); visited.resize(n); visited.fill(0)
 	var down := PackedInt32Array(); down.resize(n); down.fill(-1)
@@ -43,6 +43,23 @@ static func drainage(cells: Array, seed: int, starts: Array, natural := true, ri
 	for cell in cells:
 		if not cell.land: has_sea = true; break
 	var threshold := (37 if natural else 24) if has_sea else 100
+	if expanded:
+		# Extend connected tributaries down the original flow graph. Choose
+		# the catchment threshold nearest 1.5 times the old river coverage.
+		var flows := PackedInt32Array()
+		flows.resize(threshold+1)
+		for i in n:
+			if cells[i].land and down[i]>=0 and (river_width or cells[i].h>=1.5):
+				flows[mini(threshold,int(accumulation[i]))] += 1
+		var reached := flows[threshold]
+		# Extra lowland lakes intercept some upstream catchments on the
+		# tectonic map before they reach the original stream threshold.
+		var target := reached*(1.72 if river_width else 1.52)
+		while threshold>3 and reached<target:
+			var extra := flows[threshold-1]
+			if reached+extra-target > target-reached: break
+			reached += extra
+			threshold -= 1
 	var rivers := 0
 	for i in n:
 		var cell: Dictionary = cells[i]
@@ -127,7 +144,7 @@ static func components(cells: Array) -> Dictionary:
 		for i in range(run.x,run.y):flags[i]=component
 	return {"flags":flags,"sizes":sizes}
 
-static func open_starting_passages(cells: Array, starts: Array, min_region := 120) -> Array:
+static func open_starting_passages(cells: Array, starts: Array, min_region := 120, join_small := false) -> Array:
 	var waypoints: Array = []
 	for start in starts:
 		var comp := components(cells)
@@ -140,12 +157,25 @@ static func open_starting_passages(cells: Array, starts: Array, min_region := 12
 		var distance := PackedFloat64Array(); distance.resize(cells.size()); distance.fill(INF)
 		var parent := PackedInt32Array(); parent.resize(cells.size()); parent.fill(-1)
 		distance[at] = 0.0; heap.push(0,at)
-		var target := -1
+		# On a rugged island several small valleys may together offer
+		# enough room even if no single one reaches the normal threshold.
+		var exits: Array[int] = []
+		var connected := {}
+		var room := 0
 		while heap.size() > 0:
 			var cost: float = heap.keys[0]
 			var i: int = heap.pop()
 			if cost > distance[i]+0.0000001: continue
-			if i != at and flags[i] >= 0 and sizes[flags[i]] >= min_region: target = i; break
+			var region := flags[i]
+			if region>=0 and not connected.has(region):
+				if sizes[region]>=min_region:
+					exits.assign([i])
+					break
+				if join_small:
+					connected[region] = true
+					room += sizes[region]
+					if i!=at: exits.append(i)
+					if room>=min_region: break
 			var c := i%Grid.COLS
 			var r := floori(float(i)/Grid.COLS)
 			for direction in STEPS:
@@ -158,17 +188,17 @@ static func open_starting_passages(cells: Array, starts: Array, min_region := 12
 				var weight := 3.6 if p.mountain else (2.2 if p.get("river",false) and not p.get("ford",false) and not p.get("bridge",false) else 1.0)
 				var d := cost+weight
 				if d < distance[j]: distance[j] = d; parent[j] = i; heap.push(d,j)
-		if target < 0: continue
-		var opened := 0
-		var length := 0
-		var k := target
-		while k != at and k >= 0:
-			var p: Dictionary = cells[k]
-			if p.mountain: p.mountain = false; p.h = minf(26,p.h); p.biome = "plains"; opened += 1
-			if p.get("river",false) and not p.get("ford",false) and not p.get("bridge",false): p.ford = true; opened += 1
-			length += 1
-			k = parent[k]
-		waypoints.append({"from":start.duplicate(),"to":{"c":target%Grid.COLS,"r":floori(float(target)/Grid.COLS)},"length":length,"opened":opened})
+		for target in exits:
+			var opened := 0
+			var length := 0
+			var k := target
+			while k != at and k >= 0:
+				var p: Dictionary = cells[k]
+				if p.mountain: p.mountain = false; p.h = minf(26,p.h); p.biome = "plains"; opened += 1
+				if p.get("river",false) and not p.get("ford",false) and not p.get("bridge",false): p.ford = true; opened += 1
+				length += 1
+				k = parent[k]
+			waypoints.append({"from":start.duplicate(),"to":{"c":target%Grid.COLS,"r":floori(float(target)/Grid.COLS)},"length":length,"opened":opened})
 	return waypoints
 
 static func wiggle(c: int, r: int) -> float:

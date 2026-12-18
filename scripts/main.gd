@@ -5,6 +5,7 @@ const ActionArt=preload("res://scripts/ui_action_art.gd")
 const Grid = preload("res://scripts/campaign_grid.gd")
 const Movement = preload("res://scripts/world_movement.gd")
 const Naval = preload("res://scripts/naval_rules.gd")
+const Variety = preload("res://scripts/world_variety.gd")
 const WorldGenerator = preload("res://scripts/tectonic_world.gd")
 const Coastal = preload("res://scripts/coastal_starts.gd")
 const HeroCampaign=preload("res://scripts/hero_campaign.gd")
@@ -546,6 +547,7 @@ func build_world(saved_world: Dictionary = {}) -> void:
 	var ocean:=MeshInstance3D.new();ocean.mesh=WorldTerrain.build_ocean(mesh)
 	var water:=ShaderMaterial.new();water.shader=load("res://scripts/world_ocean.gdshader")
 	water.set_shader_parameter("world_center",Vector2(Grid.WORLD_CENTER_X,Grid.WORLD_CENTER_Z))
+	configure_polar_ice(water)
 	PaintedMaterials.add_water_texture(water)
 	ocean.material_override=water;mesh_instance.add_child(ocean)
 	if fantasy_sites.get_parent()==null:add_child(fantasy_sites)
@@ -3263,12 +3265,16 @@ func migration_freshwater(c:int,r:int)->Dictionary:
 
 # Initial bands start by naturally generated freshwater where available.
 # Existing campaigns keep their original starting positions.
-func freshwater_migration_anchors(origins:Array)->Array:
+func freshwater_migration_anchors(origins:Array,expanded:=false)->Array:
+	var regions:=Geography.components(grid) if expanded else {}
 	MigrationWater.classify_lakes(grid)
 	var banks:Array=[]
 	for cell:Dictionary in grid:
 		if not cell.get("land",false) or cell.get("mountain",false) or cell.get("river",false):continue
 		var point:=Vector2i(int(cell.c),int(cell.r))
+		if expanded:
+			var region: int=regions.flags[point.y*Grid.COLS+point.x]
+			if region<0 or regions.sizes[region]<120: continue
 		var source:=MigrationWater.bank(grid,point)
 		if not source.is_empty():
 			var landscape:=MigrationLandscape.at(grid,migration_landscape_index,point,source)
@@ -3895,7 +3901,7 @@ func begin_world_generation(world_seed: int,saved_world: Dictionary={}) -> void:
 		DetailView.request_nature_assets()
 		DetailGroundMaterial.request_assets()
 	generation_thread=Thread.new()
-	var result:=generation_thread.start(Callable(self,"generate_worker").bind(world_seed,saved_world,pending_world_type,pending_size,pending_teams))
+	var result:=generation_thread.start(Callable(self,"generate_worker").bind(world_seed,saved_world,pending_world_type,pending_size,pending_teams,pending_uduoru))
 	if result!=OK:generation_failed("The world could not start loading. Try again.")
 
 func world_source(value: int,world_type: String) -> Dictionary:
@@ -3916,9 +3922,10 @@ func make_map_preview(seed_text: String,world_type: String,size_index: int) -> I
 	var data:=world_source(Campaign.seed_from_text(seed_text),world_type)
 	var size: Vector2i=Setup.SIZES[size_index]
 	Setup.resize_world(data,size)
+	Variety.apply(data,size)
 	return Setup.map_preview(data,size)
 
-func generate_worker(value: int,restored: Dictionary={},world_type:="tectonic", size_index:=2, team_count:=4) -> void:
+func generate_worker(value: int,restored: Dictionary={},world_type:="tectonic", size_index:=2, team_count:=4, scenario:=false) -> void:
 	if restored.get("generatedWorldV331") is Dictionary and restored.generatedWorldV331.get("payload") is String:
 		var imported:=WebSave.world(restored)
 		if imported.has("error"):call_deferred("generation_failed",str(imported.error));return
@@ -3930,11 +3937,16 @@ func generate_worker(value: int,restored: Dictionary={},world_type:="tectonic", 
 	var dimensions: Vector2i=Setup.SIZES[size_index]
 	var data:=world_source(value,world_type)
 	Setup.resize_world(data,dimensions)
+	# Old saves reconstruct geography from their seed. The fixed Uduoru
+	# scenario also relies on the original positions of its landmarks.
+	if (restored.is_empty() and not scenario) or int(restored.get("landscapeVersion",0)) >= Variety.VERSION:
+		Variety.apply(data,dimensions)
 	data.mapSizeIndex=size_index
+	var eligible:=Variety.starting_land(data.heights,dimensions) if data.has("landscapeVersion") else PackedByteArray()
 	var spacing:=28.0*dimensions.x/Grid.BASE_COLS
-	data.coastal_starts=Coastal.choose(dimensions.x,dimensions.y,data.heights,data.starts,spacing,team_count)
+	data.coastal_starts=Coastal.choose(dimensions.x,dimensions.y,data.heights,data.starts,spacing,team_count,eligible)
 	if data.coastal_starts.size()!=team_count:
-		data.coastal_starts=Coastal.choose(dimensions.x,dimensions.y,data.heights,data.starts,spacing*0.5,team_count)
+		data.coastal_starts=Coastal.choose(dimensions.x,dimensions.y,data.heights,data.starts,spacing*0.5,team_count,eligible)
 	if data.coastal_starts.size()!=team_count:
 		call_deferred("generation_failed","No suitable starting sites were found. Try another seed.")
 		return
@@ -3945,7 +3957,7 @@ func generate_worker(value: int,restored: Dictionary={},world_type:="tectonic", 
 
 static func finish_geography(data: Dictionary,value: int,world_type: String) -> void:
 	data.heights = preload("res://scripts/legacy_world.gd").plateau(data.heights,data.coastal_starts) if world_type=="inland" else Coastal.apply_plateaus(data.heights,Grid.COLS,Grid.ROWS,data.coastal_starts)
-	data.grid = prepare_geography(data.heights,value,data.coastal_starts,world_type)
+	data.grid = prepare_geography(data.heights,value,data.coastal_starts,world_type,data.has("landscapeVersion"))
 
 func finish_generation(data: Dictionary) -> void:
 	var enter_uduoru:=pending_uduoru and pending_load.is_empty()
@@ -3963,13 +3975,14 @@ func finish_generation(data: Dictionary) -> void:
 	latitudes = data.lat
 	grid = data.grid
 	migration_landscape_index=MigrationLandscape.prepare(grid)
-	starts = freshwater_migration_anchors(data.coastal_starts) if pending_load.is_empty() and not enter_uduoru else data.coastal_starts
+	starts = freshwater_migration_anchors(data.coastal_starts,data.has("landscapeVersion")) if pending_load.is_empty() and not enter_uduoru else data.coastal_starts
 	sea_distances=PackedInt32Array()
 	player = Vector2i(int(starts[0].c), int(starts[0].r))
 	selected=player;settler_command_mode=false
 	game = Campaign.create_game(int(data.seed),starts,str(data.get("world_type","tectonic")))
 	game.tempo=pending_tempo
 	game.mapSizeIndex=int(data.get("mapSizeIndex",2))
+	if data.has("landscapeVersion"): game.landscapeVersion=data.landscapeVersion
 	game.teamColors=pending_colors.duplicate() if pending_load.is_empty() else pending_load.game.get("teamColors",Setup.PALETTE).duplicate()
 	Setup.set_colors(game.teamColors)
 	game.difficulty=pending_difficulty
@@ -4054,7 +4067,7 @@ func _exit_tree() -> void:
 
 
 
-static func prepare_geography(world_heights: PackedFloat32Array, seed_value: int, world_starts: Array,world_type:="tectonic") -> Array:
+static func prepare_geography(world_heights: PackedFloat32Array, seed_value: int, world_starts: Array,world_type:="tectonic",expanded:=false) -> Array:
 	var cells: Array = []
 	for i in world_heights.size():
 		var h: float = world_heights[i]
@@ -4063,11 +4076,11 @@ static func prepare_geography(world_heights: PackedFloat32Array, seed_value: int
 		if world_type in ["inland","continents"]:
 			cell.legacyBiomeV250=true;cell.biome="sea" if h<1 else "hills" if h>30 else "forest" if Geography.noise(c+40,r+60,seed_value)>0.55 else "plains"
 		cells.append(cell)
-	if world_type=="inland":preload("res://scripts/legacy_world.gd").legacy_rivers(cells,seed_value,world_starts)
+	if world_type=="inland":preload("res://scripts/legacy_world.gd").legacy_rivers(cells,seed_value,world_starts,expanded)
 	else:
-		Geography.drainage(cells,seed_value,world_starts,true,world_type!="continents")
+		Geography.drainage(cells,seed_value,world_starts,true,world_type!="continents",expanded)
 		Geography.lake_outlets(cells,seed_value,world_starts)
-	Geography.open_starting_passages(cells,world_starts)
+	Geography.open_starting_passages(cells,world_starts,120,expanded)
 	var deposit_kinds: Array=[]
 	for type in CityRules.DATA.data.good_buildings:
 		var deposit: Variant=CityRules.DATA.data.good_buildings[type].get("deposit")
@@ -4999,6 +5012,10 @@ func detail_mesh_for(c: int,r: int,heights: Array,visual: PackedVector4Array) ->
 	while detail_mesh_cache.size()>60:detail_mesh_cache.erase(detail_mesh_cache.keys()[0])
 	return mesh
 
+func configure_polar_ice(material: ShaderMaterial) -> void:
+	if material != null and game.get("landscapeVersion",0)>0:
+		material.set_shader_parameter("polar_axis",Vector2(Grid.WORLD_CENTER_Z,2.0/Grid.WORLD_DEPTH))
+
 func detail_ocean_for(c: int,r: int,heights: Array,visual: PackedVector4Array) -> ShaderMaterial:
 	var key := detail_surface_key(c, r, game)
 	if detail_ocean_cache.has(key):
@@ -5006,7 +5023,9 @@ func detail_ocean_for(c: int,r: int,heights: Array,visual: PackedVector4Array) -
 		detail_ocean_cache.erase(key);detail_ocean_cache[key]=cached
 		return cached
 	var outlets:=WorldRivers.marine_outlets(grid,world_height_samples,c,r,world_river_graph)
-	var material:=DetailOcean.make_material(heights,visual,Grid.center(c,r),outlets);detail_ocean_cache[key]=material
+	var material:=DetailOcean.make_material(heights,visual,Grid.center(c,r),outlets)
+	configure_polar_ice(material)
+	detail_ocean_cache[key]=material
 	while detail_ocean_cache.size()>60:detail_ocean_cache.erase(detail_ocean_cache.keys()[0])
 	return material
 

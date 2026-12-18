@@ -33,6 +33,10 @@ static func resize_world(data: Dictionary, size: Vector2i) -> void:
 		preferred.append({"c":floori(float(p.c)*size.x/original.x),"r":floori(float(p.r)*size.y/original.y)})
 	data.starts = preferred
 
+static func polar_water(color: Color, row: int, rows: int) -> Color:
+	var latitude := absf(2.*(row+.5)/rows-1.)
+	return color.lerp(Color("c3e3ec"),smoothstep(.80,.97,latitude))
+
 static func map_preview(data: Dictionary,size: Vector2i) -> Image:
 	var image:=Image.create(size.x,size.y,false,Image.FORMAT_RGB8)
 	var heights: PackedFloat32Array=data.heights
@@ -62,5 +66,9 @@ static func map_preview(data: Dictionary,size: Vector2i) -> Image:
 				var north:=heights[index-size.x] if y>0 else h
 				var shade:=clampf((h-(west+north)*0.5)*0.022,-0.23,0.20)
 				color=color.darkened(-shade) if shade<0 else color.lightened(shade)
+			if data.has("landscapeVersion"):
+				if h<1.0: color=polar_water(color,y,size.y)
+				elif h<=30. and data.lat[index]>.86: color=snow
+				elif h<=30. and heat[index]>.72 and 1.08-moisture[index]*.92>.70: color=color.lerp(Color("dbb773"),.85)
 			image.set_pixel(x,y,color)
 	return image
