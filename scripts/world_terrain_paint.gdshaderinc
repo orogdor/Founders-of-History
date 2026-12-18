@@ -27,16 +27,23 @@ vec3 paint_world(vec3 surface_pos, vec3 surface_normal, vec3 base_color, float r
  // marks rather than letting relief strokes compete with real ridgelines.
  float atlas_pixel=max(length(dFdx(lp)),length(dFdy(lp)));
  float brush_read=(1.0-smoothstep(0.65,4.0,atlas_pixel));
+ // Gradients must be taken before neighbouring pixels choose different biomes.
+ vec2 brush_dx=dFdx(pigment_uv),brush_dy=dFdy(pigment_uv);
  float surface_height=0.5;
  if(grassy>0.02){
-  float shade=1.0-smoothstep(0.09,0.20,land.g);
-  vec4 paint=shade>0.55
-    ? painted_regions(painted_forest,pigment_uv/110.0,lp/435.0)
-    : painted_regions(painted_meadow,pigment_uv/138.0,lp/420.0);
+  float shade=1.0-smoothstep(.105,.195,base_color.g);
+  vec4 paint=vec4(0.0);
+  if(shade<1.0){
+   paint=painted_regions(painted_meadow,pigment_uv/84.0,lp/310.0,brush_dx/84.0,brush_dy/84.0);
+  }
+  if(shade>0.0){
+   vec4 forest=painted_regions(painted_forest,pigment_uv/65.0,lp/270.0,brush_dx/65.0,brush_dy/65.0);
+   paint=mix(paint,forest,shade);
+  }
   float brush=dot(paint.rgb,vec3(0.30,0.59,0.11));
   float daylight=smoothstep(0.10,0.46,brush);
   vec3 ground=mix(land*vec3(0.87,0.92,0.98),land*vec3(1.16,1.12,0.93),daylight);
-  land=mix(land,mix(ground,paint.rgb,mix(0.09,0.19,brush_read)),grassy);
+  land=mix(land,mix(ground,paint.rgb,mix(0.30,0.58,brush_read)),grassy);
   surface_height=mix(surface_height,mix(0.5,paint.a,0.62),grassy);
  }
  float heath=smoothstep(0.62,0.80,n149(lp*0.034+8.0));land=mix(land,land*vec3(0.94,0.90,0.97),heath*grassy*0.25);
@@ -50,12 +57,12 @@ vec3 paint_world(vec3 surface_pos, vec3 surface_normal, vec3 base_color, float r
  float scree_cover=smoothstep(rock_at-0.20,rock_at-0.06,slope)*(1.0-rock)*smoothstep(26.0,44.0,elev);
  float exposed=max((0.30+0.70*earth)*(1.0-grassy),scree_cover);
  if(exposed>0.05){
-  vec4 dirt=painted_regions(painted_soil,pigment_uv/115.0,lp/405.0);
+  vec4 dirt=painted_regions(painted_soil,pigment_uv/115.0,lp/405.0,brush_dx/115.0,brush_dy/115.0);
   land=mix(land,mix(land,dirt.rgb,0.47)*(0.91+dot(dirt.rgb,vec3(0.30,0.59,0.11))*0.32),exposed);
   surface_height=mix(surface_height,dirt.a,exposed);
  }
  if(rock>0.05){
-  vec4 stone=painted_regions(painted_stone,pigment_uv/92.0,lp/385.0);
+  vec4 stone=painted_regions(painted_stone,pigment_uv/92.0,lp/385.0,brush_dx/92.0,brush_dy/92.0);
   rock_col=mix(rock_col,stone.rgb,0.72);
   surface_height=mix(surface_height,stone.a,rock);
  }
@@ -84,9 +91,10 @@ vec3 paint_world(vec3 surface_pos, vec3 surface_normal, vec3 base_color, float r
  float steep=1.0-abs(geometric.y)/max(length(geometric),0.00001);
  float shore_face=raw_height<22.0 ? proximity*coastal_bedrock(lp)*(1.0-smoothstep(8.0,22.0,raw_height)) : 0.0;
  float exposure=max(cliff_exposure,shore_face)*smoothstep(0.09,0.36,max(slope,steep));
+ vec2 strata=vec2(dot(lp,vec2(0.034,0.023)),-elev*0.036);
+ vec2 strata_dx=dFdx(strata),strata_dy=dFdy(strata);
  if(exposure>0.001){
-  vec2 strata=vec2(dot(lp,vec2(0.034,0.023)),-elev*0.036);
-  vec3 face_color=mix(vec3(0.25,0.24,0.20),texture(painted_stone,strata).rgb,0.42);
+  vec3 face_color=mix(vec3(0.25,0.24,0.20),textureGrad(painted_stone,strata,strata_dx,strata_dy).rgb,0.42);
   float bedding=sin(elev*0.82+lp.x*0.105+lp.y*0.058+2.0*broad);
   face_color*=.90+.16*smoothstep(-.46,.38,bedding);
   col=mix(col,face_color*(0.78+0.29*mid),exposure);

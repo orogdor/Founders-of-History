@@ -21,6 +21,7 @@ func set_enabled(value: bool) -> void:
 	enabled = value
 	failed_parent = null
 	if not enabled:
+		pending.clear()
 		restore(world)
 		restore(detail)
 		world.clear()
@@ -28,7 +29,7 @@ func set_enabled(value: bool) -> void:
 	set_process(enabled or worker != null)
 
 func _process(_delta: float) -> void:
-	if is_instance_valid(host.fpv_walker) and host.fpv_walker.active:
+	if is_instance_valid(host.camera) and is_instance_valid(host.fpv_walker) and host.fpv_walker.active:
 		focus.global_position = host.camera.global_position
 	else:
 		focus.global_position = host.camera_target
@@ -41,7 +42,7 @@ func _process(_delta: float) -> void:
 			return
 		var images: Dictionary = worker.wait_to_finish()
 		worker = null
-		if enabled:
+		if enabled and not pending.is_empty():
 			finish_pending(images)
 		pending.clear()
 	if not enabled:
@@ -53,12 +54,14 @@ func _process(_delta: float) -> void:
 		if detail.is_empty() and host.detail_root != failed_parent:
 			var coords: Vector2i = host.selected if host.detail_inspection else host.player
 			start_job(host.detail_root, Surface.detail_job(host.detail_root, coords, host))
-	elif world.is_empty() and is_instance_valid(host.terrain) and host.terrain != failed_parent:
+	elif world.is_empty() and Surface.ready_ground(host.terrain, true) and host.terrain != failed_parent:
 		var grid_bounds := Vector2i(host.Grid.COLS, host.Grid.ROWS)
 		var center := Vector2(host.Grid.WORLD_CENTER_X, host.Grid.WORLD_CENTER_Z)
 		start_job(host.terrain, Surface.world_job(host.terrain.mesh, grid_bounds, center))
 
 func start_job(parent: Node3D, job: Dictionary) -> void:
+	if job.is_empty():
+		return
 	pending = {"parent":weakref(parent), "job":job}
 	worker = Thread.new()
 	if worker.start(Surface.rasterize.bind(job), Thread.PRIORITY_LOW) != OK:
@@ -71,6 +74,8 @@ func finish_pending(images: Dictionary) -> void:
 	var job: Dictionary = pending.job
 	if parent == null or parent.is_queued_for_deletion():
 		return
+	if host.battle_view != null or job.campaign == host.detail_mode or not is_instance_valid(host.camera):
+		return
 	if parent != (host.terrain if job.campaign else host.detail_root):
 		return
 	var original: Material
@@ -79,6 +84,7 @@ func finish_pending(images: Dictionary) -> void:
 	var surface := Surface.display(parent, host.camera, focus, job, images)
 	if surface == null:
 		failed_parent = parent
+		push_warning("Terrain3D unavailable, keeping the original ground.")
 		return
 	if job.campaign:
 		parent.set_surface_override_material(0, Surface.suppressed_ground())
@@ -95,8 +101,9 @@ func finish_pending(images: Dictionary) -> void:
 func restore(view: Dictionary) -> void:
 	if view.is_empty() or not is_instance_valid(view.parent):
 		return
-	view.surface.hide()
-	view.surface.queue_free()
+	if is_instance_valid(view.surface):
+		view.surface.hide()
+		view.surface.queue_free()
 	if view.campaign:
 		view.parent.set_surface_override_material(0, view.material)
 		return

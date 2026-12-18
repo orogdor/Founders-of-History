@@ -4,6 +4,7 @@ extends RefCounted
 
 const TILE_SIZE := Vector2(225.0, 195.0)
 const REGION_SIZE := 256
+const CAMPAIGN_SHADER = preload("res://scripts/terrain3d_campaign.gdshader")
 const PAINTED_SHADER = preload("res://scripts/terrain3d_painted.gdshader")
 const CAMPAIGN_PAINT := "res://assets/painted/campaign/"
 const DETAIL_PAINT := "res://assets/painted/variants/"
@@ -24,7 +25,11 @@ static func world_job(mesh: ArrayMesh, grid_size: Vector2i, atlas_center: Vector
 	}
 
 static func detail_job(detail: Node3D, at: Vector2i, host: Node3D) -> Dictionary:
+	if detail.get_child_count() == 0:
+		return {}
 	var ground := detail.get_child(0) as MeshInstance3D
+	if not ready_ground(ground):
+		return {}
 	var meshes := [detail_mesh(ground, Vector2.ZERO)]
 	var tiles := {Vector2i.ZERO: lookup_tint(host, at)}
 	for row in range(-2, 3):
@@ -36,11 +41,18 @@ static func detail_job(detail: Node3D, at: Vector2i, host: Node3D) -> Dictionary
 		for neighbor in neighbor_root.get_children():
 			if neighbor.has_meta("coords") and neighbor.get_child_count() > 0:
 				var neighbor_ground := neighbor.get_child(0) as MeshInstance3D
-				if neighbor_ground != null:
+				if ready_ground(neighbor_ground):
 					var relative: Vector2i = neighbor.get_meta("coords") - at
 					meshes.append(detail_mesh(neighbor_ground, Vector2(relative) * TILE_SIZE))
 	return {"meshes":meshes, "bounds":TILE_SIZE * 1.5 + Vector2.ONE, "spacing":1.0,
 		"atlas":Vector2(at) * TILE_SIZE, "campaign":false, "tints":tiles}
+
+static func ready_ground(ground: MeshInstance3D, campaign := false) -> bool:
+	if not is_instance_valid(ground) or not ground.mesh is ArrayMesh or ground.mesh.get_surface_count() == 0:
+		return false
+	var required := Mesh.ARRAY_FORMAT_VERTEX | Mesh.ARRAY_FORMAT_NORMAL | Mesh.ARRAY_FORMAT_COLOR | Mesh.ARRAY_FORMAT_INDEX
+	required |= Mesh.ARRAY_FORMAT_TEX_UV if campaign else Mesh.ARRAY_FORMAT_TEX_UV2
+	return ground.mesh.surface_get_primitive_type(0) == Mesh.PRIMITIVE_TRIANGLES and (ground.mesh.surface_get_format(0) & required) == required
 
 static func detail_mesh(ground: MeshInstance3D, offset: Vector2) -> Dictionary:
 	return {"arrays":ground.mesh.surface_get_arrays(0), "offset":offset, "original":weakref(ground)}
@@ -125,11 +137,16 @@ static func rasterize_surface(source: Dictionary, job: Dictionary, heightmap: Im
 				if minf(wa, minf(wb, wc)) < -0.00001:
 					continue
 				var height := positions[a].y * wa + positions[b].y * wb + positions[c].y * wc
+				var surface_data := uv[a] * wa + uv[b] * wb + uv[c] * wc
+				# The original sea floor is clamped at zero. A coarse clipmap
+				# triangle can bridge a bay above the ocean plane, so give the
+				# submerged samples depth while keeping the shore at its datum.
+				if campaign and surface_data.x < 0.72:
+					height -= minf(0.16, (0.72 - surface_data.x) * 0.16)
 				if height < heightmap.get_pixel(x, z).r:
 					continue
 				heightmap.set_pixel(x, z, Color(height, 0, 0))
 				tint_map.set_pixel(x, z, paint[a] * wa + paint[b] * wb + paint[c] * wc)
-				var surface_data := uv[a] * wa + uv[b] * wb + uv[c] * wc
 				attributes.set_pixel(x, z, Color(surface_data.x, surface_data.y, cliff_a * wa + cliff_b * wb + cliff_c * wc, stands.x * wa + stands.y * wb + stands.z * wc))
 				var normal := (n0 * wa + n1 * wb + n2 * wc).normalized()
 				normal_map.set_pixel(x, z, Color(normal.x * 0.5 + 0.5, normal.z * 0.5 + 0.5, 0.0))
@@ -148,6 +165,11 @@ static func detail_tint(tints: Dictionary, point: Vector2) -> Color:
 		(here if z.is_equal_approx(Color.TRANSPARENT) else z).lerp(here if diagonal.is_equal_approx(Color.TRANSPARENT) else diagonal, blend.x), blend.y)
 
 static func display(parent: Node3D, camera: Camera3D, focus: Node3D, job: Dictionary, images: Dictionary) -> Node3D:
+	if not images.get("height") is Image or images.height.is_empty() or not images.has("origin"):
+		return null
+	var textures := paint_textures(job.campaign, images)
+	if textures.is_empty():
+		return null
 	var surface := ClassDB.instantiate("Terrain3D") as Node3D
 	if surface == null:
 		return null
@@ -162,35 +184,51 @@ static func display(parent: Node3D, camera: Camera3D, focus: Node3D, job: Dictio
 	surface.set_clipmap_target(focus)
 	surface.material.world_background = 0
 	var origin: Vector2 = images.origin
-	var data: Array[Image] = [images.height, null, images.tint]
+	# The custom shader samples the tint directly. Do not copy its mip chain
+	# into a second native region colour array.
+	var data: Array[Image] = [images.height, null, null]
 	surface.data.import_images(data, Vector3(origin.x, 0, origin.y), 0.0, 1.0)
-	if surface.data.get_region_count() == 0:
+	if surface.data.get_region_count() == 0 or not apply_paint(surface.material, job, images, textures):
+		surface.hide()
 		surface.queue_free()
 		return null
-	apply_paint(surface.material, job, images)
 	return surface
 
-static func apply_paint(surface: Resource, job: Dictionary, images: Dictionary) -> void:
-	surface.show_checkered = false
-	surface.shader_override = PAINTED_SHADER
+static func paint_textures(campaign: bool, images: Dictionary) -> Dictionary:
+	var textures := {"coastal_ground":Coast.GROUND_TEXTURE, "coastal_water_cells":Coast.water_cells}
+	for family: String in ["meadow", "forest", "soil"]:
+		var path := CAMPAIGN_PAINT + family + ".webp" if campaign else DETAIL_PAINT + family + "_atlas.png"
+		textures["painted_" + family] = load(path)
+	if campaign:
+		textures["painted_stone"] = load(CAMPAIGN_PAINT + "stone.webp")
+	else:
+		for family: String in ["wild_grass", "limestone", "scree", "ground_micro_height"]:
+			textures[family] = load(NATURE_PAINT + family + ".png")
+	for key: String in ["tint", "attributes", "normals"]:
+		if not images.get(key) is Image or images[key].get_size() != images.height.get_size():
+			return {}
+		var target := "map_normal" if key == "normals" else "map_" + key
+		textures[target] = ImageTexture.create_from_image(images[key])
+	for key: String in textures:
+		if not textures[key] is Texture2D or not textures[key].get_rid().is_valid():
+			push_warning("Missing Terrain3D texture: " + key)
+			return {}
+	return textures
+
+static func apply_paint(surface: Resource, job: Dictionary, images: Dictionary, textures: Dictionary) -> bool:
+	surface.shader_override = CAMPAIGN_SHADER if job.campaign else PAINTED_SHADER
 	surface.shader_override_enabled = true
-	surface.set_shader_param("map_tint", ImageTexture.create_from_image(images.tint))
-	surface.set_shader_param("map_attributes", ImageTexture.create_from_image(images.attributes))
-	surface.set_shader_param("map_normal", ImageTexture.create_from_image(images.normals))
+	# The extension adds a checker preview when its built-in texture array is empty.
+	surface.show_checkered = false
 	surface.set_shader_param("map_pixel_offset", Vector2(images.origin) / float(job.spacing))
 	surface.set_shader_param("map_size", Vector2(images.tint.get_size()))
 	surface.set_shader_param("atlas_offset", job.atlas)
-	surface.set_shader_param("coastal_ground",Coast.GROUND_TEXTURE)
-	surface.set_shader_param("coastal_water_cells",Coast.water_cells)
-	surface.set_shader_param("campaign", job.campaign)
-	for family: String in ["meadow", "forest", "soil", "sand"]:
-		var path := CAMPAIGN_PAINT + family + ".webp" if job.campaign and family != "sand" else DETAIL_PAINT + family + "_atlas.png"
-		surface.set_shader_param("painted_" + family, load(path))
-	surface.set_shader_param("painted_stone", load(CAMPAIGN_PAINT + "stone.webp"))
-	for family: String in ["wild_grass", "limestone", "scree", "ground_micro_height"]:
-		surface.set_shader_param(family, load(NATURE_PAINT + family + ".png"))
-	# The extension adds a checker preview when its built-in texture array is empty.
-	surface.show_checkered = false
+	for key: String in textures:
+		surface.set_shader_param(key, textures[key])
+		if surface.get_shader_param(key) == null:
+			push_warning("Terrain3D did not bind " + key)
+			return false
+	return surface.get_shader_rid().is_valid()
 
 static func suppressed_ground() -> ShaderMaterial:
 	var material := ShaderMaterial.new()

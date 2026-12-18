@@ -19,7 +19,9 @@ void vertex(){
 #include "res://scripts/world_terrain_paint.gdshaderinc"
 
 void fragment() {
- vec3 shaped_normal=NORMAL;
+ // The two-sided campaign mesh can expose its back face. Use the same
+ // authored upward normal as the clipmap instead of flipping the sunlight.
+ vec3 shaped_normal=normalize(mat3(VIEW_MATRIX)*terrain_normal);
  ALBEDO=paint_world(terrain_pos,terrain_normal,COLOR.rgb,source_height,UV.y,VERTEX,shaped_normal);
  NORMAL=shaped_normal;
  ROUGHNESS=1.0;METALLIC=0.0;

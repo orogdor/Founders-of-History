@@ -33,7 +33,7 @@ float painted_region_variant(vec2 cell) {
 	return floor(fract(f.x * f.y) * 8.0);
 }
 
-vec4 painted_regions(sampler2D atlas, vec2 uv, vec2 point) {
+vec4 painted_regions(sampler2D atlas, vec2 uv, vec2 point, vec2 dx, vec2 dy) {
 	vec2 cell = floor(point);
 	vec2 blend = smoothstep(vec2(0.23), vec2(0.77), fract(point));
 	float a = painted_region_variant(cell);
@@ -44,7 +44,7 @@ vec4 painted_regions(sampler2D atlas, vec2 uv, vec2 point) {
 	bool even = mod(cell.x + cell.y, 2.0) < 0.5;
 	// Derive each projection before choosing a cell. Across a cell boundary
 	// the projection flips by 90 degrees, but its pixel footprint does not.
-	vec2 dx = dFdx(uv), dy = dFdy(uv);
+
 	vec2 tx = vec2(-dx.y, dx.x) * 0.81, ty = vec2(-dy.y, dy.x) * 0.81;
 	vec2 first = even ? uv : turn, second = even ? turn : uv;
 	vec2 fx = even ? dx : tx, fy = even ? dy : ty;
