@@ -204,6 +204,7 @@ const FOCUSED_ECONOMY_STEP := 0.1
 var background_city_credit := 0.0
 ## Resident work units per frame (walking steps, route searches); the rest continue next frame.
 const RESIDENT_FRAME_MOVES := 96
+var economy_compute := preload("res://scripts/economy_compute.gd").new()
 var resident_simulation := preload("res://scripts/settlement_residents.gd").new()
 var background_city_cursor := 0
 var city_marker_clock := 0.0
@@ -416,6 +417,7 @@ var detail_mesh_cache: Dictionary={}
 var detail_ocean_cache: Dictionary={}
 
 func _ready() -> void:
+	economy_compute.start()
 	get_tree().node_added.connect(limit_small_shadow)
 	resident_simulation.frame_move_budget=RESIDENT_FRAME_MOVES
 	Grid.set_size(Setup.SIZES[2])
@@ -3575,8 +3577,17 @@ func process_game(delta: float) -> void:
 		game.lastAIResearchPlan=game.time
 		for team in range(1,game.ages.size()):manage_ai_settlers(team)
 	if not game.cities.is_empty():
-		for city in scheduled_cities(delta):
-			var city_delta:=minf(float(city.pendingSimulationSeconds),maxf(delta,background_economy_interval*2))
+		var scheduled:=scheduled_cities(delta)
+		var plan:=Lumber.Batch.new()
+		var max_step:=maxf(delta,background_economy_interval*2)
+		for town:Dictionary in scheduled:
+			var step:=minf(float(town.pendingSimulationSeconds),max_step)
+			var difficulty: String=game.get("difficulty","normal")
+			var duration:=step*(0.8 if difficulty=="easy" else 1.1 if difficulty=="hard" else 1.0) if int(town.team)>0 else step
+			plan.add_town(town,game.time,duration,Lumber.PRIMARY_FOOD_WORK_FACTOR,weather_at)
+		plan.solve()
+		for city in scheduled:
+			var city_delta:=minf(float(city.pendingSimulationSeconds),max_step)
 			city.pendingSimulationSeconds-=city_delta
 			var runtime:=ensure_city_runtime(city)
 			var nav: LocalNavigation=runtime.nav
@@ -3611,8 +3622,7 @@ func process_game(delta: float) -> void:
 				tick_ai_build(city,runtime)
 				if float(game.time)>=float(city.get("aiMilitaryCheck",0)):
 					city.aiMilitaryCheck=float(game.time)+12;AIMilitary.tick(game,city)
-			var difficulty: String=game.get("difficulty","normal")
-			var production_dt:=city_delta*(0.8 if difficulty=="easy" else 1.1 if difficulty=="hard" else 1.0) if rival else city_delta
+			var production_dt:float=plan.towns[city.id].duration
 			var basic_dt:=production_dt
 			if detail_mode and city.has("exchange") and elapsed>=float(runtime.get("nextExchangeDisplay",0)):
 				runtime.nextExchangeDisplay=elapsed+5.
@@ -3653,13 +3663,14 @@ func process_game(delta: float) -> void:
 				for finished in build_event.get("district_completed",[]):
 					var updated:Dictionary=finished.ctx;ensure_city_runtime(updated).nav.rebuild(updated.economy.buildings,updated.world.resources)
 					if finished.building.get("type","")=="bridge" and finished.building.get("ready",false):activate_city_bridge(updated)
-				tick_city_districts(city,city_delta,production_dt,basic_dt)
+				tick_city_districts(city,city_delta,production_dt,basic_dt,plan)
 			activate_city_bridge(city)
 			city_cell_data(city)
 			var previous_vision: int=game.get("visionRevision",0)
 			DetailView.WildlifeMotion.tick_corridors(city.world,elapsed,nav,runtime.river)
 			production.roster=city.get("residentLife",{})
-			var changed: bool=production.tick(game,city,nav,production_dt,grid,basic_dt,weather_at(Vector2i(city.c,city.r)).harvest)
+			var tile_work:=plan.for_tile(city,city,weather_at)
+			var changed: bool=production.tick(game,city,nav,production_dt,grid,basic_dt,tile_work.harvest,tile_work)
 			city.textileElapsedV1=float(city.get("textileElapsedV1",0))+basic_dt
 			if float(city.textileElapsedV1)>=1.:
 				var banks:Array=production.city_wide_buildings if not production.city_wide_buildings.is_empty() else city.economy.buildings
@@ -4002,6 +4013,7 @@ func finish_generation(data: Dictionary) -> void:
 	game_hud.game_menu.finish_world_loading()
 
 func _exit_tree() -> void:
+	economy_compute.stop()
 	if generation_thread != null and generation_thread.is_started():
 		generation_thread.wait_to_finish()
 	if save_thread!=null:save_thread.wait_to_finish();save_thread=null
@@ -7810,7 +7822,7 @@ func update_wild_tile(tile: Vector2i,nav: Variant,delta: float,people: Array=[])
 	if nav!=null:DetailView.WildlifeMotion.tick_corridors(world,elapsed,nav,river)
 	detail_root.update_wildlife(city if city!=null else {},elapsed,delta,nav,people)
 
-func tick_city_districts(parent: Dictionary,delta: float,production_dt: float,basic_dt: float) -> void:
+func tick_city_districts(parent: Dictionary,delta: float,production_dt: float,basic_dt: float,plan:Lumber.Batch) -> void:
 	var city_buildings:=DistrictContexts.all_buildings(parent)
 	for district in parent.get("districts",{}).values():
 		DistrictContexts.attach(parent,district);district.economy.time=parent.economy.time
@@ -7838,7 +7850,8 @@ func tick_city_districts(parent: Dictionary,delta: float,production_dt: float,ba
 		runtime.production.city_wide_buildings=city_buildings
 		DetailView.WildlifeMotion.tick_corridors(district.world,elapsed,nav,runtime.river)
 		runtime.production.roster=parent.get("residentLife",{})
-		var changed:bool=runtime.production.tick(game,district,nav,production_dt,grid,basic_dt,weather_at(Vector2i(district.c,district.r)).harvest)
+		var tile_work:=plan.for_tile(parent,district,weather_at)
+		var changed:bool=runtime.production.tick(game,district,nav,production_dt,grid,basic_dt,tile_work.harvest,tile_work)
 		if view!=null:
 			var visible:Dictionary=district.duplicate();visible.builderAgents=[]
 			for worker in parent.get("builderAgents",[]):

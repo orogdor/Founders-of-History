@@ -1,5 +1,6 @@
 class_name LumberProduction
 extends RefCounted
+const Batch=preload("res://scripts/production_batch.gd")
 const Shifts=preload("res://scripts/resident_shifts.gd")
 var roster: Dictionary={}
 const Clothing=preload("res://scripts/clothing_economy.gd")
@@ -68,7 +69,7 @@ static func tick_resources(state: Dictionary,world: Dictionary,buildings: Array,
 const LandMarket=preload("res://scripts/land_market.gd")
 const GamePopulation=preload("res://scripts/game_population.gd")
 
-func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cells: Array,basic_dt: float=-1.0,harvest:float=1.) -> bool:
+func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cells: Array,basic_dt: float=-1.0,harvest:float=1.,output_plan:Dictionary={}) -> bool:
 	delivery_points.clear()
 	var owner_city:=LandMarket.Budget.parent_of(state,city)
 	var changed:=false
@@ -78,7 +79,8 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 	var stores := Econ.storage_counts(city_wide_buildings if not city_wide_buildings.is_empty() else economy.buildings)
 	var real_dt:=dt
 	var rate:=Shifts.RECIPE_RATE if roster.has("workPhases") else 1.
-	var attendance:Dictionary={}
+	var attendance:Dictionary=output_plan.get("attendance",{})
+	var farm_rate:float=output_plan.get("crop",harvest*rate/4.5*PRIMARY_FOOD_WORK_FACTOR)
 	var on_shift:=func(kind:String)->float:
 		if not attendance.has(kind):attendance[kind]=Shifts.available(roster,kind,float(state.get("time",0)),real_dt)
 		return float(attendance[kind])
@@ -180,7 +182,7 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 		if float(farm.get("assigned",0))>0 and not full:
 			var bonus: float=Bonuses.workplace(state,city,"farm",terrain_modifiers,city_wide_buildings)
 			var work_dt:=dt*float(farm.efficiency)*bonus
-			farm.timer=float(farm.get("timer",0))+farm_sim.work(state,city,farm,work_dt,base)*harvest*rate/4.5*PRIMARY_FOOD_WORK_FACTOR*float(farm.get("fixtureOutput",1.))
+			farm.timer=float(farm.get("timer",0))+farm_sim.work(state,city,farm,work_dt,base)*farm_rate*float(farm.get("fixtureOutput",1.))
 			var definition: Dictionary=Econ.DATA.data.buildings.farm
 			if farm.timer+0.00000001>=float(definition.cycle):
 				farm.timer=maxf(0,farm.timer-definition.cycle)
@@ -349,7 +351,7 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 		var work_dt:=dt*float(forester.efficiency)*Bonuses.workplace(state,city,"forester",terrain_modifiers,city_wide_buildings)
 		ForestryScript.plant(economy,world,forester,work_dt,nav,rate*float(forester.get("fixtureOutput",1.)))
 	dt=real_dt
-	if tick_basic(city,base,city.get("basicAssigned",{}),basic_dt if basic_dt>=0 else dt,state,stores):changed=true
+	if tick_basic(city,base,city.get("basicAssigned",{}),basic_dt if basic_dt>=0 else dt,state,stores,attendance if basic_dt==real_dt else {}):changed=true
 	if int(world.get("revision",0))!=seen_revision:synchronize(base,world,economy.buildings);changed=true
 	var hall: Variant=null
 	for b in economy.buildings:
@@ -395,7 +397,7 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 			else:cargo.status="Store full"
 	return changed
 
-func tick_basic(city: Dictionary,base: LocalNavigation,assigned: Dictionary,dt: float,state: Dictionary,stores: Variant=null) -> bool:
+func tick_basic(city: Dictionary,base: LocalNavigation,assigned: Dictionary,dt: float,state: Dictionary,stores: Variant=null,attendance:Dictionary={}) -> bool:
 	var economy: Dictionary=city.economy
 	var world: Dictionary=city.world
 	var stock: Dictionary=economy.realms[city.team].resources
@@ -409,7 +411,8 @@ func tick_basic(city: Dictionary,base: LocalNavigation,assigned: Dictionary,dt: 
 	for key in ["berries","wood","stone"]:
 		var count: float=assigned.get(key,0)
 		var rate:=Shifts.RECIPE_RATE if roster.has("workPhases") else 1.
-		var work_seconds:=Shifts.available(roster,"gather_"+str(key),float(state.get("time",0)),dt)
+		var shift:="gather_"+str(key)
+		var work_seconds:=float(attendance[shift]) if attendance.has(shift) else Shifts.available(roster,shift,float(state.get("time",0)),dt)
 		if count<=0 or work_seconds<=0:continue
 		var used: float=Econ.food_storage_total(stock) if key=="berries" else float(stock.get(key,0))
 		var free:=maxf(0,Econ.storage_limit_for_counts(stores,key)-used)

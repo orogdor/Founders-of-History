@@ -56,11 +56,12 @@ static func sample(seed:int,cell:Vector2i,clock:float,biome:String,heat:float,mo
 		cover=snow*clampf((.25+.46*moisture)*(1.-smoothstep(.13,.31,temperature))+recent*.35,0.,1.)
 		if biome in ["snow","snow_mountain"]:cover=maxf(cover,.78)
 	var autumn:=0. if tropical or biome in DRY else smoothstep(1.55,2.30,phase)*(1.-smoothstep(3.,4.,phase))
-	var growth:=summer*(.025 if tropical else .065)+amount*(.03-.07*snow)
+	var seasonal:=summer*(.025 if tropical else .065)
+	var growth:=seasonal+amount*(.03-.07*snow)
 	var thirst:=smoothstep(.52,.85,temperature)-.55*(1.-smoothstep(.24,.47,temperature))-.3*amount
 	return {"clock":clock,"season":floori(phase),"zone":zone,"temperature":temperature,
 		"cloud":cloud,"amount":amount,"snow":snow,"cover":cover,"autumn":autumn,
-		"harvest":clampf(1.+growth,.92,1.08),"water":snappedf(.45+.02*thirst,.01)}
+		"seasonal":seasonal,"harvest":clampf(1.+growth,.92,1.08),"water":snappedf(.45+.02*thirst,.01)}
 
 static func condition(weather:Dictionary)->String:
 	if weather.amount>.02:

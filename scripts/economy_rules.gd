@@ -1,5 +1,6 @@
 class_name EconomyRules
 extends RefCounted
+const Compute=preload("res://scripts/economy_compute.gd")
 const DATA := preload("res://data/economy.json")
 const Walls=preload("res://scripts/wall_draw.gd")
 const Availability = preload("res://scripts/era_availability.gd")
@@ -211,16 +212,35 @@ static func household_occupancy(buildings:Array,pop:float)->Array:
 static func worker_efficiency(assigned: float, need: float) -> float:
 	return clampf(assigned/need,0,1) if need>0 else 1.0
 
-static func consume_households(city: Dictionary, realm: Dictionary, buildings: Array, near_water: bool) -> bool:
+# First row holds city totals, subsequent rows are the occupied homes in
+# consumption order. Fractional populations and custom rates retain precision.
+static func demand(households:Array, pop:float, ration:float, tax:float)->PackedInt32Array:
+	var food:=roundi(MEAL*100)
+	var water:=roundi(ration*100)
+	var levy:=roundi(tax*1000)
+	if pop<0 or pop>1000000 or pop!=int(pop) or absf(water*.01-ration)>1e-10 or absf(levy*.001-tax)>1e-10 or absi(water)>1000:
+		return PackedInt32Array()
+	var data:=PackedInt32Array([food,water,levy,int(pop)])
+	for home:Dictionary in households:
+		if home.occupants!=int(home.occupants):return PackedInt32Array()
+		data.append(int(home.occupants))
+	var result:=Compute.run(Compute.HOUSEHOLDS,data,households.size()+1)
+	if not result.is_empty():return result
+	result.resize((households.size()+1)*4)
+	for i in households.size()+1:
+		for j in 3:result[4*i+j]=data[3+i]*data[j]
+	return result
+
+static func consume_households(city: Dictionary, realm: Dictionary, buildings: Array, near_water: bool, households:Array=[], needs:=PackedInt32Array()) -> bool:
 	var well := false
 	for b in buildings:
 		if b.type == "well" and b.get("ready",false) and float(b.get("hp",0))>0 and not b.get("virtual",false) and not b.get("disabled",false): well = true
 	var pop: float = realm.pop
 	var ration:=float(realm.get("waterPerPerson",.45))
-	var water_need:=pop*ration
+	var water_need:=pop*ration if needs.is_empty() else needs[1]/100.
 	city.waterFetchV267 = false
 	city.waterFetchFarV280 = false
-	var households:=household_occupancy(buildings,pop)
+	if households.is_empty():households=household_occupancy(buildings,pop)
 	var held_water:=0.
 	for home:Dictionary in households:
 		held_water+=minf(float(home.building.get("waterHeld",0)),float(home.occupants)*ration)
@@ -234,15 +254,18 @@ static func consume_households(city: Dictionary, realm: Dictionary, buildings: A
 	else:city.erase("waterFetchSource")
 	var market:=buildings.any(func(b):return b.type in ["market","trading_post","merchant_house"] and Access.open(b))
 	var food_ok:=true;var water_ok:=true
+	var row:=0
 	for household:Dictionary in households:
+		row+=4
 		var occupants:float=household.occupants;var home:Dictionary=household.building
-		var meal := occupants*MEAL
+		var meal := occupants*MEAL if needs.is_empty() else needs[row]/100.
+		var water := occupants*ration if needs.is_empty() else needs[row+1]/100.
 		var pantry:Dictionary=city.get("familyAccounts",{}).get(str(home.get("ownerFamily","")),{}).get("goods",{})
 		if not pantry.is_empty():
 			meal-=Access.meal(pantry,meal,realm,true)
 			meal-=take_food(pantry,meal)
 		if not consume_household_item(realm.resources,"bread",meal,home,realm,market):food_ok=false
-		if not consume_household_item(realm.resources,"water",occupants*ration,home):water_ok=false
+		if not consume_household_item(realm.resources,"water",water,home):water_ok=false
 	realm.foodShortage=not food_ok;realm.waterShortage=not water_ok
 	return food_ok and water_ok
 
@@ -279,16 +302,20 @@ static func demographics_turn(city: Dictionary, economy: Dictionary, buildings: 
 	var team: int = city.team
 	var realm: Dictionary = economy.realms[team]
 	var cap := housing_capacity(buildings)
-	var food_need: float = floor(float(realm.pop)*MEAL*100+0.5)/100.0
+	var households:=household_occupancy(buildings,realm.pop)
+	var tax:=Taxes.rate(city,"household")
+	var needs:=demand(households,realm.pop,water_per_person,tax)
+	var food_need: float = floor(float(realm.pop)*MEAL*100+0.5)/100.0 if needs.is_empty() else needs[0]/100.
 	realm.waterPerPerson=water_per_person
-	var water_need:float=float(realm.pop)*water_per_person
+	var water_need:float=float(realm.pop)*water_per_person if needs.is_empty() else needs[1]/100.
 	# Keep the old revenue at the default household rate, with an explicit tax base.
-	Taxes.credit(city,"household",float(realm.pop)*Taxes.rate(city,"household")/Taxes.DEFAULTS.household)
+	var assessment:=float(realm.pop)*tax if needs.is_empty() else needs[2]/1000.
+	Taxes.credit(city,"household",assessment/Taxes.DEFAULTS.household)
 	realm.housingCapacity = cap
 	realm.householdNeed = food_need
 	realm.foodNeed = food_need
 	realm.waterNeed = water_need
-	var supplied := consume_households(city,realm,buildings,near_water)
+	var supplied := consume_households(city,realm,buildings,near_water,households,needs)
 	realm.housingShortage=float(realm.pop)>cap
 	realm.needsShortage=not supplied
 	if not realm.has("growthProgress"): realm.growthProgress = 0.0

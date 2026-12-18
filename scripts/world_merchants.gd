@@ -1,5 +1,6 @@
 class_name WorldMerchants
 extends RefCounted
+const Compute=preload("res://scripts/economy_compute.gd")
 const Ports=preload("res://scripts/port_operations.gd")
 const Taxes=preload("res://scripts/trade_policy.gd")
 const FreeTrade=preload("res://scripts/free_traders.gd")
@@ -193,6 +194,19 @@ static func storage_used(stock: Dictionary,key: String) -> float:
 	var total:=0.0
 	for food in Economy.DATA.data.food_keys:total+=float(stock.get(food,0))
 	return total
+# Price the directed links together. Terrain, diplomacy and real path lengths
+# still decide which of these links can be used by the caravan.
+static func stop_matrix(stops:Array)->PackedInt32Array:
+	var count:=stops.size()
+	if count<2 or count*count>Compute.LIMIT or not Compute.available():return PackedInt32Array()
+	var data:=PackedInt32Array()
+	for stop:Dictionary in stops:
+		var port:Dictionary=stop.get("exit",{})
+		var fee:=roundi(stop.tariff*10000.)
+		if absf(fee/10000.-stop.tariff)>1e-10:return PackedInt32Array()
+		data.append_array(PackedInt32Array([stop.c,stop.r,port.get("c",0),port.get("r",0),int(stop.port),stop.restSeconds,fee]))
+	return Compute.run(Compute.ROUTES,data,count*count,count)
+
 static func merchant_route(state: Dictionary,from: Dictionary,to: Dictionary,team: int,find_path: Callable,cells: Array=[],distances: PackedInt32Array=PackedInt32Array(),category:="visitor") -> Variant:
 	var stops: Array=[]
 	for endpoint:Dictionary in [from,to]:
@@ -214,15 +228,21 @@ static func merchant_route(state: Dictionary,from: Dictionary,to: Dictionary,tea
 	for stop in stops:
 		if stop.id==first:start=stop;break
 	if start.is_empty():return null
+	var links:=stop_matrix(stops)
+	var row_by_id:={}
+	if not links.is_empty():
+		for i in stops.size():row_by_id[stops[i].id]=i*stops.size()
 	var best: Dictionary={};best[first]=0.0;var previous: Dictionary={};var queue: Array=[start]
 	while not queue.is_empty():
 		queue.sort_custom(func(a,b):return float(best[a.id])<float(best[b.id]))
 		var current: Dictionary=queue.pop_front()
 		if current.id==target:break
-		for next in stops:
+		for col in stops.size():
+			var next:Dictionary=stops[col]
 			if next.id==current.id:continue
+			var edge_index:=-1 if links.is_empty() else 4*(int(row_by_id[current.id])+col)
 			var path: Variant=null;var mode: String="road"
-			if distance(current,next)<=ROAD_RANGE:
+			if (distance(current,next) if edge_index<0 else links[edge_index])<=ROAD_RANGE:
 				path=find_path.call(current,next,team)
 				if path!=null and path.size()>ROAD_RANGE:path=null
 			var road_time:=0.
@@ -231,7 +251,7 @@ static func merchant_route(state: Dictionary,from: Dictionary,to: Dictionary,tea
 				for step:Dictionary in path:
 					road_time+=Movement.duration(Vector2i(int(cursor.c),int(cursor.r)),Vector2i(int(step.c),int(step.r)),3.,Roads.road_boost(state,cursor,step,float(state.time)))
 					cursor=step
-			if current.port and next.port and distance(current.exit,next.exit)<=SEA_RANGE and not cells.is_empty():
+			if current.port and next.port and (distance(current.exit,next.exit) if edge_index<0 else links[edge_index+1])<=SEA_RANGE and not cells.is_empty():
 				var sea: Variant=Naval.sea_path(cells,distances,state.research[team].known,Vector2i(int(current.exit.c),int(current.exit.r)),Vector2i(int(next.exit.c),int(next.exit.r)))
 				if sea!=null and sea.size()+2<=SEA_RANGE and (path==null or (sea.size()+2)*1.5+floori(float(sea.size()+1)/SEA_SHIFT)*CAMP_TIME<road_time+floori(float(maxi(0,path.size()-1))/ROAD_SHIFT)*CAMP_TIME):
 					path=[current.exit];path.append_array(sea);path.append({"c":next.c,"r":next.r});mode="sea"
@@ -239,7 +259,8 @@ static func merchant_route(state: Dictionary,from: Dictionary,to: Dictionary,tea
 			var travel:float=path.size()*1.5 if mode=="sea" else road_time
 			var shift:=SEA_SHIFT if mode=="sea" else ROAD_SHIFT
 			var camps:=floori(float(maxi(0,path.size()-1))/shift)
-			var cost:=float(best[current.id])+travel+camps*CAMP_TIME+(float(next.restSeconds)+float(next.tariff)*35. if next.cityId!=to.id and not path.is_empty() else 0.0)
+			var stop_cost:=float(next.restSeconds)+float(next.tariff)*35. if edge_index<0 else links[edge_index+2]/10000.
+			var cost:=float(best[current.id])+travel+camps*CAMP_TIME+(stop_cost if next.cityId!=to.id and not path.is_empty() else 0.0)
 			if cost>=float(best.get(next.id,INF)):continue
 			best[next.id]=cost;previous[next.id]={"from":current,"leg":{"stop":next,"mode":mode,"path":path,"travelSeconds":travel}}
 			var queued:=false

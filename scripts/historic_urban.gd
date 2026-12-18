@@ -1,4 +1,5 @@
 extends RefCounted
+const Compute=preload("res://scripts/economy_compute.gd")
 const Terrain=preload("res://scripts/terrain_defense_plan.gd")
 const Projects=preload("res://scripts/neighbourhood_projects.gd")
 const Streets=preload("res://scripts/town_streets.gd")
@@ -85,8 +86,29 @@ static func courtyard_score(p:Vector2,homes:Array)->float:
   if d>=10.5 and d<=20:
    companions+=1
    if d>=12 and d<=17:ideal+=1
+ return courtyard_bonus(companions,ideal)
+
+static func courtyard_bonus(companions:int,ideal:int)->float:
  if companions==0:return 0
  return -minf(1.6,(0.8 if ideal>0 else 0.45)+mini(2,companions-1)*0.35)
+
+# Candidate coordinates here are relative to the parent hall, including districts.
+static func rank_courtyards(candidates:Array,homes:Array)->void:
+ if homes.is_empty():return
+ var counts:=PackedInt32Array()
+ if Compute.available() and candidates.size()*homes.size()>=256:
+  var pairs:=PackedInt32Array()
+  for p:Dictionary in candidates:
+   pairs.append(roundi(p.globalX*1000.))
+   pairs.append(roundi(p.globalZ*1000.))
+  for h:Dictionary in homes:
+   pairs.append(roundi(h.x*1000.))
+   pairs.append(roundi(h.z*1000.))
+  counts=Compute.run(Compute.COURTYARDS,pairs,candidates.size(),homes.size())
+ for i in candidates.size():
+  var p:Dictionary=candidates[i]
+  var bonus:=courtyard_score(Vector2(p.globalX,p.globalZ),homes) if counts.is_empty() or counts[4*i+2]!=0 else courtyard_bonus(counts[4*i],counts[4*i+1])
+  p.priority+=bonus*3.
 
 # Historical town plots: actual roads, seeded bends and compact Stone Age
 # neighborhoods. The late suburb/cliff ranking is added separately.
@@ -143,7 +165,7 @@ static func plots(tile:Dictionary,parent:Dictionary,type:String,seed:int,stone:b
      var priority:=penalty+base+absf(float(street.artery)-12)*0.08+(noise-0.5)*3
      if type=="house":
       priority+=hash_(key,row,seed)*0.9
-      priority+=frontage_score(Vector2(px,pz),street_index)+courtyard_score(global,homes)*3.
+      priority+=frontage_score(Vector2(px,pz),street_index)
       if not homes.is_empty():
        var neighbor:=INF
        for home:Dictionary in homes:neighbor=minf(neighbor,global.distance_to(Vector2(home.x,home.z)))
@@ -163,6 +185,7 @@ static func plots(tile:Dictionary,parent:Dictionary,type:String,seed:int,stone:b
      result.append({"x":px,"z":pz,"priority":priority,"globalX":global.x,"globalZ":global.y})
    x+=grid;col+=1
   z+=grid;row+=1
+ if type=="house":rank_courtyards(result,homes)
  if infill:
   var offset:=Vector2(dc*225,dr*195)
   var building_centers:Array[Vector2]=[]

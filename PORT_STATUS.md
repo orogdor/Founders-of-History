@@ -601,3 +601,15 @@ Disainidokumenti ei muudetud. Orkide kaubanduse ja looduse hoidmise kaudu suhete
 - Vulkani graafikarežiimis saab valikust `Resident movement` valida `Automatic`, `Vulkan` või `CPU`. Vaikimisi on valitud `Vulkan`. Varem salvestatud valik säilib. Automaatrežiim kasutab alla kaheksa liikuja puhul protsessorit. Suuremate rühmade korral võrdleb see eri suurustega rühmade kaupa arvutusaega koos andmeedastusega. Esimene Vulkani tulemus ja mõõtmiste tulemused peavad protsessori omaga täpselt kattuma. Vea korral jätkab protsessor. Valik salvestub seadetes, arvutusvahendid ei kuulu salvestusse.
 - `Performance overlay` näitab praeguse simulatsiooni jooksul Vulkanile ja protsessorile antud teekonnasammude koguarve. Loendurid algavad mängu laadimisel uuesti.
 - Kontrollid on failides `tests/resident_movement.gd`, `tests/settlement_residents.gd` ja `tests/movement_layer.gd`. Vulkani kontrolliks käivita `godot --rendering-method mobile --rendering-driver vulkan --script res://tests/resident_movement.gd`. Kahe arvutusviisi võrdlus seitsme linnaga salvestusel andis sama oleku. Pilvekeskkonna tarkvaraline Vulkan ei mõõda füüsilise videokaardi jõudlust.
+
+## Majanduse paralleelarvutused
+
+Vulkani režiimis on menüüs „Economy calculations“ vaikimisi Vulkan. Valik on elanike liikumise seadest sõltumatu. „Performance overlay“ loendab lõpetatud majandusarvutuste gruppe. Seadistus salvestub kohalikku häälestusse. Salvestatud maailmas ei ole videokaardi andmepuhvreid.
+
+- Ühe mängusammu linnade ja linnaosade töövahetused ning saagikuse tegurid lähevad ühte arvutusse. Ühe linna töötajate ajakava kasutatakse kõigis tema linnaosades, ilm jääb iga ruudu jaoks kohalikuks. Saagikust arvutatakse miljondiku täpsusega.
+- Majapidamiste toidu- ja veenormid ning elanike maksustatav summa arvutatakse koos linna koguvajadusega. Murdarvulise elanike arvu või tavapärasest täpsema maksumäära korral kasutatakse senist arvutust.
+- Metsa taastumisel leitakse täiskasvanud naaberpuud. Elamukruntide võrdluses hinnatakse naaberhoovide kaugusi. Piiripealsed kaugused kontrollitakse algse geomeetriaga. Kaubateedel arvutatakse peatuste vahelised maa- ja merekaugused ning vahepeatuste puhke- ja tariifikulu.
+- CPU otsustab jätkuvalt, milline tee on läbitav, milline krunt ehituskõlblik ja millal kaup tegelikult liigub. Kauba üleandmine, laojärjekord, metsauuenduse lõppvalik, loomade sigimine ja ressursitaimerid jäävad CPU-le.
+- Iga arvutuse esimesest grupist võrreldakse kuni 64 rida CPU tulemustega. Vea, sobimatu seadme või liiga suure grupi korral jätkatakse protsessoril.
+
+Kontrollimine toimub käsuga `godot --rendering-method mobile --rendering-driver vulkan --script res://tests/economy_compute.gd`. Koormuskatseks kasuta sama käsuga faili `tests/economy_scale.gd`. See võrdleb seitsme mõõtmise mediaane 50 linna ja 10 000 vahetuse ning 1000 krundi ja 350 naabermaja näitel. Mõõdetakse ainult neid arvutusi.

@@ -226,6 +226,8 @@ func _ready() -> void:
 	add_graphics_option("ambient","Ambient light brightness",[["Darker","low"],["Normal","normal"],["Brighter","bright"]])
 	if RendererSettings.active() == RendererSettings.VULKAN:
 		add_graphics_option("resident_routes",tr("Resident movement"),[[tr("Automatic"),"auto"],["Vulkan","vulkan"],["CPU","cpu"]])
+		add_graphics_option("economy_compute",tr("Economy calculations"),[["Vulkan",true],["CPU",false]])
+		graphics_controls.economy_compute.tooltip_text = tr("Calculate work shifts, harvest rates, household needs, forest regrowth, housing sites and trade links in batches.")
 		graphics_controls.resident_routes.tooltip_text = tr("Automatic compares CPU and Vulkan travel times for each group size. Failed verification always falls back to CPU.")
 	add_graphics_option("performance","Performance overlay",[["Off",false],["On",true]])
 	if host.TerrainSurface.available():
@@ -436,6 +438,7 @@ func _process(_delta: float) -> void:
 			performance_label.text+="\n"+tr("frame %.1f ms · game logic %.1f ms (slowest %.0f ms) · town people %.1f ms · rendering processor %.1f ms · graphics card %.1f ms") % [performance_time*1000.0/maxi(1,performance_frames),float(host.perf_game_usec)/1000.0,float(host.perf_game_worst_usec)/1000.0,float(host.perf_visual_usec)/1000.0,RenderingServer.viewport_get_measured_render_time_cpu(viewport_rid)+RenderingServer.get_frame_setup_time_cpu(),RenderingServer.viewport_get_measured_render_time_gpu(viewport_rid)]
 			var movement = host.resident_simulation.movement
 			performance_label.text += "\n" + tr("Resident routes · Vulkan %d · CPU %d") % [movement.gpu_walks, movement.cpu_walks]
+			performance_label.text += tr(" · Economy Vulkan batches %d") % host.economy_compute.dispatches
 			performance_worst=0.0
 			host.perf_game_worst_usec=0.0
 			performance_time=0.0;performance_frames=0
@@ -623,7 +626,7 @@ func add_graphics_option(key: String,label_text: String,choices: Array) -> void:
 
 func load_graphics_settings() -> void:
 	var config:=ConfigFile.new();config.load(SETTINGS_PATH)
-	var defaults={"display":"windowed","resolution":100,"antialias":0,"fps":60,"shadows":1,"names":true,"daylight":"dynamic","ambient":"normal","performance":false,"resident_routes":ResidentMovement.DEFAULT_PREFERENCE,"volume":100,"terrain3d":false}
+	var defaults={"display":"windowed","resolution":100,"antialias":0,"fps":60,"shadows":1,"names":true,"daylight":"dynamic","ambient":"normal","performance":false,"resident_routes":ResidentMovement.DEFAULT_PREFERENCE,"economy_compute":true,"volume":100,"terrain3d":false}
 	for key in defaults:
 		if not graphics_controls.has(key):
 			continue
@@ -650,6 +653,7 @@ func apply_graphics_settings(save: bool) -> void:
 	elif selected.display=="borderless":mode=DisplayServer.WINDOW_MODE_FULLSCREEN
 	if DisplayServer.window_get_mode()!=mode:DisplayServer.window_set_mode(mode)
 	host.graphics_daylight=str(selected.daylight);host.graphics_ambient=str(selected.ambient);host.update_daylight()
+	host.economy_compute.enabled = selected.get("economy_compute", false)
 	host.resident_simulation.movement.preference = selected.get("resident_routes", "cpu")
 	if performance_label!=null:performance_label.visible=bool(selected.performance)
 	if host.terrain3d_controller != null:

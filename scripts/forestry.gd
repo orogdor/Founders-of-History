@@ -1,6 +1,7 @@
 class_name Forestry
 extends RefCounted
 const Nav=preload("res://scripts/local_navigation.gd")
+const Compute=preload("res://scripts/economy_compute.gd")
 const GROW_TIME:=480.0
 
 static func distance(a: Dictionary,b: Dictionary) -> float:
@@ -116,16 +117,34 @@ static func natural_regrowth(state: Dictionary,world: Dictionary,dt: float,build
 	var trees: Array=[]
 	for resource in world.resources:
 		if resource.kind=="tree":trees.append(resource)
+	var stumps:=[]
+	var mature:=[]
+	for tree in trees:
+		if tree.get("removed",false):
+			if not tree.get("cleared",false) and not occupied(tree,buildings):stumps.append(tree)
+		elif float(tree.get("matureAt",0))<=float(state.time):
+			mature.append(tree)
+	if mature.is_empty() or stumps.is_empty():return 0
+	var counts:=PackedInt32Array()
+	if Compute.available() and stumps.size()*mature.size()>=256:
+		var positions:=PackedInt32Array()
+		for group in [stumps,mature]:
+			for tree:Dictionary in group:
+				positions.append(roundi(tree.x*1000.))
+				positions.append(roundi(tree.z*1000.))
+		counts=Compute.run(Compute.TREES,positions,stumps.size(),mature.size())
 	var sprouted:=0
-	for resource in trees:
-		if not resource.get("removed",false) or resource.get("cleared",false) or sprouted>=3:continue
-		if occupied(resource,buildings):continue
+	for i in stumps.size():
+		if sprouted>=3:break
+		var resource:Dictionary=stumps[i]
 		var near:=0
-		for other in trees:
-			if other.get("removed",false) or is_same(other,resource) or float(other.get("matureAt",0))>float(state.time):continue
-			if absf(other.x-resource.x)<9 and absf(other.z-resource.z)<9:
-				near+=1
-				if near>=4:break
+		if not counts.is_empty() and counts[4*i+2]==0:
+			near=counts[4*i]
+		else:
+			for other in mature:
+				if absf(other.x-resource.x)<9 and absf(other.z-resource.z)<9:
+					near+=1
+					if near>=4:break
 		if near==0:continue
 		var n:=sin((float(resource.id)+1)*12.9898+floor(float(state.time)/30)*78.233)*43758.5453
 		if n-floor(n)>0.03*near:continue
