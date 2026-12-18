@@ -19,7 +19,7 @@ static func review(city:Dictionary,flow:float,gold:float)->void:
 	var scarce:=gold<40. and flow>35.
 	if not city.has("pantryReserve"):city.pantryReserve=3
 	if not city.has("treasuryReserve"):city.treasuryReserve=10
-	var attract:=not scarce and (flow<4. or int(city.id)%2==0)
+	var attract:bool=not scarce and (flow<4. or int(city.id)%2==0 or city.get("rulerOutlook")=="Merchant")
 	set_rate(city,"visitor",.125 if scarce else .025 if attract else .075)
 	set_rate(city,"independent",.10 if scarce else 0. if attract else .05)
 	set_rate(city,"resident",.025 if attract else .05)

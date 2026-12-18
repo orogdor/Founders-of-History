@@ -1,4 +1,5 @@
 extends RefCounted
+const Households=preload("res://scripts/household_life.gd")
 
 const Security=preload("res://scripts/wall_security.gd")
 const Budget=preload("res://scripts/house_family_budget.gd")
@@ -384,6 +385,8 @@ static func tick(state:Dictionary,city:Dictionary,wall_cache:Dictionary={},featu
 	var workers_at:Dictionary={}
 	if not city.has("familyAccounts"):city.familyAccounts={}
 	var stock:Dictionary=city.economy.realms[city.team].resources
+	Households.succession(city,life.people,state.get("shipments",[]))
+	var work_sites:=Households.workplaces(city)
 	for person:Dictionary in life.people:
 		if Residents.Families.child(person,now):continue
 		var family:=str(int(person.get("familyId",person.id)))
@@ -398,11 +401,7 @@ static func tick(state:Dictionary,city:Dictionary,wall_cache:Dictionary={},featu
 			families_at[home][family]=true
 		var job:=Residents.job_for(person,life)
 		if job.size()>=2:workers_at[Vector2i(job[0],job[1])]=family
-		if first or job.size()<2:continue
-		var pay:=minf(.55,maxf(0.,float(stock.get("gold",0))-15.))
-		stock.gold=float(stock.get("gold",0))-pay
-		city.familyAccounts[family].gold+=pay
-		Budget.repayment(city.familyAccounts[family],pay,stock)
+		Households.work(person,city,job,work_sites,first)
 	var families:=adults.keys()
 	var age:=int(state.ages[city.team])
 	var candidates:Array=[]
@@ -434,7 +433,7 @@ static func tick(state:Dictionary,city:Dictionary,wall_cache:Dictionary={},featu
 				if not families_at[pos].has(owner):owner=residents_at[pos]
 				b.ownerFamily=owner
 			if not adults.has(owner):
-				# An empty private dwelling still has a title; inheritance is not modelled here.
+				# Only documented heirs may take over an empty private dwelling.
 				if b.type=="house" and b.get("tenure","")=="private" and not owner.is_empty():continue
 				var preferred:Dictionary=residents_at if b.type=="house" else workers_at
 				owner=str(preferred.get(pos,families[posmod(hash(pos),families.size())]))

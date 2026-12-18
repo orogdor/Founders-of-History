@@ -164,7 +164,8 @@ static func interest(city: Dictionary, kind: String) -> float:
 	var rate := float(city.get("goodsTax",{}).get(good,.1))
 	var supply := float(realm.resources.get(good,0))+available(city,good)
 	var revenue := demand * (1.-rate) / (1.+supply/80.)
-	var expenses := Budget.price(definition.get("input",{})) / maxf(1.,float(definition.get("rate",1)))
+	revenue*=unit_price(city,good)
+	var expenses := basket(city,definition.get("input",{})) / maxf(1.,float(definition.get("rate",1)))
 	var margin := revenue - .12*expenses
 	var happiness := float(city.get("wellbeing",{}).get("happiness",50))
 	var reputation := clampf(float(city.get("barterVolume",0))/100.+float(city.get("occupiedLots",0))*.08,0.,1.)
@@ -257,7 +258,7 @@ static func buy_meals(city:Dictionary,buildings:Array,target:float,wages:=0.)->f
 			if good not in Economy.Access.CEREALS and good not in Economy.Access.DATA.data.food_varieties:continue
 			if float(goods[good])<=0.:continue
 			var factor:=float(Economy.DATA.data.food_nutrition[good])
-			var price:=Budget.price({good:1.})
+			var price:=unit_price(city,good)
 			var qty:=minf(minf(available,missing)/factor,minf(free,minf(float(goods[good]),budget/price)))
 			if qty<=.00001:continue
 			budget-=qty*price
@@ -275,11 +276,11 @@ static func buy_for_planner(city:Dictionary,good:String,wanted:float)->float:
 	var gold:=float(city.economy.realms[city.team].resources.get("gold",0))
 	var budget:=minf(preload("res://scripts/trade_policy.gd").funds(city),gold-15.)
 	if budget<=0:return 0.
-	return buy(city,good,minf(wanted,budget/Budget.price({good:1.})))
+	return buy(city,good,minf(wanted,budget/unit_price(city,good)))
 
 static func buy(city: Dictionary, good: String, wanted: float) -> float:
 	var stock: Dictionary = city.economy.realms[city.team].resources
-	var price := Budget.price({good:1.})
+	var price := unit_price(city,good)
 	var remaining := minf(wanted, float(stock.get("gold",0))/price)
 	var bought := 0.
 	for wallet: Dictionary in city.get("familyAccounts",{}).values():
@@ -364,7 +365,7 @@ static func supply(city: Dictionary, building: Dictionary, inputs: Dictionary, c
 	for good: String in inputs:
 		own[good]=minf(float(inputs[good]),float(held.get(good,0)))
 		if inputs[good]>own[good]:purchase[good]=inputs[good]-own[good]
-	var fee:=Budget.price(purchase)
+	var fee:=basket(city,purchase)
 	if not Economy.can_afford(town,purchase):return false
 	if commit:settle_credit(town,wallet)
 	var gold:=float(wallet.get("gold",0))
@@ -396,3 +397,49 @@ static func settle_credit(town:Dictionary,wallet:Dictionary)->float:
 	if float(wallet.debt)<=.0001:wallet.erase("debt")
 	town.gold=float(town.get("gold",0))+paid
 	return paid
+
+# Quotes are fixed for a market minute so the offer and its purchase agree.
+static func unit_price(city:Dictionary,good:String)->float:
+	return float(city.get("localQuotes",{}).get(good,Budget.price({good:1.})))
+
+static func basket(city:Dictionary,goods:Dictionary)->float:
+	var total:=0.
+	for key:String in goods:total+=unit_price(city,key)*float(goods[key])
+	return total
+
+static func review_prices(city:Dictionary,sites:Array)->void:
+	var realm:Dictionary=city.economy.realms[city.team]
+	var stock:Dictionary=realm.resources
+	var held:Dictionary=stock.duplicate()
+	var demand:={"wood":20.,"stone":15.,"bread":maxf(5.,float(realm.pop)*.9)}
+	for wallet:Dictionary in city.get("familyAccounts",{}).values():
+		for good:String in wallet.get("goods",{}):
+			held[good]=float(held.get(good,0))+float(wallet.goods[good])
+	for b:Dictionary in sites:
+		if not b.get("ready",false) or b.get("disabled",false) or float(b.get("hp",0))<=0:continue
+		var recipe:Dictionary=Economy.DATA.data.buildings.get(b.type,{}).get("input",{})
+		for key:String in recipe:demand[key]=float(demand.get(key,0))+float(recipe[key])*3.
+	var quotes:={}
+	for key:String in held:
+		if key=="gold":continue
+		var wanted:=maxf(float(demand.get(key,0)),float(city.get("importRequests",{}).get(key,0)))
+		if key in Economy.DATA.data.food_keys:wanted=maxf(wanted,float(realm.pop)*.6)
+		quotes[key]=preload("res://scripts/market_prices.gd").quote(key,held[key],wanted)
+	city.localQuotes=quotes
+	city.pausedShops=0
+	for b:Dictionary in sites:
+		if not b.has("tenure") or not b.get("ready",false) or b.get("disabled",false) or float(b.get("hp",0))<=0:continue
+		var definition:Dictionary=Economy.DATA.data.buildings.get(b.type,{})
+		if definition.get("input",{}).is_empty() or not definition.has("out"):continue
+		var key:=str(definition.out)
+		var tax:=clampf(float(city.get("goodsTax",{}).get(key,.1)),0.,1.)
+		var revenue:=unit_price(city,key)*float(definition.rate)*(1.-tax)
+		var margin:=revenue-basket(city,definition.input)-.1*float(definition.get("workers",1))
+		b.expectedMargin=margin
+		# Essential production and explicit player staffing orders take precedence.
+		var spare:bool=float(held.get(key,0))>maxf(4.,float(demand.get(key,0)))
+		if margin<0. and spare and not b.has("workerLimit") and key not in Economy.DATA.data.food_keys:
+			b.lossReviews=mini(3,int(b.get("lossReviews",0))+1)
+		else:b.lossReviews=0
+		b.shopClosed=b.lossReviews>=3
+		if b.shopClosed:city.pausedShops+=1

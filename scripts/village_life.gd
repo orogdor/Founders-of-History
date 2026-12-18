@@ -93,14 +93,20 @@ func refresh_people() -> void:
 		var person: Dictionary=people[index]
 		var young:=Residents.Families.child(person,now)
 		var job:="" if young else str(person.get("jobKind",""))
+		var means:="" if young else str(person.get("means",""))
 		if i<actors.size() and actors[i].resident==int(person.id) and actors[i].young==young:
 			actors[i].index=index
 			var figure: Node3D=actors[i].figure
-			if int(figure.get_meta("human_era",-1))!=era or str(figure.get_meta("human_job",""))!=job:Humans.dress(figure,era,job)
+			if int(figure.get_meta("human_era",-1))!=era or str(figure.get_meta("human_job",""))!=job or figure.get_meta("means","")!=means:
+				figure.set_meta("means",means)
+				Humans.dress(figure,era,job)
 			continue
 		var key:="%s:%d"%[site_id,int(person.id)]
 		var root:=Node3D.new()
 		var figure:=Humans.resident(Humans.pick_body(key,"",young),era,job,Humans.stable_hash(key),site)
+		if means in ["Poor","Prosperous","Landed elite"]:
+			figure.set_meta("means",means)
+			Humans.dress(figure,era,job)
 		figure.scale=Vector3.ONE*1.66*Humans.size_factor(figure)
 		root.add_child(figure);add_child(root)
 		var p:=Vector2(person.x,person.z)-tile_offset

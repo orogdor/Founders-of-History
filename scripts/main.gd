@@ -1219,6 +1219,11 @@ func refresh_army_options() -> void:
 			if int(unit.team)==0 and int(unit.get("armyId",0))==int(army.get("id",0)) and float(unit.get("hp",0))>0 and not ArmyExperience.is_garrisoned(unit):count+=1
 		army_select.add_item("Army %d · %d units" % [int(army.get("id",0))+1,count])
 		army_select.set_item_metadata(army_select.item_count-1,i)
+		var food:=0.
+		for u:Dictionary in ArmyManagement.units(game,army):food+=float(u.get("rations",0))
+		var tip:=tr("Provisions · %.1f meals   Hungry units · %d")%[food,army.get("hungry",0)]
+		if army.has("commander"):tip+="\n"+tr("Commander · %s")%army.commander
+		army_select.set_item_tooltip(army_select.item_count-1,tip)
 		if i==selected_index:army_select.select(army_select.item_count-1)
 
 func selected_army() -> Variant:
@@ -1688,9 +1693,9 @@ func update_merchant_markers() -> void:
 	merchant_root.visible=not detail_mode
 	if detail_mode:return
 	var active: Dictionary={}
-	for cargo in game.get("shipments",[]):
+	for cargo in game.get("shipments",[])+game.get("supplyWagons",[])+game.get("migrants",[]):
 		if int(cargo.team)!=0 and not Campaign.visible_now(game,0,cargo):continue
-		var key:=str(int(cargo.id));active[key]=true
+		var key:=("supply:" if cargo.has("army") else "migrant:" if cargo.has("person") else "")+str(int(cargo.id));active[key]=true
 		if not merchant_markers.has(key):
 			var icon:=Node3D.new();icon.set_meta("mode","");icon.set_meta("team",-1);merchant_root.add_child(icon);merchant_markers[key]=icon
 		var icon: Node3D=merchant_markers[key]
@@ -1698,7 +1703,8 @@ func update_merchant_markers() -> void:
 		var age:=DetailView.Period.campaign_age(game,int(cargo.team))
 		if str(icon.get_meta("mode",""))!=mode or int(icon.get_meta("team",-1))!=int(cargo.team) or int(icon.get_meta("age",-1))!=age:
 			for child in icon.get_children():icon.remove_child(child);child.queue_free()
-			if mode=="sea":WorldMarkerModels.add_ship(icon,"transport",int(cargo.team),age)
+			if cargo.has("person"):WorldMarkerModels.add_people(icon,"caravan",int(cargo.team))
+			elif mode=="sea":WorldMarkerModels.add_ship(icon,"transport",int(cargo.team),age)
 			elif mode in ["rail","air"]:WorldMarkerModels.add_freight(icon,mode,int(cargo.team),age)
 			elif not PeriodFreight.road_vehicle(icon,age,int(cargo.team),0.42,int(cargo.id)%8):
 				WorldMarkerModels.add_people(icon,"caravan",int(cargo.team))
@@ -3502,6 +3508,7 @@ func process_game(delta: float) -> void:
 	if game.has("uduoru") and Uduoru.update(game,delta):update_resources_status()
 	tick_living_map()
 	Diplomacy.tick(game,delta)
+	preload("res://scripts/realm_life.gd").tick(game,delta,merchant_land_path,army_can_traverse)
 	AITreasury.tick(game,delta)
 	DetailDeployments.tick(game,delta,detail_unit_nav)
 	var merchant_sea:=Merchants.has_sea_activity(game)
@@ -3743,7 +3750,10 @@ func process_game(delta: float) -> void:
 								visible_view.set_meta("live_hall_stamp",hall_stamp)
 								visible_view.place_hall(hall.x,hall.z,upgrade,float(hall.get("buildingRotationV228",0)),hall.get("houseDesignV354",{}))
 							break
-			if city.erase("ruralPlanDue") and rival and not city.get("reservePendingV168",false):plan_ai_rural(city)
+			if city.erase("ruralPlanDue") and rival and not city.get("reservePendingV168",false):
+				if not city.has("economicRole") or int(city.get("specialtyEra",-1))!=int(game.ages[city.team]):
+					AISettlement.specialize(game,city,city.get("resourceSpecialization",[]),city_cell_data(city),is_coast(city.c,city.r))
+				plan_ai_rural(city)
 			if build_event.has("completed") and active:
 				if detail_mode:detail_root.sync_buildings(city,DetailView.Period.campaign_age(game,int(city.team)))
 				update_status("Building finished.")
@@ -3765,7 +3775,7 @@ func process_game(delta: float) -> void:
 					if int(town.team)==team:
 						AIHousing.plan(game,town)
 						AISettlement.recruit(game,town,frontier)
-				AIMilitary.plan_war(game,team)
+				AIMilitary.plan_war(game,team,merchant_land_path)
 				AIMilitary.scout(game,team,army_can_traverse,merchant_land_path,func(t,p):return Campaign.visible_now(game,t,p))
 				AIMilitary.plan_attack(game,team,merchant_land_path)
 				if "shipbuilding" in game.research[team].known:AINavy.plan(game,team,grid,ensure_sea_distances(),army_can_traverse,merchant_land_path,territory_allocation.get("national",{}),prepare_ai_settlement_cell,ai_sea_site_ok)
@@ -5470,6 +5480,7 @@ func tick_city_demographics(city: Dictionary,delta: float) -> void:
 	economy.time += delta
 	if floori(float(economy.time)/60.0) > before:
 		var sites:Array=DistrictContexts.all_buildings(city) if not city.get("districts",{}).is_empty() else economy.buildings
+		LandMarket.review_prices(city,sites)
 		city.localFoodBought=LandMarket.replenish(city,sites)
 		city.lastHomeCraft=LandMarket.home_crafts(city,sites,int(game.ages[city.team]))
 		Economy.demographics_turn(city,economy,sites,nearby_water(city),int(game.ages[city.team]),Economy.tempo_factor(game),weather_at(Vector2i(city.c,city.r)).water,float(game.time))
@@ -8325,7 +8336,7 @@ func plan_district_home(parent:Dictionary)->bool:
 		var runtime:=ensure_city_runtime(ctx)
 		if place_ai_building(ctx,runtime,"house",parent,false,14):
 			ctx.erase("homeSurveyRetry")
-			parent.nextDistrictHome=float(game.time)+60.
+			parent.nextDistrictHome=float(game.time)+(32. if parent.get("villagePlan",false) else 60.)
 			return true
 		# Survey just one street per planning cycle. Allow a different
 		# workplace to be considered while this survey is cooling down.
@@ -8338,7 +8349,7 @@ func plan_district_home(parent:Dictionary)->bool:
 func plan_village_workplace(parent:Dictionary)->bool:
 	var team:=int(parent.team)
 	if team<=0 or float(parent.get("nextVillageSurvey",0.))>float(game.time):return false
-	parent.nextVillageSurvey=float(game.time)+90.
+	parent.nextVillageSurvey=float(game.time)+50.
 	var realm:Dictionary=parent.economy.realms[team]
 	if realm.pop<9 or realm.get("foodShortage",false) or realm.get("waterShortage",false):return false
 	var villages:=0
@@ -8349,10 +8360,12 @@ func plan_village_workplace(parent:Dictionary)->bool:
 			if maxi(absi(ctx.c-town.c),absi(ctx.r-town.r))<2:continue
 			if not AIRural.village_kind(town,ctx).is_empty():villages+=1
 			elif ctx.economy.buildings.any(func(b):return not b.get("virtual",false) and b.hp>0 and b.type in AIRural.SITES):outposts+=1
-	parent.villagePlan=villages<2
-	if villages+outposts>=(1 if realm.pop<15 else 2):return false
+	var goal:=mini(8,2+int(game.ages[team])*2)
+	parent.villagePlan=villages<goal
+	if villages+outposts>=mini(goal,1+floori(float(realm.pop)/15.)):return false
 	var stock:Dictionary=realm.resources
-	var types:=["hunter","lumber","quarry"] if outposts+villages==0 else ["lumber","quarry","hunter"]
+	var types:=["farm","hunter","lumber","quarry"] if outposts+villages==0 else ["lumber","farm","quarry","hunter"]
+	if int(game.ages[team])>0:types=["coppermine","tinmine","mine"]+types
 	for offset:Vector2i in [Vector2i(2,0),Vector2i(0,2),Vector2i(-2,0),Vector2i(0,-2),Vector2i(2,1),Vector2i(-2,-1),Vector2i(-1,2),Vector2i(1,-2)]:
 		var at:=Vector2i(parent.c,parent.r)+offset
 		if territory_allocation.territory.get(DistrictContexts.key(at),{}).get("id")!=parent.id:continue
@@ -8374,7 +8387,7 @@ func plan_ai_rural(parent: Dictionary) -> void:
 	for b in all:
 		if float(b.get("hp",0))>0 and not b.get("ready",false):pending+=1
 	if pending<6 and plan_district_home(parent):return
-	if pending<5 and plan_village_workplace(parent):return
+	if pending<6 and plan_village_workplace(parent):return
 	if pending>=2:return
 	var needed:=AIRural.useful(game,parent)
 	var types: Array=["hunter","well","quarry","lumber","coppermine","tinmine","farm","fisher","claypit","mine","oilwell","harbor"]

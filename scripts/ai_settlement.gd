@@ -75,7 +75,7 @@ static func recruit(state: Dictionary,city: Dictionary,frontier:=false) -> Dicti
   var missing:=maxf(0.,Settlement.RECRUIT_COST[good]+float(reserve[good])-float(realm.resources.get(good,0)))
   if missing>Market.available(city,good):return {}
   if missing>0:purchases[good]=missing
- if Market.Budget.price(purchases)>Market.Economy.Taxes.funds(city):return {}
+ if Market.basket(city,purchases)>Market.Economy.Taxes.funds(city):return {}
  for good:String in purchases:Market.buy(city,good,purchases[good])
  var result:=Settlement.recruit_settler(state,city)
  if result.has("settler"):
@@ -117,29 +117,58 @@ static func specialize(state: Dictionary,city: Dictionary,missing: Array,cell: D
  if shore:available.fish=true
  var resources: Array=[]
  for kind in missing:
-  if available.get(kind,false):resources.append(kind)
+  if available.get(kind,false) and int(AGE.get(kind,0))<=int(state.ages[city.team]):resources.append(kind)
  resources.sort_custom(func(a,b):return int(WEIGHT.get(a,18))>int(WEIGHT.get(b,18)))
  city.resourceSpecialization=resources
  var choices:=available.keys().filter(func(key):return available[key] and int(AGE.get(key,0))<=int(state.ages[city.team]))
  choices.sort_custom(func(a,b):return int(WEIGHT.get(a,18))>int(WEIGHT.get(b,18)))
  city.foundingSurvey={"purpose":resources[0] if not resources.is_empty() else (choices[0] if not choices.is_empty() else "trade"),"river":cell.get("river",false),"coast":shore}
- var d: Dictionary=available
- if d.get("oil",false):
-  city.economicRole="energy"
- elif resources.any(func(key):return key in ["ore","coal","copper","tin","gems"]):
-  city.economicRole="industry"
- elif shore and ("fish" in resources or not d.get("grain",false)):
-  city.economicRole="port"
- elif "clay" in resources or d.get("gems",false):
-  city.economicRole="craft"
- elif d.get("grain",false) or d.get("game",false):
-  city.economicRole="food"
- elif d.get("wood",false):
-  city.economicRole="timber"
- else:
-  city.economicRole="trade"
+ var era:=int(state.ages[city.team])
+ city.specialtyEra=era
+ var supplied:={}
+ for neighbor:Dictionary in state.cities:
+  if neighbor.team==city.team and neighbor.id!=city.id:
+   var role:=str(neighbor.get("economicRole","trade"))
+   supplied[role]=int(supplied.get(role,0))+1
+ city.economicRole=regional_role(city,cell,resources,era,shore,supplied)
  for other in state.cities:
   if int(other.team)!=int(city.team) or int(other.id)==int(city.id):continue
   if not other.has("importRequests"):other.importRequests={}
   for resource in resources:
    if resource in ["stone","ore","copper","tin","clay","oil"]:other.importRequests[resource]=maxf(float(other.importRequests.get(resource,0)),16)
+
+# A large county eventually contains nearly every resource. Compare nearby
+# concentrations and the actual centre rather than taking the first deposit.
+static func regional_role(city:Dictionary,cell:Dictionary,missing:Array,era:int,shore:bool,supplied:Dictionary={})->String:
+ var county:Dictionary=city.get("countyResources",{})
+ var local:Dictionary=cell.get("deposits",{})
+ var roles:={"grain":"food","game":"food","wood":"timber","clay":"craft","copper":"industry","tin":"industry","ore":"industry","oil":"energy"}
+ var weights:={"grain":1.6,"game":.6,"wood":1.,"clay":1.35,"copper":3.,"tin":3.,"ore":3.5,"oil":3.}
+ var peak:=1.
+ for key:String in roles:
+  if int(AGE.get(key,0))<=era:peak=maxf(peak,float(county.get(key,0))*float(weights[key]))
+ var scores:={"trade":2. if cell.get("river",false) else 0.}
+ if shore:scores.port=8. if city.get("rulerOutlook")=="Merchant" or "fish" in missing else 5.
+ for key:String in roles:
+  if int(AGE.get(key,0))>era:continue
+  var density:=float(county.get(key,0))*float(weights[key])/peak
+  if density<=0. and not local.get(key,false):continue
+  var value:=density*4.+(4. if local.get(key,false) else 0.)+(5. if key in missing else 0.)
+  var role:String=roles[key]
+  scores[role]=maxf(value,float(scores.get(role,0)))
+ # Regional demand can favour a second viable industry over another
+ # identical exporter, but cannot create a resource that is absent.
+ var uses:={"farm":"food","pasture":"food","mill":"food","mason":"craft","pottery_kiln":"craft","saw":"timber","mine":"industry","tinmine":"industry","coppermine":"industry","dock":"port"}
+ for b:Dictionary in city.get("economy",{}).get("buildings",[]):
+  if not b.get("ready",false) or b.get("disabled",false) or not uses.has(b.type):continue
+  var role:String=uses[b.type]
+  if scores.has(role):scores[role]+=1.25
+ for role:String in scores:
+  if role=="trade":continue
+  if int(supplied.get(role,0))>0:scores[role]*=.34
+  if role=="industry" and era in [1,2]:scores[role]+=1.5
+ if cell.get("river",false) and city.get("rulerOutlook")=="Merchant":scores.trade+=4.
+ var best:="trade"
+ for role:String in scores:
+  if scores[role]>scores[best]:best=role
+ return best

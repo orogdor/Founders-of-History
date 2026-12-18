@@ -412,6 +412,12 @@ func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Ar
  var roles={"food":["farm","pasture","mill","bakery","watermill"],"timber":["lumber","saw","forester","cartwright"],"industry":["mine","coppermine","tinmine","coal","smelter","steelworks","engineworks"],"craft":["pottery_kiln","weaver","jeweler","merchant_house","master_workshop"],"energy":["oilwell","refinery","powerplant","engineworks"],"port":["fisher","harbor","warehouse","cartwright"],"trade":["market","warehouse","saw","trade_yard"]}
  var role: String=city.get("economicRole","trade");var role_types: Array=roles.get(role,[])
  for i in role_types.size():add_candidate(role_types[i],(178 if missing else 152)-i,"Settlement specialty")
+ if pop>=10:
+  if city.get("redistributes",false):
+   for kind in ["warehouse","inn","merchant_house","trade_yard"]:add_candidate(kind,186,"Regional trade hub")
+  if city.get("frontier",false):add_candidate("barracks",183,"Frontier defence")
+  var interests:Dictionary={"Scholar":[study,"school","library","academy"],"Builder":["saw","mason","warehouse","cartwright"],"Merchant":["market","trading_post","inn","merchant_house"],"Conqueror":["barracks","smith","bronze_foundry"],"Defender":["watchtower","barracks","smith"]}
+  for kind in interests.get(city.get("rulerOutlook",""),[]):add_candidate(kind,166,"Ruler priority")
  for pair in [["lumber",125],["well",118],["hunter",115],["fisher",109],["farm",146],["quarry",103],[study,98]]:add_candidate(pair[0],pair[1],"Starting economy")
  if "shipbuilding" in science.known:
   var ship:=false;var harbor:=false

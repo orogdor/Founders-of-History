@@ -92,7 +92,11 @@ static func stock(state: Dictionary,cell: Dictionary) -> float:
 	var key:=str(cell.c)+":"+str(cell.r)
 	if state.fishStocks.has(key):
 		var previous: Dictionary=state.fishStocks[key]
-		if previous.until>state.time:return previous.amount
+		# Legacy saves kept separate capture and recovery timestamps.
+		if not previous.has("until"):
+			var caught:=float(previous.get("caughtAt",state.time))
+			previous.until=caught+86400. if float(previous.get("amount",0))>0. else float(previous.get("returnAfter",caught+120.))
+		if previous.until>state.time:return maxf(0.,float(previous.get("amount",0)))
 		state.fishStocks.erase(key)
 	if state.has("seed"):
 		if seal_bank(cell,int(state.seed)):return 112.0

@@ -168,6 +168,9 @@ static func transfer_city(state: Dictionary,city: Dictionary,team: int) -> void:
  for unit in state.units:
   var garrison: Variant=unit.get("garrison")
   if int(unit.team)==old and garrison is Dictionary and int(garrison.get("c",-1))==int(city.c) and int(garrison.get("r",-1))==int(city.r):unit.erase("garrison");unit.hp=0
+ city.displacedUntil=float(state.get("time",0))+600.
+ city.warWeariness=18.
+ city.besieged=false
  city.team=team;city.builderAgents=[];city.trainingAgent=null
  for job in city.get("training",[]):job.team=team
  city.economy.realms[team]=realm

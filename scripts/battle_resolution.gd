@@ -104,6 +104,11 @@ static func remember(state: Dictionary,battle: Dictionary) -> void:
    "teams":teams,"units":units,"c":battle.cell.c,"r":battle.cell.r,
    "winner":battle.get("winnerTeam"),"result":battle.result,
    "losses":battle.get("casualties",{}).duplicate()})
+  for city:Dictionary in state.get("cities",[]):
+   var side:=int(city.team)
+   if side not in teams or battle.get("winnerTeam")==side:continue
+   var losses:=int(battle.get("casualties",{}).get(str(side),0))
+   city.warWeariness=minf(24.,float(city.get("warWeariness",0))+4.+minf(8.,losses*.2))
   battle.historyRecorded=true
  if not state.has("deployments"):state.deployments={}
  var key:=str(int(battle.cell.c))+":"+str(int(battle.cell.r))

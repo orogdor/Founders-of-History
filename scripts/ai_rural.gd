@@ -124,7 +124,7 @@ static func settlement_sites(parent:Dictionary,territory:Dictionary)->Array:
   sites.append({"ctx":ctx,"rural":distance>1,"score":distance*4-jobs*2-homes*10})
  if core<3:return []
  if founding:
-  if pending>=4 or rural>=(2 if pop<15 else 4):return []
+  if pending>=4 or rural>=maxi(2,2+floori(pop/15)*2):return []
  elif outside>=maxi(2 if pop<15 else 4,floori(core*.36)):return []
  var prefer_rural:=rural<4 if founding else (rural<urban or (rural==1 and urban>0))
  for site:Dictionary in sites:

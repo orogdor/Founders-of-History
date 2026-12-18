@@ -331,7 +331,10 @@ static func tick(state: Dictionary, delta: float, peace: bool, pathfinder: Calla
 						set_route(hero,work.path)
 						run_commission(state,hero,delta,pathfinder,valid_step,now)
 						continue
-					if hero.path.is_empty():scout(hero,state,pathfinder)
+					if hero.path.is_empty():
+						var patrol:=preload("res://scripts/road_patrols.gd").route(state,hero,pathfinder)
+						if patrol.is_empty():scout(hero,state,pathfinder)
+						else:set_route(hero,patrol)
 			advance(hero,delta,valid_step)
 			continue
 		var raid := raid_for(state,str(hero.raid))

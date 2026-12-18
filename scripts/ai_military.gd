@@ -108,12 +108,13 @@ static func tick(state: Dictionary,city: Dictionary) -> void:
  # to one prolonged raid must not recruit the entire civilian workforce.
  if units.size()+queued<GrowthBalance.army_capacity(own,age,true) and emergency_recruit(state,city):return
  station_wall(state,city)
- var warlike:=posmod(int(state.seed)+team*7,3)==0
+ var warlike:=Diplomacy.outlook(state,team)=="Conqueror"
  if float(state.time)<float(state.aiRecruitAt[key]) or city.get("training",[]).size()>=2:return
  if float(realm.pop)<(12 if age==1 else 9 if warlike else 10) or (warlike and age==0 and units.size()>=4):return
  if realm.get("foodShortage",false) or realm.get("waterShortage",false):return
  if Needs.food_total(stock)<maxf(24,float(realm.pop)*(1.35 if age==1 else 2.)):return
  var desired:=GrowthBalance.army_capacity(own,age,war)
+ if warlike and age>0:desired+=2
  for kind in choices(state,team,city):
   var d: Dictionary=Economy.DATA.data.troops[kind]
   var cost:=Recruitment.troop_cost(d)
@@ -204,36 +205,45 @@ static func distance(a: Dictionary,b: Dictionary) -> int:
 static func seen(state: Dictionary,team: int,target: Dictionary) -> bool:
  return state.explored[team].has(str(int(target.c))+":"+str(int(target.r)))
 
-static func plan_war(state: Dictionary,team: int) -> void:
- var warlike:=posmod(int(state.seed)+team*7,3)==0
+static func plan_war(state: Dictionary,team: int,path:=Callable()) -> void:
+ var warlike:=Diplomacy.outlook(state,team)=="Conqueror"
+ if Diplomacy.outlook(state,team)=="Defender":return
  if not state.get("strategyPacingV125",true) or float(state.time)<=(maxf(3600,float(state.get("peaceUntilV276",0))) if warlike else 10800):return
  if not state.has("aiLastWarAt"):state.aiLastWarAt={}
  var key:=str(team);var last:=float(state.aiLastWarAt.get(key,0));var minimum:=5 if warlike else 8
  if not (warlike and last==0) and float(state.time)-last<=(5400 if warlike else 9000):return
  var mobile:=0;var own: Array=[];var rivals: Array=[]
  for unit in state.units:
-  if int(unit.team)==team and combat(unit) and not unit.get("garrison",false):mobile+=1
+  if int(unit.team)==team and combat(unit) and not unit.get("garrison",false) and float(unit.get("supplyPenalty",0))<12.:mobile+=1
  if mobile<minimum:return
  for city in state.cities:
   if int(city.team)==team:own.append(city)
-  elif seen(state,team,city) and not Diplomacy.at_war(state,team,int(city.team)):rivals.append(city)
+  elif seen(state,team,city) and Diplomacy.can_declare(state,team,int(city.team)) and Diplomacy.relation(state,team,int(city.team))=="neutral":rivals.append(city)
  var candidate: Variant=null;var best:=42
  for city in rivals:
   for home in own:
    var d:=distance(home,city)
-   if d<best:best=d;candidate=city
+   if d>42:continue
+   var specialist:bool=city.get("economicRole","trade") in ["industry","port","food"]
+   var score:=d-(9 if specialist else 0)
+   if score>=best:continue
+   if path.is_valid():
+    var route:Variant=path.call(home,city,team)
+    if not route is Array or route.is_empty() or route.size()>52:continue
+   best=score;candidate=city
  if candidate==null:return
  var enemy:=0
  for unit in state.units:
   if int(unit.team)==int(candidate.team) and combat(unit) and not unit.get("garrison",false):enemy+=1
  if mobile>=maxi(minimum,ceili(enemy*(0.6 if warlike else 0.75))):
   Diplomacy.set_relation(state,team,int(candidate.team),"war");state.aiLastWarAt[key]=state.time
+  Diplomacy.claim(state,team,candidate)
 
 static func plan_attack(state: Dictionary,team: int,find_path: Callable) -> void:
  if float(state.time)<float(state.get("aiPeaceUntil",540)) or state.get("battle")!=null:return
  var army: Variant=null;var strongest:=-1
  for candidate in state.armies:
-  if int(candidate.team)!=team or protects_home(state,candidate):continue
+  if int(candidate.team)!=team or protects_home(state,candidate) or int(candidate.get("hungry",0))>0:continue
   var n:=0
   for unit in state.units:
    if int(unit.team)==team and float(unit.get("hp",0))>0 and not unit.get("garrison",false) and int(unit.get("armyId",0))==int(candidate.get("id",0)):n+=1
@@ -241,11 +251,14 @@ static func plan_attack(state: Dictionary,team: int,find_path: Callable) -> void
  if army==null or army.get("embarked")!=null or not army.get("path",[]).is_empty() or strongest<3:return
  var targets: Array=[]
  for city in state.cities:
-  # Fortified cities must wait until wall and gate combat is implemented.
+  # Target only siege layouts supported by the battle simulation.
   if Diplomacy.at_war(state,team,int(city.team)) and seen(state,team,city) and Siege.supported(city):targets.append(city)
  for settler in state.settlers:
   if settler.get("embarked")==null and Diplomacy.at_war(state,team,int(settler.team)) and seen(state,team,settler):targets.append(settler)
- targets.sort_custom(func(a,b):return distance(a,army)<distance(b,army))
+ var rank:=func(t):
+  var treaty:=Diplomacy.terms(state,team,int(t.team))
+  return distance(t,army)-(50 if t.has("economy") and treaty.get("claim")==t.id else 0)
+ targets.sort_custom(func(a,b):return rank.call(a)<rank.call(b))
  if targets.is_empty():return
  var path: Variant=find_path.call(army,targets[0],team)
  if path is Array:army.path=path

@@ -95,7 +95,7 @@ static func update_morale(b: Dictionary,dt: float) -> void:
   var total:=0.0;var routing:=0
   for man in men:
    var base: float=64 if u.get("grade")=="mobilized" else 94 if u.get("grade")=="elite" else 82
-   var target: float=base-loss*70+(7 if friends>0 else 0)-(9 if panic else 0)-float(u.get("moraleShock",0))-float(man.fatigue)*0.07-(1-float(u.cohesion))*10
+   var target: float=base-float(u.get("supplyPenalty",0))-loss*70+(7 if friends>0 else 0)-(9 if panic else 0)-float(u.get("moraleShock",0))-float(man.fatigue)*0.07-(1-float(u.cohesion))*10
    man.morale=clampf(float(man.morale)+(target-float(man.morale))*minf(1,dt*0.5),0,100)
    if float(man.morale)<24:man.routing=true
    elif float(man.morale)>46 and not u.get("routing",false):man.routing=false

@@ -338,9 +338,10 @@ static func demographics_turn(city: Dictionary, economy: Dictionary, buildings: 
 	if realm.pop>=8 and cap-realm.pop>=2 and float(wellbeing.food_minutes)>=2. and (float(wellbeing.water_minutes)>=1. or (city.get("waterFetchV267",false) and not city.get("waterFetchFarV280",false))):
 		var appeal:=clampf((float(wellbeing.happiness)-45.)/30.,0.,1.)
 		happiness_growth*=1.+1.45*appeal
+	var free_cap:=floorf(cap)-maxi(0,int(city.get("incomingPeople",0)))
 	if supplied:
 		realm.shortageTurns = 0
-		if realm.pop>0 and realm.pop < floor(cap):
+		if realm.pop>0 and realm.pop < free_cap:
 			var reserves := 1.2 if float(wellbeing.food_minutes)>=10./3. and float(realm.resources.get("water",0))>=realm.pop*1.5 else 1.0
 			# A household waiting overnight gets the first available place.
 			# Do not credit another full shift while the queue is blocked.
@@ -351,7 +352,7 @@ static func demographics_turn(city: Dictionary, economy: Dictionary, buildings: 
 			var hours:=reserve_hours(city,now) if now>=0. else 0.
 			var night:=hours>0. and fposmod(now,Shifts.DAY)>=SHIFT_LENGTH
 			var meal_supply:float=float(wellbeing.food_minutes)*realm.pop
-			while realm.growthProgress >= realm.growthNeed and realm.pop < floor(cap):
+			while realm.growthProgress >= realm.growthNeed and realm.pop < free_cap:
 				if night and meal_supply<hours*(realm.pop+1.):
 					realm.growthProgress=realm.growthNeed
 					break

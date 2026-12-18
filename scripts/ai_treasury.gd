@@ -15,7 +15,7 @@ static func tick(state: Dictionary,dt: float) -> void:
 		for city in state.cities:
 			if int(city.team)==team and city.get("districtOf")==null:towns.append(city)
 		if towns.is_empty():continue
-		var trader:=posmod(int(state.seed)+team*7,3)==2
+		var trader:=preload("res://scripts/diplomacy_rules.gd").outlook(state,team)=="Merchant"
 		var research: Dictionary=state.research[team];var wait: Variant=research.get("ageWait")
 		var missing: Dictionary=Era.age_deficit(state,team,str(wait.id)) if wait is Dictionary else {}
 		for town in towns:

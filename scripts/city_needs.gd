@@ -75,6 +75,7 @@ static func calculate(city: Dictionary,age: int) -> Dictionary:
 	var local_luxury:=minf(4.,extras*1.5)+(1. if age==2 and fabrics.size()>2 else 0.)
 	var pressure:=(Taxes.rate(city,"household")-Taxes.DEFAULTS.household)*85.
 	var target:=clampf(26*food_security+18*water_security+14*housing+13*diet+8*comfort+4*textile+6*employment-pressure+8*float(household.get("furnishings",0))+4*float(household.get("recreation",0))+local_luxury+float(household.services)+float(clothing.happiness)+float(city.get("wallProtection",{}).get("happiness",0)),0,100)
+	target=clampf(target-float(city.get("warWeariness",0))-float(city.get("illness",0))+(5. if float(city.get("celebrationUntil",0))>float(city.get("reviewTime",0)) else 0.),0.,100.)
 	if missing>0:target=minf(target,89.-minf(10.,missing*2.)-maxf(0.,pressure))
 	# Luxury never cancels hunger, thirst or lack of a home.
 	if food_minutes<.25 or realm.get("foodShortage",false):target=minf(target,40.)

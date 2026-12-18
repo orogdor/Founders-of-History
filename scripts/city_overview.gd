@@ -451,7 +451,7 @@ func refresh() -> void:
  recruit_button.tooltip_text=(reason+" " if not reason.is_empty() else "")+host.Settlement.RECRUIT_TERMS
  var selected_good:=str(good_choice.get_selected_metadata())
  var quantity:=LandMarket.available(city,selected_good)
- var unit_price:=LandMarket.Budget.price({selected_good:1.})
+ var unit_price:=LandMarket.unit_price(city,selected_good)
  var units:=minf(5.,minf(quantity,float(stock.get("gold",0))/unit_price))
  purchase.text="Buy %.1f · %.1f gold"%[units,units*unit_price]
  purchase.disabled=units<=0.001 or city.team!=0
@@ -559,6 +559,12 @@ func refresh() -> void:
  var next_need:=Needs.next_improvement(needs,int(host.game.ages[city.team]))
  if not next_need.is_empty():lines.append(next_need)
  if float(realm.get("marketFoodBonusV137",0))>0:lines.append("Market food variety: %d kinds · growth +%d%%" % [int(realm.get("marketFoodVarietiesV137",0)),roundi(float(realm.marketFoodBonusV137)*100)])
+ lines.append(tr("Open jobs %.1f · Sick %d · Workshops on hold %d")%[city.get("vacancies",0.),city.get("sickWorkers",0),city.get("pausedShops",0)])
+ if city.get("besieged",false):lines.append(tr("Under siege · protect wells and food stores"))
+ if city.has("lastAmbush"):
+  var ambush:Dictionary=city.lastAmbush
+  lines.append(tr("Last ambush at (%d, %d) · lost %.1f %s")%[ambush.c,ambush.r,ambush.amount,tr(str(Economy.DATA.data.resource_names.get(ambush.good,ambush.good)))])
+ for event in city.get("chronicle",[]).slice(0,5):lines.append(tr("%d min · %s")%[event.minute,event.text])
  var life: Dictionary=city.get("residentLife",{})
  resident_row.visible=details.visible and not life.get("people",[]).is_empty()
  if not life.is_empty():
@@ -577,6 +583,8 @@ func refresh() -> void:
    var jobs:={"builder":"Builder","gather_berries":"Berry gatherer","gather_wood":"Wood gatherer","gather_stone":"Stone gatherer"}
    var occupation:=str(jobs.get(kind,Economy.DATA.data.buildings.get(kind,{}).get("name","Workplace")))
    var job_text:="Child" if kind=="child" else "No workplace" if job.is_empty() else "%s (%d, %d) m"%[occupation,int(job[0]),int(job[1])]
+   var wallet:Dictionary=city.get("familyAccounts",{}).get(str(int(person.get("familyId",person.id))),{})
+   lines.insert(0,tr("%s · %s · Wage %.2f · Family gold %.1f · Debt %.1f")%[tr(person.get("profession","Resident")),tr(person.get("means","Household")),person.get("wage",0.),wallet.get("gold",0.),float(wallet.get("debt",0))+float(wallet.get("housingDebt",0))])
    lines.insert(0,"Home (%d, %d) m · %s"%[roundi(home.x),roundi(home.y),job_text])
    lines.insert(0,"%s · %s (%d, %d) m"%[given_name,activities.get(person.activity,person.activity),roundi(person.x),roundi(person.z)])
   if life.has("lastEncounter"):

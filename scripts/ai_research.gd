@@ -77,7 +77,8 @@ static func finishing_bronze_curtains(state:Dictionary,team:int,bronze_start:flo
 
 static func goals(state: Dictionary,team: int,coastal: bool) -> Array:
 	var research: Dictionary=state.research[team];var age:=int(state.ages[team])
-	var personality:=posmod(int(state.seed)+team*7,3)
+	var outlook:=preload("res://scripts/diplomacy_rules.gd").outlook(state,team)
+	var personality:=0 if outlook in ["Defender","Conqueror"] else 2 if outlook=="Merchant" else 1
 	var order: Array=["fire_use"]
 	order.append_array(PERSONALITIES[personality])
 	# Sisemaa riik ei saa kalurit ehitada: kalapüük ei tohi jahipidamise ette minna,
@@ -91,6 +92,10 @@ static func goals(state: Dictionary,team: int,coastal: bool) -> Array:
 	order.append_array(DATA.data.fixed)
 	var urgent: Array=[]
 	if age==0:urgent.append_array(["hunting","settlement","woodworking"])
+	if age>=1:
+		var focus:Dictionary={"Defender":["stone_fortifications","archery"],"Merchant":["commerce","trade_roads"],"Scholar":["literacy","apprenticeship"],"Builder":["stone_fortifications","field_channels"],"Conqueror":["warfare","archery"]}
+		for topic:String in focus.get(outlook,[]):
+			if Research.DATA.data.techs.has(topic):urgent.append(topic)
 	if age==1:urgent.append_array(["warfare","copper_tin","copper_smelting","archery"])
 	if age==0 and state.cities.any(func(city):return int(city.team)==team and CivicWatch.capital_alarm(state,city) and not city.get("civicWallClosedV2",false)):
 		urgent.append("fortifications")

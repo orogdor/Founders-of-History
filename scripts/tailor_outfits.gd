@@ -125,7 +125,7 @@ static func climate_for(biome:String,temp:float,moisture:float,clock:float,weath
 	if biome in ["desert","mesa"] or weather.temperature>.76 and moisture<.46:return "hot"
 	return "mild"
 
-static func villager_design(app: Dictionary,era: int,seed:=0,job: String="",town: Variant=null) -> Dictionary:
+static func villager_design(app: Dictionary,era: int,seed:=0,job: String="",town: Variant=null,means:="") -> Dictionary:
 	var sex:=str(app.sex)
 	var key:=key_of(era,sex)
 	var record: Dictionary=town_record(town) if town is Dictionary else scene_record
@@ -153,6 +153,19 @@ static func villager_design(app: Dictionary,era: int,seed:=0,job: String="",town
 	if not bool(app.get("child",false)):
 		dress_for_work(d,job,climate)
 	Town.colour(d,pick,Wardrobe.fitted,job)
+	# Issued garments above retain the exact design purchased by the player.
+	if means in ["Poor","Prosperous","Landed elite"]:
+		for piece:Dictionary in d.pieces.values():
+			var f:Dictionary=piece.f
+			if f.get("mat","") in ["wood","bone","iron","bronze","steel"]:continue
+			for field in ["c1","c2","c3","st"]:
+				if not f.has(field):continue
+				var tint:=Color(str(f[field]))
+				if means=="Poor":tint=tint.lerp(Color("897760"),.44)
+				elif means=="Landed elite" and field in ["t1","t2","c2"]:tint=tint.lerp(Color("983939"),.52)
+				elif field in ["c3","st"]:tint=tint.lerp(Color("d3a453"),.52 if era>0 else .22)
+				else:tint=tint.darkened(.09)
+				f[field]="#"+tint.to_html(false)
 	return d
 
 static func add_outerwear(d: Dictionary,weather: String) -> void:

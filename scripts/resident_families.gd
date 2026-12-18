@@ -150,6 +150,7 @@ static func settle(site: Dictionary, life: Dictionary, now: float) -> void:
 					if parent_id in other.parents:related=true;break
 				if related:continue
 				person.partnerId=int(other.id);other.partnerId=int(person.id)
+				person.formerFamily=str(int(person.familyId))
 				person.familyId=other.familyId
 				singles.erase(other);matched=true;break
 			if not matched:singles.append(person)

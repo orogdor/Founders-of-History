@@ -53,9 +53,8 @@ static func free_space(w:Variant,city:Dictionary,key:String)->float:
 	if city.get("villageStop",false):return maxf(0.,120.-float(stock(w,city).get(key,0)))
 	return maxf(0.,Economy.storage_limit(w.buildings(city),key)-w.storage_used(stock(w,city),key))
 
-static func local_price(w:Variant,key:String,held:float,target:float)->float:
-	var fullness:=held/maxf(4.,target)
-	return snappedf(float(w.UNIT_VALUE.get(key,1.))*clampf(1.6-.58*fullness,.55,1.6),.01)
+static func local_price(_w:Variant,key:String,held:float,target:float)->float:
+	return preload("res://scripts/market_prices.gd").quote(key,held,target)
 
 static func report(hub:Dictionary,service:String,amount:float)->void:
 	var ledger:Dictionary=hub.exchange.ledger

@@ -76,6 +76,12 @@ static func assign_sites(city:Dictionary,jobs:Array,workers:Array,active:int)->A
 		if task.get("building",{}).get("starterCoreJobV1",false):starter=j
 		if task.get("building",{}).get("civicReplacement",false):replacement=j
 		elif replacement<0 and city.get("masonrySupplyWork",false) and task.building.get("type","")=="mason":replacement=j
+	if replacement<0 and city.get("villagePlan",false) and int(city.get("team",0))>0:
+		for j in jobs.size():
+			var ctx:Dictionary=jobs[j].get("ctx",city)
+			if jobs[j].building.get("type")=="house" and maxi(absi(ctx.c-city.c),absi(ctx.r-city.r))>=2:
+				replacement=j
+				break
 	if starter>=0:replacement=starter
 	var share_limit:=ceili(float(count)/jobs.size())
 	# Give carried materials priority over older, empty-handed reservations.

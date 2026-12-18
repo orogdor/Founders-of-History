@@ -93,6 +93,9 @@ static func reward_battle_experience(state: Dictionary,battle: Dictionary) -> Ar
   var earned:=floori(float(group.xp)+(100.0 if army.team==battle.get("winnerTeam") else 0.0)+0.5)
   army.xp=minf(xp_for_level(10),float(army.get("xp",0))+earned)
   sync_army_stats(state,army)
+  if army.level>=2 and not army.has("commander"):
+   var names:=preload("res://scripts/resident_families.gd").NAMES
+   army.commander=names[posmod(int(state.get("seed",0))+int(army.team)*7+int(army.get("id",0)),names.size())]
   awards.append({"team":army.team,"armyId":army.get("id",0),"earned":earned,"level":army.level,"xp":army.xp})
  battle.experienceAwarded=true
  return awards

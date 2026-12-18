@@ -460,6 +460,9 @@ func refresh() -> void:
 	tailor_button.visible=ready and int(city.team)==0 and str(b.type)=="tailor"
 	armour_button.visible=ready and int(city.team)==0 and b.type=="armor_workshop"
 	set_value("status",("Construction paused" if disabled else "Under construction") if not ready else "Paused" if disabled else str(b.get("tailorStatusV1",b.get("status","Finished")) if b.type=="tailor" and float(b.get("assigned",0))>0 else ("Waiting for workers" if b.type=="tailor" else b.get("status","Finished"))))
+	if ready and not disabled and b.has("tenure") and b.has("expectedMargin"):
+		var status:=tr("Closed until demand recovers") if b.get("shopClosed",false) else tr(str(b.get("status","Finished")))
+		set_value("status",tr("%s · estimated margin %.2f gold per batch")%[status,b.expectedMargin])
 	var hp:=maxf(0,float(b.get("hp",0)));var max_hp:=maxf(1200 if b.type=="hall" else 350,maxf(hp,float(b.get("maxHp",b.get("damageMaxHp",0)))))
 	set_value("hp","%.0f / %.0f HP" % [hp,max_hp])
 	var required: float=definition.get("workers",0);var assigned: float=b.get("assigned",0)

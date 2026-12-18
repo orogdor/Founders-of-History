@@ -224,7 +224,7 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 		if not world.workers.has(worker_id):continue
 		var worker: Dictionary=world.workers[worker_id]
 		var nav:=actor_nav(worker_navs,worker_id,base)
-		var work_dt:=dt*float(building.efficiency)*Bonuses.workplace(state,city,building.type,terrain_modifiers,city_wide_buildings)
+		var work_dt:=dt*float(building.efficiency)*(1.+float(building.get("skillBonus",0)))*Bonuses.workplace(state,city,building.type,terrain_modifiers,city_wide_buildings)
 		if building.type=="pasture":
 			work_dt*=clampf(float(building.get("mythicHerd",6))/6.0,0.0,1.0)
 			if work_dt<=0:building.status="The herd is empty · restock it from the building menu";continue

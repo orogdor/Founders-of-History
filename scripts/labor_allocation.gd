@@ -88,7 +88,7 @@ static func allocate(state: Dictionary,city: Dictionary) -> void:
 	var realm: Dictionary=economy.realms[city.team]
 	var stock: Dictionary=realm.resources
 	var dependents:=int(city.get("residentLife",{}).get("children",0))
-	var budget:=maxf(0,float(realm.pop)-dependents)
+	var budget:=maxf(0,float(realm.pop)-dependents-int(city.get("sickWorkers",0)))
 	var scenario:Dictionary=state.get("uduoru",{})
 	if not scenario.is_empty() and int(city.get("id",-2))==int(scenario.city) and int(city.team)==0:
 		budget=maxf(0.,budget-float(scenario.get("reserved",0.)))
@@ -149,6 +149,7 @@ static func allocate(state: Dictionary,city: Dictionary) -> void:
 		if b.get("ready",false) and not b.get("virtual",false):b.assigned=0.0;b.efficiency=0.0
 		if b.type not in IMPLEMENTED or not b.get("ready",false):continue
 		if b.get("disabled",false) or b.get("virtual",false) or float(b.get("hp",0))<=0:continue
+		if b.get("shopClosed",false) and b.has("tenure") and not b.has("workerLimit"):continue
 		if b.type == "pasture" and Policy.sheltering(city):continue
 		var d: Dictionary=Econ.DATA.data.buildings[b.type]
 		if b.type=="dock" and not b.get("harborOffice",false):continue
@@ -173,6 +174,7 @@ static func allocate(state: Dictionary,city: Dictionary) -> void:
 		var want:=0.0 if full or idle or not supplied else maxf(0,minf(need,limit))
 		if want<=0:continue
 		var job_priority:=priority(b,food_critical,water_critical,shortages,scarce_wood,stock)
+		if b.has("expectedMargin"):job_priority+=clampi(roundi(float(b.expectedMargin)*3.),-8,12)
 		if is_ai and not food_critical and not water_critical:
 			var danger:=Watch.nearby_route(state,city)
 			if not danger.is_empty() and b.type in [Watch.HOUSE,"watchtower","stonetower","gatehouse","keep"]:

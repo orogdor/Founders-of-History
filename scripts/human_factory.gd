@@ -237,7 +237,7 @@ static func dress(root: Node3D,era: int,job:="") -> void:
 			else:HC.dress(model,HC.scout_outfit(era) if kind=="scout" else str(HC.UNIT_OUTFITS.get(kind,"")),false,team)
 		else:
 			var app: Dictionary=model.get_meta("hc_app")
-			if Tailor.has_era(era,str(app.sex)):Tailor.apply(model,Tailor.villager_design(app,era,int(root.get_meta("human_seed",0)),job,root.get_meta("wardrobe_town") if root.has_meta("wardrobe_town") else null))
+			if Tailor.has_era(era,str(app.sex)):Tailor.apply(model,Tailor.villager_design(app,era,int(root.get_meta("human_seed",0)),job,root.get_meta("wardrobe_town") if root.has_meta("wardrobe_town") else null,str(root.get_meta("means",""))))
 			else:HC.dress(model,HC.era_outfit(app,era))
 		return
 	var skeleton:=Rig.find_skeleton(root)
