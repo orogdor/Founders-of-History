@@ -281,6 +281,11 @@ func berth_queue()->void:
 	state.time=2.
 	W.receive(state,third)
 	check(second.berthRank==1 and third.berthRank==2,"Distinct places behind the current vessel")
+	check(is_equal_approx(second.berthWait,12./Ports.rate(dock)) and is_equal_approx(third.berthWait,13./Ports.rate(dock)),"Queue forecast includes only earlier loads")
+	dock.harborOffice=true
+	W.receive(state,third)
+	check(is_equal_approx(third.berthWait,13./Ports.rate(dock)),"Staffed office updates live wait time")
+	dock.harborOffice=false
 	state.time=3.
 	W.receive(state,first)
 	var moved:float=stock.stone
@@ -289,8 +294,10 @@ func berth_queue()->void:
 	check(first.portStage=="storage" and not dock.has("unloadId"),"Storage backlog frees the berth")
 	W.receive(state,third)
 	check(third.portStage=="queue","No cutting in front of an earlier arrival")
+	check(is_equal_approx(third.berthWait,1./Ports.rate(dock)),"Storage backlog does not extend predicted wait")
 	W.receive(state,second)
 	check(dock.unloadId==8 and not stock.has("wood"),"No work credited for waiting time")
+	check(not second.has("berthWait") and dock.unloadKind=="wood","Forecast cleared and porter load updated")
 	state=JSON.parse_string(JSON.stringify(state))
 	third=state.shipments[0]
 	second=state.shipments[1]

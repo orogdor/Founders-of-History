@@ -157,6 +157,9 @@ var ship_root: Node3D
 var ship_markers: Dictionary={}
 var merchant_root: Node3D
 var merchant_markers: Dictionary={}
+var followed_merchant: Dictionary={}
+var merchant_focus:=Vector3.ZERO
+var merchant_ring:MeshInstance3D
 var merchant_path_cache: Dictionary={}
 var merchant_land_regions:=PackedInt32Array()
 var merchant_route_revision:=Vector2i(-1,-1)
@@ -1700,13 +1703,65 @@ func update_ship_markers() -> void:
 	for key in ship_markers.keys():
 		if not active.has(key):ship_markers[key].queue_free();ship_markers.erase(key)
 
+func merchant_visible(cargo:Dictionary)->bool:
+	return int(cargo.team)==0 or Campaign.visible_now(game,0,cargo)
+
+func follow_merchant(cargo:Dictionary)->void:
+	# A route card can outlive the shipment between UI refreshes.
+	if battle_view!=null or merchant_root==null:return
+	if not game.get("shipments",[]).any(func(item):return is_same(item,cargo)) or not merchant_visible(cargo):return
+	if game_hud!=null:game_hud.dock_menu.close_menu()
+	if detail_mode:toggle_detail()
+	if detail_mode:return
+	if int(cargo.team)==0:
+		selected_merchant_id=int(cargo.id)
+		selected_entity="merchant"
+		army_command_mode=false
+		settler_command_mode=false
+	zoom=minf(zoom,14.)
+	world_zoom=zoom
+	followed_merchant=cargo
+	merchant_focus=camera_target
+	update_merchant_markers()
+	if camera!=null:update_camera()
+	if status!=null:update_status(tr("Following shipment · pan to stop"),false)
+
+func show_merchant_focus(at:Vector3)->void:
+	if not is_instance_valid(merchant_ring):
+		merchant_ring=MeshInstance3D.new()
+		var circle:=TorusMesh.new()
+		circle.inner_radius=.74
+		circle.outer_radius=.80
+		circle.rings=32
+		circle.ring_segments=6
+		merchant_ring.mesh=circle
+		var material:=StandardMaterial3D.new()
+		material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.albedo_color=Color("ffcf66")
+		merchant_ring.material_override=material
+		merchant_ring.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		merchant_root.add_child(merchant_ring)
+	merchant_ring.visible=true
+	merchant_ring.position=at+Vector3.UP*.075
+	merchant_ring.scale=Vector3.ONE*(1.+.055*sin(elapsed*3.))
+
+func stop_following_merchant()->void:
+	followed_merchant={}
+	if is_instance_valid(merchant_ring):merchant_ring.visible=false
+	if status!=null and status.get_meta("message","")==tr("Following shipment · pan to stop"):
+		update_status(tr("Shipment tracking stopped"),false)
+
 func update_merchant_markers() -> void:
 	if merchant_root==null:return
 	merchant_root.visible=not detail_mode
+	# A manual pan, another focus action or a mode change releases the camera.
+	if not followed_merchant.is_empty() and (detail_mode or battle_view!=null or not camera_target.is_equal_approx(merchant_focus)):
+		stop_following_merchant()
 	if detail_mode:return
+	var following:=false
 	var active: Dictionary={}
 	for cargo in game.get("shipments",[])+game.get("supplyWagons",[])+game.get("migrants",[]):
-		if int(cargo.team)!=0 and not Campaign.visible_now(game,0,cargo):continue
+		if not merchant_visible(cargo):continue
 		var key:=("supply:" if cargo.has("army") else "migrant:" if cargo.has("person") else "")+str(int(cargo.id));active[key]=true
 		if not merchant_markers.has(key):
 			var icon:=Node3D.new();icon.set_meta("mode","");icon.set_meta("team",-1);merchant_root.add_child(icon);merchant_markers[key]=icon
@@ -1749,9 +1804,18 @@ func update_merchant_markers() -> void:
 			if mode=="sea":position.y=maxf(WorldTerrain.OCEAN_Y+.012,position.y)
 			var distance:=position.distance_to(icon.position) if moving and model.has_meta("placed") else 0.
 			model.set_meta("placed",true)
-			MerchantModels.update(model,cargo.get("goods",{}),elapsed,distance/model.scale.x,mode=="sea")
+			MerchantModels.update(model,cargo.get("goods",{}),elapsed,distance/model.scale.x,mode=="sea",moving,cargo)
 		elif mode!="sea":WorldMarkerModels.animate(icon,elapsed,not cargo.path.is_empty())
 		icon.position=position
+		if is_same(cargo,followed_merchant):
+			following=true
+			show_merchant_focus(position)
+			merchant_focus=Vector3(position.x,0.,position.z)
+			if not camera_target.is_equal_approx(merchant_focus):
+				camera_target=merchant_focus
+				world_camera_target=camera_target
+				update_camera()
+	if not following and not followed_merchant.is_empty():stop_following_merchant()
 	for key in merchant_markers.keys():
 		if not active.has(key):merchant_markers[key].queue_free();merchant_markers.erase(key)
 
@@ -2346,6 +2410,9 @@ func update_status(message: String, record := true) -> void:
 			if game.events.size()>40:game.events.pop_front()
 	var subject: String="Army" if selected_entity=="army" else "Ship" if selected_entity=="ship" else "Merchant" if selected_entity=="merchant" else "Town" if city_created and not settler_mode else "Settler"
 	var location:=player
+	if selected_entity=="merchant":
+		var shipment:Variant=selected_merchant()
+		if shipment!=null:location=Vector2i(int(shipment.c),int(shipment.r))
 	if selected_entity=="army":
 		var army: Variant=selected_army()
 		if army!=null:location=Vector2i(int(army.c),int(army.r))

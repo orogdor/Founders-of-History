@@ -14,7 +14,17 @@ godot --headless -s tests/merchant_fleet.gd
 Open `/tmp/merchants/Merchants.blend` for the whole collection. For a hand edit,
 use the individual GLB so that its origin stays at the wheel contact plane or
 waterline. Retain the node names, pivots, one vertex-coloured surface per part
-and the Pigment attribute. A fresh Blender generation replaces GLB edits.
+and the Pigment attribute. Retain the Motion and Yard UV maps on vessels.
+A fresh Blender generation replaces GLB edits.
+
+The animation runs in Godot. `hulls.py` stores a part code and local anchor
+in the first UV set. The integer codes are 0 for fixed geometry, 1 for square
+sails, 2 for sheets, 3 for pennants, 4 and 5 for oars, 6 for lateen sails,
+7 for parcels and 8 for lashings. Square sails encode yard angle as a
+fractional offset and use the second UV set for the yard position. All
+vertices of a parcel must have the same unload threshold. The paint shader
+uses these values with the simulation clock and shipment progress, so
+multiple instances can share a single mesh and team material.
 
 | Era | Road | Water |
 | --- | --- | --- |

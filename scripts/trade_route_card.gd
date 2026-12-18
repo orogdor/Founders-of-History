@@ -10,6 +10,7 @@ const WAIT:=Color("ffab77")
 const MODES:={"road":"By road","sea":"By water","air":"By air","rail":"By rail"}
 static var portraits:Dictionary={}
 
+var row:HBoxContainer
 var meter:ProgressBar
 var detail:Label
 var quantities:Dictionary={}
@@ -20,8 +21,7 @@ var heading_text:=""
 static func progress(item:Dictionary)->float:
 	var mass:=float(item.get("unloadBatch",0.))
 	if mass>0.:
-		var pending:=Ports.load_size(item)-float(item.get("transferred",0.))
-		return clampf(1.-pending/mass,0.,1.)
+		return 1.-Ports.remaining_fraction(item,item.goods)
 	var legs:Array=item.get("legs",[])
 	var leg:=int(item.get("leg",0))
 	if leg<0 or leg>=legs.size():return -1.
@@ -65,7 +65,7 @@ func build(state:Dictionary,shipment:Dictionary,route:String,direction:String,ca
 	frame.set_border_width_all(1)
 	frame.set_content_margin_all(9)
 	add_theme_stylebox_override("panel",frame)
-	var row:=HBoxContainer.new()
+	row=HBoxContainer.new()
 	row.add_theme_constant_override("separation",12)
 	add_child(row)
 	var image:=TextureRect.new()
@@ -108,12 +108,24 @@ func build(state:Dictionary,shipment:Dictionary,route:String,direction:String,ca
 	image.tooltip_text=heading_text
 	update_state(state.time)
 
+func add_follow(action:Callable)->void:
+	var button:=Art.medal("map","",action,false,false)
+	button.tooltip_text=tr("Follow shipment on the map")
+	button.accessibility_name=button.tooltip_text
+	button.custom_minimum_size=Vector2(50,50)
+	button.size_flags_horizontal=Control.SIZE_SHRINK_END
+	button.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+	row.add_child(button)
+
 func status(amount:float)->String:
 	if cargo.get("blocked",false):return tr(str(cargo.get("status","Route closed")))
 	match cargo.get("portStage",""):
 		"storage":return tr("Waiting for free storage")
 		"missing":return tr("Waiting for a dock")
-		"queue":return tr("Waiting for berth · %d ahead")%int(cargo.berthRank)
+		"queue":
+			var wait:=ceili(float(cargo.get("berthWait",0.)))
+			if wait>0:return tr("Berth · %d ahead · about %d s wait")%[int(cargo.berthRank),wait]
+			return tr("Waiting for berth · %d ahead")%int(cargo.berthRank)
 		"working":
 			var rate:=maxf(.001,float(cargo.unloadRate))
 			var seconds:=ceili((1.-amount)*float(cargo.unloadBatch)/rate)
@@ -121,6 +133,11 @@ func status(amount:float)->String:
 	if float(cargo.get("restLeft",0.))>0.:
 		return tr("Resting · %d s left")%ceili(cargo.restLeft)
 	if amount>=0. and not cargo.get("path",[]).is_empty():
+		# The plan includes travel time separately from rest and handling.
+		var index:=int(cargo.get("leg",0))
+		var leg:Dictionary=cargo.legs[index] if index>=0 and index<cargo.get("legs",[]).size() else {}
+		var seconds:=ceili(float(leg.get("travelSeconds",0.))*(1.-amount))
+		if seconds>0:return tr("Current leg %d%% · about %d s of travel left")%[floori(amount*100.),seconds]
 		return tr("Current leg %d%%")%floori(amount*100.)
 	return tr(str(cargo.get("status","In transit")))
 

@@ -23,7 +23,7 @@ func run()->void:
 	var map:=FlatBank.new()
 	root.add_child(map)
 	var view:=View.new()
-	var dock:={"type":"dock","ready":true,"hp":200.,"assigned":2.,"x":1.,"z":5.,"shoreAngle":PI/2,"unloadStart":100.,"unloadUntil":116.}
+	var dock:={"type":"dock","ready":true,"hp":200.,"assigned":2.,"x":1.,"z":5.,"shoreAngle":PI/2,"baseY":.16,"unloadKind":"wood","unloadStart":100.,"unloadUntil":116.}
 	var city:={"id":3,"team":0,"c":7,"r":3,"economy":Economy.initial_state(1,"inland",1)}
 	city.economy.buildings=[dock]
 	view.update(map,city,100.,1)
@@ -34,12 +34,19 @@ func run()->void:
 	if not view.porters.is_empty():
 		var carrier:Dictionary=view.porters.values()[0]
 		var start:Vector3=carrier.model.position
-		check(carrier.crate.visible,"A shorebound worker carries freight")
-		view.update(map,city,104.,1)
-		check(carrier.model.position.x>start.x+7. and is_equal_approx(carrier.model.position.y,.35),"Cargo follows the rotated shore and terrain")
-		check(not carrier.crate.visible,"Returning porters carry no crate")
+		check(not carrier.pack.visible,"Porter reaches down before pickup")
+		view.update(map,city,101.,1)
+		check(carrier.pack.visible and carrier.model.has_meta("job_load"),"A shorebound worker carries freight in hand")
+		view.update(map,city,105.5,1)
+		check(carrier.model.position.x>start.x+9. and is_equal_approx(carrier.model.position.y,.16+View.Pier.DECK_HEIGHT),"Cargo follows the rotated pier deck")
+		check(carrier.pack.visible,"Load stays with porter until drop-off")
+		view.update(map,city,106.,1)
+		check(not carrier.pack.visible,"Porter sets the load down before turning")
+		view.update(map,city,109.,1)
+		check(not carrier.pack.visible and carrier.model.position.x<start.x+6.,"Worker walks back empty-handed")
+		check(absf(sin(carrier.model.rotation.y)+1.)<.01,"Returning porter faces the ship")
 	dock.assigned=1.
-	view.update(map,city,106.,1)
+	view.update(map,city,110.,1)
 	await process_frame
 	check(view.porters.size()==1 and map.get_child_count()==2,"Smaller crew releases excess worker instances")
 	view.update(map,city,116.,1)

@@ -29,6 +29,64 @@ DECK = (0.41, 0.671, 0.913, 1.043, 1.076, 0.742, 0.613)
 TRIM = (DARK, TEAL, RED, "61291f", INK, BLACK, TEAL)
 
 
+class Rig(Part):
+    """UV0 encodes a motion channel and its local anchor, see merchant_paint.gdshader."""
+
+    def __init__(self, name):
+        super().__init__(name)
+        self.ranges = []
+        self.yards = []
+
+    def mark(self, start, channel, anchor):
+        self.ranges.append((start, len(self.v), channel, anchor))
+
+    def build(self, mat):
+        obj = super().build(mat)
+        mesh = obj.data
+        uv = mesh.uv_layers.new(name="Motion")
+        tags = [(0.0, 1.0)] * len(self.v)
+        for start, end, channel, anchor in self.ranges:
+            # Blender's glTF exporter inverts V.
+            tags[start:end] = [(float(channel), 1.0 - anchor)] * (end - start)
+        for loop in mesh.loops:
+            uv.data[loop.index].uv = tags[loop.vertex_index]
+        if self.yards:
+            yard = mesh.uv_layers.new(name="Yard")
+            anchors = [(0.0, 1.0)] * len(self.v)
+            for start, end, z in self.yards:
+                anchors[start:end] = [(z, 1.0)] * (end - start)
+            for loop in mesh.loops:
+                yard.data[loop.index].uv = anchors[loop.vertex_index]
+        return obj
+
+
+class DeckLoad(Rig):
+    """Keep barrels, sacks and containers whole. Clear upper tiers first."""
+
+    def __init__(self):
+        super().__init__("Load")
+        self.packages = []
+
+    def pack(self, draw, p, *args):
+        start = len(self.v)
+        draw(p, *args)
+        self.packages.append((round(p[1], 2), p[2], p[0], start, len(self.v)))
+
+    def cask(self, p, *args):
+        self.pack(super().cask, p, *args)
+
+    def crate(self, p, *args):
+        self.pack(super().crate, p, *args)
+
+    def bale(self, p, *args):
+        self.pack(super().bale, p, *args)
+
+    def build(self, mat):
+        for i, (_, _, _, start, end) in enumerate(sorted(self.packages)):
+            self.ranges.append((start, end, 7, i / len(self.packages)))
+        return super().build(mat)
+
+
 def hull(m, age):
     w, h = WIDTH[age], DECK[age]
     modern = age >= 5
@@ -143,6 +201,7 @@ def sail(m, z, y, w, h, age, angle, top=False):
         )
 
     m.beam(pos(-1.164, 0), pos(1.164, 0), 0.052, DARK, True)
+    canvas = len(m.v)
     for j in range(10):
         c = [LINEN, "eed3a5", "f5ddb5", "deb879", "f6e8c6"][age]
         if age == 1 and j in (1, 8):
@@ -160,9 +219,16 @@ def sail(m, z, y, w, h, age, angle, top=False):
             -b * 0.021,
         )
         m.path([pos(t, i / 8) + b * 0.009 for i in range(9)], 0.012, shade(c, 0.69), 4)
+    m.mark(canvas, 1 + angle, y)
     for t in (-1.0, 1.0):
+        sheet = len(m.v)
         m.line(pos(t, 1), (t * 1.08, DECK[age], z + 0.8), 0.071)
+        # The clew rises with the sail, the deck end stays tied down.
+        for j in range(5):
+            ring = sheet + 4 * j
+            m.ranges.append((ring, ring + 4, 2, (y - pos(t, 1).y) * (1.0 - j * 0.25)))
         m.line(pos(t * 1.125, 0), (0, y + 0.524, z), 0.023)
+    trim = len(m.v)
     for v in (0.0, 1.0):
         m.path([pos(i * 0.2 - 1, v) for i in range(11)], 0.022, ROPE, 5)
     if age in (2, 4) and not top:
@@ -176,6 +242,8 @@ def sail(m, z, y, w, h, age, angle, top=False):
                     return (pos(-d, v) + b * (0.037 * sign), pos(d, v) + b * (0.037 * sign))
 
                 m.wall([stripe(u), stripe(u + 0.073)], RED if age == 4 else FLAG, b * 0.009 * sign)
+    m.mark(trim, 1 + angle, y)
+    m.yards.append((canvas, len(m.v), z))
 
 
 def mast(m, z, h, age, width=0.0, height=0.0, angle=0.39, crow=False):
@@ -205,6 +273,7 @@ def mast(m, z, h, age, width=0.0, height=0.0, angle=0.39, crow=False):
             m.path([(0, h + dy, z), (0, h + dy + 0.047, z)], 0.441, GOLD, 14)
     if width:
         sail(m, z, h - 0.567, width, height, age, angle)
+    pennant = len(m.v)
     m.wall(
         [
             ((0.045, h + 0.256, z), (0, h - 0.041, z)),
@@ -214,6 +283,7 @@ def mast(m, z, h, age, width=0.0, height=0.0, angle=0.39, crow=False):
         FLAG,
         (0.023, 0, 0),
     )
+    m.mark(pennant, 3, z)
 
 
 def ancient(m, load, age):
@@ -230,11 +300,14 @@ def ancient(m, load, age):
                         ROPE,
                     )
         for s in (-1, 1):
+            pivot = len(m.v)
             m.beam((s * 0.36, 0.784, -2.047), (s * 1.468, 0.067, -3.896), 0.046, PLANK, True)
             m.oval((s * 1.382, 0.105, -3.824), (0.077, 0.19, 0.52), BRIGHT, 9, 5, yaw=0.44 * s)
+            m.mark(pivot, 4, -2.812)
         for i in range(3):
             load.bale((0, 0.052, -0.267 + i * 0.823), 0.883, ROPE if i % 2 else LINEN)
         for i in range(2):
+            strap = len(load.v)
             load.path(
                 [
                     (-0.766, 0.393, -0.45 + i * 1.25),
@@ -245,14 +318,17 @@ def ancient(m, load, age):
                 DARK,
                 6,
             )
+            load.mark(strap, 8, 0.71)
         return
     if age == 1:
         mast(m, 0.35, 5.721, age, 4.387, 3.124)
         for i in range(5):
             z = i * 0.628 - 0.983
             for s in (-1, 1):
+                pivot = len(m.v)
                 m.beam((s * 0.437, h + 0.331, z - 0.43), (s * 2.345, 0.032, z + 0.628), 0.044, PLANK, True)
                 m.oval((s * 2.381, 0.044, z + 0.681), (0.382, 0.073, 0.154), BRIGHT, 8, 4, yaw=0.431 * s)
+                m.mark(pivot, 5, z + 0.096)
         for i in range(4):
             for s in (-1, 1):
                 load.cask((s * 0.473, h - 0.117, -2.717 + 0.884 * i), 1.136, True)
@@ -334,6 +410,7 @@ def sailer(m, load, age):
             sail(m, z, peak - 2.214, w, 2.34, age, 0.325)
         mast(m, -3.212, 5.331, age)
         m.beam((0, 3.279, -1.347), (0, 5.807, -4.799), 0.058, DARK, True)
+        lateen = len(m.v)
         m.wall(
             [
                 ((0, 5.78, -4.791), (0, 5.727, -4.787)),
@@ -343,6 +420,7 @@ def sailer(m, load, age):
             LINEN,
             (0.041, 0, 0),
         )
+        m.mark(lateen, 6, 0.0)
         m.line((0, 7.391, -0.336), (0, 6.416, 2.781), 0.089)
         m.line((0, 6.416, 2.781), (0, 2.877, 6.503), 0.073)
         for s in (-1, 1):
@@ -405,8 +483,13 @@ def steel(m, load, age):
                 for level in range(1 if i == 2 else 2):
                     x = (j - 1) * 0.624
                     c = [RED, BRIGHT, TEAL, "75998d", "984035", WHITE, FLAG][(i + j * 2 + level * 3) % 7]
-                    container(
-                        load, (x, h - 0.117 + 0.623 * level, -1.543 + i * 2.076), 0.586, 0.587, 1.972, c
+                    load.pack(
+                        lambda p, *args: container(load, p, *args),
+                        (x, h - 0.117 + 0.623 * level, -1.543 + i * 2.076),
+                        0.586,
+                        0.587,
+                        1.972,
+                        c,
                     )
         m.beam((0, h, 4.23), (0, 2.1, 4.23), 0.033, WHITE)
         m.box((0, 0.698, 4.261), (1.321, 0.376, 0.713), IRON)
@@ -414,8 +497,8 @@ def steel(m, load, age):
 
 
 def make(age):
-    m = Part("Body")
-    goods = Part("Load")
+    m = Rig("Body")
+    goods = DeckLoad()
     hull(m, age)
     if age <= 2:
         ancient(m, goods, age)

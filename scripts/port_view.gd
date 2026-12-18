@@ -4,6 +4,9 @@ const Ports=preload("res://scripts/port_operations.gd")
 const Models=preload("res://scripts/period_ship_visuals.gd")
 const Humans=preload("res://scripts/human_factory.gd")
 const Motion=preload("res://scripts/human_motion.gd")
+const Equipment=preload("res://scripts/human_equipment.gd")
+const Pier=preload("res://scripts/shore_dock.gd")
+const CYCLE:=12.
 var booths:Dictionary={}
 var porters:Dictionary={}
 
@@ -26,9 +29,32 @@ func office(view:Node3D,origin:Vector3,yaw:float)->Node3D:
 	Models.block(post,Vector3(-.84,1.74,-1.12),Vector3(.58,.93,.06),cloth)
 	return post
 
+static func load_kind(resource:String)->String:
+	if resource in ["wood","plank","timber"]:return "lumber"
+	if resource in ["fruit","berries","vegetables","fish","apple"]:return "berries"
+	return "builder"
+
+# Stop at both ends, turn in place and walk back empty-handed. Keep the
+# central part of the walk at constant speed to match the stride animation.
+static func stride(t:float)->float:
+	var x:=clampf(t,0.,1.)
+	if x<.1:return 5.*x*x/.9
+	if x>.9:return 1.-5.*(1.-x)*(1.-x)/.9
+	return (x-.05)/.9
+
+static func porter_pose(phase:float)->Dictionary:
+	var distance:=stride((phase-.07)/.36)-stride((phase-.57)/.36)
+	var turn:=PI*(smoothstep(.50,.57,phase)+smoothstep(.93,1.,phase))
+	var walking:=(phase>.07 and phase<.43) or (phase>.57 and phase<.93)
+	var carrying:=phase>=.047 and phase<.467
+	return {"distance":distance,"turn":turn,"moving":walking,"loaded":carrying,
+		"action":"carry" if carrying else "gather" if phase<.047 or (phase>=.467 and phase<.5) else ""}
+
 func update(view:Node3D,city:Dictionary,time:float,age:int)->void:
 	var used:={}
-	for dock:Dictionary in city.economy.get("buildings",[]):
+	var buildings:Array=city.economy.get("buildings",[])
+	for index in buildings.size():
+		var dock:Dictionary=buildings[index]
 		if not dock.get("harborOffice",false) or not Ports.active(dock):continue
 		var place:=Vector2(dock.x,dock.z)
 		var yaw:=float(dock.get("shoreAngle",0))
@@ -40,24 +66,34 @@ func update(view:Node3D,city:Dictionary,time:float,age:int)->void:
 			var at:=place+inland*4.+side*2.7
 			booths[slot]=office(view,Vector3(at.x,maxf(.24,view.display_height(at.x,at.y)),at.y),yaw)
 		if float(dock.get("unloadUntil",0))<=time:continue
-		for i in ceili(Ports.staff(dock)):
-			var key:=slot+"/%d/%d"%[i,age]
+		var count:=ceili(Ports.staff(dock))
+		var kind:=load_kind(dock.get("unloadKind",""))
+		var deck_y:=float(dock.get("baseY",.22))+Pier.DECK_HEIGHT
+		if "building_root" in view and is_instance_valid(view.building_root):
+			var pier:Node3D=view.building_root.get_node_or_null("Building_%d"%index)
+			if pier!=null:deck_y=pier.position.y+Pier.DECK_HEIGHT
+		for i in count:
+			var key:=slot+"/%d/%d/%s"%[i,age,kind]
 			used[key]=true
 			if not porters.has(key) or not is_instance_valid(porters[key].model):
 				var model:Node3D=Humans.resident(Humans.pick_body(key,"market_woman"),age,"market_woman",Humans.stable_hash(key),city)
 				view.add_child(model)
 				model.scale=Vector3.ONE*1.52
-				var crate:=Models.block(model,Vector3(0,.83,.4),Vector3(.6,.44,.49),Models.material(Color("b8844c"),"period_navalPlank",1))
-				porters[key]={"model":model,"motion":Motion.new(),"crate":crate}
+				model.set_meta("motion_no_turn",true)
+				var pack:=Equipment.load_for(model,kind)
+				if pack==null:
+					pack=Models.block(model,Vector3(0,.63,.3),Vector3(.44,.34,.36),Models.material(Color("b8844c"),"period_navalPlank",1))
+				else:model.set_meta("job_load",pack)
+				porters[key]={"model":model,"motion":Motion.new(),"pack":pack}
 			var worker:Dictionary=porters[key]
-			var phase:=fposmod(time-float(dock.unloadStart)+i*2.5,8.)/8.
-			var carrying:=phase<.5
-			var distance:=1.-absf(phase*2.-1.)
-			var pos:=place+inland*lerpf(-2.2,6.,distance)+side*(float(i-1)*.52+(.18 if carrying else -.18))
-			worker.model.position=Vector3(pos.x,maxf(float(dock.get("baseY",.22))+.1,view.display_height(pos.x,pos.y)),pos.y)
-			worker.model.rotation.y=yaw if carrying else yaw+PI
-			worker.crate.visible=carrying
-			worker.motion.apply(worker.model,time,true,"carry" if carrying else "",1.,worker.motion.distance_at(pos))
+			var phase:=fposmod((time-float(dock.get("unloadStart",time)))/CYCLE+float(i)/count,1.)
+			var pose:=porter_pose(phase)
+			var lane:=(float(i)-.5*(count-1))*.94
+			var pos:=place+inland*lerpf(-4.65,4.75,pose.distance)+side*lane
+			worker.model.position=Vector3(pos.x,maxf(deck_y,view.display_height(pos.x,pos.y)),pos.y)
+			worker.model.rotation.y=yaw+pose.turn
+			worker.pack.visible=pose.loaded
+			worker.motion.apply(worker.model,time,pose.moving,pose.action,1.,worker.motion.distance_at(pos))
 	for storage:Dictionary in [booths,porters]:
 		for key:String in storage.keys():
 			if used.has(key):continue

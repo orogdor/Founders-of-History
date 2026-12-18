@@ -43,7 +43,7 @@ func refresh(game_host:Node,town:Dictionary)->void:
 		var journeys:=[]
 		for cargo:Dictionary in host.game.get("shipments",[]):
 			if shows_shipment(cargo):
-				journeys.append([cargo.id,cargo.from,cargo.to,cargo.get("mode","road"),cargo.goods.keys(),cargo.get("leg",0)])
+				journeys.append([cargo.id,cargo.from,cargo.to,cargo.get("mode","road"),cargo.goods.keys(),cargo.get("leg",0),can_follow(cargo)])
 		current+=str(journeys)
 		if current==signature:
 			for card in route_cards:card.update_state(host.game.time)
@@ -379,6 +379,9 @@ func shows_shipment(cargo:Dictionary)->bool:
 	var leg:=int(cargo.get("leg",-1))
 	return cargo.has("portStage") and leg>=0 and leg<cargo.get("legs",[]).size() and cargo.legs[leg].stop.cityId==city.id
 
+func can_follow(cargo:Dictionary)->bool:
+	return host.has_method("follow_merchant") and host.merchant_visible(cargo)
+
 func show_routes()->void:
 	note(tr("Redistribution hub") if Policy.hub(host.game,city) else tr("Regular imports and onward deliveries develop a trade hub."),true)
 	if W.lodging(city):note(tr("Inn · %d min rest, saving %d min per stop.")%[W.INN_REST/60.,(W.CAMP_TIME-W.INN_REST)/60.])
@@ -400,6 +403,7 @@ func show_routes()->void:
 		var card:=RouteCard.new()
 		body.add_child(card)
 		card.build(host.game,cargo," → ".join(route),direction,caption)
+		if can_follow(cargo):card.add_follow(host.follow_merchant.bind(cargo))
 		route_cards.append(card)
 	if route_cards.is_empty():note(tr("No active shipments. Open Supplies to place an order."))
 	var labels:={"public":tr("Treasury"),"family":tr("Families"),"merchant":tr("Merchant house"),"independent":tr("Independent merchant")}

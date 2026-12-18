@@ -584,3 +584,18 @@ msgstr "Vill"
 
 msgid "Salt"
 msgstr "Sool"
+
+msgid "Follow shipment on the map"
+msgstr "Jälgi saadetist kaardil"
+
+msgid "Following shipment · pan to stop"
+msgstr "Jälgid saadetist · lõpetamiseks liiguta kaarti"
+
+msgid "Berth · %d ahead · about %d s wait"
+msgstr "Kaikoht · ees %d · ooteaeg umbes %d s"
+
+msgid "Current leg %d%% · about %d s of travel left"
+msgstr "Teelõigust läbitud %d%% · sõita veel umbes %d s"
+
+msgid "Shipment tracking stopped"
+msgstr "Saadetise jälgimine lõppes"

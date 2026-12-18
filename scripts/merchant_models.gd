@@ -26,6 +26,7 @@ static func add_wake(vehicle:Node3D,era:int)->void:
 	var wake:=MeshInstance3D.new()
 	wake.name="Wake"
 	wake.mesh=wake_mesh
+	vehicle.set_meta("wake_width",WAKE_WIDTH[era])
 	wake.scale.x=WAKE_WIDTH[era]
 	wake.position.z=-3.4
 	wake.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -52,6 +53,7 @@ static func make(sea:bool, era:int, team:int, world:bool) -> Node3D:
 		mesh.material_override = paints[tint]
 		if mesh.name.begins_with("Axle"):
 			axles.append(mesh)
+	vehicle.set_meta("overview",world)
 	vehicle.set_meta("axles",axles)
 	vehicle.set_meta("model_key",key)
 	if sea:
@@ -63,25 +65,57 @@ static func make(sea:bool, era:int, team:int, world:bool) -> Node3D:
 		Steam.add(vehicle,Vector3(0,2.77,-.63) if sea else Vector3(0,2.94,2.524),Vector2(.94,1.76),"steam",team)
 	return vehicle
 
-static func update(vehicle:Node3D, goods:Dictionary, time:float, metres:float, sea:bool, moving:=false) -> void:
-	var laden := false
-	for good in goods:
-		if float(goods[good])>.0001:
-			laden = true
-			break
-	vehicle.get_node("Load").visible = laden
+# A vessel shortens sail on its last approach. Reconstruct the animation from
+# the shipment clock so reopening a tile or a save produces the same pose.
+static func sail_drive(cargo:Dictionary,moving:bool)->float:
+	if not moving:return 0.
+	var leg:=int(cargo.get("leg",-1))
+	if leg<0 or leg>=cargo.get("legs",[]).size():return 1.
+	var left:int=cargo.get("path",[]).size()
+	var total:int=cargo.legs[leg].get("path",[]).size()
+	var phase:=progress(cargo)
+	var raising:=smoothstep(0.,.86,phase) if left==total else 1.
+	var lowering:=1.-smoothstep(.10,.99,phase) if left==1 else 1.
+	return minf(raising,lowering)
+
+static func update(vehicle:Node3D, goods:Dictionary, time:float, metres:float, sea:bool, moving:=false, cargo:Dictionary={}) -> void:
+	var load_mesh:MeshInstance3D=vehicle.get_node("Load")
+	var body:MeshInstance3D=vehicle.get_node("Body")
+	var fraction:=Ports.remaining_fraction(cargo,goods)
+	load_mesh.visible=fraction>0.
 	if sea:
-		vehicle.rotation.z = .029*sin(time*1.63)
-		vehicle.position.y = vehicle.scale.y*(.03*sin(time*1.32)+(.0 if laden else .036))
+		var drive:=sail_drive(cargo,moving)
+		var t:=time+fposmod(float(cargo.get("id",0))*2.39996,TAU)
+		var rig:=Vector4(t,drive,fraction,sqrt(drive))
+		body.set_instance_shader_parameter("rig",rig)
+		load_mesh.set_instance_shader_parameter("rig",rig)
+		var swell:=.42+.58*drive
+		vehicle.rotation.z=.031*sin(t*1.63)*swell
+		vehicle.rotation.x=.009*sin(t*1.24+.7)*swell
+		vehicle.position.y=vehicle.scale.y*(.033*sin(t*1.32)*swell+.065*(1.-fraction))
 		var wake:MeshInstance3D=vehicle.get_node_or_null("Wake")
 		if wake!=null:
-			wake.visible=moving
-			# Keep foam on the surface as the hull rises and rolls.
-			wake.rotation.z=-vehicle.rotation.z
-			wake.position.y=(.045-vehicle.position.y)/vehicle.scale.y
-	elif metres>0.:
-		for axle:Node3D in vehicle.get_meta("axles"):
-			axle.rotation.x = fposmod(axle.rotation.x+metres/axle.position.y,TAU)
+			wake.visible=moving and drive>.01
+			wake.set_instance_shader_parameter("voyage",Vector2(t,drive))
+			# Keep the entire wake on the surface as the hull rises and rolls.
+			var level:=vehicle.basis.inverse()
+			wake.basis=level*Basis.from_scale(Vector3(float(vehicle.get_meta("wake_width")),1.,1.)*vehicle.scale)
+			wake.position=level*Vector3(0.,.045-vehicle.position.y,-3.4*vehicle.scale.z)
+		return
+	var axles:Array=vehicle.get_meta("axles")
+	if metres>0.:
+		for axle:Node3D in axles:
+			axle.rotation.x=fposmod(axle.rotation.x+metres/axle.position.y,TAU)
+	# Body and load ride on the suspension, with the wheels on their axles.
+	if not axles.is_empty() and not vehicle.get_meta("overview",false):
+		var angle:float=axles[0].rotation.x
+		var amount:=.012 if moving and metres>0. else 0.
+		var pitch:=amount*.52*sin(2.*angle+.7)
+		var bump:=amount*(sin(3.*angle)+.36*cos(5.*angle))
+		for part in [body,load_mesh]:
+			part.rotation.x=pitch
+			part.position.y=bump
+
 
 # Sample the same cached channel that draws the river, including upstream trips.
 # The result is in atlas coordinates so it can also position the world marker.
@@ -148,6 +182,15 @@ static func progress(cargo:Dictionary) -> float:
 		return 0.
 	return clampf(float(cargo.get("travelClock",0.))/maxf(.001,float(cargo.get("travelDuration",1.5))),0.,1.)
 
+# Detail movement eases into a berth without extending the economic travel
+# clock. At the outer end of the approach the velocity matches open water.
+static func approach(stop:Dictionary,point:Vector2,phase:float,leaving:bool)->void:
+	var away:=phase if leaving else 1.-phase
+	var direction:Vector2=(point-stop.point)*(1. if leaving else -1.)
+	stop.point=stop.point.lerp(point,away*away*(2.-away))
+	if not direction.is_zero_approx():
+		stop.heading=lerp_angle(stop.heading,atan2(direction.x,direction.y),smoothstep(0.,.42,away))
+
 static func detail_route(host:Node,cargo:Dictionary,center:Vector2i,era:int) -> Dictionary:
 	var origin := Grid.center(center.x,center.y)
 	var reach := channel(host,cargo)
@@ -170,9 +213,7 @@ static func detail_route(host:Node,cargo:Dictionary,center:Vector2i,era:int) -> 
 	if not path.is_empty():
 		var other:Dictionary = path[0] if leaving else cargo
 		var point := (Grid.center(int(other.c),int(other.r))-origin)*SCALE_XZ
-		var direction:Vector2 = (point-stop.point)*(1. if leaving else -1.)
-		stop.point=stop.point.lerp(point,progress(cargo) if leaving else 1.-progress(cargo))
-		stop.heading=atan2(direction.x,direction.y)
+		approach(stop,point,progress(cargo),leaving)
 	if host.detail_rendered_height(stop.point.x,stop.point.y)<-.05:
 		stop.water_y=0.
 	elif "detail_root" in host and is_instance_valid(host.detail_root) and is_instance_valid(host.world_vegetation):

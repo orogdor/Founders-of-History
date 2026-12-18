@@ -40,9 +40,23 @@ static func at(city:Dictionary,stop:Dictionary)->Dictionary:
 # Queue state belongs to the shipment, so a save or a different iteration
 # order cannot let a later arrival jump the queue. Never accrue work in line.
 static func load_size(cargo:Dictionary)->float:
+	return goods_size(cargo.get("goods",{}))
+
+static func goods_size(goods:Dictionary)->float:
 	var amount:=0.
-	for quantity in cargo.goods.values():amount+=maxf(0.,float(quantity))
+	for key:String in goods:amount+=maxf(0.,float(goods[key]))
 	return amount
+
+# Direct deliveries leave the shipment in small batches. Transshipment
+# keeps the manifest intact and records the units already moved separately.
+static func remaining_fraction(cargo:Dictionary,goods:Dictionary)->float:
+	var mass:=goods_size(goods)
+	var batch:=float(cargo.get("unloadBatch",mass))
+	if batch<=0.:return 0.
+	return clampf((mass-float(cargo.get("transferred",0.)))/batch,0.,1.)
+
+static func remaining_units(cargo:Dictionary)->float:
+	return maxf(0.,load_size(cargo)-float(cargo.get("transferred",0.)))
 
 static func rate(dock:Dictionary)->float:
 	return BARE_RATE+staff(dock)*PORTER_RATE
@@ -54,14 +68,15 @@ static func backlog(state:Dictionary)->Dictionary:
 	for cargo:Dictionary in state.get("shipments",[]):
 		if cargo.get("portStage","") not in ["working","queue"] or cargo.get("blocked",false):continue
 		var key:String="port:"+cargo.portKey
-		work[key]=float(work.get(key,0.))+maxf(0.,load_size(cargo)-float(cargo.get("transferred",0.)))
+		work[key]=float(work.get(key,0.))+remaining_units(cargo)
 	return work
 
 static func release(cargo:Dictionary,dock:Dictionary)->void:
 	if dock.get("unloadId",-1)==cargo.id:
 		dock.erase("unloadUntil")
+		dock.erase("unloadKind")
 		dock.erase("unloadId")
-	for field in ["unloadAt","transferred","portKey","portArrival","portStage","berthRank","unloadBatch","unloadRate"]:
+	for field in ["unloadAt","transferred","portKey","portArrival","portStage","berthRank","berthWait","unloadBatch","unloadRate"]:
 		cargo.erase(field)
 
 static func defer_unloading(cargo:Dictionary,dock:Dictionary,reason:String)->void:
@@ -89,25 +104,36 @@ static func allowance(state:Dictionary,cargo:Dictionary,stop:Dictionary,dock:Dic
 		cargo.portKey="%d:%d:%d"%[stop.cityId,stop.c,stop.r]
 	if dock.get("unloadId",-1)!=cargo.id:
 		var ahead:=0
+		var units:=0.
 		for other:Dictionary in state.shipments:
 			if other.id==cargo.id or other.get("blocked",false):continue
 			if other.id==dock.get("unloadId",-1):
 				# A long simulation tick can exceed the porters' visual timer.
 				# Only legacy shipments need that timer to identify the occupant.
-				if other.get("portStage","")=="working" and other.get("portKey","")==cargo.portKey:
-					ahead+=1
-				elif not other.has("portStage") and float(dock.get("unloadUntil",0.))>now:
-					ahead+=1
-			elif other.get("portKey","")==cargo.portKey and other.get("portStage","")=="queue":
-				if other.portArrival<cargo.portArrival or (other.portArrival==cargo.portArrival and other.id<cargo.id):
-					ahead+=1
+				var busy:bool=other.get("portStage","")=="working" and other.get("portKey","")==cargo.portKey
+				var legacy:bool=not other.has("portStage") and float(dock.get("unloadUntil",0.))>now
+				if not (busy or legacy):continue
+			else:
+				if other.get("portKey","")!=cargo.portKey or other.get("portStage","")!="queue":continue
+				if other.portArrival>cargo.portArrival or (other.portArrival==cargo.portArrival and other.id>cargo.id):continue
+			ahead+=1
+			units+=remaining_units(other)
 		if ahead>0:
 			cargo.berthRank=ahead
+			cargo.berthWait=units/rate(dock)
 			cargo.portStage="queue"
 			cargo.status=TranslationServer.translate("Waiting for a berth")
 			return 0.
+		cargo.erase("berthWait")
 		dock.unloadId=cargo.id
 		dock.unloadStart=now
+		# Only save a resource key for the visible load, never a scene or cargo reference.
+		var largest:=0.
+		dock.unloadKind=""
+		for key:String in cargo.goods:
+			if float(cargo.goods[key])>largest:
+				dock.unloadKind=key
+				largest=float(cargo.goods[key])
 		previous=now
 	dock.unloadUntil=now+12.
 	cargo.berthRank=0
