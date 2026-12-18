@@ -1,5 +1,8 @@
 extends RefCounted
 
+const Movement = preload("res://scripts/resident_movement.gd")
+var movement := Movement.new()
+
 const Attendance = preload("res://scripts/culture_attendance.gd")
 const Commutes=preload("res://scripts/resident_commutes.gd")
 const Shifts=preload("res://scripts/resident_shifts.gd")
@@ -406,7 +409,7 @@ static func route_to(p: Vector2, goal: Vector2, life: Dictionary, runtime: Dicti
 		return [coords(square), coords(goal)]
 	return [coords(goal)]
 
-static func move_resident(state: Dictionary, site: Dictionary, person: Dictionary, now: float, tracks: Array, runtime: Dictionary) -> void:
+static func move_resident(state: Dictionary, site: Dictionary, person: Dictionary, now: float, tracks: Array, runtime: Dictionary, batch: Movement = null) -> void:
 	var life: Dictionary = site.residentLife
 	# Positions are Vector2 float32 while timestamps are float64. A stale route
 	# or sub-millimeter displacement must never leave the simulation in an
@@ -459,6 +462,11 @@ static func move_resident(state: Dictionary, site: Dictionary, person: Dictionar
 			route = route_to(p,goal,life,runtime) if runtime.has("nav") or plan.activity!="panic" else [coords(goal)]
 			person.route = route
 		if route.is_empty():person.at=until;person.activity="waiting";continue
+		# Batch only uninterrupted trips. Swept raid contacts, schedule changes
+		# and panic must still be resolved in chronological order.
+		if batch != null and tracks.is_empty() and until == now and plan.activity != "panic" and now - start >= 0.01:
+			batch.enqueue(person, str(plan.activity), (now - start) * WALK_SPEED)
+			return
 		var next := point(route.front())
 		var speed := 5.5 if plan.activity == "panic" else WALK_SPEED
 		var distance := p.distance_to(next)
@@ -469,6 +477,38 @@ static func move_resident(state: Dictionary, site: Dictionary, person: Dictionar
 			continue
 		var arrival := minf(until, start + distance / speed)
 		travel(state, site, person, p.move_toward(next, (arrival - start)*speed), arrival, tracks, "panic" if plan.activity=="panic" else "walk")
+
+## Settle the entire slice before yielding, saving or rendering. A truncated
+## prefix that ran out of waypoints is replayed by the original walker.
+func finish_walks(job: Dictionary) -> void:
+	var count := movement.walkers.size()
+	if count == 0: return
+	var results := movement.solve(count)
+	for i in count:
+		var person: Dictionary = movement.walkers[i]
+		var route: Array = person.route
+		var reached := results[4*i+2]
+		var left := results[4*i+3]
+		if reached < 0 or reached > route.size() or (left > 0 and reached < route.size()):
+			var before := work_units
+			move_resident(job.state, job.site, person, job.now, job.tracks, job.runtime)
+			moves_left -= work_units - before
+			continue
+		person.at = job.now
+		if reached == route.size():
+			# Restore the precise doorway from the route, including sub-grid offsets.
+			var door := point(route.back())
+			person.x = door.x
+			person.z = door.y
+			person.erase("route")
+			person.activity = movement.activities[i] if left > 0 else "walk"
+		else:
+			person.x = float(results[4*i]) / Movement.SCALE
+			person.z = float(results[4*i+1]) / Movement.SCALE
+			person.activity = "walk"
+			for j in reached: route.pop_front()
+	movement.walkers.clear()
+	movement.activities.clear()
 
 func update_site(state: Dictionary, site: Dictionary, now: float, peace: bool, runtime: Dictionary={}) -> void:
 	var job:=begin_site(state,site,now,peace,runtime)
@@ -500,11 +540,14 @@ func continue_site(job:Dictionary,limited:=true)->bool:
 		var start := float(person.at)
 		if now <= start or now - float(person.get("detailAt", -10)) < 0.25: continue
 		var before:=work_units
-		move_resident(job.state, job.site, person, now, job.tracks, job.runtime)
+		move_resident(job.state, job.site, person, now, job.tracks, job.runtime, movement)
 		moves_left-=maxi(1,work_units-before)
+		if movement.walkers.size() == Movement.CAPACITY: finish_walks(job)
 		if limited and frame_move_budget>0 and moves_left<=0 and i<people.size():
+			finish_walks(job)
 			job.index=i
 			return false
+	finish_walks(job)
 	job.index=i
 	life.updated = now
 	return true

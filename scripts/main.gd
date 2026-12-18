@@ -5149,6 +5149,7 @@ func limit_small_shadow(node: Node) -> void:
 func new_resident_simulation() -> RefCounted:
 	var simulation:RefCounted=preload("res://scripts/settlement_residents.gd").new()
 	simulation.frame_move_budget=RESIDENT_FRAME_MOVES
+	simulation.movement.preference=resident_simulation.movement.preference
 	return simulation
 
 func run_autosave() -> void:

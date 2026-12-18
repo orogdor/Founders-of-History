@@ -98,6 +98,7 @@ var cnt := PackedInt32Array()
 var mon := PackedInt32Array()
 
 var rd: RenderingDevice
+var shader: RID
 var pipeline: RID
 var uniform_set: RID
 var buffers: Array[RID] = []
@@ -132,7 +133,7 @@ func use_gpu(check_steps := 8) -> String:
 		gpu_upload()
 		return "gpu (%s, verified)" % rd.get_device_name()
 	pos = saved[0]; state = saved[1]; contacts = saved[2]; arrivals = saved[3]; step_index = saved[4]
-	backend = "cpu"
+	free_gpu()
 	return "cpu (GPU result differed from the processor)"
 
 func step(count := 1) -> void:
@@ -151,7 +152,15 @@ func sync_from_gpu() -> void:
 	gpu_dirty = false
 
 func free_gpu() -> void:
+	backend = "cpu"
+	gpu_dirty = false
 	if rd == null: return
+	if uniform_set.is_valid(): rd.free_rid(uniform_set)
+	if pipeline.is_valid(): rd.free_rid(pipeline)
+	if shader.is_valid(): rd.free_rid(shader)
+	uniform_set = RID()
+	pipeline = RID()
+	shader = RID()
 	for b in buffers: rd.free_rid(b)
 	buffers.clear()
 	rd.free()
@@ -206,24 +215,40 @@ func cpu_step() -> void:
 # ---------------------------------------------------------------- Vulkan compute
 func gpu_start() -> bool:
 	if rd != null: return true
-	if DisplayServer.get_name() == "headless": return false
+	var sizes := [n * 2, n * 4, points.size(), seglen.size(), gw * gh, gw * gh, n, 4]
+	if not create_compute(SHADER, sizes): return false
+	rd.buffer_update(buffers[2], 0, points.size() * 4, points.to_byte_array())
+	rd.buffer_update(buffers[3], 0, seglen.size() * 4, seglen.to_byte_array())
+	return true
+
+## Shared by the closed-loop stress test and finite routes in the campaign.
+func create_compute(kernel: String, sizes: Array) -> bool:
+	if DisplayServer.get_name() == "headless" or RenderingServer.get_current_rendering_driver_name() != "vulkan": return false
 	rd = RenderingServer.create_local_rendering_device()
 	if rd == null: return false
 	var source := RDShaderSource.new()
 	source.language = RenderingDevice.SHADER_LANGUAGE_GLSL
-	source.source_compute = SHADER
+	source.source_compute = kernel
 	var spirv := rd.shader_compile_spirv_from_source(source)
 	if spirv.compile_error_compute != "":
 		push_warning("Movement layer shader: " + spirv.compile_error_compute)
 		rd.free(); rd = null
 		return false
-	var shader := rd.shader_create_from_spirv(spirv)
+	shader = rd.shader_create_from_spirv(spirv)
+	if not shader.is_valid():
+		free_gpu()
+		return false
 	pipeline = rd.compute_pipeline_create(shader)
-	var sizes := [n * 2, n * 4, points.size(), seglen.size(), gw * gh, gw * gh, n, 4]
+	if not pipeline.is_valid():
+		free_gpu()
+		return false
 	var uniforms: Array[RDUniform] = []
 	for b in sizes.size():
 		var bytes := PackedByteArray(); bytes.resize(maxi(4, int(sizes[b]) * 4))
 		var buffer := rd.storage_buffer_create(bytes.size(), bytes)
+		if not buffer.is_valid():
+			free_gpu()
+			return false
 		buffers.append(buffer)
 		var u := RDUniform.new()
 		u.uniform_type = RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER
@@ -231,8 +256,9 @@ func gpu_start() -> bool:
 		u.add_id(buffer)
 		uniforms.append(u)
 	uniform_set = rd.uniform_set_create(uniforms, shader, 0)
-	rd.buffer_update(buffers[2], 0, points.size() * 4, points.to_byte_array())
-	rd.buffer_update(buffers[3], 0, seglen.size() * 4, seglen.to_byte_array())
+	if not uniform_set.is_valid():
+		free_gpu()
+		return false
 	return true
 
 func gpu_upload() -> void:

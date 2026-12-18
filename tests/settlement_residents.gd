@@ -13,7 +13,7 @@ func raid_defense() -> void:
 	var tower:={"type":"watchtower","x":40.,"z":0.,"ready":true,"hp":100.,"assigned":1.}
 	var town:={"id":1,"team":0,"c":6,"r":6,"economy":{"buildings":[tower]}}
 	var army:={"id":2,"team":0,"c":6,"r":9}
-	var state:={"armies":[army],"units":[{"team":0,"kind":"infantry","hp":30,"armyId":2}]}
+	var state:={"time":0., "armies":[army],"units":[{"team":0,"kind":"infantry","hp":30,"armyId":2}]}
 	check(Raids.defence(state,town,0,{"fc":10,"fr":6}).full,"A staffed tower covers the approach it overlooks")
 	check(not Raids.defence(state,town,0,{"fc":2,"fr":6}).full,"A distant tower cannot defend the opposite approach")
 	tower.assigned=0.
@@ -69,6 +69,9 @@ func _initialize() -> void:
 	check(life.people.size()==2 and life.people[1].id==2,"Population changes preserve surviving IDs")
 	# A fast party passes through the city and both endpoints miss the walker.
 	var walker: Dictionary = life.people[1]
+	# The hall now supplies two watchmen. Disable it for this unguarded trip.
+	site.economy.buildings[0].disabled=true
+	check(not Raids.defence(state,site,1).some,"No patrol covers the test crossing")
 	walker.phase=0
 	walker.x=0; walker.z=0; walker.at=119
 	site.economy.realms[0].resources.bread=3

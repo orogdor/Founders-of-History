@@ -461,7 +461,7 @@ Tööplaan: „Founders of History – simulatsiooni tööplaan 100 linna ja 300
 - **Liikumiskiht (`scripts/movement_layer.gd`):** paljude tegelaste liikumine teekondadel, rahvamassi aeglustus ja elanike-koletiste kohtumised, ainult täisarvudega. Kaks rakendust: protsessor (tihedad massiivid) ja Vulkani compute shader, mis käivitamisel kontrollib end protsessori vastu ja lülitub erinevuse korral protsessorile. Test `tests/movement_layer.gd` on CI-s.
   - Toonu arvutis (Ryzen 5 5500, RTX 2080 Super) andis videokaart kõigis kolmes suuruses täpselt sama tulemuse.
   - Sammu aeg 12 000 tegelasega: protsessoril 27 ms, videokaardil 0,09 ms. 120 000 tegelasega: protsessoril 272 ms, videokaardil 0,22 ms.
-  - Mänguloogikaga pole liikumiskiht veel ühendatud (järgmine etapp).
+  - Põhimängu elanike teekonnad on nüüd ühendatud sama arvutuskihiga. Ülaltoodud ajad käivad ainult varasema eraldiseisva koormustesti kohta.
 - **Kiirendatud läbimängu tööriist** `tests/territory_coverage_run.gd`: jooksutab mängu salvestusest edasi, kuni riigipiirid katavad etteantud osa maismaast. Raporteerib linnad, külad, elanikud ja aja jaotuse.
 - Hilise mängu suurimad kulud (T≈458): kaubakärude liikumine `LocalNavigation.move` (umbes pool tootmise ajast), ehitajad, AI ehitusotsused, tööjõu jaotus. Need on järgmised sihtmärgid.
 - **Sammu suurusest sõltumatus (etapp 2):** test `tests/step_size_independence.gd` jooksutab salvestust taustalinnade sammuga 0,25 s, 0,5 s ja 1 s ning võrdleb tulemusi linnade kaupa.
@@ -592,3 +592,12 @@ Disainidokumenti ei muudetud. Orkide kaubanduse ja looduse hoidmise kaudu suhete
   - Värvid on vaiksed looduslikud toonid. Triibulised mähised ja maalitud rinnamuster on eemaldatud.
   - Kivikirvemeestel on endiselt laagrikuub, mille vöö on võistkonna värvi.
   - Testid `stone_age_kit`, `hero_wardrobe` ja `equipment_designs` on uuele komplektile kohandatud.
+
+
+## Elanike liikumine mängus (Vulkan Compute)
+
+- Linnade ja külade ühine simulatsioon kasutab faili `scripts/resident_movement.gd`. Iga elanik liigub mööda oma teed, peatub oma sihtkohas ja jätkab salvestusest sama marsruuti. Arvutus kasutab 1/256 meetri samme. Ühes rühmas on kuni 128 inimest ja korraga kuni kaheksa teelõiku inimese kohta.
+- Teeotsing, päevakava, ohukontaktid, põgenemine ja detailvaates eraldi juhitud tegelased jäävad protsessorile. Pikkade teelõikude ja pooleli jääva teekirjelduse puhul arvutab algne liikumisfunktsioon kogu sammu uuesti. Testiradade kordumist ja katselist rahvamassi aeglustust kampaanias ei kasutata.
+- Vulkani graafikarežiimis saab valikust `Resident movement` valida `Automatic`, `Vulkan` või `CPU`. Automaatrežiim kasutab alla kaheksa liikuja puhul protsessorit. Suuremate rühmade korral võrdleb see eri suurustega rühmade kaupa arvutusaega koos andmeedastusega. Esimene Vulkani tulemus ja mõõtmiste tulemused peavad protsessori omaga täpselt kattuma. Vea korral jätkab protsessor. Valik salvestub seadetes, arvutusvahendid ei kuulu salvestusse.
+- `Performance overlay` näitab praeguse simulatsiooni jooksul Vulkanile ja protsessorile antud teekonnasammude koguarve. Loendurid algavad mängu laadimisel uuesti.
+- Kontrollid on failides `tests/resident_movement.gd`, `tests/settlement_residents.gd` ja `tests/movement_layer.gd`. Vulkani kontrolliks käivita `godot --rendering-method mobile --rendering-driver vulkan --script res://tests/resident_movement.gd`. Kahe arvutusviisi võrdlus seitsme linnaga salvestusel andis sama oleku. Pilvekeskkonna tarkvaraline Vulkan ei mõõda füüsilise videokaardi jõudlust.
