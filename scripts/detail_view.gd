@@ -1674,7 +1674,7 @@ func update_hoofprints(time: float) -> void:
 				for at:Vector2 in [pos-side*.05,pos+side*.05,pos+front*.18]:
 					surface.add_vertex(Vector3(at.x,display_height(at.x,at.y)+.025,at.y))
 			continue
-		var size:=clampf(float(Fauna.BODY.get(kind,[1.78])[0])*.56,.41,1.58)
+		var size:=clampf(float(Fauna.BODY.get(kind,1.78))*.56,.41,1.58)
 		for foot in [-1,1]:
 			var center:=Vector2(mark.x,mark.z)+(side*float(foot)*.27+front*float(foot)*.33)*size
 			if kind in Fauna.PREDATORS or kind in ["elephant","monkey","hare","lizard"]:
@@ -1822,7 +1822,10 @@ func update_wildlife(city: Dictionary,time: float,delta: float,nav: Variant,extr
 			HabitatFauna.pose(animal,time*(7.4 if state.moving else 1.9),1.0 if state.moving else .12)
 			animal.rotation=Vector3(0,float(state.heading)-PI*.5,-.8 if state.lying else -.11*hop)
 			continue
-		animal.position=Vector3(state.x,y+(0.35 if state.lying else 0.0),state.z)
+		if state.lying:
+			# The mesh turns onto its flank. Use its own width for ground contact.
+			y+=animal.get_aabb().size.z*animal.scale.z*.46 if animal is MeshInstance3D else .35
+		animal.position=Vector3(state.x,y,state.z)
 		animal.rotation=Vector3(PI*0.46 if state.lying else 0,float(state.heading)-PI/2,0.0)
 		var clip: String="run" if state.running else "walk" if state.moving else "graze" if state.grazing else "idle"
 		if animal is MeshInstance3D:Fauna.pose(animal,clip,time,float(resource.id))

@@ -33,3 +33,18 @@ The world renderer batches features by mesh and chunk. The detail camera gets hi
 ## Verification
 
 Run `godot --headless -s tests/living_atlas.gd` from the Godot project. This covers seed determinism, climate and feeding, starting supplies, survey serialization, travel, crop batches, herd transfers, wildlife models and the shared landscape mesh library. For rendered checks use the existing terrain, water and weather tests with a graphics driver. When changing seed reconstruction, compare the pre-change landscape checksum and run a full save and reload of a new campaign.
+
+## Art and mesh generation
+
+The game uses the compressed meshes in `assets/living_atlas`. No copy of Blender is required to play. There are 18 wildlife species, 18 landscape and discovery models, and 18 separate lightweight silhouettes for the world map. Deer, hares, shore birds and domestic animals continue to use their existing assets.
+
+The source is in `tools/atlas_art`. To regenerate, run the following commands at the project root using Blender 4.3.2 and Godot 4.7.2. Choose a dedicated output folder outside the Godot project. The Blender command creates the editable scene and one GLB per mesh. The Godot command replaces the baked resources.
+
+```sh
+blender -b --factory-startup --python-exit-code 1 --python tools/atlas_art/build.py -- ../atlas-output
+godot --headless -s tools/atlas_art/bake.gd -- "$PWD/../atlas-output/glb"
+godot --headless -s tests/atlas_models.gd
+godot --headless -s tests/living_atlas.gd
+```
+
+Author in gameplay coordinates, with +Y up, animals facing +X and entrances facing +Z. Wildlife scale is the approximate length from nose to rump in metres. Roots at ground level allow the same placement on adjoining detail tiles. Terrain models have buried skirts for uneven ground. Each asset has a single indexed surface with vertex colour and baked contact shading. The importer adds distance-based levels of detail to the full meshes. The game applies the paint and movement shaders at load time. Gait and seasonal effects are driven by simulation time.
