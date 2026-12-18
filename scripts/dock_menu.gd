@@ -134,7 +134,7 @@ func page_cards(direction: int) -> void:
 func set_geometry(pos: Vector2,dimensions: Vector2,card: Vector2) -> void:
 	base_position=pos;base_dimensions=dimensions;card_size=card
 	var tall: bool=visible and kind in ["build","diplomacy","trade","journal","city","market","labor"]
-	var desired_height:=264.0 if kind=="diplomacy" else 344.0 if kind=="build" else 440.0 if kind in ["city","market","labor"] else 380.0
+	var desired_height:=330.0 if kind=="diplomacy" else 344.0 if kind=="build" else 440.0 if kind in ["city","market","labor"] else 380.0
 	var height:=minf(maxf(card.y,desired_height),maxf(card.y,pos.y+card.y-82.0)) if tall else card.y
 	position=pos-Vector2(0,height-card.y);size=Vector2(dimensions.x,height)
 	back.visible=not tall;tall_back.visible=tall
@@ -223,11 +223,11 @@ func _process(delta: float) -> void:
 		return
 	var stock: Dictionary=city.economy.realms[0].resources if not city.is_empty() else {}
 	var stamp:=str(city.get("id",-1))+":"+str(stock)+":"+str(host.game.research[0].known)+":"+str(host.game.research[0].active)+":"+str(host.game.ages[0])+":"+str(host.game.armies.size())+":"+str(host.game.settlers)+":"+str(host.game.get("visionRevision",0))
-	if kind=="diplomacy":stamp+=str(host.game.get("relations",{}))+str(host.game.cities.map(func(c):return [c.team,c.economy.realms[c.team].pop]))
+	if kind=="diplomacy":stamp+=str(floori(host.game.time/60.))+str(host.game.get("relations",{}))+str(host.game.cities.map(func(c):return [c.team,c.economy.realms[c.team].pop]))
 	elif kind=="journal":
 		if journal_board:
 			var entries:=TownNotices.items(host.game)
-			stamp="board:"+str(entries[0].id if not entries.is_empty() else 0)+":"+str(TownNotices.unread(host.game))
+			stamp="board:"+str(floori(host.game.time/60.))+":"+str(entries[0].id if not entries.is_empty() else 0)+":"+str(TownNotices.unread(host.game))
 		else:
 			var logs:=0
 			for c in host.game.cities:
@@ -481,14 +481,38 @@ func populate_diplomacy() -> void:
 			var icon:=TextureRect.new();icon.texture=load(UI+"ui-art-v263_"+str(data[0])+".webp");icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;icon.custom_minimum_size=Vector2(26,26);icon.tooltip_text=data[2];counters.add_child(icon)
 			var count:=Label.new();count.text=str(data[1]);count.tooltip_text=data[2];counters.add_child(count)
 		var relation:=Label.new();relation.text={"friendly":"Friendship","neutral":"Neutral","war":"War"}.get(current,current);relation.modulate=Color("df9a81") if current=="war" else Color("c4ceaf");column.add_child(relation)
+		var pact:=Diplomacy.terms(host.game,0,team)
+		var proposal:=Diplomacy.proposal(host.game,0,team)
+		var details:=Button.new()
+		details.text=tr("Treaties · Trust %d · Tension %d")%[pact.get("trust",0),pact.get("tension",0)]
+		if not proposal.is_empty():
+			var title:=tr("Alliance offer") if proposal=="alliance" else tr("Trade offer")
+			details.text=tr("%s · %d min")%[title,ceili((float(pact.proposal.until)-host.game.time)/60.)]
+			details.modulate=Color("ffdb88")
+		if pact.get("allied",false):relation.text+=" · "+tr("Defensive alliance")
+		if pact.get("embargo",false):relation.text+=" · "+tr("Trade embargo")
+		details.add_theme_font_size_override("font_size",13)
+		details.tooltip_text=tr("Open diplomacy to review treaties and war aims.")
+		details.pressed.connect(open_treaties.bind(team))
+		column.add_child(details)
 		if team==diplomacy_feedback_team and not diplomacy_feedback.is_empty():
 			var message:=Label.new();message.text=diplomacy_feedback;message.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;column.add_child(message)
 		var choices:=HBoxContainer.new();choices.add_theme_constant_override("separation",5);column.add_child(choices)
 		for entry in [["friendly","Friendship","gift"],["neutral","Neutral","shield"],["war","War","sword"]]:
-			var button:=Button.new();button.text=entry[1];button.disabled=current==entry[0];button.tooltip_text="Current relation" if button.disabled else "Change relation: "+str(entry[1])
+			var button:=Button.new();button.text=tr("Peace") if current=="war" and entry[0]=="neutral" else tr(entry[1]);button.disabled=current==entry[0];button.tooltip_text="Current relation" if button.disabled else "Change relation: "+str(entry[1])
+			if entry[0]=="war" and not Diplomacy.can_declare(host.game,0,team):
+				button.disabled=true
+				button.tooltip_text=tr("Peace, a truce or an alliance prevents war.")
+			if entry[0]=="friendly" and (current=="war" or proposal=="friendly"):
+				button.disabled=true
+				button.tooltip_text=tr("Review the proposal above.") if proposal=="friendly" else tr("Agree on peace first.")
 			button.icon=preload("res://scripts/mythic_ui.gd").icon(entry[2]);button.expand_icon=true;button.add_theme_constant_override("icon_max_width",27);button.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP;button.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
 			button.custom_minimum_size=Vector2(76,62);button.size_flags_horizontal=Control.SIZE_EXPAND_FILL;button.add_theme_font_size_override("font_size",11)
 			button.pressed.connect(change_relation.bind(team,entry[0]));choices.add_child(button)
+
+func open_treaties(team:int)->void:
+	close_menu()
+	hud.diplomacy_screen.open_screen(team)
 
 func change_relation(team: int,status: String) -> void:
 	var result:=Diplomacy.change_player_relation(host.game,team,status)
@@ -530,6 +554,10 @@ func notice_done(id:int)->void:
 	rebuild()
 
 func notice_action(entry:Dictionary,mode:String)->void:
+	if mode=="treaty":
+		TownNotices.mark_read(host.game,int(entry.id))
+		open_treaties(int(entry.envoy))
+		return
 	if mode=="map":
 		focus_event(entry)
 		return
@@ -543,6 +571,10 @@ func notice_action(entry:Dictionary,mode:String)->void:
 			host.switch_city(i)
 			break
 	match mode:
+		"overview":
+			TownNotices.mark_read(host.game,int(entry.id))
+			close_menu()
+			hud.open_city_overview()
 		"stocks":
 			close_menu()
 			hud.open_stores("food")
@@ -597,12 +629,20 @@ func populate_notice_items(feed:VBoxContainer)->void:
 		var actions:=HFlowContainer.new()
 		actions.add_theme_constant_override("h_separation",5)
 		column.add_child(actions)
-		if entry.kind!="intro":
+		if entry.kind=="treaty":
+			if TownNotices.live_offer(host.game,entry):
+				var minutes:=ceili((float(entry.until)-host.game.time)/60.)
+				actions.add_child(notice_button(tr("Review offer · %d min")%minutes,notice_action.bind(entry,"treaty")))
+			else:body.text+=" · "+tr("Offer closed")
+		elif entry.kind!="intro":
 			actions.add_child(notice_button(tr("Show on map"),notice_action.bind(entry,"map")))
 			match str(entry.kind):
 				"hero_request":populate_hero_actions(entry,actions,column)
 				"hero_quest_help":actions.add_child(notice_button("See the call for help",func():close_menu();host.open_hero_commissions(int(entry.city))))
 				"hero_result":pass
+				"fever","siege","payroll","ambush":
+					actions.add_child(notice_button(tr("Town overview"),notice_action.bind(entry,"overview")))
+					if entry.kind=="siege":actions.add_child(notice_button(tr("Stocks"),notice_action.bind(entry,"stocks")))
 				"food":
 					actions.add_child(notice_button(tr("Stocks"),notice_action.bind(entry,"stocks")))
 					actions.add_child(notice_button(tr("Market orders"),notice_action.bind(entry,"market")))
@@ -709,16 +749,17 @@ func populate_city_overview() -> void:
 func refresh_city_overview(city: Dictionary) -> void:
 	if not is_instance_valid(embedded_overview):return
 	var team:=int(city.team);var age:=int(host.game.ages[team])
-	overview_title.text=str(city.name)+" · "+str(Economy.DATA.data.ages[age].name)
+	overview_title.text=str(city.name)+" · "+tr(CityOverview.Catalog.AGE_NAMES[age])
 	var cell: Dictionary=host.city_cell_data(city);var resources:=PackedStringArray();var resource_keys:=PackedStringArray()
 	for key in cell.get("deposits",{}):
 		if cell.deposits[key] and (key!="oil" or "oil_drilling" in host.game.research[team].known):
-			resources.append(str(Economy.DATA.data.resource_names.get(key,CityRules.DEPOSIT_NAMES.get(key,key))));resource_keys.append(key)
+			resources.append(tr("Wild game") if key=="game" else Research.translated(str(Economy.DATA.data.resource_names.get(key,CityRules.DEPOSIT_NAMES.get(key,key)))));resource_keys.append(key)
 	if overview_resources.get_meta("stamp","")!=str(resource_keys):
 		overview_resources.set_meta("stamp",str(resource_keys))
 		for child in overview_resources.get_children():overview_resources.remove_child(child);child.queue_free()
 		for i in resource_keys.size():
 			var resource: String=resource_keys[i];var path:=UI+"ui-art-v263_res_"+str({"game":"meat","cacao":"food","cocoa":"food","ore":"iron"}.get(resource,resource))+".webp"
+			if resource=="game":path=UI+"ui-art-v263_bld_hunter.webp"
 			if ResourceLoader.exists(path):
 				var icon:=TextureRect.new();icon.texture=load(path);icon.custom_minimum_size=Vector2(29,29);icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;icon.tooltip_text=resources[i];overview_resources.add_child(icon)
 			else:

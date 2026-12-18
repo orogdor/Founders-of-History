@@ -43,8 +43,33 @@ func report(label:String,residents:TimedResidents,frame_usec:int,frames:int,wall
 			if not RuralSites.village_kind(city,district).is_empty():totals.villages+=1
 	for unit:Dictionary in game.units:
 		if AIMilitary.combat(unit):per_team[int(unit.team)].troops+=1
-	var share_res:=float(residents.spent_usec)/maxf(1.0,float(frame_usec))
+	report_economy(game)
+	var share_res:=float(residents.spent_usec)/float(frame_usec) if frame_usec>0 else 0.
 	print("COVERAGE %s T=%.1fmin land=%.1f%% realms=%s ages=%s | wall %.1fs per game-min, frame mean %.2f ms, residents %.0f%% of frame time"%[label,float(game.time)/60.0,coverage()*100.0,str(per_team),str(game.ages),wall_ms/1000.0/maxf(0.01,game_minutes),frame_usec/1000.0/maxi(1,frames),share_res*100.0])
+
+func report_economy(game:Dictionary)->void:
+	var totals:={"towns":game.cities.size(),"in_transit":game.get("migrants",[]).size(),"shipments":game.get("shipments",[]).size(),"wagons":game.get("supplyWagons",[]).size(),"hungry":0,"armyMeals":0.,"armyCost":0.,"sick":0,"masters":0,"mentored":0,"families":0,"shortages":0,"relief":0.,"wages":0.,"unfunded":0.,"repairs":0,"protected":0,"contacts":0,"war":0,"friendly":0,"allies":0}
+	for city:Dictionary in game.cities:
+		totals.families+=city.get("familyAccounts",{}).size()
+		totals.armyMeals+=float(city.get("armyMealsBought",0.))
+		totals.armyCost+=float(city.get("armyFoodSpent",0.))
+		totals.sick+=int(city.get("sickWorkers",0))
+		totals.shortages+=int(city.economy.realms[city.team].get("foodShortage",false))
+		totals.relief+=float(city.get("reliefMeals",0))
+		totals.wages+=float(city.get("wagesPaid",0))
+		totals.unfunded+=float(city.get("unfundedWages",0))
+		totals.repairs+=int(city.get("roadRepairs",0))
+		totals.protected+=int(city.get("guardedCarts",0))
+		for p:Dictionary in city.get("residentLife",{}).get("people",[]):
+			if p.get("profession")=="Master":totals.masters+=1
+			if p.has("mentorName"):totals.mentored+=1
+	for army:Dictionary in game.armies:totals.hungry+=int(army.get("hungry",0))
+	for pact:Dictionary in game.get("relations",{}).values():
+		if pact.has("contactAt"):totals.contacts+=1
+		if pact.status=="war":totals.war+=1
+		if pact.status=="friendly":totals.friendly+=1
+		if pact.get("allied",false):totals.allies+=1
+	print("REALMS T=%.1f "%(float(game.time)/60.),JSON.stringify(totals))
 
 func run() -> void:
 	var a:=OS.get_cmdline_user_args()
@@ -97,7 +122,8 @@ func run() -> void:
 	var wall0:=Time.get_ticks_msec()
 	var wall_mark:=wall0;var frame_usec:=0;var frames:=0;var minutes_mark:=float(scene.game.time)/60.0
 	var next_report:=minutes_mark;var next_save:=minutes_mark+30.0
-	report("start",residents,1,1,0,1.0)
+	residents.spent_usec=0
+	report("start",residents,0,0,0,1.0)
 	var s:=0
 	var ages:Array=scene.game.ages.duplicate()
 	while float(scene.game.time)<max_minutes*60.0:

@@ -15,6 +15,9 @@ const UiTheme=preload("res://scripts/ui_theme.gd")
 const Trends=preload("res://scripts/stock_trends.gd")
 const Culture=preload("res://scripts/city_culture.gd")
 const LandMarket=preload("res://scripts/land_market.gd")
+const Health=preload("res://scripts/town_health.gd")
+var health_note:=Label.new()
+var clean_water:=Button.new()
 var good_choice:=OptionButton.new()
 var rate_choice:=OptionButton.new()
 var purchase:=Button.new()
@@ -47,6 +50,7 @@ var policy_note: Label
 
 const CULTURE_STORIES={"founding":"Founding of the city","growth":"The first eight residents","bridge":"The river bridge","defence":"The defence of the city","first_fair":"The first market fair","first_order":"The first clothiers' order"}
 const CULTURE_VENUES={"story_circle":"Story Circle","theater":"Theater","guildhall":"Guildhall","library":"Library"}
+const Catalog=preload("res://scripts/research_catalog.gd")
 const ORDER_REASONS={"local_first":"The tailor is clothing residents first.","market":"Waiting for market staff.","tailor":"Waiting for a tailor.","materials":"Waiting for materials.","work":"The tailor is working on the order.","route":"Waiting for the road to reopen.","buyer_gold":"Waiting for payment funds at the village."}
 var culture_summary:=Label.new()
 var culture_details:=Label.new()
@@ -74,6 +78,18 @@ func _ready() -> void:
  town_goals.pressed.connect(open_era_goal)
  body.add_child(town_goals)
  alerts=Label.new();alerts.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;alerts.add_theme_color_override("font_color",Color("f2ca8a"));body.add_child(alerts)
+ var health:=HBoxContainer.new()
+ health.add_theme_constant_override("separation",8)
+ health_note.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ health_note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ health.add_child(health_note)
+ Art.decorate(clean_water,"buildings/well",32)
+ clean_water.pressed.connect(func():
+  var town:=culture_city()
+  if not town.is_empty() and int(town.team)==0:Health.fund(town,host.game.time)
+  refresh())
+ health.add_child(clean_water)
+ body.add_child(health)
  var policies:=HBoxContainer.new();policies.add_theme_constant_override("separation",10)
  body.add_child(policies)
  priority_picker=make_picker(policies,"Division of labour",Policy.PRIORITIES)
@@ -98,7 +114,7 @@ func _ready() -> void:
  details=RichTextLabel.new();details.fit_content=true;details.visible=false;details.scroll_active=false;details.add_theme_color_override("default_color",Color("e6d4aa"));body.add_child(details)
  var row:=HBoxContainer.new();row.add_theme_constant_override("separation",6);body.add_child(row)
  for item in [["Build","Open the build menu (B)",func():hide();host.game_hud.dock_menu.open_menu("build")],["Stocks","All town stocks and how they change",func():hide();host.show_resource_details()],["Workers","Labour allocation by building",func():hide();host.show_basic_labor()],["Recruitment","Soldier training",func():hide();host.show_training()],["Recruit a settler","Settler to found a new town",hire_settler]]:
-  var button:=Button.new();button.text=item[0];button.tooltip_text=item[1];button.size_flags_horizontal=Control.SIZE_EXPAND_FILL;button.custom_minimum_size.y=UiTheme.TOUCH_MIN;button.clip_text=true;button.pressed.connect(item[2]);row.add_child(button)
+  var button:=Button.new();button.text=tr({"Recruitment":"Train","Recruit a settler":"Settler"}.get(item[0],item[0]));button.tooltip_text=tr(item[1]);button.size_flags_horizontal=Control.SIZE_EXPAND_FILL;button.custom_minimum_size.y=UiTheme.TOUCH_MIN;button.clip_text=true;button.pressed.connect(item[2]);row.add_child(button)
   var graphic:String={"Build":"medallions/hammer","Stocks":"medallions/grain","Workers":"medallions/tools","Recruitment":"medallions/castle","Recruit a settler":"medallions/map"}[item[0]]
   Art.decorate(button,graphic,32)
   button.add_theme_font_size_override("font_size",13)
@@ -109,7 +125,7 @@ func _ready() -> void:
  body.add_child(goods_row)
  for good:String in Economy.DATA.data.resource_names:
   if good in ["gold","power"]:continue
-  Art.add_choice(good_choice,Art.texture(Art.good(good)),Economy.DATA.data.resource_names[good])
+  Art.add_choice(good_choice,Art.texture(Art.good(good)),Catalog.good(good))
   good_choice.set_item_metadata(good_choice.item_count-1,good)
  goods_row.add_child(good_choice)
  for percent in [0,10,20,30,50]:rate_choice.add_item("Tax "+str(percent)+"%",percent)
@@ -403,7 +419,7 @@ func update_town_goals(city:Dictionary,needs:Dictionary,buildings:Array,pop:floa
   var needed:Array=host.Research.DATA.data.techs[target].requires
   var done:=needed.filter(func(id):return id in research.known).size()
   var deficit:=preload("res://scripts/era_economy.gd").age_deficit(host.game,int(city.team),target)
-  next="%s · requirements %d/%d · %s ›"%[host.Research.DATA.data.era_names[age+1],done,needed.size(),"stocks ready" if deficit.is_empty() else "stocks missing"]
+  next="%s · requirements %d/%d · %s ›"%[tr(Catalog.AGE_NAMES[age+1]),done,needed.size(),"stocks ready" if deficit.is_empty() else "stocks missing"]
   var reasons:=PackedStringArray()
   for id:String in needed:
    if id not in research.known:reasons.append(host.Research.DATA.data.techs[id].name)
@@ -449,17 +465,32 @@ func refresh() -> void:
  private_extensions.disabled=int(city.team)!=0
  var reason:String=host.recruitment_reason()
  recruit_button.tooltip_text=(reason+" " if not reason.is_empty() else "")+host.Settlement.RECRUIT_TERMS
+ var boiling:=Health.active(city,host.game.time)
+ var bill:=Health.cost(city)
+ health_note.text=tr("Health · %d sick · Fever %d / 18")%[city.get("sickWorkers",0),ceili(float(city.get("illness",0)))]
+ if city.get("besieged",false):health_note.text+="\n"+tr("Under siege · %d enemy units")%city.get("siegeForces",0)
+ clean_water.text=tr("Clean water · %d min")%ceili((city.cleanWaterUntil-host.game.time)/60.) if boiling else tr("Boil water · %d wood, %d water")%[bill.wood,bill.water]
+ clean_water.tooltip_text=tr("For five minutes, prevent fever from arriving by caravan and help sick residents recover. Uses town supplies.")
+ clean_water.disabled=boiling or int(city.team)!=0 or not Economy.can_afford(stock,bill)
+ if not boiling and clean_water.disabled and int(city.team)==0:
+  clean_water.tooltip_text+="\n"+tr("Missing from town stores · %d wood, %d water")%[ceili(maxf(0.,bill.wood-float(stock.get("wood",0)))),ceili(maxf(0.,bill.water-float(stock.get("water",0))))]
+ if int(city.get("preventedExposures",0))>0:clean_water.tooltip_text+="\n"+tr("Caravan infections prevented · %d")%city.preventedExposures
  var selected_good:=str(good_choice.get_selected_metadata())
  var quantity:=LandMarket.available(city,selected_good)
  var unit_price:=LandMarket.unit_price(city,selected_good)
  var units:=minf(5.,minf(quantity,float(stock.get("gold",0))/unit_price))
- purchase.text="Buy %.1f · %.1f gold"%[units,units*unit_price]
+ purchase.text=tr("Buy %.1f · %.1f gold")%[units,units*unit_price]
+ var recent:=LandMarket.recent_purchases(city,selected_good)
+ var price_change:=float(city.get("localQuoteChange",{}).get(selected_good,0))
+ var price_note:=tr("Local price %.2f gold per unit · Change %+.2f")%[unit_price,price_change]
+ purchase.tooltip_text=price_note+"\n"+tr("Bought from families over the last five market periods · %.1f units for %.2f gold")%[recent.quantity,recent.gold]
  purchase.disabled=units<=0.001 or city.team!=0
  rate_choice.disabled=city.team!=0
  rate_choice.select(rate_choice.get_item_index(roundi(100.*float(city.get("goodsTax",{}).get(selected_good,.1)))))
  var private_food:=0.
  for wallet:Dictionary in city.get("familyAccounts",{}).values():private_food+=Needs.food_total(wallet.get("goods",{}))
  land_note.text="%s · ruler %.1f · families %.1f\nTotal food (meals) · ruler %.1f · in family stores %.1f\nRent collected %.1f gold · property and protection tax total %.1f gold"%[good_choice.get_item_text(good_choice.selected),stock.get(selected_good,0),quantity,Needs.food_total(stock),private_food,city.get("propertyRent",0.),city.get("propertyTax",0.)]
+ land_note.text+="\n"+price_note
  var protection:Dictionary=city.get("wallProtection",{})
  land_note.text+="\n%d residents protected by the wall · sense of security +%.1f / 100\nProtection tax %.2f gold in the last tax round · total %.2f"%[protection.get("residents",0),protection.get("happiness",0.),protection.get("lastTax",0.),protection.get("totalTax",0.)]
  land_note.tooltip_text="A complete wall ring protects the families living inside it. Each family pays up to %.2f gold protection tax per game minute. The sense of security raises the town's happiness in proportion to the share of protected residents."%preload("res://scripts/wall_security.gd").FAMILY_DUE
@@ -477,15 +508,15 @@ func refresh() -> void:
  var book:Dictionary=city.get("exchange",{});var ledger:Dictionary=book.get("ledger",{})
  var stored:=PackedStringArray()
  for key:String in book.get("stock",{}):
-  if float(book.stock[key])>.01:stored.append("%s %.1f"%[Economy.DATA.data.resource_names.get(key,key),book.stock[key]])
+  if float(book.stock[key])>.01:stored.append("%s %.1f"%[Catalog.good(key),book.stock[key]])
  exchange_info.text="Goods traded %.0f"%float(city.get("barterVolume",0)) if book.is_empty() else "Merchant's store · %s\nSales %.1f · goods bought %.1f · freight %.1f · loan balance %.1f"%["empty" if stored.is_empty() else ", ".join(stored),float(ledger.get("sales",0)),float(ledger.get("purchases",0)),float(ledger.get("wages",0)),float(book.get("debt",0))]
  var county:=PackedStringArray()
- for good:String in city.get("countyResources",{}):county.append(str(Economy.DATA.data.resource_names.get(good,good)))
+ for good:String in city.get("countyResources",{}):county.append(Catalog.good(good))
  exchange_info.tooltip_text="Within the town limits · "+", ".join(county) if not county.is_empty() else ""
  if not book.is_empty():
   exchange_info.text+="\nCustoms income %.1f · margin after freight %.1f\n%s"%[float(city.get("exchangeDuties",0)),float(ledger.get("margin",0))-float(ledger.get("wages",0)),str(book.get("status",""))]
  elif city.has("foundingSurvey"):
-  var goal:=str(city.foundingSurvey.purpose);exchange_info.text+=" · Founding goal: "+str(Economy.DATA.data.resource_names.get(goal,goal))
+  var goal:=str(city.foundingSurvey.purpose);exchange_info.text+=" · Founding goal: "+Catalog.good(goal)
  var nations:=0
  for i in merchant_buttons.size():
   merchant_buttons[i].visible=i+1<host.game.ages.size()
@@ -506,7 +537,7 @@ func refresh() -> void:
  update_town_goals(city,needs,buildings,pop,capacity)
  title="Town overview · "+str(city.name)
  set_card("population","%.0f / %.1f" % [pop,capacity],"Growth %d%%" % roundi(growth*100),growth,realm.get("housingShortage",false))
- set_card("food","%.0f / %.0f" % [food_storage,Economy.storage_limit(buildings,"bread")],"Kulu %.1f/min%s" % [food_need,trend_suffix(city,"food")],food_storage/maxf(1,Economy.storage_limit(buildings,"bread")),float(needs.food_minutes)<2)
+ set_card("food","%.0f / %.0f" % [food_storage,Economy.storage_limit(buildings,"bread")],tr("Use %.1f/min%s") % [food_need,trend_suffix(city,"food")],food_storage/maxf(1,Economy.storage_limit(buildings,"bread")),float(needs.food_minutes)<2)
  var fetching: bool=city.get("waterFetchV267",false) and water<1
  var water_text: String=("From the well" if city.get("waterFetchSource","")=="well" else "From the spring" if city.get("waterFetchFarV280",false) else "From the river") if fetching else "%.0f / %.0f" % [water,Economy.storage_limit(buildings,"water")]
  set_card("water",water_text,("Carried home · " if fetching else "Cost ")+"%.1f/min" % water_need+("" if fetching else trend_suffix(city,"water")),1.0 if fetching else water/maxf(1,Economy.storage_limit(buildings,"water")),not fetching and water<water_need*2)
@@ -549,21 +580,29 @@ func refresh() -> void:
   if not b.get("ready",false) and float(b.get("hp",0))>0:unfinished+=1
  var lines:=PackedStringArray(["In build queue: %d / 12" % unfinished,"Town extent: %d × %d%s" % [extent,extent," · growth at %s residents" % str(next) if next!=null else " · largest"],"Needs: food %d / %d · luxuries %d / %d" % [needs.foods.size(),int(needs.need.food),needs.luxuries.size(),int(needs.need.luxury)],"Happiness %d / 100 · population growth factor %.2f" % [roundi(needs.happiness),needs.happiness_growth],"Food stock including homes %.1f min · water stock %.1f min" % [needs.food_minutes,needs.water_minutes],"Food variety %d%% · comforts %d%% · housing %d%%" % [roundi(needs.diet*100),roundi(needs.comfort*100),roundi(needs.housing*100)]])
  var clothes:Dictionary=needs.clothing
- lines.append("Supplied with clothing %d%% · quality %s · effect on happiness %+.1f" % [roundi(float(clothes.coverage)*100),str(roundi(float(clothes.quality)))+"/100" if int(clothes.count)>0 else "—",float(clothes.happiness)])
+ lines.append(tr("Supplied with clothing %d%% · quality %s · effect on happiness %+.1f") % [roundi(float(clothes.coverage)*100),str(roundi(float(clothes.quality)))+"/100" if int(clothes.count)>0 else "—",0. if absf(float(clothes.happiness))<.05 else float(clothes.happiness)])
  var income: Dictionary=city.get("caravanIncome",{})
  if not income.is_empty():
   var goods:=PackedStringArray()
   for key in income.goods:
-   goods.append("%s %.1f"%[str(Residents.Economy.DATA.data.resource_names.get(key,key)),float(income.goods[key])])
+   goods.append("%s %.1f"%[Catalog.good(key),float(income.goods[key])])
   lines.append("Merchants' rest stops %d · gold received %.1f%s"%[int(income.stops),float(income.gold)," · "+", ".join(goods) if not goods.is_empty() else ""])
  var next_need:=Needs.next_improvement(needs,int(host.game.ages[city.team]))
  if not next_need.is_empty():lines.append(next_need)
  if float(realm.get("marketFoodBonusV137",0))>0:lines.append("Market food variety: %d kinds · growth +%d%%" % [int(realm.get("marketFoodVarietiesV137",0)),roundi(float(realm.marketFoodBonusV137)*100)])
  lines.append(tr("Open jobs %.1f · Sick %d · Workshops on hold %d")%[city.get("vacancies",0.),city.get("sickWorkers",0),city.get("pausedShops",0)])
  if city.get("besieged",false):lines.append(tr("Under siege · protect wells and food stores"))
+ if city.get("guardedCarts",0)>0:lines.append(tr("Caravans protected by heroes · %d")%city.guardedCarts)
+ if city.get("preventedExposures",0)>0:lines.append(tr("Fever exposures prevented · %d")%city.preventedExposures)
  if city.has("lastAmbush"):
   var ambush:Dictionary=city.lastAmbush
-  lines.append(tr("Last ambush at (%d, %d) · lost %.1f %s")%[ambush.c,ambush.r,ambush.amount,tr(str(Economy.DATA.data.resource_names.get(ambush.good,ambush.good)))])
+  lines.append(tr("Last ambush at (%d, %d) · lost %.1f %s")%[ambush.c,ambush.r,ambush.amount,Catalog.good(ambush.good)])
+ lines.append(tr("Wages paid %.2f · Unfunded %.2f")%[city.get("wagesPaid",0.),city.get("unfundedWages",0.)])
+ if city.has("payReliability"):lines.append(tr("Recent wage coverage · %d%%")%roundi(float(city.payReliability)*100.))
+ if city.get("lessonsGiven",0)>0:lines.append(tr("Workshop lessons · %d · Apprentices trained · %d")%[city.lessonsGiven,city.get("trainedArtisans",0)])
+ if city.get("armyMealsBought",0)>0:lines.append(tr("Army orders · %.1f meals for %.1f gold")%[city.armyMealsBought,city.armyFoodSpent])
+ if city.get("roadRepairs",0)>0:lines.append(tr("Road repairs completed · %d")%city.roadRepairs)
+ if city.get("reliefMeals",0)>0:lines.append(tr("Relief food delivered · %.1f meals")%city.reliefMeals)
  for event in city.get("chronicle",[]).slice(0,5):lines.append(tr("%d min · %s")%[event.minute,event.text])
  var life: Dictionary=city.get("residentLife",{})
  resident_row.visible=details.visible and not life.get("people",[]).is_empty()
@@ -578,15 +617,17 @@ func refresh() -> void:
    var person: Dictionary=life.people[clampi(int(resident_selection.value)-1,0,life.people.size()-1)]
    var home:=Residents.home_for(person,life);var job:=Residents.job_for(person,life)
    var given_name:=Residents.Families.family_text(person,life.people,float(host.game.time)) if person.has("familyId") else "Resident %d"%(int(person.id)+1)
-   var activities:={"fetch_water":"fetching water from the well","family":"at home with the family","play":"playing","learn":"learning","home":"kodus","sleep":"magab","eat":"eating","walk":"teel","work":"at work","chat":"free time","panic":"looking for shelter","hungry":"waiting for food","idle":"out of work","waiting":"waiting for a way through"}
+   var activities:={"fetch_water":"fetching water from the well","family":"at home with the family","play":"playing","learn":"learning","home":"at home","sleep":"sleeping","eat":"eating","walk":"travelling","work":"at work","chat":"free time","panic":"looking for shelter","hungry":"waiting for food","idle":"out of work","waiting":"waiting for a way through"}
    var kind:=str(person.get("jobKind",""))
    var jobs:={"builder":"Builder","gather_berries":"Berry gatherer","gather_wood":"Wood gatherer","gather_stone":"Stone gatherer"}
-   var occupation:=str(jobs.get(kind,Economy.DATA.data.buildings.get(kind,{}).get("name","Workplace")))
+   var occupation:=ResearchRules.translated(str(jobs.get(kind,Economy.DATA.data.buildings.get(kind,{}).get("name","Workplace"))))
    var job_text:="Child" if kind=="child" else "No workplace" if job.is_empty() else "%s (%d, %d) m"%[occupation,int(job[0]),int(job[1])]
    var wallet:Dictionary=city.get("familyAccounts",{}).get(str(int(person.get("familyId",person.id))),{})
    lines.insert(0,tr("%s · %s · Wage %.2f · Family gold %.1f · Debt %.1f")%[tr(person.get("profession","Resident")),tr(person.get("means","Household")),person.get("wage",0.),wallet.get("gold",0.),float(wallet.get("debt",0))+float(wallet.get("housingDebt",0))])
+   if person.has("mentorName"):lines.insert(1,tr("Apprentice to %s · Practice %d / 8")%[person.mentorName,person.get("practice",{}).get(kind,0)])
+   if float(person.get("wageGap",0))>.001:lines.insert(1,tr("Wage shortfall this period · %.2f")%person.wageGap)
    lines.insert(0,"Home (%d, %d) m · %s"%[roundi(home.x),roundi(home.y),job_text])
-   lines.insert(0,"%s · %s (%d, %d) m"%[given_name,activities.get(person.activity,person.activity),roundi(person.x),roundi(person.z)])
+   lines.insert(0,"%s · %s (%d, %d) m"%[given_name,tr(activities.get(person.activity,person.activity)),roundi(person.x),roundi(person.z)])
   if life.has("lastEncounter"):
    var encounter: Dictionary=life.lastEncounter
    lines.append("Last encounter on the road · resident %d · %s · (%d, %d) m" % [int(encounter.resident)+1,encounter.result,int(encounter.x),int(encounter.z)])

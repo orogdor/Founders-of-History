@@ -101,14 +101,19 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,fin
   queue.pop_front();return {"completed":job.kind,"retrained":true}
  var army: Variant=null
  for candidate in state.armies:
-  if candidate.team==city.team and candidate.c==city.c and candidate.r==city.r and candidate.get("embarked")==null:army=candidate;break
+  if candidate.team!=city.team or candidate.c!=city.c or candidate.r!=city.r or candidate.get("embarked")!=null:continue
+  # Keep a replacement scout separate from the field army. Equally,
+  # a returning scout must not commandeer the next levy on its patrol.
+  if int(city.team)>0 and state.units.any(func(u):return u.team==city.team and float(u.hp)>0. and int(u.get("armyId",0))==int(candidate.get("id",0)) and not Army.is_garrisoned(u) and (u.kind=="scout")!=(job.kind=="scout")):continue
+  army=candidate
+  break
  if army==null:
   var main: Variant=state.armies[city.team] if city.team<state.armies.size() else null
   var occupied:=false
   if main!=null:
    for unit in state.units:
     if unit.team==main.team and float(unit.get("hp",0))>0 and not Army.is_garrisoned(unit) and int(unit.get("armyId",0))==int(main.get("id",0)):occupied=true;break
-  if main!=null and not occupied and main.get("embarked")==null:
+  if main!=null and main.team==city.team and not occupied and main.get("embarked")==null:
    main.c=city.c;main.r=city.r;main.path=[];army=main
   else:
    if not state.has("nextArmyId"):

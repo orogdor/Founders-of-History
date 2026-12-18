@@ -387,6 +387,9 @@ static func tick(state:Dictionary,city:Dictionary,wall_cache:Dictionary={},featu
 	var stock:Dictionary=city.economy.realms[city.team].resources
 	Households.succession(city,life.people,state.get("shipments",[]))
 	var work_sites:=Households.workplaces(city)
+	var knowledge:Array=state.research[city.team].get("known",[]) if int(city.team)<state.get("research",[]).size() else []
+	var mentors:=Households.teachers(life.people,work_sites,knowledge)
+	var payroll:={}
 	for person:Dictionary in life.people:
 		if Residents.Families.child(person,now):continue
 		var family:=str(int(person.get("familyId",person.id)))
@@ -401,7 +404,8 @@ static func tick(state:Dictionary,city:Dictionary,wall_cache:Dictionary={},featu
 			families_at[home][family]=true
 		var job:=Residents.job_for(person,life)
 		if job.size()>=2:workers_at[Vector2i(job[0],job[1])]=family
-		Households.work(person,city,job,work_sites,first)
+		Households.work(person,city,job,work_sites,first,mentors,payroll)
+	Households.pay_workers(city,payroll)
 	var families:=adults.keys()
 	var age:=int(state.ages[city.team])
 	var candidates:Array=[]

@@ -92,6 +92,14 @@ func run()->void:
 	check(city.homeCraftOrders,"Home craft order control is bound to the selected city")
 	await process_frame
 	panel.switch("safety")
+	var provisions:CheckButton=panel.find_child("LocalArmyProvisions",true,false)
+	check(provisions!=null and not provisions.button_pressed,"The player opts in to local army purchases")
+	if provisions!=null:
+		provisions.button_pressed=true
+		check(city.get("armyFoodOrders",false) and not city.get("localFoodOrders",false),"Military contracts are independent of civilian food orders")
+		await process_frame
+		provisions=panel.find_child("LocalArmyProvisions",true,false)
+		check(provisions.button_pressed,"Refresh restores the order for the selected city")
 	selectors=panel.find_children("*","OptionButton",true,false)
 	check(selectors[0].get_item_text(selectors[0].selected)=="3","Restored reserve shown in the menu")
 	selectors[0].item_selected.emit(3)

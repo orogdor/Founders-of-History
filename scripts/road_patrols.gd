@@ -2,6 +2,7 @@ extends RefCounted
 
 const Raids=preload("res://scripts/world_raids.gd")
 const Armies=preload("res://scripts/army_management.gd")
+const Supply=preload("res://scripts/campaign_supply.gd")
 const Diplomacy=preload("res://scripts/diplomacy_rules.gd")
 
 static func near(a:Dictionary,b:Dictionary)->bool:
@@ -24,7 +25,16 @@ static func passage(state:Dictionary,cart:Dictionary)->void:
 		if camp.is_empty():return
 		for hero:Dictionary in state.get("roamingHeroesV1",{}).get("heroes",[]):
 			if hero.get("phase")=="roam" and near(hero,cart):
-				hero.safePassages=int(hero.get("safePassages",0))+1
+				if not cart.has("guardedBy"):
+					cart.guardedBy=hero.id
+					hero.safePassages=int(hero.get("safePassages",0))+1
+					if not cart.has("privateFamily"):
+						for town:Dictionary in state.cities:
+							if town.id!=cart.get("to"):continue
+							town.guardedCarts=int(town.get("guardedCarts",0))+1
+							if float(state.time)>=float(town.get("nextPatrolNews",0)):
+								Supply.record(town,state.time,TranslationServer.translate("%s escorted a wagon past the ambush.")%hero.get("name",TranslationServer.translate("A traveller")))
+								town.nextPatrolNews=float(state.time)+300.
 				return
 	var town:Dictionary={}
 	for city:Dictionary in state.get("cities",[]):
@@ -39,17 +49,46 @@ static func passage(state:Dictionary,cart:Dictionary)->void:
 		recipient.spoils[key]=float(recipient.spoils.get(key,0))+stolen
 		cart.goods[key]-=stolen
 		cart.roadLoss={key:stolen}
-		town.lastAmbush={"c":cart.c,"r":cart.r,"time":state.time,"bandits":enemy.is_empty(),"good":key,"amount":stolen}
+		if not cart.has("privateFamily"):
+			town.lastAmbush={"c":cart.c,"r":cart.r,"time":state.time,"bandits":enemy.is_empty(),"good":key,"amount":stolen}
 		break
 
 # A free hero may choose a patrol after higher-priority requests and rescues.
 static func route(state:Dictionary,hero:Dictionary,pathfinder:Callable)->Array:
+	var cases:=[]
 	for city:Dictionary in state.cities:
 		var loss:Dictionary=city.get("lastAmbush",{})
 		if not loss.get("bandits",false) or float(state.time)-float(loss.time)>480. or loss.has("patrol"):continue
-		if absi(hero.c-loss.c)+absi(hero.r-loss.r)>6:continue
-		var path:Variant=pathfinder.call(hero,loss,int(city.team))
-		if path is Array and not path.is_empty():
-			loss.patrol=hero.id
-			return path
+		var distance:=absi(hero.c-loss.c)+absi(hero.r-loss.r)
+		if distance>6:continue
+		if not state.get("landmarks",[]).any(func(site):return near(site,loss) and Raids.is_raider(site)):continue
+		cases.append({"city":city,"loss":loss,"distance":distance})
+	cases.sort_custom(func(a,b):return a.distance<b.distance)
+	for choice:Dictionary in cases:
+		var loss:Dictionary=choice.loss
+		var path:Variant=[] if choice.distance==0 else pathfinder.call(hero,loss,int(choice.city.team))
+		if not path is Array or (path.is_empty() and choice.distance!=0):continue
+		loss.patrol=hero.id
+		hero.patrol={"city":choice.city.id,"time":loss.time,"c":loss.c,"r":loss.r}
+		return path
 	return []
+
+# Remain physically present for a short watch. Hero requests, private
+# rescues and the hero's own needs always get checked before this.
+static func watch(state:Dictionary,hero:Dictionary)->bool:
+	var assignment:Dictionary=hero.get("patrol",{})
+	if assignment.is_empty():return false
+	var now:=float(state.time)
+	var still_active:bool=state.get("landmarks",[]).any(func(site):return near(site,assignment) and Raids.is_raider(site))
+	if not still_active or Diplomacy.peace(state) or now>float(assignment.time)+660. or now>=float(assignment.get("until",INF)):
+		hero.erase("patrol")
+		return false
+	if int(assignment.c)!=int(hero.c) or int(assignment.r)!=int(hero.r):
+		# Another job interrupted the route. Release the claim.
+		for city:Dictionary in state.cities:
+			var loss:Dictionary=city.get("lastAmbush",{})
+			if city.id==assignment.city and loss.get("patrol")==hero.id and loss.time==assignment.time:loss.erase("patrol")
+		hero.erase("patrol")
+		return false
+	if not assignment.has("until"):assignment.until=now+180.
+	return true

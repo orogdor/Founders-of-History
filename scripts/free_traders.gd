@@ -110,7 +110,7 @@ static func arrive(w:Variant,state:Dictionary,cargo:Dictionary,city:Dictionary)-
 			stock[key]=held+qty
 			cargo.goods[key]-=qty
 			Taxes.sale(state,cargo.id,{"id":cargo.from},city,key,qty,price,"independent","public")
-			Taxes.record(state,city,int(cargo.from),key,qty,true)
+			Taxes.record(state,city,int(cargo.from),key,qty,true,cargo)
 		if cargo.goods[key]<.000001:cargo.goods.erase(key)
 	trader.at=city.id
 	trader.cash=cargo.purse

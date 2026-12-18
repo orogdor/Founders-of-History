@@ -56,7 +56,10 @@ static func travel(state: Dictionary,worker: Dictionary,target: Dictionary,dt: f
   worker.districtCrossing.stamp=stamp
  if not passage.has("exit"):worker.status="Waiting for a way through";return false
  worker.status="Moving to the next area"
- var arrived:=nav.move(worker,passage.exit,dt,3.0,true)
+ # A used road helps the same cart on later deliveries. Terrain and
+ # local obstruction checks still determine the actual crossing.
+ var speed:=3.*Roads.road_boost(state,worker,next,float(state.get("time",0)))
+ var arrived:=nav.move(worker,passage.exit,dt,speed,true)
  # The world route says the tiles connect. If the local grid cannot reach
  # the chosen border exit, the crew must not stand there for the rest of
  # the game: after a short stall it crosses at that exit anyway.
@@ -131,8 +134,46 @@ static func keep_local_shift(parent:Dictionary,jobs:Array,workers:Array,choices:
   workers[pick].starterHomeReserveV1=true
  return choices
 
-static func schedule(parent:Dictionary,jobs:Array,workers:Array,count:int,flood_wait:Callable,path_for:Callable=Callable())->Array:
- if not flood_wait.is_valid() or jobs.is_empty():return keep_local_shift(parent,jobs,workers,BuilderSim.assign_sites(parent,jobs,workers,count))
+# A second crew waiting for the same cart can serve an uncovered site.
+# Only consider unflooded jobs, after reserving the local shift. Workers
+# carrying paid materials keep their exact destination.
+static func route_spare_crews(parent:Dictionary,jobs:Array,workers:Array,choices:Array,available:Dictionary)->void:
+ if jobs.size()<2 or choices.is_empty():return
+ var covered:={}
+ var idle:=[]
+ var keys:=[]
+ for task:Dictionary in jobs:
+  keys.append(BuilderSim.site_key(task.ctx,int(task.index),task.has("owner")))
+ for i in choices.size():
+  var index:=int(choices[i])
+  if index<0:continue
+  var w:Dictionary=workers[i]
+  var b:Dictionary=jobs[index].building
+  if float(w.get("materialLoad",0))>0. or w.get("recallLoad",false) or w.has("returnForMasonry"):continue
+  if float(b.get("materialsRemaining",0))>0. and float(available.get(keys[index],0))<=0.:
+   idle.append(i)
+  else:covered[index]=true
+ if idle.is_empty():return
+ for j in jobs.size():
+  if covered.has(j) or float(available.get(keys[j],0))<=0.:continue
+  var best:=-1
+  var distance:=INF
+  for i:int in idle:
+   var worker:Dictionary=workers[i]
+   var offset:=Vector2(float(worker.get("c",parent.c))-parent.c,float(worker.get("r",parent.r))-parent.r)
+   if offset.length_squared()<distance:
+    best=i
+    distance=offset.length_squared()
+  if best<0:break
+  idle.erase(best)
+  choices[best]=j
+  workers[best].job=keys[j]
+
+static func schedule(parent:Dictionary,jobs:Array,workers:Array,count:int,flood_wait:Callable,path_for:Callable=Callable(),unladen:Dictionary={})->Array:
+ if not flood_wait.is_valid() or jobs.is_empty():
+  var choices:=keep_local_shift(parent,jobs,workers,BuilderSim.assign_sites(parent,jobs,workers,count))
+  if not unladen.is_empty():route_spare_crews(parent,jobs,workers,choices,unladen)
+  return choices
  var open:Array=[];var indices:Array[int]=[];var delayed:Dictionary={};var tiles:Dictionary={};var bank_workers:Dictionary={}
  for j in jobs.size():
   var task:Dictionary=jobs[j];var ctx:Dictionary=task.ctx
@@ -178,7 +219,9 @@ static func schedule(parent:Dictionary,jobs:Array,workers:Array,count:int,flood_
    if flood_wait.call(worker,parent) or not path_for.is_valid() or not depot_route(worker,parent,int(parent.team),path_for):continue
    worker.recallLoad=true
    break
- return keep_local_shift(parent,jobs,workers,result)
+ result=keep_local_shift(parent,jobs,workers,result)
+ if delayed.is_empty() and not unladen.is_empty():route_spare_crews(parent,jobs,workers,result,unladen)
+ return result
 
 # When a distant crossing closes, keep a local shift working on the town's
 # paid curtain. The waiting workers retain their carts and their assignments.
@@ -315,7 +358,7 @@ static func tick(state: Dictionary,parent: Dictionary,dt: float,context_at: Call
  var completed:=[]
  jobs=defer_blocked(parent,jobs,float(state.get("time",0)),dt)
  var available:=BuilderSim.unladen_materials(parent,jobs,parent.builderAgents,count)
- var assignments:=schedule(parent,jobs,parent.builderAgents,count,flood_wait,path_for)
+ var assignments:=schedule(parent,jobs,parent.builderAgents,count,flood_wait,path_for,available)
  for i in parent.builderAgents.size():
   var worker:Dictionary=parent.builderAgents[i];worker.team=parent.team;worker.moving=false;worker.working=false;worker.action=null;worker.visible=true
   var share:=clampf(assigned-i,0,1) if i<count else 0.

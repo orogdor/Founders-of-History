@@ -5,7 +5,7 @@ const Needs=preload("res://scripts/city_needs.gd")
 const Policy=preload("res://scripts/city_policy.gd")
 const LandMarket=preload("res://scripts/land_market.gd")
 const Watch=preload("res://scripts/civic_watch.gd")
-const IMPLEMENTED:=["civic_watch_house","story_circle","theater","hunter","fisher","well","lumber","quarry","study","farm","saw","mill","bakery","warehouse","forester","mine","coppermine","tinmine","claypit","gem_mine","oilwell","pottery_kiln","mason","bronze_foundry","cartwright","coal","smelter","smith","scriptorium","library","academy","vegetable_garden","orchard","dairy","spice_garden","coffee_farm","flax_farm","silk_farm","dye_garden","cocoa_farm","rubber_farm","weaver","tailor","tannery","jeweler","silk_weaver","perfumery","chocolatier","electronics_factory","market","merchant_house","trading_post","taberna","pasture","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory","printer","nitrate","powdermill","steelworks","engineworks","refinery","powerplant","autofactory","watermill","windmill","guildhall","master_workshop","armor_workshop","infirmary","inn","railstation","airfield","siegeworkshop","watchtower","stonetower","keep","gatehouse","trade_yard","harbor","dock"]
+const IMPLEMENTED:=["road_depot","civic_watch_house","story_circle","theater","hunter","fisher","well","lumber","quarry","study","farm","saw","mill","bakery","warehouse","forester","mine","coppermine","tinmine","claypit","gem_mine","oilwell","pottery_kiln","mason","bronze_foundry","cartwright","coal","smelter","smith","scriptorium","library","academy","vegetable_garden","orchard","dairy","spice_garden","coffee_farm","flax_farm","silk_farm","dye_garden","cocoa_farm","rubber_farm","weaver","tailor","tannery","jeweler","silk_weaver","perfumery","chocolatier","electronics_factory","market","merchant_house","trading_post","taberna","pasture","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory","printer","nitrate","powdermill","steelworks","engineworks","refinery","powerplant","autofactory","watermill","windmill","guildhall","master_workshop","armor_workshop","infirmary","inn","railstation","airfield","siegeworkshop","watchtower","stonetower","keep","gatehouse","trade_yard","harbor","dock"]
 
 const FOUNDATION=["well","hunter","fisher","lumber","quarry","saw","house","study","mine","coal","smelter","smith","farm","pasture","forester","bronze_foundry","coppermine","tinmine"]
 const HISTORIC_SERVICES=["trading_post","taberna"]
@@ -14,6 +14,7 @@ static func priority(b: Dictionary,food_critical: bool,water_critical: bool,shor
 	var type: String=b.type
 	if food_critical and type in ["hunter","fisher","bakery","farm","pasture","vegetable_garden","orchard","dairy"]:return 171
 	if water_critical and type=="well":return 169
+	if type=="road_depot":return 90
 	if type=="mason" and float(stock.get("cutstone",0))<75 and float(stock.get("stone",0))>=4:return 123
 	if type=="forester" and (scarce_wood or float(stock.get("wood",0))<70):return 159
 	if float(shortages.get("bronze",0))>0:
@@ -126,6 +127,8 @@ static func allocate(state: Dictionary,city: Dictionary) -> void:
 	var logs:=float(stock.get("wood",0))
 	var rock:=float(stock.get("stone",0))
 	var timber_reserve:=36. if age>=1 and float(realm.pop)>=10. else 20.
+	if is_ai and age==0 and realm.pop>=8 and GrowthBalance.preparing_expedition(state,city):
+		timber_reserve=maxf(timber_reserve,preload("res://scripts/settlement_rules.gd").RECRUIT_COST.wood+3.)
 	var spare_planks:=6. if logs<20. else 24.
 	var reserve_logs:=logs<timber_reserve+4. and float(stock.get("plank",0))>=spare_planks and float(shortages.get("plank",0))<=0.
 	var reserve_stone:=float(shortages.get("stone",0))>0. or rock<24. and float(stock.get("cutstone",0))>=14. and float(shortages.get("cutstone",0))<=0.
@@ -151,6 +154,8 @@ static func allocate(state: Dictionary,city: Dictionary) -> void:
 		if b.get("disabled",false) or b.get("virtual",false) or float(b.get("hp",0))<=0:continue
 		if b.get("shopClosed",false) and b.has("tenure") and not b.has("workerLimit"):continue
 		if b.type == "pasture" and Policy.sheltering(city):continue
+		if b.type=="road_depot":
+			if age<1 or rock<16. or not preload("res://scripts/world_roads.gd").needs_crew(state,city,b):continue
 		var d: Dictionary=Econ.DATA.data.buildings[b.type]
 		if b.type=="dock" and not b.get("harborOffice",false):continue
 		var need: float=d.get("workers",0)

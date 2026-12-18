@@ -1,9 +1,11 @@
 extends RefCounted
 
+const Health=preload("res://scripts/town_health.gd")
 const Relations=preload("res://scripts/diplomacy_rules.gd")
 const Supply=preload("res://scripts/campaign_supply.gd")
 const Residents=preload("res://scripts/settlement_residents.gd")
 const District=preload("res://scripts/district_context.gd")
+const Roads=preload("res://scripts/world_roads.gd")
 const Move=preload("res://scripts/world_movement.gd")
 const Culture=preload("res://scripts/city_culture.gd")
 const Economy=preload("res://scripts/economy_rules.gd")
@@ -26,39 +28,56 @@ static func review(state:Dictionary,city:Dictionary)->void:
 	city.reviewTime=now
 	city.reviewEra=int(state.ages[city.team])
 	var sites:Array=District.all_buildings(city)
+	if sites.any(func(b):return b.type=="road_depot"):
+		preload("res://scripts/world_roads.gd").maintain(state,city)
 	var care:=false
 	var well:=false
 	var walls:=0
 	var jobs:=0.
+	var openings:={}
 	for b:Dictionary in sites:
 		if b.get("disabled",false) or not b.get("ready",false) or float(b.get("hp",0))<=0:continue
 		if b.type in ["stonewall","palisade","reinforced_wall","gatehouse","keep","stonetower"]:walls+=1
 		if b.get("shopClosed",false):continue
-		jobs+=maxf(0.,float(Economy.DATA.data.buildings.get(b.type,{}).get("workers",0))-float(b.get("assigned",0)))
+		var capacity:=float(Economy.DATA.data.buildings.get(b.type,{}).get("workers",0))
+		var available:=maxf(0.,minf(capacity,float(b.get("workerLimit",capacity)))-float(b.get("assigned",0)))
+		jobs+=available
+		if available>=.5 and b.type in preload("res://scripts/household_life.gd").Trades:
+			openings[b.type]=float(openings.get(b.type,0))+available
 		if float(b.get("assigned",0))<=0:continue
 		if b.type=="infirmary":care=true
 		if b.type=="well":well=true
 	city.vacancies=jobs
+	city.craftOpenings=openings
 	var siege:bool=city.get("besieged",false)
 	city.warWeariness=clampf(float(city.get("warWeariness",0))+(3. if siege else -1.),0.,24.)
 	var risk:=0.
 	if realm.get("waterShortage",false):risk+=3.
-	if realm.get("housingShortage",false):risk+=1.
+	# A short wait for a house should not start a fever. A persistently
+	# crowded settlement without a local water source is more exposed.
+	var overcrowded:bool=realm.get("housingShortage",false)
+	city.crowdedMinutes=int(city.get("crowdedMinutes",0))+1 if overcrowded else 0
+	if overcrowded:
+		risk+=1.
+		if city.crowdedMinutes>=4 and city.get("waterFetchFarV280",false) and not well:risk+=1.
 	if siege:
 		risk+=1. if well else 3.
 		city.warWeariness=maxf(0.,city.warWeariness-minf(1.5,walls*.25))
 	# Exposure is consumed once. Sanitation and staffed care shorten outbreaks.
-	if city.erase("exposure"):risk+=4.
-	city.illness=clampf(float(city.get("illness",0))+risk-1.-(3. if care else 0.),0.,18.)
+	Health.respond(city,now)
+	var precautions:=Health.active(city,now)
+	if city.erase("exposure"):risk+=2. if precautions else 4.
+	city.illness=clampf(float(city.get("illness",0))+risk-1.-(3. if care else 0.)-(1.5 if precautions else 0.),0.,18.)
 	var sick:=int(city.get("sickWorkers",0))
 	city.sickWorkers=floori(float(realm.pop)*float(city.illness)/65.)
-	if sick==0 and city.sickWorkers>0:Supply.record(city,now,TranslationServer.translate("Fever has spread. Staff an infirmary and secure clean water."))
+	if sick==0 and city.sickWorkers>0:Supply.record(city,now,TranslationServer.translate("Fever has spread. Boil water and staff the wells."))
 	if sick>0 and city.sickWorkers==0:Supply.record(city,now,TranslationServer.translate("Residents have recovered from the fever."))
 	if city.get("besieged",false) and not city.get("siegeLast",false):Supply.record(city,now,TranslationServer.translate("Enemy troops surround the town. Keep the wells staffed."))
 	city.siegeLast=siege
 	var safe:bool=not siege and city.sickWorkers==0 and not realm.get("needsShortage",false)
 	var happiness:=float(city.get("wellbeing",{}).get("happiness",60))
-	city.appeal=happiness+minf(12.,jobs*2.)-city.warWeariness-(25. if not safe else 0.)
+	var reliability:=clampf(float(city.get("payReliability",1.)),0.,1.)
+	city.appeal=happiness+minf(12.,jobs*2.)*reliability-city.warWeariness-(25. if not safe else 0.)-10.*(1.-reliability)
 	if int(city.team)>0:
 		var border:=false
 		for rival:Dictionary in state.cities:
@@ -90,45 +109,70 @@ static func review(state:Dictionary,city:Dictionary)->void:
 			person.renowned=true
 			Supply.record(city,now,TranslationServer.translate("%s is now a renowned %s.")%[person.givenName,TranslationServer.translate(title)])
 
+# The right craft at a working shop may outweigh a few extra tiles of
+# travel. A family gets this advantage once, not once per relative.
+static func skill_match(group:Array,town:Dictionary)->float:
+	var openings:Dictionary=town.get("craftOpenings",{})
+	if openings.is_empty():return 0.
+	var skill:=0
+	for person:Dictionary in group:
+		for kind:String in person.get("practice",{}):
+			if float(openings.get(kind,0))>=.5:skill=maxi(skill,int(person.practice[kind]))
+	return minf(8.,float(skill)*.5)*clampf(float(town.get("payReliability",1.)),0.,1.)
+
 static func migrate(state:Dictionary,source:Dictionary,path:Callable)->void:
 	if float(source.get("nextDeparture",0))>float(state.time):return
 	var realm:Dictionary=source.economy.realms[source.team]
 	if realm.pop<9:return
 	var refugee:bool=source.get("besieged",false) or float(source.get("displacedUntil",0))>float(state.time)
 	var pressure:bool=refugee or realm.get("needsShortage",false) or realm.get("housingShortage",false)
-	var best:=float(source.appeal)+(-20. if refugee else 0. if pressure else 14.)
-	var destination:Dictionary={}
+	var threshold:=float(source.appeal)+(-20. if refugee else 0. if pressure else 14.)
+	var destinations:=[]
 	for town:Dictionary in state.cities:
 		if town.team!=source.team or town.id==source.id or town.get("besieged",false):continue
 		var other:Dictionary=town.economy.realms[town.team]
 		if other.get("needsShortage",false) or float(other.get("housingCapacity",0))<=other.pop+int(town.get("incomingPeople",0)):continue
 		if not pressure and town.vacancies<1.:continue
 		var score:=float(town.appeal)-Supply.distance(source,town)
-		if score>best:
-			best=score
-			destination=town
-	if destination.is_empty():return
+		if score+8.>threshold:
+			destinations.append({"town":town,"score":score,"beds":floori(float(other.housingCapacity)-float(other.pop))-int(town.get("incomingPeople",0))})
+	if destinations.is_empty():return
+	destinations.sort_custom(func(a,b):return a.score>b.score)
 	var life:=Residents.prepare(source,state.time,state.ages[source.team])
 	var members:={}
 	for p:Dictionary in life.people:
 		if not members.has(int(p.familyId)):members[int(p.familyId)]=[]
 		members[int(p.familyId)].append(p)
-	var receiving:Dictionary=destination.economy.realms[destination.team]
-	var beds:=floori(float(receiving.housingCapacity)-float(receiving.pop))-int(destination.get("incomingPeople",0))
 	var owners:={}
 	for b:Dictionary in District.all_buildings(source):
 		if b.has("ownerFamily") and b.get("tenure")!="rented":owners[str(b.ownerFamily)]=true
 	owners[str(source.get("exchange",{}).get("family",""))]=true
+	var checked:={}
 	for person:Dictionary in life.people:
 		var id:=str(int(person.familyId))
 		var group:Array=members[int(person.familyId)]
-		if group.size()>beds or realm.pop-group.size()<6 or owners.has(id) or Residents.Families.child(person,state.time):continue
+		if checked.has(id) or realm.pop-group.size()<6 or owners.has(id) or Residents.Families.child(person,state.time):continue
+		checked[id]=true
 		if not pressure and group.any(func(member):return not member.get("job",[]).is_empty()):continue
-		if not pressure and group.size()>ceili(destination.vacancies):continue
 		var wallet:Dictionary=source.get("familyAccounts",{}).get(id,{})
 		if wallet.get("materialInTransit",false) or float(wallet.get("debt",0))+float(wallet.get("housingDebt",0))>0:continue
-		var route:Variant=path.call(source,destination,source.team)
-		if not route is Array or route.is_empty():return
+		# A more attractive but unreachable destination must not prevent
+		# migration to a connected town. Route at most once per candidate.
+		var destination:Dictionary={}
+		var route:Array=[]
+		var adults:=group.filter(func(p):return not Residents.Families.child(p,state.time)).size()
+		var best:=threshold
+		for choice:Dictionary in destinations:
+			if float(choice.score)+8.<=best:break
+			if group.size()>choice.beds or (not pressure and adults>ceili(choice.town.vacancies)):continue
+			var score:=float(choice.score)+skill_match(group,choice.town)
+			if score<=best:continue
+			if not choice.has("route"):choice.route=path.call(source,choice.town,source.team)
+			if not choice.route is Array or choice.route.is_empty():continue
+			destination=choice.town
+			route=choice.route
+			best=score
+		if destination.is_empty():continue
 		if not state.has("migrants"):state.migrants=[]
 		state.nextMigrant=int(state.get("nextMigrant",0))+1
 		state.migrants.append({"id":state.nextMigrant,"c":source.c,"r":source.r,"team":source.team,"from":source.id,"to":destination.id,"path":route,"person":person,"household":group,"wallet":wallet,"refugee":refugee})
@@ -142,25 +186,55 @@ static func migrate(state:Dictionary,source:Dictionary,path:Callable)->void:
 		Supply.record(source,state.time,TranslationServer.translate("%s fled to %s.")%[person.givenName,destination.name] if refugee else TranslationServer.translate("%s left for work in %s.")%[person.givenName,destination.name])
 		return
 
+# Redirect a household when a siege, loss of housing or change of ruler
+# invalidates its booking. Release beds exactly once, even after reloading.
+static func find_refuge(state:Dictionary,traveller:Dictionary,old:Dictionary,size:int,path:Callable,passable:Callable)->bool:
+	var reachable:=[]
+	for town:Dictionary in state.cities:
+		if town.team!=traveller.team or town.get("besieged",false):continue
+		var realm:Dictionary=town.economy.realms[town.team]
+		if realm.get("needsShortage",false):continue
+		var booked:=int(town.get("incomingPeople",0))
+		if is_same(town,old) and traveller.get("reserved",true):booked=maxi(0,booked-size)
+		if float(realm.get("housingCapacity",0))-float(realm.pop)<booked+size:continue
+		reachable.append(town)
+	reachable.sort_custom(func(a,b):return Supply.distance(traveller,a)<Supply.distance(traveller,b))
+	for town:Dictionary in reachable:
+		var arrived:=Supply.distance(traveller,town)==0
+		var route:Variant=[] if arrived else path.call(traveller,town,traveller.team)
+		if not arrived and (not route is Array or route.is_empty() or not passable.call(route[0])):continue
+		if not old.is_empty() and traveller.get("reserved",true):old.incomingPeople=maxi(0,int(old.get("incomingPeople",0))-size)
+		town.incomingPeople=int(town.get("incomingPeople",0))+size
+		traveller.reserved=true
+		traveller.to=town.id
+		traveller.path=route
+		traveller.travelClock=0.
+		traveller.travelDuration=0.
+		traveller.erase("retry")
+		return true
+	return false
+
 static func journeys(state:Dictionary,dt:float,passable:Callable,path:Callable)->void:
 	for traveller:Dictionary in state.get("migrants",[]).duplicate():
 		var group:Array=traveller.get("household",[traveller.person])
 		var target:Dictionary={}
 		for town:Dictionary in state.cities:
 			if town.id==traveller.to:target=town
-		if target.is_empty() or target.team!=traveller.team or (not traveller.path.is_empty() and not passable.call(traveller.path[0])):
+		var unsafe:bool=target.is_empty() or target.team!=traveller.team or target.get("besieged",false)
+		if not unsafe:
+			var realm:Dictionary=target.economy.realms[target.team]
+			unsafe=float(realm.get("housingCapacity",INF))<float(realm.pop)+int(target.get("incomingPeople",0))
+		if unsafe and traveller.get("reserved",true):
+			if not target.is_empty():target.incomingPeople=maxi(0,int(target.get("incomingPeople",0))-group.size())
+			traveller.reserved=false
+		var blocked:bool=not traveller.path.is_empty() and not passable.call(traveller.path[0])
+		if unsafe or blocked or not traveller.get("reserved",true) or (traveller.path.is_empty() and Supply.distance(traveller,target)!=0):
 			if float(traveller.get("retry",0))>float(state.time):continue
 			traveller.retry=float(state.time)+60.
-			var refuge:=Relations.capital(state,traveller.team)
-			if refuge.is_empty():continue
-			var route:Variant=path.call(traveller,refuge,traveller.team)
-			if not route is Array:continue
-			if not target.is_empty():target.incomingPeople=maxi(0,int(target.get("incomingPeople",0))-group.size())
-			target=refuge
-			target.incomingPeople=int(target.get("incomingPeople",0))+group.size()
-			traveller.to=target.id
-			traveller.path=route
-		Move.advance_settler(traveller,dt,false,Callable(),Callable(),passable)
+			if not find_refuge(state,traveller,target,group.size(),path,passable):continue
+			for town:Dictionary in state.cities:
+				if town.id==traveller.to:target=town;break
+		Move.advance_settler(traveller,dt,false,func(a,b):return Roads.road_boost(state,a,b,state.time),func(a,b):Roads.record_step(state,a,b,"settler",state.time),passable)
 		if not traveller.path.is_empty() or Supply.distance(traveller,target)!=0:continue
 		var life:=Residents.prepare(target,state.time,state.ages[target.team])
 		var person:Dictionary=traveller.person
@@ -174,7 +248,7 @@ static func journeys(state:Dictionary,dt:float,passable:Callable,path:Callable)-
 		for member:Dictionary in group:
 			var newcomer:={"id":remap[int(member.id)],"givenName":member.givenName,"familyId":id,
 				"partnerId":remap.get(int(member.get("partnerId",-1)),-1),"parents":[],
-				"adultAt":member.get("adultAt",-1.),"practice":member.get("practice",{}),
+				"adultAt":member.get("adultAt",-1.),"practice":member.get("practice",{}),"renowned":member.get("renowned",false),
 				"phase":member.phase,"activity":"home","at":state.time,
 				"x":life.square[0],"z":life.square[1],"origin":traveller.from}
 			for parent in member.get("parents",[]):

@@ -52,7 +52,51 @@ static func workplaces(city:Dictionary)->Dictionary:
 			by_door[Vector2i(roundi(door.x),roundi(door.z))+offset]=b
 	return by_door
 
-static func work(person:Dictionary,city:Dictionary,job:Array,by_door:Dictionary,first:bool)->void:
+# Keep existing matches first. Among adults with no remaining assignment,
+# offer open trade jobs to workers who have practised that specific craft.
+static func match_crafts(people:Array,life:Dictionary,taken:Dictionary)->Array:
+	var openings:={}
+	for i in life.jobs.size():
+		var kind:String=life.jobKinds[i]
+		if taken.has(i) or kind not in Trades:continue
+		if not openings.has(kind):openings[kind]=[]
+		openings[kind].append(i)
+	if openings.is_empty():return people
+	var matches:=[]
+	for person:Dictionary in people:
+		for kind:String in person.get("practice",{}):
+			if openings.has(kind) and int(person.practice[kind])>0:
+				matches.append({"person":person,"kind":kind,"skill":int(person.practice[kind])})
+	if matches.is_empty():return people
+	matches.sort_custom(func(a,b):return int(a.person.id)<int(b.person.id) if a.skill==b.skill else a.skill>b.skill)
+	var assigned:={}
+	for row:Dictionary in matches:
+		var person:Dictionary=row.person
+		var slots:Array=openings[row.kind]
+		if slots.is_empty() or assigned.has(int(person.id)):continue
+		var slot:int=slots.pop_front()
+		person.job=life.jobs[slot]
+		person.jobKind=row.kind
+		taken[slot]=true
+		assigned[int(person.id)]=true
+	return people.filter(func(p):return not assigned.has(int(p.id)))
+
+# Take the mentor snapshot before any experience is awarded. A newly
+# promoted master can begin teaching on the following review.
+static func teachers(people:Array,sites:Dictionary,known:Array)->Dictionary:
+	var mentors:={}
+	if "apprenticeship" not in known:return mentors
+	for person:Dictionary in people:
+		var kind:=str(person.get("jobKind",""))
+		var job:Array=person.get("job",[])
+		if job.size()<2 or kind not in Trades or int(person.get("practice",{}).get(kind,0))<30:continue
+		var point:=Vector2i(job[0],job[1])
+		var b:Dictionary=sites.get(point,{})
+		if b.get("type")!=kind or b.get("disabled",false) or b.get("shopClosed",false) or float(b.get("assigned",0))<1.5:continue
+		if not mentors.has(point) or int(person.id)<int(mentors[point].id):mentors[point]=person
+	return mentors
+
+static func work(person:Dictionary,city:Dictionary,job:Array,by_door:Dictionary,first:bool,mentors:Dictionary={},payroll:Variant=null)->void:
 	var family:=str(int(person.familyId))
 	var wallet:Dictionary=city.familyAccounts[family]
 	var kind:=str(person.get("jobKind","unemployed"))
@@ -61,13 +105,27 @@ static func work(person:Dictionary,city:Dictionary,job:Array,by_door:Dictionary,
 	person.means="Prosperous" if wealth>=38. else "Modest" if wealth>=6. else "Poor"
 	person.profession=PROFESSIONS.get(kind,"Labourer" if job.size()>=2 else "Unemployed")
 	person.wage=0.
+	person.wageGap=0.
+	person.erase("mentorName")
 	if int(wallet.get("holdings",0))>=2 and wealth>=80. and int(city.get("reviewEra",0))>=1:person.means="Landed elite"
 	if job.size()<2:return
 	var wage:=.55
 	if kind in Trades:
+		if site.get("type")!=kind or site.get("disabled",false) or site.get("shopClosed",false) or float(site.get("assigned",0))<=0.:
+			person.profession="Unemployed"
+			return
 		if not person.has("practice"):person.practice={}
 		var skill:=int(person.practice.get(kind,0))
-		if not first and float(site.get("assigned",0))>0:skill+=1
+		var mentor:Dictionary=mentors.get(Vector2i(job[0],job[1]),{})
+		if skill<8 and not mentor.is_empty() and int(person.id)!=int(mentor.id):
+			person.mentorName=mentor.givenName
+			if not first:
+				skill+=1
+				city.lessonsGiven=int(city.get("lessonsGiven",0))+1
+				if skill+1>=8:
+					city.trainedArtisans=int(city.get("trainedArtisans",0))+1
+					person.erase("mentorName")
+		if not first:skill+=1
 		person.practice[kind]=skill
 		person.profession="Master" if skill>=30 else "Artisan" if skill>=8 else "Apprentice"
 		wage=.85 if skill>=30 else .65 if skill>=8 else .45
@@ -78,8 +136,36 @@ static func work(person:Dictionary,city:Dictionary,job:Array,by_door:Dictionary,
 	if site.has("tenure") and site.get("type","") in Trades:
 		payer=city.familyAccounts.get(str(site.get("ownerFamily","")),stock)
 		if is_same(payer,wallet):return
-	var pay:=minf(wage,maxf(0.,float(payer.get("gold",0))-(15. if is_same(payer,stock) else 0.)))
-	payer.gold=float(payer.get("gold",0))-pay
-	wallet.gold+=pay
-	person.wage=pay
-	Budget.repayment(wallet,pay,stock)
+	var bills:Dictionary=payroll if payroll is Dictionary else {}
+	var id:="public" if is_same(payer,stock) else str(site.ownerFamily)
+	if not bills.has(id):bills[id]={"payer":payer,"cost":0.,"workers":[]}
+	bills[id].cost+=wage
+	bills[id].workers.append({"worker":person,"wallet":wallet,"due":wage})
+	if payroll==null:pay_workers(city,bills)
+
+# Fund each payroll before crediting any family. This prevents a worker's
+# place in the resident array from deciding who is paid during a shortage.
+static func pay_workers(city:Dictionary,bills:Dictionary)->void:
+	var stock:Dictionary=city.economy.realms[city.team].resources
+	city.unfundedWages=0.
+	city.wagesPaid=0.
+	for invoice:Dictionary in bills.values():
+		var payer:Dictionary=invoice.payer
+		var reserve:=maxf(15.,float(city.get("treasuryReserve",0))) if is_same(payer,stock) else 0.
+		var paid:=minf(invoice.cost,maxf(0.,float(payer.get("gold",0))-reserve))
+		payer.gold=float(payer.get("gold",0))-paid
+		invoice.share=paid/float(invoice.cost)
+		city.unfundedWages+=float(invoice.cost)-paid
+		city.wagesPaid+=paid
+	# A town's wage record changes gradually. No payroll means there is
+	# no new information. A bad week can be repaired by paying in full.
+	var total:=float(city.wagesPaid)+float(city.unfundedWages)
+	if total>.00001:
+		city.payReliability=lerpf(float(city.get("payReliability",1.)),float(city.wagesPaid)/total,.25)
+	for invoice:Dictionary in bills.values():
+		for row:Dictionary in invoice.workers:
+			var pay:=float(row.due)*float(invoice.share)
+			row.worker.wage=pay
+			row.worker.wageGap=float(row.due)-pay
+			row.wallet.gold=float(row.wallet.get("gold",0))+pay
+			Budget.repayment(row.wallet,pay,stock)

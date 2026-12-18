@@ -240,19 +240,32 @@ static func buy_meals(city:Dictionary,buildings:Array,target:float,wages:=0.)->f
 	var realm:Dictionary=city.economy.realms[city.team]
 	var stock:Dictionary=realm.resources
 	var missing:=target-CityNeeds.food_total(stock)
-	if missing<=0:return 0.
 	var free:=Economy.storage_limit(buildings,"bread")-Economy.food_storage_total(stock)
+	return meal_contract(city,buildings,missing,wages,stock,free,2.)
+
+# Goods pass directly from the seller to the receiving store or ration
+# cart. Cereal sacks and ready meals use different nutritional values.
+static func meal_contract(city:Dictionary,buildings:Array,missing:float,wages:float,receiver:Dictionary,free:float,keep_minutes:float)->float:
+	if missing<=.00001:return 0.
+	var realm:Dictionary=city.economy.realms[city.team]
+	var stock:Dictionary=realm.resources
 	var budget:=minf(preload("res://scripts/trade_policy.gd").funds(city),float(stock.get("gold",0))-wages)
 	if budget<=0. or free<=0.:return 0.
 	var inhabitants:Dictionary={}
 	for household:Dictionary in Economy.household_occupancy(buildings,float(realm.pop)):
 		var key:=str(household.building.get("ownerFamily",""))
 		inhabitants[key]=float(inhabitants.get(key,0))+household.occupants
+	var family_sizes:={}
+	for person:Dictionary in city.get("residentLife",{}).get("people",[]):
+		var id:=str(int(person.get("familyId",-1)))
+		family_sizes[id]=int(family_sizes.get(id,0))+1
 	var supplied:=0.
 	for id in city.get("familyAccounts",{}):
+		if missing<=.00001 or budget<=.00001 or free<=.00001:break
 		var wallet:Dictionary=city.familyAccounts[id]
 		var goods:Dictionary=wallet.get("goods",{})
-		var available:=CityNeeds.food_total(goods)-2.*Economy.MEAL*maxf(1.,float(inhabitants.get(str(id),0)))
+		var mouths:=maxf(float(family_sizes.get(str(id),1)),float(inhabitants.get(str(id),0)))
+		var available:=CityNeeds.food_total(goods)-keep_minutes*Economy.MEAL*mouths
 		for good:String in goods:
 			if available<=0 or missing<=0 or free<=0:break
 			if good not in Economy.Access.CEREALS and good not in Economy.Access.DATA.data.food_varieties:continue
@@ -264,8 +277,9 @@ static func buy_meals(city:Dictionary,buildings:Array,target:float,wages:=0.)->f
 			budget-=qty*price
 			wallet.gold+=qty*price
 			stock.gold=maxf(0.,stock.gold-qty*price)
-			stock[good]=float(stock.get(good,0))+qty
+			receiver[good]=float(receiver.get(good,0))+qty
 			goods[good]-=qty
+			record_purchase(city,good,qty,price)
 			supplied+=qty*factor
 			missing-=qty*factor
 			available-=qty*factor
@@ -293,7 +307,28 @@ static func buy(city: Dictionary, good: String, wanted: float) -> float:
 		stock[good] = float(stock.get(good,0))+quantity
 		bought += quantity
 		remaining -= quantity
+	record_purchase(city,good,bought,price)
 	return bought
+
+# Only completed transfers enter the local ledger. One aggregate per good
+# per minute avoids keeping individual purchase events in the save.
+static func record_purchase(city:Dictionary,key:String,amount:float,price:float)->void:
+	if amount<=0.:return
+	if not city.has("marketTurnover"):city.marketTurnover={}
+	if not city.marketTurnover.has(key):city.marketTurnover[key]={"quantity":0.,"gold":0.}
+	var entry:Dictionary=city.marketTurnover[key]
+	entry.quantity+=amount
+	entry.gold+=amount*price
+
+static func recent_purchases(city:Dictionary,key:String)->Dictionary:
+	var totals:={"quantity":0.,"gold":0.}
+	var periods:Array=city.get("marketHistory",[]).duplicate()
+	periods.append(city.get("marketTurnover",{}))
+	for period:Dictionary in periods:
+		var row:Dictionary=period.get(key,{})
+		totals.quantity+=float(row.get("quantity",0))
+		totals.gold+=float(row.get("gold",0))
+	return totals
 
 # A small workshop needs fewer shell materials. Well-funded families can buy
 # dressed boards or masonry from the local stock for the finished shell.
@@ -419,12 +454,37 @@ static func review_prices(city:Dictionary,sites:Array)->void:
 		if not b.get("ready",false) or b.get("disabled",false) or float(b.get("hp",0))<=0:continue
 		var recipe:Dictionary=Economy.DATA.data.buildings.get(b.type,{}).get("input",{})
 		for key:String in recipe:demand[key]=float(demand.get(key,0))+float(recipe[key])*3.
+	if not city.has("marketHistory"):city.marketHistory=[]
+	city.marketHistory.push_front(city.get("marketTurnover",{}))
+	if city.marketHistory.size()>4:city.marketHistory.pop_back()
+	city.marketTurnover={}
+	var turnover:={}
+	for period:Dictionary in city.marketHistory:
+		for key:String in period:turnover[key]=float(turnover.get(key,0))+float(period[key].quantity)
+	# Count open orders and recent purchases even when the last unit
+	# has left the seller's cupboard and the stock key is absent.
+	for requests:Dictionary in [demand,city.get("importRequests",{}),city.get("aiImportRequestsV128",{}),turnover]:
+		for key:String in requests:
+			if not held.has(key):held[key]=0.
 	var quotes:={}
+	var changes:={}
+	var prior:Dictionary=city.get("localQuotes",{})
 	for key:String in held:
 		if key=="gold":continue
 		var wanted:=maxf(float(demand.get(key,0)),float(city.get("importRequests",{}).get(key,0)))
+		wanted=maxf(wanted,float(city.get("aiImportRequestsV128",{}).get(key,0)))
 		if key in Economy.DATA.data.food_keys:wanted=maxf(wanted,float(realm.pop)*.6)
-		quotes[key]=preload("res://scripts/market_prices.gd").quote(key,held[key],wanted)
+		# Purchases indicate demand, but moving goods between two local
+		# accounts cannot by itself create a runaway price spiral.
+		wanted+=minf(float(turnover.get(key,0))*.5,maxf(2.,wanted*.4))
+		demand[key]=wanted
+		var quote:=preload("res://scripts/market_prices.gd").quote(key,held[key],wanted)
+		if prior.has(key):
+			var before:=float(prior[key])
+			quote=snappedf(lerpf(before,quote,.8),.01)
+			if not is_equal_approx(quote,before):changes[key]=snappedf(quote-before,.01)
+		quotes[key]=quote
+	city.localQuoteChange=changes
 	city.localQuotes=quotes
 	city.pausedShops=0
 	for b:Dictionary in sites:

@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Catalog=preload("res://scripts/mythic_catalog.gd")
+const Diplomacy=preload("res://scripts/diplomacy_rules.gd")
 const KEEP:=36
 const SUPPLY_WAIT:=90.
 
@@ -16,6 +17,9 @@ static func post(state:Dictionary,key:String,kind:String,city:Dictionary,message
 	board.next=id+1
 	board.seen[key]=id
 	board.items.push_front({"id":id,"kind":kind,"city":int(city.id),"city_name":str(city.name),"c":int(where.get("c",city.c)),"r":int(where.get("r",city.r)),"time":float(state.get("time",0)),"text":message,"read":false})
+	if where.has("envoy"):
+		board.items[0].envoy=int(where.envoy)
+		board.items[0].until=float(where.until)
 	if where.has("hero_id"):
 		board.items[0].hero_id=int(where.hero_id)
 		board.items[0].hero_raid=str(where.hero_raid)
@@ -56,6 +60,48 @@ static func scarcity(city:Dictionary,kind:String)->bool:
 			return capacity>0. and float(realm.pop)>=capacity and not realm.get("foodShortage",false) and not realm.get("waterShortage",false)
 	return false
 
+# Retain the report after the envoy leaves, but do not keep an expired
+# offer in the unread count. A subsequent visit has a different deadline.
+static func live_offer(state:Dictionary,entry:Dictionary)->bool:
+	var team:=int(entry.get("envoy",-1))
+	if team<=0 or Diplomacy.proposal(state,0,team).is_empty():return false
+	return float(Diplomacy.terms(state,0,team).proposal.until)==float(entry.get("until",0))
+
+static func envoys(state:Dictionary,capital:Dictionary)->void:
+	for entry:Dictionary in items(state):
+		if not entry.read and entry.kind=="treaty" and not live_offer(state,entry):entry.read=true
+	for team in range(1,state.get("ages",[]).size()):
+		var kind:=Diplomacy.proposal(state,0,team)
+		if kind.is_empty():continue
+		var town:=Diplomacy.capital(state,team)
+		if town.is_empty():continue
+		var deadline:=float(Diplomacy.terms(state,0,team).proposal.until)
+		var message:=Diplomacy.envoy_message(team,kind)
+		post(state,"treaty:%d:%d"%[team,deadline],"treaty",capital,message,{"envoy":team,"until":deadline})
+
+static func local_events(state:Dictionary,city:Dictionary,board:Dictionary)->void:
+	var now:=float(state.time)
+	var loss:Dictionary=city.get("lastAmbush",{})
+	if not loss.is_empty() and now-float(loss.time)<480.:
+		post(state,"ambush:%d:%d"%[city.id,floori(loss.time/480.)],"ambush",city,TranslationServer.translate("A wagon was robbed. Check the road and send an escort."),loss)
+	for kind:String in ["fever","siege","payroll"]:
+		var key:="%d:%s"%[city.id,kind]
+		var active:=int(city.get("sickWorkers",0))>0
+		var message:=TranslationServer.translate("Fever is keeping people from work. Check the water supply and boil water in the town overview.")
+		if kind=="siege":
+			active=city.get("besieged",false)
+			message=TranslationServer.translate("The town is under siege. Check its food and water reserves.")
+		elif kind=="payroll":
+			active=float(city.get("unfundedWages",0))>maxf(1.,float(city.get("wagesPaid",0))*.5)
+			message=TranslationServer.translate("Wages have been underfunded for three minutes. Review jobs and the town treasury.")
+		if not active:
+			board.pressures.erase(key)
+			continue
+		if not board.pressures.has(key):board.pressures[key]=now
+		var since:=float(board.pressures[key])
+		if kind=="payroll" and now-since<180.:continue
+		post(state,key+":"+str(floori(since)),kind,city,message)
+
 static func observe(state:Dictionary)->void:
 	var own:Array=state.get("cities",[]).filter(func(city):return int(city.team)==0)
 	if own.is_empty():return
@@ -66,6 +112,8 @@ static func observe(state:Dictionary)->void:
 		post(state,"intro","intro",own[0],TranslationServer.translate("Important notices from your towns appear on the notice board. You can see unread notices on the journal button."))
 	if time<float(board.get("next_check",0)):return
 	board.next_check=time+5.
+	envoys(state,own[0])
+	for city:Dictionary in own:local_events(state,city,board)
 	for raid:Dictionary in state.get("mythicWorld",{}).get("raids",[]):
 		if int(raid.get("team",-1))!=0 or int(raid.get("target",-1))<0:continue
 		var town:=city_for(state,int(raid.target))

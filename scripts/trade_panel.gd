@@ -504,6 +504,16 @@ func show_safety()->void:
 		city.localFoodOrders=on
 		draw_page.call_deferred())
 	body.add_child(emergency)
+	var rations:=CheckButton.new()
+	rations.name="LocalArmyProvisions"
+	rations.text=tr("Buy local food for troops and supply wagons")
+	rations.button_pressed=city.get("armyFoodOrders",false)
+	rations.toggled.connect(func(on):
+		city.armyFoodOrders=on
+		draw_page.call_deferred())
+	body.add_child(rations)
+	if rations.button_pressed:
+		note(tr("Keep wages and family food reserves. Last minute · %.1f meals for %.1f gold")%[city.get("armyMealsBought",0),city.get("armyFoodSpent",0)])
 	if emergency.button_pressed:
 		note(tr("A staffed market buys up to the reserve, at least two minutes of meals. Last minute · %.1f meals")%city.get("localFoodBought",0))
 	var quick:=flow()

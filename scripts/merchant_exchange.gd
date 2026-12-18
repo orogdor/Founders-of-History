@@ -334,7 +334,7 @@ static func arrive(w:Variant,state:Dictionary,cargo:Dictionary,city:Dictionary)-
 		cargo.basis-=sold_cost;cargo.cash+=revenue-duty
 		if qty>0:
 			Taxes.sale(state,cargo.get("id",-1),hub,city,key,qty,price,"merchant","public",0.,duty)
-			Taxes.record(state,city,int(hub.id),key,qty,true)
+			Taxes.record(state,city,int(hub.id),key,qty,true,cargo)
 			Taxes.record(state,hub,int(city.id),key,qty,false)
 			hub.lastTradeDelivery={"key":key,"amount":qty,"from":city.id,"at":state.time}
 			if not city.get("villageStop",false):city.lastTradeDelivery={"key":key,"amount":qty,"from":hub.id,"at":state.time}

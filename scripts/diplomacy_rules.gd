@@ -27,6 +27,13 @@ static func set_relation(state: Dictionary,a: int,b: int,status: String,assist:=
 	var key:=pair(a,b);var tension: float=float(state.relations.get(key,{}).get("tension",0))
 	var old:=terms(state,a,b)
 	state.relations[key]={"tension":tension,"status":status,"since":state.time,"embargo":old.get("embargo",false),"truceUntil":old.get("truceUntil",0)}
+	var current:Dictionary=state.relations[key]
+	for field in ["contactAt","lastOffer","trust","lastExchange","tradePeriods"]:
+		if old.has(field):current[field]=old[field]
+	if status=="war":
+		current.trust=0.
+		current.tradePeriods=0
+		current.erase("lastExchange")
 	if previous=="war":
 		state.relations[key].truceUntil=float(state.time)+TRUCE
 		state.relations[key].tension=minf(tension,25.)
@@ -113,6 +120,7 @@ static func negotiate(state:Dictionary,a:int,b:int,action:String)->String:
 			if status!="friendly" or float(pact.get("tension",0))>20. or pact.get("embargo",false):
 				return TranslationServer.translate("Open trade and friendly relations are required.")
 			pact.allied=true
+			pact.erase("proposal")
 		"embargo":
 			if status=="war":return TranslationServer.translate("Trade is already blocked.")
 			if pact.is_empty():
@@ -120,8 +128,18 @@ static func negotiate(state:Dictionary,a:int,b:int,action:String)->String:
 				pact=terms(state,a,b)
 			pact.embargo=not pact.get("embargo",false)
 			if pact.embargo:
+				pact.erase("proposal")
+				pact.trust=maxf(0.,float(pact.get("trust",0))-20.)
 				pact.allied=false
 				pact.tension=minf(100.,float(pact.get("tension",0))+18.)
+		"accept","decline":
+			var offer:=proposal(state,a,b)
+			if a!=0 or offer.is_empty():return TranslationServer.translate("This offer is no longer available.")
+			pact.erase("proposal")
+			pact.lastOffer=state.time
+			if action=="accept":
+				if offer=="alliance":return negotiate(state,a,b,"alliance")
+				set_relation(state,a,b,"friendly")
 		"tribute":
 			if status!="war" or not tribute(state,a,b,TRIBUTE):return TranslationServer.translate("Peace requires %d gold in your capital.")%TRIBUTE
 			set_relation(state,a,b,"neutral")
@@ -141,8 +159,73 @@ static func claim(state:Dictionary,team:int,town:Dictionary)->bool:
 	pact.objective={"industry":"Ore deposits","food":"Farmland","port":"Harbour"}.get(town.get("economicRole",""),"Border town")
 	return true
 
+# Only an actual delivery from another realm builds trust. Splitting a
+# hold into several goods or partial unloads cannot multiply the reward.
+static func delivery(state:Dictionary,buyer:Dictionary,source_id:int)->void:
+	if not buyer.has("team") or source_id<0:return
+	for source:Dictionary in state.get("cities",[]):
+		if source.get("id")!=source_id:continue
+		var a:=int(buyer.team)
+		var b:=int(source.team)
+		if a==b or not merchant_access(state,b,buyer):return
+		var pact:=terms(state,a,b)
+		if pact.is_empty():return
+		var period:=floori(float(state.time)/120.)
+		if int(pact.get("lastExchange",-1))==period:return
+		pact.lastExchange=period
+		pact.tradePeriods=int(pact.get("tradePeriods",0))+1
+		pact.trust=minf(100.,float(pact.get("trust",0))+6.)
+		pact.tension=maxf(0.,float(pact.get("tension",0))-3.)
+		return
+
+static func proposal(state:Dictionary,a:int,b:int)->String:
+	var pact:=terms(state,a,b)
+	var offer:Dictionary=pact.get("proposal",{})
+	if offer.is_empty() or float(offer.until)<=float(state.time) or pact.get("embargo",false) or float(pact.get("tension",0))>20.:return ""
+	if offer.action=="friendly" and relation(state,a,b)=="neutral":return "friendly"
+	if offer.action=="alliance" and relation(state,a,b)=="friendly" and not pact.get("allied",false):return "alliance"
+	return ""
+
+static func envoy_message(team:int,action:String)->String:
+	var names:Array=preload("res://scripts/match_setup.gd").NATIONS
+	var name:String=TranslationServer.translate(names[team]) if team>=0 and team<names.size() else TranslationServer.translate("Realm %d")%(team+1)
+	var text:=TranslationServer.translate("%s offers a defensive alliance.") if action=="alliance" else TranslationServer.translate("%s offers friendship and open trade.")
+	return text%name
+
+static func offer_treaty(state:Dictionary,team:int,action:String)->void:
+	var pact:=terms(state,0,team)
+	if float(state.time)-float(pact.get("lastOffer",-1800.))<1800.:return
+	pact.lastOffer=state.time
+	pact.proposal={"action":action,"until":float(state.time)+600.}
+	if not state.has("events"):state.events=[]
+	state.events.append({"time":state.time,"text":envoy_message(team,action)+" "+TranslationServer.translate("Open Diplomacy to reply.")})
+
+static func contacts(state:Dictionary)->Dictionary:
+	# Hearing from a scout or discovering a border town opens diplomatic
+	# contact. It does not reveal the capital or bypass trade visibility.
+	var known:={}
+	for team in state.get("explored",[]).size():
+		for town:Dictionary in state.cities:
+			if town.team!=team and state.explored[team].has("%d:%d"%[town.c,town.r]):
+				known[pair(team,town.team)]=true
+	var occupied:={}
+	for u:Dictionary in state.get("units",[]):
+		if float(u.get("hp",0))>0. and not u.get("garrison",false):
+			occupied[Vector2i(u.team,u.get("armyId",0))]=true
+	var seen:={}
+	for army:Dictionary in state.get("armies",[]):
+		if army.get("embarked")!=null or army.get("hiddenInBandV274",false) or not occupied.has(Vector2i(army.team,army.get("id",0))):continue
+		var tile:=Vector2i(army.c,army.r)
+		for offset:Vector2i in [Vector2i.ZERO,Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
+			for other:int in seen.get(tile+offset,[]):
+				if other!=army.team:known[pair(other,army.team)]=true
+		if not seen.has(tile):seen[tile]=[]
+		seen[tile].append(int(army.team))
+	return known
+
 static func review_realms(state:Dictionary)->void:
 	var capitals:={}
+	var encounters:=contacts(state)
 	for city:Dictionary in state.get("cities",[]):
 		var team:=int(city.team)
 		if team>0:city.rulerOutlook=outlook(state,team)
@@ -168,12 +251,23 @@ static func review_realms(state:Dictionary)->void:
 							negotiate(state,side,b if side==a else a,"tribute")
 							break
 				continue
-			if a==0 or pact.get("embargo",false) or float(pact.get("tension",0))>10.:continue
-			if state.get("explored",[]).size()<=b:continue
-			if not state.explored[a].has("%d:%d"%[capitals[b].c,capitals[b].r]) or not state.explored[b].has("%d:%d"%[capitals[a].c,capitals[a].r]):continue
+			if not pact.has("contactAt"):
+				if not encounters.has(pair(a,b)) and relation(state,a,b)!="friendly":continue
+				if pact.is_empty():
+					if not state.has("relations"):state.relations={}
+					pact={"status":"neutral","tension":0.,"since":state.time}
+					state.relations[pair(a,b)]=pact
+				pact.contactAt=state.time
+			if pact.has("proposal") and proposal(state,a,b).is_empty():pact.erase("proposal")
+			if pact.get("embargo",false) or float(pact.get("tension",0))>10. or float(pact.get("truceUntil",0))>float(state.time):continue
 			var types:=[outlook(state,a),outlook(state,b)]
-			if "Conqueror" in types:continue
-			if relation(state,a,b)=="neutral" and ("Merchant" in types or "Defender" in types):
-				set_relation(state,a,b,"friendly")
-			elif relation(state,a,b)=="friendly" and "Defender" in types and float(state.time)-float(pact.get("since",0))>=300.:
-				negotiate(state,a,b,"alliance")
+			var friendly:=relation(state,a,b)=="friendly"
+			var duration:=float(state.time)-float(pact.contactAt)
+			var trust:=float(pact.get("trust",0))
+			var open:bool="Merchant" in types or "Defender" in types or duration>=300.
+			if not friendly and open and "Conqueror" not in types:
+				if a==0:offer_treaty(state,b,"friendly")
+				else:set_relation(state,a,b,"friendly")
+			elif friendly and not pact.get("allied",false) and trust>=18. and ("Defender" in types or trust>=36.) and float(state.time)-float(pact.get("since",0))>=300.:
+				if a==0:offer_treaty(state,b,"alliance")
+				else:negotiate(state,a,b,"alliance")

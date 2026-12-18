@@ -1219,9 +1219,7 @@ func refresh_army_options() -> void:
 			if int(unit.team)==0 and int(unit.get("armyId",0))==int(army.get("id",0)) and float(unit.get("hp",0))>0 and not ArmyExperience.is_garrisoned(unit):count+=1
 		army_select.add_item("Army %d · %d units" % [int(army.get("id",0))+1,count])
 		army_select.set_item_metadata(army_select.item_count-1,i)
-		var food:=0.
-		for u:Dictionary in ArmyManagement.units(game,army):food+=float(u.get("rations",0))
-		var tip:=tr("Provisions · %.1f meals   Hungry units · %d")%[food,army.get("hungry",0)]
+		var tip:=preload("res://scripts/campaign_supply.gd").report(game,army)
 		if army.has("commander"):tip+="\n"+tr("Commander · %s")%army.commander
 		army_select.set_item_tooltip(army_select.item_count-1,tip)
 		if i==selected_index:army_select.select(army_select.item_count-1)
@@ -1863,6 +1861,7 @@ func hero_task_text(hero: Dictionary) -> String:
 				"carried":return tr("returning stolen goods")
 		"assist":return tr("coming to help")
 	if HeroLife.hungry(hero):return tr("looking for food")
+	if hero.get("phase")=="roam" and hero.has("patrol"):return tr("guarding the caravan road") if hero.patrol.has("until") else tr("investigating an ambush")
 	if not hero.get("path",[]).is_empty() and HeroLife.wants_gear(game,hero):return tr("going to buy master-made gear")
 	return ""
 
@@ -6608,6 +6607,7 @@ func step_plot_survey(city:Dictionary,runtime:Dictionary)->void:
 			var tile_rect:=Rect2(Vector2((cell.x-int(city.c))*TILE_SPAN.x,(cell.y-int(city.r))*TILE_SPAN.y)-TILE_SPAN*.5,TILE_SPAN)
 			if not tile_rect.intersects(core_bounds):continue
 		var candidate:Dictionary=existing if existing!=null else {"c":cell.x,"r":cell.y,"team":city.team,"economy":city.economy}
+		if AIRural.defer_distant(city,candidate,kind,int(game.ages[city.team])):continue
 		var error:=CityRules.urban_rule(game,candidate,city_cell_data(candidate),kind,is_coast(cell.x,cell.y),city_has_river(candidate),buildings)
 		if not error.is_empty():continue
 		if not is_same(candidate,city) and merchant_land_path(city,candidate,int(city.team))==null:continue
@@ -7151,7 +7151,7 @@ func tick_ai_field(city: Dictionary,parent: Dictionary) -> void:
 	var runtime:=ensure_city_runtime(city)
 	var field: Variant=ai_field_site(city,runtime,null,parent)
 	if field==null:return
-	if has_city_field:
+	if has_city_field and not AIRural.public_field(city,fields):
 		var lot: Dictionary={"plannedByCity":true,"type":"field","width":field.width,"depth":field.depth,"clipped":false,"x":field.x,"z":field.z,"angle":0.,"interest":0.}
 		if LandMarket.intersects_offers(city,LandMarket.polygon(lot)):return
 		if not city.has("landOffers"):city.landOffers=[]
@@ -7844,10 +7844,9 @@ func district_county_rule(ctx: Dictionary,type: String) -> String:
 		if AIRural.settlement_sites(parent,territory_allocation.get("territory",{})).any(func(site):return is_same(site.ctx,ctx)):return ""
 	if type not in allowed:return "In the county only land production and infrastructure buildings can be built. Build homes and town buildings in the town area."
 	if type in FortProfile.WALLS:return ""
-	var count:=0
-	for b in ctx.economy.buildings:
-		if b.type not in FortProfile.WALLS and not b.get("virtual",false) and float(b.get("hp",0))>0:count+=1
-	return "A county tile can hold up to 3 buildings (including unfinished ones)." if count>=3 else ""
+	# Village housing has a separate limit in settlement_sites. Otherwise
+	# two cottages can prevent the farm they serve from planting a field.
+	return tr("A county tile can hold up to three production or service buildings, including unfinished ones.") if AIRural.county_capacity(ctx)==0 else ""
 
 func district_buildings(ctx: Dictionary) -> Array:
 	return DistrictContexts.all_buildings(FamilyBudget.parent_of(game,ctx))
@@ -8359,14 +8358,14 @@ func plan_village_workplace(parent:Dictionary)->bool:
 		for ctx:Dictionary in town.get("districts",{}).values():
 			if maxi(absi(ctx.c-town.c),absi(ctx.r-town.r))<2:continue
 			if not AIRural.village_kind(town,ctx).is_empty():villages+=1
-			elif ctx.economy.buildings.any(func(b):return not b.get("virtual",false) and b.hp>0 and b.type in AIRural.SITES):outposts+=1
+			elif ctx.economy.buildings.any(func(b):return AIRural.active_site(ctx,b) or (not b.get("ready",false) and b.hp>0 and not b.get("disabled",false) and b.type in AIRural.SITES and b.type!="well")):outposts+=1
 	var goal:=mini(8,2+int(game.ages[team])*2)
 	parent.villagePlan=villages<goal
 	if villages+outposts>=mini(goal,1+floori(float(realm.pop)/15.)):return false
 	var stock:Dictionary=realm.resources
 	var types:=["farm","hunter","lumber","quarry"] if outposts+villages==0 else ["lumber","farm","quarry","hunter"]
 	if int(game.ages[team])>0:types=["coppermine","tinmine","mine"]+types
-	for offset:Vector2i in [Vector2i(2,0),Vector2i(0,2),Vector2i(-2,0),Vector2i(0,-2),Vector2i(2,1),Vector2i(-2,-1),Vector2i(-1,2),Vector2i(1,-2)]:
+	for offset:Vector2i in [Vector2i(2,0),Vector2i(0,2),Vector2i(-2,0),Vector2i(0,-2),Vector2i(2,1),Vector2i(-2,-1),Vector2i(-1,2),Vector2i(1,-2),Vector2i(2,-1),Vector2i(-2,1),Vector2i(1,2),Vector2i(-1,-2)]:
 		var at:=Vector2i(parent.c,parent.r)+offset
 		if territory_allocation.territory.get(DistrictContexts.key(at),{}).get("id")!=parent.id:continue
 		var tile:={"c":at.x,"r":at.y}
@@ -8379,7 +8378,28 @@ func plan_village_workplace(parent:Dictionary)->bool:
 			var ctx:Variant=district_context_at(parent,at,true)
 			if ctx==null or ctx.economy.buildings.any(func(b):return not b.get("virtual",false) and b.hp>0):break
 			if not city_build_error(ctx,kind).is_empty():continue
-			if place_ai_building(ctx,ensure_city_runtime(ctx),kind,parent,false,24):return true
+			if place_ai_building(ctx,ensure_city_runtime(ctx),kind,parent,false,24):
+				ctx.villageWork=true
+				return true
+	return false
+
+func support_village(parent:Dictionary)->bool:
+	var team:=int(parent.team)
+	if team<=0 or parent.get("besieged",false) or float(game.time)<float(parent.get("serviceReviewAt",0)):return false
+	parent.serviceReviewAt=float(game.time)+120.
+	var realm:Dictionary=parent.economy.realms[team]
+	if float(realm.pop)<20. or realm.get("needsShortage",false):return false
+	var stock:Dictionary=realm.resources
+	if float(stock.get("wood",0))<45. or CityNeeds.food_total(stock)<float(realm.pop)*Economy.MEAL*4.:return false
+	for ctx:Dictionary in parent.get("districts",{}).values():
+		var key:=DistrictContexts.key(Vector2i(ctx.c,ctx.r))
+		if territory_allocation.territory.get(key,{}).get("id")!=parent.id or AIRural.village_kind(parent,ctx).is_empty():continue
+		for kind:String in AIRural.service_choices(ctx,stock,realm.pop,game.ages[team]):
+			if not city_build_error(ctx,kind).is_empty():continue
+			var cost:Dictionary=Economy.DATA.data.buildings[kind].cost
+			if not Economy.can_afford(stock,cost) or float(stock.wood)-float(cost.get("wood",0))<25.:continue
+			if district_land_path(parent,ctx,team,parent)==null:continue
+			return place_ai_building(ctx,ensure_city_runtime(ctx),kind,parent,false,16)
 	return false
 
 func plan_ai_rural(parent: Dictionary) -> void:
@@ -8389,6 +8409,7 @@ func plan_ai_rural(parent: Dictionary) -> void:
 	if pending<6 and plan_district_home(parent):return
 	if pending<6 and plan_village_workplace(parent):return
 	if pending>=2:return
+	if support_village(parent):return
 	var needed:=AIRural.useful(game,parent)
 	var types: Array=["hunter","well","quarry","lumber","coppermine","tinmine","farm","fisher","claypit","mine","oilwell","harbor"]
 	for type in CityRules.DATA.data.good_buildings:
@@ -8442,8 +8463,8 @@ func plan_ai_rural(parent: Dictionary) -> void:
 			var urban:Dictionary=territory_allocation.get("urban",{}).get(str(int(parent.id)),{})
 			if type=="farm" and not urban.has(DistrictContexts.key(at)) and local_count>=2:continue
 			# Long supply routes should not tie up the founding crews.
-			if int(game.ages[team])==0 and tile.distance>3 and parent.get("villagePlan",false):continue
-			if merchant_land_path(parent,tile,team)==null:continue
+			if AIRural.defer_distant(parent,tile,type,int(game.ages[team])):continue
+			if district_land_path(parent,tile,team,parent)==null:continue
 			if ctx==null:ctx=district_context_at(parent,at,true)
 			if ctx==null:continue
 			var offer_only:=LandMarket.should_offer(type,all.size(),all.any(func(b):return b.type==type and float(b.get("hp",0))>0))

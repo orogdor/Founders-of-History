@@ -40,6 +40,51 @@ static func record_step(state: Dictionary,a: Dictionary,b: Dictionary,kind: Stri
  var next:=clampf(previous+amount,0,150);state.worldRoads[key]={"heat":next,"last":now}
  if road_level(previous)!=road_level(next):state.roadRevision=int(state.get("roadRevision",0))+1
 
+static func repair_target(state:Dictionary,ctx:Dictionary,now:float,worked:Dictionary={})->Dictionary:
+ var best:={}
+ var strength:=0.
+ for offset:Vector2i in [Vector2i.RIGHT,Vector2i.DOWN,Vector2i.LEFT,Vector2i.UP]:
+  var point:={"c":int(ctx.c)+offset.x,"r":int(ctx.r)+offset.y}
+  if not Rect2i(0,0,Grid.COLS,Grid.ROWS).has_point(Vector2i(point.c,point.r)):continue
+  var use:=road_strength(state,ctx,point,now)
+  if use>strength and use<60. and not worked.has(road_key(ctx,point)):
+   best=point
+   strength=use
+ return best
+
+static func needs_crew(state:Dictionary,city:Dictionary,workshop:Dictionary)->bool:
+ if city.get("besieged",false) or not state.has("worldRoads"):return false
+ var now:=float(state.get("time",0))
+ for ctx:Dictionary in [city]+city.get("districts",{}).values():
+  if ctx.economy.buildings.any(func(b):return is_same(b,workshop)):
+   return not repair_target(state,ctx,now).is_empty()
+ return false
+
+# Road crews improve an existing link beside the workshop. Pick the most
+# travelled unfinished road first, without creating paths across open land.
+static func maintain(state:Dictionary,city:Dictionary)->int:
+ if int(state.ages[city.team])<1 or city.get("besieged",false):return 0
+ var now:=float(state.time)
+ if now<float(city.get("roadCrewReview",0.)):return 0
+ city.roadCrewReview=now+180.
+ var stock:Dictionary=city.economy.realms[city.team].resources
+ var repaired:=0
+ var worked:={}
+ for ctx:Dictionary in [city]+city.get("districts",{}).values():
+  if float(stock.get("stone",0))<16.:break
+  for b:Dictionary in ctx.economy.buildings:
+   if b.type!="road_depot" or b.get("virtual",false) or not b.get("ready",false) or b.get("disabled",false) or float(b.get("hp",0))<=0. or float(b.get("assigned",0))<.5:continue
+   var best:=repair_target(state,ctx,now,worked)
+   if best.is_empty():continue
+   stock.stone-=1.
+   record_step(state,ctx,best,"roadworks",now)
+   worked[road_key(ctx,best)]=true
+   b.lastRoadRepair=now
+   city.roadRepairs=int(city.get("roadRepairs",0))+1
+   repaired+=1
+   break
+ return repaired
+
 static func decay(state: Dictionary,dt: float) -> void:
  state.roadDecayClock=float(state.get("roadDecayClock",0))+dt
  if state.roadDecayClock<30:return

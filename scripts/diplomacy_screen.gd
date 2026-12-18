@@ -10,11 +10,14 @@ const Policy=preload("res://scripts/city_policy.gd")
 const Campaign=preload("res://scripts/campaign_state.gd")
 const Economy=preload("res://scripts/economy_rules.gd")
 func _ready() -> void:
- title="Diplomacy";size=Vector2i(560,560);get_ok_button().text="Close"
+ title=tr("Diplomacy");size=Vector2i(560,560);get_ok_button().text=tr("Close")
  preload("res://scripts/ui_theme.gd").style_dialog(self)
  scroll=ScrollContainer.new();add_child(scroll)
  body=VBoxContainer.new();body.size_flags_horizontal=Control.SIZE_EXPAND_FILL;body.add_theme_constant_override("separation",8);scroll.add_child(body)
-func open_screen() -> void:
+var focus_team:=-1
+func open_screen(team:=-1) -> void:
+ focus_team=team
+ scroll.scroll_vertical=0
  var viewport_size:=get_viewport().get_visible_rect().size
  scroll.custom_minimum_size=Vector2(maxf(180,minf(500,viewport_size.x-90)),maxf(150,minf(480,viewport_size.y-120)))
  rebuild();popup_centered();host.fit_game_dialog(self,Vector2i(560,560))
@@ -28,7 +31,11 @@ func rebuild(message: String="") -> void:
  feedback.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  feedback.text=message if not message.is_empty() else tr("Friendship opens trade. Allies join defensive wars.")
  header.add_child(feedback)
- for team in range(1,host.game.ages.size()):
+ var order:=range(1,host.game.ages.size())
+ if focus_team in order:
+  order.erase(focus_team)
+  order.push_front(focus_team)
+ for team:int in order:
   var cities:=0;var population:=0
   for city in host.game.cities:
    if int(city.team)==team:cities+=1;population+=floori(float(city.economy.realms[team].pop))
@@ -53,15 +60,20 @@ func rebuild(message: String="") -> void:
   summary.add_child(label)
   var info:=Label.new()
   info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-  info.text=tr("Ruler · %s   Tension · %d / 100")%[tr(Rules.outlook(host.game,team)),int(terms.get("tension",0))]
+  info.text=tr("%s   ·   Tension %d   ·   Trust %d")%[tr(outlook),int(terms.get("tension",0)),int(terms.get("trust",0))]
+  info.tooltip_text=tr("Trust grows when goods arrive. An embargo damages trust and ends a defensive alliance.")
   if terms.get("allied",false):info.text+=" · "+tr("Defensive alliance")
   if terms.get("embargo",false):info.text+=" · "+tr("Trade embargo")
   if terms.has("objective"):info.text+=" · "+tr("War aim · %s")%tr(terms.objective)+" · "+str(terms.get("claimName",""))
   if float(terms.get("truceUntil",0))>float(host.game.time):info.text+=" · "+tr("Truce · %d min")%ceili((terms.truceUntil-host.game.time)/60.)
   summary.add_child(info)
+  var proposal:=Rules.proposal(host.game,0,team)
+  if not proposal.is_empty() and cities>0 and not Rules.capital(host.game,0).is_empty():
+   add_proposal(team,proposal,float(terms.proposal.until))
   add_neighbor_goal(team)
   var row:=BoxContainer.new();row.vertical=get_viewport().get_visible_rect().size.x<390;row.add_theme_constant_override("separation",6);body.add_child(row)
   for entry in [["friendly","Friendship"],["neutral","Neutral"],["war","War"]]:
+   if proposal=="friendly" and entry[0]=="friendly":continue
    var button:=Button.new();button.text=tr("Peace") if current=="war" and entry[0]=="neutral" else tr(entry[1]);button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
    button.disabled=current==entry[0] or (current=="war" and entry[0]=="friendly") or (entry[0]=="war" and not Rules.can_declare(host.game,0,team));button.pressed.connect(change_relation.bind(team,entry[0]));row.add_child(button)
   if cities==0 or Rules.capital(host.game,0).is_empty():continue
@@ -69,7 +81,7 @@ func rebuild(message: String="") -> void:
   actions.vertical=get_viewport().get_visible_rect().size.x<490
   body.add_child(actions)
   var choices:={"tribute":tr("Pay %d gold · %d min truce")%[Rules.TRIBUTE,roundi(Rules.TRUCE/30.)]} if current=="war" else {"embargo":tr("Lift embargo") if terms.get("embargo",false) else tr("Trade embargo")}
-  if current=="friendly" and not terms.get("allied",false) and not terms.get("embargo",false):choices.alliance=tr("Defensive alliance")
+  if current=="friendly" and proposal!="alliance" and not terms.get("allied",false) and not terms.get("embargo",false):choices.alliance=tr("Defensive alliance")
   for action:String in choices:
    var offer:=Button.new()
    offer.text=choices[action]
@@ -100,6 +112,28 @@ func rebuild(message: String="") -> void:
   body.add_child(line)
   recent+=1
   if recent>=8:break
+func add_proposal(team:int,action:String,until:float)->void:
+ var row:=BoxContainer.new()
+ row.vertical=get_viewport().get_visible_rect().size.x<490
+ row.add_theme_constant_override("separation",6)
+ body.add_child(row)
+ var label:=Label.new()
+ label.add_theme_color_override("font_color",Color("f7ce80"))
+ label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ var minutes:=ceili((until-float(host.game.time))/60.)
+ label.text=tr("Offers a defensive alliance · %d min")%minutes if action=="alliance" else tr("Offers open trade · %d min")%minutes
+ row.add_child(label)
+ var accept:=Button.new()
+ accept.text=tr("Accept")
+ accept.tooltip_text=tr("Join a defensive war if your ally is attacked.") if action=="alliance" else tr("Open trade with this realm.")
+ accept.pressed.connect(treaty.bind(team,"accept"))
+ row.add_child(accept)
+ var decline:=Button.new()
+ decline.text=tr("Decline")
+ decline.pressed.connect(treaty.bind(team,"decline"))
+ row.add_child(decline)
+
 func treaty(team:int,action:String)->void:
  var error:=Rules.negotiate(host.game,0,team,action)
  rebuild(tr("Treaty updated.") if error.is_empty() else error)

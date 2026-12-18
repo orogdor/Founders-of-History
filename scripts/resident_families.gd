@@ -162,10 +162,10 @@ static func family_text(person: Dictionary, people: Array, now: float) -> String
 	for other: Dictionary in people:
 		if int(other.id)==id:continue
 		if int(other.familyId)!=int(person.familyId) and int(other.id) not in person.parents and id not in other.parents:continue
-		var tie:="pereliige"
-		if int(person.partnerId)==int(other.id):tie="kaaslane"
-		elif int(other.id) in person.parents:tie="vanem"
-		elif id in other.parents:tie="laps"
+		var tie:=TranslationServer.translate("family member")
+		if int(person.partnerId)==int(other.id):tie=TranslationServer.translate("partner")
+		elif int(other.id) in person.parents:tie=TranslationServer.translate("parent")
+		elif id in other.parents:tie=TranslationServer.translate("child")
 		relatives.append(tie+" "+str(other.givenName))
-	var label:="laps" if child(person,now) else "adult"
+	var label:=TranslationServer.translate("child") if child(person,now) else TranslationServer.translate("adult")
 	return str(person.givenName)+" · "+label+(" · "+", ".join(relatives) if not relatives.is_empty() else "")

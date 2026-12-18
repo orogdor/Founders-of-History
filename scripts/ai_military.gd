@@ -90,6 +90,16 @@ static func emergency_recruit(state:Dictionary,city:Dictionary)->bool:
    return true
  return false
 
+# A brief delay at a wagon stop is normal. After three missed issues
+# slow new levies when a third of the mobile army is still going hungry.
+static func supply_crisis(state:Dictionary,team:int,mobile:int)->bool:
+ if mobile<5:return false
+ var hungry:=0
+ for army:Dictionary in state.get("armies",[]):
+  if int(army.team)!=team or army.get("embarked")!=null or int(army.get("shortageReviews",0))<3:continue
+  hungry+=int(army.get("hungry",0))
+ return hungry*3>=mobile
+
 static func tick(state: Dictionary,city: Dictionary) -> void:
  var team:=int(city.team);var age:=int(state.ages[team]);var realm: Dictionary=city.economy.realms[team];var stock: Dictionary=realm.resources
  if not state.has("aiRecruitAt"):state.aiRecruitAt={}
@@ -113,8 +123,22 @@ static func tick(state: Dictionary,city: Dictionary) -> void:
  if float(realm.pop)<(12 if age==1 else 9 if warlike else 10) or (warlike and age==0 and units.size()>=4):return
  if realm.get("foodShortage",false) or realm.get("waterShortage",false):return
  if Needs.food_total(stock)<maxf(24,float(realm.pop)*(1.35 if age==1 else 2.)):return
+ if not war and age>=1 and own>=2 and not city.get("besieged",false) and float(stock.get("wood",0))>=30. and float(state.time)>=float(state.get("scoutReplacement",{}).get(key,0)):
+  var lost:=false
+  var active:=false
+  for u:Dictionary in state.units:
+   if u.team!=team or u.kind!="scout":continue
+   if float(u.hp)<=0.:lost=true
+   else:active=true
+  if lost and not active and not state.cities.any(func(t):return t.team==team and t.get("training",[]).any(func(job):return job.kind=="scout")):
+   if Recruitment.queue_land_unit(state,city,"scout").has("unit"):
+    if not state.has("scoutReplacement"):state.scoutReplacement={}
+    state.scoutReplacement[key]=float(state.time)+900.
+    state.aiRecruitAt[key]=float(state.time)+60.
+    return
  var desired:=GrowthBalance.army_capacity(own,age,war)
  if warlike and age>0:desired+=2
+ if not war and supply_crisis(state,team,units.size()):desired=units.size()
  for kind in choices(state,team,city):
   var d: Dictionary=Economy.DATA.data.troops[kind]
   var cost:=Recruitment.troop_cost(d)
@@ -173,31 +197,63 @@ static func reinforce_raid(state:Dictionary,team:int,find_path:Callable)->void:
     army.civicDefendIdV1=city.id
     return
 
-# The original scouts unknown reachable tiles every AI planning interval.
-static func scout(state: Dictionary,team: int,can_traverse: Callable,find_path: Callable,visible: Callable) -> void:
+# Seek the edge of the team's explored map. A city can fill the old
+# seven-tile search window as it expands. Look farther before giving up.
+static func scout(state:Dictionary,team:int,can_traverse:Callable,find_path:Callable,visible:Callable)->void:
  reinforce_raid(state,team,find_path)
- if float(state.time)<=360:return
- for city in state.cities:
-  if int(city.team)!=team and visible.call(team,city):return
- var strongest: Variant=null;var count:=-1
- for army in state.armies:
-  if int(army.team)!=team or protects_home(state,army):continue
-  var n:=0
-  for unit in state.units:
-   if int(unit.team)==team and float(unit.get("hp",0))>0 and not unit.get("garrison",false) and int(unit.get("armyId",0))==int(army.get("id",0)):n+=1
-  if n>0 and n>count:strongest=army;count=n
- if strongest==null and team<state.armies.size() and not protects_home(state,state.armies[team]):strongest=state.armies[team]
- if strongest==null or strongest.get("embarked")!=null or not strongest.get("path",[]).is_empty():return
- var options: Array=[];var order:=0
- for dr in range(-7,8,2):
-  for dc in range(-7,8,2):
-   var c:=int(strongest.c)+dc;var r:=int(strongest.r)+dr;var p={"c":c,"r":r}
-   if c<0 or c>=CampaignGrid.COLS or r<0 or r>=CampaignGrid.ROWS or state.explored[team].has(str(c)+":"+str(r)) or not can_traverse.call(p):continue
-   options.append({"c":c,"r":r,"dist":absi(dc)+absi(dr),"order":order});order+=1
- options.sort_custom(func(a,b):return a.order<b.order if a.dist==b.dist else a.dist<b.dist)
- for i in mini(12,options.size()):
-  var path: Variant=find_path.call(strongest,options[i],team)
-  if path is Array and not path.is_empty():strongest.path=path;return
+ if float(state.time)<=360 or team<=0 or state.get("battle")!=null:return
+ var scout_army:Dictionary={}
+ var best:=4
+ var units:={}
+ for u:Dictionary in state.units:
+  if int(u.team)!=team or float(u.get("hp",0))<=0. or u.get("garrison",false) or u.kind in ["transport","warship"]:continue
+  var id:=int(u.get("armyId",0))
+  if not units.has(id):units[id]={"total":0,"scout":false}
+  units[id].total+=1
+  if u.kind=="scout":units[id].scout=true
+ for army:Dictionary in state.armies:
+  if int(army.team)!=team or army.get("embarked")!=null or army.get("hiddenInBandV274",false):continue
+  var roster:Dictionary=units.get(int(army.get("id",0)),{})
+  if roster.is_empty() or roster.total>2 or int(army.get("hungry",0))>0:continue
+  var score:=int(roster.total)-(3 if roster.scout else 0)
+  if score>=best or protects_home(state,army):continue
+  scout_army=army
+  best=score
+ if scout_army.is_empty() or not scout_army.get("path",[]).is_empty():return
+ if not units[int(scout_army.get("id",0))].scout:
+  # A small ordinary squad may patrol locally, but does not replace a
+  # long-range scout or abandon a visible hostile approach.
+  for city:Dictionary in state.cities:
+   if int(city.team)!=team and visible.call(team,city):return
+ var retry:=float(scout_army.get("scoutRetry",0))
+ if retry>float(state.time):return
+ var origin:=Vector2i(scout_army.c,scout_army.r)
+ var explored:Dictionary=state.explored[team]
+ var course:float=float(scout_army.get("scoutBearing",posmod(int(state.get("seed",0))+team*5,16)*TAU/16.))
+ var bounds:=Rect2i(0,0,CampaignGrid.COLS,CampaignGrid.ROWS)
+ var long_range:bool=units[int(scout_army.get("id",0))].scout
+ for radius:int in ([5,9,15,23] if long_range else [5,8]):
+  var options:=[]
+  for i in 16:
+   var bearing:=course+TAU*i/16.
+   var tile:=origin+Vector2i((Vector2.from_angle(bearing)*radius).round())
+   if not bounds.has_point(tile) or explored.has("%d:%d"%[tile.x,tile.y]):continue
+   var target:={"c":tile.x,"r":tile.y}
+   if not can_traverse.call(target):continue
+   var gain:=0
+   for offset:Vector2i in [Vector2i.UP,Vector2i.DOWN,Vector2i.LEFT,Vector2i.RIGHT]:
+    var side:=tile+offset*2
+    if bounds.has_point(side) and not explored.has("%d:%d"%[side.x,side.y]):gain+=1
+   options.append({"tile":target,"heading":bearing,"score":gain+cos(bearing-course)})
+  options.sort_custom(func(a,b):return a.score>b.score)
+  for choice:Dictionary in options.slice(0,4):
+   var route:Variant=find_path.call(scout_army,choice.tile,team)
+   if not route is Array or route.is_empty() or route.size()>radius*2+3:continue
+   scout_army.path=route
+   scout_army.scoutBearing=fposmod(float(choice.heading),TAU)
+   return
+ scout_army.scoutBearing=fposmod(course+.61,TAU)
+ scout_army.scoutRetry=float(state.time)+90.
 
 static func distance(a: Dictionary,b: Dictionary) -> int:
  return absi(int(a.c)-int(b.c))+absi(int(a.r)-int(b.r))

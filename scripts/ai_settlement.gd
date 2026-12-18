@@ -62,7 +62,7 @@ static func recruit(state: Dictionary,city: Dictionary,frontier:=false) -> Dicti
   pending+=1
  if not state.has("aiSettlerLastAt"):state.aiSettlerLastAt={}
  var realm: Dictionary=city.economy.realms[team];var key:=str(team)
- if realm.get("foodShortage",false) or realm.get("waterShortage",false) or realm.get("housingShortage",false):return {}
+ if city.get("besieged",false) or realm.get("foodShortage",false) or realm.get("waterShortage",false) or realm.get("housingShortage",false):return {}
  var nearby_water:bool=city.get("waterFetchV267",false) and not city.get("waterFetchFarV280",false)
  if not nearby_water and float(realm.resources.get("water",0))<float(realm.pop):return {}
  var decision:=policy(float(state.time),age,towns,pending,float(realm.pop),Needs.food_total(realm.resources),float(state.aiSettlerLastAt.get(key,0)),"settlement" in state.research[team].known,frontier)
@@ -71,8 +71,16 @@ static func recruit(state: Dictionary,city: Dictionary,frontier:=false) -> Dicti
  # home town. Buy the shortfall locally only when the whole order fits.
  var reserve:Dictionary=Market.Economy.DATA.data.buildings.house.cost
  var purchases:Dictionary={}
+ # A housed founding town may use some of its spare logs if the next
+ # shift is staffed. Keep the full reserve for an exhausted forest.
+ var logs:=float(reserve.wood)
+ if towns==1 and float(realm.get("housingCapacity",0))>=float(realm.pop)+2. and not state.get("singleCityScenarioV176",false):
+  for b:Dictionary in preload("res://scripts/district_context.gd").all_buildings(city):
+   if b.type=="lumber" and b.get("ready",false) and float(b.get("hp",0))>0. and float(b.get("assigned",0))>=1. and not b.get("disabled",false) and not b.get("timberExhausted",false) and not b.get("shopClosed",false) and not b.get("virtual",false):
+    logs=minf(logs,3.)
+    break
  for good:String in ["wood","stone"]:
-  var missing:=maxf(0.,Settlement.RECRUIT_COST[good]+float(reserve[good])-float(realm.resources.get(good,0)))
+  var missing:=maxf(0.,Settlement.RECRUIT_COST[good]+(logs if good=="wood" else float(reserve[good]))-float(realm.resources.get(good,0)))
   if missing>Market.available(city,good):return {}
   if missing>0:purchases[good]=missing
  if Market.basket(city,purchases)>Market.Economy.Taxes.funds(city):return {}

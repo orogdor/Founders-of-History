@@ -70,8 +70,13 @@ static func sale(state:Dictionary,shipment:int,seller:Dictionary,buyer:Dictionar
 			totals.freightOut+=freight
 
 # Record actual goods movement, not quotes or a manually assigned city role.
-static func record(state:Dictionary,city:Dictionary,other:int,key:String,amount:float,incoming:bool)->void:
+static func record(state:Dictionary,city:Dictionary,other:int,key:String,amount:float,incoming:bool,cargo:Dictionary={})->void:
 	if amount<=0 or city.get("villageStop",false):return
+	# The first unload records contact for this journey. Keep the mark
+	# with the cart across save/load and partial deliveries in later periods.
+	if incoming and cargo.get("contactAtTown")!=city.get("id",-1):
+		DIPLOMACY.delivery(state,city,other)
+		if not cargo.is_empty():cargo.contactAtTown=city.get("id",-1)
 	if not city.has("tradeHistory"):city.tradeHistory=[]
 	var history:Array=city.tradeHistory
 	var slot:=floori(float(state.time)/120.)

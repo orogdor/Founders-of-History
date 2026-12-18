@@ -63,7 +63,63 @@ static func exhausted(parent: Dictionary,building: Dictionary) -> bool:
 # tower in the countryside is not employment. Keep the centre dominant.
 static func workplace(building:Dictionary)->bool:
  var kind:String=building.type
- return not building.get("virtual",false) and building.get("ready",false) and not building.get("disabled",false) and float(building.get("hp",0))>0. and (kind in SITES or kind in Rules.DATA.data.good_buildings or kind in ["mill","pasture","forester","trading_post","warehouse","market","saw"])
+ if kind in ["well","warehouse"] or building.get("shopClosed",false) or building.get("timberExhausted",false):return false
+ var status:=str(building.get("status",""))
+ if "accessible raw materials" in status or "deposit is exhausted" in status:return false
+ return not building.get("virtual",false) and building.get("ready",false) and not building.get("disabled",false) and float(building.get("hp",0))>0. and (kind in SITES or kind in Rules.DATA.data.good_buildings or kind in ["mill","pasture","forester","trading_post","market","saw"])
+
+# A farmstead requires a separate field on its own tile. Off-duty workers
+# still have a workplace, but an empty farm cannot support a village.
+static func active_site(ctx:Dictionary,b:Dictionary)->bool:
+ if not workplace(b):return false
+ return b.type!="farm" or ctx.economy.buildings.any(func(field):return field.type=="field" and field.get("ready",false) and not field.get("disabled",false) and float(field.get("hp",0))>0.)
+
+# The AI may survey a pair of houses alongside a paid, accessible
+# founding project. This never changes the map or population count:
+# village_kind requires the workplace and both homes to be finished.
+static func committed_site(ctx:Dictionary,b:Dictionary)->bool:
+ if not ctx.get("villageWork",false) or b.type not in SITES or b.type=="well":return false
+ if b.get("virtual",false) or b.get("disabled",false) or float(b.get("hp",0))<=0.:return false
+ if b.type=="farm":
+  return b.get("ready",false) and ctx.economy.buildings.any(func(field):return field.type=="field" and paid_site(field))
+ return paid_site(b)
+
+static func paid_site(b:Dictionary)->bool:
+ return not b.get("virtual",false) and not b.get("ready",false) and not b.get("disabled",false) and not b.has("deliveryRetryAfter") and float(b.get("hp",0))>0. and float(b.get("materialsTotal",0))>0.
+
+# An empty farm cannot attract its own first tenant. The AI pays for
+# the first field here even when a different district owns a field.
+static func public_field(ctx:Dictionary,fields:int)->bool:
+ return int(ctx.get("team",0))>0 and ctx.get("villageWork",false) and fields==0
+
+static func county_capacity(ctx:Dictionary)->int:
+ var used:=0
+ for b:Dictionary in ctx.economy.buildings:
+  if b.get("virtual",false) or float(b.get("hp",0))<=0. or b.type=="house" or b.type in preload("res://scripts/fortification_profile.gd").WALLS:continue
+  used+=1
+ return maxi(0,3-used)
+
+# Preserve the household supply and the local building team. A supported
+# hamlet can renew its timber, provide water, or maintain a trade road.
+static func service_choices(ctx:Dictionary,stock:Dictionary,pop:float,age:int)->Array:
+ if county_capacity(ctx)<=0:return []
+ var present:={}
+ for b:Dictionary in ctx.economy.buildings:
+  if b.get("virtual",false) or float(b.get("hp",0))<=0:continue
+  if not b.get("ready",false):return []
+  present[b.type]=true
+ var options:=[]
+ if not present.has("well") and float(stock.get("water",0))<pop*2.:options.append("well")
+ if present.has("lumber") and not present.has("forester"):options.append("forester")
+ if age>=1 and not present.has("road_depot"):options.append("road_depot")
+ return options
+
+static func defer_distant(city:Dictionary,site:Dictionary,kind:String,era:int)->bool:
+ if era>0 or int(city.team)<=0 or kind not in SITES or kind=="well":return false
+ var realm:Dictionary=city.economy.realms[city.team]
+ if realm.get("foodShortage",false) and kind in ["farm","fisher","hunter"]:return false
+ var walk:=absi(int(city.c-site.c))+absi(int(city.r-site.r))
+ return walk>(2 if kind=="fisher" else 3) and (float(realm.pop)<9. or city.get("villagePlan",false))
 
 # Form a cluster around a workplace and then extend its residential street.
 # Keep the cached urban survey in its original order for other planners.
@@ -73,7 +129,7 @@ static func village_frontages(titles:Array,ctx:Dictionary)->Array:
   if b.type=="house" and b.get("ready",false) and float(b.get("hp",0))>0.:
    focus=b
    break
-  if focus.is_empty() and workplace(b):focus=b
+  if focus.is_empty() and (active_site(ctx,b) or committed_site(ctx,b)):focus=b
  if focus.is_empty():return []
  var origin:=Vector2(focus.x,focus.z)
  var ordered:=[]
@@ -107,7 +163,7 @@ static func settlement_sites(parent:Dictionary,territory:Dictionary)->Array:
     if not is_same(parent,ctx) and not b.get("ready",false):
      if not founding:return []
      if distance>1:pending+=1
-   elif workplace(b):
+   elif active_site(ctx,b) or (founding and committed_site(ctx,b)):
     jobs+=1
   if is_same(parent,ctx):
    core=homes
@@ -116,7 +172,7 @@ static func settlement_sites(parent:Dictionary,territory:Dictionary)->Array:
   if founding and distance<=1:continue
   if distance>1:rural+=homes
   else:urban+=homes
-  if jobs==0 or distance>6:continue
+  if jobs==0 or distance>6 or (founding and homes>=2):continue
   if territory.get(District.key(Vector2i(ctx.c,ctx.r)),{}).get("id")!=parent.id:continue
   if ctx.get("landOffers",[]).any(func(lot):return lot.type=="house"):continue
   if homes>=(mini(4,1+jobs) if distance>1 else 6):continue
@@ -141,11 +197,12 @@ static func village_kind(parent:Dictionary,ctx:Dictionary)->String:
  for b:Dictionary in ctx.economy.buildings:
   if b.get("virtual",false) or not b.get("ready",false) or float(b.get("hp",0))<=0.:continue
   if b.type=="house":homes+=1
-  elif kind.is_empty() and workplace(b):
+  elif kind.is_empty() and active_site(ctx,b):
    match b.type:
     "fisher","harbor":kind="Fishing village"
     "quarry","mine","coppermine","tinmine","claypit","gem_mine":kind="Mining village"
     "forester","lumber","saw":kind="Woodland village"
     "farm","pasture","orchard","vegetable_garden","mill":kind="Farming village"
+    "hunter":kind="Hunting village"
     _:kind="Village"
  return kind if homes>=2 else ""

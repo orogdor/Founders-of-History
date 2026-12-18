@@ -214,6 +214,7 @@ static func prepare(site: Dictionary, now: float, age:=0) -> Dictionary:
 			elif openings.has(key) and not openings[key].is_empty():
 				taken[openings[key].pop_back()]=true
 			else:unassigned.append(person)
+		unassigned=preload("res://scripts/household_life.gd").match_crafts(unassigned,life,taken)
 		var index:=0
 		for person: Dictionary in unassigned:
 			while taken.has(index):index+=1

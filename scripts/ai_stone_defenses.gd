@@ -66,6 +66,8 @@ static func budget_error(state:Dictionary,city:Dictionary,cost:Dictionary,repair
  var more_beds:=Growth.needs_housing(buildings,pop)
  if repair and not more_beds and buildings.any(func(b):return b.type=="lumber" and b.get("ready",false) and float(b.get("hp",0))>0 and not b.get("disabled",false)):
   reserve.wood=4.
+ if pop>=12. and not more_beds and GrowthBalance.preparing_expedition(state,city):
+  merge_cost.call(preload("res://scripts/settlement_rules.gd").RECRUIT_COST)
  # Keep enough timber to commission the sawmill feeding a growing town.
  if int(state.ages[team])>=1 and int(realm.pop)>=10 and not buildings.any(func(b):return b.type=="saw" and float(b.get("hp",0))>0 and not b.get("disabled",false)):
   merge_cost.call(Econ.DATA.data.buildings.saw.cost)

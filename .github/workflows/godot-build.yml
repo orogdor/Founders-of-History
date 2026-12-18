@@ -66,6 +66,7 @@ jobs:
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/economy_balance.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/empire_growth.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/living_realms.gd
+          Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/realm_continuity.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/economy_compute.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/residents_balance.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/city_life_trade_growth.gd

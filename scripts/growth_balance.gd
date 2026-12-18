@@ -8,6 +8,21 @@ const MAX_AI_CITIES := 12
 static func frontier_pressure(age:int, covered:int, land:int)->bool:
 	return age==2 and land>0 and covered*3<land
 
+# Give the first overland expedition a limited saving window. Wars,
+# sieges and prolonged shortages must not stall fortifications indefinitely.
+static func preparing_expedition(state:Dictionary,city:Dictionary)->bool:
+	var team:=int(city.team)
+	var now:=float(state.get("time",0))
+	if team<=0 or now<900. or now>=2400. or state.get("singleCityScenarioV176",false) or city.get("besieged",false):return false
+	if state.get("ages",[]).size()<=team or int(state.ages[team])!=0 or state.get("research",[]).size()<=team:return false
+	if "settlement" not in state.research[team].get("known",[]) or state.get("aiSettlerLastAt",{}).has(str(team)):return false
+	if state.get("settlers",[]).any(func(s):return s.team==team):return false
+	var towns:=0
+	for other:Dictionary in state.get("cities",[]):
+		if other.team==team:towns+=1
+		elif preload("res://scripts/diplomacy_rules.gd").at_war(state,team,other.team):return false
+	return towns==1
+
 static func city_capacity(time: float, age: int, frontier:=false) -> int:
 	# Two founding settlements, then allow one more expedition per 15 min.
 	var era_limit:=MAX_AI_CITIES if age>=2 and frontier else 2 + maxi(0,age)*3
