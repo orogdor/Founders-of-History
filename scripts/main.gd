@@ -91,6 +91,7 @@ const Terrain3DController = preload("res://scripts/terrain3d_controller.gd")
 const TerrainSurface = preload("res://scripts/terrain_surface.gd")
 const WorldTerritory = preload("res://scripts/world_territory.gd")
 const WorldRivers = preload("res://scripts/world_rivers.gd")
+const MerchantModels = preload("res://scripts/merchant_models.gd")
 const WorldMarkerModels = preload("res://scripts/world_marker_models.gd")
 const WorldCityLayout = preload("res://scripts/world_city_layout.gd")
 const Discoveries = preload("res://scripts/world_discoveries.gd")
@@ -1711,10 +1712,12 @@ func update_merchant_markers() -> void:
 			var icon:=Node3D.new();icon.set_meta("mode","");icon.set_meta("team",-1);merchant_root.add_child(icon);merchant_markers[key]=icon
 		var icon: Node3D=merchant_markers[key]
 		var mode: String=cargo.get("mode","road")
+		var trader:bool=not cargo.has("army") and not cargo.has("person") and mode in ["sea","road"]
 		var age:=DetailView.Period.campaign_age(game,int(cargo.team))
 		if str(icon.get_meta("mode",""))!=mode or int(icon.get_meta("team",-1))!=int(cargo.team) or int(icon.get_meta("age",-1))!=age:
 			for child in icon.get_children():icon.remove_child(child);child.queue_free()
 			if cargo.has("person"):WorldMarkerModels.add_people(icon,"caravan",int(cargo.team))
+			elif trader:icon.add_child(MerchantModels.make(mode=="sea",age,int(cargo.team),true))
 			elif mode=="sea":WorldMarkerModels.add_ship(icon,"transport",int(cargo.team),age)
 			elif mode in ["rail","air"]:WorldMarkerModels.add_freight(icon,mode,int(cargo.team),age)
 			elif not PeriodFreight.road_vehicle(icon,age,int(cargo.team),0.42,int(cargo.id)%8):
@@ -1724,16 +1727,31 @@ func update_merchant_markers() -> void:
 		if mode=="air" and cargo.get("flightPosition") is Dictionary:
 			position=Vector3((float(cargo.flightPosition.c)-Grid.COLS/2.0)*CELL_SIZE,0,(float(cargo.flightPosition.r)-Grid.ROWS/2.0)*CELL_SIZE)
 			icon.rotation.y=float(cargo.get("flightHeading",0))
-		if not cargo.path.is_empty() and float(cargo.get("travelDuration",0))>0:
+		var moving:bool=not cargo.path.is_empty() and float(cargo.get("travelDuration",0))>0
+		if trader and (cargo.get("blocked",false) or float(cargo.get("restLeft",0))>0):moving=false
+		if moving:
 			var next: Dictionary=cargo.path[0]
 			var destination:=cell_position(Vector2i(int(next.c),int(next.r)))
-			if age>0 and mode!="air":
+			if (trader or age>0) and mode!="air":
 				var direction:=destination-position
 				if direction.length_squared()>0.01:icon.rotation.y=atan2(direction.x,direction.z)
 			position=position.lerp(destination,clampf(float(cargo.get("travelClock",0))/float(cargo.travelDuration),0,1))
-		position+=Vector3(1,0,1);position.y=world_marker_height(position)+(2.6 if mode=="air" else 0.0)
+		position+=Vector3(1,0,1)
+		if trader and mode=="sea":
+			var reach:=MerchantModels.channel(self,cargo)
+			if not reach.is_empty():
+				position.x=(reach.point.x-Grid.WORLD_CENTER_X)*.04
+				position.z=(reach.point.y-Grid.WORLD_CENTER_Z)*.04
+				icon.rotation.y=atan2(reach.direction.x,reach.direction.y)
+		position.y=world_marker_height(position)+(2.6 if mode=="air" else 0.0)
+		if trader:
+			var model:Node3D=icon.get_child(0)
+			if mode=="sea":position.y=maxf(WorldTerrain.OCEAN_Y+.012,position.y)
+			var distance:=position.distance_to(icon.position) if moving and model.has_meta("placed") else 0.
+			model.set_meta("placed",true)
+			MerchantModels.update(model,cargo.get("goods",{}),elapsed,distance/model.scale.x,mode=="sea")
+		elif mode!="sea":WorldMarkerModels.animate(icon,elapsed,not cargo.path.is_empty())
 		icon.position=position
-		if mode!="sea":WorldMarkerModels.animate(icon,elapsed,not cargo.path.is_empty())
 	for key in merchant_markers.keys():
 		if not active.has(key):merchant_markers[key].queue_free();merchant_markers.erase(key)
 

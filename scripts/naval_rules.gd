@@ -20,15 +20,28 @@ static func sea_distances(cells: Array) -> PackedInt32Array:
    result[neighbor]=result[index]+1;queue.append(neighbor)
  return result
 
-static func sea_allowed(cells: Array,distances: PackedInt32Array,known: Array,p: Vector2i) -> bool:
+static func sea_allowed(cells: Array,distances: PackedInt32Array,known: Array,p: Vector2i,merchant:=false) -> bool:
  if p.x<0 or p.x>=Grid.COLS or p.y<0 or p.y>=Grid.ROWS:return false
  var index:=p.y*Grid.COLS+p.x
+ # Early merchant dugouts are restricted to navigable rivers between docks.
+ if cells[index].land:
+  return ("shipbuilding" in known or (merchant and "fishing" in known)) and cells[index].get("river",false) and float(cells[index].get("riverWidth",0))>=6.
  if "shipbuilding" not in known:return false
- if cells[index].land:return cells[index].get("river",false) and float(cells[index].get("riverWidth",0))>=6.
  return "ocean_sailing" in known or distances[index]<=(2 if "navigation" in known else 1)
 
-static func sea_path(cells: Array,distances: PackedInt32Array,known: Array,start: Vector2i,goal: Vector2i) -> Variant:
- if not sea_allowed(cells,distances,known,goal):return null
+static func flows_to(source:Dictionary,tile:Vector2i) -> bool:
+ var to:Variant=source.get("riverTo")
+ return to is Dictionary and int(to.c)==tile.x and int(to.r)==tile.y
+
+# Two neighbouring river tiles can belong to distinct catchments. Sail
+# between them only through an actual reach. Older maps may lack drainage.
+static func channel_link(a:Dictionary,b:Dictionary,here:Vector2i,there:Vector2i) -> bool:
+ if not a.has("riverTo") and not b.has("riverTo"):return true
+ return flows_to(a,there) or flows_to(b,here)
+
+static func sea_path(cells: Array,distances: PackedInt32Array,known: Array,start: Vector2i,goal: Vector2i,merchant:=false) -> Variant:
+ if merchant and not sea_allowed(cells,distances,known,start,true):return null
+ if not sea_allowed(cells,distances,known,goal,merchant):return null
  var first:=start.y*Grid.COLS+start.x
  var queue:=PackedInt32Array([first]);var previous: Dictionary={};previous[first]=-1
  var cursor:=0
@@ -43,16 +56,17 @@ static func sea_path(cells: Array,distances: PackedInt32Array,known: Array,start
   var c:=index%Grid.COLS;var r:=floori(float(index)/Grid.COLS)
   for d in Grid.DIRECTIONS:
    var p:=Vector2i(c+d.x,r+d.y)
-   if not sea_allowed(cells,distances,known,p):continue
+   if not sea_allowed(cells,distances,known,p,merchant):continue
    var next:=p.y*Grid.COLS+p.x
    if previous.has(next):continue
+   if merchant and (cells[index].land or cells[next].land) and not channel_link(cells[index],cells[next],Vector2i(c,r),p):continue
    previous[next]=index;queue.append(next)
  return null
 
-static func harbor_exit(cells: Array,distances: PackedInt32Array,known: Array,at: Vector2i) -> Variant:
+static func harbor_exit(cells: Array,distances: PackedInt32Array,known: Array,at: Vector2i,merchant:=false) -> Variant:
  for delta in SEA_NEIGHBORS:
   var p:=at+delta
-  if sea_allowed(cells,distances,known,p):return {"c":p.x,"r":p.y}
+  if sea_allowed(cells,distances,known,p,merchant):return {"c":p.x,"r":p.y}
  return null
 
 static func near(a: Dictionary,b: Dictionary) -> bool:

@@ -223,7 +223,7 @@ static func merchant_route(state: Dictionary,from: Dictionary,to: Dictionary,tea
 			for context in contexts:
 				var dock:=Ports.landing(context)
 				if dock.is_empty():continue
-				var exit: Variant=Naval.harbor_exit(cells,distances,state.research[team].known,Vector2i(int(context.c),int(context.r)))
+				var exit: Variant=Naval.harbor_exit(cells,distances,state.research[team].known,Vector2i(int(context.c),int(context.r)),true)
 				if exit!=null:stops.append({"id":"port:%d:%d:%d" % [int(city.id),int(context.c),int(context.r)],"cityId":city.id,"team":city.team,"c":context.c,"r":context.r,"port":true,"exit":exit,"restSeconds":rest,"tariff":tariff if dock.get("harborOffice",false) else 0.})
 	var first:="city:"+str(int(from.id));var target:="city:"+str(int(to.id));var start: Dictionary={}
 	for stop in stops:
@@ -253,7 +253,7 @@ static func merchant_route(state: Dictionary,from: Dictionary,to: Dictionary,tea
 					road_time+=Movement.duration(Vector2i(int(cursor.c),int(cursor.r)),Vector2i(int(step.c),int(step.r)),3.,Roads.road_boost(state,cursor,step,float(state.time)))
 					cursor=step
 			if current.port and next.port and (distance(current.exit,next.exit) if edge_index<0 else links[edge_index+1])<=SEA_RANGE and not cells.is_empty():
-				var sea: Variant=Naval.sea_path(cells,distances,state.research[team].known,Vector2i(int(current.exit.c),int(current.exit.r)),Vector2i(int(next.exit.c),int(next.exit.r)))
+				var sea: Variant=Naval.sea_path(cells,distances,state.research[team].known,Vector2i(int(current.exit.c),int(current.exit.r)),Vector2i(int(next.exit.c),int(next.exit.r)),true)
 				if sea!=null and sea.size()+2<=SEA_RANGE and (path==null or (sea.size()+2)*1.5+floori(float(sea.size()+1)/SEA_SHIFT)*CAMP_TIME<road_time+floori(float(maxi(0,path.size()-1))/ROAD_SHIFT)*CAMP_TIME):
 					path=[current.exit];path.append_array(sea);path.append({"c":next.c,"r":next.r});mode="sea"
 			if path==null:continue
@@ -601,7 +601,7 @@ static func advance(state: Dictionary,cargo: Dictionary,dt: float,can_traverse: 
 			var at:=Vector2i(int(next.c),int(next.r))
 			if at.x>=0 and at.x<Grid.COLS and at.y>=0 and at.y<Grid.ROWS and at.y*Grid.COLS+at.x<cells.size():
 				var cell: Dictionary=cells[at.y*Grid.COLS+at.x]
-				valid=(cell.land and int(next.c)==int(leg.stop.c) and int(next.r)==int(leg.stop.r)) or Naval.sea_allowed(cells,distances,state.research[int(cargo.team)].known,at)
+				valid=(cell.land and int(next.c)==int(leg.stop.c) and int(next.r)==int(leg.stop.r)) or Naval.sea_allowed(cells,distances,state.research[int(cargo.team)].known,at,true)
 		else:valid=bool(can_traverse.call(cargo.team,next))
 		if not valid or int(cargo.rangeLeft)<=0:
 			cargo.blocked=true;cargo.status="Waiting: the route is closed";return

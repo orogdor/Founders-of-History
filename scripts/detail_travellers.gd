@@ -7,6 +7,7 @@ const SiegeRules=preload("res://scripts/battle_siege_rules.gd")
 const Battle=preload("res://scripts/battle_state.gd")
 const View=preload("res://scripts/battle_view.gd")
 const Marker=preload("res://scripts/world_marker_models.gd")
+const Traders=preload("res://scripts/merchant_models.gd")
 const Freight=preload("res://scripts/period_freight_visuals.gd")
 const Motion=preload("res://scripts/human_motion.gd")
 const Human=preload("res://assets/people/human_far.glb")
@@ -99,22 +100,32 @@ func create_entry(key: String,kind: String,team: int,unit: Dictionary={}) -> Dic
    var person:=Humans.create(["man","woman","boy" if Humans.stable_hash(key)%2==0 else "girl"][i],era,"settler",Humans.stable_hash(key+str(i)));person.scale=Vector3.ONE*(1.66*Humans.size_factor(person));person.position=Vector3((i-1)*0.9,0,-i*0.5);root.add_child(person)
    var motion:=Motion.new();motion.phase=i*0.7;person.set_meta("traveller_motion",motion);people.append(person)
  elif kind=="boat":
-  Marker.add_ship(root,str(unit.get("kind","transport")),team,era);root.scale=Vector3.ONE*(16.0 if unit.has("kind") else 5.0)
+  if key.begins_with("trade:"):
+   root.add_child(Traders.make(true,era,team,false))
+  else:
+   Marker.add_ship(root,str(unit.get("kind","transport")),team,era);root.scale=Vector3.ONE*(16.0 if unit.has("kind") else 5.0)
  elif kind in ["rail","air"]:
   Freight.freight(root,kind,era,team);root.scale=Vector3.ONE*(4.5 if kind=="rail" else 7.8)
  else:
   var variant:=Humans.stable_hash(key)
   if era<5:
-   var person:=Humans.create(Humans.pick_body(key,"merchant"),era,"merchant",variant);person.scale=Vector3.ONE*1.66;person.position=Vector3(0.8,0,0.8);root.add_child(person)
-   var motion:=Motion.new();person.set_meta("traveller_motion",motion);people.append(person)
+   var person:=Humans.create(Humans.pick_body(key,"merchant"),era,"merchant",variant,team)
+   person.scale=Vector3.ONE*1.66
+   person.position=Vector3(0,0,1.8) if era==0 else Vector3(1.09,0,1.65)
+   root.add_child(person)
+   # Give a newly streamed merchant an initial pose even if the distance
+   # scheduler defers the first walking update while the camera is moving.
+   var motion:=Motion.new()
+   var skeleton:=motion.skeleton_for(person)
+   if skeleton!=null:motion.animate_pose(person,skeleton,float(host.elapsed),false,"",1.,0.)
+   person.set_meta("traveller_motion",motion)
+   people.append(person)
   if era in [1,2,3,4]:
    var draught: Node3D=(preload("res://assets/livestock/ox.glb") if era<=2 else preload("res://assets/livestock/horse.glb")).instantiate()
    draught.name="DraughtAnimal"
-   draught.position.z=2.24
+   draught.position.z=2.67 if era==4 else 2.25
    root.add_child(draught)
-  if not Freight.road_vehicle(root,era,team,1.54,variant%8):
-   var cart:=MeshInstance3D.new();var mesh:=BoxMesh.new();mesh.size=Vector3(1.4,0.7,2.0);cart.mesh=mesh;cart.position=Vector3(0,0.8,-0.4)
-   var material:=StandardMaterial3D.new();material.albedo_color=Color("8b6a44");cart.material_override=material;root.add_child(cart)
+  root.add_child(Traders.make(false,era,team,false))
  if kind=="army" and unit.get("kind","")=="scout":
   var label:=Label3D.new();label.name="ScoutName";label.text=TranslationServer.translate("Explorer");label.position.y=2.8;label.billboard=BaseMaterial3D.BILLBOARD_ENABLED;label.font_size=24;label.fixed_size=true;label.pixel_size=0.0008;label.no_depth_test=true
   label.modulate=preload("res://scripts/match_setup.gd").tint(team);label.outline_size=8;root.add_child(label)
@@ -126,7 +137,8 @@ func show_entry(key: String,kind: String,team: int,pose: Dictionary,unit: Dictio
  var x:=float(pose.x);var z:=float(pose.z)
  if absf(x)>330 or absf(z)>285:return
  var y:float=host.detail_rendered_height(x,z)
- if kind=="boat" and y> -0.05:return
+ if kind=="boat" and y> -0.05 and not pose.has("water_y"):return
+ var water_y:=float(pose.get("water_y",0. if key.begins_with("trade:") else .25))
  if kind not in ["boat","air"] and y< -0.15:return
  var stamp:=visual_stamp(kind,team,unit)
  var entry: Variant=entries.get(key)
@@ -137,8 +149,11 @@ func show_entry(key: String,kind: String,team: int,pose: Dictionary,unit: Dictio
  if distance>8.0:distance=0.0
  var dt:=maxf(0.0,float(host.elapsed)-float(entry.get("last_time",host.elapsed)))
  entry.last_point=pos;entry.last_time=host.elapsed
- entry.root.visible=true;entry.root.position=Vector3(x,0.25 if kind=="boat" else y+float(pose.get("elevation",0)),z);entry.root.rotation.y=heading
+ entry.root.visible=true;entry.root.position=Vector3(x,water_y if kind=="boat" else y+float(pose.get("elevation",0)),z);entry.root.rotation.y=heading
  entry.root.set_meta("alive",true)
+ if key.begins_with("trade:") and kind in ["caravan","boat"]:
+  var model:Node3D=entry.root.get_node("MerchantVessel" if kind=="boat" else "MerchantWagon")
+  Traders.update(model,unit.get("goods",{}),float(host.elapsed),distance if pose.moving else 0.,kind=="boat")
  var draught: Node3D=entry.root.get_node_or_null("DraughtAnimal")
  if draught!=null:
   preload("res://scripts/animal_motion.gd").pose(draught,"walk" if pose.moving and distance>.001 else "idle",float(host.elapsed),float(Humans.stable_hash(key)%247)*.17)
@@ -230,7 +245,7 @@ func sync() -> void:
    pose.z=(float(cargo.flightPosition.r)-center.y)*195.0
    pose.elevation=18.0
    heading=float(cargo.get("flightHeading",0))
-  elif pose.moving and not cargo.get("path",[]).is_empty() and age>0:
+  elif not cargo.get("path",[]).is_empty():
    var next: Dictionary=cargo.path[0]
    heading=atan2((float(next.c)-float(cargo.c))*225.0,(float(next.r)-float(cargo.r))*195.0)
    if mode=="road":
@@ -239,10 +254,15 @@ func sync() -> void:
      var aligned: Dictionary=roads.traffic_pose(cargo,next,Vector2(pose.x,pose.z))
      if not aligned.is_empty():
       pose.x=aligned.point.x;pose.z=aligned.point.y;heading=aligned.heading
-  elif not pose.moving and mode not in ["air","rail"]:
+  elif mode=="road":
    pose.x=float(pose.x)+14+posmod(int(cargo.id),3)*4
    pose.z=float(pose.z)+10+posmod(int(cargo.id),2)*5
-  show_entry("trade:%d" % int(cargo.id),kind,int(cargo.team),pose,{},heading)
+  if mode=="sea":
+   var water:=Traders.detail_route(host,cargo,center,age)
+   if not water.is_empty():
+    pose.x=water.point.x;pose.z=water.point.y;heading=water.heading
+    if water.has("water_y"):pose.water_y=water.water_y
+  show_entry("trade:%d" % int(cargo.id),kind,int(cargo.team),pose,cargo,heading)
  for key in entries.keys():
   if not entries[key].root.get_meta("alive",false):entries[key].root.queue_free();entries.erase(key)
 
