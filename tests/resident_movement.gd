@@ -13,6 +13,7 @@ func _initialize() -> void:
 
 func run() -> void:
 	var sim := Residents.new()
+	check(sim.movement.preference == "vulkan", "New simulations default to Vulkan movement")
 	var reference := Residents.new()
 	reference.movement.preference = "cpu"
 	var town := {"id": 8, "team": 0, "c": 2, "r": 3, "economy": {"realms": [{"pop": 289}], "buildings": []}}
@@ -51,6 +52,7 @@ func run() -> void:
 	check(sim.movement.gpu_walks + sim.movement.cpu_walks == 288, "Real town tick uses the movement layer")
 	var loaded: Dictionary = JSON.parse_string(JSON.stringify(state, "", false, true))
 	var resumed := Residents.new()
+	sim.movement.preference = "auto" # Switching modes must preserve the ongoing routes.
 	resumed.movement.preference = "cpu"
 	resumed.frame_move_budget = 32
 	sim.frame_move_budget = 32

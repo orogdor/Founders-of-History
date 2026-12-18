@@ -39,6 +39,7 @@ var performance_frames:=0
 var performance_worst:=0.0
 var update_label: Label
 const RendererSettings := preload("res://scripts/renderer_settings.gd")
+const ResidentMovement := preload("res://scripts/resident_movement.gd")
 const SETTINGS_PATH := RendererSettings.SETTINGS_PATH
 const Setup = preload("res://scripts/match_setup.gd")
 var at_title := true
@@ -622,7 +623,7 @@ func add_graphics_option(key: String,label_text: String,choices: Array) -> void:
 
 func load_graphics_settings() -> void:
 	var config:=ConfigFile.new();config.load(SETTINGS_PATH)
-	var defaults={"display":"windowed","resolution":100,"antialias":0,"fps":60,"shadows":1,"names":true,"daylight":"dynamic","ambient":"normal","performance":false,"resident_routes":"auto","volume":100,"terrain3d":false}
+	var defaults={"display":"windowed","resolution":100,"antialias":0,"fps":60,"shadows":1,"names":true,"daylight":"dynamic","ambient":"normal","performance":false,"resident_routes":ResidentMovement.DEFAULT_PREFERENCE,"volume":100,"terrain3d":false}
 	for key in defaults:
 		if not graphics_controls.has(key):
 			continue

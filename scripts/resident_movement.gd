@@ -3,6 +3,7 @@ extends "res://scripts/movement_layer.gd"
 ## Campaign routes are finite and can cross district origins (negative coordinates).
 ## A resident must stop at their own door. Never cycle to another person's path.
 ## The city owns the routes. Only a short prefix is copied into reusable buffers.
+const DEFAULT_PREFERENCE := "vulkan"
 const CAPACITY := 128
 const LEGS := 8
 const STRIDE := 4 + 2 * LEGS
@@ -46,7 +47,7 @@ void main() {
 var requests := PackedInt32Array()
 var walkers: Array[Dictionary] = []
 var activities: Array[String] = []
-var preference := "auto"
+var preference := DEFAULT_PREFERENCE
 var checked := false
 # Measure full round trips (including readback) by group size. The measured
 # choice only affects hardware selection, never the number of people simulated.
