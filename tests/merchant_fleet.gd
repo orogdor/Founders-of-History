@@ -1,5 +1,6 @@
 extends SceneTree
 
+const RouteCard = preload("res://scripts/trade_route_card.gd")
 const Merchants = preload("res://scripts/world_merchants.gd")
 const Fleet = preload("res://scripts/merchant_models.gd")
 const Traffic = preload("res://scripts/detail_travellers.gd")
@@ -44,6 +45,36 @@ func feeder(a:Dictionary,b:Dictionary,_team:int) -> Variant:
 	if a.c==1 and b.c==2:return [{"c":2,"r":4}]
 	return null
 
+func detour(a:Dictionary,b:Dictionary,_team:int)->Variant:
+	if a.c==b.c:return []
+	if a.c!=2 or b.c!=8:return null
+	var path:=[]
+	for x in range(2,9):path.append({"c":x,"r":5})
+	path.append({"c":8,"r":4})
+	return path
+
+func port_choice(game:Dictionary,port:Dictionary,destination:Dictionary,grid:Array,distances:PackedInt32Array)->void:
+	var plan:=func():return Merchants.merchant_route(game,port,destination,0,detour,grid,distances,"visitor",12.)
+	var water:=func(leg):return leg.mode=="sea"
+	var legs:Array=plan.call()
+	check(legs.any(water),"Clear harbor beats the detour")
+	var sea:Dictionary=legs.filter(water)[0]
+	check(is_equal_approx(sea.handlingSeconds,12./Merchants.Ports.BARE_RATE),"Handling included in route quote")
+	game.shipments=[{"id":7,"portStage":"working","portKey":"3:8:4","goods":{"wood":125.}}]
+	legs=plan.call()
+	check(not legs.any(water),"A backed-up berth makes the road quicker")
+	var dock:=Merchants.Ports.landing(destination)
+	dock.harborOffice=true
+	dock.assigned=3.
+	legs=plan.call()
+	check(legs.any(water),"Staffed harbor wins back freight")
+	sea=legs.filter(water)[0]
+	var time:=Merchants.Exchange.trip_cost(Merchants,game,destination,legs)
+	check(is_equal_approx(time.time,137./Merchants.Ports.rate(dock)),"Queue drains during sailing")
+	dock.erase("harborOffice")
+	dock.assigned=1.
+	game.shipments.clear()
+
 func exercise(host:TradeMap,traffic:Node3D,age:int) -> void:
 	var river := age==0
 	var source := town(1,1)
@@ -83,6 +114,7 @@ func exercise(host:TradeMap,traffic:Node3D,age:int) -> void:
 	port.economy.buildings.back().disabled=true
 	check(Merchants.merchant_route(game,source,destination,0,feeder,host.grid,distances)==null,"Dock required")
 	port.economy.buildings.back().disabled=false
+	if age==3:port_choice(game,port,destination,host.grid,distances)
 	var legs:Variant=Merchants.merchant_route(game,source,destination,0,feeder,host.grid,distances)
 	check(legs!=null and legs.size()>=3,"Feeder and water route")
 	if legs==null:return
@@ -138,6 +170,10 @@ func exercise(host:TradeMap,traffic:Node3D,age:int) -> void:
 	var vessel:Node3D=traffic.entries["trade:1"].root.get_node("MerchantVessel")
 	check(vessel.get_meta("model_key")=="sea_%d"%age,"Detail vessel")
 	check(vessel.get_node("Load").visible,"Cargo aboard")
+	check(vessel.get_node("Wake").visible and not icon.get_child(0).has_node("Wake"),"Wake only in detail view")
+	check(RouteCard.progress(cargo)>0. and RouteCard.progress(cargo)<1.,"Journey progress")
+	for mode in ["sea","road"]:
+		check(RouteCard.artwork(mode,age).get_width()==272,"Era route artwork")
 	if river:
 		check(vessel.get_parent().position.y>1.,"Elevated river")
 		var downstream := Fleet.channel(host,cargo)
@@ -169,12 +205,14 @@ func exercise(host:TradeMap,traffic:Node3D,age:int) -> void:
 	traffic.center=Vector2i(8,4)
 	host.ocean=not river
 	traffic.sync()
+	check(not traffic.entries["trade:1"].root.get_node("MerchantVessel/Wake").visible,"No wake at dock")
 	if river:
 		check(traffic.entries["trade:1"].root.position.y>1. and traffic.entries["trade:1"].root.position.z==-8.,"Dock on an elevated bank")
 	check(traffic.entries["trade:1"].root.position.z< -4.,"Tied up alongside pier")
 	game.time+=10.
 	Merchants.receive(game,cargo)
 	var stock:=Merchants.city_stock(destination)
+	check(is_equal_approx(RouteCard.progress(cargo),stock.stone/12.),"Unloading progress matches stock")
 	check(stock.stone>0. and stock.stone<12. and is_equal_approx(stock.stone+cargo.goods.stone,12.),"Partial delivery")
 	game.time+=100.
 	Merchants.receive(game,cargo)

@@ -10,8 +10,29 @@ const Ports = preload("res://scripts/port_operations.gd")
 const SCALE_XZ := Vector2(4.5,3.9)
 const SHIP_LENGTH := [5.4,11.8,15.2,17.4,20.8,25.0,31.0]
 const ROAD_SCALE := [.38,.289,.27,.273,.227,.221,.187]
+const WAKE_WIDTH := [4.1,6.1,7.2,6.7,6.9,5.9,5.6]
+static var wake_mesh:PlaneMesh
 static var models := {}
 static var paints := {}
+
+static func add_wake(vehicle:Node3D,era:int)->void:
+	if wake_mesh==null:
+		var foam:=ShaderMaterial.new()
+		foam.shader=preload("res://scripts/merchant_wake.gdshader")
+		foam.render_priority=1
+		wake_mesh=PlaneMesh.new()
+		wake_mesh.size=Vector2(1.,16.)
+		wake_mesh.material=foam
+	var wake:=MeshInstance3D.new()
+	wake.name="Wake"
+	wake.mesh=wake_mesh
+	wake.scale.x=WAKE_WIDTH[era]
+	wake.position.z=-3.4
+	wake.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	wake.visibility_range_end=120.
+	wake.visibility_range_end_margin=12.
+	wake.visible=false
+	vehicle.add_child(wake)
 
 static func make(sea:bool, era:int, team:int, world:bool) -> Node3D:
 	era = clampi(era,0,6)
@@ -35,13 +56,14 @@ static func make(sea:bool, era:int, team:int, world:bool) -> Node3D:
 	vehicle.set_meta("model_key",key)
 	if sea:
 		vehicle.scale = Vector3.ONE*(.121 if world else SHIP_LENGTH[era]*.1)
+		if not world:add_wake(vehicle,era)
 	elif world:
 		vehicle.scale = Vector3.ONE*ROAD_SCALE[era]
 	if era==5 and not world:
 		Steam.add(vehicle,Vector3(0,2.77,-.63) if sea else Vector3(0,2.94,2.524),Vector2(.94,1.76),"steam",team)
 	return vehicle
 
-static func update(vehicle:Node3D, goods:Dictionary, time:float, metres:float, sea:bool) -> void:
+static func update(vehicle:Node3D, goods:Dictionary, time:float, metres:float, sea:bool, moving:=false) -> void:
 	var laden := false
 	for good in goods:
 		if float(goods[good])>.0001:
@@ -51,6 +73,12 @@ static func update(vehicle:Node3D, goods:Dictionary, time:float, metres:float, s
 	if sea:
 		vehicle.rotation.z = .029*sin(time*1.63)
 		vehicle.position.y = vehicle.scale.y*(.03*sin(time*1.32)+(.0 if laden else .036))
+		var wake:MeshInstance3D=vehicle.get_node_or_null("Wake")
+		if wake!=null:
+			wake.visible=moving
+			# Keep foam on the surface as the hull rises and rolls.
+			wake.rotation.z=-vehicle.rotation.z
+			wake.position.y=(.045-vehicle.position.y)/vehicle.scale.y
 	elif metres>0.:
 		for axle:Node3D in vehicle.get_meta("axles"):
 			axle.rotation.x = fposmod(axle.rotation.x+metres/axle.position.y,TAU)
@@ -106,8 +134,12 @@ static func berth(state:Dictionary, cargo:Dictionary, center:Vector2i, era:int, 
 		var tile := Vector2(int(destination.c)-center.x,int(destination.r)-center.y)
 		var pos := tile*Vector2(225,195) + Vector2(dock.get("x",0.),dock.get("z",0.))
 		pos -= inland*(5.6+float(SHIP_LENGTH[era])*.174)
-		if dock.get("unloadId",cargo.id)!=cargo.id:
-			pos -= inland*float(SHIP_LENGTH[era])
+		if dock.get("unloadId",cargo.id)!=cargo.id or cargo.get("portStage","")=="storage":
+			var rank:=maxi(1,int(cargo.get("berthRank",1)))
+			var spacing:=float(SHIP_LENGTH[era])+2.
+			var side:=Vector2(inland.y,-inland.x)
+			pos+=side*spacing*ceili(rank*.5)*(1. if rank%2 else -1.)
+			pos-=inland*minf(8.,spacing*.45)
 		return {"point":pos,"heading":yaw+PI*.5}
 	return {}
 

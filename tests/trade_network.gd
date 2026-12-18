@@ -259,6 +259,62 @@ func freight()->void:
 	grid[W.Grid.COLS+3].riverWidth=2.
 	check(W.Naval.sea_path(grid,depths,["shipbuilding"],Vector2i(1,1),Vector2i(6,1))==null,"Shallow sections break navigation")
 
+func berth_queue()->void:
+	var state:=game()
+	var dock:=building("dock")
+	var port:Dictionary=state.cities[0]
+	port.economy.buildings.append(dock)
+	var stop:={"port":true,"cityId":1,"c":1,"r":4}
+	var stock:=W.city_stock(port)
+	var first:={"id":21,"team":0,"to":1,"from":2,"homeCity":1,"goods":{"stone":12.},"path":[],"leg":0,
+		"legs":[{"mode":"sea","stop":stop}],"mode":"sea"}
+	var second:=first.duplicate(true)
+	second.id=8
+	second.goods={"wood":1.}
+	var third:=first.duplicate(true)
+	third.id=4
+	third.goods={"clay":2.}
+	state.shipments=[third,second,first]
+	W.receive(state,first)
+	state.time=1.
+	W.receive(state,second)
+	state.time=2.
+	W.receive(state,third)
+	check(second.berthRank==1 and third.berthRank==2,"Distinct places behind the current vessel")
+	state.time=3.
+	W.receive(state,first)
+	var moved:float=stock.stone
+	stock.stone=W.Economy.storage_limit(W.buildings(port),"stone")
+	W.receive(state,first)
+	check(first.portStage=="storage" and not dock.has("unloadId"),"Storage backlog frees the berth")
+	W.receive(state,third)
+	check(third.portStage=="queue","No cutting in front of an earlier arrival")
+	W.receive(state,second)
+	check(dock.unloadId==8 and not stock.has("wood"),"No work credited for waiting time")
+	state=JSON.parse_string(JSON.stringify(state))
+	third=state.shipments[0]
+	second=state.shipments[1]
+	first=state.shipments[2]
+	port=state.cities[0]
+	dock=Ports.at(port,stop)
+	stock=W.city_stock(port)
+	stock.stone=moved
+	state.time=10.
+	W.receive(state,second)
+	W.receive(state,first)
+	W.receive(state,third)
+	check(dock.unloadId==4 and first.portStage=="queue" and stock.wood==1.,"Queue survives reload")
+	state.time=31.
+	W.receive(state,first)
+	check(dock.unloadId==4 and first.portStage=="queue","Long time step preserves the current berth")
+	W.receive(state,third)
+	W.receive(state,first)
+	check(dock.unloadId==21 and first.unloadBatch==12. and stock.clay==2.,"Resume partial delivery")
+	state.time=110.
+	W.receive(state,first)
+	check(state.shipments.is_empty() and is_equal_approx(stock.stone,12.),"All three deliveries conserved")
+
+
 func protected_stocks()->void:
 	var state:=game()
 	var source:Dictionary=state.cities[0]
@@ -416,6 +472,7 @@ func _initialize()->void:
 	contracts()
 	pending_deliveries()
 	freight()
+	berth_queue()
 	protected_stocks()
 	relief()
 	regions()

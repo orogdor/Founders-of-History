@@ -153,7 +153,7 @@ func show_entry(key: String,kind: String,team: int,pose: Dictionary,unit: Dictio
  entry.root.set_meta("alive",true)
  if key.begins_with("trade:") and kind in ["caravan","boat"]:
   var model:Node3D=entry.root.get_node("MerchantVessel" if kind=="boat" else "MerchantWagon")
-  Traders.update(model,unit.get("goods",{}),float(host.elapsed),distance if pose.moving else 0.,kind=="boat")
+  Traders.update(model,unit.get("goods",{}),float(host.elapsed),distance if pose.moving else 0.,kind=="boat",pose.moving)
  var draught: Node3D=entry.root.get_node_or_null("DraughtAnimal")
  if draught!=null:
   preload("res://scripts/animal_motion.gd").pose(draught,"walk" if pose.moving and distance>.001 else "idle",float(host.elapsed),float(Humans.stable_hash(key)%247)*.17)

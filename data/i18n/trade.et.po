@@ -518,3 +518,69 @@ msgstr "Klass: %s · %s (tase %d) · %s (tase %d, %s)"
 
 msgid "Gear quality comes from completed deeds; better weapon and armour tiers are bought in town. Light or heavy armour changes strength; patterns, colour and crests do not."
 msgstr "Varustuse kvaliteet tuleb tehtud tegudest; paremad relva- ja rüütasemed ostetakse linnast. Kerge või raske rüü muudab tugevust, mustrid, värvid ja harjad mitte."
+
+msgid "Import"
+msgstr "Sissevedu"
+
+msgid "Export"
+msgstr "Väljavedu"
+
+msgid "Transit"
+msgstr "Läbivedu"
+
+msgid "By road"
+msgstr "Maanteel"
+
+msgid "By water"
+msgstr "Veeteel"
+
+msgid "By rail"
+msgstr "Raudteel"
+
+msgid "By air"
+msgstr "Õhuteel"
+
+msgid "Empty load"
+msgstr "Tühisõit"
+
+msgid "Route closed"
+msgstr "Kaubatee on suletud"
+
+msgid "Waiting: the route is closed"
+msgstr "Ootel, kaubatee on suletud"
+
+msgid "Waiting: no permission to stop"
+msgstr "Ootel, peatumisluba puudub"
+
+msgid "Waiting for free storage"
+msgstr "Ootab laoruumi"
+
+msgid "Waiting for berth · %d ahead"
+msgstr "Ootab kaikohta · järjekorras ees %d"
+
+msgid "Unloading %d%% · about %d s left"
+msgstr "Mahalaadimine %d%% · jäänud umbes %d s"
+
+msgid "Resting · %d s left"
+msgstr "Puhkepaus · jäänud %d s"
+
+msgid "Current leg %d%%"
+msgstr "Teelõigust läbitud %d%%"
+
+msgid "No active shipments. Open Supplies to place an order."
+msgstr "Ühtegi saadetist pole teel. Ava vahekaart „Tellimused“."
+
+msgid "About %d min including the berth queue and unloading."
+msgstr "Koos ooteaja ja mahalaadimisega umbes %d min."
+
+msgid "Goods dispatched and received"
+msgstr "Saadetud ja saadud kaup"
+
+msgid "Leather"
+msgstr "Nahk"
+
+msgid "Wool"
+msgstr "Vill"
+
+msgid "Salt"
+msgstr "Sool"

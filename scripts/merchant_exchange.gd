@@ -209,6 +209,7 @@ static func trip_cost(w:Variant,state:Dictionary,remote:Dictionary,legs:Array)->
 			for offset:Vector2i in [Vector2i.ZERO,Vector2i.UP,Vector2i.DOWN,Vector2i.LEFT,Vector2i.RIGHT]:
 				if raiders.has(tile+offset):exposure+=.012;break
 		var shift:int=w.SEA_SHIFT if leg.mode=="sea" else w.ROAD_SHIFT
+		time+=float(leg.get("handlingSeconds",0.))
 		time+=float(leg.get("travelSeconds",n*(1.5 if leg.mode=="sea" else 75.)))+floori(float(maxi(0,n-1))/shift)*w.CAMP_TIME
 		if n>0 and int(leg.stop.cityId)!=int(remote.id):time+=float(leg.stop.get("restSeconds",w.TOWN_REST))
 		charge+=n*(.025 if leg.mode=="sea" else .07)
