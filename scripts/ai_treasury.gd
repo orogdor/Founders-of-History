@@ -46,6 +46,12 @@ static func tick(state: Dictionary,dt: float) -> void:
 			if (hungry or float(missing.get("bread",0))>0) and float(stock.get("gold",0))>=12:Discoveries.trade_with_village(state,str(village.id),"buy_food",team)
 			if want_wood and float(stock.get("gold",0))>=12:Discoveries.trade_with_village(state,str(village.id),"buy_wood",team)
 			if want_stone and float(stock.get("gold",0))>=12:Discoveries.trade_with_village(state,str(village.id),"buy_stone",team)
+			# Processed materials the next age still lacks (planks, bronze,
+			# iron...) are bought when the village sells them, so a realm
+			# without the workshop is not held back for ever.
+			for key:String in missing:
+				if key in ["wood","stone","bread"] or float(stock.get("gold",0))<24:continue
+				Discoveries.trade_with_village(state,str(village.id),"buy_"+key,team)
 			if float(stock.get("wood",0))>=Economy.storage_limit(buildings,"wood")*0.9:Discoveries.trade_with_village(state,str(village.id),"sell_wood",team)
 			if float(stock.get("stone",0))>=Economy.storage_limit(buildings,"stone")*0.9:Discoveries.trade_with_village(state,str(village.id),"sell_stone",team)
 		var gold:=0.0

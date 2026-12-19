@@ -1,0 +1,65 @@
+extends SceneTree
+## A rival realm waiting to pay for the next age must not stall for want of
+## a processed material: the town builds the producer itself instead of only
+## offering a plot, and its treasury buys the material from a merchant
+## village when one is near.
+const Planner=preload("res://scripts/ai_build_planning.gd")
+const Economy=preload("res://scripts/economy_rules.gd")
+const Era=preload("res://scripts/era_economy.gd")
+const Discoveries=preload("res://scripts/world_discoveries.gd")
+const Treasury=preload("res://scripts/ai_treasury.gd")
+var failures:=0
+var checks:=0
+
+func check(result:bool,label:String)->void:
+	checks+=1
+	if not result:
+		failures+=1
+		push_error(label)
+
+func building(kind:String,ready:=true)->Dictionary:
+	return {"type":kind,"team":1,"hp":100.,"ready":ready,"x":1.,"z":1.}
+
+func _initialize()->void:
+	call_deferred("run")
+
+func run()->void:
+	var economy:=Economy.initial_state(4,"inland",2)
+	var realm:Dictionary=economy.realms[1]
+	for good in realm.resources:realm.resources[good]=120.
+	realm.resources.plank=0.
+	realm.pop=24.
+	var city:Dictionary={"id":1,"name":"Yngve","team":1,"economy":economy,"c":20,"r":20,"waterFetchV267":true}
+	economy.buildings=[building("hall"),building("well"),building("lumber"),building("quarry"),building("farm"),building("hunter"),building("barracks"),building("mason")]
+	for i in 10:economy.buildings.append(building("house"))
+	var state:Dictionary={"time":7800.,"seed":4242,"ages":[0,1],"research":[{"known":[]},{"known":[],"active":"iron","ageWait":{"id":"iron","missing":{"plank":50.}}}],"cities":[city],"units":[],"explored":[{},{}],"landmarks":[]}
+	check(Era.age_deficit(state,1,"iron").has("plank"),"The Iron Age is waiting for planks")
+	var route:=func(_kind):return ""
+	var planner:=Planner.new()
+	planner.choose(state,city,route)
+	var saw:Array=planner.candidates.filter(func(c):return c.type=="saw")
+	check(not saw.is_empty() and saw[0].get("essential_supply",false),"The sawmill the next age waits for is built by the town, not only offered as a plot")
+	realm.resources.plank=120.
+	planner=Planner.new()
+	planner.choose(state,city,route)
+	saw=planner.candidates.filter(func(c):return c.type=="saw")
+	check(saw.is_empty() or not saw[0].get("essential_supply",false),"Without an age waiting for planks the sawmill is ordinary development")
+	# A merchant village within reach sells the missing planks for gold.
+	realm.resources.plank=0.
+	realm.resources.gold=100.
+	var village:Dictionary={}
+	for i in 40:
+		var candidate:={"id":"v%d"%i,"kind":"village","c":26,"r":22}
+		if Discoveries.village_type(candidate)=="traders":village=candidate;break
+	check(not village.is_empty(),"Test village is a merchant village")
+	state.landmarks=[village]
+	Treasury.tick(state,30.)
+	check(float(realm.resources.plank)>0. and float(realm.resources.gold)<100.,"The treasury buys planks the next age still needs (%s planks)"%str(realm.resources.plank))
+	var before:=float(realm.resources.get("iron",0.))
+	state.research[1].ageWait=null;state.research[1].active=null
+	realm.resources.plank=0.
+	Treasury.tick(state,30.)
+	check(float(realm.resources.plank)==0.,"No age waiting, no plank purchase")
+	check(float(realm.resources.get("iron",0.))==before,"Only materials an age is waiting for are bought")
+	print("AI_ERA_SUPPLY checks=%d failures=%d" % [checks,failures])
+	quit(1 if failures>0 else 0)

@@ -25,12 +25,38 @@ static func building_successor(state: Dictionary,team: int,id: String) -> Varian
   var tech: String=RESEARCH.data.build_tech.get(next,"")
   return int(RULES.data.age.get(next,99))<=age and (tech.is_empty() or tech in known))
 
-static func unit_successor(state: Dictionary,team: int,id: String) -> Variant:
+## The newer unit that replaces `id`. Without `town` this is the research
+## successor. With `town` ({"buildings": Array, "resources": Dictionary}) a
+## successor replaces the older unit there only once that town can field it,
+## so a town entering a new age keeps its older troops until it can train the
+## new ones.
+static func unit_successor(state: Dictionary,team: int,id: String,town: Dictionary={}) -> Variant:
  var age:=int(state.ages[team]);var known: Array=state.research[team].known
  return successor(UNIT_SUCCESSORS,id,func(next):
   if not ECON.data.troops.has(next):return false
   var tech: String=RESEARCH.data.unit_tech.get(next,"")
-  return int(ECON.data.troops[next].get("age",0))<=age and (tech.is_empty() or tech in known))
+  if int(ECON.data.troops[next].get("age",0))>age or not (tech.is_empty() or tech in known):return false
+  return town.is_empty() or fieldable(team,next,town))
+
+## A town can field a unit when its training buildings stand and every
+## material it costs is in stock or made by a ready building of the town.
+## Food is left out: any food pays the bread share of a troop cost.
+static func fieldable(team: int,kind: String,town: Dictionary) -> bool:
+ var d: Dictionary=ECON.data.troops.get(kind,{})
+ if d.is_empty():return false
+ var buildings: Array=town.get("buildings",[]);var stock: Dictionary=town.get("resources",{})
+ for required: String in d.get("requires",[]):
+  if not _has_ready(buildings,team,func(type):return supplies_building(type,required)):return false
+ var cost: Dictionary=d.get("cost",{})
+ for resource: String in cost:
+  if resource=="bread" or float(stock.get(resource,0.0))>=float(cost[resource]):continue
+  if not _has_ready(buildings,team,func(type):return str(ECON.data.buildings.get(type,{}).get("out",""))==resource):return false
+ return true
+
+static func _has_ready(buildings: Array,team: int,matches: Callable) -> bool:
+ for b: Dictionary in buildings:
+  if int(b.get("team",-1))==team and b.get("ready",false) and float(b.get("hp",0))>0 and not b.get("disabled",false) and matches.call(str(b.get("type",""))):return true
+ return false
 
 static func supplies_building(candidate: String,required: String) -> bool:
  # Advanced institutions can supply the old teaching service without

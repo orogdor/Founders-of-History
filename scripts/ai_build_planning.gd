@@ -97,7 +97,9 @@ static func resource_priorities(state: Dictionary,team: int,city: Dictionary) ->
  for resource in targets:
   var target:=float(targets[resource]);var actual:=Era.edible_supply(stock) if resource=="bread" else float(stock.get(resource,0));var shortfall:=maxf(0,target-actual);var age_missing:=float(needs.get(resource,0))
   if shortfall<=0 and age_missing<=0:continue
-  var pressure: float=(260 if resource=="bread" and actual<emergency else 0)+(250 if resource=="water" and actual<pop*2 else 0)+(105 if age_missing>0 else 0)+minf(25,20*shortfall/maxf(1,target))
+  # A material the next age is waiting for outranks ordinary development
+  # and walls; only an acute food or water emergency comes first.
+  var pressure: float=(260 if resource=="bread" and actual<emergency else 0)+(250 if resource=="water" and actual<pop*2 else 0)+(240 if age_missing>0 else 0)+minf(25,20*shortfall/maxf(1,target))
   result.append({"resource":resource,"target":target,"actual":actual,"shortfall":shortfall,"ageMissing":age_missing,"pressure":pressure})
  result.sort_custom(func(a,b):return a.pressure>b.pressure)
  return result
@@ -438,7 +440,9 @@ func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Ar
    if int(d.age)<=age and float(stock.get(d.out,0))<float(happiness.threshold)*3:add_candidate(type,167 if int(happiness.missing)>=2 else 145,"Food variety and residents' wellbeing")
  for need in resource_priorities(state,team,city):
   var chain: Array=CHAINS.get(need.resource,[])
-  for i in chain.size():add_candidate(chain[i],float(need.pressure)+maxi(1,chain.size()-i)*0.4,"Missing: "+str(need.resource))
+  # A producer the next age is waiting for is built by the town itself, not
+  # only offered as a plot that private builders may never take.
+  for i in chain.size():add_candidate(chain[i],float(need.pressure)+maxi(1,chain.size()-i)*0.4,"Missing: "+str(need.resource),float(need.ageMissing)>0)
  if Growth.needs_housing(buildings,pop):
   var cost: Dictionary=Economy.DATA.data.buildings.house.cost
   var enough: bool=not missing or (float(gaps.get("plank",0))>35 and float(stock.get("plank",0))>=float(cost.get("plank",0))+12) or float(gaps.get("bread",0))>0 or (float(gaps.get("wood",0))>0 and float(stock.get("wood",0))>=float(cost.get("wood",0))+20)
@@ -461,5 +465,16 @@ func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Ar
   for i in development.size():
    if development[i]=="house" and homes>0:continue
    add_candidate(development[i],42-i*0.3,"Normal development")
- candidates.sort_custom(func(a,b):return a.priority>b.priority)
+ # One building can be wanted for several reasons. Keep its best priority
+ # and let any essential reason make it essential, so a lower-ranked
+ # "Missing: plank" entry is not hidden behind an ordinary duplicate.
+ var merged:Dictionary={}
+ for entry:Dictionary in candidates:
+  var seen:Variant=merged.get(entry.type)
+  if seen==null:merged[entry.type]=entry;continue
+  var any_essential:bool=seen.get("essential_supply",false) or entry.get("essential_supply",false)
+  if float(entry.priority)>float(seen.priority):merged[entry.type]=entry
+  merged[entry.type].essential_supply=any_essential
+ candidates=merged.values()
+ candidates.sort_custom(func(a,b):return a.priority>b.priority if not is_equal_approx(float(a.priority),float(b.priority)) else str(a.type)<str(b.type))
  return candidates[0] if not candidates.is_empty() else null

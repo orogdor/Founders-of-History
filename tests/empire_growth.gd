@@ -76,12 +76,14 @@ func _initialize()->void:
 	stock.water=70.
 	check(GrowthBalance.army_capacity(2,1)==16,"Two town Bronze Age field army")
 	AIMilitary.tick(state,city)
-	check(city.training.size()==1 and city.training[0].kind=="slinger" and stock.stone==23 and realm.pop==13,"Paid local levy before bronze smelting")
+	check(city.training.size()==1 and city.training[0].kind=="axeman" and stock.stone==25 and stock.wood==35 and realm.pop==13,"Before bronze smelting a Bronze Age town still levies Stone Age melee, not only slings")
+	check(EraAvailability.unit_successor(state,1,"spearman")=="bronze_spearman" and EraAvailability.unit_successor(state,1,"spearman",{"buildings":city.economy.buildings,"resources":stock})==null,"Bronze spearmen replace wooden ones only once the town can arm them")
 	city.training.clear()
 	state.time+=120.
 	state.armies=[{"id":1,"team":1,"c":6,"r":7,"path":[]}]
 	state.units=[{"kind":"slinger","team":1,"armyId":1,"hp":100}]
 	stock.bronze=8.
+	check(EraAvailability.unit_successor(state,1,"spearman",{"buildings":city.economy.buildings,"resources":stock})=="bronze_spearman","With bronze in store the town arms bronze spearmen instead")
 	AIMilitary.tick(state,city)
 	check(city.training.size()==1 and city.training[0].get("upgradeSource")==0 and stock.bronze<8. and realm.pop==13,"Refit with bronze without removing another resident")
 	city.training.clear()
@@ -91,6 +93,9 @@ func _initialize()->void:
 		state.units.append(state.units[0].duplicate())
 	AIMilitary.tick(state,city)
 	check(city.training.is_empty() and realm.pop==13,"A full field army should not take more residents")
+	stock.bronze=0.
+	city.economy.buildings.append(building("bronze_foundry"))
+	check(EraAvailability.unit_successor(state,1,"axeman",{"buildings":city.economy.buildings,"resources":stock})=="bronze_axeman","A working bronze foundry is enough to retire stone axes")
 	state.ages[1]=2
 	state.research[1].known.append_array(["iron","iron_weapons"])
 	check(EraAvailability.unit_successor(state,1,"slinger")!=null,"Upgraded archers eventually replace slings")

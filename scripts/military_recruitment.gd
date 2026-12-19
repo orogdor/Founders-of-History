@@ -23,7 +23,8 @@ static func queue_land_unit(state: Dictionary,city: Dictionary,kind: String,grad
  if kind in ["transport","warship"]:return {"error":"Shipbuilding is not unlocked yet."}
  if kind=="militia":return {"error":"Residents defend the town automatically."}
  var team:=int(city.team)
- var replacement: Variant=AVAILABILITY.unit_successor(state,team,kind)
+ var shared_economy: Dictionary=city.economy.duplicate();shared_economy.buildings=District.all_buildings(city)
+ var replacement: Variant=AVAILABILITY.unit_successor(state,team,kind,{"buildings":shared_economy.buildings,"resources":city.economy.realms[team].resources})
  if kind=="bronze_cavalry" or replacement!=null:
   var name: String=ECON.DATA.data.troops.get(replacement if replacement!=null else "cavalry",{}).get("name",kind)
   return {"error":"Replaced: "+name}
@@ -33,7 +34,6 @@ static func queue_land_unit(state: Dictionary,city: Dictionary,kind: String,grad
  var d: Dictionary=ECON.DATA.data.troops.get(kind,{})
  if d.is_empty() or int(d.get("age",0))>int(state.ages[team]):return {"error":"This unit is not unlocked yet."}
  var missing: Array[String]=[]
- var shared_economy: Dictionary=city.economy.duplicate();shared_economy.buildings=District.all_buildings(city)
  for required in d.get("requires",[]):
   if not ECON.ready(shared_economy,team,required):missing.append(ECON.DATA.data.buildings[required].name)
  if not missing.is_empty():return {"error":"First build "+", ".join(missing)}

@@ -205,9 +205,10 @@ static func contacts(state:Dictionary)->Dictionary:
 	# contact. It does not reveal the capital or bypass trade visibility.
 	var known:={}
 	for team in state.get("explored",[]).size():
+		var explored:Dictionary=state.explored[team]
 		for town:Dictionary in state.cities:
-			if town.team!=team and state.explored[team].has("%d:%d"%[town.c,town.r]):
-				known[pair(team,town.team)]=true
+			if town.team==team or known.has(pair(team,town.team)):continue
+			if outskirts_seen(explored,town):known[pair(team,town.team)]=true
 	var occupied:={}
 	for u:Dictionary in state.get("units",[]):
 		if float(u.get("hp",0))>0. and not u.get("garrison",false):
@@ -222,6 +223,20 @@ static func contacts(state:Dictionary)->Dictionary:
 		if not seen.has(tile):seen[tile]=[]
 		seen[tile].append(int(army.team))
 	return known
+
+## Tiles around a town centre whose fields and roads give it away.
+const CONTACT_RADIUS:=2
+
+## A scout meets a realm when he sees the town itself, its outskirts or one
+## of its villages and suburbs, not only the single centre tile.
+static func outskirts_seen(explored:Dictionary,town:Dictionary)->bool:
+	var c:=int(town.c);var r:=int(town.r)
+	for dc in range(-CONTACT_RADIUS,CONTACT_RADIUS+1):
+		for dr in range(-CONTACT_RADIUS,CONTACT_RADIUS+1):
+			if explored.has("%d:%d"%[c+dc,r+dr]):return true
+	for key in town.get("districts",{}):
+		if explored.has(str(key)):return true
+	return false
 
 static func review_realms(state:Dictionary)->void:
 	var capitals:={}

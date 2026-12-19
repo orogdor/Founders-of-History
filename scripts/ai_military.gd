@@ -35,9 +35,10 @@ static func choices(state: Dictionary,team: int,city: Dictionary) -> Array:
  var weights: Dictionary={"melee":0.65,"ranged":0.35} if age<1 else {"melee":0.5,"ranged":0.3,"cavalry":0.2} if age<2 else {"melee":0.45,"ranged":0.3,"cavalry":0.2,"siege":0.05} if age<4 else {"melee":0.3,"ranged":0.4,"cavalry":0.2,"siege":0.1} if age<5 else {"ranged":0.65,"cavalry":0.2,"siege":0.15} if age<6 else {"ranged":0.65,"vehicle":0.2,"siege":0.15}
  var n:=actual+queued+1;var result: Array=[]
  var shared_economy: Dictionary=city.economy.duplicate();shared_economy.buildings=District.all_buildings(city)
+ var town:={"buildings":shared_economy.buildings,"resources":city.economy.realms[team].resources}
  for kind in Economy.DATA.data.troops:
   var d: Dictionary=Economy.DATA.data.troops[kind]
-  if kind in EXCLUDED or kind=="bronze_cavalry" or int(d.get("age",99))>age or Availability.unit_successor(state,team,kind)!=null:continue
+  if kind in EXCLUDED or kind=="bronze_cavalry" or int(d.get("age",99))>age or Availability.unit_successor(state,team,kind,town)!=null:continue
   var tech: String=RESEARCH.data.unit_tech.get(kind,"")
   if not tech.is_empty() and tech not in known:continue
   var ready:=true
@@ -232,7 +233,9 @@ static func scout(state:Dictionary,team:int,can_traverse:Callable,find_path:Call
  var course:float=float(scout_army.get("scoutBearing",posmod(int(state.get("seed",0))+team*5,16)*TAU/16.))
  var bounds:=Rect2i(0,0,CampaignGrid.COLS,CampaignGrid.ROWS)
  var long_range:bool=units[int(scout_army.get("id",0))].scout
- for radius:int in ([5,9,15,23] if long_range else [5,8]):
+ # A long-range scout that has charted his surroundings strikes out farther
+ # rather than circling, so distant realms eventually meet.
+ for radius:int in ([5,9,15,23,35,50] if long_range else [5,8]):
   var options:=[]
   for i in 16:
    var bearing:=course+TAU*i/16.

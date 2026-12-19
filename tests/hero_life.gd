@@ -60,6 +60,16 @@ func _initialize() -> void:
 	a.wearV1=Life.WORN_AT;a.questGold=5
 	Life.visit(state,a,20.0)
 	check(int(a.wearV1)==0 and float(stock.iron)<5.0,"worn gear is mended in town")
+	# A worn hero in a town without the period metal keeps working instead of
+	# waiting there for ever; with the metal back he goes to have it mended.
+	var bare:={"time":0.0,"ages":[1],"cities":[town(7,50,50,{"bread":5.0,"gold":0.0,"bronze":0.0})]}
+	var w:=hero(bare,7,"Mirt",50,50)
+	w.wearV1=Life.WORN_AT;w.questGold=20;w.foodV1=3.0
+	check(not Life.needs_town(bare,w),"a worn hero does not wait in a town that cannot mend his gear")
+	bare.cities[0].economy.realms[0].resources.bronze=2.0
+	check(Life.needs_town(bare,w),"a worn hero heads for a town that can mend his gear")
+	w.questGold=1
+	check(not Life.needs_town(bare,w),"a worn hero without the repair gold keeps working")
 	# Wounds heal faster when a town cares for the hero.
 	Life.wound(state,a)
 	var before:=float(a.recoverUntil)

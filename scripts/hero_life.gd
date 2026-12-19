@@ -172,7 +172,17 @@ static func visit(state: Dictionary,hero: Dictionary,now: float) -> Array:
 
 ## The nearest town a hungry, worn or wounded hero should head for.
 static func needs_town(state: Dictionary,hero: Dictionary) -> bool:
-	return hungry(hero) or (worn(hero) and int(hero.get("questGold",0))>=REPAIR_GOLD) or wants_gear(state,hero)
+	return hungry(hero) or wants_mending(state,hero) or wants_gear(state,hero)
+
+## Worn gear sends a hero to town only when that town can mend it: he has
+## the gold and the town holds the period material. Otherwise he keeps
+## working with worn gear (one fewer goblin he can slip past) instead of
+## waiting in a town that has nothing to mend it with.
+static func wants_mending(state: Dictionary,hero: Dictionary) -> bool:
+	if not worn(hero) or int(hero.get("questGold",0))<REPAIR_GOLD:return false
+	var shop:=nearest_town(state,hero)
+	if shop.is_empty():return false
+	return float(stock(shop).get(repair_material(state,shop),0.0))>=1.0
 
 ## True when the nearest town has something this hero can buy: the next
 ## weapon or armour tier his level allows, or a travelling cloak.

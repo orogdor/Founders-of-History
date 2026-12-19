@@ -374,6 +374,12 @@ func border_contacts()->void:
 	s.rulers={"1":"Merchant","2":"Defender"}
 	Diplomacy.review_realms(s)
 	check(s.relations.is_empty(),"No diplomatic knowledge from hidden cities")
+	# Seeing a town's outskirts or one of its villages counts as meeting it;
+	# a tile three steps out does not.
+	var outskirts:={"c":40,"r":40,"team":2,"districts":{"46:44":{}}}
+	check(not Diplomacy.outskirts_seen({"43:40":true},outskirts),"Three tiles off a town is not yet a meeting")
+	check(Diplomacy.outskirts_seen({"42:41":true},outskirts),"A scout who sees a town's fields meets its realm")
+	check(Diplomacy.outskirts_seen({"46:44":true},outskirts),"A scout who sees one of its villages meets its realm")
 	s.cities.append(town(11,1))
 	s.explored[0]["11:5"]=true
 	s.explored[2]["11:5"]=true
