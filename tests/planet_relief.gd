@@ -94,7 +94,10 @@ func _initialize() -> void:
 	var open_layout: Dictionary = Continents.new(159,true).generate().layout
 	var old_layout: Dictionary = Continents.new(159).generate().layout
 	check(open_layout.islands.size()<=6 and old_layout.islands.size()>open_layout.islands.size(),"Continents keep the sea open, older saves keep their islands")
-	check(open_layout.polygons.slice(0,open_layout.count)==old_layout.polygons.slice(0,old_layout.count),"Open sea leaves the continents themselves unchanged")
+	check(old_layout.count!=2 or open_layout.polygons.slice(0,2)==old_layout.polygons.slice(0,2),"Open sea leaves two-continent shapes unchanged")
+	for seed_value: int in SEEDS:
+		var open_world: Dictionary=Continents.new(seed_value,true).generate().layout
+		check(open_world.count==2 and open_world.bridges==0,"Seed %d has two continents without a land bridge"%seed_value)
 	for generator in [Tectonic,Continents,Inland]:
 		for seed_value: int in seeds:
 			var source: Dictionary=(generator.new(seed_value,true) if generator==Continents else generator.new(seed_value)).generate()

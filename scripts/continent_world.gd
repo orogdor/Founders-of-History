@@ -1,7 +1,8 @@
 extends "res://scripts/legacy_world.gd"
 var random_state:int
-## Landscape version 3 keeps the sea open: a handful of offshore islands
-## instead of sixteen. Older saves rebuild their original islands.
+## Landscape version 3 keeps the sea open: two separate continents, no land
+## bridges and a handful of offshore islands instead of sixteen. Older saves
+## rebuild their original bridges and islands.
 var open_sea:=false
 func _init(value:int,keep_sea_open:=false)->void:
  super(value);random_state=(value ^ 0x9e3779b9) & 0xffffffff;open_sea=keep_sea_open
@@ -17,7 +18,9 @@ static func signed_distance(u:float,v:float,poly:Array)->float:
   minimum=minf(minimum,sqrt(px*px+py*py));j=i
  return minimum if inside else -minimum
 func layout()->Dictionary:
- var count:=2+floori(random_value()*3);var rotation:=random_value()*TAU;var centers:=[];var polygons:=[]
+ var count:=2+floori(random_value()*3)
+ if open_sea:count=2
+ var rotation:=random_value()*TAU;var centers:=[];var polygons:=[]
  for i in count:
   var angle:=rotation+i*TAU/count;var x:=0.5+cos(angle)*(0.25 if count==2 else 0.28);var y:=0.5+sin(angle)*0.23;centers.append({"x":x,"y":y})
   var rx:=0.18 if count==2 else 0.145;var ry:=0.24 if count==2 else 0.175
@@ -26,8 +29,10 @@ func layout()->Dictionary:
    var a:=j*TAU/40;var shape:=1+0.16*sin(a*3+p1)+0.10*cos(a*5+p2)+0.06*sin(a*7+p3)
    poly.append([clampf(x+cos(a)*rx*shape*stretch,0.045,0.955),clampf(y+sin(a)*ry*shape/stretch,0.045,0.955)])
   polygons.append(poly)
+ # Version 3 continents are separate land masses surrounded by water; only
+ # older saves rebuild their narrow land bridges.
  var bridges:=0
- for i in (1 if count==2 else count-1):
+ for i in (0 if open_sea else 1 if count==2 else count-1):
   if bridges>=(1 if count==2 else count-2):break
   if random_value()>0.45:continue
   var a:Dictionary=centers[i];var b:Dictionary=centers[(i+1)%count];var dx:float=b.x-a.x;var dy:float=b.y-a.y;var length:=sqrt(dx*dx+dy*dy);var nx:float=-dy/length;var ny:float=dx/length
