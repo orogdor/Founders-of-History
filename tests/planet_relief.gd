@@ -79,7 +79,7 @@ func verify(source: Dictionary, size: Vector2i) -> void:
 	check(far<=ceili(size.y*.34),label+"endless ocean")
 	check(source.get("world_type","")!="tectonic" or far>=ceili(size.y*.12),label+"open sea filled with islets")
 	# A version 2 save keeps its old archipelagos exactly.
-	var legacy := source.duplicate()
+	var legacy: Dictionary = (Continents.new(source.seed).generate() if source.get("world_type","")=="continents" else source).duplicate()
 	Setup.resize_world(legacy,size)
 	Variety.apply(legacy,size,2)
 	check(legacy.landscapeVersion==2 and farthest_water(legacy.heights,size)<=ceili(size.y*.14),label+"version 2 archipelagos changed")
@@ -91,9 +91,13 @@ func verify(source: Dictionary, size: Vector2i) -> void:
 
 func _initialize() -> void:
 	var seeds := SEEDS if "--sweep" in OS.get_cmdline_user_args() else [159]
+	var open_layout: Dictionary = Continents.new(159,true).generate().layout
+	var old_layout: Dictionary = Continents.new(159).generate().layout
+	check(open_layout.islands.size()<=6 and old_layout.islands.size()>open_layout.islands.size(),"Continents keep the sea open, older saves keep their islands")
+	check(open_layout.polygons.slice(0,open_layout.count)==old_layout.polygons.slice(0,old_layout.count),"Open sea leaves the continents themselves unchanged")
 	for generator in [Tectonic,Continents,Inland]:
 		for seed_value: int in seeds:
-			var source: Dictionary=generator.new(seed_value).generate()
+			var source: Dictionary=(generator.new(seed_value,true) if generator==Continents else generator.new(seed_value)).generate()
 			var original := hash(source)
 			for size: Vector2i in Setup.SIZES:
 				verify(source,size)

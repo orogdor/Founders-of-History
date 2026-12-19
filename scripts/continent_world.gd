@@ -1,7 +1,10 @@
 extends "res://scripts/legacy_world.gd"
 var random_state:int
-func _init(value:int)->void:
- super(value);random_state=(value ^ 0x9e3779b9) & 0xffffffff
+## Landscape version 3 keeps the sea open: a handful of offshore islands
+## instead of sixteen. Older saves rebuild their original islands.
+var open_sea:=false
+func _init(value:int,keep_sea_open:=false)->void:
+ super(value);random_state=(value ^ 0x9e3779b9) & 0xffffffff;open_sea=keep_sea_open
 func random_value()->float:
  random_state=(random_state*1664525+1013904223)&0xffffffff
  return float(random_state)/4294967296.0
@@ -32,13 +35,13 @@ func layout()->Dictionary:
   polygons.append([[a.x+nx*width,a.y+ny*width],[mx+nx*width,my+ny*width],[b.x+nx*width,b.y+ny*width],[b.x-nx*width,b.y-ny*width],[mx-nx*width,my-ny*width],[a.x-nx*width,a.y-ny*width]]);bridges+=1
  var islands:=[]
  for attempt in 300:
-  if islands.size()>=16:break
+  if islands.size()>=(6 if open_sea else 16):break
   var x:=0.06+random_value()*0.88;var y:=0.07+random_value()*0.86;var reject:=false
   for poly in polygons:
    if signed_distance(x,y,poly)>-0.027:reject=true;break
   if not reject:
    for p in islands:
-    if sqrt(pow(float(p.x)-x,2)+pow(float(p.y)-y,2))<0.05:reject=true;break
+    if sqrt(pow(float(p.x)-x,2)+pow(float(p.y)-y,2))<(0.14 if open_sea else 0.05):reject=true;break
   if reject:continue
   var radius:=0.009+random_value()*0.014;var poly:=[]
   for k in 9:

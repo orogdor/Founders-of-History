@@ -3943,14 +3943,14 @@ func begin_world_generation(world_seed: int,saved_world: Dictionary={}) -> void:
 	var result:=generation_thread.start(Callable(self,"generate_worker").bind(world_seed,saved_world,pending_world_type,pending_size,pending_teams,pending_uduoru))
 	if result!=OK:generation_failed("The world could not start loading. Try again.")
 
-func world_source(value: int,world_type: String) -> Dictionary:
+func world_source(value: int,world_type: String,open_sea:=true) -> Dictionary:
 	# Both workers use the same seeded fields. Each caller resizes its own copy.
-	var key: Array=[value,world_type]
+	var key: Array=[value,world_type,open_sea]
 	world_source_lock.lock()
 	if world_source_key!=key:
 		match world_type:
 			"inland":world_source_data=preload("res://scripts/legacy_world.gd").new(value).generate()
-			"continents":world_source_data=preload("res://scripts/continent_world.gd").new(value).generate()
+			"continents":world_source_data=preload("res://scripts/continent_world.gd").new(value,open_sea).generate()
 			_:world_source_data=WorldGenerator.new(value).generate()
 		world_source_key=key
 	var data:=world_source_data.duplicate()
@@ -3974,11 +3974,11 @@ func generate_worker(value: int,restored: Dictionary={},world_type:="tectonic", 
 		size_index=clampi(int(restored.get("mapSizeIndex",2)),0,2)
 		team_count=restored.ages.size()
 	var dimensions: Vector2i=Setup.SIZES[size_index]
-	var data:=world_source(value,world_type)
-	Setup.resize_world(data,dimensions)
 	# Old saves reconstruct geography from their seed. The fixed Uduoru
 	# scenario also relies on the original positions of its landmarks.
 	var version := Variety.VERSION if restored.is_empty() and not scenario else int(restored.get("landscapeVersion",0))
+	var data:=world_source(value,world_type,version>=3)
+	Setup.resize_world(data,dimensions)
 	if version > 0:
 		Variety.apply(data,dimensions,version)
 	data.mapSizeIndex=size_index
