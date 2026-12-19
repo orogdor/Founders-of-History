@@ -52,6 +52,7 @@ jobs:
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/game_population.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/hero_life.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/ai_era_supply.gd
+          Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/planet_relief.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/fine_goods.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/hero_arms.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/head_fit.gd

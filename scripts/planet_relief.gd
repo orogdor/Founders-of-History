@@ -26,7 +26,7 @@ func field(salt: int, frequency: float, octaves: int) -> FastNoiseLite:
 	noise.fractal_gain = .52
 	return noise
 
-func generate(data: Dictionary, dimensions: Vector2i) -> void:
+func generate(data: Dictionary, dimensions: Vector2i, open_sea := false) -> void:
 	size = dimensions
 	seed_value = data.seed
 	scale = BASE_DEPTH/size.y
@@ -44,7 +44,7 @@ func generate(data: Dictionary, dimensions: Vector2i) -> void:
 		if old[i] >= SEA: land += 1
 	relief.resize(old.size())
 	sculpt(old,kind)
-	archipelagos()
+	archipelagos(open_sea)
 	# The older continents preset was mostly impassable highlands, while
 	# inland had very few mountains. Spread the uplift over all presets.
 	var fraction := .27 if kind=="continents" else .128 if kind=="inland" else .17
@@ -153,10 +153,20 @@ func feature_distance(region := Region.OCEAN) -> PackedFloat32Array:
 		dist[i] = d
 	return dist
 
-func archipelagos() -> void:
+# Open sea is part of the map, not empty space to fill. In landscape
+# version 3 only the widest basins get an island chain, a few at most, and
+# each keeps a wide ring of open water. Version 2 saves rebuild their old
+# archipelagos so towns on those islands stay on land.
+const OPEN_SEA := 34.
+const MAX_CHAINS := 3
+const LEGACY_GAP := 15.5
+
+func archipelagos(open_sea := false) -> void:
 	var dist := feature_distance()
 	var gaps := PackedVector2Array()
-	var min_gap := 15.5/scale
+	var min_gap := (OPEN_SEA if open_sea else LEGACY_GAP)/scale
+	var max_chains := MAX_CHAINS if open_sea else 1<<30
+	var chains := 0
 	var edge := ceili(5./scale)
 	var pole := ceili(9./scale)
 	for y in range(pole,size.y-pole,2):
@@ -164,7 +174,8 @@ func archipelagos() -> void:
 			if dist[y*size.x+x]>min_gap: gaps.append(Vector2(x,y))
 	# Only rank the still-empty basins. Each chain removes its neighbourhood
 	# from consideration, so there is no fixed lattice of island positions.
-	while not gaps.is_empty():
+	while not gaps.is_empty() and chains<max_chains:
+		chains += 1
 		var best := 0.
 		var p := Vector2.ZERO
 		for point in gaps:

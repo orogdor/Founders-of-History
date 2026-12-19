@@ -3,7 +3,8 @@ extends RefCounted
 ## Preview and generation may share a cached source, never the edited fields.
 const Geography = preload("res://scripts/world_geography.gd")
 const DIRECTIONS = [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]
-const VERSION := 2
+# 3: open sea, only a few island chains in the widest basins.
+const VERSION := 3
 const Planet = preload("res://scripts/planet_relief.gd")
 const SCALE := 1.5
 const DESERT_WET := (1.08 - .70) / .92
@@ -49,7 +50,7 @@ static func apply(data: Dictionary, size: Vector2i, version := VERSION) -> void:
 	data.lat = lat
 	data.heat = heat
 	if version>=2:
-		Planet.new().generate(data,size)
+		Planet.new().generate(data,size,version>=3)
 		add_lakes(data.heights,size,data.seed,true)
 		return
 	# Existing version 1 saves must reconstruct their original climates.

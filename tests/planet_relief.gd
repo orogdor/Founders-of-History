@@ -54,7 +54,7 @@ func verify(source: Dictionary, size: Vector2i) -> void:
 	var other := d.duplicate()
 	Variety.apply(d,size)
 	Variety.apply(other,size)
-	check(d.landscapeVersion==2,label+"missing landscape version")
+	check(d.landscapeVersion==Variety.VERSION,label+"missing landscape version")
 	check(hash(other)==hash(d),label+"seed changed")
 	Variety.apply(other,size)
 	check(hash(other)==hash(d),label+"applied twice")
@@ -76,7 +76,13 @@ func verify(source: Dictionary, size: Vector2i) -> void:
 		elif d.heat[i]>.72 and d.moisture[i]<Variety.DESERT_WET: desert += 1
 		elif d.moisture[i]>.66: trees += 1
 	var far := farthest_water(d.heights,size)
-	check(far<=ceili(size.y*.14),label+"empty ocean")
+	check(far<=ceili(size.y*.34),label+"endless ocean")
+	check(source.get("world_type","")!="tectonic" or far>=ceili(size.y*.12),label+"open sea filled with islets")
+	# A version 2 save keeps its old archipelagos exactly.
+	var legacy := source.duplicate()
+	Setup.resize_world(legacy,size)
+	Variety.apply(legacy,size,2)
+	check(legacy.landscapeVersion==2 and farthest_water(legacy.heights,size)<=ceili(size.y*.14),label+"version 2 archipelagos changed")
 	check(land>size.x*size.y*.21 and land<size.x*size.y*.73,label+"land/ocean balance")
 	check(peaks>land*.06 and peaks<land*.36,label+"mountain coverage")
 	check(desert>0 and trees>0 and ice>0,label+"missing climate zones")
