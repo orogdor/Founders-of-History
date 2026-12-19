@@ -910,6 +910,7 @@ func update_world_roads() -> void:
 	road_visual_stamp=stamp
 	for child in road_root.get_children():child.queue_free()
 	var surfaces: Dictionary={}
+	var long_walls:=preload("res://scripts/harbor_walls.gd").new()
 	for edge in Roads.visual_network(game,game.explored[0],reveal_all):
 		var a: Vector2i=edge.a;var b: Vector2i=edge.b;var level:=int(edge.level)
 		var owner: Variant=territory_allocation.get("territory",{}).get(str(a.x)+":"+str(a.y))
@@ -928,6 +929,7 @@ func update_world_roads() -> void:
 			var p:=Vector3((start.x-Grid.WORLD_CENTER_X)*0.04,0,(start.y-Grid.WORLD_CENTER_Z)*0.04)
 			var q:=Vector3((end.x-Grid.WORLD_CENTER_X)*0.04,0,(end.y-Grid.WORLD_CENTER_Z)*0.04)
 			var direction: Vector3=(q-p).normalized();var normal:=Vector3(-direction.z,0,direction.x)
+			if edge.get("longWalls",false):long_walls.map_span(p,q,half_width,world_marker_height)
 			var px:=Grid.ORIGIN_X+(p.x+Grid.COLS)*25.0;var pz:=Grid.ORIGIN_Z+(p.z+Grid.ROWS)*25.0
 			var qx:=Grid.ORIGIN_X+(q.x+Grid.COLS)*25.0;var qz:=Grid.ORIGIN_Z+(q.z+Grid.ROWS)*25.0
 			var edge_p:=0.95+0.055*sin(px*0.19+sin(pz*0.15)*1.3)+0.025*sin(pz*0.39+px*0.22)
@@ -938,6 +940,7 @@ func update_world_roads() -> void:
 				var v: Vector3=vertex
 				v.y=WorldTerrain.mesh_elevation(world_mesh_samples,Grid.ORIGIN_X+(v.x+Grid.COLS)*25.0,Grid.ORIGIN_Z+(v.z+Grid.ROWS)*25.0)+road_lift
 				surface.add_vertex(v)
+	long_walls.install(road_root)
 	var colors: Array=["","716147","7e6b50","817767","8b8170","9a9182","858682","545a5a","947751","a38e6f","8b8580"]
 	for appearance in surfaces:
 		var node:=MeshInstance3D.new();node.mesh=surfaces[appearance].commit()
@@ -3762,6 +3765,7 @@ func process_game(delta: float) -> void:
 		game.lastAIResearchPlan=game.time
 		for team in range(1,game.ages.size()):manage_ai_settlers(team)
 	if not game.cities.is_empty():
+		HarborRoad.tick(self)
 		var scheduled:=scheduled_cities(delta)
 		var plan:=Lumber.Batch.new()
 		var max_step:=maxf(delta,background_economy_interval*2)
@@ -7027,6 +7031,11 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 	var shore_river: RefCounted
 	var title_by_point:Dictionary={}
 	var existing_streets:=TownStreets.worn_index(nav,float(game.time),13. if infill else 4.) if (infill or type in TownStreets.TRAIL_PROTECTED) and fixed_plot==null else {}
+	if coast_type:
+		sea_bounds = ShorePlacement.sea_search_bounds(detail_visual_for(int(city.c),int(city.r)))
+		shore_river = river_navigation_for(int(city.c),int(city.r),heights)
+		if not sea_bounds.has_area() and (type == "harbor" or shore_river.buckets.is_empty()):
+			return false
 	if fixed_plot is Vector2:positions=[fixed_plot]
 	elif early_frontage or (age>0 and (type=="house" or type in shops or type=="well" or civic_frontage)):
 		var surveyed_titles:=urban_titles(parent,city,runtime,layout)
@@ -7066,11 +7075,10 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 			for point:Vector2 in small_fallback:
 				if not title_by_point.has(point):positions.append(point)
 	elif coast_type:
-		sea_bounds = ShorePlacement.sea_search_bounds(detail_visual_for(int(city.c),int(city.r)))
-		shore_river = river_navigation_for(int(city.c),int(city.r),heights)
-		if not sea_bounds.has_area() and (type == "harbor" or shore_river.buckets.is_empty()):
-			return false
-		if not anchor.is_empty():positions=HarborGrowth.candidates(anchor,age)
+		if not anchor.is_empty():
+			positions=HarborGrowth.candidates(anchor,age)
+			if not anchor.get("riverBankV276",false) and sea_bounds.has_area():
+				HarborGrowth.add_contour(positions,anchor,ShorePlacement.waterfront_sites(detail_visual_for(int(city.c),int(city.r)),false))
 		elif type in ["dock","harbor"] and sea_bounds.has_area():
 			positions=ShorePlacement.waterfront_sites(detail_visual_for(int(city.c),int(city.r)),type=="harbor")
 		# A shallow tidal flat can have no exact crossing inside the buildable
@@ -7451,6 +7459,7 @@ func ai_field_site(city: Dictionary,runtime: Dictionary,farm: Variant=null,paren
 		if hi-lo<=1.8:return p
 	return null
 
+const HarborRoad=preload("res://scripts/harbor_road.gd")
 const HarborGrowth=preload("res://scripts/harbor_growth.gd")
 
 func expand_harbor(parent:Dictionary,ctx:Dictionary,dock:Dictionary)->bool:
@@ -7460,22 +7469,72 @@ func expand_harbor(parent:Dictionary,ctx:Dictionary,dock:Dictionary)->bool:
 	if group.is_empty() or not group.has(dock) or group.size()>=(4 if age==1 else 14):return false
 	return place_ai_building(ctx,ensure_city_runtime(ctx),"dock",parent,false,0,-1,false,null,{},false,dock)
 
+# Only the AI may extend to a second shore. A player order applies to the
+# selected district alone. Survey one connected, owned beach per turn.
+func extend_harbor(parent:Dictionary,source:Dictionary)->bool:
+	var team:=int(parent.team)
+	if team<=0 or team!=source.team or parent.get("besieged",false):return false
+	if "shipbuilding" not in game.research[team].known:return false
+	var now:=float(game.time)
+	if now<float(parent.get("nextCoastExtension",0)):return false
+	parent.nextCoastExtension=now+180.
+	var all:=DistrictContexts.all_buildings(parent)
+	if not Economy.requirement({"buildings":all},team,"dock").is_empty():return false
+	var pending:=0
+	for b:Dictionary in all:
+		if b.get("hp",0)<=0 or b.get("ready",false) or b.get("virtual",false):continue
+		if b.type=="dock":return false
+		pending+=1
+	if pending>=2:return false
+	var origin:=Vector2i(source.c,source.r)
+	if sea_basins.size()!=grid.size():sea_basins=Naval.basin_sizes(grid)
+	var options:=[]
+	for dir:Vector2i in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN,Vector2i(-1,-1),Vector2i(1,-1),Vector2i(-1,1),Vector2i(1,1)]:
+		var at:=origin+dir
+		var place:={"c":at.x,"r":at.y}
+		if not HarborRoad.controlled(self,parent,place) or not is_coast(at.x,at.y):continue
+		if Naval.basin_at(sea_basins,at)<32:continue
+		if float(failed_shore_surveys.get(Vector3i(at.x,at.y,0),0.))>now:continue
+		var ctx:Variant=DistrictContexts.existing(parent,at)
+		if ctx is Dictionary and not HarborGrowth.docks(ctx).is_empty():continue
+		var data:=city_cell_data(place)
+		if data.get("mountain",false) or not data.land:continue
+		if not CityRules.urban_rule(game,ctx if ctx is Dictionary else parent,data,"dock",true,city_has_river(place),all).is_empty():continue
+		var path:Variant=district_land_path(parent,place,team,parent)
+		if path==null:continue
+		# Prefer a supplied fishing village and a short route to town.
+		options.append({"tile":at,"weight":path.size()+dir.length_squared()*2-(3 if ctx is Dictionary else 0)})
+	if options.is_empty():return false
+	options.sort_custom(func(a,b):return a.weight<b.weight)
+	var shore:Vector2i=options[0].tile
+	if not place_waterfront(parent,shore,"dock"):return false
+	var district:Dictionary=DistrictContexts.existing(parent,shore)
+	var landings:=HarborGrowth.docks(district)
+	if not landings.is_empty():landings.back().overflowQuay=true
+	return true
+
+# Both rural planning and additional port districts use this transaction.
+# A failed survey only discards a temporary, untouched world created here.
+func place_waterfront(parent:Dictionary,at:Vector2i,type:String)->bool:
+	var key:=DistrictContexts.key(at)
+	var fresh:bool=DistrictContexts.existing(parent,at)==null
+	var had_world:bool=game.get("tileWorlds",{}).has(key)
+	var ctx:Variant=district_context_at(parent,at,true)
+	if ctx==null:return false
+	if place_ai_building(ctx,ensure_city_runtime(ctx),type,parent):
+		parent.erase(type+"SurveyAfter")
+		return true
+	failed_shore_surveys[Vector3i(at.x,at.y,1 if type=="harbor" else 0)]=float(game.time)+900.
+	if fresh and ctx.economy.buildings.size()==1 and ctx.economy.buildings[0].get("virtual",false):
+		parent.districts.erase(key)
+		city_runtimes.erase(str(int(parent.id))+":"+key)
+		if not had_world:game.tileWorlds.erase(key)
+	return false
+
 func breakwater_side(ctx:Dictionary,dock:Dictionary)->int:
 	if not dock.has("shoreAngle") or dock.get("riverBankV276",false):return 0
-	var visual:=detail_visual_for(int(ctx.c),int(ctx.r))
-	var origin:=Vector2(dock.x,dock.z)
-	for sign_x in [-1,1]:
-		var clear:=true
-		for other:Dictionary in ctx.economy.buildings:
-			if is_same(dock,other) or other.get("virtual",false):continue
-			var delta:=(Vector2(other.x,other.z)-origin).rotated(dock.shoreAngle)
-			if delta.x*sign_x>0 and absf(delta.x)<34. and delta.y<10.:clear=false
-		if not clear:continue
-		for z in range(0,23,2):
-			for x in [14.,17.]:
-				var p:=origin+Vector2(x*sign_x,-z).rotated(-dock.shoreAngle)
-				if absf(p.x)>111. or absf(p.y)>96. or DetailTerrainScript.visual_sample(visual,p.x,p.y).z>.12:clear=false
-		if clear:return sign_x
+	for sign_x:int in [-1,1]:
+		if HarborGrowth.Channel.mole_fits(self,ctx,dock,sign_x):return sign_x
 	return 0
 
 func shore_placement(city: Dictionary,type: String,p: Vector2,heights: Array,angle:=0.0,sea_possible:=true) -> Dictionary:
@@ -8769,25 +8828,16 @@ func plan_ai_rural(parent: Dictionary) -> void:
 			if AIRural.defer_distant(parent,tile,type,int(game.ages[team])):continue
 			if district_land_path(parent,tile,team,parent)==null:continue
 			tested+=1
-			var survey_only:bool=waterfront and ctx==null
-			var key:=DistrictContexts.key(at)
-			var had_world:bool=game.get("tileWorlds",{}).has(key)
-			if ctx==null:ctx=district_context_at(parent,at,true)
-			if ctx==null:continue
-			var offer_only:bool=type not in ["dock","harbor"] and LandMarket.should_offer(type,all.size(),all.any(func(b):return b.type==type and float(b.get("hp",0))>0))
-			if place_ai_building(ctx,ensure_city_runtime(ctx),type,parent,false,0,-1,false,null,{},offer_only):
-				if waterfront:
-					parent.erase(type+"SurveyAfter")
-				pending+=1;all=DistrictContexts.all_buildings(parent);break
 			if waterfront:
-				# Throttle repeated mesh generation on steep or fully occupied shores.
-				failed_shore_surveys[Vector3i(at.x,at.y,1 if type=="harbor" else 0)]=float(game.time)+900.
-			# Failed beach surveys must not create persistent, empty districts.
-			# Only discard a context created right here, never a visited world.
-			if survey_only and ctx.economy.buildings.size()==1 and ctx.economy.buildings[0].get("virtual",false):
-				parent.districts.erase(key)
-				city_runtimes.erase(str(int(parent.id))+":"+key)
-				if not had_world:game.tileWorlds.erase(key)
+				if not place_waterfront(parent,at,type):continue
+			else:
+				if ctx==null:ctx=district_context_at(parent,at,true)
+				if ctx==null:continue
+				var offer_only:bool=LandMarket.should_offer(type,all.size(),all.any(func(b):return b.type==type and float(b.get("hp",0))>0))
+				if not place_ai_building(ctx,ensure_city_runtime(ctx),type,parent,false,0,-1,false,null,{},offer_only):continue
+			pending+=1
+			all=DistrictContexts.all_buildings(parent)
+			break
 		if pending>=2:break
 
 # A town can exploit a coast inside its county even when its center is inland.

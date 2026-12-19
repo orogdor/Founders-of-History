@@ -16,6 +16,11 @@ var host: Node
 var center:=Vector2i.ZERO
 var stamp: String=""
 var traffic_routes: Dictionary={}
+const LongWalls=preload("res://scripts/harbor_walls.gd")
+var port_defense:=LongWalls.new()
+
+func blocks_port_wall(p:Vector2)->bool:
+	return port_defense.obstructs(p-Vector2(position.x,position.z))
 var city_paving: Dictionary={}
 
 var rendered_center:=Vector2i.ZERO
@@ -59,6 +64,7 @@ func rebuild() -> void:
 	rendered_center=center
 	position=Vector3.ZERO
 	traffic_routes.clear()
+	port_defense=LongWalls.new()
 	var surfaces: Dictionary = {}
 	var road_segments: Dictionary = {}
 	var draw_segments := []
@@ -121,6 +127,8 @@ func rebuild() -> void:
 						"across": normal, "rise": edge_rise, "shoulder": 1.0,
 						"group": group, "distance": distance_before + a.distance_to(a_local),
 					}
+					if edge.get("longWalls",false):
+						port_defense.span(a_local,b_local,tile_offset,segment.distance,normal.length(),host.detail_rendered_height,obstacles)
 					draw_segments.append(segment)
 					tile_segments.append(segment)
 				if at == edge.a:
@@ -130,6 +138,7 @@ func rebuild() -> void:
 					add_branch(junctions, tile_offset, key, tile_segments, false)
 		if not traffic.is_empty():
 			traffic_routes[route_key]=traffic
+	port_defense.install(self)
 	for anchor: Vector2 in junctions:
 		var junction: Dictionary = junctions[anchor]
 		var mouths := Junction.join(anchor, junction.branches)
@@ -342,8 +351,9 @@ static func trunk_obstacles(resources:Array,points:Array,tile_center:Vector2)->A
 
 func tile_obstacles(at: Vector2i) -> Array:
 	var result: Array=[]
-	for city in host.game.get("cities",[]):
-		if int(city.c)!=at.x or int(city.r)!=at.y:continue
+	for owner in host.game.get("cities",[]):
+		var city:Variant=preload("res://scripts/district_context.gd").existing(owner,at)
+		if city==null:continue
 		for building in city.economy.buildings:
 			if building.get("virtual",false) or float(building.get("hp",0))<=0:continue
 			if building.type in ["woodgate","gatehouse"]:

@@ -3,6 +3,7 @@ extends RefCounted
 # Upgrade an existing landing. The historical "harbor" save identifier
 # now denotes the shipyard. Old combined harbors still admit merchant boats.
 const Economy=preload("res://scripts/economy_rules.gd")
+const Channel=preload("res://scripts/harbor_channel.gd")
 const OFFICE_COST:={"wood":18.,"plank":8.,"stone":6.}
 const BARE_RATE:=.18
 const PORTER_RATE:=.26
@@ -34,7 +35,7 @@ static func active(b:Dictionary)->bool:
 
 # Depth is an effective local navigation allowance in metres, not terrain height.
 static func depth(dock:Dictionary)->float:
-	return maxf(0.,float(dock.get("channelDepth",2.4 if dock.get("riverBankV276",false) else 3.2))-float(dock.get("silt",0)))
+	return Channel.water_depth(dock)
 
 static func draft(age:int)->float:
 	return [.35,.7,1.1,1.35,1.7,1.95,2.2][clampi(age,0,6)]
@@ -83,8 +84,37 @@ static func at(city:Dictionary,stop:Dictionary,cargo:Dictionary={})->Dictionary:
 			if b.type in ["dock","harbor"] and active(b) and berth_id(b)==cargo.assignedBerth:return b
 	return landing(ctx)
 
-# Separate queues on the same tile. Keep a ship at its original pier even
-# after a faster one opens. If demolished, resume without duplicating loads.
+static func mooring_seconds(dock:Dictionary)->float:
+	if not dock.has("approach"):return 0.
+	return .6 if dock.get("basin",false) else 1.2 if dock.get("marked",false) else 2.4
+
+static func port_key(stop:Dictionary)->String:
+	return "%d:%d:%d"%[stop.cityId,stop.c,stop.r]
+
+# A ship already unloading never moves. An offshore queue may be redirected
+# only to a completely free pier. Oldest arrival first, then stable ship ID.
+static func free_berth(state:Dictionary,choices:Array,cargo:Dictionary,original:Dictionary)->Dictionary:
+	if choices.size()<2 or not original.has("unloadId"):return original
+	var taken:={}
+	for other:Dictionary in state.get("shipments",[]):
+		if other.id==cargo.id or other.get("blocked",false) or other.get("portKey","")!=cargo.get("portKey",""):continue
+		if other.get("portStage","") not in ["working","queue"]:continue
+		if other.portStage=="queue":
+			if other.portArrival<cargo.portArrival or (other.portArrival==cargo.portArrival and other.id<cargo.id):return original
+		taken[other.get("assignedBerth","")]=true
+	var best:=INF
+	var selected:=original
+	for b:Dictionary in choices:
+		var key:=berth_id(b)
+		if taken.has(key) or b.has("unloadId"):continue
+		var seconds:=remaining_units(cargo)/cargo_rate(b,cargo)+mooring_seconds(b)
+		if seconds<best:
+			best=seconds
+			selected=b
+	cargo.assignedBerth=berth_id(selected)
+	return selected
+
+# If demolished, resume without duplicating loads.
 static func assign_berth(state:Dictionary,city:Dictionary,stop:Dictionary,cargo:Dictionary)->Dictionary:
 	var ctx:=context_at(city,stop)
 	if ctx.is_empty():return {}
@@ -94,25 +124,34 @@ static func assign_berth(state:Dictionary,city:Dictionary,stop:Dictionary,cargo:
 	var preferred:=landing(ctx,false,required)
 	var owner:=int(cargo.id)
 	var choices:=[]
+	var queued:Dictionary={}
 	for b:Dictionary in ctx.economy.buildings:
-		if not active(b):continue
+		if not active(b):
+			if b.get("unloadId",-1)==owner:vacate(b)
+			continue
 		if b.type!="dock" and not (b.type=="harbor" and not b.get("shipyardOnly",false)):continue
 		# Finish a call already alongside, even if a storm silts up the entrance.
 		if depth(b)<required and b.get("unloadId",-1)!=owner:continue
 		if (not cargo.has("assignedBerth") and b.get("unloadId",-1)==owner) or cargo.get("assignedBerth","")==berth_id(b):
 			cargo.assignedBerth=berth_id(b)
-			return b
+			if cargo.get("portStage","")!="queue" or not cargo.has("portArrival"):return b
+			queued=b
 		if b.type=="dock":choices.append(b)
+	if not queued.is_empty():return free_berth(state,choices,cargo,queued)
 	if cargo.has("assignedBerth"):
 		cargo.erase("assignedBerth")
 		cargo.erase("portArrival")
 		cargo.erase("unloadAt")
-	if preferred.is_empty():return {}
+		cargo.erase("mooredAt")
+	if preferred.is_empty():
+		cargo.shallowWait=Channel.waiting_for_tide(ctx,required)
+		return {}
+	cargo.erase("shallowWait")
 	if choices.size()<2:
 		cargo.assignedBerth=berth_id(preferred)
 		return preferred
 	var queue:={}
-	var port:="%d:%d:%d"%[stop.cityId,stop.c,stop.r]
+	var port:=port_key(stop)
 	for other:Dictionary in state.get("shipments",[]):
 		if other.id==owner or other.get("portKey","")!=port or other.get("blocked",false):continue
 		if other.get("portStage","") not in ["working","queue"]:continue
@@ -120,7 +159,7 @@ static func assign_berth(state:Dictionary,city:Dictionary,stop:Dictionary,cargo:
 		queue[key]=float(queue.get(key,0))+remaining_units(other)
 	var best:=INF
 	for berth:Dictionary in choices:
-		var wait:=(float(queue.get(berth_id(berth),0.))+remaining_units(cargo))/cargo_rate(berth,cargo)
+		var wait:=(float(queue.get(berth_id(berth),0.))+remaining_units(cargo))/cargo_rate(berth,cargo)+mooring_seconds(berth)
 		if wait<best:
 			preferred=berth
 			best=wait
@@ -175,14 +214,30 @@ static func record_landing(dock:Dictionary,cargo:Dictionary,amount:float)->void:
 	if int(cargo.get("countedBerthLeg",-1))!=leg:
 		dock.portCalls=int(dock.get("portCalls",0))+1
 		cargo.countedBerthLeg=leg
+		# A visible road dispatch follows the first real hand-off. The cart
+		# is a view of this event, never a second shipment or stock change.
+		if cargo.has("unloadAt"):
+			dock.lastLandedAt=float(cargo.unloadAt)
+			dock.lastLandedKind=str(dock.get("unloadKind",""))
 	dock.landedUnits=float(dock.get("landedUnits",0))+amount
+
+static func vacate(dock:Dictionary)->void:
+	for field in ["unloadUntil","unloadKind","unloadId","unloadStart"]:dock.erase(field)
+
+# A destroyed or rerouted ship can vanish between handling ticks. Only the
+# matching working visit keeps a reservation beyond the visual timer.
+static func expire(state:Dictionary,dock:Dictionary)->void:
+	if not dock.has("unloadId") or float(dock.get("unloadUntil",0.))>float(state.time):return
+	for other:Dictionary in state.get("shipments",[]):
+		if other.id!=dock.unloadId or other.get("blocked",false):continue
+		if other.get("portStage","")=="working" and other.get("assignedBerth",berth_id(dock))==berth_id(dock):return
+	vacate(dock)
 
 static func release(cargo:Dictionary,dock:Dictionary)->void:
 	if dock.get("unloadId",-1)==cargo.id:
-		dock.erase("unloadUntil")
-		dock.erase("unloadKind")
-		dock.erase("unloadId")
-	for field in ["assignedBerth","unloadAt","transferred","portKey","portArrival","portStage","berthRank","berthWait","unloadBatch","unloadRate"]:
+		cargo.lastPier=berth_id(dock)
+		vacate(dock)
+	for field in ["assignedBerth","unloadAt","transferred","portKey","portArrival","portStage","berthRank","berthWait","unloadBatch","unloadRate","mooredAt","holdingFor","shallowWait"]:
 		cargo.erase(field)
 
 static func defer_unloading(cargo:Dictionary,dock:Dictionary,reason:String)->void:
@@ -196,8 +251,14 @@ static func defer_unloading(cargo:Dictionary,dock:Dictionary,reason:String)->voi
 
 static func allowance(state:Dictionary,cargo:Dictionary,stop:Dictionary,dock:Dictionary)->float:
 	if dock.is_empty():
+		var tide:bool=cargo.get("shallowWait",false)
 		defer_unloading(cargo,dock,"missing")
+		cargo.holdingFor=port_key(stop)
+		if tide:
+			cargo.shallowWait=true
+			cargo.status=TranslationServer.translate("Waiting for high water")
 		return 0.
+	cargo.erase("holdingFor")
 	var now:=float(state.time)
 	var previous:=float(cargo.get("unloadAt",now))
 	cargo.unloadAt=now
@@ -207,7 +268,7 @@ static func allowance(state:Dictionary,cargo:Dictionary,stop:Dictionary,dock:Dic
 		if cargo.get("portStage","")=="missing" and dock.get("unloadId",-1)==cargo.id:
 			dock.erase("unloadId")
 		cargo.portArrival=now
-		cargo.portKey="%d:%d:%d"%[stop.cityId,stop.c,stop.r]
+		cargo.portKey=port_key(stop)
 	if dock.get("unloadId",-1)!=cargo.id:
 		var ahead:=0
 		var units:=0.
@@ -234,7 +295,14 @@ static func allowance(state:Dictionary,cargo:Dictionary,stop:Dictionary,dock:Dic
 			return 0.
 		cargo.erase("berthWait")
 		dock.unloadId=cargo.id
-		dock.unloadStart=now
+		var delay:=mooring_seconds(dock)
+		dock.unloadStart=now+delay
+		if delay>0.:cargo.mooredAt=now+delay
+		if cargo.get("portStage","")=="queue":
+			var waited:=maxf(0.,now-float(cargo.portArrival))
+			dock.waitTotal=float(dock.get("waitTotal",0))+waited
+			dock.waitCalls=int(dock.get("waitCalls",0))+1
+			dock.maxWait=maxf(float(dock.get("maxWait",0)),waited)
 		# Only save a resource key for the visible load, never a scene or cargo reference.
 		var largest:=0.
 		dock.unloadKind=""
@@ -246,9 +314,9 @@ static func allowance(state:Dictionary,cargo:Dictionary,stop:Dictionary,dock:Dic
 	dock.unloadUntil=now+12.
 	cargo.berthRank=0
 	cargo.portStage="working"
-	cargo.status=TranslationServer.translate("Unloading")
+	cargo.status=TranslationServer.translate("Mooring") if now<float(cargo.get("mooredAt",now)) else TranslationServer.translate("Unloading")
 	cargo.unloadRate=cargo_rate(dock,cargo)
-	return maxf(0.,now-previous)*cargo.unloadRate
+	return maxf(0.,now-maxf(previous,float(cargo.get("mooredAt",previous))))*cargo.unloadRate
 
 
 static func repair(state:Dictionary,ship:Dictionary,dt:float)->void:

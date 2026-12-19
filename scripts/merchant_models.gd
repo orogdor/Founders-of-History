@@ -161,15 +161,50 @@ static func berth(state:Dictionary, cargo:Dictionary, center:Vector2i, era:int, 
 	for city:Dictionary in state.get("cities",[]):
 		if city.id!=destination.cityId:
 			continue
-		var dock := Ports.at(city,destination,cargo)
+		var leaving:=leg<int(cargo.get("leg",leg))
+		var active_berth:Dictionary={"assignedBerth":cargo.lastPier} if leaving and cargo.has("lastPier") else cargo
+		var dock := Ports.at(city,destination,active_berth)
 		if dock.is_empty() or not dock.has("shoreAngle"):
 			return {}
 		var yaw := float(dock.shoreAngle)
 		var inland := Vector2(sin(yaw),cos(yaw))
 		var tile := Vector2(int(destination.c)-center.x,int(destination.r)-center.y)
 		var pos := tile*Vector2(225,195) + Vector2(dock.get("x",0.),dock.get("z",0.))
-		pos -= inland*(5.6+float(SHIP_LENGTH[era])*.174)
-		if dock.get("unloadId",cargo.id)!=cargo.id or cargo.get("portStage","")=="storage":
+		var offshore:=5.6+float(SHIP_LENGTH[era])*.174
+		var waiting:bool=not leaving and (cargo.get("portStage","") in ["storage","queue","missing"] or dock.get("unloadId",cargo.id)!=cargo.id)
+		if dock.has("approach"):
+			var drift:float=dock.approach.drift
+			if waiting:
+				# Reserve a different anchorage for each waiting hull. The order
+				# is stable across save/load and independent of the scene tree.
+				var slot:=0
+				for other:Dictionary in state.get("shipments",[]):
+					if other.id>=cargo.id or other.get("portStage","") not in ["storage","queue","missing"]:continue
+					var idx:=int(other.get("leg",-1))
+					if idx<0 or idx>=other.get("legs",[]).size():continue
+					var dest:Dictionary=other.legs[idx].get("stop",{})
+					if dest.get("cityId",-1)==city.id and dest.get("c",-1)==destination.c and dest.get("r",-1)==destination.r:slot+=1
+				var side:=Vector2(inland.y,-inland.x)
+				var edge:float=dock.get("moleSide",-1)
+				var anchor:=Ports.Channel.lane_point(pos,yaw,drift,Ports.Channel.MOUTH+11.+slot*12.)
+				# Keep the approach clear for the next arrival.
+				anchor+=side*edge*(9.+float(SHIP_LENGTH[era])*.5)
+				return {"point":anchor,"heading":yaw+PI*.5}
+			var length:float=SHIP_LENGTH[era]
+			# Deep modern hulls lie bow-to, as do ships in an older harbor
+			# which has outgrown the spacing of its original wooden piers.
+			var bow_to:=length>=24. or absf(drift)>6.
+			if not bow_to:
+				for neighbor:Dictionary in Ports.context_at(city,destination).economy.buildings:
+					if neighbor.type!="dock" or is_same(neighbor,dock) or not Ports.active(neighbor):continue
+					var near:=Vector2(neighbor.x-dock.x,neighbor.z-dock.z)
+					if near.length()<length+1.:bow_to=true;break
+			if bow_to:offshore=6.4+length*.5
+			var moored:=Ports.Channel.lane_point(pos,yaw,drift,offshore)
+			return {"point":moored,"heading":yaw if bow_to else yaw+PI*.5,"origin":pos,"yaw":yaw,
+				"drift":drift,"offshore":offshore,"bowTo":bow_to,"length":length}
+		pos -= inland*offshore
+		if waiting:
 			var rank:=maxi(1,int(cargo.get("berthRank",1)))
 			var spacing:=float(SHIP_LENGTH[era])+2.
 			var side:=Vector2(inland.y,-inland.x)
@@ -187,6 +222,9 @@ static func progress(cargo:Dictionary) -> float:
 # clock. At the outer end of the approach the velocity matches open water.
 static func approach(stop:Dictionary,point:Vector2,phase:float,leaving:bool)->void:
 	var away:=phase if leaving else 1.-phase
+	if stop.has("drift"):
+		Ports.Channel.maneuver(stop,point,away,leaving)
+		return
 	var direction:Vector2=(point-stop.point)*(1. if leaving else -1.)
 	stop.point=stop.point.lerp(point,away*away*(2.-away))
 	if not direction.is_zero_approx():

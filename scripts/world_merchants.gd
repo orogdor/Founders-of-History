@@ -213,6 +213,7 @@ static func merchant_route(state: Dictionary,from: Dictionary,to: Dictionary,tea
 	var stops: Array=[]
 	var rates:={}
 	var capacities:={}
+	var docking:={}
 	for endpoint:Dictionary in [from,to]:
 		if endpoint.get("villageStop",false) or endpoint.get("temporaryStop",false):
 			stops.append({"id":"city:"+str(int(endpoint.id)),"cityId":endpoint.id,"team":endpoint.team,"c":endpoint.c,"r":endpoint.r,"port":false,"restSeconds":CAMP_TIME,"tariff":0.})
@@ -232,6 +233,7 @@ static func merchant_route(state: Dictionary,from: Dictionary,to: Dictionary,tea
 				if exit==null:continue
 				var port_id:="port:%d:%d:%d"%[int(city.id),int(context.c),int(context.r)]
 				rates[port_id]=Ports.rate(dock)
+				docking[port_id]=Ports.mooring_seconds(dock)
 				var capacity:=0.
 				for berth:Dictionary in context.economy.buildings:
 					if berth.type=="dock" and Ports.active(berth) and Ports.depth(berth)>=required:capacity+=Ports.rate(berth)
@@ -255,7 +257,10 @@ static func merchant_route(state: Dictionary,from: Dictionary,to: Dictionary,tea
 		if current.id==target:break
 		for col in stops.size():
 			var next:Dictionary=stops[col]
-			if next.id==current.id:continue
+			# A town and its satellite piers can produce many return links.
+			# Travel, fees and handling are nonnegative, so a link back to a
+			# cheaper stop cannot improve its route. Skip both path searches.
+			if float(best.get(next.id,INF))<=float(best[current.id]):continue
 			var edge_index:=-1 if links.is_empty() else 4*(int(row_by_id[current.id])+col)
 			var path: Variant=null;var mode: String="road"
 			if (distance(current,next) if edge_index<0 else links[edge_index])<=ROAD_RANGE:
@@ -275,7 +280,7 @@ static func merchant_route(state: Dictionary,from: Dictionary,to: Dictionary,tea
 					var rate:float=rates[next.id]
 					# Dockhands keep working while this shipment is en route.
 					var wait:=maxf(0.,float(work.get(next.id,0.))/float(capacities[next.id])-float(elapsed[current.id])-sailing)
-					var service:=wait+load_units/rate
+					var service:=wait+load_units/rate+float(docking[next.id])
 					if path==null or sailing+service<road_time+floori(float(maxi(0,path.size()-1))/ROAD_SHIFT)*CAMP_TIME:
 						path=[current.exit];path.append_array(sea);path.append({"c":next.c,"r":next.r})
 						mode="sea"
@@ -648,7 +653,7 @@ static func advance(state: Dictionary,cargo: Dictionary,dt: float,can_traverse: 
 		var step: Dictionary=cargo.path.pop_front();cargo.c=step.c;cargo.r=step.r
 		if cargo.mode=="road":
 			Roads.record_step(state,from,cargo,"caravan",float(state.time))
-			preload("res://scripts/road_patrols.gd").passage(state,cargo)
+			preload("res://scripts/road_patrols.gd").passage(state,cargo,from)
 		cargo.rangeLeft=int(cargo.rangeLeft)-1
 		cargo.shiftSteps=int(cargo.shiftSteps)+1
 		if not cargo.path.is_empty() and int(cargo.shiftSteps)>=ceili(limit*.5):
@@ -684,6 +689,7 @@ static func receive(state: Dictionary,cargo: Dictionary) -> void:
 		var direct:=final and not (cargo.has("exchangeCity") or cargo.has("privateFamily") or cargo.has("traderId"))
 		if direct and not dock.is_empty() and not can_store_shipment(city,cargo):
 			Ports.defer_unloading(cargo,dock,"storage")
+			cargo.holdingFor=Ports.port_key(leg.stop)
 			return
 		allowance=Ports.allowance(state,cargo,leg.stop,dock)
 		if allowance<=0.:return
@@ -744,7 +750,9 @@ static func receive(state: Dictionary,cargo: Dictionary) -> void:
 					preload("res://scripts/campaign_supply.gd").record(city,state.time,TranslationServer.translate("Emergency food has arrived from another town."))
 		if float(cargo.goods[key])<=0.0000001:cargo.goods.erase(key)
 	if unloading and not cargo.goods.is_empty():
-		if allowance>.00001:Ports.defer_unloading(cargo,dock,"storage")
+		if allowance>.00001:
+			Ports.defer_unloading(cargo,dock,"storage")
+			cargo.holdingFor=Ports.port_key(leg.stop)
 		return
 	if unloading:Ports.release(cargo,dock)
 	if cargo.goods.is_empty():state.shipments.erase(cargo)

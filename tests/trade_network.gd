@@ -109,7 +109,12 @@ func waystations()->void:
 	source.c=0;dest.c=40;near.c=20;near.r=3;far.c=20;far.r=5
 	var inn:=building("inn")
 	far.economy.buildings.append(inn)
-	var legs:Array=W.merchant_route(state,source,dest,0,street)
+	var searches:=[]
+	var track:=func(a:Dictionary,b:Dictionary,team:int)->Array:
+		searches.append([a.id,b.id])
+		return street(a,b,team)
+	var legs:Array=W.merchant_route(state,source,dest,0,track)
+	check(not searches.any(func(edge):return edge[1]=="city:1"),"No path searches back to the origin")
 	check(legs.size()==2 and legs[0].stop.cityId==far.id,"Route prefers a staffed inn to camping")
 	var fast:=W.Exchange.trip_cost(W,state,dest,legs)
 	var section:=W.Movement.duration(Vector2i(0,4),Vector2i(20,5))

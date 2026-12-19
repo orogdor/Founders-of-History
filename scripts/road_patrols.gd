@@ -8,7 +8,7 @@ const Diplomacy=preload("res://scripts/diplomacy_rules.gd")
 static func near(a:Dictionary,b:Dictionary)->bool:
 	return absi(int(a.c)-int(b.c))+absi(int(a.r)-int(b.r))<=1
 
-static func passage(state:Dictionary,cart:Dictionary)->void:
+static func passage(state:Dictionary,cart:Dictionary,origin:Dictionary={})->void:
 	if Diplomacy.peace(state) or cart.has("roadLoss") or cart.get("goods",{}).is_empty():return
 	if cart.has("traderId") or cart.has("exchangeCity"):return
 	var enemy:Dictionary={}
@@ -16,6 +16,10 @@ static func passage(state:Dictionary,cart:Dictionary)->void:
 		if not near(army,cart) or army.get("embarked")!=null or Armies.units(state,army).is_empty():continue
 		if army.team==cart.team:return
 		if Diplomacy.at_war(state,army.team,cart.team):enemy=army
+	var protection:Dictionary={}
+	if not origin.is_empty() and not state.get("portRoads",{}).is_empty():
+		protection=state.portRoads.get(preload("res://scripts/world_roads.gd").road_key(origin,cart),{})
+	var guarded:bool=protection.get("secure",false) and int(protection.get("team",-1))==int(cart.team)
 	var camp:Dictionary={}
 	if enemy.is_empty():
 		for site:Dictionary in state.get("landmarks",[]):
@@ -23,6 +27,12 @@ static func passage(state:Dictionary,cart:Dictionary)->void:
 				camp=site
 				break
 		if camp.is_empty():return
+		if guarded:
+			for port_city:Dictionary in state.get("cities",[]):
+				if port_city.id==protection.city:
+					port_city.portEscorts=int(port_city.get("portEscorts",0))+1
+					break
+			return
 		for hero:Dictionary in state.get("roamingHeroesV1",{}).get("heroes",[]):
 			if hero.get("phase")=="roam" and near(hero,cart):
 				if not cart.has("guardedBy"):
@@ -42,6 +52,7 @@ static func passage(state:Dictionary,cart:Dictionary)->void:
 	if town.is_empty():return
 	for key:String in cart.goods:
 		var stolen:=minf(2.,float(cart.goods[key])*.25)
+		if guarded:stolen*=.5
 		if stolen<=0.:continue
 		var recipient:=camp
 		if not enemy.is_empty():recipient=enemy

@@ -54,6 +54,7 @@ var restock_herd: Button
 var slipway: HFlowContainer
 const PortWorks=preload("res://scripts/port_operations.gd")
 var fit_buttons:Dictionary={}
+var harbor_panel:=preload("res://scripts/harbor_panel.gd").new()
 const Growth=preload("res://scripts/harbor_growth.gd")
 var harbor_buttons:Dictionary={}
 var office:Button
@@ -93,6 +94,8 @@ func _ready() -> void:
 	preview=TextureRect.new();preview.custom_minimum_size.y=112;preview.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;preview.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;preview.mouse_filter=Control.MOUSE_FILTER_IGNORE;body.add_child(preview)
 	fort_choices=HBoxContainer.new();fort_choices.visible=false;fort_choices.add_theme_constant_override("separation",6);body.add_child(fort_choices)
 	caption=Label.new();caption.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;caption.add_theme_font_size_override("font_size",11);body.add_child(caption)
+	body.add_child(harbor_panel)
+	harbor_panel.setup(self)
 	body.add_child(topics_row)
 	owner_options=Button.new();owner_options.toggle_mode=true;body.add_child(owner_options)
 	ActionArt.decorate(owner_options,"medallions/deed",29)
@@ -181,11 +184,13 @@ func _ready() -> void:
 		var cost:Dictionary=Economy.DATA.data.buildings.dock.cost if job=="expand" else Growth.COST[job]
 		action.tooltip_text=BuildFeedback.format(cost)
 		if job!="expand":action.tooltip_text+=" · %d s"%int(Growth.DURATION[job])
+		if job=="channel":action.tooltip_text+=" · "+tr("Pilot markers reduce berthing time")
+		if job=="basin":action.tooltip_text+=" · "+tr("Clear silt and gain 0.8 m of depth")
 		if job=="fish":action.tooltip_text+=" · "+tr("Accept fishing boats and unload fish faster")
 		if job=="navy":action.tooltip_text+=" · "+tr("50% faster staffed repairs")
 		if job=="yard":action.tooltip_text+=" · "+tr("22% faster unloading")
 		if job=="mole":action.tooltip_text+=" · "+tr("Less wave damage, more silt")
-		ActionArt.decorate(action,"fleet/"+str({"fish":"fishing_boat","navy":"warship","yard":"office","mole":"quay","repair":"slip","dredge":"hoist","expand":"quay"}[job]),32)
+		ActionArt.decorate(action,"fleet/"+str({"channel":"beacon","basin":"quay","fish":"fishing_boat","navy":"warship","yard":"office","mole":"quay","repair":"slip","dredge":"hoist","expand":"quay"}[job]),32)
 		action.pressed.connect(order_harbor_work.bind(job))
 		slipway.add_child(action)
 		harbor_buttons[job]=action
@@ -272,7 +277,7 @@ func order_harbor_work(job:String)->void:
 	var ctx:Dictionary=host.current_build_context()
 	if city.team!=0 or ctx.team!=0 or not ctx.economy.buildings.has(dock) or int(host.game.ages[0])<1:return
 	var success:=false
-	if job=="navy" and host.game.ages[0]<2:return
+	if job in ["navy","basin"] and host.game.ages[0]<2:return
 	if job=="expand":success=host.expand_harbor(city,ctx,dock)
 	else:success=Growth.start(city,dock,job,host.breakwater_side(ctx,dock) if job=="mole" else 0,ctx)
 	if success:
@@ -495,10 +500,15 @@ func refresh() -> void:
 	elif b.get("ready",false):
 		caption.text+="\nOwner · town"
 	slipway.visible=b.type in ["fisher","harbor","dock"] and int(city.team)==0 and b.get("ready",false)
+	harbor_panel.visible=slipway.visible and b.type=="dock"
+	if harbor_panel.visible:harbor_panel.refresh(owning_city,city,b)
 	if slipway.visible:
 		pier.visible=b.type!="dock"
 		var can_specialize:bool=b.get("cargoYard",false) and not b.has("specialty")
-		var jobs:={"fish":can_specialize,"navy":can_specialize and int(host.game.ages[0])>=2 and b.get("fittings",{}).has("slip"),"yard":b.get("harborOffice",false) and not b.get("cargoYard",false),
+		var sea_lane:bool=b.has("approach") and b.get("harborOffice",false)
+		var jobs:={"channel":sea_lane and not b.get("marked",false),
+			"basin":sea_lane and int(host.game.ages[0])>=2 and b.get("cargoYard",false) and b.get("marked",false) and not b.get("basin",false),
+			"fish":can_specialize,"navy":can_specialize and int(host.game.ages[0])>=2 and b.get("fittings",{}).has("slip"),"yard":b.get("harborOffice",false) and not b.get("cargoYard",false),
 			"mole":b.get("cargoYard",false) and not b.has("moleSide") and not b.get("riverBankV276",false),
 			"dredge":b.get("silt",0)>=.1,"repair":maxf(b.get("wear",0),b.get("scour",0))>=.1,"expand":true}
 		for job:String in harbor_buttons:
@@ -507,24 +517,21 @@ func refresh() -> void:
 		for key:String in fit_buttons:
 			fit_buttons[key].visible=b.type=="dock" and b.get("harborOffice",false) and int(host.game.ages[0])>=int(PortWorks.FITTINGS[key].age) and not b.get("fittings",{}).has(key)
 		if b.type=="dock":
-			var draft:=PortWorks.draft(int(host.game.ages[0]))
-			var depth:=PortWorks.depth(b)
-			caption.text+="\n"+tr("%d piers · Depth %.1f m · Draft %.1f m")%[Growth.docks(city).size(),depth,draft]
-			if depth<draft*1.2:caption.text+=" · "+tr("Dredging needed")
-			caption.text+="\n"+tr("Silt %.2f m · Wear %d%% · Scour %d%%")%[float(b.get("silt",0)),roundi(100.*b.get("wear",0)),roundi(100.*b.get("scour",0))]
-			if b.has("portJob"):caption.text+="\n"+tr(Growth.LABELS[b.portJob.task])+" · %d%%"%int(100.*b.portJob.done/Growth.DURATION[b.portJob.task])
+			caption.text+="\n"+tr("Wear %d%% · Scour %d%%")%[roundi(100.*b.get("wear",0)),roundi(100.*b.get("scour",0))]
 			if b.get("cargoYard",false):caption.text+=" · "+tr("Cargo yard")
 			if b.has("specialty"):caption.text+=" · "+(tr("Fish landing") if b.specialty=="fish" else tr("Naval station"))
 			if b.has("lastUtilization"):caption.text+="\n"+tr("Berth use over 5 min · %d%%")%roundi(100.*b.lastUtilization)
 			if b.has("moleSide"):caption.text+=" · "+tr("Breakwater")
-			caption.text+="\n"+tr("Unloading %.2f/s · Repair %.2f HP/s")%[PortWorks.rate(b),PortWorks.repair_rate(b)]
+			caption.text+="\n"+tr("Ship repair %.2f HP/s")%PortWorks.repair_rate(b)
 			if b.has("landedUnits"):
 				caption.text+="\n"+tr("Landed %.1f units · %d calls")%[float(b.landedUnits),int(b.get("portCalls",0))]
-			if float(b.get("unloadUntil",0.))>float(host.game.time):
+			if float(b.get("unloadStart",0.))>float(host.game.time) and b.has("unloadId"):
+				caption.text+=" · "+tr("Mooring")
+			elif float(b.get("unloadUntil",0.))>float(host.game.time):
 				caption.text+=" · "+tr("Unloading %s")%str(Economy.DATA.data.resource_names.get(b.get("unloadKind",""),tr("cargo")))
 			for key:String in b.get("fittings",{}):
 				if PortWorks.FITTINGS.has(key):caption.text+=" · "+tr(PortWorks.FITTINGS[key].name)
-			caption.text+="\n"+(tr("Harbor office · %.1f workers")%float(b.get("assigned",0)) if b.get("harborOffice",false) else tr("Bare dock · slow unloading"))
+			if not b.get("harborOffice",false):caption.text+="\n"+tr("Bare dock · slow unloading")
 		var known:bool="shipbuilding" in host.game.research[int(city.team)].known
 		for kind:String in hull_buttons:
 			var button:Button=hull_buttons[kind]

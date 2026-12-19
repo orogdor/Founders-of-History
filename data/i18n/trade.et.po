@@ -797,3 +797,93 @@ msgstr "Sõjasadam"
 
 msgid "Berth use over 5 min · %d%%"
 msgstr "Kaide hõivatus 5 minuti jooksul · %d%%"
+
+msgid "Build harbor road"
+msgstr "Raja sadamatee"
+
+msgid "Fortify harbor road"
+msgstr "Kindlusta sadamatee"
+
+msgid "Guarded harbor road"
+msgstr "Valvatud sadamatee"
+
+msgid "Harbor road"
+msgstr "Sadamatee"
+
+msgid "Road closed · Check crossings and borders"
+msgstr "Tee suletud · Kontrolli jõeületusi ja piire"
+
+msgid "Port guard paused · Check staff and siege"
+msgstr "Valve peatatud · Kontrolli tööjõudu ja piiramist"
+
+msgid "No safe land route to town"
+msgstr "Puudub ohutu maismaatee linna"
+
+msgid "Open berths %d/%d · Busy %d · Waiting %d"
+msgstr "Kaisid avatud %d/%d · Hõivatud %d · Ootel %d"
+
+msgid "Depth %.2f m · Draft %.2f m"
+msgstr "Sügavus %.2f m · Süvis %.2f m"
+
+msgid "Unloading %.2f/s · Workers %.1f"
+msgstr "Lossimine %.2f/s · Töölisi %.1f"
+
+msgid "Condition %d%% · Silt %.2f m"
+msgstr "Seisukord %d%% · Setted %.2f m"
+
+msgid "Wear %d%% · Scour %d%%"
+msgstr "Kulumine %d%% · Uhtumine %d%%"
+
+msgid "Ship repair %.2f HP/s"
+msgstr "Laevaremont %.2f HP/s"
+
+msgid "%d sections"
+msgstr "%d lõiku"
+
+msgid "Mark fairway"
+msgstr "Märgista laevatee"
+
+msgid "Deepen turning basin"
+msgstr "Süvenda pöördebasseini"
+
+msgid "Pilot markers reduce berthing time"
+msgstr "Laevatee tähised kiirendavad sildumist"
+
+msgid "Clear silt and gain 0.8 m of depth"
+msgstr "Eemalda setted ja süvenda põhja 0,8 m võrra"
+
+msgid "Waiting for high water"
+msgstr "Ootab tõusuvett"
+
+msgid "Deep basin"
+msgstr "Süvendatud bassein"
+
+msgid "Marked fairway"
+msgstr "Tähistatud laevatee"
+
+msgid "Open water"
+msgstr "Avavesi"
+
+msgid "Tide %+.2f m"
+msgstr "Veetase %+.2f m"
+
+msgid "Mooring"
+msgstr "Sildumine"
+
+msgid "No storage · %d ships"
+msgstr "Ladu täis · %d laeva"
+
+msgid "Waiting for the tide · %d ships"
+msgstr "Ootavad tõusu · %d laeva"
+
+msgid "No suitable berth · %d ships"
+msgstr "Sobiv kai puudub · %d laeva"
+
+msgid "Entry in about %d s"
+msgstr "Sissesõit umbes %d s pärast"
+
+msgid "Queue · mean %.1f s · longest %.1f s"
+msgstr "Ooteaeg keskmiselt %.1f s · pikim %.1f s"
+
+msgid "Mooring %.1f s · High water %.2f m"
+msgstr "Sildumine %.1f s · Sügavus tõusuga %.2f m"

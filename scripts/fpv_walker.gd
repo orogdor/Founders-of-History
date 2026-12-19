@@ -179,12 +179,16 @@ func pier_height(x: float,z: float) -> Variant:
 	for parent in host.game.get("cities",[]):
 		var contexts: Array=[parent];contexts.append_array(parent.get("districts",{}).values())
 		for city in contexts:
-			if int(city.c)!=at.x or int(city.r)!=at.y:continue
+			var tile:=Vector2i(city.c,city.r)
+			var offset:=Vector2(tile-current_tile())*Vector2(225.,195.)
+			# A curved breakwater can cross the seam into an open sea tile.
+			if absf(x-offset.x)>146. or absf(z-offset.y)>131.:continue
 			for building in city.economy.buildings:
 				if building.get("type","") not in ["fisher","harbor","dock"] or not building.get("ready",false) or float(building.get("hp",0))<=0:continue
-				var bx:=float(building.x)+dc*225.0;var bz:=float(building.z)+dr*195.0
+				if tile!=at and not building.has("moleSide"):continue
+				var bx:=float(building.x)+offset.x;var bz:=float(building.z)+offset.y
 				if absf(x-bx)>35 or absf(z-bz)>35:continue
-				var surface: Variant=HouseCollision.pier_surface(host.detail_root,building,Period.campaign_age(host.game,int(city.team)),x,z,Vector2(dc*225.0,dr*195.0))
+				var surface:Variant=HouseCollision.pier_surface(host.detail_root,building,Period.campaign_age(host.game,int(city.team)),x,z,offset)
 				if surface==null:continue
 				var base:float=host.detail_rendered_height(bx,bz)
 				if building.has("baseY"):
@@ -322,6 +326,9 @@ func tile_river(at:Vector2i,center:bool)->RefCounted:
 func blocked(x: float,z: float) -> bool:
 	if not host.detail_mode or not is_instance_valid(host.detail_root) or absf(x)>335.5 or absf(z)>290.5:return true
 	if is_instance_valid(host.mythic_world) and host.mythic_world.blocks_walker(x,z):return true
+	var roads:Node=host.detail_root.get_node_or_null("DetailRoads")
+	if roads!=null and roads.blocks_port_wall(Vector2(x,z)):return true
+	if "port_view" in host.detail_root and host.detail_root.port_view.checkpoint.obstructs(Vector2(x,z)):return true
 	var dc:=floori((x+112.5)/225.0);var dr:=floori((z+97.5)/195.0);var at:=current_tile()+Vector2i(dc,dr)
 	if at.x<0 or at.y<0 or at.x>=Grid.COLS or at.y>=Grid.ROWS:return true
 	if not host.reveal_all and not host.game.explored[0].has(str(at.x)+":"+str(at.y)):return true
@@ -350,7 +357,11 @@ func blocked(x: float,z: float) -> bool:
 				if not tower.is_empty() and is_instance_valid(tower.model):
 					if tower_blocks(tower,x,z):return true
 					continue
-			if b.get("virtual",false) or float(b.get("hp",0))<=0 or b.type in ["dock","bridge","field","pasture","road"]:continue
+			if b.type=="dock":
+				var local:=Vector2(x-dc*225.,z-dr*195.)
+				if HouseCollision.quay_solid(b,local,Period.campaign_age(host.game,int(city.team))):return true
+				continue
+			if b.get("virtual",false) or float(b.get("hp",0))<=0 or b.type in ["bridge","field","pasture","road"]:continue
 			var bounds: Variant=Navigation.clearance(b)
 			if bounds!=null:
 				var early:float=maxf(float(bounds.rx),float(bounds.rz))*2.0+35.0

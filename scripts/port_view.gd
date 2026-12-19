@@ -11,23 +11,32 @@ const CYCLE:=12.
 var booths:Dictionary={}
 var waterfront:Node3D
 var frontage_key:=0
+var dray:=preload("res://scripts/harbor_carts.gd").new()
+var checkpoint:=preload("res://scripts/harbor_walls.gd").new()
 
 func update_frontage(view:Node3D,city:Dictionary,buildings:Array,age:int)->void:
 	var points:Array[Vector2]=[]
 	for dock:Dictionary in buildings:
 		if dock.get("type","")!="dock" or not Ports.active(dock):continue
 		points.append(Vector2(dock.x,dock.z)+Vector2(0,7.15).rotated(-float(dock.get("shoreAngle",0))))
-	if age<1 or points.size()<2:
+	var link:Dictionary=city.get("harborRoad",{})
+	var connector:bool=link.has("access") and not link.get("closed",false)
+	if age<1 or points.is_empty() or (points.size()<2 and not connector):
 		if is_instance_valid(waterfront):waterfront.queue_free()
 		waterfront=null
+		checkpoint.blocked.clear()
 		return
-	var key:=hash([city.c,city.r,points,age,buildings.size()])
+	var key:=hash([city.c,city.r,points,age,buildings.size(),connector,link.get("stage",0),link.get("accessRev",0)])
 	if key==frontage_key and is_instance_valid(waterfront) and waterfront.get_parent()==view:return
 	frontage_key=key
 	if is_instance_valid(waterfront):waterfront.queue_free()
 	waterfront=Node3D.new()
 	waterfront.name="Waterfront"
 	view.add_child(waterfront)
+	checkpoint.blocked.clear()
+	if connector:
+		checkpoint.terminal(view,waterfront,link,buildings)
+		if not link.access.is_empty():connect_landing(view,link,points,buildings,age)
 	for i in points.size():
 		var a:=points[i]
 		for j in i:
@@ -41,6 +50,47 @@ func update_frontage(view:Node3D,city:Dictionary,buildings:Array,age:int)->void:
 			for other:Vector2 in points:
 				if other!=a and other!=b and other.distance_to((a+b)*.5)<a.distance_to(b)*.5:clear=false;break
 			if clear:Works.new().promenade(view,waterfront,a,b,age)
+
+# Bridge the last few metres from the end of the district road to the
+# nearest pier. The scales sit to one side, away from the oxen and doors.
+func connect_landing(view:Node3D,link:Dictionary,points:Array[Vector2],buildings:Array,age:int)->void:
+	var end:Dictionary=link.access[0]
+	var p:=Vector2(end.x,end.z)
+	var shore:=points[0]
+	for candidate:Vector2 in points:
+		if p.distance_squared_to(candidate)<p.distance_squared_to(shore):shore=candidate
+	var distance:=p.distance_to(shore)
+	if distance<1. or distance>10.:return
+	Works.new().promenade(view,waterfront,shore,p,age)
+	if link.get("stage",0)<1 or age>=5:return
+	var axis:=(p-shore)/distance
+	var side:=Vector2(axis.y,-axis.x)
+	for s:float in [1.,-1.]:
+		var pos:=p+side*4.44*s
+		if absf(pos.x)>109. or absf(pos.y)>94.:continue
+		var y:=float(view.display_height(pos.x,pos.y))
+		if y<.05:continue
+		var free:=true
+		for b:Dictionary in buildings:
+			if b.get("virtual",false) or b.get("hp",0)<=0:continue
+			var prev:=Vector2(b.x,b.z)
+			if pos.distance_squared_to(prev)<63.:free=false;break
+			if b.get("cargoYard",false):
+				var shed:=prev+Vector2(-6.1,2.5).rotated(-float(b.get("shoreAngle",0.)))
+				if pos.distance_squared_to(shed)<36.:free=false;break
+		if not free:continue
+		for u:float in [-1.6,1.6]:
+			for v:float in [-1.,1.]:
+				var foot:=pos+axis*u+side*v
+				var level:=float(view.display_height(foot.x,foot.y))
+				if level<.05 or absf(level-y)>.3 or checkpoint.obstructs(foot):free=false
+		if not free:continue
+		for step:Dictionary in link.access:
+			if pos.distance_squared_to(Vector2(step.x,step.z))<14.:free=false;break
+		if not free:continue
+		Works.new().weigh_table(waterfront,Vector3(pos.x,y,pos.y),atan2(side.x*s,side.y*s),age)
+		checkpoint.remember(pos-axis*1.4,pos+axis*1.4,.84)
+		break
 
 var porters:Dictionary={}
 
@@ -88,9 +138,14 @@ func update(view:Node3D,city:Dictionary,time:float,age:int)->void:
 	var used:={}
 	var buildings:Array=city.economy.get("buildings",[])
 	update_frontage(view,city,buildings,age)
+	var last_load:=-1.
+	var manifest:=""
 	for index in buildings.size():
 		var dock:Dictionary=buildings[index]
 		if not dock.get("harborOffice",false) or not Ports.active(dock):continue
+		if dock.type=="dock" and float(dock.get("lastLandedAt",-1.))>last_load:
+			last_load=float(dock.lastLandedAt)
+			manifest=dock.get("lastLandedKind","")
 		var place:=Vector2(dock.x,dock.z)
 		var yaw:=float(dock.get("shoreAngle",0))
 		var inland:=Vector2(sin(yaw),cos(yaw))
@@ -107,7 +162,7 @@ func update(view:Node3D,city:Dictionary,time:float,age:int)->void:
 			Works.new().build(post,Vector3(place.x,deck_y,place.y),yaw,dock,age)
 			booths[slot]=post
 		var count:=ceili(Ports.staff(dock))
-		var working:=float(dock.get("unloadUntil",0))>time and count>0
+		var working:=float(dock.get("unloadUntil",0))>time and time>=float(dock.get("unloadStart",0)) and count>0
 		if dock.get("fittings",{}).has("hoist"):Works.animate(booths[slot].get_node("Quayside"),time-float(dock.get("unloadStart",time)),working)
 		if dock.get("fittings",{}).has("beacon"):
 			var fire:Node3D=booths[slot].get_node("Quayside/Beacon/Fire")
@@ -137,6 +192,7 @@ func update(view:Node3D,city:Dictionary,time:float,age:int)->void:
 			worker.model.rotation.y=yaw+pose.turn
 			worker.pack.visible=pose.loaded
 			worker.motion.apply(worker.model,time,pose.moving,pose.action,1.,worker.motion.distance_at(pos))
+	dray.update(view,city,time,age,last_load,manifest)
 	for storage:Dictionary in [booths,porters]:
 		for key:String in storage.keys():
 			if used.has(key):continue

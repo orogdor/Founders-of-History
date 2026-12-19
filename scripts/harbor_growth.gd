@@ -3,8 +3,12 @@ extends RefCounted
 ## the primary pier and individual berths, never in the current camera view.
 const Economy=preload("res://scripts/economy_rules.gd")
 const Ports=preload("res://scripts/port_operations.gd")
+const Road=preload("res://scripts/harbor_road.gd")
+const Channel=preload("res://scripts/harbor_channel.gd")
 const WINDOW:=300.
 const COST:={
+	"channel":{"wood":6.,"plank":3.},
+	"basin":{"plank":10.,"stone":22.,"wood":8.},
 	"fish":{"wood":9.,"plank":5.},
 	"navy":{"wood":18.,"plank":15.,"stone":10.},
 	"yard":{"wood":14.,"plank":8.,"stone":6.},
@@ -12,8 +16,8 @@ const COST:={
 	"dredge":{"wood":4.,"plank":2.},
 	"repair":{"wood":8.,"stone":4.}
 }
-const DURATION:={"fish":45.,"navy":90.,"yard":75.,"mole":150.,"dredge":60.,"repair":45.}
-const LABELS:={"fish":"Build fish landing","navy":"Build naval station","yard":"Build cargo yard","mole":"Build breakwater","dredge":"Dredge channel","repair":"Restore pilings","expand":"Add adjacent berth"}
+const DURATION:={"channel":50.,"basin":120.,"fish":45.,"navy":90.,"yard":75.,"mole":150.,"dredge":60.,"repair":45.}
+const LABELS:={"channel":"Mark fairway","basin":"Deepen turning basin","fish":"Build fish landing","navy":"Build naval station","yard":"Build cargo yard","mole":"Build breakwater","dredge":"Dredge channel","repair":"Restore pilings","expand":"Add adjacent berth"}
 const LIMITS:=[1,2,4,7,14]
 const BASE:=[1,1,2,4,8]
 
@@ -43,6 +47,19 @@ static func candidates(anchor:Dictionary,age:int)->Array:
 				if absf(p.x)<107. and absf(p.y)<92.:points.append(p)
 	return points
 
+# Continue around a curved bay when the tangent to the old pier runs out
+# to sea. Candidate points still go through the full placement checks.
+static func add_contour(points:Array,anchor:Dictionary,coast:Array)->void:
+	var base:=Vector2(anchor.x,anchor.z)
+	var nearby:=[]
+	for p:Vector2 in coast:
+		var d:=p.distance_squared_to(base)
+		if d<17.*17. or d>68.*68.:continue
+		if points.any(func(q:Vector2):return p.distance_squared_to(q)<2.25):continue
+		nearby.append(p)
+	nearby.sort_custom(func(a:Vector2,b:Vector2):return a.distance_squared_to(base)<b.distance_squared_to(base))
+	points.append_array(nearby.slice(0,16))
+
 static func fits(group:Array,anchor:Dictionary,coast:Dictionary,age:int)->bool:
 	if not coast.has("shoreAngle") or anchor.get("riverBankV276",false)!=coast.get("riverBankV276",false):return false
 	if cos(float(coast.shoreAngle)-float(anchor.shoreAngle))<.58:return false
@@ -67,6 +84,9 @@ static func yard_space(ctx:Dictionary,dock:Dictionary)->bool:
 
 static func start(city:Dictionary,b:Dictionary,task:String,side:=0,ctx:Dictionary={})->bool:
 	if not COST.has(task) or not Ports.active(b) or b.type!="dock" or b.has("portJob"):return false
+	if task in ["channel","basin"] and (not b.get("harborOffice",false) or not b.has("approach") or b.get("riverBankV276",false)):return false
+	if task=="channel" and b.get("marked",false):return false
+	if task=="basin" and (not b.get("marked",false) or not b.get("cargoYard",false) or b.get("basin",false)):return false
 	if task in ["fish","navy"] and (not b.get("cargoYard",false) or b.has("specialty")):return false
 	if task=="navy" and not b.get("fittings",{}).has("slip"):return false
 	if task=="yard" and not yard_space(city if ctx.is_empty() else ctx,b):return false
@@ -118,6 +138,10 @@ static func advance(b:Dictionary,dt:float,weather:Dictionary)->void:
 	job.done+=dt
 	if job.done<DURATION[job.task]:return
 	match job.task:
+		"channel":b.marked=true
+		"basin":
+			b.basin=true
+			b.silt=0.
 		"fish","navy":b.specialty=job.task
 		"yard":b.cargoYard=true
 		"mole":b.moleSide=job.side
@@ -145,6 +169,37 @@ static func pressure(root:Dictionary,group:Array,dt:float)->void:
 	root.occupied=0.
 	root.waits=0
 
+# Idle secondary landings need one watchkeeper. Call the regular crew
+# back for scheduled deliveries, repair work and actual traffic. This is
+# a staffing request only. Labor.allocate still owns the worker budget.
+static func schedule_crew(state:Dictionary,city:Dictionary,ctx:Dictionary,dock:Dictionary,total:int)->void:
+	if city.team==0 or total<2 or not dock.get("harborOffice",false) or not dock.get("overflowQuay",false):
+		dock.erase("portStandby")
+		return
+	var now:=float(state.time)
+	if not dock.has("portWatchFrom"):dock.portWatchFrom=now
+	var active:bool=dock.has("unloadId") or dock.has("portJob") or dock.get("specialty","")=="navy"
+	if ctx.get("harborRoad",{}).has("work"):active=true
+	if active:dock.portWatchFrom=now
+	if now-maxf(float(dock.portWatchFrom),float(dock.get("lastLandedAt",0.)))<900.:
+		dock.erase("portStandby")
+		return
+	for cargo:Dictionary in state.get("shipments",[]):
+		var legs:Array=cargo.get("legs",[])
+		for i in range(maxi(0,int(cargo.get("leg",0))),legs.size()):
+			var stop:Dictionary=legs[i].get("stop",{})
+			if not stop.get("port",false) or stop.get("cityId",-1)!=city.id:continue
+			if stop.get("c",-1)==ctx.c and stop.get("r",-1)==ctx.r:
+				dock.portWatchFrom=now
+				dock.erase("portStandby")
+				return
+	for ship:Dictionary in state.get("ships",[]):
+		if ship.c==ctx.c and ship.r==ctx.r and ship.team==city.team:
+			dock.portWatchFrom=now
+			dock.erase("portStandby")
+			return
+	dock.portStandby=true
+
 static func tick(host,city:Dictionary)->void:
 	var now:=float(host.game.time)
 	var previous:=float(city.get("portSurveyAt",now-10.))
@@ -156,18 +211,24 @@ static func tick(host,city:Dictionary)->void:
 	var all:=[city]
 	all.append_array(city.get("districts",{}).values())
 	var total:=0
+	var open_offices:=0
 	var sites:=[]
 	for ctx:Dictionary in all:
 		var group:=docks(ctx)
 		if group.is_empty():continue
 		total+=group.size()
+		for berth:Dictionary in group:
+			if Ports.active(berth) and berth.get("harborOffice",false):open_offices+=1
 		sites.append([ctx,group])
 	var ordered:=false
 	for pair:Array in sites:
 		var ctx:Dictionary=pair[0]
 		var group:Array=pair[1]
+		if age>0:Channel.refresh(host,ctx,group)
 		var root:Dictionary=group[0]
 		var weather:Dictionary=host.weather_at(Vector2i(ctx.c,ctx.r))
+		for dock:Dictionary in group:
+			if dock.has("unloadId"):Ports.expire(host.game,dock)
 		pressure(root,group,now-previous)
 		var goal:=target(pop,age,int(root.get("trafficBonus",0)))
 		var pending:=false
@@ -177,8 +238,10 @@ static func tick(host,city:Dictionary)->void:
 				if not b.get("ready",false):pending=true
 				continue
 			if age==0:continue
+			if b.has("overflowQuay"):schedule_crew(host.game,city,ctx,b,open_offices)
 			if not b.has("channelDepth") and b.has("shoreAngle"):
 				survey(b,host.detail_visual_for(int(ctx.c),int(ctx.r)))
+			if not b.get("riverBankV276",false):b.tide=Channel.tide(now)
 			advance(b,now-previous,weather)
 			calls+=int(b.get("portCalls",0))
 			if city.team==0 or ordered or b.has("portJob"):continue
@@ -195,7 +258,12 @@ static func tick(host,city:Dictionary)->void:
 		if total<goal and (calls>0 or pop>=100) and Ports.staff(root)>=1.:
 			ordered=host.expand_harbor(city,ctx,group.back())
 			if not ordered and group.size()>1:ordered=host.expand_harbor(city,ctx,root)
+			if not ordered and not root.get("riverBankV276",false) and pop>=60 and (pop>=100 or calls>=4):
+				ordered=host.extend_harbor(city,ctx)
 			if ordered:continue
+		if ctx.has("districtOf") and Road.consider(host,city,ctx):
+			ordered=true
+			continue
 		if group.size()>1:
 			var fishing:bool=ctx.economy.buildings.any(func(site):return site.type=="fisher" and Ports.active(site))
 			var has_fish:bool=group.any(func(site):return site.get("specialty","")=="fish")
@@ -205,6 +273,14 @@ static func tick(host,city:Dictionary)->void:
 				if not berth.get("cargoYard",false):ordered=start(city,berth,"yard",0,ctx)
 				elif fishing and not has_fish:ordered=start(city,berth,"fish")
 				elif age>=2 and not has_navy and berth.get("fittings",{}).has("slip"):ordered=start(city,berth,"navy")
+				if ordered:break
+		if ordered:continue
+		if pop>=45 and (calls>=2 or (pop>=60 and ctx.has("harborRoad") and Road.nearby_demand(city,ctx))):
+			for berth:Dictionary in group:
+				if not berth.has("approach") or not berth.get("harborOffice",false) or berth.has("portJob"):continue
+				if not berth.get("marked",false):ordered=start(city,berth,"channel")
+				elif age>=2 and berth.get("cargoYard",false) and (calls>=4 or Ports.depth(berth)<1.6*Ports.draft(age)):
+					if realm.resources.get("stone",0)>60. and realm.resources.get("plank",0)>30.:ordered=start(city,berth,"basin")
 				if ordered:break
 		if ordered or pop<60 or realm.resources.get("stone",0)<=85.:continue
 		# Protect the two exposed ends of a developed harbor, never the channel.

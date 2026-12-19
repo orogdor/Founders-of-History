@@ -52,6 +52,11 @@ static func pier_surface(detail: Node,building: Dictionary,age: int,x: float,z: 
  if type=="dock":
   var pier=preload("res://scripts/shore_dock.gd")
   var point:=(Vector2(x,z)-offset-Vector2(building.x,building.z)).rotated(float(building.get("shoreAngle",0.0)))
+  if building.has("moleSide") and point.y>=-20.01 and point.y<8.5:
+   var edge:=preload("res://scripts/harbor_channel.gd").arm(-point.y)*int(building.moleSide)
+   if absf(point.x-edge)<=.9:
+    var steps:=clampi(floori((point.y-5.5)*2.+.0001)+1,0,6)
+    return pier.DECK_HEIGHT+.685-.187*steps
   if building.get("cargoYard",false):
    if Rect2(-8.95,-.925,5.7,6.97).has_point(point) or Rect2(-3.3,3.68,1.7,1.6).has_point(point):return pier.DECK_HEIGHT
   return pier.DECK_HEIGHT if absf(point.x)<=pier.HALF_WIDTH and absf(point.y)<=pier.HALF_LENGTH else null
@@ -102,3 +107,18 @@ static func hits(detail: Node,building: Dictionary,age: int,x: float,z: float,of
   var radius:=float(wall[4])*minf(sx,sz)+0.22
   if point.distance_squared_to(a+edge*t)<radius*radius:return true
  return false
+
+# Only the solid parts of an equipped dock block walking. Keep a lane
+# through the centre of the jetty and a waterside opening into the shed.
+static func quay_solid(b:Dictionary,point:Vector2,age:int)->bool:
+ if not b.get("ready",false) or b.get("disabled",false) or not b.get("harborOffice",false) or b.get("hp",0)<=0:return false
+ var q:=(point-Vector2(b.x,b.z)).rotated(float(b.get("shoreAngle",0.)))
+ if Rect2(1.05,2.77,3.3,2.6).has_point(q):return true
+ if b.get("fittings",{}).has("beacon") and Rect2(-2.78,-6.04,1.9,1.89).has_point(q):return true
+ if b.get("fittings",{}).has("hoist") and q.distance_squared_to(Vector2(1.28,-3.47))<.32:return true
+ if not b.get("cargoYard",false):return false
+ if age>=6:return Rect2(-8.6,.9,5.,4.35).has_point(q)
+ if Rect2(-8.48,5.25,4.76,.64).has_point(q):return true
+ if q.y>=1.13 and q.y<=5.7 and absf(absf(q.x+6.1)-2.15)<.32:return true
+ if Rect2(-8.42,1.11,4.64,.42).has_point(q) and absf(q.x+6.1)>1.:return true
+ return Rect2(-8.43,-.33,2.83,1.05).has_point(q)

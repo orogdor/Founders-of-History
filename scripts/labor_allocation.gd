@@ -160,6 +160,10 @@ static func allocate(state: Dictionary,city: Dictionary) -> void:
 		if b.type=="dock" and not b.get("harborOffice",false):continue
 		var need: float=d.get("workers",0)
 		var limit: float=b.get("workerLimit",need)
+		# Upgrading an office writes the full crew size into workerLimit.
+		# A lower custom cap still takes precedence over automatic standby.
+		if is_ai and b.type=="dock" and b.get("portStandby",false) and limit>=need:
+			limit=minf(limit,1.)
 		var output: String=d.get("out","")
 		var inputs:Dictionary=d.get("input",{})
 		var full:=false

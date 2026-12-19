@@ -28,6 +28,7 @@ static func road_strength(state: Dictionary,a: Dictionary,b: Dictionary,now: flo
  return age_traffic(float(edge.heat),now-float(edge.last)) if edge!=null else 0.0
 
 static func road_boost(state: Dictionary,a: Dictionary,b: Dictionary,now: float) -> float:
+ if not state.get("portRoads",{}).is_empty() and state.portRoads.has(road_key(a,b)):return 1.8
  var level:=road_level(road_strength(state,a,b,now))
  return 1.65 if level>=4 else (1.5 if level>0 else 1.0)
 
@@ -101,16 +102,21 @@ static func decay(state: Dictionary,dt: float) -> void:
 # adjacent road at each junction, while its strategic endpoints stay fixed.
 static func visual_network(state: Dictionary,explored: Dictionary,reveal_all: bool) -> Array:
  var edges: Array=[];var connections: Dictionary={}
- for key in state.get("worldRoads",{}):
+ var network:Dictionary=state.get("worldRoads",{}).duplicate()
+ for key:String in state.get("portRoads",{}):
+  if not network.has(key):network[key]={"heat":0.,"last":state.time}
+ for key in network:
   var parts:=str(key).split(":")
   if parts.size()!=2:continue
   var a:=int(parts[0]);var b:=int(parts[1])
   if a<0 or b<0 or a>=Grid.COLS*Grid.ROWS or b>=Grid.COLS*Grid.ROWS:continue
   var ca:=Vector2i(a%Grid.COLS,floori(float(a)/Grid.COLS));var cb:=Vector2i(b%Grid.COLS,floori(float(b)/Grid.COLS))
   if not reveal_all and (not explored.has(str(ca.x)+":"+str(ca.y)) or not explored.has(str(cb.x)+":"+str(cb.y))):continue
-  var edge: Dictionary=state.worldRoads[key];var level:=road_level(age_traffic(float(edge.heat),float(state.time)-float(edge.last)))
+  var edge: Dictionary=network[key];var level:=road_level(age_traffic(float(edge.heat),float(state.time)-float(edge.last)))
+  var port:Dictionary=state.get("portRoads",{}).get(key,{})
+  if not port.is_empty():level=maxi(level,3)
   if level<=0:continue
-  edges.append({"a":ca,"b":cb,"level":level})
+  edges.append({"a":ca,"b":cb,"level":level,"longWalls":port.get("stage",0)==2})
   if not connections.has(a):connections[a]=[]
   if not connections.has(b):connections[b]=[]
   connections[a].append(cb);connections[b].append(ca)

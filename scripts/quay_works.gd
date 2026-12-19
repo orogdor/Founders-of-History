@@ -9,25 +9,89 @@ const COPPER:="98452d"
 const INK:="273b40"
 const CANVAS:="e5ca91"
 const BLUE:="245565"
+const SURFACES:={
+	"stone":preload("res://assets/painted/stone.webp"),
+	"plaster":preload("res://assets/painted/plaster.webp"),
+	"tile":preload("res://assets/painted/tile.webp"),
+	"reeds":preload("res://assets/painted/reed.webp"),
+	"brick":preload("res://assets/painted/brick.webp"),
+}
+static var meshes:Dictionary={}
 var groups:Dictionary={}
 
+# Batch colors as instance data. A dressed quay with dozens of hues reuses
+# one mesh per material, including between piers and construction phases.
+static func surface(color:String)->String:
+	match color:
+		OAK,TIMBER,ROPE:return "timber"
+		"c5ae89":return "plaster"
+		"964f36":return "brick"
+		"ce7549","ed9760":return "tile"
+		"bd9559","ad814d":return "reeds"
+		"847264","b2a08a","c3ad89","b19870","777268","928373","ad997a","665e56","85796b","aba18a","a19078","c3b39c","aea189","927e6b","b4a893","66584c","9b846a","ba9f7d","cbb58e":return "stone"
+	return "paint"
+
+static func shared_mesh(key:String)->Mesh:
+	if meshes.has(key):return meshes[key]
+	var mesh:PrimitiveMesh
+	if key=="jar":
+		var wheel:=CylinderMesh.new()
+		wheel.radial_segments=10
+		wheel.rings=0
+		wheel.height=1.
+		wheel.top_radius=.5
+		wheel.bottom_radius=.5
+		mesh=wheel
+	else:mesh=BoxMesh.new()
+	var finish_material:=StandardMaterial3D.new()
+	if key=="timber":
+		finish_material=Models.material(Color.WHITE,"period_navalPlank",1).duplicate()
+	elif SURFACES.has(key):
+		finish_material.albedo_texture=SURFACES[key]
+		finish_material.uv1_triplanar=true
+		finish_material.uv1_scale=Vector3.ONE*(.36 if key in ["tile","brick"] else .24)
+	# Merchant and ship materials are shared. Do not edit them in place.
+	finish_material.vertex_color_use_as_albedo=true
+	finish_material.roughness=.88
+	mesh.material=finish_material
+	meshes[key]=mesh
+	return mesh
+
+func piece(kind:String,color:String,tr:Transform3D)->void:
+	if not groups.has(kind):groups[kind]=[]
+	groups[kind].append([tr,Color(color)])
+
 func plank(color:String,x:float,y:float,z:float,w:float,h:float,d:float,tilt:=0.,pitch:=0.)->void:
-	if not groups.has(color):groups[color]=[]
 	var rot:=Basis(Vector3.BACK,tilt)*Basis(Vector3.RIGHT,pitch)
-	groups[color].append(Transform3D(rot*Basis.from_scale(Vector3(w,h,d)),Vector3(x,y,z)))
+	piece(surface(color),color,Transform3D(rot*Basis.from_scale(Vector3(w,h,d)),Vector3(x,y,z)))
+
+func pottery(x:float,y:float,z:float,era:int,fish:bool)->void:
+	var ancient:=era in [1,2] and not fish
+	var paint:="b96337" if ancient else TIMBER
+	for j in 6:
+		var width:float=[.24,.46,.59,.63,.54,.27][j] if ancient else [.52,.56,.63,.63,.56,.52][j]
+		var color:=paint if j not in [1,4] else "7e3b24" if ancient else INK
+		piece("jar",color,Transform3D(Basis.from_scale(Vector3(width,.145,width)),Vector3(x,y+.07+j*.14,z)))
+	if ancient:
+		for s in [-1,1]:
+			plank("c57647",x+s*.21,y+.79,z,.069,.29,.085,-s*.5)
+			plank("c57647",x+s*.175,y+.91,z,.16,.059,.085)
+		piece("jar",ROPE,Transform3D(Basis.from_scale(Vector3(.34,.11,.34)),Vector3(x,y+.92,z)))
+	piece("jar","42291a" if ancient else OAK,Transform3D(Basis.from_scale(Vector3(.225 if ancient else .47,.024,.225 if ancient else .47)),Vector3(x,y+(.98 if ancient else .85),z)))
 
 func finish(parent:Node3D)->void:
-	for color:String in groups:
+	for key:String in groups:
 		var inst:=MultiMeshInstance3D.new()
 		var shapes:=MultiMesh.new()
 		shapes.transform_format=MultiMesh.TRANSFORM_3D
-		var mesh:=BoxMesh.new()
-		mesh.material=Models.material(Color(color),"period_navalPlank" if color in [OAK,TIMBER,ROPE] else "",1)
-		shapes.mesh=mesh
-		shapes.instance_count=groups[color].size()
-		for i in shapes.instance_count:shapes.set_instance_transform(i,groups[color][i])
+		shapes.use_colors=true
+		shapes.mesh=shared_mesh(key)
+		shapes.instance_count=groups[key].size()
+		for i in shapes.instance_count:
+			shapes.set_instance_transform(i,groups[key][i][0])
+			shapes.set_instance_color(i,groups[key][i][1])
 		inst.multimesh=shapes
-		inst.visibility_range_end=155.
+		inst.visibility_range_end=105. if key=="jar" else 155.
 		parent.add_child(inst)
 	groups.clear()
 
@@ -230,13 +294,16 @@ static func phase(dock:Dictionary)->int:
 	return 1+mini(2,int(3.*float(j.done)/Growth.DURATION[j.task]))
 
 static func district_key(b:Dictionary)->int:
-	return hash([b.get("specialty",""),b.get("cargoYard",false),b.get("moleSide",0),b.get("portJob",{}).get("task",""),b.get("portJob",{}).get("side",0),phase(b),b.get("wear",0)>.4,b.get("silt",0)>.55,b.get("scour",0)>.4])
+	return hash([b.get("marked",false),b.get("basin",false),b.get("approach",{}).get("drift",null),b.get("specialty",""),b.get("cargoYard",false),b.get("moleSide",0),b.get("portJob",{}).get("task",""),b.get("portJob",{}).get("side",0),phase(b),b.get("wear",0)>.4,b.get("silt",0)>.55,b.get("scour",0)>.4])
 
 func district(b:Dictionary,era:int)->void:
 	var job:Dictionary=b.get("portJob",{})
 	var task:String=job.get("task","")
 	if b.get("cargoYard",false) or task=="yard":
 		warehouse(era,phase(b) if task=="yard" else 4)
+		if task!="yard" and era<6:landside(-6.1,era,b.get("specialty",""))
+	if b.has("approach") and (b.get("marked",false) or task=="channel"):
+		fairway(b,era,phase(b) if task=="channel" else 4)
 	if b.has("moleSide") or task=="mole":
 		rubble_mole(int(b.get("moleSide",job.get("side",1))),phase(b) if task=="mole" else 4,era)
 	if b.get("specialty","")=="fish":
@@ -259,7 +326,7 @@ func district(b:Dictionary,era:int)->void:
 		for i in 7:plank("ad9868",4.+.72*i,-.78,-3.3+sin(i),1.6,.24+.11*cos(i),2.3)
 	if b.get("scour",0)>.4 or b.get("wear",0)>.4:
 		for i in 4:plank("56422e",1.56,-.39,i-3.,.17,1.88,.19,.24*sin(i*2.))
-	if task in ["dredge","repair"]:
+	if task in ["dredge","repair","basin"]:
 		for i in 6:plank(TIMBER,3.8,-.4,-3.5+i*.48,2.,.26,.46)
 		for s in [-1,1]:plank(OAK,3.8+s*.58,.64,-2.2,.15,2.4,.15,s*.45)
 		plank(ROPE,3.8,.78,-2.2,.06,1.87,.06)
@@ -297,8 +364,8 @@ func warehouse(era:int,stage:int)->void:
 			plank(OAK,x+s*1.68,1.22,1.31+i*2.,.95,2.44,.15)
 		for j in 5:plank(TIMBER,x+s*(1.34+.16*j),1.27,1.21,.12,2.5,.1)
 		for i in 14:
-			var roof:=COPPER if stone else "99713f"
-			plank(roof if i%4 else ("b96a48" if stone else TIMBER),x+s*1.29,3.39,.79+i*.39,3.,.17,.384,-s*.48)
+			var roof:="ce7549" if stone else "ad814d"
+			plank(roof if i%4 else ("ed9760" if stone else "bd9559"),x+s*1.29,3.39,.79+i*.39,3.,.17,.384,-s*.48)
 		for z in [.63,5.89]:plank(OAK,x+s*1.29,3.36,z,3.14,.24,.14,-s*.48)
 	plank(OAK,x,4.1,3.24,.21,.21,5.64)
 	if stage<4:return
@@ -317,15 +384,20 @@ func warehouse(era:int,stage:int)->void:
 func rubble_mole(side:int,stage:int,era:int)->void:
 	var length:=mini(22,stage*6)
 	for i in range(-5,length):
-		var x:=side*(15.5-.64*maxf(0,i-16))
+		var x:=side*Growth.Channel.arm(i)
 		var z:=-float(i)
 		for j in 3:
 			var color:String=["777268","928373","ad997a","665e56"][(i*3+j)%4]
 			plank(color,x+j-1.,-1.91+.14*sin(i+j),z,1.16,4.25+.4*(j%2),1.16,.14*sin(j*3+i),.13*cos(i))
-		if era>=2:plank("c3ad89",x,.56,z,1.84,.25,.98)
-		if i%4==0:plank(OAK,x,.95,z,.17,1.2,.17)
+		var cap:="c3ad89" if era>=2 else TIMBER
+		plank(cap,x,.56,z,1.84,.25,.99)
+		if i%4==0:plank(OAK,x+side*.98,.95,z,.17,1.2,.17)
+		if era>=2 and i%3==0:plank("847264",x+side*1.29,.29,z,.47,.78,.9)
 	if stage<4:return
-	var end:=12.3*side
+	for i in 6:
+		var h:=.685-.187*(i+1)
+		plank("c3ad89" if era>=2 else TIMBER,15.5*side,h-.52,5.75+i*.5,1.86,1.04,.5)
+	var end:=Growth.Channel.arm(21.)*side
 	for i in 5:plank("b19870",end,.84+.4*i,-21.,2.-.16*i,.4,2.-.16*i)
 	plank(OAK,end,3.23,-21.,.12,2.,.12)
 	plank(BLUE,end+.52,3.84,-21.,1.,.51,.07)
@@ -355,9 +427,132 @@ func promenade(view:Node3D,parent:Node3D,a:Vector2,b:Vector2,era:int)->void:
 			plank(TIMBER if i%4 else OAK,0,y-.06,z,2.4,.22,spacing-.014)
 		else:
 			for j in 3:
-				var color:String=["aea189","927e6b","b4a893"][(i*5+j*7)%3]
+				var color:String=["aea189","c3ad89","b4a893"][posmod(hash(Vector2i(i,j)),3)]
 				plank(color,(j-1)*.84,y-.08,z,.83,.26,spacing-.008)
+			for edge in [-1,1]:plank("847264",1.3*edge,y-.026,z,.13,.21,spacing-.007)
 		if i%6==2 and i>6 and i<steps-6:
 			plank(OAK,1.21,y+.27,z,.2,.77,.2)
 			plank(ROPE,1.21,y+.52,z,.25,.08,.25)
 	finish(path)
+
+# Painted daymarks in pairs, set out from the pilot's course. Place these
+# beyond the swept stern of a turning ship and outside the navigable lane.
+func fairway(b:Dictionary,era:int,stage:int)->void:
+	var drift:float=b.approach.drift
+	var side:=1 if int(b.get("moleSide",1))<0 else -1
+	var modern:=era>=5
+	var entries:=[27.,32.] if stage>=3 else [27.]
+	for d:float in entries:
+		var p:=Growth.Channel.lane_point(Vector2.ZERO,0.,drift,d)
+		for s:int in [-1,1]:
+			var x:=p.x+7.*s
+			var color:String=BLUE if s==side else COPPER
+			var level:=1.52 if d==27. else 2.44
+			if modern:
+				# Stepped flotation chamber, basket and metal cage.
+				for k in 3:plank(color if k!=1 else CANVAS,x,-.50+k*.24,p.y,1.02-k*.19,.243,1.02-k*.19)
+				for k in [-1,1]:plank(INK,x+k*.16,level*.45,p.y,.073,level,.073)
+			else:
+				plank(OAK,x,-1.7,p.y,.17,level*2.+3.35,.17)
+				for k in 4:plank(ROPE,x,.07+k*.08,p.y,.24,.064,.24)
+			if stage<2:continue
+			for i in 3:plank(color if i%2==0 else CANVAS,x,level-.42+i*.18,p.y,.26,.18,.26)
+			if s==side:
+				for k in [-1,1]:plank(color,x+k*.18,level+.34,p.y,.135,.82,.16,k*.55)
+				plank(CANVAS,x,level+.04,p.y,.94,.13,.14)
+			else:
+				plank(color,x,level+.32,p.y,.85,.66,.16)
+				plank(CANVAS,x,level+.32,p.y,.15,.68,.18)
+	# A graduated wooden staff for reading the water level at the pier.
+	if stage>=3:
+		plank(OAK,1.82,-.8,-1.07,.23,4.52,.23)
+		for i in 10:plank(CANVAS if i%2 else COPPER,1.82,-.97+i*.22,-1.2,.22,.21,.052)
+		if b.get("basin",false):
+			for i in 3:
+				plank("847264",2.+.45*i,-.41-.19*i,-1.9,.45,.75,2.1)
+			plank(INK,2.35,.32,-1.91,.37,.73,.37)
+			plank(OAK,2.35,.69,-1.91,.55,.13,.5)
+
+# The back faces the promenade. A loading door and transom serve carts
+# arriving by road. Keep the 2 m lane behind it clear, including the gate.
+func landside(x:float,era:int,kind:String)->void:
+	var frame:=INK if era>=5 else OAK
+	var textile:=CANVAS if kind=="fish" else "8c2930" if kind=="navy" else BLUE
+	var plank_color:=OAK if era==3 else TIMBER
+	for s in [-1,1]:
+		var edge:float=x+s*2.15
+		plank(frame,edge,1.38,5.63,.19,2.76,.18)
+		# Edge beams and high vents along the long walls.
+		plank(frame,edge,.24,3.54,.18,.28,4.22)
+		for z in [2.26,4.46]:
+			if era<2:continue
+			plank(INK,x+s*2.236,1.91,z,.073,.66,1.05)
+			for k in [-1,0,1]:plank(plank_color,x+s*2.29,1.92,z+.27*k,.085,.64,.079)
+			for k in [-1,1]:plank(frame,x+s*2.27,1.91+k*.37,z,.11,.092,1.27)
+			if era==3:plank(frame,x+s*2.25,.84,z,.14,.12,2.58,0,-.68)
+		plank(frame,x+s*1.03,1.25,5.66,.19,2.5,.23)
+		plank(plank_color,x+s*1.55,1.31,5.69,1.14,.135,.12,s*.83)
+		plank(frame,x+s*1.52,2.49,5.71,1.16,.135,.14)
+		plank(frame,x+s*1.72,.24,5.77,.91,.34,.29)
+		for k in 5:plank(plank_color,x+s*(.1+.179*k),1.08,5.67,.17,2.14,.12)
+		for y in [.29,1.75]:plank(frame,x+s*.50,y,5.78,.93,.113,.10)
+		plank(frame,x+s*.52,1.03,5.79,1.58,.108,.107,s*1.06)
+		plank(INK,x+s*.18,.95,5.84,.103,.31,.06)
+		for k in 4:plank(plank_color,x+s*(.18+.31*k),3.29-k*.157,5.63,.305,1.-k*.285,.12)
+		plank(frame,x+s*.94,3.17,5.80,2.11,.14,.13,s*-.46)
+	for y in [2.28,2.74]:plank(frame,x,y,5.74,4.57,.18,.24)
+	plank(INK,x,2.52,5.67,1.85,.29,.12)
+	for k in range(-3,4):plank(TIMBER,x+k*.25,2.5,5.76,.07,.29,.091)
+	plank(frame,x,3.34,5.76,.18,1.08,.14)
+	if era>=2:
+		# A cloth guild sign above the rear doors.
+		plank(textile,x,3.14,5.92,.76,.76,.072)
+		plank(ROPE,x,3.14,5.97,.41,.41,.057,.785)
+		plank(textile,x,3.14,6.01,.26,.26,.04,.785)
+	for i in 7:plank(textile if i%2==0 else CANVAS,x+(i-3)*.42,2.46,6.21,.416,.093,1.22,0,.32)
+	for s in [-1,1]:
+		plank(frame,x+s*1.29,2.10,6.05,.097,.128,1.28,0,-.49)
+		# A few cargoes waiting off the clear path to the double doors.
+		if kind=="navy":
+			for j in 3:plank(TIMBER,x+s*1.65,.53+j*.16,5.98,.93,.148,.41)
+			plank(ROPE,x+s*1.65,.63,5.98,.08,.55,.427)
+		else:
+			pottery(x+s*1.67,.41,6.02,era,kind=="fish")
+
+# Goods are checked next to the landing, before carts enter the gate.
+# This is furniture for the existing harbor office, not a second toll.
+func weigh_table(parent:Node3D,origin:Vector3,yaw:float,age:int)->void:
+	var stall:=Node3D.new()
+	stall.name="QuayScales"
+	stall.position=origin
+	stall.rotation.y=yaw
+	parent.add_child(stall)
+	for s in [-1,1]:
+		for z in [-.8,.8]:
+			plank(OAK,s*1.48,1.,z,.14,3.8,.14)
+			plank(ROPE,s*1.48,2.52,z,.19,.16,.19)
+			plank(TIMBER,s*1.19,.33,z*.51,.17,1.43,.17)
+			plank(OAK,s*1.23,2.28,z,.93,.12,.17,s*.8)
+		plank(OAK,s*1.48,2.61,0,.19,.16,2.2)
+		plank(TIMBER,0,2.57,.82*s,3.38,.14,.12)
+		plank(OAK,s*1.2,.39,0,.12,.13,1.27)
+	for i in 7:
+		var color:=COPPER if age in [1,2] else BLUE
+		if i%2==1:color=CANVAS
+		for s in [-1,1]:plank(color,(i-3)*.51,2.85,s*.59,.515,.085,1.35,0,s*.39)
+		plank(color,(i-3)*.51,2.48,-1.2,.51,.28+.06*sin(i),.075)
+	plank(OAK,0,3.14,0,3.72,.13,.14)
+	for j in 5:plank(TIMBER,0,.92,(j-2)*.22,2.84,.15,.218)
+	# Weights, pans and the suspended crossbar.
+	plank(INK,-.27,1.45,.02,.083,1.11,.083)
+	plank(ROPE,-.27,1.91,.02,1.69,.097,.097,.046)
+	for s in [-1,1]:
+		var x:float=-.27+s*.686
+		for k in [-1,1]:plank(ROPE,x+k*.095,1.66+.03*s,.02,.026,.55,.033,k*.39)
+		piece("jar",COPPER,Transform3D(Basis.from_scale(Vector3(.46,.064,.46)),Vector3(x,1.39+.03*s,.02)))
+		piece("jar",INK,Transform3D(Basis.from_scale(Vector3(.12,.15,.12)),Vector3(x,1.49+.03*s,.02)))
+	plank(CANVAS,.97,1.01,0,.54,.04,.68)
+	for k in 5:plank(OAK,.94,1.04,-.2+k*.085,.44,.009,.012)
+	pottery(.72,0.,-.75,age,false)
+	pottery(1.11,0.,-.42,age,false)
+	finish(stall)
