@@ -27,15 +27,22 @@ static func fit(city:Dictionary,dock:Dictionary,key:String,age:int)->bool:
 	return true
 
 static func repair_rate(dock:Dictionary)->float:
-	return staff(dock)*(.30 if dock.get("fittings",{}).has("slip") else .15)
+	return staff(dock)*(1.5 if dock.get("specialty","")=="navy" else 1.)*(.30 if dock.get("fittings",{}).has("slip") else .15)
 
 static func active(b:Dictionary)->bool:
 	return b.get("ready",false) and b.get("hp",0)>0 and not b.get("disabled",false) and not b.get("virtual",false)
 
-static func landing(ctx:Dictionary,for_repairs:=false)->Dictionary:
+# Depth is an effective local navigation allowance in metres, not terrain height.
+static func depth(dock:Dictionary)->float:
+	return maxf(0.,float(dock.get("channelDepth",2.4 if dock.get("riverBankV276",false) else 3.2))-float(dock.get("silt",0)))
+
+static func draft(age:int)->float:
+	return [.35,.7,1.1,1.35,1.7,1.95,2.2][clampi(age,0,6)]
+
+static func landing(ctx:Dictionary,for_repairs:=false,required:=0.)->Dictionary:
 	var dock:Dictionary={}
 	for b:Dictionary in ctx.economy.buildings:
-		if not active(b):continue
+		if not active(b) or depth(b)<required:continue
 		if b.type=="harbor" and not b.get("shipyardOnly",false) and dock.is_empty():dock=b
 		if b.type!="dock":continue
 		if dock.get("type","")!="dock":
@@ -81,13 +88,17 @@ static func at(city:Dictionary,stop:Dictionary,cargo:Dictionary={})->Dictionary:
 static func assign_berth(state:Dictionary,city:Dictionary,stop:Dictionary,cargo:Dictionary)->Dictionary:
 	var ctx:=context_at(city,stop)
 	if ctx.is_empty():return {}
-	var preferred:=landing(ctx)
-	if preferred.is_empty():return {}
+	var team:=int(cargo.get("team",city.get("team",0)))
+	var ages:Array=state.get("ages",[])
+	var required:=draft(int(ages[team]) if team>=0 and team<ages.size() else 0)
+	var preferred:=landing(ctx,false,required)
 	var owner:=int(cargo.id)
 	var choices:=[]
 	for b:Dictionary in ctx.economy.buildings:
 		if not active(b):continue
 		if b.type!="dock" and not (b.type=="harbor" and not b.get("shipyardOnly",false)):continue
+		# Finish a call already alongside, even if a storm silts up the entrance.
+		if depth(b)<required and b.get("unloadId",-1)!=owner:continue
 		if (not cargo.has("assignedBerth") and b.get("unloadId",-1)==owner) or cargo.get("assignedBerth","")==berth_id(b):
 			cargo.assignedBerth=berth_id(b)
 			return b
@@ -96,6 +107,7 @@ static func assign_berth(state:Dictionary,city:Dictionary,stop:Dictionary,cargo:
 		cargo.erase("assignedBerth")
 		cargo.erase("portArrival")
 		cargo.erase("unloadAt")
+	if preferred.is_empty():return {}
 	if choices.size()<2:
 		cargo.assignedBerth=berth_id(preferred)
 		return preferred
@@ -108,7 +120,7 @@ static func assign_berth(state:Dictionary,city:Dictionary,stop:Dictionary,cargo:
 		queue[key]=float(queue.get(key,0))+remaining_units(other)
 	var best:=INF
 	for berth:Dictionary in choices:
-		var wait:=(float(queue.get(berth_id(berth),0.))+remaining_units(cargo))/rate(berth)
+		var wait:=(float(queue.get(berth_id(berth),0.))+remaining_units(cargo))/cargo_rate(berth,cargo)
 		if wait<best:
 			preferred=berth
 			best=wait
@@ -136,9 +148,14 @@ static func remaining_fraction(cargo:Dictionary,goods:Dictionary)->float:
 static func remaining_units(cargo:Dictionary)->float:
 	return maxf(0.,load_size(cargo)-float(cargo.get("transferred",0.)))
 
+static func cargo_rate(dock:Dictionary,cargo:Dictionary)->float:
+	var fish_only:bool=cargo.get("goods",{}).size()==1 and cargo.get("goods",{}).has("fish")
+	return rate(dock)*(1.5 if fish_only and dock.get("specialty","")=="fish" else 1.)
+
 static func rate(dock:Dictionary)->float:
 	var kit:Dictionary=dock.get("fittings",{})
-	return (BARE_RATE+staff(dock)*PORTER_RATE*(1.5 if kit.has("hoist") else 1.))*(1.25 if kit.has("quay") else 1.)
+	var condition:=1.-.48*clampf(maxf(dock.get("wear",0),dock.get("scour",0)),0.,1.)
+	return condition*(1.22 if dock.get("cargoYard",false) else 1.)*(BARE_RATE+staff(dock)*PORTER_RATE*(1.5 if kit.has("hoist") else 1.))*(1.25 if kit.has("quay") else 1.)
 
 # Count work still on the quay only once per route search. Ships awaiting
 # storage or a replacement dock cannot occupy the berth.
@@ -209,8 +226,9 @@ static func allowance(state:Dictionary,cargo:Dictionary,stop:Dictionary,dock:Dic
 			ahead+=1
 			units+=remaining_units(other)
 		if ahead>0:
+			if cargo.get("portStage","")!="queue":dock.newWaits=int(dock.get("newWaits",0))+1
 			cargo.berthRank=ahead
-			cargo.berthWait=units/rate(dock)
+			cargo.berthWait=units/cargo_rate(dock,cargo)
 			cargo.portStage="queue"
 			cargo.status=TranslationServer.translate("Waiting for a berth")
 			return 0.
@@ -229,7 +247,7 @@ static func allowance(state:Dictionary,cargo:Dictionary,stop:Dictionary,dock:Dic
 	cargo.berthRank=0
 	cargo.portStage="working"
 	cargo.status=TranslationServer.translate("Unloading")
-	cargo.unloadRate=rate(dock)
+	cargo.unloadRate=cargo_rate(dock,cargo)
 	return maxf(0.,now-previous)*cargo.unloadRate
 
 

@@ -126,6 +126,7 @@ func build(post:Node3D,origin:Vector3,yaw:float,dock:Dictionary,age:int)->void:
 			plank(TIMBER,x,.48,z,.32,.105,.29)
 			for j in 3:plank(ROPE,x,.24+.053*j,z,.265,.042,.277)
 	if kit.has("slip"):shelter()
+	district(dock,age)
 	finish(pier)
 	if kit.has("hoist"):winch(pier)
 	if kit.has("beacon"):beacon(pier)
@@ -219,3 +220,144 @@ func boat_shop(parent:Node3D,at:Vector3,age:int,frame_only:bool,variant:int)->vo
 		plank(BLUE if age==2 else COPPER,-.89,3.53,.39,.066,.46,.74)
 		plank(CANVAS,-.89,3.53,.57,.078,.47,.12)
 	finish(shop)
+
+# Keep the gangway and the seaward loading lane open. The construction
+# model changes only at phase boundaries, never on every simulation step.
+const Growth=preload("res://scripts/harbor_growth.gd")
+static func phase(dock:Dictionary)->int:
+	if not dock.has("portJob"):return 0
+	var j:Dictionary=dock.portJob
+	return 1+mini(2,int(3.*float(j.done)/Growth.DURATION[j.task]))
+
+static func district_key(b:Dictionary)->int:
+	return hash([b.get("specialty",""),b.get("cargoYard",false),b.get("moleSide",0),b.get("portJob",{}).get("task",""),b.get("portJob",{}).get("side",0),phase(b),b.get("wear",0)>.4,b.get("silt",0)>.55,b.get("scour",0)>.4])
+
+func district(b:Dictionary,era:int)->void:
+	var job:Dictionary=b.get("portJob",{})
+	var task:String=job.get("task","")
+	if b.get("cargoYard",false) or task=="yard":
+		warehouse(era,phase(b) if task=="yard" else 4)
+	if b.has("moleSide") or task=="mole":
+		rubble_mole(int(b.get("moleSide",job.get("side",1))),phase(b) if task=="mole" else 4,era)
+	if b.get("specialty","")=="fish":
+		for edge in [-8.65,-4.]:
+			plank(OAK,edge,1.,-.78,.13,2.,.13)
+		plank(ROPE,-6.32,1.88,-.78,4.87,.1,.1)
+		for i in 12:
+			var x:=-8.35+i*.37
+			plank(ROPE,x,1.69,-.78,.036,.43,.04)
+			plank("82999b" if i%2 else "bac8ba",x,1.36,-.78,.16,.51,.14,.12)
+			plank("536869",x,1.08,-.78,.24,.14,.12)
+	elif b.get("specialty","")=="navy":
+		for s in [-1,1]:
+			var x:float=-6.1+2.32*s
+			plank(OAK,x,2.4,.85,.14,4.8,.14)
+			plank("8c2930",x,3.54,.72,.69,1.42,.09)
+			plank("dca857",x,3.54,.65,.14,1.42,.06)
+			plank("dca857",x,3.54,.65,.69,.15,.06)
+	if b.get("silt",0)>.55:
+		for i in 7:plank("ad9868",4.+.72*i,-.78,-3.3+sin(i),1.6,.24+.11*cos(i),2.3)
+	if b.get("scour",0)>.4 or b.get("wear",0)>.4:
+		for i in 4:plank("56422e",1.56,-.39,i-3.,.17,1.88,.19,.24*sin(i*2.))
+	if task in ["dredge","repair"]:
+		for i in 6:plank(TIMBER,3.8,-.4,-3.5+i*.48,2.,.26,.46)
+		for s in [-1,1]:plank(OAK,3.8+s*.58,.64,-2.2,.15,2.4,.15,s*.45)
+		plank(ROPE,3.8,.78,-2.2,.06,1.87,.06)
+		plank(INK,3.8,-.05,-2.2,.67,.47,.68)
+
+func warehouse(era:int,stage:int)->void:
+	var stone:=era>=2 and era!=3
+	var brick:="964f36" if era==5 else "c5ae89"
+	var x:=-6.1
+	for u in [-2.,0.,2.]:
+		for z in [-.5,2.5,5.5]:
+			plank("847264" if stone else OAK,x+u,-1.77,z,.41,3.72,.41)
+	if stage<2:return
+	for i in 17:
+		plank(TIMBER if not stone else "b2a08a",x,-.12,-.72+i*.41,5.7,.26,.4)
+	for i in 4:plank(OAK,-2.45,-.1,3.88+.4*i,1.65,.21,.38)
+	for s in [-1,1]:
+		for z in [1.32,3.38,5.44]:
+			plank(OAK,x+2.18*s,1.46,z,.19,2.92,.22)
+			plank(TIMBER,x+1.14*s,3.33,z,2.69,.2,.17,-s*.48)
+		plank(OAK,x+2.18*s,2.78,3.36,.27,.25,4.76)
+	if stage<3:return
+	if era==6:
+		for i in 3:
+			for j in 2:
+				plank([BLUE,COPPER,INK][(i+j)%3],x-1.6+i*1.6,.72+1.48*j,3.1,1.51,1.4,4.)
+				for k in 5:plank(ROPE,x-2.22+i*1.6+.31*k,.72+1.48*j,1.08,.04,1.4,.04)
+		return
+	var wall:=brick if stone else OAK
+	plank(wall,x,1.36,5.51,4.39,2.72,.21)
+	for s in [-1,1]:
+		if era>=2:plank(wall,x+s*2.13,1.32,3.43,.17,2.64,4.01)
+		for i in 3:
+			plank(TIMBER,x+s*2.25,1.4,1.35+i*2.,.14,2.87,.2)
+			plank(OAK,x+s*1.68,1.22,1.31+i*2.,.95,2.44,.15)
+		for j in 5:plank(TIMBER,x+s*(1.34+.16*j),1.27,1.21,.12,2.5,.1)
+		for i in 14:
+			var roof:=COPPER if stone else "99713f"
+			plank(roof if i%4 else ("b96a48" if stone else TIMBER),x+s*1.29,3.39,.79+i*.39,3.,.17,.384,-s*.48)
+		for z in [.63,5.89]:plank(OAK,x+s*1.29,3.36,z,3.14,.24,.14,-s*.48)
+	plank(OAK,x,4.1,3.24,.21,.21,5.64)
+	if stage<4:return
+	if era>=4:
+		for i in 9:plank(BLUE if i%2 else CANVAS,x-1.76+i*.44,2.24,.49,.428,.08,1.75,0,-.24)
+	if era==5:
+		for i in 7:plank(brick,x-1.42,3.55+.45*i,4.31,.84-i*.04,.44,.84-i*.04)
+		plank(INK,x-1.42,6.52,4.31,.76,.22,.76)
+	for i in 5:
+		var bx:=x-1.86+i%3*.91
+		var by:=.41+floori(i/3.)*.8
+		plank(TIMBER,bx,by,.19,.83,.76,.82)
+		for s in [-1,1]:plank(OAK,bx+s*.32,by,.19,.08,.8,.86)
+		plank(ROPE,bx,by,-.235,.98,.08,.06,.65)
+
+func rubble_mole(side:int,stage:int,era:int)->void:
+	var length:=mini(22,stage*6)
+	for i in range(-5,length):
+		var x:=side*(15.5-.64*maxf(0,i-16))
+		var z:=-float(i)
+		for j in 3:
+			var color:String=["777268","928373","ad997a","665e56"][(i*3+j)%4]
+			plank(color,x+j-1.,-1.91+.14*sin(i+j),z,1.16,4.25+.4*(j%2),1.16,.14*sin(j*3+i),.13*cos(i))
+		if era>=2:plank("c3ad89",x,.56,z,1.84,.25,.98)
+		if i%4==0:plank(OAK,x,.95,z,.17,1.2,.17)
+	if stage<4:return
+	var end:=12.3*side
+	for i in 5:plank("b19870",end,.84+.4*i,-21.,2.-.16*i,.4,2.-.16*i)
+	plank(OAK,end,3.23,-21.,.12,2.,.12)
+	plank(BLUE,end+.52,3.84,-21.,1.,.51,.07)
+	plank(CANVAS,end+.65,3.84,-21.,.16,.53,.09)
+
+# Connect neighboring pier entrances along the bank. Sample only when
+# buildings change. A beach cut or steep bank breaks the paved frontage.
+func promenade(view:Node3D,parent:Node3D,a:Vector2,b:Vector2,era:int)->void:
+	var span:=b-a
+	var steps:=ceili(span.length()/.62)
+	if steps<2:return
+	var levels:PackedFloat32Array=[]
+	for i in steps+1:
+		var p:=a.lerp(b,float(i)/steps)
+		var y:=float(view.display_height(p.x,p.y))
+		if y<=0. or (i>0 and absf(y-levels[i-1])>.21):return
+		levels.append(y)
+	var path:=Node3D.new()
+	parent.add_child(path)
+	path.position=Vector3(a.x,0.,a.y)
+	path.rotation.y=atan2(span.x,span.y)
+	var spacing:=span.length()/steps
+	for i in steps:
+		var y:float=(levels[i]+levels[i+1])*.5
+		var z:float=(i+.5)*spacing
+		if era in [1,3]:
+			plank(TIMBER if i%4 else OAK,0,y-.06,z,2.4,.22,spacing-.014)
+		else:
+			for j in 3:
+				var color:String=["aea189","927e6b","b4a893"][(i*5+j*7)%3]
+				plank(color,(j-1)*.84,y-.08,z,.83,.26,spacing-.008)
+		if i%6==2 and i>6 and i<steps-6:
+			plank(OAK,1.21,y+.27,z,.2,.77,.2)
+			plank(ROPE,1.21,y+.52,z,.25,.08,.25)
+	finish(path)

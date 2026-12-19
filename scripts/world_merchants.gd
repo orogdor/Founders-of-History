@@ -212,6 +212,7 @@ static func stop_matrix(stops:Array)->PackedInt32Array:
 static func merchant_route(state: Dictionary,from: Dictionary,to: Dictionary,team: int,find_path: Callable,cells: Array=[],distances: PackedInt32Array=PackedInt32Array(),category:="visitor",load_units:=0.) -> Variant:
 	var stops: Array=[]
 	var rates:={}
+	var capacities:={}
 	for endpoint:Dictionary in [from,to]:
 		if endpoint.get("villageStop",false) or endpoint.get("temporaryStop",false):
 			stops.append({"id":"city:"+str(int(endpoint.id)),"cityId":endpoint.id,"team":endpoint.team,"c":endpoint.c,"r":endpoint.r,"port":false,"restSeconds":CAMP_TIME,"tariff":0.})
@@ -223,12 +224,18 @@ static func merchant_route(state: Dictionary,from: Dictionary,to: Dictionary,tea
 		if not cells.is_empty() and distances.size()==cells.size():
 			var contexts: Array=[city];contexts.append_array(city.get("districts",{}).values())
 			for context in contexts:
-				var dock:=Ports.landing(context)
+				var ages:Array=state.get("ages",[])
+				var required:=Ports.draft(int(ages[team]) if team>=0 and team<ages.size() else 0)
+				var dock:=Ports.landing(context,false,required)
 				if dock.is_empty():continue
 				var exit: Variant=Naval.harbor_exit(cells,distances,state.research[team].known,Vector2i(int(context.c),int(context.r)),true)
 				if exit==null:continue
 				var port_id:="port:%d:%d:%d"%[int(city.id),int(context.c),int(context.r)]
 				rates[port_id]=Ports.rate(dock)
+				var capacity:=0.
+				for berth:Dictionary in context.economy.buildings:
+					if berth.type=="dock" and Ports.active(berth) and Ports.depth(berth)>=required:capacity+=Ports.rate(berth)
+				capacities[port_id]=maxf(rates[port_id],capacity)
 				stops.append({"id":port_id,"cityId":city.id,"team":city.team,"c":context.c,"r":context.r,"port":true,"exit":exit,"restSeconds":rest,"tariff":tariff if dock.get("harborOffice",false) else 0.})
 	var first:="city:"+str(int(from.id));var target:="city:"+str(int(to.id));var start: Dictionary={}
 	for stop in stops:
@@ -267,7 +274,7 @@ static func merchant_route(state: Dictionary,from: Dictionary,to: Dictionary,tea
 					var sailing:float=(sea.size()+2)*1.5+floori(float(sea.size()+1)/SEA_SHIFT)*CAMP_TIME
 					var rate:float=rates[next.id]
 					# Dockhands keep working while this shipment is en route.
-					var wait:=maxf(0.,float(work.get(next.id,0.))/rate-float(elapsed[current.id])-sailing)
+					var wait:=maxf(0.,float(work.get(next.id,0.))/float(capacities[next.id])-float(elapsed[current.id])-sailing)
 					var service:=wait+load_units/rate
 					if path==null or sailing+service<road_time+floori(float(maxi(0,path.size()-1))/ROAD_SHIFT)*CAMP_TIME:
 						path=[current.exit];path.append_array(sea);path.append({"c":next.c,"r":next.r})

@@ -737,3 +737,63 @@ msgstr "Rannavalve"
 
 msgid "Guard coast and transports"
 msgstr "Kaitse rannikut ja transpordilaevu"
+
+msgid "Build cargo yard"
+msgstr "Raja kaubahoov"
+
+msgid "Build breakwater"
+msgstr "Ehita lainemurdja"
+
+msgid "Dredge channel"
+msgstr "Süvenda laevateed"
+
+msgid "Restore pilings"
+msgstr "Paranda vaiu ja kaldakindlustust"
+
+msgid "Add adjacent berth"
+msgstr "Ehita kõrvale uus kai"
+
+msgid "22% faster unloading"
+msgstr "Lossimine on 22% kiirem"
+
+msgid "Less wave damage, more silt"
+msgstr "Vähem lainete tekitatud kahju, rohkem setteid"
+
+msgid "Check materials, shoreline clearance and access."
+msgstr "Kontrolli materjale, vaba kaldaruumi ja ligipääsu."
+
+msgid "%d piers · Depth %.1f m · Draft %.1f m"
+msgstr "Kaisid %d · Sügavus %.1f m · Süvis %.1f m"
+
+msgid "Dredging needed"
+msgstr "Vajab süvendamist"
+
+msgid "Silt %.2f m · Wear %d%% · Scour %d%%"
+msgstr "Setted %.2f m · Kulumine %d%% · Uhtumine %d%%"
+
+msgid "Cargo yard"
+msgstr "Kaubahoov"
+
+msgid "Breakwater"
+msgstr "Lainemurdja"
+
+msgid "Build fish landing"
+msgstr "Ehita kalakai"
+
+msgid "Build naval station"
+msgstr "Raja sõjasadam"
+
+msgid "Accept fishing boats and unload fish faster"
+msgstr "Võta vastu kalapaate ja lossi kala kiiremini"
+
+msgid "50% faster staffed repairs"
+msgstr "Töölised remondivad laevu 50% kiiremini"
+
+msgid "Fish landing"
+msgstr "Kalakai"
+
+msgid "Naval station"
+msgstr "Sõjasadam"
+
+msgid "Berth use over 5 min · %d%%"
+msgstr "Kaide hõivatus 5 minuti jooksul · %d%%"

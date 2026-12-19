@@ -9,6 +9,39 @@ const Equipment=preload("res://scripts/human_equipment.gd")
 const Pier=preload("res://scripts/shore_dock.gd")
 const CYCLE:=12.
 var booths:Dictionary={}
+var waterfront:Node3D
+var frontage_key:=0
+
+func update_frontage(view:Node3D,city:Dictionary,buildings:Array,age:int)->void:
+	var points:Array[Vector2]=[]
+	for dock:Dictionary in buildings:
+		if dock.get("type","")!="dock" or not Ports.active(dock):continue
+		points.append(Vector2(dock.x,dock.z)+Vector2(0,7.15).rotated(-float(dock.get("shoreAngle",0))))
+	if age<1 or points.size()<2:
+		if is_instance_valid(waterfront):waterfront.queue_free()
+		waterfront=null
+		return
+	var key:=hash([city.c,city.r,points,age,buildings.size()])
+	if key==frontage_key and is_instance_valid(waterfront) and waterfront.get_parent()==view:return
+	frontage_key=key
+	if is_instance_valid(waterfront):waterfront.queue_free()
+	waterfront=Node3D.new()
+	waterfront.name="Waterfront"
+	view.add_child(waterfront)
+	for i in points.size():
+		var a:=points[i]
+		for j in i:
+			var b:=points[j]
+			if a.distance_to(b)>42.:continue
+			var clear:=true
+			for site:Dictionary in buildings:
+				if site.get("virtual",false) or site.get("type","")=="dock" or site.get("hp",0)<=0:continue
+				var p:=Vector2(site.x,site.z)
+				if Geometry2D.get_closest_point_to_segment(p,a,b).distance_to(p)<5.:clear=false;break
+			for other:Vector2 in points:
+				if other!=a and other!=b and other.distance_to((a+b)*.5)<a.distance_to(b)*.5:clear=false;break
+			if clear:Works.new().promenade(view,waterfront,a,b,age)
+
 var porters:Dictionary={}
 
 func office(view:Node3D,origin:Vector3,yaw:float)->Node3D:
@@ -54,6 +87,7 @@ static func porter_pose(phase:float)->Dictionary:
 func update(view:Node3D,city:Dictionary,time:float,age:int)->void:
 	var used:={}
 	var buildings:Array=city.economy.get("buildings",[])
+	update_frontage(view,city,buildings,age)
 	for index in buildings.size():
 		var dock:Dictionary=buildings[index]
 		if not dock.get("harborOffice",false) or not Ports.active(dock):continue
@@ -61,7 +95,7 @@ func update(view:Node3D,city:Dictionary,time:float,age:int)->void:
 		var yaw:=float(dock.get("shoreAngle",0))
 		var inland:=Vector2(sin(yaw),cos(yaw))
 		var side:=Vector2(inland.y,-inland.x)
-		var slot:="%s/%s/%s/%s/%s/%s"%[city.c,city.r,place,age,yaw,hash(dock.get("fittings",{}))]
+		var slot:="%s/%s/%s/%s/%s/%s"%[city.c,city.r,place,age,yaw,hash([dock.get("fittings",{}),Works.district_key(dock)])]
 		used[slot]=true
 		var deck_y:=float(dock.get("baseY",.22))+Pier.DECK_HEIGHT
 		if "building_root" in view and is_instance_valid(view.building_root):

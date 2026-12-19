@@ -284,7 +284,8 @@ static func return_fishing_boat(state:Dictionary,ship:Dictionary,tile:Vector2i,c
   for ctx:Dictionary in District.contexts(city):
    if Vector2i(ctx.c,ctx.r)!=tile:continue
    for b:Dictionary in ctx.economy.buildings:
-    if b.type not in ["fisher","harbor"] or not b.get("ready",false) or b.get("disabled",false) or float(b.get("hp",0))<=0:continue
+    var fish_pier:bool=b.type=="dock" and b.get("specialty","")=="fish" and preload("res://scripts/port_operations.gd").depth(b)>=.35
+    if (b.type not in ["fisher","harbor"] and not fish_pier) or not b.get("ready",false) or b.get("disabled",false) or float(b.get("hp",0))<=0:continue
     var exit:Variant=harbor_exit(cells,distances,known,tile)
     if exit==null:continue
     var path:Variant=sea_path(cells,distances,known,Vector2i(ship.c,ship.r),Vector2i(exit.c,exit.r))

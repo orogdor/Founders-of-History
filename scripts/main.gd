@@ -3781,6 +3781,7 @@ func process_game(delta: float) -> void:
 			var training: MilitaryTraining=runtime.training
 			var active: bool=city_created and not settler_mode and not detail_inspection and city==game.cities[active_city_index]
 			var rival: bool=int(city.team)>0
+			HarborGrowth.tick(self,city)
 			var upgrade_rule=func(ctx,type):return CityRules.urban_rule(game,ctx,city_cell_data(ctx),type,is_coast(int(ctx.c),int(ctx.r)),city_has_river(ctx),DistrictContexts.all_buildings(city))
 			AIRoadGates.tick(game,city,ensure_city_runtime,upgrade_rule)
 			AIHousing.refresh_models(game,city,false,refresh_house_context,building_climate)
@@ -6985,7 +6986,7 @@ func urban_titles(parent:Dictionary,city:Dictionary,runtime:Dictionary,layout:Di
 	urban_title_cache[shared_key]=runtime.urbanTitleSurvey
 	return titles
 
-func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent: Dictionary={},preview_only:=false,max_candidates:=0,housing_zone:=-1,keep_inside:=false,fixed_plot:Variant=null,replacing:Dictionary={},offer_only:=false) -> bool:
+func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent: Dictionary={},preview_only:=false,max_candidates:=0,housing_zone:=-1,keep_inside:=false,fixed_plot:Variant=null,replacing:Dictionary={},offer_only:=false,anchor:Dictionary={}) -> bool:
 	if parent.is_empty():parent=city
 	var build_economy:=DistrictContexts.build_economy(parent,city)
 	var heights: Array=runtime.heights;var nav: LocalNavigation=runtime.nav;var team:=int(city.team);var positions: Array=[]
@@ -7069,11 +7070,12 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 		shore_river = river_navigation_for(int(city.c),int(city.r),heights)
 		if not sea_bounds.has_area() and (type == "harbor" or shore_river.buckets.is_empty()):
 			return false
-		if type in ["dock","harbor"] and sea_bounds.has_area():
+		if not anchor.is_empty():positions=HarborGrowth.candidates(anchor,age)
+		elif type in ["dock","harbor"] and sea_bounds.has_area():
 			positions=ShorePlacement.waterfront_sites(detail_visual_for(int(city.c),int(city.r)),type=="harbor")
 		# A shallow tidal flat can have no exact crossing inside the buildable
 		# rectangle. Keep the existing survey as a fallback for these and rivers.
-		for x in range(-108,109,6):
+		for x in range(-108,109,6) if anchor.is_empty() else []:
 			for z in range(-96,97,6):
 				var point:=Vector2(x,z)
 				if type=="fisher" or sea_bounds.has_point(point) or (type=="dock" and not shore_river.buckets.is_empty()):positions.append(point)
@@ -7142,6 +7144,7 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 				if (float(bank.distance)-float(bank.width))*4.2 > 32.0:continue
 			coast_data=shore_placement(city,type,target,heights,0.0,sea_possible)
 			if coast_data.has("error"):continue
+			if not anchor.is_empty() and not HarborGrowth.fits(HarborGrowth.docks(city),anchor,coast_data,age):continue
 			target=Vector2(coast_data.p.x,coast_data.p.z)
 			if absf(target.x)>112.5 or absf(target.y)>97.5:continue
 			if coast_data.has("shoreAngle"):placement_passable=func(_x,_z,_team):return true
@@ -7447,6 +7450,33 @@ func ai_field_site(city: Dictionary,runtime: Dictionary,farm: Variant=null,paren
 				var h:=DetailTerrainScript.detail_height(heights,p.x+dx,p.z+dz);lo=minf(lo,h);hi=maxf(hi,h)
 		if hi-lo<=1.8:return p
 	return null
+
+const HarborGrowth=preload("res://scripts/harbor_growth.gd")
+
+func expand_harbor(parent:Dictionary,ctx:Dictionary,dock:Dictionary)->bool:
+	var age:=int(game.ages[parent.team])
+	if age<1 or parent.team!=ctx.team or not dock.has("shoreAngle"):return false
+	var group:=HarborGrowth.docks(ctx)
+	if group.is_empty() or not group.has(dock) or group.size()>=(4 if age==1 else 14):return false
+	return place_ai_building(ctx,ensure_city_runtime(ctx),"dock",parent,false,0,-1,false,null,{},false,dock)
+
+func breakwater_side(ctx:Dictionary,dock:Dictionary)->int:
+	if not dock.has("shoreAngle") or dock.get("riverBankV276",false):return 0
+	var visual:=detail_visual_for(int(ctx.c),int(ctx.r))
+	var origin:=Vector2(dock.x,dock.z)
+	for sign_x in [-1,1]:
+		var clear:=true
+		for other:Dictionary in ctx.economy.buildings:
+			if is_same(dock,other) or other.get("virtual",false):continue
+			var delta:=(Vector2(other.x,other.z)-origin).rotated(dock.shoreAngle)
+			if delta.x*sign_x>0 and absf(delta.x)<34. and delta.y<10.:clear=false
+		if not clear:continue
+		for z in range(0,23,2):
+			for x in [14.,17.]:
+				var p:=origin+Vector2(x*sign_x,-z).rotated(-dock.shoreAngle)
+				if absf(p.x)>111. or absf(p.y)>96. or DetailTerrainScript.visual_sample(visual,p.x,p.y).z>.12:clear=false
+		if clear:return sign_x
+	return 0
 
 func shore_placement(city: Dictionary,type: String,p: Vector2,heights: Array,angle:=0.0,sea_possible:=true) -> Dictionary:
 	var visual:=detail_visual_for(int(city.c),int(city.r))

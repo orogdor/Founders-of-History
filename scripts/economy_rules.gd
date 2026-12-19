@@ -137,6 +137,9 @@ static func build_rule(state: Dictionary, team: int, type: String, at: Vector2, 
 	if not passable.call(at.x,at.y,team): return {"error":"You can build only on dry land."}
 	for b in state.buildings:
 		if b.team != team or b.get("virtual",false) or float(b.get("hp",0)) <= 0: continue
+		if b.type=="dock" and (b.get("cargoYard",false) or b.get("portJob",{}).get("task","")=="yard"):
+			var yard:=Vector2(b.x,b.z)+Vector2(-6.1,2.5).rotated(-float(b.get("shoreAngle",0)))
+			if yard.distance_to(at)<9.:return {"error":"Another building is too close."}
 		if Walls.shares_wall({"type":type,"x":at.x,"z":at.y,"team":team},b):continue
 		if site_angle!=null and type in Walls.Profile.GATES and Walls.gate_joins_flank({"type":type,"x":at.x,"z":at.y,"team":team,"wallAngleV175":site_angle},b):continue
 		if type == "market" or b.type == "market":

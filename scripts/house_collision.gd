@@ -52,6 +52,8 @@ static func pier_surface(detail: Node,building: Dictionary,age: int,x: float,z: 
  if type=="dock":
   var pier=preload("res://scripts/shore_dock.gd")
   var point:=(Vector2(x,z)-offset-Vector2(building.x,building.z)).rotated(float(building.get("shoreAngle",0.0)))
+  if building.get("cargoYard",false):
+   if Rect2(-8.95,-.925,5.7,6.97).has_point(point) or Rect2(-3.3,3.68,1.7,1.6).has_point(point):return pier.DECK_HEIGHT
   return pier.DECK_HEIGHT if absf(point.x)<=pier.HALF_WIDTH and absf(point.y)<=pier.HALF_LENGTH else null
  if type not in ["fisher","harbor"]:return null
  var design: Dictionary=building.get("houseDesignV354",{})
