@@ -50,6 +50,11 @@ void vertex() {
 		VERTEX += pivot;
 		NORMAL.xy = lift*NORMAL.xy;
 		NORMAL.xz = sweep*NORMAL.xz;
+	} else if (part == 9) {
+		// Lean from the hips in time with the oar sweep.
+		float lean = -.09 + rig.w*.31*sin(t*3.9);
+		VERTEX.yz = turn(lean)*vec2(VERTEX.y-anchor,0.)+vec2(anchor,VERTEX.z);
+		NORMAL.yz = turn(lean)*NORMAL.yz;
 	} else if (part == 6) {
 		// The lateen sail gathers along the sloping spar.
 		float loose = max(0., -VERTEX.z - (1.35+1.37*(VERTEX.y-3.28)));

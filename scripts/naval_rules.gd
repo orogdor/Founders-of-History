@@ -3,6 +3,39 @@ extends RefCounted
 const Grid=preload("res://scripts/campaign_grid.gd")
 const SEA_NEIGHBORS: Array[Vector2i]=[Vector2i(1,0),Vector2i(-1,0),Vector2i(0,1),Vector2i(0,-1),Vector2i(1,1),Vector2i(1,-1),Vector2i(-1,1),Vector2i(-1,-1)]
 
+# Size of each navigable basin. No diagonal connections across headlands.
+# Cached by the world alongside the distance field, never stored in a save.
+static func basin_sizes(cells:Array)->PackedInt32Array:
+ var sizes:=PackedInt32Array()
+ sizes.resize(cells.size())
+ for index in cells.size():
+  if cells[index].land or sizes[index]!=0:continue
+  var queue:=PackedInt32Array([index])
+  sizes[index]=-1
+  var cursor:=0
+  while cursor<queue.size():
+   var at:=queue[cursor]
+   cursor+=1
+   var origin:=Vector2i(at%Grid.COLS,floori(float(at)/Grid.COLS))
+   for delta:Vector2i in Grid.DIRECTIONS:
+    var p:=origin+delta
+    if p.x<0 or p.x>=Grid.COLS or p.y<0 or p.y>=Grid.ROWS:continue
+    var next:=p.y*Grid.COLS+p.x
+    if next>=cells.size() or sizes[next]!=0 or cells[next].land:continue
+    sizes[next]=-1
+    queue.append(next)
+  for member in queue:sizes[member]=queue.size()
+ return sizes
+
+static func basin_at(sizes:PackedInt32Array,tile:Vector2i)->int:
+ var biggest:=0
+ for delta:Vector2i in Grid.DIRECTIONS:
+  var p:=tile+delta
+  if p.x<0 or p.x>=Grid.COLS or p.y<0 or p.y>=Grid.ROWS:continue
+  var index:=p.y*Grid.COLS+p.x
+  if index<sizes.size():biggest=maxi(biggest,sizes[index])
+ return biggest
+
 static func sea_distances(cells: Array) -> PackedInt32Array:
  var result:=PackedInt32Array();result.resize(cells.size());result.fill(65535)
  var queue:=PackedInt32Array()
@@ -36,6 +69,7 @@ static func flows_to(source:Dictionary,tile:Vector2i) -> bool:
 # Two neighbouring river tiles can belong to distinct catchments. Sail
 # between them only through an actual reach. Older maps may lack drainage.
 static func channel_link(a:Dictionary,b:Dictionary,here:Vector2i,there:Vector2i) -> bool:
+ if not a.land and not b.land:return true
  if not a.has("riverTo") and not b.has("riverTo"):return true
  return flows_to(a,there) or flows_to(b,here)
 
@@ -59,11 +93,27 @@ static func sea_path(cells: Array,distances: PackedInt32Array,known: Array,start
    if not sea_allowed(cells,distances,known,p,merchant):continue
    var next:=p.y*Grid.COLS+p.x
    if previous.has(next):continue
-   if merchant and (cells[index].land or cells[next].land) and not channel_link(cells[index],cells[next],Vector2i(c,r),p):continue
+   if not channel_link(cells[index],cells[next],Vector2i(c,r),p):continue
    previous[next]=index;queue.append(next)
  return null
 
+# A river landing must connect to another navigable reach. The detail
+# placement check still verifies that the pier has dry access and wet piles.
+static func river_landing(cells:Array,at:Vector2i)->bool:
+ if at.x<0 or at.y<0 or at.x>=Grid.COLS or at.y>=Grid.ROWS:return false
+ var cell:Dictionary=cells[at.y*Grid.COLS+at.x]
+ if not cell.land or not cell.get("river",false) or float(cell.get("riverWidth",0))<6.:return false
+ for step:Vector2i in Grid.DIRECTIONS:
+  var next:=at+step
+  if next.x<0 or next.y<0 or next.x>=Grid.COLS or next.y>=Grid.ROWS:continue
+  var other:Dictionary=cells[next.y*Grid.COLS+next.x]
+  if not other.land or not other.get("river",false) or float(other.get("riverWidth",0))<6.:continue
+  if channel_link(cell,other,at,next):return true
+ return false
+
 static func harbor_exit(cells: Array,distances: PackedInt32Array,known: Array,at: Vector2i,merchant:=false) -> Variant:
+ if merchant and river_landing(cells,at) and sea_allowed(cells,distances,known,at,true):
+  return {"c":at.x,"r":at.y}
  for delta in SEA_NEIGHBORS:
   var p:=at+delta
   if sea_allowed(cells,distances,known,p,merchant):return {"c":p.x,"r":p.y}
@@ -102,19 +152,24 @@ static func disembark_settler(state: Dictionary,ship: Dictionary,p: Dictionary,c
 
 # Movement and settler transport only; ship combat, upgrades and army cargo are
 # handled separately when the corresponding game systems are connected.
+static func step_duration(ship:Dictionary,cells:Array)->float:
+ var base:=float(SHIPS.data.get(ship.get("kind",""),{}).get("seconds",3.))
+ if ship.get("path",[]).is_empty():return base
+ var tile:Dictionary=ship.path[0]
+ var index:=int(tile.r)*Grid.COLS+int(tile.c)
+ return base*1.2 if index>=0 and index<cells.size() and cells[index].get("ecotype")=="reef" else base
+
 static func advance_ship_movement(state: Dictionary,ship: Dictionary,cells: Array,distances: PackedInt32Array,dt: float) -> void:
  if float(ship.get("hp",0))<=0:return
  ship.clock=float(ship.get("clock",0))+dt
  ship.cool=maxf(0.0,float(ship.get("cool",0))-dt)
  var known: Array=state.research[int(ship.team)].known
  var steps:=0
- while float(ship.clock)>=3.0 and steps<100:
+ while steps<100:
   if ship.path.is_empty():
-   ship.clock=fmod(ship.clock,3.0);break
+   ship.clock=0.;break
   var next: Dictionary=ship.path[0]
-  var index:=int(next.r)*Grid.COLS+int(next.c)
-  var seconds:=3.0
-  if index>=0 and index<cells.size() and cells[index].get("ecotype")=="reef":seconds=3.6
+  var seconds:=step_duration(ship,cells)
   if ship.clock<seconds:break
   ship.clock-=seconds;steps+=1
   if sea_allowed(cells,distances,known,Vector2i(int(next.c),int(next.r))):
@@ -138,6 +193,7 @@ static func queue_ship(state: Dictionary,city: Dictionary,kind: String,grade: St
  var team:=int(city.team);var stock: Dictionary=city.economy.realms[team].resources
  var cost:=Recruitment.troop_cost(definition,grade)
  if "shipbuilding" not in state.research[team].known:return {"error":"Research shipbuilding."}
+ if kind=="ram_galley" and ("iron" not in state.research[team].known or "navigation" not in state.research[team].known):return {"error":TranslationServer.translate("Research iron and navigation.")}
  var harbor_context: Variant=null;var yard:Dictionary={};var exit: Variant=null
  for ctx in District.contexts(city):
   if not slip.is_empty() and (int(slip.c)!=int(ctx.c) or int(slip.r)!=int(ctx.r)):continue

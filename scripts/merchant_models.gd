@@ -35,9 +35,10 @@ static func add_wake(vehicle:Node3D,era:int)->void:
 	wake.visible=false
 	vehicle.add_child(wake)
 
-static func make(sea:bool, era:int, team:int, world:bool) -> Node3D:
+static func make(sea:bool, era:int, team:int, world:bool, fleet_kind:="" ) -> Node3D:
 	era = clampi(era,0,6)
 	var key := ("sea_" if sea else "road_") + str(era)
+	if not fleet_kind.is_empty():key=fleet_kind+"_"+str(era)
 	if not models.has(key):
 		models[key] = load("res://assets/merchant_fleet/"+key+".scn")
 	var vehicle:Node3D = models[key].instantiate()
@@ -79,16 +80,16 @@ static func sail_drive(cargo:Dictionary,moving:bool)->float:
 	return minf(raising,lowering)
 
 static func update(vehicle:Node3D, goods:Dictionary, time:float, metres:float, sea:bool, moving:=false, cargo:Dictionary={}) -> void:
-	var load_mesh:MeshInstance3D=vehicle.get_node("Load")
+	var load_mesh:MeshInstance3D=vehicle.get_node_or_null("Load")
 	var body:MeshInstance3D=vehicle.get_node("Body")
-	var fraction:=Ports.remaining_fraction(cargo,goods)
-	load_mesh.visible=fraction>0.
+	var fraction:=Ports.remaining_fraction(cargo,goods) if load_mesh!=null else 1.
+	if load_mesh!=null:load_mesh.visible=fraction>0.
 	if sea:
 		var drive:=sail_drive(cargo,moving)
 		var t:=time+fposmod(float(cargo.get("id",0))*2.39996,TAU)
 		var rig:=Vector4(t,drive,fraction,sqrt(drive))
 		body.set_instance_shader_parameter("rig",rig)
-		load_mesh.set_instance_shader_parameter("rig",rig)
+		if load_mesh!=null:load_mesh.set_instance_shader_parameter("rig",rig)
 		var swell:=.42+.58*drive
 		vehicle.rotation.z=.031*sin(t*1.63)*swell
 		vehicle.rotation.x=.009*sin(t*1.24+.7)*swell
@@ -160,7 +161,7 @@ static func berth(state:Dictionary, cargo:Dictionary, center:Vector2i, era:int, 
 	for city:Dictionary in state.get("cities",[]):
 		if city.id!=destination.cityId:
 			continue
-		var dock := Ports.at(city,destination)
+		var dock := Ports.at(city,destination,cargo)
 		if dock.is_empty() or not dock.has("shoreAngle"):
 			return {}
 		var yaw := float(dock.shoreAngle)

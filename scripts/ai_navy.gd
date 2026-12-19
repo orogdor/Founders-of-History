@@ -1,5 +1,6 @@
 class_name AINavy
 extends RefCounted
+const Ports=preload("res://scripts/port_operations.gd")
 const Settlement=preload("res://scripts/settlement_rules.gd")
 const District=preload("res://scripts/district_context.gd")
 const Naval=preload("res://scripts/naval_rules.gd")
@@ -27,41 +28,141 @@ static func assign_fishing_ground(state:Dictionary,ship:Dictionary,cells:Array,d
     if path==null:continue
     ship.path=path;ship.fishingTrip={"c":target.x,"r":target.y,"returning":false,"work":0.0};return
 
+# Retreat only to a staffed berth reachable by this vessel. A search that
+# finds no repair service is throttled so an isolated fleet can keep sailing.
+static func seek_repairs(state:Dictionary,ship:Dictionary,cells:Array,distances:PackedInt32Array)->bool:
+ var maximum:=float(ship.get("maxHp",ship.hp))
+ if maximum<=0 or ship.hp>=maximum-.01:
+  ship.erase("refitting")
+  return false
+ if not ship.get("refitting",false) and float(ship.hp)>.42*maximum:return false
+ if ship.get("refitting",false) and not ship.path.is_empty():return true
+ if float(ship.get("repairCheck",0))>float(state.time):return false
+ var known:Array=state.research[int(ship.team)].known
+ var best:Variant=null
+ for city:Dictionary in state.cities:
+  if city.team!=ship.team or float(city.economy.realms[city.team].resources.get("wood",0))<1.:continue
+  for ctx:Dictionary in District.contexts(city):
+   if Ports.repair_rate(Ports.landing(ctx,true))<=0.:continue
+   if Naval.near(ctx,ship):
+    ship.path=[]
+    ship.refitting=true
+    return true
+   var exit:Variant=Naval.harbor_exit(cells,distances,known,Vector2i(ctx.c,ctx.r))
+   if exit==null:continue
+   var route:Variant=Naval.sea_path(cells,distances,known,Vector2i(ship.c,ship.r),Vector2i(exit.c,exit.r))
+   if route is Array and (best==null or route.size()<best.size()):best=route
+ if best is Array:
+  ship.path=best
+  ship.refitting=true
+  ship.clock=0.
+  return true
+ ship.erase("refitting")
+ ship.repairCheck=float(state.time)+60.
+ return false
+
+# Use current coastal sightings, never the positions of ships hidden by fog.
+# Take short legs so a moving convoy or a new sighting can change the order.
+static func guard_coast(state:Dictionary,ship:Dictionary,cells:Array,distances:PackedInt32Array)->void:
+ if not ship.path.is_empty() or ship.kind not in ["warship","ram_galley"]:return
+ var now:=float(state.time)
+ if now<float(ship.get("nextWatch",0)):return
+ ship.nextWatch=now+5.
+ var team:=int(ship.team)
+ var start:=Vector2i(ship.c,ship.r)
+ var known:Array=state.research[team].known
+ var goals:=[]
+ for other:Dictionary in state.ships:
+  if float(other.get("hp",0))<=0.:continue
+  var escort:=int(other.team)==team
+  if escort:
+   if other.kind!="transport" or not other.get("cargo") is Dictionary:continue
+  else:
+   if not Diplomacy.at_war(state,team,int(other.team)) or not Campaign.visible_now(state,team,other):continue
+   if Naval.near(ship,other):return
+  var at:=Vector2i(other.c,other.r)
+  goals.append({"at":at,"score":start.distance_squared_to(at)+(100000 if escort else 0)})
+ goals.sort_custom(func(a,b):return a.score<b.score)
+ var home:Dictionary=ship.get("homeBerth",{})
+ if not home.is_empty():
+  var exit:Variant=Naval.harbor_exit(cells,distances,known,Vector2i(home.c,home.r))
+  if exit!=null:goals.append({"at":Vector2i(exit.c,exit.r)})
+ for goal in goals:
+  var route:Variant=Naval.sea_path(cells,distances,known,start,goal.at)
+  if route==null:continue
+  # Leave a one-tile buffer for the convoy, but sail into the home berth.
+  if goal.has("score") and not route.is_empty():route.pop_back()
+  ship.path=route.slice(0,4)
+  ship.clock=0.
+  return
+
 static func plan(state: Dictionary,team: int,cells: Array,distances: PackedInt32Array,can_traverse: Callable=Callable(),find_path: Callable=Callable(),territory: Dictionary={},prepare_cell: Callable=Callable(),site_ok: Callable=Callable()) -> void:
  var ships: Array=state.get("ships",[]);var owned: Array=[];var towns: Array=[]
  for ship in ships:
   if int(ship.team)==team and float(ship.hp)>0:owned.append(ship)
  for city in state.cities:
   if int(city.team)==team:towns.append(city)
+ var scout_boat:=false
  var transport:=false;var warship:=false;var fishing_towns:={}
+ var building_scout:=false
+ for city in towns:
+  for job in city.get("training",[]):
+   if not job.get("ship",false) or job.get("blocked",false):continue
+   if job.kind=="dispatch":building_scout=true
+   if job.kind=="transport":transport=true
+   if job.kind in ["warship","ram_galley"]:warship=true
  for ship in owned:
   if ship.kind=="fishing_boat":
    fishing_towns[Vector2i(ship.homeCity.c,ship.homeCity.r)]=true
    assign_fishing_ground(state,ship,cells,distances)
   if ship.kind=="transport":transport=true
-  if ship.kind=="warship":warship=true
+  if ship.kind in ["warship","ram_galley"]:warship=true
+  if ship.kind=="dispatch":
+   scout_boat=true
+   if seek_repairs(state,ship,cells,distances):continue
+   if ship.path.is_empty() and float(ship.get("nextSurvey",0))<=float(state.get("time",0)):
+    var course:Variant=Explore.sea_path_to_unknown(state,ship,cells,distances)
+    if course is Array and not course.is_empty():ship.path=course
+    else:ship.nextSurvey=float(state.get("time",0))+90.
  for city in towns:
   var harbor:=false;var fisher:=false;var queued:=false
+  var has_yard:=false
+  var has_dock:=false
+  if team>0:city.erase("navalSupply")
   for b in District.all_buildings(city):
+   if b.type=="harbor" and float(b.get("hp",0))>0:has_yard=true
+   if b.type=="dock" and float(b.get("hp",0))>0:has_dock=true
    if not b.get("ready",false) or b.get("disabled",false) or float(b.get("hp",0))<=0:continue
    if b.type=="harbor":harbor=true
+   if b.type=="dock" and team>0:
+    var stock:Dictionary=city.economy.realms[team].resources
+    if float(stock.get("wood",0))>=80. and float(stock.get("plank",0))>=38.:
+     if not b.get("harborOffice",false):Ports.upgrade(city,b)
+     elif scout_boat:
+      for fitting:String in ["hoist","beacon","quay","slip"]:
+       if Ports.fit(city,b,fitting,int(state.ages[team])):break
    if b.type=="fisher":fisher=true
+  # Set a stock target for ordinary merchants. Never grant resources or
+  # override an existing order. Clear it once a yard has been paid for.
+  if team>0 and has_dock and not has_yard:
+   city.navalSupply=Naval.Economy.DATA.data.buildings.harbor.cost.duplicate()
   for job in city.get("training",[]):
    if job.get("ship",false):queued=true;break
   if queued:continue
-  var kind: String=("transport" if not transport else "warship" if not warship else "") if harbor else ""
+  var kind: String=("dispatch" if not scout_boat and not building_scout else "transport" if not transport else "warship" if not warship else "") if harbor else ""
+  if kind=="warship" and "iron" in state.research[team].known and "navigation" in state.research[team].known and float(city.economy.realms[team].resources.get("iron",0))>=12.:kind="ram_galley"
   if kind.is_empty() and fisher and not fishing_towns.has(Vector2i(city.c,city.r)):kind="fishing_boat"
   if kind.is_empty():continue
   var result:=Naval.queue_ship(state,city,kind,"standard",cells,distances)
-  if result.has("queued"):break
+  if result.has("queued"):
+   if kind=="dispatch":building_scout=true
+   elif kind=="transport":transport=true
+   elif kind in ["warship","ram_galley"]:warship=true
+  elif team>0 and harbor and kind!="fishing_boat":
+   city.navalSupply=Naval.SHIPS.data[kind].cost.duplicate()
  for ship in owned:
-  if ship.kind!="warship" or not ship.get("path",[]).is_empty():continue
-  for enemy in ships:
-   if not Diplomacy.at_war(state,int(enemy.team),team) or float(enemy.hp)<=0:continue
-   if not state.explored[team].has(str(int(enemy.c))+":"+str(int(enemy.r))):continue
-   var path: Variant=Naval.sea_path(cells,distances,state.research[team].known,Vector2i(int(ship.c),int(ship.r)),Vector2i(int(enemy.c),int(enemy.r)))
-   if path!=null:ship.path=path
-   break
+  if ship.kind not in ["warship","ram_galley"] or seek_repairs(state,ship,cells,distances) or not ship.get("path",[]).is_empty():continue
+  guard_coast(state,ship,cells,distances)
 
  # Exploration uses the original navy's real scout, transport and sea paths.
  if not can_traverse.is_valid() or not find_path.is_valid():return
@@ -192,6 +293,7 @@ static func colonial_voyage(state: Dictionary,ship: Dictionary,settler: Dictiona
    if not Naval.sea_allowed(cells,distances,state.research[team].known,next):continue
    var ni: int=next.y*Grid.COLS+next.x
    if previous[ni]!=-2:continue
+   if not Naval.channel_link(cells[index],cells[ni],p,next):continue
    previous[ni]=index;queue.append(ni)
  for i in mini(28,destinations.size()):
   var place: Dictionary=destinations[i];var water: Vector2i=place.water;var goal:=water.y*Grid.COLS+water.x
@@ -235,6 +337,7 @@ static func landing_route(state: Dictionary,ship: Dictionary,target: Dictionary,
    if p.x<0 or p.y<0 or p.x>=Grid.COLS or p.y>=Grid.ROWS:continue
    var ni:=p.y*Grid.COLS+p.x
    if previous[ni]!=-2 or not Naval.sea_allowed(cells,distances,state.research[int(ship.team)].known,p):continue
+   if not Naval.channel_link(cells[idx],cells[ni],Vector2i(c,r),p):continue
    previous[ni]=idx;steps[ni]=dist+1;water.append(ni)
  if best==null:return null
  var path:=[];var at:int=best.at

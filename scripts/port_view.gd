@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Works=preload("res://scripts/quay_works.gd")
 const Ports=preload("res://scripts/port_operations.gd")
 const Models=preload("res://scripts/period_ship_visuals.gd")
 const Humans=preload("res://scripts/human_factory.gd")
@@ -60,18 +61,26 @@ func update(view:Node3D,city:Dictionary,time:float,age:int)->void:
 		var yaw:=float(dock.get("shoreAngle",0))
 		var inland:=Vector2(sin(yaw),cos(yaw))
 		var side:=Vector2(inland.y,-inland.x)
-		var slot:="%s/%s/%s"%[city.c,city.r,place]
+		var slot:="%s/%s/%s/%s/%s/%s"%[city.c,city.r,place,age,yaw,hash(dock.get("fittings",{}))]
 		used[slot]=true
-		if not booths.has(slot) or not is_instance_valid(booths[slot]):
-			var at:=place+inland*4.+side*2.7
-			booths[slot]=office(view,Vector3(at.x,maxf(.24,view.display_height(at.x,at.y)),at.y),yaw)
-		if float(dock.get("unloadUntil",0))<=time:continue
-		var count:=ceili(Ports.staff(dock))
-		var kind:=load_kind(dock.get("unloadKind",""))
 		var deck_y:=float(dock.get("baseY",.22))+Pier.DECK_HEIGHT
 		if "building_root" in view and is_instance_valid(view.building_root):
 			var pier:Node3D=view.building_root.get_node_or_null("Building_%d"%index)
 			if pier!=null:deck_y=pier.position.y+Pier.DECK_HEIGHT
+		if not booths.has(slot) or not is_instance_valid(booths[slot]):
+			var at:=place+inland*4.+side*2.7
+			var post:=office(view,Vector3(at.x,maxf(.24,view.display_height(at.x,at.y)),at.y),yaw)
+			Works.new().build(post,Vector3(place.x,deck_y,place.y),yaw,dock,age)
+			booths[slot]=post
+		var count:=ceili(Ports.staff(dock))
+		var working:=float(dock.get("unloadUntil",0))>time and count>0
+		if dock.get("fittings",{}).has("hoist"):Works.animate(booths[slot].get_node("Quayside"),time-float(dock.get("unloadStart",time)),working)
+		if dock.get("fittings",{}).has("beacon"):
+			var fire:Node3D=booths[slot].get_node("Quayside/Beacon/Fire")
+			fire.scale.y=.94+.09*sin(time*6.6)+.06*sin(time*11.31)
+			fire.rotation.y=time*1.21
+		if not working:continue
+		var kind:=load_kind(dock.get("unloadKind",""))
 		for i in count:
 			var key:=slot+"/%d/%d/%s"%[i,age,kind]
 			used[key]=true

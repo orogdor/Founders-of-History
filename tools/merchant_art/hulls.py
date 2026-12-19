@@ -496,6 +496,77 @@ def steel(m, load, age):
         m.box((0, 0.896, 4.261), (1.374, 0.046, 0.733), RED)
 
 
+def deckhand(m, x, y, z, size, cloth, rowing=False, bronze=False):
+    """Painted figures share the hull draw call and the stroke clock."""
+    skin = "bc774c" if x < 0 else "dc9b64"
+    hat = GOLD if bronze else DARK
+    def point(dx, dy, dz):
+        return (x + dx*size, y + dy*size, z + dz*size)
+
+    seated = .26 if rowing else .46
+    for side in (-1, 1):
+        m.beam(point(.1*side, seated, 0), point(.12*side, .03, -.15 if rowing else .04), .064*size, DARK)
+    start = len(m.v)
+    m.box(point(0, seated+.158, 0), (.354*size,.385*size,.232*size), cloth, bevel=.17)
+    m.oval(point(0, seated+.456, 0), (.114*size,.143*size,.118*size), skin, 7, 4)
+    m.oval(point(0, seated+.54, 0), (.129*size,.094*size,.134*size), hat, 7, 4)
+    if bronze:
+        m.box(point(0,seated+.68,0), (.073*size,.18*size,.243*size), RED)
+    for side in (-1, 1):
+        shoulder = point(.16*side, seated+.264,0)
+        elbow = point(.196*side, seated+.113,-.054 if rowing else .067)
+        grip = point(.12*side, seated+.125,-.312 if rowing else .22)
+        m.beam(shoulder, elbow, .058*size, cloth)
+        m.beam(elbow, grip, .043*size, skin)
+    if rowing:
+        m.mark(start, 9, y+seated*size)
+
+
+def outfitting(m, age):
+    w, h = WIDTH[age], DECK[age]
+    if age < 3:
+        # Lash a steering paddle against one quarter, just clear of the cargo.
+        m.beam((.19,h+1.12,-3.02),(.9,-.17,-4.88),.054, OAK, True)
+        m.oval((.899,-.08,-4.84),(.115,.31,.38),PLANK,8,4)
+        if age == 0:
+            deckhand(m,0,.26,-2.16,1.46,"967451",True)
+            m.crate((0,.12,3.21),.55)
+        elif age == 1:
+            deckhand(m,0,h,-3.47,1.05,LINEN)
+            for sign in (-1,1):
+                m.oval((sign*.58,h+.18,4.01),(.09,.147,.26),LINEN,8,4)
+                m.oval((sign*.65,h+.18,4.04),(.064,.094,.1),INK,7,4)
+        else:
+            deckhand(m,.12,h,-3.18,.92,TEAL)
+            for sign in (-1,1):
+                m.box((sign*.74,1.91,-3.09),(.17,.53,1.54),LINEN)
+                m.box((sign*.74,1.71,-3.09),(.18,.086,1.55),RED)
+    elif age in (3,4):
+        # Windlass with handles and a suspended iron anchor on the bow.
+        z=3.42
+        for sign in (-1,1):
+            m.box((sign*.41,h+.27,z),(.14,.57,.17),OAK)
+        m.beam((-.62,h+.45,z),(.62,h+.45,z),.14,ROPE,True)
+        m.beam((-.58,h+.75,z),(-.58,h+.15,z),.041,BRIGHT)
+        m.line((.52,h+.48,z),(1.21,h+.37,z),.045,.032)
+        m.beam((1.21,h+.56,z),(1.21,.36,z),.043,IRON)
+        m.beam((1.21,h+.29,z-.31),(1.21,h+.29,z+.31),.058,OAK)
+        m.path([(1.21,.64,z-.34),(1.21,.38,z),(1.21,.64,z+.34)], .048,IRON,6)
+        deckhand(m,-.89,h,2.77,.76,RED)
+    else:
+        # Lifebuoys on the bridge wings and a raised signal halyard.
+        z=0. if age==5 else -3.468
+        for side in (-1,1):
+            x=side*(1.12 if age==5 else 1.03)
+            for j in range(12):
+                a=j*pi/6
+                b=a+pi/6
+                m.beam((x,h+.69+.126*cos(a),z+.126*sin(a)),(x,h+.69+.126*cos(b),z+.126*sin(b)),.031,RED if j%3 else WHITE)
+        m.beam((-.72,h+.22,z-.57),(-.72,h+2.42,z-.57),.034,WHITE)
+        for i,col in enumerate((GOLD,FLAG,RED)):
+            m.box((-.57,h+2.31-i*.205,z-.57),(.27,.168,.03),col)
+
+
 def make(age):
     m = Rig("Body")
     goods = DeckLoad()
@@ -506,4 +577,12 @@ def make(age):
         sailer(m, goods, age)
     else:
         steel(m, goods, age)
+    outfitting(m, age)
+    # Paired mooring bitts and coiled hawsers at the stern.
+    for side in (-1, 1):
+        x = side * WIDTH[age] * .53
+        y = DECK[age] + (.39 if age == 2 else .26)
+        m.beam((x,y-.35,-3.52),(x,y+.19,-3.52),.085, OAK if age<5 else IRON, True)
+        for j in range(3):
+            m.path([(x+.14*cos(i*pi/6), y-.13+j*.062, -3.52+.14*sin(i*pi/6)) for i in range(13)], .034, ROPE, 5)
     return [m, goods]

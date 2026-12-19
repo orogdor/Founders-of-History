@@ -52,6 +52,8 @@ var notice_button:Button
 var upgrade: Button
 var restock_herd: Button
 var slipway: HFlowContainer
+const PortWorks=preload("res://scripts/port_operations.gd")
+var fit_buttons:Dictionary={}
 var office:Button
 var pier:Button
 var hull_buttons:Dictionary={}
@@ -152,16 +154,25 @@ func _ready() -> void:
 	for kind:String in NavalRules.SHIPS.data:
 		var button:=Button.new()
 		var ship:Dictionary=NavalRules.SHIPS.data[kind]
-		button.text=str(ship.name);button.tooltip_text="Build "+str(ship.name).to_lower()+" · "+BuildFeedback.format(ship.cost)
+		button.text=tr(ship.name);button.tooltip_text=tr("Build")+" "+tr(ship.name).to_lower()+" · "+BuildFeedback.format(ship.cost)
 		button.accessibility_name=button.tooltip_text
-		ActionArt.decorate(button,"tech/fishing" if kind=="fishing_boat" else "tech/shipbuilding",22)
+		ActionArt.decorate(button,"fleet/"+kind,38)
 		button.pressed.connect(order_boat.bind(kind));slipway.add_child(button);hull_buttons[kind]=button
 	office=Button.new()
 	office.text=tr("Harbor office")
 	office.tooltip_text=tr("Unload faster, collect duty and repair ships")+" · "+BuildFeedback.format(preload("res://scripts/port_operations.gd").OFFICE_COST)
-	ActionArt.decorate(office,"trade",24)
+	ActionArt.decorate(office,"fleet/office",34)
 	office.pressed.connect(open_office)
 	slipway.add_child(office)
+	for key:String in PortWorks.FITTINGS:
+		var part:Dictionary=PortWorks.FITTINGS[key]
+		var item:=Button.new()
+		item.text=tr(part.name)
+		item.tooltip_text=tr(part.effect)+" · "+BuildFeedback.format(part.cost)
+		ActionArt.decorate(item,"fleet/"+key,34)
+		item.pressed.connect(fit_pier.bind(key))
+		slipway.add_child(item)
+		fit_buttons[key]=item
 	pier=Button.new();pier.text="Boat jetty";pier.tooltip_text="Place a separate boat jetty at the waterline"
 	ActionArt.decorate(pier,"tech/harbor_cranes",22)
 	pier.pressed.connect(func():host.game_hud.dock_menu.choose_building_type("dock"));slipway.add_child(pier)
@@ -234,12 +245,29 @@ func format_resources(resources: Dictionary) -> String:
 func set_value(key: String,text: String,show:=true) -> void:
 	values[key].row.visible=show;values[key].value.text=text
 
+func refresh_port_view()->void:
+	if host.detail_mode and is_instance_valid(host.detail_root):
+		host.detail_root.port_view.update(host.detail_root,host.current_build_context(),float(host.elapsed),int(host.game.ages[0]))
+
+func fit_pier(key:String)->void:
+	var dock:Variant=selected()
+	if not dock is Dictionary or host.detail_inspection and host.detail_district.is_empty():return
+	var city:Dictionary=host.game.cities[host.active_city_index]
+	if int(city.team)!=0 or host.current_build_context().team!=0:return
+	if PortWorks.fit(city,dock,key,int(host.game.ages[0])):
+		refresh_port_view()
+		host.update_status(tr(PortWorks.FITTINGS[key].effect))
+		host.update_resources_status()
+		refresh()
+	else:host.update_status(tr("Check materials, era and dock status."))
+
 func open_office()->void:
 	var dock:Variant=selected()
 	if not dock is Dictionary or host.detail_inspection and host.detail_district.is_empty():return
 	var city:Dictionary=host.game.cities[host.active_city_index]
 	if int(city.team)!=0 or host.current_build_context().team!=0:return
 	if preload("res://scripts/port_operations.gd").upgrade(city,dock):
+		refresh_port_view()
 		host.update_status(tr("Office ready. Assign dock workers to unload and repair."))
 		host.update_resources_status()
 		refresh()
@@ -253,7 +281,7 @@ func order_boat(kind:String)->void:
 	var slip:={"c":ctx.c,"r":ctx.r,"x":b.x,"z":b.z}
 	var city:Dictionary=host.game.cities[host.active_city_index]
 	var result:=NavalRules.queue_ship(host.game,city,kind,"standard",host.grid,host.ensure_sea_distances(),slip)
-	host.update_status(str(result.error) if result.has("error") else str(NavalRules.SHIPS.data[kind].name)+" was added to the build queue.")
+	host.update_status(str(result.error) if result.has("error") else tr("Added to the shipyard queue · %s")%tr(NavalRules.SHIPS.data[kind].name))
 	host.update_resources_status();host.refresh_training_status();refresh()
 
 func refresh_recipe(definition:Dictionary,stock:Dictionary)->void:
@@ -437,14 +465,28 @@ func refresh() -> void:
 	if slipway.visible:
 		pier.visible=b.type!="dock"
 		office.visible=b.type=="dock" and not b.get("harborOffice",false)
+		for key:String in fit_buttons:
+			fit_buttons[key].visible=b.type=="dock" and b.get("harborOffice",false) and int(host.game.ages[0])>=int(PortWorks.FITTINGS[key].age) and not b.get("fittings",{}).has(key)
 		if b.type=="dock":
+			caption.text+="\n"+tr("Unloading %.2f/s · Repair %.2f HP/s")%[PortWorks.rate(b),PortWorks.repair_rate(b)]
+			if b.has("landedUnits"):
+				caption.text+="\n"+tr("Landed %.1f units · %d calls")%[float(b.landedUnits),int(b.get("portCalls",0))]
+			if float(b.get("unloadUntil",0.))>float(host.game.time):
+				caption.text+=" · "+tr("Unloading %s")%str(Economy.DATA.data.resource_names.get(b.get("unloadKind",""),tr("cargo")))
+			for key:String in b.get("fittings",{}):
+				if PortWorks.FITTINGS.has(key):caption.text+=" · "+tr(PortWorks.FITTINGS[key].name)
 			caption.text+="\n"+(tr("Harbor office · %.1f workers")%float(b.get("assigned",0)) if b.get("harborOffice",false) else tr("Bare dock · slow unloading"))
 		var known:bool="shipbuilding" in host.game.research[int(city.team)].known
 		for kind:String in hull_buttons:
 			var button:Button=hull_buttons[kind]
 			button.visible=b.type=="harbor" or (b.type=="fisher" and kind=="fishing_boat")
 			button.disabled=not known or b.get("disabled",false)
-			button.tooltip_text=("Research shipbuilding" if not known else "Resume the building's work" if b.get("disabled",false) else "Build · "+BuildFeedback.format(NavalRules.SHIPS.data[kind].cost))
+			button.tooltip_text=(tr("Research shipbuilding") if not known else tr("Resume the building's work") if b.get("disabled",false) else tr("Build")+" · "+BuildFeedback.format(NavalRules.SHIPS.data[kind].cost))
+			if kind=="ram_galley" and ("iron" not in host.game.research[0].known or "navigation" not in host.game.research[0].known):
+				button.disabled=true
+				button.tooltip_text=tr("Research iron and navigation.")
+			elif kind=="dispatch":button.tooltip_text+=" · "+tr("Fast coastal survey vessel")
+			button.accessibility_name=button.text+" · "+button.tooltip_text
 		var parent:Dictionary=host.game.cities[host.active_city_index]
 		for job:Dictionary in parent.get("training",[]):
 			var site:Dictionary=job.get("harbor",{})

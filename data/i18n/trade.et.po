@@ -599,3 +599,141 @@ msgstr "Teelõigust läbitud %d%% · sõita veel umbes %d s"
 
 msgid "Shipment tracking stopped"
 msgstr "Saadetise jälgimine lõppes"
+
+msgid "Scout cutter"
+msgstr "Luurepaat"
+
+msgid "Ram galley"
+msgstr "Rammgaleer"
+
+msgid "Harbor beacon"
+msgstr "Sadama märgutuli"
+
+msgid "Watch the approaches within four tiles"
+msgstr "Valvab sadama ümbrust nelja ruudu ulatuses"
+
+msgid "Stone quay"
+msgstr "Kivikai"
+
+msgid "Reinforced landing · 25% faster unloading"
+msgstr "Tugevdatud kai · 25% kiirem lossimine"
+
+msgid "Cargo hoist"
+msgstr "Kaubakraana"
+
+msgid "Lifting tackle · 50% more cargo per porter"
+msgstr "Tõsteseade · iga tööline lossib 50% rohkem kaupa"
+
+msgid "Repair shed"
+msgstr "Remondikuur"
+
+msgid "Double staffed repair speed"
+msgstr "Kahekordistab sadamatööliste remondikiirust"
+
+msgid "Check materials, era and dock status."
+msgstr "Kontrolli materjalivaru, ajastut ja kai seisukorda."
+
+msgid "Unloading %.2f/s · Repair %.2f HP/s"
+msgstr "Lossimine %.2f üh/s · remont %.2f EP/s"
+
+msgid "Landed %.1f units · %d calls"
+msgstr "Lossitud %.1f ühikut · %d laevakülastust"
+
+msgid "Unloading %s"
+msgstr "Lossimisel on %s"
+
+msgid "cargo"
+msgstr "kaup"
+
+msgid "Research iron and navigation."
+msgstr "Avasta rauatöö ja meresõit."
+
+msgid "Fast coastal survey vessel"
+msgstr "Kiire ranniku uurimise laev"
+
+msgid "Underway"
+msgstr "Teel"
+
+msgid "Moored"
+msgstr "Peatunud"
+
+msgid "Returning with catch"
+msgstr "Naaseb saagiga"
+
+msgid "Fishing"
+msgstr "Kalapüügil"
+
+msgid "Exploring"
+msgstr "Luurel"
+
+msgid "Troops aboard"
+msgstr "Väed pardal"
+
+msgid "Settler aboard"
+msgstr "Asunik pardal"
+
+msgid "%s · %.0f HP · %d tiles left"
+msgstr "%s · %.0f EP · jäänud %d ruutu"
+
+msgid "All reachable waters have been surveyed."
+msgstr "Kõik ligipääsetavad veed on uuritud."
+
+msgid "Sail or land"
+msgstr "Seila või randu"
+
+msgid "Load the settler"
+msgstr "Võta asunik pardale"
+
+msgid "Load the army"
+msgstr "Võta vägi pardale"
+
+msgid "Stop"
+msgstr "Peatu"
+
+msgid "Sail"
+msgstr "Seila"
+
+msgid "Stop automatic sailing"
+msgstr "Lõpeta automaatne meresõit"
+
+msgid "Automatic fishing"
+msgstr "Automaatne kalapüük"
+
+msgid "Explore the coast"
+msgstr "Uuri rannikut"
+
+msgid "Return to home berth"
+msgstr "Naase kodusadamasse"
+
+msgid "Surveying uncharted waters"
+msgstr "Uurib tundmatuid vesi"
+
+msgid "Automatic sailing stopped"
+msgstr "Automaatne meresõit peatatud"
+
+msgid "Home berth is unreachable."
+msgstr "Kodusadamasse ei pääse."
+
+msgid "Returning to home berth"
+msgstr "Naaseb kodusadamasse"
+
+msgid "Research shipbuilding"
+msgstr "Avasta laevaehitus"
+
+msgid "Resume the building's work"
+msgstr "Taasta hoone töö"
+
+msgid "Build"
+msgstr "Ehita"
+
+msgid "Added to the shipyard queue · %s"
+msgstr "Lisatud ehitusjärjekorda · %s"
+
+msgid "The ship stops."
+msgstr "Laev peatub."
+
+msgid "Coastal guard"
+msgstr "Rannavalve"
+
+msgid "Guard coast and transports"
+msgstr "Kaitse rannikut ja transpordilaevu"

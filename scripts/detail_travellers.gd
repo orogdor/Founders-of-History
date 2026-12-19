@@ -103,7 +103,7 @@ func create_entry(key: String,kind: String,team: int,unit: Dictionary={}) -> Dic
   if key.begins_with("trade:"):
    root.add_child(Traders.make(true,era,team,false))
   else:
-   Marker.add_ship(root,str(unit.get("kind","transport")),team,era);root.scale=Vector3.ONE*(16.0 if unit.has("kind") else 5.0)
+   Marker.add_ship(root,str(unit.get("kind","transport")),team,era,true);root.scale=Vector3.ONE*(16.0 if unit.has("kind") else 5.0)
  elif kind in ["rail","air"]:
   Freight.freight(root,kind,era,team);root.scale=Vector3.ONE*(4.5 if kind=="rail" else 7.8)
  else:
@@ -154,6 +154,7 @@ func show_entry(key: String,kind: String,team: int,pose: Dictionary,unit: Dictio
  entry.last_point=pos;entry.last_time=host.elapsed
  entry.root.visible=true;entry.root.position=Vector3(x,water_y if kind=="boat" else y+float(pose.get("elevation",0)),z);entry.root.rotation.y=heading
  entry.root.set_meta("alive",true)
+ if key.begins_with("fleet:"):Marker.animate_ship(entry.root,unit,float(host.elapsed))
  if key.begins_with("trade:") and kind in ["caravan","boat"]:
   var model:Node3D=entry.root.get_node("MerchantVessel" if kind=="boat" else "MerchantWagon")
   Traders.update(model,unit.get("goods",{}),float(host.elapsed),distance if pose.moving else 0.,kind=="boat",pose.moving,unit)
@@ -231,7 +232,7 @@ func sync() -> void:
   if not ship.path.is_empty():
    var dx:float=(float(ship.path[0].c)-float(ship.c))*225.0
    var dz:float=(float(ship.path[0].r)-float(ship.r))*195.0
-   var fraction:=clampf(float(ship.get("clock",0.0))/3.0,0,1)
+   var fraction:=clampf(float(ship.get("clock",0.0))/Traders.Naval.step_duration(ship,host.grid),0,1)
    pose.x+=dx*fraction;pose.z+=dz*fraction;pose.moving=true
    heading=atan2(dx,dz)
   show_entry("fleet:%d" % int(ship.id),"boat",int(ship.team),pose,ship,heading)

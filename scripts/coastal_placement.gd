@@ -37,7 +37,10 @@ static func sea(type: String,p: Vector2,surface: Callable,_detail: Callable,ocea
  if length<0.001:return {"error":"Choose a shoreline for the jetty where land meets water."}
  var inland:=Vector2(dx/length,dz/length);var side:=Vector2(inland.y,-inland.x)
  var low:=p-inland*6;var high:=p+inland*6
- if float(surface.call(low.x,low.y))>=0 or float(surface.call(high.x,high.y))<=0.15:return {"error":"Choose the shoreline, not inland or open sea."}
+ # Only a pile-supported jetty can straddle tidal flats. Keep the landward
+ # access at full dry height, and check the whole shore end after snapping.
+ var dry_min:=.045 if type=="dock" else .15
+ if float(surface.call(low.x,low.y))>=0 or float(surface.call(high.x,high.y))<=0.:return {"error":"Choose the shoreline, not inland or open sea."}
  var lo:=-6.0;var hi:=6.0
  for i in 12:
   var mid:=(lo+hi)/2;var q:=p+inland*mid
@@ -47,8 +50,9 @@ static func sea(type: String,p: Vector2,surface: Callable,_detail: Callable,ocea
  if absf(q.x)>106.5 or absf(q.y)>91.5:return {"error":"The whole shore building must fit on this detail map."}
  for u in [-2,0,2]:
   var land: Vector2=q+inland*7.5+side*float(u);var water: Vector2=q-inland*7.5+side*float(u)
-  if float(surface.call(land.x,land.y))<=0.15 or float(surface.call(water.x,water.y))>=0 or not bool(ocean.call(water.x,water.y)):return {"error":"The land part of the building must stay dry and the quay must reach the sea."}
+  if float(surface.call(land.x,land.y))<=dry_min or float(surface.call(water.x,water.y))>=0 or not bool(ocean.call(water.x,water.y)):return {"error":"The land part of the building must stay dry and the quay must reach the sea."}
  var entry:=q+inland*maxf(11.5,depth+4)
+ if absf(entry.x)>112.5 or absf(entry.y)>97.5:return {"error":"The bank has no dry access."}
  if float(surface.call(entry.x,entry.y))<=0.15:return {"error":"The building's landward entrance has no dry access."}
  return {"p":{"x":q.x,"z":q.y},"shoreAngle":atan2(inland.x,inland.y),"landEntry":{"x":entry.x,"z":entry.y},"baseY":0.22}
 
@@ -98,3 +102,37 @@ static func inland(type: String,p: Vector2,surface: Callable,_detail: Callable,o
    if near_water:break
  if not near_water:return {"error":"Choose a spot within 32 m of the sea." if type=="harbor" else "Choose a spot within 32 m of the sea or a river."}
  return {"p":{"x":p.x,"z":p.y},"inlandCoast":true}
+
+# Candidate points on the same bilinear shore used by sea(). Each crossing is
+# sampled twice between the original 17x17 vertices. Exact clearance, terrain,
+# access and building collisions are still checked by the normal placement path.
+static func waterfront_sites(visual:PackedVector4Array,shipyard:bool)->Array:
+ var result:=[]
+ if visual.size()!=289:return result
+ var span:=Vector2(225.,195.)
+ var seen:={}
+ for row in 33:
+  for col in 33:
+   var i:=mini(col/2,15)
+   var j:=mini(row/2,15)
+   var idx:=j*17+i
+   var u:=col*.5-i
+   var v:=row*.5-j
+   var a:=visual[idx].z
+   var b:=visual[idx+1].z
+   var c:=visual[idx+17].z
+   var d:=visual[idx+18].z
+   var height:=lerpf(lerpf(a,b,u),lerpf(c,d,u),v)
+   var slope:=Vector2(lerpf(b-a,d-c,v),lerpf(c-a,d-b,u))*16./span
+   if slope.length_squared()<.000001:continue
+   var distance:=height/slope.length()
+   if absf(distance)>5.5:continue
+   var normal:=slope.normalized()
+   var p:=(Vector2(col,row)/32.-Vector2(.5,.5))*span-normal*distance
+   for offset:float in ([16.,23.,11.] if shipyard else [0.]):
+    var site:=p+normal*offset
+    if absf(site.x)>106.5 or absf(site.y)>91.5:continue
+    var key:=Vector2i((site/2.).round())
+    if not seen.has(key):result.append(site);seen[key]=true
+ result.sort_custom(func(a:Vector2,b:Vector2):return a.length_squared()<b.length_squared())
+ return result

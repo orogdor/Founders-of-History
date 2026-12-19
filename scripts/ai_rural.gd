@@ -7,6 +7,21 @@ const Minerals=preload("res://scripts/mineral_sites.gd")
 const Growth=preload("res://scripts/ai_growth_policy.gd")
 const SITES={"claypit":"clay","coppermine":"copper","tinmine":"tin","lumber":"wood","quarry":"stone","hunter":"game","fisher":"coast","well":"water","farm":"grain","mine":"ore","oilwell":"oil"}
 const CHAINS={"wood":["lumber"],"stone":["quarry"],"bread":["hunter","fisher","farm","mill","bakery"],"water":["well"],"grain":["farm"],"plank":["lumber","saw"],"ore":["mine"],"coal":["coal"],"iron":["mine","coal","smelter"],"weapons":["smith"],"paper":["printer"],"saltpeter":["nitrate"],"gunpowder":["nitrate","coal","powdermill"],"steel":["mine","coal","smelter","steelworks"],"machines":["steelworks","engineworks"],"oil":["oilwell"],"fuel":["oilwell","refinery"],"clay":["claypit"],"pottery":["claypit","pottery_kiln"],"cutstone":["quarry","mason"],"copper":["coppermine"],"tin":["tinmine"],"bronze":["coppermine","tinmine","bronze_foundry"],"carts":["cartwright"]}
+# A shortage normally defers staffed buildings. An unstaffed timber
+# landing can still receive supplies from another town in the same realm.
+static func supply_landing(state:Dictionary,city:Dictionary)->bool:
+ var team:=int(city.team)
+ if team<=0:return false
+ var realm:Dictionary=city.economy.realms[team]
+ if not realm.get("foodShortage",false) or realm.get("waterShortage",false):return false
+ if float(realm.pop)<Growth.minimum_population("dock") or float(realm.resources.get("wood",0))<50.+float(preload("res://data/economy.json").data.buildings.dock.cost.wood):return false
+ for other:Dictionary in state.get("cities",[]):
+  if int(other.team)!=team or other.id==city.id:continue
+  if other.economy.realms[team].get("foodShortage",false):continue
+  for site:Dictionary in District.all_buildings(other):
+   if site.type=="dock" and site.get("ready",false) and not site.get("disabled",false) and float(site.get("hp",0))>0:return true
+ return false
+
 static func useful(state: Dictionary,city: Dictionary) -> Dictionary:
  var team:=int(city.team);var age:=int(state.ages[team]);var research:Dictionary=state.research[team];var realm:Dictionary=city.economy.realms[team];var stock:Dictionary=realm.resources;var pop:=float(realm.pop);var needed:Dictionary={}
  var wait:Variant=research.get("ageWait")
@@ -28,7 +43,8 @@ static func useful(state: Dictionary,city: Dictionary) -> Dictionary:
   if float(stock.get("tin",0))<16:needed.tinmine=true
  if age>=2 and float(stock.get("ore",0))<15:needed.mine=true
  if age>=6 and float(stock.get("oil",0))<20:needed.oilwell=true
- if "shipbuilding" in research.known:needed.harbor=true
+ if "shipbuilding" in research.known:needed.harbor=true;needed.dock=true
+ elif "fishing" in research.known and age>=1:needed.dock=true
  var happiness:=Needs.calculate(city,age)
  if pop>=10 and int(happiness.missing)>0 and Era.edible_supply(stock)>=pop*2.:
   for type in Rules.DATA.data.good_buildings:
@@ -44,7 +60,8 @@ static func useful(state: Dictionary,city: Dictionary) -> Dictionary:
    if recipe.get("deposit")!=null and resources.has(str(recipe.deposit)) and int(recipe.age)<=age:needed[type]=true
  var planning:=city.duplicate();planning.economy=city.economy.duplicate();planning.economy.buildings=District.all_buildings(city)
  for type in needed.keys():
-  if not Growth.can_develop(type,planning):needed.erase(type)
+  if type=="dock" and fisher and supply_landing(state,city):continue
+  if not Growth.can_develop(type,planning,[],210. if type in ["dock","harbor"] else 0.):needed.erase(type)
  return needed
 static func exhausted(parent: Dictionary,building: Dictionary) -> bool:
  if not building.get("ready",false):return false
@@ -63,10 +80,11 @@ static func exhausted(parent: Dictionary,building: Dictionary) -> bool:
 # tower in the countryside is not employment. Keep the centre dominant.
 static func workplace(building:Dictionary)->bool:
  var kind:String=building.type
+ if kind=="dock" and not building.get("harborOffice",false):return false
  if kind in ["well","warehouse"] or building.get("shopClosed",false) or building.get("timberExhausted",false):return false
  var status:=str(building.get("status",""))
  if "accessible raw materials" in status or "deposit is exhausted" in status:return false
- return not building.get("virtual",false) and building.get("ready",false) and not building.get("disabled",false) and float(building.get("hp",0))>0. and (kind in SITES or kind in Rules.DATA.data.good_buildings or kind in ["mill","pasture","forester","trading_post","market","saw"])
+ return not building.get("virtual",false) and building.get("ready",false) and not building.get("disabled",false) and float(building.get("hp",0))>0. and (kind in SITES or kind in Rules.DATA.data.good_buildings or kind in ["mill","pasture","forester","trading_post","market","saw","dock","harbor"])
 
 # A farmstead requires a separate field on its own tile. Off-duty workers
 # still have a workplace, but an empty farm cannot support a village.
@@ -197,9 +215,10 @@ static func village_kind(parent:Dictionary,ctx:Dictionary)->String:
  for b:Dictionary in ctx.economy.buildings:
   if b.get("virtual",false) or not b.get("ready",false) or float(b.get("hp",0))<=0.:continue
   if b.type=="house":homes+=1
+  elif b.type in ["dock","harbor"] and active_site(ctx,b):kind=TranslationServer.translate("Port village")
   elif kind.is_empty() and active_site(ctx,b):
    match b.type:
-    "fisher","harbor":kind="Fishing village"
+    "fisher":kind="Fishing village"
     "quarry","mine","coppermine","tinmine","claypit","gem_mine":kind="Mining village"
     "forester","lumber","saw":kind="Woodland village"
     "farm","pasture","orchard","vegetable_garden","mill":kind="Farming village"

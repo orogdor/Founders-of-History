@@ -54,8 +54,25 @@ static func in_range(a: Dictionary,b: Dictionary,radius: int) -> bool:
 	var dc:=absi(int(a.c)-int(b.c));var dr:=absi(int(a.r)-int(b.r))
 	return dc<=radius and dr<=radius and dc+dr<=radius+1
 
+# Derived from active berths at the normal visibility cadence. A destroyed
+# or disabled beacon leaves the chart intact but no longer reveals units.
+static func refresh_beacons(state:Dictionary)->void:
+	var lights:=[]
+	for city:Dictionary in state.cities:
+		if int(state.ages[city.team])<2:continue
+		for ctx:Dictionary in preload("res://scripts/district_context.gd").contexts(city):
+			for building:Dictionary in ctx.economy.buildings:
+				if building.type!="dock" or not building.get("fittings",{}).has("beacon"):continue
+				if not preload("res://scripts/port_operations.gd").active(building):continue
+				lights.append({"team":city.team,"c":ctx.c,"r":ctx.r})
+				reveal(state,int(city.team),int(ctx.c),int(ctx.r),4)
+				break
+	state.harborLights=lights
+
 static func visible_now(state: Dictionary,team: int,where: Dictionary) -> bool:
 	if not where.has("c") or not where.has("r"):return false
+	for beacon in state.get("harborLights",[]):
+		if int(beacon.team)==team and in_range(beacon,where,4):return true
 	for city in state.get("cities",[]):
 		if int(city.team)==team and in_range(city,where,maxi(2,int(city.get("radius",1)))):return true
 	for band in state.get("settlers",[]):
@@ -63,5 +80,5 @@ static func visible_now(state: Dictionary,team: int,where: Dictionary) -> bool:
 	for army in state.get("armies",[]):
 		if int(army.team)==team and army.get("embarked")==null and in_range(army,where,2):return true
 	for ship in state.get("ships",[]):
-		if int(ship.team)==team and float(ship.get("hp",0))>0 and in_range(ship,where,2):return true
+		if int(ship.team)==team and float(ship.get("hp",0))>0 and in_range(ship,where,3 if ship.kind=="dispatch" else 2):return true
 	return false

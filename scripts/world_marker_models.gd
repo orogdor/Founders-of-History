@@ -187,7 +187,22 @@ static func ship_box(parent: Node3D,at: Vector3,dimensions: Vector3,color: Strin
 	node.position=at*0.04;var mat:=StandardMaterial3D.new();mat.albedo_color=Color(color);mat.roughness=0.8
 	node.material_override=mat;parent.add_child(node)
 
-static func add_ship(parent: Node3D,kind: String,team: int,upgrade: int) -> void:
+const FleetModels=preload("res://scripts/merchant_models.gd")
+const KEELS={"fishing_boat":14.,"transport":26.,"warship":28.,"dispatch":19.,"ram_galley":32.}
+
+static func animate_ship(parent:Node3D,ship:Dictionary,time:float)->void:
+	var model:=parent.get_node_or_null("FleetHull")
+	if model!=null:FleetModels.update(model,{},time,0.,true,not ship.get("path",[]).is_empty(),ship)
+
+static func add_ship(parent: Node3D,kind: String,team: int,upgrade: int,detail:=false) -> void:
+	if kind in KEELS and upgrade<=2:
+		var age:=2 if kind=="ram_galley" else maxi(1,upgrade)
+		var hull_model:=FleetModels.make(true,age,team,not detail,kind)
+		hull_model.name="FleetHull"
+		var beam:=.74 if kind in ["dispatch","warship","ram_galley"] else 1.
+		hull_model.scale=Vector3(beam,1.,1.)*.004*float(KEELS[kind])
+		parent.add_child(hull_model)
+		return
 	if upgrade>0 or kind=="fishing_boat":
 		var variant:=posmod(hash([kind,team,upgrade]),PaintedMaterials.VARIANTS)
 		parent.add_child(PeriodShips.visual(kind,team,upgrade,0.04,variant))

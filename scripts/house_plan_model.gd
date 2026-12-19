@@ -377,6 +377,9 @@ func rebuild(design: Dictionary,variation:=0,for_footprint:=false) -> void:
 func add_plan_item(design:Dictionary,item:Dictionary,towers:Array,age:int,height:float,early:bool)->void:
  var type:=str(item.type);var tower: Variant=null
  var at:=local(Plan.point(item.point))
+ if age in [1,2] and type in ["bronzeBoat","bronzeBoatFrame"] and design.get("inlandCoast",false) and str(design.id).get_slice("@",0)=="harbor":
+  preload("res://scripts/quay_works.gd").new().boat_shop(self,at,age,type=="bronzeBoatFrame",texture_variant)
+  return
  if early and type=="bronzeBlocks" and age==0:
   var blocks:=MeshInstance3D.new()
   blocks.name="Item_bronzeBlocks"

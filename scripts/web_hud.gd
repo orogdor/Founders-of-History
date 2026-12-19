@@ -986,8 +986,12 @@ func context_action(index: int) -> void:
 		"ship":
 			match index:
 				0:host.begin_ship_order()
-				1:host.embark_ship("settler")
-				2:host.embark_ship("army")
+				1:
+					if host.selected_ship().kind=="transport":host.embark_ship("settler")
+					else:host.toggle_sea_survey()
+				2:
+					if host.selected_ship().kind=="transport":host.embark_ship("army")
+					else:host.return_to_berth()
 				3:host.stop_selected_ship()
 		"merchant":
 			match index:
@@ -1022,7 +1026,15 @@ func update_context_actions() -> void:
 		"detail_unit":specs=[["ui-art-v303_action_move","Move",true],["ui-art-v263_cmd_army","Armies",true],["ui-art-v303_action_stop","Stop",true],["ui-art-v303_action_focus","Focus",true]]
 		"building":specs=[["ui-art-v263_cmd_city","Building info",true],["ui-art-v263_cmd_build","Building",true],["ui-art-v263_unit_worker","Workers",true],["ui-art-v303_action_focus","Focus",true]]
 		"city":specs=[["ui-art-v263_cmd_city","Town overview",true],["ui-art-v263_cmd_build","Build",true],["ui-art-v263_cmd_army","Recruit",true],["ui-art-v263_unit_worker","Labour",true]]
-		"ship":specs=[["ui-art-v303_action_move","Sail or land",true],["ui-art-v263_unit_settler","Load the settler",true],["ui-art-v263_cmd_army","Load the army",true],["ui-art-v303_action_stop","Stop",true]]
+		"ship":
+			var vessel:Variant=host.selected_ship()
+			if vessel==null:return
+			var empty:bool=vessel.get("cargo")==null and vessel.path.is_empty()
+			specs=[["ui-art-v303_action_move",tr("Sail or land"),true],["ui-art-v263_unit_settler",tr("Load the settler"),empty],["ui-art-v263_cmd_army",tr("Load the army"),empty],["ui-art-v303_action_stop",tr("Stop"),true]]
+			if vessel.kind!="transport":
+				specs[0][1]=tr("Sail")
+				specs[1]=["ui-art-v263_cmd_explore",tr("Stop automatic sailing") if vessel.get("autoSurvey",false) else tr("Automatic fishing") if vessel.kind=="fishing_boat" else tr("Guard coast and transports") if vessel.kind in ["warship","ram_galley"] else tr("Explore the coast"),true]
+				specs[2]=["ui-art-v263_cmd_city",tr("Return to home berth"),vessel.has("homeBerth")]
 		"merchant":specs=[["ui-art-v263_res_gold","Trade",true],["ui-art-v263_cmd_map","Map",true],["ui-art-v263_cmd_city","Events",true],["ui-art-v303_action_focus","Focus",true]]
 		"army":
 			var scout: bool=host.selected_army()!=null and WorldDiscoveries.army_has_scout(host.game,host.selected_army())

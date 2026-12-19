@@ -7,7 +7,7 @@ func bake(file: String, key: String) -> bool:
 	if doc.append_from_file(file, state) != OK:
 		return false
 	var root := Node3D.new()
-	root.name = "MerchantVessel" if key.begins_with("sea") else "MerchantWagon"
+	root.name = "MerchantVessel" if not key.begins_with("road") else "MerchantWagon"
 	for part in state.get_nodes():
 		if part.mesh < 0:
 			continue
@@ -25,7 +25,7 @@ func bake(file: String, key: String) -> bool:
 		node.owner = root
 		print(key," ",node.name," ",node.mesh.surface_get_array_index_len(0)/3," tris, ",source.get_surface_lod_count(0)," LODs")
 	var scene := PackedScene.new()
-	var complete := root.has_node("Body") and root.has_node("Load") and scene.pack(root)==OK
+	var complete := root.has_node("Body") and (root.has_node("Load") or not (key.begins_with("sea_") or key.begins_with("road_"))) and scene.pack(root)==OK
 	root.free()
 	return complete and ResourceSaver.save(scene,"res://assets/merchant_fleet/"+key+".scn",ResourceSaver.FLAG_COMPRESS)==OK
 
@@ -37,7 +37,10 @@ func _initialize() -> void:
 		return
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://assets/merchant_fleet"))
 	for era in 7:
-		for mode in ["road","sea"]:
+		var modes := ["sea"] if "--navy" in args else ["road","sea"]
+		if era in [1,2]:modes.append_array(["dispatch","fishing_boat","transport","warship"])
+		if era==2:modes.append("ram_galley")
+		for mode in modes:
 			var key := "%s_%d" % [mode,era]
 			if not bake(args[0].path_join(key+".glb"),key):
 				push_error("Invalid model "+key)

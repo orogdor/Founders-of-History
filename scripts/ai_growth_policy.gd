@@ -4,7 +4,7 @@ const Economy=preload("res://scripts/economy_rules.gd")
 const Needs=preload("res://scripts/city_needs.gd")
 const EDUCATION=["study","scriptorium","library","school","academy","university","monastery","observatory","public_school","high_school","polytechnic","laboratory"]
 const BASIC=["well","hunter","fisher","farm","lumber","quarry","claypit","saw","mill","bakery","forester","warehouse","cellar","market"]
-const LOCAL_SUPPLY=["barracks","archery","tinmine","coppermine","bronze_foundry","tannery","weaver","tailor","flax_farm","trading_post","vegetable_garden","orchard","pasture","dairy","inn","trade_yard"]
+const LOCAL_SUPPLY=["dock","harbor","barracks","archery","tinmine","coppermine","bronze_foundry","tannery","weaver","tailor","flax_farm","trading_post","vegetable_garden","orchard","pasture","dairy","inn","trade_yard"]
 const CIVIC=["inn","trade_yard","guildhall","chapel","infirmary","road_depot"]
 const MILITARY=["barracks","archery","stable","crossbow_range","siegeworkshop","armor_workshop"]
 

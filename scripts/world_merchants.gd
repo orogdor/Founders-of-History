@@ -89,6 +89,7 @@ static func demand(state: Dictionary,city: Dictionary) -> Dictionary:
 				if team==0:target=minf(target,float(city_stock(city).get(key,0)))
 				need[key]=maxf(float(need.get(key,0)),target)
 	var requests: Array=[city.get("aiImportRequestsV128",{}),city.get("importRequests",{})]
+	if team>0 and city.has("navalSupply"):requests.append(city.navalSupply)
 	if int(city.team)>0 and preload("res://scripts/ai_growth_policy.gd").needs_masonry(state,city):requests.append(preload("res://scripts/ai_growth_policy.gd").MASONRY_STOCK)
 	for request in requests:
 		for key in request:need[key]=maxf(float(need.get(key,0)),float(request[key]))
@@ -664,11 +665,12 @@ static func receive(state: Dictionary,cargo: Dictionary) -> void:
 		if candidate.id==leg.stop.cityId:city=candidate;break
 	if city.is_empty() and cargo.has("exchangeCity"):city=Exchange.endpoint(state,int(leg.stop.cityId),int(cargo.team))
 	if city.is_empty() or not Diplomacy.merchant_access(state,int(cargo.team),city):return
+	var counted_transfer:=false
 	var unloading:bool=leg.mode=="sea" and leg.stop.get("port",false)
 	var dock:Dictionary={}
 	var allowance:=INF
 	if unloading:
-		dock=Ports.at(city,leg.stop)
+		dock=Ports.assign_berth(state,city,leg.stop,cargo)
 		# Sea routes end with a zero-length hand-off to the parent town.
 		# Ordinary deliveries go straight into stock in individual loads.
 		var final:bool=int(city.id)==int(cargo.to) and (index+1==legs.size() or (index+2==legs.size() and legs[index+1].path.is_empty()))
@@ -681,9 +683,11 @@ static func receive(state: Dictionary,cargo: Dictionary) -> void:
 		if final and not dock.get("harborOffice",false):cargo.lastDutyCity=city.id
 		if not direct:
 			var size:=Ports.load_size(cargo)
+			Ports.record_landing(dock,cargo,minf(allowance,size-float(cargo.get("transferred",0))))
 			cargo.transferred=float(cargo.get("transferred",0))+allowance
 			if cargo.transferred<size:return
 			Ports.release(cargo,dock)
+			counted_transfer=true
 		if final:index=legs.size()-1
 		elif dock.get("harborOffice",false):pay_visit(state,cargo,city)
 	if index+1<legs.size():
@@ -719,6 +723,7 @@ static func receive(state: Dictionary,cargo: Dictionary) -> void:
 		var amount:=minf(allowance,minf(float(cargo.goods[key]),maxf(0,Economy.storage_limit(buildings(city),key)-storage_used(stock,key))))
 		allowance-=amount
 		if amount<=0.:continue
+		if unloading and not counted_transfer:Ports.record_landing(dock,cargo,amount)
 		stock[key]=float(stock.get(key,0))+amount;cargo.goods[key]=float(cargo.goods[key])-amount
 		Production.record_delivery(city.economy.realms[city.team],float(state.time),key,amount)
 		if amount>0.:

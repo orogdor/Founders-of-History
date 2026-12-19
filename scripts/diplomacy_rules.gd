@@ -222,6 +222,16 @@ static func contacts(state:Dictionary)->Dictionary:
 				if other!=army.team:known[pair(other,army.team)]=true
 		if not seen.has(tile):seen[tile]=[]
 		seen[tile].append(int(army.team))
+	# Crews can exchange news at sea or hail a shore patrol. This opens
+	# contact only, with no free map knowledge or trade access.
+	for ship:Dictionary in state.get("ships",[]):
+		if float(ship.get("hp",0))<=0.:continue
+		var tile:=Vector2i(ship.c,ship.r)
+		for offset:Vector2i in [Vector2i.ZERO,Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
+			for other:int in seen.get(tile+offset,[]):
+				if other!=ship.team:known[pair(other,ship.team)]=true
+		if not seen.has(tile):seen[tile]=[]
+		seen[tile].append(int(ship.team))
 	return known
 
 ## Tiles around a town centre whose fields and roads give it away.

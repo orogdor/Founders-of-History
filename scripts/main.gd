@@ -109,6 +109,8 @@ var river_navigation_cache: Dictionary={}
 var bridge_refresh_pending:=false
 var bridge_changes_cliff:=false
 var bridge_access_cache: Dictionary={}
+var sea_basins: PackedInt32Array
+var failed_shore_surveys:Dictionary={}
 var sea_distances: PackedInt32Array
 var heights: Variant
 var moisture: Variant
@@ -819,8 +821,9 @@ func refresh_visibility() -> void:
 	for army in game.get("armies",[]):Campaign.reveal(game,int(army.team),int(army.c),int(army.r),2)
 	for person in game.get("settlers",[]):
 		if person.get("embarked")==null:Campaign.reveal(game,int(person.team),int(person.c),int(person.r),2)
+	Campaign.refresh_beacons(game)
 	for ship in game.get("ships",[]):
-		if float(ship.get("hp",0))>0:Campaign.reveal(game,int(ship.team),int(ship.c),int(ship.r),2)
+		if float(ship.get("hp",0))>0:Campaign.reveal(game,int(ship.team),int(ship.c),int(ship.r),3 if ship.kind=="dispatch" else 2)
 	if int(game.get("visionRevision",0))!=previous_revision:refresh_fog()
 
 func refresh_city_territory(refresh_fog_after:=true) -> void:
@@ -1093,9 +1096,25 @@ func tick_auto_explore(delta: float) -> void:
 			army.waitingForShip=true;army.waitingStamp=stamp
 			update_status("The explorer is waiting for a harbour and a transport ship to explore lands overseas.")
 		else:army.waitingStamp=stamp
+	var transport_active:=false
 	for ship in game.get("ships",[]):
-		if int(ship.team)==0 and ship.kind=="transport" and float(ship.hp)>0:
-			NavalExploration.tick_player(game,grid,ensure_sea_distances(),army_can_traverse,merchant_land_path,territory_allocation.get("national",{}));break
+		if int(ship.team)!=0 or float(ship.hp)<=0:continue
+		if ship.kind=="transport":transport_active=true
+		if not ship.get("autoSurvey",false) or not ship.path.is_empty():continue
+		if ship.kind in ["warship","ram_galley"]:
+			AINavy.guard_coast(game,ship,grid,ensure_sea_distances())
+		elif ship.kind=="fishing_boat":
+			if not ship.has("fishingTrip") and float(game.time)>=float(ship.get("nextTrip",0)):
+				AINavy.assign_fishing_ground(game,ship,grid,ensure_sea_distances())
+				ship.nextTrip=float(game.time)+12.
+		else:
+			var course:Variant=NavalExploration.sea_path_to_unknown(game,ship,grid,ensure_sea_distances())
+			if course is Array and not course.is_empty():ship.path=course
+			else:
+				ship.autoSurvey=false
+				update_status(tr("All reachable waters have been surveyed."))
+	if transport_active:
+		NavalExploration.tick_player(game,grid,ensure_sea_distances(),army_can_traverse,merchant_land_path,territory_allocation.get("national",{}))
 
 func collect_discovery(team: int,position: Dictionary) -> void:
 	var result:=Discoveries.collect(game,team,position)
@@ -1290,11 +1309,41 @@ func begin_ship_order() -> void:
 	ship_command_mode=true;army_command_mode=false;settler_command_mode=false
 	update_status("Choose a sea tile with fish for fishing. The boat brings the catch to its home harbour." if selected_ship().kind=="fishing_boat" else "Choose a sea tile, or neighbouring land to land on.")
 
+func toggle_sea_survey()->void:
+	var ship:Variant=selected_ship()
+	if ship==null or int(ship.team)!=0:return
+	ship.erase("nextWatch")
+	ship.autoSurvey=not ship.get("autoSurvey",false)
+	ship.path=[]
+	ship.clock=0.
+	ship.erase("fishingTrip")
+	ship_command_mode=false
+	update_status(tr("Coastal guard") if ship.autoSurvey and ship.kind in ["warship","ram_galley"] else tr("Automatic fishing") if ship.autoSurvey and ship.kind=="fishing_boat" else tr("Surveying uncharted waters") if ship.autoSurvey else tr("Automatic sailing stopped"))
+
+func return_to_berth()->void:
+	var ship:Variant=selected_ship()
+	if ship==null or int(ship.team)!=0 or not ship.has("homeBerth"):return
+	var tile:=Vector2i(ship.homeBerth.c,ship.homeBerth.r)
+	if ship.kind=="fishing_boat":
+		var error:=Naval.return_fishing_boat(game,ship,tile,grid,ensure_sea_distances())
+		if not error.is_empty():update_status(error);return
+	else:
+		var known:Array=game.research[0].known
+		var exit:Variant=Naval.harbor_exit(grid,ensure_sea_distances(),known,tile)
+		if exit==null:update_status(tr("Home berth is unreachable."));return
+		var course:Variant=Naval.sea_path(grid,ensure_sea_distances(),known,Vector2i(ship.c,ship.r),Vector2i(exit.c,exit.r))
+		if course==null:update_status(tr("Home berth is unreachable."));return
+		ship.path=course
+	ship.autoSurvey=false
+	ship.clock=0.
+	ship_command_mode=false
+	update_status(tr("Returning to home berth"))
+
 func stop_selected_ship() -> void:
 	if detail_inspection:return
 	var ship: Variant=selected_ship()
 	if ship==null:return
-	ship.path=[];ship.erase("fishingTrip");ship_command_mode=false;update_status("The ship stops.")
+	ship.path=[];ship.clock=0.;ship.autoSurvey=false;ship.erase("fishingTrip");ship_command_mode=false;update_status(tr("The ship stops."))
 
 func embark_ship(kind: String) -> void:
 	var ship: Variant=selected_ship()
@@ -1313,7 +1362,7 @@ func order_ship(destination: Vector2i) -> void:
 	var cell: Dictionary=grid[destination.y*Grid.COLS+destination.x]
 	if cell.land and ship.kind=="fishing_boat":
 		var error:=Naval.return_fishing_boat(game,ship,destination,grid,ensure_sea_distances())
-		if error.is_empty():ship_command_mode=false
+		if error.is_empty():ship_command_mode=false;ship.autoSurvey=false
 		update_status(error if not error.is_empty() else "The fishing boat is returning to harbour.");return
 	if cell.land:
 		var cargo: Variant=ship.get("cargo")
@@ -1326,7 +1375,7 @@ func order_ship(destination: Vector2i) -> void:
 		ship_command_mode=false;refresh_fog();refresh_army_options();refresh_settler_options();update_marker();update_status("The passenger landed.");return
 	var path: Variant=Naval.sea_path(grid,ensure_sea_distances(),game.research[int(ship.team)].known,Vector2i(int(ship.c),int(ship.r)),destination)
 	if path==null:update_status("This sea route cannot be crossed yet. Early ships must keep close to the coast.");return
-	ship.path=path;ship_command_mode=false
+	ship.path=path;ship.clock=0.;ship.autoSurvey=false;ship.erase("fishingTrip");ship_command_mode=false
 	if ship.kind=="fishing_boat" and cell.get("deposits",{}).get("fish",false):
 		ship.fishingTrip={"c":destination.x,"r":destination.y,"returning":false,"work":0.0}
 		update_status("The fishing trip has started. The boat brings the catch to town and sails back.")
@@ -1684,7 +1733,7 @@ func update_ship_markers() -> void:
 	for ship in game.get("ships",[]):
 		if float(ship.hp)<=0 or (int(ship.team)!=0 and not Campaign.visible_now(game,0,ship)):continue
 		var key:=str(int(ship.id));active[key]=true
-		var upgrade:=int(ship.get("upgrade",0))
+		var upgrade:=int(game.ages[int(ship.team)])
 		if not ship_markers.has(key):
 			var icon:=Node3D.new();WorldMarkerModels.add_ship(icon,ship.kind,int(ship.team),upgrade);icon.set_meta("upgrade",upgrade);icon.set_meta("kind",ship.kind);icon.set_meta("team",int(ship.team));ship_root.add_child(icon);ship_markers[key]=icon
 		var icon: Node3D=ship_markers[key]
@@ -1697,7 +1746,8 @@ func update_ship_markers() -> void:
 			var target:=cell_position(Vector2i(int(next.c),int(next.r)))+Vector3(1,0.1,1)
 			var direction:=target-p
 			if direction.length_squared()>0.001:icon.rotation.y=atan2(direction.x,direction.z)
-			p=p.lerp(target,clampf(float(ship.get("clock",0))/3.0,0.0,1.0))
+			p=p.lerp(target,clampf(float(ship.get("clock",0))/Naval.step_duration(ship,grid),0.0,1.0))
+		WorldMarkerModels.animate_ship(icon,ship,elapsed)
 		p.y+=sin(elapsed*1.6+float(ship.id))*0.018
 		icon.position=p
 	for key in ship_markers.keys():
@@ -4087,6 +4137,8 @@ func finish_generation(data: Dictionary) -> void:
 	grid = data.grid
 	migration_landscape_index=MigrationLandscape.prepare(grid)
 	starts = freshwater_migration_anchors(data.coastal_starts,data.has("landscapeVersion"),data.get("landscapeVersion",0)>=2) if pending_load.is_empty() and not enter_uduoru else data.coastal_starts
+	failed_shore_surveys.clear()
+	sea_basins=PackedInt32Array()
 	sea_distances=PackedInt32Array()
 	player = Vector2i(int(starts[0].c), int(starts[0].r))
 	selected=player;settler_command_mode=false
@@ -4258,6 +4310,14 @@ func sync_detail_city_scene(city: Dictionary,reused: bool) -> void:
 		if not hall.get("virtual",false):detail_root.place_hall(hall.x,hall.z,age,float(hall.get("buildingRotationV228",0)),hall.get("houseDesignV354",{}))
 		detail_root.sync_buildings(city,age)
 		detail_root.set_meta("live_city_stamp",stamp)
+	detail_root.port_view.update(detail_root,city,elapsed,age)
+	var training:Array=city.get("training",[])
+	if city.has("districtOf"):
+		for parent:Dictionary in game.cities:
+			if parent.id==city.districtOf:
+				training=parent.get("training",[])
+				break
+	detail_root.shipyard_work.update(detail_root,{"c":city.c,"r":city.r,"team":city.team,"training":training,"economy":city.economy},age)
 	if not reused or detail_root.city_lights==null:
 		detail_root.add_village_life(self,"city:"+str(city.id),int(city.team))
 
@@ -7009,8 +7069,14 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 		shore_river = river_navigation_for(int(city.c),int(city.r),heights)
 		if not sea_bounds.has_area() and (type == "harbor" or shore_river.buckets.is_empty()):
 			return false
+		if type in ["dock","harbor"] and sea_bounds.has_area():
+			positions=ShorePlacement.waterfront_sites(detail_visual_for(int(city.c),int(city.r)),type=="harbor")
+		# A shallow tidal flat can have no exact crossing inside the buildable
+		# rectangle. Keep the existing survey as a fallback for these and rivers.
 		for x in range(-108,109,6):
-			for z in range(-96,97,6):positions.append(Vector2(x,z))
+			for z in range(-96,97,6):
+				var point:=Vector2(x,z)
+				if type=="fisher" or sea_bounds.has_point(point) or (type=="dock" and not shore_river.buckets.is_empty()):positions.append(point)
 	elif Minerals.TYPES.has(type):
 		var site: Variant=Minerals.mineral_site(city.world,type)
 		if site==null:return false
@@ -7215,7 +7281,11 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 				var goal: Variant=nav.nearest({"x":float(resource.x)+1.8,"z":resource.z},4)
 				if goal!=null and nav.reachable(entry,goal):accessible=true;break
 			if not accessible:continue
-		if reserve is Dictionary and not civic and (not civic_parcel_dry(runtime,proposed) or not civic_door_reachable(runtime,city,proposed)):continue
+		# A town's market reserve must not require the seaward half of a
+		# district jetty to stand on dry land. Its dry entrance, reachability,
+		# collision and supply route have already been checked above.
+		var verified_jetty:bool=type=="dock" and coast_data.has("landEntry")
+		if reserve is Dictionary and not civic and not verified_jetty and (not civic_parcel_dry(runtime,proposed) or not civic_door_reachable(runtime,city,proposed)):continue
 		if LandMarket.intersects_offers(city,LandMarket.footprint(proposed,age)):continue
 		if title_by_point.has(target):
 			var title:=LandMarket.polygon(title_by_point[target])
@@ -8578,7 +8648,7 @@ func plan_ai_rural(parent: Dictionary) -> void:
 	if pending>=2:return
 	if support_village(parent):return
 	var needed:=AIRural.useful(game,parent)
-	var types: Array=["hunter","well","quarry","lumber","coppermine","tinmine","farm","fisher","claypit","mine","oilwell","harbor"]
+	var types: Array=["dock","harbor","hunter","well","quarry","lumber","coppermine","tinmine","farm","fisher","claypit","mine","oilwell"]
 	for type in CityRules.DATA.data.good_buildings:
 		if CityRules.DATA.data.good_buildings[type].get("deposit")!=null:types.append(type)
 	var tiles:=[]
@@ -8605,16 +8675,52 @@ func plan_ai_rural(parent: Dictionary) -> void:
 		for b in all:
 			if b.type==type and float(b.get("hp",0))>0 and not b.get("disabled",false) and not AIRural.exhausted(parent,b):exists=true;break
 		if exists:continue
-		var deposit:String=AIRural.SITES.get(type,CityRules.DATA.data.good_buildings.get(type,{}).get("deposit",""))
+		var deposit:String="coast" if type in ["dock","harbor"] else AIRural.SITES.get(type,CityRules.DATA.data.good_buildings.get(type,{}).get("deposit",""))
 		var center:=city_cell_data(parent);var local_deposit:bool=is_coast(int(parent.c),int(parent.r)) if deposit=="coast" else bool(center.get("deposits",{}).get(deposit,false))
+		var waterfront:bool=type in ["dock","harbor"]
+		if waterfront and float(parent.get(type+"SurveyAfter",0.))>float(game.time):continue
+		var river_only:bool=type=="dock" and "shipbuilding" not in game.research[team].known
+		if type=="dock":
+			local_deposit=(local_deposit and not river_only) or Naval.river_landing(grid,Vector2i(parent.c,parent.r))
 		if local_deposit and CityRules.urban_rule(game,parent,center,type,is_coast(int(parent.c),int(parent.r)),city_has_river(parent),all).is_empty():
 			if place_ai_building(parent,ensure_city_runtime(parent),type,parent,true,24):continue
-		for tile in tiles:
+		var opportunities:=tiles
+		if waterfront:
+			if not Economy.requirement({"buildings":all},team,type).is_empty():continue
+			parent[type+"SurveyAfter"]=float(game.time)+90.
+			# Test only a bounded number of new district meshes per planning turn.
+			# Existing landings / fishing villages already have a supply route.
+			var near_water:=[]
+			var undeveloped:=[]
+			var lake:=[]
+			if sea_basins.size()!=grid.size():sea_basins=Naval.basin_sizes(grid)
+			for candidate:Dictionary in tiles:
+				var at_coast:=Vector2i(candidate.c,candidate.r)
+				var retry:=Vector3i(at_coast.x,at_coast.y,1 if type=="harbor" else 0)
+				if float(failed_shore_surveys.get(retry,0.))>float(game.time):continue
+				if river_only or not is_coast(at_coast.x,at_coast.y):
+					if type=="dock" and Naval.river_landing(grid,at_coast):undeveloped.append(candidate)
+					continue
+				if Naval.basin_at(sea_basins,at_coast)<32:
+					lake.append(candidate)
+					continue
+				var existing:Variant=DistrictContexts.existing(parent,at_coast)
+				if existing is Dictionary and existing.economy.buildings.any(func(b):return b.type in ["dock","fisher"] and b.hp>0):
+					near_water.append(candidate)
+				else:undeveloped.append(candidate)
+			opportunities=near_water+undeveloped+lake
+			if opportunities.is_empty():continue
+			# Failed sites have individual retry times. Always start with the
+			# closest supplied shore, even when the candidate set changes.
+			parent.erase(type+"SurveyIndex")
+		var tested:=0
+		for tile in opportunities:
+			if waterfront and tested>=2:break
 			var cell:=city_cell_data(tile)
 			if not cell.land or cell.get("mountain",false):continue
 			var coastal:=is_coast(int(tile.c),int(tile.r))
 			if deposit=="coast":
-				if not coastal:continue
+				if not coastal and not (type=="dock" and Naval.river_landing(grid,Vector2i(tile.c,tile.r))):continue
 			elif not cell.get("deposits",{}).get(deposit,false):continue
 			var at:=Vector2i(int(tile.c),int(tile.r))
 			var ctx:Variant=DistrictContexts.existing(parent,at)
@@ -8632,11 +8738,26 @@ func plan_ai_rural(parent: Dictionary) -> void:
 			# Long supply routes should not tie up the founding crews.
 			if AIRural.defer_distant(parent,tile,type,int(game.ages[team])):continue
 			if district_land_path(parent,tile,team,parent)==null:continue
+			tested+=1
+			var survey_only:bool=waterfront and ctx==null
+			var key:=DistrictContexts.key(at)
+			var had_world:bool=game.get("tileWorlds",{}).has(key)
 			if ctx==null:ctx=district_context_at(parent,at,true)
 			if ctx==null:continue
-			var offer_only:=LandMarket.should_offer(type,all.size(),all.any(func(b):return b.type==type and float(b.get("hp",0))>0))
+			var offer_only:bool=type not in ["dock","harbor"] and LandMarket.should_offer(type,all.size(),all.any(func(b):return b.type==type and float(b.get("hp",0))>0))
 			if place_ai_building(ctx,ensure_city_runtime(ctx),type,parent,false,0,-1,false,null,{},offer_only):
+				if waterfront:
+					parent.erase(type+"SurveyAfter")
 				pending+=1;all=DistrictContexts.all_buildings(parent);break
+			if waterfront:
+				# Throttle repeated mesh generation on steep or fully occupied shores.
+				failed_shore_surveys[Vector3i(at.x,at.y,1 if type=="harbor" else 0)]=float(game.time)+900.
+			# Failed beach surveys must not create persistent, empty districts.
+			# Only discard a context created right here, never a visited world.
+			if survey_only and ctx.economy.buildings.size()==1 and ctx.economy.buildings[0].get("virtual",false):
+				parent.districts.erase(key)
+				city_runtimes.erase(str(int(parent.id))+":"+key)
+				if not had_world:game.tileWorlds.erase(key)
 		if pending>=2:break
 
 # A town can exploit a coast inside its county even when its center is inland.

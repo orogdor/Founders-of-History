@@ -1,6 +1,6 @@
 # Merchant fleet
 
-Generate the fourteen painted meshes from the repository root with Blender 4.3
+Generate the seven wagons, seven merchant vessels and nine naval variants from the repository root with Blender 4.3
 and Godot 4.7. The Blender scripts use the existing sculpt helpers in
 `tools/atlas_art`. Use a scratch directory outside the Godot project to keep
 intermediates out of game exports.
@@ -9,8 +9,10 @@ intermediates out of game exports.
 blender -b --factory-startup --python-exit-code 1 --python tools/merchant_art/workshop.py -- /tmp/merchants
 godot --headless -s tools/merchant_art/bake.gd -- /tmp/merchants/glb
 godot --headless -s tests/merchant_fleet.gd
+godot --headless -s tests/maritime_harbors.gd
 ```
 
+Append `--navy` to both generation commands to rebuild only the 16 ships.
 Open `/tmp/merchants/Merchants.blend` for the whole collection. For a hand edit,
 use the individual GLB so that its origin stays at the wheel contact plane or
 waterline. Retain the node names, pivots, one vertex-coloured surface per part
@@ -46,4 +48,13 @@ People, draught animals and animated steam are supplied by Godot.
 The integration test drives an actual shipment from a feeder road to a dock,
 reloads the shipment on water, and checks cargo conservation during unloading.
 The river fixture exercises fishing-only trade, while sea routes require
-shipbuilding. Military transports and fishing boats use their existing models.
+shipbuilding. Fishing boats, transports, dispatch boats and warships have Bronze and Iron
+Age hulls. The ram galley requires Iron Age navigation.
+
+Generate the five fleet and five dock menu portraits using a graphical Godot
+session after baking and importing the models. The destination directory must
+exist. Reimport the WebP files in the editor afterwards.
+
+```sh
+godot --rendering-method gl_compatibility --resolution 320x320 -s tools/merchant_art/portraits.gd -- res://assets/ui/fleet
+```

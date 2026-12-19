@@ -22,6 +22,7 @@ static func sea_path_to_unknown(state: Dictionary,ship: Dictionary,cells: Array,
    if next.x<0 or next.y<0 or next.x>=Grid.COLS or next.y>=Grid.ROWS:continue
    var index: int=next.y*Grid.COLS+next.x
    if previous[index]!=-2 or not Naval.sea_allowed(cells,distances,state.research[team].known,next):continue
+   if not Naval.channel_link(cells[current],cells[index],p,next):continue
    previous[index]=current;queue.append(index)
  return null
 

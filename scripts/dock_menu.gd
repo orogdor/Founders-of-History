@@ -1199,7 +1199,12 @@ func populate_armies(filter: String) -> void:
 		if int(ship.team)!=0 or float(ship.hp)<=0:continue
 		var name: String=NavalRules.SHIPS.data.get(ship.kind,{}).get("name","Ship")
 		if not filter.strip_edges().is_empty() and not name.to_lower().contains(filter.strip_edges().to_lower()):continue
-		add_card(name,"cmd_map","Choose a ship",choose_ship.bind(int(ship.id)))
+		var work:=tr("Underway") if not ship.get("path",[]).is_empty() else tr("Moored")
+		if ship.has("fishingTrip"):work=tr("Returning with catch") if ship.fishingTrip.get("returning",false) else tr("Fishing")
+		elif ship.get("autoSurvey",false):work=tr("Coastal guard") if ship.kind in ["warship","ram_galley"] else tr("Automatic fishing") if ship.kind=="fishing_boat" else tr("Exploring")
+		elif ship.get("cargo") is Dictionary:work=tr("Troops aboard") if ship.cargo.kind=="army" else tr("Settler aboard")
+		var summary:=tr("%s · %.0f HP · %d tiles left")%[work,float(ship.hp),ship.get("path",[]).size()]
+		add_card(tr(name),UI+"fleet/"+str(ship.kind)+".webp",summary,choose_ship.bind(int(ship.id)))
 
 func army_action(action: String) -> void:
 	match action:

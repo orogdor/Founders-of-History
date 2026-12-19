@@ -7,16 +7,43 @@ const OFFICE_COST:={"wood":18.,"plank":8.,"stone":6.}
 const BARE_RATE:=.18
 const PORTER_RATE:=.26
 
+# Dock fittings use the parent treasury even at a district berth.
+const FITTINGS:={
+	"beacon":{"name":"Harbor beacon","age":2,"cost":{"stone":40.,"wood":14.,"plank":5.},"effect":"Watch the approaches within four tiles"},
+	"quay":{"name":"Stone quay","age":2,"cost":{"stone":32.,"plank":8.},"effect":"Reinforced landing · 25% faster unloading"},
+	"hoist":{"name":"Cargo hoist","age":1,"cost":{"wood":22.,"plank":12.},"effect":"Lifting tackle · 50% more cargo per porter"},
+	"slip":{"name":"Repair shed","age":1,"cost":{"wood":25.,"plank":15.,"stone":8.},"effect":"Double staffed repair speed"}
+}
+
+static func fit(city:Dictionary,dock:Dictionary,key:String,age:int)->bool:
+	if not FITTINGS.has(key) or not active(dock) or dock.get("type")!="dock" or not dock.get("harborOffice",false):return false
+	var part:Dictionary=FITTINGS[key]
+	if age<int(part.age) or dock.get("fittings",{}).has(key):return false
+	var stock:Dictionary=city.economy.realms[city.team].resources
+	if not Economy.can_afford(stock,part.cost):return false
+	Economy.spend_resources(stock,part.cost)
+	if not dock.has("fittings"):dock.fittings={}
+	dock.fittings[key]=true
+	return true
+
+static func repair_rate(dock:Dictionary)->float:
+	return staff(dock)*(.30 if dock.get("fittings",{}).has("slip") else .15)
+
 static func active(b:Dictionary)->bool:
 	return b.get("ready",false) and b.get("hp",0)>0 and not b.get("disabled",false) and not b.get("virtual",false)
 
-static func landing(ctx:Dictionary)->Dictionary:
+static func landing(ctx:Dictionary,for_repairs:=false)->Dictionary:
 	var dock:Dictionary={}
 	for b:Dictionary in ctx.economy.buildings:
 		if not active(b):continue
 		if b.type=="harbor" and not b.get("shipyardOnly",false) and dock.is_empty():dock=b
 		if b.type!="dock":continue
-		if dock.get("type","")!="dock" or b.get("harborOffice",false):dock=b
+		if dock.get("type","")!="dock":
+			dock=b
+			continue
+		var candidate:=repair_rate(b) if for_repairs else rate(b)
+		var current:=repair_rate(dock) if for_repairs else rate(dock)
+		if candidate>current or (candidate==current and b.get("harborOffice",false) and not dock.get("harborOffice",false)):dock=b
 	return dock
 
 static func upgrade(city:Dictionary,dock:Dictionary)->bool:
@@ -31,11 +58,62 @@ static func upgrade(city:Dictionary,dock:Dictionary)->bool:
 static func staff(dock:Dictionary)->float:
 	return clampf(float(dock.get("assigned",0)),0.,3.) if dock.get("harborOffice",false) and active(dock) else 0.
 
-static func at(city:Dictionary,stop:Dictionary)->Dictionary:
-	if city.c==stop.c and city.r==stop.r:return landing(city)
+static func context_at(city:Dictionary,stop:Dictionary)->Dictionary:
+	if city.c==stop.c and city.r==stop.r:return city
 	for district:Dictionary in city.get("districts",{}).values():
-		if district.c==stop.c and district.r==stop.r:return landing(district)
+		if district.c==stop.c and district.r==stop.r:return district
 	return {}
+
+static func berth_id(dock:Dictionary)->String:
+	return "%s/%.4f/%.4f"%[dock.get("type","dock"),dock.get("x",0.),dock.get("z",0.)]
+
+# Reading the berth from either map never changes a shipment's allocation.
+static func at(city:Dictionary,stop:Dictionary,cargo:Dictionary={})->Dictionary:
+	var ctx:=context_at(city,stop)
+	if ctx.is_empty():return {}
+	if cargo.has("assignedBerth"):
+		for b:Dictionary in ctx.economy.buildings:
+			if b.type in ["dock","harbor"] and active(b) and berth_id(b)==cargo.assignedBerth:return b
+	return landing(ctx)
+
+# Separate queues on the same tile. Keep a ship at its original pier even
+# after a faster one opens. If demolished, resume without duplicating loads.
+static func assign_berth(state:Dictionary,city:Dictionary,stop:Dictionary,cargo:Dictionary)->Dictionary:
+	var ctx:=context_at(city,stop)
+	if ctx.is_empty():return {}
+	var preferred:=landing(ctx)
+	if preferred.is_empty():return {}
+	var owner:=int(cargo.id)
+	var choices:=[]
+	for b:Dictionary in ctx.economy.buildings:
+		if not active(b):continue
+		if b.type!="dock" and not (b.type=="harbor" and not b.get("shipyardOnly",false)):continue
+		if (not cargo.has("assignedBerth") and b.get("unloadId",-1)==owner) or cargo.get("assignedBerth","")==berth_id(b):
+			cargo.assignedBerth=berth_id(b)
+			return b
+		if b.type=="dock":choices.append(b)
+	if cargo.has("assignedBerth"):
+		cargo.erase("assignedBerth")
+		cargo.erase("portArrival")
+		cargo.erase("unloadAt")
+	if choices.size()<2:
+		cargo.assignedBerth=berth_id(preferred)
+		return preferred
+	var queue:={}
+	var port:="%d:%d:%d"%[stop.cityId,stop.c,stop.r]
+	for other:Dictionary in state.get("shipments",[]):
+		if other.id==owner or other.get("portKey","")!=port or other.get("blocked",false):continue
+		if other.get("portStage","") not in ["working","queue"]:continue
+		var key:String=other.get("assignedBerth",berth_id(preferred))
+		queue[key]=float(queue.get(key,0))+remaining_units(other)
+	var best:=INF
+	for berth:Dictionary in choices:
+		var wait:=(float(queue.get(berth_id(berth),0.))+remaining_units(cargo))/rate(berth)
+		if wait<best:
+			preferred=berth
+			best=wait
+	cargo.assignedBerth=berth_id(preferred)
+	return preferred
 
 # Queue state belongs to the shipment, so a save or a different iteration
 # order cannot let a later arrival jump the queue. Never accrue work in line.
@@ -59,7 +137,8 @@ static func remaining_units(cargo:Dictionary)->float:
 	return maxf(0.,load_size(cargo)-float(cargo.get("transferred",0.)))
 
 static func rate(dock:Dictionary)->float:
-	return BARE_RATE+staff(dock)*PORTER_RATE
+	var kit:Dictionary=dock.get("fittings",{})
+	return (BARE_RATE+staff(dock)*PORTER_RATE*(1.5 if kit.has("hoist") else 1.))*(1.25 if kit.has("quay") else 1.)
 
 # Count work still on the quay only once per route search. Ships awaiting
 # storage or a replacement dock cannot occupy the berth.
@@ -71,12 +150,22 @@ static func backlog(state:Dictionary)->Dictionary:
 		work[key]=float(work.get(key,0.))+remaining_units(cargo)
 	return work
 
+# Measure real hand-offs. A full warehouse may interrupt the same call
+# repeatedly, so keep its accounting stamp on the shipment across saves.
+static func record_landing(dock:Dictionary,cargo:Dictionary,amount:float)->void:
+	if amount<=0.:return
+	var leg:=int(cargo.get("leg",0))
+	if int(cargo.get("countedBerthLeg",-1))!=leg:
+		dock.portCalls=int(dock.get("portCalls",0))+1
+		cargo.countedBerthLeg=leg
+	dock.landedUnits=float(dock.get("landedUnits",0))+amount
+
 static func release(cargo:Dictionary,dock:Dictionary)->void:
 	if dock.get("unloadId",-1)==cargo.id:
 		dock.erase("unloadUntil")
 		dock.erase("unloadKind")
 		dock.erase("unloadId")
-	for field in ["unloadAt","transferred","portKey","portArrival","portStage","berthRank","berthWait","unloadBatch","unloadRate"]:
+	for field in ["assignedBerth","unloadAt","transferred","portKey","portArrival","portStage","berthRank","berthWait","unloadBatch","unloadRate"]:
 		cargo.erase(field)
 
 static func defer_unloading(cargo:Dictionary,dock:Dictionary,reason:String)->void:
@@ -107,6 +196,7 @@ static func allowance(state:Dictionary,cargo:Dictionary,stop:Dictionary,dock:Dic
 		var units:=0.
 		for other:Dictionary in state.shipments:
 			if other.id==cargo.id or other.get("blocked",false):continue
+			if other.has("assignedBerth") and other.assignedBerth!=cargo.get("assignedBerth",""):continue
 			if other.id==dock.get("unloadId",-1):
 				# A long simulation tick can exceed the porters' visual timer.
 				# Only legacy shipments need that timer to identify the occupant.
@@ -150,11 +240,11 @@ static func repair(state:Dictionary,ship:Dictionary,dt:float)->void:
 		var sites:=[city]
 		sites.append_array(city.get("districts",{}).values())
 		for ctx:Dictionary in sites:
-			if absi(int(ctx.c)-int(ship.c))+absi(int(ctx.r)-int(ship.r))>1:continue
-			var workers:=staff(landing(ctx))
+			if maxi(absi(int(ctx.c)-int(ship.c)),absi(int(ctx.r)-int(ship.r)))>1:continue
+			var workers:=repair_rate(landing(ctx,true))
 			if workers<=0:continue
 			var stock:Dictionary=city.economy.realms[city.team].resources
-			var amount:=minf(ship.maxHp-ship.hp,minf(dt*workers*.15,float(stock.get("wood",0))*5.))
+			var amount:=minf(ship.maxHp-ship.hp,minf(dt*workers,float(stock.get("wood",0))*5.))
 			if amount<=0:continue
 			stock.wood=maxf(0,stock.wood-amount*.2)
 			ship.hp+=amount

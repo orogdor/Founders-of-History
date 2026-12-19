@@ -169,8 +169,12 @@ def export():
     attr.layer_name = "Pigment"
     attr.location = (-340, 120)
     mat.node_tree.links.new(attr.outputs["Color"], shader.inputs["Base Color"])
+    import navy
     for age in range(7):
-        for mode, make in [("road", wagons.make), ("sea", hulls.make)]:
+        designs = [("sea", hulls.make)] if "--navy" in sys.argv else [("road", wagons.make), ("sea", hulls.make)]
+        if age in (1, 2):
+            designs.extend((k, lambda a, k=k: navy.make(k, a)) for k in navy.KINDS if k != "ram_galley" or age == 2)
+        for row, (mode, make) in enumerate(designs):
             name = "%s_%d" % (mode, age)
             objs = []
             for part in make(age):
@@ -199,7 +203,7 @@ def export():
             print(name, sum(len(o.data.polygons) for o in objs), flush=True)
             for obj in objs:
                 obj.select_set(False)
-                obj.location += V(((age - 3) * 7.4, 5 if mode == "sea" else -5, 0))
+                obj.location += V(((age - 3) * 7.4, row * 14 - 5, 0))
     for area in bpy.context.screen.areas:
         if area.type == "VIEW_3D":
             view = area.spaces.active
