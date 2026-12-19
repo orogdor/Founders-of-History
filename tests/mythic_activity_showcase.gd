@@ -22,8 +22,13 @@ func clips_for(kind: String) -> Array:
 		for c in variants[act]:if not c in out:out.append(c)
 	match kind:
 		"orc":out.append_array(["chop","scrape","tend","spar","lift","scoop","haul"])
-		"goblin":out.append_array(["dig","lift","scoop","haul","prowl"])
+		"goblin":out.append_array(["dig","lift","scoop","haul","prowl","count","hammer"])
 		"troll":out.append_array(["smash","push","lift","shoulder"])
+	for key:String in Motion.Poses.LOCAL[kind]:
+		if key not in out:out.append(key)
+	for key:String in Motion.Poses.SHARED:
+		if kind=="troll" and key in ["scoop","pour","water_walk","hone"]:continue
+		if key not in out:out.append(key)
 	return out
 
 func run() -> void:
@@ -66,6 +71,10 @@ func run() -> void:
 				var tool: Node3D=model.get_node_or_null(tool_name) if holder==null or not holder.has_node(tool_name) else holder.get_node(tool_name)
 				if tool==null or not tool.visible:
 					problems+=1;print("TÖÖRIIST PUUDUB ",kind," ",clip)
+			MythicWorld.WorkPose.animate(model,kind,clip,clip in ["water_walk","pour","haul","shoulder"],player)
+			if MythicWorld.WorkPose.KITS.has(clip):
+				if not model.has_meta("work_pose") or not model.get_meta("work_pose").kit.visible:
+					problems+=1;print("KÄEASEND PUUDUB ",kind," ",clip)
 			if out_dir!="":
 				var head:=skeleton.get_bone_global_rest(skeleton.find_bone("head")).origin.y*1.15
 				cam.position=model.position+Vector3(head*1.5,head*.75,head*2.1);cam.look_at(model.position+Vector3(0,head*.48,0))

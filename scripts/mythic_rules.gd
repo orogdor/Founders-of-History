@@ -430,7 +430,7 @@ static func ambush_cart(state: Dictionary,grid: Array,site: Dictionary,now: floa
 	var raid:={"id":"%s-%d"%[site.id,int(now)],"site":site.id,"kind":site.kind,"c":site.c,"r":site.r,"fromC":site.c,"fromR":site.r,"path":[],"travel":0.0,"stepTime":step_time,"phase":"outbound","target":-1,"team":0,"cargo":{},"variant":site.members[0].variant,"started":now}
 	for i in site.members.size():
 		var goblin: Dictionary=site.members[i]
-		if float(goblin.hp)>0 and goblin.get("duty","") in ["loot","sneak","patrol","carry","trap"]:
+		if float(goblin.hp)>0 and goblin.get("duty","") in ["loot","sneak","patrol","carry","trap","salvage"]:
 			raid.member=i;raid.variant=goblin.variant;break
 	if not raid.has("member"):
 		for i in site.members.size():
@@ -537,7 +537,7 @@ static func dispatch(state: Dictionary,grid: Array,site: Dictionary,now: float) 
 	if site.kind=="goblin":
 		for i in site.members.size():
 			var goblin: Dictionary=site.members[i]
-			if float(goblin.hp)>0 and goblin.get("duty","") in ["loot","sneak","patrol","carry","trap"]:
+			if float(goblin.hp)>0 and goblin.get("duty","") in ["loot","sneak","patrol","carry","trap","salvage"]:
 				raid.member=i;raid.variant=goblin.variant;break
 	if raid.team==0 and site.kind!="harpy":
 		raid.strikeNotBefore=now+28.

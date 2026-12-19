@@ -1,0 +1,220 @@
+msgid ""
+msgstr ""
+"Language: et\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "Watch village life"
+msgstr "Vaata külaelu"
+
+msgid "Follow a resident on the detail map"
+msgstr "Jälgi elanikku detailkaardil"
+
+msgid "Watch the next resident"
+msgstr "Vaata järgmist elanikku"
+
+msgid "Stop watching"
+msgstr "Lõpeta jälgimine"
+
+msgid "Chopping wood"
+msgstr "Lõhub puid"
+
+msgid "Hammering"
+msgstr "Töötab haamriga"
+
+msgid "Sharpening a blade"
+msgstr "Teritab tera"
+
+msgid "Digging a pit"
+msgstr "Kaevab auku"
+
+msgid "Tying a snare"
+msgstr "Seab silmust"
+
+msgid "Examining a find"
+msgstr "Uurib leidu"
+
+msgid "Fitting parts"
+msgstr "Sobitab detaile"
+
+msgid "Working a hide"
+msgstr "Töötleb nahka"
+
+msgid "Playing the drum"
+msgstr "Lööb trummi"
+
+msgid "Telling a story"
+msgstr "Räägib lugu"
+
+msgid "Eating"
+msgstr "Sööb"
+
+msgid "Eating the offering"
+msgstr "Sööb kingitud toitu"
+
+msgid "Roasting food"
+msgstr "Küpsetab toitu"
+
+msgid "Drinking"
+msgstr "Joob"
+
+msgid "Dancing"
+msgstr "Tantsib"
+
+msgid "Resting by the fire"
+msgstr "Puhkab lõkke ääres"
+
+msgid "Laughing"
+msgstr "Naerab"
+
+msgid "Sleeping"
+msgstr "Magab"
+
+msgid "Drawing water"
+msgstr "Ammutab vett"
+
+msgid "Pouring water"
+msgstr "Valab vett"
+
+msgid "Fetching water"
+msgstr "Läheb vee järele"
+
+msgid "Carrying water"
+msgstr "Kannab vett"
+
+msgid "Carrying logs"
+msgstr "Kannab halge"
+
+msgid "Carrying a boulder"
+msgstr "Kannab rahnu"
+
+msgid "Keeping watch"
+msgstr "Peab vahti"
+
+msgid "Listening"
+msgstr "Kuulatab"
+
+msgid "Following a scent"
+msgstr "Ajab jälgi"
+
+msgid "Breaking stone"
+msgstr "Lõhub kive"
+
+msgid "Rolling a boulder"
+msgstr "Veeretab rahnu"
+
+msgid "Sounding the horn"
+msgstr "Puhub sarve"
+
+msgid "Throwing a stone"
+msgstr "Viskab kivi"
+
+msgid "Tending plants"
+msgstr "Hoolitseb taimede eest"
+
+msgid "Warning intruders"
+msgstr "Hoiatab sissetungijaid"
+
+msgid "Stamping the ground"
+msgstr "Põrutab jalaga vastu maad"
+
+msgid "Dodging"
+msgstr "Põikleb"
+
+msgid "Lunging"
+msgstr "Sööstab ette"
+
+msgid "Standing guard"
+msgstr "On kaitseasendis"
+
+msgid "Striking"
+msgstr "Annab löögi"
+
+msgid "Sneaking"
+msgstr "Hiilib"
+
+msgid "Prowling"
+msgstr "Luusib"
+
+msgid "Walking"
+msgstr "Kõnnib"
+
+msgid "Sorting finds"
+msgstr "Sorteerib leide"
+
+msgid "Training"
+msgstr "Harjutab võitlust"
+
+msgid "Parrying"
+msgstr "Tõrjub lööki"
+
+msgid "Stretching"
+msgstr "Sirutab"
+
+msgid "Stashing loot"
+msgstr "Peidab saaki"
+
+msgid "Counting loot"
+msgstr "Loeb saaki"
+
+msgid "At rest"
+msgstr "Puhkab"
+
+msgid "Setting down a load"
+msgstr "Paneb koorma maha"
+
+msgid "Lifting a load"
+msgstr "Tõstab koormat"
+
+msgid "Sawing wood"
+msgstr "Saeb puitu"
+
+msgid "Picking berries"
+msgstr "Korjab marju"
+
+msgid "Orc village"
+msgstr "Orkide küla"
+
+msgid "Orc nomad camp"
+msgstr "Orkide rändlaager"
+
+msgid "Goblin village"
+msgstr "Goblinite küla"
+
+msgid "Goblin marsh village"
+msgstr "Goblinite sooküla"
+
+msgid "Troll den"
+msgstr "Trollikoobas"
+
+msgid "Guards a nest"
+msgstr "Valvab kodu"
+
+msgid "The village defends its surroundings"
+msgstr "Küla kaitseb ümbruskonda"
+
+msgid "Guards a larger area because of your actions"
+msgstr "Sinu tegevus laiendas valveala"
+
+msgid "Fresh water ran out"
+msgstr "Magevesi sai otsa"
+
+msgid "Pacified"
+msgstr "Rahustatud"
+
+msgid "Roaming"
+msgstr "Rändab"
+
+msgid "Agitated"
+msgstr "Ärritunud"
+
+msgid "On a raid"
+msgstr "Röövretkel"
+
+msgid "Peaceful"
+msgstr "Rahumeelne"
+
+msgid "Defeated"
+msgstr "Alistatud"
+
+msgid "Showing a find"
+msgstr "Näitab leidu"

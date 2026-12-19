@@ -13,6 +13,9 @@ const Livestock=preload("res://scripts/mythic_livestock.gd")
 const DetailLandscape=preload("res://scripts/detail_landscape.gd")
 const VillageTrails=preload("res://scripts/mythic_village_trails.gd")
 const TrailSurface=preload("res://scripts/mythic_trail_surface.gd")
+const WorkPose=preload("res://scripts/mythic_work_pose.gd")
+const Defence=preload("res://scripts/mythic_village_defence.gd")
+const Jobs=preload("res://scripts/mythic_village_jobs.gd")
 const Village=preload("res://scripts/mythic_village_life.gd")
 const Motion=preload("res://scripts/mythic_creature_motion.gd")
 const BeastLife=preload("res://scripts/mythic_beast_life.gd")
@@ -277,7 +280,7 @@ func set_clip(model: Node3D,clip: String,paused: bool,rate:=1.0) -> void:
 	if not is_instance_valid(player):return
 	if not player.has_animation(clip):clip="idle"
 	if model.get_meta("clip","")!=clip:
-		player.play(clip,.18 if clip in ["idle","walk","run","prowl"] else .3);model.set_meta("clip",clip)
+		player.play(clip,0. if paused else .18 if clip in ["idle","walk","run","prowl"] else .3);model.set_meta("clip",clip)
 		Motion.show_tool(model,clip)
 	player.speed_scale=0.0 if paused else rate
 	if not paused and clip!="death" and not player.is_playing():player.play()
@@ -446,6 +449,13 @@ func survey_village(record:Dictionary,site:Dictionary,parent:Node3D) -> VillageT
 			survey.record_resources(world.get("resources",[]),Vector2(offset)*VillageTrails.SIZE)
 	var view:=parent.get_parent()
 	if view!=null and "resources" in view:survey.record_resources(view.resources)
+	if site.kind=="troll":
+		# There are no tents to parcel here. Use the same dry-land and cliff
+		# checks as a village, retaining the actual cave mouth as the anchor.
+		survey.base=Vector2(site.x,site.z)
+		survey.layout=Village.layout(site)
+		survey.valid=true
+		return survey
 	survey.survey(site)
 	if survey.valid and site.kind=="orc":
 		var idx:=survey.tile.y*Grid.COLS+survey.tile.x
@@ -470,13 +480,13 @@ func refresh_detail(record: Dictionary) -> void:
 	for site: Dictionary in host.game.mythicWorld.sites:
 		if Rules.tile(site)!=record.tile:continue
 		var key:="lair:%d"%int(site.id);keep[key]=true
-		var sig:="%s:%s:%s:%s"%[site.x,site.z,site.get("waterSource",{}),host.game.get("terrainRevision",0)] if site.kind in ["orc","goblin"] else ""
+		var sig:="%s:%s:%s:%s"%[site.x,site.z,site.get("waterSource",{}),host.game.get("terrainRevision",0)] if Village.has_life(site) else ""
 		var stamp:="%s:%s:%s:%s:%s"%[site.age,site.settled,site.loot.is_empty(),site.get("villageStyle",""),sig]
 		if not record.items.has(key) or record.items[key].get_meta("stamp","")!=stamp:
 			if record.items.has(key):record.items[key].queue_free()
 			var origin:=Vector2(site.x,site.z)
 			var survey:VillageTrails=record.surveys.get(site.id)
-			if site.kind in ["orc","goblin"] and (survey==null or survey.signature!=sig):
+			if Village.has_life(site) and (survey==null or survey.signature!=sig):
 				survey=survey_village(record,site,parent);survey.signature=sig
 				record.surveys[site.id]=survey
 			var lair:Node3D
@@ -487,7 +497,8 @@ func refresh_detail(record: Dictionary) -> void:
 			else:
 				lair=Habitats.build(site,true,survey.layout if survey!=null else {})
 				if survey!=null:
-					origin=survey.base;TrailSurface.surface(lair,survey,site.kind=="orc")
+					origin=survey.base
+					if site.kind!="troll":TrailSurface.surface(lair,survey,site.kind=="orc")
 			lair.set_meta("stamp",stamp);parent.add_child(lair);record.items[key]=lair
 			lair.position=Vector3(origin.x,Terrain.visual_rendered_height(record.heights,record.visual,origin.x,origin.y),origin.y)
 			for home: Node in lair.get_children():
@@ -512,7 +523,12 @@ func refresh_detail(record: Dictionary) -> void:
 				if raid.site==site.id and int(raid.get("member",0))==i:travelling=true;break
 			if float(site.members[i].hp)<=0 or travelling:continue
 			var actor_key:="actor:%d:%d:%d"%[int(site.id),i,int(site.age)];keep[actor_key]=true
-			if record.items.has(actor_key):continue
+			if record.items.has(actor_key):
+				var existing:Node3D=record.items[actor_key]
+				if existing.has_meta("hidden_survey") and record.surveys.has(site.id) and record.surveys[site.id].valid:
+					existing.remove_meta("hidden_survey")
+					existing.show()
+				continue
 			var model:=instantiate_creature(site.kind,int(site.members[i].variant))
 			if not model:continue
 			if site.kind=="orc":Equipment.equip(model,int(site.age),site.members[i].role=="stone_thrower")
@@ -589,20 +605,23 @@ func sleeping_in_tent(model:Node3D,inside:bool)->void:
 # 18-second animation timer expires. The arrival, pause and return are visual;
 # water/raid/workshop production still belong to the offscreen simulation.
 func fetch_leg(model:Node3D,survey:VillageTrails,life:Dictionary,now:float) -> void:
-	if not survey.layout.bank_valid:
+	if not survey.layout.get("bank_valid",false):
+		life.dry=true
 		life.goal=survey.layout.craft;life.face=survey.layout.fire;life.clip="idle";return
 	var path:PackedVector2Array=survey.paths.bank
 	var outbound:bool=model.get_meta("fetch_leg",true)
 	var target:Vector2=path[-1] if outbound else path[0]
-	if model.has_meta("motion_started") and Vector2(model.position.x,model.position.z).distance_squared_to(target)<.20:
+	if model.get_meta("clip","")==("scoop" if outbound else "pour") and Vector2(model.position.x,model.position.z).distance_squared_to(target)<.0961:
 		if not model.has_meta("fetch_arrival"):model.set_meta("fetch_arrival",now)
-		if now-float(model.get_meta("fetch_arrival"))>3.5:
+		if now-float(model.get_meta("fetch_arrival"))>=(2.55 if outbound else 2.45):
 			outbound=not outbound;target=path[-1] if outbound else path[0]
 			model.remove_meta("fetch_arrival")
 	elif model.has_meta("fetch_arrival"):model.remove_meta("fetch_arrival")
 	model.set_meta("fetch_leg",outbound)
 	life.goal=target-survey.base;life.face=survey.bank_wet-survey.base if outbound else survey.layout.fire
-	life.clip="scoop" if outbound else "lift"
+	life.clip="scoop" if outbound else "pour"
+	life.rate=1.
+	life.loaded=not outbound
 
 func route_waypoint(model:Node3D,survey:VillageTrails,here:Vector2,goal:Vector2) -> Vector2:
 	if not model.has_meta("way_goal") or Vector2(model.get_meta("way_goal")).distance_squared_to(goal)>.4:
@@ -636,11 +655,15 @@ func route_waypoint(model:Node3D,survey:VillageTrails,here:Vector2,goal:Vector2)
 func release_manual(model: Node3D) -> void:
 	if not model.has_meta("manual_anim"):return
 	model.remove_meta("manual_anim")
+	Jobs.clear(model)
+	WorkPose.release(model)
+	if model.has_meta("orc_gear"):model.get_meta("orc_gear").show()
 	var player: AnimationPlayer=model.get_meta("player",null)
 	if is_instance_valid(player):player.callback_mode_process=AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
 
 func update_models(stopped: bool,delta:=1.0/60.0) -> void:
 	var occupied: Dictionary={}
+	var intruders: Dictionary={}
 	prey_seen.clear()
 	var spots_before:=village_spots;var heads_before:=village_heads;var circle_before:=village_circle
 	if not stopped:village_spots={};village_heads={};village_circle={}
@@ -657,6 +680,15 @@ func update_models(stopped: bool,delta:=1.0/60.0) -> void:
 			continue
 		var context: Dictionary=model.get_meta("actor")
 		var record: Dictionary=context.record
+		# A paused frame must not re-sample the authored neck over the last
+		# look-at pose or advance a journey. Still pose a newly streamed actor.
+		if stopped and model.has_meta("motion_started") and model.has_meta("manual_anim"):
+			var frozen:AnimationPlayer=model.get_meta("player")
+			frozen.speed_scale=0.
+			# Switching from a map distance to close inspection while paused
+			# can still require the detailed prop and contact pass.
+			WorkPose.animate(model,context.site.kind,model.get_meta("clip","idle"),model.get_meta("loaded",false),frozen)
+			continue
 		var x:=0.0;var z:=0.0;var heading:=0.0;var clip:="idle";var flying:=false
 		var beast_rate:=-1.0;var roaring:=false
 		var altitude:=0.0
@@ -676,31 +708,59 @@ func update_models(stopped: bool,delta:=1.0/60.0) -> void:
 				heading=PI
 				clip={"dragon":"breath","goblin":"loot","griffin":"dive","harpy":"dive"}.get(raid.kind,"attack")
 				if flying:altitude=2.2+0.45*sin(visual_time*2.7)
-		elif Village.has_life(context.site) and str(context.site.phase) in ["idle","away"] and not context.site.has("migration"):
+			if raid.kind=="goblin":clip=Jobs.raid_clip(raid,float(host.game.time))
+		elif Village.has_life(context.site) and str(context.site.phase) in ["idle","away","alert","attack"] and not context.site.has("migration"):
 			# küla elu: elanik kõnnib oma töökohta ja teeb seal tööd (vt mythic_village_life.gd)
 			var site: Dictionary=context.site;var member:=int(context.member)
 			var survey:VillageTrails=record.get("surveys",{}).get(site.id)
 			if survey!=null and not survey.valid:
+				model.set_meta("hidden_survey",true)
 				model.hide();continue
 			var origin:=survey.base if survey!=null else Vector2(float(site.x),float(site.z))
-			var life:=Village.plan(site,member,float(host.game.time),survey.layout if survey!=null else {})
+			var places:=survey.layout if survey!=null else Village.layout(site)
+			var life:Dictionary
+			var defending:bool=site.phase in ["alert","attack"]
+			if defending:
+				# Drop a bucket or work tool immediately on an alarm. Defend
+				# the current position, including a distant bank or watch post.
+				if not model.has_meta("defending"):
+					Jobs.clear(model)
+					WorkPose.release(model)
+					model.set_meta("defending",true)
+				if not intruders.has(site.id):intruders[site.id]=Defence.bearing(host.game,site)
+				var stand:Vector2=Vector2(model.position.x,model.position.z)-origin if model.has_meta("motion_started") else Vector2(places.fire)+Vector2.from_angle(2.4*member)*float(places.seat)
+				life=Defence.respond(site,member,float(host.game.time),intruders[site.id],stand)
+			else:
+				if model.has_meta("defending"):
+					model.remove_meta("defending")
+					Jobs.clear(model)
+				life=Village.plan(site,member,float(host.game.time),places)
+			if model.has_meta("orc_gear"):model.get_meta("orc_gear").visible=life.get("armed",false)
 			var finish_trip:=false
-			if survey!=null and survey.layout.bank_valid and model.has_meta("fetch_leg") and life.act in ["carry","craft","loot","chop","hides","trap","tend","train"]:
+			if survey!=null and survey.layout.get("bank_valid",false) and model.has_meta("fetch_leg") and life.act not in ["fetch","guard","eat","sleep","sit"]:
 				var at_home:=Vector2(model.position.x,model.position.z).distance_squared_to(survey.paths.bank[0])<.20
-				finish_trip=bool(model.get_meta("fetch_leg")) or not at_home
+				finish_trip=not bool(model.get_meta("fetch_leg")) or not at_home
 			if survey!=null and (life.act=="fetch" or finish_trip):
-				life.act="fetch";fetch_leg(model,survey,life,float(host.game.time))
+				var returning:=not bool(model.get_meta("fetch_leg",true))
+				life.act="fetch";fetch_leg(model,survey,life,visual_time)
+				if finish_trip and returning and model.get_meta("fetch_leg",false):
+					# At home, the new duty takes priority over a second trip.
+					model.remove_meta("fetch_leg")
+					life=Village.plan(site,member,float(host.game.time),places)
 			else:
 				if model.has_meta("fetch_leg"):model.remove_meta("fetch_leg")
+				if model.has_meta("fetch_arrival"):model.remove_meta("fetch_arrival")
+			if not defending:Jobs.prepare(model,site,member,life,places,origin,visual_time,survey)
 			var goal:=origin+Vector2(life.goal)
 			var key: String=str(site.id)
-			for other: Vector2 in occupied.get(key,[]):
-				if goal.distance_to(other)<1.3 and (survey==null or life.act not in ["fetch","carry","craft"]):goal=other+(goal-other).normalized()*1.3 if goal!=other else other+Vector2(1.3,0)
-			if not occupied.has(key):occupied[key]=[]
-			occupied[key].append(goal)
+			# Shared destinations (especially beds) are intentional. Never
+			# displace a surveyed station into a wall to separate two actors.
+			var ring:Array=circle_before.get(key,[])
+			if life.act=="sit" and ring.size()>=2 and int(ring[posmod(floori(visual_time/5.5)+int(site.id),ring.size())].member)==member:
+				life.clip="tell"
 			var here:Vector2=Vector2(model.position.x,model.position.z) if model.has_meta("motion_started") else (survey.paths.bank[0] if survey!=null and life.act=="fetch" and survey.paths.has("bank") else goal)
 			var target:=goal
-			if survey!=null and life.act in ["fetch","carry","craft"] and here.distance_squared_to(goal)>.12:
+			if survey!=null and here.distance_squared_to(goal)>.09:
 				target=route_waypoint(model,survey,here,goal)
 			elif model.has_meta("way_goal"):model.remove_meta("way_goal")
 			var away:=here.distance_to(goal)
@@ -712,14 +772,35 @@ func update_models(stopped: bool,delta:=1.0/60.0) -> void:
 			var site_spots: Dictionary=spots_before.get(key,{})
 			for m in site_spots:
 				if int(m)!=member:others.append(site_spots[m])
-			if away>.3 and not stopped and pause!="rise":here=VillagerMotion.move(model,here,target,goal,base_speed*VillagerMotion.pace(int(site.id),member),delta,others)
-			elif pause=="rise" and not stopped:model.set_meta("walk_speed",0.0)
+			if away>.3 and not stopped and pause!="rise" and target!=here:
+				var step:=VillagerMotion.move(model,here,target,goal,base_speed*VillagerMotion.pace(int(site.id),member),delta,others)
+				if survey==null or survey.walkable(step):here=step
+				else:
+					# Sidestepping is optional at a narrow ford.
+					step=here.move_toward(target,float(model.get_meta("walk_speed"))*delta)
+					if survey.walkable(step):here=step
+					else:target=here
+			elif not stopped:model.set_meta("walk_speed",0.0)
 			var stranded:=here.distance_squared_to(target)<.00001 and here.distance_to(goal)>.3
 			var walking:=here.distance_to(goal)>.3 and not stranded and pause!="rise"
+			if away>.3 and not walking and not stranded and pause=="" and not stopped:
+				# Crossing the arrival threshold this frame must not start
+				# a single frame of work before the settling animation.
+				pause=VillagerMotion.pause_state(model,false,str(life.act),visual_time,member)
+				model.set_meta("pause_state",pause)
+				model.set_meta("walk_speed",0.)
+			# Ease the last few centimetres into a small seat or a precise
+			# work position before the clip begins. Keep the dry-path check.
+			if not stopped and pause=="settle" and away>0. and away<=.3:
+				var final_step:=here.move_toward(goal,.52*delta)
+				if survey==null or survey.path_clear(here,final_step):here=final_step
 			var face:Vector2=origin+Vector2(life.face)
 			heading=atan2(target.x-here.x,target.y-here.y) if walking else atan2(face.x-here.x,face.y-here.y)
-			var hauling: bool=life.act in ["carry","fetch"]
-			clip=("shoulder" if site.kind=="troll" and hauling else "haul" if hauling else "prowl" if site.kind=="goblin" else "walk") if walking else ("idle" if stranded or pause!="" else str(life.clip))
+			clip=Jobs.stride(str(site.kind),life) if walking else ("idle" if stranded or pause!="" else str(life.clip))
+			if pause=="settle" and (life.act=="fetch" or (life.act=="carry" and life.loaded)):
+				# Keep the pail or load in hand while orienting at the station.
+				clip=Jobs.stride(str(site.kind),life)
+				life.rate=.22
 			var ground_here:=survey.altitude(here) if survey!=null else Terrain.visual_rendered_height(record.heights,record.visual,here.x,here.y)
 			if not model.has_meta("motion_started"):model.set_meta("motion_started",true);model.rotation.y=heading;model.position=Vector3(here.x,ground_here,here.y)
 			if not stopped:
@@ -731,6 +812,8 @@ func update_models(stopped: bool,delta:=1.0/60.0) -> void:
 			var stride_rate:=clampf(float(model.get_meta("walk_speed",base_speed))/base_speed,0.3,1.25)
 			set_clip(model,clip,stopped,stride_rate if walking else float(life.rate))
 			model.set_meta("village_act",str(life.act))
+			model.set_meta("loaded",bool(life.get("loaded",false)))
+			if stopped and is_instance_valid(model.get_meta("player",null)):model.get_meta("player").advance(0.)
 			if not stopped:
 				var player_now: AnimationPlayer=model.get_meta("player",null)
 				if is_instance_valid(player_now):player_now.advance(delta)
@@ -741,8 +824,11 @@ func update_models(stopped: bool,delta:=1.0/60.0) -> void:
 				if str(life.act) in VillagerMotion.SITTING and not walking:village_circle[key].append({"member":member,"head":head_at})
 				var look: Variant=VillagerMotion.look_target(member,str(life.act),pause,walking,visual_time,int(site.id),model.global_position,heading,eye,circle_before.get(key,[]),heads_before.get(key,{}))
 				VillagerMotion.turn_head(model,look,eye,delta)
+			var playing:AnimationPlayer=model.get_meta("player",null)
+			if is_instance_valid(playing):
+				WorkPose.animate(model,str(site.kind),clip,bool(life.get("loaded",false)),playing)
 			# orkid magavad telgis: kohale jõudes peidetakse keha (sõlm ise jääb nähtavaks, et uuendus jätkuks)
-			var inside: bool=site.kind in ["orc","goblin"] and life.act=="sleep" and not walking
+			var inside: bool=site.kind in ["orc","goblin"] and life.act=="sleep" and not walking and not stranded and not life.get("blocked",false)
 			sleeping_in_tent(model,inside)
 			continue
 		elif BeastLife.handles(str(context.site.kind)) and str(context.site.phase) not in ["alert","attack","migrate","defeated","flee"] and not context.site.has("migration"):
@@ -791,7 +877,7 @@ func update_models(stopped: bool,delta:=1.0/60.0) -> void:
 			heading=phase+PI*.5 if patrol else member*2.4+PI
 			if site.phase=="attack":
 				clip="throw" if site.kind=="orc" and site.members[member].get("role","")=="stone_thrower" else "attack"
-			elif site.phase=="alert":clip="alert"
+			elif site.phase=="alert":clip="rumble" if site.kind=="troll" else "alert"
 			elif patrol:clip="prowl" if site.kind=="goblin" else "walk"
 			elif site.kind in ["dragon","stone_golem"]:clip="sleep"
 			elif site.kind in ["wolf","unicorn","griffin","bog_beast"] and fposmod(visual_time+member*2.1,10.0)>6.0:clip="forage"

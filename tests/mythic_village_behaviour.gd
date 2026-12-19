@@ -49,8 +49,9 @@ func run() -> void:
 		var evening:=(19.5 if kind=="orc" else 17.5)
 		var t0:=(evening-8.0)*60.0+1440.0
 		h.game.time=t0;h.elapsed=t0
+		Life.update_duties(site,t0,h.game.mythicWorld.raids)
 		var turned:=0;var sitters:=0
-		for i in 240:
+		for i in 900:
 			h.game.time=t0+i/30.0;h.elapsed=h.game.time
 			h.mythic_world.visual_time+=1.0/30.0
 			h.mythic_world.update_models(false,1.0/30.0)
@@ -61,10 +62,12 @@ func run() -> void:
 				sitters+=1
 				if absf(float(m.get_meta("head_yaw",0.0)))>0.1:turned+=1
 		print("ÕHTU %s: lõkke ääres %d, pead pööranud %d" % [kind,sitters,turned])
+		if sitters<2:fail(kind+": õhtul pole kedagi lõkke ääres")
 		if sitters>=2 and turned==0:fail(kind+": lõkke ääres ei vaata keegi rääkijat")
 		if out!="":await snapshot(site,record,"%s · õhtu lõkke ääres" % kind)
 		# päev: tööd ja veokäigud; kõndijate vahe ja kiirused
-		var t1:=(10.0-8.0)*60.0+2880.0
+		var t1:=((10.0 if kind=="orc" else 23.0)-8.0)*60.0+2880.0
+		Life.update_duties(site,t1,h.game.mythicWorld.raids)
 		var closest:=99.0;var speeds: Dictionary={};var started_slow:=0
 		var last_speed: Dictionary={}
 		for i in 1800:   # 60 s

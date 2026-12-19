@@ -13,6 +13,7 @@ static func equip(model: Node3D,age: int,ranged: bool) -> void:
 	var skeleton: Skeleton3D=skeletons[0]
 	if skeleton.find_bone("hand_R")<0:return
 	var hand:=BoneAttachment3D.new();hand.bone_name="hand_R";hand.name="OrcEquipment";skeleton.add_child(hand)
+	model.set_meta("orc_gear",hand)
 	if ranged:
 		var stone:=SphereMesh.new();stone.radius=.10;stone.height=.18;stone.radial_segments=7;stone.rings=4
 		part(hand,stone,Vector3(0,.06,0),material("928574"))

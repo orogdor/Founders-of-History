@@ -81,6 +81,8 @@ func run()->void:
 	# distance for the cadence comparison; the real generation is above.
 	scene.game.time=121.
 	scene.end_migration()
+	check(scene.game.cities.all(func(city):return city.team!=0),"Research only unlocks founding")
+	scene.found_suggested_migration_city()
 	var player_cities:Array=scene.game.cities.filter(func(city):return city.team==0)
 	check(not player_cities.is_empty(),"Initial player town founded normally")
 	if not player_cities.is_empty():

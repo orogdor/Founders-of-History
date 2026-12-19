@@ -91,5 +91,6 @@ func run() -> void:
 	print("ORGI PEA pööre ette-suuna järgi ",turned.snapped(Vector3.ONE*0.01)," kaela nurk %.2f rad" % float(orc.get_meta("head_yaw")))
 	check(turned.x>0.25,"ork ei pööra pead vaatesihi poole")
 	check(float(orc.get_meta("head_yaw"))<=VillagerMotion.HEAD_LIMIT+0.001,"pea pöörab üle piiri")
+	mw.free()
 	print("MYTHIC_VILLAGER_MOTION_OK" if problems==0 else "MYTHIC_VILLAGER_MOTION_PROBLEEME %d" % problems)
 	quit(0 if problems==0 else 1)

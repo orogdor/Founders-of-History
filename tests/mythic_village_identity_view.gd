@@ -79,6 +79,7 @@ func watch_runner(site:Dictionary,survey:Trails,items:Dictionary,bank_photo:Stri
 	for i in 900:
 		h.game.time=shift+i*.5
 		Life.update_duties(site,h.game.time,h.game.mythicWorld.raids)
+		h.mythic_world.visual_time+=.5
 		h.mythic_world.update_models(false,.5)
 		var at:=Vector2(worker.position.x,worker.position.z)
 		if i>0 and at.distance_squared_to(previous)>.0001:
@@ -90,7 +91,7 @@ func watch_runner(site:Dictionary,survey:Trails,items:Dictionary,bank_photo:Stri
 			if bank_photo!="":
 				var aim:=at+at.direction_to(survey.bank_wet)*1.5
 				await photo(survey,aim,16.,[at,survey.bank_wet],bank_photo)
-		if collected and at.distance_to(path[0])<.45:returned=true;break
+		if collected and at.distance_to(path[0])<.45 and worker.get_meta("clip","")=="pour":returned=true;break
 	check(collected and returned and steps>2,"Water trip never reached bank and returned: "+str(site.kind))
 	check(is_equal_approx(site.waterStore,water),"Watching the collection granted water twice")
 	print("VILLAGE_TRIP ",site.kind," scooped=",collected," returned=",returned," walking_steps=",steps," shift=",shift)

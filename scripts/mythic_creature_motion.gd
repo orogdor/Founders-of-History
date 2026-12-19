@@ -10,6 +10,7 @@ extends RefCounted
 ## Märgid: positiivne x painutab selgroogu/pead ette, negatiivne x tõstab jäseme ette/üles;
 ## positiivne y pöörab vasakule (mudeli +X poole); käe z: vasak +, parem - viib käe kehast eemale.
 
+const Poses=preload("res://scripts/mythic_activity_poses.gd")
 const FPS:=20.0
 ## klipp -> [põhiklipp, pikkus sekundites, asend]. Asend: stand, sit, kneel, crouch.
 const CLIPS:={
@@ -41,9 +42,9 @@ const CLIPS:={
 	"eat_bowl":["idle",2.2,"sit"],
 }
 ## Tööriist käes (vt tool_mesh): klipp -> tööriist.
-const TOOLS:={"chop":"axe","hammer":"hammer","smash":"club","spar":"club","sharpen":"blade","gnaw":"bone",
+const TOOLS:={"show_find":"coin","hone":"blade","parry":"club","lunge":"blade","feint":"blade","chop":"axe","hammer":"hammer","smash":"club","spar":"club","sharpen":"blade","gnaw":"bone",
 	"drink":"horn","roast":"spit","tinker":"gadget","count":"coin","dig":"stick","drum":"stick","haul":"load","eat_bowl":"meat",
-	"scoop":"bucket","lift":"load","shoulder":"boulder"}
+	"scoop":"bucket","water_walk":"bucket","pour":"bucket","lift":"load","shoulder":"boulder","signal":"horn","escape":"sack"}
 ## Kui palju käsi keha ette tuua (radiaanides), et tööd tehakse keha ees, mitte laiali kätega.
 const INWARD:={"chop":.55,"smash":.5,"hammer":.45,"scrape":.55,"push":.45,"lift":.75,"scoop":.6,"tend":.7,"dig":.65,
 	"rummage":.45,"count":.5,"tinker":.6,"drum":.45,"sharpen":.5,"roast":.4,"gnaw":.8,"drink":.5,"spar":.3,"shoulder":.2,
@@ -84,16 +85,23 @@ static func add_clips(library: AnimationLibrary,skeleton: Skeleton3D,skeleton_pa
 	var thigh:=skeleton.find_bone("leg_lower_L");var shin:=skeleton.find_bone("foot_L")
 	var thigh_len:=skeleton.get_bone_rest(thigh).origin.length() if thigh>=0 else .45
 	var shin_len:=skeleton.get_bone_rest(shin).origin.length() if shin>=0 else .4
-	for name: String in CLIPS:
-		var spec: Array=CLIPS[name]
+	var clips:=CLIPS.duplicate()
+	for key:String in Poses.SHARED:
+		if kind=="troll" and key in ["water_walk","pour","hone"]:continue
+		clips[key]=Poses.SHARED[key]
+	clips.merge(Poses.LOCAL.get(kind,{}))
+	for name: String in clips:
+		var spec: Array=clips[name]
 		if not library.has_animation(spec[0]):continue
 		library.add_animation(name,build(library.get_animation(spec[0]),skeleton,skeleton_path,name,float(spec[1]),str(spec[2]),thigh_len,shin_len,float(RELAX.get(kind,0.0)) if library.has_meta("arms_relaxed") else 0.0))
 
 static func build(base: Animation,skeleton: Skeleton3D,skeleton_path: String,name: String,seconds: float,stance: String,thigh_len: float,shin_len: float,relaxed:=0.0) -> Animation:
 	var length:=base.length if seconds<=0.0 else seconds
 	var clip:=Animation.new();clip.length=length;clip.loop_mode=Animation.LOOP_LINEAR
-	var base_name: String=str(CLIPS.get(name,["idle"])[0])
-	var keys:=maxi(8,int(ceil(length*FPS)))
+	var base_name: String="attack" if name=="spar" else "idle"
+	# Slow breathing and resting poses need fewer keys than tool strikes.
+	var fps:=8. if name in ["slumber","tell","sit_rest","lookout","stretch","listen"] else FPS
+	var keys:=maxi(8,int(ceil(length*fps)))
 	# puusa langus asendi järgi (sama mõte kui mythic_world.gd istumisel)
 	var drop: float={"sit":thigh_len*.9,"kneel":shin_len*.95,"crouch":(thigh_len+shin_len)*.42}.get(stance,0.0)
 	for bone: String in BONES:
@@ -142,7 +150,7 @@ static func lift(name: String,t: float) -> float:
 		"smash":return -.3*strike(t)
 		"lift","scoop":return -.55*bow(t)
 		"laugh":return .04*absf(sin(t*TAU*4.0))
-	return 0.0
+	return Poses.height(name,t)
 
 ## Hoog: tõste 0..0,55, kiire löök 0,55..0,68, siis puhkus.
 static func raise(t: float) -> float:
@@ -411,7 +419,7 @@ static func gesture(name: String,bone: String,t: float) -> Vector3:
 				"arm_upper_L":return Vector3(-.2,0,.15)
 				"head":return Vector3(.05,0,-.15)
 				"spine":return Vector3(.1,0,-.06)
-	return Vector3.ZERO
+	return Poses.pose(name,bone,t)
 
 # ---------------------------------------------------------------- tööriistad käes
 
@@ -462,6 +470,11 @@ static func tool_mesh(tool: String,size: float) -> Node3D:
 			part(root,box(Vector3(.12*k,.08*k,.1*k)),bronze,Vector3(0,.04*k,0))
 			var gear:=part(root,cylinder(.045*k,.02*k,-1.0,10),iron,Vector3(.06*k,.09*k,0))
 			for i in 8:part(gear,box(Vector3(.016*k,.02*k,.016*k)),iron,Vector3(cos(i*TAU/8)*.05*k,0,sin(i*TAU/8)*.05*k))
+		"sack":
+			var body:=part(root,sphere(.30*k),hide,Vector3(0.,-.31*k,0.))
+			body.scale=Vector3(.92,1.1,.75)
+			part(root,cylinder(.1*k,.18*k,.19*k,8),hide,Vector3(0.,.04*k,0.))
+			part(root,cylinder(.13*k,.065*k,.13*k,8),dark_wood,Vector3.ZERO)
 		"coin":
 			part(root,cylinder(.035*k,.01*k,-1.0,12),material(Color("d8b04a"),.3),Vector3(0,.02*k,0))
 		"stick":

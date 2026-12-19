@@ -43,11 +43,11 @@ func geometry(site: Dictionary) -> void:
 		for i in site.members.size():
 			var person:=Village.plan(site,i,float(t))
 			if person.act=="craft":
-				check(person.goal==layout.craft,"Craftsperson worked away from the workshop")
+				check(person.face==layout.craft and person.goal.distance_to(layout.craft)<1.6,"Craftsperson worked away from the workshop")
 				last|=1
 			if person.act=="fetch":
-				# kohal ammutab (scoop, ämber käes) või tõstab koorma (lift); teel kannab (haul, mythic_world.gd)
-				check(person.clip in ["scoop","lift"],"Water runner did not carry a load")
+				# kohal ammutab (scoop, ämber käes) või valab vee välja (pour); teel kannab ämbrit
+				check(person.clip in ["scoop","pour"],"Water runner did not carry a load")
 				last|=2
 	check(last==3,"Missing worker/water runner in daily routine")
 	model.free()

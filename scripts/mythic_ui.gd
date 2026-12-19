@@ -37,6 +37,7 @@ var cards_stamp:=""
 var detail_stamp:=""
 var show_rules:=false
 var inspector_scroll: ScrollContainer
+var observer:=preload("res://scripts/mythic_village_observer.gd").new()
 
 static func icon(kind: String) -> Texture2D:
 	if icons.has(kind):return icons[kind]
@@ -84,6 +85,16 @@ func _ready() -> void:
 	row.add_child(button("close","","Close",func():inspector.hide();selected_id=-1))
 	portrait=TextureRect.new();portrait.custom_minimum_size=Vector2(0,165);portrait.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;portrait.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;info.add_child(portrait)
 	state_label=Label.new();state_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;state_label.add_theme_color_override("font_color",Color("c7bc8c"));info.add_child(state_label)
+	observer.row=HBoxContainer.new()
+	observer.row.hide()
+	info.add_child(observer.row)
+	observer.watch=button("eye",tr("Watch village life"),tr("Follow a resident on the detail map"),func():
+		observer.choose(host,world,Rules.site_by_id(host.game,selected_id)))
+	observer.watch.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	observer.watch.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+	observer.row.add_child(observer.watch)
+	observer.leave=button("close","",tr("Stop watching"),func():observer.stop(host))
+	observer.row.add_child(observer.leave)
 	hp_bar=ProgressBar.new();hp_bar.custom_minimum_size.y=7;hp_bar.show_percentage=false
 	hp_bar.add_theme_stylebox_override("background",style(Color("0e1712"),Color("0e1712"),0));hp_bar.add_theme_stylebox_override("fill",style(Color("8ca562"),Color("8ca562"),0));info.add_child(hp_bar)
 	stats=HBoxContainer.new();stats.alignment=BoxContainer.ALIGNMENT_CENTER;stats.add_theme_constant_override("separation",17);info.add_child(stats)
@@ -94,6 +105,7 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(relayout);relayout()
 
 func reset() -> void:
+	observer.stop(host)
 	selected_id=-1;cards_stamp="";detail_stamp=""
 	if inspector:inspector.hide()
 	if catalog:catalog.hide();shade.hide()
@@ -112,6 +124,7 @@ func _process(delta: float) -> void:
 	if host.menu_open or walking or host.battle_view!=null:catalog.hide();shade.hide();inspector.hide()
 	if host.game_hud and (host.game_hud.dock_menu.visible or host.game_hud.research_screen.visible or host.game_hud.building_inspector.visible):
 		catalog.hide();shade.hide();inspector.hide()
+	observer.update(host,world,selected_id,delta)
 	timer+=delta
 	if timer<.5:return
 	timer=0
@@ -169,6 +182,9 @@ func refresh_cards() -> void:
 		var count:=Label.new();count.text="%d nests discovered"%int(counts[kind]) if counts.has(kind) else "Undiscovered";count.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;count.add_theme_font_size_override("font_size",11);count.modulate=Color("a0b09a");contents.add_child(count)
 
 func show_description(kind: String) -> void:
+	observer.stop(host)
+	observer.row.hide()
+	portrait.custom_minimum_size.y=165
 	selected_id=-1;catalog.hide();shade.hide();inspector.show();name_label.text=Catalog.entry(kind).name;portrait.texture=portrait_texture(kind)
 	state_label.text="Undiscovered";hint.text=Catalog.entry(kind).hint;hint.visible=true;show_rules=true;hp_bar.hide()
 	for node in stats.get_children():stats.remove_child(node);node.queue_free()
@@ -176,6 +192,7 @@ func show_description(kind: String) -> void:
 	relayout()
 
 func show_site(site: Dictionary) -> void:
+	observer.stop(host)
 	close_other_panels()
 	selected_id=int(site.id);inspector.show();show_rules=false;hint.hide();detail_stamp="";refresh_site();relayout()
 
@@ -195,13 +212,15 @@ func refresh_site() -> void:
 	if selected_id<0:return
 	var site:=Rules.site_by_id(host.game,selected_id)
 	if site.is_empty() or not world.seen(site):inspector.hide();return
+	observer.refresh(host,world,site)
+	portrait.custom_minimum_size.y=112 if observer.row.visible else 165
 	var party:=Rules.nearby_party(host.game,site)
 	var stopped: bool=host.paused or host.simulation_paused or host.menu_open
 	var can_act:=not party.is_empty() and not stopped
 	var can_attack: bool=can_act and host.game.get("armies",[]).has(party)
 	var stamp:=str([site.phase,Rules.health(site),site.age,site.settled,site.loot,can_act,can_attack,stopped,site.get("pacifiedUntil",0)>float(host.game.time),site.get("naturePressure",{}),site.get("campStores",{}),site.get("crafts",[]),site.get("waterStore",0),site.get("workshopTools",0)])
 	if stamp==detail_stamp:return
-	detail_stamp=stamp;name_label.text=Catalog.title(site);portrait.texture=portrait_texture(site.kind,int(site.members[0].variant))
+	detail_stamp=stamp;name_label.text=tr(Catalog.title(site));portrait.texture=portrait_texture(site.kind,int(site.members[0].variant))
 	var peaceful: bool=float(site.get("pacifiedUntil",0))>float(host.game.time)
 	state_label.text="Pacified" if peaceful else "Defeated" if not Rules.alive(site) else "The village defends its surroundings" if site.kind=="orc" and site.settled else "Roaming" if site.phase=="migrate" else "On a raid" if site.phase=="away" else "Agitated" if int(site.angerTeam)>=0 else "Guards a treasure" if site.kind=="dragon" else "Peaceful" if site.kind in ["unicorn","forest_spirit","stone_golem"] else "Guards a nest"
 	hint.text=Catalog.entry(site.kind).hint
@@ -218,6 +237,7 @@ Magevesi: %s (%d varus) · tarberiistad: %d."%[water_label,int(site.waterStore),
 		if not crafts.is_empty():hint.text+="\nAdapted techniques: "+crafts+"."
 	if stopped:hint.text+="\nContinue the game to act."
 	elif party.is_empty():hint.text+="\nTo act, bring a settler or an army next to the nest."
+	state_label.text=tr(state_label.text)
 	portrait.tooltip_text=hint.text;state_label.tooltip_text=hint.text
 	var maximum:=0.0;var living:=0
 	for member: Dictionary in site.members:maximum+=float(member.maxHp);living+=int(float(member.hp)>0)
