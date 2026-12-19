@@ -1,5 +1,6 @@
 extends VBoxContainer
 
+const RouteCard=preload("res://scripts/trade_route_card.gd")
 const Goods=preload("res://scripts/market_art.gd")
 const W=preload("res://scripts/world_merchants.gd")
 const Policy=preload("res://scripts/trade_policy.gd")
@@ -22,6 +23,7 @@ var target:=12
 var single_limit:=W.SINGLE_LOAD
 var signature:=""
 var body:VBoxContainer
+var route_cards:Array[RouteCard]=[]
 
 func refresh(game_host:Node,town:Dictionary)->void:
 	host=game_host
@@ -37,6 +39,14 @@ func refresh(game_host:Node,town:Dictionary)->void:
 	var realm:Dictionary=city.economy.realms[city.team]
 	var current:=str([int(host.game.time/10.),age,realm.get("accessSeconds",{}).keys(),city.get("tradeTaxes",{}),city.get("tradeDisabled",false),
 		city.get("supplyAgreements",{}),W.active_order(host.game,city),city.get("pausedLines",{})])
+	if page=="routes":
+		var journeys:=[]
+		for cargo:Dictionary in host.game.get("shipments",[]):
+			if shows_shipment(cargo):
+				journeys.append([cargo.id,cargo.from,cargo.to,cargo.get("mode","road"),cargo.goods.keys(),cargo.get("leg",0),can_follow(cargo)])
+		current+=str(journeys)
+		if current==signature:
+			for card in route_cards:card.update_state(host.game.time)
 	if current!=signature:
 		# Keep a live stock display without dismissing a drop-down or
 		# resetting the number the player is currently editing.
@@ -50,7 +60,7 @@ func refresh(game_host:Node,town:Dictionary)->void:
 
 func caption(key:String)->String:
 	if key=="cereal":return tr("Cereals")
-	return tr(str(W.Economy.DATA.data.resource_names.get(key,key)))
+	return tr(str(W.Economy.DATA.data.resource_names.get(key,key.capitalize())))
 
 func note(message:String,accent:=false)->Label:
 	var label:=Label.new()
@@ -79,6 +89,7 @@ func switch(tab:String)->void:
 	draw_page()
 
 func draw_page()->void:
+	route_cards.clear()
 	if is_instance_valid(body):
 		remove_child(body)
 		body.queue_free()
@@ -251,7 +262,8 @@ func show_partners()->void:
 		if not Policy.connected(host.game,city,other):continue
 		var terms:=W.offer(host.game,city,other,selected)
 		if terms.is_empty():continue
-		var legs:Variant=delivery_route(other,sea)
+		var load_units:=mini(single_limit,int(terms.quantity))
+		var legs:Variant=delivery_route(other,sea,load_units)
 		if legs==null:
 			blocked.append("%s ×%d"%[other.name,terms.available])
 			continue
@@ -279,7 +291,14 @@ func show_partners()->void:
 			setup.add_child(amount)
 		note(tr("%s · %d available · %.2f gold each")%[other.name,terms.available,terms.price])
 		var travel:=W.Exchange.trip_cost(W,host.game,city,legs)
-		note(tr("Travel estimate · %d min before unloading.")%ceili(travel.time/60.))
+		var per_unit:=0.
+		for leg:Dictionary in legs:per_unit+=float(leg.get("secondsPerUnit",0.))
+		if per_unit>0.:
+			var eta:=note(tr("About %d min including the berth queue and unloading.")%ceili(travel.time/60.))
+			units.value_changed.connect(func(value):
+				var seconds:float=travel.time+per_unit*(mini(int(value),int(terms.quantity))-load_units)
+				eta.text=tr("About %d min including the berth queue and unloading.")%ceili(seconds/60.))
+		else:note(tr("Travel estimate · %d min before unloading.")%ceili(travel.time/60.))
 		if terms.quantity>0:
 			var quote:=note(single_quote(terms))
 			units.value_changed.connect(func(_value):quote.text=single_quote(terms))
@@ -297,8 +316,8 @@ func show_partners()->void:
 		action(flow(),"walk",tr("Select a scout"),host.game_hud.dock_menu.open_menu.bind("armies"))
 	elif count==0:no_supply()
 
-func delivery_route(source:Dictionary,sea:bool)->Variant:
-	return W.merchant_route(host.game,source,city,int(city.team),host.merchant_land_path,host.grid if sea else [],host.ensure_sea_distances() if sea else PackedInt32Array())
+func delivery_route(source:Dictionary,sea:bool,load_units:=0)->Variant:
+	return W.merchant_route(host.game,source,city,int(city.team),host.merchant_land_path,host.grid if sea else [],host.ensure_sea_distances() if sea else PackedInt32Array(),"visitor",float(load_units))
 
 func order(source:Dictionary,standing:bool)->void:
 	if int(city.team)!=0 or not Policy.connected(host.game,city,source):return
@@ -354,17 +373,23 @@ func show_taxes()->void:
 			for key:String in goods:paid.append("%s ×%.2f"%[caption(key),goods[key]])
 			note(tr("Collected · %s")%", ".join(paid),true)
 
+func shows_shipment(cargo:Dictionary)->bool:
+	if not cargo.has("goods") or not cargo.has("to") or not cargo.has("from"):return false
+	if cargo.to==city.id or cargo.from==city.id or cargo.get("lastDutyCity",-1)==city.id:return true
+	var leg:=int(cargo.get("leg",-1))
+	return cargo.has("portStage") and leg>=0 and leg<cargo.get("legs",[]).size() and cargo.legs[leg].stop.cityId==city.id
+
+func can_follow(cargo:Dictionary)->bool:
+	return host.has_method("follow_merchant") and host.merchant_visible(cargo)
+
 func show_routes()->void:
 	note(tr("Redistribution hub") if Policy.hub(host.game,city) else tr("Regular imports and onward deliveries develop a trade hub."),true)
 	if W.lodging(city):note(tr("Inn · %d min rest, saving %d min per stop.")%[W.INN_REST/60.,(W.CAMP_TIME-W.INN_REST)/60.])
 	else:note(tr("Camp · %d min rest. Staff an inn to shorten the stop.")%[W.CAMP_TIME/60.])
 	note(tr("Entry duty · independent %.1f%% · visiting %.1f%%")%[100.*Policy.rate(city,"independent"),100.*Policy.rate(city,"visitor")])
 	for cargo:Dictionary in host.game.get("shipments",[]):
-		if not cargo.has("goods") or not cargo.has("to") or not cargo.has("from"):continue
+		if not shows_shipment(cargo):continue
 		var transit:bool=cargo.to!=city.id and cargo.from!=city.id
-		if transit and int(cargo.get("lastDutyCity",-1))!=int(city.id):continue
-		var contents:PackedStringArray=[]
-		for good:String in cargo.goods:contents.append("%s ×%.1f"%[caption(good),cargo.goods[good]])
 		var route:=PackedStringArray([partner_name(cargo.from)])
 		var previous:=int(cargo.from)
 		if transit:route.append(str(city.name))
@@ -374,9 +399,13 @@ func show_routes()->void:
 				if stop!=previous and stop!=int(cargo.to):route.append(partner_name(stop))
 				previous=stop
 		route.append(partner_name(cargo.to))
-		var status:=tr("In transit") if transit else str(cargo.get("status",""))
-		if status.begins_with("Rest stop"):status=tr("Resting")
-		note("%s · %s · %s"%[" → ".join(route),", ".join(contents),status],true)
+		var direction:=tr("Transit") if transit else tr("Import") if cargo.to==city.id else tr("Export")
+		var card:=RouteCard.new()
+		body.add_child(card)
+		card.build(host.game,cargo," → ".join(route),direction,caption)
+		if can_follow(cargo):card.add_follow(host.follow_merchant.bind(cargo))
+		route_cards.append(card)
+	if route_cards.is_empty():note(tr("No active shipments. Open Supplies to place an order."))
 	var labels:={"public":tr("Treasury"),"family":tr("Families"),"merchant":tr("Merchant house"),"independent":tr("Independent merchant")}
 	if city.has("tradeTotals"):
 		note(tr("Payments in gold · goods can still be in transit"))

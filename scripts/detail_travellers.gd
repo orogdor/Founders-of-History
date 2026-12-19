@@ -148,12 +148,15 @@ func show_entry(key: String,kind: String,team: int,pose: Dictionary,unit: Dictio
  var distance:=pos.distance_to(entry.get("last_point",pos))
  if distance>8.0:distance=0.0
  var dt:=maxf(0.0,float(host.elapsed)-float(entry.get("last_time",host.elapsed)))
+ if key.begins_with("trade:") and kind=="caravan" and entry.has("last_time"):
+  # Ease the turn where consecutive road segments meet. No steering in pause.
+  heading=lerp_angle(entry.root.rotation.y,heading,1.-exp(-dt*9.))
  entry.last_point=pos;entry.last_time=host.elapsed
  entry.root.visible=true;entry.root.position=Vector3(x,water_y if kind=="boat" else y+float(pose.get("elevation",0)),z);entry.root.rotation.y=heading
  entry.root.set_meta("alive",true)
  if key.begins_with("trade:") and kind in ["caravan","boat"]:
   var model:Node3D=entry.root.get_node("MerchantVessel" if kind=="boat" else "MerchantWagon")
-  Traders.update(model,unit.get("goods",{}),float(host.elapsed),distance if pose.moving else 0.,kind=="boat")
+  Traders.update(model,unit.get("goods",{}),float(host.elapsed),distance if pose.moving else 0.,kind=="boat",pose.moving,unit)
  var draught: Node3D=entry.root.get_node_or_null("DraughtAnimal")
  if draught!=null:
   preload("res://scripts/animal_motion.gd").pose(draught,"walk" if pose.moving and distance>.001 else "idle",float(host.elapsed),float(Humans.stable_hash(key)%247)*.17)
