@@ -1,5 +1,7 @@
 extends Node3D
 
+const CivicGames=preload("res://scripts/civic_games.gd")
+const CivicArt=preload("res://scripts/civic_art.gd")
 const Bunting=preload("res://scripts/culture_bunting.gd")
 const Terrain=preload("res://scripts/detail_terrain.gd")
 const Motion=preload("res://scripts/human_motion.gd")
@@ -75,9 +77,21 @@ func refresh_people() -> void:
 					if present.size()>=actor_limit:break
 			if present.size()>=actor_limit:break
 		present.sort()
+	# Keep the existing actor budget. Reserve a stable mix of actual
+	# children and free neighbours even when the first twelve have jobs.
+	var today:=float(host.game.time)
+	if people.size()>actor_limit and actor_limit>=8 and site.residentLife.has("commons"):
+		for k in people.size():
+			if present.size()>=actor_limit-2:break
+			var p:Dictionary=people[k]
+			var child:=Residents.Families.child(p,today)
+			var limit:=2 if child else 8
+			var seat:=Residents.Leisure.priority(p,site.residentLife.commons,today,child)
+			if seat>=limit or k in present:continue
+			if Terrain.contains_local(Vector2(p.x,p.z)-tile_offset):present.append(k)
 	for k in people.size():
 		if present.size()>=actor_limit:break
-		if (not guests.is_empty() or not returning.is_empty()) and k in present:continue
+		if k in present:continue
 		var point:=Vector2(people[k].x,people[k].z)-tile_offset
 		if Terrain.contains_local(point):present.append(k)
 		if present.size()>=actor_limit:break
@@ -111,7 +125,10 @@ func refresh_people() -> void:
 		root.add_child(figure);add_child(root)
 		var p:=Vector2(person.x,person.z)-tile_offset
 		root.position=Vector3(p.x,Terrain.visual_rendered_height(heights,visual_heights,p.x,p.y),p.y)
-		var motion:=Motion.new();motion.phase=float(i)*.17
+		var motion:=Motion.new();motion.phase=fposmod(float(person.id)*2.39996,5.6)
+		# A paused map can open without another simulation tick. Initialise the
+		# rig at the saved time so newcomers never appear in their rest pose.
+		motion.apply(figure,now,false,"")
 		var actor:={"index":index,"slot":i,"root":root,"figure":figure,"young":young,"resident":int(person.id),"basket":null,"motion":motion,"position":p,"path":[],"pathKey":"","activity":"home"}
 		if i==actors.size():actors.append(actor)
 		else:
@@ -229,6 +246,7 @@ func update_resident_dialog()->void:
 	var occupations:={"builder":"Builder","gather_wood":"Wood gatherer","gather_berries":"Berry gatherer","gather_stone":"Stone gatherer","child":"Child"}
 	var work:=str(occupations.get(kind,Residents.Economy.DATA.data.buildings.get(kind,{}).get("name","No workplace")))
 	var activities:={"sleep":"Sleeping","home":"At home","family":"At home with the family","walk":"On the way","work":"At work","eat":"Eating","fetch_water":"Fetching water","learn":"Learning","play":"Playing","chat":"Spending free time","hungry":"Waiting for food","waiting":"Waiting for a way through","panic":"Looking for shelter","idle":"Resting"}
+	for action:String in Residents.Leisure.LABELS:activities[action]=tr(Residents.Leisure.LABELS[action])
 	activities["fair"]=tr("Visiting the market fair")
 	activities["performance"]=tr("Watching the play")
 	var lines:=PackedStringArray([activities.get(person.activity,"At home"),"Home (%d, %d) m"%[roundi(home.x),roundi(home.y)],work])
@@ -304,7 +322,8 @@ func _process(delta: float) -> void:
 			person=site.residentLife.people[i]
 			plan=Residents.routine(person,site.residentLife,time)
 			act="panic" if threat else str(plan.activity)
-			if act=="performance":stage=Vector2(plan.face)-tile_offset
+			if plan.has("civicCenter") and not threat:stage=Vector2(plan.face)-tile_offset
+			elif act=="performance":stage=Vector2(plan.face)-tile_offset
 			elif act=="work" and plan.has("venueCenter"):
 				var spectators:Variant=Residents.Attendance.audience_focus(person,site.residentLife,time)
 				if spectators!=null:stage=Vector2(spectators)-tile_offset
@@ -328,6 +347,8 @@ func _process(delta: float) -> void:
 				model=get_parent().worker_models.get(worker_key)
 				worker=tile_site.get("world",{}).get("workers",{}).get(worker_key,{})
 			if is_instance_valid(model) and model.is_visible_in_tree() and not worker.is_empty():
+				if actor.has("townProp") or actor.has("beaters"):CivicArt.show_action(actor,"",0,null)
+				if actor.has("gameCounter"):CivicGames.interact(actor,"",0,null,null,time)
 				actor.workFigure=model
 				var at:=Vector2(worker.x,worker.z)
 				Residents.travel(host.game,site,person,at+tile_offset,time,tracks,"work")
@@ -336,6 +357,8 @@ func _process(delta: float) -> void:
 				continue
 			actor.position=Vector2(person.x,person.z)-tile_offset
 			if not Terrain.contains_local(goal):
+				if actor.has("townProp") or actor.has("beaters"):CivicArt.show_action(actor,"",0,null)
+				if actor.has("gameCounter"):CivicGames.interact(actor,"",0,null,null,time)
 				# The shared simulation follows the route across district boundaries.
 				# Local navigation must never clamp that trip to this tile's edge.
 				var here:Vector2=actor.position;var shown:Node3D=actor.root
@@ -351,6 +374,12 @@ func _process(delta: float) -> void:
 			act=activity(site_id,i,time,threat)
 			goal=destination(site_id,i,act,time)
 		var p: Vector2=actor.position;var key:=str(roundi(goal.x*2))+":"+str(roundi(goal.y*2))
+		if nav!=null:
+			if actor.get("navVersion",-1)!=nav.revision:
+				actor.navVersion=nav.revision
+				actor.pathKey=""
+				actor.path=[]
+			key+=":"+str(nav.revision)
 		if actor.pathKey!=key and (nav==null or cursor==int(actor.slot)):
 			actor.pathKey=key;var target:=goal
 			if nav!=null:
@@ -366,7 +395,7 @@ func _process(delta: float) -> void:
 		var distance:=p.distance_to(target);var speed:=5.5 if act=="panic" else 3.0 if act=="play" else 1.8 if act=="patrol" else 2.1
 		var dt:=delta if person.is_empty() else maxf(0.0,time-float(person.at))
 		if distance>0.05:p=p.move_toward(target,minf(0.2,dt)*speed)
-		if act in ["fair","performance"] and path.is_empty() and p.distance_squared_to(goal)>2.25:
+		if (act in ["fair","performance"] or plan.has("civicCenter")) and path.is_empty() and p.distance_squared_to(goal)>2.25:
 			act="waiting";stage=null
 		if not person.is_empty():
 			var walking:=act!="waiting" and p.distance_squared_to(actor.get("goal",goal))>1.0 and act!="panic"
@@ -378,6 +407,7 @@ func _process(delta: float) -> void:
 		actor.position=p;actor.activity=act
 		var remaining:=p.distance_to(actor.get("goal",goal));var moving:=remaining>0.35 and not path.is_empty()
 		var on_place:bool=plan.has("venueCenter") and not moving and p.distance_squared_to(goal)<1.0 and act==plan.activity
+		var visiting:bool=plan.has("civicCenter") and not moving and actor.pathKey==key and not path.is_empty() and p.distance_squared_to(goal)<1.17 and act==plan.activity
 		var root: Node3D=actor.root
 		# Suund antakse inimesele endale (mitte juursõlmele), et HumanMotion saaks pööret sujuvalt teha.
 		if distance>0.1:actor.figure.rotation.y=atan2(target.x-p.x,target.y-p.y)
@@ -385,7 +415,7 @@ func _process(delta: float) -> void:
 		if root.visible:
 			var offset: Vector2=actor.get("standingOffset",Vector2.ZERO)
 			var shown := spacing.claim(p,str(i),p+offset,nav,neighbors)
-			if on_place:shown=goal
+			if on_place or visiting:shown=goal
 			actor.standingOffset=shown-p
 			var y: float=get_parent().step_support(shown.x,shown.y,root.position.y)
 			if on_place:
@@ -405,10 +435,10 @@ func _process(delta: float) -> void:
 			# pilk: vestluskaaslane või vaheldumisi keegi seltskonnast (istujatel pea madalamal)
 			var eye: Vector2=spot.look
 			motion.look_point=to_global(Vector3(eye.x,root.position.y+(0.85 if act in GATHERED else 1.55),eye.y))
-		if not moving and stage!=null and root.visible and remaining<=1.5:
+		if not moving and stage!=null and root.visible and remaining<=1.5 and (not plan.has("civicCenter") or visiting):
 			var toward:Vector2=stage-Vector2(root.position.x,root.position.z)
 			if toward.length_squared()>.04:actor.figure.rotation.y=atan2(toward.x,toward.y)
-			motion.look_point=to_global(Vector3(stage.x,root.position.y+1.65,stage.y))
+			if act in ["square_chat","performance","work"]:motion.look_point=to_global(Vector3(stage.x,root.position.y+1.65,stage.y))
 		var action:=str(ACTIONS.get(act,""))
 		if act=="work":
 			action=str({"lumber":"chop","quarry":"mine","mine":"mine","farm":"farm","study":"sit","market":"talk","merchant_house":"talk","watchtower":"guard","barracks":"train"}.get(person.get("jobKind",""),"build"))
@@ -416,7 +446,8 @@ func _process(delta: float) -> void:
 			if not on_place:action=""
 			elif act=="work":action="talk"
 			elif plan.get("groundSeated",false):action="sit"
-		if moving:action=""
+		if visiting:action="talk" if act=="square_chat" else act
+		if moving:action="play" if plan.get("chasing",false) and act=="play" else ""
 		var sewing:=false
 		var workpiece: Dictionary={}
 		if act=="work" and person.get("jobKind","")=="tailor" and site_id.begins_with("city:"):
@@ -429,6 +460,15 @@ func _process(delta: float) -> void:
 			if sewing:
 				var work_direction:=Vector2(building.x-root.position.x,building.z-root.position.z)
 				if work_direction.length_squared()>.04:actor.figure.rotation.y=atan2(work_direction.x,work_direction.y)
-		motion.apply(actor.figure,time,moving,"panic" if act=="panic" else action,1.0,metres,get_parent().step_support)
+		var support:=Callable() if action in CivicArt.Gestures.SEATED else Callable(get_parent(),"step_support")
+		motion.apply(actor.figure,time,moving,"panic" if act=="panic" else action,1.0,metres,support)
+		if visiting or actor.has("townProp") or actor.has("gameCounter") or actor.has("beaters"):
+			var age:=int(site.residentLife.get("publicAge",0))
+			var use:=action if visiting else ""
+			if visiting:actor.planCenter=plan.civicCenter-tile_offset
+			CivicArt.show_action(actor,use,age,stage)
+			var commons:Node3D=get_parent().commons
+			CivicGames.interact(actor,use,age,stage,commons,time)
+			if visiting and commons!=null:commons.sounds.follow(commons,actor,use,age,time)
 		TailorMotion.show(actor.figure,sewing,time,workpiece)
 	cursor=(cursor+1)%maxi(1,actors.size())

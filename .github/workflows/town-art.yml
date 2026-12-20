@@ -1,0 +1,47 @@
+name: Town life Blender pack
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  artwork:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools/town_art
+            tools/atlas_art
+            tools/merchant_art
+      - name: Install Blender and Godot
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+          cd "$RUNNER_TEMP"
+          url=https://download.blender.org/release/Blender4.3
+          file=blender-4.3.2-linux-x64.tar.xz
+          curl -fLsS --retry 3 "$url/$file" -o "$file"
+          curl -fLsS --retry 3 "$url/blender-4.3.2.sha256" | grep -F "$file" | sha256sum --check
+          tar xf "$file"
+          echo "$RUNNER_TEMP/blender-4.3.2-linux-x64" >> "$GITHUB_PATH"
+          url=https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable
+          curl -fLsS --retry 3 "$url/Godot_v4.7.2-stable_linux.x86_64.zip" -o engine.zip
+          unzip -q engine.zip
+          mv Godot_v4.7.2-stable_linux.x86_64 godot
+          chmod +x godot
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Sculpt, bake and photograph all seven periods
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: xvfb-run -a bash tools/town_art/make.sh "$RUNNER_TEMP/commons"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: town-life
+          path: |
+            ${{ runner.temp }}/commons/assets
+            ${{ runner.temp }}/commons/source
+          if-no-files-found: error

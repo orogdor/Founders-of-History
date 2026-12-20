@@ -284,6 +284,7 @@ func apply(model: Node,time: float,moving: bool,action: String="",work_rate:=1.0
 		turn_time=time
 		contacts.clear();impact=false
 		if metres>0.0:skipped_metres+=metres
+		skipped_gaze_time+=dt
 		if not model.has_meta("motion_no_turn"):turn(model,dt,moving)
 		return
 	if metres>=0.0:metres+=skipped_metres
@@ -296,7 +297,10 @@ func apply(model: Node,time: float,moving: bool,action: String="",work_rate:=1.0
 	turn_time=time
 	if model is Node3D and not model.has_meta("motion_no_turn"):turn(model,dt,moving)
 	animate_pose(model,skeleton,time,moving,action,work_rate,metres)
-	if model is Node3D:accent(model,skeleton,moving,dt)
+	# The head still follows the conversation at the same rate when a
+	# distant character only samples a new skeleton pose every eighth frame.
+	if model is Node3D:accent(model,skeleton,moving,dt+skipped_gaze_time)
+	skipped_gaze_time=0.
 	if model is Node3D and (support.is_valid() or action=="carry"):
 		contacts.adjust(model,skeleton,support,action=="carry",moving)
 
@@ -307,6 +311,7 @@ const FAR_EVERY_4:=110.0
 static var far_lod:=true
 var lod_frame:=0
 var skipped_metres:=0.0
+var skipped_gaze_time:=0.0
 ## People off screen update every eighth frame; distant people drop their shadow
 ## at medium shadow quality.
 const OFFSCREEN_EVERY:=8

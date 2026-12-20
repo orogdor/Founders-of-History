@@ -1,5 +1,6 @@
 extends Control
 
+const CivicTool=preload("res://scripts/civic_tool.gd")
 const Heroes=preload("res://scripts/roaming_heroes.gd")
 const TownNotices=preload("res://scripts/town_notice_board.gd")
 var journal_board:=true
@@ -175,7 +176,7 @@ func open_menu(mode: String) -> void:
 	if mode=="build":
 		if host.detail_inspection and host.detail_district.is_empty():host.update_status("Open your town to build.");return
 		if host.settler_mode:host.update_status("First choose a town.");return
-	if host.build_placement_mode:host.cancel_build_placement()
+	if host.build_placement_mode or host.town_tool!=null:host.cancel_build_placement()
 	var returning_to_build:=mode=="build" and is_instance_valid(build_filters)
 	if mode!=kind and not returning_to_build:
 		if search!=null:search.text=""
@@ -318,19 +319,23 @@ func available_buildings(city: Dictionary) -> Array:
 
 func rebuild_categories(available: Array) -> void:
 	for child in category_bar.get_children():category_bar.remove_child(child);child.queue_free()
-	var counts: Dictionary={"all":available.size()}
+	var counts: Dictionary={"all":available.size(),"commons":CivicTool.C.KINDS.size()}
 	for i in available:
 		var category:=building_category(str(host.build_select.get_item_metadata(i)))
 		counts[category]=int(counts.get(category,0))+1
-	var pictures := {"all":"hammer","housing":"parcel","food":"grain","resources":"tools",
+	var pictures := {"all":"hammer","commons":"design","housing":"parcel","food":"grain","resources":"tools",
 		"military":"castle","science":"book","services":"bridge","plans":"map"}
 	var compact := scroller.position.y<100
-	for entry in CATEGORIES+[["plans","Town plan"]]:
+	for entry in CATEGORIES.slice(0,1)+[["commons","Town life"]]+CATEGORIES.slice(1)+[["plans","Town plan"]]:
 		var id: String=entry[0]
 		var count:=int(counts.get(id,0))
 		if count==0 and id!="plans":continue
-		var text: String=entry[1]
-		var button:=ActionArt.medal(pictures[id],"" if compact else text,select_build_category.bind(id),build_category==id)
+		var text: String=tr(entry[1])
+		var hide_title:bool=compact or (size.x<790 and counts.size()>=7)
+		var button:=ActionArt.medal(pictures[id],"" if hide_title else text,select_build_category.bind(id),build_category==id)
+		if id=="commons":
+			button.name="TownLife"
+			button.icon=load(CivicTool.icon("square",int(host.game.ages[0])))
 		button.tooltip_text=text+(" · "+str(count) if count else "")
 		button.accessibility_name=button.tooltip_text
 		button.add_theme_font_size_override("font_size",12 if size.x<760 else 14)
@@ -877,14 +882,14 @@ func building_art(type: String, city: Dictionary) -> String:
 func populate_buildings(filter: String) -> void:
 	var city: Dictionary=host.current_build_context()
 	build_catalogue_stamp = catalogue_stamp(city)
-	tall_title.text="Town plan" if build_category=="plans" and filter.strip_edges().is_empty() else "Structures"
+	tall_title.text=tr("Town life") if build_category=="commons" else tr("Town plan") if build_category=="plans" and filter.strip_edges().is_empty() else tr("Structures")
 	var available:=available_buildings(city)
 	build_filters=Control.new()
 	build_filters.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	build_filters.size=Vector2(size.x,scroller.position.y)
 	add_child(build_filters)
 	search=LineEdit.new()
-	search.placeholder_text="Search structures…"
+	search.placeholder_text=tr("Search town life…") if build_category=="commons" else tr("Search structures…")
 	search.text=filter
 	search.clear_button_enabled=true
 	search.text_changed.connect(search_changed)
@@ -909,6 +914,9 @@ func populate_buildings(filter: String) -> void:
 	var columns:=maxi(1,roundi((scroller.size.x+gap)/(clampf(height*.735,110,162)+gap)))
 	var fit:=floorf((scroller.size.x+gap)/columns)-gap
 	var dimensions:=Vector2(clampf(fit,105,168),height)
+	if build_category=="commons":
+		CivicTool.catalogue(self,city,dimensions,filter.strip_edges())
+		return
 	if build_category=="plans" and filter.strip_edges().is_empty():
 		populate_projects(city,dimensions)
 		return
@@ -939,7 +947,7 @@ func populate_buildings(filter: String) -> void:
 		refresh_build_card(city, entry)
 		visible_count+=1
 	if visible_count==0:
-		var empty:=Label.new();empty.text="No structures found."
+		var empty:=Label.new();empty.text=tr("No structures found.")
 		empty.add_theme_font_size_override("font_size",14);row.add_child(empty)
 
 func populate_projects(city: Dictionary, dimensions: Vector2) -> void:
@@ -984,6 +992,17 @@ func open_projects() -> void:
 
 func search_changed(_value: String) -> void:
 	if not refreshing:rebuild()
+
+func choose_public(key:String)->void:
+	var ctx:Dictionary=host.current_build_context()
+	if ctx.is_empty() or int(ctx.team)!=0 or host.settler_mode:return
+	if not host.detail_mode:host.toggle_detail()
+	if not host.can_build_on_detail():return
+	close_menu()
+	hud.building_inspector.hide()
+	host.town_tool=CivicTool.new()
+	hud.add_child(host.town_tool)
+	host.town_tool.setup(host,key)
 
 func choose_building_type(type: String) -> void:
 	for index in host.build_select.item_count:

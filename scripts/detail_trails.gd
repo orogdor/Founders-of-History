@@ -126,7 +126,7 @@ static func visible_ranks(nav:LocalNavigation,now:float)->PackedByteArray:
 	var strength_by_index:={}
 	for key in nav.heat:
 		var index:=int(key)
-		if index<0 or index>=ranks.size() or nav.mask[index]==0:continue
+		if index<0 or index>=ranks.size() or nav.mask[index]==0 or nav.paved.has(index):continue
 		var strength:=Navigation.decay_road_strength(float(nav.heat[key]),maxf(0.,now-float(nav.heat_last.get(key,now))))
 		var rank:=level(strength)
 		if rank==0:continue

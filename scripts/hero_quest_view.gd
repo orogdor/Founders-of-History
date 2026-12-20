@@ -1,6 +1,7 @@
 extends RefCounted
 ## Tree-local models only; simulation never depends on frame timing or LOD.
 const Crab=preload("res://scripts/hero_quest_crab_art.gd")
+const Humans=preload("res://scripts/human_factory.gd")
 const People=preload("res://scripts/world_marker_models.gd")
 const Campaign=preload("res://scripts/hero_campaign.gd")
 const Quests=preload("res://scripts/hero_quests.gd")
@@ -105,17 +106,55 @@ static func track_detail(root: Node3D,state: Dictionary,tile: Vector2i,clock: fl
 	if scene==null:
 		scene=Node3D.new();scene.name="HeroCommissionActors";root.add_child(scene)
 	var live: Dictionary={}
+	var commons:=root.get_node_or_null("PublicSpaces")
+	var board:Node3D=commons.board if commons!=null else null
+	var readers:=0
 	for hero: Dictionary in state.get("roamingHeroesV1",{}).get("heroes",[]):
 		var q:=Quests.quest(state,int(hero.get("questId",-1)))
-		if q.is_empty() or Vector2i(int(hero.c),int(hero.r))!=tile:continue
+		if Vector2i(int(hero.c),int(hero.r))!=tile:continue
+		# Only a real visitor at rest may approach the notices. A trip or a
+		# commission takes precedence. The view never chooses a job for them.
+		var reading:bool=q.is_empty() and board!=null and readers<2 and hero.get("phase","")=="roam" and hero.get("path",[]).is_empty() and int(hero.get("age",0))>=1
+		if q.is_empty() and not reading:continue
 		var key:="Hero%s" % hero.id;live[key]=true
 		var actor:=scene.get_node_or_null(key) as Node3D
 		if actor==null:
 			actor=Node3D.new();actor.name=key;scene.add_child(actor)
 			People.add_hero(actor,Campaign.look(state,hero),Campaign.age_for(state,hero),int(hero.id))
 			actor.scale=Vector3.ONE/0.415
-			var label:=Label3D.new();label.text=str(hero.name);label.position.y=.92;label.font_size=35
+			var label:=Label3D.new();label.name="HeroName";label.text=str(hero.name);label.position.y=.92;label.font_size=35
 			label.pixel_size=.007;label.billboard=BaseMaterial3D.BILLBOARD_ENABLED;actor.add_child(label)
+		if reading:
+			var relic:=actor.get_node_or_null("CarriedRelic")
+			if relic!=null:relic.queue_free()
+			var body:=actor.get_node_or_null("HeroActor") as Node3D
+			if body!=null and Humans.is_real(body) and not body.has_meta("human_player"):
+				var player:=Humans.Clips.attach(body.get_node("Body"),Humans.HC.anim_path("male") if body.has_meta("human_hc") else "man")
+				if player!=null:body.set_meta("human_player",player)
+			actor.scale=Vector3.ONE*1.66/.415
+			var nameplate:=actor.get_node("HeroName") as Label3D
+			nameplate.pixel_size=.00188
+			nameplate.modulate=Color("f7deaa")
+			nameplate.position.y=.541
+			actor.position=board.transform*Vector3(-.44 if readers==0 else .44,0.,.835)
+			if commons.ground!=null:
+				actor.position.y=commons.floor_at(Vector2(actor.position.x,actor.position.z),float(ground.call(actor.position.x,actor.position.z)))
+			actor.rotation.y=board.rotation.y+PI
+			var weapon:=actor.find_child("MasterWeapon",true,false) as Node3D
+			if weapon!=null:weapon.hide()
+			for person in actor.get_meta("world_people",[]):person.motion.apply(person.node,elapsed,false,"read_board")
+			readers+=1
+			actor.set_meta("reading",true)
+			continue
+		if actor.has_meta("reading"):
+			var weapon:=actor.find_child("MasterWeapon",true,false) as Node3D
+			if weapon!=null:weapon.show()
+			actor.scale=Vector3.ONE/.415
+			var nameplate:=actor.get_node("HeroName") as Label3D
+			nameplate.pixel_size=.007
+			nameplate.modulate=Color.WHITE
+			nameplate.position.y=.92
+			actor.remove_meta("reading")
 		var face:=float(q.get("actionHeading",0.0))
 		actor.rotation.y=face
 		arrange(actor,Vector3.ZERO,ground)

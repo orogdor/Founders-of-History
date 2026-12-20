@@ -5,6 +5,13 @@ signal jump_to(c: int, r: int)
 signal aid_requested(id: int)
 signal dismissed
 
+const UI = preload("res://scripts/ui_theme.gd")
+const Medals = preload("res://scripts/ui_action_art.gd")
+
+# Only the entrance in a town square uses the civic header. The journal and
+# the notice feed still have their original entry points and actions.
+var board_town := ""
+
 const NIGHT := Color("#121f28")
 const PANEL := Color("#192b35")
 const CARD := Color("#203642")
@@ -35,7 +42,7 @@ var _finished: Button
 var _counts: Label
 
 func _ready() -> void:
-	title = "Hero stories"
+	title = tr("Hero stories") if board_town.is_empty() else tr("Hero notice board")
 	min_size = Vector2i(320, 340)
 	size = Vector2i(620, 670)
 	exclusive = false
@@ -53,12 +60,13 @@ func open(quests: Array, city_id: int = -1) -> void:
 	_render()
 	_open = true
 	var bounds := get_parent().get_viewport().get_visible_rect().size
-	var target := Vector2i(int(clampf(bounds.x - 26.0, 320.0, 660.0)), int(clampf(bounds.y - 42.0, 340.0, 700.0)))
+	var height := 700.0 if _count(false) + _count(true) > 0 else 363.0
+	var target := Vector2i(int(clampf(bounds.x - 26.0, 320.0, 660.0)), int(clampf(bounds.y - 42.0, 340.0, height)))
 	popup_centered(target)
 
 func refresh(quests: Array) -> void:
 	_items = _copy_rows(quests)
-	if not is_node_ready():
+	if not is_node_ready() or _rows == null:
 		return
 	var saved := _scroll.scroll_vertical
 	_render()
@@ -86,14 +94,23 @@ func _is_finished(row: Dictionary) -> bool:
 func _build() -> void:
 	var pale := PanelContainer.new()
 	pale.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	pale.add_theme_stylebox_override("panel", _box(NIGHT, NIGHT, 0, 0, 14))
+	pale.add_theme_stylebox_override("panel", UI.gilt(16., 21., 19.))
 	add_child(pale)
 
 	_root = VBoxContainer.new()
 	_root.add_theme_constant_override("separation", 10)
 	pale.add_child(_root)
-	_root.add_child(_label("Hero stories", 25, PARCHMENT))
-	_root.add_child(_label("Residents give tasks directly to heroes. Here you see the stories heard and the calls for help.", 14, MUTED))
+	var heading := HBoxContainer.new()
+	heading.add_theme_constant_override("separation", 13)
+	_root.add_child(heading)
+	heading.add_child(Medals.picture("journal", Vector2(63, 63)))
+	var copy := VBoxContainer.new()
+	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	heading.add_child(copy)
+	var headline := _label(title, 23, GOLD)
+	headline.add_theme_font_override("font", UI.bold())
+	copy.add_child(headline)
+	copy.add_child(_label(tr("Residents give heroes tasks. Heroes choose which ones to take."), 14, TEXT))
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 8)
 	_root.add_child(tabs)
@@ -120,7 +137,7 @@ func _build() -> void:
 	_rows.add_theme_constant_override("separation", 8)
 	_scroll.add_child(_rows)
 
-	var close := _button("Close")
+	var close := _button(tr("Close"))
 	close.pressed.connect(_dismiss)
 	close.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_root.add_child(close)
@@ -136,11 +153,11 @@ func _render() -> void:
 		child.queue_free()
 	var active_count := _count(false)
 	var finished_count := _count(true)
-	_active.text = "In progress  (%d)" % active_count
-	_finished.text = "Finished  (%d)" % finished_count
+	_active.text = tr("In progress (%d)") % active_count
+	_finished.text = tr("Finished (%d)") % finished_count
 	_active.set_pressed_no_signal(not _show_finished)
 	_finished.set_pressed_no_signal(_show_finished)
-	_counts.text = "Stories of this settlement" if _city_id != -1 else "Known stories"
+	_counts.text = board_town if not board_town.is_empty() else tr("Stories of this settlement") if _city_id != -1 else tr("Known stories")
 
 	var shown: Array[Dictionary] = []
 	for row in _items:
@@ -154,7 +171,7 @@ func _render() -> void:
 		var entry := PanelContainer.new()
 		entry.add_theme_stylebox_override("panel", _box(PANEL, CARD, 1, 13))
 		_rows.add_child(entry)
-		entry.add_child(_label(empty, 15, MUTED))
+		entry.add_child(_label(tr(empty), 15, MUTED))
 	else:
 		for row in shown:
 			_build_card(row)
@@ -176,7 +193,7 @@ func _build_card(row: Dictionary) -> void:
 	var info := VBoxContainer.new()
 	info.add_theme_constant_override("separation", 5)
 	card.add_child(info)
-	var heading := _label(str(row.get("name", "Untitled story")), 19, PARCHMENT)
+	var heading := _label(tr(str(row.get("name", "Untitled story"))), 19, PARCHMENT)
 	info.add_child(heading)
 
 	var identity := PackedStringArray()
@@ -184,17 +201,17 @@ func _build_card(row: Dictionary) -> void:
 	var town := str(row.get("cityName", "")).strip_edges()
 	var hero := str(row.get("heroName", "")).strip_edges()
 	if not issuer.is_empty():
-		identity.append("Requested by: " + issuer)
+		identity.append(tr("Requested by %s") % tr(issuer))
 	if not town.is_empty():
 		identity.append(town)
 	if not hero.is_empty():
-		identity.append("Hero: " + hero)
+		identity.append(tr("Hero %s") % hero)
 	if not identity.is_empty():
 		info.add_child(_label(" · ".join(identity), 13, MUTED))
 
-	var badge := str(STATUSES.get(status, "The story is in progress"))
+	var badge := tr(str(STATUSES.get(status, "The story is in progress")))
 	if needs_help:
-		badge += " · The hero asks for help"
+		badge += " · " + tr("The hero asks for help")
 	var tint := GOLD if needs_help or status == "posted" else GREEN if status == "done" else RED if status == "failed" else MUTED
 	info.add_child(_label(badge, 14, tint))
 
@@ -211,7 +228,7 @@ func _build_card(row: Dictionary) -> void:
 	var goal := maxi(0, int(row.get("count", 0)))
 	if goal > 1:
 		var reached := clampi(int(row.get("progress", 0)), 0, goal)
-		info.add_child(_label("Progress: %d / %d" % [reached, goal], 13, MUTED))
+		info.add_child(_label(tr("Progress %d / %d") % [reached, goal], 13, MUTED))
 		var bar := ProgressBar.new()
 		bar.show_percentage = false
 		bar.max_value = goal
@@ -223,7 +240,7 @@ func _build_card(row: Dictionary) -> void:
 		info.add_child(bar)
 	var reward := float(row.get("reward", 0))
 	if reward > 0.0:
-		info.add_child(_label("Reward: %s gold" % String.num(reward, 1), 13, GOLD))
+		info.add_child(_label(tr("Reward of %s gold") % String.num(reward, 1), 13, GOLD))
 
 	var c := int(row.get("c", -1))
 	var r := int(row.get("r", -1))
@@ -235,11 +252,13 @@ func _build_card(row: Dictionary) -> void:
 		actions.add_theme_constant_override("v_separation", 6)
 		info.add_child(actions)
 		if can_jump:
-			var map_button := _button("See on the map")
+			var map_button := _button(tr("See on the map"))
+			Medals.decorate(map_button, "map")
 			map_button.pressed.connect(_map.bind(c, r))
 			actions.add_child(map_button)
 		if needs_help and id >= 0:
-			var aid := _button("Offer help")
+			var aid := _button(tr("Offer help"))
+			Medals.decorate(aid, "workers")
 			aid.pressed.connect(_request_aid.bind(id))
 			actions.add_child(aid)
 

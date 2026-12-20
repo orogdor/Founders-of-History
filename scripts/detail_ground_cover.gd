@@ -28,6 +28,8 @@ var heights: Array=[]
 var visual_heights:=PackedVector4Array()
 var river_segments: Array=[]
 var wetland_footprints:Array=[]
+var public_paths:Array=[]
+var public_index:Dictionary={}
 var road_segments: Array=[]
 var road_index:Dictionary={}
 var local_trail_index: Dictionary={}
@@ -434,10 +436,30 @@ func on_road(point:Vector2,padding:=0.)->bool:
 				if point.distance_squared_to(a+line*t)<radius*radius:return true
 	return false
 
+func canopy_width(point:Vector2,crown:float)->float:
+	if public_index.is_empty() or crown<=.1:return 1.
+	var width:=crown
+	for z in range(floori((point.y-crown)/TRAIL_BUCKET),floori((point.y+crown)/TRAIL_BUCKET)+1):
+		for x in range(floori((point.x-crown)/TRAIL_BUCKET),floori((point.x+crown)/TRAIL_BUCKET)+1):
+			for segment:Array in public_index.get(Vector2i(x,z),[]):
+				var a:Vector2=segment[0]
+				var line:Vector2=segment[1]-a
+				var t:=clampf((point-a).dot(line)/maxf(.0001,line.length_squared()),0.,1.)
+				width=minf(width,point.distance_to(a+line*t)-float(segment[2]))
+	return clampf(width/crown,.47,1.)
+
+func set_public_paths(segments:Array)->void:
+	if public_paths==segments:return
+	public_paths=segments
+	public_index=index_segments(segments)
+	road_index=index_segments(road_segments+public_paths)
+	refresh_visibility()
+	clearance_changed.emit()
+
 func set_roads(segments: Array) -> void:
 	if road_segments==segments:return
 	road_segments=segments
-	road_index=index_segments(segments)
+	road_index=index_segments(segments+public_paths)
 	refresh_visibility()
 	clearance_changed.emit()
 

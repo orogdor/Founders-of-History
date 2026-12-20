@@ -3,6 +3,7 @@ extends RefCounted
 const Fort=preload("res://scripts/fortress_frontage.gd")
 const Profile=Fort.Profile
 var spans:Dictionary={}
+var patrol_spans:Array[Dictionary]=[]
 var transfers:Dictionary={}
 var stone_decks:Dictionary={}
 var solid_walls:Dictionary={}
@@ -19,6 +20,7 @@ func bucket(p:Vector2)->Vector2i:return Vector2i((p/12.).floor())
 
 func rebuild(buildings:Array,models:Dictionary,age:int)->void:
 	spans.clear();transfers.clear();stone_decks.clear()
+	patrol_spans.clear()
 	solid_walls.clear();rendered_walls.clear()
 	var towers:Array=[]
 	for i:int in models:
@@ -51,7 +53,9 @@ func rebuild(buildings:Array,models:Dictionary,age:int)->void:
 			if interval.y-interval.x<.6:continue
 			var a:=Profile.world_point(Vector2(interval.x,0),b)
 			var end:=Profile.world_point(Vector2(interval.y,0),b)
-			insert(spans,Rect2(a,Vector2.ZERO).expand(end).grow(2.),{"a":a,"b":end,"height":height,"wall":b})
+			var deck:={"a":a,"b":end,"height":height,"wall":b}
+			insert(spans,Rect2(a,Vector2.ZERO).expand(end).grow(2.),deck)
+			patrol_spans.append(deck)
 			for j:int in towers:
 				var tower:Dictionary=buildings[j]
 				if not Fort.linked(tower,b):continue

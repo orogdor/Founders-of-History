@@ -1,0 +1,454 @@
+msgid ""
+msgstr ""
+"Language: et\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "From the Bronze Age, the square has a hero notice board and a market from 07:00 to 12:00 and 17:00 to 18:00."
+msgstr "Pronksiajast alates on väljakul kangelaste ülesandetahvel. Turg on avatud kell 07–12 ja 17–18."
+
+msgid "A permanent route that walkers and carts prefer."
+msgstr "Püsiv tee, mida eelistavad jalakäijad ja vankrid."
+
+msgid "A stone fence blocks walking. Leave a gap for access."
+msgstr "Kiviaed takistab liikumist. Jäta läbipääs."
+
+msgid "A wooden fence blocks walking. Leave a gap for access."
+msgstr "Puitaed takistab liikumist. Jäta läbipääs."
+
+msgid "Already built"
+msgstr "Juba olemas"
+
+msgid "Ball court"
+msgstr "Palliplats"
+
+msgid "Bowling green"
+msgstr "Keegliplats"
+
+msgid "Brick fence"
+msgstr "Tellisaed"
+
+msgid "Bronze brazier"
+msgstr "Pronksist tulekorv"
+
+msgid "Campfire circle"
+msgstr "Lõkkeplats"
+
+msgid "Capped stone fence"
+msgstr "Kattekiviga aed"
+
+msgid "Carved bench"
+msgstr "Nikerdatud pink"
+
+msgid "Cast iron bench"
+msgstr "Malmpink"
+
+msgid "Cheering on a friend"
+msgstr "Elab sõbrale kaasa"
+
+msgid "Chess table"
+msgstr "Malelaud"
+
+msgid "Children play here outside school hours."
+msgstr "Lapsed mängivad siin koolist vabal ajal."
+
+msgid "Choose an open starting point."
+msgstr "Vali vaba alguspunkt."
+
+msgid "Choose another spot or finish."
+msgstr "Vali järgmine koht või lõpeta."
+
+msgid "Choose dry ground inside this district."
+msgstr "Vali selles linnaosas kuiv maapind."
+
+msgid "Choose more level ground for this place."
+msgstr "Vali tasasem maa."
+
+msgid "Choose the end point."
+msgstr "Vali lõpp-punkt."
+
+msgid "Choose the first point."
+msgstr "Vali alguspunkt."
+
+msgid "Choose the next point or start a new line."
+msgstr "Vali järgmine punkt või alusta uut lõiku."
+
+msgid "Choose two points 1 to 36 metres apart."
+msgstr "Vali kaks punkti, mille vahe on 1–36 meetrit."
+
+msgid "Choosing goods at the market"
+msgstr "Valib turul kaupa"
+
+msgid "Civic plaza"
+msgstr "Keskväljak"
+
+msgid "Clapping along"
+msgstr "Plaksutab kaasa"
+
+msgid "Clock square"
+msgstr "Kellaväljak"
+
+msgid "Cobbled street"
+msgstr "Munakivitee"
+
+msgid "Confirm"
+msgstr "Kinnita"
+
+msgid "Construction started. The gathering place opens in %d s."
+msgstr "Ehitus algas. Plats saab valmis %d sekundi pärast."
+
+msgid "Counting stones"
+msgstr "Loenduskivid"
+
+msgid "Courtyard flowers"
+msgstr "Õuelilled"
+
+msgid "Cross rail fence"
+msgstr "Ristlattidega aed"
+
+msgid "Done"
+msgstr "Valmis"
+
+msgid "Dressed stone fence"
+msgstr "Tahutud kiviaed"
+
+msgid "Drum circle"
+msgstr "Trummiring"
+
+msgid "Dry stone fence"
+msgstr "Kuivkiviaed"
+
+msgid "Flower border"
+msgstr "Lilleääris"
+
+msgid "Forum"
+msgstr "Foorum"
+
+msgid "Fountain square"
+msgstr "Purskkaevuväljak"
+
+msgid "Gaslight"
+msgstr "Gaasilatern"
+
+msgid "Glass lantern"
+msgstr "Klaaslatern"
+
+msgid "Herb bed"
+msgstr "Ürdipeenar"
+
+msgid "Herb garden"
+msgstr "Ürdiaed"
+
+msgid "Hoop toss"
+msgstr "Rõngavise"
+
+msgid "Keep a way through for residents, guards and carts."
+msgstr "Jäta elanikele, valvuritele ja vankritele läbipääs."
+
+msgid "Kicking a ball"
+msgstr "Lööb palli"
+
+msgid "Leave room for the street, square or public furniture."
+msgstr "Jäta ruumi tänavale, väljakule või rajatisele."
+
+msgid "Leave the building, plot and entrance clear."
+msgstr "Hoone, krunt ja sissepääs peavad vabaks jääma."
+
+msgid "Lights the street from dusk until dawn."
+msgstr "Valgustab tänavat hämarikust koiduni."
+
+msgid "Market square"
+msgstr "Turuplats"
+
+msgid "Materials are not refunded. Confirm to remove."
+msgstr "Materjale tagasi ei saa. Eemaldamiseks kinnita valik."
+
+msgid "Menu"
+msgstr "Menüü"
+
+msgid "Mill game"
+msgstr "Veskimäng"
+
+msgid "Missing %s"
+msgstr "Puudu on %s"
+
+msgid "Neighbours stop here to rest."
+msgstr "Naabrid käivad siin puhkamas."
+
+msgid "New line"
+msgstr "Uus lõik"
+
+msgid "Nine men's morris"
+msgstr "Veskimäng"
+
+msgid "Oak settle"
+msgstr "Tammepink"
+
+msgid "Oil lamp"
+msgstr "Õlilamp"
+
+msgid "Packed path"
+msgstr "Tambitud rada"
+
+msgid "Painted fence"
+msgstr "Värvitud aed"
+
+msgid "Park bench"
+msgstr "Pargipink"
+
+msgid "Paved road"
+msgstr "Kivitee"
+
+msgid "Paved street"
+msgstr "Sillutatud tee"
+
+msgid "Picket fence"
+msgstr "Lippaed"
+
+msgid "Pine torch"
+msgstr "Vaigutõrvik"
+
+msgid "Place here or rotate with R."
+msgstr "Paiguta siia või pööra R-klahviga."
+
+msgid "Plank seat"
+msgstr "Laudpink"
+
+msgid "Playing a board game"
+msgstr "Mängib lauamängu"
+
+msgid "Playing skittles"
+msgstr "Mängib keeglit"
+
+msgid "Playing the drum"
+msgstr "Lööb trummi"
+
+msgid "Public flower bed"
+msgstr "Linnapeenar"
+
+msgid "Quoit court"
+msgstr "Rõngaviskeplats"
+
+msgid "Remove %s?"
+msgstr "Eemaldada %s?"
+
+msgid "Remove"
+msgstr "Eemalda"
+
+msgid "Residents tend the flowers in their free time."
+msgstr "Elanikud hoolitsevad vabal ajal lillede eest."
+
+msgid "Resting on a bench"
+msgstr "Puhkab pingil"
+
+msgid "Rotate"
+msgstr "Pööra"
+
+msgid "Scalloped fence"
+msgstr "Kaarjas lippaed"
+
+msgid "Select a district in your town."
+msgstr "Vali oma linna linnaosa."
+
+msgid "Select a public object, then confirm removal."
+msgstr "Vali rajatis ja kinnita selle eemaldamine."
+
+msgid "Sitting log"
+msgstr "Istepalk"
+
+msgid "Skittles"
+msgstr "Keeglimäng"
+
+msgid "Slatted fence"
+msgstr "Puitaed"
+
+msgid "Stone bench"
+msgstr "Kivipink"
+
+msgid "Stone fence"
+msgstr "Kiviaed"
+
+msgid "Street planter"
+msgstr "Lillekast"
+
+msgid "Streetlight"
+msgstr "Tänavavalgusti"
+
+msgid "Sun court"
+msgstr "Päikeseväljak"
+
+msgid "Talking by the fire"
+msgstr "Vestleb lõkke ääres"
+
+msgid "Talking in the square"
+msgstr "Ajab väljakul juttu"
+
+msgid "Tending flowers"
+msgstr "Hoolitseb lillede eest"
+
+msgid "This town already has a gathering place."
+msgstr "Selles linnas on kogunemiskoht juba olemas."
+
+msgid "Throwing hoops"
+msgstr "Viskab rõngaid"
+
+msgid "Town life"
+msgstr "Linnaelu"
+
+msgid "Twenty squares"
+msgstr "Uri lauamäng"
+
+msgid "Two neighbours can play a game here."
+msgstr "Kaks naabrit saavad siin lauamängu mängida."
+
+msgid "Watch lantern"
+msgstr "Vahilatern"
+
+msgid "Wattle fence"
+msgstr "Punutud aed"
+
+msgid "Wildflowers"
+msgstr "Aasalilled"
+
+msgid "stone"
+msgstr "kivi"
+
+msgid "wood"
+msgstr "puitu"
+
+msgid "Hero stories"
+msgstr "Kangelaste lood"
+
+msgid "Hero notice board"
+msgstr "Kangelaste ülesandetahvel"
+
+msgid "Residents give heroes tasks. Heroes choose which ones to take."
+msgstr "Elanikud pakuvad ülesandeid. Kangelased valivad ise, milliseid neist vastu võtta."
+
+msgid "In progress (%d)"
+msgstr "Pooleli (%d)"
+
+msgid "Finished (%d)"
+msgstr "Lõppenud (%d)"
+
+msgid "Stories of this settlement"
+msgstr "Selle asula lood"
+
+msgid "Known stories"
+msgstr "Teadaolevad lood"
+
+msgid "No finished stories yet."
+msgstr "Ükski lugu pole veel lõppenud."
+
+msgid "There are no known calls for help or unfinished stories at the moment."
+msgstr "Praegu pole siin abipalveid ega pooleliolevaid lugusid."
+
+msgid "Untitled story"
+msgstr "Nimeta lugu"
+
+msgid "Requested by %s"
+msgstr "Paluja on %s"
+
+msgid "Hero %s"
+msgstr "Kangelane %s"
+
+msgid "Waiting for the hero"
+msgstr "Ootab kangelast"
+
+msgid "Following tracks"
+msgstr "Jälgi otsimas"
+
+msgid "Active"
+msgstr "Töös"
+
+msgid "On the way back"
+msgstr "Tagasiteel"
+
+msgid "Completed"
+msgstr "Täidetud"
+
+msgid "Interrupted"
+msgstr "Katkenud"
+
+msgid "The story is in progress"
+msgstr "Lugu on pooleli"
+
+msgid "The hero asks for help"
+msgstr "Kangelane palub abi"
+
+msgid "Progress %d / %d"
+msgstr "Tehtud %d / %d"
+
+msgid "Reward of %s gold"
+msgstr "Tasu on %s kulda"
+
+msgid "See on the map"
+msgstr "Näita kaardil"
+
+msgid "Offer help"
+msgstr "Paku abi"
+
+msgid "A musician plays while neighbours clap along."
+msgstr "Pillimees mängib ja naabrid plaksutavad kaasa."
+
+msgid "Bull lyre"
+msgstr "Härjapeaga lüüra"
+
+msgid "Kithara"
+msgstr "Kitara"
+
+msgid "Psaltery"
+msgstr "Psalteerium"
+
+msgid "Hammered dulcimer"
+msgstr "Tsimbel"
+
+msgid "Street piano"
+msgstr "Tänavaklaver"
+
+msgid "Keyboard stage"
+msgstr "Klahvpillilava"
+
+msgid "Plucking the lyre"
+msgstr "Mängib lüürat"
+
+msgid "Playing the psaltery"
+msgstr "Mängib psalteeriumi"
+
+msgid "Playing the hammered dulcimer"
+msgstr "Mängib tsimblit"
+
+msgid "Playing the keyboard"
+msgstr "Mängib klahvpilli"
+
+msgid "Showing goods at the market"
+msgstr "Näitab turul kaupa"
+
+msgid "All"
+msgstr "Kõik"
+
+msgid "Homes"
+msgstr "Elamud"
+
+msgid "Production"
+msgstr "Tootmine"
+
+msgid "Science"
+msgstr "Teadus"
+
+msgid "Infrastructure"
+msgstr "Taristu"
+
+msgid "Town plan"
+msgstr "Linnaplaan"
+
+msgid "Structures"
+msgstr "Ehitised"
+
+msgid "Search structures…"
+msgstr "Otsi ehitist…"
+
+msgid "Search town life…"
+msgstr "Otsi linnaelust…"
+
+msgid "No structures found."
+msgstr "Ehitisi ei leitud."

@@ -3,6 +3,7 @@ extends RefCounted
 const Movement = preload("res://scripts/resident_movement.gd")
 var movement := Movement.new()
 
+const Leisure=preload("res://scripts/civic_life.gd")
 const Attendance = preload("res://scripts/culture_attendance.gd")
 const Commutes=preload("res://scripts/resident_commutes.gd")
 const Shifts=preload("res://scripts/resident_shifts.gd")
@@ -93,9 +94,11 @@ static func prepare(site: Dictionary, now: float, age:=0) -> Dictionary:
 		life = {"people": [], "nextId": 0, "layoutAt": -1.0, "encounters": 0}
 		site.residentLife = life
 	var rebuilt:bool=now>=float(life.layoutAt) or not life.has("homes") or int(life.get("assignmentVersion",0))!=3 or life.people.size()!=population(site)
+	if site.has("economy") and (int(life.get("publicRevision",-1))!=int(site.get("publicRevision",0)) or int(life.get("publicAge",-1))!=age):rebuilt=true
+	var buildings:Array=[]
 	if rebuilt:
 		var city := site.has("economy")
-		var buildings: Array = District.physical_buildings(site,site) if city else Discoveries.village_layout(site)
+		buildings = District.physical_buildings(site,site) if city else Discoveries.village_layout(site)
 		var homes := []
 		var family_homes := {}
 		var unit_limits:= {}
@@ -103,6 +106,7 @@ static func prepare(site: Dictionary, now: float, age:=0) -> Dictionary:
 		var village_houses:=0
 		var jobs := [];var work_sites:=[];var work_total:=0.
 		var square := [0, 7]
+		var front:=Vector2.DOWN
 		var school: Array=[];var leisure: Array=[];var well_door:Array=[]
 		var meal_site:=square;var supplied:bool=not site.economy.realms[int(site.team)].get("needsShortage",false) if city else true
 		for b in buildings:
@@ -111,7 +115,10 @@ static func prepare(site: Dictionary, now: float, age:=0) -> Dictionary:
 			var entrance := Navigation.door(b)
 			var door := [roundi(entrance.x), roundi(entrance.z)]
 			match str(b.type):
-				"hall": square = door
+				"hall":
+					square=door
+					var outside:=Vector2(entrance.x-b.x,entrance.z-b.z)
+					if outside.length_squared()>.01:front=outside.normalized()
 				"house":
 					if city and int(b.get("housingUnitsV1",1))>1 and b.get("houseDesignV354",{}).get("upper") is Dictionary:
 						unit_limits[Families.address_key(Vector2i(door[0],door[1]))]=int(b.housingUnitsV1)
@@ -178,6 +185,7 @@ static func prepare(site: Dictionary, now: float, age:=0) -> Dictionary:
 		life.unitLimits=unit_limits
 		life.jobs = jobs;life.jobKinds=job_kinds;life.supplied=supplied;life.mealSite=meal_site
 		life.square = square;life.school=school;life.leisure=leisure
+		life.squareFront=[front.x,front.y]
 		life.drawWater=city and site.get("waterFetchSource","")=="well";life.wellDoor=well_door
 		life.layoutAt = now + (20.0 if city else 60.0)
 		life.assignmentVersion=3
@@ -207,10 +215,13 @@ static func prepare(site: Dictionary, now: float, age:=0) -> Dictionary:
 			openings[key].append(i)
 		var taken: Dictionary={}
 		var unassigned: Array=[]
+		var play_index:=0
 		for person: Dictionary in people:
 			var key:=str([person.get("jobKind",""),person.get("job",[])])
 			if Families.child(person,now):
 				person.job=[];person.jobKind="child"
+				person.publicIndex=play_index
+				play_index+=1
 			elif openings.has(key) and not openings[key].is_empty():
 				taken[openings[key].pop_back()]=true
 			else:unassigned.append(person)
@@ -228,14 +239,19 @@ static func prepare(site: Dictionary, now: float, age:=0) -> Dictionary:
 			if not work_phases.has(kind):work_phases[kind]=[]
 			work_phases[kind].append(float(person.phase)+Shifts.offset(kind,int(person.id)))
 		life.workPhases=work_phases
-		if site.has("economy"):bind_workers(site,life)
+		if site.has("economy"):
+			bind_workers(site,life)
+			Leisure.collect(life,site,buildings,now,age)
 	if site.has("economy"): Attendance.refresh(site,life,now,baseline_routine,age)
 	return life
 
 static func routine(person: Dictionary, life: Dictionary, now: float) -> Dictionary:
 	var base := baseline_routine(person, life, now)
-	if not life.has("cultureGuestsV1") and not life.has("cultureReturnV1"): return base
-	return Attendance.plan(person,life,now,base,home_for(person,life))
+	if life.has("cultureGuestsV1") or life.has("cultureReturnV1"):
+		base=Attendance.plan(person,life,now,base,home_for(person,life))
+	var plan:=Leisure.plan(person,life,now,base)
+	if plan.activity=="play":Leisure.chase(person,life,now,plan)
+	return plan
 
 static func baseline_routine(person: Dictionary, life: Dictionary, now: float) -> Dictionary:
 	var id := int(person.id)
@@ -248,6 +264,9 @@ static func baseline_routine(person: Dictionary, life: Dictionary, now: float) -
 		return {"activity": "sleep", "goal": home}
 	if life.get("drawWater",false) and not life.get("wellDoor",[]).is_empty() and id==int(person.get("familyId",-1)) and not Families.child(person,now):
 		if (hour>=6. and hour<6.2) or (hour>=12. and hour<12.2):return {"activity":"fetch_water","goal":point(life.wellDoor)}
+	# After breakfast, shoppers can visit the market before their shift.
+	if 7.0 <= hour and hour < 8.0 and life.has("commons") and life.get("supplied",true) and not Families.child(person,now):
+		return {"activity":"eat","goal":home,"beforeShift":true}
 	if hour < 8.0 or (hour >= 12.0 and hour < 13.0):
 		return {"activity":"eat","goal":home} if life.get("supplied",true) else {"activity":"hungry","goal":point(life.get("mealSite",life.square))}
 	if hour>=18.0 and hour<19.0:
@@ -433,13 +452,19 @@ static func move_resident(state: Dictionary, site: Dictionary, person: Dictionar
 		var plan := routine(person, life, start)
 		var p := Vector2(person.x, person.z)
 		var goal: Vector2 = plan.goal
-		var until := now
+		var until := minf(now,float(plan.get("nextPlayTurn",now)))
 		if life.has("cultureGuestsV1") or life.has("cultureReturnV1"): until=Attendance.next_boundary(person,life,start,until)
 		if plan.activity == "panic":
 			until = minf(until, float(person.until))
 		else:
+			if life.has("commons"):
+				var actual:=fposmod(480.+start,1440.)
+				for edge in [420.,480.,720.,780.,900.,1020.,1080.,1140.,1200.,1440.]:
+					if actual+.00001<edge:
+						until=minf(until,start+edge-actual)
+						break
 			var minute := fposmod(480.0 + start - float(person.phase) - Shifts.offset(str(person.get("jobKind","")),int(person.id)), 1440)
-			for boundary in [360,372,480,720,732,780,1020,1080,1140,1260,1800]:
+			for boundary in [360,372,420,480,720,732,780,1020,1080,1140,1260,1800]:
 				if boundary > minute + 0.00001:
 					until = minf(until, start + boundary - minute)
 					break
@@ -465,11 +490,12 @@ static func move_resident(state: Dictionary, site: Dictionary, person: Dictionar
 		if route.is_empty():person.at=until;person.activity="waiting";continue
 		# Batch only uninterrupted trips. Swept raid contacts, schedule changes
 		# and panic must still be resolved in chronological order.
+		var pace:=3. if plan.get("chasing",false) else WALK_SPEED
 		if batch != null and tracks.is_empty() and until == now and plan.activity != "panic" and now - start >= 0.01:
-			batch.enqueue(person, str(plan.activity), (now - start) * WALK_SPEED)
+			batch.enqueue(person, str(plan.activity), (now - start) * pace)
 			return
 		var next := point(route.front())
-		var speed := 5.5 if plan.activity == "panic" else WALK_SPEED
+		var speed := 5.5 if plan.activity == "panic" else pace
 		var distance := p.distance_to(next)
 		if distance < 0.001:
 			person.x = next.x

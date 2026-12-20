@@ -68,6 +68,8 @@ var tree_seed:=0
 var river_segments: Array=[]
 var ground_cover: Node3D
 var village_life: Node3D
+const CivicScene=preload("res://scripts/civic_scene.gd")
+var commons:CivicScene
 var city_lights: Node3D
 var visual_period:=0
 var tree_temperature:=0.5
@@ -147,6 +149,7 @@ func register_stair_surfaces(model: Node3D) -> void:
 
 func step_support(x: float,z: float,body_y: float) -> float:
 	var y:=display_height(x,z)
+	if commons!=null and commons.ground!=null:y=commons.floor_at(Vector2(x,z),y)
 	var key:=Vector2i((Vector2(x,z)/3.0).floor())
 	for row:Array in foundation_surfaces.get(key,[]):
 		var top:float=row[1]
@@ -362,12 +365,14 @@ func refine_active_ground_cover(delta: float) -> void:
 		close_cover=make_ground_cover(tree_biome,1.0)
 		close_cover.hide()
 		close_cover.set_roads(ground_cover.road_segments)
+		close_cover.set_public_paths(ground_cover.public_paths)
 		close_cover.local_trail_index=ground_cover.local_trail_index
 		close_cover.trail_layout_stamp=ground_cover.trail_layout_stamp
 		close_cover.set_areas(ground_cover.blockers)
 		return
 	if close_cover.current<close_cover.jobs.size():return
 	close_cover.set_roads(ground_cover.road_segments)
+	close_cover.set_public_paths(ground_cover.public_paths)
 	close_cover.local_trail_index=ground_cover.local_trail_index
 	close_cover.trail_layout_stamp=ground_cover.trail_layout_stamp
 	close_cover.set_areas(ground_cover.blockers)
@@ -385,11 +390,21 @@ func on_cover_clearance_changed()->void:
 	fill_stamp="";tree_pending=true
 
 func add_village_life(host: Node,id: String,team: int,nearby:=false) -> void:
+	if commons!=null:
+		if ground_cover!=null:ground_cover.set_public_paths([])
+		remove_child(commons)
+		commons.queue_free()
+		commons=null
 	if village_life!=null:village_life.queue_free()
 	if city_lights!=null:city_lights.queue_free();city_lights=null
 	village_life=null
 	# All district views share the parent's single roster and show only residents here.
 	var local:Variant=preload("res://scripts/district_context.gd").at_city(host.game.get("cities",[]),tree_cell) if id.begins_with("city:") else null
+	if local!=null and local.has("world"):
+		commons=CivicScene.new()
+		commons.name="PublicSpaces"
+		add_child(commons)
+		commons.setup(host,local,self)
 	if not id.begins_with("city:") or (local!=null and local.get("economy",{}).has("realms")):
 		village_life=Node3D.new();village_life.set_script(VillageLife);add_child(village_life)
 		village_life.setup(host,id,tree_cell,heights,team,nearby,visual_heights)
@@ -1190,6 +1205,7 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 				mill_rotors.append(rotor)
 
 	ramparts.rebuild(city.economy.buildings,fort_models,age)
+	patrol_revision=-1
 	if shade_count>0:ContactShades.install(building_root,shade)
 	if ground_cover!=null:ground_cover.set_areas(cover_areas)
 	if had_period_buildings or not period_building_ground.is_empty():
@@ -1306,44 +1322,70 @@ var shipyard_work=preload("res://scripts/shipyard_work.gd").new()
 var port_view=preload("res://scripts/port_view.gd").new()
 
 const CivicWatch=preload("res://scripts/civic_watch.gd")
+const CivicPatrol=preload("res://scripts/civic_patrol.gd")
+const CivicArt=preload("res://scripts/civic_art.gd")
+var patrol_plan:=CivicPatrol.new()
+var patrol_revision:=-1
+var patrol_public_revision:=-1
 var patrol_models:Dictionary={}
 var patrol_agents:Dictionary={}
 var patrol_motion:Dictionary={}
 var patrol_navigators:Dictionary={}
 
 func update_civic_patrol(parent:Dictionary,site:Dictionary,now:float,dt:float,age:int,base:LocalNavigation)->void:
+	if patrol_revision!=base.revision or patrol_public_revision!=int(site.world.get("publicRevision",0)):
+		patrol_plan.plan(site,ramparts.patrol_spans)
+		patrol_revision=base.revision
+		patrol_public_revision=int(site.world.get("publicRevision",0))
+		for agent:Dictionary in patrol_agents.values():agent.erase("target")
+	var night:=CivicArt.dark(commons.host.daylight_hour() if commons!=null and commons.host!=null else fposmod(now/60.+8.,24.))
 	var live:Dictionary={}
 	for post:Dictionary in CivicWatch.display_posts(parent,site,now):
 		var home_tile:=int(post.c)==int(site.c) and int(post.r)==int(site.r)
 		var origin:=Vector2(post.x,post.z) if home_tile else Vector2(float(post.c-site.c),float(post.r-site.r)).normalized()*37.0
 		for i:int in int(post.count):
 			var key:="%s:%s:%s:%d" % [post.kind,post.c,post.r,i]
-			live[key]=true
+			var duty:=patrol_plan.duty(post,i,home_tile)
 			if not patrol_models.has(key):
 				var start:Variant=base.nearest({"x":origin.x+3*i,"z":origin.y+5},18)
 				if start==null:continue
-				var model:Node3D=Humans.create("man",age,"",Humans.stable_hash(key),int(parent.team),"spearman")
-				model.scale=Vector3.ONE*1.66
+				var model:=CivicPatrol.model(age,int(parent.team),key)
 				add_child(model)
 				patrol_models[key]=model
 				patrol_agents[key]={"x":start.x,"z":start.z}
-				patrol_motion[key]=Motion.new()
-				patrol_navigators[key]={"revision":base.revision,"nav":base.clone_for_agent()}
+				var animation:=Motion.new()
+				animation.phase=(i+.45)*1.855
+				patrol_motion[key]=animation
 			var agent:Dictionary=patrol_agents[key]
-			if int(patrol_navigators[key].revision)!=base.revision:patrol_navigators[key]={"revision":base.revision,"nav":base.clone_for_agent()}
-			var patrol_nav:LocalNavigation=patrol_navigators[key].nav
-			var turn:=int(floor((now+i*14.0)/18.0))%4
-			var offset:Vector2=[Vector2(12,9),Vector2(-13,10),Vector2(-11,-9),Vector2(12,-10)][turn]
-			var goal:Variant=patrol_nav.nearest({"x":origin.x+offset.x,"z":origin.y+offset.y},14)
-			var before:=Vector2(agent.x,agent.z)
-			if goal!=null:patrol_nav.move(agent,goal,clampf(dt,0.0,1.0),2.1,true)
-			var p:=Vector2(agent.x,agent.z)
 			var person:Node3D=patrol_models[key]
+			if int(person.get_meta("human_era",age))!=age:
+				person.queue_free()
+				person=CivicPatrol.model(age,int(parent.team),key)
+				add_child(person)
+				patrol_models[key]=person
+				patrol_motion[key]=Motion.new()
 			person.visible=true
-			person.position=Vector3(p.x,display_height(p.x,p.y),p.y)
-			person.rotation.y=float(agent.get("heading",0.0))
+			live[key]=true
+			var moving:=false
+			if duty.role=="wall":
+				var step:=CivicPatrol.wall_step(duty.span,now)
+				person.position=step.position
+				person.rotation.y=step.heading
+				moving=step.walking
+			else:
+				if not patrol_navigators.has(key) or int(patrol_navigators[key].revision)!=base.revision:
+					patrol_navigators[key]={"revision":base.revision,"nav":base.clone_for_agent()}
+				var nav:LocalNavigation=patrol_navigators[key].nav
+				nav.trail_time=base.trail_time
+				patrol_plan.street_step(agent,nav,duty,now,dt)
+				person.position=Vector3(agent.x,step_support(agent.x,agent.z,person.position.y),agent.z)
+				person.rotation.y=float(agent.get("heading",0.0))
+				moving=agent.get("moving",false)
+			agent.role=duty.role
 			var motion:HumanMotion=patrol_motion[key]
-			motion.apply(person,now,before.distance_squared_to(p)>0.0001,"",1.0,motion.distance_at(p),step_support)
+			var support:=Callable() if duty.role=="wall" else Callable(self,"step_support")
+			motion.apply(person,now,moving,"" if moving else "watch_scan",1.,motion.distance_at(Vector2(person.position.x,person.position.z)),support)
+			CivicArt.carry_light(person,age,night,now,live.size()<=2)
 	for key:String in patrol_models:
 		if not live.has(key):patrol_models[key].visible=false
 
@@ -1539,6 +1581,11 @@ func sync_tree_instances(now: float,buildings: Array=[]) -> void:
 		var growth:=transform.basis.get_scale().x
 		if tree_mountain or transform.origin.y<0.5 or Landscape.near_water(Vector2(resource.x,resource.z),river_segments,1.55):transform=HIDDEN_TREE_TRANSFORM
 		transform.basis=Basis(Vector3.UP,float(resource.id)*0.39)*transform.basis.scaled(Vector3.ONE*(0.9*height/float(TREE_REFERENCE_HEIGHTS[kind])))
+		# Prune the *canopy* over public spaces. Keep harvestable trees
+		# outside the actual footprint and leave their timber untouched.
+		if growth>0. and ground_cover!=null and not ground_cover.public_paths.is_empty():
+			var trim:float=ground_cover.canopy_width(Vector2(resource.x,resource.z),height*.35*growth)
+			transform.basis=transform.basis.scaled(Vector3(trim,1.,trim))
 		set_tree_transform(key,int(tree_indices[resource.id]),transform)
 		if not tree_companions.has(resource.id):continue
 		var companion: Dictionary=tree_companions[resource.id];var companion_key: String=companion.key

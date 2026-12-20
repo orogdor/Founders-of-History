@@ -101,6 +101,11 @@ static func display_posts(town:Dictionary,site:Dictionary,now:float)->Array:
 			return da<db if da!=db else int(a.c)<int(b.c) if int(a.c)!=int(b.c) else int(a.r)<int(b.r)
 		)
 		if assigned.is_empty():continue
+		# A fortified town keeps its hall watch at the gates. The staffed
+		# watchhouse can still send its own pair through the rural circuit.
+		if post.kind=="hall" and town.economy.buildings.any(func(b):return b.type in ["woodgate","gatehouse"] and usable(b)):
+			if distance(town,site)==0:roster.append(post)
+			continue
 		var stage:=posmod(floori(now/72.0)+(1 if post.kind=="post" else 0),assigned.size())
 		if distance(assigned[stage],site)==0:roster.append(post)
 	return roster

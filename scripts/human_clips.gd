@@ -5,6 +5,7 @@ extends RefCounted
 
 static var libraries: Dictionary={}
 const Rig=preload("res://scripts/human_rig.gd")
+const Civic=preload("res://scripts/civic_gestures.gd")
 const ACTIVITY_SECONDS:={"saw":1.1,"mill":1.3,"mine":1.75,"forge":1.45,"bake":2.5,"pottery":2.4,
 	"fishing":4.0,"study":3.4,"herd":4.5,"trade":2.6,"dig":1.7,"weave":2.4,"dress_stone":1.5,"sew":2.2}
 ## Maas istumine (teegi „sit“ eeldab tooli, mida külas pole): jalad ees, põlved üleval,
@@ -67,9 +68,9 @@ const ROUTINES:={
 const IDLE_ROUTINE:=[["",3],["idle_no",1],["",2],["idle_arms",0.8]]
 const CHILD_IDLE_ROUTINE:=[["",2],["idle_no",1],["dance",1],["",2]]
 ## Tegevusse sisenemine: enne korduvat klippi mängitakse üleminek (istuma laskumine).
-const ENTER:={"bench":"sit_down","sit":"activity_sit_ground_down","eat":"activity_sit_ground_down"}
+const ENTER:={"fire_chat":"sit_down","relax":"sit_down","play_table":"sit_down","bench":"sit_down","sit":"activity_sit_ground_down","eat":"activity_sit_ground_down"}
 ## Tegevusest väljumine paigal seistes (istumisest püsti tõusmine).
-const EXIT:={"bench":"sit_up","sit":"activity_sit_ground_up","eat":"activity_sit_ground_up"}
+const EXIT:={"fire_chat":"sit_up","relax":"sit_up","play_table":"sit_up","bench":"sit_up","sit":"activity_sit_ground_up","eat":"activity_sit_ground_up"}
 ## Žestid, mis algavad alati algusest (korduvad tööklipid algavad inimese oma kohast).
 const GESTURES:=["pick_up","yes","idle_no","throw","shield_bash","sword_a","sword_b","sword_c","sword_attack","sword_block",
 	"fix_kneel","push","hold_up","interact"]
@@ -81,7 +82,7 @@ const SPRINT_SPEED:=5.3
 static func routine(action: String,child: bool) -> Array:
 	if action.is_empty():return CHILD_IDLE_ROUTINE if child else IDLE_ROUTINE
 	if ROUTINES.has(action):return ROUTINES[action]
-	if ACTIVITY_SECONDS.has(action):return [["activity_"+action,1]]
+	if ACTIVITY_SECONDS.has(action) or Civic.SECONDS.has(action):return [["activity_"+action,1]]
 	return [[pick(WORK.get(action,["interact"]),0),1]]
 
 ## Liikumisklipp tegevuse ja mõõdetud kiiruse järgi.
@@ -139,7 +140,7 @@ static func clip_for(moving: bool,action: String,seed: int,child: bool) -> Strin
 		if action=="play" or (child and seed%3==0):return "jog"
 		return "walk"
 	if action.is_empty():return pick(IDLE,seed)
-	if ACTIVITY_SECONDS.has(action):return "activity_"+action
+	if ACTIVITY_SECONDS.has(action) or Civic.SECONDS.has(action):return "activity_"+action
 	return pick(WORK.get(action,["interact"]),seed)
 
 static func add_activity_clips(lib: AnimationLibrary,model: Node3D,skeleton: Skeleton3D,rig: Variant) -> void:
@@ -148,7 +149,7 @@ static func add_activity_clips(lib: AnimationLibrary,model: Node3D,skeleton: Ske
 	var saved_hips:=skeleton.get_bone_pose_position(hips)
 	var rotations: Dictionary={}
 	for bone: int in rig.index.values():rotations[bone]=skeleton.get_bone_pose_rotation(bone)
-	var seconds:=ACTIVITY_SECONDS.merged(GROUND_CLIPS)
+	var seconds:=ACTIVITY_SECONDS.merged(GROUND_CLIPS).merged(Civic.SECONDS)
 	for activity: String in seconds:
 		var clip:=Animation.new()
 		clip.length=seconds[activity]
@@ -204,6 +205,7 @@ static func blend_pose(a: Dictionary,b: Dictionary,w: float) -> Dictionary:
 	return {"poses":pose,"hip_y":lerpf(float(a.hip_y),float(b.hip_y),w)}
 
 static func activity_pose(activity: String,t: float) -> Dictionary:
+	if Civic.SECONDS.has(activity):return Civic.pose(activity,t)
 	match activity:
 		"sit_eat":
 			# istub maas, kauss vasakus käes süles, parem käsi viib toidu suhu

@@ -303,6 +303,7 @@ var city_heights: Array = []
 var build_position := Vector2.ZERO
 const HouseSites = preload("res://scripts/house_site_plans.gd")
 const ResidentialGrowth = preload("res://scripts/residential_growth.gd")
+const PublicSpaces=preload("res://scripts/public_spaces.gd")
 const LandMarket = preload("res://scripts/land_market.gd")
 var offer_draft: Dictionary = {}
 var custom_plot_vertices:=PackedVector2Array()
@@ -338,6 +339,7 @@ var build_angle: Variant=null
 var building_preview: Node3D
 var building_preview_type := ""
 var building_preview_error := ""
+var town_tool:PanelContainer
 var build_placement_mode := false
 var selected_building_index := -1
 var selected_building_row: HBoxContainer
@@ -1902,7 +1904,7 @@ func open_hero_ledger() -> void:
 	add_child(hero_ledger)
 	hero_ledger.open(self,game.cities[active_city_index])
 
-func open_hero_commissions(city_id: int = -1) -> void:
+func open_hero_commissions(city_id: int = -1, board_town: String = "") -> void:
 	if not city_created:return
 	if city_id<0 and active_city_index>=0 and active_city_index<game.cities.size():
 		city_id=int(game.cities[active_city_index].id)
@@ -1911,6 +1913,7 @@ func open_hero_commissions(city_id: int = -1) -> void:
 	if is_instance_valid(hero_commissions):
 		hero_commissions.queue_free()
 	hero_commissions=HeroQuestWindow.new()
+	if not board_town.is_empty():hero_commissions.board_town=board_town
 	add_child(hero_commissions)
 	hero_commissions.jump_to.connect(focus_hero_commission)
 	hero_commissions.aid_requested.connect(give_hero_commission_aid)
@@ -2533,6 +2536,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey and event.pressed and not event.echo and not menu_open:
 		if game_hud!=null and (game_hud.research_screen.visible or game_hud.diplomacy_screen.visible):return
+		if is_instance_valid(town_tool) and event.keycode in [KEY_ESCAPE,KEY_R,KEY_ENTER,KEY_KP_ENTER]:
+			match event.keycode:
+				KEY_ESCAPE:town_tool.right_click()
+				KEY_R:town_tool.rotate_item()
+				_:town_tool.confirm()
+			get_viewport().set_input_as_handled()
+			return
 		if drawing_custom_plot() and event.keycode in [KEY_ENTER,KEY_KP_ENTER,KEY_BACKSPACE]:
 			if event.keycode==KEY_BACKSPACE:
 				if not custom_plot_vertices.is_empty():custom_plot_vertices.resize(custom_plot_vertices.size()-1)
@@ -2576,7 +2586,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			else:
 				if drag_button!=event.button_index:return
 				dragging=false
-				if not drag_moved and ((not detail_mode and selected_entity in ["settler","army","ship"]) or (detail_mode and selected_entity=="detail_unit")):select_destination(event.position,true)
+				if not drag_moved and is_instance_valid(town_tool):town_tool.right_click()
+				elif not drag_moved and ((not detail_mode and selected_entity in ["settler","army","ship"]) or (detail_mode and selected_entity=="detail_unit")):select_destination(event.position,true)
 				drag_button=0
 		elif event.pressed and event.ctrl_pressed and build_placement_mode and detail_mode and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 			rotate_build_preview(event.position,1 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1)
@@ -2714,6 +2725,7 @@ func clear_building_preview() -> void:
 	building_preview=null;building_preview_type="";building_preview_error=""
 
 func cancel_build_placement() -> void:
+	if is_instance_valid(town_tool):town_tool.cancel()
 	offer_draft = {}
 	custom_plot_vertices=PackedVector2Array()
 	custom_plot_draw_key.clear()
@@ -3009,6 +3021,7 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2, offer
 	if type=="house" and house_choice.has("parcel") and not nav.preserves_tower_paths(LandMarket.polygon(offer) if not offer.is_empty() else house_choice.parcel,city.economy.buildings):
 		return {"error":"The yard would block the public road to the tower door.","point":target}
 	if HouseSites.overlaps_private(candidate,physical):return {"error":"The structure would reach a family's plot.","point":target}
+	if not PublicSpaces.C.entries(city).is_empty() and PublicSpaces.conflicts(city,LandMarket.footprint(candidate,int(game.ages[city.team]))):return {"error":tr(PublicSpaces.KEEP_CLEAR),"point":target}
 	if not city.get("landOffers",[]).is_empty() and LandMarket.intersects_offers(city,LandMarket.footprint(candidate,int(game.ages[city.team])),offer):
 		return {"error":"This land is reserved for a plot.","point":target}
 	if not offer.is_empty() and not Geometry2D.clip_polygons(LandMarket.footprint(candidate,int(game.ages[city.team])),LandMarket.polygon(offer)).is_empty():
@@ -3248,6 +3261,7 @@ func field_site_error(city: Dictionary,field: Dictionary) -> String:
 	var rule:=CityRules.urban_rule(game,city,city_cell_data(city),"field",is_coast(int(city.c),int(city.r)),city_has_river(city))
 	if not rule.is_empty():return rule
 	var field_site:=field.duplicate();field_site.type="field"
+	if PublicSpaces.conflicts(city,HouseSites.FreeLot.field_outline(field)):return tr(PublicSpaces.KEEP_CLEAR)
 	if LandMarket.intersects_offers(city,HouseSites.FreeLot.field_outline(field)):return "This land is reserved for a plot."
 	if HouseSites.overlaps_private(field_site,city.economy.buildings):return "The field would reach a family's plot."
 	var error:=FarmingRules.validate(city,field,func(x,z):return build_terrain_passable(x,z,city.team))
@@ -4393,6 +4407,7 @@ func open_selected_tile() -> void:
 	else:update_status("Tile %d:%d · detail map." % [selected.x+1,selected.y+1])
 
 func toggle_detail(crossing_to_neighbor:=false) -> void:
+	if is_instance_valid(town_tool):town_tool.cancel()
 	if battle_view!=null:
 		if game.battle.get("result")!=null:close_battle_view()
 		return
@@ -4769,6 +4784,9 @@ func stop_detail_unit() -> void:
 
 func select_detail_position(screen: Vector2,force_move:=false,touch_preview:=false) -> void:
 	if detail_root == null: return
+	if is_instance_valid(town_tool):
+		town_tool.tap(screen,touch_preview)
+		return
 	if not build_placement_mode:
 		var local_hit:Variant=detail_point(screen)
 		var travellers:Variant=detail_root.get_node_or_null("DetailTravellers")
@@ -4778,6 +4796,10 @@ func select_detail_position(screen: Vector2,force_move:=false,touch_preview:=fal
 			var picked:int=travellers.select_near(point)
 			if picked>=0:select_detail_unit(picked);return
 	if city_created and not settler_mode and can_build_on_detail() and not build_placement_mode:
+		if not force_move and is_instance_valid(detail_root.commons) and detail_root.commons.hit_board(camera,screen):
+			var board_city:Dictionary=game.cities[active_city_index]
+			open_hero_commissions(int(board_city.id),str(board_city.name))
+			return
 		if not force_move and is_instance_valid(detail_root.village_life) and detail_root.village_life.inspect_at(camera,screen):return
 		var buildings: Array=current_build_context().economy.buildings
 		var picked: int=detail_root.pick_building(camera,screen,buildings)
@@ -6683,6 +6705,7 @@ func tick_ai_build(city: Dictionary,runtime: Dictionary) -> void:
 		return
 	if not planning_due:return
 	city.aiNextBuildCheck=now+36
+	PublicSpaces.improve(city,runtime,int(game.ages[int(city.team)]),now)
 	if tick_civic_relocation(city,runtime):return
 	var excluded: Array=[]
 	for type in city.get("aiPlacementRetry",{}):
@@ -7172,7 +7195,7 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 			if title_by_point.has(target):
 				var lot:Dictionary=title_by_point[target]
 				var title:=LandMarket.polygon(lot)
-				if LandMarket.intersects_offers(city,title):continue
+				if LandMarket.intersects_offers(city,title) or PublicSpaces.conflicts(city,title):continue
 				var yard_context:=HouseSites.FreeLot.setting(city,target,lot)
 				if regional_enabled and regional_zone!="temperate" and ai_frontages.is_empty():
 					# Only starter houses use this surveyed AI branch. One quote
@@ -7253,7 +7276,7 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 		if title_by_point.has(target) and type!="house":
 			var required:=UrbanParcels.outline(proposed,age)
 			var free_title:=func(poly:PackedVector2Array)->bool:
-				if LandMarket.intersects_offers(city,poly):return false
+				if LandMarket.intersects_offers(city,poly) or PublicSpaces.conflicts(city,poly):return false
 				var box:=HouseSites.FreeLot.bounds(poly)
 				for b:Dictionary in neighbors:
 					if float(b.get("hp",0))<=0 or b.get("virtual",false):continue
@@ -7297,7 +7320,8 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 		# collision and supply route have already been checked above.
 		var verified_jetty:bool=type=="dock" and coast_data.has("landEntry")
 		if reserve is Dictionary and not civic and not verified_jetty and (not civic_parcel_dry(runtime,proposed) or not civic_door_reachable(runtime,city,proposed)):continue
-		if LandMarket.intersects_offers(city,LandMarket.footprint(proposed,age)):continue
+		var proposed_boundary:=LandMarket.footprint(proposed,age)
+		if LandMarket.intersects_offers(city,proposed_boundary) or PublicSpaces.conflicts(city,proposed_boundary):continue
 		if title_by_point.has(target):
 			var title:=LandMarket.polygon(title_by_point[target])
 			if not Geometry2D.clip_polygons(LandMarket.footprint(proposed,age),title).is_empty():continue
@@ -7323,7 +7347,7 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 			var lot := {"plannedByCity":true,"type":type,"width":lot_size.x,"depth":lot_size.y,"clipped":signature==1 and not courtyard,"x":target.x,"z":target.y,"angle":float(proposed.get("buildingRotationV228",0.)),"interest":0.}
 			if title_by_point.has(target):lot=title_by_point[target].merged({"type":type,"streetHome":type=="house"},true).duplicate(true)
 			var boundary := LandMarket.polygon(lot)
-			if LandMarket.intersects_offers(city,boundary):continue
+			if LandMarket.intersects_offers(city,boundary) or PublicSpaces.conflicts(city,boundary):continue
 			var usable := true
 			for point in boundary:
 				if not build_ground(runtime,point.x,point.y):usable=false;break
@@ -7393,6 +7417,7 @@ func tick_ai_field(city: Dictionary,parent: Dictionary) -> void:
 	var runtime:=ensure_city_runtime(city)
 	var field: Variant=ai_field_site(city,runtime,null,parent)
 	if field==null:return
+	if PublicSpaces.conflicts(city,HouseSites.FreeLot.field_outline(field)):return
 	if has_city_field and not AIRural.public_field(city,fields):
 		var lot: Dictionary={"plannedByCity":true,"type":"field","width":field.width,"depth":field.depth,"clipped":false,"x":field.x,"z":field.z,"angle":0.,"interest":0.}
 		if LandMarket.intersects_offers(city,LandMarket.polygon(lot)):return
@@ -8956,6 +8981,7 @@ func publish_offer(city: Dictionary) -> void:
 		var deposit := MineralSites.placement(city.world,lot.type,lot,city.economy.buildings)
 		if deposit.has("error"):reason=deposit.error
 	if LandMarket.intersects_offers(city,boundary):reason="The plots overlap."
+	if PublicSpaces.conflicts(city,boundary):reason=tr(PublicSpaces.KEEP_CLEAR)
 	if not runtime.nav.preserves_tower_paths(boundary,city.economy.buildings):reason="The plot would block the public road to the tower door."
 	if preload("res://scripts/fortress_frontage.gd").blocks_passage(boundary,fortification_neighbors(city)):reason="The entrance of the tower or town gate must stay clear."
 	for point in boundary:

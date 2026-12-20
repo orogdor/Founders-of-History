@@ -1,5 +1,6 @@
 class_name LocalNavigation
 extends RefCounted
+const Civic=preload("res://scripts/civic_catalog.gd")
 const Theater = preload("res://scripts/theater_layout.gd")
 const Walls=preload("res://scripts/wall_draw.gd")
 const Heap=preload("res://scripts/min_priority_queue.gd")
@@ -17,6 +18,8 @@ var base: PackedByteArray
 var site_mask: PackedByteArray
 var heat: Dictionary = {}
 var heat_last: Dictionary = {}
+var paved:Dictionary={}
+var public_works:Array=[]
 var trail_time := 0.0
 var trail_world: Dictionary={}
 var access_components:=PackedInt32Array()
@@ -46,6 +49,7 @@ func standing_space(at:Vector2)->bool:
 
 func bind_world(world: Dictionary) -> void:
 	trail_world=world
+	public_works=world.get(Civic.KEY,[])
 	if not world.has("heat"):world.heat={}
 	if not world.has("heatLast"):world.heatLast={}
 	heat=world.heat;heat_last=world.heatLast
@@ -127,6 +131,7 @@ func nearest_reachable(from: Dictionary,target: Dictionary,max_radius:=80) -> Va
 	return null
 
 func road_strength(i: int) -> float:
+	if paved.has(i):return 64.
 	var key := str(i)
 	var h: float = heat.get(key,0)
 	if h==0:return 0.0
@@ -219,6 +224,9 @@ func walk_route(from:Dictionary,to:Dictionary)->Variant:
 			if level==0:continue
 			walking_grid.set_point_weight_scale(Vector2i(min_x+cell%width,min_z+cell/width),MAX_ROAD_BOOST/ROAD_SPEEDS[level])
 			walking_roads.append(cell)
+		for cell:int in paved:
+			walking_grid.set_point_weight_scale(Vector2i(min_x+cell%width,min_z+cell/width),1.)
+			walking_roads.append(cell)
 		walking_road_time=trail_time
 	var result:Array=[]
 	for cell:Vector2i in walking_grid.get_id_path(Vector2i(a.x,a.z),Vector2i(b.x,b.z)):
@@ -267,6 +275,9 @@ func route_grid(mode:int)->Dictionary:
 			if level==0:continue
 			levels[cell]=level
 			fastest=maxi(fastest,level)
+		for cell:int in paved:
+			levels[cell]=2
+			fastest=2
 		var inverse:Array=[1.0,3.8,8.0] if mode==2 else [1.0,1.0/ROAD_SPEEDS[1],1.0/ROAD_SPEEDS[2]]
 		var scale:float=1.0 if mode==2 else 1.0/float(inverse[fastest])
 		if not is_equal_approx(scale,float(entry.scale)):
@@ -294,7 +305,7 @@ func route(from: Dictionary,to: Dictionary,prefer_roads := true,avoid_roads:=fal
 	label_access_components()
 	if access_components[start] != access_components[goal]:
 		return null
-	var use_roads := (prefer_roads or avoid_roads) and not heat.is_empty()
+	var use_roads := (prefer_roads or avoid_roads) and (not heat.is_empty() or not paved.is_empty())
 	var mode:=0 if not use_roads else (2 if avoid_roads else 1)
 	var entry:=route_grid(mode)
 	var cells:Array[Vector2i]=(entry.grid as AStarGrid2D).get_id_path(Vector2i(start%width,floori(float(start)/width)),Vector2i(goal%width,floori(float(goal)/width)))
@@ -318,7 +329,7 @@ func route_scan(from: Dictionary,to: Dictionary,prefer_roads := true,avoid_roads
 	label_access_components()
 	if access_components[start] != access_components[goal]:
 		return null
-	var use_roads := (prefer_roads or avoid_roads) and not heat.is_empty()
+	var use_roads := (prefer_roads or avoid_roads) and (not heat.is_empty() or not paved.is_empty())
 	var road_cells := PackedByteArray()
 	var fastest := 0
 	if use_roads:
@@ -336,6 +347,9 @@ func route_scan(from: Dictionary,to: Dictionary,prefer_roads := true,avoid_roads
 			# decay only if the search reaches that cell, as road_boost would.
 			road_cells[cell] = level | (ROAD_MISSING_DATE if undated else 0)
 			fastest = maxi(fastest,level)
+		for cell:int in paved:
+			road_cells[cell]=2
+			fastest=2
 	var inverse_speed := [1.0,3.8,8.0] if avoid_roads else [1.0, 1.0 / ROAD_SPEEDS[1], 1.0 / ROAD_SPEEDS[2]]
 	var heuristic_scale: float = 1.0 if avoid_roads else inverse_speed[fastest]
 	var goal_x := goal % width
@@ -612,6 +626,16 @@ func rebuild(buildings: Array,resources: Array) -> void:
 	for resource in resources:
 		if resource.kind=="tree" and not resource.get("removed",false) and float(resource.get("amount",0))>0:
 			paint(resource.x,resource.z,1.4,1.4,true)
+	# Roads are permanent until removed. Heat remains independent so a
+	# demolished street falls back to actual pedestrian wear.
+	var old_paved:=paved
+	paved={}
+	if not trail_world.is_empty():public_works=trail_world.get(Civic.KEY,[])
+	for work:Dictionary in public_works:Civic.paint(self,work)
+	var roads_changed:=old_paved!=paved
+	if roads_changed:
+		route_grids.clear()
+		walking_road_time=-INF
 	var buried:=0
 	for key in heat.keys():
 		var cell_index:=int(key)
@@ -620,7 +644,7 @@ func rebuild(buildings: Array,resources: Array) -> void:
 	if buried>0 and not trail_world.is_empty():trail_world.trailChanges=float(trail_world.get("trailChanges",0))+1.0
 	# Construction completion often keeps the same collision footprint.
 	# Replanning every active worker is only necessary if access changed.
-	if mask!=previous_mask:
+	if roads_changed or mask!=previous_mask:
 		revision+=1
 		cached_goal="";cached_path.clear()
 		access_components=PackedInt32Array()
@@ -982,4 +1006,6 @@ func clone_for_agent() -> LocalNavigation:
 	copy.site_mask=site_mask
 	copy.heat=heat;copy.heat_last=heat_last;copy.trail_time=trail_time
 	copy.trail_world=trail_world
+	copy.public_works=public_works
+	copy.paved=paved
 	return copy
