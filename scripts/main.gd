@@ -3854,7 +3854,7 @@ func process_game(delta: float) -> void:
 				CityNeeds.Access.produce(city,int(game.ages[city.team]),city_delta,active_sites,Economy.storage_limit(active_sites,"bread"),building_climate(city))
 				if int(city.team)>0:Merchants.review_trade(game,city,active_sites)
 			else:city.marketClock=float(city.get("marketClock",0.))+city_delta
-			CityNeeds.consume_luxuries(city,int(game.ages[city.team]),city_delta)
+			CityNeeds.consume_luxuries(city,int(game.ages[city.team]),city_delta,game.time)
 			Production.apply_building_upgrades(game,city)
 			tick_city_demographics(city,city_delta)
 			nav.trail_time=elapsed

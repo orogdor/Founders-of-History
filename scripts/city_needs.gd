@@ -6,6 +6,35 @@ const Access=preload("res://scripts/market_access.gd")
 const Taxes=preload("res://scripts/trade_policy.gd")
 const Clothing=preload("res://scripts/clothing_economy.gd")
 
+const Civic=preload("res://scripts/civic_catalog.gd")
+const AMENITIES:={"square":1.5,"play":1.,"music":.75,"game":.75,"garden":.5,"seat":.25,"lamp":.25}
+const VISITS:={"square_chat":"square","fire_chat":"square","show_goods":"square",
+	"play_table":"game","garden_visit":"garden","relax":"seat","hoop_toss":"play",
+	"skittles":"play","ball_kick":"play","cheer":"play","clap":"music",
+	"drum":"music","lyre":"music","dulcimer":"music","psaltery":"music","piano":"music"}
+
+# Count each amenity once across the entire town. Sample the shared simulation
+# instead of rendered actors. A quarter of residents participating earns +1.
+static func town_life(city:Dictionary, now:float)->float:
+	var present:Dictionary={}
+	var points:=0.
+	var sites:Array=city.get("districts",{}).values()
+	sites.append(city)
+	for site:Dictionary in sites:
+		for item:Dictionary in Civic.entries(site):
+			if not AMENITIES.has(item.kind) or present.has(item.kind) or not Civic.ready(item,now):continue
+			present[item.kind]=true
+			points+=AMENITIES[item.kind]
+	if points==0.:return 0.
+	var people:Array=city.get("residentLife",{}).get("people",[])
+	var visitors:=0
+	for person:Dictionary in people:
+		var action:String=person.get("activity","")
+		var venue:String=VISITS.get(action,"")
+		if present.has(venue) or (action=="relax" and present.has("square")):
+			visitors+=1
+	return points+minf(1.,4.*visitors/maxi(1,people.size()))
+
 static func food_total(stock: Dictionary) -> float:
 	var total:=0.0
 	for key in ECONOMY.data.food_nutrition:total+=maxf(0,float(stock.get(key,0)))*float(ECONOMY.data.food_nutrition[key])
@@ -74,7 +103,8 @@ static func calculate(city: Dictionary,age: int) -> Dictionary:
 		if realm.get("accessSeconds",{}).has(key):extras+=1.
 	var local_luxury:=minf(4.,extras*1.5)+(1. if age==2 and fabrics.size()>2 else 0.)
 	var pressure:=(Taxes.rate(city,"household")-Taxes.DEFAULTS.household)*85.
-	var target:=clampf(26*food_security+18*water_security+14*housing+13*diet+8*comfort+4*textile+6*employment-pressure+8*float(household.get("furnishings",0))+4*float(household.get("recreation",0))+local_luxury+float(household.services)+float(clothing.happiness)+float(city.get("wallProtection",{}).get("happiness",0)),0,100)
+	var leisure:=float(city.get("townLifeScore",0.)) if city.has("townLifeScore") else town_life(city,city.get("reviewTime",0.))
+	var target:=clampf(leisure+26*food_security+18*water_security+14*housing+13*diet+8*comfort+4*textile+6*employment-pressure+8*float(household.get("furnishings",0))+4*float(household.get("recreation",0))+local_luxury+float(household.services)+float(clothing.happiness)+float(city.get("wallProtection",{}).get("happiness",0)),0,100)
 	target=clampf(target-float(city.get("warWeariness",0))-float(city.get("illness",0))+(5. if float(city.get("celebrationUntil",0))>float(city.get("reviewTime",0)) else 0.),0.,100.)
 	if missing>0:target=minf(target,89.-minf(10.,missing*2.)-maxf(0.,pressure))
 	# Luxury never cancels hunger, thirst or lack of a home.
@@ -83,7 +113,7 @@ static func calculate(city: Dictionary,age: int) -> Dictionary:
 	if housing<.75:target=minf(target,55.)
 	var happiness:=clampf(float(city.get("wellbeing",{}).get("happiness",target)),0,100)
 	var productivity:=clampf(.62+happiness*.005,0.62,1.12)*((.85 if far else .95) if water_fetch else 1.)
-	return {"need":need,"foods":foods,"fabrics":fabrics,"luxuries":luxuries,"threshold":threshold,"missing":missing,"extra":extra,"waterFetch":water_fetch,"waterFar":far,"productivity":productivity,"happiness":happiness,"happiness_target":target,"happiness_growth":clampf(.5+happiness*.0075,.5,1.25),"food_minutes":food_minutes,"water_minutes":water_minutes,"housing":housing,"employment":employment,"diet":diet,"comfort":comfort,"clothing":clothing}
+	return {"town_life":leisure,"need":need,"foods":foods,"fabrics":fabrics,"luxuries":luxuries,"threshold":threshold,"missing":missing,"extra":extra,"waterFetch":water_fetch,"waterFar":far,"productivity":productivity,"happiness":happiness,"happiness_target":target,"happiness_growth":clampf(.5+happiness*.0075,.5,1.25),"food_minutes":food_minutes,"water_minutes":water_minutes,"housing":housing,"employment":employment,"diet":diet,"comfort":comfort,"clothing":clothing}
 
 static func next_improvement(needs: Dictionary,age: int) -> String:
 	if float(needs.food_minutes)<2.:
@@ -107,9 +137,13 @@ static func next_improvement(needs: Dictionary,age: int) -> String:
 		return "Work is scarce. Check the labour allocation and pause production that has no stock."
 	return ""
 
-static func consume_luxuries(city: Dictionary,age: int,dt: float) -> void:
+static func consume_luxuries(city: Dictionary,age: int,dt: float,now:float=-1.) -> void:
 	if dt<=0:return
 	var realm: Dictionary=city.economy.realms[city.team]
+	if now<0. or now>=float(city.get("nextTownLifeScore",0.)) or city.get("scoreRevision",-1)!=city.get("publicRevision",0):
+		city.townLifeScore=town_life(city,now if now>=0. else float(city.get("reviewTime",0.)))
+		city.nextTownLifeScore=now+10.
+		city.scoreRevision=city.get("publicRevision",0)
 	city.wellbeingHouseholds=household_snapshot(city)
 	Access.tick(city,age,dt,city.wellbeingHouseholds)
 	var needs:=calculate(city,age)

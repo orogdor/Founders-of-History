@@ -1211,3 +1211,6 @@ msgstr "Vähk taganeb madalasse vette."
 
 msgid "Paid %d gold"
 msgstr "Maksti %d kulda"
+
+msgid "Town life · happiness bonus %+.1f / 6 before limits"
+msgstr "Linnaelu · õnnelikkuse lisa %+.1f / 6 enne piiranguid"

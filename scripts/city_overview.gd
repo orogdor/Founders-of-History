@@ -579,6 +579,7 @@ func refresh() -> void:
  for b in buildings:
   if not b.get("ready",false) and float(b.get("hp",0))>0:unfinished+=1
  var lines:=PackedStringArray(["In build queue: %d / 12" % unfinished,"Town extent: %d × %d%s" % [extent,extent," · growth at %s residents" % str(next) if next!=null else " · largest"],"Needs: food %d / %d · luxuries %d / %d" % [needs.foods.size(),int(needs.need.food),needs.luxuries.size(),int(needs.need.luxury)],"Happiness %d / 100 · population growth factor %.2f" % [roundi(needs.happiness),needs.happiness_growth],"Food stock including homes %.1f min · water stock %.1f min" % [needs.food_minutes,needs.water_minutes],"Food variety %d%% · comforts %d%% · housing %d%%" % [roundi(needs.diet*100),roundi(needs.comfort*100),roundi(needs.housing*100)]])
+ lines.append(tr("Town life · happiness bonus %+.1f / 6 before limits") % float(needs.town_life))
  var clothes:Dictionary=needs.clothing
  lines.append(tr("Supplied with clothing %d%% · quality %s · effect on happiness %+.1f") % [roundi(float(clothes.coverage)*100),str(roundi(float(clothes.quality)))+"/100" if int(clothes.count)>0 else "—",0. if absf(float(clothes.happiness))<.05 else float(clothes.happiness)])
  var income: Dictionary=city.get("caravanIncome",{})

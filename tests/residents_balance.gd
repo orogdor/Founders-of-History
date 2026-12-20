@@ -16,7 +16,34 @@ func town()->Dictionary:
 	for key in ["bread","water","meat","fish","berries","pottery","cloth","jewelry"]:economy.realms[0].resources[key]=100.
 	economy.buildings=[{"type":"hall","x":0.,"z":0.,"team":0,"ready":true,"hp":350.},{"type":"house","x":16.,"z":0.,"team":0,"ready":true,"hp":350.},{"type":"house","x":32.,"z":0.,"team":0,"ready":true,"hp":350.},{"type":"farm","x":40.,"z":30.,"team":0,"ready":true,"hp":350.,"assigned":3.},{"type":"well","x":0.,"z":25.,"team":0,"ready":true,"hp":350.,"assigned":1.}]
 	return {"id":1,"team":0,"c":0,"r":0,"economy":economy,"world":{"workers":{},"resources":[]},"basicAssigned":{"berries":1.},"buildersAssigned":0.}
+func town_life()->void:
+	var city:=town()
+	var plain:=Needs.calculate(city,2)
+	city.world.publicWorksV1=[{"kind":"square","readyAt":30.},{"kind":"road"},{"kind":"timber"},{"kind":"stone"}]
+	check(Needs.town_life(city,29.)==0.,"No points for roads, fences or unfinished squares")
+	check(Needs.town_life(city,30.)==1.5,"Finished square")
+	city.districts={"east":{"world":{"publicWorksV1":[{"kind":"lamp"},{"kind":"lamp"},{"kind":"garden"},{"kind":"play"},{"kind":"seat"},{"kind":"game"},{"kind":"music"}]}}}
+	check(Needs.town_life(city,30.)==5.,"Town-wide variety without stacking")
+	city.residentLife={"people":[{"activity":"play_table"},{"activity":"work"},{"activity":"sleep"},{"activity":"work"}]}
+	city.reviewTime=30.
+	var lively:=Needs.calculate(city,2)
+	check(lively.town_life==6. and lively.happiness_target>plain.happiness_target,"Public activities raise the target")
+	check(Needs.town_life(JSON.parse_string(JSON.stringify(city)),30.)==6.,"Town life survives reload")
+	city.wellbeing={"happiness":plain.happiness}
+	Needs.consume_luxuries(city,2,0.,30.)
+	check(city.wellbeing.happiness==plain.happiness,"Paused mood is stable")
+	Needs.consume_luxuries(city,2,1.,30.)
+	check(city.wellbeing.happiness>plain.happiness and city.wellbeing.happiness<lively.happiness_target,"Gradual gain")
+	city.economy.realms[0].foodShortage=true
+	check(Needs.calculate(city,2).happiness_target<=40.,"No bypass of food shortage")
+	city.districts.clear()
+	city.world.publicWorksV1.clear()
+	city.publicRevision=1
+	Needs.consume_luxuries(city,2,1.,31.)
+	check(Needs.calculate(city,2).town_life==0.,"Removal invalidates cached benefit")
+
 func _initialize()->void:
+	town_life()
 	var city:=town();var stock:Dictionary=city.economy.realms[0].resources
 	var test_market:={"type":"market","ready":true,"assigned":1.,"hp":100.}
 	Needs.consume_luxuries(city,2,60.)

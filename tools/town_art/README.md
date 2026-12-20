@@ -27,6 +27,12 @@ The board at the edge of the square opens the existing hero commissions window. 
 
 The watch uses the existing guard count. Depending on the town's defences, guards may take posts beside gate passages, walk on a usable section of rampart, scan the approaches, or patrol the streets. A small town may need a staffed watch house for all three duties. The lights on their equipment follow the time of day.
 
+## Happiness
+
+A completed gathering place contributes 1.5 points to the happiness target. A play area adds 1, music and board games add 0.75 each, a garden adds 0.5, and seating and lighting add 0.25 each. Each kind counts once across all districts. Roads and fences only affect access. Residents socialising in the square, tending its stall, resting, gardening, playing or enjoying music add up to one more point when a quarter of the population participates.
+
+The town overview shows the bonus before the existing limits for unmet needs. The shared simulation samples activities every ten game seconds and after construction or removal. Happiness follows the target gradually, including while the camera is elsewhere.
+
 ## Regenerating the art
 
 Use the repository's **Town life Blender pack** workflow or run the same process locally with Blender 4.3.2 and Godot 4.7.2 on PATH. The card stage requires an OpenGL display. Pass a new or empty output directory.
