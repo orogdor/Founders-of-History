@@ -346,7 +346,7 @@ msgid "Untitled story"
 msgstr "Nimeta lugu"
 
 msgid "Requested by %s"
-msgstr "Paluja on %s"
+msgstr "%s palub abi"
 
 msgid "Hero %s"
 msgstr "Kangelane %s"
@@ -357,16 +357,16 @@ msgstr "Ootab kangelast"
 msgid "Following tracks"
 msgstr "Jälgi otsimas"
 
-msgid "Active"
+msgid "Working on the commission"
 msgstr "Töös"
 
 msgid "On the way back"
 msgstr "Tagasiteel"
 
-msgid "Completed"
+msgid "Commission fulfilled"
 msgstr "Täidetud"
 
-msgid "Interrupted"
+msgid "Commission interrupted"
 msgstr "Katkenud"
 
 msgid "The story is in progress"
@@ -452,3 +452,762 @@ msgstr "Otsi linnaelust…"
 
 msgid "No structures found."
 msgstr "Ehitisi ei leitud."
+
+msgid "Ten crayfish shells"
+msgstr "Kümme vähikesta"
+
+msgid "Tailor"
+msgstr "Rätsep"
+
+msgid "The tailor needs ten intact giant crayfish back shells for the armour. A fisher sent the hero to three river bends."
+msgstr "Rätsep vajab turvise jaoks kümmet tervet hiidvähi seljakilpi. Kalur juhatas kangelase kolme jõekääru juurde."
+
+msgid "The tailor received all ten shells and can make shell armour from them."
+msgstr "Rätsep sai kõik kümme kesta ja saab nüüd turvise valmistada."
+
+msgid "Ask the fisher about the river bends"
+msgstr "Küsi kalurilt jõekäärude kohta"
+
+msgid "Find three crayfish spots: 4, 3 and 3 crayfish"
+msgstr "Leia kolm vähikohta, kus on vastavalt neli, kolm ja kolm vähki"
+
+msgid "Defeat the crayfish and collect each shell separately"
+msgstr "Võida vähid ja korja iga kest eraldi üles"
+
+msgid "Deliver ten shells to the tailor"
+msgstr "Vii kümme kesta rätsepale"
+
+msgid "Family heirloom"
+msgstr "Perekonnareliikvia"
+
+msgid "Farm family"
+msgstr "Talupere"
+
+msgid "A goblin took an old patterned heirloom from the family chest. The tracks move with the item, not with one particular thief."
+msgstr "Goblin viis pere kirstust vana mustrilise pärandeseme. Jälgi tuleb ajada eseme järgi, sest see võib omanikku vahetada."
+
+msgid "The heirloom is back with the family. The story may come up in the tavern later."
+msgstr "Pere sai reliikvia tagasi. Sellest loost võib kõrtsis veel kuulda."
+
+msgid "Examine the empty chest"
+msgstr "Uuri tühja kirstu"
+
+msgid "Follow the tracks to the goblins' hideout"
+msgstr "Järgne jälgedele goblinite peidupaigani"
+
+msgid "Bring the heirloom back by trade, stealth or fighting"
+msgstr "Hangi reliikvia tagasi kaubeldes, hiilides või võideldes"
+
+msgid "Give the item to its owners"
+msgstr "Anna ese omanikele tagasi"
+
+msgid "The potter's lost load"
+msgstr "Pottsepa kadunud koorem"
+
+msgid "Potter"
+msgstr "Pottsepp"
+
+msgid "A lone goblin took six clay pots from a cart. Some may break on the way."
+msgstr "Üksik goblin varastas vankrilt kuus savipotti. Mõni võib teel puruneda."
+
+msgid "The potter got the remaining pots back."
+msgstr "Pottsepp sai allesjäänud potid tagasi."
+
+msgid "Examine the emptied cart"
+msgstr "Uuri tühjaks tehtud vankrit"
+
+msgid "Follow the shards to the hideout"
+msgstr "Järgne kildudele peidupaigani"
+
+msgid "Collect the remaining pots"
+msgstr "Kogu allesjäänud potid kokku"
+
+msgid "Return the pots to the potter"
+msgstr "Tagasta potid pottsepale"
+
+msgid "The woodcutter did not come back"
+msgstr "Kadunud puuraidur"
+
+msgid "Woodcutters"
+msgstr "Puuraidurid"
+
+msgid "In the forest there is an empty chopping block and unfinished work. The woodcutter has not returned to the village."
+msgstr "Metsas seisab tühi raiumispakk. Töö on pooleli ja puuraidur pole külla naasnud."
+
+msgid "The woodcutter reached help."
+msgstr "Puuraidur sai abi."
+
+msgid "Examine the unfinished work"
+msgstr "Vaata üle pooleli jäänud töö"
+
+msgid "Find the injured woodcutter"
+msgstr "Leia vigastatud puuraidur"
+
+msgid "Support the woodcutter or bring bandages"
+msgstr "Toeta puuraidurit või too sidemeid"
+
+msgid "Take the woodcutter to the village"
+msgstr "Aita puuraidur külasse"
+
+msgid "Wolves at the herd"
+msgstr "Hundid karja kallal"
+
+msgid "Herder"
+msgstr "Karjus"
+
+msgid "Wolves scattered the herd. The hero can drive them off and gather the herd again."
+msgstr "Hundid ajasid karja laiali. Kangelane saab nad eemale peletada ja karja uuesti kokku ajada."
+
+msgid "The animals are back with the herder."
+msgstr "Loomad on tagasi karjuse juures."
+
+msgid "Find the herd's tracks"
+msgstr "Otsi karja jälgi"
+
+msgid "Drive off the wolves with a fire or a dog, or fight"
+msgstr "Peleta hundid tule või koeraga eemale või astu võitlusse"
+
+msgid "Gather the whole herd"
+msgstr "Aja kogu kari kokku"
+
+msgid "Bring the animals back to the herder"
+msgstr "Vii loomad karjusele tagasi"
+
+msgid "Rats in the granary"
+msgstr "Rotid viljaaidas"
+
+msgid "Miller"
+msgstr "Mölder"
+
+msgid "A family of rats is spoiling the grain store. Besides driving out the rats, the miller needs help sealing a hole in the floor."
+msgstr "Rotid rikuvad vilja. Mölder vajab abi nii rottide peletamisel kui ka põrandaaugu sulgemisel."
+
+msgid "The granary is sealed and the remaining grain is safe."
+msgstr "Aida põrand on parandatud ja allesjäänud vili kaitstud."
+
+msgid "Examine the spoiled grain"
+msgstr "Uuri rikutud vilja"
+
+msgid "Drive the rats out of their nests"
+msgstr "Aja rotid pesadest välja"
+
+msgid "Show the hole to the carpenter"
+msgstr "Näita puusepale põrandaauku"
+
+msgid "Check that the floor has been repaired"
+msgstr "Veendu, et põrand on parandatud"
+
+msgid "Across the meadow before the flood"
+msgstr "Enne üleujutust üle luha"
+
+msgid "Fishing village resident"
+msgstr "Kaluriküla elanik"
+
+msgid "A load of medicine must get across the river. The shortcut may close as the water rises."
+msgstr "Ravimid tuleb üle jõe toimetada. Tõusev vesi võib otsetee sulgeda."
+
+msgid "The medicine reached the fishing village."
+msgstr "Ravimid jõudsid kalurikülla."
+
+msgid "Take the medicine load"
+msgstr "Võta ravimid peale"
+
+msgid "Judge the water level on the shoal"
+msgstr "Hinda madaliku veetaset"
+
+msgid "Choose the shortcut or the longer way round"
+msgstr "Vali otsetee või pikem ring"
+
+msgid "Deliver the medicine"
+msgstr "Anna ravimid üle"
+
+msgid "To the harbour at night"
+msgstr "Öine käik sadamasse"
+
+msgid "Fisher"
+msgstr "Kalur"
+
+msgid "The fisher's boat drifted loose in the night. Only a loose rope end was left on the shore."
+msgstr "Kaluri paat pääses öösel lahti. Kaldale jäi vaid lahtine köieots."
+
+msgid "The fisher can use the boat again."
+msgstr "Kalur saab oma paati jälle kasutada."
+
+msgid "Examine the rope"
+msgstr "Uuri köit"
+
+msgid "Find the boat in the reeds"
+msgstr "Leia roostikust paat"
+
+msgid "Secure the boat and pull it ashore"
+msgstr "Kinnita paat ja tõmba see kaldale"
+
+msgid "Give the boat back to the fisher"
+msgstr "Anna paat kalurile tagasi"
+
+msgid "Cart wheel in the marsh"
+msgstr "Vankriratas soos"
+
+msgid "Carter"
+msgstr "Voorimees"
+
+msgid "The cart's wheel broke and the heavier load may sink into the mud."
+msgstr "Vankriratas purunes ja raskem osa koormast võib mutta vajuda."
+
+msgid "The cart and the saved goods are on the road again."
+msgstr "Vanker ja päästetud kaup on jälle teel."
+
+msgid "Find the cart"
+msgstr "Leia vanker"
+
+msgid "Save the load or bring a draught animal"
+msgstr "Päästa koorem või too veoloom"
+
+msgid "Repair the wheel"
+msgstr "Paranda ratas"
+
+msgid "Take the cart to firm ground"
+msgstr "Vii vanker kindlale maale"
+
+msgid "One night on the road"
+msgstr "Üks öö teel"
+
+msgid "Merchant"
+msgstr "Kaupmees"
+
+msgid "A merchant asks for an escort. If they notice someone following, they can take a side road."
+msgstr "Kaupmees palub saatjat. Kui keegi neid jälitab, saavad nad kõrvalteele keerata."
+
+msgid "The merchant reached the destination with the remaining goods."
+msgstr "Kaupmees jõudis allesjäänud kaubaga kohale."
+
+msgid "Meet the merchant"
+msgstr "Kohtu kaupmehega"
+
+msgid "Guard the journey"
+msgstr "Valva teekonda"
+
+msgid "Take a side road if there is danger"
+msgstr "Ohu korral keera kõrvalteele"
+
+msgid "Escort the merchant to the destination"
+msgstr "Saada kaupmees sihtkohta"
+
+msgid "My lock, your key"
+msgstr "Minu lukk, sinu võti"
+
+msgid "Smith"
+msgstr "Sepp"
+
+msgid "The apprentice put the bunch of keys in the wrong cart. The waybill shows the goods' marks."
+msgstr "Õpipoiss pani võtmekimbu valesse vankrisse. Saatekirjas on kaupade märgid."
+
+msgid "The smithy can get into its locked stores again."
+msgstr "Sepikojas pääseb jälle lukustatud varude juurde."
+
+msgid "Ask the apprentice"
+msgstr "Küsitle õpipoissi"
+
+msgid "Read the waybill"
+msgstr "Loe saatekirja"
+
+msgid "Find the cart with the right market mark"
+msgstr "Leia õige turumärgiga vanker"
+
+msgid "Return the keys to the smith"
+msgstr "Vii võtmed sepale"
+
+msgid "The dark mill"
+msgstr "Vaikinud veski"
+
+msgid "Mill hand"
+msgstr "Veskitööline"
+
+msgid "After the storm the mill stands still. Before clearing the blockage, people must be led away from the bank."
+msgstr "Tormi järel veski seisab. Enne ummistuse kõrvaldamist tuleb inimesed kaldalt eemale juhatada."
+
+msgid "The mill wheel turns again."
+msgstr "Veskiratas pöörleb jälle."
+
+msgid "Examine the idle mill"
+msgstr "Uuri seisma jäänud veskit"
+
+msgid "Lead people to a safe place"
+msgstr "Juhata inimesed ohutusse kohta"
+
+msgid "Clear the blockage"
+msgstr "Kõrvalda ummistus"
+
+msgid "Check that the mill wheel works"
+msgstr "Kontrolli veskiratta tööd"
+
+msgid "Marsh creature on the wrong path"
+msgstr "Sooeluka pesapaik"
+
+msgid "Road warden"
+msgstr "Teevaht"
+
+msgid "A marsh creature scares people off the path because the path crosses its nesting ground."
+msgstr "Sooelukas peletab teelisi, sest rada läheb läbi tema pesapaiga."
+
+msgid "The villagers have a safe road again."
+msgstr "Külarahvas saab jälle ohutult liikuda."
+
+msgid "Find the tracks"
+msgstr "Leia jäljed"
+
+msgid "Find the nesting site"
+msgstr "Otsi pesapaik üles"
+
+msgid "Scare the creature off or mark a safe detour"
+msgstr "Peleta elukas eemale või tähista ohutu ümbersõit"
+
+msgid "Tell the road warden"
+msgstr "Anna teevahile teada"
+
+msgid "Great eel below the weir"
+msgstr "Suur angerjas paisu all"
+
+msgid "Fisherman"
+msgstr "Kalamees"
+
+msgid "A great eel is holding the fisher's nets fast below the weir."
+msgstr "Suur angerjas hoiab paisu all kalamehe võrke kinni."
+
+msgid "The fisher can use the nets again."
+msgstr "Kalamees saab võrke uuesti kasutada."
+
+msgid "Find the straining net"
+msgstr "Leia pingule tõmbunud võrk"
+
+msgid "Pull the net out"
+msgstr "Tõmba võrk välja"
+
+msgid "Steer the creature into a free side channel or fight on the bank"
+msgstr "Suuna elukas vabasse kõrvalharusse või võitle kaldal"
+
+msgid "Return the net to the fisher"
+msgstr "Anna võrk kalamehele tagasi"
+
+msgid "Wings sound from the dark passage"
+msgstr "Tiivalöögid pimedas käigus"
+
+msgid "Miner"
+msgstr "Kaevur"
+
+msgid "A swarm of bats settled in the mine passage. The passage has a second exit."
+msgstr "Kaevanduskäiku asus nahkhiireparv. Käigul on veel üks väljapääs."
+
+msgid "The passage is usable again and the swarm is out."
+msgstr "Parv pääses välja ja käik on taas kasutatav."
+
+msgid "Examine the passage"
+msgstr "Uuri käiku"
+
+msgid "Find the second opening"
+msgstr "Leia teine ava"
+
+msgid "Lead the swarm out"
+msgstr "Juhata parv välja"
+
+msgid "Signal the miners that it is safe"
+msgstr "Anna kaevuritele märku, et oht on möödas"
+
+msgid "The giant boar's trail"
+msgstr "Hiidkuldi jälil"
+
+msgid "Field keeper"
+msgstr "Põlluvaht"
+
+msgid "A giant boar is trampling the field. Fresh tracks lead to the herd's trail."
+msgstr "Hiidkult tallab põldu. Värsked jäljed viivad karja rajale."
+
+msgid "The giant boar no longer damages the same field."
+msgstr "Hiidkult ei riku enam seda põldu."
+
+msgid "Examine the crop damage"
+msgstr "Vaata üle viljakahjud"
+
+msgid "Track the herd"
+msgstr "Järgne karja jälgedele"
+
+msgid "Steer the herd elsewhere or settle the threat in a fight"
+msgstr "Juhi kari mujale või kõrvalda oht võideldes"
+
+msgid "Tell the field keeper"
+msgstr "Anna põlluvahile teada"
+
+msgid "The hawk took a ring"
+msgstr "Kull viis sõrmuse"
+
+msgid "Ring owner"
+msgstr "Sõrmuse omanik"
+
+msgid "A hawk carried a shiny ring to its nest on a cliff."
+msgstr "Kull viis läikiva sõrmuse kaljul asuvasse pessa."
+
+msgid "The family got the ring back and the bird was not harmed."
+msgstr "Pere sai sõrmuse tagasi ja lind jäi terveks."
+
+msgid "Spot the nest"
+msgstr "Leia pesa"
+
+msgid "Wait until the bird leaves"
+msgstr "Oota, kuni lind lahkub"
+
+msgid "Fetch the ring from the edge of the nest"
+msgstr "Too sõrmus pesa servalt ära"
+
+msgid "Return the ring to its owner"
+msgstr "Anna sõrmus omanikule tagasi"
+
+msgid "The bridge master's lost measurements"
+msgstr "Sillameistri kadunud mõõdud"
+
+msgid "Bridge master"
+msgstr "Sillameister"
+
+msgid "A flood carried off the old bridge, but measuring marks were left on both banks."
+msgstr "Tulvavesi viis vana silla, kuid mõlemale kaldale jäid mõõdumärgid."
+
+msgid "The bridge master has a drawing for the rebuild."
+msgstr "Sillameistril on taastamiseks joonis olemas."
+
+msgid "Find the site of the old bridge"
+msgstr "Leia vana silla asukoht"
+
+msgid "Map the three measuring marks"
+msgstr "Kanna kolm mõõdumärki kaardile"
+
+msgid "Deliver the drawing to the builders"
+msgstr "Vii joonis ehitajatele"
+
+msgid "Boat run aground on a shoal"
+msgstr "Madalikule sõitnud paat"
+
+msgid "Boat crew"
+msgstr "Paadimeeskond"
+
+msgid "The crew or the cargo must be rescued from the boat before the water rises again."
+msgstr "Meeskond või last tuleb paadist päästa enne, kui vesi taas tõuseb."
+
+msgid "The rescued crew members or goods reached the shore."
+msgstr "Päästetud meeskonnaliikmed või kaup jõudsid kaldale."
+
+msgid "Find the shoal"
+msgstr "Leia madalik"
+
+msgid "Judge when the water will return"
+msgstr "Hinda, millal vesi taas tõuseb"
+
+msgid "Rescue the crew, the boat or the cargo"
+msgstr "Päästa meeskond, paat või last"
+
+msgid "Tell the boatman what was saved"
+msgstr "Ütle paadimehele, mida õnnestus päästa"
+
+msgid "The trail marked away in the forest"
+msgstr "Eksitavad rajamärgid"
+
+msgid "Foresters"
+msgstr "Metsavahid"
+
+msgid "The forest waymarks are mixed up. The woodcutters' notches show the old, correct trail."
+msgstr "Metsa rajamärgid on segamini. Puuraidurite sälgud näitavad vana õiget rada."
+
+msgid "The forest road can be found and used again."
+msgstr "Metsatee on jälle leitav ja läbitav."
+
+msgid "Look at the woodcutters' notches"
+msgstr "Vaata puuraidurite sälke"
+
+msgid "Find three marks pointing the wrong way"
+msgstr "Leia kolm vales suunas näitavat märki"
+
+msgid "Fix the marks"
+msgstr "Paranda märgid"
+
+msgid "Check the village road"
+msgstr "Kontrolli külateed"
+
+msgid "The missing healer"
+msgstr "Kadunud ravitseja"
+
+msgid "Healer's apprentice"
+msgstr "Ravitseja õpipoiss"
+
+msgid "The healer is trapped behind a cave-in. There may be an air hole nearby through which water can be passed."
+msgstr "Ravitseja jäi varingu taha. Läheduses võib olla õhuava, mille kaudu saab talle vett anda."
+
+msgid "The healer was rescued from behind the cave-in."
+msgstr "Ravitseja pääses varingu tagant välja."
+
+msgid "Find the cave-in and the air hole"
+msgstr "Leia varing ja õhuava"
+
+msgid "Get water to the healer"
+msgstr "Toimeta ravitsejale vett"
+
+msgid "Clear the passage or call for helpers"
+msgstr "Puhasta käik või kutsu abilisi"
+
+msgid "Take the healer to safety"
+msgstr "Vii ravitseja ohutusse kohta"
+
+msgid "Stones are moving under the bank"
+msgstr "Kivid liiguvad nõlva all"
+
+msgid "Stonecutter"
+msgstr "Kiviraidur"
+
+msgid "A stone troll nests in the old quarry. The stonecutter wants to get back to work."
+msgstr "Vanas karjääris pesitseb kivitroll. Kiviraidur tahaks tööle naasta."
+
+msgid "The stonecutter now has a safe workplace or working hours."
+msgstr "Kiviraidur sai ohutu töökoha või sobivad tööajad."
+
+msgid "Find the troll's nesting place"
+msgstr "Leia trolli pesapaik"
+
+msgid "Talk to the troll"
+msgstr "Räägi trolliga"
+
+msgid "Agree on working hours or find a new quarry"
+msgstr "Lepi kokku tööajad või leia uus karjäär"
+
+msgid "Tell the stonecutter"
+msgstr "Anna kiviraidurile teada"
+
+msgid "The orcs' right of way"
+msgstr "Orkide läbipääsuõigus"
+
+msgid "Orc water carrier"
+msgstr "Orkide veekandja"
+
+msgid "Woodcutters closed an old path the orc village uses to fetch water."
+msgstr "Puuraidurid sulgesid vana raja, mida orkid kasutavad külla vee toomiseks."
+
+msgid "Water carriers can reach the village again."
+msgstr "Veekandjad pääsevad jälle külasse."
+
+msgid "Examine both sides' routes"
+msgstr "Vaata üle mõlema poole teekonnad"
+
+msgid "Offer to reopen the path or a detour"
+msgstr "Paku välja raja taasavamine või kõrvaltee"
+
+msgid "Make an agreement"
+msgstr "Sõlmi kokkulepe"
+
+msgid "Mark the agreed path"
+msgstr "Tähista kokkulepitud rada"
+
+msgid "The goblins want their tools back"
+msgstr "Goblinite kadunud tööriistad"
+
+msgid "Goblin master craftsman"
+msgstr "Goblinite käsitöömeister"
+
+msgid "Two villages argue over who owns the tools. The maker's mark can settle the dispute."
+msgstr "Kaks küla vaidlevad tööriistade omandi üle. Meistrimärk võib vaidluse lahendada."
+
+msgid "The tools went to the right village."
+msgstr "Tööriistad jõudsid õigesse külla."
+
+msgid "Listen to both villages"
+msgstr "Kuula ära mõlema küla elanikud"
+
+msgid "Find the maker's mark"
+msgstr "Leia meistrimärk"
+
+msgid "Find the true owner"
+msgstr "Tee kindlaks õige omanik"
+
+msgid "Return them as the mark decides"
+msgstr "Tagasta tööriistad märgi järgi"
+
+msgid "The only healer for both villages"
+msgstr "Kahe küla peale üks ravitseja"
+
+msgid "Village elder"
+msgstr "Külavanem"
+
+msgid "Two villages call for the healer at the same time. The hero can send an apprentice or supplies to the other village."
+msgstr "Kaks küla kutsuvad ravitsejat korraga. Kangelane saab teise külla saata õpipoisi või varusid."
+
+msgid "The healer and the available supplies have reached those in need."
+msgstr "Ravitseja ja varud jõudsid abivajajateni."
+
+msgid "Hear both villages' calls for help"
+msgstr "Kuula mõlema küla abipalvet"
+
+msgid "Choose the healer's route"
+msgstr "Vali ravitseja teekond"
+
+msgid "Take an apprentice or supplies to the other village"
+msgstr "Vii teise külla õpipoiss või varud"
+
+msgid "Check both outcomes"
+msgstr "Kontrolli mõlema küla olukorda"
+
+msgid "The theatre's lost mask"
+msgstr "Teatri kadunud mask"
+
+msgid "Theatre troupe"
+msgstr "Näitetrupp"
+
+msgid "The storm wrecked the stage and the mask vanished with the boards that were carried off. A new one can be carved in place of the lost mask."
+msgstr "Torm lõhkus lava ja mask kadus koos ärakantud laudadega. Kadunud maski asemele saab nikerdada uue."
+
+msgid "The troupe can perform the play again."
+msgstr "Trupp saab jälle etendust anda."
+
+msgid "Find clues by the stage"
+msgstr "Otsi lava juurest vihjeid"
+
+msgid "Track the old boards or get carving material"
+msgstr "Järgne laudade jälgedele või leia nikerdamiseks puitu"
+
+msgid "Restore the old mask or order a new one"
+msgstr "Taasta vana mask või telli uus"
+
+msgid "Take the mask to the theatre troupe"
+msgstr "Vii mask näitetrupile"
+
+msgid "The real place of an old forest tale"
+msgstr "Metsaloo jälgedes"
+
+msgid "Storyteller"
+msgstr "Jutuvestja"
+
+msgid "Three clues lead to a stone, a brook and a forked oak. The place you find may change the ending of the tale."
+msgstr "Kolm vihjet juhatavad kivi, oja ja kaheharulise tammeni. Leitud paik võib loo lõppu muuta."
+
+msgid "The story circle got a new tale or a new ending to an old one."
+msgstr "Juturing sai uue loo või vana loo uue lõpu."
+
+msgid "Listen to the storyteller's clues"
+msgstr "Kuula jutuvestja vihjeid"
+
+msgid "Find all three landmarks"
+msgstr "Leia kõik kolm maamärki"
+
+msgid "Find out what happened where"
+msgstr "Uuri välja, mis kus juhtus"
+
+msgid "Tell the storyteller what you found"
+msgstr "Räägi jutuvestjale oma leiust"
+
+msgid "Gate mender"
+msgstr "Väravaparandus"
+
+msgid "Gatekeeper"
+msgstr "Väravavaht"
+
+msgid "The gate jammed after the raid. The builder needs a new hinge and a clear work area."
+msgstr "Värav kiilus pärast rüüsteretke kinni. Ehitaja vajab uut hinge ja vaba tööruumi."
+
+msgid "The gate moves again and the town can be defended."
+msgstr "Värav liigub jälle ja linna saab kaitsta."
+
+msgid "Examine the damage to the gate"
+msgstr "Uuri värava kahjustusi"
+
+msgid "Fetch a fitting hinge from the smith"
+msgstr "Too sepalt sobiv hing"
+
+msgid "Keep the work area clear"
+msgstr "Hoia tööala vaba"
+
+msgid "Check the finished gate"
+msgstr "Kontrolli parandatud väravat"
+
+msgid "The wrong chest at the shrine"
+msgstr "Vale kirst pühamus"
+
+msgid "Keeper of the memorial rites"
+msgstr "Mälestustalituse hoidja"
+
+msgid "During the move the keepsakes of two villages were swapped. The owners will recognise theirs from a description."
+msgstr "Kolimisel läksid kahe küla mälestusesemed vahetusse. Omanikud tunnevad omad kirjelduse järgi ära."
+
+msgid "The villages' keepsakes are back in the right chests."
+msgstr "Külade mälestusesemed on tagasi õigetes kirstudes."
+
+msgid "Ask the families for distinguishing marks"
+msgstr "Küsi peredelt eraldusmärke"
+
+msgid "Open both chests"
+msgstr "Ava mõlemad kirstud"
+
+msgid "Identify the right sets"
+msgstr "Tuvasta kummagi küla esemed"
+
+msgid "Return the items to the families"
+msgstr "Anna esemed peredele tagasi"
+
+msgid "The night before the great fair"
+msgstr "Suure laada eelõhtu"
+
+msgid "Fair organiser"
+msgstr "Laada korraldaja"
+
+msgid "The bridge, the goods and the herd all need help at once. The hero chooses what is holding up the fair the most."
+msgstr "Sild, kaup ja kari vajavad korraga abi. Kangelane valib, mis laata kõige rohkem takistab."
+
+msgid "How the fair goes depends on how many obstacles were solved before it starts."
+msgstr "Laada käekäik oleneb sellest, kui palju takistusi enne algust kõrvaldati."
+
+msgid "Weigh up the three obstacles"
+msgstr "Kaalu kolme takistust"
+
+msgid "Solve the main problem"
+msgstr "Lahenda peamine mure"
+
+msgid "Share the remaining work among the residents"
+msgstr "Jaga ülejäänud töö elanike vahel"
+
+msgid "Check that the fair is ready"
+msgstr "Veendu, et laat on valmis"
+
+msgid "Following the first clues."
+msgstr "Kangelane järgneb esimestele vihjetele."
+
+msgid "Examining the place."
+msgstr "Kangelane uurib sündmuspaika."
+
+msgid "Asks for 4 bread for the journey. Without an answer, goes on alone."
+msgstr "Kangelane palub teele kaasa neli leiba. Kui vastust ei tule, jätkab ta üksi."
+
+msgid "Supplies are moving to the scene."
+msgstr "Varud on teel sündmuskohale."
+
+msgid "Returning to the person who asked."
+msgstr "Kangelane naaseb abipaluja juurde."
+
+msgid "Moving to the next place."
+msgstr "Kangelane liigub järgmisse kohta."
+
+msgid "The commission was left unresolved."
+msgstr "Ülesanne jäi lahendamata."
+
+msgid "The task data is missing."
+msgstr "Ülesande andmed puuduvad."
+
+msgid "The ordered catch or item was not found."
+msgstr "Soovitud saaki või eset ei leitud."
+
+msgid "Commission completed."
+msgstr "Ülesanne on täidetud."
+
+msgid "The crayfish lunges from the reeds with its claw."
+msgstr "Vähk ründab sõraga roostikust."
+
+msgid "The crayfish sidesteps on the stones."
+msgstr "Vähk liigub kividel külg ees."
+
+msgid "The crayfish retreats into shallow water."
+msgstr "Vähk taganeb madalasse vette."
+
+msgid "Paid %d gold"
+msgstr "Maksti %d kulda"

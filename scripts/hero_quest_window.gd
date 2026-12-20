@@ -24,10 +24,10 @@ const RED := Color("#e8a395")
 const STATUSES := {
 	"posted": "Waiting for the hero",
 	"track": "Following tracks",
-	"work": "Active",
+	"work": "Working on the commission",
 	"return": "On the way back",
-	"done": "Completed",
-	"failed": "Interrupted",
+	"done": "Commission fulfilled",
+	"failed": "Commission interrupted",
 }
 
 var _items: Array[Dictionary] = []
@@ -60,8 +60,9 @@ func open(quests: Array, city_id: int = -1) -> void:
 	_render()
 	_open = true
 	var bounds := get_parent().get_viewport().get_visible_rect().size
-	var height := 700.0 if _count(false) + _count(true) > 0 else 363.0
-	var target := Vector2i(int(clampf(bounds.x - 26.0, 320.0, 660.0)), int(clampf(bounds.y - 42.0, 340.0, height)))
+	var rows_per_tab := maxi(_count(false), _count(true))
+	var height := 363.0 if rows_per_tab == 0 else 512.0 if rows_per_tab == 1 else 700.0
+	var target := Vector2i(int(clampf(bounds.x - 26.0, 320.0, 660.0)), int(clampf(bounds.y - 72.0, 340.0, height)))
 	popup_centered(target)
 
 func refresh(quests: Array) -> void:
@@ -107,7 +108,7 @@ func _build() -> void:
 	var copy := VBoxContainer.new()
 	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	heading.add_child(copy)
-	var headline := _label(title, 23, GOLD)
+	var headline := _label(title if board_town.is_empty() else board_town, 23, GOLD)
 	headline.add_theme_font_override("font", UI.bold())
 	copy.add_child(headline)
 	copy.add_child(_label(tr("Residents give heroes tasks. Heroes choose which ones to take."), 14, TEXT))
@@ -157,6 +158,7 @@ func _render() -> void:
 	_finished.text = tr("Finished (%d)") % finished_count
 	_active.set_pressed_no_signal(not _show_finished)
 	_finished.set_pressed_no_signal(_show_finished)
+	_counts.visible = board_town.is_empty()
 	_counts.text = board_town if not board_town.is_empty() else tr("Stories of this settlement") if _city_id != -1 else tr("Known stories")
 
 	var shown: Array[Dictionary] = []
@@ -202,7 +204,7 @@ func _build_card(row: Dictionary) -> void:
 	var hero := str(row.get("heroName", "")).strip_edges()
 	if not issuer.is_empty():
 		identity.append(tr("Requested by %s") % tr(issuer))
-	if not town.is_empty():
+	if not town.is_empty() and board_town.is_empty():
 		identity.append(town)
 	if not hero.is_empty():
 		identity.append(tr("Hero %s") % hero)
@@ -219,11 +221,11 @@ func _build_card(row: Dictionary) -> void:
 	var stage := str(row.get("stageText", "")).strip_edges()
 	var outcome := str(row.get("outcome", "")).strip_edges()
 	if not summary.is_empty():
-		info.add_child(_label(summary, 14, TEXT))
+		info.add_child(_label(tr(summary), 14, TEXT))
 	if _is_finished(row) and not outcome.is_empty():
-		info.add_child(_label(outcome, 14, tint))
+		info.add_child(_label(tr(outcome), 14, tint))
 	elif not stage.is_empty() and stage != summary:
-		info.add_child(_label(stage, 14, TEXT))
+		info.add_child(_label(tr(stage), 14, TEXT))
 
 	var goal := maxi(0, int(row.get("count", 0)))
 	if goal > 1:
@@ -239,8 +241,10 @@ func _build_card(row: Dictionary) -> void:
 		bar.add_theme_stylebox_override("fill", _box(GREEN if status == "done" else GOLD, NIGHT, 0, 0, 3))
 		info.add_child(bar)
 	var reward := float(row.get("reward", 0))
-	if reward > 0.0:
-		info.add_child(_label(tr("Reward of %s gold") % String.num(reward, 1), 13, GOLD))
+	if status == "done" and row.has("paid"):
+		info.add_child(_label(tr("Paid %d gold") % int(row.paid), 13, GOLD))
+	elif reward > 0.0 and status != "failed":
+		info.add_child(_label(tr("Reward of %s gold") % String.num(reward, 1).trim_suffix(".0"), 13, GOLD))
 
 	var c := int(row.get("c", -1))
 	var r := int(row.get("r", -1))

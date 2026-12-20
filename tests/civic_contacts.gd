@@ -106,6 +106,14 @@ func reader(stage:Node3D,scene:Node3D)->void:
 	window.open([{"city":city.id,"id":2,"name":"A","status":"posted"},{"city":101,"id":9,"name":"B","status":"posted"}],city.id)
 	check(window._rows.get_child_count()==1 and window._count(false)==1 and window._counts.text==city.name,"Board scoped to town")
 	check(window.title=="Kangelaste ülesandetahvel","Local board labels")
+	for quest:Dictionary in preload("res://scripts/hero_quest_catalog.gd").all():
+		for phrase:String in [quest.name,quest.summary,quest.outcome,quest.issuer]+quest.stages:
+			check(TranslationServer.translate(phrase)!=phrase,"Estonian board text for "+phrase)
+	window.refresh([{"city":city.id,"id":2,"name":"Family heirloom","status":"done","reward":12,"paid":7}])
+	window._finished.pressed.emit()
+	var labels:=window._rows.find_children("*","Label",true,false)
+	check(labels.any(func(l):return l.text=="Maksti 7 kulda"),"Display actual payment for a completed job")
+	check(labels.any(func(l):return l.text=="Täidetud"),"Commission status is independent of the research UI")
 	window._dismiss()
 	window.free()
 
