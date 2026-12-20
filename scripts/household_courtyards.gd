@@ -18,6 +18,9 @@ static func rebase(value:Variant,origin:Vector2,ratio:float,shift:Vector2)->void
 			value.y=p.y
 		else:
 			if value.get("type")=="round" and value.has("r"):value.r*=ratio
+			if value.has("spanPx"):value.spanPx*=ratio
+			if value.has("head"):value.head*=ratio
+			if value.has("sill"):value.sill*=ratio
 			for element in value.values():rebase(element,origin,ratio,shift)
 
 static func renew_shell(plan:Dictionary,id:String,zone:="temperate")->void:
@@ -27,12 +30,17 @@ static func renew_shell(plan:Dictionary,id:String,zone:="temperate")->void:
 	var shift:=Vector2(old_fit.offset[0]-new_fit.offset[0],old_fit.offset[2]-new_fit.offset[2])*Plan.PX_PER_M/float(new_fit.scale[0])
 	rebase(plan,origin,float(old_fit.scale[0])/float(new_fit.scale[0]),shift)
 	plan["lotOrigin" if plan.has("lotOrigin") else "modelOrigin"]=Plan.dict_point(origin)
+	if plan.has("proportionsV1"):
+		plan.modelOrigin=Plan.dict_point(origin)
+		plan.proportionsV1.age=Period.age_of(id)
 	plan.id=id
 	var style:=Period.get_plan(id)
 	var purchased_finish:=str(plan.get("wallStyle",""))
 	for key in ["periodStyle","wallScale","wallStyle","roofMat","roofHeight","periodOrnament"]:
 		if style.has(key):plan[key]=style[key]
 		else:plan.erase(key)
+	if plan.has("proportionsV1"):
+		plan.wallScale=265./(float(new_fit.scale[1])*[.88,1.55,1.75][mini(Period.age_of(id),2)])
 	if plan.has("familyFinish") and purchased_finish in ["stone","clay","plaster","brick","wood","plank","cutstone"]:
 		plan.wallStyle=Period.saved_surface(purchased_finish,int(style.periodStyle))
 		# Generic legacy palettes also supply street paving and ship

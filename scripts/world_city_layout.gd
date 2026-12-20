@@ -34,7 +34,7 @@ static func stamp(buildings: Array, age := 0) -> String:
 		parts.append("%s:%s:%s:%s:%s" % [b.type,b.get("ready",false),roundi(float(b.x)),roundi(float(b.z)),b.get("buildingRotationV228",b.get("wallAngleV175",0))])
 		if age<=1 and not b.get("ready",false):parts.append(str(progress_stage(b,age)))
 		if b.type in FortProfile.TYPES:parts.append(str([b.get("fortificationFinish",0),b.get("woodFortTierV1757",1),hash(b.get("houseDesignV354",{}))]))
-		if age in [1,2]:
+		if age in [1,2] or b.get("houseDesignV354",{}).has("proportionsV1"):
 			if not b.get("houseDesignV354",{}).is_empty():
 				parts.append(str(hash(b.houseDesignV354)))
 			if b.type=="field":parts.append(str([b.get("width",16),b.get("depth",16)]))
@@ -57,6 +57,8 @@ static func layout(buildings: Array, age := 0) -> Dictionary:
 	for b:Dictionary in buildings:
 		if hidden_on_map(b.type,age) or b.get("virtual",false) or float(b.get("hp",0))<=0:continue
 		var radius:=map_size(b.type,age)*.5
+		var plan:Dictionary=b.get("houseDesignV354",{})
+		if plan.has("proportionsV1"):radius=Vector2(plan.extentX,plan.extentZ).length()+.6
 		var reach:=maxf((absf(b.x)+radius)/4.5,(absf(b.z)+radius)/3.9)
 		extent=maxf(extent,reach)
 		if b.type in CORE:core=maxf(core,reach)
@@ -73,8 +75,13 @@ static func has_homes(buildings:Array)->bool:
 
 static func clearances(buildings: Array,origin: Vector2,age:=0,clear_center:=true) -> Array:
 	var result: Array=[];var core_radius:=0.0
-	for item in layout(buildings,age).list:
+	var town:=layout(buildings,age)
+	for item in town.list:
 		var radius:=maxf(2.4,float(item.size)*0.9)
+		var plan:Dictionary=item.building.get("houseDesignV354",{})
+		if plan.has("proportionsV1"):
+			# Include the projected roof corners, at any yaw, in tree clearance.
+			radius=maxf(2.4,(Vector2(plan.extentX,plan.extentZ).length()+.6)*town.scale/3.9)
 		if age in [1,2] and item.building.type=="field":
 			radius*=maxf(float(item.building.get("width",16)),float(item.building.get("depth",16)))/16.0
 		result.append({"x":origin.x+float(item.x),"z":origin.y+float(item.z),"r":radius})
@@ -111,6 +118,17 @@ static func map_rotation(building: Dictionary, age: int, coast_plan: Dictionary,
 		angle += Styles.coast_yaw(plan)
 	return angle
 
+# Convert the two frontage axes to the map's non-square coordinate system
+# after rotation. All plans keep their own origin rather than the AABB centre.
+static func metric_pose(design:Dictionary,point:Vector3,angle:float,ready:bool,town_scale:float)->Transform3D:
+	var fit:Dictionary=preload("res://data/building_fits.json").data.get(design.id,{"scale":[1,1,1],"offset":[0,0,0]})
+	var pivot:=preload("res://scripts/house_plan_collision.gd").origin(design)/preload("res://scripts/house_plan_geometry.gd").PX_PER_M
+	var center:=Vector3(pivot.x-float(fit.offset[0])/float(fit.scale[0]),0.,pivot.y-float(fit.offset[2])/float(fit.scale[2]))
+	var projection:=Vector3(1./4.5,1./4.2,1./3.9)*.04*town_scale
+	var factor:=Vector3(fit.scale[0],float(fit.scale[1])*(1. if ready else .5),fit.scale[2])
+	var basis:=Basis(Vector3.UP,angle).scaled_local(factor).scaled(projection)
+	return Transform3D(basis,point-basis*center)
+
 static func build(buildings: Array,origin: Vector3,height: Callable,tile:=Vector2i.ZERO,age:=0) -> Node3D:
 	var root:=Node3D.new()
 	root.name="TownBuildings"
@@ -125,14 +143,18 @@ static func build(buildings: Array,origin: Vector3,height: Callable,tile:=Vector
 		if FortProfile.uses_model(b):continue
 		var name: String=MODELS.get(b.type,"house") if age==0 else PeriodLod.category(b.type,age)
 		var saved: Dictionary = b.get("houseDesignV354",{})
-		if age in [1,2] and (name.begins_with("bronze_") or name.begins_with("iron_")) and Styles.age_of(str(saved.get("id",""))) == age and str(saved.id).get_slice("@",0)==b.type:
+		if saved.has("proportionsV1"):
+			name="metric:"+str(b.type)+":"+str(hash(saved))
+			plans[name]=saved
+			kinds[name]=b.type
+		elif age in [1,2] and (name.begins_with("bronze_") or name.begins_with("iron_")) and Styles.age_of(str(saved.get("id",""))) == age and str(saved.id).get_slice("@",0)==b.type:
 			# The full key is only built on map refresh. Identical custom layouts
 			# share one batch and are released with the city's map representation.
 			name += ":" + JSON.stringify(saved)
 			plans[name] = saved
 			kinds[name] = str(b.type)
 		if b.get("inlandCoast",false):
-			if age in [1,2]:
+			if age in [1,2] or saved.has("proportionsV1"):
 				var plan:Dictionary=plans.get(name,Styles.get_plan(Styles.designer_id(b.type,age))).duplicate()
 				plan.pier=null
 				name += "_inland"
@@ -189,7 +211,10 @@ static func build(buildings: Array,origin: Vector3,height: Callable,tile:=Vector
 			var point:=Vector3(float(item.x)*0.04,0,float(item.z)*0.04)
 			point.y=float(height.call(origin+point))-float(height.call(origin))
 			anchors.append(point)
-			batch.set_instance_transform(i,Transform3D(basis,point-basis*center))
+			var placement:=Transform3D(basis,point-basis*center)
+			if name.begins_with("metric:"):
+				placement=metric_pose(plans[name],point,angle,ready,town.scale)
+			batch.set_instance_transform(i,placement)
 			if batch.use_colors:
 				batch.set_instance_color(i,Color.WHITE)
 			var variant:=PaintedMaterials.variant_at(tile,Vector2(b.x,b.z),b.type)

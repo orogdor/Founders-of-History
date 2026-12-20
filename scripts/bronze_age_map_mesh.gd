@@ -60,7 +60,10 @@ func ground_color(_plan: Dictionary) -> Color:
 	return SOIL
 
 static func storey_height(plan: Dictionary) -> float:
-	return 1.55 * float(plan.get("wallScale", 100)) / 100.0
+	var base:=1.55
+	if plan.has("proportionsV1"):
+		base=[.88,1.55,1.75][mini(2,preload("res://scripts/house_period_styles.gd").age_of(plan.id))]
+	return base * float(plan.get("wallScale", 100)) / 100.0
 
 func work_bays(plan:Dictionary,outline:PackedVector2Array) -> Array:
 	var bays := []
@@ -92,6 +95,56 @@ func wing_roof(plan:Dictionary,room:Dictionary,outline:PackedVector2Array,lift:f
 	shed_plane(outline,top,tint,Roofs.wing_plane(outline,support,plan,top))
 	return true
 
+# Reuse the fitted planes for the campaign silhouette, but omit joinery,
+# tiles and courses. The world shader already reads atlas height from alpha.
+const SurveyRoof=preload("res://scripts/historical_roof_mesh.gd")
+const COVERS := {
+	"earth":Color("bd9060"),"reed":REED,"thatch":REED,"shingle":Color("87644b"),
+	"roofplank":WOOD,"plank":WOOD,"norseShingle":Color("926d4a"),"romanTile":Color("af5740"),
+	"slate":Color("525e76"),"tile":Color("934a37")
+}
+
+func surveyed_roof(p:Dictionary,room:Dictionary,top:float,wall:Color,lift:float) -> bool:
+	if not SurveyRoof.Schedule.enabled(p):return false
+	if is_zero_approx(lift) and p.get("upper") is Dictionary:
+		for upper in p.upper.get("rooms",[]):
+			if not Geometry2D.intersect_polygons(Plan.room_polygon(room),Plan.room_polygon(upper)).is_empty():return true
+	var f:=SurveyRoof.shape(p,room,Vector2.ZERO,top)
+	if f.eave.size()<3:return false
+	var cover:Color=COVERS[p.roofMat]
+	if f.ring:
+		var centre:=Vector2.ZERO
+		for q in f.eave:centre+=q/f.eave.size()
+		var peak:=v(centre,top+.085+f.pitch*centre.distance_to(f.eave[0]))
+		for i in range(0,f.eave.size(),3):
+			var next:=i+3 if i+3<f.eave.size() else 0
+			face(v(f.eave[i],top),v(f.eave[next],top),peak,Vector3.UP,cover,1)
+		return true
+	if f.planes.is_empty():return false
+	# Clip the actual footprint rather than bridging a re-entrant frontage.
+	var indices:=Geometry2D.triangulate_polygon(f.eave)
+	if indices.size()==0:return false
+	for plane in f.planes:
+		for j in range(0,indices.size(),3):
+			var cell:=PackedVector2Array([f.eave[indices[j]],f.eave[indices[j+1]],f.eave[indices[j+2]]])
+			for other in f.planes:
+				if plane==other:continue
+				cell=Roofs.clip(cell,plane-other)
+				if cell.size()<3:break
+			for i in range(2,cell.size()):
+				face(v(cell[0],Roofs.height(plane,cell[0])),v(cell[i-1],Roofs.height(plane,cell[i-1])),v(cell[i],Roofs.height(plane,cell[i])),Vector3.UP,cover,1)
+	if p.get("build")=="open":return true
+	for side in Plan.edges(f.wall):
+		var path:=Roofs.edges(side.a,side.b,f.planes)
+		var normal:=v(Vector2(side.a).direction_to(side.b).orthogonal(),0.)
+		for i in range(1,path.size()):
+			var a:=path[i-1]
+			var b:=path[i]
+			panel(v(a,top),v(b,top),v(b,Roofs.level(f.planes,b)),v(a,Roofs.level(f.planes,a)),normal,wall,0)
+		if p.roofMat=="earth" and not SurveyRoof.Details.blocked(f,side.a,side.b):
+			rail(side.a,side.b,.17,Roofs.level(f.planes,(side.a+side.b)*.5),.22,wall)
+	return true
+
 func add_storey(plan: Dictionary, lift: float) -> void:
 	var h := storey_height(plan)
 	var stonework := str(plan.get("wallStyle","")) in ["aegeanStone", "cyclopean", "cutstone", "stone"]
@@ -117,6 +170,7 @@ func add_storey(plan: Dictionary, lift: float) -> void:
 				prism(expand(outline,0.035), 0.0, minf(0.40,top), STONE, 2)
 		if form == "none":
 			continue
+		if surveyed_roof(plan,room,top,finish,lift):continue
 		var roof := expand(outline,0.11)
 		var roof_mat := str(plan.get("roofMat", "earth"))
 		var pigment := REED if roof_mat in ["reed", "thatch", "matting"] else CLAY

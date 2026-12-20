@@ -6,6 +6,7 @@ const Styles = preload("res://scripts/house_period_styles.gd")
 const EXTERIOR_SITES := ["field","pasture","dye_garden","orchard","vegetable_garden","flax_farm","bridge","dock","harbor","fisher","palisade","woodgate","gatehouse","watchtower","stonetower","stonewall","reinforced_wall","keep"]
 const WORKS := ["bakery","smith","smelter","pottery_kiln","bronze_foundry","powdermill","steelworks","engineworks","refinery","powerplant","watermill","windmill","coal"]
 const MONUMENTS := ["hall","academy","chapel","monastery","library","school","university","observatory","market","guildhall"]
+const Historical = preload("res://scripts/historical_roof_profiles.gd")
 const Homes = preload("res://scripts/envelope_profiles.gd")
 const GOODS := ["stone","clay","wood","plank"]
 
@@ -43,6 +44,11 @@ static func affordable(cost:Dictionary,stock:Dictionary,max_fee:float,unit_price
 # Change the material for a limited part of the shell. Preserve the rest
 # of the bill, including doors, tools, stairways and special facilities.
 static func quote(kind:String,age:int,plan:Dictionary,base:Dictionary,stock:Dictionary,zone:String,max_fee:=INF,unit_prices:Dictionary={})->Dictionary:
+	# Wind and rainfall also affect open sheds, public halls and slips
+	# whose walls and prices are intentionally exempt from substitution.
+	if age in [1,2,3] and Historical.surveyed(plan) and Historical.zone_of(plan)!=zone:
+		plan=plan.duplicate(true)
+		Historical.choose(plan,zone)
 	if not applies(kind,age,plan):return {"design":plan,"cost":base}
 	var source:=""
 	var amount:=0.
@@ -106,6 +112,7 @@ static func adapt(kind:String,age:int,plan:Dictionary,zone:String,good:String)->
 	if kind=="warehouse" and age==1 and zone=="dry" and good=="clay":
 		for fitting:Dictionary in result.get("items",[]):
 			if fitting.type=="storagePithos":fitting.type="egyptianGrainBin"
+	if Historical.choose(result,zone):return result
 	if uses_local_cover(kind,result,age,zone):
 		Homes.fit_cover(result,age,zone)
 		return result

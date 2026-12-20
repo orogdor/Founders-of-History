@@ -43,6 +43,7 @@ func add_storey(plan: Dictionary, lift: float) -> void:
 					overlapped=true
 					break
 		if cover=="none" or overlapped:continue
+		if surveyed_roof(plan,room,top,color,lift):continue
 		if wing_roof(plan,room,outline,lift,top,height,roof_tint):continue
 		var roof := expand(outline,.12)
 		if cover=="battlement":

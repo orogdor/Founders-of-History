@@ -658,6 +658,8 @@ func sync_roof_cards() -> void:
 func save_current_design() -> void:
  if str(canvas.design.get("id",""))!=embedded_id:
   status.text="To save, choose “%s” again." % embedded_name;status.visible=true;return
+ if canvas.design.has("proportionsV1"):
+  preload("res://scripts/building_proportions.gd").remeasure(canvas.design)
  if installation_check.is_valid():
   var error:String=installation_check.call(canvas.design)
   if not error.is_empty():status.text=error;status.visible=true;return
@@ -827,6 +829,7 @@ func open_design(id: String,name: String,current: Dictionary={},from_catalogue:=
  for entry in [["barley","Barley",0],["wheat","Wheat",0],["fallow","Fallow",0],["beans","Field allowed",1],["rye","Rye",2]]:
   if int(entry[2])>era:continue
   field_crop_choices.add_item(entry[1]);field_crop_choices.set_item_metadata(field_crop_choices.item_count-1,entry[0])
+ wall_height_choices.max_value=maxf(160.,ceilf(float(saved.get("wallScale",100))*1.2))
  height_choices.set_value_no_signal(float(saved.get("roofHeight",75)));wall_height_choices.set_value_no_signal(float(saved.get("wallScale",100)))
  sync_options_from_plan();update_option_visibility()
  refresh_furnishings(saved)
@@ -861,7 +864,8 @@ func update_measurements(design: Dictionary) -> void:
    low.x=minf(low.x,p.x);low.y=minf(low.y,p.y);high.x=maxf(high.x,p.x);high.y=maxf(high.y,p.y)
    signed_area+=p.x*q.y-q.x*p.y
   area+=absf(signed_area)/2.0
- var scale: float=Geometry.PX_PER_M
+ if design.has("proportionsV1"):area=Geometry.covered_area(polygons)
+ var scale: float=Geometry.units_per_m(design)
  measurements.text="Dimensions: —" if polygons.is_empty() else "%.1f × %.1f m · rooms total %.1f m²" % [(high.x-low.x)/scale,(high.y-low.y)/scale,area/(scale*scale)]
  var doors:=0;var windows:=0
  for opening in design.get("openings",[]):
@@ -933,7 +937,11 @@ func design_checklist(design: Dictionary) -> Array:
    if Geometry.shelter_shape(run):structure=true;break
   rows.append(["Outer walls closed",structure]);rows.append(["Door in an outer wall",openings.any(func(o):return o.get("type","")=="door" and o.get("group","")=="outer")]);rows.append(["Roof in place",structure])
   var definition:Dictionary=Catalog.data.catalog.get(str(design.get("id","")),{})
-  if definition.get("kind","")=="Homes":
+  # The catalogue tab also includes churches and dairies. Use the actual
+  # planned purpose for the sleeping and heating requirements.
+  var dwelling:bool=definition.get("kind","")=="Homes"
+  if design.has("proportionsV1"):dwelling=design.proportionsV1.kind in preload("res://scripts/building_proportions.gd").DWELLINGS
+  if dwelling:
    var house_age:=Period.age_of(str(design.get("id","")))
    if house_age<=3:
     rows.append(["Hearth",has.call("fire") or has.call("norseHearth")])
@@ -947,8 +955,9 @@ func design_checklist(design: Dictionary) -> Array:
   for room in rooms:
    var polygon:PackedVector2Array=Geometry.room_polygon(room);var low:=Vector2(INF,INF);var high:=Vector2(-INF,-INF)
    for point in polygon:low=low.min(point);high=high.max(point)
-   if minf(high.x-low.x,high.y-low.y)<=5*Geometry.PX_PER_M:continue
-   wide_count+=1;var found:=false
+   if minf(high.x-low.x,high.y-low.y)<=5*Geometry.units_per_m(design):continue
+   wide_count+=1
+   var found:=preload("res://scripts/structural_bays.gd").beam_count(design,room)>0
    for item in items:
     if item.get("type","") in ["post","column","pillar"] and Geometry.inside(Geometry.point(item.point),polygon):found=true;break
    if not found:supported=false
@@ -1126,6 +1135,9 @@ func sync_options_from_plan() -> void:
   for i in control.item_count:
    if control.get_item_metadata(i)==value:control.select(i);break
  height_choices.set_value_no_signal(float(plan.get("roofHeight",75)))
+ var upper_limit:=maxf(160.,ceilf(float(plan.get("wallScale",100))*1.2))
+ wall_height_choices.max_value=maxf(wall_height_choices.max_value,upper_limit)
+ preview_wall_height.max_value=maxf(preview_wall_height.max_value,upper_limit)
  wall_height_choices.set_value_no_signal(float(plan.get("wallScale",100)))
  preview_roof_height.set_value_no_signal(float(plan.get("roofHeight",75)));preview_wall_height.set_value_no_signal(float(plan.get("wallScale",100)))
  preview_roof_label.text="Roof height   %d%%" % int(plan.get("roofHeight",75));preview_wall_label.text="Wall height   %d%%" % int(plan.get("wallScale",100))

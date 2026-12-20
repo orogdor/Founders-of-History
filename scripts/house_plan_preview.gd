@@ -89,6 +89,8 @@ func show_design(design: Dictionary) -> void:
  var definition:Dictionary=Catalog.data.catalog.get(str(design.get("id","")),{})
  coast_active=str(design.get("id",""))=="fisher" or definition.get("base","")=="fisher" or definition.get("coast",false)
  shore_depth=(548.0-PlanCollision.origin(design).y)/Plan.PX_PER_M
+ if design.has("proportionsV1") and design.get("pier") is Dictionary:
+  shore_depth=(Plan.point(design.pier.a).y-PlanCollision.origin(design).y)/Plan.PX_PER_M
  shore_sand.visible=coast_active;shore_water.visible=coast_active
  shore_sand.position=Vector3(0,-0.038,shore_depth-0.2945);shore_water.position=Vector3(0,-0.014,shore_depth+25.0)
  var bounds:=Vector2.ZERO
@@ -110,7 +112,7 @@ func show_design(design: Dictionary) -> void:
   fits=maxf(fits,Vector2(fits,top*1.1).length())
  initial_distance=fits*1.44+1.85
  if not framed:distance=initial_distance;framed=true
- elif previous_distance>0:distance=clampf(distance*initial_distance/previous_distance,4,50)
+ elif previous_distance>0:distance=clampf(distance*initial_distance/previous_distance,4,maxf(50.,initial_distance*1.35))
  update_camera()
  if walking:walk_walls=PlanCollision.walls(walk_design)
 
@@ -135,7 +137,7 @@ func update_camera() -> void:
 func _gui_input(event: InputEvent) -> void:
  if event is InputEventMouseButton:
   if event.button_index==MOUSE_BUTTON_LEFT:rotating=event.pressed;accept_event()
-  elif event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:distance=clampf(distance*(0.88 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1.13),4,50);update_camera();accept_event()
+  elif event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:distance=clampf(distance*(0.88 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1.13),4,maxf(50.,initial_distance*1.35));update_camera();accept_event()
  elif event is InputEventMouseMotion and rotating:
   if walking:walk_yaw-=event.relative.x*0.004;walk_pitch=clampf(walk_pitch-event.relative.y*0.004,-1.3,1.3)
   else:yaw-=event.relative.x*0.009;pitch=clampf(pitch+event.relative.y*0.006,0.08,1.45)

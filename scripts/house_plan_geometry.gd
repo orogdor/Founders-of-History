@@ -4,6 +4,13 @@ extends RefCounted
 const StoneEntry=preload("res://scripts/stone_house_entry.gd")
 const PX_PER_M:=73.0
 
+# The original editor uses plan pixels. New briefs are dimensioned in
+# fitted world metres, including when a period kit has a non-unit scale.
+static func units_per_m(design: Dictionary) -> float:
+ if not design.has("proportionsV1"):return PX_PER_M
+ var fit:Dictionary=preload("res://data/building_fits.json").data.get(design.get("id",""),{})
+ return PX_PER_M/float(fit.get("scale",[1.])[0])
+
 static func point(p: Dictionary) -> Vector2:
  return Vector2(float(p.get("x",0)),float(p.get("y",0)))
 
@@ -105,6 +112,22 @@ static func perimeter(polygons: Array) -> Array:
      fill_left=fill_left or inside(left,other);fill_right=fill_right or inside(right,other)
     if fill_left!=fill_right:result.append({"a":a.lerp(b,stops[i-1]),"b":a.lerp(b,stops[i])})
  return result
+
+# Green's theorem on the exterior edges. The existing perimeter solver
+# removes shared and buried runs and keeps the boundary of courtyard holes.
+static func covered_area(floors:Array)->float:
+ var twice:=0.
+ for edge:Dictionary in perimeter(floors):
+  var a:Vector2=edge.a
+  var b:Vector2=edge.b
+  var probe:Vector2=(a+b)*.5+a.direction_to(b).orthogonal()*.25
+  var right:=false
+  for polygon:PackedVector2Array in floors:
+   if Geometry2D.is_point_in_polygon(probe,polygon):
+    right=true
+    break
+  twice+=a.cross(b)*(-1. if right else 1.)
+ return absf(twice)*.5
 
 static func plan_geometry(design: Dictionary) -> Dictionary:
  var floors:=[]
@@ -289,6 +312,7 @@ static func shelter_shape(run: Array) -> bool:
  return minf(left,minf(back,right))>=35 and minf(left,right)/maxf(left,right)>0.68 and absf(x.dot(y)/(left*back))<0.20 and absf(z.dot(y)/(right*back))<0.20 and x.dot(z)/(left*right)<-0.92
 
 static func opening_width(opening: Dictionary,edge: Dictionary) -> float:
+ if opening.has("spanPx"):return clampf(float(opening.spanPx),0.,maxf(0.,edge.a.distance_to(edge.b)-.32*PX_PER_M))
  if opening.get("style")=="openWorkshop":
   return clampf(edge.a.distance_to(edge.b)-.42*PX_PER_M,0.,6.*PX_PER_M)
  if opening.get("style","")=="workBay":
@@ -297,6 +321,10 @@ static func opening_width(opening: Dictionary,edge: Dictionary) -> float:
  var widths:Dictionary={"tabernaFront":128.0,"timberLintel":76.0,"hide":40.0,"wattle":40.0,"plank":42.0,"double":64.0,"arched":46.0,"mycenaean":44.0,"greek":42.0,"hole":24.0,"shutter":30.0,"slit":12.0,"lattice":34.0,"tallLattice":44.0,"shopHatch":84.0,"archwin":34.0,"factoryWindow":72.0,"glazed":78.0,"sash":46.0,"loadingDoor":102.0,"pictureWindow":146.0}
  var fallback:=42.0 if opening.get("type","")=="door" else 30.0
  return minf(float(widths.get(opening.get("style",""),fallback)),edge.a.distance_to(edge.b)*0.72)
+
+static func fitted_window(opening:Dictionary,wall_height:float)->Vector2:
+ var head:=minf(float(opening.head),wall_height-.12)
+ return Vector2(minf(head-.2,float(opening.sill)),head)
 
 static func window_span(era: int,style: String) -> Vector2:
  var span: Vector2=[Vector2(0.73,1.33),Vector2(0.86,1.30),Vector2(0.96,1.45)][clampi(era,0,2)]

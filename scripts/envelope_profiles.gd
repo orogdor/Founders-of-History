@@ -135,6 +135,7 @@ static func low_form(plan:Dictionary,age:int,zone:String) -> String:
 	return ""
 
 static func fit_cover(plan:Dictionary,age:int,zone:String) -> void:
+	if age in [1,2,3] and preload("res://scripts/historical_roof_profiles.gd").choose(plan,zone):return
 	if age<=0 or not ordinary_roof(plan):return
 	var form:=low_form(plan,age,zone)
 	var cover:String

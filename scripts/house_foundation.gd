@@ -200,6 +200,40 @@ static func yard_entries(design:Dictionary,locate:Callable,edges:Array)->PackedV
 			if path.reaches_edge:entries.append(locate.call(path.end))
 	return entries
 
+# Test a steep site before committing resources. Use the same terrace edge
+# and side-flight calculation that builds the visible steps and walk mesh.
+static func reachable_terrace(building:Dictionary,sample:Callable,dry:Callable,nearby:Dictionary={})->bool:
+	var design:Dictionary=building.houseDesignV354
+	if not design.get("yard") is Array or design.get("rooms",[]).is_empty():return false
+	if building.type in ["fisher","harbor","watermill","dock"]:return false
+	var center:=Vector2(building.x,building.z)
+	var angle:=-float(building.get("buildingRotationV228",0.))
+	var locate:=func(vertex:Vector2)->Vector2:
+		return center+preload("res://scripts/building_proportions.gd").local_point(design,vertex).rotated(angle)
+	var polygon:=PackedVector2Array()
+	for p in design.yard:
+		var at:Vector2=locate.call(Plan.point(p))
+		if not dry.call(at.x,at.y):return false
+		polygon.append(at)
+	if polygon.size()<3:return false
+	var walls:=Plan.edges(polygon)
+	var limits:=survey(walls,[polygon],sample)
+	if limits.y-limits.x>5.:return false
+	var entries:=yard_entries(design,locate,walls)
+	if entries.is_empty():return false
+	var site:={"areas":[polygon],"entries":entries,"level":limits.y+.035,"sample":sample,
+		"sites":nearby,"center":center,"street":design.get("streetLineV1",false)}
+	for door in entries:
+		if not dry.call(door.x,door.y):return false
+		if site.level-float(sample.call(door.x,door.y))<.12:continue
+		var hit:=Plan.nearest_wall(door,walls,.45)
+		if hit.is_empty():return false
+		var flight:=plan_stairs(hit,surface_at([polygon],hit.edge),site)
+		if flight.is_empty() or flight.run<.18:return false
+		var foot:Vector2=flight.start+flight.out*(flight.run*flight.count)
+		if not dry.call(foot.x,foot.y):return false
+	return true
+
 static func fit(model:Node3D,design:Dictionary,sample:Callable,sites:Dictionary={})->void:
 	# The build preview moves the same instance between flat and sloping sites.
 	var old:=model.get_node_or_null("HouseFoundation")
@@ -221,6 +255,11 @@ static func fit(model:Node3D,design:Dictionary,sample:Callable,sites:Dictionary=
 		for p:Dictionary in design.yard:yard.append(locate.call(Plan.point(p)))
 	var triangles:=Geometry2D.triangulate_polygon(yard) if yard.size()>=3 else PackedInt32Array()
 	var terraced:=not triangles.is_empty() and yard_needs_terrace(yard,sample)
+	# A shallow grade across a long range can expose more than a half
+	# metre of the foundations even below the usual 10-degree threshold.
+	if not terraced and not triangles.is_empty() and design.has("proportionsV1"):
+		var limits:=survey(Plan.edges(yard),[yard],sample)
+		terraced=limits.y-limits.x>=.55
 	var areas:Array[PackedVector2Array]=[]
 	var walls:Array=[]
 	if terraced:

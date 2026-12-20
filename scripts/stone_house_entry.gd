@@ -8,7 +8,8 @@ const MIN_HEAD:=1.64
 const ROOF_MARGIN:=.13
 
 static func exterior(design:Dictionary,opening:Dictionary)->bool:
- return str(design.get("id",""))=="house" and opening.get("group","")=="outer" and opening.get("type","")=="door" and not design.get("upperLevel",false)
+ var early:bool=design.has("historicalPlanV1") and design.proportionsV1.age==0 and design.get("build","wall")=="wall"
+ return (early or str(design.get("id",""))=="house") and opening.get("group","")=="outer" and opening.get("type","")=="door" and not design.get("upperLevel",false)
 
 static func head(style:String,wall_height:float)->float:
  match style:

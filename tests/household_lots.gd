@@ -77,11 +77,13 @@ func run()->void:
 	var cash:Dictionary=hub.familyAccounts["4"]
 	check(Budget.shapes(2,{"gold":0.},stock)==[0] and Budget.shapes(2,cash,stock)[0]==1,"Both the purse and the stock set the tier")
 	check(Budget.shapes(2,{"gold":300.},stock,true)==[2,1,0] and Budget.shapes(2,{"gold":7.},stock,true)==[0],"Prosperous AI infill can commission the third preset")
+	# Family quotes use half-units since the housing rebalance. Test a
+	# street lot with exactly enough stock to pay for the smaller shell.
 	var poor:=Budget.quote(2,0,{"plank":40},{"gold":2})
-	check(poor.wall=="plank" and poor.cost=={"plank":12},"Available boards select real timber siding and real cost")
-	var board_stock:={"plank":5}
+	check(poor.wall=="plank" and poor.cost=={"plank":6.} and is_equal_approx(poor.fee,Budget.price(poor.cost)),"Available boards select real timber siding and real cost")
+	var board_stock:={"plank":2.5}
 	var small:=Budget.quote(1,0,board_stock,{}, {},true)
-	check(small.cost=={"plank":5} and is_equal_approx(small.fee,Budget.price(small.cost)),"A family can buy the actual five planks for a street house when a full-sized shell is unaffordable")
+	check(small.wall=="plank" and small.cost=={"plank":2.5} and is_equal_approx(small.fee,Budget.price(small.cost)),"A family can buy the boards for a street house when a full-sized shell is unaffordable")
 	var rich:=Budget.quote(2,1,stock,cash)
 	check(rich.cost.has("cutstone") and rich.finish!="","Local fine masonry itemized")
 	var estate:Dictionary={"gold":2.};hub.familyAccounts["5"]=estate

@@ -444,7 +444,7 @@ static func designer_id(type: String,age: int) -> String:
 # Older saves can contain a custom plan from an earlier age.
 static func saved_design_id(type: String, design: Dictionary) -> String:
 	var id := str(design.get("id",""))
-	var shells:Array={"trading_post":["trading_post","market"],"taberna":["taberna","merchant_house","inn"],"tannery":["tannery","tailor"],"dye_garden":["dye_garden","field"]}.get(type,[type])
+	var shells:Array={"civic_watch_house":["barracks"],"trading_post":["trading_post","market"],"taberna":["taberna","merchant_house","inn"],"tannery":["tannery","tailor"],"dye_garden":["dye_garden","field"]}.get(type,[type])
 	return id if id.get_slice("@",0) in shells and HOUSE_DESIGNS.data.has(id) else ""
 
 static func building_design_id(type: String,age: int,design: Dictionary,tier:=1) -> String:
@@ -455,7 +455,7 @@ static func building_design_id(type: String,age: int,design: Dictionary,tier:=1)
 	return "palisade-tier2" if id=="palisade" and tier==2 else id
 
 func create_designed_building(type: String,age: int,design: Dictionary={},tier:=1,variation:=0,inland_coast:=false,for_footprint:=false) -> Node3D:
-	if type=="civic_watch_house":
+	if type=="civic_watch_house" and not design.has("proportionsV1"):
 		var post:=create_designed_building("barracks",age,{},1,variation,inland_coast,for_footprint)
 		post.scale=Vector3(0.78,0.86,0.78)
 		return post
@@ -1246,6 +1246,9 @@ func add_bridge_fittings(crossing:Node3D,plan:Dictionary,age:int,index:int)->voi
 		model.set_meta("building_index",index)
 
 func mesh_hit_distance(node: Node,origin: Vector3,direction: Vector3) -> float:
+	# A storey-wide facing spans the courtyard. Keep using the pierced
+	# wall cores and their per-piece pick bounds under the facing.
+	if node.has_meta("wall_sculpt"):return INF
 	var nearest:=INF
 	if node is MeshInstance3D and node.is_visible_in_tree() and node.mesh!=null and absf(node.global_transform.basis.determinant())>0.00000001:
 		var inverse: Transform3D=node.global_transform.affine_inverse()

@@ -69,6 +69,38 @@ static func footprint(building: Dictionary, age: int) -> PackedVector2Array:
 	if boundary.size() >= 3:return boundary
 	return Parcels.outline(building, age)
 
+# A business lot is centred on the advertised parcel, not necessarily
+# on the building. For every yard vertex v the possible anchor points
+# lie in (title - v). Intersect these regions and use the smallest move.
+# The normal survey still checks the whole polygon, terrain and access.
+static func workyard_origin(lot:Dictionary,design:Dictionary,at:Vector2)->Vector2:
+	if not design.has("historicalPlanV1") or lot.has("outline") or lot.has("streetAddress"):return at
+	var yard:=Sites.saved_parcel({"x":0.,"z":0.,"buildingRotationV228":lot.angle,"houseDesignV354":design})
+	if yard.size()<3:return at
+	var title:=polygon(lot)
+	var centered:=true
+	for v in yard:
+		if not Geometry2D.is_point_in_polygon(at+v,title):
+			centered=false
+			break
+	if centered:return at
+	# Rectangles and the corner-cut offers are convex. Hand-drawn and
+	# street-aligned titles have their own frontage and fitting rules.
+	var anchors:=title
+	for v in yard:
+		var shifted:=PackedVector2Array()
+		for q in title:shifted.append(q-v)
+		var overlap:=Geometry2D.intersect_polygons(anchors,shifted)
+		if overlap.size()!=1 or overlap[0].size()<3:return at
+		anchors=overlap[0]
+	var closest:=anchors[0]
+	var center:=Vector2.ZERO
+	for i in anchors.size():
+		var q:=Geometry2D.get_closest_point_to_segment(at,anchors[i],anchors[(i+1)%anchors.size()])
+		if q.distance_squared_to(at)<closest.distance_squared_to(at):closest=q
+		center+=anchors[i]
+	return closest.move_toward(center/float(anchors.size()),.04)
+
 # Clip the movable title before advertising it. A hand-drawn title is
 # already a deliberate boundary and must never be silently changed.
 static func fit_home_offer(lot:Dictionary,neighbors:Array,offers:Array,age:int,nav:LocalNavigation,ground:Callable)->Dictionary:
@@ -353,7 +385,7 @@ static func business_plan(base: Dictionary, stock: Dictionary, wallet: Dictionar
 # work areas. The same candidate is used for both surveying and construction.
 static func historical_business(plan:Dictionary,kind:String,age:int,base:Dictionary,stock:Dictionary,wallet:Dictionary,lot:Dictionary)->Dictionary:
 	# Keep work clearances and the equipment scale from the period plans.
-	var fixed_size:=age in [1,2] and kind in ["bakery","pottery_kiln","tannery","taberna"]
+	var fixed_size:=plan.has("proportionsV1") or (age in [1,2] and kind in ["bakery","pottery_kiln","tannery","taberna"])
 	var options:=business_plan(base,stock,wallet,lot,fixed_size)
 	if age not in [1,2]:return options
 	var source:Dictionary=plan

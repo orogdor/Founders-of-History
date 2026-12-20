@@ -22,6 +22,7 @@ var drag_start:=Vector2.ZERO
 var drag_end:=Vector2.ZERO
 var history:Array=[]
 var future:Array=[]
+var sheet:=Rect2(0,0,960,625)
 var view_scale:=1.0
 var view_offset:=Vector2.ZERO
 var panning:=false
@@ -32,6 +33,16 @@ func _ready() -> void:
  mouse_filter=Control.MOUSE_FILTER_STOP;clip_contents=true;queue_redraw()
 
 func load_design(data: Dictionary,design_era: int) -> void:
+ sheet=Rect2(0,0,960,625)
+ if data.has("proportionsV1"):
+  var extents:=sheet
+  for shape in Plan.plan_geometry(data).floors:
+   for pt in shape:extents=extents.expand(pt)
+  for key in ["yard","plot"]:
+   if data.get(key) is Array:
+    for pt in data[key]:extents=extents.expand(Plan.point(pt))
+  for pt in Plan.pier_outline(data.get("pier")):extents=extents.expand(pt)
+  if extents!=sheet:sheet=extents.grow(42.)
  design=data.duplicate(true);era=design_era;active_floor=0;view_scale=1.0;view_offset=Vector2.ZERO;panning=false;history.clear();future.clear();queue_redraw()
 
 func apply_design(next: Dictionary,previous_floor: int=-1) -> void:
@@ -52,21 +63,21 @@ func redo() -> void:
  queue_redraw();changed.emit(design)
 
 func base_scale() -> float:
- return maxf(0.001,minf(maxf(1,size.x-20)/960.0,maxf(1,size.y-30)/625.0))
+ return maxf(0.001,minf(maxf(1,size.x-20)/sheet.size.x,maxf(1,size.y-30)/sheet.size.y))
 
 func plan_transform() -> Transform2D:
- var scale_factor:=base_scale();var offset:=(size-Vector2(960,625)*scale_factor)/2
- return Transform2D(0,Vector2(scale_factor*view_scale,scale_factor*view_scale),0,offset+view_offset*scale_factor)
+ var scale_factor:=base_scale();var offset:=(size-sheet.size*scale_factor)/2
+ return Transform2D(0,Vector2(scale_factor*view_scale,scale_factor*view_scale),0,offset+(view_offset-sheet.position*view_scale)*scale_factor)
 
 func clamp_view() -> void:
  view_scale=clampf(view_scale,1.0,4.0)
- view_offset.x=clampf(view_offset.x,960.0-960.0*view_scale,0.0)
- view_offset.y=clampf(view_offset.y,625.0-625.0*view_scale,0.0)
+ view_offset.x=clampf(view_offset.x,sheet.size.x*(1.-view_scale),0.0)
+ view_offset.y=clampf(view_offset.y,sheet.size.y*(1.-view_scale),0.0)
 
 func zoom_at(screen:Vector2,factor:float) -> void:
  var base:=base_scale()
  if base<=0:return
- var inset:Vector2=(size-Vector2(960,625)*base)/2
+ var inset:Vector2=(size-sheet.size*base)/2
  var cursor:Vector2=(screen-inset)/base
  var world:Vector2=(cursor-view_offset)/view_scale
  view_scale=clampf(view_scale*factor,1.0,4.0);view_offset=cursor-world*view_scale;clamp_view();queue_redraw()
@@ -82,17 +93,18 @@ func _draw() -> void:
  if design.is_empty():return
  var plan:=current_plan()
  draw_set_transform_matrix(plan_transform())
- draw_texture_rect(Paper,Rect2(Vector2.ZERO,Vector2(960,625)),false)
+ draw_texture_rect(Paper,sheet,false)
+ var start:=Vector2i((sheet.position/20.).ceil())*20
  var definition:Dictionary=Catalog.data.catalog.get(str(design.get("id","")),{})
  if view_scale>=1.8:
-  for x in range(10,960,20):draw_line(Vector2(x,0),Vector2(x,625),Color("65492712"),1)
-  for y in range(10,625,20):draw_line(Vector2(0,y),Vector2(960,y),Color("65492712"),1)
- for x in range(0,961,20):draw_line(Vector2(x,0),Vector2(x,625),Color("65492738" if x%100==0 else "6549271a"),1)
- for y in range(0,626,20):draw_line(Vector2(0,y),Vector2(960,y),Color("65492738" if y%100==0 else "6549271a"),1)
+  for x in range(start.x+10,ceili(sheet.end.x),20):draw_line(Vector2(x,sheet.position.y),Vector2(x,sheet.end.y),Color("65492712"),1)
+  for y in range(start.y+10,ceili(sheet.end.y),20):draw_line(Vector2(sheet.position.x,y),Vector2(sheet.end.x,y),Color("65492712"),1)
+ for x in range(start.x,ceili(sheet.end.x)+1,20):draw_line(Vector2(x,sheet.position.y),Vector2(x,sheet.end.y),Color("65492738" if x%100==0 else "6549271a"),1)
+ for y in range(start.y,ceili(sheet.end.y)+1,20):draw_line(Vector2(sheet.position.x,y),Vector2(sheet.end.x,y),Color("65492738" if y%100==0 else "6549271a"),1)
  if str(design.get("id",""))=="fisher" or definition.get("base","")=="fisher" or definition.get("coast",false):
   draw_rect(Rect2(0,524,960,25),Color("d8c499"))
   draw_polygon(PackedVector2Array([Vector2(0,548),Vector2(960,548),Vector2(960,625),Vector2(0,625)]),PackedColorArray([Color("5d8a84"),Color("5d8a84"),Color("3f6a68"),Color("3f6a68")]))
-  for y in range(558,625,14):draw_line(Vector2(0,y),Vector2(960,y),Color("96b5a1"),1)
+  for y in range(558,625,14):draw_line(Vector2(sheet.position.x,y),Vector2(sheet.end.x,y),Color("96b5a1"),1)
  for key in ["plot","yard"]:
   if plan.get(key)!=null and plan[key] is Array:
    var p:=PackedVector2Array()
@@ -124,7 +136,7 @@ func _draw() -> void:
   elif shape.get("type","")=="round":
    var radius:float=float(shape.r)/Plan.PX_PER_M;draw_plan_tag("Ø %.1f m · %.1f m²" % [radius*2,PI*radius*radius],Plan.point(shape.a))
   else:draw_plan_tag("%.1f m" % (drag_start.distance_to(drag_end)/Plan.PX_PER_M),(drag_start+drag_end)/2)
- draw_rect(Rect2(Vector2.ZERO,Vector2(960,625)),Color("8a6a38"),false,4)
+ draw_rect(sheet,Color("8a6a38"),false,4)
  draw_set_transform_matrix(Transform2D.IDENTITY)
 
 func draw_plan_tag(text: String,point: Vector2,angle:=0.0) -> void:
@@ -145,7 +157,7 @@ func draw_plan_dimensions(plan: Dictionary,geometry: Dictionary) -> void:
   var angle:=atan2(b.y-a.y,b.x-a.x)
   if angle>PI/2:angle-=PI
   if angle< -PI/2:angle+=PI
-  draw_plan_tag("%.1f m" % (length/Plan.PX_PER_M),position,angle)
+  draw_plan_tag("%.1f m" % (length/Plan.units_per_m(design)),position,angle)
  for fence in Fence.layout(plan):
   if fence.get("kind","")=="gateLine":continue
   var a:=Plan.point(fence.a);var b:=Plan.point(fence.b);var length:=a.distance_to(b)
@@ -153,11 +165,11 @@ func draw_plan_dimensions(plan: Dictionary,geometry: Dictionary) -> void:
   var normal:=Vector2(a.y-b.y,b.x-a.x)/length;var angle:=atan2(b.y-a.y,b.x-a.x)
   if angle>PI/2:angle-=PI
   if angle< -PI/2:angle+=PI
-  draw_plan_tag("%.1f m" % (length/Plan.PX_PER_M),(a+b)/2+normal*15/scale,angle)
+  draw_plan_tag("%.1f m" % (length/Plan.units_per_m(design)),(a+b)/2+normal*15/scale,angle)
  for room in plan.get("rooms",[]):
   if room.get("type","")=="round":
    var center:=Plan.point(room.a);var radius:=float(room.r)
-   draw_plan_tag("Ø %.1f m" % (radius*2/Plan.PX_PER_M),center-Vector2(0,radius+20/scale))
+   draw_plan_tag("Ø %.1f m" % (radius*2/Plan.units_per_m(design)),center-Vector2(0,radius+20/scale))
 
 func draw_plan_fence(fence: Dictionary) -> void:
  var a:=Plan.point(fence.a);var b:=Plan.point(fence.b);var kind:=str(fence.get("kind","rail"))

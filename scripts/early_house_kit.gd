@@ -296,13 +296,15 @@ func eave(model:Node3D,sample:Callable,length:float,variant:int)->void:
 
 ## Do not touch the editor model. Keep the actual roof deck, walls, door frames,
 ## path and courtyard wall at every range. The world-map LOD is independent.
-static func set_ranges(root:Node3D)->void:
+static func set_ranges(root:Node3D,work_yard:=false)->void:
 	for child in root.get_children():
 		var reach:=0.
 		var tag:=str(child.name)
 		if tag.begins_with("ReedEaveFringe"):reach=26.
 		elif tag.begins_with("OverlappingReedCourses"):reach=53.
 		elif tag.begins_with("RoofRafterEnds") or tag=="DwellingWindowReveals":reach=46.
+		elif work_yard and tag.begins_with("Item_") and tag.trim_prefix("Item_") in Plan.SHELTERS:reach=126.
+		elif work_yard and tag in ["Item_kiln","Item_oven","Item_trough","Item_rack","Item_periodDrying","Item_periodPottery","Item_workbench","Item_logs"]:reach=88.
 		elif tag.begins_with("Item_") or tag.begins_with("HouseholdYard_"):reach=58.
 		elif tag in ["DwellingRubble","FacadeFittings"]:reach=72.
 		if reach<=0.:continue

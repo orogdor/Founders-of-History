@@ -25,14 +25,26 @@ static func build(model:Node3D,kit:Kit,plan:Dictionary,spans:Array,age:int) -> v
 			foot=.089
 			head=foot
 		var joint := section.joint
-		if not upper and age>0 and not model.earthen_construction and model.iron_family.is_empty():
+		if not span.has("craft_normal") and not upper and age>0 and not model.earthen_construction and model.iron_family.is_empty():
 			var base := "Fieldstone" if age<4 else "Brick" if joint in ["bond","bay","quoin"] else "CaenStone" if age<6 else "Whitewash"
 			f.piece(base,0,.109,foot-.012,length,.218,.088)
 			f.piece("DripSill" if age>3 else "Heartwood",0,.238,foot+.007,length,.049,.097,Kit.FRAME)
 		if span.has("opening"):continue
-		if (first or last) and length>.25:
+		# The fitted skin turns exposed corners in the same bond as
+		# the adjacent courses. Keep lashings at wattle posts.
+		var old_corner:=not span.has("craft_normal") or joint in ["hurdle","lash"]
+		if old_corner and (first or last) and length>.25:
 			if first:corner(f,section,-1. if left else 1.,length,h,foot,head,age)
 			if last:corner(f,section,1. if left else -1.,length,h,foot,head,age)
+		elif not old_corner and (first or last) and length>.16:
+			# Short returns tie the two wall plates over the corner. Longer
+			# quoins belong to the wall bond, not to this trim batch.
+			var return_width:=minf(length*.49,head+.103)
+			var cap:="CaenStone" if joint in ["ashlar","dressed","dado","buttress","order","quoin"] else "HewnQuoin" if joint in ["megalith","rubble"] else "Brick" if joint in ["bond","flattile","net"] else "Heartwood"
+			for direction in [-1.,1.]:
+				if (direction<0. and not first) or (direction>0. and not last):continue
+				var x:float=direction*(1. if left else -1.)*(length-return_width)*.5
+				f.piece(cap,x,h-.074,head+.03,return_width,.138,.119)
 		if length<.32:continue
 		match joint:
 			"cob","adobe","bank":
@@ -54,6 +66,7 @@ static func build(model:Node3D,kit:Kit,plan:Dictionary,spans:Array,age:int) -> v
 					f.piece("Heartwood",0,h-.107,head+.006,length,.185,.126)
 					spaced(f,"Knee",length,h-.28,head+.068,.14,.29,.26,.92)
 			"trestle","stave":
+				if span.has("craft_normal"):continue
 				f.piece("Heartwood",0,h-.095,head+.012,length,.162,.083)
 				if length>1.3:spaced(f,"HewnPost",length,h*.52,head,.091,h*.899,.102,1.08)
 			"batten","fins","rib","reveal":

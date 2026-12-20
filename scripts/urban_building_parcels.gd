@@ -12,6 +12,8 @@ static var model_bounds:Dictionary={}
 # Use the same fitted meshes as detail view. Yards and dirt decals don't
 # count as solid walls. Roofs, sheds, eaves and upstairs rooms do.
 static func mesh_bounds(node:Node3D,pose:=Transform3D.IDENTITY)->AABB:
+	# Joint depth, nails and paint are not changes to the parcel.
+	if node.has_meta("wall_sculpt"):return AABB()
 	var box:=AABB()
 	if node is MeshInstance3D and node.mesh!=null and node.name not in ["WeatheredYard","CourtyardPaving","WornEntrancePath"]:
 		var shape:AABB=pose*node.mesh.get_aabb()
@@ -107,6 +109,9 @@ static func local_bounds(building:Dictionary,age:int)->Rect2:
 				building.parcelMeasurement={"version":1,"signature":signature,"bounds":[rect.position.x,rect.position.y,rect.size.x,rect.size.y]}
 			if model_bounds.size()>=512:model_bounds.erase(model_bounds.keys()[0])
 			model_bounds[key]={"rect":rect,"measurement":building.parcelMeasurement}
+	if design.has("proportionsV1") and design.get("plot") is Array:
+		var land:=preload("res://scripts/building_proportions.gd").land_bounds(design)
+		if land.has_area():rect=rect.merge(land) if rect.has_area() else land
 	if not rect.has_area():
 		var extent:Array=Nav.FOOTPRINTS.get(type,[5.,5.])
 		var half:=Vector2(extent[0],extent[1])
@@ -139,7 +144,7 @@ static func box_of(poly:PackedVector2Array)->Rect2:
 	return box
 
 static func solid(building:Dictionary)->bool:
-	return float(building.get("hp",0))>0 and not building.get("virtual",false) and building.type not in Profile.TYPES and building.type not in ["field","bridge","dock","pasture","road"]
+	return float(building.get("hp",0))>0 and not building.get("virtual",false) and building.type not in Profile.TYPES and building.type not in ["field","bridge","dock","road"] and (building.type!="pasture" or building.get("houseDesignV354",{}).has("proportionsV1"))
 
 static func record(building:Dictionary,age:int,margin:=0.)->Dictionary:
 	var poly:=outline(building,age,margin)

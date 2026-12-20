@@ -251,6 +251,9 @@ static func mesh(age: int,role: String) -> Mesh:
 
 
 static func site_mesh(plan: Dictionary, kind: String, age: int) -> Mesh:
+	if plan.has("proportionsV1"):
+		age=int(plan.proportionsV1.age)
+		if age!=2:return BronzeMap.new().build(plan,kind,material(age))
 	if age == 2:
 		return IronMap.new().build(plan,kind,material(age))
 	return bronze_site_mesh(plan,kind)

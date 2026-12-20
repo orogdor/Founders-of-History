@@ -425,6 +425,10 @@ static func clearance(building: Dictionary) -> Variant:
 	var footprint: Array = [2.65,3.6] if FortProfile.small_tower(building) else FOOTPRINTS.get(building.get("shellType",building.type),[5.0,5.0])
 	var rx := maxf(footprint[0],float(building.get("navWidth",0)))
 	var rz := maxf(footprint[1],float(building.get("navDepth",0)))
+	var metric:Dictionary=building.get("houseDesignV354",{})
+	if metric.has("proportionsV1"):
+		rx=float(metric.extentX)+.22
+		rz=float(metric.extentZ)+.22
 	var angle: Variant = building.get("buildingRotationV228",building.get("shoreAngle"))
 	if angle!=null:
 		var c := absf(cos(float(angle)));var s := absf(sin(float(angle)))
@@ -437,9 +441,18 @@ static func wall_footprint(wall: Dictionary,pad:=0.0) -> Dictionary:
 	var thin: float=(2.35 if wall.type=="palisade" and int(wall.get("woodFortTierV1757",0))==2 else 1.1)+pad
 	return {"rx":absf(cos(angle))*half+absf(sin(angle))*thin,"rz":absf(sin(angle))*half+absf(cos(angle))*thin}
 
+# The original round dwelling still uses its hand-drawn plan. Rotating
+# its bounding rectangle used to put the front step inside a blocked cell.
+static func round_dwelling(plan:Dictionary)->bool:
+	return plan.get("id","")=="house" and plan.get("rooms",[]).size()==1 and plan.rooms[0].get("type","")=="round"
+
 static func door(building: Dictionary) -> Dictionary:
 	if building.has("landEntry"):return building.landEntry.duplicate()
 	if building.has("accessEntry"):return building.accessEntry.duplicate()
+	var plan:Dictionary=building.get("houseDesignV354",{})
+	if plan.has("proportionsV1") or round_dwelling(plan):
+		var gate:=preload("res://scripts/building_proportions.gd").entry(building)
+		if not gate.is_empty():return gate
 	if building.get("type","") in FortProfile.GATES:return {"x":building.x,"z":building.z}
 	var size: Variant = clearance(building)
 	if building.has("buildingRotationV228") or (building.type in FortProfile.TOWERS and building.has("wallAngleV175")):
@@ -504,12 +517,12 @@ func add_herd_fences(building: Dictionary, shared:Variant=null) -> void:
 # gate. The general bounding box would block that space on diagonal plots.
 func paint_courtyard_rooms(building:Dictionary,passage_cells:Dictionary)->void:
 	var plan:Dictionary=building.houseDesignV354
-	var fit:Dictionary=preload("res://data/building_fits.json").data[plan.id]
+	var fit:Dictionary=preload("res://data/building_fits.json").data.get(plan.id,{"scale":[1,1,1],"offset":[0,0,0]})
 	var scale:=Vector2(fit.scale[0],fit.scale[2])/FenceGeometry.PX_PER_M
 	var offset:=Vector2(fit.offset[0],fit.offset[2])
 	var origin:=FenceCollision.origin(plan)
 	var position:=Vector2(building.x,building.z)
-	var yaw:=-float(building.get("buildingRotationV228",0.))
+	var yaw:=-float(building.get("buildingRotationV228",building.get("shoreAngle",0.)))
 	var path:=PackedVector2Array()
 	for vertex:Dictionary in plan.get("coveredPassage",[]):
 		path.append(position+((FenceGeometry.point(vertex)-origin)*scale+offset).rotated(yaw))
@@ -523,7 +536,12 @@ func paint_courtyard_rooms(building:Dictionary,passage_cells:Dictionary)->void:
 			for z in range(floori(at.y-.85),ceili(at.y+.85)+1):
 				for x in range(floori(at.x-.85),ceili(at.x+.85)+1):
 					if at.distance_squared_to(Vector2(x,z))<=.75:openings[index(x,z)]=true
-	for room:Dictionary in plan.rooms:
+	var rooms:Array=plan.get("rooms",[])
+	if rooms.is_empty() and plan.has("proportionsV1") and plan.get("plot") is Array and plan.plot.size()>=3:
+		# Follow the plot edges. An axis-aligned rectangle also seals the
+		# approach to a turned orchard or archery range.
+		rooms=[{"points":plan.plot}]
+	for room:Dictionary in rooms:
 		var footprint:=FenceGeometry.room_polygon(room)
 		if footprint.size()<3:continue
 		for i in footprint.size():footprint[i]=position+((footprint[i]-origin)*scale+offset).rotated(yaw)
@@ -600,7 +618,10 @@ func rebuild(buildings: Array,resources: Array) -> void:
 			continue
 		# A street-line town house blocks its real rooms, not a generic box.
 		# The rotated box of a small house reached into neighbouring plots.
-		if (b.type=="house" or b.get("houseDesignV354",{}).get("plotRoof",false)) and b.get("houseDesignV354",{}).get("streetLineV1",false) and not b.houseDesignV354.get("rooms",[]).is_empty():
+		var plan:Dictionary=b.get("houseDesignV354",{})
+		var street_plan:bool=(b.type=="house" or plan.get("plotRoof",false)) and plan.get("streetLineV1",false)
+		var outdoor_plan:bool=plan.has("proportionsV1") and plan.get("plot") is Array and plan.plot.size()>=3
+		if outdoor_plan or round_dwelling(plan) or ((plan.has("proportionsV1") or street_plan) and not plan.get("rooms",[]).is_empty()):
 			paint_courtyard_rooms(b,passage_cells)
 			if b.get("ready",true) and not b.houseDesignV354.get("fences",[]).is_empty():courtyard_sites.append(b)
 			continue
@@ -724,6 +745,20 @@ func reachable(from: Dictionary,to: Dictionary) -> bool:
 func loading_bay(depot:Dictionary,origin:Dictionary)->Variant:
 	var start:Variant=nearest(origin)
 	if start==null:return null
+	# Use the nearest reachable loading door of a double warehouse. A side
+	# wall is not a delivery point, even when it happens to be closer.
+	var loading:=preload("res://scripts/building_proportions.gd").loading_entries(depot)
+	if not loading.is_empty():
+		var bay_at:Variant=null
+		var distance_sq:=INF
+		for point in loading:
+			var landing:Variant=nearest(point,0)
+			if landing==null:continue
+			var d:=Vector2(start.x,start.z).distance_squared_to(Vector2(landing.x,landing.z))
+			if d<distance_sq and reachable(start,landing):
+				bay_at=landing
+				distance_sq=d
+		return bay_at
 	var front:Variant=nearest(door(depot),0)
 	if front!=null and reachable(start,front):return front
 	if depot.type not in ["hall","warehouse","cellar"]:return null
@@ -740,6 +775,11 @@ func loading_bay(depot:Dictionary,origin:Dictionary)->Variant:
 
 func loading_faces(depot:Dictionary)->Array[Vector2i]:
 	var faces:Array[Vector2i]=[]
+	var loading:=preload("res://scripts/building_proportions.gd").loading_entries(depot)
+	if not loading.is_empty():
+		for bay in loading:
+			if is_open(bay.x,bay.z):faces.append(Vector2i(floori(bay.x+.5),floori(bay.z+.5)))
+		return faces
 	var size:Variant=clearance(depot)
 	if size==null:return faces
 	var x:=floori(float(depot.x)+.5)
@@ -813,7 +853,10 @@ func preserves_access(candidate: Dictionary,buildings: Array,workers: Dictionary
 	for building in buildings:
 		if building.get("virtual",false) or float(building.get("hp",0))<=0 or clearance(building)==null:continue
 		if building.type=="hall":hall=building
-		if building.type not in FortProfile.WALLS and not Walls.shares_wall(candidate,building):doors.append(door(building))
+		if building.type not in FortProfile.WALLS and not Walls.shares_wall(candidate,building):
+			var loading:=preload("res://scripts/building_proportions.gd").loading_entries(building)
+			if loading.is_empty():doors.append(door(building))
+			else:doors.append_array(loading)
 	if hall==null:return true
 	var from: Variant=nearest(door(hall))
 	if from==null:return false
@@ -825,7 +868,8 @@ func preserves_access(candidate: Dictionary,buildings: Array,workers: Dictionary
 	var first := Vector2i(ceili(float(candidate.x)-bounds.rx),ceili(float(candidate.z)-bounds.rz))
 	var last := Vector2i(floori(float(candidate.x)+bounds.rx),floori(float(candidate.z)+bounds.rz))
 	var footprint := Rect2i(first,last-first+Vector2i.ONE)
-	var fitted:bool=candidate.get("houseDesignV354",{}).get("plotRoof",false) or candidate.get("houseDesignV354",{}).get("denseRow",false)
+	var design:Dictionary=candidate.get("houseDesignV354",{})
+	var fitted:bool=round_dwelling(design) or design.has("proportionsV1") or design.get("plotRoof",false) or design.get("denseRow",false)
 	if not fitted and not footprint.has_point(Vector2i(from.x,from.z)) and open_perimeter(footprint):
 		# A closed ring of open cells can carry every crossing path around
 		# the footprint, provided none of the endpoints is inside it.
@@ -844,6 +888,10 @@ func preserves_access(candidate: Dictionary,buildings: Array,workers: Dictionary
 		for z in range(clipped.position.y,clipped.end.y):
 			var row := (z-min_z)*width-min_x
 			for x in range(clipped.position.x,clipped.end.x):blocked[row+x]=0
+	for bay in preload("res://scripts/building_proportions.gd").loading_entries(candidate):
+		var id:=index(bay.x,bay.z)
+		if id<0 or blocked[id]==0 or access_components[id]!=baseline:return false
+		targets[id]=true
 	for anchor in occupants:
 		var p: Variant=nearest(anchor)
 		if p==null:continue

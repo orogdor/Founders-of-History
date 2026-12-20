@@ -24,7 +24,15 @@ static func claimed_site(band:Dictionary,key:String,national:Dictionary)->bool:
 
 # Equivalent to the checks in Civilization.siteRule. The caller supplies the
 # authoritative city/territory and local-navigation data for the tile.
-static func site_rule(settler: Dictionary, point: Vector2, cities: Array, occupied: bool, territory_owned: bool, passable: Callable, resources: Array) -> String:
+static var hall_sizes:Dictionary={}
+
+static func hall_extent(age:int)->Vector2i:
+	if not hall_sizes.has(age):
+		var plan:=preload("res://scripts/building_proportions.gd").fresh("hall",age)
+		hall_sizes[age]=Vector2i(ceili(float(plan.get("extentX",5.))),ceili(float(plan.get("extentZ",5.))))
+	return hall_sizes[age]
+
+static func site_rule(settler: Dictionary, point: Vector2, cities: Array, occupied: bool, territory_owned: bool, passable: Callable, resources: Array, age:=0) -> String:
 	if not settler.get("landed",false) or not settler.get("path",[]).is_empty(): return "First open the settler's detail map."
 	if occupied: return "There is already a town on this tile."
 	if territory_owned: return "This tile already belongs to the realm."
@@ -33,26 +41,27 @@ static func site_rule(settler: Dictionary, point: Vector2, cities: Array, occupi
 	if absf(point.x)>42 or absf(point.y)>32: return "Choose a town site in the middle of the detail map."
 	# Test the occupied terrain cells and the front loading point using
 	# the same terrain restrictions as the builders after settlement.
-	if not passable.call(point.x,point.y) or not passable.call(point.x,point.y+6):
+	var half:=hall_extent(age)
+	if not passable.call(point.x,point.y) or not passable.call(point.x,point.y+half.y+1.):
 		return TranslationServer.translate("The hall needs level ground and a clear entrance.")
-	for dx in range(-5,6):
-		for dz in range(-5,6):
+	for dx in range(-half.x,half.x+1):
+		for dz in range(-half.y,half.y+2):
 			if not passable.call(point.x+dx,point.y+dz):return TranslationServer.translate("The hall needs level ground and a clear entrance.")
 	for resource in resources:
-		if resource.kind not in ["tree","berry","game","fish"] and not resource.get("removed",false) and absf(resource.x-point.x)<5 and absf(resource.z-point.y)<4:
+		if resource.kind not in ["tree","berry","game","fish"] and not resource.get("removed",false) and absf(resource.x-point.x)<half.x and absf(resource.z-point.y)<half.y:
 			return "A town cannot be founded on a stone deposit."
 	return ""
 
 # The first valid interior site wins. The bounded spiral covers the
 # entire legal centre, including pockets between ridges and rivers.
-static func hall_site(band:Dictionary,origin:Vector2,cities:Array,passable:Callable,resources:Array)->Vector2:
-	if site_rule(band,origin.round(),cities,false,false,passable,resources).is_empty():return origin.round()
+static func hall_site(band:Dictionary,origin:Vector2,cities:Array,passable:Callable,resources:Array,age:=0)->Vector2:
+	if site_rule(band,origin.round(),cities,false,false,passable,resources,age).is_empty():return origin.round()
 	for radius in range(0,41,4):
 		for z in range(-mini(32,radius),mini(32,radius)+1,4):
 			for x in range(-radius,radius+1,4):
 				if maxi(absi(x),absi(z))!=radius:continue
 				var at:=Vector2(x,z)
-				if site_rule(band,at,cities,false,false,passable,resources).is_empty():return at
+				if site_rule(band,at,cities,false,false,passable,resources,age).is_empty():return at
 	return Vector2.INF
 
 const Economy = preload("res://scripts/economy_rules.gd")
@@ -89,11 +98,13 @@ static func found_city(state: Dictionary, settler: Dictionary, world: Dictionary
 	economy.realms[team].pop = maxi(1,int(settler.get("population",3)))
 	economy.realms[team].growthProgress = 0
 	economy.buildings = [{"type":"hall","x":x,"z":z,"team":team,"hp":1200,"ready":true}]
+	var hall_plan:=preload("res://scripts/building_proportions.gd").fresh("hall",int(state.get("ages",[])[team]) if team<state.get("ages",[]).size() else 0)
+	if not hall_plan.is_empty():economy.buildings[0].houseDesignV354=hall_plan
 	economy.units = []
 	economy.cargo = []
 	var changed := false
 	for resource in world.get("resources",[]):
-		if resource.kind in ["tree","berry"] and not resource.get("removed",false) and absf(resource.x-x)<6.1 and absf(resource.z-z)<5.5:
+		if resource.kind in ["tree","berry"] and not resource.get("removed",false) and absf(resource.x-x)<maxf(6.1,float(hall_plan.get("extentX",0.))+1.) and absf(resource.z-z)<maxf(5.5,float(hall_plan.get("extentZ",0.))+1.):
 			resource.removed = true
 			resource.cleared = true
 			resource.amount = 0

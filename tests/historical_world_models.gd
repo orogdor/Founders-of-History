@@ -46,12 +46,19 @@ func _initialize()->void:
 			var from:Variant=walk.nearest(Navigation.door(depot))
 			var to:Variant=walk.nearest(Navigation.door(workplace))
 			check(from!=null and to!=null and walk.reachable(from,to),label+" does not connect to the city walk network")
-		check(count==(47 if age==1 else 62),"Unexpected number of buildable types in age %d: %d"%[age,count])
-	for id:String in ["warehouse","tannery@2","dye_garden@2"]:
-		var plan:Dictionary=View.Period.get_plan(id)
+		check(count==(48 if age==1 else 63),"Unexpected number of buildable types in age %d: %d"%[age,count])
+	for id:String in ["warehouse","tannery@2","dye_garden@2","indoor_tannery"]:
+		var plan:Dictionary=preload("res://scripts/building_proportions.gd").fresh("tannery",2) if id=="indoor_tannery" else View.Period.get_plan(id)
 		var edit_model:=View.HousePlanModel.from_design(plan,0,false)
 		var city_model:=View.HousePlanModel.from_design(plan,0,true)
-		check(city_model.find_child("PeriodBatch_historic_fitting*",true,false)!=null,id+" does not batch repeated fittings")
+		if id=="tannery@2":
+			# The original plan has six outdoor tubs on independent terrain anchors.
+			var outdoor:=city_model.get_children().filter(func(n):return n.has_meta("yard_anchor") and n.get_meta("blender_furniture","")=="tanningVat")
+			check(outdoor.size()==6,"Outdoor tanning vats lost individual terrain anchors")
+		else:
+			check(city_model.find_child("PeriodBatch_historic_fitting*",true,false)!=null,id+" does not batch repeated fittings")
+			if id=="indoor_tannery":
+				check(city_model.get_children().any(func(n):return n.get_meta("batched_tanning_vats",0)==12),"Expected twelve indoor tanning vats in one mesh")
 		check(city_model.find_children("*","MeshInstance3D",true,false).size()<edit_model.find_children("*","MeshInstance3D",true,false).size(),id+" fittings are not compacted")
 		var original_box:=Parcels.mesh_bounds(edit_model)
 		var city_box:=Parcels.mesh_bounds(city_model)
@@ -60,5 +67,5 @@ func _initialize()->void:
 		city_model.free()
 	view.free()
 	View.HousePlanModel.clear_cache()
-	if failures==0:print("HISTORICAL_WORLD_MODELS_OK 109 buildable age/type pairs")
+	if failures==0:print("HISTORICAL_WORLD_MODELS_OK 111 buildable age/type pairs")
 	quit(0 if failures==0 else 1)

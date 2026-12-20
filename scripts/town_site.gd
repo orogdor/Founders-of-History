@@ -41,7 +41,11 @@ func spare(q:Vector2,radius:float)->bool:
 		if p.distance_to(q)<(radius+.36)*Plan.PX_PER_M:return false
 	for door in design.get("openings",[]):
 		var entry:=Plan.point(door.point)
-		if door.type=="door" and entry.distance_to(q)<(radius+1.02)*Plan.PX_PER_M:return false
+		if door.type!="door":continue
+		if entry.distance_to(q)<(radius+1.02)*Plan.PX_PER_M:return false
+		if design.has("historicalPlanV1") and door.group=="outer" and q.y>=entry.y:
+			var opening:=maxf(.95*Plan.PX_PER_M,float(door.get("spanPx",0))*.5)
+			if absf(entry.x-q.x)<opening+radius*Plan.PX_PER_M:return false
 	for obj:Dictionary in design.get("items",[]):
 		var at:=Plan.point(obj.point)
 		var sizes:Array=Kit.Catalog.data.itemSizes.get(str(obj.type),[54,54])

@@ -11,7 +11,7 @@ static func polygon_area(polygon: PackedVector2Array) -> float:
  return absf(area)*0.5
 
 static func estimate(design: Dictionary) -> Dictionary:
- var out:Dictionary={};var geometry:=Plan.plan_geometry(design);var scale:=Plan.PX_PER_M
+ var out:Dictionary={};var geometry:=Plan.plan_geometry(design);var scale:=Plan.units_per_m(design)
  for wall in geometry.walls:
   for span in Plan.split_wall(wall,design):
    if span.get("type","")=="door":continue
@@ -23,6 +23,7 @@ static func estimate(design: Dictionary) -> Dictionary:
    add(out,Costs.data.wallCost.get(str(span.finish),{}),length*factor)
  var area:=0.0
  for polygon in geometry.floors:area+=polygon_area(polygon)/(scale*scale)
+ if design.has("proportionsV1"):area=Plan.covered_area(geometry.floors)/(scale*scale)
  var has_structure:bool=not design.get("rooms",[]).is_empty()
  for run in design.get("wallRuns",[]):
   if Plan.shelter_shape(run):has_structure=true;break

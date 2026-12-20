@@ -64,7 +64,7 @@ static func exterior(edge: Dictionary, floors: Array) -> Vector2:
 			return -normal
 	return normal
 
-static func build(target: Node3D, design: Dictionary, geometry: Dictionary, origin: Vector2, age: int, height: float) -> void:
+static func build(target: Node3D, design: Dictionary, geometry: Dictionary, origin: Vector2, age: int, storey_height: float, height_for: Callable = Callable()) -> void:
 	if geometry.floors.is_empty() or design.get("build","wall")=="open":
 		return
 	var period: bool=int(design.get("periodStyle",0))>0
@@ -80,6 +80,10 @@ static func build(target: Node3D, design: Dictionary, geometry: Dictionary, orig
 	for edge in geometry.walls:
 		if edge.group!="outer":
 			continue
+		# Follow each lower workshop wing with its own cornice.
+		var height:=storey_height
+		if height_for.is_valid():
+			height=height_for.call(edge,design.rooms,storey_height)
 		var delta: Vector2=edge.b-edge.a
 		var normal:=exterior(edge,geometry.floors)
 		var out:=Vector3(normal.x,0,normal.y)
@@ -87,7 +91,7 @@ static func build(target: Node3D, design: Dictionary, geometry: Dictionary, orig
 		var a:=Vector3(edge.a.x-origin.x,0,edge.a.y-origin.y)/Plan.PX_PER_M
 		var b:=Vector3(edge.b.x-origin.x,0,edge.b.y-origin.y)/Plan.PX_PER_M
 		var spans:=Plan.split_wall(edge,design)
-		if spans.any(func(s):return s.get("opening",{}).get("style")=="openWorkshop"):continue
+		if spans.any(func(s):return s.get("opening",{}).get("style")=="openWorkshop" or (design.has("proportionsV1") and s.get("opening",{}).get("style")=="loadingDoor")):continue
 		if delta.length()>36.0 and not curved:
 			var ends := WallJoints.band_ends(edge.a, edge.b, corners)
 			if period:
@@ -120,7 +124,7 @@ static func build(target: Node3D, design: Dictionary, geometry: Dictionary, orig
 			var axis: Vector3=(stop-start).normalized()
 			var middle: Vector3=(start+stop)/2
 			if opening.type=="window":
-				var frame:=Plan.window_span(age,str(opening.get("style","")))
+				var frame:=Plan.fitted_window(opening,height) if opening.has("sill") else Plan.window_span(age,str(opening.get("style","")))
 				var sill:=frame.x
 				var head:=frame.y
 				trim(batches,profile.frame,start-axis*0.10,stop+axis*0.10,sill-0.015,0.085,0.26,out*0.093)
@@ -150,6 +154,7 @@ static func build(target: Node3D, design: Dictionary, geometry: Dictionary, orig
 					var head:=1.60
 					if opening.get("style","") in ["double","arched"]:
 						head+=0.09
+					if opening.has("head"):head=minf(height-.12,float(opening.head))
 					if head<height+0.04:
 						trim(batches,profile.frame,start-axis*0.13,stop+axis*0.13,head+0.045,0.13,0.21,out*0.10)
 						for point in [start,stop]:
@@ -158,7 +163,7 @@ static func build(target: Node3D, design: Dictionary, geometry: Dictionary, orig
 					for shift in [-0.22,0.22]:
 						upright(batches,profile.accent,middle+axis*shift+out*0.15,axis,0.04,1.54,minf(height,1.70),0.065)
 				if not added_canopy and age>=3 and ornament not in ["norse","veranda"] and kind in ["house","inn","railstation","guildhall","market","public_school","high_school","university"]:
-					var canopy_level:=minf(height+0.06,1.87)
+					var canopy_level:=minf(height+0.06,float(opening.get("head",1.65))+.22)
 					if canopy_level>1.73:
 						added_canopy=true
 						var structure: String=profile.accent if age>=5 else profile.frame

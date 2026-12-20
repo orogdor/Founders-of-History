@@ -126,10 +126,12 @@ static func course(builder: SurfaceTool, mortar: SurfaceTool, a: Vector3, b: Vec
 
 # Build paint into the wall mesh. Coordinates stay in metres for adjacent
 # editable spans, so a moved opening always interrupts the same wear pattern.
-static func plaster_mesh(box: BoxMesh, pose: Transform3D, domestic_floor: bool, cut := Vector2.ZERO) -> ArrayMesh:
+static func plaster_mesh(box: BoxMesh, pose: Transform3D, domestic_floor: bool, cut := Vector2.ZERO, dressed:=false) -> ArrayMesh:
 	if domestic_floor:
-		box.subdivide_width = mini(64,ceili(box.size.x/0.17))
-		box.subdivide_height = mini(32,ceili(box.size.y/0.10))
+		# High frequency wear is now carried by the fitted facing.
+		# The interior only needs vertices for the broad earth gradient.
+		box.subdivide_width = mini(64,ceili(box.size.x/(.53 if dressed else .17)))
+		box.subdivide_height = mini(32,ceili(box.size.y/(.24 if dressed else .10)))
 	var builder := SurfaceTool.new()
 	builder.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var source: Mesh = WallJoints.miter_box(box, cut) if not cut.is_zero_approx() else box

@@ -16,6 +16,16 @@ static func soil_material(worn: bool) -> ShaderMaterial:
 		soils[worn] = finish
 	return soils[worn]
 
+# Separate palette for a work yard. Cache these two materials across all
+# trades so the packed surface, path and winter response stay in sync.
+static func work_soil(worn:bool)->ShaderMaterial:
+	var key:="path" if worn else "work"
+	if not soils.has(key):
+		var finish:=soil_material(worn).duplicate() as ShaderMaterial
+		finish.set_shader_parameter("soil",Color("a0815c" if worn else "846443"))
+		soils[key]=finish
+	return soils[key]
+
 # A worn path follows the editable entrance to a gap or gate in the yard.
 static func paths(design: Dictionary) -> Array:
 	var result := []
@@ -26,12 +36,17 @@ static func paths(design: Dictionary) -> Array:
 		yard.append(Plan.point(vertex))
 	if yard.size() < 3:
 		return result
+	# Use the plot diagonal. A fixed ray could stop inside a deep courtyard.
+	var bounds:=Rect2(yard[0],Vector2.ZERO)
+	for pt in yard:bounds=bounds.expand(pt)
+	var reach:=bounds.size.length()+1.
 	var geometry := Plan.plan_geometry(design)
 	var edges := Plan.edges(yard)
 	var fences := Fence.layout(design)
 	for opening in design.get("openings", []):
 		if opening.type != "door" or opening.group != "outer":
 			continue
+		if opening.get("gallery",false):continue
 		var door := Plan.point(opening.point)
 		var hit := Plan.nearest_wall(door, geometry.walls)
 		if hit.is_empty() or hit.edge.group != "outer":
@@ -44,7 +59,7 @@ static func paths(design: Dictionary) -> Array:
 		var border := door
 		var shortest := INF
 		for edge in edges:
-			var meet = Geometry2D.segment_intersects_segment(door, door + direction * 1400.0, edge.a, edge.b)
+			var meet = Geometry2D.segment_intersects_segment(door, door + direction * reach, edge.a, edge.b)
 			if meet is Vector2 and door.distance_to(meet) < shortest:
 				shortest = door.distance_to(meet)
 				border = meet
@@ -73,6 +88,7 @@ static func paths(design: Dictionary) -> Array:
 static func add_path(model: Node3D, design: Dictionary) -> void:
 	for route: Dictionary in paths(design):
 		var path := add_worn_strip(model, model.local(route.start), model.local(route.end))
+		if design.has("historicalPlanV1"):path.material_override=work_soil(true)
 		if design.has("yardSurface"):path.material_override=model.material_for(design.yardSurface)
 		if design.has("luxuryInlay"):
 			var a:Vector3=model.local(route.start)

@@ -202,7 +202,7 @@ static func automatic_shapes(id:String, position:Vector2, seed_value:int, stock:
 
 static func base_for_house(building:Dictionary,age:int,stock:Dictionary={})->Dictionary:
 	var saved:Dictionary=building.get("houseDesignV354",{})
-	if saved.get("plotRoof",false):return saved.duplicate(true)
+	if saved.get("plotRoof",false) or saved.has("proportionsV1"):return saved.duplicate(true)
 	var id:=str(saved.get("id",Period.designer_id("house",age)))
 	var position:=Vector2(building.get("x",0.),building.get("z",0.))
 	if int(building.get("housePlanMode",-1))==MANUAL and not saved.has("siteShape"):return Period.get_plan(id)
@@ -709,7 +709,7 @@ static func face_openings(level:Dictionary,shared:Dictionary) -> void:
 			kept.append(moved)
 
 
-static func fit_automatic(id:String, position:Vector2, angles:Array, nav:LocalNavigation, buildings:Array, heights:Array, stock:Dictionary, shapes:Array, visual:=PackedVector4Array(), depth:=4., anchor:=false, inside:=Callable(), clear:=Callable(), parcel:=PackedVector2Array(),strict_parcel:=false,strict_larger:=false,street_front:=false,party:=0.,zone:="",dense_row:=false,context:="",frontages:Dictionary={})->Dictionary:
+static func fit_automatic(id:String, position:Vector2, angles:Array, nav:LocalNavigation, buildings:Array, heights:Array, stock:Dictionary, shapes:Array, visual:=PackedVector4Array(), depth:=4., anchor:=false, inside:=Callable(), clear:=Callable(), parcel:=PackedVector2Array(),strict_parcel:=false,strict_larger:=false,street_front:=false,party:=0.,zone:="",dense_row:=false,context:="",frontages:Dictionary={},preset_band:=-1)->Dictionary:
 	var blockers:Array=[]
 	var neighbours:Array[PackedVector2Array]=[]
 	var Fort:=preload("res://scripts/fortress_frontage.gd")
@@ -780,6 +780,25 @@ static func fit_automatic(id:String, position:Vector2, angles:Array, nav:LocalNa
 			# The original shallow workshop-wing house is useful on short
 			# parcels and beside towers where the deeper plan cannot fit.
 			plans.append(roman_layout(shape,false,false).plan)
+		# Try an age-sized range first. Existing lot-specific, courtyard
+		# and row plans are still available on irregular or very small sites.
+		var rental_stair:=id=="house@2" and shape==1 and posmod(hash(Vector2i(position.round())),3)==0 and not parcel.is_empty()
+		if Period.age_of(id)>0 and not dense_row and (not rental_stair or preset_band>=0):
+			var metric:=preload("res://scripts/building_proportions.gd")
+			var chosen:=metric.home_band(position)
+			if shape==0:chosen=mini(2,chosen)
+			elif shape==1:chosen=clampi(chosen,1,3)
+			elif shape==2:chosen=maxi(3,chosen)
+			if preset_band>=0:chosen=preset_band
+			var draft:=metric.fresh("house",Period.age_of(id),chosen-2)
+			if not draft.is_empty():
+				if preset_band>=0:plans.clear()
+				draft.siteShape=shape
+				draft.siteMaterial=material
+				draft.wallStyle=finish
+				if street_front:
+					yard_behind(draft)
+				plans.push_front(draft)
 		var model:Dictionary=Fits.data[id]
 		var factor:=float(model.scale[0])/Geometry.PX_PER_M
 		for candidate:Dictionary in plans:
@@ -792,7 +811,9 @@ static func fit_automatic(id:String, position:Vector2, angles:Array, nav:LocalNa
 				if is_same(candidate,plan) and not street_front:
 					if not level_house(shape,id,at,yaw,heights,visual):continue
 				elif not level_plan(candidate,at,yaw,heights,visual):continue
-				if clear.is_valid() and not clear.call(shape,yaw):continue
+				if clear.is_valid():
+					var free:bool=clear.call(shape,yaw,candidate) if clear.get_argument_count()>=3 else clear.call(shape,yaw)
+					if not free:continue
 				var fit:=FreeLot.fit(candidate,at,yaw,nav,blockers,depth,visual,0.,parcel,party if street_front else 0.,context,neighbours)
 				if fit.is_empty() and not parcel.is_empty() and not strict_parcel and not street_front and not (strict_larger and shape>0):fit=FreeLot.fit(candidate,at,yaw,nav,blockers,depth,visual,0.,PackedVector2Array(),0.,context,neighbours)
 				if fit.is_empty() or (inside.is_valid() and not inside.call(fit.parcel.duplicate())):continue

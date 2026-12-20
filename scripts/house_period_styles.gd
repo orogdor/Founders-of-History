@@ -112,6 +112,7 @@ static func wall_choices(age: int) -> Array:
 	return WALLS[age]+Catalogue.data.ERA_WALLS[age]
 
 static func designer_id(kind: String,age: int) -> String:
+	if kind=="civic_watch_house":kind="barracks"
 	if age in [1,2]:
 		var authored:=kind+"@"+str(age)
 		if Defaults.data.has(authored):return authored

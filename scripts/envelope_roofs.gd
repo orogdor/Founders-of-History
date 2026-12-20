@@ -99,22 +99,25 @@ static func new_surface(mat:Material) -> SurfaceTool:
 	st.set_material(mat)
 	return st
 
-static func finish(model:Node3D,st:SurfaceTool,label:String) -> void:
+static func finish(model:Node3D,st:SurfaceTool,label:String,tangents:=false) -> void:
 	st.generate_normals()
+	if tangents:st.generate_tangents()
 	st.index()
 	var mesh := st.commit()
 	if mesh==null or mesh.get_surface_count()==0:return
 	var part := MeshInstance3D.new()
 	part.name=label
 	part.mesh=mesh
-	model.add_child(part)
+	# Keep each abutting roof addressable for storey previews.
+	model.add_child(part,label=="RoofDeck")
 
 # Align shingle courses across all triangles within a slope. UV distance
 # includes the vertical component so steep surfaces never stretch the paint.
-static func deck(model:Node3D,poly:PackedVector2Array,planes:Array[Vector3],label:String) -> bool:
+static func deck(model:Node3D,poly:PackedVector2Array,planes:Array[Vector3],label:String,uv_density:=Vector2.ZERO,scale_m:=1.) -> bool:
 	var triangles := Geometry2D.triangulate_polygon(poly)
 	if triangles.size()<3:return false
 	var cover := new_surface(model.roof_surface_material())
+	var metric:=uv_density!=Vector2.ZERO
 	var reed := new_surface(model.roof_surface_material()) if model.roof_material in ["reed","thatch"] else null
 	var used := false
 	for plane in planes:
@@ -127,7 +130,7 @@ static func deck(model:Node3D,poly:PackedVector2Array,planes:Array[Vector3],labe
 				if plane==other:continue
 				cell=clip(cell,plane-other)
 				if cell.size()<3:break
-			if reed and cell.size()>=3:thatch_bands(model,reed,cell,plane,eave,up)
+			if reed and cell.size()>=3:thatch_bands(model,reed,cell,plane,eave,up,scale_m)
 			for i in range(2,cell.size()):
 				var a := cell[0]
 				var b := cell[i-1]
@@ -138,27 +141,28 @@ static func deck(model:Node3D,poly:PackedVector2Array,planes:Array[Vector3],labe
 				var uvs := []
 				for p:Vector2 in [a,b,c] if signed_area>0. else [a,c,b]:
 					points.append(position(p,height(plane,p)))
-					uvs.append(Vector2(eave.dot(p),-up.dot(p))*.67)
+					var uv:=Vector2(eave.dot(p),-up.dot(p))
+					uvs.append(uv*uv_density if metric else uv*.67)
 				model.emit_roof_triangle(cover,points,uvs)
 				used=true
 	if used:
-		finish(model,cover,label)
-		if reed:finish(model,reed,"OverlappingReedCourses")
+		finish(model,cover,label,metric)
+		if reed:finish(model,reed,"OverlappingReedCourses",metric)
 	return used
 
 # Split a boundary wherever two planes exchange which one lies lowest.
 # Clip each band to a single facet. The overlap contributes a real shadow
 # at grazing angles. The underlying continuous deck seals all boundaries.
-static func thatch_bands(model:Node3D,st:SurfaceTool,cell:PackedVector2Array,plane:Vector3,eave:Vector2,up:Vector2) -> void:
+static func thatch_bands(model:Node3D,st:SurfaceTool,cell:PackedVector2Array,plane:Vector3,eave:Vector2,up:Vector2,scale_m:=1.) -> void:
 	var low := INF
 	var high := -INF
 	for p in cell:
 		low=minf(low,p.dot(up))
 		high=maxf(high,p.dot(up))
-	var step := .428
+	var step := .428/scale_m
 	for row in range(floori(low/step),ceili(high/step)):
 		var toe := row*step
-		var head := toe+step+.043
+		var head := toe+step+.043/scale_m
 		var edge := clip(cell,Vector3(-up.x,-up.y,toe))
 		if edge.size()<3:continue
 		var part := clip(edge,Vector3(up.x,up.y,-head))
@@ -172,9 +176,9 @@ static func thatch_bands(model:Node3D,st:SurfaceTool,cell:PackedVector2Array,pla
 			var uv:=[]
 			for p:Vector2 in [a,b,c] if area>0. else [a,c,b]:
 				var t := (up.dot(p)-toe)/(head-toe)
-				var lift := lerpf(.083,.012,t)
+				var lift := lerpf(.083,.012,t)/scale_m
 				points.append(position(p,height(plane,p)+lift))
-				uv.append(Vector2(eave.dot(p)*.49+.067*row,(1.-t)*.23+posmod(row,4)*.25))
+				uv.append(Vector2(eave.dot(p)*.49*scale_m+.067*row,(1.-t)*.23+posmod(row,4)*.25))
 			model.emit_roof_triangle(st,points,uv)
 
 
@@ -197,7 +201,7 @@ static func edges(a:Vector2,b:Vector2,planes:Array[Vector3]) -> PackedVector2Arr
 		if result.is_empty() or p.distance_squared_to(result[-1])>EPS*EPS:result.append(p)
 	return result
 
-static func close_sides(model:Node3D,plan:Dictionary,outline:PackedVector2Array,planes:Array[Vector3],base:float,cuts:Array=[]) -> void:
+static func close_sides(model:Node3D,plan:Dictionary,outline:PackedVector2Array,planes:Array[Vector3],base:float,cuts:Array=[],facing:RefCounted=null) -> void:
 	var style := str(plan.get("wallStyle","plaster"))
 	var finish_name := Profiles.material(model.material_for(style),style,model.texture_variant)
 	var st := new_surface(finish_name)
@@ -217,13 +221,22 @@ static func close_sides(model:Node3D,plan:Dictionary,outline:PackedVector2Array,
 			var left := level(planes,p)
 			var right := level(planes,q)
 			if maxf(left,right)<=low+EPS:continue
+			if facing:
+				var normal:=across.orthogonal()*(-1. if reversed else 1.)
+				# At the eaves even a horizontal board lies under a sloping
+				# roof. Carry the outward fall through the full relief depth.
+				var mid:=p.lerp(q,.5)
+				var fall:=maxf(0.,(level(planes,mid)-level(planes,mid+normal*.1))*10.)
+				facing.fill(p,q,normal,low,left,right,fall)
+				continue
 			var quad := [position(p,low),position(p,left),position(q,right),position(q,low)]
 			for index in [0,2,1,0,3,2] if reversed else [0,1,2,0,2,3]:
 				var vertex:Vector3=quad[index]
 				st.set_uv(Vector2(Vector2(vertex.x,vertex.z).dot(across),-vertex.y)/module)
 				st.add_vertex(vertex)
 				count+=1
-	if count>0:finish(model,st,"RoofGableEnds")
+	if facing:facing.install(model,true)
+	elif count>0:finish(model,st,"RoofGableEnds")
 
 
 static func member(kit:Kit,name:String,a:Vector3,b:Vector3,h:float,d:float,detail:=Kit.MASS) -> void:

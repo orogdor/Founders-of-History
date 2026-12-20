@@ -151,6 +151,8 @@ static func facade_member(kit: Kit, a: Vector3, b: Vector3, offset: Vector3, end
 
 static func porch(model:Node3D,design:Dictionary,geometry:Dictionary,height:float) -> void:
 	if design.get("porch","none")=="none" or design.get("upperLevel",false):return
+	# The surveyed curia already has a four-column portico across this door.
+	if model.historical_cover and design.proportionsV1.get("columns")=="porch" and design.rooms[0].type=="rect":return
 	for opening in design.get("openings",[]):
 		if opening.type!="door" or opening.group!="outer" or opening.get("style")=="openWorkshop":continue
 		var p:=Geo.point(opening.point)
@@ -172,9 +174,12 @@ static func porch(model:Node3D,design:Dictionary,geometry:Dictionary,height:floa
 			var plane_a:=Vector3(-wide*.5-.12,top+.20,depth+.16)
 			var plane_b:=Vector3(wide*.5+.12,top+.20,depth+.16)
 			var peak:=Vector3(0,clampf(depth*.35,.26,.56),-depth-.16)
-			if model.residential and model.roof_material not in ["romanTile","tile"]:
+			if model.historical_cover or (model.residential and model.roof_material not in ["romanTile","tile"]):
 				var roof:=Mason.surface(model.roof_surface_material())
-				model.roof_panel(roof,plane_a,plane_b,plane_a+peak,plane_b+peak)
+				var repeat:=Vector2(.62,.62)
+				if model.historical_cover:
+					repeat=preload("res://scripts/historical_roof_materials.gd").density(design)*Vector2(1,-1)
+				model.roof_panel(roof,plane_a,plane_b,plane_a+peak,plane_b+peak,repeat)
 				roof.generate_normals()
 				var shelter:=MeshInstance3D.new()
 				shelter.mesh=roof.commit()
