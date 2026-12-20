@@ -37,6 +37,11 @@ static func urban_rule(state: Dictionary, city: Dictionary, cell: Dictionary, ty
 	var deposit: String = DEPOSIT_TYPES.get(type,DATA.data.good_buildings.get(type,{}).get("deposit",""))
 	if not deposit.is_empty() and not cell.get("deposits",{}).get(deposit,false):
 		return "This town's tile has no "+str(DEPOSIT_NAMES.get(deposit,Economy.DATA.data.resource_names.get(deposit,deposit)))+"."
-	if all_buildings.is_empty():return Economy.requirement(city.economy,city.team,type)
-	var economy:Dictionary=city.economy.duplicate();economy.buildings=all_buildings
-	return Economy.requirement(economy,city.team,type)
+	var economy:Dictionary=city.economy
+	if not all_buildings.is_empty():
+		economy=economy.duplicate()
+		economy.buildings=all_buildings
+	# Existing defences may be refaced using imported stone. Keep the
+	# mason, research, age and the full material bill for the work.
+	var imported:bool=options.get("wallUpgrade",false) and type in ["stonewall","stonetower"]
+	return Economy.requirement(economy,city.team,type,imported)

@@ -169,7 +169,7 @@ static func prepare_placement_axes(layout:Dictionary)->void:
 	if layout.has("placementWallAxes"):return
 	var prepared:Array=[]
 	for slot:Dictionary in layout.slots:
-		prepared.append(Walls.overlap_axes(slot,2.) if slot.get("type","") in Profile.WALLS else [])
+		prepared.append(Walls.overlap_axes(slot,.3) if slot.get("type","") in Profile.WALLS else [])
 	layout.placementWallAxes=prepared
 	if prepared.size()<24:return
 	var buckets:Dictionary={}
@@ -229,7 +229,7 @@ static func placement_error(layout:Dictionary,b:Dictionary)->String:
 				if p.distance_to(center)>Profile.span(slot)*.5+maxf(b.width,b.depth)+3.:continue
 				var wall:PackedVector2Array=frontage.rectangle(slot,Profile.span(slot)*.5,-Profile.depth(slot),Profile.depth(slot))
 				if not Geometry2D.intersect_polygons(title,wall).is_empty():return "wall-corridor"
-			elif Walls.overlaps_prepared_box(prepared[slot_index],p,half) if not prepared.is_empty() else Walls.overlaps_box(slot,p,half,2.):return "wall-corridor"
+			elif Walls.overlaps_prepared_box(prepared[slot_index],p,half) if not prepared.is_empty() else Walls.overlaps_box(slot,p,half,.3):return "wall-corridor"
 		elif type in Profile.GATES:
 			if overlap(p,half,center,Vector2(3.0,18.0 if int(layout.age)>=4 else 14.0),Profile.angle(slot)):return "gate-approach"
 		elif type in Profile.TOWERS:

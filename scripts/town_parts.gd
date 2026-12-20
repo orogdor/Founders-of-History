@@ -1,6 +1,9 @@
 extends RefCounted
 ## Blender exports separate structural courses. The finished asset is one draw.
+const Finish=preload("res://scripts/tower_finish.gd")
+const PeriodWalls=preload("res://scripts/period_walls.gd")
 const Source=preload("res://assets/domestic/early/town.glb")
+const TimberForts=preload("res://assets/town_life/timber_forts.glb")
 const Banks=preload("res://assets/domestic/early/outcrops.glb")
 const TownAtlas=preload("res://assets/domestic/early/town.png")
 const Paint=preload("res://scripts/town_craft.gdshader")
@@ -12,7 +15,9 @@ static var compiled:Dictionary={}
 
 static func init()->void:
 	if not shapes.is_empty():return
-	for scene:PackedScene in [Source,Banks]:
+	# The square towers and the curtain without fixed stairs replace
+	# their original stages in both detail and overview.
+	for scene:PackedScene in [Source,Banks,TimberForts]:
 		var library:=scene.instantiate()
 		for node:MeshInstance3D in library.find_children("*","MeshInstance3D",true,false):
 			shapes[str(node.name)]=node.mesh
@@ -69,8 +74,10 @@ static func mesh(id:String,variant:int,detail:bool,phase:=3)->ArrayMesh:
 	var a:=polygon_set(id,phase,not detail)
 	var lods:Dictionary={}
 	var result:=ArrayMesh.new()
+	var tower:=id in ["Village","TimberTower","StoneTower","HighGate","WoodGate","StoneGate"]
+	if tower:Finish.early_mesh(a,id not in ["StoneTower","StoneGate"])
 	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a,[],lods)
-	result.surface_set_material(0,material(variant))
+	result.surface_set_material(0,Finish.material(1,id not in ["StoneTower","StoneGate"],variant,detail) if tower else material(variant))
 	result.set_meta("blender_town",id)
 	compiled[cache_key]=result
 	return result
@@ -89,16 +96,22 @@ static func create(root:Node3D,id:String,variant:int,detail:bool,at:Vector3,scal
 		proxy.name="TownOverview"
 		proxy.mesh=mesh(id,variant,false)
 		proxy.visibility_range_begin=55.
-		proxy.visibility_range_begin_margin=2.
 		proxy.add_to_group("town_proxy")
 		piece.visibility_range_end=55.
-		piece.visibility_range_end_margin=2.
+		if id in ["Village","TimberTower","StoneTower","HighGate","WoodGate","StoneGate"]:
+			proxy.custom_aabb=piece.mesh.get_aabb()
+		else:
+			proxy.visibility_range_begin_margin=2.
+			piece.visibility_range_end_margin=2.
 		piece.add_child(proxy)
 	root.add_child(piece,true)
 	return piece
 
 static func change(root:Node3D,phase:int)->void:
 	for child in root.get_children():
+		if child.has_meta("period_wall"):
+			PeriodWalls.change(child,phase)
+			continue
 		if not child.has_meta("assembly"):continue
 		var art:Array=child.get_meta("assembly")
 		child.mesh=mesh(art[0],art[1],art[2],phase)

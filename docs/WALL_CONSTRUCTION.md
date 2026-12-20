@@ -34,6 +34,37 @@ Konstruktsioonide võrdluseks kasutatud allikad:
 - [English Heritage: puitpalissaadidega keskaegsed kindlused](https://www.english-heritage.org.uk/visit/inspire-me/blog/blog-posts/how-to-spot-a-castle-hiding-in-plain-sight/).
 - [UNESCO: Veneetsia 16.–17. sajandi bastionkindlustused](https://whc.unesco.org/en/list/1533/).
 
+## Blenderis modelleeritud müürilõigud
+
+Vaikimisi kasutab mäng 21 moodulit. Puitvalli kolmel kõrgusel on igaühel kolm ehitusviisi. Kivi- ja pronksiajal on valdav sidemetega ümarpalk, rauaajal ja keskajal tahutud diagonaaltoed ning renessansist alates tugevdatud kinnitused. Tavaline ja tugevdatud kivimüür saavad igal ajastul alates pronksiajast oma kõrguse ja ehitusviisi. Salvestatud ehitusajastu jääb alles. Mängija eriprojektid ja klassikaline vaade säilitavad varasema mudelitee.
+
+| Ajastu ja tavaline lõik | Visuaalne eeskuju | Lähivaate kolmnurki enne → nüüd | Kaugvaates enne → nüüd |
+|---|---|---:|---:|
+| Kiviaeg | Teritatud postid, vitsad ja tappidega laudkäik | 2744 → 20 056 | 664 → 626 |
+| Pronksiaeg | Argolise suured sobitatud rahnud, vahekivid ja lihtne rinnatis | 6024 → 37 618 | 588 → 82 |
+| Rauaaeg | Rooma-aegse Britannia kiviread, põletatud telliste vahevööd, lubjatud kaitsesakid | 1604 → 26 010 | 228 → 214 |
+| Keskaeg | Toendkivid, veesülitid ja müüri läbivad ristjad laskeavad | 1936 → 17 430 | 228 → 202 |
+| Renessanss | Kaldus tugisein, ümar kivivöö ja väljapoole avarduv laskeava muldrinnatises | 388 → 8610 | 196 → 144 |
+| Tööstusajastu | Tellisvooder, metallankrud, äravool ja murukate | 388 → 19 874 | 196 → 180 |
+| Tänapäev | Betoonpaneelide liitekohad, raketise jäljed, kaldpostid ja okastraat | 412 → 5804 | 340 → 272 |
+
+Mõõtmise ühik on üks seitsmemeetrine valmis moodul ilma eraldi trepi, rannavundamendi, torni ja väravata. Test võrdleb ühe ja sama liigi, kõrguse ja ajastu geomeetriat. Kolmnurkade hulk kirjeldab geomeetria detailsust. See ei mõõda ajaloolist täpsust, tekstuuride eraldusvõimet ega kaadrisagedust.
+
+Mõõtkava arvestab olemasolevaid müürikäike ja ehitusala. Pronksiaja kivide paigutuse täiendav eeskuju on Jennie Halli [Buried Cities, III, Mycenae](https://www.gutenberg.org/ebooks/9627) illustratsioon 44. Rooma tellisevööde eeskuju on Londinium. Keskaegne ristava on üks piirkondlik variant. Hilisemate vallide puhul on esitatud tugiseina ja rinnatise lõik. Bastioni tervikplaan ja muldvalli tegelik laius on mängu mõõtkavas lihtsustatud. Laskeavad ja traat täiendavad mudelit. Samad piiramise, laskude blokeerimise ja kahjustuste reeglid kehtivad edasi.
+
+## Building the assets
+
+Run the following from the project root using Blender 4.3 and Godot 4.7. Use a fresh temporary directory for the intermediate files.
+
+```sh
+out=$(mktemp -d)
+blender -b --factory-startup --python-exit-code 1 --python tools/build_period_walls.py -- "$out" --save
+godot --headless -s tools/pack_period_walls.gd -- "$out"
+godot --headless -s tests/period_walls.gd
+```
+
+The optional `--save` writes an editable `Curtains.blend` to the temporary directory. The game loads the 42 compressed meshes under `assets/town_life/curtains/`. Use the Blender generator to make persistent geometry changes. Its intermediate streams hold the foundation, body, deck and parapet in that order. The packer stores offsets for the construction steps. Every module is one surface. Nearby finishes share a mesh and use material overrides. Overview meshes batch by material and shape on the world map. Cameras switch to the overview at 28 metres on desktop or 20 metres on mobile with a two-metre margin. The shader reuses the 4096-pixel wall relief map for lime, stone and timber and the game's rain and snow effects.
+
 ## Implementation and validation
 
 `fortification_profile.gd` centralizes orientation, spans, legacy compact tower footprints and guard elevations. `fortification_models.gd` batches geometry by material and caches mesh prototypes. The detail view, construction ghost, inspector thumbnails and world map use the same model family and finishes. Existing painted project textures are reused; no new external asset licence is introduced.
@@ -101,3 +132,31 @@ clear. Normal and custom towers retain their dimensions. Compact guard slots,
 patrol limits and saved guard positions follow the resized deck; five guards
 remain active. Body clearance, the front doorway and saved guard migration are
 covered by geometric and simulation checks, alongside native-game placement QA.
+
+### Müürikäigu pöörded ja tornide viimistlus
+
+Detailkaardi valmis müüril ja ehituse eelvaates määrab
+`curtain_joints.gd` sama meeskonna naaberlõikude ühise lõikejoone. Loogiline
+ehitusvaru säilib. Sirgel ühendusel jagavad otsad sama ristlõiget, pöördel
+lõigatakse need nurga poolitaja järgi. Väike kõrguste erinevus jaotub mööda
+mõlemat lõiku. Mõlemad detailsusastmed kasutavad sama lõiget ning sama
+kõrgusega arvestavad esimese isiku liikumine, tänavatrepi ülaots ja patrull.
+Eri kõrgusega kindlustustasandite ühendustel jäävad alles astmed. Torni ja
+kalju tõttu lühendatud otste, lahtiste müüriotste ja eri meeskondade vahele
+uut läbipääsu ei looda.
+
+`tower_finish.gd` kasutab Blenderi müürimoodulitega sama värvipaletti ja
+materjalikanaleid. Müüriga ühendatud torn pärib sama materjali kasutavate
+müürilõikude levinuima viimistluse, kui mängija pole torni viimistlust ise
+määranud. Torni enda ehitusajastu säilib. Kiviread, tellisvööd, kaldtoed ja
+kinnitused arvestavad ukseavadega. Trepid jäävad torni sisse ning
+külguksed avanevad müürikäigule.
+
+Müürilõigud ja tornid jagavad tekstuure ja varjutajat. Pöördega moodul
+hoiab oma lõikeandmeid kohalikus materjalis, et suures linnas ei saaks
+OpenGL-i jagatud parameetripuhver täis. Pöörde kadumisel võetakse uuesti
+kasutusele algne materjal.
+
+Ühendusi, eelvaadet, materjali pärimist ja viimistluse käsitsi muutmist kontrollib
+`godot --headless -s tests/curtain_joints.gd`. Treppide, ukseavade ja valvurite
+liikumist katab `tests/tower_storeys.gd`.

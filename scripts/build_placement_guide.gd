@@ -23,7 +23,7 @@ static func doorway(candidate: Dictionary, yaw: float) -> Dictionary:
 	var direction := Vector2(sin(yaw),cos(yaw))
 	var entry := Navigation.door(candidate)
 	var door := Vector2(float(entry.x),float(entry.z))
-	if kind in Fort.TOWERS:
+	if kind in Fort.TOWERS and not candidate.has("seaFooting"):
 		# Navigation reserves working space around the tower; the actual public
 		# threshold follows the model's approach corridor, even when attached.
 		door = centre + direction * Frontage.doorway_depth(candidate)

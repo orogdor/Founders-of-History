@@ -16,6 +16,18 @@ func check(ok:bool,message:String)->void:
 func building(kind:String,x:=0.,z:=0.)->Dictionary:return {"type":kind,"x":x,"z":z,"hp":350.,"ready":true,"team":0}
 func _initialize()->void:run.call_deferred()
 func run()->void:
+	var families:={"team":1,"economy":{"realms":[{},{"pop":30.}],"buildings":[]},"familyAccounts":{}}
+	for i in 12:families.familyAccounts[str(i)]={"gold":25.}
+	for i in 11:families.economy.buildings.append(building("house"))
+	check(Growth.independent_home(families),"The last funded household can request a plot in a growing town")
+	families.economy.buildings.append(building("house"))
+	check(not Growth.independent_home(families),"No additional homes when every household has one")
+	for age in 6:
+		var period:={"ages":[0,age]}
+		check(Growth.needs_masonry(period,families)==(age in [1,2,3]),"Enclosure priority in age %d"%age)
+		families.bronzeStoneCurtain=true
+		check(not Growth.needs_masonry(period,families),"Completed masonry releases construction priority")
+		families.erase("bronzeStoneCurtain")
 	var town:Dictionary={"id":9,"name":"QA","team":0,"c":3,"r":3,"economy":Economy.initial_state(4,"continents",1),"world":{"resources":[]}}
 	var state:Dictionary={"ages":[2],"research":[{"known":[],"active":null}],"time":1800.,"seed":4,"cities":[town],"units":[],"settlers":[],"nextSettler":2}
 	for key in town.economy.realms[0].resources:town.economy.realms[0].resources[key]=100.

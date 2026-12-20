@@ -519,15 +519,20 @@ static func age_gate(city: Dictionary,age: int,time: float,limit:=6600.0) -> boo
 static func upgrade_old_walls(state: Dictionary,city: Dictionary,rule: Callable) -> bool:
  var team:=int(city.team);var research:Array=state.get("research",[])
  if int(state.ages[team])<1 or team>=research.size() or "stone_fortifications" not in research[team].get("known",[]):return false
- var priority:=Growth.bronze_town(state,city)
+ var priority:=Growth.masonry_town(state,city)
  if not priority and city.get("stoneDefensePlanV166") is Dictionary and not city.get("perimeterIntegrity",{}).get("closed",false):return false
- var candidates:=[];var active:=0;var waiting:=0
+ var candidates:=[];var outer:=[];var active:=0;var waiting:=0
  for ctx in District.contexts(city):
   for building in ctx.economy.buildings:
    if building.get("virtual",false) or float(building.get("hp",0))<=0:continue
    if building.get("wallUpgradeV184") is Dictionary:active+=1
    if not building.get("ready",false) and (not priority or not building.get("streetHome",false)):waiting+=1
-   if building.get("ready",false) and not building.get("outerRingV184",false) and building.type in ["palisade","woodgate","watchtower"]:candidates.append({"ctx":ctx,"building":building})
+   if building.get("ready",false) and not building.get("disabled",false) and building.type in ["palisade","woodgate","watchtower"]:
+    var order:={"ctx":ctx,"building":building}
+    if building.get("outerRingV184",false):outer.append(order)
+    else:candidates.append(order)
+ # Preserve construction order so crews advance along one stretch.
+ candidates.append_array(outer)
  if candidates.is_empty():return false
  var concurrent:=clampi(int(city.get("builderCount",1))-1,2,6) if priority else mini(3,maxi(1,ceili(float(city.get("builderCount",1)))))
  if active>=concurrent or (not priority and waiting>4):return true
@@ -568,7 +573,7 @@ static func update_builders(state: Dictionary,city: Dictionary) -> void:
  var villages:bool=city.get("villagePlan",false) and pop>=9
  if villages or (pop>=8 and "fortifications" in known) or (builder_nation and pop>=6):
   var crews:=3 if pop>=16 and city.get("stoneDefensePlanV166") is Dictionary else 2
-  if crews==3 and (not city.get("perimeterIntegrity",{}).get("closed",false) or (Growth.bronze_town(state,city) and not city.get("bronzeStoneCurtain",false))):
+  if crews==3 and (not city.get("perimeterIntegrity",{}).get("closed",false) or (Growth.masonry_town(state,city) and not city.get("bronzeStoneCurtain",false))):
    crews=clampi(floori(pop/4.5),3,10)
   if villages:crews=maxi(crews,clampi(floori(pop/3.),3,8))
   city.builderCount=crews
@@ -700,7 +705,9 @@ static func tick(state: Dictionary,city: Dictionary,runtime: Dictionary,rule: Ca
    if b.type==slot.type and float(b.get("hp",0))>0 and Vector2(b.x,b.z).distance_to(Vector2(slot.x,slot.z))<(1.0 if slot.get("drawnWallV175",false) else 4.5):placed=true;break
   if placed:continue
   var cost:Dictionary=Econ.DATA.data.buildings[slot.type].cost
-  var budget:=budget_error(state,city,cost,existing is Dictionary and int(existing.get("constructed",0))>0)
+  # A first capital ring remains new construction after the first gate.
+  var repair:bool=not existing.get("civicCapitalInnerV2",false) and int(existing.get("constructed",0))>0
+  var budget:=budget_error(state,city,cost,repair)
   if not budget.is_empty():
    city.aiStoneDefenseStatusV166={"reason":budget,"at":state.time}
    # Food and housing hold the whole project. A costly tower may wait while
@@ -715,6 +722,7 @@ static func tick(state: Dictionary,city: Dictionary,runtime: Dictionary,rule: Ca
   var local_runtime:Dictionary=runtime if dc==0 and dr==0 else (runtime_for.call(ctx) if runtime_for.is_valid() else {})
   if not local_runtime.has("nav"):continue
   nav=local_runtime.nav
+  if slot.type in Perimeter.Profile.TOWERS:WallDraw.align_planned_structure(slot,District.physical_buildings(city,ctx))
   if blocked(slot,ctx.economy.buildings,nav,terrain):continue
   var bounds:Dictionary=footprint(slot);var blocked_deposit:=false
   for resource in ctx.world.get("resources",[]):
@@ -881,7 +889,7 @@ static func repair_old(state: Dictionary,city: Dictionary,context_for: Callable,
 
  var team:=int(city.team);var plan:Variant=city.get("stoneDefensePlanV166")
  if int(state.ages[team])<1 or not plan is Dictionary or plan.get("slots",[]).is_empty() or float(state.time)<float(city.get("nextOldWallRepairV215",0)):return false
- var priority:=Growth.bronze_town(state,city)
+ var priority:=Growth.masonry_town(state,city)
  city.nextOldWallRepairV215=float(state.time)+(8. if priority and not city.get("bronzeStoneCurtain",false) else 16.)
  if priority and float(state.time)>=float(city.get("nextWallDeliverySurvey",0)):
   city.nextWallDeliverySurvey=float(state.time)+60.
@@ -974,6 +982,7 @@ static func repair_old(state: Dictionary,city: Dictionary,context_for: Callable,
    if not str(rule.call(ctx,type)).is_empty():continue
    var slot:Dictionary=old.duplicate(true);slot.type=type;slot.x=point.x-dc*225.0;slot.z=point.y-dr*195.0;slot.plannedDefense=true;slot.oldPerimeterRepairV215=true
    if type in ["palisade","stonewall","reinforced_wall"] and ctx.economy.buildings.any(func(b):return WallDraw.crosses_gate(slot,b)):continue
+   if type in Perimeter.Profile.TOWERS:WallDraw.align_planned_structure(slot,District.physical_buildings(city,ctx))
    if repair_blocked(slot,ctx,nav,city,global_terrain):continue
    if not nav.preserves_access(slot,ctx.economy.buildings,ctx.world.get("workers",{}),ctx.economy.get("cargo",[])):
     if type in ["palisade","stonewall","reinforced_wall"] and not wall_needs_access:

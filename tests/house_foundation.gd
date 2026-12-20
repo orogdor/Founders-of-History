@@ -121,6 +121,14 @@ func check_shallow_yard(hill:Hillside)->void:
 		for axis:Vector2 in [Vector2.RIGHT,Vector2.DOWN,Vector2(.6,.8)]:
 			var sample:=func(x,z):return 3.+Vector2(x,z).dot(axis)*rise
 			check(Foundation.yard_needs_terrace(area,sample)==(degrees>=10.),"Terrace threshold %.2f degrees, direction %s"%[degrees,str(axis)])
+	# A beach can have a sharp drop at one edge, or a narrow ridge in
+	# the middle. Neither represents the slope of the whole yard.
+	var bank:=func(x,_z):return 2.-maxf(0.,x-Foundation.CELL.x)*.45
+	check(not Foundation.yard_needs_terrace(area,bank),"A steep shoreline touching one end leaves the rest of the yard on grade")
+	check(not Foundation.yard_needs_terrace(area,func(x,_z):return absf(x)*.25),"Opposite banks do not form one sustained hillside")
+	var coast:=func(x,z):return .1+.025*x+.033*z
+	check(not Foundation.yard_needs_terrace(area,coast),"A large coastal plot stays natural despite a drop over half a metre")
+	check(Foundation.yard_needs_terrace(area,func(x,z):return .1+.22*x+.12*z),"A real slope can still need a terrace close to sea level")
 	hill.slope=Vector2(tan(deg_to_rad(8.)),0.)
 	var house:=hill.create_designed_building("house",0)
 	hill.add_child(house)
@@ -132,6 +140,30 @@ func check_shallow_yard(hill:Hillside)->void:
 	check(not house.has_meta("terraced_yard"),"Shallow yard receives no retaining wall or raised cap")
 	hill.conform_designed_yard(house)
 	house.free()
+	hill.slope=Vector2(.05,-.18)
+
+func check_preview(hill:Hillside)->void:
+	var plan:=preload("res://scripts/building_proportions.gd").fresh("house",2)
+	var model:=hill.create_designed_building("house",2,plan)
+	hill.add_child(model)
+	model.set_meta("preview_plan",plan)
+	var yard:MeshInstance3D=model.find_child("WeatheredYard",true,false)
+	var flat_mesh:=yard.mesh
+	for grade in [Vector2(.05,.06),Vector2(.06,.05),Vector2(.22,-.13),Vector2(.05,.06)]:
+		hill.slope=grade
+		model.position=Vector3(0.,3.,0.)
+		Foundation.fit(model,plan,hill.display_height)
+		hill.conform_designed_yard(model)
+		if grade.length()>.2:
+			check(model.has_meta("terraced_yard") and yard.mesh==flat_mesh,"Mountain preview restores the original level deck")
+			continue
+		check(not model.has_meta("terraced_yard") and yard.mesh!=flat_mesh,"Coastal preview drapes the yard after moving off a hillside")
+		check(model.has_node("HouseFoundation"),"House still has support on the grading change")
+		var points:PackedVector3Array=yard.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		for vertex in points:
+			var at:=hill.to_local(yard.to_global(vertex))
+			check(absf(at.y-hill.display_height(at.x,at.z)-.025)<.001,"No hovering yard or accumulated preview offsets")
+	model.free()
 	hill.slope=Vector2(.05,-.18)
 
 func _initialize():run.call_deferred()
@@ -183,6 +215,7 @@ func run()->void:
 					if i>nf and tread[1]<walk[i-1][1]:check(walk[i-1][1]-tread[1]<=.191,"Unsafe riser "+label)
 				model.free()
 	check_shallow_yard(hill)
+	check_preview(hill)
 	check_survey()
 	check_terrace(hill)
 	var bare_plan:Dictionary=preload("res://data/house_default_designs.json").data.house.duplicate(true)

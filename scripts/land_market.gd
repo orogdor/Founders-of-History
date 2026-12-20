@@ -114,7 +114,7 @@ static func fit_home_offer(lot:Dictionary,neighbors:Array,offers:Array,age:int,n
 	const Fort=preload("res://scripts/fortress_frontage.gd")
 	for b:Dictionary in neighbors:
 		if b.get("virtual",false) or float(b.get("hp",0))<=0.:continue
-		if b.type in Fort.Profile.TOWERS+Fort.Profile.GATES:blockers.append(Fort.passage(b))
+		if Fort.has_passage(b):blockers.append(Fort.passage(b))
 		blockers.append(footprint(b,age))
 	for other:Dictionary in offers:blockers.append(polygon(other))
 	for obstacle:PackedVector2Array in blockers:

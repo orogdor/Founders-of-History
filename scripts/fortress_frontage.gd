@@ -18,20 +18,52 @@ static func doorway_depth(b:Dictionary)->float:
 
 # Keep the approach as public land right up to the threshold. Incomplete
 # municipal works already reserve their future door or gate.
-static func passage(b:Dictionary)->PackedVector2Array:
+static func has_passage(b:Dictionary)->bool:
+	return b.get("type") in Profile.TOWERS+Profile.GATES or (b.get("type") in Profile.WALLS and b.get("wallStair",false))
+
+# Local +Z faces the defenders. Keep the public landing and the narrow
+# flight clear, without reserving the inside edge of the whole curtain.
+static func stair(b:Dictionary)->Dictionary:
+	var half:=minf(3.2,Profile.span(b)*.5)-.55
+	var offset:=Profile.depth(b)+1.4
+	return {"foot":Profile.world_point(Vector2(-half,offset),b),
+		"turn":Profile.world_point(Vector2(half,offset),b),
+		"top":Profile.world_point(Vector2(half,0.),b)}
+
+static func stair_entry(b:Dictionary)->Dictionary:
+	return Walls.as_point(stair(b).foot)
+
+static func passage(b:Dictionary,outside_only:=false)->PackedVector2Array:
+	if b.type in Profile.WALLS and b.get("wallStair",false):
+		return rectangle(b,minf(3.2,Profile.span(b)*.5)+.2,Profile.depth(b),Profile.depth(b)+2.65)
 	if b.type in Profile.TOWERS:
 		var depth:=doorway_depth(b)
-		return rectangle(b,1.65,0.,depth+5.)
+		var approach:=rectangle(b,1.65,depth+.08 if outside_only else 0.,depth+5.)
+		if b.has("seaFooting") and b.has("landEntry"):
+			var end:=Vector2(b.landEntry.x,b.landEntry.z)
+			for corner in [Vector2(-1,-1),Vector2(-1,1),Vector2(1,1),Vector2(1,-1)]:approach.append(end+corner*1.35)
+			approach=Geometry2D.convex_hull(approach)
+			approach.resize(approach.size()-1)
+		return approach
 	if b.type in Profile.GATES:return rectangle(b,2.1,-8.,8.)
 	return PackedVector2Array()
+
+# An attached curtain is clipped inside the tower but must never
+# re-emerge through the door or across a seaward tower's landing.
+static func cuts_entry(wall:Dictionary,tower:Dictionary)->bool:
+	if wall.type not in Profile.WALLS or tower.type not in Profile.TOWERS:return false
+	if Vector2(wall.x,wall.z).distance_squared_to(Vector2(tower.x,tower.z))>pow(Profile.span(wall)*.5+16.,2):return false
+	var width:=Profile.depth(wall)
+	var footprint:=rectangle(wall,Profile.span(wall)*.5,-width,width)
+	return not Geometry2D.intersect_polygons(footprint,passage(tower,true)).is_empty()
 
 static func blocks_passage(poly:PackedVector2Array,buildings:Array)->bool:
 	if poly.size()<3:return false
 	var box:=Rect2(poly[0],Vector2.ZERO)
 	for p in poly:box=box.expand(p)
 	for b:Dictionary in buildings:
-		if b.get("type") not in Profile.TOWERS+Profile.GATES or b.get("virtual",false) or b.get("hp",1)<=0:continue
-		if not box.grow(12.).has_point(Vector2(b.x,b.z)):continue
+		if not has_passage(b) or b.get("virtual",false) or b.get("hp",1)<=0:continue
+		if not box.grow(15.).has_point(Vector2(b.x,b.z)):continue
 		if not Geometry2D.intersect_polygons(poly,passage(b)).is_empty():return true
 	return false
 
@@ -44,4 +76,4 @@ static func landing(tower:Dictionary,wall:Dictionary,interval:Vector2)->Vector2:
 	return Profile.world_point(Vector2(station,0.),wall)
 
 static func linked(tower:Dictionary,wall:Dictionary)->bool:
-	return tower.get("team",-1)==wall.get("team",-2) and walkable(wall) and Walls.tower_joins(tower,wall)
+	return tower.get("team",-1)==wall.get("team",-2) and walkable(wall) and Walls.tower_intersects_wall(tower,wall,Vector2.ONE*(Profile.tower_radius(tower)+.55))

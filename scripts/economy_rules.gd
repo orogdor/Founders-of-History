@@ -116,10 +116,11 @@ static func ready(state: Dictionary, team: int, type: String) -> bool:
 		if b.team == team and Availability.supplies_building(b.type,type) and b.get("ready",false) and float(b.get("hp",0))>0: return true
 	return false
 
-static func requirement(state: Dictionary, team: int, type: String) -> String:
+static func requirement(state: Dictionary, team: int, type: String, imported_stone:=false) -> String:
 	var definitions: Dictionary = DATA.data.buildings
 	var missing: Array[String] = []
 	for id in definitions.get(type,{}).get("requires",[]):
+		if imported_stone and id=="quarry":continue
 		if not ready(state,team,id): missing.append(definitions[id].name)
 	return "Needs: "+", ".join(missing) if not missing.is_empty() else ""
 

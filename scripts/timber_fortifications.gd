@@ -71,20 +71,6 @@ static func deck(b,width:float,depth:float,y:float,detail:bool,side_entries:=fal
 		b.box(WOOD,Vector3(0,y-.1,z),Vector3(width-1.24 if side_entries and absf(z)<.9 else width,.2,step-.012))
 	b.color=Color.WHITE
 
-static func stairs(b,run:float,y:float,z:float,width:float,detail:bool) -> void:
-	var count:=maxi(3,ceili(y/.23));var tread:=run/count
-	for i in count:
-		var top:float=(i+1)*y/count
-		b.box(WOOD,Vector3(-run*.5+(i+.5)*tread,top-.075,z),Vector3(tread+.035,.15,width))
-	for side in [-1,1]:
-		var edge:float=z+side*(width*.5-.07)
-		b.bar(WOOD,Vector3(-run*.5,.02,edge),Vector3(run*.5,y-.18,edge),.11,5 if detail else 4)
-	# The outside handrail stays inside the building's existing footprint.
-	var edge:=z+width*.5
-	b.bar(WOOD,Vector3(-run*.5,.92,edge),Vector3(run*.5,y+.92,edge),.07,5 if detail else 4)
-	for i in 5:
-		var t:=float(i)/4;post(b,Vector3(lerpf(-run*.5,run*.5,t),y*t,edge),.96,.07,detail)
-
 static func roof_face(b,half_width:float,depth:float,eave:float,peak:float,detail:bool) -> void:
 	# Closed roof boarding stops sunlight leaking through shingle seams.
 	b.color=Color.WHITE*.78 if detail else Color.WHITE
@@ -159,16 +145,10 @@ static func wall(b,length:float,y:float,tier:int,detail:bool) -> void:
 	for x in [-length*.36,length*.36]:
 		post(b,Vector3(x,-.3,1.0),y+.35,.16,detail)
 		b.bar(WOOD,Vector3(x,.25,1.8),Vector3(x,y-.22,.45),.12,5)
-	if length>=6.0:
-		var run:=minf(7.2,length-.8);stairs(b,run,y,1.68,1.14,detail)
-		var rail_end:=run*.5-1.05
-		b.box(WOOD,Vector3((-length*.5+rail_end)*.5,y+.88,1.02),Vector3(rail_end+length*.5,.14,.12))
-		for x in [-length*.5+.15,rail_end]:post(b,Vector3(x,y,1.02),.95,.075,detail)
-	else:
-		b.box(WOOD,Vector3(0,y+.88,1.02),Vector3(length,.14,.12))
-		for x in [-length*.4,length*.4]:post(b,Vector3(x,y,1.02),.95,.075,detail)
+	# Public stairways are fitted to accessible stretches by TowerWalkways.
+	b.box(WOOD,Vector3(0,y+.88,1.02),Vector3(length,.14,.12))
+	for x in [-length*.4,length*.4]:post(b,Vector3(x,y,1.02),.95,.075,detail)
 
-# Shape the shaft and the pointed gallery rail from the same continuous logs.
 static func watch_log(b,foot: Vector3,top: Vector3,radius: float,band: Vector2,detail: bool,seed: float) -> void:
 	var sides:=8 if detail else 4
 	var color:=Color.WHITE*(0.78+variation(seed)*0.32)

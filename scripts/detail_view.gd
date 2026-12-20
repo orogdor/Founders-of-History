@@ -622,6 +622,15 @@ func conform_field(model:Node3D,ready:=true)->void:
 		node.mesh=field_meshes[key]
 
 func conform_designed_yard(model: Node3D) -> void:
+	# The cursor can move the same preview between a slope and a flat
+	# site. Start from the original mesh and fittings at every new pose.
+	var preview:=model.has_meta("preview_plan")
+	var originals:Dictionary=model.get_meta("yard_originals",{})
+	for node in originals:
+		if originals[node] is Mesh:node.mesh=originals[node]
+		else:node.position=originals[node]
+	originals.clear()
+	if preview:model.set_meta("yard_originals",originals)
 	# The enclosing wall, paths and furnishings already sit on the level cap.
 	if model.get_meta("terraced_yard",false):return
 	if model.get_child_count()>0 and model.has_meta("designer_id"):
@@ -629,16 +638,19 @@ func conform_designed_yard(model: Node3D) -> void:
 		var pose:=model.transform*raw.transform
 		for part in raw.get_children():
 			if not part.has_meta("yard_anchor"):continue
+			if preview:originals[part]=part.position
 			var anchor:Vector3=pose*Vector3(part.get_meta("yard_anchor"))
 			part.position.y+=(display_height(anchor.x,anchor.z)+.018-anchor.y)/pose.basis.y.length()
 	if str(model.get_meta("designer_id","")).begins_with("house@"):
 		for prop: Node3D in model.find_children("HouseholdYard_*","Node3D",true,false):
+			if preview:originals[prop]=prop.position
 			var at:=to_local(prop.global_position)
 			at.y=display_height(at.x,at.z)+0.025
 			prop.global_position=to_global(at)
 	for candidate in model.find_children("*","MeshInstance3D",true,false):
 		if candidate.has_meta("yard_anchor"):continue
 		if candidate.has_meta("yard_fitting"):
+			if preview:originals[candidate]=candidate.position
 			var at:=to_local(candidate.global_position)
 			at.y=display_height(at.x,at.z)+0.025
 			candidate.global_position=to_global(at)
@@ -648,6 +660,7 @@ func conform_designed_yard(model: Node3D) -> void:
 		var lift:=0.038 if candidate.name=="WornEntrancePath" else 0.025
 		if candidate.name=="CourtyardPaving" and Period.age_of(str(model.get_meta("designer_id","")))==2:
 			lift=0.051
+		if preview:originals[candidate]=candidate.mesh
 		var original:ArrayMesh=candidate.mesh;var adjusted:=ArrayMesh.new()
 		for surface in original.get_surface_count():
 			var arrays:=original.surface_get_arrays(surface);var vertices:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
@@ -1204,7 +1217,7 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 			for rotor in model.find_children(pattern,"Node3D",true,false):
 				mill_rotors.append(rotor)
 
-	ramparts.rebuild(city.economy.buildings,fort_models,age)
+	ramparts.rebuild(city.economy.buildings,fort_models,age,display_height)
 	patrol_revision=-1
 	if shade_count>0:ContactShades.install(building_root,shade)
 	if ground_cover!=null:ground_cover.set_areas(cover_areas)

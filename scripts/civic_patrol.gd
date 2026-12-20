@@ -38,7 +38,11 @@ func plan(site:Dictionary,spans:Array)->void:
 		var b:Vector2=s.b-tangent*.67
 		var outward:=tangent.orthogonal()
 		if outward.dot((a+b)*.5-centre)<0.:outward=-outward
-		decks.append({"a":a,"b":b,"height":s.height,"length":a.distance_to(b),"out":outward})
+		var levels:=Vector2(s.height,s.height)
+		if s.has("run"):
+			var edges:=Vector2(s.run.start.z,s.run.end.z)
+			levels=edges.lerp(Vector2(edges.y,edges.x),.67/length)
+		decks.append({"a":a,"b":b,"levels":levels,"height":s.height,"length":a.distance_to(b),"out":outward})
 	decks.sort_custom(func(a,b):return a.length>b.length)
 	if stops.size()<2:
 		stops.append(centre+Vector2(11.,8.))
@@ -69,7 +73,9 @@ static func wall_step(d:Dictionary,now:float)->Dictionary:
 	var ratio:=clampf(step/duration,0.,1.)
 	var p:Vector2=d.a.lerp(d.b,1.-ratio if returning else ratio)
 	var facing:Vector2=d.out if step>=duration else d.b.direction_to(d.a) if returning else d.a.direction_to(d.b)
-	return {"position":Vector3(p.x,d.height,p.y),"heading":atan2(facing.x,facing.y),"walking":step<duration}
+	var levels:Vector2=d.get("levels",Vector2(d.height,d.height))
+	var elevation:=lerpf(levels.x,levels.y,1.-ratio if returning else ratio)
+	return {"position":Vector3(p.x,elevation,p.y),"heading":atan2(facing.x,facing.y),"walking":step<duration}
 
 func street_step(agent:Dictionary,nav:LocalNavigation,assignment:Dictionary,now:float,dt:float)->void:
 	var gate:bool=assignment.role=="gate"

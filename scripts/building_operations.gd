@@ -336,7 +336,7 @@ static func wall_upgrade_plan(state: Dictionary,city: Dictionary,building: Dicti
 		original=definition.cost
 		if type=="palisade":base.wood=12;base.stone=2
 		elif type=="woodgate":base.wood=18;base.stone=4
-	var span:=maxf(1.0,float(building.get("palisadeSpanV167",7))/7.0) if type in WALLS else 1.0
+	var span:=maxf(1.0,preload("res://scripts/fortification_profile.gd").span(building)/7.0) if type in WALLS else 1.0
 	var cost:Dictionary={}
 	for material in base:
 		var amount:=ceili(maxf(0,float(base[material])-float(original.get(material,0)))*0.75*span)
@@ -352,14 +352,23 @@ static func upgrade_wall(state: Dictionary,city: Dictionary,building: Dictionary
 	Economy.spend_resources(stock,plan.cost);var materials:=0.0
 	for amount in plan.cost.values():materials+=float(amount)
 	var upgrade:Dictionary={"targetEra":int(state.get("ages",[])[int(city.team)]) if int(city.team)<state.get("ages",[]).size() else int(building.get("fortificationEra",0)),"type":building.type,"targetType":plan.type,"targetTier":plan.tier,"x":building.x,"z":building.z,"team":building.team,"progress":0,"total":plan.total,"materialsRemaining":materials,"materialsTotal":materials}
-	for key in ["wallAxis","wallAngleV175","palisadeSpanV167","navWidth","navDepth"]:
+	for key in ["wallAxis","wallAngleV175","buildingRotationV228","palisadeSpanV167","navWidth","navDepth","landEntry","accessEntry","woodFortTierV1757"]:
 		if building.has(key):upgrade[key]=building[key]
 	building.wallUpgradeV184=upgrade;return {"upgrade":upgrade,"cost":plan.cost}
 
 static func finish_wall_upgrade(owner: Dictionary) -> void:
 	var upgrade:Dictionary=owner.wallUpgradeV184
 	if owner.get("extendedPalisadeV166",false) and not owner.get("palisadeSpanV167",0) and owner.type in WALLS:owner.palisadeSpanV167=14
+	if owner.type!=upgrade.targetType:
+		if owner.type=="watchtower":
+			owner.towerRadius=preload("res://scripts/fortification_profile.gd").tower_radius(owner)
+		# A retained wooden plan would hide the new masonry model.
+		owner.erase("houseDesignV354")
+		owner.erase("wallRulesVersion")
+		if not owner.has("damageMaxHp"):owner.damageMaxHp=350.
 	owner.type=upgrade.targetType
+	preload("res://scripts/battle_siege_rules.gd").prepare_wall(owner)
+	if owner.type not in WALLS:owner.erase("wallStair")
 	if upgrade.get("roadGateConversion",false):
 		owner.erase("extendedPalisadeV166")
 		owner.palisadeSpanV167=7.

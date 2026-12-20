@@ -1,4 +1,6 @@
 extends RefCounted
+const GateRoads=preload("res://scripts/ai_road_gates.gd")
+const Expansion=preload("res://scripts/urban_expansion.gd")
 const Terrain=preload("res://scripts/terrain_defense_plan.gd")
 const Urban=preload("res://scripts/historic_urban.gd")
 const District=preload("res://scripts/district_context.gd")
@@ -21,11 +23,15 @@ static func suburb_demand(city:Dictionary)->Dictionary:
  var outline:Array=Urban.Layout.survey_outline(old) if old is Dictionary else []
  if outline.is_empty():return {"ready":false,"count":0,"cluster":[],"required":13}
  var candidates:=[]
+ var ai:=int(city.get("team",0))>0
+ var axis:=Expansion.corridor(city) if ai else {}
  for ctx in District.contexts(city):
+  if Expansion.rural(city,ctx):continue
   for b in ctx.economy.get("buildings",[]):
-   if float(b.get("hp",0))<=0 or b.get("virtual",false) or b.get("type","") not in ROOFS:continue
+   if float(b.get("hp",0))<=0 or b.get("virtual",false) or (b.get("type","") not in ROOFS and b.get("type","") not in Expansion.WORKSHOPS):continue
    var shifted:Dictionary=b.duplicate();shifted.x=float(b.x)+(int(ctx.c)-int(city.c))*225;shifted.z=float(b.z)+(int(ctx.r)-int(city.r))*195
    var p:=Vector2(shifted.x,shifted.z)
+   if ai and not Expansion.in_suburb(axis,p):continue
    if not Terrain.inside(p,outline) and Urban.distance_to_curtain(p,outline)<=115 and b.get("ready",false):candidates.append(shifted)
  var groups:=[];var seen:Dictionary={}
  for i in candidates.size():
@@ -43,9 +49,9 @@ static func suburb_demand(city:Dictionary)->Dictionary:
   var houses:=0
   for roof:Dictionary in cluster:
    if roof.type=="house":houses+=1
-  var needed:=4 if dense and houses>=2 else 13
+  var needed:=(8 if ai else 4) if (ai or dense) and houses>=2 else 13
   if cluster.size()>=needed:return {"ready":true,"count":candidates.size(),"cluster":cluster,"required":needed}
- return {"ready":false,"count":candidates.size(),"cluster":largest,"required":4 if dense else 13}
+ return {"ready":false,"count":candidates.size(),"cluster":largest,"required":8 if ai else 4 if dense else 13}
 
 static func point(v:Vector2)->Dictionary:return {"x":v.x,"z":v.y}
 static func safe(p:Vector2,kind:Callable,passable:Callable)->bool:
@@ -251,7 +257,7 @@ static func arc_candidates(arc:Array,inner:Array,center:Vector2,walls:Array,buil
   if suburb_ready:
    for home in cluster:
     if Terrain.inside(Vector2(home.x,home.z),poly):protected+=1
-   if protected<3:continue
+   if protected<maxi(3,ceili(cluster.size()*.7)):continue
   if plots<3 and occupied<2:continue
   var distance:=middle.distance_to(Vector2(coast[floori(coast.size()/2.0)].x,coast[floori(coast.size()/2.0)].z))
   var score:float=150+minf(8500,polygon_area)/170+mini(22,plots)*3+mini(2,old_gates.size())*20+occupied*12+protected*85+(320 if maritime and natural.kind=="water" else 0)-distance*0.18
@@ -276,7 +282,7 @@ static func arc_candidates(arc:Array,inner:Array,center:Vector2,walls:Array,buil
    if suburb_ready:
     for home in cluster:
      if Terrain.inside(Vector2(home.x,home.z),poly):protected+=1
-    if protected<3:continue
+    if protected<maxi(3,ceili(cluster.size()*.70)):continue
    var blocked:=false
    for building in buildings:
     var p:=Vector2(building.x,building.z)
@@ -298,12 +304,94 @@ static func arc_candidates(arc:Array,inner:Array,center:Vector2,walls:Array,buil
    candidates.append({"arc":arc,"points":points,"area":polygon_area,"shared":shared,"oldGates":old_gates,"plots":plots,"occupiedHomes":occupied,"protectedCluster":protected,"rank":score})
  return candidates
 
+# A quay-side suburb can have one flank on the sea. Stop both wall
+# runs at the actual bank. Validate the entire connecting water barrier,
+# including its depth, before counting it as a defended boundary.
+static func shore_cut(points:Array,kind:Callable,passable:Callable)->Dictionary:
+ var first:=-1
+ var last:=-1
+ var enter:={}
+ var leave:={}
+ var previous:=Terrain.point(points.front())
+ var wet:=false
+ for i in range(1,points.size()):
+  var end:=Terrain.point(points[i])
+  for sample:Vector2 in sample_line(previous,end,1.):
+   var water:bool=kind.call(sample.x,sample.y)=="water"
+   if not water and not passable.call(sample.x,sample.y):return {}
+   if water!=wet:
+    var land:=previous if water else sample
+    var sea:=sample if water else previous
+    for j in 8:
+     var mid:=land.lerp(sea,.5)
+     if kind.call(mid.x,mid.y)=="water":sea=mid
+     else:land=mid
+    # Keep the timber post just inland. Slot coordinates are rounded
+    # when walls are split into panels.
+    var foot:=land+sea.direction_to(land)*.32
+    if not safe(foot,kind,passable):return {}
+    if water:
+     if first>=0:return {}
+     first=i
+     enter={"dry":foot,"wet":sea}
+    else:
+     last=i
+     leave={"dry":foot,"wet":sea}
+    wet=water
+   previous=sample
+ if first<0:return {"points":points}
+ if last<0 or wet or first==last:return {}
+ var a:Vector2=enter.wet
+ var b:Vector2=leave.wet
+ var span:=a.distance_to(b)
+ if span<5.:return {}
+ var out:=a.direction_to(b).orthogonal()
+ var toward:=Terrain.point(points[first])-a
+ if out.dot(toward)<0.:out=-out
+ var trace:=[]
+ var steps:=ceili(span/1.5)
+ var length:=0.
+ for j in range(steps+1):
+  var base:=a.lerp(b,float(j)/steps)
+  var offset:=0.
+  while offset>-20. and kind.call(base.x+out.x*offset,base.y+out.y*offset)=="water":offset-=.5
+  if offset<=-20.:return {}
+  while offset<20. and kind.call(base.x+out.x*offset,base.y+out.y*offset)!="water":offset+=.25
+  if offset>=20.:return {}
+  var p:=base+out*(offset+.12)
+  for depth in [.0,.8,2.4]:
+   var q:Vector2=p+out*depth
+   if kind.call(q.x,q.y)!="water":return {}
+  if not trace.is_empty():
+   var prev:=Terrain.point(trace.back())
+   if p.distance_to(prev)>4.:return {}
+   for q in sample_line(prev,p,.5):
+    if kind.call(q.x,q.y)!="water":return {}
+   length+=p.distance_to(prev)
+  trace.append(point(p))
+ var cut:=points.slice(0,first)
+ if Terrain.point(cut.back()).distance_to(enter.dry)<3.1:
+  if cut.size()==1:return {}
+  cut.pop_back()
+ cut.append(point(enter.dry))
+ var skip:=cut.size()
+ cut.append(point(leave.dry))
+ if Terrain.point(points[last]).distance_to(leave.dry)<3.1:last+=1
+ if last>=points.size():return {}
+ cut.append_array(points.slice(last))
+ return {"points":cut,"skip":skip,"coast":trace,"length":length}
+
 static func finish_candidate(candidate:Dictionary,inner:Array,walls:Array,gates:Array,kind:Callable,passable:Callable,preview:Callable,maritime:bool,defer_previews:=false)->Variant:
  var Wall=preload("res://scripts/wall_draw.gd")
  var arc:Array=candidate.arc.duplicate(true);var points:Array=candidate.points;var natural:Variant=candidate.get("natural")
  if natural is Dictionary and natural.kind=="mountain" and natural.get("partialV195",false):
   arc[0]=point(wall_contact(Vector2(arc[0].x,arc[0].z),walls,gates));var end:=arc.size()-1;arc[end]=point(wall_contact(Vector2(arc[end].x,arc[end].z),walls,gates))
  var segments:=[]
+ var cut:={}
+ if maritime and candidate.get("gateHull",false):
+  cut=shore_cut(points,kind,passable)
+  if cut.is_empty():return null
+  points=cut.points
  if natural is Dictionary:
   var coast:Array=natural.coast
   for pair in [[arc[0],coast[0]],[arc.back(),coast.back()]]:
@@ -316,6 +404,7 @@ static func finish_candidate(candidate:Dictionary,inner:Array,walls:Array,gates:
    for segment in line.segments:segment.type="palisade";segment.plannedDefense=true;segment.outerRingV184=true;segments.append(segment)
  else:
   for i in range(1,points.size()):
+   if i==cut.get("skip",-1):continue
    var a:=Vector2(points[i-1].x,points[i-1].z);var b:=Vector2(points[i].x,points[i].z)
    for p in sample_line(a,b,1.5):
     if not safe(p,kind,passable):return null
@@ -329,13 +418,13 @@ static func finish_candidate(candidate:Dictionary,inner:Array,walls:Array,gates:
  if share<0.10 or share>0.75:return null
  var gate:Variant=candidate.oldGates[0] if not candidate.oldGates.is_empty() else null
  if gate==null and not gates.is_empty():
-  var front:=Vector2(points[3].x,points[3].z);var closest:=INF
+  var front:=Terrain.point(points[points.size()/2]);var closest:=INF
   for g in gates:
    var d:=Vector2(g.x,g.z).distance_to(front)
    if d<closest:closest=d;gate=g
  if natural==null:
   if gate==null:return null
-  var middle:=Terrain.point(arc[floori(arc.size()/2.)]);var forward:=(Terrain.point(points[3])-middle).normalized()
+  var middle:=Terrain.point(arc[floori(arc.size()/2.)]);var forward:=(Terrain.point(points[points.size()/2])-middle).normalized()
   var options:=[]
   for j in range(1,segments.size()-1):
    var delta:=Vector2(segments[j].x,segments[j].z)-Vector2(gate.x,gate.z)
@@ -350,12 +439,41 @@ static func finish_candidate(candidate:Dictionary,inner:Array,walls:Array,gates:
    if not crossed and bool(preview.call(gateway)):
     segments[option.i]=gateway;opened=true;break
   if not opened:return null
+  # The way out along the new high street need not be the quay entrance.
+  # Fit extra gates at established crossings before builders lay any panels.
+  if candidate.has("roads") and not candidate.roads.is_empty():
+   var reserved:=gates.duplicate()
+   for segment in segments:
+    if segment.type=="woodgate":reserved.append(segment)
+   for i in segments.size():
+    var panel:Dictionary=segments[i]
+    if panel.type!="palisade" or Wall.Profile.span(panel)<4.:continue
+    var center:=Terrain.point(panel)
+    if reserved.any(func(g):return center.distance_to(Terrain.point(g))<15.):continue
+    var near:=GateRoads.nearby_traffic(candidate.roads,panel)
+    if not near.any(func(p):return center.distance_to(Terrain.point(p))<3.):continue
+    if not GateRoads.road_crosses(panel,near):continue
+    var side_gate:=panel.duplicate(true)
+    side_gate.type="woodgate"
+    side_gate.hp=350
+    if segments.any(func(s):return not is_same(s,panel) and Wall.crosses_gate(s,side_gate)):continue
+    if not bool(preview.call(side_gate)):continue
+    segments[i]=side_gate
+    reserved.append(side_gate)
  elif candidate.oldGates.is_empty():return null
  if not defer_previews:
   for segment in segments:
    if not bool(preview.call(segment)):return null
  var boundary:Array=arc.duplicate(true)
- if natural is Dictionary:
+ if cut.has("coast"):
+  var trace:Array=cut.coast
+  var contour:=points.slice(1,cut.skip)
+  contour.append_array(trace)
+  contour.append_array(points.slice(cut.skip,points.size()-1))
+  contour.reverse()
+  boundary.append_array(contour)
+  natural={"kind":"water","coast":trace,"naturalLengthV194":cut.length,"partialV195":true}
+ elif natural is Dictionary:
   var coast:Array=natural.coast.duplicate(true);coast.reverse();boundary.append_array(coast)
  else:
   var mids:Array=points.slice(1,points.size()-1);mids.reverse();boundary.append_array(mids)
@@ -388,7 +506,7 @@ static func detours(candidate:Dictionary,blocked:Vector2,cluster:Array)->Array:
   var protected:=0
   for home:Dictionary in cluster:
    if Geometry2D.is_point_in_polygon(Terrain.point(home),packed):protected+=1
-  if protected<3:continue
+  if protected<maxi(3,ceili(cluster.size()*.70)):continue
   result.append(candidate.merged({"points":altered,"area":actual_area,"protectedCluster":protected,"detour":true},true))
  return result
 
@@ -414,6 +532,74 @@ var survey_pending_candidate:Dictionary={}
 var survey_pending_plan:Variant=null
 var survey_preview_index:=0
 
+# Start at the occupied gate. Follow a buffered hull around the actual
+# neighbourhood before considering larger belts or a natural barrier.
+var gate_roads:Dictionary={}
+var gate_anchor:=-1
+var gate_trial:=0
+var gate_site:Dictionary={}
+
+func gate_candidate()->Dictionary:
+ var trial:=gate_trial
+ gate_trial+=1
+ var reach:=mini(7,floori(survey_inner.size()*.32))
+ var left:=2+trial%reach
+ var right:=2+(trial/reach)%reach
+ var variant:=trial/(reach*reach)
+ var clearance:float=[8.,9.,7.5,11.5][variant]
+ if left+right>=survey_inner.size()*.5:return {}
+ var arc:=[]
+ var shared:=0.
+ for j in range(-left,right+1):
+  var vertex:Dictionary=survey_inner[posmod(gate_anchor+j,survey_inner.size())]
+  if not arc.is_empty():shared+=Terrain.point(vertex).distance_to(Terrain.point(arc.back()))
+  arc.append(vertex)
+ var a:=Terrain.point(arc.front())
+ var b:=Terrain.point(arc.back())
+ if a.distance_to(gate_site.gate)<12. or b.distance_to(gate_site.gate)<12. or shared>165.:return {}
+ var axis:=a.direction_to(b)
+ var normal:=axis.orthogonal()
+ if normal.dot(gate_site.out)<0:normal=-normal
+ var cloud:=PackedVector2Array([a,b])
+ for roof:Dictionary in survey_cluster:
+  var p:=Terrain.point(roof)
+  if (p-a).dot(normal)<1.:continue
+  if variant==0:
+   for dir in [Vector2(1,1),Vector2(-1,1),Vector2(1,-1),Vector2(-1,-1)]:
+    var corner:Vector2=p+dir*clearance
+    if (corner-a).dot(normal)>1.:cloud.append(corner)
+   continue
+  for sign_x in [-1.,1.]:
+   cloud.append(p+(axis*sign_x+normal)*clearance)
+   if (p-a).dot(normal)>clearance+1.:cloud.append(p+(axis*sign_x-normal)*clearance)
+ if cloud.size()<4:return {}
+ var hull:=Geometry2D.convex_hull(cloud)
+ if hull.size()<5:return {}
+ hull.resize(hull.size()-1)
+ var start:=hull.find(a)
+ if start<0 or not hull.has(b):return {}
+ var direction:=-1 if hull[(start+1)%hull.size()]==b else 1
+ var points:=[point(a)]
+ for i in range(1,hull.size()-1):
+  var v:=hull[posmod(start+direction*i,hull.size())]
+  if v.distance_to(Terrain.point(points.back()))>=3.1 and v.distance_to(b)>=3.1:points.append(point(v))
+ points.append(point(b))
+ if points.size()<4:return {}
+ var poly:Array=arc.duplicate()
+ for j in range(points.size()-2,0,-1):poly.append(points[j])
+ var packed:=PackedVector2Array()
+ for v in poly:packed.append(Terrain.point(v))
+ if area(poly)<950. or area(poly)>11000. or Geometry2D.triangulate_polygon(packed).is_empty():return {}
+ for roof:Dictionary in survey_cluster:
+  var p:=Terrain.point(roof)
+  if not Geometry2D.is_point_in_polygon(p,packed):return {}
+  for j in range(1,points.size()):
+   if distance_to_course(p,Terrain.point(points[j-1]),Terrain.point(points[j]))<6.:return {}
+ for j in range(1,arc.size()):
+  for p in sample_line(Terrain.point(arc[j-1]),Terrain.point(arc[j]),2.):
+   if not wall_already_there(survey_walls,p):return {}
+ return {"arc":arc,"points":points,"area":area(poly),"shared":shared,"oldGates":[point(gate_site.gate)],"plots":0,"protectedCluster":survey_cluster.size(),"detour":true,"gateHull":true}
+
 func begin(city:Dictionary,kind:Callable,passable:Callable,preview:Callable,maritime:bool)->bool:
  survey_city=city;survey_kind=kind;survey_passable=passable;survey_preview=preview;survey_maritime=maritime
  var defense:Variant=city.get("stoneDefensePlanV166",city.get("defensePlanV139",{}))
@@ -426,9 +612,17 @@ func begin(city:Dictionary,kind:Callable,passable:Callable,preview:Callable,mari
    if float(b.get("hp",0))<=0 or b.get("virtual",false):continue
    var shifted:Dictionary=b.duplicate(true);shifted.x=float(b.x)+(int(ctx.c)-int(city.c))*225.0;shifted.z=float(b.z)+(int(ctx.r)-int(city.r))*195.0
    if b.get("ready",false) and b.type in ["palisade","stonewall","reinforced_wall","woodgate","gatehouse","watchtower","stonetower"]:survey_walls.append(shifted)
-   if b.type in ["house","hall","market","well","warehouse","cellar","study","chapel","library","scriptorium","inn"]:survey_buildings.append(shifted)
+   if b.type in Expansion.WORKSHOPS or b.type in ["house","hall","market","well","warehouse","cellar","study","chapel","library","scriptorium","inn"]:survey_buildings.append(shifted)
  var demand:=suburb_demand(city);survey_cluster=demand.cluster
  if not demand.ready:return false
+ if int(city.get("team",0))>0:
+  gate_site=Expansion.corridor(city)
+  if not gate_site.is_empty():
+   var closest:=INF
+   for i in survey_inner.size():
+    var dist:=Terrain.point(survey_inner[i]).distance_to(gate_site.gate)
+    if dist<closest:gate_anchor=i;closest=dist
+   if gate_anchor>=0:survey_phase="gate"
  survey_count=maxi(6,floori(survey_inner.size()*0.48));survey_min=4;return true
 
 func advance()->Dictionary:
@@ -461,11 +655,19 @@ func advance()->Dictionary:
   return {"done":false}
  var limit:=mini(3500,survey_candidates.size())
  var candidate:Dictionary
- if not survey_detours.is_empty():
+ if survey_phase=="gate":
+  var reach:=mini(7,floori(survey_inner.size()*.32))
+  if gate_trial>=4*reach*reach:
+   survey_phase="arcs"
+   return {"done":false}
+  candidate=gate_candidate()
+  if candidate.is_empty():return {"done":false}
+ elif not survey_detours.is_empty():
   candidate=survey_detours.pop_front()
  else:
   if survey_check_index>=limit:return {"done":true,"plan":null}
   candidate=survey_candidates[survey_check_index];survey_check_index+=1
+ candidate.roads=gate_roads
  var plan:Variant=finish_candidate(candidate,survey_inner,survey_walls,gates,survey_kind,survey_passable,survey_preview,survey_maritime,true)
  if plan is Dictionary:survey_pending_plan=plan;survey_pending_candidate=candidate;survey_preview_index=0
  return {"done":false}

@@ -20,7 +20,7 @@ static var meshes: Dictionary={}
 
 # The stamp changes at a construction boundary only, never per simulation tick.
 static func progress_stage(b:Dictionary,age:int)->int:
-	if age>1 or b.get("ready",false) or OS.get_cmdline_user_args().has("--classic-homes"):return -1
+	if (age>1 and b.type not in FortProfile.WALLS) or b.get("ready",false) or OS.get_cmdline_user_args().has("--classic-homes"):return -1
 	var duration:=float(b.get("buildTimeV1757",Economy.data.buildings.get(b.type,{}).get("time",100)))
 	return Steps.step(float(b.get("progress",0))/maxf(1.,duration))
 
@@ -32,8 +32,8 @@ static func stamp(buildings: Array, age := 0) -> String:
 	for b in buildings:
 		if hidden_on_map(b.type, age) or float(b.get("hp",0))<=0 or b.get("virtual",false):continue
 		parts.append("%s:%s:%s:%s:%s" % [b.type,b.get("ready",false),roundi(float(b.x)),roundi(float(b.z)),b.get("buildingRotationV228",b.get("wallAngleV175",0))])
-		if age<=1 and not b.get("ready",false):parts.append(str(progress_stage(b,age)))
-		if b.type in FortProfile.TYPES:parts.append(str([b.get("fortificationFinish",0),b.get("woodFortTierV1757",1),hash(b.get("houseDesignV354",{}))]))
+		if (age<=1 or b.type in FortProfile.WALLS) and not b.get("ready",false):parts.append(str(progress_stage(b,age)))
+		if b.type in FortProfile.TYPES:parts.append(str([b.get("fortificationEra",age),b.get("fortificationFinish",0),b.get("woodFortTierV1757",1),hash(b.get("houseDesignV354",{}))]))
 		if age in [1,2] or b.get("houseDesignV354",{}).has("proportionsV1"):
 			if not b.get("houseDesignV354",{}).is_empty():
 				parts.append(str(hash(b.houseDesignV354)))

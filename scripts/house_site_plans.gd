@@ -718,6 +718,7 @@ static func fit_automatic(id:String, position:Vector2, angles:Array, nav:LocalNa
 		if b.get("virtual",false) or float(b.get("hp",0))<=0:continue
 		if Vector2(b.x,b.z).distance_squared_to(position)>=2500.:continue
 		if b.type in Fort.Profile.WALLS:
+			if Fort.has_passage(b):blockers.append(Fort.passage(b))
 			blockers.append(Fort.rectangle(b,Fort.Profile.span(b)*.5,-Fort.Profile.depth(b),Fort.Profile.depth(b)))
 			continue
 		if b.type in Fort.Profile.TOWERS+Fort.Profile.GATES:

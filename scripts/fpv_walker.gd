@@ -203,7 +203,7 @@ func pier_height(x: float,z: float) -> Variant:
 func tower_ladder_nearby() -> Dictionary:
 	if not active or not ladder_route.is_empty() or airborne or not is_instance_valid(host.detail_root):return {}
 	var tower: Dictionary=host.detail_root.timber_tower_at(Vector2(pos.x,pos.z))
-	if tower.is_empty():return {}
+	if tower.is_empty() or tower.model.has_meta("tower_storeys"):return {}
 	var local: Vector3=tower.model.transform.affine_inverse()*pos
 	var ladder: float=tower.layout.ladder_z
 	var top: float=tower.floor
@@ -299,7 +299,7 @@ func ground_height(x: float,z: float) -> float:
 		var deck:Variant=host.detail_root.ramparts.support(Vector2(x,z),pos.y)
 		if deck!=null:height=maxf(height,float(deck))
 		var tower: Dictionary=host.detail_root.timber_tower_at(Vector2(x,z))
-		if not tower.is_empty():
+		if not tower.is_empty() and not tower.model.has_meta("tower_storeys"):
 			var local: Vector3=tower.model.transform.affine_inverse()*Vector3(x,pos.y,z)
 			var half: Vector2=tower.layout.rim
 			var at:=Vector2(local.x,local.z)
@@ -338,6 +338,7 @@ func blocked(x: float,z: float) -> bool:
 	var dry:bool=nav.passable(local_p.x,local_p.y)
 	var cliff:bool=host.cliff_ground.blocks(Grid.center(at.x,at.y)+local_p/Vector2(4.5,3.9))
 	var local_detail:bool=dc==0 and dr==0 and is_instance_valid(host.detail_root)
+	if local_detail and host.detail_root.ramparts.blocks_tower(Vector2(x,z),pos.y):return true
 	var on_walk:bool=local_detail and host.detail_root.ramparts.support(Vector2(x,z),pos.y)!=null
 	# Do not step up the vertical rock face by snapping to the heightfield.
 	# An actual pier, rampart walkway or bridge deck is still traversable.
@@ -355,6 +356,7 @@ func blocked(x: float,z: float) -> bool:
 			if dc==0 and dr==0 and b.type=="watchtower" and is_instance_valid(host.detail_root):
 				var tower: Dictionary=host.detail_root.timber_tower_sites.get(Vector2(b.x,b.z),{})
 				if not tower.is_empty() and is_instance_valid(tower.model):
+					if tower.model.has_meta("tower_storeys"):continue
 					if tower_blocks(tower,x,z):return true
 					continue
 			if b.type=="dock":
@@ -413,8 +415,14 @@ func update(dt: float) -> void:
 	var ladder:=tower_ladder_nearby()
 	var passage:=rampart_transfer() if ladder.is_empty() else {}
 	tower_ladder_button.visible=not ladder.is_empty() or not passage.is_empty()
-	if not passage.is_empty():tower_ladder_button.text="E · "+str(passage.label)
-	elif not ladder.is_empty():tower_ladder_button.text="E · climb down" if ladder.down else "E · climb up"
+	if not passage.is_empty():
+		var destination:=tr("To the street")
+		if passage.label=="torni":destination=tr("To the tower")
+		elif passage.label=="vallile":destination=tr("To the wall walk")
+		elif passage.label=="upstairs":destination=tr("Up to the lookout")
+		elif passage.label=="downstairs":destination=tr("Down to the wall floor")
+		tower_ladder_button.text="E · "+destination
+	elif not ladder.is_empty():tower_ladder_button.text="E · "+(tr("Climb down") if ladder.down else tr("Climb up"))
 
 func apply_camera() -> void:
 	if not active:return

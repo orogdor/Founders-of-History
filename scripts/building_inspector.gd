@@ -609,8 +609,12 @@ func refresh() -> void:
 	wood_upgrade.visible=not wood_plan.has("error")
 	if wood_upgrade.visible:wood_upgrade.text="Taller timber structure · "+format_resources(wood_plan.cost)
 	var stone_plan:Dictionary=host.wall_upgrade_options(city,b,"stone")
-	stone_upgrade.visible=not stone_plan.has("error")
-	if stone_upgrade.visible:stone_upgrade.text="Stone structure · "+format_resources(stone_plan.cost)
+	stone_upgrade.visible=b.type in ["palisade","woodgate","watchtower","stonewall"] and ready and not disabled and int(city.team)==0 and not b.has("wallUpgradeV184")
+	stone_upgrade.disabled=stone_plan.has("error")
+	stone_upgrade.tooltip_text=str(stone_plan.get("error",""))
+	if stone_upgrade.visible:
+		var action: String={"palisade":"Upgrade to stone wall","woodgate":"Build stone gatehouse","watchtower":"Upgrade to stone tower","stonewall":"Reinforce wall"}[b.type]
+		stone_upgrade.text=tr(action)+" · "+(stone_upgrade.tooltip_text if stone_upgrade.disabled else format_resources(stone_plan.cost))
 	var upgrade_plan:=BuildingOperations.house_upgrade_preview(host.game,city,b)
 	upgrade.visible=not upgrade_plan.has("error")
 	if upgrade.visible:upgrade.text=str(upgrade_plan.get("label","Larger home"))+" · "+format_resources(upgrade_plan.cost)

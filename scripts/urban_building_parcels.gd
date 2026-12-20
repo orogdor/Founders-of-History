@@ -123,6 +123,9 @@ static func local_bounds(building:Dictionary,age:int)->Rect2:
 	return Rect2(rect.position*scale,rect.size*scale)
 
 static func outline(building:Dictionary,age:int,margin:=0.)->PackedVector2Array:
+	if building.type in Profile.TOWERS and Profile.uses_model(building):
+		var r:=Profile.tower_radius(building)+margin
+		return preload("res://scripts/fortress_frontage.gd").rectangle(building,r,-r,r)
 	if building.get("houseDesignV354",{}).get("plotRoof",false):
 		var rooms:=rooms_outline(building)
 		if rooms.size()==1:

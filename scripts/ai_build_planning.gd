@@ -409,8 +409,12 @@ func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Ar
   for type in ["scriptorium","school","academy"]:add_candidate(type,141,"The next level of education")
  if age>=1 and pop>=9:add_candidate("scriptorium",164,"The historic town's scriptorium")
  if age>=1 and pop>=10:
-  add_candidate("dock",213,TranslationServer.translate("Waterborne trade"))
-  add_candidate("harbor",210,TranslationServer.translate("Shipyard"))
+  # The site rule verifies navigable water and the era. A shipyard follows
+  # an operational quay; neither may displace the first food supply.
+  if pressure!="food":
+   add_candidate("dock",298 if pop>=16 else 236,TranslationServer.translate("Waterborne trade"),true)
+   if buildings.any(func(b):return b.type=="dock" and Economy.Access.open(b)):
+    add_candidate("harbor",261,TranslationServer.translate("Shipyard"),true)
  var roles={"food":["farm","pasture","mill","bakery","watermill"],"timber":["lumber","saw","forester","cartwright"],"industry":["mine","coppermine","tinmine","coal","smelter","steelworks","engineworks"],"craft":["pottery_kiln","weaver","jeweler","merchant_house","master_workshop"],"energy":["oilwell","refinery","powerplant","engineworks"],"port":["fisher","harbor","warehouse","cartwright"],"trade":["market","warehouse","saw","trade_yard"]}
  var role: String=city.get("economicRole","trade");var role_types: Array=roles.get(role,[])
  for i in role_types.size():add_candidate(role_types[i],(178 if missing else 152)-i,"Settlement specialty")
@@ -427,7 +431,7 @@ func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Ar
    if int(s.team)==team and float(s.hp)>0:ship=true;break
   for b in buildings:
    if b.type=="harbor" and float(b.hp)>0:harbor=true;break
-  if not ship and not harbor:add_candidate("harbor",136,"A way out to other continents")
+  if not ship and not harbor and buildings.any(func(b):return b.type=="dock" and Economy.Access.open(b)):add_candidate("harbor",136,"A way out to other continents")
  if age>=1 and "forestry" in science.known:
   var exhausted:=false
   for b in buildings:

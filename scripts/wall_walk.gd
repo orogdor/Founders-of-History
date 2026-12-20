@@ -24,7 +24,7 @@ static func rank_point(wall: Dictionary,index: int,count: int) -> Dictionary:
  if FortProfile.small_tower(wall):
   var columns:=mini(4 if count>6 else 3,maxi(1,count));var row:=index/columns
   var row_count:=mini(columns,count-row*columns);var rows:=ceili(float(count)/columns)
-  var p:=FortProfile.world_point(Vector2((index%columns-(row_count-1)*.5)*.72,(row-(rows-1)*.5)*.85),wall)
+  var p:=FortProfile.world_point(Vector2((index%columns-(row_count-1)*.5)*(.64 if columns==4 else .72),(row-(rows-1)*.5)*.85),wall)
   return {"x":p.x,"z":p.y}
  var maximum:=4 if wall.get("tower",false) or wall.get("type","") in FortProfile.TOWERS else maxi(1,floori((FortProfile.span(wall)-.4)/.82))
  var columns:=mini(maximum,maxi(1,count));var rows:=mini(2,ceili(float(count)/columns))
@@ -67,7 +67,10 @@ static func path(battle: Dictionary,start_point: Dictionary,end_point: Dictionar
   if int(current.index)==int(end.index):break
   for other in walls:
    if previous.has(int(other.index)) or not joined(current,other):continue
-   if not current.get("tower",false) and not other.get("tower",false) and absf(float(current.get("height",3.8))-float(other.get("height",3.8)))>(1.05 if current.get("type") in FortProfile.GATES or other.get("type") in FortProfile.GATES else .49):continue
+   if not current.get("tower",false) and not other.get("tower",false):
+    var rise:=absf(float(current.get("height",3.8))-float(other.get("height",3.8)))
+    var limit:=1.05 if current.get("type") in FortProfile.GATES or other.get("type") in FortProfile.GATES else .49
+    if rise>limit and not FortProfile.level_steps(current,other,rise):continue
    previous[int(other.index)]=current;queue.append(other)
  if not previous.has(int(end.index)):return null
  var route:=[];var current: Variant=end

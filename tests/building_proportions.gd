@@ -149,7 +149,8 @@ func slopes()->void:
 		var p:=Brief.fresh(kind,2)
 		var model:=hill.create_designed_building(kind,2,p)
 		for index in 25:
-			var grade:=Vector2.from_angle(index*.83)*(.036+.013*(index%5))
+			var steep:=index>=15
+			var grade:=Vector2.from_angle(index*.83)*((.19 if steep else .036)+.013*(index%5))
 			var sample:=func(x:float,z:float)->float:return 3.+Vector2(x,z).dot(grade)
 			model.position=Vector3(0.,3.,0.)
 			model.rotation.y=float(index%8)*PI/4.
@@ -160,7 +161,8 @@ func slopes()->void:
 			sites+=1
 			for corner in walk.front()[0]:
 				check(sample.call(corner.x,corner.y)<=model.position.y+.01,"Raised floor cuts into terrain")
-			if model.get_meta("terraced_yard",false) and walk.size()>1:flights+=1
+			check(model.get_meta("terraced_yard",false)==steep,"Only steep sites terrace the whole yard of "+kind)
+			if steep and walk.size()>1:flights+=1
 			check(absf(Brief.area(p)/Brief.target(kind,2)-1.)<.01,"Slope altered floor area")
 		model.free()
 	hill.free()

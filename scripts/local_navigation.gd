@@ -422,7 +422,12 @@ static func clearance(building: Dictionary) -> Variant:
 			return {"rx":3.5*c+2.2*s,"rz":3.5*s+2.2*c}
 		return {"rx":2.2 if building.get("wallAxis",false) else 3.5,"rz":3.5 if building.get("wallAxis",false) else 2.2}
 	if building.type in FortProfile.WALLS:return wall_footprint(building,0.6)
-	var footprint: Array = [2.65,3.6] if FortProfile.small_tower(building) else FOOTPRINTS.get(building.get("shellType",building.type),[5.0,5.0])
+	if (building.type=="watchtower" or building.has("towerRadius")) and FortProfile.uses_model(building):
+		var radius:=FortProfile.tower_radius(building)+.35
+		var yaw:=FortProfile.angle(building)
+		var extent:=radius*(absf(cos(yaw))+absf(sin(yaw)))
+		return {"rx":extent,"rz":extent}
+	var footprint: Array = FOOTPRINTS.get(building.get("shellType",building.type),[5.0,5.0])
 	var rx := maxf(footprint[0],float(building.get("navWidth",0)))
 	var rz := maxf(footprint[1],float(building.get("navDepth",0)))
 	var metric:Dictionary=building.get("houseDesignV354",{})
@@ -457,7 +462,10 @@ static func door(building: Dictionary) -> Dictionary:
 	var size: Variant = clearance(building)
 	if building.has("buildingRotationV228") or (building.type in FortProfile.TOWERS and building.has("wallAngleV175")):
 		var angle:=FortProfile.angle(building)
-		var footprint: Array = [2.65,3.6] if FortProfile.small_tower(building) else FOOTPRINTS.get(building.get("shellType",building.type),[5,5])
+		if building.type in FortProfile.TOWERS and FortProfile.uses_model(building):
+			var step:=FortProfile.world_point(Vector2(0,FortProfile.tower_radius(building)+1.5),building)
+			return {"x":step.x,"z":step.y}
+		var footprint: Array = FOOTPRINTS.get(building.get("shellType",building.type),[5,5])
 		var front := maxf(footprint[1],float(building.get("navDepth",0)))+1.15
 		return {"x":building.x+sin(angle)*front,"z":building.z+cos(angle)*front}
 	return {"x":building.x,"z":building.z+(float(size.rz) if size!=null else 2.5)+1.15}
@@ -561,6 +569,11 @@ func paint_courtyard_rooms(building:Dictionary,passage_cells:Dictionary)->void:
 						if openings.has(cell):passage_cells[cell]=true
 						else:mask[cell]=0
 
+# Bound only on the authoritative city map. Placement probes and agent
+# clones must never edit buildings or reserve land.
+var survey_fortifications:Callable
+const Frontage=preload("res://scripts/fortress_frontage.gd")
+
 func rebuild(buildings: Array,resources: Array) -> void:
 	var courtyard_sites:Array=[]
 	var passage_cells:Dictionary={}
@@ -601,6 +614,17 @@ func rebuild(buildings: Array,resources: Array) -> void:
 				for side in [-1,1]:
 					if b.get("wallAxis",false):paint(b.x,float(b.z)+side*offset,0.95,post,false)
 					else:paint(float(b.x)+side*offset,b.z,post,0.95,false)
+			continue
+		if b.type in FortProfile.TOWERS and FortProfile.uses_model(b):
+			var half:=FortProfile.tower_radius(b)+.35
+			var radius:=ceili(half*sqrt(2.))
+			var center:=Vector2i(roundi(b.x),roundi(b.z))
+			for z in range(center.y-radius,center.y+radius+1):
+				for x in range(center.x-radius,center.x+radius+1):
+					var cell:=index(x,z)
+					if cell<0:continue
+					var p:=FortProfile.local_point(Vector2(x,z),b).abs()
+					if maxf(p.x,p.y)<=half:mask[cell]=0
 			continue
 		if b.type in ["story_circle","theater"] and b.get("ready",true):
 			var extent:Dictionary=clearance(b)
@@ -672,6 +696,7 @@ func rebuild(buildings: Array,resources: Array) -> void:
 	else:
 		access_components=previous_components
 		walking_revision=previous_graph_revision
+	if survey_fortifications.is_valid():survey_fortifications.call(self,buildings)
 
 # Preserve the routes that already connect the hall to building doors, workers
 # carrying goods and cargo. The baseline components are reused until rebuild.
@@ -809,6 +834,7 @@ func preserves_tower_paths(parcel:PackedVector2Array,buildings:Array)->bool:
 	for b:Dictionary in buildings:
 		if b.get("virtual",false) or b.get("hp",0)<=0:continue
 		if b.type in FortProfile.TOWERS:entrances.append(door(b))
+		if b.type in FortProfile.WALLS and Frontage.has_passage(b):entrances.append(Frontage.stair_entry(b))
 		if b.type=="hall" or (source==null and b.type in FortProfile.GATES):source=door(b)
 	if entrances.is_empty() or source==null:return true
 	var bounds:=Rect2(parcel[0],Vector2.ZERO)
@@ -853,6 +879,9 @@ func preserves_access(candidate: Dictionary,buildings: Array,workers: Dictionary
 	for building in buildings:
 		if building.get("virtual",false) or float(building.get("hp",0))<=0 or clearance(building)==null:continue
 		if building.type=="hall":hall=building
+		if candidate.type in FortProfile.WALLS and Frontage.cuts_entry(candidate,building):return false
+		if candidate.type in FortProfile.TOWERS and Frontage.cuts_entry(building,candidate):return false
+		if building.type in FortProfile.WALLS and Frontage.has_passage(building):doors.append(Frontage.stair_entry(building))
 		if building.type not in FortProfile.WALLS and not Walls.shares_wall(candidate,building):
 			var loading:=preload("res://scripts/building_proportions.gd").loading_entries(building)
 			if loading.is_empty():doors.append(door(building))

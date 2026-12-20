@@ -43,9 +43,9 @@ static func effective(buildings:Array)->Dictionary:
 		var b:Dictionary=buildings[i]
 		if not Fort.standing(b):continue
 		if b.type in Fort.Profile.TYPES:
-			signature.append([i,b.type,b.x,b.z,Fort.Profile.angle(b),Fort.Profile.span(b),Fort.Profile.depth(b),Fort.Profile.tower_radius(b),b.get("team",-1),Fort.Profile.uses_model(b)])
+			signature.append([i,b.type,b.x,b.z,Fort.Profile.angle(b),Fort.Profile.span(b),Fort.Profile.depth(b),Fort.Profile.tower_radius(b),b.get("team",-1),Fort.Profile.uses_model(b),b.get("wallStair",false)])
 			if b.type in Fort.Profile.WALLS and Fort.Profile.uses_model(b):curtains.append(b)
-			elif b.type in Fort.Profile.TOWERS+Fort.Profile.GATES:entrances.append(b)
+			if Fort.has_passage(b):entrances.append(b)
 			continue
 		if b.type!="house":continue
 		var plan:Dictionary=b.get("houseDesignV354",{})

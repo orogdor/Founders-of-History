@@ -148,6 +148,20 @@ static func connections(buildings: Array,previous:Array=[]) -> Array:
     return [int(link.fromIndex),int(link.toIndex)].has(market) and [int(link.fromIndex),int(link.toIndex)].has(gate))
    if existing>=0:links[existing].kind="market-approach"
    else:add_link(links,seen,sites,market,gate,"market-approach")
+ # A freight link runs to the land entrance, never the offshore berth.
+ for i in sites.size():
+  if sites[i].type!="dock":continue
+  var closest:=-1
+  var best:=INF
+  for j in sites.size():
+   if sites[j].type not in ["woodgate","gatehouse"]:continue
+   var d:float=points[i].distance_to(points[j])
+   if d<best:closest=j;best=d
+  if closest<0:closest=market
+  if closest<0:continue
+  var found:=links.find_custom(func(l):return [l.fromIndex,l.toIndex].has(i) and [l.fromIndex,l.toIndex].has(closest))
+  if found>=0:links[found].kind="quay-road"
+  else:add_link(links,seen,sites,i,closest,"quay-road")
  # Neighbours working and trading around an established yard use its existing routes more often.
  var projects:=preload("res://scripts/neighbourhood_projects.gd")
  var local_sites:=projects.survey(sites)
@@ -196,6 +210,25 @@ static func traveled(nav: LocalNavigation,link: Dictionary,weight: float) -> int
  if route.size()<2:return 0
  for i in range(1,route.size()):nav.record_traffic(route[i-1],route[i],weight)
  return route.size()
+# Grade a usable path before the first traveller arrives. Set a minimum,
+# never add virtual trips each time a save is loaded or the graph changes.
+static func grade(nav:LocalNavigation,route:Array,strength:float)->void:
+ var changes:=0
+ for i in range(1,route.size()):
+  var a:=Vector2(route[i-1].x,route[i-1].z)
+  var b:=Vector2(route[i].x,route[i].z)
+  var count:=maxi(1,ceili(a.distance_to(b)))
+  for j in count+1:
+   var p:=a.lerp(b,float(j)/count)
+   var cell:=nav.index(p.x,p.y)
+   if cell<0 or nav.mask[cell]!=1 or nav.road_strength(cell)>=strength:continue
+   var key:=str(cell)
+   nav.heat[key]=strength
+   nav.heat_last[key]=nav.trail_time
+   changes+=1
+ if changes>0 and not nav.trail_world.is_empty():
+  nav.trail_world.trailChanges=float(nav.trail_world.get("trailChanges",0))+changes*strength
+
 static func tick(parent: Dictionary,dt: float,runtime_for: Callable,now: float) -> void:
  if dt<=0:return
  parent.streetClock=float(parent.get("streetClock",0))+dt
@@ -216,9 +249,15 @@ static func tick(parent: Dictionary,dt: float,runtime_for: Callable,now: float) 
   var runtime: Dictionary=runtime_for.call(context);var signature:=""
   for building in buildings:signature+=str(building.type)+":"+str(building.get("x",0))+":"+str(building.get("z",0))+":"+str(building.get("ready",false))+":"+str(building.get("hp",0))+"|"
   var memo: Variant=runtime.get("streetMemo")
-  if not memo is Dictionary or memo.get("signature")!=signature or int(memo.get("graphVersion",0))!=5:
+  if not memo is Dictionary or memo.get("signature")!=signature or int(memo.get("graphVersion",0))!=7:
    var previous:Array=memo.get("links",[]) if memo is Dictionary and int(memo.get("graphVersion",0))>=2 else []
-   memo={"signature":signature,"links":connections(buildings,previous),"index":0,"graphVersion":5};runtime.streetMemo=memo
+   var links:=connections(buildings,previous)
+   var main:=[]
+   var local:=[]
+   for link:Dictionary in links:
+    if link.kind in ["market-approach","quay-road"]:main.append(link)
+    else:local.append(link)
+   memo={"signature":signature,"links":main+local,"index":0,"graphVersion":7};runtime.streetMemo=memo
   if memo.links.is_empty():continue
   var nav: LocalNavigation=runtime.nav;nav.trail_time=now
   var traffic:=traffic_weight(memo.links.size(),float(parent.economy.realms[parent.team].get("pop",3)))
@@ -232,7 +271,8 @@ static func tick(parent: Dictionary,dt: float,runtime_for: Callable,now: float) 
     var delivery:Dictionary=parent.get("lastTradeDelivery",{})
     var at:=float(delivery.get("at",-INF))
     if now>=at and now-at<180.:usage*=1.45
-   traveled(nav,link,traffic*usage)
+   if traveled(nav,link,traffic*usage)>0:
+    grade(nav,link.route,38. if link.kind in ["market-approach","quay-road"] else 12.)
    wear_frontage(nav,link.from,traffic)
    wear_frontage(nav,link.to,traffic)
 

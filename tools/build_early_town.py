@@ -1,6 +1,8 @@
 """Build the two early periods' new, staged town assets in Blender.
 Run from project root: blender -b --factory-startup --python-exit-code 1
 --python tools/build_early_town.py -- <folder for packed Blender project>
+For just the square towers and stair-free high curtain, run
+blender -b --factory-startup --python-exit-code 1 --python tools/build_early_town.py -- --timber-forts
 Lengths are game metres. Working axes match Godot (X, up, street).
 """
 from pathlib import Path
@@ -178,7 +180,7 @@ def ladder(y,z,w):
         box((0,h,z+.31*(1-h/y)+.04),(w*2+.13,.073,.105),1)
 def watch(small):
     group('Village' if small else 'TimberTower')
-    w,d,wx,dz,y,a,b,door=(1.83,1.75,1.61,1.47,2.1,1.99,1.9,.625) if small else (4.38,3.04,4.09,2.61,4.85,4.57,3.09,.86)
+    w,d,wx,dz,y,a,b,door=(1.79,1.79,1.59,1.59,2.1,1.87,1.87,.625) if small else (3.05,3.05,2.61,2.61,4.85,3.05,3.05,.86)
     ry=y+(2.32 if small else 2.64)
     for side in (-1,1):
         for other in (-1,1):
@@ -308,14 +310,7 @@ def wall(stem,y,height=0.):
                 for j in range(6):
                     x=-2.87+j*1.14
                     for a in [-.037,0,.037]:rod((x+a,h-.089,z-.207),(x+a+.042,h+.089,z-.207),.018,3,5)
-        if high:
-            for j in range(19):
-                t=(j+.5)/19
-                box((-2.94+t*5.88,y*(j+1)/19-.079,1.55),(.326,.156,1.017),j%2)
-            for s in [-1,1]:
-                timber((-2.96,0,1.55+s*.437),(2.93,y-.21,1.55+s*.437),.19,.15,2)
-            rod((-2.96,.79,2.0),(2.93,y+.79,2.0),.071,0)
-            for j in range(5):rod((-2.96+j*1.477,y*.25*j,2.0),(-2.96+j*1.477,y*.25*j+.81,2.0),.069,2)
+        # Access stairs are fitted at surveyed public landings in the game.
         return
     bond(w,-.44,.507,2.12,5,1.33,.48)
     stage(1)
@@ -682,7 +677,7 @@ def boundaries():
     for j in range(5):
         box(((j-2)/5,.0,.04),(.192,.091,.022),10 if j%2 else 11)
 
-def make(pack="town", project="Kula-ja-muurid"):
+def make(pack="town", project="Kula-ja-muurid", target=folder):
     objects={}
     for name,(vs,fs,uv) in parts.items():
         if not fs:continue
@@ -693,8 +688,8 @@ def make(pack="town", project="Kula-ja-muurid"):
         me.materials.append(mat)
         ob=bpy.data.objects.new(name,me);sc.collection.objects.link(ob)
         objects[name]=ob
-    bpy.ops.export_scene.gltf(filepath=str(folder/(pack+'.glb')),export_format='GLB',export_materials='NONE',export_texcoords=True,export_normals=True,export_yup=True,export_cameras=False,export_lights=False)
-    if '--' in sys.argv and len(sys.argv)>sys.argv.index('--')+1:
+    bpy.ops.export_scene.gltf(filepath=str(target/(pack+'.glb')),export_format='GLB',export_materials='NONE',export_texcoords=True,export_normals=True,export_yup=True,export_cameras=False,export_lights=False)
+    if '--' in sys.argv and len(sys.argv)>sys.argv.index('--')+1 and '--timber-forts' not in sys.argv:
         dest=Path(sys.argv[sys.argv.index('--')+1]).resolve();dest.mkdir(exist_ok=True,parents=True)
         layout={}
         for name,ob in objects.items():
@@ -718,7 +713,15 @@ def make(pack="town", project="Kula-ja-muurid"):
                 view.region_3d.view_location=(0,-11,2) if pack=='town' else (0,0,.4)
         bpy.ops.wm.save_as_mainfile(filepath=str(dest/(project+'.blend')),compress=True)
     print('EARLY_TOWN',len(objects),sum(len(f)-2 for a,fs,b in parts.values() for f in fs))
-if __name__=='__main__':
+if __name__=='__main__' and '--timber-forts' in sys.argv:
+    target=folder.parents[1]/'town_life'
+    target.mkdir(exist_ok=True,parents=True)
+    for far in [False,True]:
+        watch(True)
+        watch(False)
+        wall('LogsTall',4.3)
+    make('timber_forts',target=target)
+elif __name__=='__main__':
     for far in [False,True]:
         watch(True)
         watch(False)

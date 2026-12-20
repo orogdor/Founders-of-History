@@ -9,6 +9,7 @@ const District=preload("res://scripts/district_context.gd")
 const Market=preload("res://scripts/land_market.gd")
 
 const Streets=preload("res://scripts/historical_streets.gd")
+const Expansion=preload("res://scripts/urban_expansion.gd")
 const TOWN_LOT:=Streets.LOT
 
 static func revisit_core(runtime:Dictionary,revision:int,now:float)->bool:
@@ -181,9 +182,11 @@ static func defer_plot(runtime:Dictionary,lot:Dictionary,now:float)->void:
 # Automatically surveyed suburban listings wait while the inner town
 # still needs infill. Player-drawn listings remain under player control.
 static func defer_outer_offer(lot:Dictionary,ctx:Dictionary,parent:Dictionary,layout:Dictionary,core_first:bool)->bool:
-	if not core_first or lot.get("type","")!="house" or not lot.get("plannedByCity",false):return false
+	if not core_first or not Expansion.regulated(lot.get("type","")) or not lot.get("plannedByCity",false) or Expansion.rural(parent,ctx):return false
 	var offset:=Vector2((int(ctx.c)-int(parent.c))*225.,(int(ctx.r)-int(parent.r))*195.)
-	return not Layout.inside_any(layout,Vector2(lot.x,lot.z)+offset)
+	if not layout.has("inner"):return not Layout.inside_any(layout,Vector2(lot.x,lot.z)+offset)
+	if not lot.has("width"):return not Geometry2D.is_point_in_polygon(Vector2(lot.x,lot.z)+offset,layout.inner)
+	return not Layout.contains_parcel(layout.inner,Transform2D(0.,offset)*Market.polygon(lot))
 
 # When every family already has shelter, wait for materials for both
 # the next home and a basic building reserve. Existing offers stay valid.
@@ -234,8 +237,9 @@ static func offer(host:Node,city:Dictionary)->void:
 	# Each listing still needs a buyer and counts toward the construction limit.
 	var age:=int(host.game.ages[team])
 	var layout:=Layout.context(city,age)
-	var town_outline:Array=Layout.outline(city.get("stoneDefensePlanV166",city.get("defensePlanV139",{})))
-	var core_first:bool=age>=1 and layout.inner.size()>=3 and preload("res://scripts/historic_urban.gd").growth_phase(city,age,town_outline)=="core"
+	var town_outline:Array=Expansion.outline(city)
+	var core_first:bool=age>=1 and layout.inner.size()>=3 and preload("res://scripts/historic_urban.gd").growth_phase(city,age,town_outline,host.ensure_city_runtime(city).nav)=="core"
+	var axis:=Expansion.corridor(city) if age>=1 and not core_first else {}
 	var listings:=0
 	for ctx:Dictionary in District.contexts(city):
 		for lot:Dictionary in ctx.get("landOffers",[]):
@@ -393,6 +397,10 @@ static func offer(host:Node,city:Dictionary)->void:
 			if not Layout.placement_error(layout,global_site).is_empty():continue
 			if attempt<wall_attempts+row_attempts and str(lot.streetAddress.lane).begins_with("core/") and not Layout.contains_parcel(layout.inner,Market.polygon(global_site)):continue
 		var boundary:=Market.polygon(lot)
+		if age>=1 and layout.inner.size()>=3 and not Expansion.rural(city,ctx):
+			var shift:=Vector2(global_site.x,global_site.z)-point
+			if core_first and not Layout.contains_parcel(layout.inner,Transform2D(0.,shift)*boundary):continue
+			if not Layout.inside_any(layout,point+shift) and not Expansion.in_suburb(axis,point+shift):continue
 		if plaza.has_area():
 			var world_box:=Parcels.box_of(boundary)
 			world_box.position+=Vector2((int(ctx.c)-int(city.c))*225.,(int(ctx.r)-int(city.r))*195.)

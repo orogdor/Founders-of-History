@@ -1,5 +1,7 @@
 extends RefCounted
 ## Era-specific, material-batched fortifications. Gameplay dimensions live in Profile.
+const Finish=preload("res://scripts/tower_finish.gd")
+const PeriodWalls=preload("res://scripts/period_walls.gd")
 const Town=preload("res://scripts/town_parts.gd")
 const Profile=preload("res://scripts/fortification_profile.gd")
 const Walls=preload("res://scripts/wall_draw.gd")
@@ -22,14 +24,32 @@ const THATCH=10
 const BARK=11
 const HIDE=12
 const TILES=13
+const FIRED_TILE=16
+const GRANITE=17
+const TIMBER_BEAM=18
+const BOARD=19
+const SLATE=20
+const STEEL=21
+const BRICK=22
 const SURFACE=preload("res://scripts/fortification_surface.gdshader")
 
 class MeshBuilder:
 	extends RefCounted
 	var surfaces: Dictionary={}
+	var pigments:Dictionary={}
+	var curtain:Material
+	var paint:=Color.WHITE
+	func tower_paint(era:int,wood:bool,finish:int,detail:bool,strong:=false)->void:
+		pigments=Finish.paint(era,strong)
+		curtain=Finish.material(era,wood,finish,detail)
 	var pose:=Transform3D.IDENTITY
 	var color:=Color.WHITE
 	func surface(kind: int) -> SurfaceTool:
+		paint=color
+		if pigments.has(kind):
+			var c:Color=pigments[kind]
+			paint=Color(c.r*color.r,c.g*color.g,c.b*color.b,c.a)
+			kind=-1
 		if not surfaces.has(kind):
 			var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES);surfaces[kind]=st
 		return surfaces[kind]
@@ -38,7 +58,7 @@ class MeshBuilder:
 		# Godot's front faces use clockwise winding. Keep the outward normal
 		# when reversing vertices so double-sided cloth is not lit from below.
 		for vertex: Array in [[a,uv_a],[c,uv_c],[b,uv_b]]:
-			st.set_normal((pose.basis*normal).normalized());st.set_color(color);st.set_uv(vertex[1]);st.add_vertex(pose*vertex[0])
+			st.set_normal((pose.basis*normal).normalized());st.set_color(paint);st.set_uv(vertex[1]);st.add_vertex(pose*vertex[0])
 	func quad(kind: int,a: Vector3,b: Vector3,c: Vector3,d: Vector3,uv_size:=Vector2.ONE) -> void:
 		triangle(kind,a,b,c,Vector2.ZERO,Vector2(uv_size.x,0),uv_size)
 		triangle(kind,a,c,d,Vector2.ZERO,uv_size,Vector2(0,uv_size.y))
@@ -49,7 +69,7 @@ class MeshBuilder:
 		var indices:PackedInt32Array=arrays[Mesh.ARRAY_INDEX];var st:=surface(kind)
 		for i in indices.size() if not indices.is_empty() else vertices.size():
 			var n:=indices[i] if not indices.is_empty() else i
-			st.set_normal((pose.basis*transform.basis*normals[n]).normalized());st.set_color(color);st.set_uv(uvs[n]);st.add_vertex(pose*transform*vertices[n])
+			st.set_normal((pose.basis*transform.basis*normals[n]).normalized());st.set_color(paint);st.set_uv(uvs[n]);st.add_vertex(pose*transform*vertices[n])
 	func bar(kind: int,a: Vector3,b: Vector3,radius: float,sides:=6) -> void:
 		var cylinder:=CylinderMesh.new();cylinder.top_radius=radius*.9;cylinder.bottom_radius=radius;cylinder.height=a.distance_to(b);cylinder.radial_segments=sides;cylinder.rings=1
 		primitive(kind,cylinder,Transform3D(Basis(Quaternion(Vector3.UP,(b-a).normalized())),(a+b)*.5))
@@ -72,7 +92,11 @@ class MeshBuilder:
 	func finish(mats: Array[Material]) -> ArrayMesh:
 		var mesh:=ArrayMesh.new()
 		for kind: int in surfaces:
-			var st: SurfaceTool=surfaces[kind];st.set_material(mats[kind]);st.generate_tangents();st.index();st.commit(mesh)
+			var st:SurfaceTool=surfaces[kind]
+			st.set_material(curtain if kind==-1 else mats[kind])
+			if kind!=-1:st.generate_tangents()
+			st.index()
+			st.commit(mesh)
 		return mesh
 
 static func palette(age: int,finish: int,detail:=true) -> Array[Material]:
@@ -139,7 +163,11 @@ static func create(building: Dictionary,age: int,neighbors: Array=[],detail:=tru
 	var root:=Node3D.new();root.name="HistoricalFortification";root.set_meta("fortification_model",true)
 	var type:=str(building.type);var era:=Profile.era(building,age);var finish:=posmod(int(building.get("fortificationFinish",0)),3)
 	var tier:=int(building.get("woodFortTierV1757",1));var sections:Array=[Vector2(-3.5,3.5)]
-	if type in Profile.WALLS:sections=Walls.visible_spans(building,neighbors)
+	if type in Profile.WALLS:
+		sections=Walls.visible_spans(building,neighbors)
+		if not OS.get_cmdline_user_args().has("--classic-homes"):
+			PeriodWalls.build(root,sections,PeriodWalls.design(type,era,tier),finish,detail)
+			return root
 	if era<=1 and not OS.get_cmdline_user_args().has("--classic-homes"):
 		var id:=town_id(type,tier)
 		if not id.is_empty():
@@ -165,14 +193,18 @@ static func create(building: Dictionary,age: int,neighbors: Array=[],detail:=tru
 		if not prototypes.has(key):
 			var b:=MeshBuilder.new();var floor_y:=Profile.floor_height(building,age)
 			if type in Profile.WALLS:wall(b,type,era,tier,length,floor_y,detail)
-			elif type in Profile.TOWERS:tower(b,type,era,floor_y,detail,tier)
-			else:gate(b,type,era,floor_y,detail)
+			elif type in Profile.TOWERS:
+				b.tower_paint(era,type=="watchtower",finish,detail)
+				tower(b,type,era,floor_y,detail,tier)
+			else:
+				b.tower_paint(era,type=="woodgate",finish,detail)
+				gate(b,type,era,floor_y,detail)
 			# Bound dynamic lengths; detached nodes keep their shared mesh alive.
 			if prototypes.size()>512:prototypes.clear()
 			prototypes[key]=b.finish(palette(era,finish,detail))
 		var visual:=MeshInstance3D.new();visual.mesh=prototypes[key]
 		visual.position.x=(interval.x+interval.y)*.5 if type in Profile.WALLS else 0.0
-		if type in Profile.TOWERS and not Profile.small_tower(building):visual.scale=Vector3(Profile.tower_radius(building)/4.35,1,Profile.tower_radius(building)/4.35)
+		if type=="stonetower":visual.scale=Vector3(Profile.tower_radius(building)/4.35,1,Profile.tower_radius(building)/4.35)
 		if type in Profile.GATES and building.get("extendedPalisadeV166",false):visual.scale.x=2.0
 		root.add_child(visual)
 	return root
@@ -180,16 +212,48 @@ static func create(building: Dictionary,age: int,neighbors: Array=[],detail:=tru
 static func grain(seed:float) -> float:
 	return fposmod(sin(seed*127.1+311.7)*43758.5453,1.0)
 
-static func dressed_face(b:MeshBuilder,at:Vector3,width:float,height:float,age:int,openings:Array=[]) -> void:
-	var courses:=maxi(1,roundi(height/(.86 if age==1 else .58)));var h:=height/courses
-	var block_width:=1.52 if age==1 else 1.24
+# Faceted fieldstones have chipped corners and a few small pinning stones
+# in the wider joints. The back stays inside the same opening-safe rectangle.
+static func fieldstone(b:MeshBuilder,at:Vector3,w:float,h:float,seed:float)->void:
+	var x:=w*.5
+	var y:=h*.5
+	var outline:=[Vector2(-1,-.63),Vector2(-.68,-1),Vector2(.71,-1),Vector2(1,-.65),
+		Vector2(1,.66),Vector2(.67,1),Vector2(-.71,1),Vector2(-1,.68)]
+	var corners:Array[Vector3]=[]
+	var back:Array[Vector3]=[]
+	var kind:=GRANITE if grain(seed+.3)<.24 else STONE
+	for i in 8:
+		var q:Vector2=outline[i]
+		var point:=Vector3(q.x*x,q.y*y,0)
+		back.append(at+point-Vector3.BACK*.034)
+		point.x*=.817+.159*grain(seed+i)
+		point.y*=.82+.156*grain(seed*5.+i)
+		point.z=.038+.066*grain(seed+i*2.7)
+		corners.append(at+point)
+	var centre:=at+Vector3.BACK*.108
+	for i in 8:
+		var j:=(i+1)%8
+		b.triangle(kind,centre,corners[i],corners[j])
+		b.quad(kind,back[i],back[j],corners[j],corners[i])
+	for i in 3:
+		var f:=grain(seed+i*2.3)
+		b.front_block(GRANITE if f<.5 else STONE,at+Vector3((i-1)*w*.36,-y+.019,.066),Vector3(w*(.12+f*.115),.056+f*.048,.084),.026)
+
+static func dressed_face(b:MeshBuilder,at:Vector3,width:float,height:float,age:int,openings:Array=[],kind:=STONE,interior:=false) -> void:
+	var cell:Vector2=Finish.SIZES[age] if b.curtain!=null else Vector2(1.52,.86) if age==1 else Vector2(1.24,.58)
+	if interior:cell=Vector2(1.25,.56)
+	elif age==5 and kind==GRANITE:cell=Vector2(.62,.27)
+	elif age==4 and kind==EARTH:cell=Vector2(1.37,.54)
+	var courses:=maxi(1,roundi(height/cell.y));var h:=height/courses
+	var block_width:=cell.x
+	var joint:=minf(.012,h*.033)
 	for row in courses:
 		var x:float=-width*.5-(block_width*.5 if row%2 else 0.0);var index:=0
 		while x<width*.5:
 			var stone_w:=block_width*(.84+.32*grain(row*79+index*3.1+width));var left:=maxf(x,-width*.5);var right:=minf(x+stone_w,width*.5)
 			if width*.5-right<.18:right=width*.5;stone_w=right-x
 			if right-left>.04:
-				var pieces:Array[Rect2]=[Rect2(left+.012,row*h+.014,right-left-.024,h-.028)]
+				var pieces:Array[Rect2]=[Rect2(left+joint,row*h+joint,right-left-joint*2.,h-joint*2.)]
 				for hole:Rect2 in openings:
 					var remaining:Array[Rect2]=[]
 					for piece:Rect2 in pieces:
@@ -200,7 +264,11 @@ static func dressed_face(b:MeshBuilder,at:Vector3,width:float,height:float,age:i
 					pieces=remaining
 				var noise:=grain(row*8.3+index*1.7);b.color=Color.WHITE*(.86+noise*.25)
 				for piece:Rect2 in pieces:
-					b.front_block(STONE,at+Vector3(piece.get_center().x,piece.get_center().y,0),Vector3(piece.size.x,piece.size.y,.055+noise*.025),.045 if age==1 else .024)
+					var centre:=at+Vector3(piece.get_center().x,piece.get_center().y,0)
+					if age==1 and not interior and b.curtain!=null and piece.size.x>.32 and piece.size.y>.31:
+						fieldstone(b,centre,piece.size.x,piece.size.y,noise*34.)
+					else:
+						b.front_block(kind,centre,Vector3(piece.size.x,piece.size.y,.055+noise*.025),.045 if age==1 else .024)
 			x+=stone_w;index+=1
 	b.color=Color.WHITE
 
@@ -381,6 +449,126 @@ static func gallery(b:MeshBuilder,half:Vector2,deck_y:float,rise:float,kind:int,
 			for j in 3:b.box(WOOD,Vector3(0,deck_y+.22+j*.20,side*(half.y-.44)),Vector3(half.x*2.-.7,.17,.16))
 	hipped_roof(b,half,eave,rise,kind,detail)
 
+# Split a course at real openings. A decorative strip must never close a
+# doorway or run through a firing slit, even at a stepped junction.
+static func tower_course(b:MeshBuilder,kind:int,width:float,y:float,h:float,depth:float,holes:Array,unit:float)->void:
+	var parts:=[Vector2(-width*.5,width*.5)]
+	for opening:Rect2 in holes:
+		if y+h*.5<opening.position.y-.12 or y-h*.5>opening.end.y+.16:continue
+		var next:=[]
+		for part:Vector2 in parts:
+			if part.x<opening.position.x-.12:next.append(Vector2(part.x,minf(part.y,opening.position.x-.12)))
+			if part.y>opening.end.x+.12:next.append(Vector2(maxf(part.x,opening.end.x+.12),part.y))
+		parts=next
+	for part:Vector2 in parts:
+		var count:=maxi(1,roundi((part.y-part.x)/unit))
+		var pitch:float=(part.y-part.x)/count
+		if pitch<.045:continue
+		for i in count:
+			b.color=Color.WHITE*(.9+.15*grain(y*7.+i))
+			b.front_block(kind,Vector3(part.x+pitch*(i+.5),y,.055),Vector3(pitch-.006,h,depth),.012)
+	b.color=Color.WHITE
+
+static func relieving_arch(b:MeshBuilder,hole:Rect2,era:int)->void:
+	var radius:=hole.size.x*.53
+	var kind:=FIRED_TILE if era==2 else CAP
+	var spring:=Vector3(hole.get_center().x,hole.end.y+.115,.106)
+	var count:=15 if era==2 else 11
+	for i in count:
+		var a:=PI*(i+.5)/count
+		var depth:=.256 if i==count/2 else .198
+		var axis:=Vector3(cos(a),sin(a),0)
+		var saved:=b.pose
+		b.pose=saved*Transform3D(Basis(Vector3.BACK,a-PI*.5),spring+axis*(radius+depth*.5))
+		b.color=Color.WHITE*(.89+grain(i*4.3)*.18)
+		b.front_block(CAP if i==count/2 else kind,Vector3.ZERO,Vector3(PI*(radius+.05)/count-.006,depth,.16),.017)
+		b.pose=saved
+	b.color=Color.WHITE
+
+static func tower_trim(b:MeshBuilder,age:int,width:float,top:float,walk:float,holes:Array,strong:bool,detail:bool)->void:
+	if age==2:
+		# The curtain has two courses of tegulae at each levelling band.
+		var breaks:=holes.duplicate()
+		for opening:Rect2 in holes:
+			if opening.position.y<.1 and opening.size.y>1.5:
+				breaks.append(Rect2(opening.position.x-.12,opening.end.y,opening.size.x+.24,1.04))
+		var bands:=4 if strong else 3
+		for i in range(1,bands):
+			var y:float=(walk-.15)*i/bands
+			if detail:
+				for dy in [-.044,.044]:tower_course(b,FIRED_TILE,width+.09,y+dy,.079,.13,breaks,.43+dy)
+			else:tower_course(b,FIRED_TILE,width+.09,y,.15,.13,holes,width*2.)
+	if not detail:return
+	tower_course(b,GRANITE if age<5 else SLATE,width+.115,.18,.245,.178,holes,1.05)
+	if age<5:
+		tower_course(b,CAP,width+.13,walk-.266,.165,.161,holes,.78)
+		tower_course(b,GRANITE if age==1 else CAP,width+.16,top-.305,.161,.196,holes,.72)
+	for opening:Rect2 in holes:
+		if opening.position.y<.1 and opening.size.y>1.5:
+			if age in [2,3] and top>opening.end.y+1.25:
+				relieving_arch(b,opening,age)
+			elif age==1:
+				b.front_block(GRANITE,Vector3(opening.get_center().x,opening.end.y+.23,.113),Vector3(opening.size.x+.81,.36,.225),.06)
+		elif opening.size.y<1.4:
+			b.front_block(CAP,Vector3(opening.get_center().x,opening.position.y-.073,.139),Vector3(opening.size.x+.39,.119,.237))
+			if age>=4:
+				for j in 3:
+					b.box(STEEL,Vector3(opening.get_center().x,opening.end.y-.1-j*.081,.068),Vector3(opening.size.x,.043,.095))
+	if age<=1:
+		# Larger staggered quoins and small packing stones in a rough face.
+		for i in floori(top/.76):
+			b.front_block(GRANITE,Vector3(-width*.5+.14,.56+i*.76,.062),Vector3(.32+float(i%2)*.13,.53,.161),.064)
+			for j in 2:
+				b.front_block(STONE,Vector3(-width*.5+.083+j*.169,.245+i*.76,.068),Vector3(.162,.091,.16))
+	elif age==3:
+		var count:=maxi(1,roundi(width/.87))
+		for i in count:
+			var x:=width*((i+.5)/count-.5)
+			if holes.any(func(h):return h.grow(.29).intersects(Rect2(x-.1,top-.85,.20,.8))):continue
+			for step in 3:
+				b.front_block(CAP,Vector3(x,top-.34-step*.16,.169-step*.052),Vector3(.224-step*.014,.16,.28-step*.047),.021)
+			if i==1 and width>3.:
+				b.box(SLATE,Vector3(x,top-.153,.26),Vector3(.25,.105,.63))
+				for side in [-.115,.115]:b.box(CAP,Vector3(x+side,top-.092,.26),Vector3(.049,.156,.66))
+	elif age==4:
+		for i in range(1,ceili(top/.46)):
+			b.front_block(GRANITE,Vector3(-width*.5+.164,.46*i,.08),Vector3(.48 if i%2 else .36,.43,.155))
+	elif age==5:
+		for x:float in [-width*.5+.24,width*.5-.24]:
+			b.box(BRICK,Vector3(x,top*.5,.087),Vector3(.26,top,.147))
+			b.front_block(CAP,Vector3(x,top-.24,.142),Vector3(.38,.17,.22))
+			for y:float in [top*.29,top*.72]:
+				b.box(IRON,Vector3(x,y,.173),Vector3(.19,.21,.038))
+				b.bar(STEEL,Vector3(x,y,.188),Vector3(x,y,.222),.043)
+	elif age==6:
+		# Formwork joints and recessed tie sockets.
+		for i in range(1,ceili(top/.81)):
+			for x:float in [-width*.5+.24,width*.5-.24]:
+				b.bar(SLATE,Vector3(x,i*.81-.275,.05),Vector3(x,i*.81-.275,.085),.036)
+
+static func timber_trim(b:MeshBuilder,width:float,top:float,walk:float,holes:Array,era:int)->void:
+	for y:float in [.32,walk-.187,top-.345]:
+		tower_course(b,TIMBER_BEAM,width+.14,y,.17,.232,holes,width+1.)
+	for side:float in [-1.,1.]:
+		var x:=side*(width*.5-.19)
+		b.box(TIMBER_BEAM,Vector3(x,top*.5,.093),Vector3(.229,top,.213))
+		for y:float in [.32,walk-.187,top-.345]:
+			if era<2:
+				for j in 3:b.box(ROPE,Vector3(x,y+(j-1)*.063,.101),Vector3(.274,.047,.271))
+			else:
+				b.box(IRON,Vector3(x,y,.10),Vector3(.25,.177,.242))
+				for dx in [-.06,.06]:b.bar(STEEL,Vector3(x+dx,y,.206),Vector3(x+dx,y,.253),.024)
+		for upper:float in [walk-.19,top-.36]:
+			var run:=minf(width*.21,1.09)
+			var corner:=Vector3(x,upper-run,.12)
+			var end:=Vector3(x-side*run,upper,.12)
+			var box:=Rect2(Vector2(corner.x,corner.y),Vector2.ZERO).expand(Vector2(end.x,end.y)).grow(.125)
+			if holes.any(func(h):return h.intersects(box)):continue
+			b.bar(TIMBER_BEAM,corner,end,.108,8)
+			for t in [.14,.86]:
+				var pin:=corner.lerp(end,t)+Vector3.BACK*.102
+				b.bar(WOOD if era<2 else STEEL,pin,pin+Vector3.BACK*.055,.034,6)
+
 static func masonry_tower(b:MeshBuilder,age:int,y:float,detail:bool) -> void:
 	var ring:=PackedVector2Array([Vector2(-2.8,3.55),Vector2(2.8,3.55),Vector2(4.12,2.32),Vector2(4.12,-2.4),Vector2(2.8,-3.65),Vector2(-2.8,-3.65),Vector2(-4.12,-2.4),Vector2(-4.12,2.32)])
 	if age==3:
@@ -410,6 +598,9 @@ static func masonry_tower(b:MeshBuilder,age:int,y:float,detail:bool) -> void:
 			b.box(STONE,Vector3(0,y*.5,0),Vector3(width+.1,y,.70))
 			for hole:Rect2 in holes:
 				b.box(DARK,Vector3(hole.get_center().x,hole.get_center().y,.36),Vector3(hole.size.x,hole.size.y,.025))
+		if detail:
+			b.pose=b.pose*Transform3D(Basis.IDENTITY,Vector3(0,0,.359))
+			tower_trim(b,age,width,y,Profile.floor_height({"type":"stonewall"},age),holes,false,true)
 		b.pose=saved
 	stone_course(b,ring,y-.43,y-.12,1.03,1.12,CAP)
 	stone_course(b,ring,y-.12,y,1.12,1.12,WALK,true)
@@ -447,6 +638,13 @@ static func tower(b: MeshBuilder,type: String,age: int,y: float,detail: bool,tie
 			b.box(CAP,Vector3(center.x,y+.80,center.y),Vector3(a.distance_to(c)*.70,.12,.65),angle)
 			b.box(CAP,Vector3(center.x,y-.1,center.y),Vector3(a.distance_to(c)*.91,.16,.35),angle)
 			if detail:
+				# Tie plates and battered corner stones on detached redoubts.
+				var tangent:Vector2=a.direction_to(c)
+				var outward:Vector2=-tangent.orthogonal()
+				for row in range(1,ceili(y/.48)):
+					var t:=row*.48/y
+					var anchor:Vector2=a.lerp(c,.08)*(1.-.1*t)+outward*.027
+					b.box(GRANITE if age==4 else BRICK if age==5 else SLATE,Vector3(anchor.x,t*y,anchor.y),Vector3(.39 if age<6 else .101,.42 if age<6 else .102,.134),angle)
 				for t in [.25,.5,.75]:
 					var point:Vector2=a.lerp(c,t)
 					b.bar(MORTAR,Vector3(point.x,.2,point.y),Vector3(point.x*.9,y-.24,point.y*.9),.025,4)

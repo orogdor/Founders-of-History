@@ -16,8 +16,14 @@ static func bronze_town(state:Dictionary,city:Dictionary)->bool:
 
 const MASONRY_STOCK:={"stone":44.,"cutstone":14.}
 
+# Large towns founded after Bronze still need their first curtain. Keep the
+# research deadline Bronze-only, and retire the priority before modern forts.
+static func masonry_town(state:Dictionary,city:Dictionary)->bool:
+	var team:=int(city.team)
+	return team<state.get("ages",[]).size() and int(state.ages[team]) in [1,2,3] and float(city.economy.realms[team].pop)>=MASONRY_TOWN_POPULATION
+
 static func needs_masonry(state:Dictionary,city:Dictionary)->bool:
-	return bronze_town(state,city) and not city.get("bronzeStoneCurtain",false)
+	return masonry_town(state,city) and not city.get("bronzeStoneCurtain",false)
 
 static func housing_buffer(pop:float)->float:
 	return clampf(pop*.1,2.,4.)
@@ -38,7 +44,10 @@ static func independent_home(city:Dictionary)->bool:
 		if b.type!="house" or b.get("virtual",false) or float(b.get("hp",0))<=0:continue
 		houses+=1
 		if b.has("ownerFamily"):owners[str(b.ownerFamily)]=true
-	if houses>=floori(pop/3.5) or houses>=accounts.size()-1:return false
+	# Let the last solvent family leave shared quarters too. A larger
+	# town can support smaller households, but never build past actual demand.
+	var target:=mini(accounts.size(),floori(pop/(2.5 if pop>=24. else 3.5)))
+	if houses>=target:return false
 	for family in accounts:
 		if not owners.has(str(family)) and float(accounts[family].get("gold",0))-float(accounts[family].get("housingDebt",0))>=18.:return true
 	return false

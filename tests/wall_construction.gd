@@ -199,7 +199,7 @@ func run() -> void:
 				check(mesh_clear(mesh,Vector3(-4.6,y+1.1,0),Vector3(4.6,y+1.1,0)),"Tower side entrances are not barred by gallery beams")
 				var hatch: Rect2=Profile.timber_tower_layout(false).hatch
 				check(mesh_clear(mesh,Vector3(0,y-.08,hatch.get_center().y),Vector3(0,y+.34,hatch.get_center().y)),"Tower ladder emerges through a real interior hatch")
-				check(not mesh_clear(mesh,Vector3(3.2,y+.46,4.0),Vector3(3.2,y+.46,2.1)),"Outer logs enclose the front of the deck")
+				check(not mesh_clear(mesh,Vector3(2.1,y+.46,4.0),Vector3(2.1,y+.46,2.1)),"Outer logs enclose the front of the deck")
 			if type=="woodgate":
 				for x in [-1.,0.,1.]:check(mesh_clear(mesh,Vector3(x,1.5,-2.0),Vector3(x,1.5,2.0)),"Timber gate leaves preserve the passage")
 			model.free()
@@ -217,7 +217,8 @@ func run() -> void:
 			model.free()
 	var small_tower:=tower.duplicate();small_tower.type="watchtower";small_tower.hp=350
 	check(not Walls.tower_site("watchtower",Vector2.ZERO,[small],0).is_empty(),"Tower may attach to compact timber wall")
-	check(Walls.visible_spans(small,[small_tower]).is_empty(),"Inserted tower covers small wall without leaving a gap")
+	var sides:=Walls.visible_spans(small,[small_tower])
+	check(sides.size()==2 and is_equal_approx(sides[0].y,-3.05) and is_equal_approx(sides[1].x,3.05),"Stockade reaches both faces of the square timber tower")
 	var small_siege:Dictionary={"fortress":{"hp":1200,"maxHp":1200,"x":0,"z":20,"team":0},"siegeSections":[],"squads":[]}
 	preload("res://scripts/battle_siege.gd").fortify(small_siege,{"team":0,"c":0,"r":0,"economy":{"buildings":[small]}},state)
 	check(small_siege.squads[0].wallElevation==0,"Assigned small-wall guards remain on the ground")
@@ -235,10 +236,10 @@ func run() -> void:
 	var compact_rotated:=compact.duplicate();compact_rotated.buildingRotationV228=PI/2
 	check(is_equal_approx(Nav.clearance(compact_rotated).rx,Nav.clearance(compact).rz),"Compact navigation footprint rotates with the stairs")
 	var compact_entry:=Nav.door(compact_rotated)
-	check(is_equal_approx(float(compact_entry.x),4.75) and absf(float(compact_entry.z))<.001,"Construction entrance follows rotated footprint")
+	check(is_equal_approx(float(compact_entry.x),3.29) and absf(float(compact_entry.z))<.001,"Construction entrance follows rotated footprint")
 	var compact_wall:=compact.duplicate();compact_wall.type="palisade";compact_wall.palisadeSpanV167=14
 	var clipped:=Walls.visible_spans(compact_wall,[compact])
-	check(clipped.size()==2 and is_equal_approx(clipped[0].y,-1.65) and is_equal_approx(clipped[1].x,1.65),"Only the compact tower width is cut out of its wall")
+	check(clipped.size()==2 and is_equal_approx(clipped[0].y,-1.79) and is_equal_approx(clipped[1].x,1.79),"Only the compact tower width is cut out of its wall")
 	var compact_extension:Dictionary=Walls.plan(Walls.snap_ends([{"x":2.5,"z":0.},{"x":12.,"z":0.}],[compact]),"straight").segments[0].duplicate()
 	compact_extension.type="palisade";compact_extension.team=0
 	check(Walls.end_join(compact_extension,compact),"Wall dragging can join an existing small tower")
@@ -319,9 +320,12 @@ func run() -> void:
 	check(not walks.blocks_ground(Vector2.ZERO) and walks.blocks_ground(Vector2(8,0)),"Clipped curtain collision leaves the inside of a tower clear")
 	check(walks.support(Vector2(9,0),0.)==null and walks.support(Vector2(9,0),3.8)!=null,"The wall walk supports feet on the deck only")
 	var portal:Dictionary=walks.nearby(Vector3(0,.045,4.95))
-	check(portal.get("label")=="torni" and walks.nearby(portal.end).get("label")=="to the street","A stone tower connects its public entrance to its upper landing both ways")
-	var crossing:Dictionary=walks.nearby(Vector3(2.52,6.045,0))
-	check(crossing.get("label")=="vallile" and walks.nearby(crossing.end).get("label")=="torni","The tower deck and adjoining curtain have reciprocal landings")
+	check(portal.get("label")=="torni" and is_equal_approx(portal.end.y,3.845) and walks.nearby(portal.end).get("label")=="to the street","The street staircase stops at the wall floor")
+	var crossing:Dictionary=walks.nearby(Vector3(3.50,3.845,0))
+	check(crossing.get("label")=="vallile" and is_equal_approx(crossing.at.y,crossing.end.y) and walks.nearby(crossing.end).get("label")=="torni","Walk straight through the middle floor door in both directions")
+	check(walks.nearby(Vector3(2.52,6.045,0)).is_empty(),"The old over-the-parapet shortcut is gone")
+	var climb:Dictionary=walks.nearby(Vector3(-2.94,3.845,-2.37))
+	check(climb.get("label")=="upstairs" and is_equal_approx(climb.end.y,6.045) and walks.nearby(climb.end).get("label")=="downstairs","Separate internal stairs connect the lookout")
 	long_curtain.x=32.
 	check(not Walk.joined(frontier_tower,long_curtain),"A gap between tower and curtain interrupts the patrol route")
 	tower_model.free()

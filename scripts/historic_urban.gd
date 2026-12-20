@@ -121,9 +121,10 @@ static func plots(tile:Dictionary,parent:Dictionary,type:String,seed:int,stone:b
  var def:Variant=parent.get("stoneDefensePlanV166",parent.get("defensePlanV139",parent.get("stoneDefenseReserveV168")))
  var outline:Array=Layout.survey_outline(def) if def is Dictionary else []
  var layout:Dictionary=options.layout if options.has("layout") else Layout.context(parent,int(options.get("age",0 if stone else 1)))
- var phase:=growth_phase(parent,int(options.get("age",0 if stone else 1)),outline);var feature:Callable=options.get("feature",Callable())
+ var phase:=growth_phase(parent,int(options.get("age",0 if stone else 1)),Expansion.outline(parent));var feature:Callable=options.get("feature",Callable())
  var suburb:=outline.size()>=8 and not stone and phase in ["suburb","fortified-suburb"] and (type=="house" or type in CRAFT or type in INDUSTRIAL or (type in CIVIC and not Layout.first_core_service(layout,type)))
- var anchor:=suburb_anchor(parent,outline,feature) if suburb else Vector2.ZERO
+ var axis:=Expansion.corridor(parent) if suburb else {}
+ var anchor:=suburb_anchor(parent,outline,feature) if suburb and axis.is_empty() else Vector2.ZERO
  # Courtyard houses need their whole parcel, not just the building's small
  # collision box. Wider rows leave usable yards and coherent street fronts.
  var project_targets:=Projects.nearby_projects(type,tile.get("economy",{}).get("buildings",[]))
@@ -180,7 +181,7 @@ static func plots(tile:Dictionary,parent:Dictionary,type:String,seed:int,stone:b
      if suburb:
       if Terrain.inside(physical,outline):priority-=22.
       else:
-       var wall_distance:=distance_to_curtain(physical,outline);var anchor_distance:=physical.distance_to(anchor)
+       var wall_distance:=distance_to_curtain(physical,outline);var anchor_distance:=Expansion.rank(axis,physical) if not axis.is_empty() else physical.distance_to(anchor)
        priority+=8.+minf(120,anchor_distance)*.35+maxf(0,wall_distance-40)*.5 if wall_distance<=90 else 80.
      result.append({"x":px,"z":pz,"priority":priority,"globalX":global.x,"globalZ":global.y})
    x+=grid;col+=1
@@ -224,7 +225,7 @@ static func protected_housing_zone(parent:Dictionary,p:Vector2)->int:
  var outer:Variant=parent.get("outerRingV184")
  return 1 if outer is Dictionary and house_fits(Layout.outline(outer),p) else 2
 
-static func growth_phase(parent:Dictionary,age:int,outline:Array)->String:
+static func growth_phase(parent:Dictionary,age:int,outline:Array,nav:Variant=null)->String:
  var houses:=0;var upgraded:=0
  for b in parent.economy.buildings:
   if b.type!="house" or float(b.get("hp",0))<=0 or b.get("virtual",false):continue
@@ -233,11 +234,12 @@ static func growth_phase(parent:Dictionary,age:int,outline:Array)->String:
   if int(b.get("houseUpgradeLevelV218",0))>=1:upgraded+=1
  var population:float=parent.economy.realms[int(parent.team)].get("pop",0)
  var phase:="core"
- if age>=1 and outline.size()>=8 and (houses>=8 and population>=24 and core_density(parent,outline)>=INFILL_DENSITY_TARGET):
+ if age>=1 and outline.size()>=3 and Expansion.occupancy(parent,outline,nav)>=INFILL_DENSITY_TARGET:
   var aim:=mini(3,floori(float(houses)/3));phase="renovate" if upgraded<aim and population<28 else "suburb"
- if parent.get("outerRingDiagnosticV184",{}).get("reason","")=="complete":phase="fortified-suburb"
+ if phase!="core" and parent.get("outerRingDiagnosticV184",{}).get("reason","")=="complete":phase="fortified-suburb"
  return phase
-const INFILL_DENSITY_TARGET:=.46
+const Expansion=preload("res://scripts/urban_expansion.gd")
+const INFILL_DENSITY_TARGET:=Expansion.TARGET
 
 # Default to physical built coverage. The outer-ring planner estimates
 # occupied parcels with room for their existing yards and access lanes.

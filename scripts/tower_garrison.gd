@@ -19,9 +19,37 @@ static func split_guards(weights: Dictionary,count:=5) -> Dictionary:
  return result
 static func guard_route(battle: Dictionary,unit: Dictionary,goal: Dictionary) -> Array:
  var found: Variant=Walk.path(battle,unit,goal);var route: Array=found if found!=null else []
+ if route.size()>1:
+  var paths:={}
+  for node in Walk.nodes(battle):
+   if node.has("towerPaths"):paths[int(node.index)]=node.towerPaths
+  var expanded:=[]
+  for i in route.size():
+   var point:Dictionary=route[i]
+   var plan:Dictionary=paths.get(int(point.index),{})
+   if plan.is_empty():
+    expanded.append(point)
+    continue
+   var incoming:Array=plan.doors.get(str(int(route[i-1].index)),[]) if i>0 else []
+   var outgoing:Array=plan.doors.get(str(int(route[i+1].index)),[]) if i+1<route.size() else []
+   if not incoming.is_empty():
+    var enter:=incoming.duplicate()
+    enter.reverse()
+    expanded.append_array(enter)
+    if outgoing.is_empty():
+     var up:Array=plan.stairs.duplicate()
+     up.reverse()
+     expanded.append_array(up)
+   if incoming.is_empty() or outgoing.is_empty():expanded.append(point)
+   else:expanded.append(plan.stairs.back())
+   if not outgoing.is_empty():
+    if incoming.is_empty():expanded.append_array(plan.stairs)
+    expanded.append_array(outgoing)
+  route=expanded
  if route.size()>1 and distance(unit,route[0])<3.3 and absf(float(unit.get("wallElevation",0))-float(route[0].height))<0.5:route.pop_front()
  for i in range(route.size()-1):
   var a: Dictionary=route[i];var next: Dictionary=route[i+1];var dx:=float(next.x)-float(a.x);var dz:=float(next.z)-float(a.z);var length:=sqrt(dx*dx+dz*dz)
+  if a.get("towerPassage",false) or next.get("towerPassage",false):continue
   if length>0:a.x=float(a.x)-dz/length*0.55;a.z=float(a.z)+dx/length*0.55
  if not route.is_empty():route[route.size()-1]=goal
  return route
@@ -154,7 +182,7 @@ static func tick(battle: Dictionary,dt: float) -> void:
     for candidate_angle in angles:
      var candidate={"x":float(unit.x)+cos(candidate_angle)*2*dt,"z":float(unit.z)+sin(candidate_angle)*2*dt,"elevation":unit.wallElevation}
      if on_walk(battle,candidate) and point_free(candidate,peers):selected=candidate;unit.guardDetourAngle=candidate_angle;unit.guardDetourUntil=float(battle.get("elapsed",0))+1;break
-   if selected!=null and point_free(selected,peers) and not in_watchtower_hatch(selected,home):
+   if selected!=null and point_free(selected,peers) and (next.get("towerPassage",false) or not in_watchtower_hatch(selected,home)):
     unit.x=selected.x;man.x=selected.x;unit.z=selected.z;man.z=selected.z;unit.wallElevation=selected.elevation;man.elevation=selected.elevation;unit.heading=atan2(dx,dz);man.heading=unit.heading;unit.guardMoving=true;unit.moving=true;man.moving=true
   unit.anchor={"x":unit.x,"z":unit.z};man.elevation=unit.wallElevation
 

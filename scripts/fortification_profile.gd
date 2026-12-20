@@ -54,6 +54,11 @@ static func floor_height(b: Dictionary,fallback:=0) -> float:
 	if type=="reinforced_wall":return [6.4,6.4,5.4,6.4,3.5,2.8,3.0][age]
 	return [3.8,3.8,3.8,4.6,2.4,1.8,2.2][age]
 
+# As individual segments are refaced, neighbouring walks can temporarily
+# have different heights. A short connecting stair keeps both decks usable.
+static func level_steps(a:Dictionary,b:Dictionary,rise:float)->bool:
+	return a.get("type") in WALLS+GATES and b.get("type") in WALLS+GATES and a.type!=b.type and rise>.49 and rise<=4.2
+
 static func finishes(b: Dictionary,fallback:=0) -> Array:
 	if b.get("type","") in ["palisade","woodgate","watchtower"]:return ["Natural wood","Dark wood","Weathered wood"]
 	match era(b,fallback):
@@ -78,11 +83,12 @@ static func uses_model(b: Dictionary) -> bool:
 static func timber_tower_layout(small: bool) -> Dictionary:
 	# Positive Z is the door; the hatch stays behind the guard positions.
 	if small:
-		return {"base":Vector2(1.86,1.79),"rim":Vector2(1.58,1.48),"roof":Vector2(1.97,1.87),
+		return {"base":Vector2(1.79,1.79),"rim":Vector2(1.59,1.59),"roof":Vector2(1.87,1.87),
 			"door":0.62,"hatch":Rect2(-0.45,-1.34,0.90,0.72),"ladder_z":-1.24,"landing_z":-0.44}
-	return {"base":Vector2(4.40,3.05),"rim":Vector2(4.08,2.61),"roof":Vector2(4.57,3.05),
+	return {"base":Vector2(3.05,3.05),"rim":Vector2(2.61,2.61),"roof":Vector2(3.05,3.05),
 		"door":0.83,"hatch":Rect2(-0.52,-2.36,1.04,0.93),"ladder_z":-2.23,"landing_z":-1.18}
 
 static func tower_radius(b:Dictionary) -> float:
-	if small_tower(b):return 1.65
+	if b.has("towerRadius"):return float(b.towerRadius)
+	if b.get("type")=="watchtower" and uses_model(b):return 1.79 if small_tower(b) else 3.05
 	return 2.25 if b.get("bronzeWall",false) and b.get("type","")=="stonetower" else 4.35
