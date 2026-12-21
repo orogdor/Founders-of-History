@@ -72,16 +72,25 @@ func run() -> void:
 	var roof_reed := Painted.texture(Painted.REED,3)
 	var packing := roof_reed.get_image()
 	var reference := Painted.texture(Painted.REED,3,true).get_image()
+	# The HD build stores both in block-compressed formats, each with its own
+	# rounding per pixel. There the relief must agree on average.
+	var lossy:=packing.is_compressed() or reference.is_compressed()
 	if packing.is_compressed():assert(packing.decompress()==OK)
 	if reference.is_compressed():assert(reference.decompress()==OK)
+	var difference:=0.0
+	var samples:=0
 	var low:=1.0
 	var high:=0.0
 	for y in range(0,packing.get_height(),11):
 		for x in range(0,packing.get_width(),11):
 			var height:=packing.get_pixel(x,y).a
-			assert(absf(height-reference.get_pixel(x,y).r)<0.005,"Thatch alpha must encode the relief map")
+			var error:=absf(height-reference.get_pixel(x,y).r)
+			assert(lossy or error<0.005,"Thatch alpha must encode the relief map")
+			difference+=error
+			samples+=1
 			low=minf(height,low)
 			high=maxf(height,high)
+	assert(difference/samples<0.025,"Thatch alpha must encode the relief map")
 	assert(high-low>0.20,"A flat height field cannot produce reed relief")
 	for roof: MeshInstance3D in house.find_children("*", "MeshInstance3D", true, false):
 		for slot in roof.mesh.get_surface_count():

@@ -243,7 +243,7 @@ func update_resident_dialog()->void:
 	var home:=Residents.home_for(person,life)
 	var job:=Residents.job_for(person,life)
 	var kind:=str(person.get("jobKind",""))
-	var occupations:={"builder":"Builder","gather_wood":"Wood gatherer","gather_berries":"Berry gatherer","gather_stone":"Stone gatherer","child":"Child"}
+	var occupations:={"builder":"Builder","gather_wood":"Wood gatherer","gather_berries":"Berry gatherer","gather_stone":"Stone gatherer","gather_clay":"Clay digger","child":"Child"}
 	var work:=str(occupations.get(kind,Residents.Economy.DATA.data.buildings.get(kind,{}).get("name","No workplace")))
 	var activities:={"sleep":"Sleeping","home":"At home","family":"At home with the family","walk":"On the way","work":"At work","eat":"Eating","fetch_water":"Fetching water","learn":"Learning","play":"Playing","chat":"Spending free time","hungry":"Waiting for food","waiting":"Waiting for a way through","panic":"Looking for shelter","idle":"Resting"}
 	for action:String in Residents.Leisure.LABELS:activities[action]=tr(Residents.Leisure.LABELS[action])

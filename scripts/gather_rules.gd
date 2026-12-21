@@ -62,7 +62,7 @@ static func gather_tree(economy: Dictionary,world: Dictionary,building: Dictiona
 			var candidates: Array=[]
 			for i in world.resources.size():
 				var r:Dictionary=world.resources[i]
-				if r.kind==kind and not r.get("removed",false) and r.amount>0 and not claimed.has(r.id) and float(r.get("matureAt",0))<=float(economy.time) and distance(r,building)<55.:
+				if r.kind==kind and not r.get("removed",false) and r.amount>0 and not claimed.has(r.id) and float(r.get("matureAt",0))<=float(economy.time) and distance(r,building)<float(building.get("reach",55.)):
 					candidates.append({"resource":r,"index":i,"distance":distance(r,worker)})
 			candidates.sort_custom(func(a,b):return a.index<b.index if a.distance==b.distance else a.distance<b.distance)
 			for i in mini(14,candidates.size()):
@@ -71,24 +71,27 @@ static func gather_tree(economy: Dictionary,world: Dictionary,building: Dictiona
 				if p!=null and nav.route(worker,p)!=null:
 					target=r;worker.resourceIndexV140=candidates[i].index;worker.resourceId=r.id;worker.goal=p;worker.phase="out";worker.work=0.0;break
 		if target==null:
+			# The first timber search covers only the closest trees.
+			worker.empty=kind!="tree" or bool(building.timberExhausted)
 			building.status="No accessible raw materials nearby";worker.retry=4.0;return 0.0
+		worker.erase("empty")
 		if kind=="tree":building.erase("timberExhausted")
 	if kind=="game" and worker.phase in ["out","work"] and worker.has("goal") and distance(target,worker.goal)>4.8:
 		var next: Variant=nav.nearest({"x":target.x+1.8,"z":target.z},4)
-		if next==null or distance(target,building)>65.0 or not nav.reachable(worker,next):
+		if next==null or distance(target,building)>float(building.get("reach",55.))+10.0 or not nav.reachable(worker,next):
 			worker.phase="seek";worker.erase("resourceId");return 0.0
 		worker.goal=next;worker.phase="out";worker.work=0.0
 	if worker.phase=="out":
-		building.status="Going to the forest" if kind=="tree" else ("Going berry picking" if kind=="berry" else ("Going to the deposit" if kind=="stone" else "Going hunting"))
+		building.status="Going to the forest" if kind=="tree" else ("Going berry picking" if kind=="berry" else ("Going to the deposit" if kind in ["stone","clay"] else "Going hunting"))
 		if nav.move(worker,worker.goal,travel_dt,3.0,true):worker.phase="work";worker.stuck=0.0
 		elif not worker.moving:
 			worker.stuck=float(worker.get("stuck",0))+dt
 			if worker.stuck>8:worker.phase="seek";worker.stuck=0.0
 		return 0.0
 	if worker.phase=="work":
-		worker.action="chop" if kind=="tree" else ("gather" if kind=="berry" else ("mine" if kind=="stone" else "hunt"));building.status="Felling trees" if kind=="tree" else ("Picking berries" if kind=="berry" else ("Mining" if kind=="stone" else "Hunting game"));worker.working=true
+		worker.action="chop" if kind=="tree" else ("gather" if kind=="berry" else ("mine" if kind in ["stone","clay"] else "hunt"));building.status="Felling trees" if kind=="tree" else ("Picking berries" if kind=="berry" else ("Mining" if kind=="stone" else "Hunting game"));worker.working=true
 		worker.heading=atan2(target.x-worker.x,target.z-worker.z)
-		worker.work=float(worker.work)+dt*multiplier*(0.5 if kind in ["tree","stone"] else 1.0)
+		worker.work=float(worker.work)+dt*multiplier*(0.5 if kind in ["tree","stone","clay"] else 1.0)
 		var small_game:=kind=="game" and preload("res://scripts/habitat_fauna.gd").is_hare(target)
 		if small_game:building.status="Chasing a hare"
 		if worker.work>=float(resource_definition.cycle)*(.64 if small_game else 1.0):
@@ -121,7 +124,7 @@ static func timber_eligible(resource:Dictionary, now:float, claimed:Dictionary)-
 static func seek_timber(resources:Array,worker:Dictionary,building:Dictionary,now:float,nav:LocalNavigation,claimed:Dictionary)->Dictionary:
 	var expanded:=bool(worker.get("timberSearchExpandedV140",building.get("timberSearchExpanded",false)))
 	worker.timberSearchExpandedV140=expanded
-	var radius:=135. if expanded else 55.
+	var radius:=maxf(135.,float(building.get("reach",0.))) if expanded else 55.
 	var progress:Dictionary=worker.get("timberSearchV140",{})
 	if int(progress.get("size",-1))!=resources.size() or int(progress.get("navigation",-1))!=nav.revision:
 		progress={"size":resources.size(),"navigation":nav.revision,"cursor":0,"index":-1}

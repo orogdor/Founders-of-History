@@ -4,6 +4,9 @@ const Batch=preload("res://scripts/production_batch.gd")
 const Shifts=preload("res://scripts/resident_shifts.gd")
 var roster: Dictionary={}
 const Clothing=preload("res://scripts/clothing_economy.gd")
+# Metres an unskilled gatherer will walk on one tile, corner to corner.
+const GATHER_REACH:=300.
+const REMOTE_LOAD:=12.
 const Gather=preload("res://scripts/gather_rules.gd")
 const Nav=preload("res://scripts/local_navigation.gd")
 const Econ=preload("res://scripts/economy_rules.gd")
@@ -120,7 +123,7 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 				if not world.has("workers"):world.workers={}
 				var worker_id:="job:"+str(economy.buildings.find(well))
 				if not world.workers.has(worker_id):
-					var start: Variant=base.nearest(Nav.door(hall_for_worker))
+					var start: Variant=base.nearest(shift_start(hall_for_worker,well))
 					if start!=null:world.workers[worker_id]={"x":start.x,"z":start.z,"team":city.team,"kind":"well"}
 				if world.workers.has(worker_id):
 					var worker: Dictionary=world.workers[worker_id]
@@ -222,7 +225,7 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 		if not world.has("workers"):world.workers={}
 		var worker_id:="job:"+str(economy.buildings.find(building))
 		if not world.workers.has(worker_id):
-			var start: Variant=base.nearest(Nav.door(hall_for_worker))
+			var start: Variant=base.nearest(shift_start(hall_for_worker,building))
 			if start!=null:world.workers[worker_id]={"x":start.x,"z":start.z,"team":city.team,"kind":building.type}
 		if not world.workers.has(worker_id):continue
 		var worker: Dictionary=world.workers[worker_id]
@@ -268,7 +271,7 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 		if not world.has("workers"):world.workers={}
 		var worker_id:="job:"+str(economy.buildings.find(study))
 		if not world.workers.has(worker_id):
-			var start: Variant=base.nearest(Nav.door(hall_for_worker))
+			var start: Variant=base.nearest(shift_start(hall_for_worker,study))
 			if start!=null:world.workers[worker_id]={"x":start.x,"z":start.z,"team":city.team,"kind":study.type}
 		if not world.workers.has(worker_id):continue
 		var worker: Dictionary=world.workers[worker_id];var nav:=actor_nav(worker_navs,worker_id,base)
@@ -324,7 +327,7 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 				if not world.has("workers"):world.workers={}
 				var worker_id:="job:"+str(economy.buildings.find(mine))
 				if not world.workers.has(worker_id):
-					var start: Variant=base.nearest(Nav.door(hall_for_worker))
+					var start: Variant=base.nearest(shift_start(hall_for_worker,mine))
 					if start!=null:world.workers[worker_id]={"x":start.x,"z":start.z,"team":city.team,"kind":mine.type}
 				if world.workers.has(worker_id):
 					var worker: Dictionary=world.workers[worker_id]
@@ -372,6 +375,19 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 				if b.type==depot_type and b.team==cargo.team and b.get("ready",false) and float(b.get("hp",0))>0:depot=b;break
 		var parent_index: int=int(cargo.get("parent",-1))
 		var target: Dictionary=depot if depot!=null else (economy.buildings[parent_index] if parent_index>=0 and parent_index<economy.buildings.size() else hall)
+		if target.get("virtual",false):
+			# The town hall stands on another tile. The load leaves by the
+			# side facing the town and never heads for the middle of this one.
+			# A new wall or building can close the way out later.
+			if not cargo.get("exit") is Dictionary or int(cargo.get("pathFailure",0))>0 or (cargo.exit.has("open") and not nav.is_open(cargo.exit.x,cargo.exit.z)):
+				cargo.exit=leave_for_town(city,base,cargo)
+				if cargo.has("pathFailure"):
+					cargo.erase("pathFailure")
+					cargo.exitTries=int(cargo.get("exitTries",0))+1
+					if cargo.exitTries>3:cargo.exit.erase("open")
+			if nav.move(cargo,cargo.exit,dt,4.0,true) or not cargo.exit.has("open"):
+				if unload(city,owner_city,realm,stores,cargo,id):changed=true
+			continue
 		var entry:Variant=Nav.door(target)
 		if target.type in ["hall","warehouse","cellar"] and (int(cargo.get("pathFailure",0))>0 or not nav.is_open(entry.x,entry.z)):
 			entry=nav.loading_bay(target,cargo)
@@ -384,27 +400,46 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 			if depot==null and target.has("parent") and target.parent!=null:
 				cargo.parent=target.parent
 				continue
-			var key: String=cargo.key
-			var used: float=Econ.food_storage_total(realm.resources) if key in Econ.DATA.data.food_keys else float(realm.resources.get(key,0))
-			var free:=maxf(0,Econ.storage_limit_for_counts(stores,key)-used)
-			var unloaded:=minf(float(cargo.amount),free)
-			var public_share:=LandMarket.deliver(owner_city,str(cargo.get("sellerFamily","")),key,unloaded)
-			realm.resources[key]=float(realm.resources.get(key,0))+public_share
-			cargo.amount-=unloaded
-			if unloaded>0:
-				record_delivery(realm,economy.time,key,unloaded)
-				if cargo.has("traceGood"):
-					var finds:=Minerals.byproduct(cargo.traceGood,key,unloaded)
-					for good in finds:
-						var share:=LandMarket.deliver(owner_city,str(cargo.get("sellerFamily","")),good,finds[good])
-						realm.resources[good]=float(realm.resources.get(good,0.))+share
-						record_delivery(realm,economy.time,good,finds[good])
-				if cargo.has("textileSource"):
-					Clothing.collected(realm.resources,str(cargo.textileSource),unloaded,float(realm.get("pop",0)))
-				delivery_points.append(Vector2(cargo.x,cargo.z));changed=true
-			if cargo.amount<=0.00001:economy.cargo.erase(cargo);cargo_navs.erase(id)
-			else:cargo.status="Store full"
+			if unload(city,owner_city,realm,stores,cargo,id):changed=true
 	return changed
+
+func unload(city:Dictionary,owner_city:Dictionary,realm:Dictionary,stores:Variant,cargo:Dictionary,id:String)->bool:
+	var changed:=false
+	var key: String=cargo.key
+	var used: float=Econ.food_storage_total(realm.resources) if key in Econ.DATA.data.food_keys else float(realm.resources.get(key,0))
+	var free:=maxf(0,Econ.storage_limit_for_counts(stores,key)-used)
+	var unloaded:=minf(float(cargo.amount),free)
+	var public_share:=LandMarket.deliver(owner_city,str(cargo.get("sellerFamily","")),key,unloaded)
+	realm.resources[key]=float(realm.resources.get(key,0))+public_share
+	cargo.amount-=unloaded
+	if unloaded>0:
+		record_delivery(realm,city.economy.time,key,unloaded)
+		if cargo.has("traceGood"):
+			var finds:=Minerals.byproduct(cargo.traceGood,key,unloaded)
+			for good in finds:
+				var share:=LandMarket.deliver(owner_city,str(cargo.get("sellerFamily","")),good,finds[good])
+				realm.resources[good]=float(realm.resources.get(good,0.))+share
+				record_delivery(realm,city.economy.time,good,finds[good])
+		if cargo.has("textileSource"):
+			Clothing.collected(realm.resources,str(cargo.textileSource),unloaded,float(realm.get("pop",0)))
+		delivery_points.append(Vector2(cargo.x,cargo.z))
+		changed=true
+	if cargo.amount<=0.00001:city.economy.cargo.erase(cargo);cargo_navs.erase(id)
+	else:cargo.status="Store full"
+	return changed
+
+# A new hand walks in from the hall. On a neighbouring tile there is none,
+# so the crew starts at the workplace it was sent to.
+static func shift_start(hall:Dictionary,workplace:Dictionary)->Dictionary:
+	return Nav.door(workplace if hall.get("virtual",false) else hall)
+
+# "open" is missing when the load stands on enclosed or flooded ground. The
+# crew then hands it over where it is, so nothing is ever stranded.
+static func leave_for_town(city:Dictionary,nav:LocalNavigation,from:Dictionary)->Dictionary:
+	var town:Dictionary=city.get("townSide",{"x":0.,"z":0.})
+	var way:Variant=nav.town_exit(from,Vector2(town.x,town.z))
+	if way==null:return {"x":from.x,"z":from.z}
+	return {"x":way.x,"z":way.z,"open":true}
 
 func tick_basic(city: Dictionary,base: LocalNavigation,assigned: Dictionary,dt: float,state: Dictionary,stores: Variant=null,attendance:Dictionary={}) -> bool:
 	var economy: Dictionary=city.economy
@@ -415,9 +450,10 @@ func tick_basic(city: Dictionary,base: LocalNavigation,assigned: Dictionary,dt: 
 	for b in economy.buildings:
 		if b.type=="hall" and b.get("ready",false):hall=b;break
 	if hall==null:return false
-	var definitions: Dictionary={"berries":{"type":"berries","kind":"berry","rate":6,"cycle":8},"wood":{"type":"lumber","kind":"tree","rate":8,"cycle":6},"stone":{"type":"quarry","kind":"stone","rate":6,"cycle":6}}
+	var definitions: Dictionary={"berries":{"type":"berries","kind":"berry","rate":6,"cycle":8},"wood":{"type":"lumber","kind":"tree","rate":8,"cycle":6},"stone":{"type":"quarry","kind":"stone","rate":6,"cycle":6},"clay":{"type":"claypit","kind":"clay","rate":6,"cycle":9}}
 	var changed:=false
-	for key in ["berries","wood","stone"]:
+	var remote:=city.has("districtOf")
+	for key in ["berries","wood","stone","clay"]:
 		var count: float=assigned.get(key,0)
 		var rate:=Shifts.RECIPE_RATE if roster.has("workPhases") else 1.
 		var shift:="gather_"+str(key)
@@ -426,19 +462,41 @@ func tick_basic(city: Dictionary,base: LocalNavigation,assigned: Dictionary,dt: 
 		var used: float=Econ.food_storage_total(stock) if key=="berries" else float(stock.get(key,0))
 		var free:=maxf(0,Econ.storage_limit_for_counts(stores,key)-used)
 		if free<=0:continue
+		if not remote and city.get("gatherAway",{}).has(key):continue
+		if remote and city.get("basicHaul",{}).has(key):
+			if carry_home(city,stock,key,work_seconds,free):changed=true
+			continue
 		var d: Dictionary=definitions[key]
 		# A party shares one trip. Larger baskets require proportionally
 		# more picking time and still draw the whole load from the bush.
 		if key=="berries" and count>=1.5:
 			d.rate=12.
 			d.cycle=16.
-		var basic: Dictionary={"type":d.type,"resourceKind":d.kind,"workerKey":"basic:"+key,"team":city.team,"x":hall.x,"z":hall.z}
+		if remote:
+			# Everyone who walks that far brings a full back load. It takes
+			# as much cutting or picking for each unit as it does at home.
+			var load:=REMOTE_LOAD*maxf(1.,ceilf(count))
+			d.cycle=float(d.cycle)*load/float(d.rate)
+			d.rate=load
+		var basic: Dictionary={"type":d.type,"resourceKind":d.kind,"workerKey":"basic:"+key,"team":city.team,"x":hall.x,"z":hall.z,"reach":GATHER_REACH}
+		if remote:
+			var camp:=town_edge(city,base)
+			if camp.is_empty():continue
+			basic.merge({"x":camp.x,"z":camp.z,"landEntry":{"x":camp.x,"z":camp.z}},true)
 		var bonus: float=Bonuses.basic(state,city,"basic_stone" if key=="stone" else d.type)
 		var nav:=actor_nav(worker_navs,"basic:"+key,base)
 		# An untrained gatherer can supply a small founding camp. Stone
 		# and wood still take longer than berries and require a real haul.
 		var effort:=3. if key=="berries" else 4. if key=="wood" else 5.
-		var amount:=Gather.gather_tree(economy,world,basic,work_seconds*count/effort*bonus,nav,rate/4.5*(WOOD_WORK_FACTOR if key=="wood" else STONE_WORK_FACTOR if key=="stone" else PRIMARY_FOOD_WORK_FACTOR),work_seconds,d)
+		var amount:=Gather.gather_tree(economy,world,basic,work_seconds*count/effort*bonus,nav,rate/4.5*(WOOD_WORK_FACTOR if key=="wood" else STONE_WORK_FACTOR if key in ["stone","clay"] else PRIMARY_FOOD_WORK_FACTOR),work_seconds,d)
+		if amount>0 and remote:
+			# From here the load is carried over the neighbouring ground to
+			# the hall, and the gatherer has to come all the way back.
+			var walk:=Vector2(basic.x,basic.z).distance_to(Vector2(city.townSide.x,city.townSide.z))/3.
+			if not city.has("basicHaul"):city.basicHaul={}
+			city.basicHaul[key]={"amount":amount,"out":walk,"back":walk}
+			world.workers[basic.workerKey].visible=false
+			continue
 		if amount>0:
 			var delivered:=minf(amount,free)
 			stock[key]=float(stock.get(key,0))+delivered
@@ -455,6 +513,39 @@ func tick_basic(city: Dictionary,base: LocalNavigation,assigned: Dictionary,dt: 
 			delivery_points.append(Vector2(worker.x,worker.z))
 			changed=true
 	return changed
+
+func carry_home(city:Dictionary,stock:Dictionary,key:String,seconds:float,free:float)->bool:
+	var haul:Dictionary=city.basicHaul[key]
+	if float(haul.amount)<=0.:
+		haul.back=float(haul.back)-seconds
+		if haul.back<=0.:
+			city.basicHaul.erase(key)
+			var worker:Variant=city.world.get("workers",{}).get("basic:"+key)
+			if worker is Dictionary:worker.visible=true
+		return false
+	haul.out=float(haul.out)-seconds
+	if haul.out>0.:return false
+	var delivered:=minf(float(haul.amount),free)
+	haul.amount=float(haul.amount)-delivered
+	stock[key]=float(stock.get(key,0))+delivered
+	var realm:Dictionary=city.economy.realms[city.team]
+	record_delivery(realm,city.economy.time,key,delivered)
+	if key in ["berries","wood"]:
+		Clothing.collected(stock,"berries" if key=="berries" else "lumber",delivered,float(realm.get("pop",0)))
+	return true
+
+# The spot on this tile's edge where gatherers from the town come and go.
+var edge_camp:Dictionary={}
+var edge_revision:=-1
+func town_edge(city:Dictionary,nav:LocalNavigation)->Dictionary:
+	if edge_revision==nav.revision:return edge_camp
+	if not edge_camp.is_empty() and nav.is_open(edge_camp.x,edge_camp.z):return edge_camp
+	edge_revision=nav.revision
+	edge_camp={}
+	var town:Dictionary=city.get("townSide",{"x":0.,"z":0.})
+	var start:Variant=nav.nearest({"x":clampf(town.x,-108.,108.),"z":clampf(town.z,-93.,93.)},60)
+	if start!=null:edge_camp=leave_for_town(city,nav,start)
+	return edge_camp
 
 static func record_delivery(realm: Dictionary,seconds: float,key: String,amount: float) -> void:
 	if amount<=0:return

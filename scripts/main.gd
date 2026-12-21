@@ -2296,12 +2296,12 @@ func build_ui() -> void:
 	labor_training_status=Label.new();labor_training_status.custom_minimum_size.x=85;labor_training_row.add_child(labor_training_status)
 	var gathering_title:=Label.new();gathering_title.text="Gathering without a workplace";labor_box.add_child(gathering_title)
 	var explanation:=Label.new();explanation.text="The remaining workers gather slowly. During a food or water shortage vital work comes first.";explanation.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;labor_box.add_child(explanation)
-	for key in ["berries","wood","stone"]:
+	for key in ["berries","wood","stone","clay"]:
 		var row:=HBoxContainer.new()
 		labor_box.add_child(row)
 		row.add_child(labor_icon("food" if key=="berries" else key))
 		var job_title:=Label.new()
-		job_title.text={"berries":"Berries","wood":"Wood","stone":"Stone"}[key]
+		job_title.text={"berries":"Berries","wood":"Wood","stone":"Stone","clay":"Clay"}[key]
 		job_title.custom_minimum_size.x=90
 		row.add_child(job_title)
 		var limit:=SpinBox.new()
@@ -2967,7 +2967,7 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2, offer
 		var allowed:=func(p):return (runtime.river==null or runtime.river.passable(p.x,p.y)) and not cliff_ground.blocks(Grid.center(city.c,city.r)+p/Vector2(4.5,3.9))
 		var origin:Variant=null
 		for source:Dictionary in city.economy.buildings:
-			if source.type=="hall":origin=nav.nearest(LocalNav.door(source),4);break
+			if source.type=="hall" and not source.get("virtual",false):origin=nav.nearest(LocalNav.door(source),4);break
 		coast=SeaDefense.tower(tower,ground,allowed,nav,origin)
 		if coast.has("error"):return {"error":coast.error,"point":target}
 		if coast.has("seaFooting"):passable=func(x,z,_team):return Vector2(x,z).is_equal_approx(target)
@@ -3900,6 +3900,7 @@ func process_game(delta: float) -> void:
 			tick_city_demographics(city,city_delta)
 			nav.trail_time=elapsed
 			Labor.allocate(game,city)
+			RemoteGathering.assign(city,float(game.time),gathering_tiles.bind(city),func(tile):return district_context_at(city,tile,true))
 			var build_event:Dictionary
 			if city.get("districts",{}).is_empty():build_event=Builder.tick(game,city,nav,production_dt,runtime.builder_navs)
 			else:
@@ -5949,9 +5950,9 @@ func refresh_basic_labor() -> void:
 	if not training.is_empty():
 		var job: Dictionary=training[0];labor_training_limit.set_block_signals(true);labor_training_limit.set_value_no_signal(float(job.get("workerLimit",1)));labor_training_limit.set_block_signals(false)
 		labor_training_status.text="Working %.2f" % float(job.get("assigned",0))
-	var jobs: Dictionary=city.get("basicJobs",{"berries":1,"wood":1,"stone":1})
+	var jobs: Dictionary=city.get("basicJobs",{"berries":1,"wood":1,"stone":1,"clay":1})
 	var assigned: Dictionary=city.get("basicAssigned",{})
-	for key in ["berries","wood","stone"]:
+	for key in ["berries","wood","stone","clay"]:
 		var control: SpinBox=basic_job_limits[key]
 		control.set_block_signals(true)
 		control.max_value=maxf(3,float(city.economy.realms[city.team].pop))
@@ -5989,7 +5990,7 @@ func change_training_labor(value: float) -> void:
 func change_basic_labor(value: float,key: String) -> void:
 	if not city_created:return
 	var city: Dictionary=game.cities[active_city_index]
-	if not city.has("basicJobs"):city.basicJobs={"berries":1,"wood":1,"stone":1}
+	if not city.has("basicJobs"):city.basicJobs={"berries":1,"wood":1,"stone":1,"clay":1}
 	var limit_value:=snappedf(value,0.25)
 	if detail_mode and not detail_inspection and not settler_mode and limit_value!=float(city.basicJobs.get(key,0)):
 		var at: Dictionary=city.world.get("workers",{}).get("basic:"+key,city.economy.buildings[0])
@@ -7883,28 +7884,32 @@ func manage_ai_settlers(team: int) -> void:
 			var index: int=nav.index(x,z)
 			return index>=0 and nav.base[index]!=0
 		var found:=false
-		for x in range(-18,19,6):
-			for z in range(-18,19,6):
-				var p:=Vector2(x,z)
-				# Navigation redirects blocked centres to the nearest open cell.
-				# Such a route can finish beside the proposed hall forever.
-				if not nav.is_open(x,z):continue
-				if not Settlement.site_rule(person,p,game.cities,false,false,passable,world.resources,int(game.ages[person.team])).is_empty() or nav.route(person,{"x":x,"z":z})==null:continue
-				if Vector2(float(person.x),float(person.z)).distance_to(p)<1:
-					if migration_active():
-						person.chosenSiteV274={"c":c,"r":r,"x":x,"z":z};found=true;break
-					var missing:=AISettlement.missing_resources(game,team,city_cell_data,is_coast)
-					var result:=Settlement.found_city(game,person,world)
-					if result.has("city"):
-						AISettlement.specialize(game,result.city,missing,city_cell_data(result.city),is_coast(c,r));settler_local_navs.erase(str(int(person.id)))
-						refresh_city_territory();initialize_ai_defense_reserve(result.city);update_city_markers();found=true
-				else:person.localTarget={"x":x,"z":z};found=true
-				if found:break
-			if found:break
+		# Rivals settle by the player's rule, on any part of the tile. A route
+		# to a blocked spot ends beside it, so the site itself must be open.
+		var reachable:=func(at:Vector2):return nav.is_open(at.x,at.y) and nav.reachable(person,{"x":at.x,"z":at.y})
+		# World-map arrivals all appear at the middle, so each tile has its own
+		# preferred corner of the valley. The same tile always gives the same.
+		var wish:=RandomNumberGenerator.new()
+		wish.seed=hash([int(game.seed),c,r])
+		var origin:=Vector2(wish.randi_range(-40,40),wish.randi_range(-30,30))
+		var spot:=Settlement.hall_site(person,origin,game.cities,passable,world.resources,int(game.ages[person.team]),reachable)
+		if spot.is_finite():
+			found=true
+			if Vector2(float(person.x),float(person.z)).distance_to(spot)>=1:
+				person.localTarget={"x":spot.x,"z":spot.y}
+			elif migration_active():
+				person.chosenSiteV274={"c":c,"r":r,"x":spot.x,"z":spot.y}
+			else:
+				var missing:=AISettlement.missing_resources(game,team,city_cell_data,is_coast)
+				var result:=Settlement.found_city(game,person,world)
+				if result.has("city"):
+					AISettlement.specialize(game,result.city,missing,city_cell_data(result.city),is_coast(c,r));settler_local_navs.erase(str(int(person.id)))
+					refresh_city_territory();initialize_ai_defense_reserve(result.city);update_city_markers()
+				else:found=false
 		if not found and migration_active():
-			# The small sample above can miss an entire safe terrace. At the
-			# end of migration the band can camp elsewhere on this same tile,
-			# subject to the same full survey as any automatic founding.
+			# The band may be cut off from every good site by water. At the end
+			# of migration it can camp elsewhere on this same tile, subject to
+			# the same full survey as any automatic founding.
 			var alternate:=Settlement.hall_site(person,Vector2(person.x,person.z),game.cities,passable,world.resources,int(game.ages[person.team]))
 			if alternate.is_finite():
 				person.chosenSiteV274={"c":c,"r":r,"x":alternate.x,"z":alternate.y}
@@ -8001,12 +8006,12 @@ func ai_first_village_survey(person: Dictionary,target: Dictionary,tile: Diction
 	# Navigation.passable in the web source is the continuous terrain test,
 	# not the grid mask containing trees or other temporary obstacles.
 	var passable=func(x,z):return absf(x)<(132.0 if coast else 109.5) and absf(z)<(117.0 if coast else 94.5) and DetailTerrainScript.detail_height(heights,x,z)>0.2 and DetailTerrainScript.visual_sample(visual,x,z).z>0.05 and river.passable(x,z)
-	for dx in [-4,0,4]:
-		for dz in [-4,0,4]:
-			if not passable.call(-18+dx,-12+dz):return null
+	var band:={"c":c,"r":r,"landed":true,"path":[]}
+	var spot:=Settlement.hall_site(band,Vector2.ZERO,[],passable,[],int(game.ages[person.team]))
+	if not spot.is_finite():return null
 	# The web's provisional city has no id, so its natural-plan seed is NaN;
 	# the reservation falls back to the rectangular terrain survey.
-	var fake={"id":0,"team":int(person.team),"economy":{"buildings":[{"type":"hall","hp":1200,"ready":true,"x":-18,"z":-12}]}}
+	var fake={"id":0,"team":int(person.team),"economy":{"buildings":[{"type":"hall","hp":1200,"ready":true,"x":spot.x,"z":spot.y}]}}
 	var survey:Variant=AIStoneDefenses.reserve(game,fake,{"nav":null},Callable(),passable)
 	if not survey is Dictionary:return null
 	return {"cell":tile,"blocked":int(survey.terrainBlockedAtFounding),"water":bool(cell.deposits.get("water",false)),"coast":is_coast(c,r),"distance":absi(c-int(target.c))+absi(r-int(target.r))}
@@ -8028,10 +8033,7 @@ func ai_sea_site_ok(person: Dictionary,tile: Dictionary) -> bool:
 	var c:=int(tile.c);var r:=int(tile.r);var heights:=DetailTerrainScript.tile_heights(grid,c,r)
 	var world:=DetailWorldScript.create(grid,city_cell_data(candidate),visual_biome(r*Grid.COLS+c),int(game.seed))
 	var passable=func(x,z):return DetailTerrainScript.detail_height(heights,x,z)>0.2
-	for x in [-18,-6,6,18]:
-		for z in [-18,-6,6,18]:
-			if Settlement.site_rule(candidate,Vector2(x,z),game.cities,false,false,passable,world.resources,int(game.ages[candidate.team])).is_empty():return true
-	return false
+	return Settlement.hall_site(candidate,Vector2.ZERO,game.cities,passable,world.resources,int(game.ages[candidate.team])).is_finite()
 
 func style_game_dialog(dialog: AcceptDialog) -> void:
 	preload("res://scripts/ui_theme.gd").style_dialog(dialog)
@@ -8423,6 +8425,19 @@ func district_context_at(parent: Dictionary,tile: Vector2i,create:=false) -> Var
 	var world:Dictionary=game.tileWorlds[key]
 	return DistrictContexts.create(parent,tile,world,int(game.seed),float(game.time))
 
+# The town's own tiles where the survey shows this good. Berries grow
+# anywhere; the rest follows the map's deposits.
+func gathering_tiles(good:String,parent:Dictionary)->Array[Vector2i]:
+	var result:Array[Vector2i]=[]
+	var owners:Dictionary=territory_allocation.get("territory",{})
+	for key:String in owners:
+		if owners[key]!=null and int(owners[key].id)==int(parent.id):
+			var at:=key.split(":")
+			var tile:=Vector2i(int(at[0]),int(at[1]))
+			var cell:=city_cell_data({"c":tile.x,"r":tile.y})
+			if cell.land and (good=="berries" or cell.get("deposits",{}).get(good,false)):result.append(tile)
+	return result
+
 func district_nav_for(ctx: Dictionary,worker: Dictionary) -> LocalNavigation:
 	var runtime:=ensure_city_runtime(ctx);var base:LocalNavigation=runtime.nav
 	var key:="%s:%s:%s:%s" % [ctx.id,ctx.c,ctx.r,worker.get("workerKey","")]
@@ -8444,6 +8459,7 @@ func tick_city_districts(parent: Dictionary,delta: float,production_dt: float,ba
 	var city_buildings:=DistrictContexts.all_buildings(parent)
 	for district in parent.get("districts",{}).values():
 		DistrictContexts.attach(parent,district);district.economy.time=parent.economy.time
+		district.townSide=RemoteGathering.town_side(parent,district)
 		district.waterFetchV267=parent.get("waterFetchV267",false);district.waterFetchFarV280=parent.get("waterFetchFarV280",false)
 		var view:Node=visible_city_detail(district) if detail_mode else null
 		var buildings: Array=district.economy.buildings
@@ -8552,6 +8568,7 @@ func wall_points_rotated(points: Array) -> Array:
 	# A drag follows the cursor; rotation only affects single-click pieces.
 	return WallDraw.snap_ends(points,wall_snap_buildings())
 
+const RemoteGathering=preload("res://scripts/remote_gathering.gd")
 const SeaDefense=preload("res://scripts/coastal_fortifications.gd")
 
 func wall_terrain_passable(x: float,z: float) -> bool:
@@ -8716,7 +8733,7 @@ func place_wall_segments(type: String,segments: Array,validate_only:=false) -> D
 			shore_nav.rebuild(neighbors+[wall],ctx.world.resources)
 			var hall:Variant=null
 			for source:Dictionary in ctx.economy.buildings:
-				if source.type=="hall":hall=LocalNav.door(source);break
+				if source.type=="hall" and not source.get("virtual",false):hall=LocalNav.door(source);break
 			var shore:Variant=shore_nav.nearest(wall,10) if hall==null else shore_nav.nearest_reachable(hall,wall,10)
 			if shore==null:return {"error":"Builders need access to the shore beside the wall."}
 			wall.landEntry=shore

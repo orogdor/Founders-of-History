@@ -626,7 +626,7 @@ func refresh() -> void:
    var given_name:=Residents.Families.family_text(person,life.people,float(host.game.time)) if person.has("familyId") else "Resident %d"%(int(person.id)+1)
    var activities:={"fetch_water":"fetching water from the well","family":"at home with the family","play":"playing","learn":"learning","home":"at home","sleep":"sleeping","eat":"eating","walk":"travelling","work":"at work","chat":"free time","panic":"looking for shelter","hungry":"waiting for food","idle":"out of work","waiting":"waiting for a way through"}
    var kind:=str(person.get("jobKind",""))
-   var jobs:={"builder":"Builder","gather_berries":"Berry gatherer","gather_wood":"Wood gatherer","gather_stone":"Stone gatherer"}
+   var jobs:={"builder":"Builder","gather_berries":"Berry gatherer","gather_wood":"Wood gatherer","gather_stone":"Stone gatherer","gather_clay":"Clay digger"}
    var occupation:=ResearchRules.translated(str(jobs.get(kind,Economy.DATA.data.buildings.get(kind,{}).get("name","Workplace"))))
    var job_text:="Child" if kind=="child" else "No workplace" if job.is_empty() else "%s (%d, %d) m"%[occupation,int(job[0]),int(job[1])]
    var wallet:Dictionary=city.get("familyAccounts",{}).get(str(int(person.get("familyId",person.id))),{})

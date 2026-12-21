@@ -222,7 +222,9 @@ function hash2(x, y, seed) {
 }
 const range = x => Math.min(255, Math.max(0, Math.round(x)));
 
-function enhance(pixels, width, height, style, hasPackedHeight, buildHeight) {
+// A tile with its own relief map keeps that relief in alpha unchanged. Grain
+// added to only one of the two would make the shader and the map disagree.
+function enhance(pixels, width, height, style, hasPackedHeight, buildHeight, keepRelief = false) {
     const count = width * height;
     const luminance = new Uint8Array(count);
     const relief = buildHeight ? Buffer.alloc(count) : null;
@@ -253,7 +255,7 @@ function enhance(pixels, width, height, style, hasPackedHeight, buildHeight) {
             pixels[offset] = range(pixels[offset] + lift);
             pixels[offset + 1] = range(pixels[offset + 1] + lift);
             pixels[offset + 2] = range(pixels[offset + 2] + lift);
-            if (hasPackedHeight) pixels[offset + 3] = range(pixels[offset + 3] + fine * 0.85);
+            if (hasPackedHeight && !keepRelief) pixels[offset + 3] = range(pixels[offset + 3] + fine * 0.85);
             if (relief) {
                 relief[i] = hasPackedHeight ? pixels[offset + 3] :
                     range(128 + (value - 128) * coverage * (soft ? 0.28 : 0.52) + high * coverage * 0.61 + fine * coverage * 1.35);
@@ -333,7 +335,7 @@ async function bakeGroup(group, manifest) {
     if (role === "color") {
         image = image.toColourspace("srgb").ensureAlpha();
         color = packed && metadata.hasAlpha ? await resizePackedPaint(input, width, height) : await image.raw().toBuffer();
-        generatedHeight = enhance(color, width, height, style, packed, !authored || normal);
+        generatedHeight = enhance(color, width, height, style, packed, !authored || normal, Boolean(authored));
         channels = 4;
         if (!metadata.hasAlpha) {
             const rgb = Buffer.alloc(width * height * 3);

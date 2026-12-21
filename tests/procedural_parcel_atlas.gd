@@ -47,7 +47,9 @@ func _initialize()->void:
 		old_calls+=1
 		check(fast.position.distance_to(exact.position)<.001 and fast.size.distance_to(exact.size)<.001,
 			"Atlas differs from fitted render geometry, rebake exact plan: %s %d %s"%[kind,age,signature])
-		check(building.get("parcelMeasurement",{}).get("signature")==signature,"Save/reload should use the existing exact signature")
+		# A stock model needs no saved measurement, its size is in the stock table.
+		var stock:bool=plan.is_empty() and not inland and Parcels.STOCK.data.has(id)
+		check(stock or building.get("parcelMeasurement",{}).get("signature")==signature,"Save/reload should use the existing exact signature: "+kind)
 	check(covered.size()==Parcels.ATLAS.data.bounds.size(),"Every baked recipe must be verified, no orphaned signatures")
 	test_unseen(rows)
 	test_plain_yard(rows)

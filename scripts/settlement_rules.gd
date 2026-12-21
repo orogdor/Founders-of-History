@@ -24,6 +24,8 @@ static func claimed_site(band:Dictionary,key:String,national:Dictionary)->bool:
 
 # Equivalent to the checks in Civilization.siteRule. The caller supplies the
 # authoritative city/territory and local-navigation data for the tile.
+const TILE_HALF:=Vector2(112,97)
+const EDGE_ROOM:=6
 static var hall_sizes:Dictionary={}
 
 static func hall_extent(age:int)->Vector2i:
@@ -38,10 +40,12 @@ static func site_rule(settler: Dictionary, point: Vector2, cities: Array, occupi
 	if territory_owned: return "This tile already belongs to the realm."
 	if not spaced(int(settler.c),int(settler.r),cities):
 		return "There must be at least %d tiles between town centres." % MIN_CITY_DISTANCE
-	if absf(point.x)>42 or absf(point.y)>32: return "Choose a town site in the middle of the detail map."
+	# Any spot on the tile is as good as another. Only the hall itself, its
+	# doorstep and a cart's width of ground have to stay inside the edges.
+	var half:=hall_extent(age)
+	if absf(point.x)>TILE_HALF.x-half.x-EDGE_ROOM or absf(point.y)>TILE_HALF.y-half.y-EDGE_ROOM: return TranslationServer.translate("The town hall must fit inside this map tile.")
 	# Test the occupied terrain cells and the front loading point using
 	# the same terrain restrictions as the builders after settlement.
-	var half:=hall_extent(age)
 	if not passable.call(point.x,point.y) or not passable.call(point.x,point.y+half.y+1.):
 		return TranslationServer.translate("The hall needs level ground and a clear entrance.")
 	for dx in range(-half.x,half.x+1):
@@ -52,15 +56,18 @@ static func site_rule(settler: Dictionary, point: Vector2, cities: Array, occupi
 			return "A town cannot be founded on a stone deposit."
 	return ""
 
-# The first valid interior site wins. The bounded spiral covers the
-# entire legal centre, including pockets between ridges and rivers.
-static func hall_site(band:Dictionary,origin:Vector2,cities:Array,passable:Callable,resources:Array,age:=0)->Vector2:
-	if site_rule(band,origin.round(),cities,false,false,passable,resources,age).is_empty():return origin.round()
-	for radius in range(0,41,4):
-		for z in range(-mini(32,radius),mini(32,radius)+1,4):
-			for x in range(-radius,radius+1,4):
-				if maxi(absi(x),absi(z))!=radius:continue
-				var at:=Vector2(x,z)
+# The nearest valid site to the band wins, wherever on the tile it stands.
+# The spiral covers the whole tile, including pockets between ridges and
+# rivers.
+static func hall_site(band:Dictionary,origin:Vector2,cities:Array,passable:Callable,resources:Array,age:=0,usable:=Callable())->Vector2:
+	if site_rule(band,origin.round(),cities,false,false,passable,resources,age).is_empty() and (not usable.is_valid() or usable.call(origin.round())):return origin.round()
+	var start:=origin.round().clamp(-TILE_HALF,TILE_HALF)
+	for radius in range(4,2*int(TILE_HALF.x)+1,4):
+		for z in range(-radius,radius+1,4):
+			for x in range(-radius,radius+1,4 if absi(z)==radius else 2*radius):
+				var at:=start+Vector2(x,z)
+				if absf(at.x)>TILE_HALF.x or absf(at.y)>TILE_HALF.y:continue
+				if usable.is_valid() and not usable.call(at):continue
 				if site_rule(band,at,cities,false,false,passable,resources,age).is_empty():return at
 	return Vector2.INF
 

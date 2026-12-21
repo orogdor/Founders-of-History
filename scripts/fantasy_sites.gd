@@ -223,6 +223,13 @@ func install_ui(parent:Node) -> void:
 	title=Label.new();title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;box.add_child(title)
 	note=Label.new();note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;note.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;box.add_child(note)
 	buttons=HFlowContainer.new();buttons.alignment=FlowContainer.ALIGNMENT_CENTER;box.add_child(buttons)
+	# Only its buttons take clicks. The map stays usable around the text.
+	for part:Control in [panel,box,title,note,buttons]:part.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	# Wrapped text knows its height only once it has been given a width.
+	panel.minimum_size_changed.connect(fit_panel)
+
+func fit_panel() -> void:
+	panel.offset_bottom=panel.offset_top+panel.get_combined_minimum_size().y
 
 func actions(site:Dictionary) -> Dictionary:
 	match site.kind:
@@ -259,7 +266,7 @@ func refresh_ui() -> void:
 		var b:=Button.new();b.text=available[id];b.disabled=actor.is_empty()
 		b.pressed.connect(perform.bind(site,id));buttons.add_child(b)
 	panel.offset_left=-width*.5;panel.offset_right=width*.5
-	panel.offset_bottom=panel.offset_top+panel.get_combined_minimum_size().y
+	fit_panel()
 
 func perform(site:Dictionary,id:String) -> void:
 	if site!=current() or host.menu_open or host.paused:return

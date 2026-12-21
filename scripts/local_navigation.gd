@@ -798,6 +798,35 @@ func loading_bay(depot:Dictionary,origin:Dictionary)->Variant:
 			best=bay
 	return best
 
+# Where people leave this tile for a town hall standing on another one. "town"
+# is that hall in this tile's own coordinates. The sides facing the town come
+# first, any other open side is a detour. Null means the ground is enclosed.
+func town_exit(origin:Dictionary,town:Vector2)->Variant:
+	var start:Variant=nearest(origin)
+	if start==null:return null
+	label_access_components()
+	var component:=access_components[index(start.x,start.z)]
+	var half:=Vector2i(mini(112,-min_x),mini(97,-min_z))
+	var at:=Vector2(start.x,start.z)
+	var best:Variant=null
+	var score:=INF
+	for side:Vector2i in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
+		var faces:=town.x*side.x>half.x or town.y*side.y>half.y
+		var along:=half.y if side.x!=0 else half.x
+		for step in range(-along,along+1):
+			# The walkable ground ends a few steps short of the tile edge.
+			for inset in 8:
+				var x:=side.x*(half.x-inset) if side.x!=0 else step
+				var z:=side.y*(half.y-inset) if side.y!=0 else step
+				var cell:=index(x,z)
+				if cell<0 or mask[cell]==0 or access_components[cell]!=component:continue
+				var d:=at.distance_to(Vector2(x,z))+town.distance_to(Vector2(x,z))+(0. if faces else 1000.)
+				if d<score:
+					score=d
+					best={"x":x,"z":z}
+				break
+	return best
+
 func loading_faces(depot:Dictionary)->Array[Vector2i]:
 	var faces:Array[Vector2i]=[]
 	var loading:=preload("res://scripts/building_proportions.gd").loading_entries(depot)
