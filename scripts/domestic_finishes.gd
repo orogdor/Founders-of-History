@@ -50,6 +50,7 @@ static func ground(plan:Dictionary,variant:int)->ShaderMaterial:
 	mat.shader=preload("res://scripts/house_domestic_soil.gdshader")
 	mat.set_shader_parameter("painted_yard",true)
 	mat.set_shader_parameter("earth",HERBAGE if green else TRAMPLED)
+	mat.set_shader_parameter("surface_fields",preload("res://assets/domestic/shell/surface_fields.png"))
 	mat.set_shader_parameter("soil",Color(TINTS[i],.67 if green else .57))
 	mat.set_shader_parameter("tile_offset",Vector2(.25,.37)*i)
 	cache[tag]=mat

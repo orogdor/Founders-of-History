@@ -26,6 +26,7 @@ static func material(variation:int) -> ShaderMaterial:
 		var finish := ShaderMaterial.new()
 		finish.shader = PAINT
 		finish.set_shader_parameter("joinery",SWATCHES)
+		finish.set_shader_parameter("surface_fields",preload("res://assets/domestic/shell/surface_fields.png"))
 		finish.set_shader_parameter("timber_tone",Color(WOOD[index]))
 		finish.set_shader_parameter("paint_tone",Color(LACQUER[index]))
 		materials[index] = finish

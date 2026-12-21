@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley;
+#include "res://scripts/close_surface.gdshaderinc"
 #include "res://scripts/painted_relief.gdshaderinc"
 #include "res://scripts/roof_weather.gdshaderinc"
 uniform sampler2D painted_reed : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -20,4 +21,8 @@ void fragment() {
 	AO = 1.-(1.-h)*level*.32;
 	ROUGHNESS = .95;
 	SPECULAR = .11;
+	float detail = close_grain(UV.yx*vec2(1.78,2.4),TIMBER_FIELD,length(VERTEX))*(1.-founders_snow*.94);
+	ALBEDO = worn_tint(ALBEDO,detail,1.18);
+	NORMAL = close_normal(VERTEX,normalize(NORMAL),detail*.0014);
+	ROUGHNESS = clamp(ROUGHNESS-.29*detail,.3,1.);
 }

@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
+#include "res://scripts/close_surface.gdshaderinc"
 
 global uniform float founders_rain;
 
@@ -139,4 +140,13 @@ void fragment() {
 	ROUGHNESS = clamp(mix(rough,wet_rough,wet)+.055*unresolved,.31,.98);
 	METALLIC = .76*metal;
 	SPECULAR = mix(dot(channels,vec3(.29,.40,.37)),.49,wet)+.06*metal;
+	// WallPanel UVs are in fitted metres. Preserve the existing end rings.
+	float fibre = wood * (1.-step(2.5,kind));
+	vec4 weights = mix(mix(MINERAL_FIELD,LIME_FIELD,lime),TIMBER_FIELD,fibre);
+	float grain_height = close_grain(UV*vec2(1.17,1.31)+UV2.yy,weights,range_m);
+	grain_height *= mix(.64,1.,tooth)*(1.-.4*wet);
+	NORMAL = close_normal(VERTEX,NORMAL,grain_height*relief_gain*mix(.0031,.00165,fibre));
+	ALBEDO = worn_tint(ALBEDO,grain_height,mix(1.26,1.65,fibre));
+	ROUGHNESS = clamp(ROUGHNESS - grain_height*.32,.28,.99);
+	AO *= 1.-max(-grain_height,0.)*.47;
 }

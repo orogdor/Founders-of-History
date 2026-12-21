@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley;
+#include "res://scripts/close_surface.gdshaderinc"
 #include "res://scripts/painted_relief.gdshaderinc"
 
 #include "res://scripts/roof_weather.gdshaderinc"
@@ -17,4 +18,8 @@ void fragment() {
  AO = 1.0 - (1.0 - ridge) * near_roof * 0.14;
  ROUGHNESS = mix(0.98, 0.89, ridge * near_roof) - 0.23 * founders_rain * smoothstep(0.18, 0.72, upward);
  SPECULAR = 0.13;
+	float detail = close_grain(UV.yx*vec2(1.78,2.4),TIMBER_FIELD,length(VERTEX))*(1.-founders_snow*.94);
+	ALBEDO = worn_tint(ALBEDO,detail,1.18);
+	NORMAL = close_normal(VERTEX,normalize(NORMAL),detail*.0014);
+	ROUGHNESS = clamp(ROUGHNESS-.29*detail,.3,1.);
 }

@@ -44,6 +44,7 @@ static func finish(age: int, rank: int, variant: int, local_path:=false) -> Shad
 	var material := ShaderMaterial.new()
 	material.shader = RoadSurface
 	material.set_shader_parameter("albedo_map", Painted.texture(family, variant))
+	material.set_shader_parameter("surface_fields",preload("res://assets/domestic/shell/surface_fields.png"))
 	material.set_shader_parameter("height_map", Painted.texture(family, variant, true))
 	material.set_shader_parameter("shoulder_map", Painted.texture(shoulder[0], variant))
 	material.set_shader_parameter("shoulder_height_map", Painted.texture(shoulder[0], variant, true))

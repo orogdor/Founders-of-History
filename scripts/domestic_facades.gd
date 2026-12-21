@@ -17,6 +17,15 @@ const LINEN:=Color("efdbaf")
 const METAL:=Color("394548")
 const GLASS:=Color("416575")
 
+static var finish:ShaderMaterial
+
+static func fitting_material()->ShaderMaterial:
+	if finish==null:
+		finish=ShaderMaterial.new()
+		finish.shader=preload("res://scripts/facade_fittings.gdshader")
+		finish.set_shader_parameter("surface_fields",preload("res://assets/domestic/shell/surface_fields.png"))
+	return finish
+
 # One surface per house, in the same local metres as the underlying model.
 class FacadePanel:
 	var mesh:Craft
@@ -29,7 +38,9 @@ class FacadePanel:
 	func point(x:float,y:float,z:float)->Vector3:
 		return base+basis*Vector3(x,y,z)
 	func box(x:float,y:float,z:float,w:float,h:float,d:float,tint:Color)->void:
+		mesh.st.set_uv(Vector2(1. if w>=h else 2.,fposmod(x*1.77+y*2.39+z,1.)))
 		mesh.board(point(x,y,z),Vector3(w,h,d),tint,basis)
+		mesh.st.set_uv(Vector2.ZERO)
 	func stroke(a:Vector3,b:Vector3,r:float,tint:Color)->void:
 		mesh.stick(base+basis*a,base+basis*b,r,tint)
 	func diamond(x:float,y:float,z:float,w:float,h:float,tint:Color)->void:
@@ -64,6 +75,7 @@ static func build(model:Node3D,plan:Dictionary,geometry:Dictionary,age:int,heigh
 	if plan.get("yard") is Array:
 		for p in plan.yard:outline.append(Plan.point(p))
 	var kit:=Craft.new()
+	kit.st.set_uv(Vector2.ZERO)
 	var panels:=0
 	var shade:=false
 	var marked:=false
@@ -117,7 +129,9 @@ static func build(model:Node3D,plan:Dictionary,geometry:Dictionary,age:int,heigh
 	if panels==0 and not shade:return
 	var node:=MeshInstance3D.new()
 	node.name="FacadeFittings"
-	node.mesh=kit.finish()
+	var fittings:=kit.finish()
+	fittings.surface_set_material(0,fitting_material())
+	node.mesh=fittings
 	node.set_meta("period_static","wall")
 	model.add_child(node)
 

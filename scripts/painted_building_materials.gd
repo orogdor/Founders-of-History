@@ -74,6 +74,7 @@ static func apply_height(material: BaseMaterial3D, family: String, variant: int)
 	material.heightmap_scale = 1.6 if family in [STONE, TILE, REED] else 0.85
 	material.heightmap_deep_parallax = false
 	material.set_meta("painted_depth", depth_for(family))
+	material.set_meta("painted_family", family)
 	var pigment:=family.to_lower()
 	material.set_meta("painted_roof", "tile" in pigment or "shingle" in pigment or "reed" in pigment or "straw" in pigment)
 	material.set_meta("painted_plaster", "plaster" in pigment or "stucco" in pigment or "lime" in pigment)
@@ -107,6 +108,17 @@ static func relief_material(source: BaseMaterial3D) -> ShaderMaterial:
 		return source.get_meta("painted_relief_material") as ShaderMaterial
 	var material := ShaderMaterial.new()
 	material.shader = RELIEF_SHADER
+	material.set_shader_parameter("surface_fields", preload("res://assets/domestic/shell/surface_fields.png"))
+	# Variants carry a family even when the file has a palette suffix.
+	# Envelope materials use their unsuffixed names directly.
+	var pattern := source.albedo_texture.resource_path.get_file().get_basename() if source.albedo_texture else ""
+	var family := str(source.get_meta("painted_family", pattern))
+	if family in ["boarding", "split", "shakes", "clapboard", "combed_reed", "palm_mat", WOOD, REED, BARK,
+		"period_lappedPine", "period_modernCedar", "period_navalPlank", "period_norseShingle", "period_norseTimber",
+		"designer_atlas-wood", "designer_proc-bark", "designer_proc-plank", "designer_proc-roofplank", "designer_proc-shingle"]:
+		material.set_shader_parameter("detail_grain", 1)
+	elif family in ["adobe", "rammed", EARTH, PLASTER, "period_dampClay", "designer_land-earth", "designer_proc-mudbrick"] or source.get_meta("painted_plaster", false):
+		material.set_shader_parameter("detail_grain", 2)
 	material.set_shader_parameter("tint", source.albedo_color)
 	material.set_shader_parameter("albedo_map", source.albedo_texture)
 	material.set_shader_parameter("height_map", source.heightmap_texture)

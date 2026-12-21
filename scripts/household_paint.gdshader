@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
+#include "res://scripts/close_surface.gdshaderinc"
 
 uniform sampler2D swatches : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform float palette = 0.0;
@@ -28,4 +29,8 @@ void fragment() {
 	ROUGHNESS = hardware ? 0.56 : 0.92;
 	METALLIC = hardware ? 0.32 : 0.0;
 	SPECULAR = hardware ? 0.42 : 0.14;
+	float detail = close_grain(UV*5.6,hardware ? MINERAL_FIELD : (tile.y<1. ? TIMBER_FIELD : LIME_FIELD),length(VERTEX));
+	ALBEDO = worn_tint(ALBEDO,detail,1.18);
+	NORMAL = close_normal(VERTEX,normalize(NORMAL),detail*.0014);
+	ROUGHNESS = clamp(ROUGHNESS-.29*detail,.3,1.);
 }

@@ -21,6 +21,7 @@ static func reed(texture:Texture2D,variation:int)->Material:
 	if not straw_materials.has(idx):
 		var m:=ShaderMaterial.new()
 		m.shader=Straw
+		m.set_shader_parameter("surface_fields",preload("res://assets/domestic/shell/surface_fields.png"))
 		m.set_shader_parameter("craft",Atlas)
 		m.set_shader_parameter("painted_reed",texture)
 		m.set_shader_parameter("tint",Color(STRAW[idx]))
@@ -54,6 +55,7 @@ static func finish(variant:int)->Material:
 	if not materials.has(idx):
 		var m:=ShaderMaterial.new()
 		m.shader=Paint
+		m.set_shader_parameter("surface_fields",preload("res://assets/domestic/shell/surface_fields.png"))
 		m.set_shader_parameter("craft",Atlas)
 		m.set_shader_parameter("stain",Color(STAIN[idx]))
 		materials[idx]=m

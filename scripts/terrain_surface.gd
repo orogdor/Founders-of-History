@@ -202,6 +202,7 @@ static func paint_textures(campaign: bool, images: Dictionary) -> Dictionary:
 	if campaign:
 		textures["painted_stone"] = load(CAMPAIGN_PAINT + "stone.webp")
 	else:
+		textures["surface_fields"] = preload("res://assets/domestic/shell/surface_fields.png")
 		for family: String in ["wild_grass", "limestone", "scree", "ground_micro_height"]:
 			textures[family] = load(NATURE_PAINT + family + ".png")
 	for key: String in ["tint", "attributes", "normals"]:

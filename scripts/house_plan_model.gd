@@ -140,6 +140,7 @@ func roof_surface_material() -> Material:
  if reed_surface==null:
   reed_surface=ShaderMaterial.new();reed_surface.shader=ReedShader
   reed_surface.set_shader_parameter("painted_reed",PaintedMaterials.texture(PaintedMaterials.REED,texture_variant))
+  reed_surface.set_shader_parameter("surface_fields",preload("res://assets/domestic/shell/surface_fields.png"))
  return reed_surface
 
 func local(p: Vector2,height:=0.0) -> Vector3:

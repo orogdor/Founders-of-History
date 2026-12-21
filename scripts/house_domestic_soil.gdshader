@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled, depth_draw_never;
+#include "res://scripts/close_surface.gdshaderinc"
 
 #include "res://scripts/weather_brush.gdshaderinc"
 
@@ -18,6 +19,9 @@ void vertex() {
 
 void fragment() {
 	float grain;
+	float detail = close_grain(world_ground*1.07,EARTH_FIELD,length(VERTEX));
+	float rock = smoothstep(.12,.39,detail);
+	detail *= (1.-.73*founders_snow)*(1.-.25*founders_rain);
 	if (painted_yard) {
 		vec4 pigment = texture(earth, UV * 0.456 + tile_offset);
 		ALBEDO = soil.rgb * pigment.rgb;
@@ -44,6 +48,11 @@ void fragment() {
 	ALPHA *= 1.0 + broken * (1.0 - COLOR.a);
 	ALBEDO *= (0.945 + 0.11 * clump) * (1.0 - 0.28 * founders_rain);
 	ROUGHNESS = 1.0 - 0.39 * founders_rain;
+	ALBEDO = worn_tint(ALBEDO,detail,1.62);
+	ALBEDO = mix(ALBEDO,ALBEDO.ggg*vec3(1.18,1.10,1.03),rock*.55);
+	NORMAL = close_normal(VERTEX,normalize(NORMAL),detail*.0064);
+	ROUGHNESS = clamp(ROUGHNESS-.084-.32*detail,.36,1.);
+	AO = 1.-.44*max(-detail,0.);
 	SPECULAR = 0.14 + 0.16 * founders_rain;
 	// Let the terrain below show through in winter. Retain patches of
 	// trampled earth without drawing another surface over the plot.

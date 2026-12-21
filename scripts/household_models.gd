@@ -28,6 +28,7 @@ static func surface(index: int) -> ShaderMaterial:
 		var mat:=ShaderMaterial.new()
 		mat.shader=PAINT
 		mat.set_shader_parameter("swatches",load(SWATCHES))
+		mat.set_shader_parameter("surface_fields",preload("res://assets/domestic/shell/surface_fields.png"))
 		mat.set_shader_parameter("palette",float(palette))
 		finishes[palette]=mat
 	return finishes[palette]

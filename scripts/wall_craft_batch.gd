@@ -45,6 +45,7 @@ static func material() -> ShaderMaterial:
 		shared=ShaderMaterial.new()
 		shared.shader=PAINT
 		shared.set_shader_parameter("craft_height",HEIGHT)
+		shared.set_shader_parameter("surface_fields",preload("res://assets/domestic/shell/surface_fields.png"))
 		shared.resource_name="Masonry, plaster and hewn wood"
 	return shared
 

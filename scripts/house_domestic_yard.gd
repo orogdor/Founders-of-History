@@ -12,6 +12,7 @@ static func soil_material(worn: bool) -> ShaderMaterial:
 		var finish := ShaderMaterial.new()
 		finish.shader = EarthSurface
 		finish.set_shader_parameter("earth", EarthTexture)
+		finish.set_shader_parameter("surface_fields",preload("res://assets/domestic/shell/surface_fields.png"))
 		finish.set_shader_parameter("gravel", preload("res://assets/domestic/trampled.png"))
 		finish.set_shader_parameter("soil", Color("b38e63" if worn else "a18159"))
 		finish.render_priority = 1 if worn else 0

@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode blend_mix, cull_disabled, diffuse_burley;
+#include "res://scripts/close_surface.gdshaderinc"
 
 #include "res://scripts/painted_relief.gdshaderinc"
 #include "res://scripts/rain_rings.gdshaderinc"
@@ -184,4 +185,11 @@ void fragment() {
 	NORMAL = painted_relief(VERTEX, normal, height, 0.64 * height_strength);
 	ROUGHNESS = mix(mix(0.96, 0.55, wet * 0.7), 0.07, puddle);
 	SPECULAR = mix(mix(0.13, 0.3, wet * 0.5), 0.48, puddle);
+	float loose = dirt_track ? 1. : clamp(bank+.12,.0,1.);
+	float grain = close_grain(world*1.07,mix(MINERAL_FIELD,EARTH_FIELD,loose),distance_to_camera);
+	grain *= (1.-puddle)*(1.-.94*founders_snow);
+	ALBEDO = worn_tint(ALBEDO,grain,1.43);
+	NORMAL = close_normal(VERTEX,NORMAL,grain*mix(.0034,.0064,loose));
+	ROUGHNESS = clamp(ROUGHNESS-grain*.35,.07,1.);
+	AO = 1.-.48*max(-grain,0.);
 }

@@ -1,3 +1,4 @@
+#include "res://scripts/close_surface.gdshaderinc"
 #include "res://scripts/coastal_pigment.gdshaderinc"
 #include "res://scripts/landscape_pasture.gdshaderinc"
 global uniform float founders_autumn;
@@ -298,6 +299,13 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
  float seasonal_mix=founders_autumn*temperate*(1.0-sand)*(1.0-face)*smoothstep(0.22,0.72,windrow);
  surface*=mix(vec3(1.0),vec3(1.12,0.91,0.74),seasonal_mix);
  float snow_cover=max(founders_snow,coast_info.b);
+ // Same world scale as the yard and its approaches in both terrain renderers.
+ float soil_grain=close_grain(point*1.07,mix(EARTH_FIELD,MINERAL_FIELD,face),length(view_vertex));
+ soil_grain*=(1.-puddle)*(1.-.9*snow_cover)*(.54+.46*max(bare,grit_mix));
+ surface=worn_tint(surface,soil_grain,1.21);
+ normal=close_normal(view_vertex,normal,soil_grain*.0045);
+ roughness=clamp(roughness-soil_grain*.29,.07,1.);
+ occlusion*=1.-.38*max(-soil_grain,0.);
  if(snow_cover>.001){
   float drift=snow_cover+(windrow-.5)*.49+(brush-.5)*.32+(relief-.5)*.18;
   float cover=smoothstep(.04,.91,drift)*smoothstep(0.,.21,snow_cover)*(1.-face*.9)*tide;

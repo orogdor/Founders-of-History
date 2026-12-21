@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley;
+#include "res://scripts/close_surface.gdshaderinc"
 
 #include "res://scripts/painted_relief.gdshaderinc"
 
@@ -16,6 +17,7 @@ uniform float material_roughness = 0.9;
 uniform float material_metallic = 0.0;
 uniform float depth_m = 0.0;
 uniform bool roof_pigment = false;
+uniform int detail_grain = 0;
 uniform bool weathered_plaster = false;
 
 varying vec3 object_position;
@@ -93,6 +95,17 @@ void fragment() {
 	if (use_vertex_tint) {
 		ALBEDO *= mix(COLOR.rgb, vec3(0.90, 0.83, 0.77), roof_distance * 0.62);
 	}
+	vec2 detail_coord = UV*texture_scale.xy;
+	if (triplanar) {
+		vec3 axis = abs(object_normal);
+		detail_coord = axis.y>max(axis.x,axis.z) ? object_position.xz :
+			vec2(axis.x>axis.z ? object_position.z : object_position.x,object_position.y);
+	} else if (roof_pigment) {
+		detail_coord *= vec2(1.93,1.75);
+	}
+	vec4 fields = detail_grain==1 ? TIMBER_FIELD : (detail_grain==2 ? LIME_FIELD : MINERAL_FIELD);
+	float tooth = close_grain(detail_grain==1 ? detail_coord.yx : detail_coord,fields,distance_to_camera);
+	ALBEDO = worn_tint(ALBEDO,tooth,1.14);
 	if (roof_pigment) {
 		float kiln_tone = sin(object_position.x * 0.87 + object_position.z * 0.65);
 		ALBEDO *= 1.0 + kiln_tone * 0.045;
@@ -114,4 +127,8 @@ void fragment() {
 		ROUGHNESS = mix(ROUGHNESS, 0.43, founders_rain * smoothstep(0.18, 0.72, (INV_VIEW_MATRIX * vec4(normal, 0.0)).y));
 	}
 	SPECULAR = mix(0.24, 0.14, smoothstep(0.77, 0.93, material_roughness));
+	tooth *= roof_pigment ? 1.-.91*founders_snow : 1.;
+	NORMAL = close_normal(VERTEX,NORMAL,tooth*.00235);
+	AO *= 1.-.31*max(-tooth,0.);
+	ROUGHNESS = clamp(ROUGHNESS-.32*tooth,.27,.99);
 }
