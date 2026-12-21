@@ -159,6 +159,11 @@ func _ready() -> void:
   checkbox.toggled.connect(set_housing_permission.bind(option[2]))
  var land_row:=HBoxContainer.new()
  body.add_child(land_row)
+ # A long plot description must not widen the whole dialog past the screen.
+ offers.fit_to_longest_item=false
+ offers.clip_text=true
+ offers.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+ offers.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  land_row.add_child(offers)
  withdraw.text="Withdraw the plot from offer"
  Art.decorate(withdraw,"medallions/return",25)
@@ -501,6 +506,7 @@ func refresh() -> void:
    offers.add_item("%s · %d × %d m (%d, %d) · %s"%[Economy.DATA.data.buildings[lot.type].name,lot.width,lot.depth,lot.x,lot.z,lot.get("status","Waiting for a buyer")])
    offers.set_item_metadata(offers.item_count-1,{"lot":lot,"city":ctx})
    if previous!=null and is_same(previous.lot,lot):offers.select(offers.item_count-1)
+ offers.tooltip_text=offers.get_item_text(offers.selected) if offers.selected>=0 else ""
  offers.visible=offers.item_count>0
  withdraw.visible=offers.visible and city.team==0
  trade_button.set_pressed_no_signal(not city.get("tradeDisabled",false))
@@ -588,7 +594,7 @@ func refresh() -> void:
   for key in income.goods:
    goods.append("%s %.1f"%[Catalog.good(key),float(income.goods[key])])
   lines.append("Merchants' rest stops %d · gold received %.1f%s"%[int(income.stops),float(income.gold)," · "+", ".join(goods) if not goods.is_empty() else ""])
- var next_need:=Needs.next_improvement(needs,int(host.game.ages[city.team]))
+ var next_need:=Needs.next_improvement(needs,int(host.game.ages[city.team]),host.game.research[city.team].known)
  if not next_need.is_empty():lines.append(next_need)
  if float(realm.get("marketFoodBonusV137",0))>0:lines.append("Market food variety: %d kinds · growth +%d%%" % [int(realm.get("marketFoodVarietiesV137",0)),roundi(float(realm.marketFoodBonusV137)*100)])
  lines.append(tr("Open jobs %.1f · Sick %d · Workshops on hold %d")%[city.get("vacancies",0.),city.get("sickWorkers",0),city.get("pausedShops",0)])

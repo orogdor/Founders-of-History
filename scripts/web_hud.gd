@@ -1207,7 +1207,7 @@ func _process(delta: float) -> void:
 	if get_viewport_rect().size.x<720 or labels.clock.size.x<80.:
 		labels.clock.text="%02d:%02d" % [(8+minutes/60)%24,minutes%60]
 	else:
-		labels.clock.text="K%d · %02d:%02d" % [1+minutes/60,(8+minutes/60)%24,minutes%60]
+		labels.clock.text="T%d · %02d:%02d" % [1+minutes/60,(8+minutes/60)%24,minutes%60]
 	var research: Dictionary=host.game.research[0]
 	var active: String=str(research.get("active",""))
 	var queue: Array=research.get("queue",[])

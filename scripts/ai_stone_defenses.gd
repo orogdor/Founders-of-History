@@ -637,8 +637,52 @@ static func route_tower(state:Dictionary,city:Dictionary,runtime:Dictionary,rule
     return true
  return false
 
+# A planned timber section stays in the plan after its wall is upgraded to
+# masonry. Compare the kind of structure, not the exact material: otherwise
+# the same section is ordered, upgraded and ordered again on one spot.
+static func slot_occupied(slot:Dictionary,buildings:Array)->bool:
+ var family:Array=[slot.type]
+ for kinds:Array in [Perimeter.Profile.WALLS,Perimeter.Profile.GATES,Perimeter.Profile.TOWERS]:
+  if slot.type in kinds:family=kinds;break
+ var reach:=1.0 if slot.get("drawnWallV175",false) else 4.5
+ for b:Dictionary in buildings:
+  if b.get("virtual",false) or float(b.get("hp",0))<=0 or b.type not in family:continue
+  if Vector2(b.x,b.z).distance_to(Vector2(slot.x,slot.z))<reach:return true
+ return Perimeter.covered(slot,buildings)
+
+# Older saves can hold many copies of one wall section on a single spot.
+# Keep the best copy of each; the curtain itself does not change.
+static func clear_stacked_walls(state:Dictionary,city:Dictionary,runtime_for:Callable=Callable())->int:
+ var removed:=0
+ for ctx:Dictionary in District.contexts(city):
+  var kept:Dictionary={}
+  var surplus:Array=[]
+  for b:Dictionary in ctx.economy.buildings:
+   if b.get("virtual",false) or float(b.get("hp",0))<=0 or b.type not in Perimeter.Profile.TYPES:continue
+   var family:="wall" if b.type in Perimeter.Profile.WALLS else "gate" if b.type in Perimeter.Profile.GATES else "tower"
+   var key:=[family,roundi(float(b.x)*10.),roundi(float(b.z)*10.),roundi(fposmod(Perimeter.Profile.angle(b),PI)*50.),roundi(Perimeter.Profile.span(b)*10.)]
+   if not kept.has(key):kept[key]=b;continue
+   var better:bool=stacked_rank(b)>stacked_rank(kept[key])
+   surplus.append([kept[key] if better else b,key])
+   if better:kept[key]=b
+  for entry:Array in surplus:
+   var b:Dictionary=entry[0];var keeper:Dictionary=kept[entry[1]]
+   # Soldiers are posted by the exact position, so the kept copy holds them.
+   var guards_stay:bool=b.x==keeper.x and b.z==keeper.z and keeper.get("ready",false)
+   if not Operations.remove(state,ctx,b,true,guards_stay).has("error"):removed+=1
+  if not surplus.is_empty() and runtime_for.is_valid():
+   runtime_for.call(ctx).nav.rebuild(ctx.economy.buildings,ctx.world.resources)
+ return removed
+
+static func stacked_rank(b:Dictionary)->float:
+ var masonry:bool=b.type in ["stonewall","reinforced_wall","gatehouse","stonetower"]
+ return (100000. if b.get("ready",false) else 0.)+(10000. if masonry else 0.)+float(b.get("hp",0))
+
 static func tick(state: Dictionary,city: Dictionary,runtime: Dictionary,rule: Callable,natural_plan: Callable=Callable(),context_for: Callable=Callable(),runtime_for: Callable=Callable(),context_rule: Callable=Callable(),global_terrain: Callable=Callable()) -> void:
  var team:=int(city.team);var age:=int(state.ages[team])
+ if not city.get("stackedWallsCleared",false):
+  city.stackedWallsCleared=true
+  if team>0:clear_stacked_walls(state,city,runtime_for)
  var capital_urgent:bool=CivicWatch.capital_alarm(state,city) and not city.get("civicWallClosedV2",false)
  if not capital_urgent and route_tower(state,city,runtime,rule,runtime_for,context_rule,global_terrain):return
  var existing:Variant=city.get("stoneDefensePlanV166")
@@ -700,10 +744,7 @@ static func tick(state: Dictionary,city: Dictionary,runtime: Dictionary,rule: Ca
   var ctx:Variant=city if dc==0 and dr==0 else (context_for.call(city,Vector2i(int(city.c)+dc,int(city.r)+dr)) if context_for.is_valid() else null)
   if not ctx is Dictionary:continue
   var slot:Dictionary=original_slot.duplicate(true);slot.x=float(slot.x)-dc*225.0;slot.z=float(slot.z)-dr*195.0
-  var placed:=false
-  for b in ctx.economy.buildings:
-   if b.type==slot.type and float(b.get("hp",0))>0 and Vector2(b.x,b.z).distance_to(Vector2(slot.x,slot.z))<(1.0 if slot.get("drawnWallV175",false) else 4.5):placed=true;break
-  if placed:continue
+  if slot_occupied(slot,ctx.economy.buildings):continue
   var cost:Dictionary=Econ.DATA.data.buildings[slot.type].cost
   # A first capital ring remains new construction after the first gate.
   var repair:bool=not existing.get("civicCapitalInnerV2",false) and int(existing.get("constructed",0))>0

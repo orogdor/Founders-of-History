@@ -2027,3 +2027,1053 @@ msgstr "Metsaküla"
 
 msgid "Village"
 msgstr "Küla"
+
+msgid "Town hall"
+msgstr "Algusmaja"
+
+msgid "Woodcutter"
+msgstr "Metsamaja"
+
+msgid "Forester"
+msgstr "Metsniku maja"
+
+msgid "Carpenter"
+msgstr "Puusepatöökoda"
+
+msgid "Quarry"
+msgstr "Kivimurd"
+
+msgid "House"
+msgstr "Elamu"
+
+msgid "Well"
+msgstr "Kaev"
+
+msgid "Farmstead"
+msgstr "Põllutalu · farmerihoone"
+
+msgid "Hand mill"
+msgstr "Käsiveski"
+
+msgid "Bakery"
+msgstr "Pagariäri"
+
+msgid "Iron mine"
+msgstr "Rauakaevandus"
+
+msgid "Charcoal burner"
+msgstr "Söepõletaja"
+
+msgid "Smelter"
+msgstr "Rauasulatus"
+
+msgid "Smithy"
+msgstr "Relvasepp"
+
+msgid "Barracks"
+msgstr "Sõdalaste laager"
+
+msgid "Archery range"
+msgstr "Vibuküttide harjutusplats"
+
+msgid "Stable"
+msgstr "Tall"
+
+msgid "Vegetable garden"
+msgstr "Köögiviljaaed"
+
+msgid "Orchard"
+msgstr "Viljapuuaed"
+
+msgid "Cheese dairy"
+msgstr "Juustukoda"
+
+msgid "Spice garden"
+msgstr "Vürtsiaed"
+
+msgid "Coffee plantation"
+msgstr "Kohviistandus"
+
+msgid "Flax field"
+msgstr "Linapõld"
+
+msgid "Gem mine"
+msgstr "Vääriskivikaevandus"
+
+msgid "Silk farm"
+msgstr "Siidikasvandus"
+
+msgid "Dye garden"
+msgstr "Värvitaimeaed"
+
+msgid "Cocoa farm"
+msgstr "Kakaoistandus"
+
+msgid "Rubber plantation"
+msgstr "Kautšukiistandus"
+
+msgid "Weaving workshop"
+msgstr "Kangakoda"
+
+msgid "Jeweller"
+msgstr "Juveliir"
+
+msgid "Silk weaver"
+msgstr "Siidikudumiskoda"
+
+msgid "Perfumery"
+msgstr "Parfüümikoda"
+
+msgid "Chocolate factory"
+msgstr "Šokolaadivabrik"
+
+msgid "Electronics factory"
+msgstr "Elektroonikatehas"
+
+msgid "Library"
+msgstr "Raamatukogu"
+
+msgid "Town school"
+msgstr "Linnakool"
+
+msgid "Public school"
+msgstr "Üldhariduskool"
+
+msgid "High school"
+msgstr "Keskkool"
+
+msgid "Harbour"
+msgstr "Laevatehas"
+
+msgid "Hunter’s hut"
+msgstr "Jahimehe onn"
+
+msgid "Landing stage"
+msgstr "Paadisild / sadamakai"
+
+msgid "Fishing hut"
+msgstr "Kalamehe onn"
+
+msgid "Warehouse"
+msgstr "Materjaliladu"
+
+msgid "Cellar"
+msgstr "Toidukelder"
+
+msgid "Market"
+msgstr "Turg"
+
+msgid "Bridge"
+msgstr "Sild"
+
+msgid "Teaching hut"
+msgstr "Õpikoda"
+
+msgid "Scribal school"
+msgstr "Kirjutajate kool"
+
+msgid "Academy"
+msgstr "Akadeemia"
+
+msgid "University"
+msgstr "Ülikool"
+
+msgid "Print shop"
+msgstr "Trükikoda"
+
+msgid "Observatory"
+msgstr "Tähetorn"
+
+msgid "Saltpetre works"
+msgstr "Salpeetritöökoda"
+
+msgid "Powder mill"
+msgstr "Püssirohuveski"
+
+msgid "Steelworks"
+msgstr "Terasevabrik"
+
+msgid "Engine works"
+msgstr "Masinatehas"
+
+msgid "Polytechnic"
+msgstr "Polütehnikum"
+
+msgid "Railway station"
+msgstr "Raudteejaam"
+
+msgid "Oil well"
+msgstr "Naftapuurauk"
+
+msgid "Refinery"
+msgstr "Rafineerimistehas"
+
+msgid "Power station"
+msgstr "Elektrijaam"
+
+msgid "Car factory"
+msgstr "Autotehas"
+
+msgid "Research lab"
+msgstr "Uurimislabor"
+
+msgid "Airfield"
+msgstr "Lennuväli"
+
+msgid "Clay pit"
+msgstr "Savivõtukoht"
+
+msgid "Pottery kiln"
+msgstr "Pottsepatöökoda"
+
+msgid "Pasture"
+msgstr "Loomafarm"
+
+msgid "Cartwright"
+msgstr "Vankritöökoda"
+
+msgid "Copper mine"
+msgstr "Vasekaevandus"
+
+msgid "Tin mine"
+msgstr "Tinakaevandus"
+
+msgid "Bronze foundry"
+msgstr "Pronksisulatus"
+
+msgid "Road depot"
+msgstr "Teemeistrite töökoda"
+
+msgid "Palisade"
+msgstr "Puitvall"
+
+msgid "Wooden gate"
+msgstr "Puidust külavärav"
+
+msgid "Watchtower"
+msgstr "Vahitorn"
+
+msgid "Low stone wall"
+msgstr "Madal kivivall"
+
+msgid "Stone tower"
+msgstr "Kivist kaitsetorn"
+
+msgid "Armour workshop"
+msgstr "Soomustöökoda"
+
+msgid "Crossbow range"
+msgstr "Ristvibude harjutusplats"
+
+msgid "Guildhall"
+msgstr "Gildimaja"
+
+msgid "Master workshop"
+msgstr "Meistritöökoda"
+
+msgid "Watermill"
+msgstr "Vesiveski"
+
+msgid "Windmill"
+msgstr "Tuuleveski"
+
+msgid "Infirmary"
+msgstr "Ravitsejamaja"
+
+msgid "Taberna"
+msgstr "Rooma ajastu kõrts"
+
+msgid "Trade yard"
+msgstr "Kaubahoov"
+
+msgid "Inn"
+msgstr "Kõrts"
+
+msgid "Monastery"
+msgstr "Klooster"
+
+msgid "Chapel"
+msgstr "Kirik"
+
+msgid "Castle keep"
+msgstr "Linnus ja peatorn"
+
+msgid "Gatehouse"
+msgstr "Väravahoone"
+
+msgid "Siege workshop"
+msgstr "Piiramistöökoda"
+
+msgid "High stone wall"
+msgstr "Kõrge kivivall"
+
+msgid "Field"
+msgstr "Põld"
+
+msgid "Merchant house"
+msgstr "Kaupmehemaja"
+
+msgid "Tannery"
+msgstr "Parkimiskoda"
+
+msgid "Town watch house"
+msgstr "Linnavahimaja"
+
+msgid "Scout"
+msgstr "Avastaja"
+
+msgid "City guards"
+msgstr "Linna kaitsjad"
+
+msgid "Tower guard"
+msgstr "Tornikaitsja"
+
+msgid "Slingers"
+msgstr "Kiviviskajad"
+
+msgid "Spearmen"
+msgstr "Puuodamehed"
+
+msgid "Axemen"
+msgstr "Kivikirvemehed"
+
+msgid "Archers"
+msgstr "Vibukütid"
+
+msgid "Swordsmen"
+msgstr "Raudmõõgamehed"
+
+msgid "Cavalry"
+msgstr "Ratsavägi"
+
+msgid "Musketeers"
+msgstr "Musketärid"
+
+msgid "Riflemen"
+msgstr "Püssimehed"
+
+msgid "Motorised infantry"
+msgstr "Motoriseeritud jalavägi"
+
+msgid "Transport ship"
+msgstr "Transpordilaev"
+
+msgid "Warship"
+msgstr "Sõjalaev"
+
+msgid "Crossbowman"
+msgstr "Ristvibumees"
+
+msgid "Halberdier"
+msgstr "Hellebardimees"
+
+msgid "Knight"
+msgstr "Rüütel"
+
+msgid "Heavy cavalry"
+msgstr "Raskeratsavägi"
+
+msgid "Man-at-arms"
+msgstr "Soomustatud jalaväelane"
+
+msgid "Catapult"
+msgstr "Katapult"
+
+msgid "Ram"
+msgstr "Müürilõhkuja"
+
+msgid "Siege tower"
+msgstr "Piiramistorn"
+
+msgid "Early cavalry"
+msgstr "Varajane ratsavägi (vana üksus)"
+
+msgid "Early catapult"
+msgstr "Varane kiviviskemasin"
+
+msgid "Bronze spearman"
+msgstr "Pronksodamees"
+
+msgid "Bronze axeman"
+msgstr "Pronkskirvemees"
+
+msgid "Bronze archer"
+msgstr "Pronksiaja vibukütt"
+
+msgid "Chariot"
+msgstr "Sõjavanker"
+
+msgid "Iron Age archer"
+msgstr "Rauaaja vibukütt"
+
+msgid "Javelin thrower"
+msgstr "Heiteodamees"
+
+msgid "Pikeman"
+msgstr "Piigimees"
+
+msgid "Arquebusier"
+msgstr "Arkebuusimees"
+
+msgid "Cuirassier"
+msgstr "Kürassiir"
+
+msgid "Field artillery"
+msgstr "Välisuurtükk"
+
+msgid "Line infantry"
+msgstr "Rivijalavägi"
+
+msgid "Dragoon"
+msgstr "Ratsalaskur"
+
+msgid "Industrial artillery"
+msgstr "Vintraudne suurtükk"
+
+msgid "Modern infantry"
+msgstr "Moodne jalavägi"
+
+msgid "Machine gun crew"
+msgstr "Kuulipildujameeskond"
+
+msgid "Anti-tank squad"
+msgstr "Tankitõrjerühm"
+
+msgid "Wood"
+msgstr "Puit"
+
+msgid "Plank"
+msgstr "Lauad"
+
+msgid "Stone"
+msgstr "Kivi"
+
+msgid "Grain"
+msgstr "Vili"
+
+msgid "Flour"
+msgstr "Jahu"
+
+msgid "Bread"
+msgstr "Teraviljatoit"
+
+msgid "Ore"
+msgstr "Maak"
+
+msgid "Coal"
+msgstr "Süsi"
+
+msgid "Weapons"
+msgstr "Relvad"
+
+msgid "Gold"
+msgstr "Kuld"
+
+msgid "Paper"
+msgstr "Paber"
+
+msgid "Saltpeter"
+msgstr "Salpeeter"
+
+msgid "Gunpowder"
+msgstr "Püssirohi"
+
+msgid "Machines"
+msgstr "Masinad"
+
+msgid "Oil"
+msgstr "Nafta"
+
+msgid "Fuel"
+msgstr "Kütus"
+
+msgid "Power"
+msgstr "Elektrienergia"
+
+msgid "Vehicles"
+msgstr "Sõidukid"
+
+msgid "Pottery"
+msgstr "Keraamika"
+
+msgid "Cutstone"
+msgstr "Tahutud kivi"
+
+msgid "Copper"
+msgstr "Vask"
+
+msgid "Tin"
+msgstr "Tina"
+
+msgid "Carts"
+msgstr "Vankrid"
+
+msgid "Meat"
+msgstr "Liha"
+
+msgid "Fish"
+msgstr "Kala"
+
+msgid "Berries"
+msgstr "Marjad"
+
+msgid "Vegetables"
+msgstr "Köögiviljad"
+
+msgid "Fruit"
+msgstr "Puuviljad"
+
+msgid "Cheese"
+msgstr "Juust"
+
+msgid "Spices"
+msgstr "Vürtsid"
+
+msgid "Coffee"
+msgstr "Kohv"
+
+msgid "Flax"
+msgstr "Lina"
+
+msgid "Gems"
+msgstr "Vääriskivid"
+
+msgid "Silk"
+msgstr "Siid"
+
+msgid "Dyes"
+msgstr "Värvitaimed"
+
+msgid "Cocoa"
+msgstr "Kakao"
+
+msgid "Cloth"
+msgstr "Linane kangas"
+
+msgid "Jewelry"
+msgstr "Ehted"
+
+msgid "Silkcloth"
+msgstr "Siidkangas"
+
+msgid "Perfume"
+msgstr "Parfüüm"
+
+msgid "Chocolate"
+msgstr "Šokolaad"
+
+msgid "Electronics"
+msgstr "Elektroonika"
+
+msgid "Cloth fiber"
+msgstr "Taimne kiud"
+
+msgid "Cloth pigment"
+msgstr "Kohalik värvaine"
+
+msgid "Raw hide"
+msgstr "Toornahk"
+
+msgid "Tanned hide"
+msgstr "Pargitud nahk"
+
+msgid "Raw wool"
+msgstr "Toorvill"
+
+msgid "Wool cloth"
+msgstr "Villane kangas"
+
+msgid "Nuts"
+msgstr "Sarapuupähklid"
+
+msgid "Pepper"
+msgstr "Must pipar"
+
+msgid "Sugar"
+msgstr "Roosuhkur"
+
+msgid "Cane"
+msgstr "Suhkruroog"
+
+msgid "Hunting"
+msgstr "Jahipidamine"
+
+msgid "Stone tools"
+msgstr "Kivitööriistad"
+
+msgid "Teaching"
+msgstr "Õpetuse ja teadmiste edasiandmine"
+
+msgid "Warrior training"
+msgstr "Sõdalaste väljaõpe"
+
+msgid "Forestry"
+msgstr "Metsade teadlik majandamine"
+
+msgid "Wells and water"
+msgstr "Kaevud ja veevarustus"
+
+msgid "Settlements"
+msgstr "Püsiasustus ja kogukonnakorraldus"
+
+msgid "Bronze casting"
+msgstr "Tinaga legeerimine ja pronksivalu"
+
+msgid "Agriculture"
+msgstr "Põlluharimine"
+
+msgid "Woodworking"
+msgstr "Puusepatöö alused"
+
+msgid "Milling and baking"
+msgstr "Käsijahvatus ja leivategu"
+
+msgid "Archery"
+msgstr "Vibude valmistamine"
+
+msgid "Iron working"
+msgstr "Rauasulatuse alused"
+
+msgid "Iron smelting"
+msgstr "Täiustatud rauasulatus"
+
+msgid "Smithing"
+msgstr "Raua sepistamine"
+
+msgid "Medieval society"
+msgstr "Keskaegne ühiskonnakorraldus"
+
+msgid "Horsemanship"
+msgstr "Ratsaväe väljaõpe"
+
+msgid "Stone workshops"
+msgstr "Kiviaja töökojad"
+
+msgid "Bronze crafts"
+msgstr "Pronksriistad ja ehitus"
+
+msgid "Iron crafts"
+msgstr "Raudriistad ja töökojad"
+
+msgid "Master builders"
+msgstr "Meistrite ehituskunst"
+
+msgid "Coastal shipbuilding"
+msgstr "Rannikulaevade ehitus"
+
+msgid "Writing"
+msgstr "Kirjakunst"
+
+msgid "Philosophy"
+msgstr "Filosoofia ja teaduste korraldus"
+
+msgid "Universities"
+msgstr "Ülikoolid ja kõrgem haridus"
+
+msgid "Bridges"
+msgstr "Sillaehitus"
+
+msgid "Storage"
+msgstr "Varude säilitamine"
+
+msgid "Cellaring"
+msgstr "Toidukeldrid"
+
+msgid "Markets and trade"
+msgstr "Linnaturg ja kaubandus"
+
+msgid "Coastal navigation"
+msgstr "Rannikunavigatsioon"
+
+msgid "Ocean sailing"
+msgstr "Kaugsõidupurjetamine"
+
+msgid "Printing press"
+msgstr "Trükipress ja liikuvad trükitüübid"
+
+msgid "Astronomy"
+msgstr "Täppisastronoomia"
+
+msgid "Industrialisation"
+msgstr "Masintootmine ja tööstuskorraldus"
+
+msgid "Steelmaking"
+msgstr "Terase masstootmine"
+
+msgid "Steam engine"
+msgstr "Aurumasin"
+
+msgid "Technical colleges"
+msgstr "Tehniline kõrgharidus"
+
+msgid "Rifles"
+msgstr "Vintpüsside masstootmine"
+
+msgid "Railways"
+msgstr "Raudteetransport"
+
+msgid "Modern infrastructure"
+msgstr "Moodsa riigi taristu"
+
+msgid "Oil drilling"
+msgstr "Naftapuurimine"
+
+msgid "Oil refining"
+msgstr "Nafta rafineerimine"
+
+msgid "Electricity"
+msgstr "Elektritootmine ja elektrivõrk"
+
+msgid "Combustion engine"
+msgstr "Sisepõlemismootor"
+
+msgid "Modern science"
+msgstr "Moodne teadus ja uurimislaborid"
+
+msgid "Aviation"
+msgstr "Lennundus"
+
+msgid "Animal husbandry"
+msgstr "Loomade kodustamine"
+
+msgid "Masonry"
+msgstr "Kivitahumine"
+
+msgid "Wheels and carts"
+msgstr "Ratas ja veovankrid"
+
+msgid "Copper ore"
+msgstr "Vasemaagi tundmine"
+
+msgid "Road building"
+msgstr "Teedeehitus"
+
+msgid "Early siege engineering"
+msgstr "Kaetud rammid ja piiramistornid"
+
+msgid "Ancient artillery"
+msgstr "Antiikne heiterelvastus"
+
+msgid "Timber fortifications"
+msgstr "Puidust kaitserajatised"
+
+msgid "Stone fortifications"
+msgstr "Kivist kindlustused"
+
+msgid "Armour craft"
+msgstr "Keskaegne soomussepatöö"
+
+msgid "Crossbows"
+msgstr "Keskaegne ristvibuvägi"
+
+msgid "Craft guilds"
+msgstr "Käsitöögildid"
+
+msgid "Watermills"
+msgstr "Vesiveskid"
+
+msgid "Windmills"
+msgstr "Tuuleveskid"
+
+msgid "Organised medicine"
+msgstr "Korraldatud ravitöö"
+
+msgid "Urban trade"
+msgstr "Linnakaubandus"
+
+msgid "Monasticism"
+msgstr "Kloostrid ja käsikirjakultuur"
+
+msgid "Knighthood"
+msgstr "Rüütlivägi"
+
+msgid "Castle building"
+msgstr "Linnuseehitus"
+
+msgid "Siege engineering"
+msgstr "Täiustatud piiramisrelvad"
+
+msgid "City fortifications"
+msgstr "Linnade kindlustamine"
+
+msgid "Flint sickles"
+msgstr "Tulekivisirbid"
+
+msgid "Traps and nets"
+msgstr "Püünised ja kalavõrgud"
+
+msgid "Antler picks"
+msgstr "Sarvkirkad"
+
+msgid "Stone wedges"
+msgstr "Kivikiilud"
+
+msgid "Canal irrigation"
+msgstr "Põldude kanalniisutus"
+
+msgid "Manuring"
+msgstr "Sõnnikuga väetamine"
+
+msgid "Bronze chisels"
+msgstr "Pronkspeitlid"
+
+msgid "Ore baskets"
+msgstr "Maagi tõstekorvid"
+
+msgid "Iron ploughshares"
+msgstr "Rauast adratera"
+
+msgid "Iron scythes"
+msgstr "Raudvikatid"
+
+msgid "Iron picks"
+msgstr "Raudkirkad"
+
+msgid "Mine drainage"
+msgstr "Kaevanduse kuivenduskäigud"
+
+msgid "Heavy plough"
+msgstr "Raske hõlmader"
+
+msgid "Three-field rotation"
+msgstr "Kolmeväljasüsteem"
+
+msgid "Horse windlass"
+msgstr "Hobujõul kaevandusvints"
+
+msgid "Shaft timbering"
+msgstr "Toestatud süvašahtid"
+
+msgid "Water meadows"
+msgstr "Niisutatavad luhaniidud"
+
+msgid "Seed selection"
+msgstr "Koordineeritud seemnekasvatus"
+
+msgid "Waterwheel pumps"
+msgstr "Vesirattaga kaevanduspumbad"
+
+msgid "Powered hoists"
+msgstr "Hammasülekandega maagitõstukid"
+
+msgid "Mechanical reaper"
+msgstr "Mehaaniline viljalõikaja"
+
+msgid "Mineral fertilisers"
+msgstr "Mineraalväetised"
+
+msgid "Pneumatic drills"
+msgstr "Suruõhupuurid"
+
+msgid "Industrial mining"
+msgstr "Dünamiidiga kaevandamine"
+
+msgid "Precision farming"
+msgstr "Täppisviljelus ja juhitav niisutus"
+
+msgid "Food automation"
+msgstr "Toidutootmise automatiseerimine"
+
+msgid "Mechanical cutters"
+msgstr "Mehhaniseeritud kaevanduskombainid"
+
+msgid "Automated mining"
+msgstr "Kaevandamise andurjuhtimine"
+
+msgid "Fire and firing"
+msgstr "Tule kasutamine ja põletus"
+
+msgid "Cordage"
+msgstr "Nöörid ja köied"
+
+msgid "Copper smelting"
+msgstr "Vasesulatus — vaseaja üleminek"
+
+msgid "Counting and measurement"
+msgstr "Arvutamine ja mõõtmine"
+
+msgid "Experimental science"
+msgstr "Katsemeetod ja loodusteadused"
+
+msgid "Mechanics"
+msgstr "Mehaanika ja hammasülekanded"
+
+msgid "Experimental chemistry"
+msgstr "Katsekeemia"
+
+msgid "Firearms"
+msgstr "Arkebuusid ja musketid"
+
+msgid "Electromagnetism"
+msgstr "Elektromagnetism"
+
+msgid "Computing"
+msgstr "Arvutustehnika"
+
+msgid "Village councils"
+msgstr "Külanõukogud"
+
+msgid "Granaries"
+msgstr "Viljaaidad"
+
+msgid "Trade roads"
+msgstr "Kaubateed"
+
+msgid "Field channels"
+msgstr "Põldude kanalid"
+
+msgid "Land surveying"
+msgstr "Maamõõtmine"
+
+msgid "Literacy"
+msgstr "Lugemine ja kirjaoskus"
+
+msgid "Public education"
+msgstr "Üldine kooliharidus"
+
+msgid "Secondary education"
+msgstr "Keskharidus"
+
+msgid "Windmill sails"
+msgstr "Veski tiivik"
+
+msgid "Brick chimney"
+msgstr "Telliskorsten"
+
+msgid "Storage tank"
+msgstr "Mahuti"
+
+msgid "Drilling derrick"
+msgstr "Puurimistorn"
+
+msgid "Observatory dome"
+msgstr "Tähetorni kuppel"
+
+msgid "Cast-iron stove"
+msgstr "Malmahi"
+
+msgid "Atrium pool"
+msgstr "Aatriumi veesilm"
+
+msgid "Roman column"
+msgstr "Rooma sammas"
+
+msgid "Harbour crane"
+msgstr "Sadamakraana"
+
+msgid "Canvas shelter"
+msgstr "Presentvarjualune"
+
+msgid "Concrete planter"
+msgstr "Betoonist taimekast"
+
+msgid "Timber bell tower"
+msgstr "Puidust kellatorn"
+
+msgid "Tower clock"
+msgstr "Kellatorni kell"
+
+msgid "Amphora rack"
+msgstr "Amforariiul"
+
+msgid "Roman shop counter"
+msgstr "Rooma poelett"
+
+msgid "Longhouse hearth"
+msgstr "Pikamaja kolle"
+
+msgid "Harbour cargo"
+msgstr "Sadamakaup"
+
+msgid "Factory lathe"
+msgstr "Vabriku treipink"
+
+msgid "Factory gauge panel"
+msgstr "Vabriku näidikupaneel"
+
+msgid "Laboratory bench"
+msgstr "Labori töölaud"
+
+msgid "Cargo pallet"
+msgstr "Kaubaalus"
+
+msgid "Parked aircraft"
+msgstr "Lennuk platsil"
+
+msgid "Longhouse sleeping bench"
+msgstr "Pikamaja lavats"
+
+msgid "Upright loom"
+msgstr "Püstkangasteljed"
+
+msgid "Factory drive belt"
+msgstr "Vabriku ülekanderihm"
+
+msgid "Laboratory cabinet"
+msgstr "Labori hoiukapp"
+
+msgid "Substation transformers"
+msgstr "Alajaama trafod"
+
+msgid "Vessels and tower"
+msgstr "Mahutid ja torn"
+
+msgid "Quarry shelter"
+msgstr "Karjääri varjualune"
+
+msgid "Wheel loader"
+msgstr "Kopplaadur"
+
+msgid "Storage jar"
+msgstr "Säilitusnõu"
+
+msgid "Saddle quern"
+msgstr "Jahvekivi"
+
+msgid "Storage pithos"
+msgstr "Suur hoiunõu"
+
+msgid "Clay account tablet"
+msgstr "Savist arvestustahvel"
+
+msgid "Sunken tanning vat"
+msgstr "Süvistatud parkimistõrs"
+
+msgid "Round market pavilion"
+msgstr "Ümar turupaviljon"
+
+msgid "Dye plant bed"
+msgstr "Värvitaimede peenar"
+
+msgid "Roman millstone"
+msgstr "Rooma veskikivi"
+
+msgid "Roller goods door"
+msgstr "Tõstetav kaubauks"
+
+msgid "Grid window"
+msgstr "Ruudustikaken"
+
+msgid "Wide glass window"
+msgstr "Lai klaasaken"
+
+msgid "Sash window"
+msgstr "Tõstaken"
+
+msgid "Panorama window"
+msgstr "Panoraamaken"
+
+msgid "Offers townspeople a place to eat and rest."
+msgstr "Pakub linnarahvale söögikohta ja puhkust."
+
+msgid "One workplace runs the patrols of two town guards. It also protects nearby villages. Town guards do not join the field army."
+msgstr "Üks töökoht korraldab kahe linnavahi patrulle. Kaitseb ka lähikülasid. Linnavahid ei kuulu väliväkke."
+
+msgid "Batches of clothes for the townspeople"
+msgstr "Rõivapartiid linlastele"
+
+msgid "Supplies households with food and water and lets the town send one more shipment."
+msgstr "Varustab peresid toidu ja veega ning võimaldab linnal saata ühe lisaveose."
+
+msgid "Roman tavern"
+msgstr "Rooma kõrts"

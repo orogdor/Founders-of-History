@@ -115,10 +115,15 @@ static func calculate(city: Dictionary,age: int) -> Dictionary:
 	var productivity:=clampf(.62+happiness*.005,0.62,1.12)*((.85 if far else .95) if water_fetch else 1.)
 	return {"town_life":leisure,"need":need,"foods":foods,"fabrics":fabrics,"luxuries":luxuries,"threshold":threshold,"missing":missing,"extra":extra,"waterFetch":water_fetch,"waterFar":far,"productivity":productivity,"happiness":happiness,"happiness_target":target,"happiness_growth":clampf(.5+happiness*.0075,.5,1.25),"food_minutes":food_minutes,"water_minutes":water_minutes,"housing":housing,"employment":employment,"diet":diet,"comfort":comfort,"clothing":clothing}
 
-static func next_improvement(needs: Dictionary,age: int) -> String:
+static func needs_well(needs: Dictionary) -> bool:
+	return float(needs.water_minutes)<2. and not needs.waterFetch
+
+static func next_improvement(needs: Dictionary,age: int,known: Variant=null) -> String:
 	if float(needs.food_minutes)<2.:
 		return "Secure food. Raise food production or bring goods from another settlement."
-	if float(needs.water_minutes)<2. and not needs.waterFetch:
+	if needs_well(needs):
+		if known is Array and "water" not in known:
+			return "Secure drinking water. Research Wells and water, then build a well."
 		return "Secure drinking water. Choose a reachable spot for a well."
 	if float(needs.housing)<1.:
 		return "Build homes so every resident has a home."

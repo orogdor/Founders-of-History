@@ -9,6 +9,9 @@ const Roads=preload("res://scripts/world_roads.gd")
 const District=preload("res://scripts/district_context.gd")
 const Operations=preload("res://scripts/building_operations.gd")
 
+# Working seconds a surplus builder keeps a loaded cart before unloading it.
+const LAID_OFF_RETURN:=30.
+
 # Builders remain owned by the parent city. They travel to the chosen depot
 # and construction site across real detail-tile edges, like builders.js.
 # A virtual district hall is only an accounting anchor. For an adjacent
@@ -329,6 +332,7 @@ static func return_load(state:Dictionary,parent:Dictionary,hall:Dictionary,worke
  worker.materialLoad=0.;worker.carried=0.;worker.materialDepot=null;worker.materialJob=null;worker.job=null
  worker.erase("recallLoad")
  worker.erase("deliveryWait")
+ worker.erase("laidOffWait")
 
 static func tick(state: Dictionary,parent: Dictionary,dt: float,context_at: Callable,nav_for: Callable,path_for: Callable,flood_wait:Callable=Callable()) -> Dictionary:
  dt=Shifts.construction_time(parent,float(state.get("time",0)),dt)
@@ -362,15 +366,23 @@ static func tick(state: Dictionary,parent: Dictionary,dt: float,context_at: Call
  for i in parent.builderAgents.size():
   var worker:Dictionary=parent.builderAgents[i];worker.team=parent.team;worker.moving=false;worker.working=false;worker.action=null;worker.visible=true
   var share:=clampf(assigned-i,0,1) if i<count else 0.
+  if share>0:worker.erase("laidOffWait")
   if worker.get("recallLoad",false):
-   if share>0:return_load(state,parent,hall,worker,dt,context_at,nav_for,path_for)
+   if not hall.is_empty():return_load(state,parent,hall,worker,dt,context_at,nav_for,path_for)
    else:worker.status="Waiting to resume hauling"
    attach(parent,worker,context_at)
    continue
   if share<=0 or jobs.is_empty():
    if jobs.is_empty():worker.materialLoad=0.0;worker.carried=0.0
    elif float(worker.get("materialLoad",0))>0.:
-    worker.status="Waiting to resume hauling";attach(parent,worker,context_at);continue
+    # A short gap in the allocation keeps the load. A builder who is not
+    # needed any more takes it back so the material can be used elsewhere.
+    worker.laidOffWait=float(worker.get("laidOffWait",0))+dt
+    if worker.laidOffWait<LAID_OFF_RETURN or hall.is_empty():worker.status="Waiting to resume hauling"
+    else:
+     return_load(state,parent,hall,worker,dt,context_at,nav_for,path_for)
+     worker.status="Returning unused materials"
+    attach(parent,worker,context_at);continue
    if hall.is_empty():worker.visible=false;attach(parent,worker,context_at);continue
    worker.status="Returning to the town centre"
    if travel(state,worker,parent,dt,context_at,nav_for,path_for,Nav.door(hall),hall):

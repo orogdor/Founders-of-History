@@ -3722,7 +3722,7 @@ func process_game(delta: float) -> void:
 	update_daylight(false)
 	update_ambient_life(0. if stopped else delta)
 	if stopped:return
-	advance_one_historic_wall_survey()
+	advance_historic_wall_surveys(delta)
 	if game.has("uduoru") and Uduoru.update(game,delta):update_resources_status()
 	tick_living_map()
 	Diplomacy.tick(game,delta)
@@ -8746,6 +8746,11 @@ func place_wall_segments(type: String,segments: Array,validate_only:=false) -> D
 
 # Consume at most one pending legacy perimeter slice per live frame.
 # Cities still receive their regular economy/placement ticks independently.
+# One slice per frame at full speed. At a low frame rate the survey would fall
+# behind the town clock, and builders would keep working from an outdated plan.
+func advance_historic_wall_surveys(delta:float)->void:
+	for _slice in clampi(roundi(delta*60.),1,6):advance_one_historic_wall_survey()
+
 func advance_one_historic_wall_survey()->void:
 	var chosen:Dictionary={}
 	var job:Dictionary={}

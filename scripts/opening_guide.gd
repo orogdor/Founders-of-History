@@ -335,7 +335,10 @@ func show_village_goals(city: Dictionary, stock_line: String) -> void:
 		set_buttons("Town overview",hud.open_city_overview,"Troops",hud.open_card.bind("armies"))
 		return
 	if float(needs.food_minutes)<3. or (float(needs.water_minutes)<2. and not needs.waterFetch) or float(needs.housing)<1.:
-		set_panel("Secure the village's stores",CityNeeds.next_improvement(needs,int(host.game.ages[0])) if float(needs.food_minutes)<2. or float(needs.housing)<1. or (float(needs.water_minutes)<2. and not needs.waterFetch) else "Gather food for at least three minutes.",stock_line)
+		if float(needs.food_minutes)>=2. and float(needs.housing)>=1. and CityNeeds.needs_well(needs):
+			show_water_goal(city,needs,stock_line)
+			return
+		set_panel("Secure the village's stores",CityNeeds.next_improvement(needs,int(host.game.ages[0]),host.game.research[0].known) if float(needs.food_minutes)<2. or float(needs.housing)<1. or (float(needs.water_minutes)<2. and not needs.waterFetch) else "Gather food for at least three minutes.",stock_line)
 		set_buttons("Town overview",hud.open_city_overview,"Gatherers",host.show_basic_labor)
 		return
 	var last: Dictionary=city.get("lastTradeDelivery",{})
@@ -356,6 +359,39 @@ func show_village_goals(city: Dictionary, stock_line: String) -> void:
 		set_buttons("Open trade",hud.open_card.bind("trade"),"Prepare the defence" if not defended else "Diplomacy",queue_defense_research if not defended else hud.diplomacy_screen.open_screen)
 	else:
 		show_defense_goal(city,stock_line)
+
+# A well can only be built after its discovery. Offer the step that is
+# actually possible now instead of a building the player cannot place yet.
+func show_water_goal(city: Dictionary, needs: Dictionary, stock_line: String) -> void:
+	var research: Dictionary=host.game.research[0]
+	var heading := "Secure the village's stores"
+	if "water" not in research.known:
+		var tech: Dictionary=Research.DATA.data.techs.water
+		if research.active=="water":
+			var target:=maxf(1.0,Research.research_cost(host.game,tech))
+			var percent:=roundi(100.0*clampf(float(research.progress.get("water",0.0))/target,0.0,1.0))
+			set_panel(heading,"Your scholars are studying wells. %d%% researched." % percent,stock_line)
+			set_buttons("Open research",hud.open_research,"Gatherers",host.show_basic_labor)
+		elif "water" in research.queue:
+			set_panel(heading,"Wells and water is in the research queue. Build a well when it is finished.",stock_line)
+			set_buttons("Open research",hud.open_research,"Gatherers",host.show_basic_labor)
+		else:
+			set_panel(heading,CityNeeds.next_improvement(needs,int(host.game.ages[0]),research.known),stock_line)
+			set_buttons("Research wells",queue_water_research,"Gatherers",host.show_basic_labor)
+		return
+	var well:=find_building(city,["well"])
+	if not well.is_empty() and not well.get("ready",false):
+		set_panel(heading,construction_status(well),stock_line)
+		set_buttons("Open the building site",inspect_job.bind(well),"Gatherers",host.show_basic_labor)
+		return
+	set_panel(heading,CityNeeds.next_improvement(needs,int(host.game.ages[0]),research.known),stock_line)
+	set_buttons("Build a well",start_build.bind("well"),"Town overview",hud.open_city_overview)
+
+func queue_water_research() -> void:
+	for tech in ["settlement","water"]:
+		var research: Dictionary=host.game.research[0]
+		if tech in research.known or research.active==tech or tech in research.queue:continue
+		queue_food_research(tech)
 
 func show_defense_goal(city: Dictionary, stock_line: String) -> void:
 	var tower:=find_building(city,["watchtower","stonetower","keep","gatehouse"])

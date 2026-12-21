@@ -260,11 +260,12 @@ static func unused_construction_materials(building: Dictionary) -> Dictionary:
 		if float(cost[key]) > 0.0:refund[key] = float(cost[key]) * fraction
 	return refund
 
-static func remove(state: Dictionary,city: Dictionary,building: Dictionary,ai_replacement:=false) -> Dictionary:
+static func remove(state: Dictionary,city: Dictionary,building: Dictionary,ai_replacement:=false,guards_stay:=false) -> Dictionary:
 	var eligible:=valid(state,city,building)
 	if ai_replacement:eligible=int(city.team)>0 and state.get("battle")==null and not building.get("virtual",false) and float(building.get("hp",0))>0 and building in city.economy.buildings
 	if not eligible or building.type=="hall":return {"error":"The main hall cannot be deleted."}
-	if state.has("units") and not Fortifications.guards(state,city,building).is_empty():return {"error":"First call back the soldiers on the wall."}
+	# guards_stay: an identical wall remains on this spot and keeps the garrison.
+	if not guards_stay and state.has("units") and not Fortifications.guards(state,city,building).is_empty():return {"error":"First call back the soldiers on the wall."}
 	if building.type=="bridge":return {"error":"Deleting a bridge is not supported at the moment."}
 	var buildings: Array=city.economy.buildings;var removed: int=-1
 	for i in buildings.size():
