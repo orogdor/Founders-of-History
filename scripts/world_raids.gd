@@ -3,6 +3,9 @@ extends RefCounted
 const Discoveries=preload("res://scripts/world_discoveries.gd")
 const Watch=preload("res://scripts/civic_watch.gd")
 const INTERVAL:=420.0
+const LONGEST_RESPITE:=3600.0
+# Men in the field for each point of a band's strength.
+const MEN_PER_POINT:=6
 const RANGE:=28
 
 static func distance(a: Dictionary,b: Dictionary) -> int:
@@ -48,7 +51,7 @@ static func defence(state: Dictionary,town: Dictionary,age: int,raid: Dictionary
 	var support: int=(3 if ring else 0)+(1 if guarded else 0) if organized else 0
 	var hero_power := 0 if organized else clampi(int(raid.get("heroCoverV1",{}).get("power",0)),0,6)
 	var full: bool=(guarded and not organized) or men*2+civic+support+hero_power>=pressure
-	return {"full":full,"some":ring or guarded or men>0 or civic>0 or hero_power>0,"civic":civic,"military":men,"pressure":pressure,"ring":ring,"organized":organized}
+	return {"support":support+civic,"full":full,"some":ring or guarded or men>0 or civic>0 or hero_power>0,"civic":civic,"military":men,"pressure":pressure,"ring":ring,"organized":organized}
 
 static func warning(state: Dictionary,town: Dictionary) -> String:
 	for raid: Dictionary in state.get("raidsV276",[]):
@@ -59,7 +62,9 @@ static func warning(state: Dictionary,town: Dictionary) -> String:
 		return "A raiding band arrives in about %d s. Check the town watch's coverage; against a stronger band, man a tower or bring an army to help." % eta
 	return ""
 
-static func tick(state: Dictionary,dt: float,peace: bool) -> Array:
+# fight(raid,town,site,guard) may take over a raid that meets soldiers. It
+# returns true when a real battle has begun; settle() then reports its end.
+static func tick(state: Dictionary,dt: float,peace: bool,fight:=Callable()) -> Array:
 	var messages: Array=[]
 	if not state.has("raidsV276"):state.raidsV276=[]
 	if state.has("residentRaidTail"):
@@ -107,7 +112,7 @@ static func tick(state: Dictionary,dt: float,peace: bool) -> Array:
 		state.raidsV276.append(raid)
 		Watch.remember(target,raid,float(state.time))
 		if int(target.team)==0:
-			var alert:="%d bandits approaching: %s. Arriving in ~%d s." % [pressure,raid_label(target,site),eta]
+			var alert:="%d bandits approaching: %s. Arriving in ~%d s." % [pressure*MEN_PER_POINT,raid_label(target,site),eta]
 			if organized and not target.get("civicWallClosedV2",false):alert+=" The capital's wall ring is open."
 			messages.append({"warn":true,"text":alert,"city":int(target.id),"notice_id":"raider:"+str(raid.id)+":warn","notice_kind":"raid","c":int(site.c),"r":int(site.r)})
 	for raid in state.raidsV276.duplicate():
@@ -122,41 +127,55 @@ static func tick(state: Dictionary,dt: float,peace: bool) -> Array:
 		if not state.has("residentRaidTail"):state.residentRaidTail=[]
 		state.residentRaidTail.append(raid)
 		var age:=int(raid.get("age",0));var guard:=defence(state,site,age,raid)
-		Watch.remember(town,raid,float(state.time),not guard.full)
-		# A second camp cannot immediately dispatch against the same town.
-		var small:=float(town.economy.realms[town.team].get("pop",0))<12
-		town.raidRecoveryUntil=float(state.time)+(900. if small else INTERVAL)
-		if guard.full:
-			preload("res://scripts/city_culture.gd").remember(town,"defence",float(state.time))
-			if int(town.team)==0:messages.append({"text":"A raiding band was beaten back near "+raid_label(town,site)+".","city":int(town.id),"notice_id":"raider:"+str(raid.id)+":result","notice_kind":"raid_result","c":int(site.c),"r":int(site.r)})
-			if raid.has("heroCoverV1"):
-				var h:=preload("res://scripts/hero_campaign.gd").hero_for(state,int(raid.heroCoverV1.get("id",-1)))
-				var earned:={}
-				if not h.is_empty() and not raid.get("capital_assault",false):
-					earned=preload("res://scripts/hero_progression.gd").reward(h,"raid:"+str(raid.id),"quest",int(raid.get("pressure",1)))
-				if int(town.team)==0:
-					var success:=TranslationServer.translate("%s helped turn back the band of thieves.") % str(raid.heroCoverV1.name)
-					if int(earned.get("earned",0))>0:success+=" +%d XP." % int(earned.earned)
-					messages.append({"text":success,"city":int(town.id),"notice_id":"hero:"+str(raid.id)+":defended","notice_kind":"hero_result","c":int(site.c),"r":int(site.r)})
-			for landmark in state.landmarks:
-				if landmark.id==raid.from:landmark.raidClockV276=-INTERVAL*0.5;break
+		if fight.is_valid() and int(town.team)==0 and int(guard.military)>0 and fight.call(raid,town,site,guard):
+			town.raidRecoveryUntil=float(state.time)+INTERVAL
+			messages.append({"warn":true,"text":"Battle at %s: your soldiers meet the raiding band." % raid_label(town,site),"city":int(town.id),"notice_id":"raider:"+str(raid.id)+":battle","notice_kind":"raid","c":int(site.c),"r":int(site.r)})
 			continue
-		var share:=.12 if guard.some else .25
-		if small:
-			share=.08 if guard.some and not raid.get("capital_assault",false) else minf(.15,share)
-		var realm: Dictionary=town.economy.realms[town.team];var resources: Dictionary=realm.resources
-		var keys: Array=["bread","wood","stone","gold"]
-		if age>=1:keys.append_array(["bronze","copper"])
-		if age>=2:keys.append_array(["iron","weapons"])
-		var taken:=PackedStringArray()
-		for key in keys:
-			var amount:=mini(60+age*30,floori(float(resources.get(key,0))*share))
-			if amount>0:resources[key]=float(resources[key])-amount;taken.append("%d %s" % [amount,key])
-		var captive: bool=not guard.some and not small
-		if captive:realm.pop-=1
-		if int(town.team)==0:
-			var goods: String=", ".join(taken) if not taken.is_empty() else "there was nothing to take"
-			messages.append({"warn":true,"text":"Bandits plundered "+raid_label(town,site)+": "+goods+(" and took one resident captive" if captive else "")+". Build a palisade/watchtower or keep warriors in the town.","city":int(town.id),"notice_id":"raider:"+str(raid.id)+":result","notice_kind":"raid_result","c":int(site.c),"r":int(site.r)})
+		messages.append_array(settle(state,raid,town,site,guard))
+	return messages
+
+static func settle(state:Dictionary,raid:Dictionary,town:Dictionary,site:Dictionary,guard:Dictionary)->Array:
+	var messages:Array=[]
+	var age:=int(raid.get("age",0))
+	Watch.remember(town,raid,float(state.time),not guard.full)
+	# A second camp cannot immediately dispatch against the same town.
+	var small:=float(town.economy.realms[town.team].get("pop",0))<12
+	# A town that has just been stripped has little left to take. Each loss
+	# in a row doubles the respite, and the first successful defence ends it.
+	var losses:=0 if guard.full else int(town.get("raidLossesInRow",0))+1
+	town.raidLossesInRow=losses
+	town.raidRecoveryUntil=float(state.time)+minf(LONGEST_RESPITE,(900. if small else INTERVAL)*pow(2.,maxi(0,losses-1)))
+	if guard.full:
+		preload("res://scripts/city_culture.gd").remember(town,"defence",float(state.time))
+		if int(town.team)==0:messages.append({"text":"A raiding band was beaten back near "+raid_label(town,site)+".","city":int(town.id),"notice_id":"raider:"+str(raid.id)+":result","notice_kind":"raid_result","c":int(site.c),"r":int(site.r)})
+		if raid.has("heroCoverV1"):
+			var h:=preload("res://scripts/hero_campaign.gd").hero_for(state,int(raid.heroCoverV1.get("id",-1)))
+			var earned:={}
+			if not h.is_empty() and not raid.get("capital_assault",false):
+				earned=preload("res://scripts/hero_progression.gd").reward(h,"raid:"+str(raid.id),"quest",int(raid.get("pressure",1)))
+			if int(town.team)==0:
+				var success:=TranslationServer.translate("%s helped turn back the band of thieves.") % str(raid.heroCoverV1.name)
+				if int(earned.get("earned",0))>0:success+=" +%d XP." % int(earned.earned)
+				messages.append({"text":success,"city":int(town.id),"notice_id":"hero:"+str(raid.id)+":defended","notice_kind":"hero_result","c":int(site.c),"r":int(site.r)})
+		for landmark in state.landmarks:
+			if landmark.id==raid.from:landmark.raidClockV276=-INTERVAL*0.5;break
+		return messages
+	var share:=.12 if guard.some else .25
+	if small:
+		share=.08 if guard.some and not raid.get("capital_assault",false) else minf(.15,share)
+	var realm: Dictionary=town.economy.realms[town.team];var resources: Dictionary=realm.resources
+	var keys: Array=["bread","wood","stone","gold"]
+	if age>=1:keys.append_array(["bronze","copper"])
+	if age>=2:keys.append_array(["iron","weapons"])
+	var taken:=PackedStringArray()
+	for key in keys:
+		var amount:=mini(60+age*30,floori(float(resources.get(key,0))*share))
+		if amount>0:resources[key]=float(resources[key])-amount;taken.append("%d %s" % [amount,key])
+	var captive: bool=not guard.some and not small
+	if captive:realm.pop-=1
+	if int(town.team)==0:
+		var goods: String=", ".join(taken) if not taken.is_empty() else "there was nothing to take"
+		messages.append({"warn":true,"text":"Bandits plundered "+raid_label(town,site)+": "+goods+(" and took one resident captive" if captive else "")+". Build a palisade/watchtower or keep warriors in the town.","city":int(town.id),"notice_id":"raider:"+str(raid.id)+":result","notice_kind":"raid_result","c":int(site.c),"r":int(site.r)})
 	return messages
 
 static func is_raider(site:Dictionary)->bool:

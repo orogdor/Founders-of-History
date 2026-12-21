@@ -11,6 +11,7 @@ const Siege=preload("res://scripts/battle_siege.gd")
 const RESEARCH=preload("res://data/research.json")
 const Watch=preload("res://scripts/civic_watch.gd")
 const Raids=preload("res://scripts/world_raids.gd")
+const Armies=preload("res://scripts/army_management.gd")
 const EXCLUDED=["scout","militia","stone_guard","transport","warship"]
 
 static func combat(unit: Dictionary) -> bool:
@@ -218,6 +219,7 @@ static func scout(state:Dictionary,team:int,can_traverse:Callable,find_path:Call
   if roster.is_empty() or roster.total>2 or int(army.get("hungry",0))>0:continue
   var score:=int(roster.total)-(3 if roster.scout else 0)
   if score>=best or protects_home(state,army):continue
+  if not roster.scout and (state.get("aiMuster",{}).has(str(team)) or army.has("strike") or army.has("landedFor")):continue
   scout_army=army
   best=score
  if scout_army.is_empty() or not scout_army.get("path",[]).is_empty():return
@@ -264,32 +266,61 @@ static func distance(a: Dictionary,b: Dictionary) -> int:
 static func seen(state: Dictionary,team: int,target: Dictionary) -> bool:
  return state.explored[team].has(str(int(target.c))+":"+str(int(target.r)))
 
+# How far a realm is willing to carry a war, by age. Ships and supply
+# trains reach farther than a Stone Age war party.
+const WAR_REACH:=[42,90,160,240]
+const FIRST_WAR:=7200.
+const WAR_AGAIN:=5400.
+
+static func war_reach(age:int)->int:
+ return WAR_REACH[clampi(age,0,WAR_REACH.size()-1)]
+
+static func has_shipyard(state:Dictionary,team:int)->bool:
+ var science:Array=state.get("research",[])
+ if science.size()<=team or "shipbuilding" not in science[team].known:return false
+ for ship:Dictionary in state.get("ships",[]):
+  if int(ship.team)==team and ship.kind=="transport" and float(ship.get("hp",0))>0.:return true
+ for city:Dictionary in state.cities:
+  if int(city.team)!=team:continue
+  for b:Dictionary in District.all_buildings(city):
+   if b.type=="harbor" and b.get("ready",false) and not b.get("disabled",false) and float(b.get("hp",0))>0.:return true
+ return false
+
 static func plan_war(state: Dictionary,team: int,path:=Callable()) -> void:
  var warlike:=Diplomacy.outlook(state,team)=="Conqueror"
  if Diplomacy.outlook(state,team)=="Defender":return
- if not state.get("strategyPacingV125",true) or float(state.time)<=(maxf(3600,float(state.get("peaceUntilV276",0))) if warlike else 10800):return
+ if not state.get("strategyPacingV125",true) or float(state.time)<=(maxf(3600,float(state.get("peaceUntilV276",0))) if warlike else FIRST_WAR):return
  if not state.has("aiLastWarAt"):state.aiLastWarAt={}
  var key:=str(team);var last:=float(state.aiLastWarAt.get(key,0));var minimum:=5 if warlike else 8
- if not (warlike and last==0) and float(state.time)-last<=(5400 if warlike else 9000):return
+ if last>0. and float(state.time)-last<=WAR_AGAIN:return
  var mobile:=0;var own: Array=[];var rivals: Array=[]
  for unit in state.units:
   if int(unit.team)==team and combat(unit) and not unit.get("garrison",false) and float(unit.get("supplyPenalty",0))<12.:mobile+=1
  if mobile<minimum:return
  for city in state.cities:
   if int(city.team)==team:own.append(city)
+  elif Diplomacy.at_war(state,team,int(city.team)):return
   elif seen(state,team,city) and Diplomacy.can_declare(state,team,int(city.team)) and Diplomacy.relation(state,team,int(city.team))=="neutral":rivals.append(city)
- var candidate: Variant=null;var best:=42
+ var limit:=war_reach(int(state.ages[team]))
+ var choices_by_score:Array=[]
  for city in rivals:
   for home in own:
    var d:=distance(home,city)
-   if d>42:continue
+   if d>limit:continue
    var specialist:bool=city.get("economicRole","trade") in ["industry","port","food"]
-   var score:=d-(9 if specialist else 0)
-   if score>=best:continue
-   if path.is_valid():
-    var route:Variant=path.call(home,city,team)
-    if not route is Array or route.is_empty() or route.size()>52:continue
-   best=score;candidate=city
+   choices_by_score.append({"city":city,"home":home,"d":d,"score":d-(9 if specialist else 0)})
+ choices_by_score.sort_custom(func(a,b):return a.score<b.score)
+ var candidate: Variant=null
+ var overseas:=has_shipyard(state,team)
+ # Each entry may need a full route search, so only the likeliest are tried.
+ for option:Dictionary in choices_by_score.slice(0,6):
+  if path.is_valid():
+   var route:Variant=path.call(option.home,option.city,team)
+   if route is Array and not route.is_empty():
+    if route.size()>maxi(52,roundi(limit*1.25)):continue
+   elif not overseas:continue
+  candidate=option.city
+  break
  if candidate==null:return
  var enemy:=0
  for unit in state.units:
@@ -297,28 +328,178 @@ static func plan_war(state: Dictionary,team: int,path:=Callable()) -> void:
  if mobile>=maxi(minimum,ceili(enemy*(0.6 if warlike else 0.75))):
   Diplomacy.set_relation(state,team,int(candidate.team),"war");state.aiLastWarAt[key]=state.time
   Diplomacy.claim(state,team,candidate)
+  if int(candidate.team)==0:announce_war(state,team,candidate,own)
+
+# The player learns who is coming, for which town, and from where.
+static func announce_war(state:Dictionary,team:int,target:Dictionary,own:Array)->void:
+ var near:Dictionary=own[0]
+ for town:Dictionary in own:
+  if distance(town,target)<distance(near,target):near=town
+ state.explored[0]["%d:%d"%[near.c,near.r]]=1
+ state.visionRevision=int(state.get("visionRevision",0))+1
+ var text:=TranslationServer.translate("%s has declared war and wants %s. Gather your troops there.") % [near.name,target.name]
+ if not state.has("events"):state.events=[]
+ state.events.append({"time":state.time,"text":text})
+ preload("res://scripts/town_notice_board.gd").post(state,"war:%d:%d"%[team,int(state.time)],"raid",target,text)
+
+static func strength(state:Dictionary,army:Dictionary)->int:
+ return Armies.units(state,army).filter(combat).size()
+
+static func same_tile(a:Dictionary,b:Dictionary)->bool:
+ return int(a.c)==int(b.c) and int(a.r)==int(b.r)
 
 static func plan_attack(state: Dictionary,team: int,find_path: Callable) -> void:
  if float(state.time)<float(state.get("aiPeaceUntil",540)) or state.get("battle")!=null:return
- var army: Variant=null;var strongest:=-1
- for candidate in state.armies:
-  if int(candidate.team)!=team or protects_home(state,candidate) or int(candidate.get("hungry",0))>0:continue
-  var n:=0
-  for unit in state.units:
-   if int(unit.team)==team and float(unit.get("hp",0))>0 and not unit.get("garrison",false) and int(unit.get("armyId",0))==int(candidate.get("id",0)):n+=1
-  if n>strongest:army=candidate;strongest=n
- if army==null or army.get("embarked")!=null or not army.get("path",[]).is_empty() or strongest<3:return
+ var free:Array=[]
+ for army:Dictionary in state.armies:
+  if int(army.team)!=team or army.get("embarked")!=null:continue
+  if army.has("strike") and army.get("path",[]).is_empty():
+   # The march is over: either the battle has been fought or it was cut short.
+   army.erase("strike")
+  if army.has("strike") or protects_home(state,army) or int(army.get("hungry",0))>0 or float(army.get("retreatUntil",0))>float(state.time):continue
+  if strength(state,army)>0:free.append(army)
  var targets: Array=[]
+ var at_war:=false
  for city in state.cities:
+  if not Diplomacy.at_war(state,team,int(city.team)):continue
+  at_war=true
   # Target only siege layouts supported by the battle simulation.
-  if Diplomacy.at_war(state,team,int(city.team)) and seen(state,team,city) and Siege.supported(city):targets.append(city)
- for settler in state.settlers:
-  if settler.get("embarked")==null and Diplomacy.at_war(state,team,int(settler.team)) and seen(state,team,settler):targets.append(settler)
- var rank:=func(t):
-  var treaty:=Diplomacy.terms(state,team,int(t.team))
-  return distance(t,army)-(50 if t.has("economy") and treaty.get("claim")==t.id else 0)
- targets.sort_custom(func(a,b):return rank.call(a)<rank.call(b))
+  if seen(state,team,city) and Siege.supported(city):targets.append(city)
+ if not at_war:
+  state.get("aiMuster",{}).erase(str(team))
+  for army:Dictionary in free:army.erase("landedFor")
+ if free.is_empty():return
+ if pursue_settlers(state,team,free,targets,find_path):return
  if targets.is_empty():return
- var path: Variant=find_path.call(army,targets[0],team)
- if path is Array:army.path=path
+ if advance_landing(state,team,free,targets,find_path):return
+ muster(state,team,free,targets,find_path)
 
+# Settlers move on quickly, so whoever is near follows them at once.
+static func pursue_settlers(state:Dictionary,team:int,free:Array,cities:Array,find_path:Callable)->bool:
+ var army:Dictionary={};var strongest:=2
+ for candidate:Dictionary in free:
+  var n:=strength(state,candidate)
+  if candidate.get("path",[]).is_empty() and n>strongest:army=candidate;strongest=n
+ if army.is_empty():return false
+ var prey:Dictionary={};var span:=INF
+ for settler:Dictionary in state.settlers:
+  if settler.get("embarked")!=null or not Diplomacy.at_war(state,team,int(settler.team)) or not seen(state,team,settler):continue
+  var d:=distance(settler,army)
+  if d<span:prey=settler;span=d
+ if prey.is_empty() or cities.any(func(city):return distance(city,army)<=span):return false
+ var route:Variant=find_path.call(army,prey,team)
+ if not route is Array:return false
+ army.path=route
+ return true
+
+# Ships land one after another. The first company waits ashore for the rest
+# of its fleet, then all of them march as one army.
+static func advance_landing(state:Dictionary,team:int,free:Array,targets:Array,find_path:Callable)->bool:
+ var ashore:=free.filter(func(army):return army.has("landedFor"))
+ if ashore.is_empty():return false
+ var first:Dictionary=ashore[0]
+ var target:Dictionary={}
+ for city:Dictionary in targets:
+  if int(city.id)==int(first.landedFor):target=city
+ if target.is_empty():
+  for army:Dictionary in ashore:army.erase("landedFor")
+  return false
+ var waited:=float(state.time)-float(first.get("landedAt",state.time))
+ var expected:=false
+ for ship:Dictionary in state.get("ships",[]):
+  if int(ship.team)==team and float(ship.get("hp",0))>0. and ship.get("landing") is Dictionary and int(ship.get("targetCity",-1))==int(target.id):expected=true
+ for army:Dictionary in ashore:
+  if same_tile(army,first):continue
+  expected=true
+  if army.get("path",[]).is_empty():
+   var route:Variant=find_path.call(army,first,team)
+   if route is Array and not route.is_empty():army.path=route
+   else:army.erase("landedFor")
+ if expected and waited<900.:return true
+ for army:Dictionary in ashore:
+  if same_tile(army,first):army.erase("landedFor")
+ return march(state,team,first,target,find_path,0)
+
+static func muster(state:Dictionary,team:int,free:Array,targets:Array,find_path:Callable)->void:
+ if not state.has("aiMuster"):state.aiMuster={}
+ var key:=str(team)
+ var plan:Dictionary=state.aiMuster.get(key,{})
+ var target:Dictionary={};var base:Dictionary={}
+ if not plan.is_empty():
+  for city:Dictionary in targets:
+   if int(city.id)==int(plan.target):target=city
+  for city:Dictionary in state.cities:
+   if int(city.team)==team and int(city.id)==int(plan.base):base=city
+ if target.is_empty() or base.is_empty():
+  var options:Array=[]
+  for city:Dictionary in targets:
+   var claimed:bool=Diplomacy.terms(state,team,int(city.team)).get("claim")==city.id
+   for home:Dictionary in state.cities:
+    if int(home.team)==team:options.append({"city":city,"home":home,"score":distance(home,city)-(50 if claimed else 0)})
+  options.sort_custom(func(a,b):return a.score<b.score)
+  for option:Dictionary in options.slice(0,8):
+   var route:Variant=find_path.call(option.home,option.city,team)
+   if not route is Array or route.is_empty():continue
+   target=option.city;base=option.home
+   break
+  # Across the sea the fleet carries the troops instead.
+  if target.is_empty():
+   state.aiMuster.erase(key)
+   return
+  plan={"target":target.id,"base":base.id,"since":state.time}
+  state.aiMuster[key]=plan
+ var enemy:=0
+ for unit:Dictionary in state.units:
+  if int(unit.team)!=int(target.team) or not combat(unit):continue
+  var post:Variant=unit.get("garrison")
+  if post is Dictionary:
+   if same_tile(post,target):enemy+=1
+   continue
+  for army:Dictionary in state.armies:
+   if int(army.team)==int(target.team) and int(army.get("id",0))==int(unit.get("armyId",0)):
+    if distance(army,target)<=3:enemy+=1
+    break
+ var wanted:=clampi(ceili(enemy*1.2)+2,6,20)
+ # An army in the field that is strong enough already need not turn back.
+ for army:Dictionary in free:
+  if army.get("path",[]).is_empty() and not same_tile(army,base) and strength(state,army)>=wanted:
+   if march(state,team,army,target,find_path,0):
+    state.aiMuster.erase(key)
+    return
+ var gathered:=0;var marching:=false;var lead:Dictionary={}
+ for army:Dictionary in free:
+  if same_tile(army,base):
+   if not army.get("path",[]).is_empty():continue
+   gathered+=strength(state,army)
+   if lead.is_empty():lead=army
+   continue
+  if army.get("path",[]).is_empty():
+   var route:Variant=find_path.call(army,base,team)
+   if not route is Array or route.is_empty() or route.size()>90:continue
+   army.path=route
+  if not army.path.is_empty() and same_tile(army.path.back(),base):marching=true
+ if lead.is_empty():return
+ var waited:=float(state.time)-float(plan.since)
+ # A guard stays at home, but never at the price of an attack too weak to win.
+ var guard:=clampi(mini(floori(gathered/5.),gathered-wanted),0,5)
+ var force:=gathered-guard
+ # Set out when strong enough, or with a fair force once nobody else is on
+ # the way. After a quarter of an hour the season does not wait any longer.
+ if force<wanted and not (waited>=300. and not marching and force>=maxi(5,ceili(wanted*.6))) and not (waited>=900. and force>=4):return
+ if march(state,team,lead,target,find_path,guard):state.aiMuster.erase(key)
+
+static func march(state:Dictionary,team:int,lead:Dictionary,target:Dictionary,find_path:Callable,guard:int)->bool:
+ var route:Variant=find_path.call(lead,target,team)
+ if not route is Array or route.is_empty():return false
+ var joined:Dictionary=Armies.merge(state,lead)
+ var army:Dictionary=joined.get("army",lead)
+ if guard>0:
+  var people:=Armies.units(state,army).filter(combat)
+  if people.size()>guard:
+   if not state.has("nextArmyId"):state.nextArmyId=1
+   var id:=int(state.nextArmyId);state.nextArmyId=id+1
+   for i in guard:people[people.size()-1-i].armyId=id
+   state.armies.append({"team":army.team,"id":id,"c":army.c,"r":army.r,"path":[],"stance":"defend","xp":army.get("xp",0),"level":army.get("level",1)})
+ army.path=route
+ army.strike=target.id
+ return true

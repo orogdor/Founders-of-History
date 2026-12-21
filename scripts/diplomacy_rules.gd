@@ -78,6 +78,8 @@ static func tick(state: Dictionary,dt: float) -> void:
 # Persist the temperament on first use so a later seed change cannot rewrite history.
 const OUTLOOKS := ["Merchant","Conqueror","Builder","Scholar","Defender"]
 const TRUCE := 600.
+# Two rivals fight on for at most an hour. A fleet needs half of it to arrive.
+const WAR_LENGTH := 3600.
 const TRIBUTE := 15.
 
 static func outlook(state:Dictionary,team:int)->String:
@@ -268,7 +270,7 @@ static func review_realms(state:Dictionary)->void:
 					if relation(state,a,b)!="war":continue
 				var duration:=float(state.time)-float(pact.get("since",state.time))
 				if not pact.has("since"):pact.since=state.time
-				if duration>=1800. and a>0:
+				if duration>=WAR_LENGTH and a>0:
 					set_relation(state,a,b,"neutral")
 				elif duration>=480. and a>0:
 					for side:int in [a,b]:

@@ -25,6 +25,9 @@ const ARROWS=["slinger","archer","bronze_archer","iron_archer","crossbowman","ch
 const SIEGE=["bronze_catapult","catapult","battering_ram","siege_tower","field_cannon","industrial_artillery"]
 const STRAIGHT_FIRE=["musketeer","arquebusier","line_infantry","rifleman","machinegun_team","modern_infantry","dragoon","cuirassier","chariot"]
 var game_state: Variant=null
+## Nobody is watching: men push past each other instead of planning detours
+## around every comrade, which is half the cost of a battle.
+var unwatched:=false
 var crowd=Crowd.new()
 var arrivals=Arrivals.new()
 var targeting=Targeting.new()
@@ -258,7 +261,7 @@ func move_fighter(actor: Dictionary,agents: Array,squads: Array,battle: Dictiona
  if man.get("yieldGoal")!=null and float(man.get("yieldUntil",0))>float(battle.elapsed) and Doctrine.distance(man,man.yieldGoal)>0.3:goal=man.yieldGoal
  if nav!=null:goal=nav.waypoint(man,goal,float(battle.elapsed))
  var crowd_tolerance:=0.000000001 if int(DATA.data.troops.get(unit.kind,{}).get("age",99))<=2 else 0.0
- goal=crowd.waypoint(man,goal,nearby(bins,man),open,radius_of,dt,3.0 if nav!=null else 1.0,crowd_tolerance)
+ if not unwatched:goal=crowd.waypoint(man,goal,nearby(bins,man),open,radius_of,dt,3.0 if nav!=null else 1.0,crowd_tolerance)
  var old: Dictionary={"x":man.x,"z":man.z};remove_bin(bins,man);var peers:=nearby(bins,man);var length:=Doctrine.distance(man,goal)
  var step:=minf(length,float(stats.speed)*(1.1 if man.get("routing",false) else 1.0)*(1-float(man.fatigue)*0.0025)*dt)
  var fraction:=step/length if length!=0 else 0.0;var dx: float=(float(goal.x)-float(man.x))*fraction;var dz: float=(float(goal.z)-float(man.z))*fraction

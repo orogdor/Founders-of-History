@@ -57,28 +57,33 @@ static func encounter(state: Dictionary,cells: Array,navigation_factory: Callabl
    if hall.is_empty():continue
    battle.fortress={"team":city.team,"cityId":city.id,"x":hall.x,"z":hall.z,"hp":city.get("hp",600),"maxHp":600,"cool":0}
    Siege.mobilize(battle,city);Siege.fortify(battle,city,state)
-  var nav: Variant=navigation_factory.call(battle) if navigation_factory.is_valid() else null
-  if nav!=null:
-   for squad in battle.squads:
-    if squad.get("guardPost",false):continue
-    var point: Variant=nav.nearest(squad,80)
-    if point!=null:squad.x=point.x;squad.z=point.z
-  var initial: Array=battle.squads.duplicate(true)
-  if not State.initialize_men(battle,Callable(nav,"is_open") if nav!=null else Callable()):
-   if nav==null:return null
-   battle.squads=initial
-   for squad in battle.squads:
-    if squad.get("guardPost",false):continue
-    var point: Variant=find_deployment(nav,battle,squad)
-    if point==null:return null
-    squad.x=point.x;squad.z=point.z
-   if not State.initialize_men(battle,Callable(nav,"is_open")):return null
+  if not take_field(battle,navigation_factory):return null
   army.path=[]
   for foe in foes:foe.path=[]
   if heroes_joined:HeroCampaign.identify_battle(state,battle)
   state.battle=battle
   return battle
  return null
+
+# Put every squad and man on open ground. False means there is no room.
+static func take_field(battle:Dictionary,navigation_factory:Callable)->bool:
+ var nav: Variant=navigation_factory.call(battle) if navigation_factory.is_valid() else null
+ if nav!=null:
+  for squad in battle.squads:
+   if squad.get("guardPost",false):continue
+   var point: Variant=nav.nearest(squad,80)
+   if point!=null:squad.x=point.x;squad.z=point.z
+ var initial: Array=battle.squads.duplicate(true)
+ if not State.initialize_men(battle,Callable(nav,"is_open") if nav!=null else Callable()):
+  if nav==null:return false
+  battle.squads=initial
+  for squad in battle.squads:
+   if squad.get("guardPost",false):continue
+   var point: Variant=find_deployment(nav,battle,squad)
+   if point==null:return false
+   squad.x=point.x;squad.z=point.z
+  if not State.initialize_men(battle,Callable(nav,"is_open")):return false
+ return true
 
 static func find_deployment(nav: Variant,battle: Dictionary,squad: Dictionary) -> Variant:
  var radius:=Contact.soldier_radius(squad);var best: Variant=null;var best_distance:=INF

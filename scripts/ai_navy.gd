@@ -103,19 +103,21 @@ static func plan(state: Dictionary,team: int,cells: Array,distances: PackedInt32
  for city in state.cities:
   if int(city.team)==team:towns.append(city)
  var scout_boat:=false
- var transport:=false;var warship:=false;var fishing_towns:={}
+ # An overseas war needs a fleet: one ship carries only six squads.
+ var wanted_transports:=fleet_size(state,team,find_path)
+ var transports:=0;var transport:=false;var warship:=false;var fishing_towns:={}
  var building_scout:=false
  for city in towns:
   for job in city.get("training",[]):
    if not job.get("ship",false) or job.get("blocked",false):continue
    if job.kind=="dispatch":building_scout=true
-   if job.kind=="transport":transport=true
+   if job.kind=="transport":transports+=1
    if job.kind in ["warship","ram_galley"]:warship=true
  for ship in owned:
   if ship.kind=="fishing_boat":
    fishing_towns[Vector2i(ship.homeCity.c,ship.homeCity.r)]=true
    assign_fishing_ground(state,ship,cells,distances)
-  if ship.kind=="transport":transport=true
+  if ship.kind=="transport":transports+=1
   if ship.kind in ["warship","ram_galley"]:warship=true
   if ship.kind=="dispatch":
    scout_boat=true
@@ -124,6 +126,7 @@ static func plan(state: Dictionary,team: int,cells: Array,distances: PackedInt32
     var course:Variant=Explore.sea_path_to_unknown(state,ship,cells,distances)
     if course is Array and not course.is_empty():ship.path=course
     else:ship.nextSurvey=float(state.get("time",0))+90.
+ transport=transports>=wanted_transports
  for city in towns:
   var harbor:=false;var fisher:=false;var queued:=false
   var has_yard:=false
@@ -156,7 +159,7 @@ static func plan(state: Dictionary,team: int,cells: Array,distances: PackedInt32
   var result:=Naval.queue_ship(state,city,kind,"standard",cells,distances)
   if result.has("queued"):
    if kind=="dispatch":building_scout=true
-   elif kind=="transport":transport=true
+   elif kind=="transport":transports+=1;transport=transports>=wanted_transports
    elif kind in ["warship","ram_galley"]:warship=true
   elif team>0 and harbor and kind!="fishing_boat":
    city.navalSupply=Naval.SHIPS.data[kind].cost.duplicate()
@@ -166,20 +169,19 @@ static func plan(state: Dictionary,team: int,cells: Array,distances: PackedInt32
 
  # Exploration uses the original navy's real scout, transport and sea paths.
  if not can_traverse.is_valid() or not find_path.is_valid():return
- var enemy_known:=false
- for enemy in state.cities+state.settlers:
-  if int(enemy.team)!=team and Diplomacy.at_war(state,int(enemy.team),team) and state.explored[team].has(str(int(enemy.c))+":"+str(int(enemy.r))):enemy_known=true;break
+ var enemy_known:=not overseas_enemies(state,team,find_path).is_empty()
  for ship in owned:
   if ship.kind!="transport":continue
   var combat:Variant=null;var combat_count:=0
+  var spare:=embarkable(state,team) if enemy_known else 0
   for army in state.armies:
-   if int(army.team)!=team or army.get("embarked")!=null:continue
+   if not enemy_known or not sails(state,army,team):continue
    var count:=Armies.units(state,army).size()
-   if count>int(Naval.SHIPS.data.transport.capacity):Armies.split(state,army);break
+   if count>int(Naval.SHIPS.data.transport.capacity):shipload(state,army);break
   for army in state.armies:
-   if int(army.team)!=team or army.get("embarked")!=null:continue
+   if not enemy_known or not sails(state,army,team):continue
    var count:=Armies.units(state,army).size()
-   if count>=2 and count<=int(Naval.SHIPS.data.transport.capacity) and count>combat_count:combat=army;combat_count=count
+   if count>=2 and count<=int(Naval.SHIPS.data.transport.capacity) and count<=spare and count>combat_count:combat=army;combat_count=count
   var cargo: Variant=ship.get("cargo")
   if cargo is Dictionary and cargo.get("kind")=="settler":
    var person: Variant=null
@@ -344,6 +346,59 @@ static func landing_route(state: Dictionary,ship: Dictionary,target: Dictionary,
  while at!=start:path.append({"c":at%Grid.COLS,"r":floori(float(at)/Grid.COLS)});at=previous[at]
  path.reverse();return {"shore":best.shore,"water":{"c":int(best.at)%Grid.COLS,"r":floori(float(best.at)/Grid.COLS)},"path":path,"score":best.score}
 
+# Known enemies whose towns cannot be reached on foot from any own town.
+static func overseas_enemies(state:Dictionary,team:int,find_path:Callable)->Array:
+ var result:Array=[]
+ for enemy in state.cities+state.settlers:
+  if int(enemy.team)==team or not Diplomacy.at_war(state,int(enemy.team),team) or not state.explored[team].has(str(int(enemy.c))+":"+str(int(enemy.r))):continue
+  var by_land:=false
+  for town in state.cities:
+   if int(town.team)==team and find_path.is_valid() and find_path.call(town,enemy,team) is Array:by_land=true;break
+  if not by_land:result.append(enemy)
+ return result
+
+# Detach exactly as many squads as one ship holds, so that no hull sails
+# half empty.
+static func shipload(state:Dictionary,army:Dictionary)->void:
+ var room:=int(Naval.SHIPS.data.transport.capacity)
+ var people:=Armies.units(state,army)
+ if not state.has("nextArmyId"):state.nextArmyId=1
+ var id:=int(state.nextArmyId);state.nextArmyId=id+1
+ for i in room:people[people.size()-1-i].armyId=id
+ state.armies.append({"team":army.team,"id":id,"c":army.c,"r":army.r,"path":[],"stance":"defend","xp":army.get("xp",0),"level":army.get("level",1)})
+
+static func fleet_size(state:Dictionary,team:int,find_path:Callable)->int:
+ if team<=0 or not find_path.is_valid() or overseas_enemies(state,team,find_path).is_empty():return 1
+ return clampi(ceili(embarkable(state,team)/float(Naval.SHIPS.data.transport.capacity)),1,3)
+
+static func sails(state:Dictionary,army:Dictionary,team:int)->bool:
+ return int(army.team)==team and army.get("embarked")==null and not army.has("strike") and not army.has("landedFor") and not Discovery.army_has_scout(state,army)
+
+# Squads that may leave home. A quarter of the army always stays behind.
+static func embarkable(state:Dictionary,team:int)->int:
+ var all:=0;var away:=0
+ for army in state.armies:
+  if int(army.team)!=team or Discovery.army_has_scout(state,army):continue
+  var count:=Armies.units(state,army).size()
+  all+=count
+  if army.get("embarked")!=null or army.has("strike") or army.has("landedFor"):away+=count
+ return maxi(0,floori(all*.75)-away)
+
+# A loaded ship waits for the rest of the fleet, but not for ever.
+static func fleet_waits(state:Dictionary,ship:Dictionary)->bool:
+ if not ship.has("loadedAt"):ship.loadedAt=state.time
+ # Once the first ship has sailed, the other loaded ones follow at once.
+ for other in state.ships:
+  if not is_same(other,ship) and int(other.team)==int(ship.team) and other.kind=="transport" and float(other.get("hp",0))>0. and other.get("landing") is Dictionary and other.get("targetKind")=="city":return false
+ var left:=embarkable(state,int(ship.team))
+ if float(state.time)-float(ship.loadedAt)>=600. or left<2:return false
+ # Enough men for another ship: one is being built or on its way back.
+ if left>=4:return true
+ for other in state.ships:
+  if is_same(other,ship) or int(other.team)!=int(ship.team) or other.kind!="transport" or float(other.get("hp",0))<=0.:continue
+  if other.get("cargo")==null:return true
+ return false
+
 static func invasion(state: Dictionary,ship: Dictionary,army: Dictionary,cells: Array,distances: PackedInt32Array,can_traverse: Callable,find_path: Callable) -> bool:
  if not ship.get("path",[]).is_empty():return false
  if ship.get("landing") is Dictionary:
@@ -353,8 +408,13 @@ static func invasion(state: Dictionary,ship: Dictionary,army: Dictionary,cells: 
    if target.get("id")==ship.get("targetCity"):objective=target;break
   var error:=Naval.disembark_army(state,ship,landing,cells,func(_team,p):return can_traverse.call(p),func(t,p,r):Campaign.reveal(state,t,int(p.c),int(p.r),r))
   if not error.is_empty():return false
+  ship.erase("loadedAt")
   if objective is Dictionary and int(objective.team)!=int(army.team):
-   var route:Variant=find_path.call(army,objective,int(army.team));army.path=route if route is Array else []
+   if objective.has("economy"):
+    army.landedFor=objective.id
+    army.landedAt=state.time
+   else:
+    var route:Variant=find_path.call(army,objective,int(army.team));army.path=route if route is Array else []
   return true
  var best:Variant=null
  for target in state.get("cities",[])+state.get("settlers",[]):
@@ -362,5 +422,6 @@ static func invasion(state: Dictionary,ship: Dictionary,army: Dictionary,cells: 
   var route:Variant=landing_route(state,ship,target,cells,distances,can_traverse)
   if route!=null and (best==null or int(route.score)<int(best.route.score)):best={"target":target,"route":route,"kind":"city" if target in state.cities else "settler"}
  if best==null:return false
+ if best.kind=="city" and not Discovery.army_has_scout(state,army) and fleet_waits(state,ship):return true
  ship.path=best.route.path;ship.landing=best.route.shore;ship.targetCity=best.target.id;ship.targetKind=best.kind
  return true

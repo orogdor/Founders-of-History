@@ -73,8 +73,20 @@ static func raid_pressure(state:Dictionary,town:Dictionary,age:int)->int:
 	var now:=float(state.time)
 	var settled:=now-float(town.get("foundedAt",0.0))
 	if settled<8.0*60.0:return 3
-	if age>=1:return mini(8,5+age)
-	return 5 if now>=LATE_STONE_AT else 3
+	if age>=1:return mini(8,5+age)+riches(town)
+	return (5 if now>=LATE_STONE_AT else 3)+riches(town)
+
+# A large, wealthy town draws a larger band. A village of twenty draws none
+# extra, a town of eighty faces about three times the usual number.
+const RICH_FROM:=24.0
+const RICH_STEP:=4.5
+const RICH_MOST:=18
+
+static func riches(town:Dictionary)->int:
+	var realm:Variant=town.get("economy",{}).get("realms",[])
+	if realm is Array:realm=realm[int(town.team)] if int(town.team)<realm.size() else {}
+	elif realm is Dictionary:realm=realm.get(town.team,realm.get(str(int(town.team)),{}))
+	return clampi(floori((float(realm.get("pop",0))-RICH_FROM)/RICH_STEP),0,RICH_MOST)
 
 static func nearby_route(state:Dictionary,town:Dictionary)->Dictionary:
 	var event:Dictionary=town.get("civicRaidV1",{})

@@ -890,3 +890,9 @@ msgstr "Ooteaeg keskmiselt %.1f s · pikim %.1f s"
 
 msgid "Mooring %.1f s · High water %.2f m"
 msgstr "Sildumine %.1f s · Sügavus tõusuga %.2f m"
+
+msgid "%s has declared war and wants %s. Gather your troops there."
+msgstr "%s kuulutas sulle sõja ja tahab endale linna %s. Kogu väed sinna."
+
+msgid "Watch the battle"
+msgstr "Vaata lahingut"
