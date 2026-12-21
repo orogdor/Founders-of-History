@@ -7,6 +7,8 @@ const Kit=preload("res://scripts/early_house_kit.gd")
 
 var sets:Array=[[],[],[],[]]
 var booked:Array=[]
+var reserved:Array[Rect2]=[]
+var walks:Array=[]
 var owner_node:Node3D
 var design:Dictionary
 var tint:int
@@ -35,7 +37,15 @@ func apply(label:String)->void:
 			node.visibility_range_end_margin=3.
 		owner_node.add_child(node,true)
 
+func crosses_work_area(q:Vector2,radius:float)->bool:
+	for rect:Rect2 in reserved:
+		if q.distance_to(q.clamp(rect.position,rect.end))<radius*Plan.PX_PER_M:return true
+	for route:Dictionary in walks:
+		if q.distance_to(Plan.closest(q,route.start,route.end))<(radius+.52)*Plan.PX_PER_M:return true
+	return false
+
 func spare(q:Vector2,radius:float)->bool:
+	if crosses_work_area(q,radius):return false
 	if not Kit.allowed(design,q,radius*Plan.PX_PER_M):return false
 	for p:Vector2 in booked:
 		if p.distance_to(q)<(radius+.36)*Plan.PX_PER_M:return false
@@ -81,6 +91,7 @@ func mark_site(poly:PackedVector2Array,kind:String)->void:
 			insert(3,"StakeRope",Vector3(0,.49,side*1.13),.0,Vector3(3.2,1.1,1.))
 		return
 	for i in points.size():
+		if crosses_work_area(points[i],.105):continue
 		var a:Vector3=owner_node.local(points[i])
 		var b:Vector3=owner_node.local(points[(i+1)%points.size()])
 		var theta:float=-atan2(b.z-a.z,b.x-a.x)
@@ -94,11 +105,14 @@ func mark_site(poly:PackedVector2Array,kind:String)->void:
 		var end:=a.move_toward(b,length)
 		var q:Vector2=owner_node.origin+Vector2(mid.x,mid.z)*Plan.PX_PER_M
 		if not spare(q,.17):continue
+		if crosses_work_area(owner_node.origin+Vector2(end.x,end.z)*Plan.PX_PER_M,.14):continue
 		insert(1,"ParcelStake",end,theta,Vector3.ONE*(.78 if is_field else 1.))
 		insert(2,"ParcelWicker" if is_field or kind in ["well","pasture"] else "StakeRope",mid,theta,Vector3(length,.78 if is_field else 1.,1.))
 		booked.append(q)
 
-func details(model:Node3D,plan:Dictionary,variant:int)->void:
+func details(model:Node3D,plan:Dictionary,variant:int,occupied:Array[Rect2]=[],routes:Array=[])->void:
+	reserved=occupied
+	walks=routes
 	design=plan
 	owner_node=model
 	tint=variant

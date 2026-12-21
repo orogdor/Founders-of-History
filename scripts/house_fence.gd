@@ -73,9 +73,54 @@ static func clip_towers(fence: Dictionary,towers: Array) -> Array:
   parts=next
  return parts
 
+static func street_clearance(box:Rect2,unit:float,gated:bool)->Rect2:
+ var side:=(1.3 if gated else 2.42)*unit
+ return box.grow_individual(side,2.1*unit,side,(1.3 if gated else 2.1)*unit)
+
+# Only reconnect the ends cut back by street_front_walls. An opening in
+# a hand-drawn fence or a shared wall cut for a tower must stay open.
+static func front_returns(design:Dictionary)->Array:
+ var lines:Array=design.get("fences",[])
+ if not design.get("streetLineV1",false) or lines.is_empty() or not lines.any(func(f):return f.get("domesticWall",false)):return lines
+ var gated:=lines.any(func(f):return f.kind=="gateLine")
+ var fit:Dictionary=preload("res://data/building_fits.json").data.get(design.get("id",""),{})
+ var unit:=Plan.PX_PER_M/float(fit.get("scale",[1.])[0])
+ var walls:=[]
+ var ends:={}
+ var result:=lines.duplicate()
+ for room:Dictionary in design.get("rooms",[]):walls.append_array(Plan.edges(Plan.room_polygon(room)))
+ if walls.is_empty():return lines
+ var box:=Rect2(walls[0].a,Vector2.ZERO)
+ for w in walls:box=box.expand(w.a)
+ # Without a separate gate a through-house needs a real rear door.
+ # Otherwise leave the original side passage available.
+ if not gated and not design.get("openings",[]).any(func(o):return o.type=="door" and o.group=="outer" and absf(Plan.point(o.point).y-box.position.y)<1.):return lines
+ var cut:=street_clearance(box,unit,gated)
+ var perimeter:=Plan.edges(PackedVector2Array([cut.position,Vector2(cut.end.x,cut.position.y),cut.end,Vector2(cut.position.x,cut.end.y)]))
+ for f:Dictionary in lines:
+  for pt:Vector2 in [Plan.point(f.a),Plan.point(f.b)]:
+   var key:=Vector2i(pt.round())
+   ends[key]=int(ends.get(key,0))+1
+ for f:Dictionary in lines:
+  if not f.get("domesticWall",false):continue
+  for end:Vector2 in [Plan.point(f.a),Plan.point(f.b)]:
+   if ends[Vector2i(end.round())]!=1:continue
+   if Plan.nearest_wall(end,perimeter,1.).is_empty():continue
+   var hit:=Plan.nearest_wall(end,walls,2.55*unit)
+   if hit.is_empty() or hit.distance<1.:continue
+   var contact:Vector2=hit.point
+   var blocked:=false
+   for o:Dictionary in design.get("openings",[]):
+    if o.type!="door":continue
+    var pt:=Plan.point(o.point)
+    if pt.distance_to(Plan.closest(pt,end,contact))<.84*unit:blocked=true
+   if not blocked:
+    result.append({"kind":f.kind,"domesticWall":true,"a":Plan.dict_point(end),"b":Plan.dict_point(contact)})
+ return result
+
 static func layout(design: Dictionary) -> Array:
  var walls:=[];var gates:=item_gates(design)
- for fence in design.get("fences",[]):
+ for fence in front_returns(design):
   if Plan.point(fence.a).distance_to(Plan.point(fence.b))<=1:continue
   if fence.kind=="gateLine":gates.append(fence.duplicate(true))
   else:walls.append(fence.duplicate(true))

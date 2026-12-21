@@ -11,10 +11,16 @@ void fragment() {
 	}
 	float up = (INV_VIEW_MATRIX * vec4(NORMAL,0.)).y;
 	float facing = smoothstep(0.02,0.8,up);
+	vec3 pos = (INV_VIEW_MATRIX * vec4(VERTEX,1.)).xyz;
+	// Dapple the leaves while keeping the painted colours of bark and
+	// vessels. Fade the flecks before they become subpixel.
+	if (COLOR.g > max(COLOR.r,COLOR.b)) {
+		float light = weather_patch(pos.xz * 7.3 + pos.y * vec2(3.1,-5.7));
+		paint *= 1.0 + (light - .5) * .46 * (1.0 - smoothstep(9.,34.,length(VERTEX)));
+	}
 	ALBEDO = paint * (1. - founders_rain * (0.09 + 0.18 * facing));
 	ROUGHNESS = 0.91 - 0.39 * founders_rain * facing;
 	if (founders_snow > 0.001) {
-		vec3 pos = (INV_VIEW_MATRIX * vec4(VERTEX,1.)).xyz;
 		float grain = weather_patch(pos.xz * 4.1 + pos.y * 0.33);
 		float depth = founders_snow + (grain - 0.5) * 0.4;
 		float powder = smoothstep(0.06,0.71,depth) * smoothstep(0.,0.24,founders_snow);

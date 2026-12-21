@@ -13,9 +13,9 @@ static var model_bounds:Dictionary={}
 # count as solid walls. Roofs, sheds, eaves and upstairs rooms do.
 static func mesh_bounds(node:Node3D,pose:=Transform3D.IDENTITY)->AABB:
 	# Joint depth, nails and paint are not changes to the parcel.
-	if node.has_meta("wall_sculpt"):return AABB()
+	if node.has_meta("wall_sculpt") or str(node.name).begins_with("YardWork_"):return AABB()
 	var box:=AABB()
-	if node is MeshInstance3D and node.mesh!=null and node.name not in ["WeatheredYard","CourtyardPaving","WornEntrancePath"]:
+	if node is MeshInstance3D and node.mesh!=null and node.name not in ["WeatheredYard","CourtyardPaving","WornEntrancePath","YardVerge"]:
 		var shape:AABB=pose*node.mesh.get_aabb()
 		if shape.end.y>=.65:box=shape
 	for child in node.get_children():

@@ -154,3 +154,77 @@ static func build(model:Node3D,p:Dictionary,room:Dictionary,top:float,dress_wall
 	Roofs.ridges(parts,frame.eave,frame.planes,p.roofMat)
 	parts.install(model,"RoofCarpentry",model.texture_variant)
 	return true
+
+# Four complete ranges. Reject partial courts and editor-altered junctions
+# before raising the shorter walls to a common wall plate.
+static func court_rects(p:Dictionary)->Array[Rect2]:
+	var empty:Array[Rect2]=[]
+	if not Schedule.enabled(p) or p.proportionsV1.form!="cloister" or p.rooms.size()!=4 or p.roofForm not in ["gable","hip"] or p.get("upper") is Dictionary:return empty
+	var bays:Array[Rect2]=[]
+	for room:Dictionary in p.rooms:
+		if room.type!="rect":return empty
+		var r:=Rect2(Plan.point(room.a),Plan.point(room.b)-Plan.point(room.a)).abs()
+		if minf(r.size.x,r.size.y)<1.:return empty
+		bays.append(r)
+	var outer:=bays[0].merge(bays[3])
+	var inside:=Rect2(Vector2(bays[1].end.x,bays[0].end.y),Vector2.ZERO)
+	inside.end=Vector2(bays[2].position.x,bays[3].position.y)
+	if minf(inside.size.x,inside.size.y)<2.1*Plan.units_per_m(p):return empty
+	for i in [0,3]:
+		if absf(bays[i].position.x-outer.position.x)>.05 or absf(bays[i].end.x-outer.end.x)>.05:return empty
+	for i in [1,2]:
+		if absf(bays[i].position.y-inside.position.y)>.05 or absf(bays[i].end.y-inside.end.y)>.05:return empty
+	if absf(bays[1].position.x-outer.position.x)>.05 or absf(bays[2].end.x-outer.end.x)>.05:return empty
+	return [outer,inside]
+
+static func corners(r:Rect2)->PackedVector2Array:
+	return PackedVector2Array([r.position,Vector2(r.end.x,r.position.y),r.end,Vector2(r.position.x,r.end.y)])
+
+# Paired trapezoids give each wing an outside hip and an inside valley.
+# Adjacent ranges use exactly the same three corner vertices. Vary pitch
+# with the bay depth so all four ridges meet at one height.
+static func court(model:Node3D,p:Dictionary,rects:Array[Rect2],top:float)->void:
+	var reach:=0. if p.get("plotRoof",false) else Schedule.overhang(p)
+	var fit:=Schedule.scale_of(p)
+	var outer:=corners(rects[0].grow(reach*Plan.PX_PER_M))
+	var inner:=corners(rects[1].grow(-reach*Plan.PX_PER_M))
+	var ridge:=PackedVector2Array()
+	for i in 4:
+		outer[i]=(outer[i]-model.origin)/Plan.PX_PER_M
+		inner[i]=(inner[i]-model.origin)/Plan.PX_PER_M
+		ridge.append(outer[i].lerp(inner[i],.5))
+	var y:=top+.063
+	var rise:=((outer[2]-outer[0])-(inner[2]-inner[0])).dot(Vector2.ONE)*.125*tan(deg_to_rad(Schedule.angle(p)))
+	var kit:=Kit.new()
+	var density:=Covers.density(p)
+	for i in 4:
+		var j:=(i+1)%4
+		var r:=Roofs.position(ridge[i],y+rise)
+		var next:=Roofs.position(ridge[j],y+rise)
+		Roofs.member(kit,"Heartwood",r,next,.142/fit,.18/fit)
+		var f:=Frame.new()
+		for ring:PackedVector2Array in [outer,inner]:
+			var edge:=ring[i].direction_to(ring[j])
+			var normal:=-edge.orthogonal() if ring==outer else edge.orthogonal()
+			f.pitch=rise/normal.dot(ridge[i]-ring[i])
+			var grad:=normal*f.pitch
+			var plane:=Vector3(grad.x,grad.y,y-grad.dot(ring[i]))
+			f.planes.append(plane)
+			var slope:=PackedVector2Array([ring[i],ring[j],ridge[j],ridge[i]])
+			var planes:Array[Vector3]=[plane]
+			Roofs.deck(model,slope,planes,"RoofDeck",density,fit)
+			# A recessed timber plate closes the gap below the overhang.
+			var inset:=maxf(0.,reach-.10/fit)
+			var depth:=.08+f.pitch*inset
+			var start:=ring[i]+normal*inset
+			var end:=ring[j]+normal*inset
+			var trim:=inset if ring==outer else -inset
+			Roofs.member(kit,"Heartwood",Roofs.position(start+edge*trim,top+depth*.5),Roofs.position(end-edge*trim,top+depth*.5),depth+.016,.16/fit)
+			var corner:=Roofs.position(ring[i],y)
+			Roofs.member(kit,"Heartwood",corner,Roofs.position(ring[j],y),.22/fit,.145/fit)
+			Roofs.member(kit,"Heartwood" if ring==outer else "PressedSteel",corner,r,.094/fit,.123/fit)
+		if i==0:
+			for pt in Plan.room_polygon(p.rooms[0]):f.wall.append((pt-model.origin)/Plan.PX_PER_M)
+			f.eave=f.wall
+			Details.lofts(model,kit,p,f,p.rooms[0])
+	kit.install(model,"RoofCarpentry",model.texture_variant)

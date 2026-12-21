@@ -48,7 +48,7 @@ static func draw(parent: Node3D, view: Node3D, nav: LocalNavigation, road_cells:
 			for i in steps:
 				var a:=start.lerp(target,float(i)/steps)
 				var b:=start.lerp(target,float(i+1)/steps)
-				RoadSurface.ribbon(paths,a,b,across,view.display_height,offset,0.034,0.0)
+				RoadSurface.ribbon(paths,a,b,across,view.display_height,offset,0.034,0.0,0.0,i==0,i==steps-1)
 			footpaths.append([start,target,width+0.12])
 		if frontage.kind=="house":
 			var direction: Vector2=frontage.direction

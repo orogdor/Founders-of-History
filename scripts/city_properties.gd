@@ -209,8 +209,8 @@ static func free_place(plan:Dictionary,item:String)->Dictionary:
 			var at:=preferred[attempt] if k<0 else start+Vector2(floorf(float(k)/rows),k%rows)*24.
 			var rect:=Rect2(at-size*.5,size).grow(3.)
 			if stairs is Dictionary and stairs.has("start") and stairs.has("end"):
-				var nearest:=Geometry2D.get_closest_point_to_segment(at,Plan.point(stairs.start),Plan.point(stairs.end))
-				if rect.grow(12.).has_point(nearest):continue
+				var clear:=rect.grow(.8*Plan.units_per_m(plan) if stairs.get("alongWall",false) else 12.)
+				if Plan.stair_segments(stairs).any(func(leg):return Edit.crosses_rect(leg[0],leg[1],clear)):continue
 			var blocked:=false
 			if domestic and item!="wovenCarpet":
 				for i in range(1,passage.size()):

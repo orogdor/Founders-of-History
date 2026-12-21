@@ -11,6 +11,12 @@ const FLOWERS:=[Color("f7ce52"),Color("dc6c37"),Color("b880b9"),Color("ffe5b5")]
 static var cache:={}
 static var foliage:ShaderMaterial
 
+static func outdoor_material()->ShaderMaterial:
+	if foliage==null:
+		foliage=ShaderMaterial.new()
+		foliage.shader=preload("res://scripts/garden_weather.gdshader")
+	return foliage
+
 static func mesh_for(kind:String)->MeshInstance3D:
 	if kind in ["vine","linen"]:
 		var fitting:=Furniture.create("arbor" if kind=="vine" else "dryingFrame")
@@ -25,11 +31,8 @@ static func mesh_for(kind:String)->MeshInstance3D:
 			_:return null
 		# Keep the indoor furniture material dry. Only the outdoor planting
 		# meshes share this finish, without adding passes or per-tree nodes.
-		if foliage==null:
-			foliage=ShaderMaterial.new()
-			foliage.shader=preload("res://scripts/garden_weather.gdshader")
 		var mesh:=kit.finish()
-		mesh.surface_set_material(0,foliage)
+		mesh.surface_set_material(0,outdoor_material())
 		cache[kind]=mesh
 	var result:=MeshInstance3D.new()
 	result.name="Planting_"+kind
@@ -69,15 +72,16 @@ static func planters(kit:Craft,kind:String)->void:
 			var root:=stem+Vector3(cos(1.7*j),0,sin(1.7*j))*.14*size+Vector3.UP*.08*size
 			flowers(kit,root,i+2*j)
 
-# Offset two rings, with an asymmetrical crown and a warmer sun-facing edge.
-static func crown(kit:Craft,center:Vector3,r:float,h:float,base:Color,seed_value:int)->void:
+# A darker interior with short outer shoots and folded leaf pairs. Keep
+# the foliage in the tree's cached mesh and within its existing clearance.
+static func crown(kit:Craft,center:Vector3,r:float,h:float,base:Color,seed_value:int,olive:bool)->void:
 	var bottom:=center-Vector3.UP*h*.66
 	var top:=center+Vector3.UP*h+Vector3(.15,0,-.08)
 	var ring:=PackedVector3Array()
 	var middle:=PackedVector3Array()
 	for i in 7:
 		var phi:=i*TAU/7.+seed_value*.77
-		var d:=r*(.94+.1*sin(i*37.+seed_value))
+		var d:=r*(.70+.13*sin(i*37.+seed_value))
 		ring.append(center+Vector3(cos(phi)*d,-.06+.07*sin(i*3.),sin(phi)*d))
 		middle.append(center+Vector3(cos(phi+.31)*d*.76,h*(.42+.19*cos(i*5.)),sin(phi+.31)*d*.76))
 	for i in 7:
@@ -87,6 +91,20 @@ static func crown(kit:Craft,center:Vector3,r:float,h:float,base:Color,seed_value
 		kit.tri(ring[i],ring[j],middle[i],tint.darkened(.062))
 		kit.tri(middle[i],ring[j],middle[j],tint)
 		kit.tri(middle[i],middle[j],top,tint.lightened(.09))
+		for layer in 2:
+			var shoot:Vector3=ring[i] if layer==0 else middle[i]
+			var axis:=(shoot-center).normalized()
+			var tangent:=axis.cross(Vector3.UP).normalized()
+			for side:float in [-1.,1.]:
+				var start:=shoot.lerp(center,.10)
+				var length:=r*(.30+.055*sin(i*4.+side+seed_value))
+				var tip:=shoot+(axis+tangent*side*.78)*length
+				tip.y+=length*(.20*layer+.49*sin(seed_value+side+i*1.7))
+				var wing:=(tip-start).cross(Vector3.UP).normalized()*r*(.064 if olive else .123)
+				var fold:=start.lerp(tip,.49)-Vector3.UP*.036
+				var colour:=tint.lerp(LEAVES[(i+seed_value+layer)%4],.24).lightened(.05*layer)
+				kit.tri(start,tip,fold+wing,colour)
+				kit.tri(start,fold-wing,tip,colour.darkened(.16))
 
 static func tree(kit:Craft,kind:String)->void:
 	var olive:=kind=="olive"
@@ -105,12 +123,13 @@ static func tree(kit:Craft,kind:String)->void:
 		var hue:Color=LEAVES[i%4]
 		if olive:hue=hue.lerp(Color("819671"),.68)
 		if plum:hue=hue.lerp(Color("335e46"),.62)
-		crown(kit,end,.64 if olive else .56,.52 if olive else .71,hue,i)
+		crown(kit,end,.64 if olive else .56,.52 if olive else .71,hue,i,olive)
 		if not olive:
 			for j in 3:
-				var p:=end+dir*.455+dir.cross(Vector3.UP)*(.19*(j-1))+Vector3.UP*(.135*((i+j)%3)-.1)
+				var p:=end+dir*.375+dir.cross(Vector3.UP)*(.16*(j-1))+Vector3.UP*(.135*((i+j)%3)-.1)
+				kit.stick(end+dir*.21+Vector3.UP*.12,p,.015,BARK)
 				kit.turned(p,[[0,-.068],[.073,0],[.044,.064],[0,.069]],[Color("542d54") if plum else Color("d24924")],5)
-	crown(kit,spire+Vector3.UP*.47,.67,.52 if olive else .8,Color("889959") if olive else LEAVES[1],7)
+	crown(kit,spire+Vector3.UP*.47,.67,.52 if olive else .8,Color("889959") if olive else LEAVES[1],7,olive)
 	for i in 5:
 		var root:=Vector3(.32*cos(i*1.25),.025,.35*sin(i*1.25))
 		kit.spray(root,.22,.21,i)

@@ -53,7 +53,8 @@ static func remeasure(plan: Dictionary) -> void:
 static func yard_bounds(plan:Dictionary)->Rect2:
 	var half:=Vector2(plan.extentX,plan.extentZ)
 	var bounds:=Rect2(-half,half*2.)
-	for vertex:Dictionary in plan.get("yard",[]):
+	if not plan.get("yard") is Array:return bounds
+	for vertex:Dictionary in plan.yard:
 		bounds=bounds.expand(local_point(plan,Geo.point(vertex)))
 	return bounds
 

@@ -56,10 +56,14 @@ void fragment() {
 	vec2 world = UV;
 	vec2 mask_uv = vec2(0.0);
 	float paving_alpha = 1.0;
+	float clumps = weather_patch(world * 1.53) - 0.5;
 	if (joined_paving || cut_below_paving) {
 		mask_uv = (world - paving_rect.xy) / paving_rect.zw;
 		float in_bounds = step(0.0, min(mask_uv.x, mask_uv.y)) * step(max(mask_uv.x, mask_uv.y), 1.0);
 		float city_coverage = texture(paving_mask, mask_uv).a * in_bounds;
+		// Worn paving dissolves into soil at its outer edge only. The same
+		// world-space breakup cuts the underlying trail at the junction.
+		city_coverage += 1.64 * clumps * city_coverage * (1.0 - city_coverage);
 		paving_alpha = joined_paving ? city_coverage : 1.0 - city_coverage;
 		if (paving_alpha < 0.015) {
 			discard;
@@ -84,7 +88,7 @@ void fragment() {
 	float across = abs(UV2.x);
 	float sweep = sin(dot(world, vec2(0.67, 0.93))) * sin(dot(world, vec2(-0.31, 0.61)));
 	float chips = sin(dot(world, vec2(3.12, -2.38))) * sin(dot(world, vec2(1.36, 4.23)));
-	float edge = across + (sweep * 0.080 + chips * 0.033) * shoulder_roughness;
+	float edge = across + (sweep * 0.070 + chips * 0.035 + clumps * 0.15) * shoulder_roughness;
 	float bank = smoothstep(0.58, 0.72, edge) * UV2.y;
 	float crest = bank * (1.0 - smoothstep(0.82, 1.0, edge));
 	if (joined_paving) {
@@ -121,22 +125,34 @@ void fragment() {
 	ALBEDO = road * (1.0 + sweep * 0.045);
 	ALPHA = paving_alpha;
 	if (!joined_paving) {
-		ALPHA *= (1.0 - smoothstep(0.86, 0.99, edge)) * (1.0 - smoothstep(0.94, 1.0, across));
+		float start = dirt_track ? 0.18 : 0.64;
+		// Red is one at every through connection and falls only at an
+		// exposed end. Round the corners and disperse the last gravel.
+		float tip = 1.0 - smoothstep(0.0, 0.56 + clumps * 0.2, COLOR.r);
+		float chipped = edge + (0.5 - body_height) * 0.085 + tip * across * .36;
+		ALPHA *= 1.0 - tip;
+		ALPHA *= (1.0 - smoothstep(start, 1.0, chipped)) * (1.0 - smoothstep(0.90, 1.0, across));
 	}
 	// World UVs make scuffs continuous through trimmed strips; vertex alpha
 	// suppresses arm-specific stripes at a joined three- or four-way crossing.
-	float lane = smoothstep(.10,.87,COLOR.a) * (joined_paving ? 0.0 : 1.0);
+	float lane = smoothstep(.10,.87,COLOR.a);
 	float rubbed = (1.0 - smoothstep(.24,.74,across+sweep*.035)) * traffic_wear.x * lane;
 	float rut = (1.0-smoothstep(.058,.185,abs(across-.49+sweep*.025))) * traffic_wear.y * lane;
 	ALBEDO *= 1.0 + rubbed*.14 - rut*(.17+.035*chips);
 	height -= rubbed*.009 + rut*.014;
 	if (dirt_track) {
-		float sprigs = smoothstep(-.30,.62,sweep+chips*.20);
+		float sprigs = smoothstep(-.30,.62,sweep+chips*.20+clumps*.86);
 		// Verge covers the edges of a footpath, leaving its centre trodden.
 		// A cart track may grow a raised grassy strip between the two wheels.
-		float verge = smoothstep(.59,.96,edge) * (.41+.45*(1.-traffic_wear.x));
+		float verge = smoothstep(.32,.94,edge) * (.46+.45*(1.-traffic_wear.x));
 		float ridge = (1.0-smoothstep(.06,.29,across)) * traffic_wear.y*.87;
-		ALPHA *= 1.0-sprigs*(verge+ridge)*lane;
+		// Adjacent trampled lanes can overlap at a gate. Continue the
+		// same sparse grass and grit across their hub, only fading the
+		// directional wheel furrows there.
+		float tufts = smoothstep(.12, .48, clumps + .26 * (body_height - .5) + .11 * chips);
+		float soil = .17 + .32 * (1.0 - traffic_wear.x) + .25 * across;
+		ALPHA *= 1.0 - min(.94, sprigs*(verge + ridge*lane) + tufts*soil);
+		ALPHA *= (.78 + .20 * traffic_wear.x) * COLOR.g;
 	}
 	// Vihmas muutub tee tumedaks ja libedaks, rööbastesse ja tallatud keskele kogunevad lombid.
 	float wet = founders_rain;

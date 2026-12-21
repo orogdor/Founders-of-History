@@ -39,7 +39,8 @@ static func offer(state:Dictionary,city:Dictionary,position:Vector2,shape:int,pl
  var start:=edge+(55. if mirrored else -55.)
  var middle:=(a.y+b.y)*.5
  var boundary:=PackedVector2Array()
- for vertex:Dictionary in plan.get("yard",[]):boundary.append(Vector2(float(vertex.x),float(vertex.y)))
+ if not plan.get("yard") is Array:return false
+ for vertex:Dictionary in plan.yard:boundary.append(Vector2(float(vertex.x),float(vertex.y)))
  if boundary.size()<3 or not Geometry2D.is_point_in_polygon(Vector2(start,middle),boundary):return false
  # The upper floor follows the actual walls, not a stretched generic model.
  # Its outside stairs occupy the existing title on the courtyard side.

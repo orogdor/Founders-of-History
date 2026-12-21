@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Fences=preload("res://scripts/house_fence.gd")
 const Profiles=preload("res://scripts/envelope_profiles.gd")
 const Plan=preload("res://scripts/house_plan_geometry.gd")
 const Collision=preload("res://scripts/house_plan_collision.gd")
@@ -101,6 +102,7 @@ static func enclose(plan:Dictionary)->bool:
 		walls=street_front_walls(plan,walls,gate,half_gap)
 		if walls.is_empty():return false
 	plan.fences=walls
+	plan.fences=Fences.front_returns(plan)
 	return not walls.is_empty()
 
 static func outside_house(walls:Array,clear:Rect2)->Array:
@@ -135,9 +137,7 @@ static func street_front_walls(plan:Dictionary,walls:Array,gate:Vector2,half_gap
 	var margin:=1.3*unit
 	# Allow room to turn between a jamb, the house and a diagonal fence on
 	# the one-metre navigation grid, including the wall's collision radius.
-	var turn:=2.1*unit
-	var side:=turn+.32*unit
-	var clear:=house.grow_individual(margin,turn,margin,margin)
+	var clear:=Fences.street_clearance(house,unit,true)
 	var kept:=outside_house(walls,clear)
 	# Put the yard gate in the front wall piece nearest the old entrance.
 	var best:=-1
@@ -167,7 +167,7 @@ static func street_front_walls(plan:Dictionary,walls:Array,gate:Vector2,half_gap
 		# A second full gate may not fit beside a small street facade. End
 		# the returns at the rear corners instead of discarding the whole
 		# wall. Do not divert the existing route to the front door.
-		var rear:=house.grow_individual(side,turn,side,turn)
+		var rear:=Fences.street_clearance(house,unit,false)
 		kept=outside_house(walls,rear)
 		var returns:=[]
 		for section:Dictionary in kept:

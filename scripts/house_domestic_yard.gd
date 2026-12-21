@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Surface = preload("res://scripts/yard_surface.gd")
 const Plan = preload("res://scripts/house_plan_geometry.gd")
 const Fence = preload("res://scripts/house_fence.gd")
 const EarthSurface = preload("res://scripts/house_domestic_soil.gdshader")
@@ -11,7 +12,8 @@ static func soil_material(worn: bool) -> ShaderMaterial:
 		var finish := ShaderMaterial.new()
 		finish.shader = EarthSurface
 		finish.set_shader_parameter("earth", EarthTexture)
-		finish.set_shader_parameter("soil", Color("d1b28c" if worn else "bd9d74"))
+		finish.set_shader_parameter("gravel", preload("res://assets/domestic/trampled.png"))
+		finish.set_shader_parameter("soil", Color("b38e63" if worn else "a18159"))
 		finish.render_priority = 1 if worn else 0
 		soils[worn] = finish
 	return soils[worn]
@@ -85,11 +87,11 @@ static func paths(design: Dictionary) -> Array:
 			result.append({"start":door,"end":exit_point,"reaches_edge":exit_point.distance_to(border)<=20.0})
 	return result
 
-static func add_path(model: Node3D, design: Dictionary) -> void:
-	for route: Dictionary in paths(design):
+static func add_path(model: Node3D, design: Dictionary, routes:Array) -> void:
+	for route: Dictionary in routes:
 		var path := add_worn_strip(model, model.local(route.start), model.local(route.end))
 		if design.has("historicalPlanV1"):path.material_override=work_soil(true)
-		if design.has("yardSurface"):path.material_override=model.material_for(design.yardSurface)
+		if design.has("yardSurface"):path.material_override=Surface.translucent(model.material_for(design.yardSurface))
 		if design.has("luxuryInlay"):
 			var a:Vector3=model.local(route.start)
 			var b:Vector3=model.local(route.end)
@@ -157,14 +159,14 @@ static func add_worn_strip(model: Node3D, start: Vector3, end: Vector3) -> MeshI
 	var lateral := [-1.0, -0.62, 0.0, 0.62, 1.0]
 	for row in range(steps + 1):
 		var t := float(row) / steps
-		var center := start.lerp(end, t) + side * (0.10 * sin(t * PI * 1.8))
+		var center := start.lerp(end, t) + side * (minf(0.13, delta.length() * .04) * sin(t * PI * 2.0))
 		for col in lateral.size():
 			var offset: float = lateral[col]
 			var jitter := sin(row * 2.9 + col * 6.57) * sin(PI * t)
-			var at := center + side * offset * (0.49 + 0.09 * t + 0.055 * jitter)
+			var at := center + side * offset * (0.56 + 0.09 * t + 0.065 * jitter)
 			at.y = 0.012
 			var color := Color("c5a47c").lerp(Color("ae8f6b"), 0.30 + jitter * 0.15)
-			color.a = (1.0 - pow(absf(offset), 2.4)) * 0.85 * minf(1.0, (1.0 - t) * 9.0)
+			color.a = (1.0 - pow(absf(offset), 2.4)) * 0.85 * smoothstep(0., minf(.48, delta.length() * .35), (1. - t) * delta.length())
 			surface.set_normal(Vector3.UP)
 			surface.set_uv(Vector2(at.x, at.z) * 0.78)
 			surface.set_color(color)

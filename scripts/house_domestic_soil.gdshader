@@ -1,29 +1,48 @@
 shader_type spatial;
 render_mode cull_disabled, depth_draw_never;
 
+#include "res://scripts/weather_brush.gdshaderinc"
+
 uniform sampler2D earth : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D gravel : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform vec4 soil : source_color;
 uniform bool painted_yard = false;
 uniform vec2 tile_offset = vec2(0.0);
 global uniform float founders_rain;
 global uniform float founders_snow;
 
+varying vec2 world_ground;
+void vertex() {
+	world_ground = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+}
+
 void fragment() {
 	float grain;
 	if (painted_yard) {
 		vec4 pigment = texture(earth, UV * 0.456 + tile_offset);
 		ALBEDO = soil.rgb * pigment.rgb;
-		ALPHA = soil.a * pigment.a;
+		ALPHA = soil.a * pigment.a * COLOR.a;
 		grain = pigment.r;
 	} else {
 		float coarse = texture(earth, UV * 0.8).r;
-		float grit = texture(earth, UV * 2.7).r;
-		float shading = 0.80 + 0.59 * coarse + 0.27 * grit;
+		// Substrate follows the ground. Fine grit runs through the worn
+		// path and the yard without repeating along the clay brush strokes.
+		vec2 stones = mat2(vec2(0.39, 0.21), vec2(-0.21, 0.39)) * world_ground;
+		float grit = texture(gravel, stones).r;
+		// Compatibility samples the swatch in sRGB. Avoid clipping the
+		// packed earth to white at sunlit thresholds on that renderer.
+		float shading = OUTPUT_IS_SRGB ? (0.37 + 0.37 * coarse + 0.55 * grit)
+			: (0.50 + 0.42 * coarse + 1.07 * grit);
 		ALBEDO = soil.rgb * shading * mix(0.91, 1.10, COLOR.r);
 		ALPHA = COLOR.a;
-		grain = coarse;
+		grain = mix(coarse, grit, 0.75);
 	}
-	ALBEDO *= 1.0 - 0.28 * founders_rain;
+	// Break up the shoulder with clumps in ground coordinates. Preserve
+	// fully clear samples at fences, the gate and the ends of worn paths.
+	float clump = weather_patch(world_ground * 1.53);
+	float broken = (clump - 0.5) * 1.64 + (grain - 0.36) * 0.46;
+	ALPHA *= 1.0 + broken * (1.0 - COLOR.a);
+	ALBEDO *= (0.945 + 0.11 * clump) * (1.0 - 0.28 * founders_rain);
 	ROUGHNESS = 1.0 - 0.39 * founders_rain;
 	SPECULAR = 0.14 + 0.16 * founders_rain;
 	// Let the terrain below show through in winter. Retain patches of

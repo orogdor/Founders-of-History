@@ -4,6 +4,10 @@ const Economy=preload("res://scripts/economy_rules.gd")
 
 func _initialize()->void:
 	var host=load("res://scripts/main.gd").new()
+	# This probe never enters the tree. Give the two pre-created scene
+	# nodes the same lifetime as the host even when _ready never runs.
+	host.add_child(host.fantasy_sites)
+	host.add_child(host.mythic_world)
 	var nav:=Nav.new(-50,-45,101,91,func(_x:int,_z:int):return true)
 	var hall:={"type":"hall","x":0.,"z":0.,"team":0,"hp":350,"ready":true}
 	var town:={"economy":Economy.initial_state(5150),"world":{"resources":[],"heat":{},"heatLast":{},"trailChanges":3.}}

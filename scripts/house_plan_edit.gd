@@ -166,7 +166,8 @@ static func item_zone(design: Dictionary,type: String,p: Vector2,geometry:Dictio
   var stairs:Variant=design.get("stairs")
   if stairs==null and design.get("upper") is Dictionary:stairs=design.upper.get("stairs")
   if stairs is Dictionary and stairs.has("start") and stairs.has("end"):
-   if crosses_rect(Plan.point(stairs.start),Plan.point(stairs.end),rect.grow(15.)):return ""
+   for leg in Plan.stair_segments(stairs):
+    if crosses_rect(leg[0],leg[1],rect.grow(.8*Plan.units_per_m(design) if stairs.get("alongWall",false) else 15.)):return ""
   var passage:Array=design.get("coveredPassage",[])
   if type!="wovenCarpet":
    for i in range(1,passage.size()):

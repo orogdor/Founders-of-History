@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Work=preload("res://scripts/yard_work.gd")
 const Garden=preload("res://scripts/domestic_garden.gd")
 const Plan = preload("res://scripts/house_plan_geometry.gd")
 const Facade = preload("res://scripts/house_facade_details.gd")
@@ -35,10 +36,22 @@ class Joinery:
 			node.mesh=surface.commit()
 			parent.add_child(node)
 
-static func build(model: Node3D, design: Dictionary, geometry: Dictionary, age: int) -> void:
-	if geometry.floors.is_empty() or design.get("build","wall")=="open":return
-	if not design.get("upperLevel",false) and design.get("yard") is Array:
-		dress_yard(model,design,geometry,age)
+# An open well or garden has a plot instead of a house yard. Keep the
+# firing line, performance sites and piers free of incidental furniture.
+static func work_boundary(design:Dictionary)->Array:
+	if design.get("yard") is Array:return design.yard
+	if not design.get("openSite",false) or not design.get("plot") is Array:return []
+	if design.get("proportionsV1",{}).get("form","") in ["well","beds","orchard","furrows","quarry","pit"]:
+		return design.plot
+	return []
+
+static func build(model: Node3D, design: Dictionary, geometry: Dictionary, age: int, paths:Variant=null, placed:Array[Rect2]=[]) -> void:
+	if design.get("upperLevel",false) or work_boundary(design).size()<3:return
+	var kind:=str(design.get("proportionsV1",{}).get("kind",str(design.get("id","")).get_slice("@",0)))
+	if kind!="house" and Work.choice(kind,age,0)=="":return
+	if design.get("field") is Dictionary or design.get("pier") is Dictionary:return
+	if geometry.floors.is_empty() and not design.get("openSite",false):return
+	dress_yard(model,design,geometry,age,kind,paths if paths is Array else Yard.paths(design),placed)
 
 # Test a segment against both axes of the proposed furnishing rectangle.
 static func crosses_rect(rect: Rect2, a: Vector2, b: Vector2) -> bool:
@@ -126,32 +139,41 @@ static func choose_place(prop: Node3D, seed_value: int, bounds: Rect2, yard: Pac
 			break
 	return fallback
 
-static func dress_yard(model: Node3D, design: Dictionary, geometry: Dictionary, age: int) -> void:
+static func dress_yard(model: Node3D, design: Dictionary, geometry: Dictionary, age: int, building_kind: String, paths:Array, placed:Array[Rect2]) -> void:
 	var yard:=PackedVector2Array()
-	for point in design.yard:yard.append(Plan.point(point))
+	for point in work_boundary(design):yard.append(Plan.point(point))
 	if yard.size()<3:return
 	var bounds:=Rect2(yard[0],Vector2.ZERO)
 	for p in yard:bounds=bounds.expand(p)
-	var routes:=Yard.paths(design)
+	var routes:=paths.duplicate()
+	if not design.get("yard") is Array:
+		# Keep the approach to the well or working face and a through
+		# aisle between beds. Never move a workstation to gain space.
+		var mid:=bounds.get_center()
+		routes.append({"start":Vector2(mid.x,bounds.position.y),"end":Vector2(mid.x,bounds.end.y),"margin":.54*Plan.units_per_m(design)})
 	var passage:Array=design.get("coveredPassage",[])
 	for i in range(1,passage.size()):
 		routes.append({"start":Plan.point(passage[i-1]),"end":Plan.point(passage[i]),"margin":45.})
 	var stairs:Variant=design.get("stairs")
 	if stairs==null and design.get("upper") is Dictionary:stairs=design.upper.get("stairs")
 	if stairs is Dictionary and stairs.has("start") and stairs.has("end"):
-		routes.append({"start":Plan.point(stairs.start),"end":Plan.point(stairs.end),"margin":44.})
+		for leg in Plan.stair_segments(stairs):
+			routes.append({"start":leg[0],"end":leg[1],"margin":maxf(44.,.91*Plan.units_per_m(design))})
 	var occupied:Array[Vector3]=[]
 	for item: Dictionary in design.get("items",[]):
 		var p:=Plan.point(item.point)
 		var size: Array=Catalog.data.itemSizes.get(item.type,[56,56])
-		occupied.append(Vector3(p.x,p.y,0.5*Vector2(size[0],size[1]).length()))
+		# The shaft is circular. A bounding square's circumscribed circle
+		# would consume both bucket positions beside the well.
+		var diameter:=maxf(size[0],size[1]) if item.type=="well" else Vector2(size[0],size[1]).length()
+		occupied.append(Vector3(p.x,p.y,0.5*diameter))
 	for fence: Dictionary in design.get("fences",[]):
 		routes.append({"start":Plan.point(fence.a),"end":Plan.point(fence.b)})
 	var veranda: bool = design.get("periodOrnament","")=="veranda" and design.get("roofForm","")!="pediment"
 	for opening: Dictionary in design.get("openings",[]):
-		if opening.type=="door":
+		if opening.type=="door" or opening.get("style")=="shopHatch":
 			var p:=Plan.point(opening.point)
-			occupied.append(Vector3(p.x,p.y,75.0))
+			occupied.append(Vector3(p.x,p.y,maxf(75.,float(opening.get("spanPx",0))*.55+24.)))
 			if veranda and opening.get("group","")=="outer":
 				var hit := Plan.nearest_wall(p,geometry.walls,2.0)
 				if not hit.is_empty() and hit.edge.group=="outer":
@@ -159,7 +181,23 @@ static func dress_yard(model: Node3D, design: Dictionary, geometry: Dictionary, 
 					routes.append({"start":hit.edge.a+offset,"end":hit.edge.b+offset,"margin":48.0})
 				veranda=false
 	var variant:int=model.texture_variant
-	var placed:Array[Rect2]=[]
+	# Include paths, gates, swings, stairs, service hatches and placed items
+	# in the same survey as the flowers, seating and workbench.
+	var household:bool=building_kind=="house" and age>0 and design.get("build","wall")!="open"
+	var local_seed:=hash([design.get("lotOrigin",{}),age,variant,design.get("siteShape",0)])
+	var tool:=Work.group(building_kind,age,design,local_seed)
+	if tool:
+		var site:=choose_place(tool,local_seed+19,bounds,yard,geometry.floors,routes,occupied,placed,true)
+		if site.is_empty():
+			tool.free()
+		else:
+			var anchor:Vector3=model.local(site.at)
+			tool.position+=anchor
+			tool.rotation.y=site.yaw
+			tool.set_meta("yard_anchor",anchor)
+			model.add_child(tool)
+			placed.append(site.plot)
+	if not household:return
 	for slot in 2:
 		var prop:=Node3D.new()
 		prop.name="HouseholdYard_"+str(slot)
@@ -187,7 +225,6 @@ static func dress_yard(model: Node3D, design: Dictionary, geometry: Dictionary, 
 		placed.append(place.plot)
 	var setting:=str(design.get("yardSetting",""))
 	var size:=float(design.get("lotArea",bounds.get_area()/(Plan.PX_PER_M*Plan.PX_PER_M)))
-	var local_seed:=hash([design.get("lotOrigin",{}),age,variant,design.get("siteShape",0)])
 	var climate:=str(design.get("regionalArchitectureV1",{}).get("climate","temperate"))
 	var rich:=bool(design.get("yardProsperous",false) or design.get("yardEnclosureV1")=="walled")
 	var rural:bool=setting=="village" or (setting.is_empty() and size>120. and not design.get("streetLineV1",false))

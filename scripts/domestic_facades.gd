@@ -1,6 +1,7 @@
 extends RefCounted
 ## Shallow fittings follow actual exterior spans. They do not cut holes in a
 ## wall or change the project's floor area, roof line, doors or collision mesh.
+const Joinery=preload("res://scripts/envelope_kit.gd")
 const Profiles=preload("res://scripts/envelope_profiles.gd")
 const Plan=preload("res://scripts/house_plan_geometry.gd")
 const Facade=preload("res://scripts/house_facade_details.gd")
@@ -43,7 +44,7 @@ static func room_for(mid:Vector2,n:Vector2,extent:float,projection:float,outline
 			if Geometry2D.is_point_in_polygon(probe,floor_poly):return false
 	return true
 
-static func build(model:Node3D,plan:Dictionary,geometry:Dictionary,age:int,height:float)->void:
+static func build(model:Node3D,plan:Dictionary,geometry:Dictionary,age:int,height:float,trim:Joinery)->void:
 	if age<1 or geometry.floors.is_empty() or plan.get("build","wall")!="wall" or plan.get("openSite",false):return
 	var id:=str(plan.get("id",""))
 	var base:=id.get_slice("@",0)
@@ -66,6 +67,9 @@ static func build(model:Node3D,plan:Dictionary,geometry:Dictionary,age:int,heigh
 	var panels:=0
 	var shade:=false
 	var marked:=false
+	var flight:=[]
+	if plan.get("upper") is Dictionary and plan.upper.get("stairs",{}).get("alongWall",false):
+		flight=Plan.stair_segments(plan.upper.stairs)[0]
 	var shell:=plan.duplicate()
 	shell.wallFinishes=[]
 	for edge:Dictionary in geometry.walls:
@@ -78,6 +82,8 @@ static func build(model:Node3D,plan:Dictionary,geometry:Dictionary,age:int,heigh
 			var h:=Structure.wall_height(span,plan.get("rooms",[]),height)
 			if h<1.27 or w<.46:continue
 			var middle:Vector2=(span.a+span.b)*.5
+			# Applied shutters and shop signs also need the stair clearance.
+			if not flight.is_empty() and middle.distance_to(Plan.closest(middle,flight[0],flight[1]))<1.6*Plan.units_per_m(plan):continue
 			var face:float=model.wall_thickness(span)*.5
 			if model.residential:
 				var skin:=Profiles.get_section(span.finish)
@@ -104,7 +110,7 @@ static func build(model:Node3D,plan:Dictionary,geometry:Dictionary,age:int,heigh
 				vent(form,h,tone,dark_wood,index)
 			elif age in [2,3,4]:
 				if age==3 and w<2.35:continue
-				shutter(form,h,tone,age,house,index)
+				shutter(form,h,tone,age,house,index,trim)
 			else:
 				brise_soleil(form,h,tone,age,house,index)
 			panels+=1
@@ -161,7 +167,7 @@ static func reed_blind(form:FacadePanel,h:float,tone:Color,index:int)->void:
 		form.stroke(Vector3(x,top,.131),Vector3(x,top-drop,.268),.018,DARK)
 		form.stroke(Vector3(x,top-drop,.254),Vector3(x,top-drop-.073,.066),.025,OAK)
 
-static func shutter(form:FacadePanel,h:float,tone:Color,age:int,home:bool,index:int)->void:
+static func shutter(form:FacadePanel,h:float,tone:Color,age:int,home:bool,index:int,trim:Joinery)->void:
 	var y:=h*.555
 	var a:=minf(.395,h*.207)
 	var slats:=age==2 or index%3==0
@@ -170,12 +176,17 @@ static func shutter(form:FacadePanel,h:float,tone:Color,age:int,home:bool,index:
 	form.box(0,y,.046,.86,2.*a,.10,DARK)
 	for side:float in [-1.,1.]:
 		var x:=side*.203
-		if slats:
+		if trim!=null and not slats and age==3:
+			var face:=Joinery.Face.new(trim,form.base,form.basis.z)
+			var part:String=["BrownPale","BluePale","SiennaPale","BrownPale"][posmod(index,4)]
+			face.piece(part,x,y,.113,.383,a*2.-.045,.098)
+		elif slats:
 			for i in 6:
 				form.box(x,y+a*(i*.3-.75),.101,.366,.074,.061,color.lightened(.025*(i%3)))
 		else:
 			for i in 3:form.box(x+(i-1)*.119,y,.082,.112,2.*a-.06,.062,color.lightened(.04*i))
-		for s:float in [-1.,1.]:form.box(x,y+s*a*.68,.136,.343,.05,.055,OAK if age==3 else color.darkened(.25))
+		if trim==null or slats or age!=3:
+			for s:float in [-1.,1.]:form.box(x,y+s*a*.68,.136,.343,.05,.055,OAK if age==3 else color.darkened(.25))
 		form.box(side*.456,y,.073,.072,a*2.+.16,.144,casing)
 	form.box(0,y+a+.039,.094,1.08,.105,.174,casing)
 	form.box(0,y-a-.053,.105,1.06,.104,.21,casing)

@@ -6,6 +6,25 @@ const Roads = preload("res://scripts/detail_roads.gd")
 
 
 func _initialize() -> void:
+	var road:=[{"a":Vector2(-112.5,5),"b":Vector2.ZERO,"group":Vector3i(2,3,1)},
+		{"a":Vector2.ZERO,"b":Vector2(12.,2.),"group":Vector3i(2,3,1)},
+		{"a":Vector2.ZERO,"b":Vector2(7.,97.5),"group":Vector3i(2,3,1)},
+		{"a":Vector2(-10.,10.),"b":Vector2(-7.,9.),"group":Vector3i(6,4,0)}]
+	Roads.mark_open_ends(road)
+	assert(not road[0].fade_start and not road[0].fade_end)
+	assert(not road[1].fade_start and road[1].fade_end)
+	assert(not road[2].fade_start and not road[2].fade_end)
+	assert(not road[3].fade_start and not road[3].fade_end)
+	var strip:=SurfaceTool.new()
+	strip.begin(Mesh.PRIMITIVE_TRIANGLES)
+	Paths.ribbon(strip,Vector2.ZERO,Vector2(18,0),Vector2.DOWN,func(x,z):return .1*x-.05*z,Vector2.ZERO,.045,1.,.04,true,true)
+	var profile:=strip.commit_to_arrays()
+	var solid:=0
+	for i in profile[Mesh.ARRAY_VERTEX].size():
+		var x:float=profile[Mesh.ARRAY_VERTEX][i].x
+		if profile[Mesh.ARRAY_COLOR][i].r<.99:assert(x<.01 or x>17.99)
+		else:solid+=1
+	assert(solid>0)
 	for degree in [3, 4]:
 		var branches := []
 		for i in degree:

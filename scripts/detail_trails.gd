@@ -194,8 +194,8 @@ func rebuild(nav:LocalNavigation,age:=0,layout:=PackedByteArray())->void:
 			add_link(links, spot.index, direction, segment)
 			add_link(links, other, -direction, segment)
 
-	var joined_paving:=age>=2
 	update_paving(spots,segments,age,variant,offset,height_at)
+	var overlap:=overlapping_tracks(links,nav.width)
 	var surfaces := {}
 	var covered := {}
 	for index: int in links:
@@ -206,7 +206,7 @@ func rebuild(nav:LocalNavigation,age:=0,layout:=PackedByteArray())->void:
 		var branches := []
 		for direction: Vector2i in links[index]:
 			var branch:=branch_at(links,index,direction)
-			if not joined_paving or not branch.segments.any(func(s):return s.rank==4):
+			if not branch.segments.any(func(s):return s.rank==4):
 				branches.append(branch)
 		var mouths := Junction.join(anchor, branches)
 		if mouths.is_empty():
@@ -219,21 +219,27 @@ func rebuild(nav:LocalNavigation,age:=0,layout:=PackedByteArray())->void:
 				covered[segment.to if mouth.forward else segment.from] = true
 		Junction.fill(surface_for(surfaces, rank), anchor, mouths, height_at, offset, 0.02)
 	for spot in spots:
-		if covered.has(spot.index) or (joined_paving and int(spot.rank)==4):
+		if covered.has(spot.index) or int(spot.rank)==4:
 			continue
 		var point := Vector2(spot.pos.x, spot.pos.z)
 		var radius: float = HALF_WIDTHS[spot.rank] * 0.84
-		var height: float = height_at.call(point.x, point.y)
-		var flat := true
-		for d in [Vector2(radius, 0), Vector2(-radius, 0), Vector2(0, radius), Vector2(0, -radius)]:
-			if absf(height_at.call(point.x + d.x, point.y + d.y) - height) > 0.045:
-				flat = false
-				break
-		if flat:
-			draw_disc(surface_for(surfaces, spot.rank), point, radius, height + 0.018, offset)
+		# A constant height leaves triangular gaps on slopes. Straight
+		# equal-width links already meet edge-to-edge without a patch.
+		var exits:Dictionary=links.get(spot.index,{})
+		# A fan here would put a full round patch back over a tapered tip.
+		# Isolated footprints and actual bends still need their own patch.
+		if exits.size()==1:continue
+		if exits.size()==2:
+			var dir:Vector2i=exits.keys()[0]
+			if exits.has(-dir) and exits[dir].rank==spot.rank and exits[-dir].rank==spot.rank:continue
+		draw_disc(surface_for(surfaces, spot.rank), point, radius, height_at, offset, overlap.get(spot.index,1.))
 	for segment: Dictionary in segments:
-		if not segment.get("hidden", false) and not (joined_paving and int(segment.rank)==4):
-			PeriodPath.ribbon(surface_for(surfaces, segment.rank), segment.a, segment.b, segment.across, height_at, offset, 0.02, segment.shoulder)
+		if not segment.get("hidden", false) and int(segment.rank)!=4:
+			# Fade only true dead ends, never bends or trimmed junction mouths.
+			var first:bool=links[segment.from].size()==1
+			var last:bool=links[segment.to].size()==1
+			var density:=Vector2(overlap.get(segment.from,1.),overlap.get(segment.to,1.))
+			PeriodPath.ribbon(surface_for(surfaces, segment.rank), segment.a, segment.b, segment.across, height_at, offset, 0.02, segment.shoulder, 0., first, last, density)
 	# Ground cover used to obscure local footways although world roads cleared
 	# it correctly. Keep separate layers so a world-road refresh cannot erase it.
 	var cover:Node=host.detail_root.ground_cover
@@ -253,20 +259,22 @@ func rebuild(nav:LocalNavigation,age:=0,layout:=PackedByteArray())->void:
 
 func update_paving(spots: Array,segments: Array,age: int,variant: int,offset: Vector2,height_at: Callable) -> void:
 	var layout:=PackedInt32Array()
-	if age>=2:
-		for spot: Dictionary in spots:
-			if int(spot.rank)==4:layout.append(int(spot.index))
-		for segment: Dictionary in segments:
-			if int(segment.rank)==4:
-				layout.append(-(int(segment.from)*4+DIRECTIONS.find(Vector2i(Vector2(segment.b)-Vector2(segment.a)))+1))
+	# Traffic determines the continuous footprint. The period still
+	# determines the finish (clay, gravel, basalt, setts or asphalt).
+	for spot: Dictionary in spots:
+		if int(spot.rank)==4:layout.append(int(spot.index))
+	for segment: Dictionary in segments:
+		if int(segment.rank)==4:
+			layout.append(-(int(segment.from)*4+DIRECTIONS.find(Vector2i(Vector2(segment.b)-Vector2(segment.a)))+1))
 	layout.sort()
 	if layout==paved_layout and age==paved_age:
 		return
 	paved_layout=layout;paved_age=age
 	if is_instance_valid(paved_surface):
 		paved_surface.queue_free()
+		remove_child(paved_surface)
 		paved_surface=null
-	var coverage:=Paving.coverage(spots,segments) if not layout.is_empty() else {}
+	var coverage:=Paving.coverage(spots,segments,age<2) if not layout.is_empty() else {}
 	paved_coverage=coverage
 	if not coverage.is_empty():
 		paved_surface=Paving.build(coverage,age,variant,offset,height_at)
@@ -313,10 +321,36 @@ func surface_for(surfaces: Dictionary, rank: int) -> SurfaceTool:
 	return surfaces[rank]
 
 
-func draw_disc(surface: SurfaceTool, point: Vector2, radius: float, height: float, offset: Vector2) -> void:
+# Parallel footsteps on a broad apron can draw several ribbons and fans
+# into the same square metre. Four connected sides identify a walked
+# patch. A single lane, a bend and a crossroads do not form such a patch.
+static func overlapping_tracks(links:Dictionary,stride:int)->Dictionary:
+	var counts:={}
+	for i:int in links:
+		var exits:Dictionary=links[i]
+		if not exits.has(Vector2i.RIGHT) or not exits.has(Vector2i.DOWN):continue
+		if exits[Vector2i.RIGHT].rank>2 or exits[Vector2i.DOWN].rank>2:continue
+		var east:Dictionary=links[i+1]
+		var south:Dictionary=links[i+stride]
+		if not east.has(Vector2i.DOWN) or not south.has(Vector2i.RIGHT):continue
+		if east[Vector2i.DOWN].rank>2 or south[Vector2i.RIGHT].rank>2:continue
+		for corner:int in [i,i+1,i+stride,i+stride+1]:
+			counts[corner]=int(counts.get(corner,0))+1
+	# Reduce repeated blending especially around the perimeter, keeping
+	# the shared centre well trampled. Does not change saved traffic.
+	const WEIGHT:=[1.,.16,.27,.39,.62]
+	for i:int in counts:counts[i]=WEIGHT[counts[i]]
+	return counts
+
+func draw_disc(surface: SurfaceTool, point: Vector2, radius: float, height_at: Callable, offset: Vector2, density:=1.) -> void:
+	var height:float=height_at.call(point.x,point.y)+.018
+	var a:=point+Vector2.RIGHT*radius
+	var ya:float=height_at.call(a.x,a.y)+.018
 	for i in 10:
-		var a := TAU * i / 10.0
-		var b := TAU * (i + 1) / 10.0
-		PeriodPath.vertex(surface, point, height, offset, 0.0, 0.0)
-		PeriodPath.vertex(surface, point + Vector2(cos(a), sin(a)) * radius, height, offset, 1.0, 0.0)
-		PeriodPath.vertex(surface, point + Vector2(cos(b), sin(b)) * radius, height, offset, 1.0, 0.0)
+		var b:=point+Vector2.from_angle(TAU*(i+1)/10.)*radius
+		var yb:float=height_at.call(b.x,b.y)+.018
+		PeriodPath.vertex(surface, point, height, offset, 0.0, 0.0, 0., 1., density)
+		PeriodPath.vertex(surface, a, ya, offset, 1.0, 0.0, 0., 1., density)
+		PeriodPath.vertex(surface, b, yb, offset, 1.0, 0.0, 0., 1., density)
+		a=b
+		ya=yb

@@ -417,7 +417,7 @@ static func court_equipment(builder)->void:
 			if (builder.kind=="harbor" or builder.form in ["store","twin","slips","pavilion","works"]) and doors.any(func(door):return absf(door.x-at.x)<(half.x+.96)*unit):continue
 			if p.get("upper") is Dictionary:
 				var steps:Dictionary=p.upper.stairs
-				if at.distance_to(Geo.closest(at,Geo.point(steps.start),Geo.point(steps.end)))<(1.04+half.length())*unit:continue
+				if Geo.stair_segments(steps).any(func(leg):return at.distance_to(Geo.closest(at,leg[0],leg[1]))<(1.04+half.length())*unit):continue
 			if p.items.any(func(prop):return Geo.point(prop.point).distance_to(at)<(half.length()+.84)*unit):continue
 			builder.put(item,pos)
 			break

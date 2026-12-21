@@ -1,6 +1,7 @@
 extends RefCounted
 ## Section catalogue, not a plan generator. Dimensions are measured about
 ## the centreline of each drawn wall. Roads, rooms and collision never move.
+const Plan=preload("res://scripts/house_plan_geometry.gd")
 const Finishes = preload("res://scripts/envelope_finishes.gd")
 const Painted = preload("res://scripts/painted_building_materials.gd")
 const Joints = preload("res://scripts/house_wall_joints.gd")
@@ -310,3 +311,20 @@ static func mesh(box:BoxMesh,cut:Vector2,pose:Transform3D,span:Dictionary) -> Ar
 	var result := ArrayMesh.new()
 	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 	return result
+
+# A timber bill does not imply a vertical board facade. Keep boards on
+# service bays only. The construction bill and covering stay unchanged.
+static func facade(plan:Dictionary,age:int,finish:String,edge:Dictionary={})->String:
+	if age not in [1,2,3] or finish not in ["norseTimber","plank","norsePaint"]:return finish
+	var brief:Dictionary=plan.get("proportionsV1",{})
+	if not residential(plan) and not plan.get("upperLevel",false):
+		if brief.get("form")=="shed" and float(brief.get("area",INF))<=40.:return finish
+		if not edge.is_empty() and Plan.workshop(plan):
+			if Plan.has_workshop_front(plan,edge):return finish
+			var mid:Vector2=edge.a.lerp(edge.b,.5)
+			for room in plan.get("rooms",[]).slice(1):
+				if not Plan.nearest_wall(mid,Plan.edges(Plan.room_polygon(room)),.5).is_empty():return finish
+	var zone:String=plan.get("regionalArchitectureV1",{}).get("climate",plan.get("roofClimate","source"))
+	if zone=="cold" or zone=="source" and finish.begins_with("norse"):return "wood"
+	if age==3:return "medievalLime"
+	return "aegeanPlaster" if age==1 else "romanStucco"

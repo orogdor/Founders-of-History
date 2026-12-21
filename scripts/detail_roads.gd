@@ -139,6 +139,9 @@ func rebuild() -> void:
 		if not traffic.is_empty():
 			traffic_routes[route_key]=traffic
 	port_defense.install(self)
+	# Record connections before Junction.join trims the approach segments.
+	# Its new endpoints still touch the centre mesh.
+	mark_open_ends(draw_segments)
 	for anchor: Vector2 in junctions:
 		var junction: Dictionary = junctions[anchor]
 		var mouths := Junction.join(anchor, junction.branches)
@@ -161,8 +164,8 @@ func rebuild() -> void:
 		if group.x == 6 and group.y == 4:
 			line_count += mark_lane(lane_lines, segment.a, segment.b, segment.distance)
 		if group.x == 2 and group.y >= 3:
-			curb_count += roadside_stones(edging, segment.a, segment.b, segment.across * 0.88, segment.distance)
-		PeriodPath.ribbon(surface_for(surfaces, group), segment.a, segment.b, segment.across, host.detail_rendered_height, world_offset, 0.045, segment.shoulder, segment.rise)
+			curb_count += roadside_stones(edging, segment.a, segment.b, segment.across * 0.88, segment.distance, segment.fade_start, segment.fade_end)
+		PeriodPath.ribbon(surface_for(surfaces, group), segment.a, segment.b, segment.across, host.detail_rendered_height, world_offset, 0.045, segment.shoulder, segment.rise, segment.fade_start, segment.fade_end)
 	for surface_id: Vector3i in surfaces:
 		var node := MeshInstance3D.new()
 		node.mesh = surfaces[surface_id].commit()
@@ -212,6 +215,24 @@ func rebuild() -> void:
 			tile.set_meta("road_segments",segments)
 			var nature: Node=tile.get_node_or_null("Nature")
 			if nature!=null and nature.ground_cover!=null:nature.ground_cover.set_roads(segments)
+
+
+static func mark_open_ends(segments:Array)->void:
+	var counts:={}
+	for segment:Dictionary in segments:
+		for p:Vector2 in [segment.a, segment.b]:
+			counts[p]=int(counts.get(p,0))+1
+	for segment:Dictionary in segments:
+		var historic:bool=segment.group.x<=3
+		segment.fade_start=historic and counts[segment.a]==1 and not tile_seam(segment.a)
+		segment.fade_end=historic and counts[segment.b]==1 and not tile_seam(segment.b)
+
+
+static func tile_seam(point:Vector2)->bool:
+	# The other half can be in a neighbouring chunk that is not loaded.
+	var half:=Landscape.HALF
+	var distance:=(point+half).posmodv(half*2.)
+	return minf(distance.x,2.*half.x-distance.x)<.01 or minf(distance.y,2.*half.y-distance.y)<.01
 
 
 func add_branch(junctions: Dictionary, anchor: Vector2, tile: String, segments: Array, forward: bool) -> void:
@@ -275,7 +296,7 @@ func mark_lane(surface: SurfaceTool,a: Vector2,b: Vector2,from: float) -> int:
 		count+=1
 	return count
 
-func roadside_stones(surface:SurfaceTool,a:Vector2,b:Vector2,normal:Vector2,route_distance:float) -> int:
+func roadside_stones(surface:SurfaceTool,a:Vector2,b:Vector2,normal:Vector2,route_distance:float,fade_start:=false,fade_end:=false) -> int:
 	var length:=a.distance_to(b)
 	if length<.12:return 0
 	var along:=(b-a)/length
@@ -290,6 +311,8 @@ func roadside_stones(surface:SurfaceTool,a:Vector2,b:Vector2,normal:Vector2,rout
 		for index in range(start_index,stop_index):
 			var start:=maxf(0.,index*STEP+.028-stagger-route_distance)
 			var finish:=minf(length,(index+1)*STEP-.028-stagger-route_distance)
+			if fade_start:start=maxf(start,.61)
+			if fade_end:finish=minf(finish,length-.61)
 			if finish-start<.10:continue
 			var back:=a+along*start+normal*(side*.90)
 			var front:=a+along*finish+normal*(side*.90)

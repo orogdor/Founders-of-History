@@ -89,7 +89,7 @@ static func effective(buildings:Array)->Dictionary:
 		var visible:Array=[]
 		var edges:Array=[]
 		var shared:=false
-		var lines:Array=Fence.layout(plan) if plan.fences.any(func(f):return f.kind in ["rail","stoneLine","palisadeLine"] and not f.get("domesticWall",false)) else plan.fences
+		var lines:Array=Fence.layout(plan) if plan.fences.any(func(f):return f.kind in ["rail","stoneLine","palisadeLine"] and not f.get("domesticWall",false)) else Fence.front_returns(plan)
 		for f:Dictionary in lines:
 			if f.kind not in ["rail","stoneLine","palisadeLine"]:
 				visible.append(f)

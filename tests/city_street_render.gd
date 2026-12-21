@@ -25,6 +25,28 @@ class Host extends Node:
 func check(ok:bool,message:String)->void:
 	checks+=1
 	if not ok:failures+=1;push_error(message)
+func test_taper()->void:
+	var path:=SurfaceTool.new()
+	path.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var slope:=func(x:float,_z:float)->float:return x*.17
+	Materials.ribbon(path,Vector2.ZERO,Vector2.RIGHT,Vector2.DOWN*.6,slope,Vector2.ZERO,.02,.18,0.,true,true)
+	var arrays:=path.commit_to_arrays()
+	var points:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+	var colors:PackedColorArray=arrays[Mesh.ARRAY_COLOR]
+	var middle:=0
+	var ends:=0
+	for i in points.size():
+		var p:=points[i]
+		var terminal:=is_zero_approx(p.x) or is_equal_approx(p.x,1.)
+		check(absf(p.y-(p.x*.17+.02))<.001,"Taper must follow the slope")
+		if terminal:
+			ends+=1
+			check(colors[i].r==0.,"Square exposed end")
+		else:
+			middle+=1
+			check(colors[i].r==1. and colors[i].a==1.,"One-cell path vanished or lost wear")
+	check(ends>0 and middle>0,"Missing tip or centre geometry")
+
 func _initialize()->void:run.call_deferred()
 func site(x:float,z:float,type:="house")->Dictionary:return {"type":type,"x":x,"z":z,"hp":300.,"ready":true}
 func test_trail_reuse()->void:
@@ -161,6 +183,33 @@ func run()->void:
 	var paved_spots: Array=[]
 	var paved_links: Array=[]
 	var junction_nav:=Nav.new(-50,-45,101,91,func(_x,_z):return true)
+	# Check the complete mesher, since a junction fan can otherwise
+	# silently put an opaque disc underneath a fading end.
+	var short_track:=PackedByteArray()
+	short_track.resize(junction_nav.width*junction_nav.height)
+	for x in 3:short_track[junction_nav.index(x,0)]=2
+	trails.rebuild(junction_nav,1,short_track)
+	var track:MeshInstance3D=trails.get_child(-1)
+	var track_data:=track.mesh.surface_get_arrays(0)
+	var track_points:PackedVector3Array=track_data[Mesh.ARRAY_VERTEX]
+	var track_colors:PackedColorArray=track_data[Mesh.ARRAY_COLOR]
+	check(track_points.size()>=4,"Short path missing")
+	for i in track_points.size():
+		var px:=track_points[i].x
+		check(px>=0. and px<=2.,"Patch extends past the trail end")
+		if is_zero_approx(px) or is_equal_approx(px,2.):check(track_colors[i].r<.01,"Opaque cap at trail end")
+		check(track_colors[i].g>.99,"A single lane does not have overlapping tracks")
+	var square:={}
+	for z in 3:
+		for x in 3:
+			var index:=junction_nav.index(x,z)
+			if x<2:trails.add_link(square,index,Vector2i.RIGHT,{"rank":2})
+			if z<2:trails.add_link(square,index,Vector2i.DOWN,{"rank":2})
+	var weights:=Trails.overlapping_tracks(square,junction_nav.width)
+	check(weights.size()==9,"Shared grass on a well-trodden yard")
+	check(weights[junction_nav.index(0,0)]<weights[junction_nav.index(1,0)] and weights[junction_nav.index(1,0)]<weights[junction_nav.index(1,1)],"Wear increases towards the common centre")
+	square[junction_nav.index(0,0)][Vector2i.RIGHT].rank=4
+	check(not Trails.overlapping_tracks(square,junction_nav.width).has(junction_nav.index(0,0)),"A paved lane is not an overlapping dirt track")
 	for direction: Vector2i in [Vector2i.UP,Vector2i.RIGHT,Vector2i.ONE,Vector2i.LEFT]:
 		for i in 7:
 			var p:=direction*i
@@ -174,6 +223,36 @@ func run()->void:
 	var grass_pixel:=center_pixel+Vector2i(-4,4)*Paving.SAMPLES_PER_METRE
 	check(mask.image.get_pixelv(center_pixel).a==1.0 and mask.image.get_pixelv(straight_pixel).a==1.0 and mask.image.get_pixelv(diagonal_pixel).a==1.0,"Four-way paving has one continuous interior including the diagonal branch")
 	check(mask.image.get_pixelv(grass_pixel).a==0.0,"The junction leaves grass outside the joined footprint")
+	var original:PackedByteArray=mask.image.get_data()
+	var blended:=Paving.softened_mask(mask.image)
+	var shaded:=0
+	for y in blended.get_height():
+		for x in blended.get_width():
+			var opacity:=blended.get_pixel(x,y).a
+			if opacity>0. and opacity<1.:shaded+=1
+	check(shaded>0,"Paved boundary has no gradual transition")
+	check(blended.get_pixelv(center_pixel/2).a==1. and blended.get_pixelv(grass_pixel/2).a==0.,"Street shoulders spill into intersections or vacant lots")
+	check(mask.image.get_data()==original,"Rendering must not soften the logical street footprint")
+	for age in [0,1]:
+		trails.rebuild(junction_nav,age)
+		var early:=trails.paved_surface
+		check(is_instance_valid(early),"Missing continuous clay or gravel street")
+		if not early:continue
+		var distance:PackedVector2Array=early.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2]
+		var min_dist:=1.
+		var max_dist:=0.
+		for uv in distance:
+			min_dist=minf(min_dist,uv.x)
+			max_dist=maxf(max_dist,uv.x)
+		check(min_dist<.05 and max_dist>.95,"Early paving lost its trodden centre or cart tracks")
+		check(early.material_override.get_shader_parameter("traffic_wear").y>0. if age==1 else early.material_override.get_shader_parameter("traffic_wear").y==0.,"Wrong age for cart wheels")
+		var base:Texture2D=Materials.finish(age,4,Materials.variant_at(trails.center),true).get_shader_parameter("albedo_map")
+		check(early.material_override.get_shader_parameter("albedo_map")==base,"Paving replaced the historical surface")
+	var fan:=SurfaceTool.new()
+	fan.begin(Mesh.PRIMITIVE_TRIANGLES)
+	trails.draw_disc(fan,Vector2.ZERO,1.,func(x,z):return .21*x+.14*z,Vector2.ZERO)
+	var verts:PackedVector3Array=fan.commit_to_arrays()[Mesh.ARRAY_VERTEX]
+	for v in verts:check(absf(v.y-(.21*v.x+.14*v.z+.018))<.001,"Bend lost contact with the slope")
 	trails.rebuild(junction_nav,2)
 	var paved: Node=trails.paved_surface
 	check(is_instance_valid(paved) and paved.name=="ContinuousStreetPaving","Roman paving is drawn with one terrain-conforming surface")
@@ -188,4 +267,5 @@ func run()->void:
 		if traffic_nav.road_strength(int(key))>=4.:developed+=1
 	check(developed>=50,"Ten-person towns develop worn roads in an hour despite traffic sampling and decay")
 	host.free()
+	test_taper()
 	print("CITY_STREET_RENDER ",checks," checks, ",failures," failures");quit(1 if failures else 0)

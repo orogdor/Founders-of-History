@@ -54,7 +54,8 @@ static func build(model:Node3D,kit:Kit,plan:Dictionary,frame:Dictionary,a:Vector
 	if frame.finish in ["wood","stave","bamboo","weave"]:face = .111
 	var zone := str(plan.get("regionalArchitectureV1",{}).get("climate","temperate"))
 	if opening.type=="window":
-		window(f,model,age,section,face,w,lo,hi,style,clearance_m,zone,frame.height)
+		var kind:=str(plan.get("proportionsV1",{}).get("kind",str(plan.get("id","")).get_slice("@",0)))
+		window(f,model,age,section,face,w,lo,hi,style,clearance_m,zone,frame.height,kind)
 	else:
 		door(f,model,plan,age,section,face,w,hi,style,clearance_m,zone,frame.height)
 
@@ -66,7 +67,19 @@ static func arch(f:Face,w:float,y:float,z:float,rise:float,red:bool,through:=tru
 	if through:f.piece("BrickHaunch" if red else "StoneHaunch",0,y+rise*.511,0,w,rise*1.022,z*2.+.012)
 	f.piece("BrickHead" if red else "StoneHead",0,y+rise*.74,0,w*1.3,rise*1.48,z*2.+.196)
 
-static func window(f:Face,model:Node3D,age:int,section:Profiles.Section,z:float,w:float,lo:float,hi:float,style:String,free:Vector2,zone:String,wall_top:float) -> void:
+# Auto-plans use the same rectangular opening for many purposes.
+# Vary the infill inside the cut, keeping the editor's clear width and sill.
+static func lattice_for(kind:String,joint:String,variant:int)->String:
+	match kind:
+		"chapel","monastery","hall","keep","study","library","scriptorium","academy":
+			return "StoneLights" if joint in STONE+BRICK else "TimberLights"
+		"smith","bronze_foundry","smelter","master_workshop","cartwright","mill","saw","stable","lumber","bakery":
+			return "OakTransom"
+		"house","inn","merchant_house","courtyard_house":
+			if posmod(variant,4)==0:return "TimberLights"
+	return "CrossCasement" if posmod(variant,3)!=2 else "RedCasement"
+
+static func window(f:Face,model:Node3D,age:int,section:Profiles.Section,z:float,w:float,lo:float,hi:float,style:String,free:Vector2,zone:String,wall_top:float,kind:String) -> void:
 	var h := hi-lo
 	var mid := (lo+hi)*.5
 	var bare := style in ["hole","slit"]
@@ -89,7 +102,10 @@ static func window(f:Face,model:Node3D,age:int,section:Profiles.Section,z:float,
 		h=hi-lo
 	for sign_:float in [-1.,1.]:
 		f.piece(jamb,sign_*(w*.5+trim*.39),mid-.5*rise,0,trim,h+.047-rise,reveal)
-	f.piece("DripSill" if stone_sill else "OakRail",0,lo-.035,.039,w+trim*3.4,.079,reveal+.12)
+	if age==3 and not stone_sill and not bare:
+		f.piece("CarvedSill",0,lo-.054,.055,w+trim*3.4,.128,reveal+.125)
+	else:
+		f.piece("DripSill" if stone_sill else "OakRail",0,lo-.035,.039,w+trim*3.4,.079,reveal+.12)
 	if arched:
 		arch(f,w,hi-rise,z,rise,mill or age==2)
 	elif hi<wall_top+.02:
@@ -115,7 +131,17 @@ static func window(f:Face,model:Node3D,age:int,section:Profiles.Section,z:float,
 		if style=="sash":
 			for sign_:float in [-1.,1.]:
 				f.piece("Whitewash",sign_*(w*.5+.045),mid,z+.024,.092,h+.119,.064)
-	elif style in ["lattice","archwin"]:
+	elif style in ["lattice","tallLattice"] and age==3:
+		# Two stacked fields keep the diamonds in proportion on a tall
+		# light. The short upper section opens above a wooden transom.
+		var cells:=2 if style=="tallLattice" or h>w*1.52 else 1
+		var lattice:=lattice_for(kind,section.joint,model.texture_variant)
+		for i in cells:
+			f.piece(lattice,0,lo+(i+.5)*h/cells,.018,w,h/cells,.057,Kit.FRAME)
+		if cells==2:f.piece("OakRail",0,mid,.037,w+.036,.055,.091)
+	elif age==2 and style=="lattice" and (kind in ["taberna","merchant_house","hall","library"] or model.texture_variant%3==1):
+		f.piece("Transenna",0,mid,.012,w,h,.064,Kit.FRAME)
+	elif style in ["lattice","archwin","tallLattice"]:
 		if age==3:
 			for slope:float in [-1.,1.]:
 				for offset in range(-2,3):
@@ -127,25 +153,60 @@ static func window(f:Face,model:Node3D,age:int,section:Profiles.Section,z:float,
 			for i in range(1,4):
 				f.piece("OakBat",w*(i*.25-.5),mid,.026,.018,h,.025,Kit.FRAME)
 				f.piece("OakRail",0,lo+h*i*.25,.005,w,.019,.02,Kit.FRAME)
-	if style=="shutter" or (age==2 and style=="lattice") or (age==4 and style=="sash"):
+	var weather_leaves:bool=age==3 and style=="lattice" and (zone in ["cold","wet"] or (kind in ["house","inn","merchant_house"] and model.texture_variant%2==1))
+	if style=="shutter" or weather_leaves or (age==2 and style=="lattice") or (age==4 and style=="sash"):
 		for side in 2:
 			var width := minf(free[side],w*.49)
 			if width<.108:continue
 			var x := (-1. if side==0 else 1.)*(w*.5+trim+.025+width*.5)
 			var leaf := "OiledShutter" if age in [1,3] else "RedShutter" if age==2 else "Shutter"
+			if age==1:leaf="OchreLeaf"
+			if age==2:leaf="PompeiiLeaf"
+			if age==3:leaf="WoadLeaf" if model.texture_variant%3==1 else "ChestnutLeaf"
 			if curtain:leaf="Screen" if age<4 else "Louvre"
 			f.piece(leaf,x,mid,z+.096,width,h,.075)
 			if age>=3:
 				for sign_:float in [-1.,1.]:
-					f.piece("Iron",x,mid+h*.31*sign_,z+.138,width*.91,.027,.02,Kit.HARDWARE)
+					if age==3 and width>.18:
+						f.piece("LilyHinge",x,mid+h*.34*sign_,z+.15,width*.94,minf(.068,h*.118),.034,Kit.HARDWARE,PI if side==0 else 0.)
+					else:
+						f.piece("Iron",x,mid+h*.31*sign_,z+.138,width*.91,.027,.02,Kit.HARDWARE)
+	var screen:=style=="hole" or (style=="shutter" and kind in ["study","library","hall","warehouse","barracks"])
+	if screen and age==1 and h>.16 and w>.28:
+		f.piece("BoundGrille",0,mid,z*.5,w*.976,h*.99,.058,Kit.FRAME)
+	if style=="slit" and age in [1,2,3] and w>.12:
+		# A projecting drip and stone returns leave the narrow gap clear.
+		f.piece("DripSill" if stone_sill else "OakRail",0,lo-.048,z+.065,w+.084,.052,.17,Kit.FRAME)
 	if curtain and style!="slit" and hi < wall_top-.1:
-		f.piece("Rushwork",0,hi-h*.115,z+.097,w+.118,h*.27,.062,Kit.FRAME)
+		if age<=3:
+			f.piece("MadderBlind" if age==2 else "RushBlind",0,hi-h*.108,z+.097,w+.094,h*.248,.066,Kit.FRAME)
+		else:
+			f.piece("Rushwork",0,hi-h*.115,z+.097,w+.118,h*.27,.062,Kit.FRAME)
 		f.piece("OakRail",0,hi-h*.25,z+.123,w+.185,.039,.058,Kit.FRAME)
 	if modern:
 		var n := 3 if zone in ["dry","monsoon"] else 1
 		for i in n:
 			f.piece("PressedSteel",0,hi+.089-i*.092,z+.123,w+.21,.059,.27,Kit.FRAME)
 
+
+# Finish is selected by the same site variant as the wall. Both leaves
+# of a paired door share the finish, including on an edited upper storey.
+static func panel_for(age:int,style:String,variant:int,formal:bool)->String:
+	if style=="wattle":return "PlaitedDoor"
+	if age==1:
+		if style=="mycenaean" or formal or variant%3==2:return "RebatedCedar"
+		return "PeggedPanel"
+	if age==2:
+		if style=="greek":return "PaintedDoor"
+		if formal:return "Cinnabar" if variant%2==1 else "Cypress"
+		return ["TuscanPanel","PaintedDoor","TuscanPanel","Cinnabar","Cypress","TuscanPanel","Cinnabar","TuscanPanel"][posmod(variant,8)]
+	if age==3:
+		if formal and variant%2==0:return "Linenfold"
+		return ["OakWicket","WoadWicket","OakWicket","RedWicket","OakWicket","WoadWicket","Linenfold","OakWicket"][posmod(variant,8)]
+	if age==4:return "FramedDoor"
+	if age==5:return "PanelDoor"
+	if age==6 and style not in ["hide","arched","greek","mycenaean"]:return "VerdigrisPaint"
+	return "PlankDoor"
 
 static func door(f:Face,model:Node3D,plan:Dictionary,age:int,section:Profiles.Section,z:float,w:float,hi:float,style:String,free:Vector2,zone:String,wall_top:float) -> void:
 	var masonry := section.joint in STONE
@@ -188,6 +249,9 @@ static func door(f:Face,model:Node3D,plan:Dictionary,age:int,section:Profiles.Se
 			arch(f,w,hi,z,.118,true,false)
 		else:
 			f.piece(section.lintel,0,hi+above*.44,.027,w+.34,above,z*2.+.19)
+	if age==0:
+		for side:float in [-1.,1.]:
+			f.piece("LinenLashing",side*(w*.5+.058),hi-.19,.018,.166,.106,z*2.+.16,Kit.HARDWARE)
 	if style=="hide":
 		for side:float in [-1.,1.]:
 			f.piece("TiedHide",side*w*.43,hi*.52,z+.075,w*.267,hi*.93,.136)
@@ -208,6 +272,9 @@ static func door(f:Face,model:Node3D,plan:Dictionary,age:int,section:Profiles.Se
 	var width := w*(.496 if double else .982)
 	var height := hi-.084-(minf(.27,w*.36) if style=="arched" else 0.)
 	var left := free.x>=free.y
+	var variant:int=model.texture_variant
+	var formal:=str(plan.get("id","")).get_slice("@",0) in ["hall","chapel","academy","library","keep","merchant_house","bronze_noble_house"]
+	var name:=panel_for(age,style,variant,formal)
 	for i in (2 if double else 1):
 		var sign_ := -1. if (i==0)==left else 1.
 		var gap := free[0 if sign_<0. else 1]
@@ -220,13 +287,6 @@ static func door(f:Face,model:Node3D,plan:Dictionary,age:int,section:Profiles.Se
 		var hinge := Vector3(sign_*(w*.5+.012),height*.5+.059,z+.098)
 		var origin := f.origin+f.basis*hinge-axis.x*sign_*width*.5
 		var panel := Face.new(f.parts,origin,axis.z)
-		var name := "PlankDoor"
-		if age==2:name="PaintedDoor" if double or style=="greek" else "ClenchedDoor"
-		elif age==3:name="ClenchedDoor"
-		elif age==4:name="FramedDoor"
-		elif age==5:name="PanelDoor"
-		elif modern:name="VerdigrisPaint"
-		if style=="wattle":name="PlaitedDoor"
 		panel.piece(name,0,0,0,width,height,.065)
 		if age==0 or style=="wattle":continue
 		if modern:
@@ -235,15 +295,35 @@ static func door(f:Face,model:Node3D,plan:Dictionary,age:int,section:Profiles.Se
 			panel.piece("PressedSteel",0,-height*.446,0,width,.124,.088,Kit.FRAME)
 			for inset in 3:
 				panel.piece("PressedSteel",width*.19*sign_,height*(.135+.088*inset),0,width*.31,.069,.076,Kit.FRAME)
+		if age in [1,2,3]:
+			# Put ornaments on the face visible from the street when folded.
+			# Keep the latch on the leaf, not in the open span.
+			var front:=Face.new(f.parts,origin,-axis.z)
+			var crest:=minf(width*.236,.188)
+			if (age==1 and (formal or variant%2==1)) or (age==3 and variant%2==1):
+				front.piece("CarvedRose",0,height*.21,.055,crest,crest,.046,Kit.HARDWARE)
+			elif age==2 and (formal or variant%4!=3):
+				var plate:="BossPlate" if variant%2==1 else "SunDisk"
+				front.piece(plate,0,height*.145,.056,crest,crest,.048,Kit.HARDWARE)
+			for side:float in [-1.,1.]:
+				var pin:="BronzePin" if age<3 else "IronPin"
+				front.piece(pin,-sign_*width*.378,height*.334*side,.088 if age>=2 else .05,.056,.056,.042,Kit.HARDWARE)
+				if age>=2:
+					var band:="PivotBand" if age==2 else "ScrollHinge" if variant%3==1 else "LilyHinge"
+					front.piece(band,-sign_*width*.218,height*.334*side,.057,width*.55,.134 if band=="ScrollHinge" else .092,.049,Kit.HARDWARE,PI if sign_<0. else 0.)
+			if age==1:
+				front.piece("CedarBolt",sign_*width*.193,-height*.035,.069,minf(.31,width*.39),.093,.079,Kit.HARDWARE)
+			else:
+				panel.piece("ForgedBolt",-sign_*width*.193,-height*.035,.069,minf(.31,width*.39),.093,.079,Kit.HARDWARE)
 		if age==1:
-			panel.piece("OakBat",-.37*sign_*width,0,-.055,.042,.261,.063,Kit.FRAME)
+			panel.piece("OakBat",-.37*sign_*width,0,.055,.042,.261,.063,Kit.FRAME)
 			continue
 		var knob:String = ["","","RingPull","RingPull","Knob","Knob","Lever"][age]
 		var handle := .137 if age in [2,3] else .093
 		panel.piece(knob,-sign_*width*.304,-height*.024,-.081,handle,handle,.093,Kit.HARDWARE)
 		if age in [2,3,4]:
 			for side:float in [-1.,1.]:
-				panel.piece("Strap",sign_*width*.241,height*.34*side,-.056,width*.54,.115,.049,Kit.FRAME,PI if sign_>0. else 0.)
+				panel.piece("Strap",sign_*width*.241,height*.34*side,-.056 if age==4 else .056,width*.54,.115,.049,Kit.FRAME,PI if sign_>0. else 0.)
 				if age==2:
 					for stud in 3:
 						panel.piece("Stud",width*(stud-1)*.321,height*.221*side,-.046,.042,.041,.033,Kit.HARDWARE)

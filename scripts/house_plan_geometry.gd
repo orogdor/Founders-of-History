@@ -69,6 +69,15 @@ static func l_roof_footprint(rooms: Array) -> Dictionary:
  return {"outline":outline,"corner":outer,"x_axis":x_axis,"z_axis":z_axis,
   "size":Vector2(horizontal.length(),vertical.length()),"inset":Vector2(notch.dot(x_axis),notch.dot(z_axis))}
 
+# The threshold is on the wall. The upper landing turns the last part
+# of the route through ninety degrees. Old straight stairs have one leg.
+static func stair_segments(stairs: Dictionary) -> Array:
+ var a:=point(stairs.start)
+ var b:=point(stairs.end)
+ if not stairs.get("alongWall",false):return [[a,b]]
+ var landing:=Vector2(b.x,a.y)
+ return [[a,landing],[landing,b]]
+
 static func closest(p: Vector2,a: Vector2,b: Vector2) -> Vector2:
  var d:=b-a;var t:float=clampf((p-a).dot(d)/(d.length_squared() if d.length_squared()!=0 else 1.0),0,1)
  return a.lerp(b,t)

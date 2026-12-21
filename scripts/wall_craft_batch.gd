@@ -72,7 +72,7 @@ func face(vertices:PackedVector3Array,coords:PackedVector2Array,out:Vector3,tint
 		group.append(start+(i-1 if reverse else i))
 	if level==BODY:solid_faces+=vertices.size()-2
 
-func install(parent:Node3D,gable:=false) -> void:
+func install(parent:Node3D,gable:=false,label:="") -> void:
 	if points.is_empty():return
 	var arrays:=[]
 	arrays.resize(Mesh.ARRAY_MAX)
@@ -96,6 +96,10 @@ func install(parent:Node3D,gable:=false) -> void:
 	mesh.surface_set_material(0,material())
 	var node:=MeshInstance3D.new()
 	node.mesh=mesh
+	if label!="":
+		node.name=label
+		parent.add_child(node)
+		return
 	node.name="RoofGableEnds" if gable else "WallCraft"
 	node.set_meta("wall_gable" if gable else "wall_sculpt",count)
 	node.set_meta("wall_depth",max_lift)

@@ -655,7 +655,8 @@ func conform_designed_yard(model: Node3D) -> void:
 			at.y=display_height(at.x,at.z)+0.025
 			candidate.global_position=to_global(at)
 			continue
-		var boundary:=candidate.name.begins_with("DomesticBoundary_")
+		var boundary:=candidate.name.begins_with("DomesticBoundary_") or candidate.name=="YardVerge"
+		if candidate.name.begins_with("WorkYard") or candidate.name.begins_with("TownBoundary"):boundary=true
 		if not candidate.mesh is ArrayMesh or (not boundary and candidate.name not in ["WeatheredYard","CourtyardPaving","WornEntrancePath"]):continue
 		var lift:=0.038 if candidate.name=="WornEntrancePath" else 0.025
 		if candidate.name=="CourtyardPaving" and Period.age_of(str(model.get_meta("designer_id","")))==2:

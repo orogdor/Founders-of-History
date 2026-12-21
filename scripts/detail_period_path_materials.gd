@@ -96,15 +96,29 @@ static func surface_for(age: int, rank: int) -> String:
 	return Painted.SOIL
 
 
-static func vertex(mesh: SurfaceTool, point: Vector2, height: float, world_offset: Vector2, edge: float, shoulder: float, directional_wear := 1.0) -> void:
-	mesh.set_color(Color(1.0, 1.0, 1.0, directional_wear))
+static func vertex(mesh: SurfaceTool, point: Vector2, height: float, world_offset: Vector2, edge: float, shoulder: float, directional_wear := 1.0, contact := 1.0, density := 1.0) -> void:
+	mesh.set_color(Color(contact, density, 1.0, directional_wear))
 	mesh.set_uv(point + world_offset)
 	mesh.set_uv2(Vector2(edge, shoulder))
 	mesh.set_normal(Vector3.UP)
 	mesh.add_vertex(Vector3(point.x, height, point.y))
 
 
-static func ribbon(mesh: SurfaceTool, start: Vector2, end: Vector2, across: Vector2, height_at: Callable, world_offset: Vector2, lift: float, shoulder := 1.0, edge_rise := 0.0) -> void:
+static func ribbon(mesh: SurfaceTool, start: Vector2, end: Vector2, across: Vector2, height_at: Callable, world_offset: Vector2, lift: float, shoulder := 1.0, edge_rise := 0.0, fade_start:=false, fade_end:=false, density:=Vector2.ONE) -> void:
+	# Leave the centre of a one-link trail intact when both ends fade.
+	if fade_start and fade_end:
+		var middle:=(start+end)*.5
+		ribbon(mesh,start,middle,across,height_at,world_offset,lift,shoulder,edge_rise,true,false)
+		ribbon(mesh,middle,end,across,height_at,world_offset,lift,shoulder,edge_rise,false,true)
+		return
+	# Intercity roads can span several metres in one strip. Keep the
+	# dissolve local to the end even when those samples are far apart.
+	if (fade_start or fade_end) and start.distance_squared_to(end)>2.25:
+		var step:=(end-start).normalized()*1.45
+		var split:=start+step if fade_start else end-step
+		ribbon(mesh,start,split,across,height_at,world_offset,lift,shoulder,edge_rise,fade_start,false)
+		ribbon(mesh,split,end,across,height_at,world_offset,lift,shoulder,edge_rise,false,fade_end)
+		return
 	var profile := RAISED_PROFILE if edge_rise > 0.0 else FLAT_PROFILE
 	var size := profile.size()
 	var points := PackedVector2Array()
@@ -116,4 +130,5 @@ static func ribbon(mesh: SurfaceTool, start: Vector2, end: Vector2, across: Vect
 			heights.append(height_at.call(point.x, point.y) + lift + edge_rise * sample.y)
 	for i in size - 1:
 		for index in [i, size + i + 1, i + 1, i, size + i, size + i + 1]:
-			vertex(mesh, points[index], heights[index], world_offset, profile[index % size].x, shoulder)
+			var terminal:=fade_start if index<size else fade_end
+			vertex(mesh, points[index], heights[index], world_offset, profile[index % size].x, shoulder, 1., 0. if terminal else 1., density.x if index<size else density.y)

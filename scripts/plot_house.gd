@@ -159,7 +159,8 @@ static func shop(plan:Dictionary,lot:Dictionary)->Dictionary:
 # A stair landing must fit inside the private yard and outside the rooms.
 static func upper_floor(plan:Dictionary)->Dictionary:
 	var yard:=PackedVector2Array()
-	for vertex:Dictionary in plan.get("yard",[]):yard.append(Geometry.point(vertex))
+	if not plan.get("yard") is Array:return {}
+	for vertex:Dictionary in plan.yard:yard.append(Geometry.point(vertex))
 	if yard.size()<3 or plan.get("rooms",[]).size()!=1:return {}
 	var shell:=Geometry.room_polygon(plan.rooms[0])
 	var front:=Land.align_front(plan)

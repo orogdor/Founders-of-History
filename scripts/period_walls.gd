@@ -17,6 +17,9 @@ static func design(type:String,age:int,tier:int)->String:
 	return ("rampart" if type=="reinforced_wall" else "curtain")+str(maxi(1,age))
 
 static func material(id:String,finish:int,overview:bool)->ShaderMaterial:
+	# Plan decoration supplies eight variants, the shared tower/wall
+	# finish has three stains, as in TownParts.material.
+	finish=posmod(finish,3)
 	var age:=0 if id.begins_with("wood") else int(id.right(1))
 	var key:=Vector3i(age,finish,int(overview))
 	if materials.has(key):return materials[key]

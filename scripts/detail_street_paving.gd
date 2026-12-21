@@ -24,7 +24,7 @@ static func stamp(span: Vector2i) -> Dictionary:
 	stamps[span]=result
 	return result
 
-static func coverage(spots: Array, segments: Array) -> Dictionary:
+static func coverage(spots: Array, segments: Array, worn:=false) -> Dictionary:
 	var bounds:=Rect2()
 	var found:=false
 	for spot: Dictionary in spots:
@@ -40,15 +40,22 @@ static func coverage(spots: Array, segments: Array) -> Dictionary:
 	var size:=end-base
 	var image:=Image.create_empty(size.x,size.y,false,Image.FORMAT_RGBA8)
 	var cells: Dictionary={}
-	for spot: Dictionary in spots:
-		if int(spot.rank)==4:
-			paint(image,base,cells,Vector2(spot.pos.x,spot.pos.z),Vector2i.ZERO)
+	# A capsule already covers both end discs. Stamp only isolated
+	# points separately, especially when rebuilding long early streets.
+	var connected:={}
 	for segment: Dictionary in segments:
-		if int(segment.rank)==4:
-			paint(image,base,cells,segment.a,Vector2i((Vector2(segment.b)-Vector2(segment.a)).round()))
+		if int(segment.rank)!=4:continue
+		var span:=Vector2i((Vector2(segment.b)-Vector2(segment.a)).round())
+		paint(image,base,cells,segment.a,span,worn)
+		connected[segment.a]=true
+		connected[segment.a+Vector2(span)]=true
+	for spot: Dictionary in spots:
+		if int(spot.rank)!=4:continue
+		var at:=Vector2(spot.pos.x,spot.pos.z)
+		if not connected.has(at):paint(image,base,cells,at,Vector2i.ZERO,worn)
 	return {"image":image,"position":Vector2(base)/SAMPLES_PER_METRE,"size":Vector2(size)/SAMPLES_PER_METRE,"cells":cells}
 
-static func paint(image: Image,base: Vector2i,cells: Dictionary,point: Vector2,span: Vector2i) -> void:
+static func paint(image: Image,base: Vector2i,cells: Dictionary,point: Vector2,span: Vector2i,worn: bool) -> void:
 	var shape:=stamp(span)
 	var brush: Image=shape.image
 	var origin: Vector2i=shape.origin
@@ -59,11 +66,27 @@ static func paint(image: Image,base: Vector2i,cells: Dictionary,point: Vector2,s
 	var hi:=Vector2i(((point+reach.max(Vector2.ZERO)+Vector2.ONE*(RADIUS+0.32))/PATCH_STEP).floor())
 	for z in range(lo.y,hi.y+1):
 		for x in range(lo.x,hi.x+1):
-			cells[Vector2i(x,z)]=true
+			var cell:=Vector2i(x,z)
+			if not worn:
+				cells[cell]=0.
+				continue
+			# Use the nearest centreline for clay and gravel wear. Crossing
+			# streets share one distance, without a new line at each stamp.
+			var relative:=Vector2(cell)*PATCH_STEP-point
+			var foot:=Vector2.ZERO if span==Vector2i.ZERO else Geometry2D.get_closest_point_to_segment(relative,Vector2.ZERO,reach)
+			cells[cell]=minf(cells.get(cell,1.),relative.distance_squared_to(foot)/(RADIUS*RADIUS))
+
+static func softened_mask(occupancy: Image) -> Image:
+	# Average the finished union once per layout. Leave the full-density
+	# occupancy mask intact for contains() and ground cover. Both layers
+	# sample the same softened edge, including where streets overlap.
+	var mask:Image=occupancy.duplicate()
+	mask.resize(ceili(mask.get_width()*.5),ceili(mask.get_height()*.5),Image.INTERPOLATE_BILINEAR)
+	return mask
 
 static func attach_mask(material: ShaderMaterial,road: Dictionary,offset: Vector2) -> void:
 	if not road.has("texture"):
-		road.texture=ImageTexture.create_from_image(road.image)
+		road.texture=ImageTexture.create_from_image(softened_mask(road.image))
 	material.set_shader_parameter("paving_mask",road.texture)
 	var origin: Vector2=road.position+offset
 	material.set_shader_parameter("paving_rect",Vector4(origin.x,origin.y,road.size.x,road.size.y))
@@ -77,14 +100,17 @@ static func contains(road: Dictionary,point: Vector2) -> bool:
 static func build(road: Dictionary,age: int,variant: int,offset: Vector2,height_at: Callable) -> MeshInstance3D:
 	var surface:=SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var heights: Dictionary={}
+	var indices:Dictionary={}
 	for cell: Vector2i in road.cells:
 		for d: Vector2i in [Vector2i.ZERO,Vector2i.RIGHT,Vector2i.DOWN,Vector2i.RIGHT,Vector2i.ONE,Vector2i.DOWN]:
 			var vertex:=cell+d
-			var point:=Vector2(vertex)*PATCH_STEP
-			if not heights.has(vertex):
-				heights[vertex]=height_at.call(point.x,point.y)+0.058
-			Paths.vertex(surface,point,heights[vertex],offset,0.0,0.0)
+			if not indices.has(vertex):
+				indices[vertex]=indices.size()
+				var point:=Vector2(vertex)*PATCH_STEP
+				var height:float=height_at.call(point.x,point.y)+.058
+				var wear:=sqrt(float(road.cells.get(vertex,1.))) if age<2 else 0.
+				Paths.vertex(surface,point,height,offset,wear,0.)
+			surface.add_index(indices[vertex])
 	var material:=Paths.finish(age,4,variant,true).duplicate() as ShaderMaterial
 	material.set_shader_parameter("joined_paving",true)
 	attach_mask(material,road,offset)
