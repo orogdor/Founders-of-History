@@ -58,6 +58,7 @@ static func make_material(color: Color,forest: float) -> ShaderMaterial:
 	if materials.has(key):return materials[key]
 	var material:=ShaderMaterial.new();material.shader=SHADER
 	material.set_shader_parameter("surface_fields",preload("res://assets/domestic/shell/surface_fields.png"))
+	preload("res://scripts/ground_layers.gd").bind(material)
 	material.set_shader_parameter("coastal_ground",Coast.GROUND_TEXTURE)
 	material.set_shader_parameter("coastal_water_cells",Coast.water_cells)
 	for family in FAMILIES:

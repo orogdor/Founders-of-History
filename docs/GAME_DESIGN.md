@@ -38,6 +38,14 @@ Eesmärk: kirjeldada soovitud lõppmängu, mitte väita, et kõik funktsioonid o
 - Kliimavööndile vastavad aastaajad mõjutavad saagikust, liikumist, vajadusi ja ressursse. Kõik kliimavööndid peavad jääma üldjoontes tasakaalus mängitavaks, kuid erinevate eeliste ja raskustega.
 - Loomadel on populatsioonid, paljunemine, kiskja-saak suhted ja taastumine. Üleküttimine võib liike piirkonnast ajutiselt välja tõrjuda.
 
+### Maastiku ja teede välimus detailkaardil (22.12.2026)
+
+- Maapind, teed ja taimed on sama detailsed kui majad: 2048 × 2048 pikslit umbes 2,6 meetri kohta koos kõrguse, normaali, kareduse ja varjuga. Lähedalt paistavad rohukõrred, lehed, oksad ja kivikesed.
+- Tee pind näitab ajastut: kiviajal tallatud muld, pronksiajal kruus, rauaajal hulknurksed kiviplaadid, keskajast munakivid. Sillutis lõpeb tervete kividega. Vähem käidud vuukides kasvab rohi.
+- Kaamera ümber kasvab päris rohi. Sillutisel, majade krundil ja vees seda ei ole, jalgrajal on see hõre ja madal.
+- Puuliigid tuntakse ära lehtede järgi (tamm, pärn, kask, kuusk, mänd, palm). Kaugelt jääb võra kuju samaks.
+- Taimed ja kivid on ainult välimus. Ressursid, liikumine ja salvestused nendest ei muutu.
+
 ## 6. Linnad, krundid ja hooned
 
 - Hooned ei ole fikseeritud ühe ruudu suuruse ega kandilise mudeliga. Mängija saab määrata erineva suuruse ja vabakujulise krundi; hoone ning hoov kohanduvad krundi, teede, müüride ja naabritega.

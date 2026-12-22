@@ -4,6 +4,7 @@
 global uniform float founders_autumn;
 #include "res://scripts/ground_micro_patch.gdshaderinc"
 #include "res://scripts/rain_rings.gdshaderinc"
+#include "res://scripts/ground_layers.gdshaderinc"
 global uniform vec4 founders_wind;
 global uniform float founders_snow;
 
@@ -25,7 +26,7 @@ vec4 detail_atlas(sampler2D art,vec2 uv,vec2 dx,vec2 dy,GroundStamps s) {
 
 vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surface_slope, float raw_height,
                   float surface_height, float shore_variation, float scarp_exposure, float stand_cover, vec3 view_vertex,
-                  inout vec3 normal, out float roughness, out float reflectance, out float occlusion) {
+                  mat3 view, inout vec3 normal, out float roughness, out float reflectance, out float occlusion) {
  vec2 atlas=point/vec2(4.5,3.9)+vec2(-625.0,-525.0);
  vec2 pasture=pasture_fields(atlas);
  float broad=pasture.x;
@@ -263,6 +264,54 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
   surface*=1.+grain*micro_fade*(.25+grit_mix*.28);
   surface+=vec3(.054,.044,.024)*smoothstep(.065,.30,grain)*micro_fade*(.47+.53*grit_mix);
  }
+ // Eye level: real blades, leaves and pebbles take over from the brush marks.
+ // They keep the hue of the place and share its soil and woodland masks.
+ float eye_level=(1.-smoothstep(16.,58.,distance_to_camera))*(1.-sand)*(1.-face)*smoothstep(.5,1.9,raw_height);
+ vec2 ground_lean=vec2(0.);
+ float bed_rough=.95;
+ float bed_shade=1.;
+ vec2 point_dx=dFdx(point),point_dy=dFdy(point);
+ if(eye_level>.01){
+  float where=n(point*.105+vec2(3.1,8.7));
+  float where_b=n(point*.131+vec2(31.,5.));
+  float stony=clamp(max(grit_mix*.85,talus*.7),0.,1.);
+  float loam=clamp(max(bare*.95*(1.-woodland*.6),(1.-temperate)*.9)+cover_zones.z*.35*(1.-woodland),0.,1.);
+  vec4 share=vec4(1.-loam,0.,loam,0.);
+  // Leaves gather in drifts under the crowns; light places stay green.
+  float drift_bed=smoothstep(.46,.74,woodland*.50+tree_stand*.12+pasture.y*.34+brush*.24);
+  share=mix(share,vec4(.46,.86,.24,0.),drift_bed*smoothstep(.12,.45,woodland)*temperate);
+  share=mix(share,vec4(.12,0.,.35,1.),stony*.8);
+  vec3 bed_colour=vec3(0.);
+  vec3 bed_mean=vec3(0.);
+  float bed_height=0.,sum=.0001,top=-1.;
+  GroundSample beds[4];
+  float lift[4];
+  for(int i=0;i<4;i++){
+   lift[i]=-1.;
+   if(share[i]<.06) continue;
+   beds[i]=layer_loose(float(i),point,point_dx,point_dy,i==2?where_b:where);
+   lift[i]=share[i]+beds[i].height*.42;
+   top=max(top,lift[i]);
+  }
+  for(int i=0;i<4;i++){
+   if(lift[i]<0.) continue;
+   float w=max(lift[i]-top+.16,0.);
+   bed_colour+=beds[i].colour*(i==1?vec3(.60,.60,.62):vec3(1.))*w; bed_mean+=layer_mean(float(i))*w;
+   bed_height+=beds[i].height*w; ground_lean+=beds[i].lean*w;
+   bed_rough+=(beds[i].rough-.95)*w; bed_shade+=(beds[i].shade-1.)*w; sum+=w;
+  }
+  bed_colour/=sum; bed_mean/=sum; bed_height/=sum; ground_lean/=sum;
+  bed_rough=clamp(.95+(bed_rough-.95)/sum,.2,1.); bed_shade=clamp(1.+(bed_shade-1.)/sum,.2,1.);
+  // Relative light of the modelled bed on the pigment of the place, and part
+  // of its own colour, so that leaves stay brown and clover green.
+  float value=dot(surface,vec3(.26,.64,.10))/max(dot(bed_mean,vec3(.26,.64,.10)),.01);
+  vec3 own=bed_colour*clamp(value,.70,1.25);
+  vec3 lit=surface*clamp(dot(bed_colour,vec3(.26,.64,.10))/max(dot(bed_mean,vec3(.26,.64,.10)),.02),.12,2.6);
+  surface=mix(surface,mix(lit,own,.70),eye_level*.94);
+  relief=mix(relief,bed_height,eye_level*.8);
+  ground_lean*=eye_level;
+  relief_scale*=1.-.8*eye_level;
+ }
  // Vihma ajal (founders_rain): maa tumeneb ja läigib, tasastes lohkudes ja paljal mullal
  // tekivad lombid, kuhu langevad vihmarõngad. Kuival ajal ei muutu midagi.
  float wet=0.,puddle=0.;
@@ -279,14 +328,17 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
  relief+=town_relief*(1.-sand)*(1.-face);
  float normal_band=max(max(fine_detail,micro_fade*.89),town_mix*town_resolution*.46);
  normal=painted_relief(view_vertex,normal,relief,relief_scale*normal_band);
+ normal=ground_normal(view,normal,ground_lean*(1.-puddle),1.15);
  // Reflectance is a surface property, not another sun painted onto the texture.
  float wet_sand=sand*(1.-tide);
  float stone_share=max(face,gravel_relief*.76)*(1.-sand);
  roughness=mix(mix(.98,.89,stone_share),.67,wet_sand);
+ roughness=mix(roughness,bed_rough,eye_level);
  reflectance=mix(mix(.105,.18,stone_share),.25,wet_sand);
  // The near height plate already contains the grain; no extra texture reads.
  float recess=1.-smoothstep(.24,.56,relief);
  occlusion=1.-recess*max(near_amount,micro_fade)*mix(.09,.17,stone_share)*(1.-wet_sand*.55);
+ occlusion*=mix(1.,bed_shade,eye_level*.7);
  if(wet>0.){
   surface*=1.-.27*wet;
   float grazing=1.-clamp(dot(normal,-normalize(view_vertex)),0.,1.);

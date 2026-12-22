@@ -2,6 +2,7 @@ extends RefCounted
 ## Converts the game's already generated surfaces into Terrain3D height regions.
 ## The simulation continues to query its authoritative campaign and city terrain.
 
+const GroundLayers=preload("res://scripts/ground_layers.gd")
 const TILE_SIZE := Vector2(225.0, 195.0)
 const REGION_SIZE := 256
 const CAMPAIGN_SHADER = preload("res://scripts/terrain3d_campaign.gdshader")
@@ -229,6 +230,8 @@ static func apply_paint(surface: Resource, job: Dictionary, images: Dictionary, 
 		if surface.get_shader_param(key) == null:
 			push_warning("Terrain3D did not bind " + key)
 			return false
+	if not job.campaign:
+		for key:String in GroundLayers.MAPS:surface.set_shader_param(key,GroundLayers.MAPS[key])
 	return surface.get_shader_rid().is_valid()
 
 static func suppressed_ground() -> ShaderMaterial:

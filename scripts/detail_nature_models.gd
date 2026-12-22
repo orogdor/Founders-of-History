@@ -2,7 +2,6 @@ extends RefCounted
 
 const ROCK_SHADER = preload("res://scripts/detail_rock.gdshader")
 const LEAF_SHADER = preload("res://scripts/detail_foliage.gdshader")
-const SHRUB_SHADER = preload("res://scripts/detail_understory.gdshader")
 const Ground = preload("res://scripts/detail_ground_material.gd")
 const Relief = preload("res://scripts/hd_texture_relief.gd")
 const NaturalSizes := {
@@ -13,7 +12,6 @@ const NaturalSizes := {
 static var rocks: Dictionary = {}
 static var shrubs: Dictionary = {}
 static var rock_paint: ShaderMaterial
-static var shrub_paint: ShaderMaterial
 static var leaf_paint: Texture2D
 
 
@@ -24,6 +22,7 @@ static func rock_mesh(kind: String, variant: int) -> Mesh:
 	if rock_paint == null:
 		rock_paint = ShaderMaterial.new()
 		rock_paint.shader = ROCK_SHADER
+		preload("res://scripts/ground_layers.gd").bind(rock_paint)
 		rock_paint.set_shader_parameter("limestone", load(Ground.NATURE_ART + "limestone.png"))
 		rock_paint.set_shader_parameter("moss", load(Ground.NATURE_ART + "wild_grass.png"))
 	var out := SurfaceTool.new()
@@ -37,6 +36,7 @@ static func rock_mesh(kind: String, variant: int) -> Mesh:
 		fracture(out, Vector3(size.x * 0.64, -0.10, size.z * 0.43), size * Vector3(0.66, 0.63, 0.76), random)
 		fracture(out, Vector3(-size.x * 0.73, -0.09, -size.z * 0.26), size * Vector3(0.62, 0.77, 0.64), random)
 	var mesh := out.commit()
+	mesh = preload("res://scripts/weathered_rock.gd").carve(mesh)
 	rocks[key] = mesh
 	return mesh
 
@@ -61,44 +61,43 @@ static func foliage(original: StandardMaterial3D, level: String, species: String
 static func shrub_mesh(variant: int) -> Mesh:
 	if shrubs.has(variant):
 		return shrubs[variant]
-	if shrub_paint == null:
-		shrub_paint = ShaderMaterial.new()
-		shrub_paint.shader = SHRUB_SHADER
-		shrub_paint.set_shader_parameter("leaves", load(Ground.NATURE_ART + "undergrowth.png"))
+	# Hazel, birch and oak scrub from the same modelled twigs as the crowns.
+	var trees := preload("res://scripts/painted_tree_models.gd")
 	var builder := SurfaceTool.new()
 	builder.begin(Mesh.PRIMITIVE_TRIANGLES)
-	builder.set_material(shrub_paint)
+	builder.set_material(trees.tree_material(["lime", "birch", "oak"][variant % 3]))
 	var random := RandomNumberGenerator.new()
 	random.seed = 20681 + variant * 2439
-	for branch in 9:
-		var yaw := TAU * float(branch) / 9.0 + random.randf_range(-0.19, 0.22)
-		var direction := Vector3(cos(yaw),0,sin(yaw))
-		var spread := random.randf_range(0.52,0.88)
-		var height := random.randf_range(0.39,0.76)
-		for node in 6:
-			var t := (float(node) + 1.0) / 6.0
-			var position := direction * (spread*t*t) + Vector3.UP * (0.09+height*t)
-			for side: float in [-1.0,1.0]:
-				var angle := yaw + side * random.randf_range(0.55,1.15)
-				var blade := Vector3(cos(angle),random.randf_range(0.07,0.34),sin(angle)).normalized()
-				var size := random.randf_range(0.14,0.24)*(1.05-0.30*t)
-				leaf_spray(builder,position,blade,size,t)
+	for branch in 17:
+		var yaw := TAU * float(branch) * 0.382 + random.randf_range(-0.2, 0.2)
+		var lean := lerpf(0.12, 1.12, sqrt(float(branch) / 16.0)) + random.randf_range(-0.1, 0.1)
+		var way := Vector3(cos(yaw) * sin(lean), cos(lean), sin(yaw) * sin(lean))
+		var length := random.randf_range(0.58, 0.86) * (1.08 - 0.22 * lean)
+		var foot := Vector3(cos(yaw), 0, sin(yaw)) * random.randf_range(0.0, 0.16) + Vector3.UP * random.randf_range(-0.05, 0.10)
+		twig_card(builder, foot, way, length, random)
 	var mesh := builder.commit()
 	shrubs[variant] = mesh
 	return mesh
 
 
-static func leaf_spray(out: SurfaceTool, origin: Vector3, direction: Vector3, length: float, tint: float) -> void:
-	var width := direction.cross(Vector3.UP).normalized()*length*0.56
-	var raised := origin + direction*length*0.51 + Vector3.UP*length*0.13
-	var tip := origin + direction*length
-	var corners := [origin, raised-width, raised+width, tip]
-	var coordinates := [Vector2(0.5,1),Vector2(0,0.52),Vector2(1,0.52),Vector2(0.5,0)]
-	for index: int in [0,1,2,2,1,3]:
-		out.set_color(Color(tint,tint,tint))
-		out.set_normal(Vector3.UP.lerp(direction,0.28).normalized())
-		out.set_uv(coordinates[index])
-		out.add_vertex(corners[index])
+## One drooping card with a twig on it: two folded strips of three spans.
+static func twig_card(out: SurfaceTool, foot: Vector3, way: Vector3, length: float, random: RandomNumberGenerator) -> void:
+	var across := way.cross(Vector3.UP).normalized().rotated(way, random.randf_range(-0.7, 0.7)) * length * 0.33
+	var fold := way.cross(across).normalized() * length * 0.07
+	if fold.y < 0.0: fold = -fold
+	var rows := []
+	for k in 4:
+		var t := k / 3.0
+		var at := foot + way * length * t + Vector3.DOWN * length * 0.20 * t * t
+		rows.append([at - across - fold, at, at + across - fold])
+	for k in 3:
+		for side in 2:
+			for corner: Vector2i in [Vector2i(k, side), Vector2i(k + 1, side), Vector2i(k, side + 1), Vector2i(k, side + 1), Vector2i(k + 1, side), Vector2i(k + 1, side + 1)]:
+				var p: Vector3 = rows[corner.x][corner.y]
+				out.set_color(Color(clampf(0.35 + p.length() * 0.8, 0.4, 1.0), 1, 1, 1))
+				out.set_normal((p.normalized() * 0.6 + Vector3.UP * 0.7).normalized())
+				out.set_uv(Vector2(corner.y * 0.5, 1.0 - corner.x / 3.0))
+				out.add_vertex(p)
 
 
 static func fracture(out: SurfaceTool, origin: Vector3, size: Vector3, random: RandomNumberGenerator) -> void:

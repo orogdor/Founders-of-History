@@ -415,6 +415,30 @@ func blocked(point: Vector2,padding:=0.0) -> bool:
 		if (relative/(pond.size+Vector2.ONE*padding/4.2)).length_squared()<0.8:return true
 	if on_road(point,padding):return true
 	if on_local_trail(point,padding):return true
+	return on_plot(point,padding)
+
+## Share of grass that feet leave at a point: 0 on built, wet and paved
+## ground, a little on the worn footways, 1 in the open.
+func grass_left(point:Vector2)->float:
+	var padding:=.10
+	if absf(point.x)>112.4 or absf(point.y)>97.4:return 0.
+	if Landscape.near_water(point,river_segments,1.35,padding) or land.ford_approach(point,padding):return 0.
+	for pond:Dictionary in wetland_footprints:
+		var relative:Vector2=((point-pond.position)/Vector2(4.5,3.9)).rotated(float(pond.yaw))
+		if (relative/(pond.size+Vector2.ONE*padding/4.2)).length_squared()<0.8:return 0.
+	if on_road(point,padding) or on_plot(point,padding):return 0.
+	var left:=1.
+	for segment:Array in local_trail_index.get(Vector2i((point/TRAIL_BUCKET).floor()),[]):
+		var line:Vector2=segment[1]-segment[0]
+		var t:=clampf((point-segment[0]).dot(line)/maxf(.0001,line.length_squared()),0.,1.)
+		var near:=point.distance_to(segment[0]+line*t)/(float(segment[2])+padding)
+		if near>=1.:continue
+		var rank:=int(segment[3]) if segment.size()>3 else 4
+		if rank>=3:return 0.
+		left=minf(left,lerpf(.26 if rank==2 else .55,1.,smoothstep(.30,.95,near)))
+	return left
+
+func on_plot(point:Vector2,padding:float)->bool:
 	for rect in blockers:
 		var relative:=point-Vector2(rect.x,rect.z)
 		if rect.has("yaw"):relative=relative.rotated(float(rect.yaw))

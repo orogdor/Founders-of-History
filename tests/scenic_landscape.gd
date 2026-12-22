@@ -20,7 +20,8 @@ func expect(ok:bool,reason:String)->void:
 		printerr("SCENIC_FAIL ",reason)
 
 func mesh_tests()->void:
-	var budget:={"shingle":63,"shore_boulder":126,"shore_shelf":72,"driftwood":168,"bank_gravel":252,"ledge":151,"log":288}
+	# Stone blanks are carved once (small stones) or twice into finer faces.
+	var budget:={"shingle":63*4,"shore_boulder":126*16,"shore_shelf":72*16,"driftwood":168,"bank_gravel":252*4,"ledge":151*16,"log":288}
 	for kind:String in budget:
 		for variant in (1 if kind in ["bank_gravel","log"] else 2):
 			var mesh:=Art.mesh_for(kind,variant)

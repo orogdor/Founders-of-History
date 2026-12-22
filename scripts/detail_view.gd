@@ -5,6 +5,7 @@ const RiverCrossing = preload("res://scripts/period_river_crossing.gd")
 const Landscape = preload("res://scripts/detail_landscape.gd")
 const GroundMaterial = preload("res://scripts/detail_ground_material.gd")
 const DetailOcean = preload("res://scripts/detail_ocean.gd")
+const NearMeadow = preload("res://scripts/near_meadow.gd")
 const GroundCover = preload("res://scripts/detail_ground_cover.gd")
 const FieldTerrain = preload("res://scripts/field_terrain.gd")
 const Fauna=preload("res://scripts/atlas_fauna.gd")
@@ -343,6 +344,7 @@ func make_ground_cover(biome: String,share: float) -> Node3D:
 
 func add_ground_cover(biome: String,share:=1.0) -> void:
 	ground_cover=make_ground_cover(biome,share)
+	add_child(NearMeadow.new(self))
 	ground_cover.clearance_changed.connect(on_cover_clearance_changed)
 
 # Grow the close-up layer only if the player actually stays in this tile.
@@ -620,6 +622,17 @@ func conform_field(model:Node3D,ready:=true)->void:
 			if field_meshes.size()>=256:field_meshes.clear()
 			field_meshes[key]=FieldTerrain.conform_mesh(node,pose,sample,base_y)
 		node.mesh=field_meshes[key]
+		if node.name in ["FieldPlants","FieldEars"]:node.visibility_range_begin=84.
+	# The stretched plan plants give way to stalks of real size near the camera.
+	var old:=model.get_node_or_null("FieldGrain")
+	if old!=null:
+		model.remove_child(old)
+		old.queue_free()
+	if ready and model.get_child_count()>0 and model.get_child(0).has_meta("field_crop"):
+		var grain:=preload("res://scripts/field_grain.gd").sow(self,model,display_height)
+		if grain!=null:
+			model.add_child(grain)
+			grain.transform=(inverse*model.global_transform).affine_inverse()
 
 func conform_designed_yard(model: Node3D) -> void:
 	# The cursor can move the same preview between a slope and a flat

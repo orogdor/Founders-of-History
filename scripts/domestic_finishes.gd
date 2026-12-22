@@ -49,6 +49,8 @@ static func ground(plan:Dictionary,variant:int)->ShaderMaterial:
 	mat.resource_name=tag
 	mat.shader=preload("res://scripts/house_domestic_soil.gdshader")
 	mat.set_shader_parameter("painted_yard",true)
+	preload("res://scripts/ground_layers.gd").bind(mat)
+	mat.set_shader_parameter("bed_layer",0. if green else 2.)
 	mat.set_shader_parameter("earth",HERBAGE if green else TRAMPLED)
 	mat.set_shader_parameter("surface_fields",preload("res://assets/domestic/shell/surface_fields.png"))
 	mat.set_shader_parameter("soil",Color(TINTS[i],.67 if green else .57))

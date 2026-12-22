@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode diffuse_burley;
 #include "res://scripts/painted_relief.gdshaderinc"
+#include "res://scripts/ground_layers.gdshaderinc"
 
 uniform sampler2D limestone : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D moss : source_color, filter_linear_mipmap, repeat_enable;
@@ -44,6 +45,16 @@ void fragment() {
 	} else {
 		ROUGHNESS = 0.91;
 	}
+	// Crystals and pits at arm's length, from the modelled earth and gravel.
+	float metres = length(VERTEX);
+	float close = 1.0 - smoothstep(9.0, 30.0, metres);
+	if (close > 0.01) {
+		vec2 fine_uv = (face.y > 0.6 ? p.xz : ledge_uv) * 0.55;
+		vec4 fine = texture(ground_colour, vec3(fine_uv, EARTH));
+		float value = dot(fine.rgb, vec3(0.3, 0.55, 0.15)) / 0.139;
+		ALBEDO *= mix(1.0, clamp(value, 0.5, 1.6), close * 0.7);
+	}
+	ALBEDO *= vec3(0.70, 0.71, 0.72);
 	NORMAL = painted_relief(VERTEX, NORMAL, mix(rock.a, moss_height, moss_cover * 0.25), 0.043);
 	SPECULAR = 0.18;
 }

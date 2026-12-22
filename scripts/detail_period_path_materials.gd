@@ -25,6 +25,16 @@ const SHOULDERS := {
 	"period_pavingSetts": ["period_medievalMasonry", Color("dcd0ac"), 0.58, 0.104, 0.49],
 	"period_asphalt": ["period_boardConcrete", Color("d6d1bf"), 0.48, 0.042, 0.19],
 }
+# Modelled bed, its verge and the depth of the stones in metres. Asphalt
+# keeps the painted map.
+const Ground := preload("res://scripts/ground_layers.gd")
+const MODELLED := {
+	Painted.SOIL: ["earth", "earth", 0.0],
+	"period_cutClay": ["earth", "gravel", 0.0],
+	"period_aegeanGravel": ["gravel", "earth", 0.0],
+	"period_romanBasalt": ["basalt", "gravel", 0.075],
+	"period_pavingSetts": ["setts", "gravel", 0.040],
+}
 static var materials: Dictionary = {}
 
 
@@ -58,6 +68,13 @@ static func finish(age: int, rank: int, variant: int, local_path:=false) -> Shad
 	material.set_shader_parameter("shoulder_roughness", shoulder[4])
 	material.set_shader_parameter("dirt_track",family==Painted.SOIL)
 	material.set_shader_parameter("traffic_wear",wear)
+	if MODELLED.has(family):
+		var bed:Array=MODELLED[family]
+		Ground.bind(material)
+		material.set_shader_parameter("stone_centres",Ground.CENTRES)
+		material.set_shader_parameter("body_layer",float(Ground.LAYERS.find(bed[0])))
+		material.set_shader_parameter("rim_layer",float(Ground.LAYERS.find(bed[1])))
+		material.set_shader_parameter("stone_depth",bed[2])
 	materials[key] = material
 	return material
 

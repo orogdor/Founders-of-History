@@ -18,7 +18,7 @@ void fragment() {
 	float roughness,reflectance,occlusion;
 	ALBEDO = paint_detail(tint, v_vertex.xz + atlas_offset, v_vertex.xz,
 	    1.0 - abs(w_normal.y), attributes.x, v_vertex.y, attributes.y, attributes.z, attributes.a,
-	    VERTEX, shaped_normal, roughness, reflectance, occlusion);
+	    VERTEX,mat3(VIEW_MATRIX), shaped_normal, roughness, reflectance, occlusion);
 	ROUGHNESS = roughness;
 	SPECULAR = reflectance;
 	AO = occlusion;

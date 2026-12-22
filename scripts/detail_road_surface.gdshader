@@ -4,6 +4,7 @@ render_mode blend_mix, cull_disabled, diffuse_burley;
 
 #include "res://scripts/painted_relief.gdshaderinc"
 #include "res://scripts/rain_rings.gdshaderinc"
+#include "res://scripts/ground_layers.gdshaderinc"
 global uniform vec4 founders_wind;
 global uniform float founders_snow;
 
@@ -26,6 +27,12 @@ uniform bool joined_paving = false;
 uniform bool cut_below_paving = false;
 uniform sampler2D paving_mask : filter_linear, repeat_disable;
 uniform vec4 paving_rect;
+// Modelled layers of ground_layers.gdshaderinc; below zero keeps the painted
+// texture (asphalt). Depth of the stones is given in metres.
+uniform float body_layer = -1.0;
+uniform float rim_layer = 2.0;
+uniform float stone_depth = 0.0;
+uniform sampler2D stone_centres : filter_nearest, repeat_enable;
 
 // Trace the height texture in view direction. Limit travel to preserve
 // legibility of the paving and to avoid unstable grazing-angle samples.
@@ -53,7 +60,33 @@ vec2 material_uv(sampler2D map, vec2 uv, vec2 dx, vec2 dy, vec2 slope, float dep
 	return relief_uv(map, uv, dx, dy, travel);
 }
 
+vec2 stone_uv(vec2 uv, vec2 dx, vec2 dy, vec2 travel) {
+	// A softened height keeps the grain out of the stone edges.
+	dx = dx * 2.0 + sign(dx) * 0.0018;
+	dy = dy * 2.0 + sign(dy) * 0.0018;
+	float over = 0.0, under = 1.0;
+	for (int i = 1; i <= 14; i++) {
+		float layer = float(i) / 14.0;
+		if (1.0 - textureGrad(ground_colour, vec3(uv - travel * layer, body_layer), dx, dy).a <= layer) {
+			under = layer;
+			break;
+		}
+		over = layer;
+	}
+	for (int k = 0; k < 4; k++) {
+		float mid = (over + under) * 0.5;
+		if (1.0 - textureGrad(ground_colour, vec3(uv - travel * mid, body_layer), dx, dy).a <= mid) { under = mid; } else { over = mid; }
+	}
+	return uv - travel * (over + under) * 0.5;
+}
+
+float rubbed_hint(float across, vec2 wear) {
+	return (1.0 - smoothstep(0.2, 0.7, across)) * wear.x * 0.2;
+}
+
 void fragment() {
+	bool modelled = body_layer > -0.5;
+	bool laid = body_layer > 3.5;
 	vec2 world = UV;
 	vec2 mask_uv = vec2(0.0);
 	float paving_alpha = 1.0;
@@ -62,9 +95,22 @@ void fragment() {
 		mask_uv = (world - paving_rect.xy) / paving_rect.zw;
 		float in_bounds = step(0.0, min(mask_uv.x, mask_uv.y)) * step(max(mask_uv.x, mask_uv.y), 1.0);
 		float city_coverage = texture(paving_mask, mask_uv).a * in_bounds;
+		float stony = 0.0;
+		if (laid && joined_paving && length(VERTEX) < 95.0) {
+			// Whole stones stay or go with their middle, so that the street
+			// ends in its last blocks and not in a cut across them.
+			float size = layer_metres(body_layer);
+			vec4 cell = textureLod(stone_centres, world / size, 0.0);
+			vec2 way = ((body_layer < 4.5 ? cell.rg : cell.ba) - 0.50196) / 2.5 * size;
+			float middle = texture(paving_mask, mask_uv + way / paving_rect.zw).a * in_bounds;
+			stony = 1.0 - smoothstep(60.0, 95.0, length(VERTEX));
+			city_coverage = mix(city_coverage, step(0.46, middle), stony);
+		} else if (laid && cut_below_paving) {
+			city_coverage = smoothstep(0.86, 1.0, city_coverage);
+		}
 		// Worn paving dissolves into soil at its outer edge only. The same
 		// world-space breakup cuts the underlying trail at the junction.
-		city_coverage += 1.64 * clumps * city_coverage * (1.0 - city_coverage);
+		city_coverage += (1.0 - stony) * 1.64 * clumps * city_coverage * (1.0 - city_coverage);
 		paving_alpha = joined_paving ? city_coverage : 1.0 - city_coverage;
 		if (paving_alpha < 0.015) {
 			discard;
@@ -103,25 +149,79 @@ void fragment() {
 		crest = bank * paving_alpha * 0.5;
 	}
 
-	vec2 main_uv = world * surface_frequency;
-	vec2 main_dx = dFdx(main_uv);
-	vec2 main_dy = dFdy(main_uv);
-	vec2 edge_uv = world * shoulder_frequency + vec2(0.43, 0.71);
-	vec2 edge_dx = dFdx(edge_uv);
-	vec2 edge_dy = dFdy(edge_uv);
-	vec2 body_hit = material_uv(height_map, main_uv, main_dx, main_dy, slope, relief_metres * near_view * (1.0 - bank));
-	vec3 body = textureGrad(albedo_map, body_hit, main_dx, main_dy).rgb;
-	float body_height = textureGrad(height_map, main_uv, main_dx, main_dy).r;
-	float body_shading = mix(0.79, 1.06, smoothstep(0.16, 0.84, body_height));
-	vec3 road = mix(body, surface_color.rgb, 0.43) * body_shading * surface_reflectance;
-	float height = body_height * relief_metres;
-	if (bank > 0.001) {
-		vec2 edge_hit = material_uv(shoulder_height_map, edge_uv, edge_dx, edge_dy, slope, shoulder_relief * near_view);
-		vec3 rim = textureGrad(shoulder_map, edge_hit, edge_dx, edge_dy).rgb;
-		float rim_height = textureGrad(shoulder_height_map, edge_uv, edge_dx, edge_dy).r;
-		float rim_shading = mix(0.77, 1.09, smoothstep(0.13, 0.87, rim_height));
-		road = mix(road, mix(rim, shoulder_color.rgb, 0.54) * rim_shading * 0.70, bank);
-		height = mix(height, rim_height * shoulder_relief, bank) + crest * 0.041;
+	vec3 road;
+	float height;
+	float body_height;
+	vec2 lean = vec2(0.0);
+	float layer_rough = -1.0;
+	float layer_shade = 1.0;
+	vec2 world_dx = dFdx(world), world_dy = dFdy(world);
+	float edge_near = 0.0;
+	if (modelled) {
+		vec2 travel = vec2(0.0);
+		if (stone_depth > 0.0 && distance_to_camera < 24.0) {
+			vec3 look = transpose(mat3(VIEW_MATRIX)) * VIEW;
+			travel = look.xz / max(look.y, 0.34) * stone_depth * (1.0 - smoothstep(12.0, 24.0, distance_to_camera));
+			travel /= layer_metres(body_layer);
+		}
+		GroundSample body;
+		if (laid) {
+			vec2 uv = world / layer_metres(body_layer);
+			vec2 dx = world_dx / layer_metres(body_layer), dy = world_dy / layer_metres(body_layer);
+			if (length(travel) > 0.0006) { uv = stone_uv(uv, dx, dy, travel); }
+			body = layer_at(body_layer, uv, dx, dy);
+			body.colour *= 1.10;
+		} else {
+			body = layer_loose(body_layer, world, world_dx, world_dy, weather_patch(world * 0.21 + 3.7));
+			body.colour *= 1.12;
+		}
+		body.colour *= 0.86 + 0.28 * weather_patch(world * 0.31 + 11.0);
+		float seat = body.height;
+		if (joined_paving) { edge_near = bank; bank *= 0.0; }
+		float rim_amount = bank * (laid ? 1.0 : 0.85);
+		if (rim_amount > 0.01) {
+			GroundSample rim = layer_loose(rim_layer, world + 13.7, world_dx, world_dy, weather_patch(world * 0.27 + 21.0));
+			float w = smoothstep(0.32, 0.68, rim_amount + (rim.height - body.height) * 0.45);
+			body = GroundSample(mix(body.colour, rim.colour, w), mix(body.height, rim.height, w), mix(body.lean, rim.lean, w), mix(body.rough, rim.rough, w), mix(body.shade, rim.shade, w));
+		}
+		if (laid) {
+			// Earth and grass creep into the joints where fewer feet pass.
+			float joint = 1.0 - smoothstep(0.30, 0.62, body.height);
+			float green = joint * smoothstep(0.42, 0.66, weather_patch(world * 0.55 + 5.0) + edge_near * 0.55 - rubbed_hint(across, traffic_wear));
+			if (green > 0.02 && distance_to_camera < 60.0) {
+				GroundSample turf = layer_loose(MEADOW, world, world_dx, world_dy, 0.37);
+				body.colour = mix(body.colour, turf.colour * 1.35, green * 0.85);
+				body.lean = mix(body.lean, turf.lean, green);
+			}
+			body.colour *= 1.0 - 0.16 * edge_near;
+		}
+		body_height = body.height;
+		road = body.colour;
+		lean = body.lean;
+		layer_rough = body.rough;
+		layer_shade = body.shade;
+		height = crest * 0.030;
+	} else {
+		vec2 main_uv = world * surface_frequency;
+		vec2 main_dx = dFdx(main_uv);
+		vec2 main_dy = dFdy(main_uv);
+		vec2 edge_uv = world * shoulder_frequency + vec2(0.43, 0.71);
+		vec2 edge_dx = dFdx(edge_uv);
+		vec2 edge_dy = dFdy(edge_uv);
+		vec2 body_hit = material_uv(height_map, main_uv, main_dx, main_dy, slope, relief_metres * near_view * (1.0 - bank));
+		vec3 body = textureGrad(albedo_map, body_hit, main_dx, main_dy).rgb;
+		body_height = textureGrad(height_map, main_uv, main_dx, main_dy).r;
+		float body_shading = mix(0.79, 1.06, smoothstep(0.16, 0.84, body_height));
+		road = mix(body, surface_color.rgb, 0.43) * body_shading * surface_reflectance;
+		height = body_height * relief_metres;
+		if (bank > 0.001) {
+			vec2 edge_hit = material_uv(shoulder_height_map, edge_uv, edge_dx, edge_dy, slope, shoulder_relief * near_view);
+			vec3 rim = textureGrad(shoulder_map, edge_hit, edge_dx, edge_dy).rgb;
+			float rim_height = textureGrad(shoulder_height_map, edge_uv, edge_dx, edge_dy).r;
+			float rim_shading = mix(0.77, 1.09, smoothstep(0.13, 0.87, rim_height));
+			road = mix(road, mix(rim, shoulder_color.rgb, 0.54) * rim_shading * 0.70, bank);
+			height = mix(height, rim_height * shoulder_relief, bank) + crest * 0.041;
+		}
 	}
 	ALBEDO = road * (1.0 + sweep * 0.045);
 	ALPHA = paving_alpha;
@@ -183,7 +283,10 @@ void fragment() {
 	}
 	float height_strength = 1.0 - smoothstep(35.0, 92.0, distance_to_camera);
 	NORMAL = painted_relief(VERTEX, normal, height, 0.64 * height_strength);
-	ROUGHNESS = mix(mix(0.96, 0.55, wet * 0.7), 0.07, puddle);
+	if (modelled) {
+		NORMAL = ground_normal(mat3(VIEW_MATRIX), NORMAL, lean * (1.0 - puddle) * (1.0 - 0.7 * founders_snow), 1.1);
+	}
+	ROUGHNESS = mix(mix(modelled ? layer_rough : 0.96, 0.55, wet * 0.7), 0.07, puddle);
 	SPECULAR = mix(mix(0.13, 0.3, wet * 0.5), 0.48, puddle);
 	float loose = dirt_track ? 1. : clamp(bank+.12,.0,1.);
 	float grain = close_grain(world*1.07,mix(MINERAL_FIELD,EARTH_FIELD,loose),distance_to_camera);
@@ -191,5 +294,6 @@ void fragment() {
 	ALBEDO = worn_tint(ALBEDO,grain,1.43);
 	NORMAL = close_normal(VERTEX,NORMAL,grain*mix(.0034,.0064,loose));
 	ROUGHNESS = clamp(ROUGHNESS-grain*.35,.07,1.);
-	AO = 1.-.48*max(-grain,0.);
+	AO = (1.-.48*max(-grain,0.)) * mix(1., layer_shade, .8);
+	AO_LIGHT_AFFECT = .25;
 }

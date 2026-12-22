@@ -29,6 +29,7 @@ static func mesh_for(kind:String, variant:int)->Mesh:
 		if rock_paint==null:
 			rock_paint=ShaderMaterial.new()
 			rock_paint.shader=ROCK_PAINT
+			preload("res://scripts/ground_layers.gd").bind(rock_paint)
 			rock_paint.set_shader_parameter("limestone",load(Ground.NATURE_ART+"limestone.png"))
 			rock_paint.set_shader_parameter("moss",load(Ground.NATURE_ART+"wild_grass.png"))
 			rock_paint.set_shader_parameter("weathered_patina",true)
@@ -65,6 +66,7 @@ static func mesh_for(kind:String, variant:int)->Mesh:
 					var tint:=Color("aababb").lerp(Color("e3d1ab"),rng.randf())
 					cobble(out,p,Vector3(size,size*.52,size*.81),rng,tint,6)
 	var mesh:=out.commit()
+	if kind not in ["driftwood","log"]:mesh=preload("res://scripts/weathered_rock.gd").carve(mesh,1 if kind in ["bank_gravel","shingle"] else 2)
 	cache[key]=mesh
 	return mesh
 

@@ -3,11 +3,13 @@ render_mode cull_disabled, depth_draw_never;
 #include "res://scripts/close_surface.gdshaderinc"
 
 #include "res://scripts/weather_brush.gdshaderinc"
+#include "res://scripts/ground_layers.gdshaderinc"
 
 uniform sampler2D earth : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D gravel : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform vec4 soil : source_color;
 uniform bool painted_yard = false;
+uniform float bed_layer = 2.0;
 uniform vec2 tile_offset = vec2(0.0);
 global uniform float founders_rain;
 global uniform float founders_snow;
@@ -19,6 +21,9 @@ void vertex() {
 
 void fragment() {
 	float grain;
+	vec2 lean = vec2(0.0);
+	float metres = length(VERTEX);
+	vec2 gx = dFdx(world_ground), gy = dFdy(world_ground);
 	float detail = close_grain(world_ground*1.07,EARTH_FIELD,length(VERTEX));
 	float rock = smoothstep(.12,.39,detail);
 	detail *= (1.-.73*founders_snow)*(1.-.25*founders_rain);
@@ -41,6 +46,17 @@ void fragment() {
 		ALPHA = COLOR.a;
 		grain = mix(coarse, grit, 0.75);
 	}
+	float eye_level = 1.0 - smoothstep(18.0, 60.0, metres);
+	if (eye_level > 0.01) {
+		// Swept earth with pebbles and chaff, or the turf of a green yard.
+		GroundSample bed = layer_loose(bed_layer, world_ground + 5.3, gx, gy, weather_patch(world_ground * 0.17 + 9.0));
+		float value = dot(ALBEDO, vec3(0.26, 0.64, 0.10)) / dot(layer_mean(bed_layer), vec3(0.26, 0.64, 0.10));
+		vec3 own = mix(ALBEDO * dot(bed.colour, vec3(0.26, 0.64, 0.10)) / dot(layer_mean(bed_layer), vec3(0.26, 0.64, 0.10)), bed.colour * clamp(value, 0.6, 1.5), 0.6);
+		ALBEDO = mix(ALBEDO, own, eye_level * 0.88);
+		grain = mix(grain, bed.height, eye_level * 0.7);
+		lean = bed.lean * eye_level;
+		AO = mix(1.0, bed.shade, eye_level);
+	}
 	// Break up the shoulder with clumps in ground coordinates. Preserve
 	// fully clear samples at fences, the gate and the ends of worn paths.
 	float clump = weather_patch(world_ground * 1.53);
@@ -51,8 +67,9 @@ void fragment() {
 	ALBEDO = worn_tint(ALBEDO,detail,1.62);
 	ALBEDO = mix(ALBEDO,ALBEDO.ggg*vec3(1.18,1.10,1.03),rock*.55);
 	NORMAL = close_normal(VERTEX,normalize(NORMAL),detail*.0064);
+	NORMAL = ground_normal(mat3(VIEW_MATRIX),NORMAL,lean,.9);
 	ROUGHNESS = clamp(ROUGHNESS-.084-.32*detail,.36,1.);
-	AO = 1.-.44*max(-detail,0.);
+	AO *= 1.-.44*max(-detail,0.);
 	SPECULAR = 0.14 + 0.16 * founders_rain;
 	// Let the terrain below show through in winter. Retain patches of
 	// trampled earth without drawing another surface over the plot.

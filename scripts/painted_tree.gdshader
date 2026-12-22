@@ -6,8 +6,8 @@ render_mode cull_disabled, diffuse_burley;
 global uniform float founders_snow;
 global uniform float founders_rain;
 uniform sampler2D leaves : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
-uniform sampler2D leaf_height : filter_linear_mipmap, repeat_disable;
-uniform bool has_leaf_height = false;
+// Normal in red and green, light passing through in blue, height in alpha.
+uniform sampler2D leaf_shape : hint_default_white, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D bark_color : source_color, filter_linear_mipmap, repeat_enable;
 uniform vec4 foliage_tint : source_color;
 uniform vec4 bark_tint : source_color;
@@ -30,22 +30,36 @@ void vertex() {
 void fragment() {
 	if (COLOR.a > 0.5) {
 		vec4 leaf = texture(leaves, UV);
+		vec4 shape = texture(leaf_shape, UV);
 		// Retain the small gaps between leaves when the canopy occupies only a few pixels.
-		if (leaf.a < 0.26) { discard; }
+		float metres = length(VERTEX);
+		if (leaf.a < mix(0.46, 0.22, smoothstep(8.0, 70.0, metres))) { discard; }
 		float lightness = dot(leaf.rgb, vec3(0.25, 0.65, 0.10));
-		ALBEDO = mix(foliage_tint.rgb, leaf.rgb, 0.33) * (0.67 + 0.64 * lightness) * mix(0.73, 1.0, COLOR.r);
+		// Near the camera every leaf keeps its own green; from the town view the
+		// crown returns to the species tint that the map uses.
+		float own = mix(0.42, 0.80, 1.0 - smoothstep(18.0, 90.0, metres));
+		vec3 species = foliage_tint.rgb * (0.24 + 1.6 * lightness);
+		ALBEDO = mix(species, leaf.rgb * vec3(0.84, 0.78, 0.70), own) * mix(0.62, 1.04, COLOR.r);
 		vec3 facing = FRONT_FACING ? NORMAL : -NORMAL;
-		float detail = 1.0 - smoothstep(13.0,45.0,length(VERTEX));
-		float surface_height = has_leaf_height && detail > 0.0 ? texture(leaf_height,UV).r : lightness;
+		float detail = 1.0 - smoothstep(16.0, 60.0, metres);
+		float surface_height = shape.a;
+		// The twig map leans along the card: right on U, up against V.
+		vec3 along = dFdx(VERTEX) * dFdy(UV.y) - dFdy(VERTEX) * dFdx(UV.y);
+		vec3 rise = dFdx(VERTEX) * dFdy(UV.x) - dFdy(VERTEX) * dFdx(UV.x);
+		float turn = sign(dFdx(UV.x) * dFdy(UV.y) - dFdy(UV.x) * dFdx(UV.y));
+		vec2 lean = (shape.rg * 2.0 - 1.0) * detail;
+		if (dot(along, along) > 1e-16 && dot(rise, rise) > 1e-16) {
+			facing = normalize(facing + normalize(along) * turn * lean.x * 0.9 + normalize(rise) * turn * lean.y * 0.9);
+		}
 		float up = (INV_VIEW_MATRIX * vec4(facing, 0.0)).y;
 		float frost = smoothstep(0.05, 0.85, up + (surface_height - 0.5) * 0.45);
 		ALBEDO *= 1.0 - founders_rain * 0.16;
 		ALBEDO = mix(ALBEDO, vec3(0.68, 0.76, 0.85), founders_snow * frost * 0.78);
-		NORMAL = painted_relief(VERTEX,facing,surface_height,0.012 * detail);
+		NORMAL = facing;
 		// Thin leaves transmit some light when backlit, not on all faces equally.
-		BACKLIGHT = foliage_tint.rgb * mix(0.06, 0.16, smoothstep(0.12, 0.67, lightness));
-		ROUGHNESS = 0.88;
-		SPECULAR = 0.13;
+		BACKLIGHT = ALBEDO * vec3(0.95, 1.0, 0.45) * mix(0.04, 0.20, shape.b);
+		ROUGHNESS = mix(0.74, 0.46, founders_rain);
+		SPECULAR = 0.16;
 	} else {
 		// Keep a readable, finer vertical grain in first person. Use the existing
 		// authored bark UV seam and one atlas tap rather than triplanar textures.

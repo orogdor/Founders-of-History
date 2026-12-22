@@ -4,7 +4,8 @@ const SHADER = preload("res://scripts/painted_tree.gdshader")
 const Painted = preload("res://scripts/painted_building_materials.gd")
 const HEIGHTS := {"oak":16.76573,"lime":20.28008,"birch":18.25661,"pine":18.16921,"spruce":18.09630,"palm":13.54984}
 const DIRECTORY := "res://assets/cosmo-trees/"
-const CARDS := {"oak":"01","lime":"04","birch":"01","pine":"07","spruce":"06","palm":"05"}
+## Modelled twigs, see tools/heritage/bake_leaves.py.
+const TWIGS := "res://assets/heritage/leaves/"
 const TINTS := {"oak":"92a35e","lime":"9dad60","birch":"a5b86c","pine":"76906b","spruce":"648266","palm":"91a950"}
 const LEVELS := {"near":0,"mid":1,"far":2}
 static var meshes: Dictionary = {}
@@ -12,7 +13,8 @@ static var libraries: Dictionary = {}
 static var materials: Dictionary = {}
 
 
-static func mesh_for(kind: String, variant: int, level: String) -> Mesh:
+## The stored crown, used as it is on the world map.
+static func baked(kind: String, variant: int, level: String) -> Mesh:
 	if not libraries.has(kind):
 		libraries[kind] = load(DIRECTORY + kind + ".res")
 	var library: MeshLibrary = libraries[kind]
@@ -22,15 +24,100 @@ static func mesh_for(kind: String, variant: int, level: String) -> Mesh:
 	return mesh
 
 
+## The detail map fills the same crown with more and smaller twigs.
+static func mesh_for(kind: String, variant: int, level: String) -> Mesh:
+	var key := "%s:%d:%s" % [kind,variant,level]
+	if not meshes.has(key):
+		var mesh := baked(kind, variant, level) as ArrayMesh
+		# A palm has one whorl of fronds; more of them would hang in the air.
+		if level != "far" and kind != "palm":
+			mesh = fuller(mesh, 1 if level == "mid" else 3, variant)
+			mesh.surface_set_material(0,tree_material(kind))
+		meshes[key] = mesh
+	return meshes[key]
+
+
+## Add smaller twigs beside every leaf card of the stored crown. The trunk,
+## the outline of the crown and the far picture stay as they were baked.
+static func fuller(source: ArrayMesh, extra: int, seed_: int) -> ArrayMesh:
+	var arrays := source.surface_get_arrays(0)
+	var v: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var n: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var c: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var ix: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	if c.size() != v.size() or uv.size() != v.size():
+		return source
+	# Cards are islands of the index list.
+	var root := PackedInt32Array()
+	root.resize(v.size())
+	for i in v.size(): root[i] = i
+	for t in range(0, ix.size(), 3):
+		if c[ix[t]].a <= .5: continue
+		for k in 2:
+			var a := ix[t]
+			var b := ix[t + 1 + k]
+			while root[a] != a: a = root[a]
+			while root[b] != b: b = root[b]
+			if a != b: root[maxi(a, b)] = mini(a, b)
+	var cards := {}
+	for i in v.size():
+		if c[i].a <= .5: continue
+		var a := i
+		while root[a] != a: a = root[a]
+		if not cards.has(a): cards[a] = [PackedInt32Array(), PackedInt32Array()]
+		cards[a][0].append(i)
+	for t in range(0, ix.size(), 3):
+		if c[ix[t]].a <= .5: continue
+		var a := ix[t]
+		while root[a] != a: a = root[a]
+		cards[a][1].append_array([ix[t], ix[t + 1], ix[t + 2]])
+	var random := RandomNumberGenerator.new()
+	random.seed = 7411 + seed_ * 131
+	for card: Array in cards.values():
+		var points: PackedInt32Array = card[0]
+		var low := points[0]
+		var high := points[0]
+		for i in points:
+			if uv[i].y > uv[low].y: low = i
+			if uv[i].y < uv[high].y: high = i
+		var stem := v[low]
+		var way := v[high] - stem
+		if way.length_squared() < .0001: continue
+		for copy in extra:
+			var turn := Basis(way.normalized(), random.randf_range(.6, 2.5) * (1 if copy % 2 == 0 else -1))
+			turn = Basis(Vector3.UP, random.randf_range(-.7, .7)) * turn
+			var size := random.randf_range(.58, .86)
+			var foot := stem + way * random.randf_range(.02, .55)
+			var base := v.size()
+			var place := {}
+			for i in points:
+				place[i] = v.size()
+				v.append(foot + turn * (v[i] - stem) * size)
+				n.append((turn * n[i]).lerp(n[i], .5).normalized())
+				uv.append(Vector2(1. - uv[i].x, uv[i].y) if copy % 2 == 0 else uv[i])
+				var tone := c[i]
+				tone.r = clampf(tone.r * random.randf_range(.82, 1.12), 0., 1.)
+				c.append(tone)
+			for i: int in card[1]: ix.append(place[i])
+	var made := []
+	made.resize(Mesh.ARRAY_MAX)
+	made[Mesh.ARRAY_VERTEX] = v
+	made[Mesh.ARRAY_NORMAL] = n
+	made[Mesh.ARRAY_TEX_UV] = uv
+	made[Mesh.ARRAY_COLOR] = c
+	made[Mesh.ARRAY_INDEX] = ix
+	var result := ArrayMesh.new()
+	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, made)
+	return result
+
+
 static func tree_material(kind: String) -> ShaderMaterial:
 	if not materials.has(kind):
 		var material := ShaderMaterial.new()
 		material.shader = SHADER
-		var sheet:=DIRECTORY+"branchlet_"+String(CARDS[kind])
-		material.set_shader_parameter("leaves",load(sheet+".res"))
-		if ResourceLoader.exists(sheet+"_height.res"):
-			material.set_shader_parameter("leaf_height",load(sheet+"_height.res"))
-			material.set_shader_parameter("has_leaf_height",true)
+		material.set_shader_parameter("leaves",load(TWIGS + kind + ".webp"))
+		material.set_shader_parameter("leaf_shape",load(TWIGS + kind + "_shape.webp"))
 		material.set_shader_parameter("bark_color",Painted.atlas(Painted.BARK))
 		material.set_shader_parameter("foliage_tint",Color(TINTS[kind]))
 		material.set_shader_parameter("bark_tint",Color("d4c8ad" if kind=="birch" else "796046"))
@@ -38,36 +125,14 @@ static func tree_material(kind: String) -> ShaderMaterial:
 	return materials[kind]
 
 
+## The strewn tufts of the ground cover are the same grass as the close field.
 static func grass_mesh(tall: bool) -> Mesh:
 	var key := "tall_grass" if tall else "short_grass"
 	if meshes.has(key):
 		return meshes[key]
-	var builder := SurfaceTool.new()
-	builder.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var grass_material := ShaderMaterial.new()
-	grass_material.shader = preload("res://scripts/painted_grass_blades.gdshader")
-	builder.set_material(grass_material)
-	for index in (7 if tall else 9):
-		var angle := 2.39996 * index
-		var ray := Vector3(cos(angle),0,sin(angle))
-		var side := ray.cross(Vector3.UP)
-		var growth := 0.69 + 0.30 * sin(index*8.71+1.1)
-		var height := (0.43 if tall else 0.28) * growth
-		var width := (0.019 if tall else 0.024) * (0.65 + 0.27*cos(index*5.1))
-		var start := ray * (0.026 + 0.009 * (index%3))
-		var middle := start + ray*height*0.31 + Vector3.UP*height*0.57
-		var tip := start + ray*height*0.78 + Vector3.UP*height
-		var color := Color("71834b").lerp(Color("a2aa69"),0.5+0.5*sin(index*2.9))
-		var a := start-side*width*0.51
-		var b := start+side*width*0.51
-		var c := middle-side*width
-		var d := middle+side*width
-		var facing := (Vector3.UP-ray*0.42).normalized()
-		quad(builder,a,b,c,d,facing,color,true)
-		triangle(builder,c,d,tip,facing,color.lightened(0.08))
-		quad(builder,a,b,c,d,-facing,color.darkened(0.12),true)
-		triangle(builder,c,d,tip,-facing,color)
-	var mesh := builder.commit()
+	var meadow := preload("res://scripts/near_meadow.gd")
+	var mesh: ArrayMesh = meadow.mesh("tall" if tall else "turf").duplicate()
+	mesh.surface_set_material(0, meadow.paint(98.0))
 	meshes[key] = mesh
 	return mesh
 

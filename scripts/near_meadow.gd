@@ -1,0 +1,211 @@
+extends Node3D
+## A close field of real grass that follows the camera across a detail tile.
+## The decorative cover keeps its identities; this layer only fills the ground
+## between them and reads the same roads, plots and water.
+const Terrain=preload("res://scripts/detail_terrain.gd")
+const Scatter=preload("res://scripts/forest_scatter.gd")
+const PAINT=preload("res://scripts/near_meadow.gdshader")
+const CELL:=7.5
+const STEPS:=6
+## clumps per square metre, reach in metres
+const FULL:=[12.0,20.0]
+const THIN:=[4.4,46.0]
+const MAX_HEIGHT:=34.0
+static var meshes:Dictionary={}
+static var paints:Dictionary={}
+var view:Node3D
+var cells:Dictionary={}
+var waiting:Array[Vector2i]=[]
+var centre:=Vector2i(9999,9999)
+var cover_id:=0
+var clear_stamp:=0
+
+## One tuft of bent blades. Kinds: turf, tall (seed heads), herb (broad leaves).
+static func mesh(name_:String)->ArrayMesh:
+	if meshes.has(name_):return meshes[name_]
+	var kind:=name_
+	var r:=RandomNumberGenerator.new()
+	r.seed=hash(kind)
+	# Away from the feet a tuft has fewer, broader blades.
+	var lite:=kind.ends_with("_lite")
+	kind=kind.trim_suffix("_lite")
+	var v:=PackedVector3Array();var n:=PackedVector3Array();var c:=PackedColorArray();var ix:=PackedInt32Array()
+	var herb:=kind=="herb"
+	var tall:=kind=="tall"
+	for b in (6 if lite else 9 if herb else 13 if tall else 15):
+		var a:=TAU*b*.382+r.randf()*.6
+		var ray:=Vector3(cos(a),0,sin(a))
+		var side:=Vector3(-ray.z,0,ray.x).rotated(Vector3.UP,r.randf_range(-.5,.5))
+		var high:=r.randf_range(.30,.62) if tall else r.randf_range(.05,.12) if herb else r.randf_range(.09,.23)
+		var out:=high*(r.randf_range(.15,.55) if tall else r.randf_range(.7,1.4) if herb else r.randf_range(.25,.85))
+		var wide:=(1.9 if lite else 1.)*(.0045 if tall else r.randf_range(.012,.020) if herb else r.randf_range(.0045,.0075))
+		var root:=ray*r.randf_range(.005,.10)+side*r.randf_range(-.05,.05)
+		var tone:=Color("7f9440").lerp(Color("a9ad5e"),r.randf()) if not herb else Color("6d8a3c").lerp(Color("86984c"),r.randf())
+		if r.randf()<(.30 if tall else .10):tone=Color("aba474")
+		tone=tone.srgb_to_linear()
+		var first:=v.size()
+		var parts:=2 if lite else 3
+		for k in parts+1:
+			var t:=float(k)/parts
+			var p:=root+ray*out*t*t+Vector3.UP*high*(t-.18*t*t)/.82
+			var w:=wide*(sin(PI*(.18+.80*t)) if herb else 1.-t*t*.92)
+			var normal:=(Vector3.UP*out+ray*-high*.5).normalized()
+			tone.a=t
+			v.append(p-side*w);v.append(p+side*w)
+			n.append((normal-side*.35).normalized());n.append((normal+side*.35).normalized())
+			c.append(tone);c.append(tone)
+			if k>0:
+				var q:=first+k*2
+				ix.append_array([q-2,q-1,q,q-1,q+1,q])
+		if tall and b%2==0:
+			# Seed head: a loose spindle about the last bend.
+			var top:=root+ray*out+Vector3.UP*high
+			var axis:=(ray*out*.8+Vector3.UP*high*.6).normalized()
+			var seed_:=Color("8f8a68").srgb_to_linear();seed_.a=1.
+			for turn in 2:
+				var s:=(side if turn==0 else axis.cross(side)).normalized()*.0048
+				var q:=v.size()
+				for p:Vector3 in [top-axis*.02,top+axis*.035-s,top+axis*.035+s,top+axis*.105]:
+					v.append(p);n.append(Vector3.UP);c.append(seed_)
+				ix.append_array([q,q+2,q+1,q+1,q+2,q+3])
+	var arrays:=[];arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX]=v;arrays[Mesh.ARRAY_NORMAL]=n;arrays[Mesh.ARRAY_COLOR]=c;arrays[Mesh.ARRAY_INDEX]=ix
+	var result:=ArrayMesh.new()
+	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	meshes[name_]=result
+	return result
+
+static func paint(reach:float)->ShaderMaterial:
+	if not paints.has(reach):
+		var m:=ShaderMaterial.new()
+		m.shader=PAINT
+		m.set_shader_parameter("reach",reach)
+		paints[reach]=m
+	return paints[reach]
+
+func _init(owner_:Node3D=null)->void:
+	view=owner_
+	name="NearMeadow"
+
+## How green a biome stands: density, share of tall grass, tint.
+static func habit(biome:String)->Array:
+	match biome.trim_prefix("coastal_"):
+		"desert","mesa":return [.0,.0,Color.WHITE]
+		"snow","snow_mountain":return [.10,.1,Color(.86,.84,.70)]
+		"tundra":return [.45,.1,Color(.98,.90,.66)]
+		"steppe":return [.85,.55,Color(1.18,1.02,.66)]
+		"forest","taiga":return [.95,.12,Color(.94,1.0,.84)]
+		"jungle":return [.8,.16,Color(.80,1.0,.72)]
+		"mountain","hills":return [.72,.22,Color(1.02,.98,.82)]
+		"sea":return [.0,.0,Color.WHITE]
+	return [1.,.20,Color.WHITE]
+
+func _process(_delta:float)->void:
+	var camera:=get_viewport().get_camera_3d()
+	var cover:Node=view.ground_cover if is_instance_valid(view) and is_instance_valid(view.ground_cover) else null
+	if camera==null or cover==null or view.get_parent()==null or view.get_parent().get("detail_root")!=view:
+		hide();return
+	var eye:=view.to_local(camera.global_position)
+	var above:=eye.y-float(view.display_height(clampf(eye.x,-112.,112.),clampf(eye.z,-97.,97.)))
+	if above>MAX_HEIGHT:
+		if visible:hide()
+		return
+	show()
+	if cover_id!=cover.get_instance_id():
+		cover_id=cover.get_instance_id()
+		reset()
+		cover.clearance_changed.connect(reset)
+	var at:=Vector2i((Vector2(eye.x,eye.z)/CELL).floor())
+	if at!=centre:
+		centre=at
+		plan()
+	var until:=Time.get_ticks_usec()+2600
+	while not waiting.is_empty():
+		grow(waiting.pop_front(),cover)
+		if Time.get_ticks_usec()>until:break
+
+func reset()->void:
+	for key:Vector2i in cells:
+		for node:Node in cells[key]:node.queue_free()
+	cells.clear()
+	centre=Vector2i(9999,9999)
+
+func plan()->void:
+	var far:=ceili((float(THIN[1])+CELL)/CELL)
+	for key:Vector2i in cells.keys():
+		if (key-centre).length()>far+1:
+			for node:Node in cells[key]:node.queue_free()
+			cells.erase(key)
+	waiting.clear()
+	for z in range(-far,far+1):
+		for x in range(-far,far+1):
+			var key:=centre+Vector2i(x,z)
+			if Vector2(x,z).length()>far or cells.has(key):continue
+			if absf((key.x+.5)*CELL)>112. or absf((key.y+.5)*CELL)>97.:continue
+			waiting.append(key)
+	waiting.sort_custom(func(a:Vector2i,b:Vector2i)->bool:return (a-centre).length_squared()<(b-centre).length_squared())
+
+func grow(key:Vector2i,cover:Node)->void:
+	cells[key]=[]
+	var kind:=habit(cover.biome)
+	if kind[0]<=0.:return
+	var origin:=Vector2(key)*CELL
+	var step:=CELL/STEPS
+	var free:=PackedFloat32Array();var high:=PackedFloat32Array()
+	var any:=false
+	for z in STEPS+1:
+		for x in STEPS+1:
+			var p:=origin+Vector2(x,z)*step
+			var h:=Terrain.visual_rendered_height(cover.heights,cover.visual_heights,p.x,p.y)
+			var open:=0.
+			var left:float=cover.grass_left(p) if h>.9 else 0.
+			if left>0.:
+				var world:Vector2=cover.tile_origin+p
+				var shade:=Scatter.canopy(world.x,world.y,cover.forest_seed) if cover.woods else 0.
+				open=left*(1.-.62*smoothstep(.36,.62,shade))
+				any=true
+			free.append(open);high.append(h)
+	if not any:return
+	for layer in 2:
+		var rule:Array=THIN if layer==0 else FULL
+		var r:=RandomNumberGenerator.new()
+		r.seed=hash([key,cover.tile_origin,layer])
+		var total:=int(CELL*CELL*float(rule[0])*float(kind[0]))
+		var lists:={"turf":PackedFloat32Array(),"tall":PackedFloat32Array(),"herb":PackedFloat32Array()}
+		for i in total:
+			var u:=r.randf()*STEPS;var w:=r.randf()*STEPS
+			var roll:=r.randf();var turn:=r.randf()*TAU;var big:=r.randf()
+			var a:=mini(int(u),STEPS-1);var b:=mini(int(w),STEPS-1)
+			var fu:=u-a;var fw:=w-b
+			var k:=b*(STEPS+1)+a
+			var open:=lerpf(lerpf(free[k],free[k+1],fu),lerpf(free[k+STEPS+1],free[k+STEPS+2],fu),fw)
+			if r.randf()>open:continue
+			if minf(minf(free[k],free[k+1]),minf(free[k+STEPS+1],free[k+STEPS+2]))<=0. and cover.grass_left(origin+Vector2(u,w)*step)<=0.:continue
+			var world:Vector2=cover.tile_origin+origin+Vector2(u,w)*step
+			# Swards, not an even lawn: length and hue drift over metres.
+			var drift:=.5+.5*sin(world.x*.31+1.7*sin(world.y*.19))*sin(world.y*.27+1.3*sin(world.x*.13))
+			var name_:="tall" if roll<float(kind[1])*(drift*1.7-.35) else "herb" if roll>.86 else "turf"
+			var size:=(.72+.55*big)*(.78+.50*drift)*(.55+.45*open)
+			var y:=lerpf(lerpf(high[k],high[k+1],fu),lerpf(high[k+STEPS+1],high[k+STEPS+2],fu),fw)-.012
+			var tone:Color=kind[2]
+			var warm:=.86+.30*r.randf()
+			var dry:=smoothstep(.62,.98,drift)*.22
+			var cs:=cos(turn)*size;var sn:=sin(turn)*size
+			lists[name_].append_array([cs,0.,sn,u*step,0.,size*(.85+.4*big),0.,y,-sn,0.,cs,w*step,tone.r*warm*(1.+dry),tone.g*warm,tone.b*warm*(1.-dry),1.])
+		for name_:String in lists:
+			var data:PackedFloat32Array=lists[name_]
+			if data.is_empty():continue
+			var many:=MultiMesh.new()
+			many.transform_format=MultiMesh.TRANSFORM_3D
+			many.use_colors=true
+			many.mesh=mesh(name_+("_lite" if layer==0 else ""))
+			many.instance_count=data.size()/16
+			many.buffer=data
+			var node:=MultiMeshInstance3D.new()
+			node.multimesh=many
+			node.material_override=paint(rule[1])
+			node.position=Vector3(origin.x,0,origin.y)
+			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			node.visibility_range_end=float(rule[1])+CELL
+			add_child(node)
+			cells[key].append(node)

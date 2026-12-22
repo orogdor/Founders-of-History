@@ -244,7 +244,7 @@ func rebuild(nav:LocalNavigation,age:=0,layout:=PackedByteArray())->void:
 	# it correctly. Keep separate layers so a world-road refresh cannot erase it.
 	var cover:Node=host.detail_root.ground_cover
 	var cleared:=[]
-	for segment:Dictionary in segments:cleared.append([segment.a,segment.b,float(segment.width)+.12])
+	for segment:Dictionary in segments:cleared.append([segment.a,segment.b,float(segment.width)+.12,int(segment.rank)])
 	if host.detail_root.has_meta("street_frontage_revision"):
 		SettlementGround.draw(self,host.detail_root,nav,by_index,offset,age,variant,cleared)
 	if cover!=null:

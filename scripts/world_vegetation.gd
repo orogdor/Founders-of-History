@@ -50,8 +50,8 @@ func _ready() -> void:
 	for kind in TREE_KINDS:
 		for variant in 5:
 			var key: String=kind+":"+str(variant)
-			meshes[key]=PaintedTrees.mesh_for(kind,variant,"mid")
-			meshes[key+":far"]=PaintedTrees.mesh_for(kind,variant,"far")
+			meshes[key]=PaintedTrees.baked(kind,variant,"mid")
+			meshes[key+":far"]=PaintedTrees.baked(kind,variant,"far")
 	for kind in Art.Forms.KINDS:
 		meshes[kind+"/0"]=Art.make(kind)
 	for kind in Art.KINDS:
@@ -239,7 +239,7 @@ func tree_lod(node: MultiMeshInstance3D,center: Vector3) -> void:
 	var level: String="near" if pixels>(37.0 if previous=="near" else 45.0) else "mid" if pixels>(10.0 if previous=="mid" else 12.0) else "far"
 	if level=="near" and not meshes.has(key+":near"):
 		var parts:=key.split(":")
-		meshes[key+":near"]=PaintedTrees.mesh_for(parts[0],int(parts[1]),"near")
+		meshes[key+":near"]=PaintedTrees.baked(parts[0],int(parts[1]),"near")
 	var wanted_mesh: Mesh=meshes[key+":far"] if level=="far" else meshes[key+":near"] if level=="near" else meshes[key]
 	if node.multimesh.mesh!=wanted_mesh:node.multimesh.mesh=wanted_mesh
 	node.set_meta("tree_lod",level)

@@ -1080,6 +1080,7 @@ func add_field(plot: Array,field: Dictionary) -> void:
  PaintedMaterials.apply_height(soil_material,PaintedMaterials.SOIL,texture_variant)
  var soil:=MeshInstance3D.new();var base:=BoxMesh.new();base.size=Vector3(size.x-2*margin,0.045,size.y-2*margin);soil.mesh=base;soil.material_override=soil_material;soil.position=Vector3(center.x,0,center.y);soil.name="FieldSoil";add_child(soil)
  var crop:=str(field.get("crop","barley"))
+ set_meta("field_crop",crop)
  var inner:=size-Vector2.ONE*margin*2;var broad:=crop=="beans";var lanes:=2 if broad else 3
  var rows:=clampi(roundi(inner.y/(0.44 if broad else 0.53)),1,32);var pitch:=inner.y/rows
  add_field_furrows(center,inner,rows,soil_material)

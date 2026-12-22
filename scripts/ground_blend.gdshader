@@ -56,7 +56,7 @@ void fragment(){
  vec3 shaped_normal=NORMAL;
  float roughness,reflectance,occlusion;
  ALBEDO=paint_detail(local_ground,point,tile_uv,slope,ground_height,relief_height,
-   beach_wobble,scarp_band,sampled_canopy,VERTEX,shaped_normal,roughness,reflectance,occlusion);
+   beach_wobble,scarp_band,sampled_canopy,VERTEX,mat3(VIEW_MATRIX),shaped_normal,roughness,reflectance,occlusion);
  NORMAL=shaped_normal;
  ROUGHNESS=roughness;
  SPECULAR=reflectance;
