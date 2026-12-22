@@ -469,11 +469,12 @@ func next_segment(player: AnimationPlayer,idle_clip: String,seed: int) -> void:
 ## Liigutusteegi klipp: valik tegevuse, töörütmi ja kiiruse järgi; sujuv üleminek;
 ## aeg mänguajast (paus peatab liigutuse).
 func play_clip(model: Node,player: AnimationPlayer,time: float,moving: bool,action: String,work_rate: float,metres: float=-1.0) -> void:
-	var dt:=0.0 if last_time==null else clampf(time-float(last_time),0,0.25)
+	var passed:=0.0 if last_time==null else clampf(time-float(last_time),0,2.0)
+	var dt:=minf(passed,0.25)
 	last_time=time
 	var seed:=int(model.get_meta("human_seed",0))+int(phase*1000.0)
 	var child:=model.has_meta("human_child")
-	if moving and metres>=0.0 and dt>0.0:speed_average=damp(speed_average,metres/dt,dt,4.0)
+	if moving and metres>=0.0 and dt>0.0:speed_average=damp(speed_average,metres/passed,dt,4.0)   # also right when a distant person is posed less often
 	elif not moving:speed_average=damp(speed_average,0.0,dt,6.0)
 	var tool:=tool_in_hand(model)
 	if tool!=held:

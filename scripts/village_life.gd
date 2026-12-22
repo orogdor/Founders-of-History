@@ -18,7 +18,8 @@ const ACTIONS:={"fair":"talk","performance":"bench","fetch_water":"water","learn
 ## workshop's own craftsman (workshop_motion.gd); here such people help with carrying and mending.
 const TRADES:={"lumber":"chop","forester":"plant","quarry":"mine","mine":"mine","coppermine":"mine","tinmine":"mine","coal":"mine","claypit":"dig",
 	"farm":"farm","vegetable_garden":"farm","flax_farm":"farm","berries":"gather","pasture":"herd","study":"study","market":"trade","merchant_house":"trade",
-	"watchtower":"guard","barracks":"train","mason":"dress_stone"}
+	"watchtower":"guard","barracks":"train","mason":"dress_stone",
+	"hunter":"hunt","fisher":"fishing","trading_post":"trade","library":"study","scriptorium":"study","well":"water","smith":"forge","bronze_foundry":"forge"}
 ## Tool (or the recruit's weapon) in the hand at the workplace, put away for the way home.
 static func show_tool(figure: Node3D,kind: String,action: String,working: bool,era: int) -> void:
 	if working and str(figure.get_meta("job_kind",""))!=kind and Humans.is_real(figure):

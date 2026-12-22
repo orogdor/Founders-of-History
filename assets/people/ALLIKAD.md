@@ -2,7 +2,7 @@
 
 - `hc/base/*`, `hc/hair/*`: Quaternius – *Universal Base Characters* (CC0, vt `hc/LICENSE_Quaternius_CC0.txt`), muudetud HumanCreatoris (näo kuju, kolmnurkade arv, nahatekstuur).
 - `hc/outfits/*`: selle projekti jaoks tehtud riided ja programmiga maalitud tekstuurid (HumanCreator), vabalt kasutatavad.
-- `hc/animations/*.glb`: Quaternius Universal Animation Library 1 ja 2 (CC0), üle kantud skriptiga `tools/hc_anims.py`.
+- `hc/animations/moves_*.res`, `../soldiers/arms_moves.res`: selle projekti oma liigutused, tehtud kirjeldustest kaustas `tools/human_moves/`; väliseid liigutusi neis pole.
 
 - `bodies/*.glb`: MakeHumani/MPFB2 baaskeha (hm08), makro-sihtkujud (sugu, vanus, rass), MPFB2 `game_engine` luustik ja kaalud. Allikas: github.com/makehumancommunity/mpfb2, CC0.
 - Silmad: MakeHumani `high-poly` silmad ja `brown_eye.png`. Allikas: github.com/makehumancommunity/makehuman, CC0.

@@ -96,6 +96,12 @@ static func resident(body: String,era: int,job: String,seed: int,town: Dictionar
 	return create(body,era,job,seed,-1,"","standard","standard",{},town)
 
 ## HumanCreatori inimene: sama sõlmepuu nagu MPFB2 kehal (Human -> Body -> Armature/Skeleton3D).
+## A person in uniform outside a battle (hero, watchman) moves by the people's own movements.
+static func own_clips(figure: Node3D) -> void:
+	if not is_real(figure) or figure.has_meta("human_player"):return
+	var player:=Clips.attach(figure.get_node("Body"),"man")
+	if player!=null:figure.set_meta("human_player",player)
+
 static func create_hc(body: String,era: int,job: String,seed: int,team: int,unit: String,issue: String,grade: String,kit: Dictionary,town: Variant) -> Node3D:
 	var model:=HC.build(body,seed,CALLER_SCALE,unit!="")
 	if model==null:return null

@@ -18,6 +18,7 @@ static func add_hero(parent: Node3D, outfit: Dictionary, age: int,seed_value: in
 	var factory=preload("res://scripts/human_factory.gd")
 	var body: Node3D=factory.create("man",age,"",seed_value,0,str(outfit.kind),str(outfit.issue),str(outfit.grade),outfit.kit)
 	body.name="HeroActor"
+	factory.own_clips(body)
 	body.scale=Vector3.ONE*.415
 	parent.add_child(body)
 	# The class weapon of the hero's tier is carried on the map.

@@ -196,6 +196,7 @@ Algne staatus (17.12.2026): plaan, mida ei pidanud veel rakendama.
 - Sepikoja funktsionaalsed tööpunktid: ääs, lõõts, alasi, tööpink, veetünn, tööriistahoidjad ja materjalide hoiuala; nende paigutus ning NPC liikumisteed peavad olema füüsiliselt loogilised.
 - Tööprotsess peab olema mängijale nähtav: sepp liigub tööpunktide vahel, kuumutab, taob ja jahutab; tulevalgus, hõõguv metall, suits ja helid toetavad nähtavat tegevust. Animatsioonid peavad vastama tegelikule tootmistsüklile, mitte olema pelgalt juhuslik dekoratsioon.
 - Sama avatud töökoja arhitektuuri põhimõte laieneb ajastule sobivalt puuseppadele, pottseppadele ja teistele käsitöölistele; kõik töökojad ei pea olema ühesugused.
+- Inimeste liigutused on mängu oma töö (`tools/human_moves`): igal relvaliigil, tööriistal, istmel, lõkkel, pillil, mängul ja sõjamasina meeskonnal on oma liigutused; käed hoiavad eset, jalad seisavad maas. Uus tööriist, relv või iste saab lisamisel kohe ka oma liigutuse (kontroll: `tests/human_moves.gd`).
 - Optimeerimine: ühised Blenderi moodulid ja materjalid, LOD, nähtavuspõhine detailide/animatsioonide juhtimine ning lihtsustatud kaugtegevus. Loogiline tootmine jätkub ka siis, kui detailanimatsiooni ei renderdata.
 - Tuleohutus, ilmastikukaitse, korstnad/suitsu väljumine ning töökoja paigutus tänava ja hoovi suhtes peavad olema ajastukohased ja usutavad.
 

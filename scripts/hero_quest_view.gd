@@ -132,9 +132,7 @@ static func track_detail(root: Node3D,state: Dictionary,tile: Vector2i,clock: fl
 			var relic:=actor.get_node_or_null("CarriedRelic")
 			if relic!=null:relic.queue_free()
 			var body:=actor.get_node_or_null("HeroActor") as Node3D
-			if body!=null and Humans.is_real(body) and not body.has_meta("human_player"):
-				var player:=Humans.Clips.attach(body.get_node("Body"),"man")
-				if player!=null:body.set_meta("human_player",player)
+			if body!=null:Humans.own_clips(body)
 			actor.scale=Vector3.ONE*1.66/.415
 			var nameplate:=actor.get_node("HeroName") as Label3D
 			nameplate.pixel_size=.00188

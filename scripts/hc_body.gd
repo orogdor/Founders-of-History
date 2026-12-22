@@ -7,7 +7,7 @@ extends RefCounted
 ##   hair/<soeng>.glb                                  soengud ja habe
 ##   outfits/<riietus>_<sugu>.glb                      riided; "BodyCut" asendab keha (kaetud kolmnurgad eemaldatud)
 ##   outfits/textures/<materjal>_<n>.jpg               riiete tekstuurivariandid
-##   animations/hc_<sugu>.glb                          liigutusteek (tools/hc_anims.py)
+##   animations/moves_<man|woman|child>.res            liigutused (tools/human_moves)
 ## Võrkude nimed: "Helmet" peidab juuksed, habeme ja kulmud; "Hat" peidab soengu (habe jääb);
 ## "Shield" on kilp vasakul käel (ainult sõduritel nähtav).
 

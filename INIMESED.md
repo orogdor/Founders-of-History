@@ -7,7 +7,10 @@ Mängu inimesed tulevad nüüd HumanCreatorist: Quaterniuse baaskeha (CC0, stili
 - Kehad: `assets/people/hc/base/` (mees, naine; laps = sama keha 0,62 korda väiksem ja suurema peaga)
 - Soengud ja habe: `assets/people/hc/hair/`
 - Riided: `assets/people/hc/outfits/<riietus>_<sugu>.glb`, tekstuurivariandid `outfits/textures/<materjal>_<n>.jpg`. Riidefailis on `BodyCut`, keha, mille riiete alla jäävad kolmnurgad on eemaldatud (nahk ei paista läbi).
-- Liigutused: `assets/people/hc/animations/hc_<sugu>.glb` – sama Quaterniuse liigutusteek, mis MPFB2 kehadel, üle kantud skriptiga `python3 tools/hc_anims.py .`
+- Liigutused: `assets/people/hc/animations/moves_{man,woman,child}.res` – oma töö. Iga liigutus on kirjeldatud kaustas `tools/human_moves/` (kus on jalad, kust käed tööriista hoiavad, kuhu keha kaldub) ja küpsetatakse käsuga `godot --headless --path . -s tools/human_moves/bake.gd [-- nime osa]`. Lihtsate sõdurikujude samad relvaliigutused lähevad faili `assets/soldiers/arms_moves.res`.
+  - `gaits.gd` kõnnid ja jooksud, `rest.gd` seismine ja langemine, `work.gd` tööd tööriistadega, `life.gd` istumine, lõke, söök, vestlus, tants ja mängud, `arms.gd` 12 relvaliiki, `crew.gd` sõjavankrid, piiramismasinad, suurtükid ja vankrijuhid.
+  - Pilt valitud liigutustest: `godot --path . -s tools/human_moves/sheet.gd -- pilt.png man 8 chop@bronze_axe sit@seat`. Kontroll: `tests/human_moves.gd`.
+  - Mis tegevuses ja tööriistaga mida mängitakse: `scripts/human_clips.gd` (`ROUTINES`, `TOOL_ROUTINES`, `weapon_routine`).
 - Välimus (pikkus, kehaehitus, nahk, juuksed, soeng, habe, riiete tekstuurivariandid) valitakse inimese seemne järgi püsivalt.
 
 Linnavaate ajasturõivad
