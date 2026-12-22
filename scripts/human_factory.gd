@@ -389,17 +389,19 @@ const SOLDIER_STAND_HEIGHT:=0.96
 ## Riietab jagatud sõdurimudeli (assets/soldiers/split): lisab väeliigi riietes inimese, kes järgib
 ## sõduri luustikku ja animatsioone. Relvad, kilbid ja hobune jäävad sõdurimudelist.
 static func dress_soldier(model: Node3D,kind: String,team: int,seed: int,model_scale:=1.0,issue: String="standard",grade: String="standard",kit: Dictionary={},era_override:=-1) -> bool:
-	if not config().get("units",{}).has(kind):return false
-	if HC.enabled() and not HC.UNIT_OUTFITS.has(kind) and not Tailor.Wardrobe.BOOK.data.army.has(kind):return false
+	if Crew.DRESS.has(kind):
+		if not HC.enabled():return false
+	elif not config().get("units",{}).has(kind):return false
+	elif HC.enabled() and not HC.UNIT_OUTFITS.has(kind) and not Tailor.Wardrobe.BOOK.data.army.has(kind):return false
 	if Crew.LAYOUT.has(kind) and HC.enabled():
 		var dress_crew:=func(index: int) -> Node3D:
-			var age:=int(config().units[kind].era)
+			var like:=str(Crew.DRESS.get(kind,kind));var age:=int(config().units[like].era)
 			var actor:=create("man",age,"",seed+index*47,team)
-			actor.set_meta("human_unit",kind);actor.set_meta("human_issue",issue);actor.set_meta("human_grade",grade)
+			actor.set_meta("human_unit",like);actor.set_meta("human_issue",issue);actor.set_meta("human_grade",grade)
 			if not kit.is_empty():actor.set_meta("human_kit",kit)
 			dress(actor,age)
 			return actor
-		return Crew.mount(model,kind,dress_crew,SOLDIER_DETAIL_DISTANCE)
+		return Crew.mount(model,kind,dress_crew,SOLDIER_DETAIL_DISTANCE,team)
 	var source:=Rig.find_skeleton(model)
 	if source==null:return false
 	var old_bodies: Array=[]
