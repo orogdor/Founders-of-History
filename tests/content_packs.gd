@@ -22,7 +22,7 @@ func _init() -> void:
 	var root:=OS.get_cache_dir().path_join("foh-content-%d"%Time.get_ticks_usec())
 	var folder:=root.path_join("Founders-of-History-Game/7-abc")
 	DirAccess.make_dir_recursive_absolute(folder)
-	# The editor, Android and HD have no list and need nothing.
+	# The editor and Android have no list and need nothing.
 	Packs.mount(folder);check(Packs.missing.is_empty() and Packs.mounted.is_empty(),"a single-file game asked for packs")
 	check(Packs.replace_updater(folder)=="","nothing to replace the updater with")
 

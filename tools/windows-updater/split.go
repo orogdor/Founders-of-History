@@ -31,8 +31,12 @@ const (
 	packHeader    = 40
 	relativeBase  = 2
 	// GitHub accepts release files below 2 GiB. Say so well before that.
-	packWarning = 1600 << 20
+	packWarning = 1700 << 20
 )
+
+// A group of folders larger than this continues in further packs
+// ("world", "worldb", "worldc"), so that HD artwork stays below GitHub's limit.
+var packLimit int64 = 1500 << 20
 
 type packEntry struct {
 	path  string
@@ -199,6 +203,33 @@ func packOwners(file io.ReaderAt, entries []packEntry) (map[string]string, error
 	return owner, nil
 }
 
+// divide cuts one group into packs of at most limit bytes, in the order of the
+// export. Copies of the same contents stay together, where they are stored once.
+func divide(entries []packEntry, limit int64) [][]packEntry {
+	type content struct {
+		sum  [md5.Size]byte
+		size int64
+	}
+	home := make(map[content]int)
+	parts := make([][]packEntry, 1)
+	var filled int64
+	for _, entry := range entries {
+		key := content{entry.sum, entry.size}
+		part, ok := home[key]
+		if !ok {
+			if filled > 0 && filled+entry.size > limit {
+				parts = append(parts, nil)
+				filled = 0
+			}
+			part = len(parts) - 1
+			home[key] = part
+			filled += entry.size + packAlignment
+		}
+		parts[part] = append(parts[part], entry)
+	}
+	return parts
+}
+
 // splitGame moves most artwork out of the exported main file into content
 // packs beside it. The main file lists them and carries the current updater.
 func splitGame(dir string, updater []byte) error {
@@ -244,7 +275,20 @@ func splitGame(dir string, updater []byte) error {
 		if len(groups[name]) == 0 {
 			return fmt.Errorf("content pack %q would be empty", name)
 		}
-		names = append(names, name)
+		for i, part := range divide(groups[name], packLimit) {
+			whole := name
+			if i > 0 {
+				whole += string(rune('a' + i))
+			}
+			if _, taken := rules[whole]; i > 0 && taken {
+				return fmt.Errorf("content pack name %q is used twice", whole)
+			}
+			names = append(names, whole)
+			groups[whole] = part
+		}
+	}
+	if len(names) > maxPacks {
+		return fmt.Errorf("%d content packs, but the updater accepts %d", len(names), maxPacks)
 	}
 	sort.Strings(names)
 	var list []packListItem

@@ -1,6 +1,6 @@
 extends RefCounted
 ## The Windows build keeps most artwork in content packs beside the main file (docs/GAME_FILES.md).
-## The main file lists them in content_packs.json. Without that list (the editor, Android, HD)
+## The main file lists them in content_packs.json. Without that list (the editor, Android)
 ## everything is in one place and nothing here runs.
 const LIST:="res://content_packs.json"
 const UPDATER_COPY:="res://updater/Founders-of-History-Updater.exe.bin"

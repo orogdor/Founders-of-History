@@ -40,8 +40,10 @@ jobs:
   publish:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 120
     steps:
+      - name: Make room for the HD game
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
       - uses: actions/checkout@v4
         with:
           ref: main
@@ -107,7 +109,7 @@ jobs:
             for name in "${files[@]}"; do assets+=("$game/$name"); done
             gh release create "$tag" "${assets[@]}" \
               --target "$source" --latest=false \
-              --title "Founders of History for Windows · build $revision" \
+              --title "Founders of History for Windows · HD build $revision" \
               --notes "Automatic game build from main ($source). Run Founders-of-History-Updater.exe for installation and future updates."
           fi
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq '.assets[] | [.name, .size, .digest] | @tsv' > "$RUNNER_TEMP/release-assets.tsv"
@@ -140,5 +142,5 @@ jobs:
           else
             gh release create "$tag" "$updater" --target main --latest=false \
               --title "Founders of History Windows updater" \
-              --notes "Download the updater to a writable folder and run it. It installs the latest successful Windows build from main beside itself and checks for updates on every launch."
+              --notes "Download the updater to a writable folder and run it. It installs the latest successful Windows HD build from main beside itself and checks for updates on every launch."
           fi

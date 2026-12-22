@@ -195,6 +195,44 @@ func TestSplitKeepsEveryFileAndUpdatesCheaply(t *testing.T) {
 	}
 }
 
+func TestLargeGroupsContinueInFurtherPacks(t *testing.T) {
+	defer func(limit int64) { packLimit = limit }(packLimit)
+	packLimit = 5 << 20
+	files := map[string][]byte{
+		"assets/buildings/hall.ctex": noise(1, 1<<20),
+		"assets/people/coat.ctex":    noise(2, 1<<20),
+		"assets/world/a.ctex":        noise(3, 3<<20),
+		"assets/world/b.ctex":        noise(4, 3<<20),
+		"assets/world/c.ctex":        noise(5, 1<<20),
+		"assets/world/huge.ctex":     noise(6, 6<<20),
+	}
+	files["assets/world/z_copy_of_a.ctex"] = files["assets/world/a.ctex"]
+	order := []string{"assets/buildings/hall.ctex", "assets/people/coat.ctex", "assets/world/a.ctex", "assets/world/b.ctex", "assets/world/c.ctex", "assets/world/huge.ctex", "assets/world/z_copy_of_a.ctex"}
+	dir := t.TempDir()
+	exportedGame(t, dir, files, order)
+	if err := splitGame(dir, nil); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]int64{"buildings": 1, "people": 1, "world": 3, "worldb": 4, "worldc": 6} {
+		info, err := os.Stat(filepath.Join(dir, packFileName(name)))
+		if err != nil || info.Size() < want<<20 || info.Size() > want<<20+1<<16 {
+			t.Fatalf("%s: %v %v", name, info, err)
+		}
+		if !packName.MatchString(packFileName(name)) {
+			t.Fatalf("the updater would refuse %s", name)
+		}
+	}
+	file, err := os.Open(filepath.Join(dir, packFileName("world")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	pack, err := readPack(file)
+	if err != nil || len(pack.entries) != 3 {
+		t.Fatalf("the copy did not stay with its original: %v %v", pack.entries, err)
+	}
+}
+
 func TestManifestRejectsUnsafePackNames(t *testing.T) {
 	valid := testAsset([]byte("data"))
 	for name, ok := range map[string]bool{packFileName("people"): true, "../Founders-of-History-x.pck": false, gamePCK: false, "Founders-of-History-A.pck": false} {
