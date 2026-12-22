@@ -18,7 +18,7 @@ const BRONZE:=Color(.62,.43,.21)
 const ROPE:=Color(.72,.61,.42)
 const HIDE:=Color(.74,.60,.46)
 const RUBBER:=Color(.085,.085,.09)
-const OLIVE:=Color(.30,.33,.21)
+const OLIVE:=Color(.42,.45,.30)
 static var packed: Dictionary={}
 static var movable: Dictionary={}
 
@@ -759,6 +759,8 @@ static func animate(model: Node3D,clock: float,dt: float,metres: float,state: St
 	for name in ["Gun"] if kind in ["field_cannon","industrial_artillery"] else ["Body"] if kind in ["catapult"] else []:
 		var frame:=part(model,name);frame.position.z=back
 		if kind=="field_cannon":frame.rotation.x=.05*exp(-since*7.)*sin(minf(since*20.,PI*3.)) if since<1. else 0.
+	var pile_:=part(model,"Shot")
+	if pile_!=null:pile_.visible=not under_way   # unloaded only where the gun stands
 	var flag:=part(model,"Pennant")
 	if flag!=null:flag.rotation=Vector3(.05*sin(clock*2.1),.22*sin(clock*1.3)+.08*sin(clock*5.1),0)
 
