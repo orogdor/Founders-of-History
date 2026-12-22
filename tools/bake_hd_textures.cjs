@@ -396,7 +396,9 @@ async function main() {
     await Promise.all(["assets/hd_embedded", "assets/hd_heights"].map(dir => fs.mkdir(abs(stage, dir), {recursive: true})));
     const all = await walk("assets");
     // The original TreeGen library is excluded from all shipping presets.
-    const files = all.filter(name => !name.startsWith("assets/sapling-trees/"));
+    // The heritage coverings, ground layers and twigs are modelled at their final
+    // resolution. Their height, stone centres and import settings must stay exact.
+    const files = all.filter(name => !name.startsWith("assets/sapling-trees/") && !name.startsWith("assets/heritage/"));
     for (const f of files) if (/\.(png|jpe?g|webp)$/i.test(f)) loose.add(f);
     stats.loose = loose.size;
     for (const name of files.filter(name => name.endsWith(".glb"))) await indexModel(name);
