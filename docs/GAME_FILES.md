@@ -9,6 +9,7 @@ GitHub võtab väljalaskesse vastu alla 2 GiB suuruseid faile. Seepärast on mä
 | `Founders-of-History.pck` | skriptid, reeglid, kasutajaliides, helid ja kõik muu |
 | `Founders-of-History-buildings.pck` | hooned, õued, sisustus |
 | `Founders-of-History-people.pck` | inimesed, rõivad, relvad, sõdurid |
+| `Founders-of-History-surfaces.pck` | mudelite HD-pinnad ja reljeefikaardid (tekivad ehitusel) |
 | `Founders-of-History-world.pck` | maapind, loodus, loomad, olendid, maalitud kaardipildid |
 
 - **Jaotus** on failis `tools/windows-updater/packs.json` (kaust → osa, pikim sobiv kaust võidab). Nimetamata kaustad jäävad põhifaili. Uus osa lisandub sama faili uue reaga.

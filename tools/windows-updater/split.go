@@ -273,7 +273,7 @@ func splitGame(dir string, updater []byte) error {
 	names := make([]string, 0, len(rules))
 	for name := range rules {
 		if len(groups[name]) == 0 {
-			return fmt.Errorf("content pack %q would be empty", name)
+			continue // The HD surfaces exist only in the HD build.
 		}
 		for i, part := range divide(groups[name], packLimit) {
 			whole := name
@@ -335,6 +335,12 @@ func splitGame(dir string, updater []byte) error {
 		return err
 	}
 	reportPack(gamePCK, len(entries), info.Size())
+	for _, item := range append(list, packListItem{File: gamePCK, Size: info.Size()}) {
+		if item.Size > maxAssetSize {
+			os.Remove(stage)
+			return fmt.Errorf("%s is too large to publish; move folders to another pack in packs.json", item.File)
+		}
+	}
 	return os.Rename(stage, mainPath)
 }
 
