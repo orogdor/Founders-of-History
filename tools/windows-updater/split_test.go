@@ -54,7 +54,8 @@ func TestSplitKeepsEveryFileAndUpdatesCheaply(t *testing.T) {
 		"assets/ui/cover.ctex":                 noise(6, 2<<20),
 		".godot/global_script_class_cache.cfg": []byte("list=[]"),
 	}
-	order := []string{"scripts/main.gdc", ".godot/imported/hall.scn", "assets/buildings/hall.glb.import", "assets/heritage/attire/cloak.res",
+	files["assets/buildings/copy.ctex"] = files[".godot/imported/hall.scn"]
+	order := []string{"scripts/main.gdc", "assets/buildings/copy.ctex", ".godot/imported/hall.scn", "assets/buildings/hall.glb.import", "assets/heritage/attire/cloak.res",
 		"assets/heritage/ground/field.ctex", "assets/painted/people/face.ctex", "assets/ui/cover.ctex", ".godot/global_script_class_cache.cfg"}
 	before, after := t.TempDir(), t.TempDir()
 	exportedGame(t, before, files, order)
@@ -95,7 +96,7 @@ func TestSplitKeepsEveryFileAndUpdatesCheaply(t *testing.T) {
 	}
 	for file, paths := range map[string][]string{
 		gamePCK:                   {"scripts/main.gdc", "assets/ui/cover.ctex", ".godot/global_script_class_cache.cfg", packListPath, updaterPath},
-		packFileName("buildings"): {".godot/imported/hall.scn", "assets/buildings/hall.glb.import", packIDPath("buildings")},
+		packFileName("buildings"): {".godot/imported/hall.scn", "assets/buildings/hall.glb.import", "assets/buildings/copy.ctex", packIDPath("buildings")},
 		packFileName("people"):    {"assets/heritage/attire/cloak.res", "assets/painted/people/face.ctex", packIDPath("people")},
 		packFileName("world"):     {"assets/heritage/ground/field.ctex", packIDPath("world")},
 	} {
@@ -108,6 +109,10 @@ func TestSplitKeepsEveryFileAndUpdatesCheaply(t *testing.T) {
 				t.Fatalf("%s is not in %s", path, file)
 			}
 		}
+	}
+
+	if info, err := os.Stat(filepath.Join(after, packFileName("buildings"))); err != nil || info.Size() > 10<<20 {
+		t.Fatalf("the same 9 MiB were stored twice: %v", info.Size())
 	}
 
 	// Moving from the single file to the packs reuses the installed artwork.

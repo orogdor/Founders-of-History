@@ -115,7 +115,30 @@ func writePack(path string, header []byte, source io.ReaderAt, entries []packEnt
 	var directory bytes.Buffer
 	binary.Write(&directory, binary.LittleEndian, uint32(len(entries)))
 	padding := make([]byte, packAlignment)
+	// Many models carry their own copy of the same texture. Such copies share
+	// one place in the file, which Godot reads like any other entry.
+	type content struct {
+		sum  [md5.Size]byte
+		size int64
+	}
+	stored := make(map[content]int64)
+	list := func(entry packEntry, offset int64) {
+		name := []byte(entry.path)
+		for len(name)%4 != 0 {
+			name = append(name, 0)
+		}
+		binary.Write(&directory, binary.LittleEndian, uint32(len(name)))
+		directory.Write(name)
+		binary.Write(&directory, binary.LittleEndian, []uint64{uint64(offset - base), uint64(entry.size)})
+		directory.Write(entry.sum[:])
+		binary.Write(&directory, binary.LittleEndian, entry.flags)
+	}
 	for _, entry := range entries {
+		key := content{entry.sum, entry.size}
+		if offset, ok := stored[key]; ok {
+			list(entry, offset)
+			continue
+		}
 		if gap := (packAlignment - at%packAlignment) % packAlignment; gap != 0 {
 			if _, err := file.Write(padding[:gap]); err != nil {
 				return err
@@ -129,15 +152,8 @@ func writePack(path string, header []byte, source io.ReaderAt, entries []packEnt
 		if _, err := io.CopyN(file, contents, entry.size); err != nil {
 			return fmt.Errorf("%s: %w", entry.path, err)
 		}
-		name := []byte(entry.path)
-		for len(name)%4 != 0 {
-			name = append(name, 0)
-		}
-		binary.Write(&directory, binary.LittleEndian, uint32(len(name)))
-		directory.Write(name)
-		binary.Write(&directory, binary.LittleEndian, []uint64{uint64(at - base), uint64(entry.size)})
-		directory.Write(entry.sum[:])
-		binary.Write(&directory, binary.LittleEndian, entry.flags)
+		stored[key] = at
+		list(entry, at)
 		at += entry.size
 	}
 	if _, err := file.Write(directory.Bytes()); err != nil {
