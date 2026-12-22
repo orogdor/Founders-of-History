@@ -60,6 +60,8 @@ func check_pieces() -> void:
 	check(Rules.generate_piece("infantry","body",33,leather).get("surface","")=="smoked","Body roll respects an existing finish")
 
 func _initialize() -> void:
+	# This checks the workshop and cuts of the later ages; the new ones are in heritage_attire.gd.
+	load("res://scripts/attire.gd").enabled=false
 	var all_shapes: Dictionary={}
 	var all_symbols: Dictionary={}
 	seed(4242)

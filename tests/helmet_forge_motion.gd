@@ -40,6 +40,8 @@ func shoulder_height(layer:MeshInstance3D,rig:Skeleton3D,data:Array)->float:
 	return top
 
 func _initialize()->void:
+	# This checks the workshop and cuts of the later ages; the new ones are in heritage_attire.gd.
+	load("res://scripts/attire.gd").enabled=false
 	run.call_deferred()
 
 func run()->void:

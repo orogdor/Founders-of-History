@@ -6,6 +6,8 @@ const Markers = preload("res://scripts/world_marker_models.gd")
 const Tailor = preload("res://scripts/tailor_outfits.gd")
 
 func _initialize() -> void:
+	# This checks the workshop and cuts of the later ages; the new ones are in heritage_attire.gd.
+	load("res://scripts/attire.gd").enabled=false
 	run.call_deferred()
 
 func run() -> void:

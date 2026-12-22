@@ -57,7 +57,7 @@ A={
 "hauberk":("Long mail hauberk","armor",4,[3],I(pat="mail"),{}),
 "lamellar":("Lamellar armour","armor",4,[2,3],I(),{}),
 "gambeson":("Quilted gambeson","gambeson",3,[3],Li("#b7a27c",wear=.2),dict(colors=["#b7a27c","#8a4a34","#4c5a6a","#6b6a48"])),
-"coatplates":("Coat of plates","armor",5,[3],H("#6e2a24",trim="band",t1="#c9a55a",trimW=.012),dict(colors=MED)),
+"coatplates":("Coat of plates","outer",5,[3],H("#6e2a24",trim="band",t1="#c9a55a",trimW=.012),dict(colors=MED)),
 "greaves":("Greaves","socks",3,[1,2],B(),{}),
 "chausses":("Mail chausses","socks",2,[3],I(pat="mail"),{}),
 "platelegs":("Plate leg harness","socks",2,[3],I(pat="mail"),{}),
@@ -122,7 +122,7 @@ army={
 wear={"0":dict(torso="buckskin furvest",armor="- hidearmour",legs="leggings loincloth",feet="moccasin furboots",head="- hat_band hat_fur",outer="- furcape",belt="sash hidebelt",arms="- bracers",neck="- beads amber"),
 "1":dict(torso="tunic_short wrap",armor="- lino scale cuirass",socks="- greaves",legs="- kilt",feet="shoes",head="- hat_felt hat_boartusk hat_bell hat_crested hat_corinthian",outer="- cloak",belt="belt sash",arms="- bracers armring",neck="- torc"),
 "2":dict(torso="tunic",armor="- lino cuirass scale lamellar mailshirt",legs="trousers",socks="- wraps greaves",feet="shoes boots",head="- hat_wool hat_negau hat_montefortino hat_spangen hat_corinthian",outer="- cloak",belt="belt beltknife sash",arms="- bracers",neck="- torc"),
-"3":dict(torso="tunic gambeson",armor="- mailshirt hauberk lamellar coatplates",legs="hose",socks="- chausses platelegs",feet="shoes boots",coif="- hat_mailcoif",head="- hat_coif hat_hood hat_kettle hat_nasal hat_spangen hat_great hat_bascinet",outer="- surcoat mantle",armarm="- spaulders",belt="belt beltknife sash")}
+"3":dict(torso="tunic gambeson",armor="- mailshirt hauberk lamellar",legs="hose",socks="- chausses platelegs",feet="shoes boots",coif="- hat_mailcoif",head="- hat_coif hat_hood hat_kettle hat_nasal hat_spangen hat_great hat_bascinet",outer="- surcoat coatplates mantle",armarm="- spaulders",belt="belt beltknife sash")}
 # Old cuts in saves and issued clothing lots -> their successors.
 legacy={"stone_hide_jerkin":"buckskin","stone_hide_trousers":"leggings","stone_fur_mantle":"furcape","stone_hide_belt":"hidebelt","stone_fur_boots":"furboots","stone_fur_cape":"furcape","stone_fur_hood":"hat_fur","stone_fur_vest":"furvest","stone_hide_leggings":"leggings","stone_hide_loincloth":"loincloth","stone_hide_tunic":"buckskin","stone_moccasins":"moccasin","mil_hide_armor":"hidearmour",
 "bronze_belt":"belt","bronze_felt_cap":"hat_felt","bronze_kilt":"kilt","bronze_leather_shoes":"shoes","iron_belt_knife":"beltknife","iron_cloak_brooch":"cloak","iron_linen_shirt":"shirt","iron_pastlad":"shoes","iron_wool_cap":"hat_wool","iron_wool_trousers":"trousers","mhc_viking_boots":"boots","mhc_viking_pants":"trousers","mhc_viking_tunic":"tunic",

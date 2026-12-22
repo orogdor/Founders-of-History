@@ -24,7 +24,10 @@ const EXAMPLE := {
 }
 var checks:=0
 var failures:=0
-func _initialize() -> void:run.call_deferred()
+func _initialize() -> void:
+	# This checks the workshop and cuts of the later ages; the new ones are in heritage_attire.gd.
+	load("res://scripts/attire.gd").enabled=false
+	run.call_deferred()
 func check(ok: bool, message: String) -> void:
 	checks+=1
 	if not ok:

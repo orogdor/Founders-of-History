@@ -20,6 +20,8 @@ func hits(mesh: Mesh,x: float,y: float) -> bool:
 	return false
 
 func _initialize() -> void:
+	# This checks the workshop and cuts of the later ages; the new ones are in heritage_attire.gd.
+	load("res://scripts/attire.gd").enabled=false
 	var eyes:=[-.05,.05]
 	var bronze: Vector3=Front.paint({"mat":"bronze"}).get_shader_parameter("facing")
 	var iron: Vector3=Front.paint({"mat":"iron"}).get_shader_parameter("facing")

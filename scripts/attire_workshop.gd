@@ -120,7 +120,7 @@ func piece_of(design: Dictionary,slot: String) -> Dictionary:
 func show_part(id: String) -> void:
 	part=id
 	if tab_buttons.has(id):tab_buttons[id].button_pressed=true
-	look(VIEW[id][0],VIEW[id][1]);fill()
+	look(VIEW[id][0],VIEW[id][1]);draw();fill()
 
 func fill() -> void:
 	for child in page.get_children():page.remove_child(child);child.queue_free()
@@ -245,7 +245,13 @@ func generate() -> Dictionary:
 
 func draw() -> void:
 	designs.current=draft
-	actor.set_meta("human_kit",draft);Humans.dress(actor,era)
+	var shown:=draft
+	if part=="hair":
+		# Take the helmet off while the hair is being chosen.
+		shown=draft.duplicate(true);var own: Dictionary=shown.get("attire",{});shown.attire=own;var pieces: Dictionary=own.get("pieces",{});own.pieces=pieces
+		for slot in ["head","coif"]:
+			if "-" in Attire.choices(era,slot):pieces[slot]={"id":"-"}
+	actor.set_meta("human_kit",shown);Humans.dress(actor,era)
 	show_arms()
 	var cost:=Rules.pattern_cost(kind,draft);var extra:=Rules.surcharge(era,issue)
 	for key: String in extra:cost[key]=float(cost.get(key,0))+float(extra[key])

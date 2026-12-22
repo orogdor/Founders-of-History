@@ -64,6 +64,8 @@ func crests(style:String,tilt:int,size:int,near:bool)->void:
 	check(minimum<radius,"Seated "+style+" at tilt "+str(tilt)+" size "+str(size))
 
 func _initialize()->void:
+	# This checks the workshop and cuts of the later ages; the new ones are in heritage_attire.gd.
+	load("res://scripts/attire.gd").enabled=false
 	for value in [0,50,100]:
 		for side in [-1,1]:shoulders(value,side)
 		for ornament in ["plume","brush","transverse"]:

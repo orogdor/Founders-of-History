@@ -134,6 +134,8 @@ func new_detail_checks()->void:
 		validate(Front.build(GREAT,"bellows",7,detail),"Dense "+brow,true)
 
 func _initialize()->void:
+	# This checks the workshop and cuts of the later ages; the new ones are in heritage_attire.gd.
+	load("res://scripts/attire.gd").enabled=false
 	new_detail_checks()
 	var invalid:={"crown":"platinum","height":INF,"width":NAN,"neck":"2","unknown":99,"ornament":"dragon","side_layout":"left","size":98,"opening":88}
 	check(Front.clean(GREAT,"open",invalid).is_empty(),"Reject bad data and inactive controls")

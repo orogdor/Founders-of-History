@@ -14,6 +14,8 @@ func check(ok: bool,caption: String) -> void:
 		printerr("FAIL: ",caption)
 
 func _initialize() -> void:
+	# This checks the workshop and cuts of the later ages; the new ones are in heritage_attire.gd.
+	load("res://scripts/attire.gd").enabled=false
 	run.call_deferred()
 
 func open(kind: String,saved: Dictionary={}) -> Workshop:

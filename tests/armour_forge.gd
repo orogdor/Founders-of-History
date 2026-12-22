@@ -29,7 +29,10 @@ func check(ok: bool,msg: String) -> void:
 		failures+=1
 		printerr("FAIL: ",msg)
 
-func _initialize() -> void:run.call_deferred()
+func _initialize() -> void:
+	# This checks the workshop and cuts of the later ages; the new ones are in heritage_attire.gd.
+	load("res://scripts/attire.gd").enabled=false
+	run.call_deferred()
 
 func validate_mesh(mesh: Mesh,body: String,skin: Skin=null) -> void:
 	check(mesh!=null and mesh.get_surface_count()==1,body+" single surface")

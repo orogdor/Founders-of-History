@@ -128,7 +128,7 @@ static func military(kind: String,era: int,team: Color,issue: String,grade: Stri
 			for k: String in FIELDS:
 				if choice.has(k):design.pieces[slot].f[k]=choice[k]
 	# Shell armour is worn over the belt.
-	if design.pieces.has("armor") and base(design.pieces.armor.id) in SHELLS:design.pieces.erase("belt")
+	if design.pieces.values().any(func(q):return base(q.id) in SHELLS):design.pieces.erase("belt")
 	# One garment on the trunk below the armour.
 	if era==3 and own.has("torso") and str(own.torso.get("id",""))!="gambeson" and str(own.torso.get("id",""))!="":design.pieces.erase("gambeson")
 	for slot: String in design.pieces:

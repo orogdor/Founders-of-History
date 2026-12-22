@@ -19,7 +19,10 @@ const Scenes := [
 		"forge_helmet":{"crown":"brim","height":46,"width":51,"polish":28},
 		"armour_forge":{"chest_style":"banded","chest_width":51,"chest_curve":49,"left_width":67,"left_height":55,"left_angle":47,"left_count":4,"left_shape":"leaf","right_width":34,"right_count":2,"right_shape":"square","hem_shape":"scalloped","hem_length":64,"hem_count":3,"polish":34,"cloth_tint":"forest","mirror":false}}},
 ]
-func _initialize() -> void:run.call_deferred()
+func _initialize() -> void:
+	# This checks the workshop and cuts of the later ages; the new ones are in heritage_attire.gd.
+	load("res://scripts/attire.gd").enabled=false
+	run.call_deferred()
 func run() -> void:
 	root.gui_embed_subwindows=true
 	root.size=Vector2i(1536,960)

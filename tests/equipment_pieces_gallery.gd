@@ -9,7 +9,10 @@ const Cases:=[
 	["man_at_arms",2,{"head":"mil_great_helm","body":"mil_plate_cuirass","surface":"burnished","crest":"wing","armour_mark":"wing","legs":"greaves","shield":"heater","sword":"wing"},"medieval-greaves"],
 	["line_infantry",4,{"head":"mil_shako","body":"mil_team_coat","crest":"sun","armour_mark":"wing","legs":"padded"},"industrial-gaiters"],
 ]
-func _initialize() -> void:run.call_deferred()
+func _initialize() -> void:
+	# This checks the workshop and cuts of the later ages; the new ones are in heritage_attire.gd.
+	load("res://scripts/attire.gd").enabled=false
+	run.call_deferred()
 
 func shot(path: String) -> bool:
 	for frame in 3:await process_frame

@@ -274,7 +274,7 @@ def apron(s,pc):
     y1=.52 if s.m else .30;x=np.linspace(-1,1,31);rows=[];y0=1.34 if s.m else 1.10;ys=np.linspace(y0,y1,64);cur=0
     R=np.maximum.accumulate(np.where((ys[:,None]<1.1),s.body_r(ys),0),0);R=np.where(R>0,R,s.body_r(ys))
     for i,y in enumerate(ys):
-        w=np.radians(np.interp(y,[.5,1.02,1.12,1.34],[76,80,74,44]));a=x*w;r=np.interp(a,s.th,R[i])+.044+max(0,1.0-y)*.05+.005*np.sin(a*11+1)*smooth(1.0,.6,y);rows.append(np.stack([r*np.sin(a),np.full(31,y),s.zc+r*np.cos(a)],-1))
+        w=np.radians(np.interp(y,[.5,1.02,1.12,1.34],[76,80,74,44]));a=x*w;r=np.interp(a,s.th,R[i])+.044+max(0,1.0-y)*(.05 if s.m else .13)+.005*np.sin(a*11+1)*smooth(1.0,.6,y);rows.append(np.stack([r*np.sin(a),np.full(31,y),s.zc+r*np.cos(a)],-1))
     q=pc.grid(np.array(rows));dv=np.linalg.norm(np.diff(q["P"],axis=1),axis=2);cu=np.concatenate([np.zeros((64,1)),np.cumsum(dv,1)],1);q["E"]=np.minimum(np.minimum(cu,cu[:,-1:]-cu),(ys-y1)[:,None]);q["orient"]=False;band(s,pc,1.09,.022,.036,2)
     if s.m:
         for sg in (1,-1):a=q["P"][0,0 if sg<0 else -1];nk=s.b.jp["neck_01"];pts=np.array([a,[sg*.092,nk[1]-.045,.062],[sg*.088,nk[1]+.012,-.02],[sg*.05,nk[1]+.012,-.095],[0,nk[1]+.0,-.112]]);t=np.linspace(0,4,26);pp=gaussian_filter(np.stack([np.interp(t,range(5),pts[:,k]) for k in range(3)],-1),(1.4,0),mode="nearest");tube(pc,pp,.0055,7,2,flat=.4)

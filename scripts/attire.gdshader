@@ -87,13 +87,13 @@ void fragment(){
   if(hard){
     metal=L==6?step(m.g,.62):1.;
     c*=1.25;
-    float tarnish=clamp(uWear*1.5+.12,0.,1.)*smoothstep(.45,.85,m.b);
+    float tarnish=clamp(uWear*1.5+.12,0.,1.)*smoothstep(.45,.85,L==6?texture(surface_maps,vec3(uv*1.1,7.)).b:m.b);
     if(uFinish==2){tarnish*=.2;rough*=.7;}
     if(uFinish==3){c*=.30;rough=min(1.,rough+.12);}
     c=mix(c,c*vec3(.42,.40,.38),tarnish);rough=mix(rough,.75,tarnish*.7);
     c*=L==6?mix(.06,1.55,m.r*metal):.65+.68*m.r;
   }else{
-    c*=(.34+1.05*shade)*(L==8?1.9:L==3?1.6:mix(1.45,.82,smoothstep(.05,.60,dot(c,vec3(.33)))));
+    c*=(.34+1.05*shade)*(L==8?1.9:L==5?1.9:L==3?1.6:mix(1.45,.82,smoothstep(.05,.60,dot(c,vec3(.33)))));
     // sun-bleached folds, slight unevenness of a natural dye
     c*=1.+.20*(far.b-.5);
     c=mix(c,vec3(dot(c,vec3(.3,.5,.2)))*vec3(1.10,1.02,.90),clamp(uWear*1.4,0.,.65)*smoothstep(.35,.9,m.b));

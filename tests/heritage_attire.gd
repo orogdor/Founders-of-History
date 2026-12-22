@@ -85,9 +85,9 @@ func run() -> void:
 	shop.pattern_selected.connect(func(s):saved.append(s))
 	shop.open("man_at_arms",0,"standard","standard",{})
 	for slot: String in shop.tab_buttons:shop.show_part(slot);check(shop.page.get_child_count()>0,"Page "+slot)
-	shop.show_part("armor");shop.set_piece({"id":"coatplates"},true);shop.set_piece({"c1":"#2f4a68"})
-	check(shop.draft.attire.pieces.armor=={"id":"coatplates","c1":"#2f4a68"},"A choice and its dye are kept")
-	shop.undo_button.pressed.emit();check(not shop.draft.attire.pieces.armor.has("c1"),"Undo takes back one step")
+	shop.show_part("outer");shop.set_piece({"id":"coatplates"},true);shop.set_piece({"c1":"#2f4a68"})
+	check(shop.draft.attire.pieces.outer=={"id":"coatplates","c1":"#2f4a68"},"A choice and its dye are kept")
+	shop.undo_button.pressed.emit();check(not shop.draft.attire.pieces.outer.has("c1"),"Undo takes back one step")
 	for i in 30:
 		var kit: Dictionary=shop.generate();check(Rules.clean("man_at_arms",kit)==kit and not kit.attire.pieces.is_empty(),"A random kit can be ordered")
 		shop.change(kit)

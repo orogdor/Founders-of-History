@@ -3,7 +3,10 @@ extends SceneTree
 const Workshop=preload("res://scripts/equipment_workshop.gd")
 var accepted: Array[Dictionary]=[]
 var failures:=0
-func _initialize():run.call_deferred()
+func _initialize():
+	# This checks the workshop and cuts of the later ages; the new ones are in heritage_attire.gd.
+	load("res://scripts/attire.gd").enabled=false
+	run.call_deferred()
 func check(ok: bool,caption: String) -> void:
 	if not ok:
 		failures+=1
