@@ -28,7 +28,25 @@ static func choose(cell:Dictionary,mark:int)->String:
 		"desert","mesa":choices=ARID
 	return choices[posmod(mark,choices.size())]
 
-static func model(kind:String,mark:int)->MeshInstance3D:
+const Beasts=preload("res://scripts/beasts.gd")
+const AnimalMotion=preload("res://scripts/animal_motion.gd")
+
+## Every animal looks along +Z and stands on y=0.
+static func model(kind:String,mark:int)->Node3D:
+	var file:=kind.replace(" ","_")
+	if Beasts.has(file):
+		var beast:=Beasts.make(file,mark)
+		beast.name=kind.capitalize()
+		beast.scale=Vector3.ONE*(.94+.031*posmod(mark,5))
+		return beast
+	var root:=Node3D.new()
+	root.name=kind.capitalize()
+	var old:=painted(kind,mark)
+	old.name="Painted";old.rotation.y=-PI*.5
+	root.add_child(old)
+	return root
+
+static func painted(kind:String,mark:int)->MeshInstance3D:
 	if not meshes.has(kind):
 		meshes[kind]=load("res://assets/living_atlas/"+kind.replace(" ","_")+".res")
 	var node:=MeshInstance3D.new()
@@ -44,7 +62,15 @@ static func model(kind:String,mark:int)->MeshInstance3D:
 	node.extra_cull_margin=node.scale.x*.14
 	return node
 
-static func pose(animal:MeshInstance3D,clip:String,time:float,phase:float)->void:
-	var mat:ShaderMaterial=animal.material_override
+## clip "lie" and "death" put the animal down.
+static func pose(animal:Node3D,clip:String,time:float,phase:float)->void:
+	var old:=animal.get_node_or_null("Painted") as MeshInstance3D
+	if old==null:
+		AnimalMotion.pose(animal,clip,time,phase)
+		return
+	var down:=clip in ["lie","death"]
+	old.rotation.x=PI*.46 if down else 0.
+	old.position.y=old.get_aabb().size.z*old.scale.z*.46 if down else 0.
+	var mat:ShaderMaterial=old.material_override
 	mat.set_shader_parameter("clock",time*(10. if clip=="run" else 6. if clip=="walk" else 1.8)+phase)
 	mat.set_shader_parameter("effort",1.3 if clip=="run" else .89 if clip=="walk" else .09)

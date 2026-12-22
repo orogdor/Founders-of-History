@@ -10,6 +10,7 @@ const GroundCover = preload("res://scripts/detail_ground_cover.gd")
 const FieldTerrain = preload("res://scripts/field_terrain.gd")
 const Fauna=preload("res://scripts/atlas_fauna.gd")
 const AnimalMotion=preload("res://scripts/animal_motion.gd")
+const Beasts=preload("res://scripts/beasts.gd")
 const WildlifeMotion = preload("res://scripts/wildlife_motion.gd")
 const VillageLife = preload("res://scripts/village_life.gd")
 const CityLights = preload("res://scripts/detail_lights.gd")
@@ -75,7 +76,7 @@ var city_lights: Node3D
 var visual_period:=0
 var tree_temperature:=0.5
 var tree_moisture:=0.5
-const NATURE_FILES:=["poosas_low","poosas_high","hirv_low","hirv_high"]
+const NATURE_FILES:=["poosas_low","poosas_high"]
 static var nature_scenes: Dictionary={}
 static var nature_requests: Dictionary={}
 var pending_nature: Dictionary={}
@@ -920,20 +921,10 @@ func ensure_animal(resource: Dictionary) -> void:
 		actor.visible=not resource.get("removed",false) and resource.amount>0 and not nature_hidden(resource)
 		add_child(actor);visible_animals[resource.id]=actor
 		return
-	var low:=nature_scene("hirv_low");var high:=nature_scene("hirv_high")
-	var pending_key: String="game:"+str(resource.id)
-	if low==null or high==null:pending_nature[pending_key]={"kind":"game","resource":resource};return
-	pending_nature.erase(pending_key)
-	var animal:=Node3D.new()
-	for detail in ["low","high"]:
-		var scene: PackedScene=high if detail=="high" else low
-		var model: Node3D=scene.instantiate();model.name="NatureHigh" if detail=="high" else "NatureLow"
-		var factor:=1.9/(1.000072 if detail=="high" else 1.002434)
-		var origin:=Vector3(-0.0000185,-0.000013,0.0000325) if detail=="high" else Vector3(-0.0014885,-0.002872,0.0006865)
-		model.scale=Vector3.ONE*factor;model.position=-origin*factor;animal.add_child(model)
+	# Older games name no species: these are deer, every third one a stag.
+	var animal:=Beasts.make("deer" if posmod(int(resource.id),3)==0 else "hind",int(resource.id))
 	animal.position=Vector3(resource.x,display_height(resource.x,resource.z),resource.z)
 	animal.rotation.y=float(resource.id)*1.618;add_child(animal);visible_animals[resource.id]=animal
-	set_nature_lod(animal,false)
 	animal.visible=not resource.get("removed",false) and float(resource.get("amount",0))>0 and not nature_hidden(resource)
 
 func add_instances(scene: PackedScene, transforms: Array[Transform3D]) -> MultiMeshInstance3D:
@@ -1780,21 +1771,13 @@ func update_herd_followers(resource: Dictionary,animal: Node3D,nav: Variant,time
 	var moving: bool=not resource.get("corridor",{}).get("route",[]).is_empty()
 	var nearby: bool=animal.position.distance_to(get_viewport().get_camera_3d().global_position)<125.0 if get_viewport().get_camera_3d()!=null else false
 	var followers: Array=herd_followers.get(resource.id,[])
-	if moving and nearby and followers.is_empty() and animal is MeshInstance3D:
-		if resource.species not in Fauna.HERDS:return
+	var kind:=str(resource.get("species","deer"))
+	if moving and nearby and followers.is_empty() and (kind=="deer" or kind in Fauna.HERDS):
 		for i in 2:
-			var calf:=Fauna.model(resource.species,int(resource.id)+i+1)
-			calf.scale*=.64+.16*i
+			var calf: Node3D=Beasts.make("hind",int(resource.id)+i+1) if kind=="deer" else Fauna.model(kind,int(resource.id)+i+1)
+			calf.scale*=(.80+.14*i) if kind=="deer" else (.64+.16*i)
 			add_child(calf);followers.append(calf)
 		herd_followers[resource.id]=followers
-	elif moving and nearby and followers.is_empty():
-		var scene:=nature_scene("hirv_low")
-		if scene!=null:
-			for i in 2:
-				var model: Node3D=scene.instantiate()
-				model.scale=Vector3.ONE*(1.55+i*0.17)
-				add_child(model);followers.append(model)
-			herd_followers[resource.id]=followers
 	var at:=Vector2(animal.position.x,animal.position.z)
 	var direction:=Vector2(sin(float(resource.get("corridor",{}).get("heading",0.0))),cos(float(resource.get("corridor",{}).get("heading",0.0))))
 	var side:=Vector2(direction.y,-direction.x)
@@ -1805,8 +1788,7 @@ func update_herd_followers(resource: Dictionary,animal: Node3D,nav: Variant,time
 		if model.visible:
 			model.position=Vector3(point.x,display_height(point.x,point.y),point.y)
 			model.rotation.y=animal.rotation.y
-			if model is MeshInstance3D:Fauna.pose(model,clip,time,float(resource.id)+i*.51)
-			else:AnimalMotion.pose(model,clip,time,float(resource.id)+i*.51)
+			Fauna.pose(model,clip,time,float(resource.id)+i*.51)
 
 func add_feeding_bird(resource:Dictionary,sea:bool)->void:
 	if feeding_birds.size()>=5:return
@@ -1893,21 +1875,12 @@ func update_wildlife(city: Dictionary,time: float,delta: float,nav: Variant,extr
 			continue
 		var state:=wildlife_motion.update(resource,time,minf(0.25,delta),people,hunters,nav)
 		var y:=display_height(state.x,state.z)
-		if HabitatFauna.is_hare(resource):
-			var hop:=absf(sin(time*(10.5 if state.running else 7.4)))*(.28 if state.running else .12) if state.moving and not state.lying else 0.0
-			animal.position=Vector3(state.x,y+hop,state.z)
-			HabitatFauna.pose(animal,time*(7.4 if state.moving else 1.9),1.0 if state.moving else .12)
-			animal.rotation=Vector3(0,float(state.heading)-PI*.5,-.8 if state.lying else -.11*hop)
-			continue
-		if state.lying:
-			# The mesh turns onto its flank. Use its own width for ground contact.
-			y+=animal.get_aabb().size.z*animal.scale.z*.46 if animal is MeshInstance3D else .35
 		animal.position=Vector3(state.x,y,state.z)
-		animal.rotation=Vector3(PI*0.46 if state.lying else 0,float(state.heading)-PI/2,0.0)
-		var clip: String="run" if state.running else "walk" if state.moving else "graze" if state.grazing else "idle"
-		if animal is MeshInstance3D:Fauna.pose(animal,clip,time,float(resource.id))
-		for model: Node3D in animal.get_children():
-			if model.visible:AnimalMotion.pose(model,clip,time,float(resource.id),state.lying)
+		animal.rotation=Vector3(0,float(state.heading),0)
+		var clip: String="death" if state.lying else "run" if state.running else "walk" if state.moving else "graze" if state.grazing else "idle"
+		if clip=="graze" and fposmod(time*.05+float(resource.id)*.37,1.0)<.22:clip="alert"   # looks up between bites
+		Fauna.pose(animal,clip,time,float(resource.id))
+		if HabitatFauna.is_hare(resource):continue
 		update_herd_followers(resource,animal,nav,time,clip)
 	for entry:Dictionary in feeding_birds:
 		if entry.sea:continue

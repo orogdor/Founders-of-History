@@ -49,6 +49,12 @@ static func make(name: String,head: Dictionary,blob: PackedByteArray) -> Node3D:
 			T.append_array([fl[i*3],fl[i*3+1],fl[i*3+2],1.]);R.append_array([v[i*3],v[i*3+1],v[i*3+2]])
 		var a: Array=[];a.resize(Mesh.ARRAY_MAX)
 		a[Mesh.ARRAY_VERTEX]=V;a[Mesh.ARRAY_NORMAL]=N;a[Mesh.ARRAY_COLOR]=C;a[Mesh.ARRAY_TEX_UV]=U;a[Mesh.ARRAY_TANGENT]=T;a[Mesh.ARRAY_CUSTOM0]=R
+		if level=="near" and place.has("loin"):   # the belly rests on the ground when the animal lies
+			var loin:=skeleton.find_bone("loin");var bi:=ints(blob,m.bi);var bw:=floats(blob,m.bw);var belly:=INF
+			for i in n:
+				for k in 4:
+					if bi[i*4+k]==loin and bw[i*4+k]>0.6:belly=minf(belly,V[i].y)
+			if belly<INF:skeleton.set_meta("belly",belly)
 		a[Mesh.ARRAY_BONES]=ints(blob,m.bi);a[Mesh.ARRAY_WEIGHTS]=floats(blob,m.bw);a[Mesh.ARRAY_INDEX]=ints(blob,m.f)
 		var mesh:=ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a,[],{},Mesh.ARRAY_CUSTOM_RGB_FLOAT<<Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)

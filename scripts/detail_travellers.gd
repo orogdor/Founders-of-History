@@ -123,7 +123,7 @@ func create_entry(key: String,kind: String,team: int,unit: Dictionary={}) -> Dic
    person.set_meta("traveller_motion",motion)
    people.append(person)
   if era in [1,2,3,4]:
-   var draught: Node3D=(preload("res://assets/livestock/ox.glb") if era<=2 else preload("res://assets/livestock/horse.glb")).instantiate()
+   var draught: Node3D=preload("res://scripts/beasts.gd").make("ox" if era<=2 else "horse",team)
    draught.name="DraughtAnimal"
    draught.position.z=2.67 if era==4 else 2.25
    root.add_child(draught)
@@ -162,7 +162,7 @@ func show_entry(key: String,kind: String,team: int,pose: Dictionary,unit: Dictio
   Traders.update(model,unit.get("goods",{}),float(host.elapsed),distance if pose.moving else 0.,kind=="boat",pose.moving,unit)
  var draught: Node3D=entry.root.get_node_or_null("DraughtAnimal")
  if draught!=null:
-  preload("res://scripts/animal_motion.gd").pose(draught,"walk" if pose.moving and distance>.001 else "idle",float(host.elapsed),float(Humans.stable_hash(key)%247)*.17)
+  preload("res://scripts/animal_motion.gd").pose(draught,"pull" if pose.moving and distance>.001 else "idle",float(host.elapsed),float(Humans.stable_hash(key)%247)*.17)
  var label:Variant=entry.root.get_node_or_null("ScoutName")
  if label!=null:
   var near_camera:bool=is_instance_valid(host.fpv_walker) and host.fpv_walker.active and host.camera.global_position.distance_to(entry.root.global_position)<9

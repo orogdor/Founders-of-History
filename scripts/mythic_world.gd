@@ -585,7 +585,7 @@ func update_herds() -> void:
 				if not animal.has_meta("placed_angle") or not is_equal_approx(float(animal.get_meta("placed_angle")),angle):
 					point.y=Terrain.visual_rendered_height(record.heights,record.visual,point.x,point.z)
 					animal.position=point;animal.rotation.y=angle+i*1.6;animal.set_meta("placed_angle",angle)
-				AnimalMotion.pose(animal,"graze" if fposmod(visual_time+phase,13.0)<8.5 else "idle",visual_time,phase)
+				AnimalMotion.pose(animal,Livestock.activity(visual_time+phase,i),visual_time,phase)
 
 func sleeping_in_tent(model:Node3D,inside:bool)->void:
 	if inside==model.has_meta("tent_sleepers"):return
@@ -904,7 +904,7 @@ func update_models(stopped: bool,delta:=1.0/60.0) -> void:
 
 ## Koletise saak (jänes või kits): ainult vaates, mängu ulukivarusid see ei mõjuta. Saakloom sööb
 ## rohtu, põgeneb, ripub kütiga lennates küünistes ("carried") ja lebab söömise ajal maas ("carcass").
-const GoatScene=preload("res://assets/livestock/goat.glb")
+const Beasts=preload("res://scripts/beasts.gd")
 const CARRY_DROP:={"hare":0.55,"goat":1.7}
 func show_prey(record: Dictionary,key: String,origin: Vector2,prey: Dictionary,stopped: bool,hunter: Node3D=null) -> void:
 	if not record.has("prey"):record.prey={}
@@ -919,7 +919,7 @@ func show_prey(record: Dictionary,key: String,origin: Vector2,prey: Dictionary,s
 	if is_instance_valid(kept) and str((kept as Node3D).get_meta("prey_kind",""))==kind:animal=kept
 	else:
 		if is_instance_valid(kept):(kept as Node3D).queue_free()
-		animal=HabitatFauna.hare(key.hash()) if kind=="hare" else GoatScene.instantiate()
+		animal=Beasts.make("hare" if kind=="hare" else "goat",key.hash()%97)
 		animal.set_meta("prey_kind",kind);parent.add_child(animal);record.prey[key]=animal
 		animal.set_meta("motion_started",false)
 	prey_seen[animal.get_instance_id()]=true
@@ -936,12 +936,9 @@ func show_prey(record: Dictionary,key: String,origin: Vector2,prey: Dictionary,s
 		animal.position=animal.position.lerp(goal,0.35)
 	if state=="carried" and is_instance_valid(hunter):animal.rotation.y=hunter.rotation.y
 	elif look!=Vector2.ZERO:animal.rotation.y=lerp_angle(animal.rotation.y,atan2(look.x,look.y),0.3)
-	animal.rotation.z=PI*0.5 if state=="carcass" else 0.0   # saak lebab külili
-	if state=="carcass":animal.position.y=goal.y+(0.15 if kind=="hare" else 0.35)
 	animal.show()
 	if stopped:return
-	if kind=="hare":HabitatFauna.pose(animal,visual_time,1.0 if state=="run" else 0.6 if state=="carried" else 0.0 if state=="carcass" else 0.12)
-	else:AnimalMotion.pose(animal,"run" if state in ["run","carried"] else "idle" if state=="carcass" else "graze",visual_time,float(key.hash()%97),state=="carcass")
+	AnimalMotion.pose(animal,"run" if state in ["run","carried"] else "death" if state=="carcass" else "graze",visual_time,float(key.hash()%97))
 
 func hide_stale_prey() -> void:
 	for record: Dictionary in detail_tiles:

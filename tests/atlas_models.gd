@@ -48,16 +48,19 @@ func _initialize() -> void:
 	var sites := 0
 	var distant := 0
 	for kind: String in Fauna.BODY:
-		var actor := Fauna.model(kind, 2)
-		var other := Fauna.model(kind, 3)
+		var whole := Fauna.model(kind, 2)
+		check(whole.has_meta("strides") or whole.has_node("Painted"), kind + " can move")
+		Fauna.pose(whole, "run", 1.0, .45)
+		Fauna.pose(whole, "death", 1.1, .45)
+		whole.free()
+		var actor := Fauna.painted(kind, 2)
+		var other := Fauna.painted(kind, 3)
 		animals += inspect(actor.mesh, kind)
 		var box := actor.mesh.get_aabb()
 		check(absf(box.position.y) < .01, kind + " foot height")
 		check(box.end.x > .4 and box.position.x < -.3, kind + " starts facing +X")
 		check(actor.mesh == other.mesh, kind + " mesh shared")
 		check(actor.material_override != other.material_override, kind + " independent animation")
-		Fauna.pose(actor, "run", 1.0, .45)
-		check(is_equal_approx(actor.material_override.get_shader_parameter("effort"), 1.3), kind + " gait")
 		actor.free()
 		other.free()
 	for kind: String in Forms.KINDS:

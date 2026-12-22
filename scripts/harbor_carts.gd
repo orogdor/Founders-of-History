@@ -39,7 +39,7 @@ func make(view:Node3D,city:Dictionary,era:int)->void:
 	vehicle=Models.make(false,era,int(city.team),false)
 	convoy.add_child(vehicle)
 	if era>=5:return
-	var animal:Node3D=(preload("res://assets/livestock/ox.glb") if era<=2 else preload("res://assets/livestock/horse.glb")).instantiate()
+	var animal:Node3D=preload("res://scripts/beasts.gd").make("ox" if era<=2 else "horse",int(city.c)+int(city.r))
 	animal.position.z=2.67 if era==4 else 2.25
 	convoy.add_child(animal)
 	var key:="dray/%s/%s"%[city.c,city.r]

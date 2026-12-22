@@ -145,16 +145,14 @@ func render(mw: Node) -> void:
 			for entry: Dictionary in hare_at:
 				if not bool(entry.visible):continue
 				var goat:=str(entry.get("kind","hare"))=="goat"
-				var animal: Node3D=preload("res://assets/livestock/goat.glb").instantiate() if goat else HabitatFauna.hare(3)
+				var animal: Node3D=preload("res://scripts/beasts.gd").make("goat" if goat else "hare",3)
 				w.add_child(animal);nodes.append(animal)
 				var p: Vector2=entry.at;animal.position=Vector3(p.x,0,p.y)
 				var state:=str(entry.get("state","graze"))
 				if state=="carried":animal.position=leader_node.position-Vector3(0,1.7 if goat else 0.55,0);animal.rotation.y=leader_node.rotation.y
-				elif state=="carcass":animal.rotation.z=PI*0.5;animal.position.y=0.35 if goat else 0.15
 				var look: Vector2=entry.get("dir",Vector2.ZERO)
 				if look!=Vector2.ZERO and state!="carried":animal.rotation.y=atan2(look.x,look.y)
-				if goat:preload("res://scripts/animal_motion.gd").pose(animal,"run" if state in ["run","carried"] else "graze",1.3,0.0,true)
-				else:HabitatFauna.pose(animal,1.3,1.0 if state=="run" else 0.1)
+				preload("res://scripts/animal_motion.gd").pose(animal,"run" if state in ["run","carried"] else "death" if state=="carcass" else "graze",1.3,0.0,true)
 				if leader_node==null or animal.position.distance_to(leader_node.position)<20.0:lo=lo.min(animal.position);hi=hi.max(animal.position)
 		var center:=(lo+hi)*0.5;var span:=maxf(maxf(6.0,(hi-lo).length()),float(Catalog.entry(str(site.kind)).height)*2.6)
 		cam.position=center+Vector3(0.55,0.5,1.0).normalized()*span*1.25;cam.look_at(center,Vector3.UP)

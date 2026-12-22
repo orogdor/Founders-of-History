@@ -30,11 +30,11 @@ void fragment(){
 	int what=int(kind+.5);
 	float pixel=length(fwidth(rest));
 	if(what==0){
+		c*=tint;
 		if(patches>0.){
 			float n=value(rest*3.1+patch_seed*17.3)*.62+value(rest*7.+patch_seed*5.1)*.26+value(rest*19.)*.12;
 			c=mix(c,patch_colour,smoothstep(1.-patches-.012,1.-patches+.012,n+.10));
 		}
-		c*=tint;
 		if(shell>0.){
 			float fine=mix(430.,240.,wool);
 			// strands never get thinner than a pixel: farther away they join into tufts

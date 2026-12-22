@@ -139,7 +139,7 @@ func check_life()->void:
 	for kind:String in Fauna.BODY:
 		var node:=Fauna.model(kind,1)
 		Fauna.pose(node,"run",1.,.75)
-		check(node.mesh.get_aabb().has_volume(),kind)
+		check(not node.find_children("*","MeshInstance3D",true,false).is_empty(),kind)
 		node.free()
 	for kind:String in Forms.KINDS:
 		for level in [false,true]:

@@ -5,6 +5,8 @@ const SIZE:={"hare":.67,"gull":.79,"partridge":.42,"partridge_rest":.32,"heron":
 const NAMES:={"hare":"Hare","gull":"Common gull","partridge":"Grey partridge","heron":"Grey heron","otter":"Otter","seal":"Grey seal","kelpie":"Water horse","mire_turtle":"Marsh turtle"}
 const COATS:=[Vector3(1,1,1),Vector3(.92,.90,.86),Vector3(.97,.90,.80),Vector3(.87,.92,.96),Vector3(1.04,1.01,.97)]
 static var scenes:Dictionary={}
+const Beasts=preload("res://scripts/beasts.gd")
+const AnimalMotion=preload("res://scripts/animal_motion.gd")
 
 static func is_hare(resource:Dictionary)->bool:
 	return resource.get("kind")=="game" and str(resource.get("species","hare" if posmod(int(resource.id),4)==1 else "deer"))=="hare"
@@ -30,11 +32,14 @@ static func species(kind:String,mark:=0)->Node3D:
 	return root
 
 static func pose(body:Node3D,time:float,effort:=1.0)->void:
+	if body.has_meta("strides"):
+		AnimalMotion.pose(body,"run" if effort>.8 else "walk" if effort>.4 else "graze",time,0.0)
+		return
 	var mat:ShaderMaterial=body.get_meta("motion")
 	mat.set_shader_parameter("clock",time)
 	mat.set_shader_parameter("effort",effort)
 
-static func hare(mark:=0)->Node3D:return species("hare",mark)
+static func hare(mark:=0)->Node3D:return Beasts.make("hare",mark)
 static func seal(mark:=0)->Node3D:return species("seal",mark)
 
 static func swim_seal(body:Node3D,at:Vector2,time:float,stock:float)->void:

@@ -14,12 +14,14 @@ class Rig:
 	var order: Array=[]
 	var muzzle: Vector3
 	var tall: float             # height of the hip
-	var trunk_low: float
+	var trunk_low: float        # height of the belly when standing
+	var short:=0.0             # how far a hoof failed to reach the ground it should stand on
 	func _init(s: Skeleton3D,mouth: Vector3) -> void:
 		skeleton=s;muzzle=mouth
 		for i in s.get_bone_count():
 			var n:=s.get_bone_name(i);order.append(n);rest[n]=s.get_bone_global_rest(i).origin
 			parent[n]=s.get_bone_name(s.get_bone_parent(i)) if s.get_bone_parent(i)>=0 else ""
+		trunk_low=float(s.get_meta("belly",0.0))
 		tall=rest["h_thigh_l"].y if rest.has("h_thigh_l") else rest["thigh_l"].y
 	func has(n: String) -> bool:return rest.has(n)
 	func put(n: String,b: Basis) -> void:
@@ -79,7 +81,7 @@ static func leg(r: Rig,key: String,side: String,spec: Array) -> void:
 	var length:=func(q: float) -> float:
 		var t: Array=bend.call(q);var s:=rx(t[0])*v1+rx(t[1])*v2+rx(t[2])*v3;return Vector2(s.y,s.z).length()
 	var lo:=-0.42;var hi:=1.75
-	if want>=length.call(lo):hi=lo
+	if want>=length.call(lo):hi=lo;r.short=maxf(r.short,(want-length.call(lo))/r.tall)
 	else:
 		for i in 26:
 			var m:=(lo+hi)*0.5
@@ -165,16 +167,22 @@ static func library(skeleton: Skeleton3D,name: String,move: Dictionary,muzzle:=V
 		return t
 	# ---- walk
 	var walk:={"stance":0.63,"stride":L*(1.28 if kind!="column" else 0.95),"lift":L*0.095*(1.0+light*0.3),"push":push,"flick":push*1.75}
-	strides.walk=walk.stride
 	var phases:=[0.25,0.75,0.0,0.5] if float(move.get("pace",0.0))==0.0 else [0.10,0.60,0.0,0.5]
-	out.add_animation("walk",bake(r,1.12*slow,true,func(p: float) -> Dictionary:
+	var stroll:=func(p: float) -> Dictionary:
 		var q:=feet(p,phases,walk,add(walk.duplicate(),{"lift":walk.lift*0.85}))
 		var two:=cos(TAU*2.0*(p-0.09));var one:=cos(TAU*(p-0.31))
 		q.hip=Vector3(0.010*L*one,-0.012*L+0.010*L*two,0);q.body=Vector3(0.6*cos(TAU*2.0*(p-0.2)),2.6*sin(TAU*(p+0.02)),2.0*one)
 		q.loin=Vector3(0,-2.4*sin(TAU*(p+0.02)),-1.6*one);q.chest=Vector3(0,-2.0*sin(TAU*(p+0.05)),-0.8*one)
 		var nod:=cos(TAU*2.0*(p-0.34));q.neck1=Vector3(3.0+3.2*nod,0.8*one,0);q.neck2=Vector3(-1.0+1.6*nod,1.0*one,0);q.head=Vector3(-2.0-3.0*nod,0,0)
 		q.merge(tail_swish.call(p,1.0,4.0));q.ear_l=Vector3(0,4.0*nod,0);q.ear_r=Vector3(0,4.0*cos(TAU*2.0*(p-0.4)),0)
-		trunk_swing(q,r,p,1.0,5.0);return q))
+		trunk_swing(q,r,p,1.0,5.0);return q
+	for attempt in 12:   # steps only as long as the legs reach
+		r.short=0.0
+		for i in 32:solve(r,stroll.call(i/32.0))
+		if r.short<0.002:break
+		walk.stride*=0.96
+	strides.walk=walk.stride
+	out.add_animation("walk",bake(r,1.12*slow,true,stroll))
 	# ---- the same, leaning into a yoke or collar
 	out.add_animation("pull",bake(r,1.30*slow,true,func(p: float) -> Dictionary:
 		var o:=add(walk.duplicate(),{"stance":0.68,"ahead":-0.07*L,"stride":walk.stride*0.92})
@@ -294,7 +302,7 @@ static func lying(r: Rig,L: float,kind: String) -> Dictionary:
 		for f in ["f_l","f_r"]:q[f]=[Vector3(0.0,0.0,0.34*L),0.0,0.0]
 		for f in ["h_l","h_r"]:q[f]=[Vector3(0.14*L*(1.0 if f=="h_l" else -1.0),0.0,0.30*L),0.0,0.2]
 		q.tail1=Vector3(46.0,20.0,0);return q
-	var low:=r.trunk_low if r.trunk_low>0.0 else 0.52*L
+	var low:=r.trunk_low*0.94 if r.trunk_low>0.0 else 0.52*L
 	q={"hip":Vector3(0,-low,0),"body":Vector3(-2.0,0,-9.0),"loin":Vector3(0,0,4.0),"chest":Vector3(0,0,4.0),"neck1":Vector3(-6.0,0,0),"neck2":Vector3(-2.0,0,0),"head":Vector3(7.0,0,0)}
 	q.f_l=[Vector3(0.02*L,0.02*L,-0.10*L),118.0,1.0];q.f_r=[Vector3(-0.02*L,0.02*L,-0.02*L),118.0,1.0]
 	q.h_l=[Vector3(0.24*L,0.02*L,0.36*L),46.0,0.2];q.h_r=[Vector3(-0.02*L,0.02*L,0.34*L),46.0,0.2];q.tail1=Vector3(20.0,0,14.0);return q
