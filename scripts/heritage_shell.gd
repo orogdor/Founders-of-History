@@ -481,8 +481,14 @@ func joists(w:Walls.Wall,y:float)->void:
 		var s:=lerpf(.05,w.length()-.05,float(i)/n)
 		m.beam(w.at(s,y-.10,half-reach-.25),w.at(s,y-.10,half+.03),Vector3.UP,.17,.15,"timber",walls.tone(i))
 	m.beam(w.at(-w.ends[0]-.03,y+.05,half),w.at(w.length()+w.ends[2]+.03,y+.05,half),Vector3.UP,.20,.10,"timber",walls.tone(3))
-	for s:float in [.08,w.length()-.08]:
-		m.beam(w.at(s,y-.95,half-reach+.02),w.at(s,y-.12,half-.05),w.at(1,0)-w.at(0,0),.15,.13,"timber",walls.tone(int(s)))
+	var out:=Vector3(w.out.x,0,w.out.y)
+	var count:=maxi(1,roundi(w.length()/2.7))
+	for i in count+1:
+		var s:=clampf(w.length()*i/count,.09,w.length()-.09)
+		m.place("bracket",Mesh_.seat(w.at(s,y-.19,half-reach+.01),out,Vector3.UP,Vector3(1.15,1.,maxf(.5,(reach-.02)/.62))),walls.tone(i+2))
+	if posmod(walls.seed_/7,2)==0:
+		var pieces:=roundi(w.length()/.5)
+		for i in pieces:m.place("carving",Mesh_.seat(w.at(w.length()*(i+.5)/pieces,y+.045,half+.052),out,Vector3.UP,Vector3(w.length()/pieces/.5,1.1,1.)),walls.tone(3).lightened(.05))
 	# Soffit between the joists.
 	m.quad(w.at(0,y-.015,half),w.at(w.length(),y-.015,half),w.at(w.length(),y-.015,half-reach-.2),w.at(0,y-.015,half-reach-.2),"boards",walls.timber.darkened(.4))
 	m.quad(w.at(w.length(),y-.015,half),w.at(0,y-.015,half),w.at(0,y-.015,half-reach-.2),w.at(w.length(),y-.015,half-reach-.2),"boards",walls.timber.darkened(.4))
@@ -548,6 +554,7 @@ func covers(ground:Dictionary,level:Dictionary)->void:
 	marks.walls=walls
 	marks.spec=spec
 	marks.age=age
+	marks.raised=upper
 	marks.seed_=walls.seed_
 	marks.make_roof=roof_piece
 	for r in rooms:
@@ -813,6 +820,13 @@ func round_cover(r:Dictionary,ground:Dictionary)->void:
 	m.group="roof"
 	var top:=Vector3(c.x,peak,c.y)
 	if spec.cover in ["hide","bark"]:
+		# Stones hold the skirt down, as the tent rings of the period show.
+		var stones:=int(TAU*(radius+.14)/.36)
+		for i in stones:
+			var a:=TAU*i/stones+.05*sin(i*3.7)
+			if gap.has("angle") and absf(angle_difference(a,gap.angle))*radius<gap.half+.25:continue
+			var far:=radius+.15+.05*sin(i*2.9)
+			m.place("foot",Transform3D(Basis(Vector3.UP,i*1.7)*Basis.from_scale(Vector3(1.05,.95,1.05)*(1.+.18*sin(i*5.3))),Vector3(c.x+cos(a)*far,.03,c.y-sin(a)*far)),walls.stone*(.95+.12*sin(i*7.7)))
 		m.group="marks"
 		for i in 9:
 			var a:=TAU*i/9.
@@ -910,10 +924,18 @@ func open_posts()->void:
 					marks.m=m
 					marks.walls=walls
 					marks.column(Vector3(p.x,0,p.y),r.plate-.17,str(spec.columns),.20)
-				elif rough:m.pole(Vector3(p.x,-.05,p.y),Vector3(p.x,r.plate,p.y),.11,.09,"timber",walls.tone(k),8)
+				elif rough:
+					m.pole(Vector3(p.x,-.05,p.y),Vector3(p.x,r.plate,p.y),.11,.09,"timber",walls.tone(k),11)
+					m.place("lash",Mesh_.seat(Vector3(p.x,r.plate-.13,p.y),Vector3((b-a).y,0,-(b-a).x),Vector3.UP,Vector3(1.1,1.2,1.1),k*.3),Color(1.05,.98,.84))
 				else:
 					m.box(Vector3(p.x,.12,p.y),Vector3(.42,.24,.42),"ashlar",walls.stone,turn)
 					m.box(Vector3(p.x,(.24+r.plate)*.5,p.y),Vector3(.21,r.plate-.24,.21),"timber",walls.tone(k),turn)
+				var away:=Vector3((b-a).y,0,-(b-a).x).normalized()
+				# Packing stones at the foot, pegs through the brace joints.
+				if rough or spec.get("columns",""):
+					for f in 3:m.place("foot",Transform3D(Basis(Vector3.UP,f*2.1+k)*Basis.from_scale(Vector3(.75,.6,.75)),Vector3(p.x+cos(f*2.1+k)*.21,.02,p.y+sin(f*2.1+k)*.21)),walls.stone*(.86+.1*f))
+				else:
+					for y:float in [r.plate-.62,r.plate-.10]:m.place("peg",Mesh_.seat(Vector3(p.x,y,p.y)+away*.108,away),Color(.95,.9,.8))
 				# Knee braces under the plate.
 				var d:=(b-a).normalized()
 				var next:=a.lerp(b,float(k+1)/bays)
@@ -986,3 +1008,9 @@ func trade(ground:Dictionary,level:Dictionary)->void:
 			return above==upper)
 		if not upper:marks.peak=rooms[0].plate*2.+edge_min(rooms[0].poly)*.5*tan(deg_to_rad(float(spec.get("pitch",45.))))
 	marks.run(list)
+	# One old house in four carries ivy on a side the sun leaves alone.
+	if not upper and age>=2 and posmod(walls.seed_/7+int(rooms[0].area),4)==1:
+		var green:=marks.sides.filter(func(w):return not w.plain and w.length()>2.5 and Dictionary(Walls.KINDS[w.kind]).frame!="logs")
+		if not green.is_empty():
+			var w:Walls.Wall=green[0]
+			walls.ivy(w,w.length()*(.22 if posmod(walls.seed_,2)==0 else .78),minf(w.top,3.6),210)

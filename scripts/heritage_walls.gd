@@ -38,6 +38,9 @@ var stone:=Color.WHITE
 var paint:=Color("8f3a2a")
 var age:=0
 var seed_:=0
+var joint:=0
+
+const IRON:=Color("4a4644")
 
 class Wall:
 	var a:Vector2
@@ -82,10 +85,15 @@ func build(w:Wall)->void:
 		if w.ground and k.has("socle"):
 			m.group="footing"
 			var h:=minf(k.socle,w.top-w.low)
+			# The wider footing closes round the corners of the house.
+			var ends:=w.ends.duplicate()
+			for end in 2:
+				if w.corner[end]:w.ends[end*2]+=.045
 			panel(w,w.low,w.low+h,half+.045,str(k.base),stone,true)
 			panel(w,w.low,w.low+h,-half,str(k.inner),infill,false)
 			reveals(w,w.low,w.low+h,half+.045,-half,str(k.base),stone)
 			ledge(w,w.low+h,half+.045,half-recess,stone,str(k.base))
+			w.ends=ends
 			base=w.low+h
 			m.group=name
 		elif w.ground and k.get("plinth",false):
@@ -111,12 +119,118 @@ func build(w:Wall)->void:
 				"lacing":lacing(w,half)
 				"boxframe","closestud","grid":framing(w,half-recess,k,base)
 			if k.has("quoins"):quoins(w,half,str(k.quoins))
+			surface_detail(w,half,recess,base,k)
 			if k.has("bands") and w.top-w.low>1.6:
 				var y:=w.low+1.
 				while y<w.top-.5:
 					trim(w,y,y+.16,half,.012,str(k.bands),Color.WHITE)
 					y+=1.1
 	for o:Dictionary in w.openings:opening(w,o,half)
+
+func roll(i:int)->float:
+	return fposmod(sin(float(i)*78.233+float(seed_)*12.9898+w_key*3.17)*43758.5453,1.)
+
+var w_key:=0.
+
+func clear_of(w:Wall,s:float,y:float,pad:float)->bool:
+	if s<pad-w.ends[0] or s>w.length()+w.ends[2]-pad:return false
+	return not w.openings.any(func(o):return s>o.from-pad-.12 and s<o.to+pad+.12 and y>o.sill-pad-.12 and y<o.head+pad+.12)
+
+## What a camera a few steps away should find on the face of a wall.
+func surface_detail(w:Wall,half:float,recess:float,base:float,k:Dictionary)->void:
+	w_key=w.a.x*1.7+w.a.y*2.9+w.low
+	var out:=Vector3(w.out.x,0,w.out.y)
+	var outer:String=k.outer
+	var length:=w.length()
+	if outer in ["rubble","fieldstone"]:
+		pebbles(w,base,w.top,half,outer,2.7)
+	if w.ground:
+		if k.get("base","") in ["rubble","fieldstone"]:pebbles(w,w.low,base,half+.045,str(k.base),5.5)
+		# Loose stones and earth-fast boulders along the foot.
+		if k.frame!="logs" or age<4:
+			var n:=int(length/.62)
+			for i in n:
+				var s:=lerpf(.1,length-.1,(i+.2+.6*roll(i+40))/maxf(1.,n))
+				if roll(i+90)<.36 or w.openings.any(func(o):return o.type=="door" and s>o.from-.3 and s<o.to+.3):continue
+				var size:=lerpf(.45,1.05,roll(i+140))
+				m.place("foot",Mesh_.seat(w.at(s,w.low-.02,half+(.05 if k.has("socle") else .0)),out,Vector3.UP,Vector3(size,size*.8,size*.75),roll(i+7)*.6-.3),stone*lerpf(.78,1.02,roll(i+60)))
+	if k.has("anchor") or (age==3 and outer in ["brick","limewash"] and k.frame=="none" and not w.ground):
+		var n:=int(length/2.7)
+		for i in n:
+			var s:=length*(i+.5)/n
+			if clear_of(w,s,w.low+.12,.2):m.place("anchor",Mesh_.seat(w.at(s,w.low+.12,half),out),IRON)
+	if outer in ["limewash","daub","mudplaster"] and k.frame in ["none","posts","lacing"]:
+		var under:String={"daub":"wattle","mudplaster":"mudbrick"}.get(outer,"mudbrick" if age==1 else "romanbrick" if age==2 else "rubble")
+		for i in int(length*(w.top-base)/11.+roll(1)*1.4):
+			var s:=length*(.12+.76*roll(i+11))
+			var y:=lerpf(base+.35,w.top-.45,pow(roll(i+23),1.6))
+			var size:=lerpf(.16,.44,roll(i+31))
+			if clear_of(w,s,y,size+.08):chip(w,s,y,size,half-recess,under)
+
+func pebbles(w:Wall,y0:float,y1:float,depth:float,mat:String,density:float)->void:
+	var out:=Vector3(w.out.x,0,w.out.y)
+	var names:=["stone_a","stone_b","stone_c"] if mat=="rubble" else ["block_a","block_b","block_c"]
+	var count:=int(w.length()*(y1-y0)*density)
+	var pal:=[Color(1.02,.98,.90),Color(.86,.85,.84),Color(1.1,1.04,.94),Color(.92,.86,.78)]
+	for i in count:
+		var s:=w.length()*roll(i*3+200)
+		var y:=lerpf(y0+.06,maxf(y0+.07,y1-.10),roll(i*3+201))
+		if not clear_of(w,s,y,.10) or (w.corner[0] and s<.5) or (w.corner[1] and s>w.length()-.5):continue
+		var size:=lerpf(.62,1.12,roll(i*3+202))
+		m.place(names[i%3],Mesh_.seat(w.at(s,y,depth-.012),out,Vector3.UP,Vector3(size,size,size*.8),roll(i+500)*.5-.25),stone*pal[int(roll(i+320)*3.99)])
+
+## Plaster that has come away and shows the wall beneath.
+func chip(w:Wall,s:float,y:float,size:float,depth:float,under:String)->void:
+	var stage:=m.group
+	m.group="near"
+	var n:=13
+	var inner:=[]
+	var rim:=[]
+	var edge:=[]
+	for i in n:
+		var a:=TAU*i/n
+		var r:=size*(.62+.42*roll(int(s*97.)+i*3+700))
+		var p:=Vector2(s+cos(a)*r*1.15,y+sin(a)*r)
+		var q:=Vector2(s+cos(a)*(r+.016)*1.15,y+sin(a)*(r+.016))
+		var e:=Vector2(s+cos(a)*(r+.075)*1.15,y+sin(a)*(r+.075))
+		inner.append(p)
+		rim.append(q)
+		edge.append(e)
+	var plaster:String=profile(w).outer
+	var pts:=[]
+	var uv:=[]
+	for p:Vector2 in inner:
+		pts.append(w.at(p.x,p.y,depth+.004))
+		uv.append(Vector2(p.x,-p.y))
+	flat_fan(w,pts,uv,under,Color(.88,.84,.80))
+	for i in n:
+		var j:=(i+1)%n
+		for band:Array in [[inner,rim,.004,.024,.62],[rim,edge,.024,.002,1.04]]:
+			var a:Vector2=band[0][i]
+			var b:Vector2=band[0][j]
+			var c:Vector2=band[1][j]
+			var d:Vector2=band[1][i]
+			var tone_:Color=infill*float(band[4])
+			flat([w.at(a.x,a.y,depth+band[2]),w.at(b.x,b.y,depth+band[2]),w.at(c.x,c.y,depth+band[3]),w.at(d.x,d.y,depth+band[3])],[Vector2(a.x,-a.y),Vector2(b.x,-b.y),Vector2(c.x,-c.y),Vector2(d.x,-d.y)],Vector3(w.out.x,0,w.out.y),plaster,tone_)
+	m.group=stage
+
+func flat_fan(w:Wall,pts:Array,uv:Array,mat:String,color:Color)->void:
+	if (Vector3(pts[3])-pts[0]).cross(Vector3(pts[6])-pts[0]).dot(Vector3(w.out.x,0,w.out.y))<0.:
+		pts.reverse()
+		uv.reverse()
+	m.face(PackedVector3Array(pts),PackedVector2Array(uv),mat,color)
+
+## Old ivy climbing from the foot of a wall.
+func ivy(w:Wall,at:float,reach:float,count:int)->void:
+	w_key=w.a.x+w.a.y*3.
+	var half:float=profile(w).thick*.5
+	var out:=Vector3(w.out.x,0,w.out.y)
+	for i in count:
+		var h:=pow(roll(i*5+900),1.25)*reach
+		var s:=at+(roll(i*5+901)+roll(i*5+902)-1.)*(.35+h*.42)+sin(h*2.1+seed_)*.25
+		if h>w.top-.12 or not clear_of(w,s,h,.02):continue
+		var size:=lerpf(.8,1.5,roll(i*5+903))
+		m.place("ivy_a" if i%2==0 else "ivy_b",Mesh_.seat(w.at(s,h+.06,half+.012),out,Vector3.UP,Vector3.ONE*size,(roll(i*5+904)-.5)*2.4),[Color("4c6a2c"),Color("5d7a34"),Color("3f5a28"),Color("708540"),Color("7d6a34")][int(roll(i+77)*4.6)])
 
 ## Splits the elevation into rectangles around the openings.
 func panel(w:Wall,y0:float,y1:float,depth:float,mat:String,color:Color,outside:bool)->void:
@@ -196,8 +310,8 @@ static func arch_points(o:Dictionary)->Array:
 	var spring:float=o.head-o.arch
 	var result:=[]
 	var pointed:bool=o.get("pointed",false)
-	for i in 13:
-		var t:=float(i)/12.
+	for i in 21:
+		var t:=float(i)/20.
 		if pointed:
 			# Two centred arch struck from the springing points.
 			var left:=t<=.5
@@ -259,6 +373,16 @@ func runs(w:Wall,y0:float,y1:float,pad:=0.,outer:=true)->Array:
 		spans=next
 	return spans.filter(func(s):return s[1]-s[0]>.03)
 
+## The wall plate stops at a doorway that rises into the gable.
+func plates(w:Wall,from:float,to:float)->Array:
+	var spans:=[[from,to]]
+	for o:Dictionary in w.openings:
+		if o.type!="door" or o.head<w.top+.01:continue
+		var last:Array=spans.pop_back()
+		if o.from>last[0]:spans.append([last[0],o.from])
+		if o.to<last[1]:spans.append([o.to,last[1]])
+	return spans
+
 func ledge(w:Wall,y:float,outer:float,inner:float,color:Color,mat:String)->void:
 	for s:Array in runs(w,y-.05,y+.05):
 		flat([w.at(s[0],y,inner),w.at(s[0],y,outer),w.at(s[1],y,outer),w.at(s[1],y,inner)],[Vector2(s[0],0),Vector2(s[0],.1),Vector2(s[1],.1),Vector2(s[1],0)],Vector3.UP,mat,color.lightened(.05))
@@ -274,10 +398,18 @@ func trim(w:Wall,y0:float,y1:float,depth:float,proud:float,mat:String,color:Colo
 		m.beam(w.at(s[0]-proud,mid,depth),w.at(s[1]+proud,mid,depth),Vector3.UP,y1-y0,proud*2.,mat,color,false)
 
 func bar(w:Wall,s0:float,y0:float,s1:float,y1:float,width:float,depth:float,proud:float,color:Color,ends:=true)->void:
-	# The middle of the beam sits so that its face stands `proud` of `depth`.
-	var from:=w.at(s0,y0,depth+proud-.05)
-	var to:=w.at(s1,y1,depth+proud-.05)
-	m.beam(from,to,(to-from).cross(Vector3(w.out.x,0,w.out.y)),width,.10,"timber",color,ends)
+	var out:=Vector3(w.out.x,0,w.out.y)
+	var from:=w.at(s0,y0,depth-.02)
+	var to:=w.at(s1,y1,depth-.02)
+	joint+=1
+	m.hewn(from,to,out,width,proud+.02,color,.011,ends,joint)
+	# Draw-bored pegs through both tenons.
+	var span:=from.distance_to(to)
+	if span<.45:return
+	var axis:=(to-from)/span
+	for end in 2:
+		var p:=(from+axis*.075 if end==0 else to-axis*.075)+out*(proud+.018)
+		m.place("peg",Mesh_.seat(p+axis.cross(out)*width*.16*(1. if joint%2==0 else -1.),out,Vector3.UP,Vector3.ONE,joint*.7),color.lightened(.12))
 
 func tone(i:int)->Color:
 	var v:=fposmod(sin(i*12.9898+seed_*4.1)*43758.5453,1.)-.5
@@ -296,8 +428,9 @@ func posts(w:Wall,half:float,k:Dictionary)->void:
 		for o:Dictionary in w.openings:
 			if s>o.from-.10 and s<o.to+.10:blocked=true
 		if blocked:continue
-		m.pole(w.at(s,w.low-.05,half-.02),w.at(s,w.top,half-.02),.085,.075,"timber",tone(i),7,false)
-	m.pole(w.at(-w.ends[0]-.12,w.top-.05,half-.03),w.at(w.length()+w.ends[2]+.12,w.top-.05,half-.03),.09,.08,"timber",timber,7)
+		m.pole(w.at(s,w.low-.05,half-.02),w.at(s,w.top,half-.02),.085,.075,"timber",tone(i),10,false)
+		if age<2:m.place("lash",Mesh_.seat(w.at(s,w.top-.10,half-.02),Vector3(w.out.x,0,w.out.y),Vector3.UP,Vector3.ONE,.12*sin(i*2.1)),Color(1.05,.98,.84))
+	for s:Array in plates(w,-w.ends[0]-.12,w.length()+w.ends[2]+.12):m.pole(w.at(s[0],w.top-.05,half-.03),w.at(s[1],w.top-.05,half-.03),.09,.08,"timber",timber,10)
 	m.group=stage
 
 func palisade(w:Wall,half:float)->void:
@@ -310,9 +443,10 @@ func palisade(w:Wall,half:float)->void:
 			var x:=lerpf(s[0],s[1],(j+.5)/n)
 			m.group="frame" if j%4==0 else stage
 			var top:=w.top-.02+(sin(i*7.3)*.03)
-			m.pole(w.at(x,w.low-.05,half-.045),w.at(x,top,half-.045),.128,.112,"timber",tone(i),6,false)
+			m.pole(w.at(x,w.low-.05,half-.045),w.at(x,top,half-.045),.128,.112,"timber",tone(i),9,false)
+			if j%5==2:m.place("lash",Mesh_.seat(w.at(x,w.top-.09,half-.045),Vector3(w.out.x,0,w.out.y),Vector3.UP,Vector3(1.3,1.,1.3)),Color(1.05,.98,.84))
 	m.group="frame"
-	m.pole(w.at(-w.ends[0]-.15,w.top-.04,half),w.at(w.length()+w.ends[2]+.15,w.top-.04,half),.10,.09,"timber",timber,7)
+	for s:Array in plates(w,-w.ends[0]-.15,w.length()+w.ends[2]+.15):m.pole(w.at(s[0],w.top-.04,half),w.at(s[1],w.top-.04,half),.10,.09,"timber",timber,10)
 	m.group=stage
 
 func studs(w:Wall,half:float,k:Dictionary)->void:
@@ -419,8 +553,8 @@ func framing(w:Wall,depth:float,k:Dictionary,base:float)->void:
 					var sgn:=1. if i==1 else -1.
 					var x0:float=a if i==1 else b
 					var reach:=minf(b-a,.95)
-					curve(w,x0,w.top-.35,x0+sgn*reach,rail+.12,depth,proud-.01,tone(i),.10)
-					curve(w,x0,rail-.35,x0+sgn*reach,base+.22,depth,proud-.01,tone(i+2),.10)
+					curve(w,x0,w.top-.35,x0+sgn*reach,rail+.04,depth,proud-.01,tone(i),.10)
+					curve(w,x0,rail-.35,x0+sgn*reach,base+.10,depth,proud-.01,tone(i+2),.10)
 			2:
 				bar(w,a,base+.2 if up else rail-.08,b,rail-.08 if up else base+.2,.12,depth,proud-.012,tone(i),false)
 				if edge:bar(w,a,rail+.08 if up else w.top-.2,b,w.top-.2 if up else rail+.08,.12,depth,proud-.012,tone(i+4),false)
@@ -455,7 +589,10 @@ func logs(w:Wall,half:float)->void:
 			var b:float=s[1]
 			if a<=-w.ends[0]+.01 and w.corner[0]:a-=.24+.05*sin(i*3.1)
 			if b>=w.length()+w.ends[2]-.01 and w.corner[1]:b+=.24+.05*sin(i*4.7)
-			m.pole(w.at(a,y),w.at(b,y),r*(1.03 if i%2==0 else .96),r*(.96 if i%2==0 else 1.03),"timber",tone(i)*Color(1.12,1.07,1.),8)
+			m.pole(w.at(a,y),w.at(b,y),r*(1.03 if i%2==0 else .96),r*(.96 if i%2==0 else 1.03),"timber",tone(i)*Color(1.12,1.07,1.),12)
+			# Moss and clay stopped into the joint below each log.
+			if y>w.low+rise:
+				for face_:float in [half*.62,-half*.62]:m.pole(w.at(maxf(s[0],0.),y-rise*.5,face_),w.at(minf(s[1],w.length()),y-rise*.5,face_),.030,.030,"turf",Color(.72,.70,.52),5,false)
 		y+=rise
 		i+=1
 	m.group=stage
@@ -526,7 +663,7 @@ func gable(w:Wall,rise:float,crop:float,kind:String,holes:Array=[],bend:=.5)->vo
 	match k.frame:
 		"boxframe","closestud","grid":
 			var pitch_:=.17
-			bar(w,from,w.top+.09,to,w.top+.09,.19,depth,.06,tone(3))
+			for s:Array in plates(w,from,to):bar(w,s[0],w.top+.09,s[1],w.top+.09,.19,depth,.06,tone(3))
 			# Principal rafters follow the roof.
 			var under:=.12
 			var share:=minf(1.,crop/rise)
@@ -562,7 +699,7 @@ func gable(w:Wall,rise:float,crop:float,kind:String,holes:Array=[],bend:=.5)->vo
 				if reach<.3 or holes.any(func(o):return s>o.from-.1 and s<o.to+.1):continue
 				m.pole(w.at(s,w.top,half-.02),w.at(s,w.top+reach,half-.02),.08,.07,"timber",tone(i),6,false)
 		"staves","studs","logs":
-			bar(w,from,w.top+.06,to,w.top+.06,.18,depth,.05,tone(3))
+			for s:Array in plates(w,from,to):bar(w,s[0],w.top+.06,s[1],w.top+.06,.18,depth,.05,tone(3))
 		"lacing":
 			trim(w,w.top+.03,w.top+.16,half,.022,"timber",paint)
 
@@ -594,7 +731,7 @@ func door(w:Wall,o:Dictionary,half:float)->void:
 		var tall:=age==1 and stonework
 		for s:float in [o.from+.05,o.to-.05]:m.beam(w.at(s,o.sill,half+.01),w.at(s,head,half+.01),(w.at(1,0)-w.at(0,0)),.14,.12,"timber",paint if tall else timber)
 		m.beam(w.at(o.from-.20,head+.07,half+.01),w.at(o.to+.20,head+.07,half+.01),Vector3.UP,.20,.15,"timber",paint if tall else timber)
-	m.box(w.at((o.from+o.to)*.5,o.sill+.02,half*.5),Vector3(width+.1 if absf(w.out.y)>.5 else half*2.+.3,.07,half*2.+.3 if absf(w.out.y)>.5 else width+.1),"ashlar" if age>1 else "fieldstone",stone.darkened(.05))
+	m.box(w.at((o.from+o.to)*.5,o.sill+.02,half*.5),Vector3(width+.1 if absf(w.out.y)>.5 else half*2.+.3,.07,half*2.+.3 if absf(w.out.y)>.5 else width+.1),"ashlar" if age>1 else "fieldstone",stone.darkened(.30))
 	match style:
 		"open":
 			m.group="frame"
@@ -638,13 +775,28 @@ func leaf(w:Wall,hinge:float,sgn:float,width:float,low:float,high:float,depth:fl
 		else:m.quad(a,b,c,d,mat,color,Vector2(.13,-low))
 	m.beam(start+axis*(width-.0)+Vector3.UP*low,start+axis*width+Vector3.UP*top,axis,.03,.056,"timber",timber)
 	m.beam(start+Vector3.UP*top,start+axis*width+Vector3.UP*top,axis,.0,.056,"timber",timber,false)
-	for y:float in [low+.30,top-.30]:
-		for side:float in [1.,-1.]:
-			var iron:=age>=2 and side>0.
-			m.beam(start+face_*.036*side+Vector3.UP*y,start+face_*.036*side+axis*width*.88+Vector3.UP*y,Vector3.UP,.05 if iron else .12,.02,"paint" if iron else "timber",Color("2c2a28") if iron else timber.darkened(.1))
-	if age>=2:
-		var ring:=start+axis*width*.86+Vector3.UP*(low+1.0)
-		m.box(ring+face_*.05,Vector3(.07,.11,.07),"paint",Color("2c2a28"),atan2(face_.x,face_.z))
+	# Ledges and a brace hold the boards together on the inner side.
+	var iron:=age>=2
+	for y:float in [low+.28,low+(top-low)*.52,top-.28]:
+		var middle:=y>low+.4 and y<top-.4
+		m.hewn(start-face_*.028+Vector3.UP*y+axis*.03,start-face_*.028+Vector3.UP*y+axis*(width-.04),-face_,.13,.030,timber.darkened(.06))
+		if not iron:m.hewn(start+face_*.028+Vector3.UP*y+axis*.03,start+face_*.028+Vector3.UP*y+axis*(width-.04),face_,.12,.026,timber.darkened(.04))
+		elif not middle:
+			var at:=start+face_*.028+Vector3.UP*y
+			var pose_:=Mesh_.seat(at,face_)
+			pose_.basis=Basis(axis*width*.84,Vector3.UP*(1. if axis.cross(Vector3.UP).dot(face_)>0. else -1.)*1.25,face_*1.2)
+			m.place("hinge",pose_,IRON)
+		var n:=maxi(3,roundi(width/.17))
+		for i in n:
+			var x:=lerpf(.09,width-.08,float(i)/(n-1))
+			if iron and (middle or style=="double"):m.place("stud",Mesh_.seat(start+face_*.028+axis*x+Vector3.UP*(y+(.0 if middle else .11)),face_),IRON)
+			m.place("nail",Mesh_.seat(start-face_*.058+axis*x+Vector3.UP*(y+.03*(i%2*2-1)),-face_,Vector3.UP,Vector3.ONE,i*.6),IRON if iron else timber.darkened(.3))
+	m.hewn(start-face_*.028+axis*.10+Vector3.UP*(low+.36),start-face_*.028+axis*(width-.12)+Vector3.UP*(low+(top-low)*.52-.07),-face_,.11,.026,timber.darkened(.1))
+	if iron:
+		var ring:=start+axis*(width-.14)+Vector3.UP*(low+1.06)
+		m.place("ring",Mesh_.seat(ring+face_*.029,face_),IRON)
+		m.place("latch",Mesh_.seat(ring-Vector3.UP*.17+axis*.03+face_*.029,face_),IRON)
+	else:m.pole(start+axis*(width-.12)+face_*.03+Vector3.UP*(low+1.),start+axis*(width-.12)+face_*.11+Vector3.UP*(low+1.),.016,.022,"timber",timber,7)
 
 func voussoirs(w:Wall,o:Dictionary,half:float)->void:
 	var points:=arch_points(o)
@@ -802,6 +954,13 @@ func leaf_flat(w:Wall,s:float,sgn:float,width:float,low:float,high:float,depth:f
 		flat(p,[Vector2(s,-low),Vector2(s+width,-low),Vector2(s+width,-high),Vector2(s,-high)],Vector3(w.out.x,0,w.out.y)*(1. if side==0 else -1.),mat,color)
 	for y:float in [low+.14,high-.14]:
 		m.beam(a.lerp(b,.04)+Vector3.UP*(y-low)+Vector3(w.out.x,0,w.out.y)*.012,a.lerp(b,.96)+Vector3.UP*(y-low)+Vector3(w.out.x,0,w.out.y)*.012,Vector3.UP,.07,.02,"timber",color.darkened(.15))
+		var out:=(Vector3(w.out.x,0,w.out.y)-(b-a).normalized()*.05).normalized()
+		if age>=2:
+			var pose_:=Mesh_.seat(a+Vector3.UP*(y-low)+out*.024,out)
+			var along:=(b-a).normalized()
+			pose_.basis=Basis(along*width*.80,Vector3.UP*(1. if along.cross(Vector3.UP).dot(out)>0. else -1.)*.82,out*.8)
+			m.place("hinge",pose_,IRON)
+		for t:float in [.16,.5,.84]:m.place("nail",Mesh_.seat(a.lerp(b,t)+Vector3.UP*(y-low+.05)+out*.012,out),IRON)
 
 var shutter_paint:=Color.WHITE
 var wares:=""

@@ -10,6 +10,7 @@ Eesmärk: kirjeldada soovitud lõppmängu, mitte väita, et kõik funktsioonid o
 - Üks pidevalt reaalajas toimiv fantaasiamaailma simulatsioon. Civilizationi/Humankindi laadne strateegiline maailmakaart, Settlersi/Manor Lordsi/Anno laadne linnade detailkaart ja Total Wari laadne taktikaline lahingusüsteem.
 - Maailmakaart ja detailkaart on sama maailma eri vaated. Armeed liiguvad detailkaardi tegeliku kiirusega; linnad, majandus, elanikud ja lahingud toimivad edasi ka kaamerast eemal. Lahingud toimuvad samal maastikul, sh linnades ja müüridel.
 - Mängijale nähtav keel on inglise keel. Tekstid tuleb hoida lokaliseeritavatena.
+- Sihtplatvorm on arvuti. Mobiiliversiooni enam ei kavandata (kinnitatud 22.12.2026): geomeetriat, tekstuure, mälukasutust, varjutajaid ega kasutajaliidest ei piirata telefoni pärast ja uusi mobiilierandeid ei lisata.
 
 ## 2. Aeg ja areng
 
@@ -44,6 +45,14 @@ Eesmärk: kirjeldada soovitud lõppmängu, mitte väita, et kõik funktsioonid o
 - Krunt, hoone jalajälg ja hoov on eraldi. Ligipääs ja naaberkrundi piirid peavad säilima.
 - Eristatakse mängijale kuuluvaid ja eraomandis elamuid. Eraomanikud võivad oma võimaluste järgi ise ehitada ja laiendada. Mängija saab määrata ehituspiiranguid.
 - Mängija ehitatud ja elanike kasutuses olev elumaja on praeguse mänguloogika järgi välja üüritud. Mängija võib pakkuda elanikele võimalust maja välja osta; pärast müüki on omanik pere.
+
+### Hoonete välimus ja detailsus (kinnitatud 22.12.2026)
+
+- Majad peavad olema ilusad, ajastukohased ja ajalooliselt usutavad nii esimese isiku vaates kui detailkaardil. Otstarve peab olema näha siluetist, mõõtudest ja ameti tunnustest, mitte ainult sildilt. Ühesuguseid kuupe vältida; maja suurus lähtub ajaloolisest hoonetüübist.
+- Mängija joonistab maja ja hoovi ise. Valmis sisustust taaskasutatakse; kest (seinad, korrused, katus, ametitunnused) tekib joonistatud plaanist.
+- Hoonete ja nende tekstuuride detailsus on taotluslikult kõrge. Uute hoonepindade alus on 2048 × 2048 pikslit kahe meetri kohta koos normaali-, kõrguse-, kareduse- ja varjukaardiga. Lähedalt peavad paistma päris kivid, õlekõrred, kivide vuugid, puidu tapid, naelad ja sepised.
+- Peendetail on päris geomeetria, mis ilmub kaamera lähenedes. Kaugelt jäävad alles siluett, avad ja materjal. Detaili ei vähendata selleks, et mäng töötaks telefonis; jõudlust hoitakse kauguse järgi.
+- Katustel ja seintel on näha ilm ja aeg: lumi, märg pind, sammal, määrdunud sokkel.
 
 ## 7. Trade, ports, goods and household needs
 
@@ -154,7 +163,9 @@ Bananas are a regional tropical food, not a globally synchronized unlock. Initia
 
 ## Kavandatud täiendus: modulaarne protseduuriline majageneraator (17.12.2026)
 
-**Staatus: PLAAN — MITTE RAKENDADA VEEL.** Teine AI (Cloud) töötab praegu mängu kallal. See jaotis kirjeldab tulevast arendussuunda; see ei ole luba muuta mängukoodi, stseene, Blenderi varasid ega praegust ehitussüsteemi.
+**Staatus 22.12.2026: osaliselt rakendatud katsena.** Autor palus hoonete kesta kiviajast keskajani uuesti teha (vt `docs/HERITAGE_HOUSES.md`). Krundi, hoovi ja sisustuse osa jäi alles. Hilisemad ajastud, 500 ja 2000 majaga jõudlustestid ning allolevad täpsustused on endiselt plaan.
+
+Algne staatus (17.12.2026): plaan, mida ei pidanud veel rakendama.
 
 - Säilitada olemasolev Blenderi hoonete, mööbli ja tekstuuride töö nii palju kui võimalik. Enne teostamist auditeerida praegust generaatorit ja varade struktuuri; taaskasutus pole veel kinnitatud.
 - Blenderis valmistada kvaliteetsed korduvkasutatavad seinad, nurgad, talad, aknad, uksed, katusemoodulid, korstnad ja ajastukohased detailid. Godot 4 kombineerib neid mängu ajal krundipõhiselt.

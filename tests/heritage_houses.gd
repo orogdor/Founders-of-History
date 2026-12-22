@@ -10,6 +10,8 @@ const Parcels=preload("res://scripts/urban_building_parcels.gd")
 const Walls=preload("res://scripts/heritage_walls.gd")
 const Roofs=preload("res://scripts/heritage_roofs.gd")
 const Marks=preload("res://scripts/heritage_marks.gd")
+const Materials=preload("res://scripts/heritage_materials.gd")
+const Fittings=preload("res://scripts/heritage_fittings.gd")
 var checks:=0
 var failures:=0
 var view:View
@@ -23,6 +25,7 @@ func check(ok:bool,message:String)->void:
 func _initialize()->void:
 	view=View.new()
 	data_is_complete()
+	surfaces_are_detailed()
 	every_building()
 	houses_differ()
 	designer_choices()
@@ -47,8 +50,26 @@ func data_is_complete()->void:
 			for mark in b.get("marks",[]):
 				check(parts.has_method(str(mark.mark if mark is Dictionary else mark)),"%s %d has unknown part %s"%[kind,era,mark])
 				if mark is Dictionary and mark.mark=="sign":check(mark.icon in Marks.SIGNS,"%s %d has unknown sign %s"%[kind,era,mark.icon])
-	for material in ["wattle","daub","limewash","mudplaster","claydeck","timber","boards","rubble","fieldstone","ashlar","mudbrick","brick","romanbrick","thatch","oldreed","turf","bark","hide","claytile","romantile","shingle","slate","stoneslab","cloth","lattice"]:
-		check(ResourceLoader.exists("res://assets/heritage/%s.webp"%material) and ResourceLoader.exists("res://assets/heritage/%s_normal.webp"%material),material+" map is missing")
+
+## Agreed detail: 2048 px maps with normal, height, roughness and shade, and
+## modelled fittings that are drawn only near the camera.
+func surfaces_are_detailed()->void:
+	for material in ["wattle","daub","limewash","mudplaster","claydeck","timber","paletimber","boards","rubble","fieldstone","ashlar","mudbrick","brick","romanbrick","thatch","oldreed","turf","bark","hide","claytile","romantile","shingle","slate","stoneslab","cloth","lattice"]:
+		for map in ["","_normal","_surface"]:
+			var path:="res://assets/heritage/%s%s.webp"%[material,map]
+			check(ResourceLoader.exists(path),path+" is missing")
+			if ResourceLoader.exists(path):check((load(path) as Texture2D).get_width()>=2048,path+" is below the agreed detail")
+		check(float(Materials.Depths.data.get(material,0.))>0.,material+" has no measured relief")
+	for cover:String in Roofs.COVERS:
+		for piece:String in Roofs.COVERS[cover].get("piece",[]):check(Fittings.PARTS.has(piece),cover+" has no loose piece "+piece)
+	for kind:String in Fittings.PARTS:
+		var mesh:=Fittings.mesh(kind)
+		check(mesh!=null and mesh.get_surface_count()==1,kind+" has no shape")
+		check(mesh.get_aabb().size.length()<2.,kind+" is out of scale")
+		check(Fittings.PARTS[kind][1]<=80. or kind=="skull",kind+" would be drawn across the whole town")
+
+func near_nodes(model:Node)->Array:
+	return model.find_children("HeritageNear_*","MultiMeshInstance3D",true,false)
 
 func shell_nodes(model:Node)->Array:
 	return model.find_children("Heritage_*","MeshInstance3D",true,false)
@@ -56,6 +77,7 @@ func shell_nodes(model:Node)->Array:
 func every_building()->void:
 	var slowest:=0
 	var heaviest:=0
+	var finest:=0
 	for era in 4:
 		for kind:String in Types.Data.data.buildings[era]:
 			for variant in 3:
@@ -82,12 +104,19 @@ func every_building()->void:
 					var box:AABB=n.get_aabb()
 					check(box.position.is_finite() and box.size.is_finite() and box.size.length()<90.,name+" has a stray corner in "+n.name)
 				heaviest=maxi(heaviest,faces)
-				check(faces<52000,"%s needs %d faces"%[name,faces])
+				var near:=near_nodes(model)
+				var parts:=0
+				for n:MultiMeshInstance3D in near:
+					parts+=n.multimesh.instance_count
+					check(n.visibility_range_end>0.,"%s draws %s at any distance"%[name,n.name])
+				finest=maxi(finest,parts)
+				check(parts>0,name+" has no fittings near the camera")
+				check(faces<64000,"%s needs %d faces"%[name,faces])
 				var lone:=view.create_designed_building(kind,era,plan,1,variant,false,true)
 				check(signature(model)==signature(lone),name+" is measured from another shell than the one shown")
 				lone.free()
 				model.free()
-	print("HERITAGE slowest_ms=",slowest," heaviest_shell=",heaviest)
+	print("HERITAGE slowest_ms=",slowest," heaviest_shell=",heaviest," most_fittings=",finest)
 
 ## Dwellings of one street must not all share a silhouette.
 func houses_differ()->void:
@@ -159,6 +188,16 @@ func designer_choices()->void:
 	hut.inner=[]
 	hut.erase("upper")
 	check(uses(built(hut),"thatch"),"A drawn round house needs a thatched cone")
+	for name:String in Types.Data.data.types:
+		if Types.Data.data.types[name].roof=="flat":continue
+		var other:=hut.duplicate(true)
+		other.houseType=name
+		var model:=view.create_designed_building("house",3,other,1,0)
+		var ring:=AABB()
+		for n:MeshInstance3D in shell_nodes(model):
+			if n.get_meta("heritage")=="roof":ring=n.get_aabb() if ring.size==Vector3.ZERO else ring.merge(n.get_aabb())
+		check(ring.size.x>0. and absf(ring.size.x/maxf(ring.size.z,.01)-1.)<.45,"%s leaves a round house partly without a roof"%name)
+		model.free()
 	var corner:=plan.duplicate(true)
 	corner.rooms=[{"type":"free","points":[{"x":300,"y":200},{"x":640,"y":200},{"x":640,"y":330},{"x":460,"y":330},{"x":460,"y":470},{"x":300,"y":470}]}]
 	corner.openings=[]

@@ -2,6 +2,7 @@ extends RefCounted
 ## Collects the shell of one house in metres and commits it as a few nodes.
 ## Corners run counter-clockwise when the face is seen from outside.
 const Materials=preload("res://scripts/heritage_materials.gd")
+const Fittings=preload("res://scripts/heritage_fittings.gd")
 
 class Batch:
 	var v:=PackedVector3Array()
@@ -15,6 +16,22 @@ var group:="walls"
 ## Position offset and turn applied to everything that follows.
 var pose:=Transform3D.IDENTITY
 
+## Instances of the modelled fittings: kind -> [[pose, colour], ...]
+var near:Dictionary={}
+
+func place(kind:String,at:Transform3D,color:=Color.WHITE)->void:
+	if not near.has(kind):near[kind]=[]
+	near[kind].append([pose*at,color])
+
+## Pose of a part on a surface: x runs along, z points out of it.
+static func seat(at:Vector3,out:Vector3,up:=Vector3.UP,size:=Vector3.ONE,roll:=0.)->Transform3D:
+	var z:=out.normalized()
+	var y:=(up-z*up.dot(z)).normalized()
+	var x:=y.cross(z)
+	var basis:=Basis(x,y,z)
+	if roll!=0.:basis=basis.rotated(z,roll)
+	return Transform3D(basis*Basis.from_scale(size),at)
+
 func batch(mat:String)->Batch:
 	if not batches.has(group):batches[group]={}
 	var store:Dictionary=batches[group]
@@ -26,6 +43,8 @@ func face(points:PackedVector3Array,uvs:PackedVector2Array,mat:String,color:=Col
 	var scale:float=Materials.density(mat)
 	var p:=PackedVector3Array()
 	for q in points:p.append(pose*q)
+	# Alpha tells the surface shader whether rain and snow reach this face.
+	var open:=0. if group=="ceiling" else 1.
 	for i in range(1,p.size()-1):
 		var e1:=p[i]-p[0]
 		var e2:=p[i+1]-p[0]
@@ -43,7 +62,9 @@ func face(points:PackedVector3Array,uvs:PackedVector2Array,mat:String,color:=Col
 			b.v.append(p[k])
 			b.n.append(normal)
 			b.uv.append(uvs[k]*scale)
-			b.c.append(shades[k] if shades.size()>0 else color)
+			var tone:=shades[k] if shades.size()>0 else color
+			tone.a=open
+			b.c.append(tone)
 			b.t.append_array([tangent.x,tangent.y,tangent.z,1. if normal.cross(tangent).dot(up)>0. else -1.])
 
 func quad(a:Vector3,b:Vector3,c:Vector3,d:Vector3,mat:String,color:=Color.WHITE,uv_from:=Vector2.ZERO,shades:=PackedColorArray())->void:
@@ -73,6 +94,40 @@ func beam(a:Vector3,b:Vector3,side:Vector3,width:float,depth:float,mat:="timber"
 	if ends:
 		face(PackedVector3Array([a+ring[3],a+ring[2],a+ring[1],a+ring[0]]),PackedVector2Array([Vector2.ZERO,Vector2(width,0),Vector2(width,depth),Vector2(0,depth)]),mat,color.darkened(.18))
 		face(PackedVector3Array([b+ring[0],b+ring[1],b+ring[2],b+ring[3]]),PackedVector2Array([Vector2.ZERO,Vector2(width,0),Vector2(width,depth),Vector2(0,depth)]),mat,color.darkened(.18))
+
+## A hand-hewn timber lying on a wall: chamfered arrises and a slight wander.
+func hewn(a:Vector3,b:Vector3,out:Vector3,width:float,depth:float,color:Color,wander:=.0,ends:=true,seed_:=0)->void:
+	var axis:=b-a
+	var length:=axis.length()
+	if length<.01:return
+	axis/=length
+	var side:=out.cross(axis).normalized()
+	var c:=minf(.022,width*.16)
+	var steps:=1 if length<.9 or wander<=0. else clampi(ceili(length/.8),2,6)
+	var last:=[]
+	var shift:=Vector2(absf(a.x*3.1+a.z*5.7+a.y),absf(a.y*2.3+b.x+b.z*1.7))
+	for k in steps+1:
+		var t:=float(k)/steps
+		var off:=side*sin(t*PI)*sin(seed_*1.7+k*2.1)*wander
+		var w:=width*(1.+.05*sin(seed_*3.1+k*1.9))*.5
+		var p:=a.lerp(b,t)+off
+		var row:=[p-side*w,p-side*w+out*(depth-c),p-side*(w-c)+out*depth,p+side*(w-c)+out*depth,p+side*w+out*(depth-c),p+side*w]
+		if k>0:
+			var u0:=length*(k-1)/steps
+			var u1:=length*t
+			for i in 5:
+				var v0:float=[0.,depth,depth+c,depth+c+width-2.*c,depth+2.*c+width-2.*c][i]
+				var v1:float=[depth,depth+c,depth+c+width-2.*c,depth+2.*c+width-2.*c,2.*depth+width][i]
+				face(PackedVector3Array([last[i],row[i],row[i+1],last[i+1]]),PackedVector2Array([shift+Vector2(u0,v0),shift+Vector2(u1,v0),shift+Vector2(u1,v1),shift+Vector2(u0,v1)]),"timber",color.lightened(.07) if i in [1,3] else color)
+		last=row
+		if ends and (k==0 or k==steps):
+			var cap:=PackedVector3Array(row)
+			var uv:=PackedVector2Array()
+			for q:Vector3 in row:uv.append(Vector2((q-p).dot(side),(q-p).dot(out)))
+			if k==steps:
+				cap.reverse()
+				uv.reverse()
+			face(cap,uv,"timber",color.darkened(.16))
 
 ## Upright box on the ground plane, `turn` radians about its centre.
 func box(center:Vector3,size:Vector3,mat:String,color:=Color.WHITE,turn:=0.,bottom:=false)->void:
@@ -141,9 +196,10 @@ func triangles()->int:
 	return sum
 
 ## Building stages follow the site: footing, frame, envelope, fittings.
-const STAGE:={"footing":0,"frame":1,"walls":2,"upper":2,"roof":2,"detail":3,"marks":3,"signs":3,"ceiling":2}
+const STAGE:={"footing":0,"frame":1,"walls":2,"upper":2,"roof":2,"detail":3,"marks":3,"signs":3,"near":3,"ceiling":2}
 
 func install(parent:Node3D,unit:float)->void:
+	Fittings.install(parent,near,unit)
 	# Solid walls have no carcass: they rise where a timber house shows its frame.
 	var solid:=not batches.has("frame")
 	for g:String in batches:
@@ -170,8 +226,12 @@ func install(parent:Node3D,unit:float)->void:
 		if g in ["roof","ceiling","marks"]:node.set_meta("house_roof",true)
 		# Signs, awnings, cloth and open doors hang over the kerb. They do not
 		# widen the plot a house needs.
-		if g in ["signs","detail"]:node.set_meta("wall_sculpt",0)
-		if g=="detail":
+		if g in ["signs","detail","near"]:node.set_meta("wall_sculpt",0)
+		if g=="near":
+			node.visibility_range_end=48.
+			node.visibility_range_end_margin=4.
+			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		elif g=="detail":
 			# Pegs, rafters' ends and lashings are invisible from the overview.
 			node.visibility_range_end=70.
 			node.visibility_range_end_margin=6.

@@ -20,6 +20,8 @@ var rear:Walls.Wall
 var plate:=3.
 var peak:=0.
 var deck:=-1.
+## This storey stands on another one.
+var raised:=false
 ## Terrace in front of a set-back storey: [outline, height].
 var terrace_low:Array=[]
 var outline:=PackedVector2Array()
@@ -288,7 +290,9 @@ func turrets(e:Dictionary)->void:
 	var high:float=e.get("high",peak+1.)
 	for p in outline:
 		var c:=Vector3(p.x,0,p.y)
-		m.turned(c,[[radius*1.12,0.],[radius,.7],[radius,high-.7],[radius*1.16,high-.25],[radius*1.16,high+.35]],Walls.KINDS[spec.wall].outer,walls.stone,14)
+		# A corner turret on an upper storey rests on moulded corbels.
+		var foot:=[[.05,-1.5],[radius*.42,-1.12],[radius*.46,-1.02],[radius*.70,-.72],[radius*.74,-.62],[radius*.98,-.30],[radius*1.05,-.20],[radius*1.05,-.04],[radius,.02]] if raised else [[radius*1.12,0.],[radius,.7]]
+		m.turned(c,foot+[[radius,high-.7],[radius*1.16,high-.25],[radius*1.16,high+.35]],Walls.KINDS[spec.wall].outer,walls.stone,14)
 		m.turned(c+Vector3.UP*(high+.35),[[radius*1.32,-.05],[radius*.6,1.25],[0.01,2.6]],Roofs.COVERS[str(e.get("cover",spec.cover))].mat,walls_tint(str(e.get("cover",spec.cover))),14)
 
 func buttress(e:Dictionary)->void:
@@ -775,11 +779,7 @@ func skull(_e:Dictionary)->void:
 	var half:float=Walls.KINDS[front.kind].thick*.5
 	var c:=front.at(front.length()*.5,front.top+.95,half+.12)
 	var out:=dir3(front.out)
-	var side:=dir3((front.b-front.a).normalized())
-	m.pole(c+Vector3.UP*.16,c-Vector3.UP*.30+out*.05,.14,.07,"paint",Color("d9cba8"),7)
-	for sgn:float in [-1.,1.]:
-		m.pole(c+Vector3.UP*.14+side*.10*sgn,c+Vector3.UP*.26+side*.46*sgn,.06,.045,"paint",Color("a8946b"),6)
-		m.pole(c+Vector3.UP*.26+side*.46*sgn,c+Vector3.UP*.60+side*.58*sgn,.045,.01,"paint",Color("7d6c4c"),6)
+	m.place("skull",Walls.Mesh_.seat(c-out*.10,out),Color("9c8a63"))
 
 ## Timber platform on short piles, for houses on wet shores.
 func piles(_e:Dictionary)->void:

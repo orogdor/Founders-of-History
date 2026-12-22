@@ -24,10 +24,29 @@ Type and building costs are independent. A type does not change the bill.
 | `heritage_roofs.gd` | ridged, hipped, half-hipped, conical, polygonal, pent roofs |
 | `heritage_marks.gd` | chimneys, signs, hoists, belfries, ovens, porticoes, cloth |
 | `heritage_mesh.gd`, `heritage_materials.gd` | one mesh per building stage, shared materials |
-| `tools/heritage/bake_coverings.py` | models straw, tiles, stones in Blender and bakes `assets/heritage` |
+| `heritage_surface.gdshader` | relief, stains, moss, rain and snow on the coverings |
+| `heritage_fittings.gd` | small modelled parts drawn near the camera |
+| `tools/heritage/bake_coverings.py`, `raster.c` | models straw, tiles, stones and bakes `assets/heritage` (Python and gcc) |
+| `tools/heritage/build_fittings.py` | models the small parts in Blender (`pip install bpy`), writes `fittings.glb` |
 | `tools/heritage/render_cards.gd` | pictures for the House type tab |
 
 Sizes are metres. `building_fits.json` converts them to the plan scale. After changing a shell run `tools/bake_procedural_parcels.gd` and `tools/bake_parcel_bounds.gd`. Signs, awnings, cloth, open doors and hoists do not widen the plot.
+
+## Detail
+
+The houses are made for a computer; there is no mobile variant. The agreed level is in section 6 of [GAME_DESIGN.md](GAME_DESIGN.md).
+
+| Distance from the camera | What is drawn |
+| --- | --- |
+| whole town | shell, roof courses, trade marks, map colours |
+| under about 60 m | jetty brackets, ridge tiles |
+| under about 40 m | hinges, foot stones, antefixes, loose tiles, straw fringe, lashings, ivy (70 m) |
+| under 26 m | pegs, studs, latches, nails (16 m) |
+| under 17 m | relief traced through the height map, close grain |
+
+Every covering has three 2048 px maps for one repeat, which is 2 m for most of them: colour, normal, and a surface map with height, roughness and shade in red, green and blue. `surfaces.json` holds the measured relief in metres. The tests refuse smaller maps and fittings without a distance limit.
+
+New maps need `compress/mode=2` and mipmaps in their `.import` file, and normal maps `compress/normal_map=1`.
 
 ## Types and evidence
 

@@ -5,16 +5,16 @@ const Mesh_=preload("res://scripts/heritage_mesh.gd")
 ## thick: depth of the covering at the eave. step: exposed length of one
 ## course, matched to the baked map. over: eaves, verge: gable projection.
 const COVERS:={
-	"thatch":{"mat":"thatch","thick":.30,"step":.50,"over":.52,"verge":.42,"pitch":48,"ridge":"straw","soft":true},
-	"reed":{"mat":"oldreed","thick":.30,"step":.50,"over":.52,"verge":.40,"pitch":50,"ridge":"straw","soft":true},
+	"thatch":{"piece":["tuft_a","tuft_b"],"mat":"thatch","thick":.30,"step":.50,"over":.52,"verge":.42,"pitch":48,"ridge":"straw","soft":true},
+	"reed":{"piece":["sedge_a","sedge_b"],"mat":"oldreed","thick":.30,"step":.50,"over":.52,"verge":.40,"pitch":50,"ridge":"straw","soft":true},
 	"turf":{"mat":"turf","thick":.24,"step":1.,"over":.30,"verge":.22,"pitch":38,"ridge":"turf","soft":true},
 	"bark":{"mat":"bark","thick":.07,"step":.50,"over":.42,"verge":.34,"pitch":42,"ridge":"poles"},
 	"hide":{"mat":"hide","thick":.03,"step":1.,"over":.16,"verge":.12,"pitch":52,"ridge":"poles"},
 	"boards":{"mat":"boards","thick":.07,"step":1.,"over":.42,"verge":.36,"pitch":40,"ridge":"board"},
-	"shingle":{"mat":"shingle","thick":.05,"step":.2222,"over":.40,"verge":.30,"pitch":48,"ridge":"board"},
-	"claytile":{"mat":"claytile","thick":.045,"step":.2,"over":.36,"verge":.24,"pitch":50,"ridge":"tile"},
-	"slate":{"mat":"slate","thick":.035,"step":.1818,"over":.30,"verge":.16,"pitch":54,"ridge":"lead"},
-	"stoneslab":{"mat":"stoneslab","thick":.07,"step":.2857,"over":.30,"verge":.16,"pitch":44,"ridge":"stone"},
+	"shingle":{"piece":["shake_a","shake_b"],"wide":.148,"mat":"shingle","thick":.05,"step":.2222,"over":.40,"verge":.30,"pitch":48,"ridge":"board"},
+	"claytile":{"piece":["clay_a","clay_b"],"wide":.1667,"mat":"claytile","thick":.045,"step":.2,"over":.36,"verge":.24,"pitch":50,"ridge":"tile"},
+	"slate":{"piece":["slate_a"],"wide":.20,"mat":"slate","thick":.035,"step":.1818,"over":.30,"verge":.16,"pitch":54,"ridge":"lead"},
+	"stoneslab":{"piece":["slab_a"],"wide":.29,"mat":"stoneslab","thick":.07,"step":.2857,"over":.30,"verge":.16,"pitch":44,"ridge":"stone"},
 	"romantile":{"mat":"romantile","thick":.07,"step":.4,"over":.46,"verge":.26,"pitch":23,"ridge":"tile"},
 }
 var m:Mesh_
@@ -104,6 +104,43 @@ func build(r:Span,hang:Array=[])->void:
 	underside(r)
 	rafters(r)
 
+## Modelled pieces: a full row at the eave, and here and there one that has
+## slipped or been replaced. Straw gets a fringe at the eave only.
+func loose(a:Vector3,b:Vector3,up:Vector3,row:int,key:int)->void:
+	var along:=b-a
+	var length:=along.length()
+	if length<.3:return
+	along/=length
+	var z:=along.cross(up).normalized()
+	if z.y<0.:z=-z
+	var names:Array=cover.piece
+	if cover.get("soft",false):
+		if row>0:return
+		var n:=int(length/.115)
+		for i in n:
+			var p:=a.lerp(b,(i+.5)/n)+Vector3.DOWN*(float(cover.thick)*(.35+.55*(i%3)*.5))+Vector3(-up.x,0,-up.z)*.03
+			m.place(names[i%names.size()],Mesh_.seat(p,Vector3(-up.x,.15,-up.z),up,Vector3(1.1,1.+.5*absf(jitter(i,key)),1.1),jitter(i,key+3)*.3),tint*(1.+jitter(i,key+5)*.28))
+		return
+	var wide:float=cover.wide
+	var n:=int(length/wide)
+	for i in n:
+		if row>0 and jitter(i+key,row*7)+.5>.055:continue
+		var p:=a.lerp(b,(i+.5)/n)+z*(.004 if row==0 else .007)-up*(.022 if row==0 else .03*(jitter(i,row)+.5))
+		var pose:=Mesh_.seat(p,z,up,Vector3.ONE,jitter(i+key,row+3)*(.05 if row==0 else .16))
+		var c:=shade(tint,i+key,row,.34)
+		if jitter(i,row+key+9)>.36:c=c.lerp(Color(.80,.80,.70),.35)
+		m.place(names[int((jitter(i+key,row+5)+.5)*names.size()*.999)],pose,c)
+
+func ridge_tiles(a:Vector3,b:Vector3,size:float)->void:
+	var length:=a.distance_to(b)
+	var n:=maxi(1,roundi(length/.335))
+	var along:=(b-a)/length
+	var kind:="cap" if cover.mat=="romantile" else "ridge"
+	for i in n:
+		var p:=a.lerp(b,(i+.5)/n)
+		var y:=(Vector3.UP-along*along.y).normalized()
+		m.place(kind,Transform3D(Basis(along*(length/n)/.335,y*size,along.cross(y)*size),p),shade(tint,i,77,.26).darkened(.04))
+
 func shade(base:Color,i:int,j:int,span:=.10)->Color:
 	return base*(1.+jitter(i,j)*span)
 
@@ -144,6 +181,9 @@ func slope(r:Span,side:int)->void:
 			spans=next
 		for s:Array in spans:
 			if s[1]-s[0]<.01 and s[3]-s[2]<.01:continue
+			if cover.has("piece"):
+				var up:=(r.point(s[0],sgn*x1,y1)-r.point(s[0],sgn*x0,y0)).normalized()
+				loose(r.point(s[0],sgn*x0,y0+lip+tilt),r.point(s[1],sgn*x0,y0+lip+tilt),up,k,side*100)
 			var pieces:=clampi(ceili(n*(s[1]-s[0])/r.length),1,24)
 			for i in pieces:
 				var t0:=float(i)/pieces
@@ -164,8 +204,8 @@ func slope(r:Span,side:int)->void:
 					var drop:=Vector3.DOWN*(lip if k==0 else tilt)
 					plate([p[0]+drop,p[1]+drop,p[1],p[0]],[Vector2(l0,.0),Vector2(l1,.0),Vector2(l1,-drop.length()),Vector2(l0,-drop.length())],away,tone.darkened(.24 if soft else .35))
 		if cover.mat=="romantile" and k==0:imbrices(r,side,eave,total,climb)
-	if not soft:return
-	# Cut ends of the straw at a verge.
+	if cover.ridge=="poles" and lip<.05:return
+	# Cut ends of the straw at a verge, or the sides of the last tiles.
 	for end in 2:
 		if gable_kind(r.ends[end])!="gable" and gable_kind(r.ends[end])!="half":continue
 		var stop:=total*(1. if gable_kind(r.ends[end])=="gable" else .52)
@@ -180,6 +220,17 @@ func slope(r:Span,side:int)->void:
 				row.append(r.point(x,sgn*(total-d),y))
 				row.append(r.point(x,sgn*(total-d),y+lip))
 			var uv:=[Vector2(d0*climb,0),Vector2(d1*climb,0),Vector2(d1*climb,-lip),Vector2(d0*climb,-lip)]
+			if not soft:
+				row[0].y-=.03
+				row[2].y-=.03
+				row[1].y+=tilt*.5
+				row[3].y+=tilt*.5
+			elif cover.has("piece"):
+				var out3:Vector3=(r.point(-1.,0.,0.)-r.point(0.,0.,0.))*(1. if end==0 else -1.)
+				var n_:=int(row[1].distance_to(row[3])/.15)
+				for i in n_:
+					var p:Vector3=row[1].lerp(row[3],(i+.5)/n_)+Vector3.DOWN*(.05+.12*(i%3)*.5)+out3*.012
+					m.place(cover.piece[i%2],Mesh_.seat(p,out3,(row[3]-row[1]).cross(out3)*(1. if (row[3]-row[1]).cross(out3).y>0. else -1.),Vector3(1.,.85,.8),jitter(i,k)*.4),tint*(.92+jitter(i,k+9)*.24))
 			plate([row[0],row[2],row[3],row[1]],uv,(r.point(-1.,0.,0.)-r.point(0.,0.,0.))*(1. if end==0 else -1.),tint.darkened(.20))
 
 ## A four-cornered face turned towards `out`, whichever way the range runs.
@@ -197,7 +248,7 @@ func imbrices(r:Span,side:int,eave:float,total:float,climb:float)->void:
 	var pitch_:=.4
 	var n:=maxi(2,roundi((r.length+r.verge[0]+r.verge[1])/pitch_))
 	for i in n+1:
-		var along:float=lerpf(-r.verge[0]+.06,r.length+r.verge[1]-.06,float(i)/n)
+		var along:float=lerpf(-r.verge[0]+.09,r.length+r.verge[1]-.09,float(i)/n)
 		var from:=0.
 		var to:=total
 		for end in 2:
@@ -214,7 +265,10 @@ func imbrices(r:Span,side:int,eave:float,total:float,climb:float)->void:
 		var h:=func(d:float)->float:return r.plate+(d-eave)*r.slope+float(cover.thick)+.012
 		var a:=r.point(along,sgn*(total-from+.03),h.call(from))
 		var b:=r.point(along,sgn*(total-to),h.call(to))
-		half_pipe(a,b,.082,shade(tint,i,side,.2),5)
+		half_pipe(a,b,.082,shade(tint,i,side,.2),7)
+		if from==0.:
+			var away:=Vector3(a.x-b.x,0,a.z-b.z).normalized()
+			m.place("antefix",Mesh_.seat(a+away*.012+Vector3.UP*.035,away),shade(tint,i,side+4,.16).lightened(.06))
 
 func half_pipe(a:Vector3,b:Vector3,radius:float,color:Color,sides:=6,mat:="")->void:
 	var axis:=(b-a).normalized()
@@ -255,6 +309,7 @@ func hip(r:Span,end:int)->void:
 		var d1:=minf(first+(k+1)*step/climb,total)
 		if d1-d0<.004:continue
 		var p:=[where.call(d0,-1.,lip+tilt),where.call(d0,1.,lip+tilt),where.call(d1,1.,lip),where.call(d1,-1.,lip)]
+		if cover.has("piece"):loose(p[0],p[1],(p[3]+p[2]-p[0]-p[1]).normalized(),k,300+end*50)
 		var v0:=(d0-first)*lean
 		var v1:=(d1-first)*lean
 		var uv:=[Vector2(-(total-d0),-v0),Vector2(total-d0,-v0),Vector2(total-d1,-v1),Vector2(-(total-d1),-v1)]
@@ -270,7 +325,9 @@ func hip(r:Span,end:int)->void:
 		var a:Vector3=where.call(first,sgn,lip)
 		var b:Vector3=where.call(total,sgn,lip)
 		match kind:
-			"tile":half_pipe(a,b,.10 if cover.mat=="romantile" else .085,tint.darkened(.06),5)
+			"tile":
+				half_pipe(a,b,.10 if cover.mat=="romantile" else .085,tint.darkened(.06),7)
+				ridge_tiles(a,b,1. if cover.mat=="romantile" else .86)
 			"straw","turf":pass
 			"lead","stone":m.beam(a,b,Vector3.UP,.05,.13,"slate",Color(.72,.74,.78))
 			_:m.beam(a,b,Vector3.UP,.05,.16,"timber",timber)
@@ -325,7 +382,9 @@ func ridge(r:Span)->void:
 					m.beam(a+out*sgn*run*.92+Vector3.DOWN*(drop*.82)-along,a+out*sgn*run*.35+Vector3.DOWN*.02+along,Vector3.UP,.03,.03,"timber",timber)
 			m.group="roof"
 		"tile":
-			for i in n:half_pipe(line[i]-Vector3.UP*.03,line[i+1]-Vector3.UP*.03,.13 if cover.mat=="romantile" else .11,tint.darkened(.05),6)
+			for i in n:
+				half_pipe(line[i]-Vector3.UP*.03,line[i+1]-Vector3.UP*.03,.13 if cover.mat=="romantile" else .11,tint.darkened(.05),8)
+				ridge_tiles(line[i]-Vector3.UP*.028,line[i+1]-Vector3.UP*.028,1.2 if cover.mat=="romantile" else 1.02)
 		"lead","stone":
 			for i in n:m.beam(line[i],line[i+1],Vector3.UP,.07,.22,"slate" if cover.ridge=="lead" else "stoneslab",Color(.78,.80,.84) if cover.ridge=="lead" else tint)
 		"poles":
@@ -480,6 +539,11 @@ func cone(center:Vector2,radius:float,plate_:float,pitch:float,gap:Dictionary={}
 			m.face(pts,uv,cover.mat,tone,PackedVector3Array([np,nq,nq,np]))
 			var drop:=Vector3.DOWN*(lip if k==0 else .022)
 			m.face(PackedVector3Array([pts[0]+drop,pts[1]+drop,pts[1],pts[0]]),PackedVector2Array([Vector2(uu,0),Vector2(uu+arc0,0),Vector2(uu+arc0,-drop.length()),Vector2(uu,-drop.length())]),cover.mat,tone.darkened(.28),PackedVector3Array([p,q,q,p]))
+			if cover.has("piece") and not cover.get("soft",false):loose(pts[0],pts[1],(pts[2]+pts[3]-pts[0]-pts[1]).normalized(),k,i*13)
+			elif k==0 and cover.has("piece"):
+				for t:float in [.2,.55,.88]:
+					var d:=p.lerp(q,t).normalized()
+					m.place(cover.piece[i%2],Mesh_.seat(pts[0].lerp(pts[1],t)+Vector3.DOWN*lip*(.3+.4*t)+d*.02,d+Vector3.UP*.15,Vector3.UP-d*.7,Vector3(1.25,1.1,1.1),jitter(i,int(t*9.))*.3),tint*(1.+jitter(i,int(t*7.))*.3))
 			if k%4==0:
 				# Lining between the poles.
 				var d2:=minf((k+4)*step/climb,total)
@@ -570,6 +634,7 @@ func polygon(outline:PackedVector2Array,plate_:float,pitch:float,gables:Array=[]
 					a=b
 					b=swap
 				m.quad(a+Vector3.DOWN*drop,b+Vector3.DOWN*drop,b,a,cover.mat,tint.darkened(.3))
+				if cover.has("piece"):loose(a,b,Vector3(-out.x,slope_,-out.y).normalized(),k,i*37)
 		var soffit:=PackedVector3Array()
 		var plain:=PackedVector2Array()
 		for p in region:
