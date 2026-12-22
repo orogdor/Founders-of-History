@@ -54,29 +54,45 @@ type byteRange struct {
 
 type segment struct {
 	byteRange
-	reuse bool
+	// The installed file to copy from, or nil to download.
+	reuse *installedFile
 }
 
-func updatePlan(current, target asset) ([]segment, int64) {
-	var offset int64
-	offsets := make(map[chunk]int64, len(current.Chunks))
-	for _, part := range current.Chunks {
-		offsets[part] = offset
-		offset += part.Size
+// installedFile is a file of the running version whose contents may be reused.
+type installedFile struct {
+	path  string
+	asset asset
+	file  *os.File
+}
+
+type savedChunk struct {
+	file   *installedFile
+	offset int64
+}
+
+// updatePlan looks for unchanged parts in every installed file, so artwork
+// that moved from one game file to another is not downloaded again.
+func updatePlan(installed []*installedFile, target asset) ([]segment, int64) {
+	saved := make(map[chunk]savedChunk)
+	for _, current := range installed {
+		var offset int64
+		for _, part := range current.asset.Chunks {
+			saved[part] = savedChunk{current, offset}
+			offset += part.Size
+		}
 	}
 	var plan []segment
 	var remoteOffset, downloadSize int64
 	for _, part := range target.Chunks {
-		start, reuse := offsets[part]
+		at, reuse := saved[part]
 		if !reuse {
-			start = remoteOffset
+			at = savedChunk{nil, remoteOffset}
 			downloadSize += part.Size
 		}
-		if len(plan) > 0 && plan[len(plan)-1].reuse == reuse &&
-			plan[len(plan)-1].offset+plan[len(plan)-1].size == start {
-			plan[len(plan)-1].size += part.Size
+		if last := len(plan) - 1; last >= 0 && plan[last].reuse == at.file && plan[last].offset+plan[last].size == at.offset {
+			plan[last].size += part.Size
 		} else {
-			plan = append(plan, segment{byteRange{start, part.Size}, reuse})
+			plan = append(plan, segment{byteRange{at.offset, part.Size}, at.file})
 		}
 		remoteOffset += part.Size
 	}
@@ -137,15 +153,10 @@ func (p *downloadProgress) Write(data []byte) (int, error) {
 	return written, err
 }
 
-func (d downloader) writeAsset(path, name, url string, target asset, oldPath string, current asset) error {
-	plan, downloadSize := updatePlan(current, target)
-	var old *os.File
+func (d downloader) writeAsset(path, name, url string, target asset, installed []*installedFile) error {
+	plan, downloadSize := updatePlan(installed, target)
 	if downloadSize < target.Size*3/4 {
-		old, _ = os.Open(oldPath)
-	}
-	if old != nil {
-		err := d.assemble(path, name, url, target, old, plan, downloadSize)
-		old.Close()
+		err := d.assemble(path, name, url, target, plan, downloadSize)
 		if err == nil {
 			return nil
 		}
@@ -156,10 +167,10 @@ func (d downloader) writeAsset(path, name, url string, target asset, oldPath str
 		fmt.Printf("Retrying %s as a full download.\n", name)
 	}
 	plan = []segment{{byteRange: byteRange{size: target.Size}}}
-	return d.assemble(path, name, url, target, nil, plan, target.Size)
+	return d.assemble(path, name, url, target, plan, target.Size)
 }
 
-func (d downloader) assemble(path, name, url string, target asset, old *os.File, plan []segment, downloadSize int64) error {
+func (d downloader) assemble(path, name, url string, target asset, plan []segment, downloadSize int64) error {
 	file, err := os.Create(path)
 	if err != nil {
 		return err
@@ -170,8 +181,8 @@ func (d downloader) assemble(path, name, url string, target asset, old *os.File,
 	remote := &downloadProgress{writer: dest, name: name, total: downloadSize, report: d.progress, last: time.Now()}
 	d.progress(name, 0, downloadSize)
 	for _, step := range plan {
-		if step.reuse {
-			if _, err := io.CopyN(dest, io.NewSectionReader(old, step.offset, step.size), step.size); err != nil {
+		if step.reuse != nil {
+			if _, err := io.CopyN(dest, io.NewSectionReader(step.reuse.file, step.offset, step.size), step.size); err != nil {
 				return err
 			}
 		} else if err := d.fetch(url, target, step.byteRange, remote); err != nil {

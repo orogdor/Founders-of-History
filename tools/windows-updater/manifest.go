@@ -7,19 +7,29 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
 	"strconv"
 )
 
 const (
-	gameEXE       = "Founders-of-History.exe"
-	gamePCK       = "Founders-of-History.pck"
-	terrainDLL    = "libterrain.windows.release.x86_64.dll"
-	manifestFile  = "auto-update.json"
+	gameEXE      = "Founders-of-History.exe"
+	gamePCK      = "Founders-of-History.pck"
+	terrainDLL   = "libterrain.windows.release.x86_64.dll"
+	manifestFile = "auto-update.json"
+	maxAssetSize = 2147483647
+	maxManifest  = 4 << 20
+	maxPacks     = 16
+)
+
+// Fixed in published builds; the Windows end-to-end check links in a local server.
+var (
 	repositoryURL = "https://github.com/orogdor/Founders-of-History"
 	channelURL    = "https://raw.githubusercontent.com/orogdor/Founders-of-History/windows-launcher-channel/" + manifestFile
-	maxAssetSize  = 2147483647
-	maxManifest   = 1 << 20
 )
+
+var packName = regexp.MustCompile(`^Founders-of-History-[a-z]{1,24}\.pck$`)
+
+func packFileName(name string) string { return "Founders-of-History-" + name + ".pck" }
 
 type chunk struct {
 	Size int64  `json:"size"`
@@ -32,13 +42,21 @@ type asset struct {
 	Chunks []chunk `json:"chunks"`
 }
 
+type contentPack struct {
+	Name string `json:"name"`
+	asset
+}
+
+// Updaters from before the content packs ignore "packs". The game then finds
+// them missing, puts the current updater in place and starts it.
 type manifest struct {
-	Schema    int    `json:"schema"`
-	Revision  int    `json:"revision"`
-	Commit    string `json:"commit"`
-	EXE       asset  `json:"exe"`
-	PCK       asset  `json:"pck"`
-	Terrain3D *asset `json:"terrain3d,omitempty"`
+	Schema    int           `json:"schema"`
+	Revision  int           `json:"revision"`
+	Commit    string        `json:"commit"`
+	EXE       asset         `json:"exe"`
+	PCK       asset         `json:"pck"`
+	Terrain3D *asset        `json:"terrain3d,omitempty"`
+	Packs     []contentPack `json:"packs,omitempty"`
 }
 
 type releaseFile struct {
@@ -50,6 +68,9 @@ func (m manifest) files() []releaseFile {
 	files := []releaseFile{{gameEXE, m.EXE}, {gamePCK, m.PCK}}
 	if m.Terrain3D != nil {
 		files = append(files, releaseFile{terrainDLL, *m.Terrain3D})
+	}
+	for _, pack := range m.Packs {
+		files = append(files, releaseFile{pack.Name, pack.asset})
 	}
 	return files
 }
@@ -92,6 +113,13 @@ func readManifest(r io.Reader) (manifest, error) {
 	}
 	if m.Schema != 1 || m.Revision <= 0 || !validHash(m.Commit, 40) {
 		return m, fmt.Errorf("invalid update version")
+	}
+	seen := make(map[string]bool)
+	for _, pack := range m.Packs {
+		if !packName.MatchString(pack.Name) || seen[pack.Name] || len(m.Packs) > maxPacks {
+			return m, fmt.Errorf("invalid content pack name")
+		}
+		seen[pack.Name] = true
 	}
 	for _, file := range m.files() {
 		a := file.asset

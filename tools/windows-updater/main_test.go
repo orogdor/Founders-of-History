@@ -18,9 +18,9 @@ func TestInstallUpdateAndFailedDownload(t *testing.T) {
 	exe := []byte("Windows game executable")
 	oldPCK := []byte("unchanged beforeOLDunchanged after")
 	newPCK := []byte("unchanged beforeNEW DATAunchanged after")
-	first := manifest{1, 1, strings.Repeat("a", 40), testAsset(exe), testAsset(oldPCK[:16], oldPCK[16:19], oldPCK[19:]), nil}
-	second := manifest{1, 2, strings.Repeat("b", 40), testAsset(exe), testAsset(newPCK[:16], newPCK[16:24], newPCK[24:]), nil}
-	bad := manifest{1, 3, strings.Repeat("c", 40), testAsset(exe), testAsset([]byte("expected package")), nil}
+	first := manifest{Schema: 1, Revision: 1, Commit: strings.Repeat("a", 40), EXE: testAsset(exe), PCK: testAsset(oldPCK[:16], oldPCK[16:19], oldPCK[19:])}
+	second := manifest{Schema: 1, Revision: 2, Commit: strings.Repeat("b", 40), EXE: testAsset(exe), PCK: testAsset(newPCK[:16], newPCK[16:24], newPCK[24:])}
+	bad := manifest{Schema: 1, Revision: 3, Commit: strings.Repeat("c", 40), EXE: testAsset(exe), PCK: testAsset([]byte("expected package"))}
 
 	requests := make(chan string, 10)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -1,0 +1,5 @@
+{
+  "buildings": ["assets/buildings/", "assets/heritage/", "assets/domestic/", "assets/house_items/", "assets/house_designer/", "assets/bronze_home/", "assets/iron_age/", "assets/town_life/", "assets/siege/"],
+  "people": ["assets/people/", "assets/soldiers/", "assets/heritage/attire/", "assets/painted/people/"],
+  "world": ["assets/painted/", "assets/heritage/ground/", "assets/heritage/leaves/", "assets/mythic/", "assets/world/", "assets/ground/", "assets/coastal_fauna/", "assets/cosmo-trees/", "assets/livestock/", "assets/living_atlas/", "assets/merchant_fleet/"]
+}

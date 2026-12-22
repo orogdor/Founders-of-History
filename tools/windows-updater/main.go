@@ -18,6 +18,8 @@ const gameFolder = "Founders-of-History-Game"
 type installation struct {
 	path string
 	info manifest
+	// False when a file is missing or cut short, so that it needs a repair.
+	complete bool
 }
 
 func installedVersions(root string) []installation {
@@ -34,8 +36,8 @@ func installedVersions(root string) []installation {
 		}
 		info, err := readManifest(file)
 		file.Close()
-		if err == nil && info.dirName() == entry.Name() && filesPresent(dir, info) {
-			versions = append(versions, installation{dir, info})
+		if err == nil && info.dirName() == entry.Name() {
+			versions = append(versions, installation{dir, info, filesPresent(dir, info)})
 		}
 	}
 	return versions
@@ -61,17 +63,31 @@ func install(root string, active installation, target manifest, d downloader) (i
 		return active, err
 	}
 	defer os.RemoveAll(stage)
-	previous := make(map[string]asset)
+	var installed []*installedFile
+	defer func() {
+		for _, file := range installed {
+			file.file.Close()
+		}
+	}()
 	for _, file := range active.info.files() {
-		previous[file.name] = file.asset
+		if !sizeMatches(active.path, file.name, file.asset) {
+			continue
+		}
+		path := filepath.Join(active.path, file.name)
+		if open, err := os.Open(path); err == nil {
+			installed = append(installed, &installedFile{path, file.asset, open})
+		}
 	}
 	for _, file := range target.files() {
-		oldPath := filepath.Join(active.path, file.name)
-		path := filepath.Join(stage, file.name)
-		if err := d.writeAsset(path, file.name, target.url(file.name), file.asset, oldPath, previous[file.name]); err != nil {
+		if err := d.writeAsset(filepath.Join(stage, file.name), file.name, target.url(file.name), file.asset, installed); err != nil {
 			return active, err
 		}
 	}
+	// Windows does not move a folder while a file in it is open.
+	for _, file := range installed {
+		file.file.Close()
+	}
+	installed = nil
 
 	data, err := json.Marshal(target)
 	if err != nil {
@@ -84,7 +100,7 @@ func install(root string, active installation, target manifest, d downloader) (i
 	if err := replaceInstallation(stage, final); err != nil {
 		return active, err
 	}
-	return installation{final, target}, nil
+	return installation{final, target, true}, nil
 }
 
 // A same-revision repair may replace an installation made by an older updater.
@@ -120,7 +136,7 @@ func progress(name string, written, total int64) {
 		fmt.Printf("Reusing installed %s.\n", name)
 		return
 	}
-	fmt.Printf("\r%-25s %6.1f / %.1f MiB", name, float64(written)/(1<<20), float64(total)/(1<<20))
+	fmt.Printf("\r%-34s %6.1f / %.1f MiB", name, float64(written)/(1<<20), float64(total)/(1<<20))
 	if written >= total {
 		fmt.Println()
 	}
@@ -130,11 +146,13 @@ func updateAndLaunch(root string, updateOnly bool, getLatest func() (manifest, e
 	if err := os.MkdirAll(root, 0755); err != nil {
 		return err
 	}
-	unlock, err := lockInstallation(filepath.Join(root, ".lock"))
+	unlock, err := waitForLock(filepath.Join(root, ".lock"), lockPatience)
 	if err != nil {
 		return fmt.Errorf("could not lock the game folder, which may already be in use: %w", err)
 	}
 	defer unlock()
+	// Left by the game when it replaced an older updater.
+	os.Remove(filepath.Join(filepath.Dir(root), "Founders-of-History-Updater.exe.old"))
 
 	entries, err := os.ReadDir(root)
 	if err != nil {
@@ -149,27 +167,27 @@ func updateAndLaunch(root string, updateOnly bool, getLatest func() (manifest, e
 	versions := installedVersions(root)
 	var active installation
 	for _, candidate := range versions {
-		if candidate.info.Revision > active.info.Revision {
+		if candidate.info.Revision > active.info.Revision || active.path == "" {
 			active = candidate
 		}
 	}
 
 	fmt.Println("Checking for the latest Founders of History build...")
 	latest, err := getLatest()
-	missingLibrary := latest.Revision == active.info.Revision && latest.Terrain3D != nil &&
-		!sizeMatches(active.path, terrainDLL, *latest.Terrain3D)
-	if err == nil && (latest.Revision > active.info.Revision || missingLibrary) {
+	// An older updater may have installed this build without its newer files.
+	needsRepair := latest.Revision == active.info.Revision && !filesPresent(active.path, latest)
+	if err == nil && (latest.Revision > active.info.Revision || needsRepair) {
 		fmt.Printf("Installing build %d (%s).\n", latest.Revision, latest.Commit[:8])
 		active, err = install(root, active, latest, d)
 	}
 	if err != nil {
-		if active.path == "" || updateOnly {
+		if !active.complete || updateOnly {
 			return err
 		}
 		fmt.Printf("\nUpdate unavailable (%v). Starting the installed version.\n", err)
 	}
-	if active.path == "" {
-		return errors.New("no playable version is installed")
+	if !active.complete {
+		return errors.New("no complete version is installed")
 	}
 	fmt.Printf("Founders of History build %d (%s) is ready.\n", active.info.Revision, active.info.Commit[:8])
 	for _, previous := range versions {
@@ -183,6 +201,24 @@ func updateAndLaunch(root string, updateOnly bool, getLatest func() (manifest, e
 	game := exec.Command(filepath.Join(active.path, gameEXE))
 	game.Dir = active.path
 	return game.Run()
+}
+
+// The game may start this updater just before it closes, while the updater
+// that started the game still holds the lock.
+const lockPatience = 30 * time.Second
+
+func waitForLock(path string, patience time.Duration) (func(), error) {
+	until := time.Now().Add(patience)
+	for first := true; ; first = false {
+		unlock, err := lockInstallation(path)
+		if err == nil || time.Now().After(until) {
+			return unlock, err
+		}
+		if first {
+			fmt.Println("Waiting for the running game to close...")
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
 }
 
 func buildManifest(args []string) error {
@@ -208,10 +244,42 @@ func buildManifest(args []string) error {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
+	packs, err := filepath.Glob(filepath.Join(args[0], packFileName("*")))
+	if err != nil {
+		return err
+	}
+	for _, path := range packs {
+		pack, err := indexFile(path)
+		if err != nil {
+			return err
+		}
+		result.Packs = append(result.Packs, contentPack{filepath.Base(path), pack})
+	}
 	return json.NewEncoder(os.Stdout).Encode(result)
 }
 
+func splitCommand(args []string) error {
+	if len(args) != 1 && len(args) != 2 {
+		return errors.New("usage: split BUILD_DIRECTORY [WINDOWS_UPDATER]")
+	}
+	var updater []byte
+	if len(args) == 2 {
+		var err error
+		if updater, err = os.ReadFile(args[1]); err != nil {
+			return err
+		}
+	}
+	return splitGame(args[0], updater)
+}
+
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "split" {
+		if err := splitCommand(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "manifest" {
 		if err := buildManifest(os.Args[2:]); err != nil {
 			fmt.Fprintln(os.Stderr, err)
@@ -222,6 +290,8 @@ func main() {
 	updateOnly := len(os.Args) > 1 && os.Args[1] == "--update-only"
 	exe, err := os.Executable()
 	if err == nil {
+		// The game may have started this from its own folder, which Windows would then not let us replace.
+		os.Chdir(filepath.Dir(exe))
 		d := downloader{client: gameClient(45 * time.Minute), progress: progress}
 		err = updateAndLaunch(filepath.Join(filepath.Dir(exe), gameFolder), updateOnly, latestManifest, d)
 	}

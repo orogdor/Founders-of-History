@@ -99,6 +99,9 @@ jobs:
           if [ -f "$game/$terrain" ]; then
             files+=("$terrain")
           fi
+          for pack in "$game"/Founders-of-History-*.pck; do
+            if [ -f "$pack" ]; then files+=("$(basename "$pack")"); fi
+          done
           if ! gh release view "$tag" --json tagName >/dev/null 2>&1; then
             assets=()
             for name in "${files[@]}"; do assets+=("$game/$name"); done

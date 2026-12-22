@@ -15,6 +15,10 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: tools/windows-updater/go.mod
+          cache: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -84,10 +88,32 @@ jobs:
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/battle_targeting_replay.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/mythic_world.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/mythic_assets.gd
+          Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/content_packs.gd
       - name: Export Windows
         run: |
           mkdir -p build/windows
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --export-release "Windows Desktop" build/windows/Founders-of-History.exe
+      - name: Split the Windows data into content packs
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd tools/windows-updater
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags='-s -w' -o "$RUNNER_TEMP/Founders-of-History-Updater.exe" .
+          go run . split ../../build/windows "$RUNNER_TEMP/Founders-of-History-Updater.exe"
+      - name: Start the split game
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The Linux runtime reads the same files; this loads every script and the main scene from the packs.
+          check="$RUNNER_TEMP/start-check"
+          mkdir -p "$check/addons/terrain_3d/bin"
+          ln build/windows/*.pck "$check/" 2>/dev/null || cp build/windows/*.pck "$check/"
+          cp addons/terrain_3d/bin/libterrain.linux.release.x86_64.so "$check/addons/terrain_3d/bin/"
+          cp "$HOME/.local/share/godot/export_templates/4.7.2.stable/linux_release.x86_64" "$check/Founders-of-History"
+          chmod +x "$check/Founders-of-History"
+          cd "$check"
+          timeout 300 ./Founders-of-History --headless -- --verify-content | tee start.txt
+          grep -q '^CONTENT_OK packs=3$' start.txt
       - name: Upload Windows build
         uses: actions/upload-artifact@v4
         with:

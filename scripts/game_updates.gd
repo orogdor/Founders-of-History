@@ -17,6 +17,8 @@ var status := "Updates have not been checked."
 var installed_revision := 0
 
 func _enter_tree() -> void:
+	# Before the main menu loads: most of its artwork is in the content packs.
+	preload("res://scripts/content_packs.gd").mount()
 	# Never mount downloaded files in the editor or change a developer checkout.
 	if OS.has_feature("editor"): return
 	var config := ConfigFile.new()

@@ -2,7 +2,7 @@
 
 Founders of History on varem Kuningriikidena tuntud mängu pooleliolev Godoti port. Lähtekood, mudelid ja tekstuurid on selles harus tavapäraste failidena; 1:1 vastavus veebimänguga ei ole veel valmis. Godot 4.7.2 projekt asub hoidla juures (`project.godot`). Ava projekt redaktoris ja oota esimest varade importi.
 
-Windowsi ja Androidi ekspordiseaded asuvad failis `export_presets.cfg`. GitHub Actions ehitab lähtekooduharu muudatustest Windowsi EXE koos PCK-ga ja Androidi prooviversiooni APK ning lisab need ehituse artefaktidena. Kontrolli jooksu tulemust vahekaardilt Actions; artefakt ei ole automaatselt avaldatud väljalase.
+Windowsi ja Androidi ekspordiseaded asuvad failis `export_presets.cfg`. GitHub Actions ehitab lähtekooduharu muudatustest Windowsi EXE koos andmefailidega (jaotus: `docs/GAME_FILES.md`) ja Androidi prooviversiooni APK ning lisab need ehituse artefaktidena. Kontrolli jooksu tulemust vahekaardilt Actions; artefakt ei ole automaatselt avaldatud väljalase.
 
 Androidi prooviversioon kasutab iga ehituse jaoks ajutist allkirja: järgmist sellist APK-d ei saa eelmise peale turvaliselt uuendada. Püsivate APK-uuenduste jaoks tuleb enne levitamist kasutada sama kaitstud allkirjastusvõtit ja suurendada Androidi versioonikoodi. Võtit ja paroole ei tohi hoidlasse lisada.
 
@@ -14,7 +14,7 @@ Mängu juhised ja senine tööjärg: `ALUSTA_SIIST.txt` ja `PORT_STATUS.md`.
 
 Windowsis ja Linuxis saab graafikaseadetes valida **Maastiku renderdus → Terrain3D (katsetus)**. Mäng valmistab maailmakaardi ja avatud detailkaardi kõrguskaardid taustal ette. Jõed, vesi ja olemasolevad kaardielemendid joonistatakse nende peale. Ehitus ja liikumine kasutavad ka edaspidi mängu maastikuandmeid.
 
-Windowsis hoia `libterrain.windows.release.x86_64.dll` mängu EXE ja PCK kõrval. Värske Windowsi uuendaja haldab ka seda faili. Terrain3D lisamoodul on Godoti redaktoris lubatav menüüst **Project → Project Settings → Plugins**.
+Windowsis hoia `libterrain.windows.release.x86_64.dll` mängu EXE ja kõigi PCK-failide kõrval. Värske Windowsi uuendaja haldab ka seda faili. Terrain3D lisamoodul on Godoti redaktoris lubatav menüüst **Project → Project Settings → Plugins**.
 
 ## Väljalase ja Androidi allkirjastus
 

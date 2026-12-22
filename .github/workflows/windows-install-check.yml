@@ -1,0 +1,159 @@
+name: Windows install and update check
+# Real Windows check of the multi-file game (docs/GAME_FILES.md): an installation made by the
+# single-file updater moves to content packs by itself, a clean install works and a lost file is repaired.
+# It serves the builds locally and publishes nothing.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['katse/failide-jagamine']
+    paths:
+      - '.github/workflows/windows-install-check.yml'
+      - 'tools/windows-updater/**'
+      - 'scripts/content_packs.gd'
+      - 'scripts/bootstrap.gd'
+permissions:
+  contents: read
+concurrency:
+  group: windows-install-check-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  LOCAL: -X main.repositoryURL=http://127.0.0.1:8099 -X main.channelURL=http://127.0.0.1:8099/auto-update.json
+  # The last build published as one data file, with the updater of that time.
+  LEGACY_COMMIT: 6a4da7fc
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: tools/windows-updater/go.mod
+          cache: false
+      - name: Install Godot and export templates
+        run: |
+          set -euo pipefail
+          base=https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable
+          curl --fail --location --retry 3 "$base/Godot_v4.7.2-stable_linux.x86_64.zip" -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          echo "/tmp/godot" >> "$GITHUB_PATH"
+          curl --fail --location --retry 3 "$base/Godot_v4.7.2-stable_export_templates.tpz" -o /tmp/templates.zip
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.7.2.stable"
+          unzip -q /tmp/templates.zip 'templates/*' -d /tmp
+          mv /tmp/templates/* "$HOME/.local/share/godot/export_templates/4.7.2.stable/"
+      - name: Import, export and split
+        run: |
+          set -euo pipefail
+          Godot_v4.7.2-stable_linux.x86_64 --headless --editor --path . --import
+          Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/content_packs.gd
+          mkdir -p build/windows
+          Godot_v4.7.2-stable_linux.x86_64 --headless --path . --export-release "Windows Desktop" build/windows/Founders-of-History.exe
+          cd tools/windows-updater
+          go test ./...
+          GOOS=windows CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="-s -w $LOCAL" -o "$RUNNER_TEMP/updater.exe" .
+          go run . split ../../build/windows "$RUNNER_TEMP/updater.exe"
+          cp "$RUNNER_TEMP/updater.exe" ../../build/updater.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: split-windows-build
+          path: |
+            build/windows/
+            build/updater.exe
+          retention-days: 3
+          compression-level: 1
+          if-no-files-found: error
+  windows:
+    needs: export
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: tools/windows-updater
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: tools/windows-updater/go.mod
+          cache: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: split-windows-build
+          path: new
+      - name: Prepare the old and the new release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          legacy=$(git rev-parse "$LEGACY_COMMIT")
+          tag=$(gh release list --limit 200 --json tagName --jq ".[].tagName | select(startswith(\"windows-game-$legacy-\"))" | head -1)
+          revision=${tag##*-}
+          mkdir -p srv/releases/download old
+          gh release download "$tag" --dir "srv/releases/download/$tag"
+          mv new/windows "srv/releases/download/windows-game-$GITHUB_SHA-$((revision + 1))"
+          git archive "$legacy" tools/windows-updater | tar x -C old
+          cd old/tools/windows-updater
+          sed -i 's#"https://github.com/orogdor/Founders-of-History"#"http://127.0.0.1:8099"#; s#"https://raw.githubusercontent.com/orogdor/Founders-of-History/windows-launcher-channel/"#"http://127.0.0.1:8099/"#' manifest.go
+          grep -c 127.0.0.1 manifest.go
+          go build -o ../../../legacy.exe .
+          cd ../../../tools/windows-updater
+          go build -o ../../packager.exe .
+          go build -o ../../server.exe checkserver.go
+          cd ../..
+          ./packager.exe manifest "srv/releases/download/$tag" "$revision" "$legacy" > old.json
+          ./packager.exe manifest "srv/releases/download/windows-game-$GITHUB_SHA-$((revision + 1))" "$((revision + 1))" "$GITHUB_SHA" > new.json
+          echo "NEW_DIR=$((revision + 1))-$GITHUB_SHA" >> "$GITHUB_ENV"
+          df -h .
+      - name: Install, move to content packs, repair
+        run: |
+          set -euo pipefail
+          ./server.exe srv > /dev/null 2>&1 &
+          server=$!
+          trap 'kill $server || true' EXIT
+          name=Founders-of-History-Updater.exe
+          verify() { # folder, expected exit code
+            local code=0
+            (cd "$1" && timeout 300 ./Founders-of-History.exe --headless --log-file "$(cygpath -w "$RUNNER_TEMP/verify.log")" -- --verify-content) || code=$?
+            grep CONTENT_ "$RUNNER_TEMP/verify.log" || true
+            [ "$code" = "$2" ] || { cat "$RUNNER_TEMP/verify.log"; echo "::error::verify exited $code, expected $2"; exit 1; }
+          }
+
+          echo "== Player with the single-file game and its updater"
+          mkdir player; cp legacy.exe "player/$name"; cp old.json srv/auto-update.json
+          "./player/$name" --update-only | tail -1
+          cp new.json srv/auto-update.json
+          "./player/$name" --update-only | tail -1
+          game="player/Founders-of-History-Game/$NEW_DIR"
+          ls -la "$game"
+          test ! -e "$game/Founders-of-History-people.pck"
+          verify "$game" 3
+
+          echo "== The game puts the new updater in place, which fetches the rest"
+          (cd "$game" && timeout 120 ./Founders-of-History.exe --headless --log-file "$(cygpath -w "$RUNNER_TEMP/handover.log")") || echo "game exit $?"
+          cat "$RUNNER_TEMP/handover.log"
+          cmp "player/$name" new/updater.exe
+          for i in $(seq 180); do
+            if grep -q '"packs"' "$game/auto-update.json" 2>/dev/null; then break; fi
+            sleep 2
+          done
+          sleep 3
+          taskkill //F //IM Founders-of-History.exe || true
+          taskkill //F //IM "$name" || true
+          sleep 2
+          ls -la "$game" player
+          verify "$game" 0
+
+          echo "== Clean install"
+          mkdir clean; cp new/updater.exe "clean/$name"
+          "./clean/$name" --update-only | tail -1
+          game="clean/Founders-of-History-Game/$NEW_DIR"
+          verify "$game" 0
+
+          echo "== A lost file"
+          mv "$game/Founders-of-History-people.pck" "$RUNNER_TEMP/"
+          verify "$game" 3
+          "./clean/$name" --update-only | tail -1
+          verify "$game" 0

@@ -2,6 +2,7 @@ extends Control
 
 const GAME_SCENE := "res://main.tscn"
 const COVER := preload("res://assets/ui/ui-art-v304_chronicle.webp")
+const ContentPacks := preload("res://scripts/content_packs.gd")
 const RendererSettings := preload("res://scripts/renderer_settings.gd")
 
 var status: Label
@@ -76,6 +77,12 @@ func _ready() -> void:
 	start_boot.call_deferred()
 
 func start_boot() -> void:
+	if not ContentPacks.missing.is_empty():
+		show_missing_files()
+		return
+	if verifying():
+		load_game()
+		return
 	if not RendererSettings.startup(get_tree()):
 		load_game()
 
@@ -101,11 +108,37 @@ func _process(_delta: float) -> void:
 		show_error(ERR_INVALID_DATA)
 		return
 	progress_bar.value = 100
+	if verifying():
+		print("CONTENT_OK packs=", ContentPacks.mounted.size())
+		get_tree().quit()
+		return
 	status.text = "Opening the main menu…"
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var result := get_tree().change_scene_to_packed(scene)
 	if result != OK:show_error(result)
+
+## The build checks start the exported game with this and expect CONTENT_OK.
+func verifying() -> bool:
+	return "--verify-content" in OS.get_cmdline_user_args()
+
+func show_missing_files() -> void:
+	var names := ", ".join(ContentPacks.missing)
+	printerr("CONTENT_MISSING ", names)
+	if verifying():
+		get_tree().quit(3)
+		return
+	if ContentPacks.start_updater():
+		status.text = tr("Fetching the rest of the game…")
+		get_tree().quit()
+		return
+	status.text = tr("Some game files are missing or belong to another version:\n%s\n\nStart Founders-of-History-Updater.exe to repair the game, or download it again.") % "\n".join(ContentPacks.missing)
+	progress_bar.hide()
+	retry.text = tr("Open the download page")
+	if retry.pressed.is_connected(load_game):
+		retry.pressed.disconnect(load_game)
+		retry.pressed.connect(func(): OS.shell_open(ContentPacks.DOWNLOAD_PAGE))
+	retry.show()
 
 func show_error(error: Error) -> void:
 	set_process(false)
