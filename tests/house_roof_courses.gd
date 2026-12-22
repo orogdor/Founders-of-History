@@ -4,6 +4,9 @@ const Defaults=preload("res://data/house_default_designs.json")
 const Plan=preload("res://scripts/house_plan_geometry.gd")
 const Sites=preload("res://scripts/house_site_plans.gd")
 func _initialize() -> void:
+ # The shells of the later periods and of --classic-houses; the houses up to
+ # the Middle Ages have their own test, heritage_houses.gd.
+ preload("res://scripts/heritage_types.gd").active=false
  var model=Model.new();root.add_child(model)
  var design:Dictionary=Defaults.data.house.duplicate(true);design.roofMat="reed"
  model.rebuild(design)

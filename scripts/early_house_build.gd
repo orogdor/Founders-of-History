@@ -31,7 +31,8 @@ static func prepare(wrapper:Node3D,plan:Dictionary)->Dictionary:
 		var level:=model.get_node("SecondStorey")
 		for item in level.find_children("*","MeshInstance3D",true,false):
 			if item.visible and item.has_meta("blender_furniture"):stage_nodes[3].append(item)
-	if court or plan.get("rooms",[]).is_empty():
+	# Heritage shells raise their own posts and timbers at the second stage.
+	if court or model.has_meta("heritage_house") or plan.get("rooms",[]).is_empty():
 		return {"groups":stage_nodes,"stage":-1,"site":true,"frame":null}
 	for room in plan.get("rooms",[]):
 		var outline:=Plan.room_polygon(room)

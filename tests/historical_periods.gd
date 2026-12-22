@@ -18,6 +18,9 @@ const Economy=preload("res://data/economy.json")
 const People=preload("res://scripts/human_factory.gd")
 
 func _initialize() -> void:
+	# The shells of the later periods and of --classic-houses; the houses up to
+	# the Middle Ages have their own test, heritage_houses.gd.
+	preload("res://scripts/heritage_types.gd").active=false
 	run.call_deferred()
 
 func run() -> void:

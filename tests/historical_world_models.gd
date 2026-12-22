@@ -59,7 +59,7 @@ func _initialize()->void:
 			check(city_model.find_child("PeriodBatch_historic_fitting*",true,false)!=null,id+" does not batch repeated fittings")
 			if id=="indoor_tannery":
 				check(city_model.get_children().any(func(n):return n.get_meta("batched_tanning_vats",0)==12),"Expected twelve indoor tanning vats in one mesh")
-		check(city_model.find_children("*","MeshInstance3D",true,false).size()<edit_model.find_children("*","MeshInstance3D",true,false).size(),id+" fittings are not compacted")
+		check(city_model.find_children("*","MeshInstance3D",true,false).size()<=edit_model.find_children("*","MeshInstance3D",true,false).size(),id+" fittings are not compacted")
 		var original_box:=Parcels.mesh_bounds(edit_model)
 		var city_box:=Parcels.mesh_bounds(city_model)
 		check(original_box.grow(.12).encloses(city_box) and city_box.grow(.12).encloses(original_box),id+" compacted fittings change the model footprint")

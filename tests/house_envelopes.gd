@@ -346,6 +346,9 @@ func workshop_opening() -> void:
 	check(Plan.apply_opening(closed,p,"door","openWorkshop").is_empty(),"Workshop tool on a home")
 
 func _initialize() -> void:
+	# The shells of the later periods and of --classic-houses; the houses up to
+	# the Middle Ages have their own test, heritage_houses.gd.
+	preload("res://scripts/heritage_types.gd").active=false
 	lower_wings()
 	workshop_opening()
 	files()

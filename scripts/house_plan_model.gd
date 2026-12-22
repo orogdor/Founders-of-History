@@ -56,6 +56,7 @@ var saved_palette := 0
 const HomeFinishes=preload("res://scripts/domestic_finishes.gd")
 const Ranges=preload("res://scripts/medieval_ranges.gd")
 const GardenWalls=preload("res://scripts/domestic_boundaries.gd")
+const HeritageTypes=preload("res://scripts/heritage_types.gd")
 
 func material_for(style: String) -> StandardMaterial3D:
  if materials.has(style):return materials[style]
@@ -160,6 +161,9 @@ func rebuild(design: Dictionary,variation:=0,for_footprint:=false) -> void:
  bronze_family=family
  iron_family=iron
  design=Ranges.fitted_stairs(design)
+ if HeritageTypes.covers(design):
+  raise_heritage(design,variation,for_footprint)
+  return
  var courts:=HistoricalRoof.court_rects(design)
  if not courts.is_empty():
   design=design.duplicate(true)
@@ -431,6 +435,77 @@ func rebuild(design: Dictionary,variation:=0,for_footprint:=false) -> void:
   for index in range(upper_start,get_child_count()):get_child(index).set_meta("house_upper",true)
   var second:Node3D=load("res://scripts/house_plan_model.gd").new();second.name="SecondStorey";second.set_meta("house_upper",true);second.rebuild(plan,texture_variant,for_footprint)
   second.position=Vector3((second.origin.x-origin.x)/Plan.PX_PER_M,height+0.145,(second.origin.y-origin.y)/Plan.PX_PER_M);add_child(second)
+
+## Houses up to the Middle Ages: the drawn rooms, openings, yard and furniture
+## stay, and the shell follows a documented house type (heritage_shell.gd).
+func raise_heritage(design:Dictionary,variation:int,for_footprint:bool)->void:
+ historical_cover=false
+ roof_material=str(design.get("roofMat","reed"))
+ residential=Profiles.residential(design)
+ var geometry:=Plan.plan_geometry(design);origin=PlanCollision.origin(design)
+ var age:=HeritageTypes.age_of(design)
+ var kit:=mini(Period.age_of(str(design.get("id",""))),2)
+ var height:=([.88,1.55,1.75][kit] as float)*float(design.get("wallScale",100))/100.
+ var early:=EarlyKit.enabled(design,age)
+ set_meta("early_home",height)
+ set_meta("heritage_house",true)
+ var is_upper:bool=design.get("upperLevel",false)
+ var routes:=DomesticYard.paths(design) if not for_footprint else []
+ var reservations:Array[Rect2]=[]
+ if not is_upper and not for_footprint:
+  var ground:Variant=design.get("yard") if design.get("yard") is Array else design.get("plot")
+  if ground is Array:add_yard(ground,design,kit,geometry.floors,routes)
+  if design.get("yard") is Array:DomesticYard.add_path(self,design,routes)
+ for floor in geometry.floors:add_floor(floor,.008,false,age in [2,3] and str(design.id).begins_with("house") and design.get("regionalArchitectureV1",{}).get("climate")=="dry")
+ for child in get_children():child.set_meta("early_stage",0)
+ heritage_boundary(design,geometry,age,early,variation,is_upper)
+ if design.get("pier") is Dictionary and not design.get("inlandCoast",false):
+  add_pier(design.pier,str(design.get("id","")).get_slice("@",0)=="harbor" and bronze_family=="dock")
+ var shell=preload("res://scripts/heritage_shell.gd").new()
+ shell.footprint=for_footprint
+ shell.build(self,design,geometry,age,variation,height,origin)
+ if not for_footprint and not is_upper:
+  var first_prop:=get_child_count()
+  preload("res://scripts/household_exterior.gd").build(self,design,geometry,age,routes,reservations)
+  for i in range(first_prop,get_child_count()):get_child(i).set_meta("early_stage",3)
+ if early and not is_upper:
+  var first_detail:=get_child_count()
+  preload("res://scripts/town_site.gd").new().details(self,design,variation,reservations,routes)
+  for i in range(first_detail,get_child_count()):get_child(i).set_meta("early_stage",3)
+ var towers:=Fence.tower_positions(design)
+ for item in design.get("items",[]):
+  var first:=get_child_count()
+  add_plan_item(design,item,towers,age,height,early)
+  for i in range(first,get_child_count()):get_child(i).set_meta("early_stage",3)
+  if is_upper or geometry.floors.is_empty() or not design.get("yard") is Array:continue
+  var point:=Plan.point(item.point)
+  if geometry.floors.any(func(poly):return Plan.inside(point,poly)):continue
+  for i in range(first,get_child_count()):get_child(i).set_meta("yard_anchor",local(point))
+ var upper:Variant=design.get("upper")
+ if upper is Dictionary and not upper.get("rooms",[]).is_empty():
+  var plan:=upper_plan(design)
+  var upper_start:=get_child_count();add_floor_link(design,plan,geometry.floors,height+0.145)
+  for index in range(upper_start,get_child_count()):get_child(index).set_meta("house_upper",true)
+  var second:Node3D=load("res://scripts/house_plan_model.gd").new();second.name="SecondStorey";second.set_meta("house_upper",true);second.rebuild(plan,texture_variant,for_footprint)
+  second.position=Vector3((second.origin.x-origin.x)/Plan.PX_PER_M,height+0.145,(second.origin.y-origin.y)/Plan.PX_PER_M);add_child(second)
+
+func heritage_boundary(design:Dictionary,geometry:Dictionary,age:int,early:bool,variation:int,is_upper:bool)->void:
+ var stair:=Fence.wall_stair_plan(design)
+ var boundary:=Fence.layout(design)
+ if early and not boundary.is_empty():
+  preload("res://scripts/town_site.gd").new().boundary(self,design,boundary,stair,variation)
+  return
+ var house_walls:=str(design.get("id","")).get_slice("@",0)=="house" and age>0 and boundary.any(func(edge):return GardenWalls.domestic(edge,design))
+ if house_walls:GardenWalls.build(self,design,boundary,age)
+ var masonry:bool=age==3 and design.has("historicalPlanV1") and not house_walls and not is_upper and boundary.any(func(edge):return edge.kind=="stoneLine")
+ if masonry:Ranges.garden(self,design,boundary)
+ var index:=0
+ for fence in boundary:
+  if masonry and fence.kind=="stoneLine":continue
+  if house_walls and GardenWalls.domestic(fence,design):continue
+  add_fence(fence,index,stair)
+  index+=1
+ if not stair.is_empty():add_defense_stair(stair)
 
 func add_plan_item(design:Dictionary,item:Dictionary,towers:Array,age:int,height:float,early:bool)->void:
  var type:=str(item.type);var tower: Variant=null

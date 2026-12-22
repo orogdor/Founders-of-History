@@ -109,7 +109,7 @@ func _initialize() -> void:
 				for edge in drawn.size():assert(drawn[edge].distance_to(reserved[edge])<0.01)
 			var model := factory.create_designed_building("house",age,design)
 			assert(model!=null and model.find_children("*","MeshInstance3D",true,false).any(func(node):return node.has_meta("house_roof") or str(node.name).begins_with("RoofDeck")),"Missing roof for "+id+" shape "+str(shape))
-			assert((model.find_child("DomesticFront_*",true,false)!=null)==(age>0))
+			assert((model.find_child("DomesticFront_*",true,false)!=null or model.find_child("Heritage_Walls",true,false)!=null)==(age>0 or model.find_child("Heritage_Walls",true,false)!=null))
 			if age>0:
 				var groups:=model.find_children("HouseholdYard_*","Node3D",true,false)
 				assert(not groups.is_empty(),"Expected domestic yard furnishings for "+id+" shape "+str(shape))

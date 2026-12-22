@@ -4,6 +4,7 @@ const ActionArt=preload("res://scripts/ui_action_art.gd")
 const Canvas=preload("res://scripts/house_plan_canvas.gd")
 const Preview=preload("res://scripts/house_plan_preview.gd")
 const Period=preload("res://scripts/house_period_styles.gd")
+const HeritageTypes=preload("res://scripts/heritage_types.gd")
 const Defaults=preload("res://data/house_default_designs.json")
 const Catalog=preload("res://data/house_editor_catalog.json")
 const Geometry=preload("res://scripts/house_plan_geometry.gd")
@@ -249,7 +250,7 @@ func _ready() -> void:
  var toolbar:=HBoxContainer.new();toolbar_ref=toolbar;toolbar.add_theme_constant_override("separation",3);dock_contents.add_child(toolbar)
  category_scroll=preload("res://scripts/house_touch_scroll.gd").new();category_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_SHOW_NEVER;category_scroll.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;category_scroll.custom_minimum_size.y=35;category_scroll.size_flags_horizontal=Control.SIZE_EXPAND_FILL;toolbar.add_child(category_scroll)
  var categories:=HBoxContainer.new();categories.add_theme_constant_override("separation",3);category_scroll.add_child(categories)
- for category in [["area","Building area"],["fence","Fences"],["outer","Outer walls"],["inner","Inner walls"],["door","Doors"],["window","Windows"],["settings","Roof"],["facade","Facade"],["items","Furnishings"]]:
+ for category in [["area","Building area"],["fence","Fences"],["outer","Outer walls"],["inner","Inner walls"],["door","Doors"],["window","Windows"],["style","House type"],["settings","Roof"],["facade","Facade"],["items","Furnishings"]]:
   var tab=make_button(categories,category[1],select_category.bind(category[0]));tab.toggle_mode=true;category_buttons[category[0]]=tab
  mode_move=make_button(toolbar,"",func():select_mode("move"));mode_move.tooltip_text="Move items";mode_move.toggle_mode=true;mode_move.icon=load("res://assets/house_designer/web_cards/move.png");mode_move.expand_icon=true;mode_move.custom_minimum_size=Vector2(34,34)
  mode_erase=make_button(toolbar,"",func():select_mode("erase"));mode_erase.tooltip_text="Delete";mode_erase.toggle_mode=true;mode_erase.icon=load("res://assets/house_designer/web_cards/erase.png");mode_erase.expand_icon=true;mode_erase.custom_minimum_size=Vector2(34,34)
@@ -517,7 +518,7 @@ func make_tool_card(parent: Node,id: String,title: String) -> Button:
 func select_category(id: String) -> void:
  selected_category=id
  if is_instance_valid(status):
-  var hints={"area":"Drag two opposite corners of the building area.","fence":"Choose a fence and drag a section. A gate can be added to an existing fence.","outer":"Drag a ready-made shape or draw the walls one by one. Three walls make a shelter.","inner":"Draw an inner wall on the building's floor.","door":"Choose a door and tap a suitable wall.","window":"Choose a window and tap an outer wall.","items":"Choose an item and place it in the building or yard.","settings":"Choose the roof shape and covering.","facade":"Choose walls, base, canopy and columns."}
+  var hints={"style":"Choose a historical house type. The rooms, yard and furnishings stay as drawn.","area":"Drag two opposite corners of the building area.","fence":"Choose a fence and drag a section. A gate can be added to an existing fence.","outer":"Drag a ready-made shape or draw the walls one by one. Three walls make a shelter.","inner":"Draw an inner wall on the building's floor.","door":"Choose a door and tap a suitable wall.","window":"Choose a window and tap an outer wall.","items":"Choose an item and place it in the building or yard.","settings":"Choose the roof shape and covering.","facade":"Choose walls, base, canopy and columns."}
   status.text=str(hints.get(id,"Choose a tool and draw on the plan."))
  for key in category_buttons:category_buttons[key].button_pressed=key==id
  if category_buttons.has(id) and is_instance_valid(category_scroll):category_scroll.call_deferred("ensure_control_visible",category_buttons[id])
@@ -525,7 +526,7 @@ func select_category(id: String) -> void:
   var in_category:bool=id in ["outer","inner"] if key=="paintWall" else TOOL_GROUPS.get(key,"")==id
   tool_buttons[key].visible=in_category and (key!="pier" or pier_available) and (key not in ["highStone","rampart"] or era>=1)
  if card_scroll!=null:
-  card_scroll.visible=id not in ["settings","facade"] or (not canvas.design.is_empty() and not canvas.current_plan().get("field") is Dictionary)
+  card_scroll.visible=id not in ["settings","facade","style"] or (not canvas.design.is_empty() and not canvas.current_plan().get("field") is Dictionary)
   card_row.visible=card_scroll.visible;card_scroll.scroll_horizontal=0
  if controls_panel!=null:controls_panel.visible=false
  if item_choices!=null:
@@ -569,8 +570,8 @@ func rebuild_choice_cards() -> void:
  for card in choice_cards:card.queue_free()
  choice_cards.clear()
  var painting:bool=selected_category in ["outer","inner"] and canvas.tool=="paintWall"
- if not painting and selected_category not in ["door","window","items","settings","facade"]:return
- if selected_category in ["settings","facade"] and (canvas.design.is_empty() or canvas.current_plan().get("field") is Dictionary):return
+ if not painting and selected_category not in ["door","window","items","settings","facade","style"]:return
+ if selected_category in ["settings","facade","style"] and (canvas.design.is_empty() or canvas.current_plan().get("field") is Dictionary):return
  var choices:=[]
  if painting:
   choices.append({"key":"paintWall","value":"","field":"brush","title":"Default material"})
@@ -580,6 +581,13 @@ func rebuild_choice_cards() -> void:
   var labels={"hide":"Hide door","wattle":"Wicker door","plank":"Plank door","double":"Double door","arched":"Arched door","mycenaean":"Mycenaean door","greek":"Greek door","hole":"Light opening","shutter":"Shuttered window","slit":"Arrow slit","lattice":"Lattice window","archwin":"Arched window","factoryWindow":"Grid window","glazed":"Wide glass window","sash":"Sash window","loadingDoor":"Lifting goods door"}
   for entry in styles:
    if int(entry[2])<=era:choices.append({"key":selected_category+"-"+str(entry[0]),"value":str(entry[0]),"title":str(labels.get(entry[0],entry[1]))})
+ elif selected_category=="style":
+  # A house type is chosen for the whole building, never for one floor.
+  if not HeritageTypes.covers(canvas.design):return
+  var usual:=HeritageTypes.default_type(canvas.design,HeritageTypes.age_of(canvas.design),0)
+  for entry in HeritageTypes.choices(HeritageTypes.age_of(canvas.design)):
+   choices.append({"key":"type-"+entry[0],"value":entry[0],"field":"houseType","title":entry[1]})
+   if entry[0]==usual:choices.push_front(choices.pop_back())
  elif selected_category=="settings":
   for pair in [[roof_form_choices,"roof-","roofForm"],[roof_choices,"rmat-","roofMat"]]:
    var control:OptionButton=pair[0]
@@ -608,7 +616,7 @@ func rebuild_choice_cards() -> void:
      if style_choices.get_item_metadata(i)==value:style_choices.select(i);break
     for other in choice_cards:other.set_pressed_no_signal(other==card)
     return
-   if category in ["settings","facade"]:set_design_value(field,value);sync_options_from_plan();return
+   if category in ["settings","facade","style"]:set_design_value(field,value);sync_options_from_plan();return
    select_tool("item" if category=="items" else category)
    if category=="items":
     canvas.item_type=value
@@ -619,7 +627,7 @@ func rebuild_choice_cards() -> void:
     for i in style_choices.item_count:
      if style_choices.get_item_metadata(i)==value:style_choices.select(i);break
    for other in choice_cards:other.set_pressed_no_signal(other==card))
-  if category in ["settings","facade"] or field=="brush":
+  if category in ["settings","facade","style"] or field=="brush":
    if field!="brush":card.set_meta("plan_field",field);card.set_meta("plan_value",value)
    var family:=Period.texture_family(value)
    if not family.is_empty() and field in ["wallStyle","brush","roofMat"]:
@@ -636,6 +644,8 @@ func rebuild_choice_cards() -> void:
     if rendered!=null:card.get_meta("card_picture").texture=rendered
    elif field=="brush" and HouseCards.Profiles.Finishes.WALLS.has(value):
     card.get_meta("card_picture").texture=HouseCards.Profiles.Finishes.pigment(HouseCards.Profiles.Finishes.WALLS[value],0).albedo_texture
+  var shell_picture:=HeritageTypes.card(canvas.design,field,value)
+  if shell_picture!=null:card.get_meta("card_picture").texture=shell_picture
   choice_cards.append(card)
  sync_roof_cards();update_card_dimensions(size.x<900)
  if selected_category=="door":tool_buttons.door.visible=false
@@ -653,7 +663,10 @@ func sync_roof_cards() -> void:
  if canvas.design.is_empty():return
  var plan:Dictionary=canvas.current_plan()
  for card in choice_cards:
-  if card.has_meta("plan_field"):card.set_pressed_no_signal(str(plan.get(str(card.get_meta("plan_field")),""))==str(card.get_meta("plan_value")))
+  if card.has_meta("plan_field"):
+   var current:=str(plan.get(str(card.get_meta("plan_field")),""))
+   if card.get_meta("plan_field")=="houseType":current=HeritageTypes.chosen_type(canvas.design)
+   card.set_pressed_no_signal(current==str(card.get_meta("plan_value")))
 
 func save_current_design() -> void:
  if str(canvas.design.get("id",""))!=embedded_id:
@@ -1113,8 +1126,21 @@ func reset_view() -> void:
  else:canvas.view_scale=1.0;canvas.view_offset=Vector2.ZERO;canvas.queue_redraw()
 
 func set_design_value(key: String,value: Variant) -> void:
- if canvas.design.is_empty() or canvas.current_plan().get(key)==value:return
- var next:Dictionary=canvas.current_plan().duplicate(true);next[key]=value;canvas.commit_plan(next)
+ if canvas.design.is_empty():return
+ if key=="houseType":
+  if canvas.design.get(key)==value:return
+  var building:Dictionary=canvas.design.duplicate(true);building[key]=value
+  # A new type brings its own walls and roof; heights set by hand remain.
+  for part in [building,building.get("upper")]:
+   if part is Dictionary and part.has("shellChoices"):part.shellChoices=part.shellChoices.filter(func(k):return k not in ["wallStyle","roofForm","roofMat"])
+  canvas.apply_design(building)
+  return
+ var shell:bool=key in HeritageTypes.CHOICES and HeritageTypes.covers(canvas.design)
+ var known:Array=canvas.current_plan().get("shellChoices",[])
+ if canvas.current_plan().get(key)==value and (not shell or key in known):return
+ var next:Dictionary=canvas.current_plan().duplicate(true);next[key]=value
+ if shell and key not in known:next.shellChoices=known+[key]
+ canvas.commit_plan(next)
 
 func set_field_value(key: String,value: Variant) -> void:
  var next:Dictionary=canvas.current_plan().duplicate(true)
