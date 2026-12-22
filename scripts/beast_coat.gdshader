@@ -75,6 +75,7 @@ void fragment(){
 		c*=.72+.56*strand;ROUGHNESS=.55;SPECULAR=.3;RIM=.2;RIM_TINT=.6;
 		if(!FRONT_FACING)NORMAL=-NORMAL;
 	}
+	if(what==0||what==4)c=min(mix(vec3(dot(c,vec3(.3,.6,.1))),c,.86)*1.32+.004,vec3(.86));   // the world is lit harder than the workshop
 	ALBEDO=c*mix(.55,1.,ao);
 	AO=ao;AO_LIGHT_AFFECT=.35;
 	ROUGHNESS=mix(ROUGHNESS,ROUGHNESS*.45,wet);ALBEDO*=1.-.3*wet;

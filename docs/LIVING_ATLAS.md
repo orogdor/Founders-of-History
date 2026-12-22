@@ -36,7 +36,7 @@ Run `godot --headless -s tests/living_atlas.gd` from the Godot project. This cov
 
 ## Art and mesh generation
 
-The game uses the compressed meshes in `assets/living_atlas`. No copy of Blender is required to play. There are 18 wildlife species, 18 landscape and discovery models, and 18 separate lightweight silhouettes for the world map. Deer, hares, shore birds and domestic animals continue to use their existing assets.
+The game uses the compressed meshes in `assets/living_atlas`. No copy of Blender is required to play. There are 18 wildlife species, 18 landscape and discovery models, and 18 separate lightweight silhouettes for the world map. Most wildlife is now drawn with the animals of [Animals, cavalry and war machines](ANIMALS_AND_WAR_MACHINES.md); of these meshes the game still shows the monkey, lizard, snake, walrus and seal.
 
 The source is in `tools/atlas_art`. To regenerate, run the following commands at the project root using Blender 4.3.2 and Godot 4.7.2. Choose a dedicated output folder outside the Godot project. The Blender command creates the editable scene and one GLB per mesh. The Godot command replaces the baked resources.
 

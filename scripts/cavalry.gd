@@ -51,7 +51,8 @@ static func without_horse(node: MeshInstance3D,source: Skeleton3D) -> void:
 
 ## Gait of the horse and the rise and fall of the saddle under the rider.
 static func update(model: Node3D,dt: float) -> void:
-	var horse: Variant=model.get_meta("mount",null)
+	if not model.has_meta("mount"):return
+	var horse: Variant=model.get_meta("mount")
 	if not is_instance_valid(horse):return
 	var clock:=float(model.get_meta("mount_clock",0.))+dt;model.set_meta("mount_clock",clock)
 	var state:=str(model.get_meta("soldier_anim","idle"));var clip:="alert" if state=="idle" else "run" if state in ["walk","run","march"] else "death" if state=="death" else "hit" if state=="hit" else "alert"

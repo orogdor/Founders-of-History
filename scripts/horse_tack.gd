@@ -205,7 +205,7 @@ static func cover(horse: Node3D,body: Dictionary,name: String,choose: Callable,p
 	var put:=func(i: int,down: float) -> int:
 		var p:=v[i]+n[i]*lift
 		if down>0.:p+=Vector3(n[i].x*.06+.012*sin(p.z*30.),0,n[i].z*.05);p.y=down+.012*sin(p.z*17.)
-		V.append(p);N.append(n[i] if down<=0. else Vector3(n[i].x,.0,n[i].z).normalized());C.append(paint.call(v[i],n[i],down));U.append(Vector2(p.z+p.x*.3,p.y)*density);T.append_array([0,0,1,1])
+		V.append(p);N.append(n[i] if down<=0. else Vector3(n[i].x,.0,n[i].z+.001).normalized());C.append(paint.call(v[i],n[i],down));U.append(Vector2(p.z+p.x*.3,p.y)*density);T.append_array([0,0,1,1])
 		for k in 4:B.append(bones[i*4+k]);W.append(weights[i*4+k])
 		return V.size()-1
 	var key:=func(i: int) -> Vector3i:return Vector3i((v[i]*2000.).round())
@@ -225,9 +225,7 @@ static func cover(horse: Node3D,body: Dictionary,name: String,choose: Callable,p
 			var i: int=edge[e][0];var j: int=edge[e][1]
 			if v[i].y>1.02 or v[j].y>1.02:continue
 			var p: int=put.call(i,0.);var q: int=put.call(j,0.);var r: int=put.call(j,skirt);var s: int=put.call(i,skirt)
-			for x in [p,s,r,p,r,q]:F.append(x)
-			var m0:=F.size()
-			for x in [p,r,s,p,q,r]:F.append(x)
+			for x in [p,q,r,p,r,s]:F.append(x)   # cloth shows from both sides
 	if F.is_empty():return
 	var arrays:=[];arrays.resize(Mesh.ARRAY_MAX);arrays[Mesh.ARRAY_VERTEX]=V;arrays[Mesh.ARRAY_NORMAL]=N;arrays[Mesh.ARRAY_COLOR]=C;arrays[Mesh.ARRAY_TEX_UV]=U;arrays[Mesh.ARRAY_TANGENT]=T;arrays[Mesh.ARRAY_BONES]=B;arrays[Mesh.ARRAY_WEIGHTS]=W;arrays[Mesh.ARRAY_INDEX]=F
 	var mesh:=ArrayMesh.new();mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays);mesh.surface_set_material(0,machines().moving(preload("res://scripts/heritage_materials.gd").surface(mat)))
