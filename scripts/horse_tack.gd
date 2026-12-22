@@ -225,7 +225,7 @@ static func cover(horse: Node3D,body: Dictionary,name: String,choose: Callable,p
 			var i: int=edge[e][0];var j: int=edge[e][1]
 			if v[i].y>1.02 or v[j].y>1.02:continue
 			var p: int=put.call(i,0.);var q: int=put.call(j,0.);var r: int=put.call(j,skirt);var s: int=put.call(i,skirt)
-			for x in [p,q,r,p,r,s]:F.append(x)   # cloth shows from both sides
+			for x in [q,p,s,q,s,r]:F.append(x)   # cloth shows from both sides
 	if F.is_empty():return
 	var arrays:=[];arrays.resize(Mesh.ARRAY_MAX);arrays[Mesh.ARRAY_VERTEX]=V;arrays[Mesh.ARRAY_NORMAL]=N;arrays[Mesh.ARRAY_COLOR]=C;arrays[Mesh.ARRAY_TEX_UV]=U;arrays[Mesh.ARRAY_TANGENT]=T;arrays[Mesh.ARRAY_BONES]=B;arrays[Mesh.ARRAY_WEIGHTS]=W;arrays[Mesh.ARRAY_INDEX]=F
 	var mesh:=ArrayMesh.new();mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays);mesh.surface_set_material(0,machines().moving(preload("res://scripts/heritage_materials.gd").surface(mat)))
@@ -240,7 +240,7 @@ static func bard(horse: Node3D,body: Dictionary,team: Color,plates: bool) -> voi
 	if not made.has(name):
 		var use:=ids(body,TRUNK+["neck1","neck2"]);var second:=Color(.88,.83,.70)
 		cover(horse,body,name,func(p: Vector3,_n: Vector3,b: int) -> bool:return use.has(b) and p.y>.86,
-			func(p: Vector3,_n: Vector3,down: float) -> Color:return (team if (p.z>.02)!=(p.x>0.) else second).darkened(.12 if down>0. else 0.),.026,.60,"cloth")
+			func(p: Vector3,_n: Vector3,down: float) -> Color:return (team if (p.z>.02)!=(p.x>0.) else second).darkened(.05 if down>0. else 0.),.026,.60,"cloth")
 	wear(horse,name)
 	if plates:
 		if not made.has("Peytral"):
