@@ -918,16 +918,25 @@ func follow_soldiers(dt:=0.0) -> void:
  var eye:=camera.global_position;var limit:=Humans.SOLDIER_DETAIL_DISTANCE+4.0
  for key in models:
   var model: Node3D=models[key]
-  if Humans.is_dressed_soldier(model) and model.visible and model.global_position.distance_to(eye)<limit:
-   # läbitud maa järgi sammud (kõnnil ja jooksul), et jalad ei libiseks
-   var here:=Vector2(model.global_position.x,model.global_position.z)
-   var metres:=-1.0
-   if str(model.get_meta("soldier_anim","")) in ["walk","run"] and dt>0.0 and soldier_steps.has(key):
-    metres=here.distance_to(soldier_steps[key])
-    if metres>4.0:metres=-1.0
-   soldier_steps[key]=here
-   Humans.follow_soldier(model,dt,metres)
-   Arsenal.update_string(model)
+  var away:=model.global_position.distance_to(eye)
+  if Humans.is_dressed_soldier(model) and model.visible and away<limit:
+   # Past thirty metres every other frame is enough; half the soldiers take each turn.
+   if away>30.0 and dt>0.0:
+    var owed:=float(model.get_meta("follow_owed",0.0))+dt
+    if (Engine.get_process_frames()+model.get_index())%2==0:model.set_meta("follow_owed",owed);continue
+    model.set_meta("follow_owed",0.0);follow_one(key,model,owed);continue
+   follow_one(key,model,dt)
+
+func follow_one(key: Variant,model: Node3D,dt: float) -> void:
+ # läbitud maa järgi sammud (kõnnil ja jooksul), et jalad ei libiseks
+ var here:=Vector2(model.global_position.x,model.global_position.z)
+ var metres:=-1.0
+ if str(model.get_meta("soldier_anim","")) in ["walk","run"] and dt>0.0 and soldier_steps.has(key):
+  metres=here.distance_to(soldier_steps[key])
+  if metres>4.0:metres=-1.0
+ soldier_steps[key]=here
+ Humans.follow_soldier(model,dt,metres)
+ Arsenal.update_string(model)
 
 func ground_hit(screen: Vector2) -> Variant:
  var ray_origin: Vector3=host.camera.project_ray_origin(screen);var ray_direction: Vector3=host.camera.project_ray_normal(screen)

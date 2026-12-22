@@ -228,11 +228,27 @@ static func covers(pieces: Dictionary) -> Dictionary:
 ## Close and middle-distance meshes of one piece on this skeleton, already set to change over.
 ## They overlap a little: with a margin instead, a camera arriving from afar found people undressed.
 static func hang(skeleton: Skeleton3D,file: String,bias: float) -> Array:
-	var body:=preload("res://scripts/hc_body.gd");var out: Array=[]
-	for mesh: MeshInstance3D in body.attach(skeleton,DIR+file,""):
+	var out: Array=[]
+	for mesh: MeshInstance3D in fresh(skeleton,file):
 		mesh.lod_bias=bias;mesh.visibility_range_end=NEAR;out.append(mesh)
-	for mesh: MeshInstance3D in body.attach(skeleton,DIR+file.trim_suffix(".glb")+"_lite.glb",""):
+	for mesh: MeshInstance3D in fresh(skeleton,file.trim_suffix(".glb")+"_lite.glb"):
 		mesh.visibility_range_begin=NEAR-1.2;mesh.set_meta("attire_lite",true);out.append(mesh)
+	return out
+
+## New nodes on shared meshes. The scene with its own skeleton is opened only once per file.
+static var templates: Dictionary={}
+static func fresh(skeleton: Skeleton3D,file: String) -> Array:
+	if not templates.has(file):
+		var found: Array=[]
+		if ResourceLoader.exists(DIR+file):
+			var scene: Node=(load(DIR+file) as PackedScene).instantiate()
+			for node: MeshInstance3D in scene.find_children("*","MeshInstance3D",true,false):found.append([str(node.name),node.mesh,node.skin])
+			scene.free()
+		else:push_warning("Attire: missing "+file)
+		templates[file]=found
+	var out: Array=[]
+	for part: Array in templates[file]:
+		var mesh:=MeshInstance3D.new();mesh.name=part[0];mesh.mesh=part[1];mesh.skin=part[2];skeleton.add_child(mesh);mesh.skeleton=NodePath("..");out.append(mesh)
 	return out
 
 static func colour(v: Variant,fallback: String) -> Vector3:
