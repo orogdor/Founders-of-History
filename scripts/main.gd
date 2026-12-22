@@ -3754,7 +3754,7 @@ func process_game(delta: float) -> void:
 				preload("res://scripts/city_properties.gd").refresh_civic_enclosure(game,capital,func(x,z):return ai_defense_terrain(capital,x,z,terrain_cache).kind)
 				break
 	Heroes.tick(game,delta,peace,merchant_land_path,army_can_traverse,grid,Grid.COLS)
-	for message in Raids.tick(game,delta,peace):
+	for message in Raids.tick(game,delta,peace,start_raid_battle):
 		TownNotices.world_message(game,message)
 		update_status(message.text)
 	mythic_world.simulation_step(delta)
@@ -3814,6 +3814,7 @@ func process_game(delta: float) -> void:
 			else:select_after_city_loss(captured)
 			refresh_settler_options();update_status("The settler was captured.")
 	tick_field_battle(delta)
+	refresh_raid_button()
 	# During the migration rival settlers must plan before any city exists.
 	if game.cities.is_empty() and float(game.time)-float(game.get("lastAIResearchPlan",0))>=12.0:
 		game.lastAIResearchPlan=game.time
@@ -3997,6 +3998,7 @@ func process_game(delta: float) -> void:
 					if int(town.team)==team:
 						AIHousing.plan(game,town)
 						AISettlement.recruit(game,town,frontier)
+				RealmNews.tick(game,team)
 				AIMilitary.plan_war(game,team,merchant_land_path)
 				AIMilitary.scout(game,team,army_can_traverse,merchant_land_path,func(t,p):return Campaign.visible_now(game,t,p))
 				AIMilitary.plan_attack(game,team,merchant_land_path)
@@ -8068,6 +8070,41 @@ func army_in_battle(army: Dictionary) -> bool:
 		if int(squad.team)==int(army.team) and int(squad.get("armyId",0))==int(army.get("id",0)):return true
 	return false
 
+func start_raid_battle(raid:Dictionary,town:Dictionary,site:Dictionary,guard:Dictionary)->bool:
+	var battle:Variant=RaidBattle.create(game,grid,create_field_battle_navigation,raid,town,site,guard)
+	if battle==null:
+		if game.get("battle")==null:battle_nav=null
+		return false
+	game.battle=battle
+	battle_sim=BattleSimulation.new();battle_sim.game_state=game
+	return true
+
+# A raid does not pull the player out of the town. The button opens the
+# field, and the same button in the battle panel leads back.
+var raid_button:Button
+var raid_debt:=0.
+func refresh_raid_button()->void:
+	var battle:Variant=game.get("battle")
+	var shown:bool=battle is Dictionary and battle.has("raid") and battle.get("result")==null and battle_view==null and not menu_open
+	if not is_instance_valid(raid_button):
+		if not shown:return
+		var layer:=CanvasLayer.new();layer.layer=12;add_child(layer)
+		raid_button=Button.new();raid_button.text="Watch the battle"
+		raid_button.custom_minimum_size=Vector2(230,48)
+		raid_button.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP,Control.PRESET_MODE_MINSIZE)
+		raid_button.offset_left=-115;raid_button.offset_right=115
+		raid_button.offset_top=96;raid_button.offset_bottom=144
+		for look:String in ["normal","hover","pressed","focus"]:
+			var box:=StyleBoxFlat.new()
+			box.bg_color=Color("6e2a22") if look=="hover" else Color("4a1c18")
+			box.border_color=Color("d9ab58");box.set_border_width_all(2);box.set_corner_radius_all(6)
+			raid_button.add_theme_stylebox_override(look,box)
+		raid_button.add_theme_color_override("font_color",Color("f3dfb0"))
+		raid_button.pressed.connect(func():
+			if game.get("battle") is Dictionary and game.battle.get("result")==null:open_field_battle_view(game.battle))
+		layer.add_child(raid_button)
+	raid_button.visible=shown
+
 func tick_field_battle(delta: float) -> void:
 	var battle: Variant=game.get("battle")
 	if battle==null:
@@ -8091,9 +8128,16 @@ func tick_field_battle(delta: float) -> void:
 		if battle_nav==null:battle_nav=BattleNavigation.new(self,battle)
 		if battle_sim==null:battle_sim=BattleSimulation.new();battle_sim.game_state=game
 		var remaining:=minf(delta,0.5);var tech: Array=[]
+		# A raid fought in the background advances in fewer, longer steps.
+		battle_sim.unwatched=battle.has("raid") and battle_view==null
+		if battle_sim.unwatched:
+			raid_debt+=remaining;remaining=0.
 		for age in game.ages:tech.append(1 if int(age)>=2 else 0)
 		while remaining>0.00000001 and battle.get("result")==null:
 			var step:=minf(0.1,remaining);battle_sim.step(battle,step,tech,battle_nav);remaining-=step
+		if raid_debt>=0.4 and battle.get("result")==null:
+			raid_debt=minf(raid_debt-0.4,0.4);battle_sim.step(battle,0.4,tech,battle_nav)
+	if battle.has("raid"):RaidBattle.expire(battle,0)
 	if battle.get("result")!=null and not battle.get("applied",false):apply_field_battle_result(battle)
 	if battle.get("result")!=null and battle_view==null:
 		game.battle=null;battle_nav=null;battle_sim=null
@@ -8128,6 +8172,9 @@ func apply_field_battle_result(battle: Dictionary) -> void:
 	var awards:=ArmyExperience.reward_battle_experience(game,battle)
 	var hero_awards:=HeroCampaign.settle_battle(game,battle)
 	BattleResolution.remember(game,battle);battle.applied=true
+	for message in RaidBattle.outcome(game,battle):
+		TownNotices.world_message(game,message)
+		update_status(message.text)
 	refresh_army_options();update_army_markers()
 	if not awards.is_empty():update_status("The battle ended and the troops' experience was updated.")
 	for reward: Dictionary in hero_awards:
@@ -8175,7 +8222,9 @@ func clear_battle_view() -> void:
 
 func close_battle_view() -> void:
 	var battle: Variant=game.get("battle")
-	if battle is Dictionary and battle.get("result")==null:return
+	if battle is Dictionary and battle.get("result")==null:
+		if battle.has("raid"):clear_battle_view()
+		return
 	clear_battle_view();game.battle=null;battle_nav=null;battle_sim=null
 	update_status("The battle ended.")
 
@@ -8187,7 +8236,7 @@ func restore_field_battle() -> void:
 	for unit in battle.get("squads",[]):
 		if int(unit.team)==0:player_involved=true;break
 	if battle.get("result")!=null and not battle.get("applied",false):apply_field_battle_result(battle)
-	if player_involved:open_field_battle_view(battle)
+	if player_involved and not (battle.has("raid") and battle.get("result")==null):open_field_battle_view(battle)
 	elif battle.get("result")!=null:game.battle=null;battle_nav=null;battle_sim=null
 
 
@@ -8568,6 +8617,8 @@ func wall_points_rotated(points: Array) -> Array:
 	# A drag follows the cursor; rotation only affects single-click pieces.
 	return WallDraw.snap_ends(points,wall_snap_buildings())
 
+const RaidBattle=preload("res://scripts/raid_battle.gd")
+const RealmNews=preload("res://scripts/realm_news.gd")
 const RemoteGathering=preload("res://scripts/remote_gathering.gd")
 const SeaDefense=preload("res://scripts/coastal_fortifications.gd")
 

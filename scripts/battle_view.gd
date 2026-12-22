@@ -876,7 +876,7 @@ func refresh_ui() -> void:
  pause_button.text="Continue the battle" if host.simulation_paused else "Pause the battle"
  pause_button.tooltip_text=pause_button.text
  ActionArt.decorate(pause_button,"play" if host.simulation_paused else "pause",23)
- close_button.visible=battle.get("result")!=null
+ close_button.visible=battle.get("result")!=null or battle.has("raid")
  mode.disabled=units.is_empty() or battle.get("result")!=null;formation.disabled=mode.disabled
  if unit!=null:
   var mixed:=units.any(func(other):return other.get("combatMode","auto")!=unit.get("combatMode","auto"))
