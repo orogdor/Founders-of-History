@@ -14,6 +14,9 @@ const State=preload("res://scripts/battle_state.gd")
 const Assault=preload("res://scripts/siege_assault.gd")
 const WallWalk=preload("res://scripts/wall_walk.gd")
 const SiegeVisual=preload("res://scripts/siege_visual.gd")
+const Machines=preload("res://scripts/war_machines.gd")
+const Crew=preload("res://scripts/vehicle_crew.gd")
+const Cavalry=preload("res://scripts/cavalry.gd")
 const Formations=preload("res://scripts/battle_formations.gd")
 const Field=preload("res://scripts/battlefield.gd")
 const DATA=preload("res://data/economy.json")
@@ -51,6 +54,7 @@ var markers: Dictionary={}
 var siege_models: Dictionary={}
 var ballista_models: Dictionary={}
 var ballista_bolts: Dictionary={}
+var last_bolt: Dictionary={}   # when each tower engine last shot
 var shot_models: Dictionary={}
 ## Tolm, maasse jäävad nooled ja tabamuse tagasilöök (scripts/battle_effects.gd).
 var effects: Node3D
@@ -372,9 +376,8 @@ func soldier_scene(kind: String,team: int) -> Dictionary:
   var split_warrior: String="res://assets/soldiers/split/%s.glb" % WARRIOR_FILES[kind]
   soldier_scenes[key]={"scene":load(split_warrior) if ResourceLoader.exists(split_warrior) else WARRIORS[kind],"scale":1.66,"animated":false};return soldier_scenes[key]
  if kind!="scout":
-  var machine: String="res://assets/soldiers/%s_team%d.glb" % [kind,clampi(team,0,3)]
-  if ResourceLoader.exists(machine):
-   soldier_scenes[key]={"scene":load(machine),"scale":1.0,"animated":kind=="chariot"};return soldier_scenes[key]
+  if kind in Machines.KINDS:
+   soldier_scenes[key]={"scene":Machines.scene(kind,team),"scale":1.0,"animated":false};return soldier_scenes[key]
   var path: String="res://assets/soldiers/"+kind+".glb"
   if not ResourceLoader.exists(path):
    var visual: String=DATA.data.troops.get(kind,{}).get("visual","")
@@ -430,7 +433,7 @@ func animate_model(key: String,man: Dictionary,unit: Dictionary) -> void:
   var braced: bool=not moving and str(unit.get("formation","")) in ["spear_wall","shield_wall"]
   var action:="train" if training else "hit" if hurt else "brace" if braced else ""
   models[key].set_meta("soldier_anim","attack" if training else "walk" if moving else "idle")
-  motions[key].apply(models[key],float(battle.elapsed),moving,action)
+  if not models[key].has_meta("war_machine"):motions[key].apply(models[key],float(battle.elapsed),moving,action)
  var dog=models[key].get_node_or_null("ScoutDog")
  if dog!=null:dog.pose(float(battle.elapsed),man.get("moving",false))
 
@@ -698,12 +701,14 @@ func sync_ballistas() -> void:
   var key:=str(int(post.buildingIndex));active[key]=true
   if not ballista_models.has(key):var model:=SiegeVisual.ballista();add_child(model);ballista_models[key]=model
   var model: Node3D=ballista_models[key];model.position=Vector3(post.x,ground(post.x,post.z)+float(post.ballista.height)-0.65,post.z);model.rotation.y=float(post.ballista.get("heading",0))
+  var shot_at:=float(battle.elapsed)-float(last_bolt.get(Vector2i(roundi(float(post.x)*4.0),roundi(float(post.z)*4.0)),-INF));Machines.animate(model,float(battle.elapsed),0.0,0.0,"idle",shot_at)
  for key in ballista_models.keys():
   if not active.has(key):ballista_models[key].queue_free();ballista_models.erase(key)
  var flying: Dictionary={}
  for shot in battle.get("ballistaShots",[]):
   if shot.get("resolved",false):continue
   var key:=str(int(shot.id));flying[key]=true
+  last_bolt[Vector2i(roundi(float(shot.x)*4.0),roundi(float(shot.z)*4.0))]=float(shot.startedAt)
   if not ballista_bolts.has(key):var bolt:=SiegeVisual.bolt();add_child(bolt);ballista_bolts[key]=bolt
   var bolt: Node3D=ballista_bolts[key];var t:=clampf((float(battle.elapsed)-float(shot.startedAt))/maxf(0.001,float(shot.landsAt)-float(shot.startedAt)),0,1)
   var x:=lerpf(float(shot.x),float(shot.toX),t);var z:=lerpf(float(shot.z),float(shot.toZ),t)
@@ -735,6 +740,7 @@ func sync_models() -> void:
      dog.position=Vector3(0.55,0,-0.15)/float(model_info.scale);dog.scale=Vector3.ONE/float(model_info.scale);model.add_child(dog)
     var dressed:=Humans.dress_soldier(model,str(unit.kind),int(unit.team),Humans.stable_hash(key),float(model_info.scale),str(unit.get("kitIssue","standard")),str(unit.get("grade","standard")),unit.get("kitPattern",{}))
     if dressed:Arsenal.attach_near(model,Humans.SOLDIER_DETAIL_DISTANCE)
+    Cavalry.mount(model,str(unit.kind),int(unit.team),Humans.stable_hash(key))
     if unit.has("heroId"):add_hero_nameplate(model,unit)
     if not model_info.animated and not dressed:add_faction_strip(model,int(unit.team))
     var player:=animation_player(model)
@@ -919,6 +925,11 @@ func follow_soldiers(dt:=0.0) -> void:
  for key in models:
   var model: Node3D=models[key]
   var away:=model.global_position.distance_to(eye)
+  if model.visible and away<MACHINE_DISTANCE and (model.has_meta("mount") or model.has_meta("war_machine")) and dt>0.0:
+   if away>=limit or not Humans.is_dressed_soldier(model):   # far off only the horse or the machine itself still moves
+    if model.has_meta("mount"):Cavalry.update(model,dt)
+    else:Crew.animate(model,dt,ground_covered(key,model,dt),false)
+    continue
   if Humans.is_dressed_soldier(model) and model.visible and away<limit:
    # Past thirty metres every other frame is enough; half the soldiers take each turn.
    if away>30.0 and dt>0.0:
@@ -927,16 +938,21 @@ func follow_soldiers(dt:=0.0) -> void:
     model.set_meta("follow_owed",0.0);follow_one(key,model,owed);continue
    follow_one(key,model,dt)
 
+const MACHINE_DISTANCE:=170.0
 func follow_one(key: Variant,model: Node3D,dt: float) -> void:
- # läbitud maa järgi sammud (kõnnil ja jooksul), et jalad ei libiseks
+ Humans.follow_soldier(model,dt,ground_covered(key,model,dt))
+ if model.has_meta("mount"):Cavalry.update(model,dt)
+ Arsenal.update_string(model)
+
+## läbitud maa järgi sammud (kõnnil ja jooksul), et jalad ei libiseks
+func ground_covered(key: Variant,model: Node3D,dt: float) -> float:
  var here:=Vector2(model.global_position.x,model.global_position.z)
  var metres:=-1.0
  if str(model.get_meta("soldier_anim","")) in ["walk","run"] and dt>0.0 and soldier_steps.has(key):
   metres=here.distance_to(soldier_steps[key])
   if metres>4.0:metres=-1.0
  soldier_steps[key]=here
- Humans.follow_soldier(model,dt,metres)
- Arsenal.update_string(model)
+ return metres
 
 func ground_hit(screen: Vector2) -> Variant:
  var ray_origin: Vector3=host.camera.project_ray_origin(screen);var ray_direction: Vector3=host.camera.project_ray_normal(screen)
@@ -1049,12 +1065,14 @@ func update_fallen(dt: float) -> void:
   if not is_instance_valid(model):fallen.erase(k);continue
   entry.age=float(entry.age)+dt
   if entry.player!=null and is_instance_valid(entry.player):entry.player.speed_scale=0.0 if dt<=0.0 else 1.0
-  if float(entry.topple)>0.0:
+  if float(entry.topple)>0.0 and not model.has_meta("war_machine") and not model.has_meta("mount"):
    # kukub ~0,7 s jooksul selili, kerge kõrvalekaldega
    var t:=clampf(float(entry.age)/0.7,0,1);var fall_t:=t*t*(3.0-2.0*t)
    model.rotation.x=-1.45*fall_t;model.rotation.z=0.18*float(entry.side)*fall_t
    entry.topple=maxf(0.001,fall_t)
-  if Humans.is_dressed_soldier(model) and camera!=null and model.global_position.distance_to(eye)<Humans.SOLDIER_DETAIL_DISTANCE+4.0:
+  if model.has_meta("war_machine"):Machines.wreck(model,float(entry.age),float(entry.side))
+  elif model.has_meta("mount"):Cavalry.update(model,dt)
+  if Humans.is_dressed_soldier(model) and not model.has_meta("war_machine") and camera!=null and model.global_position.distance_to(eye)<Humans.SOLDIER_DETAIL_DISTANCE+4.0:
    Humans.follow_soldier(model,dt)
   var sink:=clampf((float(entry.age)-FALLEN_LIE)/FALLEN_SINK,0,1)
   if sink>0.0:model.position.y=float(entry.y)-sink*1.1

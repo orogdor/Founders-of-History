@@ -75,7 +75,14 @@ static func strap(m: Builder,ring: PackedVector3Array,axis: Vector3,width: float
 ## A cloth over the back between two places along the horse; `drop` 0..1 is how far down the flanks it hangs.
 static func blanket(m: Builder,body: Dictionary,z0: float,z1: float,drop: float,color: Color,edge: Color,lift:=.018) -> void:
 	var steps:=10;var count:=40;var half:=roundi(count*.5*drop);var rings: Array=[]
-	for i in steps+1:rings.append(outline(body,TRUNK,Vector3(0,1.10,lerpf(z0,z1,float(i)/steps)),Vector3.BACK,lift+.004*sin(i*1.7),count))
+	for i in steps+1:rings.append(outline(body,TRUNK,Vector3(0,1.10,lerpf(z0,z1,float(i)/steps)),Vector3.BACK,lift,count))
+	for turn in 3:   # cloth lies smooth over muscle and elbow
+		var old:=rings.duplicate()
+		for i in range(1,steps):
+			var row: PackedVector3Array=(old[i] as PackedVector3Array).duplicate()
+			for k in count:
+				var p: Vector3=(old[i-1][k]+old[i+1][k]+old[i][posmod(k-1,count)]+old[i][(k+1)%count])*.25;row[k]=Vector3(p.x,maxf(p.y,row[k].y) if k<5 or k>count-5 else p.y,row[k].z)
+			rings[i]=row
 	for i in steps:
 		for k in range(-half,half):
 			var a: Vector3=rings[i][posmod(k,count)];var b: Vector3=rings[i+1][posmod(k,count)];var c: Vector3=rings[i+1][posmod(k+1,count)];var d: Vector3=rings[i][posmod(k+1,count)]
@@ -172,12 +179,12 @@ static func seat(m: Builder,body: Dictionary,style: String,at: float,metal: Colo
 		var ring:=outline(body,TRUNK,Vector3(0,1.10,at+.10),Vector3.BACK,.03,36)
 		for s: float in [-1.,1.]:
 			var p: Vector3=ring[posmod(int(-s*8),36)];if signf(p.x)!=s:p=ring[posmod(int(s*8),36)]
-			var foot:=Vector3(s*(absf(p.x)+.05),.66,at+.20);m.beam(p,foot+Vector3(0,.12,0),Vector3.BACK,.028,.006,"hide",LEATHER)
+			var foot:=Vector3(s*(absf(p.x)+.05),.90,at+.10);m.beam(p,foot+Vector3(0,.12,0),Vector3.BACK,.028,.006,"hide",LEATHER)
 			for q: float in [-.06,.06]:m.pole(foot+Vector3(0,.13,0),foot+Vector3(q,.01,0),.008,.008,"iron",metal,6)
 			m.pole(foot+Vector3(-.065,.0,0),foot+Vector3(.065,.0,0),.013,.013,"iron",metal,7)
 
 static func dress(horse: Node3D,kind: String,team: Color) -> void:
-	var book: Dictionary=BOOK.get(kind,BOOK.cavalry);var body:=measure(horse);var at:=.05;var metal: Color=book.metal;var m:=Builder.new()
+	var book: Dictionary=BOOK.get(kind,BOOK.cavalry);var body:=measure(horse);var at:=.16;var metal: Color=book.metal;var m:=Builder.new()
 	var cloth: Array=book.blanket;var trim:=Color(.80,.72,.52) if kind in ["cuirassier","dragoon"] else team.darkened(.45)
 	if book.get("caparison",false):bard(horse,body,team,book.get("plates",false))
 	else:
@@ -197,7 +204,7 @@ static func cover(horse: Node3D,body: Dictionary,name: String,choose: Callable,p
 	var density:=preload("res://scripts/heritage_materials.gd").density(mat)
 	var put:=func(i: int,down: float) -> int:
 		var p:=v[i]+n[i]*lift
-		if down>0.:p+=Vector3(n[i].x*.05,-down,n[i].z*.05);p.y+=.03*sin(p.z*21.)
+		if down>0.:p+=Vector3(n[i].x*.06+.012*sin(p.z*30.),0,n[i].z*.05);p.y=down+.012*sin(p.z*17.)
 		V.append(p);N.append(n[i] if down<=0. else Vector3(n[i].x,.0,n[i].z).normalized());C.append(paint.call(v[i],n[i],down));U.append(Vector2(p.z+p.x*.3,p.y)*density);T.append_array([0,0,1,1])
 		for k in 4:B.append(bones[i*4+k]);W.append(weights[i*4+k])
 		return V.size()-1
@@ -235,7 +242,7 @@ static func bard(horse: Node3D,body: Dictionary,team: Color,plates: bool) -> voi
 	if not made.has(name):
 		var use:=ids(body,TRUNK+["neck1","neck2"]);var second:=Color(.88,.83,.70)
 		cover(horse,body,name,func(p: Vector3,_n: Vector3,b: int) -> bool:return use.has(b) and p.y>.86,
-			func(p: Vector3,_n: Vector3,down: float) -> Color:return second.darkened(.55) if down>0. and false else (team if (p.z>.02)!=(p.x>0.) else second) if down<=0. else (second if (p.z>.02)!=(p.x>0.) else team),.026,.30,"cloth")
+			func(p: Vector3,_n: Vector3,down: float) -> Color:return (team if (p.z>.02)!=(p.x>0.) else second).darkened(.12 if down>0. else 0.),.026,.60,"cloth")
 	wear(horse,name)
 	if plates:
 		if not made.has("Peytral"):

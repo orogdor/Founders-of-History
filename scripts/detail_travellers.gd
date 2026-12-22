@@ -13,6 +13,8 @@ const Motion=preload("res://scripts/human_motion.gd")
 const Human=preload("res://assets/people/human_far.glb")
 const Humans=preload("res://scripts/human_factory.gd")
 const Dog=preload("res://scripts/scout_dog.gd")
+const Cavalry=preload("res://scripts/cavalry.gd")
+const Crew=preload("res://scripts/vehicle_crew.gd")
 const Arsenal=preload("res://scripts/weapon_arsenal.gd")
 const EquipmentRules=preload("res://scripts/wardrobe_issue.gd")
 var host: Node
@@ -66,6 +68,7 @@ func make_person(kind: String,team: int,phase: float,unit: Dictionary={}) -> Nod
  if armed:
   if kind in ["bronze_archer","iron_archer","crossbowman"] and not kit.has("sword"):Arsenal.show_mode(person,"ranged")
   if dressed:Arsenal.attach_near(person,Humans.SOLDIER_DETAIL_DISTANCE)
+ Cavalry.mount(person,kind,team,seed)
  if kind=="scout":
   var dog:=Dog.new();dog.name="ScoutDog";dog.position=Vector3(0.55,0,-0.15)/float(info.scale);dog.scale=Vector3.ONE/float(info.scale);person.add_child(dog)
  var animator:AnimationPlayer=factory.animation_player(person)
@@ -171,7 +174,7 @@ func show_entry(key: String,kind: String,team: int,pose: Dictionary,unit: Dictio
   var dog=person.get_node_or_null("ScoutDog")
   if dog!=null:dog.pose(float(host.elapsed),bool(pose.moving))
   var motion:Variant=person.get_meta("traveller_motion") if person.has_meta("traveller_motion") else null
-  if motion!=null:motion.apply(person,float(host.elapsed),bool(pose.moving),"lead" if pose.moving and entry.kind=="caravan" and entry.root.has_node("DraughtAnimal") else "",1.0,distance)
+  if motion!=null and not person.has_meta("war_machine"):motion.apply(person,float(host.elapsed),bool(pose.moving),"lead" if pose.moving and entry.kind=="caravan" and entry.root.has_node("DraughtAnimal") else "",1.0,distance)
   var animator:Variant=person.get_meta("traveller_animation") if person.has_meta("traveller_animation") else null
   if animator!=null:
    var name: String="walk" if pose.moving and animator.has_animation("walk") else "idle"
@@ -181,6 +184,10 @@ func show_entry(key: String,kind: String,team: int,pose: Dictionary,unit: Dictio
   if Humans.is_dressed_soldier(person):
    person.set_meta("soldier_anim","march" if pose.moving else "idle")
    Humans.follow_soldier(person,dt,distance if pose.moving else -1.0)
+   Cavalry.update(person,dt)
+  elif person.has_meta("war_machine"):
+   person.set_meta("soldier_anim","march" if pose.moving else "idle")
+   Crew.animate(person,dt,distance if pose.moving else -1.0,false)
 
 func sync() -> void:
  if host==null or not host.detail_mode:return
