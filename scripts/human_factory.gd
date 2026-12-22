@@ -222,7 +222,7 @@ static func dress(root: Node3D,era: int,job:="") -> void:
 	if not is_real(root):return
 	if root.has_meta("human_hc"):
 		var model: Node3D=root.get_node("Body")
-		HC.groom(model,era)
+		HC.groom(model,era,root.get_meta("human_kit",{}).get("attire",{}) if root.has_meta("human_unit") else {})
 		if root.has_meta("human_unit"):
 			var kind:=str(root.get_meta("human_unit"))
 			var team:=int(root.get_meta("human_team",-1))
@@ -230,7 +230,9 @@ static func dress(root: Node3D,era: int,job:="") -> void:
 			var grade:=str(root.get_meta("human_grade","standard"))
 			var kit: Dictionary=root.get_meta("human_kit",{})
 			# The explorer travels in the everyday outfit of the realm's era.
-			if kind=="scout" and era>0:HC.dress(model,HC.scout_outfit(era),false,team)
+			if kind=="scout" and era>0 and Tailor.Attire.on(era):
+				var walk:=Tailor.standard(era,"male");walk.pieces.merge(Tailor.villager_design({"sex":"male","pick":7+team},era,7).pieces,true);Tailor.apply(model,walk)
+			elif kind=="scout" and era>0:HC.dress(model,HC.scout_outfit(era),false,team)
 			elif Tailor.Wardrobe.BOOK.data.army.has(kind):
 				Tailor.data()
 				Tailor.apply(model,Tailor.Wardrobe.military(kind,era,team_color(maxi(0,team)),issue,grade,kit))
@@ -373,7 +375,7 @@ static func set_era(model: Node3D,era: int) -> void:
 
 # ---------------------------------------------------------------- sõdurid
 ## Lähemal kui see kaugus näidatakse uut inimest, kaugemal sõduri vana keha (jõudlus).
-const SOLDIER_DETAIL_DISTANCE:=40.0
+const SOLDIER_DETAIL_DISTANCE:=60.0
 const SOLDIER_BONES:={"hips":"body","spine":"body","chest":"chest","neck":"chest","head":"head","upperArm_L":"upperArm_L","forearm_L":"forearm_L","hand_L":"hand_L",
 	"upperArm_R":"upperArm_R","forearm_R":"forearm_R","hand_R":"hand_R","thigh_L":"thigh_L","shin_L":"shin_L","foot_L":"shin_L","thigh_R":"thigh_R","shin_R":"shin_R","foot_R":"shin_R"}
 const SOLDIER_STAND_HEIGHT:=0.96
@@ -409,7 +411,8 @@ static func dress_soldier(model: Node3D,kind: String,team: int,seed: int,model_s
 	model.add_child(human)
 	if human.has_meta("human_hc") and not kind in MOUNTED:fit_soldier_height(model,source,human)
 	for node in all_children(human):
-		if node is GeometryInstance3D:node.visibility_range_end=SOLDIER_DETAIL_DISTANCE;node.visibility_range_end_margin=3.0
+		# Heritage pieces already hand over to their light copies nearer than this.
+		if node is GeometryInstance3D and node.visibility_range_end<=0.:node.visibility_range_end=SOLDIER_DETAIL_DISTANCE;node.visibility_range_end_margin=3.0
 	for body in old_bodies:
 		if body is GeometryInstance3D:body.visibility_range_begin=SOLDIER_DETAIL_DISTANCE;body.visibility_range_begin_margin=3.0
 	var old_rig:=source.find_bone("hips")>=0

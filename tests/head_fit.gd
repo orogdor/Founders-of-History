@@ -21,6 +21,8 @@ func points(mesh: Mesh) -> PackedVector3Array:
 	return result
 
 func _initialize() -> void:
+	# These cuts dress the Renaissance and later, and the earlier look when the new wardrobe is switched off.
+	load("res://scripts/attire.gd").enabled=false
 	for sex: String in ["male","female"]:
 		var model: Node3D=Factory.create("man" if sex=="male" else "woman",2,"",1,0,"infantry","standard","standard",{})
 		root.add_child(model)
@@ -30,7 +32,7 @@ func _initialize() -> void:
 		var narrowed:=0
 		for id: String in Tailor.Wardrobe.fitted:
 			var v: Dictionary=Tailor.Wardrobe.fitted[id]
-			if str(v.get("slot",""))!="head" or not id.ends_with("_"+sex) or not bool(v.get("hides_hair",false)):continue
+			if id.begins_with("h_") or str(v.get("slot",""))!="head" or not id.ends_with("_"+sex) or not bool(v.get("hides_hair",false)):continue
 			var scene: Node=(load(Tailor.DIR+str(v.file)) as PackedScene).instantiate()
 			for mi: MeshInstance3D in scene.find_children("*","MeshInstance3D",true,false):
 				var before:=points(mi.mesh)

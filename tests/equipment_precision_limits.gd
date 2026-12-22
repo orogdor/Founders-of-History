@@ -16,7 +16,10 @@ var t_near_body:=PackedInt32Array()
 var t_far_body:=PackedInt32Array()
 var perf:=PackedInt64Array()
 
-func _initialize() -> void:run.call_deferred()
+func _initialize() -> void:
+	# These cuts dress the Renaissance and later, and the earlier look when the new wardrobe is switched off.
+	load("res://scripts/attire.gd").enabled=false
+	run.call_deferred()
 func check(ok: bool, label: String) -> void:
 	checks+=1
 	if not ok:

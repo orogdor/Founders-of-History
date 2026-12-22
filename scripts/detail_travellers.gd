@@ -58,7 +58,9 @@ func make_person(kind: String,team: int,phase: float,unit: Dictionary={}) -> Nod
  var seed:=Humans.stable_hash("%s:%d:%f" % [kind,team,phase])
  var kit:=EquipmentRules.clean(kind,unit.get("kitPattern",{}))
  var styled_hands:=kit.has("shield") or kit.has("shield_mark") or kit.has("sword") or (kit.has("armour_mark") and kind in EquipmentRules.SHIELD_UNITS)
- var armed:=styled_hands and Arsenal.arm(person,kind,seed,kit,team)
+ # Up to the Middle Ages the garrison always carries the new weapons, not only a designed kit.
+ var fresh:=Arsenal.Heritage.Attire.on(EquipmentRules.era_of(kind)) and Arsenal.LOADOUTS.has(kind)
+ var armed:=(styled_hands or fresh) and Arsenal.arm(person,kind,seed,kit,team)
  factory.correct_soldier_materials(person,team)
  var dressed:=Humans.dress_soldier(person,kind,team,seed,float(info.scale),str(unit.get("kitIssue","standard")),str(unit.get("grade","standard")),kit,team_era(team) if kind=="scout" else -1)
  if armed:

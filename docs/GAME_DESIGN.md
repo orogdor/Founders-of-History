@@ -59,6 +59,7 @@ Eesmärk: kirjeldada soovitud lõppmängu, mitte väita, et kõik funktsioonid o
 - Majad peavad olema ilusad, ajastukohased ja ajalooliselt usutavad nii esimese isiku vaates kui detailkaardil. Otstarve peab olema näha siluetist, mõõtudest ja ameti tunnustest, mitte ainult sildilt. Ühesuguseid kuupe vältida; maja suurus lähtub ajaloolisest hoonetüübist.
 - Mängija joonistab maja ja hoovi ise. Valmis sisustust taaskasutatakse; kest (seinad, korrused, katus, ametitunnused) tekib joonistatud plaanist.
 - Hoonete ja nende tekstuuride detailsus on taotluslikult kõrge. Uute hoonepindade alus on 2048 × 2048 pikslit kahe meetri kohta koos normaali-, kõrguse-, kareduse- ja varjukaardiga. Lähedalt peavad paistma päris kivid, õlekõrred, kivide vuugid, puidu tapid, naelad ja sepised.
+- Inimeste rõivad, rüüd, relvad, kilbid ja soengud on sama kõrge detailsusega: päris voldid, needid, sidemed ja juuksesalgud lähedalt, 2048 × 2048 pikslit pinnad, ajastukohased lõiked. Mängija saab üksuse iga osa ise kujundada; välimus ei muuda lahinguväärtusi. Kiviajast keskajani vaata docs/ATTIRE.md.
 - Peendetail on päris geomeetria, mis ilmub kaamera lähenedes. Kaugelt jäävad alles siluett, avad ja materjal. Detaili ei vähendata selleks, et mäng töötaks telefonis; jõudlust hoitakse kauguse järgi.
 - Katustel ja seintel on näha ilm ja aeg: lumi, märg pind, sammal, määrdunud sokkel.
 

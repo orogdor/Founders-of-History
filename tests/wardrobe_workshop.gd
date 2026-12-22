@@ -13,7 +13,10 @@ func check(test: bool,caption: String) -> void:
 	if not test:
 		failures+=1;printerr("FAIL ",caption)
 
-func _initialize():run.call_deferred()
+func _initialize():
+	# These cuts dress the Renaissance and later, and the earlier look when the new wardrobe is switched off.
+	load("res://scripts/attire.gd").enabled=false
+	run.call_deferred()
 
 func run() -> void:
 	Tailor.data()

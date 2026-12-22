@@ -19,6 +19,8 @@ func check(ok: bool,reason: String) -> void:
 		printerr("FAIL: ",reason)
 
 func _initialize() -> void:
+	# These cuts dress the Renaissance and later, and the earlier look when the new wardrobe is switched off.
+	load("res://scripts/attire.gd").enabled=false
 	run.call_deferred()
 
 func tris(mesh: Mesh) -> int:

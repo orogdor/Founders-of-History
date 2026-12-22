@@ -2,6 +2,8 @@ extends RefCounted
 ## Fitted patterns use the same persistent piece/fabric format as the early
 ## tailor. Baked masks are sex-specific and shared by every wearer of a cut.
 const BOOK=preload("res://data/wardrobe_patterns.json")
+const Attire=preload("res://scripts/attire.gd")
+const Issue=preload("res://scripts/wardrobe_issue.gd")
 const FIT={
 	"male":preload("res://assets/people/hc/tailor/fitted/male.json"),
 	"female":preload("res://assets/people/hc/tailor/fitted/female.json"),
@@ -31,6 +33,7 @@ static func install(catalog: Dictionary) -> void:
 				slots[slot]=options
 			catalog.outfits[age+"_"+sex]={"slots":slots}
 	catalog.tables.materials.merge(BOOK.data.finishes,true)
+	preload("res://scripts/attire.gd").install(catalog,fitted)
 	catalog.tables.pat_code.camouflage=24
 	catalog.tables.patterns.append(["camouflage","Camouflage",24,[6]])
 
@@ -39,6 +42,7 @@ static func set_item(design: Dictionary,slot: String,item: String) -> void:
 	if not v.is_empty():design.pieces[slot]={"id":v.id,"f":v.f.duplicate(true)}
 
 static func military(kind: String,era: int,team: Color,issue: String="standard",grade: String="standard",draft: Dictionary={}) -> Dictionary:
+	if Attire.on(era) and Attire.DATA.data.army.has(kind):return Attire.military(kind,era,team,issue,grade,Issue.clean(kind,draft))
 	var design: Dictionary={"era":era,"sex":"male","pieces":{}}
 	var cuts: Array=BOOK.data.army.get(kind,[]).duplicate()
 	var rules:=preload("res://scripts/wardrobe_issue.gd")

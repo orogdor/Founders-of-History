@@ -112,8 +112,10 @@ const PERIOD_HAIR:={
 	"female":[["mh_braid","mh_ponytail"],["mh_braid","mh_bun_braid"],["mh_braid","mh_curly_long"],["mh_bun_braid","mh_braid"],["mh_bun_braid","mh_curly_long"],["mh_bun_braid","mh_ponytail"],["mh_short_messy","mh_ponytail"]]
 }
 
-static func groom(model: Node3D,era: int) -> void:
+static func groom(model: Node3D,era: int,design: Dictionary={}) -> void:
 	var app: Dictionary=model.get_meta("hc_app")
+	if preload("res://scripts/attire.gd").on(era):
+		groom_heritage(model,app,preload("res://scripts/hairdo.gd").pick(app,era,design));return
 	var pick:=int(app.pick)
 	var sex:=str(app.sex)
 	var style:=str(app.hair_style)
@@ -139,6 +141,23 @@ static func groom(model: Node3D,era: int) -> void:
 			added.append(mesh)
 	model.set_meta("groom_style",tag);model.set_meta("groom_meshes",added)
 	# Reevaluate cap/helmet occlusion even if the clothes stayed the same.
+	if model.has_meta("hc_outfit"):model.remove_meta("hc_outfit")
+
+static func groom_heritage(model: Node3D,app: Dictionary,cut: Array) -> void:
+	var tag:="h:"+str(cut[0])+"|"+str(cut[1])
+	if model.get_meta("groom_style","")==tag:return
+	var skeleton:=find_skeleton(model)
+	for mesh in model.get_meta("groom_meshes",[]):
+		skeleton.remove_child(mesh);mesh.queue_free()
+	var added: Array=[]
+	for i in 2:
+		if str(cut[i]).is_empty():continue
+		var file:="hair_%s_%s"%[cut[0],app.sex] if i==0 else "beard_"+str(cut[1])
+		for mesh in preload("res://scripts/attire.gd").hang(skeleton,file+".glb",.24):
+			mesh.name="Hair_New" if i==0 else "Hair_Beard"
+			mesh.set_surface_override_material(0,preload("res://scripts/hairdo.gd").material(str(app.hair)))
+			mesh.set_meta("heritage_hair",true);added.append(mesh)
+	model.set_meta("groom_style",tag);model.set_meta("groom_meshes",added)
 	if model.has_meta("hc_outfit"):model.remove_meta("hc_outfit")
 
 ## Loob keha sõlme (nimega "Body"), mille all on Armature/Skeleton3D. Skaala: meetrid / caller_scale.
@@ -217,7 +236,7 @@ static func portrait_variant(app: Dictionary) -> int:
 	return 4+tone%2 if app.hair in ["#8c8c8c","#cfcfca"] else tone
 
 static func paint(mesh: MeshInstance3D,app: Dictionary,team:=-1) -> void:
-	if mesh.mesh==null:return
+	if mesh.mesh==null or mesh.has_meta("heritage_hair"):return
 	var n:=str(mesh.name).to_lower()
 	var role:="keep"
 	if n=="body" or n=="bodycut":role="skin"

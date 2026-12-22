@@ -50,6 +50,9 @@ static func mesh_for(shape: String) -> ArrayMesh:
 	return meshes[shape]
 
 static func visual(kind: String,team: int,spec: Dictionary) -> MeshInstance3D:
+	var age:=Rules.era_of(kind)
+	var heritage:=preload("res://scripts/heritage_arms.gd")
+	if heritage.Attire.on(age) and heritage.ISSUE.has(kind):return heritage.shield(kind,age,team,spec)
 	var shape:=shape_for(kind,spec)
 	if shape.is_empty():return null
 	var visual_mesh:=MeshInstance3D.new()
@@ -61,18 +64,20 @@ static func visual(kind: String,team: int,spec: Dictionary) -> MeshInstance3D:
 ## These authored boards have a distinct shield_face primitive plus a rim
 ## sharing a surface with the left sleeve. Keep the sleeve and all other gear.
 static func replace(model: Node3D,skeleton: Skeleton3D,kind: String,team: int,spec: Dictionary) -> void:
-	if kind not in Rules.SHIELD_UNITS:return
+	if kind not in Rules.SHIELD_UNITS and not (preload("res://scripts/attire.gd").on(Rules.era_of(kind)) and preload("res://scripts/heritage_arms.gd").ISSUE.has(kind)):return
 	var bone:=skeleton.find_bone("forearm_L")
 	if bone<0:return
 	var gear:=model.find_child("SoldierGear",true,false) as MeshInstance3D
 	if gear==null or gear.mesh==null or gear.skin==null:return
 	var key:=gear.mesh.get_instance_id()
-	if not stripped.has(key):stripped[key]=strip_board(gear,skeleton,bone)
+	var rider:=kind not in Rules.SHIELD_UNITS
+	if not stripped.has(key):stripped[key]=strip_board(gear,skeleton,bone,rider)
 	if stripped[key]==null:return
 	var board:=visual(kind,team,spec)
 	if board==null:return
 	gear.mesh=stripped[key]
-	gear.set_meta("armorial_rebuilt",true)
+	# A rider's gear layer also holds the horse, so it stays at every distance.
+	gear.set_meta("armorial_mounted" if rider else "armorial_rebuilt",true)
 	var attachment:=BoneAttachment3D.new()
 	attachment.name="ArmorialBoard"
 	attachment.bone_name="forearm_L"
@@ -123,7 +128,7 @@ class FittedShield extends MeshInstance3D:
 		# Center of the right-hand loop, as seen from the painted front.
 		transform=Transform3D(b,center-b*Vector3(.088,.025,-.121))
 
-static func strip_board(gear: MeshInstance3D,skeleton: Skeleton3D,bone: int) -> ArrayMesh:
+static func strip_board(gear: MeshInstance3D,skeleton: Skeleton3D,bone: int,painted:=false) -> ArrayMesh:
 	var skin:=gear.skin
 	var bind:=-1
 	for i in skin.get_bind_count():
@@ -135,7 +140,7 @@ static func strip_board(gear: MeshInstance3D,skeleton: Skeleton3D,bone: int) -> 
 	for s in source.get_surface_count():
 		var material:=source.surface_get_material(s)
 		if material!=null and material.resource_name=="shield_face":face=s
-	if face<0:return null
+	if face<0 and not painted:return null
 	var out:=ArrayMesh.new()
 	var pose:=skin.get_bind_pose(bind)
 	for s in source.get_surface_count():

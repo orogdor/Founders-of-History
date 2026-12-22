@@ -5811,7 +5811,7 @@ func open_kit_workshop() -> void:
 	if not city_created or unit_select.selected<0:return
 	var kind:=str(unit_select.get_selected_metadata())
 	if not Recruitment.Issue.UNITS.data.units.has(kind):return
-	var workshop:=preload("res://scripts/equipment_workshop.gd").new()
+	var workshop: Window=preload("res://scripts/attire_workshop.gd").new() if Recruitment.Issue.Attire.on(Recruitment.Issue.era_of(kind)) else preload("res://scripts/equipment_workshop.gd").new()
 	training_dialog.add_child(workshop)
 	var city: Dictionary=game.cities[active_city_index]
 	workshop.pattern_selected.connect(func(spec: Dictionary):

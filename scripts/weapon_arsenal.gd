@@ -10,6 +10,7 @@ extends RefCounted
 const Blades=preload("res://scripts/armorial_blades.gd")
 const Shields=preload("res://scripts/armorial_shields.gd")
 const Moves=preload("res://scripts/combat_moves.gd")
+const Heritage=preload("res://scripts/heritage_arms.gd")
 
 ## Relvad: perekond (määrab liigutused), ajastu (0 kiviaeg … 5 tööstusaeg), käsi, nimi (proovipiltidele).
 ## "new": selle tööga ajastusse lisatud relv (enne seda ei olnud seda relva mängus).
@@ -119,6 +120,8 @@ static func arm(model: Node3D,kind: String,seed: int,design: Dictionary={},team:
 	if WEAPONS.has(own):
 		if family(own) in ["bow","crossbow","gun"]:kit.ranged=own
 		else:kit.melee=own
+	var chosen:=str(design.get("attire",{}).get("weapon",""))
+	if own.is_empty() and not chosen.is_empty() and family(chosen) in LOADOUTS[kind].get("melee",[]).map(family):kit.melee=chosen
 	kit["nock"]="arrow" if family(kit.ranged)=="bow" else ""
 	strip_old_weapons(model,skeleton)
 	Shields.replace(model,skeleton,kind,team,design)
@@ -235,6 +238,7 @@ static func attach_near(model: Node3D,detail_distance: float) -> void:
 		gear.visibility_range_begin=detail_distance
 		gear.visibility_range_begin_margin=3.0
 		Shields.attach_near(model,rig,detail_distance)
+	elif gear!=null and gear.has_meta("armorial_mounted"):Shields.attach_near(model,rig,detail_distance)
 	var kit: Dictionary=model.get_meta("arsenal");var nodes: Dictionary=model.get_meta("arsenal_nodes")
 	for slot in nodes:
 		var id: String=kit[slot]
@@ -305,6 +309,12 @@ static func fitted_cuff(rig: Variant,id: String,detail_distance:=0.,palm:=Vector
 
 ## Nahastuseta relvavõrk (käe kinnituse jaoks), sama kuju ja asend käe suhtes.
 static func static_mesh(id: String,hand: String,style: String="") -> ArrayMesh:
+	if Heritage.has(id):
+		var made:=Heritage.weapon(id,grip_transform(1.0,hand),hand)
+		if Heritage.TIPS.has(id) and not made.has_meta("string_tips"):
+			var at:=grip_transform(1.0,hand);var tip: Array=Heritage.TIPS[id]
+			made.set_meta("string_tips",[at*Vector3(0,tip[0],tip[1]),at*Vector3(0,-float(tip[0]),tip[1])])
+		return made
 	style=Blades.style_for(id,style)
 	var key:="%s:static:%s:%s" % [id,hand,style]
 	if not meshes.has(key):
@@ -398,7 +408,8 @@ static func strip_old_weapons(model: Node3D,skeleton: Skeleton3D) -> void:
 		# it consists of scraps from a single painted body/prop. Some faces
 		# are weighted to the elbow, upper arm and even the thigh. Retire the
 		# *layer*, not just its hand-weighted faces, on both near and far rigs.
-		if model.scene_file_path=="res://assets/soldiers/split/axeman_v262.glb":
+		# The spearman's layer is the same kind of scraps, floating beside him.
+		if model.scene_file_path in ["res://assets/soldiers/split/axeman_v262.glb","res://assets/soldiers/split/spearman_v262.glb"]:
 			gear.visible=false
 			gear.set_meta("arsenal_hidden",true)
 

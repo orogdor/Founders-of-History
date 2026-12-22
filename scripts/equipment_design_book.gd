@@ -39,8 +39,18 @@ static func reuse(from: Dictionary,to: Dictionary,piece: String, kind: String) -
 	var filtered:=Rules.clean(kind,from)
 	if piece=="all":return filtered if not filtered.is_empty() else to
 	var fields:=HEAD if piece=="head" else BODY
-	if not fields.any(func(k):return filtered.has(k)):return to
+	var slots_: Array=["head","coif"] if piece=="head" else ["torso","armor","outer","armarm"]
+	var worn: Dictionary=filtered.get("attire",{}).get("pieces",{})
+	var dressed:=slots_.any(func(k):return worn.has(k))
+	if not dressed and not fields.any(func(k):return filtered.has(k)):return to
 	var result:=to.duplicate(true)
+	if dressed:
+		var own: Dictionary=result.get("attire",{}).duplicate(true)
+		var pieces: Dictionary=own.get("pieces",{})
+		for slot: String in slots_:
+			pieces.erase(slot)
+			if worn.has(slot):pieces[slot]=worn[slot].duplicate()
+		own.pieces=pieces;result.attire=own
 	if piece=="body":Rules.preserve_shield(kind,result)
 	for field: String in fields:
 		result.erase(field)

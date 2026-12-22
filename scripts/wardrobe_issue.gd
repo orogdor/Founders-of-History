@@ -19,6 +19,7 @@ static func label(issue: String) -> String:
 	return TranslationServer.translate(NAMES.get(issue,NAMES.standard))
 
 const UNITS=preload("res://data/human_outfits.json")
+const Attire=preload("res://scripts/attire.gd")
 const PATTERNS=preload("res://data/wardrobe_patterns.json")
 const HelmetFront=preload("res://scripts/helmet_front.gd")
 const ArmourForge=preload("res://scripts/armour_forge.gd")
@@ -240,6 +241,8 @@ static func clean(kind: String,draft: Dictionary) -> Dictionary:
 	if draft.get("cloak") is bool and draft.cloak:output.cloak=true
 	if kind in SHIELD_UNITS and not output.has("shield_mark") and draft.get("shield_link") is bool and draft.shield_link:
 		output.shield_link=true
+	var attire:=Attire.clean(era,draft.get("attire",{}))
+	if not attire.is_empty():output.attire=attire
 	return output
 
 static func cut_cost(mat: String,era: int) -> String:
@@ -263,6 +266,8 @@ static func pattern_cost(kind: String,draft: Dictionary) -> Dictionary:
 	var surface: Dictionary=FINISHES.get(spec.get("surface",""),{})
 	if surface.has("stock"):result[surface.stock]=float(result.get(surface.stock,0.))+float(surface.amount)
 	Sewing.stock_needs(spec,era_of(kind),4,result)
+	var made:=Attire.cost(kind,era_of(kind),spec.get("attire",{}))
+	for key: String in made:result[key]=float(result.get(key,0.))+float(made[key])
 	if spec.get("edging","")=="indigo":result.dyes=float(result.get("dyes",0.))+.25
 	if spec.get("edging","")=="ochre":result.cloth_pigment=float(result.get("cloth_pigment",0.))+.2
 	return result
@@ -278,6 +283,7 @@ static func fitting_time(kind: String,issue: String,draft: Dictionary) -> float:
 	for field: String in ["closure","lining"]:
 		if spec.has(field):seconds+=10.*float(Sewing.choice(field,spec[field],era_of(kind)).get("work",0.))
 	if spec.has("edging"):seconds+=1.5
+	seconds+=Attire.work(kind,spec.get("attire",{}))
 	if spec.has("surface"):seconds+=float(FINISHES[spec.surface].work)
 	return seconds
 

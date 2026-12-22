@@ -17,6 +17,7 @@ const Relief=preload("res://scripts/armour_relief.gd")
 const DIR:="res://assets/people/hc/tailor/"
 const SHADER=preload("res://scripts/tailor_cloth.gdshader")
 const HeadFit=preload("res://scripts/head_fit.gd")
+const Attire=preload("res://scripts/attire.gd")
 
 static var catalog: Dictionary={}
 static var hide_sets: Dictionary={}
@@ -69,6 +70,9 @@ static func variants(era: int,sex: String,slot: String) -> Array:
 static func variant(era: int,sex: String,id: String) -> Dictionary:
 	if id=="":return {}
 	data()
+	if Attire.is_new(id) or Attire.on(era):
+		var made:=Attire.successor(era,sex,id)
+		if not made.is_empty():return made
 	if Wardrobe.fitted.has(id):return Wardrobe.fitted[id]
 	var entry: Dictionary=data().outfits.get(key_of(era,sex),{})
 	for slot in entry.get("slots",{}):
@@ -231,7 +235,9 @@ static func varied(design: Dictionary,seed: int) -> Dictionary:
 		elif mat in ["leather","fur","bast"] and not hide.is_empty() and rng.randf()<0.6:f.c1=hide[rng.randi()%hide.size()]
 	return d
 
-static func recolour(mesh: MeshInstance3D,fabric: Dictionary,pattern: Dictionary) -> void:
+static func recolour(mesh: MeshInstance3D,fabric: Dictionary,pattern: Dictionary,era:=9,hide:=Vector4(9,0,0,0),tuft:="#1a1410") -> void:
+	if Attire.is_new(str(pattern.get("id",""))):
+		mesh.set_surface_override_material(0,Attire.material(fabric,pattern,era,hide,tuft));return
 	var overlay: Variant=mesh.get_meta("tailor_overlay") if mesh.has_meta("tailor_overlay") else null
 	var next:=material_for(fabric,mesh.get_meta("tailor_role"),overlay,brush_plate(pattern))
 	if next!=mesh.get_surface_override_material(0):mesh.set_surface_override_material(0,next)
@@ -280,22 +286,29 @@ static func apply(model: Node3D,design: Dictionary) -> void:
 	var boot_tuck:=""
 	var hides_hair:=false
 	var closed_helm:=false
+	var covered_brow:=false
+	var rim:=9.
 	for slot: String in design.get("pieces",{}):
 		var piece: Dictionary=design.pieces[slot]
 		var v:=variant(era,sex,str(piece.get("id","")))
 		if v.is_empty():continue
 		patterns[v.id]=v
 		if v.has("tuck"):boot_tuck=v.tuck
-		fabrics[v.id]=piece.get("f",v.get("f",{}))
+		fabrics[v.id]=piece.get("f",v.get("f",{})) if not Attire.is_new(v.id) else Attire.fabric(v,piece.get("f",{}),v.id==str(piece.get("id","")))
 		hides_hair=hides_hair or bool(v.get("hides_hair",false))
 		var head_front:=str(fabrics[v.id].get("helmet_front",""))
 		closed_helm=closed_helm or head_front in Relief.HelmetFront.CLOSED or head_front=="corinthian"
+		closed_helm=closed_helm or bool(v.get("closed",false))
+		if v.has("rim"):rim=minf(rim,float(v.rim)-(0. if sex=="male" else .047))
+		covered_brow=covered_brow or bool(v.get("helm",false))
 		closed_helm=closed_helm or (str(v.id).begins_with("mil_great_helm_") and head_front.is_empty())
 	var ids: Array=[]
 	for id: String in patterns:
 		var cut:=str(fabrics[id].get("cut",""))
 		ids.append(id+"~"+cut if patterns[id].get("cuts",{}).has(cut) else id)
 	ids.sort()
+	var hides:=Attire.covers(patterns)
+	var tuft:=str(design.get("tuft","#1a1410"))
 	var shape:=sex+"|"+",".join(ids)
 	var old_meshes: Array=model.get_meta("hc_garments",[])
 	# Dye, wear, finish and trim changes keep the same skinned geometry.
@@ -303,9 +316,9 @@ static func apply(model: Node3D,design: Dictionary) -> void:
 		for mi: MeshInstance3D in old_meshes:
 			if not is_instance_valid(mi) or not mi.has_meta("tailor_piece"):continue
 			var piece: String=mi.get_meta("tailor_piece")
-			recolour(mi,fabrics[piece],patterns[piece])
+			recolour(mi,fabrics[piece],patterns[piece],era,hides[piece],tuft)
 		for mesh in HC.meshes(skeleton):
-			if str(mesh.name) in ["Eyebrows","Hair_Beard"]:mesh.visible=not closed_helm
+			if str(mesh.name)=="Eyebrows" or str(mesh.name).begins_with("Hair_Beard"):mesh.visible=not closed_helm and not (covered_brow and str(mesh.name)=="Eyebrows")
 		model.set_meta("hc_outfit",tag)
 		return
 	var retained:=retained_pieces(model,sex,ids,boot_tuck,patterns) if previous.begins_with("tailor:") else {}
@@ -314,7 +327,7 @@ static func apply(model: Node3D,design: Dictionary) -> void:
 		if not is_instance_valid(mi):continue
 		var piece: String=mi.get_meta("tailor_piece","")
 		if retained.has(piece):
-			recolour(mi,fabrics[piece],patterns[piece])
+			recolour(mi,fabrics[piece],patterns[piece],era,hides[piece],tuft)
 			added.append(mi)
 		else:
 			mi.get_parent().remove_child(mi)
@@ -322,6 +335,12 @@ static func apply(model: Node3D,design: Dictionary) -> void:
 	for id: String in patterns:
 		if retained.has(id):continue
 		var v: Dictionary=patterns[id]
+		if Attire.is_new(id):
+			for mi in Attire.hang(skeleton,str(v.file),.36 if str(v.f.get("mat",""))=="fur" else Attire.LOD_BIAS):
+				mi.set_meta("tailor_piece",id);mi.set_meta("tailor_role","main")
+				recolour(mi,fabrics[id],v,era,hides[id],tuft)
+				mi.name="Tailor_"+str(mi.name);added.append(mi)
+			continue
 		for mi in HC.attach(skeleton,DIR+str(v.file),""):
 			var role:="main"
 			var over: Variant=null
@@ -351,7 +370,7 @@ static func apply(model: Node3D,design: Dictionary) -> void:
 			mi.set_meta("tailor_piece",id)
 			mi.set_meta("tailor_role",role)
 			if over!=null:mi.set_meta("tailor_overlay",over)
-			recolour(mi,fabrics[id],v)
+			recolour(mi,fabrics[id],v,era)
 			mi.name="Tailor_"+str(mi.name)
 			added.append(mi)
 	var cut:=body_cut(skeleton,ids,era,sex)
@@ -361,8 +380,11 @@ static func apply(model: Node3D,design: Dictionary) -> void:
 		if mesh in added:continue
 		var n:=str(mesh.name)
 		if n=="Body":mesh.visible=cut==null
-		elif n.begins_with("Hair_") and n!="Hair_Beard":mesh.visible=not hides_hair
-		elif n=="Eyebrows" or n=="Hair_Beard":mesh.visible=not closed_helm
+		elif n.begins_with("Hair_") and not n.begins_with("Hair_Beard"):
+			mesh.visible=not hides_hair
+			# Under a cap the hair still shows below the rim.
+			if mesh.has_meta("heritage_hair"):mesh.set_surface_override_material(0,preload("res://scripts/hairdo.gd").material(str(app.get("hair","#3f2a1c")),rim))
+		elif n=="Eyebrows" or n.begins_with("Hair_Beard"):mesh.visible=not closed_helm and not (covered_brow and n=="Eyebrows")
 	model.set_meta("hc_garments",added)
 	model.set_meta("hc_outfit",tag)
 	model.set_meta("tailor_shape",shape)

@@ -24,6 +24,7 @@ const WRAPS := [
 
 static func install(catalog: Dictionary) -> void:
 	for age in HATS.size():
+		if preload("res://scripts/attire.gd").on(age):continue
 		for sex in ["male","female"]:
 			var options: Dictionary = catalog.outfits["%d_%s"%[age,sex]].slots
 			for slot in ["pea","ule"]:
@@ -84,6 +85,8 @@ static func put(d: Dictionary, options: Dictionary, slot: String, n: int) -> voi
 ## their underlying clothes when the weather changes.
 static func daily(d: Dictionary, options: Dictionary, pick: int, child: bool, weather: String) -> void:
 	var age := int(d.era)
+	if preload("res://scripts/attire.gd").on(age):
+		preload("res://scripts/attire.gd").daily(d,options,pick,child,weather);return
 	var man: bool = d.sex=="male"
 	var cold := weather=="cold"
 	var hot := weather=="hot"
@@ -174,6 +177,8 @@ static func daily(d: Dictionary, options: Dictionary, pick: int, child: bool, we
 
 static func colour(d: Dictionary, pick: int, fitted: Dictionary, job: String="") -> void:
 	var age := int(d.era)
+	if preload("res://scripts/attire.gd").on(age):
+		preload("res://scripts/attire.gd").dye_all(d,pick);return
 	var mix_id := posmod(hash([pick,"dye"]),PALETTES[age].size())
 	var tones: PackedStringArray = PALETTES[age][mix_id].split(" ")
 	var cloth := "#"+tones[0]

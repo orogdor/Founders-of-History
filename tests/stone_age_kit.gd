@@ -14,6 +14,8 @@ func check(ok: bool,label: String) -> void:
 		print("FAIL ",label)
 
 func _initialize() -> void:
+	# These cuts dress the Renaissance and later, and the earlier look when the new wardrobe is switched off.
+	load("res://scripts/attire.gd").enabled=false
 	Tailor.data()
 	for kind: String in ["scout","militia","stone_guard","slinger","spearman","axeman","archer"]:
 		var design: Dictionary=Tailor.Wardrobe.military(kind,0,Color.RED)

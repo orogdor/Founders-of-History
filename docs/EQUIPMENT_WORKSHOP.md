@@ -1,5 +1,7 @@
 # Equipment workshop
 
+Units of the Stone, Bronze, Iron and Middle Ages use the newer armoury described in [ATTIRE.md](ATTIRE.md). This page describes the workshop of the later ages, which is also the earlier one for all ages when `Attire.enabled` is off.
+
 From **Recruitment → Equipment workshop**, choose a unit and design the kit
 that future recruits of that type will receive in this city. A finished,
 player-owned armour workshop also opens the designer from its building panel.

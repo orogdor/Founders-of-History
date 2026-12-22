@@ -194,10 +194,11 @@ func choose_weight(hero: Dictionary,id: String) -> void:
 func edit(hero: Dictionary) -> void:
 	if is_instance_valid(forge) or not Campaign.can_refit(host.game,hero,city):return
 	var dressed:=Campaign.look(host.game,hero)
-	forge=Workshop.new()
+	var early: bool=Workshop.Rules.Attire.on(Workshop.Rules.era_of(str(dressed.kind)))
+	forge=preload("res://scripts/attire_workshop.gd").new() if early else Workshop.new()
 	add_child(forge)
 	forge.pattern_selected.connect(func(kit: Dictionary):
 		feedback.text=tr("The hero's new look is ready.") if Campaign.fit(host.game,hero,city,kit) else tr("The town lacks the materials for the new base pieces.")
 		refresh_later())
 	forge.open(dressed.kind,0,"standard","standard",dressed.kit)
-	forge.precision.toggle.button_pressed=true
+	if not early:forge.precision.toggle.button_pressed=true

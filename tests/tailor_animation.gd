@@ -24,6 +24,8 @@ class FlatDetail extends Node3D:
 
 var failures:=0
 func _initialize()->void:
+	# These cuts dress the Renaissance and later, and the earlier look when the new wardrobe is switched off.
+	load("res://scripts/attire.gd").enabled=false
 	call_deferred("run")
 func check(result: bool, label: String) -> void:
 	if not result:

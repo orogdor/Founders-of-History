@@ -11,6 +11,8 @@ Kõik on ainult välimus. Väeliikide näitajad (kahju, ulatus, kiirus, hind), l
 
 ## Relvamudelid
 
+Kiviajast keskajani on lähivaates uued relvad ja kilbid (`scripts/heritage_arms.gd`, vt [ATTIRE.md](ATTIRE.md)). Allpool kirjeldatud koodis koostatud mudelid jäävad kaugvaatesse ja hilisematele ajastutele.
+
 Relvad on koostatud koodis ega vaja eraldi mudelifaile.
 
 - **Pinnad.** Igal relval on kaks pinda: puit, nahk ja kivi ühel, metall (pronks, raud, teras, messing) teisel.
