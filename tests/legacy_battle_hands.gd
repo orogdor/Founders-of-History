@@ -38,10 +38,9 @@ func check_clips(player: AnimationPlayer, family: String) -> void:
 		var clip := Moves.clip(family,"attack",i+1)
 		var anim := player.get_animation(clip)
 		check(is_equal_approx(anim.length,Moves.ATTACK_LENGTH),clip+" unchanged length")
-		var keys: Array = variants[i]
-		if not keys.back()[1].is_empty():continue
-		var begin := float(keys[-2][0])+.025
-		var end := float(keys[-1][0])-.025
+		# Just after the blow lands the body must go on moving, and end where it began.
+		var begin := float(variants[i])+.025
+		var end := begin+.07
 		var motion := 0.
 		var gap := 0.
 		for track in anim.get_track_count():
@@ -81,11 +80,11 @@ func run() -> void:
 		var model: Node3D = view.models[key]
 		var idx := int(str(key).get_slice(":",0))
 		var gear := model.find_child("SoldierGear",true,false) as MeshInstance3D
-		var retired: bool = CASES[idx][0] in ["axeman","stone_guard"]
-		check(gear!=null and gear.visible!=retired and gear.get_meta("arsenal_hidden",false)==retired,key+" retires only axeman carrier scraps")
+		var retired: bool = CASES[idx][0] in ["axeman","stone_guard","spearman"]
+		check(gear!=null and gear.visible!=retired and gear.get_meta("arsenal_hidden",false)==retired,key+" retires only the painted carrier scraps")
 		check(Arsenal.current(model)==CASES[idx][1],key+" correct item")
 		var parts: Array = model.get_meta("arsenal_nodes").melee
-		check(parts.size()>=2 and parts.front().visible and parts.back().visible and parts.front().visibility_range_begin==40. and parts.back().visibility_range_end==40.,key+" paired far and near props")
+		check(parts.size()>=2 and parts.front().visible and parts.back().visible and parts.front().visibility_range_begin==Humans.SOLDIER_DETAIL_DISTANCE and parts.back().visibility_range_end==Humans.SOLDIER_DETAIL_DISTANCE,key+" paired far and near props")
 		var player: AnimationPlayer = model.get_meta("arsenal_player")
 		var family := Arsenal.family(Arsenal.current(model))
 		if family in ["axe","mace","sword"]:

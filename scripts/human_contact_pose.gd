@@ -23,7 +23,7 @@ func bind(target: Skeleton3D) -> void:
 		if indices[0]<0 or indices[1]<0 or indices[2]<0:continue
 		chains[names.back()]=indices
 
-func adjust(model: Node3D,target: Skeleton3D,support: Callable,carry: bool,moving: bool) -> void:
+func adjust(model: Node3D,target: Skeleton3D,support: Callable,carry: bool) -> void:
 	if not model.is_inside_tree() or not model.is_visible_in_tree():return
 	var camera:=model.get_viewport().get_camera_3d()
 	if camera==null:return
@@ -32,11 +32,11 @@ func adjust(model: Node3D,target: Skeleton3D,support: Callable,carry: bool,movin
 	if target!=skeleton:bind(target)
 	if support.is_valid():
 		for side in ["foot_L","foot_R"]:
-			if chains.has(side):plant(model,chains[side],support,weight,moving)
+			if chains.has(side):plant(model,chains[side],support,weight)
 	if carry and chains.has("hand_R") and chains.has("hand_L"):
 		brace(model,weight)
 
-func plant(model: Node3D,chain: PackedInt32Array,support: Callable,weight: float,moving: bool) -> void:
+func plant(model: Node3D,chain: PackedInt32Array,support: Callable,weight: float) -> void:
 	var bone:=chain[2]
 	var ankle:=skeleton.to_global(skeleton.get_bone_global_pose(bone).origin)
 	var rest:=skeleton.to_global(skeleton.get_bone_global_rest(bone).origin).y-model.global_position.y
@@ -46,7 +46,7 @@ func plant(model: Node3D,chain: PackedInt32Array,support: Callable,weight: float
 	var raise:=ground-ankle.y
 	var lifting:=ankle.y-model.global_position.y-clearance
 	var contact:=1.0-smoothstep(0.06,0.20,lifting)
-	if moving and raise<0.0:weight*=contact
+	if raise<0.0:weight*=contact   # a foot lifted by the movement itself stays up
 	if absf(raise)<0.012 or weight<=0.03:return
 	ankle.y+=clampf(raise,-0.23,0.34)*weight
 	solve(chain,skeleton.to_local(ankle))

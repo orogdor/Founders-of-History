@@ -86,4 +86,4 @@ func update(view:Node3D,city:Dictionary,time:float,age:int,last_load:float,kind:
 	var moved:=absf(distance-float(convoy.get_meta("progress",distance)))
 	convoy.set_meta("progress",distance)
 	Models.update(vehicle,{kind:1.} if distance<length else {},time,moved,false,stepping)
-	if is_instance_valid(driver):motion.apply(driver,time,stepping,"",1.,motion.distance_at(point))
+	if is_instance_valid(driver):motion.apply(driver,time,stepping,"lead" if stepping else "",1.,motion.distance_at(point))

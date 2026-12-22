@@ -171,7 +171,7 @@ func show_entry(key: String,kind: String,team: int,pose: Dictionary,unit: Dictio
   var dog=person.get_node_or_null("ScoutDog")
   if dog!=null:dog.pose(float(host.elapsed),bool(pose.moving))
   var motion:Variant=person.get_meta("traveller_motion") if person.has_meta("traveller_motion") else null
-  if motion!=null:motion.apply(person,float(host.elapsed),bool(pose.moving),"",1.0,distance)
+  if motion!=null:motion.apply(person,float(host.elapsed),bool(pose.moving),"lead" if pose.moving and entry.kind=="caravan" and entry.root.has_node("DraughtAnimal") else "",1.0,distance)
   var animator:Variant=person.get_meta("traveller_animation") if person.has_meta("traveller_animation") else null
   if animator!=null:
    var name: String="walk" if pose.moving and animator.has_animation("walk") else "idle"

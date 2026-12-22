@@ -192,3 +192,24 @@ func grip_frame(canonical: String) -> Node3D:
 	var frame:=Node3D.new();frame.name="GripFrame"
 	frame.transform=Transform3D(local.basis.orthonormalized().scaled(Vector3.ONE/unit_scale),local.origin)
 	return frame
+
+## Pöörab käe nii, et rusikas hoitav vars (või sihitav relv) osutab sinna, kuhu lihtsa sõdurikuju käsi
+## (turn: selle käe pööre kuju ruumis, vars -Y suunas, pealmine külg +Z suunas). Randmel on piir.
+func close_fist(canonical: String,turn: Quaternion,aimed: bool) -> void:
+	if not index.has(canonical):return
+	if not has_meta(canonical):
+		var made:=grip_frame(canonical)
+		set_meta(canonical,made.transform.basis.orthonormalized() if made.name=="GripFrame" else null);made.free()
+	if get_meta(canonical)==null:return
+	var grip: Basis=get_meta(canonical);var b:=Basis(space*turn)
+	var x:=(-b.y if aimed else b.z).normalized();var y:=(b.z if aimed else -b.y).normalized()
+	var bone: int=index[canonical];var up:=skeleton.get_bone_parent(bone)
+	var fore:=(skeleton.get_bone_global_pose(bone).origin-skeleton.get_bone_global_pose(up).origin).normalized()
+	var own:=fore-y*fore.dot(y)
+	if own.length_squared()>0.0004:
+		own=own.normalized()
+		var bent:=x.angle_to(fore)
+		if bent>1.45:x=x.rotated(y,x.signed_angle_to(own,y)*clampf((bent-1.45)/maxf(0.05,bent-own.angle_to(fore)),0.0,1.0)).normalized()
+	var hand:=Basis(x,y,x.cross(y))*grip.transposed()
+	var parent_basis:=skeleton.get_bone_global_pose(up).basis.orthonormalized()
+	skeleton.set_bone_pose_rotation(bone,(parent_basis.transposed()*hand).orthonormalized().get_rotation_quaternion())

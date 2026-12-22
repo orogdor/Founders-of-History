@@ -1,7 +1,7 @@
 class_name HumanMotion
 extends RefCounted
-## Uutel inimestel (MPFB2) mängitakse liigutusteegi klippe (scripts/human_clips.gd),
-## vanal mudelil ja sõduritel arvutatakse poos siin protseduurselt.
+## Inimestel mängitakse liigutusteegi klippe (scripts/human_clips.gd, kirjeldused tools/human_moves),
+## lihtsatel kauguskujudel arvutatakse poos siin.
 const Clips=preload("res://scripts/human_clips.gd")
 const Rig=preload("res://scripts/human_rig.gd")
 const BONES := ["hips","spine","chest","neck","head","upperArm_L","forearm_L","hand_L","upperArm_R","forearm_R","hand_R","thigh_L","shin_L","foot_L","thigh_R","shin_R","foot_R"]
@@ -226,6 +226,7 @@ func skeleton_for(model: Node) -> Skeleton3D:
 			return cached_skeleton
 	cached_rig_model_id=model_id
 	cached_skeleton=find_skeleton(model)
+	if cached_skeleton!=null and cached_skeleton.is_inside_tree():person_scale=maxf(0.05,cached_skeleton.global_basis.get_scale().y)
 	return cached_skeleton
 
 var contacts=preload("res://scripts/human_contact_pose.gd").new()
@@ -265,15 +266,17 @@ var look_point: Variant=null
 var head_yaw:=0.0
 var head_pitch:=0.0
 const HEAD_LIMIT:=0.95
-const PACED:=["walk","jog","sprint"]
+const PACED:=["walk","walk_tool","walk_staff","walk_patrol","walk_water","jog","jog_armed","sprint","skip"]
 ## Pilk ringi: seisja (ootamas, istumas, valvamas, söömas) vaatab aeg-ajalt kõrvale ja tagasi,
 ## valvur laiemalt; kõndija heidab vahel pilgu kõrvale. Töö ajal vaadatakse tööd (pea otse).
-const GLANCE_ACTIONS:={"":0.6,"idle":0.6,"sit":0.55,"rest":0.5,"wait":0.65,"waiting":0.65,"eat":0.4,"guard":0.9,"talk":0.35,"bench":0.5}
+const GLANCE_ACTIONS:={"":0.6,"idle":0.6,"sit":0.55,"rest":0.5,"wait":0.65,"waiting":0.65,"eat":0.4,"guard":0.9,"talk":0.35,"bench":0.5,"warm":0.4,"hungry":0.3}
 var current_action:=""
 ## Löögiheli: tegevused ja klipid ning löögi hetk klipi pikkuse osana (impact=true sel kaadril).
 const IMPACT_ACTIONS:=["chop","mine","build","forge","dress_stone"]
-const IMPACT_CLIPS:={"chop":0.60,"activity_mine":0.64,"activity_forge":0.62,"activity_dress_stone":0.61}
-const STRIDES:={"walk_carry":2.1,"sneak":1.65,"jog":3.35,"sprint":4.3}
+const IMPACT_CLIPS:={"chop":0.58,"chop_low":0.60,"activity_mine":0.63,"activity_forge":0.62,"hammer_wall":0.60,"hammer_kneel":0.60,"activity_dress_stone":0.61}
+## Inimese luustiku mõõtkava maailmas (täiskasvanul 0,95): sammu pikkus ja jooksma hakkamise kiirus.
+var person_scale:=0.9456
+var held:=""
 
 func apply(model: Node,time: float,moving: bool,action: String="",work_rate:=1.0,metres: float=-1.0,support:=Callable()) -> void:
 	var dt:=0.0 if turn_time==null else clampf(time-float(turn_time),0,0.5)
@@ -302,7 +305,7 @@ func apply(model: Node,time: float,moving: bool,action: String="",work_rate:=1.0
 	if model is Node3D:accent(model,skeleton,moving,dt+skipped_gaze_time)
 	skipped_gaze_time=0.
 	if model is Node3D and (support.is_valid() or action=="carry"):
-		contacts.adjust(model,skeleton,support,action=="carry",moving)
+		contacts.adjust(model,skeleton,support,action=="carry")
 
 ## Kaugusel põhinev uuendamise sagedus: alla 55 m iga kaader, 55–110 m iga teine, kaugemal iga
 ## neljas (inimesed jagatakse kaadrite vahel ühtlaselt). Kaugelt ei paista vahe välja.
@@ -432,6 +435,16 @@ func animate_pose(model: Node,skeleton: Skeleton3D,time: float,moving: bool,acti
 	if hips>=0:
 		var p:=skeleton.get_bone_rest(hips).origin;p.y=result.hip_y;skeleton.set_bone_pose_position(hips,p)
 
+## Nähtava tööriista liik ("" = käed vabad).
+static func tool_in_hand(model: Node) -> String:
+	if model.has_meta("held_weapon"):
+		var weapon: Variant=model.get_meta("held_weapon")
+		if is_instance_valid(weapon) and (weapon as Node3D).visible:return str((weapon as Node).get_meta("tool_style",""))
+	if model.has_meta("held_style"):return str(model.get_meta("held_style"))
+	if not model.has_meta("job_tool"):return ""
+	var prop: Variant=model.get_meta("job_tool")
+	return str((prop as Node).get_meta("tool_style","")) if is_instance_valid(prop) and (prop as Node3D).visible else ""
+
 static func jitter(seed: int,step: int) -> float:
 	return 0.7+float(absi(hash("%d:%d" % [seed,step]))%600)/1000.0
 
@@ -462,15 +475,18 @@ func play_clip(model: Node,player: AnimationPlayer,time: float,moving: bool,acti
 	var child:=model.has_meta("human_child")
 	if moving and metres>=0.0 and dt>0.0:speed_average=damp(speed_average,metres/dt,dt,4.0)
 	elif not moving:speed_average=damp(speed_average,0.0,dt,6.0)
+	var tool:=tool_in_hand(model)
+	if tool!=held:
+		held=tool;state_action="?";base_idle=""
 	if base_idle.is_empty():
-		base_idle=Clips.pick(Clips.IDLE,seed)
+		base_idle=Clips.idle_for(seed,str(model.get_meta("human_body","")) in ["woman","girl"],child,tool)
 		if not player.has_animation(base_idle):base_idle="idle"
 	if moving!=state_moving or action!=state_action:
 		state_moving=moving;state_action=action
 		var previous_still:=last_still_action if not was_moving else ""
 		once_clip="";once_left=0.0
 		if not moving:
-			routine_steps=Clips.routine(action,child)
+			routine_steps=Clips.routine(action,child,tool)
 			routine_index=absi(seed)%maxi(1,routine_steps.size());routine_round=0
 			next_segment(player,base_idle,seed)
 			var exit_clip:=str(Clips.EXIT.get(previous_still,""))
@@ -486,7 +502,7 @@ func play_clip(model: Node,player: AnimationPlayer,time: float,moving: bool,acti
 	var speed:=1.0
 	if moving:
 		# kõnnaku vahetus (kõnd/sörk/jooks) alles siis, kui uus kiirus püsib (lühike kiirendus ei tõmble)
-		var wanted:=Clips.locomotion(action,speed_average,seed,child,gait)
+		var wanted:=Clips.locomotion(action,speed_average,seed,child,gait,tool,person_scale/0.9456)
 		if not (gait in PACED and wanted in PACED) or wanted==gait:gait_hold=0.0;gait=wanted
 		else:
 			gait_hold+=dt
@@ -502,15 +518,15 @@ func play_clip(model: Node,player: AnimationPlayer,time: float,moving: bool,acti
 		if moving and current_clip.begins_with("activity_sit_"):blend=0.55   # maast tõustes kohe minema: pikem üleminek
 		player.play(clip,0.0 if first else blend)
 		# korduv klipp algab inimese oma kohast, et kõrvuti töötajad ei liiguks ühes taktis
-		if not clip in Clips.ONCE and (first or (not moving and not clip in Clips.GESTURES)):
+		if Clips.START.has(clip):player.seek(float(Clips.START[clip])*player.current_animation_length,true)
+		elif not clip in Clips.ONCE and (first or (not moving and not clip in Clips.GESTURES)):
 			player.seek(fposmod(phase*1.37+float(absi(seed)%97)*0.113+float(routine_round)*0.37,player.current_animation_length),true)
 		current_clip=clip
 	# igaühel veidi oma töötempo (±7 %): sama töö tegijad ei liigu ühes taktis
 	if not moving and not action.is_empty():speed*=0.93+float(absi(seed)%15)*0.01
 	var advance:=dt*speed
 	if moving and metres>=0:
-		var stride: float=STRIDES.get(clip,STRIDE_METRES)
-		advance=metres*player.current_animation_length/stride
+		advance=metres*player.current_animation_length/(Clips.stride(clip)*person_scale)
 	player.advance(advance)
 	if not moving:
 		if not once_clip.is_empty():

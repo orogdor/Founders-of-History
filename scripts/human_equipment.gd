@@ -5,6 +5,15 @@ static var scenes: Dictionary={}
 const FLIP:={"stone_lumber":-0.18,"stone_forester":-0.18,"stone_worker":-0.18,"stone_miner":-0.18,"stone_builder":-0.15,"stone_fisher":-0.08,"stone_hunter":-0.08,"scout":-0.08}
 ## Liigutusteegi haardes: kui palju eset rusikas üles nihutada (hoitakse varre otsast, mitte keskelt).
 const GRIP:={"stone_lumber":0.2,"stone_forester":0.2,"stone_worker":0.2,"stone_miner":0.2,"stone_builder":0.17,"stone_digger":-0.06,"stone_herder":-0.05,"stone_elder":-0.02,"stone_farmer":-0.12,"stone_fisher":0.15,"stone_hunter":0.15,"scout":0.15}
+## What kind of tool it is: decides how it is worked with, carried and leaned on (HumanClips.TOOL_ROUTINES).
+const STYLES:={"stone_lumber":"axe","stone_forester":"axe","stone_worker":"axe","stone_miner":"pick","stone_builder":"hammer","iron_smith_hammer":"hammer","stone_digger":"spade","stone_farmer":"hoe",
+	"stone_fisher":"spear","stone_hunter":"spear","scout":"spear","stone_herder":"staff","stone_elder":"staff","stone_gatherer":"basket","stone_watercarrier":"jug","iron_fishing_net":"net",
+	"pitchfork":"fork","scythe":"scythe","saw_two_man":"saw","chainsaw":"engine_saw","power_drill":"drill","tailor_spindle":"spindle"}
+static func style(kind: String) -> String:
+	return str(STYLES.get(kind,kind.get_slice("_",1)))   # bronze_axe -> axe, steel_tongs -> tongs
+
+## Modelled hanging down from the hand; turned so that, like every other tool, the head is on the thumb side.
+const HEAD_DOWN:=["stone_digger","stone_farmer"]
 const WORK:={"lumber":"stone_lumber","forester":"stone_forester","quarry":"stone_miner","mine":"stone_miner","coppermine":"stone_miner","tinmine":"stone_miner","hunter":"stone_hunter","fisher":"stone_fisher","berries":"stone_gatherer","market_woman":"stone_gatherer","well":"stone_watercarrier","farm":"stone_farmer","pasture":"stone_herder","study":"stone_elder","claypit":"stone_digger","mason":"stone_builder","builder":"stone_builder"}
 
 static func attach(model: Node,bone: String,kind: String,offset:=Vector3.ZERO) -> Node3D:
@@ -27,10 +36,12 @@ static func attach(model: Node,bone: String,kind: String,offset:=Vector3.ZERO) -
 			# kirves ja kirka: pea kaldub sõrmede poole (randme kalle löögil)
 			var pivot:=Transform3D(Basis(Vector3.BACK,-0.5),Vector3.ZERO)
 			prop.transform=pivot*prop.transform
+		if kind in HEAD_DOWN:prop.transform=Transform3D(Basis(Vector3.RIGHT,PI),Vector3.ZERO)*prop.transform
 		prop.scale*=0.82
 	else:
 		if FLIP.has(kind):prop.rotation.z=PI;prop.position.y+=float(FLIP[kind])
 		if kind=="stone_herder":prop.rotation.x=1.4
+	prop.set_meta("tool_style",style(kind))
 	holder.add_child(prop);return prop
 
 ## Kiviaja tööriista kivitera (glTF materjal "material_2") pronksiks (ajastu 1) või rauaks (2+).

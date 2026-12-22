@@ -13,7 +13,21 @@ const HUMAN=preload("res://assets/people/human_far.glb")
 const GUARD=preload("res://assets/people/spearman_v262.glb")
 const Humans=preload("res://scripts/human_factory.gd")
 const HOMES:=[Vector2(-15,-15),Vector2(14,-16),Vector2(0,16),Vector2(-17,13),Vector2(17,12),Vector2(-9,18),Vector2(19,-3),Vector2(-21,0),Vector2(9,-17),Vector2(5,19)]
-const ACTIONS:={"fair":"talk","performance":"bench","fetch_water":"carry","learn":"sit","family":"talk","chat":"talk","work":"build","carry":"carry","sit":"sit","rest":"sit","eat":"eat","play":"play","celebrate":"play","guard":"guard","idle":"sit","hungry":"sit","waiting":"sit"}
+const ACTIONS:={"fair":"talk","performance":"bench","fetch_water":"water","learn":"school","family":"talk","chat":"talk","work":"build","carry":"carry","sit":"sit","rest":"sit","eat":"eat","play":"play","celebrate":"play","guard":"guard","idle":"sit","hungry":"hungry","waiting":"sit"}
+## What a resident does at the workplace. Trades whose work needs a bench or a loom are shown by the
+## workshop's own craftsman (workshop_motion.gd); here such people help with carrying and mending.
+const TRADES:={"lumber":"chop","forester":"plant","quarry":"mine","mine":"mine","coppermine":"mine","tinmine":"mine","coal":"mine","claypit":"dig",
+	"farm":"farm","vegetable_garden":"farm","flax_farm":"farm","berries":"gather","pasture":"herd","study":"study","market":"trade","merchant_house":"trade",
+	"watchtower":"guard","barracks":"train","mason":"dress_stone"}
+## Tool (or the recruit's weapon) in the hand at the workplace, put away for the way home.
+static func show_tool(figure: Node3D,kind: String,action: String,working: bool,era: int) -> void:
+	if working and str(figure.get_meta("job_kind",""))!=kind and Humans.is_real(figure):
+		if action in ["train","guard"]:
+			figure.set_meta("job_kind",kind)
+			if not figure.has_meta("held_weapon"):preload("res://scripts/world_marker_models.gd").hold_weapon(figure,["spear_flint","spear_bronze","spear_iron","spear_iron","halberd","musket","rifle"][clampi(era,0,6)],1,{})
+		elif action!="study":Humans.equip_job(figure,kind if action!="build" else "builder",era);figure.set_meta("job_kind",kind)
+	for held in ["job_tool","held_weapon"]:
+		if figure.has_meta(held) and is_instance_valid(figure.get_meta(held)):(figure.get_meta(held) as Node3D).visible=working
 const Residents = preload("res://scripts/settlement_residents.gd")
 const Diplomacy = preload("res://scripts/diplomacy_rules.gd")
 var site: Dictionary = {}
@@ -441,7 +455,7 @@ func _process(delta: float) -> void:
 			if act in ["square_chat","performance","work"]:motion.look_point=to_global(Vector3(stage.x,root.position.y+1.65,stage.y))
 		var action:=str(ACTIONS.get(act,""))
 		if act=="work":
-			action=str({"lumber":"chop","quarry":"mine","mine":"mine","farm":"farm","study":"sit","market":"talk","merchant_house":"talk","watchtower":"guard","barracks":"train"}.get(person.get("jobKind",""),"build"))
+			action=str(TRADES.get(person.get("jobKind",""),"build"))
 		if plan.has("venueCenter"):
 			if not on_place:action=""
 			elif act=="work":action="talk"
@@ -461,6 +475,8 @@ func _process(delta: float) -> void:
 				var work_direction:=Vector2(building.x-root.position.x,building.z-root.position.z)
 				if work_direction.length_squared()>.04:actor.figure.rotation.y=atan2(work_direction.x,work_direction.y)
 		var support:=Callable() if action in CivicArt.Gestures.SEATED else Callable(get_parent(),"step_support")
+		var tooled:bool=act=="work" and not moving and not sewing and not plan.has("venueCenter") and not action.is_empty()
+		if tooled or actor.figure.has_meta("job_kind"):show_tool(actor.figure,str(person.get("jobKind","")),action,tooled,int(actor.figure.get_meta("human_era",0)))
 		motion.apply(actor.figure,time,moving,"panic" if act=="panic" else action,1.0,metres,support)
 		if visiting or actor.has("townProp") or actor.has("gameCounter") or actor.has("beaters"):
 			var age:=int(site.residentLife.get("publicAge",0))

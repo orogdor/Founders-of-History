@@ -11,8 +11,12 @@ static func animate(parent: Node3D,time: float,moving: bool,q: Dictionary,clock:
 	var active:=clock-float(q.get("actionAt",-99.0))<2.2
 	var work:=""
 	if active and not moving:
-		work=String({"pickup":"quest_pickup","attack":"chop","repair":"build","negotiate":"study","scout":"study","drive":"herd","escort":"herd","rescue":"quest_pickup"}.get(action,""))
+		work=String({"pickup":"quest_pickup","attack":"attack","repair":"build","negotiate":"negotiate","scout":"scout_around","drive":"drive_off","escort":"drive_off","rescue":"rescue"}.get(action,""))
 	var body:=parent.get_node_or_null("HeroActor") as Node3D
+	# Both hands are needed (or an open hand is polite): the weapon is put away for a moment.
+	if body!=null and body.has_meta("held_weapon") and not parent.has_meta("reading"):
+		var weapon: Variant=body.get_meta("held_weapon")
+		if is_instance_valid(weapon):(weapon as Node3D).visible=not work in ["quest_pickup","rescue","build","negotiate"]
 	if body!=null and not work.is_empty() and parent.has_meta("world_people"):
 		body.set_meta("motion_no_turn",true)
 		for person in parent.get_meta("world_people"):
@@ -129,7 +133,7 @@ static func track_detail(root: Node3D,state: Dictionary,tile: Vector2i,clock: fl
 			if relic!=null:relic.queue_free()
 			var body:=actor.get_node_or_null("HeroActor") as Node3D
 			if body!=null and Humans.is_real(body) and not body.has_meta("human_player"):
-				var player:=Humans.Clips.attach(body.get_node("Body"),Humans.HC.anim_path("male") if body.has_meta("human_hc") else "man")
+				var player:=Humans.Clips.attach(body.get_node("Body"),"man")
 				if player!=null:body.set_meta("human_player",player)
 			actor.scale=Vector3.ONE*1.66/.415
 			var nameplate:=actor.get_node("HeroName") as Label3D

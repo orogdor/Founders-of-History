@@ -433,6 +433,7 @@ static func body_cut(skeleton: Skeleton3D,ids: Array,era: int,sex: String) -> Me
 				kept[written]=idx[t];kept[written+1]=idx[t+1];kept[written+2]=idx[t+2]
 				written+=3
 			kept.resize(written)
+			kept=without_shoulders(without_islands(kept,verts),idx,verts)
 			if kept.is_empty():continue
 			arrays[Mesh.ARRAY_INDEX]=kept
 			for k in [Mesh.ARRAY_TANGENT]:
@@ -449,6 +450,47 @@ static func body_cut(skeleton: Skeleton3D,ids: Array,era: int,sex: String) -> Me
 		var m:=body.get_surface_override_material(s)
 		if m!=null and s<mi.mesh.get_surface_count():mi.set_surface_override_material(s,m)
 	return mi
+
+## A few triangles of skin left over in the middle of the clothes would show through a lowered shoulder.
+const ISLAND:=24
+static func without_islands(kept: PackedInt32Array,verts: PackedVector3Array) -> PackedInt32Array:
+	var same: Dictionary={};var parent:=PackedInt32Array();parent.resize(verts.size())
+	for i in verts.size():
+		var key:=verts[i].snapped(Vector3.ONE*.0002)
+		if not same.has(key):same[key]=i
+		parent[i]=same[key]
+	var top:=func(v: int) -> int:
+		while parent[v]!=v:
+			parent[v]=parent[parent[v]];v=parent[v]
+		return v
+	for t in range(0,kept.size(),3):
+		var a: int=top.call(kept[t])
+		for k in [1,2]:
+			var b: int=top.call(kept[t+k])
+			if a!=b:parent[b]=a
+	var count: Dictionary={}
+	for t in range(0,kept.size(),3):
+		var r: int=top.call(kept[t]);count[r]=int(count.get(r,0))+1
+	var out:=PackedInt32Array()
+	for t in range(0,kept.size(),3):
+		if int(count[top.call(kept[t])])>ISLAND:out.append_array([kept[t],kept[t+1],kept[t+2]])
+	return out if not out.is_empty() else kept
+
+## A sleeved garment covers the whole shoulder: the last scraps of skin there go too.
+static func without_shoulders(kept: PackedInt32Array,all: PackedInt32Array,verts: PackedVector3Array) -> PackedInt32Array:
+	var place:=func(list: PackedInt32Array,t: int) -> int:
+		var c:=(verts[list[t]]+verts[list[t+1]]+verts[list[t+2]])/3.
+		if absf(c.x)<.15 or absf(c.x)>.31 or c.y<1.33:return 0
+		return 1 if c.x>0. else 2
+	var before:=[0,0,0];var after:=[0,0,0]
+	for t in range(0,all.size(),3):before[place.call(all,t)]+=1
+	for t in range(0,kept.size(),3):after[place.call(kept,t)]+=1
+	var bare:=[true,before[1]==0 or after[1]*3>before[1],before[2]==0 or after[2]*3>before[2]]
+	if bare[1] and bare[2]:return kept
+	var out:=PackedInt32Array()
+	for t in range(0,kept.size(),3):
+		if bare[place.call(kept,t)]:out.append_array([kept[t],kept[t+1],kept[t+2]])
+	return out
 
 static func tri_key(c: Vector3) -> int:
 	return (roundi(c.x*1000.0)+4096)+(roundi(c.y*1000.0)+4096)*8192+(roundi(c.z*1000.0)+4096)*67108864

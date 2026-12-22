@@ -1995,7 +1995,7 @@ func update_workers(city: Dictionary,time: float,age:=0,nav=null) -> void:
 		var action: String="carry" if float(worker.get("carried",0))>0 else (str(worker.get("action","")) if worker.get("working",false) else "")
 		Humans.set_era(model,age)
 		if model.has_meta("job_tool"):model.get_meta("job_tool").visible=Humans.tool_visible(model,age)
-		if model.has_meta("job_tool") and action=="carry":model.get_meta("job_tool").visible=false
+		if model.has_meta("job_tool") and (action=="carry" or (action in ["water","plant"] and worker.kind=="forester")):model.get_meta("job_tool").visible=false
 		if model.has_meta("job_load"):model.get_meta("job_load").visible=action=="carry" and worker.kind!="fisher"
 		if model.has_meta("catch"):model.get_meta("catch").visible=action=="carry"
 		if age==0 and worker.kind=="hunter" and worker.get("phase","")=="out" and worker.get("resourceId")!=null:

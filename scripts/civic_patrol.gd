@@ -108,7 +108,7 @@ static func model(age:int,team:int,key:String)->Node3D:
 	# Military clothing normally gets its poses from a battlefield soldier.
 	# Here the watch needs its own walking and scanning clips.
 	if Humans.is_real(figure) and not figure.has_meta("human_player"):
-		var library:=Humans.HC.anim_path("male") if figure.has_meta("human_hc") else "man"
-		var player:=Humans.Clips.attach(figure.get_node("Body"),library)
+		var player:=Humans.Clips.attach(figure.get_node("Body"),"man")
 		if player!=null:figure.set_meta("human_player",player)
+	if age<5:figure.set_meta("held_style","spear")   # the duty staff is carried upright, like a spear
 	return figure

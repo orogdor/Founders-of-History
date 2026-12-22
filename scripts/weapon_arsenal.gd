@@ -239,6 +239,7 @@ static func attach_near(model: Node3D,detail_distance: float) -> void:
 		gear.visibility_range_begin_margin=3.0
 		Shields.attach_near(model,rig,detail_distance)
 	elif gear!=null and gear.has_meta("armorial_mounted"):Shields.attach_near(model,rig,detail_distance)
+	elif gear!=null and gear.visible and model.has_meta("soldier_player"):near_gear(gear,detail_distance)
 	var kit: Dictionary=model.get_meta("arsenal");var nodes: Dictionary=model.get_meta("arsenal_nodes")
 	for slot in nodes:
 		var id: String=kit[slot]
@@ -246,18 +247,9 @@ static func attach_near(model: Node3D,detail_distance: float) -> void:
 		var bone_name: String=rig.bone_name("hand_"+hand)
 		if human_skeleton.find_bone(bone_name)<0:continue
 		var attachment:=BoneAttachment3D.new();attachment.name="Arsenal_"+id;attachment.bone_name=bone_name;human_skeleton.add_child(attachment)
-		var frame: Node3D=rig.prop_frame("hand_"+hand);attachment.add_child(frame)
 		var style:=Blades.style_for(id,model.get_meta("arsenal_sword_style",""))
-		var mi:=MeshInstance3D.new();mi.name="Near";mi.mesh=static_mesh(id,hand,style);frame.add_child(mi)
-		if hand=="R" and family(id) in ["axe","mace","sword"]:
-			# As in the workshop, cancel the normalisation of the fitted body.
-			# Keep the animation axis, but seat the prop at *this* rig's palm.
-			var palm: Node3D=rig.grip_frame("hand_R")
-			if palm.name=="GripFrame":
-				mi.scale/=1.66
-				mi.position=frame.transform.affine_inverse()*palm.position-mi.basis*grip_transform(1.,"R").origin
-			palm.free()
-			if not style.is_empty():fitted_cuff(rig,id,detail_distance)
+		var mi:=near_mesh(rig,id,hand,style);attachment.add_child(mi)
+		if hand=="R" and family(id) in ["axe","mace","sword"] and not style.is_empty():fitted_cuff(rig,id,detail_distance)
 		mi.visibility_range_end=detail_distance;mi.visibility_range_end_margin=3.0
 		if slot in ["melee","ranged"]:apply_tier(mi,int(model.get_meta("hero_weapon_tier",1)))
 		var parts: Array=[]
@@ -270,6 +262,37 @@ static func attach_near(model: Node3D,detail_distance: float) -> void:
 	if family(str(kit.ranged))=="bow" and nodes.has("ranged") and nodes.has("nock"):
 		add_string(model,(nodes.ranged as Array).back(),(nodes.nock as Array).back(),detail_distance)
 	var mode:=str(model.get_meta("arsenal_mode",""));model.set_meta("arsenal_mode","");show_mode(model,mode)
+
+## A soldier on foot moves with his own body, so the figure's old sleeves and cuffs stay with the
+## figure in the distance; only what hangs on the belt and the back (sheath, quiver) is shown near.
+static var worn: Dictionary={}
+static func near_gear(gear: MeshInstance3D,detail_distance: float) -> void:
+	var skeleton:=gear.get_node_or_null(gear.skeleton) as Skeleton3D
+	if skeleton==null:return
+	var key:=gear.mesh.get_instance_id()
+	if not worn.has(key):
+		var arms:=PackedInt32Array()
+		for name in ["hand_R","hand_L","forearm_R","forearm_L","upperArm_R","upperArm_L"]:arms.append(skeleton.find_bone(name))
+		worn[key]=without_held(gear.mesh as ArrayMesh,arms,0.0,gear.skin,skeleton)
+	if worn[key]==null:return
+	var near:=gear.duplicate(0) as MeshInstance3D
+	near.name="WornGear";near.mesh=worn[key];gear.get_parent().add_child(near)
+	near.visibility_range_end=detail_distance;near.visibility_range_end_margin=3.0
+	gear.visibility_range_begin=detail_distance;gear.visibility_range_begin_margin=3.0
+
+## The weapon as the person's own fist holds it: a shaft or blade runs through the closed hand towards
+## the thumb with its edge towards the knuckles; a bow, crossbow, gun or arrow points where the
+## knuckles point. Sized to the person (figures are 1.66 times smaller than their dressed body).
+const AIMED:=["bow","crossbow","gun"]
+static func near_mesh(rig: Variant,id: String,hand: String,style: String) -> MeshInstance3D:
+	var mi:=MeshInstance3D.new();mi.name="Near";mi.mesh=static_mesh(id,hand,style)
+	var palm: Node3D=rig.grip_frame("hand_"+hand)
+	var turned:=Basis.IDENTITY
+	if palm.name=="GripFrame":turned=Basis(Vector3(0,0,-1),Vector3(-1,0,0),Vector3(0,1,0)) if family(id) in AIMED else Basis(Vector3(0,0,1),Vector3(0,-1,0),Vector3(1,0,0))
+	var basis:=palm.transform.basis*turned*Basis.from_scale(Vector3.ONE/1.66)
+	mi.transform=Transform3D(basis,palm.position-basis*grip_transform(1.,hand).origin)
+	palm.free()
+	return mi
 
 ## Close the seam between a fitted sleeve and the angled wrist. Kept off
 ## the cheap, distant models. One shared vertex-colour surface per metal.

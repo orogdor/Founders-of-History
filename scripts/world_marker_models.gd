@@ -36,14 +36,9 @@ static func hold_weapon(body: Node3D,id: String,tier: int,kit: Dictionary) -> bo
 	var bone_name: String=rig.bone_name("hand_"+hand)
 	if skeleton.find_bone(bone_name)<0:return false
 	var attachment:=BoneAttachment3D.new();attachment.name="MasterWeapon";attachment.bone_name=bone_name;skeleton.add_child(attachment)
-	var frame: Node3D=rig.prop_frame("hand_"+hand);attachment.add_child(frame)
-	var mi:=MeshInstance3D.new();mi.name="Near";mi.mesh=Arsenal.static_mesh(id,hand,str(kit.get("sword","")));frame.add_child(mi)
-	if hand=="R" and Arsenal.family(id) in ["axe","mace","sword"]:
-		var palm: Node3D=rig.grip_frame("hand_R")
-		if palm.name=="GripFrame":
-			mi.scale/=1.66
-			mi.position=frame.transform.affine_inverse()*palm.position-mi.basis*Arsenal.grip_transform(1.,"R").origin
-		palm.free()
+	# The same grip as a dressed soldier's, so that every weapon movement fits the hero as well.
+	var mi: MeshInstance3D=Arsenal.near_mesh(rig,id,hand,str(kit.get("sword","")));attachment.add_child(mi)
+	attachment.set_meta("tool_style","w_"+Arsenal.family(id));body.set_meta("held_weapon",attachment)
 	Arsenal.apply_tier(mi,tier)
 	return true
 

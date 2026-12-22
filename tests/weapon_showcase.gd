@@ -68,10 +68,7 @@ func peak(family: String,action: String,number: int) -> float:
 	if action.begins_with("hold_"):return 0.2
 	if action=="tired":return Moves.TIRED_LENGTH*0.45
 	if action=="waver":return 0.55
-	var keys: Array=Moves.FAMILIES[family][action][number-1]
-	if action=="carry":return 0.3
-	if action=="reload":return float(keys[1][0])
-	return float(keys[mini(1,keys.size()-1)][0]) if action=="attack" else float(keys[0][0])+0.08
+	return float(Moves.FAMILIES[family][action][number-1])   # löögi hetk
 
 func run() -> void:
 	var w:=Node3D.new();root.add_child(w)
@@ -135,6 +132,7 @@ func run() -> void:
 			player.play(name);player.seek(at,true);player.pause()
 			if family=="bow" and poses[i][0]=="attack":
 				var window: Array=Moves.NOCK_WINDOWS[poses[i][1]];Arsenal.hold(m,"nock",at>=float(window[0]) and at<float(window[1]))
+			m.set_meta("soldier_anim","combat")
 			if Humans.is_dressed_soldier(m):Humans.follow_soldier(m,0.0)
 		await process_frame
 		for m in models:Arsenal.update_string(m)

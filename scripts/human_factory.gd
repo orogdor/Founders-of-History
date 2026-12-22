@@ -106,7 +106,7 @@ static func create_hc(body: String,era: int,job: String,seed: int,team: int,unit
 	root.set_meta("human_real",true);root.set_meta("human_hc",true);root.set_meta("human_zones",{})
 	if unit=="":
 		root.add_to_group(&"dressed_residents")
-		var player:=Clips.attach(model,HC.anim_path(HC.sex_of(body)))
+		var player:=Clips.attach(model,body)
 		if player!=null:root.set_meta("human_player",player)
 	root.set_meta("human_body",body);root.set_meta("human_seed",seed)
 	if team>=0:root.set_meta("human_team",team)
@@ -424,7 +424,7 @@ static func dress_soldier(model: Node3D,kind: String,team: int,seed: int,model_s
 	model.set_meta("soldier_kind",kind)
 	if not kind in MOUNTED:
 		# jalad liigutusteegist (sammud, labajalad); ülakeha ja relvad sõduri enda liigutusest
-		var player:=Clips.attach(human.get_node("Body"),HC.anim_path("male") if human.has_meta("human_hc") else "man")
+		var player:=Clips.attach(human.get_node("Body"),"man")
 		if player!=null:model.set_meta("soldier_player",player);model.set_meta("soldier_motion",load("res://scripts/human_motion.gd").new())
 	follow_soldier(model)
 	return true
@@ -472,6 +472,7 @@ static func soldier_clip(kind: String,state: String,seed: int) -> String:
 static func follow_soldier(model: Node3D,dt:=0.0,metres: float=-1.0) -> void:
 	if model.has_meta("crew_people"):
 		Crew.animate(model,dt,metres);return
+	if follow_weapon_clip(model,dt,metres):return
 	var source: Skeleton3D=model.get_meta("soldier_source")
 	var rig: Variant=model.get_meta("soldier_rig")
 	if not is_instance_valid(source) or rig==null:return
@@ -485,8 +486,7 @@ static func follow_soldier(model: Node3D,dt:=0.0,metres: float=-1.0) -> void:
 			var first:=str(player.current_animation)==""
 			player.play(clip,0.0 if first else 0.2)
 			if first:player.seek(fposmod(float(stable_hash(str(model.get_instance_id()))%100)*0.037,player.current_animation_length),true)
-		var motion_script=preload("res://scripts/human_motion.gd")
-		var stride: float=motion_script.STRIDES.get(clip,motion_script.STRIDE_METRES)
+		var stride:=Clips.stride(clip)*0.95
 		# askelpikkus kiiruse järgi (jalad ei libise); paigal seistes aeg mänguajast
 		player.advance(metres*player.current_animation_length/stride if metres>=0 and clip in ["walk","jog","walk_formal"] else dt)
 		# relvi pole (nt maakuulaja): kogu keha liigutusteegist; uue relvaga (weapon_arsenal) sõdur järgib luustikku
@@ -504,6 +504,67 @@ static func follow_soldier(model: Node3D,dt:=0.0,metres: float=-1.0) -> void:
 	var p:=source.get_bone_global_pose(hi).origin if hi>=0 else Vector3.ZERO
 	var offset:=(p-Vector3(0,Rig.REFERENCE_HIP_HEIGHT,0)) if bool(model.get_meta("soldier_old_rig")) else (p-Vector3(0,SOLDIER_STAND_HEIGHT,0))*(Rig.REFERENCE_HIP_HEIGHT/SOLDIER_STAND_HEIGHT)
 	rig.apply_global(delta,offset,LEG_BONES if has_player else [])
+	if model.has_meta("arsenal_near") and not model.has_meta("arsenal_dropped"):
+		# The weapon sits in the person's closed fist; the fist turns so that it points where the figure's does.
+		var arsenal:=weapons();var id: String=arsenal.current(model)
+		var aimed: bool=arsenal.family(id) in arsenal.AIMED
+		for hand in ["hand_R","hand_L"]:
+			if hand=="hand_L" and arsenal.hand_of(id,"")!="L":continue
+			rig.close_fist(hand,delta[hand],aimed)
+
+static var weapon_book: GDScript
+static func weapons() -> GDScript:
+	if weapon_book==null:weapon_book=load("res://scripts/weapon_arsenal.gd")
+	return weapon_book
+
+## An armed soldier on foot moves as a person of his own: the same blow, parry, step or stance as his
+## simple figure (combat_moves.gd), from the people's library and in time with it. The rest of
+## follow_soldier only serves riders and figures without such a movement.
+static func follow_weapon_clip(model: Node3D,dt: float,metres: float) -> bool:
+	if not model.has_meta("arsenal_near") or not model.has_meta("soldier_player"):return false
+	var player: Variant=model.get_meta("soldier_player")
+	if not is_instance_valid(player):return false
+	var arsenal:=weapons();var family: String=arsenal.family(arsenal.current(model))
+	var state:=str(model.get_meta("soldier_anim","idle"));var fallen:=state=="death"
+	var clip:="";var at:=-1.0;var pace:=false
+	if state=="combat":
+		var figure: Variant=model.get_meta("arsenal_player") if model.has_meta("arsenal_player") else null
+		if not is_instance_valid(figure):return false
+		var name:=str(figure.current_animation) if str(figure.current_animation)!="" else str(figure.assigned_animation)
+		if not name.begins_with("arms/"):return false
+		clip="w_"+name.trim_prefix("arms/");at=figure.current_animation_position if str(figure.current_animation)!="" else 0.0
+	elif model.has_meta("arsenal_dropped") and not fallen:clip={"walk":"walk_hurt","march":"walk","run":"panic"}.get(state,"idle");pace=state in ["walk","march","run"]
+	elif state in ["walk","march"]:clip="w_%s_carry"%family;pace=true
+	elif state=="run":clip="w_%s_run"%family;pace=true
+	elif state=="hit":clip="w_%s_hit"%family
+	elif state in ["brace","shield_wall"]:clip="w_%s_hold_%s"%[family,"brace" if state=="brace" else "wall"]
+	elif state.begins_with("attack"):clip="w_%s_ready"%family
+	elif fallen and not bool(model.get_meta("soldier_old_rig",false)):clip="death"
+	elif state in ["idle","cheer"]:clip="w_%s_stand"%family
+	else:return false
+	if not player.has_animation(clip):
+		if state in ["brace","shield_wall"]:clip="w_%s_ready"%family
+		if not player.has_animation(clip):return false
+	if str(player.assigned_animation)!=clip:
+		var first:=str(player.assigned_animation)==""
+		player.play(clip,0.0 if first or dt<=0.0 else 0.09 if clip.contains("_attack_") or clip.contains("_guard_") or clip.contains("_power_") else 0.22)
+		if at>=0.0:player.seek(at,true)
+		elif player.get_animation(clip).loop_mode!=Animation.LOOP_NONE:
+			player.seek(fposmod(float(stable_hash(str(model.get_instance_id()))%100)*0.037,player.current_animation_length),true)
+	if str(player.current_animation)=="":return true   # a finished fall stays as it lies
+	if at>=0.0:
+		var gap:=at-float(player.current_animation_position)
+		if player.get_animation(clip).loop_mode!=Animation.LOOP_NONE:gap=wrapf(gap,-player.current_animation_length*0.5,player.current_animation_length*0.5)
+		# The step also carries the change from the previous movement forward; a slow frame then only needs setting right.
+		player.advance(gap if gap>0.0 and gap<=0.06 else maxf(0.0,dt))
+		if str(player.current_animation)=="" or absf(at-float(player.current_animation_position))>0.005:player.seek(at,true)
+	elif pace and metres>=0.0:
+		if not model.has_meta("soldier_metre"):
+			var bones: Skeleton3D=model.get_meta("soldier_rig").skeleton
+			if bones.is_inside_tree():model.set_meta("soldier_metre",maxf(0.05,bones.global_basis.get_scale().y))
+		player.advance(metres*player.current_animation_length/(Clips.stride(clip)*float(model.get_meta("soldier_metre",0.95))))
+	else:player.advance(dt)
+	return true
 
 ## Kindlate esemetega inimene (proovipildid, kujundaja).
 static func create_with_items(body: String,ids: Array,seed:=0,team:=-1) -> Node3D:

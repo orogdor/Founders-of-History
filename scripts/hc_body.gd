@@ -66,9 +66,6 @@ const FOOT_SCALE:={"female":Vector3(0.82,0.9,1.0),"male":Vector3(0.92,0.97,1.0)}
 static func base_path(sex: String) -> String:
 	return DIR+"base/base_%s.glb" % sex
 
-static func anim_path(sex: String) -> String:
-	return DIR+"animations/hc_%s.glb" % sex
-
 static func outfit_path(id: String,sex: String) -> String:
 	return DIR+"outfits/%s_%s.glb" % [id,sex]
 
