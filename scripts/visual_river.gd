@@ -9,6 +9,8 @@ const Rivers=preload("res://scripts/world_rivers.gd")
 const Visual=preload("res://scripts/visual_elevation.gd")
 const Terrain=preload("res://scripts/world_terrain.gd")
 
+const FORD_BED:=.36 # atlas height: a tenth of a metre of water in the detail map
+
 static func segments(cells: Array,heights: PackedFloat32Array,c: int,r: int,graph: Dictionary) -> Array:
 	var result: Array=[]
 	if graph.is_empty():return result
@@ -72,6 +74,8 @@ static func flare_at(x: float,z: float,base: float,mouths: Array,near: Dictionar
 	for mouth:Dictionary in mouths:away=minf(away,point.distance_to(mouth.origin))
 	var made:=Vector2(base,0.0)
 	if not near.is_empty() and is_finite(float(near.distance)):made=Mouth.ground(base,near.distance,near.width,away)
+	# A ford stays a ford: its bed lies knee-deep under the same rounded shoreline.
+	made.x=lerpf(made.x,maxf(made.x,FORD_BED),Visual.smooth(float(near.get("fordStrength",0.0))/.85))
 	var ground:=made.x;var strength:=made.y
 	for mouth:Dictionary in mouths:
 		if not mouth.get("delta",false):continue

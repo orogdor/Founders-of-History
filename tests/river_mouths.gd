@@ -70,6 +70,17 @@ func run() -> void:
 					if maxf(gap.x,gap.y)<float(point.width)*.8 and float(point.width)>2.0:
 						check(not parts.is_empty(),"River water stops at the tile line by %d,%d" % [c,r]);break
 	check(open>=mouths.outlets.size()*.9,"Sea water stands in the mouths: %d of %d" % [open,mouths.outlets.size()])
+	# Where a road wades the river near its mouth, the crossing stays shallow.
+	var fords:=0
+	for source:Dictionary in graph.sources:
+		if not source.get("ford",false) or not mouths.touches(Grid.center(int(source.c),int(source.r)).x,Grid.center(int(source.c),int(source.r)).y):continue
+		var station:=Rivers.crossing_station(main.grid,heights,source,graph)
+		if station.is_empty() or station.get("deck",false):continue
+		fords+=1
+		var parts:Array=VisualRiver.segments(main.grid,heights,int(source.c),int(source.r),graph)
+		var near:=VisualRiver.nearest(station.center.x,station.center.y,parts)
+		var flare:=VisualRiver.flare_at(station.center.x,station.center.y,1.0,VisualRiver.mouths_near(main.grid,heights,int(source.c),int(source.r),seed,graph),near)
+		check(flare.is_empty() or float(flare.ground)>.3,"The mouth drowns the ford at %d,%d" % [source.c,source.r])
 	# 3. Rivers far from the sea do not change.
 	for source:Dictionary in graph.sources:
 		var point:=Grid.center(int(source.c),int(source.r));var near:=false
@@ -77,5 +88,5 @@ func run() -> void:
 			if point.distance_to(outlet.origin)<260.0:near=true;break
 		if near:continue
 		check(is_equal_approx(mouths.shape(point.x,point.y,3.0),3.0),"Inland river changed at %d,%d" % [source.c,source.r]);break
-	print("RIVER_MOUTHS outlets=%d open=%d tiles=%d failures=%d" % [mouths.outlets.size(),open,checked,failures])
+	print("RIVER_MOUTHS outlets=%d open=%d tiles=%d fords=%d failures=%d" % [mouths.outlets.size(),open,checked,fords,failures])
 	quit(1 if failures>0 else 0)

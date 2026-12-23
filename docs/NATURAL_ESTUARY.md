@@ -22,3 +22,16 @@ The river plane and detail ocean use shared coordinates, a continuous material h
 `tests/natural_estuary_gallery.gd` validates three controlled cases including exact signed-height continuity on both axes between streamed tiles. It captures the actual Godot terrain, river/ocean shaders and scenery, using seeded controlled coast layouts. `tests/natural_estuary_atlas_fixture.gd` samples six procedurally generated continental maps at the small preset size and checks each terminal outlet reaches a true shoreline with a valid direction. The comparison can be captured with the gallery in graphical Compatibility mode; no Windows GPU run is implied.
 
 Separately included: the already requested player-home opt-in fix; native/visible Stone Age window, fireplace and doorway improvements; independent visual daylight (sunrise 04:00 and sunset 20:00 without calendar or work-clock changes).
+
+## One mouth for both maps (23.12.2026)
+
+`scripts/river_mouth.gd` holds the shape. The campaign terrain (`world_terrain.gd`, `coast_height`) and the detail terrain (`visual_river.gd`, `flare_at`) both call `ground()`, so the two views show one mouth.
+
+- **Shape.** A smooth minimum of two profiles: the river's bank and the beach. In the corner between them both give way, so each bank curves outward and becomes the seashore. The full shape reaches 38 atlas units upstream and is gone at 74; inland rivers do not change.
+- **Ford.** A ford inside a mouth keeps a bed at `FORD_BED` under the same rounded shoreline.
+- **Lake heads.** A broad river that starts beside a lake gets a visual reach from that lake (`Rivers.lake_springs`). It is drawing and terrain only; `riverTo` in the world data is untouched.
+- **Water.** `river_tone.gdshaderinc` gives the river strip and the sea surface the same fresh water. The strip fades inside the mouth and the plume thins out at sea. Current marks use sixteen fixed directions; marks turned by the tangent itself become whorls in a bend.
+- **Tiles.** `detail_landscape.gd` widens its search by the river's width, so a broad river also crosses into the next tile. River banks always draw below the water.
+- **Beach.** Ground at the waterline of a mouth is painted with the beach materials, also under water.
+
+`tests/river_mouths.gd` checks the profile, tile seams, water in every mouth, fords and an unchanged inland river.

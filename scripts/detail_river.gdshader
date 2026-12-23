@@ -49,7 +49,8 @@ void fragment() {
 			float near=smoothstep(-52.,-20.,mouth.y);
 			ALBEDO=mix(ALBEDO,outlet_ink(water_position,current,mouth,edge),near*.85);
 			foam*=1.-near;
-			if(has_marine_shore)body=outlet_strip(mouth);
+			// Over a ford or a bar there is no sea surface to take over.
+			if(has_marine_shore)body=max(outlet_strip(mouth),1.-smoothstep(.12,.62,sea_depth));
 		}
 	}
 	// Lit like the sea beside it: one surface by day, at dusk and at night.
