@@ -552,7 +552,8 @@ func build_world(saved_world: Dictionary = {}) -> void:
 	ground.set_shader_parameter("world_center",Vector2(Grid.WORLD_CENTER_X,Grid.WORLD_CENTER_Z))
 	for family in WORLD_TERRAIN_ATLASES:
 		ground.set_shader_parameter("painted_" + family, load(WORLD_TERRAIN_ATLASES[family]))
-	ground.set_shader_parameter("biome_map",ImageTexture.create_from_image(biome_picture(colors)))
+	var biomes:=ImageTexture.create_from_image(biome_picture(colors))
+	ground.set_shader_parameter("biome_map",biomes)
 	mesh_instance.set_surface_override_material(0,ground)
 	if mesh.get_surface_count()>1:
 		var river:=ShaderMaterial.new();river.shader=load("res://scripts/world_river.gdshader")
@@ -820,6 +821,7 @@ func build_marker() -> void:
 	world_vegetation.set_script(WorldVegetation)
 	world_vegetation.host=self
 	add_child(world_vegetation)
+	var life:=Node3D.new();life.set_script(preload("res://scripts/world_life.gd"));life.name="WorldLife";life.host=self;add_child(life)
 	marker = MeshInstance3D.new()
 	var ring:=TorusMesh.new()
 	ring.inner_radius=0.55;ring.outer_radius=0.62
@@ -2782,7 +2784,17 @@ func detail_rendered_height(x: float,z: float) -> float:
 		if neighbors!=null:
 			for child in neighbors.get_children():
 				if child.get_meta("coords",Vector2i(-1,-1))==tile:visual=child.get_meta("visual_heights",PackedVector4Array());break
-	return DetailTerrainScript.visual_rendered_height(heights,visual,x-dc*225.0,z-dr*195.0)
+	var level:=DetailTerrainScript.visual_rendered_height(heights,visual,x-dc*225.0,z-dr*195.0)
+	# A walker climbs a mineral hill, and a click lands on its slope.
+	if dc==0 and dr==0:return maxf(level,detail_root.display_height(x,z))
+	var around:=detail_root.get_node_or_null("NeighborTiles")
+	if around!=null:
+		for child in around.get_children():
+			if child.get_meta("coords",Vector2i(-1,-1))!=tile:continue
+			var hills:=child.get_node_or_null("ResourceGrounds")
+			if hills!=null:level+=hills.lift(x-dc*225.0,z-dr*195.0)
+			break
+	return level
 
 var preview_site_cache: Dictionary = {}
 var preview_entrance:MeshInstance3D

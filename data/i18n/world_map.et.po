@@ -92,3 +92,72 @@ msgstr "Iidsed varemed"
 
 msgid "Game loaded."
 msgstr "Mäng on laaditud."
+
+msgid "Quarry hills"
+msgstr "Kivimurru künkad"
+
+msgid "Iron mountain"
+msgstr "Rauamägi"
+
+msgid "Copper mountain"
+msgstr "Vasemägi"
+
+msgid "Tin mountain"
+msgstr "Tinamägi"
+
+msgid "Gem mountain"
+msgstr "Vääriskivimägi"
+
+msgid "Clay banks"
+msgstr "Savikaldad"
+
+msgid "Oil seeps"
+msgstr "Naftalätted"
+
+msgid "Vineyards"
+msgstr "Viinamarjaistandused"
+
+msgid "Olive groves"
+msgstr "Oliivisalud"
+
+msgid "Orchards"
+msgstr "Viljapuuaiad"
+
+msgid "Hazel groves"
+msgstr "Sarapikud"
+
+msgid "Banana groves"
+msgstr "Banaanisalud"
+
+msgid "Cocoa groves"
+msgstr "Kakaosalud"
+
+msgid "Rubber trees"
+msgstr "Kautšukipuud"
+
+msgid "Coffee slopes"
+msgstr "Kohvinõlvad"
+
+msgid "Tea slopes"
+msgstr "Teenõlvad"
+
+msgid "Spice gardens"
+msgstr "Vürtsiaiad"
+
+msgid "Sugar cane"
+msgstr "Suhkruroog"
+
+msgid "Flax fields"
+msgstr "Linapõllud"
+
+msgid "Dye fields"
+msgstr "Värvitaimede põllud"
+
+msgid "Mulberry groves"
+msgstr "Mooruspuusalud"
+
+msgid "Wild wheat"
+msgstr "Metsik nisu"
+
+msgid "worked"
+msgstr "kasutusel"

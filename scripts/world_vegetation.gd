@@ -19,6 +19,8 @@ const Navigation=preload("res://scripts/local_navigation.gd")
 const DetailLandscape=preload("res://scripts/detail_landscape.gd")
 const Visual=preload("res://scripts/visual_elevation.gd")
 var layout:=Landforms.new()
+const GroundView=preload("res://scripts/resource_ground_view.gd")
+var grounds:=preload("res://scripts/resource_grounds.gd").new()
 var route_mask:=preload("res://scripts/woodland_road_mask.gd").new()
 const CHUNK:=8
 const SCALE:=0.04
@@ -66,6 +68,10 @@ func _ready() -> void:
 			for surface in meshes[kind].get_surface_count():meshes[kind].surface_set_material(surface,material)
 		model.free()
 
+	# The old field stones were dark, smooth lumps on this map.
+	meshes["rock"]=GroundView.Art.mesh("boulder",0,true,true)
+	for variant in 3:meshes["rock/%d"%variant]=GroundView.Art.mesh("boulder",variant,true,true)
+
 func first_mesh(node: Node) -> MeshInstance3D:
 	if node is MeshInstance3D:return node
 	for child in node.get_children():
@@ -75,6 +81,7 @@ func first_mesh(node: Node) -> MeshInstance3D:
 
 func _process(delta: float) -> void:
 	if host==null or host.game.is_empty():return
+	grounds.host=host
 	if building_chunk:chunk_step.emit()
 	visible=not host.detail_mode
 	if not visible:return
@@ -133,6 +140,7 @@ func update_bands() -> void:
 	var wanted_growth:=snappedf(growth_at(band_zoom),.02)
 	if not is_equal_approx(wanted_growth,tree_growth):
 		tree_growth=wanted_growth
+		GroundView.Art.grow(1.0+(tree_growth-1.0)*.62)
 		for material:ShaderMaterial in map_materials.values():material.set_shader_parameter("map_growth",tree_growth)
 		for root in chunks.values():
 			if not is_instance_valid(root):continue
@@ -146,7 +154,7 @@ func invalidate_towns(positions: Array=[]) -> void:
 	build_serial+=1
 	if building_chunk:chunk_step.emit()
 	building_chunk=false;building_key=""
-	towns_dirty=true;camera_stamp=""
+	towns_dirty=true;camera_stamp="";grounds.town_stamp=-1
 	for key in chunks.keys():
 		var parts:=str(key).split(":");var chunk_c:=int(parts[0]);var chunk_r:=int(parts[1]);var affected:=positions.is_empty()
 		for tile in positions:
@@ -305,7 +313,7 @@ func build_chunk(key: String,serial: int) -> void:
 	var sets: Dictionary={}
 	for mesh_id in meshes:
 		if not str(mesh_id).ends_with(":far") and not str(mesh_id).ends_with(":near"):sets[mesh_id]=[]
-	var spacing:=5.0
+	var spacing:=5.0;var landmarks:=[]
 	for r in range(chunk_r*CHUNK,mini((chunk_r+1)*CHUNK,Grid.ROWS)):
 		for c in range(chunk_c*CHUNK,mini((chunk_c+1)*CHUNK,Grid.COLS)):
 			processed+=1
@@ -325,6 +333,9 @@ func build_chunk(key: String,serial: int) -> void:
 			clearings.append_array(cascade_vistas(c,r))
 			clearings.append_array(host.fantasy_sites.glades(Vector2i(c,r),true))
 			if host.get("mythic_world")!=null:clearings.append_array(host.mythic_world.glades(Vector2i(c,r)))
+			var places:=grounds.for_tile(c,r)
+			landmarks.append_array(places)
+			clearings.append_array(grounds.glades(Vector2i(c,r)))
 			if cell.mountain:continue
 			var biome: String=host.visual_biome(index)
 			var probability:=Scatter.probability(biome,spacing,0.60)
@@ -395,6 +406,7 @@ func build_chunk(key: String,serial: int) -> void:
 	var root:=Node3D.new();add_child(root);chunks[key]=root;chunk_vision[key]=initial_vision
 	var center:=Vector3((chunk_c*CHUNK+CHUNK/2.0-Grid.COLS/2.0)*host.CELL_SIZE,0,(chunk_r*CHUNK+CHUNK/2.0-Grid.ROWS/2.0)*host.CELL_SIZE)
 	center.y=host.world_marker_height(center);root.set_meta("chunk_center",center)
+	GroundView.add_world(root,host,landmarks)
 	for tree_kind in sets:
 		var all: Array=sets[tree_kind]
 		if all.is_empty():continue
@@ -480,7 +492,7 @@ func add_small_nature(sets: Dictionary,biome: String,cell: Dictionary,center: Ve
 
 func append_small_nature(sets: Dictionary,kind: String,p: Vector2,model_scale: float,rotation: float,tint: Color) -> void:
 	# The stored colours are nearly black under the open light of the map.
-	var lift:=2.3 if kind=="rock" else 1.9
+	var lift:=1.12 if kind=="rock" else 1.9
 	tint=Color(tint.r*lift,tint.g*lift,tint.b*lift)
 	if not sets.has(kind) or near_town(p) or route_mask.near(p):return
 	var position:=Vector3((p.x-Grid.WORLD_CENTER_X)*SCALE,Terrain.mesh_elevation(host.world_mesh_samples,p.x,p.y),(p.y-Grid.WORLD_CENTER_Z)*SCALE)
@@ -651,11 +663,13 @@ func add_detail_landforms(parent:Node3D,c:int,r:int,heights:Array,visual:PackedV
 		batches[key].append(Transform3D(frame,Vector3(local.x,y,local.y)))
 		if item.kind=="caldera":Art.Forms.plume(parent,batches[key].back(),host.grid[r*Grid.COLS+c])
 	parent.set_meta("wetland_footprints",footprints)
+	grounds.host=host
+	var places:=GroundView.new();parent.add_child(places);places.setup(host,Vector2i(c,r),heights,visual)
 	parent.set_meta("waterfall_lip_glades",cascade_vistas(c,r))
 	for key:String in batches:
 		var multi:=MultiMesh.new()
 		multi.transform_format=MultiMesh.TRANSFORM_3D
-		multi.mesh=shaped_pools[key] if shaped_pools.has(key) else Art.make(key.get_slice("/",0),int(key.get_slice("/",1)),true)
+		multi.mesh=shaped_pools[key] if shaped_pools.has(key) else GroundView.Art.mesh("boulder",int(key.get_slice("/",1)),false,false) if key.begins_with("rock/") else Art.make(key.get_slice("/",0),int(key.get_slice("/",1)),true)
 		multi.instance_count=batches[key].size()
 		for i in multi.instance_count:multi.set_instance_transform(i,batches[key][i])
 		var node:=MultiMeshInstance3D.new();node.name="Landform_"+key.replace("/","_")

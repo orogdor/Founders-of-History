@@ -155,6 +155,8 @@ func describe() -> void:
 		var word:String=host.tr(str(Economy.DATA.data.resource_names.get(kind,kind)));goods.append(word.left(1).to_upper()+word.substr(1))
 	goods.sort()
 	if not goods.is_empty():lines.append([", ".join(goods),UiTheme.TEXT])
+	var landmark:String=host.world_vegetation.grounds.title(tile) if cell.land else ""
+	if not landmark.is_empty():lines.append([landmark,UiTheme.GOOD])
 	var pace:=LivingAtlas.travel(cell,host.elapsed)
 	if cell.land and pace<.99:lines.append([host.tr("Slow ground · travel %d%%")%roundi(pace*100),UiTheme.WARN])
 	if cell.get("mountain",false):lines.append([host.tr("Impassable without a pass"),UiTheme.WARN])

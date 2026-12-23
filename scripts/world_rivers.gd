@@ -251,6 +251,10 @@ static func sample(cells: Array,heights: PackedFloat32Array,cell: Dictionary,gra
 	var width0:=maxf(1.5,float(cell.get("riverWidth",3)))
 	var width1:=maxf(width0,float(target.get("riverWidth",width0*1.18)))
 	var lake0:=float(graph.lakes.get(index_of(cell),0));var lake1:=float(graph.lakes.get(index_of(target),0)) if target.land else 0.0
+	# A side stream keeps its own width; only the main stem opens into a lake or a
+	# broad river, otherwise the end of the stream lies across it as a square slab.
+	if side_stream(cell,graph):
+		lake1=0.0;width1=minf(width1,maxf(width0*1.15,width0+.6))
 	# Fade the shorter coastal spread in over the neighbouring reach so the
 	# same junction never has two widths. Preserve all other inland rivers.
 	var after_target:=cell_at(cells,target.riverTo) if target.get("riverTo") is Dictionary else {}
@@ -283,6 +287,11 @@ static func sample(cells: Array,heights: PackedFloat32Array,cell: Dictionary,gra
 	graph.sample_cache[cache_key]=result
 	return result
 
+static func side_stream(cell: Dictionary,graph: Dictionary) -> bool:
+	if not cell.get("riverTo") is Dictionary:return false
+	var into:Array=graph.incoming.get(int(cell.riverTo.r)*Grid.COLS+int(cell.riverTo.c),[])
+	return into.size()>1 and (int(into[0].c)!=int(cell.c) or int(into[0].r)!=int(cell.r))
+
 static func sea_share(heights: PackedFloat32Array,p: Dictionary) -> float:
 	if Terrain.mouths!=null:
 		var left:float=Terrain.mouths.strip(p.x,p.z)
@@ -313,6 +322,11 @@ static func add_surface(mesh: ArrayMesh,cells: Array,heights: PackedFloat32Array
 		var points:=sample(cells,heights,cell,graph,12)
 		var headwater:bool=graph.incoming.get(index_of(cell),[]).is_empty()
 		var target:=cell_at(cells,cell.riverTo)
+		# A side stream fades into the water it joins instead of lying over it.
+		var joins:=0.0;var junction:=Vector2.ZERO
+		if side_stream(cell,graph) and target.get("land",false):
+			var below:=sample(cells,heights,target,graph,12)
+			if below.size()>1:joins=float(below[0].width);junction=Vector2(below[0].x,below[0].z)
 		var start_ford:=crossing_station(cells,heights,cell,graph,true)
 		var end_ford:=crossing_station(cells,heights,target,graph,true)
 		for i in range(points.size()-1):
@@ -365,6 +379,8 @@ static func add_surface(mesh: ArrayMesh,cells: Array,heights: PackedFloat32Array
 			var uvs: Array=[Vector2(0,0),Vector2(1,0),Vector2(0,1),Vector2(0,1),Vector2(1,0),Vector2(1,1)]
 			# Over open water the lake or the sea shows its own surface.
 			var spring_a:=smooth(float(i)/3.0) if headwater else 1.0;var spring_b:=smooth(float(i+1)/3.0) if headwater else 1.0
+			if joins>0.0:
+				spring_a*=smoothstep(joins*.30,joins*.95,pa2.distance_to(junction));spring_b*=smoothstep(joins*.30,joins*.95,pb2.distance_to(junction))
 			var a_ink:=Color(ca.x,ca.y,ca.z,sea_share(heights,a)*spring_a);var b_ink:=Color(cb.x,cb.y,cb.z,sea_share(heights,b)*spring_b)
 			var ink: Array=[a_ink,a_ink,b_ink,b_ink,a_ink,b_ink]
 			for j in vertices.size():

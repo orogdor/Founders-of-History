@@ -222,7 +222,9 @@ static func features(cell:Dictionary,seed_value:int)->Array:
 	match cell.ecotype:
 		"volcano":feature(result,"caldera",center,17.,10.,angle)
 		"glacier":
-			for j in 3:feature(result,"serac",center+axis*(j-1)*9.,10.,4.+j,angle+.36*j)
+			# Broken ice shows in a few places of a glacier, not on every tile of it.
+			if Geo.noise(c-73,r+218,seed_value)>.72:
+				for j in 2:feature(result,"serac",center+axis*(j-.5)*8.,6.5-j*1.6,2.4+j*.5,angle+.36*j)
 		"oasis":feature(result,"oasis",center+axis*11.,6.,4.,angle)
 		"marsh","delta":
 			for j in 3:

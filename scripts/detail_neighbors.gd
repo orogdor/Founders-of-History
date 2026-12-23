@@ -218,6 +218,7 @@ func add_known_nature(host: Node,tile: Node3D,at: Vector2i,heights: Array,index:
 	nature.landscape_glades.append_array(tile.get_meta("waterfall_lip_glades",[]))
 	nature.landscape_glades.append_array(host.fantasy_sites.glades(at))
 	nature.landscape_glades.append_array(host.mythic_world.glades(at))
+	nature.landscape_glades.append_array(host.world_vegetation.grounds.glades(at))
 	tile.add_child(nature);nature.add_nature(nature.tree_biome)
 	nature.near_sea=preload("res://scripts/coastal_habitats.gd").shoreline(at,host.grid)!=null
 	if host.grid[index].land or nature.near_sea:

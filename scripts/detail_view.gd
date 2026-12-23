@@ -215,6 +215,7 @@ func build(cells: Array, c: int, r: int, terrain_color: Color, biome: String, se
 	landscape_glades.append_array(get_meta("waterfall_lip_glades",[]))
 	if host!=null and host.has_method("detail_landscape_for"):landscape_glades.append_array(host.fantasy_sites.glades(Vector2i(c,r)))
 	if host!=null and host.has_method("detail_landscape_for"):landscape_glades.append_array(host.mythic_world.glades(Vector2i(c,r)))
+	if host!=null and host.has_method("detail_landscape_for"):landscape_glades.append_array(host.world_vegetation.grounds.glades(Vector2i(c,r)))
 	near_sea=preload("res://scripts/coastal_habitats.gd").shoreline(Vector2i(c,r),cells)!=null
 	add_nature(biome)
 	if cells[r*Terrain.Grid.COLS+c].land or near_sea:add_ground_cover(biome)
@@ -245,7 +246,17 @@ func ensure_detail_person() -> void:
 	person.set_meta("detail_settler",true)
 
 func display_height(x: float,z: float) -> float:
-	return Terrain.visual_rendered_height(heights,visual_heights,x,z)
+	return Terrain.visual_rendered_height(heights,visual_heights,x,z)+resource_lift(x,z)
+
+# Trees, people and houses stand on a mineral hill, not inside it.
+func resource_lift(x: float,z: float) -> float:
+	if not is_instance_valid(resource_places):
+		resource_places=get_node_or_null("ResourceGrounds")
+		if resource_places==null and get_parent()!=null:resource_places=get_parent().get_node_or_null("ResourceGrounds")
+		if resource_places==null:return 0.0
+	return 0.0 if resource_places.hills.is_empty() else resource_places.lift(x,z)
+
+var resource_places: Node3D
 
 var ruin_plug: Node3D
 var ruin_relic: Node3D
@@ -1599,6 +1610,7 @@ func sync_tree_instances(now: float,buildings: Array=[]) -> void:
 		var kind: String=key.split(":")[0]
 		var height:=detail_tree_height(kind,float(resource.id))
 		var transform:=tree_transform(resource,heights,now,visual_heights)
+		transform.origin.y+=resource_lift(resource.x,resource.z)
 		var growth:=transform.basis.get_scale().x
 		if tree_mountain or transform.origin.y<0.5 or Landscape.near_water(Vector2(resource.x,resource.z),river_segments,1.55):transform=HIDDEN_TREE_TRANSFORM
 		transform.basis=Basis(Vector3.UP,float(resource.id)*0.39)*transform.basis.scaled(Vector3.ONE*(0.9*height/float(TREE_REFERENCE_HEIGHTS[kind])))
