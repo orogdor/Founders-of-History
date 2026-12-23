@@ -188,8 +188,9 @@ func fits(at: Vector2,radius: float,tile: Vector2i,town: Dictionary,hill: bool,s
 			var h:=ground(p);low=minf(low,h);high=maxf(high,h);under[where]=true
 			if h<=Terrain.OCEAN_Y+.02 or nature.route_mask.near(p):return false
 			if spot==Vector2.INF and nature.near_town(p):return false
-			if nature.near_river(p,where.x,where.y,1.6):return false
 	if high-low>(1.5 if hill else .8):return false
+	# One look at the whole disk: the river lists of a valley are long.
+	if nature.near_river(at,tile.x,tile.y,radius+1.2):return false
 	for at_tile:Vector2i in under:
 		if at_tile!=tile:
 			# A neighbouring landmark keeps its own ground.

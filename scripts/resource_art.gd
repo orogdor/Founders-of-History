@@ -157,7 +157,7 @@ static func profile(kind: String,noise: FastNoiseLite,x: float,z: float,cut: boo
 	if kind in ["clay","oil"]:
 		# A shallow basin with a raised, broken bank.
 		var bank:=exp(-pow((r-rim*.66)/.19,2.0))*smoothstep(0.0,.30,e)*(.55+.5*noise.get_noise_2d(x*2.2,z*2.2))
-		var floor_:=.05*smoothstep(.18,.40,e)*(1.0+.5*noise.get_noise_2d(x*5.0,z*5.0))
+		var floor_:=(.11+.13*noise.get_noise_2d(x*3.4,z*3.4))*smoothstep(.18,.40,e)
 		if z>0.0:bank*=1.0-.92*(1.0-smoothstep(.16,.40,absf(x)))
 		return bank+floor_-SKIRT*smoothstep(0.0,.25,-e)
 	var h:=0.0
@@ -226,13 +226,14 @@ static func hill(kit: Kit,kind: String,variant: int,cut: bool,far: bool) -> void
 				kit.rock(p,t.map(func(k):return (up[k.y][k.x]*.62+flat*.38).normalized()),t.map(func(k):return paint[k.y][k.x]),t.map(func(k):return vein[k.y][k.x]),t.map(func(k):return green[k.y][k.x]),index)
 	if kind=="gems":crystals(kit,noise,variant,cut,far)
 	if kind in ["clay","oil"]:
-		var ink:=Color("9b7b5c") if kind=="clay" else Color("0b0a0c")
-		var ring:=9 if far else 16
+		var ink:=Color("8f8270") if kind=="clay" else Color("0b0a0c")
+		# A level sheet over the uneven floor: water stands only in the hollows.
+		var ring:=10 if far else 28;var bands:=2 if far else 6
+		var at:=func(i: int,k: int):return Vector3(cos(TAU*i/ring)*.44*k/bands,.116,sin(TAU*i/ring)*.44*k/bands)
 		for i in ring:
-			var t:=TAU*i/ring;var u:=TAU*(i+1)/ring
-			var size:=func(a):return .19+.045*sin(a*3.0+variant)
-			kit.tri(Vector3(0,.10,0),Vector3(cos(t)*size.call(t),.10,sin(t)*size.call(t)),Vector3(cos(u)*size.call(u),.10,sin(u)*size.call(u)),ink,WATER)
-			kit.tri(Vector3(0,.10,0),Vector3(cos(u)*size.call(u),.10,sin(u)*size.call(u)),Vector3(cos(t)*size.call(t),.10,sin(t)*size.call(t)),ink,WATER)
+			for k in bands:
+				kit.tri(at.call(i,k),at.call(i+1,k+1),at.call(i,k+1),ink,WATER)
+				if k>0:kit.tri(at.call(i,k),at.call(i+1,k),at.call(i+1,k+1),ink,WATER)
 
 static func crystals(kit: Kit,noise: FastNoiseLite,variant: int,cut: bool,far: bool) -> void:
 	var rng:=RandomNumberGenerator.new();rng.seed=93+variant*17

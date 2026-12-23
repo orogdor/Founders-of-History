@@ -49,6 +49,7 @@ var build_serial:=0
 var lod_stamp: String=""
 
 func _ready() -> void:
+	grounds.host=host # the detail map and WorldLife ask before the first chunk is drawn
 	for kind in TREE_KINDS:
 		for variant in 5:
 			var key: String=kind+":"+str(variant)

@@ -90,8 +90,10 @@ void fragment() {
 		ROUGHNESS=.9;BACKLIGHT=ink*.25;
 	} else if(substance<5.5) {
 		ROUGHNESS=.12;SPECULAR=.6;
-		float ring=sin(length(place.xz)*(overview?1.2:5.)-founders_wind.w*1.4);
-		ink*=1.+.10*ring;
+		// Wind on a small pool: crossing, wandering ripples.
+		vec2 pool=place.xz*(overview?.9:2.4);float drift=founders_wind.w*.5;
+		float ripple=sin(pool.x+sin(pool.y*.8+drift)*1.6)*sin(pool.y*1.2+sin(pool.x*.9-drift)*1.6);
+		ink*=1.+.05*ripple;
 	} else {
 		EMISSION=ink*1.6;
 	}

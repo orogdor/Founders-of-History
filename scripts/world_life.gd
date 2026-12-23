@@ -20,6 +20,8 @@ var animals: Array=[]
 var shoals: Array=[]
 var whales: Array=[]
 var fires: Array=[]
+var rows: Array=[]
+var columns:=Vector2i.ZERO
 var smoke: MultiMeshInstance3D
 var flock:=[]
 var shadows: MeshInstance3D
@@ -35,6 +37,7 @@ func _process(delta: float) -> void:
 	clock+=delta
 	if clock>.5:
 		clock=0.0;survey()
+	look()
 	var now:float=host.elapsed
 	animate(now)
 	cover(now)
@@ -51,34 +54,46 @@ func survey() -> void:
 	var reach:=clampi(ceili(host.zoom*.62)+2,6,24)
 	var next:="%d:%d:%d:%s:%d"%[c/3,r/3,reach/3,host.game.get("visionRevision",0),int(host.game.seed)]
 	if next==stamp:return
-	stamp=next;animals.clear();shoals.clear();whales.clear();fires.clear()
+	stamp=next;rows.clear()
+	animals.clear();shoals.clear();whales.clear();fires.clear()
 	if host.zoom>SMOKE_ZOOM+8.0:return
-	var seed:=int(host.game.seed);var nature:Node=host.world_vegetation;nature.ensure_towns();nature.grounds.refresh()
+	var nature:Node=host.world_vegetation;nature.ensure_towns();nature.grounds.refresh()
 	for tile:Vector2i in nature.grounds.towns:
 		if maxi(absi(tile.x-c),absi(tile.y-r))>reach+2 or not known(tile.x,tile.y):continue
 		for place:Dictionary in nature.grounds.for_tile(tile.x,tile.y):
 			if place.worked:fires.append(place.at+Vector2(sin(place.yaw),cos(place.yaw))*place.radius*(.52 if place.hill else .60))
 	puff()
-	for z in range(maxi(0,r-reach),mini(Grid.ROWS,r+reach+1)):
-		for x in range(maxi(0,c-reach),mini(Grid.COLS,c+reach+1)):
-			if not known(x,z):continue
-			var cell:Dictionary=host.grid[z*Grid.COLS+x];var roll:=random(x,z,seed,41)
-			if not cell.land:
-				if x<3 or z<3 or x>Grid.COLS-4 or z>Grid.ROWS-4:continue
-				if cell.get("deposits",{}).get("fish",false) and roll>.80 and shoals.size()<14:shoals.append({"at":Grid.center(x,z)+Vector2(random(x,z,seed,42)-.5,random(x,z,seed,43)-.5)*24.0,"phase":roll*97.0})
-				elif roll<.022 and float(cell.h)<-7.0 and whales.size()<4:whales.append({"at":Grid.center(x,z),"phase":roll*4100.0,"turn":random(x,z,seed,44)*TAU})
-				continue
-			if roll<.90 or cell.get("mountain",false) or cell.get("river",false) or animals.size()>150:continue
-			host.city_cell_data({"c":x,"r":z})
-			if not cell.get("deposits",{}).get("game",false) or nature.grounds.towns.has(Vector2i(x,z)) or not nature.grounds.over(Vector2i(x,z)).is_empty():continue
-			var kinds:Array=HERDS.get(str(host.visual_biome(z*Grid.COLS+x)).trim_prefix("coastal_"),[])
-			if kinds.is_empty():continue
-			var kind:String=kinds[floori(random(x,z,seed,45)*kinds.size())]
-			var middle:=Grid.center(x,z)+Vector2(random(x,z,seed,46)-.5,random(x,z,seed,47)-.5)*16.0
-			for i in (1+int(roll>.96) if kind in LONERS else 4+floori(random(x,z,seed,48)*5.0)):
-				var home:=middle+Vector2.from_angle(i*2.4+roll*40.0)*(2.4*sqrt(float(i))+1.0)
-				if nature.near_town(home) or nature.route_mask.near(home) or nature.near_river(home,x,z,2.0):continue
-				animals.append({"kind":kind,"home":home,"phase":roll*61.0+i*1.7,"size":lerpf(.82,1.10,random(x*7+i,z,seed,49))*(.62 if i==3 else 1.0)})
+	columns=Vector2i(maxi(0,c-reach),mini(Grid.COLS,c+reach+1))
+	for z in range(maxi(0,r-reach),mini(Grid.ROWS,r+reach+1)):rows.append(z)
+	rows.sort_custom(func(a,b):return absi(a-r)<absi(b-r))
+
+## A jump across the map meets many tiles for the first time, so rows are looked over
+## within a small part of each frame, nearest first.
+func look(budget:=1500) -> void:
+	var from:=Time.get_ticks_usec()
+	while not rows.is_empty() and Time.get_ticks_usec()-from<budget:row(rows.pop_front())
+
+func row(z: int) -> void:
+	var seed:=int(host.game.seed);var nature:Node=host.world_vegetation
+	for x in range(columns.x,columns.y):
+		if not known(x,z):continue
+		var cell:Dictionary=host.grid[z*Grid.COLS+x];var roll:=random(x,z,seed,41)
+		if not cell.land:
+			if x<3 or z<3 or x>Grid.COLS-4 or z>Grid.ROWS-4:continue
+			if cell.get("deposits",{}).get("fish",false) and roll>.80 and shoals.size()<14:shoals.append({"at":Grid.center(x,z)+Vector2(random(x,z,seed,42)-.5,random(x,z,seed,43)-.5)*24.0,"phase":roll*97.0})
+			elif roll<.022 and float(cell.h)<-7.0 and whales.size()<4:whales.append({"at":Grid.center(x,z),"phase":roll*4100.0,"turn":random(x,z,seed,44)*TAU})
+			continue
+		if roll<.90 or cell.get("mountain",false) or cell.get("river",false) or animals.size()>150:continue
+		host.city_cell_data({"c":x,"r":z})
+		if not cell.get("deposits",{}).get("game",false) or nature.grounds.towns.has(Vector2i(x,z)) or not nature.grounds.over(Vector2i(x,z)).is_empty():continue
+		var kinds:Array=HERDS.get(str(host.visual_biome(z*Grid.COLS+x)).trim_prefix("coastal_"),[])
+		if kinds.is_empty():continue
+		var kind:String=kinds[floori(random(x,z,seed,45)*kinds.size())]
+		var middle:=Grid.center(x,z)+Vector2(random(x,z,seed,46)-.5,random(x,z,seed,47)-.5)*16.0
+		for i in (1+int(roll>.96) if kind in LONERS else 4+floori(random(x,z,seed,48)*5.0)):
+			var home:=middle+Vector2.from_angle(i*2.4+roll*40.0)*(2.4*sqrt(float(i))+1.0)
+			if nature.near_town(home) or nature.route_mask.near(home) or nature.near_river(home,x,z,2.0):continue
+			animals.append({"kind":kind,"home":home,"phase":roll*61.0+i*1.7,"size":lerpf(.82,1.10,random(x*7+i,z,seed,49))*(.62 if i==3 else 1.0)})
 
 ## Thin smoke over the yards of working mines and plantations.
 func puff() -> void:
