@@ -218,6 +218,11 @@ func start_plan() -> void:
 		painting=WorkerThreadPool.add_task(func():painted=Plan.paint(strokes),false,"town plan")
 		return
 
+## The painter writes its result into this node, so the node may not go before it is done.
+func _exit_tree() -> void:
+	if painting<0:return
+	WorkerThreadPool.wait_for_task_completion(painting);painting=-1;painted=null
+
 func finish_plan() -> void:
 	if painting<0 or not WorkerThreadPool.is_task_completed(painting):return
 	WorkerThreadPool.wait_for_task_completion(painting);painting=-1
