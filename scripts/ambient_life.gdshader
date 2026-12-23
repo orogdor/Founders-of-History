@@ -31,7 +31,10 @@ void vertex() {
 		vec3 d = vec3(0.71 * cos(t * 0.71) + 0.68 * cos(t * 1.93), 0.0, -0.53 * sin(t * 0.53) + 0.66 * cos(t * 2.21));
 		float flap = 0.95 * sin(clock * 21.0 + ph * 3.0) + 0.35;
 		v = vec3(v.x * cos(flap), abs(v.x) * sin(flap), v.z);
-		VERTEX = yaw(v, atan(d.x, d.z)) + path;
+		// Life-size beside a walker, larger only when seen from the town view.
+		vec3 centre = (MODEL_MATRIX * vec4(path, 1.0)).xyz;
+		float away = distance(centre, CAMERA_POSITION_WORLD);
+		VERTEX = yaw(v * mix(0.16, 1.0, smoothstep(4.0, 34.0, away)), atan(d.x, d.z)) + path;
 	} else if (kind == 1) {
 		float t = clock * 0.35 + ph;
 		vec3 drift = vec3(sin(t * 0.9) * 1.3 + sin(t * 2.3) * 0.3, 0.6 + 0.45 * sin(t * 0.7 + 1.0), cos(t * 0.8) * 1.3 + sin(t * 1.7) * 0.3);

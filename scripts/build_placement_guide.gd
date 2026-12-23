@@ -14,6 +14,7 @@ const ENTRANCE := Color("ffe6a4")
 const LINK := Color("8af5df")
 const WARNING := Color("ffa28b")
 const LOT := Color("e8c67a")
+const SITE := Color("f1ffd2")
 
 static var guide_material: StandardMaterial3D
 
@@ -209,16 +210,44 @@ static func public_line(mask: PackedByteArray, origin: Vector2i, from: Vector2, 
 		if mask[p.y*GRID_SIDE+p.x]==0:return false
 	return true
 
-static func guide_mesh(door: Vector2, front: Vector2, route: PackedVector2Array, height_at: Callable, parcel: PackedVector2Array, blocked: bool, blocker: Dictionary = {}) -> ArrayMesh:
+## Outline of the walls to be built, turned with the preview.
+static func footprint(candidate: Dictionary, plan: Dictionary, yaw: float) -> PackedVector2Array:
+	var centre := Vector2(float(candidate.x),float(candidate.z))
+	var half := Vector2(float(plan.get("extentX",0)),float(plan.get("extentZ",0)))
+	var turn := yaw
+	if half.x<.4 or half.y<.4:
+		var rect: Variant = Navigation.clearance(candidate)
+		if rect==null:return PackedVector2Array()
+		half=Vector2(float(rect.rx),float(rect.rz))
+		turn=0.0
+	var out := PackedVector2Array()
+	for corner: Vector2 in [Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1)]:
+		out.append(centre+(corner*half).rotated(-turn))
+	return out
+
+static func guide_mesh(door: Vector2, front: Vector2, route: PackedVector2Array, height_at: Callable, parcel: PackedVector2Array, blocked: bool, blocker: Dictionary = {}, footprint := PackedVector2Array()) -> ArrayMesh:
 	if guide_material==null:
 		guide_material=StandardMaterial3D.new()
 		guide_material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 		guide_material.cull_mode=BaseMaterial3D.CULL_DISABLED
 		guide_material.vertex_color_use_as_albedo=true
 		guide_material.disable_fog=true
+		# In a dense forest the canopy would hide the site. The same lines are
+		# drawn once more over the trees, softly, so the plot is always readable.
+		var above:=guide_material.duplicate() as StandardMaterial3D
+		above.no_depth_test=true
+		above.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+		above.albedo_color=Color(1,1,1,.72)
+		above.render_priority=20
+		guide_material.next_pass=above
 	var s:=SurfaceTool.new()
 	s.begin(Mesh.PRIMITIVE_TRIANGLES)
 	s.set_material(guide_material)
+	for i in footprint.size():
+		var a:=footprint[i]
+		var b:=footprint[(i+1)%footprint.size()]
+		strip(s,a,b,.30,.18,OUTLINE,height_at)
+		strip(s,a,b,.17,.21,WARNING if blocked else SITE,height_at)
 	for i in parcel.size():
 		var a:=parcel[i]
 		var b:=parcel[(i+1)%parcel.size()]

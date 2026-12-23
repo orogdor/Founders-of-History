@@ -7,6 +7,29 @@ const LONGEST_RESPITE:=3600.0
 # Men in the field for each point of a band's strength.
 const MEN_PER_POINT:=6
 const RANGE:=28
+const WALLS:=["palisade","stonewall","reinforced_wall","woodgate","gatehouse"]
+const SCREEN_REACH:=9.0
+
+## What the town should do next, given what it already has. A town with a
+## palisade is never told to build one.
+static func advice(guard:Dictionary)->String:
+	if int(guard.get("walls",0))>0 and not guard.get("ring",false):
+		return "The wall ring still has an opening: close it, or station soldiers in the town."
+	if guard.get("ring",false):
+		return "The ring held only part of the band: man a tower on their road or station soldiers in the town."
+	if guard.get("guarded",false):
+		return "One tower is not enough here: close a palisade ring or station soldiers in the town."
+	return "Build a palisade and a manned watchtower, or keep warriors in the town."
+
+## Defenders who almost hold lose little; an open town loses the full share.
+static func loss_share(base:float,guard:Dictionary)->float:
+	var pressure:=maxf(1.0,float(guard.get("pressure",1)))
+	return base*clampf((pressure-float(guard.get("strength",0)))/pressure,0.25,1.0)
+
+## Saves from before losses were counted still remember recent hits.
+static func losses_before(town:Dictionary)->int:
+	if town.has("raidLossesInRow"):return int(town.raidLossesInRow)
+	return mini(3,int(town.get("civicRaidV1",{}).get("hits",0)))
 
 static func distance(a: Dictionary,b: Dictionary) -> int:
 	return absi(int(a.c)-int(b.c))+absi(int(a.r)-int(b.r))
@@ -21,6 +44,13 @@ static func defence(state: Dictionary,town: Dictionary,age: int,raid: Dictionary
 	var direction:=Vector2(float(raid.get("fc",town.c))-float(town.c),float(raid.get("fr",town.r))-float(town.r))
 	var approach:=hall+direction.normalized()*70.
 	var guarded := false
+	var walls := 0
+	var screened := false
+	for b: Dictionary in town.economy.buildings:
+		if b.type in WALLS and b.get("ready",false) and float(b.get("hp",1))>0.:
+			walls+=1
+			var piece:=Vector2(float(b.get("x",0)),float(b.get("z",0)))
+			if direction!=Vector2.ZERO and piece.distance_to(Geometry2D.get_closest_point_to_segment(piece,hall,approach))<=SCREEN_REACH:screened=true
 	for b: Dictionary in town.economy.buildings:
 		if b.type not in ["watchtower","stonetower","keep","gatehouse"] or not b.get("ready",false) or b.get("disabled",false) or float(b.get("hp",0))<=0.:continue
 		var point:=Vector2(float(b.get("x",0)),float(b.get("z",0)))
@@ -48,10 +78,21 @@ static func defence(state: Dictionary,town: Dictionary,age: int,raid: Dictionary
 	var organized:bool=raid.get("capital_assault",false)
 	# A lone tower covers one approach, not the entire capital. A standing
 	# enclosure connects the defenders; a large army can still substitute.
-	var support: int=(3 if ring else 0)+(1 if guarded else 0) if organized else 0
+	# An unfinished ring helps only where it stands across the band's road.
+	var support: int=(3 if ring else 1 if screened else 0)+(1 if guarded else 0) if organized else 0
 	var hero_power := 0 if organized else clampi(int(raid.get("heroCoverV1",{}).get("power",0)),0,6)
-	var full: bool=(guarded and not organized) or men*2+civic+support+hero_power>=pressure
-	return {"support":support+civic,"full":full,"some":ring or guarded or men>0 or civic>0 or hero_power>0,"civic":civic,"military":men,"pressure":pressure,"ring":ring,"organized":organized}
+	var strength:=men*2+civic+support+hero_power
+	var full: bool=(guarded and not organized) or strength>=pressure
+	return {"strength":strength,"walls":walls,"guarded":guarded,"support":support+civic,"full":full,"some":ring or guarded or men>0 or civic>0 or hero_power>0,"civic":civic,"military":men,"pressure":pressure,"ring":ring,"organized":organized}
+
+## Seconds until the next band arrives, or -1.
+static func arrival(state: Dictionary,town: Dictionary) -> int:
+	var soonest:=-1
+	for raid: Dictionary in state.get("raidsV276",[]):
+		if int(raid.to)!=int(town.id):continue
+		var eta:=maxi(0,ceili(float(raid.start)+float(raid.eta)-float(state.time)))
+		if soonest<0 or eta<soonest:soonest=eta
+	return soonest
 
 static func warning(state: Dictionary,town: Dictionary) -> String:
 	for raid: Dictionary in state.get("raidsV276",[]):
@@ -137,12 +178,13 @@ static func tick(state: Dictionary,dt: float,peace: bool,fight:=Callable()) -> A
 static func settle(state:Dictionary,raid:Dictionary,town:Dictionary,site:Dictionary,guard:Dictionary)->Array:
 	var messages:Array=[]
 	var age:=int(raid.get("age",0))
+	var earlier:=losses_before(town)
 	Watch.remember(town,raid,float(state.time),not guard.full)
 	# A second camp cannot immediately dispatch against the same town.
 	var small:=float(town.economy.realms[town.team].get("pop",0))<12
 	# A town that has just been stripped has little left to take. Each loss
 	# in a row doubles the respite, and the first successful defence ends it.
-	var losses:=0 if guard.full else int(town.get("raidLossesInRow",0))+1
+	var losses:=0 if guard.full else earlier+1
 	town.raidLossesInRow=losses
 	town.raidRecoveryUntil=float(state.time)+minf(LONGEST_RESPITE,(900. if small else INTERVAL)*pow(2.,maxi(0,losses-1)))
 	if guard.full:
@@ -163,6 +205,7 @@ static func settle(state:Dictionary,raid:Dictionary,town:Dictionary,site:Diction
 	var share:=.12 if guard.some else .25
 	if small:
 		share=.08 if guard.some and not raid.get("capital_assault",false) else minf(.15,share)
+	share=loss_share(share,guard)
 	var realm: Dictionary=town.economy.realms[town.team];var resources: Dictionary=realm.resources
 	var keys: Array=["bread","wood","stone","gold"]
 	if age>=1:keys.append_array(["bronze","copper"])
@@ -175,7 +218,7 @@ static func settle(state:Dictionary,raid:Dictionary,town:Dictionary,site:Diction
 	if captive:realm.pop-=1
 	if int(town.team)==0:
 		var goods: String=", ".join(taken) if not taken.is_empty() else "there was nothing to take"
-		messages.append({"warn":true,"text":"Bandits plundered "+raid_label(town,site)+": "+goods+(" and took one resident captive" if captive else "")+". Build a palisade/watchtower or keep warriors in the town.","city":int(town.id),"notice_id":"raider:"+str(raid.id)+":result","notice_kind":"raid_result","c":int(site.c),"r":int(site.r)})
+		messages.append({"warn":true,"text":"Bandits plundered "+raid_label(town,site)+": "+goods+(" and took one resident captive" if captive else "")+". "+advice(guard),"city":int(town.id),"notice_id":"raider:"+str(raid.id)+":result","notice_kind":"raid_result","c":int(site.c),"r":int(site.r)})
 	return messages
 
 static func is_raider(site:Dictionary)->bool:

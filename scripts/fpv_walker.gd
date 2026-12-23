@@ -11,6 +11,12 @@ var host: Node
 var active:=false
 var placing:=false
 var placed:=false
+const Raids=preload("res://scripts/world_raids.gd")
+var notice: Label
+var alarm: Label
+var notice_revision:=-1
+var notice_age:=99.0
+var alarm_clock:=0.0
 var switching:=false
 var tile:=Vector2i.ZERO
 var pos:=Vector3.ZERO
@@ -73,10 +79,47 @@ func _ready() -> void:
 	tower_ladder_button.pressed.connect(use_tower_ladder)
 	bar.add_child(tower_ladder_button)
 	hint=Label.new();hint.text="Click a spot on the detail map to place the character · Esc cancels";hint.position=Vector2(20,65);hint.visible=false;overlay.add_child(hint)
+	notice=notice_label(58,Color("f6e6bf"))
+	alarm=notice_label(104,Color("ffb09a"))
 	touch_stick=Panel.new();touch_stick.size=Vector2(110,110);touch_stick.mouse_filter=Control.MOUSE_FILTER_IGNORE;touch_stick.visible=false
 	var ring:=StyleBoxFlat.new();ring.bg_color=Color(0.08,0.12,0.12,0.32);ring.border_color=Color(1,1,1,0.45);ring.set_border_width_all(2);ring.set_corner_radius_all(55);touch_stick.add_theme_stylebox_override("panel",ring);bar.add_child(touch_stick)
 	touch_knob=Panel.new();touch_knob.size=Vector2(38,38);touch_knob.position=Vector2(36,36);touch_knob.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	var knob_style:=StyleBoxFlat.new();knob_style.bg_color=Color(1,1,1,0.5);knob_style.set_corner_radius_all(19);touch_knob.add_theme_stylebox_override("panel",knob_style);touch_stick.add_child(touch_knob)
+
+func notice_label(top: float,color: Color) -> Label:
+	var label:=Label.new()
+	label.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	label.anchor_left=.24;label.anchor_right=.76;label.offset_top=top
+	label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	label.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_size_override("font_size",19)
+	label.add_theme_color_override("font_color",color)
+	label.add_theme_color_override("font_outline_color",Color(0.05,0.07,0.09,0.92))
+	label.add_theme_constant_override("outline_size",7)
+	label.hide();bar.add_child(label)
+	return label
+
+## The HUD is hidden on foot, so news and an approaching raid are shown here.
+func refresh_notices(dt: float) -> void:
+	var revision:=int(host.status.get_meta("revision",0))
+	if revision!=notice_revision:
+		notice_revision=revision;notice_age=0.0
+		notice.text=tr(str(host.status.get_meta("message","")))
+	else:notice_age+=dt
+	notice.visible=notice_age<8.0 and not notice.text.is_empty()
+	alarm_clock-=dt
+	if alarm_clock>0.0:return
+	alarm_clock=0.5
+	var danger:=""
+	if host.city_created and not host.game.get("cities",[]).is_empty():
+		for city: Dictionary in host.game.cities:
+			if int(city.team)!=0:continue
+			var seconds:=Raids.arrival(host.game,city)
+			if seconds>=0:
+				danger=tr("Raiders reach %s in %d s. Press Esc to return to the town.")%[str(city.get("name","")),seconds];break
+	alarm.text=danger
+	alarm.visible=not danger.is_empty()
 
 func start() -> void:
 	if not host.detail_mode:host.update_status("First open the detail map.");return
@@ -98,6 +141,7 @@ func place_at(x: float,z: float) -> bool:
 
 func enter() -> void:
 	if not placed:return
+	notice_revision=int(host.status.get_meta("revision",0));notice_age=99.0;alarm_clock=0.0
 	active=true;velocity=Vector3.ZERO;vertical_speed=0;airborne=false;model.visible=false;bar.visible=true
 	if names_button!=null:names_button.text="Names: on" if host.graphics_soldier_names else "Names: off"
 	saved_camera={"fov":host.camera.fov,"near":host.camera.near,"far":host.camera.far}
@@ -411,6 +455,7 @@ func update(dt: float) -> void:
 		return
 	var input:=Vector2(int(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-int(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),int(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP))-int(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)))
 	input+=touch_movement
+	refresh_notices(dt)
 	step(dt,input,Input.is_key_pressed(KEY_SHIFT) or touch_movement.length()>0.92)
 	var ladder:=tower_ladder_nearby()
 	var passage:=rampart_transfer() if ladder.is_empty() else {}

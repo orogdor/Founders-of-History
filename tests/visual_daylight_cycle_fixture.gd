@@ -37,7 +37,7 @@ func run()->void:
 		var elapsed:=float(i)*.1-480.
 		var hour:float=light_look.visual_hour(elapsed)
 		var elevation:=sin((hour-6.)*PI/12.)
-		var daylight:=clampf((elevation+.09)/.52,0.,1.)
+		var daylight:float=light_look.daylight(elevation)
 		count_lit+=int(elevation>0.)
 		count_dark+=int(daylight<.00001)
 		count_bright+=int(daylight>=.5)

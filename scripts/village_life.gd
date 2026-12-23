@@ -156,6 +156,43 @@ func refresh_people() -> void:
 const TALKERS:=["chat","family","fair"]
 const GATHERED:=["eat","rest","sit","idle","learn","hungry","waiting","celebrate"]
 const SOCIAL_RADIUS:=4.0
+## Nobody sits down in the middle of a street. The simulation keeps its goal at
+## a door; the visible figure settles on the nearest open ground beside the way.
+const SEATED:=["eat","rest","sit","hungry"]
+var seats:Dictionary={}
+var seats_cover:=0
+func on_street(cover:Node,p:Vector2,margin:float)->bool:
+	return cover.on_road(p,margin) or cover.on_local_trail(p,margin)
+
+func beside_street(goal:Vector2,slot:int,nav:Variant=null)->Vector2:
+	var cover:Node=get_parent().get("ground_cover")
+	if not is_instance_valid(cover) or not cover.has_method("on_local_trail"):return goal
+	if seats_cover!=cover.get_instance_id():
+		seats_cover=cover.get_instance_id();seats.clear()
+		cover.clearance_changed.connect(func():seats.clear())
+	var key:=[goal,slot%6,nav.revision if nav!=null else 0]
+	if seats.has(key):return seats[key]
+	# Judge the walkable cell that a figure really reaches, not the raw goal.
+	var reach:=func(p:Vector2)->Vector2:
+		if nav==null:return p
+		var cell:Variant=nav.nearest({"x":p.x,"z":p.y})
+		return Vector2(cell.x,cell.z) if cell!=null else Vector2.INF
+	var found:=goal
+	var actual:Vector2=reach.call(goal)
+	if actual==Vector2.INF or on_street(cover,actual,.5):
+		# Open ground first; a yard edge will do when the houses stand close.
+		for strict:bool in [true,false]:
+			for step in 70:
+				var p:=goal+Vector2.from_angle((slot%6)*1.05+step*2.39996)*(1.4+step*.12)
+				if not Terrain.contains_local(p):continue
+				var cell:Vector2=reach.call(p)
+				if cell==Vector2.INF or cell.distance_squared_to(p)>2.0 or on_street(cover,cell,.35):continue
+				if strict and cover.blocked(cell,.45):continue
+				found=cell;break
+			if found!=goal:break
+	seats[key]=found
+	return found
+
 func social_facing() -> Dictionary:
 	var now:=float(host.game.time) if host!=null and "game" in host and host.game is Dictionary else 0.0
 	var found: Array=[]
@@ -388,6 +425,7 @@ func _process(delta: float) -> void:
 		else:
 			act=activity(site_id,i,time,threat)
 			goal=destination(site_id,i,act,time)
+		if act in SEATED and stage==null:goal=beside_street(goal,int(actor.slot),nav)
 		var p: Vector2=actor.position;var key:=str(roundi(goal.x*2))+":"+str(roundi(goal.y*2))
 		if nav!=null:
 			if actor.get("navVersion",-1)!=nav.revision:

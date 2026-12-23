@@ -231,7 +231,7 @@ func _ready() -> void:
 		graphics_controls.resident_routes.tooltip_text = tr("Automatic compares CPU and Vulkan travel times for each group size. Failed verification always falls back to CPU.")
 	add_graphics_option("performance","Performance overlay",[["Off",false],["On",true]])
 	if host.TerrainSurface.available():
-		add_graphics_option("terrain3d", "Terrain rendering", [["Normal", false], ["Terrain3D (katsetus)", true]])
+		add_graphics_option("terrain3d", "Terrain rendering", [["Normal", false], ["Terrain3D (experimental)", true]])
 		graphics_controls.terrain3d.tooltip_text = "Terrain3D prepares the terrain in the background and shows it when it is ready."
 	create_performance_overlay()
 	load_graphics_settings()
@@ -246,8 +246,8 @@ func _ready() -> void:
 	save_button=add_button(saves_body,"Save game",save_game)
 	load_auto_button=add_button(saves_body,"Load autosave",load_game)
 	slots=VBoxContainer.new();saves_body.add_child(slots)
-	export_button=add_button(saves_body,"Export save",func():export_dialog.popup_centered_ratio(0.8))
-	add_button(saves_body,"Import save",func():import_dialog.popup_centered_ratio(0.8))
+	export_button=add_button(saves_body,"Export save",open_export)
+	add_button(saves_body,"Import save",open_import)
 	export_dialog=FileDialog.new();export_dialog.access=FileDialog.ACCESS_FILESYSTEM
 	export_dialog.file_mode=FileDialog.FILE_MODE_SAVE_FILE;export_dialog.add_filter("*.json ; JSON file")
 	export_dialog.current_file="Founders-of-History.json";export_dialog.file_selected.connect(export_game);add_child(export_dialog)
@@ -489,7 +489,7 @@ func toggle_reveal() -> void:
 	host.toggle_fog();update_reveal()
 
 func update_reveal() -> void:
-	reveal_button.text="Whole map · "+("sees" if host.reveal_all else "off")
+	reveal_button.text="Whole map · "+("on" if host.reveal_all else "off")
 
 func start_new() -> void:
 	if host.generation_thread!=null:show_status("Wait until the world has finished loading.");return
@@ -681,6 +681,9 @@ func refresh_slots() -> void:
 	var uduoru_path:String=host.UDUORU_SAVE_FILE
 	if FileAccess.file_exists(uduoru_path) or FileAccess.file_exists(uduoru_path+".bak"):
 		add_button(slots,tr("Load Uduoru autosave"),host.load_partial.bind(uduoru_path))
+	for card:Dictionary in host.SaveShelf.previous_games():
+		var town:=str(card.town) if not str(card.town).is_empty() else tr("Previous game")
+		add_button(slots,tr("Load %s · Turn %d")%[town,int(card.turn)],host.load_partial.bind(str(card.path)))
 	for index in range(1,4):
 		var row:=HBoxContainer.new();row.add_theme_constant_override("separation",6);slots.add_child(row)
 		var path:=slot_path(index)
@@ -709,7 +712,31 @@ func save_slot(index: int) -> void:
 func load_slot(index: int) -> void:
 	host.load_partial(slot_path(index))
 
+## The updater replaces the whole game folder, so exports start in Documents.
+static func saves_folder()->String:
+	var documents:=OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS)
+	if documents.is_empty() or not DirAccess.dir_exists_absolute(documents):documents=OS.get_user_data_dir()
+	return documents
+
+static func inside_game_folder(path:String)->bool:
+	var install:=OS.get_executable_path().get_base_dir().simplify_path().to_lower()
+	return (path.simplify_path().to_lower()+"/").begins_with(install+"/")
+
+func open_export()->void:
+	var turn:=floori(float(host.game.get("time",0))/60.0)+1
+	var town:=str(host.SaveShelf.describe(host.game).town).validate_filename()
+	export_dialog.current_file="%s-T%d.json"%[town if not town.is_empty() else "Founders-of-History",turn]
+	if inside_game_folder(export_dialog.current_dir):export_dialog.current_dir=saves_folder()
+	export_dialog.popup_centered_ratio(0.8)
+
+func open_import()->void:
+	if inside_game_folder(import_dialog.current_dir):import_dialog.current_dir=saves_folder()
+	import_dialog.popup_centered_ratio(0.8)
+
 func export_game(path: String) -> void:
+	if inside_game_folder(path):
+		show_status("Choose another folder: the game folder is replaced by every update.")
+		return
 	show_status("Save exported." if host.save_partial(false,path) else "Export failed.")
 
 func import_game(path: String) -> void:
@@ -735,7 +762,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 func create_performance_overlay() -> void:
 	performance_layer=CanvasLayer.new();performance_layer.layer=30;host.add_child(performance_layer)
 	performance_label=Label.new();performance_label.text="FPS --";performance_label.visible=false;performance_label.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	performance_label.set_anchors_preset(Control.PRESET_BOTTOM_LEFT);performance_label.position=Vector2(8,-110)
-	performance_label.add_theme_font_size_override("font_size",14);performance_label.add_theme_color_override("font_color",Color("d7efdd"))
+	performance_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT);performance_label.offset_left=8;performance_label.grow_vertical=Control.GROW_DIRECTION_BOTH
+	performance_label.add_theme_font_size_override("font_size",13);performance_label.add_theme_color_override("font_color",Color("d7efdd"))
 	var style:=StyleBoxFlat.new();style.bg_color=Color(0.03,0.11,0.09,0.88);style.content_margin_left=8;style.content_margin_right=8;style.content_margin_top=5;style.content_margin_bottom=5;style.set_corner_radius_all(5)
 	performance_label.add_theme_stylebox_override("normal",style);performance_layer.add_child(performance_label)

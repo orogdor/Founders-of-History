@@ -10,7 +10,7 @@ func _initialize()->void:
 	for i in 145:
 		var angle:=(float(i)/6.-6.)*PI/12.
 		var e:=sin(angle)
-		var day:=clampf((e+.09)/.52,0.,1.)
+		var day:=Look.daylight(e)
 		var key:=Look.key_energy(e,day,.44)
 		var now:=Look.direction(angle,e)
 		expect(is_finite(key) and key>=.0 and key<.83 and now.is_normalized(),"invalid key at "+str(i))
@@ -22,7 +22,12 @@ func _initialize()->void:
 	expect(low>=.13 and high<.4,"new fill should be sheltered, not pitch-black or flat")
 	expect(Look.exposure(false,"normal")<1. and Look.exposure(true,"normal")<.89,"both views must be less exposed at default")
 	expect(Look.key_color(.16).b<Look.key_color(1.).b and Look.key_color(-1.).b>Look.key_color(-1.).r,"warm sunset and cool moon")
-	expect(is_equal_approx(Look.key_energy(-1.,0.,.4),.151) and is_equal_approx(Look.ambient_energy(0.,.4,"normal"),.143),"night must retain the previous light budget")
+	var noon_light:=Look.key_energy(1.,1.,.4)+Look.ambient_energy(1.,.4,"normal")
+	var night_light:=Look.key_energy(-1.,0.,.4)+Look.ambient_energy(0.,.4,"normal")
+	expect(night_light>=noon_light*.40 and night_light<=noon_light*.52,"a town must be readable at midnight and still look like night")
+	# Clock 05:00, one hour after the visual sunrise, already reads as morning.
+	var morning:=sin((Look.visual_hour(21.*60.)-6.)*PI/12.)
+	expect(Look.daylight(morning)>=.95,"the first morning hour stays dark")
 	expect(Look.key_energy(1.,1.,0.)>=.75 and Look.key_energy(1.,1.,0.)<.80,"only a small daytime trim")
 	expect(Look.ambient_color(1.).b>Look.ambient_color(1.).r,"daytime shadow fill is cooler than the sun")
 	print("LANDSCAPE_LIGHTING ambient=",low,"..",high," failures=",failures)

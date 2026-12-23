@@ -60,7 +60,7 @@ func _initialize()->void:
 		check(int(raid.pressure)==6 and raid.capital_assault and int(raid.target_c)==8,"Natural organized raid targets the mature capital")
 		game.time=float(raid.start)+float(raid.eta)+0.01
 		Raids.tick(game,0.0,false)
-		check(float(stock.bread)==88 and int(attacked.economy.realms[team].pop)==10,"Strong band steals 12 bread; watch prevents capture")
+		check(float(stock.bread)==97 and int(attacked.economy.realms[team].pop)==10,"Strong band takes less from a watched town: 3 bread; watch prevents capture")
 	check_services()
 	check_capital(0)
 	check_capital(1)

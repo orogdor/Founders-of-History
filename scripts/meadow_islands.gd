@@ -26,21 +26,29 @@ static func mesh_for(kind:String)->Mesh:
 		var ink:=Color("627b37").lerp(Color("ac9b55") if idx>0 else Color("8ba84d"),rng.randf())
 		var h:=rng.randf_range(.27,.96)
 		var tip:=p+d*(h*.31)+Vector3.UP*h
-		Flora.blade(builder,p-Vector3.UP*.15,tip,rng.randf_range(.071,.145),ink)
+		# Three slim leaves in place of one broad flap keep the same silhouette.
+		var wide:=rng.randf_range(.016,.030)
+		for k in 3:
+			var lean:=d.rotated(Vector3.UP,(k-1)*.55)*(.05+.10*absf(k-1))
+			Flora.ribbon(builder,p-Vector3.UP*.15+lean*.4,tip+lean-Vector3.UP*h*.16*absf(k-1),wide,ink.lightened(.04*k),h*.10)
 		if i%2==0:
-			Flora.blade(builder,p,tip*.62+p*.38-d*.34, .12, ink.darkened(.16))
+			for k in 2:Flora.ribbon(builder,p,tip*.62+p*.38-d.rotated(Vector3.UP,k*.7-.35)*.34,.026,ink.darkened(.16),h*.12)
 	for i in 17:
 		var theta:=i*2.39996
 		var d:=Vector3(cos(theta),0.,sin(theta))
 		var p:=d*sqrt(rng.randf())*Vector3(.96,0.,.70)
 		var tip:=p+d*.27+Vector3.UP*rng.randf_range(.74,1.52)
 		var gold:=Color(PALETTES[idx][i%3])
-		Flora.blade(builder,p-Vector3.UP*.16,tip,.037,Color("858345"))
+		Flora.ribbon(builder,p-Vector3.UP*.16,tip,.0085,Color("858345"),0.0,2,false)
 		if idx==2:
 			Flora.reed_plume(builder,tip,d,gold)
 		else:
-			Flora.head(builder,tip,rng.randf_range(.105,.175),.068,gold)
-			if i%3==0:Flora.head(builder,tip-d*.18-Vector3.UP*.10,.088,.048,gold.darkened(.07))
+			# Several flowers share a stem instead of one wide disc.
+			for k in 4:
+				var arm:=d.rotated(Vector3.UP,k*2.1)*(.0 if k==0 else rng.randf_range(.06,.13))
+				var at:=tip+arm-Vector3.UP*arm.length()*.55
+				if k>0:Flora.ribbon(builder,tip-d*.03-Vector3.UP*.14,at,.0055,Color("7d8445"),0.0,2,false)
+				Flora.bloom(builder,at,rng.randf_range(.042,.066),gold,Color("a97a2b") if idx==0 else Color("6f4a22"),theta+k)
 	# A few broken leaves and seed husks sit below the taller silhouettes.
 	# Part of the existing mesh surface, so it adds no second draw batch.
 	for j in 9:

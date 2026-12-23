@@ -367,6 +367,7 @@ var pending_from_backup := false
 # Avoid reparsing the last autosave on every write. Trust only exact bytes
 # just written by this game, never a path or a timestamp alone.
 var last_valid_save_hash := ""
+const SaveShelf := preload("res://scripts/save_shelf.gd")
 const SAVE_FILE := "user://kuningriigid_godot_partial_v1.json"
 const UDUORU_SAVE_FILE := "user://founders_uduoru_autosave.json"
 const FortProfile=preload("res://scripts/fortification_profile.gd")
@@ -626,7 +627,7 @@ func update_daylight(force:=true) -> void:
 	# Diffuse storm light replaces the sharp warm sun. Keep the HUD and atlas clear.
 	var wet:=float(precipitation.get("amount")) if is_instance_valid(precipitation) else 0.0
 	var angle:=(hour-6.0)*PI/12.0;var elevation:=sin(angle)
-	var daylight:=clampf((elevation+0.09)/0.52,0.0,1.0)
+	var daylight:=LightLook.daylight(elevation)
 	sunlight.shadow_enabled=graphics_shadows and elevation>0.07 and (detail_mode or zoom<19.2)
 	var direction:=LightLook.direction(angle,elevation)
 	sunlight.position=direction*150.0;sunlight.look_at(Vector3.ZERO,Vector3.UP)
@@ -1637,7 +1638,7 @@ func update_landmark_markers() -> void:
 func update_landmark_glow() -> void:
 	var hour:=daylight_hour()
 	var elevation:=sin((hour-6.0)*PI/12.0)
-	var daylight:=clampf((elevation+0.09)/0.52,0,1)
+	var daylight:=LightLook.daylight(elevation)
 	var torch:=clampf((0.4-daylight)/0.36,0,1)
 	for key in landmark_markers:
 		var icon: Node3D=landmark_markers[key]
@@ -3232,6 +3233,9 @@ func update_placement_guide(check: Dictionary,nav: LocalNavigation,type: String,
 		preview_entrance_label=Label3D.new()
 		preview_entrance_label.name="BuildingEntranceLabel"
 		preview_entrance_label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+		preview_entrance_label.no_depth_test=true
+		preview_entrance_label.render_priority=22
+		preview_entrance_label.outline_render_priority=21
 		preview_entrance_label.pixel_size=.022
 		preview_entrance_label.font_size=42
 		preview_entrance_label.outline_size=13
@@ -3239,9 +3243,11 @@ func update_placement_guide(check: Dictionary,nav: LocalNavigation,type: String,
 		detail_root.add_child(preview_entrance_label)
 	var parcel: PackedVector2Array=check.get("house",{}).get("parcel",PackedVector2Array())
 	var blocker: Dictionary=check.get("preview_obstacle",{})
-	var stamp: Array=[door,front,path,hash(parcel),not error.is_empty(),hash(blocker)]
+	var outline:=PackedVector2Array()
+	if type not in FortProfile.TYPES:outline=PlacementGuide.footprint({"type":type,"x":point.x,"z":point.y,"buildingRotationV228":yaw},building_preview.get_meta("preview_plan",{}) if is_instance_valid(building_preview) else {},yaw)
+	var stamp: Array=[door,front,path,hash(parcel),not error.is_empty(),hash(blocker),outline]
 	if stamp!=preview_entrance.get_meta("stamp",[]):
-		preview_entrance.mesh=PlacementGuide.guide_mesh(door,front,path,detail_root.display_height,parcel,not error.is_empty(),blocker)
+		preview_entrance.mesh=PlacementGuide.guide_mesh(door,front,path,detail_root.display_height,parcel,not error.is_empty(),blocker,outline)
 		preview_entrance.set_meta("stamp",stamp)
 		var text_at:=door+front*1.7
 		preview_entrance_label.position=Vector3(text_at.x,detail_root.display_height(text_at.x,text_at.y)+1.30,text_at.y)
@@ -4215,6 +4221,7 @@ func finish_generation(data: Dictionary) -> void:
 	Setup.set_colors(game.teamColors)
 	game.difficulty=pending_difficulty
 	game.seedInputText=seed_input.text.strip_edges()
+	game.gameIdV1=SaveShelf.fresh_id()
 	Campaign.apply_coastal_starts(game,starts)
 	game.migrationV274 = {"until":120}
 	game.peaceUntilV276 = 1200
@@ -5509,6 +5516,8 @@ func apply_save_result(result:Dictionary) -> bool:
 ## Writes a save without touching the scene, so it can run on a worker thread.
 static func write_save_file(data:Dictionary,destination:String,valid_hash:String,automatic:bool) -> Dictionary:
 	var temp := destination + ".tmp"
+	if destination==SAVE_FILE and not SaveShelf.make_room(destination,data.game):
+		return {"ok":false,"status":"The previous game could not be moved aside, so nothing was overwritten."}
 	var file := FileAccess.open(temp,FileAccess.WRITE)
 	if file == null:
 		return {"ok":false,"status":"The save file could not be opened."}
@@ -5538,7 +5547,8 @@ static func write_save_file(data:Dictionary,destination:String,valid_hash:String
 				return {"ok":false,"status":"The save could not be backed up."}
 	if DirAccess.rename_absolute(temp_path,save_path) != OK:
 		return {"ok":false,"status":"Finishing the save failed; the backup was kept."}
-	return {"ok":true,"hash":serialized.sha256_text() if valid_save_data(data) else "","status":"Autosave done." if automatic else "Godot interim version saved."}
+	if destination==SAVE_FILE:SaveShelf.write_card(destination,SaveShelf.describe(data.game))
+	return {"ok":true,"hash":serialized.sha256_text() if valid_save_data(data) else "","status":"Autosave done." if automatic else "Game saved."}
 
 # The slot list and the loader must agree on which turn can be restored.
 func recoverable_save(destination: String) -> Dictionary:
@@ -5585,6 +5595,8 @@ func apply_loaded_game() -> void:
 		AIHousing.refresh_models(game,city,true,Callable(),building_climate)
 		var age:=DetailView.Period.campaign_age(game,int(city.team))
 		for building:Dictionary in DistrictContexts.all_buildings(city):
+			# Saves made while the game still followed the system language.
+			if building.get("status","")=="Valmis":building.status="Finished"
 			if UrbanParcels.solid(building) and (building.has("houseDesignV354") or building.get("inlandCoast",false)):
 				UrbanParcels.local_bounds(building,age)
 		for district:Dictionary in DistrictContexts.contexts(city):

@@ -23,14 +23,18 @@ static func visual_hour(elapsed:float,mode:="dynamic")->float:
 	var clock:=fposmod(8.0+elapsed/60.0,24.0)
 	return clock+DAYLIGHT_WARP*sin(clock*TAU/24.)
 
+## Share of daylight at a solar elevation. The sky is bright soon after sunrise.
+static func daylight(elevation:float)->float:
+	return clampf((elevation+.13)/.41,0.,1.)
+
 static func twilight(elevation:float)->float:
 	return smoothstep(-.14,.04,elevation)*(1.-smoothstep(.15,.55,elevation))
 
 static func key_energy(elevation:float,daylight:float,cloud:float)->float:
 	# madal päike on nõrgem, aga kuldsel tunnil mitte nii tuhm, et pilt hallistuks
-	var low_angle:=lerpf(.69,1.,smoothstep(.02,.66,elevation))+.22*golden(elevation)*(1.-cloud)
+	var low_angle:=lerpf(.82,1.,smoothstep(.02,.66,elevation))+.22*golden(elevation)*(1.-cloud)
 	var moon:=1.-smoothstep(-.21,.18,elevation)
-	return (.766-.136*cloud)*pow(daylight,1.18)*low_angle+.151*moon
+	return (.766-.136*cloud)*pow(daylight,1.18)*low_angle+.275*moon
 
 ## Kuldne tund: päike 0..~20° kõrgusel (enne loojangut / pärast tõusu).
 static func golden(elevation:float)->float:
@@ -49,13 +53,13 @@ static func direction(angle:float,elevation:float)->Vector3:
 
 static func ambient_energy(daylight:float,cloud:float,mode:String)->float:
 	var gain:=.74 if mode=="low" else 1.27 if mode=="bright" else 1.
-	return (.143+(.202+cloud*.040)*daylight)*gain
+	return (.262+(.083+cloud*.040)*daylight)*gain
 
 static func ambient_color(daylight:float,elevation:=1.0)->Color:
 	return NIGHT_BOUNCE.lerp(DAY_BOUNCE,daylight).lerp(GOLDEN_BOUNCE,golden(elevation)*.32)
 
 static func fill_energy(daylight:float,cloud:float)->float:
-	return (.069+.024*cloud)*lerpf(.51,1.0,daylight)
+	return (.069+.024*cloud)*lerpf(.80,1.0,daylight)
 
 static func exposure(local_view:bool,mode:String)->float:
 	var b:=.875 if local_view else .94

@@ -212,3 +212,13 @@ Algne staatus (17.12.2026): plaan, mida ei pidanud veel rakendama.
 - Käsitööhoonetel võib olla väiksem kinnine hooneosa ja suurem funktsionaalne hoov või varjualune. Avatud seinte ja sisustuse paigutus sõltub ametist, ajastust ning ilmastikukaitsest.
 - LOD ja renderdusoptimiseeringud ei tohi lähedal või hoone sees eemaldada põrandaid, vajalikke seinu, tööpunkte ega kokkupõrkeid. Esimese isiku vaates kasutada täielikku sisemudelit; kaugel lihtsustatud varianti.
 - See on nõue järgmise majasüsteemi kavandile; oodata Cloudi käimasoleva mänguuuenduse lõppu ja hinnata uut koodibaasi enne teostamist.
+
+
+### Testimängu parandused (23.12.2026)
+
+- **Iga mäng hoiab oma automaatsalvestuse.** Uus mäng ei kirjuta teist mängu üle: vanem mäng läheb eraldi faili ja on salvestuste lehel linna nime ja käiguga laaditav. Alles hoitakse viis viimast; kolme salvestuskohta ja eksporditud faile mäng ise ei kustuta.
+- **Eksport pakub dokumentide kausta**, sest uuendaja vahetab mängu kausta iga kord välja. Mängu kausta eksportida ei saa.
+- **Öö on hämar, aga linn jääb loetavaks;** esimene hommikutund pärast päikesetõusu on juba valge.
+- **Lähedalt vaadatavad taimed** on kitsaste kaarduvate lehtedega ja loomulikus suuruses: pilliroog kuni 3 m. Liblikas on kõndija kõrval päris suuruses ja kasvab ainult linnavaate kauguselt vaadates.
+- **Hoone koht on metsas alati näha:** põhiplaani joon ja sissepääs paistavad läbi võrade.
+- **Keegi ei istu keset tänavat;** sööja või puhkaja otsib lähima vaba koha tee kõrval.

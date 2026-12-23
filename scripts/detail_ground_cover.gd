@@ -311,6 +311,8 @@ func _process(_delta: float) -> void:
 			var maximum:=4.1 if name=="juniper" else 1.75 if name=="rush" else 2.2
 			if name=="driftwood":minimum=.16;maximum=2.8
 			if y<minimum or y>maximum:continue
+			# Reeds stand in light at the waterline, not up among the trees.
+			if name=="rush" and y>.95 and near_tree(point,3.4):continue
 		elif y<0.25:continue
 		var yaw:=hash_value(i,seed_value,4)*TAU
 		var basis:=Basis(Vector3.UP,yaw)
@@ -371,7 +373,7 @@ func scale_for(name: String,i: int) -> float:
 	if name in Islands.NAMES:return .91+hash_value(i,seed_value,84)*.54
 	if name=="meadow_rock":return .83+hash_value(i,seed_value,86)*.51
 	if name in ["bank_reed","dry_tuft"]:return .73+hash_value(i,seed_value,72)*.66
-	if name in Flora.TYPES:return (1.25 if name=="rush" else 1.0)*(.88+hash_value(i,seed_value,23)*.62)
+	if name in Flora.TYPES:return (.86 if name=="rush" else 1.0)*(.88+hash_value(i,seed_value,23)*.62)
 	if name in ["grass","tall"]:return 0.92+hash_value(i,seed_value,7 if name=="grass" else 8)*(1.55 if name=="tall" else 0.92)
 	if name.begins_with("flower_"):return 0.76+hash_value(i,seed_value,9)*0.62
 	match name:

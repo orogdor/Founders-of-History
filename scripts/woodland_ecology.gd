@@ -185,9 +185,13 @@ static func meadow_mesh(kind:String)->Mesh:
 		var base := d*(sqrt(rng.randf())*(.63 if reed else .41))
 		var color := Color("446b3e").lerp(Color("8b9954"),rng.randf()) if reed else Color("7e7544").lerp(Color("c4b878"),rng.randf())
 		var top := base+Vector3.UP*rng.randf_range(.85,1.76)+d*.17 if reed else base+Vector3.UP*rng.randf_range(.18,.48)+d*rng.randf_range(.12,.38)
-		Flora.blade(st,base,top,.025 if reed else .035,color)
+		if reed:Flora.ribbon(st,base,top,.0085,color,0.0,2,false)
+		else:Flora.ribbon(st,base,top,.012,color,.04,3)
 		if reed:
-			Flora.blade(st,base.lerp(top,.38),base.lerp(top,.48)+d*.32+side*.08,.05,color.lightened(.10))
+			for j in 3:
+				var from:=base.lerp(top,.28+j*.20)
+				var away:=d.rotated(Vector3.UP,j*2.4)
+				Flora.ribbon(st,from,from+away*(.40-j*.06)+Vector3.UP*.24,.015,color.lightened(.10),.06)
 			if i%3==0: Flora.reed_plume(st,top,d,Color("9b825b"))
 	var mesh:=st.commit(); meshes[kind]=mesh
 	return mesh
