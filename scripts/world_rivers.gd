@@ -90,7 +90,32 @@ static func prepare(cells: Array,seed: int,planet:=false) -> Dictionary:
 	for cell: Dictionary in sources:
 		var id:=index_of(cell)
 		profiles[id]=Reach.character(cell,cell_at(cells,cell.riverTo),lakes.has(id))
-	return {"seed":seed,"incoming":incoming,"sources":sources,"anchors":anchors,"lakes":lakes,"reach_profiles":profiles}
+	return {"seed":seed,"incoming":incoming,"sources":sources,"anchors":anchors,"lakes":lakes,"reach_profiles":profiles,"springs":lake_springs(cells,sources,incoming)}
+
+# A broad river that begins beside a lake flows out of it. The reach from the lake
+# to the first river tile exists only in the picture; the campaign tiles stay as they are.
+static func lake_springs(cells: Array,sources: Array,incoming: Dictionary) -> Dictionary:
+	var found: Dictionary={}
+	for cell: Dictionary in sources:
+		var id:=index_of(cell)
+		if incoming.has(id) or float(cell.get("riverWidth",0))<5.0 or cell.get("bridge",false) or cell.get("ford",false):continue
+		var down:=center(cell_at(cells,cell.riverTo))-center(cell);var best:=INF;var lake: Dictionary={}
+		for step: Vector2i in Grid.DIRECTIONS:
+			var other:=cell_at(cells,{"c":int(cell.c)+step.x,"r":int(cell.r)+step.y})
+			if other.is_empty() or other.get("land",false):continue
+			# The straightest way through the river tile.
+			var turn:=down.normalized().dot(Vector2(step))
+			if turn<best:best=turn;lake=other
+		if lake.is_empty() or best>.35:continue
+		found[id]={"c":int(lake.c),"r":int(lake.r),"h":float(lake.get("h",0)),"land":false,"river":true,"spring":true,
+			"riverTo":{"c":int(cell.c),"r":int(cell.r)},"riverWidth":float(cell.riverWidth)*.94,"riverFlow":float(cell.get("riverFlow",0))}
+	for id: int in found:incoming[id]=[found[id]]
+	return found
+
+# The river of a tile, and the reach that feeds it from a lake.
+static func reaches_at(cells: Array,graph: Dictionary,id: int) -> Array:
+	var spring:Dictionary=graph.get("springs",{}).get(id,{})
+	return [cells[id]] if spring.is_empty() else [cells[id],spring]
 
 static func mouth(cells: Array,heights: PackedFloat32Array,cell: Dictionary,target: Dictionary,seed_value:=0) -> Vector2:
 	if target.get("land",false):return center(target)
@@ -131,11 +156,11 @@ static func marine_tip(cells:Array,heights:PackedFloat32Array,source:Dictionary,
 
 # Fluvial geometry and sediment advection share a world-space outlet
 # reference. The same candidate set is used on either side of a tile edge.
-static func marine_outlets(cells: Array, heights: PackedFloat32Array, c: int, r: int, graph: Dictionary,limit:=4) -> Array:
+static func marine_outlets(cells: Array, heights: PackedFloat32Array, c: int, r: int, graph: Dictionary,limit:=4,margin:=0.0) -> Array:
 	if heights.is_empty() or graph.is_empty():return []
 	if not graph.has("outlet_cache"):graph.outlet_cache={}
 	var cache:Dictionary=graph.outlet_cache
-	var found:Array=[]
+	var found:Array=[];var candidates:Array=[]
 	var tile:=Grid.center(c,r)
 	var seed_value:=int(graph.get("seed",0))
 	for sr in range(maxi(0,r-3),mini(Grid.ROWS,r+4)):
@@ -163,13 +188,27 @@ static func marine_outlets(cells: Array, heights: PackedFloat32Array, c: int, r:
 				if outlet.is_empty():continue
 				outlet.id=id
 				cache[id]=outlet
-			var a:Vector2=Vector2(outlet.origin)-Vector2(outlet.axis)*28.
-			var b:Vector2=Vector2(outlet.origin)+Vector2(outlet.axis)*float(outlet.length)
-			var pad:=Vector2.ONE*(float(outlet.width)*3.2+10.)
-			var lo:=a.min(b)-pad
-			var hi:=a.max(b)+pad
-			if lo.x>tile.x+25. or hi.x<tile.x-25. or lo.y>tile.y+25. or hi.y<tile.y-25.:continue
-			found.append(outlet)
+			candidates.append(outlet)
+	for id: int in graph.get("springs",{}):
+		var at:=center(cells[id])
+		if maxf(absf(at.x-tile.x),absf(at.y-tile.y))>200.0:continue
+		var key:=-1-id
+		if not cache.has(key):
+			var spring:Dictionary=graph.springs[id]
+			var path:=sample(cells,heights,spring,graph,24).duplicate();path.reverse()
+			var lake:=center(spring)
+			var made:=Estuary.describe(path,spring,{"x":lake.x,"z":lake.y},func(p:Vector2):return Visual.base(heights,p.x,p.y,seed_value),func(p:Vector2):return Visual.smooth_atlas(heights,p.x,p.y),seed_value) if path.size()>1 else {}
+			if not made.is_empty():made.id=key;made.delta=false;made.speed=float(made.speed)*.5
+			cache[key]=made
+		if not cache[key].is_empty():candidates.append(cache[key])
+	for outlet: Dictionary in candidates:
+		var a:Vector2=Vector2(outlet.origin)-Vector2(outlet.axis)*28.
+		var b:Vector2=Vector2(outlet.origin)+Vector2(outlet.axis)*float(outlet.length)
+		var pad:=Vector2.ONE*(float(outlet.width)*3.2+10.+margin)
+		var lo:=a.min(b)-pad
+		var hi:=a.max(b)+pad
+		if lo.x>tile.x+25. or hi.x<tile.x-25. or lo.y>tile.y+25. or hi.y<tile.y-25.:continue
+		found.append(outlet)
 	return found.slice(0,limit) if limit>0 else found
 
 static func tangent(cells: Array,heights: PackedFloat32Array,cell: Dictionary,graph: Dictionary,previous: Dictionary={}) -> Vector2:
@@ -201,7 +240,7 @@ static func hermite(a: Vector2,b: Vector2,m0: Vector2,m1: Vector2,t: float) -> V
 static func sample(cells: Array,heights: PackedFloat32Array,cell: Dictionary,graph: Dictionary,count:=12) -> Array:
 	if not cell.get("riverTo") is Dictionary:return []
 	if not graph.has("sample_cache"):graph.sample_cache={}
-	var cache_key:=str(index_of(cell))+":"+str(count)
+	var cache_key:=("spring" if cell.get("spring",false) else "")+str(index_of(cell))+":"+str(count)
 	if graph.sample_cache.has(cache_key):return graph.sample_cache[cache_key]
 	var target:=cell_at(cells,cell.riverTo)
 	if target.is_empty():return []
@@ -216,6 +255,8 @@ static func sample(cells: Array,heights: PackedFloat32Array,cell: Dictionary,gra
 	# same junction never has two widths. Preserve all other inland rivers.
 	var after_target:=cell_at(cells,target.riverTo) if target.get("riverTo") is Dictionary else {}
 	var enters_mouth: bool=bool(target.land) and not after_target.is_empty() and not after_target.get("land",false)
+	# A brook gathers its water: it starts narrow and reaches its width downstream.
+	var rises:bool=not graph.incoming.has(index_of(cell)) and not cell.get("spring",false) and not cell.get("ford",false) and not cell.get("bridge",false)
 	var result: Array=[]
 	var bend_axis:=(b-a).normalized().orthogonal()
 	var bank_choice:=1. if posmod(hash([int(graph.get("seed",0)),index_of(cell)]),2)==0 else -1.
@@ -230,6 +271,7 @@ static func sample(cells: Array,heights: PackedFloat32Array,cell: Dictionary,gra
 		var width:=lerpf(width0,width1,smooth(t))
 		if lake0>0:width=maxf(width,width0+(lake0-width0)*(1.0-smooth(t/0.53)))
 		if lake1>0:width=maxf(width,width1+(lake1-width1)*(1.0-smooth((1.0-t)/0.53)))
+		if rises:width*=lerpf(.34,1.0,smooth(t/.75))
 		var coastal:=1.0-smooth((Visual.smooth_atlas(heights,p.x,p.y)-0.30)/6.0)
 		var transition:=1.0 if not target.land else smooth(t) if enters_mouth else 0.0
 		width*=1.0+lerpf(1.5,0.65,transition)*coastal
@@ -240,6 +282,13 @@ static func sample(cells: Array,heights: PackedFloat32Array,cell: Dictionary,gra
 		result.append({"x":p.x,"z":p.y,"width":width,"opacity":opacity,"reach":reach_a.lerp(reach_b,smooth(t))})
 	graph.sample_cache[cache_key]=result
 	return result
+
+static func sea_share(heights: PackedFloat32Array,p: Dictionary) -> float:
+	if Terrain.mouths!=null:
+		var left:float=Terrain.mouths.strip(p.x,p.z)
+		# The strip ends only where the sea surface really lies below it.
+		if left<1.0:return lerpf(1.0,left,Terrain.mouths.open_water(p.x,p.z,Visual.base(heights,p.x,p.z,Terrain.mouth_seed)))
+	return float(p.opacity)*smooth((Terrain.height_at(heights,p.x,p.z)-.1)/.8)
 
 static func joint(shared: Vector2,own: Vector2) -> Vector2:
 	shared=shared.normalized()
@@ -260,7 +309,7 @@ static func add_surface(mesh: ArrayMesh,cells: Array,heights: PackedFloat32Array
 	var surface:=SurfaceTool.new();surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var banks:=SurfaceTool.new();banks.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var total:=0
-	for cell in graph.sources:
+	for cell in graph.sources+graph.get("springs",{}).values():
 		var points:=sample(cells,heights,cell,graph,12)
 		var headwater:bool=graph.incoming.get(index_of(cell),[]).is_empty()
 		var target:=cell_at(cells,cell.riverTo)
@@ -290,6 +339,8 @@ static func add_surface(mesh: ArrayMesh,cells: Array,heights: PackedFloat32Array
 			var bank_a:=Reach.bank_color(Vector3(ca.x,ca.y,0.));var bank_b:=Reach.bank_color(Vector3(cb.x,cb.y,0.))
 			var fade_a:=smooth((Terrain.height_at(heights,a.x,a.z)-0.3)/2.2)
 			var fade_b:=smooth((Terrain.height_at(heights,b.x,b.z)-0.3)/2.2)
+			if Terrain.mouths!=null:
+				fade_a*=Terrain.mouths.strip(a.x,a.z,-48.0,-14.0);fade_b*=Terrain.mouths.strip(b.x,b.z,-48.0,-14.0)
 			for side in [-1.0,1.0]:
 				var sa2: Vector2=side_a*float(side);var sb2: Vector2=side_b*float(side)
 				var inner_a:=bank_vertex(a,sa2,1.0,terrain_samples,heights);var inner_b:=bank_vertex(b,sb2,1.0,terrain_samples,heights)
@@ -314,7 +365,7 @@ static func add_surface(mesh: ArrayMesh,cells: Array,heights: PackedFloat32Array
 			var uvs: Array=[Vector2(0,0),Vector2(1,0),Vector2(0,1),Vector2(0,1),Vector2(1,0),Vector2(1,1)]
 			# Over open water the lake or the sea shows its own surface.
 			var spring_a:=smooth(float(i)/3.0) if headwater else 1.0;var spring_b:=smooth(float(i+1)/3.0) if headwater else 1.0
-			var a_ink:=Color(ca.x,ca.y,ca.z,a.opacity*smooth((Terrain.height_at(heights,a.x,a.z)-.1)/.8)*spring_a);var b_ink:=Color(cb.x,cb.y,cb.z,b.opacity*smooth((Terrain.height_at(heights,b.x,b.z)-.1)/.8)*spring_b)
+			var a_ink:=Color(ca.x,ca.y,ca.z,sea_share(heights,a)*spring_a);var b_ink:=Color(cb.x,cb.y,cb.z,sea_share(heights,b)*spring_b)
 			var ink: Array=[a_ink,a_ink,b_ink,b_ink,a_ink,b_ink]
 			for j in vertices.size():
 				var flow:Vector2=tangent_a if j in [0,1,4] else tangent_b

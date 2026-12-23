@@ -224,6 +224,8 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
  float proximity=raw_height<6.0 ? smoothstep(.004,.19,coast_info.r) : 0.0;
  float width=coastal_width(atlas);
  float sand=(1.0-smoothstep(.95*width+shore_variation,2.70*width+shore_variation,raw_height))*proximity;
+ // The banks of a mouth carry the beach upstream, and no lawn lies under water.
+ sand=max(sand,1.-smoothstep(.86,1.50,raw_height+shore_variation*.30+(brush-.5)*.34));
  float relief=mix(0.5,ground.a,near_amount)+chip_relief;
  float tide=smoothstep(.02,.84,raw_height+(brush-.5)*.18);
  if(sand>0.001){

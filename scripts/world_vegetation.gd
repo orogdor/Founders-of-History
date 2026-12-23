@@ -492,6 +492,8 @@ func visible_parts(c:int,r:int) -> Array:
 	for item:Dictionary in layout.for_tile(host,c,r):
 		var p:Vector2=item.at
 		if item.kind=="outcrop" and item.setting in ["terrace","gorge"]:continue
+		# Rocks of the old shoreline would stand in the open mouth of a river.
+		if Terrain.mouths!=null and item.kind in ["outcrop","sea_arch","rock","talus"] and Terrain.mouths.freshness(p.x,p.y)>.18:continue
 		if item.kind=="pool" and occupied_pool(item):continue
 		if item.kind in ["rock","talus"]:
 			var spread:=maxf(item.size.x,item.size.z)*.74

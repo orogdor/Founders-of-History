@@ -1,19 +1,9 @@
 #ifndef FOUNDERS_RIVER_PAINT
 #define FOUNDERS_RIVER_PAINT
 #include "res://scripts/founders_wind.gdshaderinc"
+#include "res://scripts/river_tone.gdshaderinc"
 
 uniform sampler2D river_climate : hint_default_black, filter_linear, repeat_disable;
-float fluvial_hash(vec2 p) {
-	vec3 v=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
-	v+=dot(v,v.yzx+33.33);
-	return fract((v.x+v.y)*v.z);
-}
-float fluvial_grain(vec2 p) {
-	vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
-	return mix(mix(fluvial_hash(i),fluvial_hash(i+vec2(1.,0.)),f.x),
-	           mix(fluvial_hash(i+vec2(0.,1.)),fluvial_hash(i+vec2(1.,1.)),f.x),f.y);
-}
-
 // Short divergent wrinkles over the shallow, rough run. The local frame is
 // based on the centre of one cell rather than the atlas origin; points on a
 // bend cannot fly sideways as the tangent turns. The envelope is zero
@@ -55,10 +45,9 @@ vec3 reach_water(vec3 paint,float edge,vec2 atlas,vec3 profile,vec2 flow_dir,vec
 	float rapid=profile.x,silt=profile.y,ford=profile.z;
 	float bank=smoothstep(.25,1.,edge);
 	float variation=fluvial_grain(atlas*.16+vec2(9.,11.));
-	vec3 depth=mix(vec3(.087,.257,.269),vec3(.140,.282,.224),variation);
-	depth=mix(depth,vec3(.192,.253,.168),silt*.66);
-	vec3 shelf=mix(vec3(.305,.448,.343),vec3(.414,.381,.251),silt);
-	vec3 ink=mix(depth,shelf,bank*.69);
+	// Silt warms the water a little; it never turns the whole river brown.
+	vec3 ink=river_tone(atlas,edge);
+	ink=mix(ink,mix(vec3(.112,.232,.196),vec3(.318,.352,.246),bank),silt*.42);
 	float pebbles=fluvial_grain(atlas*1.72+vec2(7.9,42.));
 	float braid=.5+.5*sin(dot(atlas,vec2(.31,-.42))+.84*sin(atlas.y*.23));
 	float bar=ford*mix(.56,1.,braid);

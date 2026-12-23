@@ -514,10 +514,12 @@ func build_world(saved_world: Dictionary = {}) -> void:
 	world_height_samples=WorldTerrain.samples(grid)
 	var colors:=PackedColorArray();colors.resize(grid.size())
 	for i in colors.size():colors[i]=terrain_color(i)
+	world_river_graph=WorldRivers.prepare(grid,int(game.seed),game.get("landscapeVersion",0)>=2)
+	WorldTerrain.mouth_seed=int(game.seed)
+	WorldTerrain.mouths=preload("res://scripts/river_mouth.gd").survey(grid,world_height_samples,world_river_graph)
 	var coast:=WorldTerrain.coast_mask(grid)
 	var coarse:=WorldTerrain.build(grid,world_height_samples,colors,false,int(game.seed),coast)
 	world_base_mesh_samples=coarse.get_meta("atlas_heights")
-	world_river_graph=WorldRivers.prepare(grid,int(game.seed),game.get("landscapeVersion",0)>=2)
 	# When loading, the saved campaign becomes active only after terrain
 	# construction. Propagate its old spring positions before refinement.
 	if saved_world.get("fantasySites") is Array:
@@ -2015,7 +2017,7 @@ func update_hero_markers() -> void:
 			caption.name="HeroCaption"
 			caption.text="%s · %d" % [str(hero.name),int(hero.get("level",1))]
 			caption.position.y=0.82
-			caption.pixel_size=0.018
+			caption.pixel_size=0.009
 			caption.font_size=29
 			caption.modulate=Color("f7db97")
 			caption.billboard=BaseMaterial3D.BILLBOARD_ENABLED

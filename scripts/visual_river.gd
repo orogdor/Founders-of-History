@@ -1,6 +1,7 @@
 class_name VisualRiver
 extends RefCounted
 
+const Mouth=preload("res://scripts/river_mouth.gd")
 const Estuary=preload("res://scripts/natural_estuary.gd")
 const Reach=preload("res://scripts/river_reach.gd")
 const Grid=preload("res://scripts/campaign_grid.gd")
@@ -15,21 +16,23 @@ static func segments(cells: Array,heights: PackedFloat32Array,c: int,r: int,grap
 		for dc in range(-2,3):
 			var x:=c+dc;var z:=r+dr
 			if x<0 or z<0 or x>=Grid.COLS or z>=Grid.ROWS:continue
-			var source: Dictionary=cells[z*Grid.COLS+x]
-			if not source.get("river",false) or not source.get("riverTo") is Dictionary:continue
-			var points:=Rivers.sample(cells,heights,source,graph,12)
-			if points.size()<2:continue
-			var depart:=Rivers.crossing_station(cells,heights,source,graph)
-			var arrive:=Rivers.crossing_station(cells,heights,Rivers.cell_at(cells,source.riverTo),graph)
-			var ford:bool=not depart.is_empty() and not depart.get("deck",false)
-			if arrive.get("deck",false):arrive={}
-			var water:=PackedFloat32Array()
-			for point in points:water.append(maxf(0.86,Visual.smooth_atlas(heights,float(point.x),float(point.z))-(2.4+minf(2.1,float(point.width)*0.20))))
-			for i in range(1,points.size()):
-				var a: Dictionary=points[i-1];var b: Dictionary=points[i]
-				var start:=Vector2(a.x,a.z);var finish:=Vector2(b.x,b.z);var delta:=finish-start
-				result.append({"a":start,"b":finish,"delta":delta,"inverse_len2":1./maxf(.0000001,delta.length_squared()),"wa":float(a.width),"wb":float(b.width),"ha":water[i-1],"hb":water[i],"ford":ford,"center":depart.get("center",Vector2.ZERO),"tangent":depart.get("tangent",Vector2.RIGHT),"arrive":arrive,"reach_a":a.get("reach",Vector2.ZERO),"reach_b":b.get("reach",Vector2.ZERO)})
+			for source: Dictionary in Rivers.reaches_at(cells,graph,z*Grid.COLS+x):add_reach(result,cells,heights,graph,source)
 	return result
+
+static func add_reach(result: Array,cells: Array,heights: PackedFloat32Array,graph: Dictionary,source: Dictionary) -> void:
+	if not source.get("river",false) or not source.get("riverTo") is Dictionary:return
+	var points:=Rivers.sample(cells,heights,source,graph,12)
+	if points.size()<2:return
+	var depart:=Rivers.crossing_station(cells,heights,source,graph)
+	var arrive:=Rivers.crossing_station(cells,heights,Rivers.cell_at(cells,source.riverTo),graph)
+	var ford:bool=not depart.is_empty() and not depart.get("deck",false)
+	if arrive.get("deck",false):arrive={}
+	var water:=PackedFloat32Array()
+	for point in points:water.append(maxf(0.86,Visual.smooth_atlas(heights,float(point.x),float(point.z))-(2.4+minf(2.1,float(point.width)*0.20))))
+	for i in range(1,points.size()):
+		var a: Dictionary=points[i-1];var b: Dictionary=points[i]
+		var start:=Vector2(a.x,a.z);var finish:=Vector2(b.x,b.z);var delta:=finish-start
+		result.append({"a":start,"b":finish,"delta":delta,"inverse_len2":1./maxf(.0000001,delta.length_squared()),"wa":float(a.width),"wb":float(b.width),"ha":water[i-1],"hb":water[i],"ford":ford,"center":depart.get("center",Vector2.ZERO),"tangent":depart.get("tangent",Vector2.RIGHT),"arrive":arrive,"reach_a":a.get("reach",Vector2.ZERO),"reach_b":b.get("reach",Vector2.ZERO)})
 
 # Rendering only needs the level here. Avoid testing crossing style and
 # allocating a Dictionary for every unique vertex of the clipped water mesh.
@@ -61,22 +64,23 @@ static func nearest(x: float,z: float,segments: Array) -> Dictionary:
 	return {"distance":nearest,"width":width,"waterHeight":water,"fordStrength":ford_strength,"reach":reach}
 
 static func mouths_near(cells: Array,heights: PackedFloat32Array,c: int,r: int,_seed: int,graph: Dictionary) -> Array:
-	return Rivers.marine_outlets(cells,heights,c,r,graph,0)
+	return Rivers.marine_outlets(cells,heights,c,r,graph,0,Mouth.FAR)
 
-static func flare_at(x: float,z: float,base: float,mouths: Array) -> Dictionary:
-	var delta:=0.
-	var strength:=0.
-	var channel:=0.
-	var point:=Vector2(x,z)
+## The common mouth shape at one point, and the islets of a delta on top of it.
+static func flare_at(x: float,z: float,base: float,mouths: Array,near: Dictionary) -> Dictionary:
+	var point:=Vector2(x,z);var away:=INF
+	for mouth:Dictionary in mouths:away=minf(away,point.distance_to(mouth.origin))
+	var made:=Vector2(base,0.0)
+	if not near.is_empty() and is_finite(float(near.distance)):made=Mouth.ground(base,near.distance,near.width,away)
+	var ground:=made.x;var strength:=made.y
 	for mouth:Dictionary in mouths:
-		var result:=Estuary.soil(mouth,point,base)
-		var next:=result.x-base
-		# Prefer connected water wherever mouths overlap. A bar on one
-		# bank must never close another river's channel.
-		if next<0. or (delta>=0. and next>delta):delta=minf(delta,next) if next<0. else next
-		strength=maxf(strength,result.y)
-		channel=maxf(channel,result.z)
-	return {"ground":base+delta,"strength":strength,"channel":channel} if strength>.0001 else {}
+		if not mouth.get("delta",false):continue
+		var fan:=Estuary.soil(mouth,point,base)
+		if fan.y>0.0 and fan.x>ground and (near.is_empty() or float(near.distance)>float(near.width)*1.1):
+			ground=lerpf(ground,fan.x,fan.y);strength=maxf(strength,fan.y)
+	if strength<=.0001:return {}
+	var channel:=strength*(1.0-smoothstep(.72,1.25,float(near.distance)/maxf(float(near.width),.1))) if not near.is_empty() else 0.0
+	return {"ground":ground,"strength":strength,"channel":channel}
 
 static func shore_height(heights: PackedFloat32Array,x: float,z: float,seed: int,base: float,near: Dictionary,flare: Dictionary={}) -> float:
 	var coastal:=1.0-Visual.smooth(absf(base-0.72)/4.0)
@@ -174,7 +178,7 @@ static func color_heights(cells: Array,heights: PackedFloat32Array,c: int,r: int
 			var z: float=center.y+(float(j)/16.0-0.5)*50.0
 			var sea_base:=Visual.base(heights,x,z,seed)
 			var near:=nearest(x,z,river_segments) if not river_segments.is_empty() else {}
-			var flare:=flare_at(x,z,sea_base,mouths) if not mouths.is_empty() and sea_base<5.4 and sea_base>-4.5 else {}
+			var flare:=flare_at(x,z,sea_base,mouths,near) if not mouths.is_empty() and sea_base<6.2 else {}
 			var shore:=shore_height(heights,x,z,seed,sea_base,near,flare) if not near.is_empty() or not flare.is_empty() else sea_base
 			var elevation:=height(heights,x,z,seed,river_segments,sea_base,near,shore,flare)
 			if not flare.is_empty():

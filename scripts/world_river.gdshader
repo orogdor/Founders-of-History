@@ -29,16 +29,13 @@ void fragment() {
 	SPECULAR=.26;
 	METALLIC=0.;
 	// The ribbon is seen from both sides of its winding; its light comes from above.
-	NORMAL=mix(NORMAL,normalize((VIEW_MATRIX*vec4(0.,1.,0.,0.)).xyz),max(atlas_view,.6));
+	NORMAL=mix(NORMAL,normalize((VIEW_MATRIX*vec4(0.,1.,0.,0.)).xyz),max(atlas_view,.92));
 	// The strategic map reads rivers as clear blue ribbons with a light margin.
-	float run=1.-smoothstep(.45,1.,edge);
-	vec3 clear=mix(vec3(.17,.45,.50),vec3(.075,.325,.475),run);
-	clear=mix(clear,vec3(.33,.36,.24),profile.g*.45);
-	clear+=(dot(ALBEDO,vec3(.3,.59,.11))-.18)*.95;
-	// Long glints run with the current.
-	float along=dot(atlas,normalize(downstream+vec2(.0001)));float side=dot(atlas,vec2(-downstream.y,downstream.x));
-	float glint=smoothstep(.62,.88,fluvial_grain(vec2(along*.16-founders_wind.w*.22,side*1.15)));
-	clear+=vec3(.05,.085,.09)*glint*run*(1.-smoothstep(.8,3.,max(fwidth(atlas.x),fwidth(atlas.y))));
-	ALBEDO=mix(ALBEDO,clear,atlas_view*.86);
-	ALPHA=mix(ALPHA,COLOR.a*(1.-smoothstep(.90,1.,edge)),atlas_view);
+	float pixel=max(length(dFdx(atlas)),length(dFdy(atlas)));
+	vec3 clear=river_ribbon(atlas,downstream,edge*mix(.35,1.,COLOR.a),founders_wind.w,pixel);
+	clear=mix(clear,vec3(.21,.33,.27),profile.g*.22);
+	clear=mix(clear,vec3(.62,.74,.72),foam*.5);
+	float view=max(atlas_view,.72);
+	ALBEDO=mix(ALBEDO,clear,view);
+	ALPHA=mix(ALPHA,COLOR.a*(1.-smoothstep(.90,1.,edge)),view);
 }

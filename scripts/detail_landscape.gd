@@ -45,55 +45,57 @@ static func build(parent: Node3D,cells: Array,c: int,r: int,heights: Array,seed:
 		for dc in range(-2,3):
 			var sc:=c+dc;var sr:=r+dr
 			if sc<0 or sr<0 or sc>=Grid.COLS or sr>=Grid.ROWS:continue
-			var source: Dictionary=cells[sr*Grid.COLS+sc]
-			if not source.get("river",false) or not source.get("riverTo") is Dictionary:continue
-			var to: Dictionary=source.riverTo;var tc:=int(to.c);var tr:=int(to.r)
-			if tc<0 or tr<0 or tc>=Grid.COLS or tr>=Grid.ROWS:continue
-			var target: Dictionary=cells[tr*Grid.COLS+tc]
-			var source_center:=Grid.center(sc,sr);var target_center:=Grid.center(tc,tr)
-			if maxf(source_center.x,target_center.x)+20<tile_center.x-25 or minf(source_center.x,target_center.x)-20>tile_center.x+25 or maxf(source_center.y,target_center.y)+20<tile_center.y-25 or minf(source_center.y,target_center.y)-20>tile_center.y+25:continue
-			var points: Array=[];var opacity: Array=[];var profile:=PackedVector2Array()
-			if not graph.is_empty() and not world_heights.is_empty():
-				for point in Rivers.sample(cells,world_heights,source,graph,12):
-					points.append(Vector3((float(point.x)-tile_center.x)*4.5,float(point.width),(float(point.z)-tile_center.y)*3.9));opacity.append(float(point.get("opacity",1.0)));profile.append(point.get("reach",Vector2.ZERO))
-			else:
-				points=river_points(source,target,tile,seed)
-				opacity.resize(points.size());opacity.fill(1.0);profile.resize(points.size())
-			if points.size()<2:continue
-			var first: Vector3=points[0];var second: Vector3=points[1]
-			var ford:Dictionary={};var arriving:Dictionary={}
-			if not graph.is_empty() and not world_heights.is_empty():
-				ford=Rivers.crossing_station(cells,world_heights,source,graph)
-				arriving=Rivers.crossing_station(cells,world_heights,target,graph)
-				if not ford.is_empty():ford.center-=tile_center
-				if not arriving.is_empty():arriving.center-=tile_center
-			elif Reach.open_ford(source) or source.get("bridge",false):
-				ford={"center":Vector2(first.x/4.5,first.z/3.9),"tangent":Vector2((second.x-first.x)/4.5,(second.z-first.z)/3.9).normalized(),"deck":bool(source.get("bridge",false)),"extent":.85*(first.y*1.65+4.)}
-			for i in range(1,points.size()):
-				var start: Vector3=points[i-1];var finish: Vector3=points[i]
-				var part:=clip(start,finish,maxf(start.y,finish.y)*4.5*1.4)
-				if part.is_empty():continue
-				var a: Vector3=part[0];var b: Vector3=part[1]
-				var distance:=Vector2(finish.x-start.x,finish.z-start.z).length()
-				var ta:=Vector2(a.x-start.x,a.z-start.z).length()/maxf(0.00001,distance)
-				var tb:=Vector2(b.x-start.x,b.z-start.z).length()/maxf(0.00001,distance)
-				segments.append([Vector2(a.x,a.z),Vector2(b.x,b.z),a.y*4.2,b.y*4.2,ford,lerpf(opacity[i-1],opacity[i],ta),lerpf(opacity[i-1],opacity[i],tb),profile[i-1].lerp(profile[i],ta),profile[i-1].lerp(profile[i],tb),arriving])
-			if render and (source.get("bridge",false) or (source.get("ford",false) and not source.get("floodedFord",false))):
-				var p: Vector3=points[0]
-				if absf(p.x)<HALF.x and absf(p.z)<HALF.y:
-					if source.get("bridge",false):
-						add_bridge(parent,points,heights,visual,Vector2i(sc,sr))
-					else:
-						var ground_at:=func(pos:Vector2)->float:
-							return Terrain.visual_rendered_height(heights,visual,pos.x,pos.y)
-						var level_at:=func(pos:Vector2)->float:
-							if world_heights.is_empty():return ground_at.call(pos)+.19
-							var at:=tile_center+pos/Vector2(4.5,3.9)
-							var base:=maxf(.86,Visual.smooth_atlas(world_heights,at.x,at.y)-(2.4+minf(2.1,first.y*.20)))
-							return (lerpf(.78,base,Visual.smooth((Visual.atlas(world_heights,at.x,at.y)-.30)/3.7))-.7)*.30+.01
-						# Center of the crossing is the real spline station, not an arbitrary bank prop.
-						var bar:=preload("res://scripts/river_ford_art.gd").build(Vector2i(sc,sr),Vector2(p.x,p.z),ford.tangent,p.y,ground_at,level_at)
-						parent.add_child(bar)
+			for source: Dictionary in Rivers.reaches_at(cells,graph,sr*Grid.COLS+sc):
+				if not source.get("river",false) or not source.get("riverTo") is Dictionary:continue
+				var to: Dictionary=source.riverTo;var tc:=int(to.c);var tr:=int(to.r)
+				if tc<0 or tr<0 or tc>=Grid.COLS or tr>=Grid.ROWS:continue
+				var target: Dictionary=cells[tr*Grid.COLS+tc]
+				var source_center:=Grid.center(int(source.get("c",sc)),int(source.get("r",sr)));var target_center:=Grid.center(tc,tr)
+				# A broad river near the sea reaches over the next tile as well.
+				var spread:=20.0+3.0*float(source.get("riverWidth",3))
+				if maxf(source_center.x,target_center.x)+spread<tile_center.x-25 or minf(source_center.x,target_center.x)-spread>tile_center.x+25 or maxf(source_center.y,target_center.y)+spread<tile_center.y-25 or minf(source_center.y,target_center.y)-spread>tile_center.y+25:continue
+				var points: Array=[];var opacity: Array=[];var profile:=PackedVector2Array()
+				if not graph.is_empty() and not world_heights.is_empty():
+					for point in Rivers.sample(cells,world_heights,source,graph,12):
+						points.append(Vector3((float(point.x)-tile_center.x)*4.5,float(point.width),(float(point.z)-tile_center.y)*3.9));opacity.append(float(point.get("opacity",1.0)));profile.append(point.get("reach",Vector2.ZERO))
+				else:
+					points=river_points(source,target,tile,seed)
+					opacity.resize(points.size());opacity.fill(1.0);profile.resize(points.size())
+				if points.size()<2:continue
+				var first: Vector3=points[0];var second: Vector3=points[1]
+				var ford:Dictionary={};var arriving:Dictionary={}
+				if not graph.is_empty() and not world_heights.is_empty():
+					ford=Rivers.crossing_station(cells,world_heights,source,graph)
+					arriving=Rivers.crossing_station(cells,world_heights,target,graph)
+					if not ford.is_empty():ford.center-=tile_center
+					if not arriving.is_empty():arriving.center-=tile_center
+				elif Reach.open_ford(source) or source.get("bridge",false):
+					ford={"center":Vector2(first.x/4.5,first.z/3.9),"tangent":Vector2((second.x-first.x)/4.5,(second.z-first.z)/3.9).normalized(),"deck":bool(source.get("bridge",false)),"extent":.85*(first.y*1.65+4.)}
+				for i in range(1,points.size()):
+					var start: Vector3=points[i-1];var finish: Vector3=points[i]
+					var part:=clip(start,finish,maxf(start.y,finish.y)*4.5*1.4)
+					if part.is_empty():continue
+					var a: Vector3=part[0];var b: Vector3=part[1]
+					var distance:=Vector2(finish.x-start.x,finish.z-start.z).length()
+					var ta:=Vector2(a.x-start.x,a.z-start.z).length()/maxf(0.00001,distance)
+					var tb:=Vector2(b.x-start.x,b.z-start.z).length()/maxf(0.00001,distance)
+					segments.append([Vector2(a.x,a.z),Vector2(b.x,b.z),a.y*4.2,b.y*4.2,ford,lerpf(opacity[i-1],opacity[i],ta),lerpf(opacity[i-1],opacity[i],tb),profile[i-1].lerp(profile[i],ta),profile[i-1].lerp(profile[i],tb),arriving])
+				if render and (source.get("bridge",false) or (source.get("ford",false) and not source.get("floodedFord",false))):
+					var p: Vector3=points[0]
+					if absf(p.x)<HALF.x and absf(p.z)<HALF.y:
+						if source.get("bridge",false):
+							add_bridge(parent,points,heights,visual,Vector2i(sc,sr))
+						else:
+							var ground_at:=func(pos:Vector2)->float:
+								return Terrain.visual_rendered_height(heights,visual,pos.x,pos.y)
+							var level_at:=func(pos:Vector2)->float:
+								if world_heights.is_empty():return ground_at.call(pos)+.19
+								var at:=tile_center+pos/Vector2(4.5,3.9)
+								var base:=maxf(.86,Visual.smooth_atlas(world_heights,at.x,at.y)-(2.4+minf(2.1,first.y*.20)))
+								return (lerpf(.78,base,Visual.smooth((Visual.atlas(world_heights,at.x,at.y)-.30)/3.7))-.7)*.30+.01
+							# Center of the crossing is the real spline station, not an arbitrary bank prop.
+							var bar:=preload("res://scripts/river_ford_art.gd").build(Vector2i(sc,sr),Vector2(p.x,p.z),ford.tangent,p.y,ground_at,level_at)
+							parent.add_child(bar)
 	if render and not segments.is_empty():
 		var visual_rivers:=VisualRiver.segments(cells,world_heights,c,r,graph) if visual.size()==17*17 else []
 		var outlets:=Rivers.marine_outlets(cells,world_heights,c,r,graph)
@@ -242,11 +244,12 @@ static func add_water(parent: Node3D,segments: Array,heights: Array,visual:=Pack
 			instance.material_override=riverbank_material()
 		else:instance.material_override=river_material()
 		instance.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		if not shore.is_empty():
+		if not shore.is_empty() or not (bank or outlets.is_empty()):
 			var material: ShaderMaterial=instance.material_override.duplicate()
-			material.set_shader_parameter("has_marine_shore",true)
-			material.set_shader_parameter("marine_heights",shore.texture)
-			material.set_shader_parameter("marine_grid",float(shore.size))
+			if not shore.is_empty():
+				material.set_shader_parameter("has_marine_shore",true)
+				material.set_shader_parameter("marine_heights",shore.texture)
+				material.set_shader_parameter("marine_grid",float(shore.size))
 			if bank and not outlets.is_empty():material.render_priority=-2
 			elif not bank:Ocean.bind_outlets(material,outlets)
 			instance.material_override=material

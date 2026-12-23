@@ -14,6 +14,10 @@ const SHORE:=Color("b5a578")
 static var light_sand := Color("dfcea0").srgb_to_linear()
 static var default_ground := Color("92a365").srgb_to_linear()
 
+## Shape of the river mouths of the current map (river_mouth.gd), or null.
+static var mouths: RefCounted
+static var mouth_seed:=0
+
 static func samples(cells: Array) -> PackedFloat32Array:
 	var result:=PackedFloat32Array();result.resize(cells.size())
 	for i in cells.size():
@@ -134,6 +138,10 @@ static func coast_mask(cells: Array) -> PackedByteArray:
 	return mask
 
 static func coast_height(heights: PackedFloat32Array,x: float,z: float,seed: int,mask: PackedByteArray) -> float:
+	var h:=shore_height(heights,x,z,seed,mask)
+	return h if mouths==null else mouths.shape(x,z,h)
+
+static func shore_height(heights: PackedFloat32Array,x: float,z: float,seed: int,mask: PackedByteArray) -> float:
 	var c:=clampi(floori((x-Grid.ORIGIN_X)/50.0),0,Grid.COLS-1);var r:=clampi(floori((z-Grid.ORIGIN_Z)/50.0),0,Grid.ROWS-1)
 	var original:=height_at(heights,x,z)
 	if not mask[r*Grid.COLS+c] and original<16.0:
@@ -233,6 +241,8 @@ static func refine_coasts(mesh: ArrayMesh,cells: Array,heights: PackedFloat32Arr
 			var a:=r*width+c;var low:=minf(minf(base[a],base[a+1]),minf(base[a+width],base[a+width+1]))
 			var high:=maxf(maxf(base[a],base[a+1]),maxf(base[a+width],base[a+width+1]))
 			if low<0.72 and high>0.72:flags[r*cols+c]=2
+			# A narrow mouth can lie between two coarse vertices.
+			if mouths!=null and low<4.6 and high>0.3 and mouths.touches(Grid.ORIGIN_X+(c+.5)*50.0/SUBDIVISIONS,Grid.ORIGIN_Z+(r+.5)*50.0/SUBDIVISIONS):flags[r*cols+c]=3
 	if shelves!=null:
 		for key:Vector2i in shelves.buckets:
 			if key.x>=0 and key.x<cols and key.y>=0 and key.y<rows:
@@ -409,14 +419,17 @@ static func build_ocean(terrain: ArrayMesh) -> ArrayMesh:
 	var old_indices: PackedInt32Array=source[Mesh.ARRAY_INDEX]
 	var shore_heights:=PackedVector2Array();shore_heights.resize(vertices.size())
 	var normals:=PackedVector3Array();normals.resize(vertices.size())
+	var currents:=PackedVector2Array();currents.resize(vertices.size())
 	for i in vertices.size():
-		vertices[i].y=OCEAN_Y;shore_heights[i]=Vector2(heights[i],0);normals[i]=Vector3.UP
+		var fresh:Vector3=mouths.water(vertices[i].x*25.0+Grid.WORLD_CENTER_X,vertices[i].z*25.0+Grid.WORLD_CENTER_Z) if mouths!=null else Vector3.ZERO
+		shore_heights[i]=Vector2(heights[i],fresh.x);currents[i]=Vector2(fresh.y,fresh.z)
+		vertices[i].y=OCEAN_Y;normals[i]=Vector3.UP
 	var indices:=PackedInt32Array()
 	for i in range(0,old_indices.size(),3):
 		var a:=old_indices[i];var b:=old_indices[i+1];var c:=old_indices[i+2]
 		if minf(heights[a],minf(heights[b],heights[c]))<=0.72:
 			indices.append(a);indices.append(b);indices.append(c)
 	var arrays:=[];arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX]=vertices;arrays[Mesh.ARRAY_TEX_UV]=shore_heights;arrays[Mesh.ARRAY_NORMAL]=normals;arrays[Mesh.ARRAY_INDEX]=indices
+	arrays[Mesh.ARRAY_VERTEX]=vertices;arrays[Mesh.ARRAY_TEX_UV]=shore_heights;arrays[Mesh.ARRAY_TEX_UV2]=currents;arrays[Mesh.ARRAY_NORMAL]=normals;arrays[Mesh.ARRAY_INDEX]=indices
 	var mesh:=ArrayMesh.new();mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 	return mesh

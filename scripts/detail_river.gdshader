@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_disabled, blend_mix, depth_draw_never, unshaded;
+render_mode cull_disabled, blend_mix, depth_draw_never;
 #include "res://scripts/river_paint.gdshaderinc"
 #include "res://scripts/rain_rings.gdshaderinc"
 #include "res://scripts/detail_outlet.gdshaderinc"
@@ -18,6 +18,12 @@ void vertex() {
 	// Independent waterfall feeder meshes are not atlas-UV river strips.
 	water_position=COLOR.b<.5 ? VERTEX.xz/vec2(4.5,3.9) : UV;
 	downstream=TANGENT.xz;
+	// The bank mesh is coarse. Seen from above, the water lies over its corners, so
+	// the smooth edge of the strip draws the shoreline; at eye level nothing moves.
+	vec3 seen=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
+	vec3 to_eye=CAMERA_POSITION_WORLD-seen;
+	float away=length(to_eye);
+	VERTEX+=to_eye/max(away,.01)*clamp((away-30.)*.018,0.,3.2);
 }
 void fragment() {
 	float edge=clamp(COLOR.r,0.,1.);
@@ -27,28 +33,31 @@ void fragment() {
 	vec4 pigment=texture(painted_water,water_position*.23);
 	float foam;
 	ALBEDO=reach_water(pigment.rgb,edge,water_position,vec3(UV2,COLOR.g),downstream,fwidth(water_position),foam);
+	float pixel=max(length(dFdx(water_position)),length(dFdy(water_position)));
+	if(COLOR.b>.5)ALBEDO=mix(ALBEDO,river_surface(water_position,downstream,edge,.35+UV2.x,founders_wind.w,pixel),.66*(1.-foam));
 	vec3 world=(INV_VIEW_MATRIX*vec4(VERTEX,1.)).xyz;
 	ALBEDO=mix(ALBEDO,vec3(.80,.86,.88),rain_rings(world.xz,founders_wind.w)*.55);
-	float transparency=0.93-0.44*pow(edge,2.1)-COLOR.g*.13;
+	float transparency=0.95-0.40*pow(edge,3.2)-COLOR.g*.13;
 	vec2 coast_uv=shore_uv*((marine_grid-1.)/marine_grid)+vec2(.5/marine_grid);
 	float sea_depth=has_marine_shore ? -texture(marine_heights,coast_uv).r : -1.;
-	// Fade the freshwater pigment and its foam into the existing sea.
-	// Use a depth-dependent handoff, not a cut on a rectangular map tile.
-	float saline=smoothstep(.018,.42,sea_depth);
-	float shared_sea_coverage=1.;
-	ALBEDO=mix(ALBEDO,vec3(.17,.31,.32),saline*.58);
-	if (has_marine_shore && COLOR.b>.5) {
-		vec4 art;
-		vec4 outflow=outlet_flow(water_position,art);
-		shared_sea_coverage=outlet_handoff(outflow,art);
-		if (max(outflow.w,art.w)>.001) {
-			float thread;
-			vec3 ink=outlet_ink(outflow,art,pigment.rgb,thread);
-			ALBEDO=mix(ALBEDO,ink,max(outflow.w*.62,art.w*.89));
-			foam=mix(foam,thread*.12,max(outflow.w,art.w));
+	// Without a mouth near by, only depth tells where the sea begins.
+	float body=1.-smoothstep(.018,.42,sea_depth);
+	if (COLOR.b>.5 && outlet_count>0) {
+		vec2 current;
+		vec4 mouth=outlet_water(water_position,current);
+		if(mouth.y>-900.) {
+			float near=smoothstep(-52.,-20.,mouth.y);
+			ALBEDO=mix(ALBEDO,outlet_ink(water_position,current,mouth,edge),near*.85);
+			foam*=1.-near;
+			if(has_marine_shore)body=outlet_strip(mouth);
 		}
 	}
+	// Lit like the sea beside it: one surface by day, at dusk and at night.
+	NORMAL=normalize((VIEW_MATRIX*vec4(0.,1.,0.,0.)).xyz);
+	float grazing=pow(1.-clamp(abs(dot(NORMAL,VIEW)),0.,1.),4.);
+	ALBEDO=mix(ALBEDO,vec3(.35,.50,.55),grazing*.42*(1.-foam));
+	ROUGHNESS=mix(.42,.66,foam);SPECULAR=.30;METALLIC=0.;
 	float feather=1.-smoothstep(.88,1.0,edge);
-	ALPHA=COLOR.a*max(transparency,foam*.81)*feather*(1.-saline*shared_sea_coverage);
+	ALPHA=COLOR.a*max(transparency,foam*.81)*feather*body;
 	if(ALPHA<.003)discard;
 }
