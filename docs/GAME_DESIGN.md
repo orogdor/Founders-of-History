@@ -234,6 +234,7 @@ Eeskujuks on Civilization ja Humankind, aga maailmakaart ja detailkaart on sama 
 - **Jõesuue on mõlemal kaardil sama kujuga:** jõe kaldad kaarduvad mõlemalt poolt sujuvalt mererannaks, jõevesi hajub meres ja rand jätkub suudmes ülesvoolu. Koolmekoht jääb suudmes madalaks. Lai jõgi, mis algab järve kõrvalt, voolab nähtavalt järvest välja.
 - **Maavara ja istandus on maastiku osa:** rikkaim ruut ümbruskonnas saab maagimäe, savi- või kivimurru või suure istanduse (viinamarjad, oliivid, vürtsid, lina, värvitaimed jt). Koht on mõlemal kaardil sama. Suurus ja värv sobituvad ümbrusega: jalam läheb sujuvalt maapinnaks üle ja istandusel on ebakorrapärane serv.
 - **Kasutusel kaevandus või istandus näeb välja töös olev:** murd või kaevandussuu, tõstuk, vagonetid, hunnikud ja kuur ajastu järgi. Tühi maardla on looduslik.
+- **Kaart ei ole kunagi tühi ega udune:** igal loodusvööndil on oma selge maalitud pind ja maapinna reljeef. Avatud maal kasvavad metsasalud, jõgede ääres puud ja põõsad, mägedel okaspuud kuni lumepiirini. Salud järgivad sama puistu jaotust kui detailkaart.
 - **Kaardil on elu:** karjad jahiulukitega ruutudel, kalaparved kajakatega, vaalad, rändlinnud, suits kaevanduste kohal ja pilvede varjud. See on ainult välimus ega muuda varusid.
 - **Uurimata ala on vana paberkaart** pehme rebitud servaga; avastamata jõgesid ja teid sealt ei näe.
 - **Riigi piir** on riigi värvi joon ja sissepoole hajuv toon, mitte ühtlane kate.

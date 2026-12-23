@@ -89,6 +89,7 @@ const WORLD_TERRAIN_ATLASES := {
 	"sand": PaintedMaterials.ROOT + "sand_atlas.png",
 }
 const WorldTerrain = preload("res://scripts/world_terrain.gd")
+const AtlasGround = preload("res://scripts/atlas_ground.gd")
 const Terrain3DController = preload("res://scripts/terrain3d_controller.gd")
 const TerrainSurface = preload("res://scripts/terrain_surface.gd")
 const WorldTerritory = preload("res://scripts/world_territory.gd")
@@ -554,6 +555,7 @@ func build_world(saved_world: Dictionary = {}) -> void:
 		ground.set_shader_parameter("painted_" + family, load(WORLD_TERRAIN_ATLASES[family]))
 	var biomes:=ImageTexture.create_from_image(biome_picture(colors))
 	ground.set_shader_parameter("biome_map",biomes)
+	AtlasGround.bind(ground,self)
 	mesh_instance.set_surface_override_material(0,ground)
 	if mesh.get_surface_count()>1:
 		var river:=ShaderMaterial.new();river.shader=load("res://scripts/world_river.gdshader")

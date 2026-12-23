@@ -287,11 +287,13 @@ func tree_lod(node: MultiMeshInstance3D,center: Vector3) -> void:
 	var height:=float(node.get_meta("tree_height",0.0))*tree_growth;var distance:=maxf(0.001,host.camera.position.distance_to(center))
 	var pixels:=height*get_viewport().get_visible_rect().size.y/(2.0*tan(deg_to_rad(host.camera.fov/2.0))*distance)
 	var previous: String=node.get_meta("tree_lod","far")
-	var level: String="near" if pixels>(52.0 if previous=="near" else 62.0) else "mid" if pixels>(10.0 if previous=="mid" else 12.0) else "far"
+	var level: String="near" if pixels>(52.0 if previous=="near" else 62.0) else "mid" if pixels>(17.0 if previous=="mid" else 20.0) else "far"
 	if level=="near" and not meshes.has(key+":near"):
 		var parts:=key.split(":")
 		meshes[key+":near"]=PaintedTrees.baked(parts[0],int(parts[1]),"near")
 	var wanted_mesh: Mesh=meshes[key+":far"] if level=="far" else meshes[key+":near"] if level=="near" else meshes[key]
+	# The far palm is four crossed leaves and reads as litter; the middle one is as cheap.
+	if key.begins_with("palm") and level=="far":level="mid";wanted_mesh=meshes[key]
 	if node.multimesh.mesh!=wanted_mesh:node.multimesh.mesh=wanted_mesh
 	node.set_meta("tree_lod",level)
 
@@ -309,7 +311,7 @@ func update_tree_lods() -> void:
 
 func build_chunk(key: String,serial: int) -> void:
 	ensure_towns()
-	var initial_vision:=visibility_stamp(key);var processed:=0
+	var initial_vision:=visibility_stamp(key);var started:=Time.get_ticks_usec()
 	var parts:=key.split(":");var chunk_c:=int(parts[0]);var chunk_r:=int(parts[1])
 	var sets: Dictionary={}
 	for mesh_id in meshes:
@@ -317,9 +319,11 @@ func build_chunk(key: String,serial: int) -> void:
 	var spacing:=5.0;var landmarks:=[]
 	for r in range(chunk_r*CHUNK,mini((chunk_r+1)*CHUNK,Grid.ROWS)):
 		for c in range(chunk_c*CHUNK,mini((chunk_c+1)*CHUNK,Grid.COLS)):
-			processed+=1
-			if processed%4==0:
+			# The work of a chunk is spread over frames by time: a tile with a river and
+			# groves takes many times longer than a bare one.
+			if Time.get_ticks_usec()-started>2500:
 				await chunk_step
+				started=Time.get_ticks_usec()
 				if serial!=build_serial:return
 				if not wanted.has(key) or host.detail_mode:
 					building_chunk=false;building_key="";camera_stamp="";return
@@ -337,8 +341,10 @@ func build_chunk(key: String,serial: int) -> void:
 			var places:=grounds.for_tile(c,r)
 			landmarks.append_array(places)
 			clearings.append_array(grounds.glades(Vector2i(c,r)))
-			if cell.mountain:continue
 			var biome: String=host.visual_biome(index)
+			add_groves(sets,biome,c,r,index,clearings)
+			if cell.get("river",false):add_riverside(sets,biome,c,r,index,clearings)
+			if cell.mountain:continue
 			var probability:=Scatter.probability(biome,spacing,0.60)
 			if probability<=0:continue
 			var forest: bool=biome in ["forest","jungle","taiga"]
@@ -443,10 +449,11 @@ func build_chunk(key: String,serial: int) -> void:
 			if family=="pool":
 				if pond_material==null:pond_material=Art.finish("pool").duplicate();pond_material.set_shader_parameter("open_light",1.0)
 				node.material_override=pond_material
-			if family in ["reeds","meadow"]:node.set_meta("last_zoom",9.0)
-			elif family=="shrub":node.set_meta("last_zoom",13.0)
-			elif family in ["rock","talus"]:node.set_meta("last_zoom",13.0)
-			elif grows:node.set_meta("last_zoom",135.0) # beyond this only the ground colour shows a wood
+			# The nearest view of this map is about 21.
+			if family in ["reeds","meadow"]:node.set_meta("last_zoom",27.0)
+			elif family=="shrub":node.set_meta("last_zoom",42.0)
+			elif family in ["rock","talus"]:node.set_meta("last_zoom",46.0)
+			elif grows:node.set_meta("last_zoom",92.0) # beyond this the painted woodland floor shows a wood
 			show_batch(node)
 	building_chunk=false;building_key=""
 
@@ -460,6 +467,67 @@ func cascade_vistas(c:int,r:int)->Array[Vector3]:
 			for item:Dictionary in layout.sources.get(Vector2i(x,y),[]):
 				if item.kind=="cascade":glades.append_array(Scatter.lip_glades(item))
 	return glades
+
+## Open country is not empty: copses stand where the detail map has its trees, on the
+## same stand field, with grass between them. Mountains carry conifers up to the tree line.
+const GROVES:={"grassland":[.55,1.0],"lush_river":[.50,1.0],"steppe":[.585,.85],"tundra":[.60,.7],"mountain":[.50,.9],"snow_mountain":[.56,.8],"mesa":[.64,.5]}
+func add_groves(sets: Dictionary,biome: String,c: int,r: int,index: int,glades: Array) -> void:
+	biome=biome.trim_prefix("coastal_")
+	if not GROVES.has(biome):return
+	var from:float=GROVES[biome][0];var center:=Grid.center(c,r);const STEP:=9.0
+	for gz in range(floori((center.y-25)/STEP),floori((center.y+25)/STEP)+1):
+		for gx in range(floori((center.x-25)/STEP),floori((center.x+25)/STEP)+1):
+			var p:=Scatter.candidate(gx,gz,STEP,seed_value,811)
+			if p.x<center.x-25 or p.x>=center.x+25 or p.y<center.y-25 or p.y>=center.y+25:continue
+			# Wooded and open stretches take turns over several tiles.
+			var region:=smoothstep(.30,.60,Scatter.value(p.x/92.0+31.7,p.y/92.0+12.9)*.7+Scatter.value(p.x/37.0+3.1,p.y/37.0+44.2)*.3)
+			var share:=smoothstep(from-.06*region,from+.13-.06*region,Scatter.stand_at(p,seed_value))*float(GROVES[biome][1])*region
+			var roll:=Scatter.random_value(gx,gz,seed_value,813)
+			if roll>share:
+				# A bush or a single tree breaks the open grass.
+				if roll<.95:continue
+				share=0.0
+			if Landforms.in_glade(p,glades) or near_town(p) or near_river(p,c,r,4.5):continue
+			plant_stand(sets,"mountain" if biome=="snow_mountain" else biome,p,1+roundi(share*(4.0+7.0*Scatter.random_value(gx,gz,seed_value,814))),2.1,index,gx*31+gz*17)
+
+## Trees and bushes follow the water on both banks.
+func add_riverside(sets: Dictionary,biome: String,c: int,r: int,index: int,glades: Array) -> void:
+	biome=biome.trim_prefix("coastal_")
+	if biome in ["snow","snow_mountain","mesa"]:return
+	var center:=Grid.center(c,r);var tile:=Rect2(center-Vector2.ONE*25.0,Vector2.ONE*50.0)
+	var chance:=.30 if biome in ["desert","tundra","mountain"] else .62
+	var number:=0
+	for segment:Array in river_segments(c,r):
+		var a:=Vector2(float(segment[0].x),float(segment[0].z));var b:=Vector2(float(segment[1].x),float(segment[1].z))
+		if a.distance_to(b)<.01 or not (tile.has_point(a) or tile.has_point(b)):continue
+		var side:=(b-a).normalized().orthogonal()
+		for t in maxi(1,roundi(a.distance_to(b)/6.5)):
+			for s:float in [-1.0,1.0]:
+				number+=1
+				var key:=roundi(a.x*3.0+t*7.0+s);var other:=roundi(a.y*3.0)
+				if Scatter.random_value(key,other,seed_value,821)>chance:continue
+				var width:=maxf(float(segment[0].width),float(segment[1].width))
+				var p:=a.lerp(b,(t+Scatter.random_value(key,other,seed_value,822))/maxf(1.0,roundf(a.distance_to(b)/6.5)))+side*s*(width+2.4+5.0*pow(Scatter.random_value(key,other,seed_value,823),1.6))
+				if not tile.has_point(p) or Landforms.in_glade(p,glades) or near_town(p) or near_river(p,c,r,1.6):continue
+				plant_stand(sets,"oasis" if biome=="desert" else "tundra" if biome=="tundra" else "mountain" if biome=="mountain" else "lush_river",p,1+floori(Scatter.random_value(key,other,seed_value,824)*3.0),1.7,index,key*13+other)
+
+func plant_stand(sets: Dictionary,biome: String,middle: Vector2,count: int,gap: float,index: int,key: int) -> void:
+	for j in count:
+		var p:=middle+Vector2.from_angle(key*.7+j*2.4)*gap*sqrt(float(j))
+		if route_mask.near(p):continue
+		var y:=Terrain.mesh_elevation(host.world_mesh_samples,p.x,p.y)
+		var high:=Terrain.height_at(host.world_height_samples,p.x,p.y)
+		if y<=Terrain.OCEAN_Y+.03 or y>2.3 or high<3.0 or high>58.0 or j>0 and near_town(p):continue
+		if absf(Terrain.mesh_elevation(host.world_mesh_samples,p.x+2.0,p.y)-y)+absf(Terrain.mesh_elevation(host.world_mesh_samples,p.x,p.y+2.0)-y)>.13:continue
+		var roll:=Scatter.random_value(key,j,seed_value,831);var tree:=Scatter.kind(biome,float(host.heat[index]),float(host.moisture[index]),Scatter.random_value(key,j,seed_value,832))
+		if tree.is_empty():
+			append_small_nature(sets,"shrub",p,(2.2+roll*2.2)*SCALE,roll*TAU,Color("b0a177"));continue
+		var size:=(4.6+roll*3.6)*.54/(1.7 if tree in ["pine","spruce"] else 1.6 if tree=="birch" else 1.45)*SCALE*float(TREE_HEIGHTS[tree])/float(REFERENCE_HEIGHTS[tree])
+		sets[tree+":"+str(floori(roll*4.99))].append({"transform":Transform3D(Basis(Vector3.UP,roll*41.0).scaled(Vector3.ONE*size),Vector3((p.x-Grid.WORLD_CENTER_X)*SCALE,y,(p.y-Grid.WORLD_CENTER_Z)*SCALE)),
+			"color":Color(TINTS[floori(roll*17.0)%TINTS.size()])})
+	# A low fringe of bushes ties the stand to the grass.
+	if count>2:
+		for j in 2:append_small_nature(sets,"shrub",middle+Vector2.from_angle(key*1.3+j*2.9)*gap*(sqrt(float(count))+.6),(1.7+j*.6)*SCALE,key*.9+j,Color("c4cfaa"))
 
 func add_small_nature(sets: Dictionary,biome: String,cell: Dictionary,center: Vector2,glades:Array=[]) -> void:
 	var c:=int(cell.c);var r:=int(cell.r)
@@ -497,6 +565,8 @@ func append_small_nature(sets: Dictionary,kind: String,p: Vector2,model_scale: f
 	tint=Color(tint.r*lift,tint.g*lift,tint.b*lift)
 	if not sets.has(kind) or near_town(p) or route_mask.near(p):return
 	var position:=Vector3((p.x-Grid.WORLD_CENTER_X)*SCALE,Terrain.mesh_elevation(host.world_mesh_samples,p.x,p.y),(p.y-Grid.WORLD_CENTER_Z)*SCALE)
+	# No bush grows on the snow of the peaks.
+	if kind=="shrub" and position.y>2.2:return
 	sets[kind].append({"transform":Transform3D(Basis(Vector3.UP,rotation).scaled(Vector3.ONE*model_scale),position),"color":tint})
 
 func visible_parts(c:int,r:int) -> Array:

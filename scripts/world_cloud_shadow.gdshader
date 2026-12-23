@@ -18,5 +18,5 @@ void fragment() {
 	vec2 p=spot*.062+vec2(drift*.0105,drift*.0042);
 	float field=.56*cloud_noise(p)+.28*cloud_noise(p*2.1+7.3)+.16*cloud_noise(p*4.3+vec2(3.1,9.7)-drift*.004);
 	ALBEDO=vec3(.012,.032,.075);
-	ALPHA=smoothstep(.54,.74,field)*.30*strength;
+	ALPHA=smoothstep(.54,.74,field)*.17*strength;
 }

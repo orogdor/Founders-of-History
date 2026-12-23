@@ -12,6 +12,9 @@ The campaign map and the detail map show the same world. Nothing here changes th
 
 ## Land, water and the unknown
 
+- Ground paint: eight swatches (meadow, steppe, desert, red rock, tundra, woodland floor, rock, snow) and one eroded relief, `assets/world/ground`. `scripts/atlas_ground.gd` tells the shader what each tile wears; the higher paint wins at a border. The relief bends the light and tints hollows and backs, it does not move the ground. Source: `tools/world_ground_bake.c`, packed with `tools/world_ground_pack.py`.
+- Open country: `add_groves` plants copses on the same stand field as the trees of the detail map, `add_riverside` lines the banks, conifers climb to the snow line. Test: `tests/atlas_ground.gd`.
+- The closest view of this map is zoom 21. Anything with a smaller `last_zoom` never shows.
 - `atlas_view` is 0 beside the detail map and 1 on the strategic map. The strategic ground in `world_terrain.gdshader` keeps the biome and height of the tile and replaces the brush marks.
 - Far trees are fewer and larger (`map_growth` in `painted_tree.gdshader`, `thin` in `world_vegetation.gd`).
 - Realms: one texel per tile (`world_territory.gd`), border and tint in the ground shader.

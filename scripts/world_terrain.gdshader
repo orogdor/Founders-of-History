@@ -66,41 +66,105 @@ vec3 biome_at(vec2 lp,vec3 fallback) {
  return sum;
 }
 
-vec3 strategic_ground(vec3 painted,vec3 biome,vec2 lp,float raw,float elev,float slope,float pixel) {
- float broad=f149(lp*.021+vec2(3.1,7.7));
- float patches=f149(lp*.085+vec2(21.0,4.0));
- float tufts=n149(lp*1.45)*.6+n149(lp*3.1+8.0)*.4;
- float close=1.0-smoothstep(.12,.85,pixel);
- float grey=dot(biome,vec3(.30,.59,.11));
- vec3 land=mix(vec3(grey),biome,1.22);
- float green=smoothstep(.0,.07,biome.g-max(biome.r,biome.b));
- land*=mix(vec3(1.0),vec3(.80,.97,.74),green);
- land*=.78+.40*broad;
- land=mix(land,land*vec3(1.24,1.10,.74)+vec3(.022,.012,.0),smoothstep(.52,.74,patches)*.62*green);
- land=mix(land,land*vec3(.72,.88,.80),(1.0-smoothstep(.27,.46,patches))*.62*green);
- land*=mix(1.0,.84+.32*tufts,close*.75);
- // Higher ground is lighter and drier, hollows stay deep: height reads without shadows.
- float high=smoothstep(6.0,46.0,elev);
- land=mix(land,land*vec3(1.17,1.10,.92)+vec3(.016,.012,.004),high*.8);
- float stone=max(smoothstep(.13,.33,slope+(patches-.5)*.10)*smoothstep(9.0,30.0,elev),smoothstep(50.0,86.0,elev+(patches-.5)*26.0)*.82);
- float bands=.5+.5*sin(elev*.62+broad*7.0);
- vec3 cliff=mix(vec3(.245,.215,.185),vec3(.47,.425,.355),bands*.30+patches*.62);
- land=mix(land,cliff,stone);
- float cap=smoothstep(88.0,112.0,elev+(patches-.5)*34.0)*(1.0-smoothstep(.42,.70,slope));
- land=mix(land,vec3(.86,.89,.93),cap);
- // Seasonal, coastal and snow pigments still come from the shared painting.
+// Painted ground of the campaign map. Eight swatches: meadow, steppe, desert, red rock,
+// tundra, woodland floor, bare rock and snow; their alpha is the height of the paint.
+uniform sampler2DArray land_swatches : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+// Slope in xy, height in z and gathered water in w of one eroded country.
+uniform sampler2D land_relief : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D land_wear_a : filter_linear, repeat_disable;
+uniform sampler2D land_wear_b : filter_linear, repeat_disable;
+
+// Two places of the sheet, chosen by slow noise, so that the swatch never repeats visibly.
+vec4 swatch(int kind,vec2 lp,vec2 lp_dx,vec2 lp_dy,float pixel,float wander) {
+ float at=wander*7.0;float step_at=floor(at);
+ vec2 first=vec2(h149(vec2(step_at,3.1)),h149(vec2(step_at,8.7)));
+ vec2 second=vec2(h149(vec2(step_at+1.0,3.1)),h149(vec2(step_at+1.0,8.7)));
+ vec4 a=textureGrad(land_swatches,vec3(lp/200.0+first,float(kind)),lp_dx/200.0,lp_dy/200.0);
+ vec4 b=textureGrad(land_swatches,vec3(lp/200.0+second,float(kind)),lp_dx/200.0,lp_dy/200.0);
+ vec4 near=mix(a,b,smoothstep(.25,.75,at-step_at+(b.a-a.a)*.5));
+ // From afar the same paint is laid on larger, as a map maker would.
+ float afar=smoothstep(.55,2.4,pixel)*.72;
+ if(afar<.01)return near;
+ vec2 wide=mat2(vec2(.891,.454),vec2(-.454,.891))*lp/690.0;
+ return mix(near,textureGrad(land_swatches,vec3(wide,float(kind)),lp_dx/690.0,lp_dy/690.0),afar);
+}
+
+vec3 strategic_ground(vec3 painted,vec3 biome,vec2 lp,float raw,float elev,float slope,float pixel,vec3 facing,out vec2 lean) {
+ vec2 lp_dx=dFdx(lp),lp_dy=dFdy(lp);
+ vec2 far_at=mat2(vec2(.956,.292),vec2(-.292,.956))*lp/820.0;
+ vec2 near_at=mat2(vec2(.695,-.719),vec2(.719,.695))*lp/310.0;
+ vec4 far_form=textureGrad(land_relief,far_at,lp_dx/820.0,lp_dy/820.0);
+ vec4 near_form=textureGrad(land_relief,near_at,lp_dx/310.0,lp_dy/310.0);
+ vec2 far_lean=(far_form.xy*2.0-1.0)*mat2(vec2(.956,.292),vec2(-.292,.956));
+ vec2 near_lean=(near_form.xy*2.0-1.0)*mat2(vec2(.695,-.719),vec2(.719,.695));
+ float rise=far_form.z*.68+near_form.z*.32;
+
+ vec2 size=vec2(textureSize(land_wear_a,0));
+ vec2 cell=(lp-vec2(-650.0,-550.0))/50.0;
+ vec2 drift=vec2(f149(lp*.017+11.0)-.5,f149(lp*.017+57.0)-.5)*4.2+vec2(n149(lp*.075+3.0)-.5,n149(lp*.075+29.0)-.5)*.85;
+ vec4 wa=vec4(0.0),wb=vec4(0.0);
+ for(int i=0;i<4;i++){
+  vec2 at=(cell+drift+vec2(float(i&1)-.5,float(i>>1)-.5)*.62)/size;
+  wa+=texture(land_wear_a,at)*.25;wb+=texture(land_wear_b,at)*.25;
+ }
+ float share[8];
+ share[0]=wa.r;share[1]=wa.g;share[2]=wa.b;share[3]=wa.a;share[4]=wb.r;share[5]=wb.g;share[6]=wb.b;share[7]=wb.a;
+ float wander=f149(lp*.0125+vec2(4.4,1.7));
+ // Steep and high ground bares its rock; snow lies above and fills the gullies first.
+ float bare=max(smoothstep(.10,.27,slope+(rise-.5)*.20)*smoothstep(24.0,44.0,elev),smoothstep(44.0,80.0,elev+(rise-.5)*50.0));
+ bare*=1.0-share[3]*.75;
+ float cap=smoothstep(84.0,108.0,elev-(rise-.5)*46.0)*(1.0-smoothstep(.30,.54,slope));
+ // Mixed country keeps its two paints apart in patches instead of one muddy tone.
+ float patches=f149(lp*.055+vec2(21.0,4.0));
+ share[0]*=.45+1.1*patches;share[1]*=1.55-1.1*patches;
+ for(int k=0;k<8;k++)share[k]=pow(share[k],1.7)*(1.0-bare)*(1.0-cap);
+ share[6]+=bare*(1.0-cap);share[7]+=cap;
+
+ float wall=smoothstep(.36,.60,slope);float elev_dx=dFdx(elev),elev_dy=dFdy(elev);
+ vec4 paint[8];float top=0.0;
+ for(int k=0;k<8;k++){
+  if(share[k]<.02){share[k]=0.0;continue;}
+  paint[k]=swatch(k,lp,lp_dx,lp_dy,pixel,wander);
+  // A sheer wall takes its rock from the side, or the paint would run down it.
+  if(k==6 && wall>.01){
+   vec2 along=abs(facing.x)>abs(facing.z) ? lp.yx : lp;
+   vec2 side=vec2(along.x,elev*1.4)/200.0;
+   vec2 side_dx=vec2(dot(lp_dx,abs(facing.x)>abs(facing.z) ? vec2(0.0,1.0) : vec2(1.0,0.0)),elev_dx*1.4)/200.0;
+   vec2 side_dy=vec2(dot(lp_dy,abs(facing.x)>abs(facing.z) ? vec2(0.0,1.0) : vec2(1.0,0.0)),elev_dy*1.4)/200.0;
+   paint[k]=mix(paint[k],textureGrad(land_swatches,vec3(side,6.0),side_dx,side_dy),wall);
+  }
+  // The higher paint wins at a border: tufts stand in the sand, stones in the grass.
+  share[k]=share[k]*(.35+paint[k].a);top=max(top,share[k]);
+ }
+ vec3 land=vec3(0.0);float sum=0.0;
+ for(int k=0;k<8;k++){
+  if(share[k]<=0.0)continue;
+  float keep=max(0.0,share[k]-top*.62);land+=paint[k].rgb*keep;sum+=keep;
+ }
+ land/=max(sum,.0001);
+ float open_land=1.0-clamp(bare+cap,0.0,1.0);
+ // The climate of the tile still tints its paint.
+ float grey=max(dot(land,vec3(.30,.59,.11)),.001);
+ vec3 climate=biome/max(dot(biome,vec3(.30,.59,.11)),.02);
+ land=mix(land,climate*grey,.20*open_land);
+ // Lush hollows, dry backs, and long swathes of both.
+ float lushness=smoothstep(.0,.06,land.g-land.r);
+ float swathe=f149(lp*.0085+vec2(3.1,7.7));
+ land=mix(land,land*vec3(1.22,1.09,.76)+vec3(.012,.007,.0),smoothstep(.48,.74,swathe*.6+rise*.4)*.60*open_land*(.35+.65*lushness));
+ land=mix(land,land*vec3(.70,.88,.78),(1.0-smoothstep(.26,.50,swathe*.6+rise*.4))*.60*open_land*(.35+.65*lushness));
+ float runs=smoothstep(.30,.85,far_form.w)*.6+smoothstep(.35,.9,near_form.w)*.4;
+ land*=mix(vec3(1.0),vec3(.80,.90,.82),runs*.55*open_land);
+
+ float level_ground=smoothstep(1.6,5.0,raw);
+ float strength=level_ground*(.46+.50*bare+.28*share[3]*open_land)*(1.0-cap*.35);
+ lean=(far_lean*1.05+near_lean*.62)*strength;
+ // Part of the light is painted in: the country keeps its shape at noon and in haze.
+ land*=clamp(1.0+dot(lean,vec2(-.62,-.66))*.80,.45,1.45);
+
  float shared=dot(painted,vec3(.30,.59,.11));
  float pale=smoothstep(.42,.66,shared)*(1.0-smoothstep(.0,.10,max(painted.r,painted.g)-painted.b));
  float shore=1.0-smoothstep(1.7,4.4,raw);
- return mix(land,painted,clamp(max(pale,shore),.14,1.0));
-}
-
-// Open country is almost level. A gentle roll gives it body under the low sun
-// without inventing hills that the campaign or the detail map does not have.
-vec2 country_roll(vec2 lp) {
- const float e=2.0;
- float here=f149(lp*.017+31.0);
- return vec2(f149((lp+vec2(e,0.0))*.017+31.0)-here,f149((lp+vec2(0.0,e))*.017+31.0)-here)/e;
+ return mix(land,painted,max(pale,shore));
 }
 
 // Owner colour per tile. The border follows the half-way line between tiles and the
@@ -149,18 +213,21 @@ void fragment() {
  // authored upward normal as the clipmap instead of flipping the sunlight.
  // Relief is drawn stronger from afar, where a hill covers only a few pixels.
  vec3 bold=normalize(vec3(terrain_normal.x*(1.0+1.5*atlas_view),terrain_normal.y,terrain_normal.z*(1.0+1.5*atlas_view)));
- if(atlas_view>.001){
-  vec2 roll=country_roll(terrain_pos.xz)*atlas_view*smoothstep(1.5,5.0,source_height);
-  bold=normalize(bold-vec3(roll.x,0.0,roll.y)*9.0);
- }
  vec3 shaped_normal=normalize(mat3(VIEW_MATRIX)*bold);
  vec3 upright=shaped_normal;
  float pixel=max(length(dFdx(terrain_pos.xz)),length(dFdy(terrain_pos.xz)));
- ALBEDO=paint_world(terrain_pos,terrain_normal,COLOR.rgb,source_height,UV.y,VERTEX,shaped_normal);
+ // The brush painting of the detail map is needed for shores and for winter; elsewhere
+ // the strategic picture covers it and the work is saved.
+ vec4 climate=coastal_climate(terrain_pos.xz);
+ float cold=climate.b+step(.001,climate.a)*(1.0-smoothstep(.145,.32,climate.a+cos((mod(founders_wind.w/4320.0,4.0)-1.5)*1.57079633)*.225));
+ ALBEDO=vec3(0.0);
+ if(atlas_view<.999 || source_height<4.6 || cold>.01 || terrain_pos.y>112.0)ALBEDO=paint_world(terrain_pos,terrain_normal,COLOR.rgb,source_height,UV.y,VERTEX,shaped_normal);
  if(atlas_view>.001){
   float slope=1.0-clamp(abs(normalize(terrain_normal).y),0.0,1.0);
-  ALBEDO=mix(ALBEDO,strategic_ground(ALBEDO,biome_at(terrain_pos.xz,COLOR.rgb),terrain_pos.xz,source_height,terrain_pos.y,slope,pixel),atlas_view);
-  shaped_normal=normalize(mix(shaped_normal,upright,atlas_view*.8));
+  vec2 lean;
+  ALBEDO=mix(ALBEDO,strategic_ground(ALBEDO,biome_at(terrain_pos.xz,COLOR.rgb),terrain_pos.xz,source_height,terrain_pos.y,slope,pixel,terrain_normal,lean),atlas_view);
+  upright=normalize(mat3(VIEW_MATRIX)*normalize(bold+vec3(lean.x,0.0,lean.y)));
+  shaped_normal=normalize(mix(shaped_normal,upright,atlas_view));
  }
  vec3 lamplight;
  ALBEDO=town_ground(ALBEDO,terrain_pos.xz,dFdx(terrain_pos.xz),dFdy(terrain_pos.xz),source_height,lamplight);
