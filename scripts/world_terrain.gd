@@ -242,7 +242,7 @@ static func refine_coasts(mesh: ArrayMesh,cells: Array,heights: PackedFloat32Arr
 			var high:=maxf(maxf(base[a],base[a+1]),maxf(base[a+width],base[a+width+1]))
 			if low<0.72 and high>0.72:flags[r*cols+c]=2
 			# A narrow mouth can lie between two coarse vertices.
-			if mouths!=null and low<4.6 and high>0.3 and mouths.touches(Grid.ORIGIN_X+(c+.5)*50.0/SUBDIVISIONS,Grid.ORIGIN_Z+(r+.5)*50.0/SUBDIVISIONS):flags[r*cols+c]=3
+			elif mouths!=null and low<2.6 and high>0.3 and mouths.touches(Grid.ORIGIN_X+(c+.5)*50.0/SUBDIVISIONS,Grid.ORIGIN_Z+(r+.5)*50.0/SUBDIVISIONS):flags[r*cols+c]=2
 	if shelves!=null:
 		for key:Vector2i in shelves.buckets:
 			if key.x>=0 and key.x<cols and key.y>=0 and key.y<rows:
