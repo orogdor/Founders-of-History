@@ -53,4 +53,6 @@ void fragment() {
 	SPECULAR=.32;
 	METALLIC=0.;
 	ALPHA=max(ice.a,max(foam*.91,min(.97,absorption+grazing*.29)))*smoothstep(0.,.047,depth);
+	// Up in the river its own strip carries the water, so the sea ends without a rim.
+	if(mouth.y>-900. && mouth.y<0.)ALPHA*=mix(1.,smoothstep(0.,.42,depth)*smoothstep(-66.,-40.,mouth.y),smoothstep(-8.,-32.,mouth.y));
 }

@@ -49,10 +49,15 @@ vec3 river_surface(vec2 atlas,vec2 current,float shallow,float speed,float t,flo
 	float wide=current_marks(atlas,current,vec2(.42,1.55),t*pace*.34,7.);
 	ink+=vec3(.012,.024,.026)*(smoothstep(.50,.92,wide)-.55*smoothstep(.50,.92,1.-wide))*read_wide;
 	if(read_fine>.01) {
-		float ripple=current_marks(atlas,current,vec2(4.6,1.9),t*pace*1.7,53.);
-		float glint=current_marks(atlas,current,vec2(1.5,6.2),t*pace*1.1,23.);
-		ink+=vec3(.020,.032,.034)*(ripple-.5)*read_fine;
-		ink+=vec3(.050,.068,.070)*smoothstep(.68,.95,glint)*smoothstep(.34,.70,ripple)*read_fine;
+		// Up close: wandering threads of light between low cross ripples.
+		vec2 sway=vec2(fluvial_grain(atlas*1.3+vec2(3.,t*.21)),fluvial_grain(atlas*1.3+vec2(61.,-t*.17)))-.5;
+		vec2 at=atlas+sway*.62;
+		float ripple=current_marks(at,current,vec2(4.2,2.0),t*pace*1.5,53.);
+		float weave=current_marks(at+sway.yx*.34,current,vec2(2.3,4.4),t*pace*.9,23.);
+		float thread=1.-abs(2.*weave-1.);
+		float width=clamp(pixel*5.,.0,.35);
+		ink+=vec3(.022,.034,.036)*(ripple-.5)*read_fine;
+		ink+=vec3(.034,.050,.052)*smoothstep(.80-width,1.,thread)*smoothstep(.30,.72,ripple)*read_fine;
 	}
 	return ink;
 }

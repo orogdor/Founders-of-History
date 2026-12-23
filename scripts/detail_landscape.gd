@@ -250,8 +250,7 @@ static func add_water(parent: Node3D,segments: Array,heights: Array,visual:=Pack
 				material.set_shader_parameter("has_marine_shore",true)
 				material.set_shader_parameter("marine_heights",shore.texture)
 				material.set_shader_parameter("marine_grid",float(shore.size))
-			if bank and not outlets.is_empty():material.render_priority=-2
-			elif not bank:Ocean.bind_outlets(material,outlets)
+			if not bank:Ocean.bind_outlets(material,outlets)
 			instance.material_override=material
 		parent.add_child(instance)
 
@@ -259,6 +258,7 @@ static var bank_material:ShaderMaterial
 static func riverbank_material()->ShaderMaterial:
 	if bank_material==null:
 		bank_material=ShaderMaterial.new();bank_material.shader=preload("res://scripts/detail_river_bank.gdshader")
+		bank_material.render_priority=-2 # always below the water, on every tile
 	return bank_material
 
 static func river_material() -> ShaderMaterial:
