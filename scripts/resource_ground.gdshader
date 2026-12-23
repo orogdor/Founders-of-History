@@ -59,7 +59,8 @@ void fragment() {
 		SPECULAR=.10;
 	} else if(substance<1.5) {
 		float grain=texture(grain_map,vec2(place.x+place.z,place.y*3.)*(overview?.12:.6)).g;
-		ink*=.80+.65*grain;
+		ink*=.62+.80*grain;
+		ink=mix(ink,vec3(dot(ink,vec3(.3,.6,.1))),.30);
 		ROUGHNESS=.88;
 	} else if(substance<2.5) {
 		ink*=overview ? mix(2.6,3.5,roll) : mix(1.10,1.50,roll);
@@ -90,7 +91,7 @@ void fragment() {
 	} else if(substance<5.5) {
 		ROUGHNESS=.12;SPECULAR=.6;
 		float ring=sin(length(place.xz)*(overview?1.2:5.)-founders_wind.w*1.4);
-		ink+=.03*ring;
+		ink*=1.+.10*ring;
 	} else {
 		EMISSION=ink*1.6;
 	}

@@ -157,7 +157,7 @@ static func profile(kind: String,noise: FastNoiseLite,x: float,z: float,cut: boo
 	if kind in ["clay","oil"]:
 		# A shallow basin with a raised, broken bank.
 		var bank:=exp(-pow((r-rim*.66)/.19,2.0))*smoothstep(0.0,.30,e)*(.55+.5*noise.get_noise_2d(x*2.2,z*2.2))
-		var floor_:=-.10*smoothstep(0.0,.5,e)
+		var floor_:=.05*smoothstep(.18,.40,e)*(1.0+.5*noise.get_noise_2d(x*5.0,z*5.0))
 		if z>0.0:bank*=1.0-.92*(1.0-smoothstep(.16,.40,absf(x)))
 		return bank+floor_-SKIRT*smoothstep(0.0,.25,-e)
 	var h:=0.0
@@ -205,11 +205,11 @@ static func hill(kit: Kit,kind: String,variant: int,cut: bool,far: bool) -> void
 			var ink:Color=inks[1].lerp(inks[0],clampf(steep*.9-.25+grain*.5,0.0,.7)).lerp(inks[2],clampf(.36-steep+at.y*.32+grain*.4,0.0,.7))
 			var fresh:=cut and kind=="stone" and Vector2(at.x/.74,(at.z-.74)/.92).length()<1.0
 			if fresh:ink=inks[2].lerp(Color("d2c9b4"),.4+grain*.4).lerp(inks[1],smoothstep(.25,.8,steep)*.4)
-			if kind=="oil":ink=ink.lerp(inks[3],smoothstep(.05,-.08,at.y)*.8)
+			if kind=="oil":ink=ink.lerp(inks[3],(1.0-smoothstep(.06,.16,at.y))*.8)
 			# Moss holds the flat ledges; towards the foot the shader opens the rock.
 			var turf:=1.0-smoothstep(.0,.17,at.y+grain*.06)
 			if not fresh:ink=ink.lerp(Color("7d8255"),(1.0-smoothstep(.08,.34,steep))*.55)
-			if fresh:turf=0.0
+			if fresh or kind in ["clay","oil"] and Vector2(at.x,at.z).length()<.62:turf=0.0
 			var yard:=cut and absf(at.x)<.46 and at.z>.24 and at.y<.12
 			if yard:turf=smoothstep(.62,.95,Vector2(at.x,at.z).length());ink=ink.lerp(Color("8b7355"),.6)
 			grassy.append(clampf(turf,0.0,1.0))
@@ -230,9 +230,9 @@ static func hill(kit: Kit,kind: String,variant: int,cut: bool,far: bool) -> void
 		var ring:=9 if far else 16
 		for i in ring:
 			var t:=TAU*i/ring;var u:=TAU*(i+1)/ring
-			var size:=func(a):return .33+.05*sin(a*3.0+variant)
-			kit.tri(Vector3(0,-.035,0),Vector3(cos(t)*size.call(t),-.035,sin(t)*size.call(t)),Vector3(cos(u)*size.call(u),-.035,sin(u)*size.call(u)),ink,WATER)
-			kit.tri(Vector3(0,-.035,0),Vector3(cos(u)*size.call(u),-.035,sin(u)*size.call(u)),Vector3(cos(t)*size.call(t),-.035,sin(t)*size.call(t)),ink,WATER)
+			var size:=func(a):return .19+.045*sin(a*3.0+variant)
+			kit.tri(Vector3(0,.10,0),Vector3(cos(t)*size.call(t),.10,sin(t)*size.call(t)),Vector3(cos(u)*size.call(u),.10,sin(u)*size.call(u)),ink,WATER)
+			kit.tri(Vector3(0,.10,0),Vector3(cos(u)*size.call(u),.10,sin(u)*size.call(u)),Vector3(cos(t)*size.call(t),.10,sin(t)*size.call(t)),ink,WATER)
 
 static func crystals(kit: Kit,noise: FastNoiseLite,variant: int,cut: bool,far: bool) -> void:
 	var rng:=RandomNumberGenerator.new();rng.seed=93+variant*17

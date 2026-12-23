@@ -3,6 +3,7 @@ render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabl
 #include "res://scripts/founders_wind.gdshaderinc"
 uniform float clock=0.0;
 uniform float size=1.0;
+uniform float daylight=1.0;
 varying float age;
 varying float lot;
 void vertex() {
@@ -17,6 +18,6 @@ void vertex() {
 void fragment() {
 	vec2 p=UV*2.-1.;
 	float soft=1.-smoothstep(.15,1.,length(p)+.16*sin(p.x*5.+lot*9.)*sin(p.y*6.+age*4.));
-	ALBEDO=mix(vec3(.34,.33,.32),vec3(.72,.73,.74),age);
+	ALBEDO=mix(vec3(.34,.33,.32),vec3(.72,.73,.74),age)*mix(.16,1.,smoothstep(.0,.45,daylight));
 	ALPHA=soft*.42*smoothstep(0.,.12,age)*(1.-smoothstep(.45,1.,age));
 }

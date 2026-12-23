@@ -121,7 +121,7 @@ static func mesh(name: String) -> Mesh:
 		var arrays:Array=load("res://assets/living_atlas/"+name+".res").surface_get_arrays(0);var tone:=Color(COATS[name]).srgb_to_linear()
 		var inks:PackedColorArray=arrays[Mesh.ARRAY_COLOR]
 		for i in inks.size():
-			var ink:=inks[i];var light:=clampf(ink.get_luminance()*5.0,.35,1.5)
+			var ink:=inks[i];var light:=clampf(.95+ink.get_luminance()*3.0,.95,1.9)
 			inks[i]=Color(tone.r*light,tone.g*light,tone.b*light).lerp(ink,.18)
 		arrays[Mesh.ARRAY_COLOR]=inks;arrays[Mesh.ARRAY_TANGENT]=null
 		var painted:=ArrayMesh.new();painted.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays);made=painted
@@ -181,7 +181,7 @@ func animate(now: float) -> void:
 	migrate(now,lists,grow)
 	if smoke!=null:
 		smoke.visible=not fires.is_empty() and host.zoom<SMOKE_ZOOM
-		smoke.material_override.set_shader_parameter("clock",now);smoke.material_override.set_shader_parameter("size",grow)
+		smoke.material_override.set_shader_parameter("clock",now);smoke.material_override.set_shader_parameter("daylight",clampf(1.0-absf(host.daylight_hour()-13.0)/9.0,.0,1.0));smoke.material_override.set_shader_parameter("size",grow)
 	for name:String in layers:
 		if not lists.has(name) or lists[name].is_empty():layers[name].hide()
 	for name:String in lists:

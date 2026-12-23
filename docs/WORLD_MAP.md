@@ -21,6 +21,7 @@ The campaign map and the detail map show the same world. Nothing here changes th
 
 - `scripts/world_banners.gd` draws banners, tags and shields; `scripts/world_cursor.gd` draws the tile outline, its facts and the planned march. The promised time uses `WorldMovement.duration` and `route_speed`, the same rules that move the army.
 - `scripts/world_zoom.gd` glides to the new height and keeps the place under the pointer.
+- Resource places and life: [RESOURCE_PLACES.md](RESOURCE_PLACES.md).
 - Rivers and mouths: `river_mouth.gd` shapes the land, `world_river.gdshader` and `world_ocean.gdshader` share `river_tone.gdshaderinc`. See [NATURAL_ESTUARY.md](NATURAL_ESTUARY.md).
 
 Check: `tests/world_map_look.gd`, `tests/river_mouths.gd`.
