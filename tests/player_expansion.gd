@@ -52,6 +52,14 @@ func run()->void:
 	if dock.visible or not scene.settler_mode or scene.selected_entity!="settler":return fail("The recruited settler must be selected on the map")
 	if realm.pop!=7. or realm.resources.wood!=10. or realm.resources.stone!=10. or realm.resources.bread!=11.:return fail("Recruitment must debit the source city once")
 	if int(scene.settler.population)!=2:return fail("Recruitment must transfer two residents")
+	# The band still stands on the town's own tile: every way into the town stays open.
+	scene.toggle_detail()
+	if not scene.detail_mode or scene.settler_mode or scene.selected_entity!="city":return fail("The waiting settler must not bar the way into the town")
+	scene.toggle_detail()
+	scene.select_owned_settler();scene.selected=scene.player;scene.open_selected_tile()
+	if not scene.detail_mode or scene.detail_inspection or scene.settler_mode:return fail("Opening the town tile must open the town")
+	scene.toggle_detail();scene.select_owned_settler()
+	if not scene.settler_mode:return fail("The settler can be chosen again")
 	# An explored inland map lets the test exercise the route and founding controls.
 	scene.reveal_all=true
 	var options:Array=scene.migration_suggestions()

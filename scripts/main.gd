@@ -1093,8 +1093,28 @@ func recruit_new_settler() -> bool:
 	for i in settler_select.item_count:
 		if int(settler_select.get_item_metadata(i))==int(result.settler.id):settler_select.select(i);break
 	update_resources_status()
+	if detail_mode:
+		# The player stays in the town; the band waits at its tile on the world map.
+		update_status("The settlers are ready. Choose them from Cities when you want to lead them out.")
+		return true
 	select_owned_settler()
 	return true
+
+## Option of the player's own town on this tile, or -1.
+func own_city_option(tile: Vector2i) -> int:
+	for city:Dictionary in game.cities:
+		if int(city.team)!=0 or int(city.c)!=tile.x or int(city.r)!=tile.y:continue
+		for option in city_select.item_count:
+			if int(city_select.get_item_metadata(option))==int(city.id):return option
+	return -1
+
+## A selected band cannot settle here: it is still on the road or the land is taken.
+## The map then opens as it would without the band.
+func settler_cannot_camp() -> bool:
+	if not city_created or not settler_mode:return false
+	if not settler.path.is_empty() or settler.get("embarked")!=null:return true
+	refresh_city_territory()
+	return settlement_claimed(settler,str(int(settler.c))+":"+str(int(settler.r)))
 
 func select_player_settler() -> void:
 	if city_created:
@@ -4511,12 +4531,13 @@ func open_selected_tile() -> void:
 	if detail_mode or selected.x<0 or selected.y<0:return
 	var key:=str(selected.x)+":"+str(selected.y)
 	if not reveal_all and not game.explored[0].has(key):update_status("Discover the tile before opening it.");return
-	if selected==player:toggle_detail();return
-	for i in game.cities.size():
-		var city: Dictionary=game.cities[i]
-		if int(city.team)==0 and int(city.c)==selected.x and int(city.r)==selected.y:
-			for option in city_select.item_count:
-				if int(city_select.get_item_metadata(option))==int(city.id):switch_city(option);toggle_detail();return
+	var home:=own_city_option(selected)
+	if home>=0:
+		switch_city(home);toggle_detail();return
+	if settler_cannot_camp():
+		var tile:=selected
+		switch_city(city_select.selected);selected=tile
+	elif selected==player:toggle_detail();return
 	world_camera_target=camera_target;world_zoom=zoom
 	var index:=selected.y*Grid.COLS+selected.x
 	if not game.has("tileWorlds"):game.tileWorlds={}
@@ -4580,13 +4601,13 @@ func toggle_detail(crossing_to_neighbor:=false) -> void:
 		return
 	if not detail_mode:
 		detail_inspection=false
-		if (not city_created or settler_mode) and not settler.path.is_empty():
+		if not city_created and not settler.path.is_empty():
 			update_status("Wait for the settler to arrive.")
 			return
-		if settler_mode:refresh_city_territory()
-		if settler_mode and settlement_claimed(settler,str(int(settler.c))+":"+str(int(settler.r))):
-			update_status("This tile already belongs to the realm. Choose a new free tile.")
-			return
+		if settler_cannot_camp():
+			# A waiting or travelling band never bars the way into a town.
+			var home:=own_city_option(player)
+			switch_city(home if home>=0 else city_select.selected)
 		world_camera_target = camera_target
 		world_zoom = zoom
 		var index := player.y*Grid.COLS+player.x
