@@ -14,8 +14,8 @@ vec3 roof_weather(vec3 paint, float ridge, float up, vec2 position) {
 		result += vec3(0.046,0.077,0.106) * film * shine;
 	}
 	if (founders_snow > 0.001 && exposure > 0.0) {
-		vec2 grain = vec2(dot(position,vec2(.52,.25)), dot(position,vec2(-.37,.81)));
-		float drift = 0.78 * weather_patch(grain) + 0.22 * weather_patch(grain * 3.9);
+		vec2 clump = vec2(dot(position,vec2(.52,.25)), dot(position,vec2(-.37,.81)));
+		float drift = 0.78 * weather_patch(clump) + 0.22 * weather_patch(clump * 3.9);
 		float depth = founders_snow * exposure + (drift - 0.5) * 0.72 + (0.5 - ridge) * 0.23;
 		float mask = smoothstep(0.16,0.76,depth) * smoothstep(0.,0.22,founders_snow * exposure);
 		vec3 winter = mix(vec3(0.48,0.62,0.79),vec3(.94,.965,1.),smoothstep(0.23,0.93,depth));

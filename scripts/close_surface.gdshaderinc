@@ -38,7 +38,7 @@ vec3 worn_tint(vec3 color, float height, float contrast) {
 	// Same perceived wear in Compatibility and linear renderers.
 	float scale = OUTPUT_IS_SRGB ? .51 : 1.;
 	float trough = max(-height,0.);
-	vec3 stain = vec3(.90,1.,1.13) * trough;
-	return color * max(vec3(.24), vec3(1.) + (max(height,0.) - stain)*scale*contrast);
+	vec3 silt = vec3(.90,1.,1.13) * trough;
+	return color * max(vec3(.24), vec3(1.) + (max(height,0.) - silt)*scale*contrast);
 }
 #endif
