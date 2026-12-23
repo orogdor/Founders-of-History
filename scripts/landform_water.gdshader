@@ -3,6 +3,8 @@ render_mode cull_disabled, depth_draw_never;
 #include "res://scripts/founders_wind.gdshaderinc"
 uniform sampler2D pigment : source_color, repeat_enable, filter_linear_mipmap;
 uniform bool falling = false;
+// Ponds on the campaign map mirror the open sky; 0 on the detail map.
+uniform float open_light = 0.0;
 float noise1(float x){
 	float i=floor(x), t=fract(x);
 	return mix(fract(sin(i*127.1)*43758.5),fract(sin((i+1.)*127.1)*43758.5),t*t*(3.-2.*t));
@@ -67,6 +69,8 @@ void fragment(){
 		float beat=.5+.5*sin(margin*26.+3.*rip-time*1.55);
 		float glass=fringe*beat*smoothstep(.37,.72,rip);
 		ALBEDO=mix(ALBEDO,vec3(.39,.47,.33),glass*.44);
+		ALBEDO=mix(ALBEDO,mix(vec3(.10,.36,.48),vec3(.27,.52,.50),shoal),open_light*.85);
+		NORMAL=normalize(mix(NORMAL,(VIEW_MATRIX*vec4(0.,1.,0.,0.)).xyz,open_light));
 		ALPHA=.90*(1.-smoothstep(.84,1.03,margin));
 		ROUGHNESS=.42+.17*shoal;
 	}

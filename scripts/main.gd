@@ -76,6 +76,7 @@ const PeriodFreight = preload("res://scripts/period_freight_visuals.gd")
 const BridgeRules = preload("res://scripts/bridge_rules.gd")
 const WorldMinimap = preload("res://scripts/world_minimap.gd")
 const WebHud = preload("res://scripts/web_hud.gd")
+var world_towns: Node
 const WorldVegetation = preload("res://scripts/world_vegetation.gd")
 const PaintedMaterials = preload("res://scripts/painted_building_materials.gd")
 const Coast = preload("res://scripts/coastal_habitats.gd")
@@ -149,7 +150,6 @@ var other_settler_markers: Dictionary={}
 var city_marker_root: Node3D
 var city_markers: Dictionary={}
 var world_vegetation: Node3D
-var territory_root: Node3D
 var territory_visual_stamp := ""
 var road_root: Node3D
 var road_visual_stamp := ""
@@ -536,7 +536,7 @@ func build_world(saved_world: Dictionary = {}) -> void:
 	mesh_instance.set_surface_override_material(0,ground)
 	if mesh.get_surface_count()>1:
 		var river:=ShaderMaterial.new();river.shader=load("res://scripts/world_river.gdshader")
-		PaintedMaterials.add_water_texture(river);river.set_shader_parameter("river_climate",Coast.water_cells)
+		river.render_priority=1;PaintedMaterials.add_water_texture(river);river.set_shader_parameter("river_climate",Coast.water_cells)
 		mesh_instance.set_surface_override_material(1,river)
 	if mesh.get_surface_count()>2:
 		var banks:=ShaderMaterial.new();banks.shader=load("res://scripts/world_river_banks.gdshader")
@@ -550,6 +550,7 @@ func build_world(saved_world: Dictionary = {}) -> void:
 	configure_ocean_climate(water)
 	PaintedMaterials.add_water_texture(water)
 	ocean.material_override=water;mesh_instance.add_child(ocean)
+	if is_instance_valid(world_towns):world_towns.refresh_ground()
 	if fantasy_sites.get_parent()==null:add_child(fantasy_sites)
 	fantasy_sites.bind_world(self)
 	if mythic_world.get_parent()==null:add_child(mythic_world)
@@ -640,11 +641,12 @@ func update_daylight(force:=true) -> void:
 	sunlight.shadow_opacity=1.-.53*wet
 	fill_light.light_energy=LightLook.fill_energy(daylight,cloud)
 	var atmosphere:=world_environment.environment
+	var local_scene:bool=detail_mode or battle_view!=null
 	var strategy_detail:bool=detail_mode and battle_view==null and not (is_instance_valid(fpv_walker) and fpv_walker.active)
 	update_weather_haze(strategy_detail)
 	atmosphere.ambient_light_color=LightLook.ambient_color(daylight,elevation).lerp(Color("acc9e8"),maxf(.58*wet,.34*frost)*daylight)
 	atmosphere.ambient_light_energy=LightLook.ambient_energy(daylight,cloud,graphics_ambient)*(1.0-.05*wet+.105*frost)
-	atmosphere.background_color=Color("111a2b").lerp(Color("617f98"),daylight)
+	atmosphere.background_color=Color("111a2b").lerp(Color("617f98"),daylight) if local_scene else FOG_PAPER if not reveal_all else Color("0d2c45")
 	var haze:=Color("637a83").lerp(Color("7f8e93"),cloud*.42)
 	haze=haze.lerp(Color("a49275"),LightLook.twilight(elevation)*.35*(1.0-wet))
 	haze=haze.lerp(Color("647f99"),wet).lerp(Color("b6cadf"),flakes*.78)
@@ -720,14 +722,11 @@ func atlas_bearing() -> Vector3:
 	return ATLAS_BEARING.normalized().lerp(DETAIL_BEARING.normalized(),1.0-smoothstep(7.5,23.0,zoom)).normalized()
 
 func update_town_focus() -> void:
-	var amount:=1.0-smoothstep(6.5,17.0,zoom)
-	for icons in [city_markers,landmark_markers]:
-		for icon: Node3D in icons.values():
-			var town:=icon.get_node_or_null("TownBuildings") as Node3D
-			if town==null:continue
-			var distance:=Vector2(camera_target.x-icon.position.x,camera_target.z-icon.position.z).length()
-			var focus:=amount*(1.0-smoothstep(zoom*0.48,zoom*0.89,distance))
-			WorldCityLayout.fit_to_terrain(town,focus,icon.position,world_marker_height)
+	if is_instance_valid(world_towns):world_towns.zoomed(zoom)
+	scale_map_figures()
+	if road_root!=null:
+		for road in road_root.get_children():
+			if road is MeshInstance3D and road.is_in_group("atlas_roads"):road.material_override.set_shader_parameter("map_width",road_width_at(zoom))
 
 func start_detail_view(at: Vector2i,default_focus: Vector3) -> void:
 	var center:=cell_position(at)+Vector3(1,0,1)
@@ -758,8 +757,8 @@ func update_camera() -> void:
 		# Grade the 3D scene too on the campaign map, not the HUD canvas.
 		environment.adjustment_enabled = true
 		environment.adjustment_brightness = LightLook.exposure(local_view,graphics_ambient)
-		environment.adjustment_contrast = 1.025 if local_view else 1.014
-		environment.adjustment_saturation = .85 if local_view else .94
+		environment.adjustment_contrast = 1.025 if local_view else 1.05
+		environment.adjustment_saturation = .85 if local_view else 1.02
 		# ajastu värvitoon ja sära tule/akende ümber (detail- ja lahinguvaade)
 		var period:int=detail_root.visual_period if detail_mode and is_instance_valid(detail_root) else -1
 		environment.adjustment_color_correction=LightLook.era_grade(period) if local_view and period>=0 else null
@@ -789,6 +788,9 @@ func update_camera() -> void:
 		update_town_focus()
 
 func build_marker() -> void:
+	world_towns=preload("res://scripts/world_towns.gd").new()
+	world_towns.host=self
+	add_child(world_towns)
 	world_vegetation=Node3D.new()
 	world_vegetation.set_script(WorldVegetation)
 	world_vegetation.host=self
@@ -807,8 +809,6 @@ func build_marker() -> void:
 	add_child(other_settler_root)
 	city_marker_root=Node3D.new()
 	add_child(city_marker_root)
-	territory_root=Node3D.new()
-	add_child(territory_root)
 	road_root=Node3D.new()
 	add_child(road_root)
 	landmark_root=Node3D.new()
@@ -893,18 +893,28 @@ func refresh_city_territory(refresh_fog_after:=true) -> void:
 
 func clear_territory_layers() -> void:
 	territory_visual_stamp=""
-	if territory_root==null:return
-	for layer in territory_root.get_children():
-		territory_root.remove_child(layer);layer.queue_free()
 
 func update_territory_visual() -> void:
-	if territory_root==null:return
-	territory_root.visible=not detail_mode and not territory_allocation.get("national",{}).is_empty()
-	if not territory_root.visible:return
-	var stamp: String=territory_stamp+":"+str(game.get("visionRevision",0))+":"+str(reveal_all)
+	if detail_mode or terrain==null:return
+	var stamp: String=territory_stamp+":"+str(game.get("visionRevision",0))+":"+str(reveal_all)+":"+str(terrain.get_instance_id())+":"+str(preload("res://scripts/match_setup.gd").colors)
 	if stamp==territory_visual_stamp:return
 	territory_visual_stamp=stamp
-	WorldTerritory.rebuild(territory_root,territory_allocation.get("national",{}),territory_allocation.get("urban",{}),game.explored[0],reveal_all,world_height_samples,world_mesh_samples)
+	var ground:=terrain.get_surface_override_material(0) as ShaderMaterial
+	if ground==null:return
+	var picture:=WorldTerritory.image(territory_allocation.get("national",{}),game.explored[0],reveal_all,grid)
+	ground.set_shader_parameter("realms",ImageTexture.create_from_image(picture))
+
+# People, wagons and ships stay readable beside the enlarged towns.
+func scale_map_figures() -> void:
+	var size:=1.0+.55*smoothstep(8.0,24.0,zoom)+1.15*smoothstep(24.0,90.0,zoom)
+	for root in [army_root,other_settler_root,raid_root,merchant_root,ship_root]:
+		if root==null:continue
+		for icon in root.get_children():
+			if icon is Node3D and not is_equal_approx(icon.scale.x,size):icon.scale=Vector3.ONE*size
+	if marker!=null:marker.scale=Vector3.ONE*size
+
+static func road_width_at(view_zoom: float) -> float:
+	return .055*smoothstep(8.0,40.0,view_zoom)+.12*smoothstep(40.0,160.0,view_zoom)
 
 func update_world_roads() -> void:
 	if road_root==null:return
@@ -941,16 +951,20 @@ func update_world_roads() -> void:
 			var edge_q:=0.95+0.055*sin(qx*0.19+sin(qz*0.15)*1.3)+0.025*sin(qz*0.39+qx*0.22)
 			var left:=p-normal*half_width*edge_p;var right:=p+normal*half_width*edge_p
 			var next_left:=q-normal*half_width*edge_q;var next_right:=q+normal*half_width*edge_q
-			for vertex in [left,right,next_right,left,next_right,next_left]:
-				var v: Vector3=vertex
+			var corners: Array=[[left,-normal,0.0],[right,normal,1.0],[next_right,normal,1.0],[left,-normal,0.0],[next_right,normal,1.0],[next_left,-normal,0.0]]
+			for corner in corners:
+				var v: Vector3=corner[0]
+				surface.set_normal(corner[1]);surface.set_uv(Vector2(corner[2],0.0))
 				v.y=WorldTerrain.mesh_elevation(world_mesh_samples,Grid.ORIGIN_X+(v.x+Grid.COLS)*25.0,Grid.ORIGIN_Z+(v.z+Grid.ROWS)*25.0)+road_lift
 				surface.add_vertex(v)
 	long_walls.install(road_root)
 	var colors: Array=["","716147","7e6b50","817767","8b8170","9a9182","858682","545a5a","947751","a38e6f","8b8580"]
 	for appearance in surfaces:
 		var node:=MeshInstance3D.new();node.mesh=surfaces[appearance].commit()
-		var material:=StandardMaterial3D.new();material.albedo_color=Color(colors[appearance]);material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;material.cull_mode=BaseMaterial3D.CULL_DISABLED
-		node.material_override=material;road_root.add_child(node)
+		var material:=ShaderMaterial.new();material.shader=preload("res://scripts/world_road.gdshader")
+		material.set_shader_parameter("surface",Color(colors[appearance]));material.set_shader_parameter("paved",1.0 if appearance in [3,4,5,6,7,10] else 0.0)
+		material.set_shader_parameter("map_width",road_width_at(zoom))
+		node.material_override=material;node.add_to_group("atlas_roads");road_root.add_child(node)
 	var rails:=SurfaceTool.new();rails.begin(Mesh.PRIMITIVE_LINES);var rail_count:=0
 	for edge in game.get("railEdges",{}):
 		var parts:=str(edge).split(":")
@@ -1538,12 +1552,14 @@ func update_city_markers() -> void:
 		if city_model!=null:
 			city_model.visible=upgrade>0 and city.economy.buildings.is_empty()
 			city_model.scale=Vector3.ONE*(0.04*(1.0+minf(1.2,float(city.economy.realms[city.team].pop)/40.0)))
-		var town_stamp:=str(upgrade)+":"+WorldCityLayout.stamp(city.economy.buildings,upgrade)
+		var town_stamp:=tile+":"+str(upgrade)+":"+WorldCityLayout.stamp(city.economy.buildings,upgrade)
 		if str(icon.get_meta("town_stamp",""))!=town_stamp:
 			towns_changed.append(Vector2i(int(city.c),int(city.r)))
 			var old:=icon.get_node_or_null("TownBuildings")
 			if old!=null:icon.remove_child(old);old.queue_free()
-			icon.add_child(WorldCityLayout.build(city.economy.buildings,city_pos,world_marker_height,Vector2i(int(city.c),int(city.r)),upgrade));icon.set_meta("town_stamp",town_stamp)
+			var town:=WorldCityLayout.build(city.economy.buildings,city_pos,world_marker_height,Vector2i(int(city.c),int(city.r)),upgrade)
+			icon.add_child(town);icon.set_meta("town_stamp",town_stamp)
+			world_towns.remember(key,icon,town,city.economy.buildings,city,upgrade,"city",Vector2i(int(city.c),int(city.r)))
 	# A scout may see the village without seeing its parent city, or vice versa.
 	for city in game.cities:
 		for district in city.get("districts",{}).values():
@@ -1555,7 +1571,7 @@ func update_city_markers() -> void:
 			var at:=Vector2i(int(district.c),int(district.r));var key:="region:%d:%d:%d" % [int(city.id),at.x,at.y]
 			active[key]=true
 			var age:=maxi(DetailView.Period.campaign_age(game,int(city.team)),int(CityRules.DATA.data.age.get(first.type,0)))
-			var stamp:=str(city.team)+"/"+str(age)+"/"+WorldCityLayout.stamp(district.economy.buildings,age)
+			var stamp:=str(at)+"/"+str(city.team)+"/"+str(age)+"/"+WorldCityLayout.stamp(district.economy.buildings,age)
 			if not city_markers.has(key):
 				var icon:=MeshInstance3D.new();city_marker_root.add_child(icon);city_markers[key]=icon
 			var icon:MeshInstance3D=city_markers[key]
@@ -1563,24 +1579,17 @@ func update_city_markers() -> void:
 			if str(icon.get_meta("district_stamp",""))!=stamp:
 				towns_changed.append(at)
 				for child in icon.get_children():icon.remove_child(child);child.queue_free()
-				if WorldCityLayout.has_homes(district.economy.buildings):
-					icon.add_child(WorldCityLayout.build(district.economy.buildings,position,world_marker_height,at,age))
-				elif age==2 and not WorldCityLayout.hidden_on_map(first.type,age):
-					var district_site: Dictionary=first.duplicate()
-					district_site.x=0.0
-					district_site.z=0.0
-					var model:=WorldCityLayout.build([district_site],Vector3.ZERO,func(_p):return 0.0,at,age)
-					model.scale=Vector3.ONE*1.8
-					icon.add_child(model)
-				else:
-					var variant:=PaintedMaterials.variant_at(at,Vector2(first.x,first.z),first.type)
-					var factory:=DetailView.new();var visual:Node3D=factory.create_designed_building(str(first.get("shellType",first.type)),age,first.get("houseDesignV354",{}),int(first.get("woodFortTierV1757",1)),variant,first.get("inlandCoast",false));factory.free()
-					if visual!=null:visual.scale=Vector3.ONE*0.1;icon.add_child(visual)
+				# Workings and hamlets are drawn at the scale of the town beside them.
+				icon.position=position+Vector3(0,world_marker_height(position),0)
+				var hamlet:=WorldCityLayout.build(district.economy.buildings,position,world_marker_height,at,age)
+				icon.add_child(hamlet)
+				world_towns.remember(key,icon,hamlet,district.economy.buildings,district,age,"district",at)
 				icon.set_meta("district_stamp",stamp)
 			icon.position=position+Vector3(0,world_marker_height(position),0);icon.set_meta("tile",at)
 	for key in city_markers.keys():
 		if not active.has(key):
 			towns_changed.append(city_markers[key].get_meta("tile",Vector2i(-100,-100)))
+			world_towns.forget(key)
 			city_markers[key].queue_free();city_markers.erase(key)
 	if not towns_changed.is_empty() and world_vegetation!=null:world_vegetation.invalidate_towns(towns_changed)
 
@@ -1620,7 +1629,11 @@ func update_landmark_markers() -> void:
 			for child in icon.get_children():icon.remove_child(child);child.queue_free()
 			WorldMarkerModels.add_landmark(icon,landmark,false);icon.set_meta("age",age);icon.set_meta("village_stage",stage)
 		if age>=0 and icon.get_node_or_null("TownBuildings")==null:
-			icon.add_child(WorldCityLayout.build(Discoveries.village_layout(landmark),position,world_marker_height,Vector2i(int(landmark.c),int(landmark.r)),age))
+			var homes:Array=Discoveries.village_layout(landmark);var at:=Vector2i(int(landmark.c),int(landmark.r))
+			var village:=WorldCityLayout.build(homes,position,world_marker_height,at,age)
+			icon.position=position+Vector3(0,world_marker_height(position),0)
+			icon.add_child(village)
+			world_towns.remember("landmark:"+key,icon,village,homes,{},age,"village",at)
 		var label: Label3D=icon.get_node_or_null("LandmarkName")
 		if label!=null and Discoveries.village_type(landmark)=="traders":
 			var profile: String=landmark.get("villageEconomy",{}).get("profile","")
@@ -1631,6 +1644,7 @@ func update_landmark_markers() -> void:
 	for key in landmark_markers.keys():
 		if not active.has(key):
 			towns_changed.append(landmark_markers[key].get_meta("tile",Vector2i(-100,-100)))
+			world_towns.forget("landmark:"+key)
 			landmark_markers[key].queue_free();landmark_markers.erase(key)
 	if not towns_changed.is_empty() and world_vegetation!=null:world_vegetation.invalidate_towns(towns_changed)
 	update_landmark_glow()
@@ -2595,6 +2609,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.pressed and event.ctrl_pressed and build_placement_mode and detail_mode and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 			rotate_build_preview(event.position,1 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1)
 			get_viewport().set_input_as_handled()
+		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP and not detail_mode and zoom<=4.95:
+			enter_tile_below(event.position)
 		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			zoom=maxf(21.1 if detail_mode else 4.9,zoom-(3.83 if detail_mode else 1.64)*maxf(0.01,event.factor))
 			update_camera()
@@ -2644,6 +2660,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				finish_field_drag(event.position)
 			elif event.pressed:
 				dragging=true;drag_button=event.button_index;drag_origin=event.position;drag_moved=false;drag_double_click=event.double_click
+			elif not drag_moved and not detail_mode and drag_button==event.button_index and pick_banner(event.position,drag_double_click):
+				dragging=false;drag_button=0;drag_double_click=false
 			elif drag_button==event.button_index:
 				dragging=false
 				if campaign_pick.box!=null:campaign_pick.box.hide()
@@ -2674,6 +2692,32 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif not wall_stroke.is_empty():update_wall_stroke(event.position)
 		elif field_drag_start!=null:update_field_preview(event.position)
 		elif build_placement_mode and can_build_on_detail():update_building_preview(event.position)
+
+## A click on a town banner chooses the town; a second click opens it.
+func pick_banner(at: Vector2,open: bool) -> bool:
+	if army_command_mode or ship_command_mode or settler_command_mode or settler_mode or game_hud==null or game_hud.resource_overlay==null:return false
+	var banner: Dictionary=game_hud.resource_overlay.banners.hit(at)
+	if banner.is_empty():return false
+	if banner.kind!="city" or not banner.own:
+		selected=banner.tile
+		if not select_landmark_at(banner.tile):show_tile_info(banner.tile)
+	elif not select_town(int(banner.id)):return false
+	if open:open_selected_tile()
+	return true
+
+## Zooming in past the closest map view continues into the tile, as zooming out of
+## a tile already returns to the map. The second turn of the wheel confirms it.
+var enter_zoom_at:=-10000
+func enter_tile_below(at: Vector2) -> void:
+	if army_command_mode or ship_command_mode or settler_command_mode:return
+	var now:=Time.get_ticks_msec()
+	if now-enter_zoom_at>700:enter_zoom_at=now;return
+	if now-enter_zoom_at<90:return
+	enter_zoom_at=-10000
+	var tile:=tile_at(at)
+	if tile.x<0 or not reveal_all and not game.explored[0].has("%d:%d"%[tile.x,tile.y]):return
+	selected=tile
+	open_selected_tile()
 
 func detail_point(screen: Vector2) -> Variant:
 	var origin:=camera.project_ray_origin(screen);var direction:=camera.project_ray_normal(screen)
@@ -3348,36 +3392,59 @@ func finish_field_drag(screen: Vector2) -> void:
 	if build_placement_mode:place_city_building()
 	else:update_status("Field area: %d × %d. Press the build button." % [area.width,area.depth])
 
+## The ground under the pointer on the campaign map, or null off the map.
+func map_point(screen: Vector2) -> Variant:
+	var origin := camera.project_ray_origin(screen)
+	var direction := camera.project_ray_normal(screen)
+	var hit: Variant = Plane(Vector3.UP, 0).intersects_ray(origin, direction)
+	for i in 5:
+		if hit==null:return null
+		var ground:=WorldTerrain.mesh_elevation(world_mesh_samples,Grid.ORIGIN_X+(hit.x+Grid.COLS)*25.0,Grid.ORIGIN_Z+(hit.z+Grid.ROWS)*25.0)
+		var next: Variant=Plane(Vector3.UP,ground).intersects_ray(origin,direction)
+		if next==null:break
+		hit=next
+	return hit
+
+func tile_of(point: Vector3) -> Vector2i:
+	var at:=Vector2i(floori(point.x/CELL_SIZE+Grid.COLS/2.0),floori(point.z/CELL_SIZE+Grid.ROWS/2.0))
+	return at if at.x>=0 and at.x<Grid.COLS and at.y>=0 and at.y<Grid.ROWS else Vector2i(-1,-1)
+
+func tile_at(screen: Vector2) -> Vector2i:
+	if world_mesh_samples.is_empty():return Vector2i(-1,-1)
+	var point: Variant=map_point(screen)
+	return tile_of(point) if point!=null else Vector2i(-1,-1)
+
+# A town is drawn larger than its tile. Its own streets belong to it.
+func town_covers(tile: Vector2i) -> bool:
+	for city in game.get("cities",[]):
+		if int(city.c)==tile.x and int(city.r)==tile.y:return true
+	return false
+
+func select_town(id: int) -> bool:
+	for i in city_select.item_count:
+		if int(city_select.get_item_metadata(i))!=id:continue
+		city_select.select(i);switch_city(i)
+		for city in game.cities:
+			if int(city.id)==id:
+				selected=Vector2i(int(city.c),int(city.r))
+				update_status("Selected town: "+str(city.name))
+		return true
+	return false
+
 func select_destination(screen: Vector2,force_move:=false,touch_preview:=false) -> void:
 	if detail_mode:
 		select_detail_position(screen,force_move,touch_preview)
 		return
-	var ray_origin := camera.project_ray_origin(screen)
-	var ray_direction := camera.project_ray_normal(screen)
-	var hit: Variant = Plane(Vector3.UP, 0).intersects_ray(ray_origin, ray_direction)
-	if hit == null:return
-	for i in 5:
-		var x: float=Grid.ORIGIN_X+(hit.x+Grid.COLS)*25.0
-		var z: float=Grid.ORIGIN_Z+(hit.z+Grid.ROWS)*25.0
-		var ground:=WorldTerrain.mesh_elevation(world_mesh_samples,x,z)
-		var next: Variant=Plane(Vector3.UP,ground).intersects_ray(ray_origin,ray_direction)
-		if next==null:break
-		hit=next
-	var c := floori(hit.x / CELL_SIZE + Grid.COLS / 2.0)
-	var r := floori(hit.z / CELL_SIZE + Grid.ROWS / 2.0)
-	if c < 0 or c >= Grid.COLS or r < 0 or r >= Grid.ROWS:
-		return
-	var destination := Vector2i(c, r)
+	var spot: Variant=map_point(screen)
+	if spot==null:return
+	var destination := tile_of(spot)
+	if destination.x<0:return
 	selected=destination
 	if ship_command_mode or (force_move and selected_entity=="ship"):order_ship(destination);return
 	if army_command_mode or (force_move and selected_entity=="army"):order_army(destination);return
 	if city_created and not settler_mode:
-		for city in game.cities:
-			if int(city.team)==0 and int(city.c)==destination.x and int(city.r)==destination.y:
-				for i in city_select.item_count:
-					if int(city_select.get_item_metadata(i))==int(city.id):
-						city_select.select(i);switch_city(i)
-						update_status("Selected town: "+str(city.name));return
+		var town:=int(world_towns.town_at(Vector2(spot.x*25.0+Grid.WORLD_CENTER_X,spot.z*25.0+Grid.WORLD_CENTER_Z)))
+		if town>=0 and select_town(town):return
 		if select_landmark_at(destination):return
 		for person in game.settlers:
 			if int(person.team)==0 and person.get("embarked")==null and int(person.c)==destination.x and int(person.r)==destination.y:
@@ -5152,11 +5219,12 @@ func refresh_world_rivers() -> void:
 	while mesh.get_surface_count()>1:mesh.surface_remove(mesh.get_surface_count()-1)
 	WorldRivers.add_surface(mesh,grid,world_height_samples,int(game.seed),world_river_graph)
 	if mesh.get_surface_count()>1:
-		var river:=ShaderMaterial.new();river.shader=load("res://scripts/world_river.gdshader");PaintedMaterials.add_water_texture(river);river.set_shader_parameter("river_climate",Coast.water_cells);terrain.set_surface_override_material(1,river)
+		var river:=ShaderMaterial.new();river.shader=load("res://scripts/world_river.gdshader");river.render_priority=1;PaintedMaterials.add_water_texture(river);river.set_shader_parameter("river_climate",Coast.water_cells);terrain.set_surface_override_material(1,river)
 	if mesh.get_surface_count()>2:
 		var banks:=ShaderMaterial.new();banks.shader=load("res://scripts/world_river_banks.gdshader")
 		banks.set_shader_parameter("world_center",Vector2(Grid.WORLD_CENTER_X,Grid.WORLD_CENTER_Z));terrain.set_surface_override_material(2,banks)
 	WorldRivers.set_flood_appearance(terrain,ford_flood_active)
+	if is_instance_valid(world_towns):world_towns.refresh_ground()
 
 func refresh_after_bridge(message:="The bridge is finished; the river can be crossed.",rebuild_world_rivers:=true) -> void:
 	bridge_refresh_pending=false
@@ -5687,11 +5755,12 @@ func apply_loaded_game() -> void:
 	if data.get("selected_entity","")=="merchant":
 		selected_merchant_id=int(data.get("active_merchant_id",-1))
 		if selected_merchant()!=null:selected_entity="merchant";focus_selected_entity()
-	update_status("The main save was missing or damaged; the backup was loaded." if pending_from_backup else "Godot interim save loaded.")
+	update_status("The main save was missing or damaged; the backup was loaded." if pending_from_backup else "Game loaded.")
 	pending_from_backup = false
 	if game.get("battle") is Dictionary:restore_field_battle()
 
 
+const FOG_PAPER:=Color("cbb891")
 func build_fog() -> void:
 	fog_image = Image.create(Grid.COLS,Grid.ROWS,false,Image.FORMAT_RGBA8)
 	fog_texture = ImageTexture.create_from_image(fog_image)
@@ -5699,27 +5768,31 @@ func build_fog() -> void:
 	rebuild_fog_mesh()
 	var material:=ShaderMaterial.new()
 	material.shader=load("res://scripts/world_fog.gdshader")
+	material.render_priority=8 # over rivers, roads and trails of undiscovered land
 	material.set_shader_parameter("seen_linear",fog_texture)
-	material.set_shader_parameter("seen_exact",fog_texture)
+	material.set_shader_parameter("paper",FOG_PAPER)
 	fog.material_override=material
 	update_fog_symbols()
 	add_child(fog)
 	fog.visible=not reveal_all
 	refresh_fog()
 
+# One drawing covers a block of tiles, so the old chart stays legible from afar.
+const FOG_BLOCK:=5
 func update_fog_symbols() -> void:
-	var image:=Image.create(Grid.COLS,Grid.ROWS,false,Image.FORMAT_RGBA8)
+	var across:=ceili(float(Grid.COLS)/FOG_BLOCK);var down:=ceili(float(Grid.ROWS)/FOG_BLOCK)
+	var image:=Image.create(across,down,false,Image.FORMAT_RGBA8)
 	image.fill(Color.BLACK)
-	for r in Grid.ROWS:
-		for c in Grid.COLS:
-			var x:=float(c*13+7);var z:=float(r*17+5)
-			var n:=sin(x*127.1+z*311.7+float(game.seed)*0.017)*43758.5453
-			if n-floor(n)<0.925:continue
-			var cell: Dictionary=grid[r*Grid.COLS+c]
-			var kind:=0.25 if not cell.land else 0.5 if cell.mountain else 0.75 if cell.get("biome","")=="forest" else 1.0
+	for r in down:
+		for c in across:
+			var n:=sin((c*13+7)*127.1+(r*17+5)*311.7+float(game.seed)*0.017)*43758.5453
+			if n-floor(n)<0.83:continue
+			var cell: Dictionary=grid[mini(Grid.ROWS-1,r*FOG_BLOCK+2)*Grid.COLS+mini(Grid.COLS-1,c*FOG_BLOCK+2)]
+			var kind:=0.25 if not cell.land else 0.5 if cell.mountain else 0.75
 			image.set_pixel(c,r,Color(kind,0,0,1))
 	var material: ShaderMaterial=fog.material_override
 	material.set_shader_parameter("symbols",ImageTexture.create_from_image(image))
+	material.set_shader_parameter("block",float(FOG_BLOCK))
 
 func rebuild_fog_mesh() -> void:
 	var arrays: Array=terrain.mesh.surface_get_arrays(0)

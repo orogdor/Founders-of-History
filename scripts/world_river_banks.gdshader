@@ -4,6 +4,7 @@ render_mode cull_disabled, depth_draw_never;
 
 uniform bool high_water=false;
 uniform vec2 world_center=vec2(0.);
+uniform float atlas_view : hint_range(0.0,1.0) = 0.0;
 varying vec2 atlas_position;
 
 void vertex() {
@@ -19,4 +20,7 @@ void fragment() {
 	ALBEDO=bank*mix(vec3(.71,.81,.81),vec3(1.12,1.08,.96),1.-damp);
 	ALPHA=COLOR.a*(.78+.22*smoothstep(.22,.80,patches));
 	ROUGHNESS=mix(.81,.96,dry);
+	NORMAL=normalize((VIEW_MATRIX*vec4(0.,1.,0.,0.)).xyz);
+	ALBEDO=mix(ALBEDO,mix(vec3(.50,.45,.30),vec3(.31,.37,.16),smoothstep(.05,.6,dry)),atlas_view*.85);
+	ALPHA*=mix(1.,.80,atlas_view);
 }

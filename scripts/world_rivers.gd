@@ -241,6 +241,10 @@ static func sample(cells: Array,heights: PackedFloat32Array,cell: Dictionary,gra
 	graph.sample_cache[cache_key]=result
 	return result
 
+static func joint(shared: Vector2,own: Vector2) -> Vector2:
+	shared=shared.normalized()
+	return shared if shared.dot(own)>.35 else own
+
 static func bank_vertex(p: Dictionary,side: Vector2,factor: float,terrain_samples: Variant,heights: PackedFloat32Array) -> Vector3:
 	var x:=float(p.x)+side.x*float(p.width)*factor;var z:=float(p.z)+side.y*float(p.width)*factor
 	var y:=Terrain.mesh_elevation(terrain_samples,x,z) if not terrain_samples.is_empty() else Terrain.elevation(heights,x,z)
@@ -271,6 +275,10 @@ static func add_surface(mesh: ArrayMesh,cells: Array,heights: PackedFloat32Array
 			var tangent_b:=Vector2(float(after.x)-float(a.x),float(after.z)-float(a.z)).normalized()
 			if tangent_a.length_squared()<0.000001:tangent_a=direction
 			if tangent_b.length_squared()<0.000001:tangent_b=direction
+			# Two reaches meet with the one tangent of their spline, so no wedge of
+			# bare ground opens on the outside of a bend.
+			if i==0:tangent_a=joint(tangent(cells,heights,cell,graph),tangent_a)
+			if i==points.size()-2 and target.get("land",false):tangent_b=joint(tangent(cells,heights,target,graph),tangent_b)
 			var side_a:=Vector2(-tangent_a.y,tangent_a.x);var side_b:=Vector2(-tangent_b.y,tangent_b.x)
 			var pa2:=Vector2(a.x,a.z);var pb2:=Vector2(b.x,b.z)
 			var ca:Vector3=Vector3(a.reach.x,a.reach.y,0.);var cb:Vector3=Vector3(b.reach.x,b.reach.y,0.)

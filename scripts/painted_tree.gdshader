@@ -11,6 +11,8 @@ uniform sampler2D leaf_shape : hint_default_white, filter_linear_mipmap_anisotro
 uniform sampler2D bark_color : source_color, filter_linear_mipmap, repeat_enable;
 uniform vec4 foliage_tint : source_color;
 uniform vec4 bark_tint : source_color;
+// The strategic map draws fewer, larger trees from afar; 1 everywhere else.
+uniform float map_growth = 1.0;
 varying flat float paint_variant;
 varying vec3 tree_space;
 varying float compass_light;
@@ -18,6 +20,7 @@ varying float compass_light;
 void vertex() {
 	vec3 anchor=MODEL_MATRIX[3].xyz;
 	tree_space=VERTEX;
+	VERTEX*=map_growth;
 	// All trunk LODs have buried feet; short, asymmetrical roots are baked in near LOD.
 	compass_light=.5+.5*dot(normalize((MODEL_NORMAL_MATRIX*NORMAL).xz+vec2(.0001)),vec2(-.76,.65));
 	float distance_to_tree=length((VIEW_MATRIX*vec4(anchor,1.0)).xyz);
@@ -40,6 +43,8 @@ void fragment() {
 		float own = mix(0.42, 0.80, 1.0 - smoothstep(18.0, 90.0, metres));
 		vec3 species = foliage_tint.rgb * (0.24 + 1.6 * lightness);
 		ALBEDO = mix(species, leaf.rgb * vec3(0.84, 0.78, 0.70), own) * mix(0.62, 1.04, COLOR.r);
+		// Far crowns carry the green of their species, not single dry leaves.
+		ALBEDO = mix(ALBEDO, foliage_tint.rgb * vec3(0.62, 0.92, 0.58) * (0.42 + 1.15 * lightness) * mix(0.70, 1.12, COLOR.r), clamp((map_growth - 1.0) * 1.1, 0.0, 0.72));
 		vec3 facing = FRONT_FACING ? NORMAL : -NORMAL;
 		float detail = 1.0 - smoothstep(16.0, 60.0, metres);
 		float surface_height = shape.a;

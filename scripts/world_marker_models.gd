@@ -158,7 +158,8 @@ static func add_landmark(parent: Node3D,landmark: Dictionary,show_buildings:=tru
 	var label:=Label3D.new();label.name="LandmarkName"
 	label.text="Bandit village" if WorldDiscoveries.village_type(landmark)=="raiders" else "Merchant village" if landmark.kind=="village" else landmark.get("title","Ancient ruins")
 	label.font_size=25;label.pixel_size=0.007;label.billboard=BaseMaterial3D.BILLBOARD_ENABLED;label.no_depth_test=true
-	label.position=Vector3(0,1.0,-0.4);parent.add_child(label)
+	# world_banners.gd draws the readable tag; the node keeps the name for other views.
+	label.position=Vector3(0,1.0,-0.4);label.visible=false;parent.add_child(label)
 	if landmark.kind=="village":
 		if village_glow_texture==null:
 			var image:=Image.create(128,128,false,Image.FORMAT_RGBA8)

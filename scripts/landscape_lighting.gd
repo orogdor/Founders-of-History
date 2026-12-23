@@ -62,7 +62,7 @@ static func fill_energy(daylight:float,cloud:float)->float:
 	return (.069+.024*cloud)*lerpf(.80,1.0,daylight)
 
 static func exposure(local_view:bool,mode:String)->float:
-	var b:=.875 if local_view else .94
+	var b:=.875 if local_view else 1.12
 	return b*(.94 if mode=="low" else 1.08 if mode=="bright" else 1.)
 
 ## Ajastu värvitoon (ainult detail- ja lahinguvaates): kerge kanalikõver, mis soojendab või

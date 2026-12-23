@@ -19,6 +19,8 @@ var clock:=0.0
 var suggestion_stamp: String=""
 var suggestions: Array=[]
 var city_banner: StyleBoxFlat
+var banners:=preload("res://scripts/world_banners.gd").new()
+var cursor:=preload("res://scripts/world_cursor.gd").new()
 var route_stamp: String=""
 var route_dashes: Array=[]
 var route_markers: Array=[]
@@ -49,6 +51,9 @@ func _process(delta: float) -> void:
 	visible=true
 	if host.detail_mode:
 		queue_redraw();return
+	banners.host=host;cursor.host=host
+	banners.tick(delta);cursor.tick(delta,self)
+	if Engine.get_process_frames()%6==0:host.scale_map_figures()
 	clock+=delta
 	if not host.settler.is_empty() and (host.migration_active() or (host.settler_mode and host.selected_entity=="settler")):
 		var position_stamp:="%s:%s:%s:%s:%s:%s:%s"%[host.game.seed,host.settler.id,host.settler.c,host.settler.r,host.game.cities.size(),host.reveal_all,host.settler.get("embarked")!=null]
@@ -112,12 +117,8 @@ func _draw() -> void:
 	if host.detail_mode:
 		draw_detail_city_banner();return
 	draw_selected_route()
-	if host.selected.x>=0 and host.selected.y>=0:
-		var corners:=PackedVector2Array()
-		for offset in [Vector2(-0.48,-0.48),Vector2(0.48,-0.48),Vector2(0.48,0.48),Vector2(-0.48,0.48)]:
-			var corner:=route_world_point(float(host.selected.x)+offset.x,float(host.selected.y)+offset.y)
-			corners.append(host.camera.unproject_position(corner))
-		draw_colored_polygon(corners,Color(0.92,0.81,0.48,0.28))
+	if banners.host==null:return
+	cursor.draw_tiles(self);cursor.draw_route(self)
 	for i in suggestions.size():
 		var site: Dictionary=suggestions[i]
 		var map_point: Vector3=host.cell_position(Vector2i(site.c,site.r))+Vector3(1,0,1)
@@ -139,7 +140,8 @@ func _draw() -> void:
 		var kind: String=record.kind
 		if icons.has(kind):draw_texture_rect(icons[kind],Rect2(p-Vector2.ONE*icon_size*0.34,Vector2.ONE*icon_size*0.68),false,Color(1,1,1,0.72))
 		else:draw_string(ThemeDB.fallback_font,p+Vector2(-icon_size*0.25,icon_size*0.22),str(LABELS.get(kind,"♧")),HORIZONTAL_ALIGNMENT_LEFT,-1,maxi(6,roundi(icon_size*0.62)),Color(LABEL_COLORS.get(kind,"d9bc84")))
-	draw_city_banners()
+	banners.draw(self)
+	cursor.draw(self)
 
 func draw_detail_city_banner() -> void:
 	if host.battle_view!=null or host.settler_mode:return
@@ -150,7 +152,7 @@ func draw_detail_city_banner() -> void:
 			city=candidate;break
 	if not is_instance_valid(host.detail_root):return
 	if city==null:
-		draw_selected_village(tile,true)
+		draw_selected_village(tile)
 		return
 	var hall: Variant=null
 	for building in city.economy.buildings:
@@ -178,7 +180,7 @@ func draw_detail_city_banner() -> void:
 
 # Only label the inspected village. A field of permanent labels would
 # conceal the town and roads when zoomed out. Respect tile visibility.
-func draw_selected_village(tile:Vector2i,detail:bool)->void:
+func draw_selected_village(tile:Vector2i)->void:
 	var key:=preload("res://scripts/district_context.gd").key(tile)
 	for parent:Dictionary in host.game.cities:
 		var ctx:Dictionary=parent.get("districts",{}).get(key,{})
@@ -186,13 +188,8 @@ func draw_selected_village(tile:Vector2i,detail:bool)->void:
 		if int(parent.team)!=0 and not Campaign.visible_now(host.game,0,ctx):return
 		var kind:=preload("res://scripts/ai_rural.gd").village_kind(parent,ctx)
 		if kind.is_empty():return
-		var point:Vector3
-		if detail:
-			var home:Dictionary=ctx.economy.buildings.filter(func(b):return b.type=="house" and b.get("ready",false) and b.get("hp",0)>0.).front()
-			point=Vector3(home.x,host.detail_root.display_height(home.x,home.z)+minf(24.,host.zoom*.17),home.z)
-		else:
-			point=host.cell_position(tile)+Vector3(1.,0.,1.)
-			point.y=host.world_marker_height(point)+1.2
+		var home:Dictionary=ctx.economy.buildings.filter(func(b):return b.type=="house" and b.get("ready",false) and b.get("hp",0)>0.).front()
+		var point:=Vector3(home.x,host.detail_root.display_height(home.x,home.z)+minf(24.,host.zoom*.17),home.z)
 		if host.camera.is_position_behind(point):return
 		var anchor:Vector2=host.camera.unproject_position(point)
 		var text:=str(parent.name)+" · "+tr(kind)
@@ -204,29 +201,6 @@ func draw_selected_village(tile:Vector2i,detail:bool)->void:
 		draw_style_box(city_banner,rect)
 		draw_string(font,rect.position+Vector2(12.,18.),text,HORIZONTAL_ALIGNMENT_LEFT,width-24.,pt,Color("f4dfaa"))
 		return
-
-func draw_city_banners() -> void:
-	var scale:=clampf(get_viewport_rect().size.y/941.0,0.65,1.4)
-	var font_size:=maxi(10,roundi(15*scale))
-	for city in host.game.get("cities",[]):
-		var point: Vector3=host.cell_position(Vector2i(int(city.c),int(city.r)))+Vector3(1,0,-0.08)
-		point.y=host.world_marker_height(point)+1.36
-		if host.camera.is_position_behind(point):continue
-		var anchor: Vector2=host.camera.unproject_position(point)
-		if anchor.x < -100 or anchor.y < -50 or anchor.x > size.x+100 or anchor.y > size.y+50:continue
-		if int(city.team)!=0 and not Campaign.visible_now(host.game,0,city):continue
-		var name:=str(city.get("name","Town"));var population:=str(floori(float(city.economy.realms[city.team].pop)))
-		var name_width:=get_theme_default_font().get_string_size(name,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x
-		var pop_width:=get_theme_default_font().get_string_size(population,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x
-		var width:=clampf(name_width+pop_width+48*scale,90*scale,210*scale);var height:=27*scale
-		var rect:=Rect2(anchor.x-width/2,anchor.y-height,width,height)
-		draw_style_box(city_banner,rect)
-		var shield:=Rect2(rect.position+Vector2(8,6)*scale,Vector2(12,14)*scale)
-		draw_rect(shield,preload("res://scripts/match_setup.gd").tint(int(city.team)))
-		draw_string(get_theme_default_font(),rect.position+Vector2(25,19)*scale,name,HORIZONTAL_ALIGNMENT_LEFT,width-pop_width-47*scale,font_size,Color("f4ead2"))
-		draw_string(get_theme_default_font(),rect.position+Vector2(width-pop_width-8*scale,19*scale),population,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size,Color("e6c77e"))
-
-	if host.selected.x>=0 and host.selected.y>=0:draw_selected_village(host.selected,false)
 
 func route_world_point(c: float,r: float) -> Vector3:
 	var point:=Vector3((c+0.5-Grid.COLS/2.0)*host.CELL_SIZE,0,(r+0.5-Grid.ROWS/2.0)*host.CELL_SIZE)
@@ -250,7 +224,7 @@ func draw_selected_route() -> void:
 		var from: Vector3=dash[0];var to: Vector3=dash[1]
 		if host.camera.is_position_behind(from) or host.camera.is_position_behind(to):continue
 		var a: Vector2=host.camera.unproject_position(from);var b: Vector2=host.camera.unproject_position(to)
-		if bounds.has_point(a) or bounds.has_point(b):draw_line(a,b,Color("f4d48b"),1.5,true)
+		if bounds.has_point(a) or bounds.has_point(b):draw_line(a,b,Color(0,0,0,.5),5.0,true);draw_line(a,b,Color("f4d48b"),2.4,true)
 	for marker in route_markers:
 		if host.camera.is_position_behind(marker):continue
 		var screen: Vector2=host.camera.unproject_position(marker)

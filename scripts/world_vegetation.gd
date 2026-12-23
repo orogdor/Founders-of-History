@@ -81,6 +81,7 @@ func _process(delta: float) -> void:
 	var current_seed:=int(host.game.seed)
 	if seed_value!=current_seed:
 		reset_chunks();seed_value=current_seed
+	update_bands()
 	clock+=delta
 	if clock>=0.35:
 		clock=0.0;update_wanted();update_tree_lods()
@@ -99,6 +100,47 @@ func reset_chunks() -> void:
 	for node in chunks.values():node.queue_free()
 	chunks.clear();chunk_vision.clear();wanted.clear();pending.clear();camera_stamp="";lod_stamp=""
 	river_graph.clear();river_buckets.clear();river_samples.clear();town_buckets.clear();towns_dirty=true
+
+# Trees under an enlarged town plan are separate batches, hidden while it covers them.
+var band_zoom:=-1.0
+var map_materials: Dictionary={}
+var pond_material: ShaderMaterial
+var tree_growth:=1.0
+
+func map_material(kind: String) -> ShaderMaterial:
+	if not map_materials.has(kind):
+		map_materials[kind]=PaintedTrees.tree_material(kind).duplicate()
+		map_materials[kind].set_shader_parameter("map_growth",tree_growth)
+	return map_materials[kind]
+
+static func growth_at(zoom: float) -> float:
+	return 1.0+.85*smoothstep(9.0,46.0,zoom)+.75*smoothstep(46.0,130.0,zoom)
+
+# Larger trees stand further apart, so the wood keeps its density and its outline.
+func thin(node: MultiMeshInstance3D) -> void:
+	if not node.get_meta("grows",false):return
+	var count:=node.multimesh.instance_count
+	node.multimesh.visible_instance_count=mini(count,ceili(count/pow(tree_growth,1.45)))
+
+# Reeds and shrubs are specks from afar and leave the map before they turn into noise.
+func show_batch(node: Node3D) -> void:
+	if not node.has_meta("town_band"):return
+	node.visible=host.world_towns.band_visible(int(node.get_meta("town_band")),host.zoom) and host.zoom<=float(node.get_meta("last_zoom",INF))
+
+func update_bands() -> void:
+	if is_equal_approx(band_zoom,host.zoom):return
+	band_zoom=host.zoom
+	var wanted_growth:=snappedf(growth_at(band_zoom),.02)
+	if not is_equal_approx(wanted_growth,tree_growth):
+		tree_growth=wanted_growth
+		for material:ShaderMaterial in map_materials.values():material.set_shader_parameter("map_growth",tree_growth)
+		for root in chunks.values():
+			if not is_instance_valid(root):continue
+			for node in root.get_children():
+				if node is MultiMeshInstance3D:thin(node)
+	for root in chunks.values():
+		if not is_instance_valid(root):continue
+		for node in root.get_children():show_batch(node)
 
 func invalidate_towns(positions: Array=[]) -> void:
 	build_serial+=1
@@ -233,10 +275,10 @@ func visibility_stamp(key: String) -> String:
 func tree_lod(node: MultiMeshInstance3D,center: Vector3) -> void:
 	var key: String=node.get_meta("tree_key","")
 	if not meshes.has(key+":far"):return
-	var height:=float(node.get_meta("tree_height",0.0));var distance:=maxf(0.001,host.camera.position.distance_to(center))
+	var height:=float(node.get_meta("tree_height",0.0))*tree_growth;var distance:=maxf(0.001,host.camera.position.distance_to(center))
 	var pixels:=height*get_viewport().get_visible_rect().size.y/(2.0*tan(deg_to_rad(host.camera.fov/2.0))*distance)
 	var previous: String=node.get_meta("tree_lod","far")
-	var level: String="near" if pixels>(37.0 if previous=="near" else 45.0) else "mid" if pixels>(10.0 if previous=="mid" else 12.0) else "far"
+	var level: String="near" if pixels>(52.0 if previous=="near" else 62.0) else "mid" if pixels>(10.0 if previous=="mid" else 12.0) else "far"
 	if level=="near" and not meshes.has(key+":near"):
 		var parts:=key.split(":")
 		meshes[key+":near"]=PaintedTrees.baked(parts[0],int(parts[1]),"near")
@@ -353,17 +395,44 @@ func build_chunk(key: String,serial: int) -> void:
 	var center:=Vector3((chunk_c*CHUNK+CHUNK/2.0-Grid.COLS/2.0)*host.CELL_SIZE,0,(chunk_r*CHUNK+CHUNK/2.0-Grid.ROWS/2.0)*host.CELL_SIZE)
 	center.y=host.world_marker_height(center);root.set_meta("chunk_center",center)
 	for tree_kind in sets:
-		var instances: Array=sets[tree_kind]
-		if instances.is_empty():continue
-		var multi:=MultiMesh.new();multi.transform_format=MultiMesh.TRANSFORM_3D;multi.use_colors=true
-		multi.mesh=meshes[tree_kind];multi.instance_count=instances.size()
-		var max_height:=0.0;var unit_height:=multi.mesh.get_aabb().size.y
-		for i in instances.size():
-			multi.set_instance_transform(i,instances[i].transform);multi.set_instance_color(i,instances[i].color)
-			if tree_kind=="caldera/0":Art.Forms.plume(root,instances[i].transform,instances[i].vent)
-			max_height=maxf(max_height,instances[i].transform.basis.get_scale().y*unit_height)
-		var node:=MultiMeshInstance3D.new();node.multimesh=multi
-		root.add_child(node);node.set_meta("tree_key",tree_kind);node.set_meta("tree_height",max_height);tree_lod(node,center)
+		var all: Array=sets[tree_kind]
+		if all.is_empty():continue
+		var bands: Dictionary={0:all}
+		if host.world_towns!=null and (":" in tree_kind or tree_kind in ["shrub","cactus","rock"]):
+			bands={}
+			for item in all:
+				var at: Vector3=item.transform.origin
+				var band:int=host.world_towns.tree_band(Vector2(at.x/SCALE+Grid.WORLD_CENTER_X,at.z/SCALE+Grid.WORLD_CENTER_Z))
+				if not bands.has(band):bands[band]=[]
+				bands[band].append(item)
+		var grows:bool=":" in tree_kind
+		var mixer:=RandomNumberGenerator.new();mixer.seed=hash(key+tree_kind)
+		for band:int in bands:
+			var instances: Array=bands[band]
+			if grows:
+				for i in range(instances.size()-1,0,-1):
+					var other:=mixer.randi_range(0,i);var held:Variant=instances[i];instances[i]=instances[other];instances[other]=held
+			var multi:=MultiMesh.new();multi.transform_format=MultiMesh.TRANSFORM_3D;multi.use_colors=true
+			multi.mesh=meshes[tree_kind];multi.instance_count=instances.size()
+			var max_height:=0.0;var unit_height:=multi.mesh.get_aabb().size.y
+			for i in instances.size():
+				multi.set_instance_transform(i,instances[i].transform);multi.set_instance_color(i,instances[i].color)
+				if tree_kind=="caldera/0":Art.Forms.plume(root,instances[i].transform,instances[i].vent)
+				max_height=maxf(max_height,instances[i].transform.basis.get_scale().y*unit_height)
+			var node:=MultiMeshInstance3D.new();node.multimesh=multi
+			root.add_child(node);node.set_meta("tree_key",tree_kind);node.set_meta("tree_height",max_height);tree_lod(node,center)
+			if grows:
+				node.material_override=map_material(str(tree_kind).get_slice(":",0))
+				node.set_meta("grows",true);thin(node)
+			node.set_meta("town_band",band)
+			var family:=str(tree_kind).get_slice("/",0)
+			if family=="pool":
+				if pond_material==null:pond_material=Art.finish("pool").duplicate();pond_material.set_shader_parameter("open_light",1.0)
+				node.material_override=pond_material
+			if family in ["reeds","meadow"]:node.set_meta("last_zoom",9.0)
+			elif family=="shrub":node.set_meta("last_zoom",13.0)
+			elif family in ["rock","talus"]:node.set_meta("last_zoom",21.0)
+			show_batch(node)
 	building_chunk=false;building_key=""
 
 # Both callers first request the tile landscape, which warms the 3x3 source
@@ -408,6 +477,9 @@ func add_small_nature(sets: Dictionary,biome: String,cell: Dictionary,center: Ve
 		if not Landforms.in_glade(p,glades) and not near_river(p,c,r,1.2):append_small_nature(sets,"rock",p,(4.0+roll*.75)*pow(.65,j)*SCALE,roll*TAU+j,Color("dedac9"))
 
 func append_small_nature(sets: Dictionary,kind: String,p: Vector2,model_scale: float,rotation: float,tint: Color) -> void:
+	# The stored colours are nearly black under the open light of the map.
+	var lift:=2.3 if kind=="rock" else 1.9
+	tint=Color(tint.r*lift,tint.g*lift,tint.b*lift)
 	if not sets.has(kind) or near_town(p) or route_mask.near(p):return
 	var position:=Vector3((p.x-Grid.WORLD_CENTER_X)*SCALE,Terrain.mesh_elevation(host.world_mesh_samples,p.x,p.y),(p.y-Grid.WORLD_CENTER_Z)*SCALE)
 	sets[kind].append({"transform":Transform3D(Basis(Vector3.UP,rotation).scaled(Vector3.ONE*model_scale),position),"color":tint})
