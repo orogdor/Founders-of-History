@@ -68,18 +68,23 @@ func forget(key: String) -> void:
 
 ## `kind` is city, district or village. `source` supplies the worn streets.
 func remember(key: String,icon: Node3D,town: Node3D,buildings: Array,source: Dictionary,age: int,kind: String,tile: Vector2i) -> void:
+	var earlier:Dictionary=places.get(key,{})
 	forget(key)
 	var count:=0
 	for building in buildings:
 		if building.type not in Layout.FortProfile.WALLS:count+=1
 	var radius:=town_radius(buildings,age)
 	var core:=core_radius(buildings,age)
-	var wanted:=clampf(1.35+.011*count,1.4,1.95) if kind=="city" else 1.05 if kind=="village" else .72
+	var wanted:=clampf(1.62+.012*count,1.7,2.25) if kind=="city" else 1.15 if kind=="village" else .80
 	var place:={"key":key,"icon":icon,"town":town,"buildings":buildings,"source":source,"age":age,"kind":kind,"tile":tile,
-		"radius":radius,"core":core,"reach":clampf(wanted/core,1.0,4.8),"far":.85 if kind=="city" else .12,"shift":Vector2.ZERO,
+		"radius":radius,"core":core,"reach":clampf(wanted/core,1.0,5.6),"far":.85 if kind=="city" else .12,"shift":Vector2.ZERO,
 		"center":Grid.center(tile.x,tile.y),"scale":-1.0,"grow":0.0,"posed_shift":Vector2.ZERO}
-	settle_on_land(place)
+	settle_on_land(place,earlier)
 	place.wet=wet_buildings(place)
+	# At most a few outlying buildings may be left out; otherwise the plan stays smaller.
+	for attempt in 5:
+		if place.wet.size()<=ceili(buildings.size()*.07):break
+		place.reach=lerpf(1.0,float(place.reach),.84);place.wet=wet_buildings(place)
 	places[key]=place;buckets.clear()
 	pose(place,host.zoom)
 	uniforms_dirty=true
@@ -90,18 +95,28 @@ func dry(point: Vector2) -> bool:
 	return host.world_vegetation==null or not host.world_vegetation.near_river(point,c,r,0.4)
 
 ## The enlarged plan may not put streets into the sea: move it inland, or enlarge it less.
-func settle_on_land(place: Dictionary) -> void:
+func settle_on_land(place: Dictionary,earlier: Dictionary={}) -> void:
 	var spots: Array[Vector2]=[]
 	for item:Dictionary in Layout.layout(place.buildings,place.age).list:
 		var type:=str(item.building.type)
 		if type in ["dock","harbor","fisher","shipyard"] or type in Layout.FortProfile.WALLS and spots.size()>24:continue
 		spots.append(Vector2(item.x,item.z))
 	if spots.is_empty():return
+	# A sample is enough, and a new house must not cost a visible pause.
+	if spots.size()>18:
+		var every:=spots.size()/18.0;var some: Array[Vector2]=[]
+		for i in 18:some.append(spots[floori(i*every)])
+		spots=some
 	var wet_now:=0
 	for spot in spots:wet_now+=int(not dry(place.center+spot))
-	var allowed:=wet_now+ceili(spots.size()*.10)
+	var allowed:=wet_now+ceili(spots.size()*.11)
 	var reach:=float(place.reach)
-	for attempt in 5:
+	# A growing town keeps its place on the map while that place still suits it.
+	if not earlier.is_empty() and earlier.tile==place.tile:
+		var kept:=minf(reach,float(earlier.reach)*1.02);var wet:=0
+		for spot in spots:wet+=int(not dry(place.center+earlier.shift+spot*kept))
+		if wet<=allowed and kept>reach*.55:place.reach=kept;place.shift=earlier.shift;return
+	for attempt in 8:
 		var best:=100000;var best_shift:=Vector2.ZERO
 		for ring in 4:
 			for turn in (1 if ring==0 else 8):
@@ -114,9 +129,9 @@ func settle_on_land(place: Dictionary) -> void:
 				if wet<best:best=wet;best_shift=shift
 				if best<=allowed:break
 			if best<=allowed:break
-		if best<=allowed or attempt==4:
+		if best<=allowed or attempt==7:
 			place.reach=reach;place.shift=best_shift;return
-		reach=lerpf(1.0,reach,.74)
+		reach=lerpf(1.0,reach,.87)
 
 ## Only a shore building may stand over the water when the plan is enlarged.
 func wet_buildings(place: Dictionary) -> Dictionary:
