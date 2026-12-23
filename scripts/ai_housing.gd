@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 const Ops=preload("res://scripts/building_operations.gd")
 const District=preload("res://scripts/district_context.gd")
 const Econ=preload("res://scripts/economy_rules.gd")
@@ -11,6 +12,7 @@ const Clearing=preload("res://scripts/builder_sim.gd")
 # Entrances address a real street, or the shared village center before roads
 # have worn in. Keep neighboring facades in a small set of coherent angles.
 static func frontage_yaws(position:Vector2,buildings:Array,streets:Dictionary)->Array:
+ Aside.breathe()
  var destination:=Vector2.ZERO;var nearest:=INF;var found:=false
  var bucket:=Vector2i((position/12.).floor())
  for dz in range(-3,4):
@@ -28,6 +30,7 @@ static func frontage_yaws(position:Vector2,buildings:Array,streets:Dictionary)->
  return [yaw,yaw+PI*.5,yaw-PI*.5,yaw+PI]
 
 static func choose_site(position:Vector2,seed_value:int,nav:LocalNavigation,buildings:Array,heights:Array,stock:Dictionary,streets:Dictionary,inside:Callable=Callable(),clear:Callable=Callable(),id:="house@2",context:="")->Dictionary:
+ Aside.breathe()
  var variety:=posmod(hash([seed_value,position]),12)
  var shapes:Array=[variety%3,(variety+1)%3,(variety+2)%3]
  if id=="house@1":
@@ -59,6 +62,7 @@ static func bronze_cost(shape:int)->Dictionary:
 # Stock houses in old saves have no parcel instructions. Resolve them before rendering
 # or assigning family furniture, for the player, rivals and outlying districts alike.
 static func refresh_models(state:Dictionary,city:Dictionary,loading:=false,on_changed:=Callable(),climate_at:=Callable())->int:
+ Aside.breathe()
  var team:=int(city.team)
  var age:=Sites.Period.campaign_age(state,team)
  var count:int=city.economy.buildings.size()
@@ -113,6 +117,7 @@ static func refresh_models(state:Dictionary,city:Dictionary,loading:=false,on_ch
 # Earlier saves assigned a household to public wooden gates. Recognise only
 # the unedited municipal shell, keeping its inventory in the save.
 static func restore_public_gate(b:Dictionary)->bool:
+ Aside.breathe()
  if b.get("municipalGateShell",false) or not b.get("plannedDefense",false) or not b.get("ownerAuto",true) or not b.has("ownerInvestments") or b.has("tenure"):return false
  var design:Dictionary=b.get("houseDesignV354",{})
  var id:=str(design.get("id",""))
@@ -125,6 +130,7 @@ static func restore_public_gate(b:Dictionary)->bool:
  return true
 
 static func restore_stock_bed(b:Dictionary,old:Dictionary)->bool:
+ Aside.breathe()
  if old.get("id")!="house@2" or not old.get("streetHouse",false) or int(old.siteShape) not in [0,1]:return false
  if not b.get("ownerAuto",true) or Fittings.has_any(Fittings.inventory(old),Fittings.SLEEP):return false
  var standard:Dictionary=Sites.roman_layout(int(old.siteShape),false,old.get("historicSizeV1",false)).plan.duplicate(true)
@@ -155,6 +161,7 @@ static func same_saved_value(left:Variant,right:Variant)->bool:
  return left==right or JSON.parse_string(JSON.stringify(left))==JSON.parse_string(JSON.stringify(right))
 
 static func legacy_furnishings(b:Dictionary,old:Dictionary,extras:Array)->bool:
+ Aside.breathe()
  # Only the former owner system appended purchases to an untouched reference
  # plan. Any hand-drawn walls, openings, yard or moved item must survive.
  var paid:=int(b.get("ownerInvestments",0))
@@ -170,6 +177,7 @@ static func legacy_furnishings(b:Dictionary,old:Dictionary,extras:Array)->bool:
  return true
 
 static func parcel_clear(building:Dictionary,shape:int,neighbors:Array,id:="house@2")->bool:
+ Aside.breathe()
  var polygon:=Sites.parcel(id,shape,Vector2(building.x,building.z),float(building.get("buildingRotationV228",0)))
  for other:Dictionary in neighbors:
   if is_same(other,building) or other.get("virtual",false) or float(other.get("hp",0))<=0:continue
@@ -187,6 +195,7 @@ static func parcel_clear(building:Dictionary,shape:int,neighbors:Array,id:="hous
 # planAIHouseUpgradesV218: improve an eligible central house when housing
 # approaches capacity, using the ordinary costs and a 36-second retry timer.
 static func plan(state: Dictionary,city: Dictionary) -> bool:
+ Aside.breathe()
  var team:=int(city.team);var realm:Dictionary=city.economy.realms[team]
  if float(state.time)<float(city.get("nextHouseUpgradeV218",0)):return false
  city.nextHouseUpgradeV218=float(state.time)+36

@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 const GateRoads=preload("res://scripts/ai_road_gates.gd")
 const Expansion=preload("res://scripts/urban_expansion.gd")
 const Terrain=preload("res://scripts/terrain_defense_plan.gd")
@@ -7,6 +8,7 @@ const District=preload("res://scripts/district_context.gd")
 const ROOFS=["house","market","warehouse","cellar","study","chapel","library","scriptorium","inn","barracks","archery","smith","saw","mason","merchant_house","pottery_kiln","bronze_foundry","school","academy","guildhall","mill","bakery","stable"]
 
 static func blocks_future_wall(parent:Dictionary,p:Vector2,type:String,tile_offset:=Vector2.ZERO)->bool:
+ Aside.breathe()
  var plan:Variant=parent.get("outerRingV184")
  if not plan is Dictionary or not plan.get("slots") is Array or plan.slots.is_empty() or not is_finite(p.x) or not is_finite(p.y):return false
  if type in ["palisade","stonewall","reinforced_wall","woodgate","gatehouse","watchtower","stonetower","bridge"]:return false
@@ -19,6 +21,7 @@ static func blocks_future_wall(parent:Dictionary,p:Vector2,type:String,tile_offs
 
 # Cluster occupied urban buildings. A crowded core can defend an emerging gate suburb.
 static func suburb_demand(city:Dictionary)->Dictionary:
+ Aside.breathe()
  var old:Variant=city.get("stoneDefensePlanV166",city.get("defensePlanV139",{}))
  var outline:Array=Urban.Layout.survey_outline(old) if old is Dictionary else []
  if outline.is_empty():return {"ready":false,"count":0,"cluster":[],"required":13}
@@ -59,6 +62,7 @@ static func safe(p:Vector2,kind:Callable,passable:Callable)->bool:
 
 # V194: every sample must meet a continuous impassable strip behind it.
 static func natural_boundary(a:Vector2,b:Vector2,normal:Vector2,target:String,kind:Callable,passable:Callable,max_depth:=165.0)->Variant:
+ Aside.breathe()
  var chord:=a.distance_to(b);var samples:=maxi(12,ceili(chord/2.5));var coast:=[];var depths:=[]
  for i in range(samples+1):
   var origin:=a.lerp(b,float(i)/samples);var dry:Variant=null;var wet:Variant=null;var d:=8.0
@@ -86,6 +90,7 @@ static func natural_boundary(a:Vector2,b:Vector2,normal:Vector2,target:String,ki
 
 # V195: separate continuous mountain stretches, preserving the gaps that need walls.
 static func partial_boundaries(a:Vector2,b:Vector2,normal:Vector2,target:String,kind:Callable,passable:Callable)->Array:
+ Aside.breathe()
  var chord:=a.distance_to(b);var n:=maxi(12,ceili(chord/2.5));var hits:=[]
  for i in range(n+1):
   var origin:=a.lerp(b,float(i)/n);var land:=0.0;var water:Variant=null;var d:=0.0
@@ -132,6 +137,7 @@ static func partial_boundaries(a:Vector2,b:Vector2,normal:Vector2,target:String,
  return runs.slice(0,5)
 
 static func wall_contact(p:Vector2,walls:Array,gates:Array)->Vector2:
+ Aside.breathe()
  var best:=p;var best_distance:=INF
  for b in walls:
   if b.get("type","") not in ["palisade","stonewall","reinforced_wall"] or float(b.get("hp",0))<=0 or not b.get("ready",false):continue
@@ -154,6 +160,7 @@ static func historic_curtain(a:Vector2,b:Vector2,normal:Vector2,depth:float,vari
  result.append(point(b));return result
 
 static func orthogonal_shoulder(anchor:Vector2,first:Vector2,walls:Array,outward:Vector2,depth:float)->Vector2:
+ Aside.breathe()
  var closest:Variant=null;var best:=INF
  for b in walls:
   if b.get("type","") not in ["palisade","stonewall","reinforced_wall"] or float(b.get("hp",0))<=0 or not b.get("ready",false):continue
@@ -173,6 +180,7 @@ static func area(poly:Array)->float:
  return absf(sum)*0.5
 
 static func sites_inside(poly:Array,inner:Array,buildings:Array,kind:Callable,passable:Callable)->int:
+ Aside.breathe()
  var low:=Vector2(INF,INF);var high:=Vector2(-INF,-INF)
  for p in poly:
   low=low.min(Vector2(p.x,p.z));high=high.max(Vector2(p.x,p.z))
@@ -219,6 +227,7 @@ static func reject_inner(slots:Array,inner:Array)->bool:
 
 # One old-wall arc at a time, so an AI survey can be spread over frames.
 static func arc_candidates(arc:Array,inner:Array,center:Vector2,walls:Array,buildings:Array,cluster:Array,suburb_ready:bool,maritime:bool,kind:Callable,passable:Callable,depth_index:=-1)->Array:
+ Aside.breathe()
  var shared:=0.0
  for i in range(1,arc.size()):shared+=Vector2(arc[i-1].x,arc[i-1].z).distance_to(Vector2(arc[i].x,arc[i].z))
  var a:=Vector2(arc.front().x,arc.front().z);var b:=Vector2(arc.back().x,arc.back().z);var chord:=a.distance_to(b)
@@ -308,6 +317,7 @@ static func arc_candidates(arc:Array,inner:Array,center:Vector2,walls:Array,buil
 # runs at the actual bank. Validate the entire connecting water barrier,
 # including its depth, before counting it as a defended boundary.
 static func shore_cut(points:Array,kind:Callable,passable:Callable)->Dictionary:
+ Aside.breathe()
  var first:=-1
  var last:=-1
  var enter:={}
@@ -382,6 +392,7 @@ static func shore_cut(points:Array,kind:Callable,passable:Callable)->Dictionary:
  return {"points":cut,"skip":skip,"coast":trace,"length":length}
 
 static func finish_candidate(candidate:Dictionary,inner:Array,walls:Array,gates:Array,kind:Callable,passable:Callable,preview:Callable,maritime:bool,defer_previews:=false)->Variant:
+ Aside.breathe()
  var Wall=preload("res://scripts/wall_draw.gd")
  var arc:Array=candidate.arc.duplicate(true);var points:Array=candidate.points;var natural:Variant=candidate.get("natural")
  if natural is Dictionary and natural.kind=="mountain" and natural.get("partialV195",false):
@@ -483,6 +494,7 @@ static func finish_candidate(candidate:Dictionary,inner:Array,walls:Array,gates:
 # Retain both joints to the old curtain. The normal preview checks each
 # proposed panel, including the new gate, again before reserving this course.
 static func detours(candidate:Dictionary,blocked:Vector2,cluster:Array)->Array:
+ Aside.breathe()
  if candidate.has("natural") or candidate.get("detour",false):return []
  var points:Array=candidate.points
  var closest:=INF
@@ -540,6 +552,7 @@ var gate_trial:=0
 var gate_site:Dictionary={}
 
 func gate_candidate()->Dictionary:
+ Aside.breathe()
  var trial:=gate_trial
  gate_trial+=1
  var reach:=mini(7,floori(survey_inner.size()*.32))
@@ -601,6 +614,7 @@ func gate_candidate()->Dictionary:
  return {"arc":arc,"points":points,"area":area(poly),"shared":shared,"oldGates":[point(gate_site.gate)],"plots":0,"protectedCluster":survey_cluster.size(),"detour":true,"gateHull":true}
 
 func begin(city:Dictionary,kind:Callable,passable:Callable,preview:Callable,maritime:bool)->bool:
+ Aside.breathe()
  survey_city=city;survey_kind=kind;survey_passable=passable;survey_preview=preview;survey_maritime=maritime
  var defense:Variant=city.get("stoneDefensePlanV166",city.get("defensePlanV139",{}))
  if not defense is Dictionary:return false
@@ -626,6 +640,7 @@ func begin(city:Dictionary,kind:Callable,passable:Callable,preview:Callable,mari
  survey_count=maxi(6,floori(survey_inner.size()*0.48));survey_min=4;return true
 
 func advance()->Dictionary:
+ Aside.breathe()
  if survey_phase=="arcs":
   var arc:=[]
   for j in range(survey_count+1):arc.append(survey_inner[(survey_index+j)%survey_inner.size()])

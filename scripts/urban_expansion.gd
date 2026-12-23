@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 ## Only the usable plots inside the original curtain count towards expansion.
 const Layout=preload("res://scripts/historic_city_layout.gd")
 const District=preload("res://scripts/district_context.gd")
@@ -27,6 +28,7 @@ static func parcel(b:Dictionary)->PackedVector2Array:
 # Count the union of occupied parcels once. A vacant cell is buildable only
 # when part of a complete site. Exclude the physical curtain. Public approaches are checked separately.
 static func occupancy(city:Dictionary,boundary:Array,nav:Variant=null)->float:
+	Aside.breathe()
 	if boundary.size()<3:return 0.
 	var plots:Array=[]
 	var stamp:=hash(boundary)
@@ -121,6 +123,7 @@ static func occupancy(city:Dictionary,boundary:Array,nav:Variant=null)->float:
 # Prefer the working quay with the shortest approach. Without a port,
 # continue the main market road straight out of its nearest gate.
 static func corridor(city:Dictionary)->Dictionary:
+	Aside.breathe()
 	var plan:Dictionary=city.get("stoneDefensePlanV166",city.get("defensePlanV139",city.get("stoneDefenseReserveV168",{})))
 	var market:=Vector2.ZERO
 	var docks:Array[Vector2]=[]
@@ -172,6 +175,7 @@ static func in_suburb(axis:Dictionary,p:Vector2)->bool:
 # frontage. Later passes can fit gaps between earlier buildings and the
 # shore, even when the land on one side of the road is entirely flooded.
 static func gate_plots(axis:Dictionary,pass_index:int)->Array[Vector2]:
+	Aside.breathe()
 	var result:Array[Vector2]=[]
 	var bend:Vector2=axis.gate+axis.out*16.
 	var along:Vector2=bend.direction_to(axis.end)

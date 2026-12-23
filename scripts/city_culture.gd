@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 ## One saved record per city. No visual or UI callback advances culture.
 const Clothes=preload("res://scripts/clothing_economy.gd")
 const VENUES={"story_circle":4,"theater":12,"guildhall":4,"library":3}
@@ -43,6 +44,7 @@ static func performance_venue(buildings:Array)->String:
 	return ""
 
 static func score(city:Dictionary,buildings:Array)->Dictionary:
+	Aside.breathe()
 	var c:Dictionary=city.get("cultureV1",{})
 	var story_points:=0
 	var venue_points:=0
@@ -76,6 +78,7 @@ static func tailor(buildings:Array)->Dictionary:
 	return selected
 
 static func host_fair(city:Dictionary,buildings:Array,age:int,now:float,buyer:Dictionary)->Dictionary:
+	Aside.breathe()
 	var reason:=reason_fair(city,buildings)
 	if not reason.is_empty():return {"error":reason}
 	var c:=record(city)
@@ -107,6 +110,7 @@ static func reason_show(city:Dictionary,buildings:Array)->String:
 	return ""
 
 static func perform(city:Dictionary,buildings:Array,story:String)->String:
+	Aside.breathe()
 	var reason:=reason_show(city,buildings)
 	if not reason.is_empty():return reason
 	var c:=record(city)
@@ -127,6 +131,7 @@ static func export_priority(city:Dictionary,buildings:Array)->bool:
 # Returns an event key only when work is transferred or an order expires.
 # The path callable is the real road planner; no gold or clothes are created.
 static func tick(city:Dictionary,buildings:Array,dt:float,now:float,lookup:Callable,path:Callable,revision:int)->String:
+	Aside.breathe()
 	if dt<=0.:return ""
 	update_stories(city,now)
 	var c:=record(city)

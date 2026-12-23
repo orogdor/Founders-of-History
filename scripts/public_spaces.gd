@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 ## Municipal construction uses the same stock, terrain and entrances in every
 ## district. Editing it never creates a house, private income or extra citizens.
 const C=preload("res://scripts/civic_catalog.gd")
@@ -34,6 +35,7 @@ static func picked(ctx:Dictionary,point:Vector2)->Dictionary:
 	return {}
 
 static func joins(a:Dictionary,b:Dictionary)->bool:
+	Aside.breathe()
 	if a.kind=="square" and b.kind=="road":return joins(b,a)
 	if a.kind=="road" and b.kind=="square":
 		var q:=C.local(a,C.center(b)).abs()
@@ -55,6 +57,7 @@ static func joins(a:Dictionary,b:Dictionary)->bool:
 	return false
 
 static func terrain_error(runtime:Dictionary,p:Dictionary)->String:
+	Aside.breathe()
 	var nav:LocalNavigation=runtime.nav
 	var surface:PackedVector4Array=runtime.get("visual",PackedVector4Array())
 	var box:=C.half(p)
@@ -81,6 +84,7 @@ static func terrain_error(runtime:Dictionary,p:Dictionary)->String:
 # Verify only the components touching the proposed obstacle. No existing
 # through route may be cut, even on a remote tile without a physical hall.
 static func connected(nav:LocalNavigation,p:Dictionary,ctx:Dictionary)->bool:
+	Aside.breathe()
 	if p.kind in ["road","seat","lamp","play"]:return true
 	var trial:=nav.clone_for_placement_probe()
 	trial.site_mask=nav.site_mask.duplicate()
@@ -110,6 +114,7 @@ static func connected(nav:LocalNavigation,p:Dictionary,ctx:Dictionary)->bool:
 	return true
 
 static func error(parent:Dictionary,ctx:Dictionary,runtime:Dictionary,p:Dictionary,age:int,full:=true)->String:
+	Aside.breathe()
 	if not p.get("kind","") in C.KINDS or ctx.is_empty() or parent.is_empty() or int(ctx.id)!=int(parent.id) or int(ctx.team)!=int(parent.team):return "Select a district in your town."
 	if p.kind=="square" and has_square(parent):return "This town already has a gathering place."
 	if p.kind in C.LINES and (p.length<1. or p.length>LIMIT):return "Choose two points 1 to 36 metres apart."
@@ -166,6 +171,7 @@ static func changed(parent:Dictionary,ctx:Dictionary,runtime:Dictionary)->void:
 	runtime.nav.rebuild(ctx.economy.buildings,world.resources)
 
 static func place(parent:Dictionary,ctx:Dictionary,runtime:Dictionary,p:Dictionary,age:int,now:float)->String:
+	Aside.breathe()
 	var reason:=error(parent,ctx,runtime,p,age)
 	if not reason.is_empty():return reason
 	var stock:Dictionary=parent.economy.realms[int(parent.team)].resources
@@ -193,6 +199,7 @@ static func remove(parent:Dictionary,ctx:Dictionary,runtime:Dictionary,p:Diction
 # Join the outer course of a completed square to a busy existing path.
 # Inspect a bounded ring instead of scanning the district's whole road map.
 static func link_square(city:Dictionary,runtime:Dictionary,age:int,now:float)->bool:
+	Aside.breathe()
 	var nav:LocalNavigation=runtime.nav
 	if nav.heat.is_empty() or not nav.paved.is_empty():return false
 	var plaza:Dictionary={}
@@ -223,6 +230,7 @@ static func link_square(city:Dictionary,runtime:Dictionary,age:int,now:float)->b
 
 # Spend only from the AI's surplus. Player towns must always opt in.
 static func improve(city:Dictionary,runtime:Dictionary,age:int,now:float)->bool:
+	Aside.breathe()
 	if int(city.team)==0 or city.has("districtOf") or now<float(city.get("nextPublicWork",0.)):return false
 	city.nextPublicWork=now+178.
 	var realm:Dictionary=city.economy.realms[int(city.team)]

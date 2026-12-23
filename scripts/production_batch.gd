@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 
 const Compute = preload("res://scripts/economy_compute.gd")
 const Shifts = preload("res://scripts/resident_shifts.gd")
@@ -11,6 +12,7 @@ var weather_rows := []
 var groups := []
 
 func add_town(city:Dictionary, now:float, dt:float, food_factor:float, weather_at:Callable)->void:
+	Aside.breathe()
 	var roster:Dictionary=city.get("residentLife",{})
 	var phases:Dictionary=roster.get("workPhases",{})
 	var rate:=int(Shifts.RECIPE_RATE) if roster.has("workPhases") else 1
@@ -44,6 +46,7 @@ func add_town(city:Dictionary, now:float, dt:float, food_factor:float, weather_a
 			groups.append([town,kind,offset,group.size(),start-floorf(start),finish-floorf(finish)])
 
 func add_weather(town:Dictionary, ctx:Dictionary, weather_at:Callable)->void:
+	Aside.breathe()
 	var cell:=Vector2i(ctx.c,ctx.r)
 	var weather:Dictionary=weather_at.call(cell)
 	var tile:={"attendance":town.attendance,"offset":rows.size(),"yieldFactor":weather.get("localYield",1.)}
@@ -55,6 +58,7 @@ func add_weather(town:Dictionary, ctx:Dictionary, weather_at:Callable)->void:
 	rows.append(town.factor)
 
 func solve()->void:
+	Aside.breathe()
 	if rows.is_empty():return
 	var output:=Compute.run(Compute.WORK,rows,rows.size()/4)
 	# Exact same integer boundaries on CPU and GPU, including fractional ticks.

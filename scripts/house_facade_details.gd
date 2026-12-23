@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 ## Exterior joinery and masonry. Decorations follow the actual perimeter and
 ## openings, so editing a room never leaves trim floating at its old location.
 const Plan = preload("res://scripts/house_plan_geometry.gd")
@@ -26,6 +27,7 @@ const PERIOD_PROFILES := [
 ]
 
 static func strip(batches: Dictionary, finish: String, a: Vector3, b: Vector3, height: float, depth: float, cut := Vector2.ZERO) -> void:
+	Aside.breathe()
 	var direction := b-a
 	if direction.length_squared()<0.0001:
 		return
@@ -65,6 +67,7 @@ static func exterior(edge: Dictionary, floors: Array) -> Vector2:
 	return normal
 
 static func build(target: Node3D, design: Dictionary, geometry: Dictionary, origin: Vector2, age: int, storey_height: float, height_for: Callable = Callable()) -> void:
+	Aside.breathe()
 	if geometry.floors.is_empty() or design.get("build","wall")=="open":
 		return
 	var period: bool=int(design.get("periodStyle",0))>0
@@ -186,6 +189,7 @@ static func build(target: Node3D, design: Dictionary, geometry: Dictionary, orig
 
 
 static func era_trim(batches: Dictionary, design: Dictionary, ornament: String, age: int, a: Vector3,b: Vector3,out: Vector3,height: float, ends: Vector2) -> void:
+	Aside.breathe()
 	var axis:=(b-a).normalized()
 	var length:=a.distance_to(b)
 	var upper: bool=design.get("upperLevel",false)

@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 const ResearchEffects=preload("res://scripts/research_effects.gd")
 const Shifts=preload("res://scripts/resident_shifts.gd")
 const Commutes=preload("res://scripts/resident_commutes.gd")
@@ -18,6 +19,7 @@ const LAID_OFF_RETURN:=30.
 # district, survey the same continuous edge lane used by travel() before
 # reserving materials. More distant sites still use the multi-tile planner.
 static func can_supply_site(parent:Dictionary,ctx:Dictionary,nav:LocalNavigation,entry:Dictionary,runtime_for:Callable)->bool:
+ Aside.breathe()
  var buildings:Array=ctx.economy.buildings
  if is_same(ctx,parent):return nav.can_supply_home(entry,buildings)
  var direction:=Vector2i(int(ctx.c)-int(parent.c),int(ctx.r)-int(parent.r))
@@ -35,6 +37,7 @@ static func can_supply_site(parent:Dictionary,ctx:Dictionary,nav:LocalNavigation
  return false
 
 static func travel(state: Dictionary,worker: Dictionary,target: Dictionary,dt: float,context_at: Callable,nav_for: Callable,path_for: Callable,goal:Dictionary={},depot:Dictionary={}) -> bool:
+ Aside.breathe()
  if int(worker.c)==int(target.c) and int(worker.r)==int(target.r):return true
  var path:Variant=path_for.call(worker,target,int(worker.team))
  if path==null or path.is_empty():worker.status="No road to the building site";return false
@@ -92,6 +95,7 @@ const HIGH_WATER_WAIT:="High water · waiting for the ford to open"
 # A builder already beyond the ford may unload or finish the building there.
 # Further loads require an actual hall or warehouse on that side.
 static func can_work_on_bank(parent:Dictionary,worker:Dictionary,task:Dictionary,key:String,flood_wait:Callable,path_for:Callable)->bool:
+ Aside.breathe()
  var position:Dictionary=worker if worker.has("c") and worker.has("r") else parent
  var ctx:Dictionary=task.ctx
  if flood_wait.call(position,ctx) or (path_for.is_valid() and not depot_route(position,ctx,int(parent.team),path_for)):return false
@@ -107,6 +111,7 @@ static func can_work_on_bank(parent:Dictionary,worker:Dictionary,task:Dictionary
 # Two active crews must not both receive fresh off-tile jobs. A cart
 # already loaded for an old assignment finishes; the rule applies next trip.
 static func keep_local_shift(parent:Dictionary,jobs:Array,workers:Array,choices:Array)->Array:
+ Aside.breathe()
  for worker:Dictionary in workers:worker.erase("starterHomeReserveV1")
  if choices.size()<2:return choices
  var distant:Array[int]=[]
@@ -141,6 +146,7 @@ static func keep_local_shift(parent:Dictionary,jobs:Array,workers:Array,choices:
 # Only consider unflooded jobs, after reserving the local shift. Workers
 # carrying paid materials keep their exact destination.
 static func route_spare_crews(parent:Dictionary,jobs:Array,workers:Array,choices:Array,available:Dictionary)->void:
+ Aside.breathe()
  if jobs.size()<2 or choices.is_empty():return
  var covered:={}
  var idle:=[]
@@ -173,6 +179,7 @@ static func route_spare_crews(parent:Dictionary,jobs:Array,workers:Array,choices
   workers[best].job=keys[j]
 
 static func schedule(parent:Dictionary,jobs:Array,workers:Array,count:int,flood_wait:Callable,path_for:Callable=Callable(),unladen:Dictionary={})->Array:
+ Aside.breathe()
  if not flood_wait.is_valid() or jobs.is_empty():
   var choices:=keep_local_shift(parent,jobs,workers,BuilderSim.assign_sites(parent,jobs,workers,count))
   if not unladen.is_empty():route_spare_crews(parent,jobs,workers,choices,unladen)
@@ -229,6 +236,7 @@ static func schedule(parent:Dictionary,jobs:Array,workers:Array,count:int,flood_
 # When a distant crossing closes, keep a local shift working on the town's
 # paid curtain. The waiting workers retain their carts and their assignments.
 static func local_masonry_shift(parent:Dictionary,jobs:Array,count:int)->void:
+ Aside.breathe()
  var workers:Array=parent.builderAgents
  if count<=0 or not parent.get("masonrySupplyWork",false):return
  var sites:Dictionary={}
@@ -269,6 +277,7 @@ static func local_masonry_shift(parent:Dictionary,jobs:Array,count:int)->void:
   local_crews+=1
 
 static func return_masonry_cart(parent:Dictionary,w:Dictionary,dt:float,nav_for:Callable)->bool:
+ Aside.breathe()
  if not w.has("returnForMasonry"):return false
  var depot:Variant=w.get("materialDepot")
  var index:=int(depot.get("index",-1)) if depot is Dictionary else -1
@@ -290,6 +299,7 @@ static func return_masonry_cart(parent:Dictionary,w:Dictionary,dt:float,nav_for:
 # Keep the order and all reserved materials. Return the load even when the
 # last site is blocked, otherwise it gets reassigned on every single tick.
 static func defer_blocked(parent:Dictionary,jobs:Array,now:float,dt:float)->Array:
+ Aside.breathe()
  if jobs.is_empty():return jobs
  var deferred:Dictionary={}
  for worker:Dictionary in parent.builderAgents:
@@ -323,6 +333,7 @@ static func defer_blocked(parent:Dictionary,jobs:Array,now:float,dt:float)->Arra
  return available
 
 static func return_load(state:Dictionary,parent:Dictionary,hall:Dictionary,worker:Dictionary,dt:float,context_at:Callable,nav_for:Callable,path_for:Callable)->void:
+ Aside.breathe()
  worker.status=TranslationServer.translate("Returning a blocked delivery")
  if not travel(state,worker,parent,dt,context_at,nav_for,path_for,Nav.door(hall),hall):return
  var nav:LocalNavigation=nav_for.call(parent,worker)
@@ -335,6 +346,7 @@ static func return_load(state:Dictionary,parent:Dictionary,hall:Dictionary,worke
  worker.erase("laidOffWait")
 
 static func tick(state: Dictionary,parent: Dictionary,dt: float,context_at: Callable,nav_for: Callable,path_for: Callable,flood_wait:Callable=Callable()) -> Dictionary:
+ Aside.breathe()
  dt=Shifts.construction_time(parent,float(state.get("time",0)),dt)
  if dt<=0:return {}
  var contexts:=District.contexts(parent);var jobs:=[]
@@ -454,6 +466,7 @@ static func depot_route(origin:Dictionary,destination:Dictionary,team:int,path_f
  return (int(origin.c)==int(destination.c) and int(origin.r)==int(destination.r)) or path_for.call(origin,destination,team)!=null
 
 static func local_depot_access(ctx:Dictionary,depot:Dictionary,target:Dictionary,job:Dictionary,worker:Dictionary,nav_for:Callable)->bool:
+ Aside.breathe()
  if not nav_for.is_valid():return true
  var at_worker:bool=int(worker.c)==int(ctx.c) and int(worker.r)==int(ctx.r)
  var at_site:bool=not job.is_empty() and int(target.c)==int(ctx.c) and int(target.r)==int(ctx.r)
@@ -470,6 +483,7 @@ static func local_depot_access(ctx:Dictionary,depot:Dictionary,target:Dictionary
  return true
 
 static func find_depot(contexts: Array,target: Dictionary,worker: Dictionary,path_for: Callable,crossing:=0,terrain:=0,nav_for:=Callable(),job:Dictionary={}) -> Variant:
+ Aside.breathe()
  var saved:Variant=worker.get("materialDepot")
  if saved is Dictionary:
   for ctx in contexts:

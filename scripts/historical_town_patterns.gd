@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 
 # Profiles translate relationships from historical maps into the smaller
 # campaign tile. These distances are game metres, not measured street widths.
@@ -63,6 +64,7 @@ static func market_buffer(layout:Dictionary,existing_reserve:Variant)->Rect2:
 	return Rect2(center-half,half*2.)
 
 static func near_trade_score(layout:Dictionary,kind:String,at:Vector2)->float:
+	Aside.breathe()
 	var age:=int(layout.age)
 	if age==0:return 0.
 	# Cart-facing trade needs space beside a gate approach. Retail still
@@ -90,6 +92,7 @@ static func near_trade_score(layout:Dictionary,kind:String,at:Vector2)->float:
 # Keep the street edge fixed. A back garden consumes spare land beyond
 # the town, while early homes share short lanes close to the hall.
 static func garden_depth(age:int,identity:Array,walled:bool,outlying:bool,compact:=true)->float:
+	Aside.breathe()
 	var roll:=posmod(hash(identity+["garden"]),5)
 	if walled and age>0:
 		# Older, individually surveyed plots have deeper rear courts than

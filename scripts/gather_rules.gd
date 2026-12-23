@@ -1,5 +1,6 @@
 class_name GatherRules
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 const Nav=preload("res://scripts/local_navigation.gd")
 
 static func distance(a: Dictionary,b: Dictionary) -> float:
@@ -7,6 +8,7 @@ static func distance(a: Dictionary,b: Dictionary) -> float:
 
 # Tree and game gathering from navigation.js. Mining and fishing have separate rules.
 static func gather_tree(economy: Dictionary,world: Dictionary,building: Dictionary,dt: float,nav: LocalNavigation,multiplier := 1.0/4.5,travel_dt := -1.0,definition: Dictionary={}) -> float:
+	Aside.breathe()
 	var kind: String=building.get("resourceKind","game" if building.type=="hunter" else "tree")
 	if travel_dt<0:travel_dt=dt
 	var resource_definition: Dictionary=definition if not definition.is_empty() else EconDefinition(building)
@@ -122,6 +124,7 @@ static func timber_eligible(resource:Dictionary, now:float, claimed:Dictionary)-
 # Component labels replace repeated full routes to the closest blocked trees.
 # Keep the radius and cursor on the worker, including informal camp crews.
 static func seek_timber(resources:Array,worker:Dictionary,building:Dictionary,now:float,nav:LocalNavigation,claimed:Dictionary)->Dictionary:
+	Aside.breathe()
 	var expanded:=bool(worker.get("timberSearchExpandedV140",building.get("timberSearchExpanded",false)))
 	worker.timberSearchExpandedV140=expanded
 	var radius:=maxf(135.,float(building.get("reach",0.))) if expanded else 55.

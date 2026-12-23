@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 ## Reserve places, not extra actors. Both the offscreen simulation and the
 ## village renderer ask for the same resident's destination.
 const C=preload("res://scripts/civic_catalog.gd")
@@ -22,6 +23,7 @@ static func spot(group:Array,p:Dictionary,offset:Vector2,face:Vector2,action:Str
 	group.append([action,q.x,q.y,look.x,look.y,p.x,p.z,p.kind])
 
 static func collect(life:Dictionary,city:Dictionary,buildings:Array,now:float,age:int)->void:
+	Aside.breathe()
 	var markets:=[]
 	var seats:=[]
 	var kids:=[]
@@ -132,6 +134,7 @@ static func collect(life:Dictionary,city:Dictionary,buildings:Array,now:float,ag
 # Visibility and the routine must rotate together. Otherwise a crowded
 # city gradually stops showing the actual visitors as the days pass.
 static func priority(person:Dictionary,group:Dictionary,now:float,young:bool,family:=false)->int:
+	Aside.breathe()
 	var count:=int(group.children if young else group.adults)
 	if count<=0:return 2147483647
 	var day:=floori((now+480.)/Families.DAY)
@@ -146,6 +149,7 @@ static func priority(person:Dictionary,group:Dictionary,now:float,young:bool,fam
 	return posmod(id-day,count)
 
 static func plan(person:Dictionary,life:Dictionary,now:float,base:Dictionary)->Dictionary:
+	Aside.breathe()
 	if not life.has("commons"):return base
 	var before_shift:bool=base.activity=="eat" and base.get("beforeShift",false)
 	if not before_shift and base.activity not in ["idle","chat","play","family"]:return base
@@ -186,6 +190,7 @@ static func plan(person:Dictionary,life:Dictionary,now:float,base:Dictionary)->D
 # spare time and no place on a court participate. Reuse normal pathfinding.
 const COURSE:=[Vector2(-3,2),Vector2(1,2),Vector2(3,5),Vector2(-2,5)]
 static func chase(person:Dictionary,life:Dictionary,now:float,plan:Dictionary)->void:
+	Aside.breathe()
 	var count:=int(life.get("children",0))
 	var reserved:=mini(count,life.get("commons",{}).get("kids",[]).size())
 	if count-reserved<2 or not person.has("publicIndex"):return

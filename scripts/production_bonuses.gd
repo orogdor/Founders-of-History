@@ -1,5 +1,6 @@
 class_name ProductionBonuses
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 const Econ=preload("res://scripts/economy_rules.gd")
 const Research=preload("res://scripts/research_rules.gd")
 const Needs=preload("res://scripts/city_needs.gd")
@@ -29,6 +30,7 @@ static func reform(state: Dictionary,team: int,type: String) -> float:
 	return minf(1.6,bonus)
 
 static func terrain(cells: Array,city: Dictionary) -> Dictionary:
+	Aside.breathe()
 	var index:=int(city.r)*Grid.COLS+int(city.c)
 	if index<0 or index>=cells.size():return {}
 	var cell: Dictionary=cells[index]

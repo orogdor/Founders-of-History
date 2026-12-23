@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 
 const Movement = preload("res://scripts/resident_movement.gd")
 var movement := Movement.new()
@@ -61,6 +62,7 @@ static func physical_worker(kind:String,building_index:int,number:int)->String:
 	return "job:"+str(building_index)
 
 static func bind_workers(site:Dictionary,life:Dictionary)->void:
+	Aside.breathe()
 	var locations:Dictionary={}
 	for ctx:Dictionary in District.contexts(site):
 		var dx:=(int(ctx.c)-int(site.c))*225
@@ -89,6 +91,7 @@ static func bind_workers(site:Dictionary,life:Dictionary)->void:
 
 # Anchors are outside building entrances. Persist only plain JSON values.
 static func prepare(site: Dictionary, now: float, age:=0) -> Dictionary:
+	Aside.breathe()
 	var life: Dictionary = site.get("residentLife", {})
 	if life.is_empty():
 		life = {"people": [], "nextId": 0, "layoutAt": -1.0, "encounters": 0}
@@ -254,6 +257,7 @@ static func routine(person: Dictionary, life: Dictionary, now: float) -> Diction
 	return plan
 
 static func baseline_routine(person: Dictionary, life: Dictionary, now: float) -> Dictionary:
+	Aside.breathe()
 	var id := int(person.id)
 	var home := home_for(person,life)
 	var square := point(life.square)
@@ -283,6 +287,7 @@ static func baseline_routine(person: Dictionary, life: Dictionary, now: float) -
 	return {"activity":"chat","goal":venue+Vector2(id%3-1,1+id%2)}
 
 static func local_tracks(state: Dictionary, site: Dictionary, start: float, end: float) -> Array:
+	Aside.breathe()
 	var result := []
 	var raids: Array = state.get("raidsV276", [])
 	var tail: Array = state.get("residentRaidTail", [])
@@ -318,6 +323,7 @@ static func local_tracks(state: Dictionary, site: Dictionary, start: float, end:
 
 # Look for the first contact in relative coordinates during simultaneous motion.
 static func contact(a: Vector2, b: Vector2, start: float, end: float, track: Dictionary) -> float:
+	Aside.breathe()
 	var lo := maxf(start, track.born)
 	var hi := minf(end, track.end)
 	if hi < lo or end <= start: return -1
@@ -335,6 +341,7 @@ static func contact(a: Vector2, b: Vector2, start: float, end: float, track: Dic
 	return lo + t if lo + t <= hi else -1.0
 
 static func travel(state: Dictionary, site: Dictionary, person: Dictionary, target: Vector2, end: float, tracks: Array, activity: String) -> void:
+	Aside.breathe()
 	var start := float(person.at)
 	if end <= start: return
 	var origin := Vector2(person.x, person.z)
@@ -377,6 +384,7 @@ static func travel(state: Dictionary, site: Dictionary, person: Dictionary, targ
 # Use a mapped street when it connects the two entrances. Villages use their
 # common square as the junction. Waypoints survive a save during the walk.
 static func route_to(p: Vector2, goal: Vector2, life: Dictionary, runtime: Dictionary) -> Array:
+	Aside.breathe()
 	if runtime.has("districtNavs") and (Commutes.tile(p)!=Vector2i.ZERO or Commutes.tile(goal)!=Vector2i.ZERO):
 		var memo:Dictionary=runtime.get("commutePaths",{})
 		if memo.get("revision")!=runtime.get("districtRevision"):
@@ -430,6 +438,7 @@ static func route_to(p: Vector2, goal: Vector2, life: Dictionary, runtime: Dicti
 	return [coords(goal)]
 
 static func move_resident(state: Dictionary, site: Dictionary, person: Dictionary, now: float, tracks: Array, runtime: Dictionary, batch: Movement = null) -> void:
+	Aside.breathe()
 	var life: Dictionary = site.residentLife
 	# Positions are Vector2 float32 while timestamps are float64. A stale route
 	# or sub-millimeter displacement must never leave the simulation in an
@@ -508,6 +517,7 @@ static func move_resident(state: Dictionary, site: Dictionary, person: Dictionar
 ## Settle the entire slice before yielding, saving or rendering. A truncated
 ## prefix that ran out of waypoints is replayed by the original walker.
 func finish_walks(job: Dictionary) -> void:
+	Aside.breathe()
 	var count := movement.walkers.size()
 	if count == 0: return
 	var results := movement.solve(count)
@@ -542,6 +552,7 @@ func update_site(state: Dictionary, site: Dictionary, now: float, peace: bool, r
 	continue_site(job,false)
 
 func begin_site(state: Dictionary, site: Dictionary, now: float, peace: bool, runtime: Dictionary={}) -> Dictionary:
+	Aside.breathe()
 	var ages:Array=state.get("ages",[])
 	var team:=int(site.get("team",-1))
 	var life := prepare(site, now, int(ages[team]) if team>=0 and team<ages.size() else 0)
@@ -557,6 +568,7 @@ func begin_site(state: Dictionary, site: Dictionary, now: float, peace: bool, ru
 ## Moves people of one site until this frame's move budget is spent (no limit when
 ## frame_move_budget is zero). Returns true when done.
 func continue_site(job:Dictionary,limited:=true)->bool:
+	Aside.breathe()
 	var life:Dictionary=job.life
 	var people:Array=life.people
 	var now:float=job.now
@@ -580,6 +592,7 @@ func continue_site(job:Dictionary,limited:=true)->bool:
 	return true
 
 func tick(state: Dictionary, delta: float, peace: bool, runtimes: Dictionary={}) -> void:
+	Aside.breathe()
 	var cities: Array = state.get("cities", [])
 	var landmarks: Array = state.get("landmarks", [])
 	var count := cities.size() + landmarks.size()

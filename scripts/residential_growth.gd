@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 
 const Builder=preload("res://scripts/builder_sim.gd")
 const Nav=preload("res://scripts/local_navigation.gd")
@@ -23,6 +24,7 @@ static func inner_frontages(layout:Dictionary,reserve:Variant,polygon:=PackedVec
 
 # Once the core is occupied, extend its gate roads with short two-sided rows.
 static func gate_frontages(layout:Dictionary)->Array:
+	Aside.breathe()
 	var result:Array=[]
 	if layout.inner.size()<3:return result
 	for distance:float in [16.,26.96,37.92,48.88]:
@@ -54,6 +56,7 @@ static func row_index(entries:Array,tile:Vector2i)->Dictionary:
 	return index
 
 static func row_ends(buildings:Array,index:Dictionary,hamlet:bool)->Array:
+	Aside.breathe()
 	var ends:Array=[]
 	var occupied:Dictionary={}
 	for b:Dictionary in buildings:
@@ -141,6 +144,7 @@ static func row_ends(buildings:Array,index:Dictionary,hamlet:bool)->Array:
 # between pairs whatever order they are built in. Without such neighbours the
 # surveyed side is kept.
 static func lean_side(lot:Dictionary,buildings:Array,fallback:float)->float:
+	Aside.breathe()
 	var yaw:=float(lot.get("angle",0.))
 	var axis:=Vector2.RIGHT.rotated(-yaw)
 	var inward:=Vector2.DOWN.rotated(-yaw)
@@ -191,6 +195,7 @@ static func defer_outer_offer(lot:Dictionary,ctx:Dictionary,parent:Dictionary,la
 # When every family already has shelter, wait for materials for both
 # the next home and a basic building reserve. Existing offers stay valid.
 static func defer_extra_homes(city:Dictionary)->bool:
+	Aside.breathe()
 	if int(city.team)==0:return false
 	var realm:Dictionary=city.economy.realms[city.team]
 	var reserve:Dictionary=Market.Economy.DATA.data.buildings.house.cost
@@ -205,6 +210,7 @@ static func defer_extra_homes(city:Dictionary)->bool:
 	return not preload("res://scripts/ai_growth_policy.gd").needs_housing(District.all_buildings(city),float(realm.pop))
 
 static func offer(host:Node,city:Dictionary)->void:
+	Aside.breathe()
 	var rules:=preload("res://scripts/housing_rules.gd")
 	if not rules.auto_plots_allowed(city) or not rules.builds_allowed(city):return
 	var team:=int(city.team)
@@ -439,6 +445,7 @@ static func evening_seconds(time:float)->float:
 	return floor(time/Shifts.DAY)*240.+clampf(fposmod(time,Shifts.DAY)-Shifts.CLOSE,0.,240.)
 
 static func build_after_work(host:Node,parent:Dictionary,dt:float)->void:
+	Aside.breathe()
 	var now:=float(host.game.time)
 	var work:=evening_seconds(now)-evening_seconds(now-dt)
 	if work<=0.:return

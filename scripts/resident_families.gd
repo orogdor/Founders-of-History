@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 
 const DAY:=1440.0
 const NAMES:=["Asta","Arvo","Leena","Existing","Mira","Eero","Aino","Ivo","Helmi","Arne","Lilli","Udo","Silva","Kuno","Eha","Hugo","Alma","Rivo","Hilda","Otto","Iris","Aado","Elna","Uno"]
@@ -23,6 +24,7 @@ static func register_family(life:Dictionary,occupants:Dictionary,door:Vector2i,f
 # Keep an occupied bed when a new district opens. If a house disappears,
 # move its family together whenever the remaining housing has enough space.
 static func assign_homes(life: Dictionary) -> void:
+	Aside.breathe()
 	var free: Dictionary={}
 	for door: Array in life.homes:
 		var key:=Vector2i(door[0],door[1])
@@ -96,6 +98,7 @@ static func assign_homes(life: Dictionary) -> void:
 # Families are identified by the founder's resident ID. A resident keeps these
 # links when homes, jobs, the population or the formal city districts change.
 static func settle(site: Dictionary, life: Dictionary, now: float) -> void:
+	Aside.breathe()
 	var homes: Dictionary={}
 	var present: Dictionary={}
 	var identity:=str(int(site.id)) if site.id is float else str(site.id)
@@ -157,6 +160,7 @@ static func settle(site: Dictionary, life: Dictionary, now: float) -> void:
 	life.children=children
 
 static func family_text(person: Dictionary, people: Array, now: float) -> String:
+	Aside.breathe()
 	var relatives:=PackedStringArray()
 	var id:=int(person.id)
 	for other: Dictionary in people:

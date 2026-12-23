@@ -1,5 +1,6 @@
 class_name DetailTerrain
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 const Grid = preload("res://scripts/campaign_grid.gd")
 const MESH_DIVISIONS:=32
 
@@ -28,6 +29,7 @@ static func sample(cells: Array, c: int, r: int) -> float:
 	return maxf(5,cell.h)
 
 static func atlas_height(cells: Array, x: float, z: float, natural_shore := true) -> float:
+	Aside.breathe()
 	if not is_finite(x) or not is_finite(z): return -15.0
 	if natural_shore:
 		# Compute as scalars: Vector2 may use single precision in non-double Godot builds.
@@ -42,6 +44,7 @@ static func atlas_height(cells: Array, x: float, z: float, natural_shore := true
 	return (sample(cells,c,r)*(1-u)+sample(cells,c+1,r)*u)*(1-v)+(sample(cells,c,r+1)*(1-u)+sample(cells,c+1,r+1)*u)*v
 
 static func tile_has_coast(cells: Array, c: int, r: int) -> bool:
+	Aside.breathe()
 	var center: Dictionary = cells[r*Grid.COLS+c]
 	if center.get("webGeneratedV331",false):
 		var imported: Array = center.get("detail",{}).get("heights",[])
@@ -56,6 +59,7 @@ static func tile_has_coast(cells: Array, c: int, r: int) -> bool:
 	return false
 
 static func tile_heights(cells: Array, c: int, r: int) -> Array:
+	Aside.breathe()
 	var index:=r*Grid.COLS+c
 	if index>=0 and index<cells.size():
 		var cell:Dictionary=cells[index]
@@ -84,6 +88,7 @@ static func dry_ground(heights: Array,visual: PackedVector4Array,x: float,z: flo
 	return detail_height(heights,x,z)>0.2
 
 static func walkable_mask(heights: Array, visual: PackedVector4Array, x: int, z: int, width: int, depth: int, river: RefCounted) -> PackedByteArray:
+	Aside.breathe()
 	var result := PackedByteArray()
 	result.resize(width * depth)
 	var has_river: bool = river != null and not river.buckets.is_empty()
@@ -159,6 +164,7 @@ static func visual_rendered_height(heights: Array,values: PackedVector4Array,x: 
 
 
 static func rendered_height_grid(values: PackedVector4Array) -> PackedFloat32Array:
+	Aside.breathe()
 	var samples:=PackedFloat32Array()
 	var size:=MESH_DIVISIONS+1
 	samples.resize(size*size)
@@ -170,6 +176,7 @@ static func rendered_height_grid(values: PackedVector4Array) -> PackedFloat32Arr
 	return samples
 
 static func rendered_height_on_grid(samples: PackedFloat32Array,x: float,z: float) -> float:
+	Aside.breathe()
 	var fx:=clampf((x/225.0+0.5)*MESH_DIVISIONS,0,MESH_DIVISIONS);var fz:=clampf((z/195.0+0.5)*MESH_DIVISIONS,0,MESH_DIVISIONS)
 	var i:=mini(MESH_DIVISIONS-1,floori(fx));var j:=mini(MESH_DIVISIONS-1,floori(fz));var u:=fx-i;var v:=fz-j
 	var size:=MESH_DIVISIONS+1
@@ -192,6 +199,7 @@ static func stand_field(c:int,r:int,seed:int)->PackedFloat32Array:
 	return stand
 
 static func build_mesh(heights: Array,uv_offset:=Vector2.ZERO,color_heights:=PackedVector4Array(),face_mask:=PackedFloat32Array(),stand:=PackedFloat32Array()) -> ArrayMesh:
+	Aside.breathe()
 	# Interpolate surface attributes at each unique corner once, not for each
 	# of the six triangle references, before preserving the exact face order.
 	var size:=MESH_DIVISIONS+1;var count:=size*size
@@ -239,6 +247,7 @@ static func tree_keep(x: float, z: float, forest: bool) -> float:
 	return clampf(0.15+1.25*n,0,1) if forest else clampf((n-0.42)*2.6,0,1)
 
 static func raw_resources(c: int, r: int, biome: String, heights: Array, seed: int,legacy_biome:="") -> Array:
+	Aside.breathe()
 	var count := (176 if legacy_biome=="forest" else 65 if legacy_biome=="hills" else 45) if not legacy_biome.is_empty() else floori(float(TREE_COUNTS.get(biome,45))*1.25+0.5)
 	var forest := biome in ["forest","jungle","taiga"]
 	var oversample := count if not legacy_biome.is_empty() else floori(count/(0.78 if forest else 0.28)+0.5)

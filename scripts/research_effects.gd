@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 ## Only small, static indexes live here. Owners, buildings and progress always
 ## come from the same current team state, including after loading an old save.
 const DATA:=preload("res://data/research.json")
@@ -9,6 +10,7 @@ static var textile:Dictionary={}
 static var venues:Dictionary={}
 
 static func _static_init() -> void:
+	Aside.breathe()
 	for id:String in DATA.data.techs:
 		var record:Dictionary=DATA.data.techs[id]
 		if record.has("workBonus"):

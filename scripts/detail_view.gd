@@ -1326,9 +1326,14 @@ func clear_area(x: float,z: float,size: Variant) -> void:
 			resource.removed=true;resource.cleared=true;resource.amount=0
 			hide_tree(resource.id)
 
+## Dressing a new figure takes several milliseconds. The live game lets a few appear in
+## each frame instead of a whole crew at once.
+var newcomers:=1000000
+
 func update_builder(city: Dictionary,time: float,age:=0) -> void:
 	var agents: Array=city.get("builderAgents",[])
-	while builder_people.size()<agents.size():
+	while builder_people.size()<agents.size() and newcomers>0:
+		newcomers-=1
 		var builder_key:="builder:%d" % builder_people.size()
 		var person: Node3D=Humans.resident(Humans.pick_body(builder_key,"builder"),age,"builder",Humans.stable_hash(builder_key),city);person.scale=Vector3.ONE*1.66;add_child(person)
 		Humans.equip_job(person,"builder",age)
@@ -1341,7 +1346,7 @@ func update_builder(city: Dictionary,time: float,age:=0) -> void:
 		var worker: Dictionary=agents[i];person.visible=worker.get("visible",true) and not worker.get("offDuty",false)
 		var shown:=smooth_point("builder:%d"%i,Vector2(worker.x,worker.z),time)
 		person.position=Vector3(shown.x,display_height(shown.x,shown.y),shown.y)
-		person.rotation.y=float(worker.get("heading",0))
+		turn_towards(person,float(worker.get("heading",0)),time)
 		var action: String="carry" if maxf(float(worker.get("carried",0)),float(worker.get("materialLoad",0)))>0 else (str(worker.get("action","")) if worker.get("working",false) else "")
 		Humans.set_era(person,age)
 		if person.has_meta("job_tool"):person.get_meta("job_tool").visible=action!="carry" and Humans.tool_visible(person,age)
@@ -1435,8 +1440,9 @@ func update_trainer(city: Dictionary,time: float,age:=0) -> void:
 	trainer_person.visible=true
 	Humans.set_era(trainer_person,age)
 	if trainer_person.has_meta("job_tool"):trainer_person.get_meta("job_tool").visible=Humans.tool_visible(trainer_person,age)
-	trainer_person.position=Vector3(worker.x,display_height(worker.x,worker.z),worker.z)
-	trainer_person.rotation.y=float(worker.get("heading",0))
+	var at:=smooth_point("trainer",Vector2(worker.x,worker.z),time)
+	trainer_person.position=Vector3(at.x,display_height(at.x,at.y),at.y)
+	turn_towards(trainer_person,float(worker.get("heading",0)),time)
 	trainer_motion.apply(trainer_person,time,worker.get("moving",false),str(worker.get("action","")) if worker.get("working",false) else "")
 	var fitting:bool=worker.get("working",false) and worker.get("action","")=="sew" and not city.get("training",[]).is_empty()
 	if fitting and trainer_person.has_meta("job_tool"):trainer_person.get_meta("job_tool").hide()
@@ -1587,6 +1593,12 @@ func set_tree_transform(key: String,index: int,transform: Transform3D) -> void:
 	tree_lod_dirty=true
 
 func sync_tree_instances(now: float,buildings: Array=[]) -> void:
+	var resized:=grow_tree_lists(now,buildings)
+	var companion_obstacles:=companion_ground(buildings)
+	for resource in resources:sync_tree(resource,now,companion_obstacles)
+	if not fill_trees.is_empty():sync_forest_fill(buildings,resized)
+
+func grow_tree_lists(now: float,buildings: Array) -> bool:
 	tree_sync_time=now;tree_sync_buildings=buildings;tree_pending=false
 	var resized:=false
 	for key in tree_counts:
@@ -1598,47 +1610,51 @@ func sync_tree_instances(now: float,buildings: Array=[]) -> void:
 		for i in range(previous_count,count):transforms[i]=HIDDEN_TREE_TRANSFORM
 		tree_transforms[key]=transforms
 		resized=true;tree_lod_dirty=true
+	return resized
+
+func companion_ground(buildings: Array) -> Array[Vector4]:
 	var companion_obstacles: Array[Vector4]=[]
 	if not tree_companions.is_empty():
 		for building in buildings:
 			if building.get("virtual",false) or float(building.get("hp",0))<=0:continue
 			var clearance: Variant={"rx":float(building.get("width",16))/2.0,"rz":float(building.get("depth",16))/2.0} if building.type=="field" else LocalNavigation.clearance(building)
 			if clearance!=null:companion_obstacles.append(Vector4(building.x,building.z,float(clearance.rx)+5.0,float(clearance.rz)+5.0))
-	for resource in resources:
-		if resource.kind!="tree" or not tree_indices.has(resource.id):continue
-		var key: String=tree_groups[resource.id]
-		var kind: String=key.split(":")[0]
-		var height:=detail_tree_height(kind,float(resource.id))
-		var transform:=tree_transform(resource,heights,now,visual_heights)
-		transform.origin.y+=resource_lift(resource.x,resource.z)
-		var growth:=transform.basis.get_scale().x
-		if tree_mountain or transform.origin.y<0.5 or Landscape.near_water(Vector2(resource.x,resource.z),river_segments,1.55):transform=HIDDEN_TREE_TRANSFORM
-		transform.basis=Basis(Vector3.UP,float(resource.id)*0.39)*transform.basis.scaled(Vector3.ONE*(0.9*height/float(TREE_REFERENCE_HEIGHTS[kind])))
-		# Prune the *canopy* over public spaces. Keep harvestable trees
-		# outside the actual footprint and leave their timber untouched.
-		if growth>0. and ground_cover!=null and not ground_cover.public_paths.is_empty():
-			var trim:float=ground_cover.canopy_width(Vector2(resource.x,resource.z),height*.35*growth)
-			transform.basis=transform.basis.scaled(Vector3(trim,1.,trim))
-		set_tree_transform(key,int(tree_indices[resource.id]),transform)
-		if not tree_companions.has(resource.id):continue
-		var companion: Dictionary=tree_companions[resource.id];var companion_key: String=companion.key
-		var blocked: bool=tree_mountain or float(companion.y)<0.5 or resource.get("removed",false) or Landscape.near_water(Vector2(companion.x,companion.z),river_segments,1.55)
-		if not blocked and ground_cover!=null:
-			var p:=Vector2(companion.x,companion.z)
-			var crown_species: String=companion_key.get_slice(":",0)
-			var crown:=maxf(3.2,detail_tree_height(crown_species,float(companion.seed))*.39*float(companion.scale))
-			blocked=ground_cover.blocked(p,1.3) or ground_cover.in_glade(p) or ground_cover.on_road(p,crown)
-		if not blocked:
-			for obstacle in companion_obstacles:
-				if absf(float(companion.x)-obstacle.x)<obstacle.z and absf(float(companion.z)-obstacle.y)<obstacle.w:blocked=true;break
-		var companion_transform:=HIDDEN_TREE_TRANSFORM
-		if not blocked:
-			var companion_kind: String=companion_key.split(":")[0]
-			var companion_height:=detail_tree_height(companion_kind,float(companion.seed))
-			var size: float=float(companion.scale)*growth*companion_height/float(TREE_REFERENCE_HEIGHTS[companion_kind])
-			companion_transform=Transform3D(Basis(Vector3.UP,float(companion.seed)*0.39).scaled(Vector3.ONE*size),Vector3(companion.x,companion.y,companion.z))
-		set_tree_transform(companion_key,int(companion.index),companion_transform)
-	if not fill_trees.is_empty():sync_forest_fill(buildings,resized)
+	return companion_obstacles
+
+func sync_tree(resource: Dictionary,now: float,companion_obstacles: Array[Vector4]) -> void:
+	if resource.kind!="tree" or not tree_indices.has(resource.id):return
+	var key: String=tree_groups[resource.id]
+	var kind: String=key.split(":")[0]
+	var height:=detail_tree_height(kind,float(resource.id))
+	var transform:=tree_transform(resource,heights,now,visual_heights)
+	transform.origin.y+=resource_lift(resource.x,resource.z)
+	var growth:=transform.basis.get_scale().x
+	if tree_mountain or transform.origin.y<0.5 or Landscape.near_water(Vector2(resource.x,resource.z),river_segments,1.55):transform=HIDDEN_TREE_TRANSFORM
+	transform.basis=Basis(Vector3.UP,float(resource.id)*0.39)*transform.basis.scaled(Vector3.ONE*(0.9*height/float(TREE_REFERENCE_HEIGHTS[kind])))
+	# Prune the *canopy* over public spaces. Keep harvestable trees
+	# outside the actual footprint and leave their timber untouched.
+	if growth>0. and ground_cover!=null and not ground_cover.public_paths.is_empty():
+		var trim:float=ground_cover.canopy_width(Vector2(resource.x,resource.z),height*.35*growth)
+		transform.basis=transform.basis.scaled(Vector3(trim,1.,trim))
+	set_tree_transform(key,int(tree_indices[resource.id]),transform)
+	if not tree_companions.has(resource.id):return
+	var companion: Dictionary=tree_companions[resource.id];var companion_key: String=companion.key
+	var blocked: bool=tree_mountain or float(companion.y)<0.5 or resource.get("removed",false) or Landscape.near_water(Vector2(companion.x,companion.z),river_segments,1.55)
+	if not blocked and ground_cover!=null:
+		var p:=Vector2(companion.x,companion.z)
+		var crown_species: String=companion_key.get_slice(":",0)
+		var crown:=maxf(3.2,detail_tree_height(crown_species,float(companion.seed))*.39*float(companion.scale))
+		blocked=ground_cover.blocked(p,1.3) or ground_cover.in_glade(p) or ground_cover.on_road(p,crown)
+	if not blocked:
+		for obstacle in companion_obstacles:
+			if absf(float(companion.x)-obstacle.x)<obstacle.z and absf(float(companion.z)-obstacle.y)<obstacle.w:blocked=true;break
+	var companion_transform:=HIDDEN_TREE_TRANSFORM
+	if not blocked:
+		var companion_kind: String=companion_key.split(":")[0]
+		var companion_height:=detail_tree_height(companion_kind,float(companion.seed))
+		var size: float=float(companion.scale)*growth*companion_height/float(TREE_REFERENCE_HEIGHTS[companion_kind])
+		companion_transform=Transform3D(Basis(Vector3.UP,float(companion.seed)*0.39).scaled(Vector3.ONE*size),Vector3(companion.x,companion.y,companion.z))
+	set_tree_transform(companion_key,int(companion.index),companion_transform)
 
 func sync_forest_fill(buildings: Array,force:=false) -> void:
 	var footprints: Array=[];var stamp:=str(world_data.get("revision",0))
@@ -1676,35 +1692,60 @@ static func detail_tree_height(kind: String, seed: float) -> float:
 	return float(DETAIL_TREE_HEIGHTS[kind])*lerpf(0.67,1.32,height_roll)
 
 func sync_removed_resources(world_resources: Array,now: float=0.0,buildings: Array=[]) -> void:
+	round_trip.clear()
 	var rooted_signature:=0
-	for resource in world_resources:
-		if resource.kind=="fish":ensure_fish(resource)
-		if resource.kind=="berry":
-			ensure_berry(resource)
-			if berry_models.has(resource.id):berry_models[resource.id].visible=not resource.get("removed",false) and float(resource.get("amount",0))>0 and not nature_hidden(resource)
-		if resource.get("depositSite",false) and deposit_models.has(resource.id):
-			var occupied:=false
-			for building in buildings:
-				if int(building.get("depositId",-1))==int(resource.id) and float(building.get("hp",0))>0:occupied=true;break
-			deposit_models[resource.id].visible=not resource.get("removed",false) and float(resource.get("amount",0))>0 and not occupied
-		if resource.kind=="tree":
-			register_tree(resource)
-			if not resource.get("removed",false) and float(resource.get("amount",0))>0.:
-				rooted_signature ^= hash(Vector3(float(resource.x),float(resource.id),float(resource.z)))
-			var cut: bool=resource.get("removed",false) and float(resource.get("amount",0))<=0 and not resource.get("cleared",false)
-			if cut and last_felling.get(resource.id,true)==false and tree_groups.has(resource.id):
-				var group: String=tree_groups[resource.id]
-				var parts:=group.split(":")
-				var height:=detail_tree_height(parts[0],float(resource.id))
-				var size:=0.9*height/float(TREE_REFERENCE_HEIGHTS[parts[0]])
-				var pos:=Vector3(resource.x,display_height(resource.x,resource.z),resource.z)
-				Feedback.fell(self,village_tree_mesh(parts[0],int(parts[1]),"mid"),pos,size,float(resource.id)*0.39)
-			last_felling[resource.id]=cut
-		if resource.kind=="game":
-			ensure_animal(resource)
-			if visible_animals.has(resource.id):visible_animals[resource.id].visible=not resource.get("removed",false) and float(resource.get("amount",0))>0 and not nature_hidden(resource)
+	for resource in world_resources:rooted_signature^=sync_resource(resource,buildings)
 	rooted_tree_stamp=rooted_signature
 	sync_tree_instances(now,buildings)
+
+## The same look over every tree, berry and animal, a little in each frame. A whole round
+## takes about a second.
+var round_trip:={}
+func keep_resources(world_resources: Array,now: float,buildings: Array,budget:=600) -> void:
+	if round_trip.is_empty():round_trip={"index":0,"rooted":0,"tree":-1,"began":now}
+	var from:=Time.get_ticks_usec()
+	while Time.get_ticks_usec()-from<budget:
+		if int(round_trip.tree)<0:
+			if int(round_trip.index)<world_resources.size():
+				round_trip.rooted=int(round_trip.rooted)^sync_resource(world_resources[int(round_trip.index)],buildings);round_trip.index+=1
+				continue
+			rooted_tree_stamp=int(round_trip.rooted)
+			round_trip.resized=grow_tree_lists(now,buildings);round_trip.obstacles=companion_ground(buildings);round_trip.tree=0
+		elif int(round_trip.tree)<resources.size():
+			sync_tree(resources[int(round_trip.tree)],now,round_trip.obstacles);round_trip.tree+=1
+		elif now-float(round_trip.began)<1.0:return
+		else:
+			if not fill_trees.is_empty():sync_forest_fill(buildings,round_trip.resized)
+			round_trip.clear();return
+
+func sync_resource(resource: Dictionary,buildings: Array) -> int:
+	var rooted:=0
+	if resource.kind=="fish":ensure_fish(resource)
+	if resource.kind=="berry":
+		ensure_berry(resource)
+		if berry_models.has(resource.id):berry_models[resource.id].visible=not resource.get("removed",false) and float(resource.get("amount",0))>0 and not nature_hidden(resource)
+	if resource.get("depositSite",false) and deposit_models.has(resource.id):
+		var occupied:=false
+		for building in buildings:
+			if int(building.get("depositId",-1))==int(resource.id) and float(building.get("hp",0))>0:occupied=true;break
+		deposit_models[resource.id].visible=not resource.get("removed",false) and float(resource.get("amount",0))>0 and not occupied
+	if resource.kind=="tree":
+		register_tree(resource)
+		if not resource.get("removed",false) and float(resource.get("amount",0))>0.:
+			rooted=hash(Vector3(float(resource.x),float(resource.id),float(resource.z)))
+		var cut: bool=resource.get("removed",false) and float(resource.get("amount",0))<=0 and not resource.get("cleared",false)
+		if cut and last_felling.get(resource.id,true)==false and tree_groups.has(resource.id):
+			var group: String=tree_groups[resource.id]
+			var parts:=group.split(":")
+			var height:=detail_tree_height(parts[0],float(resource.id))
+			var size:=0.9*height/float(TREE_REFERENCE_HEIGHTS[parts[0]])
+			var pos:=Vector3(resource.x,display_height(resource.x,resource.z),resource.z)
+			Feedback.fell(self,village_tree_mesh(parts[0],int(parts[1]),"mid"),pos,size,float(resource.id)*0.39)
+		last_felling[resource.id]=cut
+	if resource.kind=="game":
+		ensure_animal(resource)
+		if visible_animals.has(resource.id):visible_animals[resource.id].visible=not resource.get("removed",false) and float(resource.get("amount",0))>0 and not nature_hidden(resource)
+	return rooted
 
 func animate_settler(actor: Dictionary,time: float) -> void:
 	if person!=null and person.visible:
@@ -1920,12 +1961,22 @@ func smooth_point(key:String,sim:Vector2,time:float)->Vector2:
 	var entry:Array=smooth_points.get(key,[])
 	if entry.is_empty():
 		if smooth_points.size()>4096:smooth_points.clear()
-		smooth_points[key]=[sim,sim,time];return sim
+		smooth_points[key]=[sim,sim,time,sim_step];return sim
 	if entry[1]!=sim:
-		var shown:Vector2=(entry[0] as Vector2).lerp(entry[1],clampf((time-float(entry[2]))/sim_step,0.0,1.0))
+		var gap:=time-float(entry[2])
+		var shown:Vector2=(entry[0] as Vector2).lerp(entry[1],clampf(gap/float(entry[3]),0.0,1.0))
 		if shown.distance_squared_to(sim)>36.0:shown=sim
-		entry[0]=shown;entry[1]=sim;entry[2]=time
-	return (entry[0] as Vector2).lerp(entry[1],clampf((time-float(entry[2]))/sim_step,0.0,1.0))
+		# Steps never come exactly on time. The walk to the next point lasts half as long again
+		# than the last step did, so nobody arrives early and stands still for a few frames.
+		var pace:=clampf(gap*1.55,sim_step*1.3,maxf(sim_step*3.0,.8)) if gap<1.5 else sim_step
+		entry[0]=shown;entry[1]=sim;entry[2]=time;entry[3]=lerpf(float(entry[3]),pace,.5) if gap<1.5 else pace
+	return (entry[0] as Vector2).lerp(entry[1],clampf((time-float(entry[2]))/float(entry[3]),0.0,1.0))
+
+## A person turns round in a few frames instead of snapping to the new heading.
+static func turn_towards(model:Node3D,heading:float,time:float)->void:
+	var last:float=model.get_meta("turned_at",-1.0);model.set_meta("turned_at",time)
+	var passed:=time-last
+	model.rotation.y=heading if last<0.0 or passed<0.0 or passed>.5 else lerp_angle(model.rotation.y,heading,1.0-exp(-passed*11.0))
 
 func play_deliveries(points: Array[Vector2]) -> void:
 	for at in points:Feedback.work_sound(self,Vector3(at.x,display_height(at.x,at.y),at.y),"delivery")
@@ -1959,6 +2010,8 @@ func update_workers(city: Dictionary,time: float,age:=0,nav=null) -> void:
 		if worker.get("offDuty",false):continue
 		if not SHOWN_WORKER_KINDS.has(worker.get("kind","")):continue
 		if not worker_models.has(key):
+			if newcomers<=0:continue
+			newcomers-=1
 			var model: Node3D=Humans.resident(Humans.pick_body(str(key),str(worker.kind)),age,str(worker.kind),Humans.stable_hash(str(key)),city)
 			model.scale=Vector3.ONE*1.66
 			add_child(model)
@@ -1973,7 +2026,7 @@ func update_workers(city: Dictionary,time: float,age:=0,nav=null) -> void:
 					var fish: Node3D=load(fish_path).instantiate();fish.scale=Vector3.ONE*(0.35*0.6/0.990886/1.66)
 					fish.position=Vector3(0,1.0,0.4)/1.66;fish.visible=false;model.add_child(fish);model.set_meta("catch",fish)
 		var model: Node3D=worker_models[key]
-		model.rotation.y=float(worker.get("heading",0))
+		turn_towards(model,float(worker.get("heading",0)),time)
 		model.visible=worker.get("visible",true)
 		var shown:=smooth_point(str(key),Vector2(worker.x,worker.z),time)
 		place_visible_person(model,shown,str(key),nav)
@@ -2001,6 +2054,8 @@ func update_workers(city: Dictionary,time: float,age:=0,nav=null) -> void:
 		var key: String="cargo:"+str(int(cargo.portCargoId) if cargo.has("portCargoId") else city.economy.cargo.find(cargo))
 		active_cargo[key]=true
 		if not worker_models.has(key):
+			if newcomers<=0:continue
+			newcomers-=1
 			var model: Node3D=Humans.resident(Humans.pick_body(key,"worker"),age,"porter",Humans.stable_hash(key),city)
 			model.scale=Vector3.ONE*1.66
 			add_child(model)
@@ -2012,9 +2067,10 @@ func update_workers(city: Dictionary,time: float,age:=0,nav=null) -> void:
 		var model: Node3D=worker_models[key]
 		Humans.set_era(model,age)
 		if model.has_meta("job_tool"):model.get_meta("job_tool").visible=Humans.tool_visible(model,age)
-		model.rotation.y=float(cargo.get("heading",0));model.visible=true
-		place_visible_person(model,Vector2(cargo.x,cargo.z),key,nav)
-		worker_motions[key].apply(model,time,cargo.get("moving",false),"carry",1.0,worker_motions[key].distance_at(Vector2(cargo.x,cargo.z)),step_support)
+		turn_towards(model,float(cargo.get("heading",0)),time);model.visible=true
+		var walked:=smooth_point(key,Vector2(cargo.x,cargo.z),time)
+		place_visible_person(model,walked,key,nav)
+		worker_motions[key].apply(model,time,cargo.get("moving",false),"carry",1.0,worker_motions[key].distance_at(walked),step_support)
 	for key in worker_models.keys():
 		if str(key).begins_with("cargo:") and not active_cargo.has(key):
 			worker_models[key].queue_free();worker_models.erase(key);worker_motions.erase(key)

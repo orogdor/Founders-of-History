@@ -1,5 +1,6 @@
 class_name BattleSiege
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 const BLOCKING_FORTIFICATIONS=["palisade","woodgate","stonewall","reinforced_wall","gatehouse","watchtower","stonetower","keep"]
 const Diplomacy=preload("res://scripts/diplomacy_rules.gd")
 const Districts=preload("res://scripts/district_context.gd")
@@ -24,6 +25,7 @@ static func mobilize(battle: Dictionary,city: Dictionary) -> void:
   battle.squads.append({"source":-1-i,"civilian":true,"team":city.team,"kind":"militia","hp":36,"maxHp":36,"morale":100,"x":float(hall.x)+(i%6-2.5)*2,"z":float(hall.z)+floori(float(i)/6)*2+5,"heading":0,"cool":0,"target":null,"advance":true})
 
 static func attach_sections(battle: Dictionary,city: Dictionary,age:=0) -> void:
+ Aside.breathe()
  if not battle.get("fortress") is Dictionary:return
  battle.siegeSections=[]
  for index in city.economy.buildings.size():
@@ -49,6 +51,7 @@ static func fortify_unprotected(battle: Dictionary,city: Dictionary) -> void:
  battle.fortress.keepBonus=0;battle.wallStairs=[];battle.defensePosts=[];battle.towerGarrisonVersion=117
 
 static func guard_kind(state: Dictionary,team: int) -> String:
+ Aside.breathe()
  var age:=int(state.get("ages",[])[team]) if team<state.get("ages",[]).size() else 0
  var research: Array=state.get("research",[]);var known: Array=research[team].get("known",[]) if team<research.size() else []
  if age>=6 and "modernity" in known:return "modern_infantry"
@@ -60,6 +63,7 @@ static func guard_kind(state: Dictionary,team: int) -> String:
  return "stone_guard" if age==0 else "archer"
 
 static func fortify(battle: Dictionary,city: Dictionary,state: Dictionary) -> void:
+ Aside.breathe()
  battle.wallWalkEnabled=true;battle.fortress.defenseBonus=0.0
  for building in city.economy.buildings:
   Rules.prepare_wall(building)
@@ -155,6 +159,7 @@ static func persist_tower_guards(city: Dictionary,battle: Dictionary) -> void:
    saved.hp=man.get("hp",unit.hp);saved.x=man.get("x",unit.x);saved.z=man.get("z",unit.z);saved.elevation=man.get("elevation",unit.wallElevation);saved.ammo=man.get("ammo",40);saved.groundPatrolV1757=bool(unit.get("peacePatrolV1757",false));break
 
 static func occupation(battle: Dictionary,dt: float) -> void:
+ Aside.breathe()
  var fortress: Variant=battle.get("fortress")
  if fortress==null or battle.get("result")!=null or float(fortress.hp)<=0:return
  var inside:=0;var resistance:=false
@@ -175,6 +180,7 @@ static func distance(a: Dictionary,b: Dictionary) -> float:
  var dx:=float(a.x)-float(b.x);var dz:=float(a.z)-float(b.z);return sqrt(dx*dx+dz*dz)
 
 static func transfer_city(state: Dictionary,city: Dictionary,team: int) -> void:
+ Aside.breathe()
  var old:=int(city.team);var realm: Dictionary=city.economy.realms[old].duplicate(true)
  for unit in state.units:
   var garrison: Variant=unit.get("garrison")
@@ -193,6 +199,7 @@ static func transfer_city(state: Dictionary,city: Dictionary,team: int) -> void:
  reconcile_victory(state,team)
 
 static func reconcile_victory(state: Dictionary,conqueror: Variant=null) -> Array:
+ Aside.breathe()
  var survivors: Array=[]
  for team in state.research.size():
   var alive:=false
@@ -214,6 +221,7 @@ static func reconcile_victory(state: Dictionary,conqueror: Variant=null) -> Arra
  return survivors
 
 static func capture_settlers(state: Dictionary) -> Array:
+ Aside.breathe()
  var captured: Array=[]
  for person in state.settlers.duplicate():
   if person.get("embarked")!=null:continue

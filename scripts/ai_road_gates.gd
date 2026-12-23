@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 const District=preload("res://scripts/district_context.gd")
 const Economy=preload("res://scripts/economy_rules.gd")
 const Roads=preload("res://scripts/world_roads.gd")
@@ -10,6 +11,7 @@ const WALL_TRAFFIC_RADIUS := 12.0
 
 # roadCrossesWallV177: strong traffic must span or approach the wall.
 static func road_crosses(wall: Dictionary,roads: Array) -> bool:
+ Aside.breathe()
  var angle:=float(wall.get("wallAngleV175",PI/2 if wall.get("wallAxis",false) else 0));var c:=cos(angle);var s:=sin(angle)
  var left:=false;var right:=false;var near_left:=false;var near_right:=false;var far_left:=false;var far_right:=false
  for p in roads:
@@ -22,6 +24,7 @@ static func road_crosses(wall: Dictionary,roads: Array) -> bool:
  return false
 
 static func traffic(state: Dictionary,city: Dictionary,runtime_for: Callable,minimum_strength:=4.0) -> Array:
+ Aside.breathe()
  var result:=[];var contexts:=District.contexts(city)
  for ctx in contexts:
   var heat: Dictionary=ctx.world.get("heat",{})
@@ -68,6 +71,7 @@ static func nearby_traffic(bins: Dictionary,wall: Dictionary) -> Array:
 
 # The centre is still a wall. Check bare terrain there and actual walkable lanes on both sides.
 static func open_approaches(nav:LocalNavigation,wall:Dictionary)->bool:
+ Aside.breathe()
  var normal:=Vector2(sin(Wall.Profile.angle(wall)),cos(Wall.Profile.angle(wall)))
  var center:=Vector2(wall.x,wall.z)
  for side:float in [-1.,1.]:
@@ -83,6 +87,7 @@ static func open_approaches(nav:LocalNavigation,wall:Dictionary)->bool:
 # Fit the gate against the standing curtain. Builders deliver and assemble
 # the new gate on the town side before they take down the middle panel.
 static func prepare_gate_upgrade(wall:Dictionary,gate:Dictionary,age:int,tempo:float)->Array:
+ Aside.breathe()
  var flanks:=gate_flanks(wall)
  var span:=Wall.Profile.span(wall)
  for flank:Dictionary in flanks:flank.hp=float(wall.hp)*float(flank.palisadeSpanV167)/span
@@ -102,6 +107,7 @@ static func prepare_gate_upgrade(wall:Dictionary,gate:Dictionary,age:int,tempo:f
 
 # Keep the paid masonry on either side, with the original material and finish.
 static func gate_flanks(wall:Dictionary)->Array:
+ Aside.breathe()
  var flanks:Array=[]
  var half:=Wall.Profile.span(wall)*.5
  if half<=4.:return flanks
@@ -120,6 +126,7 @@ static func gate_flanks(wall:Dictionary)->Array:
  return flanks
 
 static func tick(state: Dictionary,city: Dictionary,runtime_for: Callable,rule: Callable) -> bool:
+ Aside.breathe()
  if float(state.time)<float(city.get("nextRoadGateV177",0)):return false
  city.nextRoadGateV177=float(state.time)+24
  var contexts:=District.contexts(city);var has_wall:=false

@@ -1,5 +1,6 @@
 class_name MilitaryRecruitment
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 const District=preload("res://scripts/district_context.gd")
 const ECON=preload("res://scripts/economy_rules.gd")
 const AVAILABILITY=preload("res://scripts/era_availability.gd")
@@ -18,6 +19,7 @@ static func troop_cost(definition: Dictionary,grade := "standard",issue := "stan
 # This queues land units. Ship construction and completion/training require their
 # own systems and are deliberately not dispatched by this function.
 static func queue_land_unit(state: Dictionary,city: Dictionary,kind: String,grade := "standard",issue := "standard",kit: Dictionary={}) -> Dictionary:
+ Aside.breathe()
  if not Issue.NAMES.has(issue):return {"error":TranslationServer.translate("Unknown equipment issue.")}
  if not GRADES.has(grade):return {"error":"Unknown equipment level."}
  if kind in ["transport","warship"]:return {"error":"Shipbuilding is not unlocked yet."}
@@ -54,6 +56,7 @@ static func queue_land_unit(state: Dictionary,city: Dictionary,kind: String,grad
  return {"unit":job,"queued":job}
 
 static func queue_retraining(state: Dictionary,city: Dictionary,source: int,kind: String) -> Dictionary:
+ Aside.breathe()
  if source<0 or source>=state.units.size():return {"error":"The unit cannot start retraining right now."}
  var old: Dictionary=state.units[source];var team:=int(city.team)
  if int(old.team)!=team or float(old.get("hp",0))<=0 or old.kind in ["scout","militia","stone_guard","transport","warship"] or ArmyExperience.is_garrisoned(old):return {"error":"The unit cannot start retraining right now."}

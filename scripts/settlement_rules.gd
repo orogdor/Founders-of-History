@@ -1,5 +1,6 @@
 class_name SettlementRules
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 const MIN_CITY_DISTANCE := 9
 
 const BuildFeedback = preload("res://scripts/build_feedback.gd")
@@ -35,6 +36,7 @@ static func hall_extent(age:int)->Vector2i:
 	return hall_sizes[age]
 
 static func site_rule(settler: Dictionary, point: Vector2, cities: Array, occupied: bool, territory_owned: bool, passable: Callable, resources: Array, age:=0) -> String:
+	Aside.breathe()
 	if not settler.get("landed",false) or not settler.get("path",[]).is_empty(): return "First open the settler's detail map."
 	if occupied: return "There is already a town on this tile."
 	if territory_owned: return "This tile already belongs to the realm."
@@ -60,6 +62,7 @@ static func site_rule(settler: Dictionary, point: Vector2, cities: Array, occupi
 # The spiral covers the whole tile, including pockets between ridges and
 # rivers.
 static func hall_site(band:Dictionary,origin:Vector2,cities:Array,passable:Callable,resources:Array,age:=0,usable:=Callable())->Vector2:
+	Aside.breathe()
 	if site_rule(band,origin.round(),cities,false,false,passable,resources,age).is_empty() and (not usable.is_valid() or usable.call(origin.round())):return origin.round()
 	var start:=origin.round().clamp(-TILE_HALF,TILE_HALF)
 	for radius in range(4,2*int(TILE_HALF.x)+1,4):
@@ -75,6 +78,7 @@ const Economy = preload("res://scripts/economy_rules.gd")
 const Names = preload("res://scripts/village_names.gd")
 
 static func found_city(state: Dictionary, settler: Dictionary, world: Dictionary) -> Dictionary:
+	Aside.breathe()
 	if not state.settlers.has(settler): return {"error":"No settler."}
 	if settler.get("localTarget") != null: return {"error":"Wait for the settler to arrive."}
 	var x := floori(float(settler.get("x",0))+0.5)
@@ -132,6 +136,7 @@ static func recruit_error(state:Dictionary,city:Dictionary)->String:
 	return ""
 
 static func recruit_settler(state: Dictionary,city: Dictionary) -> Dictionary:
+	Aside.breathe()
 	if city.get("districtOf")!=null:
 		var parent: Variant=null
 		for candidate in state.get("cities",[]):
@@ -153,6 +158,7 @@ static func recruit_settler(state: Dictionary,city: Dictionary) -> Dictionary:
 
 # Civilization.siteSuggestionsV280: candidate ordering and minimum spacing.
 static func site_suggestions(state: Dictionary,band: Dictionary,cell_at: Callable,prepare: Callable=Callable(),eligible:Callable=Callable(),freshwater:Callable=Callable()) -> Array:
+	Aside.breathe()
 	if band.is_empty() or band.get("embarked")!=null:return []
 	var choices: Array=[]
 	var expansion:bool=state.get("cities",[]).any(func(city):return city.team==band.get("team",0))

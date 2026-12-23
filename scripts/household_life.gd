@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 
 const Budget=preload("res://scripts/house_family_budget.gd")
 const Nav=preload("res://scripts/local_navigation.gd")
@@ -8,6 +9,7 @@ const PROFESSIONS={"market":"Merchant","merchant_house":"Merchant","trading_post
 # The same family account survives a change of head. When the last member
 # marries into a different family, move its assets, obligations and titles once.
 static func succession(city:Dictionary,people:Array,shipments:Array=[])->void:
+	Aside.breathe()
 	var accounts:Dictionary=city.get("familyAccounts",{})
 	var heirs:={}
 	var present:={}
@@ -39,6 +41,7 @@ static func succession(city:Dictionary,people:Array,shipments:Array=[])->void:
 		accounts.erase(former)
 
 static func workplaces(city:Dictionary)->Dictionary:
+	Aside.breathe()
 	var by_door:={}
 	for wallet:Dictionary in city.get("familyAccounts",{}).values():wallet.holdings=0
 	for ctx:Dictionary in [city]+city.get("districts",{}).values():
@@ -55,6 +58,7 @@ static func workplaces(city:Dictionary)->Dictionary:
 # Keep existing matches first. Among adults with no remaining assignment,
 # offer open trade jobs to workers who have practised that specific craft.
 static func match_crafts(people:Array,life:Dictionary,taken:Dictionary)->Array:
+	Aside.breathe()
 	var openings:={}
 	for i in life.jobs.size():
 		var kind:String=life.jobKinds[i]
@@ -84,6 +88,7 @@ static func match_crafts(people:Array,life:Dictionary,taken:Dictionary)->Array:
 # Take the mentor snapshot before any experience is awarded. A newly
 # promoted master can begin teaching on the following review.
 static func teachers(people:Array,sites:Dictionary,known:Array)->Dictionary:
+	Aside.breathe()
 	var mentors:={}
 	if "apprenticeship" not in known:return mentors
 	for person:Dictionary in people:
@@ -97,6 +102,7 @@ static func teachers(people:Array,sites:Dictionary,known:Array)->Dictionary:
 	return mentors
 
 static func work(person:Dictionary,city:Dictionary,job:Array,by_door:Dictionary,first:bool,mentors:Dictionary={},payroll:Variant=null)->void:
+	Aside.breathe()
 	var family:=str(int(person.familyId))
 	var wallet:Dictionary=city.familyAccounts[family]
 	var kind:=str(person.get("jobKind","unemployed"))
@@ -146,6 +152,7 @@ static func work(person:Dictionary,city:Dictionary,job:Array,by_door:Dictionary,
 # Fund each payroll before crediting any family. This prevents a worker's
 # place in the resident array from deciding who is paid during a shortage.
 static func pay_workers(city:Dictionary,bills:Dictionary)->void:
+	Aside.breathe()
 	var stock:Dictionary=city.economy.realms[city.team].resources
 	city.unfundedWages=0.
 	city.wagesPaid=0.

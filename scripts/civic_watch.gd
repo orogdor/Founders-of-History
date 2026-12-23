@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 ## Local patrols are service capacity, not trainable armies or map units.
 const HOUSE := "civic_watch_house"
 const NEARBY_RANGE := 2
@@ -14,6 +15,7 @@ static func usable(building:Dictionary)->bool:
 	return bool(building.get("ready",false)) and float(building.get("hp",0))>0.0 and not building.get("disabled",false) and not building.get("virtual",false)
 
 static func rural_contexts(town:Dictionary)->Array:
+	Aside.breathe()
 	var out:Array=[town]
 	for tile:Dictionary in town.get("districts",{}).values():
 		var inhabited := false
@@ -31,6 +33,7 @@ static func source_at(state:Dictionary,context:Dictionary)->Dictionary:
 	return context
 
 static func local_posts(town:Dictionary,site:Dictionary)->Array:
+	Aside.breathe()
 	var posts:Array=[]
 	var hall:Dictionary={}
 	for building:Dictionary in town.get("economy",{}).get("buildings",[]):
@@ -101,6 +104,7 @@ static func remember(town:Dictionary,event:Dictionary,now:float,landed:=false)->
 
 # Each source patrol occupies at most one visible district at a time.
 static func display_posts(town:Dictionary,site:Dictionary,now:float)->Array:
+	Aside.breathe()
 	var roster:Array=[]
 	var towns:=rural_contexts(town)
 	for post:Dictionary in local_posts(town,site):

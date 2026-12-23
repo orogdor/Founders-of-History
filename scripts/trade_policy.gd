@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 
 # Fractions, not percentages. Legacy marketToll was a multiplier on 5%.
 const DEFAULTS := {"independent":.05, "visitor":.05, "resident":.03, "household":.05}
@@ -48,6 +49,7 @@ static func ledger_entry(city:Dictionary,row:Dictionary)->void:
 	if city.tradeLedger.size()>64:city.tradeLedger.pop_back()
 
 static func sale(state:Dictionary,shipment:int,seller:Dictionary,buyer:Dictionary,key:String,qty:float,price:float,seller_account:="public",buyer_account:="public",freight:=0.,duty:=0.)->void:
+	Aside.breathe()
 	if qty<=0. or price<=0.:return
 	var gross:=qty*price
 	var row:={"time":state.get("time",0.),"shipment":shipment,"from":seller.id,"to":buyer.id,
@@ -71,6 +73,7 @@ static func sale(state:Dictionary,shipment:int,seller:Dictionary,buyer:Dictionar
 
 # Record actual goods movement, not quotes or a manually assigned city role.
 static func record(state:Dictionary,city:Dictionary,other:int,key:String,amount:float,incoming:bool,cargo:Dictionary={})->void:
+	Aside.breathe()
 	if amount<=0 or city.get("villageStop",false):return
 	# The first unload records contact for this journey. Keep the mark
 	# with the cart across save/load and partial deliveries in later periods.
@@ -88,6 +91,7 @@ static func record(state:Dictionary,city:Dictionary,other:int,key:String,amount:
 	if history.size()>48:history.pop_back()
 
 static func hub(state:Dictionary,city:Dictionary)->bool:
+	Aside.breathe()
 	# Repeated imports of one resource and exports of an unrelated resource
 	# indicate an ordinary producer, not a redistribution stop. Match onward
 	# movements to prior arrivals of that same good from another partner.

@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 ## Wild game on a detail tile lives as herds that breed, are taken by wolves
 ## and are hunted by people. A hunted-out herd only returns while enough of
 ## its species is left nearby; an overhunted species leaves the tile for a
@@ -47,6 +48,7 @@ static func census(world: Dictionary) -> Dictionary:
 ## wolf packs within reach of the tile. Returns true if a herd appeared or
 ## vanished (the tile's resource revision changes).
 static func tick(world: Dictionary,now: float,dt: float,wolves:=0,season_clock:=-1.) -> bool:
+	Aside.breathe()
 	if dt<=0.0:return false
 	var changed:=false
 	var counts:=census(world)
@@ -103,6 +105,7 @@ static func wolves_near(state: Dictionary,c: int,r: int) -> int:
 # A migration transfers living stock between already simulated, adjacent
 # habitats. Snapshot the surplus to prevent the same herd moving twice.
 static func migrate(state:Dictionary,rows:int)->float:
+	Aside.breathe()
 	var epoch:=floori(float(state.get("time",0))/4320.)
 	if int(state.get("lastHerdSeason",0))>=epoch:return 0.
 	state.lastHerdSeason=epoch
@@ -149,6 +152,7 @@ var pending_tiles:Array=[]
 var next_survey:=0.
 
 func tick_surveys(state:Dictionary,now:float,occupied:Callable)->void:
+	Aside.breathe()
 	var worlds:Dictionary=state.get("tileWorlds",{})
 	if pending_tiles.is_empty():
 		if now<next_survey:return

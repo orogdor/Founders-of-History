@@ -1,5 +1,6 @@
 class_name BuildingOperations
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 
 const Nav=preload("res://scripts/local_navigation.gd")
 const Farming=preload("res://scripts/farming.gd")
@@ -22,6 +23,7 @@ static func overlaps(a: Dictionary,ar: Variant,b: Dictionary,br: Variant) -> boo
 	return ar!=null and br!=null and absf(float(a.x)-float(b.x))<float(ar.rx)+float(br.rx)-0.15 and absf(float(a.z)-float(b.z))<float(ar.rz)+float(br.rz)-0.15
 
 static func rotate(state: Dictionary,city: Dictionary,building: Dictionary,passable: Callable) -> Dictionary:
+	Aside.breathe()
 	if not valid(state,city,building):return {"error":"Choose a building in your own town."}
 	if building.has("retainedLot"):return {"error":"The structure is tied to the boundaries of a family's plot."}
 	if building.type in ["bridge","dock","fisher","harbor"] or building.has("landEntry") or building.has("accessEntry"):return {"error":"This structure's position depends on the terrain or the shape of the field."}
@@ -68,6 +70,7 @@ static func remap_index(value: Variant,removed: int,hall: int) -> Variant:
 	return maxi(0,hall) if index==removed else index-1 if index>removed else index
 
 static func household_extension(plan:Dictionary,age:=0)->Dictionary:
+	Aside.breathe()
 	if plan.get("plotRoof",false) and Housing.upper_storey_allowed(age) and not plan.has("upper"):
 		var storey:=preload("res://scripts/plot_house.gd").upper_floor(plan)
 		if not storey.is_empty():
@@ -106,6 +109,7 @@ static func household_extension(plan:Dictionary,age:=0)->Dictionary:
 	return upper_household_extension(plan,yard,age)
 
 static func upper_household_extension(plan:Dictionary,yard:PackedVector2Array,age:int)->Dictionary:
+	Aside.breathe()
 	if not Housing.upper_storey_allowed(age) or plan.has("upper") or yard.size()<3:return {}
 	var geometry:=preload("res://scripts/house_plan_geometry.gd")
 	var lot:=preload("res://scripts/house_free_lot.gd")
@@ -137,6 +141,7 @@ static func upper_household_extension(plan:Dictionary,yard:PackedVector2Array,ag
 	return {}
 
 static func house_upgrade_preview(state: Dictionary,city: Dictionary,building: Dictionary,allow_ai:=false) -> Dictionary:
+	Aside.breathe()
 	var eligible:bool=valid(state,city,building)
 	if allow_ai:eligible=not building.is_empty() and not building.get("virtual",false) and float(building.get("hp",0))>0 and building in city.economy.buildings
 	if not eligible or building.type!="house" or not building.get("ready",false) or int(building.get("houseUpgradeLevelV218",0))>=1:
@@ -184,6 +189,7 @@ static func house_upgrade_preview(state: Dictionary,city: Dictionary,building: D
 	return {"cost":cost,"fee":fee,"capacityMultiplier":1.5,"capacityGain":2,"level":1}
 
 static func upgrade_house(state: Dictionary,city: Dictionary,building: Dictionary,allow_ai:=false) -> Dictionary:
+	Aside.breathe()
 	var plan:=house_upgrade_preview(state,city,building,allow_ai)
 	if plan.has("error"):return plan
 	var expanded:=building.duplicate();expanded.houseUpgradeLevelV218=1
@@ -214,6 +220,7 @@ static func house_boundary_error(before:Dictionary,after:Dictionary,age:int)->St
 	return TranslationServer.translate("The extension would cross the plot boundary.") if new_outside>old_outside+.03 else ""
 
 static func home_redesign_error(state:Dictionary,city:Dictionary,building:Dictionary,before:Dictionary,after:Dictionary)->String:
+	Aside.breathe()
 	if building.type!="house":return ""
 	var age:=UrbanParcels.View.Period.campaign_age(state,int(city.team))
 	if not before.has("upper") and after.has("upper") and not Housing.upper_storey_allowed(age):
@@ -237,6 +244,7 @@ static func home_redesign_error(state:Dictionary,city:Dictionary,building:Dictio
 	return ""
 
 static func unused_construction_materials(building: Dictionary) -> Dictionary:
+	Aside.breathe()
 	if building.get("ready", false):
 		return {}
 	var total := float(building.get("materialsTotal", 0.0))
@@ -261,6 +269,7 @@ static func unused_construction_materials(building: Dictionary) -> Dictionary:
 	return refund
 
 static func remove(state: Dictionary,city: Dictionary,building: Dictionary,ai_replacement:=false,guards_stay:=false) -> Dictionary:
+	Aside.breathe()
 	var eligible:=valid(state,city,building)
 	if ai_replacement:eligible=int(city.team)>0 and state.get("battle")==null and not building.get("virtual",false) and float(building.get("hp",0))>0 and building in city.economy.buildings
 	if not eligible or building.type=="hall":return {"error":"The main hall cannot be deleted."}
@@ -322,6 +331,7 @@ static func remove(state: Dictionary,city: Dictionary,building: Dictionary,ai_re
 
 # Upgrade costs and times follow wallUpgradeOptionsV184 and wood-fort-levels-v1757.
 static func wall_upgrade_plan(state: Dictionary,city: Dictionary,building: Dictionary,target: String,rule: Callable) -> Dictionary:
+	Aside.breathe()
 	if building.is_empty() or float(building.get("hp",0))<=0 or not building.get("ready",false) or building.get("disabled",false) or building.get("wallUpgradeV184")!=null or not city.economy.buildings.has(building):return {"error":"This structure cannot be upgraded right now."}
 	var type:=str(building.type);var tier:=0
 	if target=="stone":type=str({"palisade":"stonewall","woodgate":"gatehouse","watchtower":"stonetower","stonewall":"reinforced_wall"}.get(type,""))
@@ -346,6 +356,7 @@ static func wall_upgrade_plan(state: Dictionary,city: Dictionary,building: Dicti
 	return {"type":type,"tier":tier,"cost":cost,"total":maxf(6,ceilf(duration*0.75*span))*Economy.tempo_factor(state)}
 
 static func upgrade_wall(state: Dictionary,city: Dictionary,building: Dictionary,target: String,rule: Callable) -> Dictionary:
+	Aside.breathe()
 	var plan:=wall_upgrade_plan(state,city,building,target,rule)
 	if plan.has("error"):return plan
 	var stock:Dictionary=city.economy.realms[city.team].resources
@@ -358,6 +369,7 @@ static func upgrade_wall(state: Dictionary,city: Dictionary,building: Dictionary
 	building.wallUpgradeV184=upgrade;return {"upgrade":upgrade,"cost":plan.cost}
 
 static func finish_wall_upgrade(owner: Dictionary) -> void:
+	Aside.breathe()
 	var upgrade:Dictionary=owner.wallUpgradeV184
 	if owner.get("extendedPalisadeV166",false) and not owner.get("palisadeSpanV167",0) and owner.type in WALLS:owner.palisadeSpanV167=14
 	if owner.type!=upgrade.targetType:

@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 ## Shared art direction for all views, with legacy saved room geometry kept.
 const Defaults=preload("res://data/house_default_designs.json")
 const Plan=preload("res://scripts/house_plan_geometry.gd")
@@ -112,6 +113,7 @@ static func wall_choices(age: int) -> Array:
 	return WALLS[age]+Catalogue.data.ERA_WALLS[age]
 
 static func designer_id(kind: String,age: int) -> String:
+	Aside.breathe()
 	if kind=="civic_watch_house":kind="barracks"
 	if age in [1,2]:
 		var authored:=kind+"@"+str(age)
@@ -126,6 +128,7 @@ static func designer_id(kind: String,age: int) -> String:
 	return kind if Defaults.data.has(kind) else ""
 
 static func get_plan(id: String) -> Dictionary:
+	Aside.breathe()
 	if not Defaults.data.has(id):
 		return {}
 	var source: Dictionary=Defaults.data[id]
@@ -169,6 +172,7 @@ static func new_home_plan(id: String) -> Dictionary:
 # Grow into the available space on each side of the editor sheet. Keep the
 # house, thresholds and the part of the court already in use in place.
 static func enlarge_home_yard(plan: Dictionary) -> void:
+	Aside.breathe()
 	var yard: Array = plan.yard
 	if yard.size()<3:return
 	var bounds := Rect2(Plan.point(yard[0]), Vector2.ZERO)
@@ -183,6 +187,7 @@ static func enlarge_home_yard(plan: Dictionary) -> void:
 		yard[i] = point(p.x, p.y)
 
 static func coast_yaw(design: Dictionary) -> float:
+	Aside.breathe()
 	var pier: Variant=design.get("pier")
 	if int(design.get("periodStyle",0))<=0 or not pier is Dictionary:
 		return 0.0
@@ -224,6 +229,7 @@ static func frontage(plan: Dictionary, styles: Array) -> void:
 			entry["style"]=styles[1]
 
 static func style_plan(plan: Dictionary,kind: String,age: int) -> void:
+	Aside.breathe()
 	plan["periodStyle"]=age
 	# These plans already include their period finishes and equipment.
 	# In particular, do not add another loom or replace the shop window.
@@ -324,6 +330,7 @@ static func style_plan(plan: Dictionary,kind: String,age: int) -> void:
 	decorate_workplace(plan,kind,age)
 
 static func make_longhouse(plan: Dictionary,kind: String) -> void:
+	Aside.breathe()
 	var wide:=kind in ["hall","barracks"]
 	var left:=185.0 if wide else 218.0
 	var right:=775.0 if wide else 742.0
@@ -349,6 +356,7 @@ static func make_longhouse(plan: Dictionary,kind: String) -> void:
 		plan["items"].append(item("norseLoom",480,top+39))
 
 static func set_house(plan: Dictionary, rooms: Array, entrances: Array, yard: Array, things: Array) -> void:
+	Aside.breathe()
 	plan["rooms"]=rooms
 	plan["inner"]=[]
 	plan["openings"]=entrances
@@ -363,6 +371,7 @@ static func set_house(plan: Dictionary, rooms: Array, entrances: Array, yard: Ar
 	plan.erase("bronzePrestige")
 
 static func make_aegean_house(plan: Dictionary) -> void:
+	Aside.breathe()
 	var store:=room(590,157,744,369)
 	store.heightFactor=0.72
 	var passage:=opening("door",590,265,"plank")
@@ -389,6 +398,7 @@ static func make_aegean_house(plan: Dictionary) -> void:
 	plan.periodOrnament="aegeanHousehold"
 
 static func make_officers_house(plan: Dictionary) -> void:
+	Aside.breathe()
 	set_house(plan,[room(252,169,708,413),room(562,120,708,169)],
 		[opening("door",481,413,"double"),opening("window",335,413,"sash"),opening("window",625,413,"sash"),
 		opening("window",252,292,"sash"),opening("window",708,290,"sash"),
@@ -403,6 +413,7 @@ static func make_officers_house(plan: Dictionary) -> void:
 	plan["wallScale"]=129
 
 static func make_industrial_house(plan: Dictionary) -> void:
+	Aside.breathe()
 	set_house(plan,[room(210,158,750,431),room(527,104,750,158)],
 		[opening("door",292,431,"plank"),opening("window",403,431,"sash"),opening("window",561,431,"sash"),
 		opening("door",667,431,"plank"),opening("window",318,158,"sash"),opening("window",634,104,"sash"),
@@ -418,6 +429,7 @@ static func make_industrial_house(plan: Dictionary) -> void:
 	plan["wallScale"]=139
 
 static func make_modern_house(plan: Dictionary) -> void:
+	Aside.breathe()
 	set_house(plan,[room(205,156,501,444),room(501,156,754,359)],
 		[opening("door",477,444,"plank"),opening("window",308,444,"pictureWindow"),opening("window",205,290,"glazed"),
 		opening("window",617,359,"pictureWindow"),opening("window",754,252,"glazed"),
@@ -433,6 +445,7 @@ static func make_modern_house(plan: Dictionary) -> void:
 	]
 
 static func add_architecture(plan: Dictionary,kind: String,age: int) -> void:
+	Aside.breathe()
 	# Additional ornaments do not replace the designer's interactive items.
 	# They are placed from the edited plan by HousePeriodDetails.
 	if age==3 and kind in COUNTRYSIDE+MILITARY+["hall"]:
@@ -470,6 +483,7 @@ static func add_architecture(plan: Dictionary,kind: String,age: int) -> void:
 
 
 static func scaled_location(plan: Dictionary,kind: String,u: float,v: float) -> Dictionary:
+	Aside.breathe()
 	for floor in plan.get("rooms",[]):
 		if floor.get("type","")=="rect":
 			var a:=Plan.point(floor.a)
@@ -484,6 +498,7 @@ static func scaled_location(plan: Dictionary,kind: String,u: float,v: float) -> 
 	return item(kind,490,318)
 
 static func decorate_workplace(plan: Dictionary,kind: String,age: int) -> void:
+	Aside.breathe()
 	if age>=5 and kind in EXTRACTION:
 		for entry in plan["items"]:
 			if entry.type=="canopy":

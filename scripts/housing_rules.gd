@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 ## House title and town permission rules, and what a family will pay for the
 ## rented house it lives in. Rent and taxes are collected elsewhere.
 const District=preload("res://scripts/district_context.gd")
@@ -84,6 +85,7 @@ static func address(parent:Dictionary,context:Dictionary,building:Dictionary)->V
 	return Vector2i(roundi(local.x)+(int(context.c)-int(parent.c))*225,roundi(local.z)+(int(context.r)-int(parent.r))*195)
 
 static func offer_sale(parent:Dictionary,context:Dictionary,building:Dictionary,price:float)->bool:
+	Aside.breathe()
 	if not rental(parent,building) or not is_finite(price) or price<=0. or not District.contexts(parent).any(func(candidate):return is_same(candidate,context)):
 		return false
 	if not context.get("economy",{}).get("buildings",[]).any(func(candidate):return is_same(candidate,building)):return false
@@ -100,6 +102,7 @@ static func offer_sale(parent:Dictionary,context:Dictionary,building:Dictionary,
 # Called by property review after confirming the buyer still lives in this home.
 # No loan is created, and an offer never follows a replacement tenant.
 static func review_sale(parent:Dictionary,building:Dictionary,resident_families:Dictionary,walled:=false)->bool:
+	Aside.breathe()
 	if rental(parent,building):building.houseValueV1=house_value(building,walled)
 	if not building.has("houseSaleOffer"):return false
 	var offer:Dictionary=building.houseSaleOffer

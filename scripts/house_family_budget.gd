@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 
 const Economy=preload("res://scripts/economy_rules.gd")
 const Sites=preload("res://scripts/house_site_plans.gd")
@@ -13,6 +14,7 @@ static func parent_of(state:Dictionary,city:Dictionary)->Dictionary:
 
 # Give unprovided households first choice, then the family able to pay most.
 static func sponsor(city:Dictionary)->String:
+	Aside.breathe()
 	var accounts:Dictionary=city.get("familyAccounts",{})
 	var titles:Dictionary={}
 	for ctx:Dictionary in [city]+city.get("districts",{}).values():
@@ -46,6 +48,7 @@ static func street_materials(full_cost:Dictionary)->Dictionary:
 	return cost
 
 static func package(age:int,shape:int,stock:Dictionary,wallet:Dictionary,street_home:=false)->Dictionary:
+	Aside.breathe()
 	var original:=shell_cost(age,shape,stock)
 	var local_name:=("Timber and clay plaster" if shape==0 else "Plastered stone walls") if age==2 else ["Timber walls","Stone walls","Clay plaster","Board cladding"][Sites.recipe(stock)] as String
 	var standard_wall:String=Sites.SITE_FINISHES[age][Sites.recipe(stock)] if age>0 and age!=2 else ""
@@ -79,6 +82,7 @@ static func shapes(age:int,wallet:Dictionary,stock:Dictionary,prestige_lot:=fals
 	return [0]
 
 static func quote(age:int,shape:int,stock:Dictionary,wallet:Dictionary,original:Dictionary={},street_home:=false)->Dictionary:
+	Aside.breathe()
 	var choice:=package(age,shape,stock,wallet,street_home)
 	var cost:Dictionary=choice.cost.duplicate() if original.is_empty() else original.duplicate()
 	var label:String=choice.name if original.is_empty() else "Rebuilding an existing house"
@@ -100,6 +104,7 @@ static func apply_finish(plan:Dictionary,quote_data:Dictionary)->void:
 # for every household. A family retains the ordinary open plot if it cannot
 # afford the additional materials.
 static func add_courtyard_wall(quote_data:Dictionary,stock:Dictionary,wallet:Dictionary,plan:Dictionary={})->bool:
+	Aside.breathe()
 	if savings(wallet)<38.:return false
 	var extra:Dictionary={"stone":4.,"wood":2.}
 	var boundary:Array=plan.get("yard",[])
@@ -125,6 +130,7 @@ static func add_courtyard_wall(quote_data:Dictionary,stock:Dictionary,wallet:Dic
 # Building materials are already reserved by the ordinary construction system.
 # A family pays the town for them; a starter home alone can be bought on credit.
 static func pay(city:Dictionary,key:String,fee:float,building:Dictionary)->void:
+	Aside.breathe()
 	if key.is_empty() or not city.get("familyAccounts",{}).has(key):
 		building.unclaimedHousingCost=fee
 		return
@@ -151,6 +157,7 @@ static func luxury_good(age:int)->String:
 
 # Materials bought abroad belong to the family even if it changes house.
 static func finish_court(city:Dictionary,b:Dictionary,age:int)->String:
+	Aside.breathe()
 	if age<1 or b.type!="house" or not b.get("houseDesignV354",{}).has("lotOrigin"):return ""
 	var plan:Dictionary=b.houseDesignV354
 	if plan.has("luxuryInlay"):return ""

@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 ## Pure simulation projection: existing residents and real venue doors, never a
 ## second population, economic timer, ticket sale or actor spawner.
 const Layout = preload("res://scripts/theater_layout.gd")
@@ -19,6 +20,7 @@ static func pos(values: Array) -> Vector2:
 	return Vector2(values[0], values[1])
 
 static func venues(site: Dictionary, culture: Dictionary, now: float, age:=0) -> Dictionary:
+	Aside.breathe()
 	var result := {}
 	for spec: Array in SPECS:
 		var left := float(culture.get(spec[2], 0.0))
@@ -49,6 +51,7 @@ static func venues(site: Dictionary, culture: Dictionary, now: float, age:=0) ->
 	return result
 
 static func refresh(site: Dictionary, life: Dictionary, now: float, base_routine: Callable, age:=0) -> void:
+	Aside.breathe()
 	var culture: Dictionary = site.get("cultureV1", {})
 	var old: Dictionary = life.get("cultureGuestsV1", {})
 	var returns: Dictionary = life.get("cultureReturnV1", {})
@@ -151,6 +154,7 @@ static func refresh(site: Dictionary, life: Dictionary, now: float, base_routine
 	if not returns.is_empty(): life.cultureReturnV1 = returns
 
 static func guest(act: String, e: Dictionary, seat: int) -> Dictionary:
+	Aside.breathe()
 	if act=="performance":
 		var seat_at:=Layout.listener_position(seat,e.period)
 		var spot:=pos(e.center)+Vector2(seat_at.x,seat_at.z).rotated(-float(e.yaw))
@@ -167,6 +171,7 @@ static func guest(act: String, e: Dictionary, seat: int) -> Dictionary:
 	return {"act": act, "start": e.start, "end": e.end, "door": e.door, "center": e.center, "goal": pack(at), "seat": seat}
 
 static func plan(person: Dictionary, life: Dictionary, now: float, base: Dictionary, home: Vector2) -> Dictionary:
+	Aside.breathe()
 	var lead:Dictionary=life.get("cultureStorytellerV1",{})
 	if base.activity=="work" and lead.get("id","")==str(int(person.id)) and lead.has("stage") and now>=lead.start and now<lead.end:
 		return venue_plan("work",lead,pos(lead.stage),lead.get("stageRise",Layout.STAGE.y))
@@ -201,6 +206,7 @@ static func next_boundary(person: Dictionary, life: Dictionary, now: float, limi
 ## The on-duty storyteller acknowledges people who actually reached the
 ## auditorium and settled into their seats.
 static func audience_focus(person: Dictionary, life: Dictionary, now: float) -> Variant:
+	Aside.breathe()
 	var lead: Dictionary = life.get("cultureStorytellerV1", {})
 	if lead.is_empty() or str(int(person.id)) != lead.id or person.get("jobKind","") != lead.get("kind","theater"):
 		return null

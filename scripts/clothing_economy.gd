@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 const ResearchEffects=preload("res://scripts/research_effects.gd")
 ## City-wide textile production. Outfits become wearable only after a staffed
 ## tailor pays for and completes a lot. All persistent state is plain save data.
@@ -21,6 +22,7 @@ static func add_cost(cost: Dictionary,key: String,amount: float) -> void:
 	cost[key]=float(cost.get(key,0))+amount
 
 static func recipe(age: int,requested: int,designs: Dictionary,count: int) -> Dictionary:
+	Aside.breathe()
 	var tier:=clampi(requested,0,quality_cap(age))
 	var cost: Dictionary={"cloth_fiber":count*.55}
 	if tier==1:cost["tanned_hide" if age==0 else "cloth"]=count*.45
@@ -104,6 +106,7 @@ static func standard_colors(designs: Dictionary,keys: Array) -> Dictionary:
 	return out
 
 static func summary(city: Dictionary,pop: float) -> Dictionary:
+	Aside.breathe()
 	var info: Dictionary=city.get("clothingV1",{})
 	var count:=0
 	var total:=0.0
@@ -126,6 +129,7 @@ static func trim_lots(lots: Array,cap: int) -> void:
 		else:lots[0].count=n-extra;extra=0
 
 static func legacy_population(city: Dictionary,buildings: Array) -> Dictionary:
+	Aside.breathe()
 	if city.has("clothingV1"):return city.clothingV1
 	var economy: Dictionary=city.get("economy",{})
 	var realms: Array=economy.get("realms",[])
@@ -141,6 +145,7 @@ static func legacy_population(city: Dictionary,buildings: Array) -> Dictionary:
 	return {"pop":pop,"lots":[{"count":pop,"quality":50.,"designs":legacy.duplicate(true),"target":"legacy","finish":""}]}
 
 static func tick(city: Dictionary,age: int,dt: float,buildings: Array,resident_orders:=true,on_sewing:=Callable(),workpiece: Dictionary={},now: float=-1.,known:Array=[]) -> bool:
+	Aside.breathe()
 	if dt<=0:return false
 	var realm: Dictionary=city.economy.realms[city.team]
 	var stock: Dictionary=realm.resources

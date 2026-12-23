@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 ## Count distinct useful fixtures from both storeys of the actual house plan.
 const REST := ["inn","taberna","chapel","monastery","infirmary"]
 const SLEEP := ["bed","norseSleepingBench","periodReedMat"]
@@ -43,6 +44,7 @@ const MATERIALS:=["ore","coalPile","ingots","logs","stone","grain","fish","gems"
 const STATIONS:=["shaft","quarrySite","claySite","well","wellSweep","stall","fruitTree","vegBed","crop","grain","kiln","oven","furnace","loom","waterwheel","millstone","target","tower","stoneTower","wellRoof","manger","factoryLathe","labStation","airfieldPlane","substation","processVessels","dockCrane"]
 
 static func functions_for(kind:String,age:=-1)->Array:
+	Aside.breathe()
 	if kind=="hunter":return [["spears","tools","periodHunt"],["hide","periodDrying","fire"],STORAGE]
 	if kind=="fisher":return [["net","bronzeNet","boat"],["fish","periodFish","periodDrying"],STORAGE]
 	if kind=="forester":return [["saplings","fruitTree","periodTimber"],["tools","logs","sawBench"],STORAGE]
@@ -69,6 +71,7 @@ static func functions_for(kind:String,age:=-1)->Array:
 	return [BENCH+STATIONS,TOOLS+MATERIALS+["periodHarvest","periodHunt","periodWeaving","periodFish","trough","wheelLoader","labCabinet"],STORAGE+["jar","woodshed"]]
 
 static func clear_entry(plan:Dictionary)->bool:
+	Aside.breathe()
 	for door:Dictionary in plan.get("openings",[]):
 		if door.get("type")!="door" or door.get("group")=="inner":continue
 		var at:=Vector2(door.point.x,door.point.y)
@@ -86,6 +89,7 @@ static func clear_entry(plan:Dictionary)->bool:
 
 # Shell and entrance (3), ground and outdoor amenities (2), and fittings (5).
 static func design_points(kind:String,plan:Dictionary,counts:Dictionary,choices:Array)->Array[int]:
+	Aside.breathe()
 	var open_site:=bool(plan.get("openSite",false))
 	var structure:=1
 	if not plan.get("rooms",[]).is_empty() or (open_site and plan.get("plot")):structure+=1

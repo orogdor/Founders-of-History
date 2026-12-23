@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 ## Pure geometry shared by placement, routing, residents and the local scene.
 ## Save data contains plain numbers in tile metres. Local forward is +Z.
 
@@ -89,6 +90,7 @@ static func create(kind:String,start:Vector2,yaw:=0.,end:=Vector2.ZERO)->Diction
 # The cursor may pick up an old end even after closing the tool or saving.
 # Snapping to a square ends at its outer course, clear of the seats and posts.
 static func joint(ctx:Dictionary,kind:String,point:Vector2)->Vector2:
+	Aside.breathe()
 	if kind not in LINES:return point
 	var best:=1.15*1.15
 	var target:=point
@@ -136,6 +138,7 @@ static func solid(p:Dictionary,q:Vector2)->bool:
 # LocalNavigation calls this on rebuild and on an isolated construction test.
 # Only visit the strips touched by the item, including diagonal fence posts.
 static func paint(nav,p:Dictionary)->void:
+	Aside.breathe()
 	var size:=half(p)
 	var dir:=Vector2.RIGHT.rotated(-angle(p))
 	var bounds:Vector2=dir.abs()*size.x+dir.orthogonal().abs()*size.y+Vector2.ONE

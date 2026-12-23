@@ -1,5 +1,6 @@
 class_name Forestry
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 const Nav=preload("res://scripts/local_navigation.gd")
 const Compute=preload("res://scripts/economy_compute.gd")
 const GROW_TIME:=480.0
@@ -16,6 +17,7 @@ static func occupied(site:Dictionary,buildings:Array)->bool:
 	return false
 
 static func ensure_ledger(economy: Dictionary,world: Dictionary) -> void:
+	Aside.breathe()
 	if not world.has("forestCredits"):
 		world.forestCredits={"0":0.0,"1":0.0}
 		for resource in world.resources:
@@ -35,6 +37,7 @@ static func ensure_ledger(economy: Dictionary,world: Dictionary) -> void:
 	if not world.has("forestryStats"):world.forestryStats={"cut":{"0":0.0,"1":0.0},"planted":{"0":0.0,"1":0.0}}
 
 static func valid(site: Dictionary,economy: Dictionary,world: Dictionary,building: Dictionary,worker: Dictionary,nav: LocalNavigation,people:=false) -> bool:
+	Aside.breathe()
 	var index:=nav.index(site.x,site.z)
 	if index<0 or nav.base[index]==0 or nav.road_strength(index)>=3:return false
 	if occupied(site,economy.buildings):return false
@@ -54,6 +57,7 @@ static func cancel(world: Dictionary,worker: Dictionary,team: String) -> void:
 	worker.reserved=0;worker.site=null;worker.phase="plantSeek";worker.retry=3.0
 
 static func plant(economy: Dictionary,world: Dictionary,building: Dictionary,dt: float,nav: LocalNavigation,work_rate:=1.) -> void:
+	Aside.breathe()
 	ensure_ledger(economy,world)
 	if not world.has("workers"):world.workers={}
 	var id:=str(economy.buildings.find(building));var quota: float=EconomyRules.DATA.data.buildings.forester.rate
@@ -119,6 +123,7 @@ static func on_road(tree:Dictionary,world:Dictionary,now:float,nav:LocalNavigati
 	return Nav.decay_road_strength(value,maxf(0.,now-float(world.get("heatLast",{}).get(key,now))))>=3.
 
 static func natural_regrowth(state: Dictionary,world: Dictionary,dt: float,buildings: Array,nav:LocalNavigation=null) -> int:
+	Aside.breathe()
 	world.regrowClockV274=float(world.get("regrowClockV274",0))+dt
 	if world.regrowClockV274<30:return 0
 	world.regrowClockV274=0.0

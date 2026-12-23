@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 const WALL_TYPES=["palisade","stonewall","reinforced_wall","keep"]
 const CAPACITY={"palisade":2,"stonewall":3,"reinforced_wall":4,"keep":6}
 
@@ -11,6 +12,7 @@ static func guards(state: Dictionary,city: Dictionary,building: Dictionary) -> A
  return result
 
 static func station(state: Dictionary,city: Dictionary,building: Dictionary,source: Variant=null) -> Dictionary:
+ Aside.breathe()
  if state.get("battle") is Dictionary and state.battle.get("result")==null:return {"error":"The garrison cannot be changed during a battle."}
  if building.get("type","") not in WALL_TYPES or building not in city.economy.buildings:return {"error":"Choose a wall section of your own town."}
  if not building.get("ready",false) or float(building.get("hp",0))<=0 or building.get("disabled",false):return {"error":"The wall must be finished and usable."}
@@ -32,6 +34,7 @@ static func station(state: Dictionary,city: Dictionary,building: Dictionary,sour
  return {"ok":true,"source":chosen.source}
 
 static func release(state: Dictionary,city: Dictionary,building: Dictionary) -> Dictionary:
+ Aside.breathe()
  if state.get("battle") is Dictionary and state.battle.get("result")==null:return {"error":"The garrison cannot be changed during a battle."}
  var present:=guards(state,city,building)
  if present.is_empty():return {"error":"There are no soldiers on this wall."}

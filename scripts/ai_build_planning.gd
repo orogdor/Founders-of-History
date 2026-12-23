@@ -1,5 +1,6 @@
 class_name AIBuildPlanning
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 
 const Economy=preload("res://scripts/economy_rules.gd")
 const HouseSites=preload("res://scripts/house_site_plans.gd")
@@ -12,6 +13,7 @@ const Regional=preload("res://scripts/regional_architecture.gd")
 
 # The callback reports whether the city's terrain and research permit a type.
 static func foundation_needs(state: Dictionary,city: Dictionary,build_rule: Callable) -> Array:
+ Aside.breathe()
  var buildings: Array=city.economy.buildings;var team:=int(city.team);var known: Array=state.research[team].known;var age:=int(state.ages[team]);var result: Array=[]
  var has=func(type):return buildings.any(func(b):return b.type==type and float(b.hp)>0 and not b.get("disabled",false))
  var add=func(type):
@@ -48,6 +50,7 @@ static func reserves_foundation(state: Dictionary,city: Dictionary,type: String,
  return reserves_needed_foundation(state,city,type,foundation_needs(state,city,build_rule))
 
 static func reserves_needed_foundation(state: Dictionary,city: Dictionary,type: String,missing: Array,quoted:Dictionary={}) -> bool:
+ Aside.breathe()
  var team:=int(city.team);var realm: Dictionary=city.economy.realms[team];var buildings: Array=city.economy.buildings;var stock: Dictionary=realm.resources
  var cost: Dictionary=quoted if not quoted.is_empty() else Economy.DATA.data.buildings.get(type,{}).get("cost",{})
  # A functioning lumber yard can replenish the house reserve before the
@@ -83,6 +86,7 @@ static func reserves_needed_foundation(state: Dictionary,city: Dictionary,type: 
  return false
 
 static func resource_priorities(state: Dictionary,team: int,city: Dictionary) -> Array:
+ Aside.breathe()
  var stock: Dictionary=city.economy.realms[team].resources;var pop:=float(city.economy.realms[team].get("pop",3));var age:=int(state.ages[team]);var science: Dictionary=state.research[team]
  var age_wait: Variant=science.get("ageWait");var needs: Dictionary=Era.age_deficit(state,team,str(age_wait.id)) if age_wait is Dictionary else {}
  var targets={"bread":maxf(16,pop*6),"water":maxf(18,pop*5),"wood":65,"stone":40,"plank":30 if age>=1 else 0,"bronze":12 if age>=1 else 0,"weapons":12 if age>=2 else 0,"iron":18 if age>=2 else 0,"coal":12 if age>=2 else 0,"gunpowder":10 if age>=4 else 0,"steel":15 if age>=5 else 0,"machines":12 if age>=5 else 0,"oil":12 if age>=6 else 0,"fuel":10 if age>=6 else 0}
@@ -112,6 +116,7 @@ const PRIMARY_FOOD=["farm","hunter","fisher","vegetable_garden","orchard","pastu
 const FOOD_WORK=["field","farm","hunter","fisher","vegetable_garden","orchard","pasture","mill","bakery","watermill","windmill"]
 
 static func growth_pressure(city:Dictionary,buildings:Array)->String:
+ Aside.breathe()
  var realm:Dictionary=city.economy.realms[int(city.team)]
  var pop:=float(realm.pop)
  var spare:=Economy.housing_capacity(buildings)-pop
@@ -148,6 +153,7 @@ static func needs_cellar(city:Dictionary,buildings:Array=[])->bool:
  return Economy.storage_limit(city.economy.buildings if buildings.is_empty() else buildings,"bread")<pop*Economy.MEAL*hours/.85
 
 func add_candidate(type: String,priority: float,reason: String,essential_supply:=false) -> void:
+ Aside.breathe()
  if type.is_empty() or type in plan_excluded or type in DEFENSE or type not in SUPPORTED or not Economy.DATA.data.buildings.has(type):return
  if pressure=="food" and (type=="house" or (food_in_progress and type in FOOD_WORK)):return
  var team:=int(plan_city.team);var realm: Dictionary=plan_city.economy.realms[team];var stock: Dictionary=realm.resources;var buildings: Array=plan_city.economy.buildings;var age:=int(plan_state.ages[team]);var exists:=false;var unfinished:=false;var any_unfinished:=false;var count:=0
@@ -205,6 +211,7 @@ func add_candidate(type: String,priority: float,reason: String,essential_supply:
 # defensive planning, and later civic building types are still separate work.
 # Keep one local project viable without restarting the whole remote queue.
 static func starter_core_need(state:Dictionary,city:Dictionary,buildings:Array,pending:int)->Array[String]:
+ Aside.breathe()
  var team:=int(city.team)
  if team<=0 or int(state.ages[team])>1 or pending>=4:return []
  var local:Array=city.get("_starterLocalBuildings",city.economy.buildings)
@@ -251,6 +258,7 @@ static func starter_core_need(state:Dictionary,city:Dictionary,buildings:Array,p
 
 const CivicWatch=preload("res://scripts/civic_watch.gd")
 func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Array=[]) -> Variant:
+ Aside.breathe()
  plan_state=state;plan_city=city;plan_rule=build_rule;plan_excluded=excluded;candidates=[];visiting={};pending=0
  var team:=int(city.team);var age:=int(state.ages[team]);var realm: Dictionary=city.economy.realms[team];var stock: Dictionary=realm.resources;var buildings: Array=city.economy.buildings;var science: Dictionary=state.research[team];var pop:=float(realm.pop);var homes:=0;var defenders:=0;var city_count:=0
  pressure=growth_pressure(city,buildings)

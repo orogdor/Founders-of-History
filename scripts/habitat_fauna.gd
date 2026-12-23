@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 
 const MOTION=preload("res://scripts/coastal_animal.gdshader")
 const SIZE:={"hare":.67,"gull":.79,"partridge":.42,"partridge_rest":.32,"heron":1.4,"heron_bank":.65,"otter":1.1,"seal":2.0,"kelpie":2.21,"mire_turtle":3.2}
@@ -12,6 +13,7 @@ static func is_hare(resource:Dictionary)->bool:
 	return resource.get("kind")=="game" and str(resource.get("species","hare" if posmod(int(resource.id),4)==1 else "deer"))=="hare"
 
 static func species(kind:String,mark:=0)->Node3D:
+	Aside.breathe()
 	var variant:=posmod(mark,5)
 	var model:=kind+str(variant) if variant>0 and kind in ["kelpie","mire_turtle"] else kind
 	if not scenes.has(model):scenes[model]=load("res://assets/coastal_fauna/%s.glb" % model)

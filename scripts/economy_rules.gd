@@ -1,5 +1,6 @@
 class_name EconomyRules
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 const Compute=preload("res://scripts/economy_compute.gd")
 const DATA := preload("res://data/economy.json")
 const Walls=preload("res://scripts/wall_draw.gd")
@@ -12,6 +13,7 @@ static func tempo_factor(state: Dictionary) -> float:
 	return float({"fast":0.7,"normal":1.0,"epic":1.5}.get(state.get("tempo","normal"),1.0))
 
 static func can_afford(resources: Dictionary, cost: Dictionary) -> bool:
+	Aside.breathe()
 	var available := resources.duplicate()
 	for key in cost:
 		if key == "bread": continue
@@ -24,6 +26,7 @@ static func can_afford(resources: Dictionary, cost: Dictionary) -> bool:
 	return food >= float(cost.bread)
 
 static func take_food(stock: Dictionary, meals: float) -> float:
+	Aside.breathe()
 	var need := maxf(0.0,meals)
 	var served := 0.0
 	var keys: Array = DATA.data.food_keys.duplicate()
@@ -82,6 +85,7 @@ static func reserve_hours(city:Dictionary,now:float)->float:
 	return lerpf(4.,NIGHT_MEALS,since_open/SHIFT_LENGTH)
 
 static func food_production_allowed(stock: Dictionary,cargo: Array,key: String,rate: float,cap: float,input: Dictionary={}) -> bool:
+	Aside.breathe()
 	if not is_finite(cap):return true
 	var pending:=0.0;var output_pending:=0.0
 	for c in cargo:
@@ -125,6 +129,7 @@ static func requirement(state: Dictionary, team: int, type: String, imported_sto
 	return "Needs: "+", ".join(missing) if not missing.is_empty() else ""
 
 static func build_rule(state: Dictionary, team: int, type: String, at: Vector2, passable: Callable, can_build: Callable = Callable(), unlimited_range := false, cost_override: Dictionary = {}, site_angle: Variant = null) -> Dictionary:
+	Aside.breathe()
 	var definitions: Dictionary = DATA.data.buildings
 	if not definitions.has(type) or type == "hall": return {"error":"This building cannot be built."}
 	var locked := requirement(state,team,type)
@@ -160,6 +165,7 @@ static func build_rule(state: Dictionary, team: int, type: String, at: Vector2, 
 	return {"error":"No road link to one of your finished buildings (up to 13 steps)."}
 
 static func place_building(state: Dictionary, team: int, type: String, at: Vector2, passable: Callable, can_build: Callable = Callable(), unlimited_range := false, cost_override: Dictionary = {}, site_angle: Variant = null) -> Dictionary:
+	Aside.breathe()
 	var check := build_rule(state,team,type,at,passable,can_build,unlimited_range,cost_override,site_angle)
 	if check.has("error"): return check
 	var definition: Dictionary = DATA.data.buildings[type]
@@ -198,6 +204,7 @@ static func house_capacity(building:Dictionary)->float:
 # Consumption, resident homes and shoppers all use the same occupancy order.
 # Temporary camp residents also eat; exceeding housing never creates free food.
 static func household_occupancy(buildings:Array,pop:float)->Array:
+	Aside.breathe()
 	var hall:Dictionary={};var houses:=[]
 	for b:Dictionary in buildings:
 		if b.get("virtual",false) or not b.get("ready",false) or float(b.get("hp",0))<=0:continue
@@ -219,6 +226,7 @@ static func worker_efficiency(assigned: float, need: float) -> float:
 # First row holds city totals, subsequent rows are the occupied homes in
 # consumption order. Fractional populations and custom rates retain precision.
 static func demand(households:Array, pop:float, ration:float, tax:float)->PackedInt32Array:
+	Aside.breathe()
 	var food:=roundi(MEAL*100)
 	var water:=roundi(ration*100)
 	var levy:=roundi(tax*1000)
@@ -236,6 +244,7 @@ static func demand(households:Array, pop:float, ration:float, tax:float)->Packed
 	return result
 
 static func consume_households(city: Dictionary, realm: Dictionary, buildings: Array, near_water: bool, households:Array=[], needs:=PackedInt32Array()) -> bool:
+	Aside.breathe()
 	var well := false
 	for b in buildings:
 		if b.type == "well" and b.get("ready",false) and float(b.get("hp",0))>0 and not b.get("virtual",false) and not b.get("disabled",false): well = true
@@ -274,6 +283,7 @@ static func consume_households(city: Dictionary, realm: Dictionary, buildings: A
 	return food_ok and water_ok
 
 static func consume_household_item(stock: Dictionary, key: String, amount: float, house: Dictionary,realm:Dictionary={},market:=false) -> bool:
+	Aside.breathe()
 	var held_key := "foodHeld" if key == "bread" else "waterHeld"
 	var remaining := amount
 	if not house.is_empty():
@@ -286,6 +296,7 @@ static func consume_household_item(stock: Dictionary, key: String, amount: float
 	return remaining-used < 0.0001
 
 static func market_food_growth(buildings: Array, _stock: Dictionary, _pop: float, age: int,realm:Dictionary={}) -> Dictionary:
+	Aside.breathe()
 	var market := false
 	for b in buildings:
 		if b.get("type", "") == "market" and b.get("ready", false) and float(b.get("hp", 0)) > 0 and not b.get("disabled", false) and not b.get("virtual", false):
@@ -303,6 +314,7 @@ static func prosperous_town_growth(age: int, pop: float, stock: Dictionary, mark
 	return 1.10+(0.10 if market_varieties>=2 else 0.0)+(0.05 if age>=1 and food>=pop*3 else 0.0)
 
 static func demographics_turn(city: Dictionary, economy: Dictionary, buildings: Array, near_water: bool, age := 0, growth_factor := 1.0, water_per_person:=.45,now:float=-1.) -> void:
+	Aside.breathe()
 	var team: int = city.team
 	var realm: Dictionary = economy.realms[team]
 	var cap := housing_capacity(buildings)

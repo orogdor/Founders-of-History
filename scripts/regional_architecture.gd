@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 
 const Economy = preload("res://scripts/economy_rules.gd")
 const Styles = preload("res://scripts/house_period_styles.gd")
@@ -44,6 +45,7 @@ static func affordable(cost:Dictionary,stock:Dictionary,max_fee:float,unit_price
 # Change the material for a limited part of the shell. Preserve the rest
 # of the bill, including doors, tools, stairways and special facilities.
 static func quote(kind:String,age:int,plan:Dictionary,base:Dictionary,stock:Dictionary,zone:String,max_fee:=INF,unit_prices:Dictionary={})->Dictionary:
+	Aside.breathe()
 	# Wind and rainfall also affect open sheds, public halls and slips
 	# whose walls and prices are intentionally exempt from substitution.
 	if age in [1,2,3] and Historical.surveyed(plan) and Historical.zone_of(plan)!=zone:
@@ -96,6 +98,7 @@ static func uses_local_cover(kind:String,plan:Dictionary,age:int,zone:String)->b
 # Keep foundation, door and plot coordinates unchanged. Only the envelope
 # changes, so cached routes, plot clearance and existing fittings stay valid.
 static func adapt(kind:String,age:int,plan:Dictionary,zone:String,good:String)->Dictionary:
+	Aside.breathe()
 	var result:=plan.duplicate(true)
 	age=mini(age,Styles.age_of(str(plan.get("id",""))))
 	if age<=0:return result

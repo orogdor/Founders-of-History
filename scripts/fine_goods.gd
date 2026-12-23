@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 ## Fine goods: master-made pieces that cost more than everyday goods.
 ## Workshops a town already has turn ordinary stock into them once a minute,
 ## always leaving a reserve of the ordinary good for everyday use. Heroes buy
@@ -44,6 +45,7 @@ static func recipe(product: String,age: int) -> Dictionary:
 ## Runs once per simulation minute from the market production step.
 ## `shops` counts open workplaces by building type.
 static func produce(city: Dictionary,age: int,cycles: int,shops: Dictionary,stock: Dictionary) -> void:
+	Aside.breathe()
 	if cycles<=0:return
 	var products: Array=RECIPES.keys()
 	products.sort()

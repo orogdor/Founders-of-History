@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 
 # Body clearance is defined in model metres before the stock fit is applied.
 # The same exterior portal is cut into the plan, walls and roof. Keep the low
@@ -22,6 +23,7 @@ static func head(style:String,wall_height:float)->float:
 # outside the approach and neither creates a tall eave all the way around nor
 # depends on the camera position. Extra clearance also covers thatch courses.
 static func ceiling(point:Vector3,low:float,openings:Array)->float:
+ Aside.breathe()
  var limit:=low
  for opening:Dictionary in openings:
   if not opening.get("walkEntry",false):continue
@@ -37,6 +39,7 @@ static func ceiling(point:Vector3,low:float,openings:Array)->float:
 # Exact cut points keep the cap above both doors and windows. A fixed
 # uniform segmentation could otherwise clip the corner of narrower apertures.
 static func gable_cuts(from:Vector3,to:Vector3,openings:Array)->Array[float]:
+ Aside.breathe()
  var cuts:Array[float]=[]
  var a:=Vector2(from.x,from.z)
  var ray:=Vector2(to.x,to.z)-a
@@ -54,6 +57,7 @@ static func gable_cuts(from:Vector3,to:Vector3,openings:Array)->Array[float]:
  return cuts
 
 static func end_bottom(point:Vector3,base:float,openings:Array)->float:
+ Aside.breathe()
  var bottom:=base
  for opening:Dictionary in openings:
   if not opening.get("walkEntry",false) and not opening.get("window",false):continue

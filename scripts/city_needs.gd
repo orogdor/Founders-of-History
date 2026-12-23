@@ -1,5 +1,6 @@
 class_name CityNeeds
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 const DATA:=preload("res://data/city_needs.json")
 const ECONOMY:=preload("res://data/economy.json")
 const Access=preload("res://scripts/market_access.gd")
@@ -16,6 +17,7 @@ const VISITS:={"square_chat":"square","fire_chat":"square","show_goods":"square"
 # Count each amenity once across the entire town. Sample the shared simulation
 # instead of rendered actors. A quarter of residents participating earns +1.
 static func town_life(city:Dictionary, now:float)->float:
+	Aside.breathe()
 	var present:Dictionary={}
 	var points:=0.
 	var sites:Array=city.get("districts",{}).values()
@@ -43,6 +45,7 @@ static func food_total(stock: Dictionary) -> float:
 # One snapshot per city simulation tick, not once per producing building.
 # Pantry quantities are already meal equivalents, unlike raw grain/flour.
 static func household_snapshot(city:Dictionary)->Dictionary:
+	Aside.breathe()
 	var result:Dictionary={"food":0.,"water":0.,"services":0,"capacity":4.}
 	var services:Dictionary={}
 	var home_comfort:=0.
@@ -72,6 +75,7 @@ static func household_snapshot(city:Dictionary)->Dictionary:
 	return result
 
 static func calculate(city: Dictionary,age: int) -> Dictionary:
+	Aside.breathe()
 	var realm: Dictionary=city.economy.realms[city.team]
 	var stock: Dictionary=realm.resources
 	var threshold:=maxf(0.5,float(realm.get("pop",3))*0.1)
@@ -119,6 +123,7 @@ static func needs_well(needs: Dictionary) -> bool:
 	return float(needs.water_minutes)<2. and not needs.waterFetch
 
 static func next_improvement(needs: Dictionary,age: int,known: Variant=null) -> String:
+	Aside.breathe()
 	if float(needs.food_minutes)<2.:
 		return "Secure food. Raise food production or bring goods from another settlement."
 	if needs_well(needs):
@@ -143,6 +148,7 @@ static func next_improvement(needs: Dictionary,age: int,known: Variant=null) -> 
 	return ""
 
 static func consume_luxuries(city: Dictionary,age: int,dt: float,now:float=-1.) -> void:
+	Aside.breathe()
 	if dt<=0:return
 	var realm: Dictionary=city.economy.realms[city.team]
 	if now<0. or now>=float(city.get("nextTownLifeScore",0.)) or city.get("scoreRevision",-1)!=city.get("publicRevision",0):

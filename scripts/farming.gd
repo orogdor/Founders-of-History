@@ -1,5 +1,6 @@
 class_name Farming
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 const Nav=preload("res://scripts/local_navigation.gd")
 var worker_navs: Dictionary={}
 
@@ -24,6 +25,7 @@ static func profile(age: int,known: Array,powered:=false) -> Dictionary:
 	return {"id":"hand","name":"Hoe and hand sowing","speed":1.6,"areaPerWorker":64,"output":1.25}
 
 static func fields_for_farm(city: Dictionary,farm: Dictionary) -> Array:
+	Aside.breathe()
 	var farms: Array=[]
 	for b in city.economy.buildings:
 		if b.type=="farm" and b.get("ready",false) and float(b.get("hp",0))>0 and not b.get("disabled",false):farms.append(b)
@@ -38,6 +40,7 @@ static func fields_for_farm(city: Dictionary,farm: Dictionary) -> Array:
 	return result
 
 static func validate(city: Dictionary,p: Dictionary,passable: Callable) -> String:
+	Aside.breathe()
 	var size:=field_size(p);var width: float=size.width;var depth: float=size.depth
 	if not is_finite(float(p.x)) or not is_finite(float(p.z)) or not is_finite(width) or not is_finite(depth) or width<8 or depth<8 or width>64 or depth>64:return "The field's sides must be 8–64 units. Drag a smaller rectangle."
 	var angle: float=p.get("buildingRotationV228",0) if p.get("freeRotationV243",false) else 0.0
@@ -61,6 +64,7 @@ static func validate(city: Dictionary,p: Dictionary,passable: Callable) -> Strin
 	return ""
 
 func work(state: Dictionary,city: Dictionary,farm: Dictionary,dt: float,base: LocalNavigation) -> float:
+	Aside.breathe()
 	var fields:=fields_for_farm(city,farm);var world: Dictionary=city.world
 	if not world.has("workers"):world.workers={}
 	var index: int=city.economy.buildings.find(farm);var prefix:="farm:"+str(index)+":"

@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 
 const Catalog=preload("res://scripts/mythic_catalog.gd")
 const Diplomacy=preload("res://scripts/diplomacy_rules.gd")
@@ -10,6 +11,7 @@ static func data(state:Dictionary)->Dictionary:
 	return state.townNoticeBoardV1
 
 static func post(state:Dictionary,key:String,kind:String,city:Dictionary,message:String,where:Dictionary={})->void:
+	Aside.breathe()
 	if city.is_empty() or int(city.get("team",-1))!=0:return
 	var board:=data(state)
 	if board.seen.has(key):return
@@ -68,6 +70,7 @@ static func live_offer(state:Dictionary,entry:Dictionary)->bool:
 	return float(Diplomacy.terms(state,0,team).proposal.until)==float(entry.get("until",0))
 
 static func envoys(state:Dictionary,capital:Dictionary)->void:
+	Aside.breathe()
 	for entry:Dictionary in items(state):
 		if not entry.read and entry.kind=="treaty" and not live_offer(state,entry):entry.read=true
 	for team in range(1,state.get("ages",[]).size()):
@@ -80,6 +83,7 @@ static func envoys(state:Dictionary,capital:Dictionary)->void:
 		post(state,"treaty:%d:%d"%[team,deadline],"treaty",capital,message,{"envoy":team,"until":deadline})
 
 static func local_events(state:Dictionary,city:Dictionary,board:Dictionary)->void:
+	Aside.breathe()
 	var now:=float(state.time)
 	var loss:Dictionary=city.get("lastAmbush",{})
 	if not loss.is_empty() and now-float(loss.time)<480.:
@@ -103,6 +107,7 @@ static func local_events(state:Dictionary,city:Dictionary,board:Dictionary)->voi
 		post(state,key+":"+str(floori(since)),kind,city,message)
 
 static func observe(state:Dictionary)->void:
+	Aside.breathe()
 	var own:Array=state.get("cities",[]).filter(func(city):return int(city.team)==0)
 	if own.is_empty():return
 	var board:=data(state)
@@ -147,6 +152,7 @@ static func observe(state:Dictionary)->void:
 # A finished era discovery can wait silently on its material payment. Tell
 # the player once per era which goods are still short and who makes them.
 static func era_wait(state:Dictionary,city:Dictionary)->void:
+	Aside.breathe()
 	var research:Dictionary=state.get("research",[{}])[0]
 	var wait:Variant=research.get("ageWait")
 	if not wait is Dictionary:return

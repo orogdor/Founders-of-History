@@ -1,5 +1,6 @@
 class_name MarketHouseholds
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 const Nav=preload("res://scripts/local_navigation.gd")
 const Econ=preload("res://scripts/economy_rules.gd")
 const District=preload("res://scripts/district_context.gd")
@@ -8,6 +9,7 @@ const HANDOVER_SECONDS := 0.8
 
 # A household may fetch supplies from a market on a different city tile.
 func tick(state: Dictionary,city: Dictionary,dt: float,context_at: Callable,nav_for: Callable,path_for: Callable) -> void:
+ Aside.breathe()
  if dt<=0:return
  var contexts:=District.contexts(city);var houses: Array=[];var markets: Array=[]
  var stock: Dictionary=city.economy.realms[city.team].resources
@@ -120,6 +122,7 @@ static func clear_handover(worker: Dictionary) -> void:
 
 
 static func hand_over(worker: Dictionary, market: Dictionary, dt: float) -> bool:
+ Aside.breathe()
  var building: Dictionary = market.building
  var context: Dictionary = market.ctx
  var site := "%d:%d:%s:%s:%s" % [int(context.c),int(context.r),building.type,str(building.x),str(building.z)]

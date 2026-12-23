@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 
 ## Local soundings for harbor pilots. Coordinates are relative to the deck,
 ## +Z inland. Use a turning point beyond the curved ends of both moles.
@@ -30,6 +31,7 @@ static func arm(distance:float)->float:
 # An arm may reach the next *water* tile, but never claim an adjacent
 # district's shore or obstruct an already surveyed navigation lane.
 static func mole_fits(host,ctx:Dictionary,dock:Dictionary,side:int)->bool:
+	Aside.breathe()
 	var charts:={}
 	var origin:=Vector2(dock.x,dock.z)
 	var at:=Vector2i(ctx.c,ctx.r)
@@ -68,6 +70,7 @@ static func blocked(point:Vector2,other:Dictionary,clearance:float)->bool:
 # Probe three columns at the entrance and alternate headings when a reef
 # or headland obstructs a straight line. An uncharted old berth stays usable.
 static func route(host,ctx:Dictionary,dock:Dictionary,piers:Array)->Dictionary:
+	Aside.breathe()
 	if not dock.has("shoreAngle") or dock.get("riverBankV276",false):return {}
 	var center:=Vector2(dock.x,dock.z)
 	var yaw:=float(dock.shoreAngle)
@@ -96,6 +99,7 @@ static func route(host,ctx:Dictionary,dock:Dictionary,piers:Array)->Dictionary:
 	return best
 
 static func refresh(host,ctx:Dictionary,piers:Array)->void:
+	Aside.breathe()
 	var signature:=[]
 	for dock:Dictionary in piers:
 		signature.append([dock.get("x",0),dock.get("z",0),dock.get("shoreAngle",0.),dock.get("moleSide",0),dock.get("ready",false)])
@@ -136,6 +140,7 @@ static func lane_point(origin:Vector2,yaw:float,drift:float,dist:float)->Vector2
 # A vessel follows the fairway until its stern clears the breakwater, then
 # turns out to sea. Distribute waiting ships in offshore rows, never on a quay.
 static func maneuver(stop:Dictionary,open_water:Vector2,away:float,leaving:bool)->void:
+	Aside.breathe()
 	var yaw:float=stop.yaw
 	var center:Vector2=stop.origin
 	var drift:float=stop.drift

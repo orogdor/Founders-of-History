@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 ## Occupied buildings with enclosed rooms and interchangeable interior uses.
 const USES=["house","warehouse","study","merchant_house","tailor","school","library","scriptorium","guildhall","inn"]
 const SOURCES=USES+["hunter","lumber","barracks","archery","saw","bakery"]
@@ -30,6 +31,7 @@ static func floor_area(rooms:Array)->float:
 	return area
 
 static func furniture_fits(shell:Dictionary,target:Dictionary)->Dictionary:
+	Aside.breathe()
 	var rooms:=rooms_of(shell);var wanted:=rooms_of(target)
 	# A modestly tighter arrangement is possible when every fixture fits with working clearance.
 	if rooms.is_empty() or wanted.is_empty() or floor_area(rooms)<floor_area(wanted)*.85:return {}
@@ -78,6 +80,7 @@ static func furniture_fits(shell:Dictionary,target:Dictionary)->Dictionary:
 	return refitted
 
 static func quote(source:Dictionary,target:String,age:int,stock:Dictionary={})->Dictionary:
+	Aside.breathe()
 	if source.type not in SOURCES or target not in USES or source.type==target or not source.get("ready",false) or source.get("virtual",false) or float(source.get("hp",0))<=0:return {"error":"Choose a finished building and a new use."}
 	var shell_type:=str(source.get("shellType",source.type))
 	var shell:Dictionary=source.get("houseDesignV354",{})

@@ -1,5 +1,6 @@
 class_name AIResearch
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 
 const CivicWatch=preload("res://scripts/civic_watch.gd")
 const StoneDefense=preload("res://scripts/ai_stone_defenses.gd")
@@ -18,6 +19,7 @@ const PERSONALITIES=[
  ["fishing","settlement","pottery","storage","animal_husbandry"]]
 
 static func find_goal(research: Dictionary,id: String,seen: Dictionary) -> Variant:
+	Aside.breathe()
 	var techs: Dictionary=Research.DATA.data.techs
 	if id in research.known or not techs.has(id) or seen.has(id):return null
 	seen[id]=true
@@ -51,6 +53,7 @@ static func next_for_goals(research: Dictionary,goals: Array) -> Variant:
 	return null
 
 static func expanded_order(original: Array) -> Array:
+	Aside.breathe()
 	var result: Array=[]
 	for id in original:
 		var gate:=GATES.find(id)
@@ -65,6 +68,7 @@ static func expanded_order(original: Array) -> Array:
 # Give the builders time to finish a large town's first masonry enclosure.
 # An isolated or besieged town must not indefinitely suspend national research.
 static func finishing_bronze_curtains(state:Dictionary,team:int,bronze_start:float)->bool:
+	Aside.breathe()
 	if team==0 or int(state.ages[team])!=1:return false
 	var now:=float(state.time)
 	var normal_end:=bronze_start+60.*60.
@@ -76,6 +80,7 @@ static func finishing_bronze_curtains(state:Dictionary,team:int,bronze_start:flo
 	return false
 
 static func goals(state: Dictionary,team: int,coastal: bool) -> Array:
+	Aside.breathe()
 	var research: Dictionary=state.research[team];var age:=int(state.ages[team])
 	var outlook:=preload("res://scripts/diplomacy_rules.gd").outlook(state,team)
 	var personality:=0 if outlook in ["Defender","Conqueror"] else 2 if outlook=="Merchant" else 1
@@ -145,6 +150,7 @@ static func goals(state: Dictionary,team: int,coastal: bool) -> Array:
 	return result
 
 static func plan(state: Dictionary,team: int,coastal: bool) -> Variant:
+	Aside.breathe()
 	var research: Dictionary=state.research[team]
 	var capital:Variant=null
 	for city in state.cities:

@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 ## Historical European/Mediterranean town layout policy, not a universal town template.
 const Terrain=preload("res://scripts/terrain_defense_plan.gd")
 const Nav=preload("res://scripts/local_navigation.gd")
@@ -16,6 +17,7 @@ const FIRE_WORKS=["pottery_kiln","bronze_foundry","smelter","coal","powdermill",
 const OUTER_WORKS=FIRE_WORKS+["saw","mason"]
 
 static func outline(plan:Dictionary)->Array:
+	Aside.breathe()
 	if plan.get("boundaryV186",[]) is Array and plan.get("boundaryV186",[]).size()>=3:return plan.boundaryV186
 	if plan.get("outlineV176",[]) is Array and plan.get("outlineV176",[]).size()>=3:return plan.outlineV176
 	if not plan.get("sharedArc",[]).is_empty():
@@ -32,6 +34,7 @@ static func outline(plan:Dictionary)->Array:
 # Small rectangular palisades have four saved corners. Sample their actual
 # edges for the same arc survey used on terrain-following fortifications.
 static func survey_outline(plan:Dictionary)->Array:
+	Aside.breathe()
 	var corners:=outline(plan)
 	if corners.size()<3 or corners.size()>=8:return corners
 	var samples:=[]
@@ -46,6 +49,7 @@ static func survey_outline(plan:Dictionary)->Array:
 const SUPPLY_PAIRS:={"saw":"lumber","mason":"quarry","bakery":"mill","mill":"farm","weaver":"flax_farm","tailor":"weaver","merchant_house":"warehouse","pottery_kiln":"claypit","smith":"smelter","dairy":"pasture"}
 
 static func context(parent:Dictionary,age:int,boundaries_only:=false)->Dictionary:
+	Aside.breathe()
 	var result:Dictionary={"age":age,"outlines":[],"packedOutlines":[],"slots":[],"core_counts":{},"suppliers":{},"gates":[],"center":Vector2.ZERO,"market":null,"inner":PackedVector2Array()}
 	var plans:Array=[]
 	var inner:Variant=parent.get("stoneDefensePlanV166")
@@ -94,6 +98,7 @@ static func fits_inner(layout:Dictionary,b:Dictionary)->bool:
 	return contains_parcel(polygon,PackedVector2Array(corners))
 
 static func contains_parcel(polygon:PackedVector2Array,parcel:PackedVector2Array)->bool:
+	Aside.breathe()
 	if polygon.size()<3 or parcel.size()<3:return false
 	var bounds:=Rect2(parcel[0],Vector2.ZERO)
 	for p:Vector2 in parcel:
@@ -110,6 +115,7 @@ static func needs_inner(layout:Dictionary,type:String)->bool:
 	return not layout.inner.is_empty() and type in CENTRAL and (type=="market" or first_core_service(layout,type))
 
 static func street_front(layout:Dictionary,type:String,p:Vector2)->float:
+	Aside.breathe()
 	var score:=preload("res://scripts/historical_town_patterns.gd").near_trade_score(layout,type,p)
 	if SUPPLY_PAIRS.has(type):
 		var nearest:=INF
@@ -166,6 +172,7 @@ static func boundary_distance(p:Vector2,boundary:Array)->float:
 const PLACEMENT_BUCKET:=24.
 
 static func prepare_placement_axes(layout:Dictionary)->void:
+	Aside.breathe()
 	if layout.has("placementWallAxes"):return
 	var prepared:Array=[]
 	for slot:Dictionary in layout.slots:
@@ -197,6 +204,7 @@ static func prepare_placement_axes(layout:Dictionary)->void:
 # All candidates retain original traversal order, including mixed walls,
 # gates and towers. Wall-backed irregular titles use their original full scan.
 static func placement_slots(layout:Dictionary,p:Vector2,half:Vector2,backed:bool)->Variant:
+	Aside.breathe()
 	if backed or not layout.has("placementWallBuckets") or not p.is_finite() or not half.is_finite() or half.x<0. or half.y<0.:return layout.slots.size()
 	var lo:=Vector2i(((p-half)/PLACEMENT_BUCKET).floor())
 	var hi:=Vector2i(((p+half)/PLACEMENT_BUCKET).floor())
@@ -214,6 +222,7 @@ static func placement_slots(layout:Dictionary,p:Vector2,half:Vector2,backed:bool
 	return visit
 
 static func placement_error(layout:Dictionary,b:Dictionary)->String:
+	Aside.breathe()
 	if b.get("type","") in Profile.TYPES or b.get("type","")=="bridge":return ""
 	var p:=Vector2(b.x,b.z);var half:=half_size(b)
 	var title:=PackedVector2Array()
@@ -255,6 +264,7 @@ static func placement_error(layout:Dictionary,b:Dictionary)->String:
 	return ""
 
 static func priority(layout:Dictionary,type:String,p:Vector2)->float:
+	Aside.breathe()
 	if layout.outlines.is_empty():return 0.
 	var inside:=inside_any(layout,p)
 	var bronze_or_iron:=int(layout.age) in [1,2]

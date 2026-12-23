@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 const Plan=preload("res://scripts/house_plan_geometry.gd")
 const Costs=preload("res://data/house_editor_costs.json")
 
@@ -11,6 +12,7 @@ static func polygon_area(polygon: PackedVector2Array) -> float:
  return absf(area)*0.5
 
 static func estimate(design: Dictionary) -> Dictionary:
+ Aside.breathe()
  var out:Dictionary={};var geometry:=Plan.plan_geometry(design);var scale:=Plan.units_per_m(design)
  for wall in geometry.walls:
   for span in Plan.split_wall(wall,design):

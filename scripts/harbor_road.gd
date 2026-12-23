@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 
 ## Lechaion-inspired public works. A corridor connects a mainland port to
 ## its own town. It never claims land, creates a district or creates a tax stop.
@@ -44,6 +45,7 @@ static func usable(host,city:Dictionary,ctx:Dictionary,path:Array)->bool:
 	return int(prev.c)==int(city.c) and int(prev.r)==int(city.r)
 
 static func quote(host,city:Dictionary,ctx:Dictionary)->Dictionary:
+	Aside.breathe()
 	if city.team!=ctx.team or not is_same(District.existing(city,Vector2i(ctx.c,ctx.r)),ctx):return {}
 	if city.c==ctx.c and city.r==ctx.r:return {}
 	var link:Dictionary=ctx.get("harborRoad",{})
@@ -56,6 +58,7 @@ static func quote(host,city:Dictionary,ctx:Dictionary)->Dictionary:
 	return {"stage":stage,"path":path,"price":price(stage,path.size()),"seconds":SECTION_SECONDS[stage]*path.size()}
 
 static func order(host,city:Dictionary,ctx:Dictionary,stage:int)->bool:
+	Aside.breathe()
 	var plan:=quote(host,city,ctx)
 	if plan.is_empty() or plan.stage!=stage:return false
 	var stock:Dictionary=city.economy.realms[city.team].resources
@@ -72,6 +75,7 @@ static func order(host,city:Dictionary,ctx:Dictionary,stage:int)->bool:
 # Count the neighboring port only for initial access, never to justify
 # a garrison at an unused site or to inflate its landing statistics.
 static func nearby_demand(city:Dictionary,ctx:Dictionary)->bool:
+	Aside.breathe()
 	for other:Dictionary in [city]+city.get("districts",{}).values():
 		if is_same(ctx,other) or ctx.team!=other.team:continue
 		if maxi(absi(int(ctx.c-other.c)),absi(int(ctx.r-other.r)))>1:continue
@@ -83,6 +87,7 @@ static func nearby_demand(city:Dictionary,ctx:Dictionary)->bool:
 	return false
 
 static func consider(host,city:Dictionary,ctx:Dictionary)->bool:
+	Aside.breathe()
 	if city.team==0 or city.get("besieged",false):return false
 	var now:=float(host.game.time)
 	if now<float(ctx.get("nextHarborRoad",0)):return false
@@ -121,6 +126,7 @@ static func advance(link:Dictionary,now:float,working:bool)->void:
 # Rebuild a compact lookup from the live districts. A lost harbor, a washed
 # out crossing or a change of borders must not keep granting safe passage.
 static func tick(host)->void:
+	Aside.breathe()
 	var state:Dictionary=host.game
 	var now:=float(state.time)
 	if now<float(state.get("portRoadCheck",0.)):return
@@ -157,6 +163,7 @@ static func tick(host)->void:
 # mask from a real dock entrance to the transfer point, never a road through
 # water or a building. The normal road heat cache carries traffic offscreen.
 static func connect_quay(host,ctx:Dictionary,link:Dictionary,now:float)->void:
+	Aside.breathe()
 	var terminal:=hub(ctx)
 	if terminal.is_empty() or not terminal.has("landEntry"):return
 	if not host.has_method("ensure_city_runtime"):return

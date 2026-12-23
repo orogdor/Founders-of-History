@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 
 const Geometry = preload("res://scripts/house_plan_geometry.gd")
 const Land = preload("res://scripts/house_free_lot.gd")
@@ -8,6 +9,7 @@ const COVERAGE := {"centre":Vector2(.75,.90),"residential":Vector2(.60,.80),"sub
 # Reserve a threshold and drip line at the street and rear. In dense rows the
 # lateral edges stay on the surveyor's boundary, including angled party walls.
 static func shell_for(title:PackedVector2Array,zone:String,attached:bool)->PackedVector2Array:
+	Aside.breathe()
 	var setback:=.14 if zone=="centre" else .18 if zone=="residential" else .32
 	if not attached:
 		var inset:=Geometry2D.offset_polygon(title,-setback,Geometry2D.JOIN_MITER)
@@ -28,6 +30,7 @@ static func shell_for(title:PackedVector2Array,zone:String,attached:bool)->Packe
 # Cut a yard out of the rear of the inset title. The same polygon drives
 # the room walls, floor, roof, save data and pedestrian obstacles.
 static func draw(base: Dictionary, world: PackedVector2Array, at: Vector2, yaw: float, zone: String) -> Dictionary:
+	Aside.breathe()
 	var title:=PackedVector2Array()
 	for p in world:title.append((p-at).rotated(yaw))
 	var attached:=zone!="suburb" and int(base.get("periodStyle",0))>=2
@@ -141,6 +144,7 @@ static func draw(base: Dictionary, world: PackedVector2Array, at: Vector2, yaw: 
 # Shops need enough contiguous working space for their period fittings.
 # Outdoor industry, ovens and service yards keep their specialist plans.
 static func shop(plan:Dictionary,lot:Dictionary)->Dictionary:
+	Aside.breathe()
 	if not Fits.data.has(plan.get("id","")) or plan.get("rooms",[]).is_empty() or plan.get("upper") is Dictionary:return {}
 	var source:=preload("res://scripts/building_refit.gd")
 	var rooms:=source.rooms_of(plan)
@@ -158,6 +162,7 @@ static func shop(plan:Dictionary,lot:Dictionary)->Dictionary:
 
 # A stair landing must fit inside the private yard and outside the rooms.
 static func upper_floor(plan:Dictionary)->Dictionary:
+	Aside.breathe()
 	var yard:=PackedVector2Array()
 	if not plan.get("yard") is Array:return {}
 	for vertex:Dictionary in plan.yard:yard.append(Geometry.point(vertex))

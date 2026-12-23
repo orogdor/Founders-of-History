@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 
 const Profile=preload("res://scripts/fortification_profile.gd")
 const Walls=preload("res://scripts/wall_draw.gd")
@@ -34,6 +35,7 @@ static func stair_entry(b:Dictionary)->Dictionary:
 	return Walls.as_point(stair(b).foot)
 
 static func passage(b:Dictionary,outside_only:=false)->PackedVector2Array:
+	Aside.breathe()
 	if b.type in Profile.WALLS and b.get("wallStair",false):
 		return rectangle(b,minf(3.2,Profile.span(b)*.5)+.2,Profile.depth(b),Profile.depth(b)+2.65)
 	if b.type in Profile.TOWERS:

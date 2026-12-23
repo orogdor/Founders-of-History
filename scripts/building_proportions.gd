@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 ## Metric briefs for new construction. Existing buildings without a saved plan
 ## still resolve to their original fitted model in DetailView.
 const Interiors = preload("res://scripts/historical_interiors.gd")
@@ -32,6 +33,7 @@ static func home_band(at: Vector2) -> int:
 	return 0 if roll<4 else 1 if roll<9 else 2 if roll<15 else 3 if roll<19 else 4
 
 static func fresh(kind: String, age: int, variant:=0) -> Dictionary:
+	Aside.breathe()
 	if not Table.data.types.has(kind) or OS.get_cmdline_user_args().has("--classic-homes"):return {}
 	age=clampi(maxi(age,int(Rules.data.age.get(kind,0))),0,6)
 	if kind=="house" and age==0:return {}
@@ -59,6 +61,7 @@ static func yard_bounds(plan:Dictionary)->Rect2:
 	return bounds
 
 static func for_title(kind: String, age: int, lot: Dictionary) -> Dictionary:
+	Aside.breathe()
 	var base:=fresh(kind,age)
 	if base.is_empty() or base.get("rooms",[]).is_empty() or kind=="house":return base
 	var width:=maxf(1.,float(lot.get("width",INF)))
@@ -91,6 +94,7 @@ static func land_bounds(plan: Dictionary) -> Rect2:
 	return box
 
 static func ground_samples(plan: Dictionary) -> PackedVector2Array:
+	Aside.breathe()
 	var samples:=PackedVector2Array()
 	for room:Dictionary in plan.get("rooms",[]):
 		var outline:=Geo.room_polygon(room)
@@ -109,6 +113,7 @@ static func ground_samples(plan: Dictionary) -> PackedVector2Array:
 # The first exterior door is the civic/service entrance. A saved plot gate
 # and a shoreline landing have priority in LocalNavigation.door().
 static func entry(building:Dictionary)->Dictionary:
+	Aside.breathe()
 	var plan:Dictionary=building.houseDesignV354
 	for cut:Dictionary in plan.get("openings",[]):
 		if cut.group=="outer" and cut.type=="door":return approach(building,cut)
@@ -132,6 +137,7 @@ static func loading_entries(building:Dictionary)->Array[Dictionary]:
 	return entries
 
 static func approach(building:Dictionary,cut:Dictionary)->Dictionary:
+	Aside.breathe()
 	var plan:Dictionary=building.houseDesignV354
 	var point:=Geo.point(cut.point)
 	var local:=local_point(plan,point)

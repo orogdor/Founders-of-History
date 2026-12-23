@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 ## Fit a private yard in world space. Only the finished outline is saved.
 const Plan = preload("res://scripts/house_plan_geometry.gd")
 const Collision = preload("res://scripts/house_plan_collision.gd")
@@ -26,6 +27,7 @@ static func transform_poly(poly: PackedVector2Array, at: Vector2, yaw: float) ->
 # Only the connected piece containing the entire house can belong to the family.
 # Keep blocked islands outside the claim by giving them a passage to the edge.
 static func subtract(lot: PackedVector2Array, blocker: PackedVector2Array, core: PackedVector2Array) -> PackedVector2Array:
+	Aside.breathe()
 	if not bounds(lot).intersects(bounds(blocker)): return lot
 	var pieces := Geometry2D.clip_polygons(lot,blocker)
 	if pieces.any(func(piece):return Geometry2D.is_polygon_clockwise(piece)):
@@ -49,6 +51,7 @@ static func align_front(plan: Dictionary) -> Vector2:
 	return Collision.origin(plan)
 
 static func soften(poly:PackedVector2Array,core:PackedVector2Array)->PackedVector2Array:
+	Aside.breathe()
 	# Remove short outward grid steps without claiming any blocked cell.
 	var i:=0
 	while i<poly.size() and poly.size()>4:
@@ -69,6 +72,7 @@ const PARTY_MARGIN:=.04
 # Only new, unsurveyed homes use this allowance. The saved polygon remains
 # authoritative, even if a village later becomes part of a walled town.
 static func setting(city:Dictionary, position:Vector2, offer:Dictionary={}) -> String:
+	Aside.breathe()
 	var address:String=offer.get("streetAddress",{}).get("lane","")
 	if offer.get("denseRow",false) or offer.get("urbanZone","")=="centre" or address.begins_with("core/") or address.begins_with("wallside/") or address.begins_with("borough/"):
 		return "town"
@@ -99,6 +103,7 @@ static func preferred_depth(context:String, position:Vector2)->float:
 # drags the rear edge. The side returns vary independently. Rear corners
 # can be splayed, stepped around a work bay, or follow a sloping boundary.
 static func garden(core:Rect2,front:float,depth:float,width:float,position:Vector2,context:String,extra:float)->PackedVector2Array:
+	Aside.breathe()
 	var seed_value:=hash([Vector2i(position.round()),"boundary"])
 	var hand:=posmod(seed_value,2)
 	var rear:=core.position.y-clampf(depth,1.8,11.)
@@ -134,6 +139,7 @@ static func garden(core:Rect2,front:float,depth:float,width:float,position:Vecto
 	return points
 
 static func fit(plan: Dictionary, position: Vector2, yaw: float, nav: LocalNavigation, blockers: Array, depth: float, visual: PackedVector4Array, extra_width:=0., parcel:=PackedVector2Array(), party:=0., context:="", neighbours:Array[PackedVector2Array]=[]) -> Dictionary:
+	Aside.breathe()
 	var model: Dictionary=Fits.data[plan.id]
 	var factor:=Vector2(model.scale[0],model.scale[2])/Plan.PX_PER_M
 	var offset:=Vector2(model.offset[0],model.offset[2])

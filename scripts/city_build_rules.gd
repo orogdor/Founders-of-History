@@ -1,5 +1,6 @@
 class_name CityBuildRules
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 const Economy = preload("res://scripts/economy_rules.gd")
 const Availability = preload("res://scripts/era_availability.gd")
 const Research = preload("res://scripts/research_rules.gd")
@@ -10,6 +11,7 @@ const DEPOSIT_TYPES := {"claypit":"clay","coppermine":"copper","tinmine":"tin","
 # City-specific checks for an ordinary urban tile. County rules, obsolescence,
 # cross-district prerequisites, bridges and special placement remain separate.
 static func urban_rule(state: Dictionary, city: Dictionary, cell: Dictionary, type: String, is_coast: bool, near_river := false, all_buildings: Array=[],options:Dictionary={}) -> String:
+	Aside.breathe()
 	var definitions: Dictionary = Economy.DATA.data.buildings
 	if not definitions.has(type): return "This building cannot be built."
 	if type=="civic_watch_house" and city.economy.buildings.any(func(b):return b.type==type and float(b.get("hp",0))>0 and not b.get("virtual",false)):

@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 
 const Sections = preload("res://scripts/envelope_profiles.gd")
 const Geometry = preload("res://scripts/house_plan_geometry.gd")
@@ -55,6 +56,7 @@ class CardPreview extends Control:
 			house.append(house[0]);draw_polyline(house,Color("493b31"),1.5,true)
 
 static func recipe(stock: Dictionary) -> int:
+	Aside.breathe()
 	var best := 0
 	var min_shortage := INF
 	var min_share := INF
@@ -102,6 +104,7 @@ static func preferred_roman(mode: int,stock: Dictionary) -> int:
 
 static var roman_layouts := {}
 static func roman_layout(shape: int, legacy := false, calibrated := true) -> Dictionary:
+	Aside.breathe()
 	var key := Vector2i(shape, int(legacy)+2*int(calibrated))
 	if roman_layouts.has(key):return roman_layouts[key]
 	var spec: Dictionary=RomanPlans.data[shape].duplicate()
@@ -147,6 +150,7 @@ static func roman_layout(shape: int, legacy := false, calibrated := true) -> Dic
 	return layout
 
 static func layout_from_plan(plan: Dictionary) -> Dictionary:
+	Aside.breathe()
 	var origin:=Collision.origin(plan)
 	var scale:=float(Fits.data[plan.id].scale[0])/Geometry.PX_PER_M
 	var floors: Array=[]
@@ -169,6 +173,7 @@ static func middle_home(id: String) -> Dictionary:
 
 static var bronze_homes:Dictionary={}
 static func bronze_layout(shape:int)->Dictionary:
+	Aside.breathe()
 	if shape==1:return middle_home("house@1")
 	if bronze_homes.has(shape):return bronze_homes[shape]
 	var plan:=Period.get_plan("house@1").duplicate(true)
@@ -201,6 +206,7 @@ static func automatic_shapes(id:String, position:Vector2, seed_value:int, stock:
 	return [first,(first+1)%3,(first+2)%3]
 
 static func base_for_house(building:Dictionary,age:int,stock:Dictionary={})->Dictionary:
+	Aside.breathe()
 	var saved:Dictionary=building.get("houseDesignV354",{})
 	if saved.get("plotRoof",false) or saved.has("proportionsV1"):return saved.duplicate(true)
 	var id:=str(saved.get("id",Period.designer_id("house",age)))
@@ -242,6 +248,7 @@ static func preview_floors(id: String, shape: int) -> Array:
 static var former_shopfront := {}
 static var former_street_plans: Array[Dictionary] = []
 static func update_stock_houses(city: Dictionary) -> void:
+	Aside.breathe()
 	var contexts := [city]
 	contexts.append_array(city.get("districts",{}).values())
 	if former_shopfront.is_empty():
@@ -269,6 +276,7 @@ static func design_for_existing_lot(shape: int) -> Dictionary:
 	return plan
 
 static func footprint(shape: int,id: String) -> PackedVector2Array:
+	Aside.breathe()
 	if id=="house@2":return roman_layout(shape).outline
 	if id=="house@1":return bronze_layout(shape).outline
 	if shape==1 and id.begins_with("house@"):return middle_home(id).outline
@@ -293,6 +301,7 @@ static func plan_point(point: Vector2, scale: float) -> Dictionary:
 	return {"x":480.0+point.x*Geometry.PX_PER_M/scale,"y":312.0+point.y*Geometry.PX_PER_M/scale}
 
 static func design(id: String, shape: int, material: int) -> Dictionary:
+	Aside.breathe()
 	if id=="house@2":
 		return roman_layout(shape).plan.duplicate(true)
 	if id=="house@1":
@@ -373,6 +382,7 @@ static func parcel(id: String, shape: int, position: Vector2, yaw: float, legacy
 	return outline
 
 static func saved_parcel(building: Dictionary) -> PackedVector2Array:
+	Aside.breathe()
 	var polygon:=PackedVector2Array()
 	if building.has("retainedLot"):
 		for v:Dictionary in building.retainedLot:polygon.append(Vector2(building.x,building.z)+Geometry.point(v).rotated(-float(building.get("buildingRotationV228",0.))))
@@ -393,6 +403,7 @@ static func saved_parcel(building: Dictionary) -> PackedVector2Array:
 	return polygon
 
 static func overlaps_private(candidate:Dictionary,buildings:Array)->bool:
+	Aside.breathe()
 	var at:=Vector2(candidate.x,candidate.z)
 	var poly:=PackedVector2Array()
 	for b:Dictionary in buildings:
@@ -410,6 +421,7 @@ static func overlaps_private(candidate:Dictionary,buildings:Array)->bool:
 	return false
 
 static func fits(polygon: PackedVector2Array, nav: LocalNavigation, neighbors: Array) -> bool:
+	Aside.breathe()
 	for other in neighbors:
 		if not Geometry2D.intersect_polygons(polygon,other).is_empty():return false
 	var bounds := Rect2(polygon[0],Vector2.ZERO)
@@ -437,6 +449,7 @@ const FreeLot = preload("res://scripts/house_free_lot.gd")
 # Starter families can arrange the same floor area as a front room and a
 # narrower rear wing. Keep the entrance, furnishings and windows attached.
 static func street_house(plan:Dictionary,position:Vector2,finish:="")->Dictionary:
+	Aside.breathe()
 	if plan.rooms.size()!=1 or plan.rooms[0].type!="rect":return plan
 	var variant:=posmod(hash(Vector2i(position.round())),5)
 	if variant==0:return plan
@@ -513,6 +526,7 @@ static func yard_behind(plan:Dictionary)->void:
 		if at.y>box.end.y+8.:item.point=Geometry.dict_point(Vector2(at.x,box.position.y-(at.y-box.end.y)))
 
 static func proportioned(source:Dictionary,k:float,depth_scale:=0.)->Dictionary:
+	Aside.breathe()
 	var plan:=source.duplicate(true)
 	var box:=rooms_box(plan)
 	plan.modelOrigin=Geometry.dict_point(Collision.origin(plan))
@@ -553,6 +567,7 @@ static func proportioned(source:Dictionary,k:float,depth_scale:=0.)->Dictionary:
 # A continuous row needs a route through each house to its rear yard.
 # Keep the original period rooms and move furnishings away from the passage.
 static func row_passage(plan:Dictionary)->Dictionary:
+	Aside.breathe()
 	if not plan.get("inner",[]).is_empty():return {}
 	var rooms:Array=plan.get("rooms",[])
 	if rooms.is_empty():return {}
@@ -596,6 +611,7 @@ static func row_passage(plan:Dictionary)->Dictionary:
 # A second storey on a narrow plot: the house grows upward when its plot
 # has no room to grow sideways. Outside stairs stand in the rear yard.
 static func with_storey(source:Dictionary)->Dictionary:
+	Aside.breathe()
 	var plan:=source.duplicate(true)
 	var box:=rooms_box(plan)
 	var middle:=box.get_center().x
@@ -612,6 +628,7 @@ static func with_storey(source:Dictionary)->Dictionary:
 
 # Candidate plans for one street plot, most compact first on a narrow plot.
 static func street_variants(plan:Dictionary,position:Vector2,lot_width:float,age:int,finish:="")->Array[Dictionary]:
+	Aside.breathe()
 	var result:Array[Dictionary]=[]
 	if age<1 or not rect_rooms(plan):return result
 	var spin:=posmod(hash([Vector2i(position.round()),"street"]),6)
@@ -648,6 +665,7 @@ static func plot_frame(parcel:PackedVector2Array,center:Vector2,yaw:float)->Dict
 const PARTY_GAP:=.14
 
 static func street_line_position(plan:Dictionary,center:Vector2,yaw:float,frame:Dictionary,party:=0.)->Vector2:
+	Aside.breathe()
 	var box:=floor_box(plan)
 	var spare:=maxf(0.,(float(frame.width)-.18)*.5-(box.size.x*.5+.42)-.05)
 	var hand: float=[-1.,1.,0.][posmod(hash([Vector2i(center.round()),"side"]),3)]
@@ -664,6 +682,7 @@ static func street_line_position(plan:Dictionary,center:Vector2,yaw:float,frame:
 # facing the court, then the street. Never cut into a door or another
 # window. A short landlocked wall may need to lose the opening.
 static func face_openings(level:Dictionary,shared:Dictionary) -> void:
+	Aside.breathe()
 	if not Sections.attached_row(shared) or level.get("openings",[]).is_empty():return
 	var bounds:=rooms_box(level)
 	if not bounds.has_area():return
@@ -710,6 +729,7 @@ static func face_openings(level:Dictionary,shared:Dictionary) -> void:
 
 
 static func fit_automatic(id:String, position:Vector2, angles:Array, nav:LocalNavigation, buildings:Array, heights:Array, stock:Dictionary, shapes:Array, visual:=PackedVector4Array(), depth:=4., anchor:=false, inside:=Callable(), clear:=Callable(), parcel:=PackedVector2Array(),strict_parcel:=false,strict_larger:=false,street_front:=false,party:=0.,zone:="",dense_row:=false,context:="",frontages:Dictionary={},preset_band:=-1)->Dictionary:
+	Aside.breathe()
 	var blockers:Array=[]
 	var neighbours:Array[PackedVector2Array]=[]
 	var Fort:=preload("res://scripts/fortress_frontage.gd")
@@ -843,6 +863,7 @@ static func level_plan(plan:Dictionary,position:Vector2,yaw:float,heights:Array,
 	return high-low<=1.8
 
 static func choose(id: String, mode: int, position: Vector2, angle: Variant, seed_value: int, nav: LocalNavigation, buildings: Array, heights: Array, stock: Dictionary={},visual:=PackedVector4Array(), approaches: Array=[]) -> Dictionary:
+	Aside.breathe()
 	var order:Array=automatic_shapes(id,position,seed_value,stock) if mode==0 else [mode-1]
 	var start:=int(order[0])
 	var neighbors := []

@@ -1,5 +1,6 @@
 class_name ArmyExperience
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 const ECON=preload("res://data/economy.json")
 const GRADES={"mobilized":0.4,"standard":1.0,"elite":1.4}
 
@@ -13,6 +14,7 @@ static func experience_bonus(army: Dictionary) -> float:
  return 1.0+2.0*(army_level(army)-1)/9.0
 
 static func unit_stats(definition: Dictionary,unit: Dictionary,army: Variant=null) -> Dictionary:
+ Aside.breathe()
  var result:=definition.duplicate(true)
  var raw_experience: Variant=unit.get("experienceMultiplier")
  var experience: float=experience_bonus(army) if army!=null else (1.0 if raw_experience==null else float(raw_experience))
@@ -33,6 +35,7 @@ static func is_garrisoned(unit: Dictionary) -> bool:
  return true
 
 static func sync_army_stats(state: Dictionary,army: Dictionary) -> void:
+ Aside.breathe()
  var factor:=experience_bonus(army);army.level=army_level(army)
  for unit in state.units:
   if unit.team!=army.team or int(unit.get("armyId",0))!=int(army.get("id",0)) or is_garrisoned(unit):continue
@@ -69,6 +72,7 @@ static func initialize(state: Dictionary) -> void:
   sync_army_stats(state,army)
 
 static func reward_battle_experience(state: Dictionary,battle: Dictionary) -> Array:
+ Aside.breathe()
  var awards: Array=[]
  if not battle.get("result") or battle.get("experienceAwarded",false):return awards
  var groups: Dictionary={}

@@ -1,5 +1,6 @@
 class_name MineralSites
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 const Terrain=preload("res://scripts/detail_terrain.gd")
 const TYPES:={"quarry":"stone","mine":"ore","coppermine":"copper","tinmine":"tin","claypit":"clay","gem_mine":"gems","oilwell":"oil"}
 const KINDS:=["stone","ore","copper","tin","clay","gems","oil"]
@@ -14,6 +15,7 @@ static func mineral_site(world: Dictionary,type: String) -> Variant:
 	return null
 
 static func consolidate(world: Dictionary,cell: Dictionary,buildings: Array=[],is_dry: Callable=Callable()) -> void:
+	Aside.breathe()
 	if world.get("mineralSitesVersion",0)==1:return
 	var heights: Array=cell.detail.heights
 	for kind in KINDS:
@@ -96,6 +98,7 @@ static func placement(world: Dictionary,type: String,p: Dictionary,buildings: Ar
 	return {"p":{"x":site.x,"z":site.z},"depositId":site.id}
 
 static func harvest(world: Dictionary,b: Dictionary,definition: Dictionary,dt: float,multiplier:=1.0) -> float:
+	Aside.breathe()
 	var id: int=b.get("depositId",-1)
 	if id<0 or id>=world.resources.size() or world.resources[id].get("removed",false) or world.resources[id].amount<=0:
 		b.status="The deposit is exhausted";return 0.0

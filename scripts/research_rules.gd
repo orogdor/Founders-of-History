@@ -1,5 +1,6 @@
 class_name ResearchRules
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 const ResearchEffects=preload("res://scripts/research_effects.gd")
 
 const DATA := preload("res://data/research.json")
@@ -41,6 +42,7 @@ static func missing_topics(r:Dictionary,id:String,known:Array)->int:
 # When the only remaining topics depend on an older skipped branch,
 # return a target for the caller to resolve through its prerequisite planner.
 static func next_topic(r:Dictionary,age:int,known:Array)->String:
+	Aside.breathe()
 	var choice:=""
 	var blocked:=""
 	var best:=-INF
@@ -61,6 +63,7 @@ static func projected_state(r:Dictionary,planned:Array)->Dictionary:
 	return {"known":planned,"legacyGates":r.get("legacyGates",[])}
 
 static func tech_block(research: Dictionary, id: String) -> String:
+	Aside.breathe()
 	var techs: Dictionary = DATA.data.techs
 	if not techs.has(id):
 		return "Unknown technology."
@@ -105,6 +108,7 @@ static func prune_queue(research:Dictionary) -> void:
 	research.queue=retained
 
 static func start_research(state: Dictionary, team: int, id: String) -> Dictionary:
+	Aside.breathe()
 	var research: Dictionary = state.research[team]
 	var error := tech_block(research, id)
 	if error != "":
@@ -126,6 +130,7 @@ static func start_research(state: Dictionary, team: int, id: String) -> Dictiona
 	return {"ok": true}
 
 static func buy_research(state: Dictionary,team: int) -> Dictionary:
+	Aside.breathe()
 	var research: Dictionary=state.research[team];var id: Variant=research.active
 	if id==null:return {"error":"No research is in progress."}
 	var town: Dictionary={};var highest: float=-INF
@@ -139,6 +144,7 @@ static func buy_research(state: Dictionary,team: int) -> Dictionary:
 	return {"ok":true,"id":id,"town":town.name}
 
 static func queue_research(state: Dictionary, team: int, id: String) -> Dictionary:
+	Aside.breathe()
 	var research: Dictionary = state.research[team]
 	if id in research.known or research.active == id or id in research.queue:
 		return {"error": "This topic is already researched or queued."}
@@ -187,6 +193,7 @@ static func research_cost(state: Dictionary, tech: Dictionary) -> float:
 # Convert only old saves. Keep the fraction learned, including partial boosts
 # and a completed discovery still awaiting its material payment.
 static func restore_progress(state:Dictionary)->void:
+	Aside.breathe()
 	for r:Dictionary in state.research:
 		var scale:=int(r.get("pointScale",0))
 		if scale>=2:continue
@@ -226,6 +233,7 @@ static func education_label(kind:String)->String:
 	return TranslationServer.translate("Local discovery points ×%s")%point_text(EDUCATION[kind][1])
 
 static func education(city: Dictionary, building_kinds: Variant = null, known: Array = []) -> Dictionary:
+	Aside.breathe()
 	var roles:Dictionary={}
 	var contexts := [city]
 	contexts.append_array(city.get("districts",{}).values())
@@ -259,6 +267,7 @@ static func city_science(city: Dictionary, known: Array = []) -> Dictionary:
 		"buildings":local-base,"discoveries":local*(discovery_multiplier-1.),"total":local*discovery_multiplier}
 
 static func science_rate(state: Dictionary, team: int, facts: Variant = null) -> float:
+	Aside.breathe()
 	var known:Array=state.research[team].get("known",[])
 	var total := 0.0
 	var kinds: Variant = null
@@ -276,6 +285,7 @@ const EUREKAS := ["hunting", "fishing", "forestry", "bronze", "settlement", "woo
 const BUILDING_DISCOVERIES := {"forestry": ["lumber"], "bronze": ["lumber", "quarry"], "woodworking": ["lumber", "house"], "shipbuilding": ["lumber", "fisher"], "milling": ["farm"], "smelting": ["mine"], "navigation": ["harbor"], "horsemanship": ["pasture", "stable"], "printing": ["university"], "steelmaking": ["smelter"], "steam_engine": ["steelworks"], "electricity": ["engineworks"], "combustion": ["refinery"]}
 
 static func discovery_unlocked(state: Dictionary, team: int, id: String, team_facts: Dictionary = {}) -> bool:
+	Aside.breathe()
 	# The caller can share this snapshot across discoveries for one team's current tick.
 	if not team_facts.has("cities"):
 		var team_cities: Array = []
@@ -316,6 +326,7 @@ static func discovery_unlocked(state: Dictionary, team: int, id: String, team_fa
 	return false
 
 static func tick_research(state: Dictionary, dt: float) -> Array:
+	Aside.breathe()
 	var events: Array = []
 	for team in state.research.size():
 		var research: Dictionary = state.research[team]
@@ -383,6 +394,7 @@ static func tick_research(state: Dictionary, dt: float) -> Array:
 # With an empty queue the player's scholars carry on with the recommended
 # open topic of the current age, then the next era, until the player picks.
 static func auto_topic(state:Dictionary,team:int)->String:
+	Aside.breathe()
 	var research:Dictionary=state.research[team]
 	var age:=clampi(int(state.ages[team]),0,age_topics.size()-1)
 	var pick:=next_topic(research,age,research.known)

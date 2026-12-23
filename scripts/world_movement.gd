@@ -1,5 +1,6 @@
 class_name WorldMovement
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 const DETAIL_TILE_X := 225.0
 const DETAIL_TILE_Z := 195.0
 
@@ -15,6 +16,7 @@ static func rescale_travel(entity: Dictionary, new_duration: float) -> void:
 # Base world step for a settler on land without roads, ships, or border restrictions.
 # Callbacks for reveal and road wear are deliberately returned as events.
 static func advance_settler(entity: Dictionary, dt: float, migration_active: bool,road_boost: Callable=Callable(),record_step: Callable=Callable(),can_traverse: Callable=Callable()) -> Array:
+	Aside.breathe()
 	var events: Array = []
 	if entity.get("embarked") != null or entity.path.is_empty():
 		return events
@@ -51,6 +53,7 @@ static func advance_settler(entity: Dictionary, dt: float, migration_active: boo
 # Strategic army travel without road wear or landmark effects. Returned steps
 # allow the caller to reveal scout vision and connect those systems later.
 static func advance_army(state: Dictionary,army: Dictionary,dt: float,migration_active: bool,can_traverse: Callable,road_boost: Callable=Callable(),record_step: Callable=Callable()) -> Array:
+	Aside.breathe()
 	var events: Array=[]
 	if army.get("embarked")!=null or army.get("path",[]).is_empty():return events
 	var multiplier:=ArmyExperience.travel_multiplier(state,army)

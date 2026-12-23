@@ -1,5 +1,6 @@
 class_name WorldDiscoveries
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 
 const Grid=preload("res://scripts/campaign_grid.gd")
 const MASK:=0xffffffff
@@ -25,6 +26,7 @@ static func village_type(landmark: Dictionary) -> String:
 	return "raiders" if text_hash(str(landmark.id)+":kind")<0.42 else "traders"
 
 static func village_layout(landmark: Dictionary) -> Array:
+	Aside.breathe()
 	var out: Array=[];var id:=str(landmark.id);var h:=text_hash(id)
 	var add=func(type: String,x: float,z: float,angle: float):
 		out.append({"type":type,"x":floorf(x+0.5),"z":floorf(z+0.5),"hp":1000,"ready":true,"team":-1,"buildingRotationV228":angle})
@@ -64,6 +66,7 @@ static func village_layout(landmark: Dictionary) -> Array:
 	return out
 
 static func create_landmarks(cells: Array,seed: int,starts: Array) -> Array:
+	Aside.breathe()
 	var candidates: Array=[]
 	for cell in cells:
 		if not cell.land or cell.mountain or cell.get("river",false) or float(cell.h)<=4 or float(cell.h)>=30:continue
@@ -104,6 +107,7 @@ static func frontier(c: int,r: int,seen: Dictionary) -> bool:
 	return false
 
 static func exploration_path(state: Dictionary,grid: Array,army: Dictionary,passable: Callable) -> Variant:
+	Aside.breathe()
 	if army.is_empty() or not passable.call({"c":army.c,"r":army.r}):return null
 	var seen: Dictionary=state.explored[army.team]
 	var sites: Array=[]
@@ -143,6 +147,7 @@ static func exploration_path(state: Dictionary,grid: Array,army: Dictionary,pass
 	return null
 
 static func collect(state: Dictionary,team: int,pos: Dictionary) -> Dictionary:
+	Aside.breathe()
 	var found: Dictionary={}
 	for landmark in state.get("landmarks",[]):
 		if landmark.get("claimedBy")==null and int(landmark.c)==int(pos.c) and int(landmark.r)==int(pos.r):found=landmark;break
@@ -158,6 +163,7 @@ static func collect(state: Dictionary,team: int,pos: Dictionary) -> Dictionary:
 	return announce(state,team,found,"Friendly village discovered! "+", ".join(earned)+".")
 
 static func award(state: Dictionary,team: int,pos: Dictionary,reward: Dictionary) -> Array[String]:
+	Aside.breathe()
 	var earned: Array[String]=[]
 	for kind in reward:
 		var amount: float=reward[kind]
@@ -246,6 +252,7 @@ static func village_id(site:Dictionary)->int:
 	return -VILLAGE_BASE-int(site.r)*Grid.COLS-int(site.c)
 
 static func trade_with_village(state: Dictionary,landmark_id: String,offer_id: String,team:=0) -> Dictionary:
+	Aside.breathe()
 	var landmark: Dictionary={}
 	for candidate in state.get("landmarks",[]):
 		if str(candidate.id)==landmark_id:landmark=candidate;break
@@ -318,6 +325,7 @@ static func party_at(state: Dictionary,site: Dictionary,team:=0) -> bool:
 	return false
 
 static func site_clue(state: Dictionary,grid: Array,site: Dictionary) -> Dictionary:
+	Aside.breathe()
 	var options: Array=[]
 	for kind in ["ruins","water","trade"]:
 		var target: Dictionary={}
@@ -343,6 +351,7 @@ static func clue_text(clue: Dictionary) -> String:
 	return ""
 
 static func survey(state: Dictionary,grid: Array,site: Dictionary,action: String) -> Dictionary:
+	Aside.breathe()
 	if site.get("kind")!="ruins" or site.get("claimedBy")!=null:return {"error":"This site has already been explored."}
 	if not party_at(state,site):return {"error":"Bring an explorer or settler to the ruins."}
 	var stage:=int(site.get("surveyStage",0))
@@ -365,6 +374,7 @@ static func survey(state: Dictionary,grid: Array,site: Dictionary,action: String
 	return announce(state,0,site,message+", ".join(earned)+".")
 
 static func village_profile(grid: Array,landmark: Dictionary,forest_at:=Callable()) -> String:
+	Aside.breathe()
 	var c:=int(landmark.c);var r:=int(landmark.r)
 	var trees:=0
 	var wet:=false
@@ -380,6 +390,7 @@ static func village_profile(grid: Array,landmark: Dictionary,forest_at:=Callable
 	return "fish" if wet else "forest" if trees>=3 else "pastoral"
 
 static func initialize_villages(state: Dictionary,grid: Array,forest_at:=Callable()) -> void:
+	Aside.breathe()
 	for landmark in state.get("landmarks",[]):
 		if village_type(landmark)!="traders":continue
 		if not landmark.has("nearbyGoods") and not grid.is_empty():
@@ -398,6 +409,7 @@ static func initialize_villages(state: Dictionary,grid: Array,forest_at:=Callabl
 		landmark.villageEconomy={"profile":key,"stock":stock,"stage":0,"tradeDays":0,"day":floori(float(state.time)/DAY)}
 
 static func village_needs(landmark: Dictionary) -> Dictionary:
+	Aside.breathe()
 	var economy: Dictionary=landmark.get("villageEconomy",{})
 	if economy.is_empty():return {}
 	var uses: Dictionary=VILLAGE_PROFILES[economy.profile].uses
@@ -410,6 +422,7 @@ static func village_needs(landmark: Dictionary) -> Dictionary:
 	return needs
 
 static func tick_villages(state: Dictionary) -> bool:
+	Aside.breathe()
 	var changed:=false
 	var day:=floori(float(state.time)/DAY)
 	for landmark in state.get("landmarks",[]):
@@ -459,6 +472,7 @@ static func tick_villages(state: Dictionary) -> bool:
 	return changed
 
 static func village_offers(landmark: Dictionary,age: int) -> Array:
+	Aside.breathe()
 	var economy: Dictionary=landmark.get("villageEconomy",{})
 	if economy.is_empty():return trade_offers(age)
 	var needs:=village_needs(landmark)

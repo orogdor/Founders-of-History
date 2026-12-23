@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 const Wall=preload("res://scripts/wall_draw.gd")
 const CORE=["hall","house","well","market","study","warehouse","cellar","scriptorium","library","chapel"]
 const FORTS=["palisade","stonewall","reinforced_wall","woodgate","gatehouse","watchtower","stonetower"]
@@ -40,6 +41,7 @@ static func radius(angle:float,hall:Vector2,core:Array,base_x:float,base_z:float
 # The first occupied quarter defines the curtain. Use title corners where
 # available so an angled house or a rear court stays on the defended side.
 static func developed_boundary(core:Array)->PackedVector2Array:
+ Aside.breathe()
  var corners:=PackedVector2Array()
  for building:Dictionary in core:
   var centre:=point(building)
@@ -73,6 +75,7 @@ static func sample_edge(a:Dictionary,b:Dictionary,kind:String)->Array:
   var p:=dict(first.lerp(end,float(i)/n));p.kind=kind;result.append(p)
  return result
 static func finish_run(run:Array,slots:Array,wall:String,buildings:Array,passable:Callable,feature:Callable,height:Callable,crosses:Callable)->bool:
+ Aside.breathe()
  if run.size()<2:run.clear();return true
  var plan:=Wall.plan(run,"curved",128,passable)
  if plan.has("error"):run.clear();return false
@@ -87,6 +90,7 @@ static func finish_run(run:Array,slots:Array,wall:String,buildings:Array,passabl
 
 # Port of terrainDefensePlanV176. All coordinates are city-relative.
 static func plan(city:Dictionary,buildings:Array,seed:int,passable:Callable,feature:Callable,height:Callable,crosses:Callable,roads:Array=[],extra:=0.0,wall:="palisade",wide:=false)->Variant:
+ Aside.breathe()
  var hall:Dictionary={"x":0,"z":0}
  for b in buildings:
   if b.type=="hall" and float(b.get("hp",0))>0:hall=b;break

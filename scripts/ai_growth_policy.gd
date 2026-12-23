@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 ## Demand gates shared by ordinary town construction and rural expansion.
 const Economy=preload("res://scripts/economy_rules.gd")
 const Needs=preload("res://scripts/city_needs.gd")
@@ -34,6 +35,7 @@ static func needs_housing(buildings:Array,pop:float)->bool:
 # Families can leave shared quarters once they can afford their own home.
 # Keep the number of offers tied to both population and household demand.
 static func independent_home(city:Dictionary)->bool:
+	Aside.breathe()
 	var accounts:Dictionary=city.get("familyAccounts",{})
 	var realm:Dictionary=city.economy.realms[int(city.team)]
 	var pop:=float(realm.pop)
@@ -62,6 +64,7 @@ static func minimum_population(type:String)->float:
 	return 10.
 
 static func workload(buildings:Array,stock:Dictionary)->float:
+	Aside.breathe()
 	var jobs:=0.
 	var stores:=Economy.storage_counts(buildings)
 	for b:Dictionary in buildings:
@@ -78,6 +81,7 @@ static func workload(buildings:Array,stock:Dictionary)->float:
 	return jobs
 
 static func can_develop(type:String,city:Dictionary,foundation:Array=[],priority:=0.)->bool:
+	Aside.breathe()
 	var buildings:Array=city.economy.buildings;var realm:Dictionary=city.economy.realms[int(city.team)];var pop:=float(realm.pop);var stock:Dictionary=realm.resources
 	if type=="house":return (priority>=400. and type in foundation) or needs_housing(buildings,pop) or independent_home(city)
 	if type in foundation:return true

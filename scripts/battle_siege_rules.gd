@@ -1,5 +1,6 @@
 class_name BattleSiegeRules
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 const Fort=preload("res://scripts/fortification_profile.gd")
 
 const PROFILES={
@@ -17,6 +18,7 @@ static func prepare_wall(building: Dictionary) -> void:
  building.hp=float(profile.hp)*clampf(health/old,0,1);building.damageMaxHp=profile.hp;building.wallRulesVersion=114
 
 static func structural_multiplier(kind: String,type: String) -> float:
+ Aside.breathe()
  var material: String=PROFILES.get(type,{}).get("material","stone")
  if kind=="siege_tower":return 0
  if kind=="battering_ram":return 4 if material=="gate" else 2.5 if material=="wood" else 0.12
@@ -44,6 +46,7 @@ static func cover(attacker: Dictionary,target: Dictionary,projectile: Variant) -
  return float(PROFILES.get(unit.get("wallType",""),{}).get("cover",0.45)) if ay<ty-1 else 0.85
 
 static func wall_blocks_shot(battle: Dictionary,from: Dictionary,to: Dictionary,from_y:=0.0,to_y:=0.0) -> bool:
+ Aside.breathe()
  var start:=Vector2(float(from.x),float(from.z))
  var finish:=Vector2(float(to.x),float(to.z))
  if start.is_equal_approx(finish):return false

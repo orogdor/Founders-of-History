@@ -1,9 +1,11 @@
 class_name MinPriorityQueue
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 var keys: Array[float] = []
 var values: Array[int] = []
 
 func push(key: float, value: int) -> void:
+	Aside.breathe()
 	var index := values.size()
 	keys.append(key)
 	values.append(value)
@@ -17,6 +19,7 @@ func push(key: float, value: int) -> void:
 	values[index] = value
 
 func pop() -> int:
+	Aside.breathe()
 	var top := values[0]
 	var last_key: float = keys.pop_back()
 	var last_value: int = values.pop_back()

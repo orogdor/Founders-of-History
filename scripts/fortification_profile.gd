@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 ## Shared dimensions for drawing, navigation, rendering and guards.
 const WALLS=["palisade","stonewall","reinforced_wall"]
 const TOWERS=["watchtower","stonetower"]
@@ -37,6 +38,7 @@ static func blocking_height(b:Dictionary,fallback:=0) -> float:
 	return 1.7 if small_timber(b) else floor_height(b,fallback)
 
 static func floor_height(b: Dictionary,fallback:=0) -> float:
+	Aside.breathe()
 	var age:=era(b,fallback);var type:=str(b.get("type",""))
 	# A small stockade is ground-level cover, without a raised guard walk.
 	if small_timber(b):return 0.0

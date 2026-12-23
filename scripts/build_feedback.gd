@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 
 const Economy = preload("res://scripts/economy_rules.gd")
 
@@ -6,6 +7,7 @@ static func cost_for(type: String) -> Dictionary:
 	return Economy.DATA.data.buildings.get(type, {}).get("cost", {})
 
 static func shortage(stock: Dictionary, cost: Dictionary) -> Dictionary:
+	Aside.breathe()
 	var result: Dictionary = {}
 	for key in cost:
 		if key == "bread":
@@ -36,6 +38,7 @@ static func cost_line(cost: Dictionary) -> String:
 	return "Free" if cost.is_empty() else format(cost)
 
 static func entrance_marker(door:Vector2,front:Vector2,road:Vector2,height_at:Callable,parcel:=PackedVector2Array())->ArrayMesh:
+	Aside.breathe()
 	var surface:=SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var mat:=StandardMaterial3D.new()

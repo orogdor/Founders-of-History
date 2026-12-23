@@ -1,5 +1,6 @@
 class_name BuilderSim
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 const ResearchEffects=preload("res://scripts/research_effects.gd")
 const Shifts=preload("res://scripts/resident_shifts.gd")
 const Nav = preload("res://scripts/local_navigation.gd")
@@ -23,6 +24,7 @@ static func site_key(context:Dictionary,index:int,upgrade:bool)->String:
 # can have several carts claiming the same units. Drop only the duplicate
 # claims, without refunding or consuming any of the original reservation.
 static func unladen_materials(city:Dictionary,jobs:Array,workers:Array,count:int)->Dictionary:
+	Aside.breathe()
 	var available:Dictionary={}
 	for task:Dictionary in jobs:
 		var key:=site_key(task.get("ctx",city),int(task.index),task.has("owner"))
@@ -53,6 +55,7 @@ static func load_cart(worker:Dictionary,key:String,available:Dictionary,capacity
 # Reserve existing assignments before giving newly free builders a site. A
 # loaded cart completes its delivery even when another district places an order.
 static func assign_sites(city:Dictionary,jobs:Array,workers:Array,active:int)->Array:
+	Aside.breathe()
 	var count:=mini(active,workers.size())
 	var assignments:Array=[]
 	if jobs.is_empty() or count<=0:return assignments
@@ -122,6 +125,7 @@ static func assign_sites(city:Dictionary,jobs:Array,workers:Array,active:int)->A
 # Multiple same-tile builders use independent route caches. Cross-tile travel
 # and traffic reservations remain separate work.
 static func tick(state: Dictionary,city: Dictionary,nav: LocalNavigation,dt: float,nav_cache: Dictionary={}) -> Dictionary:
+	Aside.breathe()
 	dt=Shifts.construction_time(city,float(state.get("time",0)),dt)
 	if dt<=0:return {}
 	var economy: Dictionary=city.economy;var jobs: Array=[];var hall: Dictionary={}
@@ -162,6 +166,7 @@ static func tick(state: Dictionary,city: Dictionary,nav: LocalNavigation,dt: flo
 	return {"completed":completed[0],"completed_all":completed} if not completed.is_empty() else {}
 
 static func tick_worker(state: Dictionary,city: Dictionary,worker: Dictionary,job: Dictionary,job_index: int,_hall: Dictionary,nav: LocalNavigation,dt: float,share: float,owner: Dictionary={},available:Dictionary={}) -> bool:
+	Aside.breathe()
 	var job_key:=site_key(city,job_index,not owner.is_empty())
 	if float(job.get("materialsRemaining",0))>0:
 		if worker.get("materialJob")!=job_key:
@@ -208,6 +213,7 @@ static func tick_worker(state: Dictionary,city: Dictionary,worker: Dictionary,jo
 ## kõik ukse ees üksteise sees. Kui kohta ei leidu, jääb uks.
 const WORK_SPOTS:=[Vector2(0,1),Vector2(-.6,1),Vector2(.6,1),Vector2(-1,0),Vector2(1,0),Vector2(0,-1),Vector2(-1,-.6),Vector2(1,-.6)]
 static func work_spot(job: Dictionary,worker: Dictionary,nav: LocalNavigation) -> Dictionary:
+	Aside.breathe()
 	var door:=Nav.door(job)
 	var size: Variant=Nav.clearance(job)
 	if size==null or str(job.get("type","")) in FortProfileTypes.WALLS+FortProfileTypes.GATES or job.has("landEntry") or job.has("accessEntry"):return door
@@ -226,6 +232,7 @@ static func work_spot(job: Dictionary,worker: Dictionary,nav: LocalNavigation) -
 	return open
 
 static func usable_depot(city: Dictionary,worker: Dictionary,job: Dictionary,nav: LocalNavigation) -> Variant:
+	Aside.breathe()
 	var buildings: Array=city.economy.buildings
 	var from: Variant=nav.nearest(worker,9);var destination: Variant=nav.nearest(Nav.door(job),9)
 	if from==null or destination==null:return null
@@ -250,6 +257,7 @@ static func depot_reachable(building: Dictionary,from: Dictionary,destination: D
 	return door!=null and nav.reachable(from,door) and nav.reachable(door,destination)
 
 static func clear_footprint(world: Dictionary, building: Dictionary) -> void:
+	Aside.breathe()
 	var size: Variant = Nav.clearance(building)
 	var rx := maxf(3.6,size.rx if size!=null else 0)+0.5
 	var rz := maxf(3.5,size.rz if size!=null else 0)+0.5

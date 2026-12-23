@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 ## Repair an inherited perimeter around later obstacles, retaining standing walls.
 const Wall=preload("res://scripts/wall_draw.gd")
 const Profile=preload("res://scripts/fortification_profile.gd")
@@ -9,6 +10,7 @@ const Terrain=preload("res://scripts/terrain_defense_plan.gd")
 const NATURAL_BARRIERS=["mountain","cliff","water","river"]
 
 static func at(p:Vector2,buildings:Array,ready:=false)->bool:
+	Aside.breathe()
 	for b:Dictionary in buildings:
 		if b.get("virtual",false) or float(b.get("hp",0))<=0 or (ready and not b.get("ready",false)):continue
 		if b.type in Profile.WALLS and Wall.wall_point_inside(p,b,.15):return true
@@ -21,6 +23,7 @@ static func at(p:Vector2,buildings:Array,ready:=false)->bool:
 	return false
 
 static func covered(slot:Dictionary,buildings:Array,ready:=false)->bool:
+	Aside.breathe()
 	if slot.type in Profile.GATES+Profile.TOWERS:
 		for b:Dictionary in buildings:
 			if float(b.get("hp",0))<=0 or b.get("virtual",false) or (ready and not b.get("ready",false)):continue
@@ -45,6 +48,7 @@ static func obstacle(p:Vector2,buildings:Array,pad:=3.0)->bool:
 	return false
 
 static func survey_height(p:Vector2,buildings:Array,passable:Callable,height:Callable,samples:Dictionary)->float:
+	Aside.breathe()
 	if samples.has(p):return samples[p]
 	var level:=INF
 	if passable.call(p.x,p.y) and not obstacle(p,buildings):
@@ -67,6 +71,7 @@ static func line_clear(a:Vector2,b:Vector2,buildings:Array,passable:Callable,hei
 	return true
 
 static func route(a:Vector2,b:Vector2,buildings:Array,passable:Callable,height:Callable)->Array:
+	Aside.breathe()
 	# Adjacent search edges share most samples. Never expand a search whose
 	# endpoint is inside an occupied footprint or a gate opening.
 	var samples:Dictionary={}
@@ -107,6 +112,7 @@ static func route(a:Vector2,b:Vector2,buildings:Array,passable:Callable,height:C
 	return []
 
 static func submerged(slot:Dictionary,buildings:Array,feature:Callable)->bool:
+	Aside.breathe()
 	if not feature.is_valid() or covered(slot,buildings):return false
 	var ends:=Wall.end_points(slot);var count:=maxi(1,ceili(ends[0].distance_to(ends[1])/.25))
 	for i in range(count+1):
@@ -120,6 +126,7 @@ static func submerged(slot:Dictionary,buildings:Array,feature:Callable)->bool:
 	return true
 
 static func recover_coast(plan:Dictionary,buildings:Array,feature:Callable)->bool:
+	Aside.breathe()
 	var remove:=[]
 	for slot:Dictionary in plan.get("slots",[]):
 		if submerged(slot,buildings,feature):remove.append(slot)
@@ -151,6 +158,7 @@ static func recover_coast(plan:Dictionary,buildings:Array,feature:Callable)->boo
 	return true
 
 static func shore_terminal(slot:Dictionary,passable:Callable,feature:Callable,height:Callable)->Dictionary:
+	Aside.breathe()
 	if slot.type not in Profile.WALLS or slot.get("coastalShoreRepair",false):return {}
 	var ends:=Wall.end_points(slot);var a:Vector2=ends[0];var b:Vector2=ends[1]
 	var length:=a.distance_to(b);var count:=maxi(1,ceili(length/.1));var first:=-1;var last:=-1;var wet:=false;var land_ended:=false
@@ -181,6 +189,7 @@ static func shore_terminal(slot:Dictionary,passable:Callable,feature:Callable,he
 # On an oblique bank the straight dry remnant can be too short to stand.
 # Turn the last paid panel from its dry joint to a nearby usable landing.
 static func bank_turn(slot:Dictionary,passable:Callable,feature:Callable,height:Callable,buildings:Array,site_ok:Callable)->Dictionary:
+	Aside.breathe()
 	if slot.type not in Profile.WALLS or slot.get("coastalShoreRepair",false):return {}
 	var ends:=Wall.end_points(slot)
 	var start:Vector2=ends[0];var finish:Vector2=ends[1]
@@ -214,6 +223,7 @@ static func bank_turn(slot:Dictionary,passable:Callable,feature:Callable,height:
 	return {}
 
 static func repair_shore(plan:Dictionary,buildings:Array,passable:Callable,feature:Callable,height:Callable,site_ok:Callable=Callable())->bool:
+	Aside.breathe()
 	var changed:=false
 	for i in plan.get("slots",[]).size():
 		var slot:Dictionary=plan.slots[i]
@@ -244,6 +254,7 @@ static func protects_core(boundary:Array,previous:Array,buildings:Array)->bool:
 	return true
 
 static func reroute(plan:Dictionary,buildings:Array,passable:Callable,height:Callable,crosses:Callable)->bool:
+	Aside.breathe()
 	var curtains:Array=[]
 	for slot:Dictionary in plan.get("slots",[]):
 		if slot.type in Profile.WALLS and slot.has("from") and slot.has("to"):curtains.append(slot)
@@ -311,6 +322,7 @@ static func reroute(plan:Dictionary,buildings:Array,passable:Callable,height:Cal
 	return changed
 
 static func splice_outline(boundary:Array,path:Array)->Array:
+	Aside.breathe()
 	var indices:=[]
 	for target:Vector2 in [path.front(),path.back()]:
 		var best:=-1;var distance:=INF
@@ -328,6 +340,7 @@ static func splice_outline(boundary:Array,path:Array)->Array:
 # Fit the end of a proposed panel to the gatepost. A short or oblique
 # original panel may otherwise reach into the passage on either side.
 static func fit_gate_flanks(plan:Dictionary,buildings:Array,passable:Callable,height:Callable,site_ok:Callable)->bool:
+	Aside.breathe()
 	var gates:=buildings.filter(func(b):return b.type in Profile.GATES and b.get("ready",false) and not b.get("virtual",false) and not b.get("disabled",false) and float(b.get("hp",0))>0)
 	var changed:=false
 	for i in plan.slots.size():
@@ -357,6 +370,7 @@ static func fit_gate_flanks(plan:Dictionary,buildings:Array,passable:Callable,he
 # A road gate can be fitted after a detour was surveyed. Once the standing
 # ring encloses the town, keep that passage in the plan instead of walling it off.
 static func adopt_road_gates(plan:Dictionary,buildings:Array,integrity:Dictionary)->bool:
+	Aside.breathe()
 	if integrity.missing==0 or integrity.geometry_gaps!=0 or integrity.natural_gaps!=0:return false
 	var gates:=buildings.filter(func(b):return b.type in Profile.GATES and b.get("ready",false) and not b.get("virtual",false) and not b.get("disabled",false) and float(b.get("hp",0))>0)
 	var changed:=false
@@ -382,6 +396,7 @@ static func status(plan:Dictionary,buildings:Array,feature:Callable=Callable())-
 	return status_with_geometry(plan,buildings,feature,breach(plan,buildings,feature))
 
 static func status_with_geometry(plan:Dictionary,buildings:Array,feature:Callable,has_breach:bool)->Dictionary:
+	Aside.breathe()
 	var missing:=0;var pending:=0;var total:=0;var natural_samples:=0;var natural_gaps:=0
 	for slot:Dictionary in plan.get("slots",[]):
 		if slot.type in Profile.TOWERS:continue
@@ -401,6 +416,7 @@ static func status_with_geometry(plan:Dictionary,buildings:Array,feature:Callabl
 # Test the built geometry itself: an attacker with the gates shut must not
 # have an open ground route from the town core to the outside of its ring.
 static func breach(plan:Dictionary,buildings:Array,feature:Callable)->bool:
+	Aside.breathe()
 	var outline:Array=plan.get("outlineV176",[])
 	if outline.size()<3:return true
 	var bounds:=Rect2(Terrain.point(outline[0]),Vector2.ZERO);var center:=Vector2.ZERO

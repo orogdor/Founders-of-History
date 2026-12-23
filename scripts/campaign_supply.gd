@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 
 const Relations=preload("res://scripts/diplomacy_rules.gd")
 const Armies=preload("res://scripts/army_management.gd")
@@ -19,6 +20,7 @@ static func record(city:Dictionary,now:float,message:String)->void:
 	if city.chronicle.size()>12:city.chronicle.pop_back()
 
 static func surplus(city:Dictionary,now:float=-1.,minimum:float=3.)->float:
+	Aside.breathe()
 	var realm:Dictionary=city.economy.realms[city.team]
 	if realm.get("needsShortage",false) or realm.get("foodShortage",false):return 0.
 	var daily:=float(realm.pop)*Economy.MEAL
@@ -31,6 +33,7 @@ static func surplus(city:Dictionary,now:float=-1.,minimum:float=3.)->float:
 	return maxf(0.,Needs.food_total(realm.resources)-reserve)
 
 static func provisions(city:Dictionary,request:float,manifest:Dictionary={},now:float=-1.)->float:
+	Aside.breathe()
 	var realm:Dictionary=city.economy.realms[city.team]
 	var stock:Dictionary=realm.resources
 	var left:=minf(request,surplus(city,now))
@@ -59,6 +62,7 @@ static func contract_budget(city:Dictionary)->float:
 	return maxf(0.,float(realm.resources.get("gold",0))-reserve)
 
 static func purchase_rations(city:Dictionary,now:float,missing:float,manifest:Dictionary={})->float:
+	Aside.breathe()
 	if missing<=.00001:return 0.
 	var budget:=contract_budget(city)
 	if budget<=.00001:return 0.
@@ -89,6 +93,7 @@ static func wagon_limit(city:Dictionary)->float:
 	return limit
 
 static func dispatch(state:Dictionary,army:Dictionary,need:float,path:Callable)->void:
+	Aside.breathe()
 	var team:=int(army.team)
 	if int(state.ages[team])<1 or not incoming(state,army).is_empty():return
 	var towns:Array=state.cities.filter(func(c):return c.team==team and not c.get("besieged",false) and distance(c,army)<=16 and distance(c,army)>0 and (surplus(c,state.time)>.01 or contract_budget(c)>.01))
@@ -107,6 +112,7 @@ static func dispatch(state:Dictionary,army:Dictionary,need:float,path:Callable)-
 		return
 
 static func intercept(state:Dictionary,cart:Dictionary)->bool:
+	Aside.breathe()
 	var guards:=0
 	var attackers:={}
 	for army:Dictionary in state.armies:
@@ -133,6 +139,7 @@ static func intercept(state:Dictionary,cart:Dictionary)->bool:
 # Find a safe unloading point. A full cellar, severed road or captured
 # home does not destroy cargo or give it to the new ruler.
 static func return_destination(state:Dictionary,cart:Dictionary,path:Callable)->Dictionary:
+	Aside.breathe()
 	var towns:Array=state.cities.filter(func(c):return c.team==cart.team and not c.get("besieged",false))
 	towns.sort_custom(func(a,b):return (-1 if a.id==cart.from else distance(a,cart))<(-1 if b.id==cart.from else distance(b,cart)))
 	for town:Dictionary in towns:
@@ -150,6 +157,7 @@ static func free_storage(city:Dictionary)->float:
 	return maxf(0.,Economy.storage_limit(sites,"bread")-Economy.food_storage_total(stock))
 
 static func unload(city:Dictionary,cart:Dictionary)->bool:
+	Aside.breathe()
 	var free:=free_storage(city)
 	var stock:Dictionary=city.economy.realms[city.team].resources
 	for key:String in cart.manifest.keys():
@@ -164,6 +172,7 @@ static func unload(city:Dictionary,cart:Dictionary)->bool:
 	return false
 
 static func advance(state:Dictionary,dt:float,path:Callable,passable:Callable)->void:
+	Aside.breathe()
 	if dt<=0.:return
 	for cart:Dictionary in state.get("supplyWagons",[]).duplicate():
 		if intercept(state,cart):
@@ -230,6 +239,7 @@ static func advance(state:Dictionary,dt:float,path:Callable,passable:Callable)->
 # Collect local requests before distributing supplies. The same share of
 # each order is met if several companies draw on one town at once.
 static func review(state:Dictionary,path:Callable)->void:
+	Aside.breathe()
 	if not state.has("supplyWagons"):state.supplyWagons=[]
 	var local:={}
 	var companies:=[]
@@ -315,6 +325,7 @@ static func review(state:Dictionary,path:Callable)->void:
 				break
 
 static func report(state:Dictionary,army:Dictionary)->String:
+	Aside.breathe()
 	var units:=troops(state,army)
 	if units.is_empty():return TranslationServer.translate("No field troops to provision.")
 	var held:=0.

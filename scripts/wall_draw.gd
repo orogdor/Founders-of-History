@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 const Profile=preload("res://scripts/fortification_profile.gd")
 const SPACING:=7.0
 const MAX_SEGMENTS:=10
@@ -12,6 +13,7 @@ static func as_point(p: Vector2) -> Dictionary:
  return {"x":p.x,"z":p.y}
 
 static func face_interior(wall: Dictionary,hall: Vector2,reverse: bool) -> void:
+ Aside.breathe()
  var angle:=Profile.angle(wall)
  var inward:=Vector2(sin(angle),cos(angle))
  var side:=inward.dot(hall-point(wall))
@@ -28,6 +30,7 @@ static func face_interior(wall: Dictionary,hall: Vector2,reverse: bool) -> void:
 
 # The wall runs along local X and the inhabited side is local +Z.
 static func align_planned_structure(b:Dictionary,neighbors:Array) -> void:
+ Aside.breathe()
  if b.type not in Profile.TOWERS and b.type not in Profile.GATES:return
  if b.has("buildingRotationV228"):return
  var at:=point(b)
@@ -64,6 +67,7 @@ static func clean(points: Array) -> Array:
  return result
 
 static func smooth(points: Array,shape: String="straight") -> Array:
+ Aside.breathe()
  var path:=clean(points)
  if path.size()<2:return path
  if shape!="curved":return [path.front(),path.back()]
@@ -75,6 +79,7 @@ static func smooth(points: Array,shape: String="straight") -> Array:
  return path
 
 static func clip_shore(curve: Array,passable: Callable) -> Dictionary:
+ Aside.breathe()
  if curve.size()<2:return {"curve":curve}
  var samples:=[curve.front()]
  for i in range(1,curve.size()):
@@ -102,6 +107,7 @@ static func boundary(land: Vector2,blocked: Vector2,passable: Callable) -> Vecto
  return land
 
 static func plan(points: Array,shape: String="straight",max_segments:=MAX_SEGMENTS,passable: Callable=Callable()) -> Dictionary:
+ Aside.breathe()
  var curve:=smooth(points,shape)
  if passable.is_valid():
   var clipped:=clip_shore(curve,passable)
@@ -128,6 +134,7 @@ static func plan(points: Array,shape: String="straight",max_segments:=MAX_SEGMEN
  return {"shape":shape,"curve":curve,"sampled":sampled,"segments":segments,"length":length,"count":segments.size()}
 
 static func terrain_error(wall: Dictionary,passable: Callable,height: Callable=Callable()) -> String:
+ Aside.breathe()
  var span:=Profile.span(wall);var half:=span/2.0;var angle:=float(wall.get("wallAngleV175",NAN))
  if not is_finite(span) or span<2.4 or span>8 or not is_finite(angle):return "The wall piece's length or turning angle does not fit."
  if not passable.call(float(wall.x),float(wall.z)):return "The middle of the wall must be on dry, passable land."
@@ -143,6 +150,7 @@ static func terrain_error(wall: Dictionary,passable: Callable,height: Callable=C
  if not levels.is_empty() and float(levels.max())-float(levels.min())>1.8:return "The ground is too steep for a wall."
  return ""
 static func snap_ends(points: Array,buildings: Array,range_:=4.0) -> Array:
+ Aside.breathe()
  if points.size()<2:return points.duplicate(true)
  var result:=points.duplicate(true)
  for i in [0,result.size()-1]:
@@ -179,6 +187,7 @@ static func wall_point_inside(p: Vector2,wall: Dictionary,pad:=0.0) -> bool:
  return absf(dx*c-dz*s)<=span/2+pad and absf(dx*s+dz*c)<=depth+pad
 
 static func tower_site(type: String,at: Vector2,buildings: Array,team: int) -> Dictionary:
+ Aside.breathe()
  if type not in ["watchtower","stonetower"]:return {}
  var nearest: Dictionary={}
  var best:=2.8
@@ -195,6 +204,7 @@ static func tower_site(type: String,at: Vector2,buildings: Array,team: int) -> D
 # Snap the gate jamb to the free end of a compatible curtain. The normal
 # still points along the crossing, including when the curtain runs diagonally.
 static func gate_site(type:String,at:Vector2,buildings:Array,team:int) -> Dictionary:
+ Aside.breathe()
  if type not in Profile.GATES:return {}
  var best:=2.8
  var snap_site:Dictionary={}
@@ -227,6 +237,7 @@ static func gate_site(type:String,at:Vector2,buildings:Array,team:int) -> Dictio
  return snap_site
 
 static func gate_joins_flank(gate:Dictionary,wall:Dictionary) -> bool:
+ Aside.breathe()
  if gate.type not in Profile.GATES or wall.type not in Profile.WALLS or gate.get("team",-1)!=wall.get("team",-2):return false
  var ends:=end_points(wall)
  var half:=Profile.span(gate)*.5
@@ -259,6 +270,7 @@ static func end_points(wall: Dictionary) -> Array:
  return [Vector2(float(wall.x)-cos(angle)*half,float(wall.z)+sin(angle)*half),Vector2(float(wall.x)+cos(angle)*half,float(wall.z)-sin(angle)*half)]
 
 static func end_join(first: Dictionary,second: Dictionary) -> bool:
+ Aside.breathe()
  if first.get("type","") in Profile.WALLS and second.get("type","") in Profile.WALLS and point(first).distance_to(point(second))<1.0:return false
  var a:=first;var b:=second;var gates:=["woodgate","gatehouse"];var towers:=["watchtower","stonetower"]
  if a.get("type","") in towers and b.get("drawnWallV175",false):a=second;b=first
@@ -285,6 +297,7 @@ static func end_join(first: Dictionary,second: Dictionary) -> bool:
  return false
 
 static func visible_spans(wall: Dictionary,buildings: Array) -> Array:
+ Aside.breathe()
  var ranges: Array=[Vector2(-Profile.span(wall)*.5-float(wall.get("cliffEmbedStartV179",0)),Profile.span(wall)*.5+float(wall.get("cliffEmbedEndV179",0)))]
  # Butt the last logs into the gatepost when a sampled curve ends a
  # fraction of a metre short. The central traffic lane stays open.

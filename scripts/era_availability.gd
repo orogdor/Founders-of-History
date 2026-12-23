@@ -1,5 +1,6 @@
 class_name EraAvailability
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 const ECON=preload("res://data/economy.json")
 const RULES=preload("res://data/build_rules.json")
 const RESEARCH=preload("res://data/research.json")
@@ -8,6 +9,7 @@ const BUILDING_SUCCESSORS={"study":["scriptorium"],"scriptorium":["school"],"sch
 const UNIT_SUCCESSORS={"slinger":["iron_archer"],"spearman":["bronze_spearman"],"axeman":["bronze_axeman"],"archer":["bronze_archer"],"bronze_spearman":["infantry"],"bronze_axeman":["infantry"],"bronze_archer":["iron_archer"],"bronze_cavalry":["cavalry"],"chariot":["cavalry"],"infantry":["man_at_arms"],"cavalry":["knight","heavy_cavalry"],"iron_archer":["crossbowman"],"javelinman":["crossbowman"],"crossbowman":["arquebusier","musketeer"],"man_at_arms":["pikeman"],"halberdier":["pikeman"],"knight":["cuirassier"],"heavy_cavalry":["cuirassier"],"arquebusier":["line_infantry","rifleman"],"musketeer":["line_infantry","rifleman"],"pikeman":["line_infantry"],"cuirassier":["dragoon"],"line_infantry":["modern_infantry"],"rifleman":["modern_infantry"],"dragoon":["motorized"],"bronze_catapult":["catapult"],"catapult":["field_cannon"],"field_cannon":["industrial_artillery"],"battering_ram":["field_cannon"],"siege_tower":["field_cannon"]}
 
 static func successor(graph: Dictionary,id: String,unlocked: Callable) -> Variant:
+ Aside.breathe()
  var seen: Dictionary={};seen[id]=true
  var queue: Array=graph.get(id,[]).duplicate();var found: Variant=null
  while not queue.is_empty():
@@ -42,6 +44,7 @@ static func unit_successor(state: Dictionary,team: int,id: String,town: Dictiona
 ## material it costs is in stock or made by a ready building of the town.
 ## Food is left out: any food pays the bread share of a troop cost.
 static func fieldable(team: int,kind: String,town: Dictionary) -> bool:
+ Aside.breathe()
  var d: Dictionary=ECON.data.troops.get(kind,{})
  if d.is_empty():return false
  var buildings: Array=town.get("buildings",[]);var stock: Dictionary=town.get("resources",{})

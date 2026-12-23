@@ -1,5 +1,6 @@
 class_name AISettlement
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 const Market=preload("res://scripts/land_market.gd")
 const Needs=preload("res://scripts/city_needs.gd")
 const Settlement=preload("res://scripts/settlement_rules.gd")
@@ -11,6 +12,7 @@ const AGE={"wood":0,"stone":0,"water":0,"grain":0,"game":0,"fish":0,"clay":0,"co
 # V169: a first village prefers a dry reserved defensive perimeter. The
 # assessment callback performs the terrain, route and perimeter survey.
 static func first_village_site(target: Dictionary,assess: Callable) -> Dictionary:
+ Aside.breathe()
  var best: Variant=assess.call(target)
  if best is Dictionary and int(best.blocked)==0:return target
  for offset in [Vector2i(1,0),Vector2i(-1,0),Vector2i(0,1),Vector2i(0,-1),Vector2i(1,-1),Vector2i(-1,-1),Vector2i(1,1),Vector2i(-1,1)]:
@@ -24,6 +26,7 @@ static func first_village_site(target: Dictionary,assess: Callable) -> Dictionar
 # Known nests can move while a household is on the road. Only the
 # explored part of the map is available to this particular kingdom.
 static func route_hazards(state:Dictionary,team:int)->Dictionary:
+ Aside.breathe()
  var blocked:Dictionary={}
  if team>=state.get("explored",[]).size():return blocked
  for site:Dictionary in state.get("mythicWorld",{}).get("sites",[]):
@@ -53,6 +56,7 @@ static func other_destinations(state:Dictionary,person:Dictionary)->Array:
 static func policy(time: float,age: int,cities: int,pending: int,pop: float,food: float,last: float,has_settlement: bool,frontier:=false) -> Dictionary:
  return GrowthBalance.settler_policy(time,age,cities,pending,pop,food,last,has_settlement,frontier)
 static func recruit(state: Dictionary,city: Dictionary,frontier:=false) -> Dictionary:
+ Aside.breathe()
  var team:=int(city.team);var age:=int(state.ages[team]);var towns:=0;var pending:=0
  for c in state.cities:
   if int(c.team)==team:towns+=1
@@ -92,6 +96,7 @@ static func recruit(state: Dictionary,city: Dictionary,frontier:=false) -> Dicti
   city.lastSettler=state.time
  return result
 static func missing_resources(state: Dictionary,team: int,cell_at: Callable,shore: Callable) -> Array:
+ Aside.breathe()
  var mapping={"wood":"lumber","stone":"quarry","ore":"mine","copper":"coppermine","tin":"tinmine","clay":"claypit","oil":"oilwell","water":"well","grain":"farm","game":"hunter","fish":"fisher"}
  for type in DATA.data.good_buildings:
   var d: Dictionary=DATA.data.good_buildings[type]
@@ -119,6 +124,7 @@ static func score(cell: Dictionary,missing: Array,shore: bool) -> float:
   if shore if kind=="fish" else cell.get("deposits",{}).get(kind,false):result+=float(WEIGHT.get(kind,18))
  return result
 static func specialize(state: Dictionary,city: Dictionary,missing: Array,cell: Dictionary,shore: bool) -> void:
+ Aside.breathe()
  var available:Dictionary=cell.get("deposits",{}).duplicate()
  for kind in city.get("countyResources",{}):
   if int(city.countyResources[kind])>0:available[kind]=true
@@ -148,6 +154,7 @@ static func specialize(state: Dictionary,city: Dictionary,missing: Array,cell: D
 # A large county eventually contains nearly every resource. Compare nearby
 # concentrations and the actual centre rather than taking the first deposit.
 static func regional_role(city:Dictionary,cell:Dictionary,missing:Array,era:int,shore:bool,supplied:Dictionary={})->String:
+ Aside.breathe()
  var county:Dictionary=city.get("countyResources",{})
  var local:Dictionary=cell.get("deposits",{})
  var roles:={"grain":"food","game":"food","wood":"timber","clay":"craft","copper":"industry","tin":"industry","ore":"industry","oil":"energy"}

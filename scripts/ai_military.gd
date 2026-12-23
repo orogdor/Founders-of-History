@@ -1,5 +1,6 @@
 class_name AIMilitary
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 const Fortifications=preload("res://scripts/fortifications.gd")
 const District=preload("res://scripts/district_context.gd")
 const Economy=preload("res://scripts/economy_rules.gd")
@@ -24,6 +25,7 @@ static func role(kind: String) -> String:
  if kind in ["catapult","battering_ram","siege_tower"]:return "siege"
  return "melee"
 static func choices(state: Dictionary,team: int,city: Dictionary) -> Array:
+ Aside.breathe()
  var age:=int(state.ages[team]);var known: Array=state.research[team].known;var counts: Dictionary={};var actual:=0;var queued:=0
  for unit in state.units:
   if int(unit.team)==team and combat(unit):
@@ -54,6 +56,7 @@ static func choices(state: Dictionary,team: int,city: Dictionary) -> Array:
 # A rival assigns an existing soldier only when four mobile combat units
 # remain and a ready wall in this town has no garrison.
 static func station_wall(state: Dictionary,city: Dictionary) -> bool:
+ Aside.breathe()
  var team:=int(city.team);var wall: Variant=null;var mobile:=0
  for building in city.economy.buildings:
   if building.type in ["palisade","stonewall"] and building.get("ready",false) and float(building.get("hp",0))>0 and not building.get("disabled",false):wall=building;break
@@ -70,6 +73,7 @@ static func station_wall(state: Dictionary,city: Dictionary) -> bool:
  return false
 
 static func emergency_recruit(state:Dictionary,city:Dictionary)->bool:
+ Aside.breathe()
  var event:=Watch.nearby_route(state,city)
  if event.is_empty() or int(event.pressure)<=4 or int(event.hits)<1:return false
  var team:=int(city.team)
@@ -103,6 +107,7 @@ static func supply_crisis(state:Dictionary,team:int,mobile:int)->bool:
  return hungry*3>=mobile
 
 static func tick(state: Dictionary,city: Dictionary) -> void:
+ Aside.breathe()
  var team:=int(city.team);var age:=int(state.ages[team]);var realm: Dictionary=city.economy.realms[team];var stock: Dictionary=realm.resources
  if not state.has("aiRecruitAt"):state.aiRecruitAt={}
  var key:=str(team)
@@ -173,6 +178,7 @@ static func protects_home(state:Dictionary,army:Dictionary)->bool:
  return false
 
 static func reinforce_raid(state:Dictionary,team:int,find_path:Callable)->void:
+ Aside.breathe()
  if not find_path.is_valid() or state.get("battle")!=null:return
  for city:Dictionary in state.cities:
   if int(city.team)!=team:continue
@@ -202,6 +208,7 @@ static func reinforce_raid(state:Dictionary,team:int,find_path:Callable)->void:
 # Seek the edge of the team's explored map. A city can fill the old
 # seven-tile search window as it expands. Look farther before giving up.
 static func scout(state:Dictionary,team:int,can_traverse:Callable,find_path:Callable,visible:Callable)->void:
+ Aside.breathe()
  reinforce_raid(state,team,find_path)
  if float(state.time)<=360 or team<=0 or state.get("battle")!=null:return
  var scout_army:Dictionary={}
@@ -276,6 +283,7 @@ static func war_reach(age:int)->int:
  return WAR_REACH[clampi(age,0,WAR_REACH.size()-1)]
 
 static func has_shipyard(state:Dictionary,team:int)->bool:
+ Aside.breathe()
  var science:Array=state.get("research",[])
  if science.size()<=team or "shipbuilding" not in science[team].known:return false
  for ship:Dictionary in state.get("ships",[]):
@@ -287,6 +295,7 @@ static func has_shipyard(state:Dictionary,team:int)->bool:
  return false
 
 static func plan_war(state: Dictionary,team: int,path:=Callable()) -> void:
+ Aside.breathe()
  var warlike:=Diplomacy.outlook(state,team)=="Conqueror"
  if Diplomacy.outlook(state,team)=="Defender":return
  if not state.get("strategyPacingV125",true) or float(state.time)<=(maxf(3600,float(state.get("peaceUntilV276",0))) if warlike else FIRST_WAR):return
@@ -332,6 +341,7 @@ static func plan_war(state: Dictionary,team: int,path:=Callable()) -> void:
 
 # The player learns who is coming, for which town, and from where.
 static func announce_war(state:Dictionary,team:int,target:Dictionary,own:Array)->void:
+ Aside.breathe()
  var near:Dictionary=own[0]
  for town:Dictionary in own:
   if distance(town,target)<distance(near,target):near=town
@@ -349,6 +359,7 @@ static func same_tile(a:Dictionary,b:Dictionary)->bool:
  return int(a.c)==int(b.c) and int(a.r)==int(b.r)
 
 static func plan_attack(state: Dictionary,team: int,find_path: Callable) -> void:
+ Aside.breathe()
  if float(state.time)<float(state.get("aiPeaceUntil",540)) or state.get("battle")!=null:return
  var free:Array=[]
  for army:Dictionary in state.armies:
@@ -376,6 +387,7 @@ static func plan_attack(state: Dictionary,team: int,find_path: Callable) -> void
 
 # Settlers move on quickly, so whoever is near follows them at once.
 static func pursue_settlers(state:Dictionary,team:int,free:Array,cities:Array,find_path:Callable)->bool:
+ Aside.breathe()
  var army:Dictionary={};var strongest:=2
  for candidate:Dictionary in free:
   var n:=strength(state,candidate)
@@ -395,6 +407,7 @@ static func pursue_settlers(state:Dictionary,team:int,free:Array,cities:Array,fi
 # Ships land one after another. The first company waits ashore for the rest
 # of its fleet, then all of them march as one army.
 static func advance_landing(state:Dictionary,team:int,free:Array,targets:Array,find_path:Callable)->bool:
+ Aside.breathe()
  var ashore:=free.filter(func(army):return army.has("landedFor"))
  if ashore.is_empty():return false
  var first:Dictionary=ashore[0]
@@ -421,6 +434,7 @@ static func advance_landing(state:Dictionary,team:int,free:Array,targets:Array,f
  return march(state,team,first,target,find_path,0)
 
 static func muster(state:Dictionary,team:int,free:Array,targets:Array,find_path:Callable)->void:
+ Aside.breathe()
  if not state.has("aiMuster"):state.aiMuster={}
  var key:=str(team)
  var plan:Dictionary=state.aiMuster.get(key,{})
@@ -489,6 +503,7 @@ static func muster(state:Dictionary,team:int,free:Array,targets:Array,find_path:
  if march(state,team,lead,target,find_path,guard):state.aiMuster.erase(key)
 
 static func march(state:Dictionary,team:int,lead:Dictionary,target:Dictionary,find_path:Callable,guard:int)->bool:
+ Aside.breathe()
  var route:Variant=find_path.call(lead,target,team)
  if not route is Array or route.is_empty():return false
  var joined:Dictionary=Armies.merge(state,lead)

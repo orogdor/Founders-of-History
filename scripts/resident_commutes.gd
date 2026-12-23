@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 
 const SIZE:=Vector2(225.,195.)
 
@@ -18,6 +19,7 @@ static func endpoint(goal:Vector2,navs:Dictionary)->Variant:
 # Find a physically continuous lane on the shared tile edge. Test the centre
 # first, then progressively finer offsets so narrow strips of land also count.
 static func crossing(nav:LocalNavigation,neighbor:LocalNavigation,origin:Dictionary,direction:Vector2i,destination:Dictionary={})->Dictionary:
+	Aside.breathe()
 	var start:Variant=nav.nearest(origin,12)
 	var goal:Variant=neighbor.nearest(destination,9) if not destination.is_empty() else null
 	if start==null or (not destination.is_empty() and goal==null):return {}
@@ -66,6 +68,7 @@ static func append_path(steps:Array,local:Array,offset:Vector2)->void:
 # Search only the city's actual districts. A crossing needs reachable dry
 # ground on both sides of the same seam. No city is duplicated by this graph.
 static func route(start:Vector2,goal:Vector2,navs:Dictionary,disconnected:Dictionary={})->Array:
+	Aside.breathe()
 	var first:=tile(start);var last:=tile(goal)
 	if not navs.has(first) or not navs.has(last):return []
 	var queue:=[{"cell":first,"entry":start,"parent":-1}]

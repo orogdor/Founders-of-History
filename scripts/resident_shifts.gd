@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 
 const DAY:=1440.
 const MORNING:=480.
@@ -23,6 +24,7 @@ static func cumulative(t:float)->float:
 	return floor(t/DAY)*(NOON-MORNING+CLOSE-AFTERNOON)+clampf(clock-MORNING,0.,NOON-MORNING)+clampf(clock-AFTERNOON,0.,CLOSE-AFTERNOON)
 
 static func available(roster:Dictionary,kind:String,now:float,dt:float)->float:
+	Aside.breathe()
 	if not roster.has("workPhases"):return dt
 	var phases:Array=roster.workPhases.get(kind,[])
 	if phases.is_empty():

@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 ## Section catalogue, not a plan generator. Dimensions are measured about
 ## the centreline of each drawn wall. Roads, rooms and collision never move.
 const Plan=preload("res://scripts/house_plan_geometry.gd")
@@ -120,6 +121,7 @@ static func needs_pitch(plan:Dictionary,age:int,zone:String) -> bool:
 	return low and low_form(plan,age,zone).is_empty()
 
 static func low_form(plan:Dictionary,age:int,zone:String) -> String:
+	Aside.breathe()
 	# A flat deck must suit both the main range and its upper storey.
 	if zone!="dry" and not (zone=="temperate" and age==6):return ""
 	var walls := [plan.get("wallStyle","")]
@@ -136,6 +138,7 @@ static func low_form(plan:Dictionary,age:int,zone:String) -> String:
 	return ""
 
 static func fit_cover(plan:Dictionary,age:int,zone:String) -> void:
+	Aside.breathe()
 	if age in [1,2,3] and preload("res://scripts/historical_roof_profiles.gd").choose(plan,zone):return
 	if age<=0 or not ordinary_roof(plan):return
 	var form:=low_form(plan,age,zone)
@@ -180,6 +183,7 @@ static func fit_cover(plan:Dictionary,age:int,zone:String) -> void:
 
 # Local architectural variants of a temperate town house.
 static func stock_cover(plan:Dictionary,age:int) -> void:
+	Aside.breathe()
 	if age<3 or not str(plan.get("id","")).begins_with("house@") or not plan.has("siteShape"):return
 	if plan.get("roofForm") not in ["gable","hip","norse","roofTerrace"]:return
 	var joint:=get_section(str(plan.get("wallStyle",""))).joint
@@ -250,6 +254,7 @@ const EXPLICIT := {
 static var finishes := {}
 
 static func material(source:StandardMaterial3D,style:String,variation:int) -> StandardMaterial3D:
+	Aside.breathe()
 	if Finishes.WALLS.has(style):return Finishes.pigment(Finishes.WALLS[style],variation)
 	var i := posmod(variation,8)
 	var key := [style,i,source.albedo_texture,source.albedo_color,source.vertex_color_use_as_albedo]
@@ -278,6 +283,7 @@ static func material(source:StandardMaterial3D,style:String,variation:int) -> St
 # Apply the batter from the whole storey, including to short wall pieces
 # below windows. Otherwise every opening resets the taper and brick bond.
 static func mesh(box:BoxMesh,cut:Vector2,pose:Transform3D,span:Dictionary) -> ArrayMesh:
+	Aside.breathe()
 	var arrays := Joints.miter_arrays(box,cut)
 	var vertices:PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var normals:PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
@@ -315,6 +321,7 @@ static func mesh(box:BoxMesh,cut:Vector2,pose:Transform3D,span:Dictionary) -> Ar
 # A timber bill does not imply a vertical board facade. Keep boards on
 # service bays only. The construction bill and covering stay unchanged.
 static func facade(plan:Dictionary,age:int,finish:String,edge:Dictionary={})->String:
+	Aside.breathe()
 	if age not in [1,2,3] or finish not in ["norseTimber","plank","norsePaint"]:return finish
 	var brief:Dictionary=plan.get("proportionsV1",{})
 	if not residential(plan) and not plan.get("upperLevel",false):

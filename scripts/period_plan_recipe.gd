@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 ## Decode authored room and courtyard coordinates into the native editor format.
 
 static func point(x: float, y: float) -> Dictionary:
@@ -9,6 +10,7 @@ static func opening(kind: String, p: Dictionary, group: String, outer_door: Stri
 	return {"type": kind, "group": group, "style": finish, "point": p}
 
 static func set_rooms(plan: Dictionary, recipe: Dictionary, outer_door: String, outer_window: String) -> void:
+	Aside.breathe()
 	plan.rooms = []
 	plan.inner = []
 	plan.openings = []
@@ -37,6 +39,7 @@ static func set_rooms(plan: Dictionary, recipe: Dictionary, outer_door: String, 
 # A narrow street plot can put its open workyard on either side while the
 # household's frontage continues to face the street.
 static func mirrored_workyard(plan:Dictionary,axis:float)->Dictionary:
+	Aside.breathe()
 	var mirrored:=plan.duplicate(true)
 	var reflect:=func(p:Dictionary):p.x=2.*axis-float(p.x)
 	for room:Dictionary in mirrored.rooms:
@@ -58,6 +61,7 @@ static func mirrored_workyard(plan:Dictionary,axis:float)->Dictionary:
 	return mirrored
 
 static func set_yard_and_items(plan: Dictionary, recipe: Dictionary) -> void:
+	Aside.breathe()
 	if recipe.has("yard"):
 		var bounds: Array = recipe.yard
 		plan.yard = [point(bounds[0],bounds[1]), point(bounds[2],bounds[1]),

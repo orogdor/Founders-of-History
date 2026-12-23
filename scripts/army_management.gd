@@ -1,5 +1,6 @@
 class_name ArmyManagement
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 const Experience=preload("res://scripts/army_experience.gd")
 
 static func units(state: Dictionary,army: Dictionary) -> Array:
@@ -17,6 +18,7 @@ static func split(state: Dictionary,army: Dictionary) -> Dictionary:
  for i in range(people.size()-half,people.size()):people[i].armyId=id
  state.armies.append(group);return {"army":group,"count":half}
 static func merge(state: Dictionary,selected: Variant) -> Dictionary:
+ Aside.breathe()
  if selected==null or selected.get("embarked")!=null or state.get("battle")!=null:return {"error":"To merge, the armies must be on land and out of battle."}
  var groups: Array=[]
  for army in state.armies:
@@ -41,6 +43,7 @@ static func merge(state: Dictionary,selected: Variant) -> Dictionary:
  Experience.sync_army_stats(state,target)
  return {"ok":true,"army":target,"count":total,"merged":groups.size()}
 static func rally(state: Dictionary,target: Dictionary,find_path: Callable) -> Dictionary:
+ Aside.breathe()
  if state.get("battle")!=null:return {"error":"Finish the battle first."}
  if target.get("embarked")!=null:return {"error":"First land from the ship."}
  target.path=[];target.autoExplore=false;var ordered:=0;var unreachable:=0

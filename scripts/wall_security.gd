@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 
 const District=preload("res://scripts/district_context.gd")
 const Parcels=preload("res://scripts/urban_building_parcels.gd")
@@ -19,6 +20,7 @@ static func footprint(b:Dictionary)->PackedVector2Array:
 # A bounded hole in the union of standing fortifications is protected, including
 # rings drawn by the player and multiple independent or nested enclosures.
 static func protected_zones(city:Dictionary,cache:Dictionary,feature:=Callable(),terrain_revision:=Vector2i.ZERO)->Array:
+	Aside.breathe()
 	var walls:Array=[]
 	var signature:Array=[terrain_revision,feature.is_valid()]
 	for ctx:Dictionary in District.contexts(city):
@@ -97,6 +99,7 @@ static func contains(zones:Array,point:Vector2)->bool:
 	return false
 
 static func assess(city:Dictionary,people:Array,homes:Dictionary,adult_families:Dictionary,stock:Dictionary,collect:bool)->void:
+	Aside.breathe()
 	var families:Dictionary={}
 	var beds:=homes.duplicate()
 	var residents:=0

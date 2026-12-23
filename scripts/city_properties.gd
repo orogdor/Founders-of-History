@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 const Households=preload("res://scripts/household_life.gd")
 
 const Security=preload("res://scripts/wall_security.gd")
@@ -34,6 +35,7 @@ static func ensure_fittings(b:Dictionary,age:int)->void:
 		refresh_fittings(b,age)
 
 static func refresh_fittings(b:Dictionary,age:int)->void:
+	Aside.breathe()
 	var plan:=actual_plan(b,age)
 	var items:=Fittings.inventory(plan)
 	b.fixtureComfort=Fittings.comfort(items)
@@ -50,6 +52,7 @@ static func refresh_fittings(b:Dictionary,age:int)->void:
 	b.fixtureKind=b.type
 
 static func item_cost(kind:String)->Dictionary:
+	Aside.breathe()
 	if Furniture.known(kind):return preload("res://data/house_editor_costs.json").data.itemCost[kind]
 	match kind:
 		"airfieldPlane":return {"machines":3,"steel":4,"rubber":1}
@@ -62,6 +65,7 @@ static func item_cost(kind:String)->Dictionary:
 	return COSTS.get(kind,{"stone":3,"clay":2} if kind in Fittings.FIREBOX else {"wood":1})
 
 static func installation_cost(before:Dictionary,after:Dictionary)->Dictionary:
+	Aside.breathe()
 	var previous:=Fittings.inventory(before)
 	var current:=Fittings.inventory(after)
 	var total:Dictionary={}
@@ -73,6 +77,7 @@ static func installation_cost(before:Dictionary,after:Dictionary)->Dictionary:
 	return total
 
 static func next_item(b:Dictionary,age:int,stock:Variant=null)->String:
+	Aside.breathe()
 	var plan:=actual_plan(b,age)
 	if not plan.has("id") or not plan.has("items"):return ""
 	var items:=Fittings.inventory(plan)
@@ -136,6 +141,7 @@ static func partition_crosses(rect:Rect2,wall:Dictionary)->bool:
 # Try functional positions before the exhaustive fit check. Keep these in
 # room coordinates so rotating or translating the house rotates the layout too.
 static func domestic_positions(plan:Dictionary,kind:String,room:Rect2,size:Vector2,anchors:Array[Vector2],outside:bool)->PackedVector2Array:
+	Aside.breathe()
 	var points:=PackedVector2Array()
 	var margin:=size*.5+Vector2.ONE*15.
 	var space:=Rect2(room.position+margin,room.size-2.*margin)
@@ -166,6 +172,7 @@ static func domestic_positions(plan:Dictionary,kind:String,room:Rect2,size:Vecto
 	return points
 
 static func free_place(plan:Dictionary,item:String)->Dictionary:
+	Aside.breathe()
 	var yard:bool=item in Furniture.OUTDOORS or item in ["periodYardBench","vegBed","fruitTree","periodGarden","well","saplings","logs","stone","stockShelter"] or plan.get("openSite",false)
 	var geometry:=Plan.plan_geometry(plan)
 	var floors:=geometry.floors as Array
@@ -252,6 +259,7 @@ static func free_place(plan:Dictionary,item:String)->Dictionary:
 	return best
 
 static func yard_fence(plan:Dictionary)->Dictionary:
+	Aside.breathe()
 	var boundary:Array=plan.get("yard",[])
 	if boundary.size()<3:return {}
 	# Leave the entire entrance-facing side open for visitors and deliveries.
@@ -284,6 +292,7 @@ static func yard_fence(plan:Dictionary)->Dictionary:
 	return next if not next.fences.is_empty() else {}
 
 static func invest_courtyard_wall(city:Dictionary,b:Dictionary,age:int)->bool:
+	Aside.breathe()
 	if age<1 or b.type!="house" or b.get("tenure","")!="private" or int(b.get("housingUnitsV1",1))>1:return false
 	var plan:Dictionary=b.get("houseDesignV354",{})
 	if plan.get("yardEnclosureV1","")!="open" or not plan.get("fences",[]).is_empty():return false
@@ -304,6 +313,7 @@ static func invest_courtyard_wall(city:Dictionary,b:Dictionary,age:int)->bool:
 	return true
 
 static func invest(city:Dictionary,b:Dictionary,age:int)->String:
+	Aside.breathe()
 	if invest_courtyard_wall(city,b,age):return ""
 	var wallet:Dictionary=city.get("familyAccounts",{}).get(str(b.get("ownerFamily",-1)),{})
 	var stock:Dictionary=city.economy.realms[city.team].resources
@@ -370,6 +380,7 @@ static func refresh_civic_enclosure(state:Dictionary,city:Dictionary,feature:Cal
 	apply_civic_enclosure(city,zones)
 
 static func tick(state:Dictionary,city:Dictionary,wall_cache:Dictionary={},feature:=Callable())->void:
+	Aside.breathe()
 	var now:=float(state.time)
 	if now<float(city.get("nextPropertyReview",0.)):return
 	var first:=not city.has("nextPropertyReview")

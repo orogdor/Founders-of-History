@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 # Plan calculations translated from the original V355 house builder. Coordinates
 # remain in the original 960x625 plan space (73 px per metre).
 const StoneEntry=preload("res://scripts/stone_house_entry.gd")
@@ -15,6 +16,7 @@ static func point(p: Dictionary) -> Vector2:
  return Vector2(float(p.get("x",0)),float(p.get("y",0)))
 
 static func room_polygon(room: Dictionary) -> PackedVector2Array:
+ Aside.breathe()
  var a:=point(room.get("a",{}));var result:=PackedVector2Array()
  match str(room.get("type","")):
   "rect":
@@ -32,6 +34,7 @@ static func edges(poly: PackedVector2Array) -> Array:
  return result
 
 static func l_roof_footprint(rooms: Array) -> Dictionary:
+ Aside.breathe()
  if rooms.is_empty():return {}
  var outline:=room_polygon(rooms[0])
  for room in rooms.slice(1):
@@ -96,6 +99,7 @@ static func crosses(a: Vector2,b: Vector2,c: Vector2,d: Vector2) -> Array:
  return [t] if t>0.000001 and t<0.999999 and k>=-0.000001 and k<=1.000001 else []
 
 static func perimeter(polygons: Array) -> Array:
+ Aside.breathe()
  var result:=[]
  for index in polygons.size():
   var polygon:PackedVector2Array=polygons[index]
@@ -125,6 +129,7 @@ static func perimeter(polygons: Array) -> Array:
 # Green's theorem on the exterior edges. The existing perimeter solver
 # removes shared and buried runs and keeps the boundary of courtyard holes.
 static func covered_area(floors:Array)->float:
+ Aside.breathe()
  var twice:=0.
  for edge:Dictionary in perimeter(floors):
   var a:Vector2=edge.a
@@ -139,6 +144,7 @@ static func covered_area(floors:Array)->float:
  return absf(twice)*.5
 
 static func plan_geometry(design: Dictionary) -> Dictionary:
+ Aside.breathe()
  var floors:=[]
  for room in design.get("rooms",[]):floors.append(room_polygon(room))
  var walls:=perimeter(floors)
@@ -181,6 +187,7 @@ static func pier_outline(pier: Variant) -> PackedVector2Array:
  return PackedVector2Array([a+side,b+side,b-side,a-side])
 
 static func candidate(tool: String,start: Vector2,end: Vector2,limit_metres: float) -> Dictionary:
+ Aside.breathe()
  if tool in ["yard","plot"]:
   return {"type":"rect","a":dict_point(start),"b":dict_point(end)} if absf(start.x-end.x)>=65 and absf(start.y-end.y)>=65 else {}
  var limit:=limit_metres*PX_PER_M;var delta:=end-start
@@ -193,6 +200,7 @@ static func candidate(tool: String,start: Vector2,end: Vector2,limit_metres: flo
  return {"a":dict_point(start),"b":dict_point(end)} if start.distance_to(end)>=12 else {}
 
 static func opening_hit(design: Dictionary,p: Vector2,type: String) -> Dictionary:
+ Aside.breathe()
  var walls:=[]
  for wall in plan_geometry(design).walls:
   if type=="door" or wall.group=="outer":walls.append(wall)
@@ -211,6 +219,7 @@ const SIDE_SHELTERS:=["sideShelter","sideStockShelter"]
 # The imported lean-tos have their high beam at +Z (+X for the side
 # variant). Turn the complete frame towards the closest backing wall.
 static func turn_shelter(plan:Dictionary,item:Dictionary)->bool:
+ Aside.breathe()
  var kind:=str(item.type)
  if kind not in SHELTERS or int(plan.get("periodStyle",0))<1:return false
  var size:Array=preload("res://data/house_editor_catalog.json").data.itemSizes[kind]
@@ -248,6 +257,7 @@ static func has_workshop_front(plan:Dictionary,edge:Dictionary)->bool:
  return false
 
 static func workshop_front(design:Dictionary,edge:Dictionary)->Dictionary:
+ Aside.breathe()
  if not workshop(design) or edge.group!="outer" or edge.get("curved",false):return {}
  var a:Vector2=edge.a
  var b:Vector2=edge.b
@@ -280,6 +290,7 @@ static func workshop_front(design:Dictionary,edge:Dictionary)->Dictionary:
  return next
 
 static func apply_opening(design: Dictionary,p: Vector2,type: String,style: String) -> Dictionary:
+ Aside.breathe()
  var hit:=opening_hit(design,p,type)
  if hit.is_empty():return {}
  if type=="door" and style=="openWorkshop":return workshop_front(design,hit.edge)
@@ -321,6 +332,7 @@ static func shelter_shape(run: Array) -> bool:
  return minf(left,minf(back,right))>=35 and minf(left,right)/maxf(left,right)>0.68 and absf(x.dot(y)/(left*back))<0.20 and absf(z.dot(y)/(right*back))<0.20 and x.dot(z)/(left*right)<-0.92
 
 static func opening_width(opening: Dictionary,edge: Dictionary) -> float:
+ Aside.breathe()
  if opening.has("spanPx"):return clampf(float(opening.spanPx),0.,maxf(0.,edge.a.distance_to(edge.b)-.32*PX_PER_M))
  if opening.get("style")=="openWorkshop":
   return clampf(edge.a.distance_to(edge.b)-.42*PX_PER_M,0.,6.*PX_PER_M)
@@ -346,6 +358,7 @@ static func window_span(era: int,style: String) -> Vector2:
  return span
 
 static func split_wall(edge: Dictionary,design: Dictionary,inner_finish:="weave") -> Array:
+ Aside.breathe()
  var a:Vector2=edge.a;var b:Vector2=edge.b;var direction:=b-a;var length:=direction.length()
  if length<0.000001:return []
  var cuts:=[];var finishes:=[];var stops:Array=[0.0,1.0]
@@ -385,6 +398,7 @@ static func split_wall(edge: Dictionary,design: Dictionary,inner_finish:="weave"
 
 # Low eave first, high wall last, in plan coordinates. Both renderers use the same roof outline.
 static func shed_outline(room: Dictionary) -> PackedVector2Array:
+ Aside.breathe()
  var rect := Rect2(point(room.a), point(room.b) - point(room.a)).abs()
  var nw := rect.position
  var ne := Vector2(rect.end.x, nw.y)
@@ -398,6 +412,7 @@ static func shed_outline(room: Dictionary) -> PackedVector2Array:
 
 # Paired granary buttresses follow the long side walls, leaving openings clear.
 static func granary_supports(plan: Dictionary) -> Array:
+ Aside.breathe()
  var result := []
  for edge in plan_geometry(plan).walls:
   if edge.group != "outer" or not is_equal_approx(edge.a.x, edge.b.x):

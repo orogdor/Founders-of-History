@@ -1,5 +1,6 @@
 class_name WorldRoads
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 const Grid=preload("res://scripts/campaign_grid.gd")
 const Geography=preload("res://scripts/world_geography.gd")
 const THRESHOLDS: Array[float]=[12.0,25.0,60.0,120.0]
@@ -12,6 +13,7 @@ static func road_level(heat: float) -> int:
  return 4 if heat>=120 else (3 if heat>=60 else (2 if heat>=25 else (1 if heat>=12 else 0)))
 
 static func age_traffic(heat: float,elapsed: float) -> float:
+ Aside.breathe()
  var h:=clampf(heat,0,150);var time:=maxf(0,elapsed)
  while time>0 and h>0:
   var level:=road_level(h)
@@ -42,6 +44,7 @@ static func record_step(state: Dictionary,a: Dictionary,b: Dictionary,kind: Stri
  if road_level(previous)!=road_level(next):state.roadRevision=int(state.get("roadRevision",0))+1
 
 static func repair_target(state:Dictionary,ctx:Dictionary,now:float,worked:Dictionary={})->Dictionary:
+ Aside.breathe()
  var best:={}
  var strength:=0.
  for offset:Vector2i in [Vector2i.RIGHT,Vector2i.DOWN,Vector2i.LEFT,Vector2i.UP]:
@@ -64,6 +67,7 @@ static func needs_crew(state:Dictionary,city:Dictionary,workshop:Dictionary)->bo
 # Road crews improve an existing link beside the workshop. Pick the most
 # travelled unfinished road first, without creating paths across open land.
 static func maintain(state:Dictionary,city:Dictionary)->int:
+ Aside.breathe()
  if int(state.ages[city.team])<1 or city.get("besieged",false):return 0
  var now:=float(state.time)
  if now<float(city.get("roadCrewReview",0.)):return 0
@@ -87,6 +91,7 @@ static func maintain(state:Dictionary,city:Dictionary)->int:
  return repaired
 
 static func decay(state: Dictionary,dt: float) -> void:
+ Aside.breathe()
  state.roadDecayClock=float(state.get("roadDecayClock",0))+dt
  if state.roadDecayClock<30:return
  state.roadDecayClock=fmod(float(state.roadDecayClock),30.0)
@@ -101,6 +106,7 @@ static func decay(state: Dictionary,dt: float) -> void:
 # The atlas uses connected splines: a road bends gently and follows its
 # adjacent road at each junction, while its strategic endpoints stay fixed.
 static func visual_network(state: Dictionary,explored: Dictionary,reveal_all: bool) -> Array:
+ Aside.breathe()
  var edges: Array=[];var connections: Dictionary={}
  var network:Dictionary=state.get("worldRoads",{}).duplicate()
  for key:String in state.get("portRoads",{}):
@@ -124,6 +130,7 @@ static func visual_network(state: Dictionary,explored: Dictionary,reveal_all: bo
  return edges
 
 static func visual_spline(a: Vector2i,b: Vector2i,connections: Dictionary,seed: int) -> Array:
+ Aside.breathe()
  var ai:=a.y*Grid.COLS+a.x;var bi:=b.y*Grid.COLS+b.x
  if ai>bi:
   var tmp:=a;a=b;b=tmp;var index:=ai;ai=bi;bi=index

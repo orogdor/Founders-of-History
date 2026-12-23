@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 const Plan=preload("res://scripts/house_plan_geometry.gd")
 const Facade=preload("res://scripts/house_facade_details.gd")
 const Fence=preload("res://scripts/house_fence.gd")
@@ -7,6 +8,7 @@ const Catalog=preload("res://data/house_editor_catalog.json")
 # Basic geometry from the source designer's buildProjectModel. Special tower,
 # gate and shelter barriers are added by their respective source routines.
 static func origin(design: Dictionary) -> Vector2:
+ Aside.breathe()
  if design.get("modelOrigin") is Dictionary:return Plan.point(design.modelOrigin)
  if design.get("lotOrigin") is Dictionary:return Plan.point(design.lotOrigin)
  var geometry:=Plan.plan_geometry(design);var points:=PackedVector2Array()
@@ -32,6 +34,7 @@ static func origin(design: Dictionary) -> Vector2:
  return (lo+hi)/2 if not points.is_empty() else Vector2(480,312)
 
 static func walls(design: Dictionary,skip_high:=false,skip_towers:=false) -> Array:
+ Aside.breathe()
  var geometry:=Plan.plan_geometry(design);var origin:=origin(design)
  var out:=[]
  for wall in geometry.walls:

@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 const Operations=preload("res://scripts/building_operations.gd")
 const Econ=preload("res://scripts/economy_rules.gd")
 const District=preload("res://scripts/district_context.gd")
@@ -19,6 +20,7 @@ const HouseSites=preload("res://scripts/house_site_plans.gd")
 # The municipal target covers the original enclosure, including its gates.
 # Suburban works have their own survey and do not postpone this milestone.
 static func stone_curtain_ready(city:Dictionary,physical:Array,feature:=Callable())->bool:
+ Aside.breathe()
  if not city.get("perimeterIntegrity",{}).get("closed",false):return false
  var plan:Dictionary=city.get("stoneDefensePlanV166",{})
  if plan.get("slots",[]).is_empty():return false
@@ -39,6 +41,7 @@ static func nearby_drinking_water(city:Dictionary,realm:Dictionary)->bool:
 # Families feed themselves from their own stores. Keep a public ration for
 # the crew and count real household provisions when deciding to start work.
 static func food_for_builders(city:Dictionary,realm:Dictionary,per_person:float)->bool:
+ Aside.breathe()
  var pop:=float(realm.pop)
  var food:=Needs.food_total(realm.resources)
  var target:=pop*per_person
@@ -57,6 +60,7 @@ static func buy_crew_rations(city:Dictionary)->void:
  preload("res://scripts/land_market.gd").buy_meals(city,sites,float(realm.pop)*.85,15.)
 
 static func budget_error(state:Dictionary,city:Dictionary,cost:Dictionary,repair:=false)->String:
+ Aside.breathe()
  var team:=int(city.team);var realm:Dictionary=city.economy.realms[team];var pop:=float(realm.pop);var stock:Dictionary=realm.resources
  if not food_for_builders(city,realm,1.25 if repair else 2.5):return "civilian-food-reserve"
  if not nearby_drinking_water(city,realm) and float(stock.get("water",0))<pop*(1.0 if repair else 1.5):return "civilian-water-reserve"
@@ -89,6 +93,7 @@ static func budget_error(state:Dictionary,city:Dictionary,cost:Dictionary,repair
 # prerequisites/parent links while bypassing generic house-spacing around
 # structures which the actual wall geometry demonstrably clears or joins.
 static func placement_economy(city:Dictionary,ctx:Dictionary,slot:Dictionary)->Dictionary:
+ Aside.breathe()
  var economy:=District.build_economy(city,ctx)
  for i in economy.buildings.size():
   var neighbor:Dictionary=economy.buildings[i];var joins:=WallDraw.end_join(slot,neighbor)
@@ -104,6 +109,7 @@ static func placement_economy(city:Dictionary,ctx:Dictionary,slot:Dictionary)->D
  return economy
 
 static func outer_survey_eligible(state:Dictionary,city:Dictionary)->bool:
+ Aside.breathe()
  if int(state.ages[int(city.team)])>=5:return false # Modern growth does not require another medieval enclosure.
  if city.get("outerRingV184") is Dictionary or float(state.time)<float(city.get("nextOuterSurveyV184",0)):return false
  var old:Variant=city.get("stoneDefensePlanV166",city.get("defensePlanV139"))
@@ -125,6 +131,7 @@ static func outer_survey_eligible(state:Dictionary,city:Dictionary)->bool:
 # V191 permits real perpendicular L/T connections to a standing curtain,
 # while parallel overlaps remain invalid.
 static func allowed_suburb_join(a:Dictionary,b:Dictionary)->bool:
+ Aside.breathe()
  if not a.get("outerRingV184",false) or not a.get("drawnWallV175",false) or b.get("type","") not in ["palisade","stonewall","reinforced_wall"]:return false
  var aa:=float(a.get("wallAngleV175",0));var ba:=float(b.get("wallAngleV175",0))
  if absf(cos(aa-ba))>0.94:return false
@@ -156,6 +163,7 @@ static func allowed_suburb_corner(a:Dictionary,b:Dictionary,neighbors:Array)->bo
 # Economy's generic eight-metre footprint has no orientation. For adjoining
 # fortifications, use the built segments and tower faces in their true positions.
 static func clear_outer_join(slot:Dictionary,neighbor:Dictionary)->bool:
+ Aside.breathe()
  if neighbor.type not in FORTS:return not crosses(slot,neighbor,1.2)
  var a:=WallDraw.end_points(slot);var b:=WallDraw.end_points(neighbor)
  var start:Vector2=a[0];var end:Vector2=a[1]
@@ -178,6 +186,7 @@ static func clear_outer_join(slot:Dictionary,neighbor:Dictionary)->bool:
 
 # Preview and construction use exactly the same geometry and joining rules.
 static func suburb_site(city:Dictionary,ctx:Dictionary,slot:Dictionary,passable:Callable,commission:=false)->Dictionary:
+ Aside.breathe()
  var economy:=District.build_economy(city,ctx)
  for i in economy.buildings.size():
   var neighbor:Dictionary=economy.buildings[i]
@@ -194,6 +203,7 @@ static func suburb_site(city:Dictionary,ctx:Dictionary,slot:Dictionary,passable:
 # Resume a surveyed outer curtain saved by the source game. Planning a new
 # curtain requires the separate terrain and suburb survey from V184.
 static func continue_outer_ring(state:Dictionary,city:Dictionary,context_for:Callable,runtime_for:Callable,rule:Callable,global_terrain:Callable=Callable())->bool:
+ Aside.breathe()
  var plan:Variant=city.get("outerRingV184")
  var old:Variant=city.get("stoneDefensePlanV166",city.get("defensePlanV139"))
  if not plan is Dictionary or not plan.get("slots") is Array or plan.slots.is_empty() or not old is Dictionary or old.get("slots",[]).is_empty():return false
@@ -266,6 +276,7 @@ static func continue_outer_ring(state:Dictionary,city:Dictionary,context_for:Cal
 
 # Rectangular fallback from stoneVillageWallPlan in stone-village-defenses-v166.
 static func wall_plan(buildings: Array,seed: int,options: Dictionary={}) -> Dictionary:
+ Aside.breathe()
  var hall:Dictionary={"x":0,"z":0};var xs:Array=[];var zs:Array=[]
  for b in buildings:
   if float(b.get("hp",0))<=0 or b.get("virtual",false):continue
@@ -300,6 +311,7 @@ static func wall_plan(buildings: Array,seed: int,options: Dictionary={}) -> Dict
 # outer circuit. A dry compact option still uses normal placement, payment,
 # material delivery, builders and physical breach checks.
 static func capital_inner_plan(city:Dictionary,nav:LocalNavigation,ground:Callable=Callable())->Dictionary:
+ Aside.breathe()
  var buildings:Array=city.economy.buildings
  var hall:Dictionary={}
  for b:Dictionary in buildings:
@@ -323,6 +335,7 @@ static func capital_inner_plan(city:Dictionary,nav:LocalNavigation,ground:Callab
  return {}
 
 static func divide_rectangular_curtains(plan:Dictionary,buildings:Array)->void:
+ Aside.breathe()
  if plan.get("civicCapitalInnerV2",false):return
  if plan.get("shape","")!="rectangular-wooden-palisade" or plan.get("standardWallSpans",false):return
  plan.outlineV176=HistoricUrban.Layout.outline(plan)
@@ -349,6 +362,7 @@ static func initial_material(age:int,rule:Callable)->String:
  return ""
 
 static func initial_plan(plan:Dictionary,wall:String,age:int)->Dictionary:
+ Aside.breathe()
  var result:=plan.duplicate(true);result.fortificationEra=age;result.localCurtainRepairs=true
  divide_rectangular_curtains(result,[])
  for slot:Dictionary in result.get("slots",[]):
@@ -390,6 +404,7 @@ static func deposit_blocked(slot:Dictionary,world:Dictionary)->bool:
 
 # The original footprint test reserves the entire planned wall corridor.
 static func crosses(slot: Dictionary,building: Dictionary,pad:=1.0) -> bool:
+ Aside.breathe()
  var type:=str(slot.get("type",""));var axis:=bool(slot.get("wallAxis",false));var rect:Dictionary={}
  if type in ["palisade","stonewall","reinforced_wall"] and slot.has("wallAngleV175") and slot.wallAngleV175!=null:rect=Local.wall_footprint(slot,0.0)
  elif type=="palisade":
@@ -438,6 +453,7 @@ static func terrain_open(nav: LocalNavigation,x: float,z: float) -> bool:
 # Navigation ends at a district edge. A short curtain may reach the next
 # district or embed its end in a real cliff just like a player-drawn wall.
 static func repair_blocked(slot:Dictionary,ctx:Dictionary,nav:LocalNavigation,city:Dictionary,ground:Callable)->bool:
+ Aside.breathe()
  if not ground.is_valid():return blocked(slot,ctx.economy.buildings,nav)
  var offset:=Vector2((int(ctx.c)-int(city.c))*225.,(int(ctx.r)-int(city.r))*195.)
  var sample:=func(x,z):return ground.call(city,x+offset.x,z+offset.y)
@@ -453,6 +469,7 @@ static func repair_blocked(slot:Dictionary,ctx:Dictionary,nav:LocalNavigation,ci
  return not WallDraw.terrain_error(slot,passable,func(x,z):return sample.call(x,z).height).is_empty()
 
 static func blocked(slot: Dictionary,buildings: Array,nav: LocalNavigation,terrain: Callable=Callable()) -> bool:
+ Aside.breathe()
  var extent:Dictionary=footprint(slot)
  for b in buildings:
   if b.get("virtual",false) or b.get("type","") in FORTS or float(b.get("hp",0))<=0:continue
@@ -470,6 +487,7 @@ static func blocked(slot: Dictionary,buildings: Array,nav: LocalNavigation,terra
 # Source fallback surveys the rectangular corridor against real terrain and
 # existing structures when a terrain-following plan cannot be placed.
 static func survey(city: Dictionary,seed: int,nav: LocalNavigation) -> Dictionary:
+ Aside.breathe()
  var buildings:Array=city.economy.buildings;var best:Dictionary={};var best_score:=-INF;var visited:Dictionary={}
  var hall:Dictionary={"x":0,"z":0};var homes:Array=[]
  for building in buildings:
@@ -501,6 +519,7 @@ static func survey(city: Dictionary,seed: int,nav: LocalNavigation) -> Dictionar
 
 # A funded first curtain can delay the Bronze advance, but never forever.
 static func age_gate(city: Dictionary,age: int,time: float,limit:=6600.0) -> bool:
+ Aside.breathe()
  var plan:Variant=city.get("stoneDefensePlanV166")
  if plan is Dictionary and plan.get("closedRingV177",false):limit=maxf(limit,9000.0)
  if age!=0 or time>=limit or not plan is Dictionary or plan.get("slots",[]).is_empty():return false
@@ -517,6 +536,7 @@ static func age_gate(city: Dictionary,age: int,time: float,limit:=6600.0) -> boo
 
 # Pay for upgrades from city stock and keep the old defenses standing during work.
 static func upgrade_old_walls(state: Dictionary,city: Dictionary,rule: Callable) -> bool:
+ Aside.breathe()
  var team:=int(city.team);var research:Array=state.get("research",[])
  if int(state.ages[team])<1 or team>=research.size() or "stone_fortifications" not in research[team].get("known",[]):return false
  var priority:=Growth.masonry_town(state,city)
@@ -565,6 +585,7 @@ static func upgrade_old_walls(state: Dictionary,city: Dictionary,rule: Callable)
  city.aiDefenseDiagnosticV184={"reason":"old-wall-upgrade-site-error" if wait_reason.is_empty() else wait_reason,"at":state.time};return false
 
 static func update_builders(state: Dictionary,city: Dictionary) -> void:
+ Aside.breathe()
  var team:=int(city.team);var pop:=float(city.economy.realms[team].pop)
  var research:Array=state.get("research",[]);var known:Array=research[team].get("known",[]) if team<research.size() else []
  city.masonrySupplyWork=Growth.needs_masonry(state,city)
@@ -583,6 +604,7 @@ const Raids=preload("res://scripts/world_raids.gd")
 
 # This is a paid route response, separate from the surrounding wall survey.
 static func route_tower(state:Dictionary,city:Dictionary,runtime:Dictionary,rule:Callable,runtime_for:Callable,context_rule:Callable,global_terrain:Callable)->bool:
+ Aside.breathe()
  var event:=CivicWatch.nearby_route(state,city)
  if event.is_empty() or int(event.pressure)<=4 or int(event.hits)<1:return false
  if float(city.get("civicTowerAtV1",0.0))>float(state.time):return false
@@ -653,6 +675,7 @@ static func slot_occupied(slot:Dictionary,buildings:Array)->bool:
 # Older saves can hold many copies of one wall section on a single spot.
 # Keep the best copy of each; the curtain itself does not change.
 static func clear_stacked_walls(state:Dictionary,city:Dictionary,runtime_for:Callable=Callable())->int:
+ Aside.breathe()
  var removed:=0
  for ctx:Dictionary in District.contexts(city):
   var kept:Dictionary={}
@@ -679,6 +702,7 @@ static func stacked_rank(b:Dictionary)->float:
  return (100000. if b.get("ready",false) else 0.)+(10000. if masonry else 0.)+float(b.get("hp",0))
 
 static func tick(state: Dictionary,city: Dictionary,runtime: Dictionary,rule: Callable,natural_plan: Callable=Callable(),context_for: Callable=Callable(),runtime_for: Callable=Callable(),context_rule: Callable=Callable(),global_terrain: Callable=Callable()) -> void:
+ Aside.breathe()
  var team:=int(city.team);var age:=int(state.ages[team])
  if not city.get("stackedWallsCleared",false):
   city.stackedWallsCleared=true
@@ -830,6 +854,7 @@ static func other_work_face(job:Dictionary,nav:LocalNavigation,accessible:Callab
  return {}
 
 static func check_work_faces(city:Dictionary,runtime_for:Callable)->void:
+ Aside.breathe()
  for ctx:Dictionary in District.contexts(city):
   var jobs:Array=[]
   for b:Dictionary in ctx.economy.buildings:
@@ -867,6 +892,7 @@ static func begin_repair_survey(state:Dictionary,city:Dictionary,plan:Dictionary
  return {"plan":working,"physical":physical.duplicate(true),"stamp":repair_survey_stamp(state,city,physical),"phase":0,"start":float(state.time)}
 
 static func advance_repair_survey(state:Dictionary,city:Dictionary,job:Dictionary,context_for:Callable,runtime_for:Callable,global_terrain:Callable)->int:
+ Aside.breathe()
  if not global_terrain.is_valid():return -1
  # Cheap revisions kill jobs early. Verify the full physical/plan stamp
  # once at commit (not on every flood-fill budget slice).
@@ -913,6 +939,7 @@ static func advance_repair_survey(state:Dictionary,city:Dictionary,job:Dictionar
 # Repair gaps in the first historic curtain with paid masonry while keeping
 # every planned gate available to its original road.
 static func repair_old(state: Dictionary,city: Dictionary,context_for: Callable,runtime_for: Callable,rule: Callable,global_terrain:Callable=Callable(),runtime:Variant=null) -> bool:
+ Aside.breathe()
  # The main loop processes at most one historic survey slice per frame.
  # Direct callers/tests without a runtime keep the original synchronous path.
  var resumed:=false
@@ -1061,6 +1088,7 @@ static func repair_old(state: Dictionary,city: Dictionary,context_for: Callable,
 # Founding reserves a corridor for a pre-industrial town curtain. This is a
 # plan only: it creates no wall and spends no material.
 static func reserve(state: Dictionary,city: Dictionary,runtime: Dictionary,natural_plan: Callable=Callable(),terrain_passable: Callable=Callable()) -> Variant:
+ Aside.breathe()
  if int(state.ages[int(city.team)])>=5:return null
  var hall:Variant=null
  for b in city.economy.buildings:

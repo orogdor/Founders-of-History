@@ -287,6 +287,20 @@ func inspect_at(camera:Camera3D,screen:Vector2)->bool:
 	resident_dialog.popup_centered()
 	return true
 
+
+## The shared simulation moves a traveller every couple of seconds. On screen the way
+## between two such points is walked evenly.
+static func on_the_way(actor:Dictionary,reached:Vector2,time:float)->Vector2:
+	var last:Vector2=actor.get("wayTo",reached)
+	if not actor.has("wayTo") or time<float(actor.wayAt) or last.distance_squared_to(reached)>400.0:
+		actor.wayFrom=reached;actor.wayTo=reached;actor.wayAt=time;actor.wayTakes=1.0
+		return reached
+	var shown:Vector2=(actor.wayFrom as Vector2).lerp(last,clampf((time-float(actor.wayAt))/float(actor.wayTakes),0.0,1.0))
+	if last!=reached:
+		actor.wayFrom=shown;actor.wayTo=reached
+		actor.wayTakes=clampf((time-float(actor.wayAt))*1.08,.1,3.5);actor.wayAt=time
+	return shown
+
 func update_resident_dialog()->void:
 	var life:Dictionary=site.residentLife
 	var found:int=life.people.find_custom(func(person):return int(person.id)==selected_resident)
@@ -413,11 +427,13 @@ func _process(delta: float) -> void:
 				if actor.has("gameCounter"):CivicGames.interact(actor,"",0,null,null,time)
 				# The shared simulation follows the route across district boundaries.
 				# Local navigation must never clamp that trip to this tile's edge.
-				var here:Vector2=actor.position;var shown:Node3D=actor.root
+				var here:=on_the_way(actor,actor.position,time);var shown:Node3D=actor.root
 				shown.visible=Terrain.contains_local(here)
 				if shown.visible:
 					var motion:HumanMotion=actor.motion
 					var walked:=motion.distance_at(here)
+					var ahead:Vector2=actor.wayTo-actor.wayFrom
+					if ahead.length_squared()>.01:actor.figure.rotation.y=atan2(ahead.x,ahead.y)
 					shown.position=Vector3(here.x,Terrain.visual_rendered_height(heights,visual_heights,here.x,here.y),here.y)
 					motion.apply(actor.figure,time,person.activity=="walk","",1.,walked)
 				actor.pathKey=""

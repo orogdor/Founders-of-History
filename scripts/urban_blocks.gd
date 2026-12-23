@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 ## Survey land between road reserves, then split each block into street titles.
 const Land = preload("res://scripts/house_free_lot.gd")
 const CELL := 24.
@@ -18,6 +19,7 @@ static func width(lane: Dictionary) -> float:
 	return 1.+spread
 
 static func street_edge(poly: PackedVector2Array, index: Dictionary) -> Dictionary:
+	Aside.breathe()
 	var best := {}
 	var longest := 1.8
 	for i in poly.size():
@@ -47,6 +49,7 @@ static func bisect(poly: PackedVector2Array, normal: Vector2, t: float) -> Array
 # must contain the entire footprint. A street gap or an enclosed island
 # produces multiple rings and cannot be purchased as one parcel.
 static func assemble(lot:Dictionary,needed:PackedVector2Array,index:Dictionary,available:Callable)->Dictionary:
+	Aside.breathe()
 	var market:=preload("res://scripts/land_market.gd")
 	var total:=market.polygon(lot)
 	if not available.call(total):return {}
@@ -77,6 +80,7 @@ static func assemble(lot:Dictionary,needed:PackedVector2Array,index:Dictionary,a
 	return {}
 
 static func survey(boundary: PackedVector2Array, lanes: Array, center: Vector2, offset: Vector2, walled: bool, plaza: Rect2) -> Array:
+	Aside.breathe()
 	var blocks: Array = [boundary]
 	var block_bounds:Array[Rect2]=[Land.bounds(boundary)]
 	var index := {}

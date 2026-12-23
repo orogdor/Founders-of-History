@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 ## Unskilled gathering beyond the town hall's own map tile. When a hall
 ## stands where there are no trees, berries, stone or clay left, the free
 ## hands walk to the nearest tile of the town's land that still has some.
@@ -20,6 +21,7 @@ static func has_source(world:Dictionary,kind:String,now:float)->bool:
 # own_tiles(key) lists the town's tiles that may hold the good, context_at(tile)
 # opens one of them. Opening a tile adds it to the save, so only likely ones are.
 static func assign(parent:Dictionary,now:float,own_tiles:Callable,context_at:Callable)->void:
+	Aside.breathe()
 	var assigned:Dictionary=parent.get("basicAssigned",{})
 	var away:Dictionary=parent.get("gatherAway",{})
 	for ctx:Dictionary in parent.get("districts",{}).values():
@@ -62,6 +64,7 @@ static func rest(parent:Dictionary,key:String,tile:String,now:float)->void:
 	parent.gatherRest[key+"@"+tile]=now+TILE_REST
 
 static func survey(parent:Dictionary,key:String,now:float,own_tiles:Callable,context_at:Callable)->Variant:
+	Aside.breathe()
 	var hall:=town_point(parent)
 	var tiles:Array=[]
 	for tile:Vector2i in own_tiles.call(key):

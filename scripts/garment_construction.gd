@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 ## Sewing specifications are save data on the individual piece. All quantities
 ## are abstract city stocks per wearer, shared by quotes and finished orders.
 const FASTENINGS:={
@@ -53,6 +54,7 @@ static func stage(progress: float) -> String:
 ## Select the body panel being made, including the actual dye the town
 ## can supply. The observer receives a reference to the immutable order.
 static func workpiece(issued: Dictionary,age: int,progress: float) -> Dictionary:
+	Aside.breathe()
 	for design: Dictionary in issued.values():
 		var pieces: Dictionary=design.get("pieces",{})
 		for slot: String in ["kuub","ule","seelik","alus","puksid"]:

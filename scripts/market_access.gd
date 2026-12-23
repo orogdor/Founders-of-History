@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 
 const DATA=preload("res://data/city_needs.json")
 const ECONOMY=preload("res://data/economy.json")
@@ -40,6 +41,7 @@ static func available(realm:Dictionary,category:String,age:int)->Array:
 # Divide an actual meal among accessible foods. Leftovers still use the
 # standard food routine, so variety never consumes a second meal.
 static func meal(stock:Dictionary,amount:float,realm:Dictionary,market:bool)->float:
+	Aside.breathe()
 	if amount<=0.:return 0.
 	var keys:Array=[]
 	var cereal:=""
@@ -67,6 +69,7 @@ static func open(b:Dictionary)->bool:
 	return b.get("ready",false) and float(b.get("hp",0))>0 and not b.get("disabled",false) and not b.get("virtual",false) and float(b.get("assigned",0))>=.25
 
 static func tick(city:Dictionary,age:int,dt:float,snapshot:Dictionary)->void:
+	Aside.breathe()
 	var realm:Dictionary=city.economy.realms[city.team]
 	var access:Dictionary=realm.get("accessSeconds",{})
 	for key in access.keys():
@@ -84,6 +87,7 @@ static func tick(city:Dictionary,age:int,dt:float,snapshot:Dictionary)->void:
 # Small regional harvests and secondary processing lines. Run once per
 # simulation minute, independent of which settlement is on screen.
 static func produce(city:Dictionary,age:int,dt:float,buildings:Array,capacity:float,climate:="")->void:
+	Aside.breathe()
 	city.marketClock=float(city.get("marketClock",0.))+dt
 	if city.marketClock<60.:return
 	var cycles:=floori(city.marketClock/60.)

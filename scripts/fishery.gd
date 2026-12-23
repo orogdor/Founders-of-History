@@ -1,5 +1,6 @@
 class_name Fishery
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 const Grid=preload("res://scripts/campaign_grid.gd")
 const Geography=preload("res://scripts/world_geography.gd")
 const Nav=preload("res://scripts/local_navigation.gd")
@@ -21,6 +22,7 @@ static func shore(cells: Array,c: int,r: int) -> bool:
 	return false
 
 static func initialize(cells: Array,seed_value: int) -> void:
+	Aside.breathe()
 	var distances:=PackedInt32Array();distances.resize(cells.size());distances.fill(65535)
 	var queue: Array[int]=[]
 	for i in cells.size():
@@ -47,6 +49,7 @@ static func initialize(cells: Array,seed_value: int) -> void:
 			cell.deposits.fish=distance>=1 and (distance==1 or Geography.noise(cell.c*7+815,cell.r*11+183,seed_value)>(0.28 if distance<=2 else (0.44 if distance<=5 else 0.56)))
 
 static func banks(cells: Array,state: Dictionary,city: Dictionary,age: int) -> Array:
+	Aside.breathe()
 	var river_near:=false
 	for offset in [Vector2i.ZERO]+OFFSETS:
 		var c: Variant=cell_at(cells,int(city.c)+offset.x,int(city.r)+offset.y)
@@ -88,6 +91,7 @@ static func bank_resident(cell:Dictionary,seed_value:int)->String:
 	return ""
 
 static func stock(state: Dictionary,cell: Dictionary) -> float:
+	Aside.breathe()
 	if not state.has("fishStocks"):state.fishStocks={}
 	var key:=str(cell.c)+":"+str(cell.r)
 	if state.fishStocks.has(key):
@@ -114,6 +118,7 @@ static func take_catch(state:Dictionary,cell:Dictionary,demand:float)->float:
 	return caught
 
 static func harvest(cells: Array,state: Dictionary,city: Dictionary,b: Dictionary,definition: Dictionary,dt: float,nav: LocalNavigation,work_rate:=1.) -> float:
+	Aside.breathe()
 	var world: Dictionary=city.world
 	if not world.has("workers"):world.workers={}
 	var index: int=city.economy.buildings.find(b)

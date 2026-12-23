@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 
 const Front=preload("res://scripts/fortress_frontage.gd")
 const Profile=Front.Profile
@@ -8,6 +9,7 @@ const Public=preload("res://scripts/public_spaces.gd")
 # Prefer existing flights across rebuilds and saves. Short stockades,
 # submerged foundations and stretches covered by towers get no staircase.
 static func survey(nav:LocalNavigation,buildings:Array,city:Dictionary)->void:
+	Aside.breathe()
 	if not is_same(buildings,city.economy.buildings):return
 	var source:Variant=null
 	var hall:Variant=null
@@ -56,6 +58,7 @@ static func survey(nav:LocalNavigation,buildings:Array,city:Dictionary)->void:
 		sites.append(center)
 
 static func occupied(wall:Dictionary,boundary:PackedVector2Array,buildings:Array)->bool:
+	Aside.breathe()
 	var center:=Vector2(wall.x,wall.z)
 	for b:Dictionary in buildings:
 		if b.get("hp",0)<=0 or b.get("virtual",false) or is_same(b,wall):continue

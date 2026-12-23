@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 
 const Layout=preload("res://scripts/historic_city_layout.gd")
 const Parcels=preload("res://scripts/urban_building_parcels.gd")
@@ -39,6 +40,7 @@ static func bend(trace:Array,t:float)->float:
 	return 0.
 
 static func bearing(center:Vector2,gates:Array,seed_value:int)->float:
+	Aside.breathe()
 	var direction:=Vector2.from_angle(deg_to_rad(13.+posmod(seed_value,151)))
 	var longest:=-INF
 	for i in gates.size():
@@ -57,6 +59,7 @@ static func bearing(center:Vector2,gates:Array,seed_value:int)->float:
 # Move an interior bend a few metres to keep both adjoining stretches on
 # gentler, walkable ground. The ends and shared junctions stay connected.
 static func follow_ground(a:Vector2,p:Vector2,b:Vector2,ground:Callable)->Vector2:
+	Aside.breathe()
 	if not ground.is_valid() or a.distance_squared_to(b)<1.:return p
 	var side:=a.direction_to(b).orthogonal()
 	var best:=p
@@ -93,6 +96,7 @@ static func sample(lane:Dictionary,s:float)->Vector2:
 # On a ridge, plots collect on both sides of the through-road and along its
 # branches. A terrace can connect two neighbouring branches independently.
 static func ridge_lanes(center:Vector2,axis:Vector2,bounds:Rect2,phase:int,ground:Callable,medieval:=false,compact:=false)->Array:
+	Aside.breathe()
 	var side:=axis.orthogonal()
 	var span:=bounds.size.x
 	var middle:=bend(RIDGE,-bounds.position.x/span)
@@ -132,6 +136,7 @@ static func ridge_lanes(center:Vector2,axis:Vector2,bounds:Rect2,phase:int,groun
 	return lanes
 
 static func link_gates(lanes:Array,layout:Dictionary,polygon:PackedVector2Array)->void:
+	Aside.breathe()
 	for gate:Dictionary in layout.gates:
 		var opening:=Vector2(gate.x,gate.z)
 		var approach:=Vector2.DOWN.rotated(-Layout.Profile.angle(gate))
@@ -153,6 +158,7 @@ static func link_gates(lanes:Array,layout:Dictionary,polygon:PackedVector2Array)
 		add_lane(lanes,path,"gate%d_%d"%[roundi(opening.x),roundi(opening.y)],0.)
 
 static func link_market(lanes:Array,layout:Dictionary,polygon:PackedVector2Array)->void:
+	Aside.breathe()
 	var square:=Patterns.market_buffer(layout,null)
 	if not square.has_area():return
 	var center:=square.get_center()
@@ -177,6 +183,7 @@ static func link_market(lanes:Array,layout:Dictionary,polygon:PackedVector2Array
 			add_lane(lanes,PackedVector2Array([edge,nearest]),"market_%d_%d"%[roundi(direction.x),roundi(direction.y)],5.)
 
 static func level_quarter(center:Vector2,axis:Vector2,terrain:Callable)->bool:
+	Aside.breathe()
 	if not terrain.is_valid():return false
 	var low:=INF
 	var high:=-INF
@@ -188,6 +195,7 @@ static func level_quarter(center:Vector2,axis:Vector2,terrain:Callable)->bool:
 	return high-low<2.6
 
 static func lanes_for(layout:Dictionary,polygon:PackedVector2Array,block:bool,compact:=false)->Array:
+	Aside.breathe()
 	var center:Vector2=layout.center
 	if not Geometry2D.is_point_in_polygon(center,polygon):center=Parcels.box_of(polygon).get_center()
 	var yaw:=float(layout.get("streetBearing",bearing(center,layout.gates,0)))
@@ -246,6 +254,7 @@ static func street_plot(at:Vector2,inward:Vector2)->Dictionary:
 # Retain the street-facing portion of a title where the town boundary cuts
 # across it. Coordinates are stored in the same local frame as drawn plots.
 static func clip_frontage(lot:Dictionary,boundary:PackedVector2Array)->bool:
+	Aside.breathe()
 	var title:=Market.polygon(lot)
 	if Layout.contains_parcel(boundary,title):return true
 	var centre:=Vector2(lot.x,lot.z)
@@ -266,6 +275,7 @@ static func clip_frontage(lot:Dictionary,boundary:PackedVector2Array)->bool:
 # Cut crossing streets out of a title instead of discarding the whole plot.
 # Keep the part connected to the proposed house and its approach to the lane.
 static func clip_crossing_lanes(lot:Dictionary,door:Vector2,own:Dictionary,lanes:Array)->bool:
+	Aside.breathe()
 	var title:=Market.polygon(lot)
 	var title_box:=Parcels.box_of(title)
 	var centre:=Vector2(lot.x,lot.z)
@@ -310,6 +320,7 @@ static func clip_crossing_lanes(lot:Dictionary,door:Vector2,own:Dictionary,lanes
 # Rear courts can abut an existing curtain. Their doors face a lane
 # inside the town, leaving a public approach at towers and gatehouses.
 static func curtain_plots(buildings:Array,polygon:PackedVector2Array)->Array:
+	Aside.breathe()
 	var lots:Array=[]
 	var fort=preload("res://scripts/fortress_frontage.gd")
 	if polygon.size()<3:return lots
@@ -330,6 +341,7 @@ static func curtain_plots(buildings:Array,polygon:PackedVector2Array)->Array:
 	return lots
 
 static func frontages(layout:Dictionary,reserve:Variant,polygon:PackedVector2Array,offset:Vector2)->Array:
+	Aside.breathe()
 	var bounds:=Parcels.box_of(polygon).intersection(Rect2(TILE.position+offset,TILE.size))
 	if not bounds.has_area():return []
 	Layout.prepare_placement_axes(layout)
@@ -429,6 +441,7 @@ static func frontages(layout:Dictionary,reserve:Variant,polygon:PackedVector2Arr
 	return ranked.map(func(entry):return entry.lot)
 
 static func blocks_lane(at:Vector2,yaw:float,own:Dictionary,lanes:Array,plot_size:=LOT)->bool:
+	Aside.breathe()
 	for lane:Dictionary in lanes:
 		if is_same(lane,own):continue
 		var points:PackedVector2Array=lane.points
@@ -447,6 +460,7 @@ static func blocks_lane(at:Vector2,yaw:float,own:Dictionary,lanes:Array,plot_siz
 # by townspeople. Fit a local street direction to eight metres of traffic
 # on either side. Reject junctions whose traffic has no single clear axis.
 static func worn_frontages(layout:Dictionary,nav:LocalNavigation,now:float)->Array:
+	Aside.breathe()
 	var worn:=preload("res://scripts/town_streets.gd").worn_index(nav,now,13.)
 	var found:Array=[]
 	var sampled:Dictionary={}
@@ -471,6 +485,7 @@ static func worn_frontages(layout:Dictionary,nav:LocalNavigation,now:float)->Arr
 	return found
 
 static func worn_direction(door:Vector2,bucket:Vector2i,worn:Dictionary)->Vector2:
+	Aside.breathe()
 	var xx:=0.
 	var xz:=0.
 	var zz:=0.

@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 const Furniture=preload("res://scripts/domestic_furniture.gd")
 const Plan=preload("res://scripts/house_plan_geometry.gd")
 const Catalog=preload("res://data/house_editor_catalog.json")
@@ -6,6 +7,7 @@ const LIMITS:=[8.5,10.5,12.3]
 
 # The editor keeps the same dictionaries and field names as the original game.
 static func snap(design: Dictionary,tool: String,p: Vector2,snap_on:=true) -> Vector2:
+ Aside.breathe()
  if tool=="partition":
   var hit:=Plan.nearest_wall(p,Plan.plan_geometry(design).walls,16.0)
   if not hit.is_empty():return hit.point
@@ -25,6 +27,7 @@ static func in_floor(p: Vector2,floors: Array) -> bool:
  return false
 
 static func add_shape(design: Dictionary,tool: String,start: Vector2,end: Vector2,era: int) -> Dictionary:
+ Aside.breathe()
  var shape:=Plan.candidate(tool,start,end,LIMITS[clampi(era,0,2)])
  if shape.is_empty():return {"error":"The area is too small."}
  var next:=design.duplicate(true)
@@ -73,6 +76,7 @@ static func change_opening(design: Dictionary,p: Vector2,type: String,style: Str
  return {"error":"Choose a suitable wall."} if next.is_empty() else {"design":next}
 
 static func append_wall(design: Dictionary,a: Vector2,b: Vector2,era: int) -> Dictionary:
+ Aside.breathe()
  var next:=design.duplicate(true);var pending:Array=next.wallRuns;var first:=-1;var last:=-1
  for i in pending.size():
   var run:Array=pending[i]
@@ -121,6 +125,7 @@ static func item_options(plan:Dictionary)->Array:
  return choices
 
 static func item_zone(design: Dictionary,type: String,p: Vector2,geometry:Dictionary={}) -> String:
+ Aside.breathe()
  if not Catalog.data.itemSizes.has(type):return ""
  var id:=str(design.id);var definition:Dictionary=Catalog.data.catalog.get(id,{})
  if type=="tower" and str(definition.get("base",id))=="watchtower":return "site"
@@ -219,6 +224,7 @@ static func crosses_rect(a:Vector2,b:Vector2,rect:Rect2)->bool:
  return false
 
 static func fits_items(items:Array,type:String,at:Vector2,skip:=-1)->bool:
+ Aside.breathe()
  var size:Array=Catalog.data.itemSizes[type]
  for i in items.size():
   if i==skip:continue
@@ -253,6 +259,7 @@ static func item_at(design: Dictionary,p: Vector2) -> int:
  return -1
 
 static func add_fence(design: Dictionary,kind: String,a: Vector2,b: Vector2) -> Dictionary:
+ Aside.breathe()
  var next:=design.duplicate(true);var anchors:=[]
  for fence in next.get("fences",[]):
   if fence.kind!="gateLine":anchors.append(Plan.point(fence.a));anchors.append(Plan.point(fence.b))
@@ -267,6 +274,7 @@ static func add_fence(design: Dictionary,kind: String,a: Vector2,b: Vector2) -> 
  next.fences.append({"a":Plan.dict_point(a),"b":Plan.dict_point(b),"kind":kind});return {"design":next}
 
 static func erase_at(design: Dictionary,p: Vector2) -> Dictionary:
+ Aside.breathe()
  var geometry:=Plan.plan_geometry(design);var next:=design.duplicate(true);var key:="";var index:=-1;var side:=-1
  var spans:=[]
  for wall in geometry.walls:

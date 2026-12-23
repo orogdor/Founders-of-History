@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 
 const Economy = preload("res://scripts/economy_rules.gd")
 const Budget = preload("res://scripts/house_family_budget.gd")
@@ -15,6 +16,7 @@ static func should_offer(kind:String,established:int,existing_kind:bool)->bool:
 	return eligible(kind) and established>=7 and (existing_kind or kind not in STARTER_KINDS) and kind not in ["field","fisher","harbor"]
 
 static func polygon(lot: Dictionary) -> PackedVector2Array:
+	Aside.breathe()
 	if lot.has("outline"):
 		var drawn:=PackedVector2Array()
 		for vertex:Dictionary in lot.outline:
@@ -30,6 +32,7 @@ static func polygon(lot: Dictionary) -> PackedVector2Array:
 	return corners
 
 static func drawn_home_lot(vertices:PackedVector2Array)->Dictionary:
+	Aside.breathe()
 	if vertices.size()<3 or vertices.size()>32:return {}
 	var points:=vertices.duplicate()
 	for i in points.size():
@@ -59,6 +62,7 @@ static func drawn_home_lot(vertices:PackedVector2Array)->Dictionary:
 	return {"type":"house","x":centre.x,"z":centre.y,"angle":0.,"width":extent.size.x,"depth":extent.size.y,"outline":outline}
 
 static func footprint(building: Dictionary, age: int) -> PackedVector2Array:
+	Aside.breathe()
 	if building.type in Parcels.Profile.WALLS and Parcels.Profile.uses_model(building):
 		var face:=Parcels.Profile.depth(building)
 		return preload("res://scripts/fortress_frontage.gd").rectangle(building,Parcels.Profile.span(building)*.5,-face,face)
@@ -74,6 +78,7 @@ static func footprint(building: Dictionary, age: int) -> PackedVector2Array:
 # lie in (title - v). Intersect these regions and use the smallest move.
 # The normal survey still checks the whole polygon, terrain and access.
 static func workyard_origin(lot:Dictionary,design:Dictionary,at:Vector2)->Vector2:
+	Aside.breathe()
 	if not design.has("historicalPlanV1") or lot.has("outline") or lot.has("streetAddress"):return at
 	var yard:=Sites.saved_parcel({"x":0.,"z":0.,"buildingRotationV228":lot.angle,"houseDesignV354":design})
 	if yard.size()<3:return at
@@ -104,6 +109,7 @@ static func workyard_origin(lot:Dictionary,design:Dictionary,at:Vector2)->Vector
 # Clip the movable title before advertising it. A hand-drawn title is
 # already a deliberate boundary and must never be silently changed.
 static func fit_home_offer(lot:Dictionary,neighbors:Array,offers:Array,age:int,nav:LocalNavigation,ground:Callable)->Dictionary:
+	Aside.breathe()
 	if lot.type!="house" or lot.has("outline"):return lot
 	var center:=Vector2(lot.x,lot.z)
 	var initial:=polygon(lot)
@@ -163,6 +169,7 @@ static func intersects_offers(city: Dictionary, boundary: PackedVector2Array, ex
 	return false
 
 static func candidate(city: Dictionary, kind: String, fee: float) -> String:
+	Aside.breathe()
 	var titles := {}
 	for ctx: Dictionary in [city] + city.get("districts", {}).values():
 		for b: Dictionary in ctx.economy.buildings:
@@ -185,6 +192,7 @@ static func candidate(city: Dictionary, kind: String, fee: float) -> String:
 	return best
 
 static func interest(city: Dictionary, kind: String) -> float:
+	Aside.breathe()
 	var realm: Dictionary = city.economy.realms[city.team]
 	var definition: Dictionary = Economy.DATA.data.buildings[kind]
 	var good := str(definition.get("out", "grain" if kind == "field" else ""))
@@ -223,6 +231,7 @@ static func available(city: Dictionary, good: String) -> float:
 const HOME_CRAFTS:={"cloth":"flax","wool_cloth":"raw_wool","tanned_hide":"raw_hide"}
 
 static func home_crafts(city:Dictionary,sites:Array,age:int)->String:
+	Aside.breathe()
 	if age<1 or not city.get("homeCraftOrders",int(city.team)>0):return ""
 	if not sites.any(func(b):return b.type in ["market","trading_post"] and Economy.Access.open(b)):return ""
 	var policy:=preload("res://scripts/trade_policy.gd")
@@ -278,6 +287,7 @@ static func buy_meals(city:Dictionary,buildings:Array,target:float,wages:=0.)->f
 # Goods pass directly from the seller to the receiving store or ration
 # cart. Cereal sacks and ready meals use different nutritional values.
 static func meal_contract(city:Dictionary,buildings:Array,missing:float,wages:float,receiver:Dictionary,free:float,keep_minutes:float)->float:
+	Aside.breathe()
 	if missing<=.00001:return 0.
 	var realm:Dictionary=city.economy.realms[city.team]
 	var stock:Dictionary=realm.resources
@@ -325,6 +335,7 @@ static func buy_for_planner(city:Dictionary,good:String,wanted:float)->float:
 	return buy(city,good,minf(wanted,budget/unit_price(city,good)))
 
 static func buy(city: Dictionary, good: String, wanted: float) -> float:
+	Aside.breathe()
 	var stock: Dictionary = city.economy.realms[city.team].resources
 	var price := unit_price(city,good)
 	var remaining := minf(wanted, float(stock.get("gold",0))/price)
@@ -365,6 +376,7 @@ static func recent_purchases(city:Dictionary,key:String)->Dictionary:
 # A small workshop needs fewer shell materials. Well-funded families can buy
 # dressed boards or masonry from the local stock for the finished shell.
 static func business_plan(base: Dictionary, stock: Dictionary, wallet: Dictionary, lot: Dictionary, fixed_size:=false) -> Dictionary:
+	Aside.breathe()
 	var funds:=Budget.savings(wallet)
 	var compact := minf(lot.width,lot.depth)<16. or funds<Budget.price(base)*1.5
 	var scale := .85 if compact and not fixed_size else 1.
@@ -384,6 +396,7 @@ static func business_plan(base: Dictionary, stock: Dictionary, wallet: Dictionar
 # Families choose a funded shell, then keep the period plan's furnishings and
 # work areas. The same candidate is used for both surveying and construction.
 static func historical_business(plan:Dictionary,kind:String,age:int,base:Dictionary,stock:Dictionary,wallet:Dictionary,lot:Dictionary)->Dictionary:
+	Aside.breathe()
 	# Keep work clearances and the equipment scale from the period plans.
 	var fixed_size:=plan.has("proportionsV1") or (age in [1,2] and kind in ["bakery","pottery_kiln","tannery","taberna"])
 	var options:=business_plan(base,stock,wallet,lot,fixed_size)
@@ -406,6 +419,7 @@ static func historical_business(plan:Dictionary,kind:String,age:int,base:Diction
 	return options
 
 static func family_workyard(plan:Dictionary,kind:String,lot:Dictionary,family:String)->Dictionary:
+	Aside.breathe()
 	if kind not in ["tannery","bakery","taberna","merchant_house","trading_post","saw","mason","smith","mill","cartwright","weaver","tailor","jeweler","pottery_kiln","bronze_foundry","smelter"] or plan.get("periodStyle",0) not in [1,2]:return {}
 	if plan.get("rooms",[]).is_empty() or not plan.get("wallRuns",[]).is_empty() or plan.get("upper") is Dictionary or plan.get("pier") is Dictionary:return {}
 	if plan.rooms.any(func(room):return room.get("type","") not in ["rect","round"]):return {}
@@ -419,6 +433,7 @@ static func family_workyard(plan:Dictionary,kind:String,lot:Dictionary,family:St
 
 # Use the operator's own stock first, buying only the missing inputs.
 static func supply(city: Dictionary, building: Dictionary, inputs: Dictionary, commit: bool) -> bool:
+	Aside.breathe()
 	var town: Dictionary=city.economy.realms[city.team].resources
 	if not building.has("tenure"):
 		if not Economy.can_afford(town,inputs):return false
@@ -455,6 +470,7 @@ const TENANT_CREDIT_LIMIT:=30.
 
 # Pays back stock the town lent to a tenant as soon as the tenant has gold.
 static func settle_credit(town:Dictionary,wallet:Dictionary)->float:
+	Aside.breathe()
 	var debt:=float(wallet.get("debt",0))
 	if debt<=0.:return 0.
 	var paid:=minf(debt,maxf(0.,float(wallet.get("gold",0))))
@@ -475,6 +491,7 @@ static func basket(city:Dictionary,goods:Dictionary)->float:
 	return total
 
 static func review_prices(city:Dictionary,sites:Array)->void:
+	Aside.breathe()
 	var realm:Dictionary=city.economy.realms[city.team]
 	var stock:Dictionary=realm.resources
 	var held:Dictionary=stock.duplicate()

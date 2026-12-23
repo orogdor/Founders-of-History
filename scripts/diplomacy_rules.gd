@@ -1,5 +1,6 @@
 class_name DiplomacyRules
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 
 static func pair(a: int,b: int) -> String:
 	return "%d:%d" % [mini(a,b),maxi(a,b)]
@@ -17,6 +18,7 @@ static func log_conflict(state:Dictionary,entry:Dictionary)->void:
 	if state.conflictHistory.size()>96:state.conflictHistory.pop_back()
 
 static func set_relation(state: Dictionary,a: int,b: int,status: String,assist:=false) -> void:
+	Aside.breathe()
 	if a==b or status not in ["neutral","friendly","war"]:return
 	var previous:=relation(state,a,b)
 	if previous==status and not terms(state,a,b).is_empty():return
@@ -61,6 +63,7 @@ static func block_merchants(state: Dictionary,city: Dictionary,team: int,blocked
 	var rel: Dictionary=state.relations[key]
 	rel.tension=minf(100,float(rel.get("tension",0))+15)
 static func tick(state: Dictionary,dt: float) -> void:
+	Aside.breathe()
 	state.diplomacyClock=float(state.get("diplomacyClock",0))+dt
 	if state.diplomacyClock<60:return
 	state.diplomacyClock=fmod(state.diplomacyClock,60.0)
@@ -103,6 +106,7 @@ static func capital(state:Dictionary,team:int)->Dictionary:
 	return {}
 
 static func tribute(state:Dictionary,payer:int,receiver:int,amount:float)->bool:
+	Aside.breathe()
 	var from_city:=capital(state,payer)
 	var target:=capital(state,receiver)
 	if amount<=0. or payer==receiver or from_city.is_empty() or target.is_empty():return false
@@ -114,6 +118,7 @@ static func tribute(state:Dictionary,payer:int,receiver:int,amount:float)->bool:
 	return true
 
 static func negotiate(state:Dictionary,a:int,b:int,action:String)->String:
+	Aside.breathe()
 	if a==b or capital(state,a).is_empty() or capital(state,b).is_empty():return TranslationServer.translate("Both realms need a town.")
 	var pact:=terms(state,a,b)
 	var status:=relation(state,a,b)
@@ -151,6 +156,7 @@ static func negotiate(state:Dictionary,a:int,b:int,action:String)->String:
 	return ""
 
 static func claim(state:Dictionary,team:int,town:Dictionary)->bool:
+	Aside.breathe()
 	if not at_war(state,team,town.team) or state.get("explored",[]).size()<=team:return false
 	if not state.explored[team].has("%d:%d"%[town.c,town.r]):return false
 	var pact:=terms(state,team,town.team)
@@ -164,6 +170,7 @@ static func claim(state:Dictionary,team:int,town:Dictionary)->bool:
 # Only an actual delivery from another realm builds trust. Splitting a
 # hold into several goods or partial unloads cannot multiply the reward.
 static func delivery(state:Dictionary,buyer:Dictionary,source_id:int)->void:
+	Aside.breathe()
 	if not buyer.has("team") or source_id<0:return
 	for source:Dictionary in state.get("cities",[]):
 		if source.get("id")!=source_id:continue
@@ -203,6 +210,7 @@ static func offer_treaty(state:Dictionary,team:int,action:String)->void:
 	state.events.append({"time":state.time,"text":envoy_message(team,action)+" "+TranslationServer.translate("Open Diplomacy to reply.")})
 
 static func contacts(state:Dictionary)->Dictionary:
+	Aside.breathe()
 	# Hearing from a scout or discovering a border town opens diplomatic
 	# contact. It does not reveal the capital or bypass trade visibility.
 	var known:={}
@@ -251,6 +259,7 @@ static func outskirts_seen(explored:Dictionary,town:Dictionary)->bool:
 	return false
 
 static func review_realms(state:Dictionary)->void:
+	Aside.breathe()
 	var capitals:={}
 	var encounters:=contacts(state)
 	for city:Dictionary in state.get("cities",[]):

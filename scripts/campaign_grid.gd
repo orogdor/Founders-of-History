@@ -1,5 +1,6 @@
 class_name CampaignGrid
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 
 # Port of campaign.js, lines 11-15 (source revision recorded in PORT_STATUS.md).
 const BASE_COLS := 220
@@ -34,6 +35,7 @@ static func cell_at(x: float, z: float) -> Variant:
 	return null
 
 static func make_grid(height: Callable, noise: Callable, preserve_starts := true) -> Array:
+	Aside.breathe()
 	var cells: Array = []
 	for r in ROWS:
 		for c in COLS:
@@ -50,6 +52,7 @@ static func default_passable(cell: Dictionary, _position: Vector2i) -> bool:
 
 # Returns an array excluding the start and including the destination, or null.
 static func find_path(grid: Array, start: Vector2i, goal: Vector2i, passable: Callable = default_passable) -> Variant:
+	Aside.breathe()
 	if start.x < 0 or start.x >= COLS or start.y < 0 or start.y >= ROWS or goal.x < 0 or goal.x >= COLS or goal.y < 0 or goal.y >= ROWS:
 		return null
 	var first := start.y * COLS + start.x

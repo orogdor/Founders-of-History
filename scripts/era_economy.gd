@@ -1,5 +1,6 @@
 class_name EraEconomy
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 const DATA := preload("res://data/era_economy.json")
 
 static func city_stocks(state: Dictionary, team: int) -> Array:
@@ -16,6 +17,7 @@ static func edible_supply(stock: Dictionary) -> float:
 	return total
 
 static func age_deficit(state: Dictionary, team: int, id: String) -> Dictionary:
+	Aside.breathe()
 	var cost: Dictionary = DATA.data.era_materials.get(id, {})
 	var stocks := city_stocks(state, team)
 	var missing := {}
@@ -29,6 +31,7 @@ static func age_deficit(state: Dictionary, team: int, id: String) -> Dictionary:
 	return missing
 
 static func pay_era_cost(state: Dictionary, team: int, id: String) -> Dictionary:
+	Aside.breathe()
 	var missing := age_deficit(state, team, id)
 	if not missing.is_empty():
 		return {"paid": false, "missing": missing}

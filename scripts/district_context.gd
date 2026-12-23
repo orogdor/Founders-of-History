@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 const Economy=preload("res://scripts/economy_rules.gd")
 
 # Equivalent to contextAt/attachDistrict in civilization-core.js. A district
@@ -7,6 +8,7 @@ static func key(tile: Vector2i) -> String:
  return str(tile.x)+":"+str(tile.y)
 
 static func attach(parent: Dictionary,district: Dictionary) -> void:
+ Aside.breathe()
  district.districtOf=parent.id;district.constructionAreaId=parent.id;district.id=parent.id;district.team=parent.team;district.name=parent.name
  # Residents and stock belong to the whole city. A production-only district
  # must not recalculate happiness as though everyone lives in that one tile.
@@ -70,6 +72,7 @@ static func restore(parent: Dictionary) -> void:
 # Geometry queries use one coordinate system, including structures whose
 # footprint crosses a district edge. Prerequisite queries keep all_buildings().
 static func physical_buildings(parent:Dictionary,relative_to:Dictionary,sources:Variant=null) -> Array:
+ Aside.breathe()
  var result:=[]
  for context:Dictionary in contexts(parent):
   var offset:=Vector2((int(context.c)-int(relative_to.c))*225.0,(int(context.r)-int(relative_to.r))*195.0)

@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 
 var animals: Dictionary={}
 
@@ -20,6 +21,7 @@ const MARK_INTERVAL:=3.6
 const MARK_LIFE:=110.0
 
 static func tick_corridors(world: Dictionary,time: float,nav: LocalNavigation,river: Variant) -> void:
+	Aside.breathe()
 	if nav==null or world.get("wildlifeAbsent",false) or time<float(world.get("wildlifeNextStep",30.0)):return
 	world.wildlifeNextStep=time+CORRIDOR_STEP
 	var active:=false
@@ -33,6 +35,7 @@ static func tick_corridors(world: Dictionary,time: float,nav: LocalNavigation,ri
 	if not active:world.wildlifeAbsent=true
 
 static func tick_herd(world: Dictionary,resource: Dictionary,time: float,nav: LocalNavigation,river: Variant) -> void:
+	Aside.breathe()
 	var corridor: Dictionary=resource.corridor
 	while not corridor.marks.is_empty() and time-float(corridor.marks[0].at)>MARK_LIFE:corridor.marks.pop_front()
 	var phase:=floori((time+hash_value(int(resource.id))*200.0)/360.0)
@@ -99,6 +102,7 @@ static func herd_escape(point: Vector2,nav: LocalNavigation) -> Variant:
 	return null
 
 static func herd_destination(world: Dictionary,resource: Dictionary,nav: LocalNavigation,river: Variant,season: int,watering: bool) -> Dictionary:
+	Aside.breathe()
 	var home: Dictionary=resource.corridor.home
 	var origin:=Vector2(home.x,home.z)
 	var start:=Vector2(resource.x,resource.z)
@@ -131,6 +135,7 @@ static func herd_destination(world: Dictionary,resource: Dictionary,nav: LocalNa
 	return found
 
 func update(resource: Dictionary,time: float,dt: float,people: Array,hunters: Dictionary,nav: Variant) -> Dictionary:
+	Aside.breathe()
 	var id:=int(resource.id)
 	if not animals.has(id):animals[id]={"x":resource.x,"z":resource.z,"heading":hash_value(id)*6.28,"mode":"graze","until":0.0,"shot":-1.0}
 	var a: Dictionary=animals[id];var hunter: Variant=hunters.get(id);var moving:=false;var running:=false;var lying:=false

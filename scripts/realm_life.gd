@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 
 const Health=preload("res://scripts/town_health.gd")
 const Relations=preload("res://scripts/diplomacy_rules.gd")
@@ -11,6 +12,7 @@ const Culture=preload("res://scripts/city_culture.gd")
 const Economy=preload("res://scripts/economy_rules.gd")
 
 static func tick(state:Dictionary,dt:float,path:Callable,passable:Callable)->void:
+	Aside.breathe()
 	if dt<=0 or state.cities.is_empty():return
 	state.realmClock=float(state.get("realmClock",0))+dt
 	while state.realmClock>=60.:
@@ -23,6 +25,7 @@ static func tick(state:Dictionary,dt:float,path:Callable,passable:Callable)->voi
 	journeys(state,dt,passable,path)
 
 static func review(state:Dictionary,city:Dictionary)->void:
+	Aside.breathe()
 	var realm:Dictionary=city.economy.realms[city.team]
 	var now:=float(state.time)
 	city.reviewTime=now
@@ -121,6 +124,7 @@ static func skill_match(group:Array,town:Dictionary)->float:
 	return minf(8.,float(skill)*.5)*clampf(float(town.get("payReliability",1.)),0.,1.)
 
 static func migrate(state:Dictionary,source:Dictionary,path:Callable)->void:
+	Aside.breathe()
 	if float(source.get("nextDeparture",0))>float(state.time):return
 	var realm:Dictionary=source.economy.realms[source.team]
 	if realm.pop<9:return
@@ -189,6 +193,7 @@ static func migrate(state:Dictionary,source:Dictionary,path:Callable)->void:
 # Redirect a household when a siege, loss of housing or change of ruler
 # invalidates its booking. Release beds exactly once, even after reloading.
 static func find_refuge(state:Dictionary,traveller:Dictionary,old:Dictionary,size:int,path:Callable,passable:Callable)->bool:
+	Aside.breathe()
 	var reachable:=[]
 	for town:Dictionary in state.cities:
 		if town.team!=traveller.team or town.get("besieged",false):continue
@@ -215,6 +220,7 @@ static func find_refuge(state:Dictionary,traveller:Dictionary,old:Dictionary,siz
 	return false
 
 static func journeys(state:Dictionary,dt:float,passable:Callable,path:Callable)->void:
+	Aside.breathe()
 	for traveller:Dictionary in state.get("migrants",[]).duplicate():
 		var group:Array=traveller.get("household",[traveller.person])
 		var target:Dictionary={}

@@ -213,6 +213,8 @@ const FOCUSED_ECONOMY_STEP := 0.1
 var background_city_credit := 0.0
 ## Resident work units per frame (walking steps, route searches); the rest continue next frame.
 const RESIDENT_FRAME_MOVES := 96
+const Aside:=preload("res://scripts/aside.gd")
+var aside:=Aside.new()
 var economy_compute := preload("res://scripts/economy_compute.gd").new()
 var resident_simulation := preload("res://scripts/settlement_residents.gd").new()
 var background_city_cursor := 0
@@ -431,6 +433,7 @@ var detail_mesh_cache: Dictionary={}
 var detail_ocean_cache: Dictionary={}
 
 func _ready() -> void:
+	if DisplayServer.get_name()!="headless" or OS.has_environment("FOH_ASIDE"):aside.start(get_tree())
 	economy_compute.start()
 	get_tree().node_added.connect(limit_small_shadow)
 	resident_simulation.frame_move_budget=RESIDENT_FRAME_MOVES
@@ -642,7 +645,7 @@ func update_daylight(force:=true) -> void:
 			tailor.climate=climate
 			seasonal_residents=get_tree().get_nodes_in_group(&"dressed_residents")
 		# Phase seasonal changes across frames when a populated district opens.
-		for i in mini(3,seasonal_residents.size()):
+		for i in mini(1 if aside.live() else 3,seasonal_residents.size()):
 			var actor: Variant=seasonal_residents.pop_back()
 			if is_instance_valid(actor) and detail_root.is_ancestor_of(actor) and not actor.has_meta("human_unit"):
 				preload("res://scripts/human_factory.gd").dress(actor,int(actor.get_meta("human_era",0)),str(actor.get_meta("human_job","")))
@@ -2330,7 +2333,7 @@ func build_ui() -> void:
 	labor_scroll=ScrollContainer.new();labor_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	labor_scroll.custom_minimum_size=Vector2(390,330);labor_dialog.add_child(labor_scroll)
 	var labor_box:=VBoxContainer.new();labor_box.size_flags_horizontal=Control.SIZE_EXPAND_FILL;labor_box.add_theme_constant_override("separation",8);labor_scroll.add_child(labor_box)
-	var labor_bold:=SystemFont.new();labor_bold.font_names=PackedStringArray(["Georgia","Times New Roman","serif"]);labor_bold.font_weight=700
+	var labor_bold:Font=preload("res://scripts/ui_theme.gd").bold()
 	var summary_grid:=GridContainer.new();summary_grid.columns=3;summary_grid.add_theme_constant_override("h_separation",6);summary_grid.add_theme_constant_override("v_separation",6);labor_box.add_child(summary_grid)
 	for spec in [["workers","Working","workers"],["bread","Bread","food"],["grain","Grain","ui-art-v263_res_grain"],["wood","Wood","wood"],["stone","Stone","stone"],["science","Science","research"]]:
 		var summary_panel:=PanelContainer.new();summary_panel.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -2525,6 +2528,7 @@ func toggle_simulation_pause() -> void:
 	update_status("The game is paused." if simulation_paused else "The game continues.")
 
 func update_status(message: String, record := true) -> void:
+	if Aside.inside():Aside.later(update_status.bind(message,record));return
 	if record and not game.is_empty():
 		if not game.has("events"):game.events=[]
 		if game.events.is_empty() or str(game.events.back().get("text",""))!=message:
@@ -3020,7 +3024,7 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2, offer
 					if FamilyBudget.savings(wallet)>=FamilyBudget.price(storey) and Economy.can_afford(stock,storey):
 						house_choice.quote.cost=storey
 						house_choice.quote.fee=FamilyBudget.price(storey)
-						house_choice.quote.label+=" · "+tr("upper storey")
+						house_choice.quote.label+=" · "+said("upper storey")
 					else:
 						house_choice.design.erase("upper")
 						house_choice.design.erase("streetStorey")
@@ -3165,7 +3169,7 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2, offer
 	if type=="house" and house_choice.has("parcel") and not nav.preserves_tower_paths(LandMarket.polygon(offer) if not offer.is_empty() else house_choice.parcel,city.economy.buildings):
 		return {"error":"The yard would block access to a tower or wall stairs.","point":target}
 	if HouseSites.overlaps_private(candidate,physical):return {"error":"The structure would reach a family's plot.","point":target}
-	if not PublicSpaces.C.entries(city).is_empty() and PublicSpaces.conflicts(city,LandMarket.footprint(candidate,int(game.ages[city.team]))):return {"error":tr(PublicSpaces.KEEP_CLEAR),"point":target}
+	if not PublicSpaces.C.entries(city).is_empty() and PublicSpaces.conflicts(city,LandMarket.footprint(candidate,int(game.ages[city.team]))):return {"error":said(PublicSpaces.KEEP_CLEAR),"point":target}
 	if not city.get("landOffers",[]).is_empty() and LandMarket.intersects_offers(city,LandMarket.footprint(candidate,int(game.ages[city.team])),offer):
 		return {"error":"This land is reserved for a plot.","point":target}
 	if not offer.is_empty() and not Geometry2D.clip_polygons(LandMarket.footprint(candidate,int(game.ages[city.team])),LandMarket.polygon(offer)).is_empty():
@@ -3176,7 +3180,7 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2, offer
 		return {"error":"Missing: " + BuildFeedback.format(missing), "point":target, "coast":coast, "deposit_id":deposit_id, "attachment":attachment,"house":house_choice,"preview_candidate":candidate}
 	var result:=Economy.build_rule(placement_economy(city),city.team,type,target,passable,func(x,z,t,_team):return city_site_clear(city,x,z,t),true,site_cost,attachment.get("angle"))
 	if not result.has("error") and type=="house" and candidate.has("accessEntry") and not nav.can_supply_home(candidate.accessEntry,city.economy.buildings):
-		result={"error":tr("Builders need a route from the town hall or a warehouse to this plot.")}
+		result={"error":said("Builders need a route from the town hall or a warehouse to this plot.")}
 	if not result.has("error") and not nav.preserves_access(candidate,city.economy.buildings,city.world.get("workers",{}),city.economy.get("cargo",[])):
 		result={"error":"The building would block an entrance or a worker's way back. Leave a passage between the houses."}
 	result.house=house_choice;result.point=target;result.coast=coast;result.deposit_id=deposit_id;result.attachment=attachment
@@ -3781,6 +3785,7 @@ func update_camera_keys(delta: float) -> void:
 
 # Background cities take turns. The owed time belongs to the city so saves,
 # founding a city, and switching views all preserve its simulation clock.
+var focused_town:Dictionary={}
 func scheduled_cities(delta: float) -> Array:
 	var cities: Array=game.cities
 	var focused: Dictionary={}
@@ -3789,6 +3794,7 @@ func scheduled_cities(delta: float) -> Array:
 		city.pendingSimulationSeconds=float(city.get("pendingSimulationSeconds",0.0))+delta
 		if detail_mode and focused.is_empty() and DistrictContexts.existing(city,tile)!=null:
 			focused=city
+	focused_town=focused
 	var scheduled: Array=[]
 	# The viewed town runs its economy at a fixed step like every other town;
 	# the detail view interpolates people between steps every frame.
@@ -3802,6 +3808,10 @@ func scheduled_cities(delta: float) -> Array:
 	if not scheduled.is_empty() and quota==1:quota=0
 	background_city_credit-=quota
 	if quota==0:return scheduled
+	if aside.busy():
+		# The worker has not caught up. The time stays on the towns' own clocks.
+		background_city_credit=minf(count,background_city_credit+quota)
+		return scheduled
 	for i in cities.size():
 		background_city_cursor%=cities.size()
 		var city: Dictionary=cities[background_city_cursor]
@@ -3811,6 +3821,216 @@ func scheduled_cities(delta: float) -> Array:
 		quota-=1
 		if quota==0:break
 	return scheduled
+
+## One economic step of one town. A town that is not on screen takes it beside the picture,
+## on the worker of `aside.gd`; there it reaches no node and leaves its views to `Aside.settled`.
+func step_town(city:Dictionary,plan:Lumber.Batch,max_step:float) -> void:
+	var city_delta:=minf(float(city.pendingSimulationSeconds),max_step)
+	city.pendingSimulationSeconds-=city_delta
+	var runtime:=ensure_city_runtime(city)
+	var nav: LocalNavigation=runtime.nav
+	var production: LumberProduction=runtime.production
+	production.city_wide_buildings=DistrictContexts.all_buildings(city) if not city.get("districts",{}).is_empty() else []
+	var training: MilitaryTraining=runtime.training
+	var active: bool=city_created and not settler_mode and not detail_inspection and is_same(city,game.cities[active_city_index])
+	var rival: bool=int(city.team)>0
+	HarborGrowth.tick(self,city)
+	var upgrade_rule=func(ctx,type):return CityRules.urban_rule(game,ctx,city_cell_data(ctx),type,is_coast(int(ctx.c),int(ctx.r)),city_has_river(ctx),DistrictContexts.all_buildings(city))
+	AIRoadGates.tick(game,city,ensure_city_runtime,upgrade_rule)
+	AIHousing.refresh_models(game,city,false,refresh_house_context,building_climate)
+	if rival and not city.get("reservePendingV168",false):
+		AIStoneDefenses.update_builders(game,city)
+		tick_ai_field(city,city)
+		for district in city.get("districts",{}).values():tick_ai_field(district,city)
+		var defense_rule=func(type):return CityRules.urban_rule(game,city,city_cell_data(city),type,is_coast(int(city.c),int(city.r)),city_has_river(city),DistrictContexts.all_buildings(city))
+		var defense_context=func(parent,tile):return district_context_at(parent,tile,true)
+		var outer_rule=func(ctx,type):return CityRules.urban_rule(game,ctx,city_cell_data(ctx),type,is_coast(int(ctx.c),int(ctx.r)),city_has_river(ctx),DistrictContexts.all_buildings(city),{"outerRingV184":true})
+		var defense_terrain_cache:Dictionary={}
+		var repaired:=AIStoneDefenses.repair_old(game,city,defense_context,ensure_city_runtime,upgrade_rule,func(parent,x,z):return ai_defense_terrain(parent,x,z,defense_terrain_cache),runtime)
+		var survey_key:=str(int(city.id))
+		# A complete timber ring can protect the town while the new
+		# borough gets its own curtain. Actual breaches still come first.
+		var masonry_first:bool=AIStoneDefenses.Growth.needs_masonry(game,city) and not city.get("perimeterIntegrity",{}).get("closed",false)
+		if not masonry_first and outer_ring_surveys.has(survey_key):ai_outer_survey_step(city)
+		if not masonry_first and not repaired and float(game.time)>=float(city.get("nextOuterRingCheckGodot",0)):
+			city.nextOuterRingCheckGodot=float(game.time)+9
+			if not AIStoneDefenses.continue_outer_ring(game,city,defense_context,ensure_city_runtime,outer_rule,func(parent,x,z):return ai_defense_terrain(parent,x,z,defense_terrain_cache).passable) and not outer_ring_surveys.has(survey_key):ai_outer_survey_step(city)
+		if (masonry_first or not repaired) and float(game.time)>=float(city.get("nextMasonryReview",0)):
+			city.nextMasonryReview=float(game.time)+8.
+			AIStoneDefenses.upgrade_old_walls(game,city,fort_upgrade_rule)
+		AIStoneDefenses.tick(game,city,runtime,defense_rule,func():return ai_natural_defense(city,runtime),defense_context,ensure_city_runtime,upgrade_rule,func(parent,x,z):return ai_defense_terrain(parent,x,z,defense_terrain_cache).passable)
+		tick_ai_build(city,runtime)
+		if float(game.time)>=float(city.get("aiMilitaryCheck",0)):
+			city.aiMilitaryCheck=float(game.time)+12;AIMilitary.tick(game,city)
+	var production_dt:float=plan.towns[city.id].duration
+	var basic_dt:=production_dt
+	if detail_mode and city.has("exchange"):Aside.settled(show_exchange.bind(city,runtime))
+	var revisions:int=int(city.get("propertyRevision",0))
+	if float(game.time)>=float(city.get("nextPropertyReview",0.)) and claim_heavy_slot():
+		if not runtime.has("wallSecurity"):runtime.wallSecurity={}
+		var security_terrain:Dictionary={}
+		preload("res://scripts/city_properties.gd").tick(game,city,runtime.wallSecurity,func(x,z):return ai_defense_terrain(city,x,z,security_terrain).kind)
+	if float(game.time)>=float(city.get("nextLandReview",0)) and claim_heavy_slot():review_land_offers(city)
+	if detail_mode and not Aside.inside() and int(city.get("propertyRevision",0))!=revisions:
+		var view:=visible_city_detail(city)
+		if view!=null:view.sync_buildings(city,DetailView.Period.campaign_age(game,int(city.team)))
+	if float(city.get("marketClock",0.))+city_delta>=60.:
+		var active_sites:=DistrictContexts.all_buildings(city)
+		CityNeeds.Access.produce(city,int(game.ages[city.team]),city_delta,active_sites,Economy.storage_limit(active_sites,"bread"),building_climate(city))
+		if int(city.team)>0:Merchants.review_trade(game,city,active_sites)
+	else:city.marketClock=float(city.get("marketClock",0.))+city_delta
+	CityNeeds.consume_luxuries(city,int(game.ages[city.team]),city_delta,game.time)
+	Production.apply_building_upgrades(game,city)
+	tick_city_demographics(city,city_delta)
+	nav.trail_time=elapsed
+	Labor.allocate(game,city)
+	RemoteGathering.assign(city,float(game.time),gathering_tiles.bind(city),func(tile):return district_context_at(city,tile,true))
+	var build_event:Dictionary
+	if city.get("districts",{}).is_empty():build_event=Builder.tick(game,city,nav,production_dt,runtime.builder_navs)
+	else:
+		var parent:Dictionary=city
+		build_event=DistrictBuilders.tick(game,city,production_dt,func(tile):return district_context_at(parent,tile,true),district_nav_for,district_land_path.bind(parent),construction_flood_wait if ford_flood_active or city.get("hadFloodedWork",false) else Callable())
+		for finished in build_event.get("district_completed",[]):
+			var updated:Dictionary=finished.ctx;ensure_city_runtime(updated).nav.rebuild(updated.economy.buildings,updated.world.resources)
+			if finished.building.get("type","")=="bridge" and finished.building.get("ready",false):activate_city_bridge(updated)
+		tick_city_districts(city,city_delta,production_dt,basic_dt,plan)
+	activate_city_bridge(city)
+	city_cell_data(city)
+	var previous_vision: int=game.get("visionRevision",0)
+	DetailView.WildlifeMotion.tick_corridors(city.world,elapsed,nav,runtime.river)
+	production.roster=city.get("residentLife",{})
+	var tile_work:=plan.for_tile(city,city,weather_at)
+	var changed: bool=production.tick(game,city,nav,production_dt,grid,basic_dt,tile_work.harvest,tile_work)
+	city.textileElapsedV1=float(city.get("textileElapsedV1",0))+basic_dt
+	if float(city.textileElapsedV1)>=1.:
+		var banks:Array=production.city_wide_buildings if not production.city_wide_buildings.is_empty() else city.economy.buildings
+		var export_first:=Culture.export_priority(city,banks)
+		var culture_event:=Culture.tick(city,banks,float(city.textileElapsedV1),float(game.time),culture_buyer,merchant_land_path,int(game.get("crossingRevision",0))+int(game.get("terrainRevision",0)))
+		if not culture_event.is_empty() and int(city.team)==0:
+			update_status(said("The fair order was collected and paid for.") if culture_event=="order_done" else said("The fair order expired. No goods were charged."))
+		var textile_visual:=Callable()
+		runtime.erase("workingTailor")
+		var workpiece: Dictionary=runtime.get("tailorWorkpiece",{})
+		if detail_mode:
+			runtime.tailorWorkpiece=workpiece
+			textile_visual=func(building: Dictionary):runtime.workingTailor=building
+		var textile_changed:=preload("res://scripts/clothing_economy.gd").tick(city,int(game.ages[city.team]),float(city.textileElapsedV1),banks,not export_first,textile_visual,workpiece,float(game.time),game.research[city.team].known)
+		city.textileElapsedV1=0.
+		if textile_changed:
+			DistrictContexts.restore(city)
+			if detail_mode and not Aside.inside() and can_build_on_detail():
+				var shown:=current_build_context()
+				if int(shown.get("id",-1))==int(city.id):redress_city_people(shown,int(game.ages[city.team]))
+	runtime.market.tick(game,city,city_delta,func(tile):return district_context_at(city,tile,true),district_nav_for,district_land_path.bind(city))
+	TownStreets.tick(city,city_delta,ensure_city_runtime,elapsed)
+	if int(city.team)==0 and int(city.get("townMilestone",0))<2 and elapsed>=float(runtime.get("nextTownMilestone",0.)):
+		runtime.nextTownMilestone=elapsed+30.
+		var achievement:=preload("res://scripts/city_overview.gd").check_milestone(city,int(game.ages[0]))
+		if not achievement.is_empty():update_status(achievement)
+	if int(game.get("visionRevision",0))!=previous_vision:refresh_fog()
+	if changed and detail_mode and active and not Aside.inside():detail_root.sync_removed_resources(city.world.resources,elapsed,city.economy.buildings)
+	var trained: Dictionary=training.tick(game,city,nav,basic_dt,finish_ship_job,func(tile):return district_context_at(city,tile,true),district_nav_for,district_land_path.bind(city))
+	if trained.has("completed") and active:update_status("Training finished: "+Research.translated(str(Economy.DATA.data.troops[trained.completed].name)))
+	if trained.has("completedShip") and active:update_status("Ship finished: "+str(Naval.SHIPS.data[trained.completedShip].name))
+	if detail_mode and active and not Aside.inside():detail_root.play_deliveries(production.delivery_points)
+	elif detail_mode:Aside.settled(show_town_step.bind(city,changed,production.delivery_points.duplicate()))
+	if city.erase("ruralPlanDue") and rival and not city.get("reservePendingV168",false):
+		if not city.has("economicRole") or int(city.get("specialtyEra",-1))!=int(game.ages[city.team]):
+			AISettlement.specialize(game,city,city.get("resourceSpecialization",[]),city_cell_data(city),is_coast(city.c,city.r))
+		plan_ai_rural(city)
+	if build_event.has("completed") and active:
+		if detail_mode and not Aside.inside():detail_root.sync_buildings(city,DetailView.Period.campaign_age(game,int(city.team)))
+		update_status("Building finished.")
+
+func step_town_aside(city:Dictionary,max_step:float) -> void:
+	if not game.cities.has(city):return
+	var plan:=Lumber.Batch.new()
+	add_town_to_plan(plan,city,max_step)
+	plan.solve()
+	step_town(city,plan,max_step)
+
+func add_town_to_plan(plan:Lumber.Batch,town:Dictionary,max_step:float) -> void:
+	var step:=minf(float(town.pendingSimulationSeconds),max_step)
+	var difficulty: String=game.get("difficulty","normal")
+	var duration:=step*(0.8 if difficulty=="easy" else 1.1 if difficulty=="hard" else 1.0) if int(town.team)>0 else step
+	plan.add_town(town,game.time,duration,Lumber.PRIMARY_FOOD_WORK_FACTOR,weather_at)
+
+## Towns on screen besides the one the player runs: neighbours, districts and the town of
+## another realm. Their economy steps a few times a second; their people move every frame.
+var live_views:={}
+var live_cursor:=0
+
+func show_town_step(city:Dictionary,changed:bool,points:Array[Vector2]) -> void:
+	var view:Node=visible_city_detail(city)
+	if view==null:return
+	var age:=int(game.ages[int(city.team)])
+	live_views[view.get_instance_id()]={"view":view,"site":city,"parent":city}
+	view.play_deliveries(points)
+	if changed:view.sync_removed_resources(city.world.resources,elapsed,city.economy.buildings)
+	var stamp:=visible_city_building_stamp(city)
+	if int(view.get_meta("live_city_stamp",-1))==stamp:return
+	view.set_meta("live_city_stamp",stamp)
+	var upgrade:=DetailView.Period.campaign_age(game,int(city.team))
+	view.sync_buildings(city,upgrade)
+	for hall in city.economy.buildings:
+		if hall.type!="hall" or hall.get("virtual",false):continue
+		var hall_stamp:=hash([hall.get("x",0),hall.get("z",0),hall.get("buildingRotationV228",0),upgrade,hall.get("houseDesignV354",{})])
+		if int(view.get_meta("live_hall_stamp",-1))!=hall_stamp:
+			view.set_meta("live_hall_stamp",hall_stamp)
+			view.place_hall(hall.x,hall.z,upgrade,float(hall.get("buildingRotationV228",0)),hall.get("houseDesignV354",{}))
+		break
+
+func show_district_step(parent:Dictionary,district:Dictionary,changed:bool,points:Array[Vector2]) -> void:
+	var view:Node=visible_city_detail(district)
+	if view==null:return
+	live_views[view.get_instance_id()]={"view":view,"site":district,"parent":parent}
+	view.play_deliveries(points)
+	if changed:view.sync_removed_resources(district.world.resources,elapsed,district.economy.buildings)
+	var stamp:=visible_city_building_stamp(district)
+	if int(view.get_meta("district_building_stamp",-1))!=stamp:
+		view.set_meta("district_building_stamp",stamp);view.sync_buildings(district,DetailView.Period.campaign_age(game,int(parent.team)))
+
+func move_visible_people(delta:float) -> void:
+	if live_views.is_empty():return
+	if not detail_mode or not is_instance_valid(detail_root):live_views.clear();return
+	var started:=Time.get_ticks_usec();var keys:=live_views.keys()
+	# The view under the camera always moves; the others share what time is left.
+	for i in keys.size():
+		var key:int=keys[(live_cursor+i)%keys.size()] if i>0 or not live_views.has(detail_root.get_instance_id()) else detail_root.get_instance_id()
+		var entry:Dictionary=live_views[key]
+		if not is_instance_valid(entry.view) or not entry.view.is_inside_tree():live_views.erase(key);continue
+		if i>0 and Time.get_ticks_usec()-started>2500:live_cursor=(live_cursor+i)%keys.size();return
+		move_people_in(entry.view,entry.parent,entry.site,delta)
+	live_cursor+=1
+
+func move_people_in(view:Node,parent:Dictionary,site:Dictionary,delta:float) -> void:
+	var age:=int(game.ages[int(parent.team)]);var nav:LocalNavigation=ensure_city_runtime(site).nav
+	var shown:=site
+	if not is_same(parent,site) or not parent.get("districts",{}).is_empty():
+		shown=site.duplicate();shown.builderAgents=[]
+		for worker in parent.get("builderAgents",[]):
+			if int(worker.c)==int(site.c) and int(worker.r)==int(site.r):shown.builderAgents.append(worker)
+		shown.training=parent.get("training",[]);shown.trainingAgent=parent.get("trainingAgent")
+	view.sim_step=background_economy_interval
+	if aside.live():view.newcomers=1
+	view.update_builder(shown,elapsed,age);view.update_trainer(shown,elapsed,age)
+	view.update_civic_patrol(parent,site,float(game.time),delta,age,nav)
+	view.update_workers(site,elapsed,age,nav);view.update_building_animations(elapsed)
+
+func show_exchange(city:Dictionary,runtime:Dictionary) -> void:
+	if detail_mode and city.has("exchange") and elapsed>=float(runtime.get("nextExchangeDisplay",0)):
+		runtime.nextExchangeDisplay=elapsed+5.
+		var store:Dictionary={};var storage_tile:Dictionary={}
+		var rank:=-1
+		for ctx:Dictionary in DistrictContexts.contexts(city):
+			for b:Dictionary in ctx.economy.buildings:
+				var priority:=["market","merchant_house","warehouse","harbor"].find(b.type)
+				if priority<=rank or b.get("virtual",false) or not b.get("ready",false) or b.get("disabled",false) or float(b.get("hp",0))<=0:continue
+				rank=priority;store=b;storage_tile=ctx
+		for ctx:Dictionary in DistrictContexts.contexts(city):
+			var view:=visible_city_detail(ctx)
+			if view!=null:view.show_warehouse_load(store if is_same(ctx,storage_tile) else {},city.exchange.stock)
+
 
 ## Frame-time breakdown for the performance overlay (microseconds, last second's average).
 var perf_game_usec:=0.0
@@ -3822,6 +4042,7 @@ func _process(delta: float) -> void:
 	var started:=Time.get_ticks_usec()
 	perf_visual_frame_usec=0
 	process_game(delta)
+	if aside.busy():aside.keep_going()
 	var spent:=float(Time.get_ticks_usec()-started)
 	perf_game_usec=lerpf(perf_game_usec,spent-perf_visual_frame_usec,0.05)
 	perf_game_worst_usec=maxf(perf_game_worst_usec,spent)
@@ -3864,7 +4085,7 @@ func process_game(delta: float) -> void:
 	update_daylight(false)
 	update_ambient_life(0. if stopped else delta)
 	if stopped:return
-	advance_historic_wall_surveys(delta)
+	if not aside.live():advance_historic_wall_surveys(delta)
 	if game.has("uduoru") and Uduoru.update(game,delta):update_resources_status()
 	tick_living_map()
 	Diplomacy.tick(game,delta)
@@ -3967,162 +4188,15 @@ func process_game(delta: float) -> void:
 		var plan:=Lumber.Batch.new()
 		var max_step:=maxf(delta,background_economy_interval*2)
 		for town:Dictionary in scheduled:
-			var step:=minf(float(town.pendingSimulationSeconds),max_step)
-			var difficulty: String=game.get("difficulty","normal")
-			var duration:=step*(0.8 if difficulty=="easy" else 1.1 if difficulty=="hard" else 1.0) if int(town.team)>0 else step
-			plan.add_town(town,game.time,duration,Lumber.PRIMARY_FOOD_WORK_FACTOR,weather_at)
+			if not aside.live() or is_same(town,focused_town):add_town_to_plan(plan,town,max_step)
 		plan.solve()
-		for city in scheduled:
-			var city_delta:=minf(float(city.pendingSimulationSeconds),max_step)
-			city.pendingSimulationSeconds-=city_delta
-			var runtime:=ensure_city_runtime(city)
-			var nav: LocalNavigation=runtime.nav
-			var production: LumberProduction=runtime.production
-			production.city_wide_buildings=DistrictContexts.all_buildings(city) if not city.get("districts",{}).is_empty() else []
-			var training: MilitaryTraining=runtime.training
-			var active: bool=city_created and not settler_mode and not detail_inspection and city==game.cities[active_city_index]
-			var rival: bool=int(city.team)>0
-			HarborGrowth.tick(self,city)
-			var upgrade_rule=func(ctx,type):return CityRules.urban_rule(game,ctx,city_cell_data(ctx),type,is_coast(int(ctx.c),int(ctx.r)),city_has_river(ctx),DistrictContexts.all_buildings(city))
-			AIRoadGates.tick(game,city,ensure_city_runtime,upgrade_rule)
-			AIHousing.refresh_models(game,city,false,refresh_house_context,building_climate)
-			if rival and not city.get("reservePendingV168",false):
-				AIStoneDefenses.update_builders(game,city)
-				tick_ai_field(city,city)
-				for district in city.get("districts",{}).values():tick_ai_field(district,city)
-				var defense_rule=func(type):return CityRules.urban_rule(game,city,city_cell_data(city),type,is_coast(int(city.c),int(city.r)),city_has_river(city),DistrictContexts.all_buildings(city))
-				var defense_context=func(parent,tile):return district_context_at(parent,tile,true)
-				var outer_rule=func(ctx,type):return CityRules.urban_rule(game,ctx,city_cell_data(ctx),type,is_coast(int(ctx.c),int(ctx.r)),city_has_river(ctx),DistrictContexts.all_buildings(city),{"outerRingV184":true})
-				var defense_terrain_cache:Dictionary={}
-				var repaired:=AIStoneDefenses.repair_old(game,city,defense_context,ensure_city_runtime,upgrade_rule,func(parent,x,z):return ai_defense_terrain(parent,x,z,defense_terrain_cache),runtime)
-				var survey_key:=str(int(city.id))
-				# A complete timber ring can protect the town while the new
-				# borough gets its own curtain. Actual breaches still come first.
-				var masonry_first:bool=AIStoneDefenses.Growth.needs_masonry(game,city) and not city.get("perimeterIntegrity",{}).get("closed",false)
-				if not masonry_first and outer_ring_surveys.has(survey_key):ai_outer_survey_step(city)
-				if not masonry_first and not repaired and float(game.time)>=float(city.get("nextOuterRingCheckGodot",0)):
-					city.nextOuterRingCheckGodot=float(game.time)+9
-					if not AIStoneDefenses.continue_outer_ring(game,city,defense_context,ensure_city_runtime,outer_rule,func(parent,x,z):return ai_defense_terrain(parent,x,z,defense_terrain_cache).passable) and not outer_ring_surveys.has(survey_key):ai_outer_survey_step(city)
-				if (masonry_first or not repaired) and float(game.time)>=float(city.get("nextMasonryReview",0)):
-					city.nextMasonryReview=float(game.time)+8.
-					AIStoneDefenses.upgrade_old_walls(game,city,fort_upgrade_rule)
-				AIStoneDefenses.tick(game,city,runtime,defense_rule,func():return ai_natural_defense(city,runtime),defense_context,ensure_city_runtime,upgrade_rule,func(parent,x,z):return ai_defense_terrain(parent,x,z,defense_terrain_cache).passable)
-				tick_ai_build(city,runtime)
-				if float(game.time)>=float(city.get("aiMilitaryCheck",0)):
-					city.aiMilitaryCheck=float(game.time)+12;AIMilitary.tick(game,city)
-			var production_dt:float=plan.towns[city.id].duration
-			var basic_dt:=production_dt
-			if detail_mode and city.has("exchange") and elapsed>=float(runtime.get("nextExchangeDisplay",0)):
-				runtime.nextExchangeDisplay=elapsed+5.
-				var store:Dictionary={};var storage_tile:Dictionary={}
-				var rank:=-1
-				for ctx:Dictionary in DistrictContexts.contexts(city):
-					for b:Dictionary in ctx.economy.buildings:
-						var priority:=["market","merchant_house","warehouse","harbor"].find(b.type)
-						if priority<=rank or b.get("virtual",false) or not b.get("ready",false) or b.get("disabled",false) or float(b.get("hp",0))<=0:continue
-						rank=priority;store=b;storage_tile=ctx
-				for ctx:Dictionary in DistrictContexts.contexts(city):
-					var view:=visible_city_detail(ctx)
-					if view!=null:view.show_warehouse_load(store if is_same(ctx,storage_tile) else {},city.exchange.stock)
-			var revisions:int=int(city.get("propertyRevision",0))
-			if float(game.time)>=float(city.get("nextPropertyReview",0.)) and claim_heavy_slot():
-				if not runtime.has("wallSecurity"):runtime.wallSecurity={}
-				var security_terrain:Dictionary={}
-				preload("res://scripts/city_properties.gd").tick(game,city,runtime.wallSecurity,func(x,z):return ai_defense_terrain(city,x,z,security_terrain).kind)
-			if float(game.time)>=float(city.get("nextLandReview",0)) and claim_heavy_slot():review_land_offers(city)
-			if detail_mode and int(city.get("propertyRevision",0))!=revisions:
-				var view:=visible_city_detail(city)
-				if view!=null:view.sync_buildings(city,DetailView.Period.campaign_age(game,int(city.team)))
-			if float(city.get("marketClock",0.))+city_delta>=60.:
-				var active_sites:=DistrictContexts.all_buildings(city)
-				CityNeeds.Access.produce(city,int(game.ages[city.team]),city_delta,active_sites,Economy.storage_limit(active_sites,"bread"),building_climate(city))
-				if int(city.team)>0:Merchants.review_trade(game,city,active_sites)
-			else:city.marketClock=float(city.get("marketClock",0.))+city_delta
-			CityNeeds.consume_luxuries(city,int(game.ages[city.team]),city_delta,game.time)
-			Production.apply_building_upgrades(game,city)
-			tick_city_demographics(city,city_delta)
-			nav.trail_time=elapsed
-			Labor.allocate(game,city)
-			RemoteGathering.assign(city,float(game.time),gathering_tiles.bind(city),func(tile):return district_context_at(city,tile,true))
-			var build_event:Dictionary
-			if city.get("districts",{}).is_empty():build_event=Builder.tick(game,city,nav,production_dt,runtime.builder_navs)
-			else:
-				var parent:Dictionary=city
-				build_event=DistrictBuilders.tick(game,city,production_dt,func(tile):return district_context_at(parent,tile,true),district_nav_for,district_land_path.bind(parent),construction_flood_wait if ford_flood_active or city.get("hadFloodedWork",false) else Callable())
-				for finished in build_event.get("district_completed",[]):
-					var updated:Dictionary=finished.ctx;ensure_city_runtime(updated).nav.rebuild(updated.economy.buildings,updated.world.resources)
-					if finished.building.get("type","")=="bridge" and finished.building.get("ready",false):activate_city_bridge(updated)
-				tick_city_districts(city,city_delta,production_dt,basic_dt,plan)
-			activate_city_bridge(city)
-			city_cell_data(city)
-			var previous_vision: int=game.get("visionRevision",0)
-			DetailView.WildlifeMotion.tick_corridors(city.world,elapsed,nav,runtime.river)
-			production.roster=city.get("residentLife",{})
-			var tile_work:=plan.for_tile(city,city,weather_at)
-			var changed: bool=production.tick(game,city,nav,production_dt,grid,basic_dt,tile_work.harvest,tile_work)
-			city.textileElapsedV1=float(city.get("textileElapsedV1",0))+basic_dt
-			if float(city.textileElapsedV1)>=1.:
-				var banks:Array=production.city_wide_buildings if not production.city_wide_buildings.is_empty() else city.economy.buildings
-				var export_first:=Culture.export_priority(city,banks)
-				var culture_event:=Culture.tick(city,banks,float(city.textileElapsedV1),float(game.time),culture_buyer,merchant_land_path,int(game.get("crossingRevision",0))+int(game.get("terrainRevision",0)))
-				if not culture_event.is_empty() and int(city.team)==0:
-					update_status(tr("The fair order was collected and paid for.") if culture_event=="order_done" else tr("The fair order expired. No goods were charged."))
-				var textile_visual:=Callable()
-				runtime.erase("workingTailor")
-				var workpiece: Dictionary=runtime.get("tailorWorkpiece",{})
-				if detail_mode:
-					runtime.tailorWorkpiece=workpiece
-					textile_visual=func(building: Dictionary):runtime.workingTailor=building
-				var textile_changed:=preload("res://scripts/clothing_economy.gd").tick(city,int(game.ages[city.team]),float(city.textileElapsedV1),banks,not export_first,textile_visual,workpiece,float(game.time),game.research[city.team].known)
-				city.textileElapsedV1=0.
-				if textile_changed:
-					DistrictContexts.restore(city)
-					if detail_mode and can_build_on_detail():
-						var shown:=current_build_context()
-						if int(shown.get("id",-1))==int(city.id):redress_city_people(shown,int(game.ages[city.team]))
-			runtime.market.tick(game,city,city_delta,func(tile):return district_context_at(city,tile,true),district_nav_for,district_land_path.bind(city))
-			TownStreets.tick(city,city_delta,ensure_city_runtime,elapsed)
-			if int(city.team)==0 and int(city.get("townMilestone",0))<2 and elapsed>=float(runtime.get("nextTownMilestone",0.)):
-				runtime.nextTownMilestone=elapsed+30.
-				var achievement:=preload("res://scripts/city_overview.gd").check_milestone(city,int(game.ages[0]))
-				if not achievement.is_empty():update_status(achievement)
-			if int(game.get("visionRevision",0))!=previous_vision:refresh_fog()
-			if changed and detail_mode and active:detail_root.sync_removed_resources(city.world.resources,elapsed,city.economy.buildings)
-			var trained: Dictionary=training.tick(game,city,nav,basic_dt,finish_ship_job,func(tile):return district_context_at(city,tile,true),district_nav_for,district_land_path.bind(city))
-			if trained.has("completed") and active:update_status("Training finished: "+Research.translated(str(Economy.DATA.data.troops[trained.completed].name)))
-			if trained.has("completedShip") and active:update_status("Ship finished: "+str(Naval.SHIPS.data[trained.completedShip].name))
-			if detail_mode and active:detail_root.play_deliveries(production.delivery_points)
-			if detail_mode and not active:
-				var visible_view: Node=visible_city_detail(city)
-				if visible_view!=null:
-					var age:=int(game.ages[int(city.team)])
-					visible_view.update_builder(city,elapsed,age)
-					visible_view.update_trainer(city,elapsed,age)
-					visible_view.update_civic_patrol(city,city,float(game.time),city_delta,age,nav)
-					visible_view.play_deliveries(production.delivery_points)
-					visible_view.update_workers(city,elapsed,age,nav)
-					visible_view.update_building_animations(elapsed)
-					if changed:visible_view.sync_removed_resources(city.world.resources,elapsed,city.economy.buildings)
-					var stamp:=visible_city_building_stamp(city)
-					if int(visible_view.get_meta("live_city_stamp",-1))!=stamp:
-						visible_view.set_meta("live_city_stamp",stamp)
-						var upgrade:=DetailView.Period.campaign_age(game,int(city.team))
-						visible_view.sync_buildings(city,upgrade)
-						for hall in city.economy.buildings:
-							if hall.type!="hall" or hall.get("virtual",false):continue
-							var hall_stamp:=hash([hall.get("x",0),hall.get("z",0),hall.get("buildingRotationV228",0),upgrade,hall.get("houseDesignV354",{})])
-							if int(visible_view.get_meta("live_hall_stamp",-1))!=hall_stamp:
-								visible_view.set_meta("live_hall_stamp",hall_stamp)
-								visible_view.place_hall(hall.x,hall.z,upgrade,float(hall.get("buildingRotationV228",0)),hall.get("houseDesignV354",{}))
-							break
-			if city.erase("ruralPlanDue") and rival and not city.get("reservePendingV168",false):
-				if not city.has("economicRole") or int(city.get("specialtyEra",-1))!=int(game.ages[city.team]):
-					AISettlement.specialize(game,city,city.get("resourceSpecialization",[]),city_cell_data(city),is_coast(city.c,city.r))
-				plan_ai_rural(city)
-			if build_event.has("completed") and active:
-				if detail_mode:detail_root.sync_buildings(city,DetailView.Period.campaign_age(game,int(city.team)))
-				update_status("Building finished.")
+		for city:Dictionary in scheduled:
+			if aside.live() and not is_same(city,focused_town):aside.submit(step_town_aside.bind(city,max_step))
+			else:step_town(city,plan,max_step)
+		if aside.busy() and not aside.walls_due:
+			aside.walls_due=true;aside.submit(func():advance_historic_wall_surveys(.05);aside.walls_due=false)
 		update_active_city_visuals(delta)
+		move_visible_people(delta)
 		ArmyRecovery.tick(game,delta)
 		# Rival realms plan every 12 s, one realm per frame so the planning burst
 		# does not land in a single frame.
@@ -4251,6 +4325,7 @@ func choose_uduoru(plan:String) -> bool:
 	return true
 
 func begin_world_generation(world_seed: int,saved_world: Dictionary={}) -> void:
+	aside.forget()
 	campaign_pick.clear()
 	if generation_thread!=null:return
 	paused=true
@@ -4422,9 +4497,11 @@ func finish_generation(data: Dictionary) -> void:
 			update_status(tr("The Uduoru scenario could not find a valid starting site."))
 		else:
 			update_status("The new world is ready; choose a destination for the settler.")
+	ensure_sea_distances()
 	game_hud.game_menu.finish_world_loading()
 
 func _exit_tree() -> void:
+	aside.close()
 	economy_compute.stop()
 	if generation_thread != null and generation_thread.is_started():
 		generation_thread.wait_to_finish()
@@ -4528,6 +4605,7 @@ func sync_detail_city_scene(city: Dictionary,reused: bool) -> void:
 		detail_root.add_village_life(self,"city:"+str(city.id),int(city.team))
 
 func open_selected_tile() -> void:
+	aside.drain();live_views.clear()
 	if detail_mode or selected.x<0 or selected.y<0:return
 	var key:=str(selected.x)+":"+str(selected.y)
 	if not reveal_all and not game.explored[0].has(key):update_status("Discover the tile before opening it.");return
@@ -4595,6 +4673,7 @@ func open_selected_tile() -> void:
 	else:update_status("Tile %d:%d · detail map." % [selected.x+1,selected.y+1])
 
 func toggle_detail(crossing_to_neighbor:=false) -> void:
+	aside.drain();live_views.clear()
 	if is_instance_valid(town_tool):town_tool.cancel()
 	if battle_view!=null:
 		if game.battle.get("result")!=null:close_battle_view()
@@ -4907,6 +4986,10 @@ func follow_detail_camera() -> void:
 		update_camera()
 
 # Find the live view of a visible neighbouring city without changing selection.
+## Translation that also works beside the picture, where a node may not be asked.
+static func said(text: String) -> String:
+	return str(TranslationServer.translate(text))
+
 func visible_city_building_stamp(city: Dictionary) -> int:
 	var data: Array=[DetailView.Period.campaign_age(game,int(city.team))]
 	for b in city.economy.buildings:
@@ -4914,6 +4997,7 @@ func visible_city_building_stamp(city: Dictionary) -> int:
 	return hash(data)
 
 func visible_city_detail(city: Dictionary) -> Node:
+	if Aside.inside():return null
 	if not detail_mode or not is_instance_valid(detail_root):return null
 	if int(city.team)!=0 and not Campaign.visible_now(game,0,city):return null
 	if (selected if detail_inspection else player)==Vector2i(int(city.c),int(city.r)):return detail_root
@@ -5564,8 +5648,10 @@ func update_active_city_people(frame_delta: float) -> void:
 	var nav: LocalNavigation=runtime.nav
 	var age:=int(game.ages[int(city.team)])
 	detail_root.sim_step=FOCUSED_ECONOMY_STEP
+	if aside.live():detail_root.newcomers=2
 	tree_visual_clock+=frame_delta
-	if tree_visual_clock>=1.0:
+	if aside.live():detail_root.keep_resources(city.world.resources,elapsed,city.economy.buildings)
+	elif tree_visual_clock>=1.0:
 		tree_visual_clock=0.0;detail_root.sync_removed_resources(city.world.resources,elapsed,city.economy.buildings)
 	var displayed:Dictionary=city
 	if not city.get("districts",{}).is_empty():
@@ -5617,6 +5703,7 @@ func run_autosave() -> void:
 		autosave_pending=false
 
 func save_partial(automatic := false,destination: String=SAVE_FILE,background:=false) -> bool:
+	aside.drain()
 	if destination==SAVE_FILE and game.has("uduoru"):destination=UDUORU_SAVE_FILE
 	if automatic and autosave_suspended:return false
 	if paused or game.is_empty():
@@ -5697,6 +5784,7 @@ func recoverable_save(destination: String) -> Dictionary:
 	return {}
 
 func load_partial(destination: String=SAVE_FILE) -> void:
+	aside.forget()
 	if generation_thread!=null:return
 	finish_background_save(true)
 	if not FileAccess.file_exists(destination) and not FileAccess.file_exists(destination+".bak"):
@@ -5875,6 +5963,7 @@ func rebuild_fog_mesh() -> void:
 	var fog_mesh:=ArrayMesh.new();fog_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 	fog.mesh=fog_mesh
 func refresh_fog() -> void:
+	if Aside.inside():Aside.later(refresh_fog);return
 	if fog_image == null or game.is_empty(): return
 	fog_image.fill(Color(0.39,0.35,0.27,0.96))
 	for key in game.explored[0]:
@@ -6289,6 +6378,7 @@ func refresh_house_context(ctx:Dictionary)->void:
 	if view!=null:view.sync_buildings(ctx,DetailView.Period.campaign_age(game,int(ctx.team)))
 
 func ensure_city_runtime(city: Dictionary) -> Dictionary:
+	Aside.breathe()
 	var key:=str(int(city.id))+(":"+str(int(city.c))+":"+str(int(city.r)) if city.has("districtOf") else "")
 	var fort_age:=DetailView.Period.campaign_age(game,int(city.team))
 	if city_runtimes.has(key) and int(city_runtimes[key].get("fortificationEra",-1))==fort_age:return city_runtimes[key]
@@ -7251,6 +7341,7 @@ const HEAVY_JOBS_PER_SECOND:=24.0
 const HEAVY_JOBS_BURST:=1.0
 var heavy_job_budget:=HEAVY_JOBS_BURST
 func claim_heavy_slot()->bool:
+	if Aside.inside():return true
 	if heavy_job_budget<1.0:return false
 	heavy_job_budget-=1.0
 	return true
@@ -8665,7 +8756,7 @@ func tick_city_districts(parent: Dictionary,delta: float,production_dt: float,ba
 		DistrictContexts.attach(parent,district);district.economy.time=parent.economy.time
 		district.townSide=RemoteGathering.town_side(parent,district)
 		district.waterFetchV267=parent.get("waterFetchV267",false);district.waterFetchFarV280=parent.get("waterFetchFarV280",false)
-		var view:Node=visible_city_detail(district) if detail_mode else null
+		var view:Variant=null if not detail_mode else true if Aside.inside() else visible_city_detail(district)
 		var buildings: Array=district.economy.buildings
 		var empty_site: bool=buildings.is_empty() or (buildings.size()==1 and buildings[0].get("type","")=="hall" and buildings[0].get("virtual",false))
 		if empty_site and view==null and district.economy.cargo.is_empty() and district.world.get("workers",{}).is_empty() and district.get("basicAssigned",{}).is_empty():
@@ -8690,18 +8781,8 @@ func tick_city_districts(parent: Dictionary,delta: float,production_dt: float,ba
 		runtime.production.roster=parent.get("residentLife",{})
 		var tile_work:=plan.for_tile(parent,district,weather_at)
 		var changed:bool=runtime.production.tick(game,district,nav,production_dt,grid,basic_dt,tile_work.harvest,tile_work)
-		if view!=null:
-			var visible:Dictionary=district.duplicate();visible.builderAgents=[]
-			for worker in parent.get("builderAgents",[]):
-				if int(worker.c)==int(district.c) and int(worker.r)==int(district.r):visible.builderAgents.append(worker)
-			visible.training=parent.get("training",[]);visible.trainingAgent=parent.get("trainingAgent");view.update_trainer(visible,elapsed,int(game.ages[int(parent.team)]))
-			view.play_deliveries(runtime.production.delivery_points)
-			view.update_builder(visible,elapsed,int(game.ages[int(parent.team)]));view.update_workers(district,elapsed,int(game.ages[int(parent.team)]),nav);view.update_building_animations(elapsed)
-			view.update_civic_patrol(parent,district,float(game.time),production_dt,int(game.ages[int(parent.team)]),nav)
-			if changed:view.sync_removed_resources(district.world.resources,elapsed,district.economy.buildings)
-			var stamp:=visible_city_building_stamp(district)
-			if int(view.get_meta("district_building_stamp",-1))!=stamp:
-				view.set_meta("district_building_stamp",stamp);view.sync_buildings(district,DetailView.Period.campaign_age(game,int(parent.team)))
+		if detail_mode:Aside.settled(show_district_step.bind(parent,district,changed,runtime.production.delivery_points.duplicate()))
+
 
 
 func wall_drawing_active() -> bool:
@@ -9002,6 +9083,7 @@ func advance_one_historic_wall_survey()->void:
 
 # The same city-relative plan can span any owned nearby detail tile.
 func ai_defense_terrain(city: Dictionary,x: float,z: float,cache: Dictionary) -> Dictionary:
+	Aside.breathe()
 	var dc:=floori((x+112.5)/225.0);var dr:=floori((z+97.5)/195.0);var c:=int(city.c)+dc;var r:=int(city.r)+dr
 	if c<0 or r<0 or c>=Grid.COLS or r>=Grid.ROWS:return {"passable":false,"kind":"edge","height":0.0}
 	var key:=Vector2i(c,r);var data:Variant=cache.get(key)
@@ -9486,13 +9568,13 @@ func review_land_offers(parent: Dictionary) -> void:
 	for city: Dictionary in DistrictContexts.contexts(parent):
 		for lot: Dictionary in city.get("landOffers",[]).duplicate():
 			if defer_extra_homes and lot.type=="house" and lot.get("plannedByCity",false):
-				lot.status=tr("Waiting for building supplies.")
+				lot.status=said("Waiting for building supplies.")
 				continue
 			if ResidentialGrowth.defer_outer_offer(lot,city,parent,layout,core_first):
-				lot.status=tr("Waiting for the town centre to fill.")
+				lot.status=said("Waiting for the town centre to fill.")
 				continue
 			if not housing.may_settle_offer(parent,lot):
-				lot.status=tr("Private home construction is paused in this town.")
+				lot.status=said("Private home construction is paused in this town.")
 				continue
 			var interest := LandMarket.interest(parent,lot.type)
 			lot.interest=minf(2.,float(lot.interest)+interest*(1.2 if lot.get("streetHome",false) else .4))
@@ -9527,9 +9609,9 @@ func settle_offer(parent: Dictionary,city: Dictionary,lot: Dictionary,family: St
 	var kind := str(lot.type)
 	if kind=="house" and int(parent.team)==0:
 		if not preload("res://scripts/housing_rules.gd").authorized(parent,lot) or not city.get("landOffers",[]).any(func(item):return is_same(item,lot)):
-			return tr("Offer a home plot before a family can build here.")
+			return said("Offer a home plot before a family can build here.")
 	if not preload("res://scripts/housing_rules.gd").may_settle_offer(parent,lot):
-		return tr("Private home construction is paused in this town.")
+		return said("Private home construction is paused in this town.")
 	var runtime := ensure_city_runtime(city)
 	var at := Vector2(lot.x,lot.z)
 	var age := int(game.ages[city.team])

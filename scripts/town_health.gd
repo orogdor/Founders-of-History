@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 
 const Economy=preload("res://scripts/economy_rules.gd")
 const Supply=preload("res://scripts/campaign_supply.gd")
@@ -35,6 +36,7 @@ static func respond(town:Dictionary,now:float)->void:
 # during a long journey must not change the health of people on the road.
 # A return journey may have a different origin and a different risk.
 static func depart(state:Dictionary,cart:Dictionary)->void:
+	Aside.breathe()
 	var origin:=int(cart.get("from",-1))
 	var destination:=int(cart.get("to",-1))
 	if origin<0 or destination<0 or origin==destination:return
@@ -50,6 +52,7 @@ static func depart(state:Dictionary,cart:Dictionary)->void:
 		break
 
 static func arrive(state:Dictionary,cart:Dictionary,town:Dictionary)->void:
+	Aside.breathe()
 	if town.get("villageStop",false):return
 	depart(state,cart)
 	if cart.get("healthChecked",false):return

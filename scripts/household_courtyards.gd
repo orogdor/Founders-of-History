@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 
 const Fences=preload("res://scripts/house_fence.gd")
 const Profiles=preload("res://scripts/envelope_profiles.gd")
@@ -10,6 +11,7 @@ const Period=preload("res://scripts/house_period_styles.gd")
 # Editor drawings for different eras use different offsets and pixels per
 # world metre. Renovate the shell on its foundations and keep the street door.
 static func rebase(value:Variant,origin:Vector2,ratio:float,shift:Vector2)->void:
+	Aside.breathe()
 	if value is Array:
 		for element in value:rebase(element,origin,ratio,shift)
 	elif value is Dictionary:
@@ -25,6 +27,7 @@ static func rebase(value:Variant,origin:Vector2,ratio:float,shift:Vector2)->void
 			for element in value.values():rebase(element,origin,ratio,shift)
 
 static func renew_shell(plan:Dictionary,id:String,zone:="temperate")->void:
+	Aside.breathe()
 	var old_fit:Dictionary=Fits.data[plan.id]
 	var new_fit:Dictionary=Fits.data[id]
 	var origin:=Collision.origin(plan)
@@ -73,6 +76,7 @@ static func renew_regional_envelope(plan:Dictionary)->void:
 		plan.regionalRoofFittedV1=true
 
 static func enclose(plan:Dictionary)->bool:
+	Aside.breathe()
 	if not plan.has("lotGate") or not plan.get("fences",[]).is_empty():return false
 	var boundary:Array=plan.get("yard",[])
 	if boundary.size()<3:return false
@@ -106,6 +110,7 @@ static func enclose(plan:Dictionary)->bool:
 	return not walls.is_empty()
 
 static func outside_house(walls:Array,clear:Rect2)->Array:
+	Aside.breathe()
 	var kept:Array=[]
 	for wall:Dictionary in walls:
 		if wall.kind=="gateLine":continue
@@ -126,6 +131,7 @@ static func outside_house(walls:Array,clear:Rect2)->Array:
 # A street-line house is itself the front of its plot. Keep the existing side
 # passage clear. A row house can instead have a walk-through to the rear yard.
 static func street_front_walls(plan:Dictionary,walls:Array,gate:Vector2,half_gap:float)->Array:
+	Aside.breathe()
 	var house:=Rect2()
 	var first:=true
 	for room:Dictionary in plan.get("rooms",[]):
@@ -191,6 +197,7 @@ static func street_front_walls(plan:Dictionary,walls:Array,gate:Vector2,half_gap
 
 # Parameter interval of segment a-b inside a rectangle (Liang-Barsky).
 static func clip(a:Vector2,b:Vector2,box:Rect2)->Vector2:
+	Aside.breathe()
 	var t0:=0.
 	var t1:=1.
 	var d:=b-a
@@ -206,6 +213,7 @@ static func clip(a:Vector2,b:Vector2,box:Rect2)->Vector2:
 	return Vector2(t0,t1)
 
 static func update(b:Dictionary,age:int,zone:="temperate")->bool:
+	Aside.breathe()
 	var plan:Dictionary=b.get("houseDesignV354",{})
 	if not b.get("ownerAuto",true) and not b.get("aiAutoHouse",false):return false
 	if not plan.has("siteShape") or age<1:return false

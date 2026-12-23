@@ -359,6 +359,7 @@ func route_scan(from: Dictionary,to: Dictionary,prefer_roads := true,avoid_roads
 	var closed := PackedByteArray();closed.resize(mask.size());closed.fill(0)
 	var heap := Heap.new();costs[start]=0;heap.push(0,start)
 	while heap.size()>0:
+		Aside.breathe()
 		var k: int = heap.pop()
 		if closed[k]!=0:continue
 		if k==goal:
@@ -399,6 +400,7 @@ func route_scan(from: Dictionary,to: Dictionary,prefer_roads := true,avoid_roads
 	return null
 
 
+const Aside=preload("res://scripts/aside.gd")
 const FortProfile=preload("res://scripts/fortification_profile.gd")
 const FencePlans=preload("res://scripts/house_fence.gd")
 const FenceGeometry=preload("res://scripts/house_plan_geometry.gd")
@@ -586,6 +588,7 @@ func rebuild(buildings: Array,resources: Array) -> void:
 	room_polygons.clear()
 	var shared:=preload("res://scripts/shared_yard_walls.gd").effective(buildings)
 	for building_index in buildings.size():
+		Aside.breathe()
 		var b:Dictionary=buildings[building_index]
 		if b.get("virtual",false) or float(b.get("hp",1))<=0:continue
 		if b.get("ready",true):add_herd_fences(b,shared.get(building_index))
@@ -713,6 +716,7 @@ func label_access_components() -> void:
 	var previous_start := 0
 	var previous_end := 0
 	for z in height:
+		Aside.breathe()
 		var row := mask.slice(z*width,(z+1)*width)
 		var previous := previous_start
 		var x := 0

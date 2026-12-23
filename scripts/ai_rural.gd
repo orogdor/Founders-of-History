@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 const Era=preload("res://scripts/era_economy.gd")
 const Needs=preload("res://scripts/city_needs.gd")
 const Rules=preload("res://scripts/city_build_rules.gd")
@@ -10,6 +11,7 @@ const CHAINS={"wood":["lumber"],"stone":["quarry"],"bread":["hunter","fisher","f
 # A shortage normally defers staffed buildings. An unstaffed timber
 # landing can still receive supplies from another town in the same realm.
 static func supply_landing(state:Dictionary,city:Dictionary)->bool:
+ Aside.breathe()
  var team:=int(city.team)
  if team<=0:return false
  var realm:Dictionary=city.economy.realms[team]
@@ -23,6 +25,7 @@ static func supply_landing(state:Dictionary,city:Dictionary)->bool:
  return false
 
 static func useful(state: Dictionary,city: Dictionary) -> Dictionary:
+ Aside.breathe()
  var team:=int(city.team);var age:=int(state.ages[team]);var research:Dictionary=state.research[team];var realm:Dictionary=city.economy.realms[team];var stock:Dictionary=realm.resources;var pop:=float(realm.pop);var needed:Dictionary={}
  var wait:Variant=research.get("ageWait")
  if wait is Dictionary:
@@ -64,6 +67,7 @@ static func useful(state: Dictionary,city: Dictionary) -> Dictionary:
   if not Growth.can_develop(type,planning,[],210. if type in ["dock","harbor"] else 0.):needed.erase(type)
  return needed
 static func exhausted(parent: Dictionary,building: Dictionary) -> bool:
+ Aside.breathe()
  if not building.get("ready",false):return false
  if building.type=="lumber" and building.get("timberExhausted",false):return true
  var kind:String=Minerals.TYPES.get(building.type,"")
@@ -120,6 +124,7 @@ static func county_capacity(ctx:Dictionary)->int:
 # Preserve the household supply and the local building team. A supported
 # hamlet can renew its timber, provide water, or maintain a trade road.
 static func service_choices(ctx:Dictionary,stock:Dictionary,pop:float,age:int)->Array:
+ Aside.breathe()
  if county_capacity(ctx)<=0:return []
  var present:={}
  for b:Dictionary in ctx.economy.buildings:
@@ -142,6 +147,7 @@ static func defer_distant(city:Dictionary,site:Dictionary,kind:String,era:int)->
 # Form a cluster around a workplace and then extend its residential street.
 # Keep the cached urban survey in its original order for other planners.
 static func village_frontages(titles:Array,ctx:Dictionary)->Array:
+ Aside.breathe()
  var focus:Dictionary={}
  for b:Dictionary in ctx.economy.buildings:
   if b.type=="house" and b.get("ready",false) and float(b.get("hp",0))>0.:
@@ -159,6 +165,7 @@ static func village_frontages(titles:Array,ctx:Dictionary)->Array:
  return ordered.map(func(row):return row.lot)
 
 static func settlement_sites(parent:Dictionary,territory:Dictionary)->Array:
+ Aside.breathe()
  var team:=int(parent.team)
  if team<=0:return []
  var pop:=float(parent.economy.realms[team].pop)
@@ -209,6 +216,7 @@ static func settlement_sites(parent:Dictionary,territory:Dictionary)->Array:
 # Classify existing buildings so save/load, damage and rebuilding never
 # leave a second population record or a stale village on the map.
 static func village_kind(parent:Dictionary,ctx:Dictionary)->String:
+ Aside.breathe()
  if maxi(absi(int(ctx.c-parent.c)),absi(int(ctx.r-parent.r)))<2:return ""
  var homes:=0
  var kind:=""

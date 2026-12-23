@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 const Navigation=preload("res://scripts/local_navigation.gd")
 static func valid(building: Dictionary) -> bool:
  return building.get("ready",false) and float(building.get("hp",0))>0 and not building.get("virtual",false) and building.get("type","") not in ["bridge","field","stonewall","palisade","reinforced_wall","watchtower","stonetower"]
@@ -14,6 +15,7 @@ static func component(groups:Array,index:int)->int:
  return index
 
 static func network_distance(links:Array,sites:Array,start:int,goal:int)->float:
+ Aside.breathe()
  var distances:Dictionary={start:0.};var queue:Array=[start]
  while not queue.is_empty():
   var at:int=queue.pop_front()
@@ -39,6 +41,7 @@ static func network_adjacency(links:Array,doors:Array)->Array:
  return adj
 
 static func network_distance_indexed(adj:Array,start:int,goal:int)->float:
+ Aside.breathe()
  var distances:=PackedFloat64Array()
  distances.resize(adj.size())
  distances.fill(INF)
@@ -65,6 +68,7 @@ static func same_frontage(a:Dictionary,b:Dictionary)->bool:
  return not left.is_empty() and left.get("lane","") == right.get("lane") and absf(float(left.station)-float(right.station))<26. and Vector2(left.x,left.z).distance_squared_to(Vector2(right.x,right.z))<784.
 
 static func connections(buildings: Array,previous:Array=[]) -> Array:
+ Aside.breathe()
  var sites:=[]
  for building in buildings:
   if valid(building):sites.append(building)
@@ -170,6 +174,7 @@ static func connections(buildings: Array,previous:Array=[]) -> Array:
    if project.members.has(link.from) and project.members.has(link.to):link.neighbourhood=true
  return links
 static func frontage_route(nav:LocalNavigation,link:Dictionary,start:Dictionary,end:Dictionary)->Variant:
+ Aside.breathe()
  var points: Array=[start]
  for house:Dictionary in [link.from,link.to]:
   var junction:Variant=nav.nearest(house.streetAddress,2)
@@ -187,6 +192,7 @@ static func frontage_route(nav:LocalNavigation,link:Dictionary,start:Dictionary,
 # Only occupied frontage wears into a street. Its surveyed width and ends
 # are saved with the house so growth across a bend never paints a shortcut.
 static func wear_frontage(nav:LocalNavigation,building:Dictionary,weight:float)->void:
+ Aside.breathe()
  var address:Dictionary=building.get("streetAddress",{})
  if not address.has("from") or not address.has("to"):return
  var a:=Vector2(address.from.x,address.from.z)
@@ -200,6 +206,7 @@ static func wear_frontage(nav:LocalNavigation,building:Dictionary,weight:float)-
   nav.record_traffic(start,end,weight/strips)
 
 static func traveled(nav: LocalNavigation,link: Dictionary,weight: float) -> int:
+ Aside.breathe()
  var route: Variant=link.get("route") if int(link.get("navRevision",-1))==nav.revision else null
  if route==null:
   var start: Variant=nav.nearest(Navigation.door(link.from),15);var end: Variant=nav.nearest(Navigation.door(link.to),15)
@@ -213,6 +220,7 @@ static func traveled(nav: LocalNavigation,link: Dictionary,weight: float) -> int
 # Grade a usable path before the first traveller arrives. Set a minimum,
 # never add virtual trips each time a save is loaded or the graph changes.
 static func grade(nav:LocalNavigation,route:Array,strength:float)->void:
+ Aside.breathe()
  var changes:=0
  for i in range(1,route.size()):
   var a:=Vector2(route[i-1].x,route[i-1].z)
@@ -230,6 +238,7 @@ static func grade(nav:LocalNavigation,route:Array,strength:float)->void:
   nav.trail_world.trailChanges=float(nav.trail_world.get("trailChanges",0))+changes*strength
 
 static func tick(parent: Dictionary,dt: float,runtime_for: Callable,now: float) -> void:
+ Aside.breathe()
  if dt<=0:return
  parent.streetClock=float(parent.get("streetClock",0))+dt
  var contexts: Array=[parent];contexts.append_array(parent.get("districts",{}).values())
@@ -290,6 +299,7 @@ static func traffic_weight(link_count:int,population:float)->float:
 const TRAIL_FOOTPRINTS={"house":Vector2(4,3.6),"hall":Vector2(5.6,5),"market":Vector2(11,10.2),"well":Vector2(3.2,3.2),"study":Vector2(5,5),"warehouse":Vector2(5.6,5),"cellar":Vector2(5,4.4)}
 const TRAIL_PROTECTED=["house","market","library","school","public_school","high_school","study","scriptorium","warehouse","cellar","guildhall","chapel","temple","townhall","inn","keep","saw","mason","pottery_kiln","bronze_foundry","smith","smelter","barracks","archery"]
 static func worn_index(nav: LocalNavigation,now: float,minimum:=4.) -> Dictionary:
+ Aside.breathe()
  var index:Dictionary={}
  for key in nav.heat:
   var id:=int(key)

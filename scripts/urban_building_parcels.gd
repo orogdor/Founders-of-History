@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 
 const View=preload("res://scripts/detail_view.gd")
 const Nav=preload("res://scripts/local_navigation.gd")
@@ -12,6 +13,7 @@ static var model_bounds:Dictionary={}
 # Use the same fitted meshes as detail view. Yards and dirt decals don't
 # count as solid walls. Roofs, sheds, eaves and upstairs rooms do.
 static func mesh_bounds(node:Node3D,pose:=Transform3D.IDENTITY)->AABB:
+	Aside.breathe()
 	# Joint depth, nails and paint are not changes to the parcel.
 	if node.has_meta("wall_sculpt") or str(node.name).begins_with("YardWork_"):return AABB()
 	var box:=AABB()
@@ -34,6 +36,7 @@ static func geometry_signature(type:String,age:int,id:String,inland:bool,design:
 # The test and bake tool call the original precise model measurement. This
 # also remains the safe fallback for custom or uncatalogued designs.
 static func measure_design(type:String,age:int,design:Dictionary,inland:bool,for_footprint:=false)->Rect2:
+	Aside.breathe()
 	var view:=View.new()
 	var model:=view.create_designed_building(type,age,design,1,0,inland,for_footprint)
 	var rect:=Rect2()
@@ -56,6 +59,7 @@ const SIMPLE_STONE_FIELDS:=[
 const SIMPLE_STONE_ITEMS:=["bed","basket","table","shelf","bench","jar","periodYardBench"]
 
 static func plain_yard_signature(type:String,age:int,id:String,inland:bool,design:Dictionary)->String:
+	Aside.breathe()
 	if type!="house" or age!=0 or id!="house" or inland or design.get("id")!="house":return ""
 	if design.get("build","wall")!="wall" or int(design.get("periodStyle",0))!=0 or not design.get("lotOrigin") is Dictionary:return ""
 	if design.get("rooms",[]).is_empty() or not design.get("fences",[]).is_empty():return ""
@@ -75,6 +79,7 @@ static func atlas_rectangle(signature:String,plain_yard:="")->Array:
 	return baked if baked is Array and baked.size()==4 else []
 
 static func local_bounds(building:Dictionary,age:int)->Rect2:
+	Aside.breathe()
 	var type:String=building.get("shellType",building.type)
 	var design:Dictionary=building.get("houseDesignV354",{})
 	# The title already protects the courtyard. Measure house eaves
@@ -123,6 +128,7 @@ static func local_bounds(building:Dictionary,age:int)->Rect2:
 	return Rect2(rect.position*scale,rect.size*scale)
 
 static func outline(building:Dictionary,age:int,margin:=0.)->PackedVector2Array:
+	Aside.breathe()
 	if building.type in Profile.TOWERS and Profile.uses_model(building):
 		var r:=Profile.tower_radius(building)+margin
 		return preload("res://scripts/fortress_frontage.gd").rectangle(building,r,-r,r)
@@ -175,6 +181,7 @@ static func zone_range(box:Rect2)->Rect2i:
 	return Rect2i(first,last-first+Vector2i.ONE)
 
 static func spatial_index(buildings:Array,age:int,sources:Variant=null)->Dictionary:
+	Aside.breathe()
 	var sites:=index(buildings,age)
 	if sources is Array and sources.size()==buildings.size():
 		# Measurements contain no world position. Preserve them on the
@@ -213,6 +220,7 @@ static func available(candidate:Dictionary,age:int,sites:Array[Dictionary])->boo
 	return true
 
 static func available_in_zones(candidate:Dictionary,age:int,survey:Dictionary)->bool:
+	Aside.breathe()
 	if survey.is_empty():return true
 	var proposed:=record(candidate,age,CLEARANCE*.5)
 	var party:=party_house(candidate)
@@ -238,6 +246,7 @@ static func party_house(building:Dictionary)->bool:
 
 # Ground-floor rooms in world metres.
 static func rooms_outline(building:Dictionary)->Array:
+	Aside.breathe()
 	var plan:Dictionary=building.houseDesignV354
 	var fit:Dictionary=preload("res://data/building_fits.json").data.get(str(plan.get("id","")),{})
 	if fit.is_empty():return []
@@ -281,6 +290,7 @@ static func change_clear(before:Dictionary,after:Dictionary,buildings:Array,age:
 	return true
 
 static func obstructed_house(buildings:Array,age:int)->Dictionary:
+	Aside.breathe()
 	# Keep earlier homes and functions that need a particular site. Report
 	# an exact solid overlap, never a shared path, hedge, or yard boundary.
 	var sites:=index(buildings,age)

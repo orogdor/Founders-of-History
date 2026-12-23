@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 const Compute=preload("res://scripts/economy_compute.gd")
 const Terrain=preload("res://scripts/terrain_defense_plan.gd")
 const Projects=preload("res://scripts/neighbourhood_projects.gd")
@@ -22,6 +23,7 @@ static func ancient_street(x:float,z:float,seed:int)->Dictionary:
  var ring_index:float=floor((radius-72)/85+0.5);var ring:float=72+85*ring_index+4*sin(angle*4+phase+ring_index*0.7);var dist:=absf(radius-ring)
  return {"road":nearest<(4.2 if radius<70 else 5.5) or dist<4.5,"artery":nearest,"ring":dist,"radius":radius}
 static func compact_score(type:String,p:Vector2,homes:Array)->float:
+ Aside.breathe()
  var radius:=p.length()
  if type=="house":
   var score:=absf(radius-31)*0.39+maxf(0,radius-58)*3.15+maxf(0,23-radius)*0.68
@@ -42,6 +44,7 @@ static func stone_score(type:String,p:Vector2,seed:int)->float:
   return absf(radius-(94 if farm else 88))*0.22+maxf(0,74-radius)*3.5+align
  return absf(radius-75)*0.24+maxf(0,48-radius)*0.8 if type in INDUSTRIAL else absf(radius-26)*0.23
 static func frontage_score(p:Vector2,index:Dictionary)->float:
+ Aside.breathe()
  if index.is_empty():return 0
  var origin:=Vector2i(floori(p.x/12),floori(p.y/12));var nearest:=INF
  for dz in range(-3,4):
@@ -54,6 +57,7 @@ static func frontage_score(p:Vector2,index:Dictionary)->float:
 # Survey buildable rows on either side of established lanes. Each street
 # keeps front doors facing it, and parallel rows can share a rear courtyard.
 static func street_slots(streets:Dictionary)->Array[Vector2]:
+ Aside.breathe()
  var cells:Dictionary={}
  for bucket:Array in streets.values():
   for point:Vector2 in bucket:cells[Vector2i(point.round())]=true
@@ -94,6 +98,7 @@ static func courtyard_bonus(companions:int,ideal:int)->float:
 
 # Candidate coordinates here are relative to the parent hall, including districts.
 static func rank_courtyards(candidates:Array,homes:Array)->void:
+ Aside.breathe()
  if homes.is_empty():return
  var counts:=PackedInt32Array()
  if Compute.available() and candidates.size()*homes.size()>=256:
@@ -113,6 +118,7 @@ static func rank_courtyards(candidates:Array,homes:Array)->void:
 # Historical town plots: actual roads, seeded bends and compact Stone Age
 # neighborhoods. The late suburb/cliff ranking is added separately.
 static func plots(tile:Dictionary,parent:Dictionary,type:String,seed:int,stone:bool,street_index:Dictionary={},options:Dictionary={}) -> Array:
+ Aside.breathe()
  var dc:=int(tile.c)-int(parent.c);var dr:=int(tile.r)-int(parent.r);var hall:Dictionary={"x":0,"z":0};var homes:=[]
  for b in parent.economy.buildings:
   if b.type=="hall" and not b.get("virtual",false):hall=b;break
@@ -226,6 +232,7 @@ static func protected_housing_zone(parent:Dictionary,p:Vector2)->int:
  return 1 if outer is Dictionary and house_fits(Layout.outline(outer),p) else 2
 
 static func growth_phase(parent:Dictionary,age:int,outline:Array,nav:Variant=null)->String:
+ Aside.breathe()
  var houses:=0;var upgraded:=0
  for b in parent.economy.buildings:
   if b.type!="house" or float(b.get("hp",0))<=0 or b.get("virtual",false):continue
@@ -244,6 +251,7 @@ const INFILL_DENSITY_TARGET:=Expansion.TARGET
 # Default to physical built coverage. The outer-ring planner estimates
 # occupied parcels with room for their existing yards and access lanes.
 static func core_density(parent:Dictionary,outline:Array,parcel_margin:=0.)->float:
+ Aside.breathe()
  if outline.size()<3:return 0.
  var twice:=0.;var occupied:=0.
  for i in outline.size():twice+=Terrain.point(outline[i]).cross(Terrain.point(outline[(i+1)%outline.size()]))
@@ -260,6 +268,7 @@ static func distance_to_curtain(p:Vector2,outline:Array)->float:
   best=minf(best,p.distance_to(a+axis*t))
  return best
 static func suburb_anchor(parent:Dictionary,outline:Array,feature:Callable)->Vector2:
+ Aside.breathe()
  var candidates:=[]
  for ctx in DISTRICTS.contexts(parent):
   for b in ctx.economy.get("buildings",[]):
@@ -305,6 +314,7 @@ static func suburb_anchor(parent:Dictionary,outline:Array,feature:Callable)->Vec
   if score>0:return best
  return center+Vector2(74,0)
 static func cliff_score(p:Vector2,feature:Callable)->float:
+ Aside.breathe()
  if not feature.is_valid():return 0
  var sides:=0
  for direction in [Vector2(1,0),Vector2(-1,0),Vector2(0,1),Vector2(0,-1)]:
@@ -315,6 +325,7 @@ static func cliff_score(p:Vector2,feature:Callable)->float:
    if feature.call(sample.x+cross.x,sample.y+cross.y)=="mountain" or feature.call(sample.x-cross.x,sample.y-cross.y)=="mountain":sides+=1;break
  return -float(sides*39+(35 if sides>=2 else 0)) if sides>0 else 0.0
 static func context_score(parent:Dictionary,ctx:Dictionary,phase:String,base:float)->float:
+ Aside.breathe()
  var dist:=absi(int(ctx.c)-int(parent.c))+absi(int(ctx.r)-int(parent.r))
  # Always try genuine core infill before creating a detached residential
  # district. The caller still tries other contexts when no core parcel fits.

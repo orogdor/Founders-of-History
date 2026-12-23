@@ -1,9 +1,11 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 const Plan=preload("res://scripts/house_plan_geometry.gd")
 const Catalog=preload("res://data/house_editor_catalog.json")
 
 # Gatehouse props are structural gates rather than furniture models in V355.
 static func item_gates(design:Dictionary)->Array:
+ Aside.breathe()
  var edges:=[];var result:=[]
  for room in design.get("rooms",[]):edges.append_array(Plan.edges(Plan.room_polygon(room)))
  for item in design.get("items",[]):
@@ -39,6 +41,7 @@ static func cut(wall: Dictionary,gate: Dictionary) -> Array:
  var t0:=(c-a).dot(unit)/length;var t1:=(d-a).dot(unit)/length
  return subtract(wall,minf(t0,t1),maxf(t0,t1))
 static func tower_positions(design: Dictionary) -> Array:
+ Aside.breathe()
  var walls:=[]
  for wall in design.get("fences",[]):
   if wall.get("kind","") in ["palisadeLine","stoneLine","highStone","rampart"]:walls.append({"a":Plan.point(wall.a),"b":Plan.point(wall.b),"source":wall})
@@ -53,6 +56,7 @@ static func tower_positions(design: Dictionary) -> Array:
  return out
 
 static func clip_towers(fence: Dictionary,towers: Array) -> Array:
+ Aside.breathe()
  if fence.get("kind","") not in ["palisadeLine","stoneLine","highStone","rampart"]:return [fence]
  var parts: Array=[fence]
  for tower in towers:
@@ -80,6 +84,7 @@ static func street_clearance(box:Rect2,unit:float,gated:bool)->Rect2:
 # Only reconnect the ends cut back by street_front_walls. An opening in
 # a hand-drawn fence or a shared wall cut for a tower must stay open.
 static func front_returns(design:Dictionary)->Array:
+ Aside.breathe()
  var lines:Array=design.get("fences",[])
  if not design.get("streetLineV1",false) or lines.is_empty() or not lines.any(func(f):return f.get("domesticWall",false)):return lines
  var gated:=lines.any(func(f):return f.kind=="gateLine")
@@ -119,6 +124,7 @@ static func front_returns(design:Dictionary)->Array:
  return result
 
 static func layout(design: Dictionary) -> Array:
+ Aside.breathe()
  var walls:=[];var gates:=item_gates(design)
  for fence in front_returns(design):
   if Plan.point(fence.a).distance_to(Plan.point(fence.b))<=1:continue
@@ -161,6 +167,7 @@ static func gate_profile(gate: Dictionary) -> Dictionary:
 # The original designer chooses a clear stair alongside the longest high wall.
 # Coordinates remain in the editor plan space, including the original offsets.
 static func wall_stair_plan(design: Dictionary) -> Dictionary:
+ Aside.breathe()
  var fences:=layout(design);var enclosed:Array=[];var towers:=tower_positions(design)
  for room in design.get("rooms",[]):enclosed.append(Plan.room_polygon(room))
  var candidates:=[];var m:=Plan.PX_PER_M;var width:=0.86*m;var landing_width:=0.96*m;var outer:float=(1.34*0.5+0.94)*m;var offset:=outer-width*0.5

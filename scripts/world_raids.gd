@@ -1,5 +1,6 @@
 class_name WorldRaids
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 const Discoveries=preload("res://scripts/world_discoveries.gd")
 const Watch=preload("res://scripts/civic_watch.gd")
 const INTERVAL:=420.0
@@ -35,6 +36,7 @@ static func distance(a: Dictionary,b: Dictionary) -> int:
 	return absi(int(a.c)-int(b.c))+absi(int(a.r)-int(b.r))
 
 static func defence(state: Dictionary,town: Dictionary,age: int,raid: Dictionary={}) -> Dictionary:
+	Aside.breathe()
 	var owner:=Watch.source_at(state,town)
 	var hall := Vector2.ZERO
 	for b: Dictionary in town.economy.buildings:
@@ -106,6 +108,7 @@ static func warning(state: Dictionary,town: Dictionary) -> String:
 # fight(raid,town,site,guard) may take over a raid that meets soldiers. It
 # returns true when a real battle has begun; settle() then reports its end.
 static func tick(state: Dictionary,dt: float,peace: bool,fight:=Callable()) -> Array:
+	Aside.breathe()
 	var messages: Array=[]
 	if not state.has("raidsV276"):state.raidsV276=[]
 	if state.has("residentRaidTail"):
@@ -176,6 +179,7 @@ static func tick(state: Dictionary,dt: float,peace: bool,fight:=Callable()) -> A
 	return messages
 
 static func settle(state:Dictionary,raid:Dictionary,town:Dictionary,site:Dictionary,guard:Dictionary)->Array:
+	Aside.breathe()
 	var messages:Array=[]
 	var age:=int(raid.get("age",0))
 	var earlier:=losses_before(town)

@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 
 # Each row is one distinct building. The first building is the centre of the neighbourhood.
 const PLANS := {
@@ -14,6 +15,7 @@ static func point(site: Dictionary) -> Vector2:
 	return Vector2(site.x,site.z)
 
 static func survey(buildings: Array) -> Dictionary:
+	Aside.breathe()
 	var by_type := {}
 	for site: Dictionary in buildings:
 		if site.get("virtual",false) or float(site.get("hp",0)) <= 0.0:
@@ -25,6 +27,7 @@ static func survey(buildings: Array) -> Dictionary:
 	return by_type
 
 static func at_anchor(plan: Dictionary, anchor: Dictionary, by_type: Dictionary) -> Dictionary:
+	Aside.breathe()
 	var members := [anchor]
 	var ready := int(not anchor.is_empty() and anchor.get("ready",false))
 	var queued := int(not anchor.is_empty()) - ready
@@ -62,6 +65,7 @@ static func progress(id: String, by_type: Dictionary) -> Dictionary:
 
 # A second street gets its own meeting place when it has two other homes.
 static func completed_groups(by_type: Dictionary) -> Array[Dictionary]:
+	Aside.breathe()
 	var groups: Array[Dictionary]=[]
 	for id: String in PLANS:
 		var eligible:=by_type.duplicate()
@@ -82,6 +86,7 @@ static func next_row(status: Dictionary) -> int:
 
 # Soft location preference only. Normal terrain, parcel, road and wall checks still apply.
 static func nearby_projects(type: String, buildings: Array) -> Array[Vector2]:
+	Aside.breathe()
 	var targets: Array[Vector2]=[]
 	var by_type:=survey(buildings)
 	for id: String in PLANS:
@@ -104,6 +109,7 @@ static func plot_preference(position: Vector2, targets: Array[Vector2]) -> float
 	return bonus
 
 static func placement_hint(id: String, type: String, position: Vector2, by_type: Dictionary) -> String:
+	Aside.breathe()
 	var plan: Dictionary = PLANS[id]
 	var relevant := false
 	for row: Array in plan.rows:

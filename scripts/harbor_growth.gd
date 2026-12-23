@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 ## A harbor is a group of real buildings on one shoreline. State lives on
 ## the primary pier and individual berths, never in the current camera view.
 const Economy=preload("res://scripts/economy_rules.gd")
@@ -36,6 +37,7 @@ static func target(pop:int,age:int,traffic:int)->int:
 	return mini(4 if age==1 else 14,mini(LIMITS[mini(level+1,4)],BASE[level]+traffic))
 
 static func candidates(anchor:Dictionary,age:int)->Array:
+	Aside.breathe()
 	var points:=[]
 	var start:=Vector2(anchor.x,anchor.z)
 	var yaw:=float(anchor.shoreAngle)
@@ -50,6 +52,7 @@ static func candidates(anchor:Dictionary,age:int)->Array:
 # Continue around a curved bay when the tangent to the old pier runs out
 # to sea. Candidate points still go through the full placement checks.
 static func add_contour(points:Array,anchor:Dictionary,coast:Array)->void:
+	Aside.breathe()
 	var base:=Vector2(anchor.x,anchor.z)
 	var nearby:=[]
 	for p:Vector2 in coast:
@@ -61,6 +64,7 @@ static func add_contour(points:Array,anchor:Dictionary,coast:Array)->void:
 	points.append_array(nearby.slice(0,16))
 
 static func fits(group:Array,anchor:Dictionary,coast:Dictionary,age:int)->bool:
+	Aside.breathe()
 	if not coast.has("shoreAngle") or anchor.get("riverBankV276",false)!=coast.get("riverBankV276",false):return false
 	if cos(float(coast.shoreAngle)-float(anchor.shoreAngle))<.58:return false
 	var p:=Vector2(coast.p.x,coast.p.z)
@@ -83,6 +87,7 @@ static func yard_space(ctx:Dictionary,dock:Dictionary)->bool:
 	return true
 
 static func start(city:Dictionary,b:Dictionary,task:String,side:=0,ctx:Dictionary={})->bool:
+	Aside.breathe()
 	if not COST.has(task) or not Ports.active(b) or b.type!="dock" or b.has("portJob"):return false
 	if task in ["channel","basin"] and (not b.get("harborOffice",false) or not b.has("approach") or b.get("riverBankV276",false)):return false
 	if task=="channel" and b.get("marked",false):return false
@@ -103,6 +108,7 @@ static func start(city:Dictionary,b:Dictionary,task:String,side:=0,ctx:Dictionar
 # Render heights are compressed near sea level. Convert the shallowest
 # valid approach sounding into gameplay depth once, then track sediment.
 static func survey(b:Dictionary,visual:PackedVector4Array)->void:
+	Aside.breathe()
 	if b.get("riverBankV276",false):
 		b.channelDepth=2.4
 		b.exposure=.5
@@ -124,6 +130,7 @@ static func survey(b:Dictionary,visual:PackedVector4Array)->void:
 	b.exposure=.45+.55*float(wet)/samples if samples else 1.
 
 static func advance(b:Dictionary,dt:float,weather:Dictionary)->void:
+	Aside.breathe()
 	var river:bool=b.get("riverBankV276",false)
 	var storm:=smoothstep(.64,.97,float(weather.get("amount",0)))
 	var ice:=float(weather.get("cover",0))
@@ -152,6 +159,7 @@ static func advance(b:Dictionary,dt:float,weather:Dictionary)->void:
 	b.erase("portJob")
 
 static func pressure(root:Dictionary,group:Array,dt:float)->void:
+	Aside.breathe()
 	var busy:=0
 	for b:Dictionary in group:
 		if b.has("unloadId"):busy+=1
@@ -173,6 +181,7 @@ static func pressure(root:Dictionary,group:Array,dt:float)->void:
 # back for scheduled deliveries, repair work and actual traffic. This is
 # a staffing request only. Labor.allocate still owns the worker budget.
 static func schedule_crew(state:Dictionary,city:Dictionary,ctx:Dictionary,dock:Dictionary,total:int)->void:
+	Aside.breathe()
 	if city.team==0 or total<2 or not dock.get("harborOffice",false) or not dock.get("overflowQuay",false):
 		dock.erase("portStandby")
 		return
@@ -201,6 +210,7 @@ static func schedule_crew(state:Dictionary,city:Dictionary,ctx:Dictionary,dock:D
 	dock.portStandby=true
 
 static func tick(host,city:Dictionary)->void:
+	Aside.breathe()
 	var now:=float(host.game.time)
 	var previous:=float(city.get("portSurveyAt",now-10.))
 	if now-previous<10.:return

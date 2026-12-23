@@ -1,5 +1,6 @@
 class_name LumberProduction
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 const Batch=preload("res://scripts/production_batch.gd")
 const Shifts=preload("res://scripts/resident_shifts.gd")
 var roster: Dictionary={}
@@ -50,6 +51,7 @@ static func team_cargo(cargo: Array,team: int) -> Array:
 var city_wide_buildings: Array=[]
 
 static func tick_resources(state: Dictionary,world: Dictionary,buildings: Array,economy_time: float,dt: float,tile:=Vector2i(-1,-1),nav:LocalNavigation=null) -> bool:
+	Aside.breathe()
 	var changed:=ForestryScript.natural_regrowth(state,world,dt,buildings,nav)>0
 	# Wild game breeds, feeds wolves and returns only while some is left.
 	var wolves:=GamePopulation.wolves_near(state,tile.x,tile.y) if tile.x>=0 else 0
@@ -76,6 +78,7 @@ const LandMarket=preload("res://scripts/land_market.gd")
 const GamePopulation=preload("res://scripts/game_population.gd")
 
 func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cells: Array,basic_dt: float=-1.0,harvest:float=1.,output_plan:Dictionary={}) -> bool:
+	Aside.breathe()
 	delivery_points.clear()
 	var owner_city:=LandMarket.Budget.parent_of(state,city)
 	var changed:=false
@@ -404,6 +407,7 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 	return changed
 
 func unload(city:Dictionary,owner_city:Dictionary,realm:Dictionary,stores:Variant,cargo:Dictionary,id:String)->bool:
+	Aside.breathe()
 	var changed:=false
 	var key: String=cargo.key
 	var used: float=Econ.food_storage_total(realm.resources) if key in Econ.DATA.data.food_keys else float(realm.resources.get(key,0))
@@ -442,6 +446,7 @@ static func leave_for_town(city:Dictionary,nav:LocalNavigation,from:Dictionary)-
 	return {"x":way.x,"z":way.z,"open":true}
 
 func tick_basic(city: Dictionary,base: LocalNavigation,assigned: Dictionary,dt: float,state: Dictionary,stores: Variant=null,attendance:Dictionary={}) -> bool:
+	Aside.breathe()
 	var economy: Dictionary=city.economy
 	var world: Dictionary=city.world
 	var stock: Dictionary=economy.realms[city.team].resources
@@ -515,6 +520,7 @@ func tick_basic(city: Dictionary,base: LocalNavigation,assigned: Dictionary,dt: 
 	return changed
 
 func carry_home(city:Dictionary,stock:Dictionary,key:String,seconds:float,free:float)->bool:
+	Aside.breathe()
 	var haul:Dictionary=city.basicHaul[key]
 	if float(haul.amount)<=0.:
 		haul.back=float(haul.back)-seconds

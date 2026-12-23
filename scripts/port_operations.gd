@@ -1,4 +1,5 @@
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 
 # Upgrade an existing landing. The historical "harbor" save identifier
 # now denotes the shipyard. Old combined harbors still admit merchant boats.
@@ -17,6 +18,7 @@ const FITTINGS:={
 }
 
 static func fit(city:Dictionary,dock:Dictionary,key:String,age:int)->bool:
+	Aside.breathe()
 	if not FITTINGS.has(key) or not active(dock) or dock.get("type")!="dock" or not dock.get("harborOffice",false):return false
 	var part:Dictionary=FITTINGS[key]
 	if age<int(part.age) or dock.get("fittings",{}).has(key):return false
@@ -41,6 +43,7 @@ static func draft(age:int)->float:
 	return [.35,.7,1.1,1.35,1.7,1.95,2.2][clampi(age,0,6)]
 
 static func landing(ctx:Dictionary,for_repairs:=false,required:=0.)->Dictionary:
+	Aside.breathe()
 	var dock:Dictionary={}
 	for b:Dictionary in ctx.economy.buildings:
 		if not active(b) or depth(b)<required:continue
@@ -94,6 +97,7 @@ static func port_key(stop:Dictionary)->String:
 # A ship already unloading never moves. An offshore queue may be redirected
 # only to a completely free pier. Oldest arrival first, then stable ship ID.
 static func free_berth(state:Dictionary,choices:Array,cargo:Dictionary,original:Dictionary)->Dictionary:
+	Aside.breathe()
 	if choices.size()<2 or not original.has("unloadId"):return original
 	var taken:={}
 	for other:Dictionary in state.get("shipments",[]):
@@ -116,6 +120,7 @@ static func free_berth(state:Dictionary,choices:Array,cargo:Dictionary,original:
 
 # If demolished, resume without duplicating loads.
 static func assign_berth(state:Dictionary,city:Dictionary,stop:Dictionary,cargo:Dictionary)->Dictionary:
+	Aside.breathe()
 	var ctx:=context_at(city,stop)
 	if ctx.is_empty():return {}
 	var team:=int(cargo.get("team",city.get("team",0)))
@@ -209,6 +214,7 @@ static func backlog(state:Dictionary)->Dictionary:
 # Measure real hand-offs. A full warehouse may interrupt the same call
 # repeatedly, so keep its accounting stamp on the shipment across saves.
 static func record_landing(dock:Dictionary,cargo:Dictionary,amount:float)->void:
+	Aside.breathe()
 	if amount<=0.:return
 	var leg:=int(cargo.get("leg",0))
 	if int(cargo.get("countedBerthLeg",-1))!=leg:
@@ -250,6 +256,7 @@ static func defer_unloading(cargo:Dictionary,dock:Dictionary,reason:String)->voi
 	cargo.status=TranslationServer.translate("Waiting for free storage") if reason=="storage" else TranslationServer.translate("Waiting for a dock")
 
 static func allowance(state:Dictionary,cargo:Dictionary,stop:Dictionary,dock:Dictionary)->float:
+	Aside.breathe()
 	if dock.is_empty():
 		var tide:bool=cargo.get("shallowWait",false)
 		defer_unloading(cargo,dock,"missing")
@@ -320,6 +327,7 @@ static func allowance(state:Dictionary,cargo:Dictionary,stop:Dictionary,dock:Dic
 
 
 static func repair(state:Dictionary,ship:Dictionary,dt:float)->void:
+	Aside.breathe()
 	if dt<=0 or ship.hp>=ship.maxHp or not ship.path.is_empty():return
 	for city:Dictionary in state.cities:
 		if city.team!=ship.team:continue
