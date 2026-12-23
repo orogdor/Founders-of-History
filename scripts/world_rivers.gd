@@ -262,6 +262,7 @@ static func add_surface(mesh: ArrayMesh,cells: Array,heights: PackedFloat32Array
 	var total:=0
 	for cell in graph.sources:
 		var points:=sample(cells,heights,cell,graph,12)
+		var headwater:bool=graph.incoming.get(index_of(cell),[]).is_empty()
 		var target:=cell_at(cells,cell.riverTo)
 		var start_ford:=crossing_station(cells,heights,cell,graph,true)
 		var end_ford:=crossing_station(cells,heights,target,graph,true)
@@ -311,7 +312,9 @@ static func add_surface(mesh: ArrayMesh,cells: Array,heights: PackedFloat32Array
 				left_b.y=Terrain.elevation(heights,b.x,b.z)+0.09;right_b.y=left_b.y
 			var vertices: Array=[left_a,right_a,left_b,left_b,right_a,right_b]
 			var uvs: Array=[Vector2(0,0),Vector2(1,0),Vector2(0,1),Vector2(0,1),Vector2(1,0),Vector2(1,1)]
-			var a_ink:=Color(ca.x,ca.y,ca.z,a.opacity);var b_ink:=Color(cb.x,cb.y,cb.z,b.opacity)
+			# Over open water the lake or the sea shows its own surface.
+			var spring_a:=smooth(float(i)/3.0) if headwater else 1.0;var spring_b:=smooth(float(i+1)/3.0) if headwater else 1.0
+			var a_ink:=Color(ca.x,ca.y,ca.z,a.opacity*smooth((Terrain.height_at(heights,a.x,a.z)-.1)/.8)*spring_a);var b_ink:=Color(cb.x,cb.y,cb.z,b.opacity*smooth((Terrain.height_at(heights,b.x,b.z)-.1)/.8)*spring_b)
 			var ink: Array=[a_ink,a_ink,b_ink,b_ink,a_ink,b_ink]
 			for j in vertices.size():
 				var flow:Vector2=tangent_a if j in [0,1,4] else tangent_b

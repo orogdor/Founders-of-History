@@ -1,0 +1,94 @@
+msgid ""
+msgstr ""
+"Language: et\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "Sea"
+msgstr "Meri"
+
+msgid "Mountains"
+msgstr "Mäed"
+
+msgid "Snowy mountains"
+msgstr "Lumised mäed"
+
+msgid "Mesa"
+msgstr "Lavamägi"
+
+msgid "Snowfield"
+msgstr "Lumeväli"
+
+msgid "Taiga"
+msgstr "Taiga"
+
+msgid "Tundra"
+msgstr "Tundra"
+
+msgid "Desert"
+msgstr "Kõrb"
+
+msgid "Rainforest"
+msgstr "Vihmamets"
+
+msgid "Steppe"
+msgstr "Stepp"
+
+msgid "River meadow"
+msgstr "Jõeluht"
+
+msgid "Grassland"
+msgstr "Rohumaa"
+
+msgid "Land"
+msgstr "Maa"
+
+msgid "River"
+msgstr "Jõgi"
+
+msgid "Unexplored"
+msgstr "Uurimata"
+
+msgid "Slow ground · travel %d%%"
+msgstr "Aeglane maa · liikumine %d%%"
+
+msgid "Impassable without a pass"
+msgstr "Ilma kuruta läbimatu"
+
+msgid "No route"
+msgstr "Teed ei ole"
+
+msgid "%d tiles · arrives in %s"
+msgstr "%d ruutu · kohal %s pärast"
+
+msgid "%d tiles"
+msgstr "%d ruutu"
+
+msgid "%d residents · homes for %d"
+msgstr "%d elanikku · kodusid %d-le"
+
+msgid "%d residents"
+msgstr "%d elanikku"
+
+msgid "Food is running out"
+msgstr "Toit on otsakorral"
+
+msgid "No free homes: the town cannot grow"
+msgstr "Vabu kodusid ei ole: linn ei saa kasvada"
+
+msgid "Next resident: %d%%"
+msgstr "Järgmine elanik: %d%%"
+
+msgid "Double-click: open the town"
+msgstr "Topeltklõps: ava linn"
+
+msgid "Bandit village"
+msgstr "Röövliküla"
+
+msgid "Merchant village"
+msgstr "Kaupmeeste küla"
+
+msgid "Ancient ruins"
+msgstr "Iidsed varemed"
+
+msgid "Game loaded."
+msgstr "Mäng on laaditud."

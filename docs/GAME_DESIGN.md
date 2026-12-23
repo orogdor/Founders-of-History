@@ -222,3 +222,20 @@ Algne staatus (17.12.2026): plaan, mida ei pidanud veel rakendama.
 - **Lähedalt vaadatavad taimed** on kitsaste kaarduvate lehtedega ja loomulikus suuruses: pilliroog kuni 3 m. Liblikas on kõndija kõrval päris suuruses ja kasvab ainult linnavaate kauguselt vaadates.
 - **Hoone koht on metsas alati näha:** põhiplaani joon ja sissepääs paistavad läbi võrade.
 - **Keegi ei istu keset tänavat;** sööja või puhkaja otsib lähima vaba koha tee kõrval.
+
+### Maailmakaardi välimus ja juhtimine (23.12.2026)
+
+Eeskujuks on Civilization ja Humankind, aga maailmakaart ja detailkaart on sama maailma kaks vaadet. Tehniline kirjeldus: [WORLD_MAP.md](WORLD_MAP.md).
+
+- **Linn on maailmakaardil sama paigutusega kui detailkaardil:** samad hooned, õued, põllud, müürid ja päriselt sisse käidud tänavad samadel kohtadel. Kaugemalt vaadates suurendatakse kogu linnaplaani korraga; ühtegi hoonet ei nihutata teise suhtes. Lähedale suumides on linn õiges suuruses ja vaade jätkub detailkaardil.
+- **Suurendatud linn ei lähe merre ega jõkke:** plaan nihkub sisemaa poole või suureneb vähem; vette jäävaid hooneid kaugelt ei näidata (kai, sadam ja kalur jäävad).
+- **Sama mõõtkava kehtib küladele ja asulatele.** Üksik onn ei tohi paista linnast suurem.
+- **Loodus on kaugelt lihtsam ja selgem:** puhtad biotoobivärvid, hele kõrgem maa, triibulised kaljud, lumised tipud, sinised jõed ja heledam madal vesi. Puid on kaugelt vähem, aga need on suuremad, nii et metsa piir püsib.
+- **Uurimata ala on vana paberkaart** pehme rebitud servaga; avastamata jõgesid ja teid sealt ei näe.
+- **Riigi piir** on riigi värvi joon ja sissepoole hajuv toon, mitte ühtlane kate.
+- **Lipik linna kohal** näitab nime, elanikke ja oma linnal järgmise elaniku valmimist, toidupuudust, röövretke ja piiramist; võõra linna lipik näitab sõda või sõprust. Lipikule klõpsates valitakse linn, topeltklõps avab selle.
+- **Väel on kilp** sõdurite arvuga, röövlitel punane kilp.
+- **Enne käsku on näha tee ja kohalejõudmise aeg.** Aeg arvutatakse samade reeglitega, millega vägi päriselt liigub.
+- **Hiire all oleva ruudu info:** maastik, omanik, maavarad ja aeglane maa.
+- **Suumimine on sujuv** ja hoiab hiire all oleva koha paigal. Kõige lähemalt edasi suumides avaneb ruut detailkaardil (kaks ratta sammu).
+

@@ -50,6 +50,22 @@ uniform float atlas_view : hint_range(0.0,1.0) = 0.0;
 // Tile edges, faint in normal view and clear while an order is given.
 uniform float tile_grid : hint_range(0.0,1.0) = 0.0;
 
+// The colour of every tile, read with wandering coordinates: woods, steppe and
+// sand meet in tongues and bays instead of along the squares of the map.
+uniform sampler2D biome_map : source_color, filter_linear, repeat_disable;
+vec3 biome_at(vec2 lp,vec3 fallback) {
+ vec2 size=vec2(textureSize(biome_map,0));
+ if(size.x<8.0)return fallback;
+ vec2 cell=(lp-vec2(-650.0,-550.0))/50.0;
+ vec2 drift=vec2(f149(lp*.017+11.0)-.5,f149(lp*.017+57.0)-.5)*2.3+vec2(n149(lp*.13+3.0)-.5,n149(lp*.13+29.0)-.5)*.42;
+ vec2 at=cell+drift;
+ // A second reading rounds the corners that one linear filter leaves.
+ vec3 sum=texture(biome_map,at/size).rgb*.40;
+ sum+=texture(biome_map,(at+vec2(.42,.18))/size).rgb*.15+texture(biome_map,(at+vec2(-.18,.42))/size).rgb*.15;
+ sum+=texture(biome_map,(at+vec2(-.42,-.18))/size).rgb*.15+texture(biome_map,(at+vec2(.18,-.42))/size).rgb*.15;
+ return sum;
+}
+
 vec3 strategic_ground(vec3 painted,vec3 biome,vec2 lp,float raw,float elev,float slope,float pixel) {
  float broad=f149(lp*.021+vec2(3.1,7.7));
  float patches=f149(lp*.085+vec2(21.0,4.0));
@@ -68,7 +84,7 @@ vec3 strategic_ground(vec3 painted,vec3 biome,vec2 lp,float raw,float elev,float
  land=mix(land,land*vec3(1.17,1.10,.92)+vec3(.016,.012,.004),high*.8);
  float stone=max(smoothstep(.13,.33,slope+(patches-.5)*.10)*smoothstep(9.0,30.0,elev),smoothstep(50.0,86.0,elev+(patches-.5)*26.0)*.82);
  float bands=.5+.5*sin(elev*.62+broad*7.0);
- vec3 cliff=mix(vec3(.245,.215,.185),vec3(.47,.425,.355),bands*.55+patches*.45);
+ vec3 cliff=mix(vec3(.245,.215,.185),vec3(.47,.425,.355),bands*.30+patches*.62);
  land=mix(land,cliff,stone);
  float cap=smoothstep(88.0,112.0,elev+(patches-.5)*34.0)*(1.0-smoothstep(.42,.70,slope));
  land=mix(land,vec3(.86,.89,.93),cap);
@@ -143,7 +159,7 @@ void fragment() {
  ALBEDO=paint_world(terrain_pos,terrain_normal,COLOR.rgb,source_height,UV.y,VERTEX,shaped_normal);
  if(atlas_view>.001){
   float slope=1.0-clamp(abs(normalize(terrain_normal).y),0.0,1.0);
-  ALBEDO=mix(ALBEDO,strategic_ground(ALBEDO,COLOR.rgb,terrain_pos.xz,source_height,terrain_pos.y,slope,pixel),atlas_view);
+  ALBEDO=mix(ALBEDO,strategic_ground(ALBEDO,biome_at(terrain_pos.xz,COLOR.rgb),terrain_pos.xz,source_height,terrain_pos.y,slope,pixel),atlas_view);
   shaped_normal=normalize(mix(shaped_normal,upright,atlas_view*.8));
  }
  vec3 lamplight;

@@ -77,6 +77,7 @@ const BridgeRules = preload("res://scripts/bridge_rules.gd")
 const WorldMinimap = preload("res://scripts/world_minimap.gd")
 const WebHud = preload("res://scripts/web_hud.gd")
 var world_towns: Node
+var world_zoomer:=preload("res://scripts/world_zoom.gd").new()
 const WorldVegetation = preload("res://scripts/world_vegetation.gd")
 const PaintedMaterials = preload("res://scripts/painted_building_materials.gd")
 const Coast = preload("res://scripts/coastal_habitats.gd")
@@ -483,6 +484,22 @@ func terrain_color(i: int) -> Color:
 	var forest: bool=cell.land and is_forest_core(i)
 	return Color(wooded[biome] if forest and wooded.has(biome) else palette[biome])
 
+## Land colour per tile. Water borrows the colour of the shore beside it, so that
+## the smooth sampling of the strategic map never bleeds sea into the land.
+func biome_picture(colors: PackedColorArray) -> Image:
+	var picture:=Image.create(Grid.COLS,Grid.ROWS,false,Image.FORMAT_RGB8)
+	for r in Grid.ROWS:
+		for c in Grid.COLS:
+			var i:=r*Grid.COLS+c
+			if grid[i].land:picture.set_pixel(c,r,colors[i]);continue
+			var sum:=Color(0,0,0);var count:=0
+			for dr in range(maxi(0,r-1),mini(Grid.ROWS,r+2)):
+				for dc in range(maxi(0,c-1),mini(Grid.COLS,c+2)):
+					var near:=dr*Grid.COLS+dc
+					if grid[near].land:sum+=colors[near];count+=1
+			picture.set_pixel(c,r,Color(sum.r/count,sum.g/count,sum.b/count) if count>0 else Color("6d8450"))
+	return picture
+
 func build_world(saved_world: Dictionary = {}) -> void:
 	RenderingServer.global_shader_parameter_set(&"founders_coast_phase",Coast.phase(int(game.seed)))
 	Coast.update_water_cells(grid,latitudes if game.get("landscapeVersion",0)>=2 else PackedFloat32Array(),heat if game.has("ecologyVersion") else PackedFloat32Array())
@@ -533,6 +550,7 @@ func build_world(saved_world: Dictionary = {}) -> void:
 	ground.set_shader_parameter("world_center",Vector2(Grid.WORLD_CENTER_X,Grid.WORLD_CENTER_Z))
 	for family in WORLD_TERRAIN_ATLASES:
 		ground.set_shader_parameter("painted_" + family, load(WORLD_TERRAIN_ATLASES[family]))
+	ground.set_shader_parameter("biome_map",ImageTexture.create_from_image(biome_picture(colors)))
 	mesh_instance.set_surface_override_material(0,ground)
 	if mesh.get_surface_count()>1:
 		var river:=ShaderMaterial.new();river.shader=load("res://scripts/world_river.gdshader")
@@ -770,20 +788,25 @@ func update_camera() -> void:
 		var focus_distance:=update_weather_haze(strategy_detail)
 		if sunlight!=null:
 			sunlight.directional_shadow_max_distance=clampf(focus_distance+29.0,100.0,185.0) if strategy_detail else 100.0
-	if walking:fpv_walker.apply_camera();return
+	if walking:camera.near=.05;fpv_walker.apply_camera();return
 	var blend:=smoothstep(0.0,MAP_CHANGE_DURATION,map_change_time)
 	var visual_zoom:=zoom*lerpf(1.0,map_change_start,blend)
 	camera.size=visual_zoom
 	if sunlight!=null:
 		var elevation:=sin((daylight_hour()-6.0)*PI/12.0)
 		sunlight.shadow_enabled=graphics_shadows and elevation>0.07 and (detail_mode or zoom<19.2)
+	camera.near=.05
 	if detail_mode:
 		var look_target:=camera_target+Vector3(0,maxf(0.0,detail_rendered_height(camera_target.x,camera_target.z)),0)
 		camera.position = look_target + DETAIL_BEARING.normalized()*visual_zoom/(2.0*tan(deg_to_rad(camera.fov/2.0)))
 		camera.position.y=maxf(camera.position.y,detail_rendered_height(camera.position.x,camera.position.z)+4.0)
 		camera.look_at(look_target, Vector3.UP)
 	else:
-		camera.position = camera_target + atlas_bearing()*visual_zoom/(2.0*tan(deg_to_rad(camera.fov/2.0)))
+		var height:=visual_zoom/(2.0*tan(deg_to_rad(camera.fov/2.0)))
+		camera.position = camera_target + atlas_bearing()*height
+		# Nothing stands close to this camera. A distant near plane keeps the sea
+		# apart from its bed, which lies less than 0.02 below it.
+		camera.near=clampf(height*.12,.05,40.0)
 		camera.look_at(camera_target,Vector3.UP)
 		update_town_focus()
 
@@ -2588,8 +2611,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_ENTER:
 				if not detail_mode:open_selected_tile()
 			KEY_SPACE:toggle_simulation_pause()
-			KEY_EQUAL,KEY_KP_ADD:zoom=clampf(zoom-(7.67 if detail_mode else 3.27),21.1 if detail_mode else 4.9,430.5 if detail_mode else 294.6);update_camera()
-			KEY_MINUS,KEY_KP_SUBTRACT:zoom=clampf(zoom+(7.67 if detail_mode else 3.27),21.1 if detail_mode else 4.9,430.5 if detail_mode else 294.6);update_camera()
+			KEY_EQUAL,KEY_KP_ADD:zoom_view(-1)
+			KEY_MINUS,KEY_KP_SUBTRACT:zoom_view(1)
 			KEY_HOME:focus_selected_entity()
 	if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE and build_placement_mode:
 		cancel_build_placement()
@@ -2609,15 +2632,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.pressed and event.ctrl_pressed and build_placement_mode and detail_mode and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 			rotate_build_preview(event.position,1 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1)
 			get_viewport().set_input_as_handled()
-		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP and not detail_mode and zoom<=4.95:
-			enter_tile_below(event.position)
+		elif event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN] and not detail_mode:
+			var closer:bool=event.button_index==MOUSE_BUTTON_WHEEL_UP
+			if closer and world_zoomer.at_ground():enter_tile_below(event.position)
+			else:world_zoomer.turn((-1.0 if closer else 1.0)*maxf(.01,event.factor),event.position)
 		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			zoom=maxf(21.1 if detail_mode else 4.9,zoom-(3.83 if detail_mode else 1.64)*maxf(0.01,event.factor))
+			zoom=maxf(21.1,zoom-3.83*maxf(0.01,event.factor))
 			update_camera()
 		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			var next:=zoom+(3.83 if detail_mode else 1.64)*maxf(0.01,event.factor)
-			if detail_mode and next>=430.5:toggle_detail()
-			else:zoom=minf(430.5 if detail_mode else 294.6,next);update_camera()
+			var next:=zoom+3.83*maxf(0.01,event.factor)
+			if next>=430.5:toggle_detail()
+			else:zoom=next;update_camera()
 		elif event.button_index==MOUSE_BUTTON_MIDDLE:
 			dragging=event.pressed;drag_button=MOUSE_BUTTON_MIDDLE if event.pressed else 0;drag_origin=event.position;drag_moved=false
 		elif event.button_index == MOUSE_BUTTON_LEFT:
@@ -2692,6 +2717,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif not wall_stroke.is_empty():update_wall_stroke(event.position)
 		elif field_drag_start!=null:update_field_preview(event.position)
 		elif build_placement_mode and can_build_on_detail():update_building_preview(event.position)
+
+## One step of the zoom keys or buttons: 1 moves away, -1 comes closer.
+func zoom_view(away: int) -> void:
+	if detail_mode:
+		zoom=clampf(zoom+7.67*away,21.1,430.5);update_camera()
+	else:world_zoomer.turn(2.0*away,Vector2(-1,-1))
 
 ## A click on a town banner chooses the town; a second click opens it.
 func pick_banner(at: Vector2,open: bool) -> bool:
@@ -3783,6 +3814,8 @@ func process_game(delta: float) -> void:
 		update_camera()
 	if detail_mode and is_instance_valid(detail_root) and city_created and not settler_mode and can_build_on_detail():
 		update_offer_markers(current_build_context())
+	world_zoomer.host=self
+	world_zoomer.tick(delta)
 	if is_instance_valid(building_preview) and (not build_placement_mode or not detail_mode or not city_created or settler_mode):clear_building_preview()
 	if not menu_open and is_instance_valid(fpv_walker):fpv_walker.update(delta)
 	if not is_instance_valid(fpv_walker) or not fpv_walker.active:

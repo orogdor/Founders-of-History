@@ -367,6 +367,7 @@ func build_chunk(key: String,serial: int) -> void:
 					if tree_kind!="cactus":model_scale*=Scatter.cohort_scale(Scatter.stand_at(p,seed_value),Scatter.random_value(gx,gz,seed_value,89))
 					var rotation:=Basis(Vector3.UP,k*6.28).scaled(Vector3.ONE*model_scale)
 					var tint:=Color(TINTS[floori(Scatter.random_value(gx,gz,seed_value,37)*TINTS.size())%TINTS.size()])
+					if tree_kind=="cactus":tint=Color(tint.r*2.2,tint.g*2.4,tint.b*2.0)
 					sets[mesh_key].append({"transform":Transform3D(rotation,position),"color":tint})
 			if not forest:continue
 			# The original adds a second, larger stand on forest-biome tiles.
@@ -431,7 +432,8 @@ func build_chunk(key: String,serial: int) -> void:
 				node.material_override=pond_material
 			if family in ["reeds","meadow"]:node.set_meta("last_zoom",9.0)
 			elif family=="shrub":node.set_meta("last_zoom",13.0)
-			elif family in ["rock","talus"]:node.set_meta("last_zoom",21.0)
+			elif family in ["rock","talus"]:node.set_meta("last_zoom",13.0)
+			elif grows:node.set_meta("last_zoom",135.0) # beyond this only the ground colour shows a wood
 			show_batch(node)
 	building_chunk=false;building_key=""
 

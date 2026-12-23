@@ -1134,7 +1134,8 @@ func show_journal() -> void:
 	dock_menu.open_menu("journal")
 
 func change_zoom(factor: float) -> void:
-	host.zoom=clampf(host.zoom*factor,4.9 if not host.detail_mode else 21.1,294.6 if not host.detail_mode else 430.5)
+	if not host.detail_mode:host.zoom_view(1 if factor>1.0 else -1);return
+	host.zoom=clampf(host.zoom*factor,21.1,430.5)
 	host.update_camera()
 
 func update_notice_reminder(delta:float)->void:
