@@ -113,7 +113,7 @@ vec3 strategic_ground(vec3 painted,vec3 biome,vec2 lp,float raw,float elev,float
  // Steep and high ground bares its rock; snow lies above and fills the gullies first.
  float bare=max(smoothstep(.10,.27,slope+(rise-.5)*.20)*smoothstep(24.0,44.0,elev),smoothstep(44.0,80.0,elev+(rise-.5)*50.0));
  bare*=1.0-share[3]*.75;
- float cap=smoothstep(84.0,108.0,elev-(rise-.5)*46.0)*(1.0-smoothstep(.30,.54,slope));
+ float cap=smoothstep(84.0,108.0,elev-(rise-.5)*46.0)*(1.0-smoothstep(.40,.72,slope));
  // Mixed country keeps its two paints apart in patches instead of one muddy tone.
  float patches=f149(lp*.055+vec2(21.0,4.0));
  share[0]*=.45+1.1*patches;share[1]*=1.55-1.1*patches;
